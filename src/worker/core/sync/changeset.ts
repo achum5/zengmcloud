@@ -434,6 +434,8 @@ export const DEVICE_LOCAL_GAME_ATTRIBUTES = new Set([
 	"userSid",
 	// The school it follows when it coaches none (each friend their own).
 	"followSid",
+	// (And its Watch List only switch: its watch list is its own.)
+	"collegeWatchOnly",
 	// (And the schools it coached, season by season.)
 	"userSidHistory",
 	// The seed behind "show me a fresh set of AI trade proposals" on the Trade

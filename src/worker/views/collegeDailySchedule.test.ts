@@ -28,6 +28,8 @@ import {
 } from "../core/collegeLevel/read.ts";
 import { makeSchools } from "../core/collegeLevel/setup.ts";
 import { tickerItemsFor } from "../util/updateTickerItems.ts";
+import { collegeWatchScope } from "../core/collegeLevel/watchScope.ts";
+import { watchBarGames } from "../core/collegeLevel/topBar.ts";
 import {
 	collegeGamesTonight,
 	collegeGidsTonight,
@@ -975,4 +977,153 @@ test("tonight after one of its games is watched: still today, yesterday is last 
 	});
 	assert.strictEqual((await load({ today: true })).day, 15);
 	assert.strictEqual((await load({ yesterday: true })).day, 14);
+});
+
+// A college player at a school, flagged on this device's Watch List or not.
+const putSchoolPlayer = async (
+	pid: number,
+	sid: number,
+	ovr: number,
+	watch?: number,
+) => {
+	const p: any = player.generate(PLAYER.COLLEGE, 19, SEASON + 2, false, 0, {
+		firstName: "A",
+		lastName: `B${pid}`,
+	} as any);
+	p.ratings.at(-1).ovr = ovr;
+	p.ratings.at(-1).fuzz = 0;
+	p.ratings.at(-1).season = SEASON;
+	p.pid = pid;
+	p.school = { sid, year0: SEASON };
+	placeCollegePlayer(p, SEASON);
+	if (watch !== undefined) {
+		p.watch = watch;
+	}
+	await idb.cache.players.put(p);
+};
+
+test("Watch List only: the college night, the scores bar and the ticker as if the flagged players were all there is", async () => {
+	g.setWithoutSavingToDB("userSid", 8);
+	g.setWithoutSavingToDB("spectator", true);
+	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
+	// Night 10: schools 0-1 (nobody flagged). Night 12: 2-3 (102 of school 2
+	// flagged) and 6-4 (201 of school 6 flagged, 200 not).
+	await idb.league.put(
+		"games",
+		makeGame(1, 10, 0, 1, 70, 60, [boxRow(100, 40), boxRow(101, 31)]),
+	);
+	await idb.league.put(
+		"games",
+		makeGame(2, 12, 2, 3, 80, 61, [boxRow(102, 6), boxRow(103, 30)]),
+	);
+	await idb.league.put(
+		"games",
+		makeGame(3, 12, 6, 4, 55, 71, [boxRow(200, 25), boxRow(201, 9)]),
+	);
+	// Tonight: 8-9 (nobody) and 10-6.
+	for (const [gid, homeSid, awaySid] of [
+		[10, 8, 9],
+		[11, 10, 6],
+	] as const) {
+		await idb.cache.schedule.put({
+			gid: SEASON * 100000 + gid,
+			day: 15,
+			homeTid: schoolTid(homeSid),
+			awayTid: schoolTid(awaySid),
+			kind: "reg",
+		} as CollegeScheduleGame);
+	}
+	await idb.cache.schedule.put({ gid: 1, day: 30, homeTid: 0, awayTid: 1 });
+	await putSchoolPlayer(200, 6, 60);
+	await putSchoolPlayer(201, 6, 50, 1);
+	await putSchoolPlayer(202, 10, 70);
+	await putSchoolPlayer(102, 2, 40, 2);
+	// A flagged pro: not in college.
+	const pro: any = player.generate(0, 25, SEASON - 4, false, 0, {
+		firstName: "P",
+		lastName: "Ro",
+	} as any);
+	pro.pid = 300;
+	pro.watch = 1;
+	await idb.cache.players.put(pro);
+
+	const off = await collegeDailySchedule({
+		season: SEASON,
+		day: 12,
+		cid: undefined,
+	});
+	// (Switched off: everybody's lines, the night's best first.)
+	assert.strictEqual(off.hub.performers[0]?.pid, 103);
+
+	g.setWithoutSavingToDB("collegeWatchOnly", true);
+	const scope = (await collegeWatchScope())!;
+	assert.deepStrictEqual([...scope.pids].sort(), [102, 201]);
+	assert.deepStrictEqual(
+		[...scope.tids].sort((a, b) => a - b),
+		[schoolTid(2), schoolTid(6)],
+	);
+
+	// Last night: both games had a flagged player, their lines lead.
+	const night = await collegeDailySchedule({
+		season: SEASON,
+		day: 12,
+		cid: undefined,
+	});
+	assert.deepStrictEqual(night.completed.map(nOf).sort(), [2, 3]);
+	assert.deepStrictEqual(
+		night.hub.performers.map((p) => p.pid),
+		[201, 102],
+	);
+	// Each night's count: theirs.
+	assert.deepStrictEqual(
+		night.nights.map((n) => [n.day, n.numGames]),
+		[
+			[10, 0],
+			[12, 2],
+			[15, 1],
+		],
+	);
+
+	// Tonight: only school 6's game, and on its card his line, not the
+	// school's best.
+	const today = await collegeDailySchedule({
+		season: SEASON,
+		day: undefined,
+		cid: undefined,
+		today: true,
+	});
+	assert.deepStrictEqual(
+		today.upcoming.map((game) => nOf(game)),
+		[11],
+	);
+	assert.strictEqual(
+		today.topPlayers.playersByTid?.[schoolTid(6)]?.[0]?.pid,
+		201,
+	);
+	assert.strictEqual(today.topPlayers.playersByTid?.[schoolTid(10)]?.length, 0);
+
+	// The ticker: their games, every line of theirs, their next night.
+	const items = await tickerItemsFor(true, { fresh: true });
+	assert.deepStrictEqual(
+		items.flatMap((item) => (item.type === "score" ? [nOf(item)] : [])).sort(),
+		[2, 3],
+	);
+	assert.deepStrictEqual(
+		items
+			.flatMap((item) => (item.type === "performance" ? [item.pid] : []))
+			.sort(),
+		[102, 201],
+	);
+	assert.deepStrictEqual(
+		items.flatMap((item) => (item.type === "upcoming" ? [item.key] : [])),
+		[`up-${SEASON * 100000 + 11}`],
+	);
+
+	// The scores bar: their schools' results, then their next night.
+	const bar = await watchBarGames(scope);
+	assert.deepStrictEqual(bar.map(nOf), [2, 3, 11]);
+	assert.deepStrictEqual(
+		bar.map((game) => game.barTid),
+		[schoolTid(2), schoolTid(6), schoolTid(6)],
+	);
 });

@@ -167,6 +167,7 @@ export const routeInfos = {
 	"/l/:lid/draft_lottery/:season": "draftLottery",
 	"/l/:lid/draft_scouting": "draftScouting",
 	"/l/:lid/draft_scouting/:season": "draftScouting",
+	"/l/:lid/scouting_report": "scoutingReport",
 	"/l/:lid/watch_list": "watchList",
 	"/l/:lid/watch_list/:statType": "watchList",
 	"/l/:lid/watch_list/:statType/:playoffs": "watchList",

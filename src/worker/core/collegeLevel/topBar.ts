@@ -20,6 +20,11 @@ import { getSchoolGames, getSchools } from "./read.ts";
 import { collegeTourneyGames } from "./tourneyGames.ts";
 import type { CollegeTourneyGame } from "../../../common/collegeTourneyNames.ts";
 import { inCollegeHistory } from "../../util/collegeHistoryMode.ts";
+import {
+	collegeWatchOnly,
+	collegeWatchScope,
+	type WatchScope,
+} from "./watchScope.ts";
 
 // The scores bar under the navbar on the college side of the Pro/College
 // switch (schoolGames, LeagueTopBar.tsx): the coach's school's games, as the
@@ -102,36 +107,101 @@ export const schoolNextBarGame = async (
 const withSeed = (seeds: Record<number, number> | undefined, tid: number) =>
 	seeds?.[tid] !== undefined ? { seed: seeds[tid] } : {};
 
+// A played game as the bar shows it.
+const barGameOf = (
+	game: Awaited<ReturnType<typeof getSchoolGames>>[number],
+	brand: Awaited<ReturnType<typeof brandingOf>>,
+	tourneys: Map<number, CollegeTourneyGame>,
+): BarGame => {
+	const seeds = tourneys.get(game.gid)?.seeds;
+	return {
+		date: (game as { date?: string }).date,
+		gid: game.gid,
+		numPeriods: NUM_PERIODS,
+		overtimes: game.overtimes,
+		teams: [
+			{
+				tid: game.teams[0].tid,
+				pts: game.teams[0].pts,
+				rank: gameRank(game, 0),
+				...withSeed(seeds, game.teams[0].tid),
+				branding: brand(sidOfTid(game.teams[0].tid)),
+			},
+			{
+				tid: game.teams[1].tid,
+				pts: game.teams[1].pts,
+				rank: gameRank(game, 1),
+				...withSeed(seeds, game.teams[1].tid),
+				branding: brand(sidOfTid(game.teams[1].tid)),
+			},
+		],
+	};
+};
+
+// WATCH LIST ONLY (watchScope.ts): the flagged players' schools' games in
+// one bar, oldest first - each school's results this season, then their
+// next night's games - each marked with its flagged school (the shown
+// school's, if both are), whose win or loss it shows.
+export const watchBarGames = async (scope: WatchScope): Promise<BarGame[]> => {
+	const brand = await brandingOf();
+	const season = g.get("season");
+	const tourneys = await collegeTourneyGames(season);
+	const shownTid =
+		shownSchoolSid() === undefined ? undefined : schoolTid(shownSchoolSid()!);
+	const barTidOf = (tids: number[]) =>
+		tids.find((tid) => tid === shownTid && scope.tids.has(tid)) ??
+		tids.find((tid) => scope.tids.has(tid));
+	const played = new Map<number, { day: number; game: BarGame }>();
+	const next: { day: number; game: BarGame }[] = [];
+	for (const tid of scope.tids) {
+		const sid = sidOfTid(tid);
+		for (const game of await getSchoolGames(sid, season)) {
+			if (!played.has(game.gid)) {
+				played.set(game.gid, {
+					day: game.day,
+					game: {
+						...barGameOf(game, brand, tourneys),
+						barTid: barTidOf(game.teams.map((t) => t.tid)),
+					},
+				});
+			}
+		}
+		const upcoming = await schoolNextBarGame(sid, brand, tourneys);
+		if (upcoming && !next.some((row) => row.game.gid === upcoming.gid)) {
+			const day = (await idb.cache.collegeSchedule()).find(
+				(game) => game.gid === upcoming.gid,
+			)?.day;
+			if (day !== undefined) {
+				next.push({
+					day,
+					game: {
+						...upcoming,
+						barTid: barTidOf(upcoming.teams.map((t) => t.tid)),
+					},
+				});
+			}
+		}
+	}
+	// (Their next night: the first of the next games'.)
+	const nextDay = Math.min(...next.map((row) => row.day));
+	const byDay = (
+		a: { day: number; game: BarGame },
+		b: { day: number; game: BarGame },
+	) => a.day - b.day || a.game.gid - b.game.gid;
+	return [
+		...[...played.values()].sort(byDay),
+		...next.filter((row) => row.day === nextDay).sort(byDay),
+	].map((row) => row.game);
+};
+
 // Its results this season, oldest first, then its next game.
 export const schoolBarGames = async (sid: number): Promise<BarGame[]> => {
 	const brand = await brandingOf();
 	const season = g.get("season");
 	const tourneys = await collegeTourneyGames(season);
-	const games: BarGame[] = (await getSchoolGames(sid, season)).map((game) => {
-		const seeds = tourneys.get(game.gid)?.seeds;
-		return {
-			date: (game as { date?: string }).date,
-			gid: game.gid,
-			numPeriods: NUM_PERIODS,
-			overtimes: game.overtimes,
-			teams: [
-				{
-					tid: game.teams[0].tid,
-					pts: game.teams[0].pts,
-					rank: gameRank(game, 0),
-					...withSeed(seeds, game.teams[0].tid),
-					branding: brand(sidOfTid(game.teams[0].tid)),
-				},
-				{
-					tid: game.teams[1].tid,
-					pts: game.teams[1].pts,
-					rank: gameRank(game, 1),
-					...withSeed(seeds, game.teams[1].tid),
-					branding: brand(sidOfTid(game.teams[1].tid)),
-				},
-			],
-		};
-	});
+	const games: BarGame[] = (await getSchoolGames(sid, season)).map((game) =>
+		barGameOf(game, brand, tourneys),
+	);
 	const next = await schoolNextBarGame(sid, brand, tourneys);
 	if (next) {
 		games.push(next);
@@ -150,8 +220,16 @@ export const sideBarSid = () => {
 
 export const refreshSideBarGames = async () => {
 	const sid = sideBarSid();
+	const scope =
+		__SPORT === "basketball" ? await collegeWatchScope() : undefined;
 	await toUI("updateLocal", [
-		{ schoolGames: sid === undefined ? [] : await schoolBarGames(sid) },
+		{
+			schoolGames: scope
+				? await watchBarGames(scope)
+				: sid === undefined
+					? []
+					: await schoolBarGames(sid),
+		},
 	]);
 };
 
@@ -159,7 +237,10 @@ export const refreshSideBarGames = async () => {
 // it stands.
 export const refreshSchoolBar = async () => {
 	// (Not from College History's seasons: history.ts.)
-	if (sideBarSid() !== undefined && !inCollegeHistory()) {
+	if (
+		(sideBarSid() !== undefined || collegeWatchOnly()) &&
+		!inCollegeHistory()
+	) {
 		await refreshSideBarGames();
 	}
 };

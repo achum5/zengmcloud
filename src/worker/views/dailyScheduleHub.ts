@@ -70,14 +70,35 @@ const gameScore = (p: RecapPlayer) =>
 	p.tov;
 
 const NUM_PERFORMERS = 5;
+
+// A game's best line among some players (by game score), if any played.
+const bestOf = (game: RecapGame, pids: Set<number>) => {
+	let best: RecapPlayer | undefined;
+	for (const t of game.teams) {
+		for (const p of t.players) {
+			if (
+				pids.has(p.pid) &&
+				p.min > 0 &&
+				(!best || gameScore(p) > gameScore(best))
+			) {
+				best = p;
+			}
+		}
+	}
+	return best;
+};
 const NUM_INJURIES = 6;
 
 export const buildHub = ({
 	games,
 	standings,
+	pids,
 }: {
 	games: RecapGame[];
 	standings?: RecapDayStandings;
+	// Watch List only (collegeLevel/watchScope.ts): just the flagged players'
+	// lines and injuries.
+	pids?: Set<number>;
 }): DailyScheduleHub => {
 	const performers: (HubPerformer & { gmsc: number })[] = [];
 	const injuries: HubInjury[] = [];
@@ -88,6 +109,9 @@ export const buildHub = ({
 		for (const [i, t] of game.teams.entries()) {
 			const opp = game.teams[i === 0 ? 1 : 0];
 			for (const p of t.players) {
+				if (pids && !pids.has(p.pid)) {
+					continue;
+				}
 				if (p.min > 0) {
 					performers.push({
 						pid: p.pid,
@@ -458,8 +482,11 @@ export const buildFront = async ({
 	college,
 	collegeGames,
 	standings,
+	watchPids,
 }: {
 	games: RecapGame[];
+	// Watch List only: each story's man is the game's best flagged player.
+	watchPids?: Set<number>;
 	season: number;
 	day: number;
 	date?: string;
@@ -523,7 +550,9 @@ export const buildFront = async ({
 		}
 		// (Its man: the one the headline put first, as the page prints it.)
 		const named = namedIn(display, game)[0];
+		const flagged = watchPids ? bestOf(game, watchPids) : undefined;
 		const man =
+			flagged ??
 			named ??
 			(story.kind === "monsterLoss" && story.loserStar
 				? story.loserStar

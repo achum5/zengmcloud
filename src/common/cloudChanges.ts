@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1527,
+		date: "2026-12-18",
+		text: "College scouting: a \"Watch List only\" checkbox on the college Daily Schedule (also on League Leaders, Top 25 and the new Scouting Report) makes the college side act as if the players you flagged are all there is. Only their games show on the Daily Schedule, scores bar and ticker, game cards and top performers show only their lines, League Leaders ranks only them, and the Top 25 lists which of them play for each ranked school. It's your own setting and your own Watch List, on this device. New Scouting Report page (Players menu, college side): each flagged player's last game line, his season next to his last five games with an up or down arrow, his draft odds and projected pick, and the latest news about them.",
+	},
+	{
 		n: 1526,
 		date: "2026-12-18",
 		text: 'Roster page: the "Rest in garbage time" switch no longer takes a row of its own. On a phone it sits in the gap beside Injuries, under the team\'s info; on a computer it sits under Play Through Injuries.',

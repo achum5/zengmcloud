@@ -1,4 +1,5 @@
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
+import { collegeWatchScope } from "../core/collegeLevel/watchScope.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -825,12 +826,19 @@ export default defineView({
 			inputs.season !== prevInputs?.season ||
 			inputs.playoffs !== prevInputs?.playoffs ||
 			inputs.college !== prevInputs?.college ||
-			inputs.statType !== prevInputs?.statType
+			inputs.statType !== prevInputs?.statType ||
+			// (Watch List only: who is flagged, or the switch.)
+			(inputs.college && updateEvents.has("watchList"))
 		) {
 			// The college level: the same leader boards on the players' college
 			// lines (the rows in their stats with a school's tid).
 			const level = inputs.college ? ("college" as const) : ("pro" as const);
 			const { categories, stats } = getCategoriesAndStats();
+			// Watch List only (collegeLevel/watchScope.ts): the flagged players'
+			// boards, as if they were all there is in college.
+			const watchPids = inputs.college
+				? (await collegeWatchScope())?.pids
+				: undefined;
 
 			const outputCategories = categories.map((category) => ({
 				titleOverride: category.titleOverride,
@@ -985,6 +993,9 @@ export default defineView({
 			await iterateAllPlayersWithStats(
 				inputs.season,
 				(pRaw, season) => {
+					if (watchPids && !watchPids.has(pRaw.pid)) {
+						return;
+					}
 					const info = getPlayerInfo(pRaw, season);
 					if (!info) {
 						return;

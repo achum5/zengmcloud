@@ -25,13 +25,14 @@ type BarGame = LocalStateUI["games"][number];
 
 // Every day from opening night (or the first game, if earlier) to the last
 // game shown (the next one, as on the classic bar), with the team's game on
-// each - through today, while a game is still to come.
+// each - through today, while a game is still to come. (A bar of more than
+// one team's - Watch List only on the college side - can have several.)
 const nightsOf = (
 	games: BarGame[],
 	today: string | undefined,
 	openingNight: string | undefined,
 ) => {
-	const byDate = new Map<string, BarGame>();
+	const byDate = new Map<string, BarGame[]>();
 	let first: string | undefined;
 	let last: string | undefined;
 	let upcoming = false;
@@ -39,7 +40,7 @@ const nightsOf = (
 		if (game.date === undefined) {
 			continue;
 		}
-		byDate.set(game.date, game);
+		byDate.getOrInsertComputed(game.date, () => []).push(game);
 		if (first === undefined || game.date < first) {
 			first = game.date;
 		}
@@ -61,7 +62,10 @@ const nightsOf = (
 	}
 	const nights: { date: string; game: BarGame | undefined }[] = [];
 	for (let date = first; date <= last; date = addDays(date, 1)) {
-		nights.push({ date, game: byDate.get(date) });
+		const onDate = byDate.get(date) ?? [undefined];
+		for (const game of onDate) {
+			nights.push({ date, game });
+		}
 	}
 	return nights;
 };
@@ -227,12 +231,20 @@ export const LeagueTopBar = memo(() => {
 		prevGames.current = games;
 	}
 
-	// Show only the first upcoming game
+	// Show only the first upcoming game (or night: a bar of several teams'
+	// has each one's game that night)
+	let firstUpcoming: BarGame | undefined;
 	for (const game of prevGames.current) {
-		games2.push(game);
 		if (game.teams[0].pts === undefined) {
-			break;
+			if (
+				firstUpcoming &&
+				(game.date === undefined || game.date !== firstUpcoming.date)
+			) {
+				break;
+			}
+			firstUpcoming ??= game;
 		}
+		games2.push(game);
 	}
 
 	if (!dated) {
@@ -277,11 +289,11 @@ export const LeagueTopBar = memo(() => {
 					<div className="tbd-track d-flex flex-shrink-0">
 						{nights.map(({ date, game }) => (
 							<TopBarDay
-								key={date}
+								key={game ? game.gid : date}
 								date={date}
 								game={game}
 								live={game ? liveOf(game) : undefined}
-								teamTid={barSchoolTid}
+								teamTid={game?.barTid ?? barSchoolTid}
 								today={calendarDate}
 							/>
 						))}

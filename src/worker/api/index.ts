@@ -502,6 +502,7 @@ import {
 	statsRowsAt,
 } from "../../common/college.ts";
 import { refreshSideBarGames } from "../core/collegeLevel/topBar.ts";
+import { collegeWatchOnly } from "../core/collegeLevel/watchScope.ts";
 import { updateTickerItems } from "../util/updateTickerItems.ts";
 import {
 	collegeStayAction,
@@ -1024,6 +1025,27 @@ const getUpdateWatch = (players: Player[]) => {
 	return updateWatch;
 };
 
+// With Watch List only on, the college side's scores bar and ticker are the
+// flagged players' (collegeLevel/watchScope.ts): after a flag changes, as
+// they now stand.
+const refreshWatchScoped = async () => {
+	if (collegeWatchOnly()) {
+		await refreshSideBarGames();
+		await updateTickerItems({ fresh: true });
+	}
+};
+
+// The Watch List only switch on the college side, on this device.
+const setCollegeWatchOnly = async (on: boolean) => {
+	if (!g.get("collegeLevel")) {
+		return;
+	}
+	await league.setGameAttributes({ collegeWatchOnly: on });
+	await refreshSideBarGames();
+	await updateTickerItems({ fresh: true });
+	await toUI("realtimeUpdate", [["watchList"]]);
+};
+
 const clearWatchList = async (type: "all" | number) => {
 	const players = await idb.merged.players.getAll({ watch: true });
 
@@ -1041,6 +1063,7 @@ const clearWatchList = async (type: "all" | number) => {
 		toUI("crossTabEmit", [["updateWatch", getUpdateWatch(players)]]),
 		toUI("realtimeUpdate", [["playerMovement", "watchList"]]),
 	]);
+	await refreshWatchScoped();
 
 	return local.undoLog.add(async () => {
 		const players = await idb.merged.players.getAll({
@@ -1058,6 +1081,7 @@ const clearWatchList = async (type: "all" | number) => {
 		void Promise.all([
 			toUI("crossTabEmit", [["updateWatch", getUpdateWatch(players)]]),
 			toUI("realtimeUpdate", [["playerMovement", "watchList"]]),
+			refreshWatchScoped(),
 		]);
 
 		return true;
@@ -6467,6 +6491,7 @@ const updatePlayerWatch = async ({
 				toUI("crossTabEmit", [["updateWatch", getUpdateWatch([p])]]),
 				toUI("realtimeUpdate", [["playerMovement", "watchList"]]),
 			]);
+			await refreshWatchScoped();
 		}
 	}
 };
@@ -9142,6 +9167,7 @@ const api = {
 		collegeRecruitAction: collegeRecruitActionApi,
 		collegeSchoolRecruitAction,
 		collegeFollowSchool,
+		setCollegeWatchOnly,
 		collegeStayAction: collegeStayActionApi,
 		collegeRetentionAction: collegeRetentionActionApi,
 		collegeSignWalkOn,

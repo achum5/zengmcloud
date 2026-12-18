@@ -1,4 +1,5 @@
 import { collegeStandingsUrlParts } from "../../common/college.ts";
+import { WatchOnlyCheckbox } from "../components/WatchOnlyCheckbox.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
 import { Dropdown, type TitleBarDropdown } from "../components/Dropdown.tsx";
 import { useHideTitleBar } from "../components/TeamBanner.tsx";
@@ -178,6 +179,7 @@ const DailySchedule = ({
 	);
 
 	const {
+		collegeWatchOnly,
 		gameSimInProgress,
 		mpSyncActive,
 		mpSyncIsHost,
@@ -187,6 +189,7 @@ const DailySchedule = ({
 		userTid,
 		userTids,
 	} = useLocal([
+		"collegeWatchOnly",
 		"gameSimInProgress",
 		"mpSyncActive",
 		"mpSyncIsHost",
@@ -417,6 +420,13 @@ const DailySchedule = ({
 		noGamesMessage = (
 			<NoGamesMessage warnAboutDelete={season < currentSeason} />
 		);
+	} else if (
+		college &&
+		collegeWatchOnly &&
+		completed.length === 0 &&
+		upcoming.length === 0
+	) {
+		noGamesMessage = <p>No Watch List games.</p>;
 	}
 
 	// THE LEAGUE HUB (basketball, where the night's recaps are written): the
@@ -782,13 +792,19 @@ const DailySchedule = ({
 						page="daily_schedule"
 						schoolTid={college ? (collegeView.userSchoolTid ?? -1) : undefined}
 					/>
+					{college ? <WatchOnlyCheckbox /> : null}
 				</div>
 			)}
 
 			{hubOn ? (
 				<>
 					<WeekStrip
-						pickers={<Dropdown dropdown={stripPickers} />}
+						pickers={
+							<>
+								<Dropdown dropdown={stripPickers} />
+								{college ? <WatchOnlyCheckbox /> : null}
+							</>
+						}
 						calendar={calendar}
 						date={date}
 						day={day}

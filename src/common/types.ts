@@ -1514,6 +1514,10 @@ export type GameAttributesLeague = {
 	// Coaching no school, the one this device follows on the college side
 	// (like a spectator's userTid): its games, news and pages. Per device.
 	followSid?: number;
+	// The Watch List only switch on the college side (per device): its pages,
+	// scores bar and ticker as if the players flagged on this device were all
+	// there is in college (collegeLevel/watchScope.ts).
+	collegeWatchOnly?: boolean;
 	// The school this device's user coached from each season on (start, and
 	// sid, undefined for none), like userTid's season history: "Under your
 	// control" on the school picker.
@@ -2424,6 +2428,9 @@ export type LocalStateUI = {
 	flagOverrides: Record<string, string>;
 	gameSimInProgress: boolean;
 	games: {
+		// The bar's team in this game, when the bar isn't one team's: Watch
+		// List only's, the flagged player's school (won/lost from its side).
+		barTid?: number;
 		// On the NBA calendar, the game's night, for the top bar's days.
 		date?: string;
 		finals?: boolean;

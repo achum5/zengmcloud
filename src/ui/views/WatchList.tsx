@@ -317,6 +317,11 @@ const WatchList = ({
 					<Dropdown.Item href={helpers.leagueUrl(["player_ratings", "watch"])}>
 						Player Ratings
 					</Dropdown.Item>
+					{college ? (
+						<Dropdown.Item href={helpers.leagueUrl(["scouting_report"])}>
+							Scouting Report
+						</Dropdown.Item>
+					) : null}
 				</Dropdown.Menu>
 			</Dropdown>
 

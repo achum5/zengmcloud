@@ -1,7 +1,9 @@
+import { Fragment } from "react";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useCollegeBrand } from "../components/CollegeBrand.tsx";
 import { helpers } from "../util/helpers.ts";
 import { DataTable } from "../components/DataTable/index.tsx";
+import { WatchOnlyCheckbox } from "../components/WatchOnlyCheckbox.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { wrappedTeamLogoAndName } from "../components/TeamLogoAndName.tsx";
 import { getCols } from "../../common/getCols.ts";
@@ -125,6 +127,10 @@ const Top25 = (props: View<"top25">) => {
 		},
 		"Conference",
 		...(showMov ? [`stat:${teamMovOrDiffStat}`] : []),
+		// (Watch List only: the flagged players there.)
+		...(props.watchOnly
+			? [{ title: "Watch List", desc: "Your flagged players there" }]
+			: []),
 	]);
 
 	const rows: DataTableRow[] = props.rows.map((r) => ({
@@ -180,11 +186,32 @@ const Top25 = (props: View<"top25">) => {
 			},
 			r.conf,
 			...(showMov ? [r.stats ? wrappedTeamMovOrDiff(r.stats) : null] : []),
+			...(props.watchOnly
+				? [
+						{
+							value: (
+								<span className="text-nowrap">
+									{(r.watched ?? []).map((p, i) => (
+										<Fragment key={p.pid}>
+											{i > 0 ? ", " : null}
+											<a href={helpers.leagueUrl(["player", p.pid])}>
+												{p.name}
+											</a>
+										</Fragment>
+									))}
+								</span>
+							),
+							searchValue: (r.watched ?? []).map((p) => p.name).join(" "),
+							sortValue: r.watched?.length ?? 0,
+						},
+					]
+				: []),
 		],
 	}));
 
 	return (
 		<>
+			<WatchOnlyCheckbox className="mb-2" />
 			{props.voters !== undefined ? (
 				<p>
 					{props.voters} voters

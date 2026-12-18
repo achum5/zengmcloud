@@ -151,5 +151,6 @@ export { default as TradingBlock } from "./TradingBlock/index.tsx";
 export { default as Transactions } from "./Transactions.tsx";
 export { default as UpcomingFreeAgents } from "./UpcomingFreeAgents.tsx";
 export { default as Upgrade65 } from "./Upgrade65.tsx";
+export { default as ScoutingReport } from "./ScoutingReport.tsx";
 export { default as WatchList } from "./WatchList.tsx";
 export { default as SpeedLog } from "./SpeedLog.tsx";

@@ -115,6 +115,7 @@ const pageSide = (
 		idLoaded === "top25" ||
 		idLoaded === "top25Ballots" ||
 		idLoaded === "bracketology" ||
+		idLoaded === "scoutingReport" ||
 		idLoaded === "recruiting" ||
 		idLoaded === "retention" ||
 		// (Free Agents and Re-sign Players' college pages say so: college.)
@@ -287,6 +288,9 @@ const statsPageUrl = (
 	}
 	if (idLoaded === "top25" && !toCollege) {
 		return helpers.leagueUrl(["power_rankings", season]);
+	}
+	if (idLoaded === "scoutingReport" && !toCollege) {
+		return helpers.leagueUrl(["watch_list"]);
 	}
 	if (idLoaded === "bracketology" && !toCollege) {
 		return helpers.leagueUrl(["playoffs", season]);

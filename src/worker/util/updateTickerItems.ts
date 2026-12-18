@@ -30,9 +30,16 @@ import {
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import {
 	getCollegeGamesOnDay,
+	getSchoolGames,
 	lastCollegeGameDay,
 } from "../core/collegeLevel/read.ts";
 import { collegeTourneyGames } from "../core/collegeLevel/tourneyGames.ts";
+import {
+	collegeWatchScope,
+	inWatchScope,
+	watchScopeKey,
+	type WatchScope,
+} from "../core/collegeLevel/watchScope.ts";
 import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
@@ -117,27 +124,49 @@ const teamRef = (tid: number, pts?: number, rank?: number) => ({
 type Seeds = Map<number, Record<number, number> | undefined>;
 
 // ---------------------------------------------------------------- most recent
+// The last night a flagged player's school played.
+const lastWatchedNight = async (season: number, watch: WatchScope) => {
+	let last: number | undefined;
+	for (const tid of watch.tids) {
+		const day = (await getSchoolGames(sidOfTid(tid), season)).at(-1)?.day;
+		if (day !== undefined && (last === undefined || day > last)) {
+			last = day;
+		}
+	}
+	return last;
+};
+
 // The last day that actually has games, league-wide, without reading a season.
 //
 // `gid` is an autoincrement, so walking it backwards is newest-first: take the
 // day off the newest completed game and then keep collecting while the day
 // matches. Games simmed this session are still in the cache, so they come off
 // the top first.
-const recentGames = async (college: boolean): Promise<Game[]> => {
+const recentGames = async (
+	college: boolean,
+	watch?: WatchScope,
+): Promise<Game[]> => {
 	// The college level's last night (its games by the "season, day" index),
 	// as a college scoreboard runs them: the shown school's game, then the
 	// ranked schools'. Every game, so the night's best lines are its best.
+	// (Watch List only: the flagged players' schools' last night.)
 	if (college) {
 		const season = g.get("season");
-		const day = await lastCollegeGameDay(season);
-		if (day === undefined) {
-			return [];
+		const nightOf = async (day: number | undefined) =>
+			day === undefined
+				? []
+				: (
+						(await getCollegeGamesOnDay(season, day)) as unknown as Game[]
+					).filter((game) => inWatchScope(watch, game.teams));
+		let games = await nightOf(await lastCollegeGameDay(season));
+		if (watch && games.length === 0 && watch.tids.size > 0) {
+			games = await nightOf(await lastWatchedNight(season, watch));
 		}
 		const ranks = schoolRanksNow();
-		return orderCollegeGames(shownSchoolSid(), ranks)(
-			(await getCollegeGamesOnDay(season, day)) as unknown as Game[],
-			(game) => [sidOfTid(game.teams[0].tid), sidOfTid(game.teams[1].tid)],
-		);
+		return orderCollegeGames(shownSchoolSid(), ranks)(games, (game) => [
+			sidOfTid(game.teams[0].tid),
+			sidOfTid(game.teams[1].tid),
+		]);
 	}
 
 	const collected: Game[] = [];
@@ -213,7 +242,11 @@ export const scoreItems = (games: Game[], seeds?: Seeds): TickerItem[] =>
 const LINES_PER_GAME = 5;
 const GAMES_WITH_LINES = 6;
 
-export const performanceItems = (games: Game[]): TickerItem[] => {
+// (`pids`: Watch List only - just theirs, every line of theirs.)
+export const performanceItems = (
+	games: Game[],
+	pids?: Set<number>,
+): TickerItem[] => {
 	type Row = { score: number; gid: number; item: TickerItem };
 	const rows: Row[] = [];
 
@@ -222,6 +255,9 @@ export const performanceItems = (games: Game[]): TickerItem[] => {
 		const allStar = home.tid === -1 && away.tid === -2;
 		for (const team of game.teams) {
 			for (const p of team.players ?? []) {
+				if (pids && !pids.has(p.pid)) {
+					continue;
+				}
 				const side = abbrevOf(team.tid);
 				const line = bySport({
 					basketball: () => {
@@ -258,7 +294,12 @@ export const performanceItems = (games: Game[]): TickerItem[] => {
 				// A quiet night is not news. In basketball the bar is a real one; in
 				// the other sports there is no comparable single number, so anyone
 				// with a key-stats line is a candidate and the cap does the filtering.
-				if (!line || (__SPORT === "basketball" && line.score < 34)) {
+				if (
+					!line ||
+					(__SPORT === "basketball" &&
+						line.score < 34 &&
+						!(pids && (p.min ?? 0) > 0))
+				) {
 					continue;
 				}
 
@@ -391,6 +432,8 @@ export const tightenNews = (text: string, type: string): string => {
 const newsItems = async (
 	gate: LiveGate,
 	college = false,
+	// Watch List only: news of the flagged players.
+	watch?: WatchScope,
 ): Promise<TickerItem[]> => {
 	// (Nor what its tip-off worked out: a clinch, the season's end.)
 	const cutoffs = await liveEventCutoffs(gate);
@@ -398,6 +441,7 @@ const newsItems = async (
 		isTickerNews(event) &&
 		// (Nor the college level's moves.)
 		isCollegeEvent(event) === college &&
+		(!watch || (event.pids ?? []).some((pid) => watch.pids.has(pid))) &&
 		// (A story about a game still playing out live gives it away.)
 		!eventGivesAwayLiveGame(event, gate, cutoffs);
 
@@ -469,11 +513,15 @@ const memos = new Map<
 const upcomingGames = async (
 	college: boolean,
 	dayCutoff: number | undefined,
+	watch?: WatchScope,
 ): Promise<
 	{ gid: number; homeTid: number; awayTid: number; spread?: number }[]
 > => {
 	if (college) {
-		const schedule = await idb.cache.collegeSchedule();
+		// (Watch List only: their schools' next night.)
+		const schedule = (await idb.cache.collegeSchedule()).filter((game) =>
+			inWatchScope(watch, [{ tid: game.homeTid }, { tid: game.awayTid }]),
+		);
 		let nextDay = Infinity;
 		for (const game of schedule) {
 			nextDay = Math.min(nextDay, game.day);
@@ -497,6 +545,7 @@ const upcomingAndRaces = async (
 	fresh: boolean,
 	college: boolean,
 	seeds?: Seeds,
+	watch?: WatchScope,
 ): Promise<TickerItem[]> => {
 	const now = Date.now();
 	// (In the playoffs, not the next day's games while a game of today's is
@@ -505,7 +554,7 @@ const upcomingAndRaces = async (
 	const gate = await getLiveGate();
 	const phase = gate.phase ?? g.get("phase");
 	const dayCutoff = gate.dayCutoff;
-	const key = `${g.get("lid")}|${g.get("season")}|${phase}|${dayCutoff}`;
+	const key = `${g.get("lid")}|${g.get("season")}|${phase}|${dayCutoff}|${watchScopeKey(watch)}`;
 	const level = college ? "college" : "pro";
 	const memo = memos.get(level);
 	if (!fresh && memo && memo.key === key && now - memo.at < MEMO_MS) {
@@ -518,7 +567,7 @@ const upcomingAndRaces = async (
 	// most.
 	if (phase >= PHASE.REGULAR_SEASON && phase <= PHASE.PLAYOFFS) {
 		try {
-			const upcoming = await upcomingGames(college, dayCutoff);
+			const upcoming = await upcomingGames(college, dayCutoff, watch);
 			for (const game of upcoming.slice(0, TICKER_LIMITS.upcoming)) {
 				const home = { tid: game.homeTid };
 				const away = { tid: game.awayTid };
@@ -611,7 +660,10 @@ export const tickerItemsFor = async (
 ): Promise<TickerItem[]> => {
 	// (Nothing from a game still playing out live - see liveSpoilers.ts.)
 	const gate = await getLiveGate();
-	const games = (await recentGames(college)).filter(
+	// Watch List only (collegeLevel/watchScope.ts): the flagged players'
+	// games, lines and news, as if they were all there is in college.
+	const watch = college ? await collegeWatchScope() : undefined;
+	const games = (await recentGames(college, watch)).filter(
 		(game) => !gate.hidden.has(game.gid),
 	);
 	const seeds: Seeds | undefined = college
@@ -624,9 +676,9 @@ export const tickerItemsFor = async (
 		: undefined;
 	return [
 		...scoreItems(games, seeds),
-		...performanceItems(games),
-		...(await newsItems(gate, college)),
-		...(await upcomingAndRaces(fresh, college, seeds)),
+		...performanceItems(games, watch?.pids),
+		...(await newsItems(gate, college, watch)),
+		...(await upcomingAndRaces(fresh, college, seeds, watch)),
 	];
 };
 

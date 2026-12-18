@@ -679,6 +679,16 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 			},
 			{
 				type: "link",
+				active: (pageID) => pageID === "scoutingReport",
+				league: true,
+				commandPalette: true,
+				collegeLevel: true,
+				collegeSide: true,
+				path: ["scouting_report"],
+				text: "Scouting Report",
+			},
+			{
+				type: "link",
 				active: (pageID) => pageID === "hallOfFame",
 				league: true,
 				commandPalette: true,

@@ -1,5 +1,9 @@
 import { confsByName } from "../../common/confs.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
+import {
+	collegeWatchScope,
+	inWatchScope,
+} from "../core/collegeLevel/watchScope.ts";
 import { season } from "../core/index.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
@@ -181,7 +185,9 @@ export default defineView({
 			inputs.season !== prevInputs?.season ||
 			inputs.day !== prevOutput.day ||
 			inputs.cid !== prevInputs?.cid ||
-			inputs.college !== prevInputs?.college
+			inputs.college !== prevInputs?.college ||
+			// (Watch List only: who is flagged, or the switch.)
+			(!!inputs.college && updateEvents.has("watchList"))
 		) {
 			const college = !!inputs.college;
 			// A college night shows as its date, or (the pros on days) as the
@@ -220,6 +226,26 @@ export default defineView({
 			const confOrders = college
 				? await orderSchoolsByConf(inputs.season)
 				: new Map<number, never[]>();
+			// Watch List only: the flagged players' games and lines, as if they
+			// were all there is in college (collegeLevel/watchScope.ts).
+			const watchScope = college
+				? await collegeWatchScope(inputs.season)
+				: undefined;
+			// Each shown night's games of theirs, played (their schools' games).
+			const watchedPlayedByDay = async () => {
+				const gids = new Map<number, Set<number>>();
+				for (const tid of watchScope?.tids ?? []) {
+					for (const game of await getSchoolGames(
+						sidOfTid(tid),
+						inputs.season,
+					)) {
+						gids
+							.getOrInsertComputed(shown(game.day), () => new Set())
+							.add(game.gid);
+					}
+				}
+				return new Map([...gids].map(([day, set]) => [day, set.size]));
+			};
 			const userSid = shownSchoolSid();
 			const userSchoolTid =
 				userSid !== undefined && schools?.has(userSid)
@@ -532,6 +558,12 @@ export default defineView({
 						);
 					};
 				}
+				// (Watch List only: of those, the flagged players' schools'.)
+				if (watchScope) {
+					const byConf = cidFilter;
+					cidFilter = (teams) =>
+						(!byConf || byConf(teams)) && inWatchScope(watchScope, teams);
+				}
 
 				// Only keep the whole game for games on this day. For other games, only day and playoffs are needed, for the list of days.
 				// (A college season's thousands of games aren't read for the
@@ -603,12 +635,17 @@ export default defineView({
 				const dateByDay = new Map<number, string>();
 				const deadlineDays = new Set<number>();
 				if (college) {
-					// (Counted off the day index: no box scores read.)
+					// (Counted off the day index: no box scores read. Watch List
+					// only: their schools' games.)
+					const watched = watchScope ? await watchedPlayedByDay() : undefined;
 					for (const [
 						gameDay,
 						{ numGames, post },
 					] of await collegeShownDays()) {
-						numGamesByDay.set(gameDay, numGames);
+						numGamesByDay.set(
+							gameDay,
+							watched ? (watched.get(gameDay) ?? 0) : numGames,
+						);
 						daysAndPlayoffs.set(gameDay, post);
 						if (collegeDated) {
 							dateByDay.set(gameDay, collegeDayDate(inputs.season, gameDay));
@@ -642,7 +679,13 @@ export default defineView({
 
 					for (const game of schedule) {
 						if (game.day !== undefined) {
-							if (!isNoGameDay(game.homeTid, game.awayTid)) {
+							if (
+								!isNoGameDay(game.homeTid, game.awayTid) &&
+								inWatchScope(watchScope, [
+									{ tid: game.homeTid },
+									{ tid: game.awayTid },
+								])
+							) {
 								addToDay(game.day, {
 									homeTid: game.homeTid,
 									awayTid: game.awayTid,
@@ -764,12 +807,14 @@ export default defineView({
 					live?: true;
 				})[] = [];
 				if (inputs.season === currentSeason && college) {
-					upcoming = await getUpcoming({
-						college: true,
-						cid,
-						day,
-						withTotals: true,
-					});
+					upcoming = (
+						await getUpcoming({
+							college: true,
+							cid,
+							day,
+							withTotals: true,
+						})
+					).filter((game) => inWatchScope(watchScope, game.teams));
 				}
 				// A tournament game's: its tournament, region and round, each
 				// side's seed.
@@ -1047,8 +1092,23 @@ export default defineView({
 				return {
 					cid,
 					cids,
-					completed,
-					hub: buildHub({ games: recapGames, standings }),
+					// (Watch List only: on each card, the flagged players' lines.)
+					completed: watchScope
+						? completed.map((game) => ({
+								...game,
+								teams: game.teams.map((t) => ({
+									...t,
+									players: (t.players ?? []).filter((p: { pid: number }) =>
+										watchScope.pids.has(p.pid),
+									),
+								})) as Game["teams"],
+							}))
+						: completed,
+					hub: buildHub({
+						games: recapGames,
+						standings,
+						pids: watchScope?.pids,
+					}),
 					// The front page is a night that's over: tonight, games still
 					// to play or not, keeps the scores-first page (Alex).
 					front:
@@ -1064,6 +1124,7 @@ export default defineView({
 									date: dateByDay.get(day),
 									college: !!college,
 									standings,
+									watchPids: watchScope?.pids,
 									...(college
 										? {
 												collegeGames: new Map(
@@ -1131,6 +1192,7 @@ export default defineView({
 						1,
 						info.day,
 						info.upcoming.flatMap((game) => game.teams.map((t) => t.tid)),
+						watchScope?.pids,
 					)
 				: await getTopPlayers(undefined, 1, info.day);
 

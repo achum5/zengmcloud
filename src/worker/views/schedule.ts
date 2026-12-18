@@ -642,6 +642,9 @@ export const getTopPlayers = async <T extends any[]>(
 	targetDay?: number,
 	// Just these teams' (one game's, on a series' page).
 	onlyTids?: number[],
+	// Just these players (Watch List only, collegeLevel/watchScope.ts): a team
+	// without one of them has none.
+	onlyPids?: Set<number>,
 ) => {
 	// (Averages as they stood before any league mate's live game.)
 	const liveShown = await getLiveShown();
@@ -899,7 +902,7 @@ export const getTopPlayers = async <T extends any[]>(
 
 		for (const tid of tids) {
 			const playersRaw = orderBy(
-				await rosterOf(tid),
+				(await rosterOf(tid)).filter((p) => !onlyPids || onlyPids.has(p.pid)),
 				(p) => {
 					const ratings = last(p.ratings);
 					const ovr = player.fuzzRating(ratings.ovr, ratings.fuzz);

@@ -1,4 +1,5 @@
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { WatchOnlyCheckbox } from "../components/WatchOnlyCheckbox.tsx";
 import { useLeagueWord } from "../hooks/useLeagueWord.ts";
 import { dropdownOptions } from "../hooks/useDropdownOptions.tsx";
 import { helpers } from "../util/helpers.ts";
@@ -118,6 +119,7 @@ const Leaders = ({
 				statType={statType}
 			/>
 			<LeadersTopText includeHighlight={highlightActiveAndHOF} />
+			{college ? <WatchOnlyCheckbox className="mb-3" /> : null}
 
 			{noQualifiedLeaders ? (
 				<p>No data yet.</p>

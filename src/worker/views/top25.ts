@@ -1,8 +1,6 @@
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
-import {
-	getSchoolTeams,
-	schoolTeamBrief,
-} from "../core/collegeLevel/read.ts";
+import { collegeWatchScope } from "../core/collegeLevel/watchScope.ts";
+import { getSchoolTeams, schoolTeamBrief } from "../core/collegeLevel/read.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
@@ -13,7 +11,6 @@ import { schoolTid } from "../../common/college.ts";
 // The college level's Top 25 (collegeLevel/polls.ts): the schools read as
 // BBGM's pages read teams, with the media poll's points, first-place votes
 // and everyone else receiving votes.
-
 
 // Each poll of the season for the week dropdown, oldest first.
 export const pollWeekOptions = (weeks: SchoolPolls["weeks"]) =>
@@ -42,6 +39,16 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 	const confs = g.get("collegeConfs") ?? [];
 	const teams = await getSchoolTeams(season);
 	const latest = index === weeks.length - 1;
+	// Watch List only (collegeLevel/watchScope.ts): the flagged players at
+	// each school, by its row.
+	const scope = await collegeWatchScope(season);
+	const watchedAt = (sid: number) =>
+		scope
+			? (scope.byTid.get(schoolTid(sid)) ?? []).map((p) => ({
+					pid: p.pid,
+					name: `${p.firstName} ${p.lastName}`,
+				}))
+			: undefined;
 
 	const rows = (current?.sids ?? []).map((sid, i) => {
 		const t = teams.get(schoolTid(sid));
@@ -58,6 +65,7 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 			stats: latest && t && t.stats.gp > 0 ? t.stats : undefined,
 			points: current!.points?.[i],
 			firstPlace: current!.firstPlace?.[i],
+			watched: watchedAt(sid),
 			prevRank: previous
 				? prevRank !== undefined && prevRank <= 25
 					? prevRank
@@ -82,6 +90,7 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 
 	return {
 		college: true as const,
+		watchOnly: scope !== undefined,
 		final: current?.final,
 		season,
 		week: index,
@@ -113,7 +122,8 @@ const updateTop25 = async ({
 		inputs.week === prevInputs?.week &&
 		!updateEvents.has("firstRun") &&
 		!updateEvents.has("gameSim") &&
-		!updateEvents.has("newPhase")
+		!updateEvents.has("newPhase") &&
+		!updateEvents.has("watchList")
 	) {
 		return;
 	}
@@ -157,11 +167,13 @@ const updateTop25 = async ({
 			tied: false,
 			points: undefined as number | undefined,
 			firstPlace: undefined as number | undefined,
+			watched: undefined as { pid: number; name: string }[] | undefined,
 		});
 	}
 
 	return {
 		college: true as const,
+		watchOnly: false,
 		final: undefined as boolean | undefined,
 		season,
 		week: weeks.length - 1,

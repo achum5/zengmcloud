@@ -61,6 +61,7 @@ export const gameAttributesSyncedToUi = [
 	"tradesAfterDeadline",
 	"userSid",
 	"followSid",
+	"collegeWatchOnly",
 	"userTid",
 	"userTids",
 ] as const;
