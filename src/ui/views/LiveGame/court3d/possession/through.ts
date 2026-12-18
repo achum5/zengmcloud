@@ -1608,9 +1608,22 @@ const lungeThrough = (
 		wx = (C.x - A.x) / dA;
 		wy = (C.y - A.y) / dA;
 	}
-	const P = { x: C.x - wx * L, y: C.y - wy * L };
-	if (P.x < IN || P.x > COURT_W - IN || P.y < IN || P.y > COURT_H - IN) {
-		return false;
+	const inside = (p: Move["from"]) =>
+		p.x >= IN && p.x <= COURT_W - IN && p.y >= IN && p.y <= COURT_H - IN;
+	let P = { x: C.x - wx * L, y: C.y - wy * L };
+	if (!inside(P)) {
+		// The measured angle is unsigned. A set defender can stage on
+		// the other side, but a moving one must keep his braking line.
+		if (va > LUNGE_STILL) {
+			return false;
+		}
+		P = {
+			x: C.x - (ux * cs + uy * sn) * L,
+			y: C.y - (uy * cs - ux * sn) * L,
+		};
+		if (!inside(P)) {
+			return false;
+		}
 	}
 	const was = moves.map((m) => ({ ...m }));
 	// Stood there instead, from his run there on - and off in, set to go

@@ -1490,6 +1490,33 @@ describe("closing out through the shot", () => {
 		assert.isAtMost(stop.t1, down + 150);
 	});
 
+	test("a set defender can mirror a closeout blocked by either sideline", () => {
+		const delayed = shot.map((seg) => seg.kind === "fly"
+			? { ...seg, t0: 4000, t1: 5000 }
+			: seg);
+		for (const y of [1.75, 48.25]) {
+			const point = { x: 60, y };
+			const from = { x: 50, y: y < 25 ? 1 : 49 };
+			const d = defender(
+				[
+					{ ...closeout(), from, to: point },
+					{ ...stand(1500, 6000, 60), from: point, to: point },
+				],
+				[{ ...contest, t0: 3740, t1: 4420 }],
+			);
+			const tracks = new Map([[1, shooterAt(65, y)], [2, d]]);
+			assert.strictEqual(throughContests(tracks, delayed), 1);
+			const release = spotAt(d, 4000);
+			assert.isBelow(Math.hypot(release.x - 60, release.y - y), 1e-6);
+			assert.isBelow(Math.abs(d.moves[0]!.to.y - 25), Math.abs(y - 25));
+			for (const m of d.moves) {
+				assert.isAtLeast(m.to.y, 1);
+				assert.isAtMost(m.to.y, 49);
+			}
+			assert.isAtLeast(nearestTo(d, { x: 65, y }, 4000, 6000), 1.5 - 1e-6);
+		}
+	});
+
 	test("a long stand spanning takeoff still allows a closeout through release", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }
