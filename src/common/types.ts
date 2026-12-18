@@ -2828,6 +2828,11 @@ export type DailyProgYear = {
 	// The dice's variance at preseason (dailyProgs.ts START_DICE_VARIANCE).
 	// Absent on years begun before 2026-12-18, which go on as they began.
 	startVariance?: number;
+	// The ratings the year put on the row at preseason - his ratings on
+	// opening night - in DAILY_KEYS order, for the change since then (the row
+	// keeps his opening ovr and pot for good: MinimalPlayerRatings.opening).
+	// Absent on years begun before 2026-12-18 (late).
+	opening?: number[];
 };
 
 export type MinimalPlayerRatings = {
@@ -2848,7 +2853,8 @@ export type MinimalPlayerRatings = {
 	// Set if these ratings were changed in God Mode (progs rerolled or cleared, edited on the Customize Player page, or locked so progs were skipped), otherwise not present
 	godMode?: true;
 	// With daily progs (worker/core/player/dailyProgs.ts), this season's row
-	// moves through the season; its ovr and pot on opening night.
+	// moves through the season; its ovr and pot on opening night (every
+	// rating's is on the year while it goes on: DailyProgYear.opening).
 	opening?: { ovr: number; pot: number };
 };
 
@@ -3142,9 +3148,10 @@ type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	age: number;
 	dovr: number;
 	dpot: number;
-	// With daily progs: the change since opening night (undefined without).
-	dovrOpening: number | undefined;
-	dpotOpening: number | undefined;
+	// With daily progs: the season's ratings on opening night, on the scale
+	// the row is shown on - its ovr and pot, and every rating while its year
+	// of progs is going on (undefined without daily progs).
+	opening: Partial<Record<PlayerRatingKey | "ovr" | "pot", number>> | undefined;
 	fuzz: number;
 	injuryIndex: number | undefined;
 	locked: boolean | undefined;

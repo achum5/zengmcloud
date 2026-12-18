@@ -99,6 +99,16 @@ describe("coarsenRatingsRow", () => {
 		assert.strictEqual(out.dpot, -1); // 77 -> 68
 	});
 
+	test("opening night's ratings shown as the row's, so the change since is in the displayed digit", () => {
+		const out = coarsenRatingsRow(
+			{ ...row, opening: { ovr: 49, pot: 68, stre: 41 } },
+			["ovr", "pot", "stre", "opening"],
+		);
+		assert.deepStrictEqual(out.opening, { ovr: 4, pot: 6, stre: 4 });
+		assert.strictEqual(out.ovr - out.opening.ovr, 1); // 49 -> 56
+		assert.strictEqual(out.stre - out.opening.stre, 0);
+	});
+
 	test("does not mutate the row it was given", () => {
 		coarsenRatingsRow(row, ["ovr", "dovr"]);
 		assert.strictEqual(row.ovr, 56);

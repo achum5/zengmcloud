@@ -6,6 +6,7 @@ import { player } from "../index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { last } from "../../../common/utils.ts";
+import { DAILY_KEYS } from "./dailyProgs.ts";
 import type {
 	PlayerSalaryRow,
 	Player,
@@ -327,6 +328,64 @@ test("fuzz ratings if options.fuzz is true", async () => {
 		pf.ratings.ovr,
 		Math.round(p.ratings[1].ovr + p.ratings[1].fuzz),
 	);
+});
+
+test("opening: the season's ratings on opening night, shown as the row is", async () => {
+	const q = helpers.deepCopy(p);
+	const row = q.ratings.findLast((r) => r.season === 2012)!;
+	row.opening = { ovr: row.ovr - 2, pot: row.pot + 1 };
+	const past = q.ratings.find((r) => r.season === 2011)!;
+	past.opening = { ovr: past.ovr - 1, pot: past.pot };
+	// The 2012 year of daily progs going on, his opening night ratings on it.
+	const opening = DAILY_KEYS.map((key) => (row as any)[key] - 3);
+	q.dailyProgs = {
+		season: 2012,
+		age: 20,
+		coachingLevel: DEFAULT_LEVEL,
+		step: 40,
+		from: opening,
+		mean: opening.map(() => 0),
+		shown: DAILY_KEYS.map((key) => (row as any)[key]),
+		dice: "",
+		seed: 1,
+		opening,
+	};
+
+	const pf = await player.format(q, {
+		ratings: ["season", "ovr", "hgt", "spd", "opening"],
+		tid: 4,
+		season: 2012,
+		fuzz: true,
+	});
+	if (!pf) {
+		throw new Error("Missing player");
+	}
+	const fuzzed = (value: number) => player.fuzzRating(value, row.fuzz);
+	assert.strictEqual(pf.ratings.opening!.ovr, fuzzed(row.ovr - 2));
+	assert.strictEqual(pf.ratings.opening!.pot, fuzzed(row.pot + 1));
+	assert.strictEqual(pf.ratings.opening!.spd, fuzzed(row.spd - 3));
+	// (Height is never fuzzed, on the row or here.)
+	assert.strictEqual(pf.ratings.opening!.hgt, row.hgt - 3);
+	assert.strictEqual(pf.ratings.ovr - pf.ratings.opening!.ovr, 2);
+
+	// A season gone by keeps only its ovr and pot then.
+	const pfPast = await player.format(q, {
+		ratings: ["opening"],
+		season: 2011,
+		fuzz: false,
+	});
+	assert.deepStrictEqual(pfPast!.ratings.opening, {
+		ovr: past.ovr - 1,
+		pot: past.pot,
+	});
+
+	// Without daily progs, nothing.
+	const pfNone = await player.format(p, {
+		ratings: ["opening"],
+		season: 2012,
+		fuzz: true,
+	});
+	assert.isUndefined(pfNone!.ratings.opening);
 });
 
 test("return stats from previous season if options.oldStats is true and current season has no stats record", async () => {

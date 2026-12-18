@@ -243,16 +243,12 @@ export const NO_COARSEN_RATINGS = new Set([
 	"injuryIndex",
 	"dovr",
 	"dpot",
-	"dovrOpening",
-	"dpotOpening",
 ]);
 
 // Year-over-year changes, and the rating each one is a change in.
 const CHANGE_OF: Record<string, string> = {
 	dovr: "ovr",
 	dpot: "pot",
-	dovrOpening: "ovr",
-	dpotOpening: "pot",
 };
 
 // One ratings row, coarsened for display. Returns a copy.

@@ -26,6 +26,7 @@ import {
 } from "../../util/proCollege.ts";
 import { getPayrollSeason } from "../../util/getPayrollSeason.ts";
 import { last } from "../../../common/utils.ts";
+import { openingRatings } from "./dailyProgs.ts";
 import { relabelAwardsFromSettings } from "../../../common/awards.ts";
 // Purely a display transform on the copied view output - it never touches the
 // stored ratings or anything the sim reads. Opt out with `coarsenRatings: false`
@@ -677,16 +678,29 @@ const processRatings = (
 				} else {
 					row[attr] = 0;
 				}
-			} else if (attr === "dovrOpening" || attr === "dpotOpening") {
-				// With daily progs, the change since opening night (the season's
-				// row keeps its ovr and pot then), in the units shown - as dovr.
-				const cat = attr === "dovrOpening" ? "ovr" : "pot";
+			} else if (attr === "opening") {
+				// With daily progs, the season's ratings on opening night: its ovr
+				// and pot (kept on the row), and every rating while the season's
+				// year goes on (kept on the year). Shown as the row is - fuzzed
+				// below, and floored with it where it's floored - so the change
+				// since then is the row's value less this one, in the units shown.
 				if (pr.opening) {
-					const cur = player.fuzzRating(pr[cat], pr.fuzz);
-					const open = player.fuzzRating(pr.opening[cat], pr.fuzz);
-					row[attr] = rowIsCoarse(pr.season)
-						? coarsenRating(cur) - coarsenRating(open)
-						: cur - open;
+					const year = p.dailyProgs;
+					const opening: Record<string, number> = {
+						...(year && year.season === pr.season
+							? openingRatings(year)
+							: undefined),
+						ovr: pr.opening.ovr,
+						pot: pr.opening.pot,
+					};
+					if (fuzz) {
+						for (const key of Object.keys(opening)) {
+							if (key !== "hgt") {
+								opening[key] = player.fuzzRating(opening[key]!, pr.fuzz);
+							}
+						}
+					}
+					row.opening = opening;
 				}
 			} else if (attr === "age") {
 				row.age = pr.season - p.born.year;

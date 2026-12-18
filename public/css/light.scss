@@ -3671,6 +3671,21 @@ button.fast-forward {
 .ratings-overview-title-underline {
 	background-color: var(--bs-border-color);
 }
+// The change since opening night / last season under Overall, as a switch:
+// the line as it reads, its words underlined dotted.
+.ratings-overview-since {
+	background: none;
+	border: 0;
+	padding: 0;
+	color: inherit;
+	font: inherit;
+	text-align: inherit;
+	cursor: pointer;
+}
+.ratings-overview-since-words {
+	text-decoration: underline dotted;
+	text-underline-offset: 0.2em;
+}
 
 .settings-description > p:last-child {
 	margin-bottom: 0 !important;
