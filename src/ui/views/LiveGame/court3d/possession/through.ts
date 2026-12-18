@@ -1286,7 +1286,14 @@ const upThrough = (
 			) {
 				continue;
 			}
-			if (o.avoid.every((S) => nearest(X, E, S) >= o.near)) {
+			// A late defender reaches C at release. When the relative
+			// path has been checked from that instant, the shooter's old
+			// spot need not stay empty through the defender's recovery.
+			// Keep the landing reservations and the static fallback.
+			const checkedRelease = late && (o.approachFlight !== undefined || o.turnAtRelease === true);
+			if (o.avoid.every((S, i) =>
+				(i === 0 && checkedRelease) || nearest(X, E, S) >= o.near
+			)) {
 				return {
 					w,
 					X,
