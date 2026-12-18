@@ -1,3 +1,4 @@
+import { dailyProgsDay } from "../player/dailyProgsLeague.ts";
 import { measurePlayoffStrengths } from "../sportsbook/playoffStrength.ts";
 import {
 	collegeDayEnd,
@@ -620,6 +621,11 @@ const playDays = async (
 					tick.ticksByTid === undefined ? 1 : (tick.restTicks ?? 0),
 				);
 			}
+
+			// Daily progs: every player's year on to today (pros and the
+			// college level alike), before the day's trades and signings read
+			// ratings.
+			await dailyProgsDay();
 
 			for (let run = 0; run < tick.leagueRuns; run++) {
 				// Tragic deaths only happen during the regular season!

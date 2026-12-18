@@ -1,3 +1,8 @@
+import {
+	closeLeftoverYear,
+	dailyProgsOn,
+	startDailyYear,
+} from "../player/dailyProgsLeague.ts";
 import { sidOfTid } from "../../../common/college.ts";
 import fastDeepEqual from "fast-deep-equal";
 import { collegePreseason } from "../collegeLevel/index.ts";
@@ -623,15 +628,26 @@ const newPhasePreseason = async (
 			if (newRatings) {
 				newRatings.season += 1;
 				delete newRatings.godMode;
+				delete newRatings.opening;
 				p.ratings.push(newRatings);
 			}
 
 			p.transactions = [];
 			p.born.year += 1;
 		} else {
+			// A year of daily progs left open from last season ends on its own
+			// row first.
+			await closeLeftoverYear(p);
+
 			// Update ratings
 			player.addRatingsRow(p, scoutingLevel);
-			await player.develop(p, 1, false, coachingLevels[p.tid]);
+			if (dailyProgsOn()) {
+				// This year's progs from now to the end of the playoffs, a little
+				// every day.
+				await startDailyYear(p, coachingLevels[p.tid]);
+			} else {
+				await player.develop(p, 1, false, coachingLevels[p.tid]);
+			}
 
 			// A year older. See agePlayerFace.
 			agePlayerFace(p, newSeason);

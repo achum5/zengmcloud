@@ -1,7 +1,7 @@
 import { RATINGS } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
 import { g, helpers } from "../../util/index.ts";
-import limitRating from "../player/limitRating.ts";
+import { pulledRating } from "../player/developSeason.ts";
 import player from "../player/index.ts";
 import loadDataBasketball from "../realRosters/loadData.basketball.ts";
 import { keepsRealDraftYear } from "./realDraft.ts";
@@ -77,26 +77,42 @@ const ensureTarget = async (p: Player) => {
 // At the college preseason, after his progs (this season's ratings row):
 // pulled toward where his path to his real draft-day ratings is now. A
 // career already written (College History, history.ts: its end is known,
-// collegeRealTarget) is on the path exactly, whoever he is.
-export const steerRealProgs = async (p: Player, season: number) => {
+// collegeRealTarget) is on the path exactly, whoever he is. The pull: each
+// rating moved `weight` of the way to `to` (none for a player it doesn't
+// steer). Worked out from last season's ratings, before this season's
+// progs, so daily progs (player/dailyProgs.ts) can make it part of the
+// year's formula.
+export const realProgsPull = async (
+	p: Player,
+	season: number,
+): Promise<{ weight: number; to: Record<string, number> } | undefined> => {
 	const written = !!p.school?.written && p.collegeRealTarget !== undefined;
 	const d = written ? 1 : collegeRpd();
 	if (d === 0 || !(p.real || written)) {
-		return false;
+		return;
 	}
-	// (Worked out from last season's ratings, before this season's progs.)
 	const target = await ensureTarget(p);
 	if (season > target.season) {
+		return;
+	}
+	return {
+		weight: d,
+		to: shiftOvr(
+			target.ratings,
+			-gainsBetween(p.born.year, season, target.season),
+		),
+	};
+};
+
+export const steerRealProgs = async (p: Player, season: number) => {
+	const pull = await realProgsPull(p, season);
+	if (!pull) {
 		return false;
 	}
-	const path = shiftOvr(
-		target.ratings,
-		-gainsBetween(p.born.year, season, target.season),
-	);
 	const ratings = p.ratings.at(-1)! as unknown as Record<string, number>;
 	for (const key of RATINGS) {
-		if (path[key] !== undefined) {
-			ratings[key] = limitRating(d * path[key] + (1 - d) * ratings[key]!);
+		if (pull.to[key] !== undefined) {
+			ratings[key] = pulledRating(pull.weight, pull.to[key], ratings[key]!);
 		}
 	}
 	return true;

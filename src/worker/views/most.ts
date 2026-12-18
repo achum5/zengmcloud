@@ -728,20 +728,41 @@ export default defineView({
 					p.ratings.length > 1 &&
 					(!g.get("challengeNoRatings") || p.tid === PLAYER.RETIRED);
 				getValue = (p) => {
-					// Handle duplicate entries, like due to injury - we only want the first one
+					// A season's prog runs from the end of the season before to the
+					// end of this one, with what injuries took during it given back:
+					// its last row (injuries open rows of their own, and with daily
+					// progs the season's ratings move to the end of the playoffs)
+					// plus each of its injuries' ovr drops - which, for progs all at
+					// preseason, is the season's first row exactly.
+					const lastOfSeason = new Map<number, (typeof p.ratings)[number]>();
+					const injuryDrops = new Map<number, number>();
+					for (const row of p.ratings) {
+						lastOfSeason.set(row.season, row);
+						if (row.injuryIndex !== undefined) {
+							injuryDrops.set(
+								row.season,
+								(injuryDrops.get(row.season) ?? 0) +
+									(p.injuries[row.injuryIndex]?.ovrDrop ?? 0),
+							);
+						}
+					}
 					const seasonsSeen = new Set<number>();
 
-					return p.ratings.flatMap((row, i) => {
+					return p.ratings.flatMap((first, i) => {
 						if (i === 0) {
 							return [];
 						}
 
-						if (seasonsSeen.has(row.season)) {
+						if (seasonsSeen.has(first.season)) {
 							return [];
 						}
-						seasonsSeen.add(row.season);
+						seasonsSeen.add(first.season);
 
-						const ovr = player.fuzzRating(row.ovr, row.fuzz);
+						const row = lastOfSeason.get(first.season)!;
+						const ovr = player.fuzzRating(
+							row.ovr + (injuryDrops.get(row.season) ?? 0),
+							row.fuzz,
+						);
 						const prevOvr = player.fuzzRating(
 							p.ratings[i - 1]!.ovr,
 							p.ratings[i - 1]!.fuzz,

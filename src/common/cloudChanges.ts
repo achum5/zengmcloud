@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1534,
+		date: "2026-12-18",
+		text: "Daily progs: player ratings now change a little at a time through the season instead of all at once in the preseason. A quarter of the year's change shows at the preseason and the rest comes day by day through the Finals, so young players climb and veterans fade as the season goes, the way they do in the NBA. Over a full year the odds are exactly BBGM's. The +/- beside a rating is still since last season, and the player page also shows the change since opening night. On for new leagues; existing leagues can turn it on in League Settings (Players, Daily Progs), starting next preseason.",
+	},
+	{
 		n: 1533,
 		date: "2026-12-18",
 		text: "3D games: the player with the ball moves his feet, hands and the ball together. Far fewer walks with the ball (about 1 hold in 90 instead of 1 in 20), the ball is held in close to the body the way NBA players hold it instead of out at arm's length, and catching, picking up the dribble and passing no longer snap the arms. Dribbles are picked up at the top of the bounce, and a player backing up with the ball keeps his hand on it.",

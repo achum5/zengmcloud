@@ -677,6 +677,17 @@ const processRatings = (
 				} else {
 					row[attr] = 0;
 				}
+			} else if (attr === "dovrOpening" || attr === "dpotOpening") {
+				// With daily progs, the change since opening night (the season's
+				// row keeps its ovr and pot then), in the units shown - as dovr.
+				const cat = attr === "dovrOpening" ? "ovr" : "pot";
+				if (pr.opening) {
+					const cur = player.fuzzRating(pr[cat], pr.fuzz);
+					const open = player.fuzzRating(pr.opening[cat], pr.fuzz);
+					row[attr] = rowIsCoarse(pr.season)
+						? coarsenRating(cur) - coarsenRating(open)
+						: cur - open;
+				}
 			} else if (attr === "age") {
 				row.age = pr.season - p.born.year;
 			} else if (attr === "abbrev" || attr === "tid") {

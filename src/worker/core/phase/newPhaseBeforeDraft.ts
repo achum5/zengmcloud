@@ -1,3 +1,4 @@
+import { closeDailyProgs } from "../player/dailyProgsLeague.ts";
 import { collegeSeasonEnd } from "../collegeLevel/index.ts";
 import { collegeLevelPlayers } from "../collegeLevel/players.ts";
 import { clearPaidReleasedContracts } from "../contract/index.ts";
@@ -329,6 +330,10 @@ const newPhaseBeforeDraft = async (
 ): Promise<PhaseReturn> => {
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
+
+	// The year of daily progs ends with the playoffs, before anything in the
+	// offseason reads ratings.
+	await closeDailyProgs();
 
 	await collegeMigrate();
 

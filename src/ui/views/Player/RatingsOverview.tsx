@@ -72,6 +72,21 @@ export const ratingsOverviewRow = ({
 	return { currentSeason, coarse, change };
 };
 
+// With daily progs, a season's ratings move through it: the change since
+// opening night, under the change since last season.
+const SinceOpeningNight = ({ change }: { change: number | undefined }) => {
+	if (change === undefined || change === 0) {
+		return null;
+	}
+	return (
+		<div className="fs-6 fw-normal text-body-secondary">
+			<small>
+				<RatingWithChange change={change} /> since opening night
+			</small>
+		</div>
+	);
+};
+
 export const RatingsOverview = ({
 	changeProgsPid,
 	ratings,
@@ -580,12 +595,14 @@ export const RatingsOverview = ({
 						{changeProgsPid !== undefined ? (
 							<ProgsDropdown className="ms-2" pid={changeProgsPid} />
 						) : null}
+						<SinceOpeningNight change={currentSeason.dovrOpening} />
 					</h2>
 					<h2>
 						Potential:{" "}
 						<RatingWithChange change={change("pot")}>
 							{currentSeason.pot}
 						</RatingWithChange>
+						<SinceOpeningNight change={currentSeason.dpotOpening} />
 					</h2>
 				</div>
 			)}

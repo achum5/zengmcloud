@@ -1,5 +1,7 @@
 import developSeasonBaseball from "./developSeason.baseball.ts";
-import developSeasonBasketball from "./developSeason.basketball.ts";
+import developSeasonBasketball, {
+	type ProgDice,
+} from "./developSeason.basketball.ts";
 import developSeasonFootball from "./developSeason.football.ts";
 import developSeasonHockey from "./developSeason.hockey.ts";
 import type { MinimalPlayerRatings } from "../../../common/types.ts";
@@ -13,7 +15,7 @@ import { bySport } from "../../../common/sportFunctions.ts";
 // Cache for performance
 let groupedRatings: Record<string, Ratings> | undefined;
 
-type RealPlayerDeterminismInfo = {
+export type RealPlayerDeterminismInfo = {
 	bornYear: number;
 	realPlayerDeterminism: number;
 	srID: string;
@@ -62,19 +64,13 @@ export const getRealPlayerDeterminismInfo = async (
 	};
 };
 
-export const developSeasonSync = (
-	ratings: MinimalPlayerRatings,
-	age: number,
-	coachingLevel: number,
+// Real Player Determinism's pull at this age: after the year's progs, each
+// rating is moved `weight` of the way to the real player's rating at the same
+// age. Undefined when there's nothing to pull toward.
+export const realPlayerDeterminismPull = (
 	realPlayerDeterminismInfo: RealPlayerDeterminismInfo | undefined,
-) => {
-	bySport({
-		baseball: developSeasonBaseball(ratings as any, age, coachingLevel),
-		basketball: developSeasonBasketball(ratings as any, age, coachingLevel),
-		football: developSeasonFootball(ratings as any, age, coachingLevel),
-		hockey: developSeasonHockey(ratings as any, age, coachingLevel),
-	});
-
+	age: number,
+): { weight: number; to: Record<string, number> } | undefined => {
 	if (!realPlayerDeterminismInfo || !groupedRatings) {
 		return;
 	}
@@ -84,12 +80,47 @@ export const developSeasonSync = (
 	// Find real ratings with same age - can't just use season to look it up, because legends and random debut
 	const targetSeason = bornYear + age;
 	const realRatings = groupedRatings[`${srID}_${targetSeason}`];
+	if (!realRatings) {
+		return;
+	}
 
-	if (realRatings) {
+	return {
+		weight: realPlayerDeterminism,
+		to: realRatings as unknown as Record<string, number>,
+	};
+};
+
+// A pull applied to one rating (see realPlayerDeterminismPull).
+export const pulledRating = (weight: number, to: number, rating: number) =>
+	limitRating(weight * to + (1 - weight) * rating);
+
+export const developSeasonSync = (
+	ratings: MinimalPlayerRatings,
+	age: number,
+	coachingLevel: number,
+	realPlayerDeterminismInfo: RealPlayerDeterminismInfo | undefined,
+	// Basketball's dice (developSeason.basketball.ts), when not Math.random's.
+	dice?: ProgDice,
+) => {
+	bySport({
+		baseball: developSeasonBaseball(ratings as any, age, coachingLevel),
+		basketball: developSeasonBasketball(
+			ratings as any,
+			age,
+			coachingLevel,
+			dice,
+		),
+		football: developSeasonFootball(ratings as any, age, coachingLevel),
+		hockey: developSeasonHockey(ratings as any, age, coachingLevel),
+	});
+
+	const pull = realPlayerDeterminismPull(realPlayerDeterminismInfo, age);
+	if (pull) {
 		for (const key of RATINGS) {
-			(ratings as any)[key] = limitRating(
-				realPlayerDeterminism * (realRatings as any)[key] +
-					(1 - realPlayerDeterminism) * (ratings as any)[key],
+			(ratings as any)[key] = pulledRating(
+				pull.weight,
+				pull.to[key]!,
+				(ratings as any)[key],
 			);
 		}
 	}

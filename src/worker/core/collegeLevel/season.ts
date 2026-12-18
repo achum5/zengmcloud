@@ -1,3 +1,9 @@
+import {
+	closeLeftoverYear,
+	dailyProgsOn,
+	startDailyYear,
+} from "../player/dailyProgsLeague.ts";
+import { DAILY_KEYS } from "../player/dailyProgs.ts";
 import { repriceNil } from "./nilReprice.ts";
 import { bracketologyTick, preseasonBracketology } from "./bracketology.ts";
 import { doCollegeAwards } from "./awards.ts";
@@ -97,7 +103,7 @@ import {
 	portalOpen,
 	portalTick,
 } from "./portal.ts";
-import { keepRealTarget, steerRealProgs } from "./realProgs.ts";
+import { keepRealTarget, realProgsPull, steerRealProgs } from "./realProgs.ts";
 import {
 	collegeClock,
 	collegeDaysShownAs,
@@ -954,6 +960,9 @@ export const collegePreseason = async () => {
 			committedArrived += 1;
 		}
 		await keepRealTarget(p);
+		// A year of daily progs left open from last season ends on its own
+		// row first.
+		await closeLeftoverYear(p);
 		const lastRow = p.ratings.at(-1)!;
 		if (committed) {
 			await enrollProspect(p);
@@ -973,10 +982,29 @@ export const collegePreseason = async () => {
 		const row = p.ratings.at(-1)!;
 		row.fuzz = scoutedFuzz(row.fuzz, 1);
 		if (!signee && !committed) {
-			await player.develop(p, 1, false, coachingLevels.get(p.school.sid));
-			// College Real Player Determinism (realProgs.ts).
-			if (await steerRealProgs(p, season)) {
-				await player.develop(p, 0);
+			if (dailyProgsOn()) {
+				// This year's progs a little every day to the end of the pro
+				// playoffs, College Real Player Determinism (realProgs.ts) part
+				// of the year's formula.
+				const pull = await realProgsPull(p, season);
+				await startDailyYear(
+					p,
+					coachingLevels.get(p.school.sid),
+					pull
+						? [
+								{
+									weight: pull.weight,
+									to: DAILY_KEYS.map((key) => pull.to[key] ?? null),
+								},
+							]
+						: [],
+				);
+			} else {
+				await player.develop(p, 1, false, coachingLevels.get(p.school.sid));
+				// College Real Player Determinism (realProgs.ts).
+				if (await steerRealProgs(p, season)) {
+					await player.develop(p, 0);
+				}
 			}
 		}
 		// A year older, as a pro's is (newPhasePreseason): a signee too, a high

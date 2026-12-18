@@ -124,6 +124,7 @@ const gameAttributesKeysSportSpecific = {
 		"assistFactor",
 		"realPlayerDeterminism",
 		"rpdPot",
+		"dailyProgs",
 		"foulRateFactor",
 		"foulsNeededToFoulOut",
 		"foulsUntilBonus",
@@ -866,6 +867,10 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	// Number of times progs were rerolled or cleared in God Mode (bulk or single player both count as 1), so multiplayer leagues can see if it's been done
 	numProgRerolls: 0,
 	rpdPot: true,
+	// On for new leagues (worker/views/newLeague.ts getDefaultSettings); off
+	// here, so a league from before it, or a file without it, keeps its
+	// preseason progs.
+	dailyProgs: false,
 	saveOldBoxScores: {
 		pastSeasons: 2,
 		pastSeasonsType: "all",

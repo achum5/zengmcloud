@@ -1890,6 +1890,9 @@ export type GameAttributesLeague = {
 	errorFactor: number;
 	neutralSite: "never" | "finals" | "playoffs";
 	rpdPot: boolean;
+	// Progs a little every day of the season instead of all at preseason
+	// (worker/core/player/dailyProgs.ts). Basketball.
+	dailyProgs: boolean;
 	currencyFormat: [string, "." | ",", string];
 	overtimeLength: number;
 	overtimeLengthPlayoffs: number | null;
@@ -2792,6 +2795,35 @@ export type Relative = {
 	name: string;
 };
 
+// A player's year of daily progs (worker/core/player/dailyProgs.ts).
+export type DailyProgYear = {
+	// The season whose ratings (his last row) the year moves.
+	season: number;
+	age: number;
+	coachingLevel: number;
+	// Steps of the year done: 0 at preseason, YEAR_STEPS at the end of the
+	// playoffs.
+	step: number;
+	// The ratings the year started from, in dailyProgs.ts DAILY_KEYS order.
+	// An edit to the row during the year (an injury's loss, God Mode) moves
+	// them with it.
+	from: number[];
+	// Each rating's average change for the year.
+	mean: number[];
+	// The ratings the year last put on the row.
+	shown: number[];
+	// The dice paths: each die's value then its momentum (in units of its own
+	// spread), in thousandths, comma separated - one short field a day.
+	dice: string;
+	// Applied after the formula, in order: Real Player Determinism's pull,
+	// the college level's (collegeLevel/realProgs.ts). Null where a pull has
+	// nothing for a rating.
+	pulls?: { weight: number; to: (number | null)[] }[];
+	// Pot's estimates during the year draw from this (so pot moves with the
+	// ratings, not with the estimate's own noise).
+	seed: number;
+};
+
 export type MinimalPlayerRatings = {
 	ovr: number;
 	pot: number;
@@ -2809,6 +2841,9 @@ export type MinimalPlayerRatings = {
 	locked?: boolean;
 	// Set if these ratings were changed in God Mode (progs rerolled or cleared, edited on the Customize Player page, or locked so progs were skipped), otherwise not present
 	godMode?: true;
+	// With daily progs (worker/core/player/dailyProgs.ts), this season's row
+	// moves through the season; its ovr and pot on opening night.
+	opening?: { ovr: number; pot: number };
 };
 
 export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
@@ -2827,6 +2862,9 @@ export type PlayerWithoutKey<PlayerRatings = MinimalPlayerRatings> = {
 	// A high school senior being recruited (tid PLAYER.COLLEGE, no school
 	// yet): collegeLevel/recruiting.ts.
 	recruit?: Recruit;
+	// His year of daily progs while it's going on, preseason to the end of
+	// the playoffs (worker/core/player/dailyProgs.ts).
+	dailyProgs?: DailyProgYear;
 	// Every recruitment of his that's over, oldest first: out of high school
 	// and through the transfer portal (collegeLevel/recruitments.ts).
 	recruitments?: PlayerRecruitment[];
@@ -3098,6 +3136,9 @@ type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	age: number;
 	dovr: number;
 	dpot: number;
+	// With daily progs: the change since opening night (undefined without).
+	dovrOpening: number | undefined;
+	dpotOpening: number | undefined;
 	fuzz: number;
 	injuryIndex: number | undefined;
 	locked: boolean | undefined;

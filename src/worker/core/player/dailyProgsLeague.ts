@@ -1,0 +1,244 @@
+import { PHASE } from "../../../common/constants.ts";
+import { isCollegeGid } from "../../../common/college.ts";
+import type { MinimalPlayerRatings, Player } from "../../../common/types.ts";
+import { last } from "../../../common/utils.ts";
+import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
+import { idb } from "../../db/index.ts";
+import { g, local } from "../../util/index.ts";
+import {
+	advanceYear,
+	beginYear,
+	DAILY_KEYS,
+	type DailyProgYear,
+	YEAR_STEPS,
+} from "./dailyProgs.ts";
+import develop from "./develop.ts";
+import ovr from "./ovr.ts";
+import {
+	getRealPlayerDeterminismInfo,
+	realPlayerDeterminismPull,
+} from "./developSeason.ts";
+import updateValues from "./updateValues.ts";
+
+// DAILY PROGS IN THE LEAGUE (the year itself: dailyProgs.ts). A player's year
+// starts at preseason, where his yearly prog used to be (newPhasePreseason,
+// the college level's collegePreseason), moves at the end of every sim day
+// (game/play.ts countDownDay, which the college nights share), and closes when
+// the playoffs end (newPhaseBeforeDraft), so everything decided in the
+// offseason - re-signings, the draft, retirements - sees ratings with exactly
+// the odds of BBGM's preseason progs. The League Setting decides how the next
+// preseason progs; a year already going finishes as it started.
+
+export const dailyProgsOn = () =>
+	__SPORT === "basketball" && !!g.get("dailyProgs");
+
+// The regular season's share of the year (the NBA's: about 170 of the 230
+// days from opening night to the end of the Finals).
+const REGULAR_SEASON_SHARE = 0.75;
+
+// How far through the year the league is: the regular season by its games
+// played, the playoffs by rounds (each round by its longest series so far).
+// Undefined outside the season. Never the last step: that is the end of the
+// playoffs (closeDailyProgs).
+export const stepToday = async (): Promise<number | undefined> => {
+	const phase = g.get("phase");
+	const season = g.get("season");
+	let done: number;
+	if (phase === PHASE.REGULAR_SEASON || phase === PHASE.AFTER_TRADE_DEADLINE) {
+		let played = 0;
+		for (const game of await idb.cache.games.getAll()) {
+			if (
+				game.season === season &&
+				!game.playoffs &&
+				!isCollegeGid(game.gid) &&
+				game.teams[0].tid >= 0 &&
+				game.teams[1].tid >= 0
+			) {
+				played += 1;
+			}
+		}
+		let left = 0;
+		for (const game of await idb.cache.schedule.getAll()) {
+			// (Not the All-Star Game, the trade deadline or a day off.)
+			if (game.homeTid >= 0 && game.awayTid >= 0) {
+				left += 1;
+			}
+		}
+		if (played + left === 0) {
+			return;
+		}
+		done = (REGULAR_SEASON_SHARE * played) / (played + left);
+	} else if (phase === PHASE.PLAYOFFS) {
+		const numGames = g.get("numGamesPlayoffSeries", "current");
+		const playoffSeries = await idb.cache.playoffSeries.get(season);
+		let rounds = 0;
+		if (
+			playoffSeries &&
+			numGames.length > 0 &&
+			playoffSeries.currentRound >= 0
+		) {
+			const round = playoffSeries.currentRound;
+			let longest = 0;
+			for (const series of playoffSeries.series[round] ?? []) {
+				if (series.away) {
+					longest = Math.max(longest, series.home.won + series.away.won);
+				}
+			}
+			rounds =
+				(round + Math.min(1, longest / (numGames[round] ?? 1))) /
+				numGames.length;
+		}
+		done = REGULAR_SEASON_SHARE + (1 - REGULAR_SEASON_SHARE) * rounds;
+	} else {
+		return;
+	}
+	return Math.min(YEAR_STEPS - 1, Math.round(YEAR_STEPS * done));
+};
+
+type DevelopingPlayer = Parameters<typeof develop>[0] & {
+	dailyProgs?: DailyProgYear;
+};
+
+// At preseason, in place of develop(p, 1): his year starts from this season's
+// row (added by addRatingsRow, still last season's ratings) and its
+// preseason share goes on it. `pulls`: the college level's own, after Real
+// Player Determinism's.
+export const startDailyYear = async (
+	p: DevelopingPlayer,
+	coachingLevel: number = DEFAULT_LEVEL,
+	pulls: DailyProgYear["pulls"] = [],
+) => {
+	const ratings = last(p.ratings) as MinimalPlayerRatings & Record<string, any>;
+	delete p.dailyProgs;
+	if (ratings.locked) {
+		// Locked ratings skip progs, as they always have (develop flags them).
+		await develop(p, 1, false, coachingLevel);
+		return;
+	}
+	const age = ratings.season - p.born.year;
+	const rpd = realPlayerDeterminismPull(
+		await getRealPlayerDeterminismInfo(p.srID, false),
+		age,
+	);
+	p.dailyProgs = beginYear({
+		ratings,
+		season: ratings.season,
+		age,
+		coachingLevel,
+		pulls: [
+			...(rpd
+				? [
+						{
+							weight: rpd.weight,
+							to: DAILY_KEYS.map((key) => rpd.to[key] ?? null),
+						},
+					]
+				: []),
+			...pulls,
+		],
+	});
+	// ovr, pot (this year finished first), pos, skills.
+	await develop(p, 0);
+	ratings.opening = { ovr: ratings.ovr, pot: ratings.pot };
+};
+
+// A year rolled again from this season's row as it is now (Change Progs:
+// last season's ratings), taken to `step` with fresh dice.
+export const restartDailyYear = async (
+	p: DevelopingPlayer,
+	step: number,
+	coachingLevel: number,
+) => {
+	await startDailyYear(p, coachingLevel);
+	if (p.dailyProgs && step > 0) {
+		advanceYear(p.dailyProgs, last(p.ratings), step);
+		await develop(p, 0);
+	}
+};
+
+// Everyone whose year is going on: pros, free agents and the college
+// level's players at schools (see SCHOOL PLAYERS in db/Cache.ts).
+const playersInYears = async () =>
+	(await idb.cache.players.getAllWithSchools()).filter(
+		(p) => p.dailyProgs !== undefined,
+	);
+
+// A year that can't go on: his ratings row isn't its season's any more.
+const lost = (p: Player) => last(p.ratings).season !== p.dailyProgs!.season;
+
+// The end of a sim day: every year on to today's step. Players whose shown
+// ratings moved get their ovr, pot, position, skills and value redone.
+export const dailyProgsDay = async () => {
+	const step = await stepToday();
+	if (step === undefined) {
+		return;
+	}
+	const moved: Player[] = [];
+	for (const p of await playersInYears()) {
+		const year = p.dailyProgs!;
+		if (lost(p)) {
+			delete p.dailyProgs;
+			await idb.cache.players.put(p);
+			continue;
+		}
+		const ratings = last(p.ratings);
+		if (ratings.locked || year.step >= step) {
+			continue;
+		}
+		if (advanceYear(year, ratings, step)) {
+			// Pot (the costly part) is the ovr he's heading for: redone when
+			// ovr moves, and when the year closes.
+			const ovrMoved = ovr(ratings) !== ratings.ovr;
+			await develop(p, 0, false, undefined, !ovrMoved);
+			moved.push(p);
+			await idb.cache.players.put(p);
+		}
+		// (A day that moved nothing on the row isn't written: the year goes on
+		// in the cache's copy of him, and its dice are saved with his next
+		// write - a game, a tick, the year's close. Read back from before that
+		// (a reload, a league mate taking over the sim), the days since are
+		// rolled again from where it was saved, with the same odds.)
+	}
+	for (const p of moved) {
+		await updateValues(p);
+	}
+};
+
+// The end of the playoffs: every year closes on its formula, exactly.
+export const closeDailyProgs = async () => {
+	const closed: Player[] = [];
+	for (const p of await playersInYears()) {
+		const year = p.dailyProgs!;
+		delete p.dailyProgs;
+		const ratings = last(p.ratings);
+		if (ratings.season === year.season && !ratings.locked) {
+			advanceYear(year, ratings, YEAR_STEPS);
+			// (pot now as at any year's end)
+			await develop(p, 0);
+			closed.push(p);
+		}
+		await idb.cache.players.put(p);
+	}
+	if (closed.length > 0) {
+		local.playerOvrMeanStdStale = true;
+		for (const p of closed) {
+			await updateValues(p);
+		}
+	}
+};
+
+// A year still open on this player from a season gone by (a sim stopped
+// between the playoffs and the draft lottery on an older build, a setting
+// flipped mid-year): closed on its own row before the new season's is added.
+export const closeLeftoverYear = async (p: DevelopingPlayer) => {
+	const year = p.dailyProgs;
+	if (!year) {
+		return;
+	}
+	delete p.dailyProgs;
+	const ratings = last(p.ratings);
+	if (ratings.season === year.season && !ratings.locked) {
+		advanceYear(year, ratings, YEAR_STEPS);
+		await develop(p, 0);
+	}
+};

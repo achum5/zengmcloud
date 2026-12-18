@@ -20,6 +20,11 @@ const addRatingsRow = (
 	// Only applies to the row that was changed in God Mode, not a new season's row or an injury row. develop sets it again if the new row is locked and skips progs.
 	delete newRatings.godMode;
 
+	// Opening night is the season's (an injury's row keeps it).
+	if (newRatings.season !== last(p.ratings).season) {
+		delete newRatings.opening;
+	}
+
 	if (scoutingLevel !== undefined) {
 		newRatings.fuzz = (newRatings.fuzz + genFuzz(scoutingLevel)) / 2;
 	}

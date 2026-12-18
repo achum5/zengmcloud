@@ -213,6 +213,7 @@ const gameAttributeKeys = [
 	"alwaysShowCountry",
 	"neutralSite",
 	"rpdPot",
+	"dailyProgs",
 	"saveOldBoxScores",
 	"collegeSaveOldBoxScores",
 	"saveReplaysTids",

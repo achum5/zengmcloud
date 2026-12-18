@@ -117,6 +117,8 @@ const retire = async (
 
 	p.tid = PLAYER.RETIRED;
 	p.retiredYear = g.get("season");
+	// (A year of daily progs ends where it is: he won't play it out.)
+	delete p.dailyProgs;
 	p.injury = {
 		type: "Healthy",
 		gamesRemaining: 0,

@@ -5,16 +5,48 @@ import type {
 	RatingKey,
 } from "../../../common/types.basketball.ts";
 import { coachingEffect } from "../../../common/budgetLevels.ts";
-import { uniform, realGauss } from "../../../common/random.ts";
+import { realGauss, uniformFrom } from "../../../common/random.ts";
+
+// ONE YEAR'S PROGS = THE DICE + THE FORMULA. A player's yearly change is a
+// fixed function (below) of a handful of rolls: whether a young player grows,
+// one "how good a year" roll shared by every rating, a young player's
+// endurance roll, and one multiplier per rating. developSeason rolls them all
+// at once, in the order BBGM always has; daily progs (dailyProgs.ts) roll the
+// same dice slowly over the season and put them through the same formula, so
+// any change to the formula is a change to both.
+export type ProgKey = Exclude<RatingKey, "hgt">;
+export type ProgDice = {
+	// Uniform 0-1: a young player's growth.
+	height: () => number;
+	// Standard normal: how good a year (the base change's noise).
+	noise: () => number;
+	// Uniform 0-1: a young player's endurance gain.
+	ageRoll: () => number;
+	// Uniform 0-1: this rating's share of the year's change.
+	multiplier: (key: ProgKey) => number;
+};
+
+// The dice drawn from `random` (default: Math.random, whatever it is when
+// they're rolled), in the order and with the arithmetic BBGM's own rolls
+// always used, so a seeded league progs as it always did.
+export const randomProgDice = (
+	random: () => number = () => Math.random(),
+): ProgDice => ({
+	height: random,
+	noise: () => realGauss(0, 1, random),
+	ageRoll: random,
+	multiplier: () => random(),
+});
+const MATH_RANDOM_DICE = randomProgDice();
 
 type RatingFormula = {
-	ageModifier: (age: number) => number;
+	ageModifier: (age: number, roll: () => number) => number;
 	changeLimits: (age: number) => [number, number];
 };
 
 const shootingFormula: RatingFormula = {
 	ageModifier: (age: number) => {
-		// Reverse most of the age-related decline in calcBaseChange
+		// Reverse most of the age-related decline in yearBaseChange
 		if (age <= 27) {
 			return 0;
 		}
@@ -41,7 +73,7 @@ const iqFormula: RatingFormula = {
 			return 3;
 		}
 
-		// Reverse most of the age-related decline in calcBaseChange
+		// Reverse most of the age-related decline in yearBaseChange
 		if (age <= 27) {
 			return 0;
 		}
@@ -116,9 +148,9 @@ const ratingsFormulas: Record<Exclude<RatingKey, "hgt">, RatingFormula> = {
 		changeLimits: () => [-12, 2],
 	},
 	endu: {
-		ageModifier: (age: number) => {
+		ageModifier: (age: number, roll) => {
 			if (age <= 23) {
-				return uniform(0, 9);
+				return uniformFrom(roll(), 0, 9);
 			}
 
 			if (age <= 30) {
@@ -171,7 +203,17 @@ const ratingsFormulas: Record<Exclude<RatingKey, "hgt">, RatingFormula> = {
 // Cached for performance, since developSeason is called a lot in monteCarloPot
 const ratingsFormulasEntries = helpers.entries(ratingsFormulas);
 
-const calcBaseChange = (age: number, coachingLevel: number): number => {
+// The ratings a year progs, in the order the dice are rolled.
+export const PROG_KEYS: readonly ProgKey[] = ratingsFormulasEntries.map(
+	([key]) => key,
+);
+
+// The year's base change, from its noise roll (standard normal).
+export const yearBaseChange = (
+	age: number,
+	coachingLevel: number,
+	noise: number,
+): number => {
 	let val: number;
 
 	if (age <= 21) {
@@ -194,13 +236,13 @@ const calcBaseChange = (age: number, coachingLevel: number): number => {
 		val = -6;
 	}
 
-	// Noise
+	// Noise (realGauss(0, sigma) is the standard roll times sigma)
 	if (age <= 23) {
-		val += helpers.bound(realGauss(0, 5), -4, 20);
+		val += helpers.bound(noise * 5, -4, 20);
 	} else if (age <= 25) {
-		val += helpers.bound(realGauss(0, 5), -4, 10);
+		val += helpers.bound(noise * 5, -4, 10);
 	} else {
-		val += helpers.bound(realGauss(0, 3), -2, 4);
+		val += helpers.bound(noise * 3, -2, 4);
 	}
 
 	val *= 1 + (val > 0 ? 1 : -1) * coachingEffect(coachingLevel);
@@ -208,37 +250,75 @@ const calcBaseChange = (age: number, coachingLevel: number): number => {
 	return val;
 };
 
+const ratingAfter = (
+	key: ProgKey,
+	formula: RatingFormula,
+	value: number,
+	age: number,
+	baseChange: number,
+	dice: Pick<ProgDice, "ageRoll" | "multiplier">,
+) => {
+	const ageModifier = formula.ageModifier(age, dice.ageRoll);
+	const changeLimits = formula.changeLimits(age);
+
+	return limitRating(
+		value +
+			helpers.bound(
+				(baseChange + ageModifier) *
+					uniformFrom(dice.multiplier(key), 0.4, 1.4),
+				changeLimits[0],
+				changeLimits[1],
+			),
+	);
+};
+
+// One rating at the end of a year that started at `value`.
+export const yearRating = (
+	key: ProgKey,
+	value: number,
+	age: number,
+	baseChange: number,
+	dice: Pick<ProgDice, "ageRoll" | "multiplier">,
+) => ratingAfter(key, ratingsFormulas[key], value, age, baseChange, dice);
+
+// Height at the end of a year: young players sometimes grow.
+export const yearHeight = (hgt: number, age: number, heightRoll: number) => {
+	if (age > 21) {
+		return hgt;
+	}
+
+	if (heightRoll > 0.99 && age <= 20 && hgt <= 99) {
+		hgt += 1;
+	}
+
+	if (heightRoll > 0.999 && hgt <= 99) {
+		hgt += 1;
+	}
+
+	return hgt;
+};
+
 const developSeason = (
 	ratings: PlayerRatings,
 	age: number,
 	coachingLevel: number,
+	dice: ProgDice = MATH_RANDOM_DICE,
 ) => {
 	// In young players, height can sometimes increase
 	if (age <= 21) {
-		const heightRand = Math.random();
-
-		if (heightRand > 0.99 && age <= 20 && ratings.hgt <= 99) {
-			ratings.hgt += 1;
-		}
-
-		if (heightRand > 0.999 && ratings.hgt <= 99) {
-			ratings.hgt += 1;
-		}
+		ratings.hgt = yearHeight(ratings.hgt, age, dice.height());
 	}
 
-	const baseChange = calcBaseChange(age, coachingLevel);
+	const baseChange = yearBaseChange(age, coachingLevel, dice.noise());
 
 	for (const [key, formula] of ratingsFormulasEntries) {
-		const ageModifier = formula.ageModifier(age);
-		const changeLimits = formula.changeLimits(age);
-
-		ratings[key] = limitRating(
-			ratings[key] +
-				helpers.bound(
-					(baseChange + ageModifier) * uniform(0.4, 1.4),
-					changeLimits[0],
-					changeLimits[1],
-				),
+		ratings[key] = ratingAfter(
+			key,
+			formula,
+			ratings[key],
+			age,
+			baseChange,
+			dice,
 		);
 	}
 };

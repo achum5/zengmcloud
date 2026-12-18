@@ -141,7 +141,11 @@ const GZIP_PREFIX = "GZ1:";
 //   4: high schoolers committed to a school when college arrived wait at
 //      the college level (DB 108), not as draft prospects. A build before
 //      that develops them every preseason and counts them on rosters.
-export const SYNC_FORMAT = 4;
+//   5: daily progs - a player's year of progs travels with him
+//      (p.dailyProgs) and moves every sim day. A build before that doesn't
+//      move it, so a league mate simming on one froze everyone's ratings
+//      mid-year and progged them again at preseason.
+export const SYNC_FORMAT = 5;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

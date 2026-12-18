@@ -7,6 +7,7 @@ import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import getLevelLastThree from "../finances/getLevelLastThree.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
 import develop from "./develop.ts";
+import { restartDailyYear } from "./dailyProgsLeague.ts";
 import updateValues from "./updateValues.ts";
 
 // Returns the ratings rows from before and after this season's progs, or undefined if this season's progs can't be changed. That requires the player to be active and to have exactly one ratings row this season (from the preseason progs, no injury rows after it) directly following a row from last season.
@@ -61,28 +62,43 @@ const getCoachingLevel = async (tid: number) => {
 type ProgsChangeType = "reroll" | "clear";
 
 // Reroll redoes this season's progs from last season's ratings, clear sets this season's ratings equal to last season's ratings. Call updateValues after this.
+//
+// With a year of daily progs going on (dailyProgs.ts), a season's progs run
+// from last season's end to this one's: reroll rolls the year so far again
+// with fresh dice and the rest is still to come; clear ends the year where
+// last season ended. Once the year is over, both redo it whole, as always.
 const changeRatings = async (
 	p: Player,
 	{ current, prev }: NonNullable<ReturnType<typeof getProgsRows>>,
 	type: ProgsChangeType,
 	coachingLevel: number,
 ) => {
+	const year =
+		p.dailyProgs?.season === current.season ? p.dailyProgs : undefined;
+	delete p.dailyProgs;
+
 	// Like addRatingsRow, but keeping the current row's fuzz, since that already accounts for this season's scouting
-	p.ratings[p.ratings.length - 1] = {
+	const row = {
 		...prev,
 		season: current.season,
 		fuzz: current.fuzz,
 		injuryIndex: undefined,
 
 		// Flag both reroll and clear, as an audit log for multiplayer leagues. This also replaces any flag copied from last season's row.
-		godMode: true,
+		godMode: true as const,
 	};
+	delete row.opening;
+	p.ratings[p.ratings.length - 1] = row;
 
 	// develop can change weight in football, but changing progs should only affect ratings
 	const weight = p.weight;
 
 	if (type === "reroll") {
-		await develop(p, 1, false, coachingLevel);
+		if (year) {
+			await restartDailyYear(p, year.step, year.coachingLevel);
+		} else {
+			await develop(p, 1, false, coachingLevel);
+		}
 	} else {
 		// 0 years just updates ovr/pot/pos/skills
 		await develop(p, 0);

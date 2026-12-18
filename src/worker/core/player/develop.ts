@@ -22,6 +22,16 @@ import { TOO_MANY_TEAMS_TOO_SLOW } from "../season/getInitialNumGamesConfDivSett
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { last, assertDefined } from "../../../common/utils.ts";
+import { makeSeededRandom } from "../../../common/random.ts";
+import { randomProgDice } from "./developSeason.basketball.ts";
+import {
+	type DailyProgYear,
+	projectedYearEnd,
+	sampleYearEnd,
+} from "./dailyProgs.ts";
+
+// (monteCarloPot has an ovr of its own.)
+const ovrFn = ovr;
 
 // ovrs and pots only exist in sports with position-specific ratings, and there they have a value for every position
 const getRatingByPos = (
@@ -38,12 +48,16 @@ export const monteCarloPot = async ({
 	srID,
 	pos,
 	usePotEstimator,
+	dailyYear,
 }: {
 	ratings: MinimalPlayerRatings;
 	age: number;
 	srID?: string;
 	pos?: string;
 	usePotEstimator?: boolean;
+	// His year of daily progs, while it's going on (dailyProgs.ts): the
+	// estimate finishes this year first, from where it is now.
+	dailyYear?: DailyProgYear;
 }): Promise<number> => {
 	if (age >= 29) {
 		return pos ? getRatingByPos(ratings.ovrs, pos) : ratings.ovr;
@@ -70,7 +84,14 @@ export const monteCarloPot = async ({
 			pot = potEstimator(ovr, age, pos);
 		} else {
 			ovr = ratings.ovr;
-			pot = potEstimator(ovr, age);
+			// (The estimator reads ovr after this year's progs: mid-year, where
+			// the year is heading.)
+			pot = potEstimator(
+				dailyYear
+					? Math.max(ovr, ovrFn(projectedYearEnd(dailyYear, ratings) as any))
+					: ovr,
+				age,
+			);
 		}
 
 		if (ovr > pot) {
@@ -88,10 +109,21 @@ export const monteCarloPot = async ({
 		true,
 	);
 
+	// Mid-year, the same draws every time this year (seeded by the year), so
+	// pot moves with his ratings, not with the estimate's own noise.
+	const random = dailyYear ? makeSeededRandom(dailyYear.seed) : Math.random;
+	const dice = dailyYear ? randomProgDice(random) : undefined;
+
 	for (let i = 0; i < NUM_SIMULATIONS; i++) {
 		// Shallow copy is sufficient because developSeason (only basketball gets here) only modifies top level numeric ratings
-		const copiedRatings = { ...ratings };
+		let copiedRatings = { ...ratings };
 		let maxOvr = pos ? getRatingByPos(ratings.ovrs, pos) : ratings.ovr;
+
+		// The rest of this year first.
+		if (dailyYear) {
+			copiedRatings = sampleYearEnd(dailyYear, ratings, random) as any;
+			maxOvr = Math.max(maxOvr, ovrFn(copiedRatings, pos));
+		}
 
 		for (let ageTemp = age + 1; ageTemp < 30; ageTemp++) {
 			developSeasonSync(
@@ -99,9 +131,10 @@ export const monteCarloPot = async ({
 				ageTemp,
 				DEFAULT_LEVEL,
 				realPlayerDeterminismInfo,
+				dice,
 			);
 
-			const currentOvr = ovr(copiedRatings, pos);
+			const currentOvr = ovrFn(copiedRatings, pos);
 
 			if (currentOvr > maxOvr) {
 				maxOvr = currentOvr;
@@ -142,11 +175,14 @@ const develop = async (
 		tid: number;
 		weight: number;
 		srID?: string;
+		dailyProgs?: DailyProgYear;
 	},
 	years: number = 1,
 	newPlayer: boolean = false,
 	coachingLevel: number = DEFAULT_LEVEL,
-	skipPot: boolean = false, // Only for making testing or core/debug faster
+	// Testing and core/debug, to be faster; daily progs, when a day's ticks
+	// left ovr where it was (dailyProgsLeague.ts).
+	skipPot: boolean = false,
 ) => {
 	const ratings = last(p.ratings);
 	let age = ratings.season - p.born.year;
@@ -174,7 +210,13 @@ const develop = async (
 			ratings.ovr = ovr(ratings);
 
 			if (!skipPot) {
-				ratings.pot = await monteCarloPot({ ratings, age, srID: p.srID });
+				ratings.pot = await monteCarloPot({
+					ratings,
+					age,
+					srID: p.srID,
+					dailyYear:
+						p.dailyProgs?.season === ratings.season ? p.dailyProgs : undefined,
+				});
 			}
 
 			if (typeof p.pos === "string") {

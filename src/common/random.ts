@@ -6,8 +6,15 @@
  * @param {number} b Maximum number that can be returned.
  * @return {number} Random number from uniform distribution.
  */
+// A uniform number between a and b from a uniform 0-1 roll `u`, the same
+// arithmetic as uniform (so a roll made elsewhere lands exactly where
+// uniform would have put it - see developSeason.basketball.ts ProgDice).
+export const uniformFrom = (u: number, a: number, b: number): number => {
+	return u * (b - a) + a;
+};
+
 export const uniform = (a: number, b: number): number => {
-	return Math.random() * (b - a) + a;
+	return uniformFrom(Math.random(), a, b);
 };
 
 // https://stackoverflow.com/a/19303725/786644

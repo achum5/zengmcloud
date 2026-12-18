@@ -2294,6 +2294,14 @@ export const settings: Setting[] = (
 		},
 		{
 			category: "Players",
+			key: "dailyProgs",
+			name: "Daily Progs",
+			type: "bool",
+			description:
+				"Ratings change a little every day of the season instead of all at once in the preseason. Starts next preseason.",
+		},
+		{
+			category: "Players",
 			key: "playerBioInfo",
 			name: "Biographical Info",
 			type: "custom",
