@@ -765,25 +765,50 @@
 		}
 	}
 }
-// His bio in brief, his injury and skills on one line.
-.lp-player-bio {
+// His band (PlayerCard): his face standing on its foot, beside it who he is
+// with his Overall, Potential and skills at the end, his contract and draft
+// across under both.
+.lp-band-glance {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	column-gap: 0.5rem;
+	.lp-big-face {
+		grid-row: 1 / span 2;
+		align-self: end;
+		width: 3.5rem;
+		height: 5.25rem;
+	}
+	.lp-band-words,
+	.lp-band-ovr {
+		align-self: center;
+		padding: 0 0 0.3125rem;
+	}
+}
+// (His skills wrap under Potential rather than widen the column.)
+.lp-band-skills {
 	display: flex;
-	align-items: center;
-	gap: 0.5rem;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	column-gap: 0.3125rem;
+	width: 0;
+	min-width: 100%;
+	.skill {
+		margin-left: 0;
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1.3;
+	}
 }
-.lp-player-bio-words {
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-.lp-skills {
-	flex: none;
-	margin-left: auto;
-}
-.lp-injury {
-	flex: none;
-	color: var(--bs-danger-text-emphasis);
+.lp-band-bio {
+	grid-column: 2 / -1;
+	padding: 0.25rem 0 0.3125rem;
+	border-top: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+	font-size: 0.75rem;
+	line-height: 1.3;
+	.lp-injury {
+		margin-left: 0.5rem;
+		white-space: nowrap;
+	}
 	.badge-injury {
 		margin-left: 0;
 	}

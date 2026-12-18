@@ -15,8 +15,9 @@ import type { LinkPreviewPlayerCard } from "../../../common/linkPreview.ts";
 import type { PlayerStatAttr } from "../../../common/types.ts";
 
 // A PLAYER AT A GLANCE (a link's quick look, see LinkPreview): the top of his
-// page, compact. His bio in brief on his team's colors with his Overall and
-// Potential, then his page's own ratings overview and Summary table.
+// page, compact. On his team's colors: who he is with his Overall, Potential
+// and skills, his contract and draft under; then his page's own ratings
+// overview and Summary table.
 
 export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 	const {
@@ -47,7 +48,7 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 	return (
 		<>
 			<div
-				className="lp-band lp-band-1 lp-band-player"
+				className="lp-band lp-band-1 lp-band-player lp-band-glance"
 				style={brandVars(p.colors)}
 			>
 				<Face pid={p.pid} season={p.season} className="lp-big-face" />
@@ -69,33 +70,44 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 						<Height inches={p.hgt} />, <Weight pounds={p.weight} />
 					</div>
 				</div>
-				{overview ? (
+				{overview || p.skills.length > 0 ? (
 					<div className="lp-band-ovr">
-						<div>
-							Overall:{" "}
-							<RatingWithChange change={overview.change("ovr")}>
-								{overview.currentSeason.ovr}
-							</RatingWithChange>
-						</div>
-						<div>
-							Potential:{" "}
-							<RatingWithChange change={overview.change("pot")}>
-								{overview.currentSeason.pot}
-							</RatingWithChange>
-						</div>
+						{overview ? (
+							<>
+								<div>
+									Overall:{" "}
+									<RatingWithChange change={overview.change("ovr")}>
+										{overview.currentSeason.ovr}
+									</RatingWithChange>
+								</div>
+								<div>
+									Potential:{" "}
+									<RatingWithChange change={overview.change("pot")}>
+										{overview.currentSeason.pot}
+									</RatingWithChange>
+								</div>
+							</>
+						) : null}
+						<SkillsBlock className="lp-band-skills" skills={p.skills} />
+					</div>
+				) : null}
+				{p.bio.length > 0 || p.injury ? (
+					<div className="lp-band-bio">
+						{p.bio.map((part, i) => (
+							<span key={i}>
+								{i > 0 ? " · " : null}
+								<span className="text-nowrap">{part}</span>
+							</span>
+						))}
+						{p.injury ? (
+							<span className="lp-injury">
+								<InjuryBadge injury={p.injury} /> {p.injury.type}
+							</span>
+						) : null}
 					</div>
 				) : null}
 			</div>
 			<div className="lp-player-body">
-				<div className="lp-player-bio">
-					<span className="lp-player-bio-words">{p.bio.join(" · ")}</span>
-					{p.injury ? (
-						<span className="lp-injury">
-							<InjuryBadge injury={p.injury} /> {p.injury.type}
-						</span>
-					) : null}
-					<SkillsBlock className="lp-skills" skills={p.skills} />
-				</div>
 				{showRatings ? (
 					<RatingsOverview
 						ratings={p.ratings}

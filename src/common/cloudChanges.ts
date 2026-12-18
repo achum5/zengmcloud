@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1523,
+		date: "2026-12-18",
+		text: "A player's quick look keeps everything about him in the colored top section: his contract, draft and college sit under his name, his skills under his Overall and Potential, and an injury shows there too.",
+	},
+	{
 		n: 1522,
 		date: "2026-12-18",
 		text: "3D games: players stop walking with the ball. A player standing with it keeps one foot planted and steps around it with the other, and if he's heading somewhere he puts the ball on the floor as he sets off instead of taking a few steps first. A player who catches it on the move still gets his two steps, and step-backs and hesitations now always start off the dribble.",
