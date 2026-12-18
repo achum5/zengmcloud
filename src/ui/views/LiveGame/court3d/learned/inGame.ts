@@ -538,6 +538,10 @@ export const learnedFrames = (
 		...(win.lose ? {} : { made: win.made }),
 		kind: win.kind,
 		t: n / 10,
+		// (And the trip's, from the last of the ten over half court.)
+		...(win.over !== undefined && !win.lose
+			? { trip: Math.max(0.1, (win.release - win.over) / 1000) }
+			: {}),
 		spot: toE(win.at),
 		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
 	};

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1543,
+		date: "2026-12-18",
+		text: "3D: on a quick trip up the floor, the player who brings it up and will score it himself now keeps it and goes, instead of giving it up and getting it back. On a quick basket off a pass, he passes straight to the scorer, and who brings it up follows how quick the trip is. On quick trips, the man who brings it up now shoots it himself 35% of the time (was 27%; NBA 50%) and there are fewer passes, closer to NBA play.",
+	},
+	{
 		n: 1542,
 		date: "2026-12-18",
 		text: 'Daily progs: a player\'s page can now show every rating\'s change since opening night, not just Overall and Potential. Tap "since opening night" under Overall to switch every change on his ratings to it, and tap "since last season" to switch back. This starts with each player\'s next season of daily progs.',

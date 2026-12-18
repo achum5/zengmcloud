@@ -14,8 +14,15 @@
 // Two parts, both by how long the trip has had (from the half court had to
 // the shot, s) - the longer, the more of it he takes:
 // - KEEP: a man who has it as the trip starts keeps it all the way to his
-//   shot, the odds a logistic in log(its time): a basket off no pass 98% with
-//   3 s, 61% with 6.5 s, 12% with 14; a miss 96%, 43%, 9%.
+//   shot, the odds a logistic in log(its time): a basket off no pass 99.7%
+//   with 3 s, 97% with 4.5, 81% with 6.5, 28% with 10, 6% with 14; a miss
+//   94%, 81%, 55%, 22%, 8%. Fitted on the man who has it as the half court
+//   starts - the one the engine starts with (21 games: 187 baskets, 362
+//   misses, his and with no pass, from trips he started) - not on every
+//   chain of passes the tapes saw before a shot (the first fit: 80% / 64%
+//   with 4.5 s): the man who brought it up and scored it himself in a short
+//   trip kept it as NBA ones nearly always do, not passed it on and had it
+//   back, a third of the time.
 // - HOLD: otherwise his last catch is this long before he lets it go: each
 //   row the quantiles (0, 10%, .. 100%) of NBA shooters' with that long, by
 //   the trip's time; a miss's by the shot (rim, post, mid, three: a miss
@@ -33,9 +40,22 @@ const MIDS = [3.6, 6.5, 9.6, 14.3];
 
 // [basket, miss]: the odds he keeps it, logit = a + b log(s).
 const KEEP: [number, number][] = [
-	[5.738, -2.892],
-	[4.32, -2.49],
+	[11.839, -5.558],
+	[6.488, -3.365],
 ];
+
+// HIS PASS FOR THE SHOT: a man who has it as the trip starts, the one the
+// box score credits with the pass for the basket, gives it straight to the
+// shooter - no other pass first - the odds a logistic in log(its time), as
+// KEEP (the same 21 games: 189 baskets off his pass from trips he started):
+// 99.8% with 3 s, 98% with 4.5, 91% with 6.5, 53% with 10, 17% with 14.
+// (NBA: every one of 115 under 6 s.) The planner alone had him look
+// elsewhere first, and have it back to give it, a fifth of the time with
+// 3-6 s and four times in five with 6-10 s.
+const ASSIST: [number, number] = [11.715, -5.041];
+
+const logitOf = ([a, b]: readonly [number, number], trip: number) =>
+	1 / (1 + Math.exp(-(a + b * Math.log(Math.max(0.5, trip)))));
 
 // prettier-ignore
 const MADE: number[][] = [
@@ -75,11 +95,13 @@ const MISS: number[][][] = [
 
 // The odds he keeps it from the start of the trip all the way to his shot,
 // `trip` s from it.
-export const ownKeep = (made: boolean, trip: number): number => {
-	const [a, b] = KEEP[made ? 0 : 1]!;
-	const z = a + b * Math.log(Math.max(0.5, trip));
-	return 1 / (1 + Math.exp(-z));
-};
+export const ownKeep = (made: boolean, trip: number): number =>
+	logitOf(KEEP[made ? 0 : 1]!, trip);
+
+// The odds the man credited with the pass for the basket, who has it as the
+// trip starts, gives it straight to the shooter, `trip` s from its start to
+// the shot.
+export const assistFirst = (trip: number): number => logitOf(ASSIST, trip);
 
 const cdfOf = (q: number[], x: number): number => {
 	if (x <= q[0]!) {

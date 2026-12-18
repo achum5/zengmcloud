@@ -159,6 +159,9 @@ export type ShotWindow = {
 	at: Pt;
 	// From when the floor has it.
 	ta: number;
+	// When the last of the ten came over half court this trip (see overAt),
+	// where it is a shot's: the trip's start as NBA tracking has one.
+	over?: number;
 	// The sim's shot clock as the shot goes up, where its lines carry one.
 	scShot?: number;
 	// The line that says how it went (its index in the events).
@@ -241,6 +244,41 @@ export const tenAt = (
 		}
 	}
 	return n[0] === 5 && n[1] === 5 ? out : undefined;
+};
+
+// Whether all ten are over half court on `team`'s end at t.
+const allOver = (tl: CourtTimeline, team: Side, t: number): boolean => {
+	const mid = COURT_W / 2;
+	const side = rimX(team) - mid;
+	const ten = tenAt(tl, t);
+	return !!ten && [...ten.values()].every((m) => (m.at.x - mid) * side > 0);
+};
+
+// THE TRIP'S START as NBA tracking has it (learned/ownTouch.ts, its odds by
+// the trip's time): when the last of the ten came over half court - back
+// from t as long as all ten were, no sooner than `lo`; or, a man still on
+// his way at t, on from it till he is, no later than `hi` (t if never). A
+// tenth at a time, as the tapes are.
+export const overAt = (
+	tl: CourtTimeline,
+	team: Side,
+	t: number,
+	lo: number,
+	hi: number,
+): number => {
+	if (allOver(tl, team, t)) {
+		let at = t;
+		for (let s = t - FRAME_MS; s >= lo && allOver(tl, team, s); s -= FRAME_MS) {
+			at = s;
+		}
+		return at;
+	}
+	for (let s = t + FRAME_MS; s < hi; s += FRAME_MS) {
+		if (allOver(tl, team, s)) {
+			return s;
+		}
+	}
+	return t;
 };
 
 // Whether the floor can have the play from t: the ball in the hands of a
@@ -460,6 +498,7 @@ export const shotWindows = (
 			release,
 			at,
 			ta,
+			over: overAt(tl, team, ta, lo, release),
 		});
 	}
 	return out;
