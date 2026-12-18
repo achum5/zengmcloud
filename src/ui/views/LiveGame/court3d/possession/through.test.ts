@@ -1490,6 +1490,35 @@ describe("closing out through the shot", () => {
 		assert.isAtMost(stop.t1, down + 150);
 	});
 
+	test("a late defender clears the drifting shooter before taking off", () => {
+		const delayed = shot.map((seg) => seg.kind === "fly"
+			? { ...seg, t0: 4000, t1: 5000 }
+			: seg);
+		const shooter = shooterAt(60.75, 23.25);
+		shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
+		// Upper-decile off-dribble drift through the defender's final step.
+		const at = (t: number) => ({
+			x: 60.75 + (4.5 * Math.cos(1) * (t - 4000)) / 1000,
+			y: 23.25 + (4.5 * Math.sin(1) * (t - 4000)) / 1000,
+		});
+		shooter.moves = [{
+			...run(3700, 4300, 60, 60),
+			from: at(3700), to: at(4300), v0: 4.5, v1: 4.5,
+		}];
+		const d = defender(
+			[{ ...closeout(), t0: 2200, t1: 3800 }],
+			[{ ...contest, t0: 4220, t1: 4900 }],
+		);
+		const tracks = new Map([[1, shooter], [2, d]]);
+		assert.strictEqual(throughContests(tracks, delayed), 1);
+		assert.deepEqual(spotAt(d, 4000), { x: 60, y: 25 });
+		for (let t = 4000; t <= 4300; t++) {
+			const a = spotAt(shooter, t);
+			const b = spotAt(d, t);
+			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5 - 1e-6);
+		}
+	});
+
 	test("a set defender changes sides before conceding space to a drifting pull-up", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }

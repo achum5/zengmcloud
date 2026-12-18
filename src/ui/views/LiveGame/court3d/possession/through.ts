@@ -837,6 +837,7 @@ type FlightPoint = { t: number; x: number; y: number };
 type UpThrough = {
 	lateFlight?: { shooter: Track; land: number };
 	landingBrake?: Pick<Move, "from" | "to"> & { start: number; end: number; shooter: Track };
+	approachFlight?: FlightPoint;
 	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
 	// - and, `bend`, bent by the first of them as he goes up if he must.
@@ -1065,6 +1066,20 @@ const upThrough = (
 		const most = !o.bend
 			? 0
 			: Math.min(BEND_MOST, 2 * Math.asin(Math.min(1, TURN_MOST / (2 * v))));
+		// Before a late jump the defender runs straight through release
+		// at v, then bends at takeoff. Check this leg separately while
+		// the shooter is drifting, since the two directions can differ.
+		if (late && o.approachFlight && S0) {
+			const q = o.approachFlight;
+			const travel = (v * (q.t - r)) / 1000;
+			if (nearest(
+				Pt(C.x - S0.x, C.y - S0.y),
+				Pt(C.x + ux * travel - q.x, C.y + uy * travel - q.y),
+				Pt(0, 0),
+			) < o.near) {
+				return undefined;
+			}
+		}
 		for (let th = reverse ? BEND_STEP : 0; th <= most + 1e-9; th += BEND_STEP) {
 			const w = wayAt(reverse ? -th : th);
 			const X = upAt(v, w);
@@ -1278,7 +1293,7 @@ const upThrough = (
 		if (!plan(lo)) {
 			// The moving shooter can block both extremes but leave a
 			// middle pace clear. Bracket it before adding a stop and lunge.
-			if (!rise || rise.t >= r) {
+			if (!o.approachFlight && (!rise || rise.t >= r)) {
 				return false;
 			}
 			const step = (hi - lo) / 8;
@@ -1484,9 +1499,14 @@ export const throughContests = (
 			if (landingBrake) {
 				S.push(landingBrake.to);
 			}
-			const start = Math.max(lift ?? r, c.t0 + c.jump![0] * D);
+			const takeoff = c.t0 + c.jump![0] * D;
+			const approachEnd = Math.min(takeoff, land ?? r);
+			const start = Math.max(lift ?? r, takeoff);
 			const end = Math.min(land ?? r, down);
 			const o: UpThrough = {
+				approachFlight: approachEnd > r && lift !== undefined && lift <= r
+					? { ...spotAt(shooter, approachEnd), t: approachEnd }
+					: undefined,
 				lateFlight: land !== undefined && land > down && start < down
 					? { shooter, land }
 					: undefined,
@@ -1527,7 +1547,14 @@ export const throughContests = (
 			// If the fixed release spot makes full clearance infeasible,
 			// preserve the release-to-landing plan instead of freezing him
 			// on that spot throughout the rise.
-			if (o.flight && start < r && r < end) {
+			if (o.approachFlight) {
+				// When release spacing leaves no clear approach, keep the
+				// original takeoff and landing checks rather than freezing.
+				o.approachFlight = undefined;
+				if (close()) {
+					n++;
+				}
+			} else if (o.flight && start < r && r < end) {
 				o.flight = [{ ...S[0]!, t: r }, o.flight[1]];
 				if (!close()) {
 					continue;
