@@ -24,7 +24,7 @@ import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
-import { ownHoldLogs, ownKeep } from "./ownTouch.ts";
+import { assistFirst, ownHoldLogs, ownKeep } from "./ownTouch.ts";
 import { RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
@@ -388,6 +388,10 @@ export type LearnedResult = {
 	made?: boolean;
 	kind: Kind;
 	t: number; // s from the start to the release
+	// The trip's time to the release as NBA tracking has it (s), from when
+	// the last of the ten came over half court - what the odds of his own
+	// touch and of the pass for the shot read (ownTouch.ts). Unsaid, `t`.
+	trip?: number;
 	spot: [number, number];
 	// The shooter's last catch no later than this before the release (s):
 	// his jump shot begins then, the game's way (see learned/inGame.ts) - so
@@ -1930,9 +1934,9 @@ export const playLearned = (
 	// pass, the planner's way and jumpHold.ts, as before. Infinity: he keeps
 	// it from the start; -1: no word.
 	let ownL = -1;
+	const trip = r.trip ?? (rel - t0) / 10;
 	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
-		const trip = (rel - t0) / 10;
 		const first = holder === shooter;
 		if (first && ownRng.next() < ownKeep(r.made, trip)) {
 			ownL = Infinity;
@@ -1951,6 +1955,20 @@ export const playLearned = (
 	}
 	// (His last catch no later than this before the shot, tenths.)
 	const lastTo = Number.isFinite(ownL) ? Math.max(lastF, ownL) : lastF;
+	// HIS PASS FOR THE SHOT (ownTouch.ts assistFirst): the man it starts
+	// with, the one the box score credits with the pass for the basket,
+	// gives it straight to the shooter as NBA ones did, as long a trip - or
+	// first plays it to another and has it back to give. Drawn here, from its
+	// own stream; true: his first pass is to the shooter, false: to another,
+	// undefined: no such word. (Left to the planner, he looked elsewhere first
+	// a fifth of the time with 3-6 s to the shot, NBA never.)
+	const astFirst =
+		ast >= 0 &&
+		holder === ast &&
+		r.made === true &&
+		(cfg.assistFirst ?? 1) !== 0
+			? rngOf((seed ^ 0xd3a2646c) >>> 0).next() < assistFirst(trip)
+			: undefined;
 	const hd = new Int8Array(n).fill(-1);
 	const flightFrames = (d: number) =>
 		d < 6 ? 0 : Math.round((cfg.flightA + cfg.flightB * d) * 10);
@@ -2033,6 +2051,17 @@ export const playLearned = (
 			}
 			for (let k = 0; k < 4; k++) {
 				allow[k] = mates[k] === shooter;
+			}
+		}
+		// (The man it starts with, before his first pass, credited with the
+		// one for the shot: to the shooter or not, as drawn - if any pass
+		// the word leaves him is.)
+		if (astFirst !== undefined && npass === 0 && holder === ast) {
+			const kept = allow.map(
+				(a, k) => a && k < 4 && (mates[k] === shooter) === astFirst,
+			);
+			if (kept.some(Boolean)) {
+				allow.splice(0, 5, ...kept);
 			}
 		}
 		// Each mate's catch: no sooner than the ball can be there (his hands

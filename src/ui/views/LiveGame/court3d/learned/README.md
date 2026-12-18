@@ -93,7 +93,11 @@ pass with - a basket a man made himself, or a miss - the shooter has the ball
 for as long as NBA shooters had it for that word, as long a trip (21 SportVU
 games with their play-by-play: 447 unassisted baskets, 1,624 misses): kept
 from the start of the trip, or his last catch that long before the release,
-drawn from their quantiles. Every pass the planner picks is weighed by how
+drawn from their quantiles. The odds that the man who has it as the half court
+starts keeps it to his own shot - and, for a basket off a pass, that the man
+credited with the pass who has it then gives it straight to the shooter - are
+NBA's for the man who started those trips with it, as long a trip
+(`assistFirst`, `settings.assistFirst`). Every pass the planner picks is weighed by how
 much of its own timing falls between the soonest and the latest it can be
 caught (`settings.planFit`), so with little time the ball goes where the time
 is.

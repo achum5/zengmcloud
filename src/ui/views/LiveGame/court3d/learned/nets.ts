@@ -196,6 +196,10 @@ export type Settings = {
 	// (The pass for the shot timed by the planner's timing and the
 	// shooter's hold together - engine.ts samplePlan; on if unsaid, 0 off.)
 	shotJoin?: number;
+	// (The man the trip starts with, credited with the pass for the shot,
+	// gives it straight to the shooter as often as NBA ones did -
+	// ownTouch.ts assistFirst; on if unsaid, 0 off.)
+	assistFirst?: number;
 	closeBand?: number;
 	closeKeep?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA
