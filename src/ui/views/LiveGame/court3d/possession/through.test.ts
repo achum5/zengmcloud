@@ -516,13 +516,16 @@ describe("on through the catch", () => {
 				[2520, 10],
 				[2720, 10],
 				[2820, 10],
+				[2520, 16], // Landing shortens a paced exit below both endpoint speeds.
 				[2520, 19.2], // Full drift would overshoot and reverse.
 			] as const) {
 				const follow = track(
 					[
 						{ ...run(0, pickup, 38, 22), anim: "dribble" },
 						stand(pickup, start, 22),
-						{ ...run(start, 4000, 22, target), v0: 6 },
+						target === 16
+							? { ...run(start, 4000, 22, target), steady: true, v0: 3, v1: 2.6 }
+							: { ...run(start, 4000, 22, target), v0: 6 },
 					],
 					shooter.acts,
 				);
@@ -537,6 +540,14 @@ describe("on through the catch", () => {
 				assert.deepEqual(exit.from, brake.to);
 				assert.strictEqual(exit.t0, start);
 				assert.isAbove(exit.from.x, target);
+				if (target === 16) {
+					const duration = (exit.t1 - exit.t0) / 1000;
+					const shape = (exit.steady ? evenShape : runShape)(
+						exit.from.x - exit.to.x, duration, exit.v0, exit.v1,
+					);
+					assert.closeTo(paceAlong(shape, 0), brake.v1!, 1e-6);
+					assert.closeTo(paceAlong(shape, duration), 2.6, 1e-6);
+				}
 				if (target === 10) {
 					assert.strictEqual(exit.v0, start === 2520 ? 3 : 0);
 				}

@@ -749,6 +749,21 @@ const STOOD_LEAST = 50;
 // (No run in faster than this on average, feet a second.)
 const TOP_RUN = 18;
 
+// Below both endpoint speeds evenShape rescales the entire stride.
+const needsRunShape = (move: Move, distance: number, duration: number, exit: number) =>
+	move.steady && distance / duration < Math.min(move.v0 ?? 0, exit);
+
+// Landing moves the next stride's origin and can shorten its duration.
+// Refit only after both changes so playback carries the braking speed
+// into that stride and preserves its planned exit.
+const resumeAfterLanding = (move: Move, from: Move["from"], speed: number) => {
+	move.from = { ...from };
+	move.v0 = speed;
+	if (needsRunShape(move, len(move), (move.t1 - move.t0) / 1000, move.v1 ?? 0)) {
+		move.steady = false;
+	}
+};
+
 const moveShape = (m: Move, distance: number) =>
 	(m.steady ? evenShape : runShape)(
 		distance,
@@ -1494,7 +1509,6 @@ const upThrough = (
 		}
 	}
 	if (n) {
-		n.from = { ...E };
 		n.t0 = at;
 		if (till !== n.t1) {
 			const nn = moves[j + 1];
@@ -1503,7 +1517,7 @@ const upThrough = (
 			}
 			n.t1 = till;
 		}
-		n.v0 = p;
+		resumeAfterLanding(n, E, p);
 	}
 	moves.splice(k0 + 1, moves.length - k0 - 1, ...on, ...after);
 	moves.splice(k0, 0, ...brake);
@@ -2094,12 +2108,6 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 		: Math.hypot(depth - RIM_INSET, p.y - COURT_H / 2) - 23.75;
 };
 
-// Below both endpoint speeds evenShape rescales the entire stride.
-// Use the same decision when fitting and committing the drive, whether
-// it connects to a separate braking step or directly to airborne drift.
-const needsRunShape = (move: Move, distance: number, duration: number, exit: number) =>
-	move.steady && distance / duration < Math.min(move.v0 ?? 0, exit);
-
 // carryThrough reserved the distance to brake to zero. Once a pull-up
 // carries speed into the air, that same distance forces a stall and then
 // a second acceleration. Work back from takeoff along the original drive.
@@ -2646,9 +2654,7 @@ export const throughJumpers = (
 			...after,
 		);
 		if (N) {
-			N.from = { ...E };
-			// The landing now supplies the next stride's starting speed.
-			N.v0 = p;
+			resumeAfterLanding(N, E, p);
 		}
 		count++;
 	}
