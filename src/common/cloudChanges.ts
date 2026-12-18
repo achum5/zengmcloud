@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1551,
+		date: "2026-12-18",
+		text: "With college on, the top bar's date now follows the Pro/College switch. On the All-Star break the pro side shows Sunday's All-Star Game as today, while the college side shows Friday's and Saturday's college games until they're played. Before, the pro side showed Friday too.",
+	},
+	{
 		n: 1550,
 		date: "2026-12-18",
 		text: "3D: who brings the ball up now also depends on how long the half court part of the trip lasts, as in NBA tracking. On longer half courts, the player who brings it up keeps it all the way to his own shot on 5% of trips (was 10%, NBA 5%), and there are fewer long holds and fewer long dribbles back out to reset.",

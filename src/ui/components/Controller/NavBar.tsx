@@ -18,6 +18,7 @@ import { NavBarRosterComposition } from "./NavBarRosterComposition.tsx";
 import PlayMenu from "../PlayMenu.tsx";
 import {
 	LevelSwitch,
+	useCalendarToday,
 	useCollegeTeamTid,
 	useLevelSide,
 } from "./LevelSwitch.tsx";
@@ -78,7 +79,6 @@ const collegeUrls = (
 
 const PhaseStatusBlock = () => {
 	const {
-		calendarDate,
 		collegePhase: collegePhaseAll,
 		liveGameInProgress,
 		phase,
@@ -86,7 +86,6 @@ const PhaseStatusBlock = () => {
 		season,
 		statusText,
 	} = useLocal([
-		"calendarDate",
 		"collegePhase",
 		"liveGameInProgress",
 		"phase",
@@ -94,6 +93,9 @@ const PhaseStatusBlock = () => {
 		"season",
 		"statusText",
 	]);
+	// (The side's own: on the All-Star break, the pros' Sunday game while the
+	// college side is on Friday's games.)
+	const calendarDate = useCalendarToday();
 	// (The college side's: the college season's own stretch, its pages.)
 	const collegeTeamTid = useCollegeTeamTid();
 	const { schoolInfoCache } = useLocal(["schoolInfoCache"]);

@@ -2433,6 +2433,9 @@ export type LocalStateUI = {
 	// Today on the league's calendar ("YYYY-MM-DD"), for the top bar: the
 	// night of the next games, on an NBA calendar. See getCalendarDate.
 	calendarDate: string | undefined;
+	// The college side's today: a date only college plays on (the All-Star
+	// break), else the pros'. See collegeLevel/proDays.ts calendarTodays.
+	collegeCalendarDate: string | undefined;
 	// The season's opening night on the calendar, where the scores bar
 	// starts. See getOpeningNight.
 	calendarOpeningNight: string | undefined;

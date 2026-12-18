@@ -537,8 +537,9 @@ export const collegeOnlyDates = async (before?: string) => {
 	return [...dates].sort();
 };
 
-// TODAY'S DATE ON THE ONE CALENDAR (the top bar, a move's date): the pros'
-// next night, or a date only college plays on before it (collegeClock).
+// TODAY'S DATE ON THE ONE CALENDAR (a move's date, the college side's
+// today): the pros' next night, or a date only college plays on before it
+// (collegeClock).
 export const calendarToday = async () => {
 	if (onTheClock() && collegeDayMap(g.get("season"))?.dated === true) {
 		const collegeOnly = (await collegeClock())?.collegeOnly;
@@ -548,6 +549,18 @@ export const calendarToday = async () => {
 	}
 	return seasonCore.getCalendarDate();
 };
+
+// TODAY ON EACH SIDE OF THE PRO/COLLEGE SWITCH (the top bar's date, the
+// scores bar's and a calendar's today), each league's as a league of its own
+// has it: the night of its next games. The pros' is their next night - a
+// date only college plays on isn't one of theirs, so on the All-Star break
+// it's Sunday's game while Friday's and Saturday's college games are still
+// to play (Alex 2026-12-18: the top bar said Friday). The college's is the
+// one calendar's (calendarToday), as its nights go with the pros' next one.
+export const calendarTodays = async () => ({
+	pro: await seasonCore.getCalendarDate(),
+	college: await calendarToday(),
+});
 
 // Today's college-only night, when today is a date only college plays on:
 // the sim plays it as a day of its own (game/play.ts).

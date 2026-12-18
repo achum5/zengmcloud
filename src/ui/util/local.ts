@@ -81,6 +81,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		leagueTickerVisible: false,
 		gameOver: false,
 		calendarDate: undefined,
+		collegeCalendarDate: undefined,
 		calendarOpeningNight: undefined,
 		gameSimInProgress: false,
 		games: [],
@@ -251,6 +252,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 
 					// Controller.tsx relies on this being undefined (or at least different than the new lid) to trigger calling beforeView.league
 					calendarDate: undefined,
+					collegeCalendarDate: undefined,
 					calendarOpeningNight: undefined,
 					lid: undefined,
 					liveGameInProgress: false,
