@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1540,
+		date: "2026-12-18",
+		text: "Team History: a player who is still playing can now have his jersey number pre-retired, with the Pre-retire switch in the Players table. When he retires, the team retires his number. Until then nobody else on the team can wear it (he still can, if he comes back). CPU teams now do this for their own greats too.",
+	},
+	{
 		n: 1539,
 		date: "2026-12-18",
 		text: "Daily progs are now off for new leagues. Any league can turn them on in League Settings, under Players, Daily Progs (they start next preseason). With them on, sims now spend about half as long on them: a season with college about 14% longer than with daily progs off (was 28%), pro only about 4% (was 8%). Ratings and potentials come out exactly the same as before.",

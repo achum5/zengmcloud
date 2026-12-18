@@ -145,6 +145,11 @@ import {
 } from "../../common/types.ts";
 import { getScore } from "../core/player/checkJerseyNumberRetirement.ts";
 import {
+	jerseyNumberHold,
+	preRetireJerseyNumber as preRetireJerseyNumberCore,
+	setPreRetiredJerseyNumber,
+} from "../core/player/preRetiredJerseyNumbers.ts";
+import {
 	claimSyncAuthority,
 	checkSyncReady,
 	connectSharedLeague,
@@ -2835,19 +2840,22 @@ const getJerseyNumberConflict = async ({
 	});
 
 	if (conflicts.length === 0) {
-		const t = await idb.cache.teams.get(tid);
-		if (t?.retiredJerseyNumbers) {
-			for (const row of t.retiredJerseyNumbers) {
-				if (row.number === jerseyNumber) {
-					return {
-						type: "retiredJerseyNumber" as const,
-					};
-				}
-			}
+		const hold = jerseyNumberHold(
+			await idb.cache.teams.get(tid),
+			jerseyNumber,
+			pid,
+		);
+		if (hold?.type === "preRetiredJerseyNumber") {
+			const p = await idb.merged.players.get(hold.pid);
+			return {
+				type: hold.type,
+				name: p ? `${p.firstName} ${p.lastName}` : "",
+				pid: hold.pid,
+			};
 		}
 
 		// No player or retired jersey conflicts
-		return;
+		return hold;
 	}
 
 	if (conflicts.length === 1) {
@@ -5065,6 +5073,11 @@ const retiredJerseyNumberUpsert = async ({
 		};
 	}
 
+	// Retired now: no longer only promised.
+	if (info.pid !== undefined) {
+		setPreRetiredJerseyNumber(t, info.pid, undefined);
+	}
+
 	if (saveEvent) {
 		logEvent({
 			type: "retiredJersey",
@@ -5094,6 +5107,16 @@ const retiredJerseyNumberUpsert = async ({
 		}
 	}
 
+	await toUI("realtimeUpdate", [["retiredJerseys", "playerMovement"]]);
+};
+
+// Team History's Pre-retire toggle (core/player/preRetiredJerseyNumbers.ts).
+const preRetireJerseyNumber = async (args: {
+	tid: number;
+	pid: number;
+	number: string | undefined;
+}) => {
+	await preRetireJerseyNumberCore(args);
 	await toUI("realtimeUpdate", [["retiredJerseys", "playerMovement"]]);
 };
 
@@ -7661,16 +7684,14 @@ const upsertCustomizedPlayer = async (
 			throw new Error("Invalid tid");
 		}
 
-		if (t.retiredJerseyNumbers) {
-			const retiredJerseyNumbers = t.retiredJerseyNumbers.map(
-				(row) => row.number,
+		const jerseyNumber = helpers.getJerseyNumber(p);
+		const hold = jerseyNumber
+			? jerseyNumberHold(t, jerseyNumber, p.pid)
+			: undefined;
+		if (hold) {
+			throw new Error(
+				`Jersey number "${jerseyNumber}" is ${hold.type === "retiredJerseyNumber" ? "retired" : "pre-retired"} by the ${t.region} ${t.name}. Either un-retire it at Team > History or pick a new number.`,
 			);
-			const jerseyNumber = helpers.getJerseyNumber(p);
-			if (jerseyNumber && retiredJerseyNumbers.includes(jerseyNumber)) {
-				throw new Error(
-					`Jersey number "${jerseyNumber}" is retired by the ${t.region} ${t.name}. Either un-retire it at Team > History or pick a new number.`,
-				);
-			}
 		}
 
 		delete p.numPlayersTradedAwayNormalized;
@@ -9251,6 +9272,7 @@ const api = {
 		retiredJerseyNumberDelete,
 		randomizeContracts,
 		retiredJerseyNumberUpsert,
+		preRetireJerseyNumber,
 		runBeforeGlobal,
 		runBeforeLeague,
 		setForceWin,

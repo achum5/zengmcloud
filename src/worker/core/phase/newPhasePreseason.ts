@@ -76,6 +76,8 @@ import {
 	getNearestContractAmount,
 } from "../../../common/contracts.ts";
 import { userControlsTeam } from "../../util/userControlsTeam.ts";
+import { heldJerseyNumbers } from "../player/genJerseyNumber.ts";
+import { cpuPreRetireJerseyNumbers } from "../player/preRetiredJerseyNumbers.ts";
 
 // When a player changes teams or leaves his team at the start of a new season without a normal signing or release (repeat season, forced historical rosters), his contract just ends before this season
 const endContractBeforeNewSeason = (
@@ -700,6 +702,9 @@ const newPhasePreseason = async (
 
 	local.minFractionDiffs = undefined;
 
+	// CPU teams pre-retire their greats' numbers, before the check below.
+	await cpuPreRetireJerseyNumbers(players);
+
 	// Handle jersey number conflicts
 	const playersByTeam = Map.groupBy(
 		players.filter((p) => p.tid >= 0),
@@ -709,9 +714,7 @@ const newPhasePreseason = async (
 		if (!roster[0]) {
 			continue;
 		}
-		const retiredJerseyNumbers = new Set(
-			teamsByTid[roster[0].tid]?.retiredJerseyNumbers?.map((row) => row.number),
-		);
+		const t = teamsByTid[roster[0].tid];
 
 		for (const p of roster) {
 			const jerseyNumber = p.jerseyNumber;
@@ -719,8 +722,8 @@ const newPhasePreseason = async (
 				continue;
 			}
 
-			// Conflicts with retired numbers
-			if (retiredJerseyNumbers.has(jerseyNumber)) {
+			// Conflicts with retired numbers (and ones pre-retired for others)
+			if (heldJerseyNumbers(t, { wearers: [p.pid] }).includes(jerseyNumber)) {
 				player.setJerseyNumber(p, await player.genJerseyNumber(p), {
 					phase: PHASE.PRESEASON,
 				});

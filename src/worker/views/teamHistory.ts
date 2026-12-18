@@ -437,9 +437,15 @@ export default defineView({
 				level,
 			);
 
+			// Numbers the team has pre-retired, by player.
+			const preRetiredByPid = new Map(
+				(t.preRetiredJerseyNumbers ?? []).map((row) => [row.pid, row.number]),
+			);
+
 			// Same as players, but only counting stats from userSeasons
 			const userPlayers: (NonNullable<ReturnType<typeof processPlayer>> & {
 				retirableJerseyNumbers: Record<string, number[]>;
+				preRetiredJerseyNumber: string | undefined;
 			})[] = [];
 
 			const players = addFirstNameShort(
@@ -471,6 +477,8 @@ export default defineView({
 									}
 								}
 
+								const preRetiredJerseyNumber = preRetiredByPid.get(pRaw.pid);
+
 								if (processUserPlayer) {
 									const userRow = processUserPlayer({
 										...pRaw,
@@ -483,6 +491,7 @@ export default defineView({
 										userPlayers.push({
 											...userRow,
 											retirableJerseyNumbers,
+											preRetiredJerseyNumber,
 										});
 									}
 								}
@@ -490,6 +499,7 @@ export default defineView({
 								return {
 									...row,
 									retirableJerseyNumbers,
+									preRetiredJerseyNumber,
 								};
 							},
 						},

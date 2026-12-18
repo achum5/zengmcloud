@@ -342,6 +342,11 @@ const useJerseyNumberConflictInfo = (
 		| {
 				type: "retiredJerseyNumber";
 		  }
+		| {
+				type: "preRetiredJerseyNumber";
+				name: string;
+				pid: number;
+		  }
 		| undefined
 	>();
 	useLayoutEffect(() => {
@@ -1115,6 +1120,19 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 										) : jerseyNumberConflictInfo.type ===
 										  "retiredJerseyNumber" ? (
 											"Retired jersey number"
+										) : jerseyNumberConflictInfo.type ===
+										  "preRetiredJerseyNumber" ? (
+											<>
+												Pre-retired for{" "}
+												<a
+													href={helpers.leagueUrl([
+														"player",
+														jerseyNumberConflictInfo.pid,
+													])}
+												>
+													{jerseyNumberConflictInfo.name}
+												</a>
+											</>
 										) : (
 											"Conflicts with multiple teammates"
 										)}

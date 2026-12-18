@@ -1,7 +1,7 @@
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { last, range } from "../../../common/utils.ts";
-import type { NonEmptyArray } from "../../../common/types.ts";
+import type { NonEmptyArray, Team } from "../../../common/types.ts";
 import {
 	getEnabledJerseyNumbers,
 	getJerseyNumberWeightsForPos,
@@ -46,22 +46,45 @@ export const getTeammateJerseyNumbers = async (
 	return jerseyNumbers;
 };
 
-// Retired numbers belonging to pidsAllowed are not included, so they can still be worn
+// The numbers a team doesn't hand out: its retired numbers, and its
+// pre-retired ones (preRetiredJerseyNumbers.ts), which only the player each
+// is held for may wear (wearers: the players being numbered). Numbers
+// retired or held for pidsAllowed are not included, so they can still be
+// worn.
+export const heldJerseyNumbers = (
+	t: Pick<Team, "retiredJerseyNumbers" | "preRetiredJerseyNumbers"> | undefined,
+	{
+		wearers = [],
+		pidsAllowed = [],
+	}: {
+		wearers?: number[];
+		pidsAllowed?: number[];
+	} = {},
+) => {
+	return [
+		...(t?.retiredJerseyNumbers ?? [])
+			.filter((row) => row.pid === undefined || !pidsAllowed.includes(row.pid))
+			.map((row) => row.number),
+		...(t?.preRetiredJerseyNumbers ?? [])
+			.filter(
+				(row) => !wearers.includes(row.pid) && !pidsAllowed.includes(row.pid),
+			)
+			.map((row) => row.number),
+	];
+};
+
 const getRetiredJerseyNumbers = async (
 	tid: number,
-	pidsAllowed: number[] = [],
+	options?: Parameters<typeof heldJerseyNumbers>[1],
 ) => {
 	if (tid < 0) {
 		return [];
 	}
 
-	const t = await idb.cache.teams.get(tid);
-	return (t?.retiredJerseyNumbers ?? [])
-		.filter((row) => row.pid === undefined || !pidsAllowed.includes(row.pid))
-		.map((row) => row.number);
+	return heldJerseyNumbers(await idb.cache.teams.get(tid), options);
 };
 
-// Numbers worn by teammates (other than pidsIgnore) or retired by the team (except for pidsRetiredAllowed)
+// Numbers worn by teammates (other than pidsIgnore) or held by the team (retired or pre-retired, except for pidsRetiredAllowed)
 export const getUnavailableJerseyNumbers = async (
 	tid: number,
 	pidsIgnore: number[],
@@ -69,7 +92,10 @@ export const getUnavailableJerseyNumbers = async (
 ) => {
 	return new Set([
 		...(await getTeammateJerseyNumbers(tid, pidsIgnore)),
-		...(await getRetiredJerseyNumbers(tid, pidsRetiredAllowed)),
+		...(await getRetiredJerseyNumbers(tid, {
+			wearers: pidsIgnore,
+			pidsAllowed: pidsRetiredAllowed,
+		})),
 	]);
 };
 
@@ -113,7 +139,10 @@ const genJerseyNumber = async (
 				p.tid,
 				p.pid !== undefined ? [p.pid] : [],
 			))),
-		...(retiredJerseyNumbersInput ?? (await getRetiredJerseyNumbers(p.tid))),
+		...(retiredJerseyNumbersInput ??
+			(await getRetiredJerseyNumbers(p.tid, {
+				wearers: p.pid !== undefined ? [p.pid] : [],
+			}))),
 	]);
 	const isAvailable = (jerseyNumber: string) => !taken.has(jerseyNumber);
 

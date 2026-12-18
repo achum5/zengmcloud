@@ -1,6 +1,7 @@
 import { idb } from "../../db/index.ts";
 import { PLAYER } from "../../../common/constants.ts";
 import type { Player } from "../../../common/types.ts";
+import { dropPreRetiredJerseyNumbers } from "./preRetiredJerseyNumbers.ts";
 
 const hasRelativeAndMutate = (p: Player, pids: Set<number>) => {
 	if (!p.relatives) {
@@ -24,6 +25,9 @@ const remove = async (pids: number[]) => {
 	}
 
 	const pidsSet = new Set(pids);
+
+	// Numbers pre-retired for them aren't held any more.
+	await dropPreRetiredJerseyNumbers(pidsSet);
 
 	// Also remove any relatives
 	const players = await idb.cache.players.getAll();

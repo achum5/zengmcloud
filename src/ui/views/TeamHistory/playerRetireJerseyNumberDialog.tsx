@@ -14,9 +14,11 @@ export type RetireJerseyNumberPlayer = {
 const Confirm = confirmable<
 	{
 		p: RetireJerseyNumberPlayer;
+		// Pre-retire (retired when he retires) rather than retire now.
+		pre?: boolean;
 	},
 	string | undefined
->(({ show, proceed, p }) => {
+>(({ show, proceed, p, pre }) => {
 	const numbers = Object.keys(p.retirableJerseyNumbers);
 	const [number, setNumber] = useState(() => {
 		let maxSeasons = -Infinity;
@@ -37,7 +39,8 @@ const Confirm = confirmable<
 	return (
 		<Modal show={show} onHide={cancel}>
 			<Modal.Header closeButton>
-				Retire {p.firstName} {p.lastName}'s jersey number
+				{pre ? "Pre-retire" : "Retire"} {p.firstName} {p.lastName}'s jersey
+				number
 			</Modal.Header>
 			<Modal.Body>
 				<form
@@ -68,7 +71,7 @@ const Confirm = confirmable<
 							</select>
 						</div>
 						<button className="btn btn-primary" type="submit">
-							Retire jersey number
+							{pre ? "Pre-retire" : "Retire"} jersey number
 						</button>
 					</div>
 				</form>
@@ -79,9 +82,13 @@ const Confirm = confirmable<
 
 const confirmFunction = createConfirmation(Confirm);
 
-const playerRetireJerseyNumberDialog = (p: RetireJerseyNumberPlayer) => {
+const playerRetireJerseyNumberDialog = (
+	p: RetireJerseyNumberPlayer,
+	pre?: boolean,
+) => {
 	return confirmFunction({
 		p,
+		pre,
 	});
 };
 

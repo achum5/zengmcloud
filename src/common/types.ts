@@ -4079,6 +4079,14 @@ export type Team = {
 		score?: number;
 		text: string;
 	}[];
+	// Numbers the team will retire when the player retires (pre-retired,
+	// player/preRetiredJerseyNumbers.ts). Till then only he wears it here.
+	preRetiredJerseyNumbers?: {
+		number: string;
+		pid: number;
+		// When it was promised.
+		season: number;
+	}[];
 
 	draftLottery?:
 		| {
