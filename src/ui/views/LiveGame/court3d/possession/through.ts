@@ -3189,9 +3189,10 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						paceAfter(da, speeds[q - 1]),
 					);
 					const turn = dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
-					// A paced dribble can still need to slow down at the cut.
+					// Carry what the first step can build and the turn permits.
+					// The backward pass checks room to reach the requested pace later.
 					const requested = b.v0 ?? approach;
-					speeds[q] = requested <= approach ? Math.min(requested, turn) : 0;
+					speeds[q] = Math.min(requested, approach, turn);
 				}
 			}
 			speeds.push(e.v1 ?? 0);

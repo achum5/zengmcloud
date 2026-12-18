@@ -2378,6 +2378,34 @@ test("a drive enters a paced final dribble without stopping at the cut", () => {
 	}
 });
 
+test("a short first step builds into a paced drive without a speed jump", () => {
+	for (const side of [-0.125, 0, 0.125]) {
+		const drive = track([
+			{
+				...run(0, 600, 32.25, 32),
+				from: { x: 32.25, y: 20 + side },
+				anim: "dribble",
+			},
+			{ ...run(600, 3600, 32, 22), anim: "dribble", v0: 5.7, v1: 4.8 },
+		]);
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const [step, attack] = drive.moves;
+		const duration = (step!.t1 - step!.t0) / 1000;
+		const approach = runShape(Math.hypot(0.25, side), duration, 0, step!.v1);
+		const remaining = (attack!.t1 - attack!.t0) / 1000;
+		const exit = runShape(10, remaining, attack!.v0, attack!.v1);
+		assert.closeTo(paceAlong(approach, duration), paceAlong(exit, 0), 1e-6);
+		assert.isAbove(attack!.v0!, 0);
+		assert.isBelow(attack!.v0!, 5.7);
+		assert.isAtLeast(exit.vc, 5.7);
+		assert.closeTo(paceAlong(exit, remaining), 4.8, 1e-6);
+		assert.strictEqual(step!.t1, attack!.t0);
+		assert.strictEqual(attack!.t1, 3600);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
 test("a sharp drive slows at the turn and regains pace before pickup", () => {
 	for (const [side, exit] of [[-8, 4.8], [-6, 4.8], [6, 4.8], [8, 4.8], [6, 0]] as const) {
 		const drive = track([
