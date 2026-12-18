@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1536,
+		date: "2026-12-18",
+		text: "3D games: a shooter who catches the ball facing away from the basket now turns to face it as the pass comes, and is square to the rim before he goes down into the shot, the way NBA shooters are. He no longer spins around in the middle of the jump shot with his feet still pointed at the passer, and his feet step around and set square under him.",
+	},
+	{
 		n: 1535,
 		date: "2026-12-18",
 		text: "3D game openings: the team logos on the two big balls no longer have a faint box around them.",

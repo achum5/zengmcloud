@@ -2482,7 +2482,60 @@ const passFacing = (
 	const square = (Math.sign(open) || 1) * Math.abs(d);
 	return heading + square + (open - square) * w;
 };
+// SQUARED UP BEFORE HE GOES DOWN. A man who shoots a jumper straight off
+// the catch is turned to the rim by the time he starts down into it - his
+// hips, his feet with them (see possession/footsteps.ts SET FOR HIS JUMP) -
+// however far round from the pass that is: he comes round on his last steps
+// as it comes and as he takes it, his hands and eyes on the ball, and goes
+// down into his dip already square, not spun round through it on feet set
+// the old way. (NBA catch-and-shoot jumpers, 485 over 21 SportVU games:
+// from the ball in on him to it leaving his hands, 0.6 s at the median
+// whether he turns 30 degrees for it or 150 - the turn is over before the
+// dip, the dip and the rise take the rest. Ours turned from the pass to the
+// rim only once the shot was under way: 22 of 150 still 30 degrees or more
+// off the rim as the dip began, up to right round, spun 500 degrees a
+// second through it.) So from SQUARE_LEAD before his dip (ms) the way he
+// would face eases onto the rim, all of it by SQUARE_BY before it - his
+// turning, at a pivot's rate, catching it up as he goes down.
+const SQUARE_LEAD = 400;
+const SQUARE_BY = 80;
 const plannedYaw = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yawNow?: number,
+): number => {
+	const was = plannedYawOf(tl, tr, t, yawNow);
+	const sq = squareUpAt(tl, tr, t);
+	return sq ? was + wrapAngle(sq.yaw - was) * sq.w : was;
+};
+// (How much he is squared up to the rim for a jumper straight off the catch
+// at t - none, if there is none coming: before its dip only, the shot then
+// facing it as it does.)
+const squareUpAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): { yaw: number; w: number } | undefined => {
+	const act = actAt(tr, t);
+	if (act && !CATCHES.has(act.anim)) {
+		return undefined;
+	}
+	const set = catchToShoot(tl, tr, t);
+	if (set?.dip === undefined || t >= set.dip) {
+		return undefined;
+	}
+	const w = smooth01((t - (set.dip - SQUARE_LEAD)) / (SQUARE_LEAD - SQUARE_BY));
+	if (w <= 0) {
+		return undefined;
+	}
+	const here = spotAt(tr, t, false);
+	return {
+		yaw: angleTo(here, { x: rimX(tr.team), y: COURT_H / 2 }, 0),
+		w,
+	};
+};
+const plannedYawOf = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
@@ -2505,7 +2558,7 @@ const plannedYaw = (
 		here.moveIndex >= 0 &&
 		runMove(tr, here.moveIndex).anim === "shuffle" &&
 		runMove(tr, here.moveIndex).face !== undefined;
-	if ((!here.moving || stepping) && (!act || act.anim === "catch")) {
+	if ((!here.moving || stepping) && (!act || CATCHES.has(act.anim))) {
 		const set = catchToShoot(tl, tr, t);
 		if (set) {
 			const base = angleTo(here, set.from, fallback);
@@ -2886,7 +2939,7 @@ const catchToShoot = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
-): { from: Pt; w: number } | undefined => {
+): { from: Pt; w: number; dip?: number } | undefined => {
 	const list = tl.ball;
 	const k0 = Math.max(0, lastT0(list, t));
 	let k = k0;
@@ -2904,15 +2957,42 @@ const catchToShoot = (
 			k += 1;
 		}
 	}
-	const pass = list[k];
+	// (A bounce pass is two flights - to the floor, and up off it to him:
+	// the one up to him, thrown as the one down to the floor was.)
+	let pass = list[k];
+	let thrown = pass;
+	if (pass?.kind === "fly" && !("pid" in pass.to)) {
+		const up = list[k + 1];
+		if (
+			up?.kind === "fly" &&
+			!("pid" in up.from) &&
+			"pid" in up.to &&
+			Math.abs(up.t0 - pass.t1) < 1
+		) {
+			k += 1;
+			pass = up;
+		}
+	} else if (pass?.kind === "fly" && !("pid" in pass.from) && k > 0) {
+		const down = list[k - 1];
+		if (
+			down?.kind === "fly" &&
+			"pid" in down.from &&
+			!("pid" in down.to) &&
+			Math.abs(pass.t0 - down.t1) < 1
+		) {
+			thrown = down;
+		}
+	}
 	if (
 		!pass ||
 		pass.kind !== "fly" ||
+		!thrown ||
+		thrown.kind !== "fly" ||
 		!("pid" in pass.to) ||
 		pass.to.pid !== tr.pid ||
-		!("pid" in pass.from) ||
-		pass.from.pid === tr.pid ||
-		pass.t0 - t > SET_LEAD ||
+		!("pid" in thrown.from) ||
+		thrown.from.pid === tr.pid ||
+		thrown.t0 - t > SET_LEAD ||
 		t - pass.t1 > SET_CAUGHT
 	) {
 		return undefined;
@@ -2936,12 +3016,29 @@ const catchToShoot = (
 	) {
 		return undefined;
 	}
-	const passer = tl.tracks.get(pass.from.pid);
+	const passer = tl.tracks.get(thrown.from.pid);
 	if (!passer) {
 		return undefined;
 	}
-	const u = Math.min(1, Math.max(0, 1 - (pass.t0 - t) / SET_LEAD));
-	return { from: spotAt(passer, pass.t0, false), w: u * u * (3 - 2 * u) };
+	const u = Math.min(1, Math.max(0, 1 - (thrown.t0 - t) / SET_LEAD));
+	// (A jumper off both feet: when he starts down into it - see SQUARED UP
+	// BEFORE HE GOES DOWN.)
+	let dip: number | undefined;
+	for (let i = lastT0(tr.acts, shot.t0); i >= 0; i--) {
+		const a = tr.acts[i]!;
+		if (a.t0 < pass.t1 - SET_CAUGHT) {
+			break;
+		}
+		if (a.t1 > shot.t0 && !a.flash && !a.quiet && a.jump && UP_BOTH(a.anim)) {
+			dip = a.t0;
+			break;
+		}
+	}
+	return {
+		from: spotAt(passer, thrown.t0, false),
+		w: u * u * (3 - 2 * u),
+		...(dip === undefined ? {} : { dip }),
+	};
 };
 
 // Turning takes a moment: he turns toward wherever he means to face no

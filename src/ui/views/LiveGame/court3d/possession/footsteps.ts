@@ -182,7 +182,11 @@ const UP_SET = 90;
 // down on one leg while the other swings through from his stride, a lunge
 // - nor feet left as his stop's stagger, one far ahead of the other.
 // Where: under him halfway through his time on them, as his jump's own
-// picture has them (see StepIn.own).
+// picture has them (see StepIn.own) - laid square to the way he faces as he
+// goes up off them, and pointing that way: a man come round to the rim for
+// a jumper off the catch steps round into it, his feet set to the rim
+// before he goes down (see evaluate.ts SQUARED UP BEFORE HE GOES DOWN), not
+// left pointing at the pass while his hips come round over them.
 const SET_Q = 160;
 const SET_REACH = 0.9;
 // (A foot stepping into it is up at least this long, ms - quicker than a
@@ -822,6 +826,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	// when.
 	let setFeet: [Pt, Pt] | undefined;
 	let setBy = Infinity;
+	let setYaw = 0;
 	if (x.up && x.dip !== undefined && x.dip < to) {
 		const dip = Math.max(from, x.dip);
 		// (Down on both from as he starts down, or later: as soon as his hips
@@ -846,11 +851,26 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		if (setBy === end) {
 			low = (end + to) / 2;
 		}
-		setFeet = ownAt(low) ?? [
+		const feetThen = ownAt(low) ?? [
 			spotFor(0, low, low + 400, "stand"),
 			spotFor(1, low, low + 400, "stand"),
 		];
+		// (Laid as he faces going up off them, about his hips then: still
+		// coming round to it at the bottom of his dip, his feet are already
+		// set square to it.)
+		setYaw = yawAt(to);
+		const turn = wrap(setYaw - yawAt(low));
+		const c = posAt(low);
+		const cs = Math.cos(turn);
+		const sn = Math.sin(turn);
+		setFeet = feetThen.map((p) => ({
+			x: c.x + (p.x - c.x) * cs - (p.y - c.y) * sn,
+			y: c.y + (p.x - c.x) * sn + (p.y - c.y) * cs,
+		})) as [Pt, Pt];
 	}
+	// (The way a foot set for his jump points: as his jump has him face.)
+	const setToe = (foot: 0 | 1) =>
+		wrap(setYaw + (foot === 0 ? TOE_OUT : -TOE_OUT));
 	// Which foot steps next, and when the last came down.
 	let next: 0 | 1 = 0;
 	let t = from;
@@ -1136,7 +1156,10 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						t1: Infinity,
 						x: at.x,
 						y: at.y,
-						yaw: toeAt(land, "stand", f),
+						yaw:
+							setFeet && land + SET_LOOK >= setBy
+								? setToe(f)
+								: toeAt(land, "stand", f),
 					});
 					landed = Math.max(landed, land);
 				}
@@ -1193,7 +1216,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							t1: Infinity,
 							x: at.x,
 							y: at.y,
-							yaw: toeAt(land, "stand", foot),
+							yaw: setToe(foot),
 							set: true,
 						});
 						landed = land;
@@ -1496,7 +1519,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					t1: Infinity,
 					x: at1.x,
 					y: at1.y,
-					yaw: toeAt(l1, "stand", next),
+					yaw: setToe(next),
 					set: true,
 				});
 				landed = l1;
@@ -1528,7 +1551,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						t1: Infinity,
 						x: at2.x,
 						y: at2.y,
-						yaw: toeAt(l2, "stand", two),
+						yaw: setToe(two),
 						set: true,
 					});
 					landed = l2;
