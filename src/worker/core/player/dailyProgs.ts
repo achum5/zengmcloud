@@ -391,14 +391,16 @@ const normalized = (year: DailyProgYear, kept: Int32Array, step: number) => {
 	return Z;
 };
 
+// How much of the year's average change shows at a step.
+const averageShown = (step: number) =>
+	PRESEASON_MEAN_SHARE + ((1 - PRESEASON_MEAN_SHARE) * step) / YEAR_STEPS;
+
 // Put the year's step on the row: the shown ratings at step `year.step`, from
 // its dice as kept. Returns whether a rating moved.
 const show = (year: DailyProgYear, ratings: Ratings, kept: Int32Array) => {
 	yearEnd(END, year, normalized(year, kept, year.step), year.from);
 	const luck = luckShown(year, year.step);
-	const average =
-		PRESEASON_MEAN_SHARE +
-		((1 - PRESEASON_MEAN_SHARE) * year.step) / YEAR_STEPS;
+	const average = averageShown(year.step);
 	let moved = false;
 	// (What's on the row is year.shown: takeEdits, or the year's start, has
 	// just made them the same.)
@@ -428,13 +430,18 @@ const show = (year: DailyProgYear, ratings: Ratings, kept: Int32Array) => {
 
 // Start a player's year at preseason from his ratings now (this season's
 // row, before any progs): its preseason share goes on the row. `pulls`: see
-// DailyProgYear.
+// DailyProgYear. `rowAtStep`: the row is already where his year is at this
+// step (opening night is 0), its share so far in it - a player who arrives
+// with this season's ratings (dailyProgsLeague.ts openArrivedYears). His dice
+// roll on to the step, the year starts from the row less what it would show
+// of itself there, and it goes on from there: nothing on the row moves.
 export const beginYear = ({
 	ratings,
 	season,
 	age,
 	coachingLevel,
 	pulls,
+	rowAtStep,
 	random = Math.random,
 }: {
 	ratings: Ratings;
@@ -442,6 +449,7 @@ export const beginYear = ({
 	age: number;
 	coachingLevel: number;
 	pulls?: { weight: number; to: (number | null)[] }[];
+	rowAtStep?: number;
 	random?: () => number;
 }): DailyProgYear => {
 	const from = DAILY_KEYS.map((key) => ratings[key] as number);
@@ -468,10 +476,29 @@ export const beginYear = ({
 	}
 	const kept = new Int32Array(2 * NUM_DICE);
 	keepDice(year, kept, X, U);
+	if (rowAtStep !== undefined && rowAtStep > 0) {
+		rollDice(year, kept, Math.min(YEAR_STEPS - 1, rowAtStep), random);
+	}
+	if (rowAtStep !== undefined) {
+		// What the year would show of itself at the step from the row (show's
+		// target there, before rounding), taken back off its start; to the
+		// nearest whole number, so the target is within half a point of the
+		// row and nothing on it moves.
+		yearEnd(END, year, normalized(year, kept, year.step), from);
+		const luck = luckShown(year, year.step);
+		const average = averageShown(year.step);
+		year.from = from.map((value, i) => {
+			const mean = year.mean[i]!;
+			const shows = luck * (END[i]! - value - mean) + average * mean;
+			return Math.min(100, Math.max(0, Math.round(value - shows)));
+		});
+		year.mean = DAILY_KEYS.map((_, i) => meanChange(year, i));
+	}
 	// (From the dice as kept, as every later step is.)
 	show(year, ratings, kept);
 	// Nothing moves again before opening night (dailyProgsLeague.ts
-	// stepToday), so these are his ratings then.
+	// stepToday), so these are his ratings then. (An arrival's: the ratings
+	// he came with.)
 	year.opening = [...year.shown];
 	return year;
 };
@@ -504,6 +531,28 @@ const takeEdits = (year: DailyProgYear, ratings: Ratings) => {
 	}
 };
 
+// The year's dice, as kept, rolled on to step `toStep`.
+const rollDice = (
+	year: DailyProgYear,
+	kept: Int32Array,
+	toStep: number,
+	random: () => number,
+) => {
+	for (let d = 0; d < NUM_DICE; d++) {
+		X[d] = kept[d]! / 1000;
+		U[d] = kept[NUM_DICE + d]! / 1000;
+	}
+	const sv = pathsOf(year).sv;
+	for (let s = year.step; s < toStep; s++) {
+		for (let d = 0; d < NUM_DICE; d++) {
+			U[d] = RHO * U[d]! + RHO_NOISE * realGauss(0, 1, random);
+			X[d] = X[d]! + sv * U[d]!;
+		}
+	}
+	year.step = toStep;
+	keepDice(year, kept, X, U);
+};
+
 // Take the year on to step `toStep` (YEAR_STEPS: its end, exactly the
 // formula). Returns whether a rating on the row moved.
 export const advanceYear = (
@@ -518,19 +567,7 @@ export const advanceYear = (
 		return false;
 	}
 	const kept = diceOf(year);
-	for (let d = 0; d < NUM_DICE; d++) {
-		X[d] = kept[d]! / 1000;
-		U[d] = kept[NUM_DICE + d]! / 1000;
-	}
-	const sv = pathsOf(year).sv;
-	for (let s = year.step; s < toStep; s++) {
-		for (let d = 0; d < NUM_DICE; d++) {
-			U[d] = RHO * U[d]! + RHO_NOISE * realGauss(0, 1, random);
-			X[d] = X[d]! + sv * U[d]!;
-		}
-	}
-	year.step = toStep;
-	keepDice(year, kept, X, U);
+	rollDice(year, kept, toStep, random);
 	// (From the dice as kept, so a league mate's copy shows the same.)
 	return show(year, ratings, kept);
 };

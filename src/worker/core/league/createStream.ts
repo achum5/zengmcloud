@@ -90,6 +90,10 @@ import addRelatives from "../realRosters/addRelatives.ts";
 import loadDataBasketball from "../realRosters/loadData.basketball.ts";
 import addDraftProspects from "./create/addDraftProspects.ts";
 import { createRandomPlayers } from "./create/createRandomPlayers.ts";
+import {
+	openArrivedYears,
+	seasonYearUnderWay,
+} from "../player/dailyProgsLeague.ts";
 import createCollegePlayers from "../college/createCollegePlayers.ts";
 import getRealTeamPlayerData from "./create/getRealTeamPlayerData.ts";
 import createGameAttributes from "./createGameAttributes.ts";
@@ -2015,6 +2019,7 @@ const afterDBStream = async ({
 			: await createRandomPlayers({
 					activeTids,
 					onlyFreeAgents: randomDebuts,
+					openDailyYears: repeatSeason === "disabled" && seasonYearUnderWay(),
 					scoutingLevel,
 					teams,
 				});
@@ -2333,6 +2338,12 @@ const afterDBStream = async ({
 		})
 	) {
 		await applyFaceAgingToLeague("all", { record: false, skipCurrent: true });
+	}
+
+	// Everyone who came in at this season's ratings with its years of daily
+	// progs going on (real players, a file's) opens his year now.
+	if (repeatSeason === "disabled") {
+		await openArrivedYears(await idb.cache.players.getAllWithSchools());
 	}
 
 	// Handle repeatSeason after creating league, so we know what random players were created

@@ -223,6 +223,10 @@ const ks = (a: number[], b: number[]) => {
 };
 
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
+const spread = (xs: number[]) => {
+	const m = mean(xs);
+	return Math.sqrt(mean(xs.map((x) => (x - m) ** 2)));
+};
 const corr = (xs: number[], ys: number[]) => {
 	const mx = mean(xs);
 	const my = mean(ys);
@@ -509,6 +513,80 @@ describe("a year of daily steps", () => {
 		delete old.opening;
 		assert.isUndefined(openingRatings(old));
 	});
+
+	test("a player who arrives at this season's ratings is where his year is today, and has the rest of it", () => {
+		// (A new league's real players, a league file's, the schools' when the
+		// college level arrives: dailyProgsLeague.ts openArrivedYears.) His
+		// ratings are where his year is: nothing moves then, and what's left
+		// is the rest of a year's average change (from opening night, 3/4)
+		// and less than a year's luck.
+		const random = makeSeededRandom(17);
+		const N = 3000;
+		const cases: [number, number][] = [
+			[0, 20],
+			[0, 23],
+			[0, 27],
+			[0, 31],
+			[0, 35],
+			// The playoffs' start.
+			[124, 20],
+			[124, 35],
+		];
+		for (const [atStep, age] of cases) {
+			const left = 0.75 * (1 - atStep / YEAR_STEPS);
+			let movedAtArrival = 0;
+			const end: number[] = [];
+			const yearly: number[] = [];
+			const endByKey = DAILY_KEYS.map(() => 0);
+			const yearlyByKey = DAILY_KEYS.map(() => 0);
+			for (let n = 0; n < N; n++) {
+				const came = genRatings(random) as any;
+				const r = { ...came };
+				const year = beginYear({
+					ratings: r,
+					season: 2030,
+					age,
+					coachingLevel: DEFAULT_LEVEL,
+					rowAtStep: atStep,
+					random,
+				});
+				assert.strictEqual(year.step, atStep);
+				for (const key of DAILY_KEYS) {
+					if (r[key] !== came[key]) {
+						movedAtArrival += 1;
+					}
+				}
+				for (const step of seasonSteps(random)) {
+					advanceYear(year, r, step, random);
+				}
+				end.push(ovr(r) - ovr(came));
+				const v = { ...came };
+				withRandom(Math.floor(random() * 1e9), () =>
+					developSeasonSync(v, age, DEFAULT_LEVEL, undefined),
+				);
+				yearly.push(ovr(v) - ovr(came));
+				for (const [i, key] of DAILY_KEYS.entries()) {
+					endByKey[i]! += (r[key] - came[key]) / N;
+					yearlyByKey[i]! += (v[key] - came[key]) / N;
+				}
+			}
+			const at = `${age}, step ${atStep}`;
+			assert.isBelow(movedAtArrival, 0.002 * N * DAILY_KEYS.length, at);
+			for (const [i, key] of DAILY_KEYS.entries()) {
+				assert.isBelow(
+					Math.abs(endByKey[i]! - left * yearlyByKey[i]!),
+					0.35,
+					`${key} at ${at}: ${endByKey[i]} vs ${yearlyByKey[i]}`,
+				);
+			}
+			assert.isBelow(
+				Math.abs(mean(end) - left * mean(yearly)),
+				0.5,
+				`ovr at ${at}: ${mean(end)} vs ${mean(yearly)}`,
+			);
+			assert.isBelow(spread(end), spread(yearly), `luck at ${at}`);
+		}
+	}, 180_000);
 
 	test("pot's draw of the year's end has the year's own odds", () => {
 		const random = makeSeededRandom(21);

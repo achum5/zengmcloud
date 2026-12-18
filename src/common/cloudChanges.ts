@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1545,
+		date: "2026-12-18",
+		text: "Daily progs now run in a new league's first season too. Before, nothing moved until the next preseason. The ratings players have when the league is made count as their opening night, and the rest of the year's progs play out day by day through the Finals. A league that starts later in the season keeps the ratings it starts with too, and only the rest of the year is still to come. School players get the same when the college level begins.",
+	},
+	{
 		n: 1544,
 		date: "2026-12-18",
 		text: "3D games on phones: Key Plays and whole games no longer stop so long waiting for the next part of the game to be built. When a phone was short on memory, each new part was built by a fresh builder that first went back through the whole game from the opening tip, so parts took longer and longer as the game went on. Now each builder hands on exactly where it left off and the next one carries on from there: second-half parts build in about a third to half the time, and the game comes out exactly the same.",
