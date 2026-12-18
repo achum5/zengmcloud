@@ -7644,6 +7644,56 @@ export const evalPlayer = (
 	return kept;
 };
 const keptStates = new WeakMap<PlayerState, PlayerState>();
+// A man at a step (h, ROOM_STEP's) as the things eased through the steps
+// see him (see handsOff.ts): as he is bare at it (see bareAtStep - worked
+// out already, for his arms drawn in off the men round him), his arms drawn
+// in as they are there, the ball he has kept off the men on him - not his
+// feet worked out under him (see plainNow).
+export const evalStep = (
+	tl: CourtTimeline,
+	pid: number,
+	h: number,
+): PlayerState => {
+	const tr = tl.tracks.get(pid);
+	if (!tr) {
+		return playerAt(tl, pid, h, true);
+	}
+	let st = bareAtStep(tl, tr, h).st;
+	if (!st.shown) {
+		return st;
+	}
+	const w = tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
+	if (w[0] > 0 || w[1] > 0) {
+		st = { ...st, armsIn: [w[0], w[1]] };
+	}
+	if (st.holding || st.dribble !== undefined) {
+		const keep = keepAt(tl, pid, h);
+		if (keep) {
+			st = { ...st, keep };
+		}
+	}
+	return st;
+};
+// Where each man on the floor stands at t (his feet's spot, not worked out
+// any further than that).
+export const standingAt = (
+	tl: CourtTimeline,
+	t: number,
+): { pid: number; x: number; y: number }[] => {
+	const out: { pid: number; x: number; y: number }[] = [];
+	for (const tr of tl.tracks.values()) {
+		if (tr.pid < 0) {
+			continue;
+		}
+		const si = lastFirst(tr.shown, t);
+		if (si < 0 || !tr.shown[si]![1]) {
+			continue;
+		}
+		const p = spotAt(tr, t, false);
+		out.push({ pid: tr.pid, x: p.x, y: p.y });
+	}
+	return out;
+};
 // A man at a moment, all but the ball kept off the men on him.
 // (`kept`: kept for whatever asks for him at that moment again - not a
 // moment looked at only once, a step the ball kept off the men on him is
@@ -9452,7 +9502,7 @@ const playerAt = (
 const ROOM_FAR = 7.6;
 const ROOM_SIDE = 0.9;
 const ROOM_BESIDE = 0.8;
-const ROOM_STEP = 80;
+export const ROOM_STEP = 80;
 // (Each man's steps kept - his room, his arms off the men round him, him
 // as he is at them bare, and the curves through them: as far round a frame
 // as anything worked out for it reads them, and a few over. A frame reads
@@ -9566,10 +9616,10 @@ const roomWay = (m: Float64Array, i: number, u: number): number | undefined => {
 // A step's means: for each of `n` things worked out every ROOM_STEP (`at`),
 // the mean of it and those either side at the step before `g`, at `g`, and
 // the two after - each thing's four in a row.
-const stepMeans = (
+export const stepMeans = (
 	n: number,
 	g: number,
-	at: (h: number) => readonly number[],
+	at: (h: number) => ArrayLike<number>,
 ): Float64Array => {
 	const m = new Float64Array(n * 4);
 	for (let i = 0; i < n; i++) {
@@ -9586,7 +9636,7 @@ const stepMeans = (
 // smooth curve through them all (Catmull-Rom), not straight from one to the
 // next - whose corners, every step, read as a twitch: a body leaning off a
 // man, an arm drawn in, moving at one speed and then all at once another.
-const curveThrough = (
+export const curveThrough = (
 	a: number,
 	b: number,
 	c: number,
@@ -13602,6 +13652,27 @@ export const keptDribble = (sk: Skeleton, st: PlayerState): Skeleton =>
 				armL: keptHand(sk.armL, st, "L"),
 			}
 		: sk;
+
+// HIS ARMS AS THEY ARE DRAWN, his hands not yet kept off the men (see
+// handsOff.ts): on the ball he holds, closing on it or coming off it (see
+// gripped), his dribble kept off the men on him, pushing the ball down,
+// on the rim. Whatever draws him (sculpt.ts build) and whatever keeps his
+// hands off the men ask this, so the two agree.
+export const armsDrawn = (
+	st: PlayerState,
+	body: Body,
+	q: Pose = poseOf(st),
+	held: { sk: Skeleton } | undefined = st.holding || st.grip !== undefined
+		? holdOf(st, body, q)
+		: undefined,
+): Skeleton =>
+	pushedOn(
+		held
+			? gripped(held.sk, st, body, q)
+			: keptDribble(onRim(skeleton(body, q), st, body), st),
+		st,
+		body,
+	);
 
 // A world point in his own frame - forward, to his left, up from his feet.
 const toBody = (st: PlayerState, p: Pt3): V3 => {

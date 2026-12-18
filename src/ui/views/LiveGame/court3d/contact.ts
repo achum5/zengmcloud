@@ -169,6 +169,8 @@ export const rodClear = (
 // bent before - and his hand turned as it was. (An arm the court has
 // stretched past its own length - see meshBody.ts ownArm - keeps its
 // stretch: his elbow goes half the way his hand does.)
+// (How much, feet - see armMoved.)
+const POLE = 0.03;
 export const armMoved = (l: Limb, by: V3): Limb => {
 	const end = { f: l.end.f + by.f, s: l.end.s + by.s, u: l.end.u + by.u };
 	const tip = l.tip
@@ -204,9 +206,15 @@ export const armMoved = (l: Limb, by: V3): Limb => {
 	const uu = ru / d;
 	const along = (A * A - B * B + d * d) / (2 * d);
 	const h = Math.sqrt(Math.max(0, A * A - along * along));
-	let of = l.mid.f - l.root.f;
-	let os = l.mid.s - l.root.s;
-	let ou = l.mid.u - l.root.u;
+	// (An arm all but straight has no way of its own for its elbow to go:
+	// back, out to its side and down, as an elbow bends - a little of that
+	// with any arm, so one swung through straight bends the same way all
+	// the way through, its elbow not thrown round the line from one frame
+	// to the next.)
+	const side = l.root.s < 0 ? -1 : 1;
+	let of = l.mid.f - l.root.f - POLE;
+	let os = l.mid.s - l.root.s + side * POLE * 0.6;
+	let ou = l.mid.u - l.root.u - POLE * 0.5;
 	const k = of * uf + os * us + ou * uu;
 	of -= uf * k;
 	os -= us * k;

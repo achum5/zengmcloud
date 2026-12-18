@@ -85,6 +85,13 @@ const into = (T: Torso, x: number, y: number, z: number): number => {
 	return (side / w) ** 2 + (front / T.d) ** 2 + (past / cap) ** 2;
 };
 
+// How far out from him a point is, on his own shape (under 1 inside him,
+// 1 on his surface): the nearer of his torso and his head.
+export const outFrom = (T: Torso, x: number, y: number, z: number): number =>
+	Math.min(
+		Math.hypot(x - T.h.x, y - T.h.y, z - T.h.z) / T.hr,
+		Math.sqrt(into(T, x, y, z)),
+	);
 // Is this point inside him?
 export const inside = (T: Torso, x: number, y: number, z: number): boolean =>
 	(x - T.h.x) ** 2 + (y - T.h.y) ** 2 + (z - T.h.z) ** 2 < T.hr * T.hr ||

@@ -97,6 +97,7 @@ import {
 	menMadeAhead,
 } from "./gpu/men.ts";
 import { betweenFrames, onBetweenFailed, timeLeft } from "./betweenFrames.ts";
+import { handsOffAhead, handsOffNext } from "./handsOff.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -891,6 +892,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					}
 				});
 			}
+		}
+		// (And how far each man's hands are drawn back off the men near him
+		// - see handsOff.ts.)
+		for (const piece of handsOffAhead(tl, handsOffNext(t), bodyOfPid)) {
+			stepTurns(() => {
+				if (stepFor === wanted) {
+					piece();
+				}
+			});
 		}
 	};
 	// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):

@@ -35,6 +35,7 @@ import {
 	bodyOf,
 	MESH_BUILD,
 } from "../../../src/ui/views/LiveGame/court3d/poses.ts";
+import { handsOffBodies } from "../../../src/ui/views/LiveGame/court3d/handsOff.ts";
 import { sculpt } from "../../../src/ui/views/LiveGame/court3d/sculpt.ts";
 
 const W = Number(process.env.BODY_W ?? 300);
@@ -267,6 +268,15 @@ test.skipIf(!process.env.BODY_WORST)(
 							far: Math.hypot(o.x - (cx + nx * SIDE), o.y - (cy + ny * SIDE)),
 						});
 					}
+					// (His hands kept off the men near him, as the game has them - see
+					// scene.ts momentNow.)
+					handsOffBodies(
+						men.map((x) => x.st),
+						bodyFor,
+						undefined,
+						evalBall(tl, t, bodyFor),
+						{ tl, t },
+					);
 					men.sort((p, q) => q.far - p.far);
 					for (const man of men) {
 						const fig = sculpt(

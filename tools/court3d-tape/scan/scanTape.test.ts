@@ -29,13 +29,9 @@ import {
 	bodyPoint,
 	evalBall,
 	evalPlayer,
+	armsDrawn,
 	fastAtIn,
-	gripped,
-	holdOf,
-	keptDribble,
-	onRim,
 	poseOf,
-	pushedOn,
 } from "../../../src/ui/views/LiveGame/court3d/evaluate.ts";
 import { withFloor } from "../../../src/ui/views/LiveGame/court3d/floor/inGame.ts";
 import {
@@ -47,7 +43,6 @@ import { parseNets } from "../../../src/ui/views/LiveGame/court3d/learned/nets.t
 import {
 	bodyOf,
 	MESH_BUILD,
-	skeleton,
 } from "../../../src/ui/views/LiveGame/court3d/poses.ts";
 
 // Ball segment kinds, as numbers in the frames.
@@ -232,7 +227,7 @@ test.skipIf(!process.env.SCAN_GAMES)(
 					}
 				}
 				if (joints) {
-					handsOffBodies(sts, bodyFor);
+					handsOffBodies(sts, bodyFor, undefined, b, { tl, t });
 				}
 				let slot = 0;
 				for (const st of sts) {
@@ -252,20 +247,7 @@ test.skipIf(!process.env.SCAN_GAMES)(
 					}
 					const q = poseOf(st);
 					const body = bodyFor(st.pid);
-					const held =
-						st.holding || st.grip !== undefined
-							? holdOf(st, body, q)
-							: undefined;
-					const sk: any = handsKeptOff(
-						pushedOn(
-							held
-								? gripped(held.sk, st, body, q)
-								: keptDribble(onRim(skeleton(body, q), st, body), st),
-							st,
-							body,
-						),
-						st,
-					);
+					const sk: any = handsKeptOff(armsDrawn(st, body, q), st);
 					const pts = [
 						sk.pelvis,
 						sk.chest,

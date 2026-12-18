@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import {
 	bodyPoint,
+	evalBall,
 	evalPlayer,
 	onRim,
 	type PlayerState,
@@ -33,7 +34,16 @@ describe("hands kept off other men", () => {
 				.map((pid) => evalPlayer(tl, pid, t))
 				.filter((st) => st.shown)
 				.map((st) => withBody(st, body));
-			handsOffBodies(sts, () => body);
+			handsOffBodies(
+				sts,
+				() => body,
+				undefined,
+				evalBall(tl, t, () => body),
+				{
+					tl,
+					t,
+				},
+			);
 			const torsos = sts.map((q) =>
 				torsoOf(q, body, skeleton(body, poseOf(q))),
 			);

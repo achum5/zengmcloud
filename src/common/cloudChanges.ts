@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1532,
+		date: "2026-12-18",
+		text: "3D games: arms move more smoothly around other players. A hand that would go into another player is drawn in as he comes up to him, eased over a few frames, instead of being snapped out of him a frame at a time, and an arm reaching out straight slows as it straightens instead of stopping dead. About a fifth fewer arm and elbow snaps.",
+	},
+	{
 		n: 1531,
 		date: "2026-12-18",
 		text: "3D games: fewer long holds early in the shot clock. The player who brings the ball up no longer sits on it waiting to make a late pass to the shooter: the ball moves around first, the way NBA possessions go, and a player who looks for a pass and finds it covered keeps moving instead of standing where he meant to throw from.",

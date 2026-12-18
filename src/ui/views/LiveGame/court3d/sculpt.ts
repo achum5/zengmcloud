@@ -22,16 +22,13 @@ import {
 	laidPixels,
 } from "./kitArt.ts";
 import {
+	armsDrawn,
 	bodyPoint,
-	type Placed,
-	gripped,
 	holdOf,
-	keptDribble,
+	type Placed,
 	neckLook,
-	onRim,
 	oneOnRim,
 	poseOf,
-	pushedOn,
 	type PlayerState,
 } from "./evaluate.ts";
 import { CAMERA_BODY, CAMERA_LENS, headRadius, type Look } from "./figure.ts";
@@ -89,7 +86,6 @@ import {
 	gripOf,
 	JUMPER,
 	MESH_BUILD,
-	skeleton,
 	underPalm,
 	turnInto,
 	turnSums,
@@ -3236,16 +3232,7 @@ export const build = (
 	// (Just let go of it, his hands come off where it was.)
 	const held =
 		st.holding || st.grip !== undefined ? holdOf(st, body, q) : undefined;
-	let sk = handsKeptOff(
-		pushedOn(
-			held
-				? gripped(held.sk, st, body, q)
-				: keptDribble(onRim(skeleton(body, q), st, body), st),
-			st,
-			body,
-		),
-		st,
-	);
+	let sk = handsKeptOff(armsDrawn(st, body, q, held), st);
 	const P = seerOf(cam, st, px, ox, oy);
 	const { masses, add, wants } = massesFor(P, keep);
 	const sw = body.shoulderW;

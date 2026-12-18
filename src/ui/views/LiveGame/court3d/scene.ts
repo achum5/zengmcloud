@@ -76,7 +76,7 @@ import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
 import { atTable } from "./crew.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
-import { bonesFor, handsOffBodies } from "./handsOff.ts";
+import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
 import {
 	drawTableBack,
 	drawTableItems,
@@ -100,6 +100,8 @@ import {
 	bodyPoint,
 	cutStepsAhead,
 	poseOf,
+	ROOM_STEP,
+	stepOf,
 	evalBall,
 	evalPlayer,
 	onFeetAt,
@@ -485,6 +487,15 @@ export const cutAhead = (
 		...on.map((p) => () => {
 			fromCut(() => inOneFrame(() => evalPlayer(tl, p.pid, t)));
 		}),
+		// (How far each man's hands are drawn back off the men near him, the
+		// steps either side - see handsOff.ts.)
+		...[-3, -2, -1, 0, 1, 2, 3, 4].flatMap((k) =>
+			handsOffAhead(tl, stepOf(t) + k * ROOM_STEP, bodyFor).map(
+				(piece) => () => {
+					fromCut(piece);
+				},
+			),
+		),
 		() => {
 			fromCut(() =>
 				inOneFrame(() => {
@@ -564,7 +575,7 @@ const momentNow = (
 		}
 	}
 	// (Last, with his arms where all that has them: no hand inside anybody.)
-	handsOffBodies(players, bodyFor, bonesOf);
+	handsOffBodies(players, bodyFor, bonesOf, ball, { tl, t });
 	return { t, players, ball };
 };
 // A hand of his on another man's body - a hand check, an arm bar, boxing

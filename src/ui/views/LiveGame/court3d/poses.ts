@@ -17176,6 +17176,24 @@ const armLimb = (
 	);
 };
 
+// HIS ARM GOING OUT STRAIGHT GOES OUT AS AN ARM DOES: past this share of
+// his reach (shoulder to wrist), eased on toward ARM_SOFT_MOST of it, never
+// stopped at it. (Held straight up to his length and stopped dead there,
+// his elbow went from bent to locked in a frame or two as his hands went out
+// - a pass let go, a ball picked up off his dribble, a shot - and the elbow
+// is quickest to move just short of straight: the body scorecard, 12-18,
+// most of the elbows that snapped at a pass's release, a pick-up or a catch.
+// As a man's does, it slows as it straightens - see softReach, his legs.)
+const ARM_SOFT_FROM = 0.9;
+const ARM_SOFT_MOST = 0.997;
+const armReachSoft = (d: number, whole: number): number => {
+	const from = whole * ARM_SOFT_FROM;
+	if (d <= from) {
+		return d;
+	}
+	const span = whole * (ARM_SOFT_MOST - ARM_SOFT_FROM);
+	return from + span * Math.tanh((d - from) / span);
+};
 // The arm that puts his wrist at `target`, worked back from the arm's own
 // geometry (the cartoon reach included): out from his side as far as the
 // target is, then shoulder and elbow from the triangle the two bones make.
@@ -17193,9 +17211,9 @@ const armAim = (b: Body, chest: V3, target: V3, side: 1 | -1, tuck = 0) => {
 		const c = Math.cos(ab);
 		const F = (target.f - root.f) / c;
 		const U = (target.u - root.u) / c;
-		const D = Math.min(
-			L1 + L2 - 0.01,
-			Math.max(Math.abs(L1 - L2) + 0.01, Math.hypot(F, U)),
+		const D = Math.max(
+			Math.abs(L1 - L2) + 0.01,
+			armReachSoft(Math.hypot(F, U), L1 + L2),
 		);
 		el = Math.acos(
 			Math.min(1, Math.max(-1, (D * D - L1 * L1 - L2 * L2) / (2 * L1 * L2))),
