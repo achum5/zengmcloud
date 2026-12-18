@@ -1480,8 +1480,9 @@ const before = (
 // it, in his spot). As the floor has him coming into it - and left out
 // where it would take him faster than a drive, or not off his dribble.
 // (The move begun no sooner than this before he lets it go, ms; on his way
-// into it one of these long - see ownMove - on his dribble the last
-// OWN_DRB of it.)
+// into it one of these long - see ownMove - on his dribble all of it: a way
+// in laid off where the floor has him stood with it in his hands would walk
+// him there with the ball, his pivot foot and all.)
 const OWN_LEAD = 2000;
 // The finishes picked again off the floor's way in (see spliceFloor), and
 // no faster than this (feet a second, a tenth at a time over the last 0.7 s)
@@ -1494,7 +1495,6 @@ const REPICKED = new Set<AnimName>([
 ]);
 const FINISH_STOPPED = 3;
 const OWN_IN = [400, 550, 700, 850, 1000, 1150, 1300, 1450, 1600];
-const OWN_DRB = 400;
 // No faster than this on his way into it (feet a second) - this, if it can
 // be.
 const OWN_FAST = 17;
@@ -1568,15 +1568,14 @@ const ownMove = (
 		const pb = inWin[b]!.p[j]!;
 		return { x: pa[1] + (pb[1] - pa[1]) * u, y: pa[2] + (pb[2] - pa[2]) * u };
 	};
-	// (The ball his from when he sets off into it on, on his dribble the
-	// last of the way into it.)
+	// (The ball his from when he sets off into it on, on his dribble all the
+	// way into it.)
 	const his = (W0: number) =>
 		inWin.every((f, j) => {
 			const t = times[j]!;
 			return (
 				t < W0 - 100 ||
-				(f.b[3] === win.shooter &&
-					(t < act.t0 - OWN_DRB || t > act.t0 || f.p[k]![4] === "dribble"))
+				(f.b[3] === win.shooter && (t > act.t0 || f.p[k]![4] === "dribble"))
 			);
 		});
 	const P = posOf(k, R);

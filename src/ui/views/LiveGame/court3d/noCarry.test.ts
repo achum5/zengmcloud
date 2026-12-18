@@ -102,7 +102,8 @@ describe("no walking with it", () => {
 		assert.strictEqual(B.holder, 1);
 	});
 
-	// Caught stood and thrown on from there: nothing to put down.
+	// Caught stood and thrown on from there: nothing to put down - set on
+	// his pivot foot from the catch.
 	test("a man stood with it is left alone", () => {
 		const still = track(1, 0, [[0, 1, { x: 60, y: 25 }, { x: 60, y: 25 }]]);
 		const mate = track(2, 0, [[0, 1, { x: 70, y: 20 }, { x: 70, y: 20 }]]);
@@ -119,7 +120,37 @@ describe("no walking with it", () => {
 		];
 		const tl = timeline([still, mate], structuredClone(ball));
 		noCarry(tl);
-		assert.deepStrictEqual(tl.ball, ball);
+		assert.deepStrictEqual(tl.ball, [
+			{ ...ball[0]!, set: 2000 },
+			...ball.slice(1),
+		]);
+	});
+
+	// Stood with it, he walks off: on his pivot foot no further than a
+	// stride - so he has it on the floor as he sets off, not walked with
+	// first (however few steps the walk takes).
+	test("stood with it, he walks off on the dribble", () => {
+		const han = track(1, 0, [
+			[0, 2600, { x: 60, y: 25 }, { x: 60, y: 25 }],
+			[2600, 3400, { x: 60, y: 25 }, { x: 63, y: 25 }],
+		]);
+		const mate = track(2, 0, [[0, 1, { x: 80, y: 20 }, { x: 80, y: 20 }]]);
+		const tl = timeline(
+			[han, mate],
+			[
+				{ kind: "hold", t0: 2000, pid: 1, style: "hold" },
+				{ kind: "hold", t0: 3400, pid: 1, style: "dribble", hand: "R" },
+			],
+		);
+		noCarry(tl);
+		const down = tl.ball.find(
+			(s) => s.kind === "hold" && s.style === "dribble" && s.t0 < 3400,
+		);
+		assert.isDefined(down);
+		assert.isAtMost(down!.t0, 2700);
+		assert.isAtLeast(down!.t0, 2150);
+		// (Set on his pivot foot from the catch till then.)
+		assert.strictEqual((tl.ball[0] as { set?: number }).set, 2000);
 	});
 
 	// Off his own dribble he picks it up no sooner than two steps out from

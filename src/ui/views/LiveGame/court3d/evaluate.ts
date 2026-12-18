@@ -5,6 +5,7 @@ import {
 	eachContact,
 	lastT0,
 	otherHand,
+	rateOf,
 	type ContactSink,
 	type CrossSegment,
 } from "./dribbleClock.ts";
@@ -8519,6 +8520,8 @@ const stepsIn = (
 			yaw: (at) => yawAt(tl, tr, at),
 			stance: (at) => STANCE_FEET.has(moveAt(at)?.anim ?? "ready"),
 			base: (at) => handlerBase(tl, tr, at),
+			// (Set with the ball in his hands: his pivot foot.)
+			held: pivotHolds(tl, tr.pid, from, to),
 			cadence: (mode, v) =>
 				stepsPerSecond(
 					mode === "walk" ? "walk" : mode === "back" ? "backpedal" : "run",
@@ -8535,6 +8538,38 @@ const stepsIn = (
 	planner.through(t);
 	plan.upTo[k] = Math.max(plan.upTo[k]!, t);
 	return planner.feet;
+};
+// When he is set on his pivot foot with the ball in his hands (as the
+// travel rule has him - see noCarry.ts), over [from, to]: till it leaves
+// them, thrown or handed on as the next piece of it starts, pushed down on
+// his dribble PIVOT_LET_GO of the way into its first bounce (his hand on it
+// only the first of its way down - see pushOnto).
+const PIVOT_LET_GO = 0.12;
+const pivotHolds = (
+	tl: CourtTimeline,
+	pid: number,
+	from: number,
+	to: number,
+): [number, number][] => {
+	const ball = tl.ball;
+	const out: [number, number][] = [];
+	for (let j = Math.max(0, lastT0(ball, from)); j < ball.length - 1; j++) {
+		const s = ball[j]!;
+		if (s.t0 > to) {
+			break;
+		}
+		if (s.kind === "hold" && s.pid === pid && s.set !== undefined) {
+			const n = ball[j + 1]!;
+			const t1 =
+				n.kind === "hold" && n.pid === pid && n.style !== "hold"
+					? n.t0 + (PIVOT_LET_GO * 1000) / rateOf(n)
+					: n.t0;
+			if (t1 > from) {
+				out.push([s.set, t1]);
+			}
+		}
+	}
+	return out;
 };
 // (Steps all there: nothing more to plan.)
 const PLANNED = () => {};

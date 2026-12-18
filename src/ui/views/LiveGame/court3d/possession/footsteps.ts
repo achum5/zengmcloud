@@ -65,6 +65,10 @@ export type StepIn = {
 	// back, a jab step out at his man and back. Stood, he steps to them - up
 	// as it takes a foot, down where it sets it.
 	own?: (t: number) => [Pt, Pt] | undefined;
+	// When he is set with the ball in his hands, as the travel rule has him
+	// (ms: from then till it leaves them - thrown, handed on, pushed down on
+	// his dribble): his pivot foot stays put through each (see PIVOT_STRIDE).
+	held?: readonly (readonly [number, number])[];
 	// Up off both feet as it ends (a jump shot): set on them for it.
 	up?: boolean;
 	// Up off the floor as it ends, any way (a jump shot, a layup, a block):
@@ -270,9 +274,50 @@ const LAND_IN_MOST = (60 * Math.PI) / 180;
 // foot on the side he turns to steps out round first, and the other closes
 // after it - not swung round in across in front of it.)
 const PAIR_IN_MOST = (20 * Math.PI) / 180;
+// HIS PIVOT FOOT, set with the ball in his hands (see StepIn.held), as the
+// rule has it: on both feet as he is set, the first he lifts is free and
+// the other stays put till the ball leaves his hands (on one, that one;
+// on neither, the first down). The free foot steps round it - his pivot,
+// his jab, his step through - set so his hips are over the middle of the
+// two, no further out from it than this (feet, for a man 6 ft 6 in): not
+// both feet stepped round under him to stay over them, or a walk with it.
+// (His hips gone further than PIVOT_FREE off it, whatever has him going on
+// with the ball, it comes up after all: not a leg stretched out behind
+// him.)
+const PIVOT_STRIDE = 3.2;
+const PIVOT_FREE = 2.8;
+// (A free foot no further than this from where it would step to stays
+// where it is, feet.)
+const PIVOT_STAY = 0.15;
 
 const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+// How he steps going so fast (feet a second), so far round off the way he
+// faces (radians, 0 to pi), down in his stance or not.
+export const goingMode = (
+	pace: number,
+	off: number,
+	stance: boolean,
+): Exclude<StepMode, "stand"> => {
+	if (
+		(stance && pace < STANCE_RUN) ||
+		(pace < SLIDE_UNDER && off > SLIDE_OFF[0] && off < SLIDE_OFF[1])
+	) {
+		return "slide";
+	}
+	// (Going back that way, quick or not, he backpedals: his feet point
+	// the way he faces, as the rest of him does - not round the way he
+	// goes, to be swung back round on their balls as each comes down.)
+	if (off >= Math.PI * 0.72) {
+		return "back";
+	}
+	return pace < RUN_FROM ? "walk" : "run";
+};
+// His steps a second sliding so fast (feet a second): each foot's out and
+// close a step.
+export const slidesPerSecond = (pace: number): number =>
+	Math.min(SLIDE_RATE[2], SLIDE_RATE[0] + SLIDE_RATE[1] * pace);
 
 // A stretch's steps, planned as far on as they are wanted - a long stretch
 // a little at a time, not all of it the first time it is looked at.
@@ -467,21 +512,11 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		velAtTo(t);
 		const vx = velX;
 		const vy = velY;
-		const pace = Math.hypot(vx, vy);
-		const off = Math.abs(wrap(Math.atan2(vy, vx) - yawAt(t)));
-		if (
-			(stanceAt(t) && pace < STANCE_RUN) ||
-			(pace < SLIDE_UNDER && off > SLIDE_OFF[0] && off < SLIDE_OFF[1])
-		) {
-			return "slide";
-		}
-		// (Going back that way, quick or not, he backpedals: his feet point
-		// the way he faces, as the rest of him does - not round the way he
-		// goes, to be swung back round on their balls as each comes down.)
-		if (off >= Math.PI * 0.72) {
-			return "back";
-		}
-		return pace < RUN_FROM ? "walk" : "run";
+		return goingMode(
+			Math.hypot(vx, vy),
+			Math.abs(wrap(Math.atan2(vy, vx) - yawAt(t))),
+			stanceAt(t),
+		);
 	};
 	// The way his legs go at t, stepping so (see POINT_WITH).
 	const wayAt = (t: number, mode: StepMode): number => {
@@ -605,13 +640,106 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		feet[s.foot].push(s);
 		last[s.foot] = steps.length - 1;
 	};
+	// HIS PIVOT FOOT (see PIVOT_STRIDE): each time the ball is in his hands,
+	// and whether he went off it after all.
+	const held = x.held ?? [];
+	const broke = held.map(() => false);
+	const heldAt = (t: number): number => {
+		for (let k = 0; k < held.length; k++) {
+			if (t >= held[k]![0] && t < held[k]![1]) {
+				return k;
+			}
+		}
+		return -1;
+	};
+	// (A foot's time down over t - or the first after it, by u.)
+	const downOver = (f: 0 | 1, t: number, u: number): FootStep | undefined => {
+		const fs = feet[f];
+		let next: FootStep | undefined;
+		for (let i = fs.length - 1; i >= 0; i--) {
+			const s = fs[i]!;
+			if (s.t0 <= t) {
+				return s.t1 > t ? s : next;
+			}
+			if (s.t0 <= u) {
+				next = s;
+			}
+		}
+		return next;
+	};
+	// His pivot foot's time down at t - none, the ball not in his hands
+	// then, or no foot of his set on yet.
+	const pivotAt = (t: number): FootStep | undefined => {
+		const k = heldAt(t);
+		if (k < 0 || broke[k]) {
+			return undefined;
+		}
+		const h0 = held[k]![0];
+		const R0 = downOver(0, h0, t);
+		const L0 = downOver(1, h0, t);
+		const rDown = R0 !== undefined && R0.t0 <= h0;
+		const lDown = L0 !== undefined && L0.t0 <= h0;
+		if (rDown && lDown) {
+			// On both as he is set: the other from the first he lifts.
+			const rUp = R0.t1 <= t;
+			const lUp = L0.t1 <= t;
+			if (!rUp && !lUp) {
+				return undefined;
+			}
+			return rUp && (!lUp || R0.t1 <= L0.t1) ? L0 : R0;
+		}
+		// On one: that one. On neither, the first down.
+		if (rDown || lDown) {
+			return rDown ? R0 : L0;
+		}
+		if (R0 && L0) {
+			return R0.t0 <= L0.t0 ? R0 : L0;
+		}
+		return R0 ?? L0;
+	};
+	// Whether a foot is his pivot foot at t, and stays put: his hips still
+	// over it (or the ball now gone on with him past it after all).
+	const pinned = (f: 0 | 1, t: number): boolean => {
+		const p = pivotAt(t);
+		if (!p || p.foot !== f) {
+			return false;
+		}
+		posTo(t);
+		if (Math.hypot(posX - p.x, posY - p.y) > PIVOT_FREE * scale) {
+			broke[heldAt(t)] = true;
+			return false;
+		}
+		// (Down till it leaves his hands, if it was coming up before.)
+		if (steps[last[f]] === p) {
+			p.t1 = Infinity;
+		}
+		return true;
+	};
+	// (The other foot, if this one is pinned at t.)
+	const freeOf = (f: 0 | 1, t: number): 0 | 1 =>
+		pinned(f, t) ? (f === 0 ? 1 : 0) : f;
+	// No further out from his pivot foot than a stride, if the other is
+	// pinned at t.
+	const offPivot = (foot: 0 | 1, at: Pt, t: number): Pt => {
+		const o = foot === 0 ? 1 : 0;
+		if (!pinned(o, t)) {
+			return at;
+		}
+		const P = steps[last[o]]!;
+		const d = Math.hypot(at.x - P.x, at.y - P.y);
+		const most = PIVOT_STRIDE * scale;
+		return d <= most
+			? at
+			: {
+					x: P.x + ((at.x - P.x) * most) / d,
+					y: P.y + ((at.y - P.y) * most) / d,
+				};
+	};
 	// His beat going that way at that pace (ms a step), and how long each
 	// foot is down for it.
 	const beatOf = (mode: Exclude<StepMode, "stand">, pace: number) => {
 		const rate =
-			mode === "slide"
-				? Math.min(SLIDE_RATE[2], SLIDE_RATE[0] + SLIDE_RATE[1] * pace)
-				: x.cadence(mode, pace);
+			mode === "slide" ? slidesPerSecond(pace) : x.cadence(mode, pace);
 		const beat = 1000 / Math.max(0.8, rate);
 		const [d0, d1] = DUTY[mode];
 		const [v0, v1] = DUTY_V[mode];
@@ -873,7 +1001,8 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							? Math.hypot(own[f]!.x - s.x, own[f]!.y - s.y)
 							: 0,
 					);
-					const foot: 0 | 1 = off[0]! >= off[1]! ? 0 : 1;
+					// (Not his pivot foot, the ball in his hands.)
+					const foot = freeOf(off[0]! >= off[1]! ? 0 : 1, t);
 					if (
 						off[foot]! > OWN_OFF * scale &&
 						t + OWN_SWING[0] < to &&
@@ -895,12 +1024,16 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 							}
 						}
 						const o = foot === 0 ? L : R;
-						const at = keepSide(
+						const at = offPivot(
 							foot,
-							ownAt(land)?.[foot] ?? own[foot]!,
-							o,
-							rightAt(land, "stand"),
-							(SIDE_LEAST / 2) * scale,
+							keepSide(
+								foot,
+								ownAt(land)?.[foot] ?? own[foot]!,
+								o,
+								rightAt(land, "stand"),
+								(SIDE_LEAST / 2) * scale,
+							),
+							t,
 						);
 						steps[last[foot]]!.t1 = t;
 						put({
@@ -928,7 +1061,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				const ahead = Math.min(to, t + TURN_STEP);
 				const tR = wrap(toeAt(ahead, "stand", 0) - R.yaw);
 				const tL = wrap(toeAt(ahead, "stand", 1) - L.yaw);
-				const turning = Math.max(Math.abs(tR), Math.abs(tL)) > STAY_TURN;
+				// (On his pivot foot, the ball in his hands: only the other steps,
+				// round it - the pivot foot turns on its ball under him as he
+				// comes round, as it is drawn.)
+				const pivot: 0 | 1 | undefined = pinned(0, t)
+					? 0
+					: pinned(1, t)
+						? 1
+						: undefined;
+				const turning =
+					pivot === undefined
+						? Math.max(Math.abs(tR), Math.abs(tL)) > STAY_TURN
+						: Math.abs(pivot === 0 ? tL : tR) > STAY_TURN;
 				const step = turning ? TURN_STEP : SET_STEP;
 				// (Or, on a handler's base, to set his feet as wide as it is.)
 				const wide = based(t, "stand", SPREAD.stand);
@@ -959,13 +1103,42 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						foot = Math.abs(by) < TURN_EVEN ? lead : by > 0 ? 0 : 1;
 					}
 					const o = foot === 0 ? L : R;
-					const at = keepSide(
-						foot,
-						want[foot]!,
-						o,
-						rightAt(land, "stand"),
-						SIDE_LEAST * scale,
-					);
+					let at: Pt;
+					if (pivot === undefined) {
+						at = keepSide(
+							foot,
+							want[foot]!,
+							o,
+							rightAt(land, "stand"),
+							SIDE_LEAST * scale,
+						);
+					} else {
+						// The free foot, set so his hips are over the middle of the
+						// two - and, near enough there already and not turned off,
+						// left there.
+						foot = pivot === 0 ? 1 : 0;
+						const P = pivot === 0 ? R : L;
+						const F = pivot === 0 ? L : R;
+						const c1 = posAt(land);
+						at = offPivot(
+							foot,
+							keepSide(
+								foot,
+								{ x: 2 * c1.x - P.x, y: 2 * c1.y - P.y },
+								P,
+								rightAt(land, "stand"),
+								SIDE_LEAST * scale,
+							),
+							t,
+						);
+						if (
+							!turning &&
+							Math.hypot(at.x - F.x, at.y - F.y) < PIVOT_STAY * scale
+						) {
+							t += GRID * 2;
+							continue;
+						}
+					}
 					steps[last[foot]]!.t1 = t;
 					put({
 						foot,
@@ -1018,6 +1191,9 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					next = vx * r.x + vy * r.y >= 0 ? 0 : 1;
 				}
 			}
+			// (Never his pivot foot, the ball in his hands: the other steps
+			// again, round it.)
+			next = freeOf(next, t);
 			let land = setOff
 				? t + Math.max(swingLeast, beat * 0.6)
 				: Math.max(t, landed + beat);
@@ -1044,7 +1220,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					// stood, or came down from a jump, too: not held down there
 					// till this one lands, his leg stuck out behind him as he
 					// bursts into a run.)
-					if (out < Math.min(o.t1, land)) {
+					if (out < Math.min(o.t1, land) && !pinned(o.foot, out)) {
 						o.t1 = Math.max(o.t0 + DOWN_LEAST, out);
 					}
 				}
@@ -1091,17 +1267,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						at = { x: at.x - vx * k, y: at.y - vy * k };
 					}
 				}
-				at = keepSide(
+				at = offPivot(
 					next,
-					at,
-					o,
-					rightAt(set, "stand"),
-					SIDE_LEAST * 2 * scale,
+					keepSide(next, at, o, rightAt(set, "stand"), SIDE_LEAST * 2 * scale),
+					set,
 				);
 				// (Unless he is past it by then - pulled up out of a lunge: up off
 				// it as he gets past it, to come in under him once he stands.)
 				const out = outrun(o, Math.max(t, o.t0), trailOf(mode) * scale);
-				o.t1 = out < set ? Math.max(o.t0 + DOWN_LEAST, out) : Infinity;
+				o.t1 =
+					out < set && !pinned(o.foot, out)
+						? Math.max(o.t0 + DOWN_LEAST, out)
+						: Infinity;
 				put({
 					foot: next,
 					t0: set,
@@ -1161,6 +1338,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				at = keepSide(foot, at, o, rightAt(land, mode), least);
 				at = keepSide(foot, at, o, legsRight(foot, yaw, o), least);
 			}
+			at = offPivot(foot, at, land);
 			const prev = steps[last[foot]]!;
 			// (Up a swing's worth before it comes down again.)
 			const lift = Math.max(
@@ -1183,15 +1361,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					Math.min(lift, set - swingLeast),
 				);
 				if (x.up && quick + swingLeast <= set) {
-					const spot = keepSide(
+					const spot = offPivot(
 						foot,
-						within(
-							ownAt(set)?.[foot] ?? spotFor(foot, set, set + 400, "stand"),
-							set,
+						keepSide(
+							foot,
+							within(
+								ownAt(set)?.[foot] ?? spotFor(foot, set, set + 400, "stand"),
+								set,
+							),
+							o,
+							rightAt(set, "stand"),
+							SIDE_LEAST * 2 * scale,
 						),
-						o,
-						rightAt(set, "stand"),
-						SIDE_LEAST * 2 * scale,
+						set,
 					);
 					prev.t1 = quick;
 					o.t1 = Infinity;

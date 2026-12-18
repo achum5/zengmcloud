@@ -668,6 +668,9 @@ export type BallSeg = (
 			// Taken over to keep it away from a man of theirs on that side
 			// (see ballAway in stepper.ts), not going anywhere himself.
 			away?: true;
+			// In his hands, the ball live: set on his pivot foot from then
+			// till it leaves them (see noCarry.ts).
+			set?: number;
 	  }
 	| {
 			kind: "fly";
@@ -38648,6 +38651,10 @@ const compileHere = (
 			tl.from = from;
 			tl.ownFrom = ownFrom;
 		}
+		// (Which end each team attacks when, for what follows - see noCarry.)
+		if (g.switchedFrom !== undefined) {
+			tl.switchedFrom = g.switchedFrom;
+		}
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
 			const { played } = withFloor(tl, events, players, gid ?? 0, nets, gid);
@@ -38683,9 +38690,6 @@ const compileHere = (
 			if (from === undefined) {
 				tl.opening = tl.end;
 			}
-		}
-		if (g.switchedFrom !== undefined) {
-			tl.switchedFrom = g.switchedFrom;
 		}
 		if (!back) {
 			return tl;

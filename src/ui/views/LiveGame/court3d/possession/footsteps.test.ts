@@ -119,7 +119,7 @@ describe("3D possession sim: where his feet come down", () => {
 			footsteps({
 				...inOf(at, 1000, () => 0),
 				cadence: () => (2000 * duty) / down,
-			}).find(s => s.foot === 0)!;
+			}).find((s) => s.foot === 0)!;
 		const a = plant(199.99);
 		const b = plant(200.01);
 		assert.isBelow(a.t1 - a.t0, 200);
@@ -445,5 +445,52 @@ describe("3D possession sim: where his feet come down", () => {
 				}
 			}
 		}
+	});
+
+	// The ball in his hands: stood with it, he turns round and leans off a
+	// step - on his pivot foot, the other stepping round it, not both feet
+	// stepped round under him (a travel).
+	test("the ball in his hands, stood: his pivot foot stays put, the other steps round it", () => {
+		const ease = (t: number, a: number, b: number) =>
+			Math.min(1, Math.max(0, (t - a) / (b - a)));
+		const at = pathOf({ x: 60, y: 25 }, 4000, (t) =>
+			t > 1500 && t < 2500 ? [0, 1.2] : [0, 0],
+		);
+		const yaw = (t: number) => 2.4 * ease(t, 1000, 2000);
+		const held: [number, number][] = [[500, 3500]];
+		const stepped = (steps: FootStep[], f: 0 | 1) =>
+			steps.filter((s) => s.foot === f && s.t0 > 500 && s.t0 < 3500).length;
+		// (Without it, both feet step round - what this is about.)
+		const loose = footsteps(inOf(at, 4000, yaw));
+		assert.isAtLeast(stepped(loose, 0), 1);
+		assert.isAtLeast(stepped(loose, 1), 1);
+		const steps = footsteps({ ...inOf(at, 4000, yaw), held });
+		const pivots = ([0, 1] as const).filter((f) =>
+			steps.some((s) => s.foot === f && s.t0 <= 500 && s.t1 >= 3500),
+		);
+		assert.strictEqual(pivots.length, 1);
+		const free = pivots[0] === 0 ? 1 : 0;
+		assert.isAtLeast(stepped(steps, free), 1);
+		// (And once it is out of his hands, he steps with either.)
+		const after = footsteps({ ...inOf(at, 4000, yaw), held: [[500, 1200]] });
+		assert.isAtLeast(stepped(after, 0), 1);
+		assert.isAtLeast(stepped(after, 1), 1);
+	});
+
+	// Caught walking, he pulls up and turns: once the rule has him set (see
+	// noCarry.ts), one foot stays down till it leaves his hands.
+	test("set after his steps on the move: his pivot foot stays down", () => {
+		const at = pathOf({ x: 40, y: 25 }, 4000, (t) =>
+			t < 1000 ? [4, 0] : t < 1600 ? [4 * (1 - (t - 1000) / 600), 0] : [0, 0],
+		);
+		const yaw = (t: number) => 1.6 * Math.min(1, Math.max(0, (t - 1800) / 800));
+		const after = (steps: FootStep[]) =>
+			new Set(
+				steps.filter((s) => s.t0 > 1700 && s.t0 < 3800).map((s) => s.foot),
+			);
+		// (Without it, he turns round on both.)
+		assert.strictEqual(after(footsteps(inOf(at, 4000, yaw))).size, 2);
+		const steps = footsteps({ ...inOf(at, 4000, yaw), held: [[1600, 3800]] });
+		assert.strictEqual(after(steps).size, 1);
 	});
 });
