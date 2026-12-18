@@ -1569,7 +1569,7 @@ describe("closing out through the shot", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }
 			: seg);
-		const pace = (y: number) => {
+		const pace = (y: number, pid = 4) => {
 			const shooter = shooterAt(60, y);
 			shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
 			// Upper-decile off-dribble drift, then braking to rest.
@@ -1588,8 +1588,8 @@ describe("closing out through the shot", () => {
 				[{ ...closeout(), t0: 2200, t1: 3800 }],
 				[{ ...contest, t0: 3740, t1: 4420 }],
 			);
-			d.pid = 4;
-			assert.strictEqual(throughContests(new Map([[1, shooter], [4, d]]), delayed), 1);
+			d.pid = pid;
+			assert.strictEqual(throughContests(new Map([[1, shooter], [pid, d]]), delayed), 1);
 			const release = spotAt(d, 4000);
 			assert.closeTo(release.x, 60, 1e-9);
 			assert.closeTo(release.y, 25, 1e-9);
@@ -1598,9 +1598,14 @@ describe("closing out through the shot", () => {
 				const b = spotAt(d, t);
 				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5 - 1e-6);
 			}
-			return d.moves.find((m) => m.t1 === off + 2000)!.v1;
+			return d.moves.find((m) => m.t1 === off + 2000)!.v1!;
 		};
 		assert.strictEqual(pace(21.25), pace(15));
+		// A faster draw at tighter spacing needs a slower approach.
+		// Keep the whole rise clear rather than freezing at release.
+		const reduced = pace(23.25, 6);
+		assert.isAbove(reduced, 0);
+		assert.isBelow(reduced, pace(15, 6));
 	});
 
 	test("a defender in flight clears the shooter's landing brake", () => {

@@ -840,6 +840,7 @@ type UpThrough = {
 	airBrake?: { shooter: Track; start: number; end: number };
 	approachFlight?: FlightPoint;
 	turnAtRelease?: boolean;
+	followRetreat?: boolean;
 	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
 	// - and, `bend`, bent by the first of them as he goes up if he must.
@@ -1292,10 +1293,9 @@ const upThrough = (
 			// reservation if the fallback shortened that interval.
 			const checkedRelease = late
 				? o.approachFlight !== undefined || o.turnAtRelease === true
-				: v === o.most && o.flight !== undefined &&
+				: (v === o.most || o.followRetreat) && o.flight !== undefined &&
 					o.flight[0].t === off && o.flight[1].t >= r &&
-					// Follow a retreating shooter at the drawn pace. Keep
-					// the original crossing and reduced-speed plans otherwise.
+					// Only follow drift away along the approach line.
 					(o.flight[1].x - o.flight[0].x) * ux +
 						(o.flight[1].y - o.flight[0].y) * uy > 0;
 			if (o.avoid.every((S, i) =>
@@ -1606,6 +1606,15 @@ export const throughContests = (
 					n++;
 				}
 			} else if (o.flight && start < r && r < end) {
+				// Before dropping the rise check, try following the shooter
+				// at a reduced pace with the full relative path still checked.
+				if (start === takeoff) {
+					o.followRetreat = true;
+					if (close()) {
+						n++;
+						continue;
+					}
+				}
 				o.flight = [{ ...S[0]!, t: r }, o.flight[1]];
 				if (!close()) {
 					continue;
