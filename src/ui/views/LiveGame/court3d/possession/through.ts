@@ -1597,7 +1597,7 @@ export const throughContests = (
 			const end = Math.min(land ?? r, down);
 			const o: UpThrough = {
 				riseStart: lift !== undefined && lift < Math.min(takeoff, r) &&
-					(takeoff < r || approachEnd > r)
+					(takeoff <= r || approachEnd > r)
 					? { ...spotAt(shooter, lift), t: lift }
 					: undefined,
 				airBrake: brake && brake.t0 < down
@@ -1637,6 +1637,15 @@ export const throughContests = (
 				) *
 					Math.PI) /
 				180;
+			// At release itself a staged lunge can move the contest spot.
+			// Try matching drift on the original approach first.
+			if (takeoff === r && o.riseStart) {
+				if (upThrough(tr, c, r, o)) {
+					n++;
+					continue;
+				}
+				o.retreatPaces = quick ? CLOSE_PACE_QUICK : CLOSE_PACE_HELD;
+			}
 			const close = () =>
 				upThrough(tr, c, r, o) || lungeThrough(tr, c, r, angle, o);
 			if (close()) {
@@ -1684,10 +1693,10 @@ export const throughContests = (
 				if (close()) {
 					n++;
 				}
-			} else if (o.flight && start < r && r < end) {
+			} else if (o.flight && (start < r || (start === r && o.riseStart)) && r < end) {
 				// Before dropping the rise check, try following the shooter
 				// within the measured range while checking the full rise.
-				if (start === takeoff) {
+				if (start === takeoff && !o.retreatPaces) {
 					o.retreatPaces = quick ? CLOSE_PACE_QUICK : CLOSE_PACE_HELD;
 					if (close()) {
 						n++;
@@ -1695,6 +1704,7 @@ export const throughContests = (
 					}
 				}
 				o.retreatPaces = undefined;
+				o.riseStart = undefined;
 				o.flight = [{ ...S[0]!, t: r }, o.flight[1]];
 				if (!close()) {
 					continue;
