@@ -134,9 +134,17 @@ describe("3D game: the glass in a staged game", () => {
 		// it gets to the rim to 1.2 s: NBA men 3-5%.)
 		let stood = 0;
 		let tenths = 0;
-		// (Over three games: one game's two dozen jumpers move the median a
-		// foot or more either way with how the rest of that game was staged.)
-		for (const seed of ["glass", "glass2", "glass3"]) {
+		// (Over six games: one game's two dozen jumpers move the median a
+		// foot or more either way with how the rest of that game was staged,
+		// and the tenths stood 0.07-0.16 a game - 17 staged games, 0.11.)
+		for (const seed of [
+			"glass",
+			"glass2",
+			"glass3",
+			"glass4",
+			"glass5",
+			"glass6",
+		]) {
 			const { events, players } = fakeGame(seed, 60);
 			const tl = compileCourt({
 				events,

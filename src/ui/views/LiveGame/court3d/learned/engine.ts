@@ -1963,9 +1963,25 @@ export const playLearned = (
 		return v;
 	};
 
+	// HIS CLOCK: the planner's when is the next catch from the man's own
+	// catch (or from the start, for the man it starts with) - fitted on NBA
+	// men asked as they caught it. Asked again while he still has it (he
+	// looked and the way was shut, see LANE_WAIT), it is that same clock,
+	// already run on: of its timing, only what is still to come - not a
+	// fresh one, as if he had only now caught it. (Asked afresh, a man who
+	// looked and held on was drawn a whole new hold, and again, and the
+	// longer he had it the less likely he was to let it go in the next
+	// second: having caught it 0-1 / 4-5 / 5-6 s before, 0.44 / 0.40 / 0.41,
+	// NBA 0.41 / 0.48 / 0.52 (21 SportVU games, half court); 5.9% of touches
+	// held over 6 s, NBA 4.0% - 40% of those a pass looked at and held. Now
+	// 0.44 / 0.47 / 0.48 and 4.7%, 6 whole games, with the pass for the shot
+	// below.) The tenth it started.
+	let clockAt = t0;
 	// The planner: who next, when, where - within the sim's result.
 	const samplePlan = (t: number, xy: Float32Array, v: Float32Array) => {
 		const rem = rel - t;
+		// (How long his clock has run, tenths.)
+		const since = (cfg.holdClock ?? 1) !== 0 ? Math.max(0, t - clockAt) : 0;
 		const { ctx, per, mates } = planFeats(
 			xy,
 			v,
@@ -2058,8 +2074,8 @@ export const playLearned = (
 				continue;
 			}
 			const d = dt[q]!;
-			const hi = Math.max(1, Math.floor(late[q]! / 2));
-			const lo = Math.max(1, Math.ceil(soon[q]! / 2) - 1);
+			const hi = Math.max(1, Math.floor((late[q]! + since) / 2));
+			const lo = Math.max(1, Math.ceil((soon[q]! + since) / 2) - 1);
 			let mx = -Infinity;
 			for (let b = 0; b < d.length; b++) {
 				mx = Math.max(mx, d[b]!);
@@ -2120,18 +2136,53 @@ export const playLearned = (
 				lc[c - cLo] = hl[cHi - c]!;
 			}
 		}
+		// (And as likely as the planner's own timing for the pass has it:
+		// the shooter's hold says how long before the shot he catches it, the
+		// planner how long the man with it keeps it first - both NBA's, so
+		// each catch counted by both. By the shooter's hold alone, the pass
+		// came as late as the shot allowed: the man with it held on through
+		// whatever time there was - the last pass, 5 to 8 s from his catch
+		// to the shot, kept 0.70 of it, NBA 0.58; 8 s or more, 0.73, NBA
+		// 0.54 - and the shooter caught it once, at the end: he had it and
+		// moved it on before his shot 0.15 times a shot, NBA 0.18 (now
+		// 0.18). Where the planner's timing has none of them, the shooter's
+		// hold alone.)
+		if (lc && (cfg.shotJoin ?? 1) !== 0) {
+			const d = dt[k]!;
+			let mx = -Infinity;
+			for (let b = 0; b < d.length; b++) {
+				mx = Math.max(mx, d[b]!);
+			}
+			let all = 0;
+			for (let b = 0; b < d.length; b++) {
+				all += Math.exp(d[b]! - mx);
+			}
+			const norm = mx + Math.log(all) + Math.log(2);
+			const lcJ = new Float64Array(lc.length);
+			let any = false;
+			for (let c = cLo; c <= cHi; c++) {
+				const b = Math.floor((c + since) / 2);
+				const add = b < d.length ? d[b]! - norm : -Infinity;
+				any ||= Number.isFinite(add);
+				lcJ[c - cLo] = lc[c - cLo]! + add;
+			}
+			if (any) {
+				lc.set(lcJ);
+			}
+		}
 		if (lc && lc.some(Number.isFinite)) {
 			dtf = cLo + pickFrom(lc, rng);
 			dts = dtf / 10;
 		} else {
 			// (When, by 0.2 s: the b-th caught 2b to 2b + 2 tenths on - within
 			// the soonest and latest above, as far as the 0.2 s allow.)
+			// (On his clock, as run - see clockAt.)
 			const dl = Float64Array.from(dt[k]!);
-			const hi = Math.max(1, Math.floor(late[k]! / 2));
+			const hi = Math.max(1, Math.floor((late[k]! + since) / 2));
 			for (let b = hi; b < dl.length; b++) {
 				dl[b] = -Infinity;
 			}
-			const lo = Math.max(1, Math.ceil(soon[k]! / 2) - 1);
+			const lo = Math.max(1, Math.ceil((soon[k]! + since) / 2) - 1);
 			for (let b = 0; b < Math.min(lo, dl.length); b++) {
 				dl[b] = -Infinity;
 			}
@@ -2139,10 +2190,10 @@ export const playLearned = (
 				dl[Math.min(lo, dl.length - 1)] = 0;
 			}
 			const b = pickFrom(dl, rng);
-			const drawn = (b + rng.next()) * 0.2;
+			const drawn = (b + rng.next()) * 0.2 - since / 10;
 			const dtf0 = Math.max(2, Math.round(drawn * 10));
 			dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
-			dts = dtf === dtf0 ? drawn : dtf / 10;
+			dts = dtf === dtf0 && drawn >= 0.2 ? drawn : dtf / 10;
 			// (His last pass, coming within OWN_SLACK of when his own touch
 			// begins: caught then.)
 			if (j === shooter && ownL >= 0 && rem - dtf <= lastTo + OWN_SLACK) {
@@ -3046,6 +3097,7 @@ export const playLearned = (
 	const newPlan = (t: number) => {
 		const xy = gen.subarray(t * 20, t * 20 + 20);
 		const v = velAt(t);
+		clockAt = t;
 		const got = samplePlan(t, xy, v);
 		const { slots, endk } = lay(
 			got.ctx,

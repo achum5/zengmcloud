@@ -181,6 +181,12 @@ export type Settings = {
 	// (A pass picked as likely as the planner's timing for it fits the time
 	// it may be caught in - engine.ts samplePlan; on if unsaid, 0 off.)
 	planFit?: number;
+	// (Asked again while he still has it, the planner's timing is the clock
+	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
+	holdClock?: number;
+	// (The pass for the shot timed by the planner's timing and the
+	// shooter's hold together - engine.ts samplePlan; on if unsaid, 0 off.)
+	shotJoin?: number;
 	closeBand?: number;
 	closeKeep?: number;
 	// (How hard the man on the man with it is kept to staying on him as NBA
