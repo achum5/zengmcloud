@@ -202,7 +202,20 @@ void main() {
 	if (uHasLogo > 0.5 && b.x > 0.0) {
 		vec2 uv = vec2(-b.z, b.y) / LOGO * 0.5 + 0.5;
 		if (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) {
-			vec4 lg = texture(uLogo, vec2(uv.x, 1.0 - uv.y));
+			// How far across the logo's picture a pixel of the screen goes
+			// each way, from the ball's own shape: its face moved a pixel
+			// along the screen (n's rate, the way it is foreshortened there),
+			// turned into the ball's frame. (Not the card's own guess from
+			// the pixels beside it: in here, only some of them in the logo's
+			// square, it has none worth having along the square's edge - it
+			// read the picture there as blurred to a few texels, the whole
+			// logo's color smeared out to it, a faint box round every logo.)
+			float nz = max(n.z, 0.2);
+			vec3 ax = vec3(1.0, 0.0, -sx / nz) / r;
+			vec3 ay = vec3(0.0, 1.0, -sy / nz) / r;
+			vec2 gx = vec2(-dot(uZr, ax), -dot(uY, ax)) / (2.0 * LOGO);
+			vec2 gy = vec2(-dot(uZr, ay), -dot(uY, ay)) / (2.0 * LOGO);
+			vec4 lg = textureGrad(uLogo, vec2(uv.x, 1.0 - uv.y), gx, gy);
 			// (Premultiplied: printed over the leather and its channels.)
 			c = c * (1.0 - lg.a) + lg.rgb * 255.0;
 			leather = mix(leather, 0.85, lg.a);
