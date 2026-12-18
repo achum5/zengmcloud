@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1525,
+		date: "2026-12-18",
+		text: "3D games and recap clips: jump shots start from set feet. A shooter's last steps now put both feet under him, side by side, before he dips into his jumper (a quick 1-2 or a hop, like in the NBA), instead of running or lunging through the dip with one leg swinging out behind him. Holding the ball, he keeps his pivot foot down and squares up with the other.",
+	},
+	{
 		n: 1524,
 		date: "2026-12-18",
 		text: "3D games run smoother on iPhones: when a frame started a few milliseconds late, the next one was being skipped, which cost about one frame in ten. Frames now keep to the screen's own beat, so a late start doesn't drop the frame after it.",

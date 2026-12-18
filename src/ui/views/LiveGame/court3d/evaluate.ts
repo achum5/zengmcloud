@@ -7938,8 +7938,10 @@ type FootSpan = {
 	t1: number;
 	into?: FootEdge;
 	out?: FootEdge;
-	// (Up off both feet as it ends - a jump shot - not off one.)
+	// (Up off both feet as it ends - a jump shot - not off one: from his
+	// dip, when he starts down into it, ms.)
 	upBoth?: boolean;
+	dip?: number;
 };
 // (Jumps he goes up off both feet for: set on them first.)
 const UP_BOTH = (anim: AnimName): boolean =>
@@ -8410,6 +8412,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 		t1: number;
 		edge: FootEdge;
 		anim?: AnimName;
+		dip?: number;
 	}[] = [];
 	for (const a of tr.acts) {
 		if (a.flash || a.quiet) {
@@ -8421,7 +8424,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 		}
 		const up = airOf(a);
 		if (up) {
-			busy.push({ t0: up[0], t1: up[1], edge: "air", anim: a.anim });
+			busy.push({ t0: up[0], t1: up[1], edge: "air", anim: a.anim, dip: a.t0 });
 		}
 	}
 	busy.sort((a, b) => a.t0 - b.t0);
@@ -8439,7 +8442,7 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 					t1: x.t0,
 					into,
 					out: x.edge,
-					...(x.anim && UP_BOTH(x.anim) ? { upBoth: true } : {}),
+					...(x.anim && UP_BOTH(x.anim) ? { upBoth: true, dip: x.dip } : {}),
 				});
 			}
 			if (x.t1 > from) {
@@ -8499,7 +8502,7 @@ const stepsIn = (
 	}
 	if (!planner) {
 		const own = tl.gaits!.get(tr.pid)!;
-		const { t0, t1: to, into, out, upBoth } = plan.spans[k]!;
+		const { t0, t1: to, into, out, upBoth, dip } = plan.spans[k]!;
 		const from = cutTo && t - t0 > FOOT_CUT ? t - FOOT_BACK : t0;
 		const moveAt = (at: number) => runMove(tr, Math.max(0, runBefore(tr, at)));
 		const legs = stepInchesOf(own.inches);
@@ -8508,7 +8511,7 @@ const stepsIn = (
 			to,
 			// (Down out of a jump, on both feet - where it has them.)
 			set: from === t0 && into === "air",
-			...(upBoth ? { up: true } : {}),
+			...(upBoth ? { up: true, dip } : {}),
 			...(out === "air" ? { off: true } : {}),
 			own: (at) => ownFeetAt(tl, tr, own.inches, at),
 			at: (at) => {
