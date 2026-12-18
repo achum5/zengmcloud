@@ -206,6 +206,34 @@ describe("on through the catch", () => {
 		assert.isAtMost(b!.t1, 1900 + 0.28 * 1000 - 60 + 1e-9);
 	});
 
+	test("a short drive keeps its pickup pace when the original gather survives", () => {
+		for (const x of [8, 16]) {
+			const shooter = track(
+				[
+					{ ...run(0, 1500, x, 12), steady: true, v0: 5.7, anim: "dribble" },
+					stand(1500, 4000, 12),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const tracks = new Map([[1, shooter]]);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: 1500, pid: 1, style: "hold" },
+				{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
+			];
+			assert.strictEqual(throughPullUps(tracks, ball), 1);
+			assert.strictEqual(throughJumpers(tracks, ball), 0);
+			const [drive, gather] = shooter.moves;
+			const shape = (drive!.steady ? evenShape : runShape)(
+				Math.abs(drive!.to.x - x), 1.5, drive!.v0, drive!.v1,
+			);
+			assert.closeTo(paceAlong(shape, 1.5), gather!.v0!, 1e-6);
+			assert.closeTo(paceAlong(shape, 0), 5.7, 1e-6);
+			assert.strictEqual(gather!.t0, 1500);
+			checkRamp(shooter, gather!);
+		}
+	});
+
 	test("a held three shortens the dip without crossing the arc", () => {
 		const x = 29.85;
 		const shooter = track(

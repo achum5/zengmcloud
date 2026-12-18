@@ -132,6 +132,17 @@ const ON_THE_GO = new Set<AnimName>([
 
 const len = (m: Move) => Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
 
+// Below both endpoint speeds evenShape rescales the entire stride.
+const needsRunShape = (move: Move, distance: number, duration: number, exit: number) =>
+	move.steady && distance / duration < Math.min(move.v0 ?? 0, exit);
+
+// Recheck after changing either endpoint, the timing, or the carried speed.
+const fitStride = (move: Move) => {
+	if (needsRunShape(move, len(move), (move.t1 - move.t0) / 1000, move.v1 ?? 0)) {
+		move.steady = false;
+	}
+};
+
 // By when, after `t`, something of his wants him stood on his spot: as it
 // starts (a move with his feet set), or - up into the air off it - a moment
 // before he goes up.
@@ -462,6 +473,7 @@ export const carryThrough = (
 		m.to = { ...n.to };
 		m.t1 = n.t1;
 		m.v1 = n.v1;
+		fitStride(m);
 		moves.splice(k + 1, j - k);
 		return true;
 	}
@@ -492,6 +504,8 @@ export const carryThrough = (
 			m.t1 = n.t0;
 			m.v1 = p;
 			n.v0 = p;
+			fitStride(m);
+			fitStride(n);
 			moves.splice(k + 1, j - k - 1);
 			// (Off with the ball a long way: up to his pace as a man gets
 			// there - see GO_S.)
@@ -538,6 +552,7 @@ export const carryThrough = (
 	m.to = C;
 	m.t1 = tc;
 	m.v1 = p;
+	fitStride(m);
 	const gather: Move = {
 		// Match the integrated slowdown (g = p * T2 / 2) in staging and playback.
 		steady: true,
@@ -749,19 +764,13 @@ const STOOD_LEAST = 50;
 // (No run in faster than this on average, feet a second.)
 const TOP_RUN = 18;
 
-// Below both endpoint speeds evenShape rescales the entire stride.
-const needsRunShape = (move: Move, distance: number, duration: number, exit: number) =>
-	move.steady && distance / duration < Math.min(move.v0 ?? 0, exit);
-
 // Landing moves the next stride's origin and can shorten its duration.
 // Refit only after both changes so playback carries the braking speed
 // into that stride and preserves its planned exit.
 const resumeAfterLanding = (move: Move, from: Move["from"], speed: number) => {
 	move.from = { ...from };
 	move.v0 = speed;
-	if (needsRunShape(move, len(move), (move.t1 - move.t0) / 1000, move.v1 ?? 0)) {
-		move.steady = false;
-	}
+	fitStride(move);
 };
 
 const moveShape = (m: Move, distance: number) =>
@@ -2589,11 +2598,9 @@ export const throughJumpers = (
 			if (pullUp) {
 				laid.push(...pullUp());
 			} else {
-				if (needsRunShape(A, len(A), (off - A.t0) / 1000, vd)) {
-					A.steady = false;
-				}
 				A.t1 = off;
 				A.v1 = vd;
+				fitStride(A);
 			}
 		} else {
 			laid.push({
