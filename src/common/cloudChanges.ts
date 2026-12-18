@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1531,
+		date: "2026-12-18",
+		text: "3D games: fewer long holds early in the shot clock. The player who brings the ball up no longer sits on it waiting to make a late pass to the shooter: the ball moves around first, the way NBA possessions go, and a player who looks for a pass and finds it covered keeps moving instead of standing where he meant to throw from.",
+	},
+	{
 		n: 1530,
 		date: "2026-12-18",
 		text: "Nightly Recap: a game's GAME RECAP card now stays up until the 3D court is actually showing, instead of coming off onto a black picture with only the score bug for a second or two (mostly on phones).",

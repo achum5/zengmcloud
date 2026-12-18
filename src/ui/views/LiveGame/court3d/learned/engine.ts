@@ -1978,10 +1978,22 @@ export const playLearned = (
 	// below.) The tenth it started.
 	let clockAt = t0;
 	// The planner: who next, when, where - within the sim's result.
-	const samplePlan = (t: number, xy: Float32Array, v: Float32Array) => {
+	const samplePlan = (
+		t: number,
+		xy: Float32Array,
+		v: Float32Array,
+		waited = 0,
+	) => {
 		const rem = rel - t;
+		// (Asked again after he waited `waited` tenths for the way to open:
+		// that wait is part of the planner's time to the next catch - NBA
+		// men's catches came when the way was open, their waits in them -
+		// not added on top of it. His clock is read as run to when he was
+		// due, and the wait taken off what is drawn.)
+		const wc = (cfg.waitCounts ?? 1) !== 0 ? waited : 0;
 		// (How long his clock has run, tenths.)
-		const since = (cfg.holdClock ?? 1) !== 0 ? Math.max(0, t - clockAt) : 0;
+		const since =
+			(cfg.holdClock ?? 1) !== 0 ? Math.max(0, t - clockAt - wc) : 0;
 		const { ctx, per, mates } = planFeats(
 			xy,
 			v,
@@ -2069,11 +2081,62 @@ export const playLearned = (
 		// be caught - not every pass kept as likely and its timing squeezed
 		// into what is left: with little time, the ball goes where the time
 		// is. The planner's 0.2 s bins, as drawn below.)
+		// (The pass to the shooter for a shot off the pass - its timing his
+		// NBA hold's, see rimHold.ts and jumpHold.ts: weighed as the own
+		// touch's is, by the planner's timing for it times how likely NBA
+		// shooters' hold is to leave his catch within OWN_SLACK of then -
+		// not by the planner's timing alone, all of which fits. Weighed by
+		// it alone, the man with it picked the shooter whatever the time
+		// left, then held it till the shooter's hold let it go: with 8 s and
+		// more to the shot, passers to the shooter kept it 5.0 s (median),
+		// NBA 2.8 - mostly the man who brought it up, holding for a late
+		// assist - and trips of 10-14 s had 2.6 passes, NBA 2.9.)
+		const holdFit =
+			(cfg.shotFit ?? 1) !== 0 &&
+			ownL < 0 &&
+			(rimShot || (jumper && (cfg.jumpHold ?? 1) !== 0));
 		for (let q = 0; q < 4 && (cfg.planFit ?? 1) !== 0; q++) {
 			if (!allow[q]) {
 				continue;
 			}
 			const d = dt[q]!;
+			if (holdFit && mates[q] === shooter) {
+				// (The shooter's NBA hold, s tenths from his catch to the
+				// shot, as the pass for it is timed below.)
+				const hp = new Float64Array(rem + 2);
+				if (rimShot) {
+					holdLogs(rem, 0, hp);
+				} else {
+					const had = Number.isFinite(caughtAt)
+						? Math.max(rem, rel - caughtAt)
+						: rem;
+					jumpHoldLogs(kind === KINDS.indexOf("three"), ast >= 0, had, 0, hp);
+				}
+				const cum = new Float64Array(hp.length + 1);
+				for (let h = 0; h < hp.length; h++) {
+					cum[h + 1] = cum[h]! + Math.exp(hp[h]!);
+				}
+				const off = rimShot ? 1 : 0;
+				let mx = -Infinity;
+				for (let b = 0; b < d.length; b++) {
+					mx = Math.max(mx, d[b]!);
+				}
+				let all = 0;
+				for (let b = 0; b < d.length; b++) {
+					all += Math.exp(d[b]! - mx);
+				}
+				let fit = 0;
+				for (let c = Math.max(1, soon[q]!); c <= late[q]!; c++) {
+					const b = Math.floor((c + since) / 2);
+					const h = Math.min(hp.length - 1, rem - c + off);
+					if (b < d.length && h >= 0) {
+						const lo = Math.max(0, h - OWN_SLACK);
+						fit += (Math.exp(d[b]! - mx) / 2) * (cum[h + 1]! - cum[lo]!);
+					}
+				}
+				lp[q] = lp[q]! + Math.log(Math.max(fit / all, 1e-6));
+				continue;
+			}
 			const hi = Math.max(1, Math.floor((late[q]! + since) / 2));
 			const lo = Math.max(1, Math.ceil((soon[q]! + since) / 2) - 1);
 			let mx = -Infinity;
@@ -2191,9 +2254,10 @@ export const playLearned = (
 			}
 			const b = pickFrom(dl, rng);
 			const drawn = (b + rng.next()) * 0.2 - since / 10;
-			const dtf0 = Math.max(2, Math.round(drawn * 10));
+			const rest = drawn - wc / 10;
+			const dtf0 = Math.max(2, Math.round(rest * 10));
 			dtf = Math.max(soon[k]!, Math.min(dtf0, late[k]!), 2);
-			dts = dtf === dtf0 && drawn >= 0.2 ? drawn : dtf / 10;
+			dts = dtf === dtf0 && rest >= 0.2 ? rest : dtf / 10;
 			// (His last pass, coming within OWN_SLACK of when his own touch
 			// begins: caught then.)
 			if (j === shooter && ownL >= 0 && rem - dtf <= lastTo + OWN_SLACK) {
@@ -3001,6 +3065,7 @@ export const playLearned = (
 		v: Float32Array,
 		p: { j: number; dtf: number; lx: number; ly: number } | undefined,
 		rem: number,
+		kept?: Float32Array,
 	) => {
 		const slots = [holder, ...mates];
 		const pos0 = new Float32Array(10);
@@ -3029,6 +3094,16 @@ export const playLearned = (
 			dt = rem / 10;
 		}
 		placed[pre] = 1;
+		// (Laid again for him alone, the rest kept where they were laid.)
+		if (kept) {
+			for (let q = 1; q < 5; q++) {
+				if (q !== pre) {
+					endk[2 * q] = kept[2 * q]!;
+					endk[2 * q + 1] = kept[2 * q + 1]!;
+					placed[q] = 1;
+				}
+			}
+		}
 		const todo = [0, 1, 2, 3, 4].filter((q) => !placed[q]);
 		for (let a = todo.length - 1; a > 0; a--) {
 			const b = Math.floor(rng.next() * (a + 1));
@@ -3204,10 +3279,16 @@ export const playLearned = (
 	};
 	// (Looking elsewhere: the planner's who, when and where again from here -
 	// the rest of the five keep the spots they were laid, to be there at
-	// this catch instead. Not the formation laid again mid-hold: it was
-	// fitted at catches, and laid from here bunched them.)
-	const rePick = (t: number): boolean => {
-		const got = samplePlan(t, gen.subarray(t * 20, t * 20 + 20), velAt(t));
+	// this catch instead. Not the whole formation laid again mid-hold: it
+	// was fitted at catches, and laid from here bunched them - only the man
+	// with it, see below.)
+	const rePick = (t: number, waited: number): boolean => {
+		const got = samplePlan(
+			t,
+			gen.subarray(t * 20, t * 20 + 20),
+			velAt(t),
+			waited,
+		);
 		if (!got.plan) {
 			return false;
 		}
@@ -3218,6 +3299,29 @@ export const playLearned = (
 		}
 		S.KXY[(kt * 10 + p.j) * 2] = p.lx;
 		S.KXY[(kt * 10 + p.j) * 2 + 1] = p.ly;
+		// (And his own place at it laid again, the rest kept - he goes on
+		// to where an NBA man with it goes in that long, not stood where
+		// he was to have thrown it.)
+		if ((cfg.lookLay ?? 1) !== 0) {
+			const sl = [holder, ...got.mates];
+			const kept = new Float32Array(10);
+			for (const [q, m] of sl.entries()) {
+				kept[2 * q] = S.KXY[(kt * 10 + m) * 2]!;
+				kept[2 * q + 1] = S.KXY[(kt * 10 + m) * 2 + 1]!;
+			}
+			const { endk } = lay(
+				got.ctx,
+				got.per,
+				got.mates,
+				gen.subarray(t * 20, t * 20 + 20),
+				velAt(t),
+				p,
+				rel - t,
+				kept,
+			);
+			S.KXY[(kt * 10 + holder) * 2] = endk[0]!;
+			S.KXY[(kt * 10 + holder) * 2 + 1] = endk[1]!;
+		}
 		for (let f = t; f <= kt; f++) {
 			S.TE[f] = kt - f;
 		}
@@ -3230,7 +3334,7 @@ export const playLearned = (
 			return false;
 		}
 		if (plan.held >= (plan.j === shooter ? LW0.mostShooter : LW0.most)) {
-			if (replans < LW0.again && plan.j !== shooter && rePick(t)) {
+			if (replans < LW0.again && plan.j !== shooter && rePick(t, plan.held)) {
 				replans++;
 				return true;
 			}

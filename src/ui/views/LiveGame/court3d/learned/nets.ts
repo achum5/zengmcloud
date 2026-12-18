@@ -184,6 +184,15 @@ export type Settings = {
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;
+	// (Looked elsewhere, he is laid a place of his own again for the new
+	// catch - engine.ts rePick; on if unsaid, 0 off.)
+	lookLay?: number;
+	// (His wait for the way to open is part of the planner's timing, not
+	// added to it - engine.ts samplePlan; on if unsaid, 0 off.)
+	waitCounts?: number;
+	// (The pass to the shooter weighed by the planner's timing and his NBA
+	// hold together - engine.ts samplePlan; on if unsaid, 0 off.)
+	shotFit?: number;
 	// (The pass for the shot timed by the planner's timing and the
 	// shooter's hold together - engine.ts samplePlan; on if unsaid, 0 off.)
 	shotJoin?: number;
