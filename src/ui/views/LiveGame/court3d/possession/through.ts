@@ -1124,28 +1124,29 @@ const upThrough = (
 				if (nearest(relative(a), relative(b), Pt(0, 0)) < o.near) {
 					continue;
 				}
-				// The shooter can already be drifting during the last ground
-				// step. Evaluate the proposed run before committing its pace.
-				const lift = o.riseStart;
-				if (lift && a.t === off && !halt && go <= lift.t) {
-					const shape = moveShape({ ...m, t0: go, t1: off, v1: v }, Lin);
-					const relativeRun = (t: number) => {
-						const u = alongShape(shape, (t - go) / 1000) / Lin;
-						const f = (t - lift.t) / (off - lift.t);
-						return Pt(
-							m.from.x + (X.x - m.from.x) * u - lift.x - (a.x - lift.x) * f,
-							m.from.y + (X.y - m.from.y) * u - lift.y - (a.y - lift.y) * f,
-						);
-					};
-					const cruise = Math.max(lift.t, go + shape.ta * 1000);
-					const brake = Math.max(cruise, off - shape.td * 1000);
-					if (
-						!clearBrake(relativeRun, lift.t, cruise, o.near) ||
-						!clearBrake(relativeRun, cruise, brake, o.near) ||
-						!clearBrake(relativeRun, brake, off, o.near)
-					) {
-						continue;
-					}
+			}
+			// The shooter can already be drifting during the last ground
+			// step. Evaluate the proposed run before committing its pace.
+			const lift = o.riseStart;
+			const q = reach === r ? S0 : o.flight?.[0];
+			if (lift && q && (reach === r || o.flight?.[0].t === reach) && !halt && go <= lift.t) {
+				const shape = moveShape({ ...m, t0: go, t1: reach, v1: v }, Lin);
+				const relativeRun = (t: number) => {
+					const u = alongShape(shape, (t - go) / 1000) / Lin;
+					const f = (t - lift.t) / (reach - lift.t);
+					return Pt(
+						m.from.x + (target.x - m.from.x) * u - lift.x - (q.x - lift.x) * f,
+						m.from.y + (target.y - m.from.y) * u - lift.y - (q.y - lift.y) * f,
+					);
+				};
+				const cruise = Math.max(lift.t, go + shape.ta * 1000);
+				const brake = Math.max(cruise, reach - shape.td * 1000);
+				if (
+					!clearBrake(relativeRun, lift.t, cruise, o.near) ||
+					!clearBrake(relativeRun, cruise, brake, o.near) ||
+					!clearBrake(relativeRun, brake, reach, o.near - 1e-6)
+				) {
+					continue;
 				}
 			}
 			// The shooter can land and brake while the defender is still
@@ -1595,7 +1596,8 @@ export const throughContests = (
 			const start = Math.max(lift ?? r, takeoff);
 			const end = Math.min(land ?? r, down);
 			const o: UpThrough = {
-				riseStart: lift !== undefined && lift < takeoff && takeoff < r
+				riseStart: lift !== undefined && lift < Math.min(takeoff, r) &&
+					(takeoff < r || approachEnd > r)
 					? { ...spotAt(shooter, lift), t: lift }
 					: undefined,
 				airBrake: brake && brake.t0 < down
@@ -1648,12 +1650,32 @@ export const throughContests = (
 				// If the straight final step is blocked, spend the same turn
 				// at release instead of takeoff. The step and flight then
 				// share one velocity, so check both as one relative path.
+				const approach = o.approachFlight;
 				const flight = o.flight;
-				const last = flight?.[1] ?? o.approachFlight;
-				o.approachFlight = undefined;
-				o.turnAtRelease = true;
-				o.flight = [{ ...S[0]!, t: r }, last];
-				if (close()) {
+				const turn = () => {
+					o.approachFlight = undefined;
+					o.turnAtRelease = true;
+					o.flight = [{ ...S[0]!, t: r }, flight?.[1] ?? approach];
+					return close();
+				};
+				if (o.riseStart) {
+					// Match retreat before relaxing pre-release clearance.
+					o.retreatPaces = quick ? CLOSE_PACE_QUICK : CLOSE_PACE_HELD;
+					if (close() || turn()) {
+						n++;
+						continue;
+					}
+					o.riseStart = undefined;
+					o.retreatPaces = undefined;
+					o.turnAtRelease = false;
+					o.approachFlight = approach;
+					o.flight = flight;
+					if (close()) {
+						n++;
+						continue;
+					}
+				}
+				if (turn()) {
 					n++;
 					continue;
 				}
