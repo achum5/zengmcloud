@@ -430,6 +430,42 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a shortened steady drive carries its actual pace into pull-up braking", () => {
+		const pickup = 1650;
+		for (const x of [15, 29]) {
+			const shooter = track(
+				[
+					{ ...run(0, pickup, x, 22), steady: true, v0: 5.7, anim: "dribble" },
+					stand(pickup, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			shooter.pid = 5;
+			const tracks = new Map([[5, shooter]]);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 5 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const drive = shooter.moves[0]!;
+			assert.strictEqual(drive.t1, 1500);
+			const shape = (drive.steady ? evenShape : runShape)(
+				Math.abs(drive.to.x - drive.from.x), 1.5, drive.v0, drive.v1,
+			);
+			assert.closeTo(paceAlong(shape, 0), 5.7, 1e-6);
+			assert.closeTo(paceAlong(shape, 1.5), shooter.moves[1]!.v0!, 1e-6);
+			assert.strictEqual(shooter.moves[1]!.v0, 5.7);
+			assert.strictEqual(shooter.moves.find((m) => m.t0 === 1700)!.v0, 4.8);
+		}
+	});
+
 	test("a provisional stop does not cap drift on a moving pull-up", () => {
 		// Same upper-decile SportVU drift draw on either side of the
 		// last pickup that fits a separate stop before takeoff.

@@ -2199,13 +2199,19 @@ const planPullUp = (
 	}
 	// Moving the gather changes the distance left for the approach even
 	// when pickup precedes the first tracking sample. Check every fit.
-	const approach = (run.steady ? evenShape : runShape)(
-		L - room,
+	// Below both endpoint speeds evenShape rescales the whole stride.
+	// Fit a run with room to slow and accelerate again so the rendered
+	// pace matches both the incoming drive and the braking step.
+	const incoming = run.v0 ?? 0;
+	const distance = L - room;
+	const refit = run.steady && distance / duration < Math.min(incoming, entry);
+	const approach = (run.steady && !refit ? evenShape : runShape)(
+		distance,
 		duration,
-		run.v0 ?? 0,
+		incoming,
 		entry,
 	);
-	if (approach.v1 !== entry || approach.vc > TOP_RUN) {
+	if (approach.v0 !== incoming || approach.v1 !== entry || approach.vc > TOP_RUN) {
 		return;
 	}
 	const back = (d: number) => ({
@@ -2216,6 +2222,9 @@ const planPullUp = (
 	const atSample = back(room - entry * carry);
 	return () => {
 		const first = split ? { ...gather, t0: anchor } : gather;
+		if (refit) {
+			run.steady = false;
+		}
 		run.to = back(room);
 		run.t1 = anchor;
 		run.v1 = entry;
