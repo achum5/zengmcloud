@@ -1538,6 +1538,42 @@ describe("closing out through the shot", () => {
 		});
 	}
 
+	test("a defender in flight clears the shooter's landing brake", () => {
+		const delayed = shot.map((seg) => seg.kind === "fly"
+			? { ...seg, t0: 4000, t1: 5000 }
+			: seg);
+		// Upper-decile drift, then constant braking from touchdown to rest.
+		const speed = 4.5;
+		const at = (t: number) => ({
+			x: 60.25 + (speed * Math.cos(1) * (t - 4000)) / 1000,
+			y: 22.25 + (speed * Math.sin(1) * (t - 4000)) / 1000,
+		});
+		const shooter = shooterAt(60.25, 22.25);
+		shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
+		shooter.moves = [
+			{
+				...run(3700, 4300, 60, 60),
+				from: at(3700), to: at(4300), v0: speed, v1: speed,
+			},
+			{
+				...run(4300, 4600, 60, 60),
+				from: at(4300), to: at(4450), steady: true, v0: speed, v1: 0,
+			},
+		];
+		const d = defender(
+			[{ ...closeout(), t0: 2200, t1: 3800 }],
+			[{ ...contest, t0: 3940, t1: 4620 }],
+		);
+		const tracks = new Map([[1, shooter], [2, d]]);
+		assert.strictEqual(throughContests(tracks, delayed), 1);
+		assert.deepEqual(spotAt(d, 4000), { x: 60, y: 25 });
+		for (let t = 4000; t <= 4600; t++) {
+			const a = spotAt(shooter, t);
+			const b = spotAt(d, t);
+			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5 - 1e-6);
+		}
+	});
+
 	test("a set defender changes sides before conceding space to a drifting pull-up", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }

@@ -837,6 +837,7 @@ type FlightPoint = { t: number; x: number; y: number };
 type UpThrough = {
 	lateFlight?: { shooter: Track; land: number };
 	landingBrake?: Pick<Move, "from" | "to"> & { start: number; end: number; shooter: Track };
+	airBrake?: { shooter: Track; start: number; end: number };
 	approachFlight?: FlightPoint;
 	turnAtRelease?: boolean;
 	flight?: [FlightPoint, FlightPoint];
@@ -1119,6 +1120,27 @@ const upThrough = (
 				};
 				const [a, b] = o.flight;
 				if (nearest(relative(a), relative(b), Pt(0, 0)) < o.near) {
+					continue;
+				}
+			}
+			// The shooter can land and brake while the defender is still
+			// coming. Split at takeoff, where the defender may turn.
+			const overlap = o.airBrake;
+			if (overlap) {
+				const relative = (t: number) => {
+					const q = spotAt(overlap.shooter, t);
+					const d = v * (t - off) / 1000;
+					const straight = t < off && !o.turnAtRelease;
+					return Pt(
+						X.x + (straight ? ux : w.x) * d - q.x,
+						X.y + (straight ? uy : w.y) * d - q.y,
+					);
+				};
+				const { start, end } = overlap;
+				if (
+					(start < off && !clearBrake(relative, start, Math.min(off, end), o.near)) ||
+					(end > off && !clearBrake(relative, Math.max(off, start), end, o.near))
+				) {
 					continue;
 				}
 			}
@@ -1505,6 +1527,9 @@ export const throughContests = (
 			const start = Math.max(lift ?? r, takeoff);
 			const end = Math.min(land ?? r, down);
 			const o: UpThrough = {
+				airBrake: brake && brake.t0 < down
+					? { shooter, start: brake.t0, end: Math.min(brake.t1, down) }
+					: undefined,
 				approachFlight: approachEnd > r && lift !== undefined && lift <= r
 					? { ...spotAt(shooter, approachEnd), t: approachEnd }
 					: undefined,
