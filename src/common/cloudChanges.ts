@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1549,
+		date: "2026-12-18",
+		text: "Coarse Ratings with \"Your team exempt\": once you've seen a player's exact ratings, they stay seen. A player who was on your team keeps his exact ratings for every season through the one he left in, his years before he joined you too, on his page, your old rosters and everywhere else. Seasons after he left are back on the tens digit unless he returns. (With daily progs on, a season he left partway through goes back to the tens digit, since it kept changing after he left.)",
+	},
+	{
 		n: 1548,
 		date: "2026-12-18",
 		text: "3D games on phones: when a night's results come in, your phone now builds your own team's game ahead first, then a game you're asked to watch. In a shared league it used to start with whichever league mate's game came first, so the game you opened often had nothing built yet. And the phone no longer builds a game while the 3D page is still starting up: it waits until the picture is up and running smoothly, and pauses any build already under way until then. Starting both at once is when some iPhones closed the page.",

@@ -170,6 +170,8 @@ export type LinkPreviewPlayerCard = {
 	ratings: any[];
 	draftYear?: number;
 	proFrom?: number;
+	// The last season of his this device was shown exact on its own team.
+	revealed?: number;
 	// His rows and career for the Summary (StatsSummary), as his page has
 	// them; no Summary when he has no games.
 	stats: any[];

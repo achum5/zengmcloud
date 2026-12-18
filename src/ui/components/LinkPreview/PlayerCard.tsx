@@ -34,6 +34,7 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 				tid: p.tid,
 				draftYear: p.draftYear,
 				proFrom: p.proFrom,
+				revealed: p.revealed,
 			})
 		: undefined;
 
@@ -114,6 +115,7 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 						tid={p.tid}
 						draftYear={p.draftYear}
 						proFrom={p.proFrom}
+						revealed={p.revealed}
 						hideOverall
 					/>
 				) : null}

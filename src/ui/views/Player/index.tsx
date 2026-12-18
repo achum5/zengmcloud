@@ -366,6 +366,7 @@ const Player2 = ({
 			r.season,
 			player.draft?.year,
 			player.proRatingsFrom,
+			player.revealedThrough,
 		),
 	);
 

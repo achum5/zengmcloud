@@ -96,3 +96,90 @@ describe("Coarse Ratings, your team exempt", () => {
 		);
 	});
 });
+
+// Once a rating is revealed it stays revealed: a player who was on this
+// device's team keeps his exact ratings for every season up to the last one he
+// spent there - his years elsewhere before he came too - and the seasons since
+// he left go back to the tens digit.
+describe("Coarse Ratings, a player who left your team", () => {
+	const history = async ({
+		cloudOnly = false,
+		connected = false,
+		sharedWithLeague = false,
+	}: {
+		cloudOnly?: boolean;
+		connected?: boolean;
+		sharedWithLeague?: boolean;
+	} = {}) => {
+		resetG();
+		g.setWithoutSavingToDB("season", 2010);
+		g.setWithoutSavingToDB("userTid", OWN);
+		g.setWithoutSavingToDB("userTids", [OWN, OTHER]);
+		g.setWithoutSavingToDB("hideRatingsOnesDigit", true);
+		g.setWithoutSavingToDB("hideRatingsOnesDigitExceptUserTeam", true);
+		g.setWithoutSavingToDB("hideRatingsOnesDigitUserTeamCloudOnly", cloudOnly);
+		g.setWithoutSavingToDB("hideRatingsOnesDigitUserTeamToo", false);
+		setSyncEngine(connected ? ({} as any) : undefined);
+
+		const p: any = {
+			pid: 0,
+			...player.generate(OTHER, 25, 2005, false, DEFAULT_LEVEL),
+		};
+		p.tid = OTHER;
+		const row = p.ratings[0];
+		p.ratings = [2007, 2008, 2009, 2010].map((season, i) => ({
+			...row,
+			season,
+			ovr: 52 + i,
+			pot: 60 + i,
+		}));
+		// Elsewhere in 2007, here for 2008 and 2009, gone after.
+		p.stats = [
+			[2007, OTHER],
+			[2008, OWN],
+			[2009, OWN],
+			[2010, OTHER],
+		].map(([season, tid]) => ({
+			season,
+			tid,
+			playoffs: false,
+		}));
+		p.transactions = [];
+		await resetCache({ players: [p] });
+		const out: any = await player.format((await idb.cache.players.get(0))!, {
+			attrs: ["pid", "tid", "revealedThrough"],
+			ratings: ["season", "ovr"],
+			showNoStats: true,
+			sharedWithLeague,
+		});
+		return {
+			through: out.revealedThrough,
+			ovrs: out.ratings.map((r: any) => r.ovr),
+		};
+	};
+
+	test("his seasons through his last one here stay exact", async () => {
+		assert.deepStrictEqual(await history(), {
+			through: 2009,
+			ovrs: [52, 53, 54, 5],
+		});
+	});
+
+	test("only while connected: nothing stays exact in a clone or offline", async () => {
+		assert.deepStrictEqual(await history({ cloudOnly: true }), {
+			through: undefined,
+			ovrs: [5, 5, 5, 5],
+		});
+		assert.deepStrictEqual(
+			await history({ cloudOnly: true, connected: true }),
+			{ through: 2009, ovrs: [52, 53, 54, 5] },
+		);
+	});
+
+	test("written for the whole league: the league's rule alone", async () => {
+		assert.deepStrictEqual(await history({ sharedWithLeague: true }), {
+			through: undefined,
+			ovrs: [5, 5, 5, 5],
+		});
+	});
+});

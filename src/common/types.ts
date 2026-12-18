@@ -3116,6 +3116,9 @@ type PlayerAttrsPlus<Contract = FlatContractInfo> = Omit<
 	latestTransaction: string;
 	latestTransactionSeason: number | undefined;
 	name: string;
+	// The last season of his this device has been shown exact by his being on
+	// its own team (common/coarsenRating.ts revealedThrough).
+	revealedThrough: number | undefined;
 	numAllStar: number;
 	numBrothers: number;
 	numFathers: number;

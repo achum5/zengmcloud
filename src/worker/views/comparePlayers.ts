@@ -25,6 +25,7 @@ import {
 	coarsenRatingsRow,
 	comparisonEntryExact,
 	proRatingsFrom,
+	revealedThrough,
 } from "../../common/coarsenRating.ts";
 import { player } from "../core/index.ts";
 import { isCollegeTid } from "../../common/college.ts";
@@ -535,13 +536,15 @@ export default defineView({
 					continue;
 				}
 
+				const rules = coarseRules();
 				exactEligible.push(
 					comparisonEntryExact(
 						pRaw.tid,
 						pRaw.draft.year,
 						season,
-						coarseRules(),
+						rules,
 						proRatingsFrom(pRaw),
+						revealedThrough(pRaw, rules),
 					),
 				);
 				players.push({

@@ -123,7 +123,8 @@ export const userExactTids = (s: {
 // decade it would have shown, the way it already does a prospect's.
 //
 // A player on this device's own team, under "Your team exempt" - all of him,
-// his seasons elsewhere too, for as long as he's on it.
+// his seasons elsewhere too, for as long as he's on it. (And once he's gone,
+// what it showed of him stays shown: revealedThrough.)
 //
 // And a player at a level the league doesn't show coarse (pro only, or college
 // only), by where he is now.
@@ -145,6 +146,108 @@ export const exemptFromCoarseRatings = (
 	}
 	return rules.exceptProspects && UNDRAFTED_TIDS.has(tid);
 };
+
+// PHASE.PLAYOFFS, written out for the same reason as RETIRED_TID: past it, the
+// season's games are over.
+const PLAYOFFS_PHASE = 3;
+
+// Once a rating is revealed, it stays revealed (Alex, 12-18).
+//
+// While a player is on this device's own team (rules.exactTids), his whole
+// career up to then is shown exact - and anyone could have screenshotted it.
+// So when he leaves, everything it showed of him stays shown: every season of
+// his up to the last one he spent on the team, his years elsewhere before he
+// came included. What he does after he leaves is the future, and goes back to
+// the tens digit (unless he comes back).
+//
+// Returns that last season, or undefined if he was never on the team (or the
+// device has no own team shown exact: setting off, not connected, put back for
+// a screenshot - the same switches as for the man on the team now).
+//
+// Evidence that he was on it, and when: his stats rows (a stretch on a team
+// during a season's games, in order), and his moves (joining a team, and for a
+// trade the team he left). A device's own team = the one it has now; a team it
+// ran before doesn't count, since in a cloud league the season-by-season
+// userTid before it joined is somebody else's.
+//
+// The season he left in is shown only if what it showed then is still what his
+// row says. Rows of earlier seasons are done. His row for the season he left in
+// is done too if he left after that season's games, but if he left during them
+// it can have changed since: under daily progs it moves through the games (a
+// row with opening-night ratings), and an injury can add a row. So then it's
+// the season before.
+export const revealedThrough = (
+	p: {
+		stats: readonly { season: number; tid: number }[];
+		transactions?: readonly {
+			season: number;
+			phase: number;
+			tid: number;
+			fromTid?: number;
+		}[];
+		ratings: readonly { season: number; opening?: unknown }[];
+	},
+	rules: CoarseRules,
+): number | undefined => {
+	const own = rules.exactTids;
+	if (own.length === 0) {
+		return undefined;
+	}
+
+	let last: number | undefined;
+	// Whether he was still on the team once that season's games were over.
+	let afterGames = false;
+	const onTeam = (season: number, stillAfterGames: boolean) => {
+		if (last === undefined || season > last) {
+			last = season;
+			afterGames = stillAfterGames;
+		} else if (season === last && stillAfterGames) {
+			afterGames = true;
+		}
+	};
+
+	const { stats } = p;
+	for (let i = 0; i < stats.length; i++) {
+		const row = stats[i]!;
+		if (own.includes(row.tid)) {
+			// Still there after the games if no later stretch that season was
+			// somewhere else.
+			let stayed = true;
+			for (
+				let j = i + 1;
+				j < stats.length && stats[j]!.season === row.season;
+				j++
+			) {
+				if (!own.includes(stats[j]!.tid)) {
+					stayed = false;
+				}
+			}
+			onTeam(row.season, stayed);
+		}
+	}
+	for (const move of p.transactions ?? []) {
+		if (
+			own.includes(move.tid) ||
+			(move.fromTid !== undefined && own.includes(move.fromTid))
+		) {
+			onTeam(move.season, move.phase > PLAYOFFS_PHASE);
+		}
+	}
+
+	if (last === undefined || afterGames) {
+		return last;
+	}
+	const seasonRows = p.ratings.filter((row) => row.season === last);
+	const moved = seasonRows.length > 1 || seasonRows.some((row) => row.opening);
+	return moved ? last - 1 : last;
+};
+
+// Is one of his seasons shown exact because it was revealed (revealedThrough)?
+export const revealedSeason = (
+	season: number | undefined,
+	through: number | undefined,
+): boolean =>
+	season !== undefined && through !== undefined && season <= through;
 
 // Does it spare one SEASON of a player's history? The exemption is really about
 // the scouting report you were shown while he was in a draft class, and that
@@ -176,7 +279,8 @@ export const prospectRatingsSeason = (
 // question: a RETIRED player's career (nothing left to decide about him), an
 // undrafted prospect (the scouting report), or a drafted player shown at a
 // prospect season (that same report, after the fact) - or a player on this
-// device's own team. An active player's pro season - or his career, which
+// device's own team, or a season of his it was shown while he was (revealed).
+// An active player's pro season - or his career, which
 // contains pro seasons - is exactly what the coarse mode exists to hide, so
 // your own man next to anybody else's goes coarse with him.
 //
@@ -188,12 +292,15 @@ export const comparisonEntryExact = (
 	season: number | "career",
 	rules: CoarseRules,
 	proFrom?: number,
+	// His revealedThrough: a season this device was shown exact is exact here.
+	revealed?: number,
 ): boolean =>
 	exemptFromCoarseRatings(tid, atAnyLevel(rules)) ||
 	(season === "career"
 		? careerLevels(tid, proFrom).every((at) => !coarseAtLevel(rules.level, at))
 		: !coarseAtLevel(rules.level, ratingsRowLevel(tid, season, proFrom)) ||
-			prospectRatingsSeason(draftYear, season, rules.exceptProspects));
+			prospectRatingsSeason(draftYear, season, rules.exceptProspects) ||
+			revealedSeason(season, revealed));
 
 const careerLevels = (
 	tid: number | undefined,
@@ -330,27 +437,42 @@ export const coarsenRatingsRow = <T extends Record<string, any>>(
 
 // A player.formatAll row coarsened for display: its ratings (one season or all of
 // them) and the draft-day ovr/pot that sits on the `draft` attr.
+//
+// The seasons this device was shown exact (the `revealedThrough` attr, when it
+// was requested) stay exact: a row by its own `season`, or by `season`, the
+// season a one-season format was asked for.
 export const coarsenPlayerForDisplay = <T extends Record<string, any>>(
 	p: T,
 	ratings: readonly string[],
 	// Requires `tid` to have been requested: every exemption goes by it.
 	rules: CoarseRules,
+	season?: number,
 ): T => {
 	if (exemptFromCoarseRatings(p.tid, rules)) {
 		return p;
 	}
 	const out: Record<string, any> = { ...p };
+	const through: number | undefined = p.revealedThrough;
+	const coarsen = (row: any) =>
+		revealedSeason(row?.season ?? season, through)
+			? row
+			: coarsenRatingsRow(row, ratings);
 
 	if (Array.isArray(p.ratings)) {
-		out.ratings = p.ratings.map((row: any) => coarsenRatingsRow(row, ratings));
+		out.ratings = p.ratings.map(coarsen);
 	} else if (p.ratings) {
-		out.ratings = coarsenRatingsRow(p.ratings, ratings);
+		out.ratings = coarsen(p.ratings);
 	}
 
 	// Draft-day ovr/pot IS the prospect scouting report - the number you were
 	// shown while he was in the class - so the prospects exemption covers it for
-	// good, exactly like his prospect ratings rows.
-	if (p.draft && !rules.exceptProspects) {
+	// good, exactly like his prospect ratings rows. (And so does his having been
+	// on the team since: it was on his page.)
+	if (
+		p.draft &&
+		!rules.exceptProspects &&
+		!revealedSeason(p.draft.year, through)
+	) {
 		const draft: Record<string, any> = { ...p.draft };
 		for (const attr of ["ovr", "pot"]) {
 			if (typeof draft[attr] === "number") {

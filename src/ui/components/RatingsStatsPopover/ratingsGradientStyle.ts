@@ -9,6 +9,7 @@ import {
 	prospectRatingsSeason,
 	ratingsRowLevel,
 	type RatingsLevel,
+	revealedSeason,
 } from "../../../common/coarsenRating.ts";
 import {
 	ratingsColorThresholds,
@@ -46,6 +47,9 @@ export const ratingsAreCoarse = (
 	// The season his pro rows start at, if he went to a school (the rows
 	// before are college rows, coarse or not by the league's level setting).
 	proFrom?: number,
+	// The last season of his this device was shown exact on its own team (the
+	// worker's revealedThrough): those rows stay exact.
+	revealed?: number,
 ): boolean => {
 	const { hideRatingsOnesDigit } = local.getState();
 	const rules = getCoarseRules();
@@ -53,7 +57,8 @@ export const ratingsAreCoarse = (
 		hideRatingsOnesDigit &&
 		coarseAtLevel(rules.level, ratingsRowLevel(tid, season, proFrom)) &&
 		!exemptFromCoarseRatings(tid, atAnyLevel(rules)) &&
-		!prospectRatingsSeason(draftYear, season, rules.exceptProspects)
+		!prospectRatingsSeason(draftYear, season, rules.exceptProspects) &&
+		!revealedSeason(season, revealed)
 	);
 };
 

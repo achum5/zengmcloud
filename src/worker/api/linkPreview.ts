@@ -548,6 +548,7 @@ const playerPreview = async (
 		ratings: p.ratings,
 		draftYear: p.draft?.year,
 		proFrom: p.proRatingsFrom,
+		revealed: p.revealedThrough,
 		stats: (p.stats as any[])
 			.filter((row) => !row.playoffs)
 			.map((row) => ({

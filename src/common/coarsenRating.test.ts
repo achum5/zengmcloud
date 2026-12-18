@@ -15,6 +15,8 @@ import {
 	prospectRatingsSeason,
 	proRatingsFrom,
 	ratingsRowLevel,
+	revealedSeason,
+	revealedThrough,
 	shownCoarseLevel,
 	userExactTids,
 } from "./coarsenRating.ts";
@@ -645,5 +647,284 @@ describe("this device's own team is exempt", () => {
 		assert.strictEqual(comparisonEntryExact(4, 2001, 2005, own), true);
 		assert.strictEqual(comparisonEntryExact(4, 2001, "career", own), true);
 		assert.strictEqual(comparisonEntryExact(5, 2001, 2005, own), false);
+	});
+});
+
+// Once a rating is revealed, it stays revealed: what this device was shown of
+// a player while he was on its own team stays exact after he's gone - his whole
+// career up to the last season he spent there. What comes after goes back to
+// the tens digit.
+describe("revealedThrough", () => {
+	const OWN = 4;
+	const ELSEWHERE = 5;
+	const own = rules(false, "both", [OWN]);
+	const REGULAR_SEASON = 1;
+	const DRAFT = 5;
+
+	const ratings = (...seasons: number[]) =>
+		seasons.map((season) => ({ season }));
+
+	test("never on the team: nothing", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2020, tid: ELSEWHERE },
+						{ season: 2021, tid: ELSEWHERE },
+					],
+					ratings: ratings(2020, 2021),
+				},
+				own,
+			),
+			undefined,
+		);
+	});
+
+	test("nothing either when the device's own team isn't shown exact", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [{ season: 2020, tid: OWN }],
+					ratings: ratings(2020),
+				},
+				rules(false, "both"),
+			),
+			undefined,
+		);
+	});
+
+	test("finished a season with you, gone in the offseason: through that season", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2018, tid: ELSEWHERE },
+						{ season: 2019, tid: OWN },
+						{ season: 2020, tid: OWN },
+						{ season: 2021, tid: ELSEWHERE },
+					],
+					transactions: [
+						{ season: 2018, phase: DRAFT, tid: ELSEWHERE },
+						{ season: 2018, phase: DRAFT + 3, tid: OWN, fromTid: ELSEWHERE },
+						{ season: 2020, phase: DRAFT, tid: ELSEWHERE, fromTid: OWN },
+					],
+					ratings: ratings(2018, 2019, 2020, 2021),
+				},
+				own,
+			),
+			2020,
+		);
+	});
+
+	test("his years elsewhere before he came are part of it", () => {
+		const through = revealedThrough(
+			{
+				stats: [
+					{ season: 2015, tid: ELSEWHERE },
+					{ season: 2016, tid: ELSEWHERE },
+					{ season: 2017, tid: OWN },
+					{ season: 2018, tid: ELSEWHERE },
+				],
+				ratings: ratings(2015, 2016, 2017, 2018),
+			},
+			own,
+		);
+		assert.strictEqual(revealedSeason(2015, through), true);
+		assert.strictEqual(revealedSeason(2017, through), true);
+		assert.strictEqual(revealedSeason(2018, through), false);
+	});
+
+	test("traded away mid-season: that season too, if his row hasn't moved since", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2020, tid: OWN },
+						{ season: 2021, tid: OWN },
+						{ season: 2021, tid: ELSEWHERE },
+					],
+					ratings: ratings(2020, 2021),
+				},
+				own,
+			),
+			2021,
+		);
+	});
+
+	test("but under daily progs his row kept moving after he left: the season before", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2020, tid: OWN },
+						{ season: 2021, tid: OWN },
+						{ season: 2021, tid: ELSEWHERE },
+					],
+					ratings: [
+						{ season: 2020 },
+						{ season: 2021, opening: { ovr: 50, pot: 60 } },
+					],
+				},
+				own,
+			),
+			2020,
+		);
+	});
+
+	test("and so did an injury's row", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2020, tid: OWN },
+						{ season: 2021, tid: OWN },
+						{ season: 2021, tid: ELSEWHERE },
+					],
+					ratings: ratings(2020, 2021, 2021),
+				},
+				own,
+			),
+			2020,
+		);
+	});
+
+	test("daily progs don't matter if he finished the season with you", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2020, tid: ELSEWHERE },
+						{ season: 2020, tid: OWN },
+						{ season: 2021, tid: ELSEWHERE },
+					],
+					ratings: [
+						{ season: 2020, opening: { ovr: 50, pot: 60 } },
+						{ season: 2021, opening: { ovr: 52, pot: 60 } },
+					],
+				},
+				own,
+			),
+			2020,
+		);
+	});
+
+	test("traded away before his first game of the season: his move says he was there", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2020, tid: OWN },
+						{ season: 2021, tid: ELSEWHERE },
+					],
+					transactions: [
+						{
+							season: 2021,
+							phase: REGULAR_SEASON - 1,
+							tid: ELSEWHERE,
+							fromTid: OWN,
+						},
+					],
+					ratings: ratings(2020, 2021),
+				},
+				own,
+			),
+			2021,
+		);
+	});
+
+	test("drafted by you and traded on draft night: his draft year", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [{ season: 2021, tid: ELSEWHERE }],
+					transactions: [
+						{ season: 2020, phase: DRAFT, tid: OWN },
+						{ season: 2020, phase: DRAFT, tid: ELSEWHERE, fromTid: OWN },
+					],
+					ratings: ratings(2019, 2020, 2021),
+				},
+				own,
+			),
+			2020,
+		);
+	});
+
+	test("back on the team later: up to the latest stay", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [
+						{ season: 2015, tid: OWN },
+						{ season: 2016, tid: ELSEWHERE },
+						{ season: 2017, tid: ELSEWHERE },
+						{ season: 2018, tid: OWN },
+						{ season: 2019, tid: ELSEWHERE },
+					],
+					ratings: ratings(2015, 2016, 2017, 2018, 2019),
+				},
+				own,
+			),
+			2018,
+		);
+	});
+
+	test("a team the device doesn't have now doesn't count", () => {
+		assert.strictEqual(
+			revealedThrough(
+				{
+					stats: [{ season: 2020, tid: ELSEWHERE }],
+					ratings: ratings(2020),
+				},
+				rules(false, "both", [OWN]),
+			),
+			undefined,
+		);
+	});
+});
+
+describe("revealed seasons in what's shown", () => {
+	const own = rules(false, "both", [4]);
+
+	test("a list row keeps a revealed season exact, the rest rounded", () => {
+		const out = coarsenPlayerForDisplay(
+			{
+				tid: 5,
+				revealedThrough: 2020,
+				ratings: [
+					{ season: 2020, ovr: 74 },
+					{ season: 2021, ovr: 68 },
+				],
+				draft: { year: 2015, ovr: 47, pot: 72 },
+			},
+			["ovr"],
+			own,
+		);
+		assert.strictEqual(out.ratings[0]!.ovr, 74);
+		assert.strictEqual(out.ratings[1]!.ovr, 6);
+		// (His draft-day report was on his page while he was yours.)
+		assert.strictEqual(out.draft.ovr, 47);
+	});
+
+	test("one season's row goes by the season asked for", () => {
+		const shown = (season: number) =>
+			coarsenPlayerForDisplay(
+				{ tid: 5, revealedThrough: 2020, ratings: { ovr: 74 } },
+				["ovr"],
+				own,
+				season,
+			).ratings.ovr;
+		assert.strictEqual(shown(2019), 74);
+		assert.strictEqual(shown(2021), 7);
+	});
+
+	test("a comparison column of a revealed season is exact", () => {
+		assert.strictEqual(
+			comparisonEntryExact(5, 2015, 2020, own, undefined, 2020),
+			true,
+		);
+		assert.strictEqual(
+			comparisonEntryExact(5, 2015, 2021, own, undefined, 2020),
+			false,
+		);
 	});
 });

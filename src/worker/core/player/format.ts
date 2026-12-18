@@ -41,6 +41,8 @@ import {
 	prospectRatingsSeason,
 	proRatingsFrom,
 	ratingsRowLevel,
+	revealedSeason,
+	revealedThrough,
 	NO_COARSEN_RATINGS,
 } from "../../../common/coarsenRating.ts";
 import {
@@ -342,16 +344,16 @@ const processAttrs = (
 			// prospect seasons are shown exact these go with them, not just while
 			// he's still undrafted.
 			// (Draft day is on the pro side, whatever level he is at now.)
+			// And this device's own team showed them while he was on it.
+			const rules = sharedWithLeague ? leagueCoarseRules() : coarseRules();
 			if (
 				coarsenRatings &&
 				coarseRatingsAt("pro") &&
 				!(
 					prospectSeasonsExact && g.get("hideRatingsOnesDigitExceptProspects")
 				) &&
-				!exemptFromCoarseRatings(
-					p.tid,
-					atAnyLevel(sharedWithLeague ? leagueCoarseRules() : coarseRules()),
-				)
+				!exemptFromCoarseRatings(p.tid, atAnyLevel(rules)) &&
+				!revealedSeason(p.draft.year, revealedThrough(p, rules))
 			) {
 				output.draft.ovr = coarsenRating(output.draft.ovr);
 				output.draft.pot = coarsenRating(output.draft.pot);
@@ -527,6 +529,14 @@ const processAttrs = (
 			} else {
 				output.latestTransaction = "";
 			}
+		} else if (attr === "revealedThrough") {
+			// The last season of his this device has been shown exact by his being
+			// on its own team (common/coarsenRating.ts), for a page that decides
+			// row by row what's coarse.
+			output.revealedThrough = revealedThrough(
+				p,
+				sharedWithLeague ? leagueCoarseRules() : coarseRules(),
+			);
 		} else if (attr === "latestTransactionSeason") {
 			output.latestTransactionSeason = p.transactions?.at(-1)?.season;
 		} else if (attr === "jerseyNumber") {
@@ -592,6 +602,9 @@ const processRatings = (
 	// whose rows aren't guaranteed to sit at or below the draft year.
 	// (And a whole player: retired, or on this device's own team.)
 	const playerExempt = exemptFromCoarseRatings(p.tid, atAnyLevel(rules));
+	// (And the seasons of his it was shown while he was on that team.)
+	const revealed =
+		hideOnesDigit && !playerExempt ? revealedThrough(p, rules) : undefined;
 	// With the college level, coarse may cover only one level: a row at his
 	// school is a college row, the rest pro.
 	const proFrom = proRatingsFrom(p);
@@ -599,6 +612,7 @@ const processRatings = (
 		hideOnesDigit &&
 		!playerExempt &&
 		coarseAtLevel(level, ratingsRowLevel(p.tid, rowSeason, proFrom)) &&
+		!revealedSeason(rowSeason, revealed) &&
 		!(
 			prospectSeasonsExact &&
 			prospectRatingsSeason(p.draft.year, rowSeason, exceptProspects)

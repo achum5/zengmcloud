@@ -21,6 +21,7 @@ import { useLocal } from "../util/local.ts";
 import {
 	atAnyLevel,
 	exemptFromCoarseRatings,
+	revealedSeason,
 } from "../../common/coarsenRating.ts";
 import { useCoarseRules } from "../util/coarseLevel.ts";
 import { schoolTid } from "../../common/college.ts";
@@ -180,7 +181,10 @@ const PlayerBios = ({
 			// Same mix as Player Ratings: undrafted prospects keep their exact Ovr
 			// and Pot while everyone else shows a tens digit.
 			// (The page's level decides the rest: the table is coarse or not.)
-			coarseExempt: exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)),
+			// (And a season this device saw him exact on its own team.)
+			coarseExempt:
+				exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)) ||
+				revealedSeason(season, p.revealedThrough),
 			data: college
 				? [
 						name,

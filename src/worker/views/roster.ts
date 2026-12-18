@@ -338,6 +338,9 @@ export default defineView({
 				// For the writeup bubble beside each name: the section of his note for
 				// the season this roster is showing.
 				"note",
+				// The seasons this device saw him exact on its own team stay exact:
+				// its old rosters keep their numbers after he's gone.
+				"revealedThrough",
 			] as const;
 
 			const ratings = [
@@ -680,7 +683,12 @@ export default defineView({
 					// (By the page's level: a school's old roster has pros on it now.)
 					coarseRatingsAt(school ? "college" : "pro")
 						? players.map((p) =>
-								coarsenPlayerForDisplay(p, ratings, atAnyLevel(coarseRules())),
+								coarsenPlayerForDisplay(
+									p,
+									ratings,
+									atAnyLevel(coarseRules()),
+									inputs.season,
+								),
 							)
 						: players,
 				),

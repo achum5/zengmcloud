@@ -22,12 +22,14 @@ export const ratingsOverviewRow = ({
 	tid,
 	draftYear,
 	proFrom,
+	revealed,
 }: {
 	ratings: any[];
 	season?: number;
 	tid?: number;
 	draftYear?: number;
 	proFrom?: number;
+	revealed?: number;
 }) => {
 	let currentSeason;
 	if (season === undefined) {
@@ -45,6 +47,7 @@ export const ratingsOverviewRow = ({
 		currentSeason?.season,
 		draftYear,
 		proFrom,
+		revealed,
 	);
 
 	// A rookie's progs are everyone else's progs: what the tens digit did across
@@ -59,7 +62,7 @@ export const ratingsOverviewRow = ({
 	const previousCoarse =
 		previous === undefined
 			? coarse
-			: ratingsAreCoarse(tid, previous.season, draftYear, proFrom);
+			: ratingsAreCoarse(tid, previous.season, draftYear, proFrom, revealed);
 
 	const change = (rating: string) => {
 		if (previous === undefined) {
@@ -136,6 +139,7 @@ export const RatingsOverview = ({
 	tid,
 	draftYear,
 	proFrom,
+	revealed,
 	hideOverall,
 }: {
 	// If defined, show ProgsDropdown for this player
@@ -150,6 +154,9 @@ export const RatingsOverview = ({
 	draftYear?: number;
 	// Where his pro rows start, if he went to a school.
 	proFrom?: number;
+	// The last season of his this device was shown exact on its own team:
+	// those rows stay exact after he's gone.
+	revealed?: number;
 	// Overall and Potential shown elsewhere (a quick look's band).
 	hideOverall?: boolean;
 }) => {
@@ -160,6 +167,7 @@ export const RatingsOverview = ({
 			tid,
 			draftYear,
 			proFrom,
+			revealed,
 		});
 
 	const [sinceOpening, setSinceOpening] = useState(shownSinceOpening);

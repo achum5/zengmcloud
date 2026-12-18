@@ -9,6 +9,8 @@ import { useLocal } from "../../util/local.ts";
 import {
 	coarsenRating,
 	exemptFromCoarseRatings,
+	revealedSeason,
+	revealedThrough,
 } from "../../../common/coarsenRating.ts";
 
 const rows = bySport<
@@ -56,6 +58,7 @@ const RatingsForm = ({
 	pos,
 	ratingsRow,
 	tid,
+	history,
 }: {
 	handleChange: (
 		type: string,
@@ -66,6 +69,9 @@ const RatingsForm = ({
 	ratingsRow: any;
 	// The player's team, for the coarse-ratings prospect exemption.
 	tid?: number;
+	// His history, for the seasons this device was shown exact while he was on
+	// its own team (revealedThrough).
+	history?: Parameters<typeof revealedThrough>[0];
 }) => {
 	const { challengeNoRatings, godMode, hideRatingsOnesDigit } = useLocal([
 		"challengeNoRatings",
@@ -112,7 +118,11 @@ const RatingsForm = ({
 		hideRatingsOnesDigit &&
 		// One player on his own, same as his player page - a retired career reads
 		// exact here because there is no other player's column to disagree with.
-		!exemptFromCoarseRatings(tid, coarseRules);
+		!exemptFromCoarseRatings(tid, coarseRules) &&
+		!(
+			history &&
+			revealedSeason(ratingsRow.season, revealedThrough(history, coarseRules))
+		);
 
 	const fuzzRating = (
 		ratingsRow: any,

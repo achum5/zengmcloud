@@ -226,6 +226,9 @@ const getRowColumns = (
 			"abbrev",
 			"draft",
 			"awards",
+			// (A season this device saw him exact on its own team stays exact:
+			// the table has to know which of its rows those are.)
+			"revealedThrough",
 			...attrs,
 		],
 		ratings: ["ovr", "pot", "skills", "pos", ...ratings],

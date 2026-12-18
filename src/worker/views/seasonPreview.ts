@@ -128,6 +128,7 @@ export default defineView({
 					"injury",
 					"collegeYear0",
 					"collegeStars",
+					"revealedThrough",
 				],
 				ratings: RATINGS,
 				season,
@@ -333,7 +334,7 @@ export default defineView({
 			const rules = atAnyLevel(coarseRules());
 			const forDisplay = <T extends { ratings: any }>(list: T[]): T[] =>
 				coarse
-					? list.map((p) => coarsenPlayerForDisplay(p, RATINGS, rules))
+					? list.map((p) => coarsenPlayerForDisplay(p, RATINGS, rules, season))
 					: list;
 			const teamsForDisplay = <T extends { players: any[] }>(list: T[]): T[] =>
 				coarse

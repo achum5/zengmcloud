@@ -3024,6 +3024,7 @@ const getNegotiationProps = async (pid: number) => {
 				"face",
 				"imgURL",
 				"watch",
+				"revealedThrough",
 			],
 			ratings: ["ovr", "pot"],
 			season: g.get("season"),
@@ -3060,7 +3061,12 @@ const getNegotiationProps = async (pid: number) => {
 
 	// Now that the arithmetic is done, show what this league shows.
 	if (g.get("hideRatingsOnesDigit")) {
-		p = coarsenPlayerForDisplay(p, ["ovr", "pot"], coarseRules());
+		p = coarsenPlayerForDisplay(
+			p,
+			["ovr", "pot"],
+			coarseRules(),
+			g.get("season"),
+		);
 	}
 
 	if (contractOptions.length === 0 && g.get("phase") === PHASE.RESIGN_PLAYERS) {

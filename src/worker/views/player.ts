@@ -30,6 +30,8 @@ import {
 	exemptFromCoarseRatings,
 	prospectRatingsSeason,
 	proRatingsFrom,
+	revealedSeason,
+	revealedThrough,
 } from "../../common/coarsenRating.ts";
 import { g, helpers } from "../util/index.ts";
 import type {
@@ -126,12 +128,14 @@ const shownInjuries = (p: Player): ShownInjury[] => {
 		return p.injuries;
 	}
 
+	const revealed = revealedThrough(p, rules);
 	return p.injuries.map((injury, i) => ({
 		...injury,
 		...coarsenInjuryDrops(p, i, {
 			fuzz: true,
 			isExactSeason: (season) =>
-				prospectRatingsSeason(p.draft.year, season, rules.exceptProspects),
+				prospectRatingsSeason(p.draft.year, season, rules.exceptProspects) ||
+				revealedSeason(season, revealed),
 		}),
 	}));
 };
@@ -249,6 +253,10 @@ export const getPlayer = async <
 		// Where his pro ratings rows start, if he went to a school: coarse
 		// ratings can cover one level only.
 		proRatingsFrom: proRatingsFrom(pRaw),
+
+		// The seasons of his this device was shown exact while he was on its own
+		// team, which stay exact.
+		revealedThrough: revealedThrough(pRaw, coarseRules()),
 
 		// Filter out rows with no games played
 		stats: p.stats.filter((row) => (row.gp ?? 0) > 0),
@@ -652,7 +660,8 @@ export const getCommon = async (
 				const show = (value: number) => {
 					const fuzzed = player.fuzzRating(value, ratings.fuzz);
 					return g.get("hideRatingsOnesDigit") &&
-						!exemptFromCoarseRatings(p2.tid, coarseRules())
+						!exemptFromCoarseRatings(p2.tid, coarseRules()) &&
+						!revealedSeason(ratings.season, revealedThrough(p2, coarseRules()))
 						? coarsenRating(fuzzed)
 						: fuzzed;
 				};

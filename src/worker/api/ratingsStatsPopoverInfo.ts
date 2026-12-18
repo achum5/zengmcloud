@@ -12,6 +12,8 @@ import {
 	prospectRatingsSeason,
 	proRatingsFrom,
 	ratingsRowLevel,
+	revealedSeason,
+	revealedThrough,
 } from "../../common/coarsenRating.ts";
 import { last, maxBy } from "../../common/utils.ts";
 import type { PlayerWithoutKey } from "../../common/types.ts";
@@ -335,7 +337,8 @@ export const ratingsStatsPopoverInfo = async ({
 			p.draft.year,
 			ratingsRow?.season,
 			rules.exceptProspects,
-		);
+		) &&
+		!revealedSeason(ratingsRow?.season, revealedThrough(p, rules));
 
 	return {
 		...rest,

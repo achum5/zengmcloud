@@ -18,6 +18,7 @@ import { useLocal } from "../util/local.ts";
 import {
 	atAnyLevel,
 	exemptFromCoarseRatings,
+	revealedSeason,
 } from "../../common/coarsenRating.ts";
 import { useCoarseRules } from "../util/coarseLevel.ts";
 import { schoolTid } from "../../common/college.ts";
@@ -162,7 +163,10 @@ const PlayerRatings = ({
 			// hidden, so this table mixes 78s with 7s. Sorting needs to know which
 			// is which.
 			// (The page's level decides the rest: the table is coarse or not.)
-			coarseExempt: exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)),
+			// (And a season this device saw him exact on its own team.)
+			coarseExempt:
+				exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)) ||
+				revealedSeason(p.season, p.revealedThrough),
 			data: [
 				wrappedName,
 				p.ratings.pos,

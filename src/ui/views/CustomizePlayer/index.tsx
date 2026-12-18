@@ -1892,6 +1892,7 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 							pos={p.pos ?? autoPos}
 							ratingsRow={p.ratings[r]}
 							tid={Number(p.tid)}
+							history={p}
 						/>
 
 						<h2>Relatives</h2>

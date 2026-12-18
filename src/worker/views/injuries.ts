@@ -25,7 +25,11 @@ import {
 } from "../../common/playThroughInjuriesFactor.ts";
 import { actualPhase } from "../util/actualPhase.ts";
 import { bySport } from "../../common/sportFunctions.ts";
-import { exemptFromCoarseRatings } from "../../common/coarsenRating.ts";
+import {
+	exemptFromCoarseRatings,
+	revealedSeason,
+	revealedThrough,
+} from "../../common/coarsenRating.ts";
 import coarsenInjuryDrops from "../core/player/coarsenInjuryDrops.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason } from "../util/processInputs.ts";
@@ -89,7 +93,12 @@ export default defineView({
 			const drops = (p: (typeof players)[number], index: number) => {
 				const raw = rawPlayers?.get(p.pid);
 				if (raw && !exemptFromCoarseRatings(raw.tid, rules)) {
-					return coarsenInjuryDrops(raw, index, { fuzz: true });
+					// (Exact in a season this device saw him exact on its own team.)
+					const revealed = revealedThrough(raw, rules);
+					return coarsenInjuryDrops(raw, index, {
+						fuzz: true,
+						isExactSeason: (season) => revealedSeason(season, revealed),
+					});
 				}
 				const injury = p.injuries[index];
 				return { ovrDrop: injury?.ovrDrop, potDrop: injury?.potDrop };
