@@ -5784,6 +5784,12 @@ const takenOver = (
 	return ms === undefined ? undefined : { k, until: tl.ball[k]!.t0 + ms };
 };
 const LET_GO_MS = 140;
+// How far his hands are still on the ball, `ms` after it left them, in a
+// move that holds it `anim`'s way: both hands come off it over LET_GO_MS,
+// the one hand all at once (see grip below; and the director, keeping his
+// arms out of the glass as they are drawn through a dunk).
+export const letGo = (anim: AnimName, ms: number): number =>
+	ms <= 0 ? 1 : gripOf(anim) === "two" ? 1 - smooth01(ms / LET_GO_MS) : 0;
 const GRABS = new Set<AnimName>(["poke", "reach"]);
 const ballIsHis = (tl: CourtTimeline, pid: number, t: number): boolean => {
 	const seg = ballSegAt(tl, t);

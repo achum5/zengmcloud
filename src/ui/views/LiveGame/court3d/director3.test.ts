@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { type CourtTimeline } from "./director.ts";
 import {
+	armsDrawn,
 	bodyPoint,
 	evalBall,
 	evalPlayer,
@@ -9,9 +10,7 @@ import {
 	heldBall,
 	offenseAt,
 	oneOnRim,
-	onRim,
 	type PlayerState,
-	poseOf,
 	withBody,
 } from "./evaluate.ts";
 import { COURT_H, COURT_W, RIM_Z, rimX } from "./geometry.ts";
@@ -1267,7 +1266,9 @@ describe("3D director", () => {
 						was = st;
 						for (const size of sizes) {
 							const s = withBody(st0, size);
-							const sk = onRim(skeleton(size, poseOf(s)), s, size);
+							// (His arms as they are drawn - on the ball while he
+							// has it, on the rim as much as they are.)
+							const sk = armsDrawn(s, size);
 							for (const o of [sk.head, sk.armR.end, sk.armL.end]) {
 								const w = bodyPoint(s, o);
 								if (w.z > 9.5 && Math.abs(w.y - COURT_H / 2) < 3) {
@@ -1284,12 +1285,9 @@ describe("3D director", () => {
 			}
 		}
 		assert.isAbove(after.length, 2);
-		// (NBA dunkers coming in from the side are on at 7.8 ft/s. Ours,
-		// now up on the side they come from, the glass still holds back
-		// - 2.4 ft/s on these: he lets the ball go 1.8 ft out from the
-		// rim's middle, an NBA one 3.2, so his head is up by the board on
-		// the way down. A slam that reaches out at the rim is next.)
-		assert.isAbove(after.reduce((s, v) => s + v, 0) / after.length, 2);
+		// (NBA dunkers coming in from the side are on at 7.8 ft/s - ours,
+		// men they dunk on held back by them among these, 4.7.)
+		assert.isAbove(after.reduce((s, v) => s + v, 0) / after.length, 4);
 	}, 240_000);
 
 	test("nobody on the floor goes faster than a man can run - not even back from meeting a dunk", () => {

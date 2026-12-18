@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1553,
+		date: "2026-12-18",
+		text: "3D dunks carry on through: a dunker coming in fast no longer hangs up under the glass after the slam. He drops through and lands about half a second after it (it was nearly a full second), still moving, and runs on past the rim the way NBA dunkers do. Dunkers coming in from the side were held back the most. Two-hand dunks from the side no longer stop dead in the air at the slam either.",
+	},
+	{
 		n: 1552,
 		date: "2026-12-18",
 		text: 'Daily progs: the "since opening night" switch under Overall is gone. The top of the player page and everywhere else show the plain change since last season again. Instead, tap the arrow by a year in a player\'s ratings table to see how he got there: his ratings on opening night and at the end of each month, then tap a month for its weeks and a week for the days his ratings moved. A number that moved since the row above is green or red. With Real Calendar off, the season is split into stretches of days ("Days 1-16") instead of months, and the playoffs open by round. With Coarse Ratings, the rows show the tens digit, as you\'d have seen them. Every season he plays is kept until he retires. Seasons already under way start from today.',
