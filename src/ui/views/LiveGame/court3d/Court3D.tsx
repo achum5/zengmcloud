@@ -66,6 +66,7 @@ import {
 } from "./broadcast.ts";
 import { clipLean } from "./detail.ts";
 import {
+	pagePlaying,
 	pageStarting,
 	startFirstHere,
 	stageCourt,
@@ -1017,6 +1018,14 @@ const CourtHere = ({
 			onShowableRef.current?.();
 		}
 	}, [showable, pictureUp]);
+	// Its picture playing - up, not paused or held: on a phone, nothing for
+	// later staged beside it meanwhile (see stageCourt.ts pagePlaying).
+	useEffect(() => {
+		if (!pictureUp || paused || held) {
+			return;
+		}
+		return pagePlaying();
+	}, [pictureUp, paused, held]);
 	// (The log's part last copied, and whether it went; how many parts have
 	// a button - see runLog.ts logParts.)
 	const [copied, setCopied] = useState<

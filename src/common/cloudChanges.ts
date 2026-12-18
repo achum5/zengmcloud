@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1537,
+		date: "2026-12-18",
+		text: "Nightly Recap on phones: the plays no longer stutter and freeze. The next games' clips used to be made while a game's plays were showing, which made the picture skip; now they are made while the GAME RECAP and FINAL cards are up, and whatever 3D picture is playing on a phone has nothing else made beside it.",
+	},
+	{
 		n: 1536,
 		date: "2026-12-18",
 		text: "3D games: a shooter who catches the ball facing away from the basket now turns to face it as the pass comes, and is square to the rim before he goes down into the shot, the way NBA shooters are. He no longer spins around in the middle of the jump shot with his feet still pointed at the passer, and his feet step around and set square under him.",

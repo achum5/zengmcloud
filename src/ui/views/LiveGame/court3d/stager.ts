@@ -539,6 +539,12 @@ export type StagingMemory = {
 	// Whether a page's own start is under way: nothing begun at all till it
 	// is over (gone through again then: see the pool's `again`).
 	starting?: () => boolean;
+	// Whether a 3D picture is playing on the page (a phone's: see
+	// stageCourt.ts pagePlaying): nothing for later staged beside it - not
+	// begun, and one under way put off (see makeStagerPool's PUT OFF).
+	playing?: () => boolean;
+	// (Told each time one under way is put off for it.)
+	putOff?: () => void;
 };
 export type PoolStager<I, T> = Stager<I, T> & {
 	(
@@ -571,6 +577,12 @@ export const makeStagerPool = <I, T>(
 		// The worker it went to, and what that one handed back.
 		on?: number;
 		inner?: Promise<T>;
+		// Staged, and the worker on to what comes after it (see `later`).
+		in?: true;
+		// Put off (see PUT OFF): its worker put down, it back in the queue.
+		off?: true;
+		// (Let go of by whoever asked meanwhile: not put back.)
+		dropped?: true;
 	};
 	const subs: Stager<I, T>[] = [makeStager(opts)];
 	const busy: (Entry | undefined)[] = [];
@@ -601,6 +613,33 @@ export const makeStagerPool = <I, T>(
 	const most = () => (one || subs[0]!.onPage() ? 1 : Math.max(1, size()));
 	// (Held for the memory: gone through again once it eases.)
 	let heldFor = false;
+	// PUT OFF WHILE A PICTURE PLAYS (a phone's - see StagingMemory's
+	// `playing`): a game staged for later (rank above 0) that is under way
+	// as the picture comes on is let go of - its worker put down, what it
+	// holds with it - and goes back in the queue, staged from the start at
+	// the next still moment (a card, a pause). A worker staging beside a
+	// phone's picture is hundreds of megabytes the browser counts against
+	// the page - every clean-up of the page's memory then a full one, the
+	// picture frozen half a second at a time (Alex's iPhone, 2026-12-18: a
+	// recap's plays at 10-18 new frames a second, the next game's clip
+	// staging all through them) - and the phone can't be told to pause it
+	// part way. (Not once it is in, its strides being worked out: a moment.)
+	const putOff = () => {
+		for (const b of busy) {
+			if (
+				b &&
+				!b.in &&
+				!b.off &&
+				(b.rank?.() ?? 0) > 0 &&
+				b.on !== undefined &&
+				b.inner
+			) {
+				b.off = true;
+				memory?.putOff?.();
+				subs[b.on]!.abandon(b.inner);
+			}
+		}
+	};
 	const pump = () => {
 		const short = memory?.short() ?? false;
 		// WHAT IS WANTED NOW, STAGED BY ITSELF where asked (a phone's: see
@@ -613,6 +652,10 @@ export const makeStagerPool = <I, T>(
 		const alone = memory?.nowAlone?.() ?? false;
 		if (memory?.starting?.()) {
 			return;
+		}
+		const playing = memory?.playing?.() ?? false;
+		if (playing) {
+			putOff();
 		}
 		while (queue.length > 0) {
 			const nowOn =
@@ -634,6 +677,8 @@ export const makeStagerPool = <I, T>(
 					const rank = queue[q]!.rank?.() ?? 0;
 					if (short && rank > 0) {
 						held = true;
+					} else if (playing && rank > 0) {
+						// (Begun once nothing plays: see `again`.)
 					} else if (nowOn && rank > 0) {
 						// (Begun once it is staged: see free.)
 					} else if (at < 0 || rank < (queue[at]!.rank?.() ?? 0)) {
@@ -693,16 +738,36 @@ export const makeStagerPool = <I, T>(
 			};
 			const inner = subs[i]!(entry.input, (more) => {
 				free();
-				entry.after?.(more);
+				if (!entry.off) {
+					entry.after?.(more);
+				}
 			});
 			entry.inner = inner;
-			inner.then(entry.resolve, (error: Error) => {
-				if (String(error).includes("worker died") && others > 0 && !one) {
-					one = true;
-					lost?.(others + 1);
-				}
-				entry.reject(error);
-			});
+			inner.then(
+				(tl) => {
+					entry.in = true;
+					entry.resolve(tl);
+				},
+				(error: Error) => {
+					// (Put off: back in the queue, as it was asked for.)
+					if (entry.off) {
+						entry.off = undefined;
+						entry.on = undefined;
+						entry.inner = undefined;
+						if (!entry.dropped) {
+							queue.push(entry);
+							pumpSoon(false);
+							return;
+						}
+						entry.after?.(undefined);
+					}
+					if (String(error).includes("worker died") && others > 0 && !one) {
+						one = true;
+						lost?.(others + 1);
+					}
+					entry.reject(error);
+				},
+			);
 		}
 	};
 	const stage = ((
@@ -746,6 +811,7 @@ export const makeStagerPool = <I, T>(
 			entry.after?.(undefined);
 			return;
 		}
+		entry.dropped = true;
 		if (entry.on !== undefined && entry.inner) {
 			subs[entry.on]!.abandon(entry.inner);
 		}

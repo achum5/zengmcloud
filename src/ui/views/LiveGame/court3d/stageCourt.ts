@@ -97,6 +97,12 @@ const staged = makeStagerPool<StageInput, Staged>(
 		},
 		nowAlone: () => stagersHere() <= 2,
 		starting: () => startingNow.size > 0,
+		playing: () => playingNow.size > 0,
+		putOff: () => {
+			logLine(
+				"staging: a game staged for later put off while the picture plays",
+			);
+		},
 		held: (n) => {
 			logLine(`staging: ${n} staged for later held, memory short`);
 		},
@@ -163,6 +169,26 @@ export const pageStarting = (): (() => void) => {
 	startingNow.add(k);
 	return () => {
 		if (startingNow.delete(k)) {
+			staged.again();
+		}
+	};
+};
+// NOTHING FOR LATER STAGED BESIDE A PLAYING PICTURE, on a phone: a recap's
+// next games, a game staged ahead - begun, and gone on with, only while no
+// 3D picture plays (its cards, its open, paused), what was under way as one
+// came on put off (see makeStagerPool's PUT OFF). The game on the screen's
+// own staging goes on as ever. Said by each page as its picture plays (up
+// out of black, not paused); the call that comes back, once it stops.
+const playingNow = new Set<object>();
+export const pagePlaying = (): (() => void) => {
+	if (!startFirstHere()) {
+		return () => {};
+	}
+	const k = {};
+	playingNow.add(k);
+	staged.again();
+	return () => {
+		if (playingNow.delete(k)) {
 			staged.again();
 		}
 	};
