@@ -669,8 +669,11 @@ export type BallSeg = (
 			// (see ballAway in stepper.ts), not going anywhere himself.
 			away?: true;
 			// In his hands, the ball live: set on his pivot foot from then
-			// till it leaves them (see noCarry.ts).
+			// till it leaves them (see noCarry.ts) - or from when his feet
+			// have come down this many times since he had it (his gather
+			// steps), if that is sooner.
 			set?: number;
+			steps?: number;
 	  }
 	| {
 			kind: "fly";

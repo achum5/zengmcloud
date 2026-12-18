@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1533,
+		date: "2026-12-18",
+		text: "3D games: the player with the ball moves his feet, hands and the ball together. Far fewer walks with the ball (about 1 hold in 90 instead of 1 in 20), the ball is held in close to the body the way NBA players hold it instead of out at arm's length, and catching, picking up the dribble and passing no longer snap the arms. Dribbles are picked up at the top of the bounce, and a player backing up with the ball keeps his hand on it.",
+	},
+	{
 		n: 1532,
 		date: "2026-12-18",
 		text: "3D games: arms move more smoothly around other players. A hand that would go into another player is drawn in as he comes up to him, eased over a few frames, instead of being snapped out of him a frame at a time, and an arm reaching out straight slows as it straightens instead of stopping dead. About a fifth fewer arm and elbow snaps.",

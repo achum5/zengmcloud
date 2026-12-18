@@ -158,6 +158,7 @@ import {
 	type FootPlanner,
 	type FootStep,
 	footPlanner,
+	type HeldSpan,
 	SLIDE_OFF,
 	SLIDE_UNDER,
 } from "./possession/footsteps.ts";
@@ -293,6 +294,9 @@ export type PlayerState = {
 	// not snap to it. And just after he let it go - a shot, a pass - how
 	// much they are still where it was: they come off it, not snap away.
 	grip?: number;
+	// (Picked up - off his dribble, off the floor - his arms as they were on
+	// it then: where his hands close on it from - see gripped.)
+	gripArms?: GripArms;
 	// How far through a bounce of his dribble (0 the ball in his hand at the
 	// top), when he is dribbling: his hand rides it - this one.
 	dribble?: number;
@@ -4309,6 +4313,7 @@ type Doing = {
 	reach?: number;
 	holding: boolean;
 	grip?: number;
+	gripArms?: GripArms;
 	dribble?: number;
 	dribbleHand?: Hand;
 	dribbleFrom?: Hand;
@@ -5621,8 +5626,33 @@ const calmAt = (
 	);
 	return alone * slow * (CALM_ANYWHERE + (1 - CALM_ANYWHERE) * out);
 };
-// How long his hands take to close on the ball once it is his.
+// How long his hands take to close on a pass coming to him, as it gets
+// there.
 const GRIP_MS = 110;
+// (And on the ball picked up - off his dribble, off the floor, out of a
+// move: brought across from his side into both hands over about a fifth of
+// a second, as a man gathers it, not snapped there in three frames - at
+// GRIP_MS his hands went a foot and more a tenth of a second, the arms'
+// sharpest jolt after a pass.)
+const GATHER_MS = 200;
+// (Never past when it goes, though: picked up and passed on in a tenth and
+// a half, his hands on it by then - over the time he has, no quicker than
+// GRIP_MS.)
+const gatherMs = (tl: CourtTimeline, k: number): number => {
+	const first = tl.ball[k]!;
+	if (first.kind !== "hold") {
+		return GATHER_MS;
+	}
+	let j = k + 1;
+	for (; j < tl.ball.length; j++) {
+		const x = tl.ball[j]!;
+		if (x.kind !== "hold" || x.pid !== first.pid || x.style !== "hold") {
+			break;
+		}
+	}
+	const goes = tl.ball[j]?.t0 ?? Infinity;
+	return Math.min(GATHER_MS, Math.max(GRIP_MS, goes - first.t0));
+};
 const GRIP_FLOOR_MS = 50;
 // TAKEN INTO HIS HANDS - up off his dribble, off the floor, out of a move -
 // the ball comes from where it was into where he holds it as his hands close
@@ -5652,7 +5682,7 @@ const takenOver = (
 			: (prev?.kind === "hold" && prev.pid === seg.pid) ||
 				  prev?.kind === "bounce" ||
 				  prev?.kind === "path"
-				? GRIP_MS
+				? gatherMs(tl, k)
 				: undefined;
 	return ms === undefined ? undefined : { k, until: tl.ball[k]!.t0 + ms };
 };
@@ -5661,6 +5691,85 @@ const GRABS = new Set<AnimName>(["poke", "reach"]);
 const ballIsHis = (tl: CourtTimeline, pid: number, t: number): boolean => {
 	const seg = ballSegAt(tl, t);
 	return seg?.kind === "hold" && seg.pid === pid;
+};
+// (When the ball came into his hands - held on straight from the hold at
+// `bi` back - and the ball's move before that, at `k`.)
+const heldSince = (
+	tl: CourtTimeline,
+	pid: number,
+	bi: number,
+): { since: number; k: number } => {
+	let since = tl.ball[bi]!.t0;
+	let k = bi - 1;
+	for (; k >= 0; k--) {
+		const x = tl.ball[k]!;
+		if (x.kind !== "hold" || x.pid !== pid || x.style !== "hold") {
+			break;
+		}
+		since = x.t0;
+	}
+	return { since, k };
+};
+// HIS HANDS CLOSE ON IT FROM WHERE THEY WERE ON IT. Picked up - off his
+// dribble, off the floor - his arms go from how he had them as he took it
+// (the hand on top of the bounce, down at it on the floor) to how he holds
+// it, the ball with them: not from wherever the move he is in now would
+// swing them (his run's arm, away off the ball), the ball going on in
+// between them, out of both hands for the fifth of a second it takes.
+type GripArms = Pick<
+	Pose,
+	| "shN"
+	| "elN"
+	| "abN"
+	| "wrN"
+	| "elbowN"
+	| "shF"
+	| "elF"
+	| "abF"
+	| "wrF"
+	| "elbowF"
+>;
+// (Worked out once a pick-up, and not from inside another's: how he was
+// then is how the moves before it had him, which ease from the ones before
+// them - and a pick-up there would ask after the one before it, and so on
+// back.)
+const gripArmsKept = new WeakMap<CourtTimeline, Map<string, GripArms>>();
+let gripArmsIn = false;
+const gripArmsAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): GripArms | undefined => {
+	let kept = gripArmsKept.get(tl);
+	if (!kept) {
+		kept = new Map();
+		gripArmsKept.set(tl, kept);
+	}
+	const key = `${pid}:${t}`;
+	const had = kept.get(key);
+	if (had || gripArmsIn) {
+		return had;
+	}
+	gripArmsIn = true;
+	try {
+		const q = poseOf(evalPlayer(tl, pid, t));
+		const arms: GripArms = {
+			shN: q.shN,
+			elN: q.elN,
+			abN: q.abN,
+			wrN: q.wrN,
+			elbowN: q.elbowN,
+			shF: q.shF,
+			elF: q.elF,
+			abF: q.abF,
+			wrF: q.wrF,
+			elbowF: q.elbowF,
+		};
+		kept.set(key, arms);
+		return arms;
+	} finally {
+		gripArmsIn = false;
+	}
 };
 // How far his hands have closed on the ball at t (1 all the way), held
 // since it came to him (the hold at `bi`, and any before it straight on).
@@ -5672,20 +5781,12 @@ const closedOn = (
 	bi: number,
 	t: number,
 ): number => {
-	let since = tl.ball[bi]!.t0;
-	let k = bi - 1;
-	for (; k >= 0; k--) {
-		const x = tl.ball[k]!;
-		if (x.kind !== "hold" || x.pid !== pid || x.style !== "hold") {
-			break;
-		}
-		since = x.t0;
-	}
+	const { since, k } = heldSince(tl, pid, bi);
 	const was = tl.ball[k];
 	if (was?.kind === "fly" && "pid" in was.to && was.to.pid === pid) {
 		return 1;
 	}
-	const off = was?.kind === "rest" ? GRIP_FLOOR_MS : GRIP_MS;
+	const off = was?.kind === "rest" ? GRIP_FLOOR_MS : gatherMs(tl, k + 1);
 	return smooth01((t - since) / off);
 };
 // WHAT HE IS DOING AT A MOMENT, WORKED OUT ONCE. Easing from one move into
@@ -5992,9 +6093,13 @@ const doingNow = (
 	const easy = bouncing ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
 	// Since it came into his hands - or went out of them.
 	let grip: number | undefined;
+	let gripArms: GripArms | undefined;
 	if (has?.style === "hold") {
 		const g = closedOn(tl, pid, bi, t);
 		grip = g < 1 ? g : undefined;
+		if (grip !== undefined) {
+			gripArms = gripArmsAt(tl, pid, heldSince(tl, pid, bi).since - BEFORE);
+		}
 	} else if (
 		seg?.kind === "fly" &&
 		"pid" in seg.to &&
@@ -6070,6 +6175,9 @@ const doingNow = (
 		has?.style === "hold" && !(t < (takenOver(tl, bi)?.until ?? -Infinity));
 	if (grip !== undefined) {
 		d.grip = grip;
+	}
+	if (gripArms) {
+		d.gripArms = gripArms;
 	}
 	d.dribble = beat?.ph;
 	d.dribbleHand = beat?.hand;
@@ -8603,22 +8711,30 @@ const pivotHolds = (
 	pid: number,
 	from: number,
 	to: number,
-): [number, number][] => {
+): HeldSpan[] => {
 	const ball = tl.ball;
-	const out: [number, number][] = [];
+	const out: HeldSpan[] = [];
 	for (let j = Math.max(0, lastT0(ball, from)); j < ball.length - 1; j++) {
 		const s = ball[j]!;
 		if (s.t0 > to) {
 			break;
 		}
-		if (s.kind === "hold" && s.pid === pid && s.set !== undefined) {
+		if (
+			s.kind === "hold" &&
+			s.pid === pid &&
+			(s.set !== undefined || s.steps !== undefined)
+		) {
 			const n = ball[j + 1]!;
 			const t1 =
 				n.kind === "hold" && n.pid === pid && n.style !== "hold"
 					? n.t0 + (PIVOT_LET_GO * 1000) / rateOf(n)
 					: n.t0;
 			if (t1 > from) {
-				out.push([s.set, t1]);
+				out.push(
+					s.steps === undefined
+						? [s.set!, t1]
+						: [s.set ?? Infinity, t1, s.t0, s.steps],
+				);
 			}
 		}
 	}
@@ -11793,7 +11909,9 @@ const blendPose = (
 		PUSH_STEPS.has(f.anim) && f.way !== undefined
 			? liftedStep(slanted(own0, f.way), f.way, f.phase)
 			: own0;
-	const own = style ? styledStance(own1, f.anim, style) : own1;
+	const own = style
+		? styledStance(own1, f.anim, style, f.dribble !== undefined || !!f.held)
+		: own1;
 	const g = f.from;
 	if (!g || (g.w <= 0 && (g.arms ?? 0) <= 0)) {
 		return own;
@@ -13200,6 +13318,7 @@ const poseFor = (st: PlayerState): Pose => {
 			: q0,
 		st.anim,
 		style,
+		st.dribble !== undefined || st.holding === true || st.grip !== undefined,
 	);
 	const f = st.from;
 	const qc = st.catching ? caughtArms(q, st.catching) : q;
@@ -13699,7 +13818,11 @@ export const gripped = (
 	if (g === undefined || g >= 1) {
 		return held;
 	}
-	const free = onRim(skeleton(body, q), st, body);
+	const free = onRim(
+		skeleton(body, st.gripArms ? { ...q, ...st.gripArms } : q),
+		st,
+		body,
+	);
 	return {
 		...held,
 		armR: mixLimb(free.armR, held.armR, g),
@@ -15438,6 +15561,36 @@ const ballOn = (
 				const start =
 					before.kind === "hold" ? carriedRound(was, then, st) : was;
 				const e = smooth01((t - first.t0) / (over.until - first.t0));
+				// Up off his dribble, it comes in WITH HIS HANDS: on the hand
+				// that had it at first, both by the time they have it - where
+				// they are as they are drawn closing on it (see gripped), not
+				// along a line of its own while his arms swing round to it, out
+				// of both hands on the way.
+				const hand = before.kind === "hold" ? then.dribbleHand : undefined;
+				if (hand) {
+					const on = (x: PlayerState, sk: Skeleton, w: number): Pt3 => {
+						const b = withBody(x, body);
+						const r = bodyPoint(b, sk.armR.end);
+						const l = bodyPoint(b, sk.armL.end);
+						const h = hand === "R" ? r : l;
+						return {
+							x: h.x + ((r.x + l.x) / 2 - h.x) * w,
+							y: h.y + ((r.y + l.y) / 2 - h.y) * w,
+							z: h.z + ((r.z + l.z) / 2 - h.z) * w,
+						};
+					};
+					const a0 = on(then, armsDrawn(withBody(then, body), body), 0);
+					const a0c = carriedRound(a0, then, st);
+					const sw = withBody(st, body);
+					const a1 = on(st, holdOf(sw, body, poseOf(sw)).sk, 1);
+					const now = on(st, armsDrawn(sw, body), e);
+					return {
+						x: now.x + (start.x - a0c.x) * (1 - e) + (held.x - a1.x) * e,
+						y: now.y + (start.y - a0c.y) * (1 - e) + (held.y - a1.y) * e,
+						z: now.z + (was.z - a0.z) * (1 - e) + (held.z - a1.z) * e,
+						holder: seg.pid,
+					};
+				}
 				return {
 					x: start.x + (held.x - start.x) * e,
 					y: start.y + (held.y - start.y) * e,

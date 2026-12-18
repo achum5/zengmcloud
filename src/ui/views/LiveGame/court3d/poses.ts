@@ -809,8 +809,29 @@ const P = {
 		wide: 0.62,
 	}),
 	// The ball in both hands, live: knees bent and weight forward, ready
-	// to go with it - not stood up straight.
+	// to go with it - not stood up straight. In close: his elbows in by his
+	// ribs, a touch back, the forearms coming up so the ball's held in to
+	// his belly. (NBA tracking, stood holds, SportVU: the ball 0.96 ft from
+	// where he stands, the middle of them, its middle 4.3 ft up - ours held
+	// it out at arm's length, 1.8 ft out in front of him.)
 	hold: pose({
+		hipN: -4,
+		kneeN: 40,
+		hipF: 22,
+		kneeF: 42,
+		shN: -6,
+		elN: 132,
+		shF: -10,
+		elF: 136,
+		lean: 14,
+		wide: 0.3,
+	}),
+	// Just caught: the ball still out in front of his chest, giving with it
+	// on its way in to where he holds it - as a catch ends, and the move
+	// after it takes the ball the rest of the way in (see blendInto in
+	// evaluate.ts), not his arms dropped from up out in front to in by his
+	// ribs in the tenth of a second the catch has after the ball gets there.
+	gathered: pose({
 		hipN: -4,
 		kneeN: 40,
 		hipF: 22,
@@ -9224,7 +9245,6 @@ export const ANIMS = {
 		n: 6,
 		keys: [
 			[0, P.hold],
-			[0.22, P.passWind],
 			[0.42, P.passOut],
 			[0.7, P.passThrough],
 			[1, P.ready],
@@ -9235,7 +9255,6 @@ export const ANIMS = {
 		n: 6,
 		keys: [
 			[0, P.hold],
-			[0.22, P.passWind],
 			[0.42, P.passBounceOut],
 			[0.72, P.passBounceOn],
 			[1, P.ready],
@@ -9250,7 +9269,6 @@ export const ANIMS = {
 		n: 8,
 		keys: [
 			[0, P.hold],
-			[0.22, P.passWind],
 			[0.42, pose({ ...P.passOut, wrN: -28, wrF: -28 })],
 			[0.7, pose({ ...P.passThrough, wrN: -38, wrF: -38 })],
 			[
@@ -9273,7 +9291,6 @@ export const ANIMS = {
 		n: 8,
 		keys: [
 			[0, P.hold],
-			[0.22, P.passWind],
 			[0.42, pose({ ...P.passBounceOut, wrN: -30, wrF: -30 })],
 			[0.72, pose({ ...P.passBounceOn, wrN: -40, wrF: -40 })],
 			[1, P.ready],
@@ -9822,7 +9839,7 @@ export const ANIMS = {
 		keys: [
 			[0, P.catch],
 			[0.45, pose({ ...P.catch, shN: 86, elN: 38, shF: 80, elF: 42 })],
-			[1, P.hold],
+			[1, P.gathered],
 		],
 	},
 	// The same, taken up high or down low where the pass comes (see
@@ -9835,7 +9852,7 @@ export const ANIMS = {
 		keys: [
 			[0, P.catchHigh],
 			[0.45, pose({ ...P.catchHigh, shN: 144, elN: 26, shF: 140, elF: 30 })],
-			[1, P.hold],
+			[1, P.gathered],
 		],
 	},
 	catchLow: {
@@ -9843,7 +9860,7 @@ export const ANIMS = {
 		n: 3,
 		keys: [
 			[0, P.catchLow],
-			[1, P.hold],
+			[1, P.gathered],
 		],
 	},
 	// Going up and coming down with it: pulled in and chinned once he lands.
@@ -18028,13 +18045,21 @@ const CLOSE_TWO = {
 // (his lead hand, at his hip), the other up in front of him at about his
 // shoulder, in the way of a pass; those who carry both out at their chest
 // on the ball (see GUARD_HANDS) slide with both down and out at their
-// hips. A little of the slide's own working of them kept.)
+// hips. A little of the slide's own working of them kept. Not a man with
+// the ball, backing up or sliding with it: his hands are on it - on his
+// dribble, holding it - not a defender's, the dribble hand thrown back and
+// down by his hip, the ball left bouncing a foot under it.)
 const SLIDES = new Set<AnimName>(["shuffle", "slide", "back"]);
 const SLIDE_LOW = { sh: 25, el: 35, ab: 26, wr: 10 };
 const SLIDE_UP = { sh: 76, el: 32, ab: 14, wr: 4 };
 const SLIDE_BOTH = { sh: 32, el: 38, ab: 30, wr: 10 };
-const slideHandsOwn = (q: Pose, anim: AnimName, s: RunStyle): Pose => {
-	if (s.depth === undefined || !SLIDES.has(anim)) {
+const slideHandsOwn = (
+	q: Pose,
+	anim: AnimName,
+	s: RunStyle,
+	onBall: boolean,
+): Pose => {
+	if (onBall || s.depth === undefined || !SLIDES.has(anim)) {
 		return q;
 	}
 	const both = s.hands < GUARD_HANDS;
@@ -18052,9 +18077,15 @@ const slideHandsOwn = (q: Pose, anim: AnimName, s: RunStyle): Pose => {
 		wrF: F.wr,
 	};
 };
-export const styledStance = (q0: Pose, anim: AnimName, s: RunStyle): Pose => {
+export const styledStance = (
+	q0: Pose,
+	anim: AnimName,
+	s: RunStyle,
+	// (The ball his - on his dribble, in his hands.)
+	onBall = false,
+): Pose => {
 	const q1 = readyOwn(
-		guardHandsOwn(slideHandsOwn(q0, anim, s), anim, s),
+		guardHandsOwn(slideHandsOwn(q0, anim, s, onBall), anim, s),
 		anim,
 		s,
 	);

@@ -16,6 +16,7 @@
 # (the scorecard), <out>/worst.json (the worst moments of each kind, for
 # bodyPics.test.ts to draw) and <out>/moments.tsv (every flagged moment).
 import argparse
+import re
 import glob
 import json
 import math
@@ -232,6 +233,40 @@ def holds_of(R):
     return out
 
 
+# A whistle, or the ball through the net: dead till it is put back in play
+# (see noCarry.ts) - the first throw, or a dribble begun, after it. Walking
+# with a dead ball (the inbounder taking it out) is no travel.
+DEAD = re.compile(r"^(pf|ft|missFt|sub|timeout|endOfPeriod|outOfBounds|tov|gameOver|fg[A-Z]|tp$)")
+
+
+def dead_from(R):
+    """For each 30 Hz frame, whether the ball is dead (a whistle or a make
+    before it, not yet put back in play)."""
+    M = R["M"]
+    n = len(R["t"])
+    ms = R["t"] * 1000
+    segs = [s for s in M.get("ball", []) if s.get("t0") is not None]
+    restarts = []
+    for j in range(1, len(segs)):
+        s, p = segs[j], segs[j - 1]
+        if (s["k"] == "fly" and s.get("from") is not None) or (
+            s["k"] == "hold" and s.get("style") != "hold" and not (p["k"] == "hold" and p.get("pid") == s.get("pid") and p.get("style") != "hold")
+        ):
+            restarts.append(s["t0"])
+    restarts = np.array(sorted(restarts))
+    dead = np.zeros(n, bool)
+    beats = M.get("beats", [])
+    for i, b in enumerate(beats):
+        if not DEAD.match(b["type"]):
+            continue
+        a = b["at"]
+        nxt = beats[i + 1]["at"] if i + 1 < len(beats) else np.inf
+        k = np.searchsorted(restarts, a, side="right")
+        live = min(restarts[k] if k < len(restarts) else np.inf, nxt)
+        dead |= (ms >= a) & (ms < live)
+    return dead
+
+
 def travels(R, men, fl):
     """Steps with the ball as drawn: after what the rule gives him (caught
     on the move or off his dribble: two steps; caught stood: none, or the
@@ -239,9 +274,10 @@ def travels(R, men, fl):
     somewhere new - both feet down somewhere new is a travel."""
     rows = []
     step = R["M"]["step"] / 1000
+    dead = dead_from(R)
     for (pid, a, b, start, end) in holds_of(R):
         m = men.get(pid)
-        if m is None or not m.on[a : b + 1].all():
+        if m is None or not m.on[a : b + 1].all() or dead[a]:
             continue
         # (an inbounder - picking it up out of the net and taking it out of
         # bounds, the clock running after a make, is no travel - or the man

@@ -121,7 +121,7 @@ describe("no walking with it", () => {
 		const tl = timeline([still, mate], structuredClone(ball));
 		noCarry(tl);
 		assert.deepStrictEqual(tl.ball, [
-			{ ...ball[0]!, set: 2000 },
+			{ ...ball[0]!, steps: 1, set: 2000 },
 			...ball.slice(1),
 		]);
 	});
@@ -151,6 +151,44 @@ describe("no walking with it", () => {
 		assert.isAtLeast(down!.t0, 2150);
 		// (Set on his pivot foot from the catch till then.)
 		assert.strictEqual((tl.ball[0] as { set?: number }).set, 2000);
+	});
+
+	// Off his own dribble he takes it into his hands at the top of a bounce,
+	// not halfway down to the floor: at the top before, or the one after if
+	// it was nearly back up.
+	test("picked up on the beat", () => {
+		for (const [up, at] of [
+			[2200, 2000],
+			[2400, 2500],
+		] as const) {
+			const han = track(1, 0, [[0, 1, { x: 60, y: 25 }, { x: 60, y: 25 }]]);
+			const mate = track(2, 0, [[0, 1, { x: 80, y: 20 }, { x: 80, y: 20 }]]);
+			const tl = timeline(
+				[han, mate],
+				[
+					{
+						kind: "hold",
+						t0: 1000,
+						pid: 1,
+						style: "dribble",
+						hand: "R",
+						rate: 2,
+					},
+					{ kind: "hold", t0: up, pid: 1, style: "hold" },
+					{
+						kind: "fly",
+						t0: 3500,
+						t1: 4000,
+						from: { pid: 1 },
+						to: { pid: 2 },
+					} as BallSeg,
+					{ kind: "hold", t0: 4000, pid: 2, style: "hold" },
+				],
+			);
+			noCarry(tl);
+			const [h] = holds(tl, 1);
+			assert.strictEqual(h?.[0], at, `${up}`);
+		}
 	});
 
 	// Off his own dribble he picks it up no sooner than two steps out from

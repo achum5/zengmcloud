@@ -41,6 +41,19 @@ export type FootStep = {
 // back (giving ground facing up), across (sliding in his stance).
 export type StepMode = "stand" | "walk" | "run" | "back" | "slide";
 
+// The ball in his hands, live (see StepIn.held): set on his pivot foot from
+// `set` till it leaves them at `to` - or, had from `from`, from when his
+// feet have come down `steps` times since (his gather), if that is sooner.
+// Fewer than GATHER_LANDS: caught not going anywhere, only a foot he had up
+// as it came is his to put down - had on both, he is set as he has it.
+// (Going somewhere with it: his two gather steps, the steps that come down
+// after he has it.)
+export const GATHER_LANDS = 2;
+
+export type HeldSpan =
+	| readonly [set: number, to: number]
+	| readonly [set: number, to: number, from: number, steps: number];
+
 export type StepIn = {
 	// Over this stretch (ms), his legs are his own to step.
 	from: number;
@@ -72,7 +85,7 @@ export type StepIn = {
 	// When he is set with the ball in his hands, as the travel rule has him
 	// (ms: from then till it leaves them - thrown, handed on, pushed down on
 	// his dribble): his pivot foot stays put through each (see PIVOT_STRIDE).
-	held?: readonly (readonly [number, number])[];
+	held?: readonly HeldSpan[];
 	// Up off both feet as it ends (a jump shot): set on them for it.
 	up?: boolean;
 	// And when he starts down into that jump (ms) - his dip, on both feet:
@@ -667,24 +680,49 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	};
 	const steps: FootStep[] = [];
 	const feet: [FootStep[], FootStep[]] = [[], []];
+	// HIS PIVOT FOOT (see PIVOT_STRIDE): each time the ball is in his hands,
+	// and whether he went off it after all. Set on it when the rule has him
+	// set - stood with it - or once his gather steps are down, whichever is
+	// first: each step that comes down after he has it is counted, and the
+	// one that uses up his gather sets him (not stepped on and on while his
+	// hips come to rest, the steps counted by his hips' pace a step or two
+	// short of what his feet were drawn doing).
+	const held = x.held ?? [];
+	const broke = held.map(() => false);
+	const setAt = held.map((h) =>
+		h.length === 4 && h[3] <= 0 ? Math.min(h[0], h[2]) : h[0],
+	);
+	const lands = held.map(() => 0);
+	const heldAt = (t: number): number => {
+		for (let k = 0; k < held.length; k++) {
+			if (t >= setAt[k]! && t < held[k]![1]) {
+				return k;
+			}
+		}
+		return -1;
+	};
 	// Each foot's last time down (its step in `steps`).
 	const last: [number, number] = [-1, -1];
 	const put = (s: FootStep) => {
 		steps.push(s);
 		feet[s.foot].push(s);
 		last[s.foot] = steps.length - 1;
-	};
-	// HIS PIVOT FOOT (see PIVOT_STRIDE): each time the ball is in his hands,
-	// and whether he went off it after all.
-	const held = x.held ?? [];
-	const broke = held.map(() => false);
-	const heldAt = (t: number): number => {
 		for (let k = 0; k < held.length; k++) {
-			if (t >= held[k]![0] && t < held[k]![1]) {
-				return k;
+			const h = held[k]!;
+			if (h.length === 4 && s.t0 > h[2] && s.t0 < setAt[k]! && s.t0 < h[1]) {
+				// (Not going anywhere with it, a foot lifted since he has it:
+				// he had it on both - set from then.)
+				const was = feet[s.foot].at(-2);
+				if (h[3] < GATHER_LANDS && was !== undefined && was.t1 > h[2]) {
+					setAt[k] = Math.min(h[0], h[2]);
+					continue;
+				}
+				lands[k] = lands[k]! + 1;
+				if (lands[k]! >= h[3]) {
+					setAt[k] = s.t0;
+				}
 			}
 		}
-		return -1;
 	};
 	// (A foot's time down over t - or the first after it, by u.)
 	const downOver = (f: 0 | 1, t: number, u: number): FootStep | undefined => {
@@ -708,7 +746,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		if (k < 0 || broke[k]) {
 			return undefined;
 		}
-		const h0 = held[k]![0];
+		const h0 = setAt[k]!;
 		const R0 = downOver(0, h0, t);
 		const L0 = downOver(1, h0, t);
 		const rDown = R0 !== undefined && R0.t0 <= h0;
