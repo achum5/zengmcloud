@@ -525,7 +525,8 @@ type Props = {
 	// after another, as they happened in it - `until` one past the last's
 	// last line.
 	picks?: RecapPick[];
-	// Staged far enough to show (a clip, through its first play): told once.
+	// Staged far enough to show (a clip, through its first play), its
+	// picture up out of black: told once.
 	onShowable?: () => void;
 	// In a box of its own (a dialog's): no room left under the picture.
 	flush?: boolean;
@@ -1004,13 +1005,18 @@ const CourtHere = ({
 					: "key plays off",
 		);
 	}, [keyOn, keyMinutes, condensed]);
+	// Its picture up out of black (its first frames made ready under it -
+	// see courtFrames.ts warming): a clip is showable only then, or what
+	// stands in for it till then (a recap's GAME RECAP card, a play's
+	// place) would come off a black picture.
+	const [pictureUp, setPictureUp] = useState(false);
 	const onShowableRef = useRef(onShowable);
 	onShowableRef.current = onShowable;
 	useEffect(() => {
-		if (showable) {
+		if (showable && pictureUp) {
 			onShowableRef.current?.();
 		}
-	}, [showable]);
+	}, [showable, pictureUp]);
 	// (The log's part last copied, and whether it went; how many parts have
 	// a button - see runLog.ts logParts.)
 	const [copied, setCopied] = useState<
@@ -1226,6 +1232,7 @@ const CourtHere = ({
 				startOver.current();
 				stagingWantsMore();
 			}
+			setPictureUp(true);
 			onShown?.();
 		},
 		report,

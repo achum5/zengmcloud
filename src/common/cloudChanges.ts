@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1530,
+		date: "2026-12-18",
+		text: "Nightly Recap: a game's GAME RECAP card now stays up until the 3D court is actually showing, instead of coming off onto a black picture with only the score bug for a second or two (mostly on phones).",
+	},
+	{
 		n: 1529,
 		date: "2026-12-18",
 		text: "3D games and recap clips: a shooter pulling up off a run now brakes over his last two steps into his jumper, the way NBA shooters do, and goes up drifting just a little. Before, he could run through his dip at full speed and slow down in mid-air. The back foot on that last step also comes through low instead of kicking up behind him.",
