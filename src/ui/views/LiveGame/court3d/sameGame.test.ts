@@ -1,5 +1,10 @@
-import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { compileStaged, type StageInput, stopGoing } from "./director.ts";
+import { afterAll, assert, beforeAll, describe, test, vi } from "vitest";
+import {
+	compileStaged,
+	type HandOn,
+	type StageInput,
+	stopGoing,
+} from "./director.ts";
 import { setNets } from "./learned/load.ts";
 import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
@@ -334,6 +339,114 @@ describe("3D: the same game staged on every device", () => {
 			}
 			assert.isBelow(far, 0.01);
 			assert.isBelow(round, 0.01);
+		},
+		240_000,
+	);
+
+	// HANDED ON (see director.ts): a builder with no director of its own - a
+	// fresh worker, everything it loaded begun afresh too - given the one
+	// the last piece's builder handed on, goes on from where that one left
+	// off: each piece the very piece the one director staging them all, one
+	// after another, staged. Never the lines before it gone through again.
+	test.each([
+		{ possession: false, what: "the plays" },
+		{ possession: true, what: "the possession sim" },
+	])(
+		"a piece staged from the director handed on is the same piece ($what)",
+		async ({ possession }) => {
+			const seed = `handed-${possession}`;
+			const base = fakeGame(seed, 60);
+			const game = {
+				...base,
+				players: base.players.map((p, i) => ({
+					...p,
+					ratings: {
+						hgt: 20 + 13 * (i % 6),
+						spd: 50 + 7 * (i % 5),
+						jmp: 45 + 5 * (i % 7),
+						stre: 40 + 6 * (i % 6),
+						diq: 45 + 8 * (i % 4),
+						oiq: 45 + 6 * (i % 5),
+					},
+				})),
+				gid: gidOf(seed),
+				step: true,
+				possession,
+				learned: true,
+			};
+			const parts = partsOf(game.events);
+			assert.isAtLeast(parts.length, 4);
+			const end = parts.at(-1)!.to;
+			const asked = (k: number, more: Partial<StageInput>): StageInput => ({
+				...game,
+				part: parts[k]!,
+				last: parts[k]!.to === end,
+				handOn: true,
+				...more,
+			});
+			// (What the page takes off each piece as it comes in.)
+			const own = (tl: Staged) => {
+				const { handOn, goneOn, ...rest } = tl;
+				return { piece: rest, handOn, goneOn };
+			};
+			// One director, every piece.
+			const own0 = new Map<string, number>();
+			stopGoing();
+			const straight = parts.map((_, k) => own(stage(asked(k, {}), own0)));
+			assert.strictEqual(straight[0]!.goneOn, "tip");
+			assert.isTrue(straight.slice(1).every((p) => p.goneOn === "kept"));
+			assert.isTrue(straight.slice(0, -1).every((p) => p.handOn));
+			assert.isUndefined(straight.at(-1)!.handOn);
+			// Each piece on a fresh builder: its own staging's modules begun
+			// afresh, and nothing of the last but what was handed on.
+			vi.resetModules();
+			const D = await import("./director.ts");
+			const S = await import("./shotSpots.ts");
+			const ST = await import("./starts.ts");
+			const L = await import("./learned/load.ts");
+			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
+			const { parseNets: parse } = await import("./learned/nets.ts");
+			L.setNets(
+				parse(
+					buf.buffer.slice(
+						buf.byteOffset,
+						buf.byteOffset + buf.byteLength,
+					) as ArrayBuffer,
+				),
+			);
+			try {
+				let goOn: HandOn | undefined = straight[0]!.handOn;
+				for (let k = 1; k < parts.length; k++) {
+					D.stopGoing();
+					const tl = S.withSpots(
+						D.compileStaged(asked(k, { goOn: structuredClone(goOn) })),
+					);
+					ST.startsOf(tl);
+					const got = own(tl);
+					assert.strictEqual(got.goneOn, "handed", `piece ${k}`);
+					assert.strictEqual(
+						firstDiff(straight[k]!.piece, got.piece),
+						undefined,
+						`piece ${k}`,
+					);
+					goOn = got.handOn;
+				}
+				// (Handed on from another game, or from past the piece: not
+				// taken up - the game gone through from the tip.)
+				D.stopGoing();
+				const other = D.compileStaged({
+					...asked(2, {}),
+					goOn: { ...straight[1]!.handOn!, key: "another game" },
+				});
+				assert.strictEqual(other.goneOn, "tip");
+				D.stopGoing();
+				const past = D.compileStaged(asked(1, { goOn: straight[2]!.handOn }));
+				assert.strictEqual(past.goneOn, "tip");
+			} finally {
+				L.setNets(undefined);
+				D.stopGoing();
+			}
+			assert.deepEqual(Object.fromEntries(own0), {});
 		},
 		240_000,
 	);

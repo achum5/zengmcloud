@@ -9,6 +9,7 @@ import {
 } from "../../../../common/courtMarks.ts";
 import { type CourtRng, makeCourtRng } from "../courtRng.ts";
 import { fingerprintOf, markOf } from "./takeBack.ts";
+import { CannotHandOn, handOnOf, keyHash, takenUp } from "./handOn.ts";
 import { lineOf } from "./board.ts";
 import {
 	finishFrom,
@@ -22268,6 +22269,27 @@ class Director {
 		};
 	}
 
+	// ALL OF IT WRITTEN OUT, as a save point has it (see compileHere's HANDED
+	// ON) - and a director begun the same way, taking up all of that.
+	writtenOut(madeFrom: readonly unknown[]): {
+		draws: number;
+		bytes: ArrayBuffer;
+	} {
+		return { draws: this.rng.at(), bytes: handOnOf(this, SAVE_SKIP, madeFrom) };
+	}
+	takeUp(fields: Record<string, unknown>, draws: number) {
+		const own = this as unknown as Record<string, unknown>;
+		for (const k of Object.keys(own)) {
+			if (!SAVE_SKIP.has(k) && typeof own[k] !== "function" && !(k in fields)) {
+				delete own[k];
+			}
+		}
+		for (const k of Object.keys(fields)) {
+			own[k] = fields[k];
+		}
+		this.rng.to(draws);
+	}
+
 	// (For tests: the same number for the same state, all of it.)
 	fingerprint(): number {
 		return fingerprintOf(this, MARK_SKIP) ^ this.rng.at();
@@ -38480,7 +38502,7 @@ export const compileCourt = (input: CourtInput): CourtTimeline =>
 // through as for the whole game, what they put down cut back to where things
 // stand as it starts, and only its own staged on from there.
 export const compileCourtPart = (
-	input: CourtInput,
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
 	part: CourtPart,
 	last: boolean,
 ): Staged =>
@@ -38489,8 +38511,15 @@ export const compileCourtPart = (
 			withHands(input.players, () => compileHere(input, part, last)),
 		),
 	);
-// What the staging worker is asked for: the whole game, or a part of it.
-export type StageInput = CourtInput & { part?: CourtPart; last?: boolean };
+// What the staging worker is asked for: the whole game, or a part of it -
+// and, a part, the director to go on from if it has none of its own (see
+// HANDED ON), and whether to hand its own on.
+export type StageInput = CourtInput & {
+	part?: CourtPart;
+	last?: boolean;
+	goOn?: HandOn;
+	handOn?: boolean;
+};
 // (Everything worked out for its men by the beat kept while it is: see
 // beatGrid.ts.)
 export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>
@@ -38524,6 +38553,67 @@ type Going = {
 	switchedFrom: number | undefined;
 };
 let going: Going | undefined;
+// HANDED ON (see handOn.ts). The director going on lives in the worker that
+// staged the piece before - and a phone short of memory puts that worker
+// down between two pieces (see stager.ts), the next given to a fresh one:
+// which went through the game from the tip to get to its piece, every
+// piece of a game's second half following its first half again, a phone's
+// pieces 14-20 s each by the second quarter (Alex's iPhone, 12-18, Key
+// Plays held 37 s on the second quarter's first moment). So the director
+// going on is written out at the end of each piece, all of it as it
+// stands (see savePoint: all but the lines and the draws), and goes with
+// the piece; a builder with none of its own takes it up and goes on from
+// there - the very same director, the next piece the very same piece (see
+// sameGame.test.ts).
+export type HandOn = {
+	// (The game it is of: its goingKey, hashed.)
+	key: string;
+	next: number;
+	switchedFrom: number | undefined;
+	draws: number;
+	bytes: ArrayBuffer;
+};
+// (What he was made from, and holds of: not his own - see handOn.ts.)
+const madeFrom = (input: CourtInput): unknown[] => [
+	input.events,
+	input.players,
+	input.stakes ?? null,
+];
+const handOnOfGoing = (g: Going, input: CourtInput): HandOn | undefined => {
+	try {
+		return {
+			key: keyHash(g.key),
+			next: g.next,
+			switchedFrom: g.switchedFrom,
+			...g.d.writtenOut(madeFrom(input)),
+		};
+	} catch (error) {
+		if (error instanceof CannotHandOn) {
+			return undefined;
+		}
+		throw error;
+	}
+};
+// A director begun as one is (the lines, the draws) - then all else he
+// holds the one handed on's.
+const takenUpGoing = (
+	input: CourtInput,
+	key: string,
+	h: HandOn,
+	d: Director,
+): Going | undefined => {
+	let fields: Record<string, unknown>;
+	try {
+		fields = takenUp(h.bytes, madeFrom(input));
+	} catch (error) {
+		if (error instanceof CannotHandOn) {
+			return undefined;
+		}
+		throw error;
+	}
+	d.takeUp(fields, h.draws);
+	return { key, d, next: h.next, switchedFrom: h.switchedFrom };
+};
 // (A game is the same game by everything it is staged from.)
 const goingKey = (input: CourtInput): string =>
 	JSON.stringify([
@@ -38555,7 +38645,7 @@ const pieceStarts = (events: CourtInput["events"]): Set<number> => {
 	return starts;
 };
 const compileHere = (
-	input: CourtInput,
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
 	part?: CourtPart,
 	last = true,
 ): Staged => {
@@ -38588,12 +38678,27 @@ const compileHere = (
 		switchedFrom: undefined,
 	});
 	let g: Going;
+	// (How the director came to the piece: his own, kept going; handed on;
+	// or begun from the tip.)
+	let how: "kept" | "handed" | "tip" = "tip";
 	if (part) {
 		const key = goingKey(input);
 		const was = going;
 		going = undefined;
-		if (was && was.key === key && was.next <= part.from) {
+		const kept = was && was.key === key && was.next <= part.from;
+		const h = input.goOn;
+		const handed =
+			h &&
+			h.next <= part.from &&
+			h.next > (kept ? was!.next : 0) &&
+			h.key === keyHash(key);
+		const up = handed ? takenUpGoing(input, key, h, begun().d) : undefined;
+		if (up) {
+			g = up;
+			how = "handed";
+		} else if (kept) {
 			g = was;
+			how = "kept";
 		} else {
 			g = begun();
 		}
@@ -38694,6 +38799,9 @@ const compileHere = (
 				tl.opening = tl.end;
 			}
 		}
+		if (input.handOn) {
+			tl.goneOn = how;
+		}
 		if (!back) {
 			return tl;
 		}
@@ -38702,6 +38810,9 @@ const compileHere = (
 		const own = structuredClone(tl);
 		back();
 		going = g;
+		if (input.handOn) {
+			own.handOn = handOnOfGoing(g, input);
+		}
 		return own;
 	} finally {
 		setBaskets(wasSwitched);

@@ -1,6 +1,6 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import { fakeGame } from "./testGame.ts";
-import { compileStaged, type StageInput } from "./director.ts";
+import { compileStaged, type StageInput, stopGoing } from "./director.ts";
 import {
 	type CourtPart,
 	goesOn,
@@ -63,6 +63,11 @@ class StagingWorker {
 	static dieOnce = false;
 	// (This game's part from this line never answered: still at it.)
 	static stall: { gid: number; from: number } | undefined;
+	// (Each part on a fresh one, with no director of its own - as a phone
+	// short of memory has it: see stager.ts - and how each part's came to
+	// it.)
+	static fresh = false;
+	static goneOn: (string | undefined)[] = [];
 	constructor() {
 		setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
 	}
@@ -94,7 +99,11 @@ class StagingWorker {
 		// (Sent - a copy, as a worker's is - then each man's strides through
 		// it: see starts.ts.)
 		setTimeout(() => {
+			if (StagingWorker.fresh) {
+				stopGoing();
+			}
 			const tl = compileStaged(input);
+			StagingWorker.goneOn.push(tl.goneOn);
 			this.onmessage?.({
 				data: { id: msg.id, timeline: structuredClone(tl), later: true },
 			});
@@ -110,6 +119,8 @@ describe("3D: a game staged a period at a time", () => {
 	beforeEach(() => {
 		StagingWorker.asked = [];
 		StagingWorker.stall = undefined;
+		StagingWorker.fresh = false;
+		StagingWorker.goneOn = [];
 		vi.stubGlobal("Worker", StagingWorker);
 	});
 	afterEach(() => {
@@ -386,6 +397,40 @@ describe("3D: a game staged a period at a time", () => {
 		assert.deepEqual(
 			askedFor(gid),
 			partsOf(events).map((part) => part.from),
+		);
+		assert.deepEqual(
+			seen.at(-1)!.beats,
+			compileStaged({ ...input, gid }).beats,
+		);
+	}, 60_000);
+
+	// HANDED ON (see director.ts): each part's builder hands on its director
+	// at the end of it, and the next part is asked for with it - so a fresh
+	// builder, none of its own, goes on from there and never through the
+	// game from the tip. Taken off each part as it comes in.
+	test("each part asked for with the director the last handed on", async () => {
+		StagingWorker.fresh = true;
+		const gid = 26;
+		const seen: Staged[] = [];
+		await stageCourt(
+			{ ...input, gid },
+			{ more: (tl) => seen.push(tl), wants: () => ({ at: 0 }) },
+		);
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		const asked = StagingWorker.asked.filter((a) => a.gid === gid);
+		const parts = partsOf(events);
+		assert.strictEqual(asked.length, parts.length);
+		assert.isTrue(asked.every((a) => a.handOn === true));
+		assert.isUndefined(asked[0]!.goOn);
+		for (const a of asked.slice(1)) {
+			assert.strictEqual(a.goOn?.next, a.part?.from);
+		}
+		assert.deepEqual(StagingWorker.goneOn, [
+			"tip",
+			...parts.slice(1).map(() => "handed"),
+		]);
+		assert.isTrue(
+			seen.every((tl) => tl.handOn === undefined && tl.goneOn === undefined),
 		);
 		assert.deepEqual(
 			seen.at(-1)!.beats,

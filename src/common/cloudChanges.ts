@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1544,
+		date: "2026-12-18",
+		text: "3D games on phones: Key Plays and whole games no longer stop so long waiting for the next part of the game to be built. When a phone was short on memory, each new part was built by a fresh builder that first went back through the whole game from the opening tip, so parts took longer and longer as the game went on. Now each builder hands on exactly where it left off and the next one carries on from there: second-half parts build in about a third to half the time, and the game comes out exactly the same.",
+	},
+	{
 		n: 1543,
 		date: "2026-12-18",
 		text: "3D: on a quick trip up the floor, the player who brings it up and will score it himself now keeps it and goes, instead of giving it up and getting it back. On a quick basket off a pass, he passes straight to the scorer, and who brings it up follows how quick the trip is. On quick trips, the man who brings it up now shoots it himself 35% of the time (was 27%; NBA 50%) and there are fewer passes, closer to NBA play.",

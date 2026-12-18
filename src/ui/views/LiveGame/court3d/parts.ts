@@ -1,4 +1,10 @@
-import type { BallSeg, CheckIn, CourtTimeline, Track } from "./director.ts";
+import type {
+	BallSeg,
+	CheckIn,
+	CourtTimeline,
+	HandOn,
+	Track,
+} from "./director.ts";
 import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
@@ -546,6 +552,12 @@ export type Staged = CourtTimeline & {
 	spots?: ShotSpot[];
 	// Each man's real movement (see moves/stage.ts), worked out there too.
 	moves?: Moves;
+	// A piece but the last, staged off the page: its director as he stands
+	// at its end, for whoever stages the next with none of its own (see
+	// director.ts's HANDED ON) - taken off it as it comes in. And how its
+	// own director came to it, for the log.
+	handOn?: HandOn;
+	goneOn?: "kept" | "handed" | "tip";
 };
 
 // The same game staged, further on - or as far (see stageCourt.ts).

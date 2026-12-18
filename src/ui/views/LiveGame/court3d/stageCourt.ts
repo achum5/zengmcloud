@@ -1,6 +1,11 @@
 import { coarseHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
-import { compileStaged, type CourtInput, type StageInput } from "./director.ts";
+import {
+	compileStaged,
+	type CourtInput,
+	type HandOn,
+	type StageInput,
+} from "./director.ts";
 import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
 import { IDLE_PHONE_MS, makeStagerPool } from "./stager.ts";
 import { snapForCursor } from "./timeline.ts";
@@ -357,6 +362,10 @@ type Staging = {
 	// What the game so far holds, as its builder sized each part and its
 	// strides (see countStaged).
 	bytes: number;
+	// The director as he stood at the end of the last part in, for a
+	// builder with none of its own to go on from (see director.ts's HANDED
+	// ON).
+	goOn?: HandOn;
 };
 
 // THE STAGED GAME, COUNTED for the log (see held.ts): the game so far, as
@@ -575,6 +584,9 @@ const run = async (
 					sizedAs(s, had.startsBytes);
 					withStarts(tl, s);
 				}
+				if (had.goOn && !only) {
+					st.goOn = had.goOn as HandOn;
+				}
 				logLine(
 					`part ${n} (lines ${part.from}-${part.to}) read back from this device in ${((performance.now() - from) / 1000).toFixed(1)} s, ${((performance.now() - began) / 1000).toFixed(1)} s in all, ${(had.bytes / 2 ** 20).toFixed(1)} MB`,
 				);
@@ -596,8 +608,20 @@ const run = async (
 			starts = new Promise((resolve) => {
 				told = resolve;
 			});
+			// (A game's part off the page: its director handed on at its end,
+			// and - where this builder has none of its own - the last one's
+			// gone on from: see director.ts's HANDED ON.)
+			const goOn =
+				!only && st.goOn && st.goOn.next <= part.from ? st.goOn : undefined;
 			return staged(
-				{ ...full, step: stepped, part, last },
+				{
+					...full,
+					step: stepped,
+					part,
+					last,
+					...(only || onPage ? {} : { handOn: true }),
+					...(goOn ? { goOn } : {}),
+				},
 				(s) => {
 					told(s as Starts | undefined);
 				},
@@ -660,17 +684,37 @@ const run = async (
 				stop?.();
 			}
 		}
+		// (Its director as he stands at its end, taken off it - see HANDED
+		// ON - and how its own came to it.)
+		const handOn = tl.handOn;
+		const goneOn = tl.goneOn;
+		delete tl.handOn;
+		delete tl.goneOn;
+		if (handOn && !only) {
+			st.goOn = handOn;
+		}
 		// (Saved as the worker sent it, before anything here touches it: see
 		// savedParts.ts. Staged the plain way, after a worker died twice, it
 		// is another game: not saved.)
 		const keep = save && step === full.step ? saved : undefined;
 		if (keep) {
 			savePart(keep, part, "tl", tl, sizeCarried(tl));
+			if (handOn) {
+				savePart(keep, part, "goOn", handOn, handOn.bytes.byteLength);
+			}
 		}
 		const done = performance.now();
 		const packed = runsPacked(tl);
+		const how =
+			part.from === 0
+				? ""
+				: goneOn === "handed"
+					? ", gone on from where the part before left off"
+					: goneOn === "tip"
+						? ", the game gone through from the tip to get to it"
+						: "";
 		logLine(
-			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
+			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${how}${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
 		);
 		// Its strides, once they are in. A game's part played meanwhile - the
 		// game from the tip - comes out the same without them (see starts.ts);

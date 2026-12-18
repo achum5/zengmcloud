@@ -30,6 +30,9 @@ export type SavedPart = {
 	bytes: number;
 	starts: unknown;
 	startsBytes: number;
+	// Its director as he stood at its end (see director.ts's HANDED ON), if
+	// saved: the next part, not saved, staged on from there.
+	goOn?: unknown;
 };
 
 const buildHere = () =>
@@ -129,7 +132,7 @@ const touched = new Set<string>();
 export const savePart = (
 	game: SavedGame,
 	part: CourtPart,
-	which: "tl" | "starts",
+	which: "tl" | "starts" | "goOn",
 	value: unknown,
 	bytes: number,
 ) => {
@@ -175,9 +178,10 @@ export const savedPart = async (
 		const tx = d.transaction([PARTS, GAMES], "readwrite");
 		const parts = tx.objectStore(PARTS);
 		const id = partId(game, part);
-		const [tl, starts] = await Promise.all([
+		const [tl, starts, goOn] = await Promise.all([
 			asked(parts.get(`${id}|tl`)),
 			asked(parts.get(`${id}|starts`)),
+			asked(parts.get(`${id}|goOn`)),
 		]);
 		if (!tl || !starts) {
 			return undefined;
@@ -190,6 +194,7 @@ export const savedPart = async (
 			bytes: tl.bytes,
 			starts: starts.value ?? undefined,
 			startsBytes: starts.bytes,
+			goOn: goOn?.value ?? undefined,
 		};
 	} catch {
 		return undefined;
