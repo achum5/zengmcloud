@@ -48,6 +48,8 @@ export const SLACK_MS = 3;
 
 export type Pace = {
 	fps: typeof FAST | typeof SLOW;
+	// The frame drawn last's turn on the screen (see slotOf).
+	slot: number;
 	// The last frame drawn, and when the rate last changed (or the stretch
 	// began), and the stretch so far: the time between frames and drawing
 	// each (ms).
@@ -69,6 +71,7 @@ export type Pace = {
 
 export const makePace = (now: number, phone = false): Pace => ({
 	fps: FAST,
+	slot: -Infinity,
 	drawnAt: -Infinity,
 	since: now,
 	from: now,
@@ -84,13 +87,33 @@ export const makePace = (now: number, phone = false): Pace => ({
 export const rateOf = (pace: Pace, paused = false): number =>
 	paused ? Math.min(pace.fps, SLOW) : pace.fps;
 
-// (Drawn at FAST: no sooner than this after the last frame - see due. Work
-// between the game's frames keeps to it too: see betweenFrames.ts.)
+// (Drawn at FAST: no sooner than this after the last frame's turn - see
+// due. Work between the game's frames keeps to it too: see
+// betweenFrames.ts.)
 export const FRAME_GAP_MS = 1000 / FAST - SLACK_MS;
+
+// EACH FRAME'S TURN ON THE SCREEN. A frame is due a frame's time after the
+// last one's turn - not after the moment it began: Safari's animation
+// frames are timed from when the page gets round to them, not from the
+// screen's refresh, so one begun a few ms late (the page's thread busy with
+// the frame worked out ahead, the browser clearing up) read as if the
+// screen's next refresh came early - not due - and that frame was dropped:
+// two frames 25-30 ms apart with the page free (Alex's iPhone, 12-18,
+// a frame in 20 of them). So the turns keep to the screen's own beat: the
+// next turn a frame's time on from the last, however late a frame began
+// in its own; the earliest a frame has come taken as the beat (a frame
+// sooner than its turn moves the turns to it); a whole frame's time or more
+// late - the device behind, or nothing drawn a while - begins the turns
+// again from it. (`last`: the last frame's turn; `now`: this one's time;
+// `gap`: a frame's time, ms.)
+export const slotOf = (last: number, now: number, gap: number): number => {
+	const turn = last + gap;
+	return now < turn || now - turn >= gap ? now : turn;
+};
 
 // Whether to draw a frame now.
 export const due = (pace: Pace, now: number, paused = false): boolean =>
-	now - pace.drawnAt >= 1000 / rateOf(pace, paused) - SLACK_MS;
+	now - pace.slot >= 1000 / rateOf(pace, paused) - SLACK_MS;
 
 const median = (xs: number[]) => {
 	const s = [...xs].sort((a, b) => a - b);
@@ -109,6 +132,7 @@ export const drawn = (
 ): boolean => {
 	const gap = now - pace.drawnAt;
 	pace.drawnAt = now;
+	pace.slot = slotOf(pace.slot, now, 1000 / rateOf(pace, paused));
 	if (now - pace.since < SETTLE_MS || gap > 250 || paused) {
 		pace.from = now;
 		pace.gaps = [];

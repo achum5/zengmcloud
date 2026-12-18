@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1524,
+		date: "2026-12-18",
+		text: "3D games run smoother on iPhones: when a frame started a few milliseconds late, the next one was being skipped, which cost about one frame in ten. Frames now keep to the screen's own beat, so a late start doesn't drop the frame after it.",
+	},
+	{
 		n: 1523,
 		date: "2026-12-18",
 		text: "A player's quick look keeps everything about him in the colored top section: his contract, draft and college sit under his name, his skills under his Overall and Potential, and an injury shows there too.",

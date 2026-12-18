@@ -36,11 +36,15 @@
 import { FRAME_GAP_MS, SLACK_MS } from "./pace.ts";
 
 // When the game last drew a frame (its frame's time - see broadcast.ts
-// runFrames), and how long till its next (ms, at the pace it is drawn).
+// runFrames), and how long till its next (ms, at the pace it is drawn) -
+// and that frame's turn on the screen (see pace.ts slotOf: begun late, its
+// next is due no later for it - nor is the time to work in before it).
 let drawnAt = -Infinity;
+let slotAt = -Infinity;
 let gameGap = 1000 / 60;
-export const frameDrawn = (now: number, gap = 1000 / 60) => {
+export const frameDrawn = (now: number, gap = 1000 / 60, slot = now) => {
 	drawnAt = now;
+	slotAt = slot;
 	gameGap = gap;
 };
 // How often the screen itself refreshes (ms between its frames, kept up
@@ -61,9 +65,9 @@ export const RESERVE_MS = 3;
 // for it in any: it goes anyway.)
 const STARVED_FRAMES = 3;
 
-// When the next of the game's frames is due, after one at `at`: the first
-// of the screen's refreshes at least a frame of the game's after it (less
-// the slack it is drawn early by - see pace.ts due).
+// When the next of the game's frames is due, after one whose turn was
+// `at`: the first of the screen's refreshes at least a frame of the game's
+// after it (less the slack it is drawn early by - see pace.ts due).
 export const nextFrameAt = (at: number) =>
 	at +
 	screenGap * Math.max(1, Math.ceil((gameGap - SLACK_MS) / screenGap - 1e-6));
@@ -152,7 +156,7 @@ const turn = (now: number) => {
 		return;
 	}
 	lastTurn = now;
-	deadline = (gameOn ? nextFrameAt(now) : now + 1000 / 60) - RESERVE_MS;
+	deadline = (gameOn ? nextFrameAt(slotAt) : now + 1000 / 60) - RESERVE_MS;
 	turns += 1;
 	// (The work something is held on, this turn: its first in line now,
 	// whatever the time - then as much of it as fits.)

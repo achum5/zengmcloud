@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { drawn, due, FAST, makePace, rateOf, SLOW } from "./pace.ts";
+import { drawn, due, FAST, makePace, rateOf, slotOf, SLOW } from "./pace.ts";
 
 // Frames on a screen refreshing every `refreshMs`, for `ms`: each drawn when
 // due, taking `workMs` - the screen's next frame after one that took longer
@@ -84,6 +84,37 @@ describe("3D frame pacing", () => {
 		assert.strictEqual(pace.fps, FAST);
 		assert.strictEqual(rateOf(pace, true), SLOW);
 		assert.strictEqual(rateOf(pace), FAST);
+	});
+
+	// Safari times an animation frame from when the page gets round to it,
+	// not from the screen's refresh: one begun a few ms late (the page busy
+	// a moment) made the next look early - and it was dropped, two frames
+	// 25-30 ms apart (Alex's iPhone, 12-18).
+	test("a frame begun late drops none after it", () => {
+		for (const hz of [60, 120]) {
+			const refresh = 1000 / hz;
+			const pace = makePace(0, true);
+			let frames = 0;
+			const n = Math.round(10 * hz);
+			for (let k = 0; k < n; k++) {
+				// (Every fourth frame's refresh begun 3-8 ms late.)
+				const late = k % (4 * (hz / 60)) === 0 ? 3 + ((k * 7) % 6) : 0;
+				const t = k * refresh + late;
+				if (due(pace, t)) {
+					drawn(pace, t, 4);
+					frames += 1;
+				}
+			}
+			assert.closeTo(frames / 10, 60, 1, `${hz} Hz`);
+		}
+	});
+
+	test("each turn a frame on from the last: late keeps the beat, early moves it, a frame behind begins it again", () => {
+		const gap = 1000 / 60;
+		assert.closeTo(slotOf(0, gap + 6, gap), gap, 1e-9);
+		assert.closeTo(slotOf(0, gap - 2, gap), gap - 2, 1e-9);
+		assert.closeTo(slotOf(0, 2 * gap + 1, gap), 2 * gap + 1, 1e-9);
+		assert.strictEqual(slotOf(-Infinity, 5, gap), 5);
 	});
 
 	test("a long break in drawing (off the screen) is not a slow frame", () => {

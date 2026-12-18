@@ -1,5 +1,5 @@
 import { frameDrawn, screenFrame } from "./betweenFrames.ts";
-import { drawn, due, rateOf, type Pace } from "./pace.ts";
+import { drawn, due, rateOf, slotOf, type Pace } from "./pace.ts";
 import type { Wipe } from "./show.ts";
 
 // EVERY SPORT'S 3D PICTURE'S FRAMES, and the dips to black, the flashes and
@@ -72,8 +72,10 @@ export const runFrames = ({
 		}
 		const began = performance.now();
 		// (Its frame: work between frames waits till after it, and fits in
-		// before its next - see betweenFrames.ts.)
-		frameDrawn(now, 1000 / rateOf(pacing, paused));
+		// before its next - its next turn, see pace.ts slotOf - see
+		// betweenFrames.ts.)
+		const gap = 1000 / rateOf(pacing, paused);
+		frameDrawn(now, gap, slotOf(pacing.slot, now, gap));
 		tick(now, true, paused);
 		drawn(pacing, now, performance.now() - began, paused);
 	});
