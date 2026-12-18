@@ -37,24 +37,53 @@
 //   is a driver more than the one who brings it up).
 // - He won the ball, the line before: the defensive board, the steal.
 // Measured with the tools in /mnt/project-files/threads/nba-look/bringup/.
+//
+// HOW LONG ITS HALF COURT IS. Better than the clock, the time from when the
+// last of the ten came over half court to the shot says who had it then
+// (held out, -0.766 a trip with the clock, from -0.850 by the clock alone;
+// what the trip started from - a board, a basket, a steal - adds nothing:
+// -0.845). The quicker the half court, the more likely the man who shoots
+// it had it from the start; at the same clock it is the backcourt that
+// took the rest - NBA men who brought it up and shot it themselves took
+// half a second longer over it. By the clock alone the game had a man who
+// missed have it at the start of a 5-8 s half court 45% of the time (NBA
+// 22%), and keep it to his own shot all that while twice as often. So, as
+// well as its clock: each second of the half court up to HALF_KNOTS[0],
+// then up to HALF_KNOTS[1], then past it (W_HALF). Not known yet - the trip
+// not yet staged - by the clock alone (W). Tools:
+// /mnt/project-files/threads/nba-look/bringhalf/.
 
 // (The clock, s, where the lines for each part meet.)
 const UP_KNOT = 6;
 // prettier-ignore
 const W = {
 	// The shooter: a basket with no pass credited, one off a pass, a miss -
-	// each, plus a second of the trip's clock up to UP_KNOT times its first
-	// line (Up), and one past it times its second (Down).
-	shotOwn: -0.645, shotOwnUp: 0.552, shotOwnDown: -0.173,
-	shotAst: 0.083, shotAstUp: 0.334, shotAstDown: -0.187,
-	shotMiss: -0.139, shotMissUp: 0.314, shotMissDown: -0.131,
+	// each [itself, a second of the trip's clock up to UP_KNOT, a second
+	// past it].
+	shotOwn: [-0.645, 0.552, -0.173],
+	shotAst: [0.083, 0.334, -0.187],
+	shotMiss: [-0.139, 0.314, -0.131],
 	// The man credited with the pass, the same way.
-	passer: 0.303, passerUp: 0.294, passerDown: -0.157,
+	passer: [0.303, 0.294, -0.157],
 	// B skill; place in the lineup's positions (0 point guard .. 8 center) / 8;
 	// passing (pss - 50) / 20.
 	skillB: -0.701, rank: -2.591, pss: 1.022,
 	// He won it the line before.
 	won: 1.072,
+};
+
+// (The half court's length, s, where its lines meet.)
+const HALF_KNOTS = [2, 6] as const;
+// prettier-ignore
+const W_HALF: typeof W = {
+	// Each part in the word as in W, then a second of its half court up to
+	// HALF_KNOTS[0], one between the two, one past HALF_KNOTS[1].
+	shotOwn: [0.267, 0.701, -0.003, -0.007, -0.915, -0.088],
+	shotAst: [1.05, 0.861, -0.093, -1.716, -0.592, 0.113],
+	shotMiss: [1.364, 0.741, -0.037, -1.864, -0.429, 0.035],
+	passer: [-0.403, -0.008, -0.088, 2.271, -0.72, -0.022],
+	skillB: -0.75, rank: -2.597, pss: 1.1,
+	won: 1.254,
 };
 
 export type UpMan = {
@@ -75,31 +104,45 @@ export type TripWord = {
 	gap?: number;
 	// Who won the ball the line before: the board, the steal.
 	won?: number;
+	// How long its half court is, s, if it is known: from when the last of
+	// the ten came over to the shot.
+	half?: number;
 };
 
 // The odds of each of the five having it as the half court starts.
 export const upOdds = (five: readonly UpMan[], w: TripWord): number[] => {
 	const gap = w.gap ?? 14;
-	const up = Math.min(gap, UP_KNOT);
-	const down = Math.max(0, gap - UP_KNOT);
+	const h = w.half === undefined ? undefined : Math.max(0, w.half);
+	const [k0, k1] = HALF_KNOTS;
+	const by = [
+		1,
+		Math.min(gap, UP_KNOT),
+		Math.max(0, gap - UP_KNOT),
+		...(h === undefined
+			? []
+			: [
+					Math.min(h, k0),
+					Math.min(Math.max(0, h - k0), k1 - k0),
+					Math.max(0, h - k1),
+				]),
+	];
+	const B = h === undefined ? W : W_HALF;
+	const part = (p: readonly number[]) =>
+		by.reduce((s, x, k) => s + x * (p[k] ?? 0), 0);
 	const ast = w.made && w.passer !== undefined && w.passer !== w.shooter;
 	const u = five.map((m) => {
 		let s =
-			W.rank * (m.rank / 8) +
-			(m.pss === undefined ? 0 : W.pss * ((m.pss - 50) / 20)) +
-			(m.skills?.includes("B") ? W.skillB : 0);
+			B.rank * (m.rank / 8) +
+			(m.pss === undefined ? 0 : B.pss * ((m.pss - 50) / 20)) +
+			(m.skills?.includes("B") ? B.skillB : 0);
 		if (m.pid === w.shooter) {
-			s += !w.made
-				? W.shotMiss + W.shotMissUp * up + W.shotMissDown * down
-				: ast
-					? W.shotAst + W.shotAstUp * up + W.shotAstDown * down
-					: W.shotOwn + W.shotOwnUp * up + W.shotOwnDown * down;
+			s += part(!w.made ? B.shotMiss : ast ? B.shotAst : B.shotOwn);
 		}
 		if (ast && m.pid === w.passer) {
-			s += W.passer + W.passerUp * up + W.passerDown * down;
+			s += part(B.passer);
 		}
 		if (m.pid === w.won) {
-			s += W.won;
+			s += B.won;
 		}
 		return s;
 	});

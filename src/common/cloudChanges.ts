@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1550,
+		date: "2026-12-18",
+		text: "3D: who brings the ball up now also depends on how long the half court part of the trip lasts, as in NBA tracking. On longer half courts, the player who brings it up keeps it all the way to his own shot on 5% of trips (was 10%, NBA 5%), and there are fewer long holds and fewer long dribbles back out to reset.",
+	},
+	{
 		n: 1549,
 		date: "2026-12-18",
 		text: "Coarse Ratings with \"Your team exempt\": once you've seen a player's exact ratings, they stay seen. A player who was on your team keeps his exact ratings for every season through the one he left in, his years before he joined you too, on his page, your old rosters and everywhere else. Seasons after he left are back on the tens digit unless he returns. (With daily progs on, a season he left partway through goes back to the tens digit, since it kept changing after he left.)",

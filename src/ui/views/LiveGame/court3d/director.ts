@@ -291,7 +291,7 @@ import { keepInBounds } from "./inBounds.ts";
 import { noFarContests } from "./farContests.ts";
 import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
-import { type UpMan, upPick } from "./upWith.ts";
+import { type TripWord, type UpMan, upPick } from "./upWith.ts";
 import {
 	OVER_CLEAR,
 	OVER_ENDS,
@@ -3976,6 +3976,14 @@ class Director {
 	// develop): slot 0 of its lineup for the trip (see slots). Not drawn,
 	// the ball handler (see handlerOf).
 	private upWith: { team: Side; pid: number } | undefined = undefined;
+	// That draw as it was asked for the trip being staged (see drawUp), to
+	// draw again once it is staged and how long its half court came out is
+	// known; and the man drawn again so, for every staging of it from then
+	// (see onTime).
+	private upAsked:
+		| { team: Side; five: UpMan[]; word: TripWord; r: number; pid: number }
+		| undefined = undefined;
+	private upFixed: { team: Side; pid: number } | undefined = undefined;
 	readonly ball: BallSeg[] = [];
 	readonly fx: Fx[] = [];
 	readonly beats: Beat[] = [];
@@ -8445,17 +8453,71 @@ class Director {
 				: { pss: this.rated.get(pid)!.pss }),
 			...(this.skills.has(pid) ? { skills: this.skills.get(pid)! } : {}),
 		}));
-		return upPick(
-			five,
-			{
-				shooter,
-				made,
-				...(passer !== undefined && L.includes(passer) ? { passer } : {}),
-				...(gap === undefined ? {} : { gap }),
-				...(typeof won === "number" && L.includes(won) ? { won } : {}),
-			},
-			hash01(shooter * 53 + 31, Math.round(this.T)),
-		);
+		const word: TripWord = {
+			shooter,
+			made,
+			...(passer !== undefined && L.includes(passer) ? { passer } : {}),
+			...(gap === undefined ? {} : { gap }),
+			...(typeof won === "number" && L.includes(won) ? { won } : {}),
+		};
+		const r = hash01(shooter * 53 + 31, Math.round(this.T));
+		// (Drawn again with the same draw, staged: see onTime.)
+		const fixed = this.upFixed;
+		if (fixed?.team === team && L.includes(fixed.pid)) {
+			return fixed.pid;
+		}
+		const pid = upPick(five, word, r);
+		this.upAsked = { team, five, word, r, pid };
+		return pid;
+	}
+
+	// HOW LONG ITS HALF COURT CAME OUT, as staged (s): from when the last of
+	// the ten came over half court - and stayed over - to the moment the
+	// line's shot is let go; none, not all ten over by then.
+	private halfCourtOf(
+		team: Side,
+		shooter: number,
+		i: number,
+		since: number,
+	): number | undefined {
+		const b = this.beats.at(-1);
+		if (b?.i !== i) {
+			return undefined;
+		}
+		let release: number | undefined;
+		for (
+			let k = Math.max(0, lastT0(this.ball, b.actionStart - 2500));
+			k < this.ball.length;
+			k++
+		) {
+			const s = this.ball[k]!;
+			if (s.t0 > b.actionStart + 800) {
+				break;
+			}
+			if (
+				s.kind === "fly" &&
+				"pid" in s.from &&
+				s.from.pid === shooter &&
+				// (Blocked: off his hand into the blocker's.)
+				(!("pid" in s.to) || this.teamOf(s.to.pid) !== team)
+			) {
+				release = s.t0;
+			}
+		}
+		if (release === undefined) {
+			return undefined;
+		}
+		const ten = [...this.lineup[0], ...this.lineup[1]];
+		const over = (t: number) =>
+			ten.every((pid) => !this.inBackcourt(team, this.posAt(pid, t)));
+		if (!over(release)) {
+			return undefined;
+		}
+		let at = release;
+		while (at - HALF_STEP >= since && over(at - HALF_STEP)) {
+			at -= HALF_STEP;
+		}
+		return (release - at) / 1000;
 	}
 
 	private byPos(team: Side): number[] {
@@ -10756,10 +10818,12 @@ class Director {
 		}
 		// WHO BRINGS IT UP (see drawUp): drawn for a trip that starts from
 		// their own end - the ball won, or dead in their backcourt - and ends
-		// in a shot the sim gives its word on; else the ball handler. (A trip
-		// that goes on in the half court - an offensive board - is still the
-		// one who had it as it started. A shot the sim has up before any set
-		// could get one is pushed by whoever it is made off: see pusher.)
+		// in a shot the sim gives its word on (and drawn again once it is
+		// staged, by how long its half court came out: see onTime); else
+		// the ball handler. (A trip that goes on in the half court - an
+		// offensive board - is still the one who had it as it started. A
+		// shot the sim has up before any set could get one is pushed by
+		// whoever it is made off: see pusher.)
 		const dead =
 			phase !== "loose" &&
 			phase !== "set" &&
@@ -22356,7 +22420,12 @@ class Director {
 	// and worked from there; then - a shot - pushed up the floor for it, or
 	// - no shot - over on the way up, at once if it has to be. The nearest
 	// way it came out is the one kept.
-	onTime(e: RawEvent, i: number) {
+	onTime(
+		e: RawEvent,
+		i: number,
+		// (Who brings it up, drawn again once it was staged: see below.)
+		up?: { team: Side; pid: number },
+	) {
 		if (!this.timed(e)) {
 			this.handle(e, i);
 			this.readClock(e, i);
@@ -22372,10 +22441,12 @@ class Director {
 			this.phase !== "set" &&
 			this.phase !== "tip" &&
 			this.phase !== "inboundBase";
+		this.upFixed = up;
 		const back = this.standing();
 		type Tempo = NonNullable<Director["tempo"]>;
 		const sim = this.clockGap(e);
 		const stage = (as: Tempo) => {
+			this.upAsked = undefined;
 			this.tempo = as;
 			this.simGap = sim;
 			this.paceK = as.pace ?? 1;
@@ -22413,6 +22484,7 @@ class Director {
 		let now: Tempo = { wait: 0 };
 		let off = stage(now);
 		if (off === undefined) {
+			this.upFixed = undefined;
 			this.readClock(e, i);
 			return;
 		}
@@ -22799,7 +22871,7 @@ class Director {
 		if (!this.noBreak && best.broke && best.as.wait > BREAK_WAIT) {
 			back();
 			this.noBreak = true;
-			this.onTime(e, i);
+			this.onTime(e, i, up);
 			this.noBreak = false;
 			return;
 		}
@@ -22807,6 +22879,27 @@ class Director {
 			back();
 			stage(best.as);
 		}
+		// WHO BRINGS IT UP, DRAWN AGAIN (see drawUp, upWith.ts). Drawn as it
+		// was staged by the trip's clock alone - how long its half court
+		// would be, not yet known; staged as it is kept, it is: drawn again
+		// by both, with the same draw. Another man, the trip is staged again
+		// with him, him whichever way it is staged (and not drawn again).
+		const asked = up ? undefined : this.upAsked;
+		const half =
+			asked && this.halfCourtOf(asked.team, asked.word.shooter, i, T0);
+		if (asked && half !== undefined) {
+			const pid = upPick(
+				asked.five,
+				{ ...asked.word, ...(sim === undefined ? {} : { gap: sim }), half },
+				asked.r,
+			);
+			if (pid !== asked.pid) {
+				back();
+				this.onTime(e, i, { team: asked.team, pid });
+				return;
+			}
+		}
+		this.upFixed = undefined;
 		this.broke = false;
 		this.inAt = undefined;
 		this.readClock(e, i);
@@ -38435,6 +38528,10 @@ const MARK_SKIP: ReadonlySet<string> = new Set([
 	"broke",
 	// (Worked out again whenever the lineup is another: see slotsKept.)
 	"slotsKept",
+	// (The trip's draw of who brings it up, drawn again once it is staged:
+	// see onTime.)
+	"upAsked",
+	"upFixed",
 ]);
 // (A save point keeps all of it, but the lines and the draws: see
 // savePoint.)
@@ -38442,6 +38539,9 @@ const SAVE_SKIP: ReadonlySet<string> = new Set(["events", "rng"]);
 // A mark watches what was staged this long back (ms) and since; before
 // that it is over and done with.
 const MARK_BACK = 180_000;
+// How finely (ms) a trip's half court is timed from when the last of the
+// ten came over (see halfCourtOf): a tenth, as the tapes are.
+const HALF_STEP = 100;
 const LIVE_LEAD = 5000;
 const LIVE_MIN = 5000;
 const LIVE_MAX = 6000;
