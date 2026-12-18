@@ -1601,6 +1601,11 @@ describe("closing out through the shot", () => {
 			return d.moves.find((m) => m.t1 === off + 2000)!.v1!;
 		};
 		assert.strictEqual(pace(21.25), pace(15));
+		// At minimum release spacing the slower draw would overlap
+		// during the rise. Match the retreat within held-shot quantiles.
+		const matched = pace(23.5, 2);
+		assert.isAbove(matched, pace(15, 2));
+		assert.isAtMost(matched, 10.4);
 		// A faster draw at tighter spacing needs a slower approach.
 		// Keep the whole rise clear rather than freezing at release.
 		const reduced = pace(23.25, 6);

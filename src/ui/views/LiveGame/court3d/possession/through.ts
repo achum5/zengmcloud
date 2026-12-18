@@ -840,7 +840,7 @@ type UpThrough = {
 	airBrake?: { shooter: Track; start: number; end: number };
 	approachFlight?: FlightPoint;
 	turnAtRelease?: boolean;
-	followRetreat?: boolean;
+	retreatPaces?: readonly number[];
 	flight?: [FlightPoint, FlightPoint];
 	// Kept this far (feet) off each of these, at the least, where he goes
 	// - and, `bend`, bent by the first of them as he goes up if he must.
@@ -1293,7 +1293,7 @@ const upThrough = (
 			// reservation if the fallback shortened that interval.
 			const checkedRelease = late
 				? o.approachFlight !== undefined || o.turnAtRelease === true
-				: (v === o.most || o.followRetreat) && o.flight !== undefined &&
+				: (v === o.most || o.retreatPaces !== undefined) && o.flight !== undefined &&
 					o.flight[0].t === off && o.flight[1].t >= r &&
 					// Only follow drift away along the approach line.
 					(o.flight[1].x - o.flight[0].x) * ux +
@@ -1322,6 +1322,23 @@ const upThrough = (
 	};
 	let lo = CATCH_LEAST;
 	let hi = o.most;
+	// At minimum release spacing even a small closing speed causes
+	// overlap on one side of release. Match the shooter's velocity
+	// along the separation vector, leaving lateral motion free.
+	const paces = o.retreatPaces;
+	if (paces && o.flight && S0) {
+		const [a, b] = o.flight;
+		const dx = S0.x - C.x;
+		const dy = S0.y - C.y;
+		const toward = ux * dx + uy * dy;
+		if (toward > 0 && (b.x - a.x) * ux + (b.y - a.y) * uy > 0) {
+			const match = 1000 * ((b.x - a.x) * dx + (b.y - a.y) * dy) /
+				((b.t - a.t) * toward);
+			if (match >= paces[0]! && match <= paces.at(-1)! && plan(match)) {
+				hi = match;
+			}
+		}
+	}
 	if (plan(hi)) {
 		lo = hi;
 	} else {
@@ -1607,14 +1624,15 @@ export const throughContests = (
 				}
 			} else if (o.flight && start < r && r < end) {
 				// Before dropping the rise check, try following the shooter
-				// at a reduced pace with the full relative path still checked.
+				// within the measured range while checking the full rise.
 				if (start === takeoff) {
-					o.followRetreat = true;
+					o.retreatPaces = quick ? CLOSE_PACE_QUICK : CLOSE_PACE_HELD;
 					if (close()) {
 						n++;
 						continue;
 					}
 				}
+				o.retreatPaces = undefined;
 				o.flight = [{ ...S[0]!, t: r }, o.flight[1]];
 				if (!close()) {
 					continue;
