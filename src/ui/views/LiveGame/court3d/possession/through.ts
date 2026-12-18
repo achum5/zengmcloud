@@ -657,6 +657,23 @@ const lastDribbleBefore = (
 	return -1;
 };
 
+// Pickup depends on the last bounce, but the drive can use the whole
+// uninterrupted dribble. Repeated markers don't restart possession.
+const dribbleStart = (ball: readonly BallSeg[], last: number) => {
+	const final = ball[last]!;
+	let start = final.t0;
+	if (final.kind === "hold" && final.style === "dribble") {
+		for (let i = last - 1; i >= 0; i--) {
+			const seg = ball[i]!;
+			if (seg.kind !== "hold" || seg.pid !== final.pid || seg.style !== final.style) {
+				break;
+			}
+			start = seg.t0;
+		}
+	}
+	return start;
+};
+
 // Every jumper off the dribble - a pull-up - laid on through his pick-up:
 // still going as he takes it into his hands, the stride or two of his
 // gather under him, stopped on the play's spot a moment before he goes up.
@@ -2548,7 +2565,7 @@ export const throughJumpers = (
 					const distance = len(A);
 					const prev = moves[a - 1];
 					const origin = prev?.to ?? tr.start;
-					let earliest = Math.max(ball[b]!.t0, prev?.t1 ?? 0);
+					let earliest = Math.max(dribbleStart(ball, b), prev?.t1 ?? 0);
 					for (const act of tr.acts) {
 						if (!act.flash && !act.quiet && act.t0 < A.t0) {
 							earliest = Math.max(earliest, act.t1);

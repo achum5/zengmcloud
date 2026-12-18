@@ -411,6 +411,26 @@ describe("on through the catch", () => {
 				assert.strictEqual(air!.v0, drive!.v1);
 				const duration = (drive!.t1 - drive!.t0) / 1000;
 				assert.isAtMost(runShape(distance, duration, 0, drive!.v1).vc, 18);
+				// Repeating the dribble marker must not erase time already
+				// spent controlling the ball before this hard drive.
+				const repeated = structuredClone(shooter);
+				const markers: BallSeg[] = [
+					ball[0]!,
+					{ kind: "hold", t0: start, pid: 5, style: "dribble" },
+					...ball.slice(1),
+				];
+				assert.strictEqual(throughJumpers(new Map([[5, repeated]]), markers), 1);
+				assert.deepEqual(repeated.moves, free.moves);
+				for (const boundary of [
+					{ kind: "hold", t0: 900, pid: 5, style: "hold" },
+					{ kind: "hold", t0: 900, pid: 2, style: "dribble" },
+					{ kind: "fly", t0: 900, t1: start, from: { pid: 2 }, to: { pid: 5 } },
+				] as const) {
+					const interrupted = structuredClone(shooter);
+					const sequence = [markers[0]!, boundary, ...markers.slice(1)];
+					assert.strictEqual(throughJumpers(new Map([[5, interrupted]]), sequence), 1);
+					assert.strictEqual(interrupted.moves[0]!.t0, start);
+				}
 				// A catch can leave enough time for a legal peak even when
 				// the full acceleration and braking ramps won't fit.
 				const late = structuredClone(shooter);
