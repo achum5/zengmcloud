@@ -13,6 +13,40 @@ const worker = window.useSharedWorker
 
 export const promiseWorker = new PWBHost(worker);
 
+// A worker whose own file didn't load (or didn't run) never answers, and
+// nothing else says so: the loading screen takes it from here (index.html
+// bootFailed - the game loaded again from the site). Once the worker has
+// answered, bootFailed ignores it.
+worker.addEventListener("error", (event) => {
+	window.bootFailed?.(
+		"backend",
+		event instanceof ErrorEvent && event.message
+			? event.message
+			: "its file didn't load",
+	);
+});
+
+// The worker's hello as it starts ([2, tab number] in promise-worker-bi's
+// messages): in the loading screen's log, it tells a worker that never ran
+// from one that ran but didn't answer, and tab 1+ = one this page shares
+// with the game open elsewhere.
+const helloHeard = new AbortController();
+const onHello = (event: MessageEvent) => {
+	if (Array.isArray(event.data) && event.data[0] === 2) {
+		helloHeard.abort();
+		window.bootLog?.(`backend started, tab ${event.data[1]}`);
+	}
+};
+if (window.useSharedWorker) {
+	(worker as SharedWorker).port.addEventListener("message", onHello, {
+		signal: helloHeard.signal,
+	});
+} else {
+	(worker as Worker).addEventListener("message", onHello, {
+		signal: helloHeard.signal,
+	});
+}
+
 promiseWorker.addEventListener("error", ({ error }) => {
 	loadLogStep(`worker error ${error?.message ?? error}`);
 	Bugsnag.notify(error);

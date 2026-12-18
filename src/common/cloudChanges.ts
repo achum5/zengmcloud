@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1538,
+		date: "2026-12-18",
+		text: 'Fixed the game sometimes getting stuck on the loading screen ("Loading backend..."), even after a hard refresh. The copy of the game your browser saves could keep a broken file if a new version came out while it was saving; now it only keeps files it has checked. If loading ever fails anyway, the game tries again by itself, then shows a Reload button.',
+	},
+	{
 		n: 1537,
 		date: "2026-12-18",
 		text: "Nightly Recap on phones: the plays no longer stutter and freeze. The next games' clips used to be made while a game's plays were showing, which made the picture skip; now they are made while the GAME RECAP and FINAL cards are up, and whatever 3D picture is playing on a phone has nothing else made beside it.",

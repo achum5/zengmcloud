@@ -111,6 +111,9 @@ declare global {
 		useSharedWorker: boolean;
 		withGoodUI: () => void;
 		withGoodWorker: () => void;
+		// The loading screen's (public/index.html).
+		bootFailed: (step: "ui" | "backend", why: string) => void;
+		bootLog: (text: string) => void;
 	}
 
 	const __NODE_ENV: "development" | "production" | "test";

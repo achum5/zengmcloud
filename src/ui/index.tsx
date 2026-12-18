@@ -73,9 +73,14 @@ const handleVersion = () => {
 
 	window.withGoodUI?.();
 
-	void toWorker("main", "ping", undefined).then(() => {
-		window.withGoodWorker?.();
-	});
+	void toWorker("main", "ping", undefined).then(
+		() => {
+			window.withGoodWorker?.();
+		},
+		(error) => {
+			window.bootFailed?.("backend", error?.message ?? String(error));
+		},
+	);
 
 	// (A night of games played: the ones this device will likely watch
 	// staged ahead - see court3d/aheadAsk.ts.)

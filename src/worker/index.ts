@@ -77,6 +77,13 @@ if (__NODE_ENV === "development") {
 // also allowed while cloud sync is not ready because they do not publish shared
 // league changes.
 const SKIP_CHANGESET_CAPTURE = new Set([
+	// The page's hello as it loads and its setup (ui/index.tsx): no league
+	// change, and the loading screen waits on them. Captured, a page opened
+	// beside another tab of a shared league sent its hello through every sync
+	// check - a server round trip, catching up to the room - before it could
+	// get past "Loading backend...".
+	"ping",
+	"init",
 	"createStream",
 	// Creating/importing a league writes the WHOLE league (its entire baseline -
 	// ~1000+ records). That is never a delta to sync: every device gets the initial

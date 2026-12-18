@@ -206,50 +206,265 @@
 			var doneUI = false;
 			var doneWorker = false;
 
-			var timeoutID = setTimeout(function () {
-				var errorMsg;
-				if (doneUI && !doneWorker) {
-					// From user reports in Chrome, possibly related to Chrome version updates in the background
-					errorMsg =
-						"<p>This should only take a few seconds on a fast connection.</p><p>If it's stuck loading the backend, <b>try restarting your browser</b>, sometimes that helps.</p>";
-				} else if (!doneUI && !doneWorker) {
-					errorMsg =
-						'<p>This should only take a few seconds on a fast connection.</p><p>If it gets stuck for a while, read <a href="https://WEBSITE_ROOT/manual/debugging/">the debugging instructions</a> and <a href="https://WEBSITE_ROOT/contact/">ask for help</a> if it still isn\'t working.</p>';
+			// LOADING THE GAME, NEVER STUCK AT IT. Each step is logged (kept in
+			// localStorage, so a stuck phone can Copy it). A step that fails
+			// outright (its file didn't load, the worker didn't start) loads the
+			// game again from the site, offline copy dropped (freshLoad), once in
+			// five minutes; after that, or when a step is just slow, the screen
+			// says so with Reload and Copy log - a phone has no hard refresh.
+			var BOOT_LOG_KEY = "bootLog";
+			var bootStarted = Date.now();
+			var bootLines = [];
+			try {
+				// (The load before this one, if it ended by loading again.)
+				var previousBoot = JSON.parse(localStorage.getItem(BOOT_LOG_KEY));
+				if (
+					previousBoot &&
+					previousBoot.again &&
+					bootStarted - previousBoot.started < 5 * 60 * 1000
+				) {
+					bootLines = previousBoot.lines.slice(-80);
 				}
+			} catch (error) {}
+			function bootSave(again) {
+				try {
+					localStorage.setItem(
+						BOOT_LOG_KEY,
+						JSON.stringify({
+							started: bootStarted,
+							again: again,
+							lines: bootLines,
+						}),
+					);
+				} catch (error) {}
+			}
+			function bootLog(text) {
+				bootLines.push("+" + (Date.now() - bootStarted) + "ms " + text);
+				bootSave(false);
+			}
+			function offlineCopy() {
+				var controller =
+					navigator.serviceWorker && navigator.serviceWorker.controller;
+				return controller ? controller.scriptURL : "none";
+			}
+			bootLog(
+				"load " +
+					location.pathname +
+					", build " +
+					bbgmVersion +
+					", offline copy " +
+					offlineCopy(),
+			);
+			window.addEventListener(
+				"error",
+				function (event) {
+					if (doneUI && doneWorker) {
+						return;
+					}
+					var target = event.target;
+					if (target && target !== window && (target.src || target.href)) {
+						bootLog("file didn't load: " + (target.src || target.href));
+					} else {
+						bootLog("error: " + event.message);
+					}
+				},
+				true,
+			);
 
+			// Load the game again with every file from the site. This device's
+			// offline copy (the service worker at "/" and the files it saved) is
+			// dropped first: what a hard refresh does, and more, since the
+			// league's shared worker is fetched through that service worker even
+			// then. Push notifications' service worker (its own scope) stays. Same
+			// as unregisterServiceWorkers.ts.
+			var freshLoadStarted = false;
+			function freshLoad(why) {
+				if (freshLoadStarted) {
+					return;
+				}
+				freshLoadStarted = true;
+				bootLog("loading again from the site: " + why);
+				bootSave(true);
+				var gone = false;
+				function go() {
+					if (!gone) {
+						gone = true;
+						location.replace(location.pathname + location.search);
+					}
+				}
+				setTimeout(go, 4000);
+				var jobs = [];
+				try {
+					if (navigator.serviceWorker) {
+						jobs.push(
+							navigator.serviceWorker
+								.getRegistrations()
+								.then(function (registrations) {
+									return Promise.all(
+										registrations
+											.filter(function (registration) {
+												return new URL(registration.scope).pathname === "/";
+											})
+											.map(function (registration) {
+												return registration.unregister();
+											}),
+									);
+								}),
+						);
+					}
+					if (window.caches) {
+						jobs.push(
+							caches.keys().then(function (names) {
+								return Promise.all(
+									names
+										.filter(function (name) {
+											return name.indexOf("workbox-precache") === 0;
+										})
+										.map(function (name) {
+											return caches.delete(name);
+										}),
+								);
+							}),
+						);
+					}
+				} catch (error) {}
+				Promise.all(jobs).then(go, go);
+			}
+
+			function copyBootLog(button) {
+				var text = [
+					"Game load log, copied " + new Date().toISOString(),
+					"build " + bbgmVersion,
+					"agent " + navigator.userAgent,
+					"installed app " +
+						(navigator.standalone === true ||
+							(window.matchMedia &&
+								matchMedia("(display-mode: standalone)").matches)) +
+						", shared worker " +
+						window.useSharedWorker +
+						", online " +
+						navigator.onLine,
+				]
+					.concat(bootLines)
+					.join("\n");
+				function copied() {
+					button.textContent = "Copied";
+				}
+				function fallback() {
+					var area = document.createElement("textarea");
+					area.value = text;
+					document.body.appendChild(area);
+					area.select();
+					try {
+						document.execCommand("copy");
+						copied();
+					} catch (error) {}
+					area.remove();
+				}
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(text).then(copied, fallback);
+				} else {
+					fallback();
+				}
+			}
+
+			function showStartupError(text) {
 				var startupError = document.getElementById("startup-error");
-				startupError.innerHTML = errorMsg;
+				startupError.innerHTML = "";
+				var message = document.createElement("p");
+				message.textContent = text;
+				startupError.appendChild(message);
+				var reload = document.createElement("button");
+				reload.className = "btn btn-primary me-2";
+				reload.textContent = "Reload";
+				reload.onclick = function () {
+					reload.disabled = true;
+					freshLoad("Reload pressed");
+				};
+				startupError.appendChild(reload);
+				var copy = document.createElement("button");
+				copy.className = "btn btn-secondary";
+				copy.textContent = "Copy log";
+				copy.onclick = function () {
+					copyBootLog(copy);
+				};
+				startupError.appendChild(copy);
 				startupError.style.display = "block";
+			}
+
+			var FRESH_LOADS_KEY = "bootFreshLoads";
+			var failedShown = false;
+			// A step that failed outright: "ui" or "backend".
+			function bootFailed(step, why) {
+				if ((step === "ui" ? doneUI : doneWorker) || freshLoadStarted) {
+					return;
+				}
+				bootLog(step + " failed: " + why);
+				var lately;
+				try {
+					var now = Date.now();
+					lately = JSON.parse(
+						sessionStorage.getItem(FRESH_LOADS_KEY) || "[]",
+					).filter(function (time) {
+						return now - time < 5 * 60 * 1000;
+					});
+				} catch (error) {}
+				if (lately && lately.length === 0 && navigator.onLine !== false) {
+					try {
+						sessionStorage.setItem(
+							FRESH_LOADS_KEY,
+							JSON.stringify([Date.now()]),
+						);
+						showStartupError("Loading again...");
+						freshLoad(step + " failed");
+						return;
+					} catch (error) {}
+				}
+				failedShown = true;
+				showStartupError("The game didn't load.");
+			}
+
+			var timeoutID = setTimeout(function () {
+				bootLog("still waiting on " + (doneUI ? "backend" : "ui"));
+				if (!freshLoadStarted && !failedShown) {
+					showStartupError("Taking longer than it should.");
+				}
 			}, 6000);
 
 			function withGoodBrowser() {
 				document.getElementById("startup-browser").innerHTML += " done!";
 				startupUI.innerHTML = "Loading UI...";
 				startupWorker.innerHTML = "Loading backend...";
+				bootLog("browser ok");
 
 				var body = document.getElementsByTagName("body").item(0);
 				var script = document.createElement("script");
 				script.type = "module"; // Needs to be module for modulepreload
 				script.src = "/gen/ui-" + bbgmVersion + ".js";
+				script.onerror = function () {
+					bootFailed("ui", "its file didn't load");
+				};
 				body.appendChild(script);
 			}
 
-			var count = 0;
+			function bootDone() {
+				if (doneUI && doneWorker) {
+					clearTimeout(timeoutID);
+					bootLog("ready");
+					document.getElementById("startup-error").style.display = "none";
+				}
+			}
 			function withGoodUI() {
 				startupUI.innerHTML += " done!";
 				doneUI = true;
-				count += 1;
-				if (count === 2) {
-					clearTimeout(timeoutID);
-				}
+				bootLog("ui ok");
+				bootDone();
 			}
 			function withGoodWorker() {
 				startupWorker.innerHTML += " done!";
 				doneWorker = true;
-				count += 1;
-				if (count === 2) {
-					clearTimeout(timeoutID);
-				}
+				bootLog("backend ok");
+				bootDone();
 			}
 
 			function checkBrowser() {

@@ -1,5 +1,21 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { build } from "rolldown";
-import { injectManifest } from "workbox-build";
+import { injectManifest, type ManifestTransform } from "workbox-build";
+
+// Each file's sha384, so the service worker saves only the very bytes this
+// build made (see the top of public/sw.js).
+const addIntegrity: ManifestTransform = async (entries) => ({
+	manifest: await Promise.all(
+		entries.map(async (entry) => {
+			const bytes = await fs.readFile(path.join("build", entry.url));
+			const hash = createHash("sha384").update(bytes).digest("base64");
+			return { ...entry, integrity: `sha384-${hash}` };
+		}),
+	),
+	warnings: [],
+});
 
 // NOTE: This should be run *AFTER* all assets are built
 export const buildSw = async () => {
@@ -18,6 +34,7 @@ export const buildSw = async () => {
 			"ico/spinner.svg",
 		],
 		dontCacheBustURLsMatching: /gen\/.*\.(js|css)/,
+		manifestTransforms: [addIntegrity],
 		// (The 3D players' mesh: fetched only by whoever turns them on.)
 		globIgnores: ["gen/real-player-*.json", "upgrade-50/*", "gen/*-mesh-*.js"],
 
