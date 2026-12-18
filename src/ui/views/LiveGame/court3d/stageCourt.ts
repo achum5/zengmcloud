@@ -103,9 +103,11 @@ const staged = makeStagerPool<StageInput, Staged>(
 		nowAlone: () => stagersHere() <= 2,
 		starting: () => startingNow.size > 0,
 		playing: () => playingNow.size > 0,
-		putOff: () => {
+		putOff: (starting) => {
 			logLine(
-				"staging: a game staged for later put off while the picture plays",
+				starting
+					? "staging: put off till the page's own start is over"
+					: "staging: a game staged for later put off while the picture plays",
 			);
 		},
 		held: (n) => {
@@ -172,6 +174,9 @@ export const pageStarting = (): (() => void) => {
 	}
 	const k = {};
 	startingNow.add(k);
+	// (What is under way put off now: see makeStagerPool's PAGE'S OWN
+	// START.)
+	staged.again();
 	return () => {
 		if (startingNow.delete(k)) {
 			staged.again();
@@ -209,8 +214,12 @@ export const pagePlaying = (): (() => void) => {
 // where his games of 12-11, the page made ready in 3 s, lived through all
 // of their first part's staging after it. So on a phone nothing is staged
 // for a page till its own start is over (`held`, as Court3D says: its
-// picture made ready) - then the part it is on, the worker with the phone
-// to itself, and the page's start over all the sooner.
+// picture made ready, up out of black and settled - see courtFrames.ts
+// SETTLED_ON_TIME) - then the part it is on, the worker with the phone to
+// itself, and the page's start over all the sooner. Nor is anything staged
+// on beside it that was under way as it began - a game staged ahead that
+// is the very game the page comes up for, say: put off till it is over
+// (see makeStagerPool's PAGE'S OWN START).
 // What the game's watchers want staged now: the part the first of them is
 // in - and whether any of their pages' own start is still under way. With
 // no watcher at all (a game staged ahead, or kept once its page is gone),
@@ -663,7 +672,13 @@ const run = async (
 					throw jumpedPast;
 				}
 				if (st.off || !step || !String(error).includes("worker died")) {
-					logLine(`staging part ${n} failed: ${String(error).slice(0, 120)}`);
+					// (Given up on - no one wants the game any more - it did not
+					// fail: see giveUp.)
+					logLine(
+						st.off
+							? `staging part ${n} let go of: the game no longer wanted`
+							: `staging part ${n} failed: ${String(error).slice(0, 120)}`,
+					);
 					throw error;
 				}
 				const took = ((performance.now() - asked) / 1000).toFixed(1);

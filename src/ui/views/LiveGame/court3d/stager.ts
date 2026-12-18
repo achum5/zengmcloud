@@ -543,8 +543,9 @@ export type StagingMemory = {
 	// stageCourt.ts pagePlaying): nothing for later staged beside it - not
 	// begun, and one under way put off (see makeStagerPool's PUT OFF).
 	playing?: () => boolean;
-	// (Told each time one under way is put off for it.)
-	putOff?: () => void;
+	// (Told each time one under way is put off for it - or for a page's
+	// start, `starting`.)
+	putOff?: (starting: boolean) => void;
 };
 export type PoolStager<I, T> = Stager<I, T> & {
 	(
@@ -624,18 +625,20 @@ export const makeStagerPool = <I, T>(
 	// recap's plays at 10-18 new frames a second, the next game's clip
 	// staging all through them) - and the phone can't be told to pause it
 	// part way. (Not once it is in, its strides being worked out: a moment.)
-	const putOff = () => {
+	// (`all`: whatever it is staged for - a page's own start under way: see
+	// StagingMemory's `starting`.)
+	const putOff = (all: boolean) => {
 		for (const b of busy) {
 			if (
 				b &&
 				!b.in &&
 				!b.off &&
-				(b.rank?.() ?? 0) > 0 &&
+				(all || (b.rank?.() ?? 0) > 0) &&
 				b.on !== undefined &&
 				b.inner
 			) {
 				b.off = true;
-				memory?.putOff?.();
+				memory?.putOff?.(all);
 				subs[b.on]!.abandon(b.inner);
 			}
 		}
@@ -650,12 +653,21 @@ export const makeStagerPool = <I, T>(
 		// iPhone 15, 2026-12-10: the page closed by the phone in the game's
 		// first half minute, game after game.)
 		const alone = memory?.nowAlone?.() ?? false;
+		// A PAGE'S OWN START UNDER WAY: nothing begun - and nothing gone on
+		// with either, whoever it was begun for (a game staged ahead that
+		// is the very game the page is of, say): put off, as below, and
+		// staged from where it was asked once the start is over - a part of
+		// a game from the director handed on to it (see director.ts's
+		// HANDED ON), not from the tip. A worker staging beside a page's
+		// start is what a phone let go of the page for (see stageCourt.ts
+		// START ORDER) - and one begun before the start is the same worker.
 		if (memory?.starting?.()) {
+			putOff(true);
 			return;
 		}
 		const playing = memory?.playing?.() ?? false;
 		if (playing) {
-			putOff();
+			putOff(false);
 		}
 		while (queue.length > 0) {
 			const nowOn =

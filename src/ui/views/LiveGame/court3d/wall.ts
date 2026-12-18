@@ -133,6 +133,9 @@ export type CourtSays =
 	| { k: "cut"; clip: number }
 	| { k: "lost"; newer?: boolean }
 	| { k: "shown" }
+	// (And then settled - its first frames up out of black on time, nothing
+	// still being made for it: see courtFrames.ts SETTLED_ON_TIME.)
+	| { k: "settled" }
 	| { k: "report"; at: Shown }
 	// THE GAME AS STAGED (see courtGame.ts): the pregame show - on, over or
 	// skipped, planned (the `n`th planned: the headshots of any before it

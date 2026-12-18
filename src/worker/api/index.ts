@@ -1,4 +1,5 @@
 import { gameStoryOf } from "../views/dailyScheduleHub.ts";
+import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseRules } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
@@ -8800,15 +8801,15 @@ const hasLiveGameReplay = async (gid: number) => {
 };
 
 // THE GAMES THIS DEVICE IS LIKELY TO WATCH NEXT, for its 3D court to stage
-// while nothing else is on (see court3d/ahead.ts): each of its own teams'
-// games of the league's last night of games, and a league-mate's game it is
-// being asked to watch - each that has its replay saved, which its page is
-// played from.
+// while nothing else is on (see court3d/ahead.ts), the likeliest first (see
+// util/courtGamesAhead.ts), of the league's last night of games - each that
+// has its replay saved, which its page is played from. Its own team is the
+// one this device has (userTid); in a league shared with league-mates the
+// other users' teams (userTids) are theirs.
 const courtGamesAhead = async (): Promise<number[]> => {
 	if (__SPORT !== "basketball" || g.get("lid") === undefined) {
 		return [];
 	}
-	const userTids = new Set<number>(g.get("userTids"));
 	const season = g.get("season");
 	const games = (await idb.cache.games.getAll()).filter(
 		(game) => game.season === season,
@@ -8817,16 +8818,12 @@ const courtGamesAhead = async (): Promise<number[]> => {
 	for (const game of games) {
 		lastDay = Math.max(lastDay, game.day ?? -Infinity);
 	}
-	const gids = games
-		.filter(
-			(game) =>
-				game.day === lastDay && game.teams.some((t) => userTids.has(t.tid)),
-		)
-		.map((game) => game.gid);
-	const offered = getOfferedBroadcastPayload()?.gid;
-	if (offered !== undefined && !gids.includes(offered)) {
-		gids.push(offered);
-	}
+	const gids = gamesLikeliestWatched(
+		games.filter((game) => game.day === lastDay),
+		g.get("userTid"),
+		getSyncEngine() !== undefined ? [] : g.get("userTids"),
+		getOfferedBroadcastPayload()?.gid,
+	);
 	const out: number[] = [];
 	for (const gid of gids) {
 		if (await hasLiveGameReplay(gid)) {

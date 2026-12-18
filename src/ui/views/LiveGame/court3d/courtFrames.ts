@@ -356,6 +356,16 @@ const WARM_MOST_MS = 1500;
 // the floor to paint, the chairs, the bowl's light: each, in the game,
 // most of a second's freeze on a phone as it does.)
 const WARM_ARENA_MS = 3000;
+// THE PAGE'S START OVER (told the page, "settled": see stageCourt.ts START
+// ORDER) - not with its picture up out of black, but once its frames come
+// on time after that, this many in a row (no further apart than
+// WARM_GAP_MS), with nothing still being made for it. The black held only
+// so long (WARM_MOST_MS): what was still to be made then is made in the
+// picture's first frames up out of it - all of the men not made yet in the
+// first of them. Ben's iPhone 15, 12-18: up out of black with 44 of 47 men
+// still to make, the game's staging begun that very moment beside them, and
+// the page let go of by the phone a second later.
+const SETTLED_ON_TIME = 3;
 
 // The picture's place in the frame of the court's clock (see playback.ts
 // PlayClock) and the camera's: all of it the court's own, kept from frame
@@ -797,6 +807,23 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	});
 	// (Its picture up out of black, told the page: see onShown.)
 	let saidShown = false;
+	// (Then settled, told the page: see SETTLED_ON_TIME.)
+	let saidSettled = false;
+	let upAt = 0;
+	let settledAt: number | undefined;
+	let settledOnTime = 0;
+	// What is still being made for the picture - a program, the men (their
+	// first frame on the card each, a few at a time under black: see
+	// gpu/scene.ts), their heads, their faces still to come in - if
+	// anything.
+	const makingNow = (): string | undefined =>
+		gpu && stillMaking(gpu.gl)
+			? "programs"
+			: gpu && gpu.behind > 0
+				? "men"
+				: lk.headsDue > 0 || lk.facesDue > 0
+					? "heads"
+					: undefined;
 	const meter = meterHere() ? makeMeter() : undefined;
 	// (With it, the calls to the card counted - see gpu/glCount.ts.)
 	const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
@@ -1858,14 +1885,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					!lk.faced && detailNow().crowd && crowdFacesComing()
 						? "crowd's faces"
 						: gpu?.coming;
-				const making =
-					gpu && stillMaking(gpu.gl)
-						? "programs"
-						: gpu && gpu.behind > 0
-							? "men"
-							: lk.headsDue > 0 || lk.facesDue > 0
-								? "heads"
-								: arena;
+				const making = makingNow() ?? arena;
 				if (
 					(warm.onTime >= WARM_ON_TIME && !making) ||
 					shownAt - warm.first >= (arena ? WARM_ARENA_MS : WARM_MOST_MS)
@@ -1878,8 +1898,24 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			}
 			if (!warming && !saidShown) {
 				saidShown = true;
+				upAt = shownAt;
 				game.pictureUp = true;
 				say({ k: "shown" });
+			}
+			// (And then settled: see SETTLED_ON_TIME.)
+			if (saidShown && !saidSettled) {
+				settledOnTime =
+					settledAt !== undefined && shownAt - settledAt <= WARM_GAP_MS
+						? settledOnTime + 1
+						: 0;
+				settledAt = shownAt;
+				if (settledOnTime >= SETTLED_ON_TIME && !makingNow()) {
+					saidSettled = true;
+					logLine(
+						`the picture settled ${((shownAt - upAt) / 1000).toFixed(1)} s after it came up`,
+					);
+					say({ k: "settled" });
+				}
 			}
 			const done = performance.now();
 			// (The page's work in the frame itself.)

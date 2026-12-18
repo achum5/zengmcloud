@@ -3,6 +3,7 @@ import { toWorker } from "../../../util/toWorker.ts";
 import { courtsUp, onCourts } from "./aheadAsk.ts";
 import { courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
+import { GAMES_KEPT } from "./savedParts.ts";
 import { dropStagedCourt, stageAhead } from "./stageCourt.ts";
 
 // GAMES STAGED AHEAD OF BEING WATCHED. Staging a game and watching it, at
@@ -101,9 +102,12 @@ const goOn = async () => {
 	}
 };
 
-// The games to stage ahead now, in place of any asked for before.
+// The games to stage ahead now, in place of any asked for before - the
+// likeliest to be watched first (see the worker's courtGamesAhead), and no
+// more of them than are kept saved: past that each one saved lets go of the
+// one saved longest ago, the likeliest (see savedParts.ts GAMES_KEPT).
 export const stageGamesAhead = (gids: number[]) => {
-	wanted = gids.filter((gid) => !tried.has(gid));
+	wanted = gids.slice(0, GAMES_KEPT).filter((gid) => !tried.has(gid));
 	if (!going && wanted.length > 0) {
 		void goOn();
 	}

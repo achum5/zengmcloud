@@ -187,6 +187,7 @@ type PageCalls = {
 	onLost: (() => void) | undefined;
 	onCut: ((k: number) => void) | undefined;
 	onShown: (() => void) | undefined;
+	onSettled: () => void;
 	report: { current: Shown | undefined } | undefined;
 	authored: Authored | undefined;
 	setIntro: (intro: IntroTold) => void;
@@ -331,6 +332,9 @@ const pageHears = ({
 				return;
 			case "shown":
 				c.onShown?.();
+				return;
+			case "settled":
+				c.onSettled();
 				return;
 			case "report":
 				if (c.report) {
@@ -739,8 +743,9 @@ const CourtHere = ({
 	// WHAT OF THE GAME TO STAGE FIRST (see stageCourt.ts nextPart): worked
 	// out below, once the game's parts are known.
 	const stagingWants = useRef<() => Wants | undefined>(undefined);
-	// THE PAGE'S OWN START OVER - its picture made ready (the court says
-	// "shown") - and the game staged only from then, on a phone (see
+	// THE PAGE'S OWN START OVER - its picture made ready and up, its first
+	// frames on time after it (the court says "settled": see courtFrames.ts
+	// SETTLED_ON_TIME) - and the game staged only from then, on a phone (see
 	// stageCourt.ts START ORDER). Or not by START_HELD_MOST_MS: staged all the
 	// same, not left waiting on a picture that does not come.
 	const pageStarted = useRef(false);
@@ -1236,13 +1241,15 @@ const CourtHere = ({
 		onLost,
 		onCut,
 		onShown: () => {
+			setPictureUp(true);
+			onShown?.();
+		},
+		onSettled: () => {
 			if (!pageStarted.current) {
 				pageStarted.current = true;
 				startOver.current();
 				stagingWantsMore();
 			}
-			setPictureUp(true);
-			onShown?.();
 		},
 		report,
 		authored: authoredProp,

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1548,
+		date: "2026-12-18",
+		text: "3D games on phones: when a night's results come in, your phone now builds your own team's game ahead first, then a game you're asked to watch. In a shared league it used to start with whichever league mate's game came first, so the game you opened often had nothing built yet. And the phone no longer builds a game while the 3D page is still starting up: it waits until the picture is up and running smoothly, and pauses any build already under way until then. Starting both at once is when some iPhones closed the page.",
+	},
+	{
 		n: 1547,
 		date: "2026-12-18",
 		text: "3D dunks attack the rim: a dunker now goes up on the side of the rim he comes from and flies straight in at it, facing it, instead of running across the front of the rim and dunking one-handed side on. Two-hand dunks hold the ball in both hands. Show dunks (tomahawks, windmills, cocked-back dunks) only come when he has the floor to himself; with a defender on him he just puts it in, one hand or two.",
