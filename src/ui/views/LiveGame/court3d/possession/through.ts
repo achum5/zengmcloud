@@ -3173,7 +3173,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				const db = len(b);
 				speeds[q] = 0;
 				if (
-					a.v1 !== undefined || b.v0 !== undefined ||
+					a.v1 !== undefined || b.v0 === 0 ||
 					a.t1 !== b.t0 ||
 					a.to.x !== b.from.x || a.to.y !== b.from.y ||
 					da < STOOD || db < STOOD
@@ -3184,11 +3184,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					((a.to.x - a.from.x) * (b.to.x - b.from.x) +
 						(a.to.y - a.from.y) * (b.to.y - b.from.y)) / (da * db);
 				if (dot >= STAND_ON) {
-					speeds[q] = Math.min(
+					const limit = Math.min(
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
 						paceAfter(da, speeds[q - 1]),
 						dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot),
 					);
+					// A paced next leg already specifies the speed at this cut.
+					// Carry it only if the approach can reach it and make the turn.
+					speeds[q] = b.v0 === undefined ? limit : b.v0 <= limit ? b.v0 : 0;
 				}
 			}
 			speeds.push(e.v1 ?? 0);
@@ -3197,6 +3200,10 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					speeds[q]!,
 					Math.hypot(pullUpFrom(len(legs[q]!)), speeds[q + 1]!),
 				);
+				// Never lower an authored entry to fit the braking budget.
+				if (legs[q]!.v0 !== undefined && speeds[q] !== legs[q]!.v0) {
+					speeds[q] = 0;
+				}
 			}
 			// Each leg has its own acceleration and braking budget. Treating
 			// a cut as one straight sprint can compress the fastest leg most.

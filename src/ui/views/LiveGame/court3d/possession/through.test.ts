@@ -2354,6 +2354,46 @@ test("an unmarked waypoint keeps drive speed without erasing a plant", () => {
 	}
 });
 
+test("a drive enters a paced final dribble without stopping at the cut", () => {
+	for (const side of [-1, 0, 1]) {
+		const drive = track([
+			{
+				...run(0, 1800, 38, 32),
+				from: { x: 38, y: 20 + side * 2 },
+				anim: "dribble",
+			},
+			{ ...run(1800, 3600, 32, 22), anim: "dribble", v0: 5.7, v1: 4.8 },
+		]);
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const [cut, attack] = drive.moves;
+		const duration = (cut!.t1 - cut!.t0) / 1000;
+		const incoming = runShape(Math.hypot(6, side * 2), duration, 0, cut!.v1);
+		assert.closeTo(paceAlong(incoming, duration), 5.7, 1e-6);
+		assert.strictEqual(cut!.v1, attack!.v0);
+		assert.strictEqual(cut!.t1, attack!.t0);
+		assert.strictEqual(attack!.t1, 3600);
+		assert.strictEqual(attack!.v1, 4.8);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
+test("a paced leg cannot force a carry across a plant, sharp turn or short stop", () => {
+	for (const [side, distance, entry] of [[0, 10, 0], [6, 10, 5.7], [0, 0.25, 5.7]] as const) {
+		const drive = track([
+			{
+				...run(0, 1800, 38, 32),
+				from: { x: 38, y: 20 + side },
+				anim: "dribble",
+			},
+			{ ...run(1800, 3600, 32, 32 - distance), anim: "dribble", v0: entry, v1: 0 },
+		]);
+		throughDrives(new Map([[1, drive]]));
+		assert.strictEqual(drive.moves[0]!.v1 ?? 0, 0);
+		assert.strictEqual(drive.moves[1]!.v0, entry);
+	}
+});
+
 test("a drive brakes across short final legs into the scheduled pickup", () => {
 	const drive = track([
 		{ ...run(0, 2000, 38, 24), anim: "dribble" },
