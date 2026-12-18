@@ -13,32 +13,58 @@ const whatItDoes = bySport({
 	hockey: "your 3rd and 4th lines will play as much as your top lines",
 });
 
+// (compact: the refreshed look's, small, with the roster's other buttons -
+// see RosterTools - and what it does in its tooltip.)
 const RestInGarbageTime = ({
 	t,
+	compact,
 }: {
 	t: { tid: number; restInGarbageTime: boolean };
+	compact?: boolean;
 }) => {
 	const id = useId();
 
+	const toggle = (
+		<div
+			className="form-check form-switch mb-0"
+			title={
+				compact
+					? `When the score is very lopsided late in a game, ${whatItDoes}.`
+					: undefined
+			}
+		>
+			<input
+				className="form-check-input"
+				type="checkbox"
+				checked={t.restInGarbageTime}
+				id={id}
+				onChange={async () => {
+					await toWorker("main", "updateRestInGarbageTime", {
+						tid: t.tid,
+						restInGarbageTime: !t.restInGarbageTime,
+					});
+				}}
+			/>
+			<label className="form-check-label" htmlFor={id}>
+				{compact ? (
+					<>
+						<span className="d-md-none">Garbage time</span>
+						<span className="d-none d-md-inline">Rest in garbage time</span>
+					</>
+				) : (
+					"Rest players in garbage time"
+				)}
+			</label>
+		</div>
+	);
+
+	if (compact) {
+		return toggle;
+	}
+
 	return (
 		<div className="d-flex align-items-center">
-			<div className="form-check form-switch mb-0">
-				<input
-					className="form-check-input"
-					type="checkbox"
-					checked={t.restInGarbageTime}
-					id={id}
-					onChange={async () => {
-						await toWorker("main", "updateRestInGarbageTime", {
-							tid: t.tid,
-							restInGarbageTime: !t.restInGarbageTime,
-						});
-					}}
-				/>
-				<label className="form-check-label" htmlFor={id}>
-					Rest players in garbage time
-				</label>
-			</div>
+			{toggle}
 			<HelpPopover className="ms-1" title="Garbage time">
 				<p>
 					When enabled and the score is very lopsided late in a game,{" "}

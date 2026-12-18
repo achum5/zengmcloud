@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1526,
+		date: "2026-12-18",
+		text: 'Roster page: the "Rest in garbage time" switch now sits with the other roster buttons, under Injuries, instead of on a row of its own, so the top of the page is no taller than it was.',
+	},
+	{
 		n: 1525,
 		date: "2026-12-18",
 		text: "3D games and recap clips: jump shots start from set feet. A shooter's last steps now put both feet under him, side by side, before he dips into his jumper (a quick 1-2 or a hop, like in the NBA), instead of running or lunging through the dip with one leg swinging out behind him. Holding the ball, he keeps his pivot foot down and squares up with the other.",

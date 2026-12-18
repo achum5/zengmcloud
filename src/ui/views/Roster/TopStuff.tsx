@@ -426,10 +426,12 @@ const TopStuff = ({
 					</button>
 				</div>
 			) : null}
-			{showInjuries ? (
+			{/* (The refreshed look's are with the roster's buttons - see
+			    RosterTools.) */}
+			{showInjuries && !compact ? (
 				<div>
-					{compact ? null : <PlayThroughInjurySliders key={tid} t={t} />}
-					<div className={compact ? undefined : "mt-3"}>
+					<PlayThroughInjurySliders key={tid} t={t} />
+					<div className="mt-3">
 						<RestInGarbageTime t={t} />
 					</div>
 				</div>
@@ -468,7 +470,10 @@ const TopStuff = ({
 							tid={tid}
 							injuries={
 								showInjuries ? (
-									<PlayThroughInjuriesMenu key={tid} t={t} />
+									<>
+										<PlayThroughInjuriesMenu key={tid} t={t} />
+										<RestInGarbageTime t={t} compact />
+									</>
 								) : undefined
 							}
 						/>

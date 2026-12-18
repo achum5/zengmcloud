@@ -7626,7 +7626,9 @@ a.rsb-half {
 		flex-wrap: wrap;
 		gap: 1rem 3rem;
 		margin-top: 1rem;
-		// (Nothing in it - no roster makeup in basketball.)
+		// (Nothing in it - no roster makeup in basketball, nothing of the
+		// team's own to set.)
+		&:empty,
 		&:has(> div:only-child:empty) {
 			display: none;
 		}
@@ -7687,6 +7689,14 @@ a.rsb-half {
 		.form-check {
 			min-height: 0;
 			margin-bottom: 0;
+		}
+		// (Their labels wrap in the phone's narrow column: their lines close
+		// together, the box or switch level with the first.)
+		.form-check-label {
+			line-height: 1.2;
+		}
+		.form-check-input {
+			margin-top: 0.05em;
 		}
 	}
 	@include media-breakpoint-up(md) {
