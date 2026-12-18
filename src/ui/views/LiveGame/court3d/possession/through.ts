@@ -1570,7 +1570,9 @@ const lungeThrough = (
 		if (m.t0 >= off) {
 			continue;
 		}
-		if (m.t1 > off || !near(m.to)) {
+		// A stationary interval can straddle takeoff. Split it around
+		// the contest, but never interrupt an actual move.
+		if (!near(m.to) || (m.t1 > off && (len(m) !== 0 || m.v0 || m.v1))) {
 			return false;
 		}
 		if (!near(m.from)) {
@@ -1637,6 +1639,9 @@ const lungeThrough = (
 			.filter((m) => m.t0 < lunge.t0)
 			.map((m) => ({ ...m, t1: Math.min(m.t1, lunge.t0) })),
 		lunge,
+		// upThrough trims the remaining wait to the end of the brake
+		// and relocates it to the defender's new stopping point.
+		...stood.filter((m) => m.t1 > off).map((m) => ({ ...m, t0: off })),
 		...rest,
 	);
 	if (upThrough(tr, c, r, o, C)) {

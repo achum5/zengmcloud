@@ -1490,6 +1490,30 @@ describe("closing out through the shot", () => {
 		assert.isAtMost(stop.t1, down + 150);
 	});
 
+	test("a long stand spanning takeoff still allows a closeout through release", () => {
+		const delayed = shot.map((seg) => seg.kind === "fly"
+			? { ...seg, t0: 4000, t1: 5000 }
+			: seg);
+		const point = { x: 60, y: 25 };
+		const d = defender(
+			[closeout(), { ...stand(1500, 6000, 60), from: point, to: point }],
+			[{ ...contest, t0: contest.t0 + 2000, t1: contest.t1 + 2000 }],
+		);
+		const tracks = new Map([[1, shooterAt(60, 20)], [2, d]]);
+		assert.strictEqual(throughContests(tracks, delayed), 1);
+		const release = spotAt(d, 4000);
+		assert.isBelow(Math.hypot(release.x - 60, release.y - 25), 1e-6);
+		const flight = d.moves.find((m) => m.t0 === off + 2000)!;
+		assert.isAtLeast(flight.v0!, 1.5);
+		assert.strictEqual(flight.v0, flight.v1);
+		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 4000, 6000), 1.5 - 1e-6);
+		assert.strictEqual(d.moves.at(-1)!.t1, 6000);
+		for (let i = 1; i < d.moves.length; i++) {
+			assert.isAtMost(d.moves[i - 1]!.t1, d.moves[i]!.t0);
+			assert.deepEqual(d.moves[i - 1]!.to, d.moves[i]!.from);
+		}
+	});
+
 	test("stood on his spot a long while for it: stood a step further off, and in through it", () => {
 		const d = defender(
 			[
