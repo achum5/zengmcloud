@@ -2825,6 +2825,9 @@ export type DailyProgYear = {
 	// Pot's estimates during the year draw from this (so pot moves with the
 	// ratings, not with the estimate's own noise).
 	seed: number;
+	// The dice's variance at preseason (dailyProgs.ts START_DICE_VARIANCE).
+	// Absent on years begun before 2026-12-18, which go on as they began.
+	startVariance?: number;
 };
 
 export type MinimalPlayerRatings = {

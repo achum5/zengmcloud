@@ -7,6 +7,7 @@ import developSeasonBasketball, {
 	randomProgDice,
 } from "./developSeason.basketball.ts";
 import { developSeasonSync } from "./developSeason.ts";
+import genProspect from "./genRatings.basketball.ts";
 import {
 	advanceYear,
 	beginYear,
@@ -354,6 +355,87 @@ describe("a year of daily steps", () => {
 		assert.isBelow(perSeason, 80);
 		assert.isBelow(reversals / ticks, 0.3);
 	});
+
+	// What shows of the year's luck is what the dice hold so far
+	// (dailyProgs.ts luckShown): a big jump at preseason says next to nothing
+	// about which way the rest of the year goes. (Before 2026-12-18 a
+	// 20-year-old's jump and the rest of his year went together, corr 0.26;
+	// 0.27 at 34.) On BBGM's own players: a prospect, and one grown to 34 by
+	// the yearly prog. (What is left comes from the formula's caps, which
+	// the dice's best guess at the year passes through as a straight line.)
+	test("a preseason jump says next to nothing about the rest of the year", () => {
+		const random = makeSeededRandom(13);
+		for (const age of [20, 34]) {
+			const opening: number[] = [];
+			const rest: number[] = [];
+			for (let i = 0; i < 4000; i++) {
+				const r0 = withRandom(Math.floor(random() * 1e9), () => {
+					const r: any = {
+						...genProspect(2030, DEFAULT_LEVEL).ratings,
+						skills: [],
+					};
+					for (let a = 20; a < age; a++) {
+						developSeasonSync(r, a, DEFAULT_LEVEL, undefined);
+					}
+					return r;
+				});
+				const r = { ...r0 } as any;
+				const year = beginYear({
+					ratings: r,
+					season: 2030,
+					age,
+					coachingLevel: DEFAULT_LEVEL,
+					random,
+				});
+				const open = ovr(r);
+				for (const step of seasonSteps(random)) {
+					advanceYear(year, r, step, random);
+				}
+				opening.push(open - ovr(r0 as any));
+				rest.push(ovr(r) - open);
+			}
+			const c = corr(opening, rest);
+			assert.isBelow(Math.abs(c), 0.1, `age ${age}: corr ${c}`);
+		}
+	}, 600_000);
+
+	// A year begun before 2026-12-18 (no startVariance: its dice started
+	// wider, at variance 0.5) goes on by its own spread and still ends on the
+	// yearly prog's odds.
+	test("a year begun before 2026-12-18 goes on as it began", () => {
+		const random = makeSeededRandom(31);
+		const age = 22;
+		const yearly: number[] = [];
+		const daily: number[] = [];
+		for (let n = 0; n < N; n++) {
+			const r0 = genRatings(random);
+			const a = { ...r0 } as any;
+			withRandom(Math.floor(random() * 1e9), () =>
+				developSeasonSync(a, age, DEFAULT_LEVEL, undefined),
+			);
+			yearly.push(ovr(a) - ovr(r0 as any));
+			const b = { ...r0 } as any;
+			const year = beginYear({
+				ratings: b,
+				season: 2030,
+				age,
+				coachingLevel: DEFAULT_LEVEL,
+				random,
+			});
+			// As it was begun then: the same odds now, at the old spread.
+			const dice = year.dice.split(",").map(Number);
+			for (let d = 0; d < dice.length / 2; d++) {
+				dice[d] = Math.round(dice[d]! * Math.SQRT2);
+			}
+			year.dice = dice.join(",");
+			delete year.startVariance;
+			for (const step of seasonSteps(random)) {
+				advanceYear(year, b, step, random);
+			}
+			daily.push(ovr(b) - ovr(r0 as any));
+		}
+		assert.isBelow(ks(yearly, daily), KS_CRIT);
+	}, 600_000);
 
 	test("an edit during the year is the new base (an injury's loss stays lost)", () => {
 		const random = makeSeededRandom(3);

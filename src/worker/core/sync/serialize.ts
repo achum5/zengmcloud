@@ -145,7 +145,10 @@ const GZIP_PREFIX = "GZ1:";
 //      (p.dailyProgs) and moves every sim day. A build before that doesn't
 //      move it, so a league mate simming on one froze everyone's ratings
 //      mid-year and progged them again at preseason.
-export const SYNC_FORMAT = 5;
+//   6: a year of daily progs keeps the spread its dice began with
+//      (p.dailyProgs.startVariance). A build before that reads a new year's
+//      dice at the old spread: wrong ratings mid-year, a wider year's end.
+export const SYNC_FORMAT = 6;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

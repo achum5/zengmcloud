@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1541,
+		date: "2026-12-18",
+		text: "Daily progs: a big jump at preseason no longer hints at how the rest of a player's year will go. Preseason jumps are the same size as before, but more of each year's luck now plays out during the season, so players rise and fall less predictably. Where each year ends has exactly the same odds as before.",
+	},
+	{
 		n: 1540,
 		date: "2026-12-18",
 		text: "Team History: a player who is still playing can now have his jersey number pre-retired, with the Pre-retire switch in the Players table. When he retires, the team retires his number. Until then nobody else on the team can wear it (he still can, if he comes back). CPU teams now do this for their own greats too.",

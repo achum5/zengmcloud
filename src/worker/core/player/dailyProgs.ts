@@ -26,11 +26,15 @@ import { pulledRating } from "./developSeason.ts";
 // odds, every rating together. Nothing about the year is decided in advance.
 //
 // What shows during the year: the player's average change for his age and
-// ratings, phased in on one clock, plus his luck so far (the formula at
-// today's dice, less the average), phased in on another. At preseason a
-// quarter of the average and half of the luck; both clocks finish on the
-// year's last step. A rating on the screen moves only when the true value is
-// HYSTERESIS past the shown one, so it ticks every few weeks, not every day.
+// ratings, phased in on a clock from a quarter at preseason, plus his luck so
+// far (the formula at today's dice, less the average) at the share of the
+// year's luck the dice hold yet - half at preseason, all of it at the year's
+// last step - so what shows of his luck is the dice's own best guess at it,
+// and a jump at preseason says nothing about which way the rest of the year
+// goes (2026-12-18; before, the dice began holding more than showed, and a
+// big preseason jump meant more of the same to come). A rating on the screen
+// moves only when the true value is HYSTERESIS past the shown one, so it
+// ticks every few weeks, not every day.
 //
 // The year has YEAR_STEPS steps; the season's own progress (games played,
 // then playoff rounds - dailyProgsLeague.ts) says which step today is, and
@@ -47,11 +51,18 @@ const RHO = Math.exp(-1 / TAU);
 const RHO_NOISE = Math.sqrt(1 - RHO * RHO);
 // How far past the shown rating the true value has to be to move it.
 const HYSTERESIS = 0.3;
-// Each die's variance already in place at preseason; the season adds the rest.
-const START_DICE_VARIANCE = 0.5;
 // The average change and the luck shown at preseason.
 export const PRESEASON_MEAN_SHARE = 0.25;
 export const PRESEASON_LUCK_SHARE = 0.5;
+// Each die's variance already in place at preseason; the season adds the
+// rest. The luck shown is what the dice hold so far (see luckShown), so at
+// preseason they hold the share shown there.
+const START_DICE_VARIANCE = PRESEASON_LUCK_SHARE ** 2;
+// Years begun before 2026-12-18 (no startVariance on the year) started their
+// dice at 0.5 but showed their luck on a straight clock from half: a
+// preseason jump told half again of it still to come. They go on as they
+// began, so their year still ends on the yearly prog's odds.
+const OLD_START_DICE_VARIANCE = 0.5;
 
 // The ratings a year moves: height, then the prog formula's, in its order
 // (developSeason.basketball.ts YEAR_KEYS, the order of a year kept as plain
@@ -71,11 +82,11 @@ export type { DailyProgYear };
 
 // --- The paths' spread ---------------------------------------------------
 
-// A die: x its value, u its momentum over its momentum's spread SV. Each step
-// u' = RHO u + RHO_NOISE N and x' = x + SV u'. Var(x) after k steps, with x
-// from N(0, START_DICE_VARIANCE) and u stationary:
-const pathVariances = (sv: number) => {
-	let vx = START_DICE_VARIANCE;
+// A die: x its value, u its momentum over its momentum's spread sv. Each step
+// u' = RHO u + RHO_NOISE N and x' = x + sv u'. Var(x) after k steps, with x
+// from N(0, startVariance) and u stationary:
+const pathVariances = (startVariance: number, sv: number) => {
+	let vx = startVariance;
 	let cxv = 0;
 	const vv = sv * sv;
 	const out = [vx];
@@ -88,37 +99,68 @@ const pathVariances = (sv: number) => {
 	return out;
 };
 
-// SV such that a die's variance at the end of the year is exactly 1.
-const SV = (() => {
+type Paths = {
+	// The momentum's spread: a die's variance at the end of the year is
+	// exactly 1.
+	sv: number;
+	// A die's spread after k steps (sd[YEAR_STEPS] = 1).
+	sd: number[];
+	// For a draw of the year's end from where a die is now, n steps before
+	// it: x_end = x + sv u reach[n] + sqrt(left[n]) N.
+	reach: number[];
+	left: number[];
+};
+
+const pathsFrom = (startVariance: number): Paths => {
 	let lo = 0;
 	let hi = 1;
 	for (let i = 0; i < 80; i++) {
 		const mid = (lo + hi) / 2;
-		if (pathVariances(mid)[YEAR_STEPS]! > 1) {
+		if (pathVariances(startVariance, mid)[YEAR_STEPS]! > 1) {
 			hi = mid;
 		} else {
 			lo = mid;
 		}
 	}
-	return (lo + hi) / 2;
-})();
-// A die's spread after k steps.
-const SD = pathVariances(SV).map((v) => Math.sqrt(v));
-
-// For a draw of the year's end from where a die is now, n steps before it:
-// x_end = x + SV u REACH[n] + sqrt(LEFT[n]) N.
-const REACH: number[] = [0];
-const LEFT: number[] = [0];
-{
-	let reach = 0;
-	let left = 0;
+	const sv = (lo + hi) / 2;
+	const sd = pathVariances(startVariance, sv).map((v) => Math.sqrt(v));
+	const reach: number[] = [0];
+	const left: number[] = [0];
+	let r = 0;
+	let l = 0;
 	for (let n = 1; n <= YEAR_STEPS; n++) {
-		reach += RHO ** n;
-		left += ((1 - RHO ** n) / (1 - RHO)) ** 2;
-		REACH.push(reach);
-		LEFT.push((1 - RHO * RHO) * SV * SV * left);
+		r += RHO ** n;
+		l += ((1 - RHO ** n) / (1 - RHO)) ** 2;
+		reach.push(r);
+		left.push((1 - RHO * RHO) * sv * sv * l);
 	}
-}
+	return { sv, sd, reach, left };
+};
+
+// By the year's startVariance (absent: OLD_START_DICE_VARIANCE).
+const pathsByStart = new Map<number, Paths>();
+const pathsOf = (year: DailyProgYear) => {
+	const start = year.startVariance ?? OLD_START_DICE_VARIANCE;
+	let paths = pathsByStart.get(start);
+	if (!paths) {
+		paths = pathsFrom(start);
+		pathsByStart.set(start, paths);
+	}
+	return paths;
+};
+
+// How much of the year's luck shows at a step: what the dice hold of it so
+// far, their spread now. A die's value now is its best guess at its end
+// (momentum aside), and that is its odds now times its spread now; so what
+// shows is the formula's best guess at the year's luck, taken as a straight
+// line through it, and a jump at preseason, or any rise so far, says
+// nothing about which way the rest of the year goes - only a hot or cold
+// stretch's momentum carries on, for a few weeks. (Next to nothing: where
+// the formula bends at a rating's caps the straight line is off a little.)
+const luckShown = (year: DailyProgYear, step: number) =>
+	year.startVariance === undefined
+		? PRESEASON_LUCK_SHARE + ((1 - PRESEASON_LUCK_SHARE) * step) / YEAR_STEPS
+		: pathsOf(year).sd[step]!;
 
 // Standard normal CDF (erfc, Numerical Recipes' erfcc: relative error under
 // 1.2e-7 everywhere, tails included).
@@ -341,9 +383,10 @@ const keepDice = (
 
 // The year's dice as kept, normalized (each a standard normal) at its step,
 // into Z.
-const normalized = (kept: Int32Array, step: number) => {
+const normalized = (year: DailyProgYear, kept: Int32Array, step: number) => {
+	const sd = pathsOf(year).sd[step]!;
 	for (let d = 0; d < NUM_DICE; d++) {
-		Z[d] = kept[d]! / 1000 / SD[step]!;
+		Z[d] = kept[d]! / 1000 / sd;
 	}
 	return Z;
 };
@@ -351,10 +394,11 @@ const normalized = (kept: Int32Array, step: number) => {
 // Put the year's step on the row: the shown ratings at step `year.step`, from
 // its dice as kept. Returns whether a rating moved.
 const show = (year: DailyProgYear, ratings: Ratings, kept: Int32Array) => {
-	yearEnd(END, year, normalized(kept, year.step), year.from);
-	const f = year.step / YEAR_STEPS;
-	const luck = PRESEASON_LUCK_SHARE + (1 - PRESEASON_LUCK_SHARE) * f;
-	const average = PRESEASON_MEAN_SHARE + (1 - PRESEASON_MEAN_SHARE) * f;
+	yearEnd(END, year, normalized(year, kept, year.step), year.from);
+	const luck = luckShown(year, year.step);
+	const average =
+		PRESEASON_MEAN_SHARE +
+		((1 - PRESEASON_MEAN_SHARE) * year.step) / YEAR_STEPS;
 	let moved = false;
 	// (What's on the row is year.shown: takeEdits, or the year's start, has
 	// just made them the same.)
@@ -411,13 +455,15 @@ export const beginYear = ({
 		shown: [...from],
 		dice: "",
 		seed: Math.floor(random() * 2 ** 31),
+		startVariance: START_DICE_VARIANCE,
 	};
 	if (pulls && pulls.length > 0) {
 		year.pulls = pulls;
 	}
 	year.mean = DAILY_KEYS.map((_, i) => meanChange(year, i));
+	const start = pathsOf(year).sd[0]!;
 	for (let d = 0; d < NUM_DICE; d++) {
-		X[d] = SD[0]! * realGauss(0, 1, random);
+		X[d] = start * realGauss(0, 1, random);
 		U[d] = realGauss(0, 1, random);
 	}
 	const kept = new Int32Array(2 * NUM_DICE);
@@ -458,10 +504,11 @@ export const advanceYear = (
 		X[d] = kept[d]! / 1000;
 		U[d] = kept[NUM_DICE + d]! / 1000;
 	}
+	const sv = pathsOf(year).sv;
 	for (let s = year.step; s < toStep; s++) {
 		for (let d = 0; d < NUM_DICE; d++) {
 			U[d] = RHO * U[d]! + RHO_NOISE * realGauss(0, 1, random);
-			X[d] = X[d]! + SV * U[d]!;
+			X[d] = X[d]! + sv * U[d]!;
 		}
 	}
 	year.step = toStep;
@@ -479,6 +526,11 @@ const withYearEnd = (ratings: Ratings, end: Float64Array): Ratings => {
 	return out;
 };
 
+// Die d's expected value at the end of the year, n steps before it, from its
+// value and momentum now.
+const expectedEnd = (paths: Paths, kept: Int32Array, d: number, n: number) =>
+	kept[d]! / 1000 + paths.sv * (kept[NUM_DICE + d]! / 1000) * paths.reach[n]!;
+
 // Draws of where the year ends, from where it is now: each call puts one
 // draw of the ratings at the end of the playoffs in `out` (YEAR_KEYS order),
 // for pot's estimates (develop.ts monteCarloPot, ~20 a player).
@@ -486,14 +538,13 @@ export const yearEndSampler = (year: DailyProgYear, ratings: Ratings) => {
 	const kept = diceOf(year);
 	const from = fromNow(new Float64Array(NUM_KEYS), year, ratings);
 	const n = YEAR_STEPS - Math.min(YEAR_STEPS, year.step);
-	const left = Math.sqrt(LEFT[n]!);
+	const paths = pathsOf(year);
+	const left = Math.sqrt(paths.left[n]!);
 	return (random: () => number, out: Float64Array) => {
 		for (let d = 0; d < NUM_DICE; d++) {
 			Z[d] =
-				(kept[d]! / 1000 +
-					SV * (kept[NUM_DICE + d]! / 1000) * REACH[n]! +
-					left * realGauss(0, 1, random)) /
-				SD[YEAR_STEPS]!;
+				(expectedEnd(paths, kept, d, n) + left * realGauss(0, 1, random)) /
+				paths.sd[YEAR_STEPS]!;
 		}
 		yearEnd(out, year, Z, from);
 	};
@@ -509,17 +560,18 @@ export const sampleYearEnd = (
 	return withYearEnd(ratings, END);
 };
 
-// Where the year ends if the dice stay where they are now (pot's quick
-// estimate, potEstimator).
+// Where the year ends with each die at its expected end (pot's quick
+// estimate, potEstimator; the middle of yearEndSampler's draws).
 export const projectedYearEnd = (
 	year: DailyProgYear,
 	ratings: Ratings,
 ): Ratings => {
-	yearEnd(
-		END,
-		year,
-		normalized(diceOf(year), Math.min(YEAR_STEPS, year.step)),
-		fromNow(FROM, year, ratings),
-	);
+	const kept = diceOf(year);
+	const n = YEAR_STEPS - Math.min(YEAR_STEPS, year.step);
+	const paths = pathsOf(year);
+	for (let d = 0; d < NUM_DICE; d++) {
+		Z[d] = expectedEnd(paths, kept, d, n) / paths.sd[YEAR_STEPS]!;
+	}
+	yearEnd(END, year, Z, fromNow(FROM, year, ratings));
 	return withYearEnd(ratings, END);
 };
