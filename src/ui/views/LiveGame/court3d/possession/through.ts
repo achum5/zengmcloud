@@ -2094,6 +2094,12 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 		: Math.hypot(depth - RIM_INSET, p.y - COURT_H / 2) - 23.75;
 };
 
+// Below both endpoint speeds evenShape rescales the entire stride.
+// Use the same decision when fitting and committing the drive, whether
+// it connects to a separate braking step or directly to airborne drift.
+const needsRunShape = (move: Move, distance: number, duration: number, exit: number) =>
+	move.steady && distance / duration < Math.min(move.v0 ?? 0, exit);
+
 // carryThrough reserved the distance to brake to zero. Once a pull-up
 // carries speed into the air, that same distance forces a stall and then
 // a second acceleration. Work back from takeoff along the original drive.
@@ -2199,12 +2205,9 @@ const planPullUp = (
 	}
 	// Moving the gather changes the distance left for the approach even
 	// when pickup precedes the first tracking sample. Check every fit.
-	// Below both endpoint speeds evenShape rescales the whole stride.
-	// Fit a run with room to slow and accelerate again so the rendered
-	// pace matches both the incoming drive and the braking step.
 	const incoming = run.v0 ?? 0;
 	const distance = L - room;
-	const refit = run.steady && distance / duration < Math.min(incoming, entry);
+	const refit = needsRunShape(run, distance, duration, entry);
 	const approach = (run.steady && !refit ? evenShape : runShape)(
 		distance,
 		duration,
@@ -2484,13 +2487,16 @@ export const throughJumpers = (
 			let lowestPeak = Infinity;
 			for (const speed of driftSpeeds(vd, drib ? DRIFT_DRIB : DRIFT_HELD)) {
 				if (came) {
-					const stride = (A.steady ? evenShape : runShape)(
-						len(A),
-						(off - A.t0) / 1000,
+					const duration = (off - A.t0) / 1000;
+					const distance = len(A);
+					const refit = needsRunShape(A, distance, duration, speed);
+					const stride = (A.steady && !refit ? evenShape : runShape)(
+						distance,
+						duration,
 						A.v0 ?? 0,
 						speed,
 					);
-					if (stride.v1 !== speed) {
+					if (stride.v1 !== speed || (refit && stride.v0 !== A.v0)) {
 						continue;
 					}
 					if (stride.vc > TOP_RUN) {
@@ -2575,6 +2581,9 @@ export const throughJumpers = (
 			if (pullUp) {
 				laid.push(...pullUp());
 			} else {
+				if (needsRunShape(A, len(A), (off - A.t0) / 1000, vd)) {
+					A.steady = false;
+				}
 				A.t1 = off;
 				A.v1 = vd;
 			}

@@ -430,12 +430,17 @@ describe("on through the catch", () => {
 		}
 	});
 
-	test("a shortened steady drive carries its actual pace into pull-up braking", () => {
-		const pickup = 1650;
-		for (const x of [15, 29]) {
+	test("a shortened steady drive carries its actual pace into braking or directly into takeoff", () => {
+		for (const [start, pickup, x] of [
+			[0, 1650, 15],
+			[0, 1650, 29],
+			// A final step starting at the first sample has no separate plant.
+			[1500, 1800, 21],
+			[1500, 1800, 23],
+		] as const) {
 			const shooter = track(
 				[
-					{ ...run(0, pickup, x, 22), steady: true, v0: 5.7, anim: "dribble" },
+					{ ...run(start, pickup, x, 22), steady: true, v0: 5.7, anim: "dribble" },
 					stand(pickup, 4000, 22),
 				],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
@@ -455,14 +460,19 @@ describe("on through the catch", () => {
 			];
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const drive = shooter.moves[0]!;
-			assert.strictEqual(drive.t1, 1500);
+			assert.strictEqual(drive.t1, start === 0 ? 1500 : 1830);
+			const duration = (drive.t1 - drive.t0) / 1000;
 			const shape = (drive.steady ? evenShape : runShape)(
-				Math.abs(drive.to.x - drive.from.x), 1.5, drive.v0, drive.v1,
+				Math.abs(drive.to.x - drive.from.x), duration, drive.v0, drive.v1,
 			);
 			assert.closeTo(paceAlong(shape, 0), 5.7, 1e-6);
-			assert.closeTo(paceAlong(shape, 1.5), shooter.moves[1]!.v0!, 1e-6);
-			assert.strictEqual(shooter.moves[1]!.v0, 5.7);
-			assert.strictEqual(shooter.moves.find((m) => m.t0 === 1700)!.v0, 4.8);
+			assert.closeTo(paceAlong(shape, duration), shooter.moves[1]!.v0!, 1e-6);
+			if (start === 0) {
+				assert.strictEqual(shooter.moves[1]!.v0, 5.7);
+				assert.strictEqual(shooter.moves.find((m) => m.t0 === 1700)!.v0, 4.8);
+			} else {
+				assert.strictEqual(shooter.moves[1]!.v0, 4.5);
+			}
 		}
 	});
 
