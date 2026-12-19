@@ -1486,6 +1486,23 @@ describe("closing out through the shot", () => {
 		checkLanding(1.5);
 	});
 
+	test("a closeout ending just after release preserves the live gap at release", () => {
+		for (const lead of [0, 10, 20]) {
+			const t0 = 2000 - lead - 0.095 * 680;
+			const d = defender(
+				[{ ...closeout(), t0: 1200, t1: 2025, steady: true }],
+				[{ ...contest, t0, t1: t0 + 680 }],
+			);
+			const tracks = new Map([[1, shooterAt(60, 20)], [2, d]]);
+			const before = spotAt(d, 2000);
+			assert.isAbove(before.y, 25);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			const after = spotAt(d, 2000);
+			assert.closeTo(after.y, before.y, 1e-6);
+			assert.closeTo(after.x, before.x, 1e-6);
+		}
+	});
+
 	test("a closeout stood for the shot is still coming as it goes up: on the play's spot then, into the air at that pace, stopped short of him", () => {
 		const d = defender([closeout(), stand(1500, 4000, 60)], [contest]);
 		d.moves[1]!.from = { x: 60, y: 25 };

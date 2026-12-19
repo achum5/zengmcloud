@@ -980,7 +980,9 @@ const upThrough = (
 	// A staged lunge has already moved the approach, so use its saved spot.
 	const late = o.bend && r < off;
 	const reach = late ? r : off;
-	if (late) {
+	// Even within CLOSE_LATE, the defender can still be approaching at
+	// release. Anchor the contest to his live position on that step.
+	if (late || (o.bend && r < moves[ke]!.t1)) {
 		C = originalSpot ?? spotAt(tr, r);
 	}
 	// (His way in: the run - choppy steps and all, and the shuffle onto the
