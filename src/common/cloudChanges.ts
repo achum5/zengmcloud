@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1557,
+		date: "2026-12-19",
+		text: "Roster composition ranks every team on its exact ratings again, even with Coarse Ratings on. The Exact ratings switch put your team's full numbers up against everyone else's tens digit, so your team ranked 1st at everything, and with it off most of the league tied. Now the ranks are the same either way, and only the players' numbers shown follow the switch.",
+	},
+	{
 		n: 1556,
 		date: "2026-12-19",
 		text: "3D heads are much lighter to draw, so games with them should run smoother. A head only a few pixels tall, as most are from the broadcast camera, is now drawn with less than half the detail it had (its hair, ears, eyes, brows and beard all simpler), which you can't see at that size. Close-ups and replays keep every detail. Each head's settings also go to the graphics card in one go instead of dozens of separate steps. In our test the heads' share of each frame's drawing fell by more than half.",

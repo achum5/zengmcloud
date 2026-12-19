@@ -4,12 +4,18 @@ import {
 	TEAM_OVR_RANK_KEYS,
 } from "../../../common/constants.ts";
 import type {
+	PlayerRatingKey,
 	RosterComposition,
 	RosterCompositionPlayer,
 } from "../../../common/types.ts";
 import { isSchoolTid, SCHOOL_TID_OFFSET } from "../../../common/college.ts";
+import {
+	atAnyLevel,
+	coarsenPlayerForDisplay,
+} from "../../../common/coarsenRating.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers } from "../../util/index.ts";
+import { coarseRatingsAt, coarseRules } from "../../util/proCollege.ts";
 import player from "../player/index.ts";
 import type { DepthGroup, KeyDepth } from "./depthGroups.ts";
 import { getDepths } from "./ovr.ts";
@@ -121,6 +127,15 @@ export const getRosterComposition = async (
 		"playersByTid",
 		school ? [SCHOOL_TID_OFFSET, Infinity] : [0, Infinity],
 	);
+	const season = g.get("season");
+	const ratings = [
+		"ovr",
+		"pot",
+		"pos",
+		"ovrs",
+		"pots",
+		...(__SPORT === "basketball" ? RATINGS : []),
+	] as const;
 	const players = await player.formatAll(playersAll, {
 		attrs: [
 			"pid",
@@ -131,22 +146,40 @@ export const getRosterComposition = async (
 			"value",
 			"contract",
 			"draft",
+			// For what's shown of a player once on this device's own team
+			"revealedThrough",
 		],
-		ratings: [
-			"ovr",
-			"pot",
-			"pos",
-			"ovrs",
-			"pots",
-			...(__SPORT === "basketball" ? RATINGS : []),
-		],
+		ratings,
 		stats: [],
-		season: g.get("season"),
+		season,
 		showNoStats: true,
 		showRookies: true,
 		fuzz: true,
+		// The ranks are arithmetic on every team's ratings, so they're the true
+		// ones whatever this device shows (Coarse Ratings): on the tens digit the
+		// league is a handful of ties, and its own team exact against everyone
+		// else's tens digit ranks first at everything. Like the Power Rankings
+		// page. Only the players' numbers shown are coarsened, below.
+		coarsenRatings: false,
 		level: school ? "college" : "pro",
 	});
+
+	// A player's numbers as this device shows them, like on the Roster page (by
+	// the page's level: a school's players are college ones)
+	const coarse = coarseRatingsAt(school ? "college" : "pro");
+	const rules = atAnyLevel(coarseRules());
+	const shownByPid = new Map<number, (typeof players)[number]>();
+	const getShown = (p: (typeof players)[number]) => {
+		if (!coarse) {
+			return p;
+		}
+		let shown = shownByPid.get(p.pid);
+		if (!shown) {
+			shown = coarsenPlayerForDisplay(p, ratings, rules, season);
+			shownByPid.set(p.pid, shown);
+		}
+		return shown;
+	};
 
 	// A school's players are paid NIL for the season (thousands a year), not a contract
 	const nilByPid = new Map(
@@ -199,18 +232,23 @@ export const getRosterComposition = async (
 		const depth = teamDepths[key]!;
 		const depthPlayers = depth.players.map(
 			({ p, value }): RosterCompositionPlayer => {
+				const shownRatings = getShown(p).ratings;
 				// Keys are positions, outside of basketball
-				const ovrs: Record<string, number> = p.ratings.ovrs;
-				const pots: Record<string, number> = p.ratings.pots;
+				const ovrs: Record<string, number> = shownRatings.ovrs;
+				const pots: Record<string, number> = shownRatings.pots;
 				return {
 					pid: p.pid,
 					name: p.name,
 					age: p.age,
 					pos: p.ratings.pos,
 					injury: p.injury,
-					ovr: __SPORT === "basketball" ? p.ratings.ovr : ovrs[key]!,
-					pot: __SPORT === "basketball" ? p.ratings.pot : pots[key]!,
-					value,
+					ovr: __SPORT === "basketball" ? shownRatings.ovr : ovrs[key]!,
+					pot: __SPORT === "basketball" ? shownRatings.pot : pots[key]!,
+					// In basketball, his rating for the key, as shown
+					value:
+						__SPORT === "basketball"
+							? shownRatings[key as PlayerRatingKey]
+							: value,
 					contract: school
 						? { amount: (nilByPid.get(p.pid) ?? 0) / 1000 }
 						: p.contract,
