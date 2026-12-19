@@ -2182,7 +2182,7 @@ const planPullUp = (
 		gather.anim === "dribble" &&
 		gather.t0 < sample &&
 		(gather.t1 > sample || recentDrive);
-	if (pickup >= off || (!live && pickup >= plant)) {
+	if (pickup >= off) {
 		return;
 	}
 	const boundary = live ? sample : pickup;
@@ -2215,6 +2215,12 @@ const planPullUp = (
 	// when only the last part of that stride is spent holding the ball.
 	const joined = !split && run.anim === "dribble" &&
 		run.t0 < sample && pickup > sample;
+	// A provisional gather can start at or after the plant. Its incoming
+	// dribble still owns the full braking window. The ball marks pickup
+	// independently when it falls inside the last stride.
+	if (!live && !joined && pickup >= plant) {
+		return;
+	}
 	const anchor = joined ? sample : boundary;
 	const early = (plant - anchor) / 1000;
 	const late = (off - plant) / 1000;
@@ -2294,7 +2300,8 @@ const planPullUp = (
 		first.steady = true;
 		const stop = { ...first, t0: plant, t1: off, from: at, v0: brake, v1: drift };
 		const added = split ? [first] : [];
-		if (joined && ((pickup - sample) * brake) / 1000 >= STOOD) {
+		const shorter = Math.min(pickup - sample, plant - pickup);
+		if (joined && (shorter * brake) / 1000 >= STOOD) {
 			// Split the constant deceleration at pickup without changing
 			// the curve. The existing gather slot becomes the last dribble.
 			const elapsed = (pickup - sample) / 1000;
