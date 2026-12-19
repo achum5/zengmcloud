@@ -2378,6 +2378,30 @@ test("a drive enters a paced final dribble without stopping at the cut", () => {
 	}
 });
 
+test("a drive carries the same pace specified on either side of a cut", () => {
+	for (const side of [-8, 0, 8]) {
+		for (const turn of [600, 1800, 3000]) {
+			const drive = track([
+				{
+					...run(0, turn, 38, 32),
+					from: { x: 38, y: 20 + side },
+					anim: "dribble",
+					v1: 5.7,
+				},
+				{ ...run(turn, 3600, 32, 22), anim: "dribble", v1: 4.8 },
+			]);
+			const expected = structuredClone(drive);
+			delete expected.moves[0]!.v1;
+			expected.moves[1]!.v0 = 5.7;
+			const tracks = new Map([[1, drive]]);
+			assert.strictEqual(throughDrives(new Map([[1, expected]])), 1);
+			assert.strictEqual(throughDrives(tracks), 1);
+			assert.deepEqual(drive.moves, expected.moves);
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
+
 test("a short first step builds into a paced drive without a speed jump", () => {
 	for (const side of [-0.125, 0, 0.125]) {
 		const drive = track([

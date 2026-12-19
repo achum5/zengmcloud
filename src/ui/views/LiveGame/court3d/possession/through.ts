@@ -3098,6 +3098,24 @@ const DRIVE_AT = 0.5;
 const DRIVE_PACE = 18;
 const DRIVE_SLACK = 150;
 
+// A speed specified on either side belongs to the same continuous cut.
+const driveTurn = (a: Move, b: Move) => {
+	const da = len(a);
+	const db = len(b);
+	if (
+		a.v1 === 0 || b.v0 === 0 ||
+		a.t1 !== b.t0 ||
+		a.to.x !== b.from.x || a.to.y !== b.from.y ||
+		da < STOOD || db < STOOD
+	) {
+		return undefined;
+	}
+	const dot =
+		((a.to.x - a.from.x) * (b.to.x - b.from.x) +
+			(a.to.y - a.from.y) * (b.to.y - b.from.y)) / (da * db);
+	return dot >= STAND_ON ? dot : undefined;
+};
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -3129,14 +3147,17 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// on into something at its end - the throw: that stays when it is.)
 			let j = i;
 			let L = len(m);
-			while (!(moves[j]!.v1 ?? 0)) {
+			while (j + 1 < moves.length) {
+				const leg = moves[j]!;
 				const o = moves[j + 1];
 				if (
 					!o ||
 					o.anim !== "dribble" ||
 					o.steady ||
 					o.face !== undefined ||
-					o.t0 > moves[j]!.t1 + 1
+					o.t0 > leg.t1 + 1 ||
+					// A fully specified join already has its own timing.
+					(leg.v1 && (o.v0 !== undefined || driveTurn(leg, o) === undefined))
 				) {
 					break;
 				}
@@ -3169,29 +3190,17 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			for (let q = 1; q < legs.length; q++) {
 				const a = legs[q - 1]!;
 				const b = legs[q]!;
-				const da = len(a);
-				const db = len(b);
+				const dot = driveTurn(a, b);
 				speeds[q] = 0;
-				if (
-					a.v1 !== undefined || b.v0 === 0 ||
-					a.t1 !== b.t0 ||
-					a.to.x !== b.from.x || a.to.y !== b.from.y ||
-					da < STOOD || db < STOOD
-				) {
-					continue;
-				}
-				const dot =
-					((a.to.x - a.from.x) * (b.to.x - b.from.x) +
-						(a.to.y - a.from.y) * (b.to.y - b.from.y)) / (da * db);
-				if (dot >= STAND_ON) {
+				if (dot !== undefined) {
 					const approach = Math.min(
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
-						paceAfter(da, speeds[q - 1]),
+						paceAfter(len(a), speeds[q - 1]),
 					);
 					const turn = dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
 					// Carry what the first step can build and the turn permits.
 					// The backward pass checks room to reach the requested pace later.
-					const requested = b.v0 ?? approach;
+					const requested = b.v0 ?? a.v1 ?? approach;
 					speeds[q] = Math.min(requested, approach, turn);
 				}
 			}
@@ -3204,7 +3213,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// Only move an authored pace past the turn when there is
 				// room to regain it and then brake into the next waypoint.
 				const leg = legs[q]!;
-				const requested = leg.v0;
+				const requested = leg.v0 ?? legs[q - 1]!.v1;
 				if (requested && speeds[q]! > 0 && speeds[q]! < requested) {
 					const exit = speeds[q + 1]!;
 					const brake = (requested ** 2 - exit ** 2) / pullUpFrom(1) ** 2;
@@ -3223,7 +3232,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (distance < STOOD) {
 					return 0;
 				}
-				const need = runMs(distance, DRIVE_PACE, speeds[q] || (o.v0 ?? 0), 1, o.v1 ?? speeds[q + 1]);
+				const v0 = speeds[q] || (o.v0 ?? 0);
+				const v1 = speeds[q + 1] || (o.v1 ?? 0);
+				const need = runMs(distance, DRIVE_PACE, v0, 1, v1);
 				return duration - need;
 			});
 			// Spend spare time on rushed legs before delaying the start.
@@ -3279,7 +3290,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 					carries = true;
 					const v0 = speeds[q] || (o.v0 ?? 0);
-					const v1 = o.v1 ?? speeds[q + 1]!;
+					const v1 = speeds[q + 1] || (o.v1 ?? 0);
 					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
