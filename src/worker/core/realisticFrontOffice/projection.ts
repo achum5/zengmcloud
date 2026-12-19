@@ -1,4 +1,6 @@
 import { developSeasonSync } from "../player/developSeason.ts";
+import { type DailyProgYear, yearEndSampler } from "../player/dailyProgs.ts";
+import { YEAR_KEYS } from "../player/developSeason.basketball.ts";
 import ovr from "../player/ovr.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
 import { RATINGS } from "../../../common/constants.ts";
@@ -59,6 +61,7 @@ export const projectRatings = ({
 	coachingLevel = DEFAULT_LEVEL,
 	measure,
 	keepCareers = false,
+	dailyYear,
 }: {
 	ratings: MinimalPlayerRatings;
 	age: number;
@@ -68,6 +71,11 @@ export const projectRatings = ({
 	coachingLevel?: number;
 	measure?: (ratings: MinimalPlayerRatings) => number[];
 	keepCareers?: boolean;
+	// His year of daily progs, while it is going on (player/dailyProgs.ts):
+	// `ratings` are where it is today, and each career finishes it, from
+	// there, before the next season's progs - as the game's own potential
+	// does (develop.ts monteCarloPot).
+	dailyYear?: DailyProgYear;
 }): RatingsProjection => {
 	const sums = Array.from({ length: years + 1 }, () =>
 		Object.fromEntries(RATINGS.map((key) => [key, 0])),
@@ -83,10 +91,24 @@ export const projectRatings = ({
 	const realRandom = Math.random;
 	Math.random = makeSeededRandom(seed);
 	try {
+		const finishYear = dailyYear
+			? yearEndSampler(dailyYear, ratings)
+			: undefined;
+		const yearEnd = new Float64Array(YEAR_KEYS.length);
 		for (let s = 0; s < samples; s++) {
 			const copy = { ...ratings };
 			for (let y = 0; y <= years; y++) {
 				if (y > 0) {
+					if (y === 1 && finishYear) {
+						// The rest of this year first.
+						finishYear(Math.random, yearEnd);
+						for (let k = 0; k < YEAR_KEYS.length; k++) {
+							(copy as any)[YEAR_KEYS[k]!] = yearEnd[k];
+						}
+						if (age < 30) {
+							peaks[s] = Math.max(peaks[s]!, ovr(copy as any));
+						}
+					}
 					developSeasonSync(copy, age + y, coachingLevel, undefined);
 				}
 				for (const key of RATINGS) {

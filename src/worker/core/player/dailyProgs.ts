@@ -1,4 +1,4 @@
-import { realGauss } from "../../../common/random.ts";
+import { makeSeededRandom, realGauss } from "../../../common/random.ts";
 import type { DailyProgYear } from "../../../common/types.ts";
 import {
 	formulaAtAge,
@@ -562,10 +562,11 @@ const withYearEnd = (ratings: Ratings, end: Float64Array): Ratings => {
 	return out;
 };
 
-// Die d's expected value at the end of the year, n steps before it, from its
-// value and momentum now.
-const expectedEnd = (paths: Paths, kept: Int32Array, d: number, n: number) =>
+// Die d's expected value n steps on (at the end of the year, n steps before
+// it), from its value and momentum now.
+const expectedAt = (paths: Paths, kept: Int32Array, d: number, n: number) =>
 	kept[d]! / 1000 + paths.sv * (kept[NUM_DICE + d]! / 1000) * paths.reach[n]!;
+const expectedEnd = expectedAt;
 
 // Draws of where the year ends, from where it is now: each call puts one
 // draw of the ratings at the end of the playoffs in `out` (YEAR_KEYS order),
@@ -594,6 +595,49 @@ export const sampleYearEnd = (
 ): Ratings => {
 	yearEndSampler(year, ratings)(random, END);
 	return withYearEnd(ratings, END);
+};
+
+// What the year is expected to show at a later step of it, unrounded: the
+// average over `draws` of where its dice may be by then (each from where it
+// is now, its momentum carried), put through the formula and shown as show()
+// would (the average change and the luck held then) - for what a player will
+// play like later this season, its playoffs say (realisticFrontOffice/
+// outlook.ts). The same draws every time for a year at a step (seeded by
+// the year). At its last step, its end, on the same draws.
+export const projectedAt = (
+	year: DailyProgYear,
+	ratings: Ratings,
+	toStep: number,
+	draws = 24,
+): Ratings => {
+	const kept = diceOf(year);
+	const step = Math.min(YEAR_STEPS, Math.max(year.step, Math.round(toStep)));
+	const n = step - year.step;
+	const paths = pathsOf(year);
+	const left = Math.sqrt(paths.left[n]!);
+	const from = fromNow(FROM, year, ratings);
+	const luck = step >= YEAR_STEPS ? 1 : luckShown(year, step);
+	const average = step >= YEAR_STEPS ? 1 : averageShown(step);
+	const random = makeSeededRandom(year.seed + 7919 * step);
+	const sums = new Float64Array(NUM_KEYS);
+	for (let k = 0; k < draws; k++) {
+		for (let d = 0; d < NUM_DICE; d++) {
+			Z[d] =
+				(expectedAt(paths, kept, d, n) + left * realGauss(0, 1, random)) /
+				paths.sd[step]!;
+		}
+		yearEnd(END, year, Z, from);
+		for (let i = 0; i < NUM_KEYS; i++) {
+			const mean = year.mean[i]!;
+			sums[i]! +=
+				from[i]! + luck * (END[i]! - from[i]! - mean) + average * mean;
+		}
+	}
+	const out: Ratings = { ...ratings };
+	for (let i = 0; i < NUM_KEYS; i++) {
+		out[DAILY_KEYS[i]!] = Math.min(100, Math.max(0, sums[i]! / draws));
+	}
+	return out;
 };
 
 // Where the year ends with each die at its expected end (pot's quick

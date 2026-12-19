@@ -6,6 +6,7 @@ import {
 	PLAYER,
 } from "../../../common/constants.ts";
 import type {
+	DailyProgYear,
 	DraftPick,
 	FlatContractInfo,
 	MinimalPlayerRatings,
@@ -32,6 +33,11 @@ import {
 	type RatingsProjection,
 } from "./projection.ts";
 import classicDaysLeft from "../game/classicDaysLeft.ts";
+import { DAILY_KEYS, projectedAt } from "../player/dailyProgs.ts";
+import {
+	PLAYOFFS_MIDDLE_STEP,
+	REGULAR_SEASON_END_STEP,
+} from "../player/dailyProgsLeague.ts";
 import getNumPlayoffTeams from "../season/getNumPlayoffTeams.ts";
 import {
 	GAME_SIGMA,
@@ -64,6 +70,7 @@ import {
 	TYPICAL_FORWARD,
 	TYPICAL_GUARD,
 	valueOverReplacement,
+	type PlayerLine,
 	type StrengthPlayer,
 	type ValueRatings,
 } from "./strength.ts";
@@ -373,8 +380,12 @@ export const outlookSeason = (
 	y: number,
 ) => outlook.season + outlook.offset + y;
 
-// Kept for the season they were made in, and dropped once it has passed.
-const projections = new Map<string, RatingsProjection>();
+// Kept for the season they were made in, and dropped once it has passed. By
+// player: while his year of daily progs goes on, only for where it is now.
+const projections = new Map<
+	number,
+	{ year: string; byKey: Map<string, RatingsProjection> }
+>();
 let projectionsKey = "";
 
 const seedFor = (pid: number, season: number) =>
@@ -385,6 +396,13 @@ export const lineMeasure = (ratings: MinimalPlayerRatings) =>
 	// Where his ratings put him then, not where he plays now.
 	lineMeasures(ratings as unknown as ValueRatings);
 
+// His year of daily progs, if it's still going on and read so
+// (outlookSettings.dailyYears).
+const openYearOf = (p: Player) =>
+	outlookSettings.dailyYears && p.dailyProgs?.season === last(p.ratings).season
+		? p.dailyProgs
+		: undefined;
+
 export const projectPlayer = (p: Player, season: number) => {
 	// Players of another league share pids.
 	const forKey = `${g.get("lid")}:${season}`;
@@ -393,10 +411,20 @@ export const projectPlayer = (p: Player, season: number) => {
 		projectionsKey = forKey;
 	}
 	const r = last(p.ratings);
+	// His year of daily progs, if it's still going on: the projection
+	// finishes it first (outlookSettings.dailyYears). It moves on every sim
+	// day, and what was kept for yesterday's goes.
+	const year = openYearOf(p);
+	const yearKey = year ? `${year.step}:${year.dice}` : "";
+	let kept = projections.get(p.pid);
+	if (!kept || kept.year !== yearKey) {
+		kept = { year: yearKey, byKey: new Map() };
+		projections.set(p.pid, kept);
+	}
 	// The fuzz too: a human's read of the player (proposals.ts) is projected
 	// from the ratings he sees, which can rate the same.
-	const key = `${p.pid}:${season}:${r.season}:${r.ovr}:${r.pot}:${r.fuzz}`;
-	let projection = projections.get(key);
+	const key = `${season}:${r.season}:${r.ovr}:${r.pot}:${r.fuzz}`;
+	let projection = kept.byKey.get(key);
 	if (!projection) {
 		projection = projectRatings({
 			ratings: r,
@@ -405,10 +433,41 @@ export const projectPlayer = (p: Player, season: number) => {
 			samples: samplesFor(season - p.born.year),
 			seed: seedFor(p.pid, season),
 			measure: lineMeasure,
+			dailyYear: year,
 		});
-		projections.set(key, projection);
+		kept.byKey.set(key, projection);
 	}
 	return projection;
+};
+
+// What a player plays like the rest of this season with his year of daily
+// progs going on (outlookSettings.dailySeason): the regular season left as he
+// is at its middle, the playoffs as he is by then (none apart once the
+// regular season is over). Kept beside his year for where it is now - every
+// roster a deal is priced with asks again.
+const restOfSeason = new WeakMap<
+	DailyProgYear,
+	{ key: string; rest: PlayerLine; playoffs?: PlayerLine }
+>();
+const restOfSeasonLines = (year: DailyProgYear, r: MinimalPlayerRatings) => {
+	const key = `${year.step}:${year.dice}:${DAILY_KEYS.map((k) => (r as any)[k]).join(",")}:${r.pos}`;
+	let kept = restOfSeason.get(year);
+	if (kept?.key !== key) {
+		const playoffStep = Math.max(year.step, PLAYOFFS_MIDDLE_STEP);
+		const restStep =
+			year.step < REGULAR_SEASON_END_STEP
+				? (year.step + REGULAR_SEASON_END_STEP) / 2
+				: playoffStep;
+		const lineAt = (step: number) =>
+			playerLine(projectedAt(year, r, step) as unknown as ValueRatings, r.pos);
+		kept = {
+			key,
+			rest: lineAt(restStep),
+			playoffs: restStep === playoffStep ? undefined : lineAt(playoffStep),
+		};
+		restOfSeason.set(year, kept);
+	}
+	return kept;
 };
 
 // The share of season `index` (1 the next) that a player hurt now misses.
@@ -473,6 +532,23 @@ const computeSeasonLine = (
 				: playoffGamesNow();
 		const availability =
 			out <= 0 ? 1 : 1 - Math.min(1, out / Math.max(1, horizon));
+		// With his year of daily progs going on, the rest of this season isn't
+		// played at today's ratings: the regular season left is played as he
+		// is at its middle, and the playoffs as he is by then.
+		const year = outlookSettings.dailySeason ? openYearOf(p) : undefined;
+		if (year) {
+			const { rest, playoffs } = restOfSeasonLines(year, r);
+			const line: SeasonLine = {
+				...rest,
+				valueNoPot: p.valueNoPot,
+				availability,
+				age: season - p.born.year,
+			};
+			if (playoffs) {
+				line.playoffs = playoffs;
+			}
+			return line;
+		}
 		return {
 			...playerLine(r as unknown as ValueRatings, r.pos),
 			valueNoPot: p.valueNoPot,
@@ -580,6 +656,10 @@ const lineFromProjection = (
 export type SeasonLine = StrengthPlayer & {
 	availability: number;
 	halves?: (StrengthPlayer & { availability: number })[];
+	// This season's, with his year of daily progs going on: what he'll play
+	// like in its playoffs, where the line is the regular season left
+	// (outlookSettings.dailySeason).
+	playoffs?: PlayerLine;
 };
 
 // The gap between the halves' overalls below which a player is played as one.
@@ -993,6 +1073,18 @@ export const outlookSettings = {
 	// playoff rounds to 382, 65 seasons under 20 wins to 49 - surer of who
 	// can win, contenders push and the rest wait.
 	measuredUncertainty: true,
+	// DAILY PROGS (player/dailyProgs.ts): a player whose year is still going
+	// on is projected from where it will end - the rest of it played out
+	// from where it is today, then each season's progs - as the game's own
+	// potential is (develop.ts monteCarloPot). Off: from today's ratings, as
+	// if the year were over, so a 20-year-old at preseason is read three
+	// points short in every season ahead and a 32-year-old three over.
+	dailyYears: true,
+	// And this season's line is what he'll play like the rest of it: the
+	// regular season left at its middle, its playoffs as he'll be by then
+	// (counted as players back by the playoffs are, playoffWeight). Off: as he
+	// is today, for every game left.
+	dailySeason: true,
 	// What a point of strength is worth in a playoff game against one in the
 	// regular season (seasonSim's playoffScale). The sim's playoff games are
 	// about 1.5 times as decisive (its starters tire less, lineup synergy
@@ -3055,25 +3147,32 @@ export const teamPoints = (
 		let points = seasons[y]!.points ?? playedPoints(tid, lines);
 		// This season's playoffs count with everyone back who will be by then
 		// (playoffWeight): a star out for the rest of the regular season is
-		// still worth his playoffs.
+		// still worth his playoffs. And with everyone as he'll be by then: a
+		// young player still has the rest of his year of daily progs to come
+		// (SeasonLine.playoffs).
 		const weight = outlook.playoffWeight ?? 0;
 		if (y === 0 && weight > 0) {
 			let playoffLines: typeof lines | undefined;
 			for (let i = 0; i < players.length; i++) {
+				const line = lines[i]!;
 				const out = players[i]!.injury.gamesRemaining;
-				if (out <= 0) {
+				if (out <= 0 && !line.playoffs) {
 					continue;
 				}
 				const back =
-					1 -
-					Math.min(
-						1,
-						Math.max(0, out - gamesRemaining) /
-							Math.max(1, outlook.playoffGames ?? 1),
-					);
-				if (back !== lines[i]!.availability) {
+					out <= 0
+						? line.availability
+						: 1 -
+							Math.min(
+								1,
+								Math.max(0, out - gamesRemaining) /
+									Math.max(1, outlook.playoffGames ?? 1),
+							);
+				if (back !== line.availability || line.playoffs) {
 					playoffLines ??= [...lines];
-					playoffLines[i] = { ...lines[i]!, availability: back };
+					playoffLines[i] = line.playoffs
+						? { ...line, ...line.playoffs, availability: back }
+						: { ...line, availability: back };
 				}
 			}
 			if (playoffLines) {

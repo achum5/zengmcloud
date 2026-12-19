@@ -55,6 +55,10 @@ export const seasonYearUnderWay = () =>
 // The regular season's share of the year (the NBA's: about 170 of the 230
 // days from opening night to the end of the Finals).
 const REGULAR_SEASON_SHARE = 0.75;
+// The step the regular season ends at (stepToday's clock), and the playoffs'
+// own middle.
+export const REGULAR_SEASON_END_STEP = YEAR_STEPS * REGULAR_SEASON_SHARE;
+export const PLAYOFFS_MIDDLE_STEP = (REGULAR_SEASON_END_STEP + YEAR_STEPS) / 2;
 
 // How far through the year the league is: the regular season by its games
 // played, the playoffs by rounds (each round by its longest series so far).

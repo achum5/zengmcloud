@@ -12,6 +12,7 @@ import {
 	advanceYear,
 	beginYear,
 	DAILY_KEYS,
+	projectedAt,
 	sampleYearEnd,
 	YEAR_STEPS,
 } from "./dailyProgs.ts";
@@ -571,6 +572,41 @@ describe("a year of daily steps", () => {
 		assert.isBelow(ks(yearly, sampled), KS_CRIT);
 	});
 });
+
+// What a year is expected to show later in it (projectedAt, for the smart
+// CPU's read of a player's playoffs): where the days from here take him, on
+// average, young or old.
+test("what a year is expected to show later is where its days take it", () => {
+	const random = makeSeededRandom(33);
+	for (const age of [20, 27, 34]) {
+		let projected = 0;
+		let reached = 0;
+		const N = 400;
+		const PATHS = 10;
+		for (let i = 0; i < N; i++) {
+			const r = genRatings(random);
+			const year = beginYear({
+				ratings: r,
+				season: 2030,
+				age,
+				coachingLevel: DEFAULT_LEVEL,
+				random,
+			});
+			advanceYear(year, r, 40, random);
+			projected += ovr(projectedAt(year, r, 140) as any);
+			for (let k = 0; k < PATHS; k++) {
+				const y2 = structuredClone(year);
+				const r2 = { ...r };
+				advanceYear(y2, r2, 140, random);
+				reached += ovr(r2 as any) / PATHS;
+			}
+		}
+		// (Within the shown ratings' own lag: a rating ticks only once it's
+		// HYSTERESIS past, so a riser shows a little under where he's heading
+		// and a decliner a little over - 0.1 overall either way.)
+		assert.closeTo(projected / N, reached / N, 0.2, `age ${age}`);
+	}
+}, 60_000);
 
 // Pot's simulations run on ratings kept as plain numbers (2026-12-18, for
 // speed): the same pots as running them on ratings rows, as they were.

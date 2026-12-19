@@ -3762,3 +3762,53 @@ against 2 of 4, 50+ 17 of 26 against 11 of 26. On master a 28-year-old 62
 asked 20% at the open, went unsigned all summer and signed a week into the
 season for 1.6%; with the change he signed on day one for 12%. Free agency
 took 7.6 minutes against 9.9.
+
+## Daily progs: the year read as it plays out (2026-12-18)
+
+With Daily Progs on (player/dailyProgs.ts) a player's year runs from the
+preseason to the end of the playoffs: a quarter of its mean change shows at
+the preseason, the rest day by day. The outlook read every player as if his
+year were over: projection.ts played next season's progs from today's
+ratings, and this season's line was today's ratings for every game left.
+
+CPU's read of next season's ovr minus where he lands (zz_dailyBias, arena
+501, 660 players, truth from 200 draws of each player's own dice):
+
+| age   | opening night | 30% of reg season | deadline (60%) | end of reg season |
+| ----- | ------------- | ----------------- | -------------- | ----------------- |
+| 19-20 | -3.2          | -2.7              | -1.5           | -1.1              |
+| 21-22 | -2.5          | -2.0              | -1.6           | -0.9              |
+| 23-24 | -1.2          | -0.8              | -0.5           | -0.1              |
+| 25-27 | 0.0           | 0.1               | 0.1            | -0.1              |
+| 28-30 | +1.3          | +1.1              | +1.1           | +0.3              |
+| 31-33 | +2.8          | +2.0              | +1.4           | +0.6              |
+| 34+   | +2.9          | +2.2              | +1.7           | +0.7              |
+
+The same gap in every season ahead; the spread read too narrow (19-20 by 1.5
+at opening night). Team level at opening night: next season's strength off
+by sd 1.6 (-3.9 to +2.5), this season's playoffs at today's ratings by 1.3.
+
+- **outlookSettings.dailyYears:** projectRatings takes the open year
+  (`dailyYear`) and each career finishes it first with yearEndSampler, as
+  develop.ts monteCarloPot does, then each season's progs. Every age within
+  0.13 at every moment, spreads matched.
+- **outlookSettings.dailySeason:** this season's line is the regular season
+  left read at its middle (dailyProgs.ts projectedAt: 24 seeded draws of his
+  own dice to a later step), with SeasonLine.playoffs at the middle of the
+  playoffs, counted in teamPoints by playoffWeight like players back from
+  injury by the playoffs. Before opening night the outlook has no
+  playoffWeight, so only the regular-season line moves then.
+- A player with no open year (Daily Progs off, the offseason, draft
+  prospects) reads exactly as before.
+
+Prices, same league and day, fixed over today's (trade value): opening night
+19-20 x1.47, 21-22 x1.22, 23-24 x1.11, 25-27 x0.92, 28-30 x0.84, 31-33
+x0.79, 34+ x0.80; before the deadline x1.33 ... x0.78. On master's opening
+night a 21-year-old 42 went for one first and a 22-year-old 38 for a second.
+
+Leagues (zz_dailySeasons, today's -> fixed): seed 1 season 1 trades 31 -> 31,
+season 2 22 -> 30, seed 2 22 -> 39; young 45+ (23 and under) to better/worse
+teams 19/8 -> 12/10 over the three; preseason read vs point margin 0.87 ->
+0.90, 0.91 -> 0.95, 0.92 -> 0.95; minutes a season +3 to 9% (the extra
+trades; this season's read about 25 s). Probes and results:
+project files smart-cpu-daily-progs/.

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1554,
+		date: "2026-12-18",
+		text: "Smart CPU GMs now read players right with Daily Progs on. They used to read every player as if his year of progs were already over, so on opening night a 20-year-old was read about 3 points short in every season ahead (and sold cheap) and a 32-year-old about 3 points over. Now they play out the rest of each player's year first, and read this season's playoffs as players will be by then. Leagues with Daily Progs off are unchanged.",
+	},
+	{
 		n: 1553,
 		date: "2026-12-18",
 		text: "3D dunks carry on through: a dunker coming in fast no longer hangs up under the glass after the slam. He drops through and lands about half a second after it (it was nearly a full second), still moving, and runs on past the rim the way NBA dunkers do. Dunkers coming in from the side were held back the most. Two-hand dunks from the side no longer stop dead in the air at the slam either.",
