@@ -589,6 +589,7 @@ describe("on through the catch", () => {
 						assert.strictEqual(final.t1, 1830);
 						const peak = runShape(13, (1830 - final.t0) / 1000, final.v0, final.v1);
 						assert.strictEqual(peak.v0, entry);
+						assert.isAtMost(peak.vc, 18);
 						assert.isBelow(peak.vc, runShape(13, 0.83, entry, exit).vc);
 					}
 					assert.strictEqual(throughJumpers(new Map([[5, delayed]]), ball), 1);
