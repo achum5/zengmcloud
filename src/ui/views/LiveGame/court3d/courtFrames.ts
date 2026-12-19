@@ -96,7 +96,7 @@ import {
 	menAheadLast,
 	menMadeAhead,
 } from "./gpu/men.ts";
-import { betweenFrames, onBetweenFailed, timeLeft } from "./betweenFrames.ts";
+import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 import { handsOffAhead, handsOffNext } from "./handsOff.ts";
 import {
 	COURT_H,
@@ -802,9 +802,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			);
 		}
 	};
-	onBetweenFailed((what) => {
-		logLine(`work between frames failed: ${what}`);
-	});
 	// (Its picture up out of black, told the page: see onShown.)
 	let saidShown = false;
 	// (Then settled, told the page: see SETTLED_ON_TIME.)

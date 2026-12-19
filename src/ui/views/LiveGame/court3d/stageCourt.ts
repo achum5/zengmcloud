@@ -375,6 +375,9 @@ type Staging = {
 	// builder with none of its own to go on from (see director.ts's HANDED
 	// ON).
 	goOn?: HandOn;
+	// A whole game's: its parts, each saved on this device as it comes in
+	// (see letGoOnceSaved).
+	saves?: readonly CourtPart[];
 };
 
 // THE STAGED GAME, COUNTED for the log (see held.ts): the game so far, as
@@ -398,7 +401,9 @@ const countStaged = (st: Staging, more: number, afresh = false) => {
 //
 // One game, not more: a staged game is tens of megabytes. Let go a while
 // after it was last asked for, or the moment it is not wanted (see
-// dropStagedCourt). (Still staged on while a page watches it, kept or not.)
+// dropStagedCourt) - or, once no page watches it and all of it is saved on
+// this device, then (see letGoOnceSaved). (Still staged on while a page
+// watches it, kept or not.)
 const KEEP_MS = 5 * 60_000;
 let kept: Staging | undefined;
 let stagings = 0;
@@ -454,6 +459,36 @@ const unwanted = (st: Staging) =>
 // staged ahead - see Staging.rank.)
 const LET_GO_RANK = 100;
 
+// A WHOLE GAME NO PAGE WATCHES ANY MORE, ALL OF IT SAVED ON THIS DEVICE
+// (see savedParts.ts): let go of here once the last of it is in and saved,
+// not kept KEEP_MS - asked for again, it is read back from there in a
+// moment, with no worker. Kept, it was the page's own copy of what is
+// saved: tens of megabytes held into whatever 3D came up next, on a phone
+// under that one's own start (Alex's iPhone, build 0030: the night's recap
+// up a minute after a game watched to its end, and the page gone).
+const letGoOnceSaved = (st: Staging) => {
+	const parts = st.saves;
+	const key = st.key;
+	if (!parts || key === undefined) {
+		return;
+	}
+	const unwatched = () => !st.off && kept === st && st.watching.size === 0;
+	void once(st, () => !unwatched() || (st.done && st.asked.size === 0)).then(
+		async () => {
+			if (!unwatched() || !(await allSaved(savedGameOf(key, st.gid), parts))) {
+				return;
+			}
+			if (unwatched()) {
+				kept = undefined;
+				giveUp(st);
+				logLine(
+					`staging: game ${st.gid ?? "?"} let go of, all of it saved on this device`,
+				);
+			}
+		},
+	);
+};
+
 const keepFor = (st: Staging) => {
 	clearTimeout(st.timer);
 	st.timer = setTimeout(() => {
@@ -489,6 +524,8 @@ const watch = (
 				giveUp(st);
 			} else if (st.watching.size === 0 && !st.done && kept !== st) {
 				st.rank = Math.max(st.rank, LET_GO_RANK);
+			} else if (st.watching.size === 0 && kept === st) {
+				letGoOnceSaved(st);
 			}
 			// (Whatever it was holding back for this one: see nextPart.)
 			stagingWantsMore();
@@ -1248,6 +1285,7 @@ export const stageCourt = (
 	// that page wants of it asked from its very first part, which waits for
 	// the page's own start - see START ORDER.)
 	const st = begin(full, key, undefined, w ? Promise.resolve() : undefined);
+	st.saves = partsOf(full.events);
 	if (key !== undefined) {
 		const was = kept;
 		kept = st;

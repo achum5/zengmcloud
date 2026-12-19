@@ -2,10 +2,17 @@ import { afterEach, assert, describe, test, vi } from "vitest";
 import {
 	betweenFrames,
 	frameDrawn,
-	onBetweenFailed,
 	nextFrameAt,
 	screenFrame,
 } from "./betweenFrames.ts";
+
+// (What the game's log is told - see the piece that fails, below.)
+const logged = vi.hoisted(() => [] as string[]);
+vi.mock("./runLog.ts", () => ({
+	logLine: (text: string) => {
+		logged.push(text);
+	},
+}));
 
 // A screen refreshing every `refreshMs` for a second: the game draws on
 // every refresh at least 1000/60 - 3 ms after its last (like pace.ts),
@@ -198,8 +205,7 @@ describe("betweenFrames", () => {
 	test("a piece that fails stops nothing waiting behind it", async () => {
 		vi.stubGlobal("requestAnimationFrame", undefined);
 		const said = vi.spyOn(console, "error").mockImplementation(() => {});
-		const told: string[] = [];
-		onBetweenFailed((what) => told.push(what));
+		logged.length = 0;
 		const fails = betweenFrames();
 		const other = betweenFrames(1);
 		let ran = 0;
@@ -216,8 +222,9 @@ describe("betweenFrames", () => {
 		});
 		await new Promise((resolve) => setTimeout(resolve, 100));
 		assert.strictEqual(ran, 2);
-		assert.deepEqual(told, ["Error: his step would not work out"]);
+		assert.deepEqual(logged, [
+			"work between frames failed: Error: his step would not work out",
+		]);
 		assert.strictEqual(said.mock.calls.length, 1);
-		onBetweenFailed(undefined);
 	});
 });

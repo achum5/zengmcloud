@@ -101,6 +101,31 @@ describe("3D: a game's parts saved on the device", () => {
 		assert.deepEqual(again.beats, compileStaged(input).beats);
 	}, 120_000);
 
+	test("its page gone, all of it saved: let go of here at once, read back when watched again", async () => {
+		const left = { ...input, gid: 63 };
+		const page = new AbortController();
+		const seen: Staged[] = [];
+		await stageCourt(left, {
+			more: (tl) => seen.push(tl),
+			wants: () => ({ at: 0 }),
+			signal: page.signal,
+		});
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		const first = seen.at(-1)!;
+		// (Each part's strides saved as they come.)
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		page.abort();
+		await new Promise((resolve) => setTimeout(resolve, 500));
+		StagingWorker.asked = [];
+		const again = await watched(left);
+		// (Not the copy the page had - that one let go of - but the same game.)
+		assert.strictEqual(asked(63), 0);
+		const staging = (tl: Staged) =>
+			(tl as Staged & { staging?: number }).staging;
+		assert.notStrictEqual(staging(again), staging(first));
+		assert.deepEqual(bare(again), bare(first));
+	}, 120_000);
+
 	test("staged ahead: all of it saved and let go of, then read back with no worker", async () => {
 		const ahead = { ...input, gid: 62 };
 		assert.isTrue(await stageAhead(ahead));

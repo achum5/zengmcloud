@@ -34,6 +34,7 @@
 // next frame late behind them on a phone; on a fast desktop, most of each
 // frame idle and the heads in long after the game began.)
 import { FRAME_GAP_MS, SLACK_MS } from "./pace.ts";
+import { logLine } from "./runLog.ts";
 
 // When the game last drew a frame (its frame's time - see broadcast.ts
 // runFrames), and how long till its next (ms, at the pace it is drawn) -
@@ -208,20 +209,21 @@ const soon = () => {
 	});
 };
 
-// (A piece that failed: told once a kind of failure, not every frame.)
+// (A piece that failed: told once a kind of failure, not every frame - and
+// told the game's log from here. A court's own call kept here for it, as it
+// was, was the last court's frames kept whole after it was gone - its
+// scene, its card, its canvases, its men's heads - into the next game
+// watched, until that one's court put its own in its place: Alex's iPhone,
+// build 0030, the page gone the moment the night's recap came up after a
+// game. Nothing of a page is kept here.)
 const told = new Set<string>();
 const failed = (error: unknown) => {
 	const what = String(error);
 	if (!told.has(what)) {
 		told.add(what);
 		console.error("3D work between frames failed", error);
-		onFailed?.(what);
+		logLine(`work between frames failed: ${what}`);
 	}
-};
-// (And told the game's log - see Court3D.)
-let onFailed: ((what: string) => void) | undefined;
-export const onBetweenFailed = (tell: typeof onFailed) => {
-	onFailed = tell;
 };
 
 // A kind of work of its own (its pieces timed together): `ask(go)` runs

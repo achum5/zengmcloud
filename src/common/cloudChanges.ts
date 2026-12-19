@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1555,
+		date: "2026-12-18",
+		text: "3D on phones: a game you leave is now let go of. Since Dec 17, a game you'd watched stayed whole in the phone's memory (its arena, pictures and players' heads) until the next 3D game came up, so starting the Nightly Recap right after a game could make Safari reload the page. The game's built copy is let go too once it's saved on your device, and opening the game again reads it back from there.",
+	},
+	{
 		n: 1554,
 		date: "2026-12-18",
 		text: "Smart CPU GMs now read players right with Daily Progs on. They used to read every player as if his year of progs were already over, so on opening night a 20-year-old was read about 3 points short in every season ahead (and sold cheap) and a 32-year-old about 3 points over. Now they play out the rest of each player's year first, and read this season's playoffs as players will be by then. Leagues with Daily Progs off are unchanged.",
