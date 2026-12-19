@@ -2388,8 +2388,8 @@ export const throughJumpers = (
 				nx = i;
 			}
 		}
-		const A = a >= 0 ? moves[a]! : undefined;
-		if (toRim < DRIFT_FROM || (A && A.t1 > off + 1)) {
+		const staged = a >= 0 ? moves[a]! : undefined;
+		if (toRim < DRIFT_FROM || (staged && staged.t1 > off + 1)) {
 			continue;
 		}
 		// (Off the dribble: it on the floor in his hands before he went up.)
@@ -2401,41 +2401,64 @@ export const throughJumpers = (
 		);
 		// A gather laid to stop at zero can end well before takeoff. Test
 		// the moving fit first, committing only after the landing checks.
-		let approach = A
-			? Math.min(vd, Math.max(A.v0 ?? 0, (len(A) * 1000) / (A.t1 - A.t0)))
+		let approach = staged
+			? Math.min(vd, Math.max(staged.v0 ?? 0, (len(staged) * 1000) / (staged.t1 - staged.t0)))
 			: vd;
 		// A completed hop owns its landing time even when it ends inside
 		// the usual running approach window.
 		const hop =
 			drib &&
-			A &&
-			off - A.t1 <= DRIFT_BACK &&
-			len(A) >= DRIFT_OWN &&
-			isStepBackMove(tr, A);
+			staged &&
+			off - staged.t1 <= DRIFT_BACK &&
+			len(staged) >= DRIFT_OWN &&
+			isStepBackMove(tr, staged);
 		// Detect the approach before applying its planned stop. Otherwise the
 		// provisional braking curve can hide a live drive from the gather.
 		const B = sampleSpot(tr, off - DRIFT_BACK, true);
 		const recentDrive =
-			A !== undefined &&
-			A.t1 > off - DRIFT_BACK &&
+			staged !== undefined &&
+			staged.t1 > off - DRIFT_BACK &&
 			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST;
 		let pullUp: ReturnType<typeof planPullUp>;
-		if (!hop && drib && b < k - 1 && A && !A.v1) {
+		if (!hop && drib && b < k - 1 && staged && !staged.v1) {
 			const pickup = ball[b + 1]!.t0;
 			// A drive average includes the launch from rest. Let the fitted
 			// stride decide which measured exit fits, with or without a gather.
 			for (const speed of driftSpeeds(vd)) {
-				pullUp = planPullUp(moves[a - 1], A, recentDrive, pickup, f.t0, off, speed);
+				pullUp = planPullUp(moves[a - 1], staged, recentDrive, pickup, f.t0, off, speed);
 				if (pullUp) {
 					approach = speed;
 					break;
 				}
 			}
 		}
+		// If the measured plant cannot fit, evaluate the same continuous
+		// approach as a drive without a provisional stop. Keep the ball's
+		// pickup marker and commit the merge only after landing checks.
+		const run = moves[a - 1];
+		let merged: Move | undefined;
+		if (!pullUp && !hop && drib && b < k - 1 && recentDrive &&
+			staged?.steady && staged.anim === "dribble" && staged.v0 && staged.v1 === 0 &&
+			staged.t0 === ball[b + 1]!.t0 && staged.t0 >= f.t0 - 600 &&
+			run?.anim === "dribble" && !run.steady && !run.v0 && run.face === staged.face &&
+			run.t1 === staged.t0 && run.v1 === staged.v0 && run.t0 < f.t0 - 600 &&
+			run.to.x === staged.from.x && run.to.y === staged.from.y &&
+			Math.abs(len(run) + len(staged) - Math.hypot(staged.to.x - run.from.x, staged.to.y - run.from.y)) < 1e-6
+		) {
+			const full = { ...run, to: staged.to, v1: 0 };
+			const duration = (off - full.t0) / 1000;
+			const speed = Math.min(vd, len(full) * 1000 / (full.t1 - full.t0));
+			const stride = runShape(len(full), duration, full.v0 ?? 0, speed);
+			if (stride.vc <= TOP_RUN && stride.v0 === (full.v0 ?? 0) && stride.v1 === speed) {
+				merged = full;
+				approach = speed;
+			}
+		}
+		const A = merged ?? staged;
 		const came =
 			!hop &&
 			A !== undefined &&
-			(pullUp !== undefined ||
+			(merged !== undefined || pullUp !== undefined ||
 				(A.t1 >= off - DRIFT_CAME &&
 					recentDrive &&
 					!(A.v1 ?? 0)));
@@ -2700,9 +2723,13 @@ export const throughJumpers = (
 		}
 		const before = kept.filter((o) => o.t0 < from);
 		const after = kept.filter((o) => o.t0 >= from);
+		if (merged && run) {
+			Object.assign(run, merged);
+		}
+		const replaceFrom = merged ? a : a + 1;
 		moves.splice(
-			a + 1,
-			(nx >= 0 ? nx : moves.length) - a - 1,
+			replaceFrom,
+			(nx >= 0 ? nx : moves.length) - replaceFrom,
 			...before,
 			...laid,
 			...after,
