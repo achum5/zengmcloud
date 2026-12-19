@@ -2440,8 +2440,15 @@ test("a sharp drive slows at the turn and regains pace before pickup", () => {
 			},
 			{ ...run(1800, 3600, 32, 22), anim: "dribble", v0: 5.7, v1: exit },
 		]);
+		const matched = structuredClone(drive);
+		matched.moves[0]!.v1 = 5.7;
+		const paired = new Map([[1, matched]]);
 		const tracks = new Map([[1, drive]]);
 		assert.strictEqual(throughDrives(tracks), 1);
+		// Matching scalar speeds can still violate the vector turn limit.
+		assert.strictEqual(throughDrives(paired), 1);
+		assert.deepEqual(matched.moves, drive.moves);
+		assert.strictEqual(throughDrives(paired), 0);
 		const [cut, attack] = drive.moves;
 		const speed = attack!.v0!;
 		assert.isAbove(speed, 0);

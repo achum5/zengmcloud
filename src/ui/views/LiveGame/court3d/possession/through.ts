@@ -3116,6 +3116,9 @@ const driveTurn = (a: Move, b: Move) => {
 	return dot >= STAND_ON ? dot : undefined;
 };
 
+const driveTurnLimit = (dot: number) =>
+	dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -3155,11 +3158,18 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					o.anim !== "dribble" ||
 					o.steady ||
 					o.face !== undefined ||
-					o.t0 > leg.t1 + 1 ||
-					// A fully specified join already has its own timing.
-					(leg.v1 && (o.v0 !== undefined || driveTurn(leg, o) === undefined))
+					o.t0 > leg.t1 + 1
 				) {
 					break;
+				}
+				if (leg.v1) {
+					const dot = driveTurn(leg, o);
+					// Preserve authored timing unless the same speed on both
+					// sides requires more change of velocity than the turn allows.
+					if (dot === undefined || (o.v0 !== undefined &&
+						(o.v0 !== leg.v1 || leg.v1 <= driveTurnLimit(dot)))) {
+						break;
+					}
 				}
 				j++;
 				L += len(o);
@@ -3197,7 +3207,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
 						paceAfter(len(a), speeds[q - 1]),
 					);
-					const turn = dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
+					const turn = driveTurnLimit(dot);
 					// Carry what the first step can build and the turn permits.
 					// The backward pass checks room to reach the requested pace later.
 					const requested = b.v0 ?? a.v1 ?? approach;
