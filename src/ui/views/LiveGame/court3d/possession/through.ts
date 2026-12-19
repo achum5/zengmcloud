@@ -1860,12 +1860,14 @@ const lungeThrough = (
 		// time before the lunge rather than adding a burst into the stop.
 		const arrive = moves[a]!;
 		const distance = Math.hypot(P.x - A.x, P.y - A.y);
-		const seconds = (arrive.t1 - arrive.t0) / 1000;
+		// The setup finishes at rest. Check the same curve playback uses
+		// both before and after budgeting the extra time.
+		const peakAt = (t1: number) =>
+			moveShape({ ...arrive, t1, v1: 0 }, distance).vc;
 		let arrival = arrive.t1;
-		if (!arrive.steady && distance > len(arrive) &&
-			runShape(distance, seconds, va).vc > TOP_RUN) {
+		if (distance > len(arrive) && peakAt(arrival) > TOP_RUN) {
 			arrival = arrive.t0 + runMs(distance, TOP_RUN, va);
-			if (arrival >= off || arrival <= arrive.t1) {
+			if (arrival >= off || arrival <= arrive.t1 || peakAt(arrival) > TOP_RUN) {
 				return false;
 			}
 		}
