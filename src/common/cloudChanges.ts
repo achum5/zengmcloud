@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1561,
+		date: "2026-12-19",
+		text: "3D games: drives to the basket keep their speed through turns and cuts instead of slowing at each one, and a player pulling up for a jumper off the dribble slows down over his last dribbles rather than all at once. Defenders closing out on a shooter who drifts or steps back now follow him without running into him.",
+	},
+	{
 		n: 1560,
 		date: "2026-12-19",
 		text: "On a phone, the Traditional box score now shows each player's game score (GmSc) right after his minutes. It was only in the Advanced view before.",
