@@ -994,8 +994,29 @@ const upThrough = (
 	}
 	let k0 = k;
 	while (k0 > 0) {
-		const a = moves[k0 - 1]!;
 		const b = moves[k0]!;
+		// A stationary stand can encode the same wait as a gap. Only
+		// absorb it with a valid incoming step, subject to the same pins.
+		let previous = k0 - 1;
+		while (o.wait && previous > 0) {
+			const wait = moves[previous]!;
+			if (
+				wait.steady || wait.face !== undefined ||
+				wait.v0 || wait.v1 || len(wait) !== 0 ||
+				wait.to.x !== b.from.x || wait.to.y !== b.from.y ||
+				wait.t1 > moves[previous + 1]!.t0
+			) {
+				break;
+			}
+			previous--;
+		}
+		const a = moves[previous]!;
+		if (previous < k0 - 1 && (
+			a.v1 || b.v0 || a.t1 > moves[previous + 1]!.t0 ||
+			a.to.x !== b.from.x || a.to.y !== b.from.y
+		)) {
+			break;
+		}
 		const La = len(a);
 		const Lc = Math.hypot(C.x - a.from.x, C.y - a.from.y);
 		if (
@@ -1016,7 +1037,7 @@ const upThrough = (
 		) {
 			break;
 		}
-		k0--;
+		k0 = previous;
 	}
 	const m = moves[k0]!;
 	if (Math.hypot(C.x - m.from.x, C.y - m.from.y) < CLOSE_RUN_LEAST) {

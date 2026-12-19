@@ -1486,6 +1486,27 @@ describe("closing out through the shot", () => {
 		checkLanding(1.5);
 	});
 
+	test("an explicit wait before the final shuffle preserves the same closeout as a gap", () => {
+		const plan = (wait: boolean, pinned = false) => {
+			const step = { x: 60, y: 26 };
+			const d = defender([
+				{ ...closeout(), t0: 500, t1: 1450, to: step },
+				...(wait ? [{ ...stand(1450, 1550, 60), from: step, to: step }] : []),
+				{ ...closeout(), t0: 1550, t1: 1750, from: step, anim: "shuffle" },
+			], [contest]);
+			if (pinned) {
+				d.acts.unshift(act(1460, 1540, "contest"));
+			}
+			d.pid = 25;
+			const tracks = new Map([[1, shooterAt(60, 20)], [d.pid, d]]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			assert.closeTo(spotAt(d, 2000).y, 25, 1e-6);
+			return d.moves;
+		};
+		assert.deepEqual(plan(true), plan(false));
+		assert.strictEqual(plan(true, true)[0]!.t1, 1450);
+	});
+
 	test("a closeout ending just after release preserves the live gap at release", () => {
 		for (const lead of [0, 10, 20]) {
 			const t0 = 2000 - lead - 0.095 * 680;
