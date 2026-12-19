@@ -2430,6 +2430,40 @@ test("a short first step builds into a paced drive without a speed jump", () => 
 	}
 });
 
+test("changing dribble pace takes distance on either side of a continuous cut", () => {
+	// SportVU pull-up medians as inputs in both orders, not a prescribed turn speed.
+	for (const [before, after] of [[5.7, 4.8], [4.8, 5.7]] as const) {
+		for (const side of [-8, 0, 8]) {
+			const drive = track([
+				{
+					...run(0, 1800, 38, 32),
+					from: { x: 38, y: 20 + side },
+					anim: "dribble",
+					v1: before,
+				},
+				{ ...run(1800, 3600, 32, 22), anim: "dribble", v0: after, v1: 4.8 },
+			]);
+			const tracks = new Map([[1, drive]]);
+			throughDrives(tracks);
+			const [cut, attack] = drive.moves;
+			const length = Math.hypot(6, side);
+			const dt = (cut!.t1 - cut!.t0) / 1000;
+			const incoming = runShape(length, dt, 0, cut!.v1);
+			const remaining = (attack!.t1 - attack!.t0) / 1000;
+			const outgoing = runShape(10, remaining, attack!.v0, attack!.v1);
+			const speed = paceAlong(incoming, dt);
+			assert.closeTo(speed, paceAlong(outgoing, 0), 1e-6);
+			assert.isAbove(speed, 0);
+			assert.isAtMost(speed, Math.min(before, after) + 1e-6);
+			assert.isAtMost(speed * Math.sqrt(2 - 12 / length), 4 + 1e-6);
+			assert.strictEqual(cut!.t1, attack!.t0);
+			assert.strictEqual(attack!.t1, 3600);
+			assert.closeTo(paceAlong(outgoing, remaining), 4.8, 1e-6);
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
+
 test("a sharp drive slows at the turn and regains pace before pickup", () => {
 	for (const [side, exit] of [[-8, 4.8], [-6, 4.8], [6, 4.8], [8, 4.8], [6, 0]] as const) {
 		const drive = track([

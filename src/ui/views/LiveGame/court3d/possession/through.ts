@@ -3164,10 +3164,10 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				}
 				if (leg.v1) {
 					const dot = driveTurn(leg, o);
-					// Preserve authored timing unless the same speed on both
-					// sides requires more change of velocity than the turn allows.
+					// Keep authored timing when both sides agree on a pace
+					// that fits the turn. Otherwise solve one shared speed.
 					if (dot === undefined || (o.v0 !== undefined &&
-						(o.v0 !== leg.v1 || leg.v1 <= driveTurnLimit(dot)))) {
+						(o.v0 === leg.v1 && leg.v1 <= driveTurnLimit(dot)))) {
 						break;
 					}
 				}
@@ -3210,7 +3210,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const turn = driveTurnLimit(dot);
 					// Carry what the first step can build and the turn permits.
 					// The backward pass checks room to reach the requested pace later.
-					const requested = b.v0 ?? a.v1 ?? approach;
+					const requested = Math.min(b.v0 ?? approach, a.v1 ?? approach);
 					speeds[q] = Math.min(requested, approach, turn);
 				}
 			}
