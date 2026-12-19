@@ -2401,9 +2401,9 @@ export const throughJumpers = (
 		);
 		// A gather laid to stop at zero can end well before takeoff. Test
 		// the moving fit first, committing only after the landing checks.
-		let approach = staged
-			? Math.min(vd, Math.max(staged.v0 ?? 0, (len(staged) * 1000) / (staged.t1 - staged.t0)))
-			: vd;
+		const approachSpeed = (move: Move) =>
+			Math.min(vd, Math.max(move.v0 ?? 0, (len(move) * 1000) / (move.t1 - move.t0)));
+		let approach = staged ? approachSpeed(staged) : vd;
 		// A completed hop owns its landing time even when it ends inside
 		// the usual running approach window.
 		const hop =
@@ -2440,18 +2440,23 @@ export const throughJumpers = (
 		if (!pullUp && !hop && drib && b < k - 1 && recentDrive &&
 			staged?.steady && staged.anim === "dribble" && staged.v0 && staged.v1 === 0 &&
 			staged.t0 === ball[b + 1]!.t0 && staged.t0 >= f.t0 - 600 &&
-			run?.anim === "dribble" && !run.steady && !run.v0 && run.face === staged.face &&
+			run?.anim === "dribble" && !run.steady && run.face === staged.face &&
 			run.t1 === staged.t0 && run.v1 === staged.v0 && run.t0 < f.t0 - 600 &&
 			run.to.x === staged.from.x && run.to.y === staged.from.y &&
 			Math.abs(len(run) + len(staged) - Math.hypot(staged.to.x - run.from.x, staged.to.y - run.from.y)) < 1e-6
 		) {
 			const full = { ...run, to: staged.to, v1: 0 };
 			const duration = (off - full.t0) / 1000;
-			const speed = Math.min(vd, len(full) * 1000 / (full.t1 - full.t0));
-			const stride = runShape(len(full), duration, full.v0 ?? 0, speed);
-			if (stride.vc <= TOP_RUN && stride.v0 === (full.v0 ?? 0) && stride.v1 === speed) {
-				merged = full;
-				approach = speed;
+			// A drive may already be moving out of a cut. Preserve that
+			// entry and try slower measured exits before rejecting the stride.
+			const incoming = full.v0 ?? 0;
+			for (const speed of driftSpeeds(approachSpeed(full))) {
+				const stride = runShape(len(full), duration, incoming, speed);
+				if (stride.vc <= TOP_RUN && stride.v0 === incoming && stride.v1 === speed) {
+					merged = full;
+					approach = speed;
+					break;
+				}
 			}
 		}
 		const A = merged ?? staged;
@@ -2583,7 +2588,7 @@ export const throughJumpers = (
 						A.v0 ?? 0,
 						speed,
 					);
-					if (stride.v1 !== speed || (refit && stride.v0 !== A.v0)) {
+					if (stride.v1 !== speed || ((refit || merged) && stride.v0 !== (A.v0 ?? 0))) {
 						continue;
 					}
 					if (stride.vc > TOP_RUN) {

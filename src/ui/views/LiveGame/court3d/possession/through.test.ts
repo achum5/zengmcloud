@@ -524,45 +524,52 @@ describe("on through the catch", () => {
 		}
 	});
 
-	test("a hard pull-up keeps its full stride when the measured plant cannot fit", () => {
-		let reference: Track | undefined;
-		for (const pickup of [1633, 1634]) {
-			const shooter = track(
-				[
-					{ ...run(1000, pickup, 31, 22), anim: "dribble" },
-					stand(pickup, 4000, 22),
-				],
-				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
-			);
-			shooter.pid = 5;
-			const tracks = new Map([[5, shooter]]);
-			const ball: BallSeg[] = [
-				{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
-				{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
-				{
-					kind: "fly",
-					t0: 2100,
-					t1: 2950,
-					from: { pid: 5 },
-					to: { x: 5.25, y: 25, z: 10 },
-				},
-			];
-			assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
-			assert.strictEqual(throughJumpers(tracks, ball), 1);
-			const air = shooter.moves.find((m) => m.t0 === 1830)!;
-			const drive = shooter.moves[0]!;
-			assert.strictEqual(air.v0, 4.5);
-			assert.strictEqual(drive.t0, 1000);
-			assert.strictEqual(drive.t1, 1830);
-			assert.strictEqual(drive.v1, air.v0);
-			assert.isAtMost(runShape(9, 0.83, 0, drive.v1).vc, 18);
-			assert.strictEqual(ball[1]!.t0, pickup);
-			reference ??= shooter;
-			for (const t of [1500, 1700, pickup, 1830, 2100]) {
-				assert.closeTo(spotAt(shooter, t).x, spotAt(reference, t).x, 1e-6);
+	for (const [entry, distance, exit] of [
+		[0, 9, 4.5], [4.8, 9, 4.5], [5.7, 9, 4.5], [5.7, 11.25, 3.8],
+	] as const) {
+		test(`a hard pull-up carries a ${entry} ft/s entry through a ${distance} ft drive`, () => {
+			let reference: Track | undefined;
+			for (const pickup of [1633, 1634]) {
+				const shooter = track(
+					[
+						{ ...run(1000, pickup, 22 + distance, 22), v0: entry, anim: "dribble" },
+						stand(pickup, 4000, 22),
+					],
+					[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+				);
+				shooter.pid = 5;
+				const tracks = new Map([[5, shooter]]);
+				const ball: BallSeg[] = [
+					{ kind: "hold", t0: 0, pid: 5, style: "dribble" },
+					{ kind: "hold", t0: pickup, pid: 5, style: "hold" },
+					{
+						kind: "fly",
+						t0: 2100,
+						t1: 2950,
+						from: { pid: 5 },
+						to: { x: 5.25, y: 25, z: 10 },
+					},
+				];
+				assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
+				assert.strictEqual(throughJumpers(tracks, ball), 1);
+				const air = shooter.moves.find((m) => m.t0 === 1830)!;
+				const drive = shooter.moves[0]!;
+				assert.strictEqual(air.v0, exit);
+				assert.strictEqual(drive.t0, 1000);
+				assert.strictEqual(drive.t1, 1830);
+				assert.strictEqual(drive.v1, air.v0);
+				const stride = runShape(distance, 0.83, drive.v0, drive.v1);
+				assert.strictEqual(stride.v0, entry);
+				assert.strictEqual(stride.v1, air.v0);
+				assert.isAtMost(stride.vc, 18);
+				assert.strictEqual(ball[1]!.t0, pickup);
+				reference ??= shooter;
+				for (const t of [1500, 1700, pickup, 1830, 2100]) {
+					assert.closeTo(spotAt(shooter, t).x, spotAt(reference, t).x, 1e-6);
+				}
 			}
-		}
-	});
+		});
+	}
 
 	test("the drive average does not cap a feasible pull-up after the gather cutoff", () => {
 		let reference: Track | undefined;
