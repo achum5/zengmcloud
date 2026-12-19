@@ -552,6 +552,21 @@ describe("on through the catch", () => {
 					},
 				];
 				assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
+				if (entry === 5.7 && distance === 9) {
+					const rushed = structuredClone(shooter);
+					const first: Move = { ...run(300, 900, 34.5, 32.5), anim: "dribble", v1: entry };
+					const cut: Move = {
+						...run(900, 1000, 32.5, 31), anim: "dribble", v0: entry, v1: entry,
+					};
+					rushed.moves.unshift(first, cut);
+					rushed.start = { ...first.from };
+					throughJumpers(new Map([[5, rushed]]), ball);
+					assert.isBelow(cut.t0, 900);
+					assert.strictEqual(first.t1, cut.t0);
+					assert.strictEqual(cut.t1, 1000);
+					assert.strictEqual(rushed.moves[2]!.t0, cut.t1);
+					assert.isAtMost(runShape(1.5, (cut.t1 - cut.t0) / 1000, entry, entry).vc, 18);
+				}
 				if (entry === 5.7 && distance === 13) {
 					const chain = structuredClone(shooter);
 					const first: Move = { ...run(0, 750, 38.5, 36.5), anim: "dribble", v1: entry };

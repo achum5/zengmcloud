@@ -2686,6 +2686,18 @@ export const throughJumpers = (
 		if (!finish) {
 			continue;
 		}
+		// A legal final stride can still follow an over-speed cut. Borrow
+		// time upstream without moving the fitted plant or pickup.
+		if (came && drib) {
+			const index = pullUp && A.t0 === ball[b + 1]?.t0 ? a - 1 : approachIndex;
+			const drive = merged ?? moves[index];
+			const cut = moves[index - 1];
+			if (drive?.v0 && drive.anim === "dribble" && cut?.anim === "dribble" &&
+				!cut.steady && runShape(len(cut), (cut.t1 - cut.t0) / 1000, cut.v0, cut.v1).vc > TOP_RUN) {
+				const lead = driveLead(tr, index, drive, dribbleStart(ball, b));
+				lead?.fit(drive.t0, 1)?.();
+			}
+		}
 		const { T, Y, E, end, p } = finish;
 		const laid: Move[] = [];
 		if (came) {
