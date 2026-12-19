@@ -526,7 +526,7 @@ describe("on through the catch", () => {
 
 	for (const [entry, distance, exit] of [
 		[0, 9, 4.5], [4.8, 9, 4.5], [5.7, 9, 4.5], [5.7, 11.25, 3.8],
-		[5.7, 13, 3.8],
+		[5.7, 13, 3.8], [0, 13, 4.5],
 	] as const) {
 		test(`a hard pull-up carries a ${entry} ft/s entry through a ${distance} ft drive`, () => {
 			let reference: Track | undefined;
@@ -556,18 +556,39 @@ describe("on through the catch", () => {
 				const peak = runShape(
 					staged.from.x - staged.to.x, (pickup - 1000) / 1000, entry, staged.v1,
 				).vc;
+				if (entry === 0 && distance === 13) {
+					for (const boundary of ["move", "catch", "possession"]) {
+						const blocked = structuredClone(shooter);
+						const first = blocked.moves[0]!;
+						const sequence = structuredClone(ball);
+						if (boundary === "move") {
+							blocked.moves.unshift(stand(500, 1000, first.from.x));
+						} else if (boundary === "catch") {
+							blocked.acts.unshift(act(500, 1000, "catch"));
+						} else {
+							sequence[0]!.t0 = 1000;
+						}
+						assert.strictEqual(throughJumpers(new Map([[5, blocked]]), sequence), 1);
+						assert.strictEqual(first.t0, 1000);
+					}
+				}
 				assert.strictEqual(throughJumpers(tracks, ball), 1);
 				const air = shooter.moves.find((m) => m.t0 === 1830)!;
 				const drive = shooter.moves[0]!;
 				assert.strictEqual(air.v0, exit);
-				assert.strictEqual(drive.t0, 1000);
+				if (distance === 13 && entry === 0) {
+					assert.isBelow(drive.t0, 1000);
+					assert.isAtLeast(drive.t0, ball[0]!.t0);
+				} else {
+					assert.strictEqual(drive.t0, 1000);
+				}
 				assert.strictEqual(drive.t1, 1830);
 				assert.strictEqual(drive.v1, air.v0);
-				const stride = runShape(distance, 0.83, drive.v0, drive.v1);
+				const stride = runShape(distance, (drive.t1 - drive.t0) / 1000, drive.v0, drive.v1);
 				assert.strictEqual(stride.v0, entry);
 				assert.strictEqual(stride.v1, air.v0);
 				assert.strictEqual(ball[1]!.t0, pickup);
-				if (distance === 13) {
+				if (distance === 13 && entry > 0) {
 					assert.isBelow(stride.vc, peak);
 					// No measured exit fits the cap. Minimize peak speed over
 					// the full stride instead of rushing to stop at pickup.

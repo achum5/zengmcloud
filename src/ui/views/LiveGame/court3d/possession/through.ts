@@ -2465,6 +2465,8 @@ export const throughJumpers = (
 			}
 		}
 		const A = merged ?? staged;
+		// A merged approach starts at the drive, one move before its gather.
+		const approachIndex = merged ? a - 1 : a;
 		const came =
 			!hop &&
 			A !== undefined &&
@@ -2626,7 +2628,7 @@ export const throughJumpers = (
 				if (came && drib && A.anim === "dribble" && !A.v0 &&
 					!A.steady && A.face === undefined) {
 					const distance = len(A);
-					const prev = moves[a - 1];
+					const prev = moves[approachIndex - 1];
 					const origin = prev?.to ?? tr.start;
 					let earliest = Math.max(dribbleStart(ball, b), prev?.t1 ?? 0);
 					for (const act of tr.acts) {
@@ -2736,7 +2738,7 @@ export const throughJumpers = (
 		if (merged && run) {
 			Object.assign(run, merged);
 		}
-		const replaceFrom = merged ? a : a + 1;
+		const replaceFrom = approachIndex + 1;
 		moves.splice(
 			replaceFrom,
 			(nx >= 0 ? nx : moves.length) - replaceFrom,
