@@ -2626,19 +2626,15 @@ export const throughJumpers = (
 				// if the preceding dribble can still reach it at the same pace.
 				const prev = moves[approachIndex - 1];
 				const entry = A?.v0 ?? 0;
-				const turn = drib && came && prev && A && entry ? driveTurn(prev, A) : undefined;
-				const lead = prev && turn !== undefined && prev.anim === "dribble" &&
-					!prev.steady && prev.face === undefined && prev.v1 === entry &&
-					entry <= driveTurnLimit(turn) && prev.t0 >= dribbleStart(ball, b) &&
-					!tr.acts.some((act) => !act.flash && !act.quiet &&
-						act.t0 < prev.t1 && act.t1 > prev.t0)
-					? prev : undefined;
+				const lead = drib && came && entry
+					? driveLead(tr, approachIndex, A, dribbleStart(ball, b))
+					: undefined;
 				if (came && drib && A.anim === "dribble" && (!entry || lead) &&
 					!A.steady && A.face === undefined) {
 					const distance = len(A);
 					const origin = prev?.to ?? tr.start;
 					let earliest = lead
-						? lead.t0 + runMs(len(lead), TOP_RUN, lead.v0, 1, entry)
+						? lead.earliest
 						: Math.max(dribbleStart(ball, b), prev?.t1 ?? 0);
 					for (const act of tr.acts) {
 						if (!act.flash && !act.quiet && act.t0 < A.t0) {
@@ -2664,15 +2660,13 @@ export const throughJumpers = (
 							if (stride.v0 !== entry || stride.v1 !== speed || stride.vc >= lowestPeak) {
 								continue;
 							}
-							if (lead) {
-								const before = runShape(len(lead), (launch - lead.t0) / 1000, lead.v0, entry);
-								if (before.v0 !== (lead.v0 ?? 0) || before.v1 !== entry ||
-									before.vc > TOP_RUN || stride.vc > TOP_RUN) {
-									continue;
-								}
+							const commit = lead?.fit(launch);
+							if (lead && (!commit || stride.vc > TOP_RUN)) {
+								continue;
 							}
 							const candidate = landing(speed);
 							if (candidate) {
+								commit?.();
 								bestLaunch = launch;
 								lowestPeak = stride.vc;
 								finish = candidate;
@@ -2681,9 +2675,6 @@ export const throughJumpers = (
 									break;
 								}
 							}
-						}
-						if (lead) {
-							lead.t1 = bestLaunch;
 						}
 						A.t0 = bestLaunch;
 					}
@@ -3206,6 +3197,54 @@ const driveTurn = (a: Move, b: Move) => {
 
 const driveTurnLimit = (dot: number) =>
 	dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
+
+// Work back through uninterrupted dribbles, keeping the original path
+// and velocity at each cut. Only shorten a step if the next one needs it.
+const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
+	const steps: { move: Move; duration: number }[] = [];
+	let next = approach;
+	for (let i = index - 1; i >= 0 && next.v0; i--) {
+		const move = tr.moves[i]!;
+		const turn = driveTurn(move, next);
+		if (
+			turn === undefined || move.anim !== "dribble" || move.steady ||
+			move.face !== undefined || move.v1 !== next.v0 ||
+			next.v0 > driveTurnLimit(turn) || move.t0 < start ||
+			tr.acts.some((act) => !act.flash && !act.quiet &&
+				act.t0 < move.t1 && act.t1 > move.t0)
+		) {
+			break;
+		}
+		steps.push({ move, duration: runMs(len(move), TOP_RUN, move.v0, 1, next.v0) });
+		next = move;
+	}
+	if (!steps.length) {
+		return;
+	}
+	const earliest = steps.reduce((t, step) => t + step.duration, next.t0);
+	const fit = (launch: number) => {
+		const edits: { move: Move; t0: number; t1: number }[] = [];
+		let t1 = launch;
+		for (const { move, duration } of steps) {
+			const t0 = Math.min(move.t0, t1 - duration);
+			const shape = runShape(len(move), (t1 - t0) / 1000, move.v0, move.v1);
+			if (shape.v0 !== (move.v0 ?? 0) || shape.v1 !== move.v1 || shape.vc > TOP_RUN) {
+				return;
+			}
+			edits.push({ move, t0, t1 });
+			if (t0 === move.t0) {
+				return () => {
+					for (const edit of edits) {
+						edit.move.t0 = edit.t0;
+						edit.move.t1 = edit.t1;
+					}
+				};
+			}
+			t1 = t0;
+		}
+	};
+	return { earliest, fit };
+};
 
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.

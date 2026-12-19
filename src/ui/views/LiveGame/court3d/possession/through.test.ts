@@ -553,6 +553,28 @@ describe("on through the catch", () => {
 				];
 				assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
 				if (entry === 5.7 && distance === 13) {
+					const chain = structuredClone(shooter);
+					const first: Move = { ...run(0, 750, 38.5, 36.5), anim: "dribble", v1: entry };
+					const cut: Move = {
+						...run(750, 1000, 36.5, 35), anim: "dribble", v0: entry, v1: entry,
+					};
+					chain.moves.unshift(first, cut);
+					chain.start = { ...first.from };
+					const blocked = structuredClone(chain);
+					blocked.acts.unshift(act(500, 700, "catch"));
+					throughJumpers(new Map([[5, blocked]]), ball);
+					assert.deepEqual(blocked.moves.slice(0, 2), [first, cut]);
+					assert.strictEqual(throughJumpers(new Map([[5, chain]]), ball), 1);
+					assert.isBelow(first.t1, 750);
+					assert.strictEqual(first.t1, cut.t0);
+					assert.strictEqual(cut.t1, chain.moves[2]!.t0);
+					assert.strictEqual(chain.moves[2]!.t1, 1830);
+					for (const m of chain.moves.slice(0, 3)) {
+						const shape = runShape(m.from.x - m.to.x, (m.t1 - m.t0) / 1000, m.v0, m.v1);
+						assert.strictEqual(shape.v0, m.v0 ?? 0);
+						assert.strictEqual(shape.v1, m.v1);
+						assert.isAtMost(shape.vc, 18);
+					}
 					// The same cut with a real approach can use its spare time.
 					const linked = structuredClone(shooter);
 					const lead: Move = { ...run(0, 1000, 40, 35), anim: "dribble", v1: entry };
