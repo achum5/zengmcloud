@@ -558,6 +558,17 @@ describe("on through the catch", () => {
 					const cut: Move = {
 						...run(900, 1000, 32.5, 31), anim: "dribble", v0: entry, v1: entry,
 					};
+					const combo = structuredClone(shooter);
+					const push = { ...first, t1: 650, from: { ...first.from, x: 36 }, to: first.from };
+					const cross = { ...cut, t0: 650, t1: 750, from: first.from, to: first.to };
+					const settle = { ...cut, t0: 750 };
+					combo.moves.unshift(push, cross, settle);
+					combo.start = { ...push.from };
+					throughJumpers(new Map([[5, combo]]), ball);
+					assert.strictEqual(push.t1, cross.t0);
+					assert.strictEqual(cross.t1, 750);
+					assert.deepEqual(settle, { ...cut, t0: 750 });
+					assert.isAtMost(runShape(2, (cross.t1 - cross.t0) / 1000, entry, entry).vc, 18);
 					rushed.moves.unshift(first, cut);
 					rushed.start = { ...first.from };
 					throughJumpers(new Map([[5, rushed]]), ball);

@@ -2691,11 +2691,12 @@ export const throughJumpers = (
 		if (came && drib) {
 			const index = pullUp && A.t0 === ball[b + 1]?.t0 ? a - 1 : approachIndex;
 			const drive = merged ?? moves[index];
-			const cut = moves[index - 1];
-			if (drive?.v0 && drive.anim === "dribble" && cut?.anim === "dribble" &&
-				!cut.steady && runShape(len(cut), (cut.t1 - cut.t0) / 1000, cut.v0, cut.v1).vc > TOP_RUN) {
+			if (drive?.v0 && drive.anim === "dribble") {
 				const lead = driveLead(tr, index, drive, dribbleStart(ball, b));
-				lead?.fit(drive.t0, 1)?.();
+				if (lead) {
+					const apply = lead.fit(drive.t0, 1) ?? lead.fit(drive.t0, 1, true);
+					apply?.();
+				}
 			}
 		}
 		const { T, Y, E, end, p } = finish;
@@ -3254,10 +3255,28 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	}
 	const first = driveStart(tr, index - steps.length, next, start);
 	const earliest = steps.reduce((t, step) => t + step.duration, first);
-	const fit = (launch: number, share: number) => {
+	const fit = (launch: number, share: number, compress = false) => {
 		const edits: { move: Move; t0: number; t1: number }[] = [];
 		let t1 = launch;
+		let remaining = earliest - first;
 		for (const { move, duration } of steps) {
+			const budget = remaining;
+			remaining -= duration;
+			// At a fixed launch, look past legal cuts for an earlier burst.
+			// Preserve each untouched boundary until a step needs more time.
+			if (launch === approach.t0 && t1 === move.t1) {
+				const original = runShape(len(move), (t1 - move.t0) / 1000, move.v0, move.v1);
+				if (original.vc <= TOP_RUN) {
+					t1 = move.t0;
+					continue;
+				}
+				// Share a short clock only across the remaining steps from rest.
+				if (compress && !next.v0 && budget > t1 - first) {
+					share = (t1 - first) / budget;
+				} else {
+					share = 1;
+				}
+			}
 			const t0 = Math.max(first, Math.min(move.t0, t1 - duration * share));
 			if (t0 >= t1) {
 				return;
@@ -3267,16 +3286,17 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				return;
 			}
 			edits.push({ move, t0, t1 });
-			if (t0 === move.t0 || move === next) {
-				return () => {
-					for (const edit of edits) {
-						edit.move.t0 = edit.t0;
-						edit.move.t1 = edit.t1;
-					}
-				};
+			if (launch !== approach.t0 && t0 === move.t0) {
+				break;
 			}
 			t1 = t0;
 		}
+		return () => {
+			for (const edit of edits) {
+				edit.move.t0 = edit.t0;
+				edit.move.t1 = edit.t1;
+			}
+		};
 	};
 	return { first, earliest, fit, fromRest: !next.v0 };
 };
