@@ -2419,11 +2419,12 @@ export const throughJumpers = (
 			A !== undefined &&
 			A.t1 > off - DRIFT_BACK &&
 			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST;
-		const drawn = vd;
 		let pullUp: ReturnType<typeof planPullUp>;
 		if (!hop && drib && b < k - 1 && A && !A.v1) {
 			const pickup = ball[b + 1]!.t0;
-			for (const speed of driftSpeeds(approach)) {
+			// A drive average includes the launch from rest. Let the fitted
+			// stride decide which measured exit fits, with or without a gather.
+			for (const speed of driftSpeeds(vd)) {
 				pullUp = planPullUp(moves[a - 1], A, recentDrive, pickup, f.t0, off, speed);
 				if (pullUp) {
 					approach = speed;
@@ -2527,8 +2528,7 @@ export const throughJumpers = (
 		let finish;
 		if (pullUp && A) {
 			const pickup = ball[b + 1]!.t0;
-			const fastest = A.t0 === pickup ? drawn : vd;
-			for (const speed of driftSpeeds(fastest)) {
+			for (const speed of driftSpeeds(vd)) {
 				const candidate = landing(speed);
 				if (!candidate) {
 					continue;
