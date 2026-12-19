@@ -2622,15 +2622,24 @@ export const throughJumpers = (
 			if (!finish && fallback) {
 				finish = fallback;
 				vd = fallbackSpeed;
-				// With no feasible exit at the staged launch, use idle time
-				// already spent dribbling. Never borrow a previous move, a
-				// catch, or a scripted action. Pickup and takeoff stay fixed.
-				if (came && drib && A.anim === "dribble" && !A.v0 &&
+				// Start sooner from rest, or move a continuous cut earlier
+				// if the preceding dribble can still reach it at the same pace.
+				const prev = moves[approachIndex - 1];
+				const entry = A?.v0 ?? 0;
+				const turn = drib && came && prev && A && entry ? driveTurn(prev, A) : undefined;
+				const lead = prev && turn !== undefined && prev.anim === "dribble" &&
+					!prev.steady && prev.face === undefined && prev.v1 === entry &&
+					entry <= driveTurnLimit(turn) && prev.t0 >= dribbleStart(ball, b) &&
+					!tr.acts.some((act) => !act.flash && !act.quiet &&
+						act.t0 < prev.t1 && act.t1 > prev.t0)
+					? prev : undefined;
+				if (came && drib && A.anim === "dribble" && (!entry || lead) &&
 					!A.steady && A.face === undefined) {
 					const distance = len(A);
-					const prev = moves[approachIndex - 1];
 					const origin = prev?.to ?? tr.start;
-					let earliest = Math.max(dribbleStart(ball, b), prev?.t1 ?? 0);
+					let earliest = lead
+						? lead.t0 + runMs(len(lead), TOP_RUN, lead.v0, 1, entry)
+						: Math.max(dribbleStart(ball, b), prev?.t1 ?? 0);
 					for (const act of tr.acts) {
 						if (!act.flash && !act.quiet && act.t0 < A.t0) {
 							earliest = Math.max(earliest, act.t1);
@@ -2646,14 +2655,21 @@ export const throughJumpers = (
 						// across both. Compare every exit against the original clock.
 						let bestLaunch = A.t0;
 						for (const speed of driftSpeeds(approach)) {
-							const ms = runMs(distance, TOP_RUN, 0, 1, speed);
+							const ms = runMs(distance, TOP_RUN, entry, 1, speed);
 							const launch = Math.max(earliest, off - ms);
 							if (launch >= A.t0) {
 								continue;
 							}
-							const stride = runShape(distance, (off - launch) / 1000, 0, speed);
-							if (stride.v1 !== speed || stride.vc >= lowestPeak) {
+							const stride = runShape(distance, (off - launch) / 1000, entry, speed);
+							if (stride.v0 !== entry || stride.v1 !== speed || stride.vc >= lowestPeak) {
 								continue;
+							}
+							if (lead) {
+								const before = runShape(len(lead), (launch - lead.t0) / 1000, lead.v0, entry);
+								if (before.v0 !== (lead.v0 ?? 0) || before.v1 !== entry ||
+									before.vc > TOP_RUN || stride.vc > TOP_RUN) {
+									continue;
+								}
 							}
 							const candidate = landing(speed);
 							if (candidate) {
@@ -2665,6 +2681,9 @@ export const throughJumpers = (
 									break;
 								}
 							}
+						}
+						if (lead) {
+							lead.t1 = bestLaunch;
 						}
 						A.t0 = bestLaunch;
 					}

@@ -552,6 +552,28 @@ describe("on through the catch", () => {
 					},
 				];
 				assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
+				if (entry === 5.7 && distance === 13) {
+					// The same cut with a real approach can use its spare time.
+					const linked = structuredClone(shooter);
+					const lead: Move = { ...run(0, 1000, 40, 35), anim: "dribble", v1: entry };
+					linked.moves.unshift(lead);
+					linked.start = { ...lead.from };
+					const pinned = structuredClone(linked);
+					pinned.acts.unshift(act(800, 1000, "catch"));
+					throughJumpers(new Map([[5, pinned]]), ball);
+					assert.strictEqual(pinned.moves[0]!.t1, 1000);
+					assert.strictEqual(throughJumpers(new Map([[5, linked]]), ball), 1);
+					const last = linked.moves[1]!;
+					assert.isBelow(lead.t1, 1000);
+					assert.strictEqual(last.t0, lead.t1);
+					assert.strictEqual(last.t1, 1830);
+					assert.strictEqual(last.v1, linked.moves[2]!.v0);
+					const before = runShape(5, lead.t1 / 1000, 0, lead.v1);
+					const after = runShape(distance, (1830 - last.t0) / 1000, last.v0, last.v1);
+					assert.strictEqual(before.v1, entry);
+					assert.strictEqual(after.v0, entry);
+					assert.isAtMost(Math.max(before.vc, after.vc), 18);
+				}
 				const staged = shooter.moves[0]!;
 				const peak = runShape(
 					staged.from.x - staged.to.x, (pickup - 1000) / 1000, entry, staged.v1,
