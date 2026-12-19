@@ -579,6 +579,27 @@ describe("on through the catch", () => {
 					assert.isAtMost(runShape(1.5, (cut.t1 - cut.t0) / 1000, entry, entry).vc, 18);
 				}
 				if (entry === 5.7 && distance === 13) {
+					// Normal ramp times alone would rule out an earlier launch.
+					const tight = structuredClone(shooter);
+					const sequence = structuredClone(ball);
+					sequence[0]!.t0 = 300;
+					tight.moves.unshift(
+						{ ...run(300, 650, 40, 38), anim: "dribble", v1: entry },
+						{ ...run(650, 750, 38, 36.5), anim: "dribble", v0: entry, v1: entry },
+						{ ...run(750, 1000, 36.5, 35), anim: "dribble", v0: entry, v1: entry },
+					);
+					tight.start = { ...tight.moves[0]!.from };
+					throughJumpers(new Map([[5, tight]]), sequence);
+					let clock = 300;
+					for (const step of tight.moves.slice(0, 4)) {
+						assert.strictEqual(step.t0, clock);
+						const shape = runShape(step.from.x - step.to.x, (step.t1 - clock) / 1000, step.v0, step.v1);
+						assert.isAtMost(shape.vc, 18);
+						assert.strictEqual(shape.v0, step.v0 ?? 0);
+						assert.strictEqual(shape.v1, step.v1);
+						clock = step.t1;
+					}
+					assert.strictEqual(clock, 1830);
 					const chain = structuredClone(shooter);
 					const first: Move = { ...run(0, 750, 38.5, 36.5), anim: "dribble", v1: entry };
 					const cut: Move = {

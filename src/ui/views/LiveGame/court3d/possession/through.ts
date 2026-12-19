@@ -2633,7 +2633,7 @@ export const throughJumpers = (
 					const distance = len(A);
 					const earliest = lead?.earliest ??
 						driveStart(tr, approachIndex, A, dribbleStart(ball, b));
-					if (earliest < A.t0) {
+					if (earliest < A.t0 || (lead?.fromRest && lead.first < A.t0)) {
 						// Changing the duration can change which exit fits the
 						// acceleration ramps. Recheck each exit with its landing.
 						// Keep the lowest peak if no launch fits the cap.
@@ -2646,11 +2646,20 @@ export const throughJumpers = (
 							// run time, checking playback all the way from rest.
 							const shares = [1];
 							if (lead?.fromRest && off - ms < earliest) {
-								shares.push((off - lead.first) / (earliest - lead.first + ms));
+								const available = off - lead.first;
+								const budget = earliest - lead.first;
+								const shared = available / (budget + ms);
+								shares.push(shared);
+								// If equal compression still rushes the final stride,
+								// try reserving half or all of its missing time.
+								const full = Math.max(0, (available - ms) / budget);
+								shares.push((shared + full) / 2, full);
 							}
 							for (const share of shares) {
-								const launch = share < 1 ? off - ms * share : Math.max(earliest, off - ms);
-								if (launch >= A.t0) {
+								const launch = share < 1 && lead
+									? lead.first + (earliest - lead.first) * share
+									: Math.max(earliest, off - ms);
+								if (share <= 0 || launch >= A.t0) {
 									continue;
 								}
 								const stride = runShape(distance, (off - launch) / 1000, entry, speed);
