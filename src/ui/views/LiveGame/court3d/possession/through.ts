@@ -1212,6 +1212,11 @@ const upThrough = (
 				const wait = Math.max(lift.t, m.t0);
 				if (checkWait && wait < go && !clearBrake(relativeRun, wait, go, o.near)) {
 					blockedWait = true;
+					// At or after release every bend shares the same ground
+					// step to C. Only a different pace can change that step.
+					if (reach === r) {
+						return undefined;
+					}
 					continue;
 				}
 				const cruise = Math.max(start, go + shape.ta * 1000);
@@ -1221,6 +1226,9 @@ const upThrough = (
 					!clearBrake(relativeRun, cruise, brake, o.near) ||
 					!clearBrake(relativeRun, brake, reach, o.near - 1e-6)
 				) {
+					if (reach === r) {
+						return undefined;
+					}
 					continue;
 				}
 			}
@@ -1460,7 +1468,7 @@ const upThrough = (
 		if (!plan(lo)) {
 			// The moving shooter can block both extremes but leave a
 			// middle pace clear. Bracket it before adding a stop and lunge.
-			if (!o.approachFlight && (!rise || rise.t >= r)) {
+			if (!o.approachFlight && !o.riseStart && (!rise || rise.t >= r)) {
 				return blockedWait && upThrough(tr, c, r, o, originalSpot, false);
 			}
 			const step = (hi - lo) / 8;

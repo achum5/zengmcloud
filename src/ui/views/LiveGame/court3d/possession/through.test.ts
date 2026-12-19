@@ -2035,6 +2035,10 @@ describe("closing out through the shot", () => {
 			}
 			return d.moves.find((m) => m.t1 === Math.min(4000, contestStart + 0.095 * 680))!.v1!;
 		};
+		// At release-time takeoff both extreme paces block the rising shooter.
+		assert.isAbove(pace(23.25, 4, 3935.4, {
+			...closeout(), from: { x: 60, y: 26.1 }, t0: 3000,
+		}, 60, -1.6), 0);
 		// Waiting for the short last step would put him in the shooter's path.
 		assert.isAbove(pace(25.1, 4, 3935.4, {
 			...closeout(), from: { x: 60, y: 26.1 }, t0: 3000,
