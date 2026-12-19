@@ -526,6 +526,7 @@ describe("on through the catch", () => {
 
 	for (const [entry, distance, exit] of [
 		[0, 9, 4.5], [4.8, 9, 4.5], [5.7, 9, 4.5], [5.7, 11.25, 3.8],
+		[5.7, 13, 3.8],
 	] as const) {
 		test(`a hard pull-up carries a ${entry} ft/s entry through a ${distance} ft drive`, () => {
 			let reference: Track | undefined;
@@ -551,6 +552,10 @@ describe("on through the catch", () => {
 					},
 				];
 				assert.strictEqual(throughPullUps(tracks, ball), pickup <= 1633 ? 1 : 0);
+				const staged = shooter.moves[0]!;
+				const peak = runShape(
+					staged.from.x - staged.to.x, (pickup - 1000) / 1000, entry, staged.v1,
+				).vc;
 				assert.strictEqual(throughJumpers(tracks, ball), 1);
 				const air = shooter.moves.find((m) => m.t0 === 1830)!;
 				const drive = shooter.moves[0]!;
@@ -561,8 +566,17 @@ describe("on through the catch", () => {
 				const stride = runShape(distance, 0.83, drive.v0, drive.v1);
 				assert.strictEqual(stride.v0, entry);
 				assert.strictEqual(stride.v1, air.v0);
-				assert.isAtMost(stride.vc, 18);
 				assert.strictEqual(ball[1]!.t0, pickup);
+				if (distance === 13) {
+					assert.isBelow(stride.vc, peak);
+					// No measured exit fits the cap. Minimize peak speed over
+					// the full stride instead of rushing to stop at pickup.
+					for (const speed of [4.5, 3.8, 2.6, 1.5, 0.9]) {
+						assert.isAtMost(stride.vc, runShape(distance, 0.83, entry, speed).vc);
+					}
+				} else {
+					assert.isAtMost(stride.vc, 18);
+				}
 				reference ??= shooter;
 				for (const t of [1500, 1700, pickup, 1830, 2100]) {
 					assert.closeTo(spotAt(shooter, t).x, spotAt(reference, t).x, 1e-6);

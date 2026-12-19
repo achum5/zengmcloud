@@ -2450,9 +2450,14 @@ export const throughJumpers = (
 			// A drive may already be moving out of a cut. Preserve that
 			// entry and try slower measured exits before rejecting the stride.
 			const incoming = full.v0 ?? 0;
+			// If the staged stop already exceeds the cap, allow a full
+			// stride only when it reduces that peak. The landing search
+			// below compares the remaining exits at the same launch time.
+			const stagedPeak = runShape(len(run), (run.t1 - run.t0) / 1000, incoming, run.v1).vc;
 			for (const speed of driftSpeeds(approachSpeed(full))) {
 				const stride = runShape(len(full), duration, incoming, speed);
-				if (stride.vc <= TOP_RUN && stride.v0 === incoming && stride.v1 === speed) {
+				if (stride.v0 === incoming && stride.v1 === speed &&
+					(stride.vc <= TOP_RUN || stride.vc < stagedPeak)) {
 					merged = full;
 					approach = speed;
 					break;
