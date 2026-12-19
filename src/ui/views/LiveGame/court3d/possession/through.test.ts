@@ -576,6 +576,20 @@ describe("on through the catch", () => {
 						}
 						throughJumpers(new Map([[5, busy]]), sequence);
 						assert.strictEqual(initial.t0, 300);
+						const middle = busy.moves[busy.moves.indexOf(initial) + 1]!;
+						assert.strictEqual(initial.t1, middle.t0);
+						for (const leg of [initial, middle]) {
+							const shape = runShape(leg.from.x - leg.to.x, (leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
+							assert.isAtMost(shape.vc, 18);
+							assert.strictEqual(shape.v1, entry);
+						}
+						const final = busy.moves[busy.moves.indexOf(initial) + 2]!;
+						assert.strictEqual(middle.t1, final.t0);
+						assert.isBelow(final.t0, 1000);
+						assert.strictEqual(final.t1, 1830);
+						const peak = runShape(13, (1830 - final.t0) / 1000, final.v0, final.v1);
+						assert.strictEqual(peak.v0, entry);
+						assert.isBelow(peak.vc, runShape(13, 0.83, entry, exit).vc);
 					}
 					assert.strictEqual(throughJumpers(new Map([[5, delayed]]), ball), 1);
 					assert.isBelow(delayed.moves[0]!.t0, 300);

@@ -2639,6 +2639,7 @@ export const throughJumpers = (
 						// If neither launch fits the cap, keep the lowest peak
 						// across both. Compare every exit against the original clock.
 						let bestLaunch = A.t0;
+						let applyLead: (() => void) | undefined;
 						for (const speed of driftSpeeds(approach)) {
 							const ms = runMs(distance, TOP_RUN, entry, 1, speed);
 							const launch = Math.max(earliest, off - ms);
@@ -2650,12 +2651,15 @@ export const throughJumpers = (
 								continue;
 							}
 							const commit = lead?.fit(launch);
-							if (lead && (!commit || stride.vc > TOP_RUN)) {
+							// Only accept a partial improvement when we can check
+							// the whole drive from rest. A cut with an unverified
+							// incoming stride still requires a fully capped fit.
+							if (lead && (!commit || (!lead.fromRest && stride.vc > TOP_RUN))) {
 								continue;
 							}
 							const candidate = landing(speed);
 							if (candidate) {
-								commit?.();
+								applyLead = commit;
 								bestLaunch = launch;
 								lowestPeak = stride.vc;
 								finish = candidate;
@@ -2665,6 +2669,7 @@ export const throughJumpers = (
 								}
 							}
 						}
+						applyLead?.();
 						A.t0 = bestLaunch;
 					}
 				}
@@ -3253,7 +3258,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			t1 = t0;
 		}
 	};
-	return { earliest, fit };
+	return { earliest, fit, fromRest: !next.v0 };
 };
 
 // Carry speed through connected drive legs. Delay the start only when
