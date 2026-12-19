@@ -230,6 +230,7 @@ const VIEWS: [BoxView, string][] = [
 const VIEW_COLS: Record<BoxView, string[]> = {
 	trad: [
 		"min",
+		"gmsc",
 		"pts",
 		"trb",
 		"ast",

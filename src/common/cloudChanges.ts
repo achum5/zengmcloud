@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1560,
+		date: "2026-12-19",
+		text: "On a phone, the Traditional box score now shows each player's game score (GmSc) right after his minutes. It was only in the Advanced view before.",
+	},
+	{
 		n: 1559,
 		date: "2026-12-19",
 		text: "3D on phones: when the graphics card can't keep up with the finest detail (frames coming in late, and a smaller picture no faster), the game now steps its detail down one notch instead of drawing the rest of the game late. If that makes it smooth, your phone remembers and stays a notch lower for the next few days; if not, it goes back up. Also, when Safari shuts down the game's background worker, the 3D log now says what it was in the middle of.",
