@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1558,
+		date: "2026-12-19",
+		text: "On a phone, the Traditional box score now shows each player's game score (GmSc) right after his minutes. It was only in the Advanced view before.",
+	},
+	{
 		n: 1557,
 		date: "2026-12-19",
 		text: "Roster composition ranks every team on its exact ratings again, even with Coarse Ratings on. The Exact ratings switch put your team's full numbers up against everyone else's tens digit, so your team ranked 1st at everything, and with it off most of the league tied. Now the ranks are the same either way, and only the players' numbers shown follow the switch.",
