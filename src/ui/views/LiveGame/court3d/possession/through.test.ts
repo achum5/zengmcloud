@@ -2184,6 +2184,23 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("a relocated contest setup uses the wait before the closeout", () => {
+		for (const x of [59, 60, 61]) {
+			const d = defender([
+				{ ...closeout(), from: { x, y: 23 }, t1: 200 },
+				{ ...stand(200, 4000, 60), from: { x: 60, y: 25 }, to: { x: 60, y: 25 } },
+			], [contest]);
+			const tracks = new Map([[1, shooterAt(60, 20)], [2, d]]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			const setup = d.moves[0]!;
+			const distance = Math.hypot(setup.to.x - x, setup.to.y - 23);
+			assert.isAtMost(runShape(distance, (setup.t1 - setup.t0) / 1000).vc, 18);
+			assert.isAtLeast(d.moves[1]!.t0, setup.t1);
+			const release = spotAt(d, 2000);
+			assert.isBelow(Math.hypot(release.x - 60, release.y - 25), 1e-6);
+		}
+	});
+
 	test("stood on his spot a long while for it: stood a step further off, and in through it", () => {
 		const d = defender(
 			[

@@ -1856,12 +1856,23 @@ const lungeThrough = (
 		if (!inside(P)) {
 			return false;
 		}
-		const was = moves.map((m) => ({ ...m }));
-		// Stood there instead, from his run there on - and off in, set to go
-		// as late as upThrough has him go.
+		// Moving the setup spot can lengthen the arrival. Spend idle
+		// time before the lunge rather than adding a burst into the stop.
 		const arrive = moves[a]!;
+		const distance = Math.hypot(P.x - A.x, P.y - A.y);
+		const seconds = (arrive.t1 - arrive.t0) / 1000;
+		let arrival = arrive.t1;
+		if (!arrive.steady && distance > len(arrive) &&
+			runShape(distance, seconds, va).vc > TOP_RUN) {
+			arrival = arrive.t0 + runMs(distance, TOP_RUN, va);
+			if (arrival >= off || arrival <= arrive.t1) {
+				return false;
+			}
+		}
+		const was = moves.map((m) => ({ ...m }));
 		arrive.to = { ...P };
 		arrive.v1 = undefined;
+		arrive.t1 = arrival;
 		const stood: Move[] = [];
 		for (let i = a + 1; i < moves.length && moves[i]!.t0 < off; i++) {
 			stood.push({ ...moves[i]!, from: { ...P }, to: { ...P } });
@@ -1880,8 +1891,10 @@ const lungeThrough = (
 			a + 1,
 			moves.length - a - 1,
 			...stood
-				.filter((m) => m.t0 < lunge.t0)
-				.map((m) => ({ ...m, t1: Math.min(m.t1, lunge.t0) })),
+				.filter((m) => Math.max(m.t0, arrival) < Math.min(m.t1, lunge.t0))
+				.map((m) => ({
+					...m, t0: Math.max(m.t0, arrival), t1: Math.min(m.t1, lunge.t0),
+				})),
 			lunge,
 			// upThrough trims the remaining wait to the end of the brake
 			// and relocates it to the defender's new stopping point.
