@@ -516,16 +516,49 @@ describe("the pixels found too slow, kept", () => {
 			assert.strictEqual(res.level, 2);
 			assert.isTrue(cardLooking(res, t));
 			// A few seconds there, the card no faster: back.
+			assert.isUndefined(res.notPixels);
 			t = runCard(res, t, 5000, 22, 3, 14, 1000);
 			assert.strictEqual(res.level, 1);
 			assert.include(res.why, "not its pixels");
+			// (Said for the step of detail: the card slow on what it draws,
+			// its time at the size it was - see detail.ts detailCardSlow.)
+			// (Read as the governor left it: assert.isUndefined above narrowed
+			// res.notPixels for the type checker.)
+			const said = (res as CardRes).notPixels;
+			assert.strictEqual(said?.ms, 14);
+			assert.strictEqual(said?.px, SIDE * CARD_SCALES[1]! ** 2);
 			// Slow a good while after: as fine as it is, and the card not
-			// looked at every second for it.
+			// looked at every second for it - and said again, the card still
+			// busy on what it draws.
 			t = runCard(res, t, 20_000, 22, 3, 14, 1000);
 			assert.strictEqual(res.level, 1);
 			assert.isFalse(cardLooking(res, t));
 			assert.strictEqual(res.ceil, Infinity);
 			assert.strictEqual(makeCardRes(0, "game").ceil, Infinity);
+			assert.notStrictEqual((res as CardRes).notPixels, said);
+			assert.strictEqual((res as CardRes).notPixels?.px, said?.px);
+		});
+	});
+
+	test("slow at a size coarser that helped, or the card not busy: nothing said for the step of detail", () => {
+		storing(() => {
+			// The card faster for fewer pixels: the pixels it was.
+			const res = makeCardRes(0, "game");
+			res.px = SIDE;
+			res.level = 1;
+			const card = (px: number) => (20 * px) / (SIDE * 0.85 * 0.85);
+			let t = runCard(res, 0, 3000, 16.7, 3, card, 1000);
+			t = runCard(res, t, 8000, 22, 3, card, 1000);
+			assert.isAbove(res.level, 1);
+			assert.isUndefined(res.notPixels);
+			// Frames slow with the card hardly busy (the page, the browser):
+			// not the card's either.
+			const idle = makeCardRes(0, "game");
+			idle.px = SIDE;
+			idle.level = 1;
+			idle.stay = true;
+			runCard(idle, 0, 20_000, 22, 3, 7, 1000);
+			assert.isUndefined(idle.notPixels);
 		});
 	});
 

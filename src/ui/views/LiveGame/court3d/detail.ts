@@ -35,6 +35,22 @@ import { logLine } from "./runLog.ts";
 // even with one builder (Alex's log, build 1400: memory short 0.3 s after
 // it began, the page gone 11 s later).
 //
+// AND THE CARD'S TIME ON A FRAME. A step up is more for the graphics card
+// to do on every frame too - the pictures round the game finer, more of the
+// men's lettering whole - and a phone whose card can't do it all in a
+// sixtieth of a second at a step draws every frame from then to the final
+// late. (Alex's iPhone 16 Pro Max, 2026-12-19, build 1106: the top step 134 s
+// in, the card 18.5 ms a frame there, its frames 20 ms apart; a picture of
+// fewer pixels no faster - "not its pixels" - so it stayed that way for the
+// rest of the game; and in his game before it, 17.5 ms, the same. The frame's
+// pixels were the same a step below: what the step added was its pictures
+// and lettering.) Where the picture's own governor finds the card what keeps
+// frames apart and fewer pixels no help (see resolution.ts notPixels), a step
+// down - on trial: kept, and the step not climbed to again on this device for
+// a few days, only if the card's time on a frame came down for it; if not,
+// what the card is slow on is not its detail - back up at the next quiet
+// moment, and no step down for the card again this game.
+//
 // Every holder of something drawn reads its share of the step from here
 // (see gpu/cardSize.ts for the pictures, resolution.ts for the frame,
 // gpu/men.ts for the lettering) - none of them keeps its own.
@@ -89,7 +105,9 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 ];
 // (The step a game begins on when nothing needs the room: the one above
 // the lean step, where there is one.)
-const begunAt = (l: Ladder) => (l.steps[0]!.deepHeads ? 0 : 1);
+const begunAtOf = (steps: readonly DetailStep[]) =>
+	steps[0]!.deepHeads ? 0 : 1;
+const begunAt = (l: Ladder) => begunAtOf(l.steps);
 // (A computer's: its lean step only ever a clip's - see CLIPS - and one
 // top step, as it always drew.)
 export const COMPUTER_STEPS: readonly DetailStep[] = [
@@ -123,6 +141,59 @@ type Ladder = {
 	// detailFrame), and how many times it has stepped at all.
 	moved: boolean;
 	changes: number;
+	// THE CARD'S (see above): the highest step its card draws in time on
+	// this device, as found; a step down made for it, on trial - when, from
+	// which step, and the card's time on a frame there (ms, at so many
+	// pixels), and its times since at the step below; and none again this
+	// game, once one was no faster.
+	cardTop: number;
+	cardTrial?: {
+		at: number;
+		was: number;
+		ms: number;
+		px: number;
+		after: number[];
+	};
+	cardStay: boolean;
+};
+// THE STEP FOUND TOO MUCH FOR THE CARD ON THIS DEVICE, kept a few days (as
+// the picture's pixels are - see resolution.ts ceilKept): a phone's next
+// game climbs no higher than the step below it, not a quarter of a game of
+// late frames to find it again each time. (Kept with the steps' count: a
+// ladder of other steps, a later build's, begins with none found.)
+const CARD_KEY = "court3dDetailCard";
+const CARD_KEEP_MS = 3 * 24 * 3600 * 1000;
+const cardTopKept = (steps: readonly DetailStep[]): number => {
+	const top = steps.length - 1;
+	try {
+		const kept = JSON.parse(localStorage.getItem(CARD_KEY) ?? "null") as {
+			top?: unknown;
+			of?: unknown;
+			at?: unknown;
+		} | null;
+		if (
+			kept &&
+			typeof kept.top === "number" &&
+			kept.of === steps.length &&
+			typeof kept.at === "number" &&
+			Date.now() - kept.at < CARD_KEEP_MS
+		) {
+			return Math.max(begunAtOf(steps), Math.min(top, kept.top));
+		}
+	} catch {
+		// (No storage: none kept.)
+	}
+	return top;
+};
+const cardTopKeep = (l: Ladder) => {
+	try {
+		localStorage.setItem(
+			CARD_KEY,
+			JSON.stringify({ top: l.cardTop, of: l.steps.length, at: Date.now() }),
+		);
+	} catch {
+		// (No storage: kept for this page only.)
+	}
 };
 let ladder: Ladder | undefined;
 let listening = false;
@@ -137,12 +208,14 @@ const ladderHere = (): Ladder => {
 		ladder = {
 			steps,
 			needs: phone,
-			at: steps[0]!.deepHeads ? 0 : 1,
+			at: begunAtOf(steps),
 			changedAt: performance.now(),
 			shortAt: -Infinity,
 			stagedAt: -Infinity,
 			moved: false,
 			changes: 0,
+			cardTop: phone ? cardTopKept(steps) : steps.length - 1,
+			cardStay: false,
 		};
 	}
 	return ladder;
@@ -240,6 +313,10 @@ function moveTo(l: Ladder, at: number, now: number, why: string) {
 	l.changedAt = now;
 	l.moved = true;
 	l.changes += 1;
+	// (A step down for the card on trial is judged on the card's times at
+	// the step it went to: a step for anything else meanwhile, and there is
+	// nothing to judge it on.)
+	l.cardTrial = undefined;
 	logLine(
 		`detail step ${at + 1} of ${l.steps.length} (${describe(l.steps[at]!)}): ${why}`,
 	);
@@ -290,6 +367,9 @@ export const detailFromBottom = () => {
 	const l = ladderHere();
 	const now = performance.now();
 	l.changedAt = now;
+	// (The card judged again this game: see above.)
+	l.cardTrial = undefined;
+	l.cardStay = false;
 	const at = clipNow(l) || (l.needs && buildingNow()) ? 0 : begunAt(l);
 	if (l.at !== at) {
 		moveTo(l, at, now, clipNow(l) ? "a clip begun" : "a game begun");
@@ -318,7 +398,8 @@ export const detailFrame = (now: number, quiet: boolean): boolean => {
 	if (
 		quiet &&
 		!clipNow(l) &&
-		l.at < l.steps.length - 1 &&
+		l.at < l.cardTop &&
+		!l.cardTrial &&
 		!memoryShort() &&
 		roomLeft >= STEP_ROOM &&
 		now - l.shortAt >= CALM_MS &&
@@ -339,6 +420,79 @@ export const detailFrame = (now: number, quiet: boolean): boolean => {
 	return true;
 };
 
+// THE CARD WHAT KEEPS FRAMES APART, and a picture of fewer pixels no help
+// (see resolution.ts notPixels): `ms` its time on a whole frame then, at
+// `px` pixels. A step down, at once - its pictures sent again at the next
+// frame - on trial (see above). Not below where a game begins (the lean
+// step is for a phone short of memory), not while one is on trial, and not
+// again this game once one was no faster.
+export const detailCardSlow = (now: number, ms: number, px: number) => {
+	const l = ladderHere();
+	if (l.cardStay || l.cardTrial || clipNow(l) || l.at <= begunAt(l)) {
+		return;
+	}
+	const was = l.at;
+	moveTo(
+		l,
+		was - 1,
+		now,
+		`the card ${ms.toFixed(1)} ms a frame at the step above, fewer pixels no faster`,
+	);
+	l.cardTrial = { at: now, was, ms, px, after: [] };
+};
+// A step down for the card judged on so many of its times on a whole frame
+// at the step it went to (each looked at every few seconds - see
+// gpu/scene.ts whole), from a while after it (its pictures sent again, the
+// card settled), at the same pixels: kept if the card came down by this
+// share of its time, or more. Judged by then on what there is.
+const CARD_TRIAL_SETTLE_MS = 3000;
+const CARD_TRIAL_READINGS = 3;
+const CARD_TRIAL_MOST_MS = 30_000;
+const CARD_FASTER = 0.08;
+// The card's time on a whole frame just drawn (ms), at so many pixels -
+// now and then, as gpu/scene.ts looks at it.
+export const detailCardReading = (now: number, ms: number, px: number) => {
+	const l = ladderHere();
+	const tr = l.cardTrial;
+	if (!tr || now - tr.at < CARD_TRIAL_SETTLE_MS) {
+		return;
+	}
+	if (Math.abs(px - tr.px) <= tr.px * 0.03) {
+		tr.after.push(ms);
+	}
+	if (
+		tr.after.length < CARD_TRIAL_READINGS &&
+		now - tr.at < CARD_TRIAL_MOST_MS
+	) {
+		return;
+	}
+	l.cardTrial = undefined;
+	const after =
+		tr.after.length > 0
+			? tr.after.reduce((a, b) => a + b, 0) / tr.after.length
+			: undefined;
+	// (None at its pixels: the picture made finer meanwhile - the card had
+	// the time for it - or coarser, and nothing to say.)
+	const faster =
+		after !== undefined ? tr.ms - after >= tr.ms * CARD_FASTER : px > tr.px;
+	const said =
+		after !== undefined
+			? `the card ${after.toFixed(1)} ms a frame a step down, ${tr.ms.toFixed(1)} at it`
+			: `the picture ${px > tr.px ? "finer" : "coarser"} since`;
+	if (faster) {
+		l.cardTop = Math.min(l.cardTop, tr.was - 1);
+		cardTopKeep(l);
+		logLine(
+			`detail step ${tr.was + 1} of ${l.steps.length} too much for the card here, not climbed to again on this device for a while (${said})`,
+		);
+	} else {
+		l.cardStay = true;
+		logLine(
+			`detail: the card no faster a step down (${said}) - not its detail, back up at a quiet moment`,
+		);
+	}
+};
+
 // (For tests: the ladder as it is on a phone - or a computer - from its
 // bottom step.)
 export const detailTest = {
@@ -350,6 +504,7 @@ export const detailTest = {
 		l.steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
 		l.needs = phone;
 		l.at = begunAt(l);
+		l.cardTop = phone ? cardTopKept(l.steps) : l.steps.length - 1;
 	},
 	reset: () => {
 		clips = 0;
@@ -357,4 +512,6 @@ export const detailTest = {
 		roomAt = -Infinity;
 		room = Infinity;
 	},
+	// (What the card's step found is kept as: see CARD_KEY.)
+	cardKey: CARD_KEY,
 };

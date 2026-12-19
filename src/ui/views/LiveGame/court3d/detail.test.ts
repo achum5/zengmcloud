@@ -3,6 +3,8 @@ import {
 	CALM_MS,
 	clipLean,
 	detailAt,
+	detailCardReading,
+	detailCardSlow,
 	detailFrame,
 	detailFromBottom,
 	detailNow,
@@ -185,6 +187,134 @@ describe("3D: step of detail", () => {
 		]);
 	});
 
+	test("the card slow on what it draws: a step down on trial, kept, not climbed to again here", () => {
+		storing((kept) => {
+			detailTest.phone(true);
+			const t0 = performance.now();
+			detailFrame(t0 + CALM_MS + 1000, true);
+			detailFrame(t0 + 2 * CALM_MS + 2000, true);
+			assert.strictEqual(detailAt().at, 3);
+			// (Alex's iPhone 16 Pro Max at the top step, 2026-12-19: the card
+			// 18.5 ms a frame at 0.61 million pixels, fewer no faster.)
+			const t1 = t0 + 3 * CALM_MS;
+			detailCardSlow(t1, 18.5, 0.61e6);
+			assert.strictEqual(detailAt().at, 2);
+			// (Its pictures sent again at the next frame, quiet or not.)
+			assert.isTrue(detailFrame(t1 + 100, false));
+			// (Not judged on the card's times as its pictures go up again, nor
+			// on another size's, nor stepped up while it is on trial.)
+			detailCardReading(t1 + 1000, 30, 0.61e6);
+			detailCardReading(t1 + 4000, 15.5, 0.42e6);
+			assert.isFalse(detailFrame(t1 + CALM_MS + 1000, true));
+			detailCardReading(t1 + 5000, 15.4, 0.61e6);
+			detailCardReading(t1 + 10_000, 15.6, 0.61e6);
+			// (Another step down for the card meanwhile: one at a time.)
+			detailCardSlow(t1 + 11_000, 16, 0.61e6);
+			assert.strictEqual(detailAt().at, 2);
+			detailCardReading(t1 + 15_000, 15.5, 0.61e6);
+			// Faster for it: kept - no higher, now or the next game here.
+			assert.strictEqual(JSON.parse(kept.get(detailTest.cardKey)!).top, 2);
+			assert.isFalse(detailFrame(t1 + 10 * CALM_MS, true));
+			assert.strictEqual(detailAt().at, 2);
+			detailTest.reset();
+			detailTest.phone(true);
+			const t2 = performance.now();
+			detailFrame(t2 + CALM_MS + 1000, true);
+			detailFrame(t2 + 2 * CALM_MS + 2000, true);
+			detailFrame(t2 + 3 * CALM_MS + 3000, true);
+			assert.strictEqual(detailAt().at, 2);
+			// Still slow on what it draws there: a step further down, on trial.
+			detailCardSlow(t2 + 4 * CALM_MS, 16.9, 0.42e6);
+			assert.strictEqual(detailAt().at, 1);
+			// Never below where a game begins (the lean step is for memory).
+			detailCardSlow(t2 + 5 * CALM_MS, 16.9, 0.42e6);
+			assert.strictEqual(detailAt().at, 1);
+		});
+	});
+
+	test("the card no faster a step down: not its detail - back up when quiet, not again this game", () => {
+		storing((kept) => {
+			detailTest.phone(true);
+			const t0 = performance.now();
+			detailFrame(t0 + CALM_MS + 1000, true);
+			detailFrame(t0 + 2 * CALM_MS + 2000, true);
+			assert.strictEqual(detailAt().at, 3);
+			const t1 = t0 + 3 * CALM_MS;
+			detailCardSlow(t1, 18.5, 0.61e6);
+			assert.strictEqual(detailAt().at, 2);
+			assert.isTrue(detailFrame(t1 + 100, false));
+			for (const at of [5000, 10_000, 15_000]) {
+				detailCardReading(t1 + at, 18.2, 0.61e6);
+			}
+			assert.isUndefined(kept.get(detailTest.cardKey));
+			// (Back up as any step is taken: quiet, calm.)
+			assert.isFalse(detailFrame(t1 + CALM_MS + 1000, false));
+			assert.isTrue(detailFrame(t1 + CALM_MS + 1000, true));
+			assert.strictEqual(detailAt().at, 3);
+			// None again this game...
+			detailCardSlow(t1 + 2 * CALM_MS, 18.5, 0.61e6);
+			assert.strictEqual(detailAt().at, 3);
+			// ...but the next game, judged again.
+			detailFromBottom();
+			const t2 = performance.now();
+			detailFrame(t2 + CALM_MS + 1000, true);
+			detailFrame(t2 + 2 * CALM_MS + 2000, true);
+			assert.strictEqual(detailAt().at, 3);
+			detailCardSlow(t2 + 3 * CALM_MS, 18.5, 0.61e6);
+			assert.strictEqual(detailAt().at, 2);
+		});
+	});
+
+	test("a step for anything else while one for the card is on trial: nothing judged, nothing kept", () => {
+		storing((kept) => {
+			detailTest.phone(true);
+			const t0 = performance.now();
+			detailFrame(t0 + CALM_MS + 1000, true);
+			detailFrame(t0 + 2 * CALM_MS + 2000, true);
+			detailCardSlow(t0 + 3 * CALM_MS, 18.5, 0.61e6);
+			assert.strictEqual(detailAt().at, 2);
+			for (let at = 0; at < 1000; at += 150) {
+				memoryTest.full(at);
+			}
+			assert.strictEqual(detailAt().at, 0);
+			for (const at of [5000, 10_000, 15_000]) {
+				detailCardReading(t0 + 3 * CALM_MS + at, 9, 0.61e6);
+			}
+			assert.isUndefined(kept.get(detailTest.cardKey));
+		});
+	});
+
+	test("a computer: the card's slow frames are no step of its", () => {
+		storing((kept) => {
+			detailTest.phone(false);
+			detailCardSlow(performance.now(), 25, 2.6e6);
+			assert.deepEqual(detailAt(), { at: 1, of: 2 });
+			assert.isUndefined(kept.get(detailTest.cardKey));
+		});
+	});
+
+	test("what was found kept with its ladder's steps, a few days", () => {
+		storing((kept) => {
+			const day = 24 * 3600 * 1000;
+			for (const [was, top] of [
+				[{ top: 2, of: PHONE_STEPS.length, at: Date.now() - day }, 2],
+				[{ top: 2, of: PHONE_STEPS.length, at: Date.now() - 4 * day }, 3],
+				[{ top: 2, of: PHONE_STEPS.length + 1, at: Date.now() }, 3],
+				// (Never under where a game begins.)
+				[{ top: 0, of: PHONE_STEPS.length, at: Date.now() }, 1],
+			] as const) {
+				kept.set(detailTest.cardKey, JSON.stringify(was));
+				detailTest.reset();
+				detailTest.phone(true);
+				const t0 = performance.now();
+				for (let i = 1; i <= 4; i++) {
+					detailFrame(t0 + i * (CALM_MS + 1000), true);
+				}
+				assert.strictEqual(detailAt().at, top);
+			}
+		});
+	});
+
 	test("a phone's frame no finer than the step has it, finer a step up", () => {
 		detailTest.phone(true);
 		const t0 = performance.now();
@@ -207,3 +337,19 @@ describe("3D: step of detail", () => {
 		assert.isAtMost(px(), 0.8e6);
 	});
 });
+
+// This device's storage, for the length of `f`.
+const storing = (f: (kept: Map<string, string>) => void) => {
+	const kept = new Map<string, string>();
+	const was = (globalThis as { localStorage?: unknown }).localStorage;
+	(globalThis as { localStorage?: unknown }).localStorage = {
+		getItem: (k: string) => kept.get(k) ?? null,
+		setItem: (k: string, v: string) => kept.set(k, v),
+		removeItem: (k: string) => kept.delete(k),
+	};
+	try {
+		f(kept);
+	} finally {
+		(globalThis as { localStorage?: unknown }).localStorage = was;
+	}
+};

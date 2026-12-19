@@ -261,3 +261,21 @@ const letGoOfOld = async (keep: SavedGame) => {
 		// Let go of next time.
 	}
 };
+
+// THE PAGE'S OWN STORAGE, STILL THERE? Asked when the league's worker is
+// shut down by the browser (promiseWorker.ts): WebKit keeps a page's storage
+// in a process of its own (its network process), not the page's or the
+// worker's - so this failing too says that one went, not the worker alone.
+export const savedAnswers = async (): Promise<string> => {
+	const t0 = performance.now();
+	const d = await openSaved();
+	if (!d) {
+		return broken ? "won't open" : "not open";
+	}
+	try {
+		await asked(d.transaction(GAMES).objectStore(GAMES).count());
+		return `answers (${Math.round(performance.now() - t0)} ms)`;
+	} catch (error) {
+		return `fails (${error instanceof Error ? error.name : String(error)})`;
+	}
+};

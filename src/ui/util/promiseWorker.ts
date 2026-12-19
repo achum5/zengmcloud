@@ -2,6 +2,9 @@ import Bugsnag from "@bugsnag/browser";
 import { PWBHost } from "promise-worker-bi";
 import { freshReloadWhenFree } from "./freshReload.ts";
 import { loadLogStep } from "./loadLog.ts";
+import { asksNow } from "./workerAsks.ts";
+import { logLineNow } from "../views/LiveGame/court3d/runLog.ts";
+import { savedAnswers } from "../views/LiveGame/court3d/savedParts.ts";
 
 const workerPath =
 	__NODE_ENV === "production"
@@ -60,18 +63,54 @@ promiseWorker.addEventListener("error", ({ error }) => {
 //
 // Not under a live game, though (see freshReloadWhenFree): it plays on to its
 // final without the worker, and the page loads again then.
+//
+// What it went in the middle of said first, in the 3D log (see workerAsks.ts):
+// the asks it left unanswered, whether any worker of the game's still holds
+// its lock (none = gone; one = a fresh one said hello), and whether the
+// page's own storage still answers (it failing too = more than the worker
+// went). A second and a half at most, then on as before.
+const workerLocks = async (): Promise<string> => {
+	try {
+		const held = (await navigator.locks?.query())?.held;
+		if (!held) {
+			return "?";
+		}
+		return String(
+			held.filter((lock) => lock.name?.startsWith("pwb-worker-")).length,
+		);
+	} catch {
+		return "?";
+	}
+};
 promiseWorker.addEventListener("close", () => {
 	loadLogStep("worker closed, reloading");
-	const why = "the league's worker was shut down by the browser";
-	if (document.visibilityState === "visible") {
-		freshReloadWhenFree(why);
-	} else {
-		const onVisible = () => {
+	const asks = asksNow();
+	const shown = document.visibilityState;
+	void Promise.all([
+		workerLocks(),
+		Promise.race([
+			savedAnswers(),
+			new Promise<string>((resolve) => {
+				setTimeout(resolve, 1500, "no answer in 1.5 s");
+			}),
+		]),
+	])
+		.catch(() => ["?", "?"])
+		.then(([locks, storage]) => {
+			logLineNow(
+				`the league's worker went (page ${shown}): ${asks}; workers holding locks ${locks}; the page's own storage ${storage}`,
+			);
+			const why = "the league's worker was shut down by the browser";
 			if (document.visibilityState === "visible") {
-				document.removeEventListener("visibilitychange", onVisible);
 				freshReloadWhenFree(why);
+			} else {
+				const onVisible = () => {
+					if (document.visibilityState === "visible") {
+						document.removeEventListener("visibilitychange", onVisible);
+						freshReloadWhenFree(why);
+					}
+				};
+				document.addEventListener("visibilitychange", onVisible);
 			}
-		};
-		document.addEventListener("visibilitychange", onVisible);
-	}
+		});
 });

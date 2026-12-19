@@ -1,4 +1,5 @@
 import { promiseWorker } from "./promiseWorker.ts";
+import { askSent } from "./workerAsks.ts";
 import type { WorkerAPICategory } from "../../worker/api/index.ts";
 import type api from "../../worker/api/index.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";
@@ -22,7 +23,10 @@ export const toWorker = <
 	name: Name,
 	param: ParametersUnconstrained<Func>[0],
 ): Promise<ReturnTypeUnconstrained<Func>> => {
-	return promiseWorker.postMessage([type, name, param]) as any;
+	const answered = askSent(`${type}.${String(name)}`);
+	const asked = promiseWorker.postMessage([type, name, param]);
+	asked.then(answered, answered);
+	return asked as any;
 };
 
 registerGlobal({ toWorker });

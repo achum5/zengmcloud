@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1559,
+		date: "2026-12-19",
+		text: "3D on phones: when the graphics card can't keep up with the finest detail (frames coming in late, and a smaller picture no faster), the game now steps its detail down one notch instead of drawing the rest of the game late. If that makes it smooth, your phone remembers and stays a notch lower for the next few days; if not, it goes back up. Also, when Safari shuts down the game's background worker, the 3D log now says what it was in the middle of.",
+	},
+	{
 		n: 1558,
 		date: "2026-12-19",
 		text: "3D on phones: the first 3D picture opened on a page (a play's clip, a game, the Nightly Recap) is now let go of when you leave it. It used to stay whole in memory for as long as the page was up, so every 3D game after it started with two arenas' worth of pictures held, and Safari could reload the page a few seconds into the game. Now a game started after another starts as light as on a freshly loaded page.",

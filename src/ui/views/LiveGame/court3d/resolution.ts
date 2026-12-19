@@ -513,6 +513,13 @@ export type CardRes = {
 	wake: number;
 	// The size the step of detail last held it to (see sizeCard).
 	cap?: number;
+	// FOUND: THE CARD WHAT HOLDS FRAMES UP, AND NOT ITS PIXELS - a size
+	// coarser on trial no faster for it, or frames still slow with the card
+	// busy where no coarser size is to be had (the coarsest, or none again
+	// this game): when, and the card's time on a frame then (ms) at so many
+	// pixels. What it is slow on is what it draws - the step of detail's to
+	// answer (see detail.ts detailCardSlow).
+	notPixels?: { at: number; ms: number; px: number };
 };
 
 export const makeCardRes = (
@@ -641,6 +648,7 @@ export const adjustCard = (
 				res.top = topFor(res.px, res.ceil);
 				res.stay = true;
 				res.window = { from: now, frame: [], work: [] };
+				res.notPixels = { at: now, ms: tr.ms, px: tr.px };
 				res.why = `the card ${ms.toFixed(1)} ms a frame there, ${tr.ms.toFixed(1)} before: not its pixels`;
 				res.since = now;
 				res.changes += 1;
@@ -662,6 +670,13 @@ export const adjustCard = (
 			res.top = topFor(res.px, res.ceil);
 			res.stay = true;
 			res.window = { from: now, frame: [], work: [] };
+			// (The card's time at the size it is back to, lately, if it was
+			// busy: what it draws is what is slow.)
+			const back = pxAt(res, res.level);
+			const busy = readAt(res, back, -Infinity);
+			if (busy.length > 0 && mean(busy) >= CARD_BUSY_MS) {
+				res.notPixels = { at: now, ms: mean(busy), px: back };
+			}
 			res.why = `frames late ${percent(after)} of the time there, ${percent(st.before)} before: not its pixels`;
 			res.since = now;
 			res.changes += 1;
@@ -758,6 +773,25 @@ export const adjustCard = (
 		res.top = Math.max(res.top, topFor(res.px, res.ceil));
 		res.level = Math.min(last, was + (mid > CARD_HALF_MS ? 2 : 1));
 		res.why = `frames ${Math.round(mid)} ms apart (a quarter ${Math.round(late)}), the page's ${Math.round(work)}: never again ${millions(slow)}`;
+	} else if (verdict === 1 && !res.trial && (res.stay || was >= last)) {
+		// Slow, and no size coarser to be had (none again this game, or the
+		// coarsest already): the card busy over these slow seconds is busy
+		// on what it draws (see notPixels) - said once for so many of them.
+		let run = 0;
+		while (res.said.at(-1 - run) === 1) {
+			run += 1;
+		}
+		const slow = pxAt(res, was);
+		const fresh = readAt(res, slow, res.slowFrom);
+		if (
+			run >= TRIAL_WINDOWS &&
+			fresh.length >= TRIAL_BEFORE &&
+			mean(fresh) >= CARD_BUSY_MS
+		) {
+			res.notPixels = { at: now, ms: mean(fresh), px: slow };
+			res.said = [];
+		}
+		return false;
 	} else if (verdict === -1 && was > res.top) {
 		const next = was - 1;
 		const onTime =

@@ -1,5 +1,11 @@
 import { coarseHere } from "./here.ts";
-import { detailFrame, detailFromBottom, detailNow } from "./detail.ts";
+import {
+	detailCardReading,
+	detailCardSlow,
+	detailFrame,
+	detailFromBottom,
+	detailNow,
+} from "./detail.ts";
 import { picturesAgain } from "./gpu/cardSize.ts";
 import { blobOf, type PicCanvas, pen2d } from "./canvases.ts";
 import {
@@ -1927,6 +1933,17 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				card?.whole && card.whole.at > wholeSeen ? card.whole : undefined;
 			if (whole) {
 				wholeSeen = whole.at;
+				// (And for a step of detail on trial for the card - on the
+				// frames the picture's size is judged on, not while the phone
+				// wakes up: see cardAway.)
+				if (
+					cardRes.keep === "game" &&
+					!still &&
+					!warm &&
+					shownAt >= cardRes.wake
+				) {
+					detailCardReading(shownAt, whole.ms, whole.px);
+				}
 			}
 			// (The page out of sight since the frame before: its first frames
 			// back not judged, and a step coarser just before it went undone -
@@ -1961,10 +1978,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// 2026-12-02.)
 				const all = work + (early ? prepped - began + aheadHeld : 0);
 				const was = cardRes.level;
+				const notPixelsWas = cardRes.notPixels;
 				if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
 					logLine(
 						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across (${cardRes.why})`,
 					);
+				}
+				// (The card slow on what it draws, not its pixels: the step of
+				// detail's to answer - the game's picture only, not a scene's
+				// of its own - see detail.ts.)
+				const np = cardRes.notPixels;
+				if (np && np !== notPixelsWas && cardRes.keep === "game") {
+					detailCardSlow(shownAt, np.ms, np.px);
 				}
 			} else if (card) {
 				cardHeld(cardRes, shownAt);

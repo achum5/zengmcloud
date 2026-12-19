@@ -18,8 +18,13 @@ import { logLineNow } from "../views/LiveGame/court3d/runLog.ts";
 // `why`, if the page asks for it itself: said in the 3D game's log, so a page
 // that went in the middle of a game tells whether it was this (and which) or
 // the browser throwing the page out (no line at all).
+//
+// (Said once: a newer version asks twice, as it is activated and as it takes
+// the page over - initServiceWorker.tsx.)
+let said = false;
 export const freshReload = (why?: string) => {
-	if (why !== undefined) {
+	if (why !== undefined && !said) {
+		said = true;
 		logLineNow(`page loaded again: ${why}`);
 	}
 	const { pathname, search } = window.location;
