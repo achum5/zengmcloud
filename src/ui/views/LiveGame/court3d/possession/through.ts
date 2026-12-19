@@ -2624,7 +2624,6 @@ export const throughJumpers = (
 				vd = fallbackSpeed;
 				// Start sooner from rest, or move a continuous cut earlier
 				// if the preceding dribble can still reach it at the same pace.
-				const prev = moves[approachIndex - 1];
 				const entry = A?.v0 ?? 0;
 				const lead = drib && came && entry
 					? driveLead(tr, approachIndex, A, dribbleStart(ball, b))
@@ -2632,19 +2631,9 @@ export const throughJumpers = (
 				if (came && drib && A.anim === "dribble" && (!entry || lead) &&
 					!A.steady && A.face === undefined) {
 					const distance = len(A);
-					const origin = prev?.to ?? tr.start;
-					let earliest = lead
-						? lead.earliest
-						: Math.max(dribbleStart(ball, b), prev?.t1 ?? 0);
-					for (const act of tr.acts) {
-						if (!act.flash && !act.quiet && act.t0 < A.t0) {
-							earliest = Math.max(earliest, act.t1);
-						}
-					}
-					if (
-						earliest < A.t0 &&
-						origin.x === A.from.x && origin.y === A.from.y
-					) {
+					const earliest = lead?.earliest ??
+						driveStart(tr, approachIndex, A, dribbleStart(ball, b));
+					if (earliest < A.t0) {
 						// Changing the duration can change which exit fits the
 						// acceleration ramps. Recheck each exit with its landing.
 						// If neither launch fits the cap, keep the lowest peak
@@ -3198,6 +3187,23 @@ const driveTurn = (a: Move, b: Move) => {
 const driveTurnLimit = (dot: number) =>
 	dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
 
+// A drive starting from rest may use idle time on the same spot, but
+// never time belonging to a prior move, another possession or an action.
+const driveStart = (tr: Track, index: number, move: Move, start: number) => {
+	const prev = tr.moves[index - 1];
+	const origin = prev?.to ?? tr.start;
+	if (move.v0 || origin.x !== move.from.x || origin.y !== move.from.y) {
+		return move.t0;
+	}
+	let earliest = Math.max(start, prev?.t1 ?? 0);
+	for (const act of tr.acts) {
+		if (!act.flash && !act.quiet && act.t0 < move.t0) {
+			earliest = Math.max(earliest, act.t1);
+		}
+	}
+	return Math.min(earliest, move.t0);
+};
+
 // Work back through uninterrupted dribbles, keeping the original path
 // and velocity at each cut. Only shorten a step if the next one needs it.
 const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
@@ -3221,18 +3227,22 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	if (!steps.length) {
 		return;
 	}
-	const earliest = steps.reduce((t, step) => t + step.duration, next.t0);
+	const first = driveStart(tr, index - steps.length, next, start);
+	const earliest = steps.reduce((t, step) => t + step.duration, first);
 	const fit = (launch: number) => {
 		const edits: { move: Move; t0: number; t1: number }[] = [];
 		let t1 = launch;
 		for (const { move, duration } of steps) {
-			const t0 = Math.min(move.t0, t1 - duration);
+			const t0 = Math.max(first, Math.min(move.t0, t1 - duration));
+			if (t0 >= t1) {
+				return;
+			}
 			const shape = runShape(len(move), (t1 - t0) / 1000, move.v0, move.v1);
 			if (shape.v0 !== (move.v0 ?? 0) || shape.v1 !== move.v1 || shape.vc > TOP_RUN) {
 				return;
 			}
 			edits.push({ move, t0, t1 });
-			if (t0 === move.t0) {
+			if (t0 === move.t0 || move === next) {
 				return () => {
 					for (const edit of edits) {
 						edit.move.t0 = edit.t0;

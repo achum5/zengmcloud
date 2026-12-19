@@ -560,6 +560,26 @@ describe("on through the catch", () => {
 					};
 					chain.moves.unshift(first, cut);
 					chain.start = { ...first.from };
+					// Idle dribbling before the first step can fund the entire chain.
+					const delayed = structuredClone(chain);
+					delayed.moves[0]!.t0 = 300;
+					for (const boundary of ["catch", "possession", "move"]) {
+						const busy = structuredClone(delayed);
+						const sequence = structuredClone(ball);
+						const initial = busy.moves[0]!;
+						if (boundary === "catch") {
+							busy.acts.unshift(act(0, 300, "catch"));
+						} else if (boundary === "possession") {
+							sequence[0]!.t0 = 300;
+						} else {
+							busy.moves.unshift(stand(0, 300, initial.from.x));
+						}
+						throughJumpers(new Map([[5, busy]]), sequence);
+						assert.strictEqual(initial.t0, 300);
+					}
+					assert.strictEqual(throughJumpers(new Map([[5, delayed]]), ball), 1);
+					assert.isBelow(delayed.moves[0]!.t0, 300);
+					assert.isAtLeast(delayed.moves[0]!.t0, 0);
 					const blocked = structuredClone(chain);
 					blocked.acts.unshift(act(500, 700, "catch"));
 					throughJumpers(new Map([[5, blocked]]), ball);
@@ -568,6 +588,12 @@ describe("on through the catch", () => {
 					assert.isBelow(first.t1, 750);
 					assert.strictEqual(first.t1, cut.t0);
 					assert.strictEqual(cut.t1, chain.moves[2]!.t0);
+					assert.deepEqual(delayed.moves.slice(1), chain.moves.slice(1));
+					assert.strictEqual(delayed.moves[0]!.t1, first.t1);
+					const launch = delayed.moves[0]!;
+					const ramp = runShape(2, (launch.t1 - launch.t0) / 1000, 0, launch.v1);
+					assert.strictEqual(ramp.v1, entry);
+					assert.isAtMost(ramp.vc, 18);
 					assert.strictEqual(chain.moves[2]!.t1, 1830);
 					for (const m of chain.moves.slice(0, 3)) {
 						const shape = runShape(m.from.x - m.to.x, (m.t1 - m.t0) / 1000, m.v0, m.v1);
