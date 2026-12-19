@@ -918,6 +918,7 @@ const upThrough = (
 	r: number,
 	o: UpThrough,
 	originalSpot?: { x: number; y: number },
+	checkWait = true,
 ): boolean => {
 	if (!c.jump) {
 		return false;
@@ -1129,6 +1130,7 @@ const upThrough = (
 		}
 		return lo > 0 && Lin / lo <= TOP_RUN ? reach - lo * 1000 : undefined;
 	};
+	let blockedWait = false;
 	const plan = (v: number, reverse = false): Plan | undefined => {
 		const T = (reach - m.t0) / 1000;
 		const most = !o.bend
@@ -1205,6 +1207,13 @@ const upThrough = (
 				};
 				// A short closeout can start partway through the rise.
 				const start = Math.max(lift.t, go);
+				// A delayed departure leaves him at the starting spot while
+				// the shooter drifts. Check that interval before the run.
+				const wait = Math.max(lift.t, m.t0);
+				if (checkWait && wait < go && !clearBrake(relativeRun, wait, go, o.near)) {
+					blockedWait = true;
+					continue;
+				}
 				const cruise = Math.max(start, go + shape.ta * 1000);
 				const brake = Math.max(cruise, reach - shape.td * 1000);
 				if (
@@ -1452,7 +1461,7 @@ const upThrough = (
 			// The moving shooter can block both extremes but leave a
 			// middle pace clear. Bracket it before adding a stop and lunge.
 			if (!o.approachFlight && (!rise || rise.t >= r)) {
-				return false;
+				return blockedWait && upThrough(tr, c, r, o, originalSpot, false);
 			}
 			const step = (hi - lo) / 8;
 			let found = false;
@@ -1466,7 +1475,9 @@ const upThrough = (
 				hi = pace;
 			}
 			if (!found) {
-				return false;
+				// Preserve the moving approach before relaxing clearance
+				// during the run itself. No moves have been committed yet.
+				return blockedWait && upThrough(tr, c, r, o, originalSpot, false);
 			}
 		}
 		for (let i = 0; i < 12; i++) {

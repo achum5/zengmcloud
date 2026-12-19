@@ -2001,11 +2001,14 @@ describe("closing out through the shot", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }
 			: seg);
-		const pace = (y: number, pid = 4, contestStart = 3740, approach = { ...closeout(), t0: 2200 }) => {
-			const shooter = shooterAt(60, y);
+		const pace = (y: number, pid = 4, contestStart = 3740, approach = { ...closeout(), t0: 2200 }, x = 60, angle = -Math.PI / 2) => {
+			const shooter = shooterAt(x, y);
 			shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
 			// Upper-decile off-dribble drift, then braking to rest.
-			const at = (t: number) => ({ x: 60, y: y - 4.5 * (t - 4000) / 1000 });
+			const at = (t: number) => ({
+				x: x + 4.5 * Math.cos(angle) * (t - 4000) / 1000,
+				y: y + 4.5 * Math.sin(angle) * (t - 4000) / 1000,
+			});
 			shooter.moves = [
 				{
 					...run(3700, 4300, 60, 60),
@@ -2032,6 +2035,10 @@ describe("closing out through the shot", () => {
 			}
 			return d.moves.find((m) => m.t1 === Math.min(4000, contestStart + 0.095 * 680))!.v1!;
 		};
+		// Waiting for the short last step would put him in the shooter's path.
+		assert.isAbove(pace(25.1, 4, 3935.4, {
+			...closeout(), from: { x: 60, y: 26.1 }, t0: 3000,
+		}, 61.9, -1.2), 0);
 		// With takeoff after release the approach must follow the rise too.
 		assert.isAbove(pace(23.5, 2, 3990), 0);
 		// Takeoff exactly at release still has a grounded approach.
