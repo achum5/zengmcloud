@@ -770,6 +770,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// under black with nothing moving: the picture held on them then,
 	// their turn first.)
 	const menTurns = betweenFrames(1, () => !openMoving());
+	// (This court's spare moments asked only while it is up: see menAhead.)
+	const menUntil = new AbortController();
 	const menIdle = (work: (left: () => number) => void) => {
 		menTurns(() => {
 			const from = performance.now();
@@ -1278,7 +1280,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				}
 			}
 			if (moving || (menDue && !menWaited)) {
-				const going = menAhead(menIdle);
+				const going = menAhead(menIdle, menUntil.signal);
 				if (!menAsked) {
 					menAsked = true;
 					going.catch((error: unknown) => {
@@ -2224,6 +2226,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		clearTimeout(aheadNext);
 		clearTimeout(otherNext);
 		clearInterval(doingTimer);
+		menUntil.abort();
 		stop();
 		releaseSprites(sprites);
 		farm?.stop();

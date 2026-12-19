@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1558,
+		date: "2026-12-19",
+		text: "3D on phones: the first 3D picture opened on a page (a play's clip, a game, the Nightly Recap) is now let go of when you leave it. It used to stay whole in memory for as long as the page was up, so every 3D game after it started with two arenas' worth of pictures held, and Safari could reload the page a few seconds into the game. Now a game started after another starts as light as on a freshly loaded page.",
+	},
+	{
 		n: 1557,
 		date: "2026-12-19",
 		text: "Roster composition ranks every team on its exact ratings again, even with Coarse Ratings on. The Exact ratings switch put your team's full numbers up against everyone else's tens digit, so your team ranked 1st at everything, and with it off most of the league tied. Now the ranks are the same either way, and only the players' numbers shown follow the switch.",

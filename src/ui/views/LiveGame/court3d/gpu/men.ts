@@ -1659,8 +1659,42 @@ const restOf = (m: Mesh) => {
 // whatever else was given time after it. So the first frame need not make
 // it all at once (see menOnto) - on a phone, seconds of the page's thread.
 // False if the mesh is not in.
+//
+// The making is the mesh's, kept here as long as the page is up; whose
+// spare moments it is made in is the asker's, kept only while the asker
+// is (`until`: aborted once it is gone - a court stopped) and never once
+// he is made. (Kept as the last to ask for good, it was that court's
+// frames kept whole - its scene, its canvases, its men's heads - for as
+// long as the page was up: the first 3D shown on a page made the men, and
+// every picture after it came up with that one's still held beside it.
+// Alex's iPhone, build 0359: a play's clip, then the team's day, then his
+// game - its start 336 canvases, 108 MB, the browser clearing through all
+// of its memory seven times a second, the page gone.) Asked by nobody, a
+// piece of the making waits for the next to ask, where it left off.
 type Idle = (work: (left: () => number) => void) => void;
-export const menAhead = (idle: Idle): Promise<boolean> => {
+type Work = (left: () => number) => void;
+type Asker = { idle: Idle | undefined; waiting: Work | undefined };
+const askerIs = (asker: Asker, idle: Idle, until: AbortSignal | undefined) => {
+	if (asker.idle === idle || until?.aborted) {
+		return;
+	}
+	asker.idle = idle;
+	until?.addEventListener(
+		"abort",
+		() => {
+			if (asker.idle === idle) {
+				asker.idle = undefined;
+			}
+		},
+		{ once: true },
+	);
+	const waiting = asker.waiting;
+	if (waiting) {
+		asker.waiting = undefined;
+		idle(waiting);
+	}
+};
+export const menAhead = (idle: Idle, until?: AbortSignal): Promise<boolean> => {
 	const m = meshData();
 	if (!m) {
 		return Promise.resolve(false);
@@ -1673,28 +1707,39 @@ export const menAhead = (idle: Idle): Promise<boolean> => {
 	// may be gone.)
 	const had = aheads.get(m);
 	if (had) {
-		had.asker.idle = idle;
+		askerIs(had.asker, idle, until);
 		return had.going;
 	}
-	const asker = { idle };
+	const asker: Asker = { idle: undefined, waiting: undefined };
 	const going = new Promise<boolean>((resolve, reject) => {
 		const steps = baseSteps(m);
-		const work = (left: () => number) => {
+		// (Done, one way or the other: nobody's spare moments kept.)
+		const over = () => {
+			asker.idle = undefined;
+			asker.waiting = undefined;
+		};
+		const work: Work = (left) => {
 			try {
 				for (;;) {
 					// (Made all at once meanwhile - see baseOf: done.)
 					if (bases.has(m)) {
+						over();
 						resolve(true);
 						return;
 					}
 					if (left() <= 0) {
-						asker.idle(work);
+						if (asker.idle) {
+							asker.idle(work);
+						} else {
+							asker.waiting = work;
+						}
 						return;
 					}
 					const r = steps.next();
 					aheadStep = performance.now();
 					if (r.done) {
 						bases.set(m, r.value);
+						over();
 						resolve(true);
 						return;
 					}
@@ -1702,18 +1747,17 @@ export const menAhead = (idle: Idle): Promise<boolean> => {
 			} catch (error) {
 				// (Not to be waited on, then: see menAheadFailed.)
 				unmade.add(m);
+				over();
 				reject(error);
 			}
 		};
-		idle(work);
+		asker.waiting = work;
+		askerIs(asker, idle, until);
 	});
 	aheads.set(m, { going, asker });
 	return going;
 };
-const aheads = new WeakMap<
-	Mesh,
-	{ going: Promise<boolean>; asker: { idle: Idle } }
->();
+const aheads = new WeakMap<Mesh, { going: Promise<boolean>; asker: Asker }>();
 // (When a step of it was last taken: see menAheadLast.)
 let aheadStep = -Infinity;
 // When the men made ahead last came a step nearer (performance.now(); none
