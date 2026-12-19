@@ -3150,9 +3150,10 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// on into something at its end - the throw: that stays when it is.)
 			let j = i;
 			let L = len(m);
-			while (j + 1 < moves.length) {
-				const leg = moves[j]!;
-				const o = moves[j + 1];
+			let total = L;
+			for (let k = i; k + 1 < moves.length; k++) {
+				const leg = moves[k]!;
+				const o = moves[k + 1];
 				if (
 					!o ||
 					o.anim !== "dribble" ||
@@ -3162,17 +3163,23 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				) {
 					break;
 				}
+				if (k > j && driveTurn(leg, o) === undefined) {
+					break;
+				}
+				total += len(o);
 				if (leg.v1) {
 					const dot = driveTurn(leg, o);
-					// Keep authored timing when both sides agree on a pace
-					// that fits the turn. Otherwise solve one shared speed.
-					if (dot === undefined || (o.v0 !== undefined &&
-						(o.v0 === leg.v1 && leg.v1 <= driveTurnLimit(dot)))) {
+					if (dot === undefined) {
 						break;
 					}
+					// Look through a solved cut for later pace changes. Include
+					// it in the timing budget only if another cut needs work.
+					if (o.v0 === leg.v1 && leg.v1 <= driveTurnLimit(dot)) {
+						continue;
+					}
 				}
-				j++;
-				L += len(o);
+				j = k + 1;
+				L = total;
 			}
 			const e = moves[j]!;
 			const t1 = e.t1;

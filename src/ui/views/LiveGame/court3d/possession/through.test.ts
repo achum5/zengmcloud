@@ -2430,6 +2430,31 @@ test("a short first step builds into a paced drive without a speed jump", () => 
 	}
 });
 
+test("a matched dribble does not hide the next change of pace before pickup", () => {
+	for (const [before, after] of [[5.7, 4.8], [4.8, 5.7]] as const) {
+		const drive = track([
+			{ ...run(0, 1200, 40, 34), anim: "dribble", v1: before },
+			{ ...run(1200, 2400, 34, 28), anim: "dribble", v0: before, v1: before },
+			{ ...run(2400, 3600, 28, 22), anim: "dribble", v0: after, v1: 4.8 },
+		]);
+		const tracks = new Map([[1, drive]]);
+		throughDrives(tracks);
+		const [first, middle, last] = drive.moves;
+		assert.strictEqual(middle!.v1, last!.v0);
+		assert.strictEqual(first!.v1, before);
+		assert.strictEqual(middle!.v0, before);
+		assert.strictEqual(first!.t1, middle!.t0);
+		assert.strictEqual(middle!.t1, last!.t0);
+		assert.strictEqual(last!.t1, 3600);
+		for (const m of drive.moves) {
+			const shape = runShape(6, (m.t1 - m.t0) / 1000, m.v0, m.v1);
+			assert.closeTo(shape.v0, m.v0 ?? 0, 1e-6);
+			assert.closeTo(shape.v1, m.v1!, 1e-6);
+		}
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
 test("changing dribble pace takes distance on either side of a continuous cut", () => {
 	// SportVU pull-up medians as inputs in both orders, not a prescribed turn speed.
 	for (const [before, after] of [[5.7, 4.8], [4.8, 5.7]] as const) {
