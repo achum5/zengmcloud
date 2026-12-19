@@ -508,6 +508,7 @@ const EYE_LODS = [
 		ball: [1.12, 1, 0.6, 0.3],
 	},
 	{ round: 16, rings: [0, 0.6, 2.6], out: [0.4, 0.8, 1], ball: [1.12, 1, 0.5] },
+	{ round: 10, rings: [0, 0.6, 2.6], out: [0.5, 1], ball: [1.12, 0.5] },
 ] as const;
 type EyeAt = {
 	z: number;

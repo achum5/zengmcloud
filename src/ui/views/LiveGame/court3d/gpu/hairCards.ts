@@ -10,6 +10,15 @@ import {
 import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
 import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { compileSoon, type Prog } from "./gl.ts";
+import {
+	ownBind,
+	ownBlock,
+	ownOne,
+	ownPut,
+	ownRows,
+	ownSend,
+	type OwnRows,
+} from "./ownBlock.ts";
 import type { HeadDrawn } from "./heads3d.ts";
 
 // HIS HAIR'S CARDS ON THE GRAPHICS CARD (see hairCards.ts): turned, moved
@@ -179,13 +188,35 @@ void main() {
 const UNIT = 0;
 export type CardsGl = {
 	prog: () => Prog | null | undefined;
+	// (Each head's own of what his cards are drawn by, a block each - see
+	// CARD_OWN: once its program is made.)
+	own?: OwnRows;
 	// Each cut's picture of locks (undefined while it loads; null if not
 	// had).
 	tex: Map<string, WebGLTexture | null | undefined>;
 	share: boolean;
 };
+// (What is each head's own of what his cards are drawn by: see heads3d.ts
+// HEAD_OWN.)
+const CARD_OWN = [
+	"uAt",
+	"uMid",
+	"uTurn",
+	"uShift",
+	"uSee",
+	"uHair",
+	"uCoil",
+	"uThin",
+	"uFlat",
+	"uCombed",
+	"uWave",
+	"uMass",
+] as const;
+const CARD_BINDING = 3;
+const NO_WAVES = [0, 0, 0, 0] as const;
+const CARD_BLOCK = ownBlock("Cards", CARD_OWN, [VERT, FRAG]);
 export const cardsOnto = (gl: WebGL2RenderingContext): CardsGl => ({
-	prog: compileSoon(gl, VERT, FRAG, CARD_LOCS),
+	prog: compileSoon(gl, CARD_BLOCK.srcs[0]!, CARD_BLOCK.srcs[1]!, CARD_LOCS),
 	tex: new Map(),
 	share: (gl.getParameter(gl.SAMPLES) as number) > 1,
 });
@@ -310,6 +341,15 @@ export const cardsDraw = (
 	if (c.share) {
 		gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 	}
+	c.own ??= ownRows(gl, prog.p, CARD_BLOCK.block, CARD_BINDING);
+	const { own } = c;
+	if (!own) {
+		return;
+	}
+	// (Each one's own into his block, all to the card in one go; then each
+	// drawn, with his cut's picture.)
+	const draws: { tex: WebGLTexture; vao: WebGLVertexArrayObject; n: number }[] =
+		[];
 	for (const d of all) {
 		const atlas = cardsAtlas(d.id);
 		const combed = cardsCombed(d.id);
@@ -317,34 +357,38 @@ export const cardsDraw = (
 		if (!tex || d.n === 0) {
 			continue;
 		}
-		gl.useProgram(prog.p);
-		gl.activeTexture(gl.TEXTURE0 + UNIT);
-		gl.bindTexture(gl.TEXTURE_2D, tex);
+		const k = draws.length;
 		const { at, pose, see } = d.head;
-		gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
-		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
-		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
-		gl.uniformMatrix3fv(u("uSee"), false, see);
-		gl.uniform3f(
-			u("uHair"),
-			d.color[0] / 255,
-			d.color[1] / 255,
-			d.color[2] / 255,
+		ownPut(own, k, "uAt", at);
+		ownPut(own, k, "uMid", pose.subarray(0, 3), 3);
+		ownPut(own, k, "uTurn", pose.subarray(3, 12), 3);
+		ownPut(own, k, "uSee", see, 3);
+		ownPut(
+			own,
+			k,
+			"uHair",
+			[d.color[0] / 255, d.color[1] / 255, d.color[2] / 255],
+			3,
 		);
-		gl.uniform1f(u("uCoil"), d.coil);
-		gl.uniform1f(u("uShift"), atlas.both && d.coil > 0.5 ? 0.5 : 0);
-		gl.uniform1f(u("uThin"), cardsThin(d.id) ? 1 : 0);
-		gl.uniform1f(u("uFlat"), atlas.both || combed ? 1 : 0);
-		gl.uniform1f(u("uMass"), CARD_FILES[d.id]?.mass ?? 0);
-		gl.uniform1f(u("uCombed"), combed ? 1 : 0);
-		const w = CARD_FILES[d.id]?.waves;
-		gl.uniform4f(
-			u("uWave"),
-			w?.[0] ?? 0,
-			w?.[1] ?? 0,
-			w?.[2] ?? 0,
-			w?.[3] ?? 0,
-		);
+		ownOne(own, k, "uCoil", d.coil);
+		ownOne(own, k, "uShift", atlas.both && d.coil > 0.5 ? 0.5 : 0);
+		ownOne(own, k, "uThin", cardsThin(d.id) ? 1 : 0);
+		ownOne(own, k, "uFlat", atlas.both || combed ? 1 : 0);
+		ownOne(own, k, "uMass", CARD_FILES[d.id]?.mass ?? 0);
+		ownOne(own, k, "uCombed", combed ? 1 : 0);
+		ownPut(own, k, "uWave", CARD_FILES[d.id]?.waves ?? NO_WAVES);
+		draws.push({ tex, vao: d.vao, n: d.n });
+	}
+	ownSend(gl, own, draws.length);
+	gl.useProgram(prog.p);
+	gl.activeTexture(gl.TEXTURE0 + UNIT);
+	let bound: WebGLTexture | undefined;
+	for (const [k, d] of draws.entries()) {
+		if (d.tex !== bound) {
+			gl.bindTexture(gl.TEXTURE_2D, d.tex);
+			bound = d.tex;
+		}
+		ownBind(gl, own, k);
 		gl.bindVertexArray(d.vao);
 		gl.drawElements(gl.TRIANGLES, d.n, gl.UNSIGNED_SHORT, 0);
 	}

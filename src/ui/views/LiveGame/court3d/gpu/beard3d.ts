@@ -10,6 +10,16 @@ import type { HeadDeep } from "../headGeo.ts";
 import { REAL_HAIR, REAL_LEATHER, REAL_LIT } from "../meshGl.ts";
 import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
+import {
+	ownBind,
+	ownBlock,
+	ownInt,
+	ownOne,
+	ownPut,
+	ownRows,
+	ownSend,
+	type OwnRows,
+} from "./ownBlock.ts";
 import type { HeadDrawn } from "./heads3d.ts";
 
 // HIS BEARD ON THE GRAPHICS CARD (see beard3d.ts): real hair grown out of
@@ -330,9 +340,11 @@ const loadBraid = () => {
 };
 
 // So many layers, near to far (see heads3d.ts headLod): far off, two; a
-// long one more, as far again as it hangs. His brows, short hair, fewer.
-const LAYERS = [12, 7, 3] as const;
-const BROW_LAYERS = [7, 4, 2] as const;
+// long one more, as far again as it hangs (one, a head a few pixels
+// across). His brows, short hair, fewer: one, at his skin, so far off.
+const LAYERS = [12, 7, 3, 2] as const;
+const BROW_LAYERS = [7, 4, 2, 1] as const;
+const LONG_FAR = [3, 3, 3, 1] as const;
 const LONG = 26;
 const UNIT = 0;
 const NOISE_UNIT = 2;
@@ -345,6 +357,9 @@ type Made = {
 };
 export type BeardsGl = {
 	prog: () => Prog | null | undefined;
+	// (Each head's own of what his beard and brows are drawn by, a block
+	// each - see BEARD_OWN: once its program is made.)
+	own?: OwnRows;
 	braidProg: () => Prog | null | undefined;
 	braid?: BraidGl;
 	made: Map<HeadBeard, Made>;
@@ -394,8 +409,27 @@ export const noiseOnto = (gl: WebGL2RenderingContext) => {
 	return t;
 };
 
+// (What is each head's own of what his beard and brows are drawn by: see
+// heads3d.ts HEAD_OWN.)
+const BEARD_OWN = [
+	"uAt",
+	"uMid",
+	"uTurn",
+	"uChartAt",
+	"uLen",
+	"uHang",
+	"uLayers",
+	"uComb",
+	"uLean",
+	"uRig",
+	"uSee",
+	"uHair",
+	"uCoil",
+] as const;
+const BEARD_BINDING = 4;
+const BEARD_BLOCK = ownBlock("Beard", BEARD_OWN, [VERT, FRAG]);
 export const beardsOnto = (gl: WebGL2RenderingContext): BeardsGl => ({
-	prog: compileSoon(gl, VERT, FRAG, LOCS),
+	prog: compileSoon(gl, BEARD_BLOCK.srcs[0]!, BEARD_BLOCK.srcs[1]!, LOCS),
 	braidProg: compileSoon(gl, BRAID_VERT, BRAID_FRAG, BRAID_LOCS),
 	made: new Map(),
 	noise: null,
@@ -478,7 +512,19 @@ export const beardsDraw = (
 	if (!prog) {
 		return;
 	}
-	let used = false;
+	h.own ??= ownRows(gl, prog.p, BEARD_BLOCK.block, BEARD_BINDING);
+	const { own } = h;
+	if (!own) {
+		return;
+	}
+	// (Each one's own into his block - see ownBlock.ts: his beard's, his
+	// brows' - all of them to the card in one go.)
+	const draws: {
+		chart: WebGLTexture;
+		vao: WebGLVertexArrayObject;
+		n: number;
+		layers: number;
+	}[] = [];
 	for (let f = 0; f < heads.length * 2; f++) {
 		const k = f >> 1;
 		const head = heads[k]!;
@@ -501,78 +547,91 @@ export const beardsDraw = (
 		if (v.n === 0) {
 			continue;
 		}
-		const { u } = prog;
-		if (!used) {
-			used = true;
-			h.noise ??= noiseOnto(gl);
-			gl.useProgram(prog.p);
-			gl.enable(gl.BLEND);
-			gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-			gl.uniformMatrix4fv(u("uView"), false, view);
-			gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
-			gl.uniform1i(u("uReal"), real ? 1 : 0);
-			gl.uniform1i(u("uChart"), UNIT);
-			gl.uniform1i(u("uNoise"), NOISE_UNIT);
-			gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
-			gl.bindTexture(gl.TEXTURE_3D, h.noise);
-			gl.activeTexture(gl.TEXTURE0 + UNIT);
-		}
-		gl.bindTexture(gl.TEXTURE_2D, m.chart);
+		const at = draws.length;
 		const c = b.chart;
-		gl.uniform4f(
-			u("uChartAt"),
+		ownPut(own, at, "uChartAt", [
 			c.x0,
 			c.y0,
 			1 / (c.w * c.step),
 			1 / (c.h * c.step),
+		]);
+		const { pose, see } = head;
+		ownPut(own, at, "uAt", head.at);
+		ownPut(own, at, "uMid", pose.subarray(0, 3), 3);
+		ownPut(own, at, "uTurn", pose.subarray(3, 12), 3);
+		ownPut(own, at, "uSee", see, 3);
+		ownPut(own, at, "uRig", head.face ?? rigAtRest(head.deep.rig));
+		ownPut(
+			own,
+			at,
+			"uHair",
+			[b.color[0] / 255, b.color[1] / 255, b.color[2] / 255],
+			3,
 		);
-		const { at, pose, see } = head;
-		gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
-		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
-		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
-		gl.uniformMatrix3fv(u("uSee"), false, see);
-		gl.uniform4fv(u("uRig"), head.face ?? rigAtRest(head.deep.rig));
-		gl.uniform3f(
-			u("uHair"),
-			b.color[0] / 255,
-			b.color[1] / 255,
-			b.color[2] / 255,
-		);
-		gl.uniform1i(u("uCoil"), b.coil ? 1 : 0);
+		ownInt(own, at, "uCoil", b.coil ? 1 : 0);
 		const hang = style?.hang?.len ?? 0;
-		gl.uniform1f(u("uLen"), style?.len ?? BROW.len);
-		gl.uniform1f(u("uHang"), hang);
-		gl.uniform1i(u("uComb"), brows ? 1 : 0);
-		gl.uniform1f(u("uLean"), brows ? BROW.lean : 0.6);
+		ownOne(own, at, "uLen", style?.len ?? BROW.len);
+		ownOne(own, at, "uHang", hang);
+		ownInt(own, at, "uComb", brows ? 1 : 0);
+		ownOne(own, at, "uLean", brows ? BROW.lean : 0.6);
 		const layers = brows
 			? BROW_LAYERS[Math.min(lod, BROW_LAYERS.length - 1)]!
 			: LAYERS[Math.min(lod, LAYERS.length - 1)]! +
-				(lod === 0 ? Math.round((hang / LONG) * 6) : hang > LONG ? 3 : 0);
-		gl.uniform1i(u("uLayers"), layers);
-		gl.bindVertexArray(v.vao);
+				(lod === 0
+					? Math.round((hang / LONG) * 6)
+					: hang > LONG
+						? LONG_FAR[Math.min(lod, LONG_FAR.length - 1)]!
+						: 0);
+		ownInt(own, at, "uLayers", layers);
+		draws.push({ chart: m.chart, vao: v.vao, n: v.n, layers });
+	}
+	if (draws.length > 0) {
+		ownSend(gl, own, draws.length);
+		h.noise ??= noiseOnto(gl);
+		const { u } = prog;
+		gl.useProgram(prog.p);
+		gl.enable(gl.BLEND);
+		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+		gl.uniformMatrix4fv(u("uView"), false, view);
+		gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
+		gl.uniform1i(u("uReal"), real ? 1 : 0);
+		gl.uniform1i(u("uChart"), UNIT);
+		gl.uniform1i(u("uNoise"), NOISE_UNIT);
+		gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
+		gl.bindTexture(gl.TEXTURE_3D, h.noise);
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
 		// (Near to far, each layer over the last: the first, at his skin, as
-		// deep as he is; those over it see-through, hiding nothing drawn
-		// after them.)
+		// deep as he is - all of theirs; then those over it, see-through,
+		// hiding nothing drawn after them.)
 		gl.uniform1i(u("uFirst"), 0);
 		gl.enable(gl.POLYGON_OFFSET_FILL);
 		gl.polygonOffset(-1, -2);
-		gl.drawElements(gl.TRIANGLES, v.n, gl.UNSIGNED_SHORT, 0);
+		for (const [k, d] of draws.entries()) {
+			gl.bindTexture(gl.TEXTURE_2D, d.chart);
+			ownBind(gl, own, k);
+			gl.bindVertexArray(d.vao);
+			gl.drawElements(gl.TRIANGLES, d.n, gl.UNSIGNED_SHORT, 0);
+		}
 		gl.disable(gl.POLYGON_OFFSET_FILL);
-		if (layers > 1) {
-			gl.depthMask(false);
-			gl.uniform1i(u("uFirst"), 1);
+		gl.depthMask(false);
+		gl.uniform1i(u("uFirst"), 1);
+		for (const [k, d] of draws.entries()) {
+			if (d.layers <= 1) {
+				continue;
+			}
+			gl.bindTexture(gl.TEXTURE_2D, d.chart);
+			ownBind(gl, own, k);
+			gl.bindVertexArray(d.vao);
 			gl.drawElementsInstanced(
 				gl.TRIANGLES,
-				v.n,
+				d.n,
 				gl.UNSIGNED_SHORT,
 				0,
-				layers - 1,
+				d.layers - 1,
 			);
-			gl.depthMask(true);
 		}
-	}
-	gl.bindVertexArray(null);
-	if (used) {
+		gl.depthMask(true);
+		gl.bindVertexArray(null);
 		gl.disable(gl.BLEND);
 	}
 	// Their braids, after (solid).

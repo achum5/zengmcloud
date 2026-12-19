@@ -64,7 +64,74 @@ export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
 		o += nv * 14;
 		lods.push({ cards, rows, across, pts });
 	}
+	const last = lods.at(-1);
+	const far = last ? farther(last) : undefined;
+	if (far) {
+		lods.push(far);
+	}
 	return { lods, tiles };
+};
+
+// HIS HAIR A FEW PIXELS ACROSS (his head's coarsest mesh - see headGeo.ts
+// HEAD_CELLS): a set of cards coarser than any groomed - half the cards
+// of the coarsest, each twice as wide (as much of his head covered), and
+// every other row root to tip of a long one (its first and last kept).
+// (Kept in twos, as laid: the two cards of a lock crossed - see tools/
+// hair/groom.py cross.)
+const FAR_WIDE = 2;
+const farther = (L: CardsLod): CardsLod | undefined => {
+	if (L.cards < 8) {
+		return;
+	}
+	const rowsOf =
+		L.rows <= 3
+			? [...Array(L.rows).keys()]
+			: [...Array(Math.ceil(L.rows / 2)).keys()].map((k, _, a) =>
+					Math.round((k * (L.rows - 1)) / (a.length - 1)),
+				);
+	const kept: number[] = [];
+	for (let c = 0; c < L.cards; c++) {
+		if ((c & 2) === 0) {
+			kept.push(c);
+		}
+	}
+	const rows = rowsOf.length;
+	const per = rows * L.across;
+	const pts = new Float32Array(kept.length * per * PER);
+	let w = 0;
+	for (const c of kept) {
+		for (const row of rowsOf) {
+			const at = (c * L.rows + row) * L.across;
+			// (The middle of the row, across it.)
+			let mx = 0;
+			let my = 0;
+			let mz = 0;
+			for (let a = 0; a < L.across; a++) {
+				const p = (at + a) * PER;
+				mx += L.pts[p]!;
+				my += L.pts[p + 1]!;
+				mz += L.pts[p + 2]!;
+			}
+			mx /= L.across;
+			my /= L.across;
+			mz /= L.across;
+			for (let a = 0; a < L.across; a++) {
+				const p = (at + a) * PER;
+				const x = mx + (L.pts[p]! - mx) * FAR_WIDE;
+				const y = my + (L.pts[p + 1]! - my) * FAR_WIDE;
+				const z = mz + (L.pts[p + 2]! - mz) * FAR_WIDE;
+				const l = Math.hypot(x, y, z) || 1;
+				pts[w] = x / l;
+				pts[w + 1] = y / l;
+				pts[w + 2] = z / l;
+				for (let i = 3; i < PER; i++) {
+					pts[w + i] = L.pts[p + i]!;
+				}
+				w += PER;
+			}
+		}
+	}
+	return { cards: kept.length, rows, across: L.across, pts };
 };
 
 // The cuts groomed in cards, and the version of each one's files; and the

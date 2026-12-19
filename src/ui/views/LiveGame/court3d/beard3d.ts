@@ -748,7 +748,7 @@ export const BROW = {
 	pad: 5,
 	len: 3,
 	lean: 1.8,
-	cells: [2.5, 4.5, 8],
+	cells: [2.5, 4.5, 8, 14],
 	// (Its hairs so fine across, so long along the way they lie - faces.js
 	// units; so much of it hair where it is thickest, their edges so soft,
 	// each so solid at his skin and out from it.)

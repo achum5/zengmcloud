@@ -72,6 +72,37 @@ const scalpOf = (grows: (x: number, y: number, z: number) => number) => {
 };
 
 describe("hair cards", () => {
+	test("a set for a head a few pixels across, past the groomed: half the coarsest's cards, each twice as wide, a long one's rows root to tip every other", async () => {
+		const short = await kitOf("short");
+		const hang = await kitOf("female1");
+		for (const kit of [short, hang]) {
+			const far = kit.lods.at(-1)!;
+			const last = kit.lods.at(-2)!;
+			// (Kept in twos: the two cards of a crossed lock together.)
+			expect(far.cards).toBe(
+				Math.floor(last.cards / 4) * 2 + Math.min(last.cards % 4, 2),
+			);
+			expect(far.across).toBe(last.across);
+			expect(far.rows).toBe(
+				last.rows <= 3 ? last.rows : Math.ceil(last.rows / 2),
+			);
+			// (Its first card, root to tip as the coarsest's, its ends kept.)
+			const w = far.rows * far.across * 7;
+			const wl = last.rows * last.across * 7;
+			for (const k of [3, 4, 5, 6]) {
+				expect(far.pts[k]).toBeCloseTo(last.pts[k]!, 5);
+				expect(far.pts[w - 7 + k]).toBeCloseTo(last.pts[wl - 7 + k]!, 5);
+			}
+			// (Twice as far apart across it as the coarsest's, at its root -
+			// round his skull.)
+			const apart = (pts: Float32Array) =>
+				Math.hypot(pts[0]! - pts[7]!, pts[1]! - pts[8]!, pts[2]! - pts[9]!);
+			const wider = apart(far.pts) / apart(last.pts);
+			expect(wider).toBeGreaterThan(1.8);
+			expect(wider).toBeLessThan(2.05);
+		}
+		expect(hang.lods.at(-1)!.rows).toBeLessThan(hang.lods.at(-2)!.rows);
+	});
 	test("every groomed cut's file reads back whole", async () => {
 		for (const id of Object.keys(CARD_FILES)) {
 			const kit = await kitOf(id);

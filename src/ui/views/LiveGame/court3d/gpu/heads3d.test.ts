@@ -113,4 +113,12 @@ describe("which of a head's meshes, by how big it is on the picture", () => {
 		expect(headLod(8, 2)).toBe(1);
 		expect(headLod(8, 1)).toBe(0);
 	});
+	test("a head a few pixels across - as most are, the whole floor in sight - its coarsest of four; a little bigger, the next", () => {
+		expect(headLod(5, 4)).toBe(3);
+		expect(headLod(8.9, 4)).toBe(3);
+		expect(headLod(9, 4)).toBe(2);
+		expect(headLod(13, 4)).toBe(2);
+		expect(headLod(20, 4)).toBe(1);
+		expect(headLod(45, 4)).toBe(0);
+	});
 });

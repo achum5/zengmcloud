@@ -437,7 +437,7 @@ const EAR3D = {
 	lobe: { from: 0.76, more: 1.8 },
 	shade: 0.2,
 	seen: 0.15,
-	cells: [2, 5.6, 9.6],
+	cells: [2, 5.6, 9.6, 18],
 };
 // An ear side on, each of faces.js's its own (of how deep it is back along
 // his head and how tall, from its root and its top): the round of it up
@@ -503,8 +503,11 @@ const BAND_ACROSS = 0.5;
 const CROWN = { y: 120, rx: 150, ry: 130 };
 const FADE = { top: 251, mid: 0.7, low: 0.9 };
 const STRIP = { half: 29, soft: 41 };
-// How big a cell of each mesh, the finest first (faces.js units).
-export const HEAD_CELLS = [8, 14, 24] as const;
+// How big a cell of each mesh, the finest first (faces.js units): the
+// coarsest for a head a few pixels across, as most are from the broadcast
+// camera - no more of him to draw than can be seen (see gpu/heads3d.ts
+// headLod).
+export const HEAD_CELLS = [8, 14, 24, 40] as const;
 // WHAT EACH PIXEL OF HIS PICTURE IS, in its alpha (all of it solid all
 // the same): his skin or what is drawn on it, his hair, or cloth (a band
 // round his head) - lit as each is (see gpu/heads3d.ts).
@@ -4160,7 +4163,7 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 // of his face) and lit as it faces on his face's slope; colored as its
 // kit has it (see gpu/heads3d.ts PART_BACK). Drawn with his ears.
 export const PART3D = {
-	sink: [0.9, 1.6, 2.6],
+	sink: [0.9, 1.6, 2.6, 4.3],
 	// (So high over its sunk foot it turns from the face's way to its own.)
 	foot: 2.5,
 	// (A point of a part - see gpu/heads3d.ts.)

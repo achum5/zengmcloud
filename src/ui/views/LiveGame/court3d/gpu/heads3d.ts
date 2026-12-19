@@ -55,6 +55,16 @@ import {
 import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
+import {
+	ownBind,
+	ownBlock,
+	ownInt,
+	ownOne,
+	ownPut,
+	ownRows,
+	ownSend,
+	type OwnRows,
+} from "./ownBlock.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
 import { HAIR3D } from "../hair3d.ts";
 import { LID_FACE } from "../faceReal.ts";
@@ -171,10 +181,29 @@ export const headPose = (
 };
 
 // Which of his head's meshes (see headGeo.ts HEAD_CELLS: the finest first)
-// for a head so big on the picture (its radius, px).
-const FINER = [40, 14] as const;
-export const headLod = (r: number, meshes: number) =>
-	Math.min(meshes - 1, r >= FINER[0] ? 0 : r >= FINER[1] ? 1 : 2);
+// for a head so big on the picture (its radius, px): each so big, or
+// bigger, the next finest. A head from the broadcast camera is mostly 4
+// to 9 px round - 10 to 18 px across: his ears a pixel or two, his eyes
+// less. Drawn with his head's next coarsest mesh there, each head was some
+// 4,000 faces - his head, eyes, ears and nose 1,800, his hair's cards
+// 1,500 to 3,200 more, his brows and beard in layers - over a hundred
+// pixels or so: tens of faces a pixel, forty or more heads, four times the
+// faces of all the bodies in the picture (2026-12-19, a game in the cloud:
+// 150k faces a frame of heads against 35k of bodies; the card's time on a
+// frame halved without the heads). A phone's card spends as long on a face
+// over a pixel or two as on one over a dozen (see men.ts LOD_TALL): drawn
+// at that size with his coarsest, no more of him than can be seen.
+const FINER = [40, 14, 9] as const;
+export const headLod = (r: number, meshes: number) => {
+	let i = 0;
+	while (i < FINER.length && r < FINER[i]!) {
+		i += 1;
+	}
+	return Math.min(meshes - 1, i);
+};
+// (His coarsest meshes - so many - on the card all the time, each with its
+// cards: the finer ones only while he is close - see Tier.)
+const ALWAYS_ON = 2;
 
 // How much of the light from all round a point under his cap's peak it
 // takes - all of the sky over him hidden - and of the lights over him where
@@ -826,6 +855,38 @@ void main() {
 // (Where each of a head's numbers is read from, in every program that
 // draws it: one vertex array serves them all.)
 const LOCS = ["aPos", "aNor", "aUv", "aBack"] as const;
+// WHAT IS HIS OWN OF WHAT HIS HEAD IS DRAWN BY - where he is, his face as
+// it is now, his eyes, his hair - in a block of his own, all of theirs sent
+// the card in one go (see ownBlock.ts): not two dozen of them told the
+// card one by one for each head, forty to sixty heads in a frame (Alex
+// 2026-12-19: so much smoother with the drawn heads on).
+const HEAD_OWN = [
+	"uAt",
+	"uMid",
+	"uTurn",
+	"uMRow",
+	"uCap",
+	"uSee",
+	"uEye",
+	"uIris",
+	"uIrisC",
+	"uBumpU",
+	"uFine",
+	"uSkin",
+	"uHeat",
+	"uGrown",
+	"uBare",
+	"uPart",
+	"uFar",
+	"uInsetAt",
+	"uInsetOff",
+	"uRig",
+	"uCut",
+	"uCut2",
+	"uEar",
+] as const;
+const HEAD_BINDING = 2;
+const NONE4 = [0, 0, 0, 0] as const;
 
 type Lod = {
 	// (None while it is off the card - see Tier.)
@@ -871,6 +932,8 @@ type Made = {
 };
 export type HeadsGl = {
 	prog: Prog;
+	// (Each head's own of what it is drawn by, a block each: see HEAD_OWN.)
+	own: OwnRows;
 	// (Its program, asked for with the rest - see headsOnto: undefined while
 	// still being made, null if it can't be.)
 	cap: () => Prog | null | undefined;
@@ -1477,10 +1540,13 @@ export const headsCloseReady = (
 // lead-in's first heads with depth in, Alex's iPhone 2026-12-09, six of them
 // made in one frame a second and a half after the picture came up.
 export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
-	const prog = compile(gl, vert(), FRAG, LOCS);
-	return prog
+	const { block, srcs } = ownBlock("Head", HEAD_OWN, [vert(), FRAG]);
+	const prog = compile(gl, srcs[0]!, srcs[1]!, LOCS);
+	const own = prog && ownRows(gl, prog.p, block, HEAD_BINDING);
+	return prog && own
 		? {
 				prog,
+				own,
 				cap: compileSoon(gl, capVert(), CAP_FRAG, LOCS),
 				beards: beardsOnto(gl),
 				hairs: hairsOnto(gl),
@@ -1595,16 +1661,19 @@ const make = (
 		}
 		return { all, order, head: m.idx.length };
 	});
-	// HIS CLOSE-UP PARTS (see Tier): each of his meshes but the coarsest,
-	// with its own cards - those of the coarsest drawn with it on the card
-	// all the time - and with the next coarsest, his whole picture and its
-	// fine, if he can be drawn without them (see Far: not with his hair's
-	// mass, drawn off his picture as it is; nor a sculpted head). Not a
-	// head whose page copy is kept (see letGoOfPage).
+	// HIS CLOSE-UP PARTS (see Tier): each of his meshes but the coarsest
+	// (see ALWAYS_ON), with its own cards - the coarsest's on the card all
+	// the time, drawn with them - and with the last of them, his whole
+	// picture and its fine, if he can be drawn without them (see Far: not
+	// with his hair's mass, drawn off his picture as it is; nor a sculpted
+	// head). Not a head whose page copy is kept (see letGoOfPage).
 	const parks = nm > 1 && !deep.bare && !HAIR3D.on;
-	const coarsest = Math.min(nm - 1, src.length - 1);
+	// (Those of his meshes that are close-up parts: all but the coarsest
+	// two - a head with no mesh for a few pixels across, all but its
+	// coarsest.)
+	const tiered = nm - (nm > FINER.length ? ALWAYS_ON : 1);
 	const tierOf = (c: number) =>
-		parks && c !== coarsest && c < nm - 1 ? c : undefined;
+		parks && c < tiered && c < src.length - 1 ? c : undefined;
 	const farOk =
 		parks &&
 		!deep.mass &&
@@ -1622,13 +1691,13 @@ const make = (
 		return p;
 	};
 	const tiers: Tier[] = [];
-	for (let li = 0; parks && li < nm - 1; li++) {
+	for (let li = 0; parks && li < tiered; li++) {
 		const pieces = [piece(meshes[li]!.all), piece(meshes[li]!.order)];
 		const c = li < src.length && !(fine && li === 0) ? tierOf(li) : undefined;
 		if (c !== undefined) {
 			pieces.push(piece(src[c]!.points), piece(src[c]!.idx));
 		}
-		const tex = farOk && li === nm - 2;
+		const tex = farOk && li === tiered - 1;
 		if (tex) {
 			pieces.push(piece(deep.pic.data), piece(deep.bump.data));
 		}
@@ -1691,7 +1760,7 @@ const make = (
 			bump: farCopy(gl, full.bump, deep.bump.w, deep.bump.h, 2, gl.RGB8),
 			...insetOf(gl, deep),
 		};
-		if (tiers[nm - 2]?.state !== "on") {
+		if (tiers[tiered - 1]?.state !== "on") {
 			gl.deleteTexture(full.tex);
 			gl.deleteTexture(full.bump);
 			full = undefined;
@@ -1839,6 +1908,18 @@ export const headsDeepDraw = (
 	// (The mesh each is drawn with: the finest wanted on the card, or the
 	// next finest that is.)
 	const drawn = heads.map((head) => headLod(head.r, head.deep.meshes.length));
+	// (What is each one's own, into his block - see ownBlock.ts: the `k`th
+	// of those drawn.)
+	const { own } = h;
+	let k = 0;
+	const draws: {
+		k: number;
+		vao: WebGLVertexArrayObject;
+		n: number;
+		pic: WebGLTexture;
+		bump: WebGLTexture;
+		inset: WebGLTexture;
+	}[] = [];
 	heads.forEach((head, i) => {
 		let m = h.made.get(head.deep);
 		if (!m) {
@@ -1865,8 +1946,8 @@ export const headsDeepDraw = (
 		const grown = head.deep.grown;
 		// (His hair's cards for that mesh - his finest, or the next finest
 		// till they are in.)
-		const cardsAt = (k: number) =>
-			m.cards[Math.min(k, m.cards.length - 1)] ??
+		const cardsAt = (c: number) =>
+			m.cards[Math.min(c, m.cards.length - 1)] ??
 			m.cards[Math.min(m.lods.length - 1, m.cards.length - 1)];
 		const fine = want === 0 && m.fine ? fineCards(gl, h, m.fine) : undefined;
 		const lodCards = li === 0 && m.fine ? (fine ?? cardsAt(1)) : cardsAt(li);
@@ -1892,29 +1973,27 @@ export const headsDeepDraw = (
 					n: lodCards.n,
 				});
 			}
-			gl.uniform4f(
-				u("uGrown"),
+			ownPut(own, k, "uGrown", [
 				grown.color[0] / 255,
 				grown.color[1] / 255,
 				grown.color[2] / 255,
 				lodCards ? (cardsThin(grown.id) ? 3 : 2) : 1,
-			);
+			]);
 			const kept = lodCards ? CARD_FILES[grown.id] : undefined;
-			gl.uniform1f(u("uBare"), kept?.bare ?? 0);
+			ownOne(own, k, "uBare", kept?.bare ?? 0);
 			const pt = kept?.part;
-			gl.uniform4f(
-				u("uPart"),
+			ownPut(own, k, "uPart", [
 				pt ? pt[0] * (grown.flip ? -1 : 1) : 0,
 				pt?.[1] ?? 0,
 				pt?.[2] ?? 0,
 				pt?.[3] ?? 0,
-			);
+			]);
 			const [cu, ea, c2] = grownCut(grown, m.ear);
-			gl.uniform4f(u("uCut"), ...cu);
-			gl.uniform4f(u("uCut2"), ...c2);
-			gl.uniform4f(u("uEar"), ...ea);
+			ownPut(own, k, "uCut", cu);
+			ownPut(own, k, "uCut2", c2);
+			ownPut(own, k, "uEar", ea);
 		} else {
-			gl.uniform4f(u("uGrown"), 0, 0, 0, 0);
+			ownPut(own, k, "uGrown", NONE4);
 		}
 		// (None on a sculpted head: as fine as its meshes.)
 		const fineK = head.deep.sculpted
@@ -1928,35 +2007,49 @@ export const headsDeepDraw = (
 		// inset - see Far; else his picture there too, so that nothing else
 		// is.)
 		const far = m.full ? undefined : m.far;
-		gl.activeTexture(gl.TEXTURE0 + INSET_UNIT);
-		gl.bindTexture(gl.TEXTURE_2D, far ? far.inset : m.full!.tex);
-		gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);
-		gl.bindTexture(gl.TEXTURE_2D, far ? far.bump : m.full!.bump);
-		gl.activeTexture(gl.TEXTURE0 + UNIT);
-		gl.bindTexture(gl.TEXTURE_2D, far ? far.pic : m.full!.tex);
-		gl.uniform1i(u("uFar"), far ? 1 : 0);
+		ownInt(own, k, "uFar", far ? 1 : 0);
 		if (far) {
-			gl.uniform4f(u("uInsetAt"), ...far.at);
-			gl.uniform4f(u("uInsetOff"), ...far.off);
+			ownPut(own, k, "uInsetAt", far.at);
+			ownPut(own, k, "uInsetOff", far.off);
 		}
-		gl.uniform1f(u("uFine"), fineK);
-		gl.uniform4fv(u("uEye"), m.eye);
-		gl.uniform1fv(u("uIris"), m.iris);
-		gl.uniform3fv(u("uIrisC"), m.irisC);
-		gl.uniform1f(u("uBumpU"), head.deep.pic.w / head.deep.bump.w);
-		gl.bindVertexArray(lod.vao);
+		ownOne(own, k, "uFine", fineK);
+		ownPut(own, k, "uEye", m.eye);
+		ownPut(own, k, "uIris", m.iris, 1);
+		ownPut(own, k, "uIrisC", m.irisC, 3);
+		ownOne(own, k, "uBumpU", head.deep.pic.w / head.deep.bump.w);
 		const { at, pose, see, skin } = head;
-		gl.uniform4f(u("uAt"), at[0], at[1], at[2], at[3]);
-		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
-		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
-		gl.uniformMatrix3fv(u("uSee"), false, see);
-		gl.uniform3f(u("uSkin"), skin[0]!, skin[1]!, skin[2]!);
-		gl.uniform1f(u("uHeat"), head.heat);
-		gl.uniform4fv(u("uRig"), head.face ?? rigAtRest(head.deep.rig));
-		gl.uniform1i(u("uMRow"), head.row);
-		gl.uniform1i(u("uCap"), m.peak ? 1 : 0);
-		gl.drawElements(gl.TRIANGLES, lod.n, gl.UNSIGNED_SHORT, 0);
+		ownPut(own, k, "uAt", at);
+		ownPut(own, k, "uMid", pose.subarray(0, 3), 3);
+		ownPut(own, k, "uTurn", pose.subarray(3, 12), 3);
+		ownPut(own, k, "uSee", see, 3);
+		ownPut(own, k, "uSkin", skin, 3);
+		ownOne(own, k, "uHeat", head.heat);
+		ownPut(own, k, "uRig", head.face ?? rigAtRest(head.deep.rig));
+		ownInt(own, k, "uMRow", head.row);
+		ownInt(own, k, "uCap", m.peak ? 1 : 0);
+		draws.push({
+			k,
+			vao: lod.vao,
+			n: lod.n,
+			pic: far ? far.pic : m.full!.tex,
+			bump: far ? far.bump : m.full!.bump,
+			inset: far ? far.inset : m.full!.tex,
+		});
+		k += 1;
 	});
+	// (All of theirs to the card in one go, then each drawn.)
+	ownSend(gl, own, k);
+	for (const d of draws) {
+		gl.activeTexture(gl.TEXTURE0 + INSET_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, d.inset);
+		gl.activeTexture(gl.TEXTURE0 + BUMP_UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, d.bump);
+		gl.activeTexture(gl.TEXTURE0 + UNIT);
+		gl.bindTexture(gl.TEXTURE_2D, d.pic);
+		ownBind(gl, own, d.k);
+		gl.bindVertexArray(d.vao);
+		gl.drawElements(gl.TRIANGLES, d.n, gl.UNSIGNED_SHORT, 0);
+	}
 	// Their hair, grown out of them (see hairGrown.ts).
 	if (hairs.length > 0) {
 		gl.bindVertexArray(null);

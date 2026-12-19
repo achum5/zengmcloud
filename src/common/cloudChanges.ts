@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1556,
+		date: "2026-12-19",
+		text: "3D heads are much lighter to draw, so games with them should run smoother. A head only a few pixels tall, as most are from the broadcast camera, is now drawn with less than half the detail it had (its hair, ears, eyes, brows and beard all simpler), which you can't see at that size. Close-ups and replays keep every detail. Each head's settings also go to the graphics card in one go instead of dozens of separate steps. In our test the heads' share of each frame's drawing fell by more than half.",
+	},
+	{
 		n: 1555,
 		date: "2026-12-18",
 		text: "3D on phones: a game you leave is now let go of. Since Dec 17, a game you'd watched stayed whole in the phone's memory (its arena, pictures and players' heads) until the next 3D game came up, so starting the Nightly Recap right after a game could make Safari reload the page. The game's built copy is let go too once it's saved on your device, and opening the game again reads it back from there.",
