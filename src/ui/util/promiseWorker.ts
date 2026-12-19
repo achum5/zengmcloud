@@ -2,7 +2,7 @@ import Bugsnag from "@bugsnag/browser";
 import { PWBHost } from "promise-worker-bi";
 import { freshReloadWhenFree } from "./freshReload.ts";
 import { loadLogStep } from "./loadLog.ts";
-import { asksNow } from "./workerAsks.ts";
+import { asksNow } from "./pendingAsks.ts";
 import { logLineNow } from "../views/LiveGame/court3d/runLog.ts";
 import { savedAnswers } from "../views/LiveGame/court3d/savedParts.ts";
 
@@ -64,7 +64,7 @@ promiseWorker.addEventListener("error", ({ error }) => {
 // Not under a live game, though (see freshReloadWhenFree): it plays on to its
 // final without the worker, and the page loads again then.
 //
-// What it went in the middle of said first, in the 3D log (see workerAsks.ts):
+// What it went in the middle of said first, in the 3D log (see pendingAsks.ts):
 // the asks it left unanswered, whether any worker of the game's still holds
 // its lock (none = gone; one = a fresh one said hello), and whether the
 // page's own storage still answers (it failing too = more than the worker

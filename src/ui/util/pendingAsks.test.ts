@@ -1,9 +1,9 @@
 import { afterEach, assert, describe, test } from "vitest";
-import { askSent, asksNow, workerAsksTest } from "./workerAsks.ts";
+import { askSent, asksNow, pendingAsksTest } from "./pendingAsks.ts";
 
 describe("what the page waited on the league's worker for", () => {
 	afterEach(() => {
-		workerAsksTest.reset();
+		pendingAsksTest.reset();
 	});
 
 	test("nothing asked yet", () => {

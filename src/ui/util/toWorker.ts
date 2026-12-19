@@ -1,5 +1,5 @@
 import { promiseWorker } from "./promiseWorker.ts";
-import { askSent } from "./workerAsks.ts";
+import { askSent } from "./pendingAsks.ts";
 import type { WorkerAPICategory } from "../../worker/api/index.ts";
 import type api from "../../worker/api/index.ts";
 import { registerGlobal } from "../../common/registerGlobal.ts";

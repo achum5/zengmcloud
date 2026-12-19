@@ -45,7 +45,7 @@ export const asksNow = (now = performance.now()): string => {
 	].join(", ");
 };
 
-export const workerAsksTest = {
+export const pendingAsksTest = {
 	reset: () => {
 		waiting.clear();
 		next = 0;
