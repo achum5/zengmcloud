@@ -935,7 +935,8 @@ const report = (file: string): boolean => {
 // 205.) The tab building moved up with two builders while a phone builds
 // first (Alex's pick, 2026-12-20 - see court3d/stageCourt.ts SIDE BY SIDE):
 // here 1103 MB with one, 1411-1423 with two, under the 1483 the plain 3D
-// held - the line kept below the plain 3D's.
+// held; on GitHub's machine 1213 with one, 1636 with two, beside the plain
+// 3D's 1649 in the same run - the line kept below the plain 3D's.
 export const PLAIN_LINES = {
 	card: 92,
 	canvases: 50,
@@ -943,7 +944,7 @@ export const PLAIN_LINES = {
 	heads: 6,
 	staged: 40,
 	counted: 185,
-	"tab building": 1620,
+	"tab building": 1740,
 	"tab plain 3D": 1780,
 } as const;
 type PlainRow = { holder: string; most: number; line: number };
