@@ -1,6 +1,7 @@
 import {
 	type CSSProperties,
 	type PointerEvent,
+	type ReactNode,
 	type RefObject,
 	useEffect,
 	useLayoutEffect,
@@ -34,8 +35,15 @@ export const roomUnderPicture = (flush: boolean | undefined) =>
 
 // The room the picture will take, while it is on its way (its code coming
 // in, its game asked for and staged): that box, its shape for the width it
-// has - so nothing round it moves when the picture comes.
-export const PictureSpace = ({ flush }: { flush?: boolean }) => {
+// has - so nothing round it moves when the picture comes. (`children`: a
+// word in it meanwhile, in the middle.)
+export const PictureSpace = ({
+	flush,
+	children,
+}: {
+	flush?: boolean;
+	children?: ReactNode;
+}) => {
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [narrow, setNarrow] = useState(false);
 	useLayoutEffect(() => {
@@ -57,8 +65,15 @@ export const PictureSpace = ({ flush }: { flush?: boolean }) => {
 		<div
 			ref={ref}
 			className={roomUnderPicture(flush)}
-			style={pictureBoxStyle(narrow)}
-		/>
+			style={{
+				...pictureBoxStyle(narrow),
+				display: "flex",
+				alignItems: "center",
+				justifyContent: "center",
+			}}
+		>
+			{children}
+		</div>
 	);
 };
 

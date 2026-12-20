@@ -1300,6 +1300,72 @@ export const stageCourt = (
 	return answerOf(st, watch(st, w));
 };
 
+// A GAME STAGED WHOLE BEFORE ITS PICTURE COMES UP (see buildFirst.ts): from
+// the part the page is on (`at`) to the end, nothing of the 3D on the page
+// meanwhile, then the builder put down - so the picture plays with no
+// builder beside it, the game read back from here (kept, as for any page
+// asking for the same game - see THE LAST GAME STAGED, KEPT A WHILE) or
+// from where it is saved on this device. `told`: how far it is, 0 to 1, as
+// each part comes in. Undefined: let go of first (`signal`), or failed.
+export const stageFirst = async (
+	input: CourtInput,
+	at: number,
+	told: (done: number) => void,
+	signal: AbortSignal,
+): Promise<"saved" | "staged" | undefined> => {
+	const full = fullOf(input);
+	const key = keyOf(full);
+	const parts = partsOf(full.events);
+	if (await allSaved(savedGameOf(key, full.gid), parts.slice(at))) {
+		return "saved";
+	}
+	const from = parts[at]?.from ?? 0;
+	const lines = Math.max(1, full.events.length - from);
+	const howFar = (tl: Staged) =>
+		Math.min(1, Math.max(0, ((tl.upTo ?? full.events.length) - from) / lines));
+	// (Let go of, the page's answer is never given: see answerOf.)
+	const letGo = new Promise<undefined>((resolve) => {
+		signal.addEventListener("abort", () => resolve(undefined), {
+			once: true,
+		});
+	});
+	try {
+		const first = await Promise.race([
+			stageCourt(input, {
+				more: (tl) => {
+					told(howFar(tl));
+				},
+				signal,
+				wants: () => ({ at }),
+			}),
+			letGo,
+		]);
+		if (!first) {
+			return undefined;
+		}
+		told(howFar(first));
+	} catch {
+		return undefined;
+	}
+	const st = kept;
+	if (signal.aborted || !st || st.key !== key) {
+		return undefined;
+	}
+	// (All of it in, from the part it began at, and each part's strides.)
+	await once(
+		st,
+		() =>
+			signal.aborted ||
+			kept !== st ||
+			(st.sofar?.upTo === undefined && st.asked.size === 0),
+	);
+	if (signal.aborted || st.off || kept !== st || st.sofar?.upTo !== undefined) {
+		return undefined;
+	}
+	staged.putDown();
+	return "staged";
+};
+
 // Not wanted after all (a league-mate's game, turned down): let it go now -
 // and if it is still being staged, stop that (see stager.ts's abandon).
 export const dropStagedCourt = (gid: number) => {

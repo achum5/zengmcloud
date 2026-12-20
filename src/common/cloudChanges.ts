@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1562,
+		date: "2026-12-20",
+		text: "3D on phones: a phone that has run out of memory in a 3D game (Safari reloading the page, or the game running short) now builds the whole game first, showing how far along it is, and then plays it with nothing heavy running beside it. That takes about a minute before the game starts. Other phones still start right away.",
+	},
+	{
 		n: 1561,
 		date: "2026-12-19",
 		text: "3D games: drives to the basket keep their speed through turns and cuts instead of slowing at each one, and a player pulling up for a jumper off the dribble slows down over his last dribbles rather than all at once. Defenders closing out on a shooter who drifts or steps back now follow him without running into him.",

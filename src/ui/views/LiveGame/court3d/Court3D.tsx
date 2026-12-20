@@ -70,10 +70,14 @@ import {
 	pageStarting,
 	startFirstHere,
 	stageCourt,
+	stageFirst,
 	stagingWantsMore,
 	type Wants,
 } from "./stageCourt.ts";
 import { courtUp } from "./aheadAsk.ts";
+import { buildFirstHere, watchRanOut } from "./buildFirst.ts";
+import { courtInputOf } from "./prestage.ts";
+import { PictureSpace } from "../../../components/pictureControls.tsx";
 import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
@@ -876,8 +880,13 @@ const CourtHere = ({
 	const homeLogo = home?.imgURL || home?.imgURLSmall;
 
 	// While it is up, how near the page is to the end of the memory it may
-	// have (see memory.ts).
+	// have (see memory.ts) - and, on a phone, whether it runs out (see
+	// buildFirst.ts).
 	useEffect(() => watchMemory(), []);
+	useEffect(
+		() => watchRanOut(`game ${gid ?? "-"}, build ${buildHere()}`),
+		[gid],
+	);
 	// And what the 3D holds, counted into the log (see held.ts).
 	useEffect(() => watchHeld(), []);
 	// The players' faces (see useFaces), each said to the court as it comes
@@ -2017,11 +2026,92 @@ const CourtHere = ({
 	);
 };
 
+// A GAME BUILT WHOLE BEFORE ITS 3D COMES UP, on a phone found to have no
+// room for the picture and the builder at once (see buildFirst.ts): from
+// the part the page is on to the end, nothing of the 3D made meanwhile -
+// the picture's room kept, and how far the game is built in it - then the
+// court up, the game read back with no builder beside it. A live game's
+// only (not a clip's, a preview's or a scene's). How far it is built, 0 to
+// 1, while it is: undefined, the court up.
+const firstWanted = (p: Props) =>
+	!!p.events &&
+	p.events.length > 0 &&
+	typeof p.boxScore?.gid === "number" &&
+	p.until === undefined &&
+	!p.preview &&
+	!p.authored;
+const useBuiltFirst = (p: Props): number | undefined => {
+	const { gender } = useLocal(["gender"]);
+	const gid: number | undefined = p.boxScore?.gid;
+	const wanted = () => (firstWanted(p) ? buildFirstHere() : undefined);
+	const [st, setSt] = useState<{ gid: number | undefined; at?: number }>(
+		() => ({ gid, at: wanted() ? 0 : undefined }),
+	);
+	useEffect(() => {
+		const why = wanted();
+		if (!why || !p.events) {
+			setSt({ gid });
+			return;
+		}
+		setSt({ gid, at: 0 });
+		const ac = new AbortController();
+		const up = courtUp(gid);
+		const parts = partsOf(p.events);
+		const k = parts.findIndex((part) => p.cursor <= part.to);
+		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
+		const t0 = performance.now();
+		logLine(
+			`game ${gid} built whole before its 3D comes up, from part ${at + 1}/${parts.length}, nothing of the 3D on the page meanwhile (${why})`,
+		);
+		void stageFirst(
+			courtInputOf(p.events, p.boxScore, gender),
+			at,
+			(done) => {
+				if (!ac.signal.aborted) {
+					setSt({ gid, at: done });
+				}
+			},
+			ac.signal,
+		).then((how) => {
+			if (ac.signal.aborted) {
+				return;
+			}
+			logLine(
+				how === "saved"
+					? `game ${gid} built already, read back from this device`
+					: how === "staged"
+						? `game ${gid} built in ${((performance.now() - t0) / 1000).toFixed(1)} s, the builder put down`
+						: `game ${gid} not built first: staged beside the picture after all`,
+			);
+			setSt({ gid });
+			up();
+			ac.abort();
+		});
+		return () => {
+			ac.abort();
+			up();
+		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [gid]);
+	return st.gid === gid ? st.at : wanted() ? 0 : undefined;
+};
+const BuildingFirst = ({ at, flush }: { at: number; flush?: boolean }) => (
+	<PictureSpace flush={flush}>
+		<span className="small" style={{ color: "#c9c3d3" }}>
+			Building the game {Math.round(at * 100)}%
+		</span>
+	</PictureSpace>
+);
+
 // THE 3D COURT, made again from the start on the page's own thread if the
 // one of its own it was drawing on gave up (see courtHost.ts) - the game
 // staged again, as on a page loaded again, with nothing else to be done.
 const Court3D = (props: Props) => {
 	const [made, setMade] = useState(0);
+	const building = useBuiltFirst(props);
+	if (building !== undefined) {
+		return <BuildingFirst at={building} flush={props.flush} />;
+	}
 	return (
 		<CourtHere
 			key={made}

@@ -73,8 +73,14 @@ let shortSince = 0;
 let eased: (() => void)[] = [];
 // (Told each time the page becomes short: see detail.ts, a step down.)
 const onShort: (() => void)[] = [];
-export const onMemoryShort = (fn: () => void) => {
+export const onMemoryShort = (fn: () => void): (() => void) => {
 	onShort.push(fn);
+	return () => {
+		const i = onShort.indexOf(fn);
+		if (i >= 0) {
+			onShort.splice(i, 1);
+		}
+	};
 };
 
 const countIn = (now: number, span: number) => {

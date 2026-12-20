@@ -12,6 +12,7 @@ import {
 	dropStagedCourt,
 	partsWanted,
 	stageCourt,
+	stageFirst,
 	stagingWantsMore,
 } from "./stageCourt.ts";
 import { sameStaging, stagedFully } from "./follow.ts";
@@ -402,6 +403,39 @@ describe("3D: a game staged a period at a time", () => {
 			seen.at(-1)!.beats,
 			compileStaged({ ...input, gid }).beats,
 		);
+	}, 60_000);
+
+	// BUILT FIRST (see buildFirst.ts): the whole game from the part the page
+	// is on, how far it is told as each part comes in, then the builder put
+	// down - and the page asking for it then gets it whole, nothing staged
+	// again.
+	test("built whole first: every part, how far, then asked for it is there", async () => {
+		const gid = 31;
+		const told: number[] = [];
+		const how = await stageFirst(
+			{ ...input, gid },
+			0,
+			(done) => told.push(done),
+			new AbortController().signal,
+		);
+		assert.strictEqual(how, "staged");
+		assert.deepEqual(
+			askedFor(gid),
+			partsOf(events).map((part) => part.from),
+		);
+		assert.strictEqual(told.at(-1), 1);
+		assert.isTrue(told.every((d, i) => i === 0 || d >= told[i - 1]!));
+		const asked = StagingWorker.asked.length;
+		const tl = await stageCourt({ ...input, gid });
+		assert.isUndefined(tl.upTo);
+		assert.deepEqual(tl.beats, compileStaged({ ...input, gid }).beats);
+		assert.strictEqual(StagingWorker.asked.length, asked);
+	}, 60_000);
+	test("built first, let go of part way: no answer, nothing more staged for it", async () => {
+		const gid = 32;
+		const ac = new AbortController();
+		const how = stageFirst({ ...input, gid }, 0, () => ac.abort(), ac.signal);
+		assert.isUndefined(await how);
 	}, 60_000);
 
 	// HANDED ON (see director.ts): each part's builder hands on its director
