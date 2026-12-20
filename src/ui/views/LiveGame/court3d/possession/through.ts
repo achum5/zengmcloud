@@ -3370,6 +3370,51 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	return { first, earliest, fit, fromRest: !next.v0 };
 };
 
+// A short clock can force one leg over the cap even after borrowing
+// all available slack. Try equal average pace across the moving group,
+// keeping the original entry, cut and pickup speeds in playback.
+const balanceDrive = (
+	legs: Move[],
+	speeds: number[],
+	savings: number[],
+	start: number,
+	end: number,
+) => {
+	const peak = (msPerFoot?: number) => {
+		let max = 0;
+		for (let k = start; k <= end; k++) {
+			const leg = legs[k]!;
+			const distance = len(leg);
+			const ms = msPerFoot === undefined
+				? leg.t1 - leg.t0 - savings[k]!
+				: distance * msPerFoot;
+			const v0 = speeds[k] || (leg.v0 ?? 0);
+			const v1 = speeds[k + 1] || (leg.v1 ?? 0);
+			const shape = runShape(distance, ms / 1000, v0, v1);
+			if (shape.v0 !== v0 || shape.v1 !== v1) {
+				return Infinity;
+			}
+			max = Math.max(max, shape.vc);
+		}
+		return max;
+	};
+	const current = peak();
+	if (current <= DRIVE_PACE) {
+		return;
+	}
+	let distance = 0;
+	for (let k = start; k <= end; k++) {
+		distance += len(legs[k]!);
+	}
+	const msPerFoot = (legs[end]!.t1 - legs[start]!.t0) / distance;
+	if (peak(msPerFoot) < current) {
+		for (let k = start; k <= end; k++) {
+			const leg = legs[k]!;
+			savings[k] = leg.t1 - leg.t0 - len(leg) * msPerFoot;
+		}
+	}
+};
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -3514,6 +3559,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						if (savings[k]! < 0) {
 							savings[k] = savings[k]! * fraction;
 						}
+					}
+					if (q > start) {
+						balanceDrive(legs, speeds, savings, start, q);
 					}
 				} else {
 					delay += spare - needed;

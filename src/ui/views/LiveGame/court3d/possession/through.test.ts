@@ -3019,6 +3019,35 @@ test("a continuous drive shares time across unevenly spaced waypoints", () => {
 	}
 });
 
+test("a rushed drive shares the clock through a moving cut without shifting pickup", () => {
+	for (const side of [-8, 8]) {
+		for (const turn of [300, 1400]) {
+			const drive = track([
+				{
+					...run(0, turn, 38, 32), from: { x: 38, y: 20 + side },
+					anim: "dribble", v1: 4.8,
+				},
+				{ ...run(turn, 1600, 32, 22), anim: "dribble", v0: 4.8, v1: 4.8 },
+			]);
+			const tracks = new Map([[1, drive]]);
+			assert.strictEqual(throughDrives(tracks), 1);
+			const [a, b] = drive.moves;
+			assert.strictEqual(a!.t0, 0);
+			assert.strictEqual(a!.t1, b!.t0);
+			assert.strictEqual(b!.t1, 1600);
+			assert.strictEqual(a!.v1, b!.v0);
+			assert.strictEqual(b!.v1, 4.8);
+			for (const leg of drive.moves) {
+				const shape = runShape(10, (leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
+				assert.isAtMost(shape.vc, 18);
+				assert.strictEqual(shape.v0, leg.v0 ?? 0);
+				assert.strictEqual(shape.v1, leg.v1);
+			}
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
+
 test("a planted catch can launch a hard drive while a running catch keeps its timing", () => {
 	for (const arrival of [0, 5.7, undefined]) {
 		const approach = run(0, 1000, 36, 32);
