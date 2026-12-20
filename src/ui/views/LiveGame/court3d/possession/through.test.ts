@@ -2764,7 +2764,7 @@ test("a drive enters a paced final dribble without stopping at the cut", () => {
 
 test("a drive carries the same pace specified on either side of a cut", () => {
 	for (const side of [-8, 0, 8]) {
-		for (const turn of [600, 1800, 3000]) {
+		for (const turn of [300, 600, 1800, 3000, 3300]) {
 			const drive = track([
 				{
 					...run(0, turn, 38, 32),
@@ -2774,12 +2774,18 @@ test("a drive carries the same pace specified on either side of a cut", () => {
 				},
 				{ ...run(turn, 3600, 32, 22), anim: "dribble", v1: 4.8 },
 			]);
+			const paired = structuredClone(drive);
+			paired.moves[1]!.v0 = 5.7;
+			const both = new Map([[1, paired]]);
 			const expected = structuredClone(drive);
 			delete expected.moves[0]!.v1;
 			expected.moves[1]!.v0 = 5.7;
 			const tracks = new Map([[1, drive]]);
 			assert.strictEqual(throughDrives(new Map([[1, expected]])), 1);
 			assert.strictEqual(throughDrives(tracks), 1);
+			assert.strictEqual(throughDrives(both), 1);
+			assert.deepEqual(paired.moves, expected.moves);
+			assert.strictEqual(throughDrives(both), 0);
 			assert.deepEqual(drive.moves, expected.moves);
 			assert.strictEqual(throughDrives(tracks), 0);
 		}

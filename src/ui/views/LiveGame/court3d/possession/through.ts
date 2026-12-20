@@ -3401,7 +3401,6 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// on into something at its end - the throw: that stays when it is.)
 			let j = i;
 			let L = len(m);
-			let total = L;
 			for (let k = i; k + 1 < moves.length; k++) {
 				const leg = moves[k]!;
 				const o = moves[k + 1];
@@ -3414,23 +3413,13 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				) {
 					break;
 				}
-				if (k > j && driveTurn(leg, o) === undefined) {
+				// Matching speeds still need a shared clock. A slow setup
+				// can leave the last step too little time before pickup.
+				if (leg.v1 && driveTurn(leg, o) === undefined) {
 					break;
 				}
-				total += len(o);
-				if (leg.v1) {
-					const dot = driveTurn(leg, o);
-					if (dot === undefined) {
-						break;
-					}
-					// Look through a solved cut for later pace changes. Include
-					// it in the timing budget only if another cut needs work.
-					if (o.v0 === leg.v1 && leg.v1 <= driveTurnLimit(dot)) {
-						continue;
-					}
-				}
+				L += len(o);
 				j = k + 1;
-				L = total;
 			}
 			const e = moves[j]!;
 			const t1 = e.t1;
@@ -3562,7 +3551,12 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
-				if (!carries || !fits) {
+				const changed = legs.some((leg, q) =>
+					Math.abs(savings[q]!) > 1e-6 ||
+					(q > 0 && speeds[q]! > 0 &&
+						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
+				);
+				if (!carries || !fits || !changed) {
 					i = j;
 					continue;
 				}
