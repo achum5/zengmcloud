@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1572,
+		date: "2026-12-20",
+		text: "Stories (Season in Review, the Nightly Recap's Story): a tap on a 3D play now moves the story on like a tap anywhere else, so a slide with a play no longer gets stuck. The play's own buttons still work.",
+	},
+	{
 		n: 1571,
 		date: "2026-12-20",
 		text: "The Nightly Recap has a Story button: the night's games as slides you tap through, like the Season in Review. Each game gets a slide with its final score, its headline, its play of the game in 3D, and each team's best player, then the night's top performers.",

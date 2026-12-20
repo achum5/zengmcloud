@@ -12,7 +12,7 @@ import { PlayerPicture } from "./PlayerPicture.tsx";
 
 // A STORY: slides tapped through one at a time over the page, like a phone's
 // stories - the bars across the top, a tap on the left third back, anywhere
-// else on (but on a slide's own controls: `sr-own`, as a 3D play is), the
+// else on (a 3D play's picture too, but not its controls: `sr-own`), the
 // arrow keys and space too, Esc or the cross to close. Full
 // screen on a phone, a tall card on a desktop (public/css/season-review.scss).
 // The Season in Review's (SeasonReview.tsx) and the Nightly Recap's
@@ -160,10 +160,20 @@ export const StoryPlayer = ({
 				style={slideStyle(slide?.colors)}
 				onClick={(event) => {
 					event.stopPropagation();
-					// (A link, a button, and a part of the slide with taps of its
-					// own - a 3D play and its controls, `sr-own` - are not a turn
-					// of the page.)
-					if ((event.target as HTMLElement).closest("a, button, .sr-own")) {
+					// (A link or a button is not a turn of the page, nor in a part
+					// of the slide with controls of its own - a 3D play, `sr-own` -
+					// its controls' box, their menus, or the play gone full size.
+					// The picture itself is the slide's like the rest of it: a 3D
+					// play fills most of a phone's slide, and the story would be
+					// stuck on it.)
+					const target = event.target as HTMLElement;
+					if (
+						target.closest("a, button") ||
+						(target.closest(".sr-own") &&
+							target.closest(
+								".gamecast-controls, .gamecast-court-big, .dropdown-menu",
+							))
+					) {
 						return;
 					}
 					const box = event.currentTarget.getBoundingClientRect();
