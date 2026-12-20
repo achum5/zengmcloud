@@ -2763,7 +2763,9 @@ export const throughJumpers = (
 			if (drive?.v0 && drive.anim === "dribble") {
 				const lead = driveLead(tr, index, drive, dribbleStart(ball, b));
 				if (lead) {
-					const apply = lead.fit(drive.t0, 1) ?? lead.fit(drive.t0, 1, true);
+					const apply = lead.fit(drive.t0, 1) ??
+						lead.fit(drive.t0, 1, "compress") ??
+						lead.fit(drive.t0, 1, "redistribute");
 					apply?.();
 				}
 			}
@@ -3324,7 +3326,21 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	}
 	const first = driveStart(tr, index - steps.length, next, start);
 	const earliest = steps.reduce((t, step) => t + step.duration, first);
-	const fit = (launch: number, share: number, compress = false) => {
+	const fit = (
+		launch: number,
+		share: number,
+		mode?: "compress" | "redistribute",
+	) => {
+		const compress = mode === "compress";
+		const redistributeAll = mode === "redistribute";
+		// A rushed first step may need time from a later cut even when
+		// the full ramps exceed the clock. Validate every step before applying.
+		if (redistributeAll) {
+			if (next.v0 || earliest <= launch) {
+				return;
+			}
+			share = (launch - first) / (earliest - first);
+		}
 		const edits: { move: Move; t0: number; t1: number }[] = [];
 		let t1 = launch;
 		let remaining = earliest - first;
@@ -3333,7 +3349,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			remaining -= duration;
 			// At a fixed launch, look past legal cuts for an earlier burst.
 			// Preserve each untouched boundary until a step needs more time.
-			if (launch === approach.t0 && t1 === move.t1) {
+			if (!redistributeAll && launch === approach.t0 && t1 === move.t1) {
 				const original = runShape(len(move), (t1 - move.t0) / 1000, move.v0, move.v1);
 				// On retry, reserve enough time for earlier steps before
 				// leaving a slow cut untouched. Possession may pin the start.
@@ -3351,7 +3367,9 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			}
 			const floor = compress && earliest <= launch && move !== next
 				? first + remaining : first;
-			const t0 = Math.max(floor, Math.min(move.t0, t1 - duration * share));
+			const t0 = redistributeAll
+				? (move === next ? first : first + remaining * share)
+				: Math.max(floor, Math.min(move.t0, t1 - duration * share));
 			if (t0 >= t1) {
 				return;
 			}

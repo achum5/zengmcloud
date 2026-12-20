@@ -560,20 +560,23 @@ describe("on through the catch", () => {
 					};
 					// The first step has no earlier possession time. Recover
 					// its acceleration time from the slower step after it.
-					const burst = structuredClone(shooter);
-					const fast = { ...first, t0: 0, t1: 100 };
-					const slow = { ...cut, t0: 100 };
-					burst.moves.unshift(fast, slow);
-					burst.start = { ...fast.from };
-					throughJumpers(new Map([[5, burst]]), ball);
-					assert.strictEqual(fast.t0, 0);
-					assert.strictEqual(fast.t1, slow.t0);
-					assert.strictEqual(slow.t1, 1000);
-					for (const leg of [fast, slow]) {
-						const shape = runShape(leg.from.x - leg.to.x,
-							(leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
-						assert.isAtMost(shape.vc, 18);
-						assert.strictEqual(shape.v1, entry);
+					for (const length of [1.5, 6]) {
+						const burst = structuredClone(shooter);
+						const fast = { ...first, ...run(0, 100, 33 + length, 31 + length), anim: "dribble" as const };
+						const slow = { ...cut, ...run(100, 1000, 31 + length, 31), anim: "dribble" as const };
+						burst.moves.unshift(fast, slow);
+						burst.start = { ...fast.from };
+						throughJumpers(new Map([[5, burst]]), ball);
+						assert.strictEqual(fast.t0, 0);
+						assert.strictEqual(fast.t1, slow.t0);
+						assert.strictEqual(slow.t1, 1000);
+						for (const leg of [fast, slow]) {
+							const shape = runShape(leg.from.x - leg.to.x,
+								(leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
+							assert.isAtMost(shape.vc, 18);
+							assert.strictEqual(shape.v0, leg.v0 ?? 0);
+							assert.strictEqual(shape.v1, entry);
+						}
 					}
 					const combo = structuredClone(shooter);
 					const push = { ...first, t1: 650, from: { ...first.from, x: 36 }, to: first.from };
