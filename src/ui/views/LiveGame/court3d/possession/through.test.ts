@@ -560,14 +560,28 @@ describe("on through the catch", () => {
 					};
 					// The first step has no earlier possession time. Recover
 					// its acceleration time from the slower step after it.
-					for (const [pushLength, length] of [[2, 1.5], [2, 6], [4, 8], [9, 8]] as const) {
+					for (const [pushLength, length, start, v0] of [
+						[2, 1.5, 0, undefined],
+						[2, 6, 0, undefined],
+						[4, 8, 0, undefined],
+						[9, 8, 0, undefined],
+						// A moving start cannot use the idle time before it.
+						[2, 7, 100, 4.8],
+					] as const) {
 						const burst = structuredClone(shooter);
-						const fast: Move = { ...run(0, 100, 31 + length + pushLength, 31 + length), anim: "dribble", v1: entry };
-						const slow: Move = { ...run(100, 1000, 31 + length, 31), anim: "dribble", v0: entry, v1: entry };
+						const fast: Move = {
+							...run(start, start + 100, 31 + length + pushLength, 31 + length),
+							anim: "dribble", v0, v1: entry,
+						};
+						const slow: Move = {
+							...run(start + 100, 1000, 31 + length, 31),
+							anim: "dribble", v0: entry, v1: entry,
+						};
 						burst.moves.unshift(fast, slow);
 						burst.start = { ...fast.from };
 						throughJumpers(new Map([[5, burst]]), ball);
-						assert.strictEqual(fast.t0, 0);
+						assert.strictEqual(fast.t0, start);
+						assert.strictEqual(fast.v0, v0);
 						assert.strictEqual(fast.t1, slow.t0);
 						assert.strictEqual(slow.t1, 1000);
 						for (const leg of [fast, slow]) {

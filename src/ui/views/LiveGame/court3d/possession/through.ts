@@ -3337,7 +3337,9 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 		// A rushed first step may need time from a later cut even when
 		// the full ramps exceed the clock. Validate every step before applying.
 		if (mode === "redistribute") {
-			if (next.v0 || earliest <= launch) {
+			// A moving entry pins the start via driveStart. Its internal cuts
+			// can still share time while retaining the incoming speed.
+			if (earliest <= launch) {
 				return;
 			}
 			// If no split fits the cap, discarding the whole plan can
