@@ -2001,7 +2001,7 @@ describe("closing out through the shot", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }
 			: seg);
-		const pace = (y: number, pid = 4, contestStart = 3740, approach = { ...closeout(), t0: 2200 }, x = 60, angle = -Math.PI / 2) => {
+		const pace = (y: number, pid = 4, contestStart = 3740, approach = { ...closeout(), t0: 2200 }, x = 60, angle = -Math.PI / 2, tight = false) => {
 			const shooter = shooterAt(x, y);
 			shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
 			// Upper-decile off-dribble drift, then braking to rest.
@@ -2028,13 +2028,19 @@ describe("closing out through the shot", () => {
 			const release = spotAt(d, 4000);
 			assert.closeTo(release.x, 60, 1e-9);
 			assert.closeTo(release.y, 25, 1e-9);
+			const initial = Math.hypot(approach.from.x - at(3700).x, approach.from.y - at(3700).y);
 			for (let t = 3700; t <= 5400; t++) {
 				const a = spotAt(shooter, t);
 				const b = spotAt(d, t);
-				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5 - 1e-6);
+				const clearance = tight && t < 4000 ? initial : 1.5;
+				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), clearance - 1e-6);
 			}
 			return d.moves.find((m) => m.t1 === Math.min(4000, contestStart + 0.095 * 680))!.v1!;
 		};
+		// Already tight at lift. Keep that gap, then clear the entire flight.
+		assert.isAbove(pace(23.45, 4, 3935.4, {
+			...closeout(), from: { x: 60, y: 26.1 }, t0: 3000,
+		}, 60, -1.6, true), 0);
 		// At release-time takeoff both extreme paces block the rising shooter.
 		assert.isAbove(pace(23.25, 4, 3935.4, {
 			...closeout(), from: { x: 60, y: 26.1 }, t0: 3000,

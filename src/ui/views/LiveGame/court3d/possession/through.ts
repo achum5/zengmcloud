@@ -876,6 +876,7 @@ const clearBrake = (
 type FlightPoint = { t: number; x: number; y: number };
 
 type UpThrough = {
+	followRelease?: boolean;
 	lateFlight?: { shooter: Track; land: number };
 	landingBrake?: Pick<Move, "from" | "to"> & { start: number; end: number; shooter: Track };
 	riseStart?: FlightPoint;
@@ -1401,7 +1402,8 @@ const upThrough = (
 			// reservation if the fallback shortened that interval.
 			const checkedRelease = late
 				? o.approachFlight !== undefined || o.turnAtRelease === true
-				: (v === o.most || o.retreatPaces !== undefined) && o.flight !== undefined &&
+				: (o.followRelease || v === o.most || o.retreatPaces !== undefined) &&
+					o.flight !== undefined &&
 					o.flight[0].t === off && o.flight[1].t >= r &&
 					// Only follow drift away along the approach line.
 					(o.flight[1].x - o.flight[0].x) * ux +
@@ -1791,7 +1793,16 @@ export const throughContests = (
 				o.riseStart = undefined;
 				o.flight = [{ ...S[0]!, t: r }, o.flight[1]];
 				if (!close()) {
-					continue;
+					// At release-time takeoff only the grounded rise was
+					// dropped. The full shared flight is still checked, so
+					// slower approaches can follow a vacated release spot.
+					if (takeoff !== r) {
+						continue;
+					}
+					o.followRelease = true;
+					if (!close()) {
+						continue;
+					}
 				}
 				n++;
 			}
