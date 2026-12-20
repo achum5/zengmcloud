@@ -3335,7 +3335,10 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			// Preserve each untouched boundary until a step needs more time.
 			if (launch === approach.t0 && t1 === move.t1) {
 				const original = runShape(len(move), (t1 - move.t0) / 1000, move.v0, move.v1);
-				if (original.vc <= TOP_RUN) {
+				// On retry, reserve enough time for earlier steps before
+				// leaving a slow cut untouched. Possession may pin the start.
+				if (original.vc <= TOP_RUN && !(compress && earliest <= launch &&
+					move.t0 < first + remaining)) {
 					t1 = move.t0;
 					continue;
 				}
@@ -3346,7 +3349,9 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 					share = 1;
 				}
 			}
-			const t0 = Math.max(first, Math.min(move.t0, t1 - duration * share));
+			const floor = compress && earliest <= launch && move !== next
+				? first + remaining : first;
+			const t0 = Math.max(floor, Math.min(move.t0, t1 - duration * share));
 			if (t0 >= t1) {
 				return;
 			}

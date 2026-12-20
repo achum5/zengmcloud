@@ -558,6 +558,23 @@ describe("on through the catch", () => {
 					const cut: Move = {
 						...run(900, 1000, 32.5, 31), anim: "dribble", v0: entry, v1: entry,
 					};
+					// The first step has no earlier possession time. Recover
+					// its acceleration time from the slower step after it.
+					const burst = structuredClone(shooter);
+					const fast = { ...first, t0: 0, t1: 100 };
+					const slow = { ...cut, t0: 100 };
+					burst.moves.unshift(fast, slow);
+					burst.start = { ...fast.from };
+					throughJumpers(new Map([[5, burst]]), ball);
+					assert.strictEqual(fast.t0, 0);
+					assert.strictEqual(fast.t1, slow.t0);
+					assert.strictEqual(slow.t1, 1000);
+					for (const leg of [fast, slow]) {
+						const shape = runShape(leg.from.x - leg.to.x,
+							(leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
+						assert.isAtMost(shape.vc, 18);
+						assert.strictEqual(shape.v1, entry);
+					}
 					const combo = structuredClone(shooter);
 					const push = { ...first, t1: 650, from: { ...first.from, x: 36 }, to: first.from };
 					const cross = { ...cut, t0: 650, t1: 750, from: first.from, to: first.to };
