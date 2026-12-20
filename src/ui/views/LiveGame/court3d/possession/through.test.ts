@@ -3275,7 +3275,7 @@ test("running catches fill an unset drive entry but honor an explicit plant", ()
 			const drive = track([
 				approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack,
 			], [act(800, 1000, "catch")]);
-			assert.strictEqual(carryThrough(drive, 1000, undefined, true), entry === undefined);
+			assert.isTrue(carryThrough(drive, 1000, undefined, true));
 			if (entry === undefined) {
 				assert.strictEqual(approach.t1, attack.t0);
 				assert.strictEqual(attack.v0, approach.v1);
@@ -3283,12 +3283,25 @@ test("running catches fill an unset drive entry but honor an explicit plant", ()
 				assert.strictEqual(drive.moves.length, 2);
 			} else {
 				assert.strictEqual(attack.v0, 0);
+				assert.strictEqual(approach.v1, 0);
 				assert.strictEqual(approach.t1, 1000);
 			}
 			assert.strictEqual(attack.t1, 2400);
 			assert.strictEqual(attack.v1, 4.8);
 		}
 	}
+});
+
+test("a planted arrival cannot launch a preset drive at full speed", () => {
+	const approach = { ...run(0, 1000, 38, 32), v1: 0 };
+	const attack: Move = {
+		...run(1000, 2400, 32, 22), anim: "dribble", v0: 5.6, v1: 4.8,
+	};
+	const drive = track([approach, attack], [act(800, 1000, "catch")]);
+	assert.isTrue(carryThrough(drive, 1000, undefined, true));
+	assert.strictEqual(attack.v0, 0);
+	assert.strictEqual(attack.v1, 4.8);
+	assert.isFalse(carryThrough(drive, 1000, undefined, true));
 });
 
 test("equal catch speeds still respect the drive turn limit on either side", () => {

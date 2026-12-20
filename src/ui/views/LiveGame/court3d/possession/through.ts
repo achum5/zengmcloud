@@ -468,7 +468,11 @@ export const carryThrough = (
 		: 1;
 	const reversal = caught && n?.anim === "dribble" && alignment < STAND_ON;
 	let planted = false;
-	if (reversal && n && n.t0 >= tc && n.t0 - tc <= ON_WITHIN &&
+	// A scheduled stop on either stride also binds the other side.
+	// Keep its timestamp instead of extending the gather into the wait.
+	const markedPlant = caught && n?.anim === "dribble" && m.t1 === tc &&
+		(m.v1 === 0 || n.v0 === 0);
+	if ((reversal || markedPlant) && n && n.t0 >= tc && n.t0 - tc <= ON_WITHIN &&
 		!isStepBackMove(tr, n) && m.to.x === n.from.x && m.to.y === n.from.y &&
 		(m.v1 || n.v0) && len(n) >= RUN_LEAST) {
 		if ((m.v1 && !fitsCatchStride(m, m.v0 ?? 0, 0)) ||
@@ -477,6 +481,9 @@ export const carryThrough = (
 		}
 		m.v1 = 0;
 		n.v0 = 0;
+		if (markedPlant) {
+			return true;
+		}
 		planted = true;
 	}
 	// Equal speeds can still exceed the turn budget when the receiver
