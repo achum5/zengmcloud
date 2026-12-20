@@ -479,13 +479,13 @@ export const carryThrough = (
 		n.v0 = 0;
 		planted = true;
 	}
-	// Two moving strides separated by a wait would stop and restart
-	// instantly. Stretch the arrival through that wait only for a
-	// connected drive with no intervening plant or action.
-	const delayed = caught && m.v1 && n?.anim === "dribble" && n.v0 &&
-		!reversal && n.t0 > tc && n.t0 <= stand && n.t0 - tc <= ON_WITHIN &&
+	// Reconcile a wait or speed jump between connected moving strides.
+	// Leave matching joins and deliberate stops alone.
+	const reconcile = caught && m.v1 && n?.anim === "dribble" && n.v0 &&
+		!reversal && n.t0 >= tc && (n.t0 > tc || m.v1 !== n.v0) &&
+		n.t0 <= stand && n.t0 - tc <= ON_WITHIN &&
 		len(n) >= RUN_LEAST && m.to.x === n.from.x && m.to.y === n.from.y;
-	if (!planted && ((m.v1 && !delayed) || (caught && n?.anim === "dribble" &&
+	if (!planted && ((m.v1 && !reconcile) || (caught && n?.anim === "dribble" &&
 		n.t0 - tc <= ON_WITHIN && (m.v1 === 0 || n.v0 === 0)))) {
 		return false;
 	}
@@ -545,7 +545,7 @@ export const carryThrough = (
 		// reversal. Use the drive planner's direction test before joining
 		// a catch to a dribble, otherwise use the braking window below.
 		if (!reversal && p >= CATCH_LEAST) {
-			if (delayed && (!fitsCatchStride(m, m.v0 ?? 0, p, n.t0) ||
+			if (reconcile && (!fitsCatchStride(m, m.v0 ?? 0, p, n.t0) ||
 				!fitsCatchStride(n, p, n.v1 ?? 0))) {
 				return false;
 			}
@@ -564,7 +564,7 @@ export const carryThrough = (
 		}
 	}
 
-	if (delayed) {
+	if (reconcile) {
 		return false;
 	}
 

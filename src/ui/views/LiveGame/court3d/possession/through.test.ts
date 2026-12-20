@@ -3265,6 +3265,24 @@ test("a catch into a reversing drive brakes before the first dribble", () => {
 	}
 });
 
+test("immediate catch and drive share the slower feasible boundary speed", () => {
+	for (const [arrival, entry] of [[5.6, 4.8], [4.8, 5.6]] as const) {
+		const approach = { ...run(0, 1000, 38, 32), v1: arrival };
+		const attack: Move = {
+			...run(1000, 2400, 32, 22), anim: "dribble", v0: entry, v1: 4.8,
+		};
+		const drive = track([approach, attack], [act(800, 1000, "catch")]);
+		assert.isTrue(carryThrough(drive, 1000, undefined, true));
+		assert.strictEqual(approach.v1, 4.8);
+		assert.strictEqual(attack.v0, approach.v1);
+		assert.strictEqual(approach.t1, 1000);
+		assert.strictEqual(attack.t0, 1000);
+		assert.strictEqual(attack.t1, 2400);
+		assert.strictEqual(attack.v1, 4.8);
+		assert.isFalse(carryThrough(drive, 1000, undefined, true));
+	}
+});
+
 test("delayed preset drives keep moving across straight and angled catches", () => {
 	for (const y of [20, 23]) {
 		const approach = { ...run(0, 1000, 38, 32), from: { x: 38, y }, v1: 5.6 };
