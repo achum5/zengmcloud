@@ -3478,19 +3478,30 @@ const balanceDrive = (
 	}
 };
 
-// A catch may only mark the incoming pace. Carry it into the dribble
-// when playback reaches it and the change of direction permits it.
+// Either side of a running catch can supply the shared speed.
+// Preserve explicit plants and check the incoming run before committing.
 const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
-	if (drive.v0 !== undefined || drive.anim !== "dribble" ||
-		!prev?.v1 || prev.anim !== "run") {
+	if (drive.anim !== "dribble" || prev?.anim !== "run" ||
+		(prev.v1 !== undefined && drive.v0 !== undefined)) {
 		return 0;
 	}
+	const speed = prev.v1 ?? drive.v0;
 	const turn = driveTurn(prev, drive);
-	if (turn === undefined || prev.v1 > driveTurnLimit(turn) ||
+	if (!speed || turn === undefined || speed > driveTurnLimit(turn) ||
 		!tr.acts.some(a => a.anim === "catch" && a.t1 === drive.t0)) {
 		return 0;
 	}
-	return moveShape(prev, len(prev)).v1 === prev.v1 ? prev.v1 : 0;
+	const distance = len(prev);
+	const original = moveShape(prev, distance);
+	if (prev.v1 !== undefined) {
+		return original.v1 === speed ? speed : 0;
+	}
+	if (prev.steady || prev.face !== undefined) {
+		return 0;
+	}
+	const fitted = moveShape({ ...prev, v1: speed }, distance);
+	return fitted.v0 === original.v0 && fitted.v1 === speed && fitted.vc <= original.vc
+		? speed : 0;
 };
 
 // Carry speed through connected drive legs. Delay the start only when
@@ -3515,7 +3526,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// A receiver who explicitly plants can size up before going.
 				// Keep ambiguous arrivals and ongoing dribbles on their clock.
 				(prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
-					!(prev.t1 === m.t0 && prev.v1 === (m.v0 ?? carry) && prev.anim === "run" &&
+					!(prev.t1 === m.t0 && (carry || prev.v1 === (m.v0 ?? 0)) && prev.anim === "run" &&
 						prev.to.x === m.from.x && prev.to.y === m.from.y))
 			) {
 				continue;
@@ -3694,12 +3705,13 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (!carries || !fits || !changed || fittedPeak > originalPeak) {
 					// A later cut can veto retiming without preventing a clean
 					// catch. Check the first stride alone on its original clock.
-					if (carry) {
+					if (carry && prev) {
 						const distance = len(m);
 						const original = moveShape(m, distance);
 						const stride = runShape(distance, (m.t1 - m.t0) / 1000, carry, m.v1);
 						if (stride.v0 === carry && stride.v1 === (m.v1 ?? 0) &&
 							stride.vc <= original.vc) {
+							prev.v1 = carry;
 							m.v0 = carry;
 							n++;
 						}
@@ -3708,7 +3720,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					continue;
 				}
 			}
-			if (carry) {
+			if (carry && prev) {
+				prev.v1 = carry;
 				m.v0 = carry;
 			}
 			let shift = 0;

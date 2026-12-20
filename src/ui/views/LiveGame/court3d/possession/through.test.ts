@@ -3163,6 +3163,39 @@ test("a rejected cut adjustment still permits a continuous catch on the original
 	}
 });
 
+test("a marked first dribble carries back through an unmarked running catch", () => {
+	for (const mode of ["carry", "plant", "steady", "noCatch", "reverse"]) {
+		const approach = run(0, 1000, mode === "reverse" ? 32 : 44, 38);
+		if (mode === "plant") {
+			approach.v1 = 0;
+		} else if (mode === "steady") {
+			approach.steady = true;
+		}
+		const drive = track([
+			approach,
+			{ ...run(1000, 1300, 38, 32), anim: "dribble", v0: 4.8, v1: 5.7 },
+			{ ...run(1300, 2600, 32, 22), anim: "dribble", v0: 5.7, v1: 4.8 },
+		], mode === "noCatch" ? [] : [act(800, 1000, "catch")]);
+		const tracks = new Map([[1, drive]]);
+		const before = structuredClone(drive.moves);
+		throughDrives(tracks);
+		if (mode !== "carry") {
+			assert.deepEqual(drive.moves, before);
+			continue;
+		}
+		const [, first, last] = drive.moves;
+		assert.strictEqual(runShape(6, 1, 0, approach.v1).v1, 4.8);
+		assert.strictEqual(approach.t1, 1000);
+		assert.strictEqual(first!.t0, approach.t1);
+		assert.strictEqual(first!.t1, last!.t0);
+		assert.strictEqual(last!.t1, 2600);
+		const stride = runShape(6, (first!.t1 - first!.t0) / 1000, first!.v0, first!.v1);
+		assert.strictEqual(stride.v0, approach.v1);
+		assert.isAtMost(stride.vc, 18);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
 test("only a continuous running catch supplies missing drive speed", () => {
 	for (const mode of ["carry", "plant", "reverse", "gap", "noCatch"]) {
 		const approach = { ...run(0, 1000, mode === "reverse" ? 26 : 38, 32), v1: 4.8 };
