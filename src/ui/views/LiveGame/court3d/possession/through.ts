@@ -508,7 +508,11 @@ export const carryThrough = (
 			(ON_OVER * L) / D,
 			cos > 0.999 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * cos),
 		);
-		if (p >= CATCH_LEAST) {
+		// A scalar turn limit still permits nonzero speed through a
+		// reversal. Use the drive planner's direction test before joining
+		// a catch to a dribble, otherwise use the braking window below.
+		const canCarry = !caught || n.anim !== "dribble" || cos >= STAND_ON;
+		if (canCarry && p >= CATCH_LEAST) {
 			m.t1 = n.t0;
 			m.v1 = p;
 			n.v0 = p;

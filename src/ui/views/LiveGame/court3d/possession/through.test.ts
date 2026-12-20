@@ -3230,6 +3230,36 @@ test("an explicit dribble plant prevents a pre-catch launch on a long outlet", (
 	assert.deepEqual(drive.moves, before);
 });
 
+test("a catch into a reversing drive brakes before the first dribble", () => {
+	for (const delay of [0, 250]) {
+		for (const x of [26, 38]) {
+			const approach = run(0, 1000, x, 32);
+			const attack: Move = {
+				...run(1000 + delay, 2400, 32, 22), anim: "dribble", v1: 4.8,
+			};
+			const drive = track([
+				approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack,
+			], [act(800, 1000, "catch")]);
+			carryThrough(drive, 1000, undefined, true);
+			const before = drive.moves[drive.moves.indexOf(attack) - 1]!;
+			assert.strictEqual(before.t1, attack.t0);
+			assert.deepEqual(before.to, attack.from);
+			if (x === 26) {
+				assert.strictEqual(before.v1 ?? 0, 0);
+				assert.strictEqual(attack.v0 ?? 0, 0);
+				if (delay) {
+					assert.isAbove(before.v0!, 0);
+				}
+			} else {
+				assert.isAbove(attack.v0!, 0);
+				assert.strictEqual(before.v1, attack.v0);
+			}
+			assert.strictEqual(attack.t1, 2400);
+			assert.strictEqual(attack.v1, 4.8);
+		}
+	}
+});
+
 test("catch planning preserves a marked plant before a dribble drive", () => {
 	for (const mark of ["incoming", "outgoing", "neither"]) {
 		const approach = { ...run(0, 1000, 38, 32), v1: mark === "incoming" ? 0 : undefined };
