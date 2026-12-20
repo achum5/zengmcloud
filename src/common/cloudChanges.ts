@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1576,
+		date: "2026-12-20",
+		text: "The team quick look (hover or hold a team link) now shows each player's age on phones too. To make room, PER is left off on phones; it's still there on desktop.",
+	},
+	{
 		n: 1575,
 		date: "2026-12-20",
 		text: "Season in Review and the Nightly Recap's Story have a new look that matches the rest of the game: plain headings and stat tables on your light or dark theme, with faces on their team colors and team logos. Same slides and 3D plays as before.",

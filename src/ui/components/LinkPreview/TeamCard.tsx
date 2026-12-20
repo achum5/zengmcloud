@@ -17,9 +17,10 @@ import type { LinkPreviewTeamCard } from "../../../common/linkPreview.ts";
 // MOV, the page's other numbers on a line, then its roster table as the page
 // has it (a size down, without the page's buttons).
 
-// (On a phone the table keeps to the screen: age, games and minutes go.)
+// (On a phone the table keeps to the screen: games, minutes and PER go, as
+// on the draft and franchise cards; age stays.)
 const phoneHides = (key: string | undefined) =>
-	key === "Age" || key === "stat:gp" || key === "stat:min"
+	key === "stat:gp" || key === "stat:min" || key === "stat:per"
 		? "lp-phone-hide"
 		: undefined;
 
