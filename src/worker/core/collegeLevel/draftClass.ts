@@ -1,5 +1,6 @@
 import {
 	COLLEGE_SEASONS,
+	collegeLineName,
 	isCommittedHighSchooler,
 } from "../../../common/college.ts";
 import { leaveSchoolLineup } from "./lineup.ts";
@@ -91,11 +92,12 @@ export const splitLeavers = <
 	};
 };
 
-// A college player entering the draft: a draft prospect like any other.
-export const enterDraft = (p: Player, schoolName: string) => {
+// A college player entering the draft: a draft prospect like any other,
+// his College line his school's (collegeLineName: "Georgia", not "Bulldogs").
+export const enterDraft = (p: Player) => {
 	const season = g.get("season");
 	p.tid = PLAYER.UNDRAFTED;
-	p.college = schoolName;
+	p.college = collegeLineName(g.get("schoolInfoCache"), p.school!.sid) ?? "";
 	p.draft.year = season;
 	p.school!.exit = "draft";
 	// His school's lineup and minutes stay behind.

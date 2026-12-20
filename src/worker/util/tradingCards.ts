@@ -31,6 +31,7 @@ import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import g from "./g.ts";
 import helpers from "./helpers.ts";
+import { collegeLine } from "./proCollege.ts";
 
 // EVERY PLAYER'S CARD FOR EVERY SEASON HE PLAYED. Nothing is stored: a card
 // is worked out from the season itself whenever it is shown, so it costs no
@@ -529,7 +530,7 @@ const buildCards = async (
 			born: p.born
 				? { year: p.born.year, loc: p.born.loc || undefined }
 				: undefined,
-			college: p.college && p.college !== "None" ? p.college : undefined,
+			college: [collegeLine(p)].find((c) => c !== "" && c !== "None"),
 			draft,
 			team: {
 				region: team?.region ?? "",

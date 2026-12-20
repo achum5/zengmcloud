@@ -25,6 +25,7 @@ import {
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import getOrder from "../core/draft/getOrder.ts";
 import g from "./g.ts";
+import { collegeLine } from "./proCollege.ts";
 
 // What the scouts made of a prospect going in: his ratings that year, as
 // fuzzed as they were, his potential counted for as much as his age says
@@ -51,7 +52,7 @@ const boardOf = async (season: number) => {
 				pid: q.pid,
 				name: `${q.firstName} ${q.lastName}`,
 				pos: r.pos,
-				college: q.college || undefined,
+				college: collegeLine(q) || undefined,
 				round: q.draft.round,
 				pick: q.draft.pick,
 				value: draftValue(q, season),
@@ -160,7 +161,7 @@ const draftNight = async (p: Player, season: number) => {
 		age: season - p.born.year,
 		hgt: p.hgt,
 		weight: p.weight,
-		college: p.college || undefined,
+		college: collegeLine(p) || undefined,
 		born: p.born.loc || undefined,
 		relatives: p.relatives
 			.filter((r) => r.type === "father" || r.type === "brother")
@@ -322,7 +323,7 @@ export const draftClock = async () => {
 						pid: q.pid,
 						name: `${q.firstName} ${q.lastName}`,
 						pos: r?.pos,
-						college: q.college || undefined,
+						college: collegeLine(q) || undefined,
 						rank: board.get(q.pid),
 						race: q.face ? inferRaceFromFace(q.face) : undefined,
 						likeness: await likenessOf(q, season),

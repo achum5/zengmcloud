@@ -1,7 +1,7 @@
 import { placeCollegePlayer } from "./players.ts";
 import { logPortalMove } from "./events.ts";
 import { leaveSchoolLineup } from "./lineup.ts";
-import { homeState } from "../../../common/college.ts";
+import { collegeLineName, homeState } from "../../../common/college.ts";
 import {
 	RECRUIT_WANTS,
 	type Recruit,
@@ -103,11 +103,8 @@ export const leaveCollege = async (
 	exit: "graduated" | "quit",
 	lastSeason: number,
 ) => {
-	const school = p.school
-		? await idb.cache.schools.get(p.school.sid)
-		: undefined;
 	p.school!.exit = exit;
-	p.college = school?.name ?? "";
+	p.college = collegeLineName(g.get("schoolInfoCache"), p.school!.sid) ?? "";
 	p.draft.year = lastSeason;
 	p.school!.deathYear = drawDeathYear(p.born.year, lastSeason);
 	delete p.recruit;

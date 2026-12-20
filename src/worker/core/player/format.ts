@@ -402,7 +402,7 @@ const processAttrs = (
 				output.contract = formatContractInSeason(p, season, tid);
 			}
 		} else if (attr === "college") {
-			// The school he left for the draft, by its full name (proCollege.ts).
+			// The school he left for the draft, by its name (proCollege.ts).
 			output.college =
 				(p.school ? proCollege(p)?.name : undefined) ?? p.college;
 		} else if (attr === "abbrev") {

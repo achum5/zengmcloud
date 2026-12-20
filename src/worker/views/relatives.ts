@@ -10,7 +10,7 @@ import {
 } from "../util/processPlayersHallOfFame.ts";
 import { processInputs } from "./player.ts";
 import { player } from "../core/index.ts";
-import { schoolTid } from "../../common/college.ts";
+import { collegeLineName, schoolTid } from "../../common/college.ts";
 import { collegeSchoolLink } from "../util/proCollege.ts";
 import {
 	getPlayerCollegeStats,
@@ -142,7 +142,7 @@ const withSchools = async <
 			season,
 		};
 		if (!p.college) {
-			p.college = `${s.region} ${s.name}`;
+			p.college = collegeLineName(g.get("schoolInfoCache"), s.sid) ?? s.name;
 		}
 		p.collegeSchool = { tid: schoolTid(s.sid), abbrev: s.abbrev };
 	}

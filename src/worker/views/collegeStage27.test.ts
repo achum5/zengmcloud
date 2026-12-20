@@ -203,9 +203,9 @@ const addPro = async (pid: number, sid: number, tid = 0) => {
 	return p;
 };
 
-test("proCollege: the school he left for the draft, in full", async () => {
+test("proCollege: the school he left for the draft, by its name (not its nickname)", async () => {
 	const pro = await addPro(1, 2);
-	assert.deepEqual(proCollege(pro), { name: "Region2 Name2", sid: 2 });
+	assert.deepEqual(proCollege(pro), { name: "Region2", sid: 2 });
 
 	// Still in school, or done without reaching the pros: not on the pro side.
 	const inSchool = await addPlayer(2, 1);
@@ -224,7 +224,7 @@ test("proCollege: the school he left for the draft, in full", async () => {
 
 	// The college attr everywhere pro pages show it.
 	const formatted = await player.format(pro, { attrs: ["college"] });
-	assert.strictEqual(formatted!.college, "Region2 Name2");
+	assert.strictEqual(formatted!.college, "Region2");
 	const committed = await addPlayer(4, 3, SEASON + 1);
 	committed.tid = PLAYER.UNDRAFTED;
 	committed.college = "Name3";
@@ -234,7 +234,7 @@ test("proCollege: the school he left for the draft, in full", async () => {
 	);
 });
 
-test("Colleges and Best Players From: schools in full, college players left out", async () => {
+test("Colleges and Best Players From: schools by name, college players left out", async () => {
 	// Two pros from S2 and one from S3, both schools named "Tigers" as
 	// p.college has it: two rows, not one.
 	for (const [pid, sid] of [
@@ -255,15 +255,12 @@ test("Colleges and Best Players From: schools in full, college players left out"
 	const byName = new Map<string, any>(
 		out.infos.map((info: any) => [info.name, info]),
 	);
-	assert.deepEqual([...byName.keys()].sort(), [
-		"Region2 Name2",
-		"Region3 Name3",
-	]);
-	assert.strictEqual(byName.get("Region2 Name2").numPlayers, 2);
+	assert.deepEqual([...byName.keys()].sort(), ["Region2", "Region3"]);
+	assert.strictEqual(byName.get("Region2").numPlayers, 2);
 
 	const list = await load(most, {
 		type: "college",
-		arg: "Region2 Name2",
+		arg: "Region2",
 		college: false,
 	});
 	assert.deepEqual(list.players.map((p: any) => p.pid).sort(), [1, 2]);

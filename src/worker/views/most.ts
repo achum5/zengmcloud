@@ -38,6 +38,7 @@ import {
 } from "../util/proCollege.ts";
 import {
 	atLevel,
+	collegeLineName,
 	isSchoolTid,
 	schoolTid,
 	isCollegeTid,
@@ -1322,10 +1323,10 @@ export default defineView({
 					throw new Error("College must be specified in the URL");
 				}
 
-				// With college on, a school by its full name (proCollege).
+				// With college on, a school by its College line name (proCollege).
 				const schools = g.get("collegeLevel") ? g.get("schoolInfoCache") : [];
 				const sid = schools.findIndex(
-					(s) => s !== undefined && `${s.region} ${s.name}` === arg,
+					(s, i) => s !== undefined && collegeLineName(schools, i) === arg,
 				);
 				const school = sid >= 0 ? schools[sid] : undefined;
 

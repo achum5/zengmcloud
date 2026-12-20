@@ -829,9 +829,6 @@ export const collegeSeasonEnd = async () => {
 const stayOrLeaveEnd = async () => {
 	const t0 = performance.now();
 	const season = g.get("season");
-	const schools = new Map(
-		(await idb.cache.schools.getAll()).map((s) => [s.sid, s]),
-	);
 	const players = await collegeLevelPlayers();
 	const leavers: { p: Player; senior: boolean }[] = [];
 	// Real players whose real class the league keeps, in their draft year
@@ -887,7 +884,7 @@ const stayOrLeaveEnd = async () => {
 	for (const { p } of toDraft) {
 		// (Graduates' schools check as they leave: portal.ts leaveCollege.)
 		await checkSchoolJerseyRetirement(p);
-		enterDraft(p, schools.get(p.school!.sid)?.name ?? "");
+		enterDraft(p);
 		// (Valued as the draft takes him: as of now.)
 		await player.updateValues(p);
 		await idb.cache.players.put(p);

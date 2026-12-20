@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1576,
+		n: 1577,
 		date: "2026-12-20",
 		text: "The team quick look (hover or hold a team link) now shows each player's age on phones too. To make room, PER is left off on phones; it's still there on desktop.",
+	},
+	{
+		n: 1576,
+		date: "2026-12-20",
+		text: 'Players who came up through college now show their school by name, not its nickname: "from Georgia" instead of "from Bulldogs" in draft pick alerts, the draft broadcast, player pages, Colleges, trading cards and exported draft classes. Two made-up schools in the same town keep their nicknames so you can tell them apart.',
 	},
 	{
 		n: 1575,

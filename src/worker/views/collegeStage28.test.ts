@@ -321,7 +321,7 @@ test("Relatives: a college player's row shows his school", async () => {
 	assert.strictEqual(row.bestStats.abbrev, "S2");
 	assert.strictEqual(row.bestStats.tid, schoolTid(2));
 	assert.strictEqual(row.bestStats.season, SEASON);
-	assert.strictEqual(row.college, "Region2 Name2");
+	assert.strictEqual(row.college, "Region2");
 	assert.isUndefined(row.bestStats.pts);
 });
 
@@ -422,5 +422,5 @@ test("Relatives: a declared prospect's school links its History", async () => {
 		tid: schoolTid(0),
 		abbrev: "S0",
 	});
-	assert.strictEqual(row(5).college, "Region0 Name0");
+	assert.strictEqual(row(5).college, "Region0");
 });
