@@ -6,6 +6,8 @@ import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
 import { getTeamInfoBySeason } from "./getTeamInfoBySeason.ts";
 import { notability } from "./getAutoRecap.ts";
+import { gameHeadline } from "./recapDay.ts";
+import { rngFromSeed } from "./recapText.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import {
@@ -30,6 +32,8 @@ export type RecapLeader = {
 	pts: number;
 	trb: number;
 	ast: number;
+	// Hollinger's game score, as the box score picks its best lines.
+	gs: number;
 };
 
 export type RecapCardTeam = {
@@ -64,6 +68,9 @@ export type RecapNightGame = {
 	// The man of the game: the best on the winning side, as box scores pick
 	// them.
 	mvp?: number;
+	// Its headline in the night's written recap, without the score - the
+	// Daily Schedule's story of it.
+	headline?: string;
 };
 
 // How many of each team's players the FINAL card shows.
@@ -82,7 +89,7 @@ const leadersOf = async (players: any[]): Promise<RecapLeader[]> => {
 		.sort((a, b) => b.score - a.score)
 		.slice(0, LEADERS_SHOWN);
 	const out: RecapLeader[] = [];
-	for (const { p } of ranked) {
+	for (const { p, score } of ranked) {
 		const row = await idb.merged.players.get(p.pid);
 		out.push({
 			pid: p.pid,
@@ -91,6 +98,7 @@ const leadersOf = async (players: any[]): Promise<RecapLeader[]> => {
 			...(row?.face ? { face: row.face } : {}),
 			...(row?.imgURL ? { imgURL: row.imgURL } : {}),
 			...statsOf(p),
+			gs: score,
 		});
 	}
 	return out;
@@ -235,11 +243,32 @@ export const nightlyRecap = async ({
 
 	// (The night's biggest first, as its written recap has them.)
 	const weight = new Map<number, number>();
+	// (And each game's headline, as the Daily Schedule's stories have it: see
+	// dailyScheduleHub.ts's buildFront.)
+	const headlines = new Map<number, string>();
 	try {
-		const recapGames = college
-			? (await getAutoRecapsForCollegeDay({ season, gids: [...reels.keys()] }))
-					.games
-			: await recapGamesForDay({ season, day });
+		let recapGames;
+		if (college) {
+			const got = await getAutoRecapsForCollegeDay({
+				season,
+				gids: [...reels.keys()],
+			});
+			recapGames = got.games;
+			for (const [gid, head] of Object.entries(got.heads)) {
+				headlines.set(Number(gid), head);
+			}
+		} else {
+			recapGames = await recapGamesForDay({ season, day });
+			for (const game of recapGames) {
+				if (!game.allStar) {
+					headlines.set(
+						game.gid,
+						gameHeadline(game, rngFromSeed((game.gid + 1) * 2654435761))
+							.bareDisplay,
+					);
+				}
+			}
+		}
 		for (const game of recapGames) {
 			weight.set(game.gid, notability(game));
 		}
@@ -281,6 +310,7 @@ export const nightlyRecap = async ({
 			// (A college tournament game's cards show the seasons' records.)
 			playoffs: game.playoffs === true && !college,
 			...(best ? { mvp: (best.p as any).pid } : {}),
+			...(headlines.has(gid) ? { headline: headlines.get(gid) } : {}),
 		});
 	}
 	out.sort(

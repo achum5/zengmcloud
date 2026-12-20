@@ -325,7 +325,7 @@ export const GameRecapCard = ({
 	);
 };
 
-const finalLabel = (overtimes: number) =>
+export const finalLabel = (overtimes: number) =>
 	overtimes <= 0
 		? "FINAL"
 		: overtimes === 1

@@ -1,0 +1,110 @@
+// The Nightly Recap as a story (components/NightlyRecap/RecapStory.tsx), on
+// the Season in Review's slides (season-review.scss).
+.rs-when {
+	font-size: 3rem;
+}
+.rs-logos {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.6rem;
+	max-width: 18rem;
+	margin: 1.75rem 0 1.25rem;
+	.rs-logo {
+		width: 2.5rem;
+		height: 2.5rem;
+	}
+}
+.rs-logo {
+	width: 2.6rem;
+	height: 2.6rem;
+	object-fit: contain;
+}
+
+// A game: its final, its play, each side's best line - squeezed, not cut,
+// on a short phone.
+.rs-game {
+	justify-content: center;
+	gap: 0.9rem;
+	> .sr-kicker {
+		margin-bottom: 0;
+	}
+}
+.rs-score {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+}
+.rs-team {
+	display: grid;
+	grid-template-columns: 2.6rem minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.8rem;
+}
+.rs-team-name {
+	overflow: hidden;
+	font-size: 1.1rem;
+	font-weight: 700;
+	line-height: 1.2;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	span {
+		margin-right: 0.35em;
+		font-weight: 400;
+		opacity: 0.75;
+	}
+}
+.rs-record {
+	font-size: 0.8rem;
+	opacity: 0.75;
+}
+.rs-pts {
+	font-family: "Recap Condensed", "Arial Narrow", sans-serif;
+	font-size: 2.6rem;
+	font-weight: 700;
+	line-height: 1;
+}
+.rs-lost {
+	.rs-name,
+	.rs-pts {
+		opacity: 0.6;
+	}
+}
+.rs-headline {
+	font-size: 1.15rem;
+	font-weight: 700;
+	line-height: 1.25;
+}
+.rs-play {
+	cursor: auto;
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow: hidden;
+	border-radius: 10px;
+}
+.rs-leaders {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+}
+.rs-name {
+	min-width: 0;
+}
+
+// The way in, on the recap's poster: flat, as its cards are.
+.rs-open {
+	position: absolute;
+	right: 3cqw;
+	bottom: 4cqw;
+	z-index: 1;
+	padding: 0.25em 0.8em;
+	border: 0;
+	border-radius: 2px;
+	background: #fff;
+	color: #13297a;
+	font-family: "Recap Condensed", "Arial Narrow", sans-serif;
+	font-size: clamp(13px, 1.9cqw, 20px);
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}

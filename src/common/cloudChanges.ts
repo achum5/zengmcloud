@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1571,
+		date: "2026-12-20",
+		text: "The Nightly Recap has a Story button: the night's games as slides you tap through, like the Season in Review. Each game gets a slide with its final score, its headline, its play of the game in 3D, and each team's best player, then the night's top performers.",
+	},
+	{
 		n: 1570,
 		date: "2026-12-20",
 		text: "Season in Review (the button on Season Summary) tells a lot more of the year: the champions' run round by round, the title game's biggest play in 3D, who finished behind each award winner in the voting, the best and worst records and who rose or fell since last season, the playoffs' sweeps, upsets and series that went the distance, six stat leaders, the best single games, the longest winning and losing streaks, the biggest win and the highest-scoring game, the top rookies, the breakouts, the biggest trades and signings, the injuries that cost the most, a countdown of the plays of the year in 3D, and the Hall of Fame class. Each season now keeps its best plays for this, starting with this past week's games.",

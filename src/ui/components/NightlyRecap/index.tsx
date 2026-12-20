@@ -1,6 +1,7 @@
 import {
 	type ReactNode,
 	Suspense,
+	useCallback,
 	useEffect,
 	useMemo,
 	useRef,
@@ -8,23 +9,17 @@ import {
 } from "react";
 import {
 	DEFAULT_RECAP_LENGTH,
-	pickRecapPlays,
 	playsPerGame,
 	RECAP_LENGTHS,
 	type RecapLength,
 } from "../../../common/recapLength.ts";
-import {
-	subReel,
-	type RecapPlay,
-	type RecapReel,
-} from "../../../common/recapReel.ts";
+import type { RecapPlay, RecapReel } from "../../../common/recapReel.ts";
 import type { RecapPick } from "../../views/LiveGame/court3d/recapPlays.ts";
 import { useLocal } from "../../util/local.ts";
 import type {
 	RecapNight,
 	RecapNightGame,
 } from "../../../worker/util/nightlyRecap.ts";
-import { isLine } from "../../util/filterPlayerHighlights.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import {
 	ClipCourt,
@@ -32,6 +27,14 @@ import {
 	warmClipCourt,
 } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
 import { toWorker } from "../../util/toWorker.ts";
+import {
+	clipOf,
+	loadFeed,
+	pickedOf,
+	spanOf,
+	type Feed,
+	type Feeds,
+} from "./feeds.ts";
 import { logLine } from "../../views/LiveGame/court3d/runLog.ts";
 import { helpers } from "../../util/helpers.ts";
 import { NARROW_W } from "../pictureControls.tsx";
@@ -47,6 +50,7 @@ import {
 	Stinger,
 	STINGER_MS,
 } from "./RecapCards.tsx";
+import RecapStory from "./RecapStory.tsx";
 
 // THE NIGHTLY RECAP: a night's games, the biggest first, each its GAME RECAP
 // card, its plays on the 3D court under its own score bug, and its FINAL
@@ -65,19 +69,6 @@ const readLength = (): RecapLength => {
 		? (raw as RecapLength)
 		: DEFAULT_RECAP_LENGTH;
 };
-
-type Feed = {
-	events: any[];
-	initialBoxScore: any;
-	plays: RecapPlay[];
-	// The whole game, slim (see common/recapGame.ts) - a game saved before
-	// kept only its reel.
-	game?: any[];
-};
-
-// The plays picked for a game at a length (see pickRecapPlays).
-const pickedOf = (feed: Feed, length: RecapLength, mvp: number | undefined) =>
-	pickRecapPlays(feed.plays, playsPerGame(length), mvp);
 
 // EACH PLAY STAGED FROM ITS OWN POSSESSION (see common/recapReel.ts's
 // clipLines), not as it happened in the whole game (Alex 2026-12-07). Shown
@@ -109,47 +100,18 @@ const picksOf = (
 	}
 	return out.sort((a, b) => a.from - b.from);
 };
-// The plays picked, cut out of the game's reel: each from the lines of its
-// own possession that lead into it (see common/recapReel.ts).
-const clipOf = (feed: Feed, picked: readonly RecapPlay[]): RecapReel => {
-	const ids = new Set(picked.map((p) => p.i));
-	return subReel({ events: feed.events, plays: feed.plays }, (p) =>
-		ids.has(p.i),
-	);
-};
 // (From the first's first line to one past the last's last.)
 const picksSpan = (picks: readonly RecapPick[]): [number, number] => [
 	picks[0]!.from,
 	Math.max(...picks.map((p) => p.to)),
 ];
 
-// The night's games' plays, each fetched once, and fetched ahead.
-type Feeds = Map<number, Promise<Feed | null>>;
-const loadFeed = (feeds: Feeds, gid: number) => {
-	let had = feeds.get(gid);
-	if (!had) {
-		had = (async () => {
-			try {
-				const got: any = await toWorker("main", "getRecapFeed", {
-					gid,
-					whole: EXACT_CLIPS,
-				});
-				return got && got.plays?.length > 0 ? (got as Feed) : null;
-			} catch (error) {
-				console.error(error);
-				return null;
-			}
-		})();
-		feeds.set(gid, had);
-	}
-	return had;
-};
 // undefined: on its way. null: none to play.
 const useFeed = (feeds: Feeds, gid: number): Feed | null | undefined => {
 	const [got, setGot] = useState<{ gid: number; feed: Feed | null }>();
 	useEffect(() => {
 		let live = true;
-		void loadFeed(feeds, gid).then((feed) => {
+		void loadFeed(feeds, gid, EXACT_CLIPS).then((feed) => {
 			if (live) {
 				setGot({ gid, feed });
 			}
@@ -159,22 +121,6 @@ const useFeed = (feeds: Feeds, gid: number): Feed | null | undefined => {
 		};
 	}, [feeds, gid]);
 	return got?.gid === gid ? got.feed : undefined;
-};
-
-// From just before a reel's first play - the game up to there applied at
-// once, not staged a period at a time - to its last play's last line, no
-// period's end or the game's staged after it.
-export const spanOf = (
-	clip: RecapReel | null | undefined,
-): [number, number] => {
-	if (!clip || clip.plays.length === 0) {
-		return [0, 0];
-	}
-	let from = clip.plays[0]!.from - 1;
-	while (from >= 0 && !isLine(clip.events[from])) {
-		from -= 1;
-	}
-	return [from + 1, Math.max(...clip.plays.map((p) => p.to))];
 };
 
 // A timer that holds while paused, picking up where it was.
@@ -587,7 +533,7 @@ const NightlyRecap = ({
 		let live = true;
 		void (async () => {
 			for (const [k, next] of ahead.entries()) {
-				const feed = await loadFeed(feeds, next.gid);
+				const feed = await loadFeed(feeds, next.gid, EXACT_CLIPS);
 				if (!live) {
 					return;
 				}
@@ -663,6 +609,9 @@ const NightlyRecap = ({
 	// (Held, as well as paused - but not full size, where nothing else is
 	// on the screen.)
 	const [big, setBig] = useState(false);
+	// The night as a story (RecapStory.tsx), over the page.
+	const [story, setStory] = useState(false);
+	const closeStory = useCallback(() => setStory(false), []);
 	const stopped = paused || (hold && !big);
 	useHold(segment?.kind === "open", OPEN_MS, stopped, () => go(1));
 
@@ -763,70 +712,93 @@ const NightlyRecap = ({
 	);
 
 	return (
-		<CourtFrame
-			fullSize
-			paused={paused || at === undefined}
-			openOnTap={headline && at !== undefined}
-			onBig={setBig}
-			controls={controls}
-			court={
-				<div ref={wrapRef} className="position-relative">
-					{games.map((k) => {
-						const s = segments[k];
-						return s?.kind === "game" ? (
-							<RecapGame
-								key={`${k}|${length}|${take}`}
-								game={s.game}
-								length={length}
-								{...playing}
-								active={k === at}
-								onFinal={() => setFinalAt(k)}
-							/>
-						) : null;
-					})}
-					{segment?.kind === "open" ? (
-						<Frame narrow={narrow}>
-							<RecapPoster key={take} when={night.when} narrow={narrow} open />
-						</Frame>
-					) : segment?.kind === "game" ? null : (
-						<Frame narrow={narrow}>
-							<RecapPoster when={night.when} narrow={narrow}>
-								<button
-									type="button"
-									aria-label="Play the recap"
-									title="Play"
-									onClick={() => go(0)}
-									style={{
-										position: "absolute",
-										inset: 0,
-										background: "transparent",
-										border: "none",
-										cursor: "pointer",
-									}}
-								>
-									<svg
-										aria-hidden
-										viewBox="0 0 48 48"
+		<>
+			{story ? (
+				<RecapStory
+					season={season}
+					day={day}
+					college={college}
+					onClose={closeStory}
+				/>
+			) : null}
+			<CourtFrame
+				fullSize
+				paused={paused || at === undefined}
+				openOnTap={headline && at !== undefined}
+				onBig={setBig}
+				controls={controls}
+				court={
+					<div ref={wrapRef} className="position-relative">
+						{games.map((k) => {
+							const s = segments[k];
+							return s?.kind === "game" ? (
+								<RecapGame
+									key={`${k}|${length}|${take}`}
+									game={s.game}
+									length={length}
+									{...playing}
+									active={k === at}
+									onFinal={() => setFinalAt(k)}
+								/>
+							) : null;
+						})}
+						{segment?.kind === "open" ? (
+							<Frame narrow={narrow}>
+								<RecapPoster
+									key={take}
+									when={night.when}
+									narrow={narrow}
+									open
+								/>
+							</Frame>
+						) : segment?.kind === "game" ? null : (
+							<Frame narrow={narrow}>
+								<RecapPoster when={night.when} narrow={narrow}>
+									<button
+										type="button"
+										aria-label="Play the recap"
+										title="Play"
+										onClick={() => go(0)}
 										style={{
 											position: "absolute",
-											left: "50%",
-											top: `${(posterTitleTop(narrow) + (narrow ? 0.3 : 0.32)) * 100}%`,
-											transform: "translate(-50%, -50%)",
-											width: "clamp(44px, 8cqw, 76px)",
-											height: "clamp(44px, 8cqw, 76px)",
-											filter: "drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35))",
+											inset: 0,
+											background: "transparent",
+											border: "none",
+											cursor: "pointer",
 										}}
 									>
-										<circle cx="24" cy="24" r="24" fill="#fff" />
-										<path d="M 19 15 L 34 24 L 19 33 Z" fill="#13297a" />
-									</svg>
-								</button>
-							</RecapPoster>
-						</Frame>
-					)}
-				</div>
-			}
-		/>
+										<svg
+											aria-hidden
+											viewBox="0 0 48 48"
+											style={{
+												position: "absolute",
+												left: "50%",
+												top: `${(posterTitleTop(narrow) + (narrow ? 0.3 : 0.32)) * 100}%`,
+												transform: "translate(-50%, -50%)",
+												width: "clamp(44px, 8cqw, 76px)",
+												height: "clamp(44px, 8cqw, 76px)",
+												filter: "drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35))",
+											}}
+										>
+											<circle cx="24" cy="24" r="24" fill="#fff" />
+											<path d="M 19 15 L 34 24 L 19 33 Z" fill="#13297a" />
+										</svg>
+									</button>
+									<button
+										type="button"
+										className="rs-open"
+										title="Watch as a story"
+										onClick={() => setStory(true)}
+									>
+										Story
+									</button>
+								</RecapPoster>
+							</Frame>
+						)}
+					</div>
+				}
+			/>
+		</>
 	);
 };
 

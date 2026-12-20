@@ -16,7 +16,7 @@ import type {
 import { subReel } from "../../../common/recapReel.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { PlayClip } from "../../views/LiveGame/gamecast/HighlightClip.tsx";
-import { spanOf } from "../NightlyRecap/index.tsx";
+import { spanOf } from "../NightlyRecap/feeds.ts";
 import { Modal } from "../Modal.tsx";
 import { PictureSpace } from "../pictureControls.tsx";
 import { PlaceSpark } from "./HubCharts.tsx";
