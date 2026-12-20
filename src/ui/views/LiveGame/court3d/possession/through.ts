@@ -482,7 +482,7 @@ export const carryThrough = (
 	// Equal speeds can still exceed the turn budget when the receiver
 	// cuts across his approach. Use the same limit as a live drive.
 	const turnLimit = driveTurnLimit(alignment);
-	const reconcile = caught && m.v1 && n?.anim === "dribble" && n.v0 &&
+	const reconcile = caught && m.v1 && n?.anim === "dribble" && n.v0 !== 0 &&
 		!reversal && n.t0 >= tc && (n.t0 > tc || m.v1 !== n.v0 || m.v1 > turnLimit) &&
 		n.t0 <= stand && n.t0 - tc <= ON_WITHIN &&
 		len(n) >= RUN_LEAST && m.to.x === n.from.x && m.to.y === n.from.y;

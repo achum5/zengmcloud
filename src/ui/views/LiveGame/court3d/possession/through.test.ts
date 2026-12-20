@@ -3265,6 +3265,32 @@ test("a catch into a reversing drive brakes before the first dribble", () => {
 	}
 });
 
+test("running catches fill an unset drive entry but honor an explicit plant", () => {
+	for (const delay of [0, 250]) {
+		for (const entry of [undefined, 0]) {
+			const approach = { ...run(0, 1000, 38, 32), v1: 5.6 };
+			const attack: Move = {
+				...run(1000 + delay, 2400, 32, 22), anim: "dribble", v0: entry, v1: 4.8,
+			};
+			const drive = track([
+				approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack,
+			], [act(800, 1000, "catch")]);
+			assert.strictEqual(carryThrough(drive, 1000, undefined, true), entry === undefined);
+			if (entry === undefined) {
+				assert.strictEqual(approach.t1, attack.t0);
+				assert.strictEqual(attack.v0, approach.v1);
+				assert.isTrue(approach.v1 > 0 && approach.v1 <= 5.6);
+				assert.strictEqual(drive.moves.length, 2);
+			} else {
+				assert.strictEqual(attack.v0, 0);
+				assert.strictEqual(approach.t1, 1000);
+			}
+			assert.strictEqual(attack.t1, 2400);
+			assert.strictEqual(attack.v1, 4.8);
+		}
+	}
+});
+
 test("equal catch speeds still respect the drive turn limit on either side", () => {
 	for (const side of [-1, 1]) {
 		const approach = {
