@@ -91,9 +91,21 @@ export const FAN_SOFT = 0.75;
 // plainly (see detail.ts - a clip's, a phone's that needs the room), and -
 // to set the two side by side - localStorage court3dFans "painted", looked
 // at once a second.
+// A step that draws the crowd plainly MAKES none of these: nothing of them
+// fetched, put together or painted. What is made of them already - on the
+// card, the step above's - is drawn at it all the same (each holder asks
+// paintedFansForced for that): a step down for a phone short of memory
+// lets go, it makes nothing. Painting the crowd there instead made it all
+// again beside what was on the card - the stands' painted people (12 MB on
+// the page and as much on the card), the people courtside (five pictures),
+// the table's - and a step down for memory took some 50 MB more than the
+// step it left (WebKit at an iPhone's size, 2026-12-20; Alex's iPhone 16
+// Pro Max, build 1198: the 2D canvases 33 -> 45 MB at each step down, and
+// the browser short again and again after).
 let paintedSeen = -Infinity;
 let painted = false;
-export const paintedFansAsked = () => {
+// (Painted by the switch, whatever is made.)
+export const paintedFansForced = () => {
 	const now = performance.now();
 	if (now - paintedSeen > 1000) {
 		paintedSeen = now;
@@ -103,8 +115,10 @@ export const paintedFansAsked = () => {
 			painted = false;
 		}
 	}
-	return painted || !detailNow().crowd;
+	return painted;
 };
+// (None of them to be made now.)
+export const paintedFansAsked = () => paintedFansForced() || !detailNow().crowd;
 
 export type FanSheet = {
 	readonly size: readonly [number, number];
@@ -256,28 +270,35 @@ export function* sheetPixelSteps(
 		usedNow(name);
 		return sheetImgs.get(name) === imgs && sheetLoaded(imgs, sheet);
 	};
-	const layers: Uint8ClampedArray[] = [];
-	for (const img of imgs) {
-		if (!still()) {
-			return undefined;
-		}
-		g.clearRect(0, 0, w, h);
-		g.drawImage(img.pic!, 0, 0);
-		yield;
-		const layer = new Uint8ClampedArray(w * h * 4);
-		for (let y = 0; y < h; y += SHEET_BAND) {
-			layer.set(
-				g.getImageData(0, y, w, Math.min(SHEET_BAND, h - y)).data,
-				y * w * 4,
-			);
+	// (Its canvas let go of once it is done with, however it ends: read,
+	// its pictures let go of meanwhile - read by the other that asked for
+	// them - or itself let go of part way (see slices.ts). Left to be
+	// collected, a canvas of 2048 x 1125 was still held a minute on.)
+	try {
+		const layers: Uint8ClampedArray[] = [];
+		for (const img of imgs) {
+			if (!still()) {
+				return undefined;
+			}
+			g.clearRect(0, 0, w, h);
+			g.drawImage(img.pic!, 0, 0);
 			yield;
+			const layer = new Uint8ClampedArray(w * h * 4);
+			for (let y = 0; y < h; y += SHEET_BAND) {
+				layer.set(
+					g.getImageData(0, y, w, Math.min(SHEET_BAND, h - y)).data,
+					y * w * 4,
+				);
+				yield;
+			}
+			layers.push(layer);
 		}
-		layers.push(layer);
+		readBy(name, by);
+		return { w, layers };
+	} finally {
+		c.width = 0;
+		c.height = 0;
 	}
-	c.width = 0;
-	c.height = 0;
-	readBy(name, by);
-	return { w, layers };
 }
 
 const toLinear = (hex: string): [number, number, number] => {

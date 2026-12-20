@@ -346,6 +346,32 @@ describe("3D: step of detail", () => {
 		});
 	});
 
+	test("a game's court gone: back at the step a game begins on, before the next game's is made", () => {
+		detailTest.phone(true);
+		const done = detailFromBottom();
+		climb(performance.now(), 3);
+		assert.strictEqual(detailAt().at, 3);
+		assert.isTrue(detailNow().crowd);
+		done();
+		// (The next game's building, its people courtside, its pregame show
+		// made for the lean step - nothing of the Blender crowd asked for.)
+		assert.strictEqual(detailAt().at, 0);
+		assert.isFalse(detailNow().crowd);
+		// (Two courts up, one gone: the other's step as it was.)
+		const a = detailFromBottom();
+		const b = detailFromBottom();
+		climb(performance.now(), 2);
+		a();
+		assert.strictEqual(detailAt().at, 2);
+		b();
+		assert.strictEqual(detailAt().at, 0);
+		// (A computer's: its top, as every game of it begins.)
+		detailTest.phone(false);
+		const c = detailFromBottom();
+		c();
+		assert.strictEqual(detailAt().at, detailAt().of - 1);
+	});
+
 	test("short of memory with a game built beside the page, or no game up: the game's top as it was", () => {
 		detailTest.phone(true);
 		// (No game up: a picture of a team, say.)

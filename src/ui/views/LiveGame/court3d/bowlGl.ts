@@ -36,7 +36,11 @@ import {
 	shareAt,
 	takenAt,
 } from "./bowlFans.ts";
-import { FAN_SOFT, paintedFansAsked } from "./fanPictures.ts";
+import {
+	FAN_SOFT,
+	paintedFansAsked,
+	paintedFansForced,
+} from "./fanPictures.ts";
 import { benchStep } from "./gpu/bench.ts";
 import { COURT_W } from "./geometry.ts";
 import { BANNER_GUTTER, BANNER_SWATCH, type BannerSheet } from "./arena.ts";
@@ -2166,12 +2170,16 @@ const paint = (
 	// (The fans as the people rendered in Blender: put together first, if
 	// they are not yet - painted till they are. Painted, too, under a test
 	// of the card: see gpu/bench.ts.)
+	// (Put together already for this crowd: drawn at any step - see
+	// fanPictures.ts paintedFansForced.)
+	const pool = look.crowd.pool;
+	const bakedAlready = !!c.baked && c.bakedFor === pool;
 	const bake =
-		!!look.crowd.pool.palette &&
-		!paintedFansAsked() &&
+		!!pool.palette &&
+		!(bakedAlready ? paintedFansForced() : paintedFansAsked()) &&
 		benchStep()?.cut !== "fans" &&
 		c.people();
-	const baked = bake ? bakedOf(c, look.crowd.pool) : undefined;
+	const baked = bake ? bakedOf(c, pool) : undefined;
 	// (In true perspective, even for the upright main camera: the floor is
 	// the same either way, and the stands behind the baskets, upright, stood
 	// in each other's way - see bowlMatrix.)

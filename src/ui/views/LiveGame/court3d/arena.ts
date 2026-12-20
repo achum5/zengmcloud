@@ -31,6 +31,7 @@ import {
 	fanModelOf,
 	fanPicture,
 	paintedFansAsked,
+	paintedFansForced,
 	sheetAsked,
 	sheetIn,
 	sheetPixelSteps,
@@ -2322,12 +2323,14 @@ export const courtsideFor = (
 		return !sheetIn("courtside", COURTSIDE_SHEET);
 	};
 	// (Rendered, once they are - their pictures let go of after: see
-	// fanPictures.ts.)
+	// fanPictures.ts. Rendered already: drawn at any step, the painted not
+	// made in their place - see fanPictures.ts paintedFansForced.)
 	const wanted = (bare: boolean) => {
 		const i = bare ? 1 : 0;
-		return paintedFansAsked() || (coming() && rendered[i]!.made() === undefined)
-			? painted[i]!
-			: rendered[i]!;
+		if (rendered[i]!.made() !== undefined && !paintedFansForced()) {
+			return rendered[i]!;
+		}
+		return paintedFansAsked() || coming() ? painted[i]! : rendered[i]!;
 	};
 	const key = `${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}|${at.length}|${nearN}`;
 	let before =

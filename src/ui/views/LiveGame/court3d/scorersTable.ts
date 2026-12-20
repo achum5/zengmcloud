@@ -8,6 +8,7 @@ import {
 	fanModelOf,
 	fanPicture,
 	paintedFansAsked,
+	paintedFansForced,
 	sheetAsked,
 	sheetPixels,
 } from "./fanPictures.ts";
@@ -86,6 +87,8 @@ export type ScorersTable = {
 	// their pictures are in: their atlas, each cell this big (feet) and so
 	// many px to the foot.
 	real: () => TablePics | undefined;
+	// (What real() has made, if it has: not making it.)
+	realMade: () => TablePics | undefined;
 	people: { at: Pt3; cell: number; back: boolean }[];
 	items: Item[];
 	curtain: PicCanvas;
@@ -396,6 +399,7 @@ export const scorersTableFor = (
 		atlas,
 		cols,
 		real: () => (real ??= paintReal()),
+		realMade: () => real,
 		people,
 		items,
 		curtain,
@@ -469,7 +473,11 @@ const drawPeople = (
 	t: ScorersTable,
 	back: boolean,
 ) => {
-	const pics = (!paintedFansAsked() && t.real()) || {
+	// (Rendered already: drawn at any step - see fanPictures.ts
+	// paintedFansForced.)
+	const pics = (paintedFansForced()
+		? undefined
+		: (t.realMade() ?? (!paintedFansAsked() ? t.real() : undefined))) || {
 		atlas: t.atlas,
 		w: CELL_W,
 		h: CELL_H,

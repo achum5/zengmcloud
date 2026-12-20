@@ -94,4 +94,40 @@ describe("sliced", () => {
 		await turns(1);
 		expect(log.begun).toBe(2);
 	});
+
+	test("let go of part way: ended there and then, what it holds let go of in its own finally", async () => {
+		let held = false;
+		let letGo = 0;
+		const make = function* () {
+			held = true;
+			try {
+				for (let i = 0; i < 1000; i++) {
+					const until = performance.now() + 1;
+					while (performance.now() < until) {
+						// (Busy, as painting is.)
+					}
+					yield;
+				}
+				return "done";
+			} finally {
+				held = false;
+				letGo += 1;
+			}
+		};
+		const s = sliced(make);
+		// (Begun once any painting asked before it is done or let go of.)
+		for (let i = 0; i < 200 && !held; i++) {
+			s.ask();
+			await new Promise((resolve) => setTimeout(resolve, 10));
+		}
+		expect(held).toBe(true);
+		// (Not asked for again in more than the half second it waits: let go
+		// of at the next turn - another painting's, here.)
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		sliced(steps(1, 0).make).ask();
+		await turns(2);
+		expect(held).toBe(false);
+		expect(letGo).toBe(1);
+		expect(s.made()).toBeUndefined();
+	});
 });

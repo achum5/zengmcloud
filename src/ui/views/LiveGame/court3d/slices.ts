@@ -7,7 +7,9 @@
 // betweenFrames.ts); one painting at a time, in the order asked for.
 // One not asked for lately is let go of, all it had made with it (it may
 // never be wanted again: what was wanted instead came first), and begun
-// again if it is.
+// again if it is - ended there and then, so what it holds till it is done
+// is let go of in its own `finally` (a sheet's reading canvas, 9 MB: see
+// fanPictures.ts sheetPixelSteps).
 
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 
@@ -97,7 +99,11 @@ export const sliced = <T>(
 			return false;
 		},
 		drop: () => {
+			// (Its own let go of what it holds - see its `finally` - now, not
+			// when it is collected.)
+			const was = steps;
 			steps = undefined;
+			was?.return(undefined as never);
 			g.waiting = false;
 			run += 1;
 			out();

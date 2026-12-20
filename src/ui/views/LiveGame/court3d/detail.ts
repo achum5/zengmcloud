@@ -387,6 +387,15 @@ const roomNow = (now: number) => {
 // its staging, is when a phone is shortest of memory - with all it may
 // climb to to be proven again in it (see above). What this gives back: the
 // game's court gone.
+// AND ONCE IT IS GONE, BACK AT THE STEP A GAME BEGINS ON: what is made for
+// the next game before its first frame - its building, the people on the
+// floor and at the table, its pregame show - made for the step it begins
+// at, not the one the game before climbed to. Left at the step it was at,
+// a game after one that had climbed asked for the courtside crowd's
+// pictures as its arena went up (three of 2048 x 1125, 28 MB of the page)
+// and held them through its plain start, never read (Alex's iPhone 16 Pro
+// Max, build 1198: pictures 28-30 MB through the first 25 s of every game
+// after a climbed one, 1-4 MB after the others).
 export const detailFromBottom = (): (() => void) => {
 	const l = ladderHere();
 	const now = performance.now();
@@ -396,6 +405,10 @@ export const detailFromBottom = (): (() => void) => {
 		if (!gone) {
 			gone = true;
 			gamesUp -= 1;
+			const at = begunAt(l);
+			if (gamesUp === 0 && !clipNow(l) && l.at !== at) {
+				moveTo(l, at, performance.now(), "its game gone");
+			}
 		}
 	};
 	l.changedAt = now;
