@@ -6,7 +6,6 @@ import {
 	detailCardReading,
 	detailCardSlow,
 	detailFrame,
-	detailPageGone,
 	detailFromBottom,
 	detailNow,
 	detailTest,
@@ -35,48 +34,52 @@ describe("3D: step of detail", () => {
 		detailTest.reset();
 	});
 
-	test("a phone begins coarse; a step up only quiet, calm, nothing staged", () => {
+	test("a phone begins lean; a step up only quiet, calm, nothing staged", () => {
 		detailTest.phone(true);
 		const t0 = performance.now();
+		assert.strictEqual(detailAt().at, 0);
+		assert.deepEqual(detailNow(), PHONE_STEPS[0]);
+		// (Calm long enough at the lean step: the step above it.)
+		assert.isTrue(detailFrame(t0 + CALM_MS + 1000, true));
 		assert.strictEqual(detailAt().at, 1);
-		assert.deepEqual(detailNow(), PHONE_STEPS[1]);
 		// (Too soon.)
-		assert.isFalse(detailFrame(t0 + 1000, true));
+		assert.isFalse(detailFrame(t0 + CALM_MS + 2000, true));
 		// (Calm long enough, but the ball live.)
-		assert.isFalse(detailFrame(t0 + CALM_MS + 1000, false));
+		assert.isFalse(detailFrame(t0 + 2 * CALM_MS + 1000, false));
 		// (A game's builder up - and down only a moment ago.)
 		// - the lean step at once, its pictures sent again.)
 		const builder = {};
 		workerUp(builder, "builder");
-		assert.isTrue(detailFrame(t0 + CALM_MS + 1000, true));
+		assert.isTrue(detailFrame(t0 + 2 * CALM_MS + 1000, true));
 		assert.strictEqual(detailAt().at, 0);
 		assert.isFalse(detailNow().deepHeads);
 		workerDown(builder);
-		assert.isFalse(detailFrame(t0 + CALM_MS + 2000, true));
+		assert.isFalse(detailFrame(t0 + 2 * CALM_MS + 2000, true));
 		// (Whatever another test's staging left waiting meanwhile, not this.)
 		buildsWaitingClear();
 		// Quiet, calm, nothing built a while: out of the lean step.
-		assert.isTrue(detailFrame(t0 + 2 * CALM_MS + 1000, true));
+		assert.isTrue(detailFrame(t0 + 3 * CALM_MS + 1000, true));
 		assert.strictEqual(detailAt().at, 1);
 		assert.isTrue(detailNow().deepHeads);
 		// Quiet, calm, nothing staged a while: up a step - its pictures sent
 		// again.
-		assert.isTrue(detailFrame(t0 + 3 * CALM_MS + 2000, true));
+		assert.isTrue(detailFrame(t0 + 4 * CALM_MS + 2000, true));
 		assert.strictEqual(detailAt().at, 2);
 		// (And not again till it has been calm a while at it.)
-		assert.isFalse(detailFrame(t0 + 3 * CALM_MS + 3000, true));
-		assert.isTrue(detailFrame(t0 + 4 * CALM_MS + 3000, true));
+		assert.isFalse(detailFrame(t0 + 4 * CALM_MS + 3000, true));
+		assert.isTrue(detailFrame(t0 + 5 * CALM_MS + 3000, true));
 		assert.strictEqual(detailAt().at, 3);
 		// The top: a phone as it was.
 		assert.strictEqual(detailNow().frame, 0.8e6);
-		assert.isFalse(detailFrame(t0 + 6 * CALM_MS, true));
+		assert.isFalse(detailFrame(t0 + 7 * CALM_MS, true));
 	});
 
 	test("a game waiting to be built: the lean step, out once it is built", () => {
 		detailTest.phone(true);
 		const t0 = performance.now();
 		const done = buildWaits();
-		assert.isTrue(detailFrame(t0 + 1000, false));
+		// (Lean from the first: nothing to send again.)
+		assert.isFalse(detailFrame(t0 + 1000, false));
 		assert.isFalse(detailNow().deepHeads);
 		assert.strictEqual(detailNow().lettering, 0);
 		done();
@@ -88,8 +91,7 @@ describe("3D: step of detail", () => {
 	test("short of memory: a step down at once, none up for a while", () => {
 		detailTest.phone(true);
 		const t0 = performance.now();
-		detailFrame(t0 + CALM_MS + 1000, true);
-		detailFrame(t0 + 2 * CALM_MS + 2000, true);
+		climb(t0, 3);
 		assert.strictEqual(detailAt().at, 3);
 		for (let at = 0; at < 1000; at += 150) {
 			memoryTest.full(at);
@@ -135,12 +137,13 @@ describe("3D: step of detail", () => {
 			detailFrame(t0, true);
 			assert.isFalse(detailFrame(t0 + 10 * CALM_MS, true));
 			assert.strictEqual(detailAt().at, 0);
-			// Gone: the next game begins where a game begins.
+			// Gone: the next game begins where a game begins - a phone's at
+			// its lean step, a computer's at its top.
 			done();
 			done();
 			detailFromBottom();
-			assert.strictEqual(detailAt().at, 1);
-			assert.isFalse(leanNow());
+			assert.strictEqual(detailAt().at, phone ? 0 : 1);
+			assert.strictEqual(leanNow(), phone);
 			detailTest.reset();
 		}
 	});
@@ -171,11 +174,11 @@ describe("3D: step of detail", () => {
 			mips: true,
 		});
 		sendPicture(gl, court, pic, () => calls.push("court"), { plain: true });
-		assert.deepEqual(sent, [640]);
+		assert.deepEqual(sent, [512]);
 		calls.length = 0;
 		assert.isTrue(detailFrame(t0 + CALM_MS + 1000, true));
 		assert.strictEqual(picturesAgain(), 1);
-		assert.deepEqual(sent, [640, 896]);
+		assert.deepEqual(sent, [512, 640]);
 		// (Onto its own texture, its smaller copies made again, and the card
 		// left bound as it was - the court, at the top step from the first,
 		// not sent again.)
@@ -192,12 +195,11 @@ describe("3D: step of detail", () => {
 		storing((kept) => {
 			detailTest.phone(true);
 			const t0 = performance.now();
-			detailFrame(t0 + CALM_MS + 1000, true);
-			detailFrame(t0 + 2 * CALM_MS + 2000, true);
+			climb(t0, 3);
 			assert.strictEqual(detailAt().at, 3);
 			// (Alex's iPhone 16 Pro Max at the top step, 2026-12-19: the card
 			// 18.5 ms a frame at 0.61 million pixels, fewer no faster.)
-			const t1 = t0 + 3 * CALM_MS;
+			const t1 = t0 + 4 * CALM_MS;
 			detailCardSlow(t1, 18.5, 0.61e6);
 			assert.strictEqual(detailAt().at, 2);
 			// (Its pictures sent again at the next frame, quiet or not.)
@@ -213,23 +215,23 @@ describe("3D: step of detail", () => {
 			detailCardSlow(t1 + 11_000, 16, 0.61e6);
 			assert.strictEqual(detailAt().at, 2);
 			detailCardReading(t1 + 15_000, 15.5, 0.61e6);
-			// Faster for it: kept - no higher, now or the next game here.
-			assert.strictEqual(JSON.parse(kept.get(detailTest.cardKey)!).top, 2);
+			// Faster for it: no higher this game - and nothing kept on the
+			// device for the next.
 			assert.isFalse(detailFrame(t1 + 10 * CALM_MS, true));
 			assert.strictEqual(detailAt().at, 2);
-			detailTest.reset();
-			detailTest.phone(true);
-			const t2 = performance.now();
-			detailFrame(t2 + CALM_MS + 1000, true);
-			detailFrame(t2 + 2 * CALM_MS + 2000, true);
-			detailFrame(t2 + 3 * CALM_MS + 3000, true);
-			assert.strictEqual(detailAt().at, 2);
+			assert.strictEqual(kept.size, 0);
 			// Still slow on what it draws there: a step further down, on trial.
-			detailCardSlow(t2 + 4 * CALM_MS, 16.9, 0.42e6);
+			detailCardSlow(t1 + 11 * CALM_MS, 16.9, 0.42e6);
 			assert.strictEqual(detailAt().at, 1);
-			// Never below where a game begins (the lean step is for memory).
-			detailCardSlow(t2 + 5 * CALM_MS, 16.9, 0.42e6);
+			// Never below the step above the lean one (the lean step is for
+			// memory).
+			detailCardSlow(t1 + 12 * CALM_MS, 16.9, 0.42e6);
 			assert.strictEqual(detailAt().at, 1);
+			// The next game: from the lean step, all of it proven again.
+			detailFromBottom();
+			assert.strictEqual(detailAt().at, 0);
+			climb(performance.now(), 3);
+			assert.strictEqual(detailAt().at, 3);
 		});
 	});
 
@@ -237,17 +239,16 @@ describe("3D: step of detail", () => {
 		storing((kept) => {
 			detailTest.phone(true);
 			const t0 = performance.now();
-			detailFrame(t0 + CALM_MS + 1000, true);
-			detailFrame(t0 + 2 * CALM_MS + 2000, true);
+			climb(t0, 3);
 			assert.strictEqual(detailAt().at, 3);
-			const t1 = t0 + 3 * CALM_MS;
+			const t1 = t0 + 4 * CALM_MS;
 			detailCardSlow(t1, 18.5, 0.61e6);
 			assert.strictEqual(detailAt().at, 2);
 			assert.isTrue(detailFrame(t1 + 100, false));
 			for (const at of [5000, 10_000, 15_000]) {
 				detailCardReading(t1 + at, 18.2, 0.61e6);
 			}
-			assert.isUndefined(kept.get(detailTest.cardKey));
+			assert.strictEqual(kept.size, 0);
 			// (Back up as any step is taken: quiet, calm.)
 			assert.isFalse(detailFrame(t1 + CALM_MS + 1000, false));
 			assert.isTrue(detailFrame(t1 + CALM_MS + 1000, true));
@@ -258,8 +259,7 @@ describe("3D: step of detail", () => {
 			// ...but the next game, judged again.
 			detailFromBottom();
 			const t2 = performance.now();
-			detailFrame(t2 + CALM_MS + 1000, true);
-			detailFrame(t2 + 2 * CALM_MS + 2000, true);
+			climb(t2, 3);
 			assert.strictEqual(detailAt().at, 3);
 			detailCardSlow(t2 + 3 * CALM_MS, 18.5, 0.61e6);
 			assert.strictEqual(detailAt().at, 2);
@@ -270,18 +270,20 @@ describe("3D: step of detail", () => {
 		storing((kept) => {
 			detailTest.phone(true);
 			const t0 = performance.now();
-			detailFrame(t0 + CALM_MS + 1000, true);
-			detailFrame(t0 + 2 * CALM_MS + 2000, true);
-			detailCardSlow(t0 + 3 * CALM_MS, 18.5, 0.61e6);
+			climb(t0, 3);
+			detailCardSlow(t0 + 4 * CALM_MS, 18.5, 0.61e6);
 			assert.strictEqual(detailAt().at, 2);
 			for (let at = 0; at < 1000; at += 150) {
 				memoryTest.full(at);
 			}
 			assert.strictEqual(detailAt().at, 0);
 			for (const at of [5000, 10_000, 15_000]) {
-				detailCardReading(t0 + 3 * CALM_MS + at, 9, 0.61e6);
+				detailCardReading(t0 + 4 * CALM_MS + at, 9, 0.61e6);
 			}
-			assert.isUndefined(kept.get(detailTest.cardKey));
+			// (Nothing judged: the card's top this game as it was.)
+			memoryTest.reset();
+			climb(t0 + 5 * CALM_MS, 3);
+			assert.strictEqual(detailAt().at, 3);
 		});
 	});
 
@@ -290,113 +292,84 @@ describe("3D: step of detail", () => {
 			detailTest.phone(false);
 			detailCardSlow(performance.now(), 25, 2.6e6);
 			assert.deepEqual(detailAt(), { at: 1, of: 2 });
-			assert.isUndefined(kept.get(detailTest.cardKey));
+			assert.strictEqual(kept.size, 0);
 		});
 	});
 
-	test("what was found kept with its ladder's steps, a few days", () => {
+	test("nothing kept from a build before: what it kept taken off, a game begun lean", () => {
 		storing((kept) => {
-			const day = 24 * 3600 * 1000;
-			for (const [was, top] of [
-				[{ top: 2, of: PHONE_STEPS.length, at: Date.now() - day }, 2],
-				[{ top: 2, of: PHONE_STEPS.length, at: Date.now() - 4 * day }, 3],
-				[{ top: 2, of: PHONE_STEPS.length + 1, at: Date.now() }, 3],
-				// (Never under where a game begins.)
-				[{ top: 0, of: PHONE_STEPS.length, at: Date.now() }, 1],
-			] as const) {
-				kept.set(detailTest.cardKey, JSON.stringify(was));
-				detailTest.reset();
-				detailTest.phone(true);
-				const t0 = performance.now();
-				for (let i = 1; i <= 4; i++) {
-					detailFrame(t0 + i * (CALM_MS + 1000), true);
-				}
-				assert.strictEqual(detailAt().at, top);
+			for (const k of detailTest.keptOnce) {
+				kept.set(k, JSON.stringify({ top: 0, of: 4, at: Date.now() }));
 			}
+			detailTest.reset();
+			detailTest.phone(true);
+			assert.strictEqual(kept.size, 0);
+			const done = detailFromBottom();
+			assert.strictEqual(detailAt().at, 0);
+			climb(performance.now(), 3);
+			assert.strictEqual(detailAt().at, 3);
+			done();
 		});
 	});
 
-	test("short of memory at a step, nothing built beside it: the step too much here, the next game lean", () => {
+	test("short of memory at a step, nothing built beside it: no higher this game, the next game proves it again", () => {
 		storing((kept) => {
 			detailTest.phone(true);
 			const done = detailFromBottom();
 			const t0 = performance.now();
-			assert.strictEqual(detailAt().at, 1);
-			// (Ben's iPhone 15, 2026-12-20: short of memory a second after
-			// each climb to the step a game begins on.)
+			assert.strictEqual(detailAt().at, 0);
+			assert.isTrue(leanNow());
+			climb(t0, 2);
+			assert.strictEqual(detailAt().at, 2);
+			// (Ben's iPhone 15, 2026-12-20: short of memory a second after a
+			// climb.)
 			for (let at = 0; at < 1000; at += 150) {
 				memoryTest.full(at);
 			}
 			assert.strictEqual(detailAt().at, 0);
-			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 0);
 			memoryTest.reset();
-			// Calm, quiet, nothing built a long while: no higher.
-			for (let i = 1; i <= 4; i++) {
-				detailFrame(t0 + i * (CALM_MS + 1000), true);
-			}
-			assert.strictEqual(detailAt().at, 0);
+			// Calm, quiet, nothing built a long while: no higher than the step
+			// below the one it was short at, this game.
+			climb(t0 + 5 * CALM_MS, 4);
+			assert.strictEqual(detailAt().at, 1);
+			// Nothing kept on the device.
+			assert.strictEqual(kept.size, 0);
 			done();
 			// The next game here: begun lean, its heads drawn plainly from
-			// before its first frame - and anything else after it as ever.
-			detailTest.reset();
-			detailTest.phone(true);
+			// before its first frame - and climbing as far as it proves it can.
 			const done2 = detailFromBottom();
 			assert.strictEqual(detailAt().at, 0);
 			assert.isTrue(leanNow());
+			climb(performance.now(), 3);
+			assert.strictEqual(detailAt().at, 3);
 			done2();
-			assert.isFalse(leanNow());
 		});
 	});
 
-	test("short of memory with a game built beside the page, or no game up: nothing kept", () => {
-		storing((kept) => {
-			detailTest.phone(true);
-			// (No game up: a picture of a team, say.)
-			for (let at = 0; at < 1000; at += 150) {
-				memoryTest.full(at);
-			}
-			memoryTest.reset();
-			const done = detailFromBottom();
-			const building = buildWaits();
-			const t0 = performance.now();
-			detailFrame(t0, false);
-			assert.strictEqual(detailAt().at, 0);
-			for (let at = 0; at < 1000; at += 150) {
-				memoryTest.full(at);
-			}
-			assert.isUndefined(kept.get(detailTest.memKey));
-			building();
-			done();
-		});
-	});
-
-	test("the page gone at a step: kept as too much, a week; never under the lean step", () => {
-		storing((kept) => {
-			detailTest.phone(true);
-			detailPageGone(0);
-			assert.isUndefined(kept.get(detailTest.memKey));
-			detailPageGone(2);
-			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 1);
-			detailPageGone(1);
-			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 0);
-			// (A note from before the step was kept: the step a game begins on.)
-			kept.delete(detailTest.memKey);
-			detailPageGone(undefined);
-			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 0);
-			const day = 24 * 3600 * 1000;
-			for (const [was, at] of [
-				[{ top: 0, of: PHONE_STEPS.length, at: Date.now() - 6 * day }, 0],
-				[{ top: 0, of: PHONE_STEPS.length, at: Date.now() - 8 * day }, 1],
-				[{ top: 0, of: PHONE_STEPS.length + 1, at: Date.now() }, 1],
-			] as const) {
-				kept.set(detailTest.memKey, JSON.stringify({ ...was, why: "" }));
-				detailTest.reset();
-				detailTest.phone(true);
-				const done = detailFromBottom();
-				assert.strictEqual(detailAt().at, at);
-				done();
-			}
-		});
+	test("short of memory with a game built beside the page, or no game up: the game's top as it was", () => {
+		detailTest.phone(true);
+		// (No game up: a picture of a team, say.)
+		climb(performance.now(), 3);
+		for (let at = 0; at < 1000; at += 150) {
+			memoryTest.full(at);
+		}
+		memoryTest.reset();
+		assert.strictEqual(detailAt().at, 0);
+		climb(performance.now() + 2 * CALM_MS, 3);
+		assert.strictEqual(detailAt().at, 3);
+		const done = detailFromBottom();
+		const building = buildWaits();
+		detailFrame(performance.now(), false);
+		assert.strictEqual(detailAt().at, 0);
+		for (let at = 0; at < 1000; at += 150) {
+			memoryTest.full(at);
+		}
+		memoryTest.reset();
+		building();
+		buildsWaitingClear();
+		climb(performance.now() + 2 * CALM_MS, 3);
+		assert.strictEqual(detailAt().at, 3);
+		done();
 	});
 
 	test("a phone's frame no finer than the step has it, finer a step up", () => {
@@ -415,12 +388,18 @@ describe("3D: step of detail", () => {
 		res.top = 0;
 		res.level = 0;
 		assert.isAtMost(px(), 0.6e6);
-		detailFrame(t0 + CALM_MS + 1000, true);
-		detailFrame(t0 + 2 * CALM_MS + 2000, true);
+		climb(t0, 3);
 		assert.isAbove(px(), 0.6e6);
 		assert.isAtMost(px(), 0.8e6);
 	});
 });
+
+// Up `n` steps, each at a quiet moment once it has been calm a while.
+const climb = (t0: number, n: number) => {
+	for (let i = 1; i <= n; i++) {
+		detailFrame(t0 + i * (CALM_MS + 1000), true);
+	}
+};
 
 // This device's storage, for the length of `f`.
 const storing = (f: (kept: Map<string, string>) => void) => {

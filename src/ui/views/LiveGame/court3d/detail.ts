@@ -46,23 +46,28 @@ import { logLine } from "./runLog.ts";
 // pixels were the same a step below: what the step added was its pictures
 // and lettering.) Where the picture's own governor finds the card what keeps
 // frames apart and fewer pixels no help (see resolution.ts notPixels), a step
-// down - on trial: kept, and the step not climbed to again on this device for
-// a few days, only if the card's time on a frame came down for it; if not,
-// what the card is slow on is not its detail - back up at the next quiet
-// moment, and no step down for the card again this game.
+// down - on trial: kept, and the step not climbed to again this game, only
+// if the card's time on a frame came down for it; if not, what the card is
+// slow on is not its detail - back up at the next quiet moment, and no step
+// down for the card again this game.
 //
-// AND THE PHONE'S MEMORY, AS FOUND. A step up that leaves the browser short
-// of memory, or a step the page was let go of on, is more than this phone
-// has room for (Ben's iPhone 15, 2026-12-20, build 0501: the game built
-// whole first, nothing beside the page, and the page gone 6 s into its 3D
-// at the step a game begins on, every man's head with depth made at once
-// as the pregame show gave way to the game; at the step above the lean one
-// short of memory 1 s after each climb to it in the games before). So the
-// highest step the memory held is kept on the device a few days, as the
-// card's is: a game there begins no higher (the lean step, if that is all
-// it held) and climbs no higher - not a death or a run of the browser short
-// to find it again each game. (Short with a game being built beside the
-// page: the builder's, not the step's.)
+// AND EVERY GAME ON A PHONE BEGINS LEAN, AND CLIMBS ONLY AS IT PROVES IT
+// HAS THE ROOM - IN THAT GAME. A step above the lean one began a game once
+// (2026-12-17 to 12-20), and on Ben's iPhone 15 (build 0501, 2026-12-20)
+// the page went 6 s into a game built whole first, nothing beside it, at
+// that step, every man's head with depth made as the pregame show gave way
+// to the game; the climbs to it in his games before short of memory a
+// second after each. A step the browser ran short at was then kept on the
+// device a week - and one bad moment would have held a phone with room to
+// spare to the lean step for a week (Alex, 2026-12-20: not that). So none
+// of it is kept: what a phone has room for is read live, game by game. A
+// game begins at the lean step on every phone; a step up only on room read
+// then (above, and the page's budget - see held.ts pageRoom); short of
+// memory at a step with nothing built beside it, back to the lean step and
+// no higher than the step below it for the rest of that game. The next
+// game begins lean again with all of it to prove again. (Short with a game
+// being built beside the page: the builder's, not the step's.) And the
+// card's top the same: found in a game, for that game.
 //
 // Every holder of something drawn reads its share of the step from here
 // (see gpu/cardSize.ts for the pictures, resolution.ts for the frame,
@@ -116,12 +121,14 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		crowd: true,
 	},
 ];
-// (The step a game begins on when nothing needs the room: the one above
-// the lean step, where there is one.)
-const begunAtOf = (steps: readonly DetailStep[]) =>
-	steps[0]!.deepHeads ? 0 : 1;
-const begunAt = (l: Ladder) => Math.min(begunAtOf(l.steps), l.memTop);
-// (The highest step it may climb to: what its card and its memory hold.)
+// (The step a game begins on: a phone's lean step - see above - and a
+// computer's top, its lean step only ever a clip's.)
+const begunAt = (l: Ladder) => (l.needs ? 0 : l.steps.length - 1);
+// (The first step above the lean one, where there is one: the lowest a
+// step down for the card goes - the lean step is for memory.)
+const aboveLean = (l: Ladder) => (l.steps[0]!.deepHeads ? 0 : 1);
+// (The highest step it may climb to this game: what its card and its
+// memory have held in it.)
 const topOf = (l: Ladder) => Math.min(l.cardTop, l.memTop);
 // (A computer's: its lean step only ever a clip's - see CLIPS - and one
 // top step, as it always drew.)
@@ -156,8 +163,8 @@ type Ladder = {
 	// detailFrame), and how many times it has stepped at all.
 	moved: boolean;
 	changes: number;
-	// THE CARD'S (see above): the highest step its card draws in time on
-	// this device, as found; a step down made for it, on trial - when, from
+	// THE CARD'S (see above): the highest step its card draws in time in
+	// this game, as found; a step down made for it, on trial - when, from
 	// which step, and the card's time on a frame there (ms, at so many
 	// pixels), and its times since at the step below; and none again this
 	// game, once one was no faster.
@@ -170,112 +177,33 @@ type Ladder = {
 		after: number[];
 	};
 	cardStay: boolean;
-	// THE MEMORY'S (see above): the highest step the phone's memory held,
-	// as found.
+	// THE MEMORY'S (see above): the highest step the phone's memory has
+	// held in this game, as found - none kept past it.
 	memTop: number;
 };
-// THE STEP FOUND TOO MUCH FOR THE CARD ON THIS DEVICE, kept a few days (as
-// the picture's pixels are - see resolution.ts ceilKept): a phone's next
-// game climbs no higher than the step below it, not a quarter of a game of
-// late frames to find it again each time. (Kept with the steps' count: a
-// ladder of other steps, a later build's, begins with none found.)
-const CARD_KEY = "court3dDetailCard";
-const CARD_KEEP_MS = 3 * 24 * 3600 * 1000;
-const cardTopKept = (steps: readonly DetailStep[]): number => {
-	const top = steps.length - 1;
+// (What a build before 2026-12-20 kept on the device of the steps found too
+// much for its card, and its memory: read no more - nothing is carried from
+// game to game - and taken off the device once.)
+const KEPT_ONCE = ["court3dDetailCard", "court3dDetailMemory"];
+const forgetKept = () => {
 	try {
-		const kept = JSON.parse(localStorage.getItem(CARD_KEY) ?? "null") as {
-			top?: unknown;
-			of?: unknown;
-			at?: unknown;
-		} | null;
-		if (
-			kept &&
-			typeof kept.top === "number" &&
-			kept.of === steps.length &&
-			typeof kept.at === "number" &&
-			Date.now() - kept.at < CARD_KEEP_MS
-		) {
-			return Math.max(begunAtOf(steps), Math.min(top, kept.top));
+		for (const k of KEPT_ONCE) {
+			localStorage.removeItem(k);
 		}
 	} catch {
-		// (No storage: none kept.)
-	}
-	return top;
-};
-const cardTopKeep = (l: Ladder) => {
-	try {
-		localStorage.setItem(
-			CARD_KEY,
-			JSON.stringify({ top: l.cardTop, of: l.steps.length, at: Date.now() }),
-		);
-	} catch {
-		// (No storage: kept for this page only.)
+		// (No storage: nothing kept.)
 	}
 };
-// THE STEP FOUND TOO MUCH FOR THE PHONE'S MEMORY (see above), kept as the
-// card's is - with why, and when.
-const MEM_KEY = "court3dDetailMemory";
-const MEM_KEEP_MS = 7 * 24 * 3600 * 1000;
-type MemKept = { top: number; of: number; at: number; why: string };
-const memKept = (steps: readonly DetailStep[]): MemKept | undefined => {
-	try {
-		const kept = JSON.parse(
-			localStorage.getItem(MEM_KEY) ?? "null",
-		) as Partial<MemKept> | null;
-		if (
-			kept &&
-			typeof kept.top === "number" &&
-			kept.of === steps.length &&
-			typeof kept.at === "number" &&
-			Date.now() - kept.at < MEM_KEEP_MS
-		) {
-			return {
-				top: Math.max(0, Math.min(steps.length - 1, kept.top)),
-				of: kept.of,
-				at: kept.at,
-				why: typeof kept.why === "string" ? kept.why : "",
-			};
-		}
-	} catch {
-		// (No storage: none kept.)
-	}
-	return undefined;
-};
-const memTopKept = (steps: readonly DetailStep[]): number =>
-	memKept(steps)?.top ?? steps.length - 1;
-// A step found too much for the memory here (`at`: which; `why`: how it was
-// found): kept, the ladder now on its way no higher. A phone's only, and
-// never the lean step (nothing under it).
-const memTooMuch = (at: number, why: string) => {
-	if (at <= 0 || !(ladder ? ladder.needs : coarseHere())) {
+// A STEP FOUND TOO MUCH FOR THE MEMORY IN THIS GAME (`at`): no higher for
+// the rest of it. A phone's only, and never the lean step (nothing under
+// it).
+const memTooMuch = (l: Ladder, at: number, why: string) => {
+	if (at <= 0 || !l.needs || l.memTop < at) {
 		return;
 	}
-	const steps = ladder?.steps ?? PHONE_STEPS;
-	const top = Math.min(memTopKept(steps), at - 1);
-	if (ladder) {
-		ladder.memTop = Math.min(ladder.memTop, top);
-	}
-	try {
-		localStorage.setItem(
-			MEM_KEY,
-			JSON.stringify({ top, of: steps.length, at: Date.now(), why }),
-		);
-	} catch {
-		// (No storage: kept for this page only.)
-	}
+	l.memTop = at - 1;
 	logLine(
-		`detail step ${at + 1} of ${steps.length} too much for this phone's memory (${why}): a game here begins at step ${Math.min(begunAtOf(steps), top) + 1} and climbs no higher for a while`,
-	);
-};
-// THE PAGE GONE WITH A GAME UP AT A STEP (`at`, as the note kept while it
-// was up has it - see buildFirst.ts): the step too much for the memory.
-// (undefined: a note kept by a build before the step was - the step a game
-// begins on when nothing is built beside it, as every game there did.)
-export const detailPageGone = (at: number | undefined) => {
-	memTooMuch(
-		at ?? begunAtOf(ladder?.steps ?? PHONE_STEPS),
-		"the page went there",
+		`detail step ${at + 1} of ${l.steps.length} too much for the memory this game (${why}): no higher than step ${at} till it ends`,
 	);
 };
 
@@ -289,19 +217,19 @@ const ladderHere = (): Ladder => {
 	if (!ladder) {
 		const phone = coarseHere();
 		const steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
-		const memTop = phone ? memTopKept(steps) : steps.length - 1;
+		forgetKept();
 		ladder = {
 			steps,
 			needs: phone,
-			at: Math.min(begunAtOf(steps), memTop),
+			at: phone ? 0 : steps.length - 1,
 			changedAt: performance.now(),
 			shortAt: -Infinity,
 			stagedAt: -Infinity,
 			moved: false,
 			changes: 0,
-			cardTop: phone ? cardTopKept(steps) : steps.length - 1,
+			cardTop: steps.length - 1,
 			cardStay: false,
-			memTop,
+			memTop: steps.length - 1,
 		};
 	}
 	return ladder;
@@ -422,9 +350,9 @@ const stepDown = (why = "the browser short of memory", bottom = true) => {
 	const now = performance.now();
 	l.shortAt = now;
 	// (The browser short at a step with no game being built beside it, a
-	// game up: the step too much for this phone - see above.)
-	if (bottom && l.needs && gamesUp > 0 && l.at > 0 && !buildingNow()) {
-		memTooMuch(l.at, "the browser short of memory there");
+	// game up: the step too much for this game - see above.)
+	if (bottom && gamesUp > 0 && !buildingNow()) {
+		memTooMuch(l, l.at, "the browser short of memory there");
 	}
 	// (A computer's lean step a clip's alone.)
 	const floor = l.needs ? 0 : begunAt(l);
@@ -456,9 +384,8 @@ const roomNow = (now: number) => {
 };
 
 // A GAME BEGUN ON THIS PAGE: from the bottom step again - a game's start,
-// its staging, is when a phone is shortest of memory (the lean step under
-// it if it is being built: see detailFrame; and under it, too, where that is
-// all this phone's memory held - see above). What this gives back: the
+// its staging, is when a phone is shortest of memory - with all it may
+// climb to to be proven again in it (see above). What this gives back: the
 // game's court gone.
 export const detailFromBottom = (): (() => void) => {
 	const l = ladderHere();
@@ -471,17 +398,13 @@ export const detailFromBottom = (): (() => void) => {
 			gamesUp -= 1;
 		}
 	};
-	if (l.needs && l.memTop < begunAtOf(l.steps)) {
-		const kept = memKept(l.steps);
-		logLine(
-			`detail: this phone's memory held no more than step ${l.memTop + 1} of ${l.steps.length}${kept ? ` (found ${new Date(kept.at).toISOString().slice(0, 16)}Z: ${kept.why})` : ""}`,
-		);
-	}
 	l.changedAt = now;
-	// (The card judged again this game: see above.)
+	// (The card and the memory judged again this game: see above.)
 	l.cardTrial = undefined;
 	l.cardStay = false;
-	const at = clipNow(l) || (l.needs && buildingNow()) ? 0 : begunAt(l);
+	l.cardTop = l.steps.length - 1;
+	l.memTop = l.steps.length - 1;
+	const at = clipNow(l) ? 0 : begunAt(l);
 	if (l.at !== at) {
 		moveTo(l, at, now, clipNow(l) ? "a clip begun" : "a game begun");
 	}
@@ -540,7 +463,13 @@ export const detailFrame = (now: number, quiet: boolean): boolean => {
 // again this game once one was no faster.
 export const detailCardSlow = (now: number, ms: number, px: number) => {
 	const l = ladderHere();
-	if (l.cardStay || l.cardTrial || clipNow(l) || l.at <= begunAt(l)) {
+	if (
+		!l.needs ||
+		l.cardStay ||
+		l.cardTrial ||
+		clipNow(l) ||
+		l.at <= aboveLean(l)
+	) {
 		return;
 	}
 	const was = l.at;
@@ -593,9 +522,8 @@ export const detailCardReading = (now: number, ms: number, px: number) => {
 			: `the picture ${px > tr.px ? "finer" : "coarser"} since`;
 	if (faster) {
 		l.cardTop = Math.min(l.cardTop, tr.was - 1);
-		cardTopKeep(l);
 		logLine(
-			`detail step ${tr.was + 1} of ${l.steps.length} too much for the card here, not climbed to again on this device for a while (${said})`,
+			`detail step ${tr.was + 1} of ${l.steps.length} too much for the card here, not climbed to again this game (${said})`,
 		);
 	} else {
 		l.cardStay = true;
@@ -615,8 +543,8 @@ export const detailTest = {
 		const l = ladderHere();
 		l.steps = phone ? PHONE_STEPS : COMPUTER_STEPS;
 		l.needs = phone;
-		l.cardTop = phone ? cardTopKept(l.steps) : l.steps.length - 1;
-		l.memTop = phone ? memTopKept(l.steps) : l.steps.length - 1;
+		l.cardTop = l.steps.length - 1;
+		l.memTop = l.steps.length - 1;
 		l.at = begunAt(l);
 	},
 	reset: () => {
@@ -627,7 +555,6 @@ export const detailTest = {
 		roomAt = -Infinity;
 		room = Infinity;
 	},
-	// (What the card's step found is kept as: see CARD_KEY.)
-	cardKey: CARD_KEY,
-	memKey: MEM_KEY,
+	// (What builds before kept on the device: see KEPT_ONCE.)
+	keptOnce: KEPT_ONCE,
 };

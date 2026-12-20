@@ -20,8 +20,14 @@ import {
 	type HeadPlan,
 } from "./faceLayers.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
-import { leanNow, onDetailChange } from "./detail.ts";
-import { roomFor } from "./held.ts";
+import {
+	COMPUTER_STEPS,
+	detailTop,
+	leanNow,
+	onDetailChange,
+} from "./detail.ts";
+import { pageRoom, roomFor } from "./held.ts";
+import { coarseHere } from "./here.ts";
 import { PHONE_PAGE_MB } from "./phoneBudget.ts";
 import { logFailed, logLine } from "./runLog.ts";
 import { HEADS } from "./gpu/setting.ts";
@@ -80,7 +86,15 @@ const TEX = { x: 20, y: 40, w: 360, h: 520, scale: 0.4 };
 const CROP = { x: 20, y: 60, w: 360, h: 445 };
 const FACE_CENTER = { x: 200, y: 300 };
 const FACE_H = 400;
-const SCALE = 0.6;
+// (At a computer's frame: on a device whose frames are smaller - a phone's,
+// a third of a computer's pixels at most - his drawing no finer than its
+// frames could show it, as for every other picture sent the card (see
+// gpu/cardSize.ts): 216 x 267 a man was some 14 MB of a phone's page a
+// game, 60-odd men, for heads a few dozen pixels high on it.)
+const SCALE_TOP = 0.6;
+const spriteScale = () =>
+	SCALE_TOP *
+	Math.min(1, Math.sqrt(detailTop().frame / COMPUTER_STEPS.at(-1)!.frame));
 
 // THE PAGE'S PART OF HIS HEAD, A PIECE AT A TIME BETWEEN THE GAME'S FRAMES
 // (see betweenFrames.ts): each of his face's drawings written (a sprite's
@@ -135,6 +149,7 @@ const faceSprite = async (
 	// sprite.ts), which is in plain memory - and a picture on the card
 	// drawn onto one in plain memory is copied back off the card first,
 	// every time (a stall of the whole page, each new pose of each man).
+	const SCALE = spriteScale();
 	const { canvas, pen: ctx } = await facePainted(
 		face,
 		overridesOf(face, colors, capOn),
@@ -385,8 +400,45 @@ const leanHere = () => {
 	}
 	return lean;
 };
+// AND ON A PHONE, ONE AT A TIME WITH ROOM BETWEEN THEM. Out of the lean
+// step - a climb, a game's start - every head asked for was begun the
+// moment the one before was built: 24 heads in 10 s on Ben's iPhone 15
+// (build 0501, 2026-12-20), heads 0 -> 41 MB, the 2D canvases their
+// drawings are painted on 25 -> 65, as the pregame show gave way to the
+// game - and the page gone. So a phone's next head is begun only a while
+// after the last was built (its drawings' canvases collected, its pictures
+// on the card meanwhile), and only with room on the page for a few more
+// (see held.ts pageRoom): the heads come in over half a minute, the page
+// never holding more than a head or two of them at once.
+const HEAD_GAP_MS = 1500;
+const HEAD_ROOM = 4 * HEAD_BYTES;
+let builtAt = -Infinity;
+let gapLook: ReturnType<typeof setTimeout> | undefined;
+const pacedOut = (): boolean => {
+	if (!coarseHere()) {
+		return false;
+	}
+	const wait = builtAt + HEAD_GAP_MS - performance.now();
+	const roomy = pageRoom() >= HEAD_ROOM;
+	if (wait <= 0 && roomy) {
+		return false;
+	}
+	if (!gapLook) {
+		gapLook = setTimeout(
+			() => {
+				gapLook = undefined;
+				deepNext();
+			},
+			Math.max(wait, roomy ? 0 : HEAD_GAP_MS),
+		);
+	}
+	return true;
+};
 const deepNext = () => {
-	let job = paging || heldShort || leanHere() ? undefined : firstJob();
+	let job =
+		paging || heldShort || leanHere() || (deepJobs.length > 0 && pacedOut())
+			? undefined
+			: firstJob();
 	while (job && job.rank > 0 && !roomFor("heads", HEAD_BYTES)) {
 		withoutDepth(job);
 		job = firstJob();
@@ -437,10 +489,22 @@ const deepNext = () => {
 			job.reject(error);
 			return;
 		}
-		pageFree();
-		const deep = await buildHeadDeep(tiles, tone);
-		deepMade += 1;
-		job.resolve(deep);
+		// (On a phone, the next head's drawings not begun till this one is
+		// built - see HEAD_GAP_MS; elsewhere, made meanwhile.)
+		const paced = coarseHere();
+		if (!paced) {
+			pageFree();
+		}
+		try {
+			const deep = await buildHeadDeep(tiles, tone);
+			deepMade += 1;
+			builtAt = performance.now();
+			job.resolve(deep);
+		} finally {
+			if (paced) {
+				pageFree();
+			}
+		}
 	})();
 };
 export const loadHeadDeep = (

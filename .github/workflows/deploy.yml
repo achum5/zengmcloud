@@ -70,7 +70,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.sites != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -104,6 +104,19 @@ jobs:
           vercel pull --yes --environment "$TARGET" --token "$VERCEL_TOKEN"
       # Runs `pnpm install` and `pnpm build` as Vercel would (VERCEL=1).
       - run: vercel build $PROD_FLAG --yes --token "$VERCEL_TOKEN"
+      # THE PHONE 3D LINE (basketball): the build just made, served here, a
+      # game watched in WebKit at an iPhone's size as every phone plays it -
+      # built whole first, then its 3D at the plain step - and what it holds
+      # held to fixed numbers (tools/court3d-memory/budget.ts PLAIN_LINES).
+      # Over them, this fails and the build doesn't go live. About 5 minutes.
+      - name: Phone 3D memory line
+        if: matrix.site.sport == 'basketball'
+        timeout-minutes: 15
+        run: |
+          pnpm exec playwright install --with-deps webkit
+          node tools/preview.ts > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
+          node tools/court3d-memory/budget.ts gate
       - name: Deploy
         run: |
           url=$(vercel deploy --prebuilt $PROD_FLAG --token "$VERCEL_TOKEN")

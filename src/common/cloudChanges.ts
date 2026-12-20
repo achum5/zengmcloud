@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1564,
+		date: "2026-12-20",
+		text: "3D on phones: every phone now builds the whole game first and starts it at the plainest detail, every game. It only steps up to finer detail during that game, once it has shown it has the room, and nothing carries over to the next game, so one bad moment no longer holds a phone back for a week. The plainest detail is also lighter now (about a quarter less memory), and new 3D heads come in one at a time instead of all at once.",
+	},
+	{
 		n: 1563,
 		date: "2026-12-20",
 		text: "3D on phones: if a phone runs out of memory or reloads at some level of 3D detail, it now remembers that for a week. Its games start at the level below that one, the plainest if that's all it can hold, and never climb back up to the one it couldn't handle. Before, it went back up during every game and could run out again.",

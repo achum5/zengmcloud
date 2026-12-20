@@ -149,9 +149,13 @@ export const scorersTableFor = (
 		model: number;
 		colors: Record<(typeof FAN_PARTS)[number], string>;
 	}[] = [];
-	// (Let go of once this has read them: see fanPictures.ts.)
+	// (Let go of once this has read them: see fanPictures.ts. Asked for
+	// here only where they will be drawn - at a step that paints the crowd,
+	// asked for by the first look for them: see real.)
 	const reader = {};
-	sheetAsked("courtside", COURTSIDE_SHEET, reader);
+	if (!paintedFansAsked()) {
+		sheetAsked("courtside", COURTSIDE_SHEET, reader);
+	}
 	for (const x of FRONT_X) {
 		people.push({
 			at: { x: x + (rng() - 0.5) * 0.3, y: TABLE_SEAT_Y, z: 0 },

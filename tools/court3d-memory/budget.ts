@@ -42,6 +42,11 @@
 //     (at most --recap s). Fails (exit 1) over the budget.
 //   node tools/court3d-memory/budget.ts judge [run.json]
 //     a run kept, judged again.
+//   node tools/court3d-memory/budget.ts gate [--game 150]
+//     THE LINE every build is held to before it goes live (see PLAIN_LINES,
+//     .github/workflows/deploy.yml): the league set up if there is none, a
+//     game watched as every phone plays it, built first then its plain 3D.
+//     Fails (exit 1) over the line.
 
 /* global document, window, Worker, SharedWorker, WorkerOptions */
 import {
@@ -153,6 +158,23 @@ const browser = async () => {
 	const phone = { ...pw.devices["iPhone 15 Pro"] } as Record<string, unknown>;
 	delete phone.defaultBrowserType;
 	return { webkit: pw.webkit, phone };
+};
+
+// (To a page - and again, if the page went somewhere else meanwhile: a
+// build newer than the base's, its service worker taking over, loads the
+// page it is on again once.)
+const goTo = async (page: Page, url: string) => {
+	for (let i = 0; ; i++) {
+		try {
+			await page.goto(url, { waitUntil: "domcontentloaded" });
+			return;
+		} catch (error) {
+			if (i >= 2 || !/interrupted by another navigation/.test(String(error))) {
+				throw error;
+			}
+			await sleep(4000);
+		}
+	}
 };
 
 const clearNotes = (page: Page) =>
@@ -505,7 +527,9 @@ const run = async (): Promise<string> => {
 	});
 	await page.addInitScript(NOTE_WORKERS);
 	const t0 = Date.now();
-	await page.goto(`${URL0}/`, { waitUntil: "domcontentloaded" });
+	await goTo(page, `${URL0}/`);
+	// (The base's own build loaded again for a newer one, if it is.)
+	await sleep(5000);
 	await page.evaluate(() => {
 		localStorage.setItem("court3dMeter", "1");
 		localStorage.removeItem("court3dLog");
@@ -523,9 +547,7 @@ const run = async (): Promise<string> => {
 	const stamp = () => `${Math.round((Date.now() - t0) / 1000)} s`;
 
 	// 1. A GAME WATCHED FROM THE TIP.
-	await page.goto(`${URL0}/l/1/daily_schedule`, {
-		waitUntil: "domcontentloaded",
-	});
+	await goTo(page, `${URL0}/l/1/daily_schedule`);
 	await sleep(10_000);
 	await clearNotes(page);
 	await page
@@ -548,40 +570,41 @@ const run = async (): Promise<string> => {
 	// 2. A NIGHT'S RECAP, GAME AFTER GAME ON ONE PAGE (the page Safari
 	// reloaded on its fifth game, 12-15): the night asked for, at the length
 	// asked (this device's own pick, as a phone has it).
+	// (--clips 0: no recap - the gate's run, see gate.)
 	const recapAt = Date.now();
-	await page.evaluate(
-		(length) => {
-			localStorage.setItem("nightlyRecapLength", length);
-		},
-		opt("length", "medium"),
-	);
-	await page.goto(`${URL0}/l/1/daily_schedule/${opt("night", "2026/2")}`, {
-		waitUntil: "domcontentloaded",
-	});
-	await sleep(8000);
-	await clearNotes(page);
-	await page
-		.getByRole("button", { name: /play the recap/i })
-		.first()
-		.click({ force: true });
-	say(`${stamp()} the recap`);
-	const recapGames = async () =>
-		(await logOf(page).catch(() => [] as Run3d[])).filter(
-			(r) => r.at >= recapAt,
-		).length;
-	const recapSecs = Number(opt("recap", "1200"));
-	let had = 0;
-	// (Till the game after the last asked for begins - the last played
-	// through - or time's up.)
-	while (Date.now() - recapAt < recapSecs * 1000) {
-		await sleep(2000);
-		const n = await recapGames();
-		if (n !== had) {
-			had = n;
-			say(`${stamp()} recap game ${n}: tab ${Math.round(tabMb())} MB`);
-		}
-		if (n > clips) {
-			break;
+	if (clips > 0) {
+		await page.evaluate(
+			(length) => {
+				localStorage.setItem("nightlyRecapLength", length);
+			},
+			opt("length", "medium"),
+		);
+		await goTo(page, `${URL0}/l/1/daily_schedule/${opt("night", "2026/2")}`);
+		await sleep(8000);
+		await clearNotes(page);
+		await page
+			.getByRole("button", { name: /play the recap/i })
+			.first()
+			.click({ force: true });
+		say(`${stamp()} the recap`);
+		const recapGames = async () =>
+			(await logOf(page).catch(() => [] as Run3d[])).filter(
+				(r) => r.at >= recapAt,
+			).length;
+		const recapSecs = Number(opt("recap", "1200"));
+		let had = 0;
+		// (Till the game after the last asked for begins - the last played
+		// through - or time's up.)
+		while (Date.now() - recapAt < recapSecs * 1000) {
+			await sleep(2000);
+			const n = await recapGames();
+			if (n !== had) {
+				had = n;
+				say(`${stamp()} recap game ${n}: tab ${Math.round(tabMb())} MB`);
+			}
+			if (n > clips) {
+				break;
+			}
 		}
 	}
 	const endAt = Date.now();
@@ -888,6 +911,120 @@ const report = (file: string): boolean => {
 	return j.over.length === 0;
 };
 
+// THE LINE A BUILD MUST HOLD TO GO LIVE (see .github/workflows/deploy.yml):
+// a game watched on a phone as every phone plays it - built whole first,
+// then its 3D at the lean step (see court3d/buildFirst.ts, detail.ts) - and
+// what it holds held to fixed numbers, as measured 2026-12-20 with a little
+// room. Every phone plays every game this way from its start, so this is
+// what has to fit on the smallest of them, every time; a step above it is
+// climbed only on room read live in the game. Over any line: the push does
+// not go live. (A line moved up is a choice made on purpose, with the
+// numbers for it - not to get a build out.)
+// - the 3D's own count of what it holds on the page (MB, the "memory held"
+//   lines - card, 2D canvases, pictures, heads, the staged game, counted):
+//   the same on any machine;
+// - the whole tab (MB) while the game is built, and while its 3D is up at
+//   the lean step: WebKit's own memory, which moves with its clean-ups, so
+//   with more room.
+// (Measured 2026-12-20, master after What's Changed 1564, MB: card 81,
+// canvases 41, pictures 18, heads 2, staged 33, counted 154; the tab 1080
+// building, 1400 at the plain 3D - before it, the plain 3D held pictures 60,
+// canvases 54, counted 205, its tab 1490.)
+export const PLAIN_LINES = {
+	card: 92,
+	canvases: 50,
+	pictures: 24,
+	heads: 6,
+	staged: 40,
+	counted: 175,
+	"tab building": 1250,
+	"tab plain 3D": 1550,
+} as const;
+type PlainRow = { holder: string; most: number; line: number };
+export const judgePlain = (
+	file: string,
+): { rows: PlainRow[]; over: PlainRow[]; plainSecs: number } => {
+	const r = JSON.parse(readFileSync(file, "utf8")) as Kept;
+	const game = r.runs.find((x) => x.at >= r.gameAt - 120_000);
+	if (!game) {
+		throw new Error("no 3D game in the run's log");
+	}
+	// The lean step: from its 3D up till the first step up (or its end).
+	const up = game.lines
+		.map((l) => /^\+([\d.]+)s detail step ([2-9]) of/.exec(l))
+		.find((m) => m !== null);
+	const until = up ? game.at + Number(up[1]) * 1000 : r.endAt;
+	const held = parseHeld(game.at, game.lines).filter(
+		(h) => h.t >= game.at && h.t <= until,
+	);
+	const most = (key: string) => Math.max(0, ...held.map((h) => h.at[key] ?? 0));
+	const tabMost = (from: number, to: number) =>
+		Math.round(
+			Math.max(
+				0,
+				...r.samples.filter((x) => x.t >= from && x.t <= to).map((x) => x.tab),
+			),
+		);
+	const rows: PlainRow[] = [
+		...(
+			["card", "canvases", "pictures", "heads", "staged", "counted"] as const
+		).map((k) => ({
+			holder: k,
+			most: most(k === "staged" ? "staged game" : k),
+			line: PLAIN_LINES[k],
+		})),
+		{
+			holder: "tab building",
+			most: tabMost(r.gameAt, game.at),
+			line: PLAIN_LINES["tab building"],
+		},
+		{
+			holder: "tab plain 3D",
+			most: tabMost(game.at, until),
+			line: PLAIN_LINES["tab plain 3D"],
+		},
+	];
+	return {
+		rows,
+		over: rows.filter((x) => x.most > x.line),
+		plainSecs: Math.round((until - game.at) / 1000),
+	};
+};
+const reportPlain = (file: string): boolean => {
+	const j = judgePlain(file);
+	say(
+		`\nTHE LINE (a phone's plain start: built first, then ${j.plainSecs} s of its 3D at the lean step)`,
+	);
+	say(`${"holder".padEnd(14)}${"most MB".padStart(9)}${"line".padStart(8)}`);
+	for (const x of j.rows) {
+		say(
+			`${x.holder.padEnd(14)}${String(x.most).padStart(9)}${String(x.line).padStart(8)}${x.most > x.line ? "  OVER" : ""}`,
+		);
+	}
+	say(
+		j.over.length > 0
+			? `\nOVER THE LINE: ${j.over.map((x) => `${x.holder} ${x.most}/${x.line}`).join(", ")}`
+			: "\nwithin the line",
+	);
+	return j.over.length === 0;
+};
+// The gate: a league set up if there is none yet, a game watched (--game,
+// 150 s: built first, then its 3D - no recap), judged on the line.
+const gate = async () => {
+	if (!existsSync(BASE)) {
+		await setup();
+	}
+	if (!args.includes("--game")) {
+		args.push("--game", "150");
+	}
+	if (!args.includes("--clips")) {
+		args.push("--clips", "0");
+	}
+	const file = await run();
+	report(file);
+	return reportPlain(file);
+};
+
 mkdirSync(DIR, { recursive: true });
 const what = args[0];
 if (what === "setup") {
@@ -896,8 +1033,11 @@ if (what === "setup") {
 	process.exitCode = report(await run()) ? 0 : 1;
 } else if (what === "judge") {
 	process.exitCode = report(args[1] ?? path.join(DIR, "run.json")) ? 0 : 1;
+	reportPlain(args[1] ?? path.join(DIR, "run.json"));
+} else if (what === "gate") {
+	process.exitCode = (await gate()) ? 0 : 1;
 } else {
 	say(
-		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json]",
+		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json] | gate [--game 150]",
 	);
 }

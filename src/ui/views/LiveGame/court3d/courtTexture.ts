@@ -21,6 +21,7 @@ import {
 // separately, exactly where the SVG puts it.
 
 import { coverCenter } from "./coverCenter.ts";
+import { pictureMostTop } from "./gpu/cardSize.ts";
 import { mirrorOf } from "./readableImage.ts";
 
 // (A picture hosted elsewhere asked for as one we may read back, where its
@@ -209,9 +210,18 @@ export const courtTexture = async (
 	y0 = Math.max(y0, vb.y - OUT_Y);
 	x1 = Math.min(x1, vb.x + vb.width + OUT_X);
 	y1 = Math.min(y1, vb.y + vb.height + OUT_Y);
+	// NO FINER THAN THE CARD IS EVER SENT IT HERE (see gpu/cardSize.ts: the
+	// court at the top step's pictures, whatever the step): a phone's top is
+	// some 1200 pixels across, and the court painted 2080 across was 8.7 MB
+	// of the page's for the length of a game, the card given a copy shrunk
+	// from it.
+	const ppu = Math.min(
+		pxPerUnit,
+		pictureMostTop() / Math.max(x1 - x0, y1 - y0),
+	);
 	const canvas = makeCanvas();
-	canvas.width = Math.round((x1 - x0) * pxPerUnit);
-	canvas.height = Math.round((y1 - y0) * pxPerUnit);
+	canvas.width = Math.round((x1 - x0) * ppu);
+	canvas.height = Math.round((y1 - y0) * ppu);
 	const ctx = pen2d(canvas)!;
 
 	const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -221,8 +231,8 @@ export const courtTexture = async (
 	for (const img of clone.querySelectorAll("image")) {
 		img.remove();
 	}
-	const svgW = Math.round(vb.width * pxPerUnit);
-	const svgH = Math.round(vb.height * pxPerUnit);
+	const svgW = Math.round(vb.width * ppu);
+	const svgH = Math.round(vb.height * ppu);
 	clone.setAttribute("width", String(svgW));
 	clone.setAttribute("height", String(svgH));
 	clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
@@ -257,12 +267,12 @@ export const courtTexture = async (
 		ctx.save();
 		ctx.globalAlpha = pic.opacity;
 		ctx.setTransform(
-			m.a * pxPerUnit,
-			m.b * pxPerUnit,
-			m.c * pxPerUnit,
-			m.d * pxPerUnit,
-			(m.e - x0) * pxPerUnit,
-			(m.f - y0) * pxPerUnit,
+			m.a * ppu,
+			m.b * ppu,
+			m.c * ppu,
+			m.d * ppu,
+			(m.e - x0) * ppu,
+			(m.f - y0) * ppu,
 		);
 		ctx.drawImage(img, x, y, w, h);
 		ctx.restore();
@@ -272,10 +282,10 @@ export const courtTexture = async (
 			await drawPic(pic);
 			if (pic.cover) {
 				coverCenter(ctx, pic.cover, {
-					x: (u) => (u - x0) * pxPerUnit,
-					y: (v) => (v - y0) * pxPerUnit,
-					v: (y) => y / pxPerUnit + y0,
-					ppf: pxPerUnit,
+					x: (u) => (u - x0) * ppu,
+					y: (v) => (v - y0) * ppu,
+					v: (y) => y / ppu + y0,
+					ppf: ppu,
 				});
 			}
 		}
@@ -283,8 +293,8 @@ export const courtTexture = async (
 	try {
 		ctx.drawImage(
 			await svgSource(xml),
-			Math.round((vb.x - x0) * pxPerUnit),
-			Math.round((vb.y - y0) * pxPerUnit),
+			Math.round((vb.x - x0) * ppu),
+			Math.round((vb.y - y0) * ppu),
 			svgW,
 			svgH,
 		);

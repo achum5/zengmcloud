@@ -1863,9 +1863,19 @@ export const courtsideFor = (
 		arms: 1 | 2;
 		towel: boolean;
 	}[] = [];
-	// (Let go of once this has read them: see fanPictures.ts.)
+	// (Let go of once this has read them: see fanPictures.ts. And asked for
+	// only once they are to be drawn - not at a step of detail that paints
+	// the crowd: three pictures of 2048 x 1125, 26 MB of a phone's page
+	// through its plain start, never read there. See askSheet.)
 	const reader = {};
-	sheetAsked("courtside", COURTSIDE_SHEET, reader);
+	let sheetWanted = false;
+	const askSheet = () => {
+		if (!sheetWanted && !paintedFansAsked()) {
+			sheetWanted = true;
+			sheetAsked("courtside", COURTSIDE_SHEET, reader);
+		}
+	};
+	askSheet();
 	const rngNear = makeCourtRng(
 		`courtside near|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
@@ -2304,8 +2314,13 @@ export const courtsideFor = (
 			painted[i] = sliced(() => paintSteps(bare));
 		}
 	};
-	const coming = () =>
-		!paintedFansAsked() && !sheetIn("courtside", COURTSIDE_SHEET);
+	const coming = () => {
+		if (paintedFansAsked()) {
+			return false;
+		}
+		askSheet();
+		return !sheetIn("courtside", COURTSIDE_SHEET);
+	};
 	// (Rendered, once they are - their pictures let go of after: see
 	// fanPictures.ts.)
 	const wanted = (bare: boolean) => {

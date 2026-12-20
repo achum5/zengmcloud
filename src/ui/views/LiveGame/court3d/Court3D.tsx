@@ -75,7 +75,7 @@ import {
 	type Wants,
 } from "./stageCourt.ts";
 import { courtUp } from "./aheadAsk.ts";
-import { buildFirstHere, watchRanOut } from "./buildFirst.ts";
+import { buildFirstHere, watchPageGone } from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
 import { PictureSpace } from "../../../components/pictureControls.tsx";
 import { partsOf, type Staged } from "./parts.ts";
@@ -884,7 +884,7 @@ const CourtHere = ({
 	// buildFirst.ts).
 	useEffect(() => watchMemory(), []);
 	useEffect(
-		() => watchRanOut(`game ${gid ?? "-"}, build ${buildHere()}`),
+		() => watchPageGone(`game ${gid ?? "-"}, build ${buildHere()}`),
 		[gid],
 	);
 	// And what the 3D holds, counted into the log (see held.ts).
