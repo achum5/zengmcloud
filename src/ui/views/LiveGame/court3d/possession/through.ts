@@ -3332,24 +3332,32 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 		mode?: "compress" | "redistribute",
 	) => {
 		const compress = mode === "compress";
-		const redistributeAll = mode === "redistribute";
+		let durations: number[] | undefined;
 		// A rushed first step may need time from a later cut even when
 		// the full ramps exceed the clock. Validate every step before applying.
-		if (redistributeAll) {
+		if (mode === "redistribute") {
 			if (next.v0 || earliest <= launch) {
 				return;
 			}
-			share = (launch - first) / (earliest - first);
+			const clock = launch - first;
+			const legs = steps.map(step => step.move);
+			const savings = steps.map(({ move, duration }) =>
+				move.t1 - move.t0 - duration * clock / (earliest - first),
+			);
+			// Steps are ordered backwards. Each carries its own endpoint
+			// speeds, so balance their playback costs before fitting the cut.
+			balanceDrive(legs, [], savings, 0, legs.length - 1, clock);
+			durations = legs.map((leg, k) => leg.t1 - leg.t0 - savings[k]!);
 		}
 		const edits: { move: Move; t0: number; t1: number }[] = [];
 		let t1 = launch;
 		let remaining = earliest - first;
-		for (const { move, duration } of steps) {
+		for (const [k, { move, duration }] of steps.entries()) {
 			const budget = remaining;
 			remaining -= duration;
 			// At a fixed launch, look past legal cuts for an earlier burst.
 			// Preserve each untouched boundary until a step needs more time.
-			if (!redistributeAll && launch === approach.t0 && t1 === move.t1) {
+			if (!durations && launch === approach.t0 && t1 === move.t1) {
 				const original = runShape(len(move), (t1 - move.t0) / 1000, move.v0, move.v1);
 				// On retry, reserve enough time for earlier steps before
 				// leaving a slow cut untouched. Possession may pin the start.
@@ -3367,8 +3375,8 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			}
 			const floor = compress && earliest <= launch && move !== next
 				? first + remaining : first;
-			const t0 = redistributeAll
-				? (move === next ? first : first + remaining * share)
+			const t0 = durations
+				? (move === next ? first : t1 - durations[k]!)
 				: Math.max(floor, Math.min(move.t0, t1 - duration * share));
 			if (t0 >= t1) {
 				return;
@@ -3402,6 +3410,7 @@ const balanceDrive = (
 	savings: number[],
 	start: number,
 	end: number,
+	budget = legs[end]!.t1 - legs[start]!.t0,
 ) => {
 	const peak = (times?: number[], weights?: number[]) => {
 		let max = 0;
@@ -3430,7 +3439,6 @@ const balanceDrive = (
 	for (let k = start; k <= end; k++) {
 		distance += len(legs[k]!);
 	}
-	const budget = legs[end]!.t1 - legs[start]!.t0;
 	const times: number[] = [];
 	const weights: number[] = [];
 	for (let k = start; k <= end; k++) {
