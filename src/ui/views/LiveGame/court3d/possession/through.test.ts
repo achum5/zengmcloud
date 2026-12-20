@@ -3231,16 +3231,21 @@ test("an explicit dribble plant prevents a pre-catch launch on a long outlet", (
 });
 
 test("a catch into a reversing drive brakes before the first dribble", () => {
-	for (const delay of [0, 250]) {
+	for (const [delay, entry] of [
+		[0, undefined], [250, undefined], [0, 5.6], [250, 5.6],
+	] as const) {
 		for (const x of [26, 38]) {
 			const approach = run(0, 1000, x, 32);
 			const attack: Move = {
-				...run(1000 + delay, 2400, 32, 22), anim: "dribble", v1: 4.8,
+				...run(1000 + delay, 2400, 32, 22), anim: "dribble", v0: entry, v1: 4.8,
 			};
 			const drive = track([
 				approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack,
 			], [act(800, 1000, "catch")]);
-			carryThrough(drive, 1000, undefined, true);
+			const changed = carryThrough(drive, 1000, undefined, true);
+			if (entry) {
+				assert.isTrue(changed);
+			}
 			const before = drive.moves[drive.moves.indexOf(attack) - 1]!;
 			assert.strictEqual(before.t1, attack.t0);
 			assert.deepEqual(before.to, attack.from);
@@ -3257,6 +3262,19 @@ test("a catch into a reversing drive brakes before the first dribble", () => {
 			assert.strictEqual(attack.t1, 2400);
 			assert.strictEqual(attack.v1, 4.8);
 		}
+	}
+});
+
+test("a reversing catch leaves staged and over-budget restarts intact", () => {
+	for (const steady of [true, false]) {
+		const attack: Move = {
+			...run(1000, steady ? 2400 : 1700, 32, 22),
+			anim: "dribble", steady, v0: 5.6, v1: 4.8,
+		};
+		const drive = track([run(0, 1000, 26, 32), attack], [act(800, 1000, "catch")]);
+		const before = structuredClone(drive.moves);
+		assert.strictEqual(carryThrough(drive, 1000, undefined, true), false);
+		assert.deepEqual(drive.moves, before);
 	}
 });
 

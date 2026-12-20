@@ -485,6 +485,7 @@ export const carryThrough = (
 		moves.splice(k + 1, j - k);
 		return true;
 	}
+	let planted = false;
 	const upOn =
 		n !== undefined &&
 		stand < Infinity &&
@@ -512,6 +513,18 @@ export const carryThrough = (
 		// reversal. Use the drive planner's direction test before joining
 		// a catch to a dribble, otherwise use the braking window below.
 		const canCarry = !caught || n.anim !== "dribble" || cos >= STAND_ON;
+		// A preassigned entry would otherwise restart at speed even
+		// though the incoming gather ends at rest. Check that the
+		// restart can still reach its exit on the same clock.
+		if (!canCarry && n.v0 && !n.steady && n.face === undefined &&
+			m.to.x === n.from.x && m.to.y === n.from.y) {
+			const restart = runShape(Ln, (n.t1 - n.t0) / 1000, 0, n.v1);
+			if (restart.v0 === 0 && restart.v1 === (n.v1 ?? 0) &&
+				restart.vc <= Math.max(TOP_RUN, moveShape(n, Ln).vc)) {
+				n.v0 = 0;
+				planted = true;
+			}
+		}
 		if (canCarry && p >= CATCH_LEAST) {
 			m.t1 = n.t0;
 			m.v1 = p;
@@ -533,7 +546,7 @@ export const carryThrough = (
 	const cap = Math.min(tc + gatherMost, stand, n?.t0 ?? Infinity);
 	const most = (cap - tc) / 1000;
 	if (most * 1000 < GATHER_LEAST) {
-		return false;
+		return planted;
 	}
 	const D = (m.t1 - m.t0) / 1000;
 	// (As fast as he was running, at the most - and no faster than he can
@@ -554,7 +567,7 @@ export const carryThrough = (
 		T2 = (2 * room) / p;
 	}
 	if (p < CATCH_LEAST || T2 * 1000 < GATHER_LEAST) {
-		return false;
+		return planted;
 	}
 	const g = (p * T2) / 2;
 	const S = { ...m.to };
