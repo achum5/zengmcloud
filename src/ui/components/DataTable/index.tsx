@@ -134,7 +134,8 @@ export type DataTableRow<Type extends MetadataType = undefined> = {
 	// In "hide ratings ones digit" mode, this row was spared the coarsening (the
 	// prospects exemption) so its rating cells still hold exact 0-100 numbers
 	// while the rest of the table holds tens digits. Sorting has to know - see
-	// processRows.
+	// processRows, which reads it off the row's own ratings where a page
+	// doesn't say.
 	coarseExempt?: boolean;
 };
 
@@ -377,6 +378,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 			rankCol,
 			rows,
 			state,
+			superCols,
 		}).map((row) =>
 			row.data.map((value, i) => {
 				if (
@@ -540,6 +542,7 @@ export const DataTable = <Type extends MetadataType = undefined>({
 		rankCol,
 		rows,
 		state,
+		superCols,
 	});
 	const numRowsFiltered = processedRows.length;
 	const numPages = Math.max(1, Math.ceil(numRowsFiltered / state.perPage));

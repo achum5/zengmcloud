@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1578,
+		n: 1579,
 		date: "2026-12-20",
 		text: "3D games: the ball handler now comes into a ball screen and off it at real NBA speed instead of strolling past it, so he gets by the screen more often and the screener rolls more and pops less. A big man who gets the next pass still sets his screen first. Also fixed a shooter still dribbling as he went up into a pump dunk.",
+	},
+	{
+		n: 1578,
+		date: "2026-12-20",
+		text: "Coarse Ratings: sorting by Ovr, Pot or any rating no longer puts a player with a very low exact rating (like an 8 Ovr draft prospect) at the top, as if it were an 80. Fixed on every table.",
 	},
 	{
 		n: 1577,

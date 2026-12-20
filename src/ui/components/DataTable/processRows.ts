@@ -1,4 +1,11 @@
-import type { DataTableRow, MetadataType, Props, SortBy } from "./index.tsx";
+import type {
+	Col,
+	DataTableRow,
+	MetadataType,
+	Props,
+	SortBy,
+	SuperCol,
+} from "./index.tsx";
 import { normalizeIntl } from "../../../common/normalizeIntl.ts";
 import { orderBy } from "../../../common/utils.ts";
 import {
@@ -24,19 +31,71 @@ const scrambleKey = (key: DataTableRow["key"]) => {
 	return hash >>> 0;
 };
 
+// The highest tens digit a coarsened rating can show (100 floors to 10).
+// Anything above it in a rating column can only be an exact rating.
+const MAX_TENS_DIGIT = 10;
+
+// Which cells of a table row hold ratings from ONE ratings row of a player (or
+// team), as a group id per column - undefined for a column that isn't one.
+//
+// The scale a rating is shown on belongs to its ratings row, not to the one
+// number: player.format floors a row whole or leaves it whole (Coarse
+// Ratings' one per-row rule, seasonShownCoarse). So the cells of one group are
+// on one scale together. By default that is every rating column of the table
+// row. A super column header splits them, because each one is a different
+// ratings row (Draft History's At Draft / Current / Peak), and so do the
+// columns named for another season of his (Peak Ovr, Rookie Ovr). Prog is a
+// difference between two rows, so it is in no group.
+export const ratingScaleGroups = (
+	cols: readonly Col[],
+	superCols: readonly SuperCol[] | undefined,
+): (number | undefined)[] => {
+	const ids = new Map<string, number>();
+	const groups: (number | undefined)[] = [];
+	let superColIndex = 0;
+	let superColUsed = 0;
+	for (const col of cols) {
+		// (A table's super columns cover its columns in their original order,
+		// as they are given here.)
+		const superCol = superCols?.[superColIndex];
+		const key = col.key;
+		if (isCoarsenedRatingCol(key) && key !== "Prog") {
+			const season = key === "Peak Ovr" || key === "Rookie Ovr" ? key : "row";
+			const id = `${superCol ? superColIndex : -1}:${season}`;
+			let group = ids.get(id);
+			if (group === undefined) {
+				group = ids.size;
+				ids.set(id, group);
+			}
+			groups.push(group);
+		} else {
+			groups.push(undefined);
+		}
+		if (superCol) {
+			superColUsed += 1;
+			if (superColUsed >= superCol.colspan) {
+				superColIndex += 1;
+				superColUsed = 0;
+			}
+		}
+	}
+	return groups;
+};
+
 export const processRows = ({
 	coarseRatings,
 	cols,
 	rankCol,
 	rows,
 	state,
+	superCols,
 }: {
 	// The "hide ratings ones digit" mode is on, so every rating column is a
 	// ten-way tie and the tiebreak has to come from somewhere that isn't the
 	// hidden digit.
 	coarseRatings?: boolean;
 	state: State;
-} & Pick<Props<MetadataType>, "cols" | "rankCol" | "rows">) => {
+} & Pick<Props<MetadataType>, "cols" | "rankCol" | "rows" | "superCols">) => {
 	const filterFunctions = state.enableFilters
 		? state.filters.map((filter, i) =>
 				createFilterFunction(
@@ -107,6 +166,39 @@ export const processRows = ({
 		const valueOf = (row: DataTableRow<MetadataType>, i: number) =>
 			getSortVal(row.data[i >= row.data.length ? 0 : i], cols[i]!.sortType);
 
+		// A rating cell on the exact scale, in Coarse Ratings, beside the tens
+		// digits everyone else shows (see the sort below).
+		//
+		// The page can say so for the whole row (coarseExempt: Player Ratings'
+		// prospects). Where it doesn't, the row says it: its scale is its ratings
+		// row's (ratingScaleGroups), and a tens digit is never above 10, so one
+		// rating above 10 in a group puts every cell of the group on the exact
+		// scale - a weak prospect's 8 Ovr is exact, his 16 Pot says so. Read off
+		// one cell alone, an exact 8 (that Ovr, any big man's three-point
+		// rating) was taken for a tens digit, the 80s, and sorted above every
+		// 50.
+		const scaleGroups = coarseRatings ? ratingScaleGroups(cols, superCols) : [];
+		const exactGroupsOf = new Map<DataTableRow<MetadataType>, Set<number>>();
+		const exactGroups = (row: DataTableRow<MetadataType>) => {
+			let exact = exactGroupsOf.get(row);
+			if (!exact) {
+				exact = new Set();
+				const numCols = Math.min(cols.length, row.data.length);
+				for (let j = 0; j < numCols; j++) {
+					const group = scaleGroups[j];
+					if (group === undefined || exact.has(group)) {
+						continue;
+					}
+					const value = valueOf(row, j);
+					if (typeof value === "number" && value > MAX_TENS_DIGIT) {
+						exact.add(group);
+					}
+				}
+				exactGroupsOf.set(row, exact);
+			}
+			return exact;
+		};
+
 		const sortKeys: ((row: DataTableRow<MetadataType>) => any)[] = [];
 		const orders: ("asc" | "desc")[] = [];
 
@@ -133,21 +225,15 @@ export const processRows = ({
 			// of exempting them. "Below" means later in the list whichever way the
 			// column is pointing, so that middle key never flips with the order.
 			//
-			// A retired player's row is exempt too, everywhere he shows up - an
-			// old team's roster, the Hall of Fame. Not every page flags his row,
-			// so the rating says it for him: a coarsened rating is a tens digit,
-			// 0 to 10, and anything above that can only be an exact one. (A
-			// year-over-year change is a difference, not a rating, so it is
-			// never read that way.)
-			const exactAt = (row: DataTableRow<MetadataType>) => {
-				if (row.coarseExempt) {
-					return true;
-				}
-				const value = valueOf(row, i);
-				return (
-					cols[i]?.key !== "Prog" && typeof value === "number" && value > 10
-				);
-			};
+			// Exempt rows are more than the prospects - a retired player, this
+			// device's own team, seasons once shown exact - and few pages flag
+			// them, so the cell's group says it (exactGroups above). Prog, a
+			// year-over-year change, is in no group: a difference is never read
+			// as a rating.
+			const group = scaleGroups[i];
+			const exactAt = (row: DataTableRow<MetadataType>) =>
+				!!row.coarseExempt ||
+				(group !== undefined && exactGroups(row).has(group));
 			if (
 				coarseRatings &&
 				isCoarsenedRatingCol(cols[i]?.key) &&
