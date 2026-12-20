@@ -3142,6 +3142,30 @@ test("running catches share time through a cut without delaying the catch or pic
 	}
 });
 
+test("only a continuous running catch supplies missing drive speed", () => {
+	for (const mode of ["carry", "plant", "reverse", "gap", "noCatch"]) {
+		const approach = { ...run(0, 1000, mode === "reverse" ? 26 : 38, 32), v1: 4.8 };
+		const attack: Move = {
+			...run(mode === "gap" ? 1100 : 1000, 1300, 32, 26),
+			anim: "dribble", v1: 5.7, v0: mode === "plant" ? 0 : undefined,
+		};
+		const drive = track([
+			approach, attack,
+			{ ...run(1300, 2600, 26, 22), anim: "dribble", v0: 5.7, v1: 4.8 },
+		], mode === "noCatch" ? [] : [act(800, 1000, "catch")]);
+		const tracks = new Map([[1, drive]]);
+		throughDrives(tracks);
+		assert.strictEqual(attack.v0 ?? 0, mode === "carry" ? 4.8 : 0);
+		if (mode === "carry") {
+			assert.strictEqual(attack.t0, approach.t1);
+			assert.strictEqual(attack.t1, drive.moves[2]!.t0);
+			assert.strictEqual(drive.moves[2]!.t1, 2600);
+			assert.isAtMost(runShape(6, (attack.t1 - attack.t0) / 1000, attack.v0, attack.v1).vc, 18);
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
+
 test("a planted catch can launch a hard drive while a running catch keeps its timing", () => {
 	for (const arrival of [0, 5.7, undefined]) {
 		const approach = run(0, 1000, 36, 32);
@@ -3153,8 +3177,9 @@ test("a planted catch can launch a hard drive while a running catch keeps its ti
 			{ ...run(1000, 3400, 32, 22), anim: "dribble", v1: 5.7 },
 		], [act(800, 1000, "catch")]);
 		const tracks = new Map([[1, drive]]);
-		assert.strictEqual(throughDrives(tracks), arrival === 0 ? 1 : 0);
+		assert.strictEqual(throughDrives(tracks), arrival === undefined ? 0 : 1);
 		const attack = drive.moves[1]!;
+		assert.strictEqual(attack.v0 ?? 0, arrival ?? 0);
 		assert.strictEqual(approach.t1, 1000);
 		assert.strictEqual(attack.t1, 3400);
 		assert.closeTo(

@@ -3478,6 +3478,21 @@ const balanceDrive = (
 	}
 };
 
+// A catch may only mark the incoming pace. Carry it into the dribble
+// when playback reaches it and the change of direction permits it.
+const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
+	if (drive.v0 !== undefined || drive.anim !== "dribble" ||
+		!prev?.v1 || prev.anim !== "run") {
+		return 0;
+	}
+	const turn = driveTurn(prev, drive);
+	if (turn === undefined || prev.v1 > driveTurnLimit(turn) ||
+		!tr.acts.some(a => a.anim === "catch" && a.t1 === drive.t0)) {
+		return 0;
+	}
+	return moveShape(prev, len(prev)).v1 === prev.v1 ? prev.v1 : 0;
+};
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -3491,6 +3506,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 		for (let i = 0; i < moves.length; i++) {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
+			const carry = runningCatch(tr, prev, m);
 			if (
 				m.anim !== "dribble" ||
 				// Staged ramps already integrate their endpoint speeds over time.
@@ -3499,7 +3515,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// A receiver who explicitly plants can size up before going.
 				// Keep ambiguous arrivals and ongoing dribbles on their clock.
 				(prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
-					!(prev.t1 === m.t0 && prev.v1 === (m.v0 ?? 0) && prev.anim === "run" &&
+					!(prev.t1 === m.t0 && prev.v1 === (m.v0 ?? carry) && prev.anim === "run" &&
 						prev.to.x === m.from.x && prev.to.y === m.from.y))
 			) {
 				continue;
@@ -3550,7 +3566,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// Carry only what he can build on the way in, turn with, and
 			// brake away on the remaining legs. Keep explicit stops intact.
 			const legs = moves.slice(i, j + 1);
-			const speeds: number[] = [0];
+			const speeds: number[] = [carry];
 			for (let q = 1; q < legs.length; q++) {
 				const a = legs[q - 1]!;
 				const b = legs[q]!;
@@ -3559,7 +3575,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (dot !== undefined) {
 					const approach = Math.min(
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
-						paceAfter(len(a), q === 1 ? m.v0 : speeds[q - 1]),
+						paceAfter(len(a), q === 1 ? (m.v0 ?? carry) : speeds[q - 1]),
 					);
 					const turn = driveTurnLimit(dot);
 					// Carry what the first step can build and the turn permits.
@@ -3640,7 +3656,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// each deficit, in proportion to their available time.
 			// A running catch has no time to size up. Keep its launch fixed
 			// and share only time already inside the drive.
-			const delayStart = !m.v0 && delay > DRIVE_SLACK;
+			const delayStart = !m.v0 && !carry && delay > DRIVE_SLACK;
 			if (!delayStart) {
 				for (const group of groups) {
 					for (let q = group.start; q <= group.end; q++) {
@@ -3663,14 +3679,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const v0 = speeds[q] || (o.v0 ?? 0);
 					const v1 = speeds[q + 1] || (o.v1 ?? 0);
 					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
-					if (m.v0) {
+					if (m.v0 || carry) {
 						const original = runShape(len(o), (o.t1 - o.t0) / 1000, o.v0, o.v1);
 						originalPeak = Math.max(originalPeak, original.vc);
 						fittedPeak = Math.max(fittedPeak, shape.vc);
 					}
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
-				const changed = legs.some((leg, q) =>
+				const changed = carry > 0 || legs.some((leg, q) =>
 					Math.abs(savings[q]!) > 1e-6 ||
 					(q > 0 && speeds[q]! > 0 &&
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
@@ -3680,11 +3696,14 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					continue;
 				}
 			}
+			if (carry) {
+				m.v0 = carry;
+			}
 			let shift = 0;
 			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
 				const saved = savings[q - i]!;
-				const entry = speeds[q - i]!;
+				const entry = q === i ? 0 : speeds[q - i]!;
 				if (entry > 0) {
 					moves[q - 1]!.v1 = entry;
 					o.v0 = entry;
