@@ -219,10 +219,10 @@ export type Settings = {
 	accelFree?: number;
 	accelSig?: number;
 	// (How hard a defender off the ball is kept as far from the man with it
-	// as NBA help were - helpRoom.ts; HELP_W if unsaid, 0 off - and his floor
-	// scaled, HELP_SCALE if unsaid.)
+	// as NBA help were - helpRoom.ts; HELP_W if unsaid, 0 off - and how far
+	// either side of his draw, HELP_BAND if unsaid.)
 	helpW?: number;
-	helpScale?: number;
+	helpBand?: number;
 	// (How hard the help nearest a three shooter whose man is far off him
 	// is kept to coming out at him as NBA help did - xOut.ts; closeW if
 	// unsaid, 0 off.)
@@ -237,10 +237,12 @@ export type Settings = {
 	// off - and from what share on that draw is: ON_BALL_ROUND_FROM.)
 	onBallRoundW?: number;
 	onBallRoundFrom?: number;
-	// (How hard the man with it who is to pass it is kept to going in no
-	// earlier before his throw than NBA passers did - driveLate.ts
-	// DRIVE_LATE_W if unsaid, 0 off.)
+	// (How hard the man with it who is to pass it is kept to going in as
+	// NBA passers of his kind did before the throw - driveLate.ts
+	// DRIVE_LATE_W if unsaid, 0 off - and, for the pass into a catch and
+	// shoot, how far either side of his draw, DRIVE_KICK_BAND if unsaid.)
 	driveLateW?: number;
+	driveKickBand?: number;
 	// (And how hard the defender nearest the way to the rim is kept to it -
 	// onBall.ts LINE_W; 0 off.)
 	lineW?: number;

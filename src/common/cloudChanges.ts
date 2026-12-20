@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1565,
+		date: "2026-12-20",
+		text: "3D games: help defense now comes off the man the ball is about to go to, the way NBA help does, so the pass goes where the help left and that shooter is open. Ball handlers drive in before kicking it out to a shooter, as NBA passers do, and players no longer zoom back into place after holding the ball a long time.",
+	},
+	{
 		n: 1564,
 		date: "2026-12-20",
 		text: "3D on phones: every phone now builds the whole game first and starts it at the plainest detail, every game. It only steps up to finer detail during that game, once it has shown it has the room, and nothing carries over to the next game, so one bad moment no longer holds a phone back for a week. The plainest detail is also lighter now (about a quarter less memory), and new 3D heads come in one at a time instead of all at once.",

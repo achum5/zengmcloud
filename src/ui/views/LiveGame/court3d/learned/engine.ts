@@ -53,16 +53,18 @@ import {
 	mateFloor,
 } from "./mateRoom.ts";
 import {
+	HELP_BAND,
+	HELP_CAP,
 	HELP_RIM,
-	HELP_SCALE,
 	HELP_SHOT,
 	HELP_SHOT_R,
 	HELP_W,
+	helpAt,
 	helpClass,
-	helpFloor,
+	helpWho,
 } from "./helpRoom.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
-import { DRIVE_LATE_W, driveLate } from "./driveLate.ts";
+import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
 import {
 	type Nets,
 	formLogits,
@@ -4474,37 +4476,54 @@ export const playLearned = (
 					helpU[i] =
 						keepU * helpU[i]! + Math.sqrt(1 - keepU * keepU) * helpRng.normal();
 					const m = S.MU[t * 10 + i]!;
-					const fl =
-						(cfg.helpScale ?? HELP_SCALE) *
-						helpFloor(
-							helpClass(hr),
-							(Math.hypot(
-								gen[(Math.max(0, t - 2) * 10 + holder) * 2]! - RIM_X,
-								gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]! - RIM_Y,
-							) -
-								hr) /
-								0.2,
-							Math.hypot(
-								gen[(t * 10 + m) * 2]! - hx,
-								gen[(t * 10 + m) * 2 + 1]! - hy,
-							),
-							normalCdf(helpU[i]!),
+					const vin =
+						(Math.hypot(
+							gen[(Math.max(0, t - 2) * 10 + holder) * 2]! - RIM_X,
+							gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]! - RIM_Y,
+						) -
+							hr) /
+						0.2;
+					const mFrom = Math.hypot(
+						gen[(t * 10 + m) * 2]! - hx,
+						gen[(t * 10 + m) * 2 + 1]! - hy,
+					);
+					// (By who the ball goes to next: his own man, and when it
+					// is to be thrown him.)
+					let toThrow = Infinity;
+					if (plan && plan.j === m && plan.j !== holder && !flight) {
+						const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
+						toThrow = Math.max(
+							0,
+							plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t,
 						);
-					// (Only if he could be inside it by then.)
-					if (Math.hypot(x0 - hx, y0 - hy) < fl + cfg.vmax * 0.4) {
-						cH = AHEAD;
-						cW = hpW;
-						cA = fl;
-						cB = Infinity;
-						cX = wayAt(holder, t + cH, 0);
-						cY = wayAt(holder, t + cH, 1);
 					}
+					const w = helpWho(toThrow);
+					const u = normalCdf(helpU[i]!);
+					const band = cfg.helpBand ?? HELP_BAND;
+					const cls = helpClass(hr);
+					cH = AHEAD;
+					cW = hpW;
+					// (The man whose man gets it may come in as near as he
+					// likes: the help it goes to.)
+					cA =
+						w === 2
+							? Math.min(
+									HELP_CAP,
+									helpAt(w, cls, vin, mFrom, Math.max(0, u - band)),
+								)
+							: 0;
+					cB = helpAt(w, cls, vin, mFrom, Math.min(1, u + band));
+					cX = wayAt(holder, t + cH, 0);
+					cY = wayAt(holder, t + cH, 1);
 				}
 			}
-			// THE DRIVE, LATE (driveLate.ts): the man with it who is to pass
-			// it no further in from his catch, his move done, than his own
-			// share of NBA passers were that long before the throw - never
-			// pushed back out from where he is.
+			// THE DRIVE AND THE KICK (driveLate.ts): the man with it who is
+			// to pass it, his move done, as far in from his catch as his own
+			// share of NBA passers of his kind were that long before the
+			// throw - the one whose pass the shooter is to catch and shoot (the
+			// plan's next catch the shooter's, the shot a jumper within a
+			// second of it) gone in as far as theirs, no further; any other no
+			// further in. Never pushed back out from where he is.
 			const dlW = cfg.driveLateW ?? DRIVE_LATE_W;
 			if (
 				cH === 0 &&
@@ -4528,19 +4547,24 @@ export const playLearned = (
 						gen[(t * 10 + i) * 2]! - RIM_X,
 						gen[(t * 10 + i) * 2 + 1]! - RIM_Y,
 					);
-				const most = Math.max(
-					inNow,
-					driveLate(
-						caughtR,
-						Math.max(0, tThrow - t - AHEAD),
-						t + AHEAD - caughtAt,
-						normalCdf(lateU[i]!),
-					),
-				);
+				const tau = Math.max(0, tThrow - t - AHEAD);
+				const held = t + AHEAD - caughtAt;
+				const u = normalCdf(lateU[i]!);
+				if (plan.j === shooter && jumper && rel - plan.c <= 10) {
+					const b = cfg.driveKickBand ?? DRIVE_KICK_BAND;
+					cA =
+						caughtR -
+						Math.max(
+							inNow,
+							driveKick(0, caughtR, tau, held, Math.min(1, u + b)),
+						);
+					cB = caughtR - driveKick(0, caughtR, tau, held, Math.max(0, u - b));
+				} else {
+					cA = caughtR - Math.max(inNow, driveKick(1, caughtR, tau, held, u));
+					cB = Infinity;
+				}
 				cH = AHEAD;
 				cW = dlW;
-				cA = caughtR - most;
-				cB = Infinity;
 				cX = RIM_X;
 				cY = RIM_Y;
 			}

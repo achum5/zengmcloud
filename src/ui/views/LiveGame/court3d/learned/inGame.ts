@@ -294,7 +294,11 @@ const wordsOf = (
 // steps - happy feet, a travel every time. So from where his gather stops
 // him he stays put till the ball leaves his hands or goes to the floor -
 // the engine's way for him taken up again from there, eased back onto it
-// over EASE_BACK tenths. The shooter who lets it go from his hands, no
+// over EASE_BACK tenths - or as long as it takes to get back on it no
+// faster than EASE_TOP ft/s, where the engine's way had gone on far from
+// where he stood (a man pinned through a long hold, then 30-50 ft/s back
+// onto his way as he let it go: 63 of the 65 tenths over 30 ft/s in four
+// whole games). The shooter who lets it go from his hands, no
 // bounce, is planted where he lets it go (the game's spot), eased onto it
 // through his gather. A man going on with it, past his gather, bounces it -
 // see firstBounce.ts (how far he has come with it, how fast) and noCarry.ts.
@@ -303,6 +307,7 @@ const wordsOf = (
 const GATHER_STEPS = 2;
 const STOOD_PACE = 1.5;
 const EASE_BACK = 5;
+const EASE_TOP = 18;
 // (The man it starts with, had it this long already (tenths): stopped.)
 const HAD_STOPPED = 5;
 // (An NBA pass's least time in the air, s, and top pace, ft/s: as the
@@ -404,8 +409,13 @@ const plantHolds = (
 		// (Back onto the engine's way for him from there.)
 		const ox = px - eng[r - 1]![2 * m]!;
 		const oy = py - eng[r - 1]![2 * m + 1]!;
-		for (let k = r; k < n && k < r + EASE_BACK; k++) {
-			const u = (k - r + 1) / (EASE_BACK + 1);
+		// (A smoothstep's top pace is 1.5 times its mean.)
+		const back = Math.max(
+			EASE_BACK,
+			Math.ceil((15 * Math.hypot(ox, oy)) / EASE_TOP) - 1,
+		);
+		for (let k = r; k < n && k < r + back; k++) {
+			const u = (k - r + 1) / (back + 1);
 			const w = 1 - u * u * (3 - 2 * u);
 			move(k, m, ox * w, oy * w);
 		}
