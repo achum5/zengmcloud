@@ -376,14 +376,14 @@ const isStepBackMove = (tr: Track, m: Move) =>
 		(a) => a.anim === "stepBack" && a.t0 <= m.t0 && a.t1 === m.t1,
 	);
 
-// Check both sides before changing either one. A planted catch must
+// Check both sides before changing either one. A catch join must
 // preserve the outside speeds and stay within the available stride time.
-const fitsPlant = (move: Move, v0: number, v1: number) => {
+const fitsCatchStride = (move: Move, v0: number, v1: number, end = move.t1) => {
 	if (move.steady || move.face !== undefined) {
 		return false;
 	}
 	const distance = len(move);
-	const shape = runShape(distance, (move.t1 - move.t0) / 1000, v0, v1);
+	const shape = runShape(distance, (end - move.t0) / 1000, v0, v1);
 	return shape.v0 === v0 && shape.v1 === v1 &&
 		shape.vc <= Math.max(TOP_RUN, moveShape(move, distance).vc);
 };
@@ -471,16 +471,21 @@ export const carryThrough = (
 	if (reversal && n && n.t0 >= tc && n.t0 - tc <= ON_WITHIN &&
 		!isStepBackMove(tr, n) && m.to.x === n.from.x && m.to.y === n.from.y &&
 		(m.v1 || n.v0) && len(n) >= RUN_LEAST) {
-		if ((m.v1 && !fitsPlant(m, m.v0 ?? 0, 0)) ||
-			(n.v0 && !fitsPlant(n, 0, n.v1 ?? 0))) {
+		if ((m.v1 && !fitsCatchStride(m, m.v0 ?? 0, 0)) ||
+			(n.v0 && !fitsCatchStride(n, 0, n.v1 ?? 0))) {
 			return false;
 		}
 		m.v1 = 0;
 		n.v0 = 0;
 		planted = true;
 	}
-	// Keep moving arrivals and explicit stops unless fitting a reversal.
-	if (!planted && (m.v1 || (caught && n?.anim === "dribble" &&
+	// Two moving strides separated by a wait would stop and restart
+	// instantly. Stretch the arrival through that wait only for a
+	// connected drive with no intervening plant or action.
+	const delayed = caught && m.v1 && n?.anim === "dribble" && n.v0 &&
+		!reversal && n.t0 > tc && n.t0 <= stand && n.t0 - tc <= ON_WITHIN &&
+		len(n) >= RUN_LEAST && m.to.x === n.from.x && m.to.y === n.from.y;
+	if (!planted && ((m.v1 && !delayed) || (caught && n?.anim === "dribble" &&
 		n.t0 - tc <= ON_WITHIN && (m.v1 === 0 || n.v0 === 0)))) {
 		return false;
 	}
@@ -528,6 +533,7 @@ export const carryThrough = (
 		const cos = alignment;
 		const D = (n.t0 - m.t0) / 1000;
 		const p = Math.min(
+			m.v1 || Infinity,
 			runShape(L, D, m.v0 ?? 0, 0).vc,
 			(n.v0 ?? 0) ||
 				runShape(Ln, (n.t1 - n.t0) / 1000, 0, n.v1 ?? 0).vc ||
@@ -539,6 +545,10 @@ export const carryThrough = (
 		// reversal. Use the drive planner's direction test before joining
 		// a catch to a dribble, otherwise use the braking window below.
 		if (!reversal && p >= CATCH_LEAST) {
+			if (delayed && (!fitsCatchStride(m, m.v0 ?? 0, p, n.t0) ||
+				!fitsCatchStride(n, p, n.v1 ?? 0))) {
+				return false;
+			}
 			m.t1 = n.t0;
 			m.v1 = p;
 			n.v0 = p;
@@ -552,6 +562,10 @@ export const carryThrough = (
 			}
 			return true;
 		}
+	}
+
+	if (delayed) {
+		return false;
 	}
 
 	// Or stopped on his spot a stride or two after it.

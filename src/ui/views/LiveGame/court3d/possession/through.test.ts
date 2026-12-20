@@ -3265,6 +3265,26 @@ test("a catch into a reversing drive brakes before the first dribble", () => {
 	}
 });
 
+test("delayed preset drives keep moving across straight and angled catches", () => {
+	for (const y of [20, 23]) {
+		const approach = { ...run(0, 1000, 38, 32), from: { x: 38, y }, v1: 5.6 };
+		const attack: Move = {
+			...run(1250, 2400, 32, 22), anim: "dribble", v0: 5.6, v1: 4.8,
+		};
+		const drive = track([approach, stand(1000, 1250, 32), attack], [
+			act(800, 1000, "catch"),
+		]);
+		assert.isTrue(carryThrough(drive, 1000, undefined, true));
+		assert.strictEqual(drive.moves.length, 2);
+		assert.strictEqual(approach.t1, attack.t0);
+		assert.strictEqual(approach.v1, attack.v0);
+		assert.isTrue(approach.v1 > 0 && approach.v1 <= 5.6);
+		assert.strictEqual(attack.t1, 2400);
+		assert.strictEqual(attack.v1, 4.8);
+		assert.isFalse(carryThrough(drive, 1000, undefined, true));
+	}
+});
+
 test("matching preset speeds cannot carry a running catch through a reversal", () => {
 	for (const delay of [0, 250]) {
 		for (const entry of [undefined, 0, 5.6]) {
