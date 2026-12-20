@@ -3220,6 +3220,41 @@ test("only a continuous running catch supplies missing drive speed", () => {
 	}
 });
 
+test("an explicit dribble plant prevents a pre-catch launch on a long outlet", () => {
+	const drive = track([
+		stand(0, 1000, 48),
+		{ ...run(1000, 3400, 48, 22), anim: "dribble", v0: 0, v1: 4.8 },
+	], [act(800, 1000, "catch")]);
+	const before = structuredClone(drive.moves);
+	assert.strictEqual(carryThrough(drive, 1000, undefined, true), false);
+	assert.deepEqual(drive.moves, before);
+});
+
+test("catch planning preserves a marked plant before a dribble drive", () => {
+	for (const mark of ["incoming", "outgoing", "neither"]) {
+		const approach = { ...run(0, 1000, 38, 32), v1: mark === "incoming" ? 0 : undefined };
+		const attack: Move = {
+			...run(1000, 2400, 32, 22), anim: "dribble",
+			v0: mark === "outgoing" ? 0 : undefined, v1: 4.8,
+		};
+		const drive = track([approach, attack], [act(800, 1000, "catch")]);
+		const changed = carryThrough(drive, 1000, undefined, true);
+		if (mark === "neither") {
+			assert.isTrue(changed);
+			assert.isAbove(attack.v0!, 0);
+			assert.strictEqual(approach.v1, attack.v0);
+		} else {
+			assert.strictEqual(changed, false);
+			assert.strictEqual(approach.v1 ?? 0, 0);
+			assert.strictEqual(attack.v0 ?? 0, 0);
+		}
+		throughDrives(new Map([[1, drive]]));
+		assert.strictEqual(approach.t1, 1000);
+		assert.strictEqual(attack.t1, 2400);
+		assert.strictEqual(attack.v1, 4.8);
+	}
+});
+
 test("a planted catch can launch a hard drive while a running catch keeps its timing", () => {
 	for (const arrival of [0, 5.7, undefined]) {
 		const approach = run(0, 1000, 36, 32);

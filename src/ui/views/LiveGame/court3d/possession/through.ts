@@ -294,7 +294,8 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 		}
 	}
 	const n = moves[j];
-	if (!n || n.t0 - tc > ON_WITHIN || len(n) < SET_OFF_RUN || (n.v0 ?? 0) > 0) {
+	if (!n || n.t0 - tc > ON_WITHIN || len(n) < SET_OFF_RUN ||
+		(n.v0 ?? 0) > 0 || (n.anim === "dribble" && n.v0 === 0)) {
 		return false;
 	}
 	// Stood since his last run (or all along), long enough to be off first.
@@ -449,6 +450,13 @@ export const carryThrough = (
 		}
 	}
 	const n = j >= 0 ? moves[j]! : undefined;
+
+	// Zero on either side of a catch into a drive is a planted
+	// restart. Only unmarked joins are free to carry momentum.
+	if (caught && n?.anim === "dribble" && n.t0 - tc <= ON_WITHIN &&
+		(m.v1 === 0 || n.v0 === 0)) {
+		return false;
+	}
 
 	// A separation hop has its own entry velocity. Brake the drive
 	// up to its plant below, without carrying speed across the cut.
