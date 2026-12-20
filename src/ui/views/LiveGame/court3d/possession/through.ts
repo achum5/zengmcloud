@@ -3333,11 +3333,19 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	) => {
 		const compress = mode === "compress";
 		let durations: number[] | undefined;
+		let originalPeak = 0;
 		// A rushed first step may need time from a later cut even when
 		// the full ramps exceed the clock. Validate every step before applying.
 		if (mode === "redistribute") {
 			if (next.v0 || earliest <= launch) {
 				return;
+			}
+			// If no split fits the cap, discarding the whole plan can
+			// leave a much faster burst. Only accept an over-cap fallback
+			// when every step beats the original worst playback speed.
+			for (const { move } of steps) {
+				const original = runShape(len(move), (move.t1 - move.t0) / 1000, move.v0, move.v1);
+				originalPeak = Math.max(originalPeak, original.vc);
 			}
 			const clock = launch - first;
 			const legs = steps.map(step => step.move);
@@ -3382,7 +3390,9 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 				return;
 			}
 			const shape = runShape(len(move), (t1 - t0) / 1000, move.v0, move.v1);
-			if (shape.v0 !== (move.v0 ?? 0) || shape.v1 !== move.v1 || shape.vc > TOP_RUN) {
+			if (shape.v0 !== (move.v0 ?? 0) || shape.v1 !== move.v1 || (
+				shape.vc > TOP_RUN && shape.vc >= originalPeak
+			)) {
 				return;
 			}
 			edits.push({ move, t0, t1 });

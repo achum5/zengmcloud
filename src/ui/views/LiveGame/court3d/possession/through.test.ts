@@ -560,7 +560,7 @@ describe("on through the catch", () => {
 					};
 					// The first step has no earlier possession time. Recover
 					// its acceleration time from the slower step after it.
-					for (const [pushLength, length] of [[2, 1.5], [2, 6], [4, 8]] as const) {
+					for (const [pushLength, length] of [[2, 1.5], [2, 6], [4, 8], [9, 8]] as const) {
 						const burst = structuredClone(shooter);
 						const fast: Move = { ...run(0, 100, 31 + length + pushLength, 31 + length), anim: "dribble", v1: entry };
 						const slow: Move = { ...run(100, 1000, 31 + length, 31), anim: "dribble", v0: entry, v1: entry };
@@ -573,7 +573,13 @@ describe("on through the catch", () => {
 						for (const leg of [fast, slow]) {
 							const shape = runShape(leg.from.x - leg.to.x,
 								(leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
-							assert.isAtMost(shape.vc, 18);
+							if (pushLength === 9) {
+								// With only a second for 17 feet from rest, compare
+								// against the burst that rejecting the plan leaves.
+								assert.isBelow(shape.vc, runShape(pushLength, 0.1, 0, entry).vc);
+							} else {
+								assert.isAtMost(shape.vc, 18);
+							}
 							assert.strictEqual(shape.v0, leg.v0 ?? 0);
 							assert.strictEqual(shape.v1, entry);
 						}
