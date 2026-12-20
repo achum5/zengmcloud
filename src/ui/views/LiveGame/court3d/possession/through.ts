@@ -479,10 +479,11 @@ export const carryThrough = (
 		n.v0 = 0;
 		planted = true;
 	}
-	// Reconcile a wait or speed jump between connected moving strides.
-	// Leave matching joins and deliberate stops alone.
+	// Equal speeds can still exceed the turn budget when the receiver
+	// cuts across his approach. Use the same limit as a live drive.
+	const turnLimit = driveTurnLimit(alignment);
 	const reconcile = caught && m.v1 && n?.anim === "dribble" && n.v0 &&
-		!reversal && n.t0 >= tc && (n.t0 > tc || m.v1 !== n.v0) &&
+		!reversal && n.t0 >= tc && (n.t0 > tc || m.v1 !== n.v0 || m.v1 > turnLimit) &&
 		n.t0 <= stand && n.t0 - tc <= ON_WITHIN &&
 		len(n) >= RUN_LEAST && m.to.x === n.from.x && m.to.y === n.from.y;
 	if (!planted && ((m.v1 && !reconcile) || (caught && n?.anim === "dribble" &&
@@ -530,7 +531,6 @@ export const carryThrough = (
 		(len(n) >= RUN_LEAST || (n.v1 ?? 0) > 0)
 	) {
 		const Ln = len(n);
-		const cos = alignment;
 		const D = (n.t0 - m.t0) / 1000;
 		const p = Math.min(
 			m.v1 || Infinity,
@@ -539,7 +539,7 @@ export const carryThrough = (
 				runShape(Ln, (n.t1 - n.t0) / 1000, 0, n.v1 ?? 0).vc ||
 				Infinity,
 			(ON_OVER * L) / D,
-			cos > 0.999 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * cos),
+			turnLimit,
 		);
 		// A scalar turn limit still permits nonzero speed through a
 		// reversal. Use the drive planner's direction test before joining

@@ -3265,6 +3265,25 @@ test("a catch into a reversing drive brakes before the first dribble", () => {
 	}
 });
 
+test("equal catch speeds still respect the drive turn limit on either side", () => {
+	for (const side of [-1, 1]) {
+		const approach = {
+			...run(0, 1000, 38, 32), from: { x: 36, y: 20 + side * 5 }, v1: 5.6,
+		};
+		const attack: Move = {
+			...run(1000, 2400, 32, 22), anim: "dribble", v0: 5.6, v1: 4.8,
+		};
+		const drive = track([approach, attack], [act(800, 1000, "catch")]);
+		assert.isTrue(carryThrough(drive, 1000, undefined, true));
+		const change = approach.v1 * Math.sqrt(2 - 8 / Math.hypot(4, 5));
+		assert.isTrue(change <= 4 + 1e-9);
+		assert.isTrue(approach.v1 > 0);
+		assert.strictEqual(attack.v0, approach.v1);
+		assert.strictEqual(attack.v1, 4.8);
+		assert.isFalse(carryThrough(drive, 1000, undefined, true));
+	}
+});
+
 test("immediate catch and drive share the slower feasible boundary speed", () => {
 	for (const [arrival, entry] of [[5.6, 4.8], [4.8, 5.6]] as const) {
 		const approach = { ...run(0, 1000, 38, 32), v1: arrival };
