@@ -28,7 +28,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1568,
 		date: "2026-12-20",
-		text: "A college player's quick look (hover or hold his name) shows his class up top with his number, position and school, instead of on a line of its own.",
+		text: "A college player's quick look (hover or hold his name) shows his class up top with his number, position and school, instead of on a line of its own, and its colored top is shorter, with his face up beside his name.",
 	},
 	{
 		n: 1567,

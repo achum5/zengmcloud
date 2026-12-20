@@ -772,11 +772,21 @@
 	display: grid;
 	grid-template-columns: auto minmax(0, 1fr) auto;
 	gap: 0 0.5rem;
+	// (The words set the band's height, not his face: it fills the rows
+	// beside them, standing on the foot when there's room, else shown from
+	// the top, cut at the foot.)
 	.lp-big-face {
 		grid-row: 1 / span 2;
-		align-self: end;
+		align-self: stretch;
+		display: flex;
+		flex-direction: column;
+		justify-content: safe flex-end;
 		width: 3.5rem;
-		height: 5.25rem;
+		height: auto;
+		contain: size;
+		> * {
+			flex: none;
+		}
 	}
 	.lp-band-words,
 	.lp-band-ovr {
