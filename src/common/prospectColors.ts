@@ -1,5 +1,6 @@
 import { DEFAULT_JERSEY, DEFAULT_TEAM_COLORS, PLAYER } from "./constants.ts";
 import { helpers } from "./helpers.ts";
+import { isSchoolTid } from "./college.ts";
 
 type Colors = [string, string, string];
 
@@ -527,8 +528,19 @@ export const amateurUniform = (p: {
 	};
 };
 
+// The school a player last played for, off his stats rows (on the college
+// level schools are teams, and a season at one is a stats row like a pro
+// season). A draft prospect wears its uniform - colors, jersey and its jersey
+// picture - over the colors his college's NAME would give (amateurUniform),
+// which is all a player from outside the college level has.
+export const lastSchoolRow = <Row extends { tid: number; season: number }>(
+	stats: Row[],
+): Row | undefined => stats.findLast((row) => isSchoolTid(row.tid));
+
 // The uniform to draw a player in RIGHT NOW when he has no team: only a draft
-// prospect has one, since everyone else is drawn in his team's colors.
+// prospect has one, since everyone else is drawn in his team's colors. One who
+// played on the college level wears his last school's (lastSchoolRow), which
+// needs the league's school records, so the worker looks that up first.
 export const prospectUniform = (p: {
 	tid: number;
 	college?: string;

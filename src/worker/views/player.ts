@@ -7,6 +7,7 @@ import { WEEKS_PER_ROUND } from "../core/collegeLevel/portal.ts";
 import { recruitingBoard } from "../core/collegeLevel/recruitingBoard.ts";
 import {
 	amateurUniform,
+	lastSchoolRow,
 	prospectUniform,
 } from "../../common/prospectColors.ts";
 import {
@@ -636,13 +637,27 @@ export const getCommon = async (
 	} else {
 		bestPos = last(p.ratings).pos;
 	}
-	// A draft prospect wears his college's colors, or his country's.
+	// A draft prospect wears his last school's uniform, else his college's
+	// colors, or his country's.
 	const uniform = prospectUniform(p);
 	if (uniform) {
-		teamColors = uniform.colors;
-		teamJersey = uniform.jersey;
-		teamLookSeason = undefined;
-		teamLookTid = undefined;
+		// (His raw rows: the page's own leave college seasons out on the pro side.)
+		const schoolRow = lastSchoolRow(pRaw.stats);
+		const school = schoolRow
+			? await getTeamInfoBySeason(schoolRow.tid, schoolRow.season)
+			: undefined;
+		if (schoolRow && school) {
+			teamColors = school.colors;
+			teamJersey = school.jersey;
+			teamLookSeason =
+				schoolRow.season < g.get("season") ? schoolRow.season : undefined;
+			teamLookTid = schoolRow.tid;
+		} else {
+			teamColors = uniform.colors;
+			teamJersey = uniform.jersey;
+			teamLookSeason = undefined;
+			teamLookTid = undefined;
+		}
 	}
 	if (teamColors === undefined) {
 		teamColors = await getTeamColors(p.tid);

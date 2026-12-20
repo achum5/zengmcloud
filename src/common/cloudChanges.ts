@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1573,
+		date: "2026-12-20",
+		text: "Draft prospects who played college basketball now wear their last school's jersey on their face picture, instead of their country's colors.",
+	},
+	{
 		n: 1572,
 		date: "2026-12-20",
 		text: "Stories (Season in Review, the Nightly Recap's Story): a tap on a 3D play now moves the story on like a tap anywhere else, so a slide with a play no longer gets stuck. The play's own buttons still work.",

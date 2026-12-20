@@ -4,8 +4,10 @@ import { PLAYER } from "./constants.ts";
 import {
 	COLLEGE_COLORS,
 	COUNTRY_COLORS,
+	lastSchoolRow,
 	prospectUniform,
 } from "./prospectColors.ts";
+import { schoolTid } from "./college.ts";
 
 describe("prospect colors", () => {
 	test("every college the game can assign has colors", () => {
@@ -68,5 +70,21 @@ describe("prospect colors", () => {
 			}),
 			undefined,
 		);
+	});
+
+	test("his last school is his last stats row at a school", () => {
+		const rows = [
+			{ tid: schoolTid(4), season: 2025 },
+			{ tid: schoolTid(9), season: 2026 },
+			{ tid: schoolTid(9), season: 2027 },
+		];
+		assert.strictEqual(lastSchoolRow(rows), rows[2]);
+		// Pro rows after it don't count; no school rows, no school.
+		assert.strictEqual(
+			lastSchoolRow([...rows, { tid: 3, season: 2028 }]),
+			rows[2],
+		);
+		assert.strictEqual(lastSchoolRow([{ tid: 3, season: 2028 }]), undefined);
+		assert.strictEqual(lastSchoolRow([]), undefined);
 	});
 });
