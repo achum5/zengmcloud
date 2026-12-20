@@ -2063,6 +2063,10 @@ const useBuiltFirst = (p: Props): number | undefined => {
 		logLine(
 			`game ${gid} built whole before its 3D comes up, from part ${at + 1}/${parts.length}, nothing of the 3D on the page meanwhile (${why})`,
 		);
+		// (How near the page is to the end of its memory meanwhile: its
+		// builders as many as it has room for - see stageCourt.ts SIDE BY
+		// SIDE.)
+		const unwatch = watchMemory();
 		void stageFirst(
 			courtInputOf(p.events, p.boxScore, gender),
 			at,
@@ -2085,11 +2089,13 @@ const useBuiltFirst = (p: Props): number | undefined => {
 			);
 			setSt({ gid });
 			up();
+			unwatch();
 			ac.abort();
 		});
 		return () => {
 			ac.abort();
 			up();
+			unwatch();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid]);

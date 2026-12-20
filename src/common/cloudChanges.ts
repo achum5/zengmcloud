@@ -21,6 +21,11 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "3D games: ball screens now actually screen. The man guarding the ball handler gets knocked off his line by the screen and trails, the way NBA defenders do, instead of staying square in front of him. Help defenders on the far side also stay out with their own men like NBA help, instead of all sinking toward the ball, so handlers get by the screen more often.",
 	},
 	{
+		n: 1566,
+		date: "2026-12-20",
+		text: '3D games build faster. Each part of a game now starts building as soon as the part before it is laid out, on a second builder, instead of waiting for that whole part to finish. On phones, "Building the game" now uses two builders (one again if the phone runs low on memory) and takes about a quarter to a third less time; computers use up to four. The game itself is exactly the same.',
+	},
+	{
 		n: 1565,
 		date: "2026-12-20",
 		text: "3D games: help defense now comes off the man the ball is about to go to, the way NBA help does, so the pass goes where the help left and that shooter is open. Ball handlers drive in before kicking it out to a shooter, as NBA passers do, and players no longer zoom back into place after holding the ball a long time.",
