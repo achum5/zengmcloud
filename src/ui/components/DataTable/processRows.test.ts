@@ -216,6 +216,123 @@ describe("rows exempt from the coarsening", () => {
 	});
 });
 
+// A rating's scale is its ratings row's - format floors a row whole or not at
+// all - so an exact rating of 10 or under is read as exact when its row shows
+// a rating no tens digit can be. Read off the one number, the Draft page's
+// prospect with an 8 Ovr (16 Pot) sorted above every 50, as if 8 meant 80-89.
+describe("a rating is on its row's scale", () => {
+	const draftCols: Col[] = [
+		{ key: "Name", title: "Name" },
+		{ key: "Ovr", title: "Ovr", sortType: "number" },
+		{ key: "Pot", title: "Pot", sortType: "number" },
+	];
+	const sortedBy = (
+		colsIn: Col[],
+		rowsIn: DataTableRow[],
+		sortBys: SortBy[],
+		superCols?: { title: string; colspan: number }[],
+	) =>
+		processRows({
+			coarseRatings: true,
+			cols: colsIn,
+			rows: rowsIn,
+			state: {
+				...state(sortBys),
+				colOrder: colsIn.map((_, colIndex) => ({ colIndex })),
+			} as State,
+			superCols,
+		}).map((row) => row.data[0]);
+
+	// Undrafted prospects, spared the coarsening, and the page flags none.
+	const prospects: DataTableRow[] = [
+		{ key: 1, data: ["Weak", 8, 16] },
+		{ key: 2, data: ["Best", 50, 59] },
+		{ key: 3, data: ["Next", 49, 59] },
+		{ key: 4, data: ["Low", 20, 33] },
+	];
+
+	test("an exact 8 Ovr sorts as 8, high to low", () => {
+		assert.deepEqual(sortedBy(draftCols, prospects, [[1, "desc"]]), [
+			"Best",
+			"Next",
+			"Low",
+			"Weak",
+		]);
+	});
+
+	test("and low to high", () => {
+		assert.deepEqual(sortedBy(draftCols, prospects, [[1, "asc"]]), [
+			"Weak",
+			"Low",
+			"Next",
+			"Best",
+		]);
+	});
+
+	// A big man's exact three-point rating beside tens digits: his row's Ovr
+	// says it's exact, so it goes in under the players showing a 0.
+	test("an exact individual rating under 10, among tens digits", () => {
+		const ratingCols: Col[] = [
+			{ key: "Name", title: "Name" },
+			{ key: "Ovr", title: "Ovr", sortType: "number" },
+			{ key: "rating:tp", title: "3Pt", sortType: "number" },
+		];
+		const league: DataTableRow[] = [
+			{ key: 1, data: ["Own center", 45, 8] },
+			{ key: 2, data: ["Shooter", 5, 7] },
+			{ key: 3, data: ["Other center", 4, 0] },
+		];
+		assert.deepEqual(sortedBy(ratingCols, league, [[2, "desc"]]), [
+			"Shooter",
+			"Other center",
+			"Own center",
+		]);
+	});
+
+	// Draft History: a super column per ratings row. His At Draft row was
+	// exact (a prospect), his Current row is a tens digit - the one doesn't
+	// make the other exact.
+	test("each super column is its own ratings row", () => {
+		const historyCols: Col[] = [
+			{ key: "Name", title: "Name" },
+			{ key: "Ovr", title: "Ovr", sortType: "number" },
+			{ key: "Pot", title: "Pot", sortType: "number" },
+			{ key: "Ovr", title: "Ovr", sortType: "number" },
+			{ key: "Pot", title: "Pot", sortType: "number" },
+		];
+		const superCols = [
+			{ title: "", colspan: 1 },
+			{ title: "At Draft", colspan: 2 },
+			{ title: "Current", colspan: 2 },
+		];
+		const picks: DataTableRow[] = [
+			{ key: 1, data: ["Drafted 45", 45, 60, 5, 6] },
+			{ key: 2, data: ["Retired", 48, 60, 52, 52] },
+			{ key: 3, data: ["Drafted 40", 40, 55, 6, 6] },
+		];
+		assert.deepEqual(sortedBy(historyCols, picks, [[3, "desc"]], superCols), [
+			"Drafted 40",
+			"Drafted 45",
+			"Retired",
+		]);
+	});
+
+	// A tens digit never reads exact on its own row's say-so when nothing in
+	// the row is above 10.
+	test("a coarse row stays coarse", () => {
+		const rowsIn: DataTableRow[] = [
+			{ key: 1, data: ["Seven", 7, 9] },
+			{ key: 2, data: ["Exact 72", 72, 75] },
+			{ key: 3, data: ["Six", 6, 6] },
+		];
+		assert.deepEqual(sortedBy(draftCols, rowsIn, [[1, "desc"]]), [
+			"Seven",
+			"Exact 72",
+			"Six",
+		]);
+	});
+});
+
 // A blanksLast column (Draft History's Redraft) keeps its empty cells at the
 // bottom in both directions.
 describe("blanksLast", () => {
