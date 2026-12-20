@@ -35,6 +35,14 @@ export const PHONE_PAGE_MB = {
 // the sounds.
 export const PHONE_TAB_MB = {
 	builders: 450,
+	// ... and while a game is built whole before its 3D comes up (see
+	// buildFirst.ts), nothing of the 3D on the page: the builders have the
+	// 3D's own share of the tab too - two at their most, the game's parts
+	// staged side by side (see stageCourt.ts SIDE BY SIDE). Measured at an
+	// iPhone's size (budget.ts, 2026-12-20): the tab 1423 MB building with
+	// two, 1103 with one - under the 1483 the plain 3D held after it. (One
+	// again the moment the page is short of memory: see stagersHere.)
+	buildingFirst: 700,
 	pageJs: 200,
 	code: 150,
 	league: 60,

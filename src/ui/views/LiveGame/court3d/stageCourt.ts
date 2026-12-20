@@ -45,14 +45,23 @@ export const spawnCourtWorker = () =>
 // builders as its budget has room for beside the page (see phoneBudget.ts):
 // one - a builder at its most is 300-450 MB, and a second beside it took
 // Ben's iPhone 15 past its line as his game came up (12-16 22:38Z: two of
-// a recap's games staged ahead as the 3D page started).
+// a recap's games staged ahead as the 3D page started). But two while a
+// game is built whole first, nothing of its 3D up yet (see SIDE BY SIDE) -
+// and the page not short of memory meanwhile.
 const BUILDER_MOST_MB = 350;
 const stagersHere = (): number => {
 	if (typeof navigator === "undefined") {
 		return 1;
 	}
 	if (coarseHere()) {
-		return Math.max(1, Math.floor(PHONE_TAB_MB.builders / BUILDER_MOST_MB));
+		return Math.max(
+			1,
+			Math.floor(
+				(buildingFirst > 0 && sideBySideNow() && !memoryShort()
+					? PHONE_TAB_MB.buildingFirst
+					: PHONE_TAB_MB.builders) / BUILDER_MOST_MB,
+			),
+		);
 	}
 	const nav = navigator as Navigator & { deviceMemory?: number };
 	if (nav.deviceMemory !== undefined && nav.deviceMemory < 4) {
@@ -190,6 +199,10 @@ export const pageStarting = (): (() => void) => {
 // own staging goes on as ever. Said by each page as its picture plays (up
 // out of black, not paused); the call that comes back, once it stops.
 const playingNow = new Set<object>();
+// (Nothing of a 3D picture on the page - none playing, no page's start under
+// way: a game's parts staged side by side even where there are only two
+// builders - see SIDE BY SIDE.)
+const sideBySideNow = () => playingNow.size === 0 && startingNow.size === 0;
 export const pagePlaying = (): (() => void) => {
 	if (!startFirstHere()) {
 		return () => {};
@@ -609,6 +622,8 @@ const run = async (
 		saved = undefined;
 	}
 	const save = !only;
+	// (A game's, staged from the part its page is in - see nextPart.)
+	const paced = !only && !onPage;
 	logLine(
 		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
 	);
@@ -631,7 +646,7 @@ const run = async (
 					withStarts(tl, s);
 				}
 				if (had.goOn && !only) {
-					st.goOn = had.goOn as HandOn;
+					goneOnTo(had.goOn as HandOn);
 				}
 				logLine(
 					`part ${n} (lines ${part.from}-${part.to}) read back from this device in ${((performance.now() - from) / 1000).toFixed(1)} s, ${((performance.now() - began) / 1000).toFixed(1)} s in all, ${(had.bytes / 2 ** 20).toFixed(1)} MB`,
@@ -673,11 +688,23 @@ const run = async (
 				},
 				() => (st.watching.size > 0 ? 0 : st.rank),
 				// (A game's, one part after another: on the one worker where
-				// there are only two - a phone's - see makeStagerPool.)
-				!only && staged.most() <= 2,
+				// there are only two - a phone's - see makeStagerPool. Not
+				// while no picture plays: see SIDE BY SIDE.)
+				!only && staged.most() <= 2 && !sideBySideNow(),
 				// (Each on the worker that staged the one before it: see
 				// makeStagerPool's `had`.)
 				only ? undefined : `${full.gid ?? "?"}`,
+				// (The director to go on from, the moment its part is gone
+				// through - see SIDE BY SIDE.)
+				only
+					? undefined
+					: (value) => {
+							const h = (value as { goOn?: HandOn } | undefined)?.goOn;
+							if (h) {
+								goneOnTo(h);
+								sideBySide();
+							}
+						},
 			);
 		};
 		let tl: Staged | undefined;
@@ -743,7 +770,7 @@ const run = async (
 		delete tl.handOn;
 		delete tl.goneOn;
 		if (handOn && !only) {
-			st.goOn = handOn;
+			goneOnTo(handOn);
 		}
 		// (Saved as the worker sent it, before anything here touches it: see
 		// savedParts.ts. Staged the plain way, after a worker died twice, it
@@ -785,9 +812,56 @@ const run = async (
 			logLine(
 				`part ${n}: strides ${s ? "in" : "not to be had"} ${((performance.now() - done) / 1000).toFixed(1)} s on`,
 			);
+			// (Its builder free again: see SIDE BY SIDE.)
+			sideBySide();
 		});
 		return { tl, strides };
 	};
+	// The director as he stands at the end of a part, kept - the furthest
+	// on, whichever comes in first (see SIDE BY SIDE: a part's director is
+	// told before the part before it is in).
+	function goneOnTo(h: HandOn) {
+		if (!st.goOn || st.goOn.next < h.next) {
+			st.goOn = h;
+		}
+	}
+	// SIDE BY SIDE. A part is staged in two goes: its lines gone through by
+	// the director, from where the part before left him - a tenth of the
+	// work - then its finish (each man's moves played out, kept off each
+	// other, his strides): the rest, worked on what he staged, and nothing
+	// the next part goes on from (see director.ts's SAVE POINTS). So the
+	// director is told the moment his part is gone through (see HANDED ON),
+	// and the next part is begun from him on another builder, where one is
+	// free, while this one finishes - each part the very same part (see
+	// sameGame.test.ts), the game in as soon as its slowest builder is done
+	// rather than all its parts' finishes one after another. Not where a
+	// game's parts go one at a time (a phone's builder beside a picture
+	// playing: see makeStagerPool's `alone`). Parts begun so, by number;
+	// taken up by the loop below as it comes to each.
+	const early = new Map<number, ReturnType<typeof one>>();
+	// (The last part asked for, whichever way: none yet.)
+	let askedUpTo = -1;
+	function sideBySide() {
+		if (!paced || st.off) {
+			return;
+		}
+		const k = askedUpTo + 1;
+		const part = parts[k];
+		if (
+			!part ||
+			early.has(k) ||
+			st.goOn?.next !== part.from ||
+			staged.busy() >= staged.most() ||
+			(staged.most() <= 2 && !sideBySideNow()) ||
+			passedBy(st, k)
+		) {
+			return;
+		}
+		askedUpTo = k;
+		const p = one(part, `${k + 1}/${parts.length}`, k);
+		p.catch(() => undefined);
+		early.set(k, p);
+	}
 	// A clip's parts all asked for at once: staged side by side, as many as
 	// there are workers for (see makeStagerPool), each put on the end of the
 	// clip so far in turn as it comes. (A game's, one after another: the
@@ -810,8 +884,6 @@ const run = async (
 	let first = 0;
 	let last = -1;
 	let told = false;
-	// (A game's, staged from the part its page is in - see nextPart.)
-	const paced = !only && !onPage;
 	for (;;) {
 		if (st.off) {
 			throw abandoned();
@@ -866,8 +938,18 @@ const run = async (
 		}
 		const part = parts[k]!;
 		let got: Awaited<ReturnType<typeof one>>;
+		// (A game staged afresh from where the page jumped to: the parts
+		// begun beside the last ones let go of - see SIDE BY SIDE.)
+		if (fresh) {
+			early.clear();
+		}
+		const begun = early.get(k);
+		early.delete(k);
+		askedUpTo = fresh ? k : Math.max(askedUpTo, k);
+		sideBySide();
 		try {
 			got = await (ahead?.[k] ??
+				begun ??
 				one(part, `${k + 1}/${parts.length}`, paced ? k : undefined));
 		} catch (error) {
 			if (error !== jumpedPast) {
@@ -1321,6 +1403,25 @@ export const stageFirst = async (
 	}
 	const from = parts[at]?.from ?? 0;
 	const lines = Math.max(1, full.events.length - from);
+	buildingFirst += 1;
+	try {
+		return await builtFirst(full, key, at, from, lines, told, signal, input);
+	} finally {
+		buildingFirst -= 1;
+	}
+};
+// (How many games are building first now: see PHONE_TAB_MB's buildingFirst.)
+let buildingFirst = 0;
+const builtFirst = async (
+	full: CourtInput,
+	key: string,
+	at: number,
+	from: number,
+	lines: number,
+	told: (done: number) => void,
+	signal: AbortSignal,
+	input: CourtInput,
+): Promise<"staged" | undefined> => {
 	const howFar = (tl: Staged) =>
 		Math.min(1, Math.max(0, ((tl.upTo ?? full.events.length) - from) / lines));
 	// (Let go of, the page's answer is never given: see answerOf.)

@@ -33,3 +33,16 @@ export const stagingBeat = () => {
 		hook();
 	}
 };
+
+// WHAT A WORKER STAGING A PIECE OF A GAME CAN TELL BEFORE IT IS DONE: the
+// director as he stands once the piece's lines are gone through, before
+// its finish (see director.ts's HANDED ON) - all the next piece needs, so a
+// second builder goes on into it while this one finishes (see stageCourt.ts
+// SIDE BY SIDE). Told as it is had; nothing staged changes for it.
+let early: ((value: unknown) => void) | undefined;
+export const setStagedEarly = (f: ((value: unknown) => void) | undefined) => {
+	early = f;
+};
+export const stagedEarly = (value: unknown) => {
+	early?.(value);
+};

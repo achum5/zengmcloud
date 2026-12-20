@@ -1,4 +1,4 @@
-import { setStagingTick } from "./stagingTick.ts";
+import { setStagedEarly, setStagingTick } from "./stagingTick.ts";
 import {
 	sizedAs,
 	sizeOf,
@@ -83,6 +83,9 @@ type Waiting<I, T> = {
 	told?: true;
 	// In, and the worker on to what comes after it.
 	sent?: true;
+	// (Told what the worker can tell of it before it is in - see
+	// stagingTick.ts's stagedEarly.)
+	early?: (value: unknown) => void;
 };
 // (Told once, whatever becomes of it.)
 const tell = <I, T>(w: Waiting<I, T>, more: unknown) => {
@@ -242,6 +245,8 @@ export const makeStager = <I, T>({
 				// (What it says it holds; and what it sent, as it sized it.)
 				held?: WorkerHeld;
 				bytes?: number;
+				// (What it can tell before it is in.)
+				early?: unknown;
 			}>,
 		) => {
 			const { id, timeline, error, later: more } = event.data;
@@ -261,6 +266,10 @@ export const makeStager = <I, T>({
 			}
 			const w = waiting.get(id);
 			if (!w) {
+				return;
+			}
+			if (event.data.early !== undefined) {
+				w.early?.(event.data.early);
 				return;
 			}
 			// (Staged, and the worker on to what comes after it: still on this
@@ -318,10 +327,20 @@ export const makeStager = <I, T>({
 		}
 	};
 
-	const stage = ((input: I, after?: (more: unknown) => void): Promise<T> => {
+	const stage = ((
+		input: I,
+		after?: (more: unknown) => void,
+		early?: (value: unknown) => void,
+	): Promise<T> => {
 		let entry: Waiting<I, T> | undefined;
 		const promise = new Promise<T>((resolve, reject) => {
-			entry = { input, resolve, reject, ...(after ? { after } : {}) };
+			entry = {
+				input,
+				resolve,
+				reject,
+				...(after ? { after } : {}),
+				...(early ? { early } : {}),
+			};
 		});
 		entry!.promise = promise;
 		send(entry!);
@@ -383,9 +402,12 @@ export const makeStager = <I, T>({
 
 // (`after`: told what comes after it, once that is in - see `later` - or
 // undefined, not to be had.)
+// (`early`: told what the worker can tell of it before it is in - see
+// stagingTick.ts's stagedEarly.)
 export type Stager<I, T> = ((
 	input: I,
 	after?: (more: unknown) => void,
+	early?: (value: unknown) => void,
 ) => Promise<T>) & {
 	abandon: (promise: Promise<T>) => void;
 	onPage: () => boolean;
@@ -423,6 +445,13 @@ export const serveStaging = <I, H>(
 		setStagingTick(() =>
 			self.postMessage({ id, alive: true, held: workerReport() }),
 		);
+		setStagedEarly((early) => {
+			self.postMessage({ id, early });
+		});
+		const over = () => {
+			setStagingTick(undefined);
+			setStagedEarly(undefined);
+		};
 		const fail = (error: unknown) => {
 			self.postMessage({
 				id,
@@ -477,19 +506,17 @@ export const serveStaging = <I, H>(
 		try {
 			out = compile(input);
 		} catch (error) {
-			setStagingTick(undefined);
+			over();
 			fail(error);
 			return;
 		}
 		// (Staged, and more to it once something it needs is in - see
 		// moves/stage.ts.)
 		if (out instanceof Promise) {
-			out.then(send, fail).finally(() => {
-				setStagingTick(undefined);
-			});
+			out.then(send, fail).finally(over);
 		} else {
 			send(out);
-			setStagingTick(undefined);
+			over();
 		}
 	};
 };
@@ -554,6 +581,7 @@ export type PoolStager<I, T> = Stager<I, T> & {
 		rank?: () => number,
 		alone?: boolean,
 		sticky?: string,
+		early?: (value: unknown) => void,
 	): Promise<T>;
 	busy: () => number;
 	most: () => number;
@@ -572,6 +600,7 @@ export const makeStagerPool = <I, T>(
 		alone?: true;
 		sticky?: string;
 		after?: (more: unknown) => void;
+		early?: (value: unknown) => void;
 		resolve: (tl: T) => void;
 		reject: (error: Error) => void;
 		promise?: Promise<T>;
@@ -748,12 +777,22 @@ export const makeStagerPool = <I, T>(
 					pumpSoon(true);
 				}
 			};
-			const inner = subs[i]!(entry.input, (more) => {
-				free();
-				if (!entry.off) {
-					entry.after?.(more);
-				}
-			});
+			const inner = subs[i]!(
+				entry.input,
+				(more) => {
+					free();
+					if (!entry.off) {
+						entry.after?.(more);
+					}
+				},
+				entry.early
+					? (value) => {
+							if (!entry.off && !entry.dropped) {
+								entry.early?.(value);
+							}
+						}
+					: undefined,
+			);
 			entry.inner = inner;
 			inner.then(
 				(tl) => {
@@ -788,6 +827,7 @@ export const makeStagerPool = <I, T>(
 		rank?: () => number,
 		alone?: boolean,
 		sticky?: string,
+		early?: (value: unknown) => void,
 	): Promise<T> => {
 		let entry!: Entry;
 		const promise = new Promise<T>((resolve, reject) => {
@@ -796,6 +836,7 @@ export const makeStagerPool = <I, T>(
 				resolve,
 				reject,
 				...(after ? { after } : {}),
+				...(early ? { early } : {}),
 				...(rank ? { rank } : {}),
 				...(alone ? { alone: true as const } : {}),
 				...(sticky !== undefined ? { sticky } : {}),

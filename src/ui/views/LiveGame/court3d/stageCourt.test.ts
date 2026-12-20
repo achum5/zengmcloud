@@ -18,6 +18,7 @@ import {
 import { sameStaging, stagedFully } from "./follow.ts";
 import { makeStager, makeStagerPool } from "./stager.ts";
 import { startsOf } from "./starts.ts";
+import { setStagedEarly } from "./stagingTick.ts";
 
 describe("3D: a staged game kept", () => {
 	const { events, players } = fakeGame("kept-a", 40);
@@ -69,6 +70,10 @@ class StagingWorker {
 	// it.)
 	static fresh = false;
 	static goneOn: (string | undefined)[] = [];
+	// (Asked for, and not yet sent back: how many at most at once.)
+	static at = 0;
+	static mostAt = 0;
+	static finishMs = 0;
 	constructor() {
 		setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
 	}
@@ -78,6 +83,8 @@ class StagingWorker {
 			return;
 		}
 		StagingWorker.asked.push(input);
+		StagingWorker.at += 1;
+		StagingWorker.mostAt = Math.max(StagingWorker.mostAt, StagingWorker.at);
 		if (StagingWorker.dieOnce && (input.part?.from ?? 0) > 0) {
 			StagingWorker.dieOnce = false;
 			setTimeout(
@@ -103,14 +110,29 @@ class StagingWorker {
 			if (StagingWorker.fresh) {
 				stopGoing();
 			}
-			const tl = compileStaged(input);
-			StagingWorker.goneOn.push(tl.goneOn);
-			this.onmessage?.({
-				data: { id: msg.id, timeline: structuredClone(tl), later: true },
+			// (What it can tell before the part is in, as the worker does:
+			// see stager.ts's serveStaging.)
+			setStagedEarly((early) => {
+				this.onmessage?.({ data: { id: msg.id, early } });
 			});
+			let tl: ReturnType<typeof compileStaged>;
+			try {
+				tl = compileStaged(input);
+			} finally {
+				setStagedEarly(undefined);
+			}
+			StagingWorker.goneOn.push(tl.goneOn);
+			const sent = structuredClone(tl);
+			// (Its finish taking a while, as a real part's does.)
 			setTimeout(() => {
-				this.onmessage?.({ data: { id: msg.id, after: startsOf(tl) } });
-			}, 0);
+				StagingWorker.at -= 1;
+				this.onmessage?.({
+					data: { id: msg.id, timeline: sent, later: true },
+				});
+				setTimeout(() => {
+					this.onmessage?.({ data: { id: msg.id, after: startsOf(tl) } });
+				}, 0);
+			}, StagingWorker.finishMs);
 		}, 0);
 	}
 	terminate() {}
@@ -122,6 +144,9 @@ describe("3D: a game staged a period at a time", () => {
 		StagingWorker.stall = undefined;
 		StagingWorker.fresh = false;
 		StagingWorker.goneOn = [];
+		StagingWorker.at = 0;
+		StagingWorker.mostAt = 0;
+		StagingWorker.finishMs = 0;
 		vi.stubGlobal("Worker", StagingWorker);
 	});
 	afterEach(() => {
@@ -466,6 +491,38 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isTrue(
 			seen.every((tl) => tl.handOn === undefined && tl.goneOn === undefined),
 		);
+		assert.deepEqual(
+			seen.at(-1)!.beats,
+			compileStaged({ ...input, gid }).beats,
+		);
+	}, 60_000);
+
+	// SIDE BY SIDE (see stageCourt.ts): the next part begun on another
+	// builder the moment the director is told at the end of the one before's
+	// lines, while that one finishes - from him, handed on - and the game
+	// the very same game.
+	test("side by side: the next part begun from the director told before the last is in", async () => {
+		StagingWorker.fresh = true;
+		StagingWorker.finishMs = 200;
+		const gid = 29;
+		const seen: Staged[] = [];
+		await stageCourt({ ...input, gid, handOn: true } as typeof input, {
+			more: (tl) => seen.push(tl),
+			wants: () => ({ at: 0 }),
+		});
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		const parts = partsOf(events);
+		assert.deepEqual(
+			askedFor(gid),
+			parts.map((part) => part.from),
+		);
+		// (Two at work at once: the next asked for before the one before was
+		// sent back.)
+		assert.strictEqual(StagingWorker.mostAt, 2);
+		assert.deepEqual(StagingWorker.goneOn, [
+			"tip",
+			...parts.slice(1).map(() => "handed"),
+		]);
 		assert.deepEqual(
 			seen.at(-1)!.beats,
 			compileStaged({ ...input, gid }).beats,

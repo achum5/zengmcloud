@@ -276,7 +276,7 @@ import {
 	finishOf,
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
-import { stagingBeat } from "./stagingTick.ts";
+import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { keepBodiesSolid } from "./solid.ts";
 import { ballMeetsHands } from "./ballMeets.ts";
 import {
@@ -39118,6 +39118,15 @@ const compileHere = (
 			stagingBeat();
 		}
 		g.next = to + 1;
+		// (The director as he stands, for the next piece: written out now, as
+		// he will stand once his finish is taken back - the very same bytes -
+		// and told at once, so the next piece can be gone on into beside
+		// this one's finish: see stageCourt.ts SIDE BY SIDE.)
+		const handOn =
+			part && !last && input.handOn ? handOnOfGoing(g, input) : undefined;
+		if (handOn) {
+			stagedEarly({ goOn: handOn });
+		}
 		// (Gone on from by the next piece, where it stands now.)
 		const back = part && !last ? d.savePoint() : undefined;
 		const tl: Staged = d.finish();
@@ -39176,8 +39185,8 @@ const compileHere = (
 		const own = structuredClone(tl);
 		back();
 		going = g;
-		if (input.handOn) {
-			own.handOn = handOnOfGoing(g, input);
+		if (handOn) {
+			own.handOn = handOn;
 		}
 		return own;
 	} finally {
