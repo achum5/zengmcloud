@@ -926,24 +926,32 @@ const report = (file: string): boolean => {
 // - the whole tab (MB) while the game is built, and while its 3D is up at
 //   the lean step: WebKit's own memory, which moves with its clean-ups, so
 //   with more room.
-// (Measured 2026-12-20, master after What's Changed 1564, MB: card 81,
-// canvases 41, pictures 18, heads 2, staged 33, counted 154; the tab 1080
-// building, 1400 at the plain 3D - before it, the plain 3D held pictures 60,
-// canvases 54, counted 205, its tab 1490.)
+// (Measured 2026-12-20 after What's Changed 1564, on GitHub's machine -
+// where the gate runs, every team's logo and floor picture in - MB: card
+// 77, canvases 40, pictures 34, heads 3, staged 31, counted 165; the tab
+// 1194 building, 1639 at the plain 3D. On a box with the pictures from
+// other hosts shut out: pictures 18, counted 154, the tab 1400-1450 - and
+// there, before 1564, the plain 3D held pictures 60, canvases 54, counted
+// 205.)
 export const PLAIN_LINES = {
 	card: 92,
 	canvases: 50,
-	pictures: 24,
+	pictures: 42,
 	heads: 6,
 	staged: 40,
-	counted: 175,
-	"tab building": 1250,
-	"tab plain 3D": 1550,
+	counted: 185,
+	"tab building": 1320,
+	"tab plain 3D": 1780,
 } as const;
 type PlainRow = { holder: string; most: number; line: number };
 export const judgePlain = (
 	file: string,
-): { rows: PlainRow[]; over: PlainRow[]; plainSecs: number } => {
+): {
+	rows: PlainRow[];
+	over: PlainRow[];
+	plainSecs: number;
+	lines: string[];
+} => {
 	const r = JSON.parse(readFileSync(file, "utf8")) as Kept;
 	const game = r.runs.find((x) => x.at >= r.gameAt - 120_000);
 	if (!game) {
@@ -988,10 +996,22 @@ export const judgePlain = (
 		rows,
 		over: rows.filter((x) => x.most > x.line),
 		plainSecs: Math.round((until - game.at) / 1000),
+		// (The 3D's own lines of it, for a line gone over.)
+		lines: game.lines.filter((l) => {
+			const t = /^([+-][\d.]+)s /.exec(l);
+			return (
+				t !== null &&
+				game.at + Number(t[1]) * 1000 <= until &&
+				/^[+-][\d.]+s (memory held|detail|game \d+ built|floor picture)/.test(l)
+			);
+		}),
 	};
 };
 const reportPlain = (file: string): boolean => {
 	const j = judgePlain(file);
+	say(
+		`\nthe plain 3D's own log:\n${j.lines.map((l) => `  ${l.slice(0, 400)}`).join("\n")}`,
+	);
 	say(
 		`\nTHE LINE (a phone's plain start: built first, then ${j.plainSecs} s of its 3D at the lean step)`,
 	);
