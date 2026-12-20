@@ -3692,6 +3692,18 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
 				);
 				if (!carries || !fits || !changed || fittedPeak > originalPeak) {
+					// A later cut can veto retiming without preventing a clean
+					// catch. Check the first stride alone on its original clock.
+					if (carry) {
+						const distance = len(m);
+						const original = moveShape(m, distance);
+						const stride = runShape(distance, (m.t1 - m.t0) / 1000, carry, m.v1);
+						if (stride.v0 === carry && stride.v1 === (m.v1 ?? 0) &&
+							stride.vc <= original.vc) {
+							m.v0 = carry;
+							n++;
+						}
+					}
 					i = j;
 					continue;
 				}

@@ -3142,6 +3142,27 @@ test("running catches share time through a cut without delaying the catch or pic
 	}
 });
 
+test("a rejected cut adjustment still permits a continuous catch on the original clock", () => {
+	for (const side of [-8, 8]) {
+		const from = { x: 38, y: 20 + side };
+		const drive = track([
+			{ ...run(0, 1000, 44, 38), from: { x: 44, y: 20 + 2 * side }, to: from, v1: 4.8 },
+			{ ...run(1000, 1900, 38, 32), from, anim: "dribble", v1: 4.8 },
+			{ ...run(1900, 2700, 32, 22), anim: "dribble", v0: 4.8, v1: 4.8 },
+		], [act(800, 1000, "catch")]);
+		const expected = structuredClone(drive.moves);
+		expected[1]!.v0 = 4.8;
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		assert.deepEqual(drive.moves, expected);
+		const stride = drive.moves[1]!;
+		const shape = runShape(10, 0.9, stride.v0, stride.v1);
+		assert.strictEqual(shape.v0, 4.8);
+		assert.isAtMost(shape.vc, runShape(10, 0.9, 0, 4.8).vc);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
 test("only a continuous running catch supplies missing drive speed", () => {
 	for (const mode of ["carry", "plant", "reverse", "gap", "noCatch"]) {
 		const approach = { ...run(0, 1000, mode === "reverse" ? 26 : 38, 32), v1: 4.8 };
