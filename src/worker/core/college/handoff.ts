@@ -7,6 +7,7 @@ import { idb } from "../../db/index.ts";
 import connectLeague from "../../db/connectLeague.ts";
 import { g, helpers, logEvent } from "../../util/index.ts";
 import type { Player } from "../../../common/types.ts";
+import { collegeLineName } from "../../../common/college.ts";
 
 // THE PRO HAND-OFF
 //
@@ -25,13 +26,16 @@ export const collegeDraftees = async (season: number) =>
 // being the season he left school.
 const toProspect = (p: Player, draftYear: number, collegeSeason: number) => {
 	const shift = draftYear - collegeSeason;
-	const t = g.get("teamInfoCache")[p.stats.at(-1)?.tid ?? -1];
 	const ratings = { ...p.ratings.at(-1)!, season: draftYear };
 	const prospect: Record<string, unknown> = {
 		...helpers.deepCopy(p),
 		tid: PLAYER.UNDRAFTED,
 		born: { ...p.born, year: p.born.year + shift },
-		college: t ? `${t.region} ${t.name}` : p.college,
+		// His school as a College line names it ("Georgia", not "Georgia
+		// Bulldogs" or "Bulldogs"), the name a pro league knows it by.
+		college:
+			collegeLineName(g.get("teamInfoCache"), p.stats.at(-1)?.tid ?? -1) ??
+			p.college,
 		draft: {
 			round: 0,
 			pick: 0,

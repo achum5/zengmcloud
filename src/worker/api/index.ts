@@ -1,7 +1,7 @@
 import { gameStoryOf } from "../views/dailyScheduleHub.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
-import { coarseRules } from "../util/proCollege.ts";
+import { coarseRules, collegeLine } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
 import { getTeamDay, getTeamDayScene } from "../util/teamDay.ts";
@@ -2466,7 +2466,7 @@ const exportDraftClass = async ({
 		startingSeason: season,
 		players: players.map((p) => ({
 			born: p.born,
-			college: p.college,
+			college: collegeLine(p),
 			draft: {
 				...p.draft,
 				round: 0,
@@ -4239,7 +4239,7 @@ const importPlayers = async ({
 
 		const p2 = {
 			born: p.born,
-			college: p.college,
+			college: collegeLine(p),
 			contractDemand: newContract,
 			contracts: [] as Contract[],
 			draft: {

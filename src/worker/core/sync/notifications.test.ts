@@ -1227,6 +1227,67 @@ describe("buildNotifications", () => {
 		assert.strictEqual(notifs[0]!.path, "player/7");
 	});
 
+	test("a pick out of the college level names his school, not its nickname", async () => {
+		g.setWithoutSavingToDB("phase", PHASE.DRAFT);
+		g.setWithoutSavingToDB("numActiveTeams", 30);
+		g.setWithoutSavingToDB("collegeLevel", true);
+		const schoolInfoCache: any[] = [];
+		schoolInfoCache[4] = {
+			abbrev: "UGA",
+			region: "Georgia",
+			name: "Bulldogs",
+			cid: 0,
+		};
+		schoolInfoCache[9] = {
+			abbrev: "GONZ",
+			region: "Gonzaga",
+			name: "Bulldogs",
+			cid: 1,
+		};
+		g.setWithoutSavingToDB("schoolInfoCache", schoolInfoCache);
+		const notifs = await buildNotifications(
+			"main.draftUser",
+			{
+				changes: [
+					{
+						store: "players",
+						id: 7,
+						type: "put",
+						value: {
+							pid: 7,
+							tid: 0,
+							firstName: "Bruce",
+							lastName: "Branch III",
+							// (Saved before 2026-12-20: the nickname alone.)
+							college: "Bulldogs",
+							school: { sid: 4, exit: "draft" },
+							ratings: [{ ovr: 42, pot: 73, pos: "SF" }],
+							draft: {
+								round: 1,
+								pick: 1,
+								year: 2026,
+								tid: 0,
+								ovr: 42,
+								pot: 73,
+							},
+						},
+					},
+					{
+						store: "events",
+						id: 100,
+						type: "put",
+						value: { eid: 100, type: "draft", pids: [7], tids: [0] },
+					},
+				],
+			},
+			opts,
+		);
+		assert.strictEqual(
+			notifs[0]!.body,
+			"With the 1st pick in the 2026 draft, the LA Lakers select Bruce Branch III (42, 73), SF from Georgia.",
+		);
+	});
+
 	test("every first-round pick is announced, even CPU picks the simmer advances", async () => {
 		// The simmer advances CPU picks via playMenu.onePick (a "sim"-looking label)
 		// and the pick can even land in AFTER_DRAFT. A first-round pick for a team

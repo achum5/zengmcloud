@@ -5,7 +5,11 @@ import {
 	shownCoarseLevel,
 	userExactTids,
 } from "../../common/coarsenRating.ts";
-import { isCollegeTid, schoolTid } from "../../common/college.ts";
+import {
+	collegeLineName,
+	isCollegeTid,
+	schoolTid,
+} from "../../common/college.ts";
 import { BUILT_IN_ABBREVS } from "../../common/collegeLogo.ts";
 import { collegeKeyOf } from "../core/collegeLevel/bbgmColleges.ts";
 import { getSyncEngine } from "../core/sync/engineHolder.ts";
@@ -21,12 +25,12 @@ export const onProSide = (p: { tid: number; school?: { exit?: string } }) =>
 	!isCollegeTid(p.tid) && (!p.school || p.school.exit === "draft");
 
 // Where pro pages name a player's college (the "college" attr, Colleges,
-// "Best Players From", trivia): the school he left for the draft, by its
-// full name. p.college keeps only the school's name ("Badgers"), which
-// schools can share and which School Info can rename. undefined for a
-// college-level player who hasn't left for the draft (still in school,
-// committed out of high school, or done without ever reaching the pros):
-// he isn't on the pro side.
+// "Best Players From", trivia): the school he left for the draft, by the
+// name a College line gives it (common/college.ts collegeLineName: "Georgia",
+// not "Bulldogs"), read from the school itself so School Info's names win.
+// undefined for a college-level player who hasn't left for the draft (still
+// in school, committed out of high school, or done without ever reaching the
+// pros): he isn't on the pro side.
 export const proCollege = (p: {
 	college?: string;
 	school?: { sid: number; exit?: string };
@@ -38,8 +42,27 @@ export const proCollege = (p: {
 	if (p.school.exit !== "draft") {
 		return undefined;
 	}
-	const s = g.get("schoolInfoCache")[p.school.sid];
-	return s ? { name: `${s.region} ${s.name}`, sid: p.school.sid } : plain;
+	const name = collegeLineName(g.get("schoolInfoCache"), p.school.sid);
+	return name !== undefined ? { name, sid: p.school.sid } : plain;
+};
+
+// A player's College line wherever it is written out - news, a push, draft
+// night, a card, a file: for one who has left a school of the league's
+// college level (for the draft, graduated or quit), that school by its
+// College line name, as it is named now; otherwise his stored line, "" if
+// none. (p.college is written when he leaves - draftClass.ts enterDraft,
+// portal.ts leaveCollege - and before 2026-12-20 kept the nickname alone.)
+export const collegeLine = (p: {
+	college?: string;
+	school?: { sid: number; exit?: string };
+}): string => {
+	if (p.school?.exit !== undefined && g.get("collegeLevel")) {
+		const name = collegeLineName(g.get("schoolInfoCache"), p.school.sid);
+		if (name !== undefined) {
+			return name;
+		}
+	}
+	return p.college ?? "";
 };
 
 // The league's school a player's College line names, as pro pages link it

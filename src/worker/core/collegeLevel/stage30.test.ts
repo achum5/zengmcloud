@@ -81,7 +81,7 @@ test(
 
 		// Off to the draft: the pro lists start at his draft row.
 		const p = (await collegeLevelPlayers()).find((p) => before.has(p.pid))!;
-		enterDraft(p, "Somewhere");
+		enterDraft(p);
 		assert.strictEqual(p.draft.year, SEASON + 1);
 		const pro = proRatingsOnly(p);
 		assert.strictEqual(pro.ratings.length, 1);

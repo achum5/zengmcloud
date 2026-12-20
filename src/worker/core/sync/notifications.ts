@@ -1,4 +1,8 @@
-import { coarseRatingsAt, leagueCoarseRules } from "../../util/proCollege.ts";
+import {
+	coarseRatingsAt,
+	collegeLine,
+	leagueCoarseRules,
+} from "../../util/proCollege.ts";
 import { PHASE, PHASE_TEXT, PLAYER } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
@@ -1163,7 +1167,7 @@ const playerName = (p: any): string =>
 	`${p.firstName ?? ""} ${p.lastName ?? ""}`.trim() || "a player";
 
 const currentRating = (p: any): any =>
-	Array.isArray(p.ratings) ? p.ratings[p.ratings.length - 1] : undefined;
+	Array.isArray(p.ratings) ? p.ratings.at(-1) : undefined;
 
 // " (58/78)" (ovr/pot), or " (58 ovr)" if pot is missing, or "" if neither.
 const ratingParen = (p: any): string => {
@@ -1182,7 +1186,7 @@ const joinAssets = (assets: string[]): string => {
 	if (assets.length === 1) {
 		return assets[0]!;
 	}
-	return `${assets.slice(0, -1).join(", ")} and ${assets[assets.length - 1]}`;
+	return `${assets.slice(0, -1).join(", ")} and ${assets.at(-1)}`;
 };
 
 const changesToValues = (changeset: Changeset, store: string): any[] =>
@@ -1396,7 +1400,10 @@ const buildDraftNotifications = (
 			? ` (${ratingPartText.replace("/", ", ")})`
 			: "";
 		const posPart = pos ? `, ${pos}` : "";
-		const collegePart = p.college ? ` from ${p.college}` : "";
+		// His school by its name, not its nickname (proCollege.ts collegeLine).
+		const college = collegeLine(p);
+		const collegePart =
+			college !== "" && college !== "None" ? ` from ${college}` : "";
 		out.push({
 			title: "Draft pick",
 			body: `With the ${helpers.ordinal(overall)} pick in the ${season} draft, the ${teamLabel(teamById, p.tid)} select ${playerName(p)}${ratingPart}${posPart}${collegePart}.`,

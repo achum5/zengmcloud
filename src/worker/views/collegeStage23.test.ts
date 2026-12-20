@@ -484,7 +484,7 @@ test("Draft History: each pick's school", async () => {
 	const row = out.players.find((p: any) => p.pid === 1);
 	assert.strictEqual(row.collegeTid, schoolTid(2));
 	// (The college attr names the school in full since stage 27.)
-	assert.strictEqual(row.college, "Region2 Name2");
+	assert.strictEqual(row.college, "Region2");
 });
 
 // Alex 12-08: a pro from before the college level whose College line is one

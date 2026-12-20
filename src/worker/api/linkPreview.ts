@@ -11,6 +11,7 @@ import teamHistory from "../views/teamHistory.ts";
 import tradeSummary from "../views/tradeSummary.ts";
 import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import { popoverLevel } from "./ratingsStatsPopoverInfo.ts";
+import { collegeLine } from "../util/proCollege.ts";
 import { getCommon } from "../views/player.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
@@ -518,12 +519,13 @@ const playerPreview = async (
 		return out;
 	};
 
+	const line = collegeLine(p);
 	const college =
-		p.college &&
-		p.college !== "None" &&
+		line !== "" &&
+		line !== "None" &&
 		!isSchoolTid(p.tid) &&
 		p.tid !== PLAYER.COLLEGE
-			? p.college
+			? line
 			: undefined;
 
 	return {

@@ -623,6 +623,32 @@ export const rowOfCollegeAwards = <T extends { season: number }>(row: T): T =>
 export const schoolUrlPart = (s: { abbrev: string; sid: number }) =>
 	`${s.abbrev}_${schoolTid(s.sid)}`;
 
+// A school as a player's College line names it, the way BBGM names a
+// college ("Duke", "Georgia"): by its region, which is the school's own name
+// in School Info ("Georgia", "UConn") and its town for a built-in school
+// ("Athens") - never by its nickname alone, which many schools share
+// ("Bulldogs": Georgia, Gonzaga, Yale, ...). Where another school has the
+// same region (two built-in schools in one town), its nickname as well.
+// undefined for a school that isn't there. `schools` by index (sid), as
+// schoolInfoCache is.
+export const collegeLineName = (
+	schools: readonly ({ region: string; name: string } | undefined)[],
+	index: number,
+): string | undefined => {
+	const s = schools[index];
+	if (!s) {
+		return undefined;
+	}
+	const region = s.region.trim();
+	if (region === "") {
+		return s.name;
+	}
+	const shared = schools.some(
+		(other, i) => i !== index && other?.region.trim() === region,
+	);
+	return shared ? `${region} ${s.name}` : region;
+};
+
 // The schools as the pages know them by sid, as teamInfoCache is the pro
 // teams by tid: names, conference and logo (its own, else its letter mark).
 export const schoolInfoCacheOf = (
