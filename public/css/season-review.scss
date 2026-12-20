@@ -1,6 +1,7 @@
-// The Season in Review (components/SeasonReview.tsx): a story a slide at a
-// time, over the page. Full screen on a phone, a tall card on a desktop.
-// The slide is always white type on a team's color, light theme or dark.
+// A story (components/StoryPlayer.tsx: the Season in Review, the Nightly
+// Recap's): a slide at a time over the page, full screen on a phone, a tall
+// card on a desktop. Laid out like the game's own pages: the theme's colors
+// and type, headings, plain tables; team colors behind faces and logos only.
 .sr-backdrop {
 	position: fixed;
 	inset: 0;
@@ -8,94 +9,80 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background: rgba(0, 0, 0, 0.8);
-	backdrop-filter: blur(6px);
+	background: rgba(0, 0, 0, 0.5);
 }
 .sr-story {
-	--sr-bg: #1d428a;
-	--sr-stripe: #c8102e;
 	position: relative;
+	display: flex;
+	flex-direction: column;
 	width: 100%;
 	height: 100%;
 	overflow: hidden;
-	color: #fff;
-	background:
-		linear-gradient(180deg, rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.5)),
-		var(--sr-bg);
+	color: var(--bs-body-color);
+	background: var(--bs-body-bg);
+	font-size: 0.9375rem;
 	user-select: none;
 	-webkit-tap-highlight-color: transparent;
-	transition: background-color 0.3s;
 	cursor: pointer;
-	// The other team color, as an edge along the bottom.
-	&::after {
-		content: "";
-		position: absolute;
-		left: 0;
-		right: 0;
-		bottom: 0;
-		height: 6px;
-		background: var(--sr-stripe);
-	}
-	a:not(.btn) {
-		color: inherit;
-		text-decoration: none;
-		&:hover {
-			text-decoration: underline;
-		}
-	}
 }
 @include media-breakpoint-up(sm) {
 	.sr-story {
-		width: 420px;
-		height: min(780px, 92vh);
-		border-radius: 14px;
-		box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+		width: 440px;
+		height: min(800px, 92vh);
+		border: var(--bs-border-width) solid var(--bs-border-color-translucent);
+		border-radius: var(--bs-border-radius-lg);
+		box-shadow: var(--bs-box-shadow-lg);
 	}
 }
 
+// The bars across the top, then the story's name and the cross.
 .sr-bars {
-	position: absolute;
-	z-index: 2;
-	top: max(10px, env(safe-area-inset-top));
-	left: 10px;
-	right: 10px;
 	display: flex;
-	gap: 4px;
+	flex: 0 0 auto;
+	gap: 3px;
+	padding: max(8px, env(safe-area-inset-top)) 0.75rem 0;
 }
 .sr-bar {
 	flex: 1;
 	height: 3px;
-	border-radius: 2px;
-	background: rgba(255, 255, 255, 0.3);
+	border-radius: 1px;
+	background: var(--bs-border-color);
 }
 .sr-bar-on {
-	background: #fff;
+	background: var(--bs-emphasis-color);
 }
-.sr-close {
-	position: absolute;
-	z-index: 3;
-	top: calc(max(10px, env(safe-area-inset-top)) + 6px);
-	right: 4px;
-	padding: 0.1rem 0.65rem;
-	border: 0;
-	background: none;
-	color: #fff;
-	font-size: 2rem;
-	line-height: 1;
+.sr-head {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+	padding: 0.5rem 0.75rem 0.5rem 1rem;
+	border-bottom: var(--bs-border-width) solid var(--bs-border-color);
+	.btn-close {
+		flex: 0 0 auto;
+	}
+}
+.sr-head-title {
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 700;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 
 .sr-slide {
-	position: absolute;
-	inset: 0;
 	display: flex;
+	flex: 1 1 auto;
 	flex-direction: column;
-	padding: calc(max(10px, env(safe-area-inset-top)) + 3rem) 1.25rem 2rem;
-	animation: sr-in 0.35s ease-out;
+	min-height: 0;
+	overflow: hidden;
+	padding: 0.85rem 1rem max(1rem, env(safe-area-inset-bottom));
+	animation: sr-in 0.2s ease-out;
 }
 @keyframes sr-in {
 	from {
 		opacity: 0;
-		transform: translateY(10px);
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -104,353 +91,195 @@
 	}
 }
 .sr-center {
-	flex: 1;
 	display: flex;
+	flex: 1;
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
 	text-align: center;
 }
-.sr-top {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-}
 
-// Type: the recap's condensed face for the big words and numbers.
-.sr-kicker,
-.sr-huge,
-.sr-title,
-.sr-stats b,
-.sr-row-value b,
-.sr-cell-award {
-	font-family: "Recap Condensed", "Arial Narrow", sans-serif;
+// A slide's heading, and the line under it.
+.sr-h {
+	margin: 0;
+	font-size: 1.5rem;
+	font-weight: 700;
+	line-height: 1.2;
+}
+.sr-sub {
+	margin: 0.2rem 0 0;
+	color: var(--bs-secondary-color);
+}
+.sr-section {
+	margin: 1.1rem 0 0.35rem;
+	font-size: 1.05rem;
 	font-weight: 700;
 }
-.sr-kicker {
-	margin-bottom: 0.9rem;
-	font-size: 1.15rem;
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	opacity: 0.85;
+
+// Tables: the game's own, a little roomier for a phone held up close.
+.sr-table {
+	margin: 0.85rem 0 0;
+	font-size: inherit;
+	td {
+		white-space: normal;
+	}
+	th {
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	td,
+	th {
+		padding-top: 0.3rem;
+		padding-bottom: 0.3rem;
+	}
+	.sr-pic-cell {
+		width: 2.6rem;
+		padding-right: 0;
+	}
+	.sr-num {
+		text-align: right;
+		white-space: nowrap;
+	}
+	.sr-muted {
+		color: var(--bs-secondary-color);
+	}
 }
-.sr-top > .sr-kicker {
-	text-align: center;
+.sr-section + .sr-table {
+	margin-top: 0;
 }
-.sr-huge {
-	font-size: 7rem;
-	line-height: 0.9;
+// A player or team with a second line under him.
+.sr-who {
+	min-width: 0;
+	line-height: 1.25;
 }
-.sr-record {
-	margin: 0.75rem 0 0.25rem;
-	font-size: 4.5rem;
+.sr-who-sub {
+	color: var(--bs-secondary-color);
+	font-size: 0.8125rem;
 }
-.sr-hint {
-	margin-top: 2.5rem;
-	font-size: 0.9rem;
-	opacity: 0.7;
+.sr-team {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-width: 0;
 }
-.sr-title {
-	margin: 0.6rem 0 0.15rem;
-	font-size: 2.5rem;
-	line-height: 1;
-}
-.sr-line {
-	font-size: 1.05rem;
-	opacity: 0.9;
-}
-.sr-note {
-	margin-top: 0.6rem;
-	font-size: 0.75rem;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	opacity: 0.65;
-}
-.sr-cover-logo {
-	width: 7rem;
-	height: 7rem;
-	margin-bottom: 1.5rem;
-	object-fit: contain;
-}
-.sr-big-logo {
-	width: 9rem;
-	height: 9rem;
+.sr-logo {
+	flex: 0 0 auto;
+	width: 1.75rem;
+	height: 1.75rem;
 	object-fit: contain;
 }
 
-// Faces, cut off at the shoulders on a line.
-.sr-face,
-.sr-face-sm,
-.sr-face-row {
+// Faces: always whole (2:3), on the team's color with its logo faint behind.
+.sr-pic {
+	position: relative;
 	flex: 0 0 auto;
-	> * {
+	overflow: hidden;
+	background: var(--fp-bg);
+	border-radius: 2px;
+	> div,
+	> svg {
+		position: relative;
+		z-index: 1;
 		width: 100%;
 		height: 100%;
 	}
 }
-.sr-face {
-	width: 10rem;
-	height: 15rem;
-	border-bottom: 2px solid rgba(255, 255, 255, 0.6);
+.sr-pic-lg {
+	width: 9rem;
+	height: 13.5rem;
 }
-.sr-face-sm {
-	width: 5rem;
-	height: 7.5rem;
-	border-bottom: 2px solid rgba(255, 255, 255, 0.5);
+.sr-pic-md {
+	width: 3.6rem;
+	height: 5.4rem;
 }
-.sr-face-row {
-	width: 2.8rem;
-	height: 4.2rem;
+.sr-pic-row {
+	width: 2.2rem;
+	height: 3.3rem;
 }
 
-.sr-stats {
+// A man of his own slide, or a team: picture, name, what it did.
+.sr-hero {
 	display: flex;
-	gap: 2rem;
-	margin-top: 1.1rem;
-	> div {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-	}
-	b {
-		font-size: 2.6rem;
-		line-height: 1;
-	}
-	span {
-		font-size: 0.75rem;
-		letter-spacing: 0.08em;
-		opacity: 0.75;
-	}
+	align-items: flex-end;
+	gap: 1rem;
+	margin-top: 0.85rem;
 }
-
-// The other awards, four to a slide.
-.sr-grid {
-	flex: 1;
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	align-content: center;
-	gap: 1.5rem 0.75rem;
-}
-.sr-cell {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
+.sr-hero-main {
 	min-width: 0;
-	text-align: center;
+	padding-bottom: 0.15rem;
 }
-.sr-cell-award {
-	margin-top: 0.45rem;
-	font-size: 1.05rem;
-	line-height: 1.1;
-	text-transform: uppercase;
-	letter-spacing: 0.03em;
-	opacity: 0.85;
-}
-.sr-cell-name {
-	margin-top: 0.15rem;
+.sr-hero-name {
+	margin: 0;
+	font-size: 1.4rem;
 	font-weight: 700;
 	line-height: 1.2;
 }
-.sr-cell-team {
-	font-size: 0.8rem;
-	opacity: 0.7;
+.sr-hero-line {
+	margin-top: 0.2rem;
+	color: var(--bs-secondary-color);
+}
+.sr-hero-logo {
+	width: 5rem;
+	height: 5rem;
+	object-fit: contain;
 }
 
-// Leaders, the best player, the retirees: a row each.
-.sr-rows {
-	flex: 1;
+// A team's logo on its color, across the slide.
+.sr-banner {
 	display: flex;
-	flex-direction: column;
+	flex: 0 0 auto;
+	align-items: center;
 	justify-content: center;
-	gap: 0.75rem;
+	height: 9rem;
+	margin: 0.85rem -1rem 0;
+	background: var(--fp-bg);
 }
-.sr-row {
-	display: grid;
-	grid-template-columns: 2.8rem minmax(0, 1fr) auto;
-	align-items: end;
-	gap: 0.8rem;
-	padding: 0.5rem 0.9rem 0;
-	border-radius: 10px;
-	background: rgba(0, 0, 0, 0.22);
-	text-align: left;
-}
-.sr-row-main {
-	min-width: 0;
-	align-self: center;
-}
-.sr-row-label {
-	font-size: 0.75rem;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	opacity: 0.75;
-}
-.sr-row-name {
-	overflow: hidden;
-	font-size: 1.05rem;
-	font-weight: 700;
-	line-height: 1.25;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	span {
-		font-size: 0.85rem;
-		font-weight: 400;
-		opacity: 0.7;
-	}
-}
-.sr-row-value {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	align-self: center;
-	b {
-		font-size: 2.1rem;
-		line-height: 1;
-	}
-	span {
-		font-size: 0.7rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		opacity: 0.75;
-	}
-}
-.sr-best {
-	width: 100%;
-	margin-top: 1.75rem;
-}
-.sr-end-btn {
-	margin-top: 2.5rem;
-	padding: 0.45rem 2rem;
-	border: 0;
-	border-radius: 999px;
-	background: #fff;
-	color: #111;
-	font-weight: 700;
-}
-
-// A row with a team's logo where a face would be.
-.sr-row-logo {
-	width: 2.4rem;
-	height: 2.4rem;
+.sr-banner-logo {
+	width: 6.5rem;
+	height: 6.5rem;
 	object-fit: contain;
 }
-.sr-row-team {
-	align-items: center;
-	padding-bottom: 0.5rem;
-}
-.sr-rows-tight {
-	gap: 0.45rem;
-}
-.sr-rows-tight .sr-row-team {
-	padding-top: 0.35rem;
-	padding-bottom: 0.35rem;
-}
-.sr-rows-tight .sr-row-value b {
-	font-size: 1.6rem;
-}
-// A heading inside a slide's list.
-.sr-section {
-	margin-top: 0.4rem;
-	font-size: 0.75rem;
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	opacity: 0.75;
-}
-.sr-center-line {
-	text-align: center;
+.sr-banner:first-child {
+	margin-top: -0.85rem;
 }
 
-// The champions' run, round by round.
-.sr-path {
-	width: 100%;
-	max-width: 20rem;
-	margin-top: 1.25rem;
-}
-.sr-path-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 1.6rem 3rem 2.5rem;
-	align-items: center;
-	gap: 0.5rem;
-	padding: 0.3rem 0;
-	border-top: 1px solid rgba(255, 255, 255, 0.2);
-	text-align: left;
-	b {
-		font-family: "Recap Condensed", "Arial Narrow", sans-serif;
-		font-size: 1.3rem;
-		text-align: right;
-	}
-}
-.sr-path-round {
-	font-size: 0.8rem;
+// The first slide and the last.
+.sr-cover-title {
+	margin: 0;
+	font-size: 2rem;
+	font-weight: 700;
 	line-height: 1.15;
-	opacity: 0.8;
 }
-.sr-path-logo {
-	width: 1.6rem;
-	height: 1.6rem;
+.sr-cover-sub {
+	margin-top: 0.35rem;
+	color: var(--bs-secondary-color);
+	font-size: 1rem;
+}
+.sr-cover-logo {
+	width: 7rem;
+	height: 7rem;
+	margin-bottom: 1.25rem;
 	object-fit: contain;
 }
-.sr-path-opp {
-	font-weight: 700;
+.sr-hint {
+	margin-top: 1.5rem;
+	color: var(--bs-secondary-color);
 }
-
-// Who finished behind an award's winner.
-.sr-ballot {
-	margin: 0.9rem 0 0;
-	padding: 0;
-	list-style-position: inside;
-	font-size: 0.85rem;
-	opacity: 0.85;
-	span {
-		opacity: 0.7;
-	}
+.sr-done {
+	margin-top: 1.5rem;
+	min-width: 7rem;
 }
 
 // A trade: what each side got.
-.sr-trade {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 0.6rem;
-	padding: 0.55rem 0.75rem;
-	border-radius: 10px;
-	background: rgba(0, 0, 0, 0.22);
-}
-.sr-trade-side {
-	display: flex;
-	align-items: flex-start;
-	gap: 0.5rem;
-	min-width: 0;
-	.sr-row-logo {
-		flex: 0 0 auto;
-		width: 1.8rem;
-		height: 1.8rem;
-	}
-}
-.sr-trade-got {
-	font-size: 0.85rem;
-	font-weight: 700;
-	line-height: 1.25;
+.sr-trade td {
+	vertical-align: top;
 }
 
-// A play of the year on the 3D court.
-.sr-play-title {
-	font-family: "Recap Condensed", "Arial Narrow", sans-serif;
-	font-size: 2.1rem;
-	font-weight: 700;
-	line-height: 1;
-	text-align: center;
-}
-.sr-play-sub {
-	margin-top: 0.35rem;
-	font-size: 0.85rem;
-	text-align: center;
-}
+// A play on the 3D court, the slide's width.
+// (On a short phone it gives, so the lines under it still show.)
 .sr-clip {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
+	flex: 0 1 auto;
 	min-height: 0;
-	margin: 0.9rem -1.25rem 0;
+	overflow: hidden;
+	margin: 0.85rem -1rem 0;
 }

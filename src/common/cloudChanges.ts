@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1575,
+		date: "2026-12-20",
+		text: "Season in Review and the Nightly Recap's Story have a new look that matches the rest of the game: plain headings and stat tables on your light or dark theme, with faces on their team colors and team logos. Same slides and 3D plays as before.",
+	},
+	{
 		n: 1574,
 		date: "2026-12-20",
 		text: "Coarse Ratings: seasons you saw exact while a player was on your team now stay exact on every page, not just his player page. That includes Trade Summary (draft picks too, once they're players), Draft History, Player Ratings and Advanced Search. A trading card now shows its ratings whenever his page shows that season exact. Peak rating columns pick the best season by what's shown, so an exact 54 no longer beats a 6.",

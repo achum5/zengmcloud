@@ -21,7 +21,6 @@ import type {
 	RecapNightGame,
 } from "../../../worker/util/nightlyRecap.ts";
 import { clipOf, loadFeed, pickedOf, spanOf, type Feeds } from "./feeds.ts";
-import { finalLabel } from "./RecapCards.tsx";
 
 // THE NIGHTLY RECAP AS A STORY (StoryPlayer.tsx), tapped through: the night,
 // then each game, the biggest first - its final, its headline in the night's
@@ -127,7 +126,7 @@ const Play = ({ feeds, game }: { feeds: Feeds; game: RecapNightGame }) => {
 	}
 	// (Its controls its own, as a 3D play on a story slide's are: `sr-own`.)
 	return (
-		<div className="rs-play sr-own">
+		<div className="sr-clip sr-own">
 			{play && settled ? (
 				<PlayClip
 					events={play.events}
@@ -146,61 +145,100 @@ const Play = ({ feeds, game }: { feeds: Feeds; game: RecapNightGame }) => {
 	);
 };
 
-const statLine = (p: RecapLeader) => `${p.trb} REB · ${p.ast} AST`;
+// "Final", "Final/OT", "Final/2OT".
+const finalText = (overtimes: number) =>
+	overtimes <= 0
+		? "Final"
+		: overtimes === 1
+			? "Final/OT"
+			: `Final/${overtimes}OT`;
 
-const LeaderRow = ({
-	p,
-	team,
+// Men's lines: face, name and team, points, rebounds, assists.
+const LeaderTable = ({
+	rows,
 	season,
-	label,
 }: {
-	p: RecapLeader;
-	team: Pick<RecapCardTeam, "abbrev">;
+	rows: { p: RecapLeader; t: RecapCardTeam }[];
 	season: number;
-	label?: string;
 }) => (
-	<div className="sr-row">
-		<StoryFace pid={p.pid} season={season} className="sr-face-row" />
-		<div className="sr-row-main">
-			{label ? <div className="sr-row-label">{label}</div> : null}
-			<div className="sr-row-name">
-				<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>{" "}
-				<span>{team.abbrev}</span>
-			</div>
-			<div className="sr-row-label">{statLine(p)}</div>
-		</div>
-		<div className="sr-row-value">
-			<b>{p.pts}</b>
-			<span>PTS</span>
-		</div>
-	</div>
+	<table className="table table-sm sr-table">
+		<thead>
+			<tr>
+				<th />
+				<th>Player</th>
+				<th className="sr-num">PTS</th>
+				<th className="sr-num">REB</th>
+				<th className="sr-num">AST</th>
+			</tr>
+		</thead>
+		<tbody>
+			{rows.map(({ p, t }) => (
+				<tr key={p.pid}>
+					<td className="sr-pic-cell">
+						<StoryFace
+							pid={p.pid}
+							season={season}
+							team={{ imgURL: t.imgURL, colors: t.colors }}
+						/>
+					</td>
+					<td>
+						<div className="sr-who">
+							<div>
+								<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
+							</div>
+							<div className="sr-who-sub">{t.abbrev}</div>
+						</div>
+					</td>
+					<td className="sr-num">{p.pts}</td>
+					<td className="sr-num">{p.trb}</td>
+					<td className="sr-num">{p.ast}</td>
+				</tr>
+			))}
+		</tbody>
+	</table>
 );
 
-const ScoreRow = ({
-	t,
-	won,
-	playoffs,
-}: {
-	t: RecapCardTeam;
-	won: boolean;
-	playoffs: boolean;
-}) => (
-	<div className={won ? "rs-team" : "rs-team rs-lost"}>
-		<StoryLogo team={{ imgURL: t.imgURL }} className="rs-logo" />
-		<div className="rs-name">
-			<div className="rs-team-name">
-				{t.rank !== undefined ? <span>{t.rank}</span> : null}
-				{t.region} {t.name}
-			</div>
-			{t.after ? (
-				<div className="rs-record">
-					{playoffs ? `Series ${t.after}` : t.after}
-				</div>
-			) : null}
-		</div>
-		<b className="rs-pts">{t.pts}</b>
-	</div>
-);
+// The final, as a box score's line has it: each side's logo, name and
+// record, and its points, the winner's bold.
+const ScoreTable = ({ game }: { game: RecapNightGame }) => {
+	const [home, away] = game.teams;
+	const winner = winnerOf(game);
+	return (
+		<table className="table table-sm sr-table">
+			<thead>
+				<tr>
+					<th>{finalText(game.overtimes)}</th>
+					<th className="sr-num">F</th>
+				</tr>
+			</thead>
+			<tbody>
+				{[away, home].map((t) => (
+					<tr key={t.tid}>
+						<td>
+							<div className="sr-team">
+								<StoryLogo team={{ imgURL: t.imgURL }} className="sr-logo" />
+								<div className="sr-who">
+									<div className={t === winner ? "fw-bold" : undefined}>
+										{t.rank !== undefined ? `${t.rank} ` : ""}
+										{t.region} {t.name}
+									</div>
+									{t.after ? (
+										<div className="sr-who-sub">
+											{game.playoffs ? `Series ${t.after}` : t.after}
+										</div>
+									) : null}
+								</div>
+							</div>
+						</td>
+						<td className={t === winner ? "sr-num fw-bold" : "sr-num sr-muted"}>
+							{t.pts}
+						</td>
+					</tr>
+				))}
+			</tbody>
+		</table>
+	);
+};
 
 const GameSlide = ({
 	game,
@@ -221,33 +259,30 @@ const GameSlide = ({
 		t.leaders[0] ? [{ p: t.leaders[0], t }] : [],
 	);
 	return (
-		<div className="sr-top rs-game">
-			<div className="sr-kicker">{finalLabel(game.overtimes)}</div>
-			<div className="rs-score">
-				{[away, home].map((t) => (
-					<ScoreRow
-						key={t.tid}
-						t={t}
-						won={t === winner}
-						playoffs={game.playoffs}
-					/>
-				))}
-			</div>
-			{game.headline ? (
-				<div className="rs-headline">{game.headline}</div>
-			) : null}
+		<>
+			{game.headline ? <h2 className="sr-h">{game.headline}</h2> : null}
+			<ScoreTable game={game} />
 			<Play key={game.gid} feeds={feeds} game={game} />
-			<div className="rs-leaders">
-				{best.map(({ p, t }) => (
-					<LeaderRow key={p.pid} p={p} team={t} season={season} />
-				))}
-			</div>
-		</div>
+			{best.length > 0 ? <LeaderTable rows={best} season={season} /> : null}
+		</>
 	);
 };
 
-// (The court's code fetched and readied while the cover is up, and the first
-// game's play staged.)
+// A side of a final on the cover: logo, abbreviation, points.
+const Side = ({ t, won }: { t: RecapCardTeam; won: boolean }) => (
+	<>
+		<td>
+			<div className="sr-team">
+				<StoryLogo team={{ imgURL: t.imgURL }} className="sr-logo" />
+				<span className={won ? "fw-bold" : undefined}>{t.abbrev}</span>
+			</div>
+		</td>
+		<td className={won ? "sr-num fw-bold" : "sr-num sr-muted"}>{t.pts}</td>
+	</>
+);
+
+// The night and every final of it. (The court's code fetched and readied
+// while the cover is up, and the first game's play staged.)
 const Cover = ({ night, feeds }: { night: RecapNight; feeds: Feeds }) => {
 	useAhead(feeds, night.games[0]);
 	useEffect(() => {
@@ -257,36 +292,33 @@ const Cover = ({ night, feeds }: { night: RecapNight; feeds: Feeds }) => {
 			up = false;
 		};
 	}, []);
-	const comma = night.when.indexOf(", ");
 	const n = night.games.length;
 	return (
-		<div className="sr-center">
-			<div className="sr-kicker">Nightly recap</div>
-			{comma < 0 ? (
-				<div className="sr-title rs-when">{night.when}</div>
-			) : (
-				<>
-					<div className="sr-line">{night.when.slice(0, comma)}</div>
-					<div className="sr-title rs-when">{night.when.slice(comma + 2)}</div>
-				</>
-			)}
-			<div className="rs-logos">
-				{night.games.map((game) => {
-					const t = winnerOf(game);
-					return (
-						<StoryLogo
-							key={game.gid}
-							team={{ imgURL: t.imgURL }}
-							className="rs-logo"
-						/>
-					);
-				})}
-			</div>
-			<div className="sr-line">
+		<>
+			<h2 className="sr-h">{night.when}</h2>
+			<p className="sr-sub">
 				{n} {n === 1 ? "game" : "games"}
-			</div>
+			</p>
+			<table className="table table-sm sr-table">
+				<tbody>
+					{night.games.map((game) => {
+						const [home, away] = game.teams;
+						const winner = winnerOf(game);
+						return (
+							<tr key={game.gid}>
+								<Side t={away} won={away === winner} />
+								<td className="sr-muted text-center">@</td>
+								<Side t={home} won={home === winner} />
+								<td className="sr-num sr-muted">
+									{game.overtimes > 0 ? finalText(game.overtimes).slice(6) : ""}
+								</td>
+							</tr>
+						);
+					})}
+				</tbody>
+			</table>
 			<div className="sr-hint">Tap to start</div>
-		</div>
+		</>
 	);
 };
 
@@ -296,18 +328,15 @@ const buildSlides = (
 	season: number,
 	onClose: () => void,
 ): StorySlide[] => {
-	const lead = night.games[0] ? winnerOf(night.games[0]).colors : undefined;
 	const slides: StorySlide[] = [
 		{
 			key: "cover",
-			colors: lead,
 			body: <Cover night={night} feeds={feeds} />,
 		},
 	];
 	night.games.forEach((game, i) => {
 		slides.push({
 			key: `game${game.gid}`,
-			colors: winnerOf(game).colors,
 			body: (
 				<GameSlide
 					game={game}
@@ -328,28 +357,26 @@ const buildSlides = (
 	if (lines.length > 0) {
 		slides.push({
 			key: "top",
-			colors: lines[0]!.t.colors,
 			body: (
-				<div className="sr-top">
-					<div className="sr-kicker">Top performers</div>
-					<div className="sr-rows">
-						{lines.map(({ p, t }) => (
-							<LeaderRow key={p.pid} p={p} team={t} season={season} />
-						))}
-					</div>
-				</div>
+				<>
+					<h2 className="sr-h">Top performers</h2>
+					<LeaderTable rows={lines} season={season} />
+				</>
 			),
 		});
 	}
 
 	slides.push({
 		key: "end",
-		colors: lead,
 		body: (
 			<div className="sr-center">
-				<div className="sr-kicker">That was</div>
-				<div className="sr-title rs-when">{night.when}</div>
-				<button type="button" className="sr-end-btn" onClick={onClose}>
+				<div className="sr-cover-sub mt-0">That was</div>
+				<h2 className="sr-cover-title">{night.when}</h2>
+				<button
+					type="button"
+					className="btn btn-primary sr-done"
+					onClick={onClose}
+				>
 					Done
 				</button>
 			</div>
@@ -407,6 +434,7 @@ const RecapStory = ({
 
 	return (
 		<StoryPlayer
+			title={night?.when ? `Nightly Recap · ${night.when}` : "Nightly Recap"}
 			slides={slides}
 			loading={night === null}
 			empty="No games to recap."

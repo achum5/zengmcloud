@@ -8,46 +8,47 @@ import {
 import { createPortal } from "react-dom";
 import { useLocal } from "../util/local.ts";
 import { usePlayerFace } from "../util/playerFaces.ts";
-import { PlayerPicture } from "./PlayerPicture.tsx";
+import { PicLogo, Picture, teamVars } from "./LeagueHub/FrontPage.tsx";
 
 // A STORY: slides tapped through one at a time over the page, like a phone's
 // stories - the bars across the top, a tap on the left third back, anywhere
 // else on (a 3D play's picture too, but not its controls: `sr-own`), the
-// arrow keys and space too, Esc or the cross to close. Full
-// screen on a phone, a tall card on a desktop (public/css/season-review.scss).
-// The Season in Review's (SeasonReview.tsx) and the Nightly Recap's
+// arrow keys and space too, Esc or the cross to close. Full screen on a
+// phone, a tall card on a desktop (public/css/season-review.scss). Each slide
+// is laid out like one of the game's own pages - a heading, the theme's
+// colors, plain tables - with team colors where a man's face or a team's logo
+// stands. The Season in Review's (SeasonReview.tsx) and the Nightly Recap's
 // (NightlyRecap/RecapStory.tsx).
 
 export type StorySlide = {
 	key: string;
-	// A team's colors, behind it.
-	colors?: [string, string, string];
 	body: ReactNode;
 };
 
+// His whole face (never cut) on his team's color, its logo faint behind, as
+// the league hub has them: big on a slide of his own, small in a table's row.
 export const StoryFace = ({
 	pid,
 	season,
-	className,
+	size = "row",
+	team,
 }: {
 	pid: number;
 	season: number;
-	className: string;
+	size?: "lg" | "md" | "row";
+	// His team's look, when the slide knows it (else the face's own).
+	team?: { imgURL?: string; colors?: string[] };
 }) => {
-	const { lid } = useLocal(["lid"]);
+	const { lid, teamInfoCache } = useLocal(["lid", "teamInfoCache"]);
 	const face = usePlayerFace(pid, season, lid);
+	const colors = team?.colors ?? face?.colors;
+	const logo =
+		team?.imgURL ??
+		(face?.tid !== undefined ? teamInfoCache[face.tid]?.imgURL : undefined);
 	return (
-		<div className={className}>
-			{face && (face.face || face.imgURL) ? (
-				<PlayerPicture
-					face={face.face}
-					imgURL={face.imgURL}
-					colors={face.colors}
-					jersey={face.jersey}
-					tid={face.tid}
-					season={season}
-				/>
-			) : null}
+		<div className={`sr-pic sr-pic-${size}`} style={teamVars(colors)}>
+			<PicLogo url={logo} />
+			<Picture pid={pid} season={season} />
 		</div>
 	);
 };
@@ -61,44 +62,26 @@ export const StoryLogo = ({
 }) =>
 	team.imgURL ? <img className={className} src={team.imgURL} alt="" /> : null;
 
-// The darker of a team's first two colors behind the slide, the other as its
-// stripe; a light one is darkened so white type still reads on it.
-const luminance = (hex: string) => {
-	const m = /^#?([\da-f]{6})$/i.exec(hex.trim());
-	if (!m) {
-		return 0;
-	}
-	const n = Number.parseInt(m[1]!, 16);
-	return (
-		(0.2126 * ((n >> 16) & 255) +
-			0.7152 * ((n >> 8) & 255) +
-			0.0722 * (n & 255)) /
-		255
-	);
-};
-const slideStyle = (
-	colors: StorySlide["colors"],
-): CSSProperties | undefined => {
-	if (!colors) {
-		return;
-	}
-	const [a, b, c] = colors;
-	const [bg, other] = luminance(a) <= luminance(b) ? [a, b] : [b, a];
-	// (Not a white stripe, when the team has a third color to use.)
-	const stripe = luminance(other) > 0.9 ? c : other;
-	return {
-		"--sr-bg":
-			luminance(bg) > 0.45 ? `color-mix(in srgb, ${bg} 45%, #000)` : bg,
-		"--sr-stripe": stripe,
-	} as CSSProperties;
-};
+// A team's logo on its own color, across the top of a slide about it.
+export const StoryBanner = ({
+	team,
+}: {
+	team: { imgURL: string | undefined; colors?: string[] };
+}) => (
+	<div className="sr-banner" style={teamVars(team.colors) as CSSProperties}>
+		<StoryLogo team={team} className="sr-banner-logo" />
+	</div>
+);
 
 export const StoryPlayer = ({
+	title,
 	slides,
 	loading = false,
 	empty,
 	onClose,
 }: {
+	// The story's name, over every slide.
+	title: ReactNode;
 	slides: StorySlide[];
 	// Its slides still on their way.
 	loading?: boolean;
@@ -157,7 +140,6 @@ export const StoryPlayer = ({
 			{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- As above */}
 			<div
 				className="sr-story"
-				style={slideStyle(slide?.colors)}
 				onClick={(event) => {
 					event.stopPropagation();
 					// (A link or a button is not a turn of the page, nor in a part
@@ -188,19 +170,20 @@ export const StoryPlayer = ({
 						/>
 					))}
 				</div>
-				<button
-					type="button"
-					className="sr-close"
-					aria-label="Close"
-					onClick={onClose}
-				>
-					×
-				</button>
+				<div className="sr-head">
+					<div className="sr-head-title">{title}</div>
+					<button
+						type="button"
+						className="btn-close"
+						aria-label="Close"
+						onClick={onClose}
+					/>
+				</div>
 				<div className="sr-slide" key={slide?.key}>
 					{loading ? (
-						<div className="sr-center sr-hint">Loading…</div>
+						<div className="sr-center text-body-secondary">Loading…</div>
 					) : count === 0 ? (
-						<div className="sr-center sr-hint">{empty}</div>
+						<div className="sr-center text-body-secondary">{empty}</div>
 					) : (
 						slide?.body
 					)}
