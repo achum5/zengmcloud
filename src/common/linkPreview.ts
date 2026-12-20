@@ -156,6 +156,8 @@ export type LinkPreviewPlayerCard = {
 	name: string;
 	jerseyNumber?: string;
 	pos?: string;
+	// A school player's class ("FR", "SO"...), on the band's top line.
+	classYear?: string;
 	age?: number;
 	hgt: number;
 	weight: number;

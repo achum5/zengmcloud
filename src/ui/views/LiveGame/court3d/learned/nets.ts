@@ -237,6 +237,9 @@ export type Settings = {
 	// off - and from what share on that draw is: ON_BALL_ROUND_FROM.)
 	onBallRoundW?: number;
 	onBallRoundFrom?: number;
+	// (The man on the ball a screen was set on, round him between his draw
+	// less and more this among NBA men: onBall.ts ON_BALL_SCR_BAND.)
+	onBallScrBand?: number;
 	// (How hard the man with it who is to pass it is kept to going in as
 	// NBA passers of his kind did before the throw - driveLate.ts
 	// DRIVE_LATE_W if unsaid, 0 off - and, for the pass into a catch and

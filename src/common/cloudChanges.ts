@@ -21,6 +21,16 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "3D on phones: when a phone runs low on memory mid-game and drops to the plainest detail, it now only lets go of things. Before, it painted a second, plainer crowd next to the one it already had, so dropping down used more memory than staying up, and the phone kept running low for the rest of the game. Each new game also no longer loads crowd pictures it won't use at the start.",
 	},
 	{
+		n: 1568,
+		date: "2026-12-20",
+		text: "A college player's quick look (hover or hold his name) shows his class up top with his number, position and school, instead of on a line of its own.",
+	},
+	{
+		n: 1567,
+		date: "2026-12-20",
+		text: "3D games: ball screens now actually screen. The man guarding the ball handler gets knocked off his line by the screen and trails, the way NBA defenders do, instead of staying square in front of him. Help defenders on the far side also stay out with their own men like NBA help, instead of all sinking toward the ball, so handlers get by the screen more often.",
+	},
+	{
 		n: 1566,
 		date: "2026-12-20",
 		text: '3D games build faster. Each part of a game now starts building as soon as the part before it is laid out, on a second builder, instead of waiting for that whole part to finish. On phones, "Building the game" now uses two builders (one again if the phone runs low on memory) and takes about a quarter to a third less time; computers use up to four. The game itself is exactly the same.',
