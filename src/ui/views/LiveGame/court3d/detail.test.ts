@@ -379,6 +379,10 @@ describe("3D: step of detail", () => {
 			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 1);
 			detailPageGone(1);
 			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 0);
+			// (A note from before the step was kept: the step a game begins on.)
+			kept.delete(detailTest.memKey);
+			detailPageGone(undefined);
+			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 0);
 			const day = 24 * 3600 * 1000;
 			for (const [was, at] of [
 				[{ top: 0, of: PHONE_STEPS.length, at: Date.now() - 6 * day }, 0],

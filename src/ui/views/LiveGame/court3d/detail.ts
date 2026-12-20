@@ -270,8 +270,13 @@ const memTooMuch = (at: number, why: string) => {
 };
 // THE PAGE GONE WITH A GAME UP AT A STEP (`at`, as the note kept while it
 // was up has it - see buildFirst.ts): the step too much for the memory.
-export const detailPageGone = (at: number) => {
-	memTooMuch(at, "the page went there");
+// (undefined: a note kept by a build before the step was - the step a game
+// begins on when nothing is built beside it, as every game there did.)
+export const detailPageGone = (at: number | undefined) => {
+	memTooMuch(
+		at ?? begunAtOf(ladder?.steps ?? PHONE_STEPS),
+		"the page went there",
+	);
 };
 
 let ladder: Ladder | undefined;

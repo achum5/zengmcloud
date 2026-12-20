@@ -87,9 +87,7 @@ const lookForGone = () => {
 			localStorage.removeItem(UP_KEY);
 			const note = upNoteOf(up);
 			ranOut(`the page went with a 3D picture up (${note?.what ?? up})`);
-			if (note) {
-				detailPageGone(note.step);
-			}
+			detailPageGone(note?.step);
 		}
 	} catch {
 		// (Nowhere to keep it.)
