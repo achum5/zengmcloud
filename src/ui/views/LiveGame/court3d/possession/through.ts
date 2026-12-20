@@ -3641,6 +3641,16 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				o.t1 += shift;
 				shift = !delayStart && entry === 0 ? 0 : shift + saved;
 				o.t0 += shift;
+				// A restart can wait at an authored plant. Don't push that
+				// wait back through the stop and change when he gets there.
+				if (delayStart && q > i && entry === 0) {
+					const before = moves[q - 1]!;
+					if ((before.v1 === 0 || o.v0 === 0) &&
+						!before.v1 && !o.v0 &&
+						before.to.x === o.from.x && before.to.y === o.from.y) {
+						shift = 0;
+					}
+				}
 			}
 			n++;
 			i = j;

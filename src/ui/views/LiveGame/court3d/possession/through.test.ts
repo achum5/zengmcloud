@@ -2738,6 +2738,24 @@ test("an unmarked waypoint keeps drive speed without erasing a plant", () => {
 	}
 });
 
+test("a delayed restart keeps the hard stop on its original beat", () => {
+	for (const incoming of [true, false]) {
+		const drive = track([
+			{ ...run(0, 900, 38, 32), anim: "dribble", v1: incoming ? 0 : undefined },
+			{ ...run(900, 2700, 32, 22), anim: "dribble", v0: incoming ? undefined : 0, v1: 5.7 },
+		]);
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const [stop, restart] = drive.moves;
+		assert.strictEqual(stop!.t1, 900);
+		assert.isAbove(restart!.t0, stop!.t1);
+		assert.strictEqual(spotAt(drive, 900).x, 32);
+		assert.strictEqual(restart!.t1, 2700);
+		assert.strictEqual(restart!.v1, 5.7);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
 test("a drive enters a paced final dribble without stopping at the cut", () => {
 	for (const side of [-1, 0, 1]) {
 		const drive = track([
