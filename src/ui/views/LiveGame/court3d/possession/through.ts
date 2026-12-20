@@ -1104,6 +1104,10 @@ const upThrough = (
 		till: number;
 		halt?: { t: number; Q: { x: number; y: number } };
 	};
+	// At release or later, every bend approaches the same spot. The
+	// pace search revisits the same durations from rest across bends
+	// and exit speeds. Share only those samples within this approach.
+	const peaks = reach === r && o.wait ? new Map<number, number>() : undefined;
 	// (When he sets off to reach release or takeoff at speed `v`.)
 	// (Or from `from`, going `v0` then.)
 	const goFor = (
@@ -1113,7 +1117,18 @@ const upThrough = (
 		v0 = m.v0 ?? 0,
 	): number | undefined => {
 		const T = (reach - from) / 1000;
-		if (v <= runShape(Lin, T, v0, 0).vc) {
+		const peak = (time: number) => {
+			if (!peaks || Lin !== L || v0 !== 0) {
+				return runShape(Lin, time, v0, 0).vc;
+			}
+			let speed = peaks.get(time);
+			if (speed === undefined) {
+				speed = runShape(Lin, time, v0, 0).vc;
+				peaks.set(time, speed);
+			}
+			return speed;
+		};
+		if (v <= peak(T)) {
 			return from;
 		}
 		if (!o.wait || v0 > 0) {
@@ -1123,7 +1138,7 @@ const upThrough = (
 		let hi = T;
 		for (let i = 0; i < 16; i++) {
 			const mid = (lo + hi) / 2;
-			if (runShape(Lin, mid, 0, 0).vc >= v) {
+			if (peak(mid) >= v) {
 				lo = mid;
 			} else {
 				hi = mid;

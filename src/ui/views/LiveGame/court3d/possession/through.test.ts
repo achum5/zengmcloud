@@ -1997,6 +1997,26 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("release-time closeouts solve each defender's approach independently", () => {
+		const approach = (distance: number) => {
+			const d = defender(
+				[{ ...closeout(), from: { x: 60, y: 25 + distance }, t0: 1000, t1: 2000 }],
+				[{ ...contest, t0: 1935.4, t1: 2615.4 }],
+			);
+			const tracks = new Map([[1, shooterAt(60, 15)], [2, d]]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			const step = d.moves[0]!;
+			assert.strictEqual(step.t1, 2000);
+			assert.deepEqual(spotAt(d, 2000), { x: 60, y: 25 });
+			assert.strictEqual(step.v1, d.moves[1]!.v0);
+			return step;
+		};
+		const short = approach(1.5);
+		const long = approach(3);
+		assert.isBelow(long.t0, short.t0);
+		assert.deepEqual(approach(1.5), short);
+	});
+
 	test("an early closeout can follow a retreating shooter at the unobstructed pace", () => {
 		const delayed = shot.map((seg) => seg.kind === "fly"
 			? { ...seg, t0: 4000, t1: 5000 }
