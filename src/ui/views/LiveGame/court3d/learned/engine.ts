@@ -36,6 +36,8 @@ import {
 	ON_BALL_PLACE_BAND,
 	ON_BALL_ROUND_FROM,
 	ON_BALL_ROUND_W,
+	ON_BALL_SCR_BAND,
+	ON_BALL_SCR_TAU,
 	ON_BALL_W,
 	lineBy,
 	lineClass,
@@ -44,6 +46,7 @@ import {
 	onBallAt,
 	onBallClass,
 	onBallRound,
+	onBallScr,
 } from "./onBall.ts";
 import {
 	MATE_RIM,
@@ -54,7 +57,6 @@ import {
 } from "./mateRoom.ts";
 import {
 	HELP_BAND,
-	HELP_CAP,
 	HELP_RIM,
 	HELP_SHOT,
 	HELP_SHOT_R,
@@ -1138,6 +1140,9 @@ type Scoring = {
 	rnCos: number;
 	rnSin: number;
 	rnW: number;
+	flOn: boolean;
+	flCos: number;
+	flSin: number;
 	olO: number;
 	olD: number;
 	OL: typeof OPEN_LANE;
@@ -1239,6 +1244,9 @@ const scoreMoves = (m: Scoring): void => {
 		rnCos,
 		rnSin,
 		rnW,
+		flOn,
+		flCos,
+		flSin,
 		olO,
 		olD,
 		OL,
@@ -1383,6 +1391,30 @@ const scoreMoves = (m: Scoring): void => {
 					// (sin and cos of how much further round he is.)
 					const sinO = sinT * rnCos - cosT * rnSin;
 					const cosO = cosT * rnCos + sinT * rnSin;
+					const miss = cosO > 0 ? b * sinO : b;
+					l[k] = l[k]! - (rnW * miss * miss) / gVar2;
+				}
+			}
+		}
+		if (flOn) {
+			// (And no nearer the way in than his share of NBA men a screen
+			// was set on: off it by as far as he is from the nearest spot
+			// round enough.)
+			const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+			const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+			const bx = x0 + mx * c - my * s - rnX;
+			const by = y0 + mx * s + my * c - rnY;
+			const ax = RIM_X - rnX;
+			const ay = RIM_Y - rnY;
+			const ab = Math.sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+			if (ab > 1e-9) {
+				const cosT = (ax * bx + ay * by) / ab;
+				if (cosT > flCos) {
+					const sinT = Math.abs(ax * by - ay * bx) / ab;
+					const b = Math.sqrt(bx * bx + by * by);
+					// (sin and cos of how far short of round enough he is.)
+					const sinO = flSin * cosT - flCos * sinT;
+					const cosO = flCos * cosT + flSin * sinT;
 					const miss = cosO > 0 ? b * sinO : b;
 					l[k] = l[k]! - (rnW * miss * miss) / gVar2;
 				}
@@ -2565,6 +2597,8 @@ export const playLearned = (
 	// (Whom each set his screen for; till when the man with it has the
 	// screen's way to go off it.)
 	const setFor = new Int32Array(10).fill(-1);
+	// (And on whom: the defender nearest the man with it as it was set.)
+	const setOn = new Int32Array(10).fill(-1);
 	const offAt = new Int32Array(10).fill(-1);
 	const sets: { m: number; a: number; b: number }[] = [];
 	// (In a screen's play together: the screener and the man it is for.)
@@ -3012,6 +3046,7 @@ export const playLearned = (
 			setEnd[k] = t + hold;
 			setTo[k] = t + Hz;
 			setFor[k] = holder;
+			setOn[k] = g;
 			sets.push({ m: k, a: t - t0, b: t + hold - t0 });
 			for (const sc of [scrNext, scrHeld]) {
 				if (sc && sc.s === k) {
@@ -4316,6 +4351,9 @@ export const playLearned = (
 			let rnY = 0;
 			let rnCos = 1;
 			let rnSin = 0;
+			let flOn = false;
+			let flCos = 1;
+			let flSin = 0;
 			const ob = holder >= 0 ? holder : flight ? flight.to : -1;
 			if (
 				cH === 0 &&
@@ -4379,7 +4417,50 @@ export const playLearned = (
 				// (Round him: no further than his own draw among NBA men on
 				// the ball, by how fast the man with it is going in - not
 				// the man on a driver to the rim, whom beat.ts has.)
-				if (holder >= 0 && rnW > 0 && !(beatM >= 0 && i === beatM)) {
+				// (A screen set on him in play: since when, at the tenth scored.)
+				let scrTau = 0;
+				if (holder >= 0) {
+					for (let k = 0; k < 10; k++) {
+						const tau = t + cH - setFrom[k]!;
+						if (
+							setFrom[k]! >= 0 &&
+							setFor[k] === holder &&
+							setOn[k] === i &&
+							t < setTo[k]! &&
+							tau > 0 &&
+							tau <= ON_BALL_SCR_TAU.at(-1)! &&
+							(scrTau === 0 || tau < scrTau)
+						) {
+							scrTau = tau;
+						}
+					}
+				}
+				if (
+					holder >= 0 &&
+					rnW > 0 &&
+					!(beatM >= 0 && i === beatM) &&
+					scrTau > 0
+				) {
+					// (The screen on him: round him between his draw less and
+					// more ON_BALL_SCR_BAND among NBA men it was set on.)
+					roundU[i] =
+						ON_BALL_KEEP * roundU[i]! +
+						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * roundRng.normal();
+					const u = normalCdf(roundU[i]!);
+					const b = cfg.onBallScrBand ?? ON_BALL_SCR_BAND;
+					const toRad = (deg: number) =>
+						(Math.min(180, Math.max(0, deg)) * Math.PI) / 180;
+					const hi = toRad(onBallScr(scrTau, d0, Math.min(1, u + b)));
+					const lo = toRad(onBallScr(scrTau, d0, Math.max(0, u - b)));
+					rnOn = true;
+					rnX = cX;
+					rnY = cY;
+					rnCos = Math.cos(hi);
+					rnSin = Math.sin(hi);
+					flOn = true;
+					flCos = Math.cos(lo);
+					flSin = Math.sin(lo);
+				} else if (holder >= 0 && rnW > 0 && !(beatM >= 0 && i === beatM)) {
 					roundU[i] =
 						ON_BALL_KEEP * roundU[i]! +
 						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * roundRng.normal();
@@ -4505,13 +4586,7 @@ export const playLearned = (
 					cW = hpW;
 					// (The man whose man gets it may come in as near as he
 					// likes: the help it goes to.)
-					cA =
-						w === 2
-							? Math.min(
-									HELP_CAP,
-									helpAt(w, cls, vin, mFrom, Math.max(0, u - band)),
-								)
-							: 0;
+					cA = w === 2 ? helpAt(w, cls, vin, mFrom, Math.max(0, u - band)) : 0;
 					cB = helpAt(w, cls, vin, mFrom, Math.min(1, u + band));
 					cX = wayAt(holder, t + cH, 0);
 					cY = wayAt(holder, t + cH, 1);
@@ -4718,6 +4793,9 @@ export const playLearned = (
 				rnCos,
 				rnSin,
 				rnW,
+				flOn,
+				flCos,
+				flSin,
 				olO,
 				olD,
 				OL,

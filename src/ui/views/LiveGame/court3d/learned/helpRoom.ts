@@ -23,8 +23,15 @@
 // three, or neither: the man whose man gets it no farther off the ball 0.4 s
 // on than his draw plus HELP_BAND among NBA ones in his place (free to come
 // in as near as he likes), every other between his draw less HELP_BAND and
-// more (as far off as NBA help that was not left, and no farther) - pulled
-// in no further than HELP_CAP ft.
+// more (as far off as NBA help that was not left, and no farther).
+//
+// That floor had been held to 16 ft at most, and help far from the ball
+// sagged in past NBA's: in ball screens the second and third helpers from
+// the man with it were a median 17.4 and 21.9 ft from him (NBA 20.4, 25.6)
+// - like for like, by how far each one's own man was from the ball, 2-3 ft
+// nearer than NBA help on the weak side, in screens or not - and the
+// handler went by the screen 36 times in 100 (NBA 53). Held to the whole
+// table, they stay as far off as NBA help did (19.2, 24.8).
 
 // (How hard he is kept to it.)
 export const HELP_W = 8;
@@ -38,8 +45,6 @@ export const HELP_SHOT_R = 12;
 // ft, to the second, the third, the fourth. Nearer in, help at the rim is
 // help.)
 export const HELP_RIM = [8, 15, 22, 30];
-// (No floor past this, ft.)
-export const HELP_CAP = 16;
 // (His own man's distance from the man with it, every this many ft.)
 export const HELP_STEP = 2;
 // (Coming in at the rim this fast, ft/s, NBA help came nearer.)
