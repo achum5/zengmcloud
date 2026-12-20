@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1563,
+		date: "2026-12-20",
+		text: "3D on phones: if a phone runs out of memory or reloads at some level of 3D detail, it now remembers that for a week. Its games start at the level below that one, the plainest if that's all it can hold, and never climb back up to the one it couldn't handle. Before, it went back up during every game and could run out again.",
+	},
+	{
 		n: 1562,
 		date: "2026-12-20",
 		text: "3D on phones: a phone that has run out of memory in a 3D game (Safari reloading the page, or the game running short) now builds the whole game first, showing how far along it is, and then plays it with nothing heavy running beside it. That takes about a minute before the game starts. Other phones still start right away.",

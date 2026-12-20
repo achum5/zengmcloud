@@ -866,7 +866,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	const res = makeResolution(performance.now() + 1500);
 	const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
 	// (A game begun: from the bottom step of detail - see detail.ts.)
-	detailFromBottom();
+	const detailDone = detailFromBottom();
 	const touch = coarseHere();
 	// (When the card's last frame was shown, and when it was last timed
 	// over a whole frame - see adjustCard.)
@@ -2253,6 +2253,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		clearInterval(doingTimer);
 		menUntil.abort();
 		stop();
+		detailDone();
 		releaseSprites(sprites);
 		farm?.stop();
 		if (cardCount) {

@@ -1,3 +1,4 @@
+import { detailAt, detailPageGone, onDetailChange } from "./detail.ts";
 import { coarseHere } from "./here.ts";
 import { onMemoryShort } from "./memory.ts";
 import { logLine } from "./runLog.ts";
@@ -58,8 +59,22 @@ const ranOut = (why: string) => {
 // THE PAGE GONE IN A 3D GAME: a 3D picture up on it, the page visible, and
 // the page not left, hidden or loaded again - iOS let go of it for its
 // memory. Told by a note kept on the device while a picture is up (UP_KEY),
-// found still there by the page that comes up after.
+// found still there by the page that comes up after - with the step of
+// detail it was drawn at then, too much for this phone's memory (see
+// detail.ts).
 const UP_KEY = "court3dUp";
+type UpNote = { what: string; step: number };
+const upNoteOf = (kept: string): UpNote | undefined => {
+	try {
+		const v = JSON.parse(kept) as Partial<UpNote> | null;
+		if (v && typeof v.what === "string" && typeof v.step === "number") {
+			return { what: v.what, step: v.step };
+		}
+	} catch {
+		// (A note from before the step was kept: what it was, alone.)
+	}
+	return undefined;
+};
 let looked = false;
 const lookForGone = () => {
 	if (looked) {
@@ -70,7 +85,11 @@ const lookForGone = () => {
 		const up = localStorage.getItem(UP_KEY);
 		if (up !== null) {
 			localStorage.removeItem(UP_KEY);
-			ranOut(`the page went with a 3D picture up (${up})`);
+			const note = upNoteOf(up);
+			ranOut(`the page went with a 3D picture up (${note?.what ?? up})`);
+			if (note) {
+				detailPageGone(note.step);
+			}
 		}
 	} catch {
 		// (Nowhere to keep it.)
@@ -97,13 +116,15 @@ export const buildFirstHere = (): string | undefined => {
 // WHILE A 3D PICTURE IS UP ON A PHONE: the note kept (only while the page
 // is visible - a page iOS lets go of in the background is not the 3D's
 // doing), and the 3D found short of memory remembered. `what`: which
-// picture, for the note.
+// picture, for the note (kept again at each step of detail taken).
 let upNow = 0;
 let upWhat = "";
+let offStep: (() => void) | undefined;
 const noteUp = () => {
 	try {
 		if (upNow > 0 && document.visibilityState === "visible") {
-			localStorage.setItem(UP_KEY, upWhat);
+			const note: UpNote = { what: upWhat, step: detailAt().at };
+			localStorage.setItem(UP_KEY, JSON.stringify(note));
 		} else {
 			localStorage.removeItem(UP_KEY);
 		}
@@ -130,6 +151,7 @@ export const watchRanOut = (what: string): (() => void) => {
 		ranOut("the 3D short of memory");
 	});
 	if (upNow === 1) {
+		offStep = onDetailChange(noteUp);
 		document.addEventListener("visibilitychange", noteUp);
 		window.addEventListener("pagehide", leaving);
 		window.addEventListener("pageshow", noteUp);
@@ -144,6 +166,8 @@ export const watchRanOut = (what: string): (() => void) => {
 		upNow -= 1;
 		noteUp();
 		if (upNow === 0) {
+			offStep?.();
+			offStep = undefined;
 			document.removeEventListener("visibilitychange", noteUp);
 			window.removeEventListener("pagehide", leaving);
 			window.removeEventListener("pageshow", noteUp);

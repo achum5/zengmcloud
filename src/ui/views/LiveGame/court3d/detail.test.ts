@@ -6,6 +6,7 @@ import {
 	detailCardReading,
 	detailCardSlow,
 	detailFrame,
+	detailPageGone,
 	detailFromBottom,
 	detailNow,
 	detailTest,
@@ -311,6 +312,85 @@ describe("3D: step of detail", () => {
 					detailFrame(t0 + i * (CALM_MS + 1000), true);
 				}
 				assert.strictEqual(detailAt().at, top);
+			}
+		});
+	});
+
+	test("short of memory at a step, nothing built beside it: the step too much here, the next game lean", () => {
+		storing((kept) => {
+			detailTest.phone(true);
+			const done = detailFromBottom();
+			const t0 = performance.now();
+			assert.strictEqual(detailAt().at, 1);
+			// (Ben's iPhone 15, 2026-12-20: short of memory a second after
+			// each climb to the step a game begins on.)
+			for (let at = 0; at < 1000; at += 150) {
+				memoryTest.full(at);
+			}
+			assert.strictEqual(detailAt().at, 0);
+			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 0);
+			memoryTest.reset();
+			// Calm, quiet, nothing built a long while: no higher.
+			for (let i = 1; i <= 4; i++) {
+				detailFrame(t0 + i * (CALM_MS + 1000), true);
+			}
+			assert.strictEqual(detailAt().at, 0);
+			done();
+			// The next game here: begun lean, its heads drawn plainly from
+			// before its first frame - and anything else after it as ever.
+			detailTest.reset();
+			detailTest.phone(true);
+			const done2 = detailFromBottom();
+			assert.strictEqual(detailAt().at, 0);
+			assert.isTrue(leanNow());
+			done2();
+			assert.isFalse(leanNow());
+		});
+	});
+
+	test("short of memory with a game built beside the page, or no game up: nothing kept", () => {
+		storing((kept) => {
+			detailTest.phone(true);
+			// (No game up: a picture of a team, say.)
+			for (let at = 0; at < 1000; at += 150) {
+				memoryTest.full(at);
+			}
+			memoryTest.reset();
+			const done = detailFromBottom();
+			const building = buildWaits();
+			const t0 = performance.now();
+			detailFrame(t0, false);
+			assert.strictEqual(detailAt().at, 0);
+			for (let at = 0; at < 1000; at += 150) {
+				memoryTest.full(at);
+			}
+			assert.isUndefined(kept.get(detailTest.memKey));
+			building();
+			done();
+		});
+	});
+
+	test("the page gone at a step: kept as too much, a week; never under the lean step", () => {
+		storing((kept) => {
+			detailTest.phone(true);
+			detailPageGone(0);
+			assert.isUndefined(kept.get(detailTest.memKey));
+			detailPageGone(2);
+			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 1);
+			detailPageGone(1);
+			assert.strictEqual(JSON.parse(kept.get(detailTest.memKey)!).top, 0);
+			const day = 24 * 3600 * 1000;
+			for (const [was, at] of [
+				[{ top: 0, of: PHONE_STEPS.length, at: Date.now() - 6 * day }, 0],
+				[{ top: 0, of: PHONE_STEPS.length, at: Date.now() - 8 * day }, 1],
+				[{ top: 0, of: PHONE_STEPS.length + 1, at: Date.now() }, 1],
+			] as const) {
+				kept.set(detailTest.memKey, JSON.stringify({ ...was, why: "" }));
+				detailTest.reset();
+				detailTest.phone(true);
+				const done = detailFromBottom();
+				assert.strictEqual(detailAt().at, at);
+				done();
 			}
 		});
 	});
