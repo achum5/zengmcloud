@@ -3380,19 +3380,20 @@ const balanceDrive = (
 	start: number,
 	end: number,
 ) => {
-	const peak = (msPerFoot?: number) => {
+	const peak = (times?: number[], weights?: number[]) => {
 		let max = 0;
 		for (let k = start; k <= end; k++) {
 			const leg = legs[k]!;
 			const distance = len(leg);
-			const ms = msPerFoot === undefined
-				? leg.t1 - leg.t0 - savings[k]!
-				: distance * msPerFoot;
+			const ms = times?.[k] ?? (leg.t1 - leg.t0 - savings[k]!);
 			const v0 = speeds[k] || (leg.v0 ?? 0);
 			const v1 = speeds[k + 1] || (leg.v1 ?? 0);
 			const shape = runShape(distance, ms / 1000, v0, v1);
 			if (shape.v0 !== v0 || shape.v1 !== v1) {
 				return Infinity;
+			}
+			if (weights) {
+				weights[k] = ms * shape.vc;
 			}
 			max = Math.max(max, shape.vc);
 		}
@@ -3406,11 +3407,30 @@ const balanceDrive = (
 	for (let k = start; k <= end; k++) {
 		distance += len(legs[k]!);
 	}
-	const msPerFoot = (legs[end]!.t1 - legs[start]!.t0) / distance;
-	if (peak(msPerFoot) < current) {
+	const budget = legs[end]!.t1 - legs[start]!.t0;
+	const times: number[] = [];
+	const weights: number[] = [];
+	for (let k = start; k <= end; k++) {
+		times[k] = len(legs[k]!) * (budget / distance);
+	}
+	// Equal averages can hide a higher peak on the leg accelerating
+	// from rest. Give that leg more time in proportion to playback pace.
+	const even = peak(times, weights);
+	let best = times;
+	let bestPeak = even;
+	if (even > DRIVE_PACE && Number.isFinite(even)) {
+		const total = weights.reduce((sum, weight) => sum + weight, 0);
+		const adjusted = weights.map(weight => budget * weight / total);
+		const adjustedPeak = peak(adjusted);
+		if (adjustedPeak < even) {
+			best = adjusted;
+			bestPeak = adjustedPeak;
+		}
+	}
+	if (bestPeak < current) {
 		for (let k = start; k <= end; k++) {
 			const leg = legs[k]!;
-			savings[k] = leg.t1 - leg.t0 - len(leg) * msPerFoot;
+			savings[k] = leg.t1 - leg.t0 - best[k]!;
 		}
 	}
 };

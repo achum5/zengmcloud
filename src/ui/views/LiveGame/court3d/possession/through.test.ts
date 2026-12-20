@@ -3020,30 +3020,33 @@ test("a continuous drive shares time across unevenly spaced waypoints", () => {
 });
 
 test("a rushed drive shares the clock through a moving cut without shifting pickup", () => {
-	for (const side of [-8, 8]) {
-		for (const turn of [300, 1400]) {
-			const drive = track([
-				{
-					...run(0, turn, 38, 32), from: { x: 38, y: 20 + side },
-					anim: "dribble", v1: 4.8,
-				},
-				{ ...run(turn, 1600, 32, 22), anim: "dribble", v0: 4.8, v1: 4.8 },
-			]);
-			const tracks = new Map([[1, drive]]);
-			assert.strictEqual(throughDrives(tracks), 1);
-			const [a, b] = drive.moves;
-			assert.strictEqual(a!.t0, 0);
-			assert.strictEqual(a!.t1, b!.t0);
-			assert.strictEqual(b!.t1, 1600);
-			assert.strictEqual(a!.v1, b!.v0);
-			assert.strictEqual(b!.v1, 4.8);
-			for (const leg of drive.moves) {
-				const shape = runShape(10, (leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
-				assert.isAtMost(shape.vc, 18);
-				assert.strictEqual(shape.v0, leg.v0 ?? 0);
-				assert.strictEqual(shape.v1, leg.v1);
+	for (const [offset, pickup, cutSpeed] of [[8, 1600, 4.8], [4, 1300, 5.7]] as const) {
+		for (const side of [-offset, offset]) {
+			for (const turn of [300, pickup - 200]) {
+				const drive = track([
+					{
+						...run(0, turn, 38, 32), from: { x: 38, y: 20 + side },
+						anim: "dribble", v1: cutSpeed,
+					},
+					{ ...run(turn, pickup, 32, 22), anim: "dribble", v0: cutSpeed, v1: 4.8 },
+				]);
+				const tracks = new Map([[1, drive]]);
+				assert.strictEqual(throughDrives(tracks), 1);
+				const [a, b] = drive.moves;
+				assert.strictEqual(a!.t0, 0);
+				assert.strictEqual(a!.t1, b!.t0);
+				assert.strictEqual(b!.t1, pickup);
+				assert.strictEqual(a!.v1, b!.v0);
+				assert.strictEqual(b!.v1, 4.8);
+				for (const leg of drive.moves) {
+					const distance = Math.hypot(leg.from.x - leg.to.x, leg.from.y - leg.to.y);
+					const shape = runShape(distance, (leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
+					assert.isAtMost(shape.vc, 18);
+					assert.strictEqual(shape.v0, leg.v0 ?? 0);
+					assert.strictEqual(shape.v1, leg.v1);
+				}
+				assert.strictEqual(throughDrives(tracks), 0);
 			}
-			assert.strictEqual(throughDrives(tracks), 0);
 		}
 	}
 });
