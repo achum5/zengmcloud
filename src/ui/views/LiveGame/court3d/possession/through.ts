@@ -376,6 +376,18 @@ const isStepBackMove = (tr: Track, m: Move) =>
 		(a) => a.anim === "stepBack" && a.t0 <= m.t0 && a.t1 === m.t1,
 	);
 
+// Check both sides before changing either one. A planted catch must
+// preserve the outside speeds and stay within the available stride time.
+const fitsPlant = (move: Move, v0: number, v1: number) => {
+	if (move.steady || move.face !== undefined) {
+		return false;
+	}
+	const distance = len(move);
+	const shape = runShape(distance, (move.t1 - move.t0) / 1000, v0, v1);
+	return shape.v0 === v0 && shape.v1 === v1 &&
+		shape.vc <= Math.max(TOP_RUN, moveShape(move, distance).vc);
+};
+
 // Lays the run that brings him to his catch at `tc` on through it, if the
 // play has him stood there for it. Whether it did.
 export const carryThrough = (
@@ -413,7 +425,7 @@ export const carryThrough = (
 		}
 		if (
 			L >= RUN_LEAST &&
-			!(m.v1 ?? 0) &&
+			(!(m.v1 ?? 0) || (caught && m.anim === "run" && m.t1 === tc)) &&
 			m.t1 >= tc - ARRIVED_WITHIN &&
 			m.t1 <= tc + ARRIVING_WITHIN
 		) {
@@ -451,10 +463,25 @@ export const carryThrough = (
 	}
 	const n = j >= 0 ? moves[j]! : undefined;
 
-	// Zero on either side of a catch into a drive is a planted
-	// restart. Only unmarked joins are free to carry momentum.
-	if (caught && n?.anim === "dribble" && n.t0 - tc <= ON_WITHIN &&
-		(m.v1 === 0 || n.v0 === 0)) {
+	const alignment = n
+		? (ux * (n.to.x - n.from.x) + uy * (n.to.y - n.from.y)) / len(n)
+		: 1;
+	const reversal = caught && n?.anim === "dribble" && alignment < STAND_ON;
+	let planted = false;
+	if (reversal && n && n.t0 >= tc && n.t0 - tc <= ON_WITHIN &&
+		!isStepBackMove(tr, n) && m.to.x === n.from.x && m.to.y === n.from.y &&
+		(m.v1 || n.v0) && len(n) >= RUN_LEAST) {
+		if ((m.v1 && !fitsPlant(m, m.v0 ?? 0, 0)) ||
+			(n.v0 && !fitsPlant(n, 0, n.v1 ?? 0))) {
+			return false;
+		}
+		m.v1 = 0;
+		n.v0 = 0;
+		planted = true;
+	}
+	// Keep moving arrivals and explicit stops unless fitting a reversal.
+	if (!planted && (m.v1 || (caught && n?.anim === "dribble" &&
+		n.t0 - tc <= ON_WITHIN && (m.v1 === 0 || n.v0 === 0)))) {
 		return false;
 	}
 
@@ -476,7 +503,7 @@ export const carryThrough = (
 		(n.v1 ?? 0) > 0 &&
 		n.t0 - m.t1 <= 1 &&
 		n.t0 <= stand + UP_SET &&
-		(ux * (n.to.x - n.from.x) + uy * (n.to.y - n.from.y)) / len(n) >= HOP_ON
+		alignment >= HOP_ON
 	) {
 		m.to = { ...n.to };
 		m.t1 = n.t1;
@@ -485,7 +512,6 @@ export const carryThrough = (
 		moves.splice(k + 1, j - k);
 		return true;
 	}
-	let planted = false;
 	const upOn =
 		n !== undefined &&
 		stand < Infinity &&
@@ -499,7 +525,7 @@ export const carryThrough = (
 		(len(n) >= RUN_LEAST || (n.v1 ?? 0) > 0)
 	) {
 		const Ln = len(n);
-		const cos = (ux * (n.to.x - n.from.x) + uy * (n.to.y - n.from.y)) / Ln;
+		const cos = alignment;
 		const D = (n.t0 - m.t0) / 1000;
 		const p = Math.min(
 			runShape(L, D, m.v0 ?? 0, 0).vc,
@@ -512,20 +538,7 @@ export const carryThrough = (
 		// A scalar turn limit still permits nonzero speed through a
 		// reversal. Use the drive planner's direction test before joining
 		// a catch to a dribble, otherwise use the braking window below.
-		const canCarry = !caught || n.anim !== "dribble" || cos >= STAND_ON;
-		// A preassigned entry would otherwise restart at speed even
-		// though the incoming gather ends at rest. Check that the
-		// restart can still reach its exit on the same clock.
-		if (!canCarry && n.v0 && !n.steady && n.face === undefined &&
-			m.to.x === n.from.x && m.to.y === n.from.y) {
-			const restart = runShape(Ln, (n.t1 - n.t0) / 1000, 0, n.v1);
-			if (restart.v0 === 0 && restart.v1 === (n.v1 ?? 0) &&
-				restart.vc <= Math.max(TOP_RUN, moveShape(n, Ln).vc)) {
-				n.v0 = 0;
-				planted = true;
-			}
-		}
-		if (canCarry && p >= CATCH_LEAST) {
+		if (!reversal && p >= CATCH_LEAST) {
 			m.t1 = n.t0;
 			m.v1 = p;
 			n.v0 = p;

@@ -3265,6 +3265,40 @@ test("a catch into a reversing drive brakes before the first dribble", () => {
 	}
 });
 
+test("matching preset speeds cannot carry a running catch through a reversal", () => {
+	for (const delay of [0, 250]) {
+		for (const entry of [undefined, 0, 5.6]) {
+			const approach = { ...run(0, 1000, 26, 32), v1: 5.6 };
+			const attack: Move = {
+				...run(1000 + delay, 2400, 32, 22), anim: "dribble", v0: entry, v1: 4.8,
+			};
+			const drive = track([
+				approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack,
+			], [act(800, 1000, "catch")]);
+			assert.isTrue(carryThrough(drive, 1000, undefined, true));
+			const plant = drive.moves[drive.moves.indexOf(attack) - 1]!;
+			assert.strictEqual(plant.v1 ?? 0, 0);
+			assert.strictEqual(attack.v0 ?? 0, 0);
+			assert.strictEqual(plant.t1, attack.t0);
+			assert.strictEqual(attack.t1, 2400);
+			assert.strictEqual(attack.v1, 4.8);
+			assert.strictEqual(approach.v0 ?? 0, 0);
+		}
+	}
+});
+
+test("an infeasible reversal leaves both preset strides unchanged", () => {
+	for (const shortApproach of [true, false]) {
+		const drive = track([
+			{ ...run(shortApproach ? 800 : 0, 1000, 26, 32), v1: 5.6 },
+			{ ...run(1000, shortApproach ? 2400 : 1700, 32, 22), anim: "dribble", v0: 5.6, v1: 4.8 },
+		], [act(800, 1000, "catch")]);
+		const before = structuredClone(drive.moves);
+		assert.strictEqual(carryThrough(drive, 1000, undefined, true), false);
+		assert.deepEqual(drive.moves, before);
+	}
+});
+
 test("a reversing catch leaves staged and over-budget restarts intact", () => {
 	for (const steady of [true, false]) {
 		const attack: Move = {
