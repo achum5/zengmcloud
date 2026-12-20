@@ -155,7 +155,7 @@ const periodText = (p: HubPlay) =>
 			? "OT"
 			: `${p.period - p.numPeriods}OT`;
 
-const PlayCourt = ({ play }: { play: HubPlay }) => {
+export const PlayCourt = ({ play }: { play: HubPlay }) => {
 	// undefined: on its way. null: none to play.
 	const [feed, setFeed] = useState<any>();
 	useEffect(() => {

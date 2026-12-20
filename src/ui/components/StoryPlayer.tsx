@@ -12,7 +12,8 @@ import { PlayerPicture } from "./PlayerPicture.tsx";
 
 // A STORY: slides tapped through one at a time over the page, like a phone's
 // stories - the bars across the top, a tap on the left third back, anywhere
-// else on, the arrow keys and space too, Esc or the cross to close. Full
+// else on (but on a slide's own controls: `sr-own`, as a 3D play is), the
+// arrow keys and space too, Esc or the cross to close. Full
 // screen on a phone, a tall card on a desktop (public/css/season-review.scss).
 // The Season in Review's (SeasonReview.tsx) and the Nightly Recap's
 // (NightlyRecap/RecapStory.tsx).
@@ -159,7 +160,10 @@ export const StoryPlayer = ({
 				style={slideStyle(slide?.colors)}
 				onClick={(event) => {
 					event.stopPropagation();
-					if ((event.target as HTMLElement).closest("a, button")) {
+					// (A link, a button, and a part of the slide with taps of its
+					// own - a 3D play and its controls, `sr-own` - are not a turn
+					// of the page.)
+					if ((event.target as HTMLElement).closest("a, button, .sr-own")) {
 						return;
 					}
 					const box = event.currentTarget.getBoundingClientRect();

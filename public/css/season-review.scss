@@ -327,3 +327,131 @@
 	color: #111;
 	font-weight: 700;
 }
+
+// A row with a team's logo where a face would be.
+.sr-row-logo {
+	width: 2.4rem;
+	height: 2.4rem;
+	object-fit: contain;
+}
+.sr-row-team {
+	align-items: center;
+	padding-bottom: 0.5rem;
+}
+.sr-rows-tight {
+	gap: 0.45rem;
+}
+.sr-rows-tight .sr-row-team {
+	padding-top: 0.35rem;
+	padding-bottom: 0.35rem;
+}
+.sr-rows-tight .sr-row-value b {
+	font-size: 1.6rem;
+}
+// A heading inside a slide's list.
+.sr-section {
+	margin-top: 0.4rem;
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	opacity: 0.75;
+}
+.sr-center-line {
+	text-align: center;
+}
+
+// The champions' run, round by round.
+.sr-path {
+	width: 100%;
+	max-width: 20rem;
+	margin-top: 1.25rem;
+}
+.sr-path-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 1.6rem 3rem 2.5rem;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.3rem 0;
+	border-top: 1px solid rgba(255, 255, 255, 0.2);
+	text-align: left;
+	b {
+		font-family: "Recap Condensed", "Arial Narrow", sans-serif;
+		font-size: 1.3rem;
+		text-align: right;
+	}
+}
+.sr-path-round {
+	font-size: 0.8rem;
+	line-height: 1.15;
+	opacity: 0.8;
+}
+.sr-path-logo {
+	width: 1.6rem;
+	height: 1.6rem;
+	object-fit: contain;
+}
+.sr-path-opp {
+	font-weight: 700;
+}
+
+// Who finished behind an award's winner.
+.sr-ballot {
+	margin: 0.9rem 0 0;
+	padding: 0;
+	list-style-position: inside;
+	font-size: 0.85rem;
+	opacity: 0.85;
+	span {
+		opacity: 0.7;
+	}
+}
+
+// A trade: what each side got.
+.sr-trade {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.6rem;
+	padding: 0.55rem 0.75rem;
+	border-radius: 10px;
+	background: rgba(0, 0, 0, 0.22);
+}
+.sr-trade-side {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+	min-width: 0;
+	.sr-row-logo {
+		flex: 0 0 auto;
+		width: 1.8rem;
+		height: 1.8rem;
+	}
+}
+.sr-trade-got {
+	font-size: 0.85rem;
+	font-weight: 700;
+	line-height: 1.25;
+}
+
+// A play of the year on the 3D court.
+.sr-play-title {
+	font-family: "Recap Condensed", "Arial Narrow", sans-serif;
+	font-size: 2.1rem;
+	font-weight: 700;
+	line-height: 1;
+	text-align: center;
+}
+.sr-play-sub {
+	margin-top: 0.35rem;
+	font-size: 0.85rem;
+	text-align: center;
+}
+.sr-clip {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	min-height: 0;
+	margin: 0.9rem -1.25rem 0;
+	cursor: auto;
+}

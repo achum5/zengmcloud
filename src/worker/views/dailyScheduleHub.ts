@@ -314,7 +314,7 @@ const PLAY_WORD: Record<RecapPlayKind, string> = {
 
 // A recap play as the page shows it: who, when, the score after it.
 // (What it reads of a game: a recap's game, or a box score's.)
-type PlayGame = {
+export type PlayGame = {
 	gid: number;
 	numPeriods?: number;
 	teams: {
@@ -324,7 +324,11 @@ type PlayGame = {
 	}[];
 };
 
-const hubPlayOf = (game: PlayGame, events: any[], p: RecapPlay): HubPlay => {
+export const hubPlayOf = (
+	game: PlayGame,
+	events: any[],
+	p: RecapPlay,
+): HubPlay => {
 	const score: [number, number] = [0, 0];
 	for (let k = 0; k <= p.i && k < events.length; k++) {
 		const e = events[k];

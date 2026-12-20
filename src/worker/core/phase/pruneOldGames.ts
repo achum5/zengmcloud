@@ -144,6 +144,13 @@ export const pruneOldGames = async (level: KeepLevel) => {
 	for (const gid of deleteGids) {
 		await idb.cache.games.delete(gid);
 	}
+	// (And a game's recap plays - the plays of the year's: they play on its
+	// box score - see common/yearPlays.ts.)
+	for (const row of await idb.cache.recapReels.getAll()) {
+		if (deleted.has(row.gid)) {
+			await idb.cache.recapReels.delete(row.gid);
+		}
+	}
 
 	// Replays: with their box scores, and those past every pick's seasons.
 	const deleteReplays: number[] = [];

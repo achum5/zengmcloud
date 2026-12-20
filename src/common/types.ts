@@ -779,6 +779,11 @@ export type RecapReelRow = {
 	// play shown as it happened in the game. (A row saved before: its plays
 	// staged from the reel alone.)
 	game?: string;
+	// Kept past its night for the plays of the year (common/yearPlays.ts): its
+	// reel only those, no whole game, and no night's recap.
+	year?: true;
+	// A playoff game's. (A row saved before this was kept: see its box score.)
+	playoffs?: true;
 };
 
 // HOW A GAME LOOKED THE NIGHT IT WAS PLAYED.

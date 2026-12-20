@@ -220,6 +220,8 @@ export const nightlyRecap = async ({
 		(await idb.cache.recapReels.getAll())
 			.filter(
 				(row) =>
+					// (Not the plays of the year: no night's recap.)
+					!row.year &&
 					isCollegeGid(row.gid) === college &&
 					row.season === season &&
 					nights.includes(row.day) &&
@@ -301,6 +303,7 @@ export const recapNights = async (): Promise<
 	for (const row of await idb.cache.recapReels.getAll()) {
 		// (The pros' nights: a college one isn't the pro dashboard's.)
 		if (
+			row.year ||
 			isCollegeGid(row.gid) ||
 			(row.season === g.get("season") && left.has(row.day))
 		) {

@@ -1,10 +1,15 @@
 import { PHASE } from "../../../common/constants.ts";
 import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts";
 import { slimGame } from "../../../common/recapGame.ts";
-import { makeRecapReel } from "../../../common/recapReel.ts";
+import { makeRecapReel, subReel } from "../../../common/recapReel.ts";
+import { clinchPlays, rankYearPlays } from "../../../common/yearPlays.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
 import { isCollegeGid } from "../../../common/college.ts";
-import type { FrozenRatings, GameResults } from "../../../common/types.ts";
+import type {
+	FrozenRatings,
+	GameResults,
+	RecapReelRow,
+} from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { compressSerialized } from "../sync/serialize.ts";
@@ -83,6 +88,7 @@ export const saveRecapReels = async (
 			reel,
 			...(ratings ? { ratings } : {}),
 			game,
+			...(g.get("phase") === PHASE.PLAYOFFS ? { playoffs: true as const } : {}),
 		});
 		lastDay = Math.max(lastDay ?? -Infinity, result.day);
 	}
@@ -93,15 +99,77 @@ export const saveRecapReels = async (
 };
 
 // Every night's but this season's last RECAP_NIGHTS (a schedule day is a
-// night with games). (A college night's are its own: collegeLevel/
-// recapReels.ts.)
+// night with games) let go - but for the plays of the year (see
+// common/yearPlays.ts): a night past watching keeps the plays of it that are
+// among its season's best, as a row marked `year`, its reel cut down to them
+// (and no whole game: they are staged from their own possessions, as a quick
+// recap's are). Each time nights go, the year is ranked again with them in it,
+// so a play pushed out of it goes too. (A college night's are its own:
+// collegeLevel/recapReels.ts.)
 const pruneRecapReels = async (season: number, day: number) => {
-	for (const row of await idb.cache.recapReels.getAll()) {
-		if (isCollegeGid(row.gid)) {
+	const rows = (await idb.cache.recapReels.getAll()).filter(
+		(row) => !isCollegeGid(row.gid),
+	);
+	const going = rows.filter(
+		(row) =>
+			!row.year && (row.season !== season || row.day <= day - RECAP_NIGHTS),
+	);
+	if (going.length === 0) {
+		return;
+	}
+	for (const s of new Set(going.map((row) => row.season))) {
+		const ranked = rows.filter(
+			(row) => row.season === s && (row.year || going.includes(row)),
+		);
+		await keepYearPlays(ranked, s < season);
+	}
+};
+
+// Of these rows of one season, the plays of the year kept and the rest let
+// go. (`over`: the season is - its title decided, by its last playoff game.)
+const keepYearPlays = async (rows: RecapReelRow[], over: boolean) => {
+	const playoffs = new Set(
+		rows.filter((row) => row.playoffs).map((row) => row.gid),
+	);
+	// (A row saved before rows said so: its box score does.)
+	const unsure = rows.filter(
+		(row) =>
+			row.playoffs === undefined && !row.year && row.reel.plays.length > 0,
+	);
+	if (unsure.length > 0 && idb.league) {
+		for (const game of await idb.merged.games.getAll({
+			gids: unsure.map((row) => row.gid),
+		})) {
+			if (game.playoffs) {
+				playoffs.add(game.gid);
+			}
+		}
+	}
+	const candidates = rows.flatMap((row) =>
+		row.reel.plays.map((play) => ({
+			gid: row.gid,
+			play,
+			playoffs: playoffs.has(row.gid),
+		})),
+	);
+	const clinchGid =
+		over && playoffs.size > 0 ? Math.max(...playoffs) : undefined;
+	const kept = new Set(
+		[...rankYearPlays(candidates), ...clinchPlays(candidates, clinchGid)].map(
+			(c) => c.play,
+		),
+	);
+	for (const row of rows) {
+		if (!row.reel.plays.some((play) => kept.has(play))) {
+			await idb.cache.recapReels.delete(row.gid);
 			continue;
 		}
-		if (row.season !== season || row.day <= day - RECAP_NIGHTS) {
-			await idb.cache.recapReels.delete(row.gid);
-		}
+		const { game: _game, ...rest } = row;
+		await idb.cache.recapReels.put({
+			...rest,
+			year: true,
+			...(playoffs.has(row.gid) ? { playoffs: true as const } : {}),
+			reel: subReel(row.reel, (play) => kept.has(play)),
+		});
 	}
 };

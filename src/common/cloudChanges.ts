@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1570,
+		date: "2026-12-20",
+		text: "Season in Review (the button on Season Summary) tells a lot more of the year: the champions' run round by round, the title game's biggest play in 3D, who finished behind each award winner in the voting, the best and worst records and who rose or fell since last season, the playoffs' sweeps, upsets and series that went the distance, six stat leaders, the best single games, the longest winning and losing streaks, the biggest win and the highest-scoring game, the top rookies, the breakouts, the biggest trades and signings, the injuries that cost the most, a countdown of the plays of the year in 3D, and the Hall of Fame class. Each season now keeps its best plays for this, starting with this past week's games.",
+	},
+	{
 		n: 1569,
 		date: "2026-12-20",
 		text: "3D on phones: when a phone runs low on memory mid-game and drops to the plainest detail, it now only lets go of things. Before, it painted a second, plainer crowd next to the one it already had, so dropping down used more memory than staying up, and the phone kept running low for the rest of the game. Each new game also no longer loads crowd pictures it won't use at the start.",

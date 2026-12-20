@@ -11,6 +11,7 @@ import {
 	saveRecapReels,
 	wantsRecapReel,
 } from "./saveRecapReels.ts";
+import { YEAR_PLAYS, YEAR_PLAYS_EACH } from "../../../common/yearPlays.ts";
 
 // Everything a game's result says, but its play-by-play.
 const box = (result: any) =>
@@ -63,12 +64,36 @@ describe("saveRecapReels", () => {
 		for (let day = 1; day <= 10; day++) {
 			await saveRecapReels([{ ...result, gid: 100 + day, day }]);
 		}
-		const rows = await idb.cache.recapReels.getAll();
+		const all = await idb.cache.recapReels.getAll();
+		const rows = all.filter((row) => !row.year);
 		assert.deepEqual(
 			rows.map((row) => row.day).sort((a, b) => a - b),
 			[4, 5, 6, 7, 8, 9, 10],
 		);
 		assert.strictEqual(rows.length, RECAP_NIGHTS);
+		// Last season's row, with no plays to keep, is gone.
+		assert.isUndefined(await idb.cache.recapReels.get(900));
+
+		// The nights past watching keep only their plays of the year: no more
+		// than the year's count, from the nights gone, no whole game.
+		const year = all.filter((row) => row.year);
+		assert.isAbove(year.length, 0);
+		for (const row of year) {
+			assert.isBelow(row.day, 4);
+			assert.isUndefined(row.game);
+			assert.isAbove(row.reel.plays.length, 0);
+		}
+		const kept = year.flatMap((row) => row.reel.plays);
+		assert.isAtMost(kept.length, YEAR_PLAYS);
+		// The same game each night: its biggest plays, the same few each time
+		// (no man more than YEAR_PLAYS_EACH), one night's worth of them.
+		const each = new Map<number, number>();
+		for (const play of kept) {
+			each.set(play.pid, (each.get(play.pid) ?? 0) + 1);
+		}
+		for (const n of each.values()) {
+			assert.isAtMost(n, YEAR_PLAYS_EACH);
+		}
 		const row = rows.find((row) => row.gid === 110)!;
 		assert.strictEqual(row.season, season);
 		assert.isAbove(row.reel.plays.length, 10);
