@@ -42,6 +42,7 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 		p.jerseyNumber ? `#${p.jerseyNumber}` : undefined,
 		p.pos,
 		p.abbrev,
+		p.classYear,
 	]
 		.filter(Boolean)
 		.join(" · ");

@@ -433,17 +433,14 @@ const teamPreview = async (
 	};
 };
 
-// What a player's card says under his line: his contract, his class, his
-// draft.
+// What a player's card says under his line: his contract or where he is.
+// (A school player's class is identity, up on his band's top line.)
 const playerStatus = (p: Player, season: number) => {
 	if (p.tid === PLAYER.RETIRED) {
 		return "Retired";
 	}
 	if (p.tid === PLAYER.UNDRAFTED) {
 		return `${p.draft.year} draft prospect`;
-	}
-	if (isSchoolTid(p.tid)) {
-		return collegeClassLabel({ collegeYear0: p.school?.year0 }, season);
 	}
 	if (p.tid === PLAYER.FREE_AGENT) {
 		return "Free agent";
@@ -536,6 +533,10 @@ const playerPreview = async (
 		name: p.name,
 		jerseyNumber: p.jerseyNumber,
 		pos: common.bestPos,
+		classYear: isSchoolTid(raw.tid)
+			? collegeClassLabel({ collegeYear0: raw.school?.year0 }, season) ||
+				undefined
+			: undefined,
 		age: p.age,
 		hgt: p.hgt,
 		weight: p.weight,
