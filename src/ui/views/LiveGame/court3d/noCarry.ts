@@ -139,7 +139,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 		// halfway down to the floor or on its way back up, his hands a foot
 		// and more over it as it comes up to them: at the top before, or the
 		// one after if it was nearly there again (and he has time to have it
-		// before it goes on).
+		// before it goes on, or before he goes up into what he does with it).
 		const p = out.at(-2);
 		if (p?.kind === "hold" && p.pid === pid && p.style !== "hold") {
 			const r0 = dribbleStart(out, out.length - 2);
@@ -149,7 +149,8 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			if (u > ON_TOP && u < 1 - ON_TOP) {
 				const before = beatTime(out, r0, n0);
 				const after = beatTime(out, r0, n0 + 1);
-				const late = after <= t1 - LET_GO;
+				const tr = tl.tracks.get(pid);
+				const late = after <= (tr ? intoAt(tr, s.t0, t1) : t1 - LET_GO);
 				const early = n0 >= 1 && before > p.t0;
 				const at =
 					(u >= 0.5 && late) || !early ? (late ? after : undefined) : before;
@@ -345,15 +346,8 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 		}
 		// Out of his hands by then: as he sets off.
 		const go = Math.max(T[gone.go!]!, s.t0 + SETTLE, held);
-		// (And no later than he goes into what he does with it - up into his
-		// layup, his arm back to throw it: the gather is the start of it.
-		// Not what he does with it in his hands before - a fake, a pivot.)
-		let latest = t1 - LET_GO;
-		for (const a of tr.acts) {
-			if (a.t0 > s.t0 + SETTLE && a.t0 < latest && a.t1 >= t1 - 50) {
-				latest = a.t0;
-			}
-		}
+		// (And no later than he goes into what he does with it - see intoAt.)
+		const latest = intoAt(tr, s.t0, t1);
 		// (Up into his hands again at the first of these the rest of his way is
 		// his to take with it from - or the last before he must have it.)
 		const pickUp = (tops: number[]): number | undefined => {
@@ -457,6 +451,21 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 	if (changed || out.length !== ball.length) {
 		tl.ball = out;
 	}
+};
+
+// The last he can have it in his hands by, picked up at t0 and let go of at
+// t1: no later than he goes into what he does with it - up into his layup,
+// his arm back to throw it, the gather the start of it - however soon after
+// he has it that begins (a pump dunk 60 ms on: not bounced on into it, 12-20).
+// Not what he does with it in his hands before - a fake, a pivot.
+const intoAt = (tr: Track, t0: number, t1: number): number => {
+	let latest = t1 - LET_GO;
+	for (const a of tr.acts) {
+		if (a.t0 > t0 && a.t0 < latest && a.t1 >= t1 - 50) {
+			latest = a.t0;
+		}
+	}
+	return latest;
 };
 
 // How far he goes between t0 and t1 (feet).

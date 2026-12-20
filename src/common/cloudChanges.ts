@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1578,
+		date: "2026-12-20",
+		text: "3D games: the ball handler now comes into a ball screen and off it at real NBA speed instead of strolling past it, so he gets by the screen more often and the screener rolls more and pops less. A big man who gets the next pass still sets his screen first. Also fixed a shooter still dribbling as he went up into a pump dunk.",
+	},
+	{
 		n: 1577,
 		date: "2026-12-20",
 		text: "The team quick look (hover or hold a team link) now shows each player's age on phones too. To make room, PER is left off on phones; it's still there on desktop.",
