@@ -3496,11 +3496,10 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// Staged ramps already integrate their endpoint speeds over time.
 				m.steady ||
 				m.face !== undefined ||
-				(m.v0 ?? 0) > 0 ||
 				// A receiver who explicitly plants can size up before going.
 				// Keep ambiguous arrivals and ongoing dribbles on their clock.
 				(prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
-					!(prev.t1 === m.t0 && prev.v1 === 0 && prev.anim === "run" &&
+					!(prev.t1 === m.t0 && prev.v1 === (m.v0 ?? 0) && prev.anim === "run" &&
 						prev.to.x === m.from.x && prev.to.y === m.from.y))
 			) {
 				continue;
@@ -3560,7 +3559,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (dot !== undefined) {
 					const approach = Math.min(
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
-						paceAfter(len(a), speeds[q - 1]),
+						paceAfter(len(a), q === 1 ? m.v0 : speeds[q - 1]),
 					);
 					const turn = driveTurnLimit(dot);
 					// Carry what the first step can build and the turn permits.
@@ -3639,7 +3638,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// The slack threshold controls the first step only. With fixed
 			// endpoints, borrow just enough from the longer legs to cover
 			// each deficit, in proportion to their available time.
-			const delayStart = delay > DRIVE_SLACK;
+			// A running catch has no time to size up. Keep its launch fixed
+			// and share only time already inside the drive.
+			const delayStart = !m.v0 && delay > DRIVE_SLACK;
 			if (!delayStart) {
 				for (const group of groups) {
 					for (let q = group.start; q <= group.end; q++) {
@@ -3650,6 +3651,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				}
 				// Check continuity at the proposed durations before committing.
 				let carries = false;
+				let originalPeak = 0;
+				let fittedPeak = 0;
 				const fits = legs.every((o, q) => {
 					const entering = speeds[q]! > 0;
 					const leaving = q + 1 < legs.length && speeds[q + 1]! > 0;
@@ -3660,6 +3663,11 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					const v0 = speeds[q] || (o.v0 ?? 0);
 					const v1 = speeds[q + 1] || (o.v1 ?? 0);
 					const shape = runShape(len(o), (o.t1 - o.t0 - savings[q]!) / 1000, v0, v1);
+					if (m.v0) {
+						const original = runShape(len(o), (o.t1 - o.t0) / 1000, o.v0, o.v1);
+						originalPeak = Math.max(originalPeak, original.vc);
+						fittedPeak = Math.max(fittedPeak, shape.vc);
+					}
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
 				const changed = legs.some((leg, q) =>
@@ -3667,7 +3675,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					(q > 0 && speeds[q]! > 0 &&
 						(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
 				);
-				if (!carries || !fits || !changed) {
+				if (!carries || !fits || !changed || fittedPeak > originalPeak) {
 					i = j;
 					continue;
 				}

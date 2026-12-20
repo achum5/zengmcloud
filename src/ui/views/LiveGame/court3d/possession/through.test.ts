@@ -3109,6 +3109,39 @@ test("a rushed drive shares the clock through a moving cut without shifting pick
 	}
 });
 
+test("running catches share time through a cut without delaying the catch or pickup", () => {
+	for (const side of [-8, 8]) {
+		const catchPoint = { x: 38, y: 20 + side };
+		const approach = {
+			...run(0, 1000, 44, 38), from: { x: 44, y: 20 + 2 * side },
+			to: catchPoint, v1: 4.8,
+		};
+		for (const turn of [300, 900]) {
+			const drive = track([
+				approach,
+				{ ...run(1000, 1000 + turn, 38, 32), from: catchPoint, anim: "dribble", v0: 4.8, v1: 4.8 },
+				{ ...run(1000 + turn, 2600, 32, 22), anim: "dribble", v0: 4.8, v1: 4.8 },
+			], [act(800, 1000, "catch")]);
+			const tracks = new Map([[1, drive]]);
+			throughDrives(tracks);
+			const [, a, b] = drive.moves;
+			assert.strictEqual(a!.t0, 1000);
+			assert.strictEqual(a!.t1, b!.t0);
+			assert.strictEqual(b!.t1, 2600);
+			assert.strictEqual(a!.v0, 4.8);
+			assert.strictEqual(a!.v1, b!.v0);
+			assert.strictEqual(b!.v1, 4.8);
+			for (const leg of [a!, b!]) {
+				const shape = runShape(10, (leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
+				assert.strictEqual(shape.v0, leg.v0);
+				assert.strictEqual(shape.v1, leg.v1);
+				assert.isAtMost(shape.vc, 18);
+			}
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
+
 test("a planted catch can launch a hard drive while a running catch keeps its timing", () => {
 	for (const arrival of [0, 5.7, undefined]) {
 		const approach = run(0, 1000, 36, 32);
