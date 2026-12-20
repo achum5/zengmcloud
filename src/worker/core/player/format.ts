@@ -40,15 +40,13 @@ import { relabelAwardsFromSettings } from "../../../common/awards.ts";
 // when the result feeds a calculation.
 import {
 	atAnyLevel,
-	coarseAtLevel,
 	coarsenRating,
 	coarsenRatingValue,
+	coarseRowFacts,
 	exemptFromCoarseRatings,
-	prospectRatingsSeason,
-	proRatingsFrom,
-	ratingsRowLevel,
 	revealedSeason,
 	revealedThrough,
+	seasonShownCoarse,
 	NO_COARSEN_RATINGS,
 } from "../../../common/coarsenRating.ts";
 import {
@@ -656,28 +654,15 @@ const processRatings = (
 	// doesn't stop having been true the day he's drafted - so opening his
 	// prospect year still shows exact ratings, while every season from his
 	// first on a roster is coarsened as usual.
-	const hideOnesDigit = coarsenRatings && g.get("hideRatingsOnesDigit");
+	// (Every rule of it in seasonShownCoarse: the player spared as a whole -
+	// retired, on this device's own team - the row's level, the seasons this
+	// device was shown exact, prospect seasons.)
+	const hideOnesDigit = !!coarsenRatings && !!g.get("hideRatingsOnesDigit");
 	const rules = sharedWithLeague ? leagueCoarseRules() : coarseRules();
-	const { exceptProspects, level } = rules;
-	// Kept alongside the season rule for the legacy future-draft-class tids,
-	// whose rows aren't guaranteed to sit at or below the draft year.
-	// (And a whole player: retired, or on this device's own team.)
-	const playerExempt = exemptFromCoarseRatings(p.tid, atAnyLevel(rules));
-	// (And the seasons of his it was shown while he was on that team.)
-	const revealed =
-		hideOnesDigit && !playerExempt ? revealedThrough(p, rules) : undefined;
-	// With the college level, coarse may cover only one level: a row at his
-	// school is a college row, the rest pro.
-	const proFrom = proRatingsFrom(p);
+	const facts = hideOnesDigit ? coarseRowFacts(p, rules) : undefined;
 	const rowIsCoarse = (rowSeason: number | undefined) =>
-		hideOnesDigit &&
-		!playerExempt &&
-		coarseAtLevel(level, ratingsRowLevel(p.tid, rowSeason, proFrom)) &&
-		!revealedSeason(rowSeason, revealed) &&
-		!(
-			prospectSeasonsExact &&
-			prospectRatingsSeason(p.draft.year, rowSeason, exceptProspects)
-		);
+		facts !== undefined &&
+		seasonShownCoarse(true, facts, rowSeason, rules, !!prospectSeasonsExact);
 
 	if (
 		showDraftProspectRookieRatings &&
@@ -771,6 +756,11 @@ const processRatings = (
 						rowIsCoarse(pr.season),
 					);
 				}
+			} else if (attr === "coarse") {
+				// Whether this row comes back floored to the tens digit, for a
+				// page that weighs one player's rows against each other on two
+				// scales at once (peakShownRow).
+				row.coarse = rowIsCoarse(pr.season);
 			} else if (attr === "age") {
 				row.age = pr.season - p.born.year;
 			} else if (attr === "abbrev" || attr === "tid") {

@@ -5,7 +5,8 @@ import { g } from "../util/index.ts";
 import type { PlayerAward } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
-import { groupByUnique, last, maxBy } from "../../common/utils.ts";
+import { groupByUnique, last } from "../../common/utils.ts";
+import { peakShownRow } from "../../common/coarsenRating.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { helpers } from "../util/index.ts";
@@ -134,7 +135,7 @@ export default defineView({
 				"college",
 				"school",
 			],
-			ratings: ["ovr", "pot", "skills", "pos", "season"],
+			ratings: ["ovr", "pot", "skills", "pos", "season", "coarse"],
 			stats,
 			showNoStats: true,
 			fuzz: true,
@@ -149,15 +150,14 @@ export default defineView({
 			.map((p) => {
 				const currentPr = last(p.ratings);
 				// Peak means peak as a pro. A draft-year row is a projection from
-				// before he played a game, and under the prospects exemption it is
-				// also on a different scale from the rest (exact, where the others are
-				// coarsened to a tens digit), so a straight max would always pick it.
+				// before he played a game.
+				// (And as shown: seasons this device was shown exact sit beside
+				// tens digits, peakShownRow.)
 				const proRatings = p.ratings.filter(
 					(r: any) => r.season > p.draft.year,
 				);
-				const peakPr = maxBy(
+				const peakPr = peakShownRow<any>(
 					proRatings.length > 0 ? proRatings : p.ratings,
-					"ovr",
 				)!;
 				return {
 					// Attributes

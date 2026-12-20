@@ -29,11 +29,11 @@ import coarsenInjuryDrops, {
 import { feedAbout } from "../util/socialFeed.ts";
 import {
 	coarsenRating,
+	coarseRowFacts,
 	exemptFromCoarseRatings,
-	prospectRatingsSeason,
 	proRatingsFrom,
-	revealedSeason,
 	revealedThrough,
+	seasonShownCoarse,
 } from "../../common/coarsenRating.ts";
 import { g, helpers } from "../util/index.ts";
 import type {
@@ -131,14 +131,14 @@ const shownInjuries = (p: Player): ShownInjury[] => {
 		return p.injuries;
 	}
 
-	const revealed = revealedThrough(p, rules);
+	// (Each season as his ratings table shows it.)
+	const facts = coarseRowFacts(p, rules);
 	return p.injuries.map((injury, i) => ({
 		...injury,
 		...coarsenInjuryDrops(p, i, {
 			fuzz: true,
 			isExactSeason: (season) =>
-				prospectRatingsSeason(p.draft.year, season, rules.exceptProspects) ||
-				revealedSeason(season, revealed),
+				!seasonShownCoarse(true, facts, season, rules, true),
 		}),
 	}));
 };
@@ -720,13 +720,17 @@ export const getCommon = async (
 				// Assembled here rather than through player.formatAll, so the coarse
 				// rounding has to be applied by hand or this dropdown quietly shows
 				// exact ratings in a league that hides them.
+				const rules = coarseRules();
+				const coarse = seasonShownCoarse(
+					!!g.get("hideRatingsOnesDigit"),
+					coarseRowFacts(p2, rules),
+					ratings.season,
+					rules,
+					true,
+				);
 				const show = (value: number) => {
 					const fuzzed = player.fuzzRating(value, ratings.fuzz);
-					return g.get("hideRatingsOnesDigit") &&
-						!exemptFromCoarseRatings(p2.tid, coarseRules()) &&
-						!revealedSeason(ratings.season, revealedThrough(p2, coarseRules()))
-						? coarsenRating(fuzzed)
-						: fuzzed;
+					return coarse ? coarsenRating(fuzzed) : fuzzed;
 				};
 
 				description += `, ${show(ratings.ovr)}/${show(ratings.pot)}`;

@@ -35,7 +35,11 @@ import {
 	isCollegeTid,
 	statsRowsAt,
 } from "../../common/college.ts";
-import { proRatingsFrom, ratingsRowLevel } from "../../common/coarsenRating.ts";
+import {
+	proRatingsFrom,
+	ratingsRowLevel,
+	shownRatingOrder,
+} from "../../common/coarsenRating.ts";
 import { getCollegeSeasonPlayers } from "../db/merged/players.ts";
 import { onProSide } from "../util/proCollege.ts";
 import {
@@ -231,7 +235,8 @@ const getRowColumns = (
 			"revealedThrough",
 			...attrs,
 		],
-		ratings: ["ovr", "pot", "skills", "pos", ...ratings],
+		// (coarse: which of one player's rows are floored, for his peak.)
+		ratings: ["ovr", "pot", "skills", "pos", "coarse", ...ratings],
 		stats: ["abbrev", "tid", "jerseyNumber", ...stats],
 		// The college level: their college rows as the stats and the school as
 		// the team.
@@ -469,7 +474,11 @@ const getPlayersMultiSeason = async (
 				}
 
 				if (type === "peak") {
-					const peakRow = maxBy(rows, (row) => row.ratings.ovr);
+					// (As shown: seasons this device was shown exact sit beside tens
+					// digits.)
+					const peakRow = maxBy(rows, (row) =>
+						shownRatingOrder(row.ratings.ovr, row.ratings.coarse),
+					);
 					return peakRow ? [peakRow] : [];
 				}
 

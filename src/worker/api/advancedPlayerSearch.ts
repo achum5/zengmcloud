@@ -11,7 +11,8 @@ import type {
 	PlayerStatType,
 } from "../../common/types.ts";
 import type { ViewInput } from "../util/defineView.ts";
-import { last, maxBy, assertDefined } from "../../common/utils.ts";
+import { last, assertDefined } from "../../common/utils.ts";
+import { peakShownRow } from "../../common/coarsenRating.ts";
 import { normalizeIntl } from "../../common/normalizeIntl.ts";
 import { g } from "../util/index.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
@@ -69,7 +70,8 @@ const getPlayers = async (
 			"awards",
 			...attrs,
 		],
-		ratings: ["ovr", "pot", "skills", "pos", ...ratings],
+		// (coarse: which of one player's rows are floored, for his peak.)
+		ratings: ["ovr", "pot", "skills", "pos", "coarse", ...ratings],
 		stats: ["abbrev", "tid", "jerseyNumber", ...stats],
 		tid,
 		mergeStats: "totOnly",
@@ -112,7 +114,9 @@ const getPlayers = async (
 
 				return {
 					...p,
-					ratings: maxBy(ratings, (row) => row.ovr) ?? last(ratings),
+					// (As shown: seasons this device was shown exact sit beside tens
+					// digits.)
+					ratings: peakShownRow(ratings) ?? last(ratings),
 					stats: {
 						...totals,
 						seasonStart: useStatsSeasons

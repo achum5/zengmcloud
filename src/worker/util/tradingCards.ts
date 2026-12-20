@@ -1,5 +1,3 @@
-import { tidRatingsLevel } from "../../common/coarsenRating.ts";
-import { coarseRatingsAt } from "./proCollege.ts";
 import type { Player } from "../../common/types.ts";
 import type {
 	CardStatRow,
@@ -422,7 +420,7 @@ const buildCards = async (
 			"jerseyNumber",
 			"tid",
 		],
-		ratings: ["season", "pos", "ovr", "pot", ...RATINGS],
+		ratings: ["season", "pos", "ovr", "pot", "coarse", ...RATINGS],
 		stats: ["season", "tid", "abbrev", "jerseyNumber", ...TOTALS],
 		statType: "totals",
 		seasonType: "regularSeason",
@@ -456,11 +454,10 @@ const buildCards = async (
 			type: formatPlayerAwardName(award as any),
 		}));
 	// Left off the card under No Visible Ratings (but for the user's own
-	// player) and whenever the league shows only the tens digit - a card shows
-	// him as of a season he played, so no retired-player exception either.
-	const ratingsHidden =
-		(g.get("challengeNoRatings") && raw.tid !== g.get("userTid")) ||
-		coarseRatingsAt(tidRatingsLevel(raw.tid));
+	// player), and wherever the season's row is shown only to the tens digit (a
+	// card has no room for a "6"): a card shows him as of that season, so it
+	// goes by that season's row, exact where his page shows it exact.
+	const noRatings = g.get("challengeNoRatings") && raw.tid !== g.get("userTid");
 	const draft = raw.draft
 		? {
 				year: raw.draft.year,
@@ -545,7 +542,7 @@ const buildCards = async (
 			ratings: Object.fromEntries(
 				RATINGS.map((key) => [key, ratingsRow?.[key] ?? 0]),
 			),
-			ratingsHidden,
+			ratingsHidden: noRatings || !!ratingsRow?.coarse,
 			rows,
 			career: rows.length > 1 ? perGame(careerTotals, season, "") : undefined,
 			facts: cardFacts(awards, season, draft, rookie),

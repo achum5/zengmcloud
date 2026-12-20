@@ -9,7 +9,8 @@ import { idb } from "../db/index.ts";
 import { g, helpers, toUI } from "../util/index.ts";
 import type { PlayerStatType } from "../../common/types.ts";
 import { POS_NUMBERS } from "../../common/constants.baseball.ts";
-import { last, maxBy } from "../../common/utils.ts";
+import { last } from "../../common/utils.ts";
+import { peakShownRow } from "../../common/coarsenRating.ts";
 import {
 	getStats,
 	getStatsTableByType,
@@ -169,7 +170,8 @@ const getProPlayerStats = async (
 				? (["age", "salary", "draftPosition"] as const)
 				: []),
 		],
-		ratings,
+		// (coarse: which of one player's rows are floored, for his peak.)
+		ratings: ratings.length > 0 ? ([...ratings, "coarse"] as const) : ratings,
 		stats: statKeys,
 		statType,
 		seasonType: playoffs,
@@ -226,8 +228,10 @@ const getProPlayerStats = async (
 						return toRow(
 							p,
 							// Show row from max ovr season. allRatings is only actually there if ratings were requested
+							// (As shown: seasons this device was shown exact sit beside
+							// tens digits.)
 							ratings.length > 0
-								? (maxBy(allRatings, (row) => row.ovr) ?? last(allRatings))
+								? (peakShownRow(allRatings) ?? last(allRatings))
 								: undefined,
 							playoffs === "playoffs"
 								? careerStatsPlayoffs

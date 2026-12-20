@@ -5,6 +5,7 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { setSyncEngine } from "../sync/engineHolder.ts";
+import { processAssets } from "../../views/tradeSummary.ts";
 
 // Coarse Ratings with "Your team exempt": this device's own team (userTid) is
 // shown exact, everyone else on the tens digit - with "only while connected",
@@ -102,14 +103,12 @@ describe("Coarse Ratings, your team exempt", () => {
 // spent there - his years elsewhere before he came too - and the seasons since
 // he left go back to the tens digit.
 describe("Coarse Ratings, a player who left your team", () => {
-	const history = async ({
+	const setUp = async ({
 		cloudOnly = false,
 		connected = false,
-		sharedWithLeague = false,
 	}: {
 		cloudOnly?: boolean;
 		connected?: boolean;
-		sharedWithLeague?: boolean;
 	} = {}) => {
 		resetG();
 		g.setWithoutSavingToDB("season", 2010);
@@ -146,6 +145,18 @@ describe("Coarse Ratings, a player who left your team", () => {
 		}));
 		p.transactions = [];
 		await resetCache({ players: [p] });
+	};
+
+	const history = async ({
+		cloudOnly = false,
+		connected = false,
+		sharedWithLeague = false,
+	}: {
+		cloudOnly?: boolean;
+		connected?: boolean;
+		sharedWithLeague?: boolean;
+	} = {}) => {
+		await setUp({ cloudOnly, connected });
 		const out: any = await player.format((await idb.cache.players.get(0))!, {
 			attrs: ["pid", "tid", "revealedThrough"],
 			ratings: ["season", "ovr"],
@@ -181,5 +192,55 @@ describe("Coarse Ratings, a player who left your team", () => {
 			through: undefined,
 			ovrs: [5, 5, 5, 5],
 		});
+	});
+
+	test("every row says whether it came back floored", async () => {
+		await setUp();
+		const out: any = await player.format((await idb.cache.players.get(0))!, {
+			attrs: ["pid"],
+			ratings: ["season", "ovr", "coarse"],
+			showNoStats: true,
+		});
+		assert.deepStrictEqual(
+			out.ratings.map((r: any) => r.coarse),
+			[false, false, false, true],
+		);
+	});
+
+	test("the trade history shows each season as his page does", async () => {
+		await setUp();
+		const ovrAt = async (ratingsIndex: number) => {
+			const assets: any[] = await processAssets(
+				{
+					type: "trade",
+					eid: 0,
+					season: 2007 + ratingsIndex,
+					phase: 1,
+					tids: [OWN, OTHER],
+					pids: [0],
+					dpids: [],
+					teams: [
+						{
+							assets: [
+								{
+									pid: 0,
+									name: "",
+									contract: { amount: 1000, exp: 2012 },
+									ratingsIndex,
+									statsIndex: 0,
+								},
+							],
+						},
+						{ assets: [] },
+					],
+				} as any,
+				0,
+			);
+			return assets[0].ovr;
+		};
+		// Seasons 2007 to 2009 were shown exact while he was here; 2010 since.
+		assert.strictEqual(await ovrAt(1), 53);
+		assert.strictEqual(await ovrAt(2), 54);
+		assert.strictEqual(await ovrAt(3), 5);
 	});
 });

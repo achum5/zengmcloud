@@ -11,6 +11,7 @@ import { orderBy, type OrderBySortParams } from "../../common/utils.ts";
 import { getWatchPids } from "./news.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
+import { shownRatingOrder } from "../../common/coarsenRating.ts";
 
 const processInputs = (params: RouteParams<"frivolitiesTrades">) => {
 	return {
@@ -178,7 +179,11 @@ export default defineView({
 					for (const t of teams) {
 						for (const asset of t.assets) {
 							if (asset.type === "player" || asset.type === "realizedPick") {
-								const score = asset.ovr + 0.25 * asset.pot;
+								// (On the scale each is shown on: exact ones beside tens
+								// digits.)
+								const score =
+									shownRatingOrder(asset.ovr, asset.coarse) +
+									0.25 * shownRatingOrder(asset.pot, asset.coarse);
 								if (score > scoreMax) {
 									scoreMax = score;
 								}

@@ -12,12 +12,15 @@ import {
 	exemptFromCoarseRatings,
 	comparisonEntryExact,
 	onShownScale,
+	peakShownRow,
 	prospectRatingsSeason,
 	proRatingsFrom,
 	ratingsRowLevel,
 	revealedSeason,
 	revealedThrough,
+	seasonShownCoarse,
 	shownCoarseLevel,
+	shownRatingOrder,
 	userExactTids,
 } from "./coarsenRating.ts";
 
@@ -916,5 +919,123 @@ describe("revealed seasons in what's shown", () => {
 			comparisonEntryExact(5, 2015, 2021, own, undefined, 2020),
 			false,
 		);
+	});
+});
+
+describe("seasonShownCoarse", () => {
+	// Active, drafted in 2005, at a school until then (proFrom 2005), shown exact
+	// through 2008.
+	const facts = {
+		tid: 3,
+		draftYear: 2005,
+		proFrom: 2005,
+		revealed: 2008,
+	};
+
+	test("off: nothing is coarse", () => {
+		assert.isFalse(
+			seasonShownCoarse(false, facts, 2010, rules(false, "both"), true),
+		);
+	});
+
+	test("a season after the revealed ones is coarse", () => {
+		assert.isTrue(
+			seasonShownCoarse(true, facts, 2010, rules(false, "both"), true),
+		);
+	});
+
+	test("a revealed season is exact", () => {
+		assert.isFalse(
+			seasonShownCoarse(true, facts, 2008, rules(false, "both"), true),
+		);
+		assert.isFalse(
+			seasonShownCoarse(true, facts, 2006, rules(false, "both"), true),
+		);
+	});
+
+	test("a prospect season is exact where they're exempt and the page says so", () => {
+		const none = { ...facts, revealed: undefined };
+		assert.isFalse(
+			seasonShownCoarse(true, none, 2005, rules(true, "both"), true),
+		);
+		assert.isTrue(
+			seasonShownCoarse(true, none, 2005, rules(true, "both"), false),
+		);
+		assert.isTrue(
+			seasonShownCoarse(true, none, 2005, rules(false, "both"), true),
+		);
+	});
+
+	test("the row's level decides, not where he is now", () => {
+		const none = { ...facts, revealed: undefined };
+		// (2004 is a school season.)
+		assert.isFalse(
+			seasonShownCoarse(true, none, 2004, rules(false, "pro"), true),
+		);
+		assert.isTrue(
+			seasonShownCoarse(true, none, 2010, rules(false, "pro"), true),
+		);
+		assert.isTrue(
+			seasonShownCoarse(true, none, 2004, rules(false, "college"), true),
+		);
+	});
+
+	test("a player spared as a whole is exact every season", () => {
+		assert.isFalse(
+			seasonShownCoarse(
+				true,
+				{ ...facts, tid: -3 },
+				2010,
+				rules(false, "both"),
+				true,
+			),
+		);
+		assert.isFalse(
+			seasonShownCoarse(true, facts, 2010, rules(false, "both", [3]), true),
+		);
+	});
+});
+
+describe("peak of rows on two scales", () => {
+	test("by decade first: a 6 beats a revealed 54", () => {
+		const rows = [
+			{ season: 2008, ovr: 54, coarse: false },
+			{ season: 2009, ovr: 6, coarse: true },
+		];
+		assert.strictEqual(peakShownRow(rows)?.season, 2009);
+	});
+
+	test("a revealed 64 beats a 5", () => {
+		const rows = [
+			{ season: 2008, ovr: 64, coarse: false },
+			{ season: 2009, ovr: 5, coarse: true },
+		];
+		assert.strictEqual(peakShownRow(rows)?.season, 2008);
+	});
+
+	test("in one decade the tens digit is above the exact number", () => {
+		const rows = [
+			{ season: 2008, ovr: 68, coarse: false },
+			{ season: 2009, ovr: 6, coarse: true },
+		];
+		assert.strictEqual(peakShownRow(rows)?.season, 2009);
+		assert.isAbove(shownRatingOrder(6, true), shownRatingOrder(69, false));
+		assert.isBelow(shownRatingOrder(6, true), shownRatingOrder(70, false));
+	});
+
+	test("on one scale, a plain max (the first of equals)", () => {
+		const coarse = [
+			{ season: 2008, ovr: 6, coarse: true },
+			{ season: 2009, ovr: 7, coarse: true },
+			{ season: 2010, ovr: 7, coarse: true },
+		];
+		assert.strictEqual(peakShownRow(coarse)?.season, 2009);
+		const exact = [
+			{ season: 2008, ovr: 61 },
+			{ season: 2009, ovr: 72 },
+			{ season: 2010, ovr: 72 },
+		];
+		assert.strictEqual(peakShownRow(exact)?.season, 2009);
+		assert.isUndefined(peakShownRow([]));
 	});
 });

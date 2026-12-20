@@ -3,13 +3,8 @@ import { getCoarseRules } from "../../util/coarseLevel.ts";
 import { gradientStyleFactory } from "../../util/gradientStyleFactory.ts";
 import { local } from "../../util/local.ts";
 import {
-	atAnyLevel,
-	coarseAtLevel,
-	exemptFromCoarseRatings,
-	prospectRatingsSeason,
-	ratingsRowLevel,
 	type RatingsLevel,
-	revealedSeason,
+	seasonShownCoarse,
 } from "../../../common/coarsenRating.ts";
 import {
 	ratingsColorThresholds,
@@ -52,13 +47,14 @@ export const ratingsAreCoarse = (
 	revealed?: number,
 ): boolean => {
 	const { hideRatingsOnesDigit } = local.getState();
-	const rules = getCoarseRules();
-	return (
-		hideRatingsOnesDigit &&
-		coarseAtLevel(rules.level, ratingsRowLevel(tid, season, proFrom)) &&
-		!exemptFromCoarseRatings(tid, atAnyLevel(rules)) &&
-		!prospectRatingsSeason(draftYear, season, rules.exceptProspects) &&
-		!revealedSeason(season, revealed)
+	// (The same rule the worker floors the row by, player.format; the player
+	// page shows prospect seasons exact.)
+	return seasonShownCoarse(
+		!!hideRatingsOnesDigit,
+		{ tid, draftYear, proFrom, revealed },
+		season,
+		getCoarseRules(),
+		true,
 	);
 };
 

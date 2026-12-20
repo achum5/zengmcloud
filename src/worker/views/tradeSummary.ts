@@ -19,7 +19,8 @@ import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import {
 	coarsenRating,
-	exemptFromCoarseRatings,
+	coarseRowFacts,
+	seasonShownCoarse,
 } from "../../common/coarsenRating.ts";
 import { assetIsPlayer, getPlayerFromPick } from "../util/formatEventText.ts";
 import { getRoundsWonText } from "./frivolitiesTeamSeasons.ts";
@@ -77,17 +78,25 @@ type StatSumsBySeason = Record<
 >;
 type StatSumsBySeasons = [StatSumsBySeason, StatSumsBySeason];
 
-// A rating as this league displays it. The trade history is a rare player-facing
-// page that assembles ratings itself instead of going through player.formatAll, so
-// the coarse-ratings rounding would otherwise pass it by.
-const showRating = (value: number, tid: number): number => {
-	if (
-		!g.get("hideRatingsOnesDigit") ||
-		exemptFromCoarseRatings(tid, coarseRules())
-	) {
-		return value;
-	}
-	return coarsenRating(value);
+// One of his ratings rows as this league displays it. The trade history is a
+// rare player-facing page that assembles ratings itself instead of going through
+// player.formatAll, so it asks format's question of the row itself: the same
+// season shows the same way here as on his page (exact if it was shown exact on
+// this device's own team, or is a prospect season under that exemption).
+const showRatings = (p: Player, row: MinimalPlayerRatings) => {
+	const ovr = player.fuzzRating(row.ovr, row.fuzz);
+	const pot = player.fuzzRating(row.pot, row.fuzz);
+	const rules = coarseRules();
+	const coarse = seasonShownCoarse(
+		!!g.get("hideRatingsOnesDigit"),
+		coarseRowFacts(p, rules),
+		row.season,
+		rules,
+		true,
+	);
+	return coarse
+		? { ovr: coarsenRating(ovr), pot: coarsenRating(pot), coarse }
+		: { ovr, pot, coarse };
 };
 
 const findStatSum = (
@@ -315,8 +324,7 @@ const getActualPlayerInfo = async (
 		pos: ratings.pos,
 		// Hand-rolled rather than fetched through player.formatAll, so the coarse-ratings
 		// rounding has to be applied here too.
-		ovr: showRating(player.fuzzRating(ratings.ovr, ratings.fuzz), p.tid),
-		pot: showRating(player.fuzzRating(ratings.pot, ratings.fuzz), p.tid),
+		...showRatings(p, ratings),
 		retiredYear: p.retiredYear,
 		skills: ratings.skills,
 		stat,
@@ -447,6 +455,8 @@ type CommonActualPlayer = {
 	pos: string;
 	ovr: number;
 	pot: number;
+	// ovr/pot are floored to the tens digit (Coarse Ratings).
+	coarse: boolean;
 	retiredYear: number;
 	skills: string[];
 	watch: number;

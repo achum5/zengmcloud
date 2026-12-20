@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1574,
+		date: "2026-12-20",
+		text: "Coarse Ratings: seasons you saw exact while a player was on your team now stay exact on every page, not just his player page. That includes Trade Summary (draft picks too, once they're players), Draft History, Player Ratings and Advanced Search. A trading card now shows its ratings whenever his page shows that season exact. Peak rating columns pick the best season by what's shown, so an exact 54 no longer beats a 6.",
+	},
+	{
 		n: 1573,
 		date: "2026-12-20",
 		text: "Draft prospects who played college basketball now wear their last school's jersey on their face picture, instead of their country's colors.",

@@ -3204,6 +3204,8 @@ type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	// With daily progs: the season's ratings day by day, on the scale the
 	// row is shown on (on the season's last row; undefined without).
 	daily: RatingsHistory | undefined;
+	// Whether the row came back floored to the tens digit (Coarse Ratings).
+	coarse: boolean;
 	fuzz: number;
 	injuryIndex: number | undefined;
 	locked: boolean | undefined;

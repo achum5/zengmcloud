@@ -268,6 +268,91 @@ export const prospectRatingsSeason = (
 	season !== undefined &&
 	season <= draftYear;
 
+// What a page needs to know about a player to tell which of his seasons are
+// shown coarse: coarseRowFacts builds it from the player, on either thread.
+export type CoarseRowFacts = {
+	// Where he is now.
+	tid: number | undefined;
+	draftYear: number | undefined;
+	// proRatingsFrom.
+	proFrom: number | undefined;
+	// revealedThrough.
+	revealed: number | undefined;
+};
+
+export const coarseRowFacts = (
+	p: Parameters<typeof revealedThrough>[0] & {
+		tid: number;
+		draft: { year: number };
+		school?: unknown;
+	},
+	rules: CoarseRules,
+): CoarseRowFacts => ({
+	tid: p.tid,
+	draftYear: p.draft.year,
+	proFrom: proRatingsFrom(p),
+	revealed: revealedThrough(p, rules),
+});
+
+// IS THIS SEASON OF HIS SHOWN WITH ONLY THE TENS DIGIT? The one question every
+// page asks of a ratings row (player.format, the player page's colours, the
+// trade history, the cards...), with every exemption in it, so no page answers
+// it with part of the rule:
+// - Coarse Ratings is on (`on`),
+// - he isn't spared as a whole (retired, on this device's own team, an
+//   undrafted prospect: exemptFromCoarseRatings),
+// - the row is at a level shown coarse,
+// - it isn't a season this device was shown exact (revealedThrough),
+// - and it isn't one of his prospect seasons, where those are exempt and the
+//   page shows them exact (`prospectSeasonsExact`: format's option of that
+//   name).
+export const seasonShownCoarse = (
+	on: boolean,
+	facts: CoarseRowFacts,
+	season: number | undefined,
+	rules: CoarseRules,
+	prospectSeasonsExact: boolean,
+): boolean =>
+	on &&
+	!exemptFromCoarseRatings(facts.tid, atAnyLevel(rules)) &&
+	coarseAtLevel(
+		rules.level,
+		ratingsRowLevel(facts.tid, season, facts.proFrom),
+	) &&
+	!revealedSeason(season, facts.revealed) &&
+	!(
+		prospectSeasonsExact &&
+		prospectRatingsSeason(facts.draftYear, season, rules.exceptProspects)
+	);
+
+// Where a rating sits among others AS SHOWN, when they are on two scales at
+// once - one player's seasons shown exact (revealed, a prospect year) beside
+// seasons floored to the tens digit. By decade first, so a 7 (70-79) is above
+// a 65; within a decade the tens digit is above the exact numbers, since it
+// could be any of them (a 6 beside a 68 might be a 69); exact numbers by their
+// number. Only what is shown decides, so no hidden ones digit leaks out of the
+// order.
+export const shownRatingOrder = (value: number, coarse: boolean): number =>
+	coarse ? value * 10 + 9.5 : value;
+
+// His peak row out of rows as shown, each saying whether it came back coarse
+// (format's "coarse" ratings attr): the highest by shownRatingOrder, the first
+// of equals (as a plain max over one scale picks).
+export const peakShownRow = <T extends { ovr: number; coarse?: boolean }>(
+	rows: readonly T[],
+): T | undefined => {
+	let peak: T | undefined;
+	let peakOrder = -Infinity;
+	for (const row of rows) {
+		const order = shownRatingOrder(row.ovr, !!row.coarse);
+		if (order > peakOrder) {
+			peak = row;
+			peakOrder = order;
+		}
+	}
+	return peak;
+};
+
 // One column of a side-by-side comparison: would it read EXACT on its own?
 //
 // A comparison page shows several players at once, so it has to carry ONE
@@ -295,12 +380,16 @@ export const comparisonEntryExact = (
 	// His revealedThrough: a season this device was shown exact is exact here.
 	revealed?: number,
 ): boolean =>
-	exemptFromCoarseRatings(tid, atAnyLevel(rules)) ||
-	(season === "career"
-		? careerLevels(tid, proFrom).every((at) => !coarseAtLevel(rules.level, at))
-		: !coarseAtLevel(rules.level, ratingsRowLevel(tid, season, proFrom)) ||
-			prospectRatingsSeason(draftYear, season, rules.exceptProspects) ||
-			revealedSeason(season, revealed));
+	season === "career"
+		? exemptFromCoarseRatings(tid, atAnyLevel(rules)) ||
+			careerLevels(tid, proFrom).every((at) => !coarseAtLevel(rules.level, at))
+		: !seasonShownCoarse(
+				true,
+				{ tid, draftYear, proFrom, revealed },
+				season,
+				rules,
+				true,
+			);
 
 const careerLevels = (
 	tid: number | undefined,
@@ -410,6 +499,8 @@ export const NO_COARSEN_RATINGS = new Set([
 	"dpot",
 	// (A season's ratings day by day: floored where it's made, player.format.)
 	"daily",
+	// (Whether the row came back floored, player.format.)
+	"coarse",
 ]);
 
 // Year-over-year changes, and the rating each one is a change in.

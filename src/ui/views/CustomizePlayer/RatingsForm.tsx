@@ -8,9 +8,9 @@ import { bySport } from "../../../common/sportFunctions.ts";
 import { useLocal } from "../../util/local.ts";
 import {
 	coarsenRating,
-	exemptFromCoarseRatings,
-	revealedSeason,
+	proRatingsFrom,
 	revealedThrough,
+	seasonShownCoarse,
 } from "../../../common/coarsenRating.ts";
 
 const rows = bySport<
@@ -70,8 +70,11 @@ const RatingsForm = ({
 	// The player's team, for the coarse-ratings prospect exemption.
 	tid?: number;
 	// His history, for the seasons this device was shown exact while he was on
-	// its own team (revealedThrough).
-	history?: Parameters<typeof revealedThrough>[0];
+	// its own team (revealedThrough), his prospect seasons and his school ones.
+	history?: Parameters<typeof revealedThrough>[0] & {
+		draft: { year: number };
+		school?: unknown;
+	};
 }) => {
 	const { challengeNoRatings, godMode, hideRatingsOnesDigit } = useLocal([
 		"challengeNoRatings",
@@ -113,15 +116,22 @@ const RatingsForm = ({
 	// shows a rating. It already applied fuzz; it just never learned about the
 	// coarse rounding, which made it the one page where the exact number was
 	// still legible.
+	// One player on his own, same as his player page (the same rule for the
+	// row) - a retired career reads exact here because there is no other
+	// player's column to disagree with.
 	const coarse =
 		!godMode &&
-		hideRatingsOnesDigit &&
-		// One player on his own, same as his player page - a retired career reads
-		// exact here because there is no other player's column to disagree with.
-		!exemptFromCoarseRatings(tid, coarseRules) &&
-		!(
-			history &&
-			revealedSeason(ratingsRow.season, revealedThrough(history, coarseRules))
+		seasonShownCoarse(
+			!!hideRatingsOnesDigit,
+			{
+				tid,
+				draftYear: history ? Number(history.draft.year) : undefined,
+				proFrom: history ? proRatingsFrom(history) : undefined,
+				revealed: history ? revealedThrough(history, coarseRules) : undefined,
+			},
+			ratingsRow.season,
+			coarseRules,
+			true,
 		);
 
 	const fuzzRating = (

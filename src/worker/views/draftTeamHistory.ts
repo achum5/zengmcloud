@@ -6,7 +6,8 @@ import { defineView } from "../util/defineView.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { getDraftLotteryProbs } from "../core/draft/draftLottery.ts";
 import { getNumToPick } from "../core/draft/genOrder.ts";
-import { last, maxBy } from "../../common/utils.ts";
+import { last } from "../../common/utils.ts";
+import { peakShownRow } from "../../common/coarsenRating.ts";
 import getNumPlayoffTeams from "../core/season/getNumPlayoffTeams.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
@@ -77,7 +78,7 @@ export default defineView({
 				"awards",
 				"born",
 			],
-			ratings: ["ovr", "pot", "skills", "pos", "season"],
+			ratings: ["ovr", "pot", "skills", "pos", "season", "coarse"],
 			stats,
 			showNoStats: true,
 			fuzz: true,
@@ -95,7 +96,9 @@ export default defineView({
 		const players = [];
 		for (const p of playersAll) {
 			const currentPr = last(p.ratings);
-			const peakPr = maxBy(p.ratings, "ovr")!;
+			// (As shown: seasons this device was shown exact sit beside tens
+			// digits.)
+			const peakPr = peakShownRow(p.ratings)!;
 
 			let preLotteryRank: number | undefined;
 			let lotteryChange: number | undefined;
