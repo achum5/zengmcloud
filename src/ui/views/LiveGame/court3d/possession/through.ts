@@ -2306,7 +2306,14 @@ const planPullUp = (
 	if (pickup > off || (pickup === off && !live)) {
 		return;
 	}
-	const boundary = live ? sample : pickup;
+	// A continuous dribble may cross the braking window in two moves.
+	// Use the waypoint as the provisional join. The continuity and
+	// straight-line checks below still reject a plant or change of lane.
+	const waypoint = recentDrive && gather.anim === "dribble" &&
+		previous?.anim === "dribble" && previous.t0 < sample &&
+		gather.t0 >= sample && gather.t0 < pickup && gather.t1 === pickup &&
+		!gather.steady && gather.face === undefined && previous.face === undefined;
+	const boundary = live ? sample : waypoint ? gather.t0 : pickup;
 	const split = live || (
 		gather.anim === "dribble" && gather.t0 < boundary && boundary < gather.t1
 	);
@@ -2819,7 +2826,11 @@ export const throughJumpers = (
 		// A legal final stride can still follow an over-speed cut. Borrow
 		// time upstream without moving the fitted plant or pickup.
 		if (came && drib) {
-			const index = pullUp && A.t0 === ball[b + 1]?.t0 ? a - 1 : approachIndex;
+			// A joined gather starts at pickup or at a waypoint inside
+			// the braking window. Its preceding drive owns the entry.
+			const index = pullUp && (A.t0 === ball[b + 1]?.t0 || A.t0 >= f.t0 - 600)
+				? a - 1
+				: approachIndex;
 			const drive = merged ?? moves[index];
 			if (drive?.v0 && drive.anim === "dribble") {
 				const lead = driveLead(tr, index, drive, dribbleStart(ball, b));
