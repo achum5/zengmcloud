@@ -174,6 +174,38 @@ export const overallPickNumber = (
 	numActiveTeams: number,
 ): number => (dp.round - 1) * numActiveTeams + dp.pick;
 
+// "UNREADY IF A TRADE IS MADE."
+//
+// A ready is consent to advance from the league as it stood when it was
+// given. A league mate's trade can change what that consent was for - the
+// pick you were waiting on now belongs to a CPU team that will make it the
+// moment the room is ready, with you wanting a word with that team first -
+// so a device can ask for its ready to be taken back by the next trade a
+// person's team makes (Alex, 12-21). Every ready-up stage, the draft or not.
+//
+// The entry holds the league's userTradeMark from when it was given
+// (DraftReadyEntry.tradeMark), and each trade a person's team makes writes a
+// new one in the trade's own change (trade/processTrade.ts). So the entry is
+// judged against the league each device has: one that shows the trade -
+// the claimant after its catch-up included - sees the new mark with it, and
+// no device can count that ready for a step the trade came before. Nothing
+// has to reach anyone in time. Trades between CPU teams leave the mark
+// alone: they happen inside the steps the room agreed to.
+export const leagueTradeMark = (): string => {
+	try {
+		return g.get("userTradeMark") ?? "";
+	} catch {
+		return "";
+	}
+};
+
+// Does a ready entry still stand, trade-wise? Exported for tests.
+export const entryStands = (
+	entry: DraftReadyEntry,
+	tradeMark: string,
+): boolean =>
+	typeof entry.tradeMark !== "string" || entry.tradeMark === tradeMark;
+
 // Which user teams are covered by a ready entry valid for this stage and the
 // next step. Exported for tests.
 export const readyTeamTids = (
@@ -181,6 +213,7 @@ export const readyTeamTids = (
 	userTids: number[],
 	stageKey: string,
 	nextStep: number,
+	tradeMark: string = leagueTradeMark(),
 ): number[] => {
 	const covered = new Set<number>();
 	for (const entry of Object.values(ready ?? {})) {
@@ -190,7 +223,8 @@ export const readyTeamTids = (
 			typeof entry.untilPick === "number" &&
 			entry.untilPick >= nextStep &&
 			typeof entry.tid === "number" &&
-			userTids.includes(entry.tid)
+			userTids.includes(entry.tid) &&
+			entryStands(entry, tradeMark)
 		) {
 			covered.add(entry.tid);
 		}
@@ -198,27 +232,36 @@ export const readyTeamTids = (
 	return [...covered].sort((a, b) => a - b);
 };
 
-// How far a team is ready: the furthest step any of its devices readied
-// through in this stage, or undefined if none has.
-const teamReadyThrough = (
+// The entry behind how far a team is ready (teamReadyThrough), for whoever
+// republishes it: it carries the team's choice about trades.
+const teamReadyEntry = (
 	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
 	tid: number,
 	stageKey: string,
-): number | undefined => {
-	let through: number | undefined;
+	tradeMark: string = leagueTradeMark(),
+): DraftReadyEntry | undefined => {
+	let furthest: DraftReadyEntry | undefined;
 	for (const entry of Object.values(ready ?? {})) {
 		if (
 			entry &&
 			entry.draftKey === stageKey &&
 			entry.tid === tid &&
 			typeof entry.untilPick === "number" &&
-			(through === undefined || entry.untilPick > through)
+			entryStands(entry, tradeMark) &&
+			(furthest === undefined || entry.untilPick > furthest.untilPick)
 		) {
-			through = entry.untilPick;
+			furthest = entry;
 		}
 	}
-	return through;
+	return furthest;
 };
+// How far a team is ready: the furthest step any of its devices readied
+// through in this stage, and that still stands, or undefined if none has.
+const teamReadyThrough = (
+	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
+	tid: number,
+	stageKey: string,
+): number | undefined => teamReadyEntry(ready, tid, stageKey)?.untilPick;
 
 // The ready map in a form two copies of it can be compared by: every live
 // entry, by device, in one order (Firestore hands fields back in any).
@@ -228,7 +271,17 @@ export const readyMapKey = (
 	JSON.stringify(
 		Object.entries(ready ?? {})
 			.flatMap(([uid, e]) =>
-				e ? [[uid, e.draftKey, e.tid, e.untilPick] as const] : [],
+				e
+					? [
+							[
+								uid,
+								e.draftKey,
+								e.tid,
+								e.untilPick,
+								e.tradeMark ?? null,
+							] as const,
+						]
+					: [],
 			)
 			.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
 	);
@@ -587,6 +640,7 @@ export const lastHoldoutToNotify = ({
 	nextStep,
 	onClockUser,
 	clientId,
+	tradeMark = leagueTradeMark(),
 }: {
 	latestReady: Record<string, DraftReadyEntry | null> | undefined;
 	userTids: number[];
@@ -595,6 +649,7 @@ export const lastHoldoutToNotify = ({
 	nextStep: number;
 	onClockUser: boolean;
 	clientId: string;
+	tradeMark?: string;
 }): number | undefined => {
 	if (onClockUser || userTids.length < 2) {
 		return undefined;
@@ -615,6 +670,7 @@ export const lastHoldoutToNotify = ({
 			typeof entry.tid === "number" &&
 			userTids.includes(entry.tid) &&
 			entry.tid !== holdoutTid &&
+			entryStands(entry, tradeMark) &&
 			(minReadyUid === undefined || uid < minReadyUid)
 		) {
 			minReadyUid = uid;
@@ -1090,19 +1146,11 @@ const evaluate = async () => {
 	// devices, readying up on one shows ready on both. The team's ready-through
 	// step is the furthest any of its devices committed to.
 	const myTid = g.get("userTid");
-	let myUntilStep: number | undefined;
-	for (const entry of Object.values(latestReady ?? {})) {
-		if (
-			entry &&
-			entry.draftKey === stageKey &&
-			entry.tid === myTid &&
-			typeof entry.untilPick === "number" &&
-			entry.untilPick >= stage.nextStep &&
-			(myUntilStep === undefined || entry.untilPick > myUntilStep)
-		) {
-			myUntilStep = entry.untilPick;
-		}
-	}
+	const myThrough = teamReadyThrough(latestReady, myTid, stageKey);
+	const myUntilStep =
+		myThrough !== undefined && myThrough >= stage.nextStep
+			? myThrough
+			: undefined;
 
 	// Everyone is ready for a day the timer will play: the ready-up goes away,
 	// which brings the countdown back (AutoPlayCountdown hides exactly while
@@ -1344,7 +1392,13 @@ const readyPosition = async (
 
 // Publish this device's ready state: ready through step `untilStep` of the
 // current stage, or null to clear. Called from the UI via the worker API.
-export const setDraftReady = async (untilStep: number | null) => {
+// `unreadyOnTrade`: taken back by the next trade a person's team makes (see
+// entryStands) - this device's box, sent with every ready. Left out, the
+// team's standing ready keeps its choice.
+export const setDraftReady = async (
+	untilStep: number | null,
+	unreadyOnTrade?: boolean,
+) => {
 	const engine = getSyncEngine();
 	const transport = currentTransport;
 	if (!engine || !transport?.publishDraftReady) {
@@ -1382,6 +1436,9 @@ export const setDraftReady = async (untilStep: number | null) => {
 	// A team's readiness only ever consents for that team: taking it back can
 	// halt the room, never advance it, and a halt is one tap to undo. The pick
 	// already running finishes; the next one waits.
+	const dropOnTrade =
+		unreadyOnTrade ??
+		typeof teamReadyEntry(latestReady, tid, stageKey)?.tradeMark === "string";
 	readyPublishedAt = Date.now();
 	if (untilStep === null) {
 		await transport.publishDraftReady(null, sameTeamUids);
@@ -1392,6 +1449,7 @@ export const setDraftReady = async (untilStep: number | null) => {
 				draftKey: stageKey,
 				tid,
 				name: engine.localName,
+				tradeMark: dropOnTrade ? leagueTradeMark() : null,
 			},
 			sameTeamUids,
 		);

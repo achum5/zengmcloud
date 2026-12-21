@@ -25,6 +25,14 @@ import {
 	currentDayCount,
 } from "../game/refreshCalendarDays.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
+import setGameAttributes from "../league/setGameAttributes.ts";
+
+// A mark no other trade will have: what a shared league's ready-ups compare
+// to know whether a person's trade came after them (sync/draftReady.ts). Not
+// a count - two trades made at once on two devices would both write the same
+// next number, and the second would go unseen.
+const newTradeMark = () =>
+	`${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 const processTrade = async (
 	rawTeams: TradeTeams,
@@ -231,6 +239,14 @@ const processTrade = async (
 		phase: g.get("phase"),
 		aiTrade,
 	});
+
+	// A trade a person's team is in: a ready-up that asked to be taken back by
+	// one stands no longer. In the trade's own change, so a league mate whose
+	// league shows the trade sees the mark with it, never one without the other.
+	const userTids = g.get("userTids");
+	if (tids.some((tid) => userTids.includes(tid))) {
+		await setGameAttributes({ userTradeMark: newTradeMark() });
+	}
 
 	// Can only do this now, after we know the eid
 	for (const [p, info] of playerTransactionInfo) {

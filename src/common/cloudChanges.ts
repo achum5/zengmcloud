@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1581,
+		date: "2026-12-21",
+		text: 'Shared leagues: the Ready menu has a new box, "Unready if a trade is made". With it checked, any trade a person makes (CPU teams trading with each other don\'t count) takes your ready back, so nothing moves on until you ready up again. Works in the draft and at every other ready-up. Each device keeps its own setting.',
+	},
+	{
 		n: 1580,
 		date: "2026-12-21",
 		text: "3D games: a big man who has just set a ball screen is no longer sent straight back out to set another one before he can roll, and the tallest man on the floor now rolls to the rim as often as NBA bigs do, even in small lineups. Screeners roll more and the third defender helps less often, closer to real NBA games.",

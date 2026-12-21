@@ -209,11 +209,19 @@ export type Authority = {
 // specific draft ("{season}-{phase}") so stale entries from a previous season
 // never count; `tid` is the team this ready covers (readiness is counted per
 // user team, so multi-device users can't deadlock or double-count the room).
+//
+// `tradeMark`: a ready that is taken back by the next trade a person's team
+// makes ("Unready if a trade is made", a per-device choice) holds the
+// league's userTradeMark from when it was given, and stands only while the
+// league's is still that one (see entryStands in draftReady.ts). null for a
+// ready that rides out trades - always written, never left out: a merge onto
+// the doc keeps whatever field a new entry doesn't name.
 export type DraftReadyEntry = {
 	untilPick: number;
 	draftKey: string;
 	tid: number;
 	name?: string;
+	tradeMark?: string | null;
 };
 
 // One team's free-agency board: the ranked list of free agents (pids, best

@@ -1,13 +1,19 @@
-import { forwardRef, useState } from "react";
+import { forwardRef, useState, type MouseEvent } from "react";
 import { ButtonGroup, Dropdown } from "react-bootstrap";
 import { useLocal } from "../../util/local.ts";
+import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { toWorker } from "../../util/toWorker.ts";
+
+// "Unready if a trade is made": this device's choice, kept on the device -
+// whatever it had last (Alex, 12-21). Sent with every ready (see entryStands
+// in worker/core/sync/draftReady.ts).
+const UNREADY_ON_TRADE_KEY = "phaseReadyUnreadyOnTrade";
 
 // Toggle for the people-icon extension: a plain button with no caret, so it
 // reads as a single icon joined to the ready button.
 const PeopleToggle = forwardRef<
 	HTMLButtonElement,
-	{ onClick?: (e: React.MouseEvent) => void; variant: string }
+	{ onClick?: (e: MouseEvent) => void; variant: string }
 >(({ onClick, variant }, ref) => (
 	<button
 		ref={ref}
@@ -33,6 +39,9 @@ const PhaseReadyControl = () => {
 		"liveGameInProgress",
 	]);
 	const [busy, setBusy] = useState(false);
+	const [unreadyOnTrade, setUnreadyOnTrade] = useState(
+		() => safeLocalStorage.getItem(UNREADY_ON_TRADE_KEY) === "1",
+	);
 
 	// Hide the ready-up while a live sim is playing here: the game result (and the
 	// phase advance that surfaces this control) is written before the live
@@ -45,10 +54,16 @@ const PhaseReadyControl = () => {
 
 	const s = mpPhaseReady;
 
-	const setReady = async (untilStep: number | null) => {
+	const setReady = async (
+		untilStep: number | null,
+		onTrade: boolean = unreadyOnTrade,
+	) => {
 		setBusy(true);
 		try {
-			await toWorker("main", "draftSetReady", untilStep);
+			await toWorker("main", "draftSetReady", {
+				untilStep,
+				unreadyOnTrade: onTrade,
+			});
 		} catch (error) {
 			console.error(error);
 		} finally {
@@ -154,6 +169,37 @@ const PhaseReadyControl = () => {
 							</Dropdown.Item>
 						</>
 					) : null}
+					<Dropdown.Divider />
+					<div
+						className="form-check mx-3 mb-1 text-nowrap"
+						title="Trades between CPU teams don't count"
+					>
+						<input
+							className="form-check-input"
+							type="checkbox"
+							id="phase-ready-unready-on-trade"
+							checked={unreadyOnTrade}
+							disabled={busy}
+							onChange={() => {
+								const next = !unreadyOnTrade;
+								setUnreadyOnTrade(next);
+								safeLocalStorage.setItem(
+									UNREADY_ON_TRADE_KEY,
+									next ? "1" : "0",
+								);
+								// A ready already up takes the new choice.
+								if (s.ready && s.myUntilStep !== undefined) {
+									void setReady(s.myUntilStep, next);
+								}
+							}}
+						/>
+						<label
+							className="form-check-label"
+							htmlFor="phase-ready-unready-on-trade"
+						>
+							Unready if a trade is made
+						</label>
+					</div>
 				</Dropdown.Menu>
 			</Dropdown>
 		</ButtonGroup>

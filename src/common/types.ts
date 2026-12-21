@@ -1827,6 +1827,8 @@ export type GameAttributesLeague = {
 	}[];
 	tradeDeadline: number;
 	tradeProposalsSeed: number;
+	// Changes on every trade a person's team makes - see defaultGameAttributes.
+	userTradeMark: string;
 	// Purely cosmetic, and shared like every other game attribute so it follows
 	// you between devices: which rows the Team Finances salary table is counting.
 	// Keyed by team, because that page is per team and each manager plans their

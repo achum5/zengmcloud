@@ -81,6 +81,7 @@ export const gameAttributesKeysGameState: GameAttributeKey[] = [
 	"autoExpand",
 	"tradeProposalsSeed",
 	"numProgRerolls",
+	"userTradeMark",
 ];
 export const gameAttributesKeysTeams: GameAttributeKey[] = ["confs", "divs"];
 export const gameAttributesCache: GameAttributeKey[] = [
@@ -869,6 +870,10 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 
 	// Number of times progs were rerolled or cleared in God Mode (bulk or single player both count as 1), so multiplayer leagues can see if it's been done
 	numProgRerolls: 0,
+	// A fresh mark on every trade a person's team makes (trade/processTrade.ts):
+	// a shared league's ready-ups can ask to be taken back by the next one
+	// (sync/draftReady.ts). Empty until the first.
+	userTradeMark: "",
 	rpdPot: true,
 	// Daily progs (player/dailyProgsLeague.ts): off unless a league turns it
 	// on (League Settings, Players) - new leagues too (Alex, 12-18).

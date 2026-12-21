@@ -8337,10 +8337,18 @@ const getSyncTeams = async () => {
 	};
 };
 
-// Set this device's draft ready state: ready through overall pick `untilPick`,
-// or null to clear. Cloud-only write; the shared ready doc drives pick advance.
-const draftSetReady = async (untilPick: number | null) => {
-	await setDraftReady(untilPick);
+// Set this device's ready state: ready through step `untilStep` of the stage
+// up, or null to clear, and whether the next trade a person's team makes takes
+// it back. Cloud-only write; the shared ready doc drives the advance. (A bare
+// step is what a page from before the trade box sends.)
+const draftSetReady = async (
+	arg: number | null | { untilStep: number | null; unreadyOnTrade?: boolean },
+) => {
+	if (arg !== null && typeof arg === "object") {
+		await setDraftReady(arg.untilStep, arg.unreadyOnTrade);
+	} else {
+		await setDraftReady(arg);
+	}
 	return { ok: true };
 };
 
