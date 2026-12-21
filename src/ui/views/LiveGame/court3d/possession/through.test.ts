@@ -1057,7 +1057,7 @@ describe("on through the catch", () => {
 		}
 	});
 
-	test("a continuous drive brakes across a waypoint before pickup", () => {
+	test("a continuous drive brakes across waypoints on either side of pickup", () => {
 		for (const [waypoint, arrival, pickup, extra] of [
 			[1500, 1750, 1750], [1550, 1750, 1750],
 			[1600, 1750, 1750], [1650, 1750, 1750],
@@ -1067,6 +1067,8 @@ describe("on through the catch", () => {
 			[1500, 1830, 1700], [1550, 1830, 1750], [1650, 1830, 1829],
 			[1500, 1830, 1830],
 			// A straight route marker after pickup must not restart the stride.
+			[1600, 1830, 1400], [1750, 1830, 1450, true],
+			[1600, 1830, 1500], [1750, 1830, 1500, true],
 			[1750, 1830, 1700], [1750, 1830, 1700, true],
 			[1770, 1830, 1750], [1800, 1830, 1750, true],
 			[1650, 1830, 1750, true], [1600, 1700, 1830, true],
@@ -1110,27 +1112,39 @@ describe("on through the catch", () => {
 				assert.deepEqual(blocked.moves, before);
 			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
-			const [drive, brake, plant] = shooter.moves;
+			const drive = shooter.moves[0]!;
+			const brake = shooter.moves.find((m) => m.t0 === 1500)!;
+			const plant = shooter.moves.find((m) => m.t0 === 1700)!;
 			const shape = runShape(
-				drive!.from.x - drive!.to.x,
-				drive!.t1 / 1000,
-				drive!.v0,
-				drive!.v1,
+				drive.from.x - drive.to.x,
+				drive.t1 / 1000,
+				drive.v0,
+				drive.v1,
 			);
-			assert.closeTo(paceAlong(shape, 1.5), 5.7, 1e-6);
-			assert.strictEqual(brake!.t0, 1500);
-			assert.strictEqual(brake!.v0, drive!.v1);
-			assert.deepEqual(drive!.to, brake!.from);
-			assert.deepEqual(brake!.to, plant!.from);
-			assert.strictEqual(brake!.t1, 1700);
-			assert.strictEqual(brake!.v1, 4.8);
-			assert.strictEqual(plant!.v0, brake!.v1);
-			assert.strictEqual(plant!.t0, 1700);
+			assert.closeTo(paceAlong(shape, drive.t1 / 1000), 5.7, 1e-6);
+			assert.strictEqual(brake.t0, 1500);
+			assert.strictEqual(brake.v0, drive.v1);
+			assert.strictEqual(drive.t1, Math.min(pickup, 1500));
+			const coast = pickup < 1500 ? shooter.moves[1]! : drive;
+			if (pickup < 1500) {
+				assert.deepEqual(drive.to, coast.from);
+				assert.strictEqual(coast.t0, pickup);
+				assert.strictEqual(coast.t1, 1500);
+				assert.strictEqual(coast.v0, drive.v1);
+				assert.strictEqual(coast.v1, brake.v0);
+				checkRamp(shooter, coast);
+			}
+			assert.deepEqual(coast.to, brake.from);
+			assert.deepEqual(brake.to, plant.from);
+			assert.strictEqual(brake.t1, 1700);
+			assert.strictEqual(brake.v1, 4.8);
+			assert.strictEqual(plant.v0, brake.v1);
+			assert.strictEqual(plant.t0, 1700);
 			assert.strictEqual(ball[1]!.t0, pickup);
 			const air = shooter.moves.find((m) => m.t0 === 1830)!;
 			assert.strictEqual(air.from.x, 22);
-			assert.strictEqual(plant!.t1, air.t0);
-			assert.strictEqual(plant!.v1, air.v0);
+			assert.strictEqual(plant.t1, air.t0);
+			assert.strictEqual(plant.v1, air.v0);
 		}
 	});
 

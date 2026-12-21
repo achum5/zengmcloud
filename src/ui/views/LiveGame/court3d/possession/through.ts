@@ -2350,9 +2350,12 @@ const planPullUp = (
 	// A route waypoint can follow pickup while the same stride continues.
 	// Keep an explicit pickup join on its own path. The continuity and
 	// straight-line checks below still reject a plant or change of lane.
+	// With an early pickup the coast into the first sample is part of
+	// the same stride. Include it when looking back across route splits.
+	const start = Math.min(sample, pickup);
 	const waypoint = recentDrive && gather.anim === "dribble" &&
-		previous?.anim === "dribble" && previous.t0 < sample &&
-		gather.t0 >= sample && pickup > sample && gather.t1 <= off &&
+		previous?.anim === "dribble" && previous.t0 < start &&
+		gather.t0 >= start && gather.t1 <= off &&
 		(gather.t0 < pickup || (gather.t0 > pickup && !previous.steady)) &&
 		!gather.steady && gather.face === undefined && previous.face === undefined;
 	// Pickup at takeoff still leaves the entire live braking stride on
@@ -2396,7 +2399,7 @@ const planPullUp = (
 	if (!live && !joined && pickup >= plant) {
 		return;
 	}
-	const anchor = joined ? sample : boundary;
+	const anchor = waypoint ? start : joined ? sample : boundary;
 	const early = (plant - anchor) / 1000;
 	const late = (off - plant) / 1000;
 	const duration = (anchor - run.t0) / 1000;
@@ -2595,10 +2598,10 @@ export const throughJumpers = (
 			// Walk back across redundant straight dribble segments to the
 			// stride containing the first tracking sample. Keep the proposed
 			// approach separate until the plant and landing both fit.
-			const sample = f.t0 - 600;
+			const start = Math.min(f.t0 - 600, pickup);
 			if (recentDrive && staged.anim === "dribble" &&
-				staged.t0 >= sample && pickup >= sample) {
-				while (entry && entry.t0 >= sample && entryIndex > 0) {
+				staged.t0 >= start) {
+				while (entry && entry.t0 >= start && entryIndex > 0) {
 					const prior = moves[entryIndex - 1]!;
 					if (entry.anim !== "dribble" || prior.anim !== "dribble" ||
 						entry.steady || prior.steady || entry.face !== undefined ||
@@ -2615,7 +2618,7 @@ export const throughJumpers = (
 					entry = combined;
 					entryIndex--;
 				}
-				if (entry && entry.t0 >= sample) {
+				if (entry && entry.t0 >= start) {
 					entryIndex = a - 1;
 					entry = moves[entryIndex];
 				}
