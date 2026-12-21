@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1605,
+		date: "2026-12-21",
+		text: "Player pages: turning on Include college for a player with no pro games yet no longer jumps his stat tables to Playoffs. They open on Regular Season, like everyone else's.",
+	},
+	{
 		n: 1604,
 		date: "2026-12-21",
 		text: "3D games on phones hold less memory as they come up: the men's faces no longer pile up half-made (about 20 MB at once) while they wait to be drawn, and the floor's pictures are let go once they're painted on.",

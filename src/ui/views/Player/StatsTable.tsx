@@ -117,17 +117,20 @@ export const StatsTable = ({
 		hasStats(p.careerStatsPlayoffs, onlyShowIf) ||
 		(withCollege && hasStats(college.careerStatsPlayoffs, onlyShowIf));
 
-	// Show playoffs by default if that's all we have
-	const [playoffs, setPlayoffs] = useState<boolean | "combined">(
-		!hasRegularSeasonStats,
-	);
+	// The tab shown is worked out from the lines there are now, until a tab is
+	// clicked: regular season, or playoffs if that's all we have. Lines come
+	// and go (a game simmed, "Include college" turned on or off), so a tab
+	// picked when there were none isn't kept once there are.
+	const [picked, setPlayoffs] = useState<boolean | "combined" | undefined>();
+	let playoffs: boolean | "combined" =
+		picked ?? (!hasRegularSeasonStats && hasPlayoffStats);
 
-	// If game sim means we switch from having no stats to having some stats, make sure we're showing what we have
+	// A clicked tab with nothing in it gives way to the one with something
 	if (hasRegularSeasonStats && !hasPlayoffStats && playoffs === true) {
-		setPlayoffs(false);
+		playoffs = false;
 	}
 	if (!hasRegularSeasonStats && hasPlayoffStats && playoffs === false) {
-		setPlayoffs(true);
+		playoffs = true;
 	}
 
 	let playerStats = p.stats.filter((ps) => ps.playoffs === playoffs);
