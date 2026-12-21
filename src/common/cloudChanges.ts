@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1652,
+		date: "2026-12-21",
+		text: "Box scores show just the date again, without the tip time.",
+	},
+	{
 		n: 1651,
 		date: "2026-12-21",
 		text: "Every NBA city now has its own flyover at the start of 3D games: Boston's Zakim Bridge, Portland with Mount Hood behind it, the CN Tower, Chicago from the lake and so on, two shots for each. The rest of the game's cities are coming next.",
