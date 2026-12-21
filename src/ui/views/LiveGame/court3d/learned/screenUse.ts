@@ -22,27 +22,21 @@
 // set, 41,597 before one, the man it was for with it through the 0.4 s);
 // the 21 held out: within 0.4 ft at every point.
 
-// SEEN COMING, AND THE SHOOTER TOO. Kept to it only while a screen
-// planned for him came, he still came into the screens of a set: at 4.5
-// ft/s 1.5 s before one (NBA too) and 7.5 as it was set, the labeller's
-// moment (NBA 10.6). Two in five screens were none the plan had made - a
-// mate come up on his man on his own way - and he saw nothing of them
-// coming; one in two were for the man to shoot at the end, kept to no pace
-// at all. NBA men with the ball, a mate closing on their man, were going
-// as one with a screen to come is (USE_COME, below) whether one came or
-// not - from 3-4.5 ft off him their median 3.4 ft in the 0.4 s, 3.6 before
-// screens that were set. So with none planned for him, the mate nearest
-// his man closing on him (USE_CLOSE ft in 0.2 s) and within USE_KG_MAX,
-// his ground is kept to that table; and the shooter is kept to all of it
-// as the rest are, till the last of his shot's way (USE_SHOT_LAST: the 1.5
-// s pullUp.ts and driveQ have his stop and step in; on the band there he
-// missed his spot). And kept harder to it (USE_W 16 -> 40): at 16, 44 in
-// 100 tenths after a set short of it. 865 replayed windows (4 games): his
-// 0.3 s before the set 6.7 -> 8.6 ft/s (NBA 8.3), after 7.7 -> 9.0
-// (10.4), the windows played as many and as many tries. 8 whole games
-// (with the screener on it, not stood still - engine.ts SCREEN_HOLD), at
-// the labeller's moment: 7.6 -> 8.3 ft/s into it (NBA 10.6), 8.0 -> 8.7
-// off it (10.7).
+// SEEN COMING, AND THE SHOOTER TOO. Two in five screens were none the plan
+// had made - a mate come up on his man on his own way - and he saw nothing
+// of them coming; one in two were for the man to shoot at the end, kept to
+// no pace at all. So with none planned for him, the mate nearest his man
+// closing on him (USE_CLOSE ft in 0.2 s) and within USE_KG_MAX, his ground
+// is kept as NBA men's was with a mate closing so (USE_COME); and the
+// shooter is kept to all of it as the rest are, till the last of his shot's
+// way (USE_SHOT_LAST: the 1.5 s pullUp.ts and driveQ have his stop and step
+// in; on the band there he missed his spot).
+
+// KEPT TO IT. A wide band kept softly to, he still came in slow (8.3 ft/s at
+// the labeller's moment, NBA 10.6): the mover's odds are peaked on going on
+// as he was, so of all the band allowed he took its slow end, and a foot
+// short of it was let go. His draw itself is what he is to cover (USE_BAND
+// either side), and moves short of it are out (USE_W 40 -> 400).
 
 // (How hard he is kept to it; between his draw less and more this; how
 // long a draw of his holds.)
@@ -237,25 +231,29 @@ export const USE_IN: number[][][] = [
 	],
 ];
 // WHEN IT COMES, AND HOW FAR OFF THE SCREENER HE IS. Kept to a pace by how
-// far the screener was off his man alone, he came at one at the same
-// pace from 2 s out as at the last: NBA men waited and then went. 2 s
-// before the screen a planned one was (the labeller's start, the moment
-// the action plan's times are fitted to) NBA men with it covered a median
-// 1.7 ft in the 0.4 s, 1 s before 2.5, from 0.6 s on 4.1-4.3 (10.5 ft/s);
-// ours, to the set, 1.8, 2.5 and 3.4, the screener as far off his man.
-// The time till it alone tells three times what that distance does of how
-// fast they went (27 vs 8 in 100 of the spread), and how far he was from
-// the screener a little more - so a screen planned for him is by how long
-// till it (USE_PLAN) and how far he is from the screener (USE_HK). With none
-// planned, the man coming on his man unlooked for, by how far that man is
-// off the defender (USE_KG) and from him (USE_COME): from 7 ft off him and
-// nearer NBA men went at the closing mate 2.2-3.0 ft in the 0.4 s, 10-14
-// ft off 1.5-1.9 (ours 2.7-3.0, 2.4).
+// far the screener was off his man alone, he came at one at the same pace
+// from 2 s out as at the last: NBA men waited and then went. 2 s before the
+// screen a planned one was (the labeller's start, the moment the action
+// plan's times are fitted to) NBA men with it covered a median 1.7 ft in the
+// 0.4 s, 1 s before 2.5, from 0.6 s on 4.1-4.3 (10.5 ft/s); ours 1.8, 2.5
+// and 3.4, the screener as far off his man. The time till it alone tells
+// three times what that distance does of how fast they went (27 vs 8 in 100
+// of the spread), and how far he was from the screener a little more - so a
+// screen planned for him is by how long till it (USE_PLAN) and how far he is
+// from the screener (USE_HK). With none planned, the mate closing on his man
+// unlooked for, by how far that mate is off the defender (USE_KG) and from
+// him (USE_COME).
+//
 // 60 SportVU games: 67,005 tenths 0.1-2 s before a labelled ball screen,
-// none set yet by the engine's trigger (SCR_ON); 83,002 with none set in
-// the next 2 s and the mate nearest the defender closing on him. Where a
-// pair was seen fewer than 150 times there, the nearest distance seen in
-// the same row stands for it. The 21 held out: a median 0.1 ft off.
+// none set yet by the engine's trigger (SCR_ON); 139,220 with the mate
+// nearest the defender closing on him, a screen set after it (38 in 100) or
+// not. Where a pair was seen fewer than 150 times there, the nearest
+// distance seen in the same row stands for it. The 21 held out: a median
+// 0.1 ft off.
+//
+// (Which way he goes up to the set is the mover's: kept as well to the way
+// NBA men went about the screener, tried four ways, he turned more than he
+// went and lost the pace it was for.)
 // USE_PLAN[ts][h][q]: ts + 1 tenths before the screen planned for him, the
 // screener USE_HK[h] ft from him - ft covered in the next 0.4 s.
 export const USE_KG = [1.5, 3.75, 5.25, 6.75, 8.25, 10, 12.5];
