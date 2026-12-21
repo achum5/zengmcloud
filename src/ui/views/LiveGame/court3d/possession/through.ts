@@ -2593,7 +2593,8 @@ export const throughJumpers = (
 		// A running reception can fall inside the final stride. Preserve
 		// its position and pace while fitting only the part with the ball.
 		let reception: Move | undefined;
-		if (drib && staged?.anim === "dribble" && !staged.steady && staged.face === undefined) {
+		if (staged && (staged.anim === "run" || staged.anim === "dribble") &&
+			!staged.steady && staged.face === undefined) {
 			const first = controlStartIndex(ball, k, tr.pid);
 			const tc = ball[first]!.t0;
 			const pass = ball[first - 1];
@@ -2862,7 +2863,7 @@ export const throughJumpers = (
 						A.v0 ?? 0,
 						speed,
 					);
-					if (stride.v1 !== speed || ((refit || merged) && stride.v0 !== (A.v0 ?? 0))) {
+					if (stride.v1 !== speed || ((refit || merged || reception) && stride.v0 !== (A.v0 ?? 0))) {
 						continue;
 					}
 					if (stride.vc > TOP_RUN) {

@@ -1161,6 +1161,35 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("catch-and-shoot drift preserves a moving pass target", () => {
+		// Bracket the tracked ~4 ft/s catch and cover a hard cut as well.
+		for (const [tc, distance] of [[1200, 6], [1400, 7], [1200, 16], [1400, 16]] as const) {
+			const shooter = track(
+				[run(0, 1750, 22 + distance, 22), stand(1750, 4000, 22)],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "fly", t0: 800, t1: tc, from: { pid: 2 }, to: { pid: 1 } },
+				{ kind: "hold", t0: tc, pid: 1, style: "hold" },
+				{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
+			];
+			const caught = spotAt(shooter, tc);
+			const pace = paceAlong(runShape(distance, 1.75), tc / 1000);
+			assert.strictEqual(throughJumpers(new Map([[1, shooter]]), ball), 1);
+			assert.deepEqual(spotAt(shooter, tc), caught);
+			const approach = shooter.moves[0]!;
+			const gather = shooter.moves[1]!;
+			assert.strictEqual(approach.t1, tc);
+			assert.strictEqual(gather.t0, tc);
+			for (const m of [approach, gather]) {
+				const duration = (m.t1 - m.t0) / 1000;
+				const shape = runShape(m.from.x - m.to.x, duration, m.v0, m.v1);
+				assert.closeTo(paceAlong(shape, m === approach ? duration : 0), pace, 1e-6);
+			}
+			assert.deepEqual(spotAt(shooter, 1830), { x: 22, y: 20 });
+		}
+	});
+
 	test("a pull-up preserves a running reception inside one continuous stride", () => {
 		for (const [tc, delay] of [[800, 0], [1000, 0], [800, 200], [1000, 120]] as const) {
 			const drive: Move = { ...run(0, 1750, 38, 22), anim: "dribble" };
