@@ -36,10 +36,9 @@ const akin = (a: string, b: string) =>
 	apart(a, b) <=
 	Math.max(apart(shadeOf(b, 2), b), apart(shadeOf(b, -2), b)) * 2 + 1;
 const atTable = (room: DraftRoom, x: number, y: number) =>
-	[
-		...room.families.map((f) => f.table),
-		...(room.near ?? []).map((n) => n.table),
-	].some((t) => Math.abs(Math.hypot(x - t.x, y - t.y) - SEAT_R) < 1e-6);
+	[...room.families.map((f) => f.table), ...(room.near ?? [])].some(
+		(t) => Math.abs(Math.hypot(x - t.x, y - t.y) - SEAT_R) < 1e-6,
+	);
 
 describe("the room round him in the flesh", () => {
 	test("the tables the cameras come in close on, a few of them, none his own; everybody at them in a chair", () => {
@@ -47,18 +46,14 @@ describe("the room round him in the flesh", () => {
 			const s = night(pid);
 			const near = s.room.near ?? [];
 			assert.isAtLeast(near.length, 3, `pick ${pid}`);
-			assert.isAtMost(near.length, 6, `pick ${pid}`);
+			assert.isAtMost(near.length, 9, `pick ${pid}`);
 			const his = s.room.families[0]!.table;
 			for (const n of near) {
-				assert.isTrue(
-					TABLES.some((t) => t.x === n.table.x && t.y === n.table.y),
-				);
-				assert.isFalse(n.table.x === his.x && n.table.y === his.y);
-				assert.strictEqual(n.chairs.length, 5);
+				assert.isTrue(TABLES.some((t) => t.x === n.x && t.y === n.y));
+				assert.isFalse(n.x === his.x && n.y === his.y);
 			}
-			// His own table's guest too, not painted now - their chair drawn.
+			// His own table's guest too.
 			assert.deepEqual(s.room.families[0]!.guests, []);
-			assert.strictEqual(s.room.families[0]!.chairs.length, 4);
 			const guests = guestsOf(s);
 			assert.isAtLeast(guests.length, near.length * 3);
 			const pids = new Set(s.cast!.map((m) => m.pid));
@@ -152,7 +147,7 @@ describe("the room round him in the flesh", () => {
 			for (const n of s.room.near ?? []) {
 				const round = guests.filter((g) => {
 					const st = at.get(g.pid)!;
-					return Math.hypot(st.x - n.table.x, st.y - n.table.y) < SEAT_R + 0.1;
+					return Math.hypot(st.x - n.x, st.y - n.y) < SEAT_R + 0.1;
 				});
 				if (round.length < 4) {
 					continue;
@@ -164,9 +159,9 @@ describe("the room round him in the flesh", () => {
 								.length,
 					),
 				);
-				assert.isAtLeast(most, 3, `table ${n.table.x},${n.table.y}`);
+				assert.isAtLeast(most, 3, `table ${n.x},${n.y}`);
 				// The same people there as on anybody else's night.
-				const key = `${n.table.x},${n.table.y}`;
+				const key = `${n.x},${n.y}`;
 				const who = round
 					.map((g) => `${g.face.body.color}${g.face.hair.id}${g.hgt}`)
 					.join("|");

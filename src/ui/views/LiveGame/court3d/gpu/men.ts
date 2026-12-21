@@ -95,7 +95,7 @@ import { ONE_SKIN_GLSL } from "../skin.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
 import { facesInOrderSteps } from "./faceOrder.ts";
-import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
+import { attrib, buffer, compileSoon, readFrom, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
@@ -2844,36 +2844,33 @@ const sheetCoarse = (
 		gl.LINEAR_MIPMAP_LINEAR,
 	);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-	const was = gl.getParameter(
-		gl.READ_FRAMEBUFFER_BINDING,
-	) as WebGLFramebuffer | null;
 	const fb = gl.createFramebuffer();
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
-	for (let l = SHEET_COARSE; ; l++) {
-		const lw = Math.max(1, w >> l);
-		const lh = Math.max(1, h >> l);
-		gl.framebufferTexture2D(
-			gl.READ_FRAMEBUFFER,
-			gl.COLOR_ATTACHMENT0,
-			gl.TEXTURE_2D,
-			full,
-			l,
-		);
-		gl.copyTexImage2D(
-			gl.TEXTURE_2D,
-			l - SHEET_COARSE,
-			gl.RGBA,
-			0,
-			0,
-			lw,
-			lh,
-			0,
-		);
-		if (lw === 1 && lh === 1) {
-			break;
+	readFrom(gl, fb, () => {
+		for (let l = SHEET_COARSE; ; l++) {
+			const lw = Math.max(1, w >> l);
+			const lh = Math.max(1, h >> l);
+			gl.framebufferTexture2D(
+				gl.READ_FRAMEBUFFER,
+				gl.COLOR_ATTACHMENT0,
+				gl.TEXTURE_2D,
+				full,
+				l,
+			);
+			gl.copyTexImage2D(
+				gl.TEXTURE_2D,
+				l - SHEET_COARSE,
+				gl.RGBA,
+				0,
+				0,
+				lw,
+				lh,
+				0,
+			);
+			if (lw === 1 && lh === 1) {
+				break;
+			}
 		}
-	}
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+	});
 	gl.deleteFramebuffer(fb);
 	return t;
 };

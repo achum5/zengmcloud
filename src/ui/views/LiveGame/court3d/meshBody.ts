@@ -502,7 +502,7 @@ export const wearOf = (look: Look): number => {
 		return streetWearOf(fit);
 	}
 	const cloth = look.outfit?.cloth;
-	return cloth && mesh?.staff && !look.street ? STAFF_WEAR[cloth] : 0;
+	return cloth && mesh?.staff ? STAFF_WEAR[cloth] : 0;
 };
 // ... and his faces in it.
 export const facesIn = (

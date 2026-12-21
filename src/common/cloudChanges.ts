@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1645,
+		date: "2026-12-21",
+		text: "Draft night has a whole new hall: a real stage with an arch, light rigs and big screens, a green room full of tables and guests, stands full of people, and suits and dresses made of cloth. It takes half the memory it did on phones. Also fixed a bug that could turn 3D scenes and games black partway through in Chrome.",
+	},
+	{
 		n: 1644,
 		date: "2026-12-21",
 		text: "3D games take less of a phone's memory, and no longer take more and more of it as the game goes on.",

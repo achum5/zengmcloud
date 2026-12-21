@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { compileSoon, stillMaking } from "./gl.ts";
+import { compileSoon, readFrom, stillMaking } from "./gl.ts";
 
 // A card that makes programs while it goes on drawing (see compileSoon), or
 // one that can't say (each made when it is first asked for): the programs
@@ -61,5 +61,33 @@ describe("programs still being made", () => {
 		compileSoon(one.gl, "", "");
 		expect(stillMaking(one.gl)).toBe(true);
 		expect(stillMaking(two.gl)).toBe(false);
+	});
+});
+
+describe("something read out of a picture on the card", () => {
+	test("bound for drawing too meanwhile, both as they were after", () => {
+		const canvas = null;
+		const soft = {};
+		const at: Record<string, unknown> = { draw: soft, read: canvas };
+		const gl = {
+			FRAMEBUFFER: "both",
+			DRAW_FRAMEBUFFER: "draw",
+			READ_FRAMEBUFFER: "read",
+			DRAW_FRAMEBUFFER_BINDING: "draw",
+			READ_FRAMEBUFFER_BINDING: "read",
+			getParameter: (what: string) => at[what],
+			bindFramebuffer: (to: string, fb: unknown) => {
+				for (const k of to === "both" ? ["draw", "read"] : [to]) {
+					at[k] = fb;
+				}
+			},
+		};
+		const fb = {};
+		let during = {};
+		readFrom(gl as unknown as WebGL2RenderingContext, fb as never, () => {
+			during = { ...at };
+		});
+		expect(during).toEqual({ draw: fb, read: fb });
+		expect(at).toEqual({ draw: soft, read: canvas });
 	});
 });

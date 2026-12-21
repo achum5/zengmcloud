@@ -1623,6 +1623,11 @@ export const makeCourtLooks = ({
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
 			const rest = headSet("the crew round the floor", () => touch());
+			// (And the people at the back of a scene of its own - see crew.ts
+			// CrewMember `extra`.)
+			const back = headSet("the people at the back", () => touch(), true);
+			const setOf = (m: CrewMember) =>
+				withMen(m) ? menSet : m.extra ? back : rest;
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
 			void (async () => {
@@ -1647,7 +1652,7 @@ export const makeCourtLooks = ({
 							// benches; the rest of the crew after them.)
 							m.role === "ref" || lead(m) ? 0 : withMen(m) ? 1 : 2,
 							signal,
-							withMen(m) ? menSet : rest,
+							setOf(m),
 						),
 					);
 					if (withMen(m)) {
@@ -1665,6 +1670,7 @@ export const makeCourtLooks = ({
 				}
 				if (alive) {
 					rest.asked();
+					back.asked();
 					crewVersion += 1;
 					touch();
 					sc?.onCast?.();

@@ -1351,7 +1351,11 @@ export const prepGpu = (
 	}
 	const penBack = pen.ops.length;
 	const under = shown
-		? [...hoopsAndBalls(f, screen, !!built, !!nets), ...(venue?.among ?? [])]
+		? // (The furthest first: what is see-through over what is behind it.)
+			[
+				...hoopsAndBalls(f, screen, !!built, !!nets),
+				...(venue?.among ?? []),
+			].toSorted((a, b) => b.depth - a.depth)
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;

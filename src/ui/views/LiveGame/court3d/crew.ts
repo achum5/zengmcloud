@@ -103,7 +103,9 @@ export type CrewMember = {
 	dress: Pick<Look, "kit" | "gear" | "outfit">;
 	// One of a scene's crowd of its own, not who it is about (the people at
 	// the tables round a draft pick - see draftGuests.ts): on the graphics
-	// card, his head drawn in its turn, and soft when it is big.
+	// card, his head drawn in its turn, and soft when it is big - and his
+	// head with depth only as fine as somebody at the back's is (see
+	// headGeo.ts HeadDeep `far`).
 	extra?: true;
 };
 
@@ -163,6 +165,35 @@ export const dress = (
 	},
 	outfit,
 });
+
+// WHAT HE HAS ON MADE AS CLOTH, NOT PAINTED ON HIM (see meshBody.ts
+// wearOf): over a shirt, his jacket and trousers a suit's (see
+// staffWear.ts), his tie down his shirt or its collar open; otherwise a top
+// and trousers of their own (see streetWear.ts).
+export const inCloth = (worn: CrewMember["dress"]): CrewMember["dress"] => {
+	const { outfit } = worn;
+	if (!outfit?.trousers || outfit.cloth || outfit.street) {
+		return worn;
+	}
+	return {
+		...worn,
+		outfit: outfit.shirt
+			? { ...outfit, cloth: "suit" }
+			: {
+					...outfit,
+					plain: true,
+					street: {
+						...(outfit.sleeves === "short"
+							? { top: "tee" }
+							: outfit.plain
+								? { top: "crew" }
+								: { top: "track", topStyle: "quarterZip" }),
+						bottom: "jeans",
+						bottomStyle: "chinos",
+					},
+				},
+	};
+};
 
 // AN OFFICIAL'S SHIRT, BY SEASON: the old black and white stripes until the
 // gray came in (the early '70s); gray with a black V-neck since; and since

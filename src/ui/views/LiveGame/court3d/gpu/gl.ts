@@ -218,3 +218,22 @@ export const css = (c: string): readonly [number, number, number, number] => {
 	}
 	return out;
 };
+
+// Something read out of `fb` (copied into a picture, or handed back to the
+// page), what was bound before bound again after. Bound for drawing too, not
+// for reading alone: with the canvas itself left bound to be drawn into, a
+// browser may wipe it at the first read of a new frame, then put its own
+// canvas back in place of `fb` - what is hung on `fb` next is hung on the
+// canvas, and nothing shows on it again till it changes size (black).
+export const readFrom = (
+	gl: WebGL2RenderingContext,
+	fb: WebGLFramebuffer | null,
+	read: () => void,
+) => {
+	const into = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING);
+	const from = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+	read();
+	gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
+	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+};

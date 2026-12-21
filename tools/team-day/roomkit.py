@@ -596,10 +596,13 @@ def webp(path, rgb, quality=90):
 #     for -pi..pi); then what each is (u8: its kind's number) and pads
 #   slots: kind (u8: PIC_KINDS), index (u8), a pad (u16); x, y, w, h (u16
 #     each, px of the atlas)
-def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0):
+def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fine=None):
     """`ghost_from`: the groups from that one on (what is in a stall the
     game may leave empty - see `group`) cast no shadow in the bake and stop
-    no light, so nothing of them is left on the wall when they are hidden."""
+    no light, so nothing of them is left on the wall when they are hidden.
+    `fine`: how many times as fine as the rest the light is kept on a piece
+    of it, by its middle (Blender's): a hall's far stands less than what the
+    cameras come up to."""
     me = obj.data
     lm = me.uv_layers.new(name="lm")
     me.uv_layers.active = lm
@@ -609,6 +612,23 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0):
     bpy.ops.mesh.select_all(action="SELECT")
     t0 = time.time()
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    if fine:
+        bpy.ops.object.mode_set(mode="OBJECT")
+        from bpy_extras import mesh_utils
+
+        uv = me.uv_layers.active.data
+        for isl in mesh_utils.mesh_linked_uv_islands(me):
+            polys = [me.polygons[i] for i in isl]
+            area = sum(p.area for p in polys) or 1e-9
+            k = fine(sum((p.center * p.area for p in polys), Vector()) / area)
+            if k == 1:
+                continue
+            loops = [i for p in polys for i in p.loop_indices]
+            c = sum((uv[i].uv for i in loops), Vector((0, 0))) / len(loops)
+            for i in loops:
+                uv[i].uv = c + (uv[i].uv - c) * k
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
     # (Packed close - a few texels between pieces, not a few round each of
     # thousands - so the light has as many texels as it can.)
     bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=2.5 / LM, shape_method="CONCAVE")

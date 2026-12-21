@@ -609,7 +609,12 @@ export type HeadSet = {
 	// Drawn with depth (all its heads in).
 	readonly shown: boolean;
 };
-export const headSet = (name: string, onShown?: () => void): HeadSet => {
+export const headSet = (
+	name: string,
+	onShown?: () => void,
+	// (The people at the back: see HeadDeep `far`.)
+	far = false,
+): HeadSet => {
 	const from = performance.now();
 	let waiting = 0;
 	let all = false;
@@ -642,6 +647,9 @@ export const headSet = (name: string, onShown?: () => void): HeadSet => {
 					(d) => {
 						if (!d) {
 							return;
+						}
+						if (far) {
+							d.far = true;
 						}
 						if (shown) {
 							sprite.deep = d;
