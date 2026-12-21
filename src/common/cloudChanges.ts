@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1660,
+		date: "2026-12-21",
+		text: "3D replays of a big jumper start close on the shooter, then cut to the rim as the ball drops (on phones, when the game is running at full detail). In every replay the players' feet now stay clear of the score at the bottom.",
+	},
+	{
 		n: 1659,
 		date: "2026-12-21",
 		text: "Highlights and the Nightly Recap video show players with real 3D faces on computers instead of flat drawn ones. On phones, a recap's first play no longer sits behind its card for up to 15 seconds.",

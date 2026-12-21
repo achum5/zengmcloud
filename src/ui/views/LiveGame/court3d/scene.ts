@@ -78,6 +78,7 @@ import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { atTable } from "./crew.ts";
 import { MOB_FIRST, mobSpot } from "./mob.ts";
 import { detailNow, detailTop } from "./detail.ts";
+import { cameraFor, type Lens } from "./lens.ts";
 import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
@@ -120,6 +121,7 @@ import {
 	pushOnto,
 	swipeOnto,
 	tensionAt,
+	whereIs,
 	withBody,
 	type BallState,
 	type Blend,
@@ -4441,6 +4443,10 @@ const beatAt = (tl: CourtTimeline, t: number) => {
 //
 // `aspect` is the picture's width over its height.
 const SLAM_FROM = 650;
+// UP CLOSE COSTS A PHONE MORE A FRAME than the game's camera does: only where
+// the drawing is at its top step (see detail.ts: its card and its memory both
+// have held there).
+const closeHere = () => detailNow() === detailTop();
 export const replayRig = (r: Replay | undefined): Rig =>
 	r?.slam !== undefined && r.at >= r.slam - SLAM_FROM
 		? BASELINE_RIG
@@ -4448,10 +4454,10 @@ export const replayRig = (r: Replay | undefined): Rig =>
 const REPLAY_ROOM = 5;
 // The most of the picture's height (floor to iron) and width what has to
 // be in it may take up, and how high over the floor the top of the rim is.
-const REPLAY_FILL = 0.8;
-// Where its middle goes (of 100, down the picture): a little low, for more
-// room over the iron than under his feet.
-const REPLAY_MIDDLE = 53;
+const REPLAY_FILL = 0.76;
+// Where its middle goes (of 100, down the picture): his feet over the score
+// bug along its foot, not behind it.
+const REPLAY_MIDDLE = 46;
 const IRON_Z = RIM_Z + 0.4;
 export const replayAim = (
 	m: Moment,
@@ -4553,6 +4559,107 @@ export const replayAim = (
 		}
 	}
 	return { x, width, y, z };
+};
+
+// A JUMPER SHOWN AGAIN, first the man himself: in close on him from the
+// waist up, his face and his hands on the ball, till it has left them - and
+// then a cut to the ball and the rim (see replayAim). Not one from in under
+// the rim: that is all in the one picture.
+const SHOOTER_LENS: Lens = { width: 13, z: 5, back: 19, high: 8.6 };
+// (How long after it leaves his hands, ms; no look at him shorter than
+// this; and how far off the rim he is, feet.)
+const SHOOTER_HOLD = 280;
+const SHOOTER_LEAST = 700;
+const SHOOTER_OFF = 13;
+// How much of his face there has to be to it (1: square to it, 0: his side).
+const SHOOTER_SEEN = 0.2;
+type ShooterLook = { until: number; pid: number; rig: Rig };
+// (Each worked out once, whatever step the drawing goes to in it: no cut for
+// that. Undefined: none.)
+const shooters = new WeakMap<
+	CourtTimeline,
+	Map<number, ShooterLook | undefined>
+>();
+const shooterOf = (
+	tl: CourtTimeline,
+	r: Replay,
+	pid: number,
+): ShooterLook | undefined => {
+	if (!closeHere() || r.slam !== undefined || r.also !== undefined) {
+		return undefined;
+	}
+	const left = tl.ball.findLast(
+		(b) =>
+			b.t0 < r.to && b.kind === "fly" && "pid" in b.from && b.from.pid === pid,
+	)?.t0;
+	if (left === undefined || left + SHOOTER_HOLD - r.from < SHOOTER_LEAST) {
+		return undefined;
+	}
+	const rim = { x: r.rim === 1 ? COURT_W - 5.25 : 5.25, y: 25 };
+	const from = whereIs(tl, pid, left);
+	const off = Math.hypot(rim.x - from.x, rim.y - from.y);
+	if (off < SHOOTER_OFF) {
+		return undefined;
+	}
+	const until = left + SHOOTER_HOLD;
+	const best = cameraFor(
+		tl,
+		{
+			t0: r.from,
+			t1: until,
+			at: (t) => whereIs(tl, pid, t),
+			faces: [{ x: (rim.x - from.x) / off, y: (rim.y - from.y) / off }],
+			care: 2.4,
+			frame: SHOOTER_LENS,
+		},
+		[...tl.tracks.keys()].filter((o) => o !== pid && shownAt(tl, o, left)),
+	);
+	if (!best) {
+		return undefined;
+	}
+	// (His back to every camera there is - a shot from across the way, the rim
+	// on the far side of him: no look at him, better all of it.)
+	const seen =
+		((best.cam.x - from.x) * (rim.x - from.x) +
+			(best.cam.y - from.y) * (rim.y - from.y)) /
+		(off * Math.hypot(best.cam.x - from.x, best.cam.y - from.y));
+	return seen < SHOOTER_SEEN
+		? undefined
+		: { until, pid, rig: { ...REPLAY_RIG, at: best.cam } };
+};
+export const shooterLook = (
+	tl: CourtTimeline,
+	m: Moment,
+	r: Replay,
+	narrow: boolean,
+): { shot: Shot; rig: Rig } | undefined => {
+	if (r.pid === undefined) {
+		return undefined;
+	}
+	let known = shooters.get(tl);
+	if (!known) {
+		known = new Map();
+		shooters.set(tl, known);
+	}
+	if (!known.has(r.from)) {
+		known.set(r.from, shooterOf(tl, r, r.pid));
+	}
+	const look = known.get(r.from);
+	const him =
+		look && r.at < look.until
+			? m.players.find((p) => p.pid === look.pid)
+			: undefined;
+	return look && him
+		? {
+				shot: {
+					x: him.x,
+					y: him.y,
+					z: SHOOTER_LENS.z + (narrow ? CLOSE_NARROW_UP : 0) + him.z * 0.6,
+					width: SHOOTER_LENS.width,
+				},
+				rig: look.rig,
+			}
+		: undefined;
 };
 
 // WHAT THE BOARDS SHOW: a shout for the home side's big play, DEFENSE
@@ -4786,11 +4893,9 @@ const CLOSE_IN = 0.12;
 // (A phone's a little wider: a squarer picture, its men the more to paint.)
 const CUT_NARROW = 1.08;
 // The looks after each game's horn, worked out once it has gone (the page's
-// own - the game no different for them). Up close costs a phone more a frame
-// than the game's camera, so only where the drawing is at its top step at
-// the horn (see detail.ts: its card and its memory both have held there) -
-// anywhere below it, the game's camera as ever. Settled once: never a cut
-// to it or from it for a step on the way.
+// own - the game no different for them), where the drawing can take them at
+// the horn (see closeHere) - anywhere else, the game's camera as ever.
+// Settled once: never a cut to it or from it for a step on the way.
 const looksAfter = new WeakMap<CourtTimeline, Cut[]>();
 const cutAt = (tl: CourtTimeline, t: number): Cut | undefined => {
 	const horn = finalHorn(tl, t);
@@ -4799,10 +4904,7 @@ const cutAt = (tl: CourtTimeline, t: number): Cut | undefined => {
 	}
 	let cuts = looksAfter.get(tl);
 	if (!cuts) {
-		cuts =
-			detailNow() === detailTop()
-				? cutsAfter(tl, t - horn.since, horn.winner)
-				: [];
+		cuts = closeHere() ? cutsAfter(tl, t - horn.since, horn.winner) : [];
 		looksAfter.set(tl, cuts);
 	}
 	return cuts.find((c) => t >= c.t0 && t < c.t1);

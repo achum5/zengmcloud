@@ -186,6 +186,7 @@ import {
 	playAhead,
 	replayAim,
 	replayRig,
+	shooterLook,
 	type ArenaPaint,
 } from "./scene.ts";
 import type { Follow } from "./follow.ts";
@@ -1465,8 +1466,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// Following the play, the whole floor stays in the picture.
 		const fit = replay || view || own ? undefined : courtFit(fw / fh);
 		const focus = broadcastFocus(moment);
+		const shooter =
+			replay && tl ? shooterLook(tl, moment, replay, pc.narrow) : undefined;
 		const aim = replay
-			? replayAim(moment, replay, fw / fh)
+			? (shooter?.shot ?? replayAim(moment, replay, fw / fh))
 			: (view?.shot ??
 				own?.shot ??
 				(staging
@@ -1480,7 +1483,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							rimX(offenseAt(tl, s.t)),
 							focus,
 						)));
-		const rigNow = replay ? replayRig(replay) : undefined;
+		const rigNow = replay ? (shooter?.rig ?? replayRig(replay)) : undefined;
 		if (rigNow !== s.replayRig) {
 			if (replay && s.replayRig) {
 				s.snapCam = true;
@@ -1563,7 +1566,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					},
 					fw,
 					fh,
-					replay ? replayRig(replay) : (view?.rig ?? MAIN_RIG),
+					rigNow ?? view?.rig ?? MAIN_RIG,
 				));
 
 		// While the picture is as good as black - dipped at a cut, into a
@@ -1760,7 +1763,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			cssPx: dpr / art,
 			tagClear: s.covers,
 			away: !!view || !!replay,
-			...(closeView || (view as { close?: boolean } | undefined)?.close
+			...(closeView ||
+			shooter ||
+			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
 				: {}),
 			crew: [
@@ -2000,6 +2005,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// (Nor in close on a man, more of him to paint: how the game is
 				// drawn from then on not decided on a few seconds of that.)
 				!closeView &&
+				!shooter &&
 				!benchStep()
 			) {
 				// (The page's: its work on the frame, worked out ahead or

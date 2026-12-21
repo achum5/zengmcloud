@@ -1,7 +1,8 @@
 import { coachesMeet } from "./crew.ts";
 import type { Act, CourtTimeline, Track } from "./director.ts";
 import { shownAt, whereIs } from "./evaluate.ts";
-import { COURT_H, COURT_W, type Pt, type Pt3, type Side } from "./geometry.ts";
+import { type Pt, type Pt3, type Side } from "./geometry.ts";
+import { cameraFor, type Lens, middleOf } from "./lens.ts";
 
 // AFTER THE HORN, THE WAY IT IS SHOWN ON TV. The game over, the picture goes
 // from the high camera down onto the floor and cuts among what is going on
@@ -47,17 +48,6 @@ const FRAMES = {
 	two: { width: 9.5, z: 4.5, back: 21, high: 9 },
 	mob: { width: 17, z: 4.2, back: 30, high: 12 },
 };
-type Frame = (typeof FRAMES)[keyof typeof FRAMES];
-// The camera stays on the floor side of the front row, and off the far
-// sideline.
-const CAM_NEAR = COURT_H + 2;
-// ... and round from square across the floor no further than this (degrees),
-// a step at a time: always from the near side, as every other camera is.
-const ROUND = 60;
-const ROUND_STEP = 15;
-
-const DEG = Math.PI / 180;
-
 type Look = {
 	t0: number;
 	t1: number;
@@ -67,15 +57,11 @@ type Look = {
 	at: (t: number) => Pt;
 	// Which way it is best seen from (unit vectors: any of them), if any.
 	faces: Pt[];
-	frame: Frame;
+	frame: Lens;
 	// How much it is wanted.
 	want: number;
 };
 
-const middleOf = (spots: readonly Pt[]): Pt => ({
-	x: spots.reduce((a, p) => a + p.x, 0) / Math.max(1, spots.length),
-	y: spots.reduce((a, p) => a + p.y, 0) / Math.max(1, spots.length),
-});
 const gap = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const unit = (from: Pt, to: Pt): Pt | undefined => {
 	const d = gap(from, to);
@@ -112,77 +98,6 @@ const facing = (
 		}
 	}
 	return undefined;
-};
-
-// THE CAMERA FOR A LOOK: of the places round from square across the floor,
-// the one with the fewest in the way, nobody right behind them, and
-// their faces to it.
-const cameraFor = (
-	tl: CourtTimeline,
-	look: Look,
-	others: readonly number[],
-) => {
-	const { frame } = look;
-	const times = [0.15, 0.5, 0.85].map((u) => look.t0 + (look.t1 - look.t0) * u);
-	const at = times.map((t) => look.at(t));
-	const aim = middleOf(at);
-	const men = times.map((t) => others.map((pid) => whereIs(tl, pid, t)));
-	let best: { cam: Pt3; cost: number } | undefined;
-	for (let deg = -ROUND; deg <= ROUND; deg += ROUND_STEP) {
-		const dir = { x: Math.sin(deg * DEG), y: Math.cos(deg * DEG) };
-		// (As far back as the front row lets it.)
-		const back = Math.min(frame.back, (CAM_NEAR - aim.y) / dir.y);
-		if (back < frame.back * 0.45) {
-			continue;
-		}
-		const cam = { x: aim.x + dir.x * back, y: aim.y + dir.y * back };
-		if (cam.x < 3 || cam.x > COURT_W - 3) {
-			continue;
-		}
-		let cost = Math.abs(deg) / 150 + (1 - back / frame.back) * 0.8;
-		for (const [i, spots] of men.entries()) {
-			const S = at[i]!;
-			for (const p of spots) {
-				const rx = p.x - cam.x;
-				const ry = p.y - cam.y;
-				const along = -(rx * dir.x + ry * dir.y);
-				const reach = -((S.x - cam.x) * dir.x + (S.y - cam.y) * dir.y);
-				if (along < 0.5) {
-					continue;
-				}
-				// (How far off the line to them, at how far off they are.)
-				const off =
-					(Math.abs(
-						rx * dir.y -
-							ry * dir.x -
-							((S.x - cam.x) * dir.y - (S.y - cam.y) * dir.x) * (along / reach),
-					) *
-						reach) /
-					along;
-				const half = frame.width / 2;
-				if (along < reach - 1) {
-					// In front of them: in the way of them, or only at the edge.
-					if (off < half + 1) {
-						cost += off < half * 0.6 ? 2 : 0.7;
-					}
-				} else if (along < reach + 14 && off < half * 0.5) {
-					cost += 0.35;
-				}
-			}
-		}
-		// (All over a man, the near side of them open: from there, or a man
-		// of theirs has his back to it - see mob.ts.)
-		if (look.faces.length > 0) {
-			const seen = Math.max(
-				...look.faces.map((f) => f.x * dir.x + f.y * dir.y),
-			);
-			cost += (1 - seen) * (look.what === "joy" ? 7 : 2.4);
-		}
-		if (!best || cost < best.cost) {
-			best = { cam: { ...cam, z: frame.high }, cost };
-		}
-	}
-	return best;
 };
 
 // All there is to look at between the horn and the interview.
@@ -362,9 +277,11 @@ export const cutsAfter = (
 			continue;
 		}
 		const at = { ...look, t0, t1 };
+		// (All over a man, the near side of them open: from there, or a man
+		// of theirs has his back to it - see mob.ts.)
 		const best = cameraFor(
 			tl,
-			at,
+			{ ...at, care: look.what === "joy" ? 7 : 2.4 },
 			on.map((tr) => tr.pid).filter((pid) => !look.pids.includes(pid)),
 		);
 		if (!best) {
