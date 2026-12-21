@@ -2638,7 +2638,9 @@ export const throughJumpers = (
 		let uy: number;
 		if (came) {
 			const L = len(A);
-			const own = pullUp !== undefined || L >= DRIFT_OWN;
+			// A fitted dribble has a nonzero final stride. Its exit velocity
+			// must carry into flight even if a longer lookback crosses a cut.
+			const own = pullUp !== undefined || A.anim === "dribble" || L >= DRIFT_OWN;
 			const dx = own ? A.to.x - A.from.x : S.x - B.x;
 			const dy = own ? A.to.y - A.from.y : S.y - B.y;
 			const Lu = Math.hypot(dx, dy);

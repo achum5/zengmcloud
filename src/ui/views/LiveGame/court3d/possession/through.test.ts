@@ -971,6 +971,43 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a short lateral push carries its heading into flight after a planted drive", () => {
+		for (const side of [-1, 1]) {
+			const pickup = 1730;
+			const cut = { x: 22, y: 20 - side * 0.15 };
+			const shooter = track(
+				[
+					{ ...run(0, pickup, 38, 22), to: cut, anim: "dribble", v1: 0 },
+					{ ...run(pickup, 1830, 22, 22), from: cut, anim: "dribble", v0: 0 },
+					stand(1830, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const tracks = new Map([[1, shooter]]);
+			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const push = shooter.moves[1]!;
+			const air = shooter.moves[2]!;
+			assert.strictEqual(push.v0, 0);
+			assert.strictEqual(push.v1, air.v0);
+			assert.strictEqual(air.t0, 1830);
+			assert.deepEqual(push.to, air.from);
+			assert.strictEqual(air.to.x, air.from.x);
+			assert.isAbove(side * (air.to.y - air.from.y), 0);
+		}
+	});
+
 	test("a continuous drive brakes across a waypoint before pickup", () => {
 		for (const [waypoint, arrival, pickup, extra] of [
 			[1500, 1750, 1750], [1550, 1750, 1750],
