@@ -416,6 +416,11 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		out.vy = a.vy + (b.vy - a.vy) * u;
 		return true;
 	};
+	// (Where a man off the ball sees his mates and his own man, a step: see
+	// tickOff, below - read there and then, written over the next.)
+	const matesRoom: Sample[] = [];
+	const matesSeen: Sample[] = [];
+	const ownManSeen: Sample = { t: 0, x: 0, y: 0, vx: 0, vy: 0 };
 	// (Where a defender sees his man, a step: see tick, below.)
 	const manSeenNow: Sample = { t: 0, x: 0, y: 0, vx: 0, vy: 0 };
 	// (And each of theirs, for how far ahead of them he is.)
@@ -1508,20 +1513,29 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				(to !== undefined && teamOf.get(to) === O ? to : undefined);
 			const H = h !== undefined && h !== pid ? at(h, see) : undefined;
 			const gone = letGo(pid, see);
-			const mates: Pt[] = [];
+			const mates = matesSeen;
+			mates.length = 0;
 			let man: Pt | undefined;
 			for (const o of x.men) {
 				if (o.pid === pid) {
 					continue;
 				}
-				const q = at(o.pid, see);
-				if (!q) {
-					continue;
-				}
 				if (o.team === O) {
-					mates.push(q);
-				} else if (guardAt(o.pid, see) === pid) {
-					man = q;
+					const q = (matesRoom[mates.length] ??= {
+						t: 0,
+						x: 0,
+						y: 0,
+						vx: 0,
+						vy: 0,
+					});
+					if (atInto(o.pid, see, q)) {
+						mates.push(q);
+					}
+				} else if (
+					guardAt(o.pid, see) === pid &&
+					atInto(o.pid, see, ownManSeen)
+				) {
+					man = ownManSeen;
 				}
 			}
 			const { goal, anim } = decideOff(

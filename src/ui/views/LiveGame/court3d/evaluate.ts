@@ -745,7 +745,7 @@ type Run = {
 	v0: number;
 	v1: number;
 	// (Pulled up to stand, not straight on into another run.)
-	stands?: true;
+	stands: boolean;
 	// HOW LONG ITS MOVE IS, AND WHICH WAY, KEPT ON IT (see runLen): with the
 	// ends it was worked out from, and the sums it was worked out in.
 	lenAt: LenAt;
@@ -948,7 +948,7 @@ const workRun = (
 		s1: vOut === undefined ? mv.t1 : (mv.t1 + next!.t0) / 2,
 		v0: mv.v0 ?? vIn ?? 0,
 		v1: mv.v1 ?? vOut ?? 0,
-		...(next === undefined || next.t0 - mv.t1 > 1 ? { stands: true } : {}),
+		stands: next === undefined || next.t0 - mv.t1 > 1,
 		lenAt: {
 			fx: Number.NaN,
 			fy: Number.NaN,
@@ -1350,8 +1350,8 @@ type Spot = {
 // is wanted.)
 const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	let kept: SpotTable | undefined;
-	if (frameSpots) {
-		kept = frameSpots.get(tr);
+	if (frameFrom >= 0) {
+		kept = frameTableOf(tr);
 		const was = kept?.get(heading ? t : -1 - t);
 		if (was) {
 			return was;
@@ -1359,11 +1359,8 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	}
 	const s = nudgedAt(tr, t, heading);
 	const out = tr.sep ? keptOff(tr.sep, s, t) : s;
-	if (frameSpots) {
-		if (!kept) {
-			kept = tableFor();
-			frameSpots.set(tr, kept);
-		}
+	if (frameFrom >= 0) {
+		kept ??= tableFor(tr);
 		kept.set(heading ? t : -1 - t, out);
 	}
 	return out;
@@ -1379,7 +1376,7 @@ let wX = 0;
 let wY = 0;
 let wRun: Run | undefined;
 const whereAt = (tr: Track, t: number): void => {
-	const kept = frameSpots?.get(tr)?.get(-1 - t);
+	const kept = frameFrom >= 0 ? frameTableOf(tr)?.get(-1 - t) : undefined;
 	if (kept) {
 		wX = kept.x;
 		wY = kept.y;
@@ -1538,34 +1535,49 @@ class SpotTable {
 }
 const hashF64 = new Float64Array(1);
 const hashI32 = new Int32Array(hashF64.buffer);
-let frameSpots: WeakMap<Track, SpotTable> | undefined;
-// (The tables a frame took, emptied as it ends and kept for the frames
-// after: a table a man a frame, new each time, was a good part of all a
-// part's staging made. Only so many, and none grown big, kept.)
+// (The tables a frame took, a man each, emptied as it ends and kept for the
+// frames after: a table a man a frame, new each time, was a good part of all
+// a part's staging made. Only so many, and none grown big, kept. The frame
+// going on has them from `frameFrom` on - none going on, -1 - and a man's is
+// found by looking through them, only the men on the floor: a map of them
+// made for every frame, and for every stretch his turning is worked out
+// through, was one more thing made each time.)
 const frameTables: SpotTable[] = [];
+const frameMen: Track[] = [];
+let frameFrom = -1;
+const frameTableOf = (tr: Track): SpotTable | undefined => {
+	for (let i = frameFrom; i < frameMen.length; i++) {
+		if (frameMen[i] === tr) {
+			return frameTables[i];
+		}
+	}
+	return undefined;
+};
 const spareTables: SpotTable[] = [];
 const SPARE_TABLES = 64;
-const tableFor = (): SpotTable => {
+const tableFor = (tr: Track): SpotTable => {
 	const t = spareTables.pop() ?? new SpotTable();
 	frameTables.push(t);
+	frameMen.push(tr);
 	return t;
 };
 const framesTablesEnd = (mark: number): void => {
 	while (frameTables.length > mark) {
 		const t = frameTables.pop()!;
+		frameMen.pop();
 		if (spareTables.length < SPARE_TABLES && t.cleared()) {
 			spareTables.push(t);
 		}
 	}
 };
 export const inOneFrame = <T>(f: () => T): T => {
-	const was = frameSpots;
+	const was = frameFrom;
 	const mark = frameTables.length;
-	frameSpots = new WeakMap();
+	frameFrom = mark;
 	try {
 		return f();
 	} finally {
-		frameSpots = was;
+		frameFrom = was;
 		framesTablesEnd(mark);
 	}
 };
@@ -1985,6 +1997,42 @@ const stepped = (byMove: Map<Move, Stepping>, run: Run): boolean => {
 // (Whether run k's strides go on from the run before's.)
 const goesOnFrom = (tr: Track, k: number, run: Run): boolean =>
 	run.v0 > 0 || runT0(tr, k) - runT1(tr, k - 1) <= STRIDE_ON_MS;
+// (The run as a stretch to stride through - see stepping.ts: how far along
+// he is at t, on past the end at the pace he ends on, and how fast.)
+class RunStretch implements Stretch {
+	readonly s0: number;
+	readonly s1: number;
+	readonly beat: Stretch["beat"];
+	private readonly run: Run;
+	private readonly L: number;
+	constructor(run: Run, L: number, beat: Stretch["beat"]) {
+		this.s0 = run.s0;
+		this.s1 = run.s1;
+		this.beat = beat;
+		this.run = run;
+		this.L = L;
+	}
+	along(t: number): number {
+		const { run } = this;
+		return t <= run.s1
+			? alongRun(run, t)
+			: this.L + (run.v1 * (t - run.s1)) / 1000;
+	}
+	pace(t: number): number {
+		return paceOn(this.run, t);
+	}
+}
+// (Run j's strides worked out as if just cut to.)
+const stepAfresh = (tl: CourtTimeline, tr: Track, j: number) =>
+	fromCut(() => steppingOf(tl, tr, j, runOf(tr, j)));
+// (A leg carried on from another gait's, S0 feet a stride, to one S feet a
+// stride - its foot, up, going on over from the stride it has now, from
+// where it is through its swing on these steps, which may count it
+// differently, turned round from running into a backpedal, say.)
+const carriedOn = (leg: StepLeg, S0: number, S: number, most: number) => {
+	const len = Math.min(most, Math.max(LEN_MIN, (leg.len * S0) / S));
+	return leg.up === undefined ? { len } : { len, up: len, from: -1 };
+};
 const steppingOf = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2021,7 +2069,7 @@ const steppingOf = (
 			!stepped(byMove, runOf(tr, j - 1))
 		) {
 			if (run.mv.t0 - runT0(tr, j - 1) > STEP_BACK_MS) {
-				fromCut(() => steppingOf(tl, tr, j, runOf(tr, j)));
+				stepAfresh(tl, tr, j);
 				break;
 			}
 			j--;
@@ -2035,15 +2083,7 @@ const steppingOf = (
 	const L0 = runLen(run);
 	const own = tl.gaits?.get(tr.pid);
 	const beat = own ? ownBeat(own, anim) : undefined;
-	const stretch: Stretch = {
-		s0: run.s0,
-		s1: run.s1,
-		// How far along he is at t - on past the end at the pace he ends on.
-		along: (t: number) =>
-			t <= run.s1 ? alongRun(run, t) : L0 + (run.v1 * (t - run.s1)) / 1000,
-		pace: (t: number) => paceOn(run, t),
-		...(beat ? { beat } : {}),
-	};
+	const stretch = new RunStretch(run, L0, beat);
 	const most = beat ? lenMost(anim) : 1;
 	let { ph, R, L } = freshStart(anim, stretch);
 	const first = legPhases(anim, ph);
@@ -2069,17 +2109,9 @@ const steppingOf = (
 		const took = stepsOf(tl, tr, before);
 		ph = was.ph[m]! + runLen(before) * (1 / S0 - 1 / strideOf(took));
 		if (first && legPhases(took, 0)) {
-			const as = (len: number) =>
-				Math.min(most, Math.max(LEN_MIN, (len * strideOf(took)) / S));
-			// (A foot up goes on over from the stride it has now, from where
-			// it is through its swing on these steps - which may count it
-			// differently, turned round from running into a backpedal, say.)
-			const carry = (leg: StepLeg): StepLeg => ({
-				len: as(leg.len),
-				...(leg.up === undefined ? {} : { up: as(leg.len), from: -1 }),
-			});
-			R = carry(was.legR);
-			L = carry(was.legL);
+			const S1 = strideOf(took);
+			R = carriedOn(was.legR, S1, S, most);
+			L = carriedOn(was.legL, S1, S, most);
 		} else if (anim === "shuffle" && took === "shuffle") {
 			R = { len: was.legR.len };
 			L = { ...R };
@@ -3663,10 +3695,10 @@ const yawFrom = (
 	}
 	// (In the frame being worked out, if there is one - or one of its own:
 	// nothing made for it.)
-	const fresh = frameSpots === undefined;
+	const fresh = frameFrom < 0;
 	const mark = frameTables.length;
 	if (fresh) {
-		frameSpots = new WeakMap();
+		frameFrom = mark;
 	}
 	try {
 		for (; k <= g; k += TURN_STEP) {
@@ -3696,7 +3728,7 @@ const yawFrom = (
 		return yaw;
 	} finally {
 		if (fresh) {
-			frameSpots = undefined;
+			frameFrom = -1;
 			framesTablesEnd(mark);
 		}
 	}
@@ -5519,6 +5551,9 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	}
 	return got;
 };
+// (Up on his feet, or on his dribble; down in his stance, or up.)
+const kin = (x: AnimName) => (UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0);
+const stance = (x: AnimName) => (LOW_PACE.has(x) ? 1 : UP_PACE.has(x) ? 2 : 0);
 // (Worked out the first time it is asked of a run - see keptPace -, apart:
 // what it works it out with made only then, not each time it is asked.)
 const heldPaceOf = (
@@ -5546,8 +5581,6 @@ const heldPaceOf = (
 	// between runs at one other such pace either side - a walk for 50 ms
 	// at the slow end of a jog - is that pace: not a walk's legs for
 	// three frames.)
-	const kin = (x: AnimName) =>
-		UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0;
 	if (kin(got) > 0 && runMoveOr(tr, k) === run.mv) {
 		let a = k;
 		let b = k;
@@ -5569,10 +5602,12 @@ const heldPaceOf = (
 			got = raw(a - 1);
 		}
 	}
+	const sk = stance(got);
+	if (!(sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv)) {
+		return got;
+	}
 	// (Down in his stance, or up on his feet: the runs either side of j
 	// the same, joined end to end.)
-	const stance = (x: AnimName) =>
-		LOW_PACE.has(x) ? 1 : UP_PACE.has(x) ? 2 : 0;
 	const stretchOf = (j: number): [number, number] => {
 		const s = stance(raw(j));
 		let a = j;
@@ -5587,46 +5622,43 @@ const heldPaceOf = (
 	};
 	const held = (a: number, b: number) =>
 		runT1(tr, b) - runT0(tr, a) >= STANCE_LEAST;
-	const sk = stance(got);
-	if (sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv) {
-		const [a, b] = stretchOf(k);
-		const other = 3 - sk;
-		if (
-			!held(a, b) &&
-			a > 0 &&
-			b + 1 < runCount(tr) &&
-			joined(a - 1) &&
-			joined(b) &&
-			stance(raw(a - 1)) === other &&
-			stance(raw(b + 1)) === other
-		) {
-			const before = stretchOf(a - 1);
-			const after = stretchOf(b + 1);
-			const by = held(...before)
-				? a - 1
-				: held(...after)
-					? b + 1
-					: other === 2
-						? a - 1
-						: -1;
-			if (by >= 0) {
-				// (His pace on this run, and the quickest of the stretch: none
-				// of it past what a slide can go, to stay down through it.)
-				const quick = (j: number) => {
-					const r = j === k ? run : runOf(tr, j);
-					const sh = shapeOf(r);
-					return Math.max(sh.vc, r.v0, r.v1, groundSpeed(tr, r));
-				};
-				if (other === 2) {
-					got = ownGaitFor(quick(k), own, "walk");
-				} else {
-					let most = 0;
-					for (let j = a; j <= b; j++) {
-						most = Math.max(most, quick(j));
-					}
-					if (most <= SLIDE_FTPS + GAIT_BAND) {
-						got = raw(by);
-					}
+	const [a, b] = stretchOf(k);
+	const other = 3 - sk;
+	if (
+		!held(a, b) &&
+		a > 0 &&
+		b + 1 < runCount(tr) &&
+		joined(a - 1) &&
+		joined(b) &&
+		stance(raw(a - 1)) === other &&
+		stance(raw(b + 1)) === other
+	) {
+		const before = stretchOf(a - 1);
+		const after = stretchOf(b + 1);
+		const by = held(...before)
+			? a - 1
+			: held(...after)
+				? b + 1
+				: other === 2
+					? a - 1
+					: -1;
+		if (by >= 0) {
+			// (His pace on this run, and the quickest of the stretch: none
+			// of it past what a slide can go, to stay down through it.)
+			const quick = (j: number) => {
+				const r = j === k ? run : runOf(tr, j);
+				const sh = shapeOf(r);
+				return Math.max(sh.vc, r.v0, r.v1, groundSpeed(tr, r));
+			};
+			if (other === 2) {
+				got = ownGaitFor(quick(k), own, "walk");
+			} else {
+				let most = 0;
+				for (let j = a; j <= b; j++) {
+					most = Math.max(most, quick(j));
+				}
+				if (most <= SLIDE_FTPS + GAIT_BAND) {
+					got = raw(by);
 				}
 			}
 		}

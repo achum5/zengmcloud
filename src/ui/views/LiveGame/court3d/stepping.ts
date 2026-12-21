@@ -148,17 +148,18 @@ export const freshStart = (
 	const pacing = new Pacing(anim, st);
 	const beat = pacing.beat;
 	const first = legPhases(anim, ph);
-	const firstMs =
-		first && beat > 0
-			? (Math.max(
-					0,
-					...[first.r, first.l]
-						.filter((phi) => phi < first.duty)
-						.map((phi) => (first.back ? phi : first.duty - phi)),
-				) *
-					1000) /
-				beat
-			: 0;
+	// (How long the foot down the longest of the two is down yet.)
+	let down = 0;
+	if (first) {
+		const { r, l, duty, back } = first;
+		if (r < duty) {
+			down = Math.max(down, back ? r : duty - r);
+		}
+		if (l < duty) {
+			down = Math.max(down, back ? l : duty - l);
+		}
+	}
+	const firstMs = first && beat > 0 ? (down * 1000) / beat : 0;
 	const R: StepLeg = {
 		len: first ? pacing.lenFor(pacing.over(st.s0, firstMs)) : 1,
 		from: -1,
@@ -189,12 +190,15 @@ export const stepThrough = (
 	const out: Stepping = {
 		s0: st.s0,
 		s1: st.s1,
-		ph: [ph],
-		r: [R.len],
-		l: [L.len],
+		ph: new Array<number>(n + 1),
+		r: new Array<number>(n + 1),
+		l: new Array<number>(n + 1),
 		legR: R,
 		legL: L,
 	};
+	out.ph[0] = ph;
+	out.r[0] = R.len;
+	out.l[0] = L.len;
 	// (Each leg as it goes, in numbers: its stride, the one it is over
 	// from and how far through - made a leg again only at the end, if it
 	// changed; a leg made for each step was a good part of all a part's
@@ -334,9 +338,9 @@ export const stepThrough = (
 			lFrom = sFrom;
 			lSame = lSame && sSame;
 		}
-		out.ph.push(ph);
-		out.r.push(rLen);
-		out.l.push(lLen);
+		out.ph[i] = ph;
+		out.r[i] = rLen;
+		out.l[i] = lLen;
 	}
 	out.legR = rSame ? R : legOf(rLen, rUp, rFrom);
 	out.legL = lSame ? L : legOf(lLen, lUp, lFrom);

@@ -6048,14 +6048,17 @@ class Director {
 		// on the rim are where it is, out in front of it - `held` as much as
 		// they are on it (both, or only his own with `one`), the rest of the
 		// way to where his move has them (see evaluate's onRim).
-		const onIt = [left ? 1 : -1, left ? -1 : 1].map(
-			(side, i) => (one: boolean) => {
-				const o = flat({ f: 0, s: one ? 0 : side * 0.42 });
-				return i === 1 && one
-					? undefined
-					: { x: rimAt.x + o.x, y: rimAt.y + o.y, z: rimAt.z };
-			},
-		);
+		// (His own hand's place on it and the other's; with `one`, his own's
+		// in the middle and the other not on it.)
+		const gripAt = (s: number): Pt3 => {
+			const o = flat({ f: 0, s });
+			return { x: rimAt.x + o.x, y: rimAt.y + o.y, z: rimAt.z };
+		};
+		const onBoth = [
+			gripAt((left ? 1 : -1) * 0.42),
+			gripAt((left ? -1 : 1) * 0.42),
+		];
+		const onOne = [gripAt(0), undefined];
 		const glassRoom = (
 			p: number,
 			z: number,
@@ -6064,54 +6067,61 @@ class Director {
 			from: Pt,
 			ball: number,
 		): number => {
+			// (Worked out in numbers, nothing made: asked thousands of times a
+			// dunk, for every way it is tried.)
 			let most = Number.POSITIVE_INFINITY;
+			const onRim = one ? onOne : onBoth;
 			for (const b of high[step(p)]!) {
-				const R = b.arm === undefined ? undefined : onIt[b.arm - 1]!(one);
+				const R = b.arm === undefined ? undefined : onRim[b.arm - 1];
 				// (On the ball as much as he has it still, the rest of the way
 				// where his move has it or on the rim - see evaluate's gripped.)
 				const h = b.held ? ball : 0;
 				const w = R ? (1 - h) * held : 0;
 				const k = w < 1 ? 1 / (1 - w) : 0;
-				const mix = (a: number, c: number) =>
-					((1 - h) * (R ? 1 - held : 1) * a + h * c) * k;
-				const o = b.held
-					? {
-							x: mix(b.x, b.held.x),
-							y: mix(b.y, b.held.y),
-							u: mix(b.u, b.held.u),
-							r: b.r,
-							arm: b.arm,
-						}
-					: b;
-				const hi = (1 - w) * (z + o.u) + w * (R?.z ?? 0);
-				if (hi + o.r <= BOARD_LOW) {
+				let bx = b.x;
+				let by = b.y;
+				let bu = b.u;
+				if (b.held) {
+					const own = (1 - h) * (R ? 1 - held : 1);
+					bx = (own * bx + h * b.held.x) * k;
+					by = (own * by + h * b.held.y) * k;
+					bu = (own * bu + h * b.held.u) * k;
+				}
+				const hi = (1 - w) * (z + bu) + w * (R?.z ?? 0);
+				if (hi + b.r <= BOARD_LOW) {
 					continue;
 				}
 				// (How far past its face it is, and off the middle of it, as
 				// he goes on `s` along `way`: in it while both are too far.)
 				const deep =
-					((1 - w) * (from.x + o.x) + w * (R?.x ?? 0) - gx) * bd + o.r;
-				const off = (1 - w) * (from.y + o.y) + w * (R?.y ?? 0) - COURT_H / 2;
-				const wide = BOARD_HALF + o.r;
+					((1 - w) * (from.x + bx) + w * (R?.x ?? 0) - gx) * bd + b.r;
+				const off = (1 - w) * (from.y + by) + w * (R?.y ?? 0) - COURT_H / 2;
+				const wide = BOARD_HALF + b.r;
 				const dx = (1 - w) * toward;
 				const dy = (1 - w) * way.y;
-				const [d0, d1] =
-					Math.abs(dx) <= 1e-9
-						? deep > 0
-							? [-Infinity, Infinity]
-							: [Infinity, -Infinity]
-						: dx > 0
-							? [-deep / dx, Infinity]
-							: [-Infinity, -deep / dx];
-				const [y0, y1] =
-					Math.abs(dy) <= 1e-9
-						? Math.abs(off) < wide
-							? [-Infinity, Infinity]
-							: [Infinity, -Infinity]
-						: [
-								Math.min((-wide - off) / dy, (wide - off) / dy),
-								Math.max((-wide - off) / dy, (wide - off) / dy),
-							];
+				let d0 = -Infinity;
+				let d1 = Infinity;
+				if (Math.abs(dx) <= 1e-9) {
+					if (!(deep > 0)) {
+						d0 = Infinity;
+						d1 = -Infinity;
+					}
+				} else if (dx > 0) {
+					d0 = -deep / dx;
+				} else {
+					d1 = -deep / dx;
+				}
+				let y0 = -Infinity;
+				let y1 = Infinity;
+				if (Math.abs(dy) > 1e-9) {
+					const ya = (-wide - off) / dy;
+					const yb = (wide - off) / dy;
+					y0 = Math.min(ya, yb);
+					y1 = Math.max(ya, yb);
+				} else if (!(Math.abs(off) < wide)) {
+					y0 = Infinity;
+					y1 = -Infinity;
+				}
 				const lo = Math.max(0, d0, y0);
 				if (lo >= Math.min(d1, y1)) {
 					continue;

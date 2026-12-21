@@ -297,10 +297,20 @@ export const castPlay = (
 	if (five.length !== 5) {
 		return undefined;
 	}
-	if (extra) {
-		const best = bestCast(play, five, pinned, extra);
-		return best && { roles: rolesOf(best.perm, five), cost: best.cost };
+	for (let k = 0; k < 5; k++) {
+		pinAt[k] = pinned.get(five[k]!.pid) ?? NO_PIN;
 	}
+	const perm = extra ? bestCast(play, five, extra) : castPinned(play, five);
+	return perm < 0 ? undefined : { roles: rolesOf(perm, five), cost: castCost };
+};
+// (Where each of the five is pinned - NO_PIN, not - for the cast being
+// worked out, and what it came to cost: read there and then, never kept.)
+const NO_PIN = 5;
+const pinAt = [NO_PIN, NO_PIN, NO_PIN, NO_PIN, NO_PIN];
+let castCost = 0;
+// The five cast the cheapest way with them pinned as `pinAt` says: which of
+// PERMS (-1, none will do), its cost in castCost.
+const castPinned = (play: Play, five: Cast[]): number => {
 	// The same five, pinned the same way, cast the same: kept (a line is
 	// staged some ten ways before one is kept - see Director.onTime - and a
 	// lineup is on for many trips: a cast worked out a hundred thousand
@@ -312,7 +322,7 @@ export const castPlay = (
 	for (let k = 0; k < 5; k++) {
 		const p = five[k]!;
 		key = Math.imul(key ^ (p.pid | 0), 16777619);
-		key = Math.imul(key ^ (pinned.get(p.pid) ?? NO_PIN), 16777619);
+		key = Math.imul(key ^ pinAt[k]!, 16777619);
 	}
 	let kept = casts.get(play);
 	if (!kept) {
@@ -322,15 +332,13 @@ export const castPlay = (
 	const rows = kept.get(key);
 	if (rows) {
 		for (let at = 0; at < rows.length; at += ROW) {
-			if (sameRated(rows, at, five) && samePinned(rows, at, five, pinned)) {
-				const perm = rows[at + 25]!;
-				return perm < 0
-					? undefined
-					: { roles: rolesOf(perm, five), cost: rows[at + 26]! };
+			if (sameRated(rows, at, five) && samePinned(rows, at)) {
+				castCost = rows[at + 26]!;
+				return rows[at + 25]!;
 			}
 		}
 	}
-	const best = bestCast(play, five, pinned);
+	const best = bestCast(play, five);
 	if (castsKept >= CASTS_KEPT) {
 		casts = new WeakMap();
 		castsKept = 0;
@@ -345,12 +353,12 @@ export const castPlay = (
 	for (const p of five) {
 		row.push(p.pid, p.rank, p.make, p.shoot);
 	}
-	for (const p of five) {
-		row.push(pinned.get(p.pid) ?? NO_PIN);
+	for (let k = 0; k < 5; k++) {
+		row.push(pinAt[k]);
 	}
-	row.push(best ? best.perm : -1, best ? best.cost : 0);
+	row.push(best, castCost);
 	castsKept += 1;
-	return best && { roles: rolesOf(best.perm, five), cost: best.cost };
+	return best;
 };
 // (Who each of the five is and how he is rated, as kept at `at`: the same
 // to the bit.)
@@ -373,16 +381,10 @@ const sameRated = (
 	}
 	return true;
 };
-// (And each pinned where it was kept pinned - NO_PIN, not.)
-const NO_PIN = 5;
-const samePinned = (
-	rows: (number | undefined)[],
-	at: number,
-	five: Cast[],
-	pinned: Map<number, Role>,
-): boolean => {
+// (And each pinned where it was kept pinned.)
+const samePinned = (rows: (number | undefined)[], at: number): boolean => {
 	for (let k = 0; k < 5; k++) {
-		if (rows[at + 20 + k] !== (pinned.get(five[k]!.pid) ?? NO_PIN)) {
+		if (rows[at + 20 + k] !== pinAt[k]) {
 			return false;
 		}
 	}
@@ -399,46 +401,45 @@ let castsKept = 0;
 // The pid in each role, cast the way PERMS[perm] puts the five.
 const rolesOf = (perm: number, five: Cast[]): number[] => {
 	const ways = PERMS[perm]!;
-	const roles: number[] = [];
+	const roles = [0, 0, 0, 0, 0];
 	for (let k = 0; k < 5; k++) {
 		roles[ways[k]!] = five[k]!.pid;
 	}
 	return roles;
 };
+const costs: number[] = [];
 const bestCast = (
 	play: Play,
 	five: Cast[],
-	pinned: Map<number, Role>,
 	extra?: (pid: number, r: Role) => number,
-): { perm: number; cost: number } | undefined => {
+): number => {
 	// What each man costs in each role, and the role he is pinned to: worked
 	// out once, not once for every way of casting them.
 	const need = needsOf(play);
-	const costs: number[] = [];
-	const pins: (Role | undefined)[] = [];
 	for (let k = 0; k < 5; k++) {
 		const p = five[k]!;
-		pins.push(pinned.get(p.pid));
 		for (const r of ROLES) {
-			costs.push(roleCost(need[r]!, r, p) + (extra?.(p.pid, r) ?? 0));
+			costs[k * 5 + r] = roleCost(need[r]!, r, p) + (extra?.(p.pid, r) ?? 0);
 		}
 	}
-	let best: { perm: number; cost: number } | undefined;
+	let best = -1;
+	castCost = 0;
 	for (let i = 0; i < PERMS.length; i++) {
 		const perm = PERMS[i]!;
 		let cost = 0;
 		let ok = true;
 		for (let k = 0; k < 5; k++) {
 			const r = perm[k]!;
-			const pin = pins[k];
-			if (pin !== undefined && pin !== r) {
+			const pin = pinAt[k]!;
+			if (pin !== NO_PIN && pin !== r) {
 				ok = false;
 				break;
 			}
 			cost += costs[k * 5 + r]!;
 		}
-		if (ok && (!best || cost < best.cost)) {
-			best = { perm: i, cost };
+		if (ok && (best < 0 || cost < castCost)) {
+			best = i;
+			castCost = cost;
 		}
 	}
 	return best;
@@ -468,24 +469,43 @@ const choose = <X>(
 		mirror?: 1 | -1;
 	}[],
 ): Called<X> | undefined => {
-	const total = cands.reduce((s, c) => s + c.w, 0);
-	if (!(total > 0)) {
+	const c = drawn(rng, cands);
+	if (!c) {
 		return undefined;
-	}
-	let r = rng() * total;
-	let c = cands.at(-1)!;
-	for (const x of cands) {
-		r -= x.w;
-		if (r <= 0) {
-			c = x;
-			break;
-		}
 	}
 	const either: 1 | -1 = rng() < 0.5 ? 1 : -1;
 	const { mirror, ...rest } = c;
 	return mirror === undefined
 		? { ...rest, mirror: either }
 		: { ...rest, mirror, sided: true };
+};
+// One of them, each as likely as it weighs - of those `only` has, if given.
+const drawn = <C extends { w: number }>(
+	rng: () => number,
+	cands: C[],
+	only?: (c: C) => boolean,
+): C | undefined => {
+	let total = 0;
+	let last: C | undefined;
+	for (const c of cands) {
+		if (!only || only(c)) {
+			total += c.w;
+			last = c;
+		}
+	}
+	if (!(total > 0)) {
+		return undefined;
+	}
+	let r = rng() * total;
+	for (const c of cands) {
+		if (!only || only(c)) {
+			r -= c.w;
+			if (r <= 0) {
+				return c;
+			}
+		}
+	}
+	return last;
 };
 
 // A shot whose spot is known already (see ShotCall.spot): the sets whose
@@ -548,29 +568,43 @@ const creatorTilt = (type: string, make: number | undefined): number => {
 	}
 };
 
-// (Who callShot has pinned where, for the one castPlay it is asking: read
-// there and then, never kept.)
-const pinsNow = new Map<number, Role>();
+// (The ways of pinning the shooter, the passer and the man with the ball to a
+// play's roles, for callShot, a number each - see castKey: which play each
+// was last cast for - counted as they are looked at - and how.)
+const castKey = (
+	shooterAs: Role,
+	assistAs: Role | undefined,
+	holder: boolean,
+) =>
+	shooterAs +
+	5 * (assistAs === undefined ? 0 : assistAs + 1) +
+	(holder ? 30 : 0);
+const castFor = new Float64Array(60);
+const castAs = new Int16Array(60);
+const castAt = new Float64Array(60);
+let playsLooked = 0;
+type ShotCand = {
+	play: Play;
+	pick: PlayOption;
+	// (Which of PERMS the five are cast in.)
+	perm: number;
+	w: number;
+	mirror: 1 | -1 | undefined;
+	near: number;
+};
 export const callShot = (
 	rng: () => number,
 	call: ShotCall,
 	plays: Play[] = PLAYS,
 ): Called<PlayOption> | undefined => {
-	const cands: {
-		play: Play;
-		pick: PlayOption;
-		roles: number[];
-		w: number;
-		mirror?: 1 | -1;
-		near: number;
-	}[] = [];
-	let cache: Map<string, ReturnType<typeof castPlay>> | undefined;
+	const { five } = call;
+	const cands: ShotCand[] = [];
 	for (const play of plays) {
 		const catW = call.cats[play.cat] ?? 0;
 		if (catW <= 0) {
 			continue;
 		}
-		cache?.clear();
+		playsLooked += 1;
 		for (const o of play.options) {
 			if (o.zone !== call.zone || (o.rated && call.make === undefined)) {
 				continue;
@@ -588,7 +622,7 @@ export const callShot = (
 			// his, the man with the ball to the play's ball role - the holder
 			// on one of them only if that is the role he already has. Kept as
 			// the roles themselves, and the five cast once for each way of
-			// pinning them (the Map castPlay reads made only then).
+			// pinning them.
 			const assist =
 				call.assist !== undefined && o.assist !== undefined
 					? call.assist
@@ -620,28 +654,32 @@ export const callShot = (
 					holderToo = true;
 				}
 			}
-			let key = `${call.shooter}:${shooterAs}`;
-			if (assist !== undefined) {
-				key += `,${assist}:${assistAs}`;
-			}
-			if (holderToo) {
-				key += `,${call.holder}:${play.ball}`;
-			}
-			cache ??= new Map();
-			let cast = cache.get(key);
-			if (!cache.has(key)) {
-				pinsNow.clear();
-				pinsNow.set(call.shooter, shooterAs);
-				if (assist !== undefined) {
-					pinsNow.set(assist, assistAs!);
+			const key = castKey(
+				shooterAs,
+				assist === undefined ? undefined : assistAs,
+				holderToo,
+			);
+			if (castFor[key] !== playsLooked) {
+				castFor[key] = playsLooked;
+				castAs[key] = -1;
+				if (five.length === 5) {
+					for (let k = 0; k < 5; k++) {
+						const { pid } = five[k]!;
+						pinAt[k] =
+							holderToo && pid === call.holder
+								? play.ball
+								: assist !== undefined && pid === assist
+									? assistAs!
+									: pid === call.shooter
+										? shooterAs
+										: NO_PIN;
+					}
+					castAs[key] = castPinned(play, five);
+					castAt[key] = castCost;
 				}
-				if (holderToo) {
-					pinsNow.set(call.holder!, play.ball);
-				}
-				cast = castPlay(play, call.five, pinsNow);
-				cache.set(key, cast);
 			}
-			if (!cast) {
+			const perm = castAs[key]!;
+			if (perm < 0) {
 				continue;
 			}
 			let near = 1;
@@ -654,16 +692,12 @@ export const callShot = (
 					mirror = d1 < d2 ? 1 : -1;
 				}
 			}
-			const w = catW * play.use * o.weight * fitWeight(cast.cost) * near;
-			cands.push(
-				mirror === undefined
-					? { play, pick: o, roles: cast.roles, w, near }
-					: { play, pick: o, roles: cast.roles, w, mirror, near },
-			);
+			const w = catW * play.use * o.weight * fitWeight(castAt[key]!) * near;
+			cands.push({ play, pick: o, perm, w, mirror, near });
 		}
 	}
 	if (call.cats.break !== undefined || cands.length === 0) {
-		return choose(rng, cands);
+		return shotCalled(rng, cands, five);
 	}
 	// How it was scored first - a pick-and-roll, a cut, a post-up, a catch
 	// on the perimeter - at the rate the league scores that way from there
@@ -676,35 +710,57 @@ export const callShot = (
 			: call.unassisted
 				? false
 				: undefined;
-	const rank = call.five.find((c) => c.pid === call.shooter)?.rank ?? 4;
-	const types = [...new Set(cands.map((c) => c.pick.playType))];
-	const type = choose(
-		rng,
-		types.map((k) => ({
-			play: cands[0]!.play,
-			pick: k,
-			roles: [],
-			w:
-				(k === "Transition" && call.cats.early === undefined) || k === "Putback"
-					? 0
-					: playTypeOdds(k, call.zone, assisted, rank) *
-						(k === "Isolation" ? (call.iso ?? 1) : 1) *
-						creatorTilt(k, call.make) *
-						// (A way of scoring it with no set's shot near the spot, a
-						// poor one.)
-						(call.spot
-							? Math.max(
-									...cands
-										.filter((c) => c.pick.playType === k)
-										.map((c) => c.near),
-								)
-							: 1),
-		})),
-	)?.pick;
-	return choose(
-		rng,
-		type === undefined ? cands : cands.filter((c) => c.pick.playType === type),
-	);
+	const rank = five.find((c) => c.pid === call.shooter)?.rank ?? 4;
+	// (Each way of scoring there is among them, and how near the spot the
+	// nearest set that scores it that way.)
+	const types: { pick: string; near: number; w: number }[] = [];
+	for (const c of cands) {
+		const k = c.pick.playType;
+		const had = types.find((x) => x.pick === k);
+		if (had) {
+			had.near = Math.max(had.near, c.near);
+		} else {
+			types.push({ pick: k, near: c.near, w: 0 });
+		}
+	}
+	for (const x of types) {
+		const k = x.pick;
+		x.w =
+			(k === "Transition" && call.cats.early === undefined) || k === "Putback"
+				? 0
+				: playTypeOdds(k, call.zone, assisted, rank) *
+					(k === "Isolation" ? (call.iso ?? 1) : 1) *
+					creatorTilt(k, call.make) *
+					// (A way of scoring it with no set's shot near the spot, a
+					// poor one.)
+					(call.spot ? x.near : 1);
+	}
+	const type = drawn(rng, types)?.pick;
+	if (type === undefined) {
+		return shotCalled(rng, cands, five);
+	}
+	// (Either way up, drawn for a way of scoring as for a set - for nothing,
+	// but the draws after it come out as they always have.)
+	rng();
+	return shotCalled(rng, cands, five, (c) => c.pick.playType === type);
+};
+// The set one of them calls, the five cast in it (see choose).
+const shotCalled = (
+	rng: () => number,
+	cands: ShotCand[],
+	five: Cast[],
+	only?: (c: ShotCand) => boolean,
+): Called<PlayOption> | undefined => {
+	const c = drawn(rng, cands, only);
+	if (!c) {
+		return undefined;
+	}
+	const either: 1 | -1 = rng() < 0.5 ? 1 : -1;
+	const { play, pick, mirror } = c;
+	const roles = rolesOf(c.perm, five);
+	return mirror === undefined
+		? { play, pick, roles, mirror: either }
+		: { play, pick, roles, mirror, sided: true };
 };
 
 export type TurnoverCall = {

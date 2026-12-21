@@ -3616,6 +3616,16 @@ export const spliceFloor = (
 	}
 	{
 		const all = [...chasers.entries()];
+		// (Where each is drawn, a step: written over the next.)
+		const drawn = all.map(([pid, c]) => ({
+			pid,
+			c,
+			x: 0,
+			y: 0,
+			dx: 0,
+			dy: 0,
+			w: 0,
+		}));
 		const last = Math.max(...all.map(([, c]) => c.end));
 		const dt = STEP / 1000;
 		const kp = CHASE_W * CHASE_W;
@@ -3887,25 +3897,22 @@ export const spliceFloor = (
 			// - a man still going after his spot moved off one in his way; two
 			// both going after theirs, half each. One on his already, or the
 			// shooter still up, holds his ground.)
-			const drawn = all.map(([pid, c]) => {
+			for (const P of drawn) {
+				const { pid, c } = P;
 				const r = c.done ? c.spotAt(t) : c.p;
 				offTo(c.tr, t);
 				const d = c.spotAt(t);
-				return {
-					pid,
-					c,
-					x: r.x + offX,
-					y: r.y + offY,
-					dx: d.x + offX,
-					dy: d.y + offY,
-					w:
-						c.done ||
-						(pid === win.shooter && t < R + CHASE_UP) ||
-						(pid === board?.r && t <= c.glass)
-							? 0
-							: 1,
-				};
-			});
+				P.x = r.x + offX;
+				P.y = r.y + offY;
+				P.dx = d.x + offX;
+				P.dy = d.y + offY;
+				P.w =
+					c.done ||
+					(pid === win.shooter && t < R + CHASE_UP) ||
+					(pid === board?.r && t <= c.glass)
+						? 0
+						: 1;
+			}
 			for (let i = 0; i < drawn.length; i++) {
 				for (let j = i + 1; j < drawn.length; j++) {
 					const P = drawn[i]!;

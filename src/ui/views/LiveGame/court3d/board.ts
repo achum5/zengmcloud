@@ -39,6 +39,7 @@ import {
 	type ShotKind,
 	type ShotPlay,
 	type ShotWant,
+	picked,
 	shotTries,
 	touchHeard,
 	turnsOf,
@@ -424,6 +425,9 @@ export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
 		if (tip && (!best || tip.score < best.score)) {
 			best = tip;
 		}
+	}
+	if (best) {
+		picked(side, best.found);
 	}
 	return best;
 };

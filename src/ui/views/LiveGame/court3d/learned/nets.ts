@@ -681,15 +681,34 @@ const res = (x: Float32Array, m: Mat): Float32Array => {
 	return y;
 };
 
-const cat = (...xs: ArrayLike<number>[]): Float32Array => {
-	const out = new Float32Array(xs.reduce((s, x) => s + x.length, 0));
-	let o = 0;
-	for (const x of xs) {
-		out.set(x, o);
-		o += x.length;
+// (Rows used there and then - what goes into a layer, put together; a score
+// read off one - written over the next time one so long is wanted.)
+const rowRoom = new Map<number, Float32Array>();
+const rowFor = (n: number): Float32Array => {
+	let a = rowRoom.get(n);
+	if (!a) {
+		a = new Float32Array(n);
+		rowRoom.set(n, a);
+	}
+	return a;
+};
+// (Read before another is put together: into lin, each time.)
+const cat = (
+	a: ArrayLike<number>,
+	b: ArrayLike<number>,
+	c?: ArrayLike<number>,
+): Float32Array => {
+	const out = rowFor(a.length + b.length + (c?.length ?? 0));
+	out.set(a);
+	out.set(b, a.length);
+	if (c) {
+		out.set(c, a.length + b.length);
 	}
 	return out;
 };
+// (A layer of one score, that score.)
+const scoreOf = (x: ArrayLike<number>, m: Mat): number =>
+	lin(x, m, false, rowFor(m.nout))[0]!;
 
 // The mover: his own features `me`, and the other nine (`ent`, nine rows of
 // `ne`; `same` 1 for a teammate) -> a score for each of the moves.
@@ -871,11 +890,11 @@ export const plannerApply = (
 	for (let k = 0; k < 4; k++) {
 		let m = lin(cat(per.subarray(k * F, (k + 1) * F), c), P.m1, true);
 		m = res(m, P.m2);
-		pick[k] = lin(m, P.pick, false)[0]!;
+		pick[k] = scoreOf(m, P.pick);
 		dt.push(lin(m, P.dt, false));
 		ms.push(m);
 	}
-	pick[4] = lin(c, P.none, false)[0]!;
+	pick[4] = scoreOf(c, P.none);
 	return { pick, dt, m: ms };
 };
 
@@ -939,9 +958,9 @@ export const actionsApply = (
 		}
 	}
 	const logit = new Float64Array(28);
-	logit[0] = lin(c, P.none, false)[0]!;
+	logit[0] = scoreOf(c, P.none);
 	for (let o = 0; o < 27; o++) {
-		logit[o + 1] = lin(E[o]!, P.score, false)[0]!;
+		logit[o + 1] = scoreOf(E[o]!, P.score);
 	}
 	return { logit, E };
 };

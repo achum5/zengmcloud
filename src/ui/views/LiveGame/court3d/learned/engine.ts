@@ -597,6 +597,7 @@ const PERMS: number[][] = (() => {
 	return out;
 })();
 
+const matchC = new Float64Array(25);
 class Match {
 	o: number[];
 	d: number[];
@@ -607,19 +608,24 @@ class Match {
 		this.d = off.flatMap((x, i) => (x ? [] : [i]));
 	}
 	step(xy: Float32Array, bx: number, by: number): Int8Array {
-		const C: number[][] = this.d.map((d) =>
-			this.o.map((o) => {
-				const gx = 0.62 * xy[2 * o]! + 0.11 * bx + 0.27 * RIM_X;
-				const gy = 0.62 * xy[2 * o + 1]! + 0.11 * by + 0.27 * RIM_Y;
-				return Math.hypot(xy[2 * d]! - gx, xy[2 * d + 1]! - gy);
-			}),
-		);
+		// (How far each of theirs is off each of his spots, five a row.)
+		const C = matchC;
+		const { o: O, d: D } = this;
+		for (let k = 0; k < 5; k++) {
+			const o = O[k]!;
+			const gx = 0.62 * xy[2 * o]! + 0.11 * bx + 0.27 * RIM_X;
+			const gy = 0.62 * xy[2 * o + 1]! + 0.11 * by + 0.27 * RIM_Y;
+			for (let j = 0; j < 5; j++) {
+				const d = D[j]!;
+				C[5 * j + k] = Math.hypot(xy[2 * d]! - gx, xy[2 * d + 1]! - gy);
+			}
+		}
 		let best = PERMS[0]!;
 		let bc = Infinity;
 		for (const p of PERMS) {
 			let c = 0;
 			for (let k = 0; k < 5; k++) {
-				c += C[k]![p[k]!]!;
+				c += C[5 * k + p[k]!]!;
 			}
 			if (c < bc) {
 				bc = c;
@@ -631,9 +637,12 @@ class Match {
 		} else {
 			let cc = 0;
 			for (let k = 0; k < 5; k++) {
-				cc += C[k]![this.cur[k]!]!;
+				cc += C[5 * k + this.cur[k]!]!;
 			}
-			const same = best.every((x, k) => x === this.cur![k]);
+			let same = true;
+			for (let k = 0; k < 5; k++) {
+				same &&= best[k] === this.cur[k];
+			}
 			if (!same && cc - bc > 3.0) {
 				this.better++;
 				if (this.better >= 5) {
