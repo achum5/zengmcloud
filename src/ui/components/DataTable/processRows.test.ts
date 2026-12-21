@@ -131,28 +131,29 @@ describe("rows exempt from the coarsening", () => {
 		{ key: 6, data: ["Real 8 also", 8, 26] },
 	];
 
-	test("a prospect lands under the players showing his tens digit", () => {
+	// In the decade he'd have shown, and in it by name with everyone else on
+	// that digit (Alex, 12-21), so his place says nothing about anyone's ones
+	// digit.
+	test("a prospect sorts in his decade, by name", () => {
 		assert.deepEqual(names(true, BY_OVR, mixed), [
+			"Prospect 85",
 			"Real 8",
 			"Real 8 also",
-			"Prospect 85",
-			"Real 7",
-			"Prospect 78",
 			"Prospect 71",
+			"Prospect 78",
+			"Real 7",
 		]);
 	});
 
-	// Flipping the arrow reverses the decades and reverses the prospects inside
-	// one, but a prospect stays BELOW the real players on his number - otherwise
-	// he'd jump above them just by clicking the header twice.
-	test("still under them with the arrow flipped", () => {
+	// Flipping the arrow reverses the decades; the names stay A-Z.
+	test("names stay A-Z with the arrow flipped", () => {
 		assert.deepEqual(names(true, [[1, "asc"]], mixed), [
-			"Real 7",
 			"Prospect 71",
 			"Prospect 78",
+			"Real 7",
+			"Prospect 85",
 			"Real 8",
 			"Real 8 also",
-			"Prospect 85",
 		]);
 	});
 
@@ -173,7 +174,7 @@ describe("rows exempt from the coarsening", () => {
 
 	// A retired player reads exact in every list, and not every page flags his
 	// row - so a rating above 10, which no tens digit can be, is read as exact
-	// and goes in under the players showing its decade all the same.
+	// and goes in its decade all the same.
 	test("an exact rating sorts by its decade, flagged or not", () => {
 		const roster: DataTableRow[] = [
 			{ key: 1, data: ["Retired 67", 67, 30] },
@@ -270,7 +271,7 @@ describe("a rating is on its row's scale", () => {
 	});
 
 	// A big man's exact three-point rating beside tens digits: his row's Ovr
-	// says it's exact, so it goes in under the players showing a 0.
+	// says it's exact, so it goes in with the players showing a 0.
 	test("an exact individual rating under 10, among tens digits", () => {
 		const ratingCols: Col[] = [
 			{ key: "Name", title: "Name" },
@@ -326,8 +327,8 @@ describe("a rating is on its row's scale", () => {
 			{ key: 3, data: ["Six", 6, 6] },
 		];
 		assert.deepEqual(sortedBy(draftCols, rowsIn, [[1, "desc"]]), [
-			"Seven",
 			"Exact 72",
+			"Seven",
 			"Six",
 		]);
 	});

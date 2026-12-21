@@ -30,6 +30,29 @@ const rules = (
 	exactTids: number[] = [],
 ): CoarseRules => ({ exceptProspects, level, exactTids });
 
+// A format row as coarsenPlayerForDisplay gets it: with format's "coarseFacts"
+// attr, built here from the row's own tid, draft year and revealedThrough.
+const coarsenShown = <T extends Record<string, any>>(
+	p: T,
+	ratings: readonly string[],
+	coarseRules: CoarseRules,
+	season?: number,
+) =>
+	coarsenPlayerForDisplay(
+		{
+			...p,
+			coarseFacts: {
+				tid: p.tid,
+				draftYear: p.draft?.year,
+				proFrom: undefined,
+				revealed: p.revealedThrough,
+			},
+		},
+		ratings,
+		coarseRules,
+		season,
+	);
+
 describe("coarsenRating", () => {
 	test("shows the tens digit", () => {
 		assert.strictEqual(coarsenRating(56), 5);
@@ -124,7 +147,7 @@ describe("coarsenPlayerForDisplay", () => {
 	const ratings = ["ovr", "pot", "dovr", "pos"];
 
 	test("handles one season's ratings", () => {
-		const out = coarsenPlayerForDisplay(
+		const out = coarsenShown(
 			{ pid: 1, ratings: { ovr: 74, pot: 81, dovr: 4, pos: "SF" } },
 			ratings,
 			rules(false, "both"),
@@ -136,7 +159,7 @@ describe("coarsenPlayerForDisplay", () => {
 	});
 
 	test("handles every season's ratings", () => {
-		const out = coarsenPlayerForDisplay(
+		const out = coarsenShown(
 			{ ratings: [{ ovr: 44 }, { ovr: 63 }] },
 			["ovr"],
 			rules(false, "both"),
@@ -145,7 +168,7 @@ describe("coarsenPlayerForDisplay", () => {
 	});
 
 	test("rounds the draft-day ratings too, keeping the rest of the pick", () => {
-		const out = coarsenPlayerForDisplay(
+		const out = coarsenShown(
 			{
 				ratings: { ovr: 50 },
 				draft: { year: 2011, round: 1, pick: 3, ovr: 47, pot: 72 },
@@ -161,7 +184,7 @@ describe("coarsenPlayerForDisplay", () => {
 
 	test("does not mutate the player it was given", () => {
 		const p = { ratings: { ovr: 74 }, draft: { ovr: 47 } };
-		coarsenPlayerForDisplay(p, ["ovr"], rules(false, "both"));
+		coarsenShown(p, ["ovr"], rules(false, "both"));
 		assert.strictEqual(p.ratings.ovr, 74);
 		assert.strictEqual(p.draft.ovr, 47);
 	});
@@ -231,31 +254,42 @@ describe("coarsenPlayerForDisplay honours the exemption", () => {
 	const drafted = { tid: 3, ratings: { ovr: 74, pot: 81 } };
 
 	test("a prospect comes back untouched", () => {
-		const out = coarsenPlayerForDisplay(
-			prospect,
-			["ovr", "pot"],
-			rules(true, "both"),
-		);
+		const out = coarsenShown(prospect, ["ovr", "pot"], rules(true, "both"));
 		assert.strictEqual(out.ratings.ovr, 74);
 		assert.strictEqual(out.ratings.pot, 81);
 	});
 
 	test("a drafted player is still rounded", () => {
-		const out = coarsenPlayerForDisplay(
-			drafted,
-			["ovr", "pot"],
-			rules(true, "both"),
-		);
+		const out = coarsenShown(drafted, ["ovr", "pot"], rules(true, "both"));
 		assert.strictEqual(out.ratings.ovr, 7);
 	});
 
 	test("without the option, a prospect is rounded like anyone else", () => {
-		const out = coarsenPlayerForDisplay(
-			prospect,
-			["ovr", "pot"],
-			rules(false, "both"),
-		);
+		const out = coarsenShown(prospect, ["ovr", "pot"], rules(false, "both"));
 		assert.strictEqual(out.ratings.ovr, 7);
+	});
+
+	// Alex, 12-21: an undrafted free agent's numbers are still his draft
+	// class's scouting report, the same on a negotiation or a roster as on
+	// his quick look - until his first season after it.
+	test("an undrafted free agent's prospect season stays exact", () => {
+		const udfa = {
+			tid: -1,
+			draft: { year: 2027, ovr: 33, pot: 56 },
+			ratings: { season: 2027, ovr: 33, pot: 56 },
+		};
+		const out = coarsenShown(udfa, ["ovr", "pot"], rules(true, "both"));
+		assert.strictEqual(out.ratings.ovr, 33);
+		assert.strictEqual(out.ratings.pot, 56);
+		assert.strictEqual(out.draft.pot, 56);
+		const next = coarsenShown(
+			{ ...udfa, ratings: { season: 2028, ovr: 38, pot: 55 } },
+			["ovr", "pot"],
+			rules(true, "both"),
+		);
+		assert.strictEqual(next.ratings.ovr, 3);
+		const off = coarsenShown(udfa, ["ovr", "pot"], rules(false, "both"));
+		assert.strictEqual(off.ratings.pot, 5);
 	});
 
 	const retired = () => ({
@@ -268,11 +302,7 @@ describe("coarsenPlayerForDisplay honours the exemption", () => {
 	});
 
 	test("a retired player's whole career comes back untouched", () => {
-		const out = coarsenPlayerForDisplay(
-			retired(),
-			["ovr", "pot"],
-			rules(false, "both"),
-		);
+		const out = coarsenShown(retired(), ["ovr", "pot"], rules(false, "both"));
 		assert.strictEqual(out.ratings[0]!.ovr, 74);
 		assert.strictEqual(out.ratings[1]!.ovr, 68);
 		assert.strictEqual(out.draft.ovr, 47);
@@ -282,7 +312,7 @@ describe("coarsenPlayerForDisplay honours the exemption", () => {
 	// The same in a list - an old team's roster, the Hall of Fame - as on his
 	// own page.
 	test("an active player beside him is still rounded", () => {
-		const out = coarsenPlayerForDisplay(
+		const out = coarsenShown(
 			{ ...retired(), tid: 4 },
 			["ovr", "pot"],
 			rules(false, "both"),
@@ -608,7 +638,7 @@ describe("this device's own team is exempt", () => {
 
 	test("his player, all of him", () => {
 		assert.strictEqual(exemptFromCoarseRatings(4, own), true);
-		const out = coarsenPlayerForDisplay(
+		const out = coarsenShown(
 			{
 				tid: 4,
 				ratings: [
@@ -628,11 +658,7 @@ describe("this device's own team is exempt", () => {
 	test("anybody else's is still rounded", () => {
 		assert.strictEqual(exemptFromCoarseRatings(5, own), false);
 		assert.strictEqual(exemptFromCoarseRatings(-1, own), false);
-		const out = coarsenPlayerForDisplay(
-			{ tid: 5, ratings: { ovr: 74 } },
-			["ovr"],
-			own,
-		);
+		const out = coarsenShown({ tid: 5, ratings: { ovr: 74 } }, ["ovr"], own);
 		assert.strictEqual(out.ratings.ovr, 7);
 	});
 
@@ -879,7 +905,7 @@ describe("revealed seasons in what's shown", () => {
 	const own = rules(false, "both", [4]);
 
 	test("a list row keeps a revealed season exact, the rest rounded", () => {
-		const out = coarsenPlayerForDisplay(
+		const out = coarsenShown(
 			{
 				tid: 5,
 				revealedThrough: 2020,
@@ -900,7 +926,7 @@ describe("revealed seasons in what's shown", () => {
 
 	test("one season's row goes by the season asked for", () => {
 		const shown = (season: number) =>
-			coarsenPlayerForDisplay(
+			coarsenShown(
 				{ tid: 5, revealedThrough: 2020, ratings: { ovr: 74 } },
 				["ovr"],
 				own,
@@ -933,51 +959,32 @@ describe("seasonShownCoarse", () => {
 	};
 
 	test("off: nothing is coarse", () => {
-		assert.isFalse(
-			seasonShownCoarse(false, facts, 2010, rules(false, "both"), true),
-		);
+		assert.isFalse(seasonShownCoarse(false, facts, 2010, rules(false, "both")));
 	});
 
 	test("a season after the revealed ones is coarse", () => {
-		assert.isTrue(
-			seasonShownCoarse(true, facts, 2010, rules(false, "both"), true),
-		);
+		assert.isTrue(seasonShownCoarse(true, facts, 2010, rules(false, "both")));
 	});
 
 	test("a revealed season is exact", () => {
-		assert.isFalse(
-			seasonShownCoarse(true, facts, 2008, rules(false, "both"), true),
-		);
-		assert.isFalse(
-			seasonShownCoarse(true, facts, 2006, rules(false, "both"), true),
-		);
+		assert.isFalse(seasonShownCoarse(true, facts, 2008, rules(false, "both")));
+		assert.isFalse(seasonShownCoarse(true, facts, 2006, rules(false, "both")));
 	});
 
-	test("a prospect season is exact where they're exempt and the page says so", () => {
+	test("a prospect season is exact where they're exempt, on every page", () => {
 		const none = { ...facts, revealed: undefined };
-		assert.isFalse(
-			seasonShownCoarse(true, none, 2005, rules(true, "both"), true),
-		);
-		assert.isTrue(
-			seasonShownCoarse(true, none, 2005, rules(true, "both"), false),
-		);
-		assert.isTrue(
-			seasonShownCoarse(true, none, 2005, rules(false, "both"), true),
-		);
+		assert.isFalse(seasonShownCoarse(true, none, 2005, rules(true, "both")));
+		// (His first season after it isn't one.)
+		assert.isTrue(seasonShownCoarse(true, none, 2006, rules(true, "both")));
+		assert.isTrue(seasonShownCoarse(true, none, 2005, rules(false, "both")));
 	});
 
 	test("the row's level decides, not where he is now", () => {
 		const none = { ...facts, revealed: undefined };
 		// (2004 is a school season.)
-		assert.isFalse(
-			seasonShownCoarse(true, none, 2004, rules(false, "pro"), true),
-		);
-		assert.isTrue(
-			seasonShownCoarse(true, none, 2010, rules(false, "pro"), true),
-		);
-		assert.isTrue(
-			seasonShownCoarse(true, none, 2004, rules(false, "college"), true),
-		);
+		assert.isFalse(seasonShownCoarse(true, none, 2004, rules(false, "pro")));
+		assert.isTrue(seasonShownCoarse(true, none, 2010, rules(false, "pro")));
+		assert.isTrue(seasonShownCoarse(true, none, 2004, rules(false, "college")));
 	});
 
 	test("a player spared as a whole is exact every season", () => {
@@ -987,11 +994,10 @@ describe("seasonShownCoarse", () => {
 				{ ...facts, tid: -3 },
 				2010,
 				rules(false, "both"),
-				true,
 			),
 		);
 		assert.isFalse(
-			seasonShownCoarse(true, facts, 2010, rules(false, "both", [3]), true),
+			seasonShownCoarse(true, facts, 2010, rules(false, "both", [3])),
 		);
 	});
 });

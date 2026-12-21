@@ -131,7 +131,6 @@ const RatingsForm = ({
 			},
 			ratingsRow.season,
 			coarseRules,
-			true,
 		);
 
 	const fuzzRating = (

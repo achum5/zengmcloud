@@ -15,12 +15,6 @@ import { contractValueCell } from "../util/contractValueCell.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { bySport } from "../../common/sportFunctions.ts";
 import { useLocal } from "../util/local.ts";
-import {
-	atAnyLevel,
-	exemptFromCoarseRatings,
-	revealedSeason,
-} from "../../common/coarsenRating.ts";
-import { useCoarseRules } from "../util/coarseLevel.ts";
 import { schoolTid } from "../../common/college.ts";
 
 const PlayerRatings = ({
@@ -66,7 +60,6 @@ const PlayerRatings = ({
 		schoolSid,
 		userTid: proUserTid,
 	} = useLocal(["challengeNoRatings", "schoolSid", "userTid"]);
-	const coarseRules = useCoarseRules();
 	// The college level: the school this user coaches.
 	const userTid = college
 		? schoolSid === undefined
@@ -159,14 +152,12 @@ const PlayerRatings = ({
 				season: p.season,
 				playoffs: "regularSeason",
 			},
-			// Undrafted prospects keep their exact ratings when the ones digit is
-			// hidden, so this table mixes 78s with 7s. Sorting needs to know which
-			// is which.
+			// Some rows keep their exact ratings when the ones digit is hidden
+			// (prospects, retired players, seasons this device saw him on its own
+			// team), so this table mixes 78s with 7s. Sorting needs to know which
+			// is which: the row says (format's "coarse").
 			// (The page's level decides the rest: the table is coarse or not.)
-			// (And a season this device saw him exact on its own team.)
-			coarseExempt:
-				exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)) ||
-				revealedSeason(p.season, p.revealedThrough),
+			coarseExempt: !p.ratings.coarse,
 			data: [
 				wrappedName,
 				p.ratings.pos,

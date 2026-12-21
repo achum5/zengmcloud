@@ -219,17 +219,19 @@ export const processRows = ({
 			// column as everyone else's 7. Compared straight, 78 beats every real 8
 			// and the whole draft class floats to the top of the table.
 			//
-			// So sort the exempt rows by the decade they'd have shown, drop them
-			// below the players actually showing that digit, and only then let their
-			// exact number order them against each other - which is the whole point
-			// of exempting them. "Below" means later in the list whichever way the
-			// column is pointing, so that middle key never flips with the order.
+			// So where the column mixes the two scales, an exact row sorts by the
+			// decade it would have shown, and within the decade it is one of the
+			// tie like everyone else, broken by name below (Alex, 12-21: an
+			// undrafted free agent's exact 56 Pot shows in his alphabetical place
+			// among the 5s). Nothing in where he lands says anything about the
+			// others' ones digits, or his own place among them.
 			//
 			// Exempt rows are more than the prospects - a retired player, this
 			// device's own team, seasons once shown exact - and few pages flag
 			// them, so the cell's group says it (exactGroups above). Prog, a
 			// year-over-year change, is in no group: a difference is never read
-			// as a rating.
+			// as a rating. A column with only exact rows (a draft class, your own
+			// roster) sorts by its numbers.
 			const group = scaleGroups[i];
 			const exactAt = (row: DataTableRow<MetadataType>) =>
 				!!row.coarseExempt ||
@@ -237,21 +239,17 @@ export const processRows = ({
 			if (
 				coarseRatings &&
 				isCoarsenedRatingCol(cols[i]?.key) &&
-				rowsFiltered.some(exactAt)
+				rowsFiltered.some(exactAt) &&
+				!rowsFiltered.every(exactAt)
 			) {
-				const decade = (row: DataTableRow<MetadataType>) => {
+				sortKeys.push((row) => {
 					const value = valueOf(row, i);
 					if (exactAt(row) && typeof value === "number") {
 						return coarsenRating(value);
 					}
 					return value;
-				};
-				sortKeys.push(
-					decade,
-					(row) => (exactAt(row) ? 1 : 0),
-					(row) => valueOf(row, i),
-				);
-				orders.push(order, "asc", order);
+				});
+				orders.push(order);
 				continue;
 			}
 

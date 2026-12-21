@@ -3024,7 +3024,7 @@ const getNegotiationProps = async (pid: number) => {
 				"face",
 				"imgURL",
 				"watch",
-				"revealedThrough",
+				"coarseFacts",
 			],
 			ratings: ["ovr", "pot"],
 			season: g.get("season"),

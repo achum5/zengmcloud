@@ -303,15 +303,18 @@ export const coarseRowFacts = (
 //   undrafted prospect: exemptFromCoarseRatings),
 // - the row is at a level shown coarse,
 // - it isn't a season this device was shown exact (revealedThrough),
-// - and it isn't one of his prospect seasons, where those are exempt and the
-//   page shows them exact (`prospectSeasonsExact`: format's option of that
-//   name).
+// - and it isn't one of his prospect seasons, where those are exempt.
+//
+// The same on every page (Alex, 12-21: an undrafted free agent's exact numbers
+// were on his quick look but tens digits in the Free Agents table). A page
+// with several seasons of one player, or several players, on two scales at
+// once reads each row's scale off format's "coarse" attr (peakShownRow), and a
+// table off its cells (DataTable's processRows).
 export const seasonShownCoarse = (
 	on: boolean,
 	facts: CoarseRowFacts,
 	season: number | undefined,
 	rules: CoarseRules,
-	prospectSeasonsExact: boolean,
 ): boolean =>
 	on &&
 	!exemptFromCoarseRatings(facts.tid, atAnyLevel(rules)) &&
@@ -320,10 +323,23 @@ export const seasonShownCoarse = (
 		ratingsRowLevel(facts.tid, season, facts.proFrom),
 	) &&
 	!revealedSeason(season, facts.revealed) &&
-	!(
-		prospectSeasonsExact &&
-		prospectRatingsSeason(facts.draftYear, season, rules.exceptProspects)
-	);
+	!prospectRatingsSeason(facts.draftYear, season, rules.exceptProspects);
+
+// Is his DRAFT-DAY ovr/pot (format's `draft` attr) shown with only the tens
+// digit? Those numbers are the scouting report from his draft class, so they
+// go with his prospect seasons: exact where prospects are exempt, or where this
+// device was shown that season of his (revealed), or he is spared as a whole.
+// Draft day is on the pro side, whatever level he is at now.
+export const draftShownCoarse = (
+	on: boolean,
+	facts: CoarseRowFacts,
+	rules: CoarseRules,
+): boolean =>
+	on &&
+	coarseAtLevel(rules.level, "pro") &&
+	!rules.exceptProspects &&
+	!exemptFromCoarseRatings(facts.tid, atAnyLevel(rules)) &&
+	!revealedSeason(facts.draftYear, facts.revealed);
 
 // Where a rating sits among others AS SHOWN, when they are on two scales at
 // once - one player's seasons shown exact (revealed, a prospect year) beside
@@ -388,7 +404,6 @@ export const comparisonEntryExact = (
 				{ tid, draftYear, proFrom, revealed },
 				season,
 				rules,
-				true,
 			);
 
 const careerLevels = (
@@ -531,25 +546,24 @@ export const coarsenRatingsRow = <T extends Record<string, any>>(
 // A player.formatAll row coarsened for display: its ratings (one season or all of
 // them) and the draft-day ovr/pot that sits on the `draft` attr.
 //
-// The seasons this device was shown exact (the `revealedThrough` attr, when it
-// was requested) stay exact: a row by its own `season`, or by `season`, the
-// season a one-season format was asked for.
-export const coarsenPlayerForDisplay = <T extends Record<string, any>>(
+// Row by row on the one rule (seasonShownCoarse), from the `coarseFacts` attr
+// format returns: a season this device was shown exact, a prospect season, a
+// season at a level shown exact stay exact. A row by its own `season`, or by
+// `season`, the season a one-season format was asked for.
+export const coarsenPlayerForDisplay = <
+	T extends Record<string, any> & { coarseFacts: CoarseRowFacts },
+>(
 	p: T,
 	ratings: readonly string[],
-	// Requires `tid` to have been requested: every exemption goes by it.
 	rules: CoarseRules,
 	season?: number,
 ): T => {
-	if (exemptFromCoarseRatings(p.tid, rules)) {
-		return p;
-	}
+	const facts = p.coarseFacts;
 	const out: Record<string, any> = { ...p };
-	const through: number | undefined = p.revealedThrough;
 	const coarsen = (row: any) =>
-		revealedSeason(row?.season ?? season, through)
-			? row
-			: coarsenRatingsRow(row, ratings);
+		seasonShownCoarse(true, facts, row?.season ?? season, rules)
+			? coarsenRatingsRow(row, ratings)
+			: row;
 
 	if (Array.isArray(p.ratings)) {
 		out.ratings = p.ratings.map(coarsen);
@@ -557,15 +571,7 @@ export const coarsenPlayerForDisplay = <T extends Record<string, any>>(
 		out.ratings = coarsen(p.ratings);
 	}
 
-	// Draft-day ovr/pot IS the prospect scouting report - the number you were
-	// shown while he was in the class - so the prospects exemption covers it for
-	// good, exactly like his prospect ratings rows. (And so does his having been
-	// on the team since: it was on his page.)
-	if (
-		p.draft &&
-		!rules.exceptProspects &&
-		!revealedSeason(p.draft.year, through)
-	) {
+	if (p.draft && draftShownCoarse(true, facts, rules)) {
 		const draft: Record<string, any> = { ...p.draft };
 		for (const attr of ["ovr", "pot"]) {
 			if (typeof draft[attr] === "number") {

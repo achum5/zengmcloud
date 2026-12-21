@@ -24,8 +24,7 @@ import {
 	coarsenRating,
 	coarsenRatingChange,
 	coarsenRatingDrop,
-	exemptFromCoarseRatings,
-	revealedSeason,
+	seasonShownCoarse,
 } from "../../common/coarsenRating.ts";
 import { formatPlayerAwardName } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -333,7 +332,7 @@ const getMostXPlayers = async ({
 			"diedYear",
 			"jerseyNumber",
 			"awards",
-			"revealedThrough",
+			"coarseFacts",
 		],
 		ratings: ["season", "ovr", "pos"],
 		stats: ["season", "abbrev", "tid", ...stats, ...extraStats],
@@ -363,15 +362,16 @@ const getMostXPlayers = async ({
 		ranked.push({
 			...p,
 			rank: i + 1,
-			// (A retired player's career is a record, and this device's own man
-			// is its own: exact here too - and so is a season of his it was shown
-			// while he was.)
+			// (The one rule for his season: a retired player's career is a
+			// record, this device's own man is its own, and a season of his it
+			// was shown while he was, or a prospect season, stays exact.)
 			most:
 				coarsenMost &&
-				!exemptFromCoarseRatings(p.tid, rules) &&
-				!revealedSeason(
+				seasonShownCoarse(
+					true,
+					p.coarseFacts,
 					most.extra?.season ?? most.extra?.bestSeasonOverride,
-					p.revealedThrough,
+					rules,
 				)
 					? coarsenMostForDisplay(most, type)
 					: (most as MostShown),

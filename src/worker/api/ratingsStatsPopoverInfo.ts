@@ -213,10 +213,6 @@ export const ratingsStatsPopoverInfo = async ({
 		// who aren't in the league's games.)
 		liveShown: includeAbbrev ? await getLiveShown() : undefined,
 		level,
-		// This popover is the ONLY place a draft class's ratings are read from
-		// the Draft History and Draft Scouting tables, so it has to honour the
-		// "prospects exempt" option or the exemption may as well not exist.
-		prospectSeasonsExact: true,
 	} as const;
 
 	let info;
@@ -315,18 +311,16 @@ export const ratingsStatsPopoverInfo = async ({
 	// Whether the row above actually came back coarsened, decided here because
 	// this is where it was (or wasn't) done. The UI colours ratings on a 0-10 or
 	// a 0-100 gradient depending on this, and it used to re-derive it from `tid`
-	// alone - which got it wrong the moment prospectSeasonsExact started handing
-	// back a drafted player's prospect season at full resolution, painting every
-	// number green. One source of truth so the two can't drift again.
-	// (format's own rule for the row, seasonShownCoarse: the format above
-	// shows prospect seasons exact.)
+	// alone - which got it wrong the moment a drafted player's prospect season
+	// came back at full resolution, painting every number green. One source of
+	// truth so the two can't drift again.
+	// (format's own rule for the row, seasonShownCoarse.)
 	const rules = coarseRules();
 	const coarseRatings = seasonShownCoarse(
 		!!g.get("hideRatingsOnesDigit"),
 		coarseRowFacts(p, rules),
 		ratingsRow?.season,
 		rules,
-		true,
 	);
 
 	return {

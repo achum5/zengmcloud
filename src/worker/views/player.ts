@@ -137,8 +137,7 @@ const shownInjuries = (p: Player): ShownInjury[] => {
 		...injury,
 		...coarsenInjuryDrops(p, i, {
 			fuzz: true,
-			isExactSeason: (season) =>
-				!seasonShownCoarse(true, facts, season, rules, true),
+			isExactSeason: (season) => !seasonShownCoarse(true, facts, season, rules),
 		}),
 	}));
 };
@@ -277,11 +276,6 @@ export const getPlayer = async <
 		seasonType: ["regularSeason", "playoffs", "combined"],
 		showRookies: true,
 		fuzz: true,
-		// The player page is where a career is read season by season, so a draft
-		// class exempted from coarse ratings stays exempt here even after he's
-		// drafted - opening his prospect year still shows the scouting report you
-		// were given at the time.
-		prospectSeasonsExact: true,
 		mergeStats: "totAndTeams",
 		seasonRange,
 		seasons,
@@ -726,7 +720,6 @@ export const getCommon = async (
 					coarseRowFacts(p2, rules),
 					ratings.season,
 					rules,
-					true,
 				);
 				const show = (value: number) => {
 					const fuzzed = player.fuzzRating(value, ratings.fuzz);

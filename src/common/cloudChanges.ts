@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1599,
+		date: "2026-12-21",
+		text: "Coarse Ratings: an undrafted free agent's exact draft-class ratings now show on every page (Free Agents, rosters, contract talks, lists), not just on his player page and hover card. And in a list sorted by a rating, anyone shown exact (him, a player once on your team, a retired player) sits in alphabetical order among the players showing his tens digit, so the order gives nothing away.",
+	},
+	{
 		n: 1598,
 		date: "2026-12-21",
 		text: "With Team Info, NBC and Peacock games now have NBC's own pregame graphics: the matchup bar with each team's logo on its plate, the records and places (\"21-5 1st in West\"), the show's title and the arena, then the road team's starters one card at a time as each is introduced, and the home team's starting five on one strip with the man being introduced lit up. Broadcasts can now introduce starters one at a time.",

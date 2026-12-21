@@ -18,12 +18,6 @@ import { wrappedTeamAbbrevLink } from "../components/TeamAbbrevLink.tsx";
 import type { DataTableRow } from "../components/DataTable/index.tsx";
 import { CountryFlag } from "../components/CountryFlag.tsx";
 import { useLocal } from "../util/local.ts";
-import {
-	atAnyLevel,
-	exemptFromCoarseRatings,
-	revealedSeason,
-} from "../../common/coarsenRating.ts";
-import { useCoarseRules } from "../util/coarseLevel.ts";
 import { schoolTid } from "../../common/college.ts";
 import { wrappedLink } from "../components/wrappedLink.tsx";
 
@@ -63,7 +57,6 @@ const PlayerBios = ({
 		schoolSid,
 		userTid: proUserTid,
 	} = useLocal(["challengeNoRatings", "schoolSid", "userTid"]);
-	const coarseRules = useCoarseRules();
 	// The college level: the school this user coaches.
 	const userTid = college
 		? schoolSid === undefined
@@ -178,13 +171,10 @@ const PlayerBios = ({
 				season,
 				playoffs: "regularSeason",
 			},
-			// Same mix as Player Ratings: undrafted prospects keep their exact Ovr
-			// and Pot while everyone else shows a tens digit.
+			// Same mix as Player Ratings: the row says which (format's
+			// "coarse").
 			// (The page's level decides the rest: the table is coarse or not.)
-			// (And a season this device saw him exact on its own team.)
-			coarseExempt:
-				exemptFromCoarseRatings(p.tid, atAnyLevel(coarseRules)) ||
-				revealedSeason(season, p.revealedThrough),
+			coarseExempt: !p.ratings.coarse,
 			data: college
 				? [
 						name,

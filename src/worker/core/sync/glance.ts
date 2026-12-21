@@ -510,7 +510,6 @@ const glanceListPlayers = async (
 		showNoStats: true,
 		showRookies: true,
 		fuzz: true,
-		prospectSeasonsExact: true,
 		// (Every league mate reads the glance.)
 		sharedWithLeague: true,
 	});

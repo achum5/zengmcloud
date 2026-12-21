@@ -24,7 +24,6 @@ import { AbbrevsCache } from "../../util/AbbrevsCache.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { actualPhase } from "../../util/actualPhase.ts";
 import {
-	coarseRatingsAt,
 	coarseRules,
 	leagueCoarseRules,
 	proCollege,
@@ -39,12 +38,10 @@ import { relabelAwardsFromSettings } from "../../../common/awards.ts";
 // stored ratings or anything the sim reads. Opt out with `coarsenRatings: false`
 // when the result feeds a calculation.
 import {
-	atAnyLevel,
 	coarsenRating,
 	coarsenRatingValue,
 	coarseRowFacts,
-	exemptFromCoarseRatings,
-	revealedSeason,
+	draftShownCoarse,
 	revealedThrough,
 	seasonShownCoarse,
 	NO_COARSEN_RATINGS,
@@ -288,7 +285,6 @@ const processAttrs = (
 		attrs,
 		coarsenRatings,
 		sharedWithLeague,
-		prospectSeasonsExact,
 		fuzz,
 		season,
 		seasonRange,
@@ -344,20 +340,15 @@ const processAttrs = (
 					p.ratings[0].fuzz,
 				);
 			}
-			// draft.ovr/pot ARE the scouting report from his draft class, so where
-			// prospect seasons are shown exact these go with them, not just while
-			// he's still undrafted.
-			// (Draft day is on the pro side, whatever level he is at now.)
-			// And this device's own team showed them while he was on it.
+			// draft.ovr/pot ARE the scouting report from his draft class, so they
+			// go with his prospect seasons (draftShownCoarse).
 			const rules = sharedWithLeague ? leagueCoarseRules() : coarseRules();
 			if (
-				coarsenRatings &&
-				coarseRatingsAt("pro") &&
-				!(
-					prospectSeasonsExact && g.get("hideRatingsOnesDigitExceptProspects")
-				) &&
-				!exemptFromCoarseRatings(p.tid, atAnyLevel(rules)) &&
-				!revealedSeason(p.draft.year, revealedThrough(p, rules))
+				draftShownCoarse(
+					!!coarsenRatings && g.get("hideRatingsOnesDigit"),
+					coarseRowFacts(p, rules),
+					rules,
+				)
 			) {
 				output.draft.ovr = coarsenRating(output.draft.ovr);
 				output.draft.pot = coarsenRating(output.draft.pot);
@@ -533,6 +524,15 @@ const processAttrs = (
 			} else {
 				output.latestTransaction = "";
 			}
+		} else if (attr === "coarseFacts") {
+			// Everything a page needs to tell which of his rows this device shows
+			// with only the tens digit (common/coarsenRating.ts seasonShownCoarse),
+			// for a page that coarsens them itself after doing its arithmetic on
+			// the exact numbers (coarsenPlayerForDisplay).
+			output.coarseFacts = coarseRowFacts(
+				p,
+				sharedWithLeague ? leagueCoarseRules() : coarseRules(),
+			);
 		} else if (attr === "revealedThrough") {
 			// The last season of his this device has been shown exact by his being
 			// on its own team (common/coarsenRating.ts), for a page that decides
@@ -641,7 +641,6 @@ const processRatings = (
 	{
 		coarsenRatings,
 		sharedWithLeague,
-		prospectSeasonsExact,
 		fuzz,
 		ratings,
 		showDraftProspectRookieRatings,
@@ -669,8 +668,7 @@ const processRatings = (
 	const rules = sharedWithLeague ? leagueCoarseRules() : coarseRules();
 	const facts = hideOnesDigit ? coarseRowFacts(p, rules) : undefined;
 	const rowIsCoarse = (rowSeason: number | undefined) =>
-		facts !== undefined &&
-		seasonShownCoarse(true, facts, rowSeason, rules, !!prospectSeasonsExact);
+		facts !== undefined && seasonShownCoarse(true, facts, rowSeason, rules);
 
 	if (
 		showDraftProspectRookieRatings &&
@@ -1792,7 +1790,6 @@ const normalizeOptions = (
 		fuzz = false,
 		coarsenRatings = true,
 		sharedWithLeague = false,
-		prospectSeasonsExact = false,
 		oldStats = false,
 		statType = "perGame",
 		mergeStats = "none",
@@ -1830,7 +1827,6 @@ const normalizeOptions = (
 		fuzz,
 		coarsenRatings,
 		sharedWithLeague,
-		prospectSeasonsExact,
 		oldStats,
 		statType,
 		mergeStats,

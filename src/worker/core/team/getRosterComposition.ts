@@ -146,8 +146,8 @@ export const getRosterComposition = async (
 			"value",
 			"contract",
 			"draft",
-			// For what's shown of a player once on this device's own team
-			"revealedThrough",
+			// Which of his seasons are shown exact (coarsenPlayerForDisplay)
+			"coarseFacts",
 		],
 		ratings,
 		stats: [],

@@ -3181,6 +3181,9 @@ type PlayerAttrsPlus<Contract = FlatContractInfo> = Omit<
 	// The last season of his this device has been shown exact by his being on
 	// its own team (common/coarsenRating.ts revealedThrough).
 	revealedThrough: number | undefined;
+	// Which of his rows this device shows with only the tens digit
+	// (common/coarsenRating.ts seasonShownCoarse, coarsenPlayerForDisplay).
+	coarseFacts: CoarseRowFacts;
 	numAllStar: number;
 	numBrothers: number;
 	numFathers: number;
@@ -3327,12 +3330,6 @@ export type PlayerFormatOptions = {
 	// glance), so it's coarsened by the league's rule alone - never spared for
 	// this device's own team under "Your team exempt".
 	sharedWithLeague?: boolean;
-	// Show a player's DRAFT-CLASS seasons at full resolution even after he's been
-	// drafted, when the "prospects exempt" option is on. Off by default and
-	// opted into only by the player page, because a view that aggregates across
-	// a player's whole ratings history (a peak-ovr column, say) would otherwise
-	// mix a 0-100 prospect row with 0-10 rows and always report the prospect one.
-	prospectSeasonsExact?: boolean;
 	oldStats?: boolean;
 	statType?: PlayerStatType;
 	mergeStats?: "none" | "totOnly" | "totAndTeams";
@@ -5156,6 +5153,7 @@ import type {
 import type { REAL_DRAFT_RATINGS, TIEBREAKERS } from "./constants.ts";
 import { realBannersSchema, type BannerSet } from "./realBanners.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
+import type { CoarseRowFacts } from "./coarsenRating.ts";
 import type { TitleBarDropdown } from "../ui/components/Dropdown.tsx";
 import type { LookingForState } from "../ui/views/TradingBlock/useLookingForState.ts";
 import type { ALWAYS_WRAP } from "../worker/core/league/loadGameAttributes.ts";

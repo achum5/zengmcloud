@@ -139,9 +139,6 @@ export default defineView({
 			stats,
 			showNoStats: true,
 			fuzz: true,
-			// The "At Draft" columns ARE the scouting report from his draft class, so
-			// under the prospects exemption they stay exact.
-			prospectSeasonsExact: true,
 		});
 		const players = playersAll
 			.filter((p) => {

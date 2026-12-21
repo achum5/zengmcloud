@@ -92,7 +92,6 @@ const showRatings = (p: Player, row: MinimalPlayerRatings) => {
 		coarseRowFacts(p, rules),
 		row.season,
 		rules,
-		true,
 	);
 	return coarse
 		? { ovr: coarsenRating(ovr), pot: coarsenRating(pot), coarse }

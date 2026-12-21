@@ -42,21 +42,25 @@ describe("a drafted player's draft-year ratings", () => {
 		raw = { ovr: p.ratings[0]!.ovr, pot: p.ratings[0]!.pot };
 	});
 
-	test("stay exact with prospectSeasonsExact, as on the draft board", async () => {
+	// Every page, not just the draft board: an undrafted free agent's numbers
+	// in the Free Agents table were tens digits beside his exact quick look
+	// (Alex, 12-21).
+	test("stay exact on every page", async () => {
 		const [out] = await player.formatAll(await idb.cache.players.getAll(), {
-			attrs: ["pid"],
-			ratings: ["ovr", "pot"],
+			attrs: ["pid", "draft"],
+			ratings: ["ovr", "pot", "coarse"],
 			stats: [],
 			season: SEASON,
 			showRookies: true,
 			showNoStats: true,
-			prospectSeasonsExact: true,
 		});
 		assert.strictEqual(out!.ratings.ovr, raw.ovr);
 		assert.strictEqual(out!.ratings.pot, raw.pot);
+		assert.isFalse(out!.ratings.coarse);
 	});
 
-	test("are coarsened without it, which is what the pick used to cost him", async () => {
+	test("are coarsened where prospects aren't exempt", async () => {
+		g.setWithoutSavingToDB("hideRatingsOnesDigitExceptProspects", false);
 		const [out] = await player.formatAll(await idb.cache.players.getAll(), {
 			attrs: ["pid"],
 			ratings: ["ovr", "pot"],
@@ -115,7 +119,6 @@ describe("a rookie's first pro season still reports progs", () => {
 				season: SEASON,
 				showRookies: true,
 				showNoStats: true,
-				prospectSeasonsExact: true,
 			})
 		)[0];
 

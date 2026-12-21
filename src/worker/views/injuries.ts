@@ -99,7 +99,7 @@ export default defineView({
 					return coarsenInjuryDrops(raw, index, {
 						fuzz: true,
 						isExactSeason: (season) =>
-							!seasonShownCoarse(true, facts, season, rules, false),
+							!seasonShownCoarse(true, facts, season, rules),
 					});
 				}
 				const injury = p.injuries[index];

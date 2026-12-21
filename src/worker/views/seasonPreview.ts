@@ -11,6 +11,7 @@ import { validateSeasonOnly } from "../util/processInputs.ts";
 import {
 	atAnyLevel,
 	coarsenPlayerForDisplay,
+	type CoarseRowFacts,
 } from "../../common/coarsenRating.ts";
 import { hideTeamOvr } from "../../common/teamRatings.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
@@ -128,7 +129,7 @@ export default defineView({
 					"injury",
 					"collegeYear0",
 					"collegeStars",
-					"revealedThrough",
+					"coarseFacts",
 				],
 				ratings: RATINGS,
 				season,
@@ -332,7 +333,11 @@ export default defineView({
 			// (By the page's level: last season's college players can be pros now.)
 			const coarse = coarseRatingsAt(level);
 			const rules = atAnyLevel(coarseRules());
-			const forDisplay = <T extends { ratings: any }>(list: T[]): T[] =>
+			const forDisplay = <
+				T extends { ratings: any; coarseFacts: CoarseRowFacts },
+			>(
+				list: T[],
+			): T[] =>
 				coarse
 					? list.map((p) => coarsenPlayerForDisplay(p, RATINGS, rules, season))
 					: list;

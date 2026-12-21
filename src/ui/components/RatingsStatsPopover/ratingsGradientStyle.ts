@@ -47,14 +47,12 @@ export const ratingsAreCoarse = (
 	revealed?: number,
 ): boolean => {
 	const { hideRatingsOnesDigit } = local.getState();
-	// (The same rule the worker floors the row by, player.format; the player
-	// page shows prospect seasons exact.)
+	// (The same rule the worker floors the row by, player.format.)
 	return seasonShownCoarse(
 		!!hideRatingsOnesDigit,
 		{ tid, draftYear, proFrom, revealed },
 		season,
 		getCoarseRules(),
-		true,
 	);
 };
 

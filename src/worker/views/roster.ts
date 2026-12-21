@@ -338,9 +338,9 @@ export default defineView({
 				// For the writeup bubble beside each name: the section of his note for
 				// the season this roster is showing.
 				"note",
-				// The seasons this device saw him exact on its own team stay exact:
-				// its old rosters keep their numbers after he's gone.
-				"revealedThrough",
+				// Which of his seasons are shown exact (seasons this device saw him
+				// on its own team, his prospect seasons), coarsenPlayerForDisplay.
+				"coarseFacts",
 			] as const;
 
 			const ratings = [
