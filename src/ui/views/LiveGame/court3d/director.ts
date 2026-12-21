@@ -86,7 +86,7 @@ import {
 	type Side,
 } from "./geometry.ts";
 import type { Beat } from "./timeline.ts";
-import type { PackedRuns } from "./runs.ts";
+import type { PackedRuns, StrideCols } from "./runs.ts";
 import {
 	ASSISTANTS,
 	type HandshakeLine,
@@ -384,12 +384,12 @@ export type Move = {
 	// each leg's length, right, left - then, a foot up, where each is in its
 	// swing and from where, NaN for not: see stepping.ts StepLeg.)
 	strides?: number[];
-	// The same, as they come in to the page (see starts.ts): STRIDES_PER_RUN
-	// (evaluate.ts) numbers from `leg` on in `legs`, his for the whole part -
-	// kept as they came, not each run's strides a list of its own (on the
+	// The same, as they come in to the page (see starts.ts): the `leg`th in
+	// `legs`, his for the whole part (see runs.ts's packStrides) - kept as
+	// they came, not each run's strides a list of its own (on the
 	// page, a game's runs - one every tenth of a second, a learned play's -
 	// are most of what it holds: see sharedJoins).
-	legs?: Float64Array;
+	legs?: StrideCols;
 	leg?: number;
 };
 // WHERE ONE RUN ENDS AND THE NEXT BEGINS, HELD ONCE. A man's next run

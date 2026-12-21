@@ -41,6 +41,7 @@ import {
 	SEEN_RUNS,
 	seenOn,
 	STRIDES_PER_RUN,
+	stridesInto,
 } from "./runs.ts";
 import {
 	COURT_H,
@@ -2035,8 +2036,8 @@ const steppingOf = (
 	// out - they are begun afresh that far back, as cut to, not worked out
 	// all the way from the last he was shown going through, a minute or
 	// more of runs in one frame: a third of a second on a phone.)
-	const kept = staging ? undefined : keptStrides(run.mv);
-	if (!cutTo && !kept) {
+	const has = !staging && (run.mv.strides ?? run.mv.legs) !== undefined;
+	if (!cutTo && !has) {
 		let j = k;
 		while (
 			j > 0 &&
@@ -2063,6 +2064,7 @@ const steppingOf = (
 	let { ph, R, L } = freshStart(anim, stretch);
 	const first = legPhases(anim, ph);
 	const before = k > 0 ? runOf(tr, k - 1) : undefined;
+	const kept = has ? keptStrides(run.mv) : undefined;
 	if (kept) {
 		ph = kept[0]!;
 		R = keptLeg(kept, 1, 3);
@@ -2116,13 +2118,17 @@ const steppingOf = (
 	return out;
 };
 
-// (A run's strides as they come in to the page: see runs.ts.)
-export { STRIDES_PER_RUN };
 // (A run's strides as kept: its own, as staged - or as they came in, his
-// for the whole part, read at the run's - see Move's legs.)
-const keptStrides = (mv: Move): ArrayLike<number> | undefined =>
-	mv.strides ??
-	(mv.legs ? mv.legs.subarray(mv.leg!, mv.leg! + STRIDES_PER_RUN) : undefined);
+// for the whole part, read out at the run's - see Move's legs - into the one
+// list written afresh each time, so read there and then.)
+const stridesRead = new Float64Array(STRIDES_PER_RUN);
+const keptStrides = (mv: Move): ArrayLike<number> | undefined => {
+	if (mv.strides || !mv.legs) {
+		return mv.strides;
+	}
+	stridesInto(mv.legs, mv.leg!, stridesRead);
+	return stridesRead;
+};
 // (A leg as kept - see Move's strides.)
 const keptLeg = (a: ArrayLike<number>, len: number, up: number): StepLeg => {
 	const leg: StepLeg = { len: a[len]! };
@@ -8761,8 +8767,10 @@ type FootPlan = {
 	from: number[];
 	// And how far on each has been worked out (ms).
 	upTo: number[];
-	// Which are the steps kept with the game (see keptSteps).
+	// Which are the steps kept with the game, read out of it and held now
+	// (see keptSteps) - and the stretches, the last asked for last.
 	kept?: boolean[];
+	read?: number[];
 	// How far through them their steps alone are kept (see stepsIn).
 	lean?: number;
 };
@@ -9392,6 +9400,14 @@ const pivotHolds = (
 // (Steps all there: nothing more to plan.)
 const PLANNED = () => {};
 const DONE = () => true;
+// THE STEPS KEPT WITH THE GAME ARE HELD AS THE GAME HOLDS THEM - numbers end
+// to end (see KeptSteps) - and read out into steps only for the stretches he
+// is shown in now: so many, those asked for last (the one he is in, the ones
+// either side of it, one looked back at). Asked for again, played back or
+// cut back to, one is read out again, the very same steps. Every stretch
+// kept as read, each man's steps piled up a second time over as the game was
+// watched: 20 MB of a phone's memory by its end.
+const READ_STRETCHES = 4;
 const keptSteps = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -9399,6 +9415,11 @@ const keptSteps = (
 	k: number,
 ): boolean => {
 	if (plan.kept?.[k]) {
+		const read = plan.read!;
+		if (read.at(-1) !== k) {
+			read.splice(read.indexOf(k), 1);
+			read.push(k);
+		}
 		return true;
 	}
 	if (staging || !tl.keptSteps) {
@@ -9430,6 +9451,14 @@ const keptSteps = (
 			plan.from[k] = span.t0;
 			plan.upTo[k] = Infinity;
 			(plan.kept ??= [])[k] = true;
+			// (The one asked for longest ago let go of - see READ_STRETCHES.)
+			const read = (plan.read ??= []);
+			read.push(k);
+			if (read.length > READ_STRETCHES) {
+				const old = read.shift()!;
+				plan.plans[old] = undefined;
+				plan.kept[old] = false;
+			}
 			return true;
 		}
 	}

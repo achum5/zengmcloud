@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1644,
+		date: "2026-12-21",
+		text: "3D games take less of a phone's memory, and no longer take more and more of it as the game goes on.",
+	},
+	{
 		n: 1643,
 		date: "2026-12-21",
 		text: "3D games now open like a real broadcast, with a flyover of the city: its real streets, buildings, bridges and hills in 3D, in that month's weather, with the sun where it is at tip-off. San Francisco, New York and Denver are first. More cities are coming. Tap Skip to go straight to the pregame show.",
