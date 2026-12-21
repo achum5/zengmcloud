@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1588,
+		date: "2026-12-21",
+		text: "3D games: players who miss a corner three now catch it and shoot like real NBA corner shooters, instead of getting it out top and dribbling hard down into the corner first. Those last-second runs into the corner happen about 40% less often than before.",
+	},
+	{
 		n: 1587,
 		date: "2026-12-21",
 		text: 'Shared leagues: the ready-up button shows up right away after opening the app or coming back to it, instead of sometimes staying missing on phones. When a trade takes back someone\'s ready ("Unready if a trade is made"), the ready-up list says "Unreadied by trade" and they get the "Everyone\'s ready but you" push right then, saying a trade took back their ready. That push and "You\'re on the clock" now come from whichever league mate\'s device is open, once, instead of waiting on one particular phone.',

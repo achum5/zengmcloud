@@ -30,7 +30,16 @@
 //   on, 1.5 to 2.5 s), a basket's for every shot alike (their own work
 //   looks the same wherever it ends, 2.5 to 3.6 s). Counted by the
 //   tracking's holder flag, which calls the ball his a little after the
-//   catch (see TRUE_CATCH in rimHold.ts).
+//   catch (see TRUE_CATCH in rimHold.ts). A miss from three is by where it
+//   is from, too: from the corner (the straight of the line, 14 ft or less
+//   up from the rim, more than 17 ft out to the side) it was nearly always
+//   caught and let go - 0.7 s, nine in ten under 1.5 s, the same whatever
+//   the trip's time - and above the break, where a man works his own shot,
+//   longer (30% over 1.5 s). The two as one row, a corner three was played
+//   as one above the break: caught well out and dribbled down into the
+//   corner to shoot, a third of the time held over 1.5 s (NBA 10%), the
+//   shooter 12 ft and more off his spot two seconds out one time in six
+//   (NBA 1 in 100).
 // Fitted on whole trips: the trip, the shooter and the credit as the
 // game's own tapes measure them (learned/README.md).
 
@@ -64,7 +73,7 @@ const MADE: number[][] = [
 	[0.2, 0.7, 1.24, 2.21, 2.5, 2.9, 3.52, 3.89, 4.7, 5.33, 8.6],
 	[0.2, 0.64, 1.1, 2.14, 3, 3.6, 4.2, 5.1, 6.5, 7, 10],
 ];
-// [rim, post, mid, three]
+// [rim, post, mid, three above the break, three from the corner]
 // prettier-ignore
 const MISS: number[][][] = [
 	[
@@ -86,12 +95,29 @@ const MISS: number[][][] = [
 		[0.2, 0.7, 0.7, 0.82, 1.3, 1.8, 2.3, 3.08, 3.8, 5.16, 7.8],
 	],
 	[
-		[0.4, 0.6, 0.6, 0.7, 0.7, 0.8, 0.9, 0.9, 1, 1.3, 3.1],
-		[0.5, 0.6, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1.1, 1.76, 6.2],
-		[0.4, 0.6, 0.6, 0.7, 0.8, 0.8, 0.9, 1.1, 1.9, 3.2, 7.4],
-		[0.4, 0.6, 0.7, 0.8, 0.8, 0.9, 1.02, 1.7, 2.96, 5.44, 12],
+		[0.4, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1, 1, 1.4, 3.1],
+		[0.5, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1.1, 1.4, 2.18, 6.2],
+		[0.4, 0.6, 0.6, 0.7, 0.8, 0.85, 1.1, 1.75, 2.4, 4.4, 7.4],
+		[0.4, 0.61, 0.7, 0.8, 0.9, 0.9, 1.56, 2.34, 4.7, 5.69, 12],
+	],
+	[
+		[0.4, 0.5, 0.6, 0.6, 0.7, 0.7, 0.74, 0.8, 0.9, 1.02, 2.4],
+		[0.5, 0.6, 0.6, 0.7, 0.7, 0.7, 0.7, 0.7, 0.9, 1, 2.7],
+		[0.4, 0.59, 0.6, 0.6, 0.7, 0.75, 0.8, 0.83, 0.9, 1.23, 3.2],
+		[0.4, 0.6, 0.7, 0.7, 0.8, 0.8, 0.9, 1, 1.2, 1.7, 7.6],
 	],
 ];
+
+// Whether a three from (x, y) - ft, in the half court's own frame: x out
+// from the baseline, the rim at (rimX, rimY) - is from the corner, as the
+// rows above have it: no more than 14 ft up the floor from the rim, more
+// than 17 ft out to the side of it.
+export const cornerThree = (
+	x: number,
+	y: number,
+	rimX: number,
+	rimY: number,
+): boolean => Math.abs(x - rimX) < 14 && Math.abs(y - rimY) > 17;
 
 // The odds he keeps it from the start of the trip all the way to his shot,
 // `trip` s from it.
@@ -123,14 +149,17 @@ const cdfOf = (q: number[], x: number): number => {
 // sooner than h0 counted at h0, any later than the last at the last (no
 // catch can be sooner or later than those). Tenths as the tracking's
 // holder flag counts them.
+// (A miss from three from the corner - see cornerThree - by its own row.)
 export const ownHoldLogs = (
 	made: boolean,
 	kind: number,
 	trip: number,
 	h0: number,
 	out: Float64Array,
+	corner = false,
 ) => {
-	const T = made ? MADE : MISS[Math.min(3, Math.max(0, kind))]!;
+	const k = Math.min(3, Math.max(0, kind));
+	const T = made ? MADE : MISS[k === 3 && corner ? 4 : k]!;
 	let b = 0;
 	while (b < MIDS.length - 1 && MIDS[b + 1]! <= trip) {
 		b++;

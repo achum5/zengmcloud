@@ -24,7 +24,7 @@ import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
-import { assistFirst, ownHoldLogs, ownKeep } from "./ownTouch.ts";
+import { assistFirst, cornerThree, ownHoldLogs, ownKeep } from "./ownTouch.ts";
 import { RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
@@ -2054,7 +2054,14 @@ export const playLearned = (
 			const hi = rel - t0 - (first ? 2 : 1) * (HOLD_LEAST + 2);
 			if (hi >= lastF) {
 				const lg = new Float64Array(hi - lastF + 1);
-				ownHoldLogs(r.made, kind, trip, lastF - OWN_FLAG, lg);
+				ownHoldLogs(
+					r.made,
+					kind,
+					trip,
+					lastF - OWN_FLAG,
+					lg,
+					cornerThree(spot[0], spot[1], RIM_X, RIM_Y),
+				);
 				ownL = lastF + pickFrom(lg, ownRng);
 			} else if (first) {
 				ownL = Infinity;
