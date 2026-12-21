@@ -9,9 +9,30 @@ import { groupByUnique, orderBy } from "../../common/utils.ts";
 import isUntradable from "../core/trade/isUntradable.ts";
 import { ValueChangeCalculator } from "../core/team/ValueChangeCalculator.ts";
 import { defineView } from "../util/defineView.ts";
+import { getTradeMood } from "../core/trade/tradeMood.ts";
+import type { TradeMoodNumbers } from "../../common/tradeMood.ts";
 
-const getSummaryTeam = (summary: TradeSummary, i: 0 | 1) => {
+const getSummaryTeam = async (
+	summary: TradeSummary,
+	teams: TradeTeams,
+	i: 0 | 1,
+) => {
+	const tid = teams[i].tid;
+
+	// The trades part of his players' mood, for a person's team: what it is and
+	// where this trade takes it.
+	let tradeMood: TradeMoodNumbers | undefined;
+	if (g.get("userTids").includes(tid)) {
+		const { before, after, hitBefore, hitAfter } = await getTradeMood({
+			pidsAway: teams[i].pids,
+			tid,
+		});
+		tradeMood = { before, after, hitBefore, hitAfter };
+	}
+
 	return {
+		tid,
+		tradeMood,
 		name: summary.teams[i].name,
 		ovrAfter: summary.teams[i].ovrAfter,
 		ovrBefore: summary.teams[i].ovrBefore,
@@ -43,7 +64,10 @@ export const getSummary = async (teams: TradeTeams) => {
 				teams[1].dpids.length > 0),
 		warning: summary.warning,
 		warningAmount: summary.warningAmount,
-		teams: [getSummaryTeam(summary, 0), getSummaryTeam(summary, 1)] as const,
+		teams: [
+			await getSummaryTeam(summary, teams, 0),
+			await getSummaryTeam(summary, teams, 1),
+		] as const,
 	};
 	return summary2;
 };

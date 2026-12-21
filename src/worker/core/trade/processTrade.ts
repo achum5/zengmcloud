@@ -1,4 +1,6 @@
 import { getContractSummaryOrThrow } from "../contract/index.ts";
+import { tradedAwayCharge } from "./tradeMood.ts";
+import type { TradedAwayEntry } from "../../../common/tradeMood.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { player } from "../index.ts";
 import { idb } from "../../db/index.ts";
@@ -74,7 +76,11 @@ const processTrade = async (
 	type UndoInfoTeams = {
 		depth?: Team["depth"];
 		numPlayersTradedAway?: TeamSeason["numPlayersTradedAway"];
+		tradedAway?: TeamSeason["tradedAway"];
 	};
+	// The players charged in this trade, to put its eid on once it is logged.
+	const chargedEntries: [TradedAwayEntry[], TradedAwayEntry[]] = [[], []];
+	const chargedSeasons: (TeamSeason | undefined)[] = [undefined, undefined];
 	const undoInfoTeams: [UndoInfoTeams, UndoInfoTeams] = [{}, {}];
 
 	for (const j of [0, 1] as const) {
@@ -91,6 +97,10 @@ const processTrade = async (
 		undoInfoTeams[j].depth = (await idb.cache.teams.get(tids[j]))?.depth;
 		if (teamSeason) {
 			undoInfoTeams[j].numPlayersTradedAway = teamSeason.numPlayersTradedAway;
+			undoInfoTeams[j].tradedAway = teamSeason.tradedAway
+				? [...teamSeason.tradedAway]
+				: undefined;
+			chargedSeasons[j] = teamSeason;
 		}
 
 		const players = await idb.merged.players.getAll({ pids: pids[j] });
@@ -155,21 +165,20 @@ const processTrade = async (
 				statsIndex: p.stats.length - (duringSeason ? 0 : 1), // Used to always have 1 subtracted from it until addStatsRow was removed. This is kind of weird - statsIndex references the first stats row for the new team for trades before the playoffs end, and the last stats row for the old team for trades after the playoffs. This logic is kept just to maintain backwards compatibility, it's handled in tradeSummary.ts too.
 			});
 
-			// Players who were just drafted were never really part of the team, so they don't count either
-			if (
-				teamSeason &&
-				!helpers.justDrafted(
-					{ draft: p.draft, contract },
-					g.get("phase"),
-					g.get("season"),
-				)
-			) {
-				// Bad players do not actually count as a "player traded away"
-				teamSeason.numPlayersTradedAway += helpers.sigmoid(
-					p.valueNoPot / 100,
-					30,
-					0.47,
-				);
+			// The trades part of every player's mood on the team that gave him up,
+			// kept player by player for the trade screens' breakdown
+			if (teamSeason) {
+				const value = tradedAwayCharge(p);
+				teamSeason.numPlayersTradedAway += value;
+				if (value > 0) {
+					const entry: TradedAwayEntry = {
+						pid: p.pid,
+						name: `${p.firstName} ${p.lastName}`,
+						value,
+					};
+					teamSeason.tradedAway = [...(teamSeason.tradedAway ?? []), entry];
+					chargedEntries[j].push(entry);
+				}
 			}
 		}
 		await idb.cache.players.putAll(playersToSave);
@@ -249,6 +258,15 @@ const processTrade = async (
 	}
 
 	// Can only do this now, after we know the eid
+	for (const j of [0, 1] as const) {
+		const teamSeason = chargedSeasons[j];
+		if (teamSeason && chargedEntries[j].length > 0) {
+			for (const entry of chargedEntries[j]) {
+				entry.eid = eid;
+			}
+			await idb.cache.teamSeasons.put(teamSeason);
+		}
+	}
 	for (const [p, info] of playerTransactionInfo) {
 		if (!p.transactions) {
 			p.transactions = [];
@@ -372,6 +390,11 @@ const processTrade = async (
 				);
 				if (teamSeason) {
 					teamSeason.numPlayersTradedAway = undoInfoTeam.numPlayersTradedAway;
+					if (undoInfoTeam.tradedAway) {
+						teamSeason.tradedAway = undoInfoTeam.tradedAway;
+					} else {
+						delete teamSeason.tradedAway;
+					}
 					await idb.cache.teamSeasons.put(teamSeason);
 				}
 			}

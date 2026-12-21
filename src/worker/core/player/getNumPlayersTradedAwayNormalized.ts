@@ -1,6 +1,7 @@
 import type { TeamSeasonWithoutKey } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import g from "../../util/g.ts";
+import { TRADE_MOOD_WEIGHTS } from "../../../common/tradeMood.ts";
 
 export const getNumPlayersTradedAwayNormalized = (
 	teamSeasons: TeamSeasonWithoutKey[],
@@ -8,12 +9,11 @@ export const getNumPlayersTradedAwayNormalized = (
 ) => {
 	let numPlayersTradedAwayNormalized = 0;
 	for (const teamSeason of teamSeasons) {
-		if (teamSeason.season === season - 2) {
-			numPlayersTradedAwayNormalized += teamSeason.numPlayersTradedAway * 0.25;
-		} else if (teamSeason.season === season - 1) {
-			numPlayersTradedAwayNormalized += teamSeason.numPlayersTradedAway * 0.5;
-		} else if (teamSeason.season === season) {
-			numPlayersTradedAwayNormalized += teamSeason.numPlayersTradedAway * 0.75;
+		// 0 this season, 1 last season, 2 the season before
+		const weight = TRADE_MOOD_WEIGHTS[season - teamSeason.season];
+		if (weight !== undefined) {
+			numPlayersTradedAwayNormalized +=
+				teamSeason.numPlayersTradedAway * weight;
 		}
 	}
 

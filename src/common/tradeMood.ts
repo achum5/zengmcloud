@@ -1,0 +1,60 @@
+// The "trades" part of a player's mood: how many players his team has traded
+// away lately. Each player a team trades away adds his worth (see
+// tradedAwayCharge in worker/core/trade/tradeMood.ts) to that season's
+// teamSeason.numPlayersTradedAway, and the seasons are blended with these
+// weights - this season, last season, the season before.
+export const TRADE_MOOD_WEIGHTS = [0.75, 0.5, 0.25] as const;
+
+// Players start to mind once the blended total passes this.
+export const TRADE_MOOD_THRESHOLD = 5;
+
+// The mood component before difficulty and traits (moodComponents.ts): -1 for
+// every 4 past the threshold, never above 0.
+export const tradeMoodRaw = (blended: number) =>
+	Math.min(-(blended - TRADE_MOOD_THRESHOLD) / 4, 0);
+
+// One player traded away, as his team's season row keeps him.
+export type TradedAwayEntry = {
+	pid: number;
+	name: string;
+	// What he added to the season's numPlayersTradedAway.
+	value: number;
+	// The trade's event, once it is logged.
+	eid?: number;
+};
+
+// A team's blended total now and with some of its players traded away, and
+// the mood hit each gives every player on the team (no trait).
+export type TradeMoodNumbers = {
+	before: number;
+	after: number;
+	hitBefore: number;
+	hitAfter: number;
+};
+
+export type TradeMoodSeason = {
+	season: number;
+	weight: number;
+	total: number;
+	players: TradedAwayEntry[];
+	// Traded away before players were recorded one by one: names from the
+	// season's trades, no worth of their own, "earlierValue" for them all.
+	earlier: { pid: number; name: string }[];
+	earlierValue: number;
+};
+
+// "factor" turns the raw component into what every player on the team feels
+// (the difficulty's part, finishedComponent); "factorLoyal" is the same for a
+// player with the Loyal trait, when mood traits are on.
+export type TradeMoodInfo = TradeMoodNumbers & {
+	tid: number;
+	factor: number;
+	factorLoyal: number | undefined;
+	threshold: number;
+	// The players the "after" numbers trade away, with what each would add.
+	adding: TradedAwayEntry[];
+	// False when the team has no row for this season yet, so a trade adds
+	// nothing (processTrade charges only an existing row).
+	charged: boolean;
+	seasons?: TradeMoodSeason[];
+};

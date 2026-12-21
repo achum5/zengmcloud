@@ -275,6 +275,7 @@ import getWinner from "../../common/getWinner.ts";
 import formatScoreWithShootout from "../../common/formatScoreWithShootout.ts";
 import { getStats } from "../../common/advancedPlayerSearch.ts";
 import type { LookingFor } from "../core/trade/makeItWork.ts";
+import { getTradeMood as getTradeMoodCore } from "../core/trade/tradeMood.ts";
 import { searchProgress, type SearchProgress } from "../util/searchProgress.ts";
 import type { LookingForState } from "../../ui/views/TradingBlock/useLookingForState.ts";
 import {
@@ -3829,6 +3830,20 @@ const toConciseLookingFor = (lookingForState: LookingForState) => {
 	}
 
 	return output;
+};
+
+// The trades part of a team's mood, now and after trading away pids (the
+// trade screens' "Traded away" line and its breakdown).
+const getTradeMood = async ({
+	breakdown,
+	pids,
+	tid,
+}: {
+	breakdown?: boolean;
+	pids: number[];
+	tid: number;
+}) => {
+	return await getTradeMoodCore({ breakdown, pidsAway: pids, tid });
 };
 
 const getTradingBlockOffers = async (
@@ -9244,6 +9259,7 @@ const api = {
 		pushUnsyncedDays,
 		applySyncRepair,
 		getTeamGraphStat,
+		getTradeMood,
 		getTradingBlockOffers,
 		getUntilFreeAgencyWarning,
 		ping,

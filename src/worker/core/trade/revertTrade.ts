@@ -1,11 +1,12 @@
 import { PHASE } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
-import { g, helpers, toUI, updatePlayMenu } from "../../util/index.ts";
+import { g, toUI, updatePlayMenu } from "../../util/index.ts";
 import type { EventBBGM } from "../../../common/types.ts";
 import { player } from "../index.ts";
 import { getTeammateJerseyNumbers } from "../player/genJerseyNumber.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
+import { takeBackCharge } from "./tradeMood.ts";
 
 type TradeEvent = Extract<EventBBGM, { type: "trade" }>;
 
@@ -77,11 +78,10 @@ export const planTradeRevert = async (
 //     revert entry is added.
 //   - The mood charge (teamSeason.numPlayersTradedAway, which every player's
 //     "this franchise ships people out" mood component is derived from) is
-//     subtracted back off the season the trade happened in. The original
-//     amount was a function of the player's value at trade time and is not
-//     stored, so it is recomputed from his value now - exact when the revert
-//     is prompt, which an accidental trade's always is, and bounded at zero
-//     regardless.
+//     subtracted back off the season the trade happened in: the amount
+//     recorded for him at the trade (teamSeason.tradedAway), or for trades
+//     from before that was kept, his worth now - exact when the revert is
+//     prompt, which an accidental trade's always is - bounded at zero.
 //   - The trade event itself is deleted, which is the one step that needs
 //     care in a synced league. Event ids are not stable across devices, so a
 //     delete-by-eid could erase an unrelated event elsewhere; instead the
@@ -147,11 +147,7 @@ const revertTrade = async (eid: number): Promise<string | undefined> => {
 			}
 
 			if (giverSeason) {
-				giverSeason.numPlayersTradedAway = Math.max(
-					0,
-					giverSeason.numPlayersTradedAway -
-						helpers.sigmoid(p.valueNoPot / 100, 30, 0.47),
-				);
+				takeBackCharge(giverSeason, p, eid);
 			}
 
 			await idb.cache.players.put(p);

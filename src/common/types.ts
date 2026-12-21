@@ -14,6 +14,7 @@ import type {
 	CollegeHistoryPlan,
 } from "./collegeTypes.ts";
 import type { TeamRotation } from "./rotation.ts";
+import type { TradedAwayEntry } from "./tradeMood.ts";
 import type {
 	CollegeCoach,
 	CollegeConfTourney,
@@ -5334,6 +5335,9 @@ export type TeamSeasonWithoutKey = {
 	payrollEndOfSeason: number;
 	ownerMood?: OwnerMood;
 	numPlayersTradedAway: number;
+	// Each player behind numPlayersTradedAway, from 12-21 (trades before then
+	// are only in the sum).
+	tradedAway?: TradedAwayEntry[];
 	note?: string;
 	noteBool?: 1; // Keep in sync with note - for indexing
 

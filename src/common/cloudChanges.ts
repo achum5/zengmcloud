@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1612,
+		date: "2026-12-21",
+		text: "Trade, Trading Block and Saved Trades now show \"Traded away\": how many players your team has traded away lately, as your players' mood counts it, and where the deal on screen would take it (players start to mind above 5). The list icon next to it breaks it down season by season and player by player, with the mood hit. Trades made before today count in each season's total but aren't listed player by player.",
+	},
+	{
 		n: 1611,
 		date: "2026-12-21",
 		text: "3D screens: the screener no longer walks up and freezes beside the defender. He keeps stepping into the defender's hip as he sets it, like NBA screeners do, and the ball handler now speeds up into the screen as he sees it coming, even on screens nobody called and when he is the one who'll shoot, so he comes off it quicker instead of arriving late.",

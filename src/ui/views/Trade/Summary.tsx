@@ -10,6 +10,7 @@ import { orderBy } from "../../../common/utils.ts";
 import { SafeHtml } from "../../components/SafeHtml.tsx";
 import { useLocal } from "../../util/local.ts";
 import { HelpPopover } from "../../components/HelpPopover.tsx";
+import { TradeMoodLine } from "../../components/TradeMood.tsx";
 import {
 	MAX_TEAM_OVR_DELTA_SYMBOLS,
 	TEAM_OVR_DELTA_BAND,
@@ -358,6 +359,17 @@ export const SummaryTeam = ({
 					) : luxuryTax !== 0 ? (
 						<li>
 							Luxury tax: {helpers.formatCurrency(luxuryPayroll / 1000, "M")}
+						</li>
+					) : null}
+					{!hideFinanceInfo && t.tradeMood ? (
+						<li>
+							<TradeMoodLine
+								mood={t.tradeMood}
+								pids={summary.teams[t.other === 0 ? 1 : 0].trade.map(
+									(p) => p.pid,
+								)}
+								tid={t.tid}
+							/>
 						</li>
 					) : null}
 					{!challengeNoRatings && !hideTeamOvr ? (

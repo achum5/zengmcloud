@@ -10,6 +10,7 @@ import {
 } from "../DataTable/index.tsx";
 import { HelpPopover } from "../HelpPopover.tsx";
 import { SaveTrade } from "../SaveTrade.tsx";
+import { TradeMoodButton, TradeMoodValue } from "../TradeMood.tsx";
 import { wrappedCurrency } from "../wrappedCurrency.ts";
 import { wrappedTeamAbbrevLink } from "../TeamAbbrevLink.tsx";
 import { OvrChange } from "../../views/Trade/Summary.tsx";
@@ -54,6 +55,7 @@ export const OfferTable = ({
 			"Ovr",
 			"Ovr",
 			salaryCapType === "none" ? "Payroll" : "Cap Space",
+			"Traded Away",
 			"Cap",
 			"Actions",
 		],
@@ -141,6 +143,18 @@ export const OfferTable = ({
 				!challengeNoRatings ? ovrCell(offer.summary.teams[0]) : null,
 				...getAssetColContents(offer),
 				wrappedCurrency(salaryCapOrPayroll / 1000, "M"),
+				offer.summary.teams[0].tradeMood
+					? {
+							value: (
+								<span className="text-nowrap">
+									<TradeMoodValue mood={offer.summary.teams[0].tradeMood} />
+									<TradeMoodButton pids={offer.pidsUser} tid={userTid} />
+								</span>
+							),
+							sortValue: offer.summary.teams[0].tradeMood.after,
+							searchValue: offer.summary.teams[0].tradeMood.after.toFixed(2),
+						}
+					: null,
 				{
 					value: offer.summary.warning ? (
 						<HelpPopover className="fs-4">{offer.summary.warning}</HelpPopover>

@@ -3673,6 +3673,11 @@ const cols: {
 		sortSequence: ["desc", "asc"],
 		sortType: "number",
 	},
+	"Traded Away": {
+		desc: "Your players traded away lately, after this trade (players' mood takes a hit above 5)",
+		sortSequence: ["desc", "asc"],
+		sortType: "number",
+	},
 	Trades: {
 		sortSequence: ["desc", "asc"],
 		sortType: "number",

@@ -2958,6 +2958,27 @@ export const generateJsonSchema = (sport: Sport | "test") => {
 										type: "number",
 										minimum: 0,
 									},
+									tradedAway: {
+										type: "array",
+										items: {
+											type: "object",
+											properties: {
+												pid: {
+													type: "integer",
+												},
+												name: {
+													type: "string",
+												},
+												value: {
+													type: "number",
+												},
+												eid: {
+													type: "integer",
+												},
+											},
+											required: ["pid", "name", "value"],
+										},
+									},
 									avgAge: {
 										type: "number",
 									},

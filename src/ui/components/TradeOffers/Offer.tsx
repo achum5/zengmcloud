@@ -6,6 +6,7 @@ import type api from "../../../worker/api/index.ts";
 import type { MissingAsset } from "../../../worker/views/savedTrades.ts";
 import { OvrChange } from "../../views/Trade/Summary.tsx";
 import { SaveTrade } from "../SaveTrade.tsx";
+import { TradeMoodLine } from "../TradeMood.tsx";
 
 export type OfferType = Awaited<
 	ReturnType<(typeof api)["main"]["getTradingBlockOffers"]>
@@ -102,6 +103,13 @@ export const Offer = (props: OfferProps) => {
 					{helpers.formatCurrency(salaryCapOrPayroll / 1000, "M")}{" "}
 					{salaryCapOrPayrollText}
 				</div>
+				{summary.teams[0].tradeMood ? (
+					<TradeMoodLine
+						mood={summary.teams[0].tradeMood}
+						pids={pidsUser}
+						tid={userTid}
+					/>
+				) : null}
 				{!challengeNoRatings && !hideTopTeamOvrs ? (
 					<>
 						<div>

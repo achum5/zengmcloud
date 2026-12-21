@@ -21,6 +21,7 @@ import type { FooterRow } from "../../components/DataTable/Footer.tsx";
 import { orderBy } from "../../../common/utils.ts";
 import { SafeHtml, wrappedSafeHtml } from "../../components/SafeHtml.tsx";
 import { ActionButton } from "../../components/ActionButton.tsx";
+import { TradeMoodLine } from "../../components/TradeMood.tsx";
 import { TradeNotAllowed } from "../../components/TradeNotAllowed.tsx";
 import { getTradeBlockedReason } from "../../../common/transactionPhases.ts";
 import { Offer, type OfferType } from "../../components/TradeOffers/Offer.tsx";
@@ -173,6 +174,7 @@ const TradingBlock = ({
 		spectator,
 		teamInfoCache,
 		tradesAfterDeadline,
+		userTid,
 	} = useLocal([
 		"challengeNoRatings",
 		"challengeNoTrades",
@@ -185,6 +187,7 @@ const TradingBlock = ({
 		"spectator",
 		"teamInfoCache",
 		"tradesAfterDeadline",
+		"userTid",
 	]);
 
 	const [state, setState] = useState<{
@@ -460,6 +463,7 @@ const TradingBlock = ({
 				/>
 			</div>
 
+			<TradeMoodLine className="mb-2" pids={state.pids} tid={userTid} />
 			<div className="trading-block-buttons">
 				<ActionButton
 					processing={state.asking}

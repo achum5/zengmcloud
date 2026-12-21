@@ -9,6 +9,7 @@ import { getNegotiationPids } from "../../views/negotiationList.ts";
 import { getNumPlayersTradedAwayNormalized } from "./getNumPlayersTradedAwayNormalized.ts";
 import { defaultGameAttributes } from "../../../common/defaultGameAttributes.ts";
 import { signingDifficulty } from "../../util/difficulty.ts";
+import { tradeMoodRaw } from "../../../common/tradeMood.ts";
 import { getContractExp } from "../../../common/contracts.ts";
 import { getContractSummaryOrThrow } from "../contract/index.ts";
 
@@ -425,11 +426,7 @@ const moodComponents = async (
 			);
 		}
 
-		components.trades = helpers.bound(
-			-(numPlayersTradedAwayNormalized - 5) / 4,
-			-Infinity,
-			0,
-		);
+		components.trades = tradeMoodRaw(numPlayersTradedAwayNormalized);
 	}
 
 	{
