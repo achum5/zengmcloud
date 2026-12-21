@@ -50,7 +50,7 @@ import {
 	Stinger,
 	STINGER_MS,
 } from "./RecapCards.tsx";
-import RecapStory from "./RecapStory.tsx";
+import RecapStory, { StoryEntry } from "./RecapStory.tsx";
 
 // THE NIGHTLY RECAP: a night's games, the biggest first, each its GAME RECAP
 // card, its plays on the 3D court under its own score bug, and its FINAL
@@ -784,20 +784,14 @@ const NightlyRecap = ({
 											<path d="M 19 15 L 34 24 L 19 33 Z" fill="#13297a" />
 										</svg>
 									</button>
-									<button
-										type="button"
-										className="rs-open"
-										title="Watch as a story"
-										onClick={() => setStory(true)}
-									>
-										Story
-									</button>
 								</RecapPoster>
 							</Frame>
 						)}
 					</div>
 				}
 			/>
+			{/* The night as a story: a section of its own, under the recap. */}
+			<StoryEntry night={night} onOpen={() => setStory(true)} />
 		</>
 	);
 };
