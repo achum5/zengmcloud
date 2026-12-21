@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1657,
+		date: "2026-12-21",
+		text: "Watching several 3D games in a row no longer fills up a phone's memory: each game's sounds are let go when you leave it, instead of staying until the page is reloaded.",
+	},
+	{
 		n: 1656,
 		date: "2026-12-21",
 		text: "3D games: players without the ball walk like people instead of shuffling sideways across the floor. They step the way they're going and turn their head to watch the ball, and defenders backpedal when the ball is behind them.",
