@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1629,
+		date: "2026-12-21",
+		text: "The game takes up less of your phone's memory on every page, which leaves more room for 3D games. Nothing looks different.",
+	},
+	{
 		n: 1628,
 		date: "2026-12-21",
 		text: "A game that's still being played live no longer gives itself away anywhere: advanced stats (PER, BPM, win shares and the rest), career lines on Draft History, Countries, Colleges and Relatives, award race odds, playoff bracket records, Team Records, strength of schedule, lineups, the schedule editor and pop-up notifications all wait until the game ends, just like scores and standings already did.",

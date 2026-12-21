@@ -329,7 +329,7 @@ export const withCollegeDayTags = (
 						continue;
 					}
 					const re = new RegExp(
-						String.raw`(?<![A-Z][\w'’.-]* |No\. \d+ |seed |-seeded )\b${escape(x.name)}\b`,
+						String.raw`(?<![A-Z][\w'\u2019.-]* |No\. \d+ |seed |-seeded )\b${escape(x.name)}\b`,
 					);
 					out = out.replace(re, `${tag} ${x.name}`);
 				}

@@ -39,7 +39,14 @@ const hashJsonFiles = async () => {
 export const buildJs = async (sport: Sport, versionNumber: string) => {
 	const jsonHashes = await hashJsonFiles();
 
-	const promises: Promise<string[]>[] = [];
+	// What the page wants as it opens: its own files and the league worker's.
+	// (The 3D game's workers are only wanted once a 3D game is on.)
+	const filenames = {
+		ui: [] as string[],
+		worker: [] as string[],
+	};
+
+	const promises: Promise<void>[] = [];
 	for (const name of bundleNames(sport)) {
 		promises.push(
 			new Promise((resolve) => {
@@ -56,22 +63,16 @@ export const buildJs = async (sport: Sport, versionNumber: string) => {
 				);
 
 				worker.on("message", (modulepreloadFilenames) => {
-					// (The 3D game's worker is only wanted once a 3D game is on.)
-					resolve(
-						name === "court" ||
-							name === "field" ||
-							name === "heads" ||
-							name === "collegeSim"
-							? []
-							: modulepreloadFilenames,
-					);
+					if (name === "ui" || name === "worker") {
+						filenames[name] = modulepreloadFilenames;
+					}
+					resolve();
 				});
 			}),
 		);
 	}
-	const modulepreloadPaths = (await Promise.all(promises))
-		.flat()
-		.map((filename) => `/${FOLDER}/${filename}`);
+	await Promise.all(promises);
+	const toPath = (filename: string) => `/${FOLDER}/${filename}`;
 
 	// Hack because otherwise I'm somehow left with no newline before the source map URL, which confuses Bugsnag
 	const replacePaths = (await fs.readdir(path.join("build", FOLDER)))
@@ -87,5 +88,8 @@ export const buildJs = async (sport: Sport, versionNumber: string) => {
 		],
 	});
 
-	return modulepreloadPaths;
+	return {
+		uiPaths: filenames.ui.map(toPath),
+		workerPaths: filenames.worker.map(toPath),
+	};
 };
