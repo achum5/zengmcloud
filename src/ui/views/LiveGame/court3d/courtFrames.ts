@@ -30,6 +30,7 @@ import {
 	CARD_KEEP_MS,
 	CARD_SCALES,
 	cardAway,
+	cardBeat,
 	cardHeld,
 	cardLooking,
 	fineNow,
@@ -40,6 +41,7 @@ import {
 	sizeCard,
 } from "./resolution.ts";
 import { FAST, makePace } from "./pace.ts";
+import { makeScreenBeat, USUAL_BEAT_MS } from "./screenBeat.ts";
 import { makeFarm } from "./farm.ts";
 import { makeScratch, makeSpriteCache, releaseSprites } from "./sprite.ts";
 import {
@@ -882,6 +884,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// How often it is drawn (see pace.ts) - and whether this frame says
 	// anything about how fast the device draws (not held back, paused).
 	const pacing = makePace(performance.now() + 1500, touch);
+	const beat = makeScreenBeat();
 	// (Drawn on the card, a test: at 60 whatever, for the readout to say
 	// whether it keeps up.)
 	pacing.fixed = gpu !== undefined;
@@ -2008,7 +2011,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				const all = work + (early ? prepped - began + aheadHeld : 0);
 				const was = cardRes.level;
 				const notPixelsWas = cardRes.notPixels;
-				if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
+				if (
+					adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole, beat)
+				) {
 					logLine(
 						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across (${cardRes.why})`,
 					);
@@ -2073,7 +2078,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						: { game, draw: done - drawStart },
 					{
 						gpu: !drawn || (gpu && !card) ? undefined : !!card,
-						fps: pacing.fps,
+						// (No more than the screen asks for: see screenBeat.ts.)
+						fps: Math.min(pacing.fps, Math.round(1000 / beat.ms)),
 						w: fw,
 						h: fh,
 						sheet: card?.sheet,
@@ -2185,6 +2191,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		seen: heard.seen,
 		pacing,
 		held: () => heard.controls.held,
+		beat,
+		beatIs: (ms, now) => {
+			cardBeat(cardRes, now);
+			logLine(
+				ms > USUAL_BEAT_MS
+					? `the phone or browser holds the screen to ${Math.round(1000 / ms)} frames a second, whatever is drawn, as Low Power Mode does: the picture's size kept`
+					: "the screen back to 60 frames a second",
+			);
+		},
 		// (The time held not a frame late: neither for the log nor for
 		// the picture's size.)
 		resumed: (now) => {
