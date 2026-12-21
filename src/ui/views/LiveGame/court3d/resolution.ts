@@ -1,5 +1,11 @@
 import { detailNow, detailTop } from "./detail.ts";
 import { dprHere } from "./here.ts";
+import {
+	askBeat,
+	beatKnown,
+	type ScreenBeat,
+	USUAL_BEAT_MS,
+} from "./screenBeat.ts";
 // HOW FINE THE PICTURE IS.
 //
 // The court is drawn small and blown up without smoothing, each of its
@@ -400,7 +406,7 @@ const BEATS_S = 40;
 // a game can be drawn. (Alex's iPhone, 2026-12-01: the team's war room on
 // its roster stepped down to 0.23 million pixels, and his next game was
 // drawn at 0.21 million - not 0.61 - for days, with time to spare.)
-const CEIL_KEY = "court3dCardAwake";
+const CEIL_KEY = "court3dCardBeat";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // (Kept before, for every place at once and then each place's own, a step
 // made as the page went out of sight kept with the rest - and then any step
@@ -411,7 +417,8 @@ const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
 // "foggy", the card 7 ms a frame: let go of - and then one whose frames
 // were no closer for it, and then one whose frames were a frame or two
 // closer: see KEEP_JUDGE_MS - and then one made as the phone woke up after
-// the page was out of sight: see CARD_WAKE_MS.)
+// the page was out of sight: see CARD_WAKE_MS - and then one made as the
+// phone itself held the screen to 30 frames a second: see screenBeat.ts.)
 const CEIL_KEYS_WAS = [
 	"court3dCardCeil",
 	"court3dCardCeiling",
@@ -421,6 +428,7 @@ const CEIL_KEYS_WAS = [
 	"court3dCardKept",
 	"court3dCardHelped",
 	"court3dCardBetter",
+	"court3dCardAwake",
 ];
 export const ceilKept = (place: string): number => {
 	try {
@@ -620,13 +628,19 @@ const percent = (b: { n: number; late: number }) =>
 // (all of it: worked out ahead and in the frame) - and, now and then, the
 // card's own time on a whole frame just drawn (`reading`, ms, at so many
 // pixels): true if the picture should now change size (and `why`).
+// (`beat`: how often the screen asks for a frame - see screenBeat.ts. Late
+// is later than that, not than a sixtieth of a second: on a phone holding
+// its screen to 30, frames 33 ms apart are every one of them on time. And
+// frames all of them late, no size coarser before the screen was asked.)
 export const adjustCard = (
 	res: CardRes,
 	frameMs: number,
 	workMs: number,
 	now: number,
 	reading?: { ms: number; px: number },
+	beat?: ScreenBeat,
 ): boolean => {
+	const slower = (beat?.ms ?? USUAL_BEAT_MS) / USUAL_BEAT_MS;
 	if (reading && reading.px > 0 && now >= res.wake) {
 		res.seen = true;
 		res.readings.push({ ms: reading.ms, px: reading.px, at: now });
@@ -695,11 +709,11 @@ export const adjustCard = (
 	}
 	// (Each frame counted, but for those just after a change.)
 	const sec = Math.floor(now / 1000);
-	const beat = res.beats.at(-1);
-	const missed = frameMs > KEEP_LATE_MS ? 1 : 0;
-	if (beat?.at === sec) {
-		beat.n += 1;
-		beat.late += missed;
+	const second = res.beats.at(-1);
+	const missed = frameMs > KEEP_LATE_MS * slower ? 1 : 0;
+	if (second?.at === sec) {
+		second.n += 1;
+		second.late += missed;
 	} else {
 		res.beats.push({ at: sec, n: 1, late: missed });
 		while (res.beats[0]!.at < sec - BEATS_S) {
@@ -712,15 +726,25 @@ export const adjustCard = (
 	if (now - w.from < CARD_WINDOW_MS || w.frame.length < CARD_WINDOW_FRAMES) {
 		return false;
 	}
+	const soonest = quantile(w.frame, 0.1);
 	const mid = quantile(w.frame, 0.5);
 	const late = quantile(w.frame, 0.75);
 	const most = quantile(w.frame, 0.9);
 	const work = quantile(w.work, 0.5);
 	res.window = { from: now, frame: [], work: [] };
 	const last = cardCoarsest(res.px);
-	const pageBound = work > CARD_PAGE_MS || work > late - CARD_IDLE_MS;
+	// (Not a tenth of them on time: the screen asked how often it wants one.)
+	const allLate = beat !== undefined && soonest > CARD_LATE_MS * slower;
+	if (allLate) {
+		askBeat(beat, now);
+	}
+	const pageBound = work > CARD_PAGE_MS * slower || work > late - CARD_IDLE_MS;
 	const verdict =
-		!pageBound && late > CARD_LATE_MS ? 1 : most < CARD_ON_TIME_MS ? -1 : 0;
+		!pageBound && late > CARD_LATE_MS * slower
+			? 1
+			: most < CARD_ON_TIME_MS * slower
+				? -1
+				: 0;
 	res.said.push(verdict);
 	const was = res.level;
 	if (verdict === 1) {
@@ -728,6 +752,9 @@ export const adjustCard = (
 			res.slowFrom = now - CARD_WINDOW_MS;
 		}
 		res.slowAt = now;
+		if (allLate && !beatKnown(beat, res.slowFrom)) {
+			return false;
+		}
 	}
 	if (verdict === 1 && was < last && !res.stay && !res.trial) {
 		const before = res.said.at(-2) === 1;
@@ -744,8 +771,8 @@ export const adjustCard = (
 			res.seen
 				? run < TRIAL_WINDOWS ||
 					fresh.length < TRIAL_BEFORE ||
-					mean(fresh) < CARD_BUSY_MS
-				: !before && mid <= CARD_VERY_LATE_MS
+					mean(fresh) < CARD_BUSY_MS * slower
+				: !before && mid <= CARD_VERY_LATE_MS * slower
 		) {
 			return false;
 		}
@@ -771,7 +798,7 @@ export const adjustCard = (
 		}
 		res.ceil = Math.min(res.ceil, slow);
 		res.top = Math.max(res.top, topFor(res.px, res.ceil));
-		res.level = Math.min(last, was + (mid > CARD_HALF_MS ? 2 : 1));
+		res.level = Math.min(last, was + (mid > CARD_HALF_MS * slower ? 2 : 1));
 		res.why = `frames ${Math.round(mid)} ms apart (a quarter ${Math.round(late)}), the page's ${Math.round(work)}: never again ${millions(slow)}`;
 	} else if (verdict === 1 && !res.trial && (res.stay || was >= last)) {
 		// Slow, and no size coarser to be had (none again this game, or the
@@ -786,7 +813,7 @@ export const adjustCard = (
 		if (
 			run >= TRIAL_WINDOWS &&
 			fresh.length >= TRIAL_BEFORE &&
-			mean(fresh) >= CARD_BUSY_MS
+			mean(fresh) >= CARD_BUSY_MS * slower
 		) {
 			res.notPixels = { at: now, ms: mean(fresh), px: slow };
 			res.said = [];
@@ -855,6 +882,15 @@ export const cardAway = (
 	res.top = topFor(res.px, res.ceil);
 	res.level = Math.max(res.top, Math.min(res.level, s.level));
 	return true;
+};
+
+// THE SCREEN'S BEAT CHANGED (see screenBeat.ts): the frames so far judged
+// against another, let go of - the slow seconds with them.
+export const cardBeat = (res: CardRes, now: number) => {
+	res.window = { from: now, frame: [], work: [] };
+	res.said = [];
+	res.beats = [];
+	res.slowAt = -Infinity;
 };
 
 // Frames not judged (paused, under a test of the card - see gpu/bench.ts):

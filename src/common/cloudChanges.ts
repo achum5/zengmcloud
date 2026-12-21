@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1653,
+		date: "2026-12-21",
+		text: "3D games stay sharp on an iPhone in Low Power Mode. The phone holds the screen to 30 frames a second then, and the game was taking that for a slow phone and blurring the picture, for days after.",
+	},
+	{
 		n: 1652,
 		date: "2026-12-21",
 		text: "Box scores show just the date again, without the tip time.",
