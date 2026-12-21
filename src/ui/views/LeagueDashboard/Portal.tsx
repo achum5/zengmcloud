@@ -348,6 +348,7 @@ const TopStories = ({
 		}
 	}, []);
 	const [played, setPlayed] = useState<number | undefined>();
+	const [recapBusy, setRecapBusy] = useState(false);
 	const shown = showRecap ? RECAP : shownEid;
 	const waitsOnPlay =
 		((play !== undefined && play.eid === shownEid) || scene !== undefined) &&
@@ -356,8 +357,9 @@ const TopStories = ({
 		if (!auto || !seen || gameSimInProgress || eids.length < 2) {
 			return;
 		}
-		// (The recap is waited for to its end.)
-		if (shown === RECAP && played !== RECAP) {
+		// (The recap is a story like the rest - but not moved on from while
+		// its story or its video is up over the page.)
+		if (shown === RECAP && recapBusy) {
 			return;
 		}
 		// (A play is waited for, but not for ever.)
@@ -375,6 +377,7 @@ const TopStories = ({
 		played,
 		shown,
 		next,
+		recapBusy,
 	]);
 
 	return (
@@ -399,9 +402,9 @@ const TopStories = ({
 					key={recapKey}
 					season={recap.season}
 					day={recap.day}
-					autoplay={auto && played !== RECAP}
 					hold={!seen || gameSimInProgress}
 					headline
+					onBusy={setRecapBusy}
 					onEnd={() => setPlayed(RECAP)}
 					onNone={() => setNoRecap(recapKey)}
 				/>

@@ -45,8 +45,11 @@ const REPLAY_SPEED = 0.42;
 // all again - not only a big one (on somebody, off a lob, through contact)
 // - and a big basket: a three in a tight finish, anything at the buzzer,
 // an and-one; and a big block, at the rim, a dunk sent back (see Fx).
+// (Never one its line kept from it: see Fx's noReplay.)
 export const replayed = (f: Fx) =>
-	f.kind === "dunk" || (!!f.big && (f.kind === "swish" || f.kind === "block"));
+	!f.noReplay &&
+	(f.kind === "dunk" ||
+		(!!f.big && (f.kind === "swish" || f.kind === "block")));
 
 // A replay showing (see show.ts) - and who it is of, the man who put the
 // ball in, and the rim he put it in, for the camera to stay on (see

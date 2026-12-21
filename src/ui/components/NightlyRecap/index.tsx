@@ -3,6 +3,7 @@ import {
 	Suspense,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -36,6 +37,7 @@ import {
 	type Feed,
 	type Feeds,
 } from "./feeds.ts";
+import { createPortal } from "react-dom";
 import { logLine } from "../../views/LiveGame/court3d/runLog.ts";
 import { helpers } from "../../util/helpers.ts";
 import { NARROW_W } from "../pictureControls.tsx";
@@ -51,7 +53,7 @@ import {
 	Stinger,
 	STINGER_MS,
 } from "./RecapCards.tsx";
-import RecapStory, { StoryEntry } from "./RecapStory.tsx";
+import RecapStory, { StoryCover } from "./RecapStory.tsx";
 
 // THE NIGHTLY RECAP: a night's games, the biggest first, each its GAME RECAP
 // card, its plays on the 3D court under its own score bug, and its FINAL
@@ -405,13 +407,59 @@ const minutes = (night: RecapNight, length: RecapLength, speed: number) => {
 	return Math.max(1, Math.round(s / 60));
 };
 
+// THE WHOLE RECAP VIDEO, popped out over the page: the page dimmed behind,
+// a tap there, the cross or Esc to close it.
+const VideoPop = ({
+	children,
+	onClose,
+}: {
+	children: ReactNode;
+	onClose: () => void;
+}) => {
+	const onCloseRef = useRef(onClose);
+	onCloseRef.current = onClose;
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") {
+				onCloseRef.current();
+			}
+		};
+		document.addEventListener("keydown", onKey);
+		const overflow = document.body.style.overflow;
+		document.body.style.overflow = "hidden";
+		return () => {
+			document.removeEventListener("keydown", onKey);
+			document.body.style.overflow = overflow;
+		};
+	}, []);
+	return createPortal(
+		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Esc is listened for on the document
+		<div className="rs-pop" onClick={onClose}>
+			{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- As above */}
+			<div className="rs-pop-box" onClick={(event) => event.stopPropagation()}>
+				<div className="rs-pop-head">
+					<span>Nightly Recap</span>
+					<button
+						type="button"
+						className="btn-close btn-close-white"
+						aria-label="Close"
+						onClick={onClose}
+					/>
+				</div>
+				{children}
+			</div>
+		</div>,
+		document.body,
+	);
+};
+
 const NightlyRecap = ({
 	season,
 	day,
 	college = false,
-	autoplay = false,
 	hold = false,
 	headline = false,
+	onBusy,
 	onEnd,
 	onNone,
 }: {
@@ -419,8 +467,9 @@ const NightlyRecap = ({
 	day: number;
 	// The college level's night (a college Daily Schedule day).
 	college?: boolean;
-	// Start on its own (once), when not held.
-	autoplay?: boolean;
+	// Told whether the story or the video is up over the page (a page moving
+	// on by itself waits).
+	onBusy?: (busy: boolean) => void;
 	// Held where it is: off the screen, games being simmed.
 	hold?: boolean;
 	// In a headline: a tap on the picture opens it full size.
@@ -456,21 +505,25 @@ const NightlyRecap = ({
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const feeds = useMemo((): Feeds => new Map(), [season, day, college]);
 
+	// The recap video up, popped out over the page.
+	const [video, setVideo] = useState(false);
 	const wrapRef = useRef<HTMLDivElement | null>(null);
 	const [narrow, setNarrow] = useState(false);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const el = wrapRef.current;
 		if (!el) {
 			return;
 		}
-		const ro = new ResizeObserver(() => {
+		const measure = () => {
 			setNarrow(el.clientWidth < NARROW_W);
-		});
+		};
+		measure();
+		const ro = new ResizeObserver(measure);
 		ro.observe(el);
 		return () => {
 			ro.disconnect();
 		};
-	}, [night]);
+	}, [video]);
 
 	const [length, setLengthState] = useState(readLength);
 	// How fast the plays run on the 3D court: as fast as every 3D picture
@@ -608,27 +661,18 @@ const NightlyRecap = ({
 	// (Held, as well as paused - but not full size, where nothing else is
 	// on the screen.)
 	const [big, setBig] = useState(false);
-	// The night as a story (RecapStory.tsx), over the page.
+	// THE NIGHT AS A STORY (RecapStory.tsx), over the page - its way in what
+	// the page shows of the recap (StoryCover) - and from the story, the
+	// whole recap video, popped out over the page (Alex 12-21).
 	const [story, setStory] = useState(false);
 	const closeStory = useCallback(() => setStory(false), []);
-	const stopped = paused || (hold && !big);
-	useHold(segment?.kind === "open", OPEN_MS, stopped, () => go(1));
-
-	// On its own, once, the first time it can.
-	const autoRef = useRef(false);
+	const onBusyRef = useRef(onBusy);
+	onBusyRef.current = onBusy;
 	useEffect(() => {
-		if (
-			autoplay &&
-			!hold &&
-			!autoRef.current &&
-			night &&
-			night.games.length > 0
-		) {
-			autoRef.current = true;
-			setAt(0);
-			setTake((n) => n + 1);
-		}
-	}, [autoplay, hold, night]);
+		onBusyRef.current?.(story || video);
+	}, [story, video]);
+	const stopped = paused || (hold && !big && !video);
+	useHold(segment?.kind === "open", OPEN_MS, stopped, () => go(1));
 	const onNoneRef = useRef(onNone);
 	onNoneRef.current = onNone;
 	useEffect(() => {
@@ -717,80 +761,94 @@ const NightlyRecap = ({
 					season={season}
 					day={day}
 					college={college}
+					onFull={() => {
+						setStory(false);
+						setVideo(true);
+						go(0);
+					}}
 					onClose={closeStory}
 				/>
 			) : null}
-			<CourtFrame
-				fullSize
-				paused={paused || at === undefined}
-				openOnTap={headline && at !== undefined}
-				onBig={setBig}
-				controls={controls}
-				court={
-					<div ref={wrapRef} className="position-relative">
-						{games.map((k) => {
-							const s = segments[k];
-							return s?.kind === "game" ? (
-								<RecapGame
-									key={`${k}|${length}|${take}`}
-									game={s.game}
-									length={length}
-									{...playing}
-									active={k === at}
-									onFinal={() => setFinalAt(k)}
-								/>
-							) : null;
-						})}
-						{segment?.kind === "open" ? (
-							<Frame narrow={narrow}>
-								<RecapPoster
-									key={take}
-									when={night.when}
-									narrow={narrow}
-									open
-								/>
-							</Frame>
-						) : segment?.kind === "game" ? null : (
-							<Frame narrow={narrow}>
-								<RecapPoster when={night.when} narrow={narrow}>
-									<button
-										type="button"
-										aria-label="Play the recap"
-										title="Play"
-										onClick={() => go(0)}
-										style={{
-											position: "absolute",
-											inset: 0,
-											background: "transparent",
-											border: "none",
-											cursor: "pointer",
-										}}
-									>
-										<svg
-											aria-hidden
-											viewBox="0 0 48 48"
-											style={{
-												position: "absolute",
-												left: "50%",
-												top: `${(posterTitleTop(narrow) + (narrow ? 0.3 : 0.32)) * 100}%`,
-												transform: "translate(-50%, -50%)",
-												width: "clamp(44px, 8cqw, 76px)",
-												height: "clamp(44px, 8cqw, 76px)",
-												filter: "drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35))",
-											}}
-										>
-											<circle cx="24" cy="24" r="24" fill="#fff" />
-											<path d="M 19 15 L 34 24 L 19 33 Z" fill="#13297a" />
-										</svg>
-									</button>
-								</RecapPoster>
-							</Frame>
-						)}
-					</div>
-				}
-			/>
-			{/* The night as a story: a section of its own, under the recap. */}
-			<StoryEntry night={night} onOpen={() => setStory(true)} />
+			{video ? (
+				<VideoPop
+					onClose={() => {
+						setVideo(false);
+						go(-1);
+					}}
+				>
+					<CourtFrame
+						fullSize
+						paused={paused || at === undefined}
+						openOnTap={headline && at !== undefined}
+						onBig={setBig}
+						controls={controls}
+						court={
+							<div ref={wrapRef} className="position-relative">
+								{games.map((k) => {
+									const s = segments[k];
+									return s?.kind === "game" ? (
+										<RecapGame
+											key={`${k}|${length}|${take}`}
+											game={s.game}
+											length={length}
+											{...playing}
+											active={k === at}
+											onFinal={() => setFinalAt(k)}
+										/>
+									) : null;
+								})}
+								{segment?.kind === "open" ? (
+									<Frame narrow={narrow}>
+										<RecapPoster
+											key={take}
+											when={night.when}
+											narrow={narrow}
+											open
+										/>
+									</Frame>
+								) : segment?.kind === "game" ? null : (
+									<Frame narrow={narrow}>
+										<RecapPoster when={night.when} narrow={narrow}>
+											<button
+												type="button"
+												aria-label="Play the recap"
+												title="Play"
+												onClick={() => go(0)}
+												style={{
+													position: "absolute",
+													inset: 0,
+													background: "transparent",
+													border: "none",
+													cursor: "pointer",
+												}}
+											>
+												<svg
+													aria-hidden
+													viewBox="0 0 48 48"
+													style={{
+														position: "absolute",
+														left: "50%",
+														top: `${(posterTitleTop(narrow) + (narrow ? 0.3 : 0.32)) * 100}%`,
+														transform: "translate(-50%, -50%)",
+														width: "clamp(44px, 8cqw, 76px)",
+														height: "clamp(44px, 8cqw, 76px)",
+														filter:
+															"drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35))",
+													}}
+												>
+													<circle cx="24" cy="24" r="24" fill="#fff" />
+													<path d="M 19 15 L 34 24 L 19 33 Z" fill="#13297a" />
+												</svg>
+											</button>
+										</RecapPoster>
+									</Frame>
+								)}
+							</div>
+						}
+					/>
+				</VideoPop>
+			) : null}
+			<StoryCover night={night} onOpen={() => setStory(true)} />
 		</>
 	);
 };

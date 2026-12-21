@@ -3,23 +3,125 @@
 // (league-hub.scss, lh-gc-*) and its men's lines bars in their team's
 // colors, as the banners have them (TeamBanner.tsx).
 
-// The way in: a section of its own under the recap.
-.rs-entry {
+// THE RECAP'S PLACE ON A PAGE: the story's cover, on the story's dark - the
+// whole of it the way in (a button over it).
+.rs-cover {
+	position: relative;
+	padding: 0.75rem 0.75rem 0.7rem;
+	border-radius: 0.6rem;
+	background: #121418;
+	color: #fff;
+	&:hover {
+		background: #181b21;
+	}
+	.rs-stack-panel {
+		box-shadow: 0 0 0 1.5px #121418;
+	}
+}
+.rs-cover-open {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	cursor: pointer;
+}
+.rs-cover-head {
 	display: flex;
 	align-items: center;
 	gap: 0.75rem;
-	width: 100%;
-	margin-top: 0.5rem;
-	padding: 0.55rem 0.75rem 0.5rem;
-	border: var(--bs-border-width) solid var(--bs-border-color);
-	border-radius: 0.6rem;
-	background: var(--bs-body-bg);
-	color: var(--bs-body-color);
-	text-align: left;
-	&:hover {
-		background: var(--bs-tertiary-bg);
+}
+.rs-cover-words {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+.rs-cover-when {
+	font-size: 1.2rem;
+	font-weight: 900;
+	line-height: 1.1;
+	text-wrap: balance;
+}
+.rs-cover-go {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 0.2rem;
+	color: rgb(255 255 255 / 0.7);
+	font-size: 0.85rem;
+	font-weight: 700;
+	svg {
+		width: 0.9rem;
+		height: 0.9rem;
 	}
 }
+.rs-cover-finals {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	margin-top: 0.7rem;
+	.lh-gc-card {
+		box-shadow: none;
+	}
+}
+.rs-cover-more {
+	margin-top: 0.4rem;
+	color: rgb(255 255 255 / 0.65);
+	font-size: 0.8rem;
+	font-weight: 700;
+	text-align: center;
+}
+
+// The story's own buttons by its cross (the whole recap video, popped out).
+.rs-story .sr-head-title {
+	flex: 1 1 auto;
+}
+.sr-head-act {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	padding: 0;
+	border: 0;
+	border-radius: 0.35rem;
+	background: transparent;
+	color: inherit;
+	opacity: 0.8;
+	&:hover {
+		opacity: 1;
+		background: rgb(255 255 255 / 0.1);
+	}
+	svg {
+		width: 1.1rem;
+		height: 1.1rem;
+	}
+}
+
+// The whole recap video, popped out over the page.
+.rs-pop {
+	position: fixed;
+	inset: 0;
+	z-index: 1070;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.5rem;
+	background: rgb(0 0 0 / 0.8);
+}
+.rs-pop-box {
+	width: min(960px, 100%, calc((100vh - 4rem) * 16 / 9));
+}
+.rs-pop-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0 0 0.4rem;
+	color: #fff;
+	font-weight: 700;
+}
+
 // The stories' mark: panels one behind another, the front one whole.
 .rs-stack {
 	position: relative;
@@ -50,27 +152,6 @@
 .rs-stack-back {
 	inset: 0 0.5rem 1rem;
 }
-.rs-entry-words {
-	display: flex;
-	flex: 1 1 auto;
-	flex-direction: column;
-	min-width: 0;
-	line-height: 1.2;
-}
-.rs-entry-title {
-	font-weight: 800;
-}
-.rs-entry-sub {
-	color: var(--bs-secondary-color);
-	font-size: 0.85rem;
-}
-.rs-entry-go {
-	flex: 0 0 auto;
-	width: 1rem;
-	height: 1rem;
-	color: var(--bs-secondary-color);
-}
-
 // The story: dark, like the dark tab over a game card's seam.
 .rs-story {
 	--rs-ink: #fff;
@@ -213,9 +294,80 @@
 	}
 }
 
+// The rest of the box score's banner under the card: the score by period,
+// the line and the total.
+.rs-board {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 0.75rem;
+	margin-top: 0.4rem;
+	padding: 0.3rem 0.5rem;
+	border-radius: 0.45rem;
+	background: rgb(255 255 255 / 0.06);
+	font-variant-numeric: tabular-nums;
+}
+.rs-line {
+	flex: 0 1 auto;
+	border-collapse: collapse;
+	font-size: 0.78rem;
+	line-height: 1.3;
+	th,
+	td {
+		padding: 0 0.3rem;
+		text-align: right;
+		white-space: nowrap;
+	}
+	thead th {
+		font-size: 0.62rem;
+		font-weight: 800;
+		color: rgb(255 255 255 / 0.6);
+	}
+	tbody th {
+		padding-left: 0;
+		text-align: left;
+		font-weight: 800;
+	}
+	.rs-line-total {
+		font-weight: 900;
+	}
+	.rs-lost {
+		color: rgb(255 255 255 / 0.65);
+	}
+}
+.rs-bets {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 0.72rem;
+	font-weight: 700;
+	line-height: 1.35;
+	text-align: right;
+	white-space: nowrap;
+	> div {
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+.rs-bet-result {
+	color: rgb(255 255 255 / 0.65);
+}
+
+// Its tournament and round, its neutral floor.
+.rs-occasion {
+	overflow: hidden;
+	margin-top: 0.4rem;
+	font-size: 0.72rem;
+	font-weight: 700;
+	color: rgb(255 255 255 / 0.65);
+	text-align: center;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 // A game's headline, under its card.
 .rs-headline {
-	margin: 0.85rem 0 0;
+	flex: 0 0 auto;
+	margin: 0.6rem 0 0;
 	font-size: 1.35rem;
 	font-weight: 800;
 	line-height: 1.15;
@@ -346,9 +498,51 @@
 .rs-story .sr-clip {
 	flex: 0 0 auto;
 }
-@media (max-height: 700px) {
+// (A desktop's card a little taller than the other stories', for the men.)
+@include media-breakpoint-up(sm) {
+	.sr-story.rs-story {
+		height: min(900px, 95vh);
+		.sr-slide {
+			padding-bottom: 0.5rem;
+		}
+	}
+}
+// (A phone's browser with its bars up: the words tighter, so the men's
+// lines still have their room under the picture.)
+@media (max-height: 760px) {
+	.rs-story {
+		.sr-slide {
+			padding: 0.4rem 1rem max(0.5rem, env(safe-area-inset-bottom));
+		}
+		.sr-clip,
+		.rs-boxes {
+			margin-top: 0.5rem;
+		}
+	}
+	.rs-card {
+		min-height: 5rem;
+		// (The record beside the score, where it fits.)
+		.lh-gc-scoreline {
+			column-gap: 0.3rem;
+		}
+		.lh-gc-score {
+			font-size: 1.8rem;
+		}
+		.lh-gc-record {
+			flex-basis: auto;
+			font-size: 0.72rem;
+		}
+	}
 	.rs-headline {
-		font-size: 1.15rem;
+		margin-top: 0.4rem;
+		font-size: 1.05rem;
+	}
+}
+@media (max-height: 600px) {
+	.rs-headline {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 }
 .rs-box {
@@ -393,7 +587,11 @@
 	// (The shooting lines a little wider.)
 	th:nth-child(7),
 	td:nth-child(7) {
-		width: 13%;
+		width: 13.5%;
+	}
+	th:nth-child(8),
+	td:nth-child(8) {
+		width: 11.5%;
 	}
 	a {
 		color: inherit;
@@ -409,4 +607,15 @@
 		object-fit: contain;
 		vertical-align: middle;
 	}
+}
+// (Too short for a box a side: both in one.)
+.rs-box-shared thead {
+	background: rgb(255 255 255 / 0.12);
+}
+.rs-box-name img {
+	width: 0.95rem;
+	height: 0.95rem;
+	margin: -0.15rem 0.3rem 0 0;
+	object-fit: contain;
+	vertical-align: middle;
 }

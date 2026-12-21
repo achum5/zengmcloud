@@ -786,6 +786,10 @@ export type Fx = {
 	// touchHeard). Unsaid: the iron, as hard as a shot comes.
 	glass?: true;
 	hard?: number;
+	// Never shown again, however big: its line said so (`replay: false` -
+	// a page showing a reel of its own, the Nightly Recap's story, keeps
+	// its replays for the shot that won the game - see beat).
+	noReplay?: true;
 };
 // A foul: a hit on the arm or the ball, holding, blocking, pushing.
 export type FoulHow = "hit" | "hold" | "block" | "push";
@@ -22535,6 +22539,16 @@ class Director {
 			}
 		}
 		this.beats.push({ i, type, preStart, actionStart: a, end: e });
+		// (A line not to be shown again: what it marked, kept from a replay.)
+		if (this.events[i]?.replay === false) {
+			for (let k = this.fx.length - 1; k >= 0; k--) {
+				const f = this.fx[k]!;
+				if (f.t < preStart) {
+					break;
+				}
+				f.noReplay = true;
+			}
+		}
 		const level = this.tensionNow(i);
 		if (level !== (this.tension.at(-1)?.[1] ?? 0)) {
 			this.tension.push([preStart, level]);

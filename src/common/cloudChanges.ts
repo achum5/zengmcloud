@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1632,
+		date: "2026-12-21",
+		text: "The Nightly Recap is now its story: the night's scores in team colors, tap to open. Each game is a 30-second reel (replays only of game-winning shots), with the spread, over/under, network, score by quarter and attendance under the score, plus each team's best lines. The full recap video is still there: the pop-out button at the top of the story.",
+	},
+	{
 		n: 1631,
 		date: "2026-12-21",
 		text: "3D scenes set in a room (press conferences, the practice gym, the locker room, the team plane) hold about a third less of your phone's memory: the arena is no longer built behind them.",

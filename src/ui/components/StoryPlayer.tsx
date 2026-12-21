@@ -80,8 +80,11 @@ export const StoryPlayer = ({
 	empty,
 	className,
 	dark = false,
+	actions,
 	onClose,
 }: {
+	// Its own buttons, by the cross.
+	actions?: ReactNode;
 	// Its own look over the shell's (the Nightly Recap's team colors).
 	className?: string;
 	// On the dark theme, whatever the page's.
@@ -179,6 +182,7 @@ export const StoryPlayer = ({
 				</div>
 				<div className="sr-head">
 					<div className="sr-head-title">{title}</div>
+					{actions}
 					<button
 						type="button"
 						className="btn-close"

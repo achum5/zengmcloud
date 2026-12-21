@@ -1,6 +1,6 @@
 import type { FaceConfig } from "facesjs";
 import { getBestPlayerBoxScore } from "../../common/getBestPlayerBoxScore.ts";
-import type { Game } from "../../common/types.ts";
+import type { Game, NationalTag } from "../../common/types.ts";
 import { updateRecordForGameResult } from "../../common/updateRecordForGameResult.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
@@ -15,8 +15,14 @@ import {
 	recapGamesForDay,
 } from "./getDayGamesForRecap.ts";
 import { isCollegeGid } from "../../common/college.ts";
+import { siteLine } from "../../common/collegeSites.ts";
+import { tourneyGameLine } from "../../common/collegeTourneyNames.ts";
 import { collegeDaysShownAs } from "../core/collegeLevel/proDays.ts";
 import { collegeTourneyGames } from "../core/collegeLevel/tourneyGames.ts";
+import { collegeGameLine } from "../core/collegeLevel/efficiency.ts";
+import { getTotalsPrior } from "../core/sportsbook/gameLines.ts";
+import { totalAsOf } from "../views/liveGameInfo.ts";
+import { nationalTagsPlayed } from "../views/nationalBroadcast.ts";
 
 // A NIGHT'S RECAP, as its graphics need it: the night's games that have recap
 // plays (see core/game/saveRecapReels.ts), the night's biggest first - the
@@ -66,6 +72,8 @@ export type RecapCardTeam = {
 	// Top 25 rank going in (a tournament game: its seed).
 	rank?: number;
 	leaders: RecapLeader[];
+	// Points by period, overtimes on the end.
+	ptsQtrs: number[];
 };
 
 export type RecapNightGame = {
@@ -82,6 +90,16 @@ export type RecapNightGame = {
 	// Its headline in the night's written recap, without the score - the
 	// Daily Schedule's story of it.
 	headline?: string;
+	// What its box score's banner has besides (the story's card): the
+	// pregame spread (home's side, positive when home was favored) and the
+	// over/under, the national network it was on, its periods, its crowd.
+	spread?: number;
+	total?: number;
+	national?: NationalTag;
+	numPeriods: number;
+	att?: number;
+	// What it was, where: a college tournament's line, a neutral floor.
+	occasion?: string;
 };
 
 // How many of each team's best lines are kept: the FINAL card shows the
@@ -174,6 +192,7 @@ const cardTeam = async (
 				? { rank: t.rank }
 				: {}),
 		leaders: await leadersOf(t.players ?? []),
+		ptsQtrs: Array.isArray(t.ptsQtrs) ? t.ptsQtrs : [],
 	};
 };
 
@@ -307,6 +326,49 @@ export const nightlyRecap = async ({
 		}
 	}
 
+	// (Each game's line - the box score banner's - cosmetic: none rather
+	// than in the way of the recap. The pros' over/under off the season's
+	// games, as totalAsOf quotes it; a college game's, its efficiency line.)
+	let played: Game[] | undefined;
+	let prior: Awaited<ReturnType<typeof getTotalsPrior>> | undefined;
+	const lineOf = async (
+		game: Game,
+	): Promise<{ spread?: number; total?: number }> => {
+		try {
+			if (college) {
+				const line = await collegeGameLine(game);
+				return line ? { spread: line.spread, total: line.total } : {};
+			}
+			played ??= (await idb.merged.games.getAll({ season })) as Game[];
+			prior ??= await getTotalsPrior(season);
+			const gpAtTip = game.teams.map((t) =>
+				t.won === undefined || t.lost === undefined
+					? -1
+					: t.won +
+						t.lost +
+						(t.tied ?? 0) +
+						(t.otl ?? 0) -
+						(game.playoffs ? 0 : 1),
+			) as [number, number];
+			const total = totalAsOf(game as any, played as any, gpAtTip, prior);
+			return {
+				...(typeof game.spread === "number" ? { spread: game.spread } : {}),
+				...(total === undefined ? {} : { total }),
+			};
+		} catch (error) {
+			console.error(error);
+			return {};
+		}
+	};
+	let national = new Map<number, NationalTag>();
+	if (!college) {
+		try {
+			national = await nationalTagsPlayed([...reels.keys()], season);
+		} catch (error) {
+			console.error(error);
+		}
+	}
+
 	const out: RecapNightGame[] = [];
 	let date: string | undefined;
 	for (const [gid, reelPlays] of reels) {
@@ -318,7 +380,14 @@ export const nightlyRecap = async ({
 		if (college) {
 			weight.set(gid, (weight.get(gid) ?? 0) + collegeWeight(game));
 		}
-		const seeds = tourneys?.get(gid)?.seeds;
+		const tourney = tourneys?.get(gid);
+		const seeds = tourney?.seeds;
+		const occasion = [
+			tourney ? tourneyGameLine(tourney) : undefined,
+			game.site ? siteLine(game.site) : undefined,
+		]
+			.filter(Boolean)
+			.join(" · ");
 		const winner = game.teams.find((t) => t.tid === game.won.tid);
 		const best =
 			game.won.pts !== game.lost.pts && winner
@@ -333,6 +402,11 @@ export const nightlyRecap = async ({
 			playoffs: game.playoffs === true && !college,
 			...(best ? { mvp: (best.p as any).pid } : {}),
 			...(headlines.has(gid) ? { headline: headlines.get(gid) } : {}),
+			...(await lineOf(game)),
+			...(national.has(gid) ? { national: national.get(gid) } : {}),
+			numPeriods: game.numPeriods ?? g.get("numPeriods"),
+			...(game.att > 0 ? { att: game.att } : {}),
+			...(occasion ? { occasion } : {}),
 		});
 	}
 	out.sort(
