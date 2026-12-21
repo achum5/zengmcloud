@@ -14,22 +14,21 @@
 // The weights come as one float16 blob (engine.bin): a u32 length, a JSON
 // manifest naming each array and its shape, then the arrays.
 
-import { LIN_WASM } from "./lin.wasm.ts";
+import { LIN_ROOM_WASM, LIN_WASM } from "./lin.wasm.ts";
+import type { Systems } from "./systems.ts";
 
-export type Mat = {
-	w: Float32Array;
-	b: Float32Array;
-	nin: number;
-	nout: number;
-	// The sums done by the SIMD kernel, where the browser has one: the
-	// weights in its memory (w and b views of it), at these byte addresses.
-	k?: Kernel;
-	wo: number;
-	bo: number;
-};
+// A layer: its weights and what is added to each sum. With the SIMD kernel
+// (where the browser has one) they are in its memory only, at these byte
+// addresses; without, here.
+export type Mat = { nin: number; nout: number } & (
+	| { k: Kernel; wo: number; bo: number }
+	| { k?: undefined; w: Float32Array; b: Float32Array }
+);
 
-// The kernel (lin.wat): its memory, the sum, and room for x, out and the
-// rows not 0 - room for a few men's rows at once (see linRows).
+// The kernel (lin.wat): the sum, and room for x, out and the rows not 0 -
+// room for a few men's rows at once (see linRows) - in its own memory at
+// xo, oo and nzo, x and out in and out of it by the small one (linRoom.wat)
+// that x and out here are views of.
 type Kernel = {
 	lin: (...a: number[]) => void;
 	x: Float32Array;
@@ -37,11 +36,16 @@ type Kernel = {
 	xo: number;
 	oo: number;
 	nzo: number;
+	// (How big its memories are - no script sees the weights' one.)
+	bytes: number;
 };
 const SCRATCH = 16384;
+// (Where x and out are in the small one.)
+const ROOM_X = 0;
+const ROOM_OUT = SCRATCH * 4;
 // (The suffixes of a layer's rows for new inputs, in the order they go in -
 // see parseNets.)
-const EXTRAS = ["r", "a", "h"] as const;
+const EXTRAS = ["r", "a", "h", "s"] as const;
 
 export type Settings = {
 	lags: number[];
@@ -325,6 +329,9 @@ export type Settings = {
 	// (The mover fitted with the action plan beside what each man sees -
 	// engine.ts State.act; off if unsaid.)
 	act?: boolean;
+	// (Each NBA team's system of play, a tilt on the action planner's
+	// choices - see systems.ts and engine.ts planAction.)
+	sets?: Systems;
 	// (Ball screens: how near the man screened one starts, ft; how long one
 	// is held, tenths - each a tenth of the real ones, shortest to longest.)
 	screenAt: number;
@@ -409,22 +416,49 @@ const half = (h: number): number => {
 	return s * 2 ** (e - 15) * (1 + f / 1024);
 };
 
-// The kernel's module, if this browser can run it (SIMD: phones since 2021,
-// Safari since 16.4); else the plain sum below, to the same bits.
-let wasmMod: WebAssembly.Module | null | undefined;
-const kernelModule = (): WebAssembly.Module | undefined => {
-	if (wasmMod === undefined) {
-		wasmMod = null;
+// The kernel's modules, if this browser can run them (SIMD: phones since
+// 2021, Safari since 16.4); else the plain sum below, to the same bits.
+type KernelModules = { lin: WebAssembly.Module; room: WebAssembly.Module };
+let wasmMods: KernelModules | null | undefined;
+const kernelModules = (): KernelModules | undefined => {
+	if (wasmMods === undefined) {
+		wasmMods = null;
 		try {
-			const bin = Uint8Array.from(atob(LIN_WASM), (c) => c.charCodeAt(0));
-			if (typeof WebAssembly === "object" && WebAssembly.validate(bin)) {
-				wasmMod = new WebAssembly.Module(bin);
-			}
+			const [lin, room] = [LIN_WASM, LIN_ROOM_WASM].map((text) => {
+				const bin = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+				return new WebAssembly.Module(bin);
+			});
+			wasmMods = { lin: lin!, room: room! };
 		} catch {
-			wasmMod = null;
+			wasmMods = null;
 		}
 	}
-	return wasmMod ?? undefined;
+	return wasmMods ?? undefined;
+};
+// (The weights' memory, `bytes` of it, and what puts numbers in it.)
+const kernelOf = (mods: KernelModules, bytes: number) => {
+	const room = new WebAssembly.Instance(mods.room).exports as {
+		mem: WebAssembly.Memory;
+	} & WebAssembly.Exports;
+	const e = new WebAssembly.Instance(mods.lin, { room }).exports as {
+		grow: (pages: number) => void;
+		take: (to: number, from: number, n: number) => void;
+		lin: Kernel["lin"];
+	};
+	e.grow(Math.ceil(bytes / 65536));
+	const x = new Float32Array(room.mem.buffer, ROOM_X, SCRATCH);
+	return {
+		lin: e.lin,
+		x,
+		out: new Float32Array(room.mem.buffer, ROOM_OUT, SCRATCH),
+		put: (at: number, a: Float32Array) => {
+			for (let o = 0; o < a.length; o += SCRATCH) {
+				const part = a.subarray(o, o + SCRATCH);
+				x.set(part);
+				e.take(at + o * 4, ROOM_X, part.length * 4);
+			}
+		},
+	};
 };
 
 export const parseNets = (
@@ -442,8 +476,9 @@ export const parseNets = (
 	const base = 4 + n;
 	// (A layer's rows for new inputs come apart from it, each with the row
 	// they go in at: `<layer>.wr` the men's ratings, `<layer>.wa` the action
-	// plan's, `<layer>.wh` a man's place in his five by height - one after
-	// the other where they go in at the same row. A page on an older
+	// plan's, `<layer>.wh` a man's place in his five by height, `<layer>.ws`
+	// more of what has been run (engine.ts planAction) - one after the
+	// other where they go in at the same row. A page on an older
 	// version, which knows nothing of them, still finds every layer as it
 	// was fitted without them and plays as it did.)
 	const extras = (name: string) =>
@@ -505,11 +540,11 @@ export const parseNets = (
 	const layerNames = Object.keys(man.arrays).filter(
 		(k) => /^[afmprs]\.[\da-z]+\.[bw]$/.test(k) && k !== "f.kern.w",
 	);
-	const mod = opts.simd === false ? undefined : kernelModule();
-	let k: Kernel | undefined;
-	let mem: WebAssembly.Memory | undefined;
+	const mods = opts.simd === false ? undefined : kernelModules();
 	const at = new Map<string, number>();
-	if (mod) {
+	let mem: ReturnType<typeof kernelOf> | undefined;
+	let k: Kernel | undefined;
+	if (mods) {
 		let o = 0;
 		for (const name of layerNames) {
 			at.set(name, o);
@@ -518,41 +553,25 @@ export const parseNets = (
 		const xo = o;
 		const oo = xo + SCRATCH * 4;
 		const nzo = oo + SCRATCH * 4;
-		const total = nzo + SCRATCH * 4;
-		const inst = new WebAssembly.Instance(mod);
-		mem = inst.exports.mem as WebAssembly.Memory;
-		mem.grow(Math.ceil(total / 65536));
-		k = {
-			lin: inst.exports.lin as Kernel["lin"],
-			x: new Float32Array(mem.buffer, xo, SCRATCH),
-			out: new Float32Array(mem.buffer, oo, SCRATCH),
-			xo,
-			oo,
-			nzo,
-		};
+		const bytes = nzo + SCRATCH * 4;
+		mem = kernelOf(mods, bytes);
+		k = { lin: mem.lin, x: mem.x, out: mem.out, xo, oo, nzo, bytes };
 	}
-	const layer = (name: string): Float32Array => {
-		const o = at.get(name);
-		return fill(
-			name,
-			mem && o !== undefined
-				? new Float32Array(mem.buffer, o, sizeOf(name))
-				: new Float32Array(sizeOf(name)),
-		);
-	};
+	const layer = (name: string): Float32Array =>
+		fill(name, new Float32Array(sizeOf(name)));
 	const mat = (pre: string, name: string): Mat => {
 		const w = `${pre}.${name}.w`;
 		const b = `${pre}.${name}.b`;
 		const shape = shapeOf(w);
-		return {
-			w: layer(w),
-			b: layer(b),
-			nin: shape[0]!,
-			nout: shape[1]!,
-			...(k ? { k } : {}),
-			wo: at.get(w) ?? -1,
-			bo: at.get(b) ?? -1,
-		};
+		const size = { nin: shape[0]!, nout: shape[1]! };
+		if (!k) {
+			return { ...size, w: layer(w), b: layer(b) };
+		}
+		const wo = at.get(w)!;
+		const bo = at.get(b)!;
+		mem!.put(wo, layer(w));
+		mem!.put(bo, layer(b));
+		return { ...size, k, wo, bo };
 	};
 	const mats = <K extends string>(pre: string, names: readonly K[]) =>
 		Object.fromEntries(names.map((k) => [k, mat(pre, k)])) as Record<K, Mat>;
@@ -581,6 +600,30 @@ export const parseNets = (
 	};
 };
 
+// (The kernel's sums for `rows` rows of x, left in its `out`.)
+const linIn = (
+	K: Kernel,
+	x: ArrayLike<number>,
+	m: Mat & { k: Kernel },
+	relu: boolean,
+	rows: number,
+) => {
+	K.x.set(x);
+	K.lin(
+		m.wo,
+		m.bo,
+		m.nin,
+		m.nout,
+		K.xo,
+		K.oo,
+		K.nzo,
+		relu ? 1 : 0,
+		rows,
+		ROOM_X,
+		ROOM_OUT,
+	);
+};
+
 // y = x W + b (relu'd), x of length m.nin: in float32, every product and
 // sum rounded to it, the kernel's way (lin.wat) - by the kernel where the
 // browser has one, else here to the same bits. (Only the rows of x that are
@@ -594,13 +637,13 @@ export const lin = (
 	relu: boolean,
 	out: Float32Array = new Float32Array(m.nout),
 ): Float32Array => {
-	const { w, b, nin, nout, k: K } = m;
-	if (K) {
-		K.x.set(x);
-		K.lin(m.wo, m.bo, nin, nout, K.xo, K.oo, K.nzo, relu ? 1 : 0, 1);
-		out.set(K.out.subarray(0, nout));
+	const { nin, nout } = m;
+	if (m.k) {
+		linIn(m.k, x, m, relu, 1);
+		out.set(m.k.out.subarray(0, nout));
 		return out;
 	}
+	const { w, b } = m;
 	for (let i = 0; i < nin; i++) {
 		xs[i] = x[i]!;
 	}
@@ -664,11 +707,11 @@ export const linRows = (
 	relu: boolean,
 	into?: Float32Array,
 ): Float32Array => {
-	const { nin, nout, k: K } = m;
+	const { nin, nout } = m;
 	const out = into
 		? into.subarray(0, rows * nout)
 		: new Float32Array(rows * nout);
-	if (!K) {
+	if (!m.k) {
 		for (let r = 0; r < rows; r++) {
 			lin(
 				x.subarray(r * nin, (r + 1) * nin),
@@ -679,6 +722,7 @@ export const linRows = (
 		}
 		return out;
 	}
+	const K = m.k;
 	// (As many rows as the kernel's room takes at a time.)
 	const most = Math.max(
 		1,
@@ -689,8 +733,7 @@ export const linRows = (
 	);
 	for (let r0 = 0; r0 < rows; r0 += most) {
 		const n = Math.min(most, rows - r0);
-		K.x.set(x.subarray(r0 * nin, (r0 + n) * nin));
-		K.lin(m.wo, m.bo, nin, nout, K.xo, K.oo, K.nzo, relu ? 1 : 0, n);
+		linIn(K, x.subarray(r0 * nin, (r0 + n) * nin), m, relu, n);
 		out.set(K.out.subarray(0, n * nout), r0 * nout);
 	}
 	return out;
