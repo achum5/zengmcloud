@@ -2306,7 +2306,7 @@ const planPullUp = (
 	// straight-line checks below still reject a plant or change of lane.
 	const waypoint = recentDrive && gather.anim === "dribble" &&
 		previous?.anim === "dribble" && previous.t0 < sample &&
-		gather.t0 >= sample && gather.t0 < pickup && gather.t1 <= pickup &&
+		gather.t0 >= sample && gather.t0 < pickup && gather.t1 <= off &&
 		!gather.steady && gather.face === undefined && previous.face === undefined;
 	// Pickup at takeoff still leaves the entire live braking stride on
 	// the floor. Only a later pickup would require gathering in flight.
@@ -2390,7 +2390,9 @@ const planPullUp = (
 	if (
 		last < STOOD ||
 		room - last < STOOD ||
-		(!split && room < len(gather) - 1e-6)
+		// A waypoint can shift along the same line in either direction.
+		// Only a reserved gather needs its original braking distance.
+		(!split && !waypoint && room < len(gather) - 1e-6)
 	) {
 		return;
 	}

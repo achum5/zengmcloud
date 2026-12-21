@@ -977,6 +977,9 @@ describe("on through the catch", () => {
 			[1600, 1750, 1750], [1650, 1750, 1750],
 			// The last bounce can return after the run ends, up to takeoff.
 			[1500, 1700, 1750], [1650, 1700, 1830], [1600, 1830, 1830],
+			// Pickup during the final moving stride must not truncate braking.
+			[1500, 1830, 1700], [1550, 1830, 1750], [1650, 1830, 1829],
+			[1500, 1830, 1830],
 		] as const) {
 			const x = 22 + (arrival - waypoint) * 5.7 / 1000;
 			const shooter = track(
@@ -1011,6 +1014,8 @@ describe("on through the catch", () => {
 			assert.closeTo(paceAlong(shape, 1.5), 5.7, 1e-6);
 			assert.strictEqual(brake!.t0, 1500);
 			assert.strictEqual(brake!.v0, drive!.v1);
+			assert.deepEqual(drive!.to, brake!.from);
+			assert.deepEqual(brake!.to, plant!.from);
 			assert.strictEqual(brake!.t1, 1700);
 			assert.strictEqual(brake!.v1, 4.8);
 			assert.strictEqual(plant!.v0, brake!.v1);
