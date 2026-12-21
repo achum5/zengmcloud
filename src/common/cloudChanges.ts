@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1589,
+		date: "2026-12-21",
+		text: "3D games: hair on players seen from a distance (the bench, the broadcast camera) no longer looks patchy with skin showing through. Cornrows were the worst, showing stripes of bare scalp; they now look like cornrows at any distance, and short and curly hair is smoother too.",
+	},
+	{
 		n: 1588,
 		date: "2026-12-21",
 		text: "3D games: players who miss a corner three now catch it and shoot like real NBA corner shooters, instead of getting it out top and dribbling hard down into the corner first. Those last-second runs into the corner happen about 40% less often than before.",

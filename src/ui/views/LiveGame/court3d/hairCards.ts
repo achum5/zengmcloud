@@ -26,6 +26,10 @@ export type CardsLod = {
 };
 export type CardsKit = { lods: CardsLod[]; tiles: number };
 const PER = 7;
+// (A point of long hair hanging off his head is marked as further out of
+// his hair than its top: 1.2 in the shade of the rest of it, to 1.9 out in
+// the light - see tools/hair/groom_long.py.)
+const HANGING = 1.15;
 
 // Its file: "HCD2", how many of its meshes, how many pictures of locks
 // side by side; each mesh, how many cards, rows, across, then its points
@@ -75,25 +79,82 @@ export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
 // HIS HAIR A FEW PIXELS ACROSS (his head's coarsest mesh - see headGeo.ts
 // HEAD_CELLS): a set of cards coarser than any groomed - half the cards
 // of the coarsest, each twice as wide (as much of his head covered), and
-// every other row root to tip of a long one (its first and last kept).
-// (Kept in twos, as laid: the two cards of a lock crossed - see tools/
-// hair/groom.py cross.)
+// every other row root to tip of a long one (its first and last kept) -
+// where that leaves no span of it far round his skull (see FAR_SPAN).
+// Which half kept: as evenly over his scalp as they lie (see evenHalf) -
+// not by their order in the file, which for a cut laid row by row (his
+// cornrows, side by side) kept two and left two, stripes of his skin
+// between (2026-12-21).
 const FAR_WIDE = 2;
+// (No span of a card, root to tip, further round his skull than so many
+// degrees - over his skull, not hanging off it - for most of a cut's cards
+// (FAR_MOST): the longer, the deeper a straight span sinks in the middle,
+// to be lifted off him by as much (see lifted) - a plank standing off his
+// head. The groomed coarsest go round his skull a few degrees a span (a
+// short cut) to some twenty (a combed one); cornrows halved would go a
+// third of the way over his head in one.)
+const FAR_SPAN = 22;
+const FAR_MOST = 0.95;
+// (Half its cards, each twice as wide, cover as much of him as all of them
+// only where they lie over each other - two deep or more where they lie
+// (see deepOver): a short cut's lie eight or nine deep, a combed one's
+// five or six. Cards laid side by side, one deep - his cornrows, a braid
+// each and a thin part of his skin between - halved leave a part as wide
+// as a braid between each two kept: stripes of his skin (2026-12-21). So
+// those keep every card, far off as near.)
+const FAR_DEEP = 2.5;
 const farther = (L: CardsLod): CardsLod | undefined => {
 	if (L.cards < 8) {
 		return;
 	}
-	const rowsOf =
+	const mid = Math.floor(L.across / 2);
+	const dirAt = (c: number, row: number) => (c * L.rows + row) * L.across + mid;
+	// (Halved only where they lie deep enough over him - see FAR_DEEP.)
+	const halve = deepOver(L) >= FAR_DEEP;
+	const kept = halve
+		? evenHalf(
+				L,
+				(c) => dirAt(c, 0),
+				(c) => dirAt(c, Math.floor(L.rows / 2)),
+				(c) => dirAt(c, L.rows - 1),
+			)
+		: [...Array(L.cards).keys()];
+	const wide = halve ? FAR_WIDE : 1;
+	const halved =
 		L.rows <= 3
-			? [...Array(L.rows).keys()]
+			? undefined
 			: [...Array(Math.ceil(L.rows / 2)).keys()].map((k, _, a) =>
 					Math.round((k * (L.rows - 1)) / (a.length - 1)),
 				);
-	const kept: number[] = [];
-	for (let c = 0; c < L.cards; c++) {
-		if ((c & 2) === 0) {
-			kept.push(c);
+	// (Its spans over his skull, halved: how far round it the most of them
+	// go.)
+	let rowsOf = [...Array(L.rows).keys()];
+	if (halved) {
+		const spans: number[] = [];
+		for (const c of kept) {
+			let most = 0;
+			for (let i = 1; i < halved.length; i++) {
+				const a = dirAt(c, halved[i - 1]!) * PER;
+				const b = dirAt(c, halved[i]!) * PER;
+				if (L.pts[a + 6]! > HANGING || L.pts[b + 6]! > HANGING) {
+					continue;
+				}
+				const d =
+					L.pts[a]! * L.pts[b]! +
+					L.pts[a + 1]! * L.pts[b + 1]! +
+					L.pts[a + 2]! * L.pts[b + 2]!;
+				most = Math.max(most, Math.acos(Math.min(1, d)));
+			}
+			spans.push(most);
 		}
+		spans.sort((x, y) => x - y);
+		const at = spans[Math.floor(FAR_MOST * (spans.length - 1))] ?? 0;
+		if ((at * 180) / Math.PI <= FAR_SPAN) {
+			rowsOf = halved;
+		}
+	}
+	if (!halve && rowsOf.length === L.rows) {
+		return;
 	}
 	const rows = rowsOf.length;
 	const per = rows * L.across;
@@ -117,9 +178,9 @@ const farther = (L: CardsLod): CardsLod | undefined => {
 			mz /= L.across;
 			for (let a = 0; a < L.across; a++) {
 				const p = (at + a) * PER;
-				const x = mx + (L.pts[p]! - mx) * FAR_WIDE;
-				const y = my + (L.pts[p + 1]! - my) * FAR_WIDE;
-				const z = mz + (L.pts[p + 2]! - mz) * FAR_WIDE;
+				const x = mx + (L.pts[p]! - mx) * wide;
+				const y = my + (L.pts[p + 1]! - my) * wide;
+				const z = mz + (L.pts[p + 2]! - mz) * wide;
 				const l = Math.hypot(x, y, z) || 1;
 				pts[w] = x / l;
 				pts[w + 1] = y / l;
@@ -132,6 +193,188 @@ const farther = (L: CardsLod): CardsLod | undefined => {
 		}
 	}
 	return { cards: kept.length, rows, across: L.across, pts };
+};
+
+// HOW DEEP A SET'S CARDS LIE OVER HIS SKULL, WHERE THEY LIE: so many ways out
+// of the middle of his skull (evenly round it), each over how many of its
+// cards - each card a strip root to tip down its middle, as wide as it is
+// across each row (not where it hangs off his head) - on average over
+// those under any.
+const DEEP_WAYS = 1000;
+const deepOver = (L: CardsLod): number => {
+	const S = new Float32Array(DEEP_WAYS * 3);
+	for (let i = 0; i < DEEP_WAYS; i++) {
+		const y = 1 - (2 * (i + 0.5)) / DEEP_WAYS;
+		const r = Math.sqrt(1 - y * y);
+		const t = i * Math.PI * (3 - Math.sqrt(5));
+		S[i * 3] = Math.cos(t) * r;
+		S[i * 3 + 1] = y;
+		S[i * 3 + 2] = Math.sin(t) * r;
+	}
+	const under = new Uint16Array(DEEP_WAYS);
+	const at = (c: number, row: number, a: number) =>
+		((c * L.rows + row) * L.across + a) * PER;
+	// (A row's middle, and half its width.)
+	const rowOf = (c: number, row: number) => {
+		let x = 0;
+		let y = 0;
+		let z = 0;
+		for (let a = 0; a < L.across; a++) {
+			const o = at(c, row, a);
+			x += L.pts[o]!;
+			y += L.pts[o + 1]!;
+			z += L.pts[o + 2]!;
+		}
+		const o = at(c, row, 0);
+		const q = at(c, row, L.across - 1);
+		return [
+			x / L.across,
+			y / L.across,
+			z / L.across,
+			Math.hypot(
+				L.pts[o]! - L.pts[q]!,
+				L.pts[o + 1]! - L.pts[q + 1]!,
+				L.pts[o + 2]! - L.pts[q + 2]!,
+			) / 2,
+		] as const;
+	};
+	for (let c = 0; c < L.cards; c++) {
+		for (let row = 0; row + 1 < L.rows; row++) {
+			if (
+				L.pts[at(c, row, 0) + 6]! > HANGING ||
+				L.pts[at(c, row + 1, 0) + 6]! > HANGING
+			) {
+				continue;
+			}
+			const [ax, ay, az, aw] = rowOf(c, row);
+			const [bx, by, bz, bw] = rowOf(c, row + 1);
+			const w = Math.max(aw, bw);
+			const dx = bx - ax;
+			const dy = by - ay;
+			const dz = bz - az;
+			const dd = dx * dx + dy * dy + dz * dz || 1e-9;
+			const mx = (ax + bx) / 2;
+			const my = (ay + by) / 2;
+			const mz = (az + bz) / 2;
+			const reach = Math.sqrt(dd) / 2 + w;
+			for (let s = 0; s < DEEP_WAYS; s++) {
+				const x = S[s * 3]!;
+				const y = S[s * 3 + 1]!;
+				const z = S[s * 3 + 2]!;
+				if ((x - mx) ** 2 + (y - my) ** 2 + (z - mz) ** 2 > reach * reach) {
+					continue;
+				}
+				const t = Math.max(
+					0,
+					Math.min(1, ((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / dd),
+				);
+				if (
+					(x - ax - dx * t) ** 2 +
+						(y - ay - dy * t) ** 2 +
+						(z - az - dz * t) ** 2 <
+					w * w
+				) {
+					under[s] = under[s]! + 1;
+				}
+			}
+		}
+	}
+	let ways = 0;
+	let deep = 0;
+	for (const n of under) {
+		if (n > 0) {
+			ways += 1;
+			deep += n;
+		}
+	}
+	return ways > 0 ? deep / ways : 0;
+};
+
+// HALF OF A SET'S CARDS, AS EVENLY OVER HIS SCALP AS THEY LIE: kept in the
+// order they come, each only if none already kept lies nearer than so far
+// round his skull - that so far as leaves half of them (found by halving
+// the way to it), each where its middle is. Cards laid as one are kept or
+// left together: the two cards of a crossed lock, from the one root (see
+// tools/hair/groom.py cross); a braid laid in cards end to end, each from
+// where the one before it ends (his cornrows - see tools/hair/
+// groom_knots.py) - every other braid kept, whole, as near the next as
+// any part of it, not every other piece along each. (`root`, `middle`,
+// `tip`: where in its points a card's root is, its middle, its tip.)
+const evenHalf = (
+	L: CardsLod,
+	root: (c: number) => number,
+	middle: (c: number) => number,
+	tip: (c: number) => number,
+): number[] => {
+	const same = (a: number, b: number) =>
+		L.pts[a] === L.pts[b] &&
+		L.pts[a + 1] === L.pts[b + 1] &&
+		L.pts[a + 2] === L.pts[b + 2];
+	const groups: number[][] = [];
+	// (Each group's middles, three numbers each.)
+	const at: number[][] = [];
+	for (let c = 0; c < L.cards; c++) {
+		const m = middle(c) * PER;
+		const mid = [L.pts[m]!, L.pts[m + 1]!, L.pts[m + 2]!];
+		const o = root(c) * PER;
+		if (c > 0 && (same(o, root(c - 1) * PER) || same(o, tip(c - 1) * PER))) {
+			groups.at(-1)!.push(c);
+			at.at(-1)!.push(...mid);
+			continue;
+		}
+		groups.push([c]);
+		at.push(mid);
+	}
+	const n = groups.length;
+	const want = Math.ceil(n / 2);
+	const keep = new Uint8Array(n);
+	const pick = (cos: number) => {
+		const xs: number[] = [];
+		keep.fill(0);
+		let k = 0;
+		for (let g = 0; g < n; g++) {
+			const ms = at[g]!;
+			let near = false;
+			for (let j = 0; j < ms.length && !near; j += 3) {
+				const x = ms[j]!;
+				const y = ms[j + 1]!;
+				const z = ms[j + 2]!;
+				for (let i = 0; i < xs.length; i += 3) {
+					if (x * xs[i]! + y * xs[i + 1]! + z * xs[i + 2]! > cos) {
+						near = true;
+						break;
+					}
+				}
+			}
+			if (!near) {
+				xs.push(...ms);
+				keep[g] = 1;
+				k += 1;
+			}
+		}
+		return k;
+	};
+	// (How far apart, round his skull: the furthest that keeps half.)
+	let lo = 0;
+	let hi = Math.PI / 2;
+	let best = 0;
+	for (let i = 0; i < 14; i++) {
+		const t = (lo + hi) / 2;
+		if (pick(Math.cos(t)) >= want) {
+			best = t;
+			lo = t;
+		} else {
+			hi = t;
+		}
+	}
+	pick(Math.cos(best));
+	const out: number[] = [];
+	for (let g = 0; g < n; g++) {
+		if (keep[g]) {
+			out.push(...groups[g]!);
+		}
+	}
+	return out;
 };
 
 // The cuts groomed in cards, and the version of each one's files; and the
@@ -413,10 +656,85 @@ const EDGE = 0.45;
 // are where so much grows, and so much of that at the least.)
 const THIN = { root: 0.14, edge: 0.1, full: [0.1, 0.8], least: 0.25 } as const;
 
-// (A point of long hair hanging off his head is marked as further out of
-// his hair than its top: 1.2 in the shade of the rest of it, to 1.9 out in
-// the light - see tools/hair/groom_long.py.)
-const HANGING = 1.15;
+// EACH SPAN OF A CARD AS FAR OFF HIS SKULL AS ITS ENDS: a card is laid
+// point by point round his skull, each point so far off it, and the card
+// between them straight - a span between two points further round his
+// skull than a few degrees sinks in the middle, under the height of its
+// ends (as far as a chord from an arc: so much shorter than their way out
+// of the middle of his skull - half the angle between them, its cosine),
+// and wider apart than its height off him, into his head: his scalp
+// through his hair where its cards are fewer and wider, the further off
+// he is (seen as stripes of skin through cornrows, patches through short
+// hair - 2026-12-21). So each point is lifted, out from the middle of his
+// skull, as far as the most any span from it sinks - across the card, root
+// to tip, and corner to corner of each of its squares (as it is cut into
+// triangles) - each span's middle then as far off him as its ends. As fine
+// as the groomed cards are laid close, it is next to nothing; the coarser,
+// all it takes. (Not hair hanging down off his head: nothing of him under
+// it.)
+const lifted = (
+	pos: Float32Array,
+	rows: number,
+	across: number,
+	C: readonly number[],
+	// (Each point's: 1 hanging off his head.)
+	hang: Uint8Array,
+	// (Room for each point's: as many as `pos` has points.)
+	out: Float32Array,
+	up: Float32Array,
+) => {
+	const n = rows * across;
+	const cx = C[0]!;
+	const cy = C[1]!;
+	const cz = C[2]!;
+	for (let k = 0; k < n; k++) {
+		const x = pos[k * 3]! - cx;
+		const y = pos[k * 3 + 1]! - cy;
+		const z = pos[k * 3 + 2]! - cz;
+		out[k] = Math.sqrt(x * x + y * y + z * z);
+		up[k] = 0;
+	}
+	const sink = (a: number, b: number) => {
+		if (hang[a] || hang[b]) {
+			return;
+		}
+		const x = pos[a * 3]! + pos[b * 3]! - 2 * cx;
+		const y = pos[a * 3 + 1]! + pos[b * 3 + 1]! - 2 * cy;
+		const z = pos[a * 3 + 2]! + pos[b * 3 + 2]! - 2 * cz;
+		const s = (out[a]! + out[b]! - Math.sqrt(x * x + y * y + z * z)) / 2;
+		if (s > up[a]!) {
+			up[a] = s;
+		}
+		if (s > up[b]!) {
+			up[b] = s;
+		}
+	};
+	for (let row = 0; row < rows; row++) {
+		for (let col = 0; col < across; col++) {
+			const k = row * across + col;
+			if (col + 1 < across) {
+				sink(k, k + 1);
+			}
+			if (row + 1 < rows) {
+				sink(k, k + across);
+				if (col + 1 < across) {
+					sink(k, k + across + 1);
+				}
+			}
+		}
+	}
+	for (let k = 0; k < n; k++) {
+		const s = up[k]!;
+		// (Less than a hundredth of his skull's unit: nothing to see.)
+		if (s <= 0.01) {
+			continue;
+		}
+		const f = 1 + s / (out[k]! || 1);
+		pos[k * 3] = cx + (pos[k * 3]! - cx) * f;
+		pos[k * 3 + 1] = cy + (pos[k * 3 + 1]! - cy) * f;
+		pos[k * 3 + 2] = cz + (pos[k * 3 + 2]! - cz) * f;
+	}
+};
 
 const sm = (a: number, b: number, x: number) => {
 	const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
@@ -486,6 +804,9 @@ export const cardsLod = (
 		const idx = new Uint16Array(L.cards * (L.rows - 1) * (L.across - 1) * 6);
 		let nIdx = 0;
 		const pos = new Float32Array(per * 3);
+		const hang = new Uint8Array(per);
+		const outOf = new Float32Array(per);
+		const up = new Float32Array(per);
 		for (let c = 0; c < L.cards; c++) {
 			const base = c * per;
 			// (Its root: the middle of its first row.)
@@ -552,6 +873,11 @@ export const cardsLod = (
 					}
 				}
 			}
+			// (No span of it under his skull: see lifted.)
+			for (let k = 0; k < rows * L.across; k++) {
+				hang[k] = L.pts[(base + k) * PER + 6]! > HANGING ? 1 : 0;
+			}
+			lifted(pos, rows, L.across, C, hang, outOf, up);
 			const first = nPts;
 			const v0 = L.pts[base * PER + 5]!;
 			const vN = L.pts[(base + per - 1) * PER + 5]!;

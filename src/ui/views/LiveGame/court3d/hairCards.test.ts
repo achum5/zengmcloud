@@ -72,44 +72,111 @@ const scalpOf = (grows: (x: number, y: number, z: number) => number) => {
 };
 
 describe("hair cards", () => {
-	test("a set for a head a few pixels across, past the groomed: half the coarsest's cards, each twice as wide, a long one's rows root to tip every other", async () => {
+	test("a set for a head a few pixels across, past the groomed: half the coarsest's cards, evenly over his scalp, each twice as wide, a long one's rows root to tip every other where no span goes far round his skull", async () => {
 		const short = await kitOf("short");
 		const hang = await kitOf("female1");
 		for (const kit of [short, hang]) {
 			const far = kit.lods.at(-1)!;
 			const last = kit.lods.at(-2)!;
-			// (Kept in twos: the two cards of a crossed lock together.)
-			expect(far.cards).toBe(
-				Math.floor(last.cards / 4) * 2 + Math.min(last.cards % 4, 2),
-			);
+			// (About half: kept as evenly as they lie, a crossed lock's two
+			// cards together.)
+			expect(far.cards).toBeGreaterThanOrEqual(Math.floor(last.cards / 2));
+			expect(far.cards).toBeLessThanOrEqual(Math.ceil(last.cards * 0.55));
 			expect(far.across).toBe(last.across);
-			expect(far.rows).toBe(
-				last.rows <= 3 ? last.rows : Math.ceil(last.rows / 2),
-			);
-			// (Its first card, root to tip as the coarsest's, its ends kept.)
-			const w = far.rows * far.across * 7;
-			const wl = last.rows * last.across * 7;
-			for (const k of [3, 4, 5, 6]) {
-				expect(far.pts[k]).toBeCloseTo(last.pts[k]!, 5);
-				expect(far.pts[w - 7 + k]).toBeCloseTo(last.pts[wl - 7 + k]!, 5);
-			}
 			// (Twice as far apart across it as the coarsest's, at its root -
-			// round his skull.)
-			const apart = (pts: Float32Array) =>
-				Math.hypot(pts[0]! - pts[7]!, pts[1]! - pts[8]!, pts[2]! - pts[9]!);
-			const wider = apart(far.pts) / apart(last.pts);
-			expect(wider).toBeGreaterThan(1.8);
-			expect(wider).toBeLessThan(2.05);
+			// round his skull - on average.)
+			const apart = (L: typeof far) => {
+				let sum = 0;
+				for (let c = 0; c < L.cards; c++) {
+					const o = c * L.rows * L.across * 7;
+					const q = o + (L.across - 1) * 7;
+					sum += Math.hypot(
+						L.pts[o]! - L.pts[q]!,
+						L.pts[o + 1]! - L.pts[q + 1]!,
+						L.pts[o + 2]! - L.pts[q + 2]!,
+					);
+				}
+				return sum / L.cards;
+			};
+			const wider = apart(far) / apart(last);
+			expect(wider).toBeGreaterThan(1.7);
+			expect(wider).toBeLessThan(2.2);
 		}
+		expect(short.lods.at(-1)!.rows).toBe(short.lods.at(-2)!.rows);
 		expect(hang.lods.at(-1)!.rows).toBeLessThan(hang.lods.at(-2)!.rows);
+	});
+	test("halved evenly over his scalp: no part of it left bare that the coarsest covered", async () => {
+		const kit = await kitOf("short");
+		const far = kit.lods.at(-1)!;
+		const last = kit.lods.at(-2)!;
+		// (Each of the coarsest's roots has a kept card's root near it - no
+		// further than twice how far apart the coarsest's lie.)
+		const roots = (L: typeof far) =>
+			Array.from({ length: L.cards }, (_, c) => {
+				const o = (c * L.rows * L.across + Math.floor(L.across / 2)) * 7;
+				return [L.pts[o]!, L.pts[o + 1]!, L.pts[o + 2]!] as const;
+			});
+		const near = (p: readonly number[], set: (readonly number[])[]) =>
+			Math.min(
+				...set.map((q) =>
+					Math.acos(
+						Math.max(
+							-1,
+							Math.min(1, p[0]! * q[0]! + p[1]! * q[1]! + p[2]! * q[2]!),
+						),
+					),
+				),
+			);
+		const all = roots(last);
+		const kept = roots(far);
+		const gaps = all
+			.map((p, i) => near(p, [...all.slice(0, i), ...all.slice(i + 1)]))
+			.sort((a, b) => a - b);
+		const gap = gaps[gaps.length >> 1]!;
+		const worst = Math.max(...all.map((p) => near(p, kept)));
+		expect(worst).toBeLessThan(gap * 4);
+	});
+	test("cards side by side, one deep (cornrows), keep every card far off: halved, they leave stripes of his skin", async () => {
+		const kit = await kitOf("cornrows");
+		// (No set past the groomed: his coarsest, as far off as any.)
+		expect(kit.lods.length).toBe(3);
+	});
+	test("no span of a card sinks under his skull: each as far off it in the middle as at its ends", async () => {
+		const kit = await kitOf("cornrows");
+		const s = scalpOf(() => 1);
+		const cards = cardsBuild(s, kit, "cornrows", false);
+		const L = kit.lods.at(-1)!;
+		const P = cards.lods.at(-1)!.points;
+		const n = cardPoints(P);
+		const per = L.rows * L.across;
+		let worst = Infinity;
+		for (let k = 0; k + 1 < n; k++) {
+			// (Root to tip, down the middle of each card.)
+			if ((k % per) + L.across >= per) {
+				continue;
+			}
+			const a = cardPointAt(P, k);
+			const b = cardPointAt(P, k + L.across);
+			const out = (x: number, y: number, z: number) =>
+				Math.hypot(x - C[0], y - C[1], z - C[2]);
+			const ends = Math.min(out(a.x, a.y, a.z), out(b.x, b.y, b.z)) - R;
+			const middle = out((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2) - R;
+			worst = Math.min(worst, middle);
+			// (Its middle at least half as far off him as its ends: before,
+			// a long span's sank through him.)
+			expect(middle).toBeGreaterThan(ends * 0.5);
+		}
+		expect(worst).toBeGreaterThan(0);
 	});
 	test("every groomed cut's file reads back whole", async () => {
 		for (const id of Object.keys(CARD_FILES)) {
 			const kit = await kitOf(id);
 			expect(kit.lods.length).toBeGreaterThanOrEqual(2);
-			// (Finest first, fewer cards each further off.)
+			// (Finest first, fewer faces each further off.)
+			const faces = (L: CardsKit["lods"][number]) =>
+				L.cards * (L.rows - 1) * (L.across - 1);
 			for (let l = 1; l < kit.lods.length; l++) {
-				expect(kit.lods[l]!.cards).toBeLessThan(kit.lods[l - 1]!.cards);
+				expect(faces(kit.lods[l]!)).toBeLessThan(faces(kit.lods[l - 1]!));
 			}
 			for (const L of kit.lods) {
 				const n = L.cards * L.rows * L.across;
