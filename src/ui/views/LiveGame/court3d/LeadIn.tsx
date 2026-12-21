@@ -762,7 +762,14 @@ const Key = ({
 };
 
 // What is up, and what is on its way down.
-type Up = { now?: LeadInGraphic; was?: LeadInGraphic };
+export type Up = { now?: LeadInGraphic; was?: LeadInGraphic };
+
+// Both sides' lineups (see LeadInBars): up while either side's starters
+// are - staying up from one to the other - and going once neither is.
+const isStarters = (g: LeadInGraphic | undefined) =>
+	g === "starters0" || g === "starters1";
+export const lineupsStateOf = (up: Up): BarState =>
+	isStarters(up.now) ? "in" : isStarters(up.was) ? "out" : "hidden";
 
 export const LeadIn = ({
 	info,
@@ -776,7 +783,8 @@ export const LeadIn = ({
 	tickRef: RefObject<((t: number) => void) | undefined>;
 	// What is up at its time t: over the 3D court's shots (leadIn.ts
 	// graphicAt), or with no picture under it (waitGraphicAt).
-	at?: (t: number) => LeadInGraphic | undefined;
+	// (`joined`: both sides' starters on one graphic, see graphicAt.)
+	at?: (t: number, joined: boolean) => LeadInGraphic | undefined;
 	// Begun from its open - or not, its graphics seen already (see
 	// pregameShow.ts SEEN_FROM).
 	opens?: boolean;
@@ -788,6 +796,8 @@ export const LeadIn = ({
 	const [up, setUp] = useState<Up>(() => (opens ? { now: "open" } : {}));
 	const atRef = useRef(at);
 	atRef.current = at;
+	const joinedRef = useRef(false);
+	joinedRef.current = info.bars?.lineups !== undefined;
 	const upRef = useRef(up);
 	upRef.current = up;
 	// (The lead-in's time, for the open's own frames.)
@@ -795,7 +805,7 @@ export const LeadIn = ({
 	useEffect(() => {
 		tickRef.current = (t: number) => {
 			tRef.current = t;
-			const now = atRef.current(t);
+			const now = atRef.current(t, joinedRef.current);
 			const cur = upRef.current;
 			if (now !== cur.now) {
 				const next = { now, was: cur.now };
@@ -814,7 +824,10 @@ export const LeadIn = ({
 		info.barTitle && bars?.matchupTitled
 			? bars.matchupTitled
 			: (bars?.matchup ?? bars?.matchupTitled);
-	const startersBar = bars?.starters;
+	// Both sides' starters on one graphic, up over both their looks - or
+	// each side's on its own.
+	const lineupsBar = bars?.lineups;
+	const startersBar = lineupsBar ? undefined : bars?.starters;
 	// (Down and gone.)
 	useEffect(() => {
 		const was = up.was;
@@ -825,7 +838,7 @@ export const LeadIn = ({
 			was === "matchup"
 				? matchupBar
 				: was === "starters0" || was === "starters1"
-					? startersBar
+					? (lineupsBar ?? startersBar)
 					: undefined;
 		const id = setTimeout(
 			() => {
@@ -834,10 +847,11 @@ export const LeadIn = ({
 			was === "open" ? 480 : own ? leadInBarOutMs(own) + 40 : 320,
 		);
 		return () => clearTimeout(id);
-	}, [up.was, matchupBar, startersBar]);
+	}, [up.was, matchupBar, lineupsBar, startersBar]);
 
 	const stateOf = (g: LeadInGraphic): BarState =>
 		up.now === g ? "in" : up.was === g ? "out" : "hidden";
+	const lineupsState = lineupsStateOf(up);
 	return (
 		<div
 			style={{
@@ -873,7 +887,18 @@ export const LeadIn = ({
 			})}
 			{/* (The starters there from the first, out of sight: their faces
 			    drawn under the open, not as the bar goes up.) */}
+			{lineupsBar ? (
+				<LeadInBar
+					style={lineupsBar}
+					teams={info.teams}
+					starters={info.starters}
+					state={lineupsState}
+				/>
+			) : null}
 			{([0, 1] as const).map((side) => {
+				if (lineupsBar) {
+					return null;
+				}
 				const t = info.teams[side];
 				const st = stateOf(side === 0 ? "starters0" : "starters1");
 				return startersBar ? (
@@ -881,7 +906,7 @@ export const LeadIn = ({
 						key={`s${side}`}
 						style={startersBar}
 						teams={[t, t]}
-						starters={info.starters[side]}
+						starters={[info.starters[side], info.starters[side]]}
 						state={st}
 					/>
 				) : (

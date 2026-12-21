@@ -69,6 +69,28 @@ describe("parseLeadInBars", () => {
 		assert.deepStrictEqual(parseLeadInBars(bars) as unknown, bars);
 	});
 
+	test("both sides' fives on one graphic: each starter his side's", () => {
+		const lineups = {
+			...bar,
+			pieces: [
+				{ show: "head", x: 0, y: 0, w: 200, h: 200, side: "home", slot: 4 },
+				{
+					show: "text",
+					x: 0,
+					y: 200,
+					w: 200,
+					h: 40,
+					side: "away",
+					slot: 0,
+					text: "{last}",
+				},
+			],
+		};
+		assert.deepStrictEqual(parseLeadInBars({ lineups }) as unknown, {
+			lineups,
+		});
+	});
+
 	test("says what's wrong", () => {
 		const piece = (p: object) => ({
 			matchup: { ...bar, pieces: [{ ...bar.pieces[1], ...p }] },

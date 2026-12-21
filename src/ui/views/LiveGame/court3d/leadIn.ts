@@ -112,9 +112,15 @@ export type LeadInGraphic =
 	| "key1"
 	| "starters0"
 	| "starters1";
+// (`joined`: both sides' starters on one graphic - see LeadInBars'
+// lineups - up from the first side's coming in to the second's going, not
+// down and back up between them.)
 const MATCHUP_FROM = CORE[0]![1] + 700;
 const MATCHUP_TO = CORE.slice(0, 3).reduce((n, [, ms]) => n + ms, 0) - 400;
-export const graphicAt = (t: number): LeadInGraphic | undefined => {
+export const graphicAt = (
+	t: number,
+	joined = false,
+): LeadInGraphic | undefined => {
 	const seg = segAt(t);
 	if (seg.kind === "open") {
 		return "open";
@@ -128,8 +134,8 @@ export const graphicAt = (t: number): LeadInGraphic | undefined => {
 	}
 	if (
 		(seg.kind === "starters0" || seg.kind === "starters1") &&
-		t >= seg.t0 + 500 &&
-		t < seg.t1 - 300
+		(t >= seg.t0 + 500 || (joined && seg.kind === "starters1")) &&
+		(t < seg.t1 - 300 || (joined && seg.kind === "starters0"))
 	) {
 		return seg.kind;
 	}
@@ -164,6 +170,7 @@ export const OPEN_MS = CORE[0]![1];
 export const waitGraphicAt = (
 	t: number,
 	has: (g: LeadInGraphic) => boolean,
+	joined = false,
 ): LeadInGraphic | undefined => {
 	if (t < OPEN_MS) {
 		return "open";
@@ -174,9 +181,15 @@ export const waitGraphicAt = (
 		return undefined;
 	}
 	let at = (t - OPEN_MS) % round;
-	for (const [g, ms] of turns) {
+	for (const [i, [g, ms]] of turns.entries()) {
 		if (at < ms) {
-			return at >= WAIT_IN && at < ms - WAIT_OUT ? g : undefined;
+			const fromLast =
+				joined && g === "starters1" && turns[i - 1]?.[0] === "starters0";
+			const toNext =
+				joined && g === "starters0" && turns[i + 1]?.[0] === "starters1";
+			return (at >= WAIT_IN || fromLast) && (at < ms - WAIT_OUT || toNext)
+				? g
+				: undefined;
 		}
 		at -= ms;
 	}

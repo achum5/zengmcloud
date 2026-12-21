@@ -135,6 +135,28 @@ describe("the lead-in while a phone builds the game", () => {
 		]);
 	});
 
+	test("both sides' fives on one graphic: up from the first side's turn to the end of the second's, not down between", () => {
+		const up = (joined: boolean) => {
+			const spans: [string | undefined, number][] = [];
+			for (let t = OPEN_MS; t < OPEN_MS + 34_000; t += 25) {
+				const g = waitGraphicAt(t, all, joined);
+				const isStarters = g === "starters0" || g === "starters1";
+				if (spans.at(-1)?.[0] !== (isStarters ? "s" : g)) {
+					spans.push([isStarters ? "s" : g, t]);
+				}
+			}
+			return spans.filter(([g]) => g === "s").length;
+		};
+		assert.strictEqual(up(false), 2);
+		assert.strictEqual(up(true), 1);
+		// (And over the 3D's own starters' shots.)
+		const s0 = segAt(CORE_MS - 5600 - 1);
+		assert.strictEqual(s0.kind, "starters0");
+		assert.isUndefined(graphicAt(s0.t1 - 1));
+		assert.strictEqual(graphicAt(s0.t1 - 1, true), "starters0");
+		assert.strictEqual(graphicAt(s0.t1 + 1, true), "starters1");
+	});
+
 	test("a side with no key man going in: his turn left out, no gap for it", () => {
 		const seen = new Set<string | undefined>();
 		for (let t = OPEN_MS; t < OPEN_MS + 60_000; t += 50) {

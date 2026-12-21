@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1593,
+		date: "2026-12-21",
+		text: "With Team Info, Prime Video games now have Prime's own pregame graphics: the Tip-Off bar with both teams and the arena, and Starting Lineups with both teams' fives on one screen. A broadcast can now show both starting fives together instead of one team at a time.",
+	},
+	{
 		n: 1592,
 		date: "2026-12-21",
 		text: "3D games: a player who catches the ball on the run carries his speed into his drive, and slows down properly when he catches and goes back the other way. Pull-up jumpers slow down more smoothly over the last dribble, and defenders closing out time it to when the shooter actually jumps.",

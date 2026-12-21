@@ -4928,12 +4928,14 @@ export type ScoreBugPiece = {
 // common/leadInBar.ts): the bars its broadcast puts up before the tip, each
 // drawn as a score bug is, its pieces in its own units. `matchup`, the two
 // teams over the first look at the building (`matchupTitled`, the same with
-// the game's own line over it - an event's name, a tournament's round); and
-// `starters`, a side's five, across the bottom.
+// the game's own line over it - an event's name, a tournament's round);
+// `starters`, a side's five, across the bottom; and `lineups`, both sides'
+// fives on one graphic, up over both sides' looks (in place of `starters`).
 export type LeadInBars = {
 	matchup?: LeadInBarStyle;
 	matchupTitled?: LeadInBarStyle;
 	starters?: LeadInBarStyle;
+	lineups?: LeadInBarStyle;
 };
 // A move of a piece (or of the whole bar), at `t` ms after the bar starts
 // coming in - or going out: moved over (`x`, `y`, in the bar's units),
@@ -4977,7 +4979,8 @@ export type LeadInBarStyle = {
 };
 // Its pieces: a box; a picture; a team's logo (`side`); words; one of the
 // starters' heads (`slot`, 0 to 4). In the starters bar both sides are the
-// team whose starters they are.
+// team whose starters they are; in the lineups bar, a starter is his
+// `side`'s.
 export type LeadInBarPiece = {
 	show: "box" | "image" | "logo" | "text" | "head";
 	x: number;
@@ -4995,7 +4998,8 @@ export type LeadInBarPiece = {
 	// `sub` size and `subWeight`, raised `subRaise`; gone with no rank), {rec}
 	// its record, {crec} its conference record ("{rec} ({crec})": 14-2
 	// (5-0); none before conference play), {conf} its conference; {title} the game's own line; {arena}
-	// {city} {state} where it's played; a starter's {first} {last} {number}
+	// {city} {state} where it's played ({stateName}: the state or province
+	// written out, "Ontario" for ON); a starter's {first} {last} {number}
 	// {class} {height}. Anything after a "|" is written in `subFont` (and
 	// `subColor`), at `sub` size if given.
 	text?: string;
@@ -5008,6 +5012,7 @@ export type LeadInBarPiece = {
 	italic?: boolean;
 	upper?: boolean;
 	spacing?: number;
+	// (On a logo or a picture: round its shape, as CSS drop-shadows.)
 	shadow?: string;
 	sub?: number;
 	subWeight?: number;

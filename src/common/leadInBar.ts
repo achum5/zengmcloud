@@ -8,7 +8,7 @@ import type {
 // A NETWORK'S LEAD-IN BARS (see LeadInBars), checked as a file brings them -
 // and their pictures, as a score bug's are kept (see mapScoreBugURLs).
 
-const BARS = ["matchup", "matchupTitled", "starters"] as const;
+const BARS = ["matchup", "matchupTitled", "starters", "lineups"] as const;
 const SHOWS = new Set(["box", "image", "logo", "text", "head"]);
 const STYLE_KEYS = new Set([
 	"width",

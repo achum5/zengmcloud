@@ -196,7 +196,10 @@ export const BuildShow = ({
 							: true,
 		[info],
 	);
-	const wait = useCallback((t: number) => waitGraphicAt(t, has), [has]);
+	const wait = useCallback(
+		(t: number, joined: boolean) => waitGraphicAt(t, has, joined),
+		[has],
+	);
 
 	// Its own clock, from when it came up.
 	const tick = useRef<((t: number) => void) | undefined>(undefined);

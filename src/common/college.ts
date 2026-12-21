@@ -337,6 +337,25 @@ const STATES: Record<string, string> = {
 export const stateName = (abbrev: string) =>
 	Object.keys(STATES).find((name) => STATES[name] === abbrev);
 
+const PROVINCES: Record<string, string> = {
+	Alberta: "AB",
+	"British Columbia": "BC",
+	Manitoba: "MB",
+	"New Brunswick": "NB",
+	"Newfoundland and Labrador": "NL",
+	"Nova Scotia": "NS",
+	Ontario: "ON",
+	"Prince Edward Island": "PE",
+	Quebec: "QC",
+	Saskatchewan: "SK",
+};
+
+// A US state's or Canadian province's name for its letters ("Ontario" for
+// "ON"), or undefined.
+export const stateOrProvinceName = (abbrev: string) =>
+	stateName(abbrev) ??
+	Object.keys(PROVINCES).find((name) => PROVINCES[name] === abbrev);
+
 // Census divisions, for "close to home".
 const REGIONS: string[][] = [
 	["ME", "NH", "VT", "MA", "RI", "CT"],

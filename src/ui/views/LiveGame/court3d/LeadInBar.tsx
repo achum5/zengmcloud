@@ -23,6 +23,7 @@ import { useScreenPicture } from "./bugScale.ts";
 import { lightness } from "./figure.ts";
 import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
 import { faceBox, headBox } from "./leadInHeads.ts";
+import { stateOrProvinceName } from "../../../../common/college.ts";
 
 // A team's logo, kept in sight on what it sits on (see logoOnColor.ts).
 const KeptLogo = ({ src, on }: { src: string; on: Backdrop }) => (
@@ -103,6 +104,12 @@ const fill = (
 		.replaceAll("{title}", ctx.title ?? "")
 		.replaceAll("{arena}", ctx.site?.arena ?? "")
 		.replaceAll("{city}", ctx.site?.city ?? "")
+		.replaceAll(
+			"{stateName}",
+			ctx.site?.state === undefined
+				? ""
+				: (stateOrProvinceName(ctx.site.state) ?? ctx.site.state),
+		)
 		.replaceAll("{state}", ctx.site?.state ?? "")
 		.replaceAll("{first}", first)
 		.replaceAll("{last}", last)
@@ -119,6 +126,15 @@ const fill = (
 		.replaceAll("{height}", heightOf(man?.hgt));
 	return out;
 };
+// A logo's or picture's `shadow`, written as a text's is ("x y blur color",
+// a list): round its own shape - a keyline of four, a glow - not its box.
+export const dropShadows = (shadow: string) =>
+	shadow
+		.split(/,(?![^(]*\))/)
+		.map((s) => s.trim())
+		.filter(Boolean)
+		.map((s) => `drop-shadow(${s})`)
+		.join(" ");
 // What's missing leaves no dangling comma or dash ("SAN ANTONIO, " with no
 // state, " - " with no building), at either end of the words or where their
 // second part (after "|") begins.
@@ -170,11 +186,12 @@ export const LeadInBar = ({
 	state,
 }: {
 	style: LeadInBarStyle;
-	// Road first; a side's starters bar: that side's team as both.
+	// Road first; a side's starters bar: that side's team as both (and its
+	// starters as both sides').
 	teams: [LeadInTeam | undefined, LeadInTeam | undefined];
 	title?: string;
 	site?: LeadInSite;
-	starters?: LeadInStarter[];
+	starters?: [LeadInStarter[] | undefined, LeadInStarter[] | undefined];
 	state: BarState;
 }) => {
 	const W = style.width;
@@ -328,6 +345,11 @@ export const LeadInBar = ({
 
 	const teamOf = (p: LeadInBarPiece) =>
 		p.side === "home" ? teams[1] : p.side === "away" ? teams[0] : undefined;
+	// (A starter: his side's - the road side's with none said.)
+	const manOf = (p: LeadInBarPiece) =>
+		p.slot === undefined
+			? undefined
+			: starters?.[p.side === "home" ? 1 : 0]?.[p.slot];
 	const teamColor = (side: "away" | "home", which: string) => {
 		const t = side === "away" ? teams[0] : teams[1];
 		const own =
@@ -358,7 +380,7 @@ export const LeadInBar = ({
 
 	const words = (p: LeadInBarPiece): ReactNode => {
 		const t = teamOf(p);
-		const man = p.slot === undefined ? undefined : starters?.[p.slot];
+		const man = manOf(p);
 		const ctx = { title, site, man };
 		const [head, tail] = tidy(fill(p.text ?? "", t, ctx)).split("|", 2) as [
 			string,
@@ -470,7 +492,15 @@ export const LeadInBar = ({
 			height: "100%",
 			flex: "none",
 			transform: p.flip ? "scaleY(-1)" : undefined,
-			filter: p.blur ? `blur(${p.blur}px)` : undefined,
+			filter:
+				[
+					p.blur ? `blur(${p.blur}px)` : "",
+					(p.show === "logo" || p.show === "image") && p.shadow
+						? dropShadows(color(p.shadow) ?? "")
+						: "",
+				]
+					.filter(Boolean)
+					.join(" ") || undefined,
 		};
 		// (A box that moves inside itself: its color on what moves.)
 		const within =
@@ -506,7 +536,7 @@ export const LeadInBar = ({
 				/>
 			) : null;
 		} else if (p.show === "head") {
-			const man = p.slot === undefined ? undefined : starters?.[p.slot];
+			const man = manOf(p);
 			// (His headshot - or his drawn face, till it is taken or with a
 			// photo - framed as the piece says: see leadInHeads.ts.)
 			const at = (man?.head ? headBox : faceBox)(
