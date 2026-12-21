@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1647,
+		date: "2026-12-21",
+		text: "The end of a 3D game is shown the way TV does it: the camera cuts down to the floor for the winners celebrating around their guy, the losing side taking it in, players hugging and the two coaches meeting. When a team wins a series, the bench joins the same pile, and championship confetti falls as paper strips instead of squares. Phones get the close shots only when the game is running at full detail, and the interview after the game is lighter on them than before.",
+	},
+	{
 		n: 1646,
 		date: "2026-12-21",
 		text: "3D games take less of a phone's memory again: the picture of the crowd is no longer kept twice.",

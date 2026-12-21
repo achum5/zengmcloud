@@ -1616,12 +1616,26 @@ export const makeCourtLooks = ({
 			const there = asked
 				? crew.filter((m) => cast.has(m.pid) || asked(m.role))
 				: crew;
-			// (Those a scene is about first - see authored.ts leads.)
+			// (Those a scene is about first - see authored.ts leads; in a game,
+			// those the picture goes in close on: the officials, the coaches,
+			// the sideline reporter - then the rest of them, each lot's faces on
+			// once it is in, not all of them blank till the last photographer's
+			// is.)
 			const leads = sc?.leads;
 			const lead = (m: CrewMember) => !!leads?.(m.pid);
-			const wanted = leads
-				? [...there.filter(lead), ...there.filter((m) => !lead(m))]
-				: there;
+			const turn = (m: CrewMember) =>
+				sc
+					? leads && !lead(m)
+						? 1
+						: 0
+					: m.role === "ref"
+						? 0
+						: m.role === "coach"
+							? 1
+							: m.role === "staff"
+								? 2
+								: 3;
+			const wanted = there.toSorted((a, b) => turn(a) - turn(b));
 			const signal = life.signal;
 			const sides = [away, home];
 			// (The officials and the coaches drawn with the players - see
@@ -1639,7 +1653,7 @@ export const makeCourtLooks = ({
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
 			void (async () => {
-				for (const m of wanted) {
+				for (const [k, m] of wanted.entries()) {
 					if (!alive) {
 						return;
 					}
@@ -1670,7 +1684,7 @@ export const makeCourtLooks = ({
 					// (A scene of its own: each face on as soon as it is drawn -
 					// the commissioner at the podium first, not a blank head till
 					// the last photographer's is in.)
-					if (sc && alive) {
+					if (alive && (sc || turn(wanted[k + 1] ?? m) > turn(m))) {
 						crewVersion += 1;
 						touch();
 					}
