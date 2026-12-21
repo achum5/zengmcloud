@@ -61,8 +61,9 @@ import {
 	HELP_SHOT,
 	HELP_SHOT_R,
 	HELP_W,
-	helpAt,
 	helpClass,
+	helpMove,
+	helpRank,
 	helpWho,
 } from "./helpRoom.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
@@ -4822,12 +4823,31 @@ export const playLearned = (
 					const cls = helpClass(hr);
 					cH = AHEAD;
 					cW = hpW;
-					// (The man whose man gets it may come in as near as he
-					// likes: the help it goes to.)
-					cA = w === 2 ? helpAt(w, cls, vin, mFrom, Math.max(0, u - band)) : 0;
-					cB = helpAt(w, cls, vin, mFrom, Math.min(1, u + band));
 					cX = wayAt(holder, t + cH, 0);
 					cY = wayAt(holder, t + cH, 1);
+					// (From where he is (helpMove): as far from where the man
+					// with it will be as he would be if he stood, and how fast
+					// he has been going off him - coming in, less than 0.)
+					const stand = Math.hypot(x0 - cX, y0 - cY);
+					const t2 = Math.max(0, t - 2);
+					const goOut =
+						t - t2 < 1
+							? 0
+							: (Math.hypot(x0 - hx, y0 - hy) -
+									Math.hypot(
+										gen[(t2 * 10 + i) * 2]! - hx,
+										gen[(t2 * 10 + i) * 2 + 1]! - hy,
+									)) /
+								((t - t2) / 10);
+					const z = helpRank(w, cls, vin, mFrom, stand);
+					cA = Math.max(
+						0,
+						stand + helpMove(w, cls, z, goOut, Math.max(0, u - band)),
+					);
+					cB = Math.max(
+						cA,
+						stand + helpMove(w, cls, z, goOut, Math.min(1, u + band)),
+					);
 				}
 			}
 			// THE DRIVE AND THE KICK (driveLate.ts): the man with it who is

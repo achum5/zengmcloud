@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1595,
+		date: "2026-12-21",
+		text: "3D games: defenders off the ball no longer chase every dribble. Helpers now drift from where they are like NBA help does, instead of running to a new spot every moment, so the defense looks calmer and more natural while still helping the same amount.",
+	},
+	{
 		n: 1594,
 		date: "2026-12-21",
 		text: "With Team Info, ESPN and ABC games now have ESPN's own pregame graphics: the NBA Courtside matchup bar, with each team's logo drawn as line art across its color, the records and the arena, and each team's Starting Lineup on its own full screen, five big cards with the number and name under each man.",
