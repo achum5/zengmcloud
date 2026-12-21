@@ -65,10 +65,12 @@ describe("learned engine", () => {
 		// where it is still within 2.5 ft of either man. (NBA passes, at the
 		// same ends: within 2 ft 5.6%, nearly all of them up over the man.)
 		const near: number[] = [];
-		// (Sixteen seeds a start: at four, the ~70 passes left a share
+		// (Thirty-two seeds a start: at four, the ~70 passes left a share
 		// within 1 ft a few points either way from one engine change to the
-		// next for nothing but which passes the dice threw.)
-		const SEEDS = 16;
+		// next for nothing but which passes the dice threw; at sixteen, four
+		// lots of ~390 of the same engine still ran 4.4 to 6.3%, and 4.7 to
+		// 7.2% of the next one - 5.2 and 5.8% over all four.)
+		const SEEDS = 32;
 		for (const [q, c] of cases.entries()) {
 			const off = c.start.men.map((m) => m.off);
 			for (let seed = 1; seed <= SEEDS; seed++) {
