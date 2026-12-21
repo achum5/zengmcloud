@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1619,
+		date: "2026-12-21",
+		text: "3D games: a player who is going to take it to the rim himself no longer catches it right under the basket seconds early and then runs a big loop out to the arc and back before he shoots. He gets it out on the floor like NBA players do and goes in from there.",
+	},
+	{
 		n: 1618,
 		date: "2026-12-21",
 		text: "The Nightly Recap story has its own spot now, under the recap video (tap Story). It has a new look too: each game's final on its team-color card like the Daily Schedule's, the headline, the play of the game, and each side's best player on a bar in his team's colors. Top performers get the same bars.",

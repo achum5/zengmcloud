@@ -26,7 +26,7 @@ import { holdLogs } from "./rimHold.ts";
 import { boardBins } from "./boardHold.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
 import { assistFirst, cornerThree, ownHoldLogs, ownKeep } from "./ownTouch.ts";
-import { RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
+import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
 	LINE_TO,
@@ -2051,7 +2051,7 @@ export const playLearned = (
 		!FAR || FAR.length === 0 || tau * 10 - 1 >= FAR.length - 1
 			? Infinity
 			: tenthOf(FAR, tau);
-	let driveRank = -1;
+	let driveRank = Number.NaN;
 	// HIS MAN OUT OF HIS WAY (beat.ts): the man with it going in at the rim,
 	// from 3 s out, keeps the place he has among NBA men doing it by how far
 	// his own man is still in his way (goal-side of him, along his line to
@@ -2081,10 +2081,14 @@ export const playLearned = (
 	};
 	const driveRow = (tau: number) =>
 		DQ![Math.min(DQ!.length - 1, Math.max(0, Math.round(tau * 10) - 1))]!;
+	// (Nearer than the nearest twentieth of NBA men: under 0, as a share of
+	// it - he keeps his own nearness, not sent back out to theirs. See
+	// rimCatch.ts OWN_CATCH_RANK.)
+	const below = (cfg.ownCatch ?? 1) !== 0;
 	const rankOf = (tau: number, dist: number): number => {
 		const row = driveRow(tau);
 		if (dist <= row[0]!) {
-			return 0;
+			return below && row[0]! > 1e-6 ? dist / row[0]! - 1 : 0;
 		}
 		for (let q = 1; q < row.length; q++) {
 			if (dist <= row[q]!) {
@@ -2100,9 +2104,12 @@ export const playLearned = (
 	// (How far from where he shoots the man with that place among them was,
 	// tau s before it.)
 	const rankAt = (tau: number, rk: number): number => {
-		const q0 = Math.floor(rk);
+		const q0 = Math.max(0, Math.floor(rk));
 		const q1 = Math.min(DQ![0]!.length - 1, q0 + 1);
-		const at = (row: number[]) => row[q0]! + (row[q1]! - row[q0]!) * (rk - q0);
+		const at = (row: number[]) =>
+			rk < 0
+				? row[0]! * (1 + rk)
+				: row[q0]! + (row[q1]! - row[q0]!) * (rk - q0);
 		const tf = tau * 10 - 1;
 		if (tf < 0) {
 			return at(DQ![0]!) * tau * 10;
@@ -2146,6 +2153,8 @@ export const playLearned = (
 	// pass, the planner's way and jumpHold.ts, as before. Infinity: he keeps
 	// it from the start; -1: no word.
 	let ownL = -1;
+	// (Where his last catch for it is: OWN_CATCH_RANK, its own stream.)
+	const ownCatchRng = rngOf((seed ^ 0x7f4a7c15) >>> 0);
 	const trip = r.trip ?? (rel - t0) / 10;
 	// (Down with an offensive board as it starts: how far from the rim, ft;
 	// -1 not.)
@@ -2571,10 +2580,24 @@ export const playLearned = (
 		// catching theirs that long before such a shot, drawn - see
 		// rimCatch.ts.)
 		const rimW = cfg.rimCatchW ?? RIM_CATCH_W;
+		// (And his last catch before his own touch at the rim: as far out as
+		// NBA ones caught theirs, that long before - OWN_CATCH_RANK.)
+		const ownAt =
+			j === shooter &&
+			rimShot &&
+			Number.isFinite(ownL) &&
+			ownL >= 0 &&
+			below &&
+			rem - dtf <= lastTo + OWN_SLACK;
 		const rimAt =
 			timed && rimW > 0 && DQ && DQ.length > 0
 				? rankAt(Math.max(0, rem - dtf) / 10, rimCatchRank(rng.next()))
-				: undefined;
+				: ownAt && rimW > 0 && DQ && DQ.length > 0
+					? rankAt(
+							Math.max(0, rem - dtf) / 10,
+							ownCatchRank(ownCatchRng.next()),
+						)
+					: undefined;
 		// (His nearest other mate as it comes - not the passer - as each is
 		// going, half a second on at the most.)
 		const CR = cfg.catchRoom;
@@ -4366,7 +4389,7 @@ export const playLearned = (
 			const drive = (DQ?.length ?? 0) > 0 && goal === spot && holder === i;
 			const inside = (IN?.length ?? 0) > 0 && goal === spot && holder === i;
 			const far = goal === spot && holder === i;
-			if (drive && driveRank < 0) {
+			if (drive && Number.isNaN(driveRank)) {
 				driveRank = rankOf((rel - t) / 10, spotOff(x0, y0));
 			}
 			// (Where the move has him then, if it is over by then - not where
