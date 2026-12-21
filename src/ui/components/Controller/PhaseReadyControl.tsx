@@ -101,7 +101,13 @@ const PhaseReadyControl = () => {
 											: "text-danger"
 								}`}
 							>
-								{t.ready ? "✓ Ready" : t.onClock ? "On the clock" : "Not ready"}
+								{t.ready
+									? "✓ Ready"
+									: t.onClock
+										? "On the clock"
+										: t.takenBackByTrade
+											? "Unreadied by trade"
+											: "Not ready"}
 							</span>
 						</Dropdown.ItemText>
 					))}

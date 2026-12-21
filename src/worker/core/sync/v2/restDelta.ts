@@ -16,10 +16,39 @@ type RestValue = {
 	doubleValue?: number;
 	booleanValue?: boolean;
 	nullValue?: null;
+	mapValue?: { fields?: Record<string, RestValue> };
+	arrayValue?: { values?: RestValue[] };
 };
 
-// The handful of field types a delta chunk carries, as plain values. Anything
-// else (timestamps, maps) is left out - nothing here reads them.
+// One field's value, as the SDK would hand it back. Undefined for the types
+// nothing read this way carries (timestamps, references, bytes).
+const fromRestValue = (value: RestValue | undefined): unknown => {
+	if (typeof value?.stringValue === "string") {
+		return value.stringValue;
+	}
+	if (typeof value?.integerValue === "string") {
+		return Number(value.integerValue);
+	}
+	if (typeof value?.doubleValue === "number") {
+		return value.doubleValue;
+	}
+	if (typeof value?.booleanValue === "boolean") {
+		return value.booleanValue;
+	}
+	if (value && "nullValue" in value) {
+		return null;
+	}
+	if (value?.mapValue) {
+		return fromRestFields(value.mapValue);
+	}
+	if (value?.arrayValue) {
+		return (value.arrayValue.values ?? []).map(fromRestValue);
+	}
+	return undefined;
+};
+
+// A document's fields as plain values (maps and lists included). Anything
+// else (timestamps) is left out - nothing here reads them.
 export const fromRestFields = (doc: unknown): Record<string, unknown> => {
 	const fields = (doc as { fields?: Record<string, RestValue> } | undefined)
 		?.fields;
@@ -28,16 +57,9 @@ export const fromRestFields = (doc: unknown): Record<string, unknown> => {
 		return out;
 	}
 	for (const [key, value] of Object.entries(fields)) {
-		if (typeof value?.stringValue === "string") {
-			out[key] = value.stringValue;
-		} else if (typeof value?.integerValue === "string") {
-			out[key] = Number(value.integerValue);
-		} else if (typeof value?.doubleValue === "number") {
-			out[key] = value.doubleValue;
-		} else if (typeof value?.booleanValue === "boolean") {
-			out[key] = value.booleanValue;
-		} else if (value && "nullValue" in value) {
-			out[key] = null;
+		const plain = fromRestValue(value);
+		if (plain !== undefined) {
+			out[key] = plain;
 		}
 	}
 	return out;
@@ -69,6 +91,38 @@ export const fetchDocOverRest = async ({
 	});
 	if (!response.ok) {
 		return undefined;
+	}
+	return fromRestFields(await response.json());
+};
+
+// The same read, for a caller that must tell "not there" from "no answer":
+// null for a document that doesn't exist, and a throw for anything else that
+// isn't the document (refused, a server error, the network).
+export const readDocOverRest = async ({
+	projectId,
+	path,
+	token,
+	fetchFn = fetch,
+	signal,
+}: {
+	projectId: string;
+	path: string[];
+	token: string;
+	fetchFn?: typeof fetch;
+	signal?: AbortSignal;
+}): Promise<Record<string, unknown> | null> => {
+	const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+		projectId,
+	)}/databases/(default)/documents/${path.map(encodeURIComponent).join("/")}`;
+	const response = await fetchFn(url, {
+		headers: { Authorization: `Bearer ${token}` },
+		signal,
+	});
+	if (response.status === 404) {
+		return null;
+	}
+	if (!response.ok) {
+		throw new Error(`REST read ${response.status}`);
 	}
 	return fromRestFields(await response.json());
 };

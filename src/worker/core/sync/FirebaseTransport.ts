@@ -30,7 +30,11 @@ import { getFirebaseApp } from "./firebaseApp.ts";
 import { ttlAtMsFor } from "../../../common/syncRetention.ts";
 import { range } from "../../../common/utils.ts";
 import { getAuth } from "firebase/auth";
-import { fetchDeltaOverRest, fetchDocOverRest } from "./v2/restDelta.ts";
+import {
+	fetchDeltaOverRest,
+	fetchDocOverRest,
+	readDocOverRest,
+} from "./v2/restDelta.ts";
 import {
 	claimAdvance,
 	settleAdvanceClaim,
@@ -649,10 +653,15 @@ export class FirebaseTransport implements SyncTransport {
 	// Enqueue a push. The Cloud Function triggers on this doc, looks up member
 	// tokens, and delivers to everyone else's phones - so it works even when
 	// their app is fully closed.
+	//
+	// With an onceId, under that id: the rules allow a notification to be
+	// created but never updated, so a second device's write of the same news
+	// is refused as an update, and the function (which sends on create) sends
+	// the first one only. That refusal is the answer false, not an error.
 	async publishNotification(
 		notification: SyncNotification & { authorId: string; authorName: string },
-	) {
-		await addDoc(collection(this.db, "leagues", this.code, "notifications"), {
+	): Promise<boolean> {
+		const data = {
 			title: notification.title,
 			body: notification.body,
 			authorId: notification.authorId,
@@ -663,7 +672,26 @@ export class FirebaseTransport implements SyncTransport {
 			// recipient's own lid on their device.
 			path: notification.path ?? "",
 			ts: serverTimestamp(),
-		});
+		};
+		const notifications = collection(
+			this.db,
+			"leagues",
+			this.code,
+			"notifications",
+		);
+		if (notification.onceId === undefined) {
+			await addDoc(notifications, data);
+			return true;
+		}
+		try {
+			await setDoc(doc(notifications, notification.onceId), data);
+			return true;
+		} catch (error) {
+			if ((error as { code?: unknown })?.code === "permission-denied") {
+				return false;
+			}
+			throw error;
+		}
 	}
 
 	// Claim sim authority: become the sole device allowed to advance the league. The
@@ -921,9 +949,28 @@ export class FirebaseTransport implements SyncTransport {
 
 	// Everyone's draft ready entries as the SERVER has them - never the cache,
 	// which is the listener's own view and so can't catch it out.
+	//
+	// Over plain HTTPS, not the SDK's channel. This read is what puts the
+	// ready-up on screen when the listener hasn't spoken - just connected, or
+	// back from the background - and on a phone those are the moments the
+	// channel sits quiet (restDelta.ts): a server read on it waits behind the
+	// same stuck stream the listener does, and the ready-up stayed off the
+	// screen with the rest of the league caught up around it (Dom's phone,
+	// 12-21). The SDK read is left only for when there is no signed-in user to
+	// read as.
 	async fetchDraftReady(): Promise<
 		Record<string, DraftReadyEntry | null> | undefined
 	> {
+		const path = ["leagues", this.code, "control", DRAFT_READY_DOC_ID];
+		const app = getFirebaseApp();
+		const projectId = app.options.projectId;
+		const user = getAuth(app).currentUser;
+		if (projectId && user) {
+			const token = await user.getIdToken();
+			const fields = await readDocOverRest({ projectId, path, token });
+			this.markContact();
+			return parseDraftReady(fields ?? undefined);
+		}
 		const snap = await getDocFromServer(
 			doc(this.db, "leagues", this.code, "control", DRAFT_READY_DOC_ID),
 		);

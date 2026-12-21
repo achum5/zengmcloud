@@ -1,5 +1,9 @@
 import { assert, describe, test } from "vitest";
-import { fetchDeltaOverRest, fromRestFields } from "./restDelta.ts";
+import {
+	fetchDeltaOverRest,
+	fromRestFields,
+	readDocOverRest,
+} from "./restDelta.ts";
 
 const docId = (version: number, index: number) => `v2delta_${version}_${index}`;
 
@@ -135,5 +139,98 @@ describe("delta chunks over REST", () => {
 			}),
 			undefined,
 		);
+	});
+});
+
+// The ready-up's doc, read around a quiet channel (FirebaseTransport
+// fetchDraftReady): a map of maps, which the REST answer spells out by type.
+describe("the ready doc over REST", () => {
+	// What Firestore answered for the 12-21 room, trimmed.
+	const readyDoc = {
+		name: "projects/p/databases/(default)/documents/leagues/c/control/draftReady",
+		fields: {
+			updatedAt: { timestampValue: "2026-12-21T06:27:47.328Z" },
+			holderId: { stringValue: "uidCha" },
+			ready: {
+				mapValue: {
+					fields: {
+						uidOld: { nullValue: null },
+						uidCle: {
+							mapValue: {
+								fields: {
+									name: { stringValue: "A league-mate" },
+									tid: { integerValue: "15" },
+									tradeMark: { stringValue: "mxwsoymfywx7x8" },
+									draftKey: { stringValue: "2027-7" },
+									untilPick: { integerValue: "1" },
+								},
+							},
+						},
+						uidCha: {
+							mapValue: {
+								fields: {
+									tid: { integerValue: "23" },
+									tradeMark: { nullValue: null },
+									draftKey: { stringValue: "2027-7" },
+									untilPick: { integerValue: "1" },
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	};
+
+	test("reads as the SDK would hand it back", () => {
+		assert.deepEqual(fromRestFields(readyDoc), {
+			holderId: "uidCha",
+			ready: {
+				uidOld: null,
+				uidCle: {
+					name: "A league-mate",
+					tid: 15,
+					tradeMark: "mxwsoymfywx7x8",
+					draftKey: "2027-7",
+					untilPick: 1,
+				},
+				uidCha: { tid: 23, tradeMark: null, draftKey: "2027-7", untilPick: 1 },
+			},
+		});
+		assert.deepEqual(
+			fromRestFields({
+				fields: { list: { arrayValue: { values: [{ integerValue: "3" }] } } },
+			}),
+			{ list: [3] },
+		);
+	});
+
+	test("tells a doc that isn't there from no answer", async () => {
+		const answer = (status: number, body: unknown = {}) =>
+			(async () =>
+				({
+					ok: status >= 200 && status < 300,
+					status,
+					json: async () => body,
+				}) as Response) as unknown as typeof fetch;
+		const read = (fetchFn: typeof fetch) =>
+			readDocOverRest({
+				projectId: "p",
+				path: ["leagues", "c", "control", "draftReady"],
+				token: "t",
+				fetchFn,
+			});
+		assert.deepEqual(
+			await read(answer(200, readyDoc)),
+			fromRestFields(readyDoc),
+		);
+		assert.isNull(await read(answer(404)));
+		let threw = false;
+		try {
+			await read(answer(503));
+		} catch {
+			threw = true;
+		}
+		assert.isTrue(threw);
 	});
 });

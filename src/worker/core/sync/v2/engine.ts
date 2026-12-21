@@ -1292,8 +1292,11 @@ export class SyncEngineV2 {
 		await this.transport.registerMember?.(this.transport.clientId, member);
 	}
 
-	async publishNotification(notification: SyncNotification) {
-		await this.transport.publishNotification?.({
+	// False: one with the same onceId was already sent (see SyncNotification).
+	async publishNotification(
+		notification: SyncNotification,
+	): Promise<boolean | undefined> {
+		return await this.transport.publishNotification?.({
 			...notification,
 			authorId: this.transport.clientId,
 			authorName: this.localName,

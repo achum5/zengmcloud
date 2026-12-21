@@ -145,6 +145,7 @@ class V2Transport implements SyncTransport {
 		notification: SyncNotification & { authorId: string; authorName: string },
 	) {
 		this.notifications.push(notification);
+		return true;
 	}
 
 	async fetchRoomV2State() {

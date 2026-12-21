@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1587,
+		date: "2026-12-21",
+		text: 'Shared leagues: the ready-up button shows up right away after opening the app or coming back to it, instead of sometimes staying missing on phones. When a trade takes back someone\'s ready ("Unready if a trade is made"), the ready-up list says "Unreadied by trade" and they get the "Everyone\'s ready but you" push right then, saying a trade took back their ready. That push and "You\'re on the clock" now come from whichever league mate\'s device is open, once, instead of waiting on one particular phone.',
+	},
+	{
 		n: 1586,
 		date: "2026-12-21",
 		text: "New league setting, Re-sign Only At Asked Years (League Settings, Contracts): when it's on, a player you re-sign can only sign for the number of years he asks for. It's off unless a league turns it on.",

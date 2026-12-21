@@ -535,9 +535,10 @@ export interface SyncTransport {
 	// This device is in the middle of a live game: hold its pushes till it
 	// isn't (see liveHoldLease.ts) - `fresh`, a hold just begun.
 	setLiveHold?(held: boolean, fresh?: boolean): Promise<void>;
+	// False: a push with the same onceId was already sent (by any device).
 	publishNotification?(
 		notification: SyncNotification & { authorId: string; authorName: string },
-	): Promise<void>;
+	): Promise<boolean>;
 
 	// "Sim authority" (advance-authority) support. Optional so the in-memory test
 	// transport can skip it. claimAuthority makes this device the sole holder;

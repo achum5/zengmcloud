@@ -82,7 +82,9 @@ class V2Transport implements SyncTransport {
 		return this.room.onAuthority(onChange);
 	}
 	async publishBusy() {}
-	async publishNotification() {}
+	async publishNotification() {
+		return true;
+	}
 	async fetchRoomV2State() {
 		return this.room.state;
 	}

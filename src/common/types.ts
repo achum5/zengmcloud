@@ -2395,7 +2395,15 @@ export type MpPhaseReady = {
 	// Empty for single-step stages.
 	options: { step: number; label: string }[];
 	// Per-user-team ready status, for the roster popover beside the button.
-	teams: { tid: number; name: string; ready: boolean; onClock: boolean }[];
+	// takenBackByTrade: its ready for the step was taken back by a trade (its
+	// "Unready if a trade is made" box).
+	teams: {
+		tid: number;
+		name: string;
+		ready: boolean;
+		onClock: boolean;
+		takenBackByTrade?: boolean;
+	}[];
 };
 
 // The college season's stretches, on the pros' phases. proRegularSeason and

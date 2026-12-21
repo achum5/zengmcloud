@@ -620,36 +620,40 @@ let lastHoldoutNotifKey: string | undefined;
 // Same, for the "you're on the clock" push: one per pick, not one per tick.
 let lastOnClockNotifKey: string | undefined;
 
-// Decide whether THIS device should push a "you're the last one not readied
-// up" notification, and to which team. Returns the sole holdout's tid to
-// notify, or undefined when: there's no lone holdout, a human is on the clock
-// (that's a "make your pick" moment, not a "ready up" one), it's not a genuine
-// multi-team room, or this device isn't the designated single publisher.
+// WHO SENDS A NUDGE, AND HOW THE ROOM GETS ONE COPY.
 //
-// Single-publisher rule: the notification is sent only by the READY device
-// with the smallest client id. Every device runs this each tick, so without a
-// deterministic sole sender the room would fire one copy per ready device. The
-// holdout's own devices are never in the ready set, so they're never the
-// publisher (and the Cloud Function skips the author regardless). Pure and
-// exported for tests; the caller owns dedup + the actual push.
+// The "everyone's ready but you" and "you're on the clock" pushes used to be
+// sent by ONE device, picked from the ready doc by smallest client id. The ready
+// doc says nothing about which devices are open, so the one picked was often a
+// phone in a pocket: Dom's ready was taken back by a league mate's trade at
+// 1:27 AM (his "Unready if a trade is made" box), the league mate readied
+// again from the device that traded, and the push waited seven hours for the
+// picked phone - Alex's - to be opened. Meanwhile two open devices that both
+// thought they were the one sent the on-the-clock push twice.
+//
+// So every open, caught-up device that sees the state may send, and the push
+// names the state it is about (nudgeId): the notification doc is written under
+// that id, the rules let a notification be created but never rewritten, and the
+// Cloud Function sends on create - so the first device to write it is the one
+// that sends, whichever that is, and everyone after is turned away. Once per
+// state for the room, not once per device or per page load.
+
+// Should THIS device nudge the sole holdout, and which team is it? Undefined
+// when: there's no lone holdout, a human is on the clock (that's a "make your
+// pick" moment, not a "ready up" one), it's not a genuine multi-team room, or
+// this device's own team isn't one of the ready ones (the holdout's own
+// devices, a spectator). Pure and exported for tests; the caller owns the
+// push.
 export const lastHoldoutToNotify = ({
-	latestReady: ready,
 	userTids,
 	readyTids,
-	stageKey,
-	nextStep,
 	onClockUser,
-	clientId,
-	tradeMark = leagueTradeMark(),
+	myTid,
 }: {
-	latestReady: Record<string, DraftReadyEntry | null> | undefined;
 	userTids: number[];
 	readyTids: number[];
-	stageKey: string;
-	nextStep: number;
 	onClockUser: boolean;
-	clientId: string;
-	tradeMark?: string;
+	myTid: number;
 }): number | undefined => {
 	if (onClockUser || userTids.length < 2) {
 		return undefined;
@@ -659,88 +663,81 @@ export const lastHoldoutToNotify = ({
 		return undefined;
 	}
 	const holdoutTid = holdouts[0]!;
-
-	let minReadyUid: string | undefined;
-	for (const [uid, entry] of Object.entries(ready ?? {})) {
-		if (
-			entry &&
-			entry.draftKey === stageKey &&
-			typeof entry.untilPick === "number" &&
-			entry.untilPick >= nextStep &&
-			typeof entry.tid === "number" &&
-			userTids.includes(entry.tid) &&
-			entry.tid !== holdoutTid &&
-			entryStands(entry, tradeMark) &&
-			(minReadyUid === undefined || uid < minReadyUid)
-		) {
-			minReadyUid = uid;
-		}
-	}
-	if (minReadyUid === undefined || minReadyUid !== clientId) {
+	if (myTid === holdoutTid || !readyTids.includes(myTid)) {
 		return undefined;
 	}
 	return holdoutTid;
 };
 
-// Which device publishes the "you're on the clock" push, and to which team.
-//
-// The room genuinely stops on a human pick - the evaluator refuses to advance
-// past one (see the advance guard below) - so the person on the clock is the
-// only one who can move it, and they are the one most likely to have the app
-// closed. Returns the on-clock tid when THIS device is the designated
-// publisher, else undefined.
-//
-// Single-publisher rule, same shape as the holdout nudge: the smallest client
-// id among devices that are NOT the team on the clock. Their own devices are
-// excluded so the author is never the recipient (the Cloud Function skips the
-// author anyway, which would silently drop the push). Readiness is not
-// required - a device that has not readied up for this pick is still a device
-// that can publish - but current-stage entries are preferred, so an entry left
-// behind by a device that has since gone offline cannot win the election while
-// live devices are present. Pure and exported for tests.
+// Was a team's ready for this step taken back by a trade (its "Unready if a
+// trade is made" box)? It has an entry for the step that only the trade mark
+// keeps from counting. Exported for tests.
+export const readyTakenBackByTrade = (
+	ready: Record<string, DraftReadyEntry | null | undefined> | undefined,
+	tid: number,
+	stageKey: string,
+	nextStep: number,
+	tradeMark: string = leagueTradeMark(),
+): boolean => {
+	let takenBack = false;
+	for (const entry of Object.values(ready ?? {})) {
+		if (
+			entry &&
+			entry.draftKey === stageKey &&
+			entry.tid === tid &&
+			typeof entry.untilPick === "number" &&
+			entry.untilPick >= nextStep
+		) {
+			if (entryStands(entry, tradeMark)) {
+				return false;
+			}
+			takenBack = true;
+		}
+	}
+	return takenBack;
+};
+
+// The state a nudge is about, as the id its notification doc is written under
+// (see above). A ready taken back by a trade is a new state - the league's
+// trade mark is in it - so the holdout hears about it even when the same team
+// was nudged for the same step before. Exported for tests.
+export const nudgeId = (
+	kind: "holdout" | "clock",
+	stageKey: string,
+	step: number,
+	tid: number,
+	tradeMark = "",
+): string =>
+	`phaseReady-${kind}-${stageKey}-${step}-${tid}${
+		kind === "holdout" && tradeMark !== "" ? `-${tradeMark}` : ""
+	}`;
+
+// Should THIS device tell the team on the clock that the draft is waiting on
+// them? The room genuinely stops on a human pick - the evaluator refuses to
+// advance past one (see the advance guard below) - so the person on the clock
+// is the only one who can move it, and they are the one most likely to have
+// the app closed. Any user team's device but the on-clock team's own may send
+// it (the Cloud Function skips the author, which would drop the push). Returns
+// the on-clock tid, else undefined. Pure and exported for tests.
 export const onClockTeamToNotify = ({
-	latestReady: ready,
 	userTids,
 	onClockTid,
-	stageKey,
-	clientId,
+	myTid,
 }: {
-	latestReady: Record<string, DraftReadyEntry | null> | undefined;
 	userTids: number[];
 	onClockTid: number | undefined;
-	stageKey: string;
-	clientId: string;
+	myTid: number;
 }): number | undefined => {
 	if (
 		onClockTid === undefined ||
 		!userTids.includes(onClockTid) ||
-		userTids.length < 2
+		userTids.length < 2 ||
+		myTid === onClockTid ||
+		!userTids.includes(myTid)
 	) {
 		return undefined;
 	}
-
-	// Two passes: this stage's devices first, then any device the room has
-	// seen, so the very first pick of a draft - before anyone has readied up
-	// for it - still gets announced.
-	for (const thisStage of [true, false]) {
-		let minUid: string | undefined;
-		for (const [uid, entry] of Object.entries(ready ?? {})) {
-			if (
-				entry &&
-				(!thisStage || entry.draftKey === stageKey) &&
-				typeof entry.tid === "number" &&
-				userTids.includes(entry.tid) &&
-				entry.tid !== onClockTid &&
-				(minUid === undefined || uid < minUid)
-			) {
-				minUid = uid;
-			}
-		}
-		if (minUid !== undefined) {
-			return minUid === clientId ? onClockTid : undefined;
-		}
-	}
-	return undefined;
+	return onClockTid;
 };
 
 // The page a holdout notification deep-links to for the current gated phase.
@@ -782,25 +779,37 @@ const maybeNotifyLastHoldout = async (
 		return;
 	}
 	const holdoutTid = lastHoldoutToNotify({
-		latestReady,
 		userTids,
 		readyTids,
-		stageKey,
-		nextStep: stage.nextStep,
 		onClockUser: stage.onClockUser,
-		clientId: engine.clientId,
+		myTid: g.get("userTid"),
 	});
 	if (holdoutTid === undefined) {
 		return;
 	}
 
-	// A holdout blocks the step from advancing, so (stage, step, holdout) is a
-	// stable key while the room is stuck - fire once, not every tick.
-	const key = `${stageKey}:${stage.nextStep}:${holdoutTid}`;
+	// A holdout blocks the step from advancing, so the state is stable while
+	// the room is stuck: asked once here, not every tick, and sent once for
+	// the room (nudgeId).
+	const tradeMark = leagueTradeMark();
+	const key = nudgeId(
+		"holdout",
+		stageKey,
+		stage.nextStep,
+		holdoutTid,
+		tradeMark,
+	);
 	if (key === lastHoldoutNotifKey) {
 		return;
 	}
 	lastHoldoutNotifKey = key;
+	const byTrade = readyTakenBackByTrade(
+		latestReady,
+		holdoutTid,
+		stageKey,
+		stage.nextStep,
+		tradeMark,
+	);
 
 	let teamName = "your team";
 	try {
@@ -813,17 +822,21 @@ const maybeNotifyLastHoldout = async (
 	}
 
 	try {
-		await engine.publishNotification({
+		const sent = await engine.publishNotification({
 			title: "Everyone's ready but you",
-			body: `The league is waiting on the ${teamName} to ready up.`,
+			body: `${
+				byTrade ? "A trade took back your ready. " : ""
+			}The league is waiting on the ${teamName} to ready up.`,
 			targetTids: [holdoutTid],
 			path: holdoutNotifPath(g.get("phase")),
+			onceId: key,
 		});
-		syncDebugLog("phaseReady:holdout-notified", {
-			stageKey,
-			step: stage.nextStep,
-			holdoutTid,
-		});
+		syncDebugLog(
+			sent === false
+				? "phaseReady:holdout-sent-elsewhere"
+				: "phaseReady:holdout-notified",
+			{ stageKey, step: stage.nextStep, holdoutTid, byTrade },
+		);
 	} catch (error) {
 		// A failed push is harmless - clear the key so a later tick can retry.
 		lastHoldoutNotifKey = undefined;
@@ -832,7 +845,7 @@ const maybeNotifyLastHoldout = async (
 };
 
 // Tell the team on the clock that the draft is waiting on them. One push per
-// pick, from one device - see onClockTeamToNotify. Fire-and-forget on the
+// pick for the room - see onClockTeamToNotify. Fire-and-forget on the
 // notifications channel, like the holdout nudge.
 const maybeNotifyOnTheClock = async (
 	engine: NonNullable<ReturnType<typeof getSyncEngine>>,
@@ -844,18 +857,16 @@ const maybeNotifyOnTheClock = async (
 		return;
 	}
 	const tid = onClockTeamToNotify({
-		latestReady,
 		userTids,
 		onClockTid: stage.onClockTid,
-		stageKey,
-		clientId: engine.clientId,
+		myTid: g.get("userTid"),
 	});
 	if (tid === undefined) {
 		return;
 	}
 
 	// The pick itself is the state that makes this news, so it is the key.
-	const key = `${stageKey}:${stage.nextStep}:${tid}`;
+	const key = nudgeId("clock", stageKey, stage.nextStep, tid);
 	if (key === lastOnClockNotifKey) {
 		return;
 	}
@@ -872,17 +883,19 @@ const maybeNotifyOnTheClock = async (
 	}
 
 	try {
-		await engine.publishNotification({
+		const sent = await engine.publishNotification({
 			title: "You're on the clock",
 			body: `${teamName} are up with the ${helpers.ordinal(stage.nextStep)} pick of the ${g.get("season")} draft.`,
 			targetTids: [tid],
 			path: "draft",
+			onceId: key,
 		});
-		syncDebugLog("phaseReady:on-clock-notified", {
-			stageKey,
-			step: stage.nextStep,
-			tid,
-		});
+		syncDebugLog(
+			sent === false
+				? "phaseReady:on-clock-sent-elsewhere"
+				: "phaseReady:on-clock-notified",
+			{ stageKey, step: stage.nextStep, tid },
+		);
 	} catch (error) {
 		// A failed push is harmless - clear the key so a later tick can retry.
 		lastOnClockNotifKey = undefined;
@@ -1084,30 +1097,48 @@ export const nudgeDraftReady = () => {
 
 const stageKeyNow = (): string => `${g.get("season")}-${g.get("phase")}`;
 
+// WHY THE READY-UP IS OFF THE SCREEN, in the log whenever the reason changes.
+// "The ready button isn't there" was reported often with nothing to say why
+// (Alex, 12-21): a Copy sync logs from that phone now says which of these it
+// was, and since when.
+let lastHiddenReason: string | undefined;
+const noteHidden = (reason: string, data: Record<string, unknown> = {}) => {
+	if (reason !== lastHiddenReason) {
+		lastHiddenReason = reason;
+		syncDebugLog("phaseReady:hidden", { reason, ...data });
+	}
+};
+const hide = (reason: string) => {
+	noteHidden(reason);
+	pushToUI(undefined);
+};
+
 // One evaluation pass: refresh the UI state and, if everything lines up,
 // attempt to claim + run the next step.
 const evaluate = async () => {
 	const engine = getSyncEngine();
 	const transport = currentTransport;
 	if (!engine || !transport) {
-		pushToUI(undefined);
+		hide("not-connected");
 		return;
 	}
 
 	let stage: StageInfo | undefined;
 	try {
 		if (!local.leagueLoaded) {
-			pushToUI(undefined);
+			hide("league-not-loaded");
 			return;
 		}
 		stage = await getStageInfo();
 		await notePosition(stage);
-	} catch {
+	} catch (error) {
+		// (The screen keeps what it had.)
+		noteHidden("stage-failed", { error: String(error) });
 		return;
 	}
 	if (!stage) {
 		turns.notDue();
-		pushToUI(undefined);
+		hide("not-gated");
 		return;
 	}
 
@@ -1117,7 +1148,7 @@ const evaluate = async () => {
 	// the screen playing it (see util/liveGameGate.ts).
 	try {
 		if ((await getLiveGate()).phase !== undefined) {
-			pushToUI(undefined);
+			hide("live-game");
 			return;
 		}
 	} catch {
@@ -1126,7 +1157,7 @@ const evaluate = async () => {
 
 	void probeReady(transport);
 	if (!readyKnown) {
-		pushToUI(undefined);
+		hide("ready-unknown");
 		return;
 	}
 
@@ -1161,7 +1192,7 @@ const evaluate = async () => {
 		userTids.length > 0 &&
 		readyTids.length === userTids.length
 	) {
-		pushToUI(undefined);
+		hide("handed-to-timer");
 		const key = `${stageKey}:${stage.nextStep}`;
 		if (key !== lastHandedToTimerKey) {
 			lastHandedToTimerKey = key;
@@ -1180,6 +1211,10 @@ const evaluate = async () => {
 		name: `Team ${tid}`,
 		ready: readySet.has(tid),
 		onClock: stage.onClockTid === tid,
+		...(!readySet.has(tid) &&
+		readyTakenBackByTrade(latestReady, tid, stageKey, stage.nextStep)
+			? { takenBackByTrade: true }
+			: {}),
 	}));
 	try {
 		const allTeams = await idb.cache.teams.getAll();
@@ -1192,6 +1227,10 @@ const evaluate = async () => {
 		// Names are cosmetic; the tid fallback still shows ready/not-ready.
 	}
 
+	if (lastHiddenReason !== undefined) {
+		syncDebugLog("phaseReady:shown", { after: lastHiddenReason });
+		lastHiddenReason = undefined;
+	}
 	pushToUI({
 		phase,
 		readyTeams: readyTids.length,
@@ -1554,6 +1593,7 @@ export const setupDraftReady = (transport: SyncTransport) => {
 	lastHoldoutNotifKey = undefined;
 	lastOnClockNotifKey = undefined;
 	lastHandedToTimerKey = undefined;
+	lastHiddenReason = undefined;
 	// (A transport with no listener has nothing to wait for.)
 	readyKnown = !transport.subscribeDraftReady;
 	readyDeliveries = 0;

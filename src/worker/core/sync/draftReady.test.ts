@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import {
 	advanceTookEffect,
 	lastHoldoutToNotify,
+	nudgeId,
 	onClockTeamToNotify,
 	overallPickNumber,
 	readyMapKey,
@@ -101,65 +102,49 @@ describe("draft ready-up", () => {
 	});
 
 	describe("last-holdout notification", () => {
-		const key = "2026-5";
 		const base = {
-			latestReady: {
-				uidA: { untilPick: 5, draftKey: key, tid: 0 },
-				uidB: { untilPick: 5, draftKey: key, tid: 5 },
-			} as Record<string, any>,
 			userTids: [0, 5, 9],
 			readyTids: [0, 5],
-			stageKey: key,
-			nextStep: 5,
 			onClockUser: false,
 		};
 
-		test("names the sole holdout, published by the smallest ready client id", () => {
-			// uidA < uidB, so only the device with client id "uidA" publishes.
-			assert.strictEqual(lastHoldoutToNotify({ ...base, clientId: "uidA" }), 9);
-		});
-
-		test("a non-designated ready device stays silent (no duplicate pushes)", () => {
-			assert.strictEqual(
-				lastHoldoutToNotify({ ...base, clientId: "uidB" }),
-				undefined,
-			);
+		test("names the sole holdout, to any ready team's device", () => {
+			// Every open device of a ready team may send it: the room keeps one
+			// copy by its id (nudgeId), so none has to be the one that's open.
+			assert.strictEqual(lastHoldoutToNotify({ ...base, myTid: 0 }), 9);
+			assert.strictEqual(lastHoldoutToNotify({ ...base, myTid: 5 }), 9);
 		});
 
 		test("the holdout's own device never publishes", () => {
 			// The holdout (team 9) has an open, connected device that just hasn't
 			// readied - it must not send itself the nudge.
+			assert.strictEqual(lastHoldoutToNotify({ ...base, myTid: 9 }), undefined);
+		});
+
+		test("a device of no user team (a spectator) never publishes", () => {
 			assert.strictEqual(
-				lastHoldoutToNotify({ ...base, clientId: "uidHoldout9" }),
+				lastHoldoutToNotify({ ...base, myTid: 14 }),
 				undefined,
 			);
 		});
 
 		test("no nudge when two or more teams are still out", () => {
 			assert.strictEqual(
-				lastHoldoutToNotify({
-					...base,
-					readyTids: [0],
-					clientId: "uidA",
-				}),
+				lastHoldoutToNotify({ ...base, readyTids: [0], myTid: 0 }),
 				undefined,
 			);
 		});
 
 		test("no nudge when everyone is ready", () => {
 			assert.strictEqual(
-				lastHoldoutToNotify({
-					...base,
-					readyTids: [0, 5, 9],
-					clientId: "uidA",
-				}),
+				lastHoldoutToNotify({ ...base, readyTids: [0, 5, 9], myTid: 0 }),
 				undefined,
 			);
 		});
 
 		test("no nudge while a human is on the clock", () => {
 			assert.strictEqual(
-				lastHoldoutToNotify({ ...base, onClockUser: true, clientId: "uidA" }),
+				lastHoldoutToNotify({ ...base, onClockUser: true, myTid: 0 }),
 				undefined,
 			);
 		});
@@ -167,16 +152,30 @@ describe("draft ready-up", () => {
 		test("no nudge in a single-team room", () => {
 			assert.strictEqual(
 				lastHoldoutToNotify({
-					latestReady: {},
 					userTids: [0],
 					readyTids: [],
-					stageKey: key,
-					nextStep: 5,
 					onClockUser: false,
-					clientId: "uidA",
+					myTid: 0,
 				}),
 				undefined,
 			);
+		});
+
+		test("one id per stuck state, the same on every device", () => {
+			assert.strictEqual(
+				nudgeId("holdout", "2026-7", 1, 15),
+				nudgeId("holdout", "2026-7", 1, 15),
+			);
+			assert.notStrictEqual(
+				nudgeId("holdout", "2026-7", 1, 15),
+				nudgeId("holdout", "2026-7", 1, 23),
+			);
+			assert.notStrictEqual(
+				nudgeId("holdout", "2026-7", 1, 15),
+				nudgeId("holdout", "2026-8", 1, 15),
+			);
+			// No slash: it is a document id.
+			assert.notInclude(nudgeId("holdout", "2026-7", 1, 15, "m1"), "/");
 		});
 	});
 });
@@ -298,95 +297,51 @@ describe("advanceTookEffect", () => {
 		);
 	});
 	describe("the team on the clock is told", () => {
-		const key = "2026-7";
-		const base = {
-			latestReady: {
-				// Team 9 is on the clock; the other two readied for this pick.
-				uidHoldout9: { untilPick: 12, draftKey: key, tid: 9 },
-				uidB: { untilPick: 20, draftKey: key, tid: 5 },
-				uidC: { untilPick: 20, draftKey: key, tid: 0 },
-			},
-			userTids: [0, 5, 9],
-			onClockTid: 9,
-			stageKey: key,
-		};
+		const base = { userTids: [0, 5, 9], onClockTid: 9 };
 
-		test("the smallest client id that is not the on-clock team publishes", () => {
-			assert.strictEqual(onClockTeamToNotify({ ...base, clientId: "uidB" }), 9);
+		test("any other user team's device may send it", () => {
+			assert.strictEqual(onClockTeamToNotify({ ...base, myTid: 5 }), 9);
+			assert.strictEqual(onClockTeamToNotify({ ...base, myTid: 0 }), 9);
 		});
 
-		test("every other device stays silent, so there is one push", () => {
+		test("one id per pick, the same on every device", () => {
 			assert.strictEqual(
-				onClockTeamToNotify({ ...base, clientId: "uidC" }),
-				undefined,
+				nudgeId("clock", "2026-5", 12, 9),
+				nudgeId("clock", "2026-5", 12, 9, "any-mark"),
+			);
+			assert.notStrictEqual(
+				nudgeId("clock", "2026-5", 12, 9),
+				nudgeId("clock", "2026-5", 13, 9),
 			);
 		});
 
 		test("the team on the clock never publishes to itself", () => {
 			// The author is skipped when the push fans out, so a self-published
 			// notification would be silently dropped.
+			assert.strictEqual(onClockTeamToNotify({ ...base, myTid: 9 }), undefined);
+		});
+
+		test("a device of no user team never publishes", () => {
 			assert.strictEqual(
-				onClockTeamToNotify({ ...base, clientId: "uidHoldout9" }),
+				onClockTeamToNotify({ ...base, myTid: 22 }),
 				undefined,
 			);
 		});
 
 		test("an AI team on the clock is nobody's notification", () => {
 			assert.strictEqual(
-				onClockTeamToNotify({ ...base, onClockTid: 22, clientId: "uidB" }),
+				onClockTeamToNotify({ ...base, onClockTid: 22, myTid: 5 }),
 				undefined,
 			);
 			assert.strictEqual(
-				onClockTeamToNotify({
-					...base,
-					onClockTid: undefined,
-					clientId: "uidB",
-				}),
+				onClockTeamToNotify({ ...base, onClockTid: undefined, myTid: 5 }),
 				undefined,
 			);
 		});
 
 		test("a solo league never pushes", () => {
 			assert.strictEqual(
-				onClockTeamToNotify({
-					...base,
-					userTids: [9],
-					clientId: "uidHoldout9",
-				}),
-				undefined,
-			);
-		});
-
-		test("the first pick of a draft falls back to devices from the stage before", () => {
-			// Nobody has readied up for the draft yet - their entries are still
-			// the lottery's. The pick is still announced.
-			const stale = {
-				uidHoldout9: { untilPick: 1, draftKey: "2026-6", tid: 9 },
-				uidB: { untilPick: 1, draftKey: "2026-6", tid: 5 },
-			};
-			assert.strictEqual(
-				onClockTeamToNotify({
-					...base,
-					latestReady: stale,
-					clientId: "uidB",
-				}),
-				9,
-			);
-		});
-
-		test("a live device this stage outranks a stale one from before it", () => {
-			// uidA is an entry left behind by a device that has since gone
-			// offline; uidB is here now. The live device publishes.
-			const mixed = {
-				uidA: { untilPick: 1, draftKey: "2026-6", tid: 5 },
-				uidB: { untilPick: 20, draftKey: key, tid: 0 },
-			};
-			assert.strictEqual(
-				onClockTeamToNotify({ ...base, latestReady: mixed, clientId: "uidB" }),
-				9,
-			);
-			assert.strictEqual(
-				onClockTeamToNotify({ ...base, latestReady: mixed, clientId: "uidA" }),
+				onClockTeamToNotify({ ...base, userTids: [9], myTid: 9 }),
 				undefined,
 			);
 		});

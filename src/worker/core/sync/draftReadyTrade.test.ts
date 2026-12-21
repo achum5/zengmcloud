@@ -9,6 +9,8 @@ import {
 	capDraftReadyForOnePick,
 	entryStands,
 	lastHoldoutToNotify,
+	nudgeId,
+	readyTakenBackByTrade,
 	readyTeamTids,
 	setDraftReady,
 	setupDraftReady,
@@ -60,20 +62,47 @@ describe("a ready that a trade takes back", () => {
 		assert.deepEqual(readyTeamTids(room, [0, 5, 9], key, 9, "trade1"), [9]);
 	});
 
-	test("a ready a trade took back can't send the last-holdout nudge", () => {
-		const base = {
-			latestReady: { uidA: ready(0, 9, ""), uidB: ready(5, 9, null) },
-			userTids: [0, 5, 9],
-			readyTids: [0, 5],
-			stageKey: key,
-			nextStep: 9,
-			onClockUser: false,
-			clientId: "uidA",
+	test("a ready a trade took back: that team is the holdout, told why", () => {
+		// The 12-21 room: Cleveland readied to start free agency with the box ticked,
+		// Charlotte then traded with a CPU team and readied again. Cleveland
+		// is the one the room waits on, and its ready was the trade's doing.
+		const room: Ready = {
+			cle: ready(15, 1, "mark-before"),
+			cha: ready(23, 1, null),
+			bos: ready(0, 1, null),
 		};
-		assert.strictEqual(lastHoldoutToNotify({ ...base, tradeMark: "" }), 9);
+		const userTids = [0, 15, 23];
+		const readyTids = readyTeamTids(room, userTids, key, 1, "mark-after");
+		assert.deepEqual(readyTids, [0, 23]);
+		// Charlotte's device - the one open, having just traded - may send it.
 		assert.strictEqual(
-			lastHoldoutToNotify({ ...base, tradeMark: "trade1" }),
-			undefined,
+			lastHoldoutToNotify({
+				userTids,
+				readyTids,
+				onClockUser: false,
+				myTid: 23,
+			}),
+			15,
+		);
+		assert.isTrue(readyTakenBackByTrade(room, 15, key, 1, "mark-after"));
+		// Not a ready the trade took back: never readied, readied only for an
+		// earlier step, or readied again since.
+		assert.isFalse(readyTakenBackByTrade(room, 15, key, 1, "mark-before"));
+		assert.isFalse(readyTakenBackByTrade(room, 15, key, 2, "mark-after"));
+		assert.isFalse(readyTakenBackByTrade(room, 9, key, 1, "mark-after"));
+		assert.isFalse(
+			readyTakenBackByTrade(
+				{ ...room, cle2: ready(15, 1, "mark-after") },
+				15,
+				key,
+				1,
+				"mark-after",
+			),
+		);
+		// A new trade is a new stuck state, with its own push.
+		assert.notStrictEqual(
+			nudgeId("holdout", key, 1, 15, "mark-after"),
+			nudgeId("holdout", key, 1, 15, "mark-before"),
 		);
 	});
 });
@@ -143,7 +172,8 @@ describe("Unready if a trade is made, in a room", () => {
 		// test files share a worker.
 		(idb as any).league = undefined;
 		g.setWithoutSavingToDB("numTeams", NUM_TEAMS);
-		await resetCache({ draftPicks });
+		// (A copy: a trade changes the picks it moves.)
+		await resetCache({ draftPicks: structuredClone(draftPicks) });
 		g.setWithoutSavingToDB("phase", PHASE.DRAFT);
 		g.setWithoutSavingToDB("numActiveTeams", NUM_TEAMS);
 		g.setWithoutSavingToDB("userTids", [0, 3]);
@@ -222,6 +252,10 @@ describe("Unready if a trade is made, in a room", () => {
 		await vi.advanceTimersByTimeAsync(0);
 		assert.strictEqual(shownPhaseReady()?.ready, false);
 		assert.strictEqual(shownPhaseReady()?.readyTeams, 1);
+		// ...and why, in the list of who's ready.
+		const teams = shownPhaseReady()?.teams ?? [];
+		assert.strictEqual(teams.find((t) => t.tid === 0)?.takenBackByTrade, true);
+		assert.isUndefined(teams.find((t) => t.tid === 3)?.takenBackByTrade);
 
 		// Readying up again, from the league with the trade in it, stands.
 		await setDraftReady(5, true);
@@ -235,5 +269,49 @@ describe("Unready if a trade is made, in a room", () => {
 		const mark = g.get("userTradeMark");
 		await pickSwap([0, 104], [1, 100]);
 		assert.notStrictEqual(g.get("userTradeMark"), mark);
+	});
+
+	test("the trader's own open device tells the team whose ready it took back, once for the room", async () => {
+		// 12-21: Charlotte traded at 1:27 AM and readied again from the same
+		// phone; Cleveland's ready (box ticked) was taken back. The push went
+		// to the one device picked by id - a closed phone - and waited seven
+		// hours. Now the device that sees it sends it, under the state's id.
+		g.setWithoutSavingToDB("userTid", 3);
+		const sent: any[] = [];
+		setSyncEngine({
+			clientId: "mate",
+			localName: "Mate",
+			isCaughtUp: () => true,
+			isRestoringAfterDiscard: () => false,
+			publishNotification: async (n: any) => {
+				sent.push(n);
+				return true;
+			},
+		} as any);
+		const room = makeRoom();
+		setupDraftReady(room.transport as any);
+		const entries: Ready = {
+			dom: { untilPick: 5, draftKey: stageKey(), tid: 0, tradeMark: "" },
+			mate: { untilPick: 5, draftKey: stageKey(), tid: 3, tradeMark: null },
+		};
+		room.deliver(entries);
+		await vi.advanceTimersByTimeAsync(0);
+		assert.lengthOf(sent, 0);
+
+		await pickSwap([3, 102], [4, 103]);
+		room.deliver({ ...entries });
+		await vi.advanceTimersByTimeAsync(0);
+		assert.lengthOf(sent, 1);
+		assert.deepEqual(sent[0].targetTids, [0]);
+		assert.match(sent[0].body, /^A trade took back your ready\. /);
+		assert.strictEqual(
+			sent[0].onceId,
+			nudgeId("holdout", stageKey(), 1, 0, g.get("userTradeMark")),
+		);
+
+		// Asked again on every tick, sent once.
+		room.deliver({ ...entries });
+		await vi.advanceTimersByTimeAsync(2500);
+		assert.lengthOf(sent, 1);
 	});
 });

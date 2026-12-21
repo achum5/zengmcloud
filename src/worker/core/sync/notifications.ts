@@ -44,6 +44,11 @@ export type SyncNotification = {
 	// leading "/l/{lid}"), e.g. "player/123" or "trade". The recipient's device
 	// prepends its own lid, since lid differs per device. Omitted → the app root.
 	path?: string;
+	// The state this push is news of, when any device that sees it may send
+	// it (the ready-up nudges, draftReady.ts): the notification is written
+	// under this id, which the rules let be created once and never rewritten,
+	// so the room sends one copy - the first device's.
+	onceId?: string;
 };
 
 // A league mate's school on the college level: the one their device coaches,
