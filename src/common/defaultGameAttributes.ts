@@ -771,6 +771,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	inflationStd: 0,
 	riggedLottery: undefined,
 	lastDailyCountdownDay: undefined,
+	dayCloseDue: undefined,
 	calendarClassicDays: undefined,
 	calendarOffDays: undefined,
 	vplusMarket: undefined,

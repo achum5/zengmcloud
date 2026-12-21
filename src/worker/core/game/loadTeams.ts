@@ -23,6 +23,7 @@ import {
 } from "../../../common/specialGames.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { coachesSchool } from "../collegeLevel/coached.ts";
+import { withoutPlayedToday } from "./dayClose.ts";
 
 const MAX_NUM_PLAYERS_PACE = 7;
 
@@ -109,10 +110,7 @@ let teamStats: Record<string, number | number[]>;
 // Whether a user runs this team in its games - its lineup, playing time and
 // Play Through Injuries are his: one of his teams (unless he's watching as a
 // spectator), or at the college level a school he coaches.
-const userRunsTeam = (t: {
-	tid: number;
-	recruiting?: { auto?: boolean };
-}) =>
+const userRunsTeam = (t: { tid: number; recruiting?: { auto?: boolean } }) =>
 	isSchoolTid(t.tid)
 		? coachesSchool(t)
 		: !g.get("spectator") && g.get("userTids").includes(t.tid);
@@ -533,6 +531,9 @@ const loadTeams = async (
 	// For college games (schools' tids): whether each school's game is a
 	// postseason game (see processTeam).
 	playoffsOf?: (tid: number) => boolean,
+	// Who already played today (dayClose.ts pidsPlayedOn): a man traded since
+	// sits tonight's game out with his new team.
+	playedToday?: Set<number>,
 ) => {
 	const teams: Record<
 		number,
@@ -595,7 +596,14 @@ const loadTeams = async (
 		}
 	} else {
 		for (const tid of tids) {
-			const players = await idb.cache.players.indexGetAll("playersByTid", tid);
+			let players = await idb.cache.players.indexGetAll("playersByTid", tid);
+			if (playedToday !== undefined) {
+				players = withoutPlayedToday(
+					players.sort((a, b) => a.rosterOrder - b.rosterOrder),
+					playedToday,
+					g.get("numPlayersOnCourt"),
+				);
+			}
 			const t = await idb.cache.teams.get(tid);
 
 			if (!t) {
@@ -610,12 +618,7 @@ const loadTeams = async (
 				throw new Error("Team season not found");
 			}
 
-			teams[tid] = await processTeam(
-				t,
-				teamSeason,
-				players,
-				playoffsOf?.(tid),
-			);
+			teams[tid] = await processTeam(t, teamSeason, players, playoffsOf?.(tid));
 		}
 	}
 

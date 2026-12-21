@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1627,
+		date: "2026-12-21",
+		text: "A player who has already played today doesn't play again that day for a team he's traded to (a game watched live, then a trade before the rest of the day). He's in his new team's lineup from the next day.",
+	},
+	{
 		n: 1626,
 		date: "2026-12-21",
 		text: "3D game sound: the crowd no longer loops (it used to repeat itself every few seconds) and now comes from all around you. It's fuller and brighter, like a TV broadcast, and sounds from the far end of the floor are a little duller. The fans now react to steals, calls both ways, shot clock violations, and home threes that miss or rattle out. Whistles vary more, and the horn always goes when the clock hits zero at the end of a quarter.",

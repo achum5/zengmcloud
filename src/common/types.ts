@@ -1750,6 +1750,18 @@ export type GameAttributesLeague = {
 		day: number;
 		date?: string;
 	};
+	// A day whose games are all played but whose end (game/play.ts
+	// countDownDay) was held for a step of its own (game/dayClose.ts): the
+	// next sim, or game.closeDay, runs it before anything else. `quiet` =
+	// the user's players hurt in the day's games for a game or less (no
+	// "recovered" note for them).
+	dayCloseDue?: {
+		season: number;
+		phase: number;
+		day: number;
+		date?: string;
+		quiet: number[];
+	};
 	// On an NBA calendar, how many classic days the season would have taken,
 	// so its end-of-day rules tick as often as classic days' would. See
 	// game/calendarTicks.ts.
