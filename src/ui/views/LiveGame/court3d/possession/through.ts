@@ -882,6 +882,21 @@ const moveShape = (m: Move, distance: number) =>
 		m.v1 ?? 0,
 	);
 
+// Evaluate the refitted playback stride, including any change in start
+// time or pacing. Never worsen an already over-budget scripted run.
+const recoveryFits = (
+	move: Move,
+	from: Move["from"],
+	speed: number,
+	t0 = move.t0,
+	t1 = move.t1,
+) => {
+	const exit = { ...move, t0, t1 };
+	resumeAfterLanding(exit, from, speed);
+	const peak = moveShape(exit, len(exit)).vc;
+	return peak <= TOP_RUN || peak <= moveShape(move, len(move)).vc;
+};
+
 // Sample movement independently of the defensive animation so
 // contest planning preserves the gap through acceleration and braking.
 export const spotAt = (tr: Track, t: number): { x: number; y: number } =>
@@ -1466,15 +1481,16 @@ const upThrough = (
 			// `give`, set off on from there as soon as he is stood, if that
 			// is not, and nothing of his has him stood there till then.)
 			const harder = (t0: number, p: number) =>
-				n !== undefined &&
-				runShape(
-					Math.hypot(n.to.x - E.x, n.to.y - E.y),
-					(till - t0) / 1000,
-					p,
-					n.v1 ?? 0,
-				).vc >
-					runShape(len(n), (n.t1 - n.t0) / 1000, n.v0 ?? 0, n.v1 ?? 0).vc +
-						o.harder;
+				n !== undefined && (
+					!recoveryFits(n, E, p, t0, till) ||
+					runShape(
+						Math.hypot(n.to.x - E.x, n.to.y - E.y),
+						(till - t0) / 1000,
+						p,
+						n.v1 ?? 0,
+					).vc >
+						runShape(len(n), (n.t1 - n.t0) / 1000, n.v0 ?? 0, n.v1 ?? 0).vc +
+							o.harder);
 			if (
 				n &&
 				o.give &&
@@ -2730,13 +2746,8 @@ export const throughJumpers = (
 			}
 			// Drift away from the next destination lengthens the recovery
 			// run. Test the same stride playback will use before committing.
-			if (N) {
-				const exit = { ...N };
-				resumeAfterLanding(exit, E, p);
-				const peak = moveShape(exit, len(exit)).vc;
-				if (peak > TOP_RUN && peak > moveShape(N, len(N)).vc) {
-					return;
-				}
+			if (N && !recoveryFits(N, E, p)) {
+				return;
 			}
 			if ([Y, E].some((q) => offFloor(q))) {
 				return;

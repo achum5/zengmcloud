@@ -2123,6 +2123,30 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("closeout drift leaves a reachable recovery run", () => {
+		const spot = { x: 60, y: 25 };
+		for (const y of [40.2, 40.3, 40.4]) {
+			const d = defender(
+				[
+					closeout(),
+					{ ...stand(1500, 3100, 60), from: spot, to: spot },
+					{ ...run(3100, 4400, 60, 60), from: spot, to: { x: 60, y }, v0: 6 },
+				],
+				[contest],
+			);
+			const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+			const count = throughContests(tracks, shot);
+			const exit = d.moves.at(-1)!;
+			const distance = Math.hypot(exit.from.x - 60, exit.from.y - y);
+			const peak = runShape(distance, (exit.t1 - exit.t0) / 1000, exit.v0).vc;
+			assert.strictEqual(count, 1);
+			assert.strictEqual(exit.t1, 4400);
+			assert.isAtLeast(exit.t0, down);
+			assert.isAtMost(runShape(y - 25, 1.3, 6).vc, 18);
+			assert.isAtMost(peak, 18);
+		}
+	});
+
 	test("a defender who stopped after landing starts recovery from rest", () => {
 		const spot = { x: 60, y: 25 };
 		const d = defender(
