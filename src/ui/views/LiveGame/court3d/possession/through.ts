@@ -706,6 +706,20 @@ export const throughPasses = (
 	return n;
 };
 
+// Catch timing follows uninterrupted control, even if the player
+// holds the ball before starting a dribble or changes dribble style.
+const controlStartIndex = (ball: readonly BallSeg[], shot: number, pid: number) => {
+	let i = shot;
+	while (i > 0) {
+		const segment = ball[i - 1]!;
+		if (segment.kind !== "hold" || segment.pid !== pid) {
+			break;
+		}
+		i--;
+	}
+	return i;
+};
+
 // The first hold after the final bounce is the pickup. Later hold
 // markers leave it unchanged. Never look through a pass or another owner.
 const lastDribbleBefore = (
@@ -1716,7 +1730,8 @@ export const throughContests = (
 	ball: readonly BallSeg[],
 ): number => {
 	let n = 0;
-	for (const f of ball) {
+	for (let k = 0; k < ball.length; k++) {
+		const f = ball[k]!;
 		if (f.kind !== "fly" || f.dead || !("pid" in f.from) || "pid" in f.to) {
 			continue;
 		}
@@ -1745,14 +1760,7 @@ export const throughContests = (
 					)
 				: undefined;
 		// (How long he had it: off a quick catch, or held.)
-		let j = ball.indexOf(f);
-		while (j > 0) {
-			const h = ball[j - 1]!;
-			if (h.kind !== "hold" || h.pid !== f.from.pid) {
-				break;
-			}
-			j--;
-		}
+		const j = controlStartIndex(ball, k, f.from.pid);
 		const quick = r - (ball[j]?.t0 ?? r) < QUICK;
 		for (const tr of tracks.values()) {
 			if (tr.team === shooter.team) {
@@ -2586,10 +2594,14 @@ export const throughJumpers = (
 		// its position and pace while fitting only the part with the ball.
 		let reception: Move | undefined;
 		if (drib && staged?.anim === "dribble" && !staged.steady && staged.face === undefined) {
-			const tc = dribbleStart(ball, b);
-			if (staged.t0 < tc && tc < staged.t1 && ball.some(seg =>
-				seg.kind === "fly" && !seg.dead && seg.t1 === tc && "pid" in seg.to && seg.to.pid === tr.pid
-			)) {
+			const first = controlStartIndex(ball, k, tr.pid);
+			const tc = ball[first]!.t0;
+			const pass = ball[first - 1];
+			if (
+				staged.t0 < tc && tc < staged.t1 &&
+				pass?.kind === "fly" && !pass.dead && pass.t1 === tc &&
+				"pid" in pass.to && pass.to.pid === tr.pid
+			) {
 				const at = spotAt(tr, tc);
 				const pace = paceAlong(moveShape(staged, len(staged)), (tc - staged.t0) / 1000);
 				reception = { ...staged, t1: tc, to: at, v1: pace };
