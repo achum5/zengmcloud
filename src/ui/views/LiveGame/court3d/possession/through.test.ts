@@ -180,6 +180,21 @@ describe("on through the catch", () => {
 		checkRamp(catcher, catcher.moves[1]!);
 	});
 
+	test("a landed jump in recovery cannot authorize a new pull-up gather", () => {
+		const shooter = track(
+			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
+			[act(1900, 2900, "shoot", { jump: [0.28, 0.87, 1.5] })],
+		);
+		const before = structuredClone(shooter.moves);
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+			{ kind: "hold", t0: 1700, pid: 1, style: "hold" },
+			{ kind: "fly", t0: 2850, t1: 3800, from: { pid: 1 }, to: { x: 88, y: 25, z: 10 } },
+		];
+		assert.strictEqual(throughPullUps(new Map([[1, shooter]]), ball), 0);
+		assert.deepEqual(shooter.moves, before);
+	});
+
 	test("a pull-up is gathered into off the dribble, stopped on the spot before he goes up", () => {
 		const shooter = track(
 			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],

@@ -742,6 +742,8 @@ const dribbleStart = (ball: readonly BallSeg[], last: number) => {
 	return start;
 };
 
+const jumpLanding = (a: Act) => a.t0 + a.jump![1] * (a.t1 - a.t0);
+
 // Recovery from an earlier shot can overlap the next release. Use
 // the same airborne interval for the gather, drift and defender clearance.
 const jumperAtRelease = (tr: Track, release: number) =>
@@ -751,7 +753,7 @@ const jumperAtRelease = (tr: Track, release: number) =>
 		}
 		const duration = a.t1 - a.t0;
 		return a.t0 + a.jump[0] * duration <= release &&
-			release <= a.t0 + a.jump[1] * duration;
+			release <= jumpLanding(a);
 	});
 
 // Every jumper off the dribble - a pull-up - laid on through his pick-up:
@@ -778,8 +780,10 @@ export const throughPullUps = (
 		const up = ball[last + 1]!;
 		// (His shot: up off the floor with it.)
 		const tr = tracks.get(pid);
+		// Early releases can precede lift, but a recovery after landing
+		// cannot supply the plant deadline for a new shot.
 		const shot = (tr && jumperAtRelease(tr, f.t0)) ?? tr?.acts.find(
-			(a) => a.jump !== undefined && a.t0 <= f.t0 && a.t1 >= f.t0,
+			(a) => a.jump !== undefined && a.t0 <= f.t0 && f.t0 <= jumpLanding(a),
 		);
 		const jumper = shot?.anim.startsWith("shoot") ? shot : undefined;
 		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper)) {
@@ -1710,7 +1714,7 @@ export const throughContests = (
 		// laid by throughJumpers, without following him onto his next run.
 		const shot = jumperAtRelease(shooter, r);
 		const lift = shot?.jump && shot.t0 + shot.jump[0] * (shot.t1 - shot.t0);
-		const land = shot?.jump && shot.t0 + shot.jump[1] * (shot.t1 - shot.t0);
+		const land = shot?.jump && jumpLanding(shot);
 		const brake =
 			land !== undefined && land >= r
 				? shooter.moves.find(
