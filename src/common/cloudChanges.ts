@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1622,
+		date: "2026-12-21",
+		text: "3D post-ups set up where NBA ones do: a man who catches it to post up now slows and backs in like NBA players instead of walking on in under the basket, and passes go in to men sealing their defender. More post-ups start out at 11-16 feet, fewer deep ones get doubled, and teammates crowd the ball a little less.",
+	},
+	{
 		n: 1621,
 		date: "2026-12-21",
 		text: "Nightly Recap story: each game now plays about a minute of its best highlights instead of one play, and shows a compact box score under it with each team's top five players (points, rebounds, assists, steals, blocks, FG and 3P).",

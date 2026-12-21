@@ -189,6 +189,11 @@ export type Settings = {
 	// (The man down with an offensive board passes it on when NBA
 	// rebounders did - boardHold.ts; on if unsaid, 0 off.)
 	boardHold?: number;
+	// The man who has just caught it no faster than NBA catchers who caught
+	// theirs as he did (see catchPace.ts): 0 off; and how hard (PACE_W if
+	// unsaid).
+	catchPace?: number;
+	catchPaceW?: number;
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;

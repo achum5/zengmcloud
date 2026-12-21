@@ -73,6 +73,7 @@ import {
 import { XOUT_MU, xOutBy } from "./xOut.ts";
 import { SCREEN_SIDE, sideAt, underOdds } from "./screenRoute.ts";
 import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
+import { PACE_BAND, PACE_K, PACE_W, paceAt, paceCell } from "./catchPace.ts";
 import {
 	USE_BAND,
 	USE_CLOSE,
@@ -279,7 +280,32 @@ const OPEN_LANE = { lead: 8, ft: 3, w: 64, ends: 2.5 };
 // defender within 2 ft of it 18.3% -> 13.7% of passes, NBA 5.6%). Its
 // ends `ends` ft, as the ball's flight's; the men as they are going, half a
 // second on at the most.
+// (`ft` the most it asks, out at the arc. Nearer the rim NBA passes go in
+// through tighter ways - the man posting up stood on his spot with his man
+// on him, the way in past the passer's own man and the help: of NBA passes
+// caught 10-16 ft out, 51-58% had a defender within 3 ft of it, out past
+// 24 ft 13%. Held to 3 ft there too, a man sealed in the post had his catch
+// drawn off his spot, out of the way of the men round him, and ran to it:
+// passes to a man stood still at 10-16 ft with his man on him 0.5 a minute
+// of it, NBA 2.1 (211 SportVU games) - so the post-up came deep, on the
+// move, or not at all. So nearer in it asks no more than the tightest
+// sixth of NBA passes caught that far out did (LANE_FT, every 2 ft from 1
+// ft out: the lane at the throw, its ends not counted), out to the 3 ft it
+// asks at the arc.)
 const CATCH_LANE = { w: 4, ft: 3, ends: 2.5, ahead: 5 };
+// prettier-ignore
+const LANE_FT: number[] = [
+	0.34, 0.39, 0.5, 0.64, 0.79, 1.08, 1.37, 1.6, 1.9, 2.25, 2.24, 2.48, 2.73,
+	3.36, 4.26, 5.07,
+];
+const laneFt = (r: number, most: number): number => {
+	const f = Math.min(LANE_FT.length - 1, Math.max(0, (r - 1) / 2));
+	const b = Math.min(LANE_FT.length - 2, Math.floor(f));
+	return Math.min(
+		most,
+		LANE_FT[b]! + (LANE_FT[b + 1]! - LANE_FT[b]!) * (f - b),
+	);
+};
 // THE BALL IN THE AIR. A pass goes by no man but the two it goes between:
 // one it went through would have had his hands on it. Each tenth of its
 // flight, a man is kept off its way through that tenth (ft, middle to ball,
@@ -1284,6 +1310,11 @@ type Scoring = {
 	drive: boolean;
 	driveAt: (tau: number) => number;
 	spotOff: (x: number, y: number) => number;
+	// (Just caught it: tenths of this move held to his NBA pace (0 none),
+	// the most for each, ft/s, and how hard - see catchPace.ts.)
+	paceN: number;
+	paceBy: Float64Array;
+	paceW: number;
 };
 // (The rows scoreMoves works out once a call, at least as long as it asks
 // for. Not cleared between calls: each tenth of a row it reads, it has
@@ -1409,6 +1440,9 @@ const scoreMoves = (m: Scoring): void => {
 		drive,
 		driveAt,
 		spotOff,
+		paceN,
+		paceBy,
+		paceW,
 	} = m;
 	// (What is the same whichever move he makes - where his man is each
 	// tenth, how far either may be in the other's way then, how near his
@@ -1671,6 +1705,22 @@ const scoreMoves = (m: Scoring): void => {
 			);
 			l[k] = l[k]! - (miss * miss) / screenVar2;
 		}
+		if (paceN > 0) {
+			// (Each tenth of it no faster than his NBA pace then allows.)
+			let over = 0;
+			let qx = 0;
+			let qy = 0;
+			for (let d = 1; d <= paceN; d++) {
+				const ax = C4[k * 8 + 2 * (d - 1)]!;
+				const ay = C4[k * 8 + 2 * (d - 1) + 1]!;
+				over = Math.max(over, Math.hypot(ax - qx, ay - qy) * 10 - paceBy[d]!);
+				qx = ax;
+				qy = ay;
+			}
+			if (over > 0) {
+				l[k] = l[k]! - (paceW * over * over) / gVar2;
+			}
+		}
 		if (wpN > 0) {
 			// (On his way there by then, at the pace it asks: a place he is
 			// due at, as a catch is - not left to a sprint at the end.)
@@ -1833,6 +1883,14 @@ export const playLearned = (
 	// driveLate.ts.)
 	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
 	const lateU = Array.from({ length: 10 }, () => lateRng.normal());
+	// (And the man who has just caught it, his place among NBA catchers'
+	// pace after it - see catchPace.ts: drawn at each catch, its own stream;
+	// the row of the table his catch is in, -1 none.)
+	const paceRng = rngOf((seed ^ 0x2545f491) >>> 0);
+	const paceP = new Float64Array(10);
+	const paceC = new Int32Array(10).fill(-1);
+	const paceBy = new Float64Array(AHEAD + 1);
+	const paceOn = (cfg.catchPace ?? 1) !== 0;
 	const onShooter = r.on ?? -1;
 	const onTo = r.onTo ?? r.shooter;
 	const onAt = r.onAt;
@@ -2669,7 +2727,13 @@ export const playLearned = (
 					rimAt === undefined
 						? 0
 						: Math.hypot(x - spot[0], y - spot[1]) - rimAt;
-				const shut = CL.w > 0 ? Math.max(0, CL.ft - wayOpen(x, y)) : 0;
+				const shut =
+					CL.w > 0
+						? Math.max(
+								0,
+								laneFt(Math.hypot(x - RIM_X, y - RIM_Y), CL.ft) - wayOpen(x, y),
+							)
+						: 0;
 				return (
 					-(
 						miss * miss +
@@ -4124,6 +4188,30 @@ export const playLearned = (
 			replans = 0;
 			flight = undefined;
 			newPlan(t);
+			// (His catch as the table has it: where, how fast he came to it,
+			// and how long it is his till his throw as the plan has it. One
+			// who is to shoot it goes in to his shot as that has him.)
+			paceC[holder] = -1;
+			if (paceOn && plan && plan.j !== holder) {
+				const v0 =
+					t > t0
+						? Math.hypot(
+								gen[(t * 10 + holder) * 2]! - gen[((t - 1) * 10 + holder) * 2]!,
+								gen[(t * 10 + holder) * 2 + 1]! -
+									gen[((t - 1) * 10 + holder) * 2 + 1]!,
+							) * 10
+						: 0;
+				const d = Math.hypot(
+					plan.lx - gen[(t * 10 + holder) * 2]!,
+					plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
+				);
+				const next = Math.max(
+					HOLD_LEAST,
+					plan.c - Math.max(flightFrames(d), airLeast(d)) - t,
+				);
+				paceC[holder] = paceCell(caughtR, v0, next);
+				paceP[holder] = paceRng.next();
+			}
 		}
 		if (scrNext && t === scrNext.at + 1) {
 			scrHeld = scrNext;
@@ -5510,6 +5598,20 @@ export const playLearned = (
 			const keepW = cfg.keepW ?? 1;
 			const screenVar2 = 2 * SCREEN_SIG * SCREEN_SIG;
 			const contVar2 = 2 * contSig * contSig;
+			// (Just caught it: his pace held to his place among NBA men's
+			// after a catch like his, each tenth of the move still inside
+			// the first PACE_K of it.)
+			let paceN = 0;
+			if (i === holder && paceC[i]! >= 0) {
+				for (let d = 1; d <= AHEAD; d++) {
+					const k = t - caughtAt + d;
+					if (k > PACE_K) {
+						break;
+					}
+					paceBy[d] = paceAt(paceC[i]!, k, paceP[i]!) + PACE_BAND;
+					paceN = d;
+				}
+			}
 			scoreMoves({
 				K,
 				l,
@@ -5624,6 +5726,9 @@ export const playLearned = (
 				drive,
 				driveAt,
 				spotOff,
+				paceN,
+				paceBy,
+				paceW: cfg.catchPaceW ?? PACE_W,
 			});
 			// (Nothing new since he chose it: the ball in the same man's
 			// hands, no shot to come out on.)
