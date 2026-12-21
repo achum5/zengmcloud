@@ -66,40 +66,7 @@ def kinds(*names):
 	return ck.kinds_mask(B, set(names))
 
 
-def hull2(P):
-	"""The convex hull of points in a plane, counterclockwise."""
-	P = sorted(map(tuple, P))
-
-	def half(pts):
-		h = []
-		for p in pts:
-			while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
-				h.pop()
-			h.append(p)
-		return h
-
-	lo, hi = half(P), half(P[::-1])
-	return np.array(lo[:-1] + hi[:-1])
-
-
-def hull_round(H2, th):
-	"""How far from his spine the hull is, each way th."""
-	d = np.stack([np.cos(th), np.sin(th)], axis=1)
-	best = np.full(len(th), 0.0)
-	for k in range(len(H2)):
-		a, b = H2[k], H2[(k + 1) % len(H2)]
-		e = b - a
-		den = d[:, 0] * (-e[1]) - d[:, 1] * (-e[0])
-		ok = np.abs(den) > 1e-12
-		den = np.where(ok, den, 1)
-		t = (a[0] * (-e[1]) - a[1] * (-e[0])) / den
-		s = (d[:, 0] * a[1] - d[:, 1] * a[0]) / den
-		hit = ok & (s >= -1e-9) & (s <= 1 + 1e-9) & (t > 0)
-		best = np.where(hit, np.maximum(best, t), best)
-	return best
-
-
-THS = np.linspace(-np.pi, np.pi, 721)
+THS, hull2, hull_round = ck.THS, ck.hull2, ck.hull_round
 
 
 def ring(lo_u, hi_u):
@@ -250,13 +217,12 @@ def trousers():
 
 
 # ---- shirts and jackets: his trunk -------------------------------------------------
-# (His trunk let out this much; hanging from his chest and his shoulder
-# blades - round him as they are, across the hollows between them - and
+# (His trunk let out this much; hung off his chest - see
+# clothkit.chest_round - and
 # either drawn in from there to his waistband (`tuck`: see
 # clothkit.tucked) or narrowing a little toward `to` and hanging on down to
 # it as round as his hips (`seat`: a jacket over his seat).)
-CHEST = (0.585, 0.665)
-HANG_TOP = 0.635
+HANG_TOP = ck.HANG_TOP
 # (A jacket or a pullover over his trousers' waistband: this far off it.)
 OVER_BAND = 0.006
 
@@ -274,10 +240,10 @@ def trunk_solid(X, ease, taper, to, tuck=False, seat=0.0):
 	body = d - ease
 	r = np.hypot(X[:, 0], X[:, 1])
 	u = X[:, 2]
-	Rc = round_at(ring(*CHEST), X) + ease
+	Rc = ck.chest_round(B, u, np.arctan2(X[:, 1], X[:, 0])) + ease
 	if tuck:
 		Rw = round_at(ring(BAND_U - 0.01, BAND_U + 0.01), X) + ease
-		R = ck.tucked(Rc, Rw, u, HANG_TOP, BAND_U - 0.004)
+		R = np.where(u < HANG_TOP, ck.tucked(Rc, Rw, u, HANG_TOP, BAND_U - 0.004), Rc)
 	else:
 		down = np.clip((HANG_TOP - u) / (HANG_TOP - to), 0, 1)
 		R = Rc * (1 - taper * down)
@@ -289,7 +255,7 @@ def trunk_solid(X, ease, taper, to, tuck=False, seat=0.0):
 		# (Let out to them gradually, from well above: no ledge at his waist.)
 		out = np.maximum(Rh * smooth01(WAIST_U + 0.05, WAIST_U - 0.04, u), Rb * smooth01(BAND_U + 0.08, BAND_U, u))
 		R = smax(R, out, 0.01)
-	hang = smax(r - R, u - HANG_TOP, 0.012)
+	hang = ck.hung(r, R, u)
 	return smin(body, hang, 0.006)
 
 

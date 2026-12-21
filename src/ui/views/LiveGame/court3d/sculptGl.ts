@@ -735,6 +735,14 @@ float onLines(float x, float pitch, float w) {
 	float on = clamp((w * 0.5 - d) / px + 0.5, 0.0, 1.0);
 	return mix(on, w / pitch, clamp(px / pitch * 2.0 - 0.5, 0.0, 1.0));
 }
+// How much of his elbow's or his knee's own skin a spot is, o off the
+// joint: all of it round it, none so far off along the limb (l), either
+// way. (Counted from the end of its own piece only, what of his shin's skin
+// goes up past his knee was all of it, as far up as it went: a dark saw's
+// edge round the back of his leg, 2026-12-21.)
+float byJoint(vec3 o, vec3 l) {
+	return clamp(1.0 - abs(dot(o, l)) / (dot(l, l) * ${f1(CLOTH.jointSpan)}), 0.0, 1.0);
+}
 // A suit's cloth at x across it and y up it (feet): its check (a 1970s
 // plaid: a windowpane, a fainter line beside each of its lines) and its
 // pinstripes, over c.
@@ -1526,8 +1534,13 @@ void torsoAt(float U_, float S, float F) {
 		return;
 	}
 	if (U_ < hem && !jersey && !staffTop) {
-		tone = ${f1(CLOTH.shorts * 0.6)}
-			* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
+		// (Shorts made as cloth have folds of their own: none painted on
+		// them - and so no line across his hips, where the ones round his
+		// seat met the ones down each leg.)
+		tone = shorts
+			? 0.0
+			: ${f1(CLOTH.shorts * 0.6)}
+				* sin(round * ${f1(CLOTH.seat[0])} + U_ * ${f1(CLOTH.seat[1])});
 		c = uP[C_SHORTS].rgb;
 		if (wraps) {
 			c = artOver(WS0, U_, S, F, false, c);
@@ -1824,16 +1837,18 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		float ol = length(o);
 		if (ol == 0.0) { ol = 1.0; }
 		bool outfit = uP[FLAG0].x > 0.5;
-		tone = ${f1(CLOTH.shorts)}
-			* sin(
-				atan2s(o.y, o.x) * ${f1(CLOTH.legs[0])}
-					+ t * ${f1(CLOTH.legs[1])}
-					+ float(side) * ${f1(CLOTH.legs[2])}
-			)
-			* (0.35 + 0.65 * t);
 		float striped = stripeIn(o.y * (side == 0 ? -1.0 : 1.0), ol);
-		if (garb == ${GARB.shorts}) {
-			// (Sewn on them: see sideStripe.)
+		if (garb != ${GARB.shorts}) {
+			tone = ${f1(CLOTH.shorts)}
+				* sin(
+					atan2s(o.y, o.x) * ${f1(CLOTH.legs[0])}
+						+ t * ${f1(CLOTH.legs[1])}
+						+ float(side) * ${f1(CLOTH.legs[2])}
+				)
+				* (0.35 + 0.65 * t);
+		} else {
+			// (Sewn on them: see sideStripe. Their folds are their own: none
+			// painted on them.)
 			vec3 r0 = garbAt - uP[PEL].xyz;
 			striped = sideStripe(
 				r0.x * uP[SPINE].x + r0.z * uP[SPINE].z,
@@ -1907,7 +1922,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 			if (into < ${f1(CLOTH.jointSpan)}) {
 #ifdef ONE_SKIN
 				// (His elbow his skin's own there: see skin.ts SKIN_REGIONS.)
-				skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.elbow}, 1.0 - into / ${f1(CLOTH.jointSpan)});
+				skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.elbow}, byJoint(P - (upper ? B : A), B - A));
 #else
 				tone = -${f1(CLOTH.joint)} * (1.0 - into / ${f1(CLOTH.jointSpan)});
 #endif
@@ -2003,7 +2018,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		if (skin) {
 			if (into < ${f1(CLOTH.jointSpan)}) {
 #ifdef ONE_SKIN
-				skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.knee}, 1.0 - into / ${f1(CLOTH.jointSpan)});
+				skinRegion = mix(skinRegion, ${SKIN_REGION_GLSL.knee}, byJoint(P - (kind == ${THIGH} ? B : A), B - A));
 #else
 				tone = -${f1(CLOTH.joint)} * (1.0 - into / ${f1(CLOTH.jointSpan)});
 #endif

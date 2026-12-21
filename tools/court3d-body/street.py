@@ -111,40 +111,7 @@ def kinds(*names):
 	return ck.kinds_mask(B, set(names))
 
 
-def hull2(P):
-	"""The convex hull of points in a plane, counterclockwise."""
-	P = sorted(map(tuple, P))
-
-	def half(pts):
-		h = []
-		for p in pts:
-			while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
-				h.pop()
-			h.append(p)
-		return h
-
-	lo, hi = half(P), half(P[::-1])
-	return np.array(lo[:-1] + hi[:-1])
-
-
-def hull_round(H2, th):
-	"""How far from his spine the hull is, each way th."""
-	d = np.stack([np.cos(th), np.sin(th)], axis=1)
-	best = np.full(len(th), 0.0)
-	for k in range(len(H2)):
-		a, b = H2[k], H2[(k + 1) % len(H2)]
-		e = b - a
-		den = d[:, 0] * (-e[1]) - d[:, 1] * (-e[0])
-		ok = np.abs(den) > 1e-12
-		den = np.where(ok, den, 1)
-		t = (a[0] * (-e[1]) - a[1] * (-e[0])) / den
-		s = (d[:, 0] * a[1] - d[:, 1] * a[0]) / den
-		hit = ok & (s >= -1e-9) & (s <= 1 + 1e-9) & (t > 0)
-		best = np.where(hit, np.maximum(best, t), best)
-	return best
-
-
-THS = np.linspace(-np.pi, np.pi, 721)
+THS, hull2, hull_round = ck.THS, ck.hull2, ck.hull_round
 
 
 def ring(lo_u, hi_u):
@@ -298,12 +265,10 @@ def cuffed(p):
 
 
 # ---- tops: his trunk ---------------------------------------------------------------
-# (His trunk let out this much; hanging straight down from his chest and
-# his shoulder blades - round him as they are, across the hollows between
-# them - and from his waist on down over his hips and the waistband of
+# (His trunk let out this much; hanging straight down off his chest - see
+# clothkit.chest_round - and from his waist on down over his hips and the waistband of
 # what he wears under it, to its hem.)
-CHEST = (0.585, 0.665)
-HANG_TOP = 0.635
+HANG_TOP = ck.HANG_TOP
 OVER_BAND = 0.007
 T_EASE = 0.0045
 
@@ -398,7 +363,7 @@ def trunk_solid(X, ease, to, seat, taper=0.0, over=None):
 	body = body_far(X) - ease
 	r = np.hypot(X[:, 0], X[:, 1])
 	u = X[:, 2]
-	Rc = round_at(ring(*CHEST), X) + ease
+	Rc = ck.chest_round(B, u, np.arctan2(X[:, 1], X[:, 0])) + ease
 	down = np.clip((HANG_TOP - u) / (HANG_TOP - to), 0, 1)
 	R = Rc * (1 - taper * down)
 	if over == "kit":
@@ -412,7 +377,7 @@ def trunk_solid(X, ease, to, seat, taper=0.0, over=None):
 		Rh = round_at(ring(HIP_U - 0.01, HIP_U + 0.03), X) + seat
 		Rb = round_at(ring(BAND_U - 0.008, BAND_U + 0.008), X) + max(b[0] + b[1] for b in BOTTOM.values()) + OVER_BAND
 		R = R + np.maximum(0, np.maximum(Rh, Rb) - R) * smooth01(HANG_TOP, BAND_U - 0.01, u)
-	hang = smax(r - R, u - HANG_TOP, 0.012)
+	hang = ck.hung(r, R, u)
 	return smin(body, hang, 0.006)
 
 
@@ -470,7 +435,7 @@ TOP = {
 		to=0.52,
 		band=None,
 		collar=(0.7275, 0.32, 0.062),
-		faces=1900,
+		faces=1800,
 	),
 	"crew": dict(
 		ease=0.0095,
@@ -480,7 +445,7 @@ TOP = {
 		to=1.95,
 		band=(0.017, 0.0034),
 		collar=(0.7315, 0.3, 0.06),
-		faces=2300,
+		faces=2200,
 	),
 	"hoodie": dict(
 		ease=0.0125,
@@ -490,7 +455,7 @@ TOP = {
 		to=1.95,
 		band=(0.019, 0.004),
 		collar=None,
-		faces=2700,
+		faces=2600,
 	),
 }
 
@@ -530,7 +495,7 @@ TOP.update(
 		to=1.95,
 		band=(0.014, 0.003),
 		collar=stand(0.032, 0.024, 0.047),
-		faces=2400,
+		faces=2300,
 	),
 	bomber=dict(
 		ease=0.016,
@@ -540,7 +505,7 @@ TOP.update(
 		to=1.95,
 		band=(0.026, 0.009),
 		collar=stand(0.022, 0.018, 0.05),
-		faces=2700,
+		faces=2600,
 		fuller=0.45,
 	),
 	puffer=dict(
@@ -552,7 +517,7 @@ TOP.update(
 		band=(0.012, 0.004),
 		collar=stand(0.04, 0.034, 0.056),
 		quilt=(0.05, 0.0055),
-		faces=3800,
+		faces=3700,
 		fuller=0.12,
 		cloth=dict(bend=8.0, mass=0.16),
 	),
@@ -564,7 +529,7 @@ TOP.update(
 		to=1.95,
 		band=(0.024, 0.007),
 		collar=stand(0.02, 0.016, 0.048),
-		faces=2600,
+		faces=2500,
 		fuller=0.3,
 		cloth=dict(bend=4.0),
 	),
@@ -578,7 +543,7 @@ TOP.update(
 		collar=stand(0.026, 0.0, 0.05),
 		open=dict(top=TOP_U - 0.04, hem=HIP_U + 0.034, w=(0.024, 0.05)),
 		inner=dict(TOP["tee"]),
-		faces=3000,
+		faces=2900,
 		hung="below",
 		fuller=0.2,
 	),
@@ -604,7 +569,7 @@ TOP.update(
 		# (Its quilting fine enough: cut more, as hung it ruffles at its
 		# hem.)
 		longest=None,
-		faces=3400,
+		faces=3300,
 		fuller=0.15,
 		cloth=dict(bend=6.0, mass=0.14),
 	),
@@ -627,7 +592,7 @@ TOP["shooter"] = dict(
 	to=1.95,
 	band=None,
 	collar=(0.7335, 0.32, 0.058),
-	faces=2300,
+	faces=2200,
 	taper=0.07,
 	fuller=0.16,
 	cloth=dict(mass=0.1, bend=1.4),

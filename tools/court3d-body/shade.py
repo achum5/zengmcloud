@@ -103,11 +103,20 @@ def basis(n):
 	return t, np.cross(n, t)
 
 
+# (Which garment each point is in, of his own 0: see garments.py PART.)
+THIGHS = 18
+garb = B.face[:, 0] // 8
+
+
 def shade_of(faces):
 	"""Each point's share of the light kept (1: all), in these faces."""
 	tris = B.tris[faces]
 	P = B.P
 	tree = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(int(x) for x in t) for t in tris])
+	# (His thighs as made for in his shorts are his own over again, a hair in
+	# from them: his own points there are not shaded by them.)
+	real = np.nonzero(garb[tris[:, 0]] != THIGHS)[0]
+	own_tree = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(int(x) for x in t) for t in tris[real]])
 	# Each face its shorts', a face of his shorts; any other, the parts of
 	# the piece that holds most of most of its corners. Each point of his
 	# shorts, of them.
@@ -133,7 +142,6 @@ def shade_of(faces):
 		N = -N
 	keep = np.ones(B.N)
 	rs = np.random.RandomState(7)
-	cast = tree.ray_cast
 	for i in np.nonzero(used)[0]:
 		n = N[i]
 		t, b = basis(n)
@@ -142,11 +150,13 @@ def shade_of(faces):
 		t2, b2 = t * ca + b * sa, b * ca - t * sa
 		dirs = HEMI[:, 0:1] * t2 + HEMI[:, 1:2] * b2 + HEMI[:, 2:3] * n
 		org = Vector(P[i] + n * EPS)
+		own = garb[i] != THIGHS
+		cast = own_tree.ray_cast if own else tree.ray_cast
 		mi = int(of[i])
 		stopped = 0.0
 		for d in dirs:
 			hit = cast(org, Vector(d), REACH)
-			if hit[0] is not None and (int(fbits[hit[2]]) & mi):
+			if hit[0] is not None and (int(fbits[real[hit[2]] if own else hit[2]]) & mi):
 				# (Less the further off: none at the reach.)
 				stopped += 1 - hit[3] / REACH
 		keep[i] = 1 - stopped / RAYS

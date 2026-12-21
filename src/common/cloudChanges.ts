@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1653,
+		date: "2026-12-21",
+		text: "3D players have new bodies, made from a sculpted athlete: real shoulders, arms, forearms, knees and calves, jerseys that hang off the chest, and shorts cut like real ones. Big men, wings and guards are built differently now, not one body scaled up and down. Referees, coaches and street clothes hang better too. It's a little lighter on phones than before.",
+	},
+	{
 		n: 1652,
 		date: "2026-12-21",
 		text: "Box scores show just the date again, without the tip time.",

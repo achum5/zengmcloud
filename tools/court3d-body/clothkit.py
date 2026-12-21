@@ -1,6 +1,6 @@
 # A TOOL, not part of the game: what making a garment as cloth takes, for
-# staff.py (the officials' and the coaches' clothes) - the same ways
-# clothes.py makes the players' uniform: a solid round him taken off a grid
+# clothes.py (the players' uniform), staff.py (the officials' and the
+# coaches' clothes) and street.py: a solid round him taken off a grid
 # (surface nets), cut where it is cut, smoothed and brought down to so many
 # faces in Blender, hung as cloth, its crinkles smoothed out, and the face
 # of him under each of its points found (for its weights).
@@ -56,6 +56,128 @@ def tucked(Rc, Rw, u, top, band):
 
 def kinds_mask(B, names):
 	return np.array([k in names for k in B.kind_name]) & np.isin(B.wear, BODY_WEAR)
+
+
+def hull2(P):
+	"""The convex hull of points in a plane, counterclockwise."""
+	P = sorted(map(tuple, P))
+
+	def half(pts):
+		h = []
+		for p in pts:
+			while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
+				h.pop()
+			h.append(p)
+		return h
+
+	lo, hi = half(P), half(P[::-1])
+	return np.array(lo[:-1] + hi[:-1])
+
+
+def hull_round(H2, th):
+	"""How far from his spine the hull is, each way th."""
+	d = np.stack([np.cos(th), np.sin(th)], axis=1)
+	best = np.full(len(th), 0.0)
+	for k in range(len(H2)):
+		a, b = H2[k], H2[(k + 1) % len(H2)]
+		e = b - a
+		den = d[:, 0] * (-e[1]) - d[:, 1] * (-e[0])
+		ok = np.abs(den) > 1e-12
+		den = np.where(ok, den, 1)
+		t = (a[0] * (-e[1]) - a[1] * (-e[0])) / den
+		s = (d[:, 0] * a[1] - d[:, 1] * a[0]) / den
+		hit = ok & (s >= -1e-9) & (s <= 1 + 1e-9) & (t > 0)
+		best = np.where(hit, np.maximum(best, t), best)
+	return best
+
+
+# Each way round his spine.
+THS = np.linspace(-np.pi, np.pi, 361)
+
+
+def crossing(P, T, z):
+	"""Where the faces T cross z = 0 (z at each of the points P)."""
+	z = z[T]
+	out = []
+	for k in range(3):
+		a, b = z[:, k], z[:, (k + 1) % 3]
+		on = (a < 0) != (b < 0)
+		t = a[on] / (a[on] - b[on])
+		p, q = P[T[on, k]], P[T[on, (k + 1) % 3]]
+		out.append(p + (q - p) * t[:, None])
+	return np.concatenate(out)
+
+
+def ring_at(B, u, names=("torso",)):
+	"""How far out he (these parts of him, not his arms) is round his spine at
+	u, each way (THS): the hull of him there - across his hollows, as cloth
+	goes."""
+	T = B.tris[kinds_mask(B, names)]
+	T = T[(B.arm[T] < 128).all(axis=1)]
+	return hull_round(hull2(crossing(B.P, T, B.P[:, 2] - u)[:, :2]), THS)
+
+
+def over(us, R):
+	"""R (one row for each of us) spanned up and down as round: over its
+	hollows straight from what stands out over them to what stands out under
+	them (each way's upper hull)."""
+	out = np.empty_like(R)
+	for k in range(R.shape[1]):
+		h = []
+		for x, y in zip(us, R[:, k]):
+			while len(h) >= 2 and (h[-1][1] - h[-2][1]) * (x - h[-2][0]) <= (y - h[-2][1]) * (h[-1][0] - h[-2][0]):
+				h.pop()
+			h.append((x, y))
+		out[:, k] = np.interp(us, [p[0] for p in h], [p[1] for p in h])
+	return out
+
+
+def evenly(R, times):
+	"""R smoothed up and down and round."""
+	for _ in range(times):
+		up = np.concatenate([R[:1], R, R[-1:]])
+		R = (up[:-2] + 2 * up[1:-1] + up[2:]) / 4
+		way = np.concatenate([R[:, -2:-1], R, R[:, 1:2]], axis=1)
+		R = (way[:, :-2] + 2 * way[:, 1:-1] + way[:, 2:]) / 4
+	return R
+
+
+def table(us, R, u, th):
+	"""R (rows us, columns THS) read at u, th."""
+	i = np.clip((u - us[0]) / (us[1] - us[0]), 0, len(us) - 1.001)
+	j = np.clip((th + np.pi) / (2 * np.pi) * (len(THS) - 1), 0, len(THS) - 1.001)
+	i0, j0 = i.astype(int), j.astype(int)
+	a, b = i - i0, j - j0
+	return (R[i0, j0] * (1 - b) + R[i0, j0 + 1] * b) * (1 - a) + (R[i0 + 1, j0] * (1 - b) + R[i0 + 1, j0 + 1] * b) * a
+
+
+# HUNG OFF HIS CHEST - a jersey, a shirt, a jacket: off what stands out of
+# him all the way up it, his chest and his shoulder blades, across the
+# hollows between them and over them up to his collarbones, let go of there
+# little by little (CHEST_OFF: his skin's own from there, under a collar and
+# over his shoulders). From HANG_TOP down each hangs its own way. (Off his
+# chest only up to HANG_TOP, a shelf stood out round him there like the edge
+# of a breastplate, 2026-12-21.)
+CHEST = (0.585, 0.71)
+HANG_TOP = 0.632
+CHEST_OFF = (0.655, 0.7, 0.03)
+_CHEST = {}
+
+
+def chest_round(B, u, th):
+	"""How far out cloth hangs off his chest at u, th - under HANG_TOP, as it
+	is there."""
+	if _CHEST.get("B") is not B:
+		us = np.arange(CHEST[0], CHEST[1] + 0.002, 0.004)
+		R = evenly(over(us, np.stack([ring_at(B, x) for x in us])), 3)
+		_CHEST.update(B=B, us=us, R=R)
+	return table(_CHEST["us"], _CHEST["R"], np.maximum(u, HANG_TOP), th)
+
+
+def hung(r, R, u):
+	"""How far out of what hangs so far out (R) each point is, so far out
+	itself (r), let go of up over his chest."""
+	return np.maximum(r - R + CHEST_OFF[2] * smooth01(CHEST_OFF[0], CHEST_OFF[1], u), u - CHEST[1])
 
 
 def tree_of(B, mask):
