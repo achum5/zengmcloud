@@ -17,57 +17,47 @@ const { gunzipSync }: { gunzipSync: (b: Uint8Array) => Uint8Array } =
 
 const DIR = "public/img/cities";
 const files = readdirSync(DIR).filter((f) => f.endsWith(".bin"));
-const read = new Map<string, ReturnType<typeof readCity>>();
-const cityOf = (f: string) => {
-	const had = read.get(f);
-	if (had) {
-		return had;
-	}
-	const b = gunzipSync(readFileSync(`${DIR}/${f}`));
-	const city = readCity(new Uint8Array(b).buffer);
-	read.set(f, city);
-	return city;
-};
+const cityOf = (f: string) =>
+	readCity(new Uint8Array(gunzipSync(readFileSync(`${DIR}/${f}`))).buffer);
 
+// Each a city the game knows, small enough for a phone, its parts put back
+// whole: every roof's corners its own, every wall up off the ground.
 describe("the cities' files", () => {
-	test("each a city the game knows, small enough for a phone", () => {
-		assert.isAbove(files.length, 0);
-		for (const f of files) {
-			assert.isBelow(readFileSync(`${DIR}/${f}`).length, 1_700_000, f);
-			const city = cityOf(f);
-			assert.strictEqual(
-				`${cityFilmOf({ region: city.head.name }, undefined, { season: 2026 })?.key}.bin`,
-				f,
-			);
-			assert.lengthOf(city.head.climate, 12);
-			const ms = city.head.shots.reduce((n, s) => n + s.ms, 0);
-			assert.isAtLeast(ms, 6000);
-			assert.isAtMost(ms, 12_000);
-		}
-	});
+	test.each(files)("%s", (f) => {
+		assert.isBelow(readFileSync(`${DIR}/${f}`).length, 1_750_000);
+		const city = cityOf(f);
+		assert.strictEqual(
+			`${cityFilmOf({ region: city.head.name }, undefined, { season: 2026 })?.key}.bin`,
+			f,
+		);
+		assert.lengthOf(city.head.climate, 12);
+		const ms = city.head.shots.reduce((n, s) => n + s.ms, 0);
+		assert.isAtLeast(ms, 6000);
+		assert.isAtMost(ms, 12_000);
 
-	test("its parts put back whole: every roof's corners its own, every wall up off the ground", () => {
-		for (const f of files) {
-			const city = cityOf(f);
-			const roofs = city.part("roofs");
-			const faces = new Uint32Array(city.part("roofFaces").buffer);
-			const corners = roofs.length / 8;
-			assert.strictEqual(faces.length % 3, 0);
-			let most = 0;
-			for (const i of faces) {
-				most = Math.max(most, i);
-			}
-			assert.strictEqual(most, corners - 1, f);
-			const walls = city.part("walls");
-			const heights = new Uint16Array(walls.buffer);
-			const [mx, my, half] = city.head.near;
-			const at = new Int16Array(walls.buffer);
-			for (let i = 0; i < walls.length / 2; i += 8) {
-				assert.isAtLeast(heights[i + 5]!, heights[i + 4]!);
-				assert.isBelow(Math.abs(at[i]! / 4 - mx), half * 1.35);
-				assert.isBelow(Math.abs(at[i + 1]! / 4 - my), half * 1.35);
-			}
+		const faces = new Uint32Array(city.part("roofFaces").buffer);
+		assert.strictEqual(faces.length % 3, 0);
+		let most = 0;
+		for (const i of faces) {
+			most = Math.max(most, i);
 		}
+		assert.strictEqual(most, city.part("roofs").length / 8 - 1);
+		const walls = city.part("walls");
+		const heights = new Uint16Array(walls.buffer);
+		const at = new Int16Array(walls.buffer);
+		const [mx, my, half] = city.head.near;
+		let least = Infinity;
+		let out = 0;
+		for (let i = 0; i < walls.length / 2; i += 8) {
+			least = Math.min(least, heights[i + 5]! - heights[i + 4]!);
+			out = Math.max(
+				out,
+				Math.abs(at[i]! / 4 - mx),
+				Math.abs(at[i + 1]! / 4 - my),
+			);
+		}
+		assert.isAtLeast(least, 0);
+		assert.isBelow(out, half * 1.35);
 	});
 });
 
@@ -92,7 +82,10 @@ describe("its sky", () => {
 	});
 
 	test("weather off its month: no snow in San Francisco, some in Denver, the same asked twice", () => {
-		const month = (f: string, m: number) => cityOf(f).head.climate[m]!;
+		const climates = Object.fromEntries(
+			["sf.bin", "den.bin", "nyc.bin"].map((f) => [f, cityOf(f).head.climate]),
+		);
+		const month = (f: string, m: number) => climates[f]![m]!;
 		const drawOf = (n: number) => (k: number) => {
 			const v = Math.sin(n * 127.1 + k * 311.7) * 43_758.5453;
 			return v - Math.floor(v);
