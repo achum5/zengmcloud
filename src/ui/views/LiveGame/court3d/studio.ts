@@ -1,5 +1,5 @@
-import { BOARD_SCREENS, type BoardScreen } from "./arena.ts";
-import { makeCanvas, type PicCanvas, pen2d } from "./canvases.ts";
+import { arenaNone } from "./arenaNone.ts";
+import { makeCanvas, pen2d } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import { stillTimeline } from "./director.ts";
 import type { PlayerState } from "./evaluate.ts";
@@ -15,7 +15,7 @@ import {
 } from "./gpu/scene.ts";
 import { gpuHere } from "./gpu/setting.ts";
 import type { Body } from "./poses.ts";
-import type { ArenaPaint, Frame, Venue } from "./scene.ts";
+import type { Frame, Venue } from "./scene.ts";
 import { makeScratch, makeSpriteCache } from "./sprite.ts";
 
 // MEN ON THEIR OWN, DRAWN BY THE GAME'S OWN CARD: in a room of nothing - one
@@ -46,28 +46,6 @@ export const studioRoom = (rgb: readonly [number, number, number]): Venue => ({
 
 // The ball nowhere to be seen (in nobody's hands).
 export const BALL_AWAY = { x: 5000, y: 20, z: 0.39 };
-
-// No building: a room of its own instead (see Venue.room), so none of the
-// arena's pictures is ever drawn - a pixel for each it must have all the
-// same.
-let noArena: ArenaPaint | undefined;
-const arenaNone = (): ArenaPaint => {
-	if (!noArena) {
-		const px = makeCanvas(1, 1);
-		const screens = Object.fromEntries(
-			BOARD_SCREENS.map((screen) => [screen, px]),
-		) as Record<BoardScreen, PicCanvas>;
-		noArena = {
-			crowd: () => ({ stands: px, standsUp: px, standsWave: px }),
-			boards: { wall: screens, ribbon: screens },
-			rafters: px,
-			tableTop: px,
-			tableFront: px,
-			bench: [px, px],
-		};
-	}
-	return noArena;
-};
 
 export type StudioMan = { st: PlayerState; body: Body; look: Look };
 

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1631,
+		date: "2026-12-21",
+		text: "3D scenes set in a room (press conferences, the practice gym, the locker room, the team plane) hold about a third less of your phone's memory: the arena is no longer built behind them.",
+	},
+	{
 		n: 1630,
 		date: "2026-12-21",
 		text: "3D games start smoother on phones: players in their shooting shirts, in warm-ups and on the bench, take far less work to draw when they're far from the camera.",

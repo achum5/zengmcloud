@@ -108,6 +108,7 @@ import type { ShotSpot } from "../gamecast/shots.ts";
 import { seriesLine } from "../gamecast/seriesLine.ts";
 import { bugShown, type BugShown, useBugRefs, writeBug } from "./bugWriter.ts";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
+import { noArenaIn } from "./arenaNone.ts";
 import { type Authored } from "./authored.ts";
 import { LeadIn, type LeadInInfo } from "./LeadIn.tsx";
 import { BuildShow } from "./BuildShow.tsx";
@@ -1071,6 +1072,8 @@ const CourtHere = ({
 	const floorRef = useRef<HTMLDivElement | null>(null);
 	// (A floor picture is laid out once its shape is known: see useWideFloor.)
 	const floorWide = useWideFloor(floorHome?.court?.floorImageURL || undefined);
+	// (None in a room of its own with no court laid in it - see arenaNone.ts.)
+	const noFloor = noArenaIn(authoredProp?.venue);
 	useEffect(() => {
 		wall.page.say({ k: "floor", floor: undefined });
 		const svg = floorRef.current?.querySelector("svg");
@@ -1128,6 +1131,7 @@ const CourtHere = ({
 		floorHome?.imgURL,
 		boxScore?.finals,
 		floorWide,
+		noFloor,
 	]);
 	const dipRef = useRef<HTMLDivElement | null>(null);
 	const flashRef = useRef<HTMLDivElement | null>(null);
@@ -1589,13 +1593,15 @@ const CourtHere = ({
 					pointerEvents: "none",
 				}}
 			>
-				<LiveCourt
-					scene={undefined}
-					teams={[away, floorHome]}
-					finals={!!boxScore?.finals}
-					season={season}
-					sceneMs={undefined}
-				/>
+				{noFloor ? null : (
+					<LiveCourt
+						scene={undefined}
+						teams={[away, floorHome]}
+						finals={!!boxScore?.finals}
+						season={season}
+						sceneMs={undefined}
+					/>
+				)}
 			</div>
 			<PictureCanvas canvasRef={canvasRef} label="Live court" />
 			{gpuOn ? (
