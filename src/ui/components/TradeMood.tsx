@@ -198,14 +198,6 @@ const Breakdown = ({ info }: { info: TradeMoodInfo }) => {
 									p={p}
 								/>
 							))}
-							{row.earlierValue > 0.005 ? (
-								<tr>
-									<td colSpan={3} className="text-body-secondary">
-										Together (traded before itemizing)
-									</td>
-									<td className="text-end">{fmt(row.earlierValue)}</td>
-								</tr>
-							) : null}
 						</Fragment>
 					))}
 				</tbody>
