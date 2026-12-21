@@ -15,6 +15,7 @@
 // manifest naming each array and its shape, then the arrays.
 
 import { LIN_ROOM_WASM, LIN_WASM } from "./lin.wasm.ts";
+import type { Systems } from "./systems.ts";
 
 // A layer: its weights and what is added to each sum. With the SIMD kernel
 // (where the browser has one) they are in its memory only, at these byte
@@ -44,7 +45,7 @@ const ROOM_X = 0;
 const ROOM_OUT = SCRATCH * 4;
 // (The suffixes of a layer's rows for new inputs, in the order they go in -
 // see parseNets.)
-const EXTRAS = ["r", "a", "h"] as const;
+const EXTRAS = ["r", "a", "h", "s"] as const;
 
 export type Settings = {
 	lags: number[];
@@ -328,6 +329,9 @@ export type Settings = {
 	// (The mover fitted with the action plan beside what each man sees -
 	// engine.ts State.act; off if unsaid.)
 	act?: boolean;
+	// (Each NBA team's system of play, a tilt on the action planner's
+	// choices - see systems.ts and engine.ts planAction.)
+	sets?: Systems;
 	// (Ball screens: how near the man screened one starts, ft; how long one
 	// is held, tenths - each a tenth of the real ones, shortest to longest.)
 	screenAt: number;
@@ -472,8 +476,9 @@ export const parseNets = (
 	const base = 4 + n;
 	// (A layer's rows for new inputs come apart from it, each with the row
 	// they go in at: `<layer>.wr` the men's ratings, `<layer>.wa` the action
-	// plan's, `<layer>.wh` a man's place in his five by height - one after
-	// the other where they go in at the same row. A page on an older
+	// plan's, `<layer>.wh` a man's place in his five by height, `<layer>.ws`
+	// more of what has been run (engine.ts planAction) - one after the
+	// other where they go in at the same row. A page on an older
 	// version, which knows nothing of them, still finds every layer as it
 	// was fitted without them and plays as it did.)
 	const extras = (name: string) =>
