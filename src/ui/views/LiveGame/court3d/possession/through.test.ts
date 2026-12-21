@@ -930,6 +930,7 @@ describe("on through the catch", () => {
 				[2520, 10],
 				[2720, 10],
 				[2820, 10],
+				[2820, 33], // Drifting away adds distance to the transition run.
 				[2520, 16], // Landing shortens a paced exit below both endpoint speeds.
 				[2520, 19.2], // Full drift would overshoot and reverse.
 			] as const) {
@@ -953,6 +954,13 @@ describe("on through the catch", () => {
 				assert.strictEqual(exit.v0, brake.v1);
 				assert.deepEqual(exit.from, brake.to);
 				assert.strictEqual(exit.t0, start);
+				if (target === 33) {
+					assert.strictEqual(brake.v0, 3.8);
+					const duration = (exit.t1 - exit.t0) / 1000;
+					assert.isAtMost(runShape(target - 22, duration, 6).vc, 18);
+					assert.isAtMost(runShape(target - exit.from.x, duration, exit.v0).vc, 18);
+					continue;
+				}
 				assert.isAbove(exit.from.x, target);
 				if (target === 16) {
 					const duration = (exit.t1 - exit.t0) / 1000;

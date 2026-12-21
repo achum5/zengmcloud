@@ -2728,6 +2728,16 @@ export const throughJumpers = (
 					return;
 				}
 			}
+			// Drift away from the next destination lengthens the recovery
+			// run. Test the same stride playback will use before committing.
+			if (N) {
+				const exit = { ...N };
+				resumeAfterLanding(exit, E, p);
+				const peak = moveShape(exit, len(exit)).vc;
+				if (peak > TOP_RUN && peak > moveShape(N, len(N)).vc) {
+					return;
+				}
+			}
 			if ([Y, E].some((q) => offFloor(q))) {
 				return;
 			}
