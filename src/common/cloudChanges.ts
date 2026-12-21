@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1615,
+		date: "2026-12-21",
+		text: "Your own team's players no longer have the bottom of their faces cut off (no shoulders or jersey) where their names are highlighted and run onto a second line, like on Season Preview.",
+	},
+	{
 		n: 1614,
 		date: "2026-12-21",
 		text: "Trading Block: \"Traded away\" now sits small just left of Total in the table's bottom row, on phones too, without changing the table. In its breakdown, players traded before today now show what each one added too: his share of that season's total, worked out from how good he was when he was traded (shown in italics).",

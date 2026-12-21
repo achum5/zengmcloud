@@ -203,12 +203,18 @@ export const PlayerNameLabels = (props: Props) => {
 		!props.disableNameLink && props.pid !== undefined
 			? helpers.leagueUrl(["player", props.pid])
 			: undefined;
+	// (Positioned, so it is painted over the text round it: the face is taller
+	// than a line, and where the name sits in a highlighted span - your team's
+	// players on Season Preview, History - that wraps, the next line's
+	// background was painted over the bottom of it, his shoulders and jersey
+	// cut off. Positioned things paint after every line's background and text.)
 	const faceStyle = {
 		height: "2em",
 		width: "1.33em",
 		marginRight: 5,
 		verticalAlign: "middle",
-	};
+		position: "relative",
+	} as const;
 	const facePicture =
 		faceData && (faceData.face || faceData.imgURL) ? (
 			<PlayerPicture
