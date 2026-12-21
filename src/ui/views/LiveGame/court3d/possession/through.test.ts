@@ -2193,6 +2193,20 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("a second jump cannot displace the contest airborne at release", () => {
+		const later = act(2390, 3000, "contest", {
+			quiet: true,
+			jump: [0.01, 0.9, 1.46],
+		});
+		const solve = (acts: Act[]) => {
+			const d = defender([closeout()], acts);
+			const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			return d.moves;
+		};
+		assert.deepEqual(solve([later, contest]), solve([contest, later]));
+	});
+
 	test("a longer contest windup preserves the same jump through release", () => {
 		const solve = (start: number) => {
 			const duration = contest.t1 - start;

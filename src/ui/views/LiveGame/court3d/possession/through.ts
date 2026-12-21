@@ -1738,21 +1738,30 @@ export const throughContests = (
 			if (tr.team === shooter.team) {
 				continue;
 			}
-			// Match the jump to release, independent of the length of the
-			// windup. A completed jump must not hide a live or late contest.
-			const c = tr.acts.find((a) => {
+			// Prefer the most recent jump still airborne at release. Only
+			// fall back to the first late takeoff, regardless of action order.
+			let c: Act | undefined;
+			let takeoff = Infinity;
+			let down = Infinity;
+			for (const a of tr.acts) {
 				if (!CONTESTS.has(a.anim) || !a.jump) {
-					return false;
+					continue;
 				}
 				const duration = a.t1 - a.t0;
-				return a.t0 + a.jump[0] * duration <= r + UP_AFTER &&
-					a.t0 + a.jump[1] * duration > r;
-			});
+				const off = a.t0 + a.jump[0] * duration;
+				const landAt = a.t0 + a.jump[1] * duration;
+				if (off > r + UP_AFTER || landAt <= r) {
+					continue;
+				}
+				if (takeoff > r ? off < takeoff : off <= r && off > takeoff) {
+					c = a;
+					takeoff = off;
+					down = landAt;
+				}
+			}
 			if (!c) {
 				continue;
 			}
-			const D = c.t1 - c.t0;
-			const down = c.t0 + c.jump![1] * D;
 			const atDown = spotAt(shooter, down);
 			const S = [spotAt(shooter, r), atDown];
 			const landingBrake =
@@ -1768,7 +1777,6 @@ export const throughContests = (
 			if (landingBrake) {
 				S.push(landingBrake.to);
 			}
-			const takeoff = c.t0 + c.jump![0] * D;
 			const approachEnd = Math.min(takeoff, land ?? r);
 			const start = Math.max(lift ?? r, takeoff);
 			const end = Math.min(land ?? r, down);
