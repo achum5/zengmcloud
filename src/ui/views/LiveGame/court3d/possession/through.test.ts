@@ -1066,6 +1066,9 @@ describe("on through the catch", () => {
 			// Pickup during the final moving stride must not truncate braking.
 			[1500, 1830, 1700], [1550, 1830, 1750], [1650, 1830, 1829],
 			[1500, 1830, 1830],
+			// A straight route marker after pickup must not restart the stride.
+			[1750, 1830, 1700], [1750, 1830, 1700, true],
+			[1770, 1830, 1750], [1800, 1830, 1750, true],
 			[1650, 1830, 1750, true], [1600, 1700, 1830, true],
 		] as const) {
 			const x = 22 + (arrival - waypoint) * 5.7 / 1000;
