@@ -604,7 +604,7 @@ vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	vec3 alb = skin ? skinAlbedo(c) : pow(clamp(c / 255.0, 0.0, 1.0), vec3(2.2));
 	float wet = skin ? skinWet() : 0.0;
 	alb *= 1.0 - ${f1(SWEAT.dark)} * wet;
-	float wrap = skin ? ${f1(LIGHTS.wrap)} : 0.1;
+	float wrap = skin ? ${f1(LIGHTS.wrap)} : mat == ${REAL_CLOTH} ? ${f1(LIGHTS.clothWrap)} : 0.1;
 	float nk = dot(n, K);
 	float key = max(0.0, (nk + wrap) / (1.0 + wrap)) * shade.y;
 	float fill = max(0.0, (dot(n, F) + 0.25) / 1.25);
@@ -624,7 +624,7 @@ vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	// (Wet skin's shine sharper and stronger, and the rows of lights over
 	// him in it as a broad sheen.)
 	float gl = mat == ${REAL_LEATHER} ? 56.0 : skin ? mix(26.0, ${f1(SWEAT.gloss)}, wet) : mat == ${REAL_HAIR} ? 14.0 : mat == ${REAL_FOAM} ? 10.0 : 7.0;
-	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? mix(0.09, ${f1(SWEAT.shine)}, wet) : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : 0.03;
+	float ks = mat == ${REAL_LEATHER} ? 0.2 : skin ? mix(0.09, ${f1(SWEAT.shine)}, wet) : mat == ${REAL_HAIR} ? 0.075 : mat == ${REAL_FOAM} ? 0.04 : ${f1(LIGHTS.clothShine)};
 	float nh = max(0.0, dot(n, h));
 	float sp = pow(nh, gl) * ks * (gl + 8.0) / 25.0;
 	if (skin) {

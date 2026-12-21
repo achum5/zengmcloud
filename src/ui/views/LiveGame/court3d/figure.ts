@@ -1372,8 +1372,12 @@ const drawHead = (
 			// its sides and down to the nape - a pale skull under the lights
 			// otherwise reads as a blank egg, not the back of a head.)
 			const bald = !hairy;
-			lit.addColorStop(0, "rgba(255, 255, 255, 0.2)");
-			lit.addColorStop(0.45, "rgba(255, 255, 255, 0)");
+			// (Hair hardly shines: a lamp's spot on it is a bowling ball's.)
+			lit.addColorStop(
+				0,
+				bald ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.07)",
+			);
+			lit.addColorStop(bald ? 0.45 : 0.7, "rgba(255, 255, 255, 0)");
 			lit.addColorStop(
 				bald ? 0.7 : 0.8,
 				bald ? "rgba(0, 0, 0, 0.16)" : "rgba(0, 0, 0, 0.1)",

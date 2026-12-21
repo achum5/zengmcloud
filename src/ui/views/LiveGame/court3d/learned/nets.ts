@@ -260,6 +260,13 @@ export type Settings = {
 	// draw less and more this - onBall.ts ON_BALL_PLACE_BAND if unsaid, 0
 	// off.)
 	onBallPlace?: number;
+	// (With a pass in the air to the man, the man on him kept to how NBA men
+	// closed by when it lands - onBall.ts ON_BALL_AIR; 0 off: by his own
+	// pace, the held table's.)
+	onBallAir?: number;
+	// (Alone on the man with it - no other defender nearer him - he has his
+	// place among the NBA men who were: onBall.ts ON_BALL_AT_ON; 0 off.)
+	onBallOn?: number;
 	// (And how hard he is kept no further round the man with it than his own
 	// draw among NBA men on the ball - onBall.ts ON_BALL_ROUND_W if unsaid, 0
 	// off - and from what share on that draw is: ON_BALL_ROUND_FROM.)

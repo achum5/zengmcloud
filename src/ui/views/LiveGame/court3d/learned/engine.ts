@@ -43,9 +43,11 @@ import {
 	lineBy,
 	lineClass,
 	offLine,
+	onBallAir,
 	onBallBy,
 	onBallAt,
 	onBallClass,
+	onBallSpot,
 	onBallRound,
 	onBallScr,
 } from "./onBall.ts";
@@ -5390,6 +5392,23 @@ export const playLearned = (
 						cA,
 						Math.min(d0 + 1, ON_GOAL + (ON_RUN * (toRel - cH)) / 10),
 					);
+				} else if (
+					holder < 0 &&
+					flight &&
+					flight.to === to &&
+					(cfg.onBallAir ?? 1) > 0
+				) {
+					// (The pass still in the air to him: as the man on any
+					// catcher, by when it lands - no NBA man knew yet that
+					// he would shoot it: onBall.ts ON_BALL_AIR.)
+					const tx = gen[(t * 10 + to) * 2]!;
+					const ty = gen[(t * 10 + to) * 2 + 1]!;
+					const sp = onBallSpot(
+						Math.hypot(tx - RIM_X, ty - RIM_Y),
+						cornerThree(tx, ty, RIM_X, RIM_Y),
+					);
+					cA = d0 + onBallAir(sp, flight.c - t, d0, u - band);
+					cB = d0 + onBallAir(sp, flight.c - t, d0, u + band);
 				} else {
 					cA = d0 + closeBy(toRel, d0, col, u - band, tab);
 					cB = d0 + closeBy(toRel, d0, col, u + band, tab);
@@ -5543,15 +5562,23 @@ export const playLearned = (
 					Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
 				const u = normalCdf(hustle[i]!);
 				const band = cfg.onBallBand ?? cfg.closeBand ?? CLOSE_BAND;
-				const rc = onBallClass(
-					Math.hypot(
-						gen[(t * 10 + ob) * 2]! - RIM_X,
-						gen[(t * 10 + ob) * 2 + 1]! - RIM_Y,
-					),
+				const obX = gen[(t * 10 + ob) * 2]!;
+				const obY = gen[(t * 10 + ob) * 2 + 1]!;
+				const rc = onBallClass(Math.hypot(obX - RIM_X, obY - RIM_Y));
+				// (And for the tables that tell it: the corner.)
+				const spotC = onBallSpot(
+					Math.hypot(obX - RIM_X, obY - RIM_Y),
+					cornerThree(obX, obY, RIM_X, RIM_Y),
 				);
-				const had = holder < 0 ? 0 : t - caughtAt < ON_BALL_HAD ? 1 : 2;
-				cA = d0 + onBallBy(rc, had, d0, vc, u - band);
-				cB = d0 + onBallBy(rc, had, d0, vc, u + band);
+				const had = t - caughtAt < ON_BALL_HAD ? 0 : 1;
+				if (holder < 0 && flight && (cfg.onBallAir ?? 1) > 0) {
+					// (In the air to him: by when it lands, not his pace.)
+					cA = d0 + onBallAir(spotC, flight.c - t, d0, u - band);
+					cB = d0 + onBallAir(spotC, flight.c - t, d0, u + band);
+				} else {
+					cA = d0 + onBallBy(rc, had, d0, vc, u - band);
+					cB = d0 + onBallBy(rc, had, d0, vc, u + band);
+				}
 				// (And at his own place among NBA men on the ball, as he has
 				// been: kept out to it from nearer, or in to it from farther,
 				// no quicker than they backed off or closed.)
@@ -5561,8 +5588,20 @@ export const playLearned = (
 						ON_BALL_KEEP * placeU[i]! +
 						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * placeRng.normal();
 					const v = normalCdf(placeU[i]!);
-					const pA = onBallAt(rc, t - caughtAt, Math.max(0, v - pb));
-					const pB = onBallAt(rc, t - caughtAt, Math.min(1, v + pb));
+					// (Nobody nearer the man with it: he is the one on him.)
+					let on = (cfg.onBallOn ?? 1) > 0;
+					for (let k = 0; on && k < 10; k++) {
+						on =
+							off[k]! ||
+							k === i ||
+							Math.hypot(
+								gen[(t * 10 + k) * 2]! - obX,
+								gen[(t * 10 + k) * 2 + 1]! - obY,
+							) >= d0;
+					}
+					const held = t - caughtAt;
+					const pA = onBallAt(spotC, held, Math.max(0, v - pb), on);
+					const pB = onBallAt(spotC, held, Math.min(1, v + pb), on);
 					if (cB < pA) {
 						cA = cB = Math.max(
 							cB,

@@ -15,7 +15,7 @@ export const arenaNone = (): ArenaPaint => {
 		noArena = {
 			crowd: () => ({ stands: px, standsUp: px, standsWave: px }),
 			boards: { wall: screens, ribbon: screens },
-			rafters: px,
+			rafters: () => px,
 			tableTop: px,
 			tableFront: px,
 			bench: [px, px],

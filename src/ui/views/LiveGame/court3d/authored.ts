@@ -21,6 +21,10 @@ export type Authored = {
 	show: Warmup;
 	// How long it runs (ms).
 	ms: number;
+	// Its timeline's own time at t, where that is not t itself (a shot cut to
+	// from another moment of the warm-ups - see leadInTakes.ts): the sounds
+	// in it heard as they are seen.
+	clock?: (t: number) => number;
 	// Everyone in it at t.
 	moment: (t: number, bodyFor: (pid: number) => Body) => Moment;
 	// Where the camera looks at t, and from where - `close`: in close on a

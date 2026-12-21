@@ -4361,13 +4361,13 @@ export const RICH = {
 // knees are a shade darker than the rest of him, and his neck in the shadow
 // of his jaw.
 export const CLOTH = {
-	jersey: 0.15,
+	jersey: 0.11,
 	// (So many folds round him, and how they wander down him.)
 	drape: [6, 2.2, 2.3],
 	// (Gathered into his waistband: so many round him, up so much of his
 	// torso from it.)
 	gather: [14, 9, 0.22],
-	shorts: 0.14,
+	shorts: 0.1,
 	legs: [5, 3, 2.1],
 	seat: [7, 5],
 	joint: 0.09,

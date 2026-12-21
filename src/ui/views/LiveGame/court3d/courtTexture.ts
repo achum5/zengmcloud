@@ -242,6 +242,12 @@ export const courtTexture = async (
 	for (const g of bands) {
 		g.remove();
 	}
+	// (Nor the light painted on the page's court - its bright middle, its dark
+	// edges: the 3D floor is lit by the building's own, as bright at its
+	// sidelines as at its middle, as a real one is on TV.)
+	for (const lit of clone.querySelectorAll("[data-lit]")) {
+		lit.remove();
+	}
 	for (const img of clone.querySelectorAll("image")) {
 		img.remove();
 	}

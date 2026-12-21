@@ -89,6 +89,10 @@ export type Shot = {
 	// looks across the floor where this says, not where the whole floor
 	// would have it.
 	loose?: true;
+	// Where the point it looks at sits down the picture (a share of its
+	// height) - its own framing (see Framing): what it is on kept clear of a
+	// graphic along the foot of it.
+	sit?: number;
 };
 
 // Where the point it looks at sits down the picture (a share of its
@@ -133,7 +137,8 @@ export const cameraAt = (
 		f,
 		cx: viewW / 2,
 		cy:
-			viewH * (viewW / viewH < 1.5 ? framing.narrow : framing.wide) +
+			viewH *
+				(shot.sit ?? (viewW / viewH < 1.5 ? framing.narrow : framing.wide)) +
 			(upright ? (lift * f) / depth : 0),
 		viewW,
 		viewH,
