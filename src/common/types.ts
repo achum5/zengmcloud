@@ -4734,6 +4734,8 @@ export type ScoreBugStyle = {
 	// The timeouts it shows a team with, if not TV's seven (college's four):
 	// that many, less those the game has used.
 	timeouts?: number;
+	// (None: a broadcast whose own bug isn't drawn - its lead-in known, say,
+	// and not its bug: the game's own bug in its place, see bugDrawn.)
 	pieces: ScoreBugPiece[];
 	// Set when a game carries a team's own bug (never in a looks file): the
 	// team whose broadcast it is, whose lead "homeLead" shows.
@@ -5016,8 +5018,12 @@ export type LeadInBarPiece = {
 	// {group}"; {title} the game's own line; {arena}
 	// {city} {state} where it's played ({stateName}: the state or province
 	// written out, "Ontario" for ON); a starter's {first} {last} {number}
-	// {class} {height}. Anything after a "|" is written in `subFont` (and
-	// `subColor`), at `sub` size if given.
+	// {class} {height}. A team's word with its side named, {away.name}
+	// {home.rec} and so on, is that side's whoever the piece is for ("{away.region}
+	// {away.name} |vs| {home.region} {home.name}" on one line). Anything
+	// after a "|" is written in `subFont` (and `subColor`), at `sub` size if
+	// given - till the next "|", if there is one, after which the words are
+	// the piece's own again.
 	text?: string;
 	color?: string;
 	background?: string;

@@ -8,6 +8,7 @@ import type { PlayerFace } from "../../../util/playerFaces.ts";
 import type { ReplayLooks, ScoreBugStyle } from "../../../../common/types.ts";
 import { helpers } from "../../../util/helpers.ts";
 import { STARTING_NUM_TIMEOUTS } from "../../../../common/constants.ts";
+import { bugDrawn } from "../../../../common/scoreBug.ts";
 import { FaceLoader } from "./FaceLoader.tsx";
 import { ScoreBug, type BugRefs } from "./ScoreBug.tsx";
 import { CustomScoreBug, type CustomBugTeam } from "./CustomScoreBug.tsx";
@@ -202,7 +203,7 @@ export const GameBug = ({
 	};
 	return (
 		<div ref={bugRef} style={{ display: "contents" }}>
-			{own ? (
+			{bugDrawn(own) ? (
 				<CustomScoreBug
 					style={own}
 					{...bug}

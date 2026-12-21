@@ -5,6 +5,7 @@ import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
 import type { ScoreBugStyle, View } from "../../common/types.ts";
 import {
+	bugDrawn,
 	FOOTBALL_SCORE_BUG_PRESETS,
 	SCORE_BUG_PRESETS,
 } from "../../common/scoreBug.ts";
@@ -207,7 +208,7 @@ const ScoreBugPage = ({
 						"linear-gradient(#0b0c10 0 38%, #3a2a1e 38% 46%, #c9a165 46%)",
 				}}
 			>
-				{shown ? (
+				{bugDrawn(shown) ? (
 					<CustomScoreBug
 						style={shown}
 						{...sides}

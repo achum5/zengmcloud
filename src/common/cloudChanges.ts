@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1600,
+		date: "2026-12-21",
+		text: "With Team Info, Hawks games on the Hawks' own broadcast (Atlanta News First) now have its pregame graphics: the matchup bar with each team's logo, name and record and the arena under it, then the Starting Lineup board with both starting fives side by side, row by row from the guards to the center.",
+	},
+	{
 		n: 1599,
 		date: "2026-12-21",
 		text: "Coarse Ratings: an undrafted free agent's exact draft-class ratings now show on every page (Free Agents, rosters, contract talks, lists), not just on his player page and hover card. And in a list sorted by a rating, anyone shown exact (him, a player once on your team, a retired player) sits in alphabetical order among the players showing his tens digit, so the order gives nothing away.",

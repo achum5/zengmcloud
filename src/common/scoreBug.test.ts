@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import {
 	dayText,
 	FOOTBALL_SCORE_BUG_PRESETS,
+	bugDrawn,
 	localBroadcasts,
 	mapScoreBugURLs,
 	NOT_TEAM_LOOKS,
@@ -321,6 +322,19 @@ test("mapScoreBugURLs rewrites every picture and font, dropping what's gone", as
 	assert.strictEqual(bug.image, "pic:1");
 });
 
+test("parseScoreBug: a broadcast's lead-in alone, no bug of its own", () => {
+	const leadIn = { matchup: { width: 10, height: 2, pieces: [] } };
+	const raw = { leadIn };
+	assert.deepStrictEqual(parseScoreBug(raw), {
+		width: 1,
+		height: 1,
+		pieces: [],
+		leadIn,
+	});
+	assert.deepStrictEqual(raw, { leadIn });
+	assert.isString(parseScoreBug({ pieces: [] }));
+});
+
 describe("scoreBugForGame", () => {
 	const league = { ...ok, width: 1 };
 	const homeBug = { ...ok, width: 2 };
@@ -364,6 +378,23 @@ describe("scoreBugForGame", () => {
 		assert.strictEqual(
 			scoreBugForGame(null, [{ tid: 1 }, { tid: 2 }], 1),
 			null,
+		);
+	});
+
+	test("a broadcast whose bug isn't drawn: the game's own, with its lead-in", () => {
+		const leadIn = { matchup: { width: 10, height: 2, pieces: [] } };
+		const leadInOnly = { ...ok, pieces: [], leadIn };
+		const teams = [{ tid: 1, scoreBug: leadInOnly }, { tid: 2 }];
+		const withLeague = scoreBugForGame(league, teams, 9)!;
+		assert.deepStrictEqual(withLeague, { ...league, leadIn, ownTid: 1 });
+		assert.isTrue(bugDrawn(withLeague));
+		const alone = scoreBugForGame(null, teams, 9)!;
+		assert.deepStrictEqual(alone, { ...leadInOnly, ownTid: 1 });
+		assert.isFalse(bugDrawn(alone));
+		const local = localBroadcasts(null, teams, 9)!;
+		assert.deepStrictEqual(
+			local.bugs.map((b) => b.scoreBug?.leadIn),
+			[leadIn, undefined],
 		);
 	});
 });

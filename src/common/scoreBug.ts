@@ -95,7 +95,7 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
 		return "Expected a JSON object.";
 	}
-	const r = raw as Record<string, unknown>;
+	const r = { ...(raw as Record<string, unknown>) };
 	if ("teamLooks" in r) {
 		return NOT_TEAM_LOOKS;
 	}
@@ -122,6 +122,19 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 		) {
 			return `Unknown field "${key}".`;
 		}
+	}
+	// (A broadcast's lead-in alone, its bug not drawn - no pieces, so no
+	// size: see bugDrawn.)
+	const bare =
+		r.width === undefined &&
+		r.height === undefined &&
+		(r.pieces === undefined ||
+			(Array.isArray(r.pieces) && r.pieces.length === 0)) &&
+		r.leadIn !== undefined;
+	if (bare) {
+		r.width = 1;
+		r.height = 1;
+		r.pieces = [];
 	}
 	if (
 		!isNumber(r.width) ||
@@ -799,15 +812,31 @@ export const scoreBugForGame = (
 ): ScoreBugStyle | null => {
 	const mine = teams.find((t) => t.tid === userTid && t.scoreBug);
 	const own = mine ?? (teams[0]?.scoreBug ? teams[0] : undefined);
-	return own ? ownBug(own) : (league ?? null);
+	return own ? ownBug(own, league) : (league ?? null);
 };
 
+// Whether a bug is drawn as its own: one with no pieces of its own is a
+// broadcast whose bug isn't drawn (its lead-in known, its bug not yet) -
+// the game's own bug in its place.
+export const bugDrawn = (
+	bug: ScoreBugStyle | null | undefined,
+): bug is ScoreBugStyle => !!bug && bug.pieces.length > 0;
+
 // A team's own bug on its own broadcast: the lead it shows is that team's
-// (see ScoreBugStyle.ownTid).
-const ownBug = (t: { tid: number; scoreBug?: ScoreBugStyle }) => ({
-	...t.scoreBug!,
-	ownTid: t.tid,
-});
+// (see ScoreBugStyle.ownTid). A broadcast whose bug isn't drawn: the
+// league's in its place (or the default's, see bugDrawn), its own lead-in
+// still its own.
+const ownBug = (
+	t: { tid: number; scoreBug?: ScoreBugStyle },
+	league: ScoreBugStyle | null | undefined,
+) => {
+	const bug = t.scoreBug!;
+	const drawn =
+		bug.pieces.length > 0 || !league
+			? bug
+			: { ...league, leadIn: bug.leadIn ?? league.leadIn };
+	return { ...drawn, ownTid: t.tid };
+};
 
 // A GAME ON ITS TEAMS' OWN BROADCASTS, either one to watch it on: each
 // team's bug (its own, or the league's - null for the default), home first,
@@ -835,7 +864,7 @@ export const localBroadcasts = (
 	}
 	const bugs = teams.map((t) => ({
 		tid: t.tid,
-		scoreBug: t.scoreBug ? ownBug(t) : (league ?? null),
+		scoreBug: t.scoreBug ? ownBug(t, league) : (league ?? null),
 	}));
 	const mine = teams.find((t) => t.tid === userTid && t.scoreBug);
 	return { tid: (mine ?? teams[0]!).tid, bugs };

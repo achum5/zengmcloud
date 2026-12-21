@@ -4,6 +4,7 @@ import {
 	useLogoOnColor,
 } from "../../../util/logoOnColor.ts";
 import {
+	Fragment,
 	useEffect,
 	useLayoutEffect,
 	useRef,
@@ -109,17 +110,33 @@ const splitName = (name: string): [string, string] => {
 };
 
 // What a piece's words say (see LeadInBarPiece's `text`), its {poll} left in.
+// (A team's word with its side named - "{away.name} vs {home.name}" - is
+// that side's, whoever the piece is for.)
+const SIDE_WORD = /{(away|home)\.(\w+)}/g;
 const fill = (
 	text: string,
 	t: LeadInTeam | undefined,
-	ctx: { title?: string; site?: LeadInSite; man?: LeadInStarter },
-) => {
+	ctx: {
+		title?: string;
+		site?: LeadInSite;
+		man?: LeadInStarter;
+		teams?: readonly [LeadInTeam | undefined, LeadInTeam | undefined];
+	},
+): string => {
 	const man = ctx.man;
 	const [first, last] = man ? splitName(man.name) : ["", ""];
 	const cls = man?.cls ? (CLASS_WORDS[man.cls] ?? man.cls) : (man?.pos ?? "");
 	// (The files' "{rec} ({conf})" from before {crec}, in leagues that took
 	// them then: the conference record in the parentheses, not its name.)
 	const out = text
+		.replace(SIDE_WORD, (_, side: "away" | "home", word: string) =>
+			word.startsWith("poll")
+				? ""
+				: fill(`{${word}}`, ctx.teams?.[side === "home" ? 1 : 0], {
+						title: ctx.title,
+						site: ctx.site,
+					}),
+		)
 		.replaceAll("{rec} ({conf})", "{rec} ({crec})")
 		.replaceAll("{region}", t?.region || t?.name || t?.abbrev || "")
 		.replaceAll("{name}", t?.name ?? "")
@@ -426,11 +443,12 @@ export const LeadInBar = ({
 	const words = (p: LeadInBarPiece): ReactNode => {
 		const t = teamOf(p);
 		const man = manOf(p);
-		const ctx = { title, site, man };
-		const [head, tail] = tidy(fill(p.text ?? "", t, ctx)).split("|", 2) as [
-			string,
-			string | undefined,
-		];
+		const ctx = { title, site, man, teams };
+		// (Each part between "|"s: the words' own, then `sub`'s, then their
+		// own again... - "THUNDER |vs| HAWKS".)
+		const [head, ...subs] = tidy(fill(p.text ?? "", t, ctx))
+			.split("|")
+			.map((s) => s.trim());
 		// ({poll}: a Top 25 rank, at `sub` size, `subGap` after it - gone
 		// with none. {pollRoom}: the room it takes, kept clear - a record
 		// lined up under the name, not the rank.)
@@ -471,29 +489,35 @@ export const LeadInBar = ({
 				</>
 			);
 		};
-		const main = part(head);
-		const rest = tail === undefined ? undefined : part(tail);
-		if (rest === undefined || rest === "") {
+		const main = part(head!);
+		const rests = subs.map(part);
+		if (rests.every((rest) => rest === "")) {
 			return main;
 		}
-		return (
-			<>
-				{main}
-				{main !== "" ? " " : ""}
-				<span
-					style={{
-						fontFamily: family(p.subFont),
-						color: color(p.subColor),
-						fontSize:
-							p.sub === undefined || /{poll/.test(p.text ?? "")
-								? undefined
-								: `${p.sub / (p.size ?? 16)}em`,
-					}}
-				>
-					{rest}
-				</span>
-			</>
-		);
+		const subStyle: CSSProperties = {
+			fontFamily: family(p.subFont),
+			color: color(p.subColor),
+			fontSize:
+				p.sub === undefined || /{poll/.test(p.text ?? "")
+					? undefined
+					: `${p.sub / (p.size ?? 16)}em`,
+		};
+		// (Words on either side of each part keep their space.)
+		const out: ReactNode[] = [main];
+		let said = main !== "";
+		for (const [i, rest] of rests.entries()) {
+			if (rest === "") {
+				continue;
+			}
+			out.push(
+				<Fragment key={i}>
+					{said ? " " : ""}
+					{i % 2 === 0 ? <span style={subStyle}>{rest}</span> : rest}
+				</Fragment>,
+			);
+			said = true;
+		}
+		return <>{out}</>;
 	};
 
 	const piece = (own: LeadInBarPiece, i: number) => {
