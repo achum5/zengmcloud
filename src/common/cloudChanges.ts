@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1658,
+		n: 1659,
 		date: "2026-12-21",
 		text: "Highlights and the Nightly Recap video show players with real 3D faces on computers instead of flat drawn ones. On phones, a recap's first play no longer sits behind its card for up to 15 seconds.",
+	},
+	{
+		n: 1658,
+		date: "2026-12-21",
+		text: "Watching several 3D games in a row no longer fills up a phone's memory: each game's sounds are let go when you leave it, instead of staying until the page is reloaded.",
 	},
 	{
 		n: 1657,
