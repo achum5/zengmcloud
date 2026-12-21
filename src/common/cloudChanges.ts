@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1585,
+		date: "2026-12-21",
+		text: 'Pressing Sim while a sim is already running, or when a sync problem stops a sim, now shows the message saying why instead of a "Saved event must include pids or tids" error.',
+	},
+	{
 		n: 1584,
 		date: "2026-12-21",
 		text: "College: sim days with college games are fast again. For the last few days the helper that plays college games alongside the pro day was failing to start, so every college night waited about 10 seconds for it before playing its games anyway. It works again, and if it ever breaks again, college nights won't keep waiting for it.",

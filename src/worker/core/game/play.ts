@@ -335,6 +335,7 @@ const playDays = async (
 					type: "error",
 					text: `Cloud sync did not finish uploading this sim. The sim is still queued locally and will be retried after your connection works again.`,
 					persistent: true,
+					saveToDb: false,
 				},
 				conditions,
 			);
@@ -1309,6 +1310,7 @@ const playDays = async (
 							? `Another device already simmed this day, so this sim was skipped. Catching up to the cloud now.`
 							: `Someone else got to this game first, so it wasn't simmed here. Catching up to the cloud now — the result will appear in a moment.`,
 					persistent: true,
+					saveToDb: false,
 				},
 				conditions,
 			);
@@ -1758,6 +1760,7 @@ const play = async (
 					? "Can't sim: a phase change is still finishing (or a previous one didn't finish cleanly). If this persists, reload the page."
 					: "Can't sim: a sim is already running (or a previous one didn't finish cleanly). If this persists, reload the page.",
 				persistent: true,
+				saveToDb: false,
 			},
 			conditions,
 		);
