@@ -1,5 +1,13 @@
 import { assert, describe, test } from "vitest";
-import { CORE_MS, graphicAt, OPEN_HOLD, segAt } from "./leadIn.ts";
+import {
+	CORE_MS,
+	graphicAt,
+	OPEN_HOLD,
+	OPEN_MS,
+	SEEN_FROM,
+	segAt,
+	waitGraphicAt,
+} from "./leadIn.ts";
 import { warmupMoment } from "./pregame.ts";
 import {
 	leadInTime,
@@ -99,5 +107,64 @@ describe("the broadcast's lead-in", () => {
 				assert.strictEqual(plan.leadIn?.closeOn[side], keys[side]);
 			}
 		}
+	});
+});
+
+describe("the lead-in while a phone builds the game", () => {
+	const all = () => true;
+	test("the open, then each graphic in turn, round and round", () => {
+		assert.strictEqual(waitGraphicAt(0, all), "open");
+		const order: string[] = [];
+		for (let t = OPEN_MS; t < OPEN_MS + 2 * 34_000; t += 50) {
+			const g = waitGraphicAt(t, all);
+			if (g !== undefined && order.at(-1) !== g) {
+				order.push(g);
+			}
+		}
+		assert.deepEqual(order, [
+			"matchup",
+			"key0",
+			"key1",
+			"starters0",
+			"starters1",
+			"matchup",
+			"key0",
+			"key1",
+			"starters0",
+			"starters1",
+		]);
+	});
+
+	test("a side with no key man going in: his turn left out, no gap for it", () => {
+		const seen = new Set<string | undefined>();
+		for (let t = OPEN_MS; t < OPEN_MS + 60_000; t += 50) {
+			seen.add(waitGraphicAt(t, (g) => g !== "key1"));
+		}
+		assert.isFalse(seen.has("key1"));
+		assert.isTrue(seen.has("key0"));
+	});
+
+	test("seen while it was built: the 3D's own from the look over the building, the matchup bar on it, then the game", () => {
+		const { players } = fakeGame("lead-seen", 30);
+		const starters = ([0, 1] as const).map((side) =>
+			players
+				.filter((p) => p.team === side)
+				.slice(0, 5)
+				.map((p) => p.pid),
+		) as [number[], number[]];
+		const plan = planShow(players, gidOf("lead-seen"), {
+			starters,
+			seen: true,
+		});
+		// Held at the look over the building while the picture is black.
+		assert.strictEqual(leadInTime(plan, 3000, false), SEEN_FROM);
+		assert.strictEqual(segAt(SEEN_FROM).kind, "wide");
+		assert.strictEqual(graphicAt(leadInTime(plan, 5000, true)), "matchup");
+		// No open, no starters again; over after the one look, the game in.
+		for (let t = 3000; t < showEndsAt(0, plan); t += 100) {
+			const g = graphicAt(leadInTime(plan, t, true));
+			assert.isTrue(g === undefined || g === "matchup", `${t}: ${g}`);
+		}
+		assert.isBelow(showEndsAt(0, plan) - 3000, 6000);
 	});
 });

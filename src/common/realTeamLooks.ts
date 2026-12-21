@@ -73,6 +73,14 @@ const bugURLProblem = (bug: ScoreBugStyle) => {
 			p.image === undefined ? [] : [{ url: p.image, font: false }],
 		),
 		...(bug.fonts ?? []).map((f) => ({ url: f.src, font: true })),
+		// (Its lead-in's too - see LeadInBars.)
+		...Object.values(bug.leadIn ?? {}).flatMap((bar) => [
+			...(bar.image === undefined ? [] : [{ url: bar.image, font: false }]),
+			...bar.pieces.flatMap((p) =>
+				p.image === undefined ? [] : [{ url: p.image, font: false }],
+			),
+			...(bar.fonts ?? []).map((f) => ({ url: f.src, font: true })),
+		]),
 	];
 	for (const { url, font } of urls) {
 		if (!isPicture(url, font ? FONT : IMAGE)) {

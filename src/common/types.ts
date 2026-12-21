@@ -4212,6 +4212,11 @@ export type Team = {
 	// place of the league's. Optional.
 	scoreBug?: ScoreBugStyle;
 
+	// Its home building as broadcasts name it, and the town they put it in
+	// ("TD Garden", "Boston", "MA"), from Team Info: a broadcast's lead-in
+	// writes it (court3d/LeadIn.tsx). Optional.
+	venue?: { name: string; city?: string; state?: string };
+
 	// The style of the banners in its arena's rafters, from Team Info (see
 	// common/realBanners.ts): the game's own banners if not.
 	banners?: BannerSet;
@@ -4736,6 +4741,9 @@ export type ScoreBugStyle = {
 	// Set when a game carries a team's own bug (never in a looks file): the
 	// team whose broadcast it is, whose lead "homeLead" shows.
 	ownTid?: number;
+	// Its broadcast's own lead-in graphics (see LeadInBars): a team's own
+	// broadcast's, with its bug - picked with it, watched on it.
+	leadIn?: LeadInBars;
 };
 // A NATIONAL NETWORK: the biggest game on each of its nights carries its
 // score bug, over any team's - and in the playoffs, every game of the
@@ -4767,7 +4775,7 @@ export type NationalBroadcast = {
 	logo?: string;
 	logoDark?: string;
 	scoreBug: ScoreBugStyle;
-	// Its lead-in's own bars (a college network's, for now).
+	// Its lead-in's own bars (or its bug's - see ScoreBugStyle's).
 	leadIn?: LeadInBars;
 };
 // THE NBA CALENDAR'S SPECIAL NIGHTS for national TV: opening night, Christmas,
@@ -5467,6 +5475,15 @@ export const individualRealTeamInfoSchema = z.object({
 	court: realCourtSchema.exactOptional(),
 	scoreBug: realScoreBugSchema.exactOptional(),
 	banners: realBannersSchema.exactOptional(),
+	// Its home building as broadcasts name it, and its town (see
+	// Team.venue).
+	venue: z
+		.object({
+			name: z.string(),
+			city: z.string().exactOptional(),
+			state: z.string().exactOptional(),
+		})
+		.exactOptional(),
 });
 export type IndividualRealTeamInfo = z.infer<
 	typeof individualRealTeamInfoSchema

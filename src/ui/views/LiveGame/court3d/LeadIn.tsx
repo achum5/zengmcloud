@@ -236,10 +236,12 @@ const Open = ({
 	info,
 	leaving,
 	tRef,
+	flat,
 }: {
 	info: LeadInInfo;
 	leaving: boolean;
 	tRef: RefObject<number>;
+	flat: boolean;
 }) => {
 	const ref = useRef<HTMLDivElement | null>(null);
 	useEffect(() => {
@@ -269,7 +271,7 @@ const Open = ({
 	};
 	return (
 		<div ref={ref} style={{ position: "absolute", inset: 0 }}>
-			<LeadInOpen info={open} tRef={tRef} />
+			<LeadInOpen info={open} tRef={tRef} flat={flat} />
 		</div>
 	);
 };
@@ -391,6 +393,13 @@ const Bar = ({
 	);
 };
 
+// Where it's played, as the broadcasts write it under the teams: "TD
+// Garden - Boston, MA".
+const siteLine = (site: LeadInSite | undefined) =>
+	[site?.arena, [site?.city, site?.state].filter(Boolean).join(", ")]
+		.filter(Boolean)
+		.join(" - ");
+
 const Matchup = ({ info, state }: { info: LeadInInfo; state: BarState }) => (
 	<Bar state={state} width="min(94cqw, 46em)">
 		{info.title ? (
@@ -436,6 +445,24 @@ const Matchup = ({ info, state }: { info: LeadInInfo; state: BarState }) => (
 			</div>
 			<Side t={info.teams[1]} right />
 		</div>
+		{siteLine(info.site) ? (
+			<div
+				style={{
+					background: NAVY,
+					textAlign: "center",
+					fontFamily: bold,
+					fontSize: "1.05em",
+					letterSpacing: "0.06em",
+					textTransform: "uppercase",
+					padding: "0.3em 1em 0.25em",
+					whiteSpace: "nowrap",
+					overflow: "hidden",
+					textOverflow: "ellipsis",
+				}}
+			>
+				{siteLine(info.site)}
+			</div>
+		) : null}
 	</Bar>
 );
 
@@ -740,13 +767,27 @@ type Up = { now?: LeadInGraphic; was?: LeadInGraphic };
 export const LeadIn = ({
 	info,
 	tickRef,
+	at = graphicAt,
+	opens = true,
+	flat = false,
 }: {
 	info: LeadInInfo;
 	// Told the show's time each frame (see pregameShow's onTick).
 	tickRef: RefObject<((t: number) => void) | undefined>;
+	// What is up at its time t: over the 3D court's shots (leadIn.ts
+	// graphicAt), or with no picture under it (waitGraphicAt).
+	at?: (t: number) => LeadInGraphic | undefined;
+	// Begun from its open - or not, its graphics seen already (see
+	// pregameShow.ts SEEN_FROM).
+	opens?: boolean;
+	// Its open drawn on the page alone, nothing on a graphics card (see
+	// LeadInOpen.tsx).
+	flat?: boolean;
 }) => {
 	askFonts();
-	const [up, setUp] = useState<Up>({ now: "open" });
+	const [up, setUp] = useState<Up>(() => (opens ? { now: "open" } : {}));
+	const atRef = useRef(at);
+	atRef.current = at;
 	const upRef = useRef(up);
 	upRef.current = up;
 	// (The lead-in's time, for the open's own frames.)
@@ -754,7 +795,7 @@ export const LeadIn = ({
 	useEffect(() => {
 		tickRef.current = (t: number) => {
 			tRef.current = t;
-			const now = graphicAt(t);
+			const now = atRef.current(t);
 			const cur = upRef.current;
 			if (now !== cur.now) {
 				const next = { now, was: cur.now };
@@ -808,7 +849,7 @@ export const LeadIn = ({
 			}}
 		>
 			{up.now === "open" || up.was === "open" ? (
-				<Open info={info} leaving={up.now !== "open"} tRef={tRef} />
+				<Open info={info} leaving={up.now !== "open"} tRef={tRef} flat={flat} />
 			) : null}
 			{/* (A network's bar there from the first, out of sight: its fonts
 			    in and its words fitted before it goes up.) */}

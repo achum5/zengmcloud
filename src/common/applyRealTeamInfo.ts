@@ -15,6 +15,7 @@ const POTENTIAL_OVERRIDES = [
 	"jersey",
 	"imgURL",
 	"imgURLSmall",
+	"venue",
 ] as const;
 
 type MyTeam = Partial<
@@ -25,7 +26,12 @@ const applyToObject = (t: MyTeam, realInfo: IndividualRealTeamInfo) => {
 	let updated = false;
 	let updatedImgURL = false;
 	for (const key of POTENTIAL_OVERRIDES) {
-		if (realInfo[key] && realInfo[key] !== t[key]) {
+		if (
+			realInfo[key] &&
+			(key === "venue"
+				? JSON.stringify(realInfo[key]) !== JSON.stringify(t[key])
+				: realInfo[key] !== t[key])
+		) {
 			(t as any)[key] = realInfo[key];
 			updated = true;
 

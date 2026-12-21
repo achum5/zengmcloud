@@ -501,3 +501,26 @@ describe("recordText", () => {
 		assert.strictEqual(recordText("{rec}, {crec}", { record: "5-0" }), "5-0");
 	});
 });
+
+test("a broadcast's bug carries its lead-in, its pictures kept with the bug's", async () => {
+	const leadIn = {
+		matchup: {
+			width: 100,
+			height: 20,
+			image: "pic:7",
+			pieces: [{ show: "logo", x: 0, y: 0, w: 10, h: 10, side: "away" }],
+		},
+	};
+	const bug = { ...ok, leadIn };
+	assert.deepStrictEqual(parseScoreBug(bug), bug as unknown);
+	assert.match(
+		parseScoreBug({ ...ok, leadIn: { opener: leadIn.matchup } }) as string,
+		/unknown bar "opener"/,
+	);
+	const parsed = parseScoreBug(bug) as ScoreBugStyle;
+	assert.deepStrictEqual(scoreBugPictureIds(parsed), ["7"]);
+	const mapped = await mapScoreBugURLs(parsed, async (u) =>
+		u === "pic:7" ? "blob:seven" : u,
+	);
+	assert.strictEqual(mapped.leadIn?.matchup?.image, "blob:seven");
+});

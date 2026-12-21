@@ -1,6 +1,5 @@
 import type { ScoreBugStyle } from "../../../../common/types.ts";
 import { isSchoolTid } from "../../../../common/college.ts";
-import { schoolConfWL } from "../../../../common/collegeTypes.ts";
 import {
 	useCallback,
 	useEffect,
@@ -10,7 +9,6 @@ import {
 	useState,
 	type ReactNode,
 } from "react";
-import { helpers } from "../../../util/helpers.ts";
 import { useLocal } from "../../../util/local.ts";
 import type { ReplayLooks } from "../../../../common/types.ts";
 import { weekdayName } from "../../../../common/calendarDates.ts";
@@ -77,7 +75,6 @@ import {
 import { courtUp } from "./aheadAsk.ts";
 import { buildFirstHere, watchPageGone } from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
-import { PictureSpace } from "../../../components/pictureControls.tsx";
 import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
@@ -112,14 +109,9 @@ import { seriesLine } from "../gamecast/seriesLine.ts";
 import { bugShown, type BugShown, useBugRefs, writeBug } from "./bugWriter.ts";
 import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { type Authored } from "./authored.ts";
-import {
-	LeadIn,
-	type LeadInInfo,
-	type LeadInKey,
-	type LeadInStarter,
-	type LeadInTeam,
-} from "./LeadIn.tsx";
-import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
+import { LeadIn, type LeadInInfo } from "./LeadIn.tsx";
+import { BuildShow } from "./BuildShow.tsx";
+import { leadersOf, leadInInfoOf } from "./leadInInfo.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
@@ -602,9 +594,13 @@ const CourtHere = ({
 	onShowable,
 	flush = false,
 	onThreadBroke,
+	leadInSeen = false,
 }: Props & {
 	// (The court on a thread of its own gone wrong: made again, here.)
 	onThreadBroke?: () => void;
+	// Its broadcast's lead-in up already, while it was built (see
+	// BuildShow.tsx).
+	leadInSeen?: boolean;
 }) => {
 	const onThreadBrokeRef = useRef(onThreadBroke);
 	onThreadBrokeRef.current = onThreadBroke;
@@ -838,13 +834,11 @@ const CourtHere = ({
 	const [headshots, setHeadshots] = useState<Record<number, string>>({});
 	const shots = useRef<{ n: number; urls: string[] }>({ n: 0, urls: [] });
 	// Each team's leading scorer going in, road first (see leadersOf).
-	const leaders = useMemo(() => {
-		const ls: GameLeader[] | undefined = boxScore?.gamecast?.leaders;
-		const bt = boxScore?.teams;
-		const road = ls?.find((l) => l.tid === bt?.[1]?.tid);
-		const homeL = ls?.find((l) => l.tid === bt?.[0]?.tid);
-		return road && homeL ? ([road, homeL] as const) : undefined;
-	}, [boxScore?.gamecast, boxScore?.teams]);
+	const leaders = useMemo(
+		() => leadersOf(boxScore),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[boxScore?.gamecast, boxScore?.teams],
+	);
 	// The game still being staged, with nothing in its place (not stuck -
 	// see Overlays), and staged far enough to show: as the court says.
 	const [staging, setStaging] = useState(() => !!events && events.length > 0);
@@ -1356,6 +1350,7 @@ const CourtHere = ({
 		neutralSite,
 		starters: [startersOf(away), startersOf(home)],
 		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
+		seen: leadInSeen,
 		build: buildHere(),
 	};
 	const gameSaid = useRef<GameOf | undefined>(undefined);
@@ -1531,137 +1526,28 @@ const CourtHere = ({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [intro.pid, intro.team, roster, facesVersion]);
 	// The lead-in's graphics (see LeadIn.tsx).
-	const leadInInfo = useMemo((): LeadInInfo | undefined => {
-		const closeOn = show.leadIn;
-		if (!closeOn) {
-			return undefined;
-		}
-		const bt = boxScore?.teams;
-		const info = boxScore?.gamecast;
-		const confs: (string | undefined)[] = boxScore?.leadIn?.confs ?? [];
-		const classes: Record<number, string> = boxScore?.leadIn?.classes ?? {};
-		// (A pro team's place: "3rd West".)
-		const placeOf = (tid: number | undefined) => {
-			const st = college ? undefined : standingOf(info, tid);
-			return st ? `${helpers.ordinal(st.rank)} ${st.conf}` : undefined;
-		};
-		const teamOf = (t: any, b: any, conf: string | undefined): LeadInTeam => {
-			const bug = bugTeamOf(t, 0, b);
-			return {
-				abbrev: bug?.abbrev,
-				region: bug?.region,
-				name: bug?.name,
-				colors: bug?.colors,
-				imgURL: bug?.imgURL,
-				imgURLSmall: bug?.imgURLSmall,
-				record: bug?.record,
-				// (Its Top 25 rank - a tournament game: its seed.)
-				...(typeof b?.seed === "number"
-					? { rank: b.seed }
-					: typeof b?.rank === "number"
-						? { rank: b.rank }
-						: {}),
-				...(conf ? { conf } : {}),
-				// ("14-2 (5-0)": a school's conference record going in, a pro
-				// team's place.)
-				...(college
-					? b && schoolConfWL(b)
-						? { confRecord: schoolConfWL(b) }
-						: {}
-					: placeOf(b?.tid)
-						? { place: placeOf(b?.tid) }
-						: {}),
-			};
-		};
-		const menOf = (t: any): LeadInStarter[] =>
-			startersOf(t).map((pid) => {
-				const p = roster.find((r) => r.pid === pid);
-				const f = faces.current.get(pid) ?? undefined;
-				return {
-					pid,
-					name: p?.name ?? "",
-					jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
-					cls: classes[pid],
-					...(p?.pos ? { pos: p.pos } : {}),
-					...(headshots[pid] ? { head: headshots[pid] } : {}),
-					hgt: f?.hgt,
-					face: f?.face,
-					imgURL: f?.imgURL,
-					colors: f?.colors,
-					jersey: f?.jersey,
-					...(f?.tid !== undefined ? { tid: f.tid } : {}),
-				};
-			});
-		// Over the bar: a college game's own line (its conference, event or
-		// round - see the college score bug's), else its conference, or none;
-		// a pro playoff game's series.
-		const real =
-			bt?.[0] &&
-			bt?.[1] &&
-			bt[0].tid >= 0 &&
-			bt[1].tid >= 0 &&
-			!boxScore?.exhibition;
-		const title: string = college
-			? boxScore?.bugLine ||
-				(confs[0] && confs[0] === confs[1]
-					? `${confs[0]} play`
-					: "Non-conference")
-			: ((real && boxScore?.playoffs
-					? seriesLine(info, true, [bt[1], bt[0]])
-					: undefined) ?? (boxScore?.playoffs ? "Playoffs" : ""));
-		// Each side's key man, in close on him (see planShow): his line going
-		// in.
-		const keyOf = (side: 0 | 1): LeadInKey | undefined => {
-			const l = leaders?.[side];
-			if (!l || closeOn[side] !== l.pid || !(l.gp > 0)) {
-				return undefined;
-			}
-			const p = roster.find((r) => r.pid === l.pid);
-			const f = faces.current.get(l.pid) ?? undefined;
-			const per = (n: number) => n.toFixed(1);
-			const cls = classes[l.pid];
-			const hgt = f?.hgt;
-			return {
-				pid: l.pid,
-				name: p?.name ?? l.name,
-				jerseyNumber: f?.jerseyNumber ?? p?.jerseyNumber,
-				sub: [
-					cls ?? p?.pos,
-					hgt ? `${Math.floor(hgt / 12)}'${Math.round(hgt) % 12}"` : undefined,
-				]
-					.filter(Boolean)
-					.join(" "),
-				label: boxScore?.playoffs ? "Playoffs" : "Season",
-				stats: [
-					[per(l.pts), "PPG"],
-					[per(l.trb), "RPG"],
-					[per(l.ast), "APG"],
-				],
-			};
-		};
-		const logo = college ? collegeLeagueLogo : leagueLogo;
-		return {
-			level: college ? "college" : "pro",
-			teams: [
-				teamOf(away, bt?.[1], college ? confs[1] : undefined),
-				teamOf(home, bt?.[0], college ? confs[0] : undefined),
-			],
-			title,
-			starters: [menOf(away), menOf(home)],
-			keys: [keyOf(0), keyOf(1)],
-			...(logo ? { leagueLogo: logo } : {}),
-			...(!college && leagueName ? { leagueName } : {}),
-			// (Its network's own bars, the file's - see LeadInBar.tsx.)
-			...(boxScore?.leadInBars
-				? {
-						bars: boxScore.leadInBars,
-						barTitle: boxScore.leadInTitle ?? "",
-						...(boxScore.leadIn?.site ? { site: boxScore.leadIn.site } : {}),
-					}
-				: {}),
-		};
+	const leadInInfo = useMemo(
+		(): LeadInInfo | undefined =>
+			show.leadIn
+				? leadInInfoOf({
+						boxScore,
+						away,
+						home,
+						roster,
+						faceOf: (pid) => faces.current.get(pid) ?? undefined,
+						headshots,
+						closeOn: show.leadIn,
+						leaders,
+						college,
+						leagueLogo,
+						collegeLeagueLogo,
+						leagueName,
+						scoreBug,
+					})
+				: undefined,
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [show.leadIn, roster, away, home, leaders, facesVersion, headshots]);
+		[show.leadIn, roster, away, home, leaders, facesVersion, headshots],
+	);
 	const skipIntro = useCallback(() => {
 		wall.page.say({ k: "skipIntro" });
 	}, [wall]);
@@ -1912,7 +1798,7 @@ const CourtHere = ({
 				<IntroTitle playoffs={intro.big} />
 			) : null}
 			{show.on && show.leadIn && leadInInfo ? (
-				<LeadIn info={leadInInfo} tickRef={leadInTick} />
+				<LeadIn info={leadInInfo} tickRef={leadInTick} opens={!leadInSeen} />
 			) : null}
 			{showScene && showable && !follower && !along ? (
 				<button
@@ -2101,27 +1987,35 @@ const useBuiltFirst = (p: Props): number | undefined => {
 	}, [gid]);
 	return st.gid === gid ? st.at : wanted() ? 0 : undefined;
 };
-const BuildingFirst = ({ at, flush }: { at: number; flush?: boolean }) => (
-	<PictureSpace flush={flush}>
-		<span className="small" style={{ color: "#c9c3d3" }}>
-			Building the game {Math.round(at * 100)}%
-		</span>
-	</PictureSpace>
-);
-
 // THE 3D COURT, made again from the start on the page's own thread if the
 // one of its own it was drawing on gave up (see courtHost.ts) - the game
 // staged again, as on a page loaded again, with nothing else to be done.
+// Meanwhile, its broadcast's lead-in on the page alone (see BuildShow.tsx) -
+// and once its graphics have been up, the 3D's own goes on from its first
+// look at the building.
 const Court3D = (props: Props) => {
 	const [made, setMade] = useState(0);
 	const building = useBuiltFirst(props);
+	const gid: number | undefined = props.boxScore?.gid;
+	const [seenFor, setSeenFor] = useState<number | undefined>(undefined);
 	if (building !== undefined) {
-		return <BuildingFirst at={building} flush={props.flush} />;
+		return (
+			<BuildShow
+				boxScore={props.boxScore}
+				at={building}
+				flush={props.flush}
+				scoreBug={props.scoreBug}
+				onSeen={() => {
+					setSeenFor(gid);
+				}}
+			/>
+		);
 	}
 	return (
 		<CourtHere
 			key={made}
 			{...props}
+			leadInSeen={gid !== undefined && seenFor === gid}
 			onThreadBroke={() => {
 				setMade((n) => n + 1);
 			}}

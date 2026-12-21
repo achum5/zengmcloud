@@ -89,9 +89,18 @@ export const segAt = (t: number): LeadInSeg => {
 };
 
 // When it is over: never, till the game is staged - `readyAt`, the show's
-// time when it was - and never before the whole of it has been on.
-export const leadInEndsAt = (readyAt: number | undefined): number =>
-	readyAt === undefined ? Infinity : Math.max(CORE_MS, readyAt);
+// time when it was - and never before the whole of it has been on. (Its
+// graphics already up while the game was built - see BuildShow.tsx,
+// `seen`: from the look over the building, the matchup bar up over it,
+// begun at SEEN_FROM, and over after that one look.)
+export const SEEN_FROM = CORE_MS;
+export const leadInEndsAt = (
+	readyAt: number | undefined,
+	seen = false,
+): number =>
+	readyAt === undefined
+		? Infinity
+		: Math.max(seen ? SEEN_FROM + LOOP[0]![1] : CORE_MS, readyAt);
 
 // What is up over the picture at t: the open, the matchup bar, a side's key
 // man's line (over the look in close on him), a side's starters. (Each up a
@@ -131,6 +140,45 @@ export const graphicAt = (t: number): LeadInGraphic | undefined => {
 		t < seg.t1 - 300
 	) {
 		return seg.kind === "close0" ? "key0" : "key1";
+	}
+	return undefined;
+};
+
+// THE SAME GRAPHICS WITH NO PICTURE UNDER THEM, while a phone builds the
+// game before its 3D comes up (see BuildShow.tsx): the open, then each of
+// them up in turn, round and round till the game is built - the matchup,
+// each side's key man's line, each side's starters (`has`: whether there
+// is one to put up - a side with no key man going in skipped).
+const WAIT: [LeadInGraphic, number][] = [
+	["matchup", 9000],
+	["key0", 6000],
+	["key1", 6000],
+	["starters0", 6500],
+	["starters1", 6500],
+];
+// (Each up this long after its turn begins, and down this long before it
+// ends.)
+const WAIT_IN = 450;
+const WAIT_OUT = 350;
+export const OPEN_MS = CORE[0]![1];
+export const waitGraphicAt = (
+	t: number,
+	has: (g: LeadInGraphic) => boolean,
+): LeadInGraphic | undefined => {
+	if (t < OPEN_MS) {
+		return "open";
+	}
+	const turns = WAIT.filter(([g]) => has(g));
+	const round = turns.reduce((n, [, ms]) => n + ms, 0);
+	if (round <= 0) {
+		return undefined;
+	}
+	let at = (t - OPEN_MS) % round;
+	for (const [g, ms] of turns) {
+		if (at < ms) {
+			return at >= WAIT_IN && at < ms - WAIT_OUT ? g : undefined;
+		}
+		at -= ms;
 	}
 	return undefined;
 };

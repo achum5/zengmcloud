@@ -114,3 +114,31 @@ test("ignores future season", () => {
 	assert.strictEqual(t.jersey, "foo");
 	assert.strictEqual(t.imgURL, "/foo.png");
 });
+
+test("its home building, as the broadcasts name it, season by season", () => {
+	const teamsDefault = helpers.getTeamsDefault();
+	const t = generate(teamsDefault[0]);
+	t.srID = "foo";
+	const realTeamInfo: RealTeamInfo = {
+		foo: {
+			venue: { name: "Old Barn", city: "Foo", state: "FO" },
+			seasons: {
+				2010: { venue: { name: "New Dome", city: "Foo", state: "FO" } },
+			},
+		},
+	};
+	applyRealTeamInfo(t, realTeamInfo, 2005);
+	assert.deepStrictEqual(t.venue, {
+		name: "Old Barn",
+		city: "Foo",
+		state: "FO",
+	});
+	applyRealTeamInfo(t, realTeamInfo, 2016);
+	assert.deepStrictEqual(t.venue, {
+		name: "New Dome",
+		city: "Foo",
+		state: "FO",
+	});
+	// (The same again: nothing changed.)
+	assert.isFalse(applyRealTeamInfo(t, realTeamInfo, 2016));
+});

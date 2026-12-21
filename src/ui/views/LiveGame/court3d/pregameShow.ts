@@ -7,6 +7,7 @@ import {
 	type LeadInAim,
 	type LeadInCast,
 	OPEN_HOLD,
+	SEEN_FROM,
 } from "./leadIn.ts";
 import { stageWarmup, WARMUP_MS, type Warmup } from "./pregame.ts";
 import type { Moment } from "./scene.ts";
@@ -30,7 +31,7 @@ export type ShowPlan = {
 	// The broadcast's lead-in: each side's man it is in close on.
 	// Its own clock: `from`, the show's time its own began (held back while
 	// the picture is still coming up out of black - see leadInTime).
-	leadIn?: LeadInCast & { from: number };
+	leadIn?: LeadInCast & { from: number; seen?: boolean };
 };
 
 // A little seeded random, the same on every device for the same game.
@@ -60,6 +61,9 @@ export const planShow = (
 	leadIn?: {
 		starters: [number[], number[]];
 		keys?: [number | undefined, number | undefined];
+		// Its graphics already up while the game was built (see
+		// BuildShow.tsx): from the look over the building (see SEEN_FROM).
+		seen?: boolean;
 	},
 ): ShowPlan => {
 	const warm = stageWarmup(players, seed);
@@ -86,7 +90,8 @@ export const planShow = (
 		};
 		plan.leadIn = {
 			closeOn: [pick(0), pick(1)],
-			from: 0,
+			from: leadIn.seen ? -SEEN_FROM : 0,
+			...(leadIn.seen ? { seen: true } : {}),
 		};
 	}
 	return plan;
@@ -109,6 +114,7 @@ export const showEndsAt = (
 		? plan.leadIn.from +
 			leadInEndsAt(
 				readyAt === undefined ? undefined : readyAt - plan.leadIn.from,
+				plan.leadIn.seen,
 			)
 		: readyAt === undefined
 			? Infinity
@@ -129,14 +135,16 @@ const from = (at: Pt3, look: Pt3, width: number): Aim => ({
 
 // The lead-in's own time at the show's t - its open held, the schools'
 // logos up, till the picture is up out of black (`up`): never begun with
-// the building still black under it. (Each frame, in order.)
+// the building still black under it. (Each frame, in order.) Seen already:
+// held at its first look, the building's.
 export const leadInTime = (plan: ShowPlan, t: number, up: boolean): number => {
 	const li = plan.leadIn;
 	if (!li) {
 		return t;
 	}
-	if (!up && t - li.from > OPEN_HOLD) {
-		li.from = t - OPEN_HOLD;
+	const hold = li.seen ? SEEN_FROM : OPEN_HOLD;
+	if (!up && t - li.from > hold) {
+		li.from = t - hold;
 	}
 	return Math.max(0, t - li.from);
 };

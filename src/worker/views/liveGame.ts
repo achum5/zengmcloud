@@ -749,6 +749,32 @@ export default defineView({
 				// Top 25 rank's place).
 				await addTourney(out.initialBoxScore as any);
 			}
+			// A pro game's broadcast's lead-in (court3d/LeadIn.tsx): a
+			// national network's own bars, if the file gives it any (a team's
+			// own broadcast's come with its bug - see ScoreBugStyle.leadIn) -
+			// and where it's played, as they write it: the home team's
+			// building and town (Team Info's venue).
+			if (!collegeGame && __SPORT === "basketball") {
+				try {
+					const ib = out.initialBoxScore as any;
+					if (national?.leadIn) {
+						ib.leadInBars = await resolveLeadInBars(national.leadIn);
+					}
+					const venue = (await idb.cache.teams.get(boxScore.teams[0].tid))
+						?.venue;
+					if (venue) {
+						ib.leadIn = {
+							site: {
+								arena: venue.name,
+								...(venue.city ? { city: venue.city } : {}),
+								...(venue.state ? { state: venue.state } : {}),
+							},
+						};
+					}
+				} catch (error) {
+					console.error(error);
+				}
+			}
 			// Or each team's own, for the viewer to pick from.
 			if (!national && !collegeGame && __SPORT === "basketball") {
 				(out.initialBoxScore as any).localBroadcasts =

@@ -82,6 +82,9 @@ export type GameOf = {
 	neutralSite: boolean;
 	starters: [number[], number[]];
 	keys: [number | undefined, number | undefined];
+	// The lead-in's graphics already up while it was built (see
+	// BuildShow.tsx): its own from the look over the building.
+	seen: boolean;
 	build: string;
 };
 
@@ -106,6 +109,7 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	sameList(a.starters[0], b.starters[0]) &&
 	sameList(a.starters[1], b.starters[1]) &&
 	sameList(a.keys, b.keys) &&
+	a.seen === b.seen &&
 	a.build === b.build;
 
 // How the game looks (see courtLooks.ts): the home floor's colors and
@@ -248,6 +252,7 @@ const NO_GAME: GameOf = {
 	neutralSite: false,
 	starters: [[], []],
 	keys: [undefined, undefined],
+	seen: false,
 	build: "?",
 };
 
@@ -710,6 +715,7 @@ export const makeCourtGame = ({
 						plan = planShow(roster, gid ?? 0, {
 							starters: [game.starters[0], game.starters[1]],
 							keys: [game.keys[0], game.keys[1]],
+							seen: game.seen,
 						});
 					} catch (error) {
 						console.error("3D pregame show failed to stage", error);

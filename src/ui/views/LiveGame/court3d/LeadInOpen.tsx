@@ -22,6 +22,10 @@ import { logLine } from "./runLog.ts";
 // team's ball comes in turning, its logo printed on it, in its colors,
 // to sit over the glossy floor with its name under it. Drawn on a graphics
 // card of its own (leadInBall.ts): the real ball, not a drawing of one.
+// FLAT (while a phone builds the game - see BuildShow.tsx: no graphics card
+// taken up beside the builder): on the page alone - the title over the dark
+// set, then the set split into the two teams' colors and each team's logo
+// in from its side, where its ball would come to sit.
 
 export type OpenTeam = {
 	name: string;
@@ -85,10 +89,12 @@ const channelOf = (l: V3): V3 => [l[0] * 0.16, l[1] * 0.16, l[2] * 0.16];
 export const LeadInOpen = ({
 	info,
 	tRef,
+	flat = false,
 }: {
 	info: OpenInfo;
 	// The lead-in's time (ms) as of the last frame.
 	tRef: RefObject<number>;
+	flat?: boolean;
 }) => {
 	const wrapRef = useRef<HTMLDivElement | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -96,21 +102,28 @@ export const LeadInOpen = ({
 	const sideRefs = useRef<(HTMLDivElement | null)[]>([]);
 	const flatRefs = useRef<(HTMLImageElement | null)[]>([]);
 	const atRef = useRef<HTMLDivElement | null>(null);
+	// (Flat: each side's half of the set, and the glow on the set before it
+	// splits.)
+	const halfRefs = useRef<(HTMLDivElement | null)[]>([]);
+	const glowRef = useRef<HTMLDivElement | null>(null);
 	const infoRef = useRef(info);
 	infoRef.current = info;
 
 	useEffect(() => {
 		const canvas = canvasRef.current;
 		const wrap = wrapRef.current;
-		if (!canvas || !wrap) {
+		if (!wrap || (!canvas && !flat)) {
 			return;
 		}
 		let o: OpenGl | undefined;
 		try {
-			o = openGlOnto(canvas);
+			o = canvas && !flat ? openGlOnto(canvas) : undefined;
 		} catch {
 			o = undefined;
 		}
+		// (Flat: the set's halves cut along the seam as the picture's shape
+		// has it.)
+		let cutFor = "";
 		let raf = 0;
 		// (How it kept time, for the log: its frames, the longest between
 		// two.)
@@ -153,7 +166,7 @@ export const LeadInOpen = ({
 			const dpr = Math.min(2, window.devicePixelRatio || 1);
 			const cw = Math.round(W * dpr);
 			const ch = Math.round(H * dpr);
-			if (canvas.width !== cw || canvas.height !== ch) {
+			if (canvas && (canvas.width !== cw || canvas.height !== ch)) {
 				canvas.width = cw;
 				canvas.height = ch;
 			}
@@ -216,21 +229,57 @@ export const LeadInOpen = ({
 					floor,
 				});
 				// (A logo the card can't have: on the page over the ball,
-				// flat.)
-				const flat = flatRefs.current[side];
-				if (flat) {
+				// flat. Flat all through: in from its side, as big as its ball.)
+				const img = flatRefs.current[side];
+				if (img && flat) {
+					const x = W * (side === 0 ? 0.27 : 0.73) + dir * (1 - k) * W * 0.55;
+					const size = r * 1.9;
+					img.style.opacity = tm.logo ? "1" : "0";
+					img.style.transform = `translate(${x - size / 2}px, ${y - size / 2}px) rotate(${dir * (1 - k) * 30}deg)`;
+					img.style.width = `${size}px`;
+					img.style.height = `${size}px`;
+				} else if (img) {
 					const show =
 						!!tm.logo && logoRefused(o, tm.logo, sides[side]) && u > 0.85;
-					flat.style.opacity = show ? "1" : "0";
+					img.style.opacity = show ? "1" : "0";
 					if (show) {
 						const x = W * (side === 0 ? 0.27 : 0.73);
-						flat.style.transform = `translate(${x - r * 0.55}px, ${y - r * 0.55}px)`;
-						flat.style.width = `${r * 1.1}px`;
-						flat.style.height = `${r * 1.1}px`;
+						img.style.transform = `translate(${x - r * 0.55}px, ${y - r * 0.55}px)`;
+						img.style.width = `${r * 1.1}px`;
+						img.style.height = `${r * 1.1}px`;
 					}
 				}
 			}
 			const split = outCubic((t - (CUT - 150)) / 450);
+			if (flat) {
+				// The seam's slant as the card draws it (see the AT, below).
+				const cut = `${W}x${H}`;
+				if (cut !== cutFor) {
+					cutFor = cut;
+					const top = W * 0.5 - H * 0.5 * 0.22;
+					const bottom = W * 0.5 + H * 0.5 * 0.22;
+					const left = halfRefs.current[0];
+					const right = halfRefs.current[1];
+					if (left) {
+						left.style.clipPath = `polygon(0 0, ${top}px 0, ${bottom}px ${H}px, 0 ${H}px)`;
+					}
+					if (right) {
+						right.style.clipPath = `polygon(${top}px 0, ${W}px 0, ${W}px ${H}px, ${bottom}px ${H}px)`;
+					}
+				}
+				for (const side of [0, 1] as const) {
+					const half = halfRefs.current[side];
+					if (half) {
+						half.style.opacity = String(split);
+						half.style.transform = `translateX(${(side === 0 ? -1 : 1) * (1 - split) * 6}%)`;
+					}
+				}
+				const glow = glowRef.current;
+				if (glow) {
+					glow.style.opacity = String(1 - split);
+					glow.style.transform = `translateX(${(t / CUT) * 18 - 9}%)`;
+				}
+			}
 			if (o && !o.lost) {
 				openDraw(
 					o,
@@ -289,7 +338,7 @@ export const LeadInOpen = ({
 				openDrop(o);
 			}
 		};
-	}, [tRef]);
+	}, [tRef, flat]);
 
 	return (
 		<div
@@ -303,15 +352,48 @@ export const LeadInOpen = ({
 				containerType: "size",
 			}}
 		>
-			<canvas
-				ref={canvasRef}
-				style={{
-					position: "absolute",
-					inset: 0,
-					width: "100%",
-					height: "100%",
-				}}
-			/>
+			{flat ? (
+				<>
+					<div
+						ref={glowRef}
+						style={{
+							position: "absolute",
+							inset: "-10% -20%",
+							background:
+								"radial-gradient(ellipse 45% 60% at 60% 45%, rgba(120,140,170,0.35), rgba(20,26,36,0.2) 55%, transparent 75%)",
+						}}
+					/>
+					{info.teams.map((tm, side) => {
+						const [r, g, b] = leatherOf(tm.color);
+						const lit = `rgb(${r}, ${g}, ${b})`;
+						const dark = `rgb(${r * 0.35}, ${g * 0.35}, ${b * 0.35})`;
+						return (
+							<div
+								key={`half${side}`}
+								ref={(el) => {
+									halfRefs.current[side] = el;
+								}}
+								style={{
+									position: "absolute",
+									inset: 0,
+									opacity: 0,
+									background: `radial-gradient(ellipse 60% 75% at ${side === 0 ? 27 : 73}% 40%, ${lit}, ${dark} 80%)`,
+								}}
+							/>
+						);
+					})}
+				</>
+			) : (
+				<canvas
+					ref={canvasRef}
+					style={{
+						position: "absolute",
+						inset: 0,
+						width: "100%",
+						height: "100%",
+					}}
+				/>
+			)}
 			<div
 				ref={titleRef}
 				style={{

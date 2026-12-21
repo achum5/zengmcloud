@@ -1,4 +1,9 @@
 import type { ScoreBugPiece, ScoreBugShow, ScoreBugStyle } from "./types.ts";
+import {
+	leadInPictureIds,
+	mapLeadInURLs,
+	parseLeadInBars,
+} from "./leadInBar.ts";
 
 // THE LEAGUE'S SCORE BUG, CHECKED (see ScoreBugStyle) - and a few to start
 // from.
@@ -112,6 +117,7 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 				"teamColors",
 				"timeouts",
 				"pieces",
+				"leadIn",
 			].includes(key)
 		) {
 			return `Unknown field "${key}".`;
@@ -254,7 +260,17 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 		}
 		pieces.push(piece as unknown as ScoreBugPiece);
 	}
-	return { ...(r as unknown as ScoreBugStyle), pieces };
+	// Its broadcast's own lead-in (see LeadInBars), if it has one.
+	const leadIn = r.leadIn === undefined ? undefined : parseLeadInBars(r.leadIn);
+	if (typeof leadIn === "string") {
+		return leadIn;
+	}
+	const { leadIn: _, ...rest } = r;
+	return {
+		...(rest as unknown as ScoreBugStyle),
+		pieces,
+		...(leadIn !== undefined ? { leadIn } : {}),
+	};
 };
 
 // TO START FROM.
@@ -655,6 +671,7 @@ export const scoreBugPictureIds = (bug: ScoreBugStyle | null | undefined) =>
 				...bug.pieces.map((p) => p.image),
 				...(bug.fonts ?? []).map((f) => f.src),
 			]
+				.concat(leadInPictureIds(bug.leadIn).map((id) => `pic:${id}`))
 				.filter(
 					(u): u is string => typeof u === "string" && u.startsWith("pic:"),
 				)
@@ -698,6 +715,9 @@ export const mapScoreBugURLs = async (
 		} else {
 			out.pieces.push({ ...p, image });
 		}
+	}
+	if (bug.leadIn) {
+		out.leadIn = await mapLeadInURLs(bug.leadIn, f);
 	}
 	return out;
 };
