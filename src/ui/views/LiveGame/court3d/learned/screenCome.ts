@@ -16,6 +16,10 @@
 // he does: his way over the next 0.4 s (or till it, if sooner) nearer the
 // spot, where it is by then, by his own draw among NBA men with as long
 // left and as far to go, looked up again each time he looks.
+// (The same windows: 3.4 -> 3.0 ft off the man he screens at its moment, NBA
+// 1.8; set by then no more often than before: one in ten is for the man
+// who shoots at the end of the window to set, one in seven has his man over
+// 4.5 ft off the man with it.)
 //
 // 60 SportVU games of 2015-16 outside the 21 the 3D game is measured
 // against: 6,692 labelled ball screens, 132,709 tenths up to 3 s before

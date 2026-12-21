@@ -37,6 +37,10 @@
 // as he was, so of all the band allowed he took its slow end, and a foot
 // short of it was let go. His draw itself is what he is to cover (USE_BAND
 // either side), and moves short of it are out (USE_W 40 -> 400).
+// 8 whole games, at the labeller's moment, with the waiting, the way in and
+// the screener's walk below (screenCome.ts): 8.3 -> 9.2 ft/s into it (NBA
+// 10.6), 8.7 -> 9.3 off it (10.7), at the rim by it 46 -> 49 in 100 (52);
+// gone under 30 -> 27 in 100 (28), shooters rated under 45 47 -> 27 (34).
 
 // (How hard he is kept to it; between his draw less and more this; how
 // long a draw of his holds.)

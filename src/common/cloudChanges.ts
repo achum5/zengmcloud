@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1651,
+		date: "2026-12-21",
+		text: "3D games: ball handlers use screens more like NBA players. They wait for the screen, then burst off it, and the faster they come off it the more they head for the rim.",
+	},
+	{
 		n: 1650,
 		date: "2026-12-21",
 		text: "3D games are lit more like a real broadcast: the floor is bright all the way to the sidelines and the corners of the picture no longer go dark, jerseys look like cloth instead of clay, the crowd sits back in calmer colors, and the backs of players' heads no longer shine like bowling balls.",

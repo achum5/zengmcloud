@@ -63,9 +63,10 @@ held back.
 with it covers as much ground each 0.4 s as his own draw among NBA men then:
 by how long till a screen planned for him and how far off the screener he is,
 by how near a mate closing on his man is with none planned, and by how long
-since it was set. The screener comes as much nearer his spot as NBA screeners
+since it was set - and off it he goes in at the rim as straight as NBA men as
+quick as he did. The screener comes as much nearer his spot as NBA screeners
 with as long left and as far to go. Quantile tables from 60 SportVU games, 21
-more held out. `settings.useW` 0 and `settings.walkW` 0 turn them off.
+more held out. `settings.useW`, `useInW` and `walkW` 0 turn them off.
 
 **A screen off the ball run off** (`offScreen.ts`, `offWhere` in
 `engine.ts`). A pin-down, flare or back screen the plan has is set on the way
