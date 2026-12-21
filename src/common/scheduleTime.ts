@@ -13,7 +13,9 @@ export type ScheduleRule = {
 	label?: string;
 	// Days of week this rule runs, 0=Sun … 6=Sat. Empty = every day.
 	days: number[];
-	mode: "at" | "every";
+	// "clock": fires as "every" does, on a real clock - the time up to each fire
+	// is one league day's, and the fire is its end. See leagueClock.ts.
+	mode: "at" | "every" | "clock";
 	// mode "at": fire once at each of these "HH:MM" times.
 	times: string[];
 	// mode "every": fire every `everyMinutes` within the [start, end] window. An
@@ -186,7 +188,7 @@ export const nextFireForRule = (
 		return undefined;
 	}
 
-	// mode "every"
+	// mode "every" (and "clock")
 	const start = parseHHMM(rule.start);
 	const end = parseHHMM(rule.end);
 	if (!start || !end) {
@@ -255,7 +257,7 @@ export const prevFireForRule = (
 		return best;
 	}
 
-	// mode "every": the last slot of each window opened by now (an overnight
+	// mode "every" (and "clock"): the last slot of each window opened by now (an overnight
 	// window opened yesterday can hold the latest one).
 	const start = parseHHMM(rule.start);
 	const end = parseHHMM(rule.end);
@@ -280,3 +282,20 @@ export const prevFireForRule = (
 	}
 	return best;
 };
+
+// ONE LEAGUE DAY OF A "clock" RULE, in real time: the everyMinutes up to a
+// fire, or the time since the fire before it if that's less (a window whose
+// length doesn't divide, straight into the next).
+export type ClockBlock = { opensAt: number; closesAt: number };
+
+export const clockBlock = (
+	rule: ScheduleRule,
+	closesAt: number,
+	afterDeadline = false,
+): ClockBlock => ({
+	opensAt: Math.max(
+		closesAt - Math.max(1, rule.everyMinutes) * 60_000,
+		prevFireForRule(rule, new Date(closesAt - 1), afterDeadline) ?? -Infinity,
+	),
+	closesAt,
+});

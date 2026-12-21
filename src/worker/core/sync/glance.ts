@@ -419,6 +419,7 @@ const glanceDays = async (
 					preview,
 					rules,
 					stops: roomAutoPlay!,
+					clock: roomAutoPlay!.clock,
 				})
 			: [];
 	// (A night only college plays is a sim of its own, but no day of the
@@ -440,7 +441,7 @@ const glanceDays = async (
 		.slice(0, GLANCE_SIMS);
 
 	const days = preview.upcomingDays
-		.filter((day) => !day.collegeOnly)
+		.filter((day) => !day.collegeOnly && !day.held)
 		.slice(0, GLANCE_DAYS)
 		.map((day): GlanceDay => {
 			const sim = simByDay.get(day.day);

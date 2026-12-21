@@ -10,7 +10,14 @@ import {
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { useLocal } from "../util/local.ts";
 import {
+	formatClock,
+	nextDayFrom,
+	type LeagueClock,
+} from "../../common/leagueClock.ts";
+import { useClockNow } from "../hooks/useClockNow.ts";
+import {
 	autoPlayScheduler,
+	isRealClock,
 	newRule,
 	simpleRule,
 	type AutoPlaySettings,
@@ -131,6 +138,62 @@ const TimeInput = ({
 			}
 		}}
 	/>
+);
+
+// The league's time and day, and when the day ends - or when the next starts.
+const ClockStatus = ({
+	clock,
+	day,
+}: {
+	clock: LeagueClock;
+	day: string | undefined;
+}) => {
+	const now = useClockNow(clock);
+	const starting = now < clock.opensAt;
+	const at = starting ? clock.opensAt : clock.closesAt;
+	return (
+		<>
+			{starting ? null : (
+				<div>
+					<b>{formatClock(clock, now)}</b>
+					{day !== undefined ? ` · ${day}` : null}
+				</div>
+			)}
+			{starting ? "Next day starts" : "Day ends"} in{" "}
+			<b>{formatCountdown(at - now)}</b> ({formatWhen(at)})
+		</>
+	);
+};
+
+const Switch = ({
+	id,
+	label,
+	title,
+	checked,
+	disabled,
+	onChange,
+}: {
+	id: string;
+	label: string;
+	title?: string;
+	checked: boolean;
+	disabled?: boolean;
+	onChange: (checked: boolean) => void;
+}) => (
+	<div className="form-check form-switch mb-2" title={title}>
+		<input
+			className="form-check-input"
+			type="checkbox"
+			role="switch"
+			id={id}
+			checked={checked}
+			disabled={disabled}
+			onChange={(event) => onChange(event.target.checked)}
+		/>
+		<label className="form-check-label" htmlFor={id}>
+			{label}
+		</label>
+	</div>
 );
 
 const DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -292,6 +355,8 @@ const AutoPlaySchedule = () => {
 		: settings.rules;
 	const on = following ? roomOn : settings.enabled;
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
+	const realClock = isRealClock(rules);
+	const clock = following ? mpAutoPlay?.clock : state.clock;
 
 	// The days left, asked again whenever the league moves on.
 	const leagueRefresh = useLeagueRefresh();
@@ -317,6 +382,12 @@ const AutoPlaySchedule = () => {
 		};
 	}, [lid, leagueRefresh, state.runCount]);
 
+	// Shown as switched at once, till the league has it.
+	const [simAtTip, setSimAtTip] = useState<boolean | undefined>();
+	useEffect(() => {
+		setSimAtTip(preview?.simAtTip);
+	}, [preview]);
+
 	// Each sim to come. A stop the room has to ready up for keeps its row, and
 	// the sims after it are timed as if everyone readied up at once.
 	const minute = Math.floor(now / 60_000);
@@ -327,14 +398,14 @@ const AutoPlaySchedule = () => {
 		}
 		return projectScheduleRows({
 			rules,
-			from: new Date(),
+			from: new Date(nextDayFrom(clock, new Date().getTime())),
 			max: MAX_SIMS,
 			upcomingDays: preview.upcomingDays,
 			amountDays: preview.amountDays,
 			afterDeadline: preview.phase === PHASE.AFTER_TRADE_DEADLINE,
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [preview, rulesKey, minute]);
+	}, [preview, rulesKey, clock?.opensAt, minute]);
 
 	const dayName = (day: { day: number; date?: string }) =>
 		day.date !== undefined
@@ -346,8 +417,13 @@ const AutoPlaySchedule = () => {
 	const setRule = (id: string, patch: Partial<ScheduleRule>) =>
 		setRules(rules.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
+	const today = preview?.upcomingDays[0];
 	let status;
-	if (on && nextRunAt !== undefined) {
+	if (on && nextRunAt !== undefined && clock) {
+		status = (
+			<ClockStatus clock={clock} day={today ? dayName(today) : undefined} />
+		);
+	} else if (on && nextRunAt !== undefined) {
 		status = (
 			<>
 				Next sim in <b>{formatCountdown(nextRunAt - now)}</b> (
@@ -402,6 +478,28 @@ const AutoPlaySchedule = () => {
 				<div>{status}</div>
 			</div>
 
+			{__SPORT === "basketball" && (!following || realClock) ? (
+				<Switch
+					id="ap-real-clock"
+					label="Real clock"
+					title="Games sim at their tip times"
+					checked={realClock}
+					disabled={following}
+					onChange={(on) => autoPlayScheduler.setRealClock(on)}
+				/>
+			) : null}
+			{realClock && simAtTip !== undefined ? (
+				<Switch
+					id="ap-sim-at-tip"
+					label="Sim my games at tip"
+					checked={simAtTip}
+					onChange={(value) => {
+						setSimAtTip(value);
+						void toWorker("main", "updateSimAtTip", value);
+					}}
+				/>
+			) : null}
+
 			{rules.map((rule, i) => (
 				<div
 					key={rule.id}
@@ -435,7 +533,12 @@ const AutoPlaySchedule = () => {
 				<button
 					type="button"
 					className="btn btn-light-bordered btn-sm mt-2"
-					onClick={() => setRules([...rules, newRule()])}
+					onClick={() =>
+						setRules([
+							...rules,
+							{ ...newRule(), mode: realClock ? "clock" : "every" },
+						])
+					}
 				>
 					Add rule
 				</button>
@@ -451,7 +554,7 @@ const AutoPlaySchedule = () => {
 						<table className="table table-sm table-striped mb-0">
 							<thead>
 								<tr>
-									<th>Sim</th>
+									<th>{realClock ? "Starts" : "Sim"}</th>
 									<th>League day</th>
 									<th className="text-end">Games</th>
 								</tr>
@@ -469,14 +572,16 @@ const AutoPlaySchedule = () => {
 										);
 									}
 									const { sim } = row;
-									const time = new Date(sim.at).toLocaleTimeString([], {
+									// (A day on the real clock is on from its start.)
+									const at = sim.opensAt ?? sim.at;
+									const time = new Date(at).toLocaleTimeString([], {
 										hour: "numeric",
 										minute: "2-digit",
 									});
 									return (
 										<tr key={i}>
 											<td className="text-nowrap">
-												{formatSimDay(sim.at, now)} {time}
+												{formatSimDay(at, now)} {time}
 											</td>
 											<td>
 												{sim.fromDate !== undefined

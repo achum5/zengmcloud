@@ -9,6 +9,7 @@ import {
 } from "../../../common/simStopDays.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
 import { PHASE } from "../../../common/constants.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 import { isOffDay } from "../../../common/specialGames.ts";
 import type { ScheduleGame } from "../../../common/types.ts";
 
@@ -104,6 +105,20 @@ export const lastNightPlayed = async () => {
 	return last;
 };
 
+// Whether a day still on the schedule is under way: some of its games played
+// already. A day stop is in front of the whole day, so it's behind a day
+// that has started (a date stop's lastNightPlayed says the same of a night).
+export const dayUnderWay = async (day: number | undefined) => {
+	if (day === undefined) {
+		return false;
+	}
+	const season = g.get("season");
+	return (await idb.cache.games.getAll()).some(
+		(game) =>
+			game.season === season && game.day === day && !isCollegeGid(game.gid),
+	);
+};
+
 // The schedule day of the earliest game still to be played (off-day rows
 // aside), or undefined with none left. A day stop's step is its day
 // (draftReady's stopStep), so every stop before this day has been played.
@@ -144,7 +159,7 @@ export const getPendingSimStop = async (): Promise<
 			: undefined;
 	}
 	if (
-		!stopsOnDay(stops, first.day) &&
+		!(stopsOnDay(stops, first.day) && !(await dayUnderWay(first.day))) &&
 		!(
 			stops.dates.length > 0 &&
 			first.day !== undefined &&

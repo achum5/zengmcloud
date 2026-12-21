@@ -470,6 +470,7 @@ import {
 	playCollegeHistorySeason as playCollegeHistoryNow,
 } from "../core/collegeLevel/history.ts";
 import { getAutoPlayPreview } from "../core/sync/autoPlayDays.ts";
+import { getClockDay } from "../core/game/clockDay.ts";
 import {
 	collegeStarsNeedFix,
 	fixCollegeStars as fixCollegeStarsNow,
@@ -6453,6 +6454,16 @@ const updateOptions = async (
 // `days`: on the NBA calendar, the setting in days (see
 // playThroughCalendar), and the classic one as near as it goes, for a league
 // off the calendar again and for the projections that count in classic days.
+// Auto Play's "Sim my games at tip" (Team.simAtTip).
+const updateSimAtTip = async (value: boolean) => {
+	const t = await idb.cache.teams.get(g.get("userTid"));
+	if (t && (t.simAtTip ?? false) !== value) {
+		t.simAtTip = value;
+		await idb.cache.teams.put(t);
+		await toUI("realtimeUpdate", [["team"]]);
+	}
+};
+
 const updatePlayThroughInjuries = async ({
 	tid,
 	value,
@@ -9160,6 +9171,7 @@ const api = {
 		exportPlayerGamesCsv,
 		generateFace: generateFace2,
 		getAutoPlayPreview,
+		getClockDay,
 		generateJerseyFace,
 		getAutoPos,
 		getAutoSimSafety: getSimSafety,
@@ -9367,6 +9379,7 @@ const api = {
 		updateMultiTeamMode,
 		updateOptions,
 		updatePlayThroughInjuries,
+		updateSimAtTip,
 		revertPlayerFace,
 		updatePlayerFace,
 		updatePlayerFaces,

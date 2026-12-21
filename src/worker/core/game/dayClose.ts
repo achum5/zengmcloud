@@ -16,6 +16,7 @@
 // devices can't both close it - with dailyCountdownGate.ts's stamp behind
 // that, as before.
 
+import type { LeagueClock } from "../../../common/leagueClock.ts";
 import type { GameAttributesLeague } from "../../../common/types.ts";
 
 export type DayCloseDue = NonNullable<GameAttributesLeague["dayCloseDue"]>;
@@ -89,8 +90,12 @@ export const withoutPlayedToday = <T extends { pid: number }>(
 };
 
 // What a sim does with its day's end (play.ts): holdDayClose keeps it for a
-// step of its own; closeOnly is that step, a held day's end run alone.
+// step of its own; closeOnly is that step, a held day's end run alone. gids:
+// only these of the day's games, as one slice of it - the ones that have
+// tipped, by the clock (clockDay.ts), kept on each game.
 export type DayStep = {
 	holdDayClose?: boolean;
 	closeOnly?: boolean;
+	gids?: number[];
+	clock?: LeagueClock;
 };

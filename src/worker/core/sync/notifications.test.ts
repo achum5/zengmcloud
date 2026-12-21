@@ -225,6 +225,43 @@ describe("buildNotifications", () => {
 		assert.ok(body.includes("BOS Opp Ace: 25 PTS, 5 REB, 5 AST"), body);
 	});
 
+	test("a day played by the clock is told when it ends, its games with it", async () => {
+		const game = (gameWithBoxScore() as { value: any }).value;
+		await idb.cache.games.put({
+			...game,
+			day: 34,
+			onClock: { tipAt: 1000, msPerMinute: 2857 },
+		});
+		// (Yesterday's, told then.)
+		await idb.cache.games.put({
+			...game,
+			gid: 4,
+			day: 33,
+			onClock: { tipAt: 500, msPerMinute: 2857 },
+		});
+		const end = (day: number): Changeset => ({
+			changes: [
+				{
+					store: "gameAttributes",
+					id: "lastDailyCountdownDay",
+					type: "put",
+					value: {
+						key: "lastDailyCountdownDay",
+						value: { season: 2026, phase: PHASE.REGULAR_SEASON, day },
+					},
+				},
+			],
+		});
+		const [n, ...rest] = await buildNotifications(
+			"playMenu.sim",
+			end(34),
+			opts,
+		);
+		assert.strictEqual(rest.length, 0);
+		assert.strictEqual(n!.title, "Day 34 - Lakers 110 vs. Celtics 86");
+		assert.include(n!.body, "Star Guy: 30 PTS");
+	});
+
 	test("single-game headline shows each team's record in parentheses", async () => {
 		await resetCache({
 			teams: [

@@ -446,6 +446,13 @@ export class FirebaseTransport implements SyncTransport {
 						: null,
 					stopAfterSims: state.stopAfterSims ?? null,
 					stopAt: state.stopAt ?? null,
+					clock: state.clock
+						? {
+								opensAt: state.clock.opensAt,
+								closesAt: state.clock.closesAt,
+								fromEt: state.clock.fromEt,
+							}
+						: null,
 				},
 			},
 			{ merge: true },
@@ -490,6 +497,17 @@ export class FirebaseTransport implements SyncTransport {
 										: {}),
 									...(typeof raw.stopAt === "number"
 										? { stopAt: raw.stopAt }
+										: {}),
+									...(typeof raw.clock?.opensAt === "number" &&
+									typeof raw.clock?.closesAt === "number" &&
+									typeof raw.clock?.fromEt === "number"
+										? {
+												clock: {
+													opensAt: raw.clock.opensAt,
+													closesAt: raw.clock.closesAt,
+													fromEt: raw.clock.fromEt,
+												},
+											}
 										: {}),
 								}
 							: undefined,

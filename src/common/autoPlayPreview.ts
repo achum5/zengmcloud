@@ -1,4 +1,5 @@
 import {
+	clockBlock,
 	nextFireForRule,
 	type AutoPlayAmount,
 	type ScheduleRule,
@@ -17,6 +18,8 @@ export type PreviewDay = {
 	// A date only college plays on: a sim day of its own, before the pro day
 	// `day` (which has its own entry after it).
 	collegeOnly?: boolean;
+	// All its games are played: only its end is still to come (game/dayClose.ts).
+	held?: boolean;
 };
 
 // How many league days each Play Menu preset advances. "days" isn't here - it
@@ -30,11 +33,16 @@ export type AutoPlayPreviewData = {
 	upcomingDays: PreviewDay[];
 	amountDays: AmountDays;
 	phaseEndNote?: string;
+	// Whether this device's team's games are simmed at their tips (Team.simAtTip),
+	// if it has one.
+	simAtTip?: boolean;
 };
 
 // One fire, resolved to the number of league days it will try to advance.
 export type Fire = {
 	at: number;
+	// On the real clock, when its league day starts (at is when it ends).
+	opensAt?: number;
 	amount: AutoPlayAmount;
 	// Only meaningful when amount is "days".
 	numDays: number;
@@ -96,8 +104,13 @@ export const nextFires = (
 		for (const rule of enabled) {
 			const at = nextFireForRule(rule, new Date(cursor), afterDeadline);
 			if (at !== undefined && (best === undefined || at < best.at)) {
+				const opensAt =
+					rule.mode === "clock"
+						? clockBlock(rule, at, afterDeadline).opensAt
+						: undefined;
 				best = {
 					at,
+					...(opensAt !== undefined ? { opensAt } : {}),
 					amount: rule.amount,
 					numDays: rule.numDays,
 					ruleId: rule.id,
@@ -200,6 +213,11 @@ export const projectSchedule = ({
 		const fire = nextFires(rules, new Date(cursor), 1, pastDeadline)[0];
 		if (!fire) {
 			break;
+		}
+		const before = out.at(-1);
+		if (fire.opensAt !== undefined && before && before.at > fire.opensAt) {
+			// (Rules that overlap: a day starts once the one before it has ended.)
+			fire.opensAt = before.at;
 		}
 		const projected = projectFires([fire], days, amountDays, phaseEndNote)[0];
 		if (!projected) {

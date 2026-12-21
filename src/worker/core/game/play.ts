@@ -161,6 +161,11 @@ import { formatGameDate } from "../../../common/calendarDates.ts";
 import { sweepOffDays } from "../season/offDays.ts";
 import { pickShotSpots } from "../../../common/shotSpots.ts";
 import { planPlayThrough } from "../smartCpu/playThrough.ts";
+import { clockReaches, msPerClockMinute } from "../../../common/leagueClock.ts";
+import { roomClockEndsDay } from "../sync/roomAutoPlayClock.ts";
+
+const sliceOf = (gidOneGame: number | undefined, dayStep: DayStep) =>
+	gidOneGame !== undefined ? [gidOneGame] : dayStep.gids;
 
 // Plays one day, then calls itself for the next day, until run is finished
 const playDays = async (
@@ -191,6 +196,12 @@ const playDays = async (
 	// (cbPlayCollegeGame). Empty: claimed, not played, left to its lease.
 	let claimedSlice: number[] | undefined;
 	let claimedGids: number[] | undefined;
+	// A SLICE of today rather than the day: the one game asked for, or (by the
+	// clock, dayStep.gids) the games that have tipped. Everything about a
+	// single game holds for a slice - it's no advance of the league, it's
+	// claimed, published and kept quiet as its own games - bar watching it,
+	// which is one game's (gidOneGame).
+	const slice = sliceOf(gidOneGame, dayStep);
 	// The days after this one in the run hold their ends as this one does.
 	const nextDayStep: DayStep = { holdDayClose: dayStep.holdDayClose };
 	// This is called when there are no more games to play, either due to the user's request (e.g. 1 week) elapsing or at the end of the regular season
@@ -221,7 +232,7 @@ const playDays = async (
 		// Nor with the last day's end still held (dayClose.ts): the season
 		// moves on after its last day has ended, in the step that ends it.
 		const phaseChangeHere =
-			(gidOneGame === undefined || advancesHere()) &&
+			(slice === undefined || advancesHere()) &&
 			!dueThisSeason(g.get("dayCloseDue"), g.get("season"));
 		if (phaseChangeHere && g.get("phase") < PHASE.PLAYOFFS) {
 			if (
@@ -232,18 +243,14 @@ const playDays = async (
 				collegeTourneyScheduled = true;
 				schedule = await season.getSchedule(true);
 			} else if (schedule.length === 0) {
-				await phase.newPhase(
-					PHASE.PLAYOFFS,
-					conditions,
-					gidOneGame !== undefined,
-				);
+				await phase.newPhase(PHASE.PLAYOFFS, conditions, slice !== undefined);
 				newPhaseCalled = true;
 			}
 		} else if (phaseChangeHere && playoffsOver) {
 			await phase.newPhase(
 				PHASE.DRAFT_LOTTERY,
 				conditions,
-				gidOneGame !== undefined,
+				slice !== undefined,
 			);
 			newPhaseCalled = true;
 		}
@@ -254,7 +261,7 @@ const playDays = async (
 		if (
 			!newPhaseCalled &&
 			!local.autoPlayUntil &&
-			gidOneGame === undefined &&
+			slice === undefined &&
 			!g.get("college") &&
 			g.get("phase") >= PHASE.REGULAR_SEASON &&
 			g.get("phase") < PHASE.PLAYOFFS
@@ -279,7 +286,7 @@ const playDays = async (
 				(await allStar.nextGameIsAllStar(schedule)) &&
 				(await collegeOnlyToday()) === undefined;
 
-			if (allStarNext && gidOneGame === undefined) {
+			if (allStarNext && slice === undefined) {
 				toUIWithoutWaiting(
 					"realtimeUpdate",
 					[
@@ -326,8 +333,8 @@ const playDays = async (
 		// rebase like an edit rather than vanish. See isTimelineAdvanceLabel.
 		const synced = await runAfterActionHook(
 			"playMenu",
-			gidOneGame !== undefined ? "simGame" : "sim",
-			{ silent: gidOneGame !== undefined },
+			slice !== undefined ? "simGame" : "sim",
+			{ silent: slice !== undefined },
 		);
 		// Synced: the results are durably queued AND confirmed in the room, so the
 		// claimed slice's crash-recovery window can close now. Not synced: a day
@@ -341,10 +348,9 @@ const playDays = async (
 		// can have its records swept into this call's drain, leaving its own
 		// drain nothing to send - which is not the same as having arrived.
 		completeClaimedSimDayFence({
-			synced: synced && (gidOneGame === undefined || (await outboxIsEmpty())),
-			singleGame: gidOneGame !== undefined,
-			gids:
-				gidOneGame !== undefined ? (claimedSlice ?? [gidOneGame]) : undefined,
+			synced: synced && (slice === undefined || (await outboxIsEmpty())),
+			singleGame: slice !== undefined,
+			gids: slice !== undefined ? (claimedSlice ?? slice) : undefined,
 		});
 		if (!synced) {
 			logEvent(
@@ -365,7 +371,7 @@ const playDays = async (
 		// Standing in front of a stop the room must ready up for: push it to
 		// everyone, now that the day that led here has reached the room. One
 		// game of a day is never what arrives at a stop.
-		if (gidOneGame === undefined) {
+		if (slice === undefined) {
 			void announcePendingSimStop().catch((error) => {
 				console.error("Sim stop announcement failed", error);
 			});
@@ -1313,6 +1319,12 @@ const playDays = async (
 			}
 			if (row?.tip !== undefined) {
 				result.tip = row.tip;
+				if (dayStep.clock) {
+					result.onClock = {
+						tipAt: Math.round(clockReaches(dayStep.clock, row.tip)),
+						msPerMinute: msPerClockMinute(dayStep.clock),
+					};
+				}
 			}
 		}
 
@@ -1335,11 +1347,11 @@ const playDays = async (
 		// A day (or more) holds the room busy, renewed before each day: its
 		// front offices may hold the worker past any lease stamped earlier
 		// (advanceLease.ts).
-		if (gidOneGame === undefined) {
+		if (slice === undefined) {
 			await holdRoomForAdvance();
 		}
 		const granted = await claimSimDayFence(day, gids, {
-			singleGame: gidOneGame !== undefined,
+			singleGame: slice !== undefined,
 		});
 		if (!granted) {
 			// Name what was actually refused. Now that a user can sim their own
@@ -1360,7 +1372,7 @@ const playDays = async (
 									? formatGameDate(date, "monthDay")
 									: `day ${day}`
 							}, but this device still has it scheduled, so it can't sim here. Let someone whose schedule is current sim, and re-import a fresh export of the league on this device.`
-						: gidOneGame === undefined
+						: slice === undefined
 							? `Another device already simmed this day, so this sim was skipped. Catching up to the cloud now.`
 							: `Someone else got to this game first, so it wasn't simmed here. Catching up to the cloud now — the result will appear in a moment.`,
 					persistent: true,
@@ -1385,7 +1397,7 @@ const playDays = async (
 			// A single-game sim asks its own question, which never touches the
 			// one-shot crossing permission - see singleGameWaitsAtSimStop.
 			const decideStop = () =>
-				gidOneGame === undefined
+				slice === undefined
 					? shouldStopAtSimStop(start, stop)
 					: singleGameWaitsAtSimStop(stop);
 			let stopHere = decideStop();
@@ -1584,7 +1596,7 @@ const playDays = async (
 		spreadBiases = await getTeamSpreadBias(g.get("season"));
 
 		// If live game sim, only do that one game, not the whole day.
-		const plan = scheduleForSim(schedule, gidOneGame);
+		const plan = scheduleForSim(schedule, slice);
 		schedule = plan.games;
 		const dayOver = plan.dayOver;
 
@@ -1611,7 +1623,7 @@ const playDays = async (
 		// college game can't be played here as well.
 		const claimDayOrBail = async (games: ScheduleGame[]) => {
 			const gids = games.map((game) => game.gid);
-			if (gidOneGame === undefined && !isTradeDeadlineGame(games[0])) {
+			if (slice === undefined && !isTradeDeadlineGame(games[0])) {
 				gids.push(...(await collegeGidsTonight()));
 			}
 			return claimSliceOrBail(games[0]!.day, gids, games[0]!.date);
@@ -1627,7 +1639,7 @@ const playDays = async (
 		// of the pro day it comes before, as one of tonight's college games
 		// is (cbPlayCollegeGame); the pro day claims the rest.
 		const collegeOnly =
-			gidOneGame === undefined ? await collegeOnlyToday() : undefined;
+			slice === undefined ? await collegeOnlyToday() : undefined;
 		if (collegeOnly) {
 			const gids = (await idb.cache.collegeSchedule())
 				.filter((game) => game.day <= collegeOnly.night)
@@ -1811,7 +1823,7 @@ const playDays = async (
 			// single game never runs it - its publish is no advance - and
 			// waits for it.
 			if (dueThisSeason(g.get("dayCloseDue"), g.get("season"))) {
-				if (gidOneGame !== undefined) {
+				if (slice !== undefined) {
 					syncDebugLog("sim:game-waits-day-close", { gid: gidOneGame });
 					sayDayNotClosed();
 					await cbNoGames();
@@ -1888,7 +1900,7 @@ const playDays = async (
  * @param {number} numDays An integer representing the number of days to be simulated. If numDays is larger than the number of days remaining, then all games will be simulated up until either the end of the regular season or the end of the playoffs, whichever happens first.
  * @param {number?} gidOneGame Game ID number if we just want to sim one game rather than the whole day. Must be defined if playByPlay is true.
  * @param {boolean?} playByPlay When true, an array of strings representing the play-by-play game simulation are included in the api.realtimeUpdate raw call.
- * @param dayStep holdDayClose: a day's last game leaves its end for a step of its own (dayClose.ts, closeDay).
+ * @param dayStep holdDayClose: a day's last game leaves its end for a step of its own (dayClose.ts, closeDay). gids: just these of today's games; clock: the clock they tipped on (leagueClock.ts).
  * @returns Whether a live playback reached the screen (see liveSimDelivered).
  */
 const play = async (
@@ -1896,12 +1908,19 @@ const play = async (
 	conditions: Conditions,
 	gidOneGame?: number,
 	playByPlay?: boolean,
-	dayStep: Pick<DayStep, "holdDayClose"> = {},
+	dayStep: Pick<DayStep, "holdDayClose" | "gids" | "clock"> = {},
 ): Promise<boolean> => {
+	const slice = sliceOf(gidOneGame, dayStep);
+	// With the room's auto play on the real clock, a day ends at the clock's
+	// midnight, however early its last game is played (a league mate's own).
+	if (slice !== undefined && roomClockEndsDay()) {
+		dayStep = { ...dayStep, holdDayClose: dayStep.holdDayClose ?? true };
+	}
+
 	// A single game of the next day comes after the held end of the day
 	// before (dayClose.ts): that first, as its own step, where it can run.
 	if (
-		gidOneGame !== undefined &&
+		slice !== undefined &&
 		dueThisSeason(g.get("dayCloseDue"), g.get("season")) &&
 		advancesHere() &&
 		!lock.get("newPhase") &&
@@ -1928,13 +1947,15 @@ const runPlay = async (
 	playByPlay: boolean | undefined,
 	dayStep: DayStep,
 ): Promise<boolean> => {
+	const slice = sliceOf(gidOneGame, dayStep);
 	// A single-game sim (gidOneGame set: a live sim or "Sim one game") must
 	// never push a phone notification - only a full day/week/month sim does.
 	// Flag the whole window up front (before any game is written or the live
 	// game navigates) so afterAction stays silent no matter what drains the
 	// changeset; a day sim (gidOneGame undefined) clears it so it notifies.
+	// (The clock's tips as well: the day's end tells everyone.)
 	let closeSingleGameSim: (() => void) | undefined;
-	if (gidOneGame !== undefined) {
+	if (slice !== undefined) {
 		closeSingleGameSim = beginSingleGameSim();
 	} else {
 		resetSingleGameSims();
@@ -1986,7 +2007,7 @@ const runPlay = async (
 			// the sim's interleaved writes and leave its delta unpublished.
 			// (A whole day or more is a timeline advance, published as one -
 			// see changeTracker.advanceLabel.)
-			const advance = gidOneGame === undefined ? "playMenu.sim" : undefined;
+			const advance = slice === undefined ? "playMenu.sim" : undefined;
 			changeTracker.beginSim(advance);
 			// The room held busy from the first day to the last, however long
 			// after the call that started it (advanceLease.ts).

@@ -645,6 +645,10 @@ export type Game = {
 	date?: string;
 	// When it tipped (ScheduleGame.tip).
 	tip?: number;
+	// Simmed by auto play's real clock as it tipped: the real time (ms) of its
+	// tip on the room's clock, and how long a minute of that clock took - the
+	// same on every device, whatever the schedule does later.
+	onClock?: { tipAt: number; msPerMinute: number };
 	finals?: boolean;
 	forceWin?: number; // If defined, it's the number of iterations that were used to force the win/tie
 	gid: number;
@@ -2292,6 +2296,9 @@ export type SyncedAutoPlay = {
 	stopAfter?: { season: number; day: number };
 	stopAfterSims?: number;
 	stopAt?: number;
+	// On the real clock: the clock of the day on now, or of the next one, before
+	// it starts (nextRunAt is when it ends). See common/leagueClock.ts.
+	clock?: LeagueClock;
 };
 
 // A live-sim broadcast this device is part of, mirrored into UI local state so
@@ -4161,6 +4168,11 @@ export type Team = {
 	// Optional because no upgrade - undefined is true, like the default
 	restInGarbageTime?: boolean;
 
+	// Under auto play's real clock, this user's team's games are simmed at their
+	// tips like the rest of the league's. Otherwise they're the user's to sim
+	// until the day ends.
+	simAtTip?: boolean;
+
 	// [regular season, playoffs]
 	playThroughInjuries: [number, number];
 	// On the NBA calendar, the user's choice in days instead - set once the
@@ -5231,6 +5243,7 @@ import type {
 import type { REAL_DRAFT_RATINGS, TIEBREAKERS } from "./constants.ts";
 import { realBannersSchema, type BannerSet } from "./realBanners.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
+import type { LeagueClock } from "./leagueClock.ts";
 import type { CoarseRowFacts } from "./coarsenRating.ts";
 import type { TitleBarDropdown } from "../ui/components/Dropdown.tsx";
 import type { LookingForState } from "../ui/views/TradingBlock/useLookingForState.ts";

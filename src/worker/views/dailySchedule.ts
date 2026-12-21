@@ -64,6 +64,7 @@ import {
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getCalendarIfDated } from "./calendar.ts";
 import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
+import { dueThisSeason } from "../core/game/dayClose.ts";
 import {
 	getPlannedPlayoffGames,
 	lastNight,
@@ -425,6 +426,16 @@ export default defineView({
 						) {
 							liveDay = game.day;
 						}
+					}
+					// (Or a day with its games all played that hasn't ended yet -
+					// game/dayClose.ts.)
+					const due = g.get("dayCloseDue");
+					if (
+						liveDay === undefined &&
+						!college &&
+						dueThisSeason(due, inputs.season)
+					) {
+						liveDay = due.day;
 					}
 					if (
 						liveDay !== undefined &&

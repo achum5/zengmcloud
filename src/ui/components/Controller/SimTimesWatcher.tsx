@@ -55,6 +55,7 @@ const SimTimesWatcher = () => {
 	const [own, setOwn] = useState(() => ({
 		settings: autoPlayScheduler.settings,
 		nextRunAt: autoPlayScheduler.state.nextRunAt,
+		clock: autoPlayScheduler.state.clock,
 	}));
 	useEffect(() => {
 		if (typeof lid === "number") {
@@ -63,9 +64,10 @@ const SimTimesWatcher = () => {
 		setOwn({
 			settings: autoPlayScheduler.settings,
 			nextRunAt: autoPlayScheduler.state.nextRunAt,
+			clock: autoPlayScheduler.state.clock,
 		});
 		return autoPlayScheduler.subscribe((settings, state) => {
-			setOwn({ settings, nextRunAt: state.nextRunAt });
+			setOwn({ settings, nextRunAt: state.nextRunAt, clock: state.clock });
 		});
 	}, [lid]);
 
@@ -85,6 +87,7 @@ const SimTimesWatcher = () => {
 		}
 	}
 	const on = rules !== undefined && rules.length > 0;
+	const clock = simmer ? own.clock : mpAutoPlay?.clock;
 
 	// The days left, asked again whenever the league moves on (a day simmed
 	// anywhere in the room) or the room readies up for a stop.
@@ -150,6 +153,7 @@ const SimTimesWatcher = () => {
 				...(stopAfterSims !== undefined ? { stopAfterSims } : {}),
 				...(stopAt !== undefined ? { stopAt } : {}),
 			},
+			clock,
 		});
 		const nowMs = now.getTime();
 		const byDay = new Map<number, string>();
@@ -170,6 +174,7 @@ const SimTimesWatcher = () => {
 		stopAfterDay,
 		stopAfterSims,
 		stopAt,
+		clock?.opensAt,
 		minute,
 	]);
 

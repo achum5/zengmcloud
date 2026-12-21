@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1634,
+		date: "2026-12-21",
+		text: "Auto play has a Real clock (on the Auto Play page). Instead of a countdown, the top of the screen shows the league's time, from 5 PM ET (or the day's first tip) to midnight. Each game sims when it tips off, the day ends at midnight, and everyone in the league sees the same clock. Turn off Sim my games at tip there to keep playing your own games whenever you like before midnight.",
+	},
+	{
 		n: 1633,
 		date: "2026-12-21",
 		text: "College games being played live stay hidden till they end too: school schedules, Daily Schedule, standings, Top 25, power rankings, bracketology, team and player stats and award races all wait for the final, just like on the pro side.",
