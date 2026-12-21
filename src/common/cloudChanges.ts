@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1639,
+		date: "2026-12-21",
+		text: "3D defenses rotate behind the help: when a defender leaves his man to stop a drive, the nearest teammate slides over to the man left open, and defenders start back to their own man just before the pass comes out, as NBA teams do. Kick-out threes are a little less wide open.",
+	},
+	{
 		n: 1638,
 		date: "2026-12-21",
 		text: "Press conferences look much closer to real ones: players hold up their new jersey by its shoulders and it hangs like cloth, everyone stands shoulder to shoulder in front of the backdrop, the cameras are closer and at eye level, whoever isn't talking looks at whoever is, and everybody's face is 3D from the first shot. They're lighter on phones too.",

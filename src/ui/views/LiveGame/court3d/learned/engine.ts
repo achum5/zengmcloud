@@ -70,6 +70,8 @@ import {
 	helpRank,
 	helpWho,
 } from "./helpRoom.ts";
+import { REC_FROM, recBy, recKind } from "./recover.ts";
+import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
 import { SCREEN_SIDE, sideAt, underOdds } from "./screenRoute.ts";
 import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
@@ -1240,6 +1242,11 @@ type Scoring = {
 	cA: number;
 	cB: number;
 	cW: number;
+	hfOn: boolean;
+	hfX: number;
+	hfY: number;
+	hfR: number;
+	hpW: number;
 	gVar2: number;
 	x0: number;
 	y0: number;
@@ -1413,6 +1420,19 @@ const scoreCushion = (m: Scoring): void => {
 		const e = Math.hypot(x0 + mx * c - my * s - cX, y0 + mx * s + my * c - cY);
 		const miss = Math.max(0, e - cB, cA - e);
 		l[k] = l[k]! - (cW * miss * miss) / gVar2;
+	}
+};
+const scoreHelpOff = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, hfX, hfY, hfR, hpW } = m;
+	for (let k = 0; k < K; k++) {
+		// (And no nearer the man with it than his share of NBA help.)
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const miss =
+			hfR - Math.hypot(x0 + mx * c - my * s - hfX, y0 + mx * s + my * c - hfY);
+		if (miss > 0) {
+			l[k] = l[k]! - (hpW * miss * miss) / gVar2;
+		}
 	}
 };
 const scoreLine = (m: Scoring): void => {
@@ -1983,6 +2003,9 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.cH > 0) {
 		scoreCushion(m);
 	}
+	if (m.hfOn) {
+		scoreHelpOff(m);
+	}
 	if (m.lineOn) {
 		scoreLine(m);
 	}
@@ -2082,6 +2105,20 @@ export const playLearned = (
 	// (And each helper's for his from it: helpRoom.ts.)
 	const helpRng = rngOf((seed ^ 0x165667b1) >>> 0);
 	const helpU = Array.from({ length: 10 }, () => helpRng.normal());
+	// (And each one's for taking the man the help left: rotate.ts.)
+	const rotRng = rngOf((seed ^ 0x2f6b1d93) >>> 0);
+	const rotU = Array.from({ length: 10 }, () => rotRng.normal());
+	// (How far one man is from another, and from the rim, then, ft.)
+	const manApart = (t: number, a: number, b: number) =>
+		Math.hypot(
+			gen[(t * 10 + a) * 2]! - gen[(t * 10 + b) * 2]!,
+			gen[(t * 10 + a) * 2 + 1]! - gen[(t * 10 + b) * 2 + 1]!,
+		);
+	const rimFrom = (t: number, a: number) =>
+		Math.hypot(
+			gen[(t * 10 + a) * 2]! - RIM_X,
+			gen[(t * 10 + a) * 2 + 1]! - RIM_Y,
+		);
 	// (And each man's place among NBA men on the man with it: onBall.ts
 	// ON_BALL_AT.)
 	const placeRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
@@ -5317,6 +5354,58 @@ export const playLearned = (
 					cY = wayAt(shooter, t + cH, 1);
 				}
 			}
+			// BACK TO HIS MAN BEFORE THE THROW (recover.ts): the man on the
+			// one it goes to next, in the last 0.4 s before it is thrown, as
+			// NBA men went back at theirs (or, one about to shoot a three off
+			// it, came off him).
+			const rcW = cfg.recoverW ?? closeW;
+			if (
+				rcW > 0 &&
+				!off[i] &&
+				i !== onShooter &&
+				!flight &&
+				holder >= 0 &&
+				plan &&
+				plan.j !== holder &&
+				i === S.MU[t * 10 + plan.j]
+			) {
+				const hx = gen[(t * 10 + holder) * 2]!;
+				const hy = gen[(t * 10 + holder) * 2 + 1]!;
+				const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
+				const toThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t;
+				const shoots = plan.j === shooter && rel - plan.c <= 10;
+				// (One who goes up with it nearer in: closeouts.ts has him.)
+				if (
+					toThrow <= REC_FROM &&
+					(!shoots ||
+						closeClass(Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y)) === 0)
+				) {
+					const tx = gen[(t * 10 + plan.j) * 2]!;
+					const ty = gen[(t * 10 + plan.j) * 2 + 1]!;
+					const d0 = Math.hypot(x0 - tx, y0 - ty);
+					if (!shotOn) {
+						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+						hustle[i] =
+							keepU * hustle[i]! +
+							Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+					}
+					const u = normalCdf(hustle[i]!);
+					const band = cfg.closeBand ?? CLOSE_BAND;
+					const cls = recKind(
+						shoots,
+						Math.hypot(tx - RIM_X, ty - RIM_Y),
+						Math.hypot(hx - RIM_X, hy - RIM_Y),
+					);
+					// (Something new to him: not on with the move he was in.)
+					shotOn = true;
+					cH = AHEAD;
+					cW = rcW;
+					cA = Math.max(0, d0 + recBy(cls, toThrow, d0, u - band, cH));
+					cB = Math.max(cA, d0 + recBy(cls, toThrow, d0, u + band, cH));
+					cX = wayAt(plan.j, t + cH, 0);
+					cY = wayAt(plan.j, t + cH, 1);
+				}
+			}
 			// THE MAN ON THE BALL (onBall.ts): not closing out on a shot, the
 			// man on the one with it - or on the one it is flying to - as far
 			// from him 0.4 s on as NBA men in his place were.
@@ -5596,13 +5685,93 @@ export const playLearned = (
 					}
 				}
 			}
+			// THE ROTATION BEHIND THE HELP (rotate.ts): a man whose own
+			// defender has gone to help is taken by the nearest other one
+			// (not his, not the man on the ball) as NBA defenders in his
+			// place took him.
+			const rtW = cfg.rotateW ?? HELP_W;
+			let rotating = false;
+			if (cH === 0 && rtW > 0 && !off[i] && holder >= 0 && !flight) {
+				const onB = S.MU[t * 10 + holder]!;
+				let open = -1;
+				let openD = Infinity;
+				if (i !== onB && rimFrom(t, holder) < HELP_RIM.at(-1)!) {
+					for (let o = 0; o < 10; o++) {
+						if (!off[o] || o === holder) {
+							continue;
+						}
+						const m = S.MU[t * 10 + o]!;
+						if (
+							m === i ||
+							m === onB ||
+							manApart(t, m, holder) >= ROT_HELP ||
+							manApart(t, m, o) < ROT_OPEN
+						) {
+							continue;
+						}
+						// (He is the nearest of the rest to him.)
+						const d = manApart(t, i, o);
+						let nearest = true;
+						for (let j = 0; j < 10; j++) {
+							if (
+								!off[j] &&
+								j !== i &&
+								j !== m &&
+								j !== onB &&
+								manApart(t, j, o) < d
+							) {
+								nearest = false;
+								break;
+							}
+						}
+						if (nearest && d < openD) {
+							open = o;
+							openD = d;
+						}
+					}
+				}
+				if (open >= 0) {
+					rotU[i] =
+						ROT_KEEP * rotU[i]! +
+						Math.sqrt(1 - ROT_KEEP * ROT_KEEP) * rotRng.normal();
+					const u = normalCdf(rotU[i]!);
+					const band = cfg.helpBand ?? HELP_BAND;
+					// (His own man: whom the matchup has him on.)
+					let own = -1;
+					for (let o = 0; o < 10; o++) {
+						if (off[o] && S.MU[t * 10 + o] === i) {
+							own = o;
+						}
+					}
+					const oFt = own >= 0 ? manApart(t, i, own) : Infinity;
+					const rFt = rimFrom(t, open);
+					cH = AHEAD;
+					cW = rtW;
+					cA = Math.max(
+						0,
+						openD + rotBy(oFt, rFt, openD, Math.max(0, u - band), cH),
+					);
+					cB = Math.max(
+						cA,
+						openD + rotBy(oFt, rFt, openD, Math.min(1, u + band), cH),
+					);
+					cX = wayAt(open, t + cH, 0);
+					cY = wayAt(open, t + cH, 1);
+					rotating = true;
+				}
+			}
 			// HELP STAYS HOME (helpRoom.ts): a defender off the ball no nearer
 			// the man with it 0.4 s on than his own share of NBA help were,
 			// for how far his own man is from him and whether the man with it
 			// is still, on the move or coming in - till he goes up in close.
+			// (One rotating too: at the man left open, that far off the ball.)
 			const hpW = cfg.helpW ?? HELP_W;
+			let hfOn = false;
+			let hfX = 0;
+			let hfY = 0;
+			let hfR = 0;
 			if (
-				cH === 0 &&
+				(cH === 0 || rotating) &&
 				hpW > 0 &&
 				!off[i] &&
 				holder >= 0 &&
@@ -5644,14 +5813,12 @@ export const playLearned = (
 					const u = normalCdf(helpU[i]!);
 					const band = cfg.helpBand ?? HELP_BAND;
 					const cls = helpClass(hr);
-					cH = AHEAD;
-					cW = hpW;
-					cX = wayAt(holder, t + cH, 0);
-					cY = wayAt(holder, t + cH, 1);
+					const bx = wayAt(holder, t + AHEAD, 0);
+					const by = wayAt(holder, t + AHEAD, 1);
 					// (From where he is (helpMove): as far from where the man
 					// with it will be as he would be if he stood, and how fast
 					// he has been going off him - coming in, less than 0.)
-					const stand = Math.hypot(x0 - cX, y0 - cY);
+					const stand = Math.hypot(x0 - bx, y0 - by);
 					const t2 = Math.max(0, t - 2);
 					const goOut =
 						t - t2 < 1
@@ -5663,25 +5830,37 @@ export const playLearned = (
 									)) /
 								((t - t2) / 10);
 					const z = helpRank(w, cls, pace, mFrom, stand);
-					cA = Math.max(
-						0,
-						stand + helpMove(w, cls, pace, z, goOut, Math.max(0, u - band)),
-					);
-					cB = Math.max(
-						cA,
-						stand + helpMove(w, cls, pace, z, goOut, Math.min(1, u + band)),
-					);
 					// (No nearer him than his own place among NBA help in his
 					// place - and from nearer, back out to it no faster than
 					// NBA help so placed backed off.)
 					const fl = helpAt(w, cls, pace, mFrom, Math.max(0, u - band));
-					if (cB < fl) {
-						cA = cB = Math.max(
-							cB,
-							Math.min(fl, stand + helpMove(w, cls, pace, z, goOut, HELP_PACE)),
-						);
+					const back = Math.min(
+						fl,
+						stand + helpMove(w, cls, pace, z, goOut, HELP_PACE),
+					);
+					if (rotating) {
+						hfOn = true;
+						hfX = bx;
+						hfY = by;
+						hfR = back;
 					} else {
-						cA = Math.max(cA, fl);
+						cH = AHEAD;
+						cW = hpW;
+						cX = bx;
+						cY = by;
+						cA = Math.max(
+							0,
+							stand + helpMove(w, cls, pace, z, goOut, Math.max(0, u - band)),
+						);
+						cB = Math.max(
+							cA,
+							stand + helpMove(w, cls, pace, z, goOut, Math.min(1, u + band)),
+						);
+						if (cB < fl) {
+							cA = cB = Math.max(cB, back);
+						} else {
+							cA = Math.max(cA, fl);
+						}
 					}
 				}
 			}
@@ -6031,6 +6210,11 @@ export const playLearned = (
 				cA,
 				cB,
 				cW,
+				hfOn,
+				hfX,
+				hfY,
+				hfR,
+				hpW,
 				gVar2,
 				x0,
 				y0,

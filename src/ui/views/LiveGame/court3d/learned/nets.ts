@@ -247,6 +247,14 @@ export type Settings = {
 	// is kept to coming out at him as NBA help did - xOut.ts; closeW if
 	// unsaid, 0 off.)
 	xOutW?: number;
+	// (How hard the nearest other defender to a man whose own has gone to
+	// help is kept to taking him as NBA defenders did - rotate.ts; HELP_W if
+	// unsaid, 0 off.)
+	rotateW?: number;
+	// (How hard the man on the one a pass goes to next is kept to going back
+	// at him as NBA men did just before the throw - recover.ts; closeW if
+	// unsaid, 0 off.)
+	recoverW?: number;
 	onBallBand?: number;
 	// (The man on the man with it kept to his own place among NBA men, his
 	// draw less and more this - onBall.ts ON_BALL_PLACE_BAND if unsaid, 0
