@@ -1,4 +1,4 @@
-import type { CourtTimeline, Fx } from "../director.ts";
+import type { Call, CourtTimeline } from "../director.ts";
 import { endSpotAt, seatsAt, tensionAt } from "../evaluate.ts";
 import { rimPt, type Side, switchedAt, withBaskets } from "../geometry.ts";
 
@@ -39,16 +39,6 @@ export type CrowdNight = {
 	empty?: boolean;
 };
 
-// A whistle against the home side (the ball to the road team) the home fans
-// let the officials hear about; one their way, they like.
-const FOULS = new Set<Fx["call"]>([
-	"foul",
-	"shootingFoul",
-	"andOne",
-	"offensive",
-	"travel",
-]);
-
 // A shot up in the air: from when he lets it go to when it is decided at
 // the rim, and whose. (A pass into a play at the rim - see physics.ts.)
 // (`three`: from out past where the arc is nearest the rim.)
@@ -58,6 +48,8 @@ export type Flight = {
 	team: Side;
 	made: boolean;
 	three: boolean;
+	// How many times it hit the iron or the glass before it was decided.
+	touches: number;
 };
 const THREE_FROM = 22;
 
@@ -99,6 +91,7 @@ const basketSize = (big: boolean, dunk: boolean, late: number): number =>
 const flightsOf = (tl: CourtTimeline): Flight[] => {
 	const out: Flight[] = [];
 	const cheers = tl.fx.filter((f) => f.kind === "cheer");
+	const clanks = tl.fx.filter((f) => f.kind === "clank").map((f) => f.t);
 	for (let i = 0; i + 1 < tl.ball.length; i++) {
 		const a = tl.ball[i]!;
 		const b = tl.ball[i + 1]!;
@@ -116,7 +109,8 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 		const rim = withBaskets(switchedAt(tl, a.t0), () => rimPt(team));
 		const three =
 			!!from && Math.hypot(from.x - rim.x, from.y - rim.y) >= THREE_FROM;
-		out.push({ t0: a.t0, t1: b.t1, team, made, three });
+		const touches = clanks.filter((t) => t >= a.t1 && t <= b.t1).length;
+		out.push({ t0: a.t0, t1: b.t1, team, made, three, touches });
 	}
 	return out;
 };
@@ -124,6 +118,38 @@ const flightsOf = (tl: CourtTimeline): Flight[] => {
 // When the game is over, and who won it.
 const gameOverOf = (tl: CourtTimeline): number | undefined =>
 	tl.beats.findLast((b) => b.type === "gameOver")?.actionStart;
+
+// A CALL, AS THE FANS TAKE IT: one against their own side (the ball to the
+// road team) they let the officials hear about - a foul most; one the road
+// team brought on itself, the ball to them, they like - the shot clock run
+// out on the road team, their defense held all of it, the most. How big
+// (0 to 1), and so much bigger late in a close one.
+const AGAINST_HOME: Partial<Record<Call, number>> = {
+	foul: 0.3,
+	shootingFoul: 0.3,
+	andOne: 0.3,
+	offensive: 0.3,
+	travel: 0.25,
+};
+const FOR_HOME: Partial<Record<Call, number>> = {
+	offensive: 0.5,
+	travel: 0.35,
+	clock: 0.6,
+};
+const CALL_LATE = 0.4;
+// A STEAL: the building up as the ball goes the other way - theirs a
+// roar, the road team's a groan.
+const STEAL_HOME = 0.75;
+const STEAL_ROAD = 0.3;
+// (Who has the ball this long after a steal.)
+const STEAL_AFTER = 400;
+// A MISS AS THE FANS TAKE IT: a home three that doesn't go - the building
+// let down after it went up with the shot; one that rattled round the iron
+// and out, an "ooh"; late in a close one any home miss a groan, and a road
+// team's a cheer of relief.
+const MISS_THREE = 0.2;
+const MISS_RATTLED = 0.4;
+const RATTLES = 2;
 
 const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 	const out: Reaction[] = [];
@@ -200,25 +226,21 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 					});
 				}
 				break;
-			case "whistle":
-				if (f.call && FOULS.has(f.call) && f.team !== undefined) {
-					if (f.team !== HOME) {
-						out.push({
-							t: f.t + 300,
-							kind: "boo",
-							home: true,
-							size: 0.3 + 0.5 * late,
-						});
-					} else if (f.call === "offensive") {
-						out.push({
-							t: f.t + 200,
-							kind: "cheer",
-							home: true,
-							size: 0.5 + 0.3 * late,
-						});
-					}
+			case "whistle": {
+				if (!f.call || f.team === undefined) {
+					break;
+				}
+				const size = (f.team === HOME ? FOR_HOME : AGAINST_HOME)[f.call];
+				if (size !== undefined) {
+					out.push({
+						t: f.t + (f.team === HOME ? 200 : 300),
+						kind: f.team === HOME ? "cheer" : "boo",
+						home: true,
+						size: Math.min(1, size + CALL_LATE * late),
+					});
 				}
 				break;
+			}
 			case "clinch":
 			case "confetti":
 				out.push({ t: f.t, kind: "roar", home: f.team === HOME, size: 1 });
@@ -227,21 +249,62 @@ const reactionsOf = (tl: CourtTimeline, flights: Flight[]): Reaction[] => {
 				break;
 		}
 	}
-	// A miss late in a close one: a groan for the home side's, a cheer of
-	// relief for the road team's.
+	// The ball stolen.
+	for (const b of tl.beats) {
+		if (b.type !== "stl") {
+			continue;
+		}
+		const team = possAt(tl, b.actionStart + STEAL_AFTER);
+		if (team === undefined || (over !== undefined && b.actionStart >= over)) {
+			continue;
+		}
+		const late = tense(b.actionStart);
+		out.push(
+			team === HOME
+				? {
+						t: b.actionStart,
+						kind: "roar",
+						home: true,
+						size: Math.min(1, STEAL_HOME + 0.25 * late),
+					}
+				: {
+						t: b.actionStart,
+						kind: "groan",
+						home: true,
+						size: STEAL_ROAD + 0.3 * late,
+					},
+		);
+	}
+	// A miss.
 	for (const fl of flights) {
 		if (fl.made) {
 			continue;
 		}
 		const late = tense(fl.t1);
-		if (late <= 0) {
-			continue;
+		if (fl.team === HOME) {
+			if (fl.touches >= RATTLES && (fl.three || late > 0)) {
+				out.push({
+					t: fl.t1,
+					kind: "ooh",
+					home: true,
+					size: Math.min(1, MISS_RATTLED + 0.35 * late),
+				});
+			} else if (fl.three || late > 0) {
+				out.push({
+					t: fl.t1,
+					kind: "groan",
+					home: true,
+					size: (fl.three ? MISS_THREE : 0.25) + 0.35 * late,
+				});
+			}
+		} else if (late > 0) {
+			out.push({
+				t: fl.t1,
+				kind: "cheer",
+				home: true,
+				size: 0.3 + 0.35 * late,
+			});
 		}
-		out.push(
-			fl.team === HOME
-				? { t: fl.t1, kind: "groan", home: true, size: 0.25 + 0.35 * late }
-				: { t: fl.t1, kind: "cheer", home: true, size: 0.3 + 0.35 * late },
-		);
 	}
 	out.sort((a, b) => a.t - b.t);
 	return out;

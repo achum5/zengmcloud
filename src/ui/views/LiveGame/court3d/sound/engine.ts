@@ -17,7 +17,9 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
+import { CrowdGrains } from "./grains.ts";
 import { MUSIC_KINDS, type MusicLevels } from "./music.ts";
+import { crowdTone, crowdToneOf } from "./tone.ts";
 
 // THE GAME'S SOUND, PLAYED: each sound on the floor and each roar of the
 // crowd the court put down for a frame (see score.ts - what and when, and
@@ -48,9 +50,44 @@ const LAYERS: Partial<Record<Slot, Layer[]>> = {
 // A sound this long (s) or longer lasts (see Heard): a dribble's or a
 // catch's is over as it lands, whatever the speed.
 const LASTS_FROM = 0.5;
-// The crowd's layers each from two places in the one recording, off to
-// either side: as wide as the building, no more held than one.
-const BED_SPREAD = 0.65;
+// A crowd's layer kept going (see grains.ts) this long (s) after it was
+// last wanted - while its level dies away - and put down this far ahead of
+// the sound clock.
+const BED_HOLD = 0.8;
+const BED_AHEAD = 0.35;
+// (A layer this quiet in the crowd isn't heard.)
+const BED_HEARD = 0.002;
+// THE SAME SOUND, HIT HARDER: of a sound's takes, the brighter the harder
+// it was hit (a ball slammed into the iron rings higher than one rolling
+// round it) - a take picked by how hard (see Heard), give or take this
+// share of them.
+const HARD_SLOTS = new Set<Slot>([
+	"dribble",
+	"floor",
+	"catch",
+	"swish",
+	"rim",
+	"glass",
+	"block",
+	"squeak",
+]);
+const HARD_SPREAD = 0.35;
+// How bright a take is: its sound's change sample to sample against the
+// sound itself (more of it up high, the more).
+const brightOf = (buf: AudioBuffer): number => {
+	const x = buf.getChannelData(0);
+	let e = 0;
+	let d = 0;
+	for (let i = 1; i < x.length; i++) {
+		e += x[i]! * x[i]!;
+		const v = x[i]! - x[i - 1]!;
+		d += v * v;
+	}
+	return e > 0 ? d / e : 0;
+};
+// (A sound heard from far down the floor has lost its top end: see
+// placeOf. Up to here (Hz) nothing is lost that the floor's recordings have.)
+const TONE_FULL = 12000;
 // A crowd letting go is at full voice this long after its moment (s): its
 // recording started that far before where its crowd gets there (see
 // onsetOf) - a basket's roar on the basket, not a beat after it, whatever
@@ -178,6 +215,11 @@ export class GameSound {
 	private readonly floor: GainNode;
 	private readonly crowd: GainNode;
 	private readonly bedGains: GainNode[];
+	// The crowd through the building's microphones (see tone.ts), and its
+	// layers as stretches that never come round again (grains.ts).
+	private readonly tone: ReturnType<typeof crowdTone>;
+	private readonly grains: CrowdGrains;
+	private readonly bedWant: number[] = BEDS.map(() => -Infinity);
 	private readonly music: GainNode;
 	private readonly musicGains: GainNode[];
 	// Each sound out through its own (see mix.ts Bus).
@@ -187,6 +229,8 @@ export class GameSound {
 	private readonly echoIn: GainNode;
 	private loops: AudioScheduledSourceNode[] = [];
 	private bank: Bank | undefined;
+	// Each sound's takes from the softest-sounding up (see HARD_SLOTS).
+	private readonly byHard = new Map<Slot, AudioBuffer[]>();
 	// How loud each of the crowd's layers is (see bedMix).
 	private bedLoud: (number | undefined)[] = BEDS.map(() => undefined);
 	// The night, and the building's era: the court works out its sound by
@@ -243,13 +287,16 @@ export class GameSound {
 		this.floor = ctx.createGain();
 		this.floor.connect(this.out);
 		this.crowd = ctx.createGain();
-		this.crowd.connect(this.out);
+		this.tone = crowdTone(ctx);
+		this.crowd.connect(this.tone.into);
+		this.tone.out.connect(this.out);
 		this.bedGains = BEDS.map(() => {
 			const g = ctx.createGain();
 			g.gain.value = 0;
 			g.connect(this.crowd);
 			return g;
 		});
+		this.grains = new CrowdGrains(ctx, this.bedGains, 0x2545f491);
 		this.music = ctx.createGain();
 		this.music.connect(this.out);
 		const musicEcho = ctx.createGain();
@@ -274,9 +321,11 @@ export class GameSound {
 		this.master.gain.setTargetAtTime(volumeGain(v), this.ctx.currentTime, 0.05);
 	}
 
-	// The sounds, once they are here: the crowd's layers and the building's
-	// music going from now on (silent till wanted), each from its own point
-	// in its loop - each crowd layer from two points, one either side.
+	// The sounds, once they are here: the crowd's layers ready (see
+	// grains.ts) and the building's music going from now on (silent till
+	// wanted), each from its own point in its loop; the crowd's tone fitted
+	// to its recordings (tone.ts); each sound's takes put in order of how
+	// hard they sound.
 	setBank(bank: Bank) {
 		if (this.dead) {
 			return;
@@ -287,7 +336,6 @@ export class GameSound {
 			buf: AudioBuffer | undefined,
 			into: GainNode,
 			from: number,
-			pan: number,
 		) => {
 			if (!buf) {
 				return;
@@ -295,26 +343,35 @@ export class GameSound {
 			const src = ctx.createBufferSource();
 			src.buffer = buf;
 			src.loop = true;
-			if (pan !== 0 && typeof ctx.createStereoPanner === "function") {
-				const p = ctx.createStereoPanner();
-				p.pan.value = pan;
-				src.connect(p);
-				p.connect(into);
-			} else {
-				src.connect(into);
-			}
+			src.connect(into);
 			src.start(0, (from * buf.duration) % buf.duration);
 			this.loops.push(src);
 		};
-		for (const [j, level] of BEDS.entries()) {
-			const buf = bank.get(`bed${level}`)?.[0];
-			loop(buf, this.bedGains[j]!, j * 0.37, -BED_SPREAD);
-			loop(buf, this.bedGains[j]!, j * 0.37 + 0.5, BED_SPREAD);
+		const beds = BEDS.map((level) => bank.get(`bed${level}`)?.[0]);
+		for (const [j, buf] of beds.entries()) {
 			this.bedLoud[j] = buf ? loudOf(buf) : undefined;
 		}
+		this.grains.stopAll();
+		this.grains.setBuffers(beds);
 		this.level = -1;
 		for (const [j, kind] of MUSIC_KINDS.entries()) {
-			loop(bank.get(kind)?.[0], this.musicGains[j]!, j * 0.37, 0);
+			loop(bank.get(kind)?.[0], this.musicGains[j]!, j * 0.37);
+		}
+		const tone = crowdToneOf([
+			...beds,
+			...[...SWELLS].flatMap((slot) => bank.get(slot) ?? []),
+		]);
+		this.tone.set(tone.low, tone.high, tone.gain);
+		this.byHard.clear();
+		for (const slot of HARD_SLOTS) {
+			const takes = bank.get(slot);
+			if (takes && takes.length > 1) {
+				const b = new Map(takes.map((t) => [t, brightOf(t)]));
+				this.byHard.set(
+					slot,
+					[...takes].sort((p, q) => b.get(p)! - b.get(q)!),
+				);
+			}
 		}
 		// (Where each crowd's recording gets there, read now - not as the
 		// game goes.)
@@ -343,8 +400,10 @@ export class GameSound {
 		rate = 1,
 		pace = 1,
 		lasts = 0,
+		hard = -1,
+		tone = 0,
 	) {
-		const takes = this.bank?.get(slot);
+		const takes = this.byHard.get(slot) ?? this.bank?.get(slot);
 		if (!takes || takes.length === 0) {
 			// (One made of others: see LAYERS.)
 			const layers = LAYERS[slot];
@@ -363,6 +422,8 @@ export class GameSound {
 						rate * l.rate,
 						pace,
 						lasts,
+						hard,
+						tone,
 					);
 				}
 			}
@@ -374,7 +435,16 @@ export class GameSound {
 		}
 		const ctx = this.ctx;
 		const src = ctx.createBufferSource();
-		const take = takes[Math.floor(hash01(key, 1) * takes.length)]!;
+		// (How hard, give or take: see HARD_SLOTS - or any of them.)
+		const pick =
+			hard >= 0 && this.byHard.has(slot)
+				? Math.min(
+						1,
+						Math.max(0, hard + (hash01(key, 1) - 0.5) * 2 * HARD_SPREAD),
+					)
+				: hash01(key, 1);
+		const take =
+			takes[Math.min(takes.length - 1, Math.floor(pick * takes.length))]!;
 		src.buffer = take;
 		// (Each a little different: a few percent in pitch and level.)
 		src.playbackRate.value = rate * (0.96 + 0.08 * hash01(key, 2));
@@ -382,10 +452,24 @@ export class GameSound {
 		g.gain.value = g0 * (0.88 + 0.24 * hash01(key, 3));
 		src.connect(g);
 		let tail: AudioNode = g;
+		// (Far off: its top end lost on the way.)
+		let dull: BiquadFilterNode | undefined;
+		if (
+			tone > 0 &&
+			tone < TONE_FULL &&
+			typeof ctx.createBiquadFilter === "function"
+		) {
+			dull = ctx.createBiquadFilter();
+			dull.type = "lowpass";
+			dull.frequency.value = tone;
+			dull.Q.value = 0.6;
+			tail.connect(dull);
+			tail = dull;
+		}
 		if (pan !== 0 && typeof ctx.createStereoPanner === "function") {
 			const p = ctx.createStereoPanner();
 			p.pan.value = pan;
-			g.connect(p);
+			tail.connect(p);
 			tail = p;
 		}
 		tail.connect(bus);
@@ -421,6 +505,7 @@ export class GameSound {
 			this.voices--;
 			src.disconnect();
 			g.disconnect();
+			dull?.disconnect();
 			tail.disconnect();
 			send?.disconnect();
 		};
@@ -446,6 +531,8 @@ export class GameSound {
 			h.rate,
 			h.pace,
 			h.lasts,
+			h.hard,
+			h.tone,
 		);
 	}
 
@@ -462,6 +549,11 @@ export class GameSound {
 		this.level = level;
 		this.levelSet = when;
 		const w = bedMix(level, this.bedLoud);
+		for (const [j, v] of w.entries()) {
+			if (v > BED_HEARD) {
+				this.bedWant[j] = when;
+			}
+		}
 		for (const [j, g] of this.bedGains.entries()) {
 			if (ease) {
 				g.gain.setTargetAtTime(w[j]!, when, CROWD_EASE);
@@ -469,6 +561,13 @@ export class GameSound {
 				g.gain.linearRampToValueAtTime(w[j]!, when);
 			}
 		}
+	}
+
+	// The crowd's layers it is heard through at `when` kept going up to
+	// `until` (see grains.ts).
+	private bedsOn(when: number, until: number) {
+		const wanted = this.bedWant.map((w) => when - w <= BED_HOLD);
+		this.grains.run(wanted, when, until);
 	}
 
 	private musicTo(tune: MusicLevels, when: number, ease: boolean) {
@@ -504,6 +603,7 @@ export class GameSound {
 		const now = this.ctx.currentTime;
 		// The crowd and the music as the moment has them, whatever else.
 		this.crowdTo(sc.level, now, true);
+		this.bedsOn(now, now + BED_AHEAD);
 		this.musicTo(sc.tune, now, true);
 		if (sc.held) {
 			this.out.gain.setTargetAtTime(sc.on ? 1 : 0, now, 0.1);
@@ -533,6 +633,7 @@ export class GameSound {
 		this.out.gain.setValueAtTime(1, 0);
 		for (const { when, level, tune } of film.levels) {
 			this.crowdTo(level, when, false);
+			this.bedsOn(when, when + BED_AHEAD);
 			this.musicTo(tune, when, false);
 		}
 		for (const h of film.heard) {
@@ -545,9 +646,21 @@ export class GameSound {
 		const now = this.ctx.currentTime;
 		this.out.gain.cancelScheduledValues(now);
 		this.out.gain.setTargetAtTime(0, now, 0.05);
-		const { master, limiter, echo, echoIn } = this;
+		const { master, limiter, echo, echoIn, grains, tone } = this;
 		const sources = this.loops;
 		setTimeout(() => {
+			grains.stopAll();
+			for (const n of tone.nodes) {
+				const src = n as Partial<AudioScheduledSourceNode>;
+				if (typeof src.stop === "function") {
+					try {
+						src.stop();
+					} catch {
+						// (Never started.)
+					}
+				}
+				n.disconnect();
+			}
 			for (const s of sources) {
 				try {
 					s.stop();

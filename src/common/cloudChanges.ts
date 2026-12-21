@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1626,
+		date: "2026-12-21",
+		text: "3D game sound: the crowd no longer loops (it used to repeat itself every few seconds) and now comes from all around you. It's fuller and brighter, like a TV broadcast, and sounds from the far end of the floor are a little duller. The fans now react to steals, calls both ways, shot clock violations, and home threes that miss or rattle out. Whistles vary more, and the horn always goes when the clock hits zero at the end of a quarter.",
+	},
+	{
 		n: 1625,
 		date: "2026-12-21",
 		text: "Faces on the Daily Schedule stories (and anywhere else a face first loads on a tab you're not looking at) no longer come out with squashed eyes and a missing nose or mouth. They're drawn properly once the tab is shown.",
