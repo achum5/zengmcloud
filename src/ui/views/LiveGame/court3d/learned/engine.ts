@@ -75,8 +75,11 @@ import { SCREEN_SIDE, sideAt, underOdds } from "./screenRoute.ts";
 import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
 import {
 	USE_BAND,
+	USE_CLOSE,
+	USE_COME,
 	USE_KEEP,
 	USE_KG_MAX,
+	USE_SHOT_LAST,
 	USE_W,
 	paceAfter,
 	paceBefore,
@@ -332,6 +335,20 @@ const SCR_DY = 5;
 // Now the screen is where he was when it started, and he is kept on it
 // (each tenth of a move held, by SCREEN_SIG) - also the tenths of a move
 // toward it past when it starts.
+// ON IT, NOT STOOD STILL. The hold the screen's play draws was fitted as
+// NBA screeners held it: the tenths till he was SCREEN_HOLD ft off where it
+// was set (possession-structure step6, bsdata.py) - inside that he was
+// still stepping into the man: at 3.5 ft/s the 0.4 s after it was set, 7 in
+// 100 under 1 ft/s, from 2.6 ft off the man it was on to 1.8 at the
+// nearest. Read as stood still, ours were planted where it was set - 95 in
+// 100 under 1 ft/s, 2.9 ft off him and 2.3 at the nearest: the man walked
+// up, stood beside him, the man went by. So a set screen is held within
+// SCREEN_HOLD ft of where it was set, the defender's hip (SCREEN_SPOT, as
+// it is gone to before) where he is going within SCREEN_SPOT.r of it. 8
+// whole games: 3.8 ft/s, 7 in 100 under 1, 2.0 ft at the nearest; the
+// labeller's screener stood waiting 0.5 s or more 27 -> 13 in 100 (NBA
+// 17), stood on after the man passed 0.4 -> 0.1 s (0.2).
+const SCREEN_HOLD = 2;
 // (Another man's way on, past what he has decided: as he was going, this
 // many tenths at the most.)
 const ON_MOST = 4;
@@ -1235,6 +1252,10 @@ type Scoring = {
 	sOff: number;
 	sgx: number;
 	sgy: number;
+	// (Holding it: the hip of the man it is on, where he is by then.)
+	sHip: boolean;
+	sHx: number;
+	sHy: number;
 	screenVar2: number;
 	sLeft: number;
 	sPace: number;
@@ -1360,6 +1381,9 @@ const scoreMoves = (m: Scoring): void => {
 		sOff,
 		sgx,
 		sgy,
+		sHip,
+		sHx,
+		sHy,
 		screenVar2,
 		sLeft,
 		sPace,
@@ -1598,17 +1622,29 @@ const scoreMoves = (m: Scoring): void => {
 			l[k] = l[k]! - (into * into) / ballVar2;
 		}
 		if (sdi > 0 && sSet) {
-			// (Stood on it, each tenth he holds it.)
+			// (On it, each tenth he holds it: within its hold - and at the
+			// end of it, on the hip of the man it is on.)
 			let miss = 0;
 			for (let d = 1; d <= sStill; d++) {
 				const mx = C4[k * 8 + 2 * (d - 1)]!;
 				const my = C4[k * 8 + 2 * (d - 1) + 1]!;
 				miss = Math.max(
 					miss,
-					Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy),
+					Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
+						SCREEN_HOLD,
 				);
 			}
 			l[k] = l[k]! - (miss * miss) / screenVar2;
+			if (sHip) {
+				const mx = C4[k * 8 + 2 * (sStill - 1)]!;
+				const my = C4[k * 8 + 2 * (sStill - 1) + 1]!;
+				const e = Math.max(
+					0,
+					Math.hypot(x0 + mx * c - my * s - sHx, y0 + mx * s + my * c - sHy) -
+						SCREEN_SPOT.r,
+				);
+				l[k] = l[k]! - (e * e) / screenVar2;
+			}
 		} else if (sdi > 0) {
 			// (There as it starts - and stood there the rest of the
 			// move.)
@@ -3228,6 +3264,17 @@ export const playLearned = (
 	// there, arms folded, with him gone. So a set is over SCR_GONE tenths
 	// after the man it is for came nearest its screener, once he is SCR_BY
 	// ft past that.
+	// (His place at tenth f kept within SCREEN_HOLD of where his screen
+	// was set, x y.)
+	const onHold = (f: number, k: number, x: number, y: number) => {
+		const ex = gen[(f * 10 + k) * 2]! - x;
+		const ey = gen[(f * 10 + k) * 2 + 1]! - y;
+		const e = Math.hypot(ex, ey);
+		if (e > SCREEN_HOLD) {
+			gen[(f * 10 + k) * 2] = x + (ex * SCREEN_HOLD) / e;
+			gen[(f * 10 + k) * 2 + 1] = y + (ey * SCREEN_HOLD) / e;
+		}
+	};
 	const setNear = new Float64Array(10).fill(Infinity);
 	const setNearT = new Int32Array(10).fill(-1);
 	const screenGone = (t: number) => {
@@ -3433,8 +3480,7 @@ export const playLearned = (
 				}
 			}
 			for (let f = t + 1; f <= Math.min(upto[k]!, t + hold); f++) {
-				gen[(f * 10 + k) * 2] = kx;
-				gen[(f * 10 + k) * 2 + 1] = ky;
+				onHold(f, k, kx, ky);
 			}
 			WPX[k] = Math.min(46, Math.max(1, kx + 10 * (y[1]! * ux + y[2]! * wx)));
 			WPY[k] = Math.min(49, Math.max(1, ky + 10 * (y[1]! * uy + y[2]! * wy)));
@@ -3870,6 +3916,21 @@ export const playLearned = (
 		return (
 			a + (a - gen[((u - 1) * 10 + j) * 2 + c]!) * Math.min(f - u, ON_MOST)
 		);
+	};
+	// (Where a screen on g for u is set at tenth f, as he goes: on g's rim
+	// side, toward u - SCREEN_SPOT. Into hipX, hipY.)
+	let hipX = 0;
+	let hipY = 0;
+	const hipOf = (g: number, u: number, f: number) => {
+		const gx = wayAt(g, f, 0);
+		const gy = wayAt(g, f, 1);
+		const ur = Math.hypot(RIM_X - gx, RIM_Y - gy) || 1;
+		const ux = (RIM_X - gx) / ur;
+		const uy = (RIM_Y - gy) / ur;
+		const side =
+			(wayAt(u, f, 0) - gx) * -uy + (wayAt(u, f, 1) - gy) * ux >= 0 ? 1 : -1;
+		hipX = gx + SCREEN_SPOT.in * ux - side * SCREEN_SPOT.across * uy;
+		hipY = gy + SCREEN_SPOT.in * uy + side * SCREEN_SPOT.across * ux;
 	};
 	// (The moves by where each is a tenth at a time, on a 1 ft grid in the
 	// mover's frame - so the ones that come near another man are found
@@ -4338,31 +4399,39 @@ export const playLearned = (
 					} else {
 						// (On the defender's rim side, toward the man it is
 						// for: SCREEN_SPOT.)
-						const gx = wayAt(sc.g, t + sdi, 0);
-						const gy = wayAt(sc.g, t + sdi, 1);
-						const ur = Math.hypot(RIM_X - gx, RIM_Y - gy) || 1;
-						const ux = (RIM_X - gx) / ur;
-						const uy = (RIM_Y - gy) / ur;
-						const side =
-							(wayAt(sc.u, t + sdi, 0) - gx) * -uy +
-								(wayAt(sc.u, t + sdi, 1) - gy) * ux >=
-							0
-								? 1
-								: -1;
-						sgx = gx + SCREEN_SPOT.in * ux - side * SCREEN_SPOT.across * uy;
-						sgy = gy + SCREEN_SPOT.in * uy + side * SCREEN_SPOT.across * ux;
+						hipOf(sc.g, sc.u, t + sdi);
+						sgx = hipX;
+						sgy = hipY;
 						sOff = SCREEN_SPOT.r;
 					}
 					break;
 				}
 			}
-			// (A screen set and no plan's: stood on it as long as it holds.)
+			// (A screen set and no plan's: on it as long as it holds.)
 			if (sdi === 0 && setFrom[i]! <= t && t < setEnd[i]!) {
 				sdi = Math.max(1, Math.min(AHEAD, setEnd[i]! - t));
 				sStill = sdi;
 				sSet = true;
 				sgx = gen[(setFrom[i]! * 10 + i) * 2]!;
 				sgy = gen[(setFrom[i]! * 10 + i) * 2 + 1]!;
+			}
+			// (Holding one he set: the hip of the man it is on, where that
+			// man is by the end of the stretch held.)
+			let sHip = false;
+			let sHx = 0;
+			let sHy = 0;
+			if (
+				sSet &&
+				setFrom[i]! >= 0 &&
+				setFrom[i]! <= t &&
+				t < setEnd[i]! &&
+				setOn[i]! >= 0 &&
+				setFor[i]! >= 0
+			) {
+				hipOf(setOn[i]!, setFor[i]!, t + Math.max(1, sStill));
+				sHip = true;
+				sHx = hipX;
+				sHy = hipY;
 			}
 			// (Off the floor only from this near a line; into another man only
 			// from this near him.)
@@ -5282,14 +5351,22 @@ export const playLearned = (
 			// him coming or set and in play, covering as much ground in the
 			// next 0.4 s as his own draw among NBA men at that point of one -
 			// as soon after it was set, or with the screener as far off the
-			// defender nearest him. Not the shooter: his way to his shot is
-			// the shot's (beat.ts, pullUp.ts), his spot the game's - kept to
-			// a pace on top, he missed it.
+			// defender nearest him; with none planned for him, as NBA men
+			// with it were with the mate nearest their man closing on him
+			// that far off. The shooter too, till the last of his way to his
+			// shot (USE_SHOT_LAST): that is the shot's (beat.ts, pullUp.ts),
+			// his spot the game's - kept to a pace there, he missed it.
 			const usW = cfg.useW ?? USE_W;
 			let usOn = false;
 			let usA = 0;
 			let usB = 0;
-			if (usW > 0 && off[i] && i === holder && i !== shooter && !flight) {
+			if (
+				usW > 0 &&
+				off[i] &&
+				i === holder &&
+				(i !== shooter || rel - t > USE_SHOT_LAST) &&
+				!flight
+			) {
 				let tau = -1;
 				for (let k = 0; k < 10; k++) {
 					if (
@@ -5316,6 +5393,47 @@ export const playLearned = (
 							gen[(t * 10 + scrNext.g) * 2 + 1]!,
 					);
 				}
+				// (None planned for him: the mate nearest the defender nearest
+				// him, if closing on that defender.)
+				let come = false;
+				if (tau < 0 && kg === Infinity) {
+					const ix = gen[(t * 10 + i) * 2]!;
+					const iy = gen[(t * 10 + i) * 2 + 1]!;
+					let g = -1;
+					let gd = Infinity;
+					for (let d = 0; d < 10; d++) {
+						if (!off[d]) {
+							const e = Math.hypot(
+								gen[(t * 10 + d) * 2]! - ix,
+								gen[(t * 10 + d) * 2 + 1]! - iy,
+							);
+							if (e < gd) {
+								gd = e;
+								g = d;
+							}
+						}
+					}
+					const gap = (f: number, k: number) =>
+						Math.hypot(
+							gen[(f * 10 + k) * 2]! - gen[(f * 10 + g) * 2]!,
+							gen[(f * 10 + k) * 2 + 1]! - gen[(f * 10 + g) * 2 + 1]!,
+						);
+					let kb = Infinity;
+					let was = Infinity;
+					for (let k = 0; k < 10; k++) {
+						if (off[k] && k !== i) {
+							const e = gap(t, k);
+							if (e < kb) {
+								kb = e;
+								was = gap(t - 2, k);
+							}
+						}
+					}
+					if (kb < USE_KG_MAX && was - kb >= USE_CLOSE) {
+						kg = kb;
+						come = true;
+					}
+				}
 				if (tau >= 0 || kg < USE_KG_MAX) {
 					useU[i] =
 						USE_KEEP * useU[i]! +
@@ -5323,7 +5441,11 @@ export const playLearned = (
 					const u = normalCdf(useU[i]!);
 					const b = cfg.useBand ?? USE_BAND;
 					const by = (v: number) =>
-						((tau >= 0 ? paceAfter(tau, v) : paceBefore(kg, v)) * AHEAD) / 4;
+						((tau >= 0
+							? paceAfter(tau, v)
+							: paceBefore(kg, v, come ? USE_COME : undefined)) *
+							AHEAD) /
+						4;
 					usA = by(Math.max(0, u - b));
 					usB = by(Math.min(1, u + b));
 					usOn = true;
@@ -5433,6 +5555,9 @@ export const playLearned = (
 				sOff,
 				sgx,
 				sgy,
+				sHip,
+				sHx,
+				sHy,
 				screenVar2,
 				sLeft,
 				sPace,
@@ -5497,12 +5622,15 @@ export const playLearned = (
 				const my = C4[k * 8 + 2 * (d - 1) + 1]!;
 				gen[((t + d) * 10 + i) * 2] = x0 + mx * c - my * s;
 				gen[((t + d) * 10 + i) * 2 + 1] = y0 + mx * s + my * c;
-				// (Planted while he holds a screen: a screen is set stood
-				// still.)
+				// (Within his screen's hold while he holds it: a screen is
+				// set where it was set.)
 				if (setFrom[i]! >= 0 && t + d > setFrom[i]! && t + d <= setEnd[i]!) {
-					gen[((t + d) * 10 + i) * 2] = gen[(setFrom[i]! * 10 + i) * 2]!;
-					gen[((t + d) * 10 + i) * 2 + 1] =
-						gen[(setFrom[i]! * 10 + i) * 2 + 1]!;
+					onHold(
+						t + d,
+						i,
+						gen[(setFrom[i]! * 10 + i) * 2]!,
+						gen[(setFrom[i]! * 10 + i) * 2 + 1]!,
+					);
 				}
 			}
 			upto[i] = t + AHEAD;

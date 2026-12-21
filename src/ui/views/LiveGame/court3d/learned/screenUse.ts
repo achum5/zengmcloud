@@ -10,8 +10,9 @@
 // far off the defender nearest him) and while one set for him plays, the
 // ground he covers over the next 0.4 s is kept between his own draw less
 // USE_BAND and more among NBA men at that point of a screen - which way he
-// goes still the mover's. Not the man who shoots it at the end of the
-// window: his way to his shot is beat.ts's and pullUp.ts's. 4 whole games:
+// goes still the mover's. (At first not the man who shoots it at the end
+// of the window, his way to his shot beat.ts's and pullUp.ts's: see
+// below.) 4 whole games:
 // 7.9 ft/s over the 0.3 s after the set, the handler by the screen 39 ->
 // 47 in 100 (NBA 53), the screener rolling 26 -> 30 (50), popping 14 -> 9.5
 // (6).
@@ -21,9 +22,31 @@
 // set, 41,597 before one, the man it was for with it through the 0.4 s);
 // the 21 held out: within 0.4 ft at every point.
 
+// SEEN COMING, AND THE SHOOTER TOO. Kept to it only while a screen
+// planned for him came, he still came into the screens of a set: at 4.5
+// ft/s 1.5 s before one (NBA too) and 7.5 as it was set, the labeller's
+// moment (NBA 10.6). Two in five screens were none the plan had made - a
+// mate come up on his man on his own way - and he saw nothing of them
+// coming; one in two were for the man to shoot at the end, kept to no pace
+// at all. NBA men with the ball, a mate closing on their man, were going
+// as one with a screen to come is (USE_COME, below) whether one came or
+// not - from 3-4.5 ft off him their median 3.4 ft in the 0.4 s, 3.6 before
+// screens that were set. So with none planned for him, the mate nearest
+// his man closing on him (USE_CLOSE ft in 0.2 s) and within USE_KG_MAX,
+// his ground is kept to that table; and the shooter is kept to all of it
+// as the rest are, till the last of his shot's way (USE_SHOT_LAST: the 1.5
+// s pullUp.ts and driveQ have his stop and step in; on the band there he
+// missed his spot). And kept harder to it (USE_W 16 -> 40): at 16, 44 in
+// 100 tenths after a set short of it. 865 replayed windows (4 games): his
+// 0.3 s before the set 6.7 -> 8.6 ft/s (NBA 8.3), after 7.7 -> 9.0
+// (10.4), the windows played as many and as many tries. 8 whole games
+// (with the screener on it, not stood still - engine.ts SCREEN_HOLD), at
+// the labeller's moment: 7.6 -> 8.3 ft/s into it (NBA 10.6), 8.0 -> 8.7
+// off it (10.7).
+
 // (How hard he is kept to it; between his draw less and more this; how
 // long a draw of his holds.)
-export const USE_W = 16;
+export const USE_W = 40;
 export const USE_BAND = 0.1;
 export const USE_KEEP = 0.97;
 // (The percentiles.)
@@ -70,6 +93,25 @@ export const USE_BEFORE: number[][] = [
 	[0.22,0.49,0.79,1.11,1.42,1.82,2.26,2.88,3.78,5.05],
 ];
 
+// USE_COME[b][q]: no screen planned for him, the mate nearest the defender
+// nearest him USE_KG[b] ft off that defender and closing on him by
+// USE_CLOSE ft or more over the last 0.2 s: ft covered in the next 0.4 s.
+// The same 60 games (139,220 tenths), the 21 held out within 0.12 ft.
+export const USE_CLOSE = 0.2;
+// prettier-ignore
+export const USE_COME: number[][] = [
+	[0.36,0.86,1.48,2.03,2.66,3.3,3.81,4.35,4.92,5.74],
+	[0.44,1.14,1.86,2.51,3.12,3.64,4.11,4.54,5.02,5.81],
+	[0.36,0.87,1.46,2.01,2.55,3.12,3.66,4.19,4.77,5.59],
+	[0.28,0.68,1.13,1.6,2.11,2.64,3.2,3.83,4.48,5.4],
+	[0.24,0.57,0.93,1.34,1.78,2.25,2.79,3.43,4.22,5.31],
+	[0.2,0.47,0.76,1.12,1.5,1.92,2.41,3.07,3.91,5.18],
+	[0.2,0.44,0.7,1.01,1.35,1.75,2.24,2.86,3.73,5.11],
+];
+// (The shooter's last stretch, tenths before his shot: his stop is his
+// shot's way's, not this.)
+export const USE_SHOT_LAST = 15;
+
 // (Where u falls among the percentiles: the two either side and how far
 // between.)
 const qAt = (T: number[], u: number): number => {
@@ -89,17 +131,22 @@ const qAt = (T: number[], u: number): number => {
 export const paceAfter = (tau: number, u: number): number =>
 	qAt(USE_AFTER[Math.min(USE_AFTER.length - 1, Math.max(0, tau))]!, u);
 
-// (Or before it, the screener kg ft off the defender nearest him.)
-export const paceBefore = (kg: number, u: number): number => {
+// (Or before it, the screener kg ft off the defender nearest him - in T,
+// USE_BEFORE for a screen planned for him, USE_COME for a mate closing.)
+export const paceBefore = (
+	kg: number,
+	u: number,
+	T: number[][] = USE_BEFORE,
+): number => {
 	if (kg <= USE_KG[0]!) {
-		return qAt(USE_BEFORE[0]!, u);
+		return qAt(T[0]!, u);
 	}
 	for (let b = 1; b < USE_KG.length; b++) {
 		if (kg <= USE_KG[b]!) {
 			const a = (kg - USE_KG[b - 1]!) / (USE_KG[b]! - USE_KG[b - 1]!);
-			const lo = qAt(USE_BEFORE[b - 1]!, u);
-			return lo + (qAt(USE_BEFORE[b]!, u) - lo) * a;
+			const lo = qAt(T[b - 1]!, u);
+			return lo + (qAt(T[b]!, u) - lo) * a;
 		}
 	}
-	return qAt(USE_BEFORE.at(-1)!, u);
+	return qAt(T.at(-1)!, u);
 };

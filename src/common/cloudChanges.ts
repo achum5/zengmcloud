@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1611,
+		date: "2026-12-21",
+		text: "3D screens: the screener no longer walks up and freezes beside the defender. He keeps stepping into the defender's hip as he sets it, like NBA screeners do, and the ball handler now speeds up into the screen as he sees it coming, even on screens nobody called and when he is the one who'll shoot, so he comes off it quicker instead of arriving late.",
+	},
+	{
 		n: 1610,
 		date: "2026-12-21",
 		text: "3D games: a player who grabs an offensive rebound now moves the ball on about as quickly as NBA players do, instead of standing under the rim holding it for three seconds while defenders crowd round him.",
