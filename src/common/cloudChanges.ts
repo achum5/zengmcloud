@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1653,
+		n: 1657,
 		date: "2026-12-21",
 		text: "3D games stay sharp on an iPhone in Low Power Mode. The phone holds the screen to 30 frames a second then, and the game was taking that for a slow phone and blurring the picture, for days after.",
+	},
+	{
+		n: 1656,
+		date: "2026-12-21",
+		text: "3D games: players without the ball walk like people instead of shuffling sideways across the floor. They step the way they're going and turn their head to watch the ball, and defenders backpedal when the ball is behind them.",
+	},
+	{
+		n: 1655,
+		date: "2026-12-21",
+		text: "3D games: ball handlers use screens more like NBA players. They wait for the screen, then burst off it, and the faster they come off it the more they head for the rim.",
+	},
+	{
+		n: 1654,
+		date: "2026-12-21",
+		text: "The game takes a good deal less memory on iPhones and iPads, on every page and most of all while a 3D game is being built.",
+	},
+	{
+		n: 1653,
+		date: "2026-12-21",
+		text: "3D players have new bodies, made from a sculpted athlete: real shoulders, arms, forearms, knees and calves, jerseys that hang off the chest, and shorts cut like real ones. Big men, wings and guards are built differently now, not one body scaled up and down. Referees, coaches and street clothes hang better too. It's a little lighter on phones than before.",
 	},
 	{
 		n: 1652,
