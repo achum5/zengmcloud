@@ -557,8 +557,35 @@ export const offenseAt = (tl: CourtTimeline, t: number): Side => {
 const jumpBallAt = (tl: CourtTimeline, t: number): boolean =>
 	tl.jumps?.some(([t0, tip]) => t >= t0 && t < tip) ?? false;
 
+// (The ball's segment at t is asked of it many times a frame, each a little
+// after or before the last: the one found the time before looked at first -
+// that one, or the next, if it is the one found by halves, as in a list in
+// time order it is the only one it can be. Its list only pointed at: a game
+// let go of is not kept for this.)
+let ballSeen: WeakRef<readonly BallSeg[]> | undefined;
+let ballSeenAt = -1;
+const lastBallAt = (list: readonly BallSeg[], t: number): number => {
+	if (ballSeen !== undefined && ballSeen.deref() === list) {
+		const n = list.length;
+		for (let h = ballSeenAt; h <= ballSeenAt + 1; h++) {
+			if (
+				h >= 0 &&
+				h < n &&
+				list[h]!.t0 <= t &&
+				(h + 1 === n || list[h + 1]!.t0 > t)
+			) {
+				ballSeenAt = h;
+				return h;
+			}
+		}
+	} else {
+		ballSeen = new WeakRef(list);
+	}
+	ballSeenAt = lastT0(list, t);
+	return ballSeenAt;
+};
 const ballIndexAt = (tl: CourtTimeline, t: number): number =>
-	Math.max(0, lastT0(tl.ball, t));
+	Math.max(0, lastBallAt(tl.ball, t));
 const ballSegAt = (tl: CourtTimeline, t: number): BallSeg | undefined =>
 	tl.ball[ballIndexAt(tl, t)];
 
@@ -712,6 +739,23 @@ type Run = {
 	v1: number;
 	// (Pulled up to stand, not straight on into another run.)
 	stands?: true;
+	// HOW LONG ITS MOVE IS, AND WHICH WAY, KEPT ON IT (see runLen): with the
+	// ends it was worked out from, and the sums it was worked out in.
+	lenAt: LenAt;
+	// (How far along it he is, by when - its shape: kept on it too, see
+	// shapeWith.)
+	shape: RunShape | undefined;
+	shapeSteady: boolean;
+};
+type LenAt = {
+	fx: number;
+	fy: number;
+	tx: number;
+	ty: number;
+	L: number;
+	ux: number;
+	uy: number;
+	hypot: (typeof Math)["hypot"] | undefined;
 };
 // WORKED OUT ONCE A RUN, KEPT ONLY ROUND NOW. A run's sums, kept by its
 // move for the frames after - but only the last MOVE_KEEP put in, the
@@ -813,18 +857,60 @@ const workRun = (
 		v0: mv.v0 ?? vIn ?? 0,
 		v1: mv.v1 ?? vOut ?? 0,
 		...(next === undefined || next.t0 - mv.t1 > 1 ? { stands: true } : {}),
+		lenAt: {
+			fx: Number.NaN,
+			fy: Number.NaN,
+			tx: Number.NaN,
+			ty: Number.NaN,
+			L: 0,
+			ux: 0,
+			uy: 0,
+			hypot: undefined,
+		},
+		shape: undefined,
+		shapeSteady: false,
 	};
+};
+// A RUN'S MOVE, HOW LONG AND WHICH WAY: asked of a run every time he is
+// placed on it - millions of times a game staged, each a hypotenuse worked
+// out the same on every device (see sameMath), a few percent of all the
+// staging took. Kept on the run, worked out again only if its move's ends
+// are not where they were (the staging moves men's runs about as it goes),
+// or the sums it is worked out in are not those it was (on the page, or
+// staged): the very numbers lenOf comes to, every time. The way along it
+// written here, runUx and runUy.
+let runUx = 0;
+let runUy = 0;
+const runLen = (run: Run): number => {
+	const { from, to } = run.mv;
+	const k = run.lenAt;
+	if (
+		Object.is(k.fx, from.x) &&
+		Object.is(k.fy, from.y) &&
+		Object.is(k.tx, to.x) &&
+		Object.is(k.ty, to.y) &&
+		k.hypot === Math.hypot
+	) {
+		runUx = k.ux;
+		runUy = k.uy;
+		return k.L;
+	}
+	const L = lenOf(run.mv);
+	k.fx = from.x;
+	k.fy = from.y;
+	k.tx = to.x;
+	k.ty = to.y;
+	k.L = L;
+	k.ux = L > 0 ? (to.x - from.x) / L : 0;
+	k.uy = L > 0 ? (to.y - from.y) / L : 0;
+	k.hypot = Math.hypot;
+	runUx = k.ux;
+	runUy = k.uy;
+	return L;
 };
 
 // How far along a run (feet) he is at t: getting going, on at his pace and
 // pulling up the way a man does (see motion.ts) - worked out once a run.
-const shapes = new MoveMemo<{
-	s0: number;
-	s1: number;
-	v0: number;
-	v1: number;
-	shape: RunShape;
-}>();
 const alongRun = (run: Run, t: number): number =>
 	alongShape(shapeOf(run), (t - run.s0) / 1000);
 
@@ -838,9 +924,9 @@ let runY = 0;
 let runL = 0;
 const onRunAt = (run: Run, t: number): void => {
 	const { mv, s0, s1 } = run;
-	const L = lenOf(mv);
-	const ux = L > 0 ? (mv.to.x - mv.from.x) / L : 0;
-	const uy = L > 0 ? (mv.to.y - mv.from.y) / L : 0;
+	const L = runLen(run);
+	const ux = runUx;
+	const uy = runUy;
 	const d =
 		t > s1
 			? L + (run.v1 * (t - s1)) / 1000
@@ -919,31 +1005,24 @@ const DRIBBLE_WALK_FTPS = 7;
 const SLIDE_FTPS = 11.5;
 const BACK_FTPS = 12.5;
 const DRIFT_FTPS = 9;
-const shapeOf = (run: Run): RunShape => shapeWith(run, lenOf(run.mv));
+const shapeOf = (run: Run): RunShape => shapeWith(run, runLen(run));
 // (Its move's length worked out already - see onRunAt.)
 const shapeWith = (run: Run, L: number): RunShape => {
-	const { mv, s0, s1, v0, v1 } = run;
-	let got = shapes.get(mv);
-	// (Worked out again if the run has changed since: the staging asks
+	// (Kept on the run, not looked up by its move - asked of every man many
+	// times a frame, the looking up was a few percent of all the staging
+	// took. Its times and paces are the run's own; worked out again if its
+	// move's length has changed since, or how it goes - the staging asks
 	// where men are while it is still moving them about.)
-	if (
-		!got ||
-		got.s0 !== s0 ||
-		got.s1 !== s1 ||
-		got.v0 !== v0 ||
-		got.v1 !== v1 ||
-		got.shape.L !== L
-	) {
-		got = {
-			s0,
-			s1,
-			v0,
-			v1,
-			shape: (mv.steady ? evenShape : runShape)(L, (s1 - s0) / 1000, v0, v1),
-		};
-		shapes.set(mv, got);
+	const steady = run.mv.steady === true;
+	const got = run.shape;
+	if (got !== undefined && got.L === L && run.shapeSteady === steady) {
+		return got;
 	}
-	return got.shape;
+	const { s0, s1, v0, v1 } = run;
+	const shape = (steady ? evenShape : runShape)(L, (s1 - s0) / 1000, v0, v1);
+	run.shape = shape;
+	run.shapeSteady = steady;
+	return shape;
 };
 const gaitFor = (v: number): AnimName =>
 	v >= SPRINT_FTPS
@@ -1555,13 +1634,11 @@ const sepBase = (list: Sep[]): number[] => {
 };
 // An inch or two over a second or more - creeping slower than any walk,
 // not part of a run on through: he is standing there, not walking.
-const creeping = (run: Run): boolean => {
-	if (run.v0 || run.v1) {
-		return false;
-	}
-	const L = lenOf(run.mv);
-	return L < 1.5 && L < (0.7 * (run.s1 - run.s0)) / 1000;
-};
+const creeping = (run: Run): boolean =>
+	!(run.v0 || run.v1) && creepsFor(run, runLen(run));
+// (Its move's length worked out already - see placeAt.)
+const creepsFor = (run: Run, L: number): boolean =>
+	!(run.v0 || run.v1) && L < 1.5 && L < (0.7 * (run.s1 - run.s0)) / 1000;
 // Since when he has stood where he is (his last move done), and till when
 // (his next one under way). A new-sim man's creeping is laid as one run
 // from still to still (toMoves): that is him stood there all through it,
@@ -1631,7 +1708,7 @@ const placeAt = (tr: Track, t: number, heading: boolean): void => {
 	onRunAt(run, t);
 	let x = runX;
 	let y = runY;
-	if (creeping(run)) {
+	if (creepsFor(run, runL)) {
 		atHow = 2;
 		atX = x;
 		atY = y;
@@ -1863,7 +1940,7 @@ const steppingOf = (
 	}
 	const anim = stepsOf(tl, tr, run);
 	const S = strideOf(anim);
-	const L0 = lenOf(run.mv);
+	const L0 = runLen(run);
 	const own = tl.gaits?.get(tr.pid);
 	const beat = own ? ownBeat(own, anim) : undefined;
 	const stretch: Stretch = {
@@ -1898,7 +1975,7 @@ const steppingOf = (
 		const ended = endStepsOf(tl, tr, k - 1, before);
 		const S0 = strideOf(ended);
 		const took = stepsOf(tl, tr, before);
-		ph = was.ph[m]! + lenOf(before.mv) * (1 / S0 - 1 / strideOf(took));
+		ph = was.ph[m]! + runLen(before) * (1 / S0 - 1 / strideOf(took));
 		if (first && legPhases(took, 0)) {
 			const as = (len: number) =>
 				Math.min(most, Math.max(LEN_MIN, (len * strideOf(took)) / S));
@@ -1965,7 +2042,7 @@ const TARGET_LEAD = 240;
 const TARGET_RAMP = 180;
 const CHAIN_GAP = 20;
 const targetAt = (tl: CourtTimeline, pid: number, t: number): number => {
-	const i = Math.max(0, lastT0(tl.ball, t));
+	const i = ballIndexAt(tl, t);
 	let from: number | undefined;
 	// (Far enough on to see a bounce pass off the dribble coming: the
 	// dribble, the gather, and both legs of it.)
@@ -2941,7 +3018,7 @@ const catchToShoot = (
 	t: number,
 ): { from: Pt; w: number; dip?: number } | undefined => {
 	const list = tl.ball;
-	const k0 = Math.max(0, lastT0(list, t));
+	const k0 = ballIndexAt(tl, t);
 	let k = k0;
 	const cur = list[k0];
 	if (cur?.kind === "hold" && cur.pid === tr.pid) {
@@ -3576,6 +3653,29 @@ const targetOnBeat = (
 	k: number,
 	yawNow?: number,
 ): number => {
+	// (Kept for the beat - and not decided by the way he is turned, if that
+	// is asked: as it is, nothing else to it.)
+	if (k % TURN_STEP === 0) {
+		const kept = beatTargets.get(tr);
+		if (kept) {
+			const b = k / TURN_STEP;
+			const y = kept.yaw.get(b);
+			if (
+				!Number.isNaN(y) &&
+				(yawNow === undefined || kept.decides.get(b) !== 1)
+			) {
+				return y;
+			}
+		}
+	}
+	return targetWorked(tl, tr, k, yawNow);
+};
+const targetWorked = (
+	tl: CourtTimeline,
+	tr: Track,
+	k: number,
+	yawNow?: number,
+): number => {
 	const was = turnedDecides;
 	try {
 		if (k % TURN_STEP !== 0) {
@@ -3621,6 +3721,18 @@ const heldTarget = (
 	k: number,
 	yawNow: number,
 ): number => {
+	// (Kept for the beat, the way he is turned not deciding it: what was
+	// held there, as below.)
+	if (k % TURN_STEP === 0) {
+		const kept = beatTargets.get(tr);
+		const b = k / TURN_STEP;
+		if (kept && !Number.isNaN(kept.yaw.get(b)) && kept.decides.get(b) === 0) {
+			const was = kept.held.get(b);
+			if (!Number.isNaN(was)) {
+				return was;
+			}
+		}
+	}
 	const want = targetOnBeat(tl, tr, k, yawNow);
 	const kept = beatTargets.get(tr);
 	const b = k / TURN_STEP;
@@ -3650,10 +3762,21 @@ const heldOver = (
 	const n = HOLD_N;
 	const offs = (holdRows[holdDepth] ??= new Float64Array(2 * HOLD_N + 1));
 	let nan = false;
+	// (Each beat's read where targetOnBeat keeps it, if it is kept there -
+	// as targetOnBeat would hand it back: only one not kept yet asked of it.
+	// The look either side asked of every man every beat, a call each was a
+	// good part of all it took.)
+	let kept = beatTargets.get(tr);
 	holdDepth++;
 	try {
 		for (let j = -n; j <= n; j++) {
-			const y = targetOnBeat(tl, tr, Math.max(took, k + j * HOLD_EVERY));
+			const g = Math.max(took, k + j * HOLD_EVERY);
+			let y =
+				kept && g % TURN_STEP === 0 ? kept.yaw.get(g / TURN_STEP) : Number.NaN;
+			if (Number.isNaN(y)) {
+				y = targetOnBeat(tl, tr, g);
+				kept = beatTargets.get(tr);
+			}
 			const off = wrapAngle(y - want);
 			nan ||= Number.isNaN(off);
 			// (In order as they come: each put in after those no bigger.)

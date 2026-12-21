@@ -1218,6 +1218,16 @@ type Scoring = {
 	driveAt: (tau: number) => number;
 	spotOff: (x: number, y: number) => number;
 };
+// (The rows scoreMoves works out once a call, at least as long as it asks
+// for. Not cleared between calls: each tenth of a row it reads, it has
+// written that call first.)
+let scoreRows: Float64Array[] = [];
+const rowsFor = (n: number): Float64Array[] => {
+	if (scoreRows.length === 0 || scoreRows[0]!.length < n) {
+		scoreRows = Array.from({ length: 5 }, () => new Float64Array(n));
+	}
+	return scoreRows;
+};
 const scoreMoves = (m: Scoring): void => {
 	const {
 		K,
@@ -1330,10 +1340,16 @@ const scoreMoves = (m: Scoring): void => {
 		beatM >= 0 && (i === shooter || i === beatM) ? Math.min(AHEAD, rel - t) : 0;
 	const pullN = pullOn && i === shooter ? Math.min(AHEAD, rel - t) : 0;
 	const beatO = i === shooter ? beatM : shooter;
-	const beatOx = new Float64Array(AHEAD + 1);
-	const beatOy = new Float64Array(AHEAD + 1);
-	const beatBy = new Float64Array(AHEAD + 1);
-	const pullBy = new Float64Array(AHEAD + 1);
+	// (Kept from one call to the next: four rows and the brakes' made
+	// fresh for every man every tenth were a few percent of all the
+	// staging took. Each is read only as far as written just below - see
+	// rowsFor.)
+	const rows = rowsFor(Math.max(AHEAD, dueD) + 1);
+	const beatOx = rows[0]!;
+	const beatOy = rows[1]!;
+	const beatBy = rows[2]!;
+	const pullBy = rows[3]!;
+	const brakeBy = rows[4]!;
 	for (let d = 1; d <= beatN; d++) {
 		beatOx[d] = wayAt(beatO, t + d, 0);
 		beatOy[d] = wayAt(beatO, t + d, 1);
@@ -1342,7 +1358,6 @@ const scoreMoves = (m: Scoring): void => {
 	for (let d = 1; d <= pullN; d++) {
 		pullBy[d] = beatAt((rel - t - d) / 10, pullR, pullTab);
 	}
-	const brakeBy = new Float64Array(Math.max(0, dueD) + 1);
 	if (goal && brake) {
 		for (let d = 1; d <= dueD; d++) {
 			const tau = (dueAt - t - d) / 10;

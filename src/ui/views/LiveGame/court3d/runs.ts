@@ -236,10 +236,37 @@ export const runToY = (tr: Track, k: number): number =>
 	tr.runs ? numOf(tr.runs, k, TY) : tr.moves[k]!.to.y;
 // The last of his runs begun by t (-1: none), as found by halves - the very
 // one a list of them is found to have (see evaluate.ts's lastT0).
+// (Not packed, as he is while staged: the one found the time he was asked
+// before looked at first - that one, or either side of it, if it is the one
+// found by halves, as in his runs in time order it is the only one it can
+// be. Asked of every man many times a frame, each a little after or before
+// the last, the halving was a good part of finding where he is. Kept on him
+// out of sight: not sent on, not copied with him.)
+const SEEN = Symbol("run seen");
+type Seen = { [SEEN]?: number };
+const isRunAt = (moves: readonly Move[], h: number, t: number): boolean =>
+	h >= 0 &&
+	h < moves.length &&
+	moves[h]!.t0 <= t &&
+	(h + 1 === moves.length || moves[h + 1]!.t0 > t);
 export const runBefore = (tr: Track, t: number): number => {
 	const runs = tr.runs;
 	if (!runs) {
 		const moves = tr.moves;
+		const h = (tr as Seen)[SEEN];
+		if (h !== undefined) {
+			if (isRunAt(moves, h, t)) {
+				return h;
+			}
+			if (isRunAt(moves, h + 1, t)) {
+				(tr as Seen)[SEEN] = h + 1;
+				return h + 1;
+			}
+			if (isRunAt(moves, h - 1, t)) {
+				(tr as Seen)[SEEN] = h - 1;
+				return h - 1;
+			}
+		}
 		let lo = 0;
 		let hi = moves.length - 1;
 		let ans = -1;
@@ -250,6 +277,13 @@ export const runBefore = (tr: Track, t: number): number => {
 				lo = mid + 1;
 			} else {
 				hi = mid - 1;
+			}
+		}
+		if (ans >= 0) {
+			if (h === undefined) {
+				Object.defineProperty(tr, SEEN, { value: ans, writable: true });
+			} else {
+				(tr as Seen)[SEEN] = ans;
 			}
 		}
 		return ans;
