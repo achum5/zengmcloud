@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1582,
+		date: "2026-12-21",
+		text: 'College: with the real School Info file, a school\'s seasons now use the real tournament round names, like "made Sweet 16", "made Elite Eight", "made Final Four" and "made NCAA Tournament", on Team History and everywhere else a season\'s run is shown.',
+	},
+	{
 		n: 1581,
 		date: "2026-12-21",
 		text: 'Shared leagues: the Ready menu has a new box, "Unready if a trade is made". With it checked, any trade a person makes (CPU teams trading with each other don\'t count) takes your ready back, so nothing moves on until you ready up again. Works in the draft and at every other ready-up. Each device keeps its own setting.',

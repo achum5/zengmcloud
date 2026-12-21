@@ -29,7 +29,7 @@ import {
 	isCollegePlayoffRow,
 	type CollegePlayoffSeries,
 } from "../../common/collegePlayoffSeries.ts";
-import { COLLEGE_ROUNDS_FROM_END } from "../util/helpers.ts";
+import { collegeRoundInProse } from "../util/helpers.ts";
 import {
 	SCHOOL_TOURNEY_ROUNDS,
 	schoolRoundsWonText,
@@ -539,14 +539,15 @@ const schoolPlayoffSeries = async (cid: number | undefined) => {
 };
 
 // A school's round: the national tournament's by name (round 0 its opening
-// round), the others' by their tournament's.
+// round, the School Info file's names first), the others' by their
+// tournament's.
 const schoolSeriesTitle = (row: CollegePlayoffSeries, rnd: number) =>
 	row.college.kind !== "ncaa"
 		? row.college.name
 		: rnd === 0
-			? `${row.college.name} opening round`
+			? `${row.college.name} ${collegeRoundInProse(SCHOOL_TOURNEY_ROUNDS) ?? "opening round"}`
 			: helpers.upperCaseFirstLetter(
-					COLLEGE_ROUNDS_FROM_END[SCHOOL_TOURNEY_ROUNDS - rnd]!,
+					collegeRoundInProse(SCHOOL_TOURNEY_ROUNDS - rnd)!,
 				);
 
 // A conference tournament's matchup with its schools' conference records,

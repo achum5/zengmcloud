@@ -313,6 +313,38 @@ test("team history: a school's seasons, titles and players", async () => {
 	assert.strictEqual(data.school.secondName, "Invitational");
 });
 
+test("team history: a School Info file's round names", async () => {
+	g.setWithoutSavingToDB("collegeTourneyName", "NCAA Tournament");
+	g.setWithoutSavingToDB("collegeTourneyNames", {
+		rounds: {
+			national: [
+				"National Championship",
+				"Final Four",
+				"Elite Eight",
+				"Sweet 16",
+				"Second Round",
+				"First Round",
+				"Opening Round",
+			],
+		},
+	});
+	await putLegacySchoolSeasonInDb(schoolSeason(0, 20, 10, SEASON - 1, 2));
+	await putLegacySchoolSeasonInDb(schoolSeason(0, 19, 11, SEASON - 2, 0));
+	await putLegacySchoolSeasonInDb(schoolSeason(0, 25, 8, SEASON - 3, 4));
+
+	const words = async (sid: number) =>
+		(await load(teamHistory, { tid: schoolTid(sid) })).history.map(
+			(row: any) => [row.season, row.roundsWonText],
+		);
+	assert.deepEqual(await words(0), [
+		[SEASON, "national champions"],
+		[SEASON - 1, "made Sweet 16"],
+		[SEASON - 2, "made NCAA Tournament"],
+		[SEASON - 3, "made Final Four"],
+	]);
+	assert.deepEqual(await words(1), [[SEASON, "made National Championship"]]);
+});
+
 test("team finances: a school's NIL deals as contracts, offers as projected", async () => {
 	g.setWithoutSavingToDB("userSid", 0);
 	g.setWithoutSavingToDB("collegeUserSids", [0]);

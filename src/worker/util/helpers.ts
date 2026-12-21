@@ -460,7 +460,8 @@ const formatCurrency = (
 
 // The national tournament's rounds, from the end: the title game, the
 // national semifinals, the regional finals and semifinals, then the opening
-// rounds. (Not the NCAA's own trademarked round names.)
+// rounds. The game's own plain words (not the NCAA's trademarked ones): a
+// School Info file's names go first (collegeRoundInProse).
 export const COLLEGE_ROUNDS_FROM_END = [
 	"national championship",
 	"national semifinals",
@@ -470,12 +471,36 @@ export const COLLEGE_ROUNDS_FROM_END = [
 	"first round",
 ];
 
+// The national tournament's round `fromLast` from its end (0 the title
+// game), as the School Info file names it ("Sweet 16", its tourneyNames'
+// rounds, common/collegeTourneyNames.ts), if it does.
+const collegeRoundInFile = (fromLast: number): string | undefined =>
+	(Object.hasOwn(g, "collegeTourneyNames")
+		? g.get("collegeTourneyNames")
+		: undefined
+	)?.rounds?.national?.[fromLast] || undefined;
+
+// That round as the pages say it: the file's name, else the game's own.
+export const collegeRoundInProse = (fromLast: number): string | undefined =>
+	collegeRoundInFile(fromLast) ?? COLLEGE_ROUNDS_FROM_END[fromLast];
+
+// The national tournament as the pages say it: the file's name ("NCAA
+// Tournament"), else the game's own, a plain "national tournament".
+const collegeTourneyInProse = () => {
+	const name = Object.hasOwn(g, "collegeTourneyName")
+		? g.get("collegeTourneyName")
+		: undefined;
+	return !name || name === defaultGameAttributes.collegeTourneyName
+		? "national tournament"
+		: name;
+};
+
 const playoffRoundName = (
 	...args: Parameters<typeof commonHelpers.playoffRoundName>
 ) => {
 	const [currentRound, numPlayoffRounds] = args;
 	if (Object.hasOwn(g, "college") && g.get("college") && currentRound >= 0) {
-		const name = COLLEGE_ROUNDS_FROM_END[numPlayoffRounds - 1 - currentRound];
+		const name = collegeRoundInProse(numPlayoffRounds - 1 - currentRound);
 		if (name) {
 			return name;
 		}
@@ -508,12 +533,14 @@ const roundsWonText = ({
 					)} champs`;
 		}
 		if (college) {
+			// "made Sweet 16" with a School Info file's names, "made regional
+			// semifinals" with the game's own.
 			if (playoffRoundsWon === numPlayoffRounds - 1) {
-				return "made title game";
+				return `made ${collegeRoundInFile(0) ?? "title game"}`;
 			}
 			return playoffRoundsWon === 0
-				? "made national tournament"
-				: `made ${COLLEGE_ROUNDS_FROM_END[numPlayoffRounds - 1 - playoffRoundsWon] ?? commonHelpers.playoffRoundName(playoffRoundsWon, numPlayoffRounds, playoffsByConf)}`;
+				? `made ${collegeTourneyInProse()}`
+				: `made ${collegeRoundInProse(numPlayoffRounds - 1 - playoffRoundsWon) ?? commonHelpers.playoffRoundName(playoffRoundsWon, numPlayoffRounds, playoffsByConf)}`;
 		}
 
 		const roundName = commonHelpers.playoffRoundName(
@@ -553,7 +580,7 @@ const roundsWonText = ({
 
 	return showMissedPlayoffs
 		? college
-			? "missed national tournament"
+			? `missed ${collegeTourneyInProse()}`
 			: "missed playoffs"
 		: "";
 };
