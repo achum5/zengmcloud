@@ -24,11 +24,12 @@ import { logLine } from "./runLog.ts";
 // AND BELOW ALL OF THAT, ON A PHONE THAT NEEDS THE ROOM: THE LEAN STEP.
 // A game built beside the page (its builder up, or about to be: a few
 // hundred MB of the tab while it works) or the browser short of memory:
-// the phone goes straight to it, and draws the game plainly - every man's
-// head as it was drawn before heads had depth (none made meanwhile: no
-// worker making them, none of their pictures on the page or the card), his
+// the phone goes straight to it, and draws the game plainly - his
 // lettering from its small copy only, the pictures round the game coarser
-// still. Out of it as from any step: once nothing has been built and the
+// still. (Its heads as every step's - see faces.ts HeadSet: a phone's
+// heads with depth made a step at a time and kept on the device, a game's
+// all drawn one way; none made while a game is built beside the page - see
+// headsHeldNow.) Out of it as from any step: once nothing has been built and the
 // browser not short for a while (Alex, 2026-12-17: "cut and drastically
 // simplify all of the big costers like heads, but only if the phone needs
 // the room"). The page and a builder together did not fit on an iPhone
@@ -85,9 +86,9 @@ export type DetailStep = {
 	// the size he would fill the screen at, at the top step) - the rest
 	// read from its smaller copy only.
 	lettering: number;
-	// Heads with depth made and drawn (see faces.ts deepNext): false, every
-	// man's head as it was drawn before they had depth.
-	deepHeads: boolean;
+	// The lean step (see above): what a phone draws a game at while it needs
+	// the room, and every clip on every device.
+	lean: boolean;
 	// The crowd as the people rendered in Blender (see fanPictures.ts - the
 	// stands' put together on the card, bowlGl.ts; the courtside seats',
 	// arena.ts; the scorer's table's) and each with a face of his own (see
@@ -106,18 +107,18 @@ export const LEAN_STEP: DetailStep = {
 	pictures: 512,
 	frame: 0.6e6,
 	lettering: 0,
-	deepHeads: false,
+	lean: true,
 	crowd: false,
 };
 export const PHONE_STEPS: readonly DetailStep[] = [
 	LEAN_STEP,
-	{ pictures: 640, frame: 0.6e6, lettering: 1, deepHeads: true, crowd: true },
-	{ pictures: 896, frame: 0.7e6, lettering: 1, deepHeads: true, crowd: true },
+	{ pictures: 640, frame: 0.6e6, lettering: 1, lean: false, crowd: true },
+	{ pictures: 896, frame: 0.7e6, lettering: 1, lean: false, crowd: true },
 	{
 		pictures: acrossFor(PHONE_FRAME),
 		frame: PHONE_FRAME,
 		lettering: 2,
-		deepHeads: true,
+		lean: false,
 		crowd: true,
 	},
 ];
@@ -126,7 +127,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 const begunAt = (l: Ladder) => (l.needs ? 0 : l.steps.length - 1);
 // (The first step above the lean one, where there is one: the lowest a
 // step down for the card goes - the lean step is for memory.)
-const aboveLean = (l: Ladder) => (l.steps[0]!.deepHeads ? 0 : 1);
+const aboveLean = (l: Ladder) => (l.steps[0]!.lean ? 1 : 0);
 // (The highest step it may climb to this game: what its card and its
 // memory have held in it.)
 const topOf = (l: Ladder) => Math.min(l.cardTop, l.memTop);
@@ -138,7 +139,7 @@ export const COMPUTER_STEPS: readonly DetailStep[] = [
 		pictures: acrossFor(COMPUTER_FRAME),
 		frame: COMPUTER_FRAME,
 		lettering: 2,
-		deepHeads: true,
+		lean: false,
 		crowd: true,
 	},
 ];
@@ -253,7 +254,7 @@ let clips = 0;
 export const clipLean = (): (() => void) => {
 	clips += 1;
 	const l = ladderHere();
-	if (l.at > 0 && !l.steps[0]!.deepHeads) {
+	if (l.at > 0 && l.steps[0]!.lean) {
 		moveTo(l, 0, performance.now(), "a clip");
 	}
 	let done = false;
@@ -265,7 +266,7 @@ export const clipLean = (): (() => void) => {
 	};
 };
 // (Whether there is a lean step to go to, and a clip on it.)
-const clipNow = (l: Ladder) => clips > 0 && !l.steps[0]!.deepHeads;
+const clipNow = (l: Ladder) => clips > 0 && l.steps[0]!.lean;
 
 // The step now.
 export const detailNow = (): DetailStep => {
@@ -294,11 +295,24 @@ export const leanNow = (): boolean => {
 	return (
 		clipNow(l) ||
 		(l.needs &&
-			!l.steps[0]!.deepHeads &&
+			l.steps[0]!.lean &&
 			(buildingNow() ||
-				(!l.steps[l.at]!.deepHeads &&
+				(l.steps[l.at]!.lean &&
 					(gamesUp > 0 || performance.now() - frameAt < LIVE_MS))))
 	);
+};
+
+// WHETHER HEADS WITH DEPTH WAIT NOW (see faces.ts deepNext): a clip up (on
+// every device - drawn plainly, see clipLean), or a game being built beside
+// a phone's page (a builder up or about to be: a few hundred MB of the tab
+// while it works). Not the lean step itself: a phone begins every game at
+// it, and a game's heads waited for there were never made on a phone that
+// stayed at it - every head drawn flat all game, or (climbed) drawn flat
+// till each came in, half the game one way and half the other (Alex,
+// 2026-12-21).
+export const headsHeldNow = (): boolean => {
+	const l = ladderHere();
+	return clipNow(l) || (l.needs && l.steps[0]!.lean && buildingNow());
 };
 
 // (Which step, of how many: for the log and the meter.)
@@ -311,8 +325,8 @@ export const detailAt = (): { at: number; of: number } => {
 export const detailChanges = (): number => ladderHere().changes;
 
 const describe = (s: DetailStep) =>
-	!s.deepHeads
-		? `lean: heads as drawn, lettering from its small copy, the crowd painted, pictures ${s.pictures} px across`
+	s.lean
+		? `lean: lettering from its small copy, the crowd painted, pictures ${s.pictures} px across`
 		: `pictures ${s.pictures} px across, frames ${(s.frame / 1e6).toFixed(2)} million pixels, lettering whole from ${s.lettering === 2 ? "a quarter" : "half"} size`;
 // (Told of each step taken: see faces.ts, its heads with depth held or
 // made again.)
@@ -424,6 +438,15 @@ export const detailFromBottom = (): (() => void) => {
 	return done;
 };
 
+// HEADS WITH DEPTH STILL TO COME (see faces.ts): a phone's game climbs no
+// step while any are - its heads before its finer pictures. A step up first
+// and the page's budget had no room left for them (see faces.ts pacedOut):
+// none made from then on, the game's heads drawn flat to its end.
+let headsToCome = (): number => 0;
+export const headsComingBy = (f: () => number) => {
+	headsToCome = f;
+};
+
 // EACH FRAME: a step up if there is room for it and the moment is quiet
 // (`quiet`: a dead ball, a break, black). True if the pictures already on
 // the card are to be sent again now, at the step it is on (see
@@ -431,14 +454,18 @@ export const detailFromBottom = (): (() => void) => {
 export const detailFrame = (now: number, quiet: boolean): boolean => {
 	const l = ladderHere();
 	frameAt = performance.now();
-	if (workersUpAs("builder") > 0 || workersUpAs("heads") > 0) {
+	if (
+		workersUpAs("builder") > 0 ||
+		workersUpAs("heads") > 0 ||
+		(l.needs && headsToCome() > 0)
+	) {
 		l.stagedAt = now;
 	}
 	// A game being built beside the page: the lean step, at once.
 	const building = buildingNow();
 	if (building) {
 		l.stagedAt = now;
-		if (l.needs && l.at > 0 && !l.steps[0]!.deepHeads) {
+		if (l.needs && l.at > 0 && l.steps[0]!.lean) {
 			moveTo(l, 0, now, "a game being built beside the page");
 		}
 	}

@@ -1070,8 +1070,11 @@ export const prepGpu = (
 		let behind = 0;
 		for (const one of all) {
 			const deep = one.look.head?.deep;
-			if (deep) {
-				deeps.add(deep);
+			// (And a head made, not drawn yet - the rest of his set still to
+			// come in, see faces.ts HeadSet: on the card ahead all the same.)
+			const ahead = deep ?? one.look.head?.made;
+			if (ahead) {
+				deeps.add(ahead);
 			}
 			if (!inSight(cam, one.st, one.body)) {
 				continue;

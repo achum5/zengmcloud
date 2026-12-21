@@ -23,12 +23,13 @@ import { LOOK as GL_LOOK } from "./gpu/look.ts";
 import {
 	COMPUTER_STEPS,
 	detailTop,
-	leanNow,
+	headsComingBy,
+	headsHeldNow,
 	onDetailChange,
 } from "./detail.ts";
-import { pageRoom, roomFor } from "./held.ts";
+import { holdSize, pageRoom, roomFor, sizeOf } from "./held.ts";
+import { headPlace, storedHead, storeHead } from "./headStore.ts";
 import { coarseHere } from "./here.ts";
-import { PHONE_PAGE_MB } from "./phoneBudget.ts";
 import { logFailed, logLine } from "./runLog.ts";
 import { HEADS } from "./gpu/setting.ts";
 
@@ -59,6 +60,10 @@ export type HeadSprite = {
 	// His head with depth, made from his face's drawing (a trial - see
 	// headGeo.ts, gpu/look.ts `head3d`).
 	deep?: HeadDeep;
+	// ... made, and not drawn yet: the rest of his set still to come in (see
+	// HeadSet) - put on the card meanwhile (see gpu/scene.ts), his page copy
+	// let go of.
+	made?: HeadDeep;
 };
 
 // HIS FACE FOR HIS HEAD (see sculpt.ts): faces.js's drawing of him, as
@@ -275,6 +280,9 @@ type DeepJob = {
 	reject: (e: unknown) => void;
 };
 const deepJobs: DeepJob[] = [];
+// (A phone climbs no step of detail while any are still to come: see
+// detail.ts headsComingBy.)
+headsComingBy(() => deepJobs.length + (paging ? 1 : 0));
 // (Its scene gone, not begun: none made - see DeepJob.)
 const dropDeepJob = (job: DeepJob) => {
 	const i = deepJobs.indexOf(job);
@@ -287,6 +295,9 @@ let deepAsked = 0;
 // (Heads with depth made, all told - for the log: see Court3D's start.)
 let deepMade = 0;
 export const headsDeepMade = () => deepMade;
+// (And read back from the device - see headStore.ts.)
+let deepRead = 0;
+export const headsDeepRead = () => deepRead;
 // (A head's drawings being made pictures.)
 let paging = false;
 // HELD TILL A SCENE IS UP: while any scene is coming up (see holdLaterHeads),
@@ -356,52 +367,47 @@ const tileSized = (svg: string) =>
 // memory besides; his head as it always was meanwhile.)
 let heldShort = false;
 // HEADS WITH DEPTH HELD TO THEIR SHARE OF A PHONE'S BUDGET (see
-// phoneBudget.ts): the men on the floor and the officials always (rank 0);
-// the benches' and the rest of the crew's only while the heads the page
-// holds leave room for one more - past it, his head as it was before heads
-// had depth. Everyone who could be seen got one: some 120 a game on Alex's
-// iPhone, 2026-12-16 (the table, the photographers, the dancers, the mop
-// crew - a few pixels each on a phone), and the page closed under them.
+// phoneBudget.ts): the players, the officials and the coaches always (rank
+// 0 and 1: drawn as one set - see HeadSet - so one of them left out would
+// leave all of them flat; held, like everything, to the page's whole room:
+// see pacedOut); the rest of the crew's only while the heads the page holds
+// leave room for one more - past it, the next waits till the card has
+// taken some off the page (see gpu/heads3d.ts letGoOfPage). Everyone who
+// could be seen got one at once: some 120 a game on Alex's iPhone,
+// 2026-12-16, and the page closed under them. (Past it they were drawn flat
+// for good, once: the benches and the crew flat beside the men on the floor
+// with depth - Alex, 2026-12-21: never half and half. And the benches and
+// coaches past it, waiting: a game's 30 players and 5 officials and coaches
+// at 1.6 MB a head - his close-up parts parked, see gpu/heads3d.ts Tier -
+// nearly all of the share, a college game's assistants past it.)
 const HEAD_BYTES = 2 * 2 ** 20;
-let plainSoFar = 0;
-let plainAt = -Infinity;
-const withoutDepth = (job: DeepJob) => {
-	deepJobs.splice(deepJobs.indexOf(job), 1);
-	job.unlisten?.();
-	job.resolve(undefined);
-	plainSoFar += 1;
-	const now = performance.now();
-	if (now - plainAt > 10_000) {
-		plainAt = now;
-		logLine(
-			`heads with depth at their share (${PHONE_PAGE_MB.heads} MB): ${plainSoFar} drawn as before so far`,
-		);
-	}
-};
-// AND NONE MADE AT THE LEAN STEP (see detail.ts): a phone that needs the
-// room - a game being built beside the page, the browser short of memory -
-// draws every head as it was drawn before; those asked for wait, and are
-// made once it is out of it.
-// (Looked at again as the step changes, and now and then meanwhile - a
-// game's frames stopped, its page gone or out of sight.)
-let leanHeard = false;
-let leanLook: ReturnType<typeof setTimeout> | undefined;
-const leanHere = () => {
-	if (!leanHeard) {
-		leanHeard = true;
-		onDetailChange(() => deepNext());
-	}
-	const lean = leanNow();
-	if (lean && !leanLook && deepJobs.length > 0) {
-		leanLook = setTimeout(() => {
-			leanLook = undefined;
+// AND NONE MADE WHILE THEY WAIT (see detail.ts headsHeldNow): a clip up, a
+// game being built beside a phone's page - those asked for wait, and are
+// made once it is over.
+// (Looked at again as the step changes, and now and then meanwhile.)
+let heldHeard = false;
+let heldLook: ReturnType<typeof setTimeout> | undefined;
+const lookAgain = () => {
+	if (!heldLook) {
+		heldLook = setTimeout(() => {
+			heldLook = undefined;
 			deepNext();
 		}, 2500);
 	}
-	return lean;
 };
-// AND ON A PHONE, ONE AT A TIME WITH ROOM BETWEEN THEM. Out of the lean
-// step - a climb, a game's start - every head asked for was begun the
+const heldHere = () => {
+	if (!heldHeard) {
+		heldHeard = true;
+		onDetailChange(() => deepNext());
+	}
+	const held = headsHeldNow();
+	if (held && deepJobs.length > 0) {
+		lookAgain();
+	}
+	return held;
+};
+// AND ON A PHONE, ONE AT A TIME WITH ROOM BETWEEN THEM. A climb, a game's
+// start: every head asked for was begun the
 // moment the one before was built: 24 heads in 10 s on Ben's iPhone 15
 // (build 0501, 2026-12-20), heads 0 -> 41 MB, the 2D canvases their
 // drawings are painted on 25 -> 65, as the pregame show gave way to the
@@ -409,16 +415,20 @@ const leanHere = () => {
 // after the last was built (its drawings' canvases collected, its pictures
 // on the card meanwhile), and only with room on the page for a few more
 // (see held.ts pageRoom): the heads come in over half a minute, the page
-// never holding more than a head or two of them at once.
+// never holding more than a head or two of them at once. (A head read back
+// from the device - see headStore.ts - none of that: nothing painted, no
+// worker, only its own bytes on the page till the card has it; the next
+// read a moment after.)
 const HEAD_GAP_MS = 1500;
+const READ_GAP_MS = 150;
 const HEAD_ROOM = 4 * HEAD_BYTES;
-let builtAt = -Infinity;
+let nextAt = -Infinity;
 let gapLook: ReturnType<typeof setTimeout> | undefined;
 const pacedOut = (): boolean => {
 	if (!coarseHere()) {
 		return false;
 	}
-	const wait = builtAt + HEAD_GAP_MS - performance.now();
+	const wait = nextAt - performance.now();
 	const roomy = pageRoom() >= HEAD_ROOM;
 	if (wait <= 0 && roomy) {
 		return false;
@@ -435,15 +445,15 @@ const pacedOut = (): boolean => {
 	return true;
 };
 const deepNext = () => {
-	let job =
-		paging || heldShort || leanHere() || (deepJobs.length > 0 && pacedOut())
+	const job =
+		paging || heldShort || heldHere() || (deepJobs.length > 0 && pacedOut())
 			? undefined
 			: firstJob();
-	while (job && job.rank > 0 && !roomFor("heads", HEAD_BYTES)) {
-		withoutDepth(job);
-		job = firstJob();
-	}
 	if (!job) {
+		return;
+	}
+	if (job.rank > 1 && !roomFor("heads", HEAD_BYTES)) {
+		lookAgain();
 		return;
 	}
 	if (memoryShort()) {
@@ -462,6 +472,17 @@ const deepNext = () => {
 		deepNext();
 	};
 	void (async () => {
+		// (Kept on the device: read back - see headStore.ts.)
+		const place = await headPlace(job.ask).catch(() => undefined);
+		const kept = place ? await storedHead(place) : undefined;
+		if (kept) {
+			deepRead += 1;
+			holdSize("heads", kept, sizeOf(kept), kept);
+			nextAt = performance.now() + READ_GAP_MS;
+			pageFree();
+			job.resolve(kept);
+			return;
+		}
 		let tiles: (Uint8ClampedArray | undefined)[];
 		let tone: HeadTone;
 		try {
@@ -498,7 +519,11 @@ const deepNext = () => {
 		try {
 			const deep = await buildHeadDeep(tiles, tone);
 			deepMade += 1;
-			builtAt = performance.now();
+			nextAt = performance.now() + HEAD_GAP_MS;
+			// (Kept as it was made, before anything here touches it.)
+			if (deep && place) {
+				storeHead(place, deep, sizeOf(deep));
+			}
 			job.resolve(deep);
 		} finally {
 			if (paced) {
@@ -562,6 +587,86 @@ export const loadHeadDeep = (
 		return deep;
 	});
 
+// A SET OF HEADS DRAWN ONE WAY: none of them with depth till all of them
+// are. Each head with depth comes in as it is made - on a phone a few
+// seconds apart, many more a game than it has the room to make at once -
+// and each was drawn so as soon as it was in: half the men on the floor
+// with depth and half drawn flat, for the first minute of a game on a
+// computer, for most of one on a phone (Alex, 2026-12-21: "I really don't
+// like on mobile how half the time it has drawn faces and half the time the
+// 3D heads"). So a scene's heads are asked for as a set - the men on the
+// floor, the benches, the officials and the coaches one; the rest of the
+// crew round the floor another (see courtLooks.ts) - each head in held on
+// his sprite as made, not drawn (see HeadSprite made), and all of them put
+// on at once once the set's last is in. Once it has been, any asked for
+// after (a face that changed) goes on as it comes in.
+export type HeadSet = {
+	// His head with depth, as it comes in: held, then drawn with the rest.
+	hold: (sprite: HeadSprite, deep: Promise<HeadDeep | undefined>) => void;
+	// All of the set asked for, for now (more may come: each held too, the
+	// set not drawn till they are in).
+	asked: () => void;
+	// Drawn with depth (all its heads in).
+	readonly shown: boolean;
+};
+export const headSet = (name: string, onShown?: () => void): HeadSet => {
+	const from = performance.now();
+	let waiting = 0;
+	let all = false;
+	let shown = false;
+	const held: HeadSprite[] = [];
+	const look = () => {
+		if (shown || !all || waiting > 0) {
+			return;
+		}
+		shown = true;
+		let n = 0;
+		for (const sprite of held) {
+			if (sprite.made) {
+				sprite.deep = sprite.made;
+				sprite.made = undefined;
+				n += 1;
+			}
+		}
+		held.length = 0;
+		logLine(
+			`heads with depth: ${name}'s ${n} in, all drawn with depth from now (${((performance.now() - from) / 1000).toFixed(1)} s, ${deepRead} read back from this device and ${deepMade} made so far)`,
+		);
+		onShown?.();
+	};
+	return {
+		hold: (sprite, deep) => {
+			waiting += 1;
+			void deep
+				.then(
+					(d) => {
+						if (!d) {
+							return;
+						}
+						if (shown) {
+							sprite.deep = d;
+						} else {
+							sprite.made = d;
+							held.push(sprite);
+						}
+					},
+					() => undefined,
+				)
+				.finally(() => {
+					waiting -= 1;
+					look();
+				});
+		},
+		asked: () => {
+			all = true;
+			look();
+		},
+		get shown() {
+			return shown;
+		},
+	};
+};
+
 // WHO DRAWS HIS HAIR: his head, as drawn (see headGeo.ts), or a head of
 // hair of its own over it (set by what draws that: true for a face whose
 // hair it draws) - his head then bald under it (see HeadDeep `bare`). Not
@@ -596,6 +701,8 @@ export const loadHead = async (
 	rank = 1,
 	// (Wanted only till this goes: see loadHeadDeep.)
 	signal?: AbortSignal,
+	// (Drawn with the rest of his set: see HeadSet.)
+	set?: HeadSet,
 ): Promise<{
 	sprite?: HeadSprite;
 	skin?: string;
@@ -618,13 +725,18 @@ export const loadHead = async (
 			if (withTex) {
 				sprite.tex = await faceTex(face, colors, capOn);
 			}
-			const on = deep?.then(
-				(d) => {
-					sprite.deep = d;
-					return d;
-				},
-				() => undefined,
-			);
+			if (deep && set) {
+				set.hold(sprite, deep);
+			}
+			const on = set
+				? deep?.catch(() => undefined)
+				: deep?.then(
+						(d) => {
+							sprite.deep = d;
+							return d;
+						},
+						() => undefined,
+					);
 			return { sprite, ...(on ? { deep: on } : {}) };
 		}
 	} catch (error) {

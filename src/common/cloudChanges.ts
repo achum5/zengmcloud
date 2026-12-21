@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1603,
+		date: "2026-12-21",
+		text: "3D heads on phones: no more half the men in 3D heads and half in drawn faces. The players, officials and coaches all switch to 3D heads together once the last of them is ready, and phones now make them at every detail level. Each 3D head is also kept on your device once it's made, so the next game with the same men has them in seconds instead of a minute.",
+	},
+	{
 		n: 1602,
 		date: "2026-12-21",
 		text: 'Shared leagues: Force full resync could stop partway through with "Catching up" stuck and errors in the sync log. It now goes all the way through, and a device stuck like that finishes once you press Force full resync again.',

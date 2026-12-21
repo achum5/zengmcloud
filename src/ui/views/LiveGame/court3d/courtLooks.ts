@@ -47,10 +47,12 @@ import { crewBody, crewFor, type CrewMember } from "./crew.ts";
 import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import {
 	headColors,
+	headSet,
 	holdLaterHeads,
 	loadFaceTex,
 	loadHead,
 	profileOf,
+	type HeadSet,
 	type HeadSprite,
 } from "./faces.ts";
 import {
@@ -463,6 +465,25 @@ export const makeCourtLooks = ({
 	// THE SCENE'S LIFE: goes when it does - and the heads it asked for and
 	// that are not begun go with it (see faces.ts DeepJob).
 	let life = new AbortController();
+	// ITS HEADS DRAWN ONE WAY (see faces.ts HeadSet): the players', the
+	// officials' and the coaches' with depth all at once, once the last of
+	// them is in - asked for once every player's face is in and his head
+	// asked for, and the officials' and coaches' (see the crew's, below:
+	// how many of them still to be asked for). The rest of the crew a set
+	// of their own, each time the crew is.
+	const menSet: HeadSet = headSet("the players, officials and coaches", () =>
+		touch(),
+	);
+	let officialsLeft = Infinity;
+	const menAsked = () => {
+		if (
+			officialsLeft <= 0 &&
+			l.headsDue === 0 &&
+			(of.roster as { pid: number }[]).every((p) => l.faces.has(p.pid))
+		) {
+			menSet.asked();
+		}
+	};
 	// (Its start: the heads of the men not on the floor held till then -
 	// see start.)
 	let laterGo: (() => void) | undefined;
@@ -640,6 +661,7 @@ export const makeCourtLooks = ({
 							// the floor - then the benches.)
 							of.starters[team === 0 ? 0 : 1].includes(pid) ? 0 : 1,
 							life.signal,
+							menSet,
 						)
 			)
 				.then((head) => {
@@ -651,6 +673,7 @@ export const makeCourtLooks = ({
 				})
 				.finally(() => {
 					l.headsDue -= 1;
+					menAsked();
 				});
 		},
 		hearFloor: (floor) => {
@@ -1536,6 +1559,13 @@ export const makeCourtLooks = ({
 				: crew;
 			const signal = life.signal;
 			const sides = [away, home];
+			// (The officials and the coaches drawn with the players - see
+			// menSet; the rest a set of their own.)
+			const withMen = (m: CrewMember) =>
+				m.role === "ref" || m.role === "coach" || m.role === "assistant";
+			const rest = headSet("the crew round the floor", () => touch());
+			officialsLeft = wanted.filter(withMen).length;
+			menAsked();
 			void (async () => {
 				for (const m of wanted) {
 					if (!alive) {
@@ -1553,12 +1583,18 @@ export const makeCourtLooks = ({
 							false,
 							false,
 							LOOK.head3d,
-							// (The officials on the floor with the starters; the rest
-							// of the crew after the benches.)
-							m.role === "ref" ? 0 : 2,
+							// (The officials on the floor with the starters, the
+							// coaches with the benches; the rest of the crew after
+							// them.)
+							m.role === "ref" ? 0 : withMen(m) ? 1 : 2,
 							signal,
+							withMen(m) ? menSet : rest,
 						),
 					);
+					if (withMen(m)) {
+						officialsLeft -= 1;
+						menAsked();
+					}
 					// (A scene of its own: each face on as soon as it is drawn -
 					// the commissioner at the podium first, not a blank head till
 					// the last photographer's is in.)
@@ -1569,6 +1605,7 @@ export const makeCourtLooks = ({
 					await new Promise((resolve) => setTimeout(resolve, 0));
 				}
 				if (alive) {
+					rest.asked();
 					crewVersion += 1;
 					touch();
 					sc?.onCast?.();

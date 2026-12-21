@@ -937,11 +937,17 @@ const report = (file: string): boolean => {
 // here 1103 MB with one, 1411-1423 with two, under the 1483 the plain 3D
 // held; on GitHub's machine 1213 with one, 1636 with two, beside the plain
 // 3D's 1649 in the same run - the line kept below the plain 3D's.
+// Heads with depth are made at the lean step too since every head on a
+// phone is drawn the same way, with depth (Alex, 2026-12-21 - see
+// court3d/faces.ts HeadSet): their line is the heads' own share of the
+// phone's budget (heads 3 before, at the lean step none made; 11 after, 7
+// made in the gate's 94 s here - a game's whole set some 55 MB, made over
+// its first minute on a phone).
 export const PLAIN_LINES = {
 	card: 92,
 	canvases: 50,
 	pictures: 42,
-	heads: 6,
+	heads: PHONE_PAGE_MB.heads,
 	staged: 40,
 	counted: 185,
 	"tab building": 1740,

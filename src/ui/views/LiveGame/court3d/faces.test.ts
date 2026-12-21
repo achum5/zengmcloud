@@ -1,6 +1,13 @@
 import { assert, describe, test } from "vitest";
 import type { FaceConfig } from "facesjs";
-import { hairCut, hairStyle, profileOf } from "./faces.ts";
+import type { HeadDeep } from "./headGeo.ts";
+import {
+	hairCut,
+	headSet,
+	hairStyle,
+	profileOf,
+	type HeadSprite,
+} from "./faces.ts";
 
 describe("3D faces", () => {
 	// Seen from the side or from behind, his hair is drawn the way it sits on
@@ -95,5 +102,58 @@ describe("3D faces", () => {
 		assert.isBelow(big.nose!, honker.nose!);
 		assert.isBelow(small.full!, big.full!);
 		assert.strictEqual(big.ear, 1.3);
+	});
+	// A set's heads drawn one way: none with depth till all of them are in,
+	// then all at once - and once shown, each asked for after on as it
+	// comes in.
+	test("a set of heads is drawn with depth all at once, once the last is in", async () => {
+		let shown = 0;
+		const set = headSet("test", () => {
+			shown += 1;
+		});
+		const sprite = (): HeadSprite => ({ img: {} as never, cx: 0, cy: 0, h: 1 });
+		const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
+		const [a, b, c] = [sprite(), sprite(), sprite()];
+		let doneB!: (d: HeadDeep | undefined) => void;
+		const da = deep();
+		const db = deep();
+		set.hold(a, Promise.resolve(da));
+		set.hold(b, new Promise((r) => (doneB = r)));
+		// (One that would not build: drawn as he was.)
+		set.hold(c, Promise.resolve(undefined));
+		set.asked();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.isUndefined(a.deep);
+		assert.strictEqual(a.made, da);
+		assert.isFalse(set.shown);
+		doneB(db);
+		await new Promise((r) => setTimeout(r, 0));
+		assert.isTrue(set.shown);
+		assert.strictEqual(shown, 1);
+		assert.strictEqual(a.deep, da);
+		assert.isUndefined(a.made);
+		assert.strictEqual(b.deep, db);
+		assert.isUndefined(c.deep);
+		// After: on as it comes in.
+		const d = sprite();
+		const dd = deep();
+		set.hold(d, Promise.resolve(dd));
+		await new Promise((r) => setTimeout(r, 0));
+		assert.strictEqual(d.deep, dd);
+		assert.strictEqual(shown, 1);
+	});
+
+	// Not shown before all of it is asked for, even with every head in.
+	test("a set is not drawn with depth before all of it is asked for", async () => {
+		const set = headSet("test");
+		const a: HeadSprite = { img: {} as never, cx: 0, cy: 0, h: 1 };
+		const da = { meshes: [] } as unknown as HeadDeep;
+		set.hold(a, Promise.resolve(da));
+		await new Promise((r) => setTimeout(r, 0));
+		assert.isFalse(set.shown);
+		assert.isUndefined(a.deep);
+		set.asked();
+		assert.isTrue(set.shown);
+		assert.strictEqual(a.deep, da);
 	});
 });

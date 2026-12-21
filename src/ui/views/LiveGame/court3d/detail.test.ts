@@ -52,7 +52,7 @@ describe("3D: step of detail", () => {
 		workerUp(builder, "builder");
 		assert.isTrue(detailFrame(t0 + 2 * CALM_MS + 1000, true));
 		assert.strictEqual(detailAt().at, 0);
-		assert.isFalse(detailNow().deepHeads);
+		assert.isTrue(detailNow().lean);
 		workerDown(builder);
 		assert.isFalse(detailFrame(t0 + 2 * CALM_MS + 2000, true));
 		// (Whatever another test's staging left waiting meanwhile, not this.)
@@ -60,7 +60,7 @@ describe("3D: step of detail", () => {
 		// Quiet, calm, nothing built a while: out of the lean step.
 		assert.isTrue(detailFrame(t0 + 3 * CALM_MS + 1000, true));
 		assert.strictEqual(detailAt().at, 1);
-		assert.isTrue(detailNow().deepHeads);
+		assert.isFalse(detailNow().lean);
 		// Quiet, calm, nothing staged a while: up a step - its pictures sent
 		// again.
 		assert.isTrue(detailFrame(t0 + 4 * CALM_MS + 2000, true));
@@ -80,12 +80,12 @@ describe("3D: step of detail", () => {
 		const done = buildWaits();
 		// (Lean from the first: nothing to send again.)
 		assert.isFalse(detailFrame(t0 + 1000, false));
-		assert.isFalse(detailNow().deepHeads);
+		assert.isTrue(detailNow().lean);
 		assert.strictEqual(detailNow().lettering, 0);
 		done();
 		assert.isFalse(detailFrame(t0 + CALM_MS, true));
 		assert.isTrue(detailFrame(t0 + CALM_MS + 2000, true));
-		assert.isTrue(detailNow().deepHeads);
+		assert.isFalse(detailNow().lean);
 	});
 
 	test("short of memory: a step down at once, none up for a while", () => {
@@ -127,7 +127,7 @@ describe("3D: step of detail", () => {
 			const done = clipLean();
 			assert.strictEqual(detailAt().at, 0);
 			assert.isTrue(leanNow());
-			assert.isFalse(detailNow().deepHeads);
+			assert.isTrue(detailNow().lean);
 			assert.isFalse(detailNow().crowd);
 			assert.strictEqual(detailNow().lettering, 0);
 			// (Its frames begun: still there - and never a step up while it
