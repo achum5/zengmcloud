@@ -2668,7 +2668,11 @@ export const throughJumpers = (
 			ux = (rim.x - S.x) / toRim;
 			uy = (rim.y - S.y) / toRim;
 		}
-		const dip = hop && A ? Math.min(DRIFT_STEP, off - A.t1) : DRIFT_STEP;
+		// A completed stop can leave less than a full dip. Keep the step
+		// intact and let the landing solver check the available push.
+		const dip = A && !came && (hop || !A.v1)
+			? Math.min(DRIFT_STEP, off - A.t1)
+			: DRIFT_STEP;
 		const from = came ? A.t0 : off - dip;
 		if (vd < CATCH_LEAST * 0.4 || (!came && A && A.t1 > from)) {
 			continue;

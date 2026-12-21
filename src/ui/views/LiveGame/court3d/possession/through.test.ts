@@ -249,6 +249,28 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a short settling step leaves the remaining dip for takeoff", () => {
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 1, style: "hold" },
+			{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
+		];
+		for (const stop of [1580, 1581, 1630]) {
+			const step = { ...run(1300, stop, 22.4, 22), v1: 0 };
+			const shooter = track(
+				[step, stand(stop, 4000, 22)],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const before = structuredClone(step);
+			assert.strictEqual(throughJumpers(new Map([[1, shooter]]), ball), 1);
+			assert.deepEqual(shooter.moves[0], before);
+			const dip = shooter.moves[1]!;
+			assert.strictEqual(dip.t0, stop);
+			assert.strictEqual(dip.t1, 1830);
+			checkRamp(shooter, dip);
+			assert.strictEqual(dip.v1, shooter.moves[2]!.v0);
+		}
+	});
+
 	test("a held three shortens the dip without crossing the arc", () => {
 		const x = 29.85;
 		const shooter = track(
