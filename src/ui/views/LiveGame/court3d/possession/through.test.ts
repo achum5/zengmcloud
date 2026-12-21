@@ -972,13 +972,17 @@ describe("on through the catch", () => {
 	});
 
 	test("a short lateral push carries its heading into flight after a planted drive", () => {
-		for (const side of [-1, 1]) {
+		for (const [side, anim] of [
+			[-1, "dribble"], [1, "dribble"],
+			[-1, "run"], [1, "run"],
+			[-1, "walk"], [1, "walk"],
+		] as const) {
 			const pickup = 1730;
 			const cut = { x: 22, y: 20 - side * 0.15 };
 			const shooter = track(
 				[
 					{ ...run(0, pickup, 38, 22), to: cut, anim: "dribble", v1: 0 },
-					{ ...run(pickup, 1830, 22, 22), from: cut, anim: "dribble", v0: 0 },
+					{ ...run(pickup, 1830, 22, 22), from: cut, anim, v0: 0 },
 					stand(1830, 4000, 22),
 				],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],

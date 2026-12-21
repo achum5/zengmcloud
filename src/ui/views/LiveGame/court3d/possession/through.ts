@@ -2257,7 +2257,7 @@ function* driftSpeeds(fastest: number, speeds = DRIFT_DRIB) {
 const DRIFT_FROM = 10;
 // Coming into it this soon (ms) before he goes up - from further back than
 // this (feet) this long (ms) before - he goes up on the way he came (his
-// last step's, if it is this long, feet) and no faster than he came; stood
+// last step's direction) and no faster than he came; stood
 // longer, he steps into it over this long (ms).
 const DRIFT_CAME = 300;
 const DRIFT_CAME_LEAST = 0.5;
@@ -2636,20 +2636,10 @@ export const throughJumpers = (
 					!(A.v1 ?? 0)));
 		let ux: number;
 		let uy: number;
-		if (came) {
-			const L = len(A);
-			// A fitted dribble has a nonzero final stride. Its exit velocity
-			// must carry into flight even if a longer lookback crosses a cut.
-			const own = pullUp !== undefined || A.anim === "dribble" || L >= DRIFT_OWN;
-			const dx = own ? A.to.x - A.from.x : S.x - B.x;
-			const dy = own ? A.to.y - A.from.y : S.y - B.y;
-			const Lu = Math.hypot(dx, dy);
-			ux = dx / Lu;
-			uy = dy / Lu;
-			vd = approach;
-		} else if (hop && A) {
-			// The hop has landed, so leave its timing alone. Use its direction
-			// for the dip and flight within the same SportVU approach window.
+		if (A && (came || hop)) {
+			// The approach window identifies motion. Once a stride is fitted
+			// to takeoff, its exit direction carries into flight regardless of
+			// the animation used after pickup. A completed hop keeps its line.
 			const L = len(A);
 			ux = (A.to.x - A.from.x) / L;
 			uy = (A.to.y - A.from.y) / L;
