@@ -2607,8 +2607,13 @@ export const throughJumpers = (
 			staged.t1 > off - DRIFT_BACK &&
 			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST;
 		let pullUp: ReturnType<typeof planPullUp>;
+		// A joined plant reshapes the entire incoming stride. Do not
+		// move an earlier reception or a planted action to fit the shot.
+		const canRefitEntry = (move: Move, until: number) =>
+			drib && move.t0 >= dribbleStart(ball, b) &&
+			!pinned(tr.acts, c, move.t0, until);
 		let entryIndex = a - 1;
-		let entry = moves[entryIndex];
+		let entry: Move | undefined = moves[entryIndex];
 		if (!hop && drib && b < k - 1 && staged && !staged.v1) {
 			const pickup = ball[b + 1]!.t0;
 			// Walk back across redundant straight dribble segments to the
@@ -2631,6 +2636,9 @@ export const throughJumpers = (
 					entry = moves[entryIndex];
 				}
 			}
+			if (entry && !canRefitEntry(entry, staged.t0)) {
+				entry = undefined;
+			}
 			// A drive average includes the launch from rest. Let the fitted
 			// stride decide which measured exit fits, with or without a gather.
 			for (const speed of driftSpeeds(vd)) {
@@ -2648,7 +2656,7 @@ export const throughJumpers = (
 		if (!pullUp && !hop && drib && b < k - 1 && recentDrive && run &&
 			staged && !staged.v1 && staged.t0 >= off - DRIFT_BACK &&
 			staged.t0 < Math.min(f.t0 - 600, ball[b + 1]!.t0) &&
-			run.t0 >= dribbleStart(ball, b) && !pinned(tr.acts, c, run.t0, staged.t0)) {
+			canRefitEntry(run, staged.t0)) {
 			const full = straightDribble(tr, run, staged);
 			if (full) {
 				for (const speed of driftSpeeds(vd)) {
@@ -2668,6 +2676,7 @@ export const throughJumpers = (
 			staged?.steady && staged.anim === "dribble" && staged.v0 && staged.v1 === 0 &&
 			staged.t0 === ball[b + 1]!.t0 && staged.t0 >= f.t0 - 600 &&
 			run?.anim === "dribble" && !run.steady && run.face === staged.face &&
+			canRefitEntry(run, staged.t0) &&
 			run.t1 === staged.t0 && run.v1 === staged.v0 && run.t0 < f.t0 - 600 &&
 			run.to.x === staged.from.x && run.to.y === staged.from.y &&
 			Math.abs(len(run) + len(staged) - Math.hypot(staged.to.x - run.from.x, staged.to.y - run.from.y)) < 1e-6

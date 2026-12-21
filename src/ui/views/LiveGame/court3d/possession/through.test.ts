@@ -1104,6 +1104,18 @@ describe("on through the catch", () => {
 			];
 			const tracks = new Map([[1, shooter]]);
 			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			if (waypoint > 1500) {
+				const caught = structuredClone(shooter);
+				caught.acts.unshift(act(800, 1000, "catch"));
+				const atCatch = spotAt(caught, 1000);
+				const received: BallSeg[] = [
+					{ kind: "fly", t0: 600, t1: 1000, from: { pid: 2 }, to: { pid: 1 } },
+					{ kind: "hold", t0: 1000, pid: 1, style: "dribble" },
+					...ball.slice(1),
+				];
+				assert.strictEqual(throughJumpers(new Map([[1, caught]]), received), 1);
+				assert.deepEqual(spotAt(caught, 1000), atCatch);
+			}
 			if (extra) {
 				const blocked = structuredClone(shooter);
 				blocked.moves.at(-1)!.t1 = 2300;
