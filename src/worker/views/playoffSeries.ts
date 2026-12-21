@@ -1,3 +1,4 @@
+import { augmentSeries } from "../util/augmentSeries.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -277,9 +278,7 @@ export default defineView({
 		const numRounds = series.length;
 		const numGames = g.get("numGamesPlayoffSeries", season)[round] ?? 7;
 		const numGamesToWin = helpers.numGamesToWinRound(round, season);
-		const augmented = (
-			await helpers.augmentSeries([[matchup]], season)
-		)[0]![0]!;
+		const augmented = (await augmentSeries([[matchup]], season))[0]![0]!;
 
 		const teamOf = async (t: typeof home, aug: (typeof augmented)["home"]) => {
 			const teamSeason = await idb.merged.teamSeasons.getByTidSeason(
