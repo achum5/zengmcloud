@@ -61,6 +61,7 @@ export const courtRosterOf = (away: any, home: any): RosterPlayer[] => {
 							: undefined,
 					...(outHurt(p) ? { out: true } : {}),
 					...(p.hand === "L" || p.hand === "R" ? { hand: p.hand } : {}),
+					...(typeof teams[t]?.tid === "number" ? { tid: teams[t].tid } : {}),
 					name: p.name,
 					jerseyNumber: p.jerseyNumber,
 				});
