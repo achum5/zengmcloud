@@ -7,6 +7,7 @@ import { jsonUrlsDefine, type JsonHashes } from "./jsonUrls.ts";
 import blacklist from "rollup-plugin-blacklist";
 import { visualizer } from "rollup-plugin-visualizer";
 import { keepOut } from "./rolldownPlugins/keepOut.ts";
+import { loopsApart } from "./rolldownPlugins/loopsApart.ts";
 import { modulepreload } from "./rolldownPlugins/modulepreload.ts";
 import { sportFunctions } from "./rolldownPlugins/sportFunctions.ts";
 import { startEnd } from "./rolldownPlugins/startEnd.ts";
@@ -99,6 +100,7 @@ export const rolldownConfig = (
 	} else if (envOptions.nodeEnv === "production") {
 		plugins.push(
 			blacklist(envOptions.blacklistOptions),
+			loopsApart(),
 			modulepreload(envOptions.onModulepreloadFilenames),
 		);
 		if (process.env.VISUALIZE) {
@@ -153,6 +155,10 @@ export const rolldownConfig = (
 			target: getRolldownTarget(),
 		},
 		platform: "browser",
+		experimental: {
+			// (For loopsApart.)
+			nativeMagicString: true,
+		},
 		plugins,
 		preserveEntrySignatures: false,
 		checks: {

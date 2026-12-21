@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1654,
+		n: 1655,
 		date: "2026-12-21",
 		text: "3D games: ball handlers use screens more like NBA players. They wait for the screen, then burst off it, and the faster they come off it the more they head for the rim.",
+	},
+	{
+		n: 1654,
+		date: "2026-12-21",
+		text: "The game takes a good deal less memory on iPhones and iPads, on every page and most of all while a 3D game is being built.",
 	},
 	{
 		n: 1653,
