@@ -1059,6 +1059,7 @@ describe("on through the catch", () => {
 
 	test("a continuous drive brakes across waypoints on either side of pickup", () => {
 		for (const [waypoint, arrival, pickup, extra] of [
+			[1450, 1750, 1750], [1490, 1750, 1750], [1499, 1750, 1750],
 			[1500, 1750, 1750], [1550, 1750, 1750],
 			[1600, 1750, 1750], [1650, 1750, 1750],
 			// The last bounce can return after the run ends, up to takeoff.

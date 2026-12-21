@@ -2521,6 +2521,22 @@ const planPullUp = (
 	};
 };
 
+const straightDribble = (tr: Track, prior: Move, entry: Move) => {
+	if (entry.anim !== "dribble" || prior.anim !== "dribble" ||
+		entry.steady || prior.steady || entry.face !== undefined ||
+		prior.face !== undefined || !entry.v0 || prior.v1 !== entry.v0 ||
+		prior.t1 !== entry.t0 || prior.to.x !== entry.from.x ||
+		prior.to.y !== entry.from.y || isStepBackMove(tr, prior) ||
+		isStepBackMove(tr, entry)) {
+		return;
+	}
+	const combined: Move = { ...prior, to: entry.to, t1: entry.t1, v1: entry.v1 };
+	if (len(prior) + len(entry) - len(combined) > 1e-6) {
+		return;
+	}
+	return combined;
+};
+
 // Every jumper laid on through the air, where the play has the man go up
 // stood. How many it laid.
 export const throughJumpers = (
@@ -2603,16 +2619,8 @@ export const throughJumpers = (
 				staged.t0 >= start) {
 				while (entry && entry.t0 >= start && entryIndex > 0) {
 					const prior = moves[entryIndex - 1]!;
-					if (entry.anim !== "dribble" || prior.anim !== "dribble" ||
-						entry.steady || prior.steady || entry.face !== undefined ||
-						prior.face !== undefined || !entry.v0 || prior.v1 !== entry.v0 ||
-						prior.t1 !== entry.t0 || prior.to.x !== entry.from.x ||
-						prior.to.y !== entry.from.y || isStepBackMove(tr, prior) ||
-						isStepBackMove(tr, entry)) {
-						break;
-					}
-					const combined: Move = { ...prior, to: entry.to, t1: entry.t1, v1: entry.v1 };
-					if (len(prior) + len(entry) - len(combined) > 1e-6) {
+					const combined = straightDribble(tr, prior, entry);
+					if (!combined) {
 						break;
 					}
 					entry = combined;
@@ -2633,11 +2641,29 @@ export const throughJumpers = (
 				}
 			}
 		}
+		const run = moves[a - 1];
+		let merged: Move | undefined;
+		// A split just before braking can leave too little distance to
+		// fit the plant. Retry the continuous stride before dropping it.
+		if (!pullUp && !hop && drib && b < k - 1 && recentDrive && run &&
+			staged && !staged.v1 && staged.t0 >= off - DRIFT_BACK &&
+			staged.t0 < Math.min(f.t0 - 600, ball[b + 1]!.t0) &&
+			run.t0 >= dribbleStart(ball, b) && !pinned(tr.acts, c, run.t0, staged.t0)) {
+			const full = straightDribble(tr, run, staged);
+			if (full) {
+				for (const speed of driftSpeeds(vd)) {
+					pullUp = planPullUp(undefined, full, recentDrive, ball[b + 1]!.t0, f.t0, off, speed);
+					if (pullUp) {
+						merged = full;
+						approach = speed;
+						break;
+					}
+				}
+			}
+		}
 		// If the measured plant cannot fit, evaluate the same continuous
 		// approach as a drive without a provisional stop. Keep the ball's
 		// pickup marker and commit the merge only after landing checks.
-		const run = moves[a - 1];
-		let merged: Move | undefined;
 		if (!pullUp && !hop && drib && b < k - 1 && recentDrive &&
 			staged?.steady && staged.anim === "dribble" && staged.v0 && staged.v1 === 0 &&
 			staged.t0 === ball[b + 1]!.t0 && staged.t0 >= f.t0 - 600 &&
