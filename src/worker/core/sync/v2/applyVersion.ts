@@ -8,6 +8,7 @@ import {
 } from "../roomSnapshot.ts";
 import {
 	APPLIED_VERSION_KEY,
+	REPLAY_THROUGH_KEY,
 	decideApply,
 	type ApplyDecision,
 	type VersionedChangeset,
@@ -176,6 +177,16 @@ export const readAppliedVersion = async (): Promise<number> => {
 	return typeof row?.value === "number" ? row.value : 0;
 };
 
+// How far this device's walk back over the room's versions goes, if one is
+// under way (see REPLAY_THROUGH_KEY).
+export const readReplayThrough = async (): Promise<number | undefined> => {
+	const row = await (idb.league as any).get(
+		"gameAttributes",
+		REPLAY_THROUGH_KEY,
+	);
+	return typeof row?.value === "number" ? row.value : undefined;
+};
+
 // Patch the in-memory cache to match records just committed to the DB.
 // Suppressed so the patch is never re-captured as a local change. The cache
 // is a mirror here, not a participant: if the process dies before this runs,
@@ -298,6 +309,9 @@ export type VersionRun = {
 	records: number;
 	rebase?: PendingRebase;
 	rewritten: Set<PendingEntry>;
+	// Versions up to this one are a walk back over versions this device had
+	// (REPLAY_THROUGH_KEY), laid loosely.
+	replayThrough?: number;
 };
 
 // A record as this device has it with the run's versions so far laid on it:
@@ -335,6 +349,7 @@ export const openRun = async (rebase?: PendingRebase): Promise<VersionRun> => ({
 	records: 0,
 	rebase,
 	rewritten: new Set(),
+	replayThrough: await readReplayThrough(),
 });
 
 // Lay one version on the run, exactly as applying it alone would land it
@@ -377,7 +392,17 @@ export const stageVersion = async (
 
 	// Records that came as patches, made whole from this device's copy - the
 	// one the version was made from - before anything reads them.
-	await expandPatches(vcs.changeset.changes, local);
+	// In a walk back (see REPLAY_THROUGH_KEY) this copy can be newer than the
+	// one the version was made from, so a patch that doesn't line up is laid
+	// loosely: the versions after it set their own fields in turn.
+	const loose =
+		run.replayThrough !== undefined && vcs.version <= run.replayThrough;
+	const misfits = await expandPatches(vcs.changeset.changes, local, {
+		loose,
+	});
+	if (misfits > 0) {
+		syncDebugLog("v2:replay-loose", { version: vcs.version, misfits });
+	}
 
 	// Same per-record protections the v1 apply gives (see applyChangeset):
 	// never let a peer's device-local state (their controlled team, their
@@ -482,7 +507,16 @@ export const commitRun = async (run: VersionRun): Promise<void> => {
 		key: APPLIED_VERSION_KEY,
 		value: last,
 	});
+	// The walk back is over once the marker reaches where it went to.
+	const walkDone = run.replayThrough !== undefined && last >= run.replayThrough;
+	if (walkDone) {
+		transaction.objectStore("gameAttributes").delete(REPLAY_THROUGH_KEY);
+	}
 	await transaction.done;
+	if (walkDone) {
+		run.replayThrough = undefined;
+		syncDebugLog("v2:replay-through-done", { version: last });
+	}
 
 	// Disk is truth now; make memory agree. Failure here is cosmetic (a reload
 	// refills from the DB), so it must never make the apply look failed.
@@ -635,6 +669,8 @@ export const applyCheckpointV2 = async (
 		key: APPLIED_VERSION_KEY,
 		value: checkpointVersion,
 	});
+	// A checkpoint is the room's whole league: no walk back left to finish.
+	transaction.objectStore("gameAttributes").delete(REPLAY_THROUGH_KEY);
 	await transaction.done;
 
 	syncDebugLog("v2:checkpoint-applied", { version: checkpointVersion });

@@ -3210,6 +3210,7 @@ const doConnectSharedLeague = async ({
 				key: "syncV2Room",
 				value: trimmed,
 			});
+			transaction.objectStore("gameAttributes").delete("syncV2ReplayThrough");
 			await transaction.done;
 			syncDebugLog("connect:v2-room-binding-reset", {
 				previous: boundRoom,

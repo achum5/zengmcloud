@@ -59,9 +59,10 @@ import {
 	stageVersion,
 	type VersionRun,
 	readAppliedVersion,
+	readReplayThrough,
 	reapplyOwnChangesLocally,
 } from "./applyVersion.ts";
-import { catchUpPlan } from "./protocol.ts";
+import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
@@ -1729,12 +1730,20 @@ export class SyncEngineV2 {
 	// A league mate's 12-21 computer sat on a free agency day the whole room
 	// had already played that way.
 	//
-	// Re-applying versions is idempotent by construction (a version writes
-	// each record's value as of that version, in order), so walking the last
-	// RECENT_REPLAY_VERSIONS from the room leaves every record they touch as
-	// the room has it, whatever this database held. Refused with changes still
-	// waiting to upload: those were made over this database as it is, and the
-	// walk must not be laid under them.
+	// The walk goes on through the room's head, and laid in order every
+	// version sets its own fields again, so every record the last
+	// RECENT_REPLAY_VERSIONS touch ends as the room has it, whatever this
+	// database held. But a version's patch was made against the record as it
+	// stood then, and this database holds it newer (or older, or in a shape
+	// its own day left), so up to the head as it is now the walk lays patches
+	// loosely (REPLAY_THROUGH_KEY, written with the marker so a reload partway
+	// goes on with it). Without that the first patch that didn't line up held
+	// the device behind for good (12-21: "no numPlayersTradedAwayNormalized"
+	// at the 18th version of the walk - a free agent's field that a later
+	// signing had removed). A walk already under way goes on from where it is,
+	// not back again. Refused with changes still waiting to upload: those were
+	// made over this database as it is, and the walk must not be laid under
+	// them.
 	private async replayRecentVersions(state: V2StateDoc): Promise<{
 		total: number;
 		applied: number;
@@ -1747,16 +1756,22 @@ export class SyncEngineV2 {
 			);
 		}
 		const applied = await readAppliedVersion();
-		const from = Math.max(
-			0,
-			Math.min(applied, state.version) - RECENT_REPLAY_VERSIONS,
-		);
+		const through = await readReplayThrough();
+		const from =
+			through !== undefined && applied < through
+				? applied
+				: Math.max(
+						0,
+						Math.min(applied, state.version) - RECENT_REPLAY_VERSIONS,
+					);
+		const replayThrough = Math.max(through ?? 0, state.version);
 		syncDebugLog("v2:replay-recent", {
 			applied,
 			from,
+			replayThrough,
 			roomVersion: state.version,
 		});
-		await this.writeMarker(from);
+		await this.writeMarker(from, replayThrough);
 		this.appliedMirror = from;
 		this.lastCheckpointAttempt = undefined;
 		this.resetCatchupFailureTracking();
@@ -3957,7 +3972,9 @@ export class SyncEngineV2 {
 
 	// ---- Internals -----------------------------------------------------------
 
-	private async writeMarker(version: number) {
+	// (`replayThrough`: a walk back over the room's versions starts here, in the
+	// same transaction - see REPLAY_THROUGH_KEY.)
+	private async writeMarker(version: number, replayThrough?: number) {
 		const transaction = (idb.league as any).transaction(
 			"gameAttributes",
 			"readwrite",
@@ -3966,6 +3983,12 @@ export class SyncEngineV2 {
 			key: "syncV2AppliedVersion",
 			value: version,
 		});
+		if (replayThrough !== undefined) {
+			transaction.objectStore("gameAttributes").put({
+				key: REPLAY_THROUGH_KEY,
+				value: replayThrough,
+			});
+		}
 		await transaction.done;
 		void g;
 	}

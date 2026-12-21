@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1602,
+		date: "2026-12-21",
+		text: 'Shared leagues: Force full resync could stop partway through with "Catching up" stuck and errors in the sync log. It now goes all the way through, and a device stuck like that finishes once you press Force full resync again.',
+	},
+	{
 		n: 1601,
 		date: "2026-12-21",
 		text: 'Shared leagues: if the device running a ready-up step (a free agency day, a pick) is put away or stops answering, another device now takes the step over in about a minute and a half, instead of everyone sitting on "Simming..." for up to 10 minutes. A slow step on a device that is still open is never taken away. And a step is only saved on your device once the league has it, so refreshing in the middle of a day can no longer put you a day behind or play the same day twice.',

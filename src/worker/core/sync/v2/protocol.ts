@@ -137,3 +137,11 @@ export const catchUpPlan = (
 // the same IndexedDB transaction. A marker that can disagree with the data is
 // v1's watermark all over again.
 export const APPLIED_VERSION_KEY = "syncV2AppliedVersion";
+
+// While set, this device is walking versions it already had again, on through
+// the room's head (Force full resync in a room with no checkpoint): versions
+// up to it are laid loosely (expandPatches' loose). Written with the marker
+// moved back; gone once the marker reaches it, or a checkpoint is restored.
+// In the league database for the same reason as the marker: a reload partway
+// through the walk goes on with it.
+export const REPLAY_THROUGH_KEY = "syncV2ReplayThrough";

@@ -2,6 +2,7 @@ import {
 	applyPatch,
 	diffPaths,
 	patchOf,
+	PatchMismatchError,
 	type FieldPath,
 	type PatchSet,
 } from "./fieldPaths.ts";
@@ -456,6 +457,9 @@ export const DEVICE_LOCAL_GAME_ATTRIBUTES = new Set([
 	// it must never travel to another device, and a checkpoint restore must
 	// not clobber it (the v2 restore path writes it explicitly, last).
 	"syncV2AppliedVersion",
+	// How far a walk back over the room's versions goes (see
+	// REPLAY_THROUGH_KEY): this device's own repair, like the marker.
+	"syncV2ReplayThrough",
 	// Which room the marker above belongs to. A version number is meaningful
 	// only within ONE room's chain; without this, a copy of a league carried
 	// its old room's marker into a NEW room and was believed - which let two
@@ -1357,11 +1361,20 @@ export const summarizeChangesetForRefresh = (
 // changeset after the apply sees whole records. Throws when a patch can't be
 // laid on this device's copy: applying anything else would fork the league,
 // so the version waits, as one that can't be read does.
+//
+// `loose` (a walk on through the room's head, see REPLAY_THROUGH_KEY in
+// v2/applyVersion.ts): a patch that doesn't line up is laid loosely
+// (applyPatch's loose), and one for a record this device doesn't have is
+// dropped - the record is one a later version in the walk removes, as the room
+// had it when the patch was made. Returns how many changes didn't line up.
 export const expandPatches = async (
 	changes: SyncChange[],
 	lookup?: LocalLookup,
-): Promise<void> => {
-	for (const change of changes) {
+	{ loose = false }: { loose?: boolean } = {},
+): Promise<number> => {
+	let misfits = 0;
+	for (let i = 0; i < changes.length; i++) {
+		const change = changes[i]!;
 		if (change.type !== "put" || change.patch === undefined) {
 			continue;
 		}
@@ -1379,13 +1392,28 @@ export const expandPatches = async (
 			}
 		}
 		if (local === undefined) {
+			if (loose) {
+				misfits += 1;
+				changes.splice(i, 1);
+				i -= 1;
+				continue;
+			}
 			throw new Error(
 				`A patch arrived for ${change.store} ${change.id}, which this device doesn't have`,
 			);
 		}
-		change.value = applyPatch(local, change.patch);
+		try {
+			change.value = applyPatch(local, change.patch);
+		} catch (error) {
+			if (!loose || !(error instanceof PatchMismatchError)) {
+				throw error;
+			}
+			misfits += 1;
+			change.value = applyPatch(local, change.patch, { loose: true });
+		}
 		delete change.patch;
 	}
+	return misfits;
 };
 
 export const applyChangeset = async (

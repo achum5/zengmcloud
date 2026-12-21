@@ -244,7 +244,18 @@ const copyLevel = (x: Record<string | number, any>) => {
 // row and a few fields of a player whose whole career is the rest, and
 // copying all of it, player after player, was a fifth of a league mate's
 // catch-up.
-export const applyPatch = <T>(target: T, sets: readonly PatchSet[]): T => {
+//
+// `loose` lays a patch that doesn't line up anyway: a missing or mistyped
+// level on the way down is made (an array where the next step is an index),
+// and an index past the end is set there. Only for a walk that goes on
+// through the room's head (see REPLAY_THROUGH_KEY in v2/applyVersion.ts):
+// each later version sets its own fields in turn, so every field the walk
+// touches ends as the room has it, whatever shape this copy was in.
+export const applyPatch = <T>(
+	target: T,
+	sets: readonly PatchSet[],
+	{ loose = false }: { loose?: boolean } = {},
+): T => {
 	if (!isObject(target)) {
 		throw new PatchMismatchError("no record to patch");
 	}
@@ -260,8 +271,16 @@ export const applyPatch = <T>(target: T, sets: readonly PatchSet[]): T => {
 		let t: any = out;
 		for (let i = 0; i < path.length - 1; i++) {
 			let next = t[path[i]!];
-			if (!isObject(next)) {
-				throw new PatchMismatchError(`no ${path.slice(0, i + 1).join(".")}`);
+			const misfit =
+				!isObject(next) ||
+				(Array.isArray(next) && typeof path[i + 1] !== "number");
+			if (misfit) {
+				if (!loose) {
+					throw new PatchMismatchError(`no ${path.slice(0, i + 1).join(".")}`);
+				}
+				next = typeof path[i + 1] === "number" ? [] : {};
+				copied.add(next);
+				t[path[i]!] = next;
 			}
 			if (!copied.has(next)) {
 				next = copyLevel(next);
@@ -272,7 +291,7 @@ export const applyPatch = <T>(target: T, sets: readonly PatchSet[]): T => {
 		}
 		const last = path.at(-1)!;
 		if (Array.isArray(t)) {
-			if (typeof last !== "number" || last > t.length) {
+			if (typeof last !== "number" || (last > t.length && !loose)) {
 				throw new PatchMismatchError(`past the end at ${path.join(".")}`);
 			}
 		}

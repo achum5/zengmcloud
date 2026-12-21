@@ -19,8 +19,8 @@ import type {
 import type { SyncNotification } from "../notifications.ts";
 import { SyncEngineV2 } from "./engine.ts";
 import { outbox } from "../outbox.ts";
-import { readAppliedVersion } from "./applyVersion.ts";
-import { APPLIED_VERSION_KEY } from "./protocol.ts";
+import { readAppliedVersion, readReplayThrough } from "./applyVersion.ts";
+import { APPLIED_VERSION_KEY, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { resetStepHoldForTests } from "./stepHold.ts";
 import { league } from "../../index.ts";
 
@@ -2894,6 +2894,124 @@ describe("SyncEngineV2", () => {
 			"the forced-recovery flag is not left armed",
 		);
 		engine.stop();
+	});
+
+	// 12-21, Alex's computer: the walk moved the marker back 30 and stopped for
+	// good at its 18th version - "no numPlayersTradedAwayNormalized": that
+	// version's patch set a free agent's field which a later signing, already
+	// on this database, had removed.
+	describe("force resync walk over records this database holds newer", () => {
+		const patchPut = (pid: number, patch: any[]) => ({
+			store: "players" as any,
+			id: pid,
+			type: "put" as const,
+			value: undefined,
+			patch,
+		});
+		const publish = async (
+			t: V2Transport,
+			version: number,
+			changes: any[],
+			action = "main.signFreeAgent",
+		) => {
+			await t.publishV2Delta(
+				{ version, authorId: t.clientId, action, at: version },
+				serializeChangeset(changesetOf(...changes)),
+			);
+			await t.commitV2Version(
+				{
+					version,
+					authorId: t.clientId,
+					byName: t.clientId,
+					at: version,
+					action,
+				},
+				version - 1,
+			);
+		};
+		const setUp = async (gameAttributes: any[]) => {
+			const room = new Room();
+			await seedVersions(room, 30);
+			const a = new V2Transport("A", room);
+			const b = new V2Transport("B", room);
+			// 31: a free agent's asking map moves; 109, a player gone by 32.
+			await publish(a, 31, [
+				patchPut(101, [[["fa", "5"], 2]]),
+				patchPut(109, [[["tid"], 3]]),
+			]);
+			// 32: he signs (the map goes) and 109 is removed.
+			await publish(a, 32, [
+				patchPut(101, [[["fa"]], [["tid"], 7]]),
+				{ store: "players", id: 109, type: "delete" },
+			]);
+			// 33: B's own day, which B's database never kept.
+			await publish(
+				b,
+				33,
+				[patchPut(102, [[["stats", 0, "gp"], 3]])],
+				"playMenu.day",
+			);
+			(idb as any).league = makeLeagueDb({
+				players: [
+					{ pid: 101, tid: 7 },
+					{ pid: 102, stats: [{ gp: 2 }] },
+				],
+				gameAttributes,
+			});
+			return new SyncEngineV2(b);
+		};
+		const player = async (pid: number) =>
+			(await (idb as any).league.getAll("players")).find(
+				(p: any) => p.pid === pid,
+			);
+
+		test("the walk lays them loosely and ends as the room has them", async () => {
+			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 33 }]);
+			const result = await engine.forceCheckpointRestore();
+			assert.deepStrictEqual(result, {
+				total: 30,
+				applied: 30,
+				incomplete: 0,
+				failed: false,
+			});
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			assert.deepStrictEqual(await player(102), {
+				pid: 102,
+				stats: [{ gp: 3 }],
+			});
+			assert.strictEqual(await player(109), undefined);
+			assert.strictEqual(await readAppliedVersion(), 33);
+			assert.strictEqual(
+				await readReplayThrough(),
+				undefined,
+				"the walk is over",
+			);
+			engine.stop();
+		});
+
+		test("a walk cut short goes on loosely on the next catch-up, not back again", async () => {
+			// The marker as the walk left it partway (a reload), past 31.
+			const engine = await setUp([
+				{ key: APPLIED_VERSION_KEY, value: 30 },
+				{ key: REPLAY_THROUGH_KEY, value: 33 },
+			]);
+			await engine.resyncAll();
+			assert.deepStrictEqual(await player(101), { pid: 101, tid: 7 });
+			assert.deepStrictEqual(await player(102), {
+				pid: 102,
+				stats: [{ gp: 3 }],
+			});
+			assert.strictEqual(await readAppliedVersion(), 33);
+			assert.strictEqual(await readReplayThrough(), undefined);
+			engine.stop();
+		});
+
+		test("outside a walk the same version still waits (no loose laying)", async () => {
+			const engine = await setUp([{ key: APPLIED_VERSION_KEY, value: 30 }]);
+			await engine.resyncAll();
+			assert.strictEqual(await readAppliedVersion(), 30);
+			engine.stop();
+		});
 	});
 
 	test("force resync with no checkpoint refuses while changes wait to upload", async () => {
