@@ -367,8 +367,8 @@ export const MEDIA_PID = -150;
 
 // (Its own reporters, the same faces season on season: those who cover
 // the team.)
-export const PRESS_CORPS = 28;
-export const reporter = (key: string, n: number): CrewMember => {
+const PRESS_CORPS = 28;
+const reporter = (key: string, n: number): CrewMember => {
 	const seed = `reporter|${key}|${n}`;
 	const r = makeCourtRng(seed);
 	const pick = <T>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
@@ -416,7 +416,7 @@ export const reporter = (key: string, n: number): CrewMember => {
 		extra: true,
 	};
 };
-export const cameraman = (n: number, key: string): CrewMember => {
+const cameraman = (n: number, key: string): CrewMember => {
 	const seed = `crew|${key}|${n}`;
 	const r = makeCourtRng(seed);
 	return {
@@ -434,7 +434,7 @@ export const cameraman = (n: number, key: string): CrewMember => {
 		),
 	};
 };
-export const photographer = (n: number, key: string): CrewMember => {
+const photographer = (n: number, key: string): CrewMember => {
 	const seed = `podiumPhoto|${key}|${n}`;
 	const r = makeCourtRng(seed);
 	return {
@@ -452,7 +452,7 @@ export const photographer = (n: number, key: string): CrewMember => {
 		),
 	};
 };
-export const mediaMan = (team: PodiumTeam): CrewMember => {
+const mediaMan = (team: PodiumTeam): CrewMember => {
 	const key = `${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`;
 	const seed = `media|${key}`;
 	const r = makeCourtRng(seed);

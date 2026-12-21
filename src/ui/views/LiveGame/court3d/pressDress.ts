@@ -309,7 +309,7 @@ export const pressWear = (who: number, eid: number, look: Look): Look => {
 		const suit = draftSuit(who);
 		worn = { ...suit, outfit: { ...suit.outfit, cloth: "suit" } };
 	} else {
-		worn = casualClothes(who);
+		worn = casualClothes(who, true);
 	}
 	const out: Look = {
 		...look,

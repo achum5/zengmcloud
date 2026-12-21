@@ -105,7 +105,8 @@ export type FingerGrip =
 	| "cradle"
 	| "drape"
 	| "mic"
-	| "inHands";
+	| "inHands"
+	| "pinch";
 const FIST = [1.5, 1.8, 1.15] as const;
 const STRAIGHT = [0.02, 0.04, 0.02] as const;
 // (His thumb over his fingers' middle bones, in a fist.)
@@ -203,6 +204,13 @@ export const HELD: Record<FingerGrip, Held> = {
 		fingers: (i) => [0.1 + 0.04 * i, 0.14, 0.08],
 		apart: 0.4,
 		thumb: { across: -0.05, out: 0.5, turn: -0.25, bend: [0.1, 0.25] },
+	},
+	// A corner of cloth between his thumb and the side of his first finger,
+	// the rest folded in behind it (see hungHold.ts).
+	pinch: {
+		fingers: (i) => [0.95 + 0.12 * i, 1.2 + 0.1 * i, 0.55 + 0.1 * i],
+		apart: 0.3,
+		thumb: { across: 0.16, out: 0.3, turn: -0.35, bend: [0.2, 0.35] },
 	},
 	// Round a microphone's handle, his thumb up it.
 	mic: {

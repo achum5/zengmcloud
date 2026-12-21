@@ -1914,6 +1914,8 @@ const CASUAL_SHOES = [
 ] as const;
 export const casualClothes = (
 	pid: number,
+	// (Somewhere nobody goes in shorts.)
+	noShorts = false,
 ): Pick<Look, "kit" | "gear" | "outfit"> => {
 	const rng = makeCourtRng(`casual|${pid}`);
 	const pick = <T>(list: readonly (readonly [T, number])[]) => {
@@ -1930,7 +1932,8 @@ export const casualClothes = (
 	const top = pick(CASUAL_TOPS);
 	// (Not a winter jacket over shorts.)
 	const bottom = pick(
-		top === "tee" || top === "crew" || top === "hoodie" || top === "track"
+		!noShorts &&
+			(top === "tee" || top === "crew" || top === "hoodie" || top === "track")
 			? CASUAL_BOTTOMS
 			: CASUAL_BOTTOMS.filter(([b]) => b !== "shorts"),
 	);

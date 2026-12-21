@@ -8,13 +8,22 @@ import Court3D from "./Court3D.tsx";
 import { makeDraftFeed } from "./DraftBroadcast.tsx";
 import { ASK_AGAIN_MS } from "./draftClock.ts";
 import { loadHead } from "./faces.ts";
+import { hungDraw, loadHung } from "./gpu/hung.ts";
+import { kitArtsFor } from "./kitArt.ts";
 import { bareFace } from "./offCourt.ts";
-import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
 import { PressBroadcast, type PressInfo } from "./PressBroadcast.tsx";
 import { pressWear } from "./pressDress.ts";
-import { groundAt, stagePress } from "./pressStage.ts";
 import {
+	chairIndex,
+	EXEC_PID,
+	EXEC_TITLE,
+	groundAt,
+	stagePress,
+} from "./pressStage.ts";
+import {
+	type HeldUp,
+	heldUpAt,
 	PRESS_LIGHT,
 	PRESS_STYLE,
 	pressItems,
@@ -41,6 +50,9 @@ type Made = NonNullable<Awaited<ReturnType<typeof pressConference>>>;
 const noop = () => {};
 // How long the team's colors are up before the room is shown (ms).
 const PRE_ROLL_MS = 1100;
+// The longest their heads are waited for (ms).
+const HEADS_MOST_MS = 9000;
+const EXEC_PIDS = new Set(Object.values(EXEC_PID));
 
 const PressStage = ({
 	scene,
@@ -147,22 +159,19 @@ const PressStage = ({
 	const staged = useMemo(
 		() =>
 			made && room
-				? stagePress(
-						{
-							eid: made.eid,
-							season: made.season,
-							team: made.team,
-							players: made.players,
-						},
-						undefined,
-						room.room,
-					)
+				? stagePress({
+						eid: made.eid,
+						season: made.season,
+						team: made.team,
+						players: made.players,
+					})
 				: undefined,
 		[made, room],
 	);
 
-	// Not seen till their heads are drawn (or till it is plain that they
-	// never will be).
+	// Not seen till the heads of the men it is about are in, with depth: each
+	// looks the same from the first of it to the last (or till it is plain
+	// that they never will be).
 	const [dressed, setDressed] = useState(false);
 	useEffect(() => {
 		if (!made) {
@@ -170,43 +179,76 @@ const PressStage = ({
 		}
 		const timer = setTimeout(() => {
 			setDressed(true);
-		}, 6000);
+		}, HEADS_MOST_MS);
 		return () => {
 			clearTimeout(timer);
 		};
 	}, [made]);
-	const dressing = useMemo(() => {
+	const dressing = useMemo((): Pick<
+		Authored,
+		"dress" | "head" | "leads" | "onHeads"
+	> | null => {
 		if (!made) {
-			return undefined;
+			return null;
 		}
-		const want = new Set(made.players.slice(0, 4).map((p) => p.pid));
-		const done = new Set<number>();
-		let cast = false;
-		const check = () => {
-			if (cast && [...want].every((p) => done.has(p))) {
+		return {
+			leads: (pid) => EXEC_PIDS.has(pid),
+			onHeads: () => {
 				setTimeout(() => {
 					setDressed(true);
 				}, 60);
-			}
-		};
-		return {
-			onCast: () => {
-				cast = true;
-				check();
 			},
-			dress: (who: number, look: Look): Look => pressWear(who, made.eid, look),
-			head: async (
-				who: number,
-				face: Parameters<typeof loadHead>[0],
-				faceColors: [string, string, string] | undefined,
-			) => {
-				const head = await loadHead(bareFace(face), faceColors);
-				done.add(who);
-				check();
-				return head;
-			},
+			dress: (who, look) => pressWear(who, made.eid, look),
+			head: (_who, face, faceColors, { rank, signal, set }) =>
+				loadHead(
+					bareFace(face),
+					faceColors,
+					false,
+					false,
+					undefined,
+					rank,
+					signal,
+					set,
+				),
 		};
 	}, [made]);
+
+	// Their new jerseys, as the team's own uniform picture has them, if it
+	// has one.
+	const edition = staged?.take.edition;
+	const [jerseys, setJerseys] = useState<Map<number, HeldUp>>();
+	useEffect(() => {
+		if (!made || !edition) {
+			return;
+		}
+		let alive = true;
+		void loadHung();
+		void (async () => {
+			const skin =
+				made.team.jerseySkins?.[edition === "home" ? "home" : "away"];
+			const [art] = await kitArtsFor(
+				[skin ? [skin] : []],
+				async (ids) => await toWorker("main", "getJerseySkins", ids),
+			).catch(() => []);
+			if (alive) {
+				setJerseys(
+					pressJerseys(
+						made.team,
+						{ edition },
+						art,
+						made.players.slice(0, 4).map((p) => ({
+							pid: p.pid,
+							lastName: p.lastName,
+							number: p.jerseyNumber,
+						})),
+					),
+				);
+			}
+		})();
+		return () => {
+			alive = false;
+		};
+	}, [made, edition]);
 
 	// The room in the team's colors; what of it is set out on the stage at
 	// a time (see pressStage.ts hideOf), each kept.
@@ -218,12 +260,20 @@ const PressStage = ({
 						team: made.team,
 						logo,
 						take: staged.take,
+						names: new Map(
+							staged.seats.map((q) => [
+								chairIndex(q.x),
+								q.exec
+									? EXEC_TITLE[q.exec]
+									: (made.players.find((p) => p.pid === q.pid)?.lastName ?? ""),
+							]),
+						),
 					})
 				: undefined,
 		[made, room, staged, logo],
 	);
 	const venue = useMemo((): Venue | undefined => {
-		if (!made || !staged || !room || !look) {
+		if (!made || !staged || !room || !look || !jerseys) {
 			return undefined;
 		}
 		const looks = new Map<number, RoomLook>();
@@ -236,24 +286,18 @@ const PressStage = ({
 			}
 			return l;
 		};
-		const jerseys = pressJerseys(
-			made.team,
-			staged.take,
-			made.players.map((p) => ({
-				pid: p.pid,
-				lastName: p.lastName,
-				number: p.jerseyNumber,
-			})),
-		);
 		return {
 			floor: noop,
-			items: pressItems(jerseys, staged.seen),
+			items: pressItems(staged.seen),
 			ground: groundAt,
+			// (The room, and the jerseys held up in it - on the card before the
+			// men, whose hands are in front of them.)
 			room: (gl, cam, W, H, _floor, t) =>
-				paintRoomOn(gl, cam, room, PRESS_STYLE, lookAt(t), W, H),
+				paintRoomOn(gl, cam, room, PRESS_STYLE, lookAt(t), W, H) &&
+				hungDraw(gl, cam, heldUpAt(jerseys, staged.seen, t), PRESS_LIGHT),
 			tint: PRESS_LIGHT,
 		};
-	}, [made, staged, room, look]);
+	}, [made, staged, room, look, jerseys]);
 
 	useEffect(() => {
 		feed.set({ cover: !(preDone && dressed) });
@@ -267,8 +311,6 @@ const PressStage = ({
 			return undefined;
 		}
 		const P = staged.plan;
-		const first = P.talk.t0 === 0 ? P.talk : P.photo;
-		const second = P.talk.t0 === 0 ? P.photo : P.talk;
 		const info: PressInfo = {
 			team: made.team,
 			players: made.players.slice(0, 4).map((p) => ({
@@ -279,10 +321,9 @@ const PressStage = ({
 			kind: made.kind,
 			...(made.from ? { from: made.from } : {}),
 			...(made.contract ? { contract: made.contract } : {}),
-			bars: [
-				[700, Math.min(first.t1 - 400, 5600)],
-				[second.t0 + 900, Math.min(second.t1 - 600, second.t0 + 4800)],
-			],
+			// (As they talk: in the pictures his jersey says who he is, and
+			// nothing is over it.)
+			bars: [[P.talk.t0 + 700, Math.min(P.talk.t1 - 400, P.talk.t0 + 5600)]],
 		};
 		return <PressBroadcast feed={feed} info={info} />;
 	}, [made, staged, feed]);

@@ -14,7 +14,6 @@ import type { Beat } from "../draftStage.ts";
 import { type Kit, kitsFor, lightness, shade, type Look } from "../figure.ts";
 import { HUG_APART, HUG_SIDE, type AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
-import { paintJersey } from "../pressVenue.ts";
 import type { PicSlot, Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
 import {
 	across,
@@ -33,6 +32,7 @@ import {
 	type Take,
 	type Staged,
 } from "./stageKit.ts";
+import { paintJersey } from "./stallJersey.ts";
 
 // THE TEAM IN ITS LOCKER ROOM BEFORE A GAME (see locker.py for the room,
 // TeamDayStage.tsx for the page): each man's jersey on its hanger in his

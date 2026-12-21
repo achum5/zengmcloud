@@ -1442,7 +1442,8 @@ export const prepGpu = (
 		// (Which way it went - see floor.ts sheetWay.)
 		lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
 		headsKept(sc, hd);
-		if (pen.n > 0) {
+		// (A ball has no points of its own: nothing but balls to draw counts.)
+		if (pen.ops.length > 0) {
 			sc.penGl ??= penOnto(gl) ?? null;
 			if (sc.penGl) {
 				penSend(gl, sc.penGl, pen);

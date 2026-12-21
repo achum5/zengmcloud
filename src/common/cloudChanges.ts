@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1638,
+		date: "2026-12-21",
+		text: "Press conferences look much closer to real ones: players hold up their new jersey by its shoulders and it hangs like cloth, everyone stands shoulder to shoulder in front of the backdrop, the cameras are closer and at eye level, whoever isn't talking looks at whoever is, and everybody's face is 3D from the first shot. They're lighter on phones too.",
+	},
+	{
 		n: 1637,
 		date: "2026-12-21",
 		text: "3D games are lighter on phones: the baskets, scorer's table, courtside seats and photographers are only drawn where the camera is looking, and with less detail when they're too small to see it. Everything looks the same.",
@@ -48,7 +53,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1631,
 		date: "2026-12-21",
-		text: "3D scenes set in a room (press conferences, the practice gym, the locker room, the team plane) hold about a third less of your phone's memory: the arena is no longer built behind them.",
+		text: "3D scenes set in a room (press conferences, the practice gym, the locker room, the team plane) use less of your phone's memory, press conferences about a third less: the arena is no longer built behind them.",
 	},
 	{
 		n: 1630,

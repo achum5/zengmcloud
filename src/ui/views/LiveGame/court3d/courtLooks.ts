@@ -497,9 +497,10 @@ export const makeCourtLooks = ({
 	// asked for, and the officials' and coaches' (see the crew's, below:
 	// how many of them still to be asked for). The rest of the crew a set
 	// of their own, each time the crew is.
-	const menSet: HeadSet = headSet("the players, officials and coaches", () =>
-		touch(),
-	);
+	const menSet: HeadSet = headSet("the players, officials and coaches", () => {
+		touch();
+		scene.current?.onHeads?.();
+	});
 	let officialsLeft = Infinity;
 	const menAsked = () => {
 		if (
@@ -677,7 +678,11 @@ export const makeCourtLooks = ({
 			l.headsDue += 1;
 			void (
 				sc?.head
-					? sc.head(pid, face?.face, face?.colors ?? colors)
+					? sc.head(pid, face?.face, face?.colors ?? colors, {
+							rank: 0,
+							signal: life.signal,
+							set: menSet,
+						})
 					: loadHead(
 							face?.face,
 							face?.colors ?? colors,
@@ -1600,15 +1605,23 @@ export const makeCourtLooks = ({
 			const sc = scene.current;
 			const asked = sc?.crew;
 			const cast = new Set((sc?.cast ?? []).map((m) => m.pid));
-			const wanted = asked
+			const there = asked
 				? crew.filter((m) => cast.has(m.pid) || asked(m.role))
 				: crew;
+			// (Those a scene is about first - see authored.ts leads.)
+			const leads = sc?.leads;
+			const lead = (m: CrewMember) => !!leads?.(m.pid);
+			const wanted = leads
+				? [...there.filter(lead), ...there.filter((m) => !lead(m))]
+				: there;
 			const signal = life.signal;
 			const sides = [away, home];
 			// (The officials and the coaches drawn with the players - see
 			// menSet; the rest a set of their own.)
 			const withMen = (m: CrewMember) =>
-				m.role === "ref" || m.role === "coach" || m.role === "assistant";
+				leads
+					? lead(m)
+					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
 			const rest = headSet("the crew round the floor", () => touch());
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
@@ -1629,10 +1642,10 @@ export const makeCourtLooks = ({
 							false,
 							false,
 							LOOK.head3d,
-							// (The officials on the floor with the starters, the
-							// coaches with the benches; the rest of the crew after
-							// them.)
-							m.role === "ref" ? 0 : withMen(m) ? 1 : 2,
+							// (The officials on the floor with the starters - and
+							// those a scene is about -, the coaches with the
+							// benches; the rest of the crew after them.)
+							m.role === "ref" || lead(m) ? 0 : withMen(m) ? 1 : 2,
 							signal,
 							withMen(m) ? menSet : rest,
 						),

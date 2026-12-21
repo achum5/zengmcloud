@@ -878,7 +878,12 @@ export type Beat = {
 	to?: Pt;
 	yaw: number;
 	anim: AnimName;
+	// His head turned from the way he faces (degrees, the way his yaw turns:
+	// see PlayerState.look): listening to the man beside him, say.
+	look?: number;
 };
+// (How long his head takes to turn: ms.)
+const LOOK_MS = 420;
 export const castState = (
 	pid: number,
 	beats: Beat[],
@@ -924,6 +929,10 @@ export const castState = (
 		phase,
 		moving: walking,
 	};
+	const [look0, look1] = [prev?.look ?? b.look ?? 0, b.look ?? 0];
+	if (look0 !== 0 || look1 !== 0) {
+		st.look = look0 + (look1 - look0) * smooth(since / LOOK_MS);
+	}
 	// (Out of what he was doing, over a moment: an act at its end.)
 	if (prev && since < 250) {
 		return {

@@ -76,6 +76,7 @@ import {
 } from "./meshBody.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
 import { handsKeptOff } from "./handsOff.ts";
+import { HUNG_PALM } from "./hungHold.ts";
 import { IN_HANDS_PALM, inHandsOf } from "./inHands.ts";
 import { isJumperAnim, jumperTimingOf, type JumperAnim } from "./jumpers.ts";
 import { HAND_META } from "./handMesh.meta.ts";
@@ -330,7 +331,7 @@ const CREST = { u: 0.64, size: 0.11, maxW: 1.15 };
 // Up his spine from his hips (feet): where his jersey tucks into his shorts,
 // and the tops of his shoulders.
 const tuckOf = (body: Body) => body.torso * 0.2 + body.H * 0.016;
-const shouldersOf = (body: Body) => body.torso + body.depth * 0.4;
+export const shouldersOf = (body: Body) => body.torso + body.depth * 0.4;
 // His jersey's armholes (see Cut): on a man, fitted - his straps out over
 // the tops of his shoulders, the armholes down the fronts of them to under
 // his arms, his chest covered, his deltoids bare (see meshBody.ts, armOf).
@@ -627,7 +628,7 @@ export const nearNeck = (
 	trimNeck: number,
 	trimArm: number,
 ) => dNeck * trimArm <= dArm * trimNeck;
-const TRIM = 0.0085;
+export const TRIM = 0.0085;
 const UNDER_TRIM = 0.008;
 // The circle a real jersey's name is set round, over the number (see
 // backName): its radius, in the number's heights, at the arch most teams'
@@ -2004,6 +2005,9 @@ const placedGrip = (q: Pose, near: boolean): Grip | undefined => {
 	}
 	if (own(q.heartN, q.heartF) || own(q.faceN, q.faceF) || own(q.teeN, q.teeF)) {
 		return "flat";
+	}
+	if (q.hung > PLACED_AT) {
+		return "fist";
 	}
 	if (q.clasp > PLACED_AT && q.claspGrip < PLACED_AT) {
 		// (Pressed together up at his chin, the fingers up: flat. Lower, one
@@ -3531,6 +3535,14 @@ export const build = (
 				palmN,
 			);
 		}
+		// Something hanging from his hands (see hungHold.ts): his palm behind
+		// it, back at him.
+		if (q.hung > 0) {
+			palmN = unit(
+				square(lerpV(palmN, HUNG_PALM, Math.min(1, q.hung)), h),
+				palmN,
+			);
+		}
 		// Slapping the next man's hand, on the bench: palm out to his.
 		const slap = benchPalmOut(st, which);
 		if (slap > 0) {
@@ -3630,15 +3642,17 @@ export const build = (
 					grip:
 						q.inHands > 0.5
 							? "inHands"
-							: camera > 0
-								? which === "R"
-									? "shutter"
-									: camera === 1
-										? "cradle"
-										: "drape"
-								: mic
-									? "mic"
-									: grip,
+							: q.hung > 0.5
+								? "pinch"
+								: camera > 0
+									? which === "R"
+										? "shutter"
+										: camera === 1
+											? "cradle"
+											: "drape"
+									: mic
+										? "mic"
+										: grip,
 				};
 		// (See handMasses: on the ball, each finger laid round it.)
 		const ball = cup;
