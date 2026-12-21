@@ -1161,6 +1161,29 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a pull-up preserves a running reception inside one continuous stride", () => {
+		for (const tc of [800, 1000]) {
+			const drive: Move = { ...run(0, 1750, 38, 22), anim: "dribble" };
+			const shooter = track(
+				[drive, stand(1750, 4000, 22)],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "fly", t0: 300, t1: tc, from: { pid: 2 }, to: { pid: 1 } },
+				{ kind: "hold", t0: tc, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: 1750, pid: 1, style: "hold" },
+				{ kind: "fly", t0: 2100, t1: 2950, from: { pid: 1 }, to: { x: 5.25, y: 25, z: 10 } },
+			];
+			const caught = spotAt(shooter, tc);
+			const pace = paceAlong(runShape(16, 1.75), tc / 1000);
+			assert.strictEqual(throughJumpers(new Map([[1, shooter]]), ball), 1);
+			assert.deepEqual(spotAt(shooter, tc), caught);
+			assert.strictEqual(shooter.moves[0]!.v1, pace);
+			assert.strictEqual(shooter.moves[1]!.v0, pace);
+			assert.strictEqual(shooter.moves.find((m) => m.t0 === 1700)?.v0, 4.8);
+		}
+	});
+
 	test("brakes on a live dribble when pickup leaves no separate gather", () => {
 		for (const [pickup, arrival = pickup] of [
 			[1634], [1650], [1699], [1700], [1750],

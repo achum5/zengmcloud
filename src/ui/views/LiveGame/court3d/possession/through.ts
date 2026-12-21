@@ -2575,13 +2575,31 @@ export const throughJumpers = (
 				nx = i;
 			}
 		}
-		const staged = a >= 0 ? moves[a]! : undefined;
+		let staged = a >= 0 ? moves[a]! : undefined;
 		if (toRim < DRIFT_FROM || (staged && staged.t1 > off + 1)) {
 			continue;
 		}
 		// (Off the dribble: it on the floor in his hands before he went up.)
 		const b = lastDribbleBefore(ball, k, tr.pid);
 		const drib = b >= 0;
+		// A running reception can fall inside the final stride. Preserve
+		// its position and pace while fitting only the part with the ball.
+		let reception: Move | undefined;
+		if (drib && staged?.anim === "dribble" && !staged.steady && staged.face === undefined) {
+			const tc = dribbleStart(ball, b);
+			if (staged.t0 < tc && tc < staged.t1 && ball.some(seg =>
+				seg.kind === "fly" && !seg.dead && seg.t1 === tc && "pid" in seg.to && seg.to.pid === tr.pid
+			)) {
+				const at = spotAt(tr, tc);
+				const pace = paceAlong(moveShape(staged, len(staged)), (tc - staged.t0) / 1000);
+				reception = { ...staged, t1: tc, to: at, v1: pace };
+				staged = { ...staged, t0: tc, from: at, v0: pace };
+				if (len(staged) < STOOD || len(reception) < STOOD ||
+					isStepBackMove(tr, moves[a]!) || pinned(tr.acts, c, reception.t0, tc)) {
+					continue;
+				}
+			}
+		}
 		let vd = quantileAt(
 			drib ? DRIFT_DRIB : DRIFT_HELD,
 			hash01(tr.pid * 61 + 5, off),
@@ -2636,7 +2654,7 @@ export const throughJumpers = (
 					entry = moves[entryIndex];
 				}
 			}
-			if (entry && !canRefitEntry(entry, staged.t0)) {
+			if (reception || (entry && !canRefitEntry(entry, staged.t0))) {
 				entry = undefined;
 			}
 			// A drive average includes the launch from rest. Let the fitted
@@ -2649,7 +2667,7 @@ export const throughJumpers = (
 				}
 			}
 		}
-		const run = moves[a - 1];
+		const run = reception ? undefined : moves[a - 1];
 		let merged: Move | undefined;
 		// A split just before braking can leave too little distance to
 		// fit the plant. Retry the continuous stride before dropping it.
@@ -2862,7 +2880,7 @@ export const throughJumpers = (
 				// Start sooner from rest, or move a continuous cut earlier
 				// if the preceding dribble can still reach it at the same pace.
 				const entry = A?.v0 ?? 0;
-				const lead = drib && came && entry
+				const lead = !reception && drib && came && entry
 					? driveLead(tr, approachIndex, A, dribbleStart(ball, b))
 					: undefined;
 				if (came && drib && A.anim === "dribble" && (!entry || lead) &&
@@ -2934,7 +2952,7 @@ export const throughJumpers = (
 		}
 		// A legal final stride can still follow an over-speed cut. Borrow
 		// time upstream without moving the fitted plant or pickup.
-		if (came && drib) {
+		if (came && drib && !reception) {
 			// A joined gather starts at pickup or at a waypoint inside
 			// the braking window. Its preceding drive owns the entry.
 			const index = pullUp && (A.t0 === ball[b + 1]?.t0 || A.t0 >= f.t0 - 600)
@@ -3029,6 +3047,9 @@ export const throughJumpers = (
 		}
 		if (N) {
 			resumeAfterLanding(N, E, p);
+		}
+		if (reception && came && staged) {
+			moves.splice(a, 1, reception, staged);
 		}
 		count++;
 	}
