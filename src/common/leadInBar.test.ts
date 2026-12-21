@@ -104,6 +104,9 @@ describe("parseLeadInBars", () => {
 			[piece({ slot: 1.5 }), /"slot"/],
 			[piece({ headSpan: 0 }), /"headSpan" should be more than 0/],
 			[piece({ show: "video" }), /"show" should be one of/],
+			[piece({ inkAs: "dots" }), /"inkAs" should be/],
+			[piece({ inkLine: 0.5 }), /"inkLine" should be/],
+			[piece({ turn: "up" }), /"turn" should be a number/],
 			[
 				piece({ in: { moves: [{ t: 500 }, { t: 100 }] } }),
 				/"in": move 2 "t" should be ms/,

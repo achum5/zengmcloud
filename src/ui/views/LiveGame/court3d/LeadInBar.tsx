@@ -24,6 +24,7 @@ import { lightness } from "./figure.ts";
 import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
 import { faceBox, headBox } from "./leadInHeads.ts";
 import { stateOrProvinceName } from "../../../../common/college.ts";
+import { type InkAs, useInkedPicture } from "../../../util/logoInk.ts";
 
 // A team's logo, kept in sight on what it sits on (see logoOnColor.ts).
 const KeptLogo = ({ src, on }: { src: string; on: Backdrop }) => (
@@ -33,6 +34,31 @@ const KeptLogo = ({ src, on }: { src: string; on: Backdrop }) => (
 		style={{ width: "100%", height: "100%", objectFit: "contain" }}
 	/>
 );
+
+// A logo or picture in one ink (see LeadInBarPiece's `ink`): nothing till
+// it's drawn so.
+const InkedPicture = ({
+	src,
+	ink,
+	as,
+	line,
+	fit,
+}: {
+	src: string;
+	ink: string;
+	as?: InkAs;
+	line?: number;
+	fit: CSSProperties["objectFit"];
+}) => {
+	const shown = useInkedPicture(src, ink, as, line);
+	return shown ? (
+		<img
+			src={shown}
+			alt=""
+			style={{ width: "100%", height: "100%", objectFit: fit }}
+		/>
+	) : null;
+};
 
 // A NETWORK'S OWN LEAD-IN BAR (see LeadInBars - a file's, never the game's):
 // its pieces laid out in its own units, as a score bug's are, the bar sized
@@ -60,7 +86,7 @@ const skipOf = (picture: number) => {
 	};
 };
 
-const TEAM_COLOR = /(?<![\w./-])(away|home)([0-2]|Ink)(?![\w.-])/g;
+const TEAM_COLOR = /(?<![\w./-])(away|home)([0-3]|Ink)(?![\w.-])/g;
 
 const CLASS_WORDS: Record<string, string> = {
 	FR: "Freshman",
@@ -465,7 +491,8 @@ export const LeadInBar = ({
 			paddingLeft: pad[0],
 			paddingRight: pad[1],
 			boxSizing: "border-box",
-			overflow: "hidden",
+			// (A turned piece's writing turned out of its box, not cut off.)
+			overflow: p.turn ? "visible" : "hidden",
 			whiteSpace: "nowrap",
 			background: p.hug ? undefined : color(p.background),
 			color: color(p.color),
@@ -491,7 +518,12 @@ export const LeadInBar = ({
 			width: "100%",
 			height: "100%",
 			flex: "none",
-			transform: p.flip ? "scaleY(-1)" : undefined,
+			// (Its turn round its own middle, whatever its box's moves turn
+			// it round.)
+			transform:
+				[p.turn ? `rotate(${p.turn}deg)` : "", p.flip ? "scaleY(-1)" : ""]
+					.filter(Boolean)
+					.join(" ") || undefined,
 			filter:
 				[
 					p.blur ? `blur(${p.blur}px)` : "",
@@ -513,18 +545,38 @@ export const LeadInBar = ({
 		if (p.show === "logo") {
 			const t = teamOf(p);
 			const src = t?.imgURL ?? t?.imgURLSmall;
+			const ink = color(p.ink);
 			content = src ? (
-				<KeptLogo
-					src={src}
-					on={backdropOfPiece(style, style.pieces, i, color)}
-				/>
+				ink ? (
+					<InkedPicture
+						src={src}
+						ink={ink}
+						as={p.inkAs}
+						line={p.inkLine}
+						fit="contain"
+					/>
+				) : (
+					<KeptLogo
+						src={src}
+						on={backdropOfPiece(style, style.pieces, i, color)}
+					/>
+				)
 			) : (
 				<span style={{ fontWeight: 800, fontSize: p.h * 0.4 }}>
 					{t?.abbrev ?? ""}
 				</span>
 			);
 		} else if (p.show === "image") {
-			content = p.image ? (
+			const ink = color(p.ink);
+			content = !p.image ? null : ink ? (
+				<InkedPicture
+					src={p.image}
+					ink={ink}
+					as={p.inkAs}
+					line={p.inkLine}
+					fit={p.fit ?? "contain"}
+				/>
+			) : (
 				<img
 					src={p.image}
 					alt=""
@@ -534,7 +586,7 @@ export const LeadInBar = ({
 						objectFit: p.fit ?? "contain",
 					}}
 				/>
-			) : null;
+			);
 		} else if (p.show === "head") {
 			const man = manOf(p);
 			// (His headshot - or his drawn face, till it is taken or with a

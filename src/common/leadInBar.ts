@@ -43,6 +43,8 @@ const PIECE_NUMBERS = new Set([
 	"blur",
 	"headSpan",
 	"headChin",
+	"inkLine",
+	"turn",
 ]);
 const PIECE_STRINGS = new Set([
 	"text",
@@ -57,6 +59,7 @@ const PIECE_STRINGS = new Set([
 	"blend",
 	"image",
 	"together",
+	"ink",
 ]);
 const PIECE_BOOLEANS = new Set(["italic", "upper", "flip"]);
 const MOVE_NUMBERS = new Set([
@@ -193,10 +196,10 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 			if (
 				!Array.isArray(colors) ||
 				colors.length < 1 ||
-				colors.length > 3 ||
+				colors.length > 4 ||
 				colors.some((c) => typeof c !== "string")
 			) {
-				return `"teamColors" ${abbrev} should be a list of 1 to 3 colors.`;
+				return `"teamColors" ${abbrev} should be a list of 1 to 4 colors.`;
 			}
 		}
 	}
@@ -250,6 +253,10 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 				if (v !== "contain" && v !== "cover" && v !== "fill") {
 					return `${at}: "fit" should be "contain", "cover" or "fill".`;
 				}
+			} else if (k === "inkAs") {
+				if (v !== "flat" && v !== "tone" && v !== "lines") {
+					return `${at}: "inkAs" should be "flat", "tone" or "lines".`;
+				}
 			} else if (k === "pad" || k === "hug") {
 				if (!Array.isArray(v) || v.length !== 2 || !v.every(isNumber)) {
 					return `${at}: "${k}" should be two numbers (room left, right).`;
@@ -273,6 +280,12 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 			(!Number.isInteger(p.slot) || (p.slot as number) < 0)
 		) {
 			return `${at}: "slot" should be 0 to 4.`;
+		}
+		if (
+			p.inkLine !== undefined &&
+			!((p.inkLine as number) > 0 && (p.inkLine as number) <= 0.2)
+		) {
+			return `${at}: "inkLine" should be a share of the picture, more than 0 and at most 0.2.`;
 		}
 		if (p.headSpan !== undefined && !((p.headSpan as number) > 0)) {
 			return `${at}: "headSpan" should be more than 0.`;

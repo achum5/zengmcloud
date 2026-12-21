@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1594,
+		date: "2026-12-21",
+		text: "With Team Info, ESPN and ABC games now have ESPN's own pregame graphics: the NBA Courtside matchup bar, with each team's logo drawn as line art across its color, the records and the arena, and each team's Starting Lineup on its own full screen, five big cards with the number and name under each man.",
+	},
+	{
 		n: 1593,
 		date: "2026-12-21",
 		text: "With Team Info, Prime Video games now have Prime's own pregame graphics: the Tip-Off bar with both teams and the arena, and Starting Lineups with both teams' fives on one screen. A broadcast can now show both starting fives together instead of one team at a time.",

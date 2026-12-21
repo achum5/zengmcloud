@@ -4972,6 +4972,7 @@ export type LeadInBarStyle = {
 	shadow?: string;
 	font?: string;
 	fonts?: { name: string; src: string }[];
+	// As a score bug's - and a fourth, "away3"/"home3", for a bar's own use.
 	teamColors?: Record<string, string[]>;
 	pieces: LeadInBarPiece[];
 	// How the whole bar goes, once its pieces' own `out` moves start.
@@ -5014,6 +5015,17 @@ export type LeadInBarPiece = {
 	spacing?: number;
 	// (On a logo or a picture: round its shape, as CSS drop-shadows.)
 	shadow?: string;
+	// A logo or a picture drawn in this one color (team colors written in):
+	// `inkAs` "flat", its shape alone (the default); "tone", its shading in
+	// shades of the color; "lines", only its drawing - where its colors meet,
+	// its edge, its darkest parts - as lines `inkLine` of its longer side
+	// wide (0.02 unless said). See ui/util/logoInk.ts.
+	ink?: string;
+	inkAs?: "flat" | "tone" | "lines";
+	inkLine?: number;
+	// Turned this many degrees (clockwise) round its middle, its words fitted
+	// to its box as it was before it was turned.
+	turn?: number;
 	sub?: number;
 	subWeight?: number;
 	subRaise?: number;
