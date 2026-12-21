@@ -23,6 +23,7 @@ import {
 import { coverCenter } from "./coverCenter.ts";
 import { pictureMostTop } from "./gpu/cardSize.ts";
 import { mirrorOf } from "./readableImage.ts";
+import { letGoOf } from "./letGo.ts";
 
 // (A picture hosted elsewhere asked for as one we may read back, where its
 // host allows that - so the floor picture stays readable; if not, as it is.)
@@ -276,6 +277,9 @@ export const courtTexture = async (
 		);
 		ctx.drawImage(img, x, y, w, h);
 		ctx.restore();
+		// (Its pixels in the floor's now: let go of, not held till it is
+		// collected - see letGo.ts.)
+		letGoOf(img);
 	};
 	for (const pic of pics) {
 		if (pic.floor) {
@@ -291,13 +295,15 @@ export const courtTexture = async (
 		}
 	}
 	try {
+		const drawn = await svgSource(xml);
 		ctx.drawImage(
-			await svgSource(xml),
+			drawn,
 			Math.round((vb.x - x0) * ppu),
 			Math.round((vb.y - y0) * ppu),
 			svgW,
 			svgH,
 		);
+		letGoOf(drawn);
 	} catch {
 		return undefined;
 	}

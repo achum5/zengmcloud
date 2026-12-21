@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1604,
+		date: "2026-12-21",
+		text: "3D games on phones hold less memory as they come up: the men's faces no longer pile up half-made (about 20 MB at once) while they wait to be drawn, and the floor's pictures are let go once they're painted on.",
+	},
+	{
 		n: 1603,
 		date: "2026-12-21",
 		text: "3D heads on phones: no more half the men in 3D heads and half in drawn faces. The players, officials and coaches all switch to 3D heads together once the last of them is ready, and phones now make them at every detail level. Each 3D head is also kept on your device once it's made, so the next game with the same men has them in seconds instead of a minute.",

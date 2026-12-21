@@ -390,6 +390,49 @@ export type SvgPaint = {
 // betweenFrames.ts.)
 type Turn = <T>(work: () => T) => Promise<T>;
 const now: Turn = (work) => Promise.resolve(work());
+
+// SVG DRAWINGS MADE PICTURES NO FASTER THAN THEY ARE PAINTED. Each is a
+// picture as big as the drawing (a face's 400 x 600: about 1 MB) from the
+// moment it is loaded till its painting's turn comes (see betweenFrames.ts)
+// and it is let go of (see paintOn). The drawings are written and loaded
+// without waiting on the frames, the painting only in the time the frames
+// leave - so with little time left (a phone's 3D game just up, its every
+// face and the heads' tiles asked for at once) the loading ran far ahead
+// of the painting: 20-odd faces loaded and waiting at once, 20 MB of a
+// phone's pictures (WebKit, 2026-12-21: what put the deploy's phone line
+// over). So no more than LOADED_AHEAD are loaded and waiting at a time;
+// the next is loaded once one of them is painted (or gave up). (One
+// painted as soon as it is loaded - a crowd's face - waits on nothing.)
+const LOADED_AHEAD = 3;
+let loadedNow = 0;
+const loadWaits: (() => void)[] = [];
+// (A place among those loaded ahead, once there is one - and what gives it
+// up, to the next in line.)
+const loadedAhead = async (turn: Turn): Promise<() => void> => {
+	if (turn === now) {
+		return () => {};
+	}
+	if (loadedNow < LOADED_AHEAD) {
+		loadedNow += 1;
+	} else {
+		await new Promise<void>((resolve) => {
+			loadWaits.push(resolve);
+		});
+	}
+	let given = false;
+	return () => {
+		if (given) {
+			return;
+		}
+		given = true;
+		const next = loadWaits.shift();
+		if (next) {
+			next();
+		} else {
+			loadedNow -= 1;
+		}
+	};
+};
 // (Off the page: who paints it - see courtThread.ts - handing over its
 // pixels, read back.)
 type Painter = (p: SvgPaint) => Promise<Uint8ClampedArray<ArrayBuffer>>;
@@ -405,8 +448,13 @@ export const svgPainted = async (
 		const px = await painter(p);
 		return turn(() => pixelsOn(px, p.w, p.h, p.pen));
 	}
-	const img = await svgSource(drawingOf(p));
-	return turn(() => paintOn(img, p));
+	const done = await loadedAhead(turn);
+	try {
+		const img = await svgSource(drawingOf(p));
+		return await turn(() => paintOn(img, p));
+	} finally {
+		done();
+	}
 };
 const drawingOf = (p: SvgPaint): string =>
 	typeof p.svg === "string" ? p.svg : faceDrawn(p.svg.face, p.svg.overrides);
@@ -456,16 +504,23 @@ export const svgPixelsSoon = async (
 	if (!svgHere() && painter) {
 		return { px: painter(p) };
 	}
-	const img = await svgSource(drawingOf(p));
-	return {
-		px: turn(() => {
-			const { canvas, pen } = paintOn(img, p);
-			const px = pen.getImageData(0, 0, p.w, p.h).data;
-			canvas.width = 0;
-			canvas.height = 0;
-			return px;
-		}),
-	};
+	const done = await loadedAhead(turn);
+	let img: PicSource;
+	try {
+		img = await svgSource(drawingOf(p));
+	} catch (error) {
+		done();
+		throw error;
+	}
+	const px = turn(() => {
+		const { canvas, pen } = paintOn(img, p);
+		const read = pen.getImageData(0, 0, p.w, p.h).data;
+		canvas.width = 0;
+		canvas.height = 0;
+		return read;
+	});
+	void px.then(done, done);
+	return { px };
 };
 export const svgPixels = async (
 	p: SvgPaint,
