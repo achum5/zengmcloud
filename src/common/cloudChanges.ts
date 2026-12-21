@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1620,
+		date: "2026-12-21",
+		text: "3D games: a missed shot that gets tipped off someone's fingertips no longer zips sideways through the air to the rebounder. It pops off his hand at the pace a real tap does, so it drops to the man who grabs it instead of bending to him like a pass.",
+	},
+	{
 		n: 1619,
 		date: "2026-12-21",
 		text: "3D games: a player who is going to take it to the rim himself no longer catches it right under the basket seconds early and then runs a big loop out to the arc and back before he shoots. He gets it out on the floor like NBA players do and goes in from there.",

@@ -114,6 +114,15 @@ const TIP_COST = 0.7;
 const TIP_NEAR = 3.5;
 const TIP_FLY: [number, number] = [380, 1100];
 const TIP_FAR = 22;
+// ...and off his fingertips no faster than this across the floor (ft/s): a
+// tap, not a throw. NBA misses, the ball over 5 ft up turning 60 degrees or
+// more on its way down to the man who gets it, then on 4 ft or more to his
+// hands (SportVU 2015-16, 60 games, 263 such: median 10.8 ft/s, this the
+// 90th percentile; 21 held out, 95, 17.5). Ours, its flight only as long as
+// the game had him take it in, went on off the hand at up to 31 ft/s -
+// back the way it came, flat, into his hands from the elbow: 20 ft/s or
+// more 2.0 a game, NBA 0.47.
+const TIP_PACE = 20.3;
 const TIP_IN = 7;
 const TIP_GAP = 5;
 const BOARD_BALL_R = 0.39;
@@ -486,6 +495,13 @@ const tipFor = (
 			};
 			const far = Math.hypot(B.x - spot.x, B.y - spot.y);
 			if (far > TIP_FAR || !inside(spot, IN_FROM)) {
+				continue;
+			}
+			// (Off the hand to his: no faster than a tap sends it.)
+			if (
+				(Math.max(0, far - hands.f) * 1000) / Math.max(1, top - t) >
+				TIP_PACE
+			) {
 				continue;
 			}
 			const pace = (k * 1000) / span;
