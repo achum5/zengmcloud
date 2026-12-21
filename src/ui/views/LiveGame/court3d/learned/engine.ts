@@ -301,7 +301,7 @@ const SCR_ON = {
 const SCR_H = 20;
 // (What the screen's play sees, and what it draws: how long he holds it,
 // where he is and where the man it is for is.)
-const SCR_IN = 22;
+const SCR_IN = 24;
 const SCR_DY = 5;
 // A SCREEN IS SET. A man setting a ball screen goes to the defender on the
 // man it is for; once it starts he stands where he set it till it is over
@@ -1106,6 +1106,22 @@ export const screenFeats = (
 	};
 };
 
+// The mates (not the man with it) an action planner option puts in its
+// action: 1-3 his own (drive, post, iso); 4 + 3k + o mate k's ball screen,
+// handoff or cut; 16 + 3k + j' mate k's off-ball screen for mate j (j' = j,
+// less one past k).
+export const actionMen = (y: number, mates: number[]): number[] => {
+	if (y < 4) {
+		return [];
+	}
+	if (y < 16) {
+		return [mates[Math.floor((y - 4) / 3)]!];
+	}
+	const k = Math.floor((y - 16) / 3);
+	const j = (y - 16) % 3;
+	return [mates[j >= k ? j + 1 : j]!, mates[k]!];
+};
+
 // Plays the possession. Frames from the start to the release, every 0.1 s.
 // WHAT EACH MOVE COMES TO, for the man choosing (see playLearned): his
 // net's say on each, and every count against it - all he is to keep to
@@ -1781,6 +1797,20 @@ export const playLearned = (
 			S.RT.set(man.rt, m * S.NR);
 		}
 	}
+	// (How many of his mates on the floor are taller than him: by the height
+	// rating where all five have one, else by position.)
+	const hgtAt = cfg.rt ? cfg.rt.keys.indexOf("hgt") : -1;
+	const tallBy =
+		hgtAt >= 0 &&
+		st.men.every((_, m) => !off[m] || S.RT[(m + 1) * S.NR - 1] === 1);
+	const tall = st.men.map((_, m) =>
+		tallBy ? S.RT[m * S.NR + hgtAt]! : S.posc[m]!,
+	);
+	const taller = st.men.map((_, m) =>
+		off[m]
+			? st.men.filter((_, j) => off[j] && j !== m && tall[j]! > tall[m]!).length
+			: -1,
+	);
 	// (The ball plan's, the screen plan's and the formation's inputs with the
 	// ratings after them: the man with the ball's after the context, each
 	// mate's after his own.)
@@ -2622,6 +2652,12 @@ export const playLearned = (
 	const WPD = new Int32Array(10).fill(-1);
 	const WPA = new Int32Array(10).fill(-1);
 	const WPP = new Float64Array(10);
+	// (And the next one of a man still in the play of a screen he set,
+	// from when that play is over: see planAction.)
+	const PWX = new Float64Array(10);
+	const PWY = new Float64Array(10);
+	const PWD = new Int32Array(10).fill(-1);
+	const PWA = new Int32Array(10).fill(-1);
 	// THE SCREEN PLAYED OUT (screenOut): a ball screen, planned or not, is
 	// set when a mate off the ball has been on the defender nearest the man
 	// with it 3 tenths running, near him and slow - the action labeller's
@@ -2648,6 +2684,9 @@ export const playLearned = (
 	// (In a screen's play together: the screener and the man it is for.)
 	const inPlay = (a: number, b: number, t: number) =>
 		setFrom[a]! >= 0 && setFrom[a]! <= t && t < setTo[a]! && setFor[a] === b;
+	// (Still in the play of a screen he set, off the ball.)
+	const inScreen = (i: number, t: number) =>
+		i !== holder && setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!;
 	// (What has been run: when each planned action starts, and its type - 1
 	// ball screen, 2 handoff, 3 off-ball screen, 4 post, 5 iso, 6 drive, 7
 	// cut.)
@@ -2817,6 +2856,50 @@ export const playLearned = (
 				logit[4 + 3 * k + 1] = -Infinity;
 			}
 		}
+		// (Started before the ball moves on - and with no man in it who is
+		// still in the play of a screen he has set till that play is over.
+		// Its start head says when each would start: each option weighed by
+		// its own chance of starting then, before the ball moves on. Asked
+		// just after his screen was set, the net - fitted on states where NBA
+		// screeners were in the next action within 1.5 s 5 in 100 times, and
+		// in another screen of their own 2 in 100, the soonest 2 s on - put
+		// 15 in 100 on another screen of his on ours, 38 on any action of his:
+		// so he went back to set it, and an asked roll (made 95 in 100 times
+		// left alone) was made 23 in 100.)
+		const hi = Math.max(1, Math.ceil((until - t) / 2));
+		const lo = new Int32Array(logit.length);
+		for (let y = 4; y < logit.length; y++) {
+			if (logit[y] === -Infinity) {
+				continue;
+			}
+			let free = t;
+			for (const i of actionMen(y, mates)) {
+				if (inScreen(i, t)) {
+					free = Math.max(free, setTo[i]!);
+				}
+			}
+			if (free <= t) {
+				continue;
+			}
+			lo[y] = Math.ceil((free - t) / 2);
+			if (lo[y]! >= hi) {
+				logit[y] = -Infinity;
+				continue;
+			}
+			const dt = actionsHeads(N, E[y - 1]!).dt;
+			let mx = -Infinity;
+			for (let b = 0; b < hi && b < dt.length; b++) {
+				mx = Math.max(mx, dt[b]!);
+			}
+			let all = 0;
+			let after = 0;
+			for (let b = 0; b < hi && b < dt.length; b++) {
+				const p = Math.exp(dt[b]! - mx);
+				all += p;
+				after += b >= lo[y]! ? p : 0;
+			}
+			logit[y] = logit[y]! + Math.log(after / all);
+		}
 		const y = pickFrom(logit, rng);
 		if (y === 0) {
 			planNone(t);
@@ -2824,11 +2907,11 @@ export const playLearned = (
 		}
 		const e = E[y - 1]!;
 		const hd = actionsHeads(N, e);
-		// (Started before the ball moves on.)
 		const dl = Float64Array.from(hd.dt);
-		const hi = Math.max(1, Math.ceil((until - t) / 2));
-		for (let b = hi; b < dl.length; b++) {
-			dl[b] = -Infinity;
+		for (let b = 0; b < dl.length; b++) {
+			if (b < lo[y]! || b >= hi) {
+				dl[b] = -Infinity;
+			}
 		}
 		const b = pickFrom(dl, rng);
 		const fs = Math.min(until - 1, t + Math.round((b + rng.next()) * 2));
@@ -2883,13 +2966,24 @@ export const playLearned = (
 			const ex = 10 * (w.mu[2 * kk]! + Math.exp(w.ls[2 * kk]!) * rng.normal());
 			const ey =
 				10 * (w.mu[2 * kk + 1]! + Math.exp(w.ls[2 * kk + 1]!) * rng.normal());
-			WPX[i] = Math.min(46, Math.max(1, xy[2 * i]! + ex));
-			WPY[i] = Math.min(49, Math.max(1, xy[2 * i + 1]! + ey));
-			// (From the time it starts: see wayFrom.)
-			WPA[i] = fs;
-			WPD[i] = fs + ACT_AFTER;
-			wp[2 * r] = WPX[i]!;
-			wp[2 * r + 1] = WPY[i]!;
+			const px = Math.min(46, Math.max(1, xy[2 * i]! + ex));
+			const py = Math.min(49, Math.max(1, xy[2 * i + 1]! + ey));
+			// (From the time it starts: see wayFrom. His screen's play, if he
+			// is still in one, kept till it is over.)
+			if (inScreen(i, t)) {
+				PWX[i] = px;
+				PWY[i] = py;
+				PWA[i] = fs;
+				PWD[i] = fs + ACT_AFTER;
+			} else {
+				WPX[i] = px;
+				WPY[i] = py;
+				WPA[i] = fs;
+				WPD[i] = fs + ACT_AFTER;
+				PWA[i] = -1;
+			}
+			wp[2 * r] = px;
+			wp[2 * r + 1] = py;
 		}
 		ran.push({ at: fs, ty });
 		actAt = fs;
@@ -2900,15 +2994,17 @@ export const playLearned = (
 			ty: ty - 1,
 			cov,
 			men,
-			wx: men.map((i) => (i >= 0 ? WPX[i]! : 0)),
-			wy: men.map((i) => (i >= 0 ? WPY[i]! : 0)),
+			wx: men.map((i, r) => (i >= 0 ? wp[2 * r]! : 0)),
+			wy: men.map((i, r) => (i >= 0 ? wp[2 * r + 1]! : 0)),
 		});
 		actFill(t);
 		if (ty === 1 || ty === 3) {
 			// (A screen: set the screen plan's way.)
 			const sc = m1;
 			const u = m0;
-			for (let f = Math.max(t, fs - SCR_AHEAD); f <= fs; f++) {
+			// (On his way to it once he is free: see above.)
+			const free = inScreen(sc, t) ? setTo[sc]! : t;
+			for (let f = Math.max(free, fs - SCR_AHEAD); f <= fs; f++) {
 				S.SDT[f * 10 + sc] = fs - f;
 				if (u === holder) {
 					S.UDT[f * 10 + u] = fs - f;
@@ -2933,7 +3029,7 @@ export const playLearned = (
 						xy[2 * g]! - xy[2 * sc]!,
 						xy[2 * g + 1]! - xy[2 * sc + 1]!,
 					) - cfg.screenAt,
-				) / Math.max(0.1, (fs - t) / 10),
+				) / Math.max(0.1, (fs - free) / 10),
 			);
 			screens.push({ t: (fs - t0) / 10, s: sc, u });
 		}
@@ -2944,6 +3040,13 @@ export const playLearned = (
 	// man can run.)
 	const wayFrom = (t: number) => {
 		for (let i = 0; i < 10; i++) {
+			if (PWA[i]! >= 0 && t >= setTo[i]!) {
+				WPX[i] = PWX[i]!;
+				WPY[i] = PWY[i]!;
+				WPA[i] = PWA[i]!;
+				WPD[i] = PWD[i]!;
+				PWA[i] = -1;
+			}
 			if (WPA[i] === t) {
 				WPP[i] = Math.min(
 					cfg.vmax,
@@ -3121,6 +3224,13 @@ export const playLearned = (
 			x[q++] = Hz / SCR_H;
 			x[q++] = S.SC[t]! / 24;
 			x[q++] = Hh / SCR_H;
+			// (And whether he is the tallest of the five, or the next: NBA
+			// screeners the tallest on the floor rolled 6 in 10 times whatever
+			// their size, the others 4 in 10 or fewer - more than the head's
+			// positions alone told it. Fitted on 81 SportVU games as rows of
+			// their own, the head as it was.)
+			x[q++] = taller[k] === 0 ? 1 : 0;
+			x[q++] = taller[k] === 1 ? 1 : 0;
 			const o = screenOut(N, x);
 			const c = pickFrom(o.lw, scrRng);
 			const y = new Float64Array(SCR_DY);

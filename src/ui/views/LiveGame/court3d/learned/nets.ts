@@ -41,7 +41,7 @@ type Kernel = {
 const SCRATCH = 16384;
 // (The suffixes of a layer's rows for new inputs, in the order they go in -
 // see parseNets.)
-const EXTRAS = ["r", "a"] as const;
+const EXTRAS = ["r", "a", "h"] as const;
 
 export type Settings = {
 	lags: number[];
@@ -395,9 +395,10 @@ export const parseNets = (
 	const base = 4 + n;
 	// (A layer's rows for new inputs come apart from it, each with the row
 	// they go in at: `<layer>.wr` the men's ratings, `<layer>.wa` the action
-	// plan's - one after the other where they go in at the same row. A page
-	// on an older version, which knows nothing of them, still finds every
-	// layer as it was fitted without them and plays as it did.)
+	// plan's, `<layer>.wh` a man's place in his five by height - one after
+	// the other where they go in at the same row. A page on an older
+	// version, which knows nothing of them, still finds every layer as it
+	// was fitted without them and plays as it did.)
 	const extras = (name: string) =>
 		name.endsWith(".w")
 			? EXTRAS.map((x) => man.arrays[`${name}${x}`]).filter(

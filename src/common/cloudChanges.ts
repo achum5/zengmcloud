@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1580,
+		date: "2026-12-21",
+		text: "3D games: a big man who has just set a ball screen is no longer sent straight back out to set another one before he can roll, and the tallest man on the floor now rolls to the rim as often as NBA bigs do, even in small lineups. Screeners roll more and the third defender helps less often, closer to real NBA games.",
+	},
+	{
 		n: 1579,
 		date: "2026-12-20",
 		text: "3D games: the ball handler now comes into a ball screen and off it at real NBA speed instead of strolling past it, so he gets by the screen more often and the screener rolls more and pops less. A big man who gets the next pass still sets his screen first. Also fixed a shooter still dribbling as he went up into a pump dunk.",
