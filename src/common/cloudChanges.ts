@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1656,
+		date: "2026-12-21",
+		text: "3D games: players without the ball walk like people instead of shuffling sideways across the floor. They step the way they're going and turn their head to watch the ball, and defenders backpedal when the ball is behind them.",
+	},
+	{
 		n: 1655,
 		date: "2026-12-21",
 		text: "3D games: ball handlers use screens more like NBA players. They wait for the screen, then burst off it, and the faster they come off it the more they head for the rim.",
