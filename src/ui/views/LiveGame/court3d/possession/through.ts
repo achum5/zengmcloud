@@ -2301,7 +2301,9 @@ const planPullUp = (
 		gather.anim === "dribble" &&
 		gather.t0 < sample &&
 		(gather.t1 > sample || recentDrive);
-	if (pickup >= off) {
+	// Pickup at takeoff still leaves the entire live braking stride on
+	// the floor. Only a later pickup would require gathering in flight.
+	if (pickup > off || (pickup === off && !live)) {
 		return;
 	}
 	const boundary = live ? sample : pickup;

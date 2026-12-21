@@ -974,6 +974,8 @@ describe("on through the catch", () => {
 	test("brakes on a live dribble when pickup leaves no separate gather", () => {
 		for (const [pickup, arrival = pickup] of [
 			[1634], [1650], [1699], [1700], [1750],
+			// The last bounce can return exactly at takeoff.
+			[1829], [1830], [1830, 1750],
 			// The run can end before the final bounce returns.
 			[1700, 1699], [1750, 1650],
 			[1700, 1500], [1700, 1499], [1750, 1490],
