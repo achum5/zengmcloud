@@ -1,5 +1,6 @@
-import play from "./play.ts";
+import play, { closeDay } from "./play.ts";
 
 export default {
+	closeDay,
 	play,
 };

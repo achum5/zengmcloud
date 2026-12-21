@@ -16,13 +16,14 @@ export const build = async (sport: Sport, versionNumber: string) => {
 	await copyFiles(sport);
 	await createJsonSchemaFile(sport);
 
-	const modulepreloadPaths = await buildJs(sport, versionNumber);
+	const { uiPaths, workerPaths } = await buildJs(sport, versionNumber);
 	await checkSyntax();
 
 	const cssReplaces = (await buildCss()) ?? [];
 	await buildIndexHtml({
 		cssReplaces,
-		modulepreloadPaths,
+		uiPaths,
+		workerPaths,
 		sport,
 		versionNumber,
 		watch: false,

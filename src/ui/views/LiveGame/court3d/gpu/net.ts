@@ -239,7 +239,7 @@ export const netReady = (gl: WebGL2RenderingContext): NetGl | undefined => {
 	return c.g && !c.g.lost ? c.g : undefined;
 };
 
-// DRAWN: both nets, solid where their cords are thick enough on the picture
+// DRAWN: the nets in sight, solid where their cords are thick enough on the picture
 // (the thinner, the fainter), written so what is drawn after goes behind
 // what of them is in front of it. `knots` each net's where they are (see
 // netShape.ts), `rims` the middle of each rim; `toward` the way to the
@@ -250,8 +250,8 @@ export const netDraw = (
 	gl: WebGL2RenderingContext,
 	g: NetGl,
 	m: Float32Array,
-	knots: readonly [Float32Array, Float32Array],
-	rims: readonly [readonly number[], readonly number[]],
+	knots: readonly Float32Array[],
+	rims: readonly (readonly number[])[],
 	toward: readonly [number, number, number],
 	right: readonly [number, number, number],
 	view: readonly [number, number],
@@ -259,15 +259,16 @@ export const netDraw = (
 	tint: readonly number[],
 ) => {
 	const n = g.net.knots.length;
-	g.knots.set(knots[0].subarray(0, n), 0);
-	g.knots.set(knots[1].subarray(0, n), n);
+	for (const [k, at] of knots.entries()) {
+		g.knots.set(at.subarray(0, n), k * n);
+	}
 	const { prog } = g;
 	const u = prog.u;
 	gl.useProgram(prog.p);
 	gl.bindVertexArray(g.vao);
 	gl.uniformMatrix4fv(u("uM"), false, m);
 	gl.uniform3fv(u("uK"), g.knots);
-	gl.uniform3fv(u("uC"), [...rims[0], ...rims[1]]);
+	gl.uniform3fv(u("uC"), rims.flat());
 	gl.uniform1i(u("uKnots"), n / 3);
 	gl.uniform1f(u("uUnit"), g.net.unit);
 	gl.uniform2f(u("uView"), view[0], view[1]);
@@ -286,7 +287,7 @@ export const netDraw = (
 		g.net.index.length,
 		gl.UNSIGNED_SHORT,
 		0,
-		2,
+		knots.length,
 	);
 	gl.disable(gl.BLEND);
 	gl.bindVertexArray(null);

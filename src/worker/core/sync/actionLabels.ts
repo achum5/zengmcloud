@@ -22,6 +22,8 @@ export const ACTIONS_SIM_AUTHORITY_LOCKED = new Set([
 	"simGame",
 	// (Every game today without a user team - each simmed as simGame does.)
 	"simCpuGames",
+	// (The games that have tipped, by auto play's real clock.)
+	"simTips",
 	"liveGame",
 	"simToGame",
 	"untilPick",
@@ -158,6 +160,7 @@ export const SINGLE_GAME_SIM_LABELS: ReadonlySet<string> = new Set([
 	// (Single games one after another, each published as playMenu.simGame -
 	// never a day's advance, whatever is left for the call's own drain.)
 	"actions.simCpuGames",
+	"actions.simTips",
 	"playMenu.simGame",
 ]);
 

@@ -177,8 +177,7 @@ export const getCalendarData = async (
 
 	// A game still being played live hasn't happened yet, and nothing it gave
 	// rise to has (see liveGameGate.ts).
-	const gate =
-		season === g.get("season") && !school ? await getLiveGate() : undefined;
+	const gate = season === g.get("season") ? await getLiveGate() : undefined;
 
 	// Every regular season night, with its day.
 	const regularNights = new Map<string, number | undefined>();

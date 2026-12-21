@@ -1,5 +1,6 @@
 import geographicCoordinates from "./geographicCoordinates.ts";
 import { CITY_ALIASES, CITY_LOCATIONS } from "./cityLocations.ts";
+import { CITY_TIME_ZONES, TIME_ZONES } from "./cityTimeZones.ts";
 
 // WHERE A TEAM PLAYS, for travel. Most regions name a city on the map
 // ("Atlanta", "St. Louis") or something that stands for one ("Golden
@@ -113,6 +114,17 @@ export const teamLocation = ({
 	const name = homeCity && homeCity.region === region ? homeCity.city : region;
 	const city = findCity(name);
 	return city === undefined ? undefined : cityLocation(city);
+};
+
+// The IANA time zone a team plays in (its clock, for tip times), if it's on
+// the map.
+export const teamTimeZone = (team: {
+	region?: string;
+	homeCity?: HomeCity;
+}): string | undefined => {
+	const city = teamLocation(team)?.city;
+	const index = city === undefined ? undefined : CITY_TIME_ZONES[city];
+	return index === undefined ? undefined : TIME_ZONES[index];
 };
 
 // Every city a team can be put in, for picking one.

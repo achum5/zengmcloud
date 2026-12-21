@@ -540,7 +540,11 @@ export const collegeOnlyDates = async (before?: string) => {
 // TODAY'S DATE ON THE ONE CALENDAR (the top bar, a move's date): the pros'
 // next night, or a date only college plays on before it (collegeClock).
 export const calendarToday = async () => {
-	if (onTheClock() && collegeDayMap(g.get("season"))?.dated === true) {
+	if (
+		seasonCore.getHeldDate() === undefined &&
+		onTheClock() &&
+		collegeDayMap(g.get("season"))?.dated === true
+	) {
 		const collegeOnly = (await collegeClock())?.collegeOnly;
 		if (collegeOnly) {
 			return collegeOnly.date;
@@ -582,7 +586,7 @@ export const collegeShownToday = async (
 	if (!collegeNightsDated(season)) {
 		return clock.proToday;
 	}
-	if (clock.collegeOnly) {
+	if (clock.collegeOnly && seasonCore.getHeldDate() === undefined) {
 		return clock.collegeOnly.night;
 	}
 	const date = await seasonCore.getCalendarDate();

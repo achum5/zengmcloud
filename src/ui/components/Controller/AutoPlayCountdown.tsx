@@ -2,22 +2,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocal } from "../../util/local.ts";
 import { helpers } from "../../util/helpers.ts";
 import { autoPlayScheduler } from "../../util/autoPlayScheduler.ts";
-import { autoPlayCountdownVisible } from "../../util/autoPlayCountdownVisible.ts";
-
-const format = (ms: number): string => {
-	const total = Math.max(0, Math.round(ms / 1000));
-	const h = Math.floor(total / 3600);
-	const m = Math.floor((total % 3600) / 60);
-	const s = total % 60;
-	const mm = String(m).padStart(2, "0");
-	const ss = String(s).padStart(2, "0");
-	return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
-};
+import {
+	autoPlayCountdownText,
+	autoPlayCountdownVisible,
+} from "../../util/autoPlayCountdownVisible.ts";
+import { clockTickMs, type LeagueClock } from "../../../common/leagueClock.ts";
 
 // Live countdown to the next scheduled auto-sim, shown in the header on EVERY
 // device in the room. The simmer reads it straight from its own local scheduler
 // (instant, always current); everyone else reads the small snapshot the simmer
 // broadcasts (mpAutoPlay). Ticks off the device's local clock.
+//
+// On the real clock it's the league's own time instead ("8:42 PM ET"), or the
+// time till its next day starts (common/leagueClock.ts).
 //
 // It stays up during a live game - knowing how long you have before the next
 // auto-sim is exactly what you want while watching one - but on the SNAPSHOT it
@@ -50,6 +47,9 @@ const AutoPlayCountdown = () => {
 	const [localNextRunAt, setLocalNextRunAt] = useState<number | undefined>(
 		undefined,
 	);
+	const [localClock, setLocalClock] = useState<LeagueClock | undefined>(
+		undefined,
+	);
 	const [localEnabled, setLocalEnabled] = useState(false);
 	useEffect(() => {
 		if (typeof lid === "number") {
@@ -57,9 +57,11 @@ const AutoPlayCountdown = () => {
 		}
 		setLocalEnabled(autoPlayScheduler.settings.enabled);
 		setLocalNextRunAt(autoPlayScheduler.state.nextRunAt);
+		setLocalClock(autoPlayScheduler.state.clock);
 		return autoPlayScheduler.subscribe((s, st) => {
 			setLocalEnabled(s.enabled);
 			setLocalNextRunAt(st.nextRunAt);
+			setLocalClock(st.clock);
 		});
 	}, [lid]);
 
@@ -67,6 +69,7 @@ const AutoPlayCountdown = () => {
 	const isSimmer = mpSyncActive && mpSyncIsHost;
 	const liveEnabled = isSimmer ? localEnabled : !!mpAutoPlay?.enabled;
 	const liveNextRunAt = isSimmer ? localNextRunAt : mpAutoPlay?.nextRunAt;
+	const liveClock = isSimmer ? localClock : mpAutoPlay?.clock;
 
 	// WHILE THE ROOM IS BEING ASKED TO READY UP, THE CLOCK IS A LIE.
 	//
@@ -100,19 +103,26 @@ const AutoPlayCountdown = () => {
 	const frozen = useRef({
 		enabled: liveEnabled,
 		nextRunAt: liveNextRunAt,
+		clock: liveClock,
 		gated,
 	});
 	const {
 		enabled,
 		nextRunAt,
+		clock,
 		gated: gatedNow,
 	} = useMemo(() => {
 		if (liveGameInProgress) {
 			return frozen.current;
 		}
-		frozen.current = { enabled: liveEnabled, nextRunAt: liveNextRunAt, gated };
+		frozen.current = {
+			enabled: liveEnabled,
+			nextRunAt: liveNextRunAt,
+			clock: liveClock,
+			gated,
+		};
 		return frozen.current;
-	}, [liveEnabled, liveNextRunAt, gated, liveGameInProgress]);
+	}, [liveEnabled, liveNextRunAt, liveClock, gated, liveGameInProgress]);
 
 	const active = autoPlayCountdownVisible({
 		enabled,
@@ -120,22 +130,24 @@ const AutoPlayCountdown = () => {
 		gated: gatedNow,
 		now,
 	});
+	const tickMs = clockTickMs(clock, now);
 	useEffect(() => {
 		if (!active) {
 			return;
 		}
 		// Fresh on every start, so a clock coming back never opens on a stale now.
 		setNow(Date.now());
-		const id = setInterval(() => setNow(Date.now()), 1000);
+		const id = setInterval(() => setNow(Date.now()), tickMs);
 		return () => clearInterval(id);
-	}, [active]);
+	}, [active, tickMs]);
 
 	// The undefined check is redundant with `active` at runtime; it is here
 	// because the narrowing happens inside the helper, where TypeScript cannot
-	// follow it to the format() call below.
+	// follow it to the text below.
 	if (!active || nextRunAt === undefined) {
 		return null;
 	}
+	const text = autoPlayCountdownText({ nextRunAt, clock, now });
 	return (
 		<>
 			{" · "}
@@ -144,7 +156,14 @@ const AutoPlayCountdown = () => {
 				href={helpers.leagueUrl(["auto_play_schedule"])}
 				title="Auto Play Scheduler"
 			>
-				{format(nextRunAt - now)}
+				{text.endsWith(" ET") ? (
+					<>
+						{text.slice(0, -3)}
+						<span className="d-none d-sm-inline"> ET</span>
+					</>
+				) : (
+					text
+				)}
 			</a>
 		</>
 	);

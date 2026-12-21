@@ -1,3 +1,8 @@
+import {
+	augmentPlayIns,
+	augmentSeries,
+	getAugmentTeam,
+} from "../util/augmentSeries.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { nationalTabNames } from "../../common/collegeTourneyNames.ts";
 import { PHASE } from "../../common/constants.ts";
@@ -40,11 +45,11 @@ import {
 // THE COLLEGE LEVEL (/playoffs/<season>/college): its tournaments are rows
 // of this store too (common/collegePlayoffSeries.ts), each a bracket as the
 // pros' playoffs are, its teams augmented as theirs are
-// (helpers.getAugmentTeam over the schools' rows). On top: a conference
+// (getAugmentTeam over the schools' rows). On top: a conference
 // tournament's teams show their conference record, and a projected
 // bracket's their record as of that edition.
 const collegeTourneyData = async (season: number) => {
-	const augmentTeam = await helpers.getAugmentTeam(season, true);
+	const augmentTeam = await getAugmentTeam(season, true);
 	const confRecords = new Map(
 		(await getSchoolSeasons(season)).map((ss) => [
 			ss.tid,
@@ -66,7 +71,7 @@ const collegeTourneyData = async (season: number) => {
 		} = {},
 	) => {
 		const conf = row.college.kind === "confTourney";
-		const series = await helpers.augmentSeries(row.series, season, (team) => {
+		const series = await augmentSeries(row.series, season, (team) => {
 			const t = augmentTeam(team);
 			if (team.tid < 0) {
 				return t;
@@ -121,7 +126,11 @@ export const collegePlayoffs = async (season: number, pageIn: string) => {
 	// the one asked for), else as it would be if the season ended now.
 	const bracketology =
 		current && page.kind === "national"
-			? await bracketologyPage(season, page.edition ?? "latest")
+			? await bracketologyPage(
+					season,
+					page.edition ?? "latest",
+					await getLiveShown(),
+				)
 			: undefined;
 	let projection;
 	if (bracketology) {
@@ -194,10 +203,10 @@ export default defineView({
 				}[][];
 				numGamesPlayoffSeries: number[];
 				numGamesToWinSeries: number[];
-				playIns: Awaited<ReturnType<typeof helpers.augmentPlayIns>> | undefined;
+				playIns: Awaited<ReturnType<typeof augmentPlayIns>> | undefined;
 				playoffsByConf: number | false;
 				season: number;
-				series: Awaited<ReturnType<typeof helpers.augmentSeries>>;
+				series: Awaited<ReturnType<typeof augmentSeries>>;
 				teamsToEdit: TeamToEdit[];
 		  }
 		| { errorMessage: string }
@@ -269,9 +278,9 @@ export default defineView({
 				playIns = result.playIns;
 			}
 
-			const series2 = await helpers.augmentSeries(series, inputs.season);
+			const series2 = await augmentSeries(series, inputs.season);
 			const playIns2 = playIns
-				? await helpers.augmentPlayIns(playIns, inputs.season)
+				? await augmentPlayIns(playIns, inputs.season)
 				: undefined;
 
 			// Formatting for the table in playoffs.html

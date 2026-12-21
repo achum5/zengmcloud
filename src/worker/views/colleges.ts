@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { isCollegeTid } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -174,10 +175,14 @@ export const genView = (
 				} as const);
 
 				const infosTemp: { [key: string]: InfoTemp } = {};
+				// (A game still being played live isn't in anyone's numbers yet.)
+				const liveShown = await getLiveShown();
+				const shown = <P extends Player>(p: P) =>
+					liveShown ? liveShown.player(p) : p;
 				const careers = inputs.college ? await collegeCareers() : undefined;
 				if (careers) {
 					await idb.merged.players.forEach({ collegePlayers: true }, (p) => {
-						const career = careers.careerOf(p);
+						const career = careers.careerOf(shown(p));
 						if (career.stats.length > 0) {
 							reducer(type, infosTemp, career, true);
 						}
@@ -185,7 +190,7 @@ export const genView = (
 				} else {
 					await idb.merged.players.forEach(undefined, (p) => {
 						// (His pro ratings rows only, not his college seasons'.)
-						reducer(type, infosTemp, proRatingsOnly(p));
+						reducer(type, infosTemp, proRatingsOnly(shown(p)));
 					});
 				}
 

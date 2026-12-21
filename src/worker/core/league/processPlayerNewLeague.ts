@@ -1,3 +1,4 @@
+import { photoOf } from "../../../common/playerPhoto.ts";
 import { draft, player } from "../index.ts";
 import type {
 	PlayerWithoutKey,
@@ -19,7 +20,7 @@ export const applyRealPlayerPhotos = (
 	if (realPlayerPhotos) {
 		// Do this before augment so it doesn't need to create a face
 		// p.imgURL check means creating a league with specified images does not get overwritten
-		if (p.srID && (!p.imgURL || p.imgURL === "/img/blank-face.png")) {
+		if (p.srID && !photoOf(p.imgURL)) {
 			const realPlayerPhoto = realPlayerPhotoFor(realPlayerPhotos, p);
 			if (realPlayerPhoto !== undefined) {
 				putRealPlayerPhoto(realPlayerPhoto, p);

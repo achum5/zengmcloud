@@ -16,6 +16,106 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1637,
+		date: "2026-12-21",
+		text: "3D games are lighter on phones: the baskets, scorer's table, courtside seats and photographers are only drawn where the camera is looking, and with less detail when they're too small to see it. Everything looks the same.",
+	},
+	{
+		n: 1636,
+		date: "2026-12-21",
+		text: "3D games: screens away from the ball look more like real ones. The screener gets to his spot in the defender's way, and his teammate comes off him on the run, close by his shoulder.",
+	},
+	{
+		n: 1635,
+		date: "2026-12-21",
+		text: "Players in real-players leagues without player photos are no longer black silhouettes in 3D games: they have faces and skin like everybody else, and get their draft night and press conference scenes too.",
+	},
+	{
+		n: 1634,
+		date: "2026-12-21",
+		text: "Auto play has a Real clock (on the Auto Play page). Instead of a countdown, the top of the screen shows the league's time, from 5 PM ET (or the day's first tip) to midnight. Each game sims when it tips off, the day ends at midnight, and everyone in the league sees the same clock. Turn off Sim my games at tip there to keep playing your own games whenever you like before midnight.",
+	},
+	{
+		n: 1633,
+		date: "2026-12-21",
+		text: "College games being played live stay hidden till they end too: school schedules, Daily Schedule, standings, Top 25, power rankings, bracketology, team and player stats and award races all wait for the final, just like on the pro side.",
+	},
+	{
+		n: 1632,
+		date: "2026-12-21",
+		text: "The Nightly Recap is now its story: the night's scores in team colors, tap to open. Each game is a 30-second reel (replays only of game-winning shots), with the spread, over/under, network, score by quarter and attendance under the score, plus each team's best lines. The full recap video is still there: the pop-out button at the top of the story.",
+	},
+	{
+		n: 1631,
+		date: "2026-12-21",
+		text: "3D scenes set in a room (press conferences, the practice gym, the locker room, the team plane) hold about a third less of your phone's memory: the arena is no longer built behind them.",
+	},
+	{
+		n: 1630,
+		date: "2026-12-21",
+		text: "3D games start smoother on phones: players in their shooting shirts, in warm-ups and on the bench, take far less work to draw when they're far from the camera.",
+	},
+	{
+		n: 1629,
+		date: "2026-12-21",
+		text: "The game takes up less of your phone's memory on every page, which leaves more room for 3D games. Nothing looks different.",
+	},
+	{
+		n: 1628,
+		date: "2026-12-21",
+		text: "A game that's still being played live no longer gives itself away anywhere: advanced stats (PER, BPM, win shares and the rest), career lines on Draft History, Countries, Colleges and Relatives, award race odds, playoff bracket records, Team Records, strength of schedule, lineups, the schedule editor and pop-up notifications all wait until the game ends, just like scores and standings already did.",
+	},
+	{
+		n: 1627,
+		date: "2026-12-21",
+		text: "A player who has already played today doesn't play again that day for a team he's traded to (a game watched live, then a trade before the rest of the day). He's in his new team's lineup from the next day.",
+	},
+	{
+		n: 1626,
+		date: "2026-12-21",
+		text: "3D game sound: the crowd no longer loops (it used to repeat itself every few seconds) and now comes from all around you. It's fuller and brighter, like a TV broadcast, and sounds from the far end of the floor are a little duller. The fans now react to steals, calls both ways, shot clock violations, and home threes that miss or rattle out. Whistles vary more, and the horn always goes when the clock hits zero at the end of a quarter.",
+	},
+	{
+		n: 1625,
+		date: "2026-12-21",
+		text: "Faces on the Daily Schedule stories (and anywhere else a face first loads on a tab you're not looking at) no longer come out with squashed eyes and a missing nose or mouth. They're drawn properly once the tab is shown.",
+	},
+	{
+		n: 1624,
+		date: "2026-12-21",
+		text: "Every game now has a tip time, like the NBA's: 7:00 or 7:30 PM in the home team's own city, Sunday games earlier with some in the afternoon, national TV games in their network's 7:30 and 10:00 PM ET slots, and Christmas and playoff weekends spread through the day. You'll see it on the Daily Schedule (games now in tip order), team schedules and box scores.",
+	},
+	{
+		n: 1623,
+		date: "2026-12-21",
+		text: "Nightly Recap story: the highlights always show their whole picture now, score bug included. The box score under them shows as many players as fit below it.",
+	},
+	{
+		n: 1622,
+		date: "2026-12-21",
+		text: "3D post-ups set up where NBA ones do: a man who catches it to post up now slows and backs in like NBA players instead of walking on in under the basket, and passes go in to men sealing their defender. More post-ups start out at 11-16 feet, fewer deep ones get doubled, and teammates crowd the ball a little less.",
+	},
+	{
+		n: 1621,
+		date: "2026-12-21",
+		text: "Nightly Recap story: each game now plays about a minute of its best highlights instead of one play, and shows a compact box score under it with each team's top five players (points, rebounds, assists, steals, blocks, FG and 3P).",
+	},
+	{
+		n: 1620,
+		date: "2026-12-21",
+		text: "3D games: a missed shot that gets tipped off someone's fingertips no longer zips sideways through the air to the rebounder. It pops off his hand at the pace a real tap does, so it drops to the man who grabs it instead of bending to him like a pass.",
+	},
+	{
+		n: 1619,
+		date: "2026-12-21",
+		text: "3D games: a player who is going to take it to the rim himself no longer catches it right under the basket seconds early and then runs a big loop out to the arc and back before he shoots. He gets it out on the floor like NBA players do and goes in from there.",
+	},
+	{
+		n: 1618,
+		date: "2026-12-21",
+		text: "The Nightly Recap story has its own spot now, under the recap video (tap Story). It has a new look too: each game's final on its team-color card like the Daily Schedule's, the headline, the play of the game, and each side's best player on a bar in his team's colors. Top performers get the same bars.",
+	},
+	{
 		n: 1617,
 		date: "2026-12-21",
 		text: "3D screens: the defender on the ball now decides whether to go over or under a screen as it comes, from who has the ball and where he stands. Against good shooters he fights over the top; against poor shooters he ducks under, like NBA defenders - and when the screener comes at him from above he no longer tries to go over and ends up under it anyway.",

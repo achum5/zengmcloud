@@ -38,7 +38,7 @@ describe("scheduleForSim", () => {
 	});
 
 	test("a single game out of several leaves the day open", () => {
-		const plan = scheduleForSim([game(1), game(2), game(3)], 2);
+		const plan = scheduleForSim([game(1), game(2), game(3)], [2]);
 		assert.deepStrictEqual(
 			plan.games.map((g) => g.gid),
 			[2],
@@ -52,7 +52,7 @@ describe("scheduleForSim", () => {
 	});
 
 	test("the last game on the slate does end the day", () => {
-		const plan = scheduleForSim([game(7)], 7);
+		const plan = scheduleForSim([game(7)], [7]);
 		assert.deepStrictEqual(
 			plan.games.map((g) => g.gid),
 			[7],
@@ -66,7 +66,7 @@ describe("scheduleForSim", () => {
 		// again - a double tap, a remount, a device that reloaded mid-playback -
 		// must get "nothing to do", NOT an empty schedule that reads as "generate
 		// the next playoff day and sim all of it".
-		const plan = scheduleForSim([game(11), game(12)], 5);
+		const plan = scheduleForSim([game(11), game(12)], [5]);
 		assert.deepStrictEqual(plan.games, []);
 		assert.strictEqual(
 			plan.requestedGameMissing,
@@ -76,7 +76,7 @@ describe("scheduleForSim", () => {
 	});
 
 	test("asking for a game when the slate is empty is also missing", () => {
-		const plan = scheduleForSim([], 5);
+		const plan = scheduleForSim([], [5]);
 		assert.deepStrictEqual(plan.games, []);
 		assert.strictEqual(
 			plan.requestedGameMissing,

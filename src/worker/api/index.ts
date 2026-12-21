@@ -286,6 +286,7 @@ import {
 } from "../core/trade/lookingForPlayer.ts";
 import { getPlayer } from "../views/player.ts";
 import { nationalBroadcastOf } from "../views/nationalBroadcast.ts";
+import { setTips } from "../core/season/setTips.ts";
 import { nightlyRecap } from "../util/nightlyRecap.ts";
 import {
 	collegeBroadcastOf,
@@ -469,6 +470,7 @@ import {
 	playCollegeHistorySeason as playCollegeHistoryNow,
 } from "../core/collegeLevel/history.ts";
 import { getAutoPlayPreview } from "../core/sync/autoPlayDays.ts";
+import { getClockDay } from "../core/game/clockDay.ts";
 import {
 	collegeStarsNeedFix,
 	fixCollegeStars as fixCollegeStarsNow,
@@ -752,6 +754,8 @@ const allStarGameNow = async () => {
 
 	await idb.cache.schedule.clear();
 	await idb.cache.schedule.addAll(schedule);
+	// The game's tip.
+	await setTips();
 
 	await initUILocalGames();
 	await updatePlayMenu();
@@ -6450,6 +6454,16 @@ const updateOptions = async (
 // `days`: on the NBA calendar, the setting in days (see
 // playThroughCalendar), and the classic one as near as it goes, for a league
 // off the calendar again and for the projections that count in classic days.
+// Auto Play's "Sim my games at tip" (Team.simAtTip).
+const updateSimAtTip = async (value: boolean) => {
+	const t = await idb.cache.teams.get(g.get("userTid"));
+	if (t && (t.simAtTip ?? false) !== value) {
+		t.simAtTip = value;
+		await idb.cache.teams.put(t);
+		await toUI("realtimeUpdate", [["team"]]);
+	}
+};
+
 const updatePlayThroughInjuries = async ({
 	tid,
 	value,
@@ -8330,8 +8344,10 @@ const setScheduleFromEditor = async ({
 			.filter(
 				(game) => game.type !== "placeholder" && game.type !== "completed",
 			)
-			.map((game) => omit(game, ["gid", "type"])),
+			// (Tips set again, by the nights as edited.)
+			.map((game) => omit(game, ["gid", "type", "tip"])),
 	);
+	await setTips();
 
 	// This is needed in case the upcoming game was edited/deleted
 	await initUILocalGames();
@@ -9155,6 +9171,7 @@ const api = {
 		exportPlayerGamesCsv,
 		generateFace: generateFace2,
 		getAutoPlayPreview,
+		getClockDay,
 		generateJerseyFace,
 		getAutoPos,
 		getAutoSimSafety: getSimSafety,
@@ -9362,6 +9379,7 @@ const api = {
 		updateMultiTeamMode,
 		updateOptions,
 		updatePlayThroughInjuries,
+		updateSimAtTip,
 		revertPlayerFace,
 		updatePlayerFace,
 		updatePlayerFaces,

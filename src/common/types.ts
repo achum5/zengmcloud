@@ -643,6 +643,12 @@ export type Game = {
 	day?: number; // Only optional for legacy
 	// The night it was played ("YYYY-MM-DD"), on a calendar schedule.
 	date?: string;
+	// When it tipped (ScheduleGame.tip).
+	tip?: number;
+	// Simmed by auto play's real clock as it tipped: the real time (ms) of its
+	// tip on the room's clock, and how long a minute of that clock took - the
+	// same on every device, whatever the schedule does later.
+	onClock?: { tipAt: number; msPerMinute: number };
 	finals?: boolean;
 	forceWin?: number; // If defined, it's the number of iterations that were used to force the win/tie
 	gid: number;
@@ -1748,6 +1754,18 @@ export type GameAttributesLeague = {
 		day: number;
 		date?: string;
 	};
+	// A day whose games are all played but whose end (game/play.ts
+	// countDownDay) was held for a step of its own (game/dayClose.ts): the
+	// next sim, or game.closeDay, runs it before anything else. `quiet` =
+	// the user's players hurt in the day's games for a game or less (no
+	// "recovered" note for them).
+	dayCloseDue?: {
+		season: number;
+		phase: number;
+		day: number;
+		date?: string;
+		quiet: number[];
+	};
 	// On an NBA calendar, how many classic days the season would have taken,
 	// so its end-of-day rules tick as often as classic days' would. See
 	// game/calendarTicks.ts.
@@ -2278,6 +2296,9 @@ export type SyncedAutoPlay = {
 	stopAfter?: { season: number; day: number };
 	stopAfterSims?: number;
 	stopAt?: number;
+	// On the real clock: the clock of the day on now, or of the next one, before
+	// it starts (nextRunAt is when it ends). See common/leagueClock.ts.
+	clock?: LeagueClock;
 };
 
 // A live-sim broadcast this device is part of, mirrored into UI local state so
@@ -4000,6 +4021,10 @@ export type ScheduleGameWithoutKey = {
 	// The night it's played ("YYYY-MM-DD"), on a calendar schedule. Absent on
 	// classic numbered days.
 	date?: string;
+	// When it tips, in minutes after midnight ET of its night (1170, 7:30 PM
+	// ET - common/tipTimes.ts). Absent on a row from before tip times, till
+	// the next day's end gives it one (season/setTips.ts).
+	tip?: number;
 };
 
 export type ScheduleGame = ScheduleGameWithoutKey & {
@@ -4142,6 +4167,11 @@ export type Team = {
 
 	// Optional because no upgrade - undefined is true, like the default
 	restInGarbageTime?: boolean;
+
+	// Under auto play's real clock, this user's team's games are simmed at their
+	// tips like the rest of the league's. Otherwise they're the user's to sim
+	// until the day ends.
+	simAtTip?: boolean;
 
 	// [regular season, playoffs]
 	playThroughInjuries: [number, number];
@@ -5213,6 +5243,7 @@ import type {
 import type { REAL_DRAFT_RATINGS, TIEBREAKERS } from "./constants.ts";
 import { realBannersSchema, type BannerSet } from "./realBanners.ts";
 import type { ScheduleRule } from "./scheduleTime.ts";
+import type { LeagueClock } from "./leagueClock.ts";
 import type { CoarseRowFacts } from "./coarsenRating.ts";
 import type { TitleBarDropdown } from "../ui/components/Dropdown.tsx";
 import type { LookingForState } from "../ui/views/TradingBlock/useLookingForState.ts";

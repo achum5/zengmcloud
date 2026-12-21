@@ -1,4 +1,5 @@
 import { CAM_WRIST_R, camPoint, cameraDown } from "../cameraHold.ts";
+import { nearInSight } from "../bowlChunks.ts";
 import { COURT_W } from "../geometry.ts";
 import { REAL_CLOTH, REAL_FOAM, REAL_LEATHER, REAL_LIT } from "../meshGl.ts";
 import type { PlayerState } from "../evaluate.ts";
@@ -587,6 +588,10 @@ export const gearReady = (gl: WebGL2RenderingContext): GearGl | undefined => {
 	return c.g && !c.g.lost ? c.g : undefined;
 };
 
+// (How far a piece may be from where its man stands, or it does, and how
+// high: held out, on his way up.)
+const REACH = 5;
+const TALL = 11;
 // DRAWN: the floor round what stands on it first (see-through, over the
 // floor), then all of it solid, written so the men drawn after go behind
 // what is in front of them. `ones` each piece where it is; `toward` the way
@@ -610,12 +615,17 @@ export const gearDraw = (
 	const groups = new Map<GearPiece, GearOne[]>();
 	for (const one of ones) {
 		const p = g.byName.get(one.piece);
-		if (!p) {
+		// (None at the end of the floor out of the camera's sight.)
+		const { at } = one;
+		if (!p || !nearInSight(m, at[0]!, at[1]!, at[2]!, REACH, 1, TALL)) {
 			continue;
 		}
 		const list = groups.get(p) ?? [];
 		list.push(one);
 		groups.set(p, list);
+	}
+	if (groups.size === 0) {
+		return;
 	}
 	const n = Math.min(g.room, ones.length);
 	const { data } = g;

@@ -1,6 +1,7 @@
 import { PHASE } from "../../common/constants.ts";
 import type { Conditions, PlayoffSeries } from "../../common/types.ts";
 import { season, game, phase, freeAgents } from "../core/index.ts";
+import { closeClockDay } from "../core/game/clockDay.ts";
 import { idb } from "../db/index.ts";
 import {
 	g,
@@ -248,6 +249,12 @@ const playStop = async () => {
 const playMenu = {
 	stop: async () => {
 		await playStop();
+	},
+	// The end of auto play's day on the real clock (game/clockDay.ts).
+	closeDay: async (key: string, conditions: Conditions) => {
+		if (!sim.isActive()) {
+			await closeClockDay(key, conditions);
+		}
 	},
 	day: async (param: unknown, conditions: Conditions) => {
 		await playAmount("day", conditions);

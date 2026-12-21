@@ -1,3 +1,4 @@
+import { photoOf } from "../../../common/playerPhoto.ts";
 import clsx from "clsx";
 import { Fragment, useState } from "react";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
@@ -298,7 +299,7 @@ const Draft = ({
 			!fantasyDraft &&
 			!expansionDraft &&
 			p.draft.round >= 1 &&
-			!p.imgURL
+			!photoOf(p.imgURL)
 				? {
 						value: (
 							<>

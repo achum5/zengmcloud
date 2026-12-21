@@ -1,3 +1,4 @@
+import { getLiveGate } from "../util/liveGameGate.ts";
 import { PHASE } from "../../common/constants.ts";
 import getWinner from "../../common/getWinner.ts";
 import type {
@@ -20,6 +21,8 @@ export const formatScheduleForEditor = (
 	scheduleRaw: ScheduleGameWithoutKey[],
 	teams: TeamFiltered<["tid"], ["abbrev"], any, number>[],
 	completedGames: Game[],
+	// Games still being played live: no winner yet (liveGameGate.ts).
+	hidden: ReadonlySet<number> = new Set(),
 ) => {
 	const teamsByTid = groupByUnique(teams, "tid");
 
@@ -39,8 +42,13 @@ export const formatScheduleForEditor = (
 					homeAbbrev: teamsByTid[homeTid]?.seasonAttrs.abbrev ?? "???",
 					homeTid,
 					forceWin: undefined,
-					winnerTid:
-						winner === 0 ? homeTid : winner === 1 ? awayTid : undefined,
+					winnerTid: hidden.has(game.gid)
+						? undefined
+						: winner === 0
+							? homeTid
+							: winner === 1
+								? awayTid
+								: undefined,
 				};
 			}),
 		// (Rows left for dates with no games - season/offDays.ts - aren't
@@ -120,7 +128,12 @@ export default defineView({
 
 			const maxDayAlreadyPlayed = maxBy(games, "day")?.day ?? 0;
 
-			const schedule = formatScheduleForEditor(scheduleRaw, teams, games);
+			const schedule = formatScheduleForEditor(
+				scheduleRaw,
+				teams,
+				games,
+				(await getLiveGate()).hidden,
+			);
 
 			if (schedule.length === 0) {
 				schedule.push({

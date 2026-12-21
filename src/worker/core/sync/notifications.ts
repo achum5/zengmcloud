@@ -8,7 +8,7 @@ import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
 import getOrder from "../draft/getOrder.ts";
-import type { Game } from "../../../common/types.ts";
+import type { Game, GameAttributesLeague } from "../../../common/types.ts";
 import type { Changeset } from "./changeset.ts";
 import { contractSummaryOfRecord } from "./normalizeRecords.ts";
 import {
@@ -780,6 +780,62 @@ const buildSchoolGameNotifications = async (
 	return notifications;
 };
 
+// Under auto play's real clock a day's games go out as they tip, telling
+// nobody, and the day's end is a changeset of its own (game/dayClose.ts): the
+// day's news is told then, so its games are put with it.
+const withClockGames = async (
+	changeset: Changeset,
+	season: number,
+): Promise<Changeset> => {
+	let day: number | undefined;
+	const gids = new Set<unknown>();
+	for (const change of changeset.changes) {
+		if (change.type !== "put") {
+			continue;
+		}
+		if (change.store === "games") {
+			gids.add(change.id);
+		} else if (
+			change.store === "gameAttributes" &&
+			change.id === "lastDailyCountdownDay"
+		) {
+			day = (
+				change.value as {
+					value?: GameAttributesLeague["lastDailyCountdownDay"];
+				}
+			).value?.day;
+		}
+	}
+	if (day === undefined) {
+		return changeset;
+	}
+	const changes: Changeset["changes"] = [];
+	for (const game of await idb.cache.games.getAll()) {
+		if (
+			game.onClock &&
+			game.season === season &&
+			game.day === day &&
+			!gids.has(game.gid)
+		) {
+			changes.push({ store: "games", id: game.gid, type: "put", value: game });
+			if (isAllStarGame(game.teams[0].tid, game.teams[1].tid)) {
+				const allStars = await idb.cache.allStars.get(season);
+				if (allStars) {
+					changes.push({
+						store: "allStars",
+						id: season,
+						type: "put",
+						value: allStars,
+					});
+				}
+			}
+		}
+	}
+	return changes.length === 0
+		? changeset
+		: { ...changeset, changes: [...changeset.changes, ...changes] };
+};
+
 const buildSimNotifications = async (
 	label: string,
 	changeset: Changeset,
@@ -789,6 +845,7 @@ const buildSimNotifications = async (
 	const phase = g.get("phase");
 	const season = g.get("season");
 	const userTids = g.get("userTids");
+	changeset = await withClockGames(changeset, season);
 
 	// A day sims the college level's nights with the pros' (one clock). The
 	// pros' pushes are about the pros' games: a school in one read "???" (its

@@ -119,6 +119,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// a trade going up as preview(11) then proposeTrade(12). (And as a
 	// captured call it was turned away while reconnecting or catching up.)
 	"getAutoPlayPreview",
+	"getClockDay",
 	// The popover's fetch was the one read of its kind NOT listed further down,
 	// so during any catch-up the guard answered undefined, the caller
 	// dereferenced it, and the popover opened blank and never recovered.

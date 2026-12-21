@@ -210,20 +210,24 @@ const PhaseStatusBlock = () => {
 						title={proOnlyTitle}
 					>
 						{liveGameInProgress ? (
-							<>
-								Live game
-								<br />
-								in progress
-							</>
+							"Live game"
 						) : (
-							<>
-								<span className="fw-semibold">{seasonName}</span>
-								<br />
-								{statusText === "Idle" ? phaseName : statusText}
-							</>
+							<span className="fw-semibold">{seasonName}</span>
 						)}
-						<AutoPlayCountdown />
-						<SyncUploadIndicator />
+						{/* (On a phone the phase gives way, never the time.) */}
+						<span className="d-flex">
+							<span className="text-truncate">
+								{liveGameInProgress
+									? "in progress"
+									: statusText === "Idle"
+										? phaseName
+										: statusText}
+							</span>
+							<span className="flex-shrink-0" style={{ whiteSpace: "pre" }}>
+								<AutoPlayCountdown />
+								<SyncUploadIndicator />
+							</span>
+						</span>
 					</a>
 				</div>
 			</div>

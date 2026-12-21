@@ -1,5 +1,8 @@
 import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
+import { getLiveGate } from "./liveGameGate.ts";
+import { getLiveShown } from "./liveGameShown.ts";
+import { isCollegeGid } from "../../common/college.ts";
 
 // How hard is the rest of the year?
 //
@@ -46,15 +49,30 @@ export const getStrengthOfSchedule = async (
 		return new Map();
 	}
 
-	const [schedule, teamSeasons] = await Promise.all([
+	const [scheduleLeft, teamSeasons, gate, liveShown] = await Promise.all([
 		college ? idb.cache.collegeSchedule() : idb.cache.schedule.getAll(),
 		idb.merged.teamSeasons.getAll(
 			college ? { collegeSeason: season } : { season },
 		),
+		getLiveGate(),
+		getLiveShown(),
 	]);
 
+	// A game still being played live is still to come here, and not in
+	// anyone's record yet (liveGameShown.ts).
+	const schedule: { homeTid: number; awayTid: number }[] = [...scheduleLeft];
+	for (const game of gate.games.values()) {
+		if (!game.playoffs && isCollegeGid(game.gid) === !!college) {
+			schedule.push({
+				homeTid: game.teams[0].tid,
+				awayTid: game.teams[1].tid,
+			});
+		}
+	}
+
 	const strengthByTid = new Map<number, number>();
-	for (const teamSeason of teamSeasons) {
+	for (const stored of teamSeasons) {
+		const teamSeason = liveShown ? liveShown.teamSeason(stored) : stored;
 		const gp = helpers.getTeamSeasonGp(teamSeason);
 		strengthByTid.set(
 			teamSeason.tid,

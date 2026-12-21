@@ -78,8 +78,17 @@ export const StoryPlayer = ({
 	slides,
 	loading = false,
 	empty,
+	className,
+	dark = false,
+	actions,
 	onClose,
 }: {
+	// Its own buttons, by the cross.
+	actions?: ReactNode;
+	// Its own look over the shell's (the Nightly Recap's team colors).
+	className?: string;
+	// On the dark theme, whatever the page's.
+	dark?: boolean;
 	// The story's name, over every slide.
 	title: ReactNode;
 	slides: StorySlide[];
@@ -139,7 +148,8 @@ export const StoryPlayer = ({
 		<div className="sr-backdrop" onClick={onClose}>
 			{/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- As above */}
 			<div
-				className="sr-story"
+				className={className ? `sr-story ${className}` : "sr-story"}
+				data-bs-theme={dark ? "dark" : undefined}
 				onClick={(event) => {
 					event.stopPropagation();
 					// (A link or a button is not a turn of the page, nor in a part
@@ -172,6 +182,7 @@ export const StoryPlayer = ({
 				</div>
 				<div className="sr-head">
 					<div className="sr-head-title">{title}</div>
+					{actions}
 					<button
 						type="button"
 						className="btn-close"

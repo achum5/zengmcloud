@@ -2,7 +2,12 @@ import { assert, describe, test } from "vitest";
 import { COURT_H, COURT_W } from "../../courtSpots.ts";
 import { courtsideSeats, TABLE_Y } from "../arena.ts";
 import { arenaSpecFor } from "../arenaSpec.ts";
-import { parseProps, PROP_MATERIALS, type Props } from "./props.ts";
+import {
+	parseProps,
+	piecesInSight,
+	PROP_MATERIALS,
+	type Props,
+} from "./props.ts";
 
 // A set as props.py exports it.
 const load = async (name = "props"): Promise<Props> => {
@@ -240,4 +245,61 @@ describe("what is on the table and round the benches built in Blender", () => {
 			assert.isAbove(towels[side]!, 100);
 		}
 	});
+});
+
+// A camera `far` over the floor's middle looking down on it, `H` px tall: a
+// matrix, column by column, as the card has it (its clip z left at 0).
+const downFrom = (x: number, y: number, far: number) =>
+	// prettier-ignore
+	Float32Array.from([
+		2, 0, 0, 0,
+		0, 2, 0, 0,
+		0, 0, 0, -1,
+		-2 * x, -2 * y, 0, far,
+	]);
+
+describe("each set cut into pieces", () => {
+	for (const name of ["props", "sideline", "courtside", "extras"]) {
+		test(`${name}: every face in one piece, fewer each level, in its box`, async () => {
+			const p = await load(name);
+			const { n, off, boxes, at } = p.pieces!;
+			assert.isAbove(n, 1);
+			assert.strictEqual(off[0], 0);
+			assert.strictEqual(at.at(-1), p.solid);
+			let last = Infinity;
+			let out = 0;
+			for (const l of off.keys()) {
+				const faces = (at[(l + 1) * n]! - at[l * n]!) / 3;
+				assert.isBelow(faces, last);
+				last = faces;
+				for (const [i, box] of boxes.entries()) {
+					for (let k = at[l * n + i]!; k < at[l * n + i + 1]!; k++) {
+						for (let c = 0; c < 3; c++) {
+							const v = p.pos[p.index[k]! * 4 + c]! * p.unit;
+							out += v < box[c]! || v > box[c + 3]! ? 1 : 0;
+						}
+					}
+				}
+			}
+			assert.strictEqual(out, 0);
+		});
+		test(`${name}: from up close as built, from far off fewer, looking away none`, async () => {
+			const p = await load(name);
+			const { n, at } = p.pieces!;
+			const drawn = (m: Float32Array, H = 700) => {
+				const out: number[] = [];
+				const runs = piecesInSight(p.pieces!, m, H, out);
+				let sum = 0;
+				for (let k = 0; k < runs; k++) {
+					sum += out[k * 2 + 1]!;
+				}
+				return sum;
+			};
+			// (All of it in sight: small, and big.)
+			const over = downFrom(COURT_W / 2, COURT_H / 2, 1000);
+			assert.strictEqual(drawn(over), at[3 * n]! - at[2 * n]!);
+			assert.strictEqual(drawn(over, 1e5), at[n]!);
+			assert.strictEqual(drawn(downFrom(5000, 0, 100)), 0);
+		});
+	}
 });

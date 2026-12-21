@@ -15,6 +15,14 @@ import {
 	hasPassedStop,
 	type AutoPlayPreviewData,
 } from "../../common/autoPlayPreview.ts";
+import {
+	clockBlockAt,
+	planClock,
+	type ClockDay,
+	type ClockStep,
+	type ClockTurn,
+	type LeagueClock,
+} from "../../common/leagueClock.ts";
 import { pushSyncDebugEntry, registerCaptureExtra } from "./syncDebugStore.ts";
 import {
 	deferralRetryDelay,
@@ -44,6 +52,12 @@ export type {
 // simming its own amount. The scheduler always arms toward the earliest next
 // fire across all rules, re-checking at least once a minute so it self-corrects
 // after the tab sleeps or the clock jumps (DST, etc.).
+//
+// On the REAL CLOCK (every rule's mode "clock") each fire's stretch of time is
+// one league day's, 5 PM to midnight ET (common/leagueClock.ts): the day's
+// games are simmed as the clock gets to their tips, and the fire is the day's
+// end. The league's day and the clock decide what is due (planClock), every
+// time it's looked at, so a tab that slept catches up on what it missed.
 
 // Every way auto play can be told to stop on its own. All are optional and all
 // are checked - whichever comes first wins.
@@ -98,6 +112,8 @@ export type AutoPlayLogEntry = {
 export type AutoPlayState = {
 	running: boolean;
 	nextRunAt: number | undefined;
+	// On the real clock: the clock of the day on now, or of the next one.
+	clock: LeagueClock | undefined;
 	// What the armed fire will do when it lands.
 	nextAmount: AutoPlayAmount | undefined;
 	nextNumDays: number;
@@ -121,9 +137,17 @@ const PUBLISH_TRIES = 5;
 export const simpleRule = ({ label, ...rule }: ScheduleRule): ScheduleRule => ({
 	...rule,
 	enabled: true,
-	mode: "every",
+	mode: rule.mode === "clock" ? "clock" : "every",
 	amount: "day",
 });
+
+// The real clock is the whole schedule's or none of it. Basketball's only:
+// tip times are the NBA's (common/tipTimes.ts).
+export const isRealClock = (rules: readonly ScheduleRule[]) =>
+	__SPORT === "basketball" && rules.some((rule) => rule.mode === "clock");
+
+const withRealClock = (rules: ScheduleRule[], on: boolean): ScheduleRule[] =>
+	rules.map((rule) => ({ ...rule, mode: on ? "clock" : "every" }));
 
 const DEFAULT_SETTINGS = (): AutoPlaySettings => ({
 	enabled: false,
@@ -179,12 +203,28 @@ const RECHECK_MS = 60_000;
 // one of those seconds is the room's sim running late.
 const DEFER_RETRY_MS = 15_000;
 
+const LIVE_GAME_ON_ITS_WAY =
+	"Waiting for a league-mate's live game to reach this device — will sim as soon as it does.";
+
+// How long after a try at what the real clock has due that didn't go (a sim in
+// progress, a league mate's game on its way, a roster over the limit) it's
+// tried again: each entry the wait after that many tries.
+const CLOCK_RETRY_MS = [5000, 15_000, 30_000, 60_000, 120_000];
+
+// What the real clock has due (planClock), for tick.
+type ClockRun = {
+	key: string;
+	step: Exclude<ClockStep, { type: "wait" }>;
+	clock: LeagueClock | undefined;
+};
+
 class AutoPlayScheduler {
 	settings: AutoPlaySettings = DEFAULT_SETTINGS();
 
 	state: AutoPlayState = {
 		running: false,
 		nextRunAt: undefined,
+		clock: undefined,
 		nextAmount: undefined,
 		nextNumDays: 1,
 		lastRunAt: undefined,
@@ -218,6 +258,20 @@ class AutoPlayScheduler {
 	private deferred:
 		| DeferredFire<{ amount: AutoPlayAmount; numDays: number }>
 		| undefined;
+
+	// The real clock's day and its stretch of time (planClock), kept through a
+	// reload: a day this device was away for the end of still gets it.
+	private turn: ClockTurn | undefined;
+	// Whether the armed timer is the real clock's, not a countdown's.
+	private armedClock = false;
+	// Goes up with every look at the clock, so an answer from the worker that
+	// comes after another look (or a stop) is dropped.
+	private clockLook = 0;
+	private clockTry: { what: string; tries: number; nextAt: number } = {
+		what: "",
+		tries: 0,
+		nextAt: 0,
+	};
 
 	// Single-driver election across tabs. Two tabs of the same browser share one
 	// sim-authority identity (the Firebase anon uid persists across tabs), so
@@ -259,6 +313,11 @@ class AutoPlayScheduler {
 			`nextRunAt=${
 				st.nextRunAt === undefined ? "—" : new Date(st.nextRunAt).toISOString()
 			}`,
+			`clock=${
+				st.clock === undefined
+					? "—"
+					: `${new Date(st.clock.opensAt).toISOString()}/${new Date(st.clock.closesAt).toISOString()} from ${st.clock.fromEt}`
+			}`,
 			`lastRunAt=${
 				st.lastRunAt === undefined ? "—" : new Date(st.lastRunAt).toISOString()
 			}`,
@@ -276,6 +335,35 @@ class AutoPlayScheduler {
 	// reason the log exists.
 	private logKey(lid: number) {
 		return `autoPlayLog-${lid}`;
+	}
+
+	private turnKey(lid: number) {
+		return `autoPlayClock-${lid}`;
+	}
+
+	private setTurn(turn: ClockTurn | undefined) {
+		if (
+			this.lid === undefined ||
+			JSON.stringify(turn) === JSON.stringify(this.turn)
+		) {
+			return;
+		}
+		this.turn = turn;
+		if (turn) {
+			safeLocalStorage.setItem(this.turnKey(this.lid), JSON.stringify(turn));
+		} else {
+			safeLocalStorage.removeItem(this.turnKey(this.lid));
+		}
+	}
+
+	private loadTurn(lid: number): ClockTurn | undefined {
+		try {
+			const raw = safeLocalStorage.getItem(this.turnKey(lid));
+			const parsed = raw ? JSON.parse(raw) : undefined;
+			return typeof parsed?.key === "string" ? parsed : undefined;
+		} catch {
+			return undefined;
+		}
 	}
 
 	private persistLog() {
@@ -310,8 +398,9 @@ class AutoPlayScheduler {
 		if (loaded && Array.isArray(loaded.rules)) {
 			rules = loaded.rules
 				.map((r: any): ScheduleRule => ({ ...newRule(), ...r }))
-				.filter((r: ScheduleRule) => r.enabled && r.mode === "every")
+				.filter((r: ScheduleRule) => r.enabled && r.mode !== "at")
 				.map(simpleRule);
+			rules = withRealClock(rules!, isRealClock(rules!));
 		} else if (loaded && typeof loaded.intervalMinutes === "number") {
 			rules = [{ ...newRule(), everyMinutes: loaded.intervalMinutes }];
 		}
@@ -343,10 +432,24 @@ class AutoPlayScheduler {
 
 		this.settings = this.migrate(loaded);
 		this.state.log = this.loadLog(lid);
+		this.turn = this.loadTurn(lid);
 		this.emit();
 
 		if (this.settings.enabled) {
 			// Keep the persisted intent, but only actually run once eligible.
+			this.armTimer();
+		}
+	}
+
+	// Connected and in charge of simming now, after not being: on with it,
+	// rather than at the next look (up to RECHECK_MS away).
+	nowEligible() {
+		if (
+			this.lid !== undefined &&
+			this.settings.enabled &&
+			!this.state.running &&
+			this.eligible()
+		) {
 			this.armTimer();
 		}
 	}
@@ -395,6 +498,7 @@ class AutoPlayScheduler {
 			? {
 					enabled: true,
 					nextRunAt: this.state.nextRunAt,
+					...(this.state.clock ? { clock: this.state.clock } : {}),
 					rules: enabledRules.map((r) => summarizeRule(r)),
 					// The rules themselves, not just their descriptions, so the
 					// devices that AREN'T simming can project the whole upcoming
@@ -484,6 +588,33 @@ class AutoPlayScheduler {
 		this.updateSettings({ rules });
 	}
 
+	setRealClock(on: boolean) {
+		if (on === isRealClock(this.settings.rules)) {
+			return;
+		}
+		this.setRules(withRealClock(this.settings.rules, on));
+		if (!on) {
+			this.setTurn(undefined);
+			void this.endHeldDay();
+		}
+	}
+
+	// Off the real clock with a day's games all played: its end isn't coming
+	// from the clock any more.
+	private async endHeldDay() {
+		if (!this.eligible()) {
+			return;
+		}
+		try {
+			const day = await this.fetchClockDay();
+			if (day?.due) {
+				await toWorker("playMenu", "closeDay", day.key);
+			}
+		} catch (error) {
+			console.error("Could not end the held day", error);
+		}
+	}
+
 	start() {
 		if (!this.eligible()) {
 			// Can't enable unless connected + this device is the simmer (the button
@@ -508,11 +639,17 @@ class AutoPlayScheduler {
 		// Turning ITSELF off is the one outcome a user never sees coming, and
 		// the sims simply stop overnight with no trace anywhere.
 		pushSyncDebugEntry({ event: "autoPlay:stopped", reason });
+		if (isRealClock(this.settings.rules)) {
+			this.setTurn(undefined);
+			void this.endHeldDay();
+		}
 	}
 
 	private haltTimer() {
 		this.state.running = false;
 		this.state.nextRunAt = undefined;
+		this.state.clock = undefined;
+		this.clockLook += 1;
 		// Turned off, or switching leagues: a fire held against the old schedule
 		// must not survive into the new one.
 		this.deferred = undefined;
@@ -602,14 +739,18 @@ class AutoPlayScheduler {
 		}
 	}
 
+	// Past the deadline the rule's after-deadline interval takes over. Read
+	// off the UI's phase, which the once-a-minute re-arm keeps up with.
+	private afterDeadline() {
+		return local.getState().phase === PHASE.AFTER_TRADE_DEADLINE;
+	}
+
 	// Compute the earliest next fire across all rules, and remember its amount.
 	private computeNext():
 		| { at: number; amount: AutoPlayAmount; numDays: number }
 		| undefined {
 		const now = new Date();
-		// Past the deadline the rule's after-deadline interval takes over. Read
-		// off the UI's phase, which the once-a-minute re-arm keeps up with.
-		const afterDeadline = local.getState().phase === PHASE.AFTER_TRADE_DEADLINE;
+		const afterDeadline = this.afterDeadline();
 		let best:
 			| { at: number; amount: AutoPlayAmount; numDays: number }
 			| undefined;
@@ -657,6 +798,8 @@ class AutoPlayScheduler {
 		if (this.timeoutID !== undefined) {
 			clearTimeout(this.timeoutID);
 		}
+		this.armedClock = false;
+		this.clockLook += 1;
 		// Keep leadership in sync with whether this tab currently wants to drive.
 		this.updateDriverLock();
 		if (!this.settings.enabled) {
@@ -673,6 +816,7 @@ class AutoPlayScheduler {
 		if (!this.eligible()) {
 			this.state.running = false;
 			this.state.nextRunAt = undefined;
+			this.state.clock = undefined;
 			this.state.pausedReason = "Waiting for cloud connection + sim control.";
 			this.releaseWakeLock();
 			this.emit();
@@ -717,6 +861,15 @@ class AutoPlayScheduler {
 			}
 		}
 
+		if (isRealClock(this.settings.rules)) {
+			void this.armClock();
+			return;
+		}
+		this.armCountdown();
+	}
+
+	private armCountdown() {
+		this.state.clock = undefined;
 		const next = this.computeNext();
 		if (!next) {
 			this.state.nextRunAt = undefined;
@@ -735,11 +888,119 @@ class AutoPlayScheduler {
 		this.emit();
 	}
 
+	// THE REAL CLOCK. Looks at the league's day and the time, runs what is due
+	// (the games that have tipped, the day's end) and looks again, or sleeps
+	// till the next tip.
+	private async armClock() {
+		const look = this.clockLook;
+		const wait = (until: number) => {
+			this.armedClock = true;
+			this.timeoutID = setTimeout(
+				() => this.onTimer(),
+				Math.min(Math.max(0, until - Date.now()), RECHECK_MS),
+			);
+			this.emit();
+		};
+		// (Till the league's day is known: when the schedule ends it.)
+		this.state.nextRunAt ??= this.computeNext()?.at;
+
+		let day: ClockDay | undefined;
+		let failed = false;
+		try {
+			day = await this.fetchClockDay();
+		} catch (error) {
+			console.error("Reading the league's day failed", error);
+			failed = true;
+		}
+		if (look !== this.clockLook) {
+			return;
+		}
+		if (!this.eligible()) {
+			// (Which pauses it.)
+			this.armTimer();
+			return;
+		}
+		if (failed) {
+			wait(Date.now() + DEFER_RETRY_MS);
+			return;
+		}
+		if (!day) {
+			// Free agency, the end of the season: days without games to tip.
+			this.armCountdown();
+			return;
+		}
+
+		const now = Date.now();
+		const { turn, step, clock } = planClock({
+			now,
+			day,
+			turn: this.turn,
+			blockAt: (at) =>
+				clockBlockAt(this.settings.rules, at, this.afterDeadline()),
+		});
+		this.setTurn(turn);
+		this.nextFire = { amount: "day", numDays: 1 };
+		this.state.nextAmount = "day";
+		this.state.nextNumDays = 1;
+		this.state.clock = clock;
+		this.state.nextRunAt = clock?.closesAt;
+
+		if (step.type === "wait") {
+			if (clock === undefined) {
+				this.state.pausedReason = "No active schedule rules.";
+				this.breadcrumb("autoPlay:paused", { why: "no-active-rules" });
+			}
+			wait(
+				Math.min(
+					step.until ?? Infinity,
+					// (The room can ready up any moment.)
+					day.atStop ? now + DEFER_RETRY_MS : Infinity,
+				),
+			);
+			return;
+		}
+
+		// Something is due. The same thing still due after a try at it waits a
+		// little longer each time.
+		const what = JSON.stringify([day.key, step, day.tips.length, day.due]);
+		if (what !== this.clockTry.what) {
+			this.clockTry = { what, tries: 0, nextAt: 0 };
+		}
+		if (now < this.clockTry.nextAt) {
+			wait(this.clockTry.nextAt);
+			return;
+		}
+		this.clockTry = {
+			what,
+			tries: this.clockTry.tries + 1,
+			nextAt:
+				now +
+				CLOCK_RETRY_MS[
+					Math.min(this.clockTry.tries, CLOCK_RETRY_MS.length - 1)
+				]!,
+		};
+		this.emit();
+		await this.tick(this.nextFire, {
+			auto: true,
+			onClock: { key: day.key, step, clock },
+		});
+		if (look === this.clockLook && this.settings.enabled) {
+			this.armTimer();
+		}
+	}
+
+	private async fetchClockDay(): Promise<ClockDay | undefined> {
+		return (await toWorker("main", "getClockDay", undefined)) as
+			| ClockDay
+			| undefined;
+	}
+
 	private async onTimer() {
 		if (!this.settings.enabled) {
 			return;
 		}
 		if (
+			!this.armedClock &&
 			this.state.nextRunAt !== undefined &&
 			Date.now() >= this.state.nextRunAt - 250
 		) {
@@ -758,7 +1019,7 @@ class AutoPlayScheduler {
 
 	private async tick(
 		fire: { amount: AutoPlayAmount; numDays: number },
-		{ auto = false }: { auto?: boolean } = {},
+		{ auto = false, onClock }: { auto?: boolean; onClock?: ClockRun } = {},
 	) {
 		if (this.ticking) {
 			this.breadcrumb("autoPlay:skipped", { why: "already-running" });
@@ -796,6 +1057,7 @@ class AutoPlayScheduler {
 		// This used to skip for the whole playback, so a watch party sitting over
 		// a scheduled fire silently cost the room its sim for the night. See
 		// liveSimBlocksDaySim.
+		let leaveOut: number | undefined;
 		if (state.mpLiveBroadcast?.active) {
 			// On an error we do NOT hold: the day claim is the real fence, and a
 			// refused claim merely costs this tick and says so, whereas holding on
@@ -810,10 +1072,16 @@ class AutoPlayScheduler {
 			} catch (error) {
 				console.error(error);
 			}
-			if (blocked) {
+			if (blocked && onClock?.step.type === "tips") {
+				// (The rest of the tips are a slice of their own.)
+				leaveOut = state.mpLiveBroadcast.gid;
+			} else if (blocked && onClock) {
+				this.state.pausedReason = LIVE_GAME_ON_ITS_WAY;
+				this.breadcrumb("autoPlay:held", { why: "live-sim-in-flight" });
+				return;
+			} else if (blocked) {
 				this.hold(fire, "live-sim-in-flight", {
-					reason:
-						"Waiting for a league-mate's live game to reach this device — will sim as soon as it does.",
+					reason: LIVE_GAME_ON_ITS_WAY,
 				});
 				return;
 			}
@@ -926,9 +1194,19 @@ class AutoPlayScheduler {
 			amount: fire.amount,
 			numDays: fire.numDays,
 			auto,
+			...(onClock ? { day: onClock.key, step: onClock.step } : {}),
 		});
 		try {
-			if (fire.amount === "days") {
+			if (onClock?.step.type === "tips" && onClock.clock) {
+				await toWorker("actions", "simTips", {
+					key: onClock.key,
+					through: onClock.step.through,
+					clock: onClock.clock,
+					leaveOut,
+				});
+			} else if (onClock) {
+				await toWorker("playMenu", "closeDay", onClock.key);
+			} else if (fire.amount === "days") {
 				await toWorker(
 					"playMenu",
 					"days",
@@ -938,8 +1216,12 @@ class AutoPlayScheduler {
 				await toWorker("playMenu", fire.amount, undefined);
 			}
 			this.state.lastRunAt = Date.now();
-			this.state.runCount += 1;
 			this.state.pausedReason = undefined;
+			if (onClock?.step.type === "tips") {
+				// (The day isn't over: nothing to log or to stop at yet.)
+				return;
+			}
+			this.state.runCount += 1;
 		} catch (error) {
 			console.error("Auto play sim failed", error);
 			pushSyncDebugEntry({
@@ -1144,6 +1426,15 @@ class AutoPlayScheduler {
 }
 
 export const autoPlayScheduler = new AutoPlayScheduler();
+
+local.subscribe((state, before) => {
+	if (
+		state.mpSyncActive !== before.mpSyncActive ||
+		state.mpSyncIsHost !== before.mpSyncIsHost
+	) {
+		autoPlayScheduler.nowEligible();
+	}
+});
 
 // Contribute the scheduler's state to every sync log capture, so a report of
 // "auto play didn't sim" arrives with the answer attached.

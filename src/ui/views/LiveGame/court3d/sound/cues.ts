@@ -3,6 +3,7 @@ import { BALL_R, dribbleContacts, floorSpotOf } from "../evaluate.ts";
 import { floorTouches } from "../floorRoll.ts";
 import { COURT_H, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
+import { hash01 } from "./mix.ts";
 
 // WHAT IS HEARD ON THE FLOOR, AND WHEN: every sound the picture makes, read
 // off the timeline the game was staged into (see director.ts) - nothing new
@@ -239,6 +240,16 @@ const LONG_CALLS = new Set<Fx["call"]>([
 	"offensive",
 ]);
 
+// AS LONG AS HE BLOWS IT (s): an official's blast for a foul, hard and
+// held, some of the time a touch longer; his short one for the rest, a
+// quick tweet. No two alike.
+const BLAST_LONG: [number, number] = [0.55, 1.05];
+const BLAST_SHORT: [number, number] = [0.22, 0.42];
+const blastOf = (t: number, long: boolean): number => {
+	const [a, b] = long ? BLAST_LONG : BLAST_SHORT;
+	return a + (b - a) * hash01(t, 11);
+};
+
 // The last period's horn is the final one: none again this soon after it.
 const FINAL_HORN_MS = 5000;
 
@@ -330,6 +341,7 @@ const fxCues = (tl: CourtTimeline, out: Cue[]) => {
 					y: f.at?.y,
 					z: WHISTLE_Z,
 					long: LONG_CALLS.has(f.call),
+					lasts: blastOf(f.t, LONG_CALLS.has(f.call)),
 				});
 				break;
 			}
@@ -337,18 +349,18 @@ const fxCues = (tl: CourtTimeline, out: Cue[]) => {
 				break;
 		}
 	}
-	// The final horn, if the end of the last period's didn't just go.
-	const over = beats.findLast((b) => b.type === "gameOver");
-	if (
-		over &&
-		!out.some(
-			(c) =>
-				c.kind === "horn" &&
-				c.t <= over.actionStart &&
-				over.actionStart - c.t < FINAL_HORN_MS,
-		)
-	) {
-		out.push({ t: over.actionStart, kind: "horn", hard: 1 });
+	// THE HORN AS THE CLOCK HITS ZERO: every period's end is its line of the
+	// play-by-play (the score bug's END Q1 and FINAL go by the same - see
+	// scoreBug.ts), whatever the officials do about it - and the final horn,
+	// if the end of the last period's didn't just go.
+	const horned = (t: number) =>
+		out.some(
+			(c) => c.kind === "horn" && !c.short && Math.abs(c.t - t) < FINAL_HORN_MS,
+		);
+	for (const b of beats) {
+		if (HORN_BEATS.has(b.type) && !horned(b.actionStart)) {
+			out.push({ t: b.actionStart, kind: "horn", hard: 1 });
+		}
 	}
 	scorersHorn(tl, out);
 };

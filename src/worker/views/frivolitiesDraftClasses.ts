@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import type { Player } from "../../common/types.ts";
@@ -55,6 +56,8 @@ export default defineView({
 			const mostRecentDraftYear =
 				g.get("phase") >= PHASE.DRAFT ? g.get("season") : g.get("season") - 1;
 
+			// (A game still being played live isn't in anyone's numbers yet.)
+			const liveShown = await getLiveShown();
 			for await (const { value: raw } of idb.league
 				.transaction("players")
 				.store.index("draft.year, retiredYear")
@@ -69,7 +72,7 @@ export default defineView({
 				if (!onProSide(raw)) {
 					continue;
 				}
-				const p = atLevel(raw, "pro");
+				const p = atLevel(liveShown ? liveShown.player(raw) : raw, "pro");
 				const value = playerValue(p);
 
 				if (draftClass === undefined || p.draft.year !== draftClass.season) {

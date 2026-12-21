@@ -222,6 +222,7 @@ const Schedule = ({
 									<Fragment key={game.gid}>
 										<GameDate
 											date={game.date}
+											tip={game.tip}
 											tourney={(game as { tourney?: string }).tourney}
 										/>
 										<ScoreBox
@@ -269,6 +270,7 @@ const Schedule = ({
 							<Fragment key={game.gid}>
 								<GameDate
 									date={game.date}
+									tip={game.tip}
 									tourney={(game as { tourney?: string }).tourney}
 								/>
 								<ScoreBox

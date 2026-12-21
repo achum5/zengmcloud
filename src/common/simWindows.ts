@@ -4,13 +4,15 @@ import {
 	type AutoPlayPreviewData,
 	type PreviewDay,
 } from "./autoPlayPreview.ts";
+import { nextDayFrom, type LeagueClock } from "./leagueClock.ts";
 import { prevFireForRule, type ScheduleRule } from "./scheduleTime.ts";
 
 // WHEN EACH LEAGUE DAY IS ON, IN REAL TIME, under the room's auto play
 // schedule: from the sim before it to the sim that plays it. "1:15 – 1:30 PM"
 // is a day that comes up when the 1:15 sim plays the one before it, and is
 // played by the 1:30 sim. A sim that plays a week gives all seven days the
-// same window. Pure, so it can be tested without a worker.
+// same window. On the real clock (leagueClock.ts) it's the day's own stretch of
+// time. Pure, so it can be tested without a worker.
 
 export type SimWindow = {
 	// The sim before it, or undefined if the schedule has none in the last week.
@@ -61,11 +63,14 @@ export const dayWindows = ({
 	preview,
 	rules,
 	stops = {},
+	clock,
 }: {
 	now: Date;
 	preview: AutoPlayPreviewData;
 	rules: ScheduleRule[];
 	stops?: SimWindowStops;
+	// The room's, on the real clock.
+	clock?: LeagueClock;
 }): { day: PreviewDay; window: SimWindow }[] => {
 	const out: { day: PreviewDay; window: SimWindow }[] = [];
 
@@ -87,7 +92,7 @@ export const dayWindows = ({
 	const afterDeadline = preview.phase === PHASE.AFTER_TRADE_DEADLINE;
 	let fires = projectSchedule({
 		rules,
-		from: now,
+		from: new Date(nextDayFrom(clock, now.getTime())),
 		max: Math.min(MAX_FIRES, days.length),
 		upcomingDays: days,
 		amountDays: preview.amountDays,
@@ -115,7 +120,10 @@ export const dayWindows = ({
 			break;
 		}
 		for (const day of days.slice(cursor, cursor + fire.numLeagueDays)) {
-			out.push({ day, window: { start, end: fire.at } });
+			out.push({
+				day,
+				window: { start: fire.opensAt ?? start, end: fire.at },
+			});
 		}
 		cursor += fire.numLeagueDays;
 		start = fire.at;

@@ -856,6 +856,12 @@ def caster(path):
     at += nv * 16
     mats = np.frombuffer(data, dtype=np.uint8, count=nv * 4, offset=at).reshape(nv, 4)
     at += nv * 4
+    # (Cut into pieces - see propsPieces.mjs: each at its finest alone, those
+    # first.)
+    tail = at + (((nsolid + nclear) * ib + 3) & ~3)
+    if data[tail : tail + 4] == b"PCES":
+        npieces, levels = struct.unpack_from("<II", data, tail + 4)
+        nsolid = sum(struct.unpack_from(f"<{npieces}I", data, tail + 16 + levels * 4 + npieces * 24))
     idx = np.frombuffer(data, dtype="<u4" if ib == 4 else "<u2", count=nsolid, offset=at).reshape(-1, 3)
     cm = bpy.data.meshes.new(os.path.basename(path))
     cm.from_pydata([(p[0], -p[1], p[2]) for p in pos], [], [tuple(int(i) for i in tri) for tri in idx])

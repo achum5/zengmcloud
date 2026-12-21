@@ -1,3 +1,8 @@
+import {
+	augmentPlayIns,
+	augmentSeries,
+	getAugmentTeam,
+} from "../util/augmentSeries.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { confByCid } from "../../common/confs.ts";
 import { collegeSeat as getCollegeSeat } from "../core/college/coach.ts";
@@ -607,7 +612,7 @@ const updatePlayoffs = async (
 		// (A school's brackets: the schools' rows read once for them all.)
 		const augmentTeam =
 			school && rowsStored.some((row) => row !== undefined)
-				? await helpers.getAugmentTeam(g.get("season"), true)
+				? await getAugmentTeam(g.get("season"), true)
 				: undefined;
 		let foundSeries;
 		let seriesTitle = "";
@@ -625,7 +630,7 @@ const updatePlayoffs = async (
 					: playoffSeriesStored;
 
 			if (playoffSeries !== undefined && playoffSeries.series.length > 0) {
-				const series = await helpers.augmentSeries(
+				const series = await augmentSeries(
 					playoffSeries.series,
 					g.get("season"),
 					augmentTeam,
@@ -687,7 +692,7 @@ const updatePlayoffs = async (
 				}
 
 				if (!found && playoffSeries.playIns) {
-					const playIns = await helpers.augmentPlayIns(playoffSeries.playIns);
+					const playIns = await augmentPlayIns(playoffSeries.playIns);
 					for (const playIn of playIns) {
 						for (let i = playIn.length - 1; i >= 0; i--) {
 							const { away, home } = playIn[i]!;
@@ -856,7 +861,7 @@ const updateNewsFeed = async (
 		// (none giving away a game still being played live).
 		// (A school's: the college headlines.)
 		const college = !!school;
-		const liveShown = college ? undefined : await getLiveShown();
+		const liveShown = await getLiveShown();
 		const eventsStored = await idb.merged.events.getAll({
 			season: g.get("season"),
 		});

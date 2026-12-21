@@ -83,7 +83,10 @@ import {
 	setTradeDeadlineGateActive,
 	type SimStopPoint,
 } from "./tradeDeadlineGate.ts";
-import { getRoomAutoPlayNextRunAt } from "./roomAutoPlayClock.ts";
+import {
+	getRoomAutoPlayNextRunAt,
+	TIMER_OVERDUE_GRACE_MS,
+} from "./roomAutoPlayClock.ts";
 import { scheduleGlance } from "./glance.ts";
 import type { DraftReadyEntry, SyncTransport } from "./types.ts";
 import type { MpPhaseReady, Phase } from "../../../common/types.ts";
@@ -166,8 +169,6 @@ export const stopStep = (stop: SimStopPoint): number => {
 //
 // Asked again on every evaluation and every sim, so a timer switched off after
 // the room readied up hands the day straight back to this evaluator.
-const TIMER_OVERDUE_GRACE_MS = 60_000;
-
 export const timerCrossesStop = (
 	stop: SimStopPoint,
 	nextRunAt: number | undefined = getRoomAutoPlayNextRunAt(),

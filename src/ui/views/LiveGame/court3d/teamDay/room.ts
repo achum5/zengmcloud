@@ -9,6 +9,7 @@ import {
 import { bowlMatrix } from "../bowlData.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
+import { type CardPic, sendPicture } from "../gpu/cardSize.ts";
 import { buffer, compileSoon, rgb, type Prog } from "../gpu/gl.ts";
 import type { VenueFloor } from "../scene.ts";
 
@@ -854,17 +855,28 @@ const toneOf = (gl: WebGL2RenderingContext) => {
 	return t;
 };
 
-// A picture put on the card if it is a new one, mipmapped.
+// A picture put on the card if it is a new one, mipmapped: no finer than any
+// frame here draws it, as the court itself is (see gpu/cardSize.ts) - the
+// room is what the picture is of. (`whole`: at its own size, one with pieces
+// put over it by where they are on it - see RoomLook.patch.)
 const upload = (
 	gl: WebGL2RenderingContext,
 	t: WebGLTexture,
 	pic: PicCanvas,
+	whole = false,
 ) => {
 	gl.bindTexture(gl.TEXTURE_2D, t);
-	gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+	const put = (p: CardPic) => {
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p);
+	};
 	try {
-		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
-		gl.generateMipmap(gl.TEXTURE_2D);
+		if (whole) {
+			put(pic);
+			gl.generateMipmap(gl.TEXTURE_2D);
+		} else {
+			sendPicture(gl, t, pic, put, { plain: true, mips: true });
+		}
 		gl.texParameteri(
 			gl.TEXTURE_2D,
 			gl.TEXTURE_MIN_FILTER,
@@ -1054,7 +1066,7 @@ export const paintRoomOn = (
 	if (look.pic && c.picOf !== look.pic) {
 		c.picOf = look.pic;
 		c.patchOf = undefined;
-		upload(gl, c.pic, look.pic);
+		upload(gl, c.pic, look.pic, !!look.patch);
 	}
 	const patch = look.patch;
 	if (patch && look.pic && (c.patchOf !== patch.pic || c.patchV !== patch.v)) {

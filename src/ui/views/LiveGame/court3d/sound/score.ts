@@ -53,6 +53,17 @@ const ANY_MOST = 3.2;
 const FAR_POWER = 0.8;
 const GAIN_LEAST = 0.3;
 const GAIN_MOST = 1.6;
+// FROM FAR DOWN THE FLOOR, DULLER: a sound that far off has its top end
+// soaked up on the way (by the air, by the people between) and is heard
+// more off the building than straight from it - the broadcast's
+// microphones on the far basket, not the near: from so much further off
+// than the spot looked at, its top end lost from TONE_TOP (Hz) down as the
+// distance goes up by TONE_POWER, never under TONE_LEAST. (Nearer than
+// that, none.)
+const TONE_FROM = 1.1;
+const TONE_TOP = 14000;
+const TONE_POWER = 1.6;
+const TONE_LEAST = 2500;
 // Across the picture: as far to the side as the edge of it, this far over.
 const PAN_EDGE = 0.75;
 // In close on the play (a narrower shot than this, feet across) the floor
@@ -113,8 +124,8 @@ const slotOf = (c: Cue): Slot =>
 			: c.kind;
 
 // Where a sound is heard from, as the camera has it.
-type Place = { gain: number; pan: number; echo: number };
-const nowhere: Place = { gain: 1, pan: 0, echo: ECHO_PA };
+type Place = { gain: number; pan: number; echo: number; tone?: number };
+const nowhere: Place = { gain: 1, pan: 0, echo: ECHO_PA, tone: 0 };
 // A sound at (x, y, z) feet: off to the side of the picture it is on, as
 // faint as it is far off against the spot the camera looks at (and the
 // whole floor louder in close on the play), more of the echo the further.
@@ -129,6 +140,7 @@ export const placeOf = (
 		out.gain = 1;
 		out.pan = 0;
 		out.echo = x === undefined ? ECHO_PA : ECHO_NEAR;
+		out.tone = 0;
 		return out;
 	}
 	const { pos, fwd, right } = cam;
@@ -157,6 +169,10 @@ export const placeOf = (
 		ECHO_FAR,
 		ECHO_NEAR + (ECHO_FAR - ECHO_NEAR) * Math.max(0, far - 0.7),
 	);
+	out.tone =
+		far > TONE_FROM
+			? Math.max(TONE_LEAST, TONE_TOP * Math.pow(far / TONE_FROM, -TONE_POWER))
+			: 0;
 	return out;
 };
 
@@ -175,7 +191,7 @@ export class SoundScorer {
 	// (Kept, not made each frame: the score said, the sounds in it, where
 	// each is heard from.)
 	private readonly score: SoundScore;
-	private readonly place: Place = { gain: 1, pan: 0, echo: ECHO_NEAR };
+	private readonly place: Place = { gain: 1, pan: 0, echo: ECHO_NEAR, tone: 0 };
 	private readonly squeaks: Cue[] = [];
 	private cam: Camera | undefined;
 	private cueT = 0;
@@ -209,6 +225,7 @@ export class SoundScorer {
 		fine: boolean,
 		rate = 1,
 		lasts = 0,
+		hard = -1,
 	) {
 		// (On the sound clock, this long after the frame's moment - see
 		// whenOf in engine.ts.)
@@ -230,6 +247,8 @@ export class SoundScorer {
 			h.pace = pace;
 			h.rate = rate;
 			h.lasts = lasts / pace;
+			h.hard = hard;
+			h.tone = place.tone ?? 0;
 		} else {
 			this.into[this.n] = {
 				slot,
@@ -244,6 +263,8 @@ export class SoundScorer {
 				pace,
 				rate,
 				lasts: lasts / pace,
+				hard,
+				tone: place.tone ?? 0,
 			};
 		}
 		this.n++;
@@ -268,6 +289,7 @@ export class SoundScorer {
 			!!c.fine,
 			c.pid === undefined ? 1 : soleOf(c.pid),
 			c.lasts ?? 0,
+			c.hard,
 		);
 	}
 
@@ -310,6 +332,7 @@ export class SoundScorer {
 			place.gain = 1;
 			place.pan = r.home ? 0 : hash01(r.t, 4) < 0.5 ? -ROAD_PAN : ROAD_PAN;
 			place.echo = ECHO_CROWD;
+			place.tone = 0;
 			this.put(
 				r.kind,
 				r.t,

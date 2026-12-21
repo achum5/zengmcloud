@@ -10,6 +10,7 @@ import type {
 	BracketologyEdition,
 	CollegeBracketology,
 } from "../../../common/collegeTypes.ts";
+import type { LiveShown } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { league } from "../index.ts";
@@ -177,12 +178,18 @@ export type TeamSheet = {
 };
 
 // Every school's team sheet with the season's games through `through`.
-export const teamSheets = async (season: number, through: number) => {
+// (Pages only, liveShown: without a game still being played live.)
+export const teamSheets = async (
+	season: number,
+	through: number,
+	liveShown?: LiveShown,
+) => {
 	const games = (
 		await idb.merged.games.getAll(
 			{ collegeSeason: season },
 			{
 				map: (game) => ({
+					gid: game.gid,
 					day: game.day ?? 0,
 					neutralSite: game.neutralSite,
 					teams: [
@@ -192,7 +199,7 @@ export const teamSheets = async (season: number, through: number) => {
 				}),
 			},
 		)
-	).filter((game) => game.day <= through);
+	).filter((game) => game.day <= through && !liveShown?.hides(game.gid));
 	const ratings = powerRatings(games);
 	const ranks = new Map(
 		[...ratings.entries()]
@@ -251,6 +258,7 @@ const editionLabel = (season: number, day: number, final: boolean) =>
 export const bracketologyPage = async (
 	season: number,
 	editionIn: number | "latest",
+	liveShown?: LiveShown,
 ) => {
 	const bracketology = g.get("collegeBracketology");
 	if (
@@ -284,17 +292,17 @@ export const bracketologyPage = async (
 			? days.find((day) => day > edition.day)
 			: undefined;
 
-	const schools = await getSchoolTeams(season);
+	const schools = await getSchoolTeams(season, liveShown);
 	const schoolOf = (sid: number) => schools.get(schoolTid(sid));
 	const confs = g.get("collegeConfs") ?? [];
 	const confOf = (sid: number) =>
 		confs.find((c) => c.cid === schoolOf(sid)?.seasonAttrs.cid);
-	const { sheetOf } = await teamSheets(season, edition.through);
+	const { sheetOf } = await teamSheets(season, edition.through, liveShown);
 	// Efficiency ratings rank through the same night (collegeLevel/
 	// efficiency.ts), with the power rating on the team sheet as the real
 	// ones list the predictive ratings beside the committee's.
 	const effRanks = new Map(
-		[...(await collegeEfficiency(season, edition.through)).ratings]
+		[...(await collegeEfficiency(season, edition.through, liveShown)).ratings]
 			.sort(([, a], [, b]) => b.o - b.d - (a.o - a.d))
 			.map(([tid], i) => [sidOfTid(tid), i + 1]),
 	);

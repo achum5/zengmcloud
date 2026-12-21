@@ -41,13 +41,12 @@ export default defineView({
 			// numbers yet.)
 			const liveShown = await getLiveShown();
 			// (The college level's races are its awards' (collegeLevel/awards.ts)
-			// over the schools; no college game is shown live on the pros' bar.)
+			// over the schools.)
 			const awardCandidates = (
 				await getAwardCandidates(inputs.season, undefined, {
 					breakdown: true,
-					...(college
-						? { college: { settings: collegeAwardSettings() } }
-						: { liveShown }),
+					liveShown,
+					...(college ? { college: { settings: collegeAwardSettings() } } : {}),
 				})
 			).awardCandidates.flat();
 
@@ -57,7 +56,7 @@ export default defineView({
 			if (!college && inputs.season === g.get("season")) {
 				try {
 					const odds = new Map<string, Map<number, number>>();
-					for (const race of await getAwardRaceOdds(inputs.season)) {
+					for (const race of await getAwardRaceOdds(inputs.season, liveShown)) {
 						odds.set(
 							raceKey(race),
 							new Map(race.players.map((p) => [p.pid, p.odds])),

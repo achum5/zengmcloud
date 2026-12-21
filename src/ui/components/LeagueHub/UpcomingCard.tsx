@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { formatTip } from "../../../common/tipTimes.ts";
 import { schoolConfRecord } from "../../../common/collegeTypes.ts";
 import type { CSSProperties } from "react";
 import type { NationalTag as NationalTagType } from "../../../common/types.ts";
@@ -58,6 +59,8 @@ export type UpcomingCardGame = {
 	// A college game's: the favorite's chance to win, in percent.
 	winProb?: number;
 	national?: NationalTagType;
+	// When it tips (ScheduleGame.tip).
+	tip?: number;
 	// A college tournament game's tournament, region and round, and its
 	// tournament's page (collegeLevel/tourneyGames.ts).
 	tourney?: string;
@@ -271,12 +274,21 @@ export const UpcomingCard = ({
 					})
 				: undefined;
 	const hasTotal = game.total !== undefined;
-	// Over the line, its network; with no line at all, when it is.
-	const heading = game.national ? (
-		<NationalTag tag={game.national} />
-	) : line || hasTotal ? null : (
-		when
-	);
+	// Over the line, its tip and its network; with neither and no line at
+	// all, when it is.
+	const tip =
+		game.tip !== undefined ? (
+			<span className="lh-gc-tip">{formatTip(game.tip)} ET</span>
+		) : null;
+	const heading =
+		tip || game.national ? (
+			<>
+				{tip}
+				{game.national ? <NationalTag tag={game.national} /> : null}
+			</>
+		) : line || hasTotal ? null : (
+			when
+		);
 
 	const hub = useHubContext();
 	const awayColors = hub?.teams[away.tid]?.colors ?? colors?.[away.tid];

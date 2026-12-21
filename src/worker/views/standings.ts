@@ -135,8 +135,8 @@ export default defineView({
 			// The college level: schools in their conferences, ordered by
 			// orderTeams as college standings go (conference record first),
 			// the place in the conference (its tournament seed) where the
-			// playoff seed goes, the Top 25 rank beside the name. Live games
-			// aren't held back for schools.
+			// playoff seed goes, the Top 25 rank beside the name. (Their live
+			// games are held back in the rows read: liveShown.)
 			const college = inputs.type === "college";
 			const schoolRows = college
 				? await idb.merged.teamSeasons.getAll({
@@ -279,6 +279,8 @@ export default defineView({
 				};
 			};
 
+			const liveShown =
+				inputs.season === g.get("season") ? await getLiveShown() : undefined;
 			const top25Ranks: Map<number, number> = college
 				? schoolRanks(inputs.season, schoolRows)
 				: new Map();
@@ -316,6 +318,7 @@ export default defineView({
 					// show in the preseason.
 					addDummySeason: college && inputs.season === g.get("season"),
 					college,
+					liveShown: college ? liveShown : undefined,
 				})
 			).map((t) => ({
 				...t,
@@ -357,10 +360,7 @@ export default defineView({
 				college,
 				season: inputs.season,
 				// (Head-to-head tiebreakers too.)
-				liveShown:
-					inputs.season === g.get("season") && !college
-						? await getLiveShown()
-						: undefined,
+				liveShown,
 			};
 
 			const confGroups = await Promise.all(

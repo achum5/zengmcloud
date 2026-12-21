@@ -1,0 +1,593 @@
+import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
+import { PHASE } from "../../common/constants.ts";
+import {
+	clockFrom,
+	clockReaches,
+	type ClockDay,
+	type LeagueClock,
+} from "../../common/leagueClock.ts";
+import type { SyncedAutoPlay } from "../../common/types.ts";
+import {
+	autoPlayCountdownText,
+	autoPlayCountdownVisible,
+} from "./autoPlayCountdownVisible.ts";
+import type { autoPlayScheduler as Scheduler } from "./autoPlayScheduler.ts";
+
+// A CLOUD LEAGUE ON THE REAL CLOCK, with several devices in it: each its own
+// copy of the real scheduler (its own storage, connection and tabs), around one
+// league the device in charge of simming moves on, and the one snapshot of the
+// schedule it shares with the room. What every header says is worked out as
+// AutoPlayCountdown does: the simmer from its own scheduler, everybody else
+// from the snapshot.
+
+const MIN = 60_000;
+const NOON = new Date(2026, 11, 21, 12).getTime();
+const LID = 1;
+
+type FakeGame = { gid: number; tip: number; user?: string };
+
+class Room {
+	days: {
+		key: string;
+		all: FakeGame[];
+		left: FakeGame[];
+		stop: boolean;
+	}[];
+	snapshot: SyncedAutoPlay | undefined;
+	phase: number = PHASE.REGULAR_SEASON;
+	// The users who have "Sim my games at tip" on.
+	atTip = new Set<string>();
+	simmed: { gid: number; at: number; by: string }[] = [];
+	ended: { key: string; at: number; by: string }[] = [];
+	// A game on its way from another device (its live game not landed yet).
+	onItsWay: number | undefined;
+	broken = false;
+
+	constructor(days: FakeGame[][]) {
+		this.days = days.map((games, i) => ({
+			key: `2027:${i + 1}`,
+			all: games,
+			left: [...games],
+			stop: false,
+		}));
+	}
+
+	clockDay(): ClockDay | undefined {
+		const day = this.days[0];
+		if (!day || this.phase !== PHASE.REGULAR_SEASON) {
+			return undefined;
+		}
+		return {
+			key: day.key,
+			begun: day.left.length < day.all.length,
+			due: day.left.length === 0,
+			atStop: day.stop,
+			fromEt: clockFrom(day.all.map(({ tip }) => tip)),
+			tips: this.toTip().map(({ tip }) => tip),
+		};
+	}
+
+	toTip() {
+		return this.days[0]!.left.filter(
+			({ user }) => user === undefined || this.atTip.has(user),
+		);
+	}
+
+	play(gids: number[], by: string) {
+		const day = this.days[0]!;
+		for (const gid of gids) {
+			assert.isTrue(
+				day.left.some((game) => game.gid === gid),
+				`game ${gid} simmed twice`,
+			);
+			this.simmed.push({ gid, at: Date.now(), by });
+		}
+		day.left = day.left.filter(({ gid }) => !gids.includes(gid));
+	}
+
+	close(by: string) {
+		const day = this.days[0]!;
+		this.play(
+			day.left.map(({ gid }) => gid),
+			by,
+		);
+		this.ended.push({ key: day.key, at: Date.now(), by });
+		this.days.shift();
+		if (this.days.length === 0) {
+			this.phase = PHASE.PLAYOFFS;
+		}
+	}
+
+	at(gid: number) {
+		return this.simmed.find((game) => game.gid === gid)?.at;
+	}
+}
+
+const latency = (ms: number) =>
+	new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+type Device = {
+	name: string;
+	scheduler: typeof Scheduler;
+	state: Record<string, any>;
+	header: () => string | undefined;
+	inCharge: (inCharge: boolean) => void;
+	// A page that's been put away: its timers run when it's back.
+	asleep: boolean;
+};
+
+const connect = async (
+	room: Room,
+	name: string,
+	{
+		storage = new Map<string, string>(),
+		inCharge = false,
+	}: { storage?: Map<string, string>; inCharge?: boolean } = {},
+): Promise<Device> => {
+	const state: Record<string, any> = {
+		mpSyncActive: true,
+		mpSyncIsHost: inCharge,
+		phase: PHASE.REGULAR_SEASON,
+	};
+	const device = { name, state, asleep: false } as Device;
+
+	const worker = async (type: string, call: string, param: any) => {
+		await latency(20);
+		if (type === "main" && call === "getClockDay") {
+			return room.clockDay();
+		}
+		if (type === "main" && call === "getAutoPlayPreview") {
+			return {
+				phase: room.phase,
+				season: 2027,
+				upcomingDays: room.days.map((day, i) => ({
+					day: i + 1,
+					numGames: day.left.length,
+					simStop: day.stop,
+				})),
+				amountDays: { day: 1, week: 7, month: 30 },
+			};
+		}
+		if (type === "main" && call === "liveSimBlocksDaySim") {
+			return room.onItsWay === param;
+		}
+		if (type === "main" && call === "getAutoSimSafety") {
+			return { safe: true };
+		}
+		if (type === "main" && call === "publishAutoPlayState") {
+			await latency(100);
+			if (!state.mpSyncIsHost) {
+				// (The room takes the schedule from the device in charge alone.)
+				return false;
+			}
+			// (Over the wire: nothing but what it says.)
+			room.snapshot = structuredClone(param);
+			return true;
+		}
+		if (type === "actions" && call === "simTips") {
+			assert.isTrue(state.mpSyncIsHost, `${name} isn't in charge of simming`);
+			if (room.broken) {
+				return;
+			}
+			assert.strictEqual(param.key, room.days[0]!.key);
+			state.gameSimInProgress = true;
+			await latency(300);
+			room.play(
+				room
+					.toTip()
+					.filter(
+						({ gid, tip }) => tip <= param.through && gid !== param.leaveOut,
+					)
+					.map(({ gid }) => gid),
+				name,
+			);
+			state.gameSimInProgress = false;
+			return;
+		}
+		if (type === "playMenu" && call === "closeDay") {
+			assert.isTrue(state.mpSyncIsHost, `${name} isn't in charge of simming`);
+			if (room.days[0]?.key !== param) {
+				return;
+			}
+			state.gameSimInProgress = true;
+			await latency(1500);
+			room.close(name);
+			state.gameSimInProgress = false;
+			return;
+		}
+		if (type === "playMenu" && call === "day") {
+			room.close(name);
+			return;
+		}
+		throw new Error(`Not in this league: ${type}.${call}`);
+	};
+
+	vi.resetModules();
+	vi.doMock("./toWorker.ts", () => ({ toWorker: worker }));
+	const heard: ((state: any, before: any) => void)[] = [];
+	vi.doMock("./local.ts", () => ({
+		local: {
+			getState: () => state,
+			subscribe: (fn: (typeof heard)[number]) => void heard.push(fn),
+		},
+	}));
+	device.inCharge = (inCharge) => {
+		const before = { ...state };
+		state.mpSyncIsHost = inCharge;
+		for (const fn of heard) {
+			fn(state, before);
+		}
+	};
+	vi.doMock("./syncDebugStore.ts", () => ({
+		pushSyncDebugEntry: () => {},
+		registerCaptureExtra: () => {},
+	}));
+	vi.doMock("./safeLocalStorage.ts", () => ({
+		safeLocalStorage: {
+			getItem: (key: string) => storage.get(key) ?? null,
+			setItem: (key: string, value: string) => void storage.set(key, value),
+			removeItem: (key: string) => void storage.delete(key),
+		},
+	}));
+	const { autoPlayScheduler } = await import("./autoPlayScheduler.ts");
+	device.scheduler = autoPlayScheduler;
+	const onTimer = (autoPlayScheduler as any).onTimer.bind(autoPlayScheduler);
+	(autoPlayScheduler as any).onTimer = async () => {
+		while (device.asleep) {
+			await latency(1000);
+		}
+		await onTimer();
+	};
+	autoPlayScheduler.loadForLeague(LID);
+
+	device.header = () => {
+		const now = Date.now();
+		const own = state.mpSyncIsHost;
+		const enabled = own
+			? autoPlayScheduler.settings.enabled
+			: !!room.snapshot?.enabled;
+		const { nextRunAt, clock } = own
+			? autoPlayScheduler.state
+			: (room.snapshot ?? { nextRunAt: undefined, clock: undefined });
+		if (
+			nextRunAt === undefined ||
+			!autoPlayCountdownVisible({ enabled, nextRunAt, gated: false, now })
+		) {
+			return undefined;
+		}
+		return autoPlayCountdownText({ nextRunAt, clock, now });
+	};
+	return device;
+};
+
+const everyTwenty = (device: Device) => {
+	const [rule] = device.scheduler.settings.rules;
+	device.scheduler.setRules([{ ...rule!, everyMinutes: 20 }]);
+	device.scheduler.setRealClock(true);
+};
+
+const NIGHT = (first: number): FakeGame[] => [
+	{ gid: first, tip: 19 * 60 },
+	{ gid: first + 1, tip: 19 * 60, user: "Dom" },
+	{ gid: first + 2, tip: 19 * 60 + 30 },
+	{ gid: first + 3, tip: 20 * 60 },
+	{ gid: first + 4, tip: 22 * 60 + 30 },
+];
+
+const clockOf = (start: number, fromEt = 17 * 60): LeagueClock => ({
+	opensAt: start,
+	closesAt: start + 20 * MIN,
+	fromEt,
+});
+
+beforeEach(() => {
+	vi.useFakeTimers({ now: NOON + 500 });
+	vi.stubGlobal("navigator", {});
+});
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+	vi.doUnmock("./toWorker.ts");
+	vi.doUnmock("./local.ts");
+	vi.doUnmock("./syncDebugStore.ts");
+	vi.doUnmock("./safeLocalStorage.ts");
+});
+
+// A second at a time, up to a time; look: at every second.
+const until = async (at: number, look?: () => void) => {
+	while (Date.now() < at) {
+		await vi.advanceTimersByTimeAsync(Math.min(1000, at - Date.now()));
+		look?.();
+	}
+};
+
+const tipped = (room: Room, clock: LeagueClock, gid: number, tip: number) => {
+	const at = room.at(gid);
+	assert.isDefined(at, `game ${gid} was never simmed`);
+	const late = at! - clockReaches(clock, tip);
+	assert.isTrue(late >= -250 && late < 3000, `game ${gid} was ${late} ms late`);
+};
+
+describe("the real clock in a cloud league", () => {
+	test("four devices: the same time on every header, each game simmed as it tips", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const others = [
+			await connect(room, "Dom"),
+			await connect(room, "Ben"),
+			await connect(room, "Alex's phone"),
+		];
+		everyTwenty(alex);
+		alex.scheduler.start();
+
+		// (Said a moment after it's set, over the wire.)
+		await until(NOON + 2000);
+		const seen = new Set<string>();
+		let apart = 0;
+		const same = () => {
+			const header = alex.header();
+			assert.isDefined(header);
+			seen.add(header!);
+			for (const device of others) {
+				if (device.header() !== header) {
+					apart += 1;
+				}
+			}
+		};
+		await until(NOON + 19 * MIN, same);
+		assert.strictEqual(apart, 0, "a header said something else");
+		assert.isTrue(seen.has("8:30 PM ET"));
+		assert.isTrue([...seen].every((text) => text.endsWith("PM ET")));
+
+		const clock = clockOf(NOON);
+		tipped(room, clock, 1, 19 * 60);
+		tipped(room, clock, 3, 19 * 60 + 30);
+		tipped(room, clock, 4, 20 * 60);
+		tipped(room, clock, 5, 22 * 60 + 30);
+		assert.isUndefined(room.at(2), "Dom's game waits for Dom");
+		assert.lengthOf(room.ended, 0);
+
+		// Over the day's end: at most a couple of seconds till the next day's
+		// clock has reached everyone.
+		apart = 0;
+		await until(NOON + 20 * MIN + 30_000, same);
+		assert.isAtMost(apart, 3 * others.length);
+		assert.strictEqual(room.ended[0]!.key, "2027:1");
+		assert.isTrue(room.ended[0]!.at - (NOON + 20 * MIN) < 3000);
+		assert.isTrue(room.simmed.every(({ by }) => by === "Alex"));
+		apart = 0;
+		await until(NOON + 39 * MIN, same);
+		assert.strictEqual(apart, 0);
+		tipped(room, clockOf(NOON + 20 * MIN), 14, 20 * 60);
+	});
+
+	test("Sim my games at tip: on, a user's games go with the rest", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		everyTwenty(alex);
+		alex.scheduler.start();
+		room.atTip.add("Dom");
+		await until(NOON + 15 * MIN);
+		tipped(room, clockOf(NOON), 2, 19 * 60);
+		// Off again: his next one waits, and he sims it himself before the end.
+		room.atTip.delete("Dom");
+		await until(NOON + 35 * MIN);
+		assert.isUndefined(room.at(12));
+		room.play([12], "Dom");
+		await until(NOON + 41 * MIN);
+		assert.lengthOf(room.ended, 2);
+		assert.lengthOf(room.simmed, 10);
+	});
+
+	test("the device in charge asleep: it catches up, and nothing is simmed twice", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11), NIGHT(21)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const dom = await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.start();
+		await until(NOON + 4 * MIN);
+		alex.asleep = true;
+		await until(NOON + 9 * MIN);
+		assert.lengthOf(room.simmed, 0);
+		assert.strictEqual(dom.header(), "8:09 PM ET", "the time goes on");
+		alex.asleep = false;
+		await until(NOON + 9 * MIN + 5000);
+		assert.deepStrictEqual(
+			room.simmed.map(({ gid }) => gid),
+			[1, 3, 4],
+		);
+		// Asleep over the day's end.
+		alex.asleep = true;
+		await until(NOON + 24 * MIN);
+		assert.lengthOf(room.ended, 0);
+		alex.asleep = false;
+		await until(NOON + 24 * MIN + 10_000);
+		assert.deepStrictEqual(
+			room.ended.map(({ key }) => key),
+			["2027:1"],
+		);
+		await until(NOON + 41 * MIN);
+		assert.deepStrictEqual(
+			room.ended.map(({ key }) => key),
+			["2027:1", "2027:2"],
+		);
+		tipped(room, clockOf(NOON + 20 * MIN), 15, 22 * 60 + 30);
+	});
+
+	test("another device takes over mid-day: the same clock, the same day", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11), NIGHT(21)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const dom = await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.start();
+		await until(NOON + 7 * MIN);
+		const before = room.simmed.length;
+		assert.isAbove(before, 0);
+
+		// Dom presses Sim here, with the same schedule of his own.
+		alex.inCharge(false);
+		dom.inCharge(true);
+		everyTwenty(dom);
+		dom.scheduler.start();
+		await until(NOON + 7 * MIN + 5000);
+		await until(NOON + 19 * MIN, () => {
+			assert.strictEqual(dom.header(), alex.header());
+			assert.isDefined(dom.header());
+		});
+		tipped(room, clockOf(NOON), 5, 22 * 60 + 30);
+		assert.strictEqual(room.simmed.at(-1)!.by, "Dom");
+		await until(NOON + 41 * MIN);
+		// And Alex again: at once, with nothing to press but Sim here.
+		dom.inCharge(false);
+		alex.inCharge(true);
+		await until(Date.now() + 2000);
+		assert.isTrue(alex.scheduler.state.running);
+		await until(NOON + 60 * MIN - 5000);
+		tipped(room, clockOf(NOON + 40 * MIN), 25, 22 * 60 + 30);
+		assert.lengthOf(room.ended, 2);
+		assert.lengthOf(room.simmed, 14);
+	});
+
+	test("the page reloaded past the day's end still ends that day", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11)]);
+		const storage = new Map<string, string>();
+		const first = await connect(room, "Alex", { inCharge: true, storage });
+		everyTwenty(first);
+		first.scheduler.start();
+		await until(NOON + 12 * MIN);
+		first.asleep = true;
+		first.state.mpSyncIsHost = false;
+		await until(NOON + 26 * MIN);
+		const again = await connect(room, "Alex", { inCharge: true, storage });
+		assert.isTrue(again.scheduler.settings.enabled);
+		await until(NOON + 26 * MIN + 10_000);
+		assert.deepStrictEqual(
+			room.ended.map(({ key }) => key),
+			["2027:1"],
+		);
+		await until(NOON + 41 * MIN);
+		assert.lengthOf(room.ended, 2);
+	});
+
+	test("a league mate's live game on its way: the rest tip without it", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		everyTwenty(alex);
+		room.atTip.add("Dom");
+		alex.scheduler.start();
+		await until(NOON + 5 * MIN);
+		room.onItsWay = 2;
+		alex.state.mpLiveBroadcast = { active: true, gid: 2 };
+		await until(NOON + 6 * MIN);
+		tipped(room, clockOf(NOON), 1, 19 * 60);
+		assert.isUndefined(room.at(2));
+		room.play([2], "Dom");
+		room.onItsWay = undefined;
+		await until(NOON + 21 * MIN);
+		assert.lengthOf(room.ended, 1);
+		assert.lengthOf(room.simmed, 5);
+	});
+
+	test("a sim that doesn't go is tried again, less and less often", async () => {
+		const room = new Room([NIGHT(1)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		everyTwenty(alex);
+		room.broken = true;
+		alex.scheduler.start();
+		await until(NOON + 8 * MIN);
+		assert.lengthOf(room.simmed, 0);
+		room.broken = false;
+		await until(NOON + 10 * MIN);
+		assert.lengthOf(room.simmed, 3);
+	});
+
+	test("a stop: nothing till everyone's ready, then the day on now", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11)]);
+		room.days[0]!.stop = true;
+		const alex = await connect(room, "Alex", { inCharge: true });
+		everyTwenty(alex);
+		alex.scheduler.start();
+		await until(NOON + 28 * MIN);
+		assert.lengthOf(room.simmed, 0);
+		room.days[0]!.stop = false;
+		await until(NOON + 28 * MIN + 30_000);
+		assert.lengthOf(room.simmed, 2);
+		await until(NOON + 40 * MIN + 5000);
+		assert.deepStrictEqual(
+			room.ended.map(({ key }) => key),
+			["2027:1"],
+		);
+	});
+
+	test("switched off with the day's games all played: the day ends", async () => {
+		for (const off of ["stop", "countdown"] as const) {
+			vi.setSystemTime(NOON + 500);
+			const room = new Room([NIGHT(1), NIGHT(11)]);
+			const alex = await connect(room, "Alex", { inCharge: true });
+			const dom = await connect(room, "Dom");
+			everyTwenty(alex);
+			room.atTip.add("Dom");
+			alex.scheduler.start();
+			await until(NOON + 17 * MIN);
+			assert.lengthOf(room.simmed, 5);
+			assert.lengthOf(room.ended, 0);
+			if (off === "stop") {
+				alex.scheduler.stop("Turned off");
+			} else {
+				alex.scheduler.setRealClock(false);
+			}
+			await until(NOON + 17 * MIN + 5000);
+			assert.lengthOf(room.ended, 1);
+			assert.strictEqual(
+				dom.header(),
+				off === "stop" ? undefined : alex.header(),
+			);
+			if (off === "countdown") {
+				assert.match(dom.header()!, /^2:5\d$/);
+			}
+			alex.scheduler.stop();
+		}
+	});
+
+	test("the season's last day: the clock stops with it", async () => {
+		const room = new Room([NIGHT(1)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const dom = await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.start();
+		await until(NOON + 21 * MIN);
+		assert.lengthOf(room.ended, 1);
+		assert.isFalse(alex.scheduler.settings.enabled);
+		assert.isUndefined(alex.header());
+		assert.isUndefined(dom.header());
+	});
+
+	test("two tabs of one device: one of them sims", async () => {
+		// (The browser's Web Locks: the first to ask holds it.)
+		const held = new Map<string, Promise<void>>();
+		vi.stubGlobal("navigator", {
+			locks: {
+				request: async (name: string, _opts: unknown, fn: () => any) => {
+					const before = held.get(name);
+					const mine = (async () => {
+						await before;
+						await fn();
+					})();
+					held.set(name, mine);
+					await mine;
+				},
+			},
+		});
+		const room = new Room([NIGHT(1), NIGHT(11), NIGHT(21)]);
+		const storage = new Map<string, string>();
+		const one = await connect(room, "Alex", { inCharge: true, storage });
+		everyTwenty(one);
+		one.scheduler.start();
+		const two = await connect(room, "Alex", { inCharge: true, storage });
+		await until(NOON + 41 * MIN, () => {
+			assert.strictEqual(two.scheduler.state.isDriver, false);
+		});
+		assert.lengthOf(room.ended, 2);
+		assert.lengthOf(room.simmed, 10);
+	});
+});

@@ -133,6 +133,11 @@ export const rolldownConfig = (
 			format: "es",
 			minify: true,
 			comments: false,
+			// A script with one character past Latin-1 in it (a dash, an emoji)
+			// is held by the browser at two bytes a character, all of it: the
+			// page's own 4.5 MB took 8.6 MB of a phone's memory. Written as
+			// escapes, it's one byte each. checkSyntax.ts holds the build to it.
+			charset: "ascii",
 		},
 		transform: {
 			define: {

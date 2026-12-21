@@ -1,4 +1,6 @@
-// Should the auto-play countdown be on screen at all?
+import { formatClock, type LeagueClock } from "../../common/leagueClock.ts";
+
+// Should the auto-play countdown be on screen at all, and what does it say?
 //
 // Its own module rather than a helper inside the component, because the
 // component imports the scheduler, which imports the worker bridge, which
@@ -27,3 +29,30 @@ export const autoPlayCountdownVisible = ({
 	nextRunAt !== undefined &&
 	!gated &&
 	now < nextRunAt + OVERDUE_GRACE_MS;
+
+const format = (ms: number): string => {
+	const total = Math.max(0, Math.round(ms / 1000));
+	const h = Math.floor(total / 3600);
+	const m = Math.floor((total % 3600) / 60);
+	const s = total % 60;
+	const mm = String(m).padStart(2, "0");
+	const ss = String(s).padStart(2, "0");
+	return h > 0 ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+};
+
+// The time till the next sim - or, on the real clock, the league's own time,
+// and between two of its days the time till the next one starts.
+export const autoPlayCountdownText = ({
+	nextRunAt,
+	clock,
+	now,
+}: {
+	nextRunAt: number;
+	clock: LeagueClock | undefined;
+	now: number;
+}) =>
+	clock === undefined
+		? format(nextRunAt - now)
+		: now < clock.opensAt
+			? format(clock.opensAt - now)
+			: formatClock(clock, now);

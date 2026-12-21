@@ -9,6 +9,7 @@ import type {
 	EventBBGMWithoutKey,
 } from "../../common/types.ts";
 import { inCollegeHistory } from "./collegeHistoryMode.ts";
+import { showOrHoldNotification } from "./liveNotifications.ts";
 
 // Really, pids, tids, and type should not be optional if saveToDb is true
 type LogEventOptions<SaveToDb> = {
@@ -54,23 +55,42 @@ const logEvent = async <SaveToDb extends boolean = true>(
 
 	// (Nothing pops up from College History's seasons.)
 	if (showNotification && event.text && !inCollegeHistory()) {
-		toUIWithoutWaiting(
-			"showNotification",
-			[
+		const text = event.text;
+		const show = () =>
+			toUIWithoutWaiting(
+				"showNotification",
+				[
+					{
+						extraClass,
+						hideInLiveGame,
+						onClose,
+						persistent,
+						text,
+						type: event.type,
+						...(level === "college" || isCollegeEvent(event)
+							? { level: "college" as const }
+							: {}),
+					},
+				],
+				conditions,
+			);
+		// (Not while it gives away a game still being played live -
+		// liveNotifications.ts. Errors and other persistent ones always.)
+		if (persistent) {
+			show();
+		} else {
+			await showOrHoldNotification(
 				{
-					extraClass,
-					hideInLiveGame,
-					onClose,
-					persistent,
-					text: event.text,
+					eid: typeof result === "number" ? result : undefined,
+					text,
 					type: event.type,
-					...(level === "college" || isCollegeEvent(event)
-						? { level: "college" as const }
-						: {}),
+					tids: event.tids,
+					// (None outside a league, where nothing is held.)
+					season: saveToDb ? g.get("season") : undefined,
 				},
-			],
-			conditions,
-		);
+				show,
+			);
+		}
 	}
 
 	return result as SaveToDb extends true ? number : undefined;

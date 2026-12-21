@@ -251,7 +251,7 @@ const getTeamStats = async (
 		playoffs === "playoffs" && statTypePlus !== "powerRankings";
 
 	// (A game still being played live on somebody's screen isn't in these yet.)
-	const liveShown = college ? undefined : await getLiveShown();
+	const liveShown = await getLiveShown();
 	let teams = await team.getFormattedAll({
 		attrs: ["tid", "playThroughInjuries", "playThroughPlan", "abbrev"],
 		seasonAttrs,

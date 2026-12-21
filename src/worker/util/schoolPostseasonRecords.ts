@@ -3,7 +3,7 @@ import { idb } from "../db/index.ts";
 // A school's season row counts its postseason games (common/collegeTypes.ts
 // SchoolSeason), where a pro team's counts its regular season only: these,
 // from the headToHeads store's playoffs, are what to take off for its record
-// going into the postseason (helpers.getAugmentTeam).
+// going into the postseason (augmentSeries.ts).
 // Each school's postseason games won and lost in a season, by tid.
 export const schoolPostseasonRecords = async (season: number) => {
 	const out = new Map<number, { won: number; lost: number }>();

@@ -73,7 +73,10 @@ export type Bus = typeof FLOOR_BUS | typeof CROWD_BUS | typeof MUSIC_BUS;
 // over the pace), never sped up into a higher pitch. `rate`: its pitch
 // against its recording's (a man's own sneakers: see score.ts soleOf; 1 the
 // recording's own); `lasts`: no longer than this on the sound clock (s - a
-// squeak as long as the sole slid), 0 as long as its recording.
+// squeak as long as the sole slid), 0 as long as its recording. `hard`: how
+// hard it was hit (0 to 1: which of its takes - see engine.ts HARD_SLOTS),
+// below 0 any of them; `tone`: where its top end is lost from (Hz - heard
+// from far down the floor: see score.ts placeOf), 0 none of it.
 export type Heard = {
 	slot: Slot;
 	after: number;
@@ -87,6 +90,8 @@ export type Heard = {
 	pace: number;
 	rate: number;
 	lasts: number;
+	hard: number;
+	tone: number;
 };
 
 // ONE FRAME'S SOUND: the crowd's level and the music's, whether the game is

@@ -6,44 +6,55 @@ import { bySport } from "../lib/bySport.ts";
 import type { Sport } from "../lib/getSport.ts";
 import { LOGO_SPINNERS } from "../logo-spinners/render/constants.ts";
 
-const genModulepreloads = async (modulepreloadPaths: string[]) => {
-	const infos = [];
-	for (const modulepreloadPath of modulepreloadPaths) {
-		infos.push({
-			path: modulepreloadPath,
-			size: (await fs.stat(path.join("build", modulepreloadPath))).size,
-		});
-	}
-
-	// Largest ones first, so they start loading earlier
+// Largest ones first, so they start loading earlier
+const largestFirst = async (paths: string[]) => {
+	const infos = await Promise.all(
+		paths.map(async (filePath) => ({
+			path: filePath,
+			size: (await fs.stat(path.join("build", filePath))).size,
+		})),
+	);
 	infos.sort((a, b) => b.size - a.size);
+	return infos.map((info) => info.path);
+};
 
-	return infos
-		.map((info) => {
-			return `<link rel="modulepreload" href="${info.path}">`;
-		})
-		.join("");
+// The page's own files are preloaded as modules, ready to run. The league
+// worker's are not the page's to run: preloaded that way, the page read and
+// kept all 4 MB of them for as long as it was open. They are only fetched, so
+// the browser has them by the time the worker asks - and not at all where the
+// service worker has them saved already.
+const genPreloads = async (uiPaths: string[], workerPaths: string[]) => {
+	const links = (await largestFirst(uiPaths)).map(
+		(filePath) => `<link rel="modulepreload" href="${filePath}">`,
+	);
+	const fetches = `if(!navigator.serviceWorker||!navigator.serviceWorker.controller){${JSON.stringify(
+		await largestFirst(workerPaths),
+	)}.forEach(function(path){fetch(path).then(function(response){return response.blob()}).catch(function(){})})}`;
+	return `${links.join("")}<script>${fetches}</script>`;
 };
 
 export const buildIndexHtml = async ({
 	cssReplaces,
-	modulepreloadPaths,
 	signal,
 	sport,
+	uiPaths,
 	versionNumber,
 	watch,
+	workerPaths,
 }: { sport: Sport; versionNumber: string } & (
 	| {
 			cssReplaces?: undefined;
-			modulepreloadPaths?: undefined;
 			signal: AbortSignal;
+			uiPaths?: undefined;
 			watch: true;
+			workerPaths?: undefined;
 	  }
 	| {
 			cssReplaces: ReplaceInfo[];
-			modulepreloadPaths: string[];
 			signal?: undefined;
+			uiPaths: string[];
 			watch: false;
+			workerPaths: string[];
 	  }
 )) => {
 	let contents = await fs.readFile("public/index.html", "utf8");
@@ -55,10 +66,8 @@ export const buildIndexHtml = async ({
 	const allReplaces = [
 		...(cssReplaces ?? []),
 		{
-			searchValue: "MODULEPRELOADS",
-			replaceValue: modulepreloadPaths
-				? await genModulepreloads(modulepreloadPaths)
-				: "",
+			searchValue: "PRELOADS",
+			replaceValue: watch ? "" : await genPreloads(uiPaths, workerPaths),
 		},
 		...(watch
 			? [

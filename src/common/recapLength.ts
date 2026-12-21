@@ -49,6 +49,13 @@ export const lengthRow = (length: RecapLength): RecapLengthRow =>
 
 export const playsPerGame = (length: RecapLength) => lengthRow(length).plays;
 
+// About how long a play runs on the court (its possession into it), at
+// normal speed.
+export const PLAY_S = 7;
+// As many of a game's plays as run about this long, in seconds.
+export const playsIn = (seconds: number) =>
+	Math.max(1, Math.round(seconds / PLAY_S));
+
 // A play that turned the game: it moved its team's chance of winning this
 // much (see recapReel.ts's weighPlays) - only ever in a tight finish.
 export const TURN_LEV = 0.15;

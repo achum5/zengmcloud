@@ -8,6 +8,7 @@ import type { HoopRing } from "../arena.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import { COURT_H, COURT_W, RIM_INSET } from "../../courtSpots.ts";
 import { RIM_R, RIM_Z } from "../geometry.ts";
+import { boxInSight } from "../bowlChunks.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
@@ -37,6 +38,9 @@ import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
 //     right), how much it goes with that basket's shake and how much down
 //     with its rim (u8 each, of 255)
 //   indices: the opaque triangles, then the see-through, padded to 4
+//   the opaque cut into pieces, each at a few levels of detail: see
+//     tools/court3d-arena/propsPieces.mjs, run on it after (a file without:
+//     drawn whole)
 
 // The materials, by number (as props.py's MATS has them).
 export const PROP_MATERIALS = [
@@ -78,6 +82,46 @@ export type Props = {
 	clear: number;
 	brightest: number;
 	lmSize: number;
+	pieces?: Pieces;
+};
+// THE OPAQUE FACES, A PIECE AT A TIME (see propsPieces.mjs): `n` of them,
+// each with its box (feet, let out by PIECE_ROOM: a basket shakes), at each
+// level so far off the finest (feet: `off`) - where in the indices each
+// piece at each level starts, one after another (`at`, the last's end after
+// it).
+type Pieces = {
+	n: number;
+	off: number[];
+	boxes: Float32Array[];
+	at: Uint32Array;
+};
+const PIECE_ROOM = 1;
+const PIECES = 0x53454350;
+const parsePieces = (dv: DataView, from: number): Pieces | undefined => {
+	if (from + 16 > dv.byteLength || dv.getUint32(from, true) !== PIECES) {
+		return undefined;
+	}
+	const n = dv.getUint32(from + 4, true);
+	const levels = dv.getUint32(from + 8, true);
+	let at = from + 16;
+	const off = Array.from({ length: levels }, (_, l) =>
+		dv.getFloat32(at + l * 4, true),
+	);
+	at += levels * 4;
+	const boxes = Array.from({ length: n }, (_, i) =>
+		Float32Array.from(
+			{ length: 6 },
+			(_, c) =>
+				dv.getFloat32(at + (i * 6 + c) * 4, true) +
+				(c < 3 ? -PIECE_ROOM : PIECE_ROOM),
+		),
+	);
+	at += n * 24;
+	const starts = new Uint32Array(n * levels + 1);
+	for (let i = 0; i < n * levels; i++) {
+		starts[i + 1] = starts[i]! + dv.getUint32(at + i * 4, true);
+	}
+	return { n, off, boxes, at: starts };
 };
 
 export const parseProps = (buf: ArrayBuffer): Props => {
@@ -112,6 +156,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 		indexBytes === 4
 			? new Uint32Array(buf.slice(at, at + n * 4))
 			: new Uint16Array(buf.slice(at, at + n * 2));
+	const pieces = parsePieces(dv, at + ((n * indexBytes + 3) & ~3));
 	return {
 		points,
 		unit,
@@ -124,6 +169,7 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 		clear,
 		brightest,
 		lmSize,
+		...(pieces ? { pieces } : {}),
 	};
 };
 
@@ -131,11 +177,11 @@ export const parseProps = (buf: ArrayBuffer): Props => {
 // its v when props.py's export is run again: the browser keeps the old one
 // otherwise).
 const FILES = {
-	baskets: { name: "props", v: 3 },
-	sideline: { name: "sideline", v: 3 },
-	courtside: { name: "courtside", v: 4 },
+	baskets: { name: "props", v: 4 },
+	sideline: { name: "sideline", v: 4 },
+	courtside: { name: "courtside", v: 5 },
 	// What is on the table and round the benches (see extras.py).
-	extras: { name: "extras", v: 1 },
+	extras: { name: "extras", v: 2 },
 };
 export type PropSet = keyof typeof FILES;
 type Loaded = { props: Props; light: PicSource; lightUrl: string };
@@ -714,6 +760,54 @@ const changed = (was: Float32Array, now: ArrayLike<number>) => {
 };
 const ringsNow = new Float32Array(6);
 
+// WHICH OF ITS PIECES ARE IN THE CAMERA'S SIGHT, AND HOW FINE EACH IS DRAWN:
+// the coarsest level that is still less than OFF_PX of the picture off the
+// finest where the piece is nearest. (Every set drawn whole and at its
+// finest, wherever the camera looked, was 88,000 faces of every frame - a
+// phone's card gives a bottle's cap a few px. What is seen the same.) What
+// is next to each other in the indices, drawn at once: `runs`, each its
+// first index and how many. How many runs; nothing made for it.
+const OFF_PX = 0.75;
+const runs: number[] = [];
+export const piecesInSight = (
+	{ n, off, boxes, at }: Pieces,
+	m: Float32Array,
+	viewH: number,
+	out: number[] = runs,
+): number => {
+	// (A foot across, this many px of the picture where it is a foot away.)
+	const px = (Math.hypot(m[1]!, m[5]!, m[9]!) * viewH) / 2;
+	let k = 0;
+	for (let i = 0; i < n; i++) {
+		const box = boxes[i]!;
+		if (!boxInSight(m, box)) {
+			continue;
+		}
+		const w =
+			m[3]! * (m[3]! > 0 ? box[0]! : box[3]!) +
+			m[7]! * (m[7]! > 0 ? box[1]! : box[4]!) +
+			m[11]! * (m[11]! > 0 ? box[2]! : box[5]!) +
+			m[15]!;
+		let l = off.length - 1;
+		while (l > 0 && off[l]! * px >= OFF_PX * w) {
+			l -= 1;
+		}
+		const first = at[l * n + i]!;
+		const many = at[l * n + i + 1]! - first;
+		if (many === 0) {
+			continue;
+		}
+		if (k > 0 && out[k * 2 - 2]! + out[k * 2 - 1]! === first) {
+			out[k * 2 - 1]! += many;
+		} else {
+			out[k * 2] = first;
+			out[k * 2 + 1] = many;
+			k += 1;
+		}
+	}
+	return k;
+};
+
 // DRAWN: what is solid of them (each point as near as it is, written so the
 // men drawn after go behind what is in front of them), or the glass (seen
 // through, over what is behind it) - of each set in turn, one after the
@@ -829,12 +923,21 @@ export const propsDrawn = (
 		bind(3, gl.TEXTURE_2D, screen);
 		gl.bindVertexArray(p.vao);
 		const wide = props.index instanceof Uint32Array;
-		gl.drawElements(
-			gl.TRIANGLES,
-			n,
-			wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
-			glass ? props.solid * (wide ? 4 : 2) : 0,
-		);
+		const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+		const bytes = wide ? 4 : 2;
+		if (glass || !props.pieces) {
+			gl.drawElements(gl.TRIANGLES, n, type, glass ? props.solid * bytes : 0);
+			continue;
+		}
+		const many = piecesInSight(props.pieces, m, gl.drawingBufferHeight);
+		for (let k = 0; k < many; k++) {
+			gl.drawElements(
+				gl.TRIANGLES,
+				runs[k * 2 + 1]!,
+				type,
+				runs[k * 2]! * bytes,
+			);
+		}
 	}
 	gl.bindVertexArray(null);
 	if (active !== 0) {

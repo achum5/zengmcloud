@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { confsByName } from "../../common/confs.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -357,6 +358,7 @@ export default defineView({
 
 			const teamsAll = orderBy(
 				await team.getFormattedAll({
+					liveShown: await getLiveShown(),
 					attrs: [
 						"tid",
 						"abbrev",

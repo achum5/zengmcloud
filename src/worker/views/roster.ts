@@ -637,9 +637,9 @@ export default defineView({
 				// ended, not worked out again from its games.)
 				const eff =
 					current || schoolSeason?.eff
-						? (await rankedEfficiency(inputs.season)).teams.find(
-								(row) => row.ss.tid === inputs.tid,
-							)
+						? (
+								await rankedEfficiency(inputs.season, await getLiveShown())
+							).teams.find((row) => row.ss.tid === inputs.tid)
 						: undefined;
 				collegeInfo = {
 					prestige: Math.round(schoolRow.prestige),

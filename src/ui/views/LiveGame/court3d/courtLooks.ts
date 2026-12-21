@@ -94,6 +94,7 @@ import { onShoeArt, shoeArtOf } from "./shoeArt.ts";
 import { HEM_TODAY, shortsFlareFor } from "./shortsEra.ts";
 import { STAFF_ON } from "./staffWear.ts";
 import { STREET_ON, STREET_THIGH } from "./streetWear.ts";
+import { arenaNone, noArenaIn } from "./arenaNone.ts";
 import type { Authored } from "./authored.ts";
 import {
 	gymVenueOf,
@@ -237,6 +238,31 @@ const boardsWhenSeen = (
 // The home building that night (see LooksOf).
 type Night = Pick<LooksOf, "arena" | "att" | "playoffs">;
 
+// What is painted once a game of the building: all of it but what is painted
+// again as the logos, the bowl come in.
+type BuildingPaint = Omit<
+	Painted,
+	"rafters" | "banners" | "jumbotron" | "bowl"
+>;
+
+// None of it, in a room of its own (see noArenaIn).
+const buildingNone = (): BuildingPaint => {
+	const { crowd, boards, tableTop, tableFront, bench } = arenaNone();
+	return {
+		crowd,
+		courtside: undefined,
+		scorersTable: undefined,
+		stanchion: undefined,
+		stanchionAds: undefined,
+		boards,
+		tableTop,
+		tableFront,
+		bench0: bench[0],
+		bench1: bench[1],
+		benchColors: undefined,
+	};
+};
+
 // The building, painted once a game. (Out here, not in a closure of the
 // model's own: what it hands out is kept all game - the stands, painted when
 // first drawn, the boards - and keeps hold of whatever the closure it was
@@ -253,7 +279,7 @@ const paintBuilding = (
 	// staff, baskets and seats the event's - the teams keep their benches
 	// and their fans.
 	host?: NeutralHost,
-) => {
+): BuildingPaint => {
 	const a = {
 		abbrev: away?.abbrev,
 		name: away?.name,
@@ -503,6 +529,10 @@ export const makeCourtLooks = ({
 	let gymKey: string | undefined;
 	let gymUrl: string | undefined;
 	let gymOn = false;
+	// (In a room, not in the arena: none of its stands, boards or banners -
+	// and, none of its floor either, nothing of it at all: see noArenaIn.)
+	let indoors = false;
+	let bare = false;
 	let awayLogo: string | undefined;
 	let homeLogo: string | undefined;
 	let adURLs = "";
@@ -542,10 +572,10 @@ export const makeCourtLooks = ({
 		memoCell<
 			readonly [ReturnType<typeof dressKit>, ReturnType<typeof dressKit>]
 		>();
-	const paintOf = memoCell<ReturnType<typeof paintBuilding>>();
-	const raftersOf = memoCell<ReturnType<typeof paintRafters>>();
-	const bannersOf = memoCell<ReturnType<typeof paintBanners>>();
-	const jumbotronOf = memoCell<ReturnType<typeof makeJumbotron>>();
+	const paintOf = memoCell<BuildingPaint>();
+	const raftersOf = memoCell<Painted["rafters"]>();
+	const bannersOf = memoCell<Painted["banners"]>();
+	const jumbotronOf = memoCell<Painted["jumbotron"]>();
 	const bowlOf = memoCell<Painted["bowl"]>();
 	const paintedOf = memoCell<Painted>();
 	const appearanceOf = memoCell<{
@@ -781,6 +811,8 @@ export const makeCourtLooks = ({
 				: gymVenueOf(gym, gymData, gymPic),
 		);
 		gymOn = !!gymVenue;
+		bare = noArenaIn(sc?.venue);
+		indoors = gymOn || !!sc?.venue?.room;
 		const host = hostOf(
 			[
 				gid,
@@ -829,28 +861,35 @@ export const makeCourtLooks = ({
 			att: of.att,
 			playoffs: of.playoffs,
 		};
-		const paint = paintOf([gid, fans, adPictures], () =>
-			paintBuilding(away, home, night, ownAds, adPictures, gid, fans, host),
+		const paint = paintOf([gid, fans, adPictures, bare], () =>
+			bare
+				? buildingNone()
+				: paintBuilding(away, home, night, ownAds, adPictures, gid, fans, host),
 		);
 		// The banners in the rafters - each title's in the team's colors and
 		// logo that season - painted again once the logos (and the league's
 		// trophy, if they show it) are in.
-		const rafters = raftersOf([gid, bannerLogos], () =>
-			paintRafters(
-				{
-					abbrev: home?.abbrev,
-					name: home?.name,
-					region: home?.region,
-					colors: home?.colors,
-				},
-				of.arena,
-				bannerLogos,
-			),
+		const rafters = raftersOf([gid, bannerLogos, indoors], () =>
+			indoors
+				? arenaNone().rafters
+				: paintRafters(
+						{
+							abbrev: home?.abbrev,
+							name: home?.name,
+							region: home?.region,
+							colors: home?.colors,
+						},
+						of.arena,
+						bannerLogos,
+					),
 		);
 		// The same banners' faces, for the cloth ones built in Blender - in
 		// the team's own style, if Team Info gives it one (see
 		// bannerStyle.ts).
-		const banners = bannersOf([gid, bannerLogos], () => {
+		const banners = bannersOf([gid, bannerLogos, indoors], () => {
+			if (indoors) {
+				return undefined;
+			}
 			const team = {
 				abbrev: home?.abbrev,
 				name: home?.name,
@@ -891,7 +930,11 @@ export const makeCourtLooks = ({
 		// The board over center court, its screens painted as they come up -
 		// again once the logos are in. (Or, a building with its own boards,
 		// those - see bowlData.ts COLLEGE_BOWLS.)
-		const jumbotron = jumbotronOf([gid, crests, adPictures, bowlKey], () => {
+		const boardKey = [gid, crests, adPictures, bowlKey, indoors];
+		const jumbotron = jumbotronOf(boardKey, () => {
+			if (indoors) {
+				return undefined;
+			}
 			const h = {
 				sid: schoolSid,
 				own: of.arena?.own,
@@ -908,8 +951,8 @@ export const makeCourtLooks = ({
 			};
 			const spec = arenaSpecFor(host ?? h).jumbotron;
 			const board = collegeBuilding(bowlKey)?.board ?? spec.board;
-			// (Built in Blender, for the card: fetched now - not for a gym.)
-			if (gpuHere() && !gymOn) {
+			// (Built in Blender, for the card: fetched now.)
+			if (gpuHere()) {
 				boardFetch(board);
 				boardFetch("clocks");
 			}
@@ -935,10 +978,10 @@ export const makeCourtLooks = ({
 		// the crowd sat in it once a game, with faces once there are. (Its
 		// key worked out above, with the board.)
 		if (first) {
-			bowlData = gpuHere() && !gymOn ? bowlLoaded(bowlKey) : undefined;
+			bowlData = gpuHere() && !indoors ? bowlLoaded(bowlKey) : undefined;
 		}
-		const bowl = bowlOf([gid, fans, bowlData], () => {
-			if (!bowlData) {
+		const bowl = bowlOf([gid, fans, bowlData, indoors], () => {
+			if (!bowlData || indoors) {
 				return undefined;
 			}
 			const h = {
@@ -1007,7 +1050,7 @@ export const makeCourtLooks = ({
 			jumbotron,
 			bowl,
 		}));
-		l.faced = !!fans || gymOn;
+		l.faced = !!fans || indoors;
 
 		// The players drawn from the body built in Blender (see
 		// meshBody.ts) - nothing of the court drawn till it is here (the
@@ -1360,13 +1403,13 @@ export const makeCourtLooks = ({
 				alive = false;
 			};
 		});
-		const inGymNow = gymOn;
+		const indoorsNow = indoors;
 		// (A crowd drawn plainly - see detail.ts: faces made for it only once
 		// the step draws them, the ones already made used meanwhile.)
 		const crowdNow = detailNow().crowd;
-		onFans.run([inGymNow, crowdNow], () => {
-			// (Nobody in a gym - see gymGame.ts.)
-			if (inGymNow || !crowdNow) {
+		onFans.run([indoorsNow, crowdNow], () => {
+			// (No stands in a room - see Venue.room, gymGame.ts.)
+			if (indoorsNow || !crowdNow) {
 				return;
 			}
 			let alive = true;
@@ -1380,7 +1423,10 @@ export const makeCourtLooks = ({
 				alive = false;
 			};
 		});
-		onBannerLogos.run([gid], () => {
+		onBannerLogos.run([gid, indoorsNow], () => {
+			if (indoorsNow) {
+				return;
+			}
 			const building = of.arena;
 			const urls = [
 				...new Set(
@@ -1425,8 +1471,8 @@ export const makeCourtLooks = ({
 			};
 		});
 		const bk = bowlKey;
-		onBowl.run([bk, inGymNow], () => {
-			if (!gpuHere() || inGymNow) {
+		onBowl.run([bk, indoorsNow], () => {
+			if (!gpuHere() || indoorsNow) {
 				return;
 			}
 			let alive = true;

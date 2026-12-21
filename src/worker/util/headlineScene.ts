@@ -1,3 +1,4 @@
+import { photoOf } from "../../common/playerPhoto.ts";
 import { idb } from "../db/index.ts";
 import { helpers } from "../../common/helpers.ts";
 import type { HeadlineSceneSpec } from "../../common/headlineScene.ts";
@@ -209,7 +210,7 @@ const likenessOf = async (p: Player, season: number) => {
 			season,
 			latestAppearanceSeason(q.ratings),
 		);
-		if (!look.face || look.imgURL) {
+		if (!look.face || photoOf(look.imgURL)) {
 			continue;
 		}
 		real.push({
@@ -246,7 +247,7 @@ export const headlineScene = async (spec: HeadlineSceneSpec) => {
 	const p = await idb.merged.players.get(spec.pid);
 	// (A player whose face is a photo is a silhouette on the court: no
 	// scene of him.)
-	if (!p || p.draft.round < 1 || p.draft.tid < 0 || p.imgURL) {
+	if (!p || p.draft.round < 1 || p.draft.tid < 0 || photoOf(p.imgURL)) {
 		return undefined;
 	}
 	const season = p.draft.year;
@@ -315,7 +316,7 @@ export const draftClock = async () => {
 		// those the cameras go to.)
 		prospects: await Promise.all(
 			left
-				.filter((q) => !q.imgURL)
+				.filter((q) => !photoOf(q.imgURL))
 				.slice(0, 3)
 				.map(async (q) => {
 					const r = q.ratings.find((x) => x.season === season) ?? q.ratings[0];

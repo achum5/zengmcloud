@@ -25,6 +25,17 @@ const checkFile = (filePath: string, source: string) =>
 		child.stdin!.end(source);
 	});
 
+// And every one plain ASCII: a single character past Latin-1 has the browser
+// hold the whole file at two bytes a character (charset in rolldownConfig.ts).
+// The bundler writes those as escapes everywhere but in a tagged template
+// (String.raw), where the source has to.
+const checkAscii = (filePath: string, source: string) => {
+	const i = source.search(/[^\0-\u007F]/);
+	return i < 0
+		? undefined
+		: `${filePath}: not ASCII, write it as an escape: ${source.slice(Math.max(0, i - 60), i + 20)}`;
+};
+
 export const checkSyntax = async () => {
 	const dir = path.join("build", FOLDER);
 	const filePaths = (await fs.readdir(dir))
@@ -36,9 +47,10 @@ export const checkSyntax = async () => {
 	for (let i = 0; i < filePaths.length; i += CONCURRENCY) {
 		const batch = filePaths.slice(i, i + CONCURRENCY);
 		const results = await Promise.all(
-			batch.map(async (filePath) =>
-				checkFile(filePath, await fs.readFile(filePath, "utf8")),
-			),
+			batch.map(async (filePath) => {
+				const source = await fs.readFile(filePath, "utf8");
+				return checkAscii(filePath, source) ?? checkFile(filePath, source);
+			}),
 		);
 		for (const result of results) {
 			if (result !== undefined) {

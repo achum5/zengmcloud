@@ -5,6 +5,7 @@
 // millions, and it is what the tables display - converting once, here, beats
 // converting at four call sites and getting one of them wrong.
 
+import { getLiveShown } from "./liveGameShown.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import {
 	getContractValue,
@@ -88,6 +89,8 @@ const loadSeasonPlayers = async (season: number): Promise<PricedPlayer[]> => {
 		showRookies: true,
 		// (Traded in the middle of it: all of his season, not his last team's.)
 		mergeStats: "totOnly",
+		// (Pages only: a game still being played live isn't in it yet.)
+		liveShown: season === g.get("season") ? await getLiveShown() : undefined,
 	});
 };
 

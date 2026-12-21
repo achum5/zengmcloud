@@ -8,6 +8,7 @@ import {
 	toUIWithoutWaiting,
 	updateStatus,
 } from "../util/index.ts";
+import { simTips as clockSimTips } from "../core/game/clockDay.ts";
 import { isCollegeGid } from "../../common/college.ts";
 import { shownCollegeDay } from "../core/collegeLevel/proDays.ts";
 import type { Conditions, TradeTeams } from "../../common/types.ts";
@@ -243,6 +244,14 @@ const simCpuGames = async (_param: unknown, conditions: Conditions) => {
 	}
 };
 
+// The games that have tipped, under auto play's real clock (game/clockDay.ts).
+const simTips = async (
+	param: Parameters<typeof clockSimTips>[0],
+	conditions: Conditions,
+) => {
+	await clockSimTips(param, conditions);
+};
+
 const simToGame = async (gid: number, conditions: Conditions) => {
 	// A school's game: pro days until its college night is next.
 	if (isCollegeGid(gid)) {
@@ -284,6 +293,7 @@ export default {
 	liveGame,
 	simCpuGames,
 	simGame,
+	simTips,
 	simToCollegeDay,
 	simToGame,
 	tradeFor,

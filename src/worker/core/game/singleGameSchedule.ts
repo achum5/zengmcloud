@@ -19,7 +19,7 @@ export type SimSchedule<T extends { gid: number }> = {
 	// Whether these games finish the day. False when a single-game sim leaves
 	// other games on the slate unplayed.
 	dayOver: boolean;
-	// The caller asked for one specific game and it is not here. Distinct from
+	// The caller asked for specific games and none is here. Distinct from
 	// "the slate is empty" - which legitimately means a new day is due - and the
 	// caller must stop rather than treat it as one.
 	requestedGameMissing: boolean;
@@ -27,9 +27,11 @@ export type SimSchedule<T extends { gid: number }> = {
 
 export const scheduleForSim = <T extends { gid: number }>(
 	daySchedule: T[],
-	gidOneGame: number | undefined,
+	// The one game asked for, or a few of them (the ones that tip off together
+	// under real-clock auto play); undefined for the whole day.
+	gids: readonly number[] | undefined,
 ): SimSchedule<T> => {
-	if (gidOneGame === undefined) {
+	if (gids === undefined) {
 		return {
 			games: daySchedule,
 			dayOver: true,
@@ -37,11 +39,11 @@ export const scheduleForSim = <T extends { gid: number }>(
 		};
 	}
 
-	const games = daySchedule.filter((game) => game.gid === gidOneGame);
+	const games = daySchedule.filter((game) => gids.includes(game.gid));
 	return {
 		games,
-		// Only the games left BESIDE this one keep the day open. If it was the
-		// last one on the slate, playing it does end the day.
+		// Only the games left BESIDE these keep the day open. If they were the
+		// last on the slate, playing them does end the day.
 		dayOver: daySchedule.length - games.length === 0,
 		requestedGameMissing: games.length === 0,
 	};

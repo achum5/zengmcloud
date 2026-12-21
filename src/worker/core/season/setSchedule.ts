@@ -7,6 +7,7 @@ import type {
 import addDaysToSchedule from "./addDaysToSchedule.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { isFinals } from "./isFinals.ts";
+import { setTips } from "./setTips.ts";
 import { recomputeLocalUITeamOvrs } from "../../util/recomputeLocalUITeamOvrs.ts";
 import { collegeDayOf, collegeGidRange } from "../../../common/college.ts";
 import type {
@@ -74,6 +75,11 @@ const setSchedule = async (
 				} else {
 					delete game.date;
 				}
+				// (Its tip as set with the whole night - not again with what's
+				// left of it after a game watched live.)
+				if (oldPlayoffGames[key].tip !== undefined) {
+					game.tip = oldPlayoffGames[key].tip;
+				}
 			}
 
 			// Track if game is a finals game or not, used along with neutralSite
@@ -84,6 +90,9 @@ const setSchedule = async (
 	}
 
 	await idb.cache.schedule.addAll(schedule);
+
+	// Each game's tip time.
+	await setTips();
 
 	await recomputeLocalUITeamOvrs();
 };

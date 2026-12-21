@@ -55,8 +55,8 @@ export const SOUNDS: Partial<Record<Slot, Sound>> = {
 	swish: { files: takes("swish", 5) },
 	rim: { files: takes("rim", 5) },
 	glass: { files: takes("glass", 5) },
-	// An official's whistle in a gym; a long blast for a foul.
-	whistle: { files: takes("whistle", 1) },
+	// An official's whistle in a gym (two of them); a long blast for a foul.
+	whistle: { files: takes("whistle", 2) },
 	whistleLong: { files: takes("whistleLong", 1) },
 	// A real game horn: the period's in full, a short blast of it for the
 	// scorer (a timeout, a sub) and the shot clock.

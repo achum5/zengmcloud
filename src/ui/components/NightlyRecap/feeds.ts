@@ -23,12 +23,18 @@ export type Feed = {
 	game?: any[];
 };
 
-// The plays picked for a game at a length (see pickRecapPlays).
+// The plays picked for a game at a length, or so many of them (see
+// pickRecapPlays).
 export const pickedOf = (
 	feed: Feed,
-	length: RecapLength,
+	length: RecapLength | number,
 	mvp: number | undefined,
-) => pickRecapPlays(feed.plays, playsPerGame(length), mvp);
+) =>
+	pickRecapPlays(
+		feed.plays,
+		typeof length === "number" ? length : playsPerGame(length),
+		mvp,
+	);
 
 // The plays picked, cut out of the game's reel: each from the lines of its
 // own possession that lead into it (see common/recapReel.ts).

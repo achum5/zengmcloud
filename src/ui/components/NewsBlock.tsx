@@ -1,3 +1,4 @@
+import { BLANK_FACE } from "../../common/playerPhoto.ts";
 import { PlayerPicture } from "./PlayerPicture.tsx";
 import { SchoolRank } from "./SchoolRank.tsx";
 import { PressButton } from "./PressButton.tsx";
@@ -175,7 +176,7 @@ export const NewsBlock = ({
 				) : null}
 			</div>
 			<div className="d-flex">
-				{event.p && event.p.imgURL !== "/img/blank-face.png" ? (
+				{event.p && event.p.imgURL !== BLANK_FACE ? (
 					<div
 						style={{
 							height: 90,

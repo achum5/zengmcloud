@@ -174,6 +174,11 @@ export type Settings = {
 	// (The pass for a jumper timed as NBA ones were - jumpHold.ts; on if
 	// unsaid, 0 off.)
 	jumpHold?: number;
+	// (The rim shooter's own touch caught as far out as NBA ones caught
+	// theirs - rimCatch.ts OWN_CATCH_RANK; on if unsaid, 0 off. With it, a
+	// man nearer his spot than the nearest NBA one keeps his own nearness
+	// - engine.ts rankOf - not sent back out to theirs.)
+	ownCatch?: number;
 	// (The shooter's own touch before a shot credited with no pass, as NBA
 	// ones had it for a basket or a miss - ownTouch.ts; on if unsaid, 0
 	// off.)
@@ -184,6 +189,18 @@ export type Settings = {
 	// (The man down with an offensive board passes it on when NBA
 	// rebounders did - boardHold.ts; on if unsaid, 0 off.)
 	boardHold?: number;
+	// The man who has just caught it no faster than NBA catchers who caught
+	// theirs as he did (see catchPace.ts): 0 off; and how hard (PACE_W if
+	// unsaid).
+	catchPace?: number;
+	catchPaceW?: number;
+	// (A screen off the ball run off - offScreen.ts: 0 off; how hard the man
+	// it is for is kept to his ground, to his way to it and to his place off
+	// it.)
+	offScreen?: number;
+	offW?: number;
+	offToW?: number;
+	offWpW?: number;
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;
