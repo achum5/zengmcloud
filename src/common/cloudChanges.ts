@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1584,
+		date: "2026-12-21",
+		text: "College: sim days with college games are fast again. For the last few days the helper that plays college games alongside the pro day was failing to start, so every college night waited about 10 seconds for it before playing its games anyway. It works again, and if it ever breaks again, college nights won't keep waiting for it.",
+	},
+	{
 		n: 1583,
 		date: "2026-12-21",
 		text: "Daily progs: when a long injury costs a player ratings mid-season, his season now opens into its months in order in the ratings table. The months before the injury sit above his pre-injury row and the months after it sit between that row and his injured row, so the history no longer runs past the injury and then jumps back.",

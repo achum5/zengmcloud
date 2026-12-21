@@ -13,7 +13,7 @@ import {
 } from "./sim.ts";
 import type {
 	CollegeSimJob,
-	CollegeSimReply,
+	CollegeSimMessage,
 	PlayedCollegeGame,
 } from "./simGame.ts";
 import { noteAhead } from "./speedLog.ts";
@@ -31,7 +31,10 @@ import { collegeReelPicks } from "./recapReels.ts";
 // was sent (their records' games played, which a shared league's other
 // devices bump too), so a team never plays with yesterday's injuries.
 // Anything else - no page to start it, a page closed, a reply too slow -
-// and the game is played here as before.
+// and the game is played here as before. A second worker that fails is
+// done with for that page: one that couldn't play its games says so and
+// they're played here at once, and one that never came up (it says when
+// it is) is waited on only the once.
 
 // How long a sim waits for games that were sent off before playing them
 // here instead.
@@ -52,6 +55,8 @@ let aheadLid: number | undefined;
 
 let port: MessagePort | undefined;
 let portHost: number | undefined;
+// Has it said it's up?
+let portUp = false;
 // Pages that couldn't start one (an older page, or no Worker there).
 const refused = new Set<number>();
 let lastAttrs: string | undefined;
@@ -71,6 +76,7 @@ const dropPort = () => {
 	}
 	port = undefined;
 	portHost = undefined;
+	portUp = false;
 	lastAttrs = undefined;
 	for (const resolve of waiting.values()) {
 		resolve(undefined);
@@ -136,11 +142,25 @@ const getPort = async (hostID: number) => {
 	port = channel.port1;
 	portHost = hostID;
 	port.onmessage = (event) => {
-		const reply = event.data as CollegeSimReply;
-		const resolve = waiting.get(reply.id);
+		const message = event.data as CollegeSimMessage;
+		if ("up" in message) {
+			portUp = true;
+			return;
+		}
+		if (message.error !== undefined) {
+			console.error(
+				"The college games' second worker couldn't play its games, so they're played here.",
+				message.error,
+			);
+			refused.add(hostID);
+			// (Every game waiting on it is played here.)
+			dropPort();
+			return;
+		}
+		const resolve = waiting.get(message.id);
 		if (resolve) {
-			waiting.delete(reply.id);
-			resolve(new Map(reply.played.map((played) => [played.gid, played])));
+			waiting.delete(message.id);
+			resolve(new Map(message.played.map((played) => [played.gid, played])));
 		}
 		stillIdle();
 	};
@@ -297,7 +317,11 @@ const waitFor = async (
 	]);
 	clearTimeout(timer);
 	if (result === "late") {
-		// Gone (its page closed) or too slow: from now on, here.
+		// Gone (its page closed) or too slow: from now on, here. Never up at
+		// all (it didn't load): not started again for that page.
+		if (!portUp && portHost !== undefined) {
+			refused.add(portHost);
+		}
 		dropPort();
 		return;
 	}

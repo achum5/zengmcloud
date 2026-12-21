@@ -183,10 +183,22 @@ export type CollegeSimJob = {
 	games: CollegeGameToPlay[];
 };
 
-export type CollegeSimReply = {
-	id: number;
-	played: PlayedCollegeGame[];
-};
+// What it answers: games played, or why it couldn't play them (then they
+// are played on the game's own worker at once, not after a wait). And, once,
+// that it's up, so one that never comes up isn't waited on again
+// (helper.ts).
+export type CollegeSimReply =
+	| {
+			id: number;
+			played: PlayedCollegeGame[];
+			error?: undefined;
+	  }
+	| {
+			id: number;
+			played?: undefined;
+			error: string;
+	  };
+export type CollegeSimMessage = CollegeSimReply | { up: true };
 
 // The second worker's side of the channel (src/collegeSim). `around` is for
 // a test that serves in the game's own worker, where g has to have the
@@ -214,10 +226,22 @@ export const serveCollegeSim = (
 			job.games.map((game) =>
 				playCollegeGame(GameSim, game, job.injuryRate, !!game.playByPlay),
 			);
-		const reply: CollegeSimReply = {
-			id: job.id,
-			played: around ? around(play) : play(),
-		};
-		port.postMessage(reply);
+		let reply: CollegeSimReply;
+		try {
+			reply = {
+				id: job.id,
+				played: around ? around(play) : play(),
+			};
+		} catch (error) {
+			reply = {
+				id: job.id,
+				error:
+					error instanceof Error
+						? (error.stack ?? `${error.name}: ${error.message}`)
+						: String(error),
+			};
+		}
+		port.postMessage(reply satisfies CollegeSimMessage);
 	};
+	port.postMessage({ up: true } satisfies CollegeSimMessage);
 };

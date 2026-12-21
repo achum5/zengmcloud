@@ -6,6 +6,7 @@ import { jsonUrlsDefine, type JsonHashes } from "./jsonUrls.ts";
 // @ts-expect-error
 import blacklist from "rollup-plugin-blacklist";
 import { visualizer } from "rollup-plugin-visualizer";
+import { keepOut } from "./rolldownPlugins/keepOut.ts";
 import { modulepreload } from "./rolldownPlugins/modulepreload.ts";
 import { sportFunctions } from "./rolldownPlugins/sportFunctions.ts";
 import { startEnd } from "./rolldownPlugins/startEnd.ts";
@@ -40,6 +41,22 @@ export const ALL_BUNDLES: BundleName[] = [
 	"collegeSim",
 ];
 
+// The college games' second worker is basketball's game sim and g, nothing
+// more (src/collegeSim). The game's worker's barrels bring the rest of the
+// worker in with them - 870 files where the sim is about 45, and an import
+// cycle that left the second worker dead as it loaded (12-21: every college
+// day then waited 10 s for it) - so the sim imports only the sim's own files
+// (util/simHelpers.ts), and a build that has any of these fails.
+const SIM_ONLY = [
+	/\/src\/worker\/core\/index\.ts$/,
+	/\/src\/worker\/util\/index\.ts$/,
+	/\/src\/worker\/util\/helpers\.ts$/,
+	/\/src\/worker\/db\//,
+	// (Every sport's sim, picked by sport.)
+	/\/src\/worker\/core\/GameSim\.ts$/,
+	/\/src\/worker\/core\/GameSim\.(baseball|football|hockey)\//,
+];
+
 export const rolldownConfig = (
 	sport: Sport,
 	name: BundleName,
@@ -68,6 +85,9 @@ export const rolldownConfig = (
 	const plugins: BuildOptions["plugins"] = [
 		sportFunctions(envOptions.nodeEnv, sport),
 	];
+	if (name === "collegeSim") {
+		plugins.push(keepOut(name, SIM_ONLY));
+	}
 
 	if (envOptions.nodeEnv === "development") {
 		plugins.push(

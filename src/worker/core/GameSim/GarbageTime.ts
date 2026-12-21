@@ -1,4 +1,8 @@
-import { helpers } from "../../util/index.ts";
+// (The sim's own helpers, not the worker's: every sport's game sim runs
+// this, and basketball's also runs on the college games' second worker,
+// which has the sim and g and nothing else of the game's worker -
+// util/simHelpers.ts, tools/lib/rolldownConfig.ts SIM_ONLY.)
+import { simHelpers as helpers } from "../../util/simHelpers.ts";
 
 export type GarbageTimeParams = {
 	// How much the margin typically changes over the rest of the game is modeled like a random walk, with standard deviation sqrt(sdPerSqrtTime^2 * remainingTime + sdNoTime^2). Time is in whatever unit the sport passes to update, like minutes or innings.

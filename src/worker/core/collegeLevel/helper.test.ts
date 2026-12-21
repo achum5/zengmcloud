@@ -11,7 +11,7 @@ import {
 	sidOfTid,
 	schoolTid,
 } from "../../../common/college.ts";
-import { afterEach, assert, test } from "vitest";
+import { afterEach, assert, test, vi } from "vitest";
 import { PLAYER } from "../../../common/constants.ts";
 import type {
 	LegacySchoolSeason,
@@ -87,7 +87,7 @@ const startHere = () => {
 		const counting = new MessageChannel();
 		serveCollegeSim(counting.port2, GameSim as any, withCollegeRules);
 		counting.port1.onmessage = (event) => {
-			served += event.data.played.length;
+			served += event.data.played?.length ?? 0;
 			port.postMessage(event.data);
 		};
 		port.onmessage = (event) => counting.port1.postMessage(event.data);
@@ -271,4 +271,95 @@ test("a recap video's game played on the second worker keeps its plays", async (
 		[COLLEGE_GID_MIN + 1],
 	);
 	assert.isAbove(rows[0]!.reel.plays.length, 0);
+});
+
+// One that can't play its games (here, a sim that throws) says so: they're
+// played here at once, not after the wait for a reply, and that page doesn't
+// start another.
+test("a second worker that fails is done with at once", async () => {
+	await setUp();
+	let started = 0;
+	setCollegeSimStarter(async (port) => {
+		started += 1;
+		serveCollegeSim(
+			port,
+			class {
+				run(): never {
+					throw new Error("broken sim");
+				}
+			},
+		);
+	});
+	const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+	const games = [
+		{
+			gid: 8,
+			day: 6,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "reg" as const,
+		},
+	];
+	await sendAhead(games, 0);
+	const t0 = performance.now();
+	await simCollegeGames(games);
+	assert.isBelow(performance.now() - t0, 5000);
+	assert.isDefined(await idb.cache.games.get(8));
+	assert.strictEqual(errors.mock.calls.length, 1);
+	assert.include(String(errors.mock.calls[0]![1]), "broken sim");
+	errors.mockRestore();
+
+	await sendAhead(
+		[
+			{
+				gid: 9,
+				day: 7,
+				homeTid: schoolTid(2),
+				awayTid: schoolTid(3),
+				kind: "reg" as const,
+			},
+		],
+		0,
+	);
+	assert.strictEqual(started, 1);
+});
+
+// One that never comes up (its file didn't load) is waited on the once.
+test("a second worker that never comes up isn't started again", async () => {
+	await setUp();
+	let started = 0;
+	setCollegeSimStarter(async () => {
+		started += 1;
+	});
+	const games = [
+		{
+			gid: 10,
+			day: 8,
+			homeTid: schoolTid(0),
+			awayTid: schoolTid(1),
+			kind: "reg" as const,
+		},
+	];
+	await sendAhead(games, 0);
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+	try {
+		const ahead = playedAhead(games, await schoolSeasons());
+		await vi.advanceTimersByTimeAsync(10_000);
+		assert.strictEqual((await ahead).size, 0);
+	} finally {
+		vi.useRealTimers();
+	}
+	await sendAhead(
+		[
+			{
+				gid: 11,
+				day: 9,
+				homeTid: schoolTid(2),
+				awayTid: schoolTid(3),
+				kind: "reg" as const,
+			},
+		],
+		0,
+	);
+	assert.strictEqual(started, 1);
 });
