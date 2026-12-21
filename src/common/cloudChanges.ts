@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1649,
+		date: "2026-12-21",
+		text: "The pregame lead-in to 3D games looks much better: the close-ups show players' faces as they catch and shoot, the floor and corner cameras find the men warming up instead of a back, and the opening look cranes down over the whole building with the scoreboard in it.",
+	},
+	{
 		n: 1648,
 		date: "2026-12-21",
 		text: "3D games: shooters stand wide open in the corner far less. His man starts closing out while the pass is still in the air, and whoever is guarding the ball steps up to him instead of hanging back, as NBA defenders do.",

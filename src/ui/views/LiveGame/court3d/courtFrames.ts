@@ -1223,7 +1223,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				k: "sound",
 				score: heard.scorer.frame(
 					tl,
-					s.t,
+					// (A scene of its own keeps its own clock.)
+					(staging && p.authored?.clock?.(s.t)) || s.t,
 					rate,
 					!pc.paused && !s.replay,
 					soundCam,
@@ -1550,6 +1551,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						width: s.camW,
 						y: s.camY,
 						z: s.camZ,
+						sit: view?.shot.sit,
 					},
 					fw,
 					fh,
