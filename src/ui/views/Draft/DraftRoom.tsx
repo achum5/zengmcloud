@@ -1,3 +1,4 @@
+import { photoOf } from "../../../common/playerPhoto.ts";
 import { useEffect, useRef, useState } from "react";
 import { HeadlineScene } from "../LiveGame/court3d/HeadlineScene.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
@@ -47,7 +48,7 @@ export const DraftRoom = ({
 		if (!before) {
 			return;
 		}
-		const fresh = made.filter((p) => !before.has(p.pid) && !p.imgURL);
+		const fresh = made.filter((p) => !before.has(p.pid) && !photoOf(p.imgURL));
 		if (fresh.length === 0) {
 			return;
 		}

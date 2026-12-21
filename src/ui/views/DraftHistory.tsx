@@ -1,3 +1,4 @@
+import { photoOf } from "../../common/playerPhoto.ts";
 import { Fragment, useState } from "react";
 import { DataTable } from "../components/DataTable/index.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
@@ -468,7 +469,9 @@ const DraftHistory = ({
 							) : null}
 							{/* (His pick in 3D: a pick with a face to put the cap on -
 							    see the worker's headlineScene.) */}
-							{__SPORT === "basketball" && p.draft.round >= 1 && !p.imgURL ? (
+							{__SPORT === "basketball" &&
+							p.draft.round >= 1 &&
+							!photoOf(p.imgURL) ? (
 								<DraftWalkButton
 									pid={p.pid}
 									name={`${p.firstName} ${p.lastName}`}

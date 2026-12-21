@@ -1,3 +1,4 @@
+import { photoOf } from "../../../common/playerPhoto.ts";
 import clsx from "clsx";
 import {
 	useEffect,
@@ -72,10 +73,7 @@ export const Picture = ({
 	const face = usePlayerFace(pid, season, lid);
 	// (Never the blank silhouette in a picture this size: his drawn face, which
 	// every player has, when there's no photo.)
-	const imgURL =
-		face?.imgURL && face.face && face.imgURL.includes("blank-face")
-			? undefined
-			: face?.imgURL;
+	const imgURL = face?.face ? photoOf(face.imgURL) : face?.imgURL;
 	return face && (face.face || imgURL) ? (
 		<PlayerPicture
 			face={face.face}

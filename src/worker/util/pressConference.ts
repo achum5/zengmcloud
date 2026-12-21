@@ -1,3 +1,4 @@
+import { photoOf } from "../../common/playerPhoto.ts";
 import { isCollegeEvent } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { helpers } from "../../common/helpers.ts";
@@ -48,7 +49,7 @@ export const pressersOf = async (event: EventBBGM): Promise<Presser[]> => {
 				const p = await idb.merged.players.get(a.pid);
 				if (
 					p &&
-					!p.imgURL &&
+					!photoOf(p.imgURL) &&
 					potThen(p, event.season, a.ratingsIndex) >= PRESSER_POT
 				) {
 					pids.push(p.pid);
@@ -64,7 +65,12 @@ export const pressersOf = async (event: EventBBGM): Promise<Presser[]> => {
 		const pid = event.pids[0];
 		const tid = event.tids[0];
 		const p = await idb.merged.players.get(pid);
-		if (p && !p.imgURL && tid >= 0 && potThen(p, event.season) >= PRESSER_POT) {
+		if (
+			p &&
+			!photoOf(p.imgURL) &&
+			tid >= 0 &&
+			potThen(p, event.season) >= PRESSER_POT
+		) {
 			return [{ tid, pids: [pid] }];
 		}
 	}

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1635,
+		date: "2026-12-21",
+		text: "Players in real-players leagues without player photos are no longer black silhouettes in 3D games: they have faces and skin like everybody else, and get their draft night and press conference scenes too.",
+	},
+	{
 		n: 1634,
 		date: "2026-12-21",
 		text: "Auto play has a Real clock (on the Auto Play page). Instead of a countdown, the top of the screen shows the league's time, from 5 PM ET (or the day's first tip) to midnight. Each game sims when it tips off, the day ends at midnight, and everyone in the league sees the same clock. Turn off Sim my games at tip there to keep playing your own games whenever you like before midnight.",

@@ -1,3 +1,4 @@
+import { BLANK_FACE } from "../../../common/playerPhoto.ts";
 import loadStatsBasketball, {
 	type BasketballStats,
 } from "./loadStats.basketball.ts";
@@ -472,7 +473,7 @@ const formatPlayerFactory = async (
 			tid,
 			imgURL: hasPhoto.includes(ratings.slug)
 				? `/img/players/${ratings.slug}.jpg`
-				: "/img/blank-face.png",
+				: BLANK_FACE,
 			real: true,
 			draft,
 			ratings: processedRatings as NonEmptyArray<OnlyRatings>,

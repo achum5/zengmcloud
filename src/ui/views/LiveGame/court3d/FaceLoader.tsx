@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
+import { photoOf } from "../../../../common/playerPhoto.ts";
 import {
 	refreshPlayerFace,
 	usePlayerFace,
@@ -19,7 +20,12 @@ export const FaceLoader = ({
 	lid: number | undefined;
 	onFace: (pid: number, face: PlayerFace | null) => void;
 }) => {
-	const face = usePlayerFace(pid, season, lid);
+	const asked = usePlayerFace(pid, season, lid);
+	// (A photo only where he has one: see photoOf.)
+	const face = useMemo(
+		() => asked && { ...asked, imgURL: photoOf(asked.imgURL) },
+		[asked],
+	);
 	// Asked again as the picture opens: his gear may have been picked since
 	// it was cached (see refreshPlayerFace).
 	useEffect(() => {
