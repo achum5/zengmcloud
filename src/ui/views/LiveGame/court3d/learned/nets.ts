@@ -268,6 +268,10 @@ export type Settings = {
 	// 0 off - between his draw less and more useBand, USE_BAND if unsaid.)
 	useW?: number;
 	useBand?: number;
+	// (How hard he is kept to going off it the way NBA men as quick went -
+	// USE_IN_W if unsaid, 0 off - between his draw less and more useInBand.)
+	useInW?: number;
+	useInBand?: number;
 	// (How hard a screener is kept to coming to the ball screen planned as
 	// NBA ones came - screenCome.ts WALK_W if unsaid, 0 off - between his
 	// draw less and more walkBand, WALK_BAND if unsaid.)

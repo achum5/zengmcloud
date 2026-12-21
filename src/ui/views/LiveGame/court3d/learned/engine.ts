@@ -103,6 +103,9 @@ import {
 	USE_KG_MAX,
 	USE_SHOT_LAST,
 	USE_W,
+	USE_IN_BAND,
+	USE_IN_W,
+	wayAfter,
 	paceAfter,
 	paceCome,
 	pacePlan,
@@ -1265,6 +1268,13 @@ type Scoring = {
 	usA: number;
 	usB: number;
 	usW: number;
+	// (Off a screen, which way: the way to the rim in his frame, and the
+	// least and most of the cos of the angle off it.)
+	uiW: number;
+	uiX: number;
+	uiY: number;
+	uiA: number;
+	uiB: number;
 	// (Coming off a screen off the ball: his place as it starts, how near he
 	// is to be to it, by which tenth of the move, how hard.)
 	ofOn: boolean;
@@ -1429,6 +1439,11 @@ const scoreMoves = (m: Scoring): void => {
 		usA,
 		usB,
 		usW,
+		uiW,
+		uiX,
+		uiY,
+		uiA,
+		uiB,
 		ofOn,
 		ofX,
 		ofY,
@@ -1700,12 +1715,17 @@ const scoreMoves = (m: Scoring): void => {
 		if (usOn) {
 			// (Covering as much ground as his draw among NBA men using a
 			// screen there did, and no more.)
-			const e = Math.hypot(
-				C4[k * 8 + 2 * (AHEAD - 1)]!,
-				C4[k * 8 + 2 * (AHEAD - 1) + 1]!,
-			);
+			const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+			const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+			const e = Math.hypot(mx, my);
 			const miss = Math.max(0, e - usB, usA - e);
 			l[k] = l[k]! - (usW * miss * miss) / gVar2;
+			if (uiW > 0) {
+				// (Going in by as much of it as his draw.)
+				const into = mx * uiX + my * uiY;
+				const off = Math.max(0, into - e * uiB, e * uiA - into);
+				l[k] = l[k]! - (uiW * off * off) / gVar2;
+			}
 		}
 		if (ofOn) {
 			// (Coming to his place beside the screener, as near it by then as
@@ -1958,6 +1978,9 @@ export const playLearned = (
 	// (Each man's own draw among NBA men using a screen: THE SCREEN USED.)
 	const useRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const useU = Array.from({ length: 10 }, () => useRng.normal());
+	// (And for which way he goes off it.)
+	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
+	const inU = Array.from({ length: 10 }, () => inRng.normal());
 	// (And a screener's among NBA men coming to one: screenCome.ts.)
 	const walkRng = rngOf((seed ^ 0xbb67ae85) >>> 0);
 	const walkU = Array.from({ length: 10 }, () => walkRng.normal());
@@ -5752,6 +5775,11 @@ export const playLearned = (
 			let usA = 0;
 			let usB = 0;
 			let usKey = 0;
+			let uiW = 0;
+			let uiX = 0;
+			let uiY = 0;
+			let uiA = 0;
+			let uiB = 0;
 			if (
 				usW > 0 &&
 				off[i] &&
@@ -5858,6 +5886,22 @@ export const playLearned = (
 					usA = by(Math.max(0, u - b));
 					usB = by(Math.min(1, u + b));
 					usOn = true;
+					const inW = cfg.useInW ?? USE_IN_W;
+					if (tau >= 0 && inW > 0) {
+						inU[i] =
+							USE_KEEP * inU[i]! +
+							Math.sqrt(1 - USE_KEEP * USE_KEEP) * inRng.normal();
+						const v = normalCdf(inU[i]!);
+						const bi = cfg.useInBand ?? USE_IN_BAND;
+						uiA = wayAfter(tau, u, Math.max(0, v - bi));
+						uiB = wayAfter(tau, u, Math.min(1, v + bi));
+						const rx = RIM_X - x0;
+						const ry = 25 - y0;
+						const rl = Math.max(1e-6, Math.hypot(rx, ry));
+						uiX = (rx * c + ry * s) / rl;
+						uiY = (-rx * s + ry * c) / rl;
+						uiW = inW;
+					}
 					usKey = 1 + usK + (tau >= 0 ? 20 : come ? 10 : 0);
 				}
 			}
@@ -5989,6 +6033,11 @@ export const playLearned = (
 				usA,
 				usB,
 				usW,
+				uiW,
+				uiX,
+				uiY,
+				uiA,
+				uiB,
 				ofOn,
 				ofX,
 				ofY,

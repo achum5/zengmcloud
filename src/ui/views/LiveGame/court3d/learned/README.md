@@ -59,6 +59,14 @@ is pushed apart from the other by the pair room's tables while it plays out,
 nor the screener sent back out by mateRoom.ts, nor the handler's late drive
 held back.
 
+**A ball screen come to and used** (`screenUse.ts`, `screenCome.ts`). The man
+with it covers as much ground each 0.4 s as his own draw among NBA men then:
+by how long till a screen planned for him and how far off the screener he is,
+by how near a mate closing on his man is with none planned, and by how long
+since it was set. The screener comes as much nearer his spot as NBA screeners
+with as long left and as far to go. Quantile tables from 60 SportVU games, 21
+more held out. `settings.useW` 0 and `settings.walkW` 0 turn them off.
+
 **A screen off the ball run off** (`offScreen.ts`, `offWhere` in
 `engine.ts`). A pin-down, flare or back screen the plan has is set on the way
 of the man it is for, drawn where NBA ones were (1.5 s before it starts), and
