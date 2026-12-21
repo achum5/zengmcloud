@@ -1,3 +1,4 @@
+import { getLiveGate } from "../util/liveGameGate.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
@@ -47,14 +48,20 @@ export default defineView({
 		const inPlayoffs = (game: { playoffs?: boolean }) =>
 			playoffs === "combined" || (playoffs === "playoffs") === !!game.playoffs;
 		// (A school's are college games, saved as pro games.)
+		// (Not one still being played live.)
+		const { hidden } = await getLiveGate();
+		const shown = (game: { gid: number }) => !hidden.has(game.gid);
 		const games = isSchoolTid(tid)
-			? (await getSchoolGames(sidOfTid(tid), season)).filter(inPlayoffs)
+			? (await getSchoolGames(sidOfTid(tid), season)).filter(
+					(game) => inPlayoffs(game) && shown(game),
+				)
 			: await idb.merged.games.getAll(
 					{ season },
 					{
 						filter: (game) =>
 							(game.teams[0].tid === tid || game.teams[1].tid === tid) &&
-							inPlayoffs(game),
+							inPlayoffs(game) &&
+							shown(game),
 					},
 				);
 

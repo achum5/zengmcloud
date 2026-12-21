@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import type { Player, GameAttributesLeague } from "../../common/types.ts";
@@ -158,6 +159,8 @@ export default defineView({
 			const stats = CAREER_SUMMARY_STATS;
 
 			const formatOptions = {
+				// (A game still being played live isn't in his numbers yet.)
+				liveShown: await getLiveShown(),
 				attrs: [
 					"pid",
 					"firstName",

@@ -112,6 +112,7 @@ import {
 	liveSpoilerGids,
 	setLiveSpoilerProvider,
 } from "../../util/liveSpoilers.ts";
+import { releaseHeldNotifications } from "../../util/liveNotifications.ts";
 import { initUILocalGames } from "../../util/initUILocalGames.ts";
 import { env } from "../../util/env.ts";
 import { ERROR_MESSAGE_SYNC_ROOM_MISMATCH } from "../../../common/constants.ts";
@@ -810,6 +811,8 @@ const syncLiveHold = () => {
 };
 export const recheckLiveSpoilers = (force = false) => {
 	syncLiveHold();
+	// (A pop-up held for a game now over goes up - liveNotifications.ts.)
+	void releaseHeldNotifications().catch(() => {});
 	// (The header's live scores drop a game whose screen went quiet.)
 	pushLiveGames();
 	const key = [...liveSpoilerGids()].sort((a, b) => a - b).join(",");

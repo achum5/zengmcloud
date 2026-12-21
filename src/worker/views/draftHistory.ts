@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { coarseRatingsAt, collegeSchoolLink } from "../util/proCollege.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -110,6 +111,8 @@ export default defineView({
 			{ filter: (p) => p.draft.year === inputs.season },
 		);
 		const playersAll = await player.formatAll(playersRaw, {
+			// (A game still being played live isn't in his numbers yet.)
+			liveShown: await getLiveShown(),
 			attrs: [
 				"tid",
 				"abbrev",

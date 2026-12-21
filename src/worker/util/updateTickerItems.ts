@@ -1,3 +1,4 @@
+import { getLiveShown } from "./liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import {
 	COLLEGE_GID_MIN,
@@ -613,7 +614,11 @@ const upcomingAndRaces = async (
 	// BBGM's award model yet.)
 	if (!college && phase >= PHASE.REGULAR_SEASON && phase <= PHASE.PLAYOFFS) {
 		try {
-			const races = await getAwardRaceOdds(g.get("season"));
+			const races = await getAwardRaceOdds(
+				g.get("season"),
+				// (A game still being played live isn't in the race yet.)
+				await getLiveShown(),
+			);
 			for (const race of races.slice(0, TICKER_LIMITS.race)) {
 				const top = (race.players ?? []).slice(0, RACE_CANDIDATES);
 				if (top.length === 0) {

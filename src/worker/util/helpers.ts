@@ -27,10 +27,17 @@ import { timeBetweenGames } from "../../common/timeBetweenGames.ts";
 // (college: the college level's tournaments. Its schools' rows, and a
 // school's row counts its postseason games, so its regular season is the
 // season's less those.)
+// (Pages only: a game still being played live isn't in a record yet -
+// liveGameShown.ts.)
 const getAugmentTeam = async (season: number, college: boolean = false) => {
-	const teamSeasons = await idb.merged.teamSeasons.getAll(
-		college ? { collegeSeason: season } : { season },
-	);
+	const { getLiveShown } = await import("./liveGameShown.ts");
+	const liveShown =
+		season === g.get("season") ? await getLiveShown() : undefined;
+	const teamSeasons = (
+		await idb.merged.teamSeasons.getAll(
+			college ? { collegeSeason: season } : { season },
+		)
+	).map((ts) => (liveShown ? liveShown.teamSeason(ts) : ts));
 	const postseason = college
 		? await schoolPostseasonRecords(season)
 		: undefined;

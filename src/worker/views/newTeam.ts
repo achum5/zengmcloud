@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
 import { PHASE } from "../../common/constants.ts";
@@ -76,8 +77,12 @@ const addHistoryAndPicksAndPlayers = async <T extends { tid: number }>(
 
 	const playoffsByConfBySeason = await getPlayoffsByConfBySeason();
 	const recruitsOf = college ? await signedRecruits() : undefined;
+	// (A game still being played live isn't in a record yet.)
+	const liveShown = await getLiveShown();
 	for (const t of teams) {
-		const teamSeasons = await idb.merged.teamSeasons.getAll({ tid: t.tid });
+		const teamSeasons = (
+			await idb.merged.teamSeasons.getAll({ tid: t.tid })
+		).map((ts) => (liveShown ? liveShown.teamSeason(ts) : ts));
 
 		const historyTotal = getHistoryTeam(teamSeasons, playoffsByConfBySeason);
 		const historyUser = getHistoryTeam(
@@ -308,6 +313,7 @@ export default defineView({
 		// When switching teams, the "leagues" update event is sent out, so we want to ignore that because otherwise the UI flickers before redirecting
 		if (!updateEvents.has("leagues")) {
 			const rawTeams = await team.getFormattedAll({
+				liveShown: await getLiveShown(),
 				attrs: [
 					"tid",
 					"region",

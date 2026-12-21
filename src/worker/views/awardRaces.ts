@@ -57,7 +57,7 @@ export default defineView({
 			if (!college && inputs.season === g.get("season")) {
 				try {
 					const odds = new Map<string, Map<number, number>>();
-					for (const race of await getAwardRaceOdds(inputs.season)) {
+					for (const race of await getAwardRaceOdds(inputs.season, liveShown)) {
 						odds.set(
 							raceKey(race),
 							new Map(race.players.map((p) => [p.pid, p.odds])),

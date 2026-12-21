@@ -1,3 +1,4 @@
+import type { LiveShown } from "../../../common/types.ts";
 import {
 	getAwardCandidates,
 	type AwardCandidateOptions,
@@ -145,7 +146,12 @@ export const projectPlayers = ({
 	};
 };
 
-const getAwardRaceOdds = async (season: number) => {
+const getAwardRaceOdds = async (
+	season: number,
+	// Pages only (the Award Races page, the ticker): games still being played
+	// live taken back out (liveGameShown.ts). Never for the book's prices.
+	liveShown?: LiveShown,
+) => {
 	const live = season === g.get("season") && g.get("phase") <= PHASE.PLAYOFFS;
 
 	let races: ScoredRace[];
@@ -162,7 +168,9 @@ const getAwardRaceOdds = async (season: number) => {
 
 	if (live) {
 		const numGames = g.get("numGames");
-		const teamSeasons = await idb.merged.teamSeasons.getAll({ season });
+		const teamSeasons = (await idb.merged.teamSeasons.getAll({ season })).map(
+			(ts) => (liveShown ? liveShown.teamSeason(ts) : ts),
+		);
 		let maxTeamGp = 0;
 		for (const teamSeason of teamSeasons) {
 			const gp = helpers.getTeamSeasonGp(teamSeason);
@@ -178,12 +186,15 @@ const getAwardRaceOdds = async (season: number) => {
 		const projected = individualRaces(
 			await getAwardCandidates(season, undefined, {
 				transformPlayers: projectPlayers({ numGames }),
+				liveShown,
 			}),
 		);
 		// Swap the real players back in for display, so the table shows the
 		// stats he has actually put up rather than the projected ones.
 		const actual = new Map(
-			individualRaces(await getAwardCandidates(season)).map((race) => [
+			individualRaces(
+				await getAwardCandidates(season, undefined, { liveShown }),
+			).map((race) => [
 				raceKey(race),
 				new Map(race.players.map((p) => [p.pid, p])),
 			]),
@@ -200,7 +211,9 @@ const getAwardRaceOdds = async (season: number) => {
 			};
 		});
 	} else {
-		races = individualRaces(await getAwardCandidates(season)).map(withScores);
+		races = individualRaces(
+			await getAwardCandidates(season, undefined, { liveShown }),
+		).map(withScores);
 	}
 
 	return races.map((race): PricedRace => {

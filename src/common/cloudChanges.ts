@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1628,
+		date: "2026-12-21",
+		text: "A game that's still being played live no longer gives itself away anywhere: advanced stats (PER, BPM, win shares and the rest), career lines on Draft History, Countries, Colleges and Relatives, award race odds, playoff bracket records, Team Records, strength of schedule, lineups, the schedule editor and pop-up notifications all wait until the game ends, just like scores and standings already did.",
+	},
+	{
 		n: 1627,
 		date: "2026-12-21",
 		text: "A player who has already played today doesn't play again that day for a team he's traded to (a game watched live, then a trade before the rest of the day). He's in his new team's lineup from the next day.",

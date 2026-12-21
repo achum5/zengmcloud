@@ -32,6 +32,8 @@ import {
 	type RecordDelta,
 } from "./liveGameGate.ts";
 import { processPlayerStats } from "./processPlayerStats.ts";
+import { liveEventMark } from "./liveSpoilers.ts";
+import { shownAdvStats, withShownAdvStats } from "./liveAdvStats.ts";
 import playerStatsInfo from "../core/player/stats.ts";
 import teamStatsInfo from "../core/team/stats.ts";
 import getWinner from "../../common/getWinner.ts";
@@ -788,11 +790,36 @@ export const buildLiveShown = ({
 
 // undefined when no game is being held back here: pages pass it on as is.
 // Never throws; on any trouble the page just shows the stored numbers.
+//
+// Worked out once for as long as the same games are held back and nothing in
+// the cache has changed: a page asks several times, and every page after a
+// sim asks at once.
+let memo: { key: string; shown: Promise<LiveShown | undefined> } | undefined;
+
 export const getLiveShown = async (): Promise<LiveShown | undefined> => {
 	const gate = await getLiveGate();
 	if (gate.games.size === 0) {
+		memo = undefined;
 		return;
 	}
+	const gids = [...gate.games.keys()].sort((a, b) => a - b);
+	const key = [
+		g.get("lid"),
+		g.get("season"),
+		g.get("phase"),
+		gate.phase,
+		idb.cache.writes,
+		gids.map((gid) => `${gid}@${liveEventMark(gid) ?? ""}`).join(","),
+	].join("|");
+	if (memo?.key !== key) {
+		memo = { key, shown: readLiveShown(gate) };
+	}
+	return await memo.shown;
+};
+
+const readLiveShown = async (
+	gate: LiveGate,
+): Promise<LiveShown | undefined> => {
 	try {
 		const season = g.get("season");
 		// (Schools too: a college game held back counts in its conference
@@ -804,7 +831,7 @@ export const getLiveShown = async (): Promise<LiveShown | undefined> => {
 		// (The cache holds this season's games, and hands back its own rows:
 		// only ever read here.)
 		const seasonGames = await idb.cache.games.getAll();
-		return buildLiveShown({
+		const base = buildLiveShown({
 			games: [...gate.games.values()],
 			season,
 			otlSetting: !!g.get("otl", season),
@@ -817,6 +844,17 @@ export const getLiveShown = async (): Promise<LiveShown | undefined> => {
 			phase: gate.phase,
 			eventCutoffs: await liveEventCutoffs(gate),
 		});
+
+		// And the advanced stats worked out from those totals, as they were
+		// before these games (liveAdvStats.ts).
+		const adv = await shownAdvStats(base, gate.games.values());
+		if (!adv || adv.size === 0) {
+			return base;
+		}
+		return {
+			...base,
+			player: (p) => withShownAdvStats(base.player(p), adv),
+		};
 	} catch (error) {
 		console.error("Live game shown numbers failed", error);
 		return;

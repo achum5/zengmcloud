@@ -919,7 +919,12 @@ export const getCommon = async (
 		draftStatus,
 		jerseyNumberInfos,
 		noteTeammates,
-		pRaw,
+		// (As every page has him: a game still being played live isn't in his
+		// numbers yet.)
+		pRaw: await (async () => {
+			const liveShown = await getLiveShown();
+			return liveShown ? liveShown.player(pRaw) : pRaw;
+		})(),
 		pid,
 		player: p,
 		randomDebutsForeverPids,

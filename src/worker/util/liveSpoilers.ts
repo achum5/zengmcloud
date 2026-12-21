@@ -38,12 +38,41 @@ export const setLiveSpoilerProvider = (
 const NONE: ReadonlySet<number> = new Set();
 const NO_SETS: LiveSpoilerSets = { watching: NONE, room: NONE };
 
-export const liveSpoilerSets = (): LiveSpoilerSets => {
+// Games shown live by the clock rather than by somebody's screen: a game
+// simmed into the file at its tip-off and played out on the clock from then
+// (real-clock auto play) - whoever simmed it, and whether the day it was on
+// has been closed since. Each one is `watching` (see above) till the clock
+// says its live part is over, with no day sim showing it early: nothing is
+// to be seen of it before then. The clock's side tells the bars when one
+// ends (sync/connect.ts recheckLiveSpoilers).
+let clockProvider: (() => ReadonlySet<number>) | undefined;
+
+export const setLiveClockProvider = (
+	fn: (() => ReadonlySet<number>) | undefined,
+) => {
+	clockProvider = fn;
+};
+
+const clockGids = (): ReadonlySet<number> => {
 	try {
-		return provider?.() ?? NO_SETS;
+		return clockProvider?.() ?? NONE;
 	} catch {
-		return NO_SETS;
+		return NONE;
 	}
+};
+
+export const liveSpoilerSets = (): LiveSpoilerSets => {
+	let sets: LiveSpoilerSets;
+	try {
+		sets = provider?.() ?? NO_SETS;
+	} catch {
+		sets = NO_SETS;
+	}
+	const clock = clockGids();
+	if (clock.size === 0) {
+		return sets;
+	}
+	return { watching: new Set([...sets.watching, ...clock]), room: sets.room };
 };
 
 export const liveSpoilerGids = (): ReadonlySet<number> => {

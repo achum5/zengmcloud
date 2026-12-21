@@ -826,6 +826,11 @@ class Cache {
 
 	_dirtyIndexes: Set<Store>;
 
+	// Goes up with every row written, deleted or (re)loaded, whichever store:
+	// for work done off the cache's rows that can be reused for as long as
+	// nothing has changed (util/liveGameShown.ts).
+	writes = 0;
+
 	// College games written since the cache was filled (see getData for games).
 	// They're rows of the games store, kept apart from its pro rows so that
 	// getAll, getAllByKey and every other read of the whole store stay pro
@@ -1108,6 +1113,7 @@ class Cache {
 
 	// prevRow is the row that was in the cache with the same primary key before row was stored
 	_markDirtyIndexes(store: Store, row?: any, prevRow?: any) {
+		this.writes += 1;
 		const indexes = storeInfos[store].indexes;
 		if (!indexes) {
 			return;
@@ -1252,6 +1258,7 @@ class Cache {
 		{
 			// No getData implies no need to store any records in cache except new ones
 			const data = getData ? await getData(transaction, season) : [];
+			this.writes += 1;
 			if (!append) {
 				this._data[store] = {};
 				if (store === "games") {
@@ -1305,6 +1312,7 @@ class Cache {
 	// database does not have would survive to the next flush and resurrect it.
 	discardForRestore() {
 		this._fillHeld = undefined;
+		this.writes += 1;
 		for (const store of STORES) {
 			this._data[store] = {};
 			this._deletes[store] = new Set();

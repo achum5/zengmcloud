@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { g } from "../util/index.ts";
 import { getAwardCandidates } from "../core/awards/getAwardCandidates.ts";
 import { groupByUnique } from "../../common/utils.ts";
@@ -10,6 +11,8 @@ import { team } from "../core/index.ts";
 
 const getTeams = async (season: number) => {
 	const teams = await team.getFormattedAll({
+		// (A game still being played live isn't in a record yet.)
+		liveShown: await getLiveShown(),
 		attrs: ["tid"],
 		seasonAttrs: ["won", "lost", "tied", "otl"],
 		season,
@@ -53,6 +56,7 @@ export default defineView({
 			const { awardCandidates, errorMessages } = await getAwardCandidates(
 				season,
 				g.get("awards"),
+				{ liveShown: await getLiveShown() },
 			);
 
 			teams ??= await getTeams(season);

@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -63,6 +64,8 @@ export default defineView({
 
 		const stats = DRAFT_HISTORY_STATS;
 		const formatOptions = {
+			// (A game still being played live isn't in his numbers yet.)
+			liveShown: await getLiveShown(),
 			attrs: [
 				"tid",
 				"abbrev",
