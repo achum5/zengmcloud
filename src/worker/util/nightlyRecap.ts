@@ -32,6 +32,17 @@ export type RecapLeader = {
 	pts: number;
 	trb: number;
 	ast: number;
+	// The rest of his line, for the story's box.
+	min: number;
+	fg: number;
+	fga: number;
+	tp: number;
+	tpa: number;
+	ft: number;
+	fta: number;
+	stl: number;
+	blk: number;
+	tov: number;
 	// Hollinger's game score, as the box score picks its best lines.
 	gs: number;
 };
@@ -73,13 +84,24 @@ export type RecapNightGame = {
 	headline?: string;
 };
 
-// How many of each team's players the FINAL card shows.
-export const LEADERS_SHOWN = 3;
+// How many of each team's best lines are kept: the FINAL card shows the
+// first few (RecapCards.tsx), the story's box all of them.
+const LEADERS_KEPT = 5;
 
 const statsOf = (p: any) => ({
 	pts: p.pts ?? 0,
 	trb: (p.orb ?? 0) + (p.drb ?? 0),
 	ast: p.ast ?? 0,
+	min: p.min ?? 0,
+	fg: p.fg ?? 0,
+	fga: p.fga ?? 0,
+	tp: p.tp ?? 0,
+	tpa: p.tpa ?? 0,
+	ft: p.ft ?? 0,
+	fta: p.fta ?? 0,
+	stl: p.stl ?? 0,
+	blk: p.blk ?? 0,
+	tov: p.tov ?? 0,
 });
 
 const leadersOf = async (players: any[]): Promise<RecapLeader[]> => {
@@ -87,7 +109,7 @@ const leadersOf = async (players: any[]): Promise<RecapLeader[]> => {
 		.filter((p) => (p.min ?? 0) > 0)
 		.map((p) => ({ p, score: helpers.gameScore(p) }))
 		.sort((a, b) => b.score - a.score)
-		.slice(0, LEADERS_SHOWN);
+		.slice(0, LEADERS_KEPT);
 	const out: RecapLeader[] = [];
 	for (const { p, score } of ranked) {
 		const row = await idb.merged.players.get(p.pid);

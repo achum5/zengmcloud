@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
 	DEFAULT_RECAP_LENGTH,
+	PLAY_S,
 	playsPerGame,
 	RECAP_LENGTHS,
 	type RecapLength,
@@ -59,8 +60,6 @@ import RecapStory, { StoryEntry } from "./RecapStory.tsx";
 
 const CARD_MS = 4500;
 const FINAL_MS = 5500;
-// About how long a play runs, for the running times.
-const PLAY_S = 7;
 
 const LENGTH_KEY = "nightlyRecapLength";
 const readLength = (): RecapLength => {

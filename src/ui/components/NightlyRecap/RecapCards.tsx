@@ -12,6 +12,9 @@ import type {
 import { lightness, shade } from "../../views/LiveGame/court3d/figure.ts";
 import { PlayerPicture } from "../PlayerPicture.tsx";
 
+// How many of each team's leaders the FINAL card shows.
+const LEADERS_SHOWN = 3;
+
 // THE NIGHTLY RECAP'S GRAPHICS, drawn over and between the 3D court the way
 // the NBA's recap draws its own (see the design's reference frames): the
 // screen split in the two teams' colors with their logos cut off at the
@@ -603,7 +606,7 @@ export const FinalCard = ({
 									borderTop: `0.2em solid ${t.colors[1]}`,
 								}}
 							>
-								{t.leaders.map((p) => (
+								{t.leaders.slice(0, LEADERS_SHOWN).map((p) => (
 									<Leader
 										key={p.pid}
 										p={p}

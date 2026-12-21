@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1621,
+		date: "2026-12-21",
+		text: "Nightly Recap story: each game now plays about a minute of its best highlights instead of one play, and shows a compact box score under it with each team's top five players (points, rebounds, assists, steals, blocks, FG and 3P).",
+	},
+	{
 		n: 1620,
 		date: "2026-12-21",
 		text: "3D games: a missed shot that gets tipped off someone's fingertips no longer zips sideways through the air to the rebounder. It pops off his hand at the pace a real tap does, so it drops to the man who grabs it instead of bending to him like a pass.",

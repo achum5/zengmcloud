@@ -6,6 +6,7 @@ import {
 	type CSSProperties,
 	type ReactNode,
 } from "react";
+import { playsIn } from "../../../common/recapLength.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -28,12 +29,16 @@ import { clipOf, loadFeed, pickedOf, spanOf, type Feeds } from "./feeds.ts";
 
 // THE NIGHTLY RECAP AS A STORY (StoryPlayer.tsx), tapped through: the night,
 // then each game, the biggest first - its final, its headline in the night's
-// written recap, its play of the game on the 3D court, each side's best line
+// written recap, about a minute of its highlights on the 3D court, each
+// side's best line
 // - then the night's top performers.
 
 // The 3D court set up only once its slide has been up this long: not for
 // each slide tapped straight past.
 const SETTLE_MS = 450;
+// A game's highlights on its slide: about a minute of its best plays (Alex
+// 12-21), cut from its reel as the recap cuts them.
+const STORY_PLAYS = playsIn(60);
 // How many of the night's best lines its last slide shows.
 const TOP_SHOWN = 5;
 
@@ -42,8 +47,8 @@ const winnerOf = (game: RecapNightGame) => {
 	return away.pts > home.pts ? away : home;
 };
 
-// The game's play of the game - the one a one-play recap shows - cut from
-// its reel. (undefined: on its way. null: none to show.)
+// The game's highlights (STORY_PLAYS of them, its play of the game among
+// them), cut from its reel. (undefined: on its way. null: none to show.)
 const usePlay = (feeds: Feeds, game: RecapNightGame) => {
 	const [got, setGot] = useState<
 		| {
@@ -61,7 +66,7 @@ const usePlay = (feeds: Feeds, game: RecapNightGame) => {
 			if (!live) {
 				return;
 			}
-			const picked = feed ? pickedOf(feed, "one", game.mvp) : [];
+			const picked = feed ? pickedOf(feed, STORY_PLAYS, game.mvp) : [];
 			if (!feed || picked.length === 0) {
 				setGot(null);
 				return;
@@ -94,7 +99,7 @@ const useAhead = (feeds: Feeds, next: RecapNightGame | undefined) => {
 			if (!live || !feed) {
 				return;
 			}
-			const picked = pickedOf(feed, "one", next.mvp);
+			const picked = pickedOf(feed, STORY_PLAYS, next.mvp);
 			if (picked.length === 0) {
 				return;
 			}
@@ -333,6 +338,59 @@ const LeaderBar = ({
 	);
 };
 
+// A man's name in a box score's room: "M. Sanders".
+const shortName = (name: string) => {
+	const space = name.indexOf(" ");
+	return space > 0 ? `${name[0]}. ${name.slice(space + 1)}` : name;
+};
+
+// A box's columns, after the man's name.
+const BOX_COLS: [string, (p: RecapLeader) => ReactNode][] = [
+	["PTS", (p) => p.pts],
+	["REB", (p) => p.trb],
+	["AST", (p) => p.ast],
+	["STL", (p) => p.stl],
+	["BLK", (p) => p.blk],
+	["FG", (p) => `${p.fg}-${p.fga}`],
+	["3P", (p) => `${p.tp}-${p.tpa}`],
+];
+
+// A side's best lines, as a box score has them: its logo and abbreviation
+// on its color over the columns, a row a man, the best first.
+const TeamBox = ({ t }: { t: RecapCardTeam }) => {
+	const { bg, fg } = bannerColors(t.colors);
+	return (
+		<table className="rs-box">
+			<thead style={{ background: bg, color: fg }}>
+				<tr>
+					<th className="rs-box-team">
+						{t.imgURL ? <img src={t.imgURL} alt="" /> : null}
+						{t.rank !== undefined ? `${t.rank} ` : ""}
+						{t.abbrev}
+					</th>
+					{BOX_COLS.map(([label]) => (
+						<th key={label}>{label}</th>
+					))}
+				</tr>
+			</thead>
+			<tbody>
+				{t.leaders.map((p) => (
+					<tr key={p.pid}>
+						<td className="rs-box-name">
+							<a href={helpers.leagueUrl(["player", p.pid])}>
+								{shortName(p.name)}
+							</a>
+						</td>
+						{BOX_COLS.map(([label, value]) => (
+							<td key={label}>{value(p)}</td>
+						))}
+					</tr>
+				))}
+			</tbody>
+		</table>
+	);
+};
+
 // A slide's heading: what it is small over it, big.
 const Head = ({ kicker, title }: { kicker: ReactNode; title: ReactNode }) => (
 	<>
@@ -354,23 +412,16 @@ const GameSlide = ({
 }) => {
 	useAhead(feeds, next);
 	const [home, away] = game.teams;
-	const winner = winnerOf(game);
-	const loser = winner === home ? away : home;
-	const best = [winner, loser].flatMap((t) =>
-		t.leaders[0] ? [{ p: t.leaders[0], t }] : [],
-	);
 	return (
 		<>
 			<FinalCard game={game} />
 			{game.headline ? <h2 className="rs-headline">{game.headline}</h2> : null}
 			<Play key={game.gid} feeds={feeds} game={game} />
-			{best.length > 0 ? (
-				<div className="rs-leads">
-					{best.map(({ p, t }) => (
-						<LeaderBar key={p.pid} p={p} t={t} season={season} />
-					))}
-				</div>
-			) : null}
+			<div className="rs-boxes">
+				{[away, home].map((t) =>
+					t.leaders.length > 0 ? <TeamBox key={t.tid} t={t} /> : null,
+				)}
+			</div>
 		</>
 	);
 };
