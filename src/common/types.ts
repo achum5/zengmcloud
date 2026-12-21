@@ -4929,13 +4929,29 @@ export type ScoreBugPiece = {
 // drawn as a score bug is, its pieces in its own units. `matchup`, the two
 // teams over the first look at the building (`matchupTitled`, the same with
 // the game's own line over it - an event's name, a tournament's round);
-// `starters`, a side's five, across the bottom; and `lineups`, both sides'
-// fives on one graphic, up over both sides' looks (in place of `starters`).
+// `starters`, a side's five, across the bottom (`startersAway`,
+// `startersHome`: the road side's, the home side's, in place of it - a
+// network putting the two up differently); and `lineups`, both sides' fives
+// on one graphic, up over both sides' looks (in place of `starters`).
 export type LeadInBars = {
 	matchup?: LeadInBarStyle;
 	matchupTitled?: LeadInBarStyle;
 	starters?: LeadInBarStyle;
+	startersAway?: LeadInBarStyle;
+	startersHome?: LeadInBarStyle;
 	lineups?: LeadInBarStyle;
+};
+// A starter's piece's own look while he is the one being called out (see
+// LeadInBarPiece's `called`), eased to from its own and back: seen or not
+// (`opacity`), its colors, its shadow and border, its writing or picture
+// bigger (`scale`, round its middle).
+export type LeadInCalled = {
+	opacity?: number;
+	color?: string;
+	background?: string;
+	shadow?: string;
+	border?: string;
+	scale?: number;
 };
 // A move of a piece (or of the whole bar), at `t` ms after the bar starts
 // coming in - or going out: moved over (`x`, `y`, in the bar's units),
@@ -4998,7 +5014,9 @@ export type LeadInBarPiece = {
 	// {region} {name} {abbrev} the side's names, {poll} its Top 25 rank (at
 	// `sub` size and `subWeight`, raised `subRaise`; gone with no rank), {rec}
 	// its record, {crec} its conference record ("{rec} ({crec})": 14-2
-	// (5-0); none before conference play), {conf} its conference; {title} the game's own line; {arena}
+	// (5-0); none before conference play), {conf} its conference; a pro team's
+	// place in its conference, {ord} ("1st") and {group} ("West"): "{ord} in
+	// {group}"; {title} the game's own line; {arena}
 	// {city} {state} where it's played ({stateName}: the state or province
 	// written out, "Ontario" for ON); a starter's {first} {last} {number}
 	// {class} {height}. Anything after a "|" is written in `subFont` (and
@@ -5063,6 +5081,13 @@ export type LeadInBarPiece = {
 	// leadInHeads.ts) - 6.8 and 0.47 when not given.
 	headSpan?: number;
 	headChin?: number;
+	// A starter's piece (`slot`): its look while he is the one called out -
+	// the starters introduced one by one, as the building's announcer does,
+	// each side's turn long enough for all five (see leadIn.ts LeadInPace).
+	// One man's card at a time: each man's pieces unseen (`opacity` 0) but
+	// while he is called (`opacity` 1), crossing over from one to the next.
+	// (Its `opacity`, and its own, are kept apart from its moves'.)
+	called?: LeadInCalled;
 	in?: LeadInMotion;
 	out?: LeadInMotion;
 };

@@ -8,7 +8,13 @@ import { courtRosterOf, courtTeamsOf, startersOf } from "./courtInput.ts";
 import { FaceLoader } from "./FaceLoader.tsx";
 import { lightness, shade } from "./figure.ts";
 import { LeadIn, type LeadInTeam } from "./LeadIn.tsx";
-import { OPEN_MS, waitGraphicAt, type LeadInGraphic } from "./leadIn.ts";
+import {
+	OPEN_MS,
+	waitCalledAt,
+	waitGraphicAt,
+	type LeadInGraphic,
+	type LeadInPace,
+} from "./leadIn.ts";
 import { leadersOf, leadInInfoOf } from "./leadInInfo.ts";
 
 // THE BROADCAST'S LEAD-IN WHILE A PHONE BUILDS THE GAME (see buildFirst.ts:
@@ -197,7 +203,11 @@ export const BuildShow = ({
 		[info],
 	);
 	const wait = useCallback(
-		(t: number, joined: boolean) => waitGraphicAt(t, has, joined),
+		(t: number, pace: LeadInPace) => waitGraphicAt(t, has, pace),
+		[has],
+	);
+	const waitCall = useCallback(
+		(t: number, pace: LeadInPace) => waitCalledAt(t, has, pace),
 		[has],
 	);
 
@@ -244,7 +254,7 @@ export const BuildShow = ({
 				}}
 			>
 				<WaitSet teams={info.teams} />
-				<LeadIn info={info} tickRef={tick} at={wait} flat />
+				<LeadIn info={info} tickRef={tick} at={wait} callAt={waitCall} flat />
 				<div
 					style={{
 						position: "absolute",

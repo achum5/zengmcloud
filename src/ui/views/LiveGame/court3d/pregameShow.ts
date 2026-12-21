@@ -7,7 +7,7 @@ import {
 	type LeadInAim,
 	type LeadInCast,
 	OPEN_HOLD,
-	SEEN_FROM,
+	seenFrom,
 } from "./leadIn.ts";
 import { stageWarmup, WARMUP_MS, type Warmup } from "./pregame.ts";
 import type { Moment } from "./scene.ts";
@@ -62,8 +62,10 @@ export const planShow = (
 		starters: [number[], number[]];
 		keys?: [number | undefined, number | undefined];
 		// Its graphics already up while the game was built (see
-		// BuildShow.tsx): from the look over the building (see SEEN_FROM).
+		// BuildShow.tsx): from the look over the building (see seenFrom).
 		seen?: boolean;
+		// Its starters called out one by one (see leadIn.ts LeadInPace).
+		calls?: boolean;
 	},
 ): ShowPlan => {
 	const warm = stageWarmup(players, seed);
@@ -90,8 +92,9 @@ export const planShow = (
 		};
 		plan.leadIn = {
 			closeOn: [pick(0), pick(1)],
-			from: leadIn.seen ? -SEEN_FROM : 0,
+			from: leadIn.seen ? -seenFrom(leadIn.calls) : 0,
 			...(leadIn.seen ? { seen: true } : {}),
+			...(leadIn.calls ? { calls: true } : {}),
 		};
 	}
 	return plan;
@@ -115,6 +118,7 @@ export const showEndsAt = (
 			leadInEndsAt(
 				readyAt === undefined ? undefined : readyAt - plan.leadIn.from,
 				plan.leadIn.seen,
+				plan.leadIn.calls,
 			)
 		: readyAt === undefined
 			? Infinity
@@ -142,7 +146,7 @@ export const leadInTime = (plan: ShowPlan, t: number, up: boolean): number => {
 	if (!li) {
 		return t;
 	}
-	const hold = li.seen ? SEEN_FROM : OPEN_HOLD;
+	const hold = li.seen ? seenFrom(li.calls) : OPEN_HOLD;
 	if (!up && t - li.from > hold) {
 		li.from = t - hold;
 	}

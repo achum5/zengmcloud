@@ -91,6 +91,37 @@ describe("parseLeadInBars", () => {
 		});
 	});
 
+	test("each side's starters a graphic of their own, a man's look while he is called out", () => {
+		const card = {
+			...bar,
+			pieces: [
+				{
+					show: "head",
+					x: 0,
+					y: 0,
+					w: 200,
+					h: 200,
+					slot: 2,
+					opacity: 0,
+					called: { opacity: 1 },
+				},
+				{
+					show: "text",
+					x: 0,
+					y: 200,
+					w: 200,
+					h: 40,
+					slot: 2,
+					text: "{last}",
+					color: "home1",
+					called: { color: "#ffffff", scale: 1.1, shadow: "0 0 4px #000" },
+				},
+			],
+		};
+		const bars = { startersAway: card, startersHome: bar };
+		assert.deepStrictEqual(parseLeadInBars(bars) as unknown, bars);
+	});
+
 	test("says what's wrong", () => {
 		const piece = (p: object) => ({
 			matchup: { ...bar, pieces: [{ ...bar.pieces[1], ...p }] },
@@ -107,6 +138,12 @@ describe("parseLeadInBars", () => {
 			[piece({ inkAs: "dots" }), /"inkAs" should be/],
 			[piece({ inkLine: 0.5 }), /"inkLine" should be/],
 			[piece({ turn: "up" }), /"turn" should be a number/],
+			[piece({ called: { opacity: 1 } }), /"called" .* needs his "slot"/],
+			[
+				piece({ slot: 0, called: { width: 3 } }),
+				/"called": unknown field "width"/,
+			],
+			[piece({ slot: 0, called: { scale: -1 } }), /"scale" should be a number/],
 			[
 				piece({ in: { moves: [{ t: 500 }, { t: 100 }] } }),
 				/"in": move 2 "t" should be ms/,

@@ -86,9 +86,12 @@ export const leadInInfoOf = ({
 	const info = boxScore?.gamecast;
 	const confs: (string | undefined)[] = boxScore?.leadIn?.confs ?? [];
 	const classes: Record<number, string> = boxScore?.leadIn?.classes ?? {};
-	// (A pro team's place: "3rd West".)
+	// (A pro team's place: "3rd West" - its place, "3rd", in its
+	// conference, "West".)
+	const standing = (tid: number | undefined) =>
+		college ? undefined : standingOf(info, tid);
 	const placeOf = (tid: number | undefined) => {
-		const st = college ? undefined : standingOf(info, tid);
+		const st = standing(tid);
 		return st ? `${helpers.ordinal(st.rank)} ${st.conf}` : undefined;
 	};
 	const teamOf = (t: any, b: any, conf: string | undefined): LeadInTeam => {
@@ -115,7 +118,11 @@ export const leadInInfoOf = ({
 					? { confRecord: schoolConfWL(b) }
 					: {}
 				: placeOf(b?.tid)
-					? { place: placeOf(b?.tid) }
+					? {
+							place: placeOf(b?.tid),
+							ord: helpers.ordinal(standing(b?.tid)!.rank),
+							group: standing(b?.tid)!.conf,
+						}
 					: {}),
 		};
 	};

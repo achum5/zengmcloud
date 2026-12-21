@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1598,
+		date: "2026-12-21",
+		text: "With Team Info, NBC and Peacock games now have NBC's own pregame graphics: the matchup bar with each team's logo on its plate, the records and places (\"21-5 1st in West\"), the show's title and the arena, then the road team's starters one card at a time as each is introduced, and the home team's starting five on one strip with the man being introduced lit up. Broadcasts can now introduce starters one at a time.",
+	},
+	{
 		n: 1597,
 		date: "2026-12-21",
 		text: "Shared leagues: if your device ever shows a different day or roster than your league mates', Multiplayer Sync > Force full resync now fixes it. It re-applies the league's recent changes from the cloud onto your device. It used to say there was nothing to restore from.",

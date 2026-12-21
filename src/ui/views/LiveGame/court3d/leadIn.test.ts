@@ -1,11 +1,15 @@
 import { assert, describe, test } from "vitest";
 import {
+	CALL_MS,
+	calledAt,
 	CORE_MS,
+	coreMs,
 	graphicAt,
 	OPEN_HOLD,
 	OPEN_MS,
 	SEEN_FROM,
 	segAt,
+	waitCalledAt,
 	waitGraphicAt,
 } from "./leadIn.ts";
 import { warmupMoment } from "./pregame.ts";
@@ -139,7 +143,7 @@ describe("the lead-in while a phone builds the game", () => {
 		const up = (joined: boolean) => {
 			const spans: [string | undefined, number][] = [];
 			for (let t = OPEN_MS; t < OPEN_MS + 34_000; t += 25) {
-				const g = waitGraphicAt(t, all, joined);
+				const g = waitGraphicAt(t, all, { joined });
 				const isStarters = g === "starters0" || g === "starters1";
 				if (spans.at(-1)?.[0] !== (isStarters ? "s" : g)) {
 					spans.push([isStarters ? "s" : g, t]);
@@ -153,8 +157,8 @@ describe("the lead-in while a phone builds the game", () => {
 		const s0 = segAt(CORE_MS - 5600 - 1);
 		assert.strictEqual(s0.kind, "starters0");
 		assert.isUndefined(graphicAt(s0.t1 - 1));
-		assert.strictEqual(graphicAt(s0.t1 - 1, true), "starters0");
-		assert.strictEqual(graphicAt(s0.t1 + 1, true), "starters1");
+		assert.strictEqual(graphicAt(s0.t1 - 1, { joined: true }), "starters0");
+		assert.strictEqual(graphicAt(s0.t1 + 1, { joined: true }), "starters1");
 	});
 
 	test("a side with no key man going in: his turn left out, no gap for it", () => {
@@ -188,5 +192,104 @@ describe("the lead-in while a phone builds the game", () => {
 			assert.isTrue(g === undefined || g === "matchup", `${t}: ${g}`);
 		}
 		assert.isBelow(showEndsAt(0, plan) - 3000, 6000);
+	});
+});
+
+describe("starters called out one by one", () => {
+	const all = () => true;
+	// Who is called, in order, as t goes (side:slot), and for how long each.
+	const calls = (
+		at: (t: number) => { side: number; slot: number } | undefined,
+		from: number,
+		to: number,
+	) => {
+		const order: [string, number][] = [];
+		for (let t = from; t < to; t += 20) {
+			const c = at(t);
+			const k = c ? `${c.side}:${c.slot}` : "-";
+			if (order.at(-1)?.[0] !== k) {
+				order.push([k, 0]);
+			}
+			order.at(-1)![1] += 20;
+		}
+		return order;
+	};
+	const FIVES = [
+		"0:0",
+		"0:1",
+		"0:2",
+		"0:3",
+		"0:4",
+		"1:0",
+		"1:1",
+		"1:2",
+		"1:3",
+		"1:4",
+	];
+
+	test("over the 3D: each side's turn long enough for five calls, each man in turn", () => {
+		assert.isAbove(coreMs(true), CORE_MS);
+		const s0 = segAt(coreMs(true) - 1, true);
+		assert.strictEqual(s0.kind, "starters1");
+		assert.isAtLeast(s0.t1 - s0.t0, 5 * CALL_MS);
+		const order = calls(
+			(t) => calledAt(t, { calls: true }),
+			0,
+			coreMs(true) + 2000,
+		);
+		assert.deepEqual(
+			order.map(([k]) => k).filter((k) => k !== "-"),
+			FIVES,
+		);
+		for (const [k, ms] of order) {
+			if (k !== "-") {
+				assert.isAtLeast(ms, CALL_MS - 20, k);
+			}
+		}
+		// (Not a broadcast that calls them: no one, and its turns as they were.)
+		assert.isUndefined(calledAt(s0.t0 + 1000));
+		assert.strictEqual(segAt(CORE_MS - 1).kind, "starters1");
+		// Each side's graphic up over its own five's calls.
+		for (let t = 0; t < coreMs(true); t += 50) {
+			const c = calledAt(t, { calls: true });
+			const g = graphicAt(t, { calls: true });
+			if (c && g) {
+				assert.strictEqual(g, c.side === 0 ? "starters0" : "starters1");
+			}
+		}
+	});
+
+	test("while a phone builds the game: the same five calls each side's turn", () => {
+		const order = calls(
+			(t) => waitCalledAt(t, all, { calls: true }),
+			OPEN_MS,
+			OPEN_MS + 9000 + 12_000 + 2 * (5 * CALL_MS + 800),
+		);
+		assert.deepEqual(
+			order.map(([k]) => k).filter((k) => k !== "-"),
+			FIVES,
+		);
+		assert.isUndefined(waitCalledAt(OPEN_MS + 30_000, all));
+	});
+
+	test("the cameras' starters shots as long as the calls", () => {
+		const { players } = fakeGame("lead-calls", 30);
+		const starters = ([0, 1] as const).map((side) =>
+			players
+				.filter((p) => p.team === side)
+				.slice(0, 5)
+				.map((p) => p.pid),
+		) as [number[], number[]];
+		const plan = planShow(players, gidOf("lead-calls"), {
+			starters,
+			calls: true,
+		});
+		assert.strictEqual(showEndsAt(0, plan), coreMs(true));
+		const m = warmupMoment(
+			plan.warm,
+			warmAt(coreMs(true) - 100),
+			() => ({}) as any,
+		);
+		assert.isOk(showAim(plan, coreMs(true) - 100, false, m));
 	});
 });

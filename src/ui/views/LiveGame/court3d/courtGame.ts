@@ -85,6 +85,8 @@ export type GameOf = {
 	// The lead-in's graphics already up while it was built (see
 	// BuildShow.tsx): its own from the look over the building.
 	seen: boolean;
+	// Its starters called out one by one (see leadIn.ts LeadInPace).
+	calls: boolean;
 	build: string;
 };
 
@@ -110,6 +112,7 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	sameList(a.starters[1], b.starters[1]) &&
 	sameList(a.keys, b.keys) &&
 	a.seen === b.seen &&
+	a.calls === b.calls &&
 	a.build === b.build;
 
 // How the game looks (see courtLooks.ts): the home floor's colors and
@@ -253,6 +256,7 @@ const NO_GAME: GameOf = {
 	starters: [[], []],
 	keys: [undefined, undefined],
 	seen: false,
+	calls: false,
 	build: "?",
 };
 
@@ -697,7 +701,8 @@ export const makeCourtGame = ({
 		}
 		// The show planned afresh for each game (its last one's headshots
 		// let go of by the page - see CourtSays show).
-		if (changed(onShowGame, [gid, roster, showWanted, hasEvents])) {
+		// (And its starters' turns as long as calling them out takes.)
+		if (changed(onShowGame, [gid, roster, showWanted, hasEvents, game.calls])) {
 			showPlan = undefined;
 			showOver = false;
 			planned += 1;
@@ -716,6 +721,7 @@ export const makeCourtGame = ({
 							starters: [game.starters[0], game.starters[1]],
 							keys: [game.keys[0], game.keys[1]],
 							seen: game.seen,
+							calls: game.calls,
 						});
 					} catch (error) {
 						console.error("3D pregame show failed to stage", error);

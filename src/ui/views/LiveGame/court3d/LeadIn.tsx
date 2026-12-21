@@ -10,7 +10,14 @@ import {
 import { PlayerPicture } from "../../../components/PlayerPicture.tsx";
 import { lightness, shade } from "./figure.ts";
 import type { LeadInBars } from "../../../../common/types.ts";
-import { graphicAt, type LeadInGraphic } from "./leadIn.ts";
+import {
+	calledAt,
+	graphicAt,
+	leadInCalls,
+	type LeadInCall,
+	type LeadInGraphic,
+	type LeadInPace,
+} from "./leadIn.ts";
 import {
 	LeadInBar,
 	leadInBarOutMs,
@@ -41,8 +48,11 @@ export type LeadInTeam = {
 	// before its first conference game).
 	conf?: string;
 	confRecord?: string;
-	// A pro team's place ("3rd West").
+	// A pro team's place ("3rd West"): in its conference ("3rd"), and which
+	// ("West").
 	place?: string;
+	ord?: string;
+	group?: string;
 };
 
 // What follows its record, in parentheses: a school's conference record, a
@@ -775,6 +785,7 @@ export const LeadIn = ({
 	info,
 	tickRef,
 	at = graphicAt,
+	callAt = calledAt,
 	opens = true,
 	flat = false,
 }: {
@@ -782,9 +793,11 @@ export const LeadIn = ({
 	// Told the show's time each frame (see pregameShow's onTick).
 	tickRef: RefObject<((t: number) => void) | undefined>;
 	// What is up at its time t: over the 3D court's shots (leadIn.ts
-	// graphicAt), or with no picture under it (waitGraphicAt).
-	// (`joined`: both sides' starters on one graphic, see graphicAt.)
-	at?: (t: number, joined: boolean) => LeadInGraphic | undefined;
+	// graphicAt), or with no picture under it (waitGraphicAt) - and who is
+	// being called out then (calledAt, waitCalledAt). (`pace`: how its
+	// broadcast puts its starters up, see LeadInPace.)
+	at?: (t: number, pace: LeadInPace) => LeadInGraphic | undefined;
+	callAt?: (t: number, pace: LeadInPace) => LeadInCall | undefined;
 	// Begun from its open - or not, its graphics seen already (see
 	// pregameShow.ts SEEN_FROM).
 	opens?: boolean;
@@ -794,10 +807,19 @@ export const LeadIn = ({
 }) => {
 	askFonts();
 	const [up, setUp] = useState<Up>(() => (opens ? { now: "open" } : {}));
+	const [call, setCall] = useState<LeadInCall | undefined>(undefined);
 	const atRef = useRef(at);
 	atRef.current = at;
-	const joinedRef = useRef(false);
-	joinedRef.current = info.bars?.lineups !== undefined;
+	const callAtRef = useRef(callAt);
+	callAtRef.current = callAt;
+	const paceRef = useRef<LeadInPace>({});
+	const joined = info.bars?.lineups !== undefined;
+	const calls = leadInCalls(info.bars);
+	if (paceRef.current.joined !== joined || paceRef.current.calls !== calls) {
+		paceRef.current = { joined, calls };
+	}
+	const callRef = useRef(call);
+	callRef.current = call;
 	const upRef = useRef(up);
 	upRef.current = up;
 	// (The lead-in's time, for the open's own frames.)
@@ -805,7 +827,13 @@ export const LeadIn = ({
 	useEffect(() => {
 		tickRef.current = (t: number) => {
 			tRef.current = t;
-			const now = atRef.current(t, joinedRef.current);
+			const now = atRef.current(t, paceRef.current);
+			const c = callAtRef.current(t, paceRef.current);
+			const was = callRef.current;
+			if (c?.side !== was?.side || c?.slot !== was?.slot) {
+				callRef.current = c;
+				setCall(c);
+			}
 			const cur = upRef.current;
 			if (now !== cur.now) {
 				const next = { now, was: cur.now };
@@ -827,7 +855,13 @@ export const LeadIn = ({
 	// Both sides' starters on one graphic, up over both their looks - or
 	// each side's on its own.
 	const lineupsBar = bars?.lineups;
-	const startersBar = lineupsBar ? undefined : bars?.starters;
+	const awayBar = lineupsBar
+		? undefined
+		: (bars?.startersAway ?? bars?.starters);
+	const homeBar = lineupsBar
+		? undefined
+		: (bars?.startersHome ?? bars?.starters);
+	const startersBars = [awayBar, homeBar] as const;
 	// (Down and gone.)
 	useEffect(() => {
 		const was = up.was;
@@ -838,7 +872,7 @@ export const LeadIn = ({
 			was === "matchup"
 				? matchupBar
 				: was === "starters0" || was === "starters1"
-					? (lineupsBar ?? startersBar)
+					? (lineupsBar ?? (was === "starters0" ? awayBar : homeBar))
 					: undefined;
 		const id = setTimeout(
 			() => {
@@ -847,7 +881,7 @@ export const LeadIn = ({
 			was === "open" ? 480 : own ? leadInBarOutMs(own) + 40 : 320,
 		);
 		return () => clearTimeout(id);
-	}, [up.was, matchupBar, lineupsBar, startersBar]);
+	}, [up.was, matchupBar, lineupsBar, awayBar, homeBar]);
 
 	const stateOf = (g: LeadInGraphic): BarState =>
 		up.now === g ? "in" : up.was === g ? "out" : "hidden";
@@ -892,6 +926,13 @@ export const LeadIn = ({
 					style={lineupsBar}
 					teams={info.teams}
 					starters={info.starters}
+					called={
+						call === undefined
+							? undefined
+							: call.side === 0
+								? [call.slot, undefined]
+								: [undefined, call.slot]
+					}
 					state={lineupsState}
 				/>
 			) : null}
@@ -901,12 +942,16 @@ export const LeadIn = ({
 				}
 				const t = info.teams[side];
 				const st = stateOf(side === 0 ? "starters0" : "starters1");
+				const startersBar = startersBars[side];
+				// (Its own man called out - in either side's writing, both its.)
+				const slot = call?.side === side ? call.slot : undefined;
 				return startersBar ? (
 					<LeadInBar
 						key={`s${side}`}
 						style={startersBar}
 						teams={[t, t]}
 						starters={[info.starters[side], info.starters[side]]}
+						called={[slot, slot]}
 						state={st}
 					/>
 				) : (

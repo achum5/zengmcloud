@@ -1,3 +1,4 @@
+import type { LeadInBars } from "../../../../common/types.ts";
 import type { Rig, Shot } from "./camera.ts";
 import { evalPlayer } from "./evaluate.ts";
 import {
@@ -36,17 +37,42 @@ export type LeadInKind =
 
 export type LeadInSeg = { kind: LeadInKind; t0: number; t1: number };
 
+// HOW A BROADCAST PUTS UP ITS STARTERS (see LeadInBars): `joined`, both
+// sides' fives on one graphic; `calls`, each man called out in turn, as the
+// building's announcer does - his own look on its graphic while he is (see
+// LeadInBarPiece's `called`), a side's turn long enough for all five.
+export type LeadInPace = { joined?: boolean; calls?: boolean };
+
+// Whether its starters are called out one by one (see leadIn.ts
+// LeadInPace): any of its starters' graphics giving the man called a look of
+// his own.
+export const leadInCalls = (bars: LeadInBars | null | undefined): boolean =>
+	!!bars &&
+	[bars.starters, bars.startersAway, bars.startersHome, bars.lineups].some(
+		(bar) => bar?.pieces.some((p) => p.called !== undefined),
+	);
+
+// (ms) Each man's call, and its graphic up this long into its side's turn
+// before the first and down this long before its end after the last.
+export const CALL_MS = 2200;
+const CALL_IN = 500;
+const CALL_OUT = 300;
+const CALLS_MS = CALL_IN + 5 * CALL_MS + CALL_OUT;
+
 // (ms)
-const CORE: [LeadInKind, number][] = [
+const coreOf = (calls: boolean): [LeadInKind, number][] => [
 	["open", 5600],
 	["wide", 4800],
 	["floor", 5000],
 	["close0", 4200],
 	["corner", 4000],
 	["close1", 4200],
-	["starters0", 5600],
-	["starters1", 5600],
+	["starters0", calls ? CALLS_MS : 5600],
+	["starters1", calls ? CALLS_MS : 5600],
 ];
+const CORE = coreOf(false);
+const CORE_CALLS = coreOf(true);
+const coreFor = (calls = false) => (calls ? CORE_CALLS : CORE);
 const LOOP: [LeadInKind, number][] = [
 	["wide", 5500],
 	["floor", 5000],
@@ -57,27 +83,34 @@ const LOOP: [LeadInKind, number][] = [
 // The open held this far in (its logos up) while the picture is still
 // coming up out of black (see pregameShow.ts leadInTime).
 export const OPEN_HOLD = 3400;
-export const CORE_MS = CORE.reduce((n, [, ms]) => n + ms, 0);
+const sum = (parts: readonly (readonly [unknown, number])[]) =>
+	parts.reduce((n, [, ms]) => n + ms, 0);
+export const coreMs = (calls = false) => sum(coreFor(calls));
+export const CORE_MS = coreMs();
 // When the first of the starters' bars comes on.
-export const STARTERS_AT = CORE.slice(
-	0,
-	CORE.findIndex(([kind]) => kind === "starters0"),
-).reduce((n, [, ms]) => n + ms, 0);
-const LOOP_MS = LOOP.reduce((n, [, ms]) => n + ms, 0);
+export const STARTERS_AT = sum(
+	CORE.slice(
+		0,
+		CORE.findIndex(([kind]) => kind === "starters0"),
+	),
+);
+const LOOP_MS = sum(LOOP);
 
 // The shot on at t (its own time).
-export const segAt = (t: number): LeadInSeg => {
+export const segAt = (t: number, calls = false): LeadInSeg => {
 	let t0 = 0;
-	if (t < CORE_MS) {
-		for (const [kind, ms] of CORE) {
+	const core = coreFor(calls);
+	const end = coreMs(calls);
+	if (t < end) {
+		for (const [kind, ms] of core) {
 			if (t < t0 + ms) {
 				return { kind, t0, t1: t0 + ms };
 			}
 			t0 += ms;
 		}
 	}
-	const n = Math.floor((Math.max(t, CORE_MS) - CORE_MS) / LOOP_MS);
-	t0 = CORE_MS + n * LOOP_MS;
+	const n = Math.floor((Math.max(t, end) - end) / LOOP_MS);
+	t0 = end + n * LOOP_MS;
 	for (const [kind, ms] of LOOP) {
 		if (t < t0 + ms) {
 			return { kind, t0, t1: t0 + ms };
@@ -92,15 +125,17 @@ export const segAt = (t: number): LeadInSeg => {
 // time when it was - and never before the whole of it has been on. (Its
 // graphics already up while the game was built - see BuildShow.tsx,
 // `seen`: from the look over the building, the matchup bar up over it,
-// begun at SEEN_FROM, and over after that one look.)
-export const SEEN_FROM = CORE_MS;
+// begun at seenFrom, and over after that one look.)
+export const seenFrom = (calls = false) => coreMs(calls);
+export const SEEN_FROM = seenFrom();
 export const leadInEndsAt = (
 	readyAt: number | undefined,
 	seen = false,
+	calls = false,
 ): number =>
 	readyAt === undefined
 		? Infinity
-		: Math.max(seen ? SEEN_FROM + LOOP[0]![1] : CORE_MS, readyAt);
+		: Math.max(seen ? seenFrom(calls) + LOOP[0]![1] : coreMs(calls), readyAt);
 
 // What is up over the picture at t: the open, the matchup bar, a side's key
 // man's line (over the look in close on him), a side's starters. (Each up a
@@ -116,16 +151,18 @@ export type LeadInGraphic =
 // lineups - up from the first side's coming in to the second's going, not
 // down and back up between them.)
 const MATCHUP_FROM = CORE[0]![1] + 700;
-const MATCHUP_TO = CORE.slice(0, 3).reduce((n, [, ms]) => n + ms, 0) - 400;
+const MATCHUP_TO = sum(CORE.slice(0, 3)) - 400;
 export const graphicAt = (
 	t: number,
-	joined = false,
+	pace: LeadInPace = {},
 ): LeadInGraphic | undefined => {
-	const seg = segAt(t);
+	const joined = !!pace.joined;
+	const seg = segAt(t, pace.calls);
+	const core = coreMs(pace.calls);
 	if (seg.kind === "open") {
 		return "open";
 	}
-	if (t < CORE_MS) {
+	if (t < core) {
 		if (t >= MATCHUP_FROM && t < MATCHUP_TO) {
 			return "matchup";
 		}
@@ -134,13 +171,13 @@ export const graphicAt = (
 	}
 	if (
 		(seg.kind === "starters0" || seg.kind === "starters1") &&
-		(t >= seg.t0 + 500 || (joined && seg.kind === "starters1")) &&
-		(t < seg.t1 - 300 || (joined && seg.kind === "starters0"))
+		(t >= seg.t0 + CALL_IN || (joined && seg.kind === "starters1")) &&
+		(t < seg.t1 - CALL_OUT || (joined && seg.kind === "starters0"))
 	) {
 		return seg.kind;
 	}
 	if (
-		t < CORE_MS &&
+		t < core &&
 		(seg.kind === "close0" || seg.kind === "close1") &&
 		t >= seg.t0 + 700 &&
 		t < seg.t1 - 300
@@ -150,50 +187,112 @@ export const graphicAt = (
 	return undefined;
 };
 
+// Who is being called out at t (see LeadInPace's `calls`): his side and
+// where he is in its five - from his side's turn's start, each in turn, the
+// last of them till its end.
+export type LeadInCall = { side: Side; slot: number };
+const callIn = (side: Side, at: number, ms: number): LeadInCall => {
+	const each = (ms - CALL_IN - CALL_OUT) / 5;
+	return {
+		side,
+		slot: Math.min(4, Math.max(0, Math.floor((at - CALL_IN) / each))),
+	};
+};
+export const calledAt = (
+	t: number,
+	pace: LeadInPace = {},
+): LeadInCall | undefined => {
+	if (!pace.calls) {
+		return undefined;
+	}
+	const seg = segAt(t, true);
+	return seg.kind === "starters0" || seg.kind === "starters1"
+		? callIn(seg.kind === "starters0" ? 0 : 1, t - seg.t0, seg.t1 - seg.t0)
+		: undefined;
+};
+
 // THE SAME GRAPHICS WITH NO PICTURE UNDER THEM, while a phone builds the
 // game before its 3D comes up (see BuildShow.tsx): the open, then each of
 // them up in turn, round and round till the game is built - the matchup,
 // each side's key man's line, each side's starters (`has`: whether there
 // is one to put up - a side with no key man going in skipped).
-const WAIT: [LeadInGraphic, number][] = [
+const waitOf = (calls: boolean): [LeadInGraphic, number][] => [
 	["matchup", 9000],
 	["key0", 6000],
 	["key1", 6000],
-	["starters0", 6500],
-	["starters1", 6500],
+	["starters0", calls ? CALLS_MS : 6500],
+	["starters1", calls ? CALLS_MS : 6500],
 ];
+const WAIT = waitOf(false);
+const WAIT_CALLS = waitOf(true);
 // (Each up this long after its turn begins, and down this long before it
 // ends.)
 const WAIT_IN = 450;
 const WAIT_OUT = 350;
 export const OPEN_MS = CORE[0]![1];
-export const waitGraphicAt = (
+// Whose turn it is at t, how far into it, and how long it is.
+const waitTurnAt = (
 	t: number,
 	has: (g: LeadInGraphic) => boolean,
-	joined = false,
-): LeadInGraphic | undefined => {
-	if (t < OPEN_MS) {
-		return "open";
-	}
-	const turns = WAIT.filter(([g]) => has(g));
-	const round = turns.reduce((n, [, ms]) => n + ms, 0);
-	if (round <= 0) {
+	calls: boolean,
+):
+	| {
+			g: LeadInGraphic;
+			at: number;
+			ms: number;
+			last?: LeadInGraphic;
+			next?: LeadInGraphic;
+	  }
+	| undefined => {
+	const turns = (calls ? WAIT_CALLS : WAIT).filter(([g]) => has(g));
+	const round = sum(turns);
+	if (round <= 0 || t < OPEN_MS) {
 		return undefined;
 	}
 	let at = (t - OPEN_MS) % round;
 	for (const [i, [g, ms]] of turns.entries()) {
 		if (at < ms) {
-			const fromLast =
-				joined && g === "starters1" && turns[i - 1]?.[0] === "starters0";
-			const toNext =
-				joined && g === "starters0" && turns[i + 1]?.[0] === "starters1";
-			return (at >= WAIT_IN || fromLast) && (at < ms - WAIT_OUT || toNext)
-				? g
-				: undefined;
+			return { g, at, ms, last: turns[i - 1]?.[0], next: turns[i + 1]?.[0] };
 		}
 		at -= ms;
 	}
 	return undefined;
+};
+export const waitGraphicAt = (
+	t: number,
+	has: (g: LeadInGraphic) => boolean,
+	pace: LeadInPace = {},
+): LeadInGraphic | undefined => {
+	if (t < OPEN_MS) {
+		return "open";
+	}
+	const turn = waitTurnAt(t, has, !!pace.calls);
+	if (!turn) {
+		return undefined;
+	}
+	const { g, at, ms } = turn;
+	const joined = !!pace.joined;
+	const fromLast = joined && g === "starters1" && turn.last === "starters0";
+	const toNext = joined && g === "starters0" && turn.next === "starters1";
+	// (A side's starters called out in turn: up and down as over the 3D.)
+	const inMs = pace.calls && g.startsWith("starters") ? CALL_IN : WAIT_IN;
+	const outMs = pace.calls && g.startsWith("starters") ? CALL_OUT : WAIT_OUT;
+	return (at >= inMs || fromLast) && (at < ms - outMs || toNext)
+		? g
+		: undefined;
+};
+export const waitCalledAt = (
+	t: number,
+	has: (g: LeadInGraphic) => boolean,
+	pace: LeadInPace = {},
+): LeadInCall | undefined => {
+	if (!pace.calls) {
+		return undefined;
+	}
+	const turn = waitTurnAt(t, has, true);
+	return turn && (turn.g === "starters0" || turn.g === "starters1")
+		? callIn(turn.g === "starters0" ? 0 : 1, turn.at, turn.ms)
+		: undefined;
 };
 
 // THE CAMERAS.
@@ -387,6 +486,9 @@ const closeCamera = (
 // pregameShow.ts).
 export type LeadInCast = {
 	closeOn: [number | undefined, number | undefined];
+	// Its starters called out one by one (see LeadInPace): their turns as
+	// long as that takes.
+	calls?: boolean;
 };
 
 // A CAMERA WITH NOBODY IN FRONT OF IT. Of the ways a shot can go (`ways`:
@@ -468,7 +570,7 @@ export const leadInAim = (
 	narrow: boolean,
 	m: Moment,
 ): LeadInAim => {
-	const seg = segAt(t);
+	const seg = segAt(t, cast.calls);
 	const u = ease((t - seg.t0) / (seg.t1 - seg.t0));
 	// (Straight along: a camera on a dolly, a pan.)
 	const v = Math.min(1, Math.max(0, (t - seg.t0) / (seg.t1 - seg.t0)));

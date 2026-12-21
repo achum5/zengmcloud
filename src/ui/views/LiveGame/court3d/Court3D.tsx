@@ -111,7 +111,8 @@ import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { type Authored } from "./authored.ts";
 import { LeadIn, type LeadInInfo } from "./LeadIn.tsx";
 import { BuildShow } from "./BuildShow.tsx";
-import { leadersOf, leadInInfoOf } from "./leadInInfo.ts";
+import { leadersOf, leadInBarsOf, leadInInfoOf } from "./leadInInfo.ts";
+import { leadInCalls } from "./leadIn.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
@@ -1351,6 +1352,7 @@ const CourtHere = ({
 		starters: [startersOf(away), startersOf(home)],
 		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
 		seen: leadInSeen,
+		calls: leadInCalls(leadInBarsOf(boxScore, scoreBug)),
 		build: buildHere(),
 	};
 	const gameSaid = useRef<GameOf | undefined>(undefined);

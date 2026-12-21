@@ -8,7 +8,14 @@ import type {
 // A NETWORK'S LEAD-IN BARS (see LeadInBars), checked as a file brings them -
 // and their pictures, as a score bug's are kept (see mapScoreBugURLs).
 
-const BARS = ["matchup", "matchupTitled", "starters", "lineups"] as const;
+const BARS = [
+	"matchup",
+	"matchupTitled",
+	"starters",
+	"startersAway",
+	"startersHome",
+	"lineups",
+] as const;
 const SHOWS = new Set(["box", "image", "logo", "text", "head"]);
 const STYLE_KEYS = new Set([
 	"width",
@@ -130,6 +137,29 @@ const parseMotion = (raw: unknown, at: string): LeadInMotion | string => {
 		last = t;
 	}
 	return raw as unknown as LeadInMotion;
+};
+
+// (A piece's look while its man is called out: an error, or none.)
+const CALLED_NUMBERS = new Set(["opacity", "scale"]);
+const CALLED_STRINGS = new Set(["color", "background", "shadow", "border"]);
+const parseCalled = (raw: unknown, at: string): string | undefined => {
+	if (!isObject(raw)) {
+		return `${at} should be an object.`;
+	}
+	for (const [k, v] of Object.entries(raw)) {
+		if (CALLED_NUMBERS.has(k)) {
+			if (!isNumber(v) || v < 0) {
+				return `${at}: "${k}" should be a number, 0 or more.`;
+			}
+		} else if (CALLED_STRINGS.has(k)) {
+			if (typeof v !== "string") {
+				return `${at}: "${k}" should be text.`;
+			}
+		} else {
+			return `${at}: unknown field "${k}".`;
+		}
+	}
+	return undefined;
 };
 
 export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
@@ -261,6 +291,11 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 				if (!Array.isArray(v) || v.length !== 2 || !v.every(isNumber)) {
 					return `${at}: "${k}" should be two numbers (room left, right).`;
 				}
+			} else if (k === "called") {
+				const called = parseCalled(v, `${at} "called"`);
+				if (called !== undefined) {
+					return called;
+				}
 			} else if (k === "in" || k === "out") {
 				const motion = parseMotion(v, `${at} "${k}"`);
 				if (typeof motion === "string") {
@@ -280,6 +315,9 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 			(!Number.isInteger(p.slot) || (p.slot as number) < 0)
 		) {
 			return `${at}: "slot" should be 0 to 4.`;
+		}
+		if (p.called !== undefined && p.slot === undefined) {
+			return `${at}: "called" is a starter's look: it needs his "slot".`;
 		}
 		if (
 			p.inkLine !== undefined &&

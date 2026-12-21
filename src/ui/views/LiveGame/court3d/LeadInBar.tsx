@@ -127,6 +127,8 @@ const fill = (
 		.replaceAll("{rec}", t?.record ?? "")
 		.replaceAll("{crec}", t?.confRecord ?? t?.place ?? "")
 		.replaceAll("{conf}", t?.conf ?? t?.place ?? "")
+		.replaceAll("{ord}", t?.ord ?? "")
+		.replaceAll("{group}", t?.group ?? "")
 		.replaceAll("{title}", ctx.title ?? "")
 		.replaceAll("{arena}", ctx.site?.arena ?? "")
 		.replaceAll("{city}", ctx.site?.city ?? "")
@@ -169,7 +171,9 @@ const tidy = (s: string) =>
 		.replace(/\(\s*\)/g, "")
 		.replace(/^[\s,|·-]+/, (m) => (m.includes("|") ? "|" : ""))
 		.replace(/[\s,|·-]+$/, (m) => (m.includes("|") ? "|" : ""))
-		.replace(/ {2,}/g, " ");
+		.replace(/ {2,}/g, " ")
+		// (A place with no standings yet: no "in" left on its own.)
+		.replace(/^\s*in\s*$/i, "");
 
 // A piece's moves as keyframes (see LeadInMove): each move keeps what the
 // one before it set that it doesn't.
@@ -199,6 +203,17 @@ const framesOf = (m: LeadInMotion) => {
 };
 const endOf = (m: LeadInMotion | undefined) => m?.moves.at(-1)?.t ?? 0;
 
+// A starter's piece into its look while he is called out, and back (see
+// LeadInBarPiece's `called`).
+const CALL_EASE_MS = 320;
+const CALL_EASE = [
+	"filter",
+	"color",
+	"background-color",
+	"text-shadow",
+	"border-color",
+];
+
 // How long a bar takes to go, ms.
 export const leadInBarOutMs = (style: LeadInBarStyle) =>
 	Math.max(endOf(style.out), ...style.pieces.map((p) => endOf(p.out)));
@@ -209,6 +224,7 @@ export const LeadInBar = ({
 	title,
 	site,
 	starters,
+	called,
 	state,
 }: {
 	style: LeadInBarStyle;
@@ -218,6 +234,9 @@ export const LeadInBar = ({
 	title?: string;
 	site?: LeadInSite;
 	starters?: [LeadInStarter[] | undefined, LeadInStarter[] | undefined];
+	// The man being called out, each side's (see LeadInBarPiece's
+	// `called`): where he is in its five.
+	called?: readonly [number | undefined, number | undefined];
 	state: BarState;
 }) => {
 	const W = style.width;
@@ -477,7 +496,18 @@ export const LeadInBar = ({
 		);
 	};
 
-	const piece = (p: LeadInBarPiece, i: number) => {
+	const piece = (own: LeadInBarPiece, i: number) => {
+		// (Its man called out: its look while he is - see `called`.)
+		const calling =
+			own.called !== undefined &&
+			own.slot !== undefined &&
+			called?.[own.side === "home" ? 1 : 0] === own.slot;
+		const {
+			opacity: calledOpacity,
+			scale: calledScale,
+			...calledLook
+		} = own.called ?? {};
+		const p: LeadInBarPiece = calling ? { ...own, ...calledLook } : own;
 		const pad = p.pad ?? [0, 0];
 		const box: CSSProperties = {
 			position: "absolute",
@@ -510,6 +540,19 @@ export const LeadInBar = ({
 			opacity: p.opacity,
 			lineHeight: 1,
 		};
+		// (A starter's piece with a look of its own while he is called out:
+		// eased into it and back. Seen or not as a filter, its moves' opacity
+		// apart from it.)
+		if (own.called) {
+			const seen = calling
+				? (calledOpacity ?? own.opacity ?? 1)
+				: (own.opacity ?? 1);
+			box.opacity = undefined;
+			box.filter = seen < 1 ? `opacity(${seen})` : "opacity(1)";
+			box.transition = CALL_EASE.map((k) => `${k} ${CALL_EASE_MS}ms ease`).join(
+				", ",
+			);
+		}
 		// (What moves inside its box, `inside`: all of what's in it.)
 		const inner: CSSProperties = {
 			display: "flex",
@@ -521,9 +564,19 @@ export const LeadInBar = ({
 			// (Its turn round its own middle, whatever its box's moves turn
 			// it round.)
 			transform:
-				[p.turn ? `rotate(${p.turn}deg)` : "", p.flip ? "scaleY(-1)" : ""]
+				[
+					p.turn ? `rotate(${p.turn}deg)` : "",
+					p.flip ? "scaleY(-1)" : "",
+					calledScale !== undefined
+						? `scale(${calling ? calledScale : 1})`
+						: "",
+				]
 					.filter(Boolean)
 					.join(" ") || undefined,
+			transition:
+				calledScale !== undefined
+					? `transform ${CALL_EASE_MS}ms ease`
+					: undefined,
 			filter:
 				[
 					p.blur ? `blur(${p.blur}px)` : "",
