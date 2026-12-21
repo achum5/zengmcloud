@@ -1940,7 +1940,7 @@ const LiveCourt = ({
 		return (
 			<>
 				<rect x={x0} y={y0} width={w} height={y1 - y0} fill={fill} />
-				{bands}
+				<g data-boards={tag === "hw" ? "along" : undefined}>{bands}</g>
 				<rect
 					x={x0}
 					y={y0}

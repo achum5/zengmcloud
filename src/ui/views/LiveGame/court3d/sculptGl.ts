@@ -631,6 +631,13 @@ bool hit(int i, vec2 p, float margin, float zs, out Hit h, out vec4 m2) {
 // pixels one by one.
 float artPx = 0.0;
 float artRate = 0.0;
+// (So much of a pixel past an edge of something painted on him, d feet in
+// from it: all or none of it where how wide a pixel is there is not known.
+// His edges against what is behind him are smoothed by the card; a line on
+// him only by this.)
+float inkIn(float d) {
+	return artPx > 0.0 ? clamp(d / artPx + 0.5, 0.0, 1.0) : d >= 0.0 ? 1.0 : 0.0;
+}
 vec2 artAt(int w, float U_, float S, float F, bool notSide) {
 	vec4 w0 = uP[w];
 	vec4 w1 = uP[w + 1];
@@ -743,17 +750,23 @@ vec3 suitCloth(vec3 c, float x, float y) {
 	}
 	return c;
 }
+// (A stripe so far round his thigh either side of straight out: how much of
+// a pixel is on it, a point r from its middle, out of that to his side.)
+float stripeIn(float side, float r) {
+	return inkIn((side - 0.95 * r) * ${f1(1 / Math.sqrt(1 - 0.95 ** 2))});
+}
 // His uniform's shorts: the stripe down each side of them is sewn on them
 // - on the side of his thigh as it hangs when he stands (out to his side
 // as it goes down: THIGH_OUT), wherever his thigh is turned under them now.
 // (A point of them as he stands: so far up his spine from his hips, to his
 // left, forward.)
-bool sideStripe(float U_, float S, float F) {
+// How much of a pixel is on it.
+float sideStripe(float U_, float S, float F) {
 	float sg = S < 0.0 ? -1.0 : 1.0;
 	vec3 q = vec3(U_, S - sg * uP[BODY].x, F);
 	vec3 d = normalize(vec3(-1.0, sg * ${f1(THIGH_OUT)}, 0.0));
 	vec3 o = q - d * dot(q, d);
-	return o.y * sg > 0.95 * length(o);
+	return stripeIn(o.y * sg, length(o));
 }
 
 // A PLAYER'S STREET CLOTHES MADE AS CLOTH (see streetWear.ts): told so by
@@ -1518,11 +1531,14 @@ void torsoAt(float U_, float S, float F) {
 		c = uP[C_SHORTS].rgb;
 		if (wraps) {
 			c = artOver(WS0, U_, S, F, false, c);
-		} else if (
-			!outfit
-			&& (shorts ? sideStripe(U_, S, F) : abs(F) < 0.08 && abs(S) > uP[CUT3].x)
-		) {
-			c = uP[C_STRIPE].rgb;
+		} else if (!outfit) {
+			c = mix(
+				c,
+				uP[C_STRIPE].rgb,
+				shorts
+					? sideStripe(U_, S, F)
+					: abs(S) > uP[CUT3].x ? inkIn(0.08 - abs(F)) : 0.0
+			);
 		}
 	} else if ((U_ < waist + band || shorts) && !shirt && !jersey && !staffTop) {
 		c = wraps
@@ -1611,6 +1627,26 @@ void torsoAt(float U_, float S, float F) {
 					* sin(round * ${f1(CLOTH.gather[0])} + U_ * ${f1(CLOTH.gather[1])})
 			);
 		}
+		// (His trim, so wide in from his edge, and its color there: a pixel
+		// past either side of it some of it still, as much as the pixel is
+		// on it - see inkIn.)
+		float trimW = outfit || under ? 0.0 : trim * trimK;
+		float soft = trimW > 0.0
+			? edge < 0.0 ? inkIn(edge + artPx * 0.5) : 1.0 - inkIn(edge - trimW - artPx * 0.5)
+			: 0.0;
+		vec3 band = uP[C_TRIM].rgb;
+		if (soft > 0.0 && wraps) {
+			// (Its bands, from his edge in, as his team's picture has
+			// them in its trim swatch top to bottom - round his neck,
+			// in its neck's, if it has one: see kitArt.ts.)
+			float x = uP[FLAG2].w < 0.0 && byNeck
+				? ${f1(ART_SWATCHES.neckTrim + ART_SWATCHES.size / 2)}
+				: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
+			float y = ${f1(ART_SWATCHES.y + 1)}
+				+ clamp(edge / trimW, 0.0, 1.0) * ${f1(ART_SWATCHES.size - 3)};
+			vec4 a = artColor(vec2(x, y), 0.0);
+			band = a.a <= 0.0 ? band : band + (a.rgb - band) * a.a;
+		}
 		if (edge < 0.0) {
 			c = uP[C_SKIN].rgb;
 			cloth = false;
@@ -1630,23 +1666,13 @@ void torsoAt(float U_, float S, float F) {
 				c = hexRgb(uP[MORE].w - 1.0);
 				cloth = true;
 			}
-		} else if (edge < trim * trimK && !outfit && !under) {
+			c = mix(c, band, soft);
+			cloth = cloth || soft > 0.5;
+		} else if (edge < trimW) {
 			// (The game's, his team's picture's own trim or not: none of a
 			// picture is laid on him along its edges - see kitArt.ts
 			// laidPixels.)
-			c = uP[C_TRIM].rgb;
-			if (wraps) {
-				// (Its bands, from his edge in, as his team's picture has
-				// them in its trim swatch top to bottom - round his neck,
-				// in its neck's, if it has one: see kitArt.ts.)
-				float x = uP[FLAG2].w < 0.0 && byNeck
-					? ${f1(ART_SWATCHES.neckTrim + ART_SWATCHES.size / 2)}
-					: ${f1(ART_SWATCHES.trim + ART_SWATCHES.size / 2)};
-				float y = ${f1(ART_SWATCHES.y + 1)}
-					+ (edge / (trim * trimK)) * ${f1(ART_SWATCHES.size - 3)};
-				vec4 a = artColor(vec2(x, y), 0.0);
-				c = a.a <= 0.0 ? c : c + (a.rgb - c) * a.a;
-			}
+			c = band;
 		} else {
 			c = uP[C_JERSEY].rgb;
 			bool isJersey = true;
@@ -1712,6 +1738,7 @@ void torsoAt(float U_, float S, float F) {
 			if (wraps && isJersey) {
 				c = artOver(WJ0, U_, S, F, false, c);
 			}
+			c = mix(c, band, soft);
 			if (isJersey && lettered(U_, S, F, c)) {
 				return;
 			}
@@ -1804,7 +1831,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 					+ float(side) * ${f1(CLOTH.legs[2])}
 			)
 			* (0.35 + 0.65 * t);
-		bool striped = (o.y * (side == 0 ? -1.0 : 1.0)) / ol > 0.95;
+		float striped = stripeIn(o.y * (side == 0 ? -1.0 : 1.0), ol);
 		if (garb == ${GARB.shorts}) {
 			// (Sewn on them: see sideStripe.)
 			vec3 r0 = garbAt - uP[PEL].xyz;
@@ -1814,7 +1841,7 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				r0.x * uP[FW].x + r0.z * uP[FW].z
 			);
 		}
-		vec3 c = !outfit && striped ? uP[C_STRIPE].rgb : uP[C_SHORTS].rgb;
+		vec3 c = mix(uP[C_SHORTS].rgb, uP[C_STRIPE].rgb, outfit ? 0.0 : striped);
 		if (uP[FLAG1].w > 0.5) {
 			vec3 a = l / ll;
 			vec3 x = vec3(-a.x * a.y, 1.0 - a.y * a.y, -a.z * a.y);
@@ -1910,21 +1937,29 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 				c = uP[C_SOCK].rgb;
 				skin = uP[SAME1].y > 0.5;
 				float x = (uP[SOCK].x - up) / uP[CUT2].z - ${f1(SOCK_STRIPE.from)};
-				float i = floor(x / ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)});
-				if (
-					x >= 0.0 && i < uP[SOCK].y
-					&& x - i * ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)} < ${f1(SOCK_STRIPE.width)}
-				) {
-					c = rgbOf(i == 1.0 ? uP[SOCK].w : uP[SOCK].z);
+				float i = clamp(
+					floor((x + ${f1(SOCK_STRIPE.gap / 2)}) / ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)}),
+					0.0,
+					uP[SOCK].y - 1.0
+				);
+				x -= i * ${f1(SOCK_STRIPE.width + SOCK_STRIPE.gap)};
+				float on = uP[SOCK].y > 0.0
+					? inkIn(min(x, ${f1(SOCK_STRIPE.width)} - x) * uP[CUT2].z)
+					: 0.0;
+				if (on > 0.0) {
+					c = mix(c, rgbOf(i == 1.0 ? uP[SOCK].w : uP[SOCK].z), on);
+					skin = skin && on < 0.5;
+				}
+			} else {
+				if (gear.x > 0.0 && up < uP[CUT2].z * ${f1(CALF_TOP)}) {
+					// A sleeve on his calf, its bottom under his sock.
+					c = rgbOf(gear.x - 1.0);
+					if (up > uP[CUT2].z * ${f1(CALF_TOP - CALF_HEM)}) {
+						c = shadeOff(c);
+					}
 					skin = false;
 				}
-			} else if (gear.x > 0.0 && up < uP[CUT2].z * ${f1(CALF_TOP)}) {
-				// A sleeve on his calf, its bottom under his sock.
-				c = rgbOf(gear.x - 1.0);
-				if (up > uP[CUT2].z * ${f1(CALF_TOP - CALF_HEM)}) {
-					c = shadeOff(c);
-				}
-				skin = false;
+				c = mix(c, uP[C_SOCK].rgb, inkIn(uP[SOCK].x - up - artPx * 0.5));
 			}
 			// A brace on his ankle, over his sock.
 			if (gear.z > 0.0 && up < uP[PADS].z) {
@@ -2011,12 +2046,14 @@ void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 		} else if (
 			shoePart == ${SHOE_PART.upper} && !canvas
 			&& t > ${f1(SHOE_STRIPE.from)} && t < ${f1(SHOE_STRIPE.to)}
-			&& abs(v * abs(uP[SHOE_ART].w) - mix(
+		) {
+			float off = abs(v * abs(uP[SHOE_ART].w) - mix(
 				${f1(SHOE_STRIPE.top)}, ${f1(SHOE_STRIPE.low)},
 				(t - ${f1(SHOE_STRIPE.from)}) / ${f1(SHOE_STRIPE.to - SHOE_STRIPE.from)}
-			)) < ${f1(SHOE_STRIPE.half)}
-		) {
-			c = uP[C_ACCENT].rgb;
+			));
+			c = mix(c, uP[C_ACCENT].rgb, inkIn(
+				(${f1(SHOE_STRIPE.half)} - off) * uP[SHOE_ART].x / max(abs(uP[SHOE_ART].w), 1e-4)
+			));
 		}
 		if (
 			uP[SHOE_ART].y > 0.0
