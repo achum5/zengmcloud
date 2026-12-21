@@ -21,6 +21,8 @@ import { SyncEngineV2 } from "./engine.ts";
 import { outbox } from "../outbox.ts";
 import { readAppliedVersion } from "./applyVersion.ts";
 import { APPLIED_VERSION_KEY } from "./protocol.ts";
+import { resetStepHoldForTests } from "./stepHold.ts";
+import { league } from "../../index.ts";
 
 // End-to-end over an in-memory room: the version chain running between
 // devices. Two "devices" are modeled by swapping the global league DB between
@@ -3705,6 +3707,279 @@ describe("SyncEngineV2", () => {
 				changes,
 				"nothing that went up goes up again",
 			);
+			engine.stop();
+		});
+	});
+
+	// A claimed ready-up step's writes, unsaved until the room takes it
+	// (stepHold.ts), and a version never published twice.
+	describe("a claimed step's writes wait for the room", () => {
+		beforeEach(() => {
+			resetStepHoldForTests();
+			idb.cache.releaseWrites();
+			vi.spyOn(league, "loadGameAttributes").mockResolvedValue(undefined);
+		});
+		afterEach(() => {
+			resetStepHoldForTests();
+			idb.cache.releaseWrites();
+			vi.restoreAllMocks();
+		});
+
+		test("the room takes it: saved, and only then the marker moved", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			await engine.claimAuthority();
+			const saves: number[] = [];
+			idb.cache.flush = async () => {
+				saves.push(await readAppliedVersion());
+			};
+
+			const hold = engine.beginStepHold("2027-8", 980);
+			assert.isTrue(idb.cache.writesHeld);
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(1, 5)),
+					"playMenu.day",
+				),
+				"confirmed",
+			);
+			assert.strictEqual(room.state!.version, 1, "the room has the day");
+			assert.strictEqual(
+				await readAppliedVersion(),
+				0,
+				"not saved while the step is still running",
+			);
+			assert.deepStrictEqual(saves, []);
+
+			engine.stepHoldRan();
+			assert.strictEqual(await engine.awaitStepHold(hold, 5_000), "accepted");
+			assert.deepStrictEqual(saves, [0], "saved, with the marker still behind");
+			assert.strictEqual(await readAppliedVersion(), 1);
+			assert.isFalse(idb.cache.writesHeld);
+			engine.stop();
+		});
+
+		test("another device ran it first: nothing goes up, and the league is read back from the database once the step stops", async () => {
+			const room = new Room();
+			await seedVersions(room, 1);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			const reads: string[] = [];
+			idb.cache.discardForRestore = () => {
+				reads.push("discard");
+			};
+			idb.cache.fill = (async () => {
+				reads.push("fill");
+			}) as any;
+
+			const hold = engine.beginStepHold("2027-8", 980);
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(1, 99)),
+					"playMenu.day",
+				),
+				"queued",
+			);
+			assert.strictEqual(await engine.pendingUploadCount(), 0, "dropped");
+			assert.strictEqual(room.state!.version, 1, "never published");
+			assert.deepStrictEqual(reads, [], "not under a step still running");
+
+			engine.stepHoldRan();
+			assert.strictEqual(await engine.awaitStepHold(hold, 5_000), "discarded");
+			assert.deepStrictEqual(reads, ["discard", "fill"]);
+			assert.isFalse(idb.cache.writesHeld);
+			assert.ok(await engine.catchUp());
+			assert.strictEqual(await readAppliedVersion(), 1);
+			assert.strictEqual(
+				(await (idb as any).league.getAll("players")).find(
+					(p: any) => p.pid === 1,
+				).tid,
+				10,
+				"the room's day, not this device's",
+			);
+			engine.stop();
+		});
+
+		test("nothing from the room is applied under a held step", async () => {
+			const room = new Room();
+			await seedVersions(room, 1);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.beginStepHold("2027-8", 980);
+			assert.isFalse(await engine.catchUp());
+			assert.strictEqual(await readAppliedVersion(), 0);
+			engine.stop();
+		});
+
+		test("an answer lost on the way back: the version is recognized, never published again", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const transport = new V2Transport("A", room);
+			const real = transport.publishAndCommitV2Version.bind(transport);
+			let tries = 0;
+			transport.publishAndCommitV2Version = async (...args) => {
+				tries += 1;
+				const won = await real(...args);
+				if (tries === 1) {
+					throw new Error("connection reset");
+				}
+				return won;
+			};
+			const engine = new SyncEngineV2(transport);
+			engine.start();
+			await engine.claimAuthority();
+
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(1, 5)),
+					"playMenu.day",
+				),
+				"queued",
+			);
+			assert.strictEqual(room.state!.version, 1, "it landed");
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			assert.strictEqual(room.state!.version, 1, "and went up once");
+			engine.stop();
+		});
+
+		test("what an earlier start of the game left queued: its held step dropped, the rest put back in the league and recognized in the room (12-21's day published twice)", async () => {
+			const room = new Room();
+			initRoom(room);
+			const code = `EARLIER-${Math.random()}`;
+			// The earlier start's day: it landed as version 1, the app was
+			// reloaded before the answer came, and it never reached the
+			// database.
+			const day = changesetOf(tradePut(1, 5));
+			const at = 777;
+			const a = new V2Transport("A", room);
+			await a.publishAndCommitV2Version(
+				{ version: 1, authorId: "A", byName: "A", at, action: "playMenu.day" },
+				serializeChangeset(day),
+				0,
+			);
+			await outbox.addAll(code, [
+				{
+					id: "day",
+					authorId: "A",
+					action: "playMenu.day",
+					changeset: day,
+					queuedBy: "earlier-run",
+					sent: { version: 1, at },
+				},
+				{
+					id: "held-step",
+					authorId: "A",
+					action: "playMenu.day",
+					changeset: changesetOf(tradePut(2, 9)),
+					queuedBy: "earlier-run",
+					heldFor: "earlier-hold",
+				},
+			]);
+			(idb as any).league = makeLeagueDb({
+				players: [
+					{ pid: 1, tid: 0 },
+					{ pid: 2, tid: 0 },
+				],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+
+			const engine = new SyncEngineV2(new V2Transport("A", room), { code });
+			engine.start();
+			await engine.claimAuthority();
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			assert.strictEqual(room.state!.version, 1, "nothing went up again");
+			assert.ok(await engine.catchUp());
+			assert.strictEqual(await readAppliedVersion(), 1);
+			const players = await (idb as any).league.getAll("players");
+			assert.strictEqual(players.find((p: any) => p.pid === 1).tid, 5);
+			assert.strictEqual(
+				players.find((p: any) => p.pid === 2).tid,
+				0,
+				"the held step never happened here",
+			);
+			engine.stop();
+		});
+
+		test("a version of ours met on the way through the room comes off the queue", async () => {
+			const room = new Room();
+			initRoom(room);
+			const code = `WALK-${Math.random()}`;
+			const day = changesetOf(tradePut(1, 5));
+			const a = new V2Transport("A", room);
+			await a.publishAndCommitV2Version(
+				{
+					version: 1,
+					authorId: "A",
+					byName: "A",
+					at: 55,
+					action: "playMenu.day",
+				},
+				serializeChangeset(day),
+				0,
+			);
+			await outbox.addAll(code, [
+				{
+					id: "day",
+					authorId: "A",
+					action: "playMenu.day",
+					changeset: day,
+					queuedBy: "earlier-run",
+					sent: { version: 1, at: 55 },
+				},
+			]);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room), { code });
+			assert.ok(await engine.catchUp());
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			assert.strictEqual(await readAppliedVersion(), 1);
+			engine.stop();
+		});
+
+		test("an ordinary change is saved before the marker says so", async () => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [{ pid: 1, tid: 0 }],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+			});
+			const engine = new SyncEngineV2(new V2Transport("A", room));
+			engine.start();
+			await engine.claimAuthority();
+			const saves: number[] = [];
+			idb.cache.flush = async () => {
+				saves.push(await readAppliedVersion());
+			};
+			assert.strictEqual(
+				await engine.onLocalChangeset(
+					changesetOf(tradePut(1, 5)),
+					"playMenu.day",
+				),
+				"confirmed",
+			);
+			assert.deepStrictEqual(saves, [0]);
+			assert.strictEqual(await readAppliedVersion(), 1);
 			engine.stop();
 		});
 	});

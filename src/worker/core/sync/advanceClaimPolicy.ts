@@ -42,6 +42,34 @@ export type AdvanceClaimDoc = {
 	// didn't move past it): the step is free again at once, for any device,
 	// rather than after its lease.
 	released?: boolean;
+	// The holder's page saying the step is still being run: written at the
+	// claim (n 0) and every few seconds after by the page of the run that
+	// holds it (stepBeat.ts), which keeps going while the game itself is too
+	// busy thinking to write anything. A claim whose beat stops is a step
+	// nobody is running any more (claimBeat.ts). Claims from older clients
+	// carry none, and keep their lease.
+	beat?: ClaimBeat;
+};
+
+export type ClaimBeat = { run: string; pick: number; n: number };
+
+// How long a holder's beat may stand still before its step is taken for
+// abandoned. Its page beats every ten seconds; a desktop tab nobody is
+// looking at may run its timers only once a minute. A phone put away stops
+// beating at once (iOS freezes the page), and so does an app that was closed.
+export const HOLDER_QUIET_MS = 75_000;
+
+// What the asker saw: the claim's beat, unchanged for at least
+// HOLDER_QUIET_MS by the asker's own clock (claimBeat.ts). Read against the
+// claim as the transaction reads it, so a beat that has moved on since, or a
+// claim made again, is never taken for a quiet one - and no two devices'
+// clocks are ever compared.
+export type QuietProof = {
+	holderId: string;
+	holderRun: string;
+	pick: number;
+	at: number;
+	beat: ClaimBeat;
 };
 
 // Who is asking: the device (its uid, which the rules make every write carry)
@@ -52,7 +80,30 @@ export type ClaimAsker = {
 	holderId: string;
 	holderRun: string;
 	goneRun?: string;
+	quiet?: QuietProof;
 };
+
+// The claim's holder has gone quiet: the asker watched its beat stand still
+// for HOLDER_QUIET_MS, and the claim is still exactly what it watched. Only a
+// holder whose page has beaten at least once (n 1 is sent the moment the
+// step starts) can go quiet: one whose page never could (no page, the write
+// refused) keeps its lease, as claims always did, rather than having a slow
+// step taken from it again and again.
+export const isQuietHolderClaim = (
+	existing: AdvanceClaimDoc,
+	quiet: QuietProof | undefined,
+): boolean =>
+	quiet !== undefined &&
+	existing.beat !== undefined &&
+	existing.beat.n >= 1 &&
+	existing.holderRun !== undefined &&
+	existing.holderId === quiet.holderId &&
+	existing.holderRun === quiet.holderRun &&
+	existing.pick === quiet.pick &&
+	existing.at === quiet.at &&
+	existing.beat.run === quiet.beat.run &&
+	existing.beat.pick === quiet.beat.pick &&
+	existing.beat.n === quiet.beat.n;
 
 // The claim is this very run's own. A claim transaction whose commit landed
 // but whose reply was lost is retried by Firestore, and the retry reads the
@@ -172,6 +223,13 @@ export const decideAdvanceClaim = (
 		if (existing.released) {
 			return { grant: true, maxPick };
 		}
+		// Its holder stopped beating: put away, closed or dead mid-step. A
+		// holder that was only slow and comes back finds its version refused
+		// by the room and drops it (its step's writes were never saved -
+		// engine.ts step hold), so taking over can't run a step twice.
+		if (isQuietHolderClaim(existing, ask.quiet)) {
+			return { grant: true, maxPick };
+		}
 		// Still leased → its holder is presumably mid-advance.
 		if (ask.now - existing.at < ask.leaseMs) {
 			return { grant: false, reason: "lease-held" };
@@ -200,6 +258,7 @@ export const claimAdvance = (
 		holderId: string;
 		holderRun?: string;
 		goneRun?: string;
+		quiet?: QuietProof;
 	},
 ): { doc: AdvanceClaimDoc } | { refused: string } => {
 	const decision = decideAdvanceClaim(existing, ask);
@@ -215,6 +274,12 @@ export const claimAdvance = (
 			at: ask.now,
 			maxPick: decision.maxPick,
 			completed: false,
+			// A run that can beat says so from the start: a claim that never
+			// beats again after this is one whose holder went before its page
+			// could.
+			...(ask.holderRun !== undefined
+				? { beat: { run: ask.holderRun, pick: ask.pick, n: 0 } }
+				: {}),
 		},
 	};
 };

@@ -167,11 +167,64 @@ describe("takeStepTurn", () => {
 		assert.notInclude(calls, "complete");
 	});
 
-	test("a step thrown away by the room is left to its lease", async () => {
+	test("a step the room turned down is dropped here and handed back, never sealed", async () => {
 		const { io, calls } = makeIO({ outcome: async () => "discarded" });
 		assert.strictEqual(await takeStepTurn(io, STEP), "discarded");
+		assert.include(calls, "release");
+		assert.notInclude(calls, "complete");
+	});
+
+	test("a step the room doesn't have yet is neither sealed nor handed back", async () => {
+		const { io, calls } = makeIO({ outcome: async () => "unsent" });
+		assert.strictEqual(await takeStepTurn(io, STEP), "unsent");
 		assert.notInclude(calls, "release");
 		assert.notInclude(calls, "complete");
+	});
+
+	test("the step's setup runs once the claim is granted, and the turn's end after it whatever happens", async () => {
+		const order: string[] = [];
+		const { io } = makeIO({
+			claim: async () => {
+				order.push("claim");
+				return true;
+			},
+			claimed: async () => {
+				order.push("claimed");
+			},
+			run: async () => {
+				order.push("run");
+				throw new Error("boom");
+			},
+			outcome: async () => "stalled",
+			turnEnded: () => {
+				order.push("ended");
+			},
+		});
+		assert.strictEqual(await takeStepTurn(io, STEP), "failed");
+		assert.deepStrictEqual(order, ["claim", "claimed", "run", "ended"]);
+	});
+
+	test("a refused claim sets nothing up", async () => {
+		const order: string[] = [];
+		const { io } = makeIO({
+			claim: async () => false,
+			claimed: async () => {
+				order.push("claimed");
+			},
+			turnEnded: () => {
+				order.push("ended");
+			},
+		});
+		assert.strictEqual(await takeStepTurn(io, STEP), "refused");
+		assert.deepStrictEqual(order, []);
+	});
+
+	test("a setup that never answers doesn't hold the step back", async () => {
+		const { io, calls } = makeIO({ claimed: never });
+		const turn = takeStepTurn(io, STEP);
+		await vi.advanceTimersByTimeAsync(TURN_NETWORK_TIMEOUT_MS + 1);
+		assert.strictEqual(await turn, "moved");
+		assert.include(calls, "run");
 	});
 });
 

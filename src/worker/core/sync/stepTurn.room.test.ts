@@ -14,6 +14,8 @@ import {
 	type AdvanceClaimDoc,
 } from "./advanceClaimPolicy.ts";
 import { runningClaim, type ReadyPosition } from "./stepClaim.ts";
+import { ClaimBeatWatch } from "./claimBeat.ts";
+import { STEP_BEAT_MS } from "../../../common/stepBeat.ts";
 import { StepTurns, type StepTurnIO, type TurnOutcome } from "./stepTurn.ts";
 
 // THE MULTI-PHONE BENCH. Several simulated phones share one simulated room and
@@ -27,10 +29,17 @@ import { StepTurns, type StepTurnIO, type TurnOutcome } from "./stepTurn.ts";
 // that needs repair).
 //
 // The scripts throw at it what phones do: replies lost, requests that never
-// answer, connection restarts, phones hidden, frozen mid-step, or unable to
-// run a step. After each, the room must have every step exactly once, in
-// order; no step may have run on two phones; and the longest wait between
-// steps must stay inside what the design promises.
+// answer, connection restarts, phones hidden, frozen mid-step, closed, or
+// unable to run a step. After each, the room must have every step exactly
+// once, in order; no phone may be left needing repair; and the longest wait
+// between steps must stay inside what the design promises.
+//
+// Since 12-21 each phone's page also beats the claim it holds while the step
+// runs (stepBeat.ts) - the page goes on while the game is busy, and stops when
+// the phone is frozen or the app closed - and every phone watches the claim
+// it hears (claimBeat.ts). And a phone's step is saved only once the room has
+// taken it (v2/stepHold.ts): a step the room turns down is dropped and the
+// phone reads its league back, with nothing to repair.
 
 // A league with the smart CPU on (advanceLease.ts SMART_CPU_LEASE_MS).
 const LEASE = 10 * 60_000;
@@ -81,7 +90,9 @@ type CallKind =
 	| "catchUp"
 	| "claim"
 	| "complete"
-	| "release";
+	| "release"
+	| "beat"
+	| "read";
 
 const never = <T>() => new Promise<T>(() => {});
 const sleep = (ms: number) =>
@@ -162,6 +173,11 @@ type PhoneOptions = {
 	// This phone can't tell its own dead runs from live ones (no Web Locks):
 	// a reopened app waits out its old run's lease, as before.
 	noRunLocks?: boolean;
+	// Before 12-21's fixes 2 and 3: no page beat, and a step saved as soon as
+	// it ran - so a step the room turned down left the phone needing repair,
+	// and a step that went up just as the app closed went up again from the
+	// next start.
+	before1221?: boolean;
 };
 
 class Phone {
@@ -170,6 +186,18 @@ class Phone {
 	// Runs of the app on this phone that have died (runAlive.ts).
 	readonly goneRuns = new Set<string>();
 	readonly noRunLocks: boolean;
+	readonly before1221: boolean;
+	// The claim as heard, watched for a holder gone quiet.
+	readonly watch = new ClaimBeatWatch();
+	// The page's beat, while a step of this run's is its own.
+	private beating: { run: string; pick: number; n: number } | undefined;
+	// Steps dropped cleanly (turned down by the room) and steps published
+	// twice (before1221 only).
+	reverts = 0;
+	// Set by a script: the app closes right after the step's version lands,
+	// before the phone hears back.
+	closeOnPublish: ((index: number) => boolean) | undefined;
+	private publishedUnsaved: { step: Step } | undefined;
 	private reopens = 0;
 	applied = 0;
 	knownHead = 0;
@@ -181,7 +209,10 @@ class Phone {
 	readonly oldBusyRule: boolean;
 	frozen = false;
 	runMs: number;
+	// Steps run here and kept.
 	ran: string[] = [];
+	// Steps run here, turned down by the room and dropped unsaved.
+	dropped: string[] = [];
 	discards = 0;
 	running = false;
 	lines: string[] = [];
@@ -207,6 +238,7 @@ class Phone {
 		this.cannotRun = options.cannotRun ?? false;
 		this.oldBusyRule = options.oldBusyRule ?? false;
 		this.noRunLocks = options.noRunLocks ?? false;
+		this.before1221 = options.before1221 ?? false;
 		this.runMs = options.runMs ?? 1_000;
 		this.latency = options.latency ?? [50, 250];
 		this.fault = options.fault ?? (() => undefined);
@@ -218,7 +250,36 @@ class Phone {
 			setInterval(() => {
 				void this.evaluate();
 			}, EVALUATE_MS);
+			// The page's own timer: the beat.
+			setInterval(() => {
+				void this.beat();
+			}, STEP_BEAT_MS);
 		}, offset);
+	}
+
+	// One beat of the page, written as the room's rules allow: only onto a
+	// claim this phone holds.
+	private async beat() {
+		const beating = this.beating;
+		if (!beating || this.frozen || this.offline) {
+			return;
+		}
+		beating.n += 1;
+		const n = beating.n;
+		await this.call(
+			"beat",
+			() => {
+				const held = this.room.claim;
+				if (held?.holderId === this.id) {
+					this.room.writeClaim({
+						...held,
+						beat: { run: beating.run, pick: beating.pick, n },
+					});
+				}
+			},
+			undefined,
+			beating.run,
+		);
 	}
 
 	// The next call of this kind gets this fault.
@@ -259,6 +320,18 @@ class Phone {
 		this.thaw = [];
 		this.epoch += 1;
 		this.turns = new StepTurns();
+		this.beating = undefined;
+		// The step the dying run had just put up, still in its queue.
+		const unsaved = this.publishedUnsaved;
+		this.publishedUnsaved = undefined;
+		if (unsaved && this.before1221) {
+			// Published again by the next start, laid on top (12-21: day 21
+			// of free agency twice).
+			setTimeout(() => {
+				this.room.publish(this, this.room.version, unsaved.step);
+				this.applied = this.room.version;
+			}, 500);
+		}
 		this.hear();
 	}
 
@@ -279,6 +352,7 @@ class Phone {
 			this.applied = Math.max(this.applied, this.knownHead);
 		}
 		this.claimSeen = this.room.claim ? { ...this.room.claim } : undefined;
+		this.watch.see(this.claimSeen, Date.now());
 	}
 
 	private awake(): Promise<void> {
@@ -298,9 +372,11 @@ class Phone {
 		kind: CallKind,
 		effect: () => T,
 		failed: T,
+		// The run the call is made for (the page's beat names its own).
+		forRun = this.run,
 	): Promise<T> {
 		const epoch = this.epoch;
-		const run = this.run;
+		const run = forRun;
 		await this.hop();
 		await this.awake();
 		if (run !== this.run) {
@@ -334,6 +410,9 @@ class Phone {
 	private claimEffect(step: Step) {
 		return () => {
 			const held = this.room.claim;
+			const now = Date.now();
+			// The transaction's own read: the server's answer.
+			this.watch.see(held, now, true);
 			const goneRun =
 				!this.noRunLocks &&
 				held?.holderId === this.id &&
@@ -349,12 +428,17 @@ class Phone {
 				holderId: this.id,
 				holderRun: this.run,
 				goneRun,
+				quiet: this.before1221 ? undefined : this.watch.quietProof(held, now),
 			});
 			if ("refused" in result) {
 				this.lastRejection = result.refused;
 				return false;
 			}
-			this.room.writeClaim(result.doc);
+			this.room.writeClaim(
+				this.before1221
+					? (({ beat: _beat, ...doc }) => doc)(result.doc)
+					: result.doc,
+			);
 			return true;
 		};
 	}
@@ -400,13 +484,28 @@ class Phone {
 		this.running = false;
 		// Published with the step (the after-action hook).
 		if (this.room.publish(this, base, step)) {
+			if (this.closeOnPublish?.(base)) {
+				// Up, and the app closes before the answer.
+				this.publishedUnsaved = { step };
+				this.reopen();
+				return never<void>();
+			}
 			this.applied = base + 1;
 			this.knownHead = Math.max(this.knownHead, this.applied);
 			this.lastOutcome = "moved";
 			return;
 		}
-		// Another version won the room: thrown away, and the phone restores.
-		this.discards += 1;
+		// Another version won the room: thrown away. Unsaved, it is dropped
+		// and the league read back (v2/stepHold.ts); saved, the phone needs
+		// repair.
+		if (this.before1221) {
+			this.discards += 1;
+		} else {
+			// Never saved, so it never happened here.
+			this.reverts += 1;
+			this.ran.pop();
+			this.dropped.push(keyOf(step));
+		}
 		this.restoring = true;
 		this.lastOutcome = "discarded";
 		setTimeout(() => {
@@ -441,6 +540,16 @@ class Phone {
 			},
 			claim: () => this.call("claim", this.claimEffect(step), false),
 			claimRejection: () => this.lastRejection,
+			claimed: async () => {
+				if (!this.before1221 && this.run !== undefined) {
+					this.beating = { run: this.run, pick: step.step, n: 0 };
+					// The first beat at once (stepBeat.ts).
+					void this.beat();
+				}
+			},
+			turnEnded: () => {
+				this.beating = undefined;
+			},
 			run: () => this.runStep(step),
 			outcome: async () => this.lastOutcome,
 			complete: () =>
@@ -471,6 +580,22 @@ class Phone {
 			return;
 		}
 		const now = Date.now();
+		// A claim that has looked still a while is read from the server
+		// (draftReady readQuietClaim).
+		if (
+			!this.before1221 &&
+			this.claimSeen?.holderId !== this.id &&
+			this.watch.wantsFreshRead(this.claimSeen, now)
+		) {
+			void this.call(
+				"read",
+				() => {
+					this.claimSeen = this.room.claim ? { ...this.room.claim } : undefined;
+					this.watch.see(this.claimSeen, Date.now(), true);
+				},
+				undefined,
+			);
+		}
 		const caughtUp = this.applied >= this.knownHead;
 		const busyElsewhere =
 			runningClaim(this.claimSeen, {
@@ -481,6 +606,9 @@ class Phone {
 					caughtUp && !this.restoring && !this.oldBusyRule
 						? positionAt(this.applied)
 						: undefined,
+				quiet:
+					!this.before1221 &&
+					this.watch.quietProof(this.claimSeen, now) !== undefined,
 			}) !== undefined;
 		if (!caughtUp || this.restoring || busyElsewhere) {
 			this.turns.notDue();
@@ -631,8 +759,8 @@ describe("ready-up room (multi-phone bench)", () => {
 
 		test("CONTROL: with the old busy check, a dead phone's open claim holds the room for the lease", async () => {
 			const { room, phones } = makeRoom([
-				{ id: "dom", latency: [40, 120] },
-				{ id: "alex", hidden: true, oldBusyRule: true },
+				{ id: "dom", latency: [40, 120], before1221: true },
+				{ id: "alex", hidden: true, oldBusyRule: true, before1221: true },
 			]);
 			const [dom] = phones as [Phone, Phone];
 			room.onPublish = (by, index) => {
@@ -685,53 +813,149 @@ describe("ready-up room (multi-phone bench)", () => {
 		});
 	});
 
-	test("the phone running a step is frozen for two minutes: nobody takes it over", async () => {
+	// A phone frozen a few seconds into a step (iOS stops a page it put
+	// away): its page stops beating, so the step is taken over once the beat
+	// has been quiet HOLDER_QUIET_MS, and the copy it finishes on waking is
+	// dropped unsaved.
+	const frozenMidStep = (frozenMs: number, before1221 = false) => {
 		const { room, phones } = makeRoom([
-			{ id: "A", latency: [30, 80] },
-			{ id: "B" },
-			{ id: "C" },
+			{ id: "A", latency: [30, 80], runMs: 20_000, before1221 },
+			{ id: "B", before1221 },
+			{ id: "C", before1221 },
 		]);
 		const [a] = phones as [Phone, Phone, Phone];
-		let froze = false;
+		let froze: string | undefined;
 		a.onRunStart = (index) => {
-			if (!froze && index >= 10) {
-				froze = true;
-				a.freeze();
+			if (froze === undefined && index >= 10) {
+				froze = keyOf(PLAN[index]!);
 				setTimeout(() => {
-					a.unfreeze();
-				}, 2 * 60_000);
+					a.freeze();
+					setTimeout(() => {
+						a.unfreeze();
+					}, frozenMs);
+				}, 5_000);
 			}
 		};
+		return { room, a, frozeOn: () => froze };
+	};
+
+	test("the phone running a step is frozen for two minutes: handed over in about a minute and a half, its copy dropped", async () => {
+		const { room, a, frozeOn } = frozenMidStep(2 * 60_000);
 		await play(room, 60 * 60_000);
-		assert.isTrue(froze);
+		const key = frozeOn();
+		assert.isDefined(key);
 		await assertSafe(room);
-		assert.isBelow(room.longestWait(), 2 * 60_000 + 10_000);
+		assert.deepStrictEqual(a.dropped, [key]);
+		assert.strictEqual(a.reverts, 1);
+		// 5 s into the step, then 75 s of quiet and a fresh read.
+		assert.isBelow(room.longestWait(), 2 * 60_000);
 	});
 
-	test("STEP 2'S GAP: frozen past the lease, the step is taken over and the late phone's copy is thrown away", async () => {
-		const { room, phones } = makeRoom([
-			{ id: "A", latency: [30, 80] },
-			{ id: "B" },
-		]);
-		const [a] = phones as [Phone, Phone];
-		let froze = false;
-		a.onRunStart = (index) => {
-			if (!froze && index >= 10) {
-				froze = true;
-				a.freeze();
-				setTimeout(() => {
-					a.unfreeze();
-				}, LEASE + 60_000);
-			}
-		};
+	test("REGRESSION (step 2's gap): frozen past the lease, the step is handed over in about a minute and a half and the late copy is dropped, not repaired", async () => {
+		const { room, a, frozeOn } = frozenMidStep(LEASE + 60_000);
 		await play(room, 60 * 60_000);
-		assert.isTrue(froze);
-		// Safe for the room - every step once, in order - but the frozen phone
-		// ran a step the room took from another, and needs repair. Live
-		// claims with write-behind (Step 2) are what remove this.
+		assert.isDefined(frozeOn());
+		// The room is long done; wait for A to wake.
+		await vi.advanceTimersByTimeAsync(LEASE + 2 * 60_000);
+		await assertSafe(room);
+		assert.strictEqual(a.reverts, 1);
+		assert.strictEqual(a.discards, 0);
+		assert.isBelow(room.longestWait(), 2 * 60_000);
+	});
+
+	test("CONTROL: before 12-21 the same freeze holds the room for the lease and the late phone needs repair", async () => {
+		const { room, a, frozeOn } = frozenMidStep(LEASE + 60_000, true);
+		await play(room, 60 * 60_000);
+		assert.isDefined(frozeOn());
 		assert.deepStrictEqual(room.steps.map(keyOf), PLAN.map(keyOf));
 		assert.strictEqual(a.discards, 1);
 		assert.isAtLeast(room.longestWait(), LEASE);
+	});
+
+	test("a slow step on a phone whose page is awake (Smart CPU blocking the worker 90 s) is never taken over", async () => {
+		const { room, phones } = makeRoom([
+			{ id: "A", latency: [30, 80], runMs: 90_000 },
+			{ id: "B", runMs: 90_000 },
+			{ id: "C", runMs: 90_000 },
+		]);
+		await play(room, 4 * 60 * 60_000);
+		await assertSafe(room);
+		for (const phone of phones) {
+			assert.strictEqual(phone.reverts, 0, `${phone.id} lost no step`);
+		}
+		assert.isBelow(room.longestWait(), 90_000 + 10_000);
+	});
+
+	test("a phone put away for good in the middle of a day: handed over in about a minute and a half", async () => {
+		const { room, phones } = makeRoom([
+			{ id: "dom", latency: [30, 80], runMs: 30_000 },
+			{ id: "alex", latency: [40, 120], runMs: 30_000 },
+		]);
+		const [dom] = phones as [Phone, Phone];
+		let putAway = false;
+		dom.onRunStart = (index) => {
+			if (!putAway && index >= 10) {
+				putAway = true;
+				setTimeout(() => {
+					dom.hidden = true;
+					dom.freeze();
+				}, 10_000);
+			}
+		};
+		await play(room, 60 * 60_000);
+		assert.isTrue(putAway);
+		assert.deepStrictEqual(room.steps.map(keyOf), PLAN.map(keyOf));
+		assert.strictEqual(dom.discards, 0);
+		// 10 s into the day, 75 s of quiet and a fresh read, then the day
+		// (30 s) again on Alex's.
+		assert.isBelow(room.longestWait(), 2 * 60_000 + 30_000);
+		// Back on the phone: the day it never finished is dropped, not kept.
+		dom.unfreeze();
+		await vi.advanceTimersByTimeAsync(60_000);
+		await assertSafe(room);
+		assert.strictEqual(dom.reverts, 1);
+	});
+
+	describe("TODAY (12-21, 16:11): Alex's page reloads just as his day goes up", () => {
+		const refresh = (before1221 = false) => {
+			const { room, phones } = makeRoom([
+				{ id: "alex", latency: [40, 120], before1221 },
+				{ id: "dom", latency: [30, 80], before1221 },
+			]);
+			const [alex] = phones as [Phone, Phone];
+			let closed = false;
+			alex.closeOnPublish = (index) => {
+				if (!closed && index >= 10) {
+					closed = true;
+					return true;
+				}
+				return false;
+			};
+			return { room, closed: () => closed };
+		};
+
+		test("REGRESSION: the day goes up once, and the reloaded app picks it up from the room", async () => {
+			const { room, closed } = refresh();
+			await play(room, 60 * 60_000);
+			assert.isTrue(closed());
+			await assertSafe(room);
+			assert.isBelow(room.longestWait(), 10_000);
+		});
+
+		test("CONTROL: before 12-21 the reloaded app puts the same day up again", async () => {
+			const { room, closed } = refresh(true);
+			await play(room, 60 * 60_000);
+			assert.isTrue(closed());
+			assert.notDeepEqual(room.steps.map(keyOf), PLAN.map(keyOf));
+			const counts = new Map<string, number>();
+			for (const key of room.steps.map(keyOf)) {
+				counts.set(key, (counts.get(key) ?? 0) + 1);
+			}
+			assert.isTrue(
+				[...counts.values()].some((n) => n > 1),
+				"a day twice",
+			);
+		});
 	});
 
 	describe("TODAY (12-21, 21 days left): Dom's phone is slow on a day, he leaves the app and opens it again", () => {
@@ -765,8 +989,19 @@ describe("ready-up room (multi-phone bench)", () => {
 			assert.strictEqual(dom.discards, 0);
 		});
 
-		test("CONTROL: a phone that can't tell its old run is gone waits out the lease", async () => {
+		test("a phone that can't tell its old run is gone still gets the day back once the old run's beat goes quiet", async () => {
 			const { room, reopenedYet } = today({ noRunLocks: true });
+			await play(room, 60 * 60_000);
+			assert.isTrue(reopenedYet());
+			await assertSafe(room);
+			assert.isBelow(room.longestWait(), 2 * 60_000);
+		});
+
+		test("CONTROL: before 12-21, a phone that can't tell its old run is gone waits out the lease", async () => {
+			const { room, reopenedYet } = today({
+				noRunLocks: true,
+				before1221: true,
+			});
 			await play(room, 60 * 60_000);
 			assert.isTrue(reopenedYet());
 			await assertSafe(room);

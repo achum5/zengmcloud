@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import {
 	COMPLETED_RECLAIM_GRACE_MS,
+	claimAdvance,
 	decideAdvanceClaim,
 	type AdvanceClaimDoc,
 } from "./advanceClaimPolicy.ts";
@@ -349,6 +350,101 @@ describe("a released claim", () => {
 		assert.deepStrictEqual(decideAdvanceClaim(released, ask(39)), {
 			grant: false,
 			reason: "step-already-run",
+		});
+	});
+});
+
+// A holder whose page has stopped beating (claimBeat.ts, stepBeat.ts).
+describe("a claim whose holder went quiet", () => {
+	const beating = doc({
+		holderId: "device-a",
+		holderRun: "run-1",
+		at: NOW - 80_000,
+		beat: { run: "run-1", pick: 40, n: 3 },
+	});
+	const proof = {
+		holderId: "device-a",
+		holderRun: "run-1",
+		pick: 40,
+		at: NOW - 80_000,
+		beat: { run: "run-1", pick: 40, n: 3 },
+	};
+	const asker = { holderId: "device-b", holderRun: "run-9" };
+
+	test("is another device's to take, inside the lease", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(beating, { ...ask(40), ...asker, quiet: proof }),
+			{ grant: true, maxPick: 40 },
+		);
+	});
+
+	test("not without the proof: the lease holds", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(beating, { ...ask(40), ...asker }),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("not once it has beaten again since it was watched", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(
+				{ ...beating, beat: { run: "run-1", pick: 40, n: 4 } },
+				{ ...ask(40), ...asker, quiet: proof },
+			),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("not once the step was claimed again (a new claim, a new watch)", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(
+				{ ...beating, at: NOW - 1_000 },
+				{ ...ask(40), ...asker, quiet: proof },
+			),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("not a holder whose page never beat: it keeps its lease, as claims always did", () => {
+		const silent = { ...beating, beat: { run: "run-1", pick: 40, n: 0 } };
+		assert.deepStrictEqual(
+			decideAdvanceClaim(silent, {
+				...ask(40),
+				...asker,
+				quiet: { ...proof, beat: { run: "run-1", pick: 40, n: 0 } },
+			}),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("not a claim from an older client, which carries no beat", () => {
+		const { beat: _beat, ...old } = beating;
+		assert.deepStrictEqual(
+			decideAdvanceClaim(old, { ...ask(40), ...asker, quiet: proof }),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("a quiet holder's finished step stays finished", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(
+				{ ...beating, completed: true, verified: true },
+				{ ...ask(40), ...asker, quiet: proof },
+			),
+			{ grant: false, reason: "step-completed" },
+		);
+	});
+
+	test("a granted claim starts its beat at 0, naming its run and step", () => {
+		const result = claimAdvance(undefined, {
+			...ask(41),
+			holderId: "device-b",
+			holderRun: "run-9",
+		});
+		assert.deepStrictEqual("doc" in result && result.doc.beat, {
+			run: "run-9",
+			pick: 41,
+			n: 0,
 		});
 	});
 });

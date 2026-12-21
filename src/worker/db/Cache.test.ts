@@ -134,6 +134,45 @@ describe("flush", () => {
 		assert.strictEqual(idb.cache._dirtyRecords.messages.size, 0);
 	});
 
+	test("held writes: nothing saved and no refill until the hold ends, then both", async () => {
+		await idb.cache.messages.put({ mid: 7 } as any);
+		const info = mockLeague({});
+		idb.cache.holdWrites();
+		try {
+			await idb.cache.flush();
+			assert.deepStrictEqual(info.puts, []);
+			assert(idb.cache.dirty);
+			// A refill asked for meanwhile keeps memory as it is. (The real
+			// one: the test cache's own is stubbed.)
+			await Object.getPrototypeOf(idb.cache).fill.call(idb.cache, 2030);
+			assert.strictEqual(idb.cache._status, "full");
+			assert.deepStrictEqual([...idb.cache._dirtyRecords.messages], [7]);
+			// Not yet: still held.
+			await idb.cache.fillHeldBack();
+			assert.deepStrictEqual(info.puts, []);
+		} finally {
+			idb.cache.releaseWrites();
+		}
+		const fills: unknown[] = [];
+		const fill = idb.cache.fill;
+		idb.cache.fill = (async (season?: number) => {
+			fills.push(season);
+		}) as any;
+		try {
+			await idb.cache.fillHeldBack();
+			assert.deepStrictEqual(
+				info.puts.map((record) => record.mid),
+				[7],
+			);
+			assert.deepStrictEqual(fills, [2030]);
+			// Once.
+			await idb.cache.fillHeldBack();
+			assert.deepStrictEqual(fills, [2030]);
+		} finally {
+			idb.cache.fill = fill;
+		}
+	});
+
 	test("keep writes that happen while a failing transaction is pending", async () => {
 		await idb.cache.messages.put({ mid: 1 } as any);
 

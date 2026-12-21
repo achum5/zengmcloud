@@ -1304,6 +1304,7 @@ class Cache {
 	// enough - fill() rebuilds _data but a dirty row for a record the new
 	// database does not have would survive to the next flush and resurrect it.
 	discardForRestore() {
+		this._fillHeld = undefined;
 		for (const store of STORES) {
 			this._data[store] = {};
 			this._deletes[store] = new Set();
@@ -1326,7 +1327,15 @@ class Cache {
 		season?: number,
 		{ collegeHistory = false }: { collegeHistory?: boolean } = {},
 	) {
+		// (Refilling would throw away what the hold keeps from disk: what's in
+		// memory stays, rows the refill would have left out included, and the
+		// refill is done once the hold's writes are saved.)
+		if (this._writesHeld && this._status === "full") {
+			this._fillHeld = { season, collegeHistory };
+			return;
+		}
 		this._validateStatus("empty", "full");
+		this._fillHeld = undefined;
 
 		this._setStatus("filling");
 
@@ -1397,8 +1406,46 @@ class Cache {
 	}
 
 	// Take current contents in database and write to disk
+	// WRITES HELD BACK FROM DISK. While a ready-up step this device claimed is
+	// running, and until the room has taken its result, nothing in memory is
+	// written to the league's database (sync/v2/engine.ts step hold): if the
+	// room turns the step down - another device took it over while this one
+	// was put away - the database still holds the league as it was before the
+	// step, and dropping what's in memory and reading it back puts this
+	// device exactly where the room is. Flushes asked for meanwhile do
+	// nothing; the hold's end writes it all at once.
+	private _writesHeld = false;
+
+	holdWrites() {
+		this._writesHeld = true;
+	}
+
+	releaseWrites() {
+		this._writesHeld = false;
+	}
+
+	get writesHeld() {
+		return this._writesHeld;
+	}
+
+	// A refill asked for while writes were held (a new season's preseason
+	// fills the cache for its season), done now that they are saved.
+	private _fillHeld:
+		| { season: number | undefined; collegeHistory: boolean }
+		| undefined;
+
+	async fillHeldBack() {
+		const held = this._fillHeld;
+		if (!held || this._writesHeld || this._status !== "full") {
+			return;
+		}
+		await this.flush();
+		this._fillHeld = undefined;
+		await this.fill(held.season, { collegeHistory: held.collegeHistory });
+	}
+
 	async flush(storesToCheck = STORES) {
-		if (!local.autoSave) {
+		if (!local.autoSave || this._writesHeld) {
 			return;
 		}
 

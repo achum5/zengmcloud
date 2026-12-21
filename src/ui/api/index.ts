@@ -1,3 +1,4 @@
+import { stepBeat } from "../util/stepBeat.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import type { GlancePictureAsk } from "../../common/glancePictures.ts";
 import { loadLogWorkerLine } from "../util/loadLog.ts";
@@ -240,6 +241,7 @@ const api = {
 	showNotification: showNotification2,
 	showModal,
 	startCollegeSim,
+	stepBeat,
 	syncLog,
 	syncDebugLog,
 	syncNeedsNewerApp,

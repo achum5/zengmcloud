@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1601,
+		date: "2026-12-21",
+		text: 'Shared leagues: if the device running a ready-up step (a free agency day, a pick) is put away or stops answering, another device now takes the step over in about a minute and a half, instead of everyone sitting on "Simming..." for up to 10 minutes. A slow step on a device that is still open is never taken away. And a step is only saved on your device once the league has it, so refreshing in the middle of a day can no longer put you a day behind or play the same day twice.',
+	},
+	{
 		n: 1600,
 		date: "2026-12-21",
 		text: "With Team Info, Hawks games on the Hawks' own broadcast (Atlanta News First) now have its pregame graphics: the matchup bar with each team's logo, name and record and the arena under it, then the Starting Lineup board with both starting fives side by side, row by row from the guards to the center.",

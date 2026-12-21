@@ -1,4 +1,8 @@
-import { foreignStepClaim } from "../stepClaim.ts";
+import {
+	currentStepClaim,
+	foreignStepClaim,
+	stepClaimQuiet,
+} from "../stepClaim.ts";
 import { g, local, lock, logEvent, sim, toUI } from "../../../util/index.ts";
 import { idb } from "../../../db/index.ts";
 import { mergeOfferBoards } from "./offerBoardMerge.ts";
@@ -61,6 +65,18 @@ import { catchUpPlan } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
+import type { AdvanceClaimDoc } from "../advanceClaimPolicy.ts";
+import { changeTracker } from "../../../db/changeTracker.ts";
+import { league } from "../../index.ts";
+import { syncRunId } from "../instanceOwner.ts";
+import {
+	awaitHold,
+	beginHold,
+	currentStepHold,
+	endHold,
+	type StepHold,
+	type StepHoldResult,
+} from "./stepHold.ts";
 import {
 	holdPublishForSim,
 	resolveStaleAdvancePlan,
@@ -252,6 +268,28 @@ const unrefTimer = (timer: ReturnType<typeof setTimeout> | undefined) => {
 	}
 };
 
+// The step a busy mark names is no longer being run by the device that
+// stamped it: its claim was taken over (another device, or another run), or
+// its holder's beat has gone quiet (claimBeat.ts).
+export const busyStepGone = (
+	busyFor: { draftKey: string; pick: number; run: string },
+	holderId: string,
+	claim: AdvanceClaimDoc | undefined,
+	quiet: () => boolean = stepClaimQuiet,
+): boolean => {
+	if (!claim || claim.completed || claim.released) {
+		return false;
+	}
+	if (claim.holderId !== holderId || claim.holderRun !== busyFor.run) {
+		return true;
+	}
+	return (
+		claim.draftKey === busyFor.draftKey &&
+		claim.pick === busyFor.pick &&
+		quiet()
+	);
+};
+
 const makeId = (): string =>
 	typeof crypto !== "undefined" && crypto.randomUUID
 		? crypto.randomUUID()
@@ -292,6 +330,8 @@ export class SyncEngineV2 {
 	// are under way here (an API call and the multi-day sim it starts, which
 	// runs on after the call returns): the room is cleared when the last ends.
 	private busyStampedUntil = 0;
+	// The step the last stamp named ("" for none; see holdRoomBusy).
+	private busyForWritten = "";
 	private advances = 0;
 	// The room held after an advance until its queued upload lands (see
 	// clearRoomBusyOnceUploaded).
@@ -310,6 +350,13 @@ export class SyncEngineV2 {
 	// contains a mutation the chain will never carry, so the next catch-up must
 	// rebuild from the checkpoint instead of trusting the delta walk alone.
 	private mustRecoverFromCheckpoint = false;
+	// Dropping a turned-down step and reading the league back (stepHold.ts).
+	private revertingStep = false;
+	// What earlier starts of the game left queued has been dealt with
+	// (settleEarlierRuns).
+	private earlierRunsSettled = false;
+	// The step hold's catch-ups put off, logged once a hold.
+	private catchUpHeldFor: string | undefined;
 
 	// Wedge detection (see probeHead / doCatchUp): a single-flight guard for
 	// the probe, per-path consecutive-failure counts, and a throttle on the
@@ -1112,6 +1159,7 @@ export class SyncEngineV2 {
 		this.busyClears += 1;
 		const until = Date.now() + advanceLeaseMs(BUSY_LEASE_MS);
 		this.busyStampedUntil = until;
+		this.busyForWritten = "";
 		syncDebugLog("v2:busy-mark", { until: new Date(until).toISOString() });
 		this.transport.publishBusy?.(until, position as any).catch((error) => {
 			syncDebugLog("v2:busy-mark-failed", { error: String(error) });
@@ -1175,14 +1223,27 @@ export class SyncEngineV2 {
 		}
 		const lease = advanceLeaseMs(BUSY_LEASE_MS);
 		const now = Date.now();
-		if (this.busyMarked && this.busyStampedUntil - now > lease / 2) {
+		// A ready-up step this device holds: the mark names it, and lasts
+		// only while its claim is this run's and beating (isRoomBusy).
+		const hold = currentStepHold(this.code ?? "");
+		const busyFor =
+			hold?.running === true
+				? { draftKey: hold.stageKey, pick: hold.step, run: syncRunId() }
+				: undefined;
+		const busyForKey = busyFor ? `${busyFor.draftKey}:${busyFor.pick}` : "";
+		if (
+			this.busyMarked &&
+			this.busyStampedUntil - now > lease / 2 &&
+			this.busyForWritten === busyForKey
+		) {
 			return;
 		}
 		this.busyMarked = true;
 		this.busyClears += 1;
 		const until = now + lease;
 		this.busyStampedUntil = until;
-		const write = this.transport.publishBusy?.(until);
+		this.busyForWritten = busyForKey;
+		const write = this.transport.publishBusy?.(until, undefined, busyFor);
 		if (!write) {
 			return;
 		}
@@ -1239,7 +1300,7 @@ export class SyncEngineV2 {
 	// An advance of ours was just discarded and this device is restoring to
 	// the room's truth: whatever it shows as done may not be.
 	isRestoringAfterDiscard(): boolean {
-		return this.mustRecoverFromCheckpoint;
+		return this.mustRecoverFromCheckpoint || this.revertingStep;
 	}
 
 	// Another device is running a ready-up step it claimed (stepClaim.ts).
@@ -1264,7 +1325,16 @@ export class SyncEngineV2 {
 			return true;
 		}
 		const busyUntil = this.authority?.busyUntil ?? 0;
-		return busyUntil > Date.now();
+		if (busyUntil <= Date.now()) {
+			return false;
+		}
+		// A mark for a ready-up step is that step's claim's: once its holder
+		// has gone quiet, or the step was taken over, nobody is running it.
+		const busyFor = this.authority?.busyFor;
+		return !(
+			busyFor !== undefined &&
+			busyStepGone(busyFor, this.authority!.holderId, currentStepClaim())
+		);
 	}
 
 	// Queued changes are waiting out a sim, not stuck behind a broken
@@ -1913,6 +1983,21 @@ export class SyncEngineV2 {
 		) {
 			return false;
 		}
+		// A step of ours waiting for the room (stepHold.ts): nothing is
+		// applied under it. A version from elsewhere landing meanwhile means
+		// the room has turned the step down - its publish finds that out, the
+		// step is dropped, and this walk runs then over the saved league.
+		const hold = currentStepHold(this.code ?? "");
+		if (hold && !hold.settling) {
+			if (this.catchUpHeldFor !== hold.id) {
+				this.catchUpHeldFor = hold.id;
+				syncDebugLog("v2:catch-up-held-for-step", {
+					stageKey: hold.stageKey,
+					step: hold.step,
+				});
+			}
+			return false;
+		}
 		// Same wall as the apply layer, hit BEFORE any network work: remote
 		// state must never be applied over a league this session doesn't own.
 		if (!checkApplyGuard()) {
@@ -2321,6 +2406,20 @@ export class SyncEngineV2 {
 							syncDebugLog("v2:delta-missing", { version });
 							return false;
 						}
+						// One of this device's own, still queued here: its answer was
+						// lost (or the app closed before it came). It is in the room
+						// - this is it - and goes off the queue rather than up again
+						// (12-21: a day of free agency published twice so).
+						if (delta.authorId === this.transport.clientId) {
+							for (const entry of await this.pendingEntries()) {
+								if (
+									entry.sent?.version === version &&
+									entry.sent.at === delta.at
+								) {
+									await this.landedEntry(entry);
+								}
+							}
+						}
 						const waitMs = Date.now() - waitStartedAt;
 						const decodeStartedAt = Date.now();
 						const changeset = await (decoded.get(version) ??
@@ -2589,6 +2688,241 @@ export class SyncEngineV2 {
 		}
 	}
 
+	// ---- A claimed ready-up step's writes, held till the room takes it ------
+	// (stepHold.ts)
+
+	// The step is this device's (its claim was just granted) and is about to
+	// run: from here until the room takes what it publishes, nothing of the
+	// league in memory is saved, nothing from the room is applied under it,
+	// and every change queued is the step's.
+	beginStepHold(stageKey: string, step: number): StepHold {
+		const hold = beginHold(this.code ?? "", stageKey, step);
+		syncDebugLog("v2:step-hold", { stageKey, step, hold: hold.id });
+		return hold;
+	}
+
+	// The step has finished running here (whatever way): its last writes are
+	// in. The hold ends once the room has all of it, or has turned it down.
+	stepHoldRan(): void {
+		const hold = currentStepHold(this.code ?? "");
+		if (!hold) {
+			return;
+		}
+		hold.running = false;
+		void this.settleStepHold();
+		// Its queued versions go up now if they haven't.
+		void this.drainOutbox();
+	}
+
+	// How the step's hold ended, waiting at most `ms`: "pending" if it hasn't.
+	awaitStepHold(of: StepHold | undefined, ms: number): Promise<StepHoldResult> {
+		return awaitHold(of, ms);
+	}
+
+	// The room turned the step down: none of it goes up, and once it has
+	// stopped running here the league is read back from the database.
+	private async doomStepHold(hold: StepHold, reason: string): Promise<void> {
+		if (hold.doomed === undefined) {
+			hold.doomed = reason;
+			syncDebugLog("v2:step-turned-down", {
+				stageKey: hold.stageKey,
+				step: hold.step,
+				reason,
+			});
+		}
+		await this.dropHeldEntries(hold.id);
+		void this.settleStepHold();
+	}
+
+	private async dropHeldEntries(holdId: string): Promise<number> {
+		let dropped = 0;
+		for (const entry of await this.pendingEntries()) {
+			if (entry.heldFor === holdId) {
+				await this.removePending(entry.id);
+				await this.takeNotifications(entry.id);
+				dropped += 1;
+			}
+		}
+		return dropped;
+	}
+
+	private async settleStepHold(): Promise<void> {
+		const hold = currentStepHold(this.code ?? "");
+		if (!hold || hold.running || hold.settling) {
+			return;
+		}
+		let pending: Omit<ChangesetEntry, "seq">[];
+		try {
+			pending = await this.pendingEntries();
+		} catch {
+			return;
+		}
+		if (
+			currentStepHold(this.code ?? "") !== hold ||
+			hold.running ||
+			hold.settling ||
+			(hold.doomed === undefined &&
+				pending.some((entry) => entry.heldFor === hold.id))
+		) {
+			return;
+		}
+		hold.settling = true;
+		if (hold.doomed !== undefined) {
+			await this.revertStepHold(hold);
+			return;
+		}
+		// All of it is the room's: saved now, and only then the marker moved
+		// to it - a database whose marker is past what it holds is a device
+		// that never gets that version again.
+		idb.cache.releaseWrites();
+		let saved = false;
+		try {
+			await idb.cache.flush();
+			if (hold.accepted !== undefined) {
+				const marker = await readAppliedVersion();
+				if (hold.accepted > marker) {
+					await this.writeMarker(hold.accepted);
+				}
+			}
+			saved = true;
+		} catch (error) {
+			// What is in memory is the room's; the periodic flush saves it, and
+			// with the marker left behind, the next catch-up applies the same
+			// versions over it again - the same records.
+			syncDebugLog("v2:step-save-failed", { error: String(error) });
+		}
+		if (saved) {
+			try {
+				// A refill the step asked for while nothing was saved.
+				await idb.cache.fillHeldBack();
+			} catch (error) {
+				syncDebugLog("v2:step-refill-failed", { error: String(error) });
+			}
+		}
+		syncDebugLog("v2:step-saved", {
+			stageKey: hold.stageKey,
+			step: hold.step,
+			version: hold.accepted,
+			saved,
+		});
+		endHold(hold, hold.accepted === undefined ? "none" : "accepted");
+		void this.catchUp();
+	}
+
+	// Back to the league as the database has it - as it was before the step,
+	// and as the room has it but for what the room has since moved on by,
+	// which the catch-up then brings.
+	private async revertStepHold(hold: StepHold): Promise<void> {
+		this.revertingStep = true;
+		try {
+			await this.dropHeldEntries(hold.id);
+			// Whatever the step left in memory uncaptured is of the league
+			// being dropped.
+			changeTracker.reset();
+			idb.cache.releaseWrites();
+			await league.loadGameAttributes();
+			idb.cache.discardForRestore();
+			await idb.cache.fill();
+			this.appliedMirror = await readAppliedVersion();
+			syncDebugLog("v2:step-dropped", {
+				stageKey: hold.stageKey,
+				step: hold.step,
+				reason: hold.doomed,
+				applied: this.appliedMirror,
+			});
+		} catch (error) {
+			syncDebugLog("v2:step-drop-failed", { error: String(error) });
+		} finally {
+			this.revertingStep = false;
+		}
+		endHold(hold, "discarded");
+		await this.afterRemoteApply("checkpoint");
+		void this.catchUp();
+	}
+
+	// What an earlier start of the game on this device left queued. A step
+	// it held was never saved: dropped (stepHold.ts). Anything else may have
+	// been in that copy's memory only, too - its save comes after its upload -
+	// so its records are put in this league before it goes up: a version
+	// published over a database that never had it is a device that never
+	// gets it.
+	private async settleEarlierRuns(): Promise<void> {
+		const run = syncRunId();
+		const hold = currentStepHold(this.code ?? "");
+		let dropped = 0;
+		let restored = 0;
+		for (const entry of await this.pendingEntries()) {
+			if (entry.queuedBy === run) {
+				// This copy's own, but held for a hold that is over (a league
+				// switched away from mid-step): never saved either.
+				if (entry.heldFor !== undefined && entry.heldFor !== hold?.id) {
+					await this.removePending(entry.id);
+					await this.takeNotifications(entry.id);
+					dropped += 1;
+				}
+				continue;
+			}
+			if (entry.heldFor !== undefined) {
+				await this.removePending(entry.id);
+				await this.takeNotifications(entry.id);
+				dropped += 1;
+				continue;
+			}
+			await reapplyOwnChangesLocally(entry.changeset.changes);
+			entry.queuedBy = run;
+			await this.updatePending(entry);
+			restored += 1;
+		}
+		if (dropped > 0 || restored > 0) {
+			syncDebugLog("v2:earlier-run-queue", { dropped, restored });
+		}
+	}
+
+	// A try at publishing this entry whose answer was lost may have landed:
+	// the room's version it went for carries its exact stamp, from this
+	// device. Then it is in the room already, and must never go up again.
+	private async sentEntryLanded(
+		entry: Omit<ChangesetEntry, "seq">,
+		applied: number,
+	): Promise<boolean> {
+		const sent = entry.sent;
+		if (
+			sent === undefined ||
+			sent.version <= applied ||
+			sent.version > this.roomVersion
+		) {
+			return false;
+		}
+		let meta: { authorId: string; at: number } | undefined;
+		if (this.roomState?.version === sent.version) {
+			meta = this.roomState;
+		} else if (this.transport.fetchV2Delta) {
+			try {
+				meta = await withTimeout(
+					this.transport.fetchV2Delta(sent.version),
+					this.publishTimeoutMs,
+				);
+			} catch {
+				return false;
+			}
+		}
+		return meta?.authorId === this.transport.clientId && meta.at === sent.at;
+	}
+
+	// One of ours, found in the room: off the queue, and what it announces
+	// goes out now.
+	private async landedEntry(entry: Omit<ChangesetEntry, "seq">) {
+		syncDebugLog("v2:sent-entry-landed", {
+			action: entry.action,
+			version: entry.sent?.version,
+		});
+		await this.removePending(entry.id);
+		const notifications = await this.takeNotifications(entry.id);
+		for (const notification of notifications ?? []) {
+			void this.publishNotification(notification).catch(() => {});
+		}
+	}
+
 	// ---- Publishing: the ONE write path -------------------------------------
 
 	// Same contract afterAction already speaks: durably queue, then drain.
@@ -2601,11 +2935,14 @@ export class SyncEngineV2 {
 		if (changeset.changes.length === 0) {
 			return "confirmed";
 		}
+		const hold = currentStepHold(this.code ?? "");
 		const entry: Omit<ChangesetEntry, "seq"> = {
 			id: makeId(),
 			authorId: this.transport.clientId,
 			action,
 			changeset,
+			queuedBy: syncRunId(),
+			...(hold ? { heldFor: hold.id } : {}),
 		};
 		// A change too big to queue whole is queued as its pieces (see
 		// cutHugeEntries) from the start: one saved record has a size limit
@@ -2795,6 +3132,15 @@ export class SyncEngineV2 {
 
 		this.draining = true;
 		try {
+			if (!this.earlierRunsSettled) {
+				this.earlierRunsSettled = true;
+				try {
+					await this.settleEarlierRuns();
+				} catch (error) {
+					this.earlierRunsSettled = false;
+					throw error;
+				}
+			}
 			let pending = await this.pendingEntries();
 			if (await this.cutHugeEntries(pending)) {
 				pending = await this.pendingEntries();
@@ -2873,6 +3219,27 @@ export class SyncEngineV2 {
 		}
 		const isAdvance = isTimelineAdvanceLabel(entry.action);
 
+		// Queued under a ready-up step this device is holding (stepHold.ts).
+		// One held for a hold that is over was never saved: dropped (the room
+		// has it, if it got there, and the catch-up brings it back). One whose
+		// step the room has turned down goes the same way.
+		let hold: StepHold | undefined;
+		if (entry.heldFor !== undefined) {
+			hold = currentStepHold(this.code ?? "");
+			if (hold?.id !== entry.heldFor || hold.doomed !== undefined) {
+				syncDebugLog("v2:held-entry-dropped", {
+					action: entry.action,
+					doomed: hold?.id === entry.heldFor ? hold.doomed : undefined,
+				});
+				await this.removePending(entry.id);
+				await this.takeNotifications(entry.id);
+				if (hold?.id === entry.heldFor) {
+					void this.settleStepHold();
+				}
+				return true;
+			}
+		}
+
 		if (this.beforePublish) {
 			let verdict: "publish" | "drop" | "wait" = "publish";
 			try {
@@ -2888,6 +3255,10 @@ export class SyncEngineV2 {
 				return false;
 			}
 			if (verdict === "drop") {
+				if (hold) {
+					await this.doomStepHold(hold, "superseded");
+					return true;
+				}
 				await this.discardSupersededEntry(entry);
 				// Handled, so the drain moves on to whatever else is queued.
 				return true;
@@ -2924,8 +3295,39 @@ export class SyncEngineV2 {
 				this.roomState = state;
 				this.roomVersion = Math.max(this.roomVersion, state.version);
 			}
-			const applied = await readAppliedVersion();
+			// (A held step's versions the room has taken are in memory, not in
+			// the database's marker yet.)
+			const applied = Math.max(await readAppliedVersion(), hold?.accepted ?? 0);
 			if (applied < this.roomVersion) {
+				// A try whose answer was lost, landed after all.
+				if (await this.sentEntryLanded(entry, applied)) {
+					if (hold && entry.sent!.version === applied + 1) {
+						hold.accepted = entry.sent!.version;
+						this.appliedMirror = Math.max(
+							this.appliedMirror,
+							entry.sent!.version,
+						);
+						await this.landedEntry(entry);
+						void this.settleStepHold();
+						return true;
+					}
+					await this.landedEntry(entry);
+					if (hold) {
+						// (The rest of the step after another version can't stand.)
+						await this.doomStepHold(hold, "landed-out-of-turn");
+					}
+					return true;
+				}
+				// A held step the room has moved past: turned down, whatever
+				// moved it - nothing is applied under a held step, so it can't
+				// be laid on top (stepHold.ts).
+				// (Even with a part of it up already: the room, which now has
+				// that part and something else after it, is what every device
+				// goes by.)
+				if (hold) {
+					await this.doomStepHold(hold, "room-moved");
+					return false;
+				}
 				if (
 					isAdvance &&
 					partsUp === 0 &&
@@ -2957,6 +3359,17 @@ export class SyncEngineV2 {
 			// verifies the chunks it points at carry this exact (authorId, at),
 			// so it can never bless a payload another racer overwrote.
 			const at = Date.now();
+			// Stamped on the queued entry before it goes: an answer lost on the
+			// way back can't make it go up twice (sentEntryLanded).
+			// (Only a try that carries all of it: the room having the first part
+			// of one cut in pieces isn't the room having the rest.)
+			if (part.rest.length === 0) {
+				entry.sent = { version: target, at };
+				await this.updatePending(entry);
+			} else if (entry.sent !== undefined) {
+				delete entry.sent;
+				await this.updatePending(entry);
+			}
 			const commit = {
 				version: target,
 				authorId: this.transport.clientId,
@@ -3010,6 +3423,10 @@ export class SyncEngineV2 {
 							target,
 							attempt,
 						});
+						if (hold) {
+							await this.doomStepHold(hold, "slot-taken");
+							return false;
+						}
 						if (
 							isAdvance &&
 							partsUp === 0 &&
@@ -3036,6 +3453,10 @@ export class SyncEngineV2 {
 					target,
 					attempt,
 				});
+				if (hold) {
+					await this.doomStepHold(hold, "lost-race");
+					return false;
+				}
 				if (
 					isAdvance &&
 					partsUp === 0 &&
@@ -3052,7 +3473,33 @@ export class SyncEngineV2 {
 			// crash before this lands is healed by the next catch-up
 			// re-applying version `target` over identical records - idempotent
 			// by construction.
-			await this.writeMarker(target);
+			// A held step's version is in memory only: the room has it, and the
+			// marker moves to it once it is saved (settleStepHold).
+			// And the database must hold it BEFORE its marker says so: the save
+			// used to come after the upload (afterAction), and an app closed in
+			// between started again with the marker past a version it never
+			// had, so it never got it (12-21: a day of free agency missing on
+			// the very computer that ran it). Saved first; a save that fails
+			// leaves the marker behind, and the next catch-up applies the same
+			// version over it again.
+			if (hold) {
+				hold.accepted = Math.max(hold.accepted ?? 0, target);
+			} else {
+				// (Not while a step's writes are held: nothing is saved then.)
+				let saved = !idb.cache.writesHeld;
+				try {
+					await idb.cache.flush();
+				} catch (error) {
+					saved = false;
+					syncDebugLog("v2:save-before-marker-failed", {
+						version: target,
+						error: String(error),
+					});
+				}
+				if (saved) {
+					await this.writeMarker(target);
+				}
+			}
 			this.noteVersion({
 				version: target,
 				authorId: this.transport.clientId,
@@ -3089,6 +3536,9 @@ export class SyncEngineV2 {
 				void this.publishNotification(notification).catch(() => {});
 			}
 			syncDebugLog("v2:published", { version: target, action: entry.action });
+			if (hold) {
+				void this.settleStepHold();
+			}
 			return true;
 		}
 

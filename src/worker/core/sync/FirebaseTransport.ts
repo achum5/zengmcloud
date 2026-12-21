@@ -40,6 +40,8 @@ import {
 	settleAdvanceClaim,
 	type AdvanceClaimDoc,
 } from "./advanceClaimPolicy.ts";
+import { claimBeatWatch } from "./claimBeat.ts";
+import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
 import { decideSimDayClaim, type SimDayClaimDoc } from "./simDayClaimPolicy.ts";
 import { syncDebugLog } from "./debugLog.ts";
 
@@ -71,6 +73,7 @@ import type { LiveGameChatMessage } from "../../../common/liveGameChat.ts";
 import { parseLeaguePosition, type LeaguePosition } from "./leaguePosition.ts";
 import type {
 	Authority,
+	BusyStep,
 	ChangesetEntry,
 	V2StateDoc,
 	DraftReadyEntry,
@@ -117,6 +120,16 @@ const LIVE_CHAT_DOC_ID = "liveChat";
 const LIVE_WATCHERS_DOC_ID = "liveWatchers";
 const TRIVIA_SCORES_DOC_ID = "triviaScores";
 const DRAFT_ADVANCE_DOC_ID = "draftAdvance";
+
+const parseBusyStep = (value: unknown): BusyStep | undefined => {
+	const v = value as Partial<BusyStep> | null | undefined;
+	return v &&
+		typeof v.draftKey === "string" &&
+		typeof v.pick === "number" &&
+		typeof v.run === "string"
+		? { draftKey: v.draftKey, pick: v.pick, run: v.run }
+		: undefined;
+};
 
 // The per-season fence over schedule-day sims: which day (and which of its
 // games) has been claimed, ever. See simDayClaimPolicy.ts for why day sims
@@ -708,13 +721,23 @@ export class FirebaseTransport implements SyncTransport {
 	// authority doc the holder already owns, so it passes the same rule as the
 	// sim authority itself. Followers read this to know a sim is in flight (see
 	// Authority.busyUntil).
-	async publishBusy(busyUntil: number, position?: LeaguePosition) {
+	async publishBusy(
+		busyUntil: number,
+		position?: LeaguePosition,
+		busyFor?: BusyStep,
+	) {
 		await setDoc(
 			doc(this.db, "leagues", this.code, "control", AUTHORITY_DOC_ID),
 			// The position rides along on the lease write rather than costing its
 			// own doc write: the holder already stamps this doc at the start and end
 			// of every advance, which is exactly when the league has moved.
-			{ busyUntil, ...(position ? { position } : {}) },
+			// (busyFor always written: a merge keeps a field the write leaves out,
+			// and a mark for a step must not outlive it into the next advance.)
+			{
+				busyUntil,
+				busyFor: busyFor ?? null,
+				...(position ? { position } : {}),
+			},
 			{ merge: true },
 		);
 	}
@@ -1064,14 +1087,18 @@ export class FirebaseTransport implements SyncTransport {
 			await runTransaction(this.db, async (tx) => {
 				const snap = await tx.get(ref);
 				const data = snap.data() as AdvanceClaimDoc | undefined;
+				const now = Date.now();
+				// The server's answer: what the quiet watch may go by.
+				claimBeatWatch.see(data, now, true);
 				const result = claimAdvance(data, {
 					draftKey,
 					pick,
-					now: Date.now(),
+					now,
 					leaseMs,
 					holderId: this.clientId,
 					holderRun: run,
 					goneRun,
+					quiet: claimBeatWatch.quietProof(data, now),
 				});
 				if ("refused" in result) {
 					rejection = result.refused;
@@ -1086,6 +1113,46 @@ export class FirebaseTransport implements SyncTransport {
 			this.lastAdvanceClaimRejection = rejection ?? `error: ${String(error)}`;
 			return false;
 		}
+	}
+
+	// The claim document as the server has it, over plain HTTPS (the SDK's
+	// channel is the one that sits quiet on phones - see fetchDraftReady).
+	async fetchDraftAdvance(): Promise<AdvanceClaimDoc | undefined> {
+		const target = await this.claimBeatTarget();
+		if (!target) {
+			const snap = await getDocFromServer(
+				doc(this.db, "leagues", this.code, "control", DRAFT_ADVANCE_DOC_ID),
+			);
+			this.markContact();
+			return snap.data() as AdvanceClaimDoc | undefined;
+		}
+		const fields = await readDocOverRest(target);
+		this.markContact();
+		return (fields ?? undefined) as AdvanceClaimDoc | undefined;
+	}
+
+	// Where this device's page beats its claim (common/stepBeat.ts), with a
+	// token good for at least `lastsMs` more (the page can't ask for another
+	// while the step holds the worker).
+	async claimBeatTarget(lastsMs = 0): Promise<ClaimBeatTarget | undefined> {
+		const app = getFirebaseApp();
+		const projectId = app.options.projectId;
+		const user = getAuth(app).currentUser;
+		if (!projectId || !user) {
+			return undefined;
+		}
+		let token = await user.getIdToken();
+		if (lastsMs > 0) {
+			const { expirationTime } = await user.getIdTokenResult();
+			if (Date.parse(expirationTime) - Date.now() < lastsMs + 60_000) {
+				token = await user.getIdToken(true);
+			}
+		}
+		return {
+			projectId,
+			path: ["leagues", this.code, "control", DRAFT_ADVANCE_DOC_ID],
+			token,
+		};
 	}
 
 	// Who is running which step, live (stepClaim.ts).
@@ -1301,6 +1368,7 @@ export class FirebaseTransport implements SyncTransport {
 							busyUntil:
 								typeof data.busyUntil === "number" ? data.busyUntil : undefined,
 							position: parseLeaguePosition(data.position),
+							busyFor: parseBusyStep(data.busyFor),
 						});
 					} else {
 						onChange(undefined);

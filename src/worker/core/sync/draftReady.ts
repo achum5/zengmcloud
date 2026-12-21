@@ -61,11 +61,15 @@ import {
 	currentStepClaim,
 	setReadyPosition,
 	setStepClaim,
+	stepClaimQuiet,
 	type ReadyPosition,
 } from "./stepClaim.ts";
 import { stillSyncOwner, syncRunId } from "./instanceOwner.ts";
 import { runIsGone } from "./runAlive.ts";
 import { StepTurns, type TurnOutcome } from "./stepTurn.ts";
+import { claimBeatWatch } from "./claimBeat.ts";
+import { startStepBeat, stopStepBeat } from "./stepBeat.ts";
+import type { StepHold } from "./v2/stepHold.ts";
 import { deviceAway } from "./pageVisibility.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 import {
@@ -104,6 +108,11 @@ const READY_PUBLISH_SETTLE_MS = 5000;
 // whose front offices can hold the worker for minutes within one step - a
 // draft pick, a free agency day, a phase's market (advanceLease.ts).
 const CLAIM_LEASE_MS = 90_000;
+
+// How long a step that ran waits for the room to take its version before the
+// turn ends with it still to go up (stepTurn.ts "unsent"). The page beats
+// meanwhile; a version the room takes after that still saves the step.
+const STEP_ACCEPT_WAIT_MS = 2 * 60_000;
 
 // Free-agency steps are derived from daysLeft (which counts DOWN) so they
 // increase as days sim; the base just keeps them positive.
@@ -1123,6 +1132,7 @@ const evaluate = async () => {
 		hide("not-connected");
 		return;
 	}
+	void readQuietClaim(transport);
 
 	let stage: StageInfo | undefined;
 	try {
@@ -1295,6 +1305,8 @@ const evaluate = async () => {
 
 	const run = syncRunId();
 	const step = stage.nextStep;
+	// This turn's step hold, once its claim is granted (v2/stepHold.ts).
+	let hold: StepHold | undefined;
 	let label = stage.nextLabel;
 	let advance = stage.advance;
 	const result = await turns.take(
@@ -1335,6 +1347,20 @@ const evaluate = async () => {
 					await goneOwnRun(stageKey, step, run, transport.clientId),
 				),
 			claimRejection: () => transport.lastAdvanceClaimRejection,
+			claimed: async () => {
+				// Nothing of the step is saved until the room takes it
+				// (v2/stepHold.ts), and the page beats for it while it runs.
+				hold = engine.beginStepHold(stageKey, step);
+				await startStepBeat(transport, {
+					stageKey,
+					step,
+					run,
+					leaseMs: advanceLeaseMs(CLAIM_LEASE_MS),
+				});
+			},
+			turnEnded: () => {
+				stopStepBeat();
+			},
 			run: async () => {
 				// With the smart CPU a step can take minutes (its front offices
 				// at a pick, a free agency day, a phase's market): held busy while
@@ -1354,11 +1380,19 @@ const evaluate = async () => {
 					if (holdsRoom) {
 						endRoomAdvance();
 					}
+					engine.stepHoldRan();
 				}
 			},
 			// Only a step the world actually moved past is done - see
 			// advanceTookEffect for the wedge this prevents.
 			outcome: async (): Promise<TurnOutcome> => {
+				// Done only once the room has it: a "done" mark ahead of the
+				// step's version seals a step that a phone closed in between
+				// never delivers (its unsaved step is dropped on the next start).
+				const held = await engine.awaitStepHold(hold, STEP_ACCEPT_WAIT_MS);
+				if (held === "discarded") {
+					return "discarded";
+				}
 				const moved = advanceTookEffect({
 					phaseBefore: phase,
 					stepBefore: step,
@@ -1368,9 +1402,10 @@ const evaluate = async () => {
 				if (!moved) {
 					return "stalled";
 				}
-				return getSyncEngine()?.isRestoringAfterDiscard()
-					? "discarded"
-					: "moved";
+				if (held === "pending") {
+					return "unsent";
+				}
+				return engine.isRestoringAfterDiscard() ? "discarded" : "moved";
 			},
 			complete: async () => {
 				await transport.completeDraftAdvance?.(stageKey, step, run);
@@ -1386,6 +1421,40 @@ const evaluate = async () => {
 		setTimeout(() => {
 			void evaluate();
 		}, 500);
+	}
+};
+
+// A claim that has looked still for nearly HOLDER_QUIET_MS is read from the
+// server: whether its holder is gone is only ever judged from an answer the
+// server gave (claimBeat.ts), never from a listener that may itself have gone
+// quiet.
+let quietReadInFlight = false;
+const readQuietClaim = async (transport: SyncTransport) => {
+	if (
+		quietReadInFlight ||
+		!transport.fetchDraftAdvance ||
+		!claimBeatWatch.wantsFreshRead(currentStepClaim(), Date.now()) ||
+		currentStepClaim()?.holderId === transport.clientId
+	) {
+		return;
+	}
+	quietReadInFlight = true;
+	try {
+		const claim = await transport.fetchDraftAdvance();
+		if (currentTransport === transport) {
+			setStepClaim(claim, advanceLeaseMs(CLAIM_LEASE_MS), true);
+			if (stepClaimQuiet()) {
+				syncDebugLog("phaseReady:holder-quiet", {
+					stageKey: claim?.draftKey,
+					step: claim?.pick,
+					beat: claim?.beat?.n,
+				});
+			}
+		}
+	} catch {
+		// The next pass asks again.
+	} finally {
+		quietReadInFlight = false;
 	}
 };
 

@@ -1,3 +1,4 @@
+import { releaseHoldOnLeave } from "./v2/stepHold.ts";
 import { holdRunLock } from "./runAlive.ts";
 import { frozenRatingsOf } from "../../util/courtRatings.ts";
 import {
@@ -3782,6 +3783,7 @@ export const teardownSharedLeague = async ({
 	currentHostName = undefined;
 	currentCloudReady = false;
 	if (clearPersisted) {
+		releaseHoldOnLeave();
 		await clearPersistedSyncSession(lidToClear);
 		// An explicit disconnect also drops any bring-your-own-Firestore project,
 		// so a later default connect (or push) uses the built-in project. A plain

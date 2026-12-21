@@ -13,10 +13,16 @@
 //   holds gets it back (advanceClaimPolicy.ts).
 // - The step itself is never cut short. Walking away from a step that is still
 //   running, and letting another device take it, is how a step runs twice.
-// - A step ends one of three ways, and says so. It moved the league: complete,
-//   nobody may run it again. It ran and did nothing: released, anyone may run
-//   it now (this device waits a little first, so another gets the first go).
-//   It lost a race to the room: left to its lease while the device restores.
+// - A step ends one of four ways, and says so. It moved the league and the
+//   room has it: complete, nobody may run it again. It ran and did nothing:
+//   released, anyone may run it now (this device waits a little first, so
+//   another gets the first go). The room turned it down (another device ran
+//   it first): dropped here, unsaved (v2/stepHold.ts), and released. It ran
+//   but the room doesn't have it yet (no connection): neither - the claim
+//   stays this device's while its page beats, and is another's to take once
+//   that stops (claimBeat.ts).
+// - While the step is this device's, the page beats its claim (stepBeat.ts),
+//   so a device put away or closed mid-step hands it over in about a minute.
 //
 // No ties to Firestore or the league here. draftReady hands in the real calls
 // and the multi-phone bench (stepTurn.room.test.ts) simulated ones, so both run
@@ -45,9 +51,10 @@ export const STALLED_RETRY_MS = 15_000;
 
 export type TurnStep = { stageKey: string; step: number; label?: string };
 
-// What a step that ran did to the league: moved it past the step, left it
-// where it was, or was thrown away because another version won the room.
-export type TurnOutcome = "moved" | "stalled" | "discarded";
+// What a step that ran did to the league: moved it past the step (and the
+// room has it), left it where it was, was thrown away because another
+// version won the room, or moved it here with the room still to hear of it.
+export type TurnOutcome = "moved" | "stalled" | "discarded" | "unsent";
 
 export type StepTurnIO = {
 	ensureReady: () => Promise<unknown>;
@@ -61,6 +68,11 @@ export type StepTurnIO = {
 	claim: () => Promise<boolean>;
 	// Why the last claim was refused, when known.
 	claimRejection?: () => string | undefined;
+	// The claim is this device's: what has to be in place before the step
+	// runs (the step's writes held, the page's beat started).
+	claimed?: () => Promise<void>;
+	// The turn is over, whatever way (the page's beat stops).
+	turnEnded?: () => void;
 	run: () => Promise<void>;
 	outcome: () => Promise<TurnOutcome>;
 	complete: () => Promise<void>;
@@ -190,7 +202,32 @@ export const takeStepTurn = async (
 		return "not-ready";
 	}
 
-	// The step is this device's. From here nothing is timed.
+	// The step is this device's. From here nothing is timed but the setup.
+	try {
+		return await runClaimedStep(io, step, timed, settle);
+	} finally {
+		io.turnEnded?.();
+	}
+};
+
+const runClaimedStep = async (
+	io: StepTurnIO,
+	step: TurnStep,
+	timed: <T>(what: string, work: () => Promise<T>, ms: number) => Promise<T>,
+	settle: (what: string, work: () => Promise<void>) => Promise<void>,
+): Promise<TurnResult> => {
+	const where = { stageKey: step.stageKey, step: step.step };
+	if (io.claimed) {
+		try {
+			await timed("claimed", io.claimed, TURN_NETWORK_TIMEOUT_MS);
+		} catch (error) {
+			// (Without its beat the step keeps its lease, as claims always did.)
+			io.log("phaseReady:claimed-setup-failed", {
+				...where,
+				error: String(error),
+			});
+		}
+	}
 	io.log("phaseReady:advance", { ...where, label: step.label });
 	let ranThrough = true;
 	try {
@@ -213,10 +250,20 @@ export const takeStepTurn = async (
 		return "moved";
 	}
 	if (outcome === "discarded") {
-		// Lost a race to the room and restoring: sealing it would leave the
-		// step done in the claim and undone in the league. Its lease covers it.
+		// The room turned it down and this device dropped it: sealing it would
+		// leave the step done in the claim and undone in the league. Handed
+		// back instead, so whoever the room still needs it from takes it at
+		// once (a claim another device took over is left alone).
 		io.log("phaseReady:advance-discarded", where);
+		await settle("release", io.release);
 		return "discarded";
+	}
+	if (outcome === "unsent") {
+		// Run here, not in the room yet: neither done nor handed back. It goes
+		// up when the connection does; if another device runs it first, the
+		// room turns this one down and it is dropped.
+		io.log("phaseReady:advance-unsent", where);
+		return "unsent";
 	}
 	io.log("phaseReady:advance-stalled", {
 		...where,

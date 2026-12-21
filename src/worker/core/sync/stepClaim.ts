@@ -1,4 +1,5 @@
 import type { AdvanceClaimDoc } from "./advanceClaimPolicy.ts";
+import { claimBeatWatch } from "./claimBeat.ts";
 
 // A STEP ANOTHER DEVICE IS RUNNING. A ready-up step (a pick, a phase change,
 // a free agency day) is run by whichever device wins its claim, which can be a
@@ -16,6 +17,11 @@ import type { AdvanceClaimDoc } from "./advanceClaimPolicy.ts";
 // has the step's result, so nobody is running it. A free agency room once
 // showed "Simming..." for ten minutes over a day that had been published
 // eleven seconds after it was claimed.
+//
+// ONLY WHILE ITS HOLDER IS THERE. The holder's page beats the claim while
+// the step runs (stepBeat.ts); a claim whose beat this device has seen stand
+// still for HOLDER_QUIET_MS (claimBeat.ts) is a step nobody is running - a
+// phone put away or closed mid-step - and the room goes on without it.
 
 // Where this device's league stands in ready-up order: its season and phase,
 // and the next step of that stage when it has one (draftReady.ts
@@ -73,11 +79,14 @@ export const runningClaim = (
 		now,
 		leaseMs,
 		position,
+		quiet = false,
 	}: {
 		clientId: string;
 		now: number;
 		leaseMs: number;
 		position?: ReadyPosition;
+		// Its holder has stopped beating (claimBeat.ts).
+		quiet?: boolean;
 	},
 ): AdvanceClaimDoc | undefined => {
 	if (
@@ -86,6 +95,7 @@ export const runningClaim = (
 		claim.released ||
 		claim.holderId === clientId ||
 		now - claim.at > leaseMs ||
+		quiet ||
 		(position !== undefined && claimBehind(claim, position))
 	) {
 		return undefined;
@@ -97,17 +107,21 @@ let claim: AdvanceClaimDoc | undefined;
 let leaseMs = 0;
 let position: { at: number; value: ReadyPosition } | undefined;
 
+// `fresh`: the server's answer to a read, not a listener's word.
 export const setStepClaim = (
 	doc: AdvanceClaimDoc | undefined,
 	lease: number,
+	fresh = false,
 ) => {
 	claim = doc;
 	leaseMs = lease;
+	claimBeatWatch.see(doc, Date.now(), fresh);
 };
 
 export const clearStepClaim = () => {
 	claim = undefined;
 	position = undefined;
+	claimBeatWatch.reset();
 };
 
 // The claim as last heard, whatever it says (draftReady reads it to decide
@@ -142,4 +156,9 @@ export const foreignStepClaim = (
 			now >= position.at
 				? position.value
 				: undefined,
+		quiet: claimBeatWatch.quietProof(claim, now) !== undefined,
 	});
+
+// The claim's holder has stopped beating, as this device has watched it.
+export const stepClaimQuiet = (now = Date.now()): boolean =>
+	claimBeatWatch.quietProof(claim, now) !== undefined;

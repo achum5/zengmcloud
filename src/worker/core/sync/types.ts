@@ -1,3 +1,4 @@
+import type { ClaimBeatTarget } from "../../../common/stepBeat.ts";
 import type { AdvanceClaimDoc } from "./advanceClaimPolicy.ts";
 import type { SimDayClaimDoc } from "./simDayClaimPolicy.ts";
 import type { Changeset } from "./changeset.ts";
@@ -73,6 +74,22 @@ export type ChangesetEntry = {
 	// sync/v2/payloadParts.ts): never thrown away as a stale advance - the
 	// pieces before it are the room's already. This device's queue only.
 	continues?: boolean;
+	// The copy of the sync engine that queued it (one per start of the game
+	// on this device). A later copy finds entries an earlier one left behind
+	// and can't take their data for granted (v2/engine.ts settleEarlierRuns).
+	// This device's queue only; absent on entries from older builds.
+	queuedBy?: string;
+	// Queued while a ready-up step this device claimed was running or
+	// waiting for the room (v2/engine.ts step hold): its records are in this
+	// copy's memory only, never saved, until the room takes the step. Names
+	// the hold. This device's queue only.
+	heldFor?: string;
+	// Written to the queue just before each try at publishing it: the
+	// version it went for and the stamp it went with. A try whose answer was
+	// lost may have landed; the room's version carrying this exact stamp from
+	// this device is this entry, and it is never published a second time.
+	// This device's queue only.
+	sent?: { version: number; at: number };
 };
 
 // A live-sim broadcast in progress. Whoever live-sims a game - the person in
@@ -201,7 +218,13 @@ export type Authority = {
 	// against their own to notice they are missing data even when their sync
 	// engine believes it is caught up - see leaguePosition.ts.
 	position?: LeaguePosition;
+	// The ready-up step the busy mark is for, when it is one (a step the
+	// device in charge of simming claimed): the mark lasts only as long as
+	// that step's claim is its holder's and beating (v2/engine.ts isRoomBusy).
+	busyFor?: BusyStep;
 };
+
+export type BusyStep = { draftKey: string; pick: number; run: string };
 
 // One device's draft ready state, stored under its uid in the shared
 // control/draftReady doc. `untilPick` is the OVERALL pick number (1-based
@@ -552,7 +575,11 @@ export interface SyncTransport {
 
 	// Stamp/clear the sim authority's "actively advancing" lease on the shared
 	// authority doc (see Authority.busyUntil). Pass 0 to clear.
-	publishBusy?(busyUntil: number, position?: LeaguePosition): Promise<void>;
+	publishBusy?(
+		busyUntil: number,
+		position?: LeaguePosition,
+		busyFor?: BusyStep,
+	): Promise<void>;
 
 	// Draft ready-up support (see draftReady.ts). publishDraftReady merges THIS
 	// device's ready entry onto the shared doc (null clears it); clearUids also
@@ -589,6 +616,13 @@ export interface SyncTransport {
 		run?: string,
 		goneRun?: string,
 	): Promise<boolean>;
+	// The claim document as the server has it right now (claimBeat.ts: quiet
+	// is only ever concluded from a server's answer).
+	fetchDraftAdvance?(): Promise<AdvanceClaimDoc | undefined>;
+	// What the page needs to beat this device's claim while its step runs
+	// (stepBeat.ts): where the claim is, and the signed-in user's token,
+	// good for at least `lastsMs` more.
+	claimBeatTarget?(lastsMs?: number): Promise<ClaimBeatTarget | undefined>;
 	// Why the last claimDraftAdvance returned false, when the transport can say.
 	lastAdvanceClaimRejection?: string;
 	// Marks the caller's claimed step finished (closing its crash-recovery
