@@ -12,6 +12,7 @@ import { lightness, shade } from "./figure.ts";
 import type { LeadInBars } from "../../../../common/types.ts";
 import {
 	calledAt,
+	cardOf,
 	graphicAt,
 	leadInCalls,
 	type LeadInCall,
@@ -25,6 +26,9 @@ import {
 	type LeadInSite,
 } from "./LeadInBar.tsx";
 import { LeadInOpen, type OpenInfo } from "./LeadInOpen.tsx";
+import { cardFontsOf, cardSkinOf, LeadInStoryCard } from "./LeadInCard.tsx";
+import { addFonts } from "./CustomScoreBug.tsx";
+import type { LeadInCard as LeadInCardData } from "../../../../common/leadInCards.ts";
 import { faceBox, headBox } from "./leadInHeads.ts";
 
 // THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts): the open
@@ -114,6 +118,8 @@ export type LeadInInfo = {
 	bars?: LeadInBars;
 	barTitle?: string;
 	site?: LeadInSite;
+	// Its story cards, in the order they go up (see common/leadInCards.ts).
+	cards?: LeadInCardData[];
 };
 
 const HEAVY = "Lead In Heavy";
@@ -815,8 +821,13 @@ export const LeadIn = ({
 	const paceRef = useRef<LeadInPace>({});
 	const joined = info.bars?.lineups !== undefined;
 	const calls = leadInCalls(info.bars);
-	if (paceRef.current.joined !== joined || paceRef.current.calls !== calls) {
-		paceRef.current = { joined, calls };
+	const cards = info.cards?.length ?? 0;
+	if (
+		paceRef.current.joined !== joined ||
+		paceRef.current.calls !== calls ||
+		paceRef.current.cards !== cards
+	) {
+		paceRef.current = { joined, calls, cards };
 	}
 	const callRef = useRef(call);
 	callRef.current = call;
@@ -886,6 +897,15 @@ export const LeadIn = ({
 	const stateOf = (g: LeadInGraphic): BarState =>
 		up.now === g ? "in" : up.was === g ? "out" : "hidden";
 	const lineupsState = lineupsStateOf(up);
+	// (Its broadcast's look for the story cards.)
+	const cardSkin = cardSkinOf(info.bars);
+	// (Their fonts in before the first goes up.)
+	useEffect(() => {
+		if (info.cards?.length) {
+			void addFonts(cardFontsOf(cardSkinOf(info.bars), info.bars));
+		}
+	}, [info.bars, info.cards?.length]);
+	const cardsUp = [cardOf(up.now), cardOf(up.was)];
 	return (
 		<div
 			style={{
@@ -919,6 +939,19 @@ export const LeadIn = ({
 					<Key key={side} t={info.teams[side]} k={k} state={st} />
 				) : null;
 			})}
+			{info.cards?.map((card, k) =>
+				cardsUp.includes(k) ? (
+					<LeadInStoryCard
+						key={`c${k}`}
+						card={card}
+						teams={info.teams}
+						skin={cardSkin}
+						{...(info.bars ? { bars: info.bars } : {})}
+						college={info.level === "college"}
+						state={cardsUp[0] === k ? "in" : "out"}
+					/>
+				) : null,
+			)}
 			{/* (The starters there from the first, out of sight: their faces
 			    drawn under the open, not as the bar goes up.) */}
 			{lineupsBar ? (

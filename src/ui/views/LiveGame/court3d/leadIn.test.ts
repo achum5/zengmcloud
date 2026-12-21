@@ -161,6 +161,70 @@ describe("the lead-in while a phone builds the game", () => {
 		assert.strictEqual(graphicAt(s0.t1 + 1, { joined: true }), "starters1");
 	});
 
+	test("story cards: each in turn between the others, a fresh one each time round, none without cards", () => {
+		const order: string[] = [];
+		for (let t = OPEN_MS; t < OPEN_MS + 3 * 70_000; t += 50) {
+			const g = waitGraphicAt(t, all, { cards: 5 });
+			if (g !== undefined && order.at(-1) !== g) {
+				order.push(g);
+			}
+		}
+		const cards = order.filter((g) => g.startsWith("card"));
+		assert.deepEqual(cards.slice(0, 7), [
+			"card0",
+			"card1",
+			"card2",
+			"card3",
+			"card4",
+			"card0",
+			"card1",
+		]);
+		assert.deepEqual(order.slice(0, 9), [
+			"matchup",
+			"card0",
+			"key0",
+			"key1",
+			"card1",
+			"starters0",
+			"starters1",
+			"card2",
+			"matchup",
+		]);
+		// (One card: up once a round, not three times.)
+		const one: string[] = [];
+		// (A round: 9 + 8.5 + 6 + 6 + 6.5 + 6.5 s.)
+		for (let t = OPEN_MS; t < OPEN_MS + 42_000; t += 50) {
+			const g = waitGraphicAt(t, all, { cards: 1 });
+			if (g !== undefined && one.at(-1) !== g) {
+				one.push(g);
+			}
+		}
+		assert.strictEqual(one.filter((g) => g === "card0").length, 1);
+		for (let t = 0; t < 120_000; t += 100) {
+			assert.isFalse(!!waitGraphicAt(t, all)?.startsWith("card"));
+			assert.isFalse(!!graphicAt(t)?.startsWith("card"));
+		}
+	});
+
+	test("over the 3D: the first card over the look from the corner, then the rest over the looks round the building", () => {
+		const core: string[] = [];
+		for (let t = 0; t < CORE_MS; t += 50) {
+			const g = graphicAt(t, { cards: 3 });
+			if (g?.startsWith("card") && core.at(-1) !== g) {
+				core.push(g);
+			}
+		}
+		assert.deepEqual(core, ["card0"]);
+		const later: string[] = [];
+		for (let t = CORE_MS; t < CORE_MS + 3 * 23_000; t += 50) {
+			const g = graphicAt(t, { cards: 3 });
+			if (g?.startsWith("card") && later.at(-1) !== g) {
+				later.push(g);
+			}
+		}
+		assert.deepEqual(later.slice(0, 4), ["card1", "card2", "card0", "card1"]);
+	});
+
 	test("a side with no key man going in: his turn left out, no gap for it", () => {
 		const seen = new Set<string | undefined>();
 		for (let t = OPEN_MS; t < OPEN_MS + 60_000; t += 50) {

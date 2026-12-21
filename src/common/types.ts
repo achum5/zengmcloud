@@ -4939,6 +4939,59 @@ export type LeadInBars = {
 	startersAway?: LeadInBarStyle;
 	startersHome?: LeadInBarStyle;
 	lineups?: LeadInBarStyle;
+	// Its look for the lead-in's story cards (see common/leadInCards.ts).
+	cards?: LeadInCardSkin;
+};
+// A BROADCAST'S LOOK FOR THE STORY CARDS (see LeadInCard.tsx): the same
+// cards every broadcast puts up, drawn in its fonts and colors. Colors may
+// name a side's - "team0" to "team3", "teamInk" - each side's own on its
+// half of the card, the broadcast's teamColors (else its matchup bar's) in
+// place of the team's where it has them.
+export type LeadInCardSkin = {
+	// Titles, names and figures (`font`); labels and small writing
+	// (`bodyFont`) - each a font of its own `fonts`, or of its bars'.
+	font?: string;
+	bodyFont?: string;
+	fonts?: { name: string; src: string }[];
+	teamColors?: Record<string, string[]>;
+	upper?: boolean;
+	italic?: boolean;
+	// Letter spacing of the titles, ems; how much bigger `font`'s writing
+	// is drawn (a narrow font, say).
+	spacing?: number;
+	fontScale?: number;
+	// The card: its background (a picture laid over it, `image`, at
+	// `imageOpacity` - tiled this many ems tall, `imageSize`, or covering
+	// it), its corners (ems), its edge, its shadow.
+	background?: string;
+	image?: string;
+	imageOpacity?: number;
+	imageSize?: number;
+	radius?: number;
+	border?: string;
+	shadow?: string;
+	// Its writing, and its dimmer writing.
+	ink?: string;
+	dim?: string;
+	// The title's band, its writing, and the broadcast's mark on it.
+	head?: string;
+	headInk?: string;
+	mark?: string;
+	// A line along the top of the card, and between its rows.
+	edge?: string;
+	rule?: string;
+	// Each side's band with its name (team colors), and its writing.
+	team?: string;
+	teamInk?: string;
+	// The figure ahead: its pill and its writing.
+	lead?: string;
+	leadInk?: string;
+	// The bars under the figures: each side's share, and the track.
+	meter?: string;
+	track?: string;
+	// The middle column's labels.
+	label?: string;
+	labelInk?: string;
 };
 // A starter's piece's own look while he is the one being called out (see
 // LeadInBarPiece's `called`), eased to from its own and back: seen or not

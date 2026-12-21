@@ -22,6 +22,8 @@ import {
 import { getTotalsPrior } from "../core/sportsbook/gameLines.ts";
 import { collegeGameLine } from "../core/collegeLevel/efficiency.ts";
 import { BASKETBALL_PLAYOFF_TOTAL_FACTOR } from "../../common/getGameSpread.ts";
+import type { LeadInStoryData } from "../../common/leadInCards.ts";
+import { allTimeOf, leadInStoriesOf } from "./leadInStories.ts";
 
 export type SeriesGame = {
 	gid: number;
@@ -116,6 +118,9 @@ export type GamecastInfo = {
 	// Each team's numbers going in, for the pregame show's matchup board (see
 	// tapeOf) - a live game's only. Box score order: home first.
 	tape?: [TeamTape | undefined, TeamTape | undefined];
+	// What the lead-in's story cards say (see common/leadInCards.ts) - a
+	// live game's only.
+	stories?: LeadInStoryData;
 };
 
 // A team's numbers going into a game: a game's points for and against,
@@ -127,7 +132,8 @@ export type TeamTape = {
 	opp: number;
 	trb: number;
 	ast: number;
-	// Undefined with no threes tried.
+	// Undefined with no shots (threes) tried.
+	fgPct?: number;
 	tpPct?: number;
 	last10: [number, number];
 };
@@ -153,7 +159,7 @@ type Scheduled = {
 
 // Before or after the game being watched: by day, then by gid (games are
 // numbered as they're scheduled).
-const before = (
+export const before = (
 	a: { day?: number; gid: number },
 	b: { day?: number; gid: number },
 ) =>
@@ -389,6 +395,50 @@ export const recentOf = (
 			};
 		});
 
+// Each of the game's men's totals over the season's games before it (the
+// playoffs' or the regular season's), wherever he played them: the games he
+// played, his points, rebounds, assists.
+export type MenSums = Map<
+	number,
+	{ pts: number; trb: number; ast: number; gp: number }
+>;
+export const menSums = (
+	game: Played,
+	played: readonly Played[],
+	playoffs: boolean,
+): MenSums => {
+	const ours = new Set<number>();
+	for (const t of game.teams) {
+		for (const p of t.players ?? []) {
+			ours.add(p.pid);
+		}
+	}
+	const out: MenSums = new Map();
+	for (const gm of played) {
+		if (
+			gm.gid === game.gid ||
+			!!gm.playoffs !== playoffs ||
+			!before(gm, game)
+		) {
+			continue;
+		}
+		for (const t of gm.teams) {
+			for (const p of t.players ?? []) {
+				if (!ours.has(p.pid) || !((p.min ?? 0) > 0)) {
+					continue;
+				}
+				const s = out.get(p.pid) ?? { pts: 0, trb: 0, ast: 0, gp: 0 };
+				s.pts += p.pts ?? 0;
+				s.trb += (p.orb ?? 0) + (p.drb ?? 0);
+				s.ast += p.ast ?? 0;
+				s.gp += 1;
+				out.set(p.pid, s);
+			}
+		}
+	}
+	return out;
+};
+
 // EACH TEAM'S LEADING SCORER GOING IN, for the key matchup in the pregame
 // show: of the men in its box score, the one scoring the most a game in the
 // season's games before this one (wherever he played them), of those who
@@ -399,41 +449,7 @@ export const leadersOf = (
 	game: Played,
 	played: readonly Played[],
 ): [GameLeader, GameLeader] | undefined => {
-	const ours = new Set<number>();
-	for (const t of game.teams) {
-		for (const p of t.players ?? []) {
-			ours.add(p.pid);
-		}
-	}
-	const sums = (playoffs: boolean) => {
-		const out = new Map<
-			number,
-			{ pts: number; trb: number; ast: number; gp: number }
-		>();
-		for (const gm of played) {
-			if (
-				gm.gid === game.gid ||
-				!!gm.playoffs !== playoffs ||
-				!before(gm, game)
-			) {
-				continue;
-			}
-			for (const t of gm.teams) {
-				for (const p of t.players ?? []) {
-					if (!ours.has(p.pid) || !((p.min ?? 0) > 0)) {
-						continue;
-					}
-					const s = out.get(p.pid) ?? { pts: 0, trb: 0, ast: 0, gp: 0 };
-					s.pts += p.pts ?? 0;
-					s.trb += (p.orb ?? 0) + (p.drb ?? 0);
-					s.ast += p.ast ?? 0;
-					s.gp += 1;
-					out.set(p.pid, s);
-				}
-			}
-		}
-		return out;
-	};
+	const sums = (playoffs: boolean) => menSums(game, played, playoffs);
 	const pick = (
 		stats: ReturnType<typeof sums>,
 	): [GameLeader, GameLeader] | undefined => {
@@ -505,6 +521,8 @@ export const tapeOf = (
 		let ast = 0;
 		let tp = 0;
 		let tpa = 0;
+		let fg = 0;
+		let fga = 0;
 		const last10: [number, number] = [0, 0];
 		games.forEach((p, k) => {
 			const us = p.teams[0].tid === tid ? 0 : 1;
@@ -516,6 +534,8 @@ export const tapeOf = (
 			ast += t.ast ?? 0;
 			tp += t.tp ?? 0;
 			tpa += t.tpa ?? 0;
+			fg += t.fg ?? 0;
+			fga += t.fga ?? 0;
 			if (k < 10 && t.pts !== o.pts) {
 				last10[t.pts > o.pts ? 0 : 1] += 1;
 			}
@@ -528,6 +548,7 @@ export const tapeOf = (
 			opp: opp / gp,
 			trb: trb / gp,
 			ast: ast / gp,
+			...(fga > 0 ? { fgPct: (100 * fg) / fga } : {}),
 			...(tpa > 0 ? { tpPct: (100 * tp) / tpa } : {}),
 			last10,
 		};
@@ -774,6 +795,16 @@ export const gamecastInfo = async (
 	);
 	const leaders = final ? undefined : leadersOf(game, played);
 	const tape = final ? undefined : tapeOf(game, played);
+	let stories: LeadInStoryData | undefined;
+	if (!final) {
+		stories = leadInStoriesOf(game, played, abbrevOf);
+		try {
+			Object.assign(stories, await allTimeOf(game));
+		} catch (error) {
+			// (The rest of the cards still go up.)
+			console.error(error);
+		}
+	}
 
 	return {
 		series,
@@ -784,6 +815,7 @@ export const gamecastInfo = async (
 		...(total !== undefined ? { total } : {}),
 		...(leaders ? { leaders } : {}),
 		...(tape && (tape[0] || tape[1]) ? { tape } : {}),
+		...(stories ? { stories } : {}),
 	};
 };
 

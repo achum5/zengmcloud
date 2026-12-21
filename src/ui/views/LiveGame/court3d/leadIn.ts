@@ -40,8 +40,9 @@ export type LeadInSeg = { kind: LeadInKind; t0: number; t1: number };
 // HOW A BROADCAST PUTS UP ITS STARTERS (see LeadInBars): `joined`, both
 // sides' fives on one graphic; `calls`, each man called out in turn, as the
 // building's announcer does - his own look on its graphic while he is (see
-// LeadInBarPiece's `called`), a side's turn long enough for all five.
-export type LeadInPace = { joined?: boolean; calls?: boolean };
+// LeadInBarPiece's `called`), a side's turn long enough for all five. And
+// how many story cards it has to put up (see common/leadInCards.ts).
+export type LeadInPace = { joined?: boolean; calls?: boolean; cards?: number };
 
 // Whether its starters are called out one by one (see leadIn.ts
 // LeadInPace): any of its starters' graphics giving the man called a look of
@@ -65,7 +66,8 @@ const coreOf = (calls: boolean): [LeadInKind, number][] => [
 	["wide", 4800],
 	["floor", 5000],
 	["close0", 4200],
-	["corner", 4000],
+	// (Long enough to read the first story card over.)
+	["corner", 6500],
 	["close1", 4200],
 	["starters0", calls ? CALLS_MS : 5600],
 	["starters1", calls ? CALLS_MS : 5600],
@@ -146,7 +148,13 @@ export type LeadInGraphic =
 	| "key0"
 	| "key1"
 	| "starters0"
-	| "starters1";
+	| "starters1"
+	| LeadInCardUp;
+// A story card (see common/leadInCards.ts): which, in the order they go up.
+export type LeadInCardUp = `card${number}`;
+export const cardUp = (k: number): LeadInCardUp => `card${k}`;
+export const cardOf = (g: LeadInGraphic | undefined): number | undefined =>
+	g?.startsWith("card") ? Number(g.slice(4)) : undefined;
 // (`joined`: both sides' starters on one graphic - see LeadInBars'
 // lineups - up from the first side's coming in to the second's going, not
 // down and back up between them.)
@@ -184,6 +192,22 @@ export const graphicAt = (
 	) {
 		return seg.kind === "close0" ? "key0" : "key1";
 	}
+	// The story cards: the first over the look from the corner, then - the
+	// game still staging - one over each look down on the floor and from the
+	// corner, each in turn.
+	const cards = pace.cards ?? 0;
+	if (
+		cards > 0 &&
+		(seg.kind === "corner" || (t >= core && seg.kind === "floor")) &&
+		t >= seg.t0 + 700 &&
+		t < seg.t1 - 400
+	) {
+		if (t < core) {
+			return cardUp(0);
+		}
+		const n = Math.floor((seg.t0 - core) / LOOP_MS);
+		return cardUp((1 + 2 * n + (seg.kind === "corner" ? 1 : 0)) % cards);
+	}
 	return undefined;
 };
 
@@ -216,12 +240,19 @@ export const calledAt = (
 // them up in turn, round and round till the game is built - the matchup,
 // each side's key man's line, each side's starters (`has`: whether there
 // is one to put up - a side with no key man going in skipped).
-const waitOf = (calls: boolean): [LeadInGraphic, number][] => [
+// ("card": the next story card - see common/leadInCards.ts - in turn, one
+// round after another.)
+type WaitTurn = LeadInGraphic | "card";
+const CARD_MS = 8500;
+const waitOf = (calls: boolean): [WaitTurn, number][] => [
 	["matchup", 9000],
+	["card", CARD_MS],
 	["key0", 6000],
 	["key1", 6000],
+	["card", CARD_MS],
 	["starters0", calls ? CALLS_MS : 6500],
 	["starters1", calls ? CALLS_MS : 6500],
+	["card", CARD_MS],
 ];
 const WAIT = waitOf(false);
 const WAIT_CALLS = waitOf(true);
@@ -235,24 +266,41 @@ const waitTurnAt = (
 	t: number,
 	has: (g: LeadInGraphic) => boolean,
 	calls: boolean,
+	cards: number,
 ):
 	| {
 			g: LeadInGraphic;
 			at: number;
 			ms: number;
-			last?: LeadInGraphic;
-			next?: LeadInGraphic;
+			last?: WaitTurn;
+			next?: WaitTurn;
 	  }
 	| undefined => {
-	const turns = (calls ? WAIT_CALLS : WAIT).filter(([g]) => has(g));
+	// (No more card turns than cards: none shown twice in a round.)
+	let slots = 0;
+	const turns = (calls ? WAIT_CALLS : WAIT).filter(([g]) =>
+		g === "card" ? slots++ < cards : has(g),
+	);
 	const round = sum(turns);
 	if (round <= 0 || t < OPEN_MS) {
 		return undefined;
 	}
+	const n = Math.floor((t - OPEN_MS) / round);
+	const perRound = turns.filter(([g]) => g === "card").length;
 	let at = (t - OPEN_MS) % round;
+	let k = 0;
 	for (const [i, [g, ms]] of turns.entries()) {
 		if (at < ms) {
-			return { g, at, ms, last: turns[i - 1]?.[0], next: turns[i + 1]?.[0] };
+			return {
+				g: g === "card" ? cardUp((n * perRound + k) % cards) : g,
+				at,
+				ms,
+				last: turns[i - 1]?.[0],
+				next: turns[i + 1]?.[0],
+			};
+		}
+		if (g === "card") {
+			k += 1;
 		}
 		at -= ms;
 	}
@@ -266,7 +314,7 @@ export const waitGraphicAt = (
 	if (t < OPEN_MS) {
 		return "open";
 	}
-	const turn = waitTurnAt(t, has, !!pace.calls);
+	const turn = waitTurnAt(t, has, !!pace.calls, pace.cards ?? 0);
 	if (!turn) {
 		return undefined;
 	}
@@ -289,7 +337,7 @@ export const waitCalledAt = (
 	if (!pace.calls) {
 		return undefined;
 	}
-	const turn = waitTurnAt(t, has, true);
+	const turn = waitTurnAt(t, has, true, pace.cards ?? 0);
 	return turn && (turn.g === "starters0" || turn.g === "starters1")
 		? callIn(turn.g === "starters0" ? 0 : 1, turn.at, turn.ms)
 		: undefined;

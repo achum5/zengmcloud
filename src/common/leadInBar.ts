@@ -2,6 +2,7 @@ import type {
 	LeadInBarPiece,
 	LeadInBarStyle,
 	LeadInBars,
+	LeadInCardSkin,
 	LeadInMotion,
 } from "./types.ts";
 
@@ -332,14 +333,121 @@ export const parseLeadInBar = (raw: unknown): LeadInBarStyle | string => {
 	return raw as unknown as LeadInBarStyle;
 };
 
+// (A look for the story cards - see LeadInCardSkin.)
+const SKIN_STRINGS = new Set([
+	"font",
+	"bodyFont",
+	"background",
+	"image",
+	"border",
+	"shadow",
+	"ink",
+	"dim",
+	"head",
+	"headInk",
+	"mark",
+	"edge",
+	"rule",
+	"team",
+	"teamInk",
+	"lead",
+	"leadInk",
+	"meter",
+	"track",
+	"label",
+	"labelInk",
+]);
+const SKIN_NUMBERS = new Set([
+	"spacing",
+	"imageOpacity",
+	"imageSize",
+	"radius",
+	"fontScale",
+]);
+const SKIN_BOOLEANS = new Set(["upper", "italic"]);
+const parseFonts = (raw: unknown): string | undefined => {
+	if (!Array.isArray(raw) || raw.length > MAX_FONTS) {
+		return `"fonts" should be a list (at most ${MAX_FONTS}).`;
+	}
+	for (const [i, f] of raw.entries()) {
+		if (
+			!isObject(f) ||
+			typeof f.name !== "string" ||
+			!f.name.trim() ||
+			typeof f.src !== "string" ||
+			Object.keys(f).some((k) => k !== "name" && k !== "src")
+		) {
+			return `font ${i + 1} should be { "name": ..., "src": ... }.`;
+		}
+	}
+	return undefined;
+};
+const parseTeamColors = (teams: unknown): string | undefined => {
+	if (!isObject(teams) || Object.keys(teams).length > MAX_TEAM_COLORS) {
+		return `"teamColors" should be an object of abbreviations (at most ${MAX_TEAM_COLORS}).`;
+	}
+	for (const [abbrev, colors] of Object.entries(teams)) {
+		if (
+			!Array.isArray(colors) ||
+			colors.length < 1 ||
+			colors.length > 4 ||
+			colors.some((c) => typeof c !== "string")
+		) {
+			return `"teamColors" ${abbrev} should be a list of 1 to 4 colors.`;
+		}
+	}
+	return undefined;
+};
+export const parseLeadInCardSkin = (raw: unknown): LeadInCardSkin | string => {
+	if (!isObject(raw)) {
+		return "Expected a JSON object.";
+	}
+	for (const [k, v] of Object.entries(raw)) {
+		if (SKIN_STRINGS.has(k)) {
+			if (typeof v !== "string") {
+				return `"${k}" should be text.`;
+			}
+		} else if (SKIN_NUMBERS.has(k)) {
+			if (!isNumber(v)) {
+				return `"${k}" should be a number.`;
+			}
+		} else if (SKIN_BOOLEANS.has(k)) {
+			if (typeof v !== "boolean") {
+				return `"${k}" should be true or false.`;
+			}
+		} else if (k === "fonts") {
+			const problem = parseFonts(v);
+			if (problem) {
+				return problem;
+			}
+		} else if (k === "teamColors") {
+			const problem = parseTeamColors(v);
+			if (problem) {
+				return problem;
+			}
+		} else {
+			return `unknown field "${k}".`;
+		}
+	}
+	return raw as LeadInCardSkin;
+};
+
 export const parseLeadInBars = (raw: unknown): LeadInBars | string => {
 	if (!isObject(raw)) {
 		return `"leadIn" should be an object.`;
 	}
 	const out: LeadInBars = {};
 	for (const key of Object.keys(raw)) {
+		if (key === "cards") {
+			const skin = parseLeadInCardSkin(raw.cards);
+			if (typeof skin === "string") {
+				return `"leadIn" cards: ${skin}`;
+			}
+			out.cards = skin;
+			continue;
+		}
 		if (!(BARS as readonly string[]).includes(key)) {
-			return `"leadIn": unknown bar "${key}" (${BARS.join(", ")}).`;
+			return `"leadIn": unknown bar "${key}" (${[...BARS, "cards"].join(", ")}).`;
 		}
 		const bar = parseLeadInBar(raw[key]);
 		if (typeof bar === "string") {
@@ -349,6 +457,33 @@ export const parseLeadInBars = (raw: unknown): LeadInBars | string => {
 	}
 	return out;
 };
+
+// Every picture and font a network's lead-in links to (its bars', its
+// cards').
+export const leadInURLs = (
+	bars: LeadInBars | undefined,
+): { url: string; font: boolean }[] => [
+	...BARS.flatMap((key) => {
+		const bar = bars?.[key];
+		return bar
+			? [
+					...(bar.image === undefined ? [] : [{ url: bar.image, font: false }]),
+					...bar.pieces.flatMap((p) =>
+						p.image === undefined ? [] : [{ url: p.image, font: false }],
+					),
+					...(bar.fonts ?? []).map((f) => ({ url: f.src, font: true })),
+				]
+			: [];
+	}),
+	...(bars?.cards
+		? [
+				...[bars.cards.image, bars.cards.mark].flatMap((url) =>
+					url === undefined ? [] : [{ url, font: false }],
+				),
+				...(bars.cards.fonts ?? []).map((f) => ({ url: f.src, font: true })),
+			]
+		: []),
+];
 
 // Each bar's pictures and fonts, `f` making each link what it should be
 // (undefined: let go of it).
@@ -398,26 +533,36 @@ export const mapLeadInURLs = async (
 		next.pieces = pieces;
 		out[key] = next;
 	}
+	if (bars.cards) {
+		const cards: LeadInCardSkin = { ...bars.cards };
+		for (const k of ["image", "mark"] as const) {
+			const url = bars.cards[k];
+			if (url !== undefined) {
+				const to = await f(url);
+				if (to === undefined) {
+					delete cards[k];
+				} else {
+					cards[k] = to;
+				}
+			}
+		}
+		if (bars.cards.fonts) {
+			const fonts = [];
+			for (const font of bars.cards.fonts) {
+				const src = await f(font.src);
+				if (src !== undefined) {
+					fonts.push({ ...font, src });
+				}
+			}
+			cards.fonts = fonts;
+		}
+		out.cards = cards;
+	}
 	return out;
 };
 
 // The pictures ("pic:<id>") they keep in the league.
-export const leadInPictureIds = (bars: LeadInBars | undefined) => {
-	const ids: string[] = [];
-	for (const key of BARS) {
-		const bar = bars?.[key];
-		if (!bar) {
-			continue;
-		}
-		for (const url of [
-			bar.image,
-			...(bar.fonts ?? []).map((font) => font.src),
-			...bar.pieces.map((p) => p.image),
-		]) {
-			if (url?.startsWith("pic:")) {
-				ids.push(url.slice(4));
-			}
-		}
-	}
-	return ids;
-};
+export const leadInPictureIds = (bars: LeadInBars | undefined) =>
+	leadInURLs(bars).flatMap(({ url }) =>
+		url.startsWith("pic:") ? [url.slice(4)] : [],
+	);

@@ -10,6 +10,7 @@ import { checkCourt, courtURLs } from "./courtFile.ts";
 import type { BannerSet } from "./realBanners.ts";
 import { parseNationalBroadcasts } from "./nationalBroadcasts.ts";
 import { parseScoreBug } from "./scoreBug.ts";
+import { leadInURLs } from "./leadInBar.ts";
 
 // A TEAM'S LOOK FOR A SEASON, FROM REAL TEAM INFO: its 3D uniforms (the home
 // and away jersey pictures - see JerseySkin), its court and its score bug,
@@ -74,13 +75,7 @@ const bugURLProblem = (bug: ScoreBugStyle) => {
 		),
 		...(bug.fonts ?? []).map((f) => ({ url: f.src, font: true })),
 		// (Its lead-in's too - see LeadInBars.)
-		...Object.values(bug.leadIn ?? {}).flatMap((bar) => [
-			...(bar.image === undefined ? [] : [{ url: bar.image, font: false }]),
-			...bar.pieces.flatMap((p) =>
-				p.image === undefined ? [] : [{ url: p.image, font: false }],
-			),
-			...(bar.fonts ?? []).map((f) => ({ url: f.src, font: true })),
-		]),
+		...leadInURLs(bug.leadIn),
 	];
 	for (const { url, font } of urls) {
 		if (!isPicture(url, font ? FONT : IMAGE)) {

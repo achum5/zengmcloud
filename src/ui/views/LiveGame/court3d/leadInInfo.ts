@@ -1,4 +1,5 @@
 import { schoolConfWL } from "../../../../common/collegeTypes.ts";
+import { leadInCardsOf } from "../../../../common/leadInCards.ts";
 import type { ScoreBugStyle } from "../../../../common/types.ts";
 import type { GameLeader } from "../../../../worker/views/liveGameInfo.ts";
 import { helpers } from "../../../util/helpers.ts";
@@ -192,15 +193,25 @@ export const leadInInfoOf = ({
 		};
 	};
 	const logo = college ? collegeLeagueLogo : leagueLogo;
+	const teams: LeadInInfo["teams"] = [
+		teamOf(away, bt?.[1], college ? confs[1] : undefined),
+		teamOf(home, bt?.[0], college ? confs[0] : undefined),
+	];
+	// (The cards' names for the sides: a school's, a pro team's nickname.)
+	const nameOf = (t: LeadInTeam | undefined) =>
+		(college ? t?.region || t?.name : t?.name || t?.region) ?? t?.abbrev ?? "";
+	const cards = leadInCardsOf(
+		boxScore?.gamecast?.stories,
+		[nameOf(teams[0]), nameOf(teams[1])],
+		college,
+	);
 	const bars = leadInBarsOf(boxScore, scoreBug);
 	const site = boxScore?.leadIn?.site;
 	return {
 		level: college ? "college" : "pro",
-		teams: [
-			teamOf(away, bt?.[1], college ? confs[1] : undefined),
-			teamOf(home, bt?.[0], college ? confs[0] : undefined),
-		],
+		teams,
 		title,
+		...(cards.length > 0 ? { cards } : {}),
 		starters: [menOf(away), menOf(home)],
 		keys: [keyOf(0), keyOf(1)],
 		...(logo ? { leagueLogo: logo } : {}),

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1606,
+		date: "2026-12-21",
+		text: "Broadcast lead-ins now put up story cards from your league before tip: the tale of the tape with league ranks, the season series and all-time record, the injury report, each team's leaders and their last five games. Each broadcast shows them in its own look.",
+	},
+	{
 		n: 1605,
 		date: "2026-12-21",
 		text: "Player pages: turning on Include college for a player with no pro games yet no longer jumps his stat tables to Playoffs. They open on Regular Season, like everyone else's.",
