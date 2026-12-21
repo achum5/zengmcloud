@@ -8,7 +8,7 @@ import {
 	PRO_MARKS,
 } from "../../../../common/courtMarks.ts";
 import { type CourtRng, makeCourtRng } from "../courtRng.ts";
-import { fingerprintOf, markOf } from "./takeBack.ts";
+import { copyOf, fingerprintOf, markOf } from "./takeBack.ts";
 import { CannotHandOn, handOnOf, keyHash, takenUp } from "./handOn.ts";
 import { lineOf } from "./board.ts";
 import {
@@ -553,6 +553,20 @@ export type Track = {
 	// Kept off a man he would still be in (see keepOff), in order.
 	sep?: Sep[];
 };
+// (A man, laid out as every man is: all that reads him is compiled for it.)
+const trackOf = (t: Track): Track => ({
+	pid: t.pid,
+	team: t.team,
+	start: t.start,
+	moves: t.moves,
+	acts: t.acts,
+	arms: t.arms,
+	faces: t.faces,
+	looks: t.looks,
+	shown: t.shown,
+	nudges: t.nudges,
+	sep: t.sep,
+});
 // From t0, how far over he is kept (feet), every SEP_MS - and how far that
 // has taken him all told.
 export type Sep = { t0: number; dx: number[]; dy: number[]; dl: number[] };
@@ -4389,17 +4403,21 @@ class Director {
 				: called >= 0
 					? tunnelSpot(p.team, called)
 					: { x: COURT_W / 2 + (p.team === 1 ? -9 : 9), y: 9 + slot * 8 };
-			this.tracks.set(p.pid, {
-				pid: p.pid,
-				team: p.team,
-				start,
-				moves: [],
-				acts: [],
-				arms: [],
-				faces: [[-Infinity, attackDir(p.team)]],
-				looks: called >= 0 ? [[-Infinity, { x: start.x, y: COURT_H / 2 }]] : [],
-				shown: [[-Infinity, on]],
-			});
+			this.tracks.set(
+				p.pid,
+				trackOf({
+					pid: p.pid,
+					team: p.team,
+					start,
+					moves: [],
+					acts: [],
+					arms: [],
+					faces: [[-Infinity, attackDir(p.team)]],
+					looks:
+						called >= 0 ? [[-Infinity, { x: start.x, y: COURT_H / 2 }]] : [],
+					shown: [[-Infinity, on]],
+				}),
+			);
 			this.pos.set(p.pid, start);
 			this.face.set(p.pid, attackDir(p.team));
 			this.free.set(p.pid, 0);
@@ -38530,11 +38548,15 @@ class Director {
 				gaits.set(pid, { sig: signatureOf(pid, r), inches: inchesOf(r.hgt) });
 			}
 		}
-		const tl: CourtTimeline = {
+		// (Every part's laid out the same, with a place for all any part may
+		// have - what it hasn't, undefined - and for what is put on it after:
+		// all that reads a game is compiled for how the one it was given is
+		// laid out, and again for each new way.)
+		const tl: Staged = {
 			tracks: this.tracks,
-			...(dribbleLow.size > 0 ? { dribbleLow } : {}),
-			...(passEyes.size > 0 ? { passEyes } : {}),
-			...(gaits.size > 0 ? { gaits } : {}),
+			dribbleLow: dribbleLow.size > 0 ? dribbleLow : undefined,
+			passEyes: passEyes.size > 0 ? passEyes : undefined,
+			gaits: gaits.size > 0 ? gaits : undefined,
 			ball: this.ball,
 			fx: this.fx,
 			beats: this.beats,
@@ -38543,11 +38565,11 @@ class Director {
 			clips: this.clips,
 			jumps: this.jumps,
 			shots,
-			...(this.intro ? { intro: this.intro } : {}),
-			...(this.closeUps.length > 0 ? { closeUps: this.closeUps } : {}),
-			...(this.interview ? { interview: this.interview } : {}),
-			...(this.hurts.length > 0 ? { hurts: this.hurts } : {}),
-			...(this.screens.length > 0 ? { screens: this.screens } : {}),
+			intro: this.intro ? this.intro : undefined,
+			closeUps: this.closeUps.length > 0 ? this.closeUps : undefined,
+			interview: this.interview ? this.interview : undefined,
+			hurts: this.hurts.length > 0 ? this.hurts : undefined,
+			screens: this.screens.length > 0 ? this.screens : undefined,
 			tension: this.tension,
 			seats: this.seats,
 			feet: this.feet,
@@ -38557,10 +38579,21 @@ class Director {
 			checkIns: this.checkIns,
 			sitDowns: this.sitDowns,
 			chairs: this.chairLog,
-			...(this.kept > 0 ? { staffChairs: this.kept } : {}),
-			...(this.line ? { line: this.line } : {}),
+			staffChairs: this.kept > 0 ? this.kept : undefined,
+			line: this.line ? this.line : undefined,
 			huddles: this.huddles,
 			end: this.T,
+			from: undefined,
+			ownFrom: undefined,
+			switchedFrom: undefined,
+			upTo: undefined,
+			opening: undefined,
+			goneOn: undefined,
+			handOn: undefined,
+			spots: undefined,
+			keptSteps: undefined,
+			took: undefined,
+			fresh: undefined,
 		};
 		this.flashes(tl);
 		stagingBeat();
@@ -39206,7 +39239,10 @@ const compileHere = (
 		}
 		// (The director going on gets back what the finish did to what he
 		// staged: the piece handed on is its own copy.)
-		const own = structuredClone(tl);
+		const own = copyOf(tl);
+		for (const [pid, tr] of own.tracks) {
+			own.tracks.set(pid, trackOf(tr));
+		}
 		back();
 		going = g;
 		if (handOn) {

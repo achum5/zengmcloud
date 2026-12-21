@@ -1,5 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { compileCourt, stagedTakingBack } from "./director.ts";
+import { copyOf } from "./takeBack.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 // The director can take back what he staged for a line and stage it again
@@ -23,4 +24,26 @@ describe("taking it back", () => {
 			}
 		}
 	}, 600_000);
+});
+
+describe("a copy of it", () => {
+	test("its own all the way down, a thing two hold one thing in it too", () => {
+		const join = { x: 1, y: 2 };
+		const was = {
+			list: [{ from: join }, { to: join }, undefined, -0],
+			men: new Map([[7, { runs: [1, 2], nudges: undefined }]]),
+			set: new Set(["a"]),
+			nums: new Float64Array([1, Number.NaN]),
+		};
+		const got = copyOf(was);
+		assert.deepStrictEqual(got, structuredClone(was));
+		assert.strictEqual(
+			(got.list[0] as { from: object }).from,
+			(got.list[1] as { to: object }).to,
+		);
+		assert.notStrictEqual((got.list[0] as { from: object }).from, join);
+		assert.notStrictEqual(got.men.get(7), was.men.get(7));
+		assert.notStrictEqual(got.men.get(7)!.runs, was.men.get(7)!.runs);
+		assert.notStrictEqual(got.nums, was.nums);
+	});
 });

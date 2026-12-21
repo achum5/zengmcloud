@@ -1,4 +1,5 @@
 import type { Move, Track } from "./director.ts";
+import type { RunKept } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 
 // A MAN'S RUNS, PACKED. A staged game is mostly its runs: the learned plays
@@ -241,9 +242,49 @@ export const runToY = (tr: Track, k: number): number =>
 // found by halves, as in his runs in time order it is the only one it can
 // be. Asked of every man many times a frame, each a little after or before
 // the last, the halving was a good part of finding where he is. Kept on him
-// out of sight: not sent on, not copied with him.)
-const SEEN = Symbol("run seen");
-type Seen = { [SEEN]?: number };
+// out of sight: not sent on, not copied with him.
+//
+// What is kept on him so - this, and evaluate.ts's runOf's - is all in one
+// place on him, put there whole the first time he is asked of: were each put
+// on him as it came to be wanted, men would be laid out in memory in as many
+// ways as there are orders to want them in, and all that reads a man
+// compiled again for each new one.)
+const SEEN = Symbol("seen");
+export type RunSeen = {
+	k: number;
+	mv: Move | undefined;
+	prev: Move | undefined;
+	next: Move | undefined;
+	t0: number;
+	t1: number;
+	got: RunKept | undefined;
+};
+export const SEEN_RUNS = 4;
+type Seen = {
+	// The last found by runBefore (-1: none yet).
+	run: number;
+	// The last SEEN_RUNS of runOf's, by his run.
+	runs: RunSeen[];
+};
+export const seenOn = (tr: Track): Seen => {
+	let seen = (tr as { [SEEN]?: Seen })[SEEN];
+	if (seen === undefined) {
+		seen = {
+			run: -1,
+			runs: Array.from({ length: SEEN_RUNS }, () => ({
+				k: -1,
+				mv: undefined,
+				prev: undefined,
+				next: undefined,
+				t0: Number.NaN,
+				t1: Number.NaN,
+				got: undefined,
+			})),
+		};
+		Object.defineProperty(tr, SEEN, { value: seen });
+	}
+	return seen;
+};
 const isRunAt = (moves: readonly Move[], h: number, t: number): boolean =>
 	h >= 0 &&
 	h < moves.length &&
@@ -253,17 +294,18 @@ export const runBefore = (tr: Track, t: number): number => {
 	const runs = tr.runs;
 	if (!runs) {
 		const moves = tr.moves;
-		const h = (tr as Seen)[SEEN];
-		if (h !== undefined) {
+		const seen = seenOn(tr);
+		const h = seen.run;
+		if (h >= 0) {
 			if (isRunAt(moves, h, t)) {
 				return h;
 			}
 			if (isRunAt(moves, h + 1, t)) {
-				(tr as Seen)[SEEN] = h + 1;
+				seen.run = h + 1;
 				return h + 1;
 			}
 			if (isRunAt(moves, h - 1, t)) {
-				(tr as Seen)[SEEN] = h - 1;
+				seen.run = h - 1;
 				return h - 1;
 			}
 		}
@@ -280,11 +322,7 @@ export const runBefore = (tr: Track, t: number): number => {
 			}
 		}
 		if (ans >= 0) {
-			if (h === undefined) {
-				Object.defineProperty(tr, SEEN, { value: ans, writable: true });
-			} else {
-				(tr as Seen)[SEEN] = ans;
-			}
+			seen.run = ans;
 		}
 		return ans;
 	}

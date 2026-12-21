@@ -31,12 +31,15 @@ export { bankFrom } from "./bank.ts";
 import { turnBetween, wrapAngle } from "./turnCurve.ts";
 import type { Staged } from "./parts.ts";
 import {
+	type RunSeen,
 	runBefore,
 	runCount,
 	runMove,
 	runMoveOr,
 	runT0,
 	runT1,
+	SEEN_RUNS,
+	seenOn,
 	STRIDES_PER_RUN,
 } from "./runs.ts";
 import {
@@ -816,7 +819,7 @@ class MoveMemo<V> {
 // page stopped - 100-200 ms hitches on phones, worst after a Key Plays cut,
 // when whole stretches of runs are let go at once. A neighbour that has been
 // let go can never be the one asked about, so the answer is the same.
-type RunKept = {
+export type RunKept = {
 	prev?: WeakRef<Move>;
 	next?: WeakRef<Move>;
 	t0: number;
@@ -838,41 +841,13 @@ const sameMove = (r: WeakRef<Move> | undefined, m: Move | undefined) =>
 // there now, its times the same, and what the memo above keeps for it still
 // that, and it hands back what the memo would - without looking it up
 // there, nor in what is only pointed at. (A few on each man, by his run:
-// the one he is on, the next, the last. Kept on him out of sight: not sent
-// on, not copied with him.)
-const RUNS_SEEN = Symbol("runs seen");
-const SEEN_RUNS = 4;
-type RunSeen = {
-	k: number;
-	mv: Move | undefined;
-	prev: Move | undefined;
-	next: Move | undefined;
-	t0: number;
-	t1: number;
-	got: RunKept | undefined;
-};
-type SeenOn = { [RUNS_SEEN]?: RunSeen[] };
-const seenOn = (tr: Track): RunSeen[] => {
-	let seen = (tr as SeenOn)[RUNS_SEEN];
-	if (seen === undefined) {
-		seen = Array.from({ length: SEEN_RUNS }, () => ({
-			k: -1,
-			mv: undefined,
-			prev: undefined,
-			next: undefined,
-			t0: Number.NaN,
-			t1: Number.NaN,
-			got: undefined,
-		}));
-		Object.defineProperty(tr, RUNS_SEEN, { value: seen });
-	}
-	return seen;
-};
+// the one he is on, the next, the last. Kept on him out of sight: see
+// runs.ts's seenOn.)
 const runOf = (tr: Track, k: number): Run => {
 	const moves = tr.runs === undefined ? tr.moves : undefined;
 	let seen: RunSeen | undefined;
 	if (moves !== undefined && k >= 0 && k < moves.length) {
-		seen = seenOn(tr)[k & (SEEN_RUNS - 1)]!;
+		seen = seenOn(tr).runs[k & (SEEN_RUNS - 1)]!;
 		const mv = moves[k]!;
 		if (
 			seen.k === k &&
