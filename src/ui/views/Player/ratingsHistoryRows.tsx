@@ -19,7 +19,9 @@ import { ratingChangeClass } from "./ratingChangeClass.ts";
 // historyPeriods). A period's row shows his ratings at its end, as the
 // season's row shows them; a number that moved since the row above it is
 // tinted like a season's. A period's own periods open above it, so the row
-// above is always the one before it.
+// above is always the one before it. A season with more than one row (a long
+// injury's loss starts one) has each of its rows where it falls: the periods
+// before it above it, the ones after below.
 
 // Which seasons and periods are open: `${pid}:${season}` and
 // `${pid}:${season}:${period key}`.
@@ -39,7 +41,7 @@ export const HistoryCaret = ({ open }: { open: boolean }) => (
 	/>
 );
 
-type Shown = { level: number; period: HistoryPeriod };
+type Shown = { level: number; period: HistoryPeriod; row: number };
 
 export const ratingsHistoryRows = ({
 	pid,
@@ -50,6 +52,7 @@ export const ratingsHistoryRows = ({
 	ratingKeys,
 	before,
 	beforeCoarse,
+	seasonRows,
 	coarse,
 	showRatings,
 	sortValue,
@@ -65,18 +68,29 @@ export const ratingsHistoryRows = ({
 	// shown on the tens digit.
 	before: Record<string, unknown> | undefined;
 	beforeCoarse: boolean;
+	// The season's own rows, in order, and whether each is on the tens digit.
+	seasonRows: readonly {
+		ratings: Record<string, unknown>;
+		coarse: boolean;
+	}[];
 	coarse: boolean;
 	showRatings: boolean;
-	// The season's row's place in the table's order: its periods go just
-	// before it.
+	// The season's first row's place in the table's order (its others' are
+	// the next ones): each period goes just before the row it comes before.
 	sortValue: number;
 }): DataTableRow[] => {
+	// (Each row where it falls only when the log has where they all began.)
+	const rows =
+		history.rows !== undefined && history.rows.length === seasonRows.length - 1
+			? history.rows
+			: undefined;
 	const periods = historyPeriods({
 		start: history.start,
 		regular: history.regular,
 		since: history.since,
 		through: history.through,
 		days: history.days,
+		rows,
 		roundName: (round) =>
 			round < 0
 				? "Play-in"
@@ -85,24 +99,38 @@ export const ratingsHistoryRows = ({
 
 	// Each period in the order shown: an open one's own periods first.
 	const shown: Shown[] = [];
-	const add = (list: HistoryPeriod[], level: number) => {
+	const add = (list: HistoryPeriod[], level: number, row: number) => {
 		for (const period of list) {
+			const periodRow = period.row ?? row;
 			if (
 				period.children &&
 				open.has(`${seasonHistoryKey(pid, season)}:${period.key}`)
 			) {
-				add(period.children, level + 1);
+				add(period.children, level + 1, periodRow);
 			}
-			shown.push({ level, period });
+			shown.push({ level, period, row: periodRow });
 		}
 	};
-	add(periods, 0);
+	add(periods, 0, 0);
+	const perRow = new Map<number, number>();
+	for (const { row } of shown) {
+		perRow.set(row, (perRow.get(row) ?? 0) + 1);
+	}
 
 	let above: { ratings: Record<string, unknown>; coarse: boolean } = {
 		ratings: before ?? {},
 		coarse: beforeCoarse,
 	};
-	return shown.map(({ level, period }, i) => {
+	let lastRow = 0;
+	let inRow = 0;
+	return shown.map(({ level, period, row }) => {
+		if (row !== lastRow) {
+			// (Below one of the season's rows: that's the row above.)
+			above = seasonRows[row - 1] ?? above;
+			lastRow = row;
+			inRow = 0;
+		}
+		inRow += 1;
 		const state: RatingsHistoryState = stateThrough(
 			history.open,
 			history.days,
@@ -149,7 +177,7 @@ export const ratingsHistoryRows = ({
 				{
 					value: label,
 					searchValue: season,
-					sortValue: sortValue - 1 + (i + 1) / (shown.length + 1),
+					sortValue: sortValue + row - 1 + inRow / (perRow.get(row)! + 1),
 				},
 				null,
 				null,

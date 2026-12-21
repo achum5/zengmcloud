@@ -151,7 +151,10 @@ const GZIP_PREFIX = "GZ1:";
 //   7: a season's ratings day by day (p.ratingsLog), written every sim day
 //      that moves one. A build before that sims without writing them, so the
 //      days it simmed go missing from everyone's ratings table.
-export const SYNC_FORMAT = 7;
+//   8: where each of a season's later ratings rows (a long injury's) began in
+//      its log (p.ratingsLog rows). A build before that sims without writing
+//      it, so those days' injuries show out of place in the ratings table.
+export const SYNC_FORMAT = 8;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

@@ -526,7 +526,8 @@ const Player2 = ({
 					rows={ratingsRows.flatMap(({ r, i }, k) => {
 						const team = ratingsTeam(r, i);
 						// A season with its ratings through it: a caret on its first
-						// row, its periods above it when open.
+						// row, its periods above it when open (each before the row of
+						// the season it comes before, where it has more than one).
 						const history =
 							k === 0 || ratingsRows[k - 1]!.r.season !== r.season
 								? historyBySeason.get(r.season)
@@ -545,6 +546,11 @@ const Player2 = ({
 										ratingKeys: ["ovr", "pot", ...ratings],
 										before: shownPlayer.ratings[i - 1],
 										beforeCoarse: ratingsCoarse[i - 1] ?? false,
+										seasonRows: shownPlayer.ratings.flatMap((row, j) =>
+											j >= i && row.season === r.season
+												? [{ ratings: row, coarse: ratingsCoarse[j] ?? false }]
+												: [],
+										),
 										coarse: ratingsCoarse[i]!,
 										showRatings,
 										sortValue: i,

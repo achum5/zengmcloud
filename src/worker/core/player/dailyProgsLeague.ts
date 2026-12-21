@@ -265,16 +265,54 @@ const placeLog = (log: RatingsLog, days: SeasonDays) => {
 	}
 };
 
+// How many ratings rows his season has (his last ones): more than one where
+// a long injury cost him athleticism (game/writePlayerStats.ts).
+const seasonRowCount = (
+	rows: readonly { season: number }[],
+	season: number,
+) => {
+	let count = 0;
+	for (let i = rows.length - 1; i >= 0 && rows[i]!.season === season; i--) {
+		count += 1;
+	}
+	return count;
+};
+
+// The season's later rows on its log (types.ts RatingsLog rows), each where
+// it began: one it doesn't have yet began on `day`. Returns whether the log
+// changed.
+const logRows = (log: RatingsLog, count: number, day: number) => {
+	const rows = log.rows ?? [];
+	if (rows.length === count - 1) {
+		return false;
+	}
+	const next = rows.slice(0, Math.max(0, count - 1));
+	while (next.length < count - 1) {
+		next.push(day);
+	}
+	if (next.length === 0) {
+		delete log.rows;
+	} else {
+		log.rows = next;
+	}
+	return true;
+};
+
 // A new log for his row as it is now: from opening night, or from day
-// `since` with the season under way.
+// `since` with the season under way. (Rows the season already has began
+// before it.)
 const startLog = (
-	p: { ratingsLog?: Player["ratingsLog"] },
+	p: {
+		ratings: readonly { season: number }[];
+		ratingsLog?: Player["ratingsLog"];
+	},
 	ratings: MinimalPlayerRatings,
 	days: SeasonDays,
 	since: number | undefined,
 ) => {
 	const log = newRatingsLog(ratings as any, since);
 	placeLog(log, days);
+	logRows(log, seasonRowCount(p.ratings, ratings.season), (since ?? 0) - 1);
 	p.ratingsLog ??= {};
 	p.ratingsLog[ratings.season] = log;
 	return log;
@@ -432,6 +470,10 @@ export const dailyProgsDay = async (night?: {
 		}
 		if (log && days && today !== undefined && log.end === undefined) {
 			write = logChanges(log, ratings, today, days) || write;
+			// (A row added tonight - an injury's - began today: the row before
+			// it is through yesterday.)
+			write =
+				logRows(log, seasonRowCount(p.ratings, year.season), today) || write;
 		}
 		if (write) {
 			await idb.cache.players.put(p);

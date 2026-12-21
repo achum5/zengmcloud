@@ -576,6 +576,7 @@ const processAttrs = (
 // row is; position and skills from the ratings as they were.
 const ratingsHistory = (
 	p: Player,
+	season: number,
 	log: RatingsLog,
 	rowFuzz: number,
 	fuzz: boolean,
@@ -622,6 +623,13 @@ const ratingsHistory = (
 		if (log[key] !== undefined) {
 			(out as any)[key] = log[key];
 		}
+	}
+	// Where the season's later rows began, so the page puts each row of the
+	// season where it falls in it - when the log has every one of them (a log
+	// from before it kept them doesn't).
+	const seasonRows = p.ratings.filter((row) => row.season === season).length;
+	if (log.rows !== undefined && log.rows.length === seasonRows - 1) {
+		out.rows = [...log.rows];
 	}
 	return out;
 };
@@ -750,6 +758,7 @@ const processRatings = (
 				if (log && p.ratings.findLast((r) => r.season === pr.season) === pr) {
 					row.daily = ratingsHistory(
 						p,
+						pr.season,
 						log,
 						pr.fuzz,
 						fuzz,

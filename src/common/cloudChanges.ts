@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1583,
+		date: "2026-12-21",
+		text: "Daily progs: when a long injury costs a player ratings mid-season, his season now opens into its months in order in the ratings table. The months before the injury sit above his pre-injury row and the months after it sit between that row and his injured row, so the history no longer runs past the injury and then jumps back.",
+	},
+	{
 		n: 1582,
 		date: "2026-12-21",
 		text: 'College: with the real School Info file, a school\'s seasons now use the real tournament round names, like "made Sweet 16", "made Elite Eight", "made Final Four" and "made NCAA Tournament", on Team History and everywhere else a season\'s run is shown.',

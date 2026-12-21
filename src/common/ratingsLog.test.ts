@@ -193,6 +193,94 @@ describe("the periods a season opens into", () => {
 		assert.deepStrictEqual(labels(lateDated), ["Feb 4", "Feb"]);
 	});
 
+	test("a season of more than one row: cut where each later row began, each part before its row", () => {
+		// Opening night Tuesday Oct 20, 2026; an injury's row from Jan 8 (day
+		// 80); through Feb 4.
+		const start = "2026-10-20";
+		const periods = historyPeriods({
+			start,
+			through: 107,
+			days: [{ day: 1 }, { day: 77 }, { day: 80 }, { day: 107 }],
+			rows: [80],
+		});
+		assert.deepStrictEqual(
+			periods.map(({ label, row, to }) => [label, row, to]),
+			[
+				["Preseason", 0, -1],
+				["Oct", 0, 11],
+				["Nov", 0, 41],
+				["Dec", 0, 72],
+				["Jan 1–7", 0, 79],
+				["Jan 8–31", 1, 103],
+				["Feb", 1, 107],
+			],
+		);
+		const [, , , , before, after] = periods;
+		// The weeks stop at the cut and go on from it.
+		assert.deepStrictEqual(labels(before!.children!), ["Jan 1–3", "Jan 4–7"]);
+		assert.deepStrictEqual(labels(before!.children![1]!.children!), ["Jan 5"]);
+		assert.deepStrictEqual(labels(after!.children!), [
+			"Jan 8–10",
+			"Jan 11–17",
+			"Jan 18–24",
+			"Jan 25–31",
+		]);
+		assert.deepStrictEqual(labels(after!.children![0]!.children!), ["Jan 8"]);
+		// (Keys of their own on the far side of a cut.)
+		assert.strictEqual(before!.key, "m2027-01");
+		assert.strictEqual(after!.key, "b80.m2027-01");
+		assert.strictEqual(after!.children![0]!.key, "b80.w80");
+
+		// League days: a stretch cut at day 20 (Day 21 began the row).
+		const classic = historyPeriods({
+			regular: 90,
+			through: 40,
+			days: [{ day: 17 }, { day: 20 }],
+			rows: [20],
+		});
+		assert.deepStrictEqual(
+			classic.map(({ label, row }) => [label, row]),
+			[
+				["Preseason", 0],
+				["Days 1–15", 0],
+				["Days 16–20", 0],
+				["Days 21–30", 1],
+				["Days 31–45", 1],
+			],
+		);
+		assert.deepStrictEqual(labels(classic[2]!.children!), [
+			"Days 16–19",
+			"Day 20",
+		]);
+		assert.deepStrictEqual(labels(classic[3]!.children!), [
+			"Days 21–23",
+			"Days 24–27",
+			"Days 28–30",
+		]);
+
+		// A row already there when the log began: everything after it.
+		const late = historyPeriods({
+			regular: 90,
+			since: 50,
+			through: 70,
+			days: [],
+			rows: [49],
+		});
+		assert.deepStrictEqual(
+			late.map(({ label, row }) => [label, row]),
+			[
+				["Day 51", 1],
+				["Days 51–60", 1],
+				["Days 61–75", 1],
+			],
+		);
+
+		// One row: no rows to place, nothing changes.
+		for (const period of historyPeriods({ start, through: 107, days: [] })) {
+			assert.isUndefined(period.row);
+		}
+	});
+
 	test("a period shows the last day's ratings on or before its end", () => {
 		const open = { day: -1, x: 0 };
 		const days = [

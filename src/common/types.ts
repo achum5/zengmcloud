@@ -2866,6 +2866,12 @@ export type RatingsLog = {
 	since?: number;
 	// The last day of the season, once its year of progs closed.
 	end?: number;
+	// The season's ratings rows after its first (a long injury's loss of
+	// athleticism starts one): the day each began, in order. The row before it
+	// is his ratings through the day before. A row already there when the log
+	// began is at the log's first day less one. Absent: one row so far, or a
+	// log from before 2026-12-21, which didn't keep them.
+	rows?: number[];
 };
 
 // A season's ratings day by day as a page shows them (player.format's
