@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1657,
+		n: 1658,
 		date: "2026-12-21",
 		text: "Watching several 3D games in a row no longer fills up a phone's memory: each game's sounds are let go when you leave it, instead of staying until the page is reloaded.",
+	},
+	{
+		n: 1657,
+		date: "2026-12-21",
+		text: "3D games stay sharp on an iPhone in Low Power Mode. The phone holds the screen to 30 frames a second then, and the game was taking that for a slow phone and blurring the picture, for days after.",
 	},
 	{
 		n: 1656,
