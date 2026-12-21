@@ -74,6 +74,7 @@ import { CROWD_BLOCKS, CROWD_LAG_MS, CROWD_LAG_N } from "./crowdLag.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
+import { drawableNow, paintedAgain, paintedSize, withPixels } from "./letGo.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { atTable } from "./crew.ts";
 import { MOB_FIRST, mobSpot } from "./mob.ts";
@@ -397,26 +398,34 @@ export const shineOf = (
 ): { plane: TexturedPlane; img: PicCanvas } => {
 	let out = shines.get(img);
 	if (!out) {
-		const k = img.width / board.w;
+		const size = paintedSize(img);
+		const k = size.w / board.w;
 		const per = board.alongX.x;
 		const at = (x: number) =>
-			Math.max(0, Math.min(img.width, ((x - board.origin.x) / per) * k));
+			Math.max(0, Math.min(size.w, ((x - board.origin.x) / per) * k));
 		const i0 = per > 0 ? Math.floor(at(FLOOR_EDGE.x0)) : 0;
-		const i1 = per > 0 ? Math.ceil(at(FLOOR_EDGE.x1)) : img.width;
+		const i1 = per > 0 ? Math.ceil(at(FLOOR_EDGE.x1)) : size.w;
 		const w = Math.max(1, i1 - i0);
+		const h = size.h;
 		const cv = makeCanvas();
-		cv.width = w;
-		cv.height = img.height;
-		const g = pen2d(cv)!;
-		g.drawImage(img, i0, 0, w, img.height, 0, 0, w, img.height);
-		g.globalCompositeOperation = "destination-in";
-		const fade = g.createLinearGradient(0, 0, 0, img.height);
-		fade.addColorStop(0, "rgba(0,0,0,0)");
-		fade.addColorStop(1 - BOARD_SHINE_SHOWN, "rgba(0,0,0,0)");
-		fade.addColorStop(1 - BOARD_SHINE_SHOWN * 0.45, "rgba(0,0,0,0.3)");
-		fade.addColorStop(1, "rgba(0,0,0,1)");
-		g.fillStyle = fade;
-		g.fillRect(0, 0, w, img.height);
+		const paint = () => {
+			cv.width = w;
+			cv.height = h;
+			const g = pen2d(cv)!;
+			withPixels(img, () => {
+				g.drawImage(img, i0, 0, w, h, 0, 0, w, h);
+			});
+			g.globalCompositeOperation = "destination-in";
+			const fade = g.createLinearGradient(0, 0, 0, h);
+			fade.addColorStop(0, "rgba(0,0,0,0)");
+			fade.addColorStop(1 - BOARD_SHINE_SHOWN, "rgba(0,0,0,0)");
+			fade.addColorStop(1 - BOARD_SHINE_SHOWN * 0.45, "rgba(0,0,0,0.3)");
+			fade.addColorStop(1, "rgba(0,0,0,1)");
+			g.fillStyle = fade;
+			g.fillRect(0, 0, w, h);
+		};
+		paint();
+		paintedAgain(cv, paint);
 		const u0 = i0 / k;
 		const shown = inFloor(board);
 		out = {
@@ -3713,7 +3722,9 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 		);
 	}
 	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters(), 24, 2);
-	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
+	if (drawableNow(wall)) {
+		drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
+	}
 	// (And round the near side, if the cameras look back at it - a scene's,
 	// or one moved round the floor by whoever is watching.)
 	if (f.venue?.round || nearInSight(cam)) {

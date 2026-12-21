@@ -10,7 +10,13 @@ import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { depthOf, project, type Camera } from "../camera.ts";
 import { courtLineOutlines } from "../courtLines.ts";
 import type { Pt3 } from "../geometry.ts";
-import { drawable, onCard, paintedSize, sentToCard } from "../letGo.ts";
+import {
+	drawable,
+	drawableNow,
+	onCard,
+	paintedSize,
+	sentToCard,
+} from "../letGo.ts";
 import type { Painter } from "../painter.ts";
 import type { FrameItem } from "../scene.ts";
 import { attrib, buffer, compile, css, readFrom, type Prog } from "./gl.ts";
@@ -191,7 +197,7 @@ const picOf = (
 ): WebGLTexture | undefined => {
 	let t = fl.pics.get(img);
 	if (!t) {
-		if (!drawable(img)) {
+		if (!drawableNow(img)) {
 			return undefined;
 		}
 		t = gl.createTexture();

@@ -65,6 +65,35 @@ export const sentToCard = (c: PicCanvas) => {
 	c.width = 0;
 	c.height = 0;
 };
+// AND THOSE THAT CAN BE PAINTED AGAIN: a picture only ever drawn from the
+// card's copy, with what paints it (`paint`: its size and its pixels, into
+// the picture itself) - so nothing more has to be kept of it, and wanted
+// again it is there again (see drawableNow). The boards round the floor and
+// their shine in it, one of each for every message they show: 14 MB of a
+// phone's page by the end of a game, each looked at by the page once.
+const painters = new WeakMap<PicCanvas, () => void>();
+export const paintedAgain = (c: PicCanvas, paint: () => void) => {
+	painters.set(c, paint);
+	cardOnlyOnceSent(c);
+};
+export const canPaintAgain = (c: PicCanvas) => painters.has(c);
+// Whether it is there to draw from now: painted again, if it was let go of
+// and can be.
+export const drawableNow = (c: PicCanvas): boolean => {
+	if (!drawable(c)) {
+		painters.get(c)?.();
+	}
+	return drawable(c);
+};
+// Its pixels read by `read`, and let go of again after if they already were.
+export const withPixels = (c: PicCanvas, read: () => void) => {
+	const gone = !drawable(c);
+	drawableNow(c);
+	read();
+	if (gone) {
+		sentToCard(c);
+	}
+};
 // AND THE CARD'S COPIES, LET GO OF WITH THEM: a picture the page is done
 // with for good (a set of the people in the seats on the floor no longer
 // drawn from - see arena.ts Courtside.using) let go of on each card that
