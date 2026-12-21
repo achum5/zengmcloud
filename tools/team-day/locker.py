@@ -239,7 +239,7 @@ RUNS = [Run(PLAN[i], PLAN[(i + 1) % len(PLAN)]) for i in range(len(PLAN))]
 
 
 # THE PICTURES' SHAPES.
-# The jersey as it hangs (feet): as pressVenue.ts paintJersey has it - its
+# The jersey as it hangs (feet): as stallJersey.ts paintJersey has it - its
 # straps, the scoop of the neck, the armholes down to its sides.
 JW, JH = 1.92, 2.5
 

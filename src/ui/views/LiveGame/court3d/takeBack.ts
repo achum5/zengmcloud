@@ -92,8 +92,11 @@ const FIELDS = 4;
 // again every time: by the fourth quarter, a part's staging spent two
 // seconds doing that.
 const sameAs = Object.is;
+// (And what was only added on at the end, most of what is not as it stood,
+// is taken off the end - all that was there not put in afresh.)
 const putList = (v: unknown[], copy: unknown[], from: number): void => {
-	if (v.length === from + copy.length) {
+	const n = from + copy.length;
+	if (v.length >= n) {
 		let same = true;
 		for (let j = 0; j < copy.length; j++) {
 			// (A hole is not the same as an undefined put in its place.)
@@ -103,6 +106,9 @@ const putList = (v: unknown[], copy: unknown[], from: number): void => {
 			}
 		}
 		if (same) {
+			if (v.length !== n) {
+				v.length = n;
+			}
 			return;
 		}
 	}
@@ -114,15 +120,20 @@ const putList = (v: unknown[], copy: unknown[], from: number): void => {
 // (A map's entries kept as its keys, then what each holds.)
 const putMap = (v: Map<unknown, unknown>, copy: unknown[]) => {
 	const n = copy.length / 2;
-	if (v.size === n) {
+	if (v.size >= n) {
 		let j = 0;
 		let same = true;
-		v.forEach((x, k) => {
-			if (same && (!sameAs(k, copy[j]) || !sameAs(x, copy[n + j]))) {
-				same = false;
+		for (const [k, x] of v) {
+			if (j < n) {
+				if (!sameAs(k, copy[j]) || !sameAs(x, copy[n + j])) {
+					same = false;
+					break;
+				}
+				j++;
+			} else {
+				v.delete(k);
 			}
-			j++;
-		});
+		}
 		if (same) {
 			return;
 		}
@@ -133,15 +144,20 @@ const putMap = (v: Map<unknown, unknown>, copy: unknown[]) => {
 	}
 };
 const putSet = (v: Set<unknown>, copy: unknown[]) => {
-	if (v.size === copy.length) {
+	if (v.size >= copy.length) {
 		let j = 0;
 		let same = true;
-		v.forEach((x) => {
-			if (same && !sameAs(x, copy[j])) {
-				same = false;
+		for (const x of v) {
+			if (j < copy.length) {
+				if (!sameAs(x, copy[j])) {
+					same = false;
+					break;
+				}
+				j++;
+			} else {
+				v.delete(x);
 			}
-			j++;
-		});
+		}
 		if (same) {
 			return;
 		}
@@ -295,6 +311,66 @@ export const markOf = (
 			}
 		}
 	};
+};
+
+// A copy of all `root` holds, its own to the bottom (structuredClone's: a
+// thing two hold is one thing in the copy too) - each thing in it laid out
+// in memory as the one it is a copy of. What structuredClone makes is laid
+// out its own way: all that reads the game, compiled for how the director
+// lays it, was compiled again for each kind of thing in the copy.
+export const copyOf = <T>(root: T): T => {
+	const had = new Map<object, object>();
+	const copy = (v: object): object => {
+		const was = had.get(v);
+		if (was !== undefined) {
+			return was;
+		}
+		if (Array.isArray(v)) {
+			const out: unknown[] = v.slice();
+			had.set(v, out);
+			for (let i = 0; i < out.length; i++) {
+				const x = out[i];
+				if (typeof x === "object" && x !== null) {
+					out[i] = copy(x);
+				}
+			}
+			return out;
+		}
+		if (isPlain(v)) {
+			const out: Record<string, unknown> = { ...v };
+			had.set(v, out);
+			for (const k in out) {
+				const x = out[k];
+				if (typeof x === "object" && x !== null) {
+					out[k] = copy(x);
+				}
+			}
+			return out;
+		}
+		if (v instanceof Map) {
+			const out = new Map<unknown, unknown>();
+			had.set(v, out);
+			for (const [k, x] of v) {
+				out.set(
+					typeof k === "object" && k !== null ? copy(k) : k,
+					typeof x === "object" && x !== null ? copy(x) : x,
+				);
+			}
+			return out;
+		}
+		if (v instanceof Set) {
+			const out = new Set<unknown>();
+			had.set(v, out);
+			for (const x of v) {
+				out.add(typeof x === "object" && x !== null ? copy(x) : x);
+			}
+			return out;
+		}
+		const out = structuredClone(v);
+		had.set(v, out);
+		return out;
+	};
+	return typeof root === "object" && root !== null ? (copy(root) as T) : root;
 };
 
 // A number that is the same for the same state, whole: every object `root`

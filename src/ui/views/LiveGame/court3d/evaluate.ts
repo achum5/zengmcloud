@@ -31,13 +31,17 @@ export { bankFrom } from "./bank.ts";
 import { turnBetween, wrapAngle } from "./turnCurve.ts";
 import type { Staged } from "./parts.ts";
 import {
+	type RunSeen,
 	runBefore,
 	runCount,
 	runMove,
 	runMoveOr,
 	runT0,
 	runT1,
+	SEEN_RUNS,
+	seenOn,
 	STRIDES_PER_RUN,
+	stridesInto,
 } from "./runs.ts";
 import {
 	COURT_H,
@@ -745,7 +749,7 @@ type Run = {
 	v0: number;
 	v1: number;
 	// (Pulled up to stand, not straight on into another run.)
-	stands?: true;
+	stands: boolean;
 	// HOW LONG ITS MOVE IS, AND WHICH WAY, KEPT ON IT (see runLen): with the
 	// ends it was worked out from, and the sums it was worked out in.
 	lenAt: LenAt;
@@ -816,7 +820,7 @@ class MoveMemo<V> {
 // page stopped - 100-200 ms hitches on phones, worst after a Key Plays cut,
 // when whole stretches of runs are let go at once. A neighbour that has been
 // let go can never be the one asked about, so the answer is the same.
-type RunKept = {
+export type RunKept = {
 	prev?: WeakRef<Move>;
 	next?: WeakRef<Move>;
 	t0: number;
@@ -838,41 +842,13 @@ const sameMove = (r: WeakRef<Move> | undefined, m: Move | undefined) =>
 // there now, its times the same, and what the memo above keeps for it still
 // that, and it hands back what the memo would - without looking it up
 // there, nor in what is only pointed at. (A few on each man, by his run:
-// the one he is on, the next, the last. Kept on him out of sight: not sent
-// on, not copied with him.)
-const RUNS_SEEN = Symbol("runs seen");
-const SEEN_RUNS = 4;
-type RunSeen = {
-	k: number;
-	mv: Move | undefined;
-	prev: Move | undefined;
-	next: Move | undefined;
-	t0: number;
-	t1: number;
-	got: RunKept | undefined;
-};
-type SeenOn = { [RUNS_SEEN]?: RunSeen[] };
-const seenOn = (tr: Track): RunSeen[] => {
-	let seen = (tr as SeenOn)[RUNS_SEEN];
-	if (seen === undefined) {
-		seen = Array.from({ length: SEEN_RUNS }, () => ({
-			k: -1,
-			mv: undefined,
-			prev: undefined,
-			next: undefined,
-			t0: Number.NaN,
-			t1: Number.NaN,
-			got: undefined,
-		}));
-		Object.defineProperty(tr, RUNS_SEEN, { value: seen });
-	}
-	return seen;
-};
+// the one he is on, the next, the last. Kept on him out of sight: see
+// runs.ts's seenOn.)
 const runOf = (tr: Track, k: number): Run => {
 	const moves = tr.runs === undefined ? tr.moves : undefined;
 	let seen: RunSeen | undefined;
 	if (moves !== undefined && k >= 0 && k < moves.length) {
-		seen = seenOn(tr)[k & (SEEN_RUNS - 1)]!;
+		seen = seenOn(tr).runs[k & (SEEN_RUNS - 1)]!;
 		const mv = moves[k]!;
 		if (
 			seen.k === k &&
@@ -948,7 +924,7 @@ const workRun = (
 		s1: vOut === undefined ? mv.t1 : (mv.t1 + next!.t0) / 2,
 		v0: mv.v0 ?? vIn ?? 0,
 		v1: mv.v1 ?? vOut ?? 0,
-		...(next === undefined || next.t0 - mv.t1 > 1 ? { stands: true } : {}),
+		stands: next === undefined || next.t0 - mv.t1 > 1,
 		lenAt: {
 			fx: Number.NaN,
 			fy: Number.NaN,
@@ -1350,8 +1326,8 @@ type Spot = {
 // is wanted.)
 const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	let kept: SpotTable | undefined;
-	if (frameSpots) {
-		kept = frameSpots.get(tr);
+	if (frameFrom >= 0) {
+		kept = frameTableOf(tr);
 		const was = kept?.get(heading ? t : -1 - t);
 		if (was) {
 			return was;
@@ -1359,11 +1335,8 @@ const spotAt = (tr: Track, t: number, heading = true): Spot => {
 	}
 	const s = nudgedAt(tr, t, heading);
 	const out = tr.sep ? keptOff(tr.sep, s, t) : s;
-	if (frameSpots) {
-		if (!kept) {
-			kept = tableFor();
-			frameSpots.set(tr, kept);
-		}
+	if (frameFrom >= 0) {
+		kept ??= tableFor(tr);
 		kept.set(heading ? t : -1 - t, out);
 	}
 	return out;
@@ -1379,7 +1352,7 @@ let wX = 0;
 let wY = 0;
 let wRun: Run | undefined;
 const whereAt = (tr: Track, t: number): void => {
-	const kept = frameSpots?.get(tr)?.get(-1 - t);
+	const kept = frameFrom >= 0 ? frameTableOf(tr)?.get(-1 - t) : undefined;
 	if (kept) {
 		wX = kept.x;
 		wY = kept.y;
@@ -1538,34 +1511,49 @@ class SpotTable {
 }
 const hashF64 = new Float64Array(1);
 const hashI32 = new Int32Array(hashF64.buffer);
-let frameSpots: WeakMap<Track, SpotTable> | undefined;
-// (The tables a frame took, emptied as it ends and kept for the frames
-// after: a table a man a frame, new each time, was a good part of all a
-// part's staging made. Only so many, and none grown big, kept.)
+// (The tables a frame took, a man each, emptied as it ends and kept for the
+// frames after: a table a man a frame, new each time, was a good part of all
+// a part's staging made. Only so many, and none grown big, kept. The frame
+// going on has them from `frameFrom` on - none going on, -1 - and a man's is
+// found by looking through them, only the men on the floor: a map of them
+// made for every frame, and for every stretch his turning is worked out
+// through, was one more thing made each time.)
 const frameTables: SpotTable[] = [];
+const frameMen: Track[] = [];
+let frameFrom = -1;
+const frameTableOf = (tr: Track): SpotTable | undefined => {
+	for (let i = frameFrom; i < frameMen.length; i++) {
+		if (frameMen[i] === tr) {
+			return frameTables[i];
+		}
+	}
+	return undefined;
+};
 const spareTables: SpotTable[] = [];
 const SPARE_TABLES = 64;
-const tableFor = (): SpotTable => {
+const tableFor = (tr: Track): SpotTable => {
 	const t = spareTables.pop() ?? new SpotTable();
 	frameTables.push(t);
+	frameMen.push(tr);
 	return t;
 };
 const framesTablesEnd = (mark: number): void => {
 	while (frameTables.length > mark) {
 		const t = frameTables.pop()!;
+		frameMen.pop();
 		if (spareTables.length < SPARE_TABLES && t.cleared()) {
 			spareTables.push(t);
 		}
 	}
 };
 export const inOneFrame = <T>(f: () => T): T => {
-	const was = frameSpots;
+	const was = frameFrom;
 	const mark = frameTables.length;
-	frameSpots = new WeakMap();
+	frameFrom = mark;
 	try {
 		return f();
 	} finally {
-		frameSpots = was;
+		frameFrom = was;
 		framesTablesEnd(mark);
 	}
 };
@@ -1985,6 +1973,42 @@ const stepped = (byMove: Map<Move, Stepping>, run: Run): boolean => {
 // (Whether run k's strides go on from the run before's.)
 const goesOnFrom = (tr: Track, k: number, run: Run): boolean =>
 	run.v0 > 0 || runT0(tr, k) - runT1(tr, k - 1) <= STRIDE_ON_MS;
+// (The run as a stretch to stride through - see stepping.ts: how far along
+// he is at t, on past the end at the pace he ends on, and how fast.)
+class RunStretch implements Stretch {
+	readonly s0: number;
+	readonly s1: number;
+	readonly beat: Stretch["beat"];
+	private readonly run: Run;
+	private readonly L: number;
+	constructor(run: Run, L: number, beat: Stretch["beat"]) {
+		this.s0 = run.s0;
+		this.s1 = run.s1;
+		this.beat = beat;
+		this.run = run;
+		this.L = L;
+	}
+	along(t: number): number {
+		const { run } = this;
+		return t <= run.s1
+			? alongRun(run, t)
+			: this.L + (run.v1 * (t - run.s1)) / 1000;
+	}
+	pace(t: number): number {
+		return paceOn(this.run, t);
+	}
+}
+// (Run j's strides worked out as if just cut to.)
+const stepAfresh = (tl: CourtTimeline, tr: Track, j: number) =>
+	fromCut(() => steppingOf(tl, tr, j, runOf(tr, j)));
+// (A leg carried on from another gait's, S0 feet a stride, to one S feet a
+// stride - its foot, up, going on over from the stride it has now, from
+// where it is through its swing on these steps, which may count it
+// differently, turned round from running into a backpedal, say.)
+const carriedOn = (leg: StepLeg, S0: number, S: number, most: number) => {
+	const len = Math.min(most, Math.max(LEN_MIN, (leg.len * S0) / S));
+	return leg.up === undefined ? { len } : { len, up: len, from: -1 };
+};
 const steppingOf = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -2012,8 +2036,8 @@ const steppingOf = (
 	// out - they are begun afresh that far back, as cut to, not worked out
 	// all the way from the last he was shown going through, a minute or
 	// more of runs in one frame: a third of a second on a phone.)
-	const kept = staging ? undefined : keptStrides(run.mv);
-	if (!cutTo && !kept) {
+	const has = !staging && (run.mv.strides ?? run.mv.legs) !== undefined;
+	if (!cutTo && !has) {
 		let j = k;
 		while (
 			j > 0 &&
@@ -2021,7 +2045,7 @@ const steppingOf = (
 			!stepped(byMove, runOf(tr, j - 1))
 		) {
 			if (run.mv.t0 - runT0(tr, j - 1) > STEP_BACK_MS) {
-				fromCut(() => steppingOf(tl, tr, j, runOf(tr, j)));
+				stepAfresh(tl, tr, j);
 				break;
 			}
 			j--;
@@ -2035,19 +2059,12 @@ const steppingOf = (
 	const L0 = runLen(run);
 	const own = tl.gaits?.get(tr.pid);
 	const beat = own ? ownBeat(own, anim) : undefined;
-	const stretch: Stretch = {
-		s0: run.s0,
-		s1: run.s1,
-		// How far along he is at t - on past the end at the pace he ends on.
-		along: (t: number) =>
-			t <= run.s1 ? alongRun(run, t) : L0 + (run.v1 * (t - run.s1)) / 1000,
-		pace: (t: number) => paceOn(run, t),
-		...(beat ? { beat } : {}),
-	};
+	const stretch = new RunStretch(run, L0, beat);
 	const most = beat ? lenMost(anim) : 1;
 	let { ph, R, L } = freshStart(anim, stretch);
 	const first = legPhases(anim, ph);
 	const before = k > 0 ? runOf(tr, k - 1) : undefined;
+	const kept = has ? keptStrides(run.mv) : undefined;
 	if (kept) {
 		ph = kept[0]!;
 		R = keptLeg(kept, 1, 3);
@@ -2069,17 +2086,9 @@ const steppingOf = (
 		const took = stepsOf(tl, tr, before);
 		ph = was.ph[m]! + runLen(before) * (1 / S0 - 1 / strideOf(took));
 		if (first && legPhases(took, 0)) {
-			const as = (len: number) =>
-				Math.min(most, Math.max(LEN_MIN, (len * strideOf(took)) / S));
-			// (A foot up goes on over from the stride it has now, from where
-			// it is through its swing on these steps - which may count it
-			// differently, turned round from running into a backpedal, say.)
-			const carry = (leg: StepLeg): StepLeg => ({
-				len: as(leg.len),
-				...(leg.up === undefined ? {} : { up: as(leg.len), from: -1 }),
-			});
-			R = carry(was.legR);
-			L = carry(was.legL);
+			const S1 = strideOf(took);
+			R = carriedOn(was.legR, S1, S, most);
+			L = carriedOn(was.legL, S1, S, most);
 		} else if (anim === "shuffle" && took === "shuffle") {
 			R = { len: was.legR.len };
 			L = { ...R };
@@ -2109,13 +2118,17 @@ const steppingOf = (
 	return out;
 };
 
-// (A run's strides as they come in to the page: see runs.ts.)
-export { STRIDES_PER_RUN };
 // (A run's strides as kept: its own, as staged - or as they came in, his
-// for the whole part, read at the run's - see Move's legs.)
-const keptStrides = (mv: Move): ArrayLike<number> | undefined =>
-	mv.strides ??
-	(mv.legs ? mv.legs.subarray(mv.leg!, mv.leg! + STRIDES_PER_RUN) : undefined);
+// for the whole part, read out at the run's - see Move's legs - into the one
+// list written afresh each time, so read there and then.)
+const stridesRead = new Float64Array(STRIDES_PER_RUN);
+const keptStrides = (mv: Move): ArrayLike<number> | undefined => {
+	if (mv.strides || !mv.legs) {
+		return mv.strides;
+	}
+	stridesInto(mv.legs, mv.leg!, stridesRead);
+	return stridesRead;
+};
 // (A leg as kept - see Move's strides.)
 const keptLeg = (a: ArrayLike<number>, len: number, up: number): StepLeg => {
 	const leg: StepLeg = { len: a[len]! };
@@ -2566,7 +2579,13 @@ export const yawTarget = (
 	yawNow?: number,
 ): number => {
 	// (Side on to the man in front of him, the ball his own: see sideOnAt.)
-	const planned = plannedYaw(tl, tr, t, yawNow) + sideOnAt(tl, tr, t);
+	const planned = takenBack(
+		tl,
+		tr,
+		t,
+		plannedYaw(tl, tr, t, yawNow) + sideOnAt(tl, tr, t),
+		yawNow,
+	);
 	const carried = carriedHeading(tr, t);
 	if (carried === undefined || actAt(tr, t)?.look) {
 		return planned;
@@ -2575,6 +2594,97 @@ export const yawTarget = (
 		? carried
 		: planned;
 };
+const DEG = Math.PI / 180;
+// TAKING IT BACK OUT. Dribbling the way he came - backing out of an attack,
+// giving ground to a man up on him, out to the arc for the next one - he
+// turns as every man on the move does (see watching): only so far off the
+// way he goes as his pace lets him (DRIBBLE_OPEN). A step back, squared up to
+// the rim; any more of it, side on to where he came from and out of there in
+// push steps, the hand he dribbles with on the way he goes and his other
+// shoulder to his man - and, stopped, square again - his head on the rim or
+// his man all along. (Off NBA broadcast film - a guard dribbling back out
+// over the arc from a screen, 7 ft a second: his hips 65-70 degrees round
+// from the rim, his feet stepping wide apart and closing; square again half a
+// second after he stops. Ours backpedaled it, square to the rim, 45 times a
+// game, as much as 2.4 seconds on end.)
+const DRIBBLE_OPEN: [number, number][] = [
+	[1.5, Math.PI],
+	[3, 112 * DEG],
+	[8, 100 * DEG],
+	[12, 75 * DEG],
+	[16, 45 * DEG],
+];
+const takenBack = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yaw: number,
+	yawNow: number | undefined,
+): number => {
+	if (!tl.gaits?.has(tr.pid)) {
+		return yaw;
+	}
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (
+		seg?.kind !== "hold" ||
+		seg.pid !== tr.pid ||
+		(seg.style !== "dribble" && seg.style !== "cross") ||
+		actAt(tr, t) ||
+		squaringUp(tr, t)
+	) {
+		return yaw;
+	}
+	const from = readFrom(tl, t, WATCH_DT);
+	whereAt(tr, from);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, from + 2 * WATCH_DT);
+	const dx = wX - ax;
+	const dy = wY - ay;
+	const most = alongPts(
+		DRIBBLE_OPEN,
+		Math.hypot(dx, dy) / ((2 * WATCH_DT) / 1000),
+	);
+	const heading = Math.atan2(dy, dx);
+	if (Math.abs(wrapAngle(yaw - heading)) <= most) {
+		return yaw;
+	}
+	// (Round the side the rim is on. Going straight back from it, either side
+	// as near: the side he is turned to already - or, squared up, his
+	// dribbling hand's.)
+	turnedDecides = true;
+	const toRim = angleTo(
+		spotAt(tr, t, false),
+		{ x: rimX(tr.team), y: COURT_H / 2 },
+		yaw,
+	);
+	const rim = wrapAngle(toRim - heading);
+	let side = Math.sign(rim);
+	if (Math.abs(rim) > EITHER_SIDE) {
+		const now = wrapAngle((yawNow ?? yaw) - heading);
+		side =
+			Math.abs(now) > EITHER_SIDE
+				? bouncingHand(tl, i, seg, t) === "L"
+					? 1
+					: -1
+				: Math.sign(now);
+	}
+	const faces = heading + side * most;
+	// (Over from the one side to the other as the way he goes comes round
+	// behind him: past the rim, not round the other way, his back to it.)
+	if (yawNow !== undefined) {
+		const to = wrapAngle(faces - toRim);
+		const now = wrapAngle(yawNow - toRim);
+		if (to * now < 0 && Math.abs(to) + Math.abs(now) > PAST_RIM) {
+			return toRim;
+		}
+	}
+	return faces;
+};
+// (This far round from the way he goes, neither side is the nearer.)
+const EITHER_SIDE = 158 * DEG;
+const PAST_RIM = 140 * DEG;
 // The finishes at the rim that keep the way he faced as he left the floor.
 const FINISH_FACING = new Set<AnimName>([
 	...LAYUPS,
@@ -3021,7 +3131,6 @@ const watchYaw = (
 // square to his run by a jog, as he was, his chest swung round on his hips
 // to the ball instead.
 const WATCH_DT = 250;
-const DEG = Math.PI / 180;
 const WATCH_OFFENSE: [number, number][] = [
 	[1, Math.PI],
 	[2.5, 70 * DEG],
@@ -3663,10 +3772,10 @@ const yawFrom = (
 	}
 	// (In the frame being worked out, if there is one - or one of its own:
 	// nothing made for it.)
-	const fresh = frameSpots === undefined;
+	const fresh = frameFrom < 0;
 	const mark = frameTables.length;
 	if (fresh) {
-		frameSpots = new WeakMap();
+		frameFrom = mark;
 	}
 	try {
 		for (; k <= g; k += TURN_STEP) {
@@ -3696,7 +3805,7 @@ const yawFrom = (
 		return yaw;
 	} finally {
 		if (fresh) {
-			frameSpots = undefined;
+			frameFrom = -1;
 			framesTablesEnd(mark);
 		}
 	}
@@ -3835,10 +3944,16 @@ const heldTarget = (
 			return was;
 		}
 	}
-	const held = heldOver(tl, tr, k, want);
-	if (keep) {
+	// (What he means to face held over a look either side; how far round off
+	// the way he goes a dribble back out lets him, not: he turns out of there
+	// as he goes - see takenBack.)
+	const was = turnedDecides;
+	turnedDecides = false;
+	const held = takenBack(tl, tr, k, heldOver(tl, tr, k, want), yawNow);
+	if (keep && !turnedDecides) {
 		kept.held.set(b, 0, held);
 	}
+	turnedDecides = was;
 	return held;
 };
 const heldOver = (
@@ -5519,6 +5634,9 @@ const keptPace = (tl: CourtTimeline, tr: Track, run: Run): AnimName => {
 	}
 	return got;
 };
+// (Up on his feet, or on his dribble; down in his stance, or up.)
+const kin = (x: AnimName) => (UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0);
+const stance = (x: AnimName) => (LOW_PACE.has(x) ? 1 : UP_PACE.has(x) ? 2 : 0);
 // (Worked out the first time it is asked of a run - see keptPace -, apart:
 // what it works it out with made only then, not each time it is asked.)
 const heldPaceOf = (
@@ -5546,8 +5664,6 @@ const heldPaceOf = (
 	// between runs at one other such pace either side - a walk for 50 ms
 	// at the slow end of a jog - is that pace: not a walk's legs for
 	// three frames.)
-	const kin = (x: AnimName) =>
-		UP_PACE.has(x) ? 1 : DRIBBLE_PACE.has(x) ? 2 : 0;
 	if (kin(got) > 0 && runMoveOr(tr, k) === run.mv) {
 		let a = k;
 		let b = k;
@@ -5569,10 +5685,12 @@ const heldPaceOf = (
 			got = raw(a - 1);
 		}
 	}
+	const sk = stance(got);
+	if (!(sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv)) {
+		return got;
+	}
 	// (Down in his stance, or up on his feet: the runs either side of j
 	// the same, joined end to end.)
-	const stance = (x: AnimName) =>
-		LOW_PACE.has(x) ? 1 : UP_PACE.has(x) ? 2 : 0;
 	const stretchOf = (j: number): [number, number] => {
 		const s = stance(raw(j));
 		let a = j;
@@ -5587,46 +5705,43 @@ const heldPaceOf = (
 	};
 	const held = (a: number, b: number) =>
 		runT1(tr, b) - runT0(tr, a) >= STANCE_LEAST;
-	const sk = stance(got);
-	if (sk > 0 && stance(raw(k)) === sk && runMoveOr(tr, k) === run.mv) {
-		const [a, b] = stretchOf(k);
-		const other = 3 - sk;
-		if (
-			!held(a, b) &&
-			a > 0 &&
-			b + 1 < runCount(tr) &&
-			joined(a - 1) &&
-			joined(b) &&
-			stance(raw(a - 1)) === other &&
-			stance(raw(b + 1)) === other
-		) {
-			const before = stretchOf(a - 1);
-			const after = stretchOf(b + 1);
-			const by = held(...before)
-				? a - 1
-				: held(...after)
-					? b + 1
-					: other === 2
-						? a - 1
-						: -1;
-			if (by >= 0) {
-				// (His pace on this run, and the quickest of the stretch: none
-				// of it past what a slide can go, to stay down through it.)
-				const quick = (j: number) => {
-					const r = j === k ? run : runOf(tr, j);
-					const sh = shapeOf(r);
-					return Math.max(sh.vc, r.v0, r.v1, groundSpeed(tr, r));
-				};
-				if (other === 2) {
-					got = ownGaitFor(quick(k), own, "walk");
-				} else {
-					let most = 0;
-					for (let j = a; j <= b; j++) {
-						most = Math.max(most, quick(j));
-					}
-					if (most <= SLIDE_FTPS + GAIT_BAND) {
-						got = raw(by);
-					}
+	const [a, b] = stretchOf(k);
+	const other = 3 - sk;
+	if (
+		!held(a, b) &&
+		a > 0 &&
+		b + 1 < runCount(tr) &&
+		joined(a - 1) &&
+		joined(b) &&
+		stance(raw(a - 1)) === other &&
+		stance(raw(b + 1)) === other
+	) {
+		const before = stretchOf(a - 1);
+		const after = stretchOf(b + 1);
+		const by = held(...before)
+			? a - 1
+			: held(...after)
+				? b + 1
+				: other === 2
+					? a - 1
+					: -1;
+		if (by >= 0) {
+			// (His pace on this run, and the quickest of the stretch: none
+			// of it past what a slide can go, to stay down through it.)
+			const quick = (j: number) => {
+				const r = j === k ? run : runOf(tr, j);
+				const sh = shapeOf(r);
+				return Math.max(sh.vc, r.v0, r.v1, groundSpeed(tr, r));
+			};
+			if (other === 2) {
+				got = ownGaitFor(quick(k), own, "walk");
+			} else {
+				let most = 0;
+				for (let j = a; j <= b; j++) {
+					most = Math.max(most, quick(j));
+				}
+				if (most <= SLIDE_FTPS + GAIT_BAND) {
+					got = raw(by);
 				}
 			}
 		}
@@ -5907,6 +6022,19 @@ const SIDE_EASE = 240;
 const SIDE_GRID = 40;
 // (How quick he goes, read over this long either side, ms.)
 const SIDE_PACE_DT = 150;
+// (About to pass it, reach with it or pull up into his shot: turning to that
+// already.)
+const squaringUp = (tr: Track, t: number): boolean => {
+	const nx = tr.acts[lastT0(tr.acts, t + PULLUP_OPEN_MS)];
+	return (
+		nx !== undefined &&
+		nx.t0 > t &&
+		(PULLUP_SHOTS.has(nx.anim) ||
+			(nx.t0 - t < PASS_TURN &&
+				nx.look !== undefined &&
+				(PASSES.has(nx.anim) || GRABS.has(nx.anim))))
+	);
+};
 // How much he is side on to his man, at a moment (-1 to 1: round to his
 // right, the ball in his right hand, positive).
 const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
@@ -5916,18 +6044,8 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 		seg?.kind !== "hold" ||
 		seg.pid !== tr.pid ||
 		(seg.style !== "dribble" && seg.style !== "cross") ||
-		actAt(tr, t)
-	) {
-		return 0;
-	}
-	const nx = tr.acts[lastT0(tr.acts, t + PULLUP_OPEN_MS)];
-	if (
-		nx &&
-		nx.t0 > t &&
-		(PULLUP_SHOTS.has(nx.anim) ||
-			(nx.t0 - t < PASS_TURN &&
-				nx.look !== undefined &&
-				(PASSES.has(nx.anim) || GRABS.has(nx.anim))))
+		actAt(tr, t) ||
+		squaringUp(tr, t)
 	) {
 		return 0;
 	}
@@ -5981,13 +6099,17 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 	if (on <= 0) {
 		return 0;
 	}
-	// The hand it is in - through a bounce over to his other hand, the one
-	// it goes to once it is off the floor.
-	const beat =
-		seg.style === "cross" ? crossMoveAt(tl, seg, t) : bounceOf(tl, i, t);
-	const hand = beat.hand;
-	return (hand === "L" ? -1 : 1) * on * slow;
+	return (bouncingHand(tl, i, seg, t) === "L" ? -1 : 1) * on * slow;
 };
+// The hand he dribbles it with, this hold of it - through a bounce over to
+// his other hand, the one it goes to once it is off the floor.
+const bouncingHand = (
+	tl: CourtTimeline,
+	i: number,
+	seg: Extract<BallSeg, { kind: "hold" }>,
+	t: number,
+): "L" | "R" =>
+	(seg.style === "cross" ? crossMoveAt(tl, seg, t) : bounceOf(tl, i, t)).hand;
 // (Each man's, by SIDE_GRID step: at that moment, and eased - the last
 // SIDE_KEPT of them, a minute and more of the game: not all of it.)
 const SIDE_KEPT = 2048;
@@ -8645,8 +8767,10 @@ type FootPlan = {
 	from: number[];
 	// And how far on each has been worked out (ms).
 	upTo: number[];
-	// Which are the steps kept with the game (see keptSteps).
+	// Which are the steps kept with the game, read out of it and held now
+	// (see keptSteps) - and the stretches, the last asked for last.
 	kept?: boolean[];
+	read?: number[];
 	// How far through them their steps alone are kept (see stepsIn).
 	lean?: number;
 };
@@ -9276,6 +9400,14 @@ const pivotHolds = (
 // (Steps all there: nothing more to plan.)
 const PLANNED = () => {};
 const DONE = () => true;
+// THE STEPS KEPT WITH THE GAME ARE HELD AS THE GAME HOLDS THEM - numbers end
+// to end (see KeptSteps) - and read out into steps only for the stretches he
+// is shown in now: so many, those asked for last (the one he is in, the ones
+// either side of it, one looked back at). Asked for again, played back or
+// cut back to, one is read out again, the very same steps. Every stretch
+// kept as read, each man's steps piled up a second time over as the game was
+// watched: 20 MB of a phone's memory by its end.
+const READ_STRETCHES = 4;
 const keptSteps = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -9283,6 +9415,11 @@ const keptSteps = (
 	k: number,
 ): boolean => {
 	if (plan.kept?.[k]) {
+		const read = plan.read!;
+		if (read.at(-1) !== k) {
+			read.splice(read.indexOf(k), 1);
+			read.push(k);
+		}
 		return true;
 	}
 	if (staging || !tl.keptSteps) {
@@ -9314,6 +9451,14 @@ const keptSteps = (
 			plan.from[k] = span.t0;
 			plan.upTo[k] = Infinity;
 			(plan.kept ??= [])[k] = true;
+			// (The one asked for longest ago let go of - see READ_STRETCHES.)
+			const read = (plan.read ??= []);
+			read.push(k);
+			if (read.length > READ_STRETCHES) {
+				const old = read.shift()!;
+				plan.plans[old] = undefined;
+				plan.kept[old] = false;
+			}
 			return true;
 		}
 	}

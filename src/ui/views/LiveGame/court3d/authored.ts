@@ -4,7 +4,7 @@ import type { Rig, Shot } from "./camera.ts";
 import type { CrewMember, CrewRole } from "./crew.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
-import type { HeadSprite } from "./faces.ts";
+import type { HeadSet, HeadSprite } from "./faces.ts";
 import type { Look } from "./figure.ts";
 import type { IntroCardInfo } from "./IntroCard.tsx";
 import type { Warmup } from "./pregame.ts";
@@ -36,11 +36,14 @@ export type Authored = {
 	// the same look each time for the same, so the pictures of them kept by
 	// it are.
 	lookAt?: (pid: number, t: number, look: Look) => Look;
-	// His head drawn its own way (a cap on it), in place of the game's.
+	// His head drawn its own way (a cap on it), in place of the game's -
+	// `how` the court would have it made (see faces.ts loadHead): how soon,
+	// till when it is wanted, with which others it is drawn with depth.
 	head?: (
 		pid: number,
 		face: FaceConfig | undefined,
 		colors: [string, string, string] | undefined,
+		how: { rank: number; signal: AbortSignal; set: HeadSet },
 	) => Promise<{ sprite?: HeadSprite; skin?: string }>;
 	// Who of those working a game is there for it (see crew.ts) - everybody,
 	// if unsaid.
@@ -49,8 +52,15 @@ export type Authored = {
 	// their clothes - pids below any of theirs), and where each is at t.
 	cast?: CrewMember[];
 	castAt?: (t: number) => PlayerState[];
+	// Who of the cast the picture is about, with its players: their heads
+	// made first, and drawn with depth all at once with the players' (see
+	// faces.ts HeadSet).
+	leads?: (pid: number) => boolean;
 	// Their heads all drawn (see Court3D): the scene can be shown.
 	onCast?: () => void;
+	// The players' and the leads' heads all in, with depth: from now on they
+	// look as they will all through it.
+	onHeads?: () => void;
 	// The floor dressed as it has it, not for a game (see scene.ts).
 	venue?: Venue;
 	// Cameras going off at t, besides the photographers' own.

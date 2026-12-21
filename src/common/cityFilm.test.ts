@@ -1,0 +1,40 @@
+import { assert, describe, test } from "vitest";
+import { cityFilmOf } from "./cityFilm.ts";
+
+const at = (...args: Parameters<typeof cityFilmOf>) =>
+	new Date(cityFilmOf(...args)!.at).toISOString();
+
+describe("the city a game's broadcast begins over", () => {
+	test("by its building's town first, then its region", () => {
+		const game = { season: 2026, date: "2026-12-21", tip: 1320 };
+		assert.strictEqual(
+			cityFilmOf({ region: "Golden State" }, undefined, game)?.key,
+			"sf",
+		);
+		assert.strictEqual(
+			cityFilmOf({ region: "Nowhere" }, "Denver", game)?.key,
+			"den",
+		);
+		assert.isUndefined(cityFilmOf({ region: "Nowhere" }, undefined, game));
+	});
+
+	test("at the game's own tip, winter and summer time", () => {
+		const sf = { region: "San Francisco" };
+		// 10 PM ET is 3 AM UTC in December, 2 AM in April.
+		assert.strictEqual(
+			at(sf, undefined, { season: 2026, date: "2026-12-21", tip: 1320 }),
+			"2026-12-22T03:00:00.000Z",
+		);
+		assert.strictEqual(
+			at(sf, undefined, { season: 2026, date: "2027-04-10", tip: 1320 }),
+			"2027-04-11T02:00:00.000Z",
+		);
+	});
+
+	test("with none kept, half past seven there", () => {
+		assert.strictEqual(
+			at({ region: "Denver" }, undefined, { season: 2026 }),
+			"2026-01-16T02:30:00.000Z",
+		);
+	});
+});

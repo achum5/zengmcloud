@@ -1,4 +1,3 @@
-import type { PicCanvas } from "./canvases.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HeadlineSceneSpec } from "../../../../common/headlineScene.ts";
 import { toWorker } from "../../../util/toWorker.ts";
@@ -14,19 +13,19 @@ import {
 	makeDraftFeed,
 	PRE_ROLL_MS,
 } from "./DraftBroadcast.tsx";
-import { crowdFaces, type CrowdFace } from "./crowdFaces.ts";
 import { ASK_AGAIN_MS } from "./draftClock.ts";
 import { withGuests } from "./draftGuests.ts";
 import { stageDraftNight } from "./draftStage.ts";
-import { boardLogos, draftVenue, paintDraftVenue } from "./draftVenue.ts";
 import { draftLook } from "./draftDress.ts";
 import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
+import type { RoomData } from "./teamDay/room.ts";
+import { loadHall, useDraftHall } from "./useDraftHall.ts";
 
 // THE SCENE ITSELF (see HeadlineScene.tsx, which fetches this only once it
 // is wanted): what it is made from asked of the worker, staged, and played
-// by the court - in the building of the team it is about, dressed for the
-// draft (see draftVenue.ts).
+// by the court - in the draft's own hall, in the colors of the team it is
+// about (see draftHall.ts).
 
 type Made = NonNullable<Awaited<ReturnType<typeof headlineScene>>>;
 
@@ -47,6 +46,7 @@ const HeadlineStage = ({
 	// new one each time it draws.)
 	const { type, pid: scenePid } = scene;
 	const [made, setMade] = useState<Made>();
+	const [hall, setHall] = useState<RoomData>();
 	const onNoneRef = useRef(onNone);
 	onNoneRef.current = onNone;
 	useEffect(() => {
@@ -56,12 +56,18 @@ const HeadlineStage = ({
 		const ask = async (i: number) => {
 			let got: Made | undefined;
 			let failed = false;
+			let data: RoomData | undefined;
 			try {
+				const hallP = loadHall();
 				got =
 					(await toWorker("main", "getHeadlineScene", {
 						type,
 						pid: scenePid,
 					})) ?? undefined;
+				data = await hallP;
+				if (!data) {
+					failed = true;
+				}
 			} catch (error) {
 				failed = true;
 				console.warn("Draft scene", error);
@@ -69,8 +75,9 @@ const HeadlineStage = ({
 			if (!alive) {
 				return;
 			}
-			if (got) {
+			if (got && data) {
 				setMade(got);
+				setHall(data);
 			} else if (failed && i + 1 < ASK_AGAIN_MS.length) {
 				timer = setTimeout(
 					() => {
@@ -89,53 +96,9 @@ const HeadlineStage = ({
 		};
 	}, [type, scenePid]);
 
-	// The team's logo, for the front of the cap - asked for once - and big,
-	// for the LED wall.
+	// The team's logo, for the front of the cap - asked for once.
 	const logo = made?.team.imgURLSmall ?? made?.team.imgURL;
 	const crest = useMemo(() => logoPicture(logo, 96), [logo]);
-	const bigLogo = made?.team.imgURL ?? made?.team.imgURLSmall;
-	const [wallLogo, setWallLogo] = useState<PicCanvas>();
-	useEffect(() => {
-		let alive = true;
-		void logoPicture(bigLogo, 360).then((c) => {
-			if (alive) {
-				setWallLogo(c);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-	}, [bigLogo]);
-	// The faces round the green room's tables.
-	// Each team's logo, small, for the board.
-	const boardRows = made ? made.draftNight.board : undefined;
-	const [boardLogoMap, setBoardLogoMap] = useState<Map<string, PicCanvas>>();
-	useEffect(() => {
-		if (!boardRows) {
-			return;
-		}
-		let alive = true;
-		void boardLogos(boardRows).then((m) => {
-			if (alive) {
-				setBoardLogoMap(m);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-	}, [boardRows]);
-	const [faces, setFaces] = useState<CrowdFace[]>();
-	useEffect(() => {
-		let alive = true;
-		void crowdFaces().then((f) => {
-			if (alive && f.length > 0) {
-				setFaces(f);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-	}, []);
 
 	// Over, it plays again from the top the next time it is asked to play.
 	const [run, setRun] = useState(0);
@@ -202,29 +165,19 @@ const HeadlineStage = ({
 			heedFrom: night.heedFrom,
 		});
 	}, [pid, race, likeness, season]);
-	// The room, painted again once the logo and the faces are in.
-	const room = staged?.room;
-	const venue = useMemo(() => {
-		if (!made || !room) {
-			return undefined;
-		}
-		const { team, draftNight: night } = made;
-		return draftVenue(
-			paintDraftVenue(
-				{
-					season: made.season,
-					team,
-					logo: wallLogo,
-					board: night.board,
-					...(boardLogoMap ? { logos: boardLogoMap } : {}),
-					pick: made.player.name,
-					...(faces ? { faces } : {}),
-				},
-				room,
-			),
-			room,
-		);
-	}, [made, room, wallLogo, faces, boardLogoMap]);
+	const info = useMemo(
+		() =>
+			made
+				? {
+						season: made.season,
+						team: made.team,
+						board: made.draftNight.board,
+						pick: made.player.name,
+					}
+				: undefined,
+		[made],
+	);
+	const venue = useDraftHall(hall, info, staged?.room);
 	const capOn = staged?.night.capOn;
 	const dressing = useMemo(() => {
 		const cap = capOf(colors);
@@ -303,13 +256,13 @@ const HeadlineStage = ({
 	}, [made, feed]);
 
 	const authored = useMemo((): Authored | undefined => {
-		if (!staged || !made) {
+		if (!staged || !made || !venue) {
 			return undefined;
 		}
 		return {
 			...staged,
 			...dressing,
-			...(venue ? { venue } : {}),
+			venue,
 			// (On the graphics card, as the game is - see authored.ts.)
 			gpu: true,
 			overlay,

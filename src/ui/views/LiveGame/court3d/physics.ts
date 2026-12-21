@@ -140,9 +140,50 @@ export type ShotPlay = {
 	end: { t: number; p: Pt3; v: Pt3; w: Pt3 };
 };
 
+// WHERE A SHOT TRIED GOES AND HOW IT SPINS, SET DOWN HERE AS IT IS PLAYED
+// (see ShotPlay pts and ws): in lists of its own only once it is kept (see
+// setDown). One is looked for among dozens tried (see shotTries), nearly all
+// let go of as soon as they are seen to miss when they are to go in, or the
+// other way about - and lists grown a point at a time for every one of them
+// were a tenth of all the memory a game's staging went through.
+let trail = new Float64Array(0);
+let spins = new Float64Array(0);
+let trailed = 0;
+const listOf = (from: Float64Array): number[] => {
+	const out = new Array<number>(trailed);
+	for (let k = 0; k < trailed; k++) {
+		out[k] = from[k]!;
+	}
+	return out;
+};
+// (The one played last, only.)
+const setDown = (play: ShotPlay): ShotPlay => {
+	play.pts = listOf(trail);
+	play.ws = listOf(spins);
+	return play;
+};
+const NOT_SET_DOWN: number[] = [];
+// The one picked of those tried (see shotTries), where it goes set down:
+// played out once more for it, the same.
+export const picked = (side: Side, f: FoundShot): FoundShot => {
+	if (f.play.pts === NOT_SET_DOWN) {
+		playOut(side, f.p, f.v);
+		setDown(f.play);
+	}
+	return f;
+};
+
 // The ball from p0, going v0 (feet, feet a second), until it is decided -
 // and, if it goes in, on down through the net to the floor.
 export const playShot = (
+	side: Side,
+	p0: Pt3,
+	v0: Pt3,
+	maxMs?: number,
+	spin0?: number,
+): ShotPlay => setDown(playOut(side, p0, v0, maxMs, spin0));
+// (The same, where it went only in `trail` and `spins`: see setDown.)
+const playOut = (
 	side: Side,
 	p0: Pt3,
 	v0: Pt3,
@@ -171,7 +212,22 @@ export const playShot = (
 	let wx = ax * spin0;
 	let wy = ay * spin0;
 	let wz = 0;
-	const ws: number[] = [wx, wy, wz];
+	const steps = Math.ceil(maxMs / (STEP * 1000));
+	const every = Math.round(SAMPLE_MS / (STEP * 1000));
+	const room = 3 * (Math.floor(steps / every) + 1);
+	if (trail.length < room) {
+		trail = new Float64Array(room);
+		spins = new Float64Array(room);
+	}
+	const pts = trail;
+	const ws = spins;
+	pts[0] = x;
+	pts[1] = y;
+	pts[2] = z;
+	ws[0] = wx;
+	ws[1] = wy;
+	ws[2] = wz;
+	let set = 3;
 	let spinChanges: number[] | undefined;
 	// The ball against something at its skin, pushed off it along n (into
 	// it at vn): bounced, unless it is slow into it, and dragged along it
@@ -215,7 +271,6 @@ export const playShot = (
 			wz += (rx * jy - ry * jx) * k;
 		}
 	};
-	const pts: number[] = [x, y, z];
 	const touches: Touch[] = [];
 	let impacts: number[] | undefined;
 	let made = false;
@@ -237,8 +292,6 @@ export const playShot = (
 	let near = 0;
 	let lingers = 0;
 	let landed: Pt3 | undefined;
-	const steps = Math.ceil(maxMs / (STEP * 1000));
-	const every = Math.round(SAMPLE_MS / (STEP * 1000));
 	let k = 0;
 	for (k = 1; k <= steps; k++) {
 		const t = k * STEP * 1000;
@@ -399,17 +452,23 @@ export const playShot = (
 				: 0;
 		lingers = Math.max(lingers, near);
 		if (k % every === 0) {
-			pts.push(x, y, z);
-			ws.push(wx, wy, wz);
+			pts[set] = x;
+			pts[set + 1] = y;
+			pts[set + 2] = z;
+			ws[set] = wx;
+			ws[set + 1] = wy;
+			ws[set + 2] = wz;
+			set += 3;
 			if ((decided !== undefined && !made) || landed) {
 				break;
 			}
 		}
 	}
+	trailed = set;
 	const t = Math.min(k, steps) * STEP * 1000;
 	return {
-		pts,
-		ws,
+		pts: NOT_SET_DOWN,
+		ws: NOT_SET_DOWN,
 		onIron,
 		lingers,
 		made,
@@ -588,12 +647,13 @@ export type FoundShot = {
 
 // A miss in the net: the ball in among it under the rim - in through its
 // side, not down through the hoop - or dropped down the middle under it.
-const inTheNet = (side: Side, pts: number[]): boolean => {
+// (The one just played out: see setDown.)
+const inTheNet = (side: Side): boolean => {
 	const cx = rimX(side);
 	const cy = COURT_H / 2;
-	for (let k = 0; k < pts.length; k += 3) {
-		const rho = Math.hypot(pts[k]! - cx, pts[k + 1]! - cy);
-		const z = pts[k + 2]!;
+	for (let k = 0; k < trailed; k += 3) {
+		const rho = Math.hypot(trail[k]! - cx, trail[k + 1]! - cy);
+		const z = trail[k + 2]!;
 		if (
 			(z < RIM_Z - 0.4 &&
 				z > RIM_Z - NET_DEPTH &&
@@ -658,7 +718,7 @@ export const findShot = (
 		const right = !want.kinds || want.kinds.includes(kind);
 		if (want.made) {
 			if (right && play.decided <= MAKE_MS) {
-				return f;
+				return picked(side, f);
 			}
 			// (Round and round the rim before it drops - or not the look asked
 			// for: only if nothing better goes in, and the quickest of them.)
@@ -688,13 +748,14 @@ export const findShot = (
 		score += lingerCost(play);
 		// (Near enough is good enough.)
 		if (score < 1) {
-			return f;
+			return picked(side, f);
 		}
 		if (!best || score < best.score) {
 			best = { f, score };
 		}
 	}
-	return best?.f ?? fallback;
+	const f = best?.f ?? fallback;
+	return f && picked(side, f);
 };
 
 // Where a ball off the rim comes down through `z` feet up, on the floor
@@ -711,6 +772,7 @@ export const fallsAt = (play: ShotPlay, z: number): Pt => {
 // Each of `tries` shots tried (see findShot) that plays out at the rim the
 // way `want` says it has to - made or missed, not in the net, an air ball
 // only when it is to be one, in play when it has to be - in the order tried.
+// (Where each goes, step by step, not set down with it: see picked.)
 export function* shotTries(
 	side: Side,
 	from: Pt3,
@@ -823,11 +885,11 @@ export function* shotTries(
 		if ((p.x - (cx + dir * BOARD_BACK)) * -dir < BALL_R) {
 			continue;
 		}
-		const play = playShot(side, p, v);
+		const play = playOut(side, p, v);
 		if (
 			play.made !== want.made ||
 			play.underNet ||
-			(!want.made && inTheNet(side, play.pts))
+			(!want.made && inTheNet(side))
 		) {
 			continue;
 		}

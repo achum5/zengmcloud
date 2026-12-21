@@ -306,10 +306,9 @@ export const pressWear = (who: number, eid: number, look: Look): Look => {
 	const rng = makeCourtRng(`press|wear|${who}|${eid}`);
 	let worn: Pick<Look, "kit" | "gear" | "outfit">;
 	if (rng() < SUIT_SHARE) {
-		const suit = draftSuit(who);
-		worn = { ...suit, outfit: { ...suit.outfit, cloth: "suit" } };
+		worn = draftSuit(who);
 	} else {
-		worn = casualClothes(who);
+		worn = casualClothes(who, true);
 	}
 	const out: Look = {
 		...look,

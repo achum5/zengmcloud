@@ -788,6 +788,8 @@ const joinTrack = (
 		faces: joinedStanding(a.faces, b.faces, c),
 		looks: joinedStanding(a.looks, b.looks, c, true),
 		shown: joinedStanding(a.shown, b.shown, c),
+		nudges: undefined,
+		sep: undefined,
 	};
 	// (Eased aside off a man, kept off him: going on from before the join,
 	// and for a while - so from the first either side has still going on

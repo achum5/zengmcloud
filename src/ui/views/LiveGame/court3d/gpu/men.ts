@@ -95,7 +95,7 @@ import { ONE_SKIN_GLSL } from "../skin.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
 import { facesInOrderSteps } from "./faceOrder.ts";
-import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
+import { attrib, buffer, compileSoon, readFrom, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
@@ -120,6 +120,17 @@ const HEAD_BONE = MESH_BONES.indexOf("head");
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
 const SHINE_FADE = [0.04, 0.74] as const;
+// And how much of the floor under it his reflection hides, of how strong it
+// is: what is in a floor's polish is light laid over the floor's own, not
+// paint - a white jersey bright in it, a black one hardly there at all (it
+// only keeps the building's light off the floor there).
+const SHINE_HIDES = 0.4;
+// HIS SHADOW IS DARKEST AT HIS FEET, AND GONE BY SO FAR UP HIM (of his
+// height): the lights over a floor are rows of lamps, not one - what is
+// near the floor keeps all of them off it, what is further up only some of
+// them, further apart. So much darker at his feet than CAST_ALPHA.
+const CAST_NEAR = 2.2;
+const CAST_TOP = 0.62;
 // (The kinds of face that are his legs, hip to ankle: his trousers, when he
 // is in them.)
 const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>
@@ -498,6 +509,7 @@ ${
 	if (uMode == 2) {
 		// (So far across the floor and toward the camera for each foot up.)
 		vec4 cs = own(2);
+		vAway = max(0.0, w.z - ground) / H;
 		w = vec3(w.xy + (which == 0 ? cs.xy : cs.zw) * (w.z - ground), ground + 0.01);
 	} else if (uMode == 3) {
 		w.z = 2.0 * ground - w.z;
@@ -572,7 +584,9 @@ void main() {
 		oCol = vec4(uInk.rgb, 1.0);
 		return;
 	}
-	oCol = vec4(0.0, 0.0, 0.0, vMan.y);
+	// (His shadow: see CAST_NEAR.)
+	float near = max(0.0, 1.0 - vAway * ${(1 / CAST_TOP).toFixed(4)});
+	oCol = vec4(0.0, 0.0, 0.0, vMan.y * ${CAST_NEAR.toFixed(2)} * near * near);
 }`;
 // Him (`shine` false), and his reflection (true): two programs, so the one
 // that draws him has no pixel it may leave out - a phone's card (Apple's)
@@ -696,7 +710,7 @@ ${
 	} else {
 		col = meshLit(normalize(vN) * uSee);
 	}
-	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
+	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, ${shine ? `uReal == 1 ? a * ${SHINE_HIDES.toFixed(2)} : a` : "a"});
 }`;
 const FRAG = menFrag(false);
 const SHINE_FRAG = menFrag(true);
@@ -2830,36 +2844,33 @@ const sheetCoarse = (
 		gl.LINEAR_MIPMAP_LINEAR,
 	);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-	const was = gl.getParameter(
-		gl.READ_FRAMEBUFFER_BINDING,
-	) as WebGLFramebuffer | null;
 	const fb = gl.createFramebuffer();
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
-	for (let l = SHEET_COARSE; ; l++) {
-		const lw = Math.max(1, w >> l);
-		const lh = Math.max(1, h >> l);
-		gl.framebufferTexture2D(
-			gl.READ_FRAMEBUFFER,
-			gl.COLOR_ATTACHMENT0,
-			gl.TEXTURE_2D,
-			full,
-			l,
-		);
-		gl.copyTexImage2D(
-			gl.TEXTURE_2D,
-			l - SHEET_COARSE,
-			gl.RGBA,
-			0,
-			0,
-			lw,
-			lh,
-			0,
-		);
-		if (lw === 1 && lh === 1) {
-			break;
+	readFrom(gl, fb, () => {
+		for (let l = SHEET_COARSE; ; l++) {
+			const lw = Math.max(1, w >> l);
+			const lh = Math.max(1, h >> l);
+			gl.framebufferTexture2D(
+				gl.READ_FRAMEBUFFER,
+				gl.COLOR_ATTACHMENT0,
+				gl.TEXTURE_2D,
+				full,
+				l,
+			);
+			gl.copyTexImage2D(
+				gl.TEXTURE_2D,
+				l - SHEET_COARSE,
+				gl.RGBA,
+				0,
+				0,
+				lw,
+				lh,
+				0,
+			);
+			if (lw === 1 && lh === 1) {
+				break;
+			}
 		}
-	}
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+	});
 	gl.deleteFramebuffer(fb);
 	return t;
 };

@@ -1,4 +1,3 @@
-import type { PicCanvas } from "./canvases.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toWorker } from "../../../util/toWorker.ts";
 import type { draftClock } from "../../../../worker/util/headlineScene.ts";
@@ -14,11 +13,10 @@ import {
 import { withGuests } from "./draftGuests.ts";
 import { draftLook } from "./draftDress.ts";
 import { loadHead } from "./faces.ts";
-import { crowdFaces, type CrowdFace } from "./crowdFaces.ts";
-import { boardLogos, draftVenue, paintDraftVenue } from "./draftVenue.ts";
 import type { Look } from "./figure.ts";
-import { logoPicture } from "./logoPicture.ts";
 import { bareFace } from "./offCourt.ts";
+import type { RoomData } from "./teamDay/room.ts";
+import { loadHall, useDraftHall } from "./useDraftHall.ts";
 
 // THE ROOM BETWEEN PICKS ON THE DRAFT PAGE (see HeadlineScene.tsx, which
 // fetches this only once it is wanted, and draftClock.ts): the team on the
@@ -38,6 +36,7 @@ const ClockStage = ({
 	onNone: () => void;
 }) => {
 	const [made, setMade] = useState<Made>();
+	const [hall, setHall] = useState<RoomData>();
 	const onNoneRef = useRef(onNone);
 	onNoneRef.current = onNone;
 	useEffect(() => {
@@ -47,16 +46,20 @@ const ClockStage = ({
 		// in the middle of a pick, or of a league mate's coming in.)
 		const ask = async (i: number) => {
 			let got: Made | undefined;
+			let data: RoomData | undefined;
 			try {
+				const hallP = loadHall();
 				got = await toWorker("main", "getDraftClock", undefined);
+				data = await hallP;
 			} catch (error) {
 				console.warn("Draft room", error);
 			}
 			if (!alive) {
 				return;
 			}
-			if (got) {
+			if (got && data) {
 				setMade(got);
+				setHall(data);
 			} else if (i + 1 < ASK_AGAIN_MS.length) {
 				timer = setTimeout(
 					() => {
@@ -72,50 +75,6 @@ const ClockStage = ({
 		return () => {
 			alive = false;
 			clearTimeout(timer);
-		};
-	}, []);
-
-	// The team's logo, big, for the LED wall; the faces round the tables.
-	const bigLogo = made?.team.imgURL ?? made?.team.imgURLSmall;
-	const [wallLogo, setWallLogo] = useState<PicCanvas>();
-	useEffect(() => {
-		let alive = true;
-		void logoPicture(bigLogo, 360).then((c) => {
-			if (alive) {
-				setWallLogo(c);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-	}, [bigLogo]);
-	// Each team's logo, small, for the board.
-	const boardRows = made ? made.board : undefined;
-	const [boardLogoMap, setBoardLogoMap] = useState<Map<string, PicCanvas>>();
-	useEffect(() => {
-		if (!boardRows) {
-			return;
-		}
-		let alive = true;
-		void boardLogos(boardRows).then((m) => {
-			if (alive) {
-				setBoardLogoMap(m);
-			}
-		});
-		return () => {
-			alive = false;
-		};
-	}, [boardRows]);
-	const [faces, setFaces] = useState<CrowdFace[]>();
-	useEffect(() => {
-		let alive = true;
-		void crowdFaces().then((f) => {
-			if (alive && f.length > 0) {
-				setFaces(f);
-			}
-		});
-		return () => {
-			alive = false;
 		};
 	}, []);
 
@@ -147,27 +106,14 @@ const ClockStage = ({
 				: [],
 		[staged, made],
 	);
-	const room = staged?.room;
-	const venue = useMemo(() => {
-		if (!made || !room) {
-			return undefined;
-		}
-		const { team } = made;
-		return draftVenue(
-			paintDraftVenue(
-				{
-					season: made.season,
-					team,
-					logo: wallLogo,
-					board: made.board,
-					...(boardLogoMap ? { logos: boardLogoMap } : {}),
-					...(faces ? { faces } : {}),
-				},
-				room,
-			),
-			room,
-		);
-	}, [made, room, wallLogo, faces, boardLogoMap]);
+	const info = useMemo(
+		() =>
+			made
+				? { season: made.season, team: made.team, board: made.board }
+				: undefined,
+		[made],
+	);
+	const venue = useDraftHall(hall, info, staged?.room);
 
 	const feed = useMemo(() => makeDraftFeed(), []);
 	const overlay = useMemo(() => {
@@ -197,7 +143,7 @@ const ClockStage = ({
 	}, [made, seated, feed]);
 
 	const authored = useMemo((): Authored | undefined => {
-		if (!staged || !made) {
+		if (!staged || !made || !venue) {
 			return undefined;
 		}
 		return {
@@ -206,7 +152,7 @@ const ClockStage = ({
 			dress: (who: number, look: Look): Look => draftLook(who, look),
 			// (No headband: see offCourt.ts.)
 			head: (who, face, faceColors) => loadHead(bareFace(face), faceColors),
-			...(venue ? { venue } : {}),
+			venue,
 			// (On the graphics card, as the game is - see authored.ts.)
 			gpu: true,
 			overlay,

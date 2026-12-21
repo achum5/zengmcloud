@@ -1,6 +1,7 @@
 import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCamera, project, type Camera } from "./camera.ts";
 import { COURT_H, COURT_W, type Side } from "./geometry.ts";
+import { readFrom } from "./gpu/gl.ts";
 import type { Frame } from "./scene.ts";
 import { studioFrame, studioRoom } from "./studio.ts";
 
@@ -222,10 +223,10 @@ export const readBandSoon = (
 	}
 	gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
 	gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fb);
 	// (The card's rows run up from the bottom.)
-	gl.readPixels(0, t.h - rows.y1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+	readFrom(gl, t.fb, () =>
+		gl.readPixels(0, t.h - rows.y1, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0),
+	);
 	gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
 	const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
 	if (!sync) {

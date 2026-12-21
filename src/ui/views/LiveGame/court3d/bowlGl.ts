@@ -221,6 +221,20 @@ const M = BOWL_MATERIALS.length;
 const WALL = BOWL_MATERIALS.indexOf("wall");
 const RIBBON = BOWL_MATERIALS.indexOf("ribbon");
 
+// THE AIR IN IT: between the camera and the far stands, the floor's light on
+// what hangs in the air - so black a hundred feet off is never black, and
+// each row further back is a little paler and bluer than the one in front
+// of it (how far off a crowd is, is mostly told by that). As a corner is
+// drawn, not a pixel. The color it comes to in the end, given off; how far
+// off (feet) most of the way to it.
+const AIR = [0.0145, 0.017, 0.0215];
+const AIR_FT = 170;
+const AIR_AT = `
+out vec3 vAir;
+void airTo(float ft) {
+	vAir = vec3(${AIR.join(", ")}) * (1.0 - exp(-max(ft, 0.0) * ${(1 / AIR_FT).toFixed(6)}));
+}`;
+
 const TONE = `
 uniform highp sampler3D uTone;
 vec3 tone(vec3 c) {
@@ -240,8 +254,10 @@ out vec2 vUv;
 out vec3 vLight;
 out vec2 vLm;
 flat out int vMat;
+${AIR_AT}
 void main() {
 	gl_Position = uM * vec4(aPos * uUnit, 1.0);
+	airTo(gl_Position.w);
 	vUv = aUv;
 	vLight = aLM.rgb * aLM.rgb * uBright;
 	// (On none of the lightmap: 65535.)
@@ -263,6 +279,7 @@ uniform sampler2D uLight;
 uniform float uLmOn;
 uniform float uBright;
 uniform int uClear;
+in vec3 vAir;
 out vec4 o;
 ${TONE}
 void main() {
@@ -293,7 +310,7 @@ void main() {
 		o = vec4(tone(c), a);
 		return;
 	}
-	o = vec4(tone(c), 1.0);
+	o = vec4(tone(c + vAir), 1.0);
 }`;
 
 // A seat: its back and its pan, in feet along the row, out from its back
@@ -314,6 +331,7 @@ uniform vec3 uSeatDark;
 uniform vec3 uBench;
 out vec3 vLight;
 out vec3 vColor;
+${AIR_AT}
 void main() {
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
@@ -327,6 +345,7 @@ void main() {
 	vec3 p = aSeat.xyz * uUnit + vec3(r * l.x + f * l.y, l.z);
 	// (5: a place on a bleacher's bench, built with it - no chair.)
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
+	airTo(gl_Position.w);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
 	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
 }`;
@@ -334,10 +353,11 @@ const SEAT_FRAG = `#version 300 es
 precision highp float;
 in vec3 vLight;
 in vec3 vColor;
+in vec3 vAir;
 out vec4 o;
 ${TONE}
 void main() {
-	o = vec4(tone(vColor * vLight), 1.0);
+	o = vec4(tone(vColor * vLight + vAir), 1.0);
 }`;
 
 // EACH FAN HIS OWN PERSON (see scene.ts crowdLagAt): from his seat, how
@@ -424,6 +444,7 @@ uniform float uPool;
 uniform vec2 uGrid;
 out vec2 vUv;
 out vec3 vLight;
+${AIR_AT}
 ${FAN_POSE}
 void main() {
 	if (aFan.y > uTaken) {
@@ -444,6 +465,7 @@ void main() {
 	vec4 base = uM * vec4(at, 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
 	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
+	airTo(clip.w);
 	float c = aFan.x + pose * uPool;
 	float col = mod(c, uGrid.x);
 	float row = floor(c / uGrid.x);
@@ -456,6 +478,7 @@ const FAN_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec3 vLight;
+in vec3 vAir;
 uniform sampler2D uAtlas;
 out vec4 o;
 ${TONE}
@@ -464,7 +487,7 @@ void main() {
 	if (t.a < 0.5) {
 		discard;
 	}
-	o = vec4(tone(t.rgb / t.a * vLight), 1.0);
+	o = vec4(tone(t.rgb / t.a * vLight + vAir), 1.0);
 }`;
 
 // A fan as one of the people rendered in Blender (see bowlFanModels.ts):
@@ -593,6 +616,7 @@ uniform float uBlockCols[${FAN3D_POSES}];
 uniform vec2 uBaked;
 out vec2 vUv;
 out vec3 vLight;
+${AIR_AT}
 ${FAN3D_CELL}
 ${FAN_POSE}
 void main() {
@@ -615,6 +639,7 @@ void main() {
 	vec4 base = uM * vec4(at, 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
 	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
+	airTo(clip.w);
 	vUv = bakedAt(fan, pose, uCellPx[cell], aCorner) / uBaked;
 	// (Down at his seat, in the shadow of the row in front.)
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * ${FAN3D_LIGHT.toFixed(2)} *
@@ -624,6 +649,7 @@ const FAN3D_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec3 vLight;
+in vec3 vAir;
 uniform sampler2D uBakedFans;
 out vec4 o;
 ${TONE}
@@ -632,7 +658,7 @@ void main() {
 	if (t.a < 0.5) {
 		discard;
 	}
-	o = vec4(tone(t.rgb / t.a * ${BAKE_RANGE.toFixed(1)} * vLight), 1.0);
+	o = vec4(tone(t.rgb / t.a * ${BAKE_RANGE.toFixed(1)} * vLight + vAir), 1.0);
 }`;
 
 // A picture laid flat in the building (the score on the ribbon): given

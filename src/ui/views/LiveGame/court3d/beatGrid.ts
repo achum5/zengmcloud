@@ -35,10 +35,15 @@ type Row = Float64Array | Int8Array;
 // (A small whole number - from -127 to 127 - kept in a byte: `small`. None
 // kept there reads NaN, either way.)
 const NONE_SMALL = -128;
+// (No stretch looked at yet: a whole number no stretch is - b >> SPAN_BITS
+// is far under it - not NaN. The last one looked at is asked for on every
+// read, in code compiled for whole numbers: each new grid starting on a NaN
+// threw that code away, and everybody's it was built into.)
+const NO_STRETCH = 0x7fffffff;
 
 export class BeatGrid {
 	private readonly rows = new Map<number, Row>();
-	private lastAt = Number.NaN;
+	private lastAt = NO_STRETCH;
 	private last: Row | undefined;
 	// (Anything off the beat - none expected - or past the reach of a whole
 	// number in 32 bits: kept as asked, all the same.)
@@ -70,7 +75,7 @@ export class BeatGrid {
 					const old = this.rows.keys().next().value!;
 					this.rows.delete(old);
 					if (old === this.lastAt) {
-						this.lastAt = Number.NaN;
+						this.lastAt = NO_STRETCH;
 						this.last = undefined;
 					}
 				}

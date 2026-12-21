@@ -1,7 +1,13 @@
 import type { Race } from "../../../../common/types.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { Authored } from "./authored.ts";
-import { coachDress, crewBody, faceFor, type CrewMember } from "./crew.ts";
+import {
+	coachDress,
+	crewBody,
+	faceFor,
+	inCloth,
+	type CrewMember,
+} from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	castState,
@@ -12,16 +18,8 @@ import {
 } from "./draftStage.ts";
 import { bodyPoint, poseOf, withBody, type PlayerState } from "./evaluate.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
+import { hungCorners } from "./hungHold.ts";
 import { poseAt, skeleton, type AnimName, type Body } from "./poses.ts";
-import {
-	cameraman,
-	mediaMan,
-	photographer,
-	PRESS_CORPS,
-	reporter,
-	REPORTER_PID,
-} from "./teamDay/podiumScene.ts";
-import type { Room, RoomSpot } from "./teamDay/room.ts";
 import { frontOffice } from "./teamDay/warRoomScene.ts";
 
 // THE PRESS CONFERENCE THAT INTRODUCES HIM (see the worker's
@@ -34,11 +32,15 @@ import { frontOffice } from "./teamDay/warRoomScene.ts";
 // move - stood in a row holding his new jersey out in front of him by its
 // shoulders, its back to the cameras (his name and number), in his own
 // clothes; the general manager and the coach either side of him, the owner
-// too sometimes, a ball in their hands now and then; the photographers
-// crowded in on the floor in front of the stage. And at the table, the
-// microphones in front of them (or stood at the lectern), the general
-// manager saying a few words and him answering - the reporters in their rows
-// listening, the TV cameras at the back of the room.
+// too sometimes, a ball in their hands now and then; the photographers'
+// flashes going off from the floor in front of the stage. And at the table,
+// the microphones in front of them (or stood at the lectern), the general
+// manager saying a few words and him answering.
+//
+// Nobody is there but them: the cameras are in front of the photographers
+// and over the reporters' rows, as they are at a real one, so all there
+// would ever be of the rest of the room is the backs of a few heads at the
+// foot of a picture - three men in four the scene drew.
 //
 // No two the same (see PressTake): the order of it, who is up there with him
 // and where, how he holds it up, the backdrop, which of its jerseys, the
@@ -68,7 +70,7 @@ export const ROOM = {
 	bh: 8.6,
 	// The lectern: where its middle is, how high.
 	lgy: -11,
-	lh: 3.75,
+	lh: 3.4,
 } as const;
 // The chairs that can be at the table: one every SEAT_GAP feet - an odd
 // number of them about the middle one, an even number either side of it -
@@ -113,8 +115,10 @@ export const RISER = {
 	y1: -ROOM.hy + ROOM.rd,
 	h: ROOM.rz,
 };
-// Where they stand for the pictures (where the table is, taken away).
-const ROW_Y = -11.5;
+// Where they stand for the pictures (where the table is, taken away): right
+// in front of the backdrop, as they are posed - it fills the picture behind
+// them.
+const ROW_Y = -12.9;
 // The chairs at the table: how far from the wall, how high their seats.
 export const SEAT_Y = ROOM.tgy - ROOM.td / 2 - 1.0;
 const SEAT_Z = ROOM.rz + 1.6;
@@ -125,8 +129,8 @@ export const TABLE_FRONT = ROOM.tgy + ROOM.td / 2;
 // one speaking at it stands, and how far apart the rest stand beside it.
 export const PODIUM = { x: 0, y: ROOM.lgy, w: 2.2, d: 1.5, h: ROOM.lh };
 export const AT_PODIUM: Pt = { x: 0, y: ROOM.lgy - PODIUM.d / 2 - 1.0 };
-const BESIDE_GAP = 2.8;
-const BESIDE_FROM = 3.0;
+const BESIDE_GAP = 2.3;
+const BESIDE_FROM = 2.6;
 
 export const groundAt = (x: number, y: number): number =>
 	x >= RISER.x0 && x <= RISER.x1 && y >= RISER.y0 && y <= RISER.y1
@@ -138,7 +142,7 @@ export const tableFor = (n: number) => (n <= 3 ? 0 : n === 4 ? 1 : 2);
 // Where so many chairs are, left to right.
 export const seatXs = (n: number) =>
 	Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * SEAT_GAP);
-const chairIndex = (x: number) =>
+export const chairIndex = (x: number) =>
 	SEAT_XS.findIndex((s) => Math.abs(s - x) < 0.01);
 
 // WHAT OF THE ROOM IS LEFT OUT (see room.ts RoomLook's hide): all the
@@ -274,6 +278,13 @@ export const EXEC_PID: Record<ExecKind, number> = {
 	owner: -303,
 };
 
+// (On their name cards at the table.)
+export const EXEC_TITLE: Record<ExecKind, string> = {
+	gm: "GM",
+	coach: "Coach",
+	owner: "Owner",
+};
+
 export type PressTeam = {
 	tid: number;
 	region?: string;
@@ -283,13 +294,6 @@ export type PressTeam = {
 };
 const keyOf = (team: PressTeam) =>
 	`${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`;
-
-// A suit made as cloth (see meshBody.ts STAFF_WEAR): what a man has on, its
-// jacket and trousers made as a suit's.
-const suited = (worn: CrewMember["dress"]): CrewMember["dress"] =>
-	worn.outfit?.shirt
-		? { ...worn, outfit: { ...worn.outfit, cloth: "suit" } }
-		: worn;
 
 const OWNER_SUITS = ["#1b2436", "#24262c", "#141416", "#2e3340", "#3a3f4a"];
 const OWNER_TIES = ["#6b1f2a", "#1e2c52", "#9aa0a8", "#2f5d4a", "#141416"];
@@ -306,7 +310,7 @@ export const execOf = (
 	const key = keyOf(team);
 	if (kind === "gm") {
 		const gm = frontOffice(team, 1)[0]!;
-		return { ...gm, pid: EXEC_PID.gm, dress: suited(gm.dress) };
+		return { ...gm, pid: EXEC_PID.gm, dress: inCloth(gm.dress) };
 	}
 	if (kind === "coach") {
 		const r = makeCourtRng(`coach|${key}`);
@@ -332,7 +336,7 @@ export const execOf = (
 		hgt: female ? 63 + r() * 6 : 67 + r() * 6,
 		weight: female ? 125 + r() * 40 : 165 + r() * 60,
 		face: faceFor(seed, female),
-		dress: suited({
+		dress: inCloth({
 			kit: {
 				jersey: suit,
 				trim: suit,
@@ -364,6 +368,10 @@ export const execOf = (
 
 export type Placed = { pid: number; x: number; y: number };
 
+// How far apart they are stood (feet): shoulder to shoulder, as they are
+// squeezed in for a picture - a jersey's held elbows' room between two
+// players.
+const ROW_GAP = { execs: 2.15, beside: 2.3, players: 2.55 } as const;
 // Stood in a row along the stage for the pictures: the execs on the
 // outside, the players in the middle - the best of them in the middle of
 // those (see the worker: best first).
@@ -383,7 +391,11 @@ export const lineupOf = (take: PressTake, pids: number[]) => {
 	];
 	const gaps = row.slice(1).map((b, i) => {
 		const a = row[i]!;
-		return a.exec && b.exec ? 2.7 : a.exec || b.exec ? 3.0 : 3.4;
+		return a.exec && b.exec
+			? ROW_GAP.execs
+			: a.exec || b.exec
+				? ROW_GAP.beside
+				: ROW_GAP.players;
 	});
 	const span = gaps.reduce((s, g) => s + g, 0);
 	let x = -span / 2;
@@ -448,8 +460,10 @@ export const tableOf = (seats: Seats) => {
 // The photographers for the pictures - a row down on a knee in front of the
 // stage, a row stood behind them, none straight in front of him - and at the
 // table, off to either side of it (the rest gone).
-const KNEEL_ROW = [-6.6, 3.2, 7.8];
-const STAND_ROW = [-10.4, -4.4, 3.6, 9.8];
+// (None on his feet down the middle: the cameras behind them see over the
+// ones on their knees and between the rest.)
+const KNEEL_ROW = [-6.8, 3.9, 8.2];
+const STAND_ROW = [-10.6, -6.2, 5.6, 10.0];
 const SIDE_SPOTS: Pt[] = [
 	{ x: -9.4, y: -6.1 },
 	{ x: 13.4, y: -10.4 },
@@ -464,12 +478,12 @@ const pitOf = (take: PressTake) => {
 			// (The one in the middle off the side the cameras favor.)
 			at: {
 				x: (i === 1 ? dx * take.side : dx) + (rng() - 0.5) * 1.0,
-				y: -6.5 + rng() * 0.7,
+				y: -5.6 + rng() * 0.5,
 			},
 			kneel: true,
 		})),
 		...STAND_ROW.map((dx) => ({
-			at: { x: dx + (rng() - 0.5) * 1.2, y: -4.4 + rng() * 0.9 },
+			at: { x: dx + (rng() - 0.5) * 1.2, y: -3.6 + rng() * 0.9 },
 			kneel: false,
 		})),
 	];
@@ -481,8 +495,18 @@ const yawTo = (from: Pt, to: Pt) => Math.atan2(to.y - from.y, to.x - from.x);
 const FACING = Math.PI / 2;
 // (Toward the cameras, a little in toward the middle of the room.)
 const toRoom = (at: Pt) => yawTo(at, { x: 0, y: 26 });
-// Looking off at the photographers to one side or the other.
-const LOOK_TURN = 0.26;
+// Looking off at the photographers to one side or the other: his shoulders a
+// little, his head the rest of the way (degrees).
+const LOOK_TURN = 0.07;
+const LOOK_HEAD = 13;
+// How far his head turns from the way he faces (`yaw`) to look at somebody
+// (degrees) - most of the way there, his eyes the rest; never over his
+// shoulder.
+const lookFrom = (at: Pt, yaw: number, to: Pt) => {
+	const d = yawTo(at, to) - yaw;
+	const deg = (Math.atan2(Math.sin(d), Math.cos(d)) * 180) / Math.PI;
+	return Math.max(-52, Math.min(52, deg * 0.72));
+};
 
 export type PressPlan = {
 	photo: { t0: number; t1: number };
@@ -524,6 +548,11 @@ export const planOf = (take: PressTake): PressPlan => {
 // across there (feet) - on a squarer picture (a phone), in closer. (Clear of
 // the photographers' heads and the reporters' in their rows; never through
 // a wall, the soft boxes' stands or the TV cameras.)
+// How much there is over a head at the top of a picture (feet), and half how
+// high one is of how wide (between a wide one and a phone's squarer one, in
+// closer).
+const HEAD_ROOM = 0.12;
+const HALF_HIGH = 0.292;
 const photoCam = (
 	shot: PhotoShot,
 	take: PressTake,
@@ -531,6 +560,9 @@ const photoCam = (
 	star: Placed,
 	u: number,
 	k: number,
+	// How tall the tallest of them is, and he is (feet).
+	tall: number,
+	starTall: number,
 ): Cam => {
 	const s = take.side;
 	const x0 = row[0]!.x;
@@ -540,39 +572,49 @@ const photoCam = (
 	const z = RISER.h;
 	// (A slow push in, all through it.)
 	const push = 1 - 0.07 * u;
+	// (Where a picture so wide looks, for a man so tall's head to be just
+	// under the top of it.)
+	const under = (top: number, width: number) =>
+		z + top + HEAD_ROOM - width * push * HALF_HIGH;
+	// (At the height of their eyes, from down the aisle between the reporters
+	// and over the photographers on their knees - as the pictures of it are
+	// taken: close, their heads near the top of it, from their thighs up.)
+	const medium = Math.max(9.2, span + 3.7);
+	const angle = Math.max(9, span * 0.85 + 3.2);
+	const pit = Math.max(9.6, span + 3.8);
 	switch (shot) {
 		case "wide":
 			return {
-				at: { x: midX + 3.2 * s, y: 14.6, z: 8.8 },
-				look: { x: midX + 0.3 * s, y: ROW_Y, z: z + 4.0 },
-				width: Math.max(18, span + 9) * push * k,
+				at: { x: midX + 1.0 * s, y: 10.6, z: 6.6 },
+				look: { x: midX + 0.15 * s, y: ROW_Y, z: z + 3.75 },
+				width: Math.max(14.5, span + 6.5) * push * k,
 			};
 		case "medium":
 			return {
-				at: { x: midX + 1.4 * s, y: 1.4, z: 7.3 },
-				look: { x: midX, y: ROW_Y, z: z + 4.4 },
-				width: Math.max(11, span + 3.4) * push * k,
+				at: { x: midX + 0.7 * s, y: 2.4, z: 6.3 },
+				look: { x: midX, y: ROW_Y, z: under(tall, medium) },
+				width: medium * push * k,
 			};
 		case "close":
 			return {
 				// (His head and his number both in it.)
-				at: { x: star.x + 0.8 * s, y: -1.8, z: 6.7 },
-				look: { x: star.x + 0.1 * s, y: ROW_Y + 0.8, z: z + 4.75 },
-				width: 7.8 * push * k,
+				at: { x: star.x + 0.9 * s, y: -1.4, z: 6.5 },
+				look: { x: star.x + 0.08 * s, y: ROW_Y + 0.6, z: under(starTall, 7.5) },
+				width: 7.5 * push * k,
 			};
 		case "angle":
 			return {
-				// (Some 45 degrees off: a steeper one has them all in each
-				// other's way. Over the photographers stood at the front.)
-				at: { x: midX + 8.5 * s, y: -1.0, z: 7.4 },
-				look: { x: midX - 0.5 * s, y: ROW_Y, z: z + 4.4 },
-				width: Math.max(12, span * 0.85 + 4) * push * k,
+				// (Off to one side: the row of them away from it, one behind
+				// the other's shoulder.)
+				at: { x: midX + 6.4 * s, y: -3.4, z: 6.5 },
+				look: { x: midX + 0.2 * s, y: ROW_Y, z: under(tall, angle) },
+				width: angle * push * k,
 			};
 		case "pit":
 			return {
-				at: { x: midX - 1.2 * s, y: -2.6, z: 4.7 },
-				look: { x: midX + 0.3 * s, y: ROW_Y, z: z + 4.3 },
-				width: Math.max(13, span + 5) * push * k,
+				at: { x: midX - 0.9 * s, y: -5.0, z: 4.6 },
+				look: { x: midX + 0.15 * s, y: ROW_Y, z: under(tall, pit) },
+				width: pit * push * k,
 			};
 	}
 };
@@ -593,28 +635,29 @@ const talkCam = (
 	const x1 = seats.at(-1)!.x;
 	const midX = (x0 + x1) / 2;
 	const push = 1 - 0.06 * u;
-	// (Their faces, sat.)
+	// (Their faces, sat - the TV cameras' height, on the platform at the back:
+	// the table's edge along the foot of it, the backdrop all the rest.)
 	const sz = SEAT_Z + 2.55;
 	if (shot === "table") {
 		return {
-			at: { x: midX + 2.2 * s, y: 14.2, z: 8.2 },
-			look: { x: midX + 0.2 * s, y: SEAT_Y + 1.4, z: ROOM.rz + 3.5 },
-			width: Math.max(14, x1 - x0 + 8) * push * k,
+			at: { x: midX + 1.0 * s, y: 10.6, z: 6.3 },
+			look: { x: midX + 0.1 * s, y: SEAT_Y + 1.0, z: ROOM.rz + 3.35 },
+			width: Math.max(10.5, x1 - x0 + 4.6) * push * k,
 		};
 	}
 	if (shot === "two" && gm) {
 		const mx = (him.x + gm.x) / 2;
 		const toward = Math.sign(gm.x - him.x) || 1;
 		return {
-			at: { x: mx - 7.5 * toward, y: -1.2, z: 6.2 },
-			look: { x: mx + 0.4 * toward, y: SEAT_Y + 0.6, z: sz },
-			width: 8.6 * push * k,
+			at: { x: mx - 5.6 * toward, y: 0.6, z: 5.5 },
+			look: { x: mx + 0.15 * toward, y: SEAT_Y + 0.3, z: sz - 0.25 },
+			width: 6.7 * push * k,
 		};
 	}
 	return {
-		at: { x: him.x + 1.4 * s, y: -2.6, z: 5.9 },
-		look: { x: him.x + 0.15 * s, y: SEAT_Y + 0.5, z: sz - 0.15 },
-		width: 6.8 * push * k,
+		at: { x: him.x + 1.7 * s, y: 1.4, z: 5.4 },
+		look: { x: him.x + 0.12 * s, y: SEAT_Y + 0.3, z: sz - 0.32 },
+		width: 4.9 * push * k,
 	};
 };
 
@@ -639,24 +682,24 @@ const podiumCam = (
 	const sz = RISER.h + tall * 0.86;
 	if (shot === "table") {
 		return {
-			at: { x: midX + 2.2 * s, y: 14.2, z: 8.4 },
-			look: { x: midX + 0.2 * s, y: AT_PODIUM.y + 1, z: RISER.h + 4.2 },
-			width: Math.max(14, x1 - x0 + 7) * push * k,
+			at: { x: midX + 1.0 * s, y: 10.6, z: 6.6 },
+			look: { x: midX + 0.1 * s, y: AT_PODIUM.y + 0.6, z: RISER.h + 3.9 },
+			width: Math.max(11, x1 - x0 + 4.6) * push * k,
 		};
 	}
 	if (shot === "two") {
 		const mx = (AT_PODIUM.x + gm.x) / 2;
 		const toward = Math.sign(gm.x - AT_PODIUM.x) || 1;
 		return {
-			at: { x: mx - 7.5 * toward, y: -1.2, z: sz + 0.7 },
-			look: { x: mx + 0.4 * toward, y: AT_PODIUM.y + 0.6, z: sz },
-			width: 9.2 * push * k,
+			at: { x: mx - 5.6 * toward, y: 0.6, z: sz + 0.2 },
+			look: { x: mx + 0.15 * toward, y: AT_PODIUM.y + 0.3, z: sz - 0.2 },
+			width: 7 * push * k,
 		};
 	}
 	return {
-		at: { x: AT_PODIUM.x + 1.4 * s, y: -2.6, z: sz + 0.6 },
-		look: { x: AT_PODIUM.x + 0.15 * s, y: AT_PODIUM.y + 0.5, z: sz - 0.1 },
-		width: 6.6 * push * k,
+		at: { x: AT_PODIUM.x + 1.7 * s, y: 1.4, z: sz + 0.25 },
+		look: { x: AT_PODIUM.x + 0.12 * s, y: AT_PODIUM.y + 0.2, z: sz - 0.62 },
+		width: 5.9 * push * k,
 	};
 };
 
@@ -682,59 +725,6 @@ const FLASH_MS = 80;
 // middle.
 const HIPS_OVER = 0.22;
 const HIPS_BACK = 0.1;
-// The reporters' rows and the TV cameras (see press.py), if the room's own
-// spots aren't to hand.
-const ROWS_Y = [-0.8, 2.4, 5.6, 8.8];
-const COLS_X = [
-	-12.4, -10.4, -8.4, -6.4, -4.4, -2.4, 2.4, 4.4, 6.4, 8.4, 10.4, 12.4,
-];
-const CAMS_X = [-6.8, -2.3, 2.3, 6.8];
-const roomSpots = (room: Room | undefined) => {
-	const kinds = ["seat", "row", "cam", "pr", "lectern", "door"] as const;
-	const of = (k: (typeof kinds)[number]) =>
-		room?.spots.filter((s) => kinds[s.kind] === k) ?? [];
-	const rows: RoomSpot[] =
-		of("row").length > 0
-			? of("row")
-			: ROWS_Y.flatMap((y) =>
-					COLS_X.map((x) => ({ x, y, z: 1.5, angle: FACING, kind: 1 })),
-				);
-	const cams: RoomSpot[] =
-		of("cam").length > 0
-			? of("cam")
-			: CAMS_X.map((x) => {
-					const aim = { x: x * 0.2, y: SEAT_Y + 0.1 };
-					const a = yawTo({ x, y: 11.9 }, aim);
-					return {
-						x: x - Math.cos(a) * 2.4,
-						y: 11.9 - Math.sin(a) * 2.4,
-						z: 0,
-						angle: a,
-						kind: 2,
-					};
-				});
-	return {
-		rows,
-		cams,
-		pr: of("pr")[0] ?? {
-			x: -13.3,
-			y: -6.4,
-			z: 0,
-			angle: yawTo({ x: -13.3, y: -6.4 }, { x: -2, y: -2 }),
-			kind: 3,
-		},
-	};
-};
-
-// What a reporter does through it: watching, filming it on his phone,
-// taking it down - turned to whoever has the floor.
-const WATCH: [AnimName, AnimName][] = [
-	["sitListen", "planePhone"],
-	["planePhone", "sitListen"],
-	["sitListen", "sitListen"],
-	["planePhone", "planePhone"],
-];
-
 // ---- all of it ------------------------------------------------------------------
 
 export type PressMade = {
@@ -750,7 +740,11 @@ export type PressMade = {
 export type Hands = { r: Pt3; l: Pt3 };
 export type PressSeen = {
 	// The players holding up their jerseys at t, and their hands.
-	jerseys: (t: number) => { pid: number; hands: Hands }[];
+	// (and how each swings from them: feet at its foot, out from him and
+	// across).
+	jerseys: (
+		t: number,
+	) => { pid: number; hands: Hands; swing: [number, number] }[];
 	// The execs with a ball in their hands at t, and where it is.
 	balls: (t: number) => Pt3[];
 	// The table, the chairs at it, at t - or the podium.
@@ -761,11 +755,19 @@ export type PressSeen = {
 };
 
 const MAX_ON_STAGE = 4;
+// (How a jersey swings - see swingOf: worked out every so many ms; how hard it is drawn back under his hands (a pendulum its
+// length), how soon it is still; how much of it its foot shows, the most.)
+const SWING = {
+	step: 32,
+	k: 19,
+	damp: 3.4,
+	of: 0.75,
+	most: 0.55,
+} as const;
 
 export const stagePress = (
 	made: PressMade,
 	take: PressTake = takeOf(made.eid, made.team.tid),
-	room?: Room,
 ): Pick<
 	Authored,
 	"show" | "ms" | "moment" | "aim" | "crew" | "flashes" | "cast" | "castAt"
@@ -820,6 +822,7 @@ export const stagePress = (
 				t1: uniq[i + 1] ?? P.photo.t1,
 				at,
 				yaw: toRoom(at) - look * LOOK_TURN,
+				look: -look * LOOK_HEAD,
 				anim,
 			};
 		});
@@ -866,16 +869,53 @@ export const stagePress = (
 		const at = sitAt(r);
 		// (Turned a little in toward the middle of the room.)
 		const yaw = FACING + r.x * -0.018;
+		// (Listening, he looks at whoever is talking.)
+		const toward = (pid: number | undefined) => {
+			const o = seats.find((q) => q.pid === pid);
+			return o && o.pid !== r.pid ? lookFrom(at, yaw, sitAt(o)) : 0;
+		};
 		if (!talks) {
-			return [{ t0, t1, at, yaw, anim: "sitListen" }];
+			return [
+				{
+					t0,
+					t1: P.gmTalk[1],
+					at,
+					yaw,
+					anim: "sitListen",
+					look: toward(talker),
+				},
+				{
+					t0: P.gmTalk[1],
+					t1,
+					at,
+					yaw,
+					anim: "sitListen",
+					look: toward(star.pid),
+				},
+			];
 		}
+		const other = r.pid === talker ? star.pid : talker;
 		const out: Beat[] = [];
 		if (talks[0] > t0) {
-			out.push({ t0, t1: talks[0], at, yaw, anim: "sitListen" });
+			out.push({
+				t0,
+				t1: talks[0],
+				at,
+				yaw,
+				anim: "sitListen",
+				look: toward(other),
+			});
 		}
 		out.push({ t0: talks[0], t1: talks[1], at, yaw, anim: "sitTalk" });
 		if (talks[1] < t1) {
-			out.push({ t0: talks[1], t1, at, yaw, anim: "sitListen" });
+			out.push({
+				t0: talks[1],
+				t1,
+				at,
+				yaw,
+				anim: "sitListen",
+				look: toward(other),
+			});
 		}
 		return out;
 	};
@@ -911,18 +951,33 @@ export const stagePress = (
 			const after = beside.players[0]!.at;
 			return [
 				{ t0, t1: swap, at: AT_PODIUM, yaw: FACING, anim: "podiumTalk" },
-				{ t0: swap, t1, at: after, yaw: besideYaw(after), anim: "execFolded" },
+				{
+					t0: swap,
+					t1,
+					at: after,
+					yaw: besideYaw(after),
+					anim: "execFolded",
+					look: lookFrom(after, besideYaw(after), AT_PODIUM),
+				},
 			];
 		}
 		if (pid === star.pid) {
 			return [
-				{ t0, t1: swap, at, yaw: besideYaw(at), anim: "easyGrin" },
+				{
+					t0,
+					t1: swap,
+					at,
+					yaw: besideYaw(at),
+					anim: "easyGrin",
+					look: lookFrom(at, besideYaw(at), AT_PODIUM),
+				},
 				{ t0: swap, t1, at: AT_PODIUM, yaw: FACING, anim: "podiumTalk" },
 			];
 		}
 		const exec = beside.rest.find((p) => p.pid === pid)?.exec;
 		const anim: AnimName = exec === "coach" ? "execFolded" : "easyGrin";
-		return [{ t0, t1, at, yaw: besideYaw(at), anim }];
+		const yaw = besideYaw(at);
+		return [{ t0, t1, at, yaw, anim, look: lookFrom(at, yaw, AT_PODIUM) }];
 	};
 	// Each one's two parts, kept apart: across the cut between them nobody
 	// is eased from sitting to standing.
@@ -946,111 +1001,13 @@ export const stagePress = (
 		beats.set(r.pid, whole(photo, talk));
 	}
 
-	// THE PHOTOGRAPHERS: on their knees and on their feet in front of the
-	// stage for the pictures; a few off to the sides at the table.
-	const key = keyOf(made.team);
-	const pit = pitOf(take);
-	const press = pit.map((p, i) => {
-		const m = photographer(i, `${key}|${made.eid}`);
-		const aim = row[Math.floor(unit(i * 13 + made.eid) * row.length)]!;
-		const side = SIDE_SPOTS[i];
-		const sideAim = podium
-			? AT_PODIUM
-			: seats[i % 2 === 0 ? 0 : seats.length - 1]!;
-		const photo: Beat[] = [
-			{
-				t0: P.photo.t0,
-				t1: P.photo.t1,
-				at: p.at,
-				yaw: yawTo(p.at, aim),
-				anim: p.kneel ? "kneelShoot" : "shootStand",
-			},
-		];
-		const talk: Beat[] = [
-			{
-				t0: P.talk.t0,
-				t1: P.talk.t1,
-				at: side ?? AWAY,
-				yaw: side ? yawTo(side, sideAim) : 0,
-				anim: i % 2 === 0 ? "shootStand" : "easy",
-			},
-		];
-		return { m, beats: whole(photo, talk), kneel: p.kneel };
-	});
-
-	// THE REPORTERS in their rows - the front ones fuller, nearer the aisle -
-	// watching, filming on their phones; THE TV CAMERAS' men behind them;
-	// THE TEAM'S MEDIA MAN by the end of the stage.
-	const sp = roomSpots(room);
-	const rng = makeCourtRng(`press|room|${made.eid}|${made.team.tid}`);
-	const want = 14 + Math.floor(rng() * 6);
-	const perRow = COLS_X.length;
-	const order = sp.rows
-		.map((s, i) => {
-			const r = Math.floor(i / perRow);
-			const inner = Math.abs(s.x) < 7 ? 0.15 : 0;
-			return { i, r: rng() * (1 - r * 0.2 + inner) };
-		})
-		.toSorted((a, b) => b.r - a.r)
-		.slice(0, Math.min(want, sp.rows.length))
-		.map(({ i }) => i)
-		.toSorted((a, b) => a - b);
-	const corps = Array.from({ length: PRESS_CORPS }, (_, k) => ({
-		k,
-		r: rng(),
-	}))
-		.toSorted((a, b) => a.r - b.r)
-		.map(({ k }) => k);
-	type Still = { m: CrewMember; beats: Beat[]; hips?: number };
-	const still: Still[] = [];
-	order.forEach((i, n) => {
-		const s = sp.rows[i]!;
-		const m = {
-			...reporter(key, corps[n % PRESS_CORPS]!),
-			pid: REPORTER_PID - n,
-		};
-		const [a, b] = WATCH[Math.floor(rng() * WATCH.length)]!;
-		const at = {
-			x: s.x - Math.cos(s.angle) * HIPS_BACK,
-			y: s.y - Math.sin(s.angle) * HIPS_BACK,
-		};
-		// (The photo part and the talk each their own thing.)
-		const first = P.photo.t0 < P.talk.t0 ? P.photo : P.talk;
-		const second = first === P.photo ? P.talk : P.photo;
-		const [aFirst, aSecond] = first === P.photo ? [a, b] : [b, a];
-		still.push({
-			m,
-			beats: [
-				{ t0: first.t0, t1: first.t1, at, yaw: s.angle, anim: aFirst },
-				{ t0: second.t0, t1: second.t1, at, yaw: s.angle, anim: aSecond },
-			],
-			hips: s.z + HIPS_OVER,
-		});
-	});
-	sp.cams.forEach((c, n) => {
-		const m = cameraman(n, key);
-		still.push({
-			m,
-			beats: [
-				{
-					t0: 0,
-					t1: P.ms,
-					at: c,
-					yaw: c.angle,
-					anim: n % 2 === 0 ? "easy" : "crossed",
-				},
-			],
-		});
-	});
-	{
-		const m = mediaMan(made.team);
-		still.push({
-			m,
-			beats: [
-				{ t0: 0, t1: P.ms, at: sp.pr, yaw: sp.pr.angle, anim: "crossed" },
-			],
-		});
-	}
+	// THE PHOTOGRAPHERS' cameras (see flashes): on their knees and on their
+	// feet in front of the stage for the pictures; a few off to the sides as
+	// they talk.
+	const pit = pitOf(take).map((p, i) => ({
+		photo: { ...p.at, z: p.kneel ? 3.4 : 5.45 },
+		talk: SIDE_SPOTS[i] ? { ...SIDE_SPOTS[i], z: 5.45 } : undefined,
+	}));
 
 	const tl: CourtTimeline = {
 		tracks: new Map(),
@@ -1069,9 +1026,7 @@ export const stagePress = (
 	// What the picture last had of them, for their hands (see PressSeen).
 	const bodies = new Map<number, Body>();
 	const castBody = new Map<number, Body>(
-		[...execCast, ...press.map((p) => p.m), ...still.map((s) => s.m)].map(
-			(m) => [m.pid, crewBody(m)],
-		),
+		execCast.map((m) => [m.pid, crewBody(m)]),
 	);
 	const photoLast = P.photo.t1 >= P.talk.t1;
 	const inPhoto = (t: number) => t >= P.photo.t0 && t < P.photo.t1;
@@ -1108,11 +1063,59 @@ export const stagePress = (
 	};
 	const handsOf = (st: PlayerState, body: Body): Hands => {
 		const placed = withBody(st, body);
-		const sk = skeleton(body, poseOf(placed));
-		return {
-			r: bodyPoint(placed, sk.armR.end),
-			l: bodyPoint(placed, sk.armL.end),
-		};
+		const c = hungCorners(skeleton(body, poseOf(placed)), body.H);
+		return { r: bodyPoint(placed, c.r), l: bodyPoint(placed, c.l) };
+	};
+	// HOW A JERSEY SWINGS from his hands: hung from them, its foot left
+	// behind as they move and swinging on as they stop - a pendulum's way,
+	// driven by where they are. Worked out once for him, all through the
+	// pictures, the first time it is asked for.
+	const swings = new Map<number, [number, number][]>();
+	const swingOf = (pid: number, t: number, body: Body): [number, number] => {
+		let of = swings.get(pid);
+		if (!of) {
+			of = [];
+			swings.set(pid, of);
+			const dt = SWING.step / 1000;
+			const at = (k: number) => {
+				const st = stateOf(pid, P.photo.t0 + k * SWING.step, body);
+				const h = handsOf(st, body);
+				return {
+					x: (h.r.x + h.l.x) / 2,
+					y: (h.r.y + h.l.y) / 2,
+					yaw: st.yaw,
+				};
+			};
+			// (Its foot against his hands, and how fast it goes, in the room.)
+			const s = { x: 0, y: 0 };
+			const v = { x: 0, y: 0 };
+			let p0 = at(0);
+			let p = p0;
+			const n = Math.ceil((P.photo.t1 - P.photo.t0) / SWING.step);
+			for (let k = 0; k <= n; k++) {
+				const q = at(Math.min(k, n - 1));
+				for (const a of ["x", "y"] as const) {
+					const push = -(q[a] - 2 * p[a] + p0[a]) / (dt * dt);
+					v[a] += (push - SWING.k * s[a] - SWING.damp * v[a]) * dt;
+					s[a] += v[a] * dt;
+				}
+				p0 = p;
+				p = q;
+				const c = Math.cos(p.yaw);
+				const sn = Math.sin(p.yaw);
+				const keep = (d: number) =>
+					SWING.most * Math.tanh((d * SWING.of) / SWING.most);
+				of.push([keep(s.x * c + s.y * sn), keep(s.x * sn - s.y * c)]);
+			}
+		}
+		const k = Math.min(
+			of.length - 1.001,
+			Math.max(0, (t - P.photo.t0) / SWING.step),
+		);
+		const a = of[Math.floor(k)]!;
+		const b = of[Math.floor(k) + 1]!;
+		const u = k - Math.floor(k);
+		return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
 	};
 	const talking = (t: number) =>
 		!inPhoto(t) && !(t >= P.ms && take.order === "talkFirst");
@@ -1126,7 +1129,13 @@ export const stagePress = (
 				? pids.flatMap((pid) => {
 						const body = bodies.get(pid);
 						return body
-							? [{ pid, hands: handsOf(stateOf(pid, t, body), body) }]
+							? [
+									{
+										pid,
+										hands: handsOf(stateOf(pid, t, body), body),
+										swing: swingOf(pid, t, body),
+									},
+								]
 							: [];
 					})
 				: [],
@@ -1192,6 +1201,11 @@ export const stagePress = (
 	})();
 	const gmTall = execOf(beside.gmKind, made.team, made.season).hgt / 12;
 	const starTall = (made.players[0]?.hgt ?? 78) / 12;
+	const tallest = Math.max(
+		starTall,
+		...made.players.slice(0, MAX_ON_STAGE).map((p) => (p.hgt ?? 78) / 12),
+		...execCast.map((m) => m.hgt / 12),
+	);
 	const standXs = [
 		AT_PODIUM.x,
 		...beside.players.map((p) => p.at.x),
@@ -1209,6 +1223,8 @@ export const stagePress = (
 				star,
 				smooth((tt - c.t0) / (c.t1 - c.t0)),
 				k,
+				tallest,
+				starTall,
 			);
 		}
 		const c = talkCuts.find((c) => tt < c.t1) ?? talkCuts.at(-1)!;
@@ -1246,33 +1262,14 @@ export const stagePress = (
 			if (unit(slot * 3 + i) >= share) {
 				continue;
 			}
-			const n = Math.floor(unit(slot * 7 + i + 1000) * press.length);
-			const p = press[n]!;
-			const st = castState(p.m.pid, partOf(p.beats, t), t, groundAt);
-			if (st.y < -ROOM.hy) {
-				continue;
+			const p = pit[Math.floor(unit(slot * 7 + i + 1000) * pit.length)]!;
+			const at = photo ? p.photo : p.talk;
+			if (at) {
+				out.push(at);
 			}
-			out.push(
-				bodyPoint(st, {
-					f: 0.9,
-					s: 0,
-					u: p.kneel && photo ? 3.4 : 5.45,
-				}),
-			);
 		}
 		return out;
 	};
-
-	// The rest of the room, sat or stood where they are all through it.
-	const stillState = (s: Still, t: number) => {
-		const body = castBody.get(s.m.pid)!;
-		if (s.hips === undefined) {
-			return castState(s.m.pid, s.beats, t, () => 0);
-		}
-		const z = sitLift(s.m.pid, body, s.hips, 0);
-		return castState(s.m.pid, s.beats, t, () => z);
-	};
-	const tt = (t: number) => Math.min(t, P.ms);
 
 	return {
 		show: { tl, parts: [tl] },
@@ -1289,12 +1286,9 @@ export const stagePress = (
 		aim: (t, narrow) => shotOf(cameraAt(t, narrow)),
 		crew: () => false,
 		flashes,
-		cast: [...execCast, ...press.map((p) => p.m), ...still.map((s) => s.m)],
-		castAt: (t) => [
-			...execs.map((k) => stateOf(EXEC_PID[k], t, castBody.get(EXEC_PID[k]))),
-			...press.map((p) => castState(p.m.pid, partOf(p.beats, t), t, groundAt)),
-			...still.map((s) => stillState(s, tt(t))),
-		],
+		cast: execCast,
+		castAt: (t) =>
+			execs.map((k) => stateOf(EXEC_PID[k], t, castBody.get(EXEC_PID[k]))),
 		take,
 		plan: P,
 		lineup: row,

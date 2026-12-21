@@ -892,7 +892,7 @@ export type Frame = {
 	venue?: Venue;
 };
 
-// THE BUILDING DRESSED FOR SOMETHING ELSE - draft night (see draftVenue.ts):
+// THE BUILDING DRESSED FOR SOMETHING ELSE - draft night (see draftHall.ts):
 // the stands, the boards and the rafters as they are, but on the floor its
 // own things in place of the court, the table, the benches and the baskets.
 export type Venue = {
@@ -3298,7 +3298,7 @@ export const hoopFxOf = (
 // (`built`: the baskets built in Blender drawn by the card - see
 // gpu/props.ts - the rims, nets and clocks' faces left to these; `netted`:
 // the rims and nets too - see gpu/net.ts - the ball at a rim drawn as any
-// loose ball is, as far off as it is.)
+// loose ball is, as far off as it is.) And the flashes.
 export const hoopsAndBalls = (
 	f: Frame,
 	screen: BoardScreen,
@@ -3444,13 +3444,40 @@ export const hoopsAndBalls = (
 			});
 		}
 	});
+	// The photographers' flashes, each where it goes off: behind whoever is in
+	// front of it - none behind the camera, or right at it (a camera in among
+	// the photographers).
+	for (const at of f.flashes ?? []) {
+		const depth = depthOf(cam, at);
+		if (depth < FLASH_NEAR) {
+			continue;
+		}
+		const p = project(cam, at);
+		const r = Math.min(cam.viewW * 0.08, Math.max(3, p.k * 1.1));
+		items.push({
+			// (In front of the camera it is on, and who holds it.)
+			depth: depth - FLASH_OUT,
+			pen: true,
+			rect: [p.x - r, p.y - r, p.x + r, p.y + r],
+			draw: (ctx) => {
+				const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+				g.addColorStop(0, "rgba(255,255,255,1)");
+				g.addColorStop(0.3, "rgba(240,244,255,0.7)");
+				g.addColorStop(1, "rgba(220,230,255,0)");
+				ctx.fillStyle = g;
+				ctx.beginPath();
+				ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+				ctx.fill();
+			},
+		});
+	}
 	return items;
 };
 
 // WHAT IS DRAWN OVER ALL OF IT, in order: the confetti still in the air,
 // the lights down for the starting lineups, the board over center court,
-// the photographers' flashes, the name under whoever has the ball - each
-// with the part of the picture it takes up, there only when it shows.
+// the name under whoever has the ball - each with the part of the picture
+// it takes up, there only when it shows.
 export const overlays = (
 	f: Frame,
 	screen: BoardScreen,
@@ -3522,30 +3549,6 @@ export const overlays = (
 					{ score: f.score, clock: f.clock ?? "", period: f.period ?? "" },
 					t,
 				),
-		});
-	}
-	// A photographer's flash - not one behind the camera, or right at it (a
-	// camera in among the photographers).
-	for (const at of f.flashes ?? []) {
-		if (depthOf(cam, at) < FLASH_NEAR) {
-			continue;
-		}
-		const p = project(cam, at);
-		const r = Math.min(W * 0.08, Math.max(3, p.k * 1.1));
-		out.push({
-			depth: 0,
-			pen: true,
-			rect: [p.x - r, p.y - r, p.x + r, p.y + r],
-			draw: (ctx) => {
-				const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-				g.addColorStop(0, "rgba(255,255,255,1)");
-				g.addColorStop(0.3, "rgba(240,244,255,0.7)");
-				g.addColorStop(1, "rgba(220,230,255,0)");
-				ctx.fillStyle = g;
-				ctx.beginPath();
-				ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-				ctx.fill();
-			},
 		});
 	}
 	// Whoever has the ball, named under his feet - following the play, not
@@ -3988,6 +3991,7 @@ export const drawFrame = (f: Frame) => {
 
 // (Feet.)
 const FLASH_NEAR = 2.5;
+const FLASH_OUT = 0.8;
 
 // Over his head: higher than the tallest man's (feet).
 const TAG_OVER = 7.6;

@@ -100,7 +100,7 @@ RX, RD, RZ = 12.0, 8.5, 0.67
 BW, BH, BGY = 22.0, 8.6, -HY + 0.9
 TD, TGY = 2.5, -HY + 5.6
 TZ = RZ + 2.45
-LGY, LH = -HY + 5.0, 3.75
+LGY, LH = -HY + 5.0, 3.4
 # Where the chairs at the table can be: a chair every 3.1 feet, an odd
 # number of them about the middle one, an even number either side of it -
 # left to right; and the three tables, half their lengths (two or three at
@@ -345,9 +345,11 @@ if wanted("lectern"):
         box(P(LX, LGY, RZ + 0.06), (LW + 0.2, LD + 0.2, 0.12), "riserFace")
         panel(P(LX, LGY + LD / 2 + 0.016, RZ + LH * 0.62), (0, -1, 0), (0, 0, 1), 1.5, 1.5, "lecternLogo", None, logo=True)
         for s in (-1, 1):
-            lm = Vector(P(LX + s * 0.22, LGY - 0.25, RZ + LH + 0.06))
-            tube([tuple(lm), tuple(lm + Vector((-s * 0.04, -0.2, 0.5))), tuple(lm + Vector((-s * 0.08, -0.45, 0.85)))], 0.028, "mic", n=6)
-            cylinder(tuple(lm + Vector((-s * 0.09, -0.55, 0.95))), 0.07, 0.3, "grilleMic", n=10, axis=(0, -0.6, 0.8))
+            # (Bent in low from either side, under the chin of whoever is
+            # shortest at it: never across a face.)
+            lm = Vector(P(LX + s * 0.62, LGY - 0.3, RZ + LH + 0.06))
+            tube([tuple(lm), tuple(lm + Vector((-s * 0.1, -0.1, 0.3))), tuple(lm + Vector((-s * 0.3, -0.3, 0.5)))], 0.022, "mic", n=6)
+            cylinder(tuple(lm + Vector((-s * 0.36, -0.38, 0.54))), 0.055, 0.26, "grilleMic", n=10, axis=(-s * 0.55, -0.75, 0.35))
 SPOTS.append({"x": LX, "y": -(LGY - LD / 2 - 1.0), "z": RZ, "angle": -math.pi / 2, "kind": "lectern"})
 
 # The box the microphones go out to - every camera's sound plugged into it -

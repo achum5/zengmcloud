@@ -54,7 +54,14 @@ import {
 } from "./hairCards.ts";
 import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
-import { attrib, buffer, compile, compileSoon, type Prog } from "./gl.ts";
+import {
+	attrib,
+	buffer,
+	compile,
+	compileSoon,
+	readFrom,
+	type Prog,
+} from "./gl.ts";
 import {
 	ownBind,
 	ownBlock,
@@ -1241,29 +1248,26 @@ const farCopy = (
 	from: number,
 	format: number,
 ) => {
-	const was = gl.getParameter(
-		gl.READ_FRAMEBUFFER_BINDING,
-	) as WebGLFramebuffer | null;
 	const fb = gl.createFramebuffer();
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
 	const far = gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, far);
-	for (let l = from; ; l++) {
-		const lw = Math.max(1, w >> l);
-		const lh = Math.max(1, h >> l);
-		gl.framebufferTexture2D(
-			gl.READ_FRAMEBUFFER,
-			gl.COLOR_ATTACHMENT0,
-			gl.TEXTURE_2D,
-			full,
-			l,
-		);
-		gl.copyTexImage2D(gl.TEXTURE_2D, l - from, format, 0, 0, lw, lh, 0);
-		if (lw === 1 && lh === 1) {
-			break;
+	readFrom(gl, fb, () => {
+		for (let l = from; ; l++) {
+			const lw = Math.max(1, w >> l);
+			const lh = Math.max(1, h >> l);
+			gl.framebufferTexture2D(
+				gl.READ_FRAMEBUFFER,
+				gl.COLOR_ATTACHMENT0,
+				gl.TEXTURE_2D,
+				full,
+				l,
+			);
+			gl.copyTexImage2D(gl.TEXTURE_2D, l - from, format, 0, 0, lw, lh, 0);
+			if (lw === 1 && lh === 1) {
+				break;
+			}
 		}
-	}
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+	});
 	gl.deleteFramebuffer(fb);
 	texParams(gl, true);
 	return far;
@@ -1643,7 +1647,7 @@ const make = (
 	// (Or its cards - see hairCards.ts: the finest of them when first
 	// wanted, if there is a next finest to draw till then - see fineCards.)
 	const fine =
-		deep.grown && deep.cards?.src && deep.cards.lods.length > 2
+		!deep.far && deep.grown && deep.cards?.src && deep.cards.lods.length > 2
 			? { id: deep.cards.id, src: deep.cards.src, seen: h.frame }
 			: undefined;
 	const src = deep.grown && deep.cards ? deep.cards.lods : [];
@@ -1681,6 +1685,9 @@ const make = (
 		Math.max(deep.pic.w, deep.pic.h) >= 2 &&
 		Math.max(deep.bump.w, deep.bump.h) >= 4;
 	const parts: Uint8Array<ArrayBuffer>[] = [];
+	// (One of the people at the back - see HeadDeep `far` - has none of
+	// them, nor any kept off the card.)
+	const back = deep.far === true && farOk;
 	let at = 0;
 	const piece = (v: ArrayBufferView): Piece => {
 		parts.push(
@@ -1691,7 +1698,7 @@ const make = (
 		return p;
 	};
 	const tiers: Tier[] = [];
-	for (let li = 0; parks && li < tiered; li++) {
+	for (let li = 0; parks && !back && li < tiered; li++) {
 		const pieces = [piece(meshes[li]!.all), piece(meshes[li]!.order)];
 		const c = li < src.length && !(fine && li === 0) ? tierOf(li) : undefined;
 		if (c !== undefined) {
@@ -1719,6 +1726,9 @@ const make = (
 	// (Those he is drawn with now on the card now, as before; the rest
 	// asked for when wanted.)
 	const now = (li: number) => {
+		if (back) {
+			return li >= tiered;
+		}
 		const t = tiers[li];
 		if (!t) {
 			return true;
@@ -1748,7 +1758,7 @@ const make = (
 			return undefined;
 		}
 		const li = tierOf(c);
-		return li === undefined || tiers[li]?.state === "on"
+		return li === undefined || (!back && tiers[li]?.state === "on")
 			? cardsVao(gl, l)
 			: undefined;
 	});
@@ -1760,7 +1770,7 @@ const make = (
 			bump: farCopy(gl, full.bump, deep.bump.w, deep.bump.h, 2, gl.RGB8),
 			...insetOf(gl, deep),
 		};
-		if (tiers[tiered - 1]?.state !== "on") {
+		if (back || tiers[tiered - 1]?.state !== "on") {
 			gl.deleteTexture(full.tex);
 			gl.deleteTexture(full.bump);
 			full = undefined;

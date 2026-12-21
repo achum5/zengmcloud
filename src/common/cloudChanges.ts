@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1645,
+		date: "2026-12-21",
+		text: "Draft night has a whole new hall: a real stage with an arch, light rigs and big screens, a green room full of tables and guests, stands full of people, and suits and dresses made of cloth. It takes half the memory it did on phones. Also fixed a bug that could turn 3D scenes and games black partway through in Chrome.",
+	},
+	{
+		n: 1644,
+		date: "2026-12-21",
+		text: "3D games take less of a phone's memory, and no longer take more and more of it as the game goes on.",
+	},
+	{
+		n: 1643,
+		date: "2026-12-21",
+		text: "3D games now open like a real broadcast, with a flyover of the city: its real streets, buildings, bridges and hills in 3D, in that month's weather, with the sun where it is at tip-off. San Francisco, New York and Denver are first. More cities are coming. Tap Skip to go straight to the pregame show.",
+	},
+	{
+		n: 1642,
+		date: "2026-12-21",
+		text: "3D games look more like a real broadcast: a real hardwood floor with its own boards and the arena lights shining in it, softer shadows at the players' feet, reflections that look like light on a polished floor, smooth stripes and trim on the uniforms, and stands that fade into the distance. It takes no more of your phone's memory or speed.",
+	},
+	{
+		n: 1641,
+		date: "2026-12-21",
+		text: "3D games: when a jumper goes up, defenders now find their own man and box him out on the way to the glass, the way NBA teams do. The man who gets the rebound holds his box-out until the ball comes off the rim, then goes and gets it.",
+	},
+	{
+		n: 1640,
+		date: "2026-12-21",
+		text: "3D games: a player dribbling back out turns his body side on and pushes off in wide steps, watching his man, the way real guards do. No more walking backward square to the basket.",
+	},
+	{
+		n: 1639,
+		date: "2026-12-21",
+		text: "3D defenses rotate behind the help: when a defender leaves his man to stop a drive, the nearest teammate slides over to the man left open, and defenders start back to their own man just before the pass comes out, as NBA teams do. Kick-out threes are a little less wide open.",
+	},
+	{
+		n: 1638,
+		date: "2026-12-21",
+		text: "Press conferences look much closer to real ones: players hold up their new jersey by its shoulders and it hangs like cloth, everyone stands shoulder to shoulder in front of the backdrop, the cameras are closer and at eye level, whoever isn't talking looks at whoever is, and everybody's face is 3D from the first shot. They're lighter on phones too.",
+	},
+	{
 		n: 1637,
 		date: "2026-12-21",
 		text: "3D games are lighter on phones: the baskets, scorer's table, courtside seats and photographers are only drawn where the camera is looking, and with less detail when they're too small to see it. Everything looks the same.",
@@ -48,7 +88,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1631,
 		date: "2026-12-21",
-		text: "3D scenes set in a room (press conferences, the practice gym, the locker room, the team plane) hold about a third less of your phone's memory: the arena is no longer built behind them.",
+		text: "3D scenes set in a room (press conferences, the practice gym, the locker room, the team plane) use less of your phone's memory, press conferences about a third less: the arena is no longer built behind them.",
 	},
 	{
 		n: 1630,

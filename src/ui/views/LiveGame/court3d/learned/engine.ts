@@ -70,6 +70,8 @@ import {
 	helpRank,
 	helpWho,
 } from "./helpRoom.ts";
+import { REC_FROM, recBy, recKind } from "./recover.ts";
+import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
 import { SCREEN_SIDE, sideAt, underOdds } from "./screenRoute.ts";
 import { WALK_BAND, WALK_W, walkBy } from "./screenCome.ts";
@@ -99,16 +101,16 @@ import {
 	USE_AFTER,
 	USE_BAND,
 	USE_CLOSE,
+	USE_IN_BAND,
+	USE_IN_W,
 	USE_KEEP,
 	USE_KG_MAX,
 	USE_SHOT_LAST,
 	USE_W,
-	USE_IN_BAND,
-	USE_IN_W,
-	wayAfter,
 	paceAfter,
 	paceCome,
 	pacePlan,
+	wayAfter,
 } from "./screenUse.ts";
 import {
 	type Nets,
@@ -602,6 +604,7 @@ const PERMS: number[][] = (() => {
 	return out;
 })();
 
+const matchC = new Float64Array(25);
 class Match {
 	o: number[];
 	d: number[];
@@ -612,19 +615,24 @@ class Match {
 		this.d = off.flatMap((x, i) => (x ? [] : [i]));
 	}
 	step(xy: Float32Array, bx: number, by: number): Int8Array {
-		const C: number[][] = this.d.map((d) =>
-			this.o.map((o) => {
-				const gx = 0.62 * xy[2 * o]! + 0.11 * bx + 0.27 * RIM_X;
-				const gy = 0.62 * xy[2 * o + 1]! + 0.11 * by + 0.27 * RIM_Y;
-				return Math.hypot(xy[2 * d]! - gx, xy[2 * d + 1]! - gy);
-			}),
-		);
+		// (How far each of theirs is off each of his spots, five a row.)
+		const C = matchC;
+		const { o: O, d: D } = this;
+		for (let k = 0; k < 5; k++) {
+			const o = O[k]!;
+			const gx = 0.62 * xy[2 * o]! + 0.11 * bx + 0.27 * RIM_X;
+			const gy = 0.62 * xy[2 * o + 1]! + 0.11 * by + 0.27 * RIM_Y;
+			for (let j = 0; j < 5; j++) {
+				const d = D[j]!;
+				C[5 * j + k] = Math.hypot(xy[2 * d]! - gx, xy[2 * d + 1]! - gy);
+			}
+		}
 		let best = PERMS[0]!;
 		let bc = Infinity;
 		for (const p of PERMS) {
 			let c = 0;
 			for (let k = 0; k < 5; k++) {
-				c += C[k]![p[k]!]!;
+				c += C[5 * k + p[k]!]!;
 			}
 			if (c < bc) {
 				bc = c;
@@ -636,9 +644,12 @@ class Match {
 		} else {
 			let cc = 0;
 			for (let k = 0; k < 5; k++) {
-				cc += C[k]![this.cur[k]!]!;
+				cc += C[5 * k + this.cur[k]!]!;
 			}
-			const same = best.every((x, k) => x === this.cur![k]);
+			let same = true;
+			for (let k = 0; k < 5; k++) {
+				same &&= best[k] === this.cur[k];
+			}
 			if (!same && cc - bc > 3.0) {
 				this.better++;
 				if (this.better >= 5) {
@@ -1236,6 +1247,11 @@ type Scoring = {
 	cA: number;
 	cB: number;
 	cW: number;
+	hfOn: boolean;
+	hfX: number;
+	hfY: number;
+	hfR: number;
+	hpW: number;
 	gVar2: number;
 	x0: number;
 	y0: number;
@@ -1388,88 +1404,324 @@ const rowsFor = (n: number): Float64Array[] => {
 	}
 	return scoreRows;
 };
-const scoreMoves = (m: Scoring): void => {
+// EACH MOVE HE MIGHT MAKE, SCORED: what the nets make of it, then each thing
+// asked of it taken off in turn, over all K of them at a time. Each thing its
+// own function, one after the other in a set order, not all in one great loop:
+// that one was compiled all over again, half a second each time on a computer,
+// for every one of these that came up late, as each does in a new builder.
+// What the nets make of each move, and the men round him (`pairs`).
+const scoreNet = (m: Scoring): void => {
+	const { K, l, lg, temp, pairs } = m;
+	for (let k = 0; k < K; k++) {
+		l[k] = lg[k]! / temp + pairs[k]!;
+	}
+};
+const scoreAccel = (m: Scoring): void => {
+	const { K, l, C4, ux, uy, accelFree2, accelFree, accelVar2 } = m;
+	for (let k = 0; k < K; k++) {
+		// (Pace changed in the tenth, ft/s, each second: off by e
+		// ft in 0.1 s is a change of 10e ft/s, over 0.1 s.)
+		const ex = (C4[k * 8]! - ux) * 100;
+		const ey = (C4[k * 8 + 1]! - uy) * 100;
+		const e2 = ex * ex + ey * ey;
+		if (e2 > accelFree2) {
+			const over = Math.sqrt(e2) - accelFree;
+			l[k] = l[k]! - (over * over) / accelVar2;
+		}
+	}
+};
+const scoreCushion = (m: Scoring): void => {
+	const { K, l, C4, cH, cX, cY, cA, cB, cW, gVar2, x0, y0, c, s } = m;
+	for (let k = 0; k < K; k++) {
+		const mx = C4[k * 8 + 2 * (cH - 1)]!;
+		const my = C4[k * 8 + 2 * (cH - 1) + 1]!;
+		const e = Math.hypot(x0 + mx * c - my * s - cX, y0 + mx * s + my * c - cY);
+		const miss = Math.max(0, e - cB, cA - e);
+		l[k] = l[k]! - (cW * miss * miss) / gVar2;
+	}
+};
+const scoreHelpOff = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, hfX, hfY, hfR, hpW } = m;
+	for (let k = 0; k < K; k++) {
+		// (And no nearer the man with it than his share of NBA help.)
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const miss =
+			hfR - Math.hypot(x0 + mx * c - my * s - hfX, y0 + mx * s + my * c - hfY);
+		if (miss > 0) {
+			l[k] = l[k]! - (hpW * miss * miss) / gVar2;
+		}
+	}
+};
+const scoreLine = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, lX, lY, lA, lB, lnW } = m;
+	for (let k = 0; k < K; k++) {
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const px = x0 + mx * c - my * s;
+		const py = y0 + mx * s + my * c;
+		let e = offLine(px, py, lX, lY, RIM_X, RIM_Y);
+		if (!Number.isFinite(e)) {
+			// (Level with him or behind: off it by as far as he is
+			// from him.)
+			e = Math.hypot(px - lX, py - lY);
+		}
+		const miss = Math.max(0, e - lB, lA - e);
+		l[k] = l[k]! - (lnW * miss * miss) / gVar2;
+	}
+};
+const scoreRunIn = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, rnX, rnY, rnCos, rnSin, rnW } =
+		m;
+	for (let k = 0; k < K; k++) {
+		// (Off his share of the way in by as far as he is from the
+		// nearest spot within it.)
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const bx = x0 + mx * c - my * s - rnX;
+		const by = y0 + mx * s + my * c - rnY;
+		const ax = RIM_X - rnX;
+		const ay = RIM_Y - rnY;
+		const ab = Math.sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+		if (ab > 1e-9) {
+			const cosT = (ax * bx + ay * by) / ab;
+			if (cosT < rnCos) {
+				const sinT = Math.abs(ax * by - ay * bx) / ab;
+				const b = Math.sqrt(bx * bx + by * by);
+				// (sin and cos of how much further round he is.)
+				const sinO = sinT * rnCos - cosT * rnSin;
+				const cosO = cosT * rnCos + sinT * rnSin;
+				const miss = cosO > 0 ? b * sinO : b;
+				l[k] = l[k]! - (rnW * miss * miss) / gVar2;
+			}
+		}
+	}
+};
+const scoreRunRound = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, rnX, rnY, rnW, flCos, flSin } =
+		m;
+	for (let k = 0; k < K; k++) {
+		// (And no nearer the way in than his share of NBA men a screen
+		// was set on: off it by as far as he is from the nearest spot
+		// round enough.)
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const bx = x0 + mx * c - my * s - rnX;
+		const by = y0 + mx * s + my * c - rnY;
+		const ax = RIM_X - rnX;
+		const ay = RIM_Y - rnY;
+		const ab = Math.sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
+		if (ab > 1e-9) {
+			const cosT = (ax * bx + ay * by) / ab;
+			if (cosT > flCos) {
+				const sinT = Math.abs(ax * by - ay * bx) / ab;
+				const b = Math.sqrt(bx * bx + by * by);
+				// (sin and cos of how far short of round enough he is.)
+				const sinO = flSin * cosT - flCos * sinT;
+				const cosO = flCos * cosT + flSin * sinT;
+				const miss = cosO > 0 ? b * sinO : b;
+				l[k] = l[k]! - (rnW * miss * miss) / gVar2;
+			}
+		}
+	}
+};
+const scoreScreenSide = (m: Scoring): void => {
 	const {
 		K,
 		l,
-		lg,
-		temp,
-		pairs,
 		C4,
-		accelSig,
-		ux,
-		uy,
-		accelFree2,
-		accelFree,
-		accelVar2,
-		cH,
-		cX,
-		cY,
-		cA,
-		cB,
-		cW,
 		gVar2,
 		x0,
 		y0,
 		c,
 		s,
-		lineOn,
 		AHEAD,
-		lX,
-		lY,
-		lA,
-		lB,
-		lnW,
-		rnOn,
-		rnX,
-		rnY,
-		rnCos,
-		rnSin,
-		rnW,
-		flOn,
-		flCos,
-		flSin,
-		sdOn,
 		sdUnder,
 		sdKx,
 		sdKy,
 		sdTau,
 		sdW,
-		usOn,
-		usA,
-		usB,
-		usW,
-		uiW,
-		uiX,
-		uiY,
-		uiA,
-		uiB,
-		ofOn,
-		ofX,
-		ofY,
-		ofR,
-		ofD,
-		ofW,
-		wpW,
-		olO,
-		olD,
-		OL,
-		laneOff,
-		beatM,
+	} = m;
+	for (let k = 0; k < K; k++) {
+		// (Near the screener, each tenth of the move: no nearer the rim
+		// than him by more than an NBA man going over was then, or no
+		// less than one going under.)
+		const kr = Math.hypot(RIM_X - sdKx, RIM_Y - sdKy);
+		let miss = 0;
+		for (let d = 1; d <= AHEAD; d++) {
+			const bx = C4[k * 8 + 2 * (d - 1)]!;
+			const by = C4[k * 8 + 2 * (d - 1) + 1]!;
+			const px = x0 + bx * c - by * s;
+			const py = y0 + bx * s + by * c;
+			if (
+				(px - sdKx) ** 2 + (py - sdKy) ** 2 >=
+				SCREEN_SIDE.near * SCREEN_SIDE.near
+			) {
+				continue;
+			}
+			const deep = kr - Math.hypot(RIM_X - px, RIM_Y - py);
+			const b = sideAt(sdTau + d, sdUnder);
+			miss = Math.max(miss, sdUnder ? b - deep : deep - b);
+		}
+		if (miss > 0) {
+			l[k] = l[k]! - (sdW * miss * miss) / gVar2;
+		}
+	}
+};
+const scoreOpenLane = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, olD, OL, laneOff } = m;
+	for (let k = 0; k < K; k++) {
+		const mx = C4[k * 8 + 2 * (olD - 1)]!;
+		const my = C4[k * 8 + 2 * (olD - 1) + 1]!;
+		const miss = Math.max(
+			0,
+			OL.ft - laneOff(x0 + mx * c - my * s, y0 + mx * s + my * c),
+		);
+		l[k] = l[k]! - (OL.w * miss * miss) / gVar2;
+	}
+};
+const scoreBeat = (m: Scoring): void => {
+	const {
+		K,
+		l,
+		C4,
+		gVar2,
+		x0,
+		y0,
+		c,
+		s,
+		AHEAD,
 		shooter,
 		i,
 		rel,
 		t,
 		wayAt,
 		inWay,
+		beatM,
 		beatRk,
 		beatTab,
 		beatW,
-		pullOn,
+	} = m;
+	const beatN = Math.min(AHEAD, rel - t);
+	const beatO = i === shooter ? beatM : shooter;
+	const rows = rowsFor(AHEAD + 1);
+	const beatOx = rows[0]!;
+	const beatOy = rows[1]!;
+	const beatBy = rows[2]!;
+	for (let d = 1; d <= beatN; d++) {
+		beatOx[d] = wayAt(beatO, t + d, 0);
+		beatOy[d] = wayAt(beatO, t + d, 1);
+		beatBy[d] = beatAt((rel - t - d) / 10, beatRk, beatTab);
+	}
+	for (let k = 0; k < K; k++) {
+		// (Him no more in his man's way than his place allows,
+		// each tenth of the move - nor the man, going, more in
+		// his: the man in front is gone by, and chases.)
+		let over = 0;
+		for (let d = 1; d <= beatN; d++) {
+			const bx = C4[k * 8 + 2 * (d - 1)]!;
+			const by = C4[k * 8 + 2 * (d - 1) + 1]!;
+			const qx = x0 + bx * c - by * s;
+			const qy = y0 + bx * s + by * c;
+			const ox = beatOx[d]!;
+			const oy = beatOy[d]!;
+			over = Math.max(
+				over,
+				(i === shooter ? inWay(qx, qy, ox, oy) : inWay(ox, oy, qx, qy)) -
+					beatBy[d]!,
+			);
+		}
+		if (over > 0) {
+			l[k] = l[k]! - (beatW * over * over) / gVar2;
+		}
+	}
+};
+const scorePull = (m: Scoring): void => {
+	const {
+		K,
+		l,
+		C4,
+		gVar2,
+		x0,
+		y0,
+		c,
+		s,
+		AHEAD,
+		rel,
+		t,
 		outOf,
 		pullR,
 		pullTab,
 		pullW,
+	} = m;
+	const pullN = Math.min(AHEAD, rel - t);
+	const pullBy = rowsFor(AHEAD + 1)[3]!;
+	for (let d = 1; d <= pullN; d++) {
+		pullBy[d] = beatAt((rel - t - d) / 10, pullR, pullTab);
+	}
+	for (let k = 0; k < K; k++) {
+		// (Each tenth of the move, no farther out than his place
+		// among them allows then.)
+		let over = 0;
+		for (let d = 1; d <= pullN; d++) {
+			const bx = C4[k * 8 + 2 * (d - 1)]!;
+			const by = C4[k * 8 + 2 * (d - 1) + 1]!;
+			over = Math.max(
+				over,
+				outOf(x0 + bx * c - by * s, y0 + bx * s + by * c) - pullBy[d]!,
+			);
+		}
+		if (over > 0) {
+			l[k] = l[k]! - (pullW * over * over) / gVar2;
+		}
+	}
+};
+const scoreUsing = (m: Scoring): void => {
+	const { K, l, C4, gVar2, AHEAD, usA, usB, usW } = m;
+	for (let k = 0; k < K; k++) {
+		// (Covering as much ground as his draw among NBA men using a
+		// screen there did, and no more.)
+		const e = Math.hypot(
+			C4[k * 8 + 2 * (AHEAD - 1)]!,
+			C4[k * 8 + 2 * (AHEAD - 1) + 1]!,
+		);
+		const miss = Math.max(0, e - usB, usA - e);
+		l[k] = l[k]! - (usW * miss * miss) / gVar2;
+	}
+};
+// (Off a screen, going in by as much of his ground as his draw.)
+const scoreGoingIn = (m: Scoring): void => {
+	const { K, l, C4, gVar2, AHEAD, uiW, uiX, uiY, uiA, uiB } = m;
+	for (let k = 0; k < K; k++) {
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const e = Math.hypot(mx, my);
+		const into = mx * uiX + my * uiY;
+		const off = Math.max(0, into - e * uiB, e * uiA - into);
+		l[k] = l[k]! - (uiW * off * off) / gVar2;
+	}
+};
+const scoreOffScreen = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, ofX, ofY, ofR, ofD, ofW } = m;
+	for (let k = 0; k < K; k++) {
+		// (Coming to his place beside the screener, as near it by then as
+		// his draw.)
+		const mx = C4[k * 8 + 2 * (ofD - 1)]!;
+		const my = C4[k * 8 + 2 * (ofD - 1) + 1]!;
+		const miss = Math.max(
+			0,
+			Math.hypot(x0 + mx * c - my * s - ofX, y0 + mx * s + my * c - ofY) - ofR,
+		);
+		l[k] = l[k]! - (ofW * miss * miss) / gVar2;
+	}
+};
+// (As far as he is held to where he is, and out of the men and the ball's
+// way.)
+const scoreNear = (m: Scoring): void => {
+	const {
+		K,
+		l,
+		gVar2,
 		keep,
 		keepW,
 		near2,
@@ -1480,265 +1732,8 @@ const scoreMoves = (m: Scoring): void => {
 		ballGap2,
 		ballGap,
 		ballVar2,
-		sdi,
-		sSet,
-		sStill,
-		sOff,
-		sgx,
-		sgy,
-		sHip,
-		sHx,
-		sHy,
-		screenVar2,
-		sLeft,
-		sPace,
-		wkOn,
-		wkA,
-		wkB,
-		wkW,
-		wpN,
-		wpLeft,
-		wpPace,
-		wpX,
-		wpY,
-		cfg,
-		goal,
-		edge,
-		brake,
-		dueD,
-		dueAt,
-		far,
-		farAt,
-		settle,
-		inside,
-		IN,
-		tenthOf,
-		left,
-		rSpot,
-		drive,
-		driveAt,
-		spotOff,
-		paceN,
-		paceBy,
-		paceW,
 	} = m;
-	// (What is the same whichever move he makes - where his man is each
-	// tenth, how far either may be in the other's way then, how near his
-	// spot the shooter may be - worked out once, not for each of them.)
-	const beatN =
-		beatM >= 0 && (i === shooter || i === beatM) ? Math.min(AHEAD, rel - t) : 0;
-	const pullN = pullOn && i === shooter ? Math.min(AHEAD, rel - t) : 0;
-	const beatO = i === shooter ? beatM : shooter;
-	// (Kept from one call to the next: four rows and the brakes' made
-	// fresh for every man every tenth were a few percent of all the
-	// staging took. Each is read only as far as written just below - see
-	// rowsFor.)
-	const rows = rowsFor(Math.max(AHEAD, dueD) + 1);
-	const beatOx = rows[0]!;
-	const beatOy = rows[1]!;
-	const beatBy = rows[2]!;
-	const pullBy = rows[3]!;
-	const brakeBy = rows[4]!;
-	for (let d = 1; d <= beatN; d++) {
-		beatOx[d] = wayAt(beatO, t + d, 0);
-		beatOy[d] = wayAt(beatO, t + d, 1);
-		beatBy[d] = beatAt((rel - t - d) / 10, beatRk, beatTab);
-	}
-	for (let d = 1; d <= pullN; d++) {
-		pullBy[d] = beatAt((rel - t - d) / 10, pullR, pullTab);
-	}
-	if (goal && brake) {
-		for (let d = 1; d <= dueD; d++) {
-			const tau = (dueAt - t - d) / 10;
-			brakeBy[d] = Math.min(cfg.vmax * tau, far ? farAt(tau) : Infinity);
-		}
-	}
-	const inBelow =
-		goal && !settle && inside ? tenthOf(IN!, Math.max(left, 0)) : 0;
-	const driveNear = goal && !settle && drive ? driveAt(Math.max(left, 0)) : 0;
 	for (let k = 0; k < K; k++) {
-		l[k] = lg[k]! / temp + pairs[k]!;
-		if (accelSig > 0) {
-			// (Pace changed in the tenth, ft/s, each second: off by e
-			// ft in 0.1 s is a change of 10e ft/s, over 0.1 s.)
-			const ex = (C4[k * 8]! - ux) * 100;
-			const ey = (C4[k * 8 + 1]! - uy) * 100;
-			const e2 = ex * ex + ey * ey;
-			if (e2 > accelFree2) {
-				const over = Math.sqrt(e2) - accelFree;
-				l[k] = l[k]! - (over * over) / accelVar2;
-			}
-		}
-		if (cH > 0) {
-			const mx = C4[k * 8 + 2 * (cH - 1)]!;
-			const my = C4[k * 8 + 2 * (cH - 1) + 1]!;
-			const e = Math.hypot(
-				x0 + mx * c - my * s - cX,
-				y0 + mx * s + my * c - cY,
-			);
-			const miss = Math.max(0, e - cB, cA - e);
-			l[k] = l[k]! - (cW * miss * miss) / gVar2;
-		}
-		if (lineOn) {
-			const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
-			const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
-			const px = x0 + mx * c - my * s;
-			const py = y0 + mx * s + my * c;
-			let e = offLine(px, py, lX, lY, RIM_X, RIM_Y);
-			if (!Number.isFinite(e)) {
-				// (Level with him or behind: off it by as far as he is
-				// from him.)
-				e = Math.hypot(px - lX, py - lY);
-			}
-			const miss = Math.max(0, e - lB, lA - e);
-			l[k] = l[k]! - (lnW * miss * miss) / gVar2;
-		}
-		if (rnOn) {
-			// (Off his share of the way in by as far as he is from the
-			// nearest spot within it.)
-			const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
-			const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
-			const bx = x0 + mx * c - my * s - rnX;
-			const by = y0 + mx * s + my * c - rnY;
-			const ax = RIM_X - rnX;
-			const ay = RIM_Y - rnY;
-			const ab = Math.sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
-			if (ab > 1e-9) {
-				const cosT = (ax * bx + ay * by) / ab;
-				if (cosT < rnCos) {
-					const sinT = Math.abs(ax * by - ay * bx) / ab;
-					const b = Math.sqrt(bx * bx + by * by);
-					// (sin and cos of how much further round he is.)
-					const sinO = sinT * rnCos - cosT * rnSin;
-					const cosO = cosT * rnCos + sinT * rnSin;
-					const miss = cosO > 0 ? b * sinO : b;
-					l[k] = l[k]! - (rnW * miss * miss) / gVar2;
-				}
-			}
-		}
-		if (flOn) {
-			// (And no nearer the way in than his share of NBA men a screen
-			// was set on: off it by as far as he is from the nearest spot
-			// round enough.)
-			const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
-			const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
-			const bx = x0 + mx * c - my * s - rnX;
-			const by = y0 + mx * s + my * c - rnY;
-			const ax = RIM_X - rnX;
-			const ay = RIM_Y - rnY;
-			const ab = Math.sqrt((ax * ax + ay * ay) * (bx * bx + by * by));
-			if (ab > 1e-9) {
-				const cosT = (ax * bx + ay * by) / ab;
-				if (cosT > flCos) {
-					const sinT = Math.abs(ax * by - ay * bx) / ab;
-					const b = Math.sqrt(bx * bx + by * by);
-					// (sin and cos of how far short of round enough he is.)
-					const sinO = flSin * cosT - flCos * sinT;
-					const cosO = flCos * cosT + flSin * sinT;
-					const miss = cosO > 0 ? b * sinO : b;
-					l[k] = l[k]! - (rnW * miss * miss) / gVar2;
-				}
-			}
-		}
-		if (sdOn) {
-			// (Near the screener, each tenth of the move: no nearer the rim
-			// than him by more than an NBA man going over was then, or no
-			// less than one going under.)
-			const kr = Math.hypot(RIM_X - sdKx, RIM_Y - sdKy);
-			let miss = 0;
-			for (let d = 1; d <= AHEAD; d++) {
-				const bx = C4[k * 8 + 2 * (d - 1)]!;
-				const by = C4[k * 8 + 2 * (d - 1) + 1]!;
-				const px = x0 + bx * c - by * s;
-				const py = y0 + bx * s + by * c;
-				if (
-					(px - sdKx) ** 2 + (py - sdKy) ** 2 >=
-					SCREEN_SIDE.near * SCREEN_SIDE.near
-				) {
-					continue;
-				}
-				const deep = kr - Math.hypot(RIM_X - px, RIM_Y - py);
-				const b = sideAt(sdTau + d, sdUnder);
-				miss = Math.max(miss, sdUnder ? b - deep : deep - b);
-			}
-			if (miss > 0) {
-				l[k] = l[k]! - (sdW * miss * miss) / gVar2;
-			}
-		}
-		if (olO >= 0) {
-			const mx = C4[k * 8 + 2 * (olD - 1)]!;
-			const my = C4[k * 8 + 2 * (olD - 1) + 1]!;
-			const miss = Math.max(
-				0,
-				OL.ft - laneOff(x0 + mx * c - my * s, y0 + mx * s + my * c),
-			);
-			l[k] = l[k]! - (OL.w * miss * miss) / gVar2;
-		}
-		if (beatM >= 0 && (i === shooter || i === beatM)) {
-			// (Him no more in his man's way than his place allows,
-			// each tenth of the move - nor the man, going, more in
-			// his: the man in front is gone by, and chases.)
-			let over = 0;
-			for (let d = 1; d <= beatN; d++) {
-				const bx = C4[k * 8 + 2 * (d - 1)]!;
-				const by = C4[k * 8 + 2 * (d - 1) + 1]!;
-				const qx = x0 + bx * c - by * s;
-				const qy = y0 + bx * s + by * c;
-				const ox = beatOx[d]!;
-				const oy = beatOy[d]!;
-				over = Math.max(
-					over,
-					(i === shooter ? inWay(qx, qy, ox, oy) : inWay(ox, oy, qx, qy)) -
-						beatBy[d]!,
-				);
-			}
-			if (over > 0) {
-				l[k] = l[k]! - (beatW * over * over) / gVar2;
-			}
-		}
-		if (pullOn && i === shooter) {
-			// (Each tenth of the move, no farther out than his place
-			// among them allows then.)
-			let over = 0;
-			for (let d = 1; d <= pullN; d++) {
-				const bx = C4[k * 8 + 2 * (d - 1)]!;
-				const by = C4[k * 8 + 2 * (d - 1) + 1]!;
-				over = Math.max(
-					over,
-					outOf(x0 + bx * c - by * s, y0 + bx * s + by * c) - pullBy[d]!,
-				);
-			}
-			if (over > 0) {
-				l[k] = l[k]! - (pullW * over * over) / gVar2;
-			}
-		}
-		if (usOn) {
-			// (Covering as much ground as his draw among NBA men using a
-			// screen there did, and no more.)
-			const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
-			const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
-			const e = Math.hypot(mx, my);
-			const miss = Math.max(0, e - usB, usA - e);
-			l[k] = l[k]! - (usW * miss * miss) / gVar2;
-			if (uiW > 0) {
-				// (Going in by as much of it as his draw.)
-				const into = mx * uiX + my * uiY;
-				const off = Math.max(0, into - e * uiB, e * uiA - into);
-				l[k] = l[k]! - (uiW * off * off) / gVar2;
-			}
-		}
-		if (ofOn) {
-			// (Coming to his place beside the screener, as near it by then as
-			// his draw.)
-			const mx = C4[k * 8 + 2 * (ofD - 1)]!;
-			const my = C4[k * 8 + 2 * (ofD - 1) + 1]!;
-			const miss = Math.max(
-				0,
-				Math.hypot(x0 + mx * c - my * s - ofX, y0 + mx * s + my * c - ofY) -
-					ofR,
-			);
-			l[k] = l[k]! - (ofW * miss * miss) / gVar2;
-		}
 		if (keep[k]! > 0) {
 			l[k] = l[k]! - (keepW * keep[k]! * keep[k]!) / gVar2;
 		}
@@ -1750,175 +1745,367 @@ const scoreMoves = (m: Scoring): void => {
 			const into = ballGap - Math.sqrt(ballNear2[k]!);
 			l[k] = l[k]! - (into * into) / ballVar2;
 		}
-		if (sdi > 0 && sSet) {
-			// (On it, each tenth he holds it: within its hold - and at the
-			// end of it, on the hip of the man it is on.)
-			let miss = 0;
-			for (let d = 1; d <= sStill; d++) {
-				const mx = C4[k * 8 + 2 * (d - 1)]!;
-				const my = C4[k * 8 + 2 * (d - 1) + 1]!;
-				miss = Math.max(
-					miss,
-					Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
-						SCREEN_HOLD,
-				);
-			}
-			l[k] = l[k]! - (miss * miss) / screenVar2;
-			if (sHip) {
-				const mx = C4[k * 8 + 2 * (sStill - 1)]!;
-				const my = C4[k * 8 + 2 * (sStill - 1) + 1]!;
-				const e = Math.max(
-					0,
-					Math.hypot(x0 + mx * c - my * s - sHx, y0 + mx * s + my * c - sHy) -
-						SCREEN_SPOT.r,
-				);
-				l[k] = l[k]! - (e * e) / screenVar2;
-			}
-		} else if (sdi > 0) {
-			// (There as it starts - and stood there the rest of the
-			// move.)
-			const ax = C4[k * 8 + 2 * (sdi - 1)]!;
-			const ay = C4[k * 8 + 2 * (sdi - 1) + 1]!;
-			let still = 0;
-			for (let d = sdi + 1; d <= (wkOn ? sdi : sStill); d++) {
-				still = Math.max(
-					still,
-					Math.hypot(
-						C4[k * 8 + 2 * (d - 1)]! - ax,
-						C4[k * 8 + 2 * (d - 1) + 1]! - ay,
-					),
-				);
-			}
-			l[k] = l[k]! - (still * still) / screenVar2;
-			const mx = C4[k * 8 + 2 * (sdi - 1)]!;
-			const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
-			const e = Math.hypot(
-				x0 + mx * c - my * s - sgx,
-				y0 + mx * s + my * c - sgy,
+	}
+};
+const scoreScreenHeld = (m: Scoring): void => {
+	const {
+		K,
+		l,
+		C4,
+		x0,
+		y0,
+		c,
+		s,
+		sStill,
+		sgx,
+		sgy,
+		sHip,
+		sHx,
+		sHy,
+		screenVar2,
+	} = m;
+	for (let k = 0; k < K; k++) {
+		// (On it, each tenth he holds it: within its hold - and at the
+		// end of it, on the hip of the man it is on.)
+		let miss = 0;
+		for (let d = 1; d <= sStill; d++) {
+			const mx = C4[k * 8 + 2 * (d - 1)]!;
+			const my = C4[k * 8 + 2 * (d - 1) + 1]!;
+			miss = Math.max(
+				miss,
+				Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
+					SCREEN_HOLD,
 			);
-			if (wkOn) {
-				const miss = Math.max(0, e - wkB, wkA - e);
-				l[k] = l[k]! - (wkW * miss * miss) / gVar2;
-			} else {
-				const miss = Math.max(0, e - sOff - sPace * sLeft);
-				l[k] = l[k]! - (miss * miss) / screenVar2;
-			}
 		}
-		if (paceN > 0) {
-			// (Each tenth of it no faster than his NBA pace then allows.)
-			let over = 0;
-			let qx = 0;
-			let qy = 0;
-			for (let d = 1; d <= paceN; d++) {
-				const ax = C4[k * 8 + 2 * (d - 1)]!;
-				const ay = C4[k * 8 + 2 * (d - 1) + 1]!;
-				over = Math.max(over, Math.hypot(ax - qx, ay - qy) * 10 - paceBy[d]!);
-				qx = ax;
-				qy = ay;
-			}
-			if (over > 0) {
-				l[k] = l[k]! - (paceW * over * over) / gVar2;
-			}
-		}
-		if (wpN > 0) {
-			// (On his way there by then, at the pace it asks: a place he is
-			// due at, as a catch is - not left to a sprint at the end.)
-			const mx = C4[k * 8 + 2 * (wpN - 1)]!;
-			const my = C4[k * 8 + 2 * (wpN - 1) + 1]!;
-			const miss = Math.max(
+		l[k] = l[k]! - (miss * miss) / screenVar2;
+		if (sHip) {
+			const mx = C4[k * 8 + 2 * (sStill - 1)]!;
+			const my = C4[k * 8 + 2 * (sStill - 1) + 1]!;
+			const e = Math.max(
 				0,
-				Math.hypot(x0 + mx * c - my * s - wpX, y0 + mx * s + my * c - wpY) -
-					wpPace * wpLeft,
+				Math.hypot(x0 + mx * c - my * s - sHx, y0 + mx * s + my * c - sHy) -
+					SCREEN_SPOT.r,
 			);
-			l[k] = l[k]! - (wpW * miss * miss) / gVar2;
+			l[k] = l[k]! - (e * e) / screenVar2;
 		}
-		if (!goal && !edge) {
-			continue;
+	}
+};
+const scoreScreenDue = (m: Scoring): void => {
+	const {
+		K,
+		l,
+		C4,
+		x0,
+		y0,
+		c,
+		s,
+		sdi,
+		sStill,
+		sOff,
+		sgx,
+		sgy,
+		screenVar2,
+		sLeft,
+		sPace,
+	} = m;
+	for (let k = 0; k < K; k++) {
+		// (There as it starts - and stood there the rest of the
+		// move.)
+		const ax = C4[k * 8 + 2 * (sdi - 1)]!;
+		const ay = C4[k * 8 + 2 * (sdi - 1) + 1]!;
+		let still = 0;
+		for (let d = sdi + 1; d <= sStill; d++) {
+			still = Math.max(
+				still,
+				Math.hypot(
+					C4[k * 8 + 2 * (d - 1)]! - ax,
+					C4[k * 8 + 2 * (d - 1) + 1]! - ay,
+				),
+			);
 		}
+		l[k] = l[k]! - (still * still) / screenVar2;
+		const mx = C4[k * 8 + 2 * (sdi - 1)]!;
+		const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
+		const miss = Math.max(
+			0,
+			Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
+				sOff -
+				sPace * sLeft,
+		);
+		l[k] = l[k]! - (miss * miss) / screenVar2;
+	}
+};
+// (Or as near its spot by then as his draw among NBA men coming to one.)
+const scoreScreenWalk = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, sdi, sgx, sgy, wkA, wkB, wkW } = m;
+	for (let k = 0; k < K; k++) {
+		const mx = C4[k * 8 + 2 * (sdi - 1)]!;
+		const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
+		const e = Math.hypot(
+			x0 + mx * c - my * s - sgx,
+			y0 + mx * s + my * c - sgy,
+		);
+		const miss = Math.max(0, e - wkB, wkA - e);
+		l[k] = l[k]! - (wkW * miss * miss) / gVar2;
+	}
+};
+const scorePace = (m: Scoring): void => {
+	const { K, l, C4, gVar2, paceN, paceBy, paceW } = m;
+	for (let k = 0; k < K; k++) {
+		// (Each tenth of it no faster than his NBA pace then allows.)
+		let over = 0;
+		let qx = 0;
+		let qy = 0;
+		for (let d = 1; d <= paceN; d++) {
+			const ax = C4[k * 8 + 2 * (d - 1)]!;
+			const ay = C4[k * 8 + 2 * (d - 1) + 1]!;
+			over = Math.max(over, Math.hypot(ax - qx, ay - qy) * 10 - paceBy[d]!);
+			qx = ax;
+			qy = ay;
+		}
+		if (over > 0) {
+			l[k] = l[k]! - (paceW * over * over) / gVar2;
+		}
+	}
+};
+const scoreDueSpot = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, wpN, wpLeft, wpPace, wpX, wpY, wpW } =
+		m;
+	for (let k = 0; k < K; k++) {
+		// (On his way there by then, at the pace it asks: a place he is
+		// due at, as a catch is - not left to a sprint at the end.)
+		const mx = C4[k * 8 + 2 * (wpN - 1)]!;
+		const my = C4[k * 8 + 2 * (wpN - 1) + 1]!;
+		const miss = Math.max(
+			0,
+			Math.hypot(x0 + mx * c - my * s - wpX, y0 + mx * s + my * c - wpY) -
+				wpPace * wpLeft,
+		);
+		l[k] = l[k]! - (wpW * miss * miss) / gVar2;
+	}
+};
+const scoreBrake = (m: Scoring): void => {
+	const {
+		K,
+		l,
+		C4,
+		gVar2,
+		x0,
+		y0,
+		c,
+		s,
+		AHEAD,
+		t,
+		cfg,
+		goal,
+		brake,
+		dueD,
+		dueAt,
+		far,
+		farAt,
+	} = m;
+	if (!goal) {
+		return;
+	}
+	const brakeBy = rowsFor(Math.max(AHEAD, dueD) + 1)[4]!;
+	for (let d = 1; d <= dueD; d++) {
+		const tau = (dueAt - t - d) / 10;
+		brakeBy[d] = Math.min(cfg.vmax * tau, far ? farAt(tau) : Infinity);
+	}
+	for (let k = 0; k < K; k++) {
+		// (Going as the move leaves him each tenth, can he still
+		// brake, turn if he must, and be stood at it on time? A man
+		// going in at the rim at a run with a second left cannot.
+		// On top of getting there at all, below.)
+		let miss = 0;
+		let qx = x0;
+		let qy = y0;
+		for (let d = 1; d <= dueD; d++) {
+			const gx = C4[k * 8 + 2 * (d - 1)]!;
+			const gy = C4[k * 8 + 2 * (d - 1) + 1]!;
+			const px2 = x0 + gx * c - gy * s;
+			const py2 = y0 + gx * s + gy * c;
+			const vx2 = (px2 - qx) * 10;
+			const vy2 = (py2 - qy) * 10;
+			qx = px2;
+			qy = py2;
+			const tau = (dueAt - t - d) / 10;
+			const reach =
+				(brake * brake * tau * tau - vx2 * vx2 - vy2 * vy2) / (4 * brake);
+			miss = Math.max(
+				miss,
+				Math.hypot(
+					px2 + (vx2 * tau) / 2 - goal[0],
+					py2 + (vy2 * tau) / 2 - goal[1],
+				) - Math.min(reach, brakeBy[d]!),
+			);
+		}
+		l[k] = l[k]! - (miss * miss) / gVar2;
+	}
+};
+const scoreSettle = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, t, cfg, goal, dueD, dueAt, settle } =
+		m;
+	if (!goal) {
+		return;
+	}
+	for (let k = 0; k < K; k++) {
+		let miss = 0;
+		for (let d = 1; d <= dueD; d++) {
+			const gx = C4[k * 8 + 2 * (d - 1)]!;
+			const gy = C4[k * 8 + 2 * (d - 1) + 1]!;
+			const tau = (dueAt - t - d) / 10;
+			const reach =
+				tau <= cfg.vmax / settle
+					? (settle * tau * tau) / 2
+					: cfg.vmax * tau - (cfg.vmax * cfg.vmax) / (2 * settle);
+			miss = Math.max(
+				miss,
+				Math.hypot(
+					x0 + gx * c - gy * s - goal[0],
+					y0 + gx * s + gy * c - goal[1],
+				) - reach,
+			);
+		}
+		l[k] = l[k]! - (miss * miss) / gVar2;
+	}
+};
+const scoreThere = (m: Scoring): void => {
+	const {
+		K,
+		l,
+		C4,
+		gVar2,
+		x0,
+		y0,
+		c,
+		s,
+		cfg,
+		goal,
+		dueD,
+		inside,
+		IN,
+		tenthOf,
+		left,
+		rSpot,
+		drive,
+		driveAt,
+		spotOff,
+	} = m;
+	if (!goal) {
+		return;
+	}
+	const inBelow = inside ? tenthOf(IN!, Math.max(left, 0)) : 0;
+	const driveNear = drive ? driveAt(Math.max(left, 0)) : 0;
+	for (let k = 0; k < K; k++) {
+		// (Getting there at all, at a top pace.)
+		const gx = C4[k * 8 + 2 * (dueD - 1)]!;
+		const gy = C4[k * 8 + 2 * (dueD - 1) + 1]!;
+		const atX = x0 + gx * c - gy * s;
+		const atY = y0 + gx * s + gy * c;
+		if (inside) {
+			const below = inBelow - (Math.hypot(atX - RIM_X, atY - RIM_Y) - rSpot);
+			if (below > 0) {
+				l[k] = l[k]! - ((cfg.spotInW ?? 1) * below * below) / gVar2;
+			}
+		}
+		if (drive) {
+			const near = driveNear - spotOff(atX, atY);
+			if (near > 0) {
+				l[k] = l[k]! - ((cfg.driveW ?? 1) * near * near) / gVar2;
+			}
+		}
+		const miss = Math.max(
+			0,
+			Math.hypot(
+				x0 + gx * c - gy * s - goal[0],
+				y0 + gx * s + gy * c - goal[1],
+			) -
+				cfg.vmax * Math.max(left, 0),
+		);
+		l[k] = l[k]! - (miss * miss) / gVar2;
+	}
+};
+const scoreInBounds = (m: Scoring): void => {
+	const { K, l, C4, x0, y0, c, s } = m;
+	for (let k = 0; k < K; k++) {
 		const ex = C4[k * 8 + 6]!;
 		const ey = C4[k * 8 + 7]!;
 		const px = x0 + ex * c - ey * s;
 		const py = y0 + ex * s + ey * c;
-		if (goal && brake) {
-			// (Going as the move leaves him each tenth, can he still
-			// brake, turn if he must, and be stood at it on time? A man
-			// going in at the rim at a run with a second left cannot.
-			// On top of getting there at all, below.)
-			let miss = 0;
-			let qx = x0;
-			let qy = y0;
-			for (let d = 1; d <= dueD; d++) {
-				const gx = C4[k * 8 + 2 * (d - 1)]!;
-				const gy = C4[k * 8 + 2 * (d - 1) + 1]!;
-				const px2 = x0 + gx * c - gy * s;
-				const py2 = y0 + gx * s + gy * c;
-				const vx2 = (px2 - qx) * 10;
-				const vy2 = (py2 - qy) * 10;
-				qx = px2;
-				qy = py2;
-				const tau = (dueAt - t - d) / 10;
-				const reach =
-					(brake * brake * tau * tau - vx2 * vx2 - vy2 * vy2) / (4 * brake);
-				miss = Math.max(
-					miss,
-					Math.hypot(
-						px2 + (vx2 * tau) / 2 - goal[0],
-						py2 + (vy2 * tau) / 2 - goal[1],
-					) - Math.min(reach, brakeBy[d]!),
-				);
-			}
-			l[k] = l[k]! - (miss * miss) / gVar2;
-		}
-		if (goal && settle) {
-			let miss = 0;
-			for (let d = 1; d <= dueD; d++) {
-				const gx = C4[k * 8 + 2 * (d - 1)]!;
-				const gy = C4[k * 8 + 2 * (d - 1) + 1]!;
-				const tau = (dueAt - t - d) / 10;
-				const reach =
-					tau <= cfg.vmax / settle
-						? (settle * tau * tau) / 2
-						: cfg.vmax * tau - (cfg.vmax * cfg.vmax) / (2 * settle);
-				miss = Math.max(
-					miss,
-					Math.hypot(
-						x0 + gx * c - gy * s - goal[0],
-						y0 + gx * s + gy * c - goal[1],
-					) - reach,
-				);
-			}
-			l[k] = l[k]! - (miss * miss) / gVar2;
-		} else if (goal) {
-			// (Getting there at all, at a top pace.)
-			const gx = C4[k * 8 + 2 * (dueD - 1)]!;
-			const gy = C4[k * 8 + 2 * (dueD - 1) + 1]!;
-			const atX = x0 + gx * c - gy * s;
-			const atY = y0 + gx * s + gy * c;
-			if (inside) {
-				const below = inBelow - (Math.hypot(atX - RIM_X, atY - RIM_Y) - rSpot);
-				if (below > 0) {
-					l[k] = l[k]! - ((cfg.spotInW ?? 1) * below * below) / gVar2;
-				}
-			}
-			if (drive) {
-				const near = driveNear - spotOff(atX, atY);
-				if (near > 0) {
-					l[k] = l[k]! - ((cfg.driveW ?? 1) * near * near) / gVar2;
-				}
-			}
-			const miss = Math.max(
-				0,
-				Math.hypot(
-					x0 + gx * c - gy * s - goal[0],
-					y0 + gx * s + gy * c - goal[1],
-				) -
-					cfg.vmax * Math.max(left, 0),
-			);
-			l[k] = l[k]! - (miss * miss) / gVar2;
-		}
 		const out =
 			Math.max(0, 0.3 - Math.min(py, 50 - py)) + Math.max(0, 0.3 - px);
 		l[k] = l[k]! - (out * out) / (2 * 0.25 * 0.25);
+	}
+};
+const scoreMoves = (m: Scoring): void => {
+	const { i, shooter, sdi, goal } = m;
+	scoreNet(m);
+	if (m.accelSig > 0) {
+		scoreAccel(m);
+	}
+	if (m.cH > 0) {
+		scoreCushion(m);
+	}
+	if (m.hfOn) {
+		scoreHelpOff(m);
+	}
+	if (m.lineOn) {
+		scoreLine(m);
+	}
+	if (m.rnOn) {
+		scoreRunIn(m);
+	}
+	if (m.flOn) {
+		scoreRunRound(m);
+	}
+	if (m.sdOn) {
+		scoreScreenSide(m);
+	}
+	if (m.olO >= 0) {
+		scoreOpenLane(m);
+	}
+	if (m.beatM >= 0 && (i === shooter || i === m.beatM)) {
+		scoreBeat(m);
+	}
+	if (m.pullOn && i === shooter) {
+		scorePull(m);
+	}
+	if (m.usOn) {
+		scoreUsing(m);
+	}
+	if (m.uiW > 0) {
+		scoreGoingIn(m);
+	}
+	if (m.ofOn) {
+		scoreOffScreen(m);
+	}
+	scoreNear(m);
+	if (sdi > 0) {
+		if (m.sSet) {
+			scoreScreenHeld(m);
+		} else if (m.wkOn) {
+			scoreScreenWalk(m);
+		} else {
+			scoreScreenDue(m);
+		}
+	}
+	if (m.paceN > 0) {
+		scorePace(m);
+	}
+	if (m.wpN > 0) {
+		scoreDueSpot(m);
+	}
+	if (goal && m.brake) {
+		scoreBrake(m);
+	}
+	if (goal && m.settle) {
+		scoreSettle(m);
+	} else if (goal) {
+		scoreThere(m);
+	}
+	if (goal || m.edge) {
+		scoreInBounds(m);
 	}
 };
 
@@ -1967,6 +2154,20 @@ export const playLearned = (
 	// (And each helper's for his from it: helpRoom.ts.)
 	const helpRng = rngOf((seed ^ 0x165667b1) >>> 0);
 	const helpU = Array.from({ length: 10 }, () => helpRng.normal());
+	// (And each one's for taking the man the help left: rotate.ts.)
+	const rotRng = rngOf((seed ^ 0x2f6b1d93) >>> 0);
+	const rotU = Array.from({ length: 10 }, () => rotRng.normal());
+	// (How far one man is from another, and from the rim, then, ft.)
+	const manApart = (t: number, a: number, b: number) =>
+		Math.hypot(
+			gen[(t * 10 + a) * 2]! - gen[(t * 10 + b) * 2]!,
+			gen[(t * 10 + a) * 2 + 1]! - gen[(t * 10 + b) * 2 + 1]!,
+		);
+	const rimFrom = (t: number, a: number) =>
+		Math.hypot(
+			gen[(t * 10 + a) * 2]! - RIM_X,
+			gen[(t * 10 + a) * 2 + 1]! - RIM_Y,
+		);
 	// (And each man's place among NBA men on the man with it: onBall.ts
 	// ON_BALL_AT.)
 	const placeRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
@@ -5248,6 +5449,58 @@ export const playLearned = (
 					cY = wayAt(shooter, t + cH, 1);
 				}
 			}
+			// BACK TO HIS MAN BEFORE THE THROW (recover.ts): the man on the
+			// one it goes to next, in the last 0.4 s before it is thrown, as
+			// NBA men went back at theirs (or, one about to shoot a three off
+			// it, came off him).
+			const rcW = cfg.recoverW ?? closeW;
+			if (
+				rcW > 0 &&
+				!off[i] &&
+				i !== onShooter &&
+				!flight &&
+				holder >= 0 &&
+				plan &&
+				plan.j !== holder &&
+				i === S.MU[t * 10 + plan.j]
+			) {
+				const hx = gen[(t * 10 + holder) * 2]!;
+				const hy = gen[(t * 10 + holder) * 2 + 1]!;
+				const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
+				const toThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t;
+				const shoots = plan.j === shooter && rel - plan.c <= 10;
+				// (One who goes up with it nearer in: closeouts.ts has him.)
+				if (
+					toThrow <= REC_FROM &&
+					(!shoots ||
+						closeClass(Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y)) === 0)
+				) {
+					const tx = gen[(t * 10 + plan.j) * 2]!;
+					const ty = gen[(t * 10 + plan.j) * 2 + 1]!;
+					const d0 = Math.hypot(x0 - tx, y0 - ty);
+					if (!shotOn) {
+						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+						hustle[i] =
+							keepU * hustle[i]! +
+							Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+					}
+					const u = normalCdf(hustle[i]!);
+					const band = cfg.closeBand ?? CLOSE_BAND;
+					const cls = recKind(
+						shoots,
+						Math.hypot(tx - RIM_X, ty - RIM_Y),
+						Math.hypot(hx - RIM_X, hy - RIM_Y),
+					);
+					// (Something new to him: not on with the move he was in.)
+					shotOn = true;
+					cH = AHEAD;
+					cW = rcW;
+					cA = Math.max(0, d0 + recBy(cls, toThrow, d0, u - band, cH));
+					cB = Math.max(cA, d0 + recBy(cls, toThrow, d0, u + band, cH));
+					cX = wayAt(plan.j, t + cH, 0);
+					cY = wayAt(plan.j, t + cH, 1);
+				}
+			}
 			// THE MAN ON THE BALL (onBall.ts): not closing out on a shot, the
 			// man on the one with it - or on the one it is flying to - as far
 			// from him 0.4 s on as NBA men in his place were.
@@ -5527,13 +5780,93 @@ export const playLearned = (
 					}
 				}
 			}
+			// THE ROTATION BEHIND THE HELP (rotate.ts): a man whose own
+			// defender has gone to help is taken by the nearest other one
+			// (not his, not the man on the ball) as NBA defenders in his
+			// place took him.
+			const rtW = cfg.rotateW ?? HELP_W;
+			let rotating = false;
+			if (cH === 0 && rtW > 0 && !off[i] && holder >= 0 && !flight) {
+				const onB = S.MU[t * 10 + holder]!;
+				let open = -1;
+				let openD = Infinity;
+				if (i !== onB && rimFrom(t, holder) < HELP_RIM.at(-1)!) {
+					for (let o = 0; o < 10; o++) {
+						if (!off[o] || o === holder) {
+							continue;
+						}
+						const m = S.MU[t * 10 + o]!;
+						if (
+							m === i ||
+							m === onB ||
+							manApart(t, m, holder) >= ROT_HELP ||
+							manApart(t, m, o) < ROT_OPEN
+						) {
+							continue;
+						}
+						// (He is the nearest of the rest to him.)
+						const d = manApart(t, i, o);
+						let nearest = true;
+						for (let j = 0; j < 10; j++) {
+							if (
+								!off[j] &&
+								j !== i &&
+								j !== m &&
+								j !== onB &&
+								manApart(t, j, o) < d
+							) {
+								nearest = false;
+								break;
+							}
+						}
+						if (nearest && d < openD) {
+							open = o;
+							openD = d;
+						}
+					}
+				}
+				if (open >= 0) {
+					rotU[i] =
+						ROT_KEEP * rotU[i]! +
+						Math.sqrt(1 - ROT_KEEP * ROT_KEEP) * rotRng.normal();
+					const u = normalCdf(rotU[i]!);
+					const band = cfg.helpBand ?? HELP_BAND;
+					// (His own man: whom the matchup has him on.)
+					let own = -1;
+					for (let o = 0; o < 10; o++) {
+						if (off[o] && S.MU[t * 10 + o] === i) {
+							own = o;
+						}
+					}
+					const oFt = own >= 0 ? manApart(t, i, own) : Infinity;
+					const rFt = rimFrom(t, open);
+					cH = AHEAD;
+					cW = rtW;
+					cA = Math.max(
+						0,
+						openD + rotBy(oFt, rFt, openD, Math.max(0, u - band), cH),
+					);
+					cB = Math.max(
+						cA,
+						openD + rotBy(oFt, rFt, openD, Math.min(1, u + band), cH),
+					);
+					cX = wayAt(open, t + cH, 0);
+					cY = wayAt(open, t + cH, 1);
+					rotating = true;
+				}
+			}
 			// HELP STAYS HOME (helpRoom.ts): a defender off the ball no nearer
 			// the man with it 0.4 s on than his own share of NBA help were,
 			// for how far his own man is from him and whether the man with it
 			// is still, on the move or coming in - till he goes up in close.
+			// (One rotating too: at the man left open, that far off the ball.)
 			const hpW = cfg.helpW ?? HELP_W;
+			let hfOn = false;
+			let hfX = 0;
+			let hfY = 0;
+			let hfR = 0;
 			if (
-				cH === 0 &&
+				(cH === 0 || rotating) &&
 				hpW > 0 &&
 				!off[i] &&
 				holder >= 0 &&
@@ -5575,14 +5908,12 @@ export const playLearned = (
 					const u = normalCdf(helpU[i]!);
 					const band = cfg.helpBand ?? HELP_BAND;
 					const cls = helpClass(hr);
-					cH = AHEAD;
-					cW = hpW;
-					cX = wayAt(holder, t + cH, 0);
-					cY = wayAt(holder, t + cH, 1);
+					const bx = wayAt(holder, t + AHEAD, 0);
+					const by = wayAt(holder, t + AHEAD, 1);
 					// (From where he is (helpMove): as far from where the man
 					// with it will be as he would be if he stood, and how fast
 					// he has been going off him - coming in, less than 0.)
-					const stand = Math.hypot(x0 - cX, y0 - cY);
+					const stand = Math.hypot(x0 - bx, y0 - by);
 					const t2 = Math.max(0, t - 2);
 					const goOut =
 						t - t2 < 1
@@ -5594,25 +5925,37 @@ export const playLearned = (
 									)) /
 								((t - t2) / 10);
 					const z = helpRank(w, cls, pace, mFrom, stand);
-					cA = Math.max(
-						0,
-						stand + helpMove(w, cls, pace, z, goOut, Math.max(0, u - band)),
-					);
-					cB = Math.max(
-						cA,
-						stand + helpMove(w, cls, pace, z, goOut, Math.min(1, u + band)),
-					);
 					// (No nearer him than his own place among NBA help in his
 					// place - and from nearer, back out to it no faster than
 					// NBA help so placed backed off.)
 					const fl = helpAt(w, cls, pace, mFrom, Math.max(0, u - band));
-					if (cB < fl) {
-						cA = cB = Math.max(
-							cB,
-							Math.min(fl, stand + helpMove(w, cls, pace, z, goOut, HELP_PACE)),
-						);
+					const back = Math.min(
+						fl,
+						stand + helpMove(w, cls, pace, z, goOut, HELP_PACE),
+					);
+					if (rotating) {
+						hfOn = true;
+						hfX = bx;
+						hfY = by;
+						hfR = back;
 					} else {
-						cA = Math.max(cA, fl);
+						cH = AHEAD;
+						cW = hpW;
+						cX = bx;
+						cY = by;
+						cA = Math.max(
+							0,
+							stand + helpMove(w, cls, pace, z, goOut, Math.max(0, u - band)),
+						);
+						cB = Math.max(
+							cA,
+							stand + helpMove(w, cls, pace, z, goOut, Math.min(1, u + band)),
+						);
+						if (cB < fl) {
+							cA = cB = Math.max(cB, back);
+						} else {
+							cA = Math.max(cA, fl);
+						}
 					}
 				}
 			}
@@ -5788,8 +6131,7 @@ export const playLearned = (
 				!flight
 			) {
 				let tau = -1;
-				// (And who the screen is his: the way to him is the way
-				// he goes by.)
+				// (And whose it is.)
 				let usK = -1;
 				for (let k = 0; k < 10; k++) {
 					const f = t - scrLast[k]!;
@@ -5896,7 +6238,7 @@ export const playLearned = (
 						uiA = wayAfter(tau, u, Math.max(0, v - bi));
 						uiB = wayAfter(tau, u, Math.min(1, v + bi));
 						const rx = RIM_X - x0;
-						const ry = 25 - y0;
+						const ry = RIM_Y - y0;
 						const rl = Math.max(1e-6, Math.hypot(rx, ry));
 						uiX = (rx * c + ry * s) / rl;
 						uiY = (-rx * s + ry * c) / rl;
@@ -6002,6 +6344,11 @@ export const playLearned = (
 				cA,
 				cB,
 				cW,
+				hfOn,
+				hfX,
+				hfY,
+				hfR,
+				hpW,
 				gVar2,
 				x0,
 				y0,

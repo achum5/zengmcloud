@@ -193,7 +193,7 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: PicSource };
-const ROOM_V = 6;
+const ROOM_V = 7;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
@@ -345,6 +345,9 @@ export type RoomLook = {
 	// on it - see gymGame.ts): put over them at x, y (atlas pixels) each
 	// time it is changed (`v`).
 	patch?: { x: number; y: number; pic: PicCanvas; v: number };
+	// (Nothing over them yet, but there will be - see upload: the draft's
+	// board, the pick's name to come.)
+	patchLater?: true;
 };
 
 // A carpet's fleck: this many to a foot, and its pile's coarser grain.
@@ -1063,12 +1066,13 @@ export const paintRoomOn = (
 	gl.bindTexture(gl.TEXTURE_2D, c.logo);
 	gl.uniform1i(c.prog.u("uLogo"), 2);
 	gl.activeTexture(gl.TEXTURE3);
-	if (look.pic && c.picOf !== look.pic) {
+	const patch = look.patch;
+	// (Or as it was again, what was put over it gone.)
+	if (look.pic && (c.picOf !== look.pic || (c.patchOf && !patch))) {
 		c.picOf = look.pic;
 		c.patchOf = undefined;
-		upload(gl, c.pic, look.pic, !!look.patch);
+		upload(gl, c.pic, look.pic, !!patch || !!look.patchLater);
 	}
-	const patch = look.patch;
 	if (patch && look.pic && (c.patchOf !== patch.pic || c.patchV !== patch.v)) {
 		c.patchOf = patch.pic;
 		c.patchV = patch.v;

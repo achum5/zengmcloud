@@ -33,6 +33,8 @@ import {
 	inHandsPoint,
 	inHandsWay,
 } from "./inHands.ts";
+import { HUNG_FLARE, hungWrist } from "./hungHold.ts";
+import { HUNG_APART } from "./hungFlat.ts";
 import {
 	BASE_IDS,
 	BASES as JUMPER_BASES,
@@ -188,9 +190,9 @@ export type Pose = {
 	claspOut: number;
 	claspUp: number;
 	claspApart: number;
-	// The hands together gripping something held up in front of him (0 to
-	// 1): the fingers over and down the front of it, not up - his new
-	// jersey by its shoulders (see pressStage.ts).
+	// The hands gripping the edge of something in front of him (0 to 1): the
+	// fingers over and down the front of it, not up - a lectern's sides (see
+	// pressStage.ts).
 	claspGrip: number;
 	// A camera up to his eye (0 to 1): a photographer's, his right hand round
 	// its grip, his left under its lens; or rested on his left thigh, down on
@@ -202,6 +204,10 @@ export type Pose = {
 	// cards - its face to his eyes, its foot in his hands, its middle where
 	// claspOut and claspUp put his hands together (see inHands.ts).
 	inHands: number;
+	// Something held up by its two top corners, hanging from his hands (a
+	// jersey by its shoulders): claspOut and claspUp where they are (see
+	// hungHold.ts).
+	hung: number;
 	// His face: grinning (0 to 1), and shouting (0 to 1 - see yellOf in
 	// figure.ts).
 	grin: number;
@@ -282,6 +288,7 @@ const BASE: Pose = {
 	camera: 0,
 	cameraLap: 0,
 	inHands: 0,
+	hung: 0,
 	grin: 0,
 	yell: 0,
 };
@@ -3914,24 +3921,19 @@ const ON_PODIUM: Partial<Pose> = {
 	claspApart: 1.3,
 	claspGrip: 0.6,
 };
-// His new jersey held out in front of him by its shoulders, at his
-// shoulders (see the press conference - its back to the cameras: see
-// pressVenue.ts), and hanging from his hands at his waist.
-// (His hands about a foot apart: at the jersey's shoulders.)
+// His new jersey held up in front of him by its shoulders, at the top of his
+// chest (see the press conference - its back to the cameras: see
+// gpu/hung.ts), and hanging from his hands at his waist.
 const JERSEY_HELD = stood({
-	clasp: 1,
-	claspGrip: 1,
-	claspOut: 0.95,
-	claspUp: -0.25,
-	claspApart: 0.86,
+	hung: 1,
+	claspOut: 0.92,
+	claspUp: -0.5,
 	grin: 1,
 });
 const JERSEY_LOW = stood({
-	clasp: 1,
-	claspGrip: 1,
-	claspOut: 0.55,
-	claspUp: -1.55,
-	claspApart: 0.84,
+	hung: 1,
+	claspOut: 0.75,
+	claspUp: -1.35,
 	grin: 1,
 });
 // The same, grinning all the way through.
@@ -13004,8 +13006,8 @@ export const ANIMS = {
 		fps: 0.45,
 		pose: (i) => ({
 			...JERSEY_HELD,
-			claspUp: 0.3 + [0, 0.04, 0, -0.04][i]!,
-			claspOut: 1.05,
+			claspUp: -0.18 + [0, 0.04, 0, -0.04][i]!,
+			claspOut: 1.02,
 			lean: [-1, -0.5, -1, -1.5][i]!,
 			twist: [0, 2, 0, -2][i]!,
 		}),
@@ -16934,7 +16936,8 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 		q.nod ||
 		q.camera ||
 		q.cameraLap ||
-		q.inHands
+		q.inHands ||
+		q.hung
 	) {
 		armR = gestured(b, q, chest, head, armR, -1, legL, lap);
 		armL = gestured(b, q, chest, head, armL, 1, legL, lap);
@@ -17730,6 +17733,23 @@ const gestured = (
 				side,
 			),
 			q.inHands,
+		);
+	}
+	if (q.hung > 0) {
+		// Each hand at its corner of it, hanging in front of him.
+		const { wrist, fingers } = hungWrist(
+			v3(
+				chest.f + q.claspOut,
+				(side * HUNG_APART) / 2,
+				chest.u - b.shoulderDrop + q.claspUp,
+			),
+			side,
+			b.H,
+		);
+		out = mixArm(
+			out,
+			handAt(b, chest, wrist, fingers, HUNG_FLARE, side),
+			q.hung,
 		);
 	}
 	if (q.camera > 0) {

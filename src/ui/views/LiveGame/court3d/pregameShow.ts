@@ -140,14 +140,21 @@ const from = (at: Pt3, look: Pt3, width: number): Aim => ({
 // The lead-in's own time at the show's t - its open held, the schools'
 // logos up, till the picture is up out of black (`up`): never begun with
 // the building still black under it. (Each frame, in order.) Seen already:
-// held at its first look, the building's.
-export const leadInTime = (plan: ShowPlan, t: number, up: boolean): number => {
+// held at its first look, the building's. And not begun at all while the
+// city is on over it (`covered` - see city/CityFilm.tsx).
+export const leadInTime = (
+	plan: ShowPlan,
+	t: number,
+	up: boolean,
+	covered = false,
+): number => {
 	const li = plan.leadIn;
 	if (!li) {
 		return t;
 	}
-	const hold = li.seen ? seenFrom(li.calls) : OPEN_HOLD;
-	if (!up && t - li.from > hold) {
+	const start = li.seen ? seenFrom(li.calls) : 0;
+	const hold = covered ? start : li.seen ? start : OPEN_HOLD;
+	if ((covered || !up) && t - li.from > hold) {
 		li.from = t - hold;
 	}
 	return Math.max(0, t - li.from);

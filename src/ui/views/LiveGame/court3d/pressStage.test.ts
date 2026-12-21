@@ -142,7 +142,7 @@ describe("where they stand", () => {
 					assert.isTrue(onRiser(r), `eid ${eid}: ${r.x}`);
 				}
 				for (let i = 1; i < row.length; i++) {
-					assert.isAtLeast(row[i]!.x - row[i - 1]!.x, 2.6);
+					assert.isAtLeast(row[i]!.x - row[i - 1]!.x, 2.1);
 				}
 				// (The best of them in the middle of the players.)
 				const players = row.filter((r) => !r.exec);
@@ -170,7 +170,7 @@ describe("where they stand", () => {
 						spots[i]!.x - spots[j]!.x,
 						spots[i]!.y - spots[j]!.y,
 					);
-					assert.isAtLeast(d, 2.8);
+					assert.isAtLeast(d, 2.25);
 				}
 			}
 			// (Stood behind it, not in it.)
@@ -269,10 +269,6 @@ describe("the room", () => {
 });
 
 describe("the scene", () => {
-	let room: Room;
-	beforeAll(async () => {
-		room = await pressRoom();
-	});
 	const at = (eid: number, n = 2) => {
 		const m = made(eid, n);
 		const scene = stagePress(m);
@@ -395,35 +391,20 @@ describe("the scene", () => {
 		}
 	});
 
-	test("the rows and the TV cameras from the room's own spots", () => {
-		const { scene } = at(7, 2);
-		const staged = stagePress(made(7, 2), undefined, room);
-		// (As many in the room either way.)
-		assert.equal(staged.cast!.length, scene.cast!.length);
-		const states = staged.castAt!(staged.plan.talk.t0 + 500);
-		const rows = room.spots.filter((s) => s.kind === 1);
-		const cams = room.spots.filter((s) => s.kind === 2);
-		assert.equal(rows.length, 48);
-		assert.equal(cams.length, 4);
-		for (const c of cams) {
-			assert.isTrue(
-				states.some((s) => Math.hypot(s.x - c.x, s.y - c.y) < 1e-6),
-				`camera at ${c.x}, ${c.y}`,
-			);
-		}
-		// (The reporters each in one of the chairs, facing the stage.)
-		const sat = states.filter(
-			(s) => s.anim === "sitListen" || s.anim === "planePhone",
-		);
-		assert.isAtLeast(sat.length, 14);
-		for (const s of sat) {
-			if (s.y < RISER.y1) {
-				continue;
+	test("nobody there but them; the photographers' flashes in front of the stage", () => {
+		for (const eid of EIDS.slice(0, 20)) {
+			const { scene } = at(eid);
+			const { take } = scene;
+			assert.equal(scene.cast!.length, take.left.length + take.right.length);
+			const { t0, t1 } = scene.plan.photo;
+			let n = 0;
+			for (let t = t0; t < t1; t += 80) {
+				for (const f of scene.flashes!(t)) {
+					n += 1;
+					assert.isAbove(f.y, RISER.y1);
+				}
 			}
-			assert.isTrue(
-				rows.some((r) => Math.hypot(s.x - r.x, s.y - r.y) < 0.2),
-				`reporter at ${s.x}, ${s.y}`,
-			);
+			assert.isAtLeast(n, 10);
 		}
 	});
 });

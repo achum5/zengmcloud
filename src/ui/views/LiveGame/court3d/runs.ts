@@ -1,4 +1,5 @@
 import type { Move, Track } from "./director.ts";
+import type { RunKept } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 
 // A MAN'S RUNS, PACKED. A staged game is mostly its runs: the learned plays
@@ -24,42 +25,117 @@ import type { Pt } from "./geometry.ts";
 // its `moves` empty. Everything that reads a staged game's runs reads them
 // here, whichever it has.
 
-// Each run's numbers, RUN_NUMS of them: when it starts and ends, where from
-// and where to, how fast he is going at each end (none said: see `bits`).
-export const RUN_NUMS = 8;
-const T0 = 0;
-const T1 = 1;
-const FX = 2;
-const FY = 3;
-const TX = 4;
-const TY = 5;
-const V0 = 6;
-const V1 = 7;
+// EACH NUMBER HELD ONCE. A man's run begins, nearly always, when and where
+// his last one ended and as fast as he was going then (a real game: 94 runs
+// in 100) - so only how each run ends is kept, and how it begins is read off
+// the end of the one before. One that begins any other way (JOINED not in its
+// `bits`) has its own beginning kept apart (`odd`).
+//
+// How a run ends, RUN_ENDS numbers: when, where, how fast (none said: see
+// `bits`) - and, the same way round, how an odd one begins.
+const RUN_ENDS = 4;
+const T = 0;
+const X = 1;
+const Y = 2;
+const V = 3;
 // What else it says, a byte a run.
 const FACE_LEFT = 1;
 const FACE_RIGHT = 2;
 const HAS_V0 = 4;
 const HAS_V1 = 8;
 const STEADY = 16;
+const JOINED = 32;
 
 // One part's runs for one man, in the order he runs them.
 export type RunCols = {
 	n: number;
-	nums: Float64Array;
+	ends: Float64Array;
+	// Those that don't begin as the one before ends: which, in order, and
+	// how each does (RUN_ENDS numbers).
+	odd: Uint32Array;
+	begins: Float64Array;
 	// Each run's anim: which of `names`.
 	anims: Uint16Array;
 	names: string[];
 	bits: Uint8Array;
 	// His strides as each run begins, as they come in once the part is
-	// staged (see starts.ts and Move's legs): STRIDES_PER_RUN a run, NaN for
-	// none.
-	legs?: Float64Array;
+	// staged (see starts.ts and Move's legs).
+	legs?: StrideCols;
 	// (On the page: the stretches of them made again and kept, by CHUNK.)
 	made?: (Chunk | undefined)[];
 };
-// (A run's strides as they come in to the page, NaN where there are none:
-// see Move's strides.)
+
+// HIS STRIDES AS EACH RUN BEGINS, PACKED (see Move's strides): the stride he
+// is at and each leg's length, right, left - NaN, a run with none. A foot up
+// as it begins goes on over from the stride it has now (evaluate.ts's
+// `carry` - all of them, in a staged game): where it is in its swing, said,
+// is its length, and where from, said, is -1 - a bit each a leg, in `up`. A
+// man with any other has all STRIDES_PER_RUN numbers kept of each, and no
+// `up`.
 export const STRIDES_PER_RUN = 7;
+const STRIDES_SHORT = 3;
+// (Its swing said, and where from: the right leg's, and LEFT up, the left's.)
+const SAID_UP = 1;
+const SAID_FROM = 2;
+const LEFT = 2;
+export type StrideCols = { n: number; nums: Float64Array; up?: Uint8Array };
+export const packStrides = (moves: readonly Move[]): StrideCols => {
+	const n = moves.length;
+	const said = (x: number | undefined): x is number =>
+		x !== undefined && !Number.isNaN(x);
+	const short = moves.every(
+		({ strides: s }) =>
+			!s ||
+			(!Number.isNaN(s[0]!) &&
+				(!said(s[3]) || Object.is(s[3], s[1])) &&
+				(!said(s[4]) || s[4] === -1) &&
+				(!said(s[5]) || Object.is(s[5], s[2])) &&
+				(!said(s[6]) || s[6] === -1)),
+	);
+	const per = short ? STRIDES_SHORT : STRIDES_PER_RUN;
+	const nums = new Float64Array(n * per).fill(Number.NaN);
+	const up = short ? new Uint8Array(n) : undefined;
+	moves.forEach(({ strides: s }, k) => {
+		if (!s) {
+			return;
+		}
+		for (let j = 0; j < Math.min(per, s.length); j++) {
+			nums[k * per + j] = s[j]!;
+		}
+		if (up) {
+			up[k] =
+				(said(s[3]) ? SAID_UP : 0) |
+				(said(s[4]) ? SAID_FROM : 0) |
+				(said(s[5]) ? SAID_UP << LEFT : 0) |
+				(said(s[6]) ? SAID_FROM << LEFT : 0);
+		}
+	});
+	return { n, nums, ...(up ? { up } : {}) };
+};
+const strided = ({ nums, up }: StrideCols, k: number): boolean =>
+	!Number.isNaN(nums[k * (up ? STRIDES_SHORT : STRIDES_PER_RUN)]!);
+// Run k's, STRIDES_PER_RUN numbers into `out` (NaN for what isn't said).
+export const stridesInto = (
+	{ nums, up }: StrideCols,
+	k: number,
+	out: Float64Array,
+): void => {
+	if (!up) {
+		for (let j = 0; j < STRIDES_PER_RUN; j++) {
+			out[j] = nums[k * STRIDES_PER_RUN + j]!;
+		}
+		return;
+	}
+	const o = k * STRIDES_SHORT;
+	const b = up[k]!;
+	out[0] = nums[o]!;
+	out[1] = nums[o + 1]!;
+	out[2] = nums[o + 2]!;
+	out[3] = b & SAID_UP ? out[1]! : Number.NaN;
+	out[4] = b & SAID_FROM ? -1 : Number.NaN;
+	out[5] = b & (SAID_UP << LEFT) ? out[2]! : Number.NaN;
+	out[6] = b & (SAID_FROM << LEFT) ? -1 : Number.NaN;
+};
 // A man's runs through the game so far: a stretch of each part's (runs lo
 // to hi of its own), the first of each `at` in the whole.
 export type RunPiece = { cols: RunCols; lo: number; hi: number; at: number };
@@ -126,27 +202,38 @@ export const packRuns = (moves: readonly Move[]): RunCols | undefined => {
 		return undefined;
 	}
 	const n = moves.length;
-	const nums = new Float64Array(n * RUN_NUMS);
+	const ends = new Float64Array(n * RUN_ENDS);
 	const anims = new Uint16Array(n);
 	const bits = new Uint8Array(n);
 	const names: string[] = [];
 	const nameAt = new Map<string, number>();
+	const odd: number[] = [];
+	const begins: number[] = [];
 	moves.forEach((mv, k) => {
-		const o = k * RUN_NUMS;
-		nums[o + T0] = mv.t0;
-		nums[o + T1] = mv.t1;
-		nums[o + FX] = mv.from.x;
-		nums[o + FY] = mv.from.y;
-		nums[o + TX] = mv.to.x;
-		nums[o + TY] = mv.to.y;
+		const o = k * RUN_ENDS;
+		ends[o + T] = mv.t1;
+		ends[o + X] = mv.to.x;
+		ends[o + Y] = mv.to.y;
 		let b = 0;
 		if (mv.v0 !== undefined) {
-			nums[o + V0] = mv.v0;
 			b |= HAS_V0;
 		}
 		if (mv.v1 !== undefined) {
-			nums[o + V1] = mv.v1;
+			ends[o + V] = mv.v1;
 			b |= HAS_V1;
+		}
+		const was = o - RUN_ENDS;
+		if (
+			k > 0 &&
+			Object.is(mv.t0, ends[was + T]) &&
+			Object.is(mv.from.x, ends[was + X]) &&
+			Object.is(mv.from.y, ends[was + Y]) &&
+			(mv.v0 === undefined || Object.is(mv.v0, ends[was + V]))
+		) {
+			b |= JOINED;
+		} else {
+			odd.push(k);
+			begins.push(mv.t0, mv.from.x, mv.from.y, mv.v0 ?? 0);
 		}
 		if (mv.face === 1) {
 			b |= FACE_LEFT;
@@ -165,7 +252,33 @@ export const packRuns = (moves: readonly Move[]): RunCols | undefined => {
 		}
 		anims[k] = a;
 	});
-	return { n, nums, anims, names, bits };
+	return {
+		n,
+		ends,
+		odd: Uint32Array.from(odd),
+		begins: Float64Array.from(begins),
+		anims,
+		names,
+		bits,
+	};
+};
+// How run i of them begins (`which`: T, X, Y or V), read where it lies.
+const beginOf = (cols: RunCols, i: number, which: number): number => {
+	if (cols.bits[i]! & JOINED) {
+		return cols.ends[(i - 1) * RUN_ENDS + which]!;
+	}
+	const { odd } = cols;
+	let lo = 0;
+	let hi = odd.length - 1;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (odd[mid]! < i) {
+			lo = mid + 1;
+		} else {
+			hi = mid;
+		}
+	}
+	return cols.begins[lo * RUN_ENDS + which]!;
 };
 export const piecesOf = (cols: RunCols): PackedRuns => ({
 	n: cols.n,
@@ -188,7 +301,7 @@ export const packedForPage = <T extends { tracks: Map<number, Track> }>(
 			tracks.set(pid, tr);
 			continue;
 		}
-		for (const a of [cols.nums, cols.anims, cols.bits]) {
+		for (const a of [cols.ends, cols.odd, cols.begins, cols.anims, cols.bits]) {
 			transfer.push(a.buffer as ArrayBuffer);
 		}
 		tracks.set(pid, { ...tr, moves: [], runs: piecesOf(cols) });
@@ -220,20 +333,22 @@ const pieceOf = (runs: PackedRuns, k: number): RunPiece => {
 	lastAt = p.lo + k - p.at;
 	return p;
 };
-const numOf = (runs: PackedRuns, k: number, which: number): number =>
-	pieceOf(runs, k).cols.nums[lastAt * RUN_NUMS + which]!;
+const beginAt = (runs: PackedRuns, k: number, which: number): number =>
+	beginOf(pieceOf(runs, k).cols, lastAt, which);
+const endAt = (runs: PackedRuns, k: number, which: number): number =>
+	pieceOf(runs, k).cols.ends[lastAt * RUN_ENDS + which]!;
 export const runT0 = (tr: Track, k: number): number =>
-	tr.runs ? numOf(tr.runs, k, T0) : tr.moves[k]!.t0;
+	tr.runs ? beginAt(tr.runs, k, T) : tr.moves[k]!.t0;
 export const runT1 = (tr: Track, k: number): number =>
-	tr.runs ? numOf(tr.runs, k, T1) : tr.moves[k]!.t1;
+	tr.runs ? endAt(tr.runs, k, T) : tr.moves[k]!.t1;
 export const runFromX = (tr: Track, k: number): number =>
-	tr.runs ? numOf(tr.runs, k, FX) : tr.moves[k]!.from.x;
+	tr.runs ? beginAt(tr.runs, k, X) : tr.moves[k]!.from.x;
 export const runFromY = (tr: Track, k: number): number =>
-	tr.runs ? numOf(tr.runs, k, FY) : tr.moves[k]!.from.y;
+	tr.runs ? beginAt(tr.runs, k, Y) : tr.moves[k]!.from.y;
 export const runToX = (tr: Track, k: number): number =>
-	tr.runs ? numOf(tr.runs, k, TX) : tr.moves[k]!.to.x;
+	tr.runs ? endAt(tr.runs, k, X) : tr.moves[k]!.to.x;
 export const runToY = (tr: Track, k: number): number =>
-	tr.runs ? numOf(tr.runs, k, TY) : tr.moves[k]!.to.y;
+	tr.runs ? endAt(tr.runs, k, Y) : tr.moves[k]!.to.y;
 // The last of his runs begun by t (-1: none), as found by halves - the very
 // one a list of them is found to have (see evaluate.ts's lastT0).
 // (Not packed, as he is while staged: the one found the time he was asked
@@ -241,9 +356,49 @@ export const runToY = (tr: Track, k: number): number =>
 // found by halves, as in his runs in time order it is the only one it can
 // be. Asked of every man many times a frame, each a little after or before
 // the last, the halving was a good part of finding where he is. Kept on him
-// out of sight: not sent on, not copied with him.)
-const SEEN = Symbol("run seen");
-type Seen = { [SEEN]?: number };
+// out of sight: not sent on, not copied with him.
+//
+// What is kept on him so - this, and evaluate.ts's runOf's - is all in one
+// place on him, put there whole the first time he is asked of: were each put
+// on him as it came to be wanted, men would be laid out in memory in as many
+// ways as there are orders to want them in, and all that reads a man
+// compiled again for each new one.)
+const SEEN = Symbol("seen");
+export type RunSeen = {
+	k: number;
+	mv: Move | undefined;
+	prev: Move | undefined;
+	next: Move | undefined;
+	t0: number;
+	t1: number;
+	got: RunKept | undefined;
+};
+export const SEEN_RUNS = 4;
+type Seen = {
+	// The last found by runBefore (-1: none yet).
+	run: number;
+	// The last SEEN_RUNS of runOf's, by his run.
+	runs: RunSeen[];
+};
+export const seenOn = (tr: Track): Seen => {
+	let seen = (tr as { [SEEN]?: Seen })[SEEN];
+	if (seen === undefined) {
+		seen = {
+			run: -1,
+			runs: Array.from({ length: SEEN_RUNS }, () => ({
+				k: -1,
+				mv: undefined,
+				prev: undefined,
+				next: undefined,
+				t0: Number.NaN,
+				t1: Number.NaN,
+				got: undefined,
+			})),
+		};
+		Object.defineProperty(tr, SEEN, { value: seen });
+	}
+	return seen;
+};
 const isRunAt = (moves: readonly Move[], h: number, t: number): boolean =>
 	h >= 0 &&
 	h < moves.length &&
@@ -253,17 +408,18 @@ export const runBefore = (tr: Track, t: number): number => {
 	const runs = tr.runs;
 	if (!runs) {
 		const moves = tr.moves;
-		const h = (tr as Seen)[SEEN];
-		if (h !== undefined) {
+		const seen = seenOn(tr);
+		const h = seen.run;
+		if (h >= 0) {
 			if (isRunAt(moves, h, t)) {
 				return h;
 			}
 			if (isRunAt(moves, h + 1, t)) {
-				(tr as Seen)[SEEN] = h + 1;
+				seen.run = h + 1;
 				return h + 1;
 			}
 			if (isRunAt(moves, h - 1, t)) {
-				(tr as Seen)[SEEN] = h - 1;
+				seen.run = h - 1;
 				return h - 1;
 			}
 		}
@@ -280,11 +436,7 @@ export const runBefore = (tr: Track, t: number): number => {
 			}
 		}
 		if (ans >= 0) {
-			if (h === undefined) {
-				Object.defineProperty(tr, SEEN, { value: ans, writable: true });
-			} else {
-				(tr as Seen)[SEEN] = ans;
-			}
+			seen.run = ans;
 		}
 		return ans;
 	}
@@ -295,17 +447,17 @@ export const runBefore = (tr: Track, t: number): number => {
 	if (j < 0) {
 		return -1;
 	}
-	while (j > 0 && ps[j]!.cols.nums[ps[j]!.lo * RUN_NUMS + T0]! > t) {
+	while (j > 0 && beginOf(ps[j]!.cols, ps[j]!.lo, T) > t) {
 		j -= 1;
 	}
 	const p = ps[j]!;
-	const nums = p.cols.nums;
+	const { cols } = p;
 	let lo = p.lo;
 	let hi = p.hi - 1;
 	let ans = -1;
 	while (lo <= hi) {
 		const mid = (lo + hi) >> 1;
-		if (nums[mid * RUN_NUMS + T0]! <= t) {
+		if (beginOf(cols, mid, T) <= t) {
 			ans = mid;
 			lo = mid + 1;
 		} else {
@@ -328,22 +480,22 @@ const makeChunk = (cols: RunCols, c: number): Chunk => {
 	const moves: Move[] = [];
 	const lo = c * CHUNK;
 	const hi = Math.min(cols.n, lo + CHUNK);
-	const { nums, anims, names, bits, legs } = cols;
+	const { ends, anims, names, bits, legs } = cols;
 	let prev: Pt | undefined;
 	for (let i = lo; i < hi; i++) {
-		const o = i * RUN_NUMS;
-		const fx = nums[o + FX]!;
-		const fy = nums[o + FY]!;
+		const o = i * RUN_ENDS;
+		const fx = beginOf(cols, i, X);
+		const fy = beginOf(cols, i, Y);
 		// (Begun where the run before ends, the same spot - see director.ts's
 		// sharedJoins.)
 		const from =
 			prev && Object.is(prev.x, fx) && Object.is(prev.y, fy)
 				? prev
 				: { x: fx, y: fy };
-		const to = { x: nums[o + TX]!, y: nums[o + TY]! };
+		const to = { x: ends[o + X]!, y: ends[o + Y]! };
 		const mv: Move = {
-			t0: nums[o + T0]!,
-			t1: nums[o + T1]!,
+			t0: beginOf(cols, i, T),
+			t1: ends[o + T]!,
 			from,
 			to,
 			anim: names[anims[i]!]! as Move["anim"],
@@ -355,10 +507,10 @@ const makeChunk = (cols: RunCols, c: number): Chunk => {
 			mv.face = -1;
 		}
 		if (b & HAS_V0) {
-			mv.v0 = nums[o + V0]!;
+			mv.v0 = beginOf(cols, i, V);
 		}
 		if (b & HAS_V1) {
-			mv.v1 = nums[o + V1]!;
+			mv.v1 = ends[o + V]!;
 		}
 		if (b & STEADY) {
 			mv.steady = true;
@@ -369,11 +521,11 @@ const makeChunk = (cols: RunCols, c: number): Chunk => {
 	}
 	return { moves, used: now, cols, at: c };
 };
-const legsOn = (mv: Move, legs: Float64Array | undefined, i: number) => {
-	const o = i * STRIDES_PER_RUN;
-	if (legs && !Number.isNaN(legs[o]!)) {
+// (Run i's strides on it, if it has any.)
+export const legsOn = (mv: Move, legs: StrideCols | undefined, i: number) => {
+	if (legs && strided(legs, i)) {
 		mv.legs = legs;
-		mv.leg = o;
+		mv.leg = i;
 	}
 };
 
@@ -435,7 +587,7 @@ export const runsKept = (): number => {
 
 // HIS STRIDES IN (see starts.ts): on his part's runs as they lie, and on
 // any made already.
-export const legsIn = (cols: RunCols, legs: Float64Array): void => {
+export const legsIn = (cols: RunCols, legs: StrideCols): void => {
 	cols.legs = legs;
 	for (const chunk of cols.made ?? []) {
 		chunk?.moves.forEach((mv, j) => {

@@ -1,6 +1,6 @@
 import type { Authored } from "./authored.ts";
 import type { Rig } from "./camera.ts";
-import { dress, faceFor, type CrewMember } from "./crew.ts";
+import { dress, faceFor, inCloth, type CrewMember } from "./crew.ts";
 import type { CourtTimeline, Move, Track } from "./director.ts";
 import { kinFace, realFace, type Kid, type RealKin } from "./draftKin.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
@@ -14,7 +14,7 @@ import {
 	type AnimName,
 } from "./poses.ts";
 
-// DRAFT NIGHT ON THE FLOOR (see draftVenue.ts for the room itself, and
+// DRAFT NIGHT ON THE FLOOR (see draftHall.ts for the room itself, and
 // DraftBroadcast.tsx for the graphics over it): the building dressed for the
 // draft - the floor full of the green room's tables, a stage at the far end
 // with the picking team's colors all over its LED wall - and a pick made the
@@ -60,14 +60,12 @@ export const seatAt = (table: Pt, a: number): Pt & { yaw: number } => ({
 	// (Facing in, toward the middle of the table.)
 	yaw: a + Math.PI,
 });
-// A family's table, and who is sat round it (see DraftRoom): its chairs,
-// the ones its own people get up out of drawn as chairs, the rest with
-// somebody in them - none at the near side, where the camera on him looks
-// in across the table.
+// A family's table, and who is sat round it besides those who get up with
+// him (see DraftRoom) - nobody at the near side, where the camera on him
+// looks in across the table.
 export type FamilyTable = {
 	table: Pt;
 	guests: number[];
-	chairs: (Pt & { yaw: number })[];
 	// Whose family it is, and what they take after (see draftKin.ts).
 	pid?: number;
 	kid?: Kid;
@@ -75,7 +73,7 @@ export type FamilyTable = {
 	// in a guest's chair as himself.
 	real?: RealKin[];
 };
-// What the room needs to know of a scene (see draftVenue.ts): the families'
+// What the room needs to know of a scene (see draftHall.ts): the families'
 // tables in it, when the one whose name is read is up on its feet, when the
 // room claps, and when the smoke goes up.
 export type DraftRoom = {
@@ -86,9 +84,8 @@ export type DraftRoom = {
 	// When his name is read: on the board and the panels from then on.
 	calledAt: number;
 	// The tables the cameras come in close on, everybody at them there in
-	// the flesh (see draftGuests.ts): nobody painted at them, each of their
-	// chairs drawn as his family's are.
-	near?: { table: Pt; chairs: (Pt & { yaw: number })[] }[];
+	// the flesh (see draftGuests.ts): no pictures of people at them.
+	near?: Pt[];
 };
 const sameSpot = (a: Pt, b: Pt) => a.x === b.x && a.y === b.y;
 export const familyAt = (room: DraftRoom, table: Pt) =>
@@ -341,6 +338,20 @@ const HIM_AT = (-50 * Math.PI) / 180;
 const KIN_AT = (-100 * Math.PI) / 180;
 const OTHER_AT = (-150 * Math.PI) / 180;
 const GUESTS_AT = [(160 * Math.PI) / 180];
+const turnedFor = (side: DraftTake["side"], a: number) =>
+	side === 1 ? -a : Math.PI + a;
+// The chairs round a table (as SEATS): at one on the aisle a pick's family
+// can be at, set as they are for his - all night, whoever is at it (the same
+// as the hall's own: see tools/team-day/draft.py AISLE).
+export const seatsOf = (table: Pt): readonly number[] => {
+	const side = table.x < AISLE_X ? 1 : -1;
+	const his =
+		Math.abs(table.x - AISLE_X) === AISLE_X - HOME_TABLE.x &&
+		Math.abs(table.y - HOME_TABLE.y) <= ROW_STEP;
+	return his
+		? [HIM_AT, KIN_AT, OTHER_AT, ...GUESTS_AT].map((a) => turnedFor(side, a))
+		: SEATS;
+};
 // Up out of his chair, he steps out from the table toward the aisle, turns to
 // his mother, and she comes round to him - and they hug, his face to the
 // camera over her shoulder (see embraceOf). Turned end for end only (this
@@ -435,7 +446,7 @@ export const placesOf = (
 		x: take.side === 1 ? p.x : 2 * AISLE_X - p.x,
 		y: 2 * HOME_TABLE.y + dy - p.y,
 	});
-	const turned = (a: number) => (take.side === 1 ? -a : Math.PI + a);
+	const turned = (a: number) => turnedFor(take.side, a);
 	const table = at(HOME_TABLE);
 	const kinFirst = take.side === 1;
 	const hugged = at(kinFirst ? HUGGED_OVER_AT : HUGGED_AT);
@@ -494,7 +505,6 @@ export const familyOf = (
 ): FamilyTable => ({
 	table: g.table,
 	guests: g.guests,
-	chairs: [g.seat, g.kinSeat, g.otherSeat],
 	...(pid === undefined ? {} : { pid }),
 	...(kid ? { kid } : {}),
 	...(real && real.length > 0 ? { real } : {}),
@@ -739,13 +749,15 @@ export const commissioner = (): CrewMember => ({
 	hgt: 72,
 	weight: 185,
 	face: commissionerFace(),
-	dress: dress("#1c2436", "#1c2436", {
-		sleeves: "long",
-		shirt: "#bcd2ea",
-		tie: "#1a2140",
-		pin: "#5f6b84",
-		trousers: true,
-	}),
+	dress: inCloth(
+		dress("#1c2436", "#1c2436", {
+			sleeves: "long",
+			shirt: "#bcd2ea",
+			tie: "#1a2140",
+			pin: "#5f6b84",
+			trousers: true,
+		}),
+	),
 });
 export const staffer = (): CrewMember => ({
 	pid: STAFFER,
@@ -754,7 +766,13 @@ export const staffer = (): CrewMember => ({
 	hgt: 68,
 	weight: 170,
 	face: faceFor("draft|staffer", true),
-	dress: dress("#17181c", "#17181c", { sleeves: "long", trousers: true }),
+	dress: inCloth(
+		dress("#17181c", "#17181c", {
+			sleeves: "long",
+			shirt: "#f2f2ee",
+			trousers: true,
+		}),
+	),
 });
 // Dark clothes, a camera each.
 const PRESS_TOPS = ["#18181c", "#262a33", "#3a3a3d", "#1f2a24", "#2d2230"];
@@ -763,17 +781,20 @@ const photographer = (pid: number, seed: number): CrewMember => ({
 	pid,
 	role: "photo",
 	team: 1,
+	extra: true,
 	hgt: 66 + unit(seed * 3 + 1) * 8,
 	weight: 150 + unit(seed * 3 + 2) * 60,
 	face: faceFor(`draft|press|${seed}`, unit(seed * 3) < 0.3),
-	dress: dress(
-		PRESS_TOPS[Math.floor(unit(seed * 5 + 3) * PRESS_TOPS.length)]!,
-		PRESS_PANTS[Math.floor(unit(seed * 5 + 4) * PRESS_PANTS.length)]!,
-		{
-			sleeves: unit(seed * 7) < 0.5 ? "short" : "long",
-			camera: true,
-			trousers: true,
-		},
+	dress: inCloth(
+		dress(
+			PRESS_TOPS[Math.floor(unit(seed * 5 + 3) * PRESS_TOPS.length)]!,
+			PRESS_PANTS[Math.floor(unit(seed * 5 + 4) * PRESS_PANTS.length)]!,
+			{
+				sleeves: unit(seed * 7) < 0.5 ? "short" : "long",
+				camera: true,
+				trousers: true,
+			},
+		),
 	),
 });
 // Dressed for the night as they would be whoever took him - they came not
@@ -811,7 +832,13 @@ export const kinOf = (
 			hgt: 65,
 			weight: 140,
 			face: face(`mother|${pid}`),
-			dress: dress(main, "#16161a", { sleeves: "long", trousers: true }),
+			dress: inCloth(
+				dress(main, main, {
+					sleeves: "long",
+					shirt: main === "#e8e4dc" ? "#16161a" : "#f2f2ee",
+					trousers: true,
+				}),
+			),
 		};
 	}
 	if (who === "dad") {
@@ -822,12 +849,14 @@ export const kinOf = (
 			hgt: real?.hgt ?? 74,
 			weight: real?.weight ?? 215,
 			face: face(`father|${pid}`),
-			dress: dress("#2b2f38", "#2b2f38", {
-				sleeves: "long",
-				shirt: "#cfdcef",
-				tie,
-				trousers: true,
-			}),
+			dress: inCloth(
+				dress("#2b2f38", "#2b2f38", {
+					sleeves: "long",
+					shirt: "#cfdcef",
+					tie,
+					trousers: true,
+				}),
+			),
 		};
 	}
 	return {
@@ -837,12 +866,14 @@ export const kinOf = (
 		hgt: real?.hgt ?? 75,
 		weight: real?.weight ?? 190,
 		face: face(`brother|${pid}`),
-		dress: dress("#20232b", "#20232b", {
-			sleeves: "long",
-			shirt: "#f2f2ee",
-			tie: main,
-			trousers: true,
-		}),
+		dress: inCloth(
+			dress("#20232b", "#20232b", {
+				sleeves: "long",
+				shirt: "#f2f2ee",
+				tie: main,
+				trousers: true,
+			}),
+		),
 	};
 };
 
@@ -878,7 +909,12 @@ export type Beat = {
 	to?: Pt;
 	yaw: number;
 	anim: AnimName;
+	// His head turned from the way he faces (degrees, the way his yaw turns:
+	// see PlayerState.look): listening to the man beside him, say.
+	look?: number;
 };
+// (How long his head takes to turn: ms.)
+const LOOK_MS = 420;
 export const castState = (
 	pid: number,
 	beats: Beat[],
@@ -924,6 +960,10 @@ export const castState = (
 		phase,
 		moving: walking,
 	};
+	const [look0, look1] = [prev?.look ?? b.look ?? 0, b.look ?? 0];
+	if (look0 !== 0 || look1 !== 0) {
+		st.look = look0 + (look1 - look0) * smooth(since / LOOK_MS);
+	}
 	// (Out of what he was doing, over a moment: an act at its end.)
 	if (prev && since < 250) {
 		return {
@@ -1055,7 +1095,7 @@ const footCamOf = (take: DraftTake): Pt3 => ({
 // At the back of the stage, looking out at the room: him up the steps and
 // across to the commissioner, and the two of them hugging - him over the
 // commissioner's shoulder.
-const BACK_CAM: Pt3 = { x: MARK.x + 2.2, y: STAGE.y0 + 0.6, z: 11.2 };
+const BACK_CAM: Pt3 = { x: MARK.x + 7, y: STAGE.y0 + 3.5, z: 9.8 };
 // Low on the floor past the far end of the stage, looking back along it: the
 // two of them before the logo, the podium beyond - and him off the back of
 // it.
@@ -1272,7 +1312,15 @@ export const stageDraftNight = (
 	take0: DraftTake = takeOf(pid),
 ): Pick<
 	Authored,
-	"show" | "ms" | "moment" | "aim" | "crew" | "flashes" | "cast" | "castAt"
+	| "show"
+	| "ms"
+	| "moment"
+	| "aim"
+	| "crew"
+	| "flashes"
+	| "leads"
+	| "cast"
+	| "castAt"
 > & {
 	take: DraftTake;
 	night: DraftNight;
@@ -1731,6 +1779,11 @@ export const stageDraftNight = (
 		// theirs - only its own people.
 		crew: () => false,
 		flashes: flashesOf(g, N),
+		// (The commissioner, who has his cap, and his family.)
+		leads: (who) =>
+			who === COMMISSIONER ||
+			who === STAFFER ||
+			Object.values(KIN_PID).includes(who),
 		cast: [
 			commissioner(),
 			kinOf(take.hugger, pid, kid, undefined, table.hugger),

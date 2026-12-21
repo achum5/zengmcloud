@@ -39,6 +39,7 @@ import {
 	type ShotKind,
 	type ShotPlay,
 	type ShotWant,
+	picked,
 	shotTries,
 	touchHeard,
 	turnsOf,
@@ -147,6 +148,7 @@ const PACE_COST = 4;
 const PACE_MOST = 11;
 const PACE_HARD = 9;
 const PACE_HARD_COST = 0.6;
+const LEAVE_COST = 1;
 // Not off the floor: his spot this far in from the lines at least (ft).
 const IN_FROM = 1;
 
@@ -182,6 +184,10 @@ export type BoardAsk = {
 	team: Side;
 	P: Pt;
 	go: number;
+	// His ways to the glass with the rest, on his man, if he is on it - as
+	// he has it drawn, then others he may as well have taken: he goes for the
+	// ball off one of them, no sooner than he has to (see leaveFor).
+	ways?: ((t: number) => Pt)[];
 	// Where the director had him come down with it (he is eased back onto
 	// the director's way from there).
 	was: Pt;
@@ -207,6 +213,9 @@ export type BoardPick = {
 	C: Pt3;
 	spot: Pt;
 	peak: number;
+	// When he goes for it (ms), and off which of his ways to the glass.
+	go: number;
+	way: number;
 	score: number;
 };
 
@@ -228,6 +237,69 @@ export const evenRun = (u: number): number => {
 			: top * (u - r / 2);
 };
 
+// When the man who gets it goes to `spot` for it, off which of his ways to
+// the glass, from where, and how fast an even run there is (ft/s): not till
+// it comes off the rim (at A) - before that he is on the glass like the rest
+// of them, boxing out his man, as NBA rebounders were (4.4 ft from where
+// they took it as it got to the rim, the ones with a man of the shooter's
+// near it boxing him out as often as the rest) - or as long before that as
+// he needs to be there at PACE_EASY, pushing no harder than LEAVE_ACC (ft/s,
+// a second) to get off his way and up to that (see runTo). The man it comes
+// to is one whose way had him going there: his own way if he can so late,
+// else another he may as well have been on. (Looked at every LEAVE_STEP ms;
+// `spotOf` where he is to go, from P.)
+const LEAVE_STEP = 50;
+const LEAVE_ACC = 14;
+// (Up to an even run over its first quarter: this times the ft over the
+// seconds of it squared.)
+const EVEN_ACC = 1 / (0.25 * (1 - 0.25));
+// (Going on as he was a beat as he sets off, s.)
+export const BOARD_COAST = 0.35;
+type Leave = { go: number; way: number; P: Pt; pace: number };
+const leaveFor = (ask: BoardAsk, spotOf: (P: Pt) => Pt, A: number): Leave => {
+	const by = ask.top - BOARD_STRIDE_MS;
+	const first = Math.max(ask.R, ask.go);
+	const { ways } = ask;
+	let best: Leave = { go: first, way: 0, P: ask.P, pace: 0 };
+	let least = Infinity;
+	const look = (go: number, way: number): boolean => {
+		const P = ways ? ways[way]!(go) : ask.P;
+		const spot = spotOf(P);
+		const x = spot.x - P.x;
+		const y = spot.y - P.y;
+		const s = Math.max(150, by - go) / 1000;
+		const pace = Math.hypot(x, y) / s;
+		let hard = pace / PACE_EASY;
+		if (ways) {
+			const was = ways[way]!(go - LEAVE_STEP);
+			const k = 1000 / LEAVE_STEP / BOARD_COAST;
+			const e = EVEN_ACC / (s * s);
+			hard = Math.max(
+				hard,
+				Math.hypot(x * e - (P.x - was.x) * k, y * e - (P.y - was.y) * k) /
+					LEAVE_ACC,
+			);
+		}
+		if (hard < least) {
+			least = hard;
+			best = { go, way, P, pace };
+		}
+		return hard <= 1;
+	};
+	if (ways) {
+		const last = Math.min(A, by - 150);
+		for (let n = Math.floor(last / LEAVE_STEP); n * LEAVE_STEP > first; n--) {
+			for (const way of ways.keys()) {
+				if (look(n * LEAVE_STEP, way)) {
+					return best;
+				}
+			}
+		}
+	}
+	look(first, 0);
+	return best;
+};
+
 const inside = (p: Pt, k: number) =>
 	p.x >= k && p.x <= COURT_W - k && p.y >= k && p.y <= COURT_H - k;
 
@@ -238,7 +310,24 @@ const after = (p: Pt3, v: Pt3, s: number): Pt3 => ({
 	z: p.z + v.z * s - 0.5 * BOARD_G * s * s,
 });
 
-export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
+export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
+	// (His ways to the glass read off once a moment.)
+	const ask: BoardAsk = asked.ways
+		? {
+				...asked,
+				ways: asked.ways.map((way) => {
+					const seen = new Map<number, Pt>();
+					return (t) => {
+						let q = seen.get(t);
+						if (!q) {
+							q = way(t);
+							seen.set(t, q);
+						}
+						return q;
+					};
+				}),
+			}
+		: asked;
 	const { side, R, top } = ask;
 	const rim = { x: rimX(side), y: COURT_H / 2 };
 	const dir = attackDir(side);
@@ -345,7 +434,8 @@ export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
 			if (B.z < sn.u - 0.6 || B.z > sn.u + 0.8) {
 				continue;
 			}
-			const u0 = { x: ask.P.x - B.x, y: ask.P.y - B.y };
+			const from = ask.ways ? ask.ways[0]!(A) : ask.P;
+			const u0 = { x: from.x - B.x, y: from.y - B.y };
 			const ul = Math.hypot(u0.x, u0.y) || 1;
 			spot = { x: B.x + (u0.x / ul) * sn.f, y: B.y + (u0.y / ul) * sn.f };
 			hop = { F, land };
@@ -356,9 +446,9 @@ export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
 			continue;
 		}
 		// His run to it: from when he can go, there a beat before he goes up.
-		const d = Math.hypot(spot.x - ask.P.x, spot.y - ask.P.y);
-		const span = Math.max(150, top - BOARD_STRIDE_MS - Math.max(R, ask.go));
-		const pace = (d * 1000) / span;
+		const { go, way, P, pace } = leaveFor(ask, () => spot, A);
+		const d = Math.hypot(spot.x - P.x, spot.y - P.y);
+		const span = Math.max(150, top - BOARD_STRIDE_MS - go);
 		if (pace > PACE_MOST) {
 			continue;
 		}
@@ -366,11 +456,11 @@ export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
 			cost +
 			Math.max(0, pace - PACE_EASY) / PACE_COST +
 			Math.max(0, pace - PACE_HARD) * PACE_HARD_COST;
+		// (Off his man for it before it is there.)
+		score += (Math.max(0, A - go) / 1000) * LEAVE_COST;
 		// As it gets to the rim: how far he still is from the spot, and the
 		// nearest of theirs.
-		const goneBy = evenRun(
-			Math.max(0, Math.min(1, (A - Math.max(R, ask.go)) / span)),
-		);
+		const goneBy = evenRun(Math.max(0, Math.min(1, (A - go) / span)));
 		const meAtRim = d * (1 - goneBy);
 		let them = Infinity;
 		let onIt = Infinity;
@@ -414,6 +504,8 @@ export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
 				C: B,
 				spot,
 				peak,
+				go,
+				way,
 				score,
 				...(hop ? { hop } : {}),
 			};
@@ -424,6 +516,9 @@ export const pickBoard = (ask: BoardAsk): BoardPick | undefined => {
 		if (tip && (!best || tip.score < best.score)) {
 			best = tip;
 		}
+	}
+	if (best) {
+		picked(side, best.found);
 	}
 	return best;
 };
@@ -442,7 +537,6 @@ const tipFor = (
 	const glassX = rimX(side) + dir * 1.25;
 	const th = tipHands();
 	const hands = boardHands();
-	const span = Math.max(150, top - BOARD_STRIDE_MS - Math.max(R, ask.go));
 	let best: BoardPick | undefined;
 	for (const f of tries) {
 		const play = f.play;
@@ -486,13 +580,14 @@ const tipFor = (
 			}
 			// He comes in toward it, from where he is, at his ease - out to
 			// where it is knocked.
-			const u0 = { x: B.x - ask.P.x, y: B.y - ask.P.y };
-			const ul = Math.hypot(u0.x, u0.y) || 1;
-			const k = Math.min(Math.max(0, ul - TIP_GAP), TIP_IN);
-			const spot = {
-				x: ask.P.x + (u0.x / ul) * k,
-				y: ask.P.y + (u0.y / ul) * k,
+			const inTo = (P: Pt): Pt => {
+				const u = { x: B.x - P.x, y: B.y - P.y };
+				const l = Math.hypot(u.x, u.y) || 1;
+				const k = Math.min(Math.max(0, l - TIP_GAP), TIP_IN);
+				return { x: P.x + (u.x / l) * k, y: P.y + (u.y / l) * k };
 			};
+			const { go, way, P, pace } = leaveFor(ask, inTo, A);
+			const spot = inTo(P);
 			const far = Math.hypot(B.x - spot.x, B.y - spot.y);
 			if (far > TIP_FAR || !inside(spot, IN_FROM)) {
 				continue;
@@ -504,7 +599,6 @@ const tipFor = (
 			) {
 				continue;
 			}
-			const pace = (k * 1000) / span;
 			let score =
 				TIP_COST +
 				Math.max(0, pace - PACE_EASY) / PACE_COST +
@@ -534,6 +628,8 @@ const tipFor = (
 					C,
 					spot,
 					peak: PEAK[0],
+					go,
+					way,
 					score,
 					tip: { pid: who.pid, at: B, t, spot: tspot, peak },
 				};

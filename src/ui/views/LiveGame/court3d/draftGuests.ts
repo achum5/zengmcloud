@@ -1,7 +1,7 @@
 import type { Authored } from "./authored.ts";
 import { makeCamera, project } from "./camera.ts";
 import { makeCourtRng } from "../courtRng.ts";
-import { dress, faceFor, type CrewMember } from "./crew.ts";
+import { dress, faceFor, inCloth, type CrewMember } from "./crew.ts";
 import {
 	isFemale,
 	kinBuild,
@@ -17,20 +17,20 @@ import {
 	castState,
 	groundAt,
 	PODIUM,
-	SEATS,
 	seatAt,
+	seatsOf,
 	TABLES,
 	type Beat,
 	type DraftRoom,
 	type FamilyTable,
 } from "./draftStage.ts";
+import { coarseHere } from "./here.ts";
 import { bodyOf, type AnimName } from "./poses.ts";
 
 // THE ROOM ROUND HIM IN THE FLESH (see draftStage.ts, draftClock.ts): the
 // tables the cameras come in close on - each scene's own, found by going
 // through its shots - with everybody at them drawn as he is, not painted on
-// (see draftVenue.ts: those tables left out of its painted room, their
-// chairs drawn as his family's are); and his own table's guest. Sat waiting
+// (see draftHall.ts farGuests); and his own table's guest. Sat waiting
 // on it, talking among themselves, turning to the podium as the
 // commissioner comes to it and to him as his name is read; clapping it,
 // some of them up on their feet - his own table's up for him.
@@ -41,8 +41,9 @@ import { bodyOf, type AnimName } from "./poses.ts";
 // is nobody's relation - each taking after him.
 
 export const GUEST_PID = -400;
-// Tables in the flesh, at most (five to a table) - the rest are painted.
-const NEAR_MOST = 6;
+// Tables in the flesh, at most (five to a table), on a phone and on a bigger
+// screen - at the rest, pictures.
+const nearMost = () => (coarseHere() ? 6 : 9);
 // What counts as close: somebody sat at it a good part of the picture's
 // height (the painted ones' height, ft, over the picture's), for long
 // enough (ms, of either shape of picture).
@@ -66,7 +67,7 @@ export const closeTables = (
 	const tables = TABLES.filter(
 		(c) => !skip.some((s) => s.x === c.x && s.y === c.y),
 	);
-	const seats = tables.map((c) => SEATS.map((a) => seatAt(c, a)));
+	const seats = tables.map((c) => seatsOf(c).map((a) => seatAt(c, a)));
 	const score = tables.map(() => 0);
 	for (const [w, h, narrow] of SHAPES) {
 		for (let t = 0; t < span; t += step) {
@@ -95,7 +96,7 @@ export const closeTables = (
 		.map((table, i) => ({ table, ms: score[i]! }))
 		.filter((c) => c.ms >= CLOSE_MS)
 		.sort((a, b) => b.ms - a.ms)
-		.slice(0, NEAR_MOST)
+		.slice(0, nearMost())
 		.map((c) => c.table);
 };
 
@@ -215,6 +216,7 @@ const guestOf = ({ pid, key, who }: Guest): CrewMember => {
 					: { hgt: 68 + rng() * 9, weight: 160 + rng() * 80 };
 	if (female) {
 		const gown = pickOf(rng, GOWNS);
+		// (A jacket and trousers of it over a blouse, or a top of it.)
 		const whole = rng() < 0.55;
 		return {
 			pid,
@@ -223,10 +225,17 @@ const guestOf = ({ pid, key, who }: Guest): CrewMember => {
 			extra: true,
 			...build,
 			face,
-			dress: dress(gown, whole ? gown : "#16161a", {
-				sleeves: rng() < 0.5 ? "short" : "long",
-				trousers: true,
-			}),
+			dress: inCloth(
+				dress(gown, whole ? gown : "#16161a", {
+					sleeves: whole || rng() >= 0.5 ? "long" : "short",
+					...(whole
+						? {
+								shirt: gown === "#e8e4dc" ? "#16161a" : pickOf(rng, SHIRTS),
+							}
+						: { plain: true }),
+					trousers: true,
+				}),
+			),
 		};
 	}
 	const suit = pickOf(rng, SUITS);
@@ -239,12 +248,14 @@ const guestOf = ({ pid, key, who }: Guest): CrewMember => {
 		extra: true,
 		...build,
 		face,
-		dress: dress(suit, suit, {
-			sleeves: "long",
-			shirt,
-			...(tie ? { tie } : {}),
-			trousers: true,
-		}),
+		dress: inCloth(
+			dress(suit, suit, {
+				sleeves: "long",
+				shirt,
+				...(tie ? { tie } : {}),
+				trousers: true,
+			}),
+		),
 	};
 };
 
@@ -467,7 +478,6 @@ export const withGuests = <S extends Staged>(
 		return {
 			...f,
 			guests: [],
-			chairs: [...f.chairs, ...f.guests.map((a) => seatAt(f.table, a))],
 		};
 	});
 	const standing = new Set<number>();
@@ -482,7 +492,7 @@ export const withGuests = <S extends Staged>(
 			const j = Math.floor(rng() * (k + 1));
 			[round[k], round[j]] = [round[j]!, round[k]!];
 		}
-		for (const [k, a] of SEATS.entries()) {
+		for (const [k, a] of seatsOf(table).entries()) {
 			// (Now and then an empty chair - somebody off talking to
 			// somebody.)
 			if (rng() < 0.1) {
@@ -543,10 +553,7 @@ export const withGuests = <S extends Staged>(
 		room: {
 			...s.room,
 			families,
-			near: near.map((table) => ({
-				table,
-				chairs: SEATS.map((a) => seatAt(table, a)),
-			})),
+			near,
 		},
 	};
 };

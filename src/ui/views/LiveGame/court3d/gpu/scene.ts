@@ -8,7 +8,6 @@ import {
 } from "../canvases.ts";
 import {
 	type BoardScreen,
-	drawGlints,
 	FLOOR_EDGE,
 	hoopRing,
 	stanchionClockPicture,
@@ -38,7 +37,7 @@ import {
 	type Look,
 } from "../figure.ts";
 import { boardAlt, boardPicture } from "../jumbotron.ts";
-import { floorRing, floorShade } from "../floorAround.ts";
+import { floorShade } from "../floorAround.ts";
 import { bodyPoint, type PlayerState } from "../evaluate.ts";
 import type { Body, V3 } from "../poses.ts";
 import { atTable, isOfficial } from "../crew.ts";
@@ -142,6 +141,12 @@ import {
 	isPhotographer,
 	PER_ONE,
 } from "./gear.ts";
+import {
+	aroundStrip,
+	FLOOR_FRAG,
+	FLOOR_SHEEN,
+	FLOOR_VERT,
+} from "./floorLit.ts";
 import { LOOK } from "./look.ts";
 import { freeCard, keepTrackOf } from "./cardFree.ts";
 import {
@@ -190,26 +195,6 @@ import {
 // ball. What stands in front of what, the card works out. None of today's
 // pictures of the men (see sprite.ts), nor the floor cut into pieces (see
 // planes.ts).
-
-const FLAT_VERT = `#version 300 es
-in vec3 aPos;
-in vec2 aUv;
-uniform mat4 uM;
-out vec2 vUv;
-void main() {
-	gl_Position = uM * vec4(aPos, 1.0);
-	vUv = aUv;
-}`;
-const FLAT_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUv;
-uniform sampler2D uPic;
-uniform vec4 uColor;
-uniform float uPicOn;
-out vec4 o;
-void main() {
-	o = uPicOn > 0.5 ? texture(uPic, vUv) : uColor;
-}`;
 
 // The men's shadows, drawn small (see softOf), laid over the floor soft -
 // each pixel of them the mean of four round it, a little apart - not in
@@ -392,7 +377,8 @@ type Scene = {
 	fanVao: WebGLVertexArrayObject;
 	fanBuf: WebGLBuffer;
 	fanN: number;
-	fanCorner?: number;
+	fanOf?: string;
+	fanAs: number;
 	around: WebGLTexture;
 	aroundOf?: PicSource;
 	shade: WebGLTexture;
@@ -544,7 +530,7 @@ export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
 	}
 	// (All it is given noted, to be let go of when done with: see dropGpu.)
 	keepTrackOf(gl);
-	const flat = compile(gl, FLAT_VERT, FLAT_FRAG);
+	const flat = compile(gl, FLOOR_VERT, FLOOR_FRAG);
 	const head = compile(gl, HEAD_VERT, HEAD_FRAG);
 	if (!flat || !head) {
 		return undefined;
@@ -568,7 +554,7 @@ export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
 	}
 	const soften = compile(
 		gl,
-		FLAT_VERT,
+		FLOOR_VERT,
 		SOFT_FRAG,
 		Array.from(at, (name, i) => name ?? `unused${i}`),
 	);
@@ -613,6 +599,7 @@ export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
 		fanVao,
 		fanBuf,
 		fanN: 0,
+		fanAs: gl.TRIANGLE_FAN,
 		around: gl.createTexture(),
 		shade: gl.createTexture(),
 		light: gl.createTexture(),
@@ -741,25 +728,24 @@ const flatQuad = (
 };
 
 // THE FLOOR ROUND THE COURT, out to the stands (see FLOOR_EDGE): its
-// outline, its corners rounded `corner` feet (as the bowl's stands are), a
-// fan of triangles over it - each point where it lies on a picture of all
-// of it. In `color`, or the picture on the card's first texture.
+// outline, its corners rounded `corner` feet (as the bowl's stands are), in
+// to `hole` - what the court's picture lies over is not drawn under it too
+// (see floorLit.ts aroundStrip) - or all of it. Each point where it lies on
+// a picture of all of it. In `color`, or the picture on the card's first
+// texture.
 const floorFan = (
 	sc: Scene,
 	corner: number,
+	hole: { x0: number; y0: number; x1: number; y1: number } | undefined,
 	color?: [number, number, number],
 ) => {
 	const { gl, flat } = sc;
 	gl.bindVertexArray(sc.fanVao);
-	if (sc.fanCorner !== corner) {
-		sc.fanCorner = corner;
+	const of = `${corner} ${hole ? [hole.x0, hole.y0, hole.x1, hole.y1].join(" ") : ""}`;
+	if (sc.fanOf !== of) {
+		sc.fanOf = of;
 		const E = FLOOR_EDGE;
-		const ring = floorRing(E, corner);
-		const pts = [
-			{ x: (E.x0 + E.x1) / 2, y: (E.y0 + E.y1) / 2 },
-			...ring,
-			ring[0]!,
-		];
+		const { pts, fan } = aroundStrip(corner, hole);
 		const d = new Float32Array(pts.length * 5);
 		pts.forEach((p, i) => {
 			d.set(
@@ -776,12 +762,13 @@ const floorFan = (
 		gl.bindBuffer(gl.ARRAY_BUFFER, sc.fanBuf);
 		gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
 		sc.fanN = pts.length;
+		sc.fanAs = fan ? gl.TRIANGLE_FAN : gl.TRIANGLE_STRIP;
 	}
 	gl.uniform1f(flat.u("uPicOn"), color ? 0 : 1);
 	if (color) {
 		gl.uniform4f(flat.u("uColor"), color[0], color[1], color[2], 1);
 	}
-	gl.drawArrays(gl.TRIANGLE_FAN, 0, sc.fanN);
+	gl.drawArrays(sc.fanAs, 0, sc.fanN);
 	gl.bindVertexArray(sc.flatVao);
 };
 
@@ -845,6 +832,10 @@ const floorLightOn = (sc: Scene): boolean => {
 	floorLightImg = undefined;
 	return true;
 };
+
+// (Which of the card's units it is on as the floor is drawn: the floor's
+// own picture on the first.)
+const FLOOR_LIGHT_UNIT = 1;
 
 // (Whose pictures the stanchions' clocks show: always the same.)
 const STANCHION_CLOCKS = {};
@@ -1360,7 +1351,11 @@ export const prepGpu = (
 	}
 	const penBack = pen.ops.length;
 	const under = shown
-		? [...hoopsAndBalls(f, screen, !!built, !!nets), ...(venue?.among ?? [])]
+		? // (The furthest first: what is see-through over what is behind it.)
+			[
+				...hoopsAndBalls(f, screen, !!built, !!nets),
+				...(venue?.among ?? []),
+			].toSorted((a, b) => b.depth - a.depth)
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
@@ -1442,7 +1437,8 @@ export const prepGpu = (
 		// (Which way it went - see floor.ts sheetWay.)
 		lap(["send", "sendC", "sendP"][sheetWay(sheet)]!);
 		headsKept(sc, hd);
-		if (pen.n > 0) {
+		// (A ball has no points of its own: nothing but balls to draw counts.)
+		if (pen.ops.length > 0) {
 			sc.penGl ??= penOnto(gl) ?? null;
 			if (sc.penGl) {
 				penSend(gl, sc.penGl, pen);
@@ -1690,43 +1686,61 @@ export const prepGpu = (
 				bowl ? f.arena.bowl!.data : undefined,
 				FLOOR_EDGE.x0,
 			);
-			const around = f.arena.around;
-			if (around) {
-				floorPic(sc, "around", around.canvas);
-				floorFan(sc, corner);
-			} else {
-				const [r, g, b] = css(f.apron ?? f.padColor);
-				floorFan(sc, corner, [r, g, b]);
-			}
-			const court = f.arena.court;
-			if (court) {
-				courtPic(sc, court.canvas);
-				flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
-			}
 			// The light on it, baked in Blender (see props.py bake_floor): the
 			// court lights' pools, the shade of what stands on it, the dark in
 			// under it - in the bowl, whose floor it is, with all that stands
 			// on it there to stand in its shade (dark in under each). Or, till
 			// it is in or elsewhere, darker toward the foot of the stands, the
-			// floor running on in under them.
+			// floor running on in under them. And the lights over it in its
+			// polish, its boards (see floorLit.ts) - all in the one pass that
+			// lays it down.
 			const lit = !!bowl && !!built && !!table && !!seats && !!things;
 			const lightIn = lit && floorLightOn(sc);
 			if (lit && !lightIn) {
 				wants("floor light");
 			}
-			const shade = lightIn ? undefined : floorShade(FLOOR_EDGE, corner);
+			const { u } = sc.flat;
+			const court = f.arena.court;
+			gl.uniform1i(u("uLight"), FLOOR_LIGHT_UNIT);
 			if (lightIn) {
-				gl.enable(gl.BLEND);
-				gl.blendFunc(gl.DST_COLOR, gl.ZERO);
-				gl.activeTexture(gl.TEXTURE0);
+				gl.activeTexture(gl.TEXTURE0 + FLOOR_LIGHT_UNIT);
 				gl.bindTexture(gl.TEXTURE_2D, sc.light);
-				floorFan(sc, corner);
-				gl.disable(gl.BLEND);
-			} else if (shade) {
+				// (The men's own picture on that unit no more: see menUnknown.)
+				if (menAt) {
+					menUnknown(menAt.g, true);
+				}
+			}
+			gl.uniform1f(u("uLit"), lightIn ? 1 : 0);
+			gl.uniform3f(u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
+			gl.uniform1f(u("uSheen"), FLOOR_SHEEN);
+			gl.uniform1f(u("uBoards"), 0);
+			const around = f.arena.around;
+			// (Not under the court's picture: a little in from its edge.)
+			const hole = court && {
+				x0: court.x + 0.5,
+				y0: court.y + 0.5,
+				x1: court.x + court.w - 0.5,
+				y1: court.y + court.h - 0.5,
+			};
+			if (around) {
+				floorPic(sc, "around", around.canvas);
+				floorFan(sc, corner, hole);
+			} else {
+				const [r, g, b] = css(f.apron ?? f.padColor);
+				floorFan(sc, corner, hole, [r, g, b]);
+			}
+			if (court) {
+				courtPic(sc, court.canvas);
+				gl.uniform1f(u("uBoards"), court.boards ?? 0);
+				flatQuad(sc, court.x, court.y, court.x + court.w, court.y + court.h);
+			}
+			gl.uniform1f(u("uSheen"), 0);
+			const shade = lightIn ? undefined : floorShade(FLOOR_EDGE, corner);
+			if (shade) {
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 				floorPic(sc, "shade", shade.canvas);
-				floorFan(sc, corner);
+				floorFan(sc, corner, undefined);
 				gl.disable(gl.BLEND);
 			}
 			gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -1780,8 +1794,6 @@ export const prepGpu = (
 			if (f.lineColor) {
 				linesDraw(gl, fl, m, f.lineColor, f.collegeLines);
 			}
-			drawGlints(painter, cam);
-			floorDraw(gl, fl, m);
 		} else if (fl && roomed && f.venue?.court && f.lineColor) {
 			// (A room with the court in it - see Venue.court: its lines.)
 			linesDraw(gl, fl, m, f.lineColor, f.collegeLines);
