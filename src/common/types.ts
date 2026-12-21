@@ -1783,6 +1783,9 @@ export type GameAttributesLeague = {
 	faPoolAtOpen?: { season: number; quality: number };
 	rookieContractLengths: number[];
 	rookiesCanRefuse: boolean;
+	// Re-signings only for the years the player asks for
+	// (worker/core/contractNegotiation/askedLength.ts).
+	resignAskedLengthOnly: boolean;
 	salaryCap: number;
 	salaryCapType: "hard" | "none" | "soft";
 	hardCapAmount: number;

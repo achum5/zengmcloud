@@ -1368,6 +1368,12 @@ export const settings: Setting[] = (
 			},
 		},
 		{
+			category: "Contracts",
+			key: "resignAskedLengthOnly",
+			name: "Re-sign Only At Asked Years",
+			type: "bool",
+		},
+		{
 			category: "Finances",
 			key: "salaryCapType",
 			name: "Salary Cap Type",

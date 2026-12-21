@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1586,
+		date: "2026-12-21",
+		text: "New league setting, Re-sign Only At Asked Years (League Settings, Contracts): when it's on, a player you re-sign can only sign for the number of years he asks for. It's off unless a league turns it on.",
+	},
+	{
 		n: 1585,
 		date: "2026-12-21",
 		text: 'Pressing Sim while a sim is already running, or when a sync problem stops a sim, now shows the message saying why instead of a "Saved event must include pids or tids" error.',

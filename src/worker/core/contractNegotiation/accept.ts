@@ -7,6 +7,7 @@ import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { actualPhase } from "../../util/actualPhase.ts";
 import { getHardCap } from "../../util/getHardCap.ts";
 import { getContractDemand } from "../contract/index.ts";
+import { lengthAllowed } from "./askedLength.ts";
 
 /**
  * Accept the player's offer.
@@ -99,6 +100,10 @@ const accept = async <
 	const mood = await player.moodInfo(p, tid);
 	if (!mood.willing) {
 		return "Player is no longer willing to negotiate.";
+	}
+
+	if (!lengthAllowed(negotiation, exp, getContractDemand(p).exp)) {
+		return "In this league, players can only re-sign for the number of years they ask for.";
 	}
 
 	const phase = actualPhase();

@@ -55,6 +55,7 @@ const gameAttributeKeys = [
 	"maxContract",
 	"minContractLength",
 	"maxContractLength",
+	"resignAskedLengthOnly",
 	"aiTradesFactor",
 	"injuryRate",
 	"homeCourtAdvantage",

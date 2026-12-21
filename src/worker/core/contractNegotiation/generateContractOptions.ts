@@ -5,6 +5,7 @@ import g from "../../util/g.ts";
 import helpers from "../../util/helpers.ts";
 import { getContractStartSeason } from "../../util/getContractStartSeason.ts";
 import accept from "./accept.ts";
+import { askedExp, lengthAllowed } from "./askedLength.ts";
 
 // What he asks for each length, from what he asks for the length he wants
 // (amounts in millions) - also how a realistic front office prices a signing
@@ -15,7 +16,8 @@ export const contractOptionsFor = (contract: FlatContractInfo, ovr: number) => {
 	// Modulate contract amounts based on last digit of ovr (add some deterministic noise)
 	growthFactor += (ovr % 10) * 0.01 - 0.05;
 	const startSeason = getContractStartSeason();
-	let found: number | undefined;
+	const asked = askedExp(contract.exp);
+	let found = 0;
 
 	const allowedLengths = range(
 		g.get("minContractLength"),
@@ -36,7 +38,7 @@ export const contractOptionsFor = (contract: FlatContractInfo, ovr: number) => {
 			smallestAmount: false,
 		};
 
-		if (contractOption.exp === contract.exp) {
+		if (contractOption.exp === asked) {
 			contractOption.amount = contract.amount;
 			contractOption.smallestAmount = true;
 			found = i;
@@ -44,12 +46,6 @@ export const contractOptionsFor = (contract: FlatContractInfo, ovr: number) => {
 
 		return contractOption;
 	});
-
-	if (found === undefined) {
-		contractOptions[0]!.amount = contract.amount;
-		contractOptions[0]!.smallestAmount = true;
-		found = 0;
-	}
 
 	// From the desired contract, ask for more money for less or more years
 	for (const [i, contractOption] of contractOptions.entries()) {
@@ -83,7 +79,10 @@ export const generateContractOptions = async (
 	contract: FlatContractInfo,
 	ovr: number,
 ) => {
-	const possible = contractOptionsFor(contract, ovr);
+	// Only the lengths he can be signed for here (askedLength.ts).
+	const possible = contractOptionsFor(contract, ovr).filter((row) =>
+		lengthAllowed(negotiation, row.exp, contract.exp),
+	);
 
 	for (const row of possible) {
 		const disabledReason = await accept({

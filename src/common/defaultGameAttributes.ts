@@ -617,6 +617,9 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	maxContract: 50000, // [thousands of dollars]
 	minContractLength: 1,
 	maxContractLength: 5,
+	// Re-signings only for the years the player asks for
+	// (contractNegotiation/askedLength.ts).
+	resignAskedLengthOnly: false,
 	minRosterSize: 10,
 	maxRosterSize: 15,
 	softCapTradeSalaryMatch: 125,
