@@ -82,6 +82,7 @@ import {
 	withTourney,
 } from "../core/collegeLevel/tourneyGames.ts";
 import { nationalTags } from "./nationalBroadcast.ts";
+import { scheduleTips } from "../core/season/setTips.ts";
 import {
 	getLiveGate,
 	liveScheduleRow,
@@ -526,9 +527,17 @@ export const getUpcoming = async ({
 		return { spread, winProb, ...(withTotals ? { total } : {}) };
 	};
 
+	// Each game's tip (season/setTips.ts).
+	// (Of the nights shown, each whole.)
+	const nightsShown = new Set(filteredSchedule.map((game) => game.day));
+	const tips = college
+		? new Map<number, number>()
+		: await scheduleTips(schedule.filter((game) => nightsShown.has(game.day)));
+
 	const upcoming: {
 		date?: string;
 		day: number;
+		tip?: number;
 		finals?: boolean;
 		forceWin?: number | "tie";
 		gid: number;
@@ -558,12 +567,14 @@ export const getUpcoming = async ({
 				teams,
 			};
 		}
+		const tip = tips.get(gid);
 		return {
 			date,
 			day,
 			finals,
 			forceWin,
 			gid,
+			...(tip !== undefined ? { tip } : {}),
 			...(tag ? { national: tag } : {}),
 			...(numGamesToWinSeries !== undefined &&
 			teams[0].playoffs &&

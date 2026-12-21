@@ -31,6 +31,7 @@ import {
 	teamsInDisplayOrder,
 } from "../util/boxScoreDisplayOrder.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
+import { formatTip } from "../../common/tipTimes.ts";
 import { RankTag } from "./SchoolRank.tsx";
 
 const TeamNameLink = ({
@@ -1395,9 +1396,19 @@ export const BoxScoreWrapper = ({
 						sportState={sportState}
 						tid={tid}
 					/>
-					{typeof boxScore.date === "string" ? (
+					{typeof boxScore.date === "string" ||
+					typeof boxScore.tip === "number" ? (
 						<div className="mt-sm-1 text-center text-body-secondary">
-							{formatGameDate(boxScore.date, "shortWithYear")}
+							{[
+								typeof boxScore.date === "string"
+									? formatGameDate(boxScore.date, "shortWithYear")
+									: undefined,
+								typeof boxScore.tip === "number"
+									? `${formatTip(boxScore.tip)} ET`
+									: undefined,
+							]
+								.filter((x) => x !== undefined)
+								.join(" · ")}
 						</div>
 					) : null}
 					{typeof boxScore.tourney === "string" ? (

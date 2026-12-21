@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1624,
+		date: "2026-12-21",
+		text: "Every game now has a tip time, like the NBA's: 7:00 or 7:30 PM in the home team's own city, Sunday games earlier with some in the afternoon, national TV games in their network's 7:30 and 10:00 PM ET slots, and Christmas and playoff weekends spread through the day. You'll see it on the Daily Schedule (games now in tip order), team schedules and box scores.",
+	},
+	{
 		n: 1623,
 		date: "2026-12-21",
 		text: "Nightly Recap story: the highlights always show their whole picture now, score bug included. The box score under them shows as many players as fit below it.",

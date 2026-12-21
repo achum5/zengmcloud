@@ -643,6 +643,8 @@ export type Game = {
 	day?: number; // Only optional for legacy
 	// The night it was played ("YYYY-MM-DD"), on a calendar schedule.
 	date?: string;
+	// When it tipped (ScheduleGame.tip).
+	tip?: number;
 	finals?: boolean;
 	forceWin?: number; // If defined, it's the number of iterations that were used to force the win/tie
 	gid: number;
@@ -4000,6 +4002,10 @@ export type ScheduleGameWithoutKey = {
 	// The night it's played ("YYYY-MM-DD"), on a calendar schedule. Absent on
 	// classic numbered days.
 	date?: string;
+	// When it tips, in minutes after midnight ET of its night (1170, 7:30 PM
+	// ET - common/tipTimes.ts). Absent on a row from before tip times, till
+	// the next day's end gives it one (season/setTips.ts).
+	tip?: number;
 };
 
 export type ScheduleGame = ScheduleGameWithoutKey & {

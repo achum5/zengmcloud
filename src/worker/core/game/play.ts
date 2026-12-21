@@ -95,6 +95,7 @@ import { updateTickerItems } from "../../util/updateTickerItems.ts";
 import { hideLiveResults } from "../../util/liveSpoilers.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 import { nationalTagsPlayed } from "../../views/nationalBroadcast.ts";
+import { setTips } from "../season/setTips.ts";
 import {
 	g,
 	helpers,
@@ -710,6 +711,10 @@ const playDays = async (
 				}
 			}
 
+			// The night to come's tips, its national games final now (and any
+			// game still without one - season/setTips.ts).
+			await setTips({ nextNight: true });
+
 			// One compact durable line for the whole league's countdown this day -
 			// the record that distinguishes "the tick ran twice" from "a remote row
 			// wiped the injury" next time a countdown loses days it should not.
@@ -1253,12 +1258,15 @@ const playDays = async (
 			}
 		}
 
-		// The night each game was played, on a calendar schedule.
-		const dateByGid = new Map(schedule.map((game) => [game.gid, game.date]));
+		// The night each game was played, on a calendar schedule, and its tip.
+		const rowByGid = new Map(schedule.map((game) => [game.gid, game]));
 		for (const result of results) {
-			const date = dateByGid.get(result.gid);
-			if (date !== undefined) {
-				result.date = date;
+			const row = rowByGid.get(result.gid);
+			if (row?.date !== undefined) {
+				result.date = row.date;
+			}
+			if (row?.tip !== undefined) {
+				result.tip = row.tip;
 			}
 		}
 

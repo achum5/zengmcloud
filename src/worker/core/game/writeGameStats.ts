@@ -205,6 +205,7 @@ export const gameSimToBoxScore = async (
 		gid: results.gid,
 		day: results.day,
 		...(results.date !== undefined ? { date: results.date } : {}),
+		...(results.tip !== undefined ? { tip: results.tip } : {}),
 		att,
 		clutchPlays: [],
 		numPlayersOnCourt: results.numPlayersOnCourt,

@@ -31,6 +31,7 @@ import Note from "../../Player/Note.tsx";
 import { teamsInDisplayOrder } from "../../../util/boxScoreDisplayOrder.ts";
 import { roundHalf } from "../../../../common/getGameSpread.ts";
 import { formatGameDate } from "../../../../common/calendarDates.ts";
+import { formatTip } from "../../../../common/tipTimes.ts";
 import { collegeTourneyUrlParts } from "../../../../common/collegePlayoffSeries.ts";
 import type { GamecastInfo } from "../../../../worker/views/liveGameInfo.ts";
 import { siteLine } from "../../../../common/collegeSites.ts";
@@ -622,8 +623,11 @@ const DayGames = ({
 	games,
 	gid,
 	season,
+	tip,
 }: {
 	date: string | undefined;
+	// When it tipped (Game.tip).
+	tip?: number;
 	day: number;
 	games: DayGame[];
 	gid: number;
@@ -646,10 +650,11 @@ const DayGames = ({
 			colors: side.colors ?? allColors?.[side.tid],
 		};
 	};
-	const label =
+	const label = `${
 		date !== undefined
 			? formatGameDate(date, "shortWithYear")
-			: `${season} Day ${day}`;
+			: `${season} Day ${day}`
+	}${tip !== undefined ? ` · ${formatTip(tip)} ET` : ""}`;
 	// (A college night's: the college Daily Schedule.)
 	const dayUrl = helpers.leagueUrl(
 		games.some((gm) => isSchoolTid(gm.teams[0].tid))
@@ -893,6 +898,9 @@ const RecapHeader = ({
 											{typeof boxScore.date === "string"
 												? formatGameDate(boxScore.date, "shortWithYear")
 												: `${season} Day ${tagDay}`}
+											{typeof boxScore.tip === "number"
+												? ` · ${formatTip(boxScore.tip)} ET`
+												: null}
 										</a>
 									) : null}
 									{tagDay !== undefined && (inSeries || tourney) ? (
@@ -1000,6 +1008,7 @@ const RecapHeader = ({
 							games={dayGames}
 							gid={boxScore.gid}
 							season={season}
+							tip={typeof boxScore.tip === "number" ? boxScore.tip : undefined}
 						/>
 					) : null}
 				</>

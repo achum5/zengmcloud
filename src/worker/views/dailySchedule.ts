@@ -952,6 +952,13 @@ export default defineView({
 							? 1
 							: 2;
 				const userFirst = (a: any, b: any) => tier(a) - tier(b);
+				// (Otherwise in the order they tip, as the night runs.)
+				if (!college) {
+					const byTip = (a: { tip?: number }, b: { tip?: number }) =>
+						(a.tip ?? 0) - (b.tip ?? 0);
+					completed.sort(byTip);
+					upcoming.sort(byTip);
+				}
 				completed.sort(userFirst);
 				upcoming.sort(userFirst);
 				planned.sort(userFirst);

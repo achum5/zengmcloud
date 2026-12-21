@@ -286,6 +286,7 @@ import {
 } from "../core/trade/lookingForPlayer.ts";
 import { getPlayer } from "../views/player.ts";
 import { nationalBroadcastOf } from "../views/nationalBroadcast.ts";
+import { setTips } from "../core/season/setTips.ts";
 import { nightlyRecap } from "../util/nightlyRecap.ts";
 import {
 	collegeBroadcastOf,
@@ -752,6 +753,8 @@ const allStarGameNow = async () => {
 
 	await idb.cache.schedule.clear();
 	await idb.cache.schedule.addAll(schedule);
+	// The game's tip.
+	await setTips();
 
 	await initUILocalGames();
 	await updatePlayMenu();
@@ -8330,8 +8333,10 @@ const setScheduleFromEditor = async ({
 			.filter(
 				(game) => game.type !== "placeholder" && game.type !== "completed",
 			)
-			.map((game) => omit(game, ["gid", "type"])),
+			// (Tips set again, by the nights as edited.)
+			.map((game) => omit(game, ["gid", "type", "tip"])),
 	);
+	await setTips();
 
 	// This is needed in case the upcoming game was edited/deleted
 	await initUILocalGames();

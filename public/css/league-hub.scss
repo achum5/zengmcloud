@@ -1119,6 +1119,11 @@
 	text-transform: uppercase;
 	letter-spacing: 0.06em;
 	white-space: nowrap;
+	// (Its tip over its network.)
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.15rem;
 }
 // A national game's network, at the top of the tab (a played game's over
 // Final) - the tab dark in either theme, so its logo for a dark page.
