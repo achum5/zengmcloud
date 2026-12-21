@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1640,
+		date: "2026-12-21",
+		text: "3D games: a player dribbling back out turns his body side on and pushes off in wide steps, watching his man, the way real guards do. No more walking backward square to the basket.",
+	},
+	{
 		n: 1639,
 		date: "2026-12-21",
 		text: "3D defenses rotate behind the help: when a defender leaves his man to stop a drive, the nearest teammate slides over to the man left open, and defenders start back to their own man just before the pass comes out, as NBA teams do. Kick-out threes are a little less wide open.",

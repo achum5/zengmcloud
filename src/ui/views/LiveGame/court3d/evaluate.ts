@@ -2573,7 +2573,13 @@ export const yawTarget = (
 	yawNow?: number,
 ): number => {
 	// (Side on to the man in front of him, the ball his own: see sideOnAt.)
-	const planned = plannedYaw(tl, tr, t, yawNow) + sideOnAt(tl, tr, t);
+	const planned = takenBack(
+		tl,
+		tr,
+		t,
+		plannedYaw(tl, tr, t, yawNow) + sideOnAt(tl, tr, t),
+		yawNow,
+	);
 	const carried = carriedHeading(tr, t);
 	if (carried === undefined || actAt(tr, t)?.look) {
 		return planned;
@@ -2582,6 +2588,97 @@ export const yawTarget = (
 		? carried
 		: planned;
 };
+const DEG = Math.PI / 180;
+// TAKING IT BACK OUT. Dribbling the way he came - backing out of an attack,
+// giving ground to a man up on him, out to the arc for the next one - he
+// turns as every man on the move does (see watching): only so far off the
+// way he goes as his pace lets him (DRIBBLE_OPEN). A step back, squared up to
+// the rim; any more of it, side on to where he came from and out of there in
+// push steps, the hand he dribbles with on the way he goes and his other
+// shoulder to his man - and, stopped, square again - his head on the rim or
+// his man all along. (Off NBA broadcast film - a guard dribbling back out
+// over the arc from a screen, 7 ft a second: his hips 65-70 degrees round
+// from the rim, his feet stepping wide apart and closing; square again half a
+// second after he stops. Ours backpedaled it, square to the rim, 45 times a
+// game, as much as 2.4 seconds on end.)
+const DRIBBLE_OPEN: [number, number][] = [
+	[1.5, Math.PI],
+	[3, 112 * DEG],
+	[8, 100 * DEG],
+	[12, 75 * DEG],
+	[16, 45 * DEG],
+];
+const takenBack = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yaw: number,
+	yawNow: number | undefined,
+): number => {
+	if (!tl.gaits?.has(tr.pid)) {
+		return yaw;
+	}
+	const i = ballIndexAt(tl, t);
+	const seg = tl.ball[i];
+	if (
+		seg?.kind !== "hold" ||
+		seg.pid !== tr.pid ||
+		(seg.style !== "dribble" && seg.style !== "cross") ||
+		actAt(tr, t) ||
+		squaringUp(tr, t)
+	) {
+		return yaw;
+	}
+	const from = readFrom(tl, t, WATCH_DT);
+	whereAt(tr, from);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, from + 2 * WATCH_DT);
+	const dx = wX - ax;
+	const dy = wY - ay;
+	const most = alongPts(
+		DRIBBLE_OPEN,
+		Math.hypot(dx, dy) / ((2 * WATCH_DT) / 1000),
+	);
+	const heading = Math.atan2(dy, dx);
+	if (Math.abs(wrapAngle(yaw - heading)) <= most) {
+		return yaw;
+	}
+	// (Round the side the rim is on. Going straight back from it, either side
+	// as near: the side he is turned to already - or, squared up, his
+	// dribbling hand's.)
+	turnedDecides = true;
+	const toRim = angleTo(
+		spotAt(tr, t, false),
+		{ x: rimX(tr.team), y: COURT_H / 2 },
+		yaw,
+	);
+	const rim = wrapAngle(toRim - heading);
+	let side = Math.sign(rim);
+	if (Math.abs(rim) > EITHER_SIDE) {
+		const now = wrapAngle((yawNow ?? yaw) - heading);
+		side =
+			Math.abs(now) > EITHER_SIDE
+				? bouncingHand(tl, i, seg, t) === "L"
+					? 1
+					: -1
+				: Math.sign(now);
+	}
+	const faces = heading + side * most;
+	// (Over from the one side to the other as the way he goes comes round
+	// behind him: past the rim, not round the other way, his back to it.)
+	if (yawNow !== undefined) {
+		const to = wrapAngle(faces - toRim);
+		const now = wrapAngle(yawNow - toRim);
+		if (to * now < 0 && Math.abs(to) + Math.abs(now) > PAST_RIM) {
+			return toRim;
+		}
+	}
+	return faces;
+};
+// (This far round from the way he goes, neither side is the nearer.)
+const EITHER_SIDE = 158 * DEG;
+const PAST_RIM = 140 * DEG;
 // The finishes at the rim that keep the way he faced as he left the floor.
 const FINISH_FACING = new Set<AnimName>([
 	...LAYUPS,
@@ -3028,7 +3125,6 @@ const watchYaw = (
 // square to his run by a jog, as he was, his chest swung round on his hips
 // to the ball instead.
 const WATCH_DT = 250;
-const DEG = Math.PI / 180;
 const WATCH_OFFENSE: [number, number][] = [
 	[1, Math.PI],
 	[2.5, 70 * DEG],
@@ -3842,10 +3938,16 @@ const heldTarget = (
 			return was;
 		}
 	}
-	const held = heldOver(tl, tr, k, want);
-	if (keep) {
+	// (What he means to face held over a look either side; how far round off
+	// the way he goes a dribble back out lets him, not: he turns out of there
+	// as he goes - see takenBack.)
+	const was = turnedDecides;
+	turnedDecides = false;
+	const held = takenBack(tl, tr, k, heldOver(tl, tr, k, want), yawNow);
+	if (keep && !turnedDecides) {
 		kept.held.set(b, 0, held);
 	}
+	turnedDecides = was;
 	return held;
 };
 const heldOver = (
@@ -5914,6 +6016,19 @@ const SIDE_EASE = 240;
 const SIDE_GRID = 40;
 // (How quick he goes, read over this long either side, ms.)
 const SIDE_PACE_DT = 150;
+// (About to pass it, reach with it or pull up into his shot: turning to that
+// already.)
+const squaringUp = (tr: Track, t: number): boolean => {
+	const nx = tr.acts[lastT0(tr.acts, t + PULLUP_OPEN_MS)];
+	return (
+		nx !== undefined &&
+		nx.t0 > t &&
+		(PULLUP_SHOTS.has(nx.anim) ||
+			(nx.t0 - t < PASS_TURN &&
+				nx.look !== undefined &&
+				(PASSES.has(nx.anim) || GRABS.has(nx.anim))))
+	);
+};
 // How much he is side on to his man, at a moment (-1 to 1: round to his
 // right, the ball in his right hand, positive).
 const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
@@ -5923,18 +6038,8 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 		seg?.kind !== "hold" ||
 		seg.pid !== tr.pid ||
 		(seg.style !== "dribble" && seg.style !== "cross") ||
-		actAt(tr, t)
-	) {
-		return 0;
-	}
-	const nx = tr.acts[lastT0(tr.acts, t + PULLUP_OPEN_MS)];
-	if (
-		nx &&
-		nx.t0 > t &&
-		(PULLUP_SHOTS.has(nx.anim) ||
-			(nx.t0 - t < PASS_TURN &&
-				nx.look !== undefined &&
-				(PASSES.has(nx.anim) || GRABS.has(nx.anim))))
+		actAt(tr, t) ||
+		squaringUp(tr, t)
 	) {
 		return 0;
 	}
@@ -5988,13 +6093,17 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 	if (on <= 0) {
 		return 0;
 	}
-	// The hand it is in - through a bounce over to his other hand, the one
-	// it goes to once it is off the floor.
-	const beat =
-		seg.style === "cross" ? crossMoveAt(tl, seg, t) : bounceOf(tl, i, t);
-	const hand = beat.hand;
-	return (hand === "L" ? -1 : 1) * on * slow;
+	return (bouncingHand(tl, i, seg, t) === "L" ? -1 : 1) * on * slow;
 };
+// The hand he dribbles it with, this hold of it - through a bounce over to
+// his other hand, the one it goes to once it is off the floor.
+const bouncingHand = (
+	tl: CourtTimeline,
+	i: number,
+	seg: Extract<BallSeg, { kind: "hold" }>,
+	t: number,
+): "L" | "R" =>
+	(seg.style === "cross" ? crossMoveAt(tl, seg, t) : bounceOf(tl, i, t)).hand;
 // (Each man's, by SIDE_GRID step: at that moment, and eased - the last
 // SIDE_KEPT of them, a minute and more of the game: not all of it.)
 const SIDE_KEPT = 2048;
