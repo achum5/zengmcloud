@@ -1,7 +1,9 @@
 import clsx from "clsx";
 import {
 	useEffect,
+	useLayoutEffect,
 	useMemo,
+	useRef,
 	useState,
 	type CSSProperties,
 	type ReactNode,
@@ -355,9 +357,45 @@ const BOX_COLS: [string, (p: RecapLeader) => ReactNode][] = [
 	["3P", (p) => `${p.tp}-${p.tpa}`],
 ];
 
+// HOW MANY OF EACH SIDE'S LINES FIT under the game's highlights: the
+// picture is never cut or shrunk for them (Alex 12-21: its score bug cut
+// off), the boxes take what room is left - whole rows, the best first.
+const MAX_ROWS = 5;
+const useRowsThatFit = (ref: { current: HTMLDivElement | null }) => {
+	const [rows, setRows] = useState(MAX_ROWS);
+	useLayoutEffect(() => {
+		const box = ref.current;
+		if (!box) {
+			return;
+		}
+		const fit = () => {
+			const tables = [...box.querySelectorAll("table")];
+			const head = tables[0]?.querySelector("thead");
+			const row = tables[0]?.querySelector("tbody tr");
+			if (!head || !row) {
+				return;
+			}
+			const headH = head.getBoundingClientRect().height;
+			const rowH = row.getBoundingClientRect().height;
+			const gap = Number.parseFloat(getComputedStyle(box).rowGap) || 0;
+			const n = tables.length;
+			const room = box.clientHeight - n * headH - Math.max(0, n - 1) * gap;
+			const fits = Math.floor((room + 0.5) / (n * rowH));
+			setRows(Math.max(1, Math.min(MAX_ROWS, fits)));
+		};
+		fit();
+		const observer = new ResizeObserver(fit);
+		observer.observe(box);
+		return () => {
+			observer.disconnect();
+		};
+	}, [ref]);
+	return rows;
+};
+
 // A side's best lines, as a box score has them: its logo and abbreviation
 // on its color over the columns, a row a man, the best first.
-const TeamBox = ({ t }: { t: RecapCardTeam }) => {
+const TeamBox = ({ t, rows }: { t: RecapCardTeam; rows: number }) => {
 	const { bg, fg } = bannerColors(t.colors);
 	return (
 		<table className="rs-box">
@@ -374,7 +412,7 @@ const TeamBox = ({ t }: { t: RecapCardTeam }) => {
 				</tr>
 			</thead>
 			<tbody>
-				{t.leaders.map((p) => (
+				{t.leaders.slice(0, rows).map((p) => (
 					<tr key={p.pid}>
 						<td className="rs-box-name">
 							<a href={helpers.leagueUrl(["player", p.pid])}>
@@ -412,14 +450,18 @@ const GameSlide = ({
 }) => {
 	useAhead(feeds, next);
 	const [home, away] = game.teams;
+	const boxesRef = useRef<HTMLDivElement | null>(null);
+	const rows = useRowsThatFit(boxesRef);
 	return (
 		<>
 			<FinalCard game={game} />
 			{game.headline ? <h2 className="rs-headline">{game.headline}</h2> : null}
 			<Play key={game.gid} feeds={feeds} game={game} />
-			<div className="rs-boxes">
+			<div className="rs-boxes" ref={boxesRef}>
 				{[away, home].map((t) =>
-					t.leaders.length > 0 ? <TeamBox key={t.tid} t={t} /> : null,
+					t.leaders.length > 0 ? (
+						<TeamBox key={t.tid} t={t} rows={rows} />
+					) : null,
 				)}
 			</div>
 		</>

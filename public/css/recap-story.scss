@@ -332,12 +332,24 @@
 }
 
 // A game's box: each side's best lines, compact - its color across the head.
+// (The room the highlights leave: as many whole rows as fit - see
+// useRowsThatFit - the picture itself never cut.)
 .rs-boxes {
 	display: flex;
-	flex: 0 0 auto;
+	flex: 1 1 0;
 	flex-direction: column;
 	gap: 0.4rem;
+	min-height: 0;
 	margin-top: 0.75rem;
+	overflow: hidden;
+}
+.rs-story .sr-clip {
+	flex: 0 0 auto;
+}
+@media (max-height: 700px) {
+	.rs-headline {
+		font-size: 1.15rem;
+	}
 }
 .rs-box {
 	width: 100%;
@@ -396,19 +408,5 @@
 		margin: -0.15rem 0.3rem 0 0;
 		object-fit: contain;
 		vertical-align: middle;
-	}
-}
-// (A short phone: fewer lines, so the highlights keep their whole picture.)
-@media (max-height: 760px) {
-	.rs-box tbody tr:nth-child(n + 5) {
-		display: none;
-	}
-}
-@media (max-height: 700px) {
-	.rs-box tbody tr:nth-child(n + 4) {
-		display: none;
-	}
-	.rs-headline {
-		font-size: 1.15rem;
 	}
 }
