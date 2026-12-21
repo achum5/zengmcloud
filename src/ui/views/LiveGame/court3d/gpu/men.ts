@@ -32,11 +32,13 @@ import {
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
+	OVER_KIT_WEAR,
 	SHOE_PANEL,
 	SHOE_PART,
 	shoeShapeOf,
 	TEE_WEAR,
 	unpack,
+	WEARS,
 	wearOf,
 } from "../meshBody.ts";
 import {
@@ -1349,8 +1351,21 @@ const ownLods = (m: Mesh, w: number) =>
 	!(
 		(w === 1 && !CLOTH_ON) ||
 		(inStaffWear(w) && !m.staff?.[w - 2]) ||
-		(w === TEE_WEAR && (!m.tee || !CLOTH_ON))
+		(w === TEE_WEAR && (!m.tee || !CLOTH_ON)) ||
+		(w >= OVER_KIT_WEAR && (!m.street || !CLOTH_ON))
 	);
+// (Those kept: every outfit worn in a game's every frame - his uniform, out
+// of it, an official's, a coach's, the T-shirt under his jersey - and the
+// top worn over his uniform on the bench, half the men in sight in a
+// broadcast's frame. Made in the game, those were his finest body, 16,000
+// faces, till they were made a few ms a frame: a dozen seconds of every
+// phone's game, the bench drawn as many faces as all the men on the floor
+// (a game at a phone's size in the cloud, 2026-12-21). A player's street
+// clothes, each top with each bottom, worn by few and seldom: made there.)
+const KEPT_WEARS = [
+	...Array.from({ length: TEE_WEAR + 1 }, (_, w) => w),
+	...Array.from({ length: WEARS - OVER_KIT_WEAR }, (_, k) => OVER_KIT_WEAR + k),
+];
 // HIS COARSER BODIES AS THIS CODE MAKES THEM, whatever was kept (see
 // bodyLods.test.ts) - or as a game has them, those kept if they were made
 // from the same: each outfit's that has its own, and what they were made
@@ -1358,7 +1373,7 @@ const ownLods = (m: Mesh, w: number) =>
 export const coarserMadeHere = (m: Mesh, baked = false) => {
 	const rest = restOf(m);
 	const out: { wear: number; key: string; made: Coarser[] }[] = [];
-	for (let wear = 0; wear <= TEE_WEAR; wear++) {
+	for (const wear of KEPT_WEARS) {
 		if (!ownLods(m, wear)) {
 			continue;
 		}
