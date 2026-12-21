@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1625,
+		date: "2026-12-21",
+		text: "Faces on the Daily Schedule stories (and anywhere else a face first loads on a tab you're not looking at) no longer come out with squashed eyes and a missing nose or mouth. They're drawn properly once the tab is shown.",
+	},
+	{
 		n: 1624,
 		date: "2026-12-21",
 		text: "Every game now has a tip time, like the NBA's: 7:00 or 7:30 PM in the home team's own city, Sunday games earlier with some in the afternoon, national TV games in their network's 7:30 and 10:00 PM ET slots, and Christmas and playoff weekends spread through the day. You'll see it on the Daily Schedule (games now in tip order), team schedules and box scores.",
