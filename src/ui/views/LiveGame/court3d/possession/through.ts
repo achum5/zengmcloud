@@ -1719,22 +1719,20 @@ export const throughContests = (
 			if (tr.team === shooter.team) {
 				continue;
 			}
-			const c = tr.acts.find(
-				(a) =>
-					CONTESTS.has(a.anim) &&
-					a.jump !== undefined &&
-					a.t0 >= r - 400 &&
-					a.t0 <= r + 700,
-			);
+			// Match the jump to release, independent of the length of the
+			// windup. A completed jump must not hide a live or late contest.
+			const c = tr.acts.find((a) => {
+				if (!CONTESTS.has(a.anim) || !a.jump) {
+					return false;
+				}
+				const duration = a.t1 - a.t0;
+				return a.t0 + a.jump[0] * duration <= r + UP_AFTER &&
+					a.t0 + a.jump[1] * duration > r;
+			});
 			if (!c) {
 				continue;
 			}
-			// (Not one going up after it is long gone - a hand up as it goes
-			// over him: on his way then, he is coming already.)
 			const D = c.t1 - c.t0;
-			if (c.t0 + c.jump![0] * D > r + UP_AFTER) {
-				continue;
-			}
 			const down = c.t0 + c.jump![1] * D;
 			const atDown = spotAt(shooter, down);
 			const S = [spotAt(shooter, r), atDown];

@@ -2151,6 +2151,41 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("a longer contest windup preserves the same jump through release", () => {
+		const solve = (start: number) => {
+			const duration = contest.t1 - start;
+			const jump: Act = {
+				...contest,
+				t0: start,
+				jump: [(off - start) / duration, (down - start) / duration, 1.46],
+			};
+			const d = defender([closeout()], [jump]);
+			const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			return d;
+		};
+		const reference = solve(contest.t0);
+		for (const start of [1600, 1599, 1500]) {
+			const d = solve(start);
+			for (const t of [off, 2000, down]) {
+				const a = spotAt(reference, t);
+				const b = spotAt(d, t);
+				assert.closeTo(a.x, b.x, 1e-6);
+				assert.closeTo(a.y, b.y, 1e-6);
+			}
+		}
+	});
+
+	test("a contest already landed at release keeps its recovery", () => {
+		const d = defender([closeout()], [
+			act(1600, 2100, "contest", { jump: [0.1, 0.8, 1.46] }),
+		]);
+		const before = structuredClone(d.moves);
+		const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+		assert.strictEqual(throughContests(tracks, shot), 0);
+		assert.deepEqual(d.moves, before);
+	});
+
 	test("release-time closeouts solve each defender's approach independently", () => {
 		const approach = (distance: number) => {
 			const d = defender(
