@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1610,
+		date: "2026-12-21",
+		text: "3D games: a player who grabs an offensive rebound now moves the ball on about as quickly as NBA players do, instead of standing under the rim holding it for three seconds while defenders crowd round him.",
+	},
+	{
 		n: 1609,
 		date: "2026-12-21",
 		text: "Draft History: the At Draft ratings of players drafted out of college are now their ratings when they were drafted, not their ratings from when they first got to school. Leagues already played are fixed the next time they load.",

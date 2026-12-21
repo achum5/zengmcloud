@@ -624,6 +624,7 @@ export const learnedFrames = (
 		hist,
 		holder,
 		...(held !== undefined && held < 20 ? { held } : {}),
+		...(win.chinned ? { board: true } : {}),
 		// (The sim's own shot clock at the shot, where its lines carry one, and
 		// the window back from it - no more than a full clock.)
 		sc:

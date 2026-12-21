@@ -23,6 +23,7 @@ import {
 import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
+import { boardBins } from "./boardHold.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
 import { assistFirst, cornerThree, ownHoldLogs, ownKeep } from "./ownTouch.ts";
 import { RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
@@ -407,6 +408,9 @@ export type LearnedStart = {
 	// than 0: still on its way to him, the director's pass): his hands
 	// through that catch before it goes on (HOLD_LEAST). Unsaid, long.
 	held?: number;
+	// He has just come down with it off an offensive board (and holds it, not
+	// on his dribble yet).
+	board?: boolean;
 	// Shot clock at the start (s).
 	sc: number;
 };
@@ -2107,6 +2111,15 @@ export const playLearned = (
 	// it from the start; -1: no word.
 	let ownL = -1;
 	const trip = r.trip ?? (rel - t0) / 10;
+	// (Down with an offensive board as it starts: how far from the rim, ft;
+	// -1 not.)
+	const boardRim =
+		st.board === true && (cfg.boardHold ?? 1) !== 0
+			? Math.hypot(
+					st.hist[0]![st.holder]![0] - RIM_X,
+					st.hist[0]![st.holder]![1] - RIM_Y,
+				)
+			: -1;
 	if (ast < 0 && r.made !== undefined && (cfg.ownTouch ?? 1) !== 0) {
 		const ownRng = rngOf((seed ^ 0x9e3779b9) >>> 0);
 		const first = holder === shooter;
@@ -2215,6 +2228,20 @@ export const playLearned = (
 			ratedCtx(ctx, holder),
 			ratedPer(per, mates),
 		);
+		// OFF THE GLASS (boardHold.ts): the man down with an offensive board,
+		// before his first pass, has the next man catch it when NBA rebounders'
+		// did, by how far in he came down with it - not when the planner,
+		// which never saw a trip begin off the glass, has a man bringing it up
+		// into the set pass it. (Each mate's timing so; who gets it, the
+		// planner's.)
+		if (boardRim >= 0 && npass === 0 && holder === st.holder) {
+			// (From his catch: the time he has had it, his waits for the way
+			// to open in it - the NBA ones' are.)
+			const had = Math.max(0, Math.round((st.held ?? 0) + wc));
+			for (let q = 0; q < dt.length; q++) {
+				dt[q] = boardBins(boardRim, had, dt[q]!.length);
+			}
+		}
 		const lp = Float64Array.from(pick);
 		const allow = [
 			true,
@@ -3771,6 +3798,12 @@ export const playLearned = (
 	};
 	const laneWait = (t: number, d: number): boolean => {
 		if (!plan || LW0.ok.length < 2) {
+			return false;
+		}
+		// (The man down with a board, his first pass: its NBA timing is
+		// when NBA rebounders' were caught, their waits for the way in it -
+		// not held a tenth more for it on top of that. See boardHold.ts.)
+		if (boardRim >= 0 && npass === 0 && holder === st.holder) {
 			return false;
 		}
 		if (plan.held >= (plan.j === shooter ? LW0.mostShooter : LW0.most)) {
