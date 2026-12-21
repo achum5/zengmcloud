@@ -57,12 +57,15 @@ import {
 } from "./mateRoom.ts";
 import {
 	HELP_BAND,
+	HELP_PACE,
 	HELP_RIM,
 	HELP_SHOT,
 	HELP_SHOT_R,
 	HELP_W,
+	helpAt,
 	helpClass,
 	helpMove,
+	helpPace,
 	helpRank,
 	helpWho,
 } from "./helpRoom.ts";
@@ -5010,8 +5013,8 @@ export const playLearned = (
 			}
 			// HELP STAYS HOME (helpRoom.ts): a defender off the ball no nearer
 			// the man with it 0.4 s on than his own share of NBA help were,
-			// for how far his own man is from him - till the man with it goes
-			// up in close.
+			// for how far his own man is from him and whether the man with it
+			// is still, on the move or coming in - till he goes up in close.
 			const hpW = cfg.helpW ?? HELP_W;
 			if (
 				cH === 0 &&
@@ -5033,13 +5036,11 @@ export const playLearned = (
 					helpU[i] =
 						keepU * helpU[i]! + Math.sqrt(1 - keepU * keepU) * helpRng.normal();
 					const m = S.MU[t * 10 + i]!;
-					const vin =
-						(Math.hypot(
-							gen[(Math.max(0, t - 2) * 10 + holder) * 2]! - RIM_X,
-							gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]! - RIM_Y,
-						) -
-							hr) /
-						0.2;
+					const hx2 = gen[(Math.max(0, t - 2) * 10 + holder) * 2]!;
+					const hy2 = gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]!;
+					const vin = (Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2;
+					// (Still, on the move or coming in at the rim.)
+					const pace = helpPace(vin, Math.hypot(hx - hx2, hy - hy2) / 0.2);
 					const mFrom = Math.hypot(
 						gen[(t * 10 + m) * 2]! - hx,
 						gen[(t * 10 + m) * 2 + 1]! - hy,
@@ -5076,15 +5077,27 @@ export const playLearned = (
 										gen[(t2 * 10 + i) * 2 + 1]! - hy,
 									)) /
 								((t - t2) / 10);
-					const z = helpRank(w, cls, vin, mFrom, stand);
+					const z = helpRank(w, cls, pace, mFrom, stand);
 					cA = Math.max(
 						0,
-						stand + helpMove(w, cls, z, goOut, Math.max(0, u - band)),
+						stand + helpMove(w, cls, pace, z, goOut, Math.max(0, u - band)),
 					);
 					cB = Math.max(
 						cA,
-						stand + helpMove(w, cls, z, goOut, Math.min(1, u + band)),
+						stand + helpMove(w, cls, pace, z, goOut, Math.min(1, u + band)),
 					);
+					// (No nearer him than his own place among NBA help in his
+					// place - and from nearer, back out to it no faster than
+					// NBA help so placed backed off.)
+					const fl = helpAt(w, cls, pace, mFrom, Math.max(0, u - band));
+					if (cB < fl) {
+						cA = cB = Math.max(
+							cB,
+							Math.min(fl, stand + helpMove(w, cls, pace, z, goOut, HELP_PACE)),
+						);
+					} else {
+						cA = Math.max(cA, fl);
+					}
 				}
 			}
 			// THE DRIVE AND THE KICK (driveLate.ts): the man with it who is

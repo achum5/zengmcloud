@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1608,
+		date: "2026-12-21",
+		text: "3D games: help defenders give a player posting up or standing with the ball more room, like NBA help does, instead of sagging in on him. A helper the play has drawn in too close now drifts back out to where NBA help would be, at an NBA pace, so post-ups get doubled less often and the other defenders stay closer to their own men.",
+	},
+	{
 		n: 1607,
 		date: "2026-12-21",
 		text: "3D screens now look and work like the NBA's. The screener walks into his spot on the defender's hip and is set, facing him, as the defender arrives (not after the handler is gone), defenders run into him, and he comes off it once the man he screened for is past. Defenders choose to go over or under from the handler's three-point shooting, as NBA defenses do, and go under about as often as they do; off-ball screens show up as screens too.",
