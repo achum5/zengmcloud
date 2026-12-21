@@ -400,6 +400,7 @@ export const carryThrough = (
 	// HELD_GATHER_MOST).
 	caught = false,
 	shot?: Act,
+	receptionTime?: number,
 ): boolean => {
 	// A quick catch can arrive after the shooting dip has started.
 	// Use the same plant deadline as a live dribble pickup, and never
@@ -446,6 +447,11 @@ export const carryThrough = (
 		return false;
 	}
 	const m = moves[k]!;
+	// A pickup refits the entire incoming run. If it spans the pass,
+	// leave it to throughJumpers to split at the original catch first.
+	if (receptionTime !== undefined && m.t0 < receptionTime && receptionTime < m.t1) {
+		return false;
+	}
 	if (isStepBackMove(tr, m)) {
 		return false;
 	}
@@ -720,6 +726,14 @@ const controlStartIndex = (ball: readonly BallSeg[], shot: number, pid: number) 
 	return i;
 };
 
+const receptionAt = (ball: readonly BallSeg[], shot: number, pid: number) => {
+	const first = controlStartIndex(ball, shot, pid);
+	const tc = ball[first]!.t0;
+	const pass = ball[first - 1];
+	return pass?.kind === "fly" && !pass.dead && pass.t1 === tc &&
+		"pid" in pass.to && pass.to.pid === pid ? tc : undefined;
+};
+
 // The first hold after the final bounce is the pickup. Later hold
 // markers leave it unchanged. Never look through a pass or another owner.
 const lastDribbleBefore = (
@@ -800,7 +814,8 @@ export const throughPullUps = (
 			(a) => a.jump !== undefined && a.t0 <= f.t0 && f.t0 <= jumpLanding(a),
 		);
 		const jumper = shot?.anim.startsWith("shoot") ? shot : undefined;
-		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper)) {
+		const reception = jumper && receptionAt(ball, k, pid);
+		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper, reception)) {
 			n++;
 		}
 	}
@@ -2595,14 +2610,8 @@ export const throughJumpers = (
 		let reception: Move | undefined;
 		if (staged && (staged.anim === "run" || staged.anim === "dribble") &&
 			!staged.steady && staged.face === undefined) {
-			const first = controlStartIndex(ball, k, tr.pid);
-			const tc = ball[first]!.t0;
-			const pass = ball[first - 1];
-			if (
-				staged.t0 < tc && tc < staged.t1 &&
-				pass?.kind === "fly" && !pass.dead && pass.t1 === tc &&
-				"pid" in pass.to && pass.to.pid === tr.pid
-			) {
+			const tc = receptionAt(ball, k, tr.pid);
+			if (tc !== undefined && staged.t0 < tc && tc < staged.t1) {
 				const at = spotAt(tr, tc);
 				const pace = paceAlong(moveShape(staged, len(staged)), (tc - staged.t0) / 1000);
 				reception = { ...staged, t1: tc, to: at, v1: pace };
