@@ -10,10 +10,53 @@
 ;; The rows one after another in the one call: W read from memory for the
 ;; first and from the cache for the rest, not fetched afresh after whatever
 ;; ran between one man's call and the next's.
+;;
+;; The weights are in a memory no script ever opens: x comes in from the
+;; small one of linRoom.wat and out goes back to it, 16 bytes at a time by
+;; that module's own get and put. Safari's engine counts a memory a script has
+;; opened twice over (the memory, and the buffer on it), and lets a worker's
+;; heap grow to some three times what it counts before it clears through it:
+;; the weights' 7 MB counted as 14 were 20 MB more of each builder on a phone.
 ;; Assembled by wabt's wat2wasm (SIMD on), into lin.wasm.ts.
 (module
-  (memory (export "mem") 1)
+  (import "room" "get" (func $get (param i32) (result v128)))
+  (import "room" "put" (func $put (param i32) (param v128)))
+  (memory 1)
+  (func (export "grow") (param $pages i32)
+    (drop (memory.grow (local.get $pages))))
+  ;; n bytes (up to the next 16) from the room into here - x, and, as they
+  ;; are loaded, the weights - and out of here into it.
+  (func $take (export "take") (param $to i32) (param $from i32) (param $n i32)
+    (local $i i32)
+    (block $done
+      (loop $l
+        (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+        (v128.store (i32.add (local.get $to) (local.get $i))
+          (call $get (i32.add (local.get $from) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 16)))
+        (br $l))))
+  (func $give (param $to i32) (param $from i32) (param $n i32)
+    (local $i i32)
+    (block $done
+      (loop $l
+        (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+        (call $put (i32.add (local.get $to) (local.get $i))
+          (v128.load (i32.add (local.get $from) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 16)))
+        (br $l))))
+  ;; The sum, x from the room (at $rx) and out to it (at $ro).
   (func (export "lin")
+    (param $w i32) (param $b i32) (param $nin i32) (param $nout i32)
+    (param $x i32) (param $out i32) (param $nz i32) (param $relu i32)
+    (param $rows i32) (param $rx i32) (param $ro i32)
+    (call $take (local.get $x) (local.get $rx)
+      (i32.shl (i32.mul (local.get $nin) (local.get $rows)) (i32.const 2)))
+    (call $sum (local.get $w) (local.get $b) (local.get $nin) (local.get $nout)
+      (local.get $x) (local.get $out) (local.get $nz) (local.get $relu)
+      (local.get $rows))
+    (call $give (local.get $ro) (local.get $out)
+      (i32.shl (i32.mul (local.get $nout) (local.get $rows)) (i32.const 2))))
+  (func $sum
     (param $w i32) (param $b i32) (param $nin i32) (param $nout i32)
     (param $x i32) (param $out i32) (param $nz i32) (param $relu i32)
     (param $rows i32)
