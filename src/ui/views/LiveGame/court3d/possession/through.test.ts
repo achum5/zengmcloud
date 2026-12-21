@@ -1037,6 +1037,9 @@ describe("on through the catch", () => {
 				],
 				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
 			);
+			if (extra) {
+				shooter.acts.unshift(act(1100, 2150, "shoot", { quiet: true, jump: [0.1, 0.6, 1.4] }));
+			}
 			const ball: BallSeg[] = [
 				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
 				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
@@ -1737,27 +1740,33 @@ describe("closing out through the shot", () => {
 		assert.isAbove(riseGap(60.1, 23.45, -0.6), 1.42);
 	});
 
-	test("keeps clearance during lateral drift between release and landing", () => {
-		const shooter = shooterAt(58.8, 23);
-		shooter.acts.push(act(1600, 2800, "shoot", { jump: [1 / 6, 5 / 6, 1.4] }));
-		shooter.moves = [{
-			...run(1800, 2600, 57.9, 61.5),
-			from: { x: 57.9, y: 23 },
-			to: { x: 61.5, y: 23 },
-			v0: 4.5,
-			v1: 4.5,
-		}];
-		const d = defender([closeout()], [{ ...contest, t0: 1940, t1: 2620 }]);
-		const tracks = new Map([[1, shooter], [2, d]]);
-		assert.strictEqual(throughContests(tracks, shot), 1);
-		let gap = Infinity;
-		for (let t = 2000; t <= 2589; t++) {
-			const a = spotAt(shooter, t);
-			const b = spotAt(d, t);
-			gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
-		}
-		assert.isAtLeast(gap, 1.5 - 1e-6);
-	});
+	for (const overlap of [false, true]) {
+		test(`keeps clearance during lateral drift (overlapping recovery=${overlap})`, () => {
+			const shooter = shooterAt(58.8, 23);
+			if (overlap) {
+				// The prior landing precedes this jump, but its recovery spans release.
+				shooter.acts.push(act(1100, 2100, "shoot", { jump: [0.1, 0.65, 1.4] }));
+			}
+			shooter.acts.push(act(1600, 2800, "shoot", { jump: [1 / 6, 5 / 6, 1.4] }));
+			shooter.moves = [{
+				...run(1800, 2600, 57.9, 61.5),
+				from: { x: 57.9, y: 23 },
+				to: { x: 61.5, y: 23 },
+				v0: 4.5,
+				v1: 4.5,
+			}];
+			const d = defender([closeout()], [{ ...contest, t0: 1940, t1: 2620 }]);
+			const tracks = new Map([[1, shooter], [2, d]]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			let gap = Infinity;
+			for (let t = 2000; t <= 2589; t++) {
+				const a = spotAt(shooter, t);
+				const b = spotAt(d, t);
+				gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
+			}
+			assert.isAtLeast(gap, 1.5 - 1e-6);
+		});
+	}
 
 	const checkLateralBrake = (
 		running: boolean,

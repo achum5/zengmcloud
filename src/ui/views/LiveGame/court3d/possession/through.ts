@@ -733,6 +733,18 @@ const dribbleStart = (ball: readonly BallSeg[], last: number) => {
 	return start;
 };
 
+// Recovery from an earlier shot can overlap the next release. Use
+// the same airborne interval for the gather, drift and defender clearance.
+const jumperAtRelease = (tr: Track, release: number) =>
+	tr.acts.find((a) => {
+		if (!a.jump || !a.anim.startsWith("shoot")) {
+			return false;
+		}
+		const duration = a.t1 - a.t0;
+		return a.t0 + a.jump[0] * duration <= release &&
+			release <= a.t0 + a.jump[1] * duration;
+	});
+
 // Every jumper off the dribble - a pull-up - laid on through his pick-up:
 // still going as he takes it into his hands, the stride or two of his
 // gather under him, stopped on the play's spot a moment before he goes up.
@@ -757,7 +769,7 @@ export const throughPullUps = (
 		const up = ball[last + 1]!;
 		// (His shot: up off the floor with it.)
 		const tr = tracks.get(pid);
-		const shot = tr?.acts.find(
+		const shot = (tr && jumperAtRelease(tr, f.t0)) ?? tr?.acts.find(
 			(a) => a.jump !== undefined && a.t0 <= f.t0 && a.t1 >= f.t0,
 		);
 		const jumper = shot?.anim.startsWith("shoot") ? shot : undefined;
@@ -1687,9 +1699,7 @@ export const throughContests = (
 		// A drifting jumper can still be coming toward the defender after
 		// the contest lands. Reserve the end of the shooter's landing brake
 		// laid by throughJumpers, without following him onto his next run.
-		const shot = shooter.acts.find(
-			(a) => a.jump && a.anim.startsWith("shoot") && a.t0 <= r && r <= a.t1,
-		);
+		const shot = jumperAtRelease(shooter, r);
 		const lift = shot?.jump && shot.t0 + shot.jump[0] * (shot.t1 - shot.t0);
 		const land = shot?.jump && shot.t0 + shot.jump[1] * (shot.t1 - shot.t0);
 		const brake =
@@ -2482,22 +2492,13 @@ export const throughJumpers = (
 			continue;
 		}
 		const tr = tracks.get(f.from.pid);
-		const c = tr?.acts.find(
-			(a) =>
-				a.jump !== undefined &&
-				a.anim.startsWith("shoot") &&
-				a.t0 <= f.t0 &&
-				a.t1 >= f.t0,
-		);
+		const c = tr && jumperAtRelease(tr, f.t0);
 		if (!tr || !c?.jump) {
 			continue;
 		}
 		const D = c.t1 - c.t0;
 		const off = c.t0 + c.jump[0] * D;
 		const down = c.t0 + c.jump[1] * D;
-		if (f.t0 < off || f.t0 > down) {
-			continue;
-		}
 		const moves = tr.moves;
 		const S = spotAt(tr, off);
 		const rim = { x: rimX(tr.team), y: COURT_H / 2 };
