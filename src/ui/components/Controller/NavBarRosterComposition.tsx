@@ -9,7 +9,6 @@ import { useLocal } from "../../util/local.ts";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { subscribeToUpdateEvents } from "../../util/updateEventListeners.ts";
 import { schoolTid } from "../../../common/college.ts";
-import { useLocal } from "../../util/local.ts";
 import { useLevelSide } from "./LevelSwitch.tsx";
 import { toWorker } from "../../util/toWorker.ts";
 import {
