@@ -20,14 +20,15 @@
 - Vercel doesn't build this repo any more: GitHub Actions does
   (`.github/workflows/deploy.yml`) and uploads the result with `vercel deploy
   --prebuilt`, which bills Vercel half as much (the owner, 2026-12-02).
-  Pushes deploy nothing (the owner, 2026-12-21: fewer deployments), except
+  Other pushes deploy nothing (the owner, 2026-12-21: fewer deployments), except
   one with `[deploy-now]` in a commit message, which puts bbgmcloud live right
   away: use it for changes the owner shouldn't wait an hour for (auto play
   scheduler, league/sync/multiplayer fixes, anything blocking play), never for
   3D or other changes that can wait (the owner, 2026-12-21). bbgmcloud
-  goes live once an hour (at :17 UTC) with everything pushed to `master` that
-  hour, and not at all in an hour with no pushes; fbgmcloud (same repo) once
-  a day. A football fix that should go live sooner puts `[fbgm]` in its commit
+  goes live at most once an hour: the first push to `master` an hour or more
+  after the last deploy began takes everything pushed since out with it
+  (GitHub's own timer runs hours late here; it is only the backstop, the
+  owner, 2026-12-21); fbgmcloud (same repo) once a day. A football fix that should go live sooner puts `[fbgm]` in its commit
   message (out at the next hourly run). Keep pushing finished work to `master`
   as soon as it's done (a cloud container's unpushed commits are lost); tell
   the owner it's live within the hour, not live now. A deploy right away, or a

@@ -29,6 +29,26 @@ describe("the city a game's broadcast begins over", () => {
 		assert.strictEqual(new Set(keys).size, 29);
 	});
 
+	test("and every other North American city", () => {
+		const game = { season: 2026, date: "2026-12-21", tip: 1320 };
+		const keys = [
+			"Albuquerque Anchorage Austin Baltimore Boise Buffalo Calgary Cincinnati Columbus Edmonton Honolulu Jacksonville Kansas_City Las_Vegas Louisville Montreal Nashville Newark Oakland Omaha Ottawa Pittsburgh Providence Quebec Raleigh San_Diego San_Jose Seattle St._Louis Tampa Vancouver Virginia_Beach Winnipeg",
+			// (By a state's name: the city it plays in.)
+			"Hawaii Kentucky New_Jersey",
+		].map((names) =>
+			names
+				.split(" ")
+				.map(
+					(region) =>
+						cityFilmOf({ region: region.replace("_", " ") }, undefined, game)
+							?.key,
+				),
+		);
+		assert.strictEqual(new Set(keys[0]).size, 33);
+		assert.notInclude(keys[0], undefined);
+		assert.deepEqual(keys[1], ["hnl", "lou", "nwk"]);
+	});
+
 	test("at the game's own tip, winter and summer time", () => {
 		const sf = { region: "San Francisco" };
 		// 10 PM ET is 3 AM UTC in December, 2 AM in April.

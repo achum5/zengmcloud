@@ -303,3 +303,6 @@ CITIES = {
 import cities_nba  # noqa: E402
 
 CITIES.update(cities_nba.CITIES)
+import cities_na  # noqa: E402
+
+CITIES.update(cities_na.CITIES)

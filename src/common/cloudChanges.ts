@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1663,
+		date: "2026-12-21",
+		text: "33 more cities have their own flyover at the start of 3D games, so every city in the US and Canada now does: the Gateway Arch, the Space Needle with Mount Rainier behind it, the Las Vegas Strip, Pittsburgh's three rivers, Diamond Head, the Château Frontenac and so on. The NBA cities' own are better too, with more of their real domes, towers and antennas.",
+	},
+	{
+		n: 1662,
+		date: "2026-12-21",
+		text: "Each team in 3D games now has its own style of offense, taken from tracking of the 30 NBA teams of 2015-16. Some run one ball screen after another, others run more cuts and screens away from the ball, and a team keeps its style from game to game.",
+	},
+	{
 		n: 1661,
 		date: "2026-12-21",
 		text: "The baskets in 3D games are rebuilt to match real NBA ones: a curved steel arm, thicker padding, cables, a camera behind the glass, and steel, padding and glass that shine. The benches have real courtside chairs with the home team's logo on the back. It all takes less of a phone's memory than before.",

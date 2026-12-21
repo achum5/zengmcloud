@@ -485,6 +485,9 @@ export type LearnedStart = {
 	board?: boolean;
 	// Shot clock at the start (s).
 	sc: number;
+	// The offense's and the defense's systems of play, where the planner has
+	// them (settings.sets) and the teams are known: systems.ts.
+	sys?: { o: readonly number[]; d: readonly number[] };
 };
 
 export type LearnedResult = {
@@ -676,6 +679,11 @@ class Match {
 // about a real defender's read of it. The offense knows its own from when
 // it is planned.)
 const ACT_SEE = 10;
+// (An action planner option's kind, as a system tilts it - systems.ts: 1
+// drive, 2 post, 3 iso, then for each mate 4 a ball screen, 5 a handoff, 6
+// a cut, and 7 off-ball screens.)
+const kindOfOption = (y: number): number =>
+	y <= 3 ? y : y <= 15 ? 4 + ((y - 4) % 3) : 7;
 
 // (Pace needed to cover d in dt, at most 25 ft/s.)
 const need = (dx: number, dy: number, dt: number): [number, number] => {
@@ -2142,6 +2150,9 @@ export const playLearned = (
 } => {
 	const cfg = N.settings;
 	const AHEAD = cfg.ahead;
+	// (The two teams' systems, where the planner has them: see systems.ts.)
+	const sysO = st.sys?.o;
+	const sysD = st.sys?.d;
 	const rng = rngOf(seed);
 	// (Each man's own draw among NBA men closing out on a shooter - see
 	// closeouts.ts - from a stream of its own, the rest drawn as before.)
@@ -3273,7 +3284,8 @@ export const playLearned = (
 	// (What has been run: when each planned action starts, and its type - 1
 	// ball screen, 2 handoff, 3 off-ball screen, 4 post, 5 iso, 6 drive, 7
 	// cut.)
-	const ran: { at: number; ty: number }[] = [];
+	// (And who was in each: its main man, his partner - -1 none.)
+	const ran: { at: number; ty: number; m0: number; m1: number }[] = [];
 	let actAt = -1;
 	let touchAt = 0;
 	const actions: {
@@ -3389,16 +3401,49 @@ export const playLearned = (
 			nP,
 			nT,
 		);
+		// (Where the planner was fitted with more of what has been run - its
+		// rows `.ws`: the action before the last and how long since the last
+		// began; each mate's part in the last two, main man or partner. A
+		// set's actions follow on from the ones before, the same men in them:
+		// a screen for the man just off one, the roller's man screened.)
+		const wide = N.actions!.c1.nin === ctx0.length + ex.ctx.length + 8 + 8 + 1;
 		const F0 = per0.length / 4;
-		const per = new Float32Array(4 * (F0 + 4));
+		const FS = F0 + 4 + (wide ? 4 : 0);
+		const per = new Float32Array(4 * FS);
 		for (let k = 0; k < 4; k++) {
-			per.set(per0.subarray(k * F0, (k + 1) * F0), k * (F0 + 4));
-			per.set(ex.per[k]!, k * (F0 + 4) + F0);
+			per.set(per0.subarray(k * F0, (k + 1) * F0), k * FS);
+			per.set(ex.per[k]!, k * FS + F0);
 		}
-		const ctx = new Float32Array(ctx0.length + ex.ctx.length + 8);
+		const ctx = new Float32Array(
+			ctx0.length + ex.ctx.length + 8 + (wide ? 8 + 1 : 0),
+		);
 		ctx.set(ctx0);
 		ctx.set(ex.ctx, ctx0.length);
 		ctx[ctx0.length + ex.ctx.length + prev] = 1;
+		if (wide) {
+			let last: (typeof ran)[number] | undefined;
+			let last2: (typeof ran)[number] | undefined;
+			for (const r of ran) {
+				if (r.at < t && (!last || r.at >= last.at)) {
+					last2 = last;
+					last = r;
+				} else if (r.at < t && (!last2 || r.at >= last2.at)) {
+					last2 = r;
+				}
+			}
+			let q = ctx0.length + ex.ctx.length + 8;
+			ctx[q + (last2?.ty ?? 0)] = 1;
+			q += 8;
+			ctx[q] = Math.min(last ? (t - last.at) / 10 : 6, 6) / 5;
+			for (let k = 0; k < 4; k++) {
+				const j = mates[k]!;
+				const o = k * FS + F0 + 4;
+				per[o] = last?.m0 === j ? 1 : 0;
+				per[o + 1] = last?.m1 === j ? 1 : 0;
+				per[o + 2] = last2?.m0 === j ? 1 : 0;
+				per[o + 3] = last2?.m1 === j ? 1 : 0;
+			}
+		}
 		const nearD = (j: number) => {
 			let g = -1;
 			let gd = Infinity;
@@ -3438,6 +3483,13 @@ export const playLearned = (
 			}
 		}
 		const { logit, E } = actionsApply(N, ctx, per, pair);
+		// (The offense's system: how much more or less than the league it
+		// runs each kind of action - see systems.ts.)
+		if (sysO) {
+			for (let y = 1; y < logit.length; y++) {
+				logit[y] = logit[y]! + sysO[kindOfOption(y)]!;
+			}
+		}
 		// (A handoff only to the man the ball plan has it go to next.)
 		for (let k = 0; k < 4; k++) {
 			if (!plan || plan.j !== mates[k]) {
@@ -3528,7 +3580,14 @@ export const playLearned = (
 			m0 = mates[j]!;
 			m1 = mates[k]!;
 		}
-		const cov = ty <= 2 ? pickFrom(hd.cov, rng) : -1;
+		// (... and the defense's, how it guards ball screens and handoffs.)
+		const covL = Float64Array.from(hd.cov);
+		if (sysD) {
+			for (let c = 0; c < covL.length; c++) {
+				covL[c] = covL[c]! + sysD[c]!;
+			}
+		}
+		const cov = ty <= 2 ? pickFrom(covL, rng) : -1;
 		const d0 = nearD(m0);
 		const d1 = m1 >= 0 ? nearD(m1) : -1;
 		const men = [m0, m1, d0, d1 === d0 ? -1 : d1];
@@ -3573,7 +3632,7 @@ export const playLearned = (
 			wp[2 * r] = px;
 			wp[2 * r + 1] = py;
 		}
-		ran.push({ at: fs, ty });
+		ran.push({ at: fs, ty, m0, m1 });
 		actAt = fs;
 		actions.push({ t: (fs - t0) / 10, ty, men, cov, wp });
 		plansA.push({

@@ -359,6 +359,9 @@ export type CourtPlayer = {
 	// The hand he shoots and dribbles with, where it is picked or the real
 	// man's is known (see lefty.ts withHands).
 	hand?: "L" | "R";
+	// His team's, where it is known: which system of play it runs (see
+	// learned/systems.ts).
+	tid?: number;
 };
 
 export type Move = {

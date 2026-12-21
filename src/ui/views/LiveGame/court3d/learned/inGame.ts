@@ -23,6 +23,7 @@ import { hash01 } from "../stepper.ts";
 import { inchesOf, stepsPerSecond } from "../possession/gait.ts";
 import type { Nets } from "./nets.ts";
 import { ratedInputs } from "../rated/inputs.ts";
+import { systemsOf } from "./systems.ts";
 
 // Tries at it (another draw each) before the director keeps his.
 const TRIES = 3;
@@ -619,10 +620,18 @@ export const learnedFrames = (
 		before?.kind === "fly" && "pid" in before.to && before.to.pid === holderPid
 			? (ta - before.t1) / FRAME
 			: undefined;
+	// (Each team's system of play, where the planner has them: systems.ts.)
+	const sets = N.settings.sets;
+	const tidOf = (side: Side) => players.find((p) => p.team === side)?.tid;
 	const start: LearnedStart = {
 		men,
 		hist,
 		holder,
+		...(sets
+			? {
+					sys: systemsOf(sets, tidOf(win.team), tidOf(win.team === 0 ? 1 : 0)),
+				}
+			: {}),
 		...(held !== undefined && held < 20 ? { held } : {}),
 		...(win.chinned ? { board: true } : {}),
 		// (The sim's own shot clock at the shot, where its lines carry one, and
