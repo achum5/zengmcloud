@@ -1,5 +1,5 @@
 #!/bin/sh
-# The players' body, built in Blender on MakeHuman's base mesh stood on the
+# The players' body, built in Blender on a sculpted athlete stood on the
 # court's skeleton and baked for the court, his shoes modeled in Blender
 # and put on it (and the same shoe cut low, cut high and made the old
 # canvas way, as offsets from it), his uniform - jersey and shorts, hung as
@@ -20,7 +20,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 cd "$ROOT"
 COURT3D_BODY_OUT="$WORK/masses.json" npx vitest run --project basketball src/ui/views/LiveGame/court3d/meshMasses.test.ts
-blender -b --factory-startup --python "$HERE/human.py" -- "$WORK/masses.json" "$WORK/out" "${FACES:-6000}"
+blender -b --factory-startup --python "$HERE/human.py" -- "$WORK/masses.json" "$WORK/out" "${FACES:-5400}"
 blender -b --factory-startup --python "$HERE/weights.py" -- "$WORK/masses.json" "$WORK/out/classic.blend" "$WORK/out/weights.npz"
 python3 "$HERE/bake.py" "$WORK/masses.json" "$WORK/out" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 blender -b --factory-startup --python "$HERE/shoe.py" -- "$WORK/out" src/ui/views/LiveGame/court3d/bodyMesh.data.ts

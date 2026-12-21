@@ -2940,10 +2940,7 @@ const plannedYawOf = (
 		// drifts, and back onto it as he stops for it.)
 		const most = Math.max(
 			CATCH_OPEN_MAX,
-			alongPts(
-				offenseAt(tl, t) === tr.team ? WATCH_OFFENSE : WATCH_DEFENSE,
-				watchPace(tl, tr, t),
-			),
+			alongPts(WATCH_MOST, watchPace(tl, tr, t)),
 		);
 		return openTo(heading, d, most, yawNow);
 	}
@@ -3119,19 +3116,32 @@ const watchYaw = (
 // way he goes only as he picks up pace - not swung right round onto where
 // he walks every time he sets off a step, and back round onto the ball
 // every time he stops (a turret: an eighth of their walking turned at full
-// speed). On the defense he keeps his chest to the ball to a quicker pace
-// - a shuffle, a backpedal - than on the offense. (How far round off the
-// way he goes, by how fast he goes, read over WATCH_DT either side, ms.
-// What he would face right round behind him: round to the side he is
-// turned to already, not whichever a hair's difference points.) As NBA men
-// do on a broadcast's film (hips, measured on the floor off the way they
-// go, median): 50-60 degrees at a walk or a jog, offense and defense alike,
-// still 45 at 7-10 feet a second, 23 at 10-14, and even at a sprint 10-12 -
-// a man running back up the floor still turned a little to the ball. Not
-// square to his run by a jog, as he was, his chest swung round on his hips
-// to the ball instead.
+// speed). (WATCH_MOST: the furthest round off the way he goes his body
+// goes, by how fast he goes, read over WATCH_DT either side, ms - as NBA
+// men's hips on a broadcast's film, even at a sprint still turned a little
+// to the ball.)
+//
+// AND HIS HEAD DOES THE WATCHING, NOT ONLY HIS HIPS: walking somewhere with
+// the ball off to one side of him, a man's body turns half the way to it
+// and his head the rest (see lookToward) - his body more only as far as his
+// head can't go on round (LOOK_MOST), or as he comes to a stand, or as he
+// picks up to a run and carries his head with his chest (WATCH_SHARE, by
+// his pace). Not his hips swung right round onto the ball and held there as
+// far round as his pace lets them, whichever way he goes: side on to it,
+// push-stepping across the floor over half the time he walks. And the ball
+// so far round behind him that neither will do - his body as far as it goes
+// and his head as far as that - he turns and goes backward facing it, at up
+// to WATCH_BACK_UNDER feet a second: no more than a walk on the offense, a
+// backpedal on the defense, the one thing they do differently.
+//
+// As the men on a broadcast's film do (SAM 3D Body; one game and few men,
+// so a rough guide), their hips forward / side on (54-120 degrees) /
+// backward to the way they go: offense 54 / 31 / 15% at 2-4 ft/s, 53 / 47 /
+// 0% at 4-7, defense 49 / 18 / 33% and 29 / 32 / 39%. Ours, held as far
+// round as they went, had 32 / 59 / 9 and 38 / 59 / 4, defense 28 / 38 / 33
+// and 29 / 60 / 12.
 const WATCH_DT = 250;
-const WATCH_OFFENSE: [number, number][] = [
+const WATCH_MOST: [number, number][] = [
 	[1, Math.PI],
 	[2.5, 70 * DEG],
 	[4, 60 * DEG],
@@ -3141,16 +3151,18 @@ const WATCH_OFFENSE: [number, number][] = [
 	[18, 12 * DEG],
 	[24, 0],
 ];
-const WATCH_DEFENSE: [number, number][] = [
-	[2, Math.PI],
-	[4, 100 * DEG],
-	[5.5, 70 * DEG],
-	[9, 45 * DEG],
-	[12, 35 * DEG],
-	[15, 22 * DEG],
-	[18, 12 * DEG],
-	[24, 0],
+const WATCH_SHARE: [number, number][] = [
+	[1.5, 1],
+	[2.5, 0.5],
+	[4, 0.5],
+	[9, 1],
 ];
+const WATCH_BACK_UNDER = { offense: 3.5, defense: 6.5 };
+// (Going backward already, he keeps on with it as long as it is this much
+// nearer in front, and this much quicker - degrees, feet a second: not
+// turned back round to the front and round again as it wavers about the
+// line.)
+const WATCH_BACK_KEEP = [20, 0.75] as const;
 const alongPts = (pts: [number, number][], v: number): number => {
 	if (v <= pts[0]![0]) {
 		return pts[0]![1];
@@ -3165,13 +3177,16 @@ const alongPts = (pts: [number, number][], v: number): number => {
 	return pts.at(-1)![1];
 };
 // (How fast he goes, read over WATCH_DT either side: ft a second.)
-const watchPace = (tl: CourtTimeline, tr: Track, t: number): number => {
-	const from = readFrom(tl, t, WATCH_DT);
-	whereAt(tr, from);
+const watchPace = (tl: CourtTimeline, tr: Track, t: number): number =>
+	pacedOver(tr, readFrom(tl, t, WATCH_DT) + WATCH_DT, WATCH_DT);
+// (The ground he covers from `dt` ms before t to as long after it: ft a
+// second.)
+const pacedOver = (tr: Track, t: number, dt: number): number => {
+	whereAt(tr, t - dt);
 	const ax = wX;
 	const ay = wY;
-	whereAt(tr, from + 2 * WATCH_DT);
-	return Math.hypot(wX - ax, wY - ay) / ((2 * WATCH_DT) / 1000);
+	whereAt(tr, t + dt);
+	return Math.hypot(wX - ax, wY - ay) / ((2 * dt) / 1000);
 };
 const watching = (
 	tl: CourtTimeline,
@@ -3183,17 +3198,34 @@ const watching = (
 	fallback: number,
 	yawNow: number | undefined,
 ): number => {
-	const watch = watchYaw(tl, tr, t, here, mv, fallback);
 	const v = watchPace(tl, tr, t);
-	const most = alongPts(
-		offenseAt(tl, t) === tr.team ? WATCH_OFFENSE : WATCH_DEFENSE,
-		v,
-	);
-	const d = wrapAngle(watch - heading);
-	if (Math.abs(d) <= most) {
-		return watch;
+	const most = alongPts(WATCH_MOST, v);
+	const d = wrapAngle(watchYaw(tl, tr, t, here, mv, fallback) - heading);
+	const a = Math.abs(d);
+	const back = most + LOOK_MOST * DEG;
+	const under =
+		WATCH_BACK_UNDER[offenseAt(tl, t) === tr.team ? "offense" : "defense"];
+	if (a > back && v < under) {
+		return heading + d;
 	}
-	const behind = Math.abs(d) > Math.PI * 0.85;
+	// (Near enough either line, the way he is turned decides it: only there
+	// is it asked - see targetOnBeat.)
+	if (a > back - WATCH_BACK_KEEP[0] * DEG && v < under + WATCH_BACK_KEEP[1]) {
+		turnedDecides = true;
+		if (
+			yawNow !== undefined &&
+			Math.abs(wrapAngle(yawNow - heading)) > Math.PI / 2
+		) {
+			return heading + d;
+		}
+	}
+	const want = Math.max(alongPts(WATCH_SHARE, v) * a, a - LOOK_MOST * DEG);
+	if (want <= most) {
+		return heading + Math.sign(d) * want;
+	}
+	// (What he would face right round behind him: round to the side he is
+	// turned to already, not whichever a hair's difference points.)
+	const behind = a > Math.PI * 0.85;
 	if (behind) {
 		turnedDecides = true;
 	}
@@ -5010,12 +5042,15 @@ const GAIT_HOLD = 45;
 // (The new possession sim's men going backward up on their feet - not in
 // their stance - at a walk, or at no more than a walk's pace off a jog or a
 // run: walking backward, not dropped into a defender's backpedal, arms out,
-// for a step or two. Feet a second - held across his runs as his gaits are,
+// for a step or two. Feet a second, over BACK_PACE_DT ms either side - not
+// off one quick run of a tenth of a second, down into a backpedal and
+// straight back up out of it - and held across his runs as his gaits are,
 // GAIT_BAND either side of it: see heldPace. And not up out of his stance
 // going back - rising out of it into a run, his man gone by him: his steps
 // back are his backpedal still - not stood up for a step or two walking
 // backward on his way from the one to the other (see offStance).)
 const BACK_WALK_FTPS = 8.5;
+const BACK_PACE_DT = 350;
 const backWalks = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -5074,7 +5109,7 @@ const slowBacks = new MoveMemo<boolean>();
 const slowBack = (tr: Track, run: Run, depth = 0): boolean => {
 	let slow = slowBacks.get(run.mv);
 	if (slow === undefined) {
-		const v = Math.max(shapeOf(run).vc, run.v0, run.v1);
+		const v = pacedOver(tr, (run.s0 + run.s1) / 2, BACK_PACE_DT);
 		if (v <= BACK_WALK_FTPS - GAIT_BAND || v > BACK_WALK_FTPS + GAIT_BAND) {
 			slow = v <= BACK_WALK_FTPS;
 		} else {
