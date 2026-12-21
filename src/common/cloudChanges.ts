@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1641,
+		date: "2026-12-21",
+		text: "3D games now open like a real broadcast, with a flyover of the city: its real streets, buildings, bridges and hills in 3D, in that month's weather, with the sun where it is at tip-off. San Francisco, New York and Denver are first. More cities are coming. Tap Skip to go straight to the pregame show.",
+	},
+	{
 		n: 1640,
 		date: "2026-12-21",
 		text: "3D games: a player dribbling back out turns his body side on and pushes off in wide steps, watching his man, the way real guards do. No more walking backward square to the basket.",

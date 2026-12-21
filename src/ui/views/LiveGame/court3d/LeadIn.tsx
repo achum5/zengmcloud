@@ -135,7 +135,7 @@ const FONT_SRC: [string, string][] = [
 	],
 ];
 let fontsAsked = false;
-const askFonts = () => {
+export const askFonts = () => {
 	if (fontsAsked || typeof FontFace === "undefined") {
 		return;
 	}

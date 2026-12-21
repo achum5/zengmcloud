@@ -547,7 +547,7 @@ export const makeCourtGame = ({
 					if (readyAt === undefined && ready) {
 						readyAt = t;
 					}
-					const lt = leadInTime(plan, t, g.pictureUp);
+					const lt = leadInTime(plan, t, g.pictureUp, heard.controls.covered);
 					g.leadInAt = lt;
 					say({ k: "leadIn", t: lt });
 				},

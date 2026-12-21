@@ -112,6 +112,7 @@ import { noArenaIn } from "./arenaNone.ts";
 import { type Authored } from "./authored.ts";
 import { LeadIn, type LeadInInfo } from "./LeadIn.tsx";
 import { BuildShow } from "./BuildShow.tsx";
+import { CityFilm } from "./city/CityFilm.tsx";
 import { leadersOf, leadInBarsOf, leadInInfoOf } from "./leadInInfo.ts";
 import { leadInCalls } from "./leadIn.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
@@ -440,6 +441,7 @@ const sameControls = (a: Controls | undefined, b: Controls): boolean =>
 	a.narrow === b.narrow &&
 	a.held === b.held &&
 	a.noCardWait === b.noCardWait &&
+	a.covered === b.covered &&
 	a.keyPlays === b.keyPlays &&
 	a.condensed === b.condensed &&
 	a.whole === b.whole &&
@@ -597,12 +599,16 @@ const CourtHere = ({
 	flush = false,
 	onThreadBroke,
 	leadInSeen = false,
+	cover,
 }: Props & {
 	// (The court on a thread of its own gone wrong: made again, here.)
 	onThreadBroke?: () => void;
 	// Its broadcast's lead-in up already, while it was built (see
 	// BuildShow.tsx).
 	leadInSeen?: boolean;
+	// What is on over it before its show begins: the city it is in (see
+	// city/CityFilm.tsx).
+	cover?: ReactNode;
 }) => {
 	const onThreadBrokeRef = useRef(onThreadBroke);
 	onThreadBrokeRef.current = onThreadBroke;
@@ -755,6 +761,13 @@ const CourtHere = ({
 	// see stageCourt.ts pageStarting: over with the page's start.)
 	const startOver = useRef<() => void>(() => {});
 	useEffect(() => {
+		// (Come on with the city over it - a computer: the game staged under
+		// that, not left till a picture nobody sees yet is up.)
+		if (cover) {
+			pageStarted.current = true;
+			stagingWantsMore();
+			return;
+		}
 		pageStarted.current = false;
 		const over = pageStarting();
 		startOver.current = over;
@@ -772,6 +785,7 @@ const CourtHere = ({
 			clearTimeout(t);
 			over();
 		};
+		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid]);
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
@@ -1328,6 +1342,7 @@ const CourtHere = ({
 		narrow,
 		held,
 		noCardWait,
+		covered: !!cover,
 		keyPlays,
 		condensed,
 		whole,
@@ -1808,7 +1823,8 @@ const CourtHere = ({
 			{show.on && show.leadIn && leadInInfo ? (
 				<LeadIn info={leadInInfo} tickRef={leadInTick} opens={!leadInSeen} />
 			) : null}
-			{showScene && showable && !follower && !along ? (
+			{cover}
+			{showScene && showable && !cover && !follower && !along ? (
 				<button
 					type="button"
 					onClick={() => wall.page.say({ k: "skipShow" })}
@@ -1995,6 +2011,14 @@ const useBuiltFirst = (p: Props): number | undefined => {
 	}, [gid]);
 	return st.gid === gid ? st.at : wanted() ? 0 : undefined;
 };
+// Whether its broadcast begins with the city it is in: a game watched from
+// its start, as its show is (see courtGame.ts showWanted).
+const cityWanted = (p: Props) =>
+	firstWanted(p) &&
+	!p.along &&
+	p.cursor === 0 &&
+	p.boxScore?.cityFilm !== undefined;
+
 // THE 3D COURT, made again from the start on the page's own thread if the
 // one of its own it was drawing on gave up (see courtHost.ts) - the game
 // staged again, as on a page loaded again, with nothing else to be done.
@@ -2006,11 +2030,28 @@ const Court3D = (props: Props) => {
 	const building = useBuiltFirst(props);
 	const gid: number | undefined = props.boxScore?.gid;
 	const [seenFor, setSeenFor] = useState<number | undefined>(undefined);
-	if (building !== undefined) {
+	// THE CITY IT IS IN, first of all (see city/CityFilm.tsx): on a computer
+	// over the court as it gets ready; on a phone with nothing of the 3D on
+	// the page beside it - the game built meanwhile, or, built already, the
+	// court up once it is over.
+	const [cityOver, setCityOver] = useState<number | undefined>(undefined);
+	const city =
+		cityWanted(props) && cityOver !== gid ? (
+			<CityFilm
+				key={gid}
+				boxScore={props.boxScore}
+				scoreBug={props.scoreBug}
+				onOver={() => {
+					setCityOver(gid);
+				}}
+			/>
+		) : undefined;
+	if (building !== undefined || (city && buildFirstHere())) {
 		return (
 			<BuildShow
 				boxScore={props.boxScore}
 				at={building}
+				cover={city}
 				flush={props.flush}
 				scoreBug={props.scoreBug}
 				onSeen={() => {
@@ -2024,6 +2065,7 @@ const Court3D = (props: Props) => {
 			key={made}
 			{...props}
 			leadInSeen={gid !== undefined && seenFor === gid}
+			cover={city}
 			onThreadBroke={() => {
 				setMade((n) => n + 1);
 			}}

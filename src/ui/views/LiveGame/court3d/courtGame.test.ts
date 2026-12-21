@@ -68,6 +68,7 @@ const controlsOf = (c: Partial<Controls>): Controls => ({
 	narrow: false,
 	held: false,
 	noCardWait: false,
+	covered: false,
 	keyPlays: undefined,
 	condensed: false,
 	whole: false,
