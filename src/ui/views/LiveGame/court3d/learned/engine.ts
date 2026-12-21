@@ -75,6 +75,26 @@ import { SCREEN_SIDE, sideAt, underOdds } from "./screenRoute.ts";
 import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
 import { PACE_BAND, PACE_K, PACE_W, paceAt, paceCell } from "./catchPace.ts";
 import {
+	OFF_BAND,
+	OFF_LAST,
+	OFF_LEAD,
+	OFF_NEAR,
+	OFF_PACE,
+	OFF_REACH,
+	OFF_SEE,
+	OFF_SLIDE,
+	OFF_SPOTS,
+	OFF_TO_W,
+	OFF_W,
+	OFF_WP_W,
+	offGo,
+	offHold,
+	offOn,
+	offPlace,
+	offSpot,
+	offTo,
+} from "./offScreen.ts";
+import {
 	USE_BAND,
 	USE_CLOSE,
 	USE_COME,
@@ -1243,6 +1263,16 @@ type Scoring = {
 	usA: number;
 	usB: number;
 	usW: number;
+	// (Coming off a screen off the ball: his place as it starts, how near he
+	// is to be to it, by which tenth of the move, how hard.)
+	ofOn: boolean;
+	ofX: number;
+	ofY: number;
+	ofR: number;
+	ofD: number;
+	ofW: number;
+	// (How hard he is kept to where the plan has him.)
+	wpW: number;
 	olO: number;
 	olD: number;
 	OL: typeof OPEN_LANE;
@@ -1316,6 +1346,20 @@ type Scoring = {
 	paceBy: Float64Array;
 	paceW: number;
 };
+// (A man's run off a screen off the ball: whose, when it starts, where he is
+// to be off it, and how far that is from his screener.)
+type OffRun = {
+	sc: { s: number; g: number; on?: number; spot?: [number, number] };
+	at: number;
+	x: number;
+	y: number;
+	far: number;
+	// (His draws for his place beside the screener as it starts, and the
+	// side of him he comes by on - 0 not known yet.)
+	along: number;
+	across: number;
+	side: number;
+};
 // (The rows scoreMoves works out once a call, at least as long as it asks
 // for. Not cleared between calls: each tenth of a row it reads, it has
 // written that call first.)
@@ -1377,6 +1421,13 @@ const scoreMoves = (m: Scoring): void => {
 		usA,
 		usB,
 		usW,
+		ofOn,
+		ofX,
+		ofY,
+		ofR,
+		ofD,
+		ofW,
+		wpW,
 		olO,
 		olD,
 		OL,
@@ -1644,6 +1695,18 @@ const scoreMoves = (m: Scoring): void => {
 			const miss = Math.max(0, e - usB, usA - e);
 			l[k] = l[k]! - (usW * miss * miss) / gVar2;
 		}
+		if (ofOn) {
+			// (Coming to his place beside the screener, as near it by then as
+			// his draw.)
+			const mx = C4[k * 8 + 2 * (ofD - 1)]!;
+			const my = C4[k * 8 + 2 * (ofD - 1) + 1]!;
+			const miss = Math.max(
+				0,
+				Math.hypot(x0 + mx * c - my * s - ofX, y0 + mx * s + my * c - ofY) -
+					ofR,
+			);
+			l[k] = l[k]! - (ofW * miss * miss) / gVar2;
+		}
 		if (keep[k]! > 0) {
 			l[k] = l[k]! - (keepW * keep[k]! * keep[k]!) / gVar2;
 		}
@@ -1731,7 +1794,7 @@ const scoreMoves = (m: Scoring): void => {
 				Math.hypot(x0 + mx * c - my * s - wpX, y0 + mx * s + my * c - wpY) -
 					wpPace * wpLeft,
 			);
-			l[k] = l[k]! - (miss * miss) / gVar2;
+			l[k] = l[k]! - (wpW * miss * miss) / gVar2;
 		}
 		if (!goal && !edge) {
 			continue;
@@ -1879,6 +1942,14 @@ export const playLearned = (
 	// (Each man's own draw among NBA men using a screen: THE SCREEN USED.)
 	const useRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const useU = Array.from({ length: 10 }, () => useRng.normal());
+	// (And the man a screen off the ball is planned for - offScreen.ts: that
+	// screen, when it starts, where he is to be off it; his draws for his
+	// ground and his way by the screener, and the screener's for how long he
+	// is on his spot, their own stream.)
+	const offRng = rngOf((seed ^ 0x6a09e667) >>> 0);
+	const offOf: (OffRun | undefined)[] = Array.from({ length: 10 });
+	const offU = Array.from({ length: 10 }, () => offRng.normal());
+	const offRuns = (cfg.offScreen ?? 1) !== 0;
 	// (And the man with it for how far in he may go before his throw:
 	// driveLate.ts.)
 	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
@@ -2782,6 +2853,10 @@ export const playLearned = (
 		// share of the odds.)
 		under?: boolean;
 		routeU?: number;
+		// (One off the ball: from when he is to be on his spot, and where it
+		// is, once that is known. See offScreen.ts.)
+		on?: number;
+		spot?: [number, number];
 	};
 	const screens: { t: number; s: number; u: number }[] = [];
 	let nScrP = 0;
@@ -2935,7 +3010,14 @@ export const playLearned = (
 	const sets: { m: number; a: number; b: number; u: number }[] = [];
 	// (In a screen's play together: the screener and the man it is for.)
 	const inPlay = (a: number, b: number, t: number) =>
-		setFrom[a]! >= 0 && setFrom[a]! <= t && t < setTo[a]! && setFor[a] === b;
+		(setFrom[a]! >= 0 &&
+			setFrom[a]! <= t &&
+			t < setTo[a]! &&
+			setFor[a] === b) ||
+		(offOf[b] !== undefined &&
+			offOf[b]!.sc.s === a &&
+			t >= offOf[b]!.at - OFF_LEAD &&
+			t < offOf[b]!.at + OFF_LEAD);
 	// (Still in the play of a screen he set, off the ball.)
 	const inScreen = (i: number, t: number) =>
 		i !== holder && setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!;
@@ -3028,6 +3110,11 @@ export const playLearned = (
 		scrNext = undefined;
 		scrUntil = until;
 		actAt = -1;
+		for (let i = 0; i < 10; i++) {
+			if (offOf[i] && offOf[i]!.at > t) {
+				offOf[i] = undefined;
+			}
+		}
 		for (let f = t; f < n; f++) {
 			S.SDT.fill(-1, f * 10, f * 10 + 10);
 			S.UDT.fill(-1, f * 10, f * 10 + 10);
@@ -3284,7 +3371,99 @@ export const playLearned = (
 					) - cfg.screenAt,
 				) / Math.max(0.1, (fs - free) / 10),
 			);
+			if (ty === 3 && offRuns) {
+				// (Off the ball: on his spot from a drawn while before it starts
+				// to a drawn while after, then to his place; and the man it is
+				// for run off it - offScreen.ts.)
+				scrNext.on = Math.max(t, fs - offOn(offRng.next()));
+				scrNext.end = fs + Math.max(1, offHold(offRng.next()));
+				if (WPA[sc] === fs) {
+					WPA[sc] = Math.min(scrNext.end, fs + ACT_AFTER - 1);
+				}
+				offOf[u] = {
+					sc: scrNext,
+					at: fs,
+					x: wp[0]!,
+					y: wp[1]!,
+					far: -1,
+					along: offRng.next(),
+					across: offRng.next(),
+					side: 0,
+				};
+			}
 			screens.push({ t: (fs - t0) / 10, s: sc, u });
+		}
+	};
+	// (A screen off the ball coming up: where it is set, from where the man it
+	// is for is and is to be off it - see offScreen.ts - and the side of it he
+	// comes by on, his own man on the other. Then, till it starts, shifted
+	// into that man's way; set where the screener is once he is in it.)
+	const offWhere = (t: number) => {
+		for (let i = 0; i < 10; i++) {
+			const run = offOf[i];
+			if (!run || t < run.at - OFF_LEAD || run.sc.g < 0) {
+				continue;
+			}
+			const { s, g, spot } = run.sc;
+			if (spot) {
+				const left = run.at - t;
+				if (left <= 0) {
+					continue;
+				}
+				// (The man it is on, where he is going to be as it starts.)
+				const f = Math.min(left, OFF_SEE);
+				const gx = gen[(t * 10 + g) * 2]!;
+				const gy = gen[(t * 10 + g) * 2 + 1]!;
+				const px = gx + (gx - gen[((t - 1) * 10 + g) * 2]!) * f;
+				const py = gy + (gy - gen[((t - 1) * 10 + g) * 2 + 1]!) * f;
+				const hx = gen[(t * 10 + s) * 2]!;
+				const hy = gen[(t * 10 + s) * 2 + 1]!;
+				if (t < run.sc.on! && Math.hypot(px - hx, py - hy) < OFF_REACH) {
+					run.sc.on = t;
+					run.sc.spot = [hx, hy];
+					run.far = -1;
+					continue;
+				}
+				const dx = px - spot[0];
+				const dy = py - spot[1];
+				const d = Math.hypot(dx, dy);
+				const by = Math.min(d - OFF_NEAR, OFF_SLIDE);
+				if (by > 0) {
+					spot[0] += (dx / d) * by;
+					spot[1] += (dy / d) * by;
+					run.far = -1;
+				}
+				continue;
+			}
+			const x0 = gen[(t * 10 + i) * 2]!;
+			const y0 = gen[(t * 10 + i) * 2 + 1]!;
+			const sx = gen[(t * 10 + s) * 2]!;
+			const sy = gen[(t * 10 + s) * 2 + 1]!;
+			const r = Math.max(1e-3, Math.hypot(run.x - x0, run.y - y0));
+			const ex = (run.x - x0) / r;
+			const ey = (run.y - y0) / r;
+			const his =
+				(gen[(t * 10 + g) * 2 + 1]! - y0) * ex -
+					(gen[(t * 10 + g) * 2]! - x0) * ey >=
+				0
+					? 1
+					: -1;
+			let near = Infinity;
+			for (let q = 0; q < OFF_SPOTS; q++) {
+				const [a, b] = offSpot(t - run.at, offRng.next(), offRng.next());
+				const px = Math.min(46, Math.max(1, x0 + a * r * ex - his * b * ey));
+				const py = Math.min(49, Math.max(1, y0 + a * r * ey + his * b * ex));
+				const d = Math.hypot(px - sx, py - sy);
+				if (d < near) {
+					near = d;
+					run.sc.spot = [px, py];
+				}
+			}
+			run.side = -his;
+			run.sc.on = Math.min(
+				run.at,
+				Math.max(run.sc.on!, t + Math.ceil((near / OFF_PACE) * 10)),
+			);
 		}
 	};
 	// (As an action starts, each man in it is set off to his place at the
@@ -4374,6 +4553,7 @@ export const playLearned = (
 			screenGone(t);
 		}
 		screenNow(t);
+		offWhere(t);
 		wayFrom(t);
 		// (The man on him while he goes in with it, and his place among NBA
 		// men doing it, from when it counts.)
@@ -4498,6 +4678,9 @@ export const playLearned = (
 			let sSet = false;
 			let sStill = 0;
 			let sOff = cfg.screenAt;
+			let sHip = false;
+			let sHx = 0;
+			let sHy = 0;
 			for (const sc of [scrNext, scrHeld]) {
 				if (sc && sc.s === i && sc.g >= 0 && t < sc.end) {
 					// (Getting there by when it starts, or holding it once
@@ -4506,6 +4689,30 @@ export const playLearned = (
 					// stood waiting: NBA screeners were still coming at 3.5
 					// ft/s as it was set, and gone 0.2 s after; ours, planted
 					// on the spot from when it was due, 0.5 ft/s and 0.6 s.)
+					if (sc.spot) {
+						sgx = sc.spot[0];
+						sgy = sc.spot[1];
+						if (t < sc.on!) {
+							// (On his way to it, there by when he is to be.)
+							sdi = Math.min(AHEAD, sc.on! - t);
+							sLeft = (sc.on! - t - sdi) / 10;
+							sPace = Math.min(
+								cfg.vmax,
+								(Math.hypot(sgx - x0, sgy - y0) / (sc.on! - t)) * 10,
+							);
+							sStill = AHEAD;
+							sOff = 0;
+							break;
+						}
+						sdi = Math.max(1, Math.min(AHEAD, sc.end - t));
+						sStill = sdi;
+						sSet = true;
+						hipOf(sc.g, sc.u, t + sStill);
+						sHip = true;
+						sHx = hipX;
+						sHy = hipY;
+						break;
+					}
 					const set = setFrom[i]! >= sc.at && setFrom[i]! <= t;
 					const due = t >= sc.at && !set;
 					sdi = Math.max(
@@ -4540,9 +4747,6 @@ export const playLearned = (
 			}
 			// (Holding one he set: the hip of the man it is on, where that
 			// man is by the end of the stretch held.)
-			let sHip = false;
-			let sHx = 0;
-			let sHy = 0;
 			if (
 				sSet &&
 				setFrom[i]! >= 0 &&
@@ -5484,7 +5688,7 @@ export const playLearned = (
 			// that far off. The shooter too, till the last of his way to his
 			// shot (USE_SHOT_LAST): that is the shot's (beat.ts, pullUp.ts),
 			// his spot the game's - kept to a pace there, he missed it.
-			const usW = cfg.useW ?? USE_W;
+			let usW = cfg.useW ?? USE_W;
 			let usOn = false;
 			let usA = 0;
 			let usB = 0;
@@ -5579,6 +5783,51 @@ export const playLearned = (
 					usOn = true;
 				}
 			}
+			// THE SCREEN OFF THE BALL, RUN OFF (offScreen.ts): the man one is
+			// planned for, from 1.5 s before it starts to 1.5 s after, covering
+			// as much ground in the next 0.4 s as his own draw among NBA men
+			// then who went as far off it, and as he comes no farther from his
+			// place beside the screener than his draw. (Not once he has the
+			// ball; nor the shooter in the last of his way to his shot, as on
+			// the ball.)
+			let ofOn = false;
+			let ofX = 0;
+			let ofY = 0;
+			let ofR = 0;
+			const run = offOf[i];
+			if (
+				run?.sc.spot &&
+				i !== holder &&
+				t < run.at + OFF_LAST &&
+				(i !== shooter || rel - t > USE_SHOT_LAST)
+			) {
+				const tau = t - run.at;
+				const [sx, sy] = run.sc.spot!;
+				if (run.far < 0) {
+					run.far = Math.hypot(run.x - sx, run.y - sy);
+				}
+				offU[i] =
+					USE_KEEP * offU[i]! +
+					Math.sqrt(1 - USE_KEEP * USE_KEEP) * offRng.normal();
+				const u = normalCdf(offU[i]!);
+				usA = (offGo(run.far, tau, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
+				usB = (offGo(run.far, tau, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
+				usOn = true;
+				usW = cfg.offW ?? OFF_W;
+				if (tau < 0) {
+					// (Where he starts it from: past the spot it is set on, on his
+					// way off it, his own man on the other side of him.)
+					const f = Math.min(t + AHEAD, run.at);
+					const r = Math.max(1e-3, run.far);
+					const ex = (run.x - sx) / r;
+					const ey = (run.y - sy) / r;
+					const [al, ac] = offPlace(run.far, run.along, run.across);
+					ofOn = true;
+					ofX = sx + al * ex - run.side * ac * ey;
+					ofY = sy + al * ey + run.side * ac * ex;
+					ofR = offTo(f - run.at, Math.min(1, u + OFF_BAND));
+				}
+			}
 			// (His last tenth, in his frame, a tenth's worth: how far each
 			// move's first tenth is off going on as he was.)
 			const tx = gen[(t * 10 + i) * 2]! - gen[((t - 1) * 10 + i) * 2]!;
@@ -5662,6 +5911,13 @@ export const playLearned = (
 				usA,
 				usB,
 				usW,
+				ofOn,
+				ofX,
+				ofY,
+				ofR,
+				ofD: run ? Math.max(1, Math.min(AHEAD, run.at - t)) : AHEAD,
+				ofW: cfg.offToW ?? OFF_TO_W,
+				wpW: run && t >= run.at && usOn ? (cfg.offWpW ?? OFF_WP_W) : 1,
 				olO,
 				olD,
 				OL,

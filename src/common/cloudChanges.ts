@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1636,
+		date: "2026-12-21",
+		text: "3D games: screens away from the ball look more like real ones. The screener gets to his spot in the defender's way, and his teammate comes off him on the run, close by his shoulder.",
+	},
+	{
 		n: 1635,
 		date: "2026-12-21",
 		text: "Players in real-players leagues without player photos are no longer black silhouettes in 3D games: they have faces and skin like everybody else, and get their draft night and press conference scenes too.",

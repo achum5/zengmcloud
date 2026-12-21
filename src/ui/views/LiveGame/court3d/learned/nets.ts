@@ -194,6 +194,13 @@ export type Settings = {
 	// unsaid).
 	catchPace?: number;
 	catchPaceW?: number;
+	// (A screen off the ball run off - offScreen.ts: 0 off; how hard the man
+	// it is for is kept to his ground, to his way to it and to his place off
+	// it.)
+	offScreen?: number;
+	offW?: number;
+	offToW?: number;
+	offWpW?: number;
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;

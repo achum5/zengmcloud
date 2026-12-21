@@ -59,6 +59,16 @@ is pushed apart from the other by the pair room's tables while it plays out,
 nor the screener sent back out by mateRoom.ts, nor the handler's late drive
 held back.
 
+**A screen off the ball run off** (`offScreen.ts`, `offWhere` in
+`engine.ts`). A pin-down, flare or back screen the plan has is set on the way
+of the man it is for, drawn where NBA ones were (1.5 s before it starts), and
+shifted as it comes into the way of the man it is on; the screener is stood
+there from a drawn while before it starts to a drawn while after. The man it
+is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
+his own draw among NBA men then, and comes by beside the screener as they did.
+Quantile tables fitted on the 28,938 in 190 SportVU games (the action
+labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
+
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
 action he is in - or, in none, the team's - his place in it (the offense's
