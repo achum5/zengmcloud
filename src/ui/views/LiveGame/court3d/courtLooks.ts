@@ -16,6 +16,7 @@ import {
 	paintBoards,
 	paintRafters,
 	paintStanchionAd,
+	paintChairCrest,
 	paintStanchionPanel,
 	paintStands,
 	paintTable,
@@ -603,6 +604,7 @@ export const makeCourtLooks = ({
 	const bannersOf = memoCell<Painted["banners"]>();
 	const jumbotronOf = memoCell<Painted["jumbotron"]>();
 	const bowlOf = memoCell<Painted["bowl"]>();
+	const chairCrestOf = memoCell<Painted["chairCrest"]>();
 	const paintedOf = memoCell<Painted>();
 	const appearanceOf = memoCell<{
 		looks: Map<number, Look>;
@@ -1074,13 +1076,22 @@ export const makeCourtLooks = ({
 		});
 		// (The finals trophy is on the floor, at center court, on every
 		// court - see LiveCourt.)
-		l.paint = paintedOf([paint, rafters, banners, jumbotron, bowl], () => ({
-			...paint,
-			rafters,
-			banners,
-			jumbotron,
-			bowl,
-		}));
+		// (The benches' chairs have the building's team on their backs - on
+		// a neutral floor, nobody.)
+		const chairCrest = chairCrestOf([gid, crests[1], host], () =>
+			paintChairCrest(host ? undefined : home, crests[1]),
+		);
+		l.paint = paintedOf(
+			[paint, rafters, banners, jumbotron, bowl, chairCrest],
+			() => ({
+				...paint,
+				rafters,
+				banners,
+				jumbotron,
+				bowl,
+				chairCrest,
+			}),
+		);
 		l.faced = !!fans || indoors;
 
 		// The players drawn from the body built in Blender (see

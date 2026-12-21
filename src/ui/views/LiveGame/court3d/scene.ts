@@ -790,6 +790,8 @@ export type ArenaPaint = {
 	// Each bench's team color (road, home: see paintBench), for its chairs
 	// built in Blender.
 	benchColors?: [string, string];
+	// What is on the backs of the benches' chairs (see paintChairCrest).
+	chairCrest?: PicCanvas;
 	// The bowl built in Blender, drawn on the graphics card in place of the
 	// stands' pictures (see bowlGl.ts) - and the crowd in its seats, the
 	// seats' color.
@@ -3235,6 +3237,7 @@ export const tableLookOf = (
 				pad: f.arena.table.felt,
 				print: f.arena.tableTop,
 				screen: f.arena.boards.table?.[screen] ?? f.arena.tableFront,
+				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
 				rings: [STILL_RING, STILL_RING],
 				out: false,
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),

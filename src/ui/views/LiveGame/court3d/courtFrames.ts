@@ -509,6 +509,7 @@ export type Painted = {
 	bench0: PicCanvas;
 	bench1: PicCanvas;
 	benchColors: ArenaPaint["benchColors"];
+	chairCrest?: ArenaPaint["chairCrest"];
 	bowl: ArenaPaint["bowl"];
 };
 
@@ -1752,6 +1753,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				tableFront: pt.tableFront,
 				bench: [pt.bench0, pt.bench1],
 				benchColors: pt.benchColors,
+				chairCrest: pt.chairCrest,
 				...(pt.bowl ? { bowl: pt.bowl } : {}),
 			},
 			crowd,

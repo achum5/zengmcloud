@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1661,
+		date: "2026-12-21",
+		text: "The baskets in 3D games are rebuilt to match real NBA ones: a curved steel arm, thicker padding, cables, a camera behind the glass, and steel, padding and glass that shine. The benches have real courtside chairs with the home team's logo on the back. It all takes less of a phone's memory than before.",
+	},
+	{
 		n: 1660,
 		date: "2026-12-21",
 		text: "3D replays of a big jumper start close on the shooter, then cut to the rim as the ball drops (on phones, when the game is running at full detail). In every replay the players' feet now stay clear of the score at the bottom.",
