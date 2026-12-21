@@ -773,17 +773,31 @@ class MoveMemo<V> {
 	private readonly m = new WeakMap<Move, V>();
 	private readonly ring: (WeakRef<Move> | undefined)[] = [];
 	private at = 0;
+	// (Told of each one put out - let go of, or another put in its place.)
+	private readonly out: ((was: V) => void) | undefined;
+	constructor(out?: (was: V) => void) {
+		this.out = out;
+	}
 	get(k: Move): V | undefined {
 		return this.m.get(k);
 	}
 	set(k: Move, v: V): void {
+		const out = this.out;
 		if (!this.m.has(k)) {
 			const old = this.ring[this.at]?.deref();
 			if (old !== undefined) {
+				if (out) {
+					const was = this.m.get(old);
+					if (was !== undefined) {
+						out(was);
+					}
+				}
 				this.m.delete(old);
 			}
 			this.ring[this.at] = new WeakRef(k);
 			this.at = (this.at + 1) % MOVE_KEEP;
+		} else if (out) {
+			out(this.m.get(k)!);
 		}
 		this.m.set(k, v);
 	}
@@ -795,38 +809,109 @@ class MoveMemo<V> {
 // page stopped - 100-200 ms hitches on phones, worst after a Key Plays cut,
 // when whole stretches of runs are let go at once. A neighbour that has been
 // let go can never be the one asked about, so the answer is the same.
-const runs = new MoveMemo<{
+type RunKept = {
 	prev?: WeakRef<Move>;
 	next?: WeakRef<Move>;
 	t0: number;
 	t1: number;
 	run: Run;
-}>();
+	// (Still the one kept for its move: false once put out of the memo -
+	// see seenRuns.)
+	kept: boolean;
+};
+const runs = new MoveMemo<RunKept>((was) => {
+	was.kept = false;
+});
 const sameMove = (r: WeakRef<Move> | undefined, m: Move | undefined) =>
 	r === undefined ? m === undefined : m !== undefined && r.deref() === m;
+// THE RUNS JUST FOUND (a track as the director lays it, not packed - see
+// runs.ts): asked of runOf over and over, a man placed at one moment after
+// another, mostly on the run he was on the time before. Each one found, with
+// the moves either side of it then and its times: the very same three moves
+// there now, its times the same, and what the memo above keeps for it still
+// that, and it hands back what the memo would - without looking it up
+// there, nor in what is only pointed at. (A few on each man, by his run:
+// the one he is on, the next, the last. Kept on him out of sight: not sent
+// on, not copied with him.)
+const RUNS_SEEN = Symbol("runs seen");
+const SEEN_RUNS = 4;
+type RunSeen = {
+	k: number;
+	mv: Move | undefined;
+	prev: Move | undefined;
+	next: Move | undefined;
+	t0: number;
+	t1: number;
+	got: RunKept | undefined;
+};
+type SeenOn = { [RUNS_SEEN]?: RunSeen[] };
+const seenOn = (tr: Track): RunSeen[] => {
+	let seen = (tr as SeenOn)[RUNS_SEEN];
+	if (seen === undefined) {
+		seen = Array.from({ length: SEEN_RUNS }, () => ({
+			k: -1,
+			mv: undefined,
+			prev: undefined,
+			next: undefined,
+			t0: Number.NaN,
+			t1: Number.NaN,
+			got: undefined,
+		}));
+		Object.defineProperty(tr, RUNS_SEEN, { value: seen });
+	}
+	return seen;
+};
 const runOf = (tr: Track, k: number): Run => {
+	const moves = tr.runs === undefined ? tr.moves : undefined;
+	let seen: RunSeen | undefined;
+	if (moves !== undefined && k >= 0 && k < moves.length) {
+		seen = seenOn(tr)[k & (SEEN_RUNS - 1)]!;
+		const mv = moves[k]!;
+		if (
+			seen.k === k &&
+			seen.mv === mv &&
+			seen.got!.kept &&
+			seen.prev === (k > 0 ? moves[k - 1] : undefined) &&
+			seen.next === (k + 1 < moves.length ? moves[k + 1] : undefined) &&
+			seen.t0 === mv.t0 &&
+			seen.t1 === mv.t1
+		) {
+			return seen.got!.run;
+		}
+	}
 	const mv = runMove(tr, k);
 	const prev = runMoveOr(tr, k - 1);
 	const next = runMoveOr(tr, k + 1);
-	const got = runs.get(mv);
+	let got = runs.get(mv);
 	if (
-		got &&
-		sameMove(got.prev, prev) &&
-		sameMove(got.next, next) &&
-		got.t0 === mv.t0 &&
-		got.t1 === mv.t1
+		!(
+			got &&
+			sameMove(got.prev, prev) &&
+			sameMove(got.next, next) &&
+			got.t0 === mv.t0 &&
+			got.t1 === mv.t1
+		)
 	) {
-		return got.run;
+		got = {
+			prev: prev && new WeakRef(prev),
+			next: next && new WeakRef(next),
+			t0: mv.t0,
+			t1: mv.t1,
+			run: workRun(tr, mv, prev, next),
+			kept: true,
+		};
+		runs.set(mv, got);
 	}
-	const run = workRun(tr, mv, prev, next);
-	runs.set(mv, {
-		prev: prev && new WeakRef(prev),
-		next: next && new WeakRef(next),
-		t0: mv.t0,
-		t1: mv.t1,
-		run,
-	});
-	return run;
+	if (seen !== undefined) {
+		seen.k = k;
+		seen.mv = mv;
+		seen.prev = prev;
+		seen.next = next;
+		seen.t0 = mv.t0;
+		seen.t1 = mv.t1;
+		seen.got = got;
+	}
+	return got.run;
 };
 const workRun = (
 	tr: Track,
@@ -5753,14 +5838,78 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 // (Each man's, by SIDE_GRID step: at that moment, and eased - the last
 // SIDE_KEPT of them, a minute and more of the game: not all of it.)
 const SIDE_KEPT = 2048;
-const sideKept = new WeakMap<
-	Track,
-	{ now: Map<number, number>; eased: Map<number, number> }
->();
+// NUMBERS BY A WHOLE NUMBER, as a Map of them has them - got, put, how many,
+// all let go - kept in rows of plain numbers, found by halving nothing and
+// making nothing: a Map's looking up was most of what sideOnGrid took.
+// (Anything not a whole number in 32 bits - none expected - in a Map
+// beside them, counted with them.)
+class NumberTable {
+	private keys = new Int32Array(64);
+	private vals = new Float64Array(64);
+	private used = new Uint8Array(64);
+	private n = 0;
+	private other: Map<number, number> | undefined;
+	get size(): number {
+		return this.n + (this.other?.size ?? 0);
+	}
+	private slot(k: number): number {
+		const mask = this.keys.length - 1;
+		let i = Math.imul(k, 0x9e3779b1) >>> 0;
+		i = (i ^ (i >>> 16)) & mask;
+		while (this.used[i] === 1 && this.keys[i] !== k) {
+			i = (i + 1) & mask;
+		}
+		return i;
+	}
+	get(k: number): number | undefined {
+		if ((k | 0) !== k) {
+			return this.other?.get(k);
+		}
+		const i = this.slot(k);
+		return this.used[i] === 1 ? this.vals[i] : undefined;
+	}
+	set(k: number, v: number): void {
+		if ((k | 0) !== k) {
+			(this.other ??= new Map()).set(k, v);
+			return;
+		}
+		let i = this.slot(k);
+		if (this.used[i] !== 1) {
+			if (4 * (this.n + 1) > 3 * this.keys.length) {
+				this.grow();
+				i = this.slot(k);
+			}
+			this.used[i] = 1;
+			this.keys[i] = k;
+			this.n += 1;
+		}
+		this.vals[i] = v;
+	}
+	clear(): void {
+		this.used.fill(0);
+		this.n = 0;
+		this.other?.clear();
+	}
+	private grow(): void {
+		const { keys, vals, used } = this;
+		this.keys = new Int32Array(2 * keys.length);
+		this.vals = new Float64Array(2 * keys.length);
+		this.used = new Uint8Array(2 * keys.length);
+		for (let j = 0; j < keys.length; j++) {
+			if (used[j] === 1) {
+				const i = this.slot(keys[j]!);
+				this.used[i] = 1;
+				this.keys[i] = keys[j]!;
+				this.vals[i] = vals[j]!;
+			}
+		}
+	}
+}
+const sideKept = new WeakMap<Track, { now: NumberTable; eased: NumberTable }>();
 const sideOnGrid = (tl: CourtTimeline, tr: Track, g: number): number => {
 	let kept = sideKept.get(tr);
 	if (!kept) {
-		kept = { now: new Map(), eased: new Map() };
+		kept = { now: new NumberTable(), eased: new NumberTable() };
 		sideKept.set(tr, kept);
 	}
 	const was = kept.eased.get(g);

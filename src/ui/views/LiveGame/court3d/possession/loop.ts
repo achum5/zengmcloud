@@ -301,6 +301,9 @@ const lastAtOrBefore = <X>(
 // (Each list's key, made once: not a function made each time a list is
 // looked in - a man's place, a ball's, many times a step.)
 const sampleT = (q: { t: number }) => q.t;
+// (Which of a man's samples was found last: see sampleAt.)
+const SAMPLE_SEEN = Symbol("sample seen");
+type SeenSamples = Sample[] & { [SAMPLE_SEEN]?: number };
 const ballT0 = (q: { t0: number }) => q.t0;
 const moveT0 = (q: { t0: number }) => q.t0;
 const guardT0 = (q: { t0: number }) => q.t0;
@@ -332,7 +335,28 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		if (!s || s.length === 0) {
 			return false;
 		}
-		const i = lastAtOrBefore(s, t, sampleT);
+		// (The one found the time before looked at first - that one, or the
+		// next, if it is the one found by halves, as in his samples in time
+		// order it is the only one it can be: asked of every man many times
+		// a step, each a little after the last.)
+		const n = s.length;
+		const was = (s as SeenSamples)[SAMPLE_SEEN];
+		const h = was ?? -1;
+		let i: number;
+		if (h >= 0 && h < n && s[h]!.t <= t && (h + 1 === n || s[h + 1]!.t > t)) {
+			i = h;
+		} else {
+			i =
+				h + 1 < n && s[h + 1]!.t <= t && (h + 2 === n || s[h + 2]!.t > t)
+					? h + 1
+					: lastAtOrBefore(s, t, sampleT);
+			if (was === undefined) {
+				// (Kept on them out of sight: not copied with them.)
+				Object.defineProperty(s, SAMPLE_SEEN, { value: i, writable: true });
+			} else {
+				(s as SeenSamples)[SAMPLE_SEEN] = i;
+			}
+		}
 		if (i < 0) {
 			return false;
 		}
