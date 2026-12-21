@@ -149,4 +149,43 @@ describe("trade mood", () => {
 		assert.strictEqual(row.numPlayersTradedAway, 0);
 		assert.strictEqual(row.tradedAway!.length, 0);
 	});
+
+	test("players from before itemizing get their share of the season's total", async () => {
+		const players = await idb.cache.players.indexGetAll("playersByTid", 0);
+		const last = await seasonRow(0, season() - 1);
+		last.numPlayersTradedAway = 1.5;
+		await idb.cache.teamSeasons.put(last);
+		// A trade last season, logged before players were recorded
+		await idb.cache.events.add({
+			type: "trade",
+			season: season() - 1,
+			phase: 1,
+			tids: [0, 1],
+			pids: players.map((p) => p.pid),
+			dpids: [],
+			teams: [
+				{ assets: [] },
+				{
+					assets: players.map((p) => ({
+						pid: p.pid,
+						name: `${p.firstName} ${p.lastName}`,
+						contract: { amount: 1000, exp: season() + 1 },
+						ratingsIndex: p.ratings.length - 1,
+						statsIndex: 0,
+					})),
+				},
+			],
+		} as any);
+
+		const info = await getTradeMood({ breakdown: true, pidsAway: [], tid: 0 });
+		const lastSeason = info.seasons![1]!;
+		assert.strictEqual(lastSeason.players.length, 2);
+		let sum = 0;
+		for (const p of lastSeason.players) {
+			assert.isTrue(p.estimated);
+			assert.strictEqual(p.toTid, 1);
+			sum += p.value!;
+		}
+		assert.closeTo(sum, 1.5, 1e-9);
+	});
 });

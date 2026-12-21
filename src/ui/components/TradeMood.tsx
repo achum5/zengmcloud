@@ -92,10 +92,17 @@ const PlayerRow = ({
 			</td>
 			<td>{p.toTid !== undefined ? teamInfoCache[p.toTid]?.abbrev : null}</td>
 			<td className="text-end">
-				{p.value !== undefined ? (
-					fmt(p.value)
-				) : (
+				{p.value === undefined ? (
 					<span className="text-body-secondary">-</span>
+				) : p.estimated ? (
+					<span
+						className="fst-italic"
+						title="Traded before players were itemized: his share of that season's total, by his worth then"
+					>
+						{fmt(p.value)}
+					</span>
+				) : (
+					fmt(p.value)
 				)}
 			</td>
 		</tr>
@@ -249,10 +256,12 @@ const TradeMoodModal = ({
 };
 
 export const TradeMoodButton = ({
+	className = "ms-1",
 	pids,
 	tid,
 	toTid,
 }: {
+	className?: string;
 	pids: number[];
 	tid: number;
 	toTid?: number;
@@ -262,7 +271,7 @@ export const TradeMoodButton = ({
 		<>
 			<button
 				type="button"
-				className="icon-button glyphicon glyphicon-th-list ms-1"
+				className={clsx("icon-button glyphicon glyphicon-th-list", className)}
 				title="Players traded away, by season"
 				aria-label="Players traded away, by season"
 				onClick={() => {
@@ -287,12 +296,15 @@ export const TradeMoodButton = ({
 // worker already worked it out (trade summaries); else it is fetched.
 export const TradeMoodLine = ({
 	className,
+	compact,
 	mood,
 	pids,
 	tid,
 	toTid,
 }: {
 	className?: string;
+	// Small, unlabeled, never wider than the room it is given
+	compact?: boolean;
 	mood?: TradeMoodNumbers;
 	pids: number[];
 	tid: number;
@@ -323,6 +335,24 @@ export const TradeMoodLine = ({
 	const shown = mood ?? fetched;
 	if (!shown) {
 		return null;
+	}
+
+	if (compact) {
+		// No label, the button first: small enough to sit beside a total
+		return (
+			<div
+				className={clsx("d-flex align-items-center", className)}
+				title={`Traded away (mood hit above ${TRADE_MOOD_THRESHOLD})`}
+			>
+				<TradeMoodButton
+					className="me-1 flex-shrink-0"
+					pids={pids}
+					tid={tid}
+					toTid={toTid}
+				/>
+				<TradeMoodValue mood={shown} />
+			</div>
+		);
 	}
 
 	return (

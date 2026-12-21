@@ -329,21 +329,36 @@ const TradingBlock = ({
 	}
 
 	const footer: FooterRow = { data: [] };
+	// Left of the total: what trading these players away does to the trades
+	// part of the mood (the offers below all trade away the same players).
+	// Sized by the total alone (the hidden copy), so the column keeps its
+	// width: where the names leave no room beside it, it goes on a line of
+	// its own above.
+	const total = `Total (${state.pids.length} ${helpers.plural("player", state.pids.length)})`;
 	footer.data[1] = (
-		<div className="text-end">
-			Total ({state.pids.length} {helpers.plural("player", state.pids.length)})
-		</div>
+		<>
+			<div
+				aria-hidden
+				className="text-nowrap"
+				style={{ height: 0, overflow: "hidden", visibility: "hidden" }}
+			>
+				{total}
+			</div>
+			<div
+				className="d-flex flex-wrap align-items-center column-gap-2"
+				style={{ width: 0, minWidth: "100%" }}
+			>
+				<TradeMoodLine
+					className="small fw-normal text-nowrap"
+					compact
+					pids={state.pids}
+					tid={userTid}
+				/>
+				<div className="text-nowrap ms-auto">{total}</div>
+			</div>
+		</>
 	);
 	footer.data[6] = helpers.formatCurrency(sumContracts, "M");
-	// What trading these players away does to the trades part of the mood,
-	// beside the total - the offers below all trade away the same players
-	footer.data[7] = {
-		value: (
-			<TradeMoodLine className="text-nowrap" pids={state.pids} tid={userTid} />
-		),
-		classNames: "text-start",
-		colspan: 1 + stats.length,
-	};
 
 	const cols = getCols(
 		[

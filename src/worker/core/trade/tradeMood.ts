@@ -1,6 +1,8 @@
 import { getContractSummaryOrThrow } from "../contract/index.ts";
 import { idb } from "../../db/index.ts";
-import { g, helpers } from "../../util/index.ts";
+import { g, helpers, local } from "../../util/index.ts";
+import value from "../player/value.ts";
+import updateOvrMeanStd from "../player/updateOvrMeanStd.ts";
 import { getNumPlayersTradedAwayNormalized } from "../player/getNumPlayersTradedAwayNormalized.ts";
 import { finishedComponent } from "../player/moodComponents.ts";
 import {
@@ -13,7 +15,7 @@ import {
 } from "../../../common/tradeMood.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { findRatingsRow } from "../../util/findRatingsRow.ts";
-import type { Player, TeamSeason } from "../../../common/types.ts";
+import type { Phase, Player, TeamSeason } from "../../../common/types.ts";
 
 // What trading a player away adds to his team's numPlayersTradedAway this
 // season. Bad players barely count, and players who were just drafted were
@@ -61,6 +63,35 @@ export const takeBackCharge = (
 		0,
 		teamSeason.numPlayersTradedAway - amount,
 	);
+};
+
+// His charge as of a trade before players were recorded one by one: his
+// value without potential from his ratings row then and his stats through
+// then (as player.updateValues works it out), into tradedAwayCharge's curve.
+const chargeThen = (
+	p: Player,
+	ratings: Player["ratings"][number],
+	season: number,
+	phase: Phase,
+) => {
+	const index = p.ratings.indexOf(ratings);
+	const valueNoPot = value(
+		{
+			...p,
+			ratings: p.ratings.slice(0, index + 1) as Player["ratings"],
+			stats: p.stats.filter(
+				(row) =>
+					row.season < season ||
+					(row.season === season && phase > PHASE.PLAYOFFS),
+			),
+		},
+		{
+			noPot: true,
+			ovrMean: local.playerOvrMean,
+			ovrStd: local.playerOvrStd,
+		},
+	);
+	return helpers.sigmoid(valueNoPot / 100, 30, 0.47);
 };
 
 const moodFactor = (tid: number, moodTraits: Player["moodTraits"]) =>
@@ -140,6 +171,9 @@ export const getTradeMood = async ({
 	};
 
 	if (breakdown) {
+		// For chargeThen
+		await updateOvrMeanStd();
+
 		info.addingPlayers = [];
 		for (const entry of adding) {
 			const p = await idb.cache.players.get(entry.pid);
@@ -163,8 +197,10 @@ export const getTradeMood = async ({
 
 			// This season's trades: where each player went and what he was
 			// then. Players not recorded one by one were traded away before
-			// that was kept - named from here, with no value of their own.
+			// that was kept: each gets his share of what they added together,
+			// in proportion to his charge worked out from his ratings then.
 			const players: TradeMoodPlayer[] = [];
+			const earlier: { row: TradeMoodPlayer; estimate: number }[] = [];
 			const recordedEids = new Set(entries.map((entry) => entry.eid));
 			const fromEvents = new Map<string, TradeMoodPlayer>();
 			if (total > 0) {
@@ -202,10 +238,37 @@ export const getTradeMood = async ({
 						if (recordedEids.has(event.eid)) {
 							fromEvents.set(`${event.eid}-${asset.pid}`, row);
 						} else if (earlierValue > 1e-6) {
-							players.push(row);
+							const phase = event.phase ?? PHASE.REGULAR_SEASON;
+							let estimate = 0;
+							if (
+								p &&
+								ratings &&
+								!helpers.justDrafted(
+									{ draft: p.draft, contract: asset.contract },
+									phase,
+									s,
+								)
+							) {
+								estimate = chargeThen(p, ratings, s, phase);
+							}
+							earlier.push({ row, estimate });
 						}
 					}
 				}
+			}
+			const estimates = earlier.reduce(
+				(sum, { estimate }) => sum + estimate,
+				0,
+			);
+			for (const { row, estimate } of earlier) {
+				players.push({
+					...row,
+					value:
+						estimates > 0
+							? (earlierValue * estimate) / estimates
+							: earlierValue / earlier.length,
+					estimated: true,
+				});
 			}
 			for (const entry of entries) {
 				const row = fromEvents.get(`${entry.eid}-${entry.pid}`);

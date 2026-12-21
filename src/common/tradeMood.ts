@@ -42,6 +42,9 @@ export type TradeMoodPlayer = {
 	ovr?: number;
 	toTid?: number;
 	value?: number;
+	// Traded before players were recorded one by one: his share of what they
+	// added together, by his worth then.
+	estimated?: boolean;
 };
 
 export type TradeMoodSeason = {

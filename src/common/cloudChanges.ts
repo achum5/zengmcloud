@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1614,
+		date: "2026-12-21",
+		text: "Trading Block: \"Traded away\" now sits small just left of Total in the table's bottom row, on phones too, without changing the table. In its breakdown, players traded before today now show what each one added too: his share of that season's total, worked out from how good he was when he was traded (shown in italics).",
+	},
+	{
 		n: 1613,
 		date: "2026-12-21",
 		text: 'Trading Block: "Traded away" now sits in the Total row beside the contract total, so you can check players on and off and watch it change. The breakdown it opens is one compact table: each player traded away with his position and ovr when he was traded, who he went to, and what he added.',
