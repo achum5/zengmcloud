@@ -404,10 +404,19 @@ export const carryThrough = (
 	// A quick catch can arrive after the shooting dip has started.
 	// Use the same plant deadline as a live dribble pickup, and never
 	// launch a new run through an active shot.
-	const activeShot = tr.acts.find(
-		(a) => a.jump && a.anim.startsWith("shoot") && a.t0 <= tc && tc < a.t1,
-	);
-	if (caught && !activeShot && setOffInto(tr, tc)) {
+	// Overlapping actions need the earliest active plant regardless of
+	// array order. Quiet and flash recoveries free the feet at touchdown.
+	let activePlant = Infinity;
+	for (const a of tr.acts) {
+		if (!a.jump || !a.anim.startsWith("shoot") || tc < a.t0 || tc >= a.t1) {
+			continue;
+		}
+		if ((a.quiet || a.flash) && tc >= a.t0 + a.jump[1] * (a.t1 - a.t0)) {
+			continue;
+		}
+		activePlant = Math.min(activePlant, setAt(a));
+	}
+	if (caught && activePlant === Infinity && setOffInto(tr, tc)) {
 		return true;
 	}
 	const moves = tr.moves;
@@ -449,7 +458,7 @@ export const carryThrough = (
 	const stand = Math.min(
 		standBy(tr.acts, tc),
 		shot ? setAt(shot) : Infinity,
-		activeShot ? setAt(activeShot) : Infinity,
+		activePlant,
 	);
 	if (stand <= tc) {
 		return false;

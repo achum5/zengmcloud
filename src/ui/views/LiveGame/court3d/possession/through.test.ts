@@ -1480,6 +1480,39 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("only a grounded, nonblocking recovery permits the next gather", () => {
+		for (const [quiet, flash, landing, allowed] of [
+			[true, false, 1700, true],
+			[false, true, 1700, true],
+			[false, false, 1700, false],
+			[true, false, 1900, false],
+		] as const) {
+			const recovery = act(1000, 2000, "shoot", {
+				quiet, flash, jump: [0.2, (landing - 1000) / 1000, 1.5],
+			});
+			const shot = act(1800, 2800, "shoot", { jump: [0.28, 0.87, 1.5] });
+			const shooter = track(
+				[run(0, 1750, 40, 60), stand(1750, 4000, 60)],
+				landing > 1840 ? [shot, recovery] : [recovery, shot],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: 1840, pid: 1, style: "hold" },
+				{ kind: "fly", t0: 2200, t1: 3100, from: { pid: 1 }, to: { x: 88, y: 25, z: 10 } },
+			];
+			const before = structuredClone(shooter.moves);
+			assert.strictEqual(throughPullUps(new Map([[1, shooter]]), ball), allowed ? 1 : 0);
+			if (allowed) {
+				const gather = shooter.moves[1]!;
+				checkRamp(shooter, gather);
+				assert.strictEqual(gather.t0, 1840);
+				assert.isAtMost(gather.t1, 2080 - 60);
+			} else {
+				assert.deepEqual(shooter.moves, before);
+			}
+		}
+	});
+
 	test("a jumper off the catch is no pull-up", () => {
 		const shooter = track(
 			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
