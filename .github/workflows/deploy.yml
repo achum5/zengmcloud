@@ -4,8 +4,12 @@
 # 2 min x 4 vCPU (the build, then ~50 s saving its cache), a prebuilt upload
 # 1 min x 4 vCPU.
 #
-# Pushes deploy nothing (Alex 2026-12-21: threads push to master all day, one
-# deploy a push was ~40-60 a day). Instead:
+# Pushes mostly deploy nothing (Alex 2026-12-21: threads push to master all
+# day, one deploy a push was ~40-60 a day). Instead:
+# - A push to master with [deploy-now] in a commit message: bbgmcloud
+#   production right away (and fbgmcloud too if one also has [fbgm]). For
+#   changes Alex shouldn't wait an hour for (auto play, league, sync); 3D and
+#   the rest wait for the hour.
 # - bbgmcloud: production once an hour (at :17), only when master has moved
 #   since its last production deploy, so every push of that hour goes out
 #   together and a quiet hour deploys nothing.
@@ -23,6 +27,8 @@
 name: Deploy to Vercel
 
 on:
+  push:
+    branches: [master]
   schedule:
     - cron: "17 * * * *" # hourly
     - cron: "23 10 * * *" # fbgmcloud's daily deploy
@@ -38,9 +44,11 @@ permissions:
 
 # One run at a time, so a run never stacks on one still deploying and always
 # sees what the one before it put out. A newer waiting run replaces an older
-# waiting one; it deploys master as it is by then.
+# waiting one; it deploys master as it is by then. A push without
+# [deploy-now] deploys nothing, so it keeps out of the line (its own group)
+# and can't push a waiting deploy out of it.
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: ${{ (github.event_name != 'push' || contains(join(github.event.commits.*.message, ' '), '[deploy-now]')) && format('deploy-{0}', github.ref) || format('push-{0}', github.run_id) }}
   cancel-in-progress: false
 
 env:
@@ -63,6 +71,7 @@ jobs:
           REF: ${{ github.ref }}
           PICKED: ${{ inputs.project }}
           CRON: ${{ github.event.schedule }}
+          MESSAGES: ${{ join(github.event.commits.*.message, ' ') }}
         run: |
           set -euo pipefail
           prod=false
@@ -104,6 +113,14 @@ jobs:
             if [[ "$messages" == *"[fbgm]"* ]]; then sites+=(fbgmcloud); fi
           }
           case "$EVENT" in
+            push)
+              if [[ "$MESSAGES" == *"[deploy-now]"* ]]; then
+                sites+=(bbgmcloud)
+                if [[ "$MESSAGES" == *"[fbgm]"* ]]; then sites+=(fbgmcloud); fi
+              else
+                echo "::notice title=No deploy::no [deploy-now] in this push, so it goes out at the hourly run"
+              fi
+              ;;
             schedule)
               if [ "$CRON" = "23 10 * * *" ]; then
                 if moved fbgmcloud; then sites+=(fbgmcloud); fi
