@@ -103,7 +103,9 @@ export type CrewMember = {
 	dress: Pick<Look, "kit" | "gear" | "outfit">;
 	// One of a scene's crowd of its own, not who it is about (the people at
 	// the tables round a draft pick - see draftGuests.ts): on the graphics
-	// card, his head drawn in its turn, and soft when it is big.
+	// card, his head drawn in its turn, and soft when it is big - and his
+	// head with depth only as fine as somebody at the back's is (see
+	// headGeo.ts HeadDeep `far`).
 	extra?: true;
 };
 
@@ -163,6 +165,35 @@ export const dress = (
 	},
 	outfit,
 });
+
+// WHAT HE HAS ON MADE AS CLOTH, NOT PAINTED ON HIM (see meshBody.ts
+// wearOf): over a shirt, his jacket and trousers a suit's (see
+// staffWear.ts), his tie down his shirt or its collar open; otherwise a top
+// and trousers of their own (see streetWear.ts).
+export const inCloth = (worn: CrewMember["dress"]): CrewMember["dress"] => {
+	const { outfit } = worn;
+	if (!outfit?.trousers || outfit.cloth || outfit.street) {
+		return worn;
+	}
+	return {
+		...worn,
+		outfit: outfit.shirt
+			? { ...outfit, cloth: "suit" }
+			: {
+					...outfit,
+					plain: true,
+					street: {
+						...(outfit.sleeves === "short"
+							? { top: "tee" }
+							: outfit.plain
+								? { top: "crew" }
+								: { top: "track", topStyle: "quarterZip" }),
+						bottom: "jeans",
+						bottomStyle: "chinos",
+					},
+				},
+	};
+};
 
 // AN OFFICIAL'S SHIRT, BY SEASON: the old black and white stripes until the
 // gray came in (the early '70s); gray with a black V-neck since; and since
@@ -2673,10 +2704,12 @@ const timeoutCallAt = (
 		([at, by]) => by === team && t >= at - T_BEFORE && t < at + T_AFTER,
 	)?.[0];
 };
+// (All that how a head coach goes about it asks of him.)
+type Coach = Pick<CrewMember, "pid" | "team">;
 const coachState = (
 	tl: CourtTimeline,
 	t: number,
-	m: CrewMember,
+	m: Coach,
 	ball: Pt,
 	// (Only pacing his box: the breaks and the game's end aside.)
 	paced = false,
@@ -2911,7 +2944,7 @@ const pathAt = (ps: Pt[], d: number): { p: Pt; yaw: number } => {
 const huddleWalk = (
 	tl: CourtTimeline,
 	t: number,
-	m: CrewMember,
+	m: Coach,
 	ball: Pt,
 	h: Huddle,
 ): PlayerState | undefined => {
@@ -3049,13 +3082,9 @@ const huddleWalk = (
 const COACH_OFF = 1500;
 const COACH_MEET: Pt = { x: COURT_W / 2, y: 1.2 };
 const COACH_PACE = 4.2;
-const coachAfter = (
-	tl: CourtTimeline,
-	t: number,
-	m: CrewMember,
-	ball: Pt,
-	t0: number,
-): PlayerState => {
+// Where each of the two comes from, where he stands for it and when he is
+// there, when they are both and it is over.
+const coachMeet = (tl: CourtTimeline, m: Coach, ball: Pt, t0: number) => {
 	const team = m.team;
 	const u = team === 0 ? 1 : -1;
 	const where = (side: Side) => {
@@ -3070,16 +3099,51 @@ const coachAfter = (
 		y: COACH_MEET.y - (k * HUG_SIDE) / 2,
 	});
 	const at = spotFor(u);
-	const walk = (A: Pt, B: Pt) =>
-		(Math.hypot(B.x - A.x, B.y - A.y) / COACH_PACE) * 1000;
-	const there = t0 + walk(P, at);
-	const met = t0 + Math.max(walk(P, at), walk(Q, spotFor(-u as 1 | -1))) + 60;
-	const done = met + HUG_MS;
+	const there = t0 + coachWalk(P, at);
+	const met =
+		t0 + Math.max(coachWalk(P, at), coachWalk(Q, spotFor(-u as 1 | -1))) + 60;
+	return { P, at, there, met, done: met + HUG_MS };
+};
+const coachWalk = (A: Pt, B: Pt) =>
+	(Math.hypot(B.x - A.x, B.y - A.y) / COACH_PACE) * 1000;
+// When and where the two of them do (for the picture to go in close on it:
+// see afterHorn.ts) - not after a college game, the two of them at the back
+// of its line.
+export const coachesMeet = (
+	tl: CourtTimeline,
+): { met: number; done: number; at: Pt; apart: Pt } | undefined => {
+	const last = tl.beats.at(-1);
+	if (tl.line || last?.type !== "gameOver") {
+		return undefined;
+	}
+	const t0 = last.actionStart + COACH_OFF;
+	const { met, done } = coachMeet(
+		tl,
+		{ pid: 0, team: 0 },
+		ballSpot(tl, t0),
+		t0,
+	);
+	return {
+		met,
+		done,
+		at: COACH_MEET,
+		apart: { x: HUG_APART, y: HUG_SIDE },
+	};
+};
+const coachAfter = (
+	tl: CourtTimeline,
+	t: number,
+	m: Coach,
+	ball: Pt,
+	t0: number,
+): PlayerState => {
+	const team = m.team;
+	const { P, at, there, met, done } = coachMeet(tl, m, ball, t0);
 	const off = {
 		x: benchX(team) < COURT_W / 2 ? 4 : COURT_W - 4,
 		y: COACH_Y - 1.4,
 	};
-	const gone = done + walk(at, off);
+	const gone = done + coachWalk(at, off);
 	const base = { pid: m.pid, team, shown: true, z: 0 };
 	const facing = team === 0 ? 0 : Math.PI;
 	const walking = (A: Pt, B: Pt, a: number, b: number): PlayerState => {

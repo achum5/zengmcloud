@@ -468,8 +468,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	introCall: -1,
 	introOn: false,
 	introTitle: false,
-	// In close on a man (see closeUpAim).
-	closeOn: false,
+	// In close on a man, since when (see closeUpAim).
+	closeOn: undefined as number | undefined,
 	// A scene of its own (see authored.ts): the run of it showing, and
 	// whether it has got to its end.
 	authoredRun: undefined as number | undefined,
@@ -1223,7 +1223,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				k: "sound",
 				score: heard.scorer.frame(
 					tl,
-					s.t,
+					// (A scene of its own keeps its own clock.)
+					(staging && p.authored?.clock?.(s.t)) || s.t,
 					rate,
 					!pc.paused && !s.replay,
 					soundCam,
@@ -1480,9 +1481,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			}
 			s.replayRig = rigNow;
 		}
-		// (In close on a man and back out: straight there, a cut.)
-		if (!!closeView !== s.closeOn) {
-			s.closeOn = !!closeView;
+		// (In close on a man, onto the next, and back out: straight there, a
+		// cut.)
+		if (closeView?.from !== s.closeOn) {
+			s.closeOn = closeView?.from;
 			s.snapCam = true;
 		}
 		// (A scene of its own moves its cameras itself, and cuts between
@@ -1549,6 +1551,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						width: s.camW,
 						y: s.camY,
 						z: s.camZ,
+						sit: view?.shot.sit,
 					},
 					fw,
 					fh,
@@ -1968,6 +1971,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				!still &&
 				!warm &&
 				cardShownAt !== undefined &&
+				// (Nor in close on a man, more of him to paint: how the game is
+				// drawn from then on not decided on a few seconds of that.)
+				!closeView &&
 				!benchStep()
 			) {
 				// (The page's: its work on the frame, worked out ahead or

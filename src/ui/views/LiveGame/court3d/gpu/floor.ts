@@ -13,7 +13,7 @@ import type { Pt3 } from "../geometry.ts";
 import { drawable, onCard, paintedSize, sentToCard } from "../letGo.ts";
 import type { Painter } from "../painter.ts";
 import type { FrameItem } from "../scene.ts";
-import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
+import { attrib, buffer, compile, css, readFrom, type Prog } from "./gl.ts";
 import { sendPicture } from "./cardSize.ts";
 
 // THE FLOOR ROUND THE COURT ON THE GRAPHICS CARD (see scene.ts dressFloor,
@@ -762,15 +762,15 @@ export const sheetSend = (gl: WebGL2RenderingContext, s: PageSheet) => {
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		s.w = cv.width;
 		s.h = cv.height;
-		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fbo);
-		gl.framebufferTexture2D(
-			gl.READ_FRAMEBUFFER,
-			gl.COLOR_ATTACHMENT0,
-			gl.TEXTURE_2D,
-			s.tex,
-			0,
+		readFrom(gl, s.fbo, () =>
+			gl.framebufferTexture2D(
+				gl.READ_FRAMEBUFFER,
+				gl.COLOR_ATTACHMENT0,
+				gl.TEXTURE_2D,
+				s.tex,
+				0,
+			),
 		);
-		gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
 	}
 	const w = Math.min(s.wide, cv.width);
 	const h = Math.min(s.tall, cv.height);
@@ -842,41 +842,41 @@ export const sheetCopy = (
 		return;
 	}
 	gl.activeTexture(gl.TEXTURE0);
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fbo);
-	for (const { put, tex, made, w, h, filter, x = 0, y = 0 } of into) {
-		if (put.sx < 0) {
-			continue;
-		}
-		gl.bindTexture(gl.TEXTURE_2D, tex);
-		if (!made) {
-			gl.texImage2D(
+	readFrom(gl, s.fbo, () => {
+		for (const { put, tex, made, w, h, filter, x = 0, y = 0 } of into) {
+			if (put.sx < 0) {
+				continue;
+			}
+			gl.bindTexture(gl.TEXTURE_2D, tex);
+			if (!made) {
+				gl.texImage2D(
+					gl.TEXTURE_2D,
+					0,
+					gl.RGBA8,
+					w,
+					h,
+					0,
+					gl.RGBA,
+					gl.UNSIGNED_BYTE,
+					null,
+				);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+				gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+			}
+			gl.copyTexSubImage2D(
 				gl.TEXTURE_2D,
 				0,
-				gl.RGBA8,
-				w,
-				h,
-				0,
-				gl.RGBA,
-				gl.UNSIGNED_BYTE,
-				null,
+				x,
+				y,
+				put.sx,
+				put.sy,
+				Math.min(put.w + GAP, w, s.w - put.sx),
+				Math.min(put.h + GAP, h, s.h - put.sy),
 			);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		}
-		gl.copyTexSubImage2D(
-			gl.TEXTURE_2D,
-			0,
-			x,
-			y,
-			put.sx,
-			put.sy,
-			Math.min(put.w + GAP, w, s.w - put.sx),
-			Math.min(put.h + GAP, h, s.h - put.sy),
-		);
-	}
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+	});
 };
 
 // THE BASKETS AND THE BALL WHERE NOBODY HAS IT (see scene.ts hoopsAndBalls),

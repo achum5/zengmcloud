@@ -1,3 +1,4 @@
+import { coarseHere } from "../here.ts";
 import {
 	type Fetched,
 	fetchSource,
@@ -183,6 +184,7 @@ import {
 	menTint,
 	MEN_ROWS,
 	menRows,
+	shareFaces,
 	menUnknown,
 	menWork,
 	readyMan,
@@ -1117,7 +1119,12 @@ export const prepGpu = (
 			// floor: carpet. Unless the court is laid in it - Venue.court.)
 			if (!one.table && (!f.venue?.room || f.venue.court)) {
 				pooled.add(r);
-				if (!SAT_ANIMS.has(one.st.anim)) {
+				// (Nor one in close, where he stands under the foot of the
+				// picture: his reflection and his shadows further down yet.)
+				if (
+					!SAT_ANIMS.has(one.st.anim) &&
+					projectTo(f.cam, one.st.x, one.st.y, r.ground, AT0).y < f.cam.viewH
+				) {
 					shines.add(r);
 				}
 			}
@@ -1351,7 +1358,11 @@ export const prepGpu = (
 	}
 	const penBack = pen.ops.length;
 	const under = shown
-		? [...hoopsAndBalls(f, screen, !!built, !!nets), ...(venue?.among ?? [])]
+		? // (The furthest first: what is see-through over what is behind it.)
+			[
+				...hoopsAndBalls(f, screen, !!built, !!nets),
+				...(venue?.among ?? []),
+			].toSorted((a, b) => b.depth - a.depth)
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
@@ -1552,6 +1563,9 @@ export const prepGpu = (
 				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
 					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
+			}
+			if (coarseHere()) {
+				shareFaces(men);
 			}
 			const batches = menRows(gl, g, men, cut !== "rows");
 			lap("under", "rows");

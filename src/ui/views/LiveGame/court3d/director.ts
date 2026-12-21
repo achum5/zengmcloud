@@ -85,8 +85,9 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
+import { mobPlaces } from "./mob.ts";
 import type { Beat } from "./timeline.ts";
-import type { PackedRuns } from "./runs.ts";
+import type { PackedRuns, StrideCols } from "./runs.ts";
 import {
 	ASSISTANTS,
 	type HandshakeLine,
@@ -384,12 +385,12 @@ export type Move = {
 	// each leg's length, right, left - then, a foot up, where each is in its
 	// swing and from where, NaN for not: see stepping.ts StepLeg.)
 	strides?: number[];
-	// The same, as they come in to the page (see starts.ts): STRIDES_PER_RUN
-	// (evaluate.ts) numbers from `leg` on in `legs`, his for the whole part -
-	// kept as they came, not each run's strides a list of its own (on the
+	// The same, as they come in to the page (see starts.ts): the `leg`th in
+	// `legs`, his for the whole part (see runs.ts's packStrides) - kept as
+	// they came, not each run's strides a list of its own (on the
 	// page, a game's runs - one every tenth of a second, a learned play's -
 	// are most of what it holds: see sharedJoins).
-	legs?: Float64Array;
+	legs?: StrideCols;
 	leg?: number;
 };
 // WHERE ONE RUN ENDS AND THE NEXT BEGINS, HELD ONCE. A man's next run
@@ -804,6 +805,8 @@ export type Fx = {
 	// a page showing a reel of its own, the Nightly Recap's story, keeps
 	// its replays for the shot that won the game - see beat).
 	noReplay?: true;
+	// A series won's: till when they are all over each other (`at`).
+	till?: number;
 };
 // A foul: a hit on the arm or the ball, holding, blocking, pushing.
 export type FoulHow = "hit" | "hold" | "block" | "push";
@@ -2190,7 +2193,7 @@ const INTERVIEW_IN = 10;
 const INTERVIEW_APART = 2.4;
 const INTERVIEW_MS = 6500;
 const INTERVIEW_CAM_OFF = 2;
-const INTERVIEW_CAM_Z = 5.4;
+const INTERVIEW_CAM_Z = 7.6;
 const INTERVIEW_AIM_Z = 4.2;
 // Through the handshake line after a college game (see handshakeLine), the
 // winners' top scorer steps this far out onto the floor out of the way of
@@ -3018,6 +3021,9 @@ const CLUTCH_LET_OUT = 0.7;
 const GAME_BALL_UP = 27;
 // Nearer anybody than this (feet) at the horn, a loser steps off him.
 const HORN_APART = 2.4;
+// Beaten at the buzzer, how much longer than the winners celebrate the men
+// taking it hardest stay down (ms).
+const BEATEN_MS = 2300;
 const FINAL_LOOK = 1600;
 // No more than this left (seconds) at his own end and no shot: on his way up
 // with it as the horn goes (see playOutClock).
@@ -23922,48 +23928,45 @@ class Director {
 				// all over each other.
 				const middle = { x: COURT_W / 2, y: COURT_H / 2 };
 				const W0 = this.slots(winner);
+				// (Whom they are all over, and where: the hero where he is, or the
+				// best of them out to the middle of the floor.)
+				const core =
+					hero !== undefined && this.team.has(hero)
+						? hero
+						: mob
+							? (this.topScorer(W0, i) ?? W0[0])
+							: undefined;
+				const heart =
+					core !== undefined && core === hero ? this.posOf(core) : middle;
+				let coreUp: number | undefined;
+				// (Each to the place on his own side of it: nobody through the
+				// middle of it, or round it, to the far one.)
+				const mates = W0.filter((pid) => pid !== core);
+				const places = mobPlaces(
+					heart,
+					mates.map((pid) => this.posOf(pid)),
+				);
 				this.slots(winner).forEach((pid, j) => {
 					const from = Math.max(T + 150 + j * 80, this.free.get(pid) ?? 0);
-					if (mob) {
-						const a = (j / 5) * Math.PI * 2;
+					if (pid === core) {
+						if (mob) {
+							coreUp = this.go(pid, heart, from, SPRINT, "run");
+						} else {
+							this.react(pid, "flex", from, 900, crowd);
+							coreUp = from + 900;
+						}
+						done = Math.max(done, coreUp + 1800);
+					} else if (core !== undefined) {
 						const there = this.go(
 							pid,
-							{
-								x: middle.x + Math.cos(a) * 2.2,
-								y: middle.y + Math.sin(a) * 2.2,
-							},
-							from,
-							SPRINT,
-							"run",
-						);
-						const long = title ? 4200 : 2600;
-						this.react(pid, "celebrate", there, long, middle);
-						done = Math.max(done, there + long);
-					} else if (
-						hero !== undefined &&
-						pid !== hero &&
-						this.team.has(hero)
-					) {
-						const H = this.posOf(hero);
-						const a = (j / 5) * Math.PI * 2;
-						const there = this.go(
-							pid,
-							clampPt({
-								x: H.x + Math.cos(a) * 2.4,
-								y: H.y + Math.sin(a) * 2.4,
-							}),
+							clampPt(places[mates.indexOf(pid)]!),
 							from,
 							SPRINT,
 							"run",
 						);
 						const long = clinch ? (title ? 4200 : 2600) : 1800;
-						this.react(pid, "celebrate", there, long, H);
+						this.react(pid, "celebrate", there, long, heart);
 						done = Math.max(done, there + long);
-					} else if (pid === hero) {
-						const long = clinch ? (title ? 3300 : 1700) : 1800;
-						this.react(pid, "flex", from, 900, crowd);
-						this.react(pid, "celebrate", from + 900, long, crowd);
-						done = Math.max(done, from + 900 + long);
 					} else if (margin <= (stakes ? 14 : 6)) {
 						// (Any playoff win but a rout.)
 						this.react(pid, "celebrate", from, 1700, crowd);
@@ -23971,6 +23974,19 @@ class Director {
 						this.react(pid, "clap", from, 1200, crowd);
 					}
 				});
+				// (He, as long as they are.)
+				if (core !== undefined && coreUp !== undefined) {
+					this.react(core, "celebrate", coreUp, done - coreUp, crowd);
+				}
+				// (Turned from it, out to the near side.)
+				const away = (pid: number): Pt => {
+					const P = this.posOf(pid);
+					return { x: P.x + (P.x < heart.x ? -12 : 12), y: COURT_H + 10 };
+				};
+				// (The losers taking it in as long as the winners are at it - and,
+				// beaten at the buzzer, the worst of them a while longer.)
+				const sinksIn = (from: number, least: number, more = 0) =>
+					Math.max(least, done + more - from);
 				this.slots(loser).forEach((pid, j) => {
 					let from = Math.max(T + 350 + j * 90, this.free.get(pid) ?? 0);
 					// (In among them where the horn found him - a scramble for a
@@ -24000,15 +24016,27 @@ class Director {
 						);
 					}
 					if (hero !== undefined && j < 2) {
-						this.react(pid, "crouch", from, 1800);
+						this.react(
+							pid,
+							"crouch",
+							from,
+							sinksIn(from, 1800, BEATEN_MS),
+							away(pid),
+						);
 					} else {
 						// (Beaten at the buzzer, the next of them stood there with
 						// his hands on his head.)
 						const r = this.rng();
 						if (hero !== undefined && j === 2) {
-							this.react(pid, "headHands", from, 1700);
+							this.react(
+								pid,
+								"headHands",
+								from,
+								sinksIn(from, 1700, BEATEN_MS),
+								away(pid),
+							);
 						} else if (r < 0.75) {
-							this.react(pid, "hips", from, 1500);
+							this.react(pid, "hips", from, sinksIn(from, 1500), away(pid));
 						}
 					}
 				});
@@ -24272,7 +24300,12 @@ class Director {
 					this.effect("roar", T, { team: winner });
 				}
 				if (clinch) {
-					this.effect("clinch", T, { team: winner, big: title });
+					this.effect("clinch", T, {
+						team: winner,
+						big: title,
+						at: heart,
+						till: done,
+					});
 				}
 				// Confetti, for the home team winning it all - at home.
 				if (title && winner === 1) {

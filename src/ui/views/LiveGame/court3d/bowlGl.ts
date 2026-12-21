@@ -153,7 +153,11 @@ const LM_FADE = 1.5;
 const FAN_LIGHT = 0.8;
 // (The people rendered in Blender: their light as it is on them there, its
 // brightest 1 - see fans.py.)
-const FAN3D_LIGHT = 1.1;
+const FAN3D_LIGHT = 0.95;
+// (Their clothes as a camera set for the floor sees them, up in the dimmer
+// light over the stands: so much of their color - as they are put together,
+// once a game.)
+const FAN3D_COLOR = 0.8;
 // Where the crowd's pictures are (see bowlFanModels.ts).
 const FAN_SHEET_URLS = [0, 1, 2].map(
 	(k) => `/img/arena/fans-${k}.png?v=${FAN_SHEET.version}`,
@@ -588,6 +592,7 @@ void main() {
 	// stands are, not from the one side Blender lit him from.)
 	float k = ${FAN_SHEET.shadeMax.toFixed(2)} / a.x;
 	float l = max((a.y + a.z + b.x + b.y + b.z + d.x + d.y + d.z) * k, 1e-4);
+	c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${FAN3D_COLOR.toFixed(2)});
 	vec3 lit = c * k * (pow(l, ${FAN_SOFT.toFixed(2)}) / l);
 	o = vec4(min(lit / ${BAKE_RANGE.toFixed(1)}, vec3(1.0)) * a.x, a.x);
 }`;
@@ -852,6 +857,8 @@ type Card = {
 	// The lightmap, once it is in (see lightOf).
 	light?: WebGLTexture;
 	slots: Record<"wall" | "ribbon" | "atlas" | "score" | "banners", Slot>;
+	// The painted crowd its picture is of (see fansPainted).
+	painted?: SeatedCrowd["pool"];
 	// The banners, once they are in (see bannersOn).
 	banners?: BannersOn | null;
 	// Whose bowl and crowd are on it.
@@ -1077,6 +1084,22 @@ const upload = (
 	} else {
 		sendPicture(gl, slot.tex, canvas, sendIt, { mips: true });
 	}
+};
+// THE PAINTED CROWD'S PICTURE (see bowlFans.ts paintFanPool), bound: sent
+// to the card once, the page's own let go of then - 12 MB of a phone's page
+// it was, the biggest picture it painted, kept twice over for as long as the
+// painted crowd was in the seats: all game, on a phone at its plainest. Wanted
+// again (another card, the crowd put together let go of), it is painted
+// again.
+const fansPainted = (c: Card, pool: SeatedCrowd["pool"]) => {
+	const { gl, slots } = c;
+	if (c.painted === pool) {
+		gl.bindTexture(gl.TEXTURE_2D, slots.atlas.tex);
+		return;
+	}
+	upload(gl, slots.atlas, pool.atlas, 3);
+	c.painted = pool;
+	pool.letGoOfAtlas();
 };
 
 const start = (bowl: Bowl): Card | null => {
@@ -2323,6 +2346,7 @@ const paint = (
 			gl.deleteTexture(painted.tex);
 			painted.tex = texture2d(gl);
 			painted.canvas = undefined;
+			c.painted = undefined;
 		}
 		// (And the page's own, painted till then, let go of too.)
 		crowd.pool.letGoOfAtlas();
@@ -2332,7 +2356,7 @@ const paint = (
 		gl.bindTexture(gl.TEXTURE_2D, c.pal);
 	} else {
 		gl.activeTexture(gl.TEXTURE3);
-		upload(gl, c.slots.atlas, crowd.pool.atlas, 3);
+		fansPainted(c, crowd.pool);
 		gl.uniform1f(fp.u("uPool"), crowd.pool.n);
 		gl.uniform2f(fp.u("uGrid"), crowd.pool.cols, crowd.pool.rows);
 	}

@@ -116,6 +116,7 @@ export const draftSuit = (
 			...(tie ? { tie } : {}),
 			...(pin ? { pin } : {}),
 			trousers: true,
+			cloth: "suit",
 		},
 	};
 };
@@ -145,10 +146,6 @@ export const draftLook = (who: number, look: Look, cap?: Cap): Look => {
 	delete out.kitArt;
 	delete out.crest;
 	delete out.style;
-	// (Drawn as the commissioner and his family are: the player's own body is
-	// made in his shorts.)
-	delete out.real;
-	delete out.faceTex;
 	// (No headband: see offCourt.ts.)
 	return bareLook(out);
 };

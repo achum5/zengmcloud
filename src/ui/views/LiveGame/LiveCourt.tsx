@@ -2427,6 +2427,7 @@ const LiveCourt = ({
 							width={COURT_W}
 							height={COURT_H}
 							fill={`url(#${sheenId})`}
+							data-lit="1"
 						/>
 					</>
 				)}
@@ -2733,6 +2734,7 @@ const LiveCourt = ({
 						height={COURT_H}
 						fill={`url(#${vignetteId})`}
 						pointerEvents="none"
+						data-lit="1"
 					/>
 				)}
 			</>

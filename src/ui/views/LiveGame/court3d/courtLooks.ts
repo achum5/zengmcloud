@@ -235,6 +235,14 @@ const boardsWhenSeen = (
 	};
 };
 
+// The rafters, painted when first drawn (see ArenaPaint's).
+const raftersWhenDrawn = (
+	...of: Parameters<typeof paintRafters>
+): Painted["rafters"] => {
+	let made: PicCanvas | undefined;
+	return () => (made ??= paintRafters(...of));
+};
+
 // The home building that night (see LooksOf).
 type Night = Pick<LooksOf, "arena" | "att" | "playoffs">;
 
@@ -877,7 +885,7 @@ export const makeCourtLooks = ({
 		const rafters = raftersOf([gid, bannerLogos, indoors], () =>
 			indoors
 				? arenaNone().rafters
-				: paintRafters(
+				: raftersWhenDrawn(
 						{
 							abbrev: home?.abbrev,
 							name: home?.name,
@@ -1608,12 +1616,26 @@ export const makeCourtLooks = ({
 			const there = asked
 				? crew.filter((m) => cast.has(m.pid) || asked(m.role))
 				: crew;
-			// (Those a scene is about first - see authored.ts leads.)
+			// (Those a scene is about first - see authored.ts leads; in a game,
+			// those the picture goes in close on: the officials, the coaches,
+			// the sideline reporter - then the rest of them, each lot's faces on
+			// once it is in, not all of them blank till the last photographer's
+			// is.)
 			const leads = sc?.leads;
 			const lead = (m: CrewMember) => !!leads?.(m.pid);
-			const wanted = leads
-				? [...there.filter(lead), ...there.filter((m) => !lead(m))]
-				: there;
+			const turn = (m: CrewMember) =>
+				sc
+					? leads && !lead(m)
+						? 1
+						: 0
+					: m.role === "ref"
+						? 0
+						: m.role === "coach"
+							? 1
+							: m.role === "staff"
+								? 2
+								: 3;
+			const wanted = there.toSorted((a, b) => turn(a) - turn(b));
 			const signal = life.signal;
 			const sides = [away, home];
 			// (The officials and the coaches drawn with the players - see
@@ -1623,10 +1645,15 @@ export const makeCourtLooks = ({
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
 			const rest = headSet("the crew round the floor", () => touch());
+			// (And the people at the back of a scene of its own - see crew.ts
+			// CrewMember `extra`.)
+			const back = headSet("the people at the back", () => touch(), true);
+			const setOf = (m: CrewMember) =>
+				withMen(m) ? menSet : m.extra ? back : rest;
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
 			void (async () => {
-				for (const m of wanted) {
+				for (const [k, m] of wanted.entries()) {
 					if (!alive) {
 						return;
 					}
@@ -1647,7 +1674,7 @@ export const makeCourtLooks = ({
 							// benches; the rest of the crew after them.)
 							m.role === "ref" || lead(m) ? 0 : withMen(m) ? 1 : 2,
 							signal,
-							withMen(m) ? menSet : rest,
+							setOf(m),
 						),
 					);
 					if (withMen(m)) {
@@ -1657,7 +1684,7 @@ export const makeCourtLooks = ({
 					// (A scene of its own: each face on as soon as it is drawn -
 					// the commissioner at the podium first, not a blank head till
 					// the last photographer's is in.)
-					if (sc && alive) {
+					if (alive && (sc || turn(wanted[k + 1] ?? m) > turn(m))) {
 						crewVersion += 1;
 						touch();
 					}
@@ -1665,6 +1692,7 @@ export const makeCourtLooks = ({
 				}
 				if (alive) {
 					rest.asked();
+					back.asked();
 					crewVersion += 1;
 					touch();
 					sc?.onCast?.();

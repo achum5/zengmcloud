@@ -74,7 +74,11 @@ import { CROWD_BLOCKS, CROWD_LAG_MS, CROWD_LAG_N } from "./crowdLag.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
+import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { atTable } from "./crew.ts";
+import { MOB_FIRST, mobSpot } from "./mob.ts";
+import { detailNow, detailTop } from "./detail.ts";
+import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
 import {
@@ -121,7 +125,7 @@ import {
 	type Blend,
 	type PlayerState,
 } from "./evaluate.ts";
-import { lightness, type Look } from "./figure.ts";
+import { lightness, type Look, shade } from "./figure.ts";
 import {
 	BENCH_SAT,
 	benchLife,
@@ -772,7 +776,9 @@ export type ArenaPaint = {
 		Partial<Record<"end" | "table", Record<BoardScreen, PicCanvas>>>;
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
-	rafters: PicCanvas;
+	// (Painted when first drawn: only where the page draws the building
+	// itself, no card to - see bowlGl.ts.)
+	rafters: () => PicCanvas;
 	// What is on each of the banners in the rafters, for the cloth ones
 	// built in Blender (see bowlGl.ts) - none where none hang.
 	banners?: BannerSheet;
@@ -892,7 +898,7 @@ export type Frame = {
 	venue?: Venue;
 };
 
-// THE BUILDING DRESSED FOR SOMETHING ELSE - draft night (see draftVenue.ts):
+// THE BUILDING DRESSED FOR SOMETHING ELSE - draft night (see draftHall.ts):
 // the stands, the boards and the rafters as they are, but on the floor its
 // own things in place of the court, the table, the benches and the baskets.
 export type Venue = {
@@ -1657,52 +1663,87 @@ const checkInState = (
 // up on their feet in a tight finish - or on their way to the table to
 // check in.
 const STANDING: AnimName[] = ["ready", "crossed", "ready", "crouch"];
-// A series won: the bench out onto the floor, round the men who won it in
-// their own half - running there, then all over each other.
+// A series won: the bench out onto the floor, round the men who won it where
+// they are all over each other (see mobSpot) - running there, and at it with
+// them; then, those five off to shake hands, on with it between themselves
+// in their own half.
 const STORM_SPEED = 17;
+const STORM_OFF = 10;
+const STORM_ASIDE = 31;
 const RUN = ANIMS.run;
-// (Each to a place of his own round them: the `i`th of `n` men going, each
-// a step round from the last and in or out a step from him.)
+// (Each to a place of his own in it: the `i`th of them going.)
 const stormState = (
 	pid: number,
 	team: Side,
 	i: number,
-	n: number,
-	seat: { x: number; y: number },
-	from: number,
+	seat: Pt,
+	won: Fx,
 	t: number,
 	now: number,
 ): PlayerState | undefined => {
-	const start = from + 400 + (i % 8) * 140;
+	const start = won.t + 400 + (i % 8) * 140;
 	if (t < start) {
 		return undefined;
 	}
-	const c = { x: COURT_W / 2 + (team === 0 ? -8 : 8), y: 25 };
-	const a = (i / Math.max(n, 9)) * Math.PI * 2 + team;
-	const r = 3.4 + (i % 3) * 0.9;
-	const to = { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
-	const d = Math.hypot(to.x - seat.x, to.y - seat.y);
-	const ran = ((t - start) / 1000) * STORM_SPEED;
 	const base = { pid, team, shown: true, z: 0 };
-	if (ran < d) {
-		const u = ran / d;
+	const placed = (heart: Pt): Pt => {
+		const p = mobSpot(
+			heart,
+			i < MOB_FIRST ? 1 : 2,
+			i < MOB_FIRST ? i : i - MOB_FIRST,
+		);
+		return {
+			x: p.x,
+			y: Math.min(COURT_H - 1.5, Math.max(1.5, p.y)),
+		};
+	};
+	// (Going there, `pace` feet a second; or there.)
+	const going = (
+		from: Pt,
+		to: Pt,
+		since: number,
+		pace: number,
+	): PlayerState | undefined => {
+		const d = Math.hypot(to.x - from.x, to.y - from.y);
+		const gone = ((t - since) / 1000) * pace;
+		if (gone >= d) {
+			return undefined;
+		}
+		const u = gone / d;
 		return {
 			...base,
-			x: seat.x + (to.x - seat.x) * u,
-			y: seat.y + (to.y - seat.y) * u,
-			yaw: Math.atan2(to.y - seat.y, to.x - seat.x),
+			x: from.x + (to.x - from.x) * u,
+			y: from.y + (to.y - from.y) * u,
+			yaw: Math.atan2(to.y - from.y, to.x - from.x),
 			anim: "run",
-			phase: ran / (RUN.kind === "cycle" ? RUN.stride : 8.6),
+			phase: gone / (RUN.kind === "cycle" ? RUN.stride : 8.6),
 			moving: true,
 		} as PlayerState;
+	};
+	const heart = won.at ?? { x: COURT_W / 2, y: COURT_H / 2 };
+	const spot = placed(heart);
+	const aside = {
+		x: COURT_W / 2 + (team === 0 ? -STORM_ASIDE : STORM_ASIDE),
+		y: COURT_H / 2,
+	};
+	const off = (won.till ?? Infinity) + 300 + (i % 8) * 170;
+	const [at, round] = t < off ? [spot, heart] : [placed(aside), aside];
+	const way =
+		t < off
+			? going(seat, spot, start, STORM_SPEED)
+			: going(spot, at, off, STORM_OFF);
+	if (way) {
+		return way;
 	}
+	// (Later on, half of them only clapping.)
+	const anim = t < off || i % 2 === 0 ? "celebrate" : "clap";
 	return {
 		...base,
-		x: to.x,
-		y: to.y,
-		yaw: Math.atan2(c.y - to.y, c.x - to.x),
-		anim: "celebrate",
-		phase: benchPhase("celebrate", now, pid),
+		x: at.x,
+		y: at.y,
+		yaw: Math.atan2(round.y - at.y, round.x - at.x),
+		anim,
+		phase: benchPhase(anim, now, pid),
 		moving: false,
 	} as PlayerState;
 };
@@ -2627,16 +2668,7 @@ export const benchStates = (
 		const at = seatSpot(p.team, i);
 		const storm =
 			clinch?.team === p.team
-				? stormState(
-						p.pid,
-						p.team,
-						stormers.indexOf(p.pid),
-						stormers.length,
-						at,
-						clinch.t,
-						t,
-						now,
-					)
+				? stormState(p.pid, p.team, stormers.indexOf(p.pid), at, clinch, t, now)
 				: undefined;
 		if (storm) {
 			out.push({ st: storm, warm });
@@ -2874,10 +2906,22 @@ export const drawChair = (
 };
 
 // CONFETTI down from the rafters over the floor, the home team champions -
-// fluttering as it falls, and lying where it lands. Each piece is its own
-// from the moment it was let go, so the same instant always looks the same.
-const CONFETTI = 900;
+// fluttering as it falls, and lying where it lands: strips of paper, each
+// turning over and round as it comes down, the light catching one side of
+// it. Each piece is its own from the moment it was let go, so the same
+// instant always looks the same.
+// (How many: a phone has fewer.)
+const CONFETTI = { phone: 900, computer: 2400 };
 const CONFETTI_FROM = 44;
+// Half as long and half as wide as a strip is (feet) - never thinner on the
+// screen than this (px) - and none so near the lens as to be a sheet over
+// the picture (feet).
+const STRIP_LONG = 0.24;
+const STRIP_WIDE = 0.1;
+const STRIP_LEAST = 0.9;
+const STRIP_NEAR = 11;
+// Its side turned from the light.
+const STRIP_DARK = -0.28;
 const drawConfetti = (
 	ctx: PicPen,
 	cam: Camera,
@@ -2891,7 +2935,8 @@ const drawConfetti = (
 	if (!fx) {
 		return;
 	}
-	for (let k = 0; k < CONFETTI; k++) {
+	const n = coarseHere() ? CONFETTI.phone : CONFETTI.computer;
+	for (let k = 0; k < n; k++) {
 		const dt = (t - fx.t - unitHash(k, 1) * 12_000) / 1000;
 		if (dt < 0) {
 			continue;
@@ -2911,11 +2956,33 @@ const drawConfetti = (
 		if (p.x < -4 || p.y < -4 || p.x > cam.viewW + 4 || p.y > cam.viewH + 4) {
 			continue;
 		}
-		const size = Math.max(1.2, p.k * 0.5);
-		// Turning over as it falls: edge on, then flat.
-		const w = air ? size * Math.max(0.2, Math.abs(Math.sin(dt * 7 + k))) : size;
-		ctx.fillStyle = colors[k % colors.length]!;
-		ctx.fillRect(p.x - w / 2, p.y - size / 2, w, air ? size : size * 0.6);
+		if (p.k > cam.f / STRIP_NEAR) {
+			continue;
+		}
+		// Which way it lies, and how far over it has turned: its long way level,
+		// the short way over as it falls (down on the floor, flat).
+		const way = unitHash(k, 5) * Math.PI * 2 + u * 1.7;
+		const over = air ? dt * (4 + unitHash(k, 6) * 5) + k : 0;
+		const cw = Math.cos(way);
+		const sw = Math.sin(way);
+		const co = Math.cos(over);
+		const so = Math.sin(over);
+		const { right, up } = cam;
+		const long = Math.max(STRIP_LONG * p.k, STRIP_LEAST * 1.6);
+		const wide = Math.max(STRIP_WIDE * p.k, STRIP_LEAST);
+		const ax = (cw * right.x + sw * right.y) * long;
+		const ay = -(cw * up.x + sw * up.y) * long;
+		const bx = (-sw * co * right.x + cw * co * right.y) * wide;
+		const by = -(-sw * co * up.x + cw * co * up.y + so * up.z) * wide;
+		const color = colors[k % colors.length]!;
+		ctx.fillStyle = co * so < 0 ? shade(color, STRIP_DARK) : color;
+		ctx.beginPath();
+		ctx.moveTo(p.x - ax - bx, p.y - ay - by);
+		ctx.lineTo(p.x + ax - bx, p.y + ay - by);
+		ctx.lineTo(p.x + ax + bx, p.y + ay + by);
+		ctx.lineTo(p.x - ax + bx, p.y - ay + by);
+		ctx.closePath();
+		ctx.fill();
 	}
 };
 
@@ -3298,7 +3365,7 @@ export const hoopFxOf = (
 // (`built`: the baskets built in Blender drawn by the card - see
 // gpu/props.ts - the rims, nets and clocks' faces left to these; `netted`:
 // the rims and nets too - see gpu/net.ts - the ball at a rim drawn as any
-// loose ball is, as far off as it is.)
+// loose ball is, as far off as it is.) And the flashes.
 export const hoopsAndBalls = (
 	f: Frame,
 	screen: BoardScreen,
@@ -3444,13 +3511,40 @@ export const hoopsAndBalls = (
 			});
 		}
 	});
+	// The photographers' flashes, each where it goes off: behind whoever is in
+	// front of it - none behind the camera, or right at it (a camera in among
+	// the photographers).
+	for (const at of f.flashes ?? []) {
+		const depth = depthOf(cam, at);
+		if (depth < FLASH_NEAR) {
+			continue;
+		}
+		const p = project(cam, at);
+		const r = Math.min(cam.viewW * 0.08, Math.max(3, p.k * 1.1));
+		items.push({
+			// (In front of the camera it is on, and who holds it.)
+			depth: depth - FLASH_OUT,
+			pen: true,
+			rect: [p.x - r, p.y - r, p.x + r, p.y + r],
+			draw: (ctx) => {
+				const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+				g.addColorStop(0, "rgba(255,255,255,1)");
+				g.addColorStop(0.3, "rgba(240,244,255,0.7)");
+				g.addColorStop(1, "rgba(220,230,255,0)");
+				ctx.fillStyle = g;
+				ctx.beginPath();
+				ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+				ctx.fill();
+			},
+		});
+	}
 	return items;
 };
 
 // WHAT IS DRAWN OVER ALL OF IT, in order: the confetti still in the air,
 // the lights down for the starting lineups, the board over center court,
-// the photographers' flashes, the name under whoever has the ball - each
-// with the part of the picture it takes up, there only when it shows.
+// the name under whoever has the ball - each with the part of the picture
+// it takes up, there only when it shows.
 export const overlays = (
 	f: Frame,
 	screen: BoardScreen,
@@ -3522,30 +3616,6 @@ export const overlays = (
 					{ score: f.score, clock: f.clock ?? "", period: f.period ?? "" },
 					t,
 				),
-		});
-	}
-	// A photographer's flash - not one behind the camera, or right at it (a
-	// camera in among the photographers).
-	for (const at of f.flashes ?? []) {
-		if (depthOf(cam, at) < FLASH_NEAR) {
-			continue;
-		}
-		const p = project(cam, at);
-		const r = Math.min(W * 0.08, Math.max(3, p.k * 1.1));
-		out.push({
-			depth: 0,
-			pen: true,
-			rect: [p.x - r, p.y - r, p.x + r, p.y + r],
-			draw: (ctx) => {
-				const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-				g.addColorStop(0, "rgba(255,255,255,1)");
-				g.addColorStop(0.3, "rgba(240,244,255,0.7)");
-				g.addColorStop(1, "rgba(220,230,255,0)");
-				ctx.fillStyle = g;
-				ctx.beginPath();
-				ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-				ctx.fill();
-			},
 		});
 	}
 	// Whoever has the ball, named under his feet - following the play, not
@@ -3637,7 +3707,7 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 			1,
 		);
 	}
-	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters, 24, 2);
+	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters(), 24, 2);
 	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
 	// (And round the near side, if the cameras look back at it - a scene's,
 	// or one moved round the floor by whoever is watching.)
@@ -3657,7 +3727,7 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 			6,
 		);
 		drawTexturedPlane(ctx, cam, NEAR_RIBBON, ribbon, 24, 1);
-		drawTexturedPlane(ctx, cam, NEAR_RAFTERS, arena.rafters, 24, 2);
+		drawTexturedPlane(ctx, cam, NEAR_RAFTERS, arena.rafters(), 24, 2);
 		drawTexturedPlane(ctx, cam, NEAR_WALL, wall, 24, 1);
 	}
 	floorQuad(
@@ -3988,6 +4058,7 @@ export const drawFrame = (f: Frame) => {
 
 // (Feet.)
 const FLASH_NEAR = 2.5;
+const FLASH_OUT = 0.8;
 
 // Over his head: higher than the tallest man's (feet).
 const TAG_OVER = 7.6;
@@ -4544,8 +4615,8 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 };
 
 // THE LOOK ROUND THE BUILDING over a break (see ArenaShot): the whole arena
-// from up high, panning slowly; or low in the seats, looking up at the
-// crowd and the banners. Over a timeout, in place of the whole arena: in
+// from up high, panning slowly; or across the floor at the crowd, up over
+// the two huddles. Over a timeout, in place of the whole arena: in
 // close on the huddle of the side with the ball, drawing up what it will
 // run - from courtside, pushing slowly in.
 const ARENA_RIG: Rig = { back: 60, high: 22, slide: 0.5, upright: false };
@@ -4634,7 +4705,9 @@ export const arenaAim = (
 		};
 	}
 	return {
-		shot: { x: 26 + 42 * u, width: narrow ? 70 : 90, y: -14, z: 16 },
+		// (The lower stands across the way, the benches and the huddles along
+		// the foot of them - over the score bug - panning slowly.)
+		shot: { x: 38 + 18 * u, width: narrow ? 52 : 66, y: -8, z: 9 },
 		rig: ARENA_RIG,
 	};
 };
@@ -4704,14 +4777,62 @@ export const introAim = (
 // gameOver), from its own camera: the two of them from the chest up, this
 // wide a slice across where they stand (feet). A squarer (phone) picture
 // keeps the point it looks at higher up it (see COURT_FRAMING), so it looks
-// this much higher, to keep his head in it.
+// this much higher, to keep his head in it. And before that, what goes on
+// on the floor after the horn (see afterHorn.ts): each look its own camera,
+// going in on it slowly the while.
 const CLOSE_WIDTH = { narrow: 8, wide: 9.5 };
 const CLOSE_NARROW_UP = 0.4;
+const CLOSE_IN = 0.12;
+// (A phone's a little wider: a squarer picture, its men the more to paint.)
+const CUT_NARROW = 1.08;
+// The looks after each game's horn, worked out once it has gone (the page's
+// own - the game no different for them). Up close costs a phone more a frame
+// than the game's camera, so only where the drawing is at its top step at
+// the horn (see detail.ts: its card and its memory both have held there) -
+// anywhere below it, the game's camera as ever. Settled once: never a cut
+// to it or from it for a step on the way.
+const looksAfter = new WeakMap<CourtTimeline, Cut[]>();
+const cutAt = (tl: CourtTimeline, t: number): Cut | undefined => {
+	const horn = finalHorn(tl, t);
+	if (!horn) {
+		return undefined;
+	}
+	let cuts = looksAfter.get(tl);
+	if (!cuts) {
+		cuts =
+			detailNow() === detailTop()
+				? cutsAfter(tl, t - horn.since, horn.winner)
+				: [];
+		looksAfter.set(tl, cuts);
+	}
+	return cuts.find((c) => t >= c.t0 && t < c.t1);
+};
 export const closeUpAim = (
 	tl: CourtTimeline,
 	m: Moment,
 	narrow: boolean,
-): { shot: Shot; rig: Rig } | undefined => {
+	// (`from`: when this look began - another one, a cut.)
+): { shot: Shot; rig: Rig; from: number } | undefined => {
+	const cut = cutAt(tl, m.t);
+	if (cut) {
+		// (On one man, with him as he goes.)
+		const on =
+			cut.pids.length === 1
+				? m.players.find((p) => p.pid === cut.pids[0])
+				: undefined;
+		const u = (m.t - cut.t0) / (cut.t1 - cut.t0);
+		return {
+			shot: {
+				x: on?.x ?? cut.aim.x,
+				y: on?.y ?? cut.aim.y,
+				z: cut.aim.z + (narrow ? CLOSE_NARROW_UP : 0),
+				width:
+					cut.width * (narrow ? CUT_NARROW : 1) * (1 + CLOSE_IN * (0.5 - u)),
+			},
+			rig: { ...REPLAY_RIG, at: cut.cam },
+			from: cut.t0,
+		};
+	}
 	const c = tl.closeUps?.find((x) => m.t >= x.t0 && m.t < x.t1);
 	const st = c && m.players.find((p) => p.pid === c.pid);
 	if (!st) {
@@ -4726,6 +4847,7 @@ export const closeUpAim = (
 			z: aim.z + (narrow ? CLOSE_NARROW_UP : 0),
 		},
 		rig: { ...REPLAY_RIG, at: c.cam },
+		from: c.t0,
 	};
 };
 

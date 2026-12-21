@@ -16,6 +16,41 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1650,
+		date: "2026-12-21",
+		text: "3D games are lit more like a real broadcast: the floor is bright all the way to the sidelines and the corners of the picture no longer go dark, jerseys look like cloth instead of clay, the crowd sits back in calmer colors, and the backs of players' heads no longer shine like bowling balls.",
+	},
+	{
+		n: 1649,
+		date: "2026-12-21",
+		text: "The pregame lead-in to 3D games looks much better: the close-ups show players' faces as they catch and shoot, the floor and corner cameras find the men warming up instead of a back, and the opening look cranes down over the whole building with the scoreboard in it.",
+	},
+	{
+		n: 1648,
+		date: "2026-12-21",
+		text: "3D games: shooters stand wide open in the corner far less. His man starts closing out while the pass is still in the air, and whoever is guarding the ball steps up to him instead of hanging back, as NBA defenders do.",
+	},
+	{
+		n: 1647,
+		date: "2026-12-21",
+		text: "The end of a 3D game is shown the way TV does it: the camera cuts down to the floor for the winners celebrating around their guy, the losing side taking it in, players hugging and the two coaches meeting. When a team wins a series, the bench joins the same pile, and championship confetti falls as paper strips instead of squares. Phones get the close shots only when the game is running at full detail, and the interview after the game is lighter on them than before.",
+	},
+	{
+		n: 1646,
+		date: "2026-12-21",
+		text: "3D games take less of a phone's memory again: the picture of the crowd is no longer kept twice.",
+	},
+	{
+		n: 1645,
+		date: "2026-12-21",
+		text: "Draft night has a whole new hall: a real stage with an arch, light rigs and big screens, a green room full of tables and guests, stands full of people, and suits and dresses made of cloth. It takes half the memory it did on phones. Also fixed a bug that could turn 3D scenes and games black partway through in Chrome.",
+	},
+	{
+		n: 1644,
+		date: "2026-12-21",
+		text: "3D games take less of a phone's memory, and no longer take more and more of it as the game goes on.",
+	},
+	{
 		n: 1643,
 		date: "2026-12-21",
 		text: "3D games now open like a real broadcast, with a flyover of the city: its real streets, buildings, bridges and hills in 3D, in that month's weather, with the sun where it is at tip-off. San Francisco, New York and Denver are first. More cities are coming. Tap Skip to go straight to the pregame show.",
