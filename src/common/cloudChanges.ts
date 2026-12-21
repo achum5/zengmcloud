@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1651,
+		n: 1654,
 		date: "2026-12-21",
 		text: "3D games: ball handlers use screens more like NBA players. They wait for the screen, then burst off it, and the faster they come off it the more they head for the rim.",
+	},
+	{
+		n: 1653,
+		date: "2026-12-21",
+		text: "3D players have new bodies, made from a sculpted athlete: real shoulders, arms, forearms, knees and calves, jerseys that hang off the chest, and shorts cut like real ones. Big men, wings and guards are built differently now, not one body scaled up and down. Referees, coaches and street clothes hang better too. It's a little lighter on phones than before.",
+	},
+	{
+		n: 1652,
+		date: "2026-12-21",
+		text: "Box scores show just the date again, without the tip time.",
+	},
+	{
+		n: 1651,
+		date: "2026-12-21",
+		text: "Every NBA city now has its own flyover at the start of 3D games: Boston's Zakim Bridge, Portland with Mount Hood behind it, the CN Tower, Chicago from the lake and so on, two shots for each. The rest of the game's cities are coming next.",
 	},
 	{
 		n: 1650,

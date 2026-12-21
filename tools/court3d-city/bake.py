@@ -82,10 +82,28 @@ def raster(items, res=RES, half=HALF, mid=(CX, CY), widths=None):
                 d.line(to(p.coords), fill=v, width=max(1, int(round(widths[i] * k))), joint="curve")
     return np.asarray(im.resize((res, res), Image.BOX), np.uint8)
 
+# ITS WEATHER, month by month (NASA POWER's climatology): the mean
+# temperature (C), what falls (mm a day), cloud and lying snow (shares).
+def climate():
+    f = f"/tmp/city/climate/{key}.json"
+    if not os.path.exists(f):
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        q = f"https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=T2M,PRECTOTCORR,CLOUD_AMT,FRSNO&community=RE&latitude={LAT0}&longitude={LON0}&format=JSON"
+        open(f, "wb").write(urllib.request.urlopen(q, timeout=60).read())
+    p = json.load(open(f))["properties"]["parameter"]
+    m = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
+    return [[round(p["T2M"][k], 1), round(p["PRECTOTCORR"][k], 2), round(p["CLOUD_AMT"][k] / 100, 2), round(p["FRSNO"][k], 2)] for k in m]
+CLIMATE = climate()
+# (Desert to forest, by its year's rain in mm: how green what grows by itself
+# is, and how leafy its streets.)
+RAIN = sum(m[1] for m in CLIMATE) * 30.4
+WILD = C.get("wild", min(1.0, max(0.06, (RAIN - 150) / 650)))
+LEAFY = C.get("leafy", 0.55 * min(1.0, max(0.12, (RAIN - 100) / 800)))
+say("rain", round(RAIN), "mm; wild", round(WILD, 2), "leafy", round(LEAFY, 2))
 say("layers")
 wp, wg = load("water")
 wide = shapely.box(NX0 - 100, NY0 - 100, NX1 + 100, NY1 + 100)
-big_water = [(g.intersection(wide), 255) for p, g in zip(wp, wg) if g.geom_type.endswith("Polygon") and p["class"] not in ("swimming_pool", "wastewater", "fountain") and g.intersects(wide)]
+big_water = [(g.intersection(wide), 255) for p, g in zip(wp, wg) if g.geom_type.endswith("Polygon") and p["class"] not in ("swimming_pool", "wastewater", "fountain") and p["name"] not in C.get("dry", ()) and g.intersects(wide)]
 ip, ig = load("infrastructure")
 piers = [(g, 255) for p, g in zip(ip, ig) if p["class"] == "pier" and g.geom_type.endswith("Polygon")]
 water = raster(big_water)
@@ -123,6 +141,11 @@ for sh in C["shots"]:
             la, lo, z = s[k]; s[k] = [*xy(la, lo), float(z)]
     s.setdefault("to", s["from"]); s.setdefault("lookTo", s["look"])
     shots.append(s)
+for s in shots:
+    # (Low over the ground, or - further down - inside something?)
+    for u in (0, 0.5, 1):
+        x, y, z = (np.array(s["from"]) * (1 - u) + np.array(s["to"]) * u)
+        if z - float(ground(x, y)) < 45: say("A CAMERA LOW:", round(z - float(ground(x, y))), "m over the ground")
 views = []
 for s in shots:
     for u in (0, 0.33, 0.67, 1):
@@ -157,11 +180,28 @@ def hx(c):
 parts = {}
 for p, g in zip(pp, pg): parts.setdefault(p["building_id"], []).append((p, g))
 blocks = []  # (polygon, z0 over ground, height, tags, own id's number, whole's height)
+ROOFED = ("dome", "mercedes-benz stadium", "lucas oil", "ford field", "u.s. bank stadium", "us bank stadium", "state farm stadium", "loandepot", "nrg stadium", "at&t stadium", "bc place", "caesars superdome")
+clear = [(*xy(la, lo), r) for la, lo, r in C.get("clear", ())]
 for i, (p, g) in enumerate(zip(bp, bg)):
+    if p["name"] in C.get("as", {}):
+        p = {**p, **C["as"][p["name"]]}
+        if "height" in C["as"][p["name"]]: parts.pop(p["id"], None)
+    if clear and any(math.hypot(g.centroid.x - x, g.centroid.y - y) < r for x, y, r in clear): continue
     if p["is_underground"] or p["name"] in gone or p["name"] in swap or p["id"] in gone: continue
     if p["class"] == "bridge_structure" or (p["height"] or 9) < 0.5: continue
     mine = [q for q in parts.get(p["id"], []) if not q[0]["is_underground"] and (q[0]["height"] or q[0]["num_floors"])]
     area = g.area
+    nm = (p["name"] or "").lower()
+    if (p["class"] == "stadium" or "stadium" in nm or p["name"] in C.get("open", ())) and area > 14000 and g.geom_type == "Polygon" and not p.get("roof_shape") and not any(q in nm for q in (*ROOFED, "arena", "center", "garden", "centre", "forum")) and not len(mine) > 3:
+        # (An open bowl: its stands going down to the field.)
+        H = max(p["height"] or 0, 28); o = shapely.Polygon(g.exterior) if area > 0.6 * shapely.Polygon(g.exterior).area else shapely.Polygon(g.convex_hull.exterior)
+        d = math.sqrt(o.area) * 0.052; q = {**p, "roof_shape": None, "class": "commercial"}
+        for u in range(4):
+            a, b = o.buffer(-d * u), o.buffer(-d * (u + 1))
+            if b.is_empty: break
+            blocks.append((a.difference(b), 0, H * (1 - 0.27 * u), {**q, "roof_color": "#8f9298" if u % 2 else "#9da0a4"}, i, H))
+        if not b.is_empty: blocks.append((b, 0, 1.2, {**q, "roof_color": "#4c8a3c"}, i, H))
+        continue
     def tall(q, a):
         if q["height"]: return q["height"]
         if q["num_floors"]: return q["num_floors"] * 3.4 + 1
@@ -170,13 +210,18 @@ for i, (p, g) in enumerate(zip(bp, bg)):
     if mine and shapely.union_all([q[1] for q in mine]).area > area * 0.6:
         H = max(max(tall(q, 0) for q, _ in mine), 1)
         for q, h in mine:
-            m = {**{k: v for k, v in p.items()}, **{k: v for k, v in q.items() if v is not None}, "name": p["name"]}
+            m = {**{k: v for k, v in p.items()}, **{k: v for k, v in q.items() if v is not None}, "name": p["name"], **{k: v for k, v in C.get("as", {}).get(p["name"], {}).items() if "color" in k}}
             blocks.append((h, q["min_height"] or 0, tall(q, h.area), m, i, H))
     else:
         blocks.append((g, p["min_height"] or 0, H, p, i, H))
 cx = shapely.centroid([b[0] for b in blocks]); P2 = np.column_stack((shapely.get_x(cx), shapely.get_y(cx)))
 hs = np.array([b[2] for b in blocks]); rad = np.sqrt(shapely.area([b[0] for b in blocks]) / 2) + hs / 2
 gz = ground(P2[:, 0], P2[:, 1])
+for s in shots:
+    for u in np.linspace(0, 1, 7):
+        x, y, z = (np.array(s["from"]) * (1 - u) + np.array(s["to"]) * u)
+        for j in np.nonzero((np.hypot(P2[:, 0] - x, P2[:, 1] - y) < 160) & (gz + hs > z - 12))[0]:
+            if blocks[j][0].distance(shapely.Point(x, y)) < 35: say("A CAMERA IN A BUILDING:", blocks[j][3]["name"], round(hs[j]), "m, shot", shots.index(s))
 ok, px = seen(np.column_stack((P2, gz + hs / 2)), rad)
 inb = (P2[:, 0] > NX0) & (P2[:, 0] < NX1) & (P2[:, 1] > NY0) & (P2[:, 1] < NY1)
 size = np.minimum(hs, rad * 2) * px
@@ -350,18 +395,31 @@ lamps = []
 class Kit: pass
 kit = Kit(); kit.s = solid; kit.xy = xy; kit.ground = lambda x, y: float(ground(x, y)); kit.lamps = lamps; kit.beacons = beacons; kit.cars = []
 def cross(made): lamps.extend(made[0]); kit.cars.extend(made[1])
-kit.cross = cross
+kit.cross = cross; kit.lights = []
+# (`over`: its bridges' heights are over its water, wherever that lies.)
+UP = float(np.median(fine[wetf])) if C.get("over") and wetf.any() else 0.0
+kit.ground = lambda x, y: float(ground(x, y)) - UP
+n0 = (len(solid.tris), len(lamps))
 if "build" in C: C["build"](kit)
+if UP:
+    say("its water at", round(UP, 1))
+    up = lambda p: (p[0], p[1], p[2] + UP)
+    solid.tris[n0[0]:] = [((up(t[0][0]), up(t[0][1]), up(t[0][2])), *t[1:]) for t in solid.tris[n0[0]:]]
+    lamps[n0[1]:] = [up(l) for l in lamps[n0[1]:]]
+    kit.cars = [(*up(c[:3]), *up(c[3:6]), c[6]) for c in kit.cars]
+    kit.lights = [(*up(l[:3]), l[3]) for l in kit.lights]
 sp, sg = load("segment")
 WIDE = {"motorway": 24, "trunk": 22, "primary": 19, "secondary": 16, "tertiary": 13, "residential": 10, "unclassified": 10, "living_street": 8, "service": 5, "pedestrian": 8}
 own_lines = shapely.union_all([shapely.LineString([c[:2], c[3:5]]) for c in kit.cars]).buffer(45) if kit.cars else shapely.Point(1e9, 1e9)
 def on_water(x, y): return water[np.clip(((NY1 - np.asarray(y)) / PX).astype(int), 0, RES - 1), np.clip(((np.asarray(x) - NX0) / PX).astype(int), 0, RES - 1)]
 decks = 0
+nodeck = [(*xy(la, lo), q) for la, lo, q in C.get("nodeck", ())]
 for p, g in zip(sp, sg):
     # (A road or a railway over water: its deck, eased up off its banks, on
     # piers.)
     if "is_bridge" not in (p["flags"] or "") or "is_tunnel" in (p["flags"] or "") or not (p["subtype"] == "rail" or p["class"] in WIDE or p["class"] in ("footway", "cycleway", "path")): continue
     if not g.intersects(wide) or own_lines.contains(g.interpolate(0.5, normalized=True)): continue
+    if nodeck and any(g.distance(shapely.Point(x, y)) < q for x, y, q in nodeck): continue
     wdt = WIDE.get(p["class"], 5)
     for ls in getattr(g, "geoms", [g]):
         L = ls.length
@@ -395,16 +453,28 @@ say(len(P), "landmark faces")
 say("ground")
 lp, lg = load("land_use"); np_, ng = load("land")
 GREEN = {"park", "grass", "garden", "golf", "golf_course", "cemetery", "forest", "wood", "recreation_ground", "nature_reserve", "meadow", "scrub", "grassland", "heath", "pitch", "village_green", "dog_park", "flowerbed", "shrubbery", "tree_row", "national_park", "protected_landscape_seascape", "state_park", "fairway", "rough"}
-def shade(p): return {"wood": 255, "forest": 255, "scrub": 190, "heath": 170}.get(p["class"], 130)
+SELF = {"wood", "forest", "scrub", "heath", "grassland", "meadow", "nature_reserve", "national_park", "protected_landscape_seascape", "state_park"}
+def shade(p): return int({"wood": 255, "forest": 255, "scrub": 190, "heath": 170}.get(p["class"], 130) * (WILD if p["class"] in SELF else 1))
 greens = [(g, shade(p)) for ps, gs in ((lp, lg), (np_, ng)) for p, g in zip(ps, gs) if p["class"] in GREEN and g.geom_type.endswith("Polygon") and g.intersects(wide)]
+# (What the map has as water for the day it floods.)
+greens += [(g, 125) for p, g in zip(wp, wg) if p["name"] in C.get("dry", ()) and g.geom_type.endswith("Polygon")]
 greens.sort(key=lambda q: -q[0].area)
-green = raster(greens)
+green = raster(greens).copy()
+green[(green > 0) & (green < 25)] = 25
 lit = {"motorway": 255, "trunk": 250, "primary": 245, "secondary": 230, "tertiary": 205, "residential": 170, "unclassified": 160}
 rd = [(p, g) for p, g in zip(sp, sg) if p["subtype"] == "road" and p["class"] in WIDE and g.intersects(wide) and "is_tunnel" not in (p["flags"] or "")]
 rd.sort(key=lambda q: WIDE[q[0]["class"]])
 road = raster([(g, lit.get(p["class"], 110)) for p, g in rd], widths=[WIDE[p["class"]] for p, g in rd])
 bridge_px = (road > 90) & (water > 200)
 road = np.where(water > 200, 0, road)
+# (Its yards and its streets' trees: green wherever there is a house about and
+# nothing built, paved or wet.)
+built = raster([(b[0], 255) for b in blocks if b[1] < 1])
+homes = ndimage.uniform_filter((raster([(b[0], 255) for b in blocks if b[1] < 1 and b[2] < 16 and b[0].area < 700]) > 100).astype(np.float32), int(260 / PX))
+free = (built < 40) & (road < 60) & (water < 20)
+yards = LEAFY * np.clip(homes * 14, 0.25, 1)
+patch = ndimage.gaussian_filter(rng.random((RES, RES)).astype(np.float32), 9 / PX); patch = np.clip((patch - patch.mean()) / patch.std() * 0.5 + 0.5, 0, 1)
+green = np.where(free, np.maximum(green, np.clip(yards * 230 * (0.35 + 0.9 * patch), 0, 125)), green).astype(np.uint8)
 def in_view(res, half, mid, height, most=512):
     # Which of a picture's points any shot can see (its others left blank).
     g = min(res, most); q = (np.arange(g) + 0.5) / g * 2 - 1
@@ -424,11 +494,12 @@ n = 90000
 q = np.column_stack((rng.uniform(NX0, NX1, n * 6), rng.uniform(NY0, NY1, n * 6)))
 gi = green[np.clip(((NY1 - q[:, 1]) / PX).astype(int), 0, RES - 1), np.clip(((q[:, 0] - NX0) / PX).astype(int), 0, RES - 1)]
 wi = water[np.clip(((NY1 - q[:, 1]) / PX).astype(int), 0, RES - 1), np.clip(((q[:, 0] - NX0) / PX).astype(int), 0, RES - 1)]
-trees.append(q[(rng.random(len(q)) * 255 < gi * C.get("wooded", 0.5)) & (wi < 20)])
+at_ = lambda pic: pic[np.clip(((NY1 - q[:, 1]) / PX).astype(int), 0, RES - 1), np.clip(((q[:, 0] - NX0) / PX).astype(int), 0, RES - 1)]
+trees.append(q[((rng.random(len(q)) * 255 < np.where(gi > 125, gi, 0) * C.get("wooded", 0.5)) | (rng.random(len(q)) < at_(yards) * 0.55 * at_(patch) ** 1.5 * 1.6 * (at_(free) > 0))) & (wi < 20)])
 t2 = np.concatenate(trees); tz = ground(t2[:, 0], t2[:, 1]); th = rng.uniform(6, 14, len(t2))
 tk, tpx = seen(np.column_stack((t2, tz + 5)), 8.0)
 tk &= tpx * th > 2.2
-w = np.nonzero(tk)[0]; w = w[np.argsort(-(tpx[w] * th[w]))][:C.get("trees", 9000)]
+w = np.nonzero(tk)[0]; w = w[np.argsort(-(tpx[w] * th[w]))][:C.get("trees", 13000)]
 w = w[along(t2[w])]; trees = np.column_stack((t2[w], tz[w], th[w]))
 say(len(trees), "trees")
 
@@ -471,7 +542,7 @@ gx = -FAR + np.arange(NF) * FS
 FX, FY = np.meshgrid(gx, gx)
 fz = ndimage.map_coordinates(ffine, [(FY + FAR) / (2 * FAR) * fres, (FX + FAR) / (2 * FAR) * fres], order=1, mode="nearest")
 lcp, lcg = load("land_cover", key + "-far")
-fg = raster(sorted([(g, {"forest": 255, "shrub": 170, "grass": 120, "crop": 90}.get(p["subtype"], 0)) for p, g in zip(lcp, lcg) if p["subtype"] in ("forest", "shrub", "grass", "crop")], key=lambda q: -q[0].area), fres, FAR, (0, 0)) if lcp else np.zeros((fres, fres), np.uint8)
+fg = raster(sorted([(g, int({"forest": 255 * max(WILD, 0.6), "shrub": 170 * WILD, "grass": 120 * WILD, "crop": 90}.get(p["subtype"], 0))) for p, g in zip(lcp, lcg) if p["subtype"] in ("forest", "shrub", "grass", "crop")], key=lambda q: -q[0].area), fres, FAR, (0, 0)) if lcp else np.zeros((fres, fres), np.uint8)
 fu = raster([(g, 255) for p, g in zip(lcp, lcg) if p["subtype"] == "urban"], fres, FAR, (0, 0)) if lcp else np.zeros((fres, fres), np.uint8)
 wn = np.asarray(Image.fromarray(np.where(wet[::-1], 255, 0).astype(np.uint8)))
 far_h = lambda x, y: ndimage.map_coordinates(ffine, [(y + FAR) / (2 * FAR) * (fres - 1), (x + FAR) / (2 * FAR) * (fres - 1)], order=1, mode="nearest")
@@ -541,18 +612,7 @@ li = np.array([(*l, 0) for l in lamps] + [(*b, 1) for b in beacons] + kit.__dict
 secs["lights"] = rec(len(li), ("<i2", 2, qi(li[:, :2], XY)), ("<u2", 2, np.column_stack((qz(li[:, 2]), li[:, 3].astype("<u2")))))
 secs["towns"] = rec(len(towns), ("<i2", 2, qi(towns[:, :2], 4)), ("<u2", 2, np.column_stack((qz(towns[:, 2]), np.full(len(towns), 2))))) if len(towns) else b""
 secs["nearPic"], secs["farPic"], secs["farShape"] = near_png, far_png, shape_png
-# ITS WEATHER, month by month (NASA POWER's climatology): the mean
-# temperature (C), what falls (mm a day), cloud and lying snow (shares).
-def climate():
-    f = f"/tmp/city/climate/{key}.json"
-    if not os.path.exists(f):
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        q = f"https://power.larc.nasa.gov/api/temporal/climatology/point?parameters=T2M,PRECTOTCORR,CLOUD_AMT,FRSNO&community=RE&latitude={LAT0}&longitude={LON0}&format=JSON"
-        open(f, "wb").write(urllib.request.urlopen(q, timeout=60).read())
-    p = json.load(open(f))["properties"]["parameter"]
-    m = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
-    return [[round(p["T2M"][k], 1), round(p["PRECTOTCORR"][k], 2), round(p["CLOUD_AMT"][k] / 100, 2), round(p["FRSNO"][k], 2)] for k in m]
-head = {"v": 1, "climate": climate(), "name": C["name"], "lat": LAT0, "lon": LON0, "near": [CX, CY, HALF, N_NEAR], "far": [FAR, NF], "hole": [NX0, NY0, NX1, NY1],
+head = {"v": 1, "climate": CLIMATE, "wild": round(WILD, 2), "name": C["name"], "lat": LAT0, "lon": LON0, "near": [CX, CY, HALF, N_NEAR], "far": [FAR, NF], "hole": [NX0, NY0, NX1, NY1],
         "base": BASE, "sea": bool(C.get("sea")), "shots": shots, "sky": C.get("sky", {}), "at": {}}
 body = b""
 for k, v in secs.items():

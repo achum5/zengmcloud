@@ -83,6 +83,10 @@ export const weatherOf = (
 // How far in leaf its trees are: bare below a few degrees, full by 14.
 export const leavesOf = (temp: number) =>
 	Math.min(1, Math.max(0, (temp - 4) / 9));
+// The height snow lies from on the mountains (metres over the sea), of a month
+// at `temp` in a city at `base`: it is 6.5 degrees colder a kilometre up.
+export const snowFromOf = (temp: number, base: number) =>
+	base + (Math.max(0, temp + 3) / 6.5) * 1000;
 
 export type Light = {
 	// Toward what lights it (the sun; at night, the moon), and its color.

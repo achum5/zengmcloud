@@ -14,9 +14,35 @@ import { offsetFromEt } from "./tipTimes.ts";
 // (`v`: up one when a city's file is made again, so nobody is left with the
 // one they had.)
 const FILES: Record<string, { key: string; v: number }> = {
-	Denver: { key: "den", v: 1 },
-	"New York": { key: "nyc", v: 1 },
-	"San Francisco": { key: "sf", v: 1 },
+	Atlanta: { key: "atl", v: 1 },
+	Boston: { key: "bos", v: 1 },
+	Brooklyn: { key: "bkn", v: 1 },
+	Charlotte: { key: "cha", v: 1 },
+	Chicago: { key: "chi", v: 1 },
+	Cleveland: { key: "cle", v: 1 },
+	Dallas: { key: "dal", v: 1 },
+	Denver: { key: "den", v: 2 },
+	Detroit: { key: "det", v: 1 },
+	Houston: { key: "hou", v: 1 },
+	Indianapolis: { key: "ind", v: 1 },
+	"Los Angeles": { key: "la", v: 1 },
+	Memphis: { key: "mem", v: 1 },
+	Miami: { key: "mia", v: 1 },
+	Milwaukee: { key: "mil", v: 1 },
+	Minneapolis: { key: "min", v: 1 },
+	"New Orleans": { key: "nola", v: 1 },
+	"New York": { key: "nyc", v: 2 },
+	"Oklahoma City": { key: "okc", v: 1 },
+	Orlando: { key: "orl", v: 1 },
+	Philadelphia: { key: "phi", v: 1 },
+	Phoenix: { key: "phx", v: 1 },
+	Portland: { key: "pdx", v: 1 },
+	Sacramento: { key: "sac", v: 1 },
+	"Salt Lake City": { key: "slc", v: 1 },
+	"San Antonio": { key: "sat", v: 1 },
+	"San Francisco": { key: "sf", v: 2 },
+	Toronto: { key: "tor", v: 1 },
+	Washington: { key: "was", v: 1 },
 };
 
 export type CityFilmOf = {
@@ -35,8 +61,14 @@ export const cityFilmOf = (
 	town: string | undefined,
 	game: { season: number; date?: string; tip?: number },
 ): CityFilmOf | undefined => {
+	// (Brooklyn has its own, though it is New York on the map.)
+	const own =
+		team.homeCity?.region === team.region ? team.homeCity?.city : team.region;
 	const file =
-		FILES[findCity(town) ?? ""] ?? FILES[teamLocation(team)?.city ?? ""];
+		FILES[town ?? ""] ??
+		FILES[findCity(town) ?? ""] ??
+		FILES[own ?? ""] ??
+		FILES[teamLocation(team)?.city ?? ""];
 	if (!file) {
 		return undefined;
 	}
