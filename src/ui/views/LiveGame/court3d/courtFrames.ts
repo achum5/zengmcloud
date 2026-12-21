@@ -372,6 +372,9 @@ const WARM_ARENA_MS = 3000;
 // still to make, the game's staging begun that very moment beside them, and
 // the page let go of by the phone a second later.
 const SETTLED_ON_TIME = 3;
+// (The players' heads with depth, all in, wait no longer than this for a cut
+// to be put on at - see courtLooks.ts headsTurn.)
+const HEADS_TURN_MOST_MS = 15_000;
 
 // The picture's place in the frame of the court's clock (see playback.ts
 // PlayClock) and the camera's: all of it the court's own, kept from frame
@@ -817,6 +820,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let upAt = 0;
 	let settledAt: number | undefined;
 	let settledOnTime = 0;
+	// (Since when the players' heads with depth have waited for a cut.)
+	let headsDueAt: number | undefined;
 	// What is still being made for the picture - a program, the men (their
 	// first frame on the card each, a few at a time under black: see
 	// gpu/scene.ts), their heads, their faces still to come in - if
@@ -1684,6 +1689,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			p.authored?.crew ? cr.sceneCrew : cr.crew,
 		);
 		const drawStart = performance.now();
+		const black = o >= 0.999 || flash >= 0.999 || s.wipe.hold === now;
+		// (The players' heads with depth, all in: put on while nothing of the
+		// men is seen, or none of them is at play - or once no cut has come
+		// this long.)
+		if (lk.headsTurn) {
+			headsDueAt ??= now;
+			if (black || warm || staging || now - headsDueAt > HEADS_TURN_MOST_MS) {
+				lk.headsTurn();
+				lk.headsTurn = undefined;
+				headsDueAt = undefined;
+			}
+		}
 		const frame: Frame = {
 			ctx,
 			scratch,
@@ -1768,8 +1785,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				? [...working.flashes, ...p.authored.flashes(moment.t)]
 				: working.flashes,
 			teamColors: p.teamColors,
-			black: o >= 0.999 || flash >= 0.999 || s.wipe.hold === now,
-			...(warm ? { warm: true } : {}),
+			black,
+			// (Its first frames, under black: see warming. And after them, held
+			// black on - a clip's court till its play is staged -, the men not
+			// made ready yet made ready all the same: left till the picture came
+			// up they were not only a freeze as it did, the start was never over
+			// - see SETTLED_ON_TIME - and a phone's staging waited out all of
+			// START_HELD_MOST_MS on them, 15 s of a recap's card.)
+			...(warm || (black && !!gpu && gpu.behind > 0) ? { warm: true } : {}),
 		};
 		// The step of detail (see detail.ts): a step up only at a quiet
 		// moment - black, the pregame, a break, a dead ball (the game clock

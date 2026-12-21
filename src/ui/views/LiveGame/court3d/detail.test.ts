@@ -2,6 +2,7 @@ import { afterEach, assert, beforeEach, describe, test } from "vitest";
 import {
 	CALM_MS,
 	clipLean,
+	headsHeldNow,
 	detailAt,
 	detailCardReading,
 	detailCardSlow,
@@ -130,6 +131,8 @@ describe("3D: step of detail", () => {
 			assert.isTrue(detailNow().lean);
 			assert.isFalse(detailNow().crowd);
 			assert.strictEqual(detailNow().lettering, 0);
+			// (Heads with depth made for it on a computer, not on a phone.)
+			assert.strictEqual(headsHeldNow(), phone);
 			// (Its frames begun: still there - and never a step up while it
 			// is on, however quiet and calm.)
 			detailFromBottom();

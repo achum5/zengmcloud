@@ -156,4 +156,30 @@ describe("3D faces", () => {
 		assert.isTrue(set.shown);
 		assert.strictEqual(a.deep, da);
 	});
+
+	// All in: put on when it is told to be (a game's next cut), those come in
+	// meanwhile with them.
+	test("a set all in is put on at its own time", async () => {
+		let show: (() => void) | undefined;
+		const set = headSet("test", undefined, false, (go) => {
+			show = go;
+		});
+		const sprite = (): HeadSprite => ({ img: {} as never, cx: 0, cy: 0, h: 1 });
+		const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
+		const [a, b] = [sprite(), sprite()];
+		const [da, db] = [deep(), deep()];
+		set.hold(a, Promise.resolve(da));
+		set.asked();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.isFunction(show);
+		assert.isFalse(set.shown);
+		assert.isUndefined(a.deep);
+		set.hold(b, Promise.resolve(db));
+		await new Promise((r) => setTimeout(r, 0));
+		assert.isUndefined(b.deep);
+		show!();
+		assert.isTrue(set.shown);
+		assert.strictEqual(a.deep, da);
+		assert.strictEqual(b.deep, db);
+	});
 });
