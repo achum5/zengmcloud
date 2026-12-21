@@ -107,6 +107,7 @@ export const makeStager = <I, T>({
 	what,
 	idled,
 	idleMs,
+	coming,
 }: {
 	compile: (input: I) => T | Promise<T>;
 	later?: (out: T) => unknown;
@@ -117,6 +118,11 @@ export const makeStager = <I, T>({
 	// (How long a worker is kept with nothing to do, if not IDLE_MS - read
 	// each time.)
 	idleMs?: () => number | undefined;
+	// (Whether there is more on its way that is not asked for yet: with
+	// nothing to do for now, not with nothing left. Not put down while there
+	// is - a fresh worker works at half the pace of one well into its job,
+	// all its code to compile again.)
+	coming?: () => boolean;
 }): Stager<I, T> => {
 	let worker: Worker | undefined;
 	// Whether it got going at all.
@@ -143,6 +149,10 @@ export const makeStager = <I, T>({
 			idle = setTimeout(() => {
 				idle = undefined;
 				if (worker && waiting.size === 0) {
+					if (coming?.()) {
+						restIdle();
+						return;
+					}
 					workerDown(worker);
 					worker.terminate();
 					worker = undefined;
