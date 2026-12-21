@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1654,
+		date: "2026-12-21",
+		text: "The game takes a good deal less memory on iPhones and iPads, on every page and most of all while a 3D game is being built.",
+	},
+	{
 		n: 1653,
 		date: "2026-12-21",
 		text: "3D players have new bodies, made from a sculpted athlete: real shoulders, arms, forearms, knees and calves, jerseys that hang off the chest, and shorts cut like real ones. Big men, wings and guards are built differently now, not one body scaled up and down. Referees, coaches and street clothes hang better too. It's a little lighter on phones than before.",
