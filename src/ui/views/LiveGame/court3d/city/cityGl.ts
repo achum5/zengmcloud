@@ -61,6 +61,8 @@ export type CityLook = {
 	weather: Weather;
 	// 0 bare to 1 in leaf.
 	leaves: number;
+	// The height snow lies from out on the mountains (metres over the sea).
+	snowFrom: number;
 	// The home team's color, for what the city lights up.
 	team: V3;
 	fade: number;
@@ -752,6 +754,8 @@ export const cityOnto = (
 		gl.uniform1i(P.ground.u("uPic"), 0);
 		gl.uniform1i(P.ground.u("uMirror"), 1);
 		gl.uniform1i(P.ground.u("uShape"), 3);
+		gl.uniform1f(P.ground.u("uSnowFrom"), look.snowFrom);
+		gl.uniform1f(P.ground.u("uWild"), city.head.wild ?? 1);
 		gl.activeTexture(gl.TEXTURE3);
 		gl.bindTexture(gl.TEXTURE_2D, farShape);
 		gl.activeTexture(gl.TEXTURE1);

@@ -163,3 +163,209 @@ def suspension(s, a0, a, b, b0, deck, deck0, deck1, top, sag, width, depth, colo
     tower(s, tuple(a), turn)
     tower(s, tuple(b), turn)
     return lamps, cars
+
+
+# WHAT THE OTHER BRIDGES ARE MADE OF. Each takes the city's kit `k` (see
+# bake.py) and puts its lamps and its traffic up itself.
+def along(p, q):
+    d = np.array(q, float) - np.array(p, float)
+    return d / np.linalg.norm(d), float(np.linalg.norm(d)), math.atan2(d[1], d[0])
+
+
+# Its roadway through `pts` (x, y, height), on piers every `piers` metres.
+def deck(k, pts, width, depth, color, piers=None, skip=(), step=18.0, road=(70, 70, 74), cars=True, truss=0.0):
+    s = k.s
+    P = [np.array(p, float) for p in pts]
+    run = 0.0
+    n = 0
+    for p, q in zip(P, P[1:]):
+        L = np.linalg.norm(q[:2] - p[:2])
+        m = max(1, int(round(L / step)))
+        side = np.array((-(q - p)[1], (q - p)[0])) / (L or 1)
+        for i in range(m):
+            a, b = p + (q - p) * i / m, p + (q - p) * (i + 1) / m
+            s.beam((*a[:2], a[2] - depth / 2), (*b[:2], b[2] - depth / 2), width, depth, color)
+            s.quad(*[(*(X[:2] + side * w), X[2] + 0.15) for X, w in ((a, -width * 0.46), (b, -width * 0.46), (b, width * 0.46), (a, width * 0.46))], PLAIN, road)
+            for w in (-width / 2, width / 2):
+                if truss:
+                    A, B = a[:2] + side * w, b[:2] + side * w
+                    s.beam((*A, a[2] - depth - truss), (*B, b[2] - depth - truss), 0.8, 1.0, color)
+                    s.beam((*A, a[2] - depth - (truss if n % 2 else 0)), (*B, b[2] - depth - (0 if n % 2 else truss)), 0.7, 0.7, color)
+            if n % 3 == 0:
+                k.lamps.extend([(*(a[:2] + side * w * 0.46), a[2] + 9) for w in (-width, width)])
+            if cars:
+                k.cars.append((*a[:2], a[2] + 1, *b[:2], b[2] + 1, width * 0.9))
+            run += L / m
+            n += 1
+            if piers and run >= piers and not any(np.hypot(*(b[:2] - np.array(c[:2]))) < c[2] for c in skip):
+                run = 0.0
+                g = min(k.ground(*b[:2]), 1e9) - 3
+                if b[2] - depth - truss - g > 3:
+                    t = math.atan2(side[1], side[0])
+                    s.loft([ring_at(rect(width * 0.75, 3.4), z, b[:2], t) for z in (g, b[2] - depth - truss)], PLAIN, (158, 153, 144))
+
+
+# Straight up off the ground at both ends, level at `z` between.
+def ramped(k, p, q, z, ramp=0.25, n=5):
+    p, q = np.array(p, float), np.array(q, float)
+    out = []
+    g0, g1 = k.ground(*p) + 1.5, k.ground(*q) + 1.5
+    for i in range(n + 1):
+        u = ramp * i / n
+        e = u / ramp
+        out.append((*(p + (q - p) * u), g0 + (z - g0) * e * e * (3 - 2 * e)))
+    for i in range(n + 1):
+        u = 1 - ramp + ramp * i / n
+        e = (1 - u) / ramp
+        out.append((*(p + (q - p) * u), g1 + (z - g1) * e * e * (3 - 2 * e)))
+    return out
+
+
+# CABLES off a pylon's top down to the deck, both ways.
+def stays(k, at, top, d, reach, z, width, color, n=9, low=0.55, planes=(-1, 1), back=None, thick=0.45, top_half=0.0):
+    side = np.array((-d[1], d[0]))
+    for sg, far in ((1, reach), (-1, back or reach)):
+        for i in range(n):
+            u = (i + 1) / n
+            zt = top * (low + (1 - low) * u) if low < 1 else top
+            for w in planes:
+                a = np.array(at[:2]) + side * w * top_half
+                b = np.array(at[:2]) + d * sg * far * u + side * w * width / 2
+                k.s.beam((*a, zt), (*b, z), thick, thick, color)
+
+
+# A PYLON: 'H' two legs and its ties, 'A' two legs to one point, 'Y' the same
+# on a mast, 'I' one mast.
+def pylon(k, at, turn, top, half, color, kind="H", w=5.0, base=-3.0, waist=0.62, style=FLOOD):
+    s = k.s
+    f = lambda y, z: (at[0] - y * math.sin(turn), at[1] + y * math.cos(turn), z)
+    if kind == "I":
+        s.loft([ring_at(rect(a, a), z, at, turn) for z, a in ((base, w * 1.3), (top * 0.5, w), (top, w * 0.6))], style, color)
+    elif kind == "H":
+        for sg in (-1, 1):
+            s.beam(f(sg * half * 1.12, base), f(sg * half, top), w, w, color, style)
+        for z in (top * 0.42, top * 0.96):
+            s.beam(f(-half, z), f(half, z), w * 0.8, w * 0.8, color, style)
+    else:
+        z = top if kind == "A" else top * waist
+        for sg in (-1, 1):
+            s.beam(f(sg * half, base), f(sg * w * 0.25, z), w, w, color, style)
+        if kind == "Y":
+            s.loft([ring_at(rect(w * 1.1, w * a), zz, at, turn) for zz, a in ((z - w, 1.4), (top, 0.9))], style, color)
+    k.lights.append((*at, top + 2, 1))
+
+
+# AN ARCH from p to q, up from `z0` to `crown` over the water, its deck at
+# `z`: hung from it where it is over it, stood on it where it is under.
+def arch(k, p, q, z0, crown, z, width, color, w=2.4, h=3.0, n=22, lean=0.0, hang=0.35, tie=True):
+    d, L, _ = along(p, q)
+    side = np.array((-d[1], d[0]))
+    p = np.array(p, float)
+    f = lambda u: z0 + (crown - z0) * 4 * u * (1 - u)
+    for sg in (-1, 1):
+        o = lambda u: side * sg * (width / 2 - lean * 4 * u * (1 - u))
+        for i in range(n):
+            a, b = i / n, (i + 1) / n
+            k.s.beam((*(p + d * L * a + o(a)), f(a)), (*(p + d * L * b + o(b)), f(b)), w, h, color)
+            if i and abs(f(a) - z) > 2 and i % 2 == 0:
+                k.s.beam((*(p + d * L * a + o(a)), f(a)), (*(p + d * L * a + side * sg * width / 2), z), hang if f(a) > z else hang * 3, hang if f(a) > z else hang * 3, color)
+    if tie:
+        for i in range(1, n):
+            u = i / n
+            if f(u) > z + 7 and i % 2 == 0:
+                k.s.beam((*(p + d * L * u + side * (width / 2 - lean * 4 * u * (1 - u))), f(u)), (*(p + d * L * u - side * (width / 2 - lean * 4 * u * (1 - u))), f(u)), 1.2, 1.4, color)
+
+
+# A TRUSS over the deck from p to q: its height at each part of the way
+# (`shape`: (0..1, metres over the deck)), a panel every `step`.
+def truss(k, p, q, z, shape, width, color, step=14.0, w=1.1):
+    d, L, _ = along(p, q)
+    side = np.array((-d[1], d[0]))
+    p = np.array(p, float)
+    n = max(4, int(round(L / step)))
+    us, hs = zip(*shape)
+    H = [float(np.interp(i / n, us, hs)) for i in range(n + 1)]
+    for sg in (-1, 1):
+        at = lambda i, up: (*(p + d * L * i / n + side * sg * width / 2), z + (H[i] if up else 0))
+        for i in range(n):
+            k.s.beam(at(i, True), at(i + 1, True), w, w * 1.2, color)
+            k.s.beam(at(i, False), at(i + 1, False), w, w * 1.4, color)
+            k.s.beam(at(i, i % 2 == 1), at(i + 1, i % 2 == 0), w * 0.7, w * 0.7, color)
+            if H[i] > 1:
+                k.s.beam(at(i, False), at(i, True), w * 0.7, w * 0.7, color)
+    for i in range(0, n + 1, 2):
+        if H[i] > 6:
+            c = p + d * L * i / n
+            k.s.beam((*(c - side * width / 2), z + H[i]), (*(c + side * width / 2), z + H[i]), w * 0.8, w * 0.8, color)
+
+
+# A LIFT BRIDGE's two towers.
+def lift(k, p, q, z, top, width, color, w=2.0, cap=None):
+    d, L, turn = along(p, q)
+    side = np.array((-d[1], d[0]))
+    for c, sg in ((np.array(p, float), -1), (np.array(q, float), 1)):
+        for a in (0, 9):
+            for b in (-width / 2, width / 2):
+                o = c + d * sg * a + side * b
+                k.s.beam((*o, -3), (*o, top), w, w, color)
+        n = max(2, int((top - z - 6) / 9))
+        for i in range(n):
+            z0, z1 = z + 6 + (top - z - 6) * i / n, z + 6 + (top - z - 6) * (i + 1) / n
+            for b in (-width / 2, width / 2):
+                u, v = c + side * b, c + d * sg * 9 + side * b
+                k.s.beam((*u, z0), (*v, z1), w * 0.5, w * 0.5, color)
+                k.s.beam((*u, z1), (*v, z0), w * 0.5, w * 0.5, color)
+            for a in (0, 9):
+                u, v = c + d * sg * a - side * width / 2, c + d * sg * a + side * width / 2
+                k.s.beam((*u, z1), (*v, z1), w * 0.6, w * 0.6, color)
+        k.s.loft([ring_at(rect(13, width + 3), zz, c + d * sg * 4.5, turn) for zz in (top, top + 3.5)], PLAIN, cap or color)
+
+
+# STONE ARCHES, `n` of them, from p to q.
+def arches(k, p, q, z, width, n, color, thick=2.0, low=-3.0, road=(120, 112, 100)):
+    d, L, turn = along(p, q)
+    p = np.array(p, float)
+    deck(k, [(*p, z), (*np.array(q, float), z)], width, thick, color, step=L / n, road=road, cars=False)
+    side = np.array((-d[1], d[0]))
+    B = L / n
+    for i in range(n + 1):
+        c = p + d * B * i
+        k.s.loft([ring_at(rect(B * 0.2, width), zz, c, turn) for zz in (low, z - thick)], FLOOD, color)
+        if i == n:
+            break
+        m = 8
+        r = B * 0.4
+        top = z - thick
+        rise = min(r, (top - low) * 0.75)
+        c = p + d * B * (i + 0.5)
+        for j in range(m):
+            a, b = math.pi * j / m, math.pi * (j + 1) / m
+            (xa, za), (xb, zb) = ((r * math.cos(t), top - 0.6 - rise + rise * math.sin(t)) for t in (a, b))
+            for sg in (-1, 1):
+                e = side * sg * width / 2
+                f = [(*(c + d * xa + e), za), (*(c + d * xa + e), top), (*(c + d * xb + e), top), (*(c + d * xb + e), zb)]
+                k.s.quad(*(f if sg < 0 else f[::-1]), FLOOD, color)
+            k.s.quad((*(c + d * xa - side * width / 2), za), (*(c + d * xb - side * width / 2), zb), (*(c + d * xb + side * width / 2), zb), (*(c + d * xa + side * width / 2), za), PLAIN, color)
+
+
+# A MAST on a roof, and its red light.
+def mast(k, at, z0, z1, w=1.6, color=(200, 200, 204)):
+    k.s.lathe([(w, z0), (w * 0.7, z0 + (z1 - z0) * 0.6), (w * 0.2, z1)], color, PLAIN, at, 6)
+    k.lights.append((*at, z1 + 1, 1))
+
+
+# A CHURCH'S SPIRE, on its tower.
+def spire(k, at, z0, z1, tip, w, color, roof, n=8, style=FLOOD):
+    k.s.loft([ring_at(rect(w, w), z, at, 0) for z in (z0, z1)], style, color)
+    k.s.lathe([(w * 0.55, z1), (0.15, tip)], roof, style, at, n)
+
+
+# A DOME on its drum, and its lantern.
+def dome(k, at, z0, r, drum, high, color, roof, lantern=0.0, n=24, ribs=PIERS):
+    k.s.lathe([(r, z0), (r, z0 + drum)], color, ribs, at, n)
+    prof = [(r * math.cos(t), z0 + drum + high * math.sin(t)) for t in np.linspace(0, 1.45, 8)]
+    ring = [[(at[0] + a * math.cos(2 * math.pi * i / n), at[1] + a * math.sin(2 * math.pi * i / n), z) for i in range(n)] for a, z in prof]
+    k.s.round(ring, FLOOD, roof)
+    if lantern:
+        z = z0 + drum + high * 0.99
+        k.s.lathe([(r * 0.14, z), (r * 0.14, z + lantern * 0.55), (0.1, z + lantern)], color, FLOOD, at, 8)

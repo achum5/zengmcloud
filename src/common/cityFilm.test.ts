@@ -18,6 +18,17 @@ describe("the city a game's broadcast begins over", () => {
 		assert.isUndefined(cityFilmOf({ region: "Nowhere" }, undefined, game));
 	});
 
+	test("every NBA city has its own", () => {
+		const game = { season: 2026, date: "2026-12-21", tip: 1320 };
+		const of = (region: string) => cityFilmOf({ region }, undefined, game)?.key;
+		const keys =
+			"Atlanta Boston Brooklyn Charlotte Chicago Cleveland Dallas Denver Detroit Golden_State Houston Indiana Los_Angeles Memphis Miami Milwaukee Minnesota New_Orleans New_York Oklahoma_City Orlando Philadelphia Phoenix Portland Sacramento San_Antonio Toronto Utah Washington"
+				.split(" ")
+				.map((region) => of(region.replace("_", " ")));
+		assert.notInclude(keys, undefined);
+		assert.strictEqual(new Set(keys).size, 29);
+	});
+
 	test("at the game's own tip, winter and summer time", () => {
 		const sf = { region: "San Francisco" };
 		// 10 PM ET is 3 AM UTC in December, 2 AM in April.

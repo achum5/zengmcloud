@@ -12,7 +12,7 @@ import { SLACK_MS, slotOf } from "../pace.ts";
 import { logLine } from "../runLog.ts";
 import { readCity } from "./cityFile.ts";
 import { type CityDetail, type CityGl, cityOnto } from "./cityGl.ts";
-import { leavesOf, sunAt, weatherOf } from "./citySky.ts";
+import { leavesOf, snowFromOf, sunAt, weatherOf } from "./citySky.ts";
 
 // THE CITY THE GAME IS IN, FROM THE AIR: what a broadcast comes on with,
 // before its open - the skyline, the bridge, the river, at the hour the game
@@ -174,6 +174,7 @@ export const CityFilm = ({
 					sunDir: sunAt(film.at, head.lat, head.lon),
 					weather: weatherOf(month, head.sky.fog ?? 0, draw),
 					leaves: leavesOf(month[0]),
+					snowFrom: snowFromOf(month[0], head.base),
 					team: rgbOf(homeColor).map((v) => (v / 255) ** 2.2) as [
 						number,
 						number,

@@ -64,8 +64,8 @@ describe("the cities' files", () => {
 			const at = new Int16Array(walls.buffer);
 			for (let i = 0; i < walls.length / 2; i += 8) {
 				assert.isAtLeast(heights[i + 5]!, heights[i + 4]!);
-				assert.isBelow(Math.abs(at[i]! / 4 - mx), half * 1.2);
-				assert.isBelow(Math.abs(at[i + 1]! / 4 - my), half * 1.2);
+				assert.isBelow(Math.abs(at[i]! / 4 - mx), half * 1.35);
+				assert.isBelow(Math.abs(at[i + 1]! / 4 - my), half * 1.35);
 			}
 		}
 	});

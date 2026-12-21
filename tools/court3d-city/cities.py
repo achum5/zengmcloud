@@ -32,6 +32,20 @@ PASTEL = {
 }
 
 
+# A SHOT of `at` (latitude, longitude, height looked at) off `bearing`
+# degrees round the compass from it, `away` metres off and `up` high: coming
+# in `closer`, going round `swing` degrees, up `rise`, as it goes.
+def fly(at, bearing, away, up, fov=46, closer=120, swing=3, rise=-8, ms=4500, tilt=4, slide=0):
+    def off(b, d):
+        r = math.radians(b)
+        return at[0] + d * math.cos(r) / 111132, at[1] + d * math.sin(r) / (111320 * math.cos(math.radians(at[0])))
+    # (`slide`: looking so many degrees to the right of it.)
+    a, b = off(bearing, away), off(bearing + swing, away - closer)
+    k = math.tan(math.radians(slide)) * away
+    c = off(bearing - 90, k) if slide else at[:2]
+    return {"ms": ms, "from": (*a, up), "to": (*b, up + rise), "look": (*c, at[2]), "lookTo": (*c, at[2] + tilt), "fov": fov}
+
+
 def between(p, q, u):
     return (p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u)
 
@@ -285,3 +299,7 @@ CITIES = {
         ],
     },
 }
+
+import cities_nba  # noqa: E402
+
+CITIES.update(cities_nba.CITIES)

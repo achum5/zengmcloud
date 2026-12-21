@@ -284,7 +284,7 @@ uniform vec4 uGrid;
 uniform float uFar;
 uniform vec4 uSea; // mirror on, its picture's size, the sea's level
 uniform sampler2D uMirror;
-uniform sampler2D uShape;
+uniform sampler2D uShape; uniform float uSnowFrom, uWild;
 in vec3 vP; in vec2 vUV;
 out vec4 o;
 vec3 water(vec3 p) {
@@ -350,12 +350,13 @@ void main() {
 		n.xy = n.xy * 1.9 + steep * 3.2 * ridge; n = normalize(n);
 		float high0 = s3.b * 255.0 * 18.0;
 		float t = noise(vP.xy * 0.0021) * 0.6 + noise(vP.xy * 0.0009) * 0.4;
-		vec3 dry = mix(vec3(0.19, 0.165, 0.11), vec3(0.105, 0.12, 0.06), uCloud.w);
+		vec3 dry = mix(vec3(0.19, 0.165, 0.11), vec3(0.105, 0.12, 0.06), uCloud.w * uWild);
+		dry = mix(vec3(0.175, 0.128, 0.09), dry, smoothstep(0.0, 0.5, uWild));
 		vec3 wood = mix(vec3(0.036, 0.04, 0.026), vec3(0.026, 0.042, 0.02), uCloud.w);
 		base = mix(dry, wood, smoothstep(0.15, 0.7, pic.g + (t - 0.5) * 0.3));
 		base = mix(base, vec3(0.19, 0.185, 0.175) * (0.75 + 0.5 * t), pic.r * 0.8);
 		// Snow on the heights, and what's lying.
-		float high = smoothstep(2500.0, 3300.0, high0 + (t - 0.5) * 900.0) * (1.0 - uCloud.w * 0.75) * smoothstep(0.35, 0.75, n.z + (t - 0.5) * 0.4);
+		float high = smoothstep(uSnowFrom - 150.0, uSnowFrom + 650.0, high0 + (t - 0.5) * 900.0) * smoothstep(0.35, 0.75, n.z + (t - 0.5) * 0.4);
 		high *= smoothstep(-0.28, 0.02, ridge.x + ridge.y * 0.6 + 0.12);
 		base = mix(base, vec3(0.82, 0.85, 0.9), clamp(max(high, uNight.z * 0.85), 0.0, 1.0));
 	}

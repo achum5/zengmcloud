@@ -45,6 +45,8 @@ export type CityHead = {
 	// The far ground: half its width, points a side.
 	far: [number, number];
 	base: number;
+	// Desert to forest, 0 to 1: how green what grows by itself is.
+	wild?: number;
 	sea: boolean;
 	shots: CityShot[];
 	// What its sky is like (`fog`: how often it has fog low over the water; `clear`:
