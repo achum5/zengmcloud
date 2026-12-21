@@ -251,6 +251,11 @@ export type Settings = {
 	// 0 off - between his draw less and more useBand, USE_BAND if unsaid.)
 	useW?: number;
 	useBand?: number;
+	// (How hard a screener is kept to coming to the ball screen planned as
+	// NBA ones came - screenCome.ts WALK_W if unsaid, 0 off - between his
+	// draw less and more walkBand, WALK_BAND if unsaid.)
+	walkW?: number;
+	walkBand?: number;
 	// (How hard the man with it who is to pass it is kept to going in as
 	// NBA passers of his kind did before the throw - driveLate.ts
 	// DRIVE_LATE_W if unsaid, 0 off - and, for the pass into a catch and
