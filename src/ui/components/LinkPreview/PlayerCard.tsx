@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { brandVars, bannerColors } from "../TeamBanner.tsx";
 import { Height } from "../Height.tsx";
@@ -13,6 +14,38 @@ import { StatsSummary } from "../../views/Player/StatsSummary.tsx";
 import { Face, InjuryBadge } from "./parts.tsx";
 import type { LinkPreviewPlayerCard } from "../../../common/linkPreview.ts";
 import type { PlayerStatAttr } from "../../../common/types.ts";
+
+// His face on the band: as tall as the rows beside it (the words set the
+// band's height, never him) and as wide as that makes his picture (2:3), up
+// to its full size; so a short band shows all of him, smaller, standing on
+// its foot, and the card stays its size.
+const BandFace = ({ pid, season }: { pid: number; season: number }) => {
+	const ref = useRef<HTMLSpanElement>(null);
+	useLayoutEffect(() => {
+		const span = ref.current;
+		if (!span) {
+			return;
+		}
+		const fit = (height: number) => {
+			span.style.width = `${(height * 2) / 3}px`;
+		};
+		fit(span.getBoundingClientRect().height);
+		const observer = new ResizeObserver(([entry]) => {
+			if (entry) {
+				fit(entry.contentRect.height);
+			}
+		});
+		observer.observe(span);
+		return () => {
+			observer.disconnect();
+		};
+	}, []);
+	return (
+		<span ref={ref} className="lp-big-face">
+			<Face pid={pid} season={season} className="lp-big-face-picture" />
+		</span>
+	);
+};
 
 // A PLAYER AT A GLANCE (a link's quick look, see LinkPreview): the top of his
 // page, compact. On his team's colors: who he is with his Overall, Potential
@@ -53,7 +86,7 @@ export const PlayerCard = ({ p }: { p: LinkPreviewPlayerCard }) => {
 				className="lp-band lp-band-1 lp-band-player lp-band-glance"
 				style={brandVars(p.colors)}
 			>
-				<Face pid={p.pid} season={p.season} className="lp-big-face" />
+				<BandFace pid={p.pid} season={p.season} />
 				<div className="lp-band-words">
 					<div className="lp-kicker">
 						{p.tid >= 0 ? (

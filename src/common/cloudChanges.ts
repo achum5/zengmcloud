@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1616,
+		date: "2026-12-21",
+		text: "Player quick looks: his face now shrinks to fit the colored band when it's short, so you see all of him standing on its bottom edge instead of a head cut off at the shoulders. The card stays the same size.",
+	},
+	{
 		n: 1615,
 		date: "2026-12-21",
 		text: "Your own team's players no longer have the bottom of their faces cut off (no shoulders or jersey) where their names are highlighted and run onto a second line, like on Season Preview.",
