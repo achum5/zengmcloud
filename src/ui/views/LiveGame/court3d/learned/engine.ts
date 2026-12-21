@@ -2690,8 +2690,11 @@ export const playLearned = (
 		end: number;
 		g: number;
 		pace?: number;
-		// (The man it is set on goes under it: see screenRoute.ts.)
+		// (The man it is set on goes under it - see screenRoute.ts - once
+		// drawn where he is, as his side of it starts to count, at his own
+		// share of the odds.)
 		under?: boolean;
+		routeU?: number;
 	};
 	const screens: { t: number; s: number; u: number }[] = [];
 	let nScrP = 0;
@@ -2772,7 +2775,7 @@ export const playLearned = (
 			at: fs,
 			end: fs + hold[Math.floor(rng.next() * hold.length)]!,
 			g: -1,
-			under: routeOf(holder, t),
+			routeU: routeRng.next(),
 		};
 		screens.push({ t: (fs - t0) / 10, s, u: holder });
 	};
@@ -2824,16 +2827,23 @@ export const playLearned = (
 	const comeT = new Int32Array(10).fill(-1000);
 	const comeFor = new Int32Array(10).fill(-1);
 	const routeRng = rngOf((seed ^ 0x5be0cd19) >>> 0);
-	// (Drawn as the screen is planned for the man with it, from where he is.)
-	const routeOf = (u: number, t: number): boolean =>
-		routeRng.next() <
-		underOdds(
-			tpOf(u),
+	// (Whether the man g on u goes under a screen by k, his share of the
+	// odds `p`, tau tenths from the trigger: from where they are at t.)
+	const routeOf = (
+		p: number,
+		u: number,
+		g: number,
+		k: number,
+		t: number,
+		tau: number,
+	): boolean => {
+		const r = (m: number) =>
 			Math.hypot(
-				gen[(t * 10 + u) * 2]! - RIM_X,
-				gen[(t * 10 + u) * 2 + 1]! - RIM_Y,
-			),
-		);
+				gen[(t * 10 + m) * 2]! - RIM_X,
+				gen[(t * 10 + m) * 2 + 1]! - RIM_Y,
+			);
+		return p < underOdds(tpOf(u), r(u), r(k) - r(g), tau);
+	};
 	const offAt = new Int32Array(10).fill(-1);
 	const sets: { m: number; a: number; b: number; u: number }[] = [];
 	// (In a screen's play together: the screener and the man it is for.)
@@ -3172,7 +3182,7 @@ export const playLearned = (
 				at: fs,
 				end: fs + hold[Math.floor(rng.next() * hold.length)]!,
 				g: -1,
-				...(ty === 1 ? { under: routeOf(u, t) } : {}),
+				...(ty === 1 ? { routeU: routeRng.next() } : {}),
 			};
 			// (On his way to it at the pace it asks: from where he is to the
 			// man he screens by then, straight, no faster than a man can run.)
@@ -3457,15 +3467,17 @@ export const playLearned = (
 			// (Over it or under it: as the plan had it, if it was the plan's,
 			// or as drawn as he came up on him.)
 			const planned = [scrNext, scrHeld].find(
-				(sc) => sc?.s === k && sc.u === holder && sc.under !== undefined,
+				(sc) => sc?.s === k && sc.u === holder && sc.routeU !== undefined,
 			);
+			if (planned && planned.under === undefined) {
+				planned.under = routeOf(planned.routeU!, holder, g, k, t, 0);
+			}
 			setUnder[k] = (
 				planned
 					? planned.under
 					: comeFor[k] === holder && comeT[k]! >= t - SCREEN_SIDE.lead
 						? comeU[k] === 1
-						: routeRng.next() <
-							underOdds(tpOf(holder), Math.hypot(hx - RIM_X, hy - RIM_Y))
+						: routeOf(routeRng.next(), holder, g, k, t, 0)
 			)
 				? 1
 				: 0;
@@ -5029,8 +5041,11 @@ export const playLearned = (
 						t < sc.end
 					) {
 						sk = sc.s;
-						und = sc.under === true;
 						tau = t - sc.at;
+						if (sc.under === undefined && sc.routeU !== undefined) {
+							sc.under = routeOf(sc.routeU, holder, i, sk, t, tau);
+						}
+						und = sc.under === true;
 					}
 				}
 				// (Or not planned: a mate off the ball coming up on him near the
@@ -5055,13 +5070,15 @@ export const playLearned = (
 						}
 					}
 					if (sk >= 0) {
+						tau = -Math.round(kd);
 						if (comeT[sk]! < t - SCREEN_SIDE.lead || comeFor[sk] !== holder) {
-							comeU[sk] = routeOf(holder, t) ? 1 : 0;
+							comeU[sk] = routeOf(routeRng.next(), holder, i, sk, t, tau)
+								? 1
+								: 0;
 							comeFor[sk] = holder;
 						}
 						comeT[sk] = t;
 						und = comeU[sk] === 1;
-						tau = -Math.round(kd);
 					}
 				}
 				if (sk >= 0) {

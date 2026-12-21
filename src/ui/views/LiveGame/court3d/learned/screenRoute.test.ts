@@ -1,20 +1,36 @@
 import { describe, expect, test } from "vitest";
-import { UNDER_ALL, underOdds } from "./screenRoute.ts";
+import { underOdds } from "./screenRoute.ts";
 import { screensOf } from "./inGame.ts";
 
 describe("over the screen or under it", () => {
-	test("worse shooters are gone under more, and nearer the rim", () => {
-		expect(underOdds(30, 24)).toBeGreaterThan(underOdds(50, 24));
-		expect(underOdds(50, 24)).toBeGreaterThan(underOdds(70, 24));
-		expect(underOdds(45, 17)).toBeGreaterThan(underOdds(45, 29));
-		expect(underOdds(undefined, 24)).toBe(UNDER_ALL);
+	test("worse shooters are gone under more, and from deeper past him", () => {
+		for (const tau of [-10, -6, -3, 0]) {
+			expect(underOdds(30, 24, 0, tau)).toBeGreaterThan(
+				underOdds(50, 24, 0, tau),
+			);
+			expect(underOdds(50, 24, 0, tau)).toBeGreaterThan(
+				underOdds(70, 24, 0, tau),
+			);
+			expect(underOdds(50, 24, 2, tau)).toBeGreaterThan(
+				underOdds(50, 24, 0, tau),
+			);
+			expect(underOdds(50, 24, 0, tau)).toBeGreaterThan(
+				underOdds(50, 24, -2, tau),
+			);
+			// (Not rated: as a 50.)
+			expect(underOdds(undefined, 24, 0, tau)).toBe(underOdds(50, 24, 0, tau));
+		}
+		// (Above the screener, as NBA men were most of the time: 1 in 4 or so,
+		// a 100 from three to a 0.)
 		for (const tp of [0, 35, 62, 100]) {
-			for (const rim of [5, 18, 26, 40]) {
-				const p = underOdds(tp, rim);
-				expect(p).toBeGreaterThan(0.2);
-				expect(p).toBeLessThan(0.55);
+			for (const rim of [14, 20, 26, 34]) {
+				const p = underOdds(tp, rim, -1.5, -6);
+				expect(p).toBeGreaterThan(0.05);
+				expect(p).toBeLessThan(0.5);
 			}
 		}
+		// (Past him by 2 ft as it is set: nearly always under.)
+		expect(underOdds(60, 25, 2.5, 0)).toBeGreaterThan(0.9);
 	});
 });
 

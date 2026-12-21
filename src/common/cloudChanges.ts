@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1617,
+		date: "2026-12-21",
+		text: "3D screens: the defender on the ball now decides whether to go over or under a screen as it comes, from who has the ball and where he stands. Against good shooters he fights over the top; against poor shooters he ducks under, like NBA defenders - and when the screener comes at him from above he no longer tries to go over and ends up under it anyway.",
+	},
+	{
 		n: 1616,
 		date: "2026-12-21",
 		text: "Player quick looks: his face now shrinks to fit the colored band when it's short, so you see all of him standing on its bottom edge instead of a head cut off at the shoulders. The card stays the same size.",
