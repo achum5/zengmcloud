@@ -2301,18 +2301,18 @@ const planPullUp = (
 		gather.anim === "dribble" &&
 		gather.t0 < sample &&
 		(gather.t1 > sample || recentDrive);
-	// Pickup at takeoff still leaves the entire live braking stride on
-	// the floor. Only a later pickup would require gathering in flight.
-	if (pickup > off || (pickup === off && !live)) {
-		return;
-	}
 	// A continuous dribble may cross the braking window in two moves.
 	// Use the waypoint as the provisional join. The continuity and
 	// straight-line checks below still reject a plant or change of lane.
 	const waypoint = recentDrive && gather.anim === "dribble" &&
 		previous?.anim === "dribble" && previous.t0 < sample &&
-		gather.t0 >= sample && gather.t0 < pickup && gather.t1 === pickup &&
+		gather.t0 >= sample && gather.t0 < pickup && gather.t1 <= pickup &&
 		!gather.steady && gather.face === undefined && previous.face === undefined;
+	// Pickup at takeoff still leaves the entire live braking stride on
+	// the floor. Only a later pickup would require gathering in flight.
+	if (pickup > off || (pickup === off && !live && !waypoint)) {
+		return;
+	}
 	const boundary = live ? sample : waypoint ? gather.t0 : pickup;
 	const split = live || (
 		gather.anim === "dribble" && gather.t0 < boundary && boundary < gather.t1

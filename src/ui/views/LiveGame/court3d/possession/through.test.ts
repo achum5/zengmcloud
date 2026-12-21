@@ -972,10 +972,13 @@ describe("on through the catch", () => {
 	});
 
 	test("a continuous drive brakes across a waypoint before pickup", () => {
-		const pickup = 1750;
-		for (const waypoint of [1500, 1550, 1600, 1650]) {
-			const arrival = pickup;
-			const x = 22 + (pickup - waypoint) * 5.7 / 1000;
+		for (const [waypoint, arrival, pickup] of [
+			[1500, 1750, 1750], [1550, 1750, 1750],
+			[1600, 1750, 1750], [1650, 1750, 1750],
+			// The last bounce can return after the run ends, up to takeoff.
+			[1500, 1700, 1750], [1650, 1700, 1830], [1600, 1830, 1830],
+		] as const) {
+			const x = 22 + (arrival - waypoint) * 5.7 / 1000;
 			const shooter = track(
 				[
 					{ ...run(0, waypoint, 38, x), anim: "dribble", v1: 5.7 },
