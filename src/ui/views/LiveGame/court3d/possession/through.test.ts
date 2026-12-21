@@ -195,6 +195,27 @@ describe("on through the catch", () => {
 		checkRamp(catcher, catcher.moves[1]!);
 	});
 
+	test("a landed jump in recovery cannot authorize a new pull-up gather", () => {
+		const shooter = track(
+			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
+			[act(1900, 2900, "shoot", { jump: [0.28, 0.87, 1.5] })],
+		);
+		const before = structuredClone(shooter.moves);
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+			{ kind: "hold", t0: 1700, pid: 1, style: "hold" },
+			{
+				kind: "fly",
+				t0: 2850,
+				t1: 3800,
+				from: { pid: 1 },
+				to: { x: 88, y: 25, z: 10 },
+			},
+		];
+		assert.strictEqual(throughPullUps(new Map([[1, shooter]]), ball), 0);
+		assert.deepEqual(shooter.moves, before);
+	});
+
 	test("a pull-up is gathered into off the dribble, stopped on the spot before he goes up", () => {
 		const shooter = track(
 			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
@@ -255,6 +276,34 @@ describe("on through the catch", () => {
 			assert.closeTo(paceAlong(shape, 0), 5.7, 1e-6);
 			assert.strictEqual(gather!.t0, 1500);
 			checkRamp(shooter, gather!);
+		}
+	});
+
+	test("a short settling step leaves the remaining dip for takeoff", () => {
+		const ball: BallSeg[] = [
+			{ kind: "hold", t0: 0, pid: 1, style: "hold" },
+			{
+				kind: "fly",
+				t0: 2100,
+				t1: 2950,
+				from: { pid: 1 },
+				to: { x: 5.25, y: 25, z: 10 },
+			},
+		];
+		for (const stop of [1580, 1581, 1630]) {
+			const step = { ...run(1300, stop, 22.4, 22), v1: 0 };
+			const shooter = track(
+				[step, stand(stop, 4000, 22)],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const before = structuredClone(step);
+			assert.strictEqual(throughJumpers(new Map([[1, shooter]]), ball), 1);
+			assert.deepEqual(shooter.moves[0], before);
+			const dip = shooter.moves[1]!;
+			assert.strictEqual(dip.t0, stop);
+			assert.strictEqual(dip.t1, 1830);
+			checkRamp(shooter, dip);
+			assert.strictEqual(dip.v1, shooter.moves[2]!.v0);
 		}
 	});
 
@@ -620,6 +669,57 @@ describe("on through the catch", () => {
 						v0: entry,
 						v1: entry,
 					};
+					// The first step has no earlier possession time. Recover
+					// its acceleration time from the slower step after it.
+					for (const [pushLength, length, start, v0] of [
+						[2, 1.5, 0, undefined],
+						[2, 6, 0, undefined],
+						[4, 8, 0, undefined],
+						[9, 8, 0, undefined],
+						// A moving start cannot use the idle time before it.
+						[2, 7, 100, 4.8],
+					] as const) {
+						const burst = structuredClone(shooter);
+						const fast: Move = {
+							...run(start, start + 100, 31 + length + pushLength, 31 + length),
+							anim: "dribble",
+							v0,
+							v1: entry,
+						};
+						const slow: Move = {
+							...run(start + 100, 1000, 31 + length, 31),
+							anim: "dribble",
+							v0: entry,
+							v1: entry,
+						};
+						burst.moves.unshift(fast, slow);
+						burst.start = { ...fast.from };
+						throughJumpers(new Map([[5, burst]]), ball);
+						assert.strictEqual(fast.t0, start);
+						assert.strictEqual(fast.v0, v0);
+						assert.strictEqual(fast.t1, slow.t0);
+						assert.strictEqual(slow.t1, 1000);
+						for (const leg of [fast, slow]) {
+							const shape = runShape(
+								leg.from.x - leg.to.x,
+								(leg.t1 - leg.t0) / 1000,
+								leg.v0,
+								leg.v1,
+							);
+							if (pushLength === 9) {
+								// With only a second for 17 feet from rest, compare
+								// against the burst that rejecting the plan leaves.
+								assert.isBelow(
+									shape.vc,
+									runShape(pushLength, 0.1, 0, entry).vc,
+								);
+							} else {
+								assert.isAtMost(shape.vc, 18);
+							}
+							assert.strictEqual(shape.v0, leg.v0 ?? 0);
+							assert.strictEqual(shape.v1, entry);
+						}
+					}
 					const combo = structuredClone(shooter);
 					const push = {
 						...first,
@@ -1086,6 +1186,140 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("a short lateral push carries its heading into flight after a planted drive", () => {
+		for (const [side, anim] of [
+			[-1, "dribble"],
+			[1, "dribble"],
+			[-1, "run"],
+			[1, "run"],
+			[-1, "walk"],
+			[1, "walk"],
+		] as const) {
+			const pickup = 1730;
+			const cut = { x: 22, y: 20 - side * 0.15 };
+			const shooter = track(
+				[
+					{ ...run(0, pickup, 38, 22), to: cut, anim: "dribble", v1: 0 },
+					{ ...run(pickup, 1830, 22, 22), from: cut, anim, v0: 0 },
+					stand(1830, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const tracks = new Map([[1, shooter]]);
+			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const push = shooter.moves[1]!;
+			const air = shooter.moves[2]!;
+			assert.strictEqual(push.v0, 0);
+			assert.strictEqual(push.v1, air.v0);
+			assert.strictEqual(air.t0, 1830);
+			assert.deepEqual(push.to, air.from);
+			assert.strictEqual(air.to.x, air.from.x);
+			assert.isAbove(side * (air.to.y - air.from.y), 0);
+		}
+	});
+
+	test("a continuous drive brakes across a waypoint before pickup", () => {
+		for (const [waypoint, arrival, pickup, extra] of [
+			[1500, 1750, 1750],
+			[1550, 1750, 1750],
+			[1600, 1750, 1750],
+			[1650, 1750, 1750],
+			// The last bounce can return after the run ends, up to takeoff.
+			[1500, 1700, 1750],
+			[1650, 1700, 1830],
+			[1600, 1830, 1830],
+			// Pickup during the final moving stride must not truncate braking.
+			[1500, 1830, 1700],
+			[1550, 1830, 1750],
+			[1650, 1830, 1829],
+			[1500, 1830, 1830],
+			[1650, 1830, 1750, true],
+			[1600, 1700, 1830, true],
+		] as const) {
+			const x = 22 + ((arrival - waypoint) * 5.7) / 1000;
+			const start = 22 + ((arrival - 1500) * 5.7) / 1000;
+			const approach: Move[] = extra
+				? [
+						{ ...run(0, 1500, 38, start), anim: "dribble", v1: 5.7 },
+						{
+							...run(1500, waypoint, start, x),
+							anim: "dribble",
+							v0: 5.7,
+							v1: 5.7,
+						},
+					]
+				: [{ ...run(0, waypoint, 38, x), anim: "dribble", v1: 5.7 }];
+			const shooter = track(
+				[
+					...approach,
+					{ ...run(waypoint, arrival, x, 22), anim: "dribble", v0: 5.7 },
+					stand(arrival, 4000, 22),
+				],
+				[act(1550, 2550, "shoot", { jump: [0.28, 0.87, 1.4] })],
+			);
+			if (extra) {
+				shooter.acts.unshift(
+					act(1100, 2150, "shoot", { quiet: true, jump: [0.1, 0.6, 1.4] }),
+				);
+			}
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: pickup, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2100,
+					t1: 2950,
+					from: { pid: 1 },
+					to: { x: 5.25, y: 25, z: 10 },
+				},
+			];
+			const tracks = new Map([[1, shooter]]);
+			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			if (extra) {
+				const blocked = structuredClone(shooter);
+				blocked.moves.at(-1)!.t1 = 2300;
+				blocked.moves.push(run(2300, 4000, 22, 28));
+				const before = structuredClone(blocked.moves);
+				assert.strictEqual(throughJumpers(new Map([[1, blocked]]), ball), 0);
+				assert.deepEqual(blocked.moves, before);
+			}
+			assert.strictEqual(throughJumpers(tracks, ball), 1);
+			const [drive, brake, plant] = shooter.moves;
+			const shape = runShape(
+				drive!.from.x - drive!.to.x,
+				drive!.t1 / 1000,
+				drive!.v0,
+				drive!.v1,
+			);
+			assert.closeTo(paceAlong(shape, 1.5), 5.7, 1e-6);
+			assert.strictEqual(brake!.t0, 1500);
+			assert.strictEqual(brake!.v0, drive!.v1);
+			assert.deepEqual(drive!.to, brake!.from);
+			assert.deepEqual(brake!.to, plant!.from);
+			assert.strictEqual(brake!.t1, 1700);
+			assert.strictEqual(brake!.v1, 4.8);
+			assert.strictEqual(plant!.v0, brake!.v1);
+			assert.strictEqual(plant!.t0, 1700);
+			assert.strictEqual(ball[1]!.t0, pickup);
+			const air = shooter.moves.find((m) => m.t0 === 1830)!;
+			assert.strictEqual(air.from.x, 22);
+			assert.strictEqual(plant!.t1, air.t0);
+			assert.strictEqual(plant!.v1, air.v0);
+		}
+	});
+
 	test("brakes on a live dribble when pickup leaves no separate gather", () => {
 		for (const [pickup, arrival = pickup] of [
 			[1634],
@@ -1093,6 +1327,10 @@ describe("on through the catch", () => {
 			[1699],
 			[1700],
 			[1750],
+			// The last bounce can return exactly at takeoff.
+			[1829],
+			[1830],
+			[1830, 1750],
 			// The run can end before the final bounce returns.
 			[1700, 1699],
 			[1750, 1650],
@@ -1485,6 +1723,50 @@ describe("on through the catch", () => {
 		}
 	});
 
+	test("only a grounded, nonblocking recovery permits the next gather", () => {
+		for (const [quiet, flash, landing, allowed] of [
+			[true, false, 1700, true],
+			[false, true, 1700, true],
+			[false, false, 1700, false],
+			[true, false, 1900, false],
+		] as const) {
+			const recovery = act(1000, 2000, "shoot", {
+				quiet,
+				flash,
+				jump: [0.2, (landing - 1000) / 1000, 1.5],
+			});
+			const shot = act(1800, 2800, "shoot", { jump: [0.28, 0.87, 1.5] });
+			const shooter = track(
+				[run(0, 1750, 40, 60), stand(1750, 4000, 60)],
+				landing > 1840 ? [shot, recovery] : [recovery, shot],
+			);
+			const ball: BallSeg[] = [
+				{ kind: "hold", t0: 0, pid: 1, style: "dribble" },
+				{ kind: "hold", t0: 1840, pid: 1, style: "hold" },
+				{
+					kind: "fly",
+					t0: 2200,
+					t1: 3100,
+					from: { pid: 1 },
+					to: { x: 88, y: 25, z: 10 },
+				},
+			];
+			const before = structuredClone(shooter.moves);
+			assert.strictEqual(
+				throughPullUps(new Map([[1, shooter]]), ball),
+				allowed ? 1 : 0,
+			);
+			if (allowed) {
+				const gather = shooter.moves[1]!;
+				checkRamp(shooter, gather);
+				assert.strictEqual(gather.t0, 1840);
+				assert.isAtMost(gather.t1, 2080 - 60);
+			} else {
+				assert.deepEqual(shooter.moves, before);
+			}
+		}
+	});
+
 	test("a jumper off the catch is no pull-up", () => {
 		const shooter = track(
 			[run(0, 1500, 40, 60), stand(1500, 4000, 60)],
@@ -1745,32 +2027,40 @@ describe("closing out through the shot", () => {
 		assert.isAbove(riseGap(60.1, 23.45, -0.6), 1.42);
 	});
 
-	test("keeps clearance during lateral drift between release and landing", () => {
-		const shooter = shooterAt(58.8, 23);
-		shooter.acts.push(act(1600, 2800, "shoot", { jump: [1 / 6, 5 / 6, 1.4] }));
-		shooter.moves = [
-			{
-				...run(1800, 2600, 57.9, 61.5),
-				from: { x: 57.9, y: 23 },
-				to: { x: 61.5, y: 23 },
-				v0: 4.5,
-				v1: 4.5,
-			},
-		];
-		const d = defender([closeout()], [{ ...contest, t0: 1940, t1: 2620 }]);
-		const tracks = new Map([
-			[1, shooter],
-			[2, d],
-		]);
-		assert.strictEqual(throughContests(tracks, shot), 1);
-		let gap = Infinity;
-		for (let t = 2000; t <= 2589; t++) {
-			const a = spotAt(shooter, t);
-			const b = spotAt(d, t);
-			gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
-		}
-		assert.isAtLeast(gap, 1.5 - 1e-6);
-	});
+	for (const overlap of [false, true]) {
+		test(`keeps clearance during lateral drift (overlapping recovery=${overlap})`, () => {
+			const shooter = shooterAt(58.8, 23);
+			if (overlap) {
+				// The prior landing precedes this jump, but its recovery spans release.
+				shooter.acts.push(act(1100, 2100, "shoot", { jump: [0.1, 0.65, 1.4] }));
+			}
+			shooter.acts.push(
+				act(1600, 2800, "shoot", { jump: [1 / 6, 5 / 6, 1.4] }),
+			);
+			shooter.moves = [
+				{
+					...run(1800, 2600, 57.9, 61.5),
+					from: { x: 57.9, y: 23 },
+					to: { x: 61.5, y: 23 },
+					v0: 4.5,
+					v1: 4.5,
+				},
+			];
+			const d = defender([closeout()], [{ ...contest, t0: 1940, t1: 2620 }]);
+			const tracks = new Map([
+				[1, shooter],
+				[2, d],
+			]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			let gap = Infinity;
+			for (let t = 2000; t <= 2589; t++) {
+				const a = spotAt(shooter, t);
+				const b = spotAt(d, t);
+				gap = Math.min(gap, Math.hypot(a.x - b.x, a.y - b.y));
+			}
+			assert.isAtLeast(gap, 1.5 - 1e-6);
+		});
+	}
 
 	const checkLateralBrake = (
 		running: boolean,
@@ -2222,6 +2512,95 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("a second jump cannot displace the contest airborne at release", () => {
+		const later = act(2390, 3000, "contest", {
+			quiet: true,
+			jump: [0.01, 0.9, 1.46],
+		});
+		const solve = (acts: Act[]) => {
+			const d = defender([closeout()], acts);
+			const tracks = new Map([
+				[1, shooterAt(60, 20.3)],
+				[2, d],
+			]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			return d.moves;
+		};
+		assert.deepEqual(solve([later, contest]), solve([contest, later]));
+	});
+
+	test("a longer contest windup preserves the same jump through release", () => {
+		const solve = (start: number) => {
+			const duration = contest.t1 - start;
+			const jump: Act = {
+				...contest,
+				t0: start,
+				jump: [(off - start) / duration, (down - start) / duration, 1.46],
+			};
+			const d = defender([closeout()], [jump]);
+			const tracks = new Map([
+				[1, shooterAt(60, 20.3)],
+				[2, d],
+			]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			return d;
+		};
+		const reference = solve(contest.t0);
+		for (const start of [1600, 1599, 1500]) {
+			const d = solve(start);
+			for (const t of [off, 2000, down]) {
+				const a = spotAt(reference, t);
+				const b = spotAt(d, t);
+				assert.closeTo(a.x, b.x, 1e-6);
+				assert.closeTo(a.y, b.y, 1e-6);
+			}
+		}
+	});
+
+	test("a contest already landed at release keeps its recovery", () => {
+		const d = defender(
+			[closeout()],
+			[act(1600, 2100, "contest", { jump: [0.1, 0.8, 1.46] })],
+		);
+		const before = structuredClone(d.moves);
+		const tracks = new Map([
+			[1, shooterAt(60, 20.3)],
+			[2, d],
+		]);
+		assert.strictEqual(throughContests(tracks, shot), 0);
+		assert.deepEqual(d.moves, before);
+	});
+
+	test("release-time closeouts solve each defender's approach independently", () => {
+		const approach = (distance: number) => {
+			const d = defender(
+				[
+					{
+						...closeout(),
+						from: { x: 60, y: 25 + distance },
+						t0: 1000,
+						t1: 2000,
+					},
+				],
+				[{ ...contest, t0: 1935.4, t1: 2615.4 }],
+			);
+			const tracks = new Map([
+				[1, shooterAt(60, 15)],
+				[2, d],
+			]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			const step = d.moves[0]!;
+			assert.strictEqual(step.t1, 2000);
+			assert.deepEqual(spotAt(d, 2000), { x: 60, y: 25 });
+			assert.strictEqual(step.v1, d.moves[1]!.v0);
+			return step;
+		};
+		const short = approach(1.5);
+		const long = approach(3);
+		assert.isBelow(long.t0, short.t0);
+		assert.deepEqual(approach(1.5), short);
+	});
+
 	test("an early closeout can follow a retreating shooter at the unobstructed pace", () => {
 		const delayed = shot.map((seg) =>
 			seg.kind === "fly" ? { ...seg, t0: 4000, t1: 5000 } : seg,
@@ -2231,11 +2610,17 @@ describe("closing out through the shot", () => {
 			pid = 4,
 			contestStart = 3740,
 			approach = { ...closeout(), t0: 2200 },
+			x = 60,
+			angle = -Math.PI / 2,
+			tight = false,
 		) => {
-			const shooter = shooterAt(60, y);
+			const shooter = shooterAt(x, y);
 			shooter.acts.push(act(3500, 4500, "shoot", { jump: [0.2, 0.8, 1.4] }));
 			// Upper-decile off-dribble drift, then braking to rest.
-			const at = (t: number) => ({ x: 60, y: y - (4.5 * (t - 4000)) / 1000 });
+			const at = (t: number) => ({
+				x: x + (4.5 * Math.cos(angle) * (t - 4000)) / 1000,
+				y: y + (4.5 * Math.sin(angle) * (t - 4000)) / 1000,
+			});
 			shooter.moves = [
 				{
 					...run(3700, 4300, 60, 60),
@@ -2271,15 +2656,69 @@ describe("closing out through the shot", () => {
 			const release = spotAt(d, 4000);
 			assert.closeTo(release.x, 60, 1e-9);
 			assert.closeTo(release.y, 25, 1e-9);
+			const initial = Math.hypot(
+				approach.from.x - at(3700).x,
+				approach.from.y - at(3700).y,
+			);
 			for (let t = 3700; t <= 5400; t++) {
 				const a = spotAt(shooter, t);
 				const b = spotAt(d, t);
-				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5 - 1e-6);
+				const clearance = tight && t < 4000 ? initial : 1.5;
+				assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), clearance - 1e-6);
 			}
 			return d.moves.find(
 				(m) => m.t1 === Math.min(4000, contestStart + 0.095 * 680),
 			)!.v1!;
 		};
+		// Already tight at lift. Keep that gap, then clear the entire flight.
+		assert.isAbove(
+			pace(
+				23.45,
+				4,
+				3935.4,
+				{
+					...closeout(),
+					from: { x: 60, y: 26.1 },
+					t0: 3000,
+				},
+				60,
+				-1.6,
+				true,
+			),
+			0,
+		);
+		// At release-time takeoff both extreme paces block the rising shooter.
+		assert.isAbove(
+			pace(
+				23.25,
+				4,
+				3935.4,
+				{
+					...closeout(),
+					from: { x: 60, y: 26.1 },
+					t0: 3000,
+				},
+				60,
+				-1.6,
+			),
+			0,
+		);
+		// Waiting for the short last step would put him in the shooter's path.
+		assert.isAbove(
+			pace(
+				25.1,
+				4,
+				3935.4,
+				{
+					...closeout(),
+					from: { x: 60, y: 26.1 },
+					t0: 3000,
+				},
+				61.9,
+				-1.2,
+			),
+			0,
+		);
 		// With takeoff after release the approach must follow the rise too.
 		assert.isAbove(pace(23.5, 2, 3990), 0);
 		// Takeoff exactly at release still has a grounded approach.
@@ -2464,32 +2903,46 @@ describe("closing out through the shot", () => {
 		}
 	});
 
-	test("a relocated contest setup uses the wait before the closeout", () => {
-		for (const x of [59, 60, 61]) {
-			const d = defender(
-				[
-					{ ...closeout(), from: { x, y: 23 }, t1: 200 },
-					{
-						...stand(200, 4000, 60),
-						from: { x: 60, y: 25 },
-						to: { x: 60, y: 25 },
-					},
-				],
-				[contest],
-			);
-			const tracks = new Map([
-				[1, shooterAt(60, 20)],
-				[2, d],
-			]);
-			assert.strictEqual(throughContests(tracks, shot), 1);
-			const setup = d.moves[0]!;
-			const distance = Math.hypot(setup.to.x - x, setup.to.y - 23);
-			assert.isAtMost(runShape(distance, (setup.t1 - setup.t0) / 1000).vc, 18);
-			assert.isAtLeast(d.moves[1]!.t0, setup.t1);
-			const release = spotAt(d, 2000);
-			assert.isBelow(Math.hypot(release.x - 60, release.y - 25), 1e-6);
-		}
-	});
+	for (const steady of [false, true]) {
+		test(`a relocated contest setup uses the wait before the closeout (steady=${steady})`, () => {
+			for (const x of [59, 60, 61]) {
+				const d = defender(
+					[
+						{
+							...closeout(),
+							steady: steady || undefined,
+							from: { x, y: 23 },
+							t1: 200,
+						},
+						{
+							...stand(200, 4000, 60),
+							from: { x: 60, y: 25 },
+							to: { x: 60, y: 25 },
+						},
+					],
+					[contest],
+				);
+				const tracks = new Map([
+					[1, shooterAt(60, 20)],
+					[2, d],
+				]);
+				assert.strictEqual(throughContests(tracks, shot), 1);
+				const setup = d.moves[0]!;
+				const distance = Math.hypot(setup.to.x - x, setup.to.y - 23);
+				assert.strictEqual(setup.steady, steady || undefined);
+				assert.isAtMost(
+					(steady ? evenShape : runShape)(
+						distance,
+						(setup.t1 - setup.t0) / 1000,
+					).vc,
+					18,
+				);
+				assert.isAtLeast(d.moves[1]!.t0, setup.t1);
+				const release = spotAt(d, 2000);
+				assert.isBelow(Math.hypot(release.x - 60, release.y - 25), 1e-6);
+			}
+		});
+	}
 
 	test("stood on his spot a long while for it: stood a step further off, and in through it", () => {
 		const d = defender(
@@ -2988,6 +3441,29 @@ test("an unmarked waypoint keeps drive speed without erasing a plant", () => {
 	}
 });
 
+test("a delayed restart keeps the hard stop on its original beat", () => {
+	for (const incoming of [true, false]) {
+		const drive = track([
+			{ ...run(0, 900, 38, 32), anim: "dribble", v1: incoming ? 0 : undefined },
+			{
+				...run(900, 2700, 32, 22),
+				anim: "dribble",
+				v0: incoming ? undefined : 0,
+				v1: 5.7,
+			},
+		]);
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const [stop, restart] = drive.moves;
+		assert.strictEqual(stop!.t1, 900);
+		assert.isAbove(restart!.t0, stop!.t1);
+		assert.strictEqual(spotAt(drive, 900).x, 32);
+		assert.strictEqual(restart!.t1, 2700);
+		assert.strictEqual(restart!.v1, 5.7);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
 test("a drive enters a paced final dribble without stopping at the cut", () => {
 	for (const side of [-1, 0, 1]) {
 		const drive = track([
@@ -3014,7 +3490,7 @@ test("a drive enters a paced final dribble without stopping at the cut", () => {
 
 test("a drive carries the same pace specified on either side of a cut", () => {
 	for (const side of [-8, 0, 8]) {
-		for (const turn of [600, 1800, 3000]) {
+		for (const turn of [300, 600, 1800, 3000, 3300]) {
 			const drive = track([
 				{
 					...run(0, turn, 38, 32),
@@ -3024,12 +3500,18 @@ test("a drive carries the same pace specified on either side of a cut", () => {
 				},
 				{ ...run(turn, 3600, 32, 22), anim: "dribble", v1: 4.8 },
 			]);
+			const paired = structuredClone(drive);
+			paired.moves[1]!.v0 = 5.7;
+			const both = new Map([[1, paired]]);
 			const expected = structuredClone(drive);
 			delete expected.moves[0]!.v1;
 			expected.moves[1]!.v0 = 5.7;
 			const tracks = new Map([[1, drive]]);
 			assert.strictEqual(throughDrives(new Map([[1, expected]])), 1);
 			assert.strictEqual(throughDrives(tracks), 1);
+			assert.strictEqual(throughDrives(both), 1);
+			assert.deepEqual(paired.moves, expected.moves);
+			assert.strictEqual(throughDrives(both), 0);
 			assert.deepEqual(drive.moves, expected.moves);
 			assert.strictEqual(throughDrives(tracks), 0);
 		}
@@ -3289,6 +3771,479 @@ test("a continuous drive shares time across unevenly spaced waypoints", () => {
 	}
 });
 
+test("a rushed drive shares the clock through a moving cut without shifting pickup", () => {
+	for (const [offset, pickup, cutSpeed] of [
+		[8, 1600, 4.8],
+		[4, 1300, 5.7],
+	] as const) {
+		for (const side of [-offset, offset]) {
+			for (const turn of [300, pickup - 200]) {
+				const drive = track([
+					{
+						...run(0, turn, 38, 32),
+						from: { x: 38, y: 20 + side },
+						anim: "dribble",
+						v1: cutSpeed,
+					},
+					{
+						...run(turn, pickup, 32, 22),
+						anim: "dribble",
+						v0: cutSpeed,
+						v1: 4.8,
+					},
+				]);
+				const tracks = new Map([[1, drive]]);
+				assert.strictEqual(throughDrives(tracks), 1);
+				const [a, b] = drive.moves;
+				assert.strictEqual(a!.t0, 0);
+				assert.strictEqual(a!.t1, b!.t0);
+				assert.strictEqual(b!.t1, pickup);
+				assert.strictEqual(a!.v1, b!.v0);
+				assert.strictEqual(b!.v1, 4.8);
+				for (const leg of drive.moves) {
+					const distance = Math.hypot(
+						leg.from.x - leg.to.x,
+						leg.from.y - leg.to.y,
+					);
+					const shape = runShape(
+						distance,
+						(leg.t1 - leg.t0) / 1000,
+						leg.v0,
+						leg.v1,
+					);
+					assert.isAtMost(shape.vc, 18);
+					assert.strictEqual(shape.v0, leg.v0 ?? 0);
+					assert.strictEqual(shape.v1, leg.v1);
+				}
+				assert.strictEqual(throughDrives(tracks), 0);
+			}
+		}
+	}
+});
+
+test("running catches share time through a cut without delaying the catch or pickup", () => {
+	for (const side of [-8, 8]) {
+		const catchPoint = { x: 38, y: 20 + side };
+		const approach = {
+			...run(0, 1000, 44, 38),
+			from: { x: 44, y: 20 + 2 * side },
+			to: catchPoint,
+			v1: 4.8,
+		};
+		for (const turn of [300, 900]) {
+			const drive = track(
+				[
+					approach,
+					{
+						...run(1000, 1000 + turn, 38, 32),
+						from: catchPoint,
+						anim: "dribble",
+						v0: 4.8,
+						v1: 4.8,
+					},
+					{
+						...run(1000 + turn, 2600, 32, 22),
+						anim: "dribble",
+						v0: 4.8,
+						v1: 4.8,
+					},
+				],
+				[act(800, 1000, "catch")],
+			);
+			const tracks = new Map([[1, drive]]);
+			throughDrives(tracks);
+			const [, a, b] = drive.moves;
+			assert.strictEqual(a!.t0, 1000);
+			assert.strictEqual(a!.t1, b!.t0);
+			assert.strictEqual(b!.t1, 2600);
+			assert.strictEqual(a!.v0, 4.8);
+			assert.strictEqual(a!.v1, b!.v0);
+			assert.strictEqual(b!.v1, 4.8);
+			for (const leg of [a!, b!]) {
+				const shape = runShape(10, (leg.t1 - leg.t0) / 1000, leg.v0, leg.v1);
+				assert.strictEqual(shape.v0, leg.v0);
+				assert.strictEqual(shape.v1, leg.v1);
+				assert.isAtMost(shape.vc, 18);
+			}
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
+
+test("a rejected cut adjustment still permits a continuous catch on the original clock", () => {
+	for (const side of [-8, 8]) {
+		const from = { x: 38, y: 20 + side };
+		const drive = track(
+			[
+				{
+					...run(0, 1000, 44, 38),
+					from: { x: 44, y: 20 + 2 * side },
+					to: from,
+					v1: 4.8,
+				},
+				{ ...run(1000, 1900, 38, 32), from, anim: "dribble", v1: 4.8 },
+				{ ...run(1900, 2700, 32, 22), anim: "dribble", v0: 4.8, v1: 4.8 },
+			],
+			[act(800, 1000, "catch")],
+		);
+		const expected = structuredClone(drive.moves);
+		expected[1]!.v0 = 4.8;
+		const tracks = new Map([[1, drive]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		assert.deepEqual(drive.moves, expected);
+		const stride = drive.moves[1]!;
+		const shape = runShape(10, 0.9, stride.v0, stride.v1);
+		assert.strictEqual(shape.v0, 4.8);
+		assert.isAtMost(shape.vc, runShape(10, 0.9, 0, 4.8).vc);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
+test("a marked first dribble carries back through an unmarked running catch", () => {
+	for (const mode of ["carry", "plant", "steady", "noCatch", "reverse"]) {
+		const approach = run(0, 1000, mode === "reverse" ? 32 : 44, 38);
+		if (mode === "plant") {
+			approach.v1 = 0;
+		} else if (mode === "steady") {
+			approach.steady = true;
+		}
+		const drive = track(
+			[
+				approach,
+				{ ...run(1000, 1300, 38, 32), anim: "dribble", v0: 4.8, v1: 5.7 },
+				{ ...run(1300, 2600, 32, 22), anim: "dribble", v0: 5.7, v1: 4.8 },
+			],
+			mode === "noCatch" ? [] : [act(800, 1000, "catch")],
+		);
+		const tracks = new Map([[1, drive]]);
+		const before = structuredClone(drive.moves);
+		throughDrives(tracks);
+		if (mode !== "carry") {
+			assert.deepEqual(drive.moves, before);
+			continue;
+		}
+		const [, first, last] = drive.moves;
+		assert.strictEqual(runShape(6, 1, 0, approach.v1).v1, 4.8);
+		assert.strictEqual(approach.t1, 1000);
+		assert.strictEqual(first!.t0, approach.t1);
+		assert.strictEqual(first!.t1, last!.t0);
+		assert.strictEqual(last!.t1, 2600);
+		const stride = runShape(
+			6,
+			(first!.t1 - first!.t0) / 1000,
+			first!.v0,
+			first!.v1,
+		);
+		assert.strictEqual(stride.v0, approach.v1);
+		assert.isAtMost(stride.vc, 18);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
+
+test("only a continuous running catch supplies missing drive speed", () => {
+	for (const mode of ["carry", "plant", "reverse", "gap", "noCatch"]) {
+		const approach = {
+			...run(0, 1000, mode === "reverse" ? 26 : 38, 32),
+			v1: 4.8,
+		};
+		const attack: Move = {
+			...run(mode === "gap" ? 1100 : 1000, 1300, 32, 26),
+			anim: "dribble",
+			v1: 5.7,
+			v0: mode === "plant" ? 0 : undefined,
+		};
+		const drive = track(
+			[
+				approach,
+				attack,
+				{ ...run(1300, 2600, 26, 22), anim: "dribble", v0: 5.7, v1: 4.8 },
+			],
+			mode === "noCatch" ? [] : [act(800, 1000, "catch")],
+		);
+		const tracks = new Map([[1, drive]]);
+		throughDrives(tracks);
+		assert.strictEqual(attack.v0 ?? 0, mode === "carry" ? 4.8 : 0);
+		if (mode === "carry") {
+			assert.strictEqual(attack.t0, approach.t1);
+			assert.strictEqual(attack.t1, drive.moves[2]!.t0);
+			assert.strictEqual(drive.moves[2]!.t1, 2600);
+			assert.isAtMost(
+				runShape(6, (attack.t1 - attack.t0) / 1000, attack.v0, attack.v1).vc,
+				18,
+			);
+			assert.strictEqual(throughDrives(tracks), 0);
+		}
+	}
+});
+
+test("an explicit dribble plant prevents a pre-catch launch on a long outlet", () => {
+	const drive = track(
+		[
+			stand(0, 1000, 48),
+			{ ...run(1000, 3400, 48, 22), anim: "dribble", v0: 0, v1: 4.8 },
+		],
+		[act(800, 1000, "catch")],
+	);
+	const before = structuredClone(drive.moves);
+	assert.strictEqual(carryThrough(drive, 1000, undefined, true), false);
+	assert.deepEqual(drive.moves, before);
+});
+
+test("a catch into a reversing drive brakes before the first dribble", () => {
+	for (const [delay, entry] of [
+		[0, undefined],
+		[250, undefined],
+		[0, 5.6],
+		[250, 5.6],
+	] as const) {
+		for (const x of [26, 38]) {
+			const approach = run(0, 1000, x, 32);
+			const attack: Move = {
+				...run(1000 + delay, 2400, 32, 22),
+				anim: "dribble",
+				v0: entry,
+				v1: 4.8,
+			};
+			const drive = track(
+				[approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack],
+				[act(800, 1000, "catch")],
+			);
+			const changed = carryThrough(drive, 1000, undefined, true);
+			if (entry) {
+				assert.isTrue(changed);
+			}
+			const before = drive.moves[drive.moves.indexOf(attack) - 1]!;
+			assert.strictEqual(before.t1, attack.t0);
+			assert.deepEqual(before.to, attack.from);
+			if (x === 26) {
+				assert.strictEqual(before.v1 ?? 0, 0);
+				assert.strictEqual(attack.v0 ?? 0, 0);
+				if (delay) {
+					assert.isAbove(before.v0!, 0);
+				}
+			} else {
+				assert.isAbove(attack.v0!, 0);
+				assert.strictEqual(before.v1, attack.v0);
+			}
+			assert.strictEqual(attack.t1, 2400);
+			assert.strictEqual(attack.v1, 4.8);
+		}
+	}
+});
+
+test("running catches fill an unset drive entry but honor an explicit plant", () => {
+	for (const delay of [0, 250]) {
+		for (const entry of [undefined, 0]) {
+			const approach = { ...run(0, 1000, 38, 32), v1: 5.6 };
+			const attack: Move = {
+				...run(1000 + delay, 2400, 32, 22),
+				anim: "dribble",
+				v0: entry,
+				v1: 4.8,
+			};
+			const drive = track(
+				[approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack],
+				[act(800, 1000, "catch")],
+			);
+			assert.isTrue(carryThrough(drive, 1000, undefined, true));
+			if (entry === undefined) {
+				assert.strictEqual(approach.t1, attack.t0);
+				assert.strictEqual(attack.v0, approach.v1);
+				assert.isTrue(approach.v1 > 0 && approach.v1 <= 5.6);
+				assert.strictEqual(drive.moves.length, 2);
+			} else {
+				assert.strictEqual(attack.v0, 0);
+				assert.strictEqual(approach.v1, 0);
+				assert.strictEqual(approach.t1, 1000);
+			}
+			assert.strictEqual(attack.t1, 2400);
+			assert.strictEqual(attack.v1, 4.8);
+		}
+	}
+});
+
+test("a planted arrival cannot launch a preset drive at full speed", () => {
+	const approach = { ...run(0, 1000, 38, 32), v1: 0 };
+	const attack: Move = {
+		...run(1000, 2400, 32, 22),
+		anim: "dribble",
+		v0: 5.6,
+		v1: 4.8,
+	};
+	const drive = track([approach, attack], [act(800, 1000, "catch")]);
+	assert.isTrue(carryThrough(drive, 1000, undefined, true));
+	assert.strictEqual(attack.v0, 0);
+	assert.strictEqual(attack.v1, 4.8);
+	assert.isFalse(carryThrough(drive, 1000, undefined, true));
+});
+
+test("equal catch speeds still respect the drive turn limit on either side", () => {
+	for (const side of [-1, 1]) {
+		const approach = {
+			...run(0, 1000, 38, 32),
+			from: { x: 36, y: 20 + side * 5 },
+			v1: 5.6,
+		};
+		const attack: Move = {
+			...run(1000, 2400, 32, 22),
+			anim: "dribble",
+			v0: 5.6,
+			v1: 4.8,
+		};
+		const drive = track([approach, attack], [act(800, 1000, "catch")]);
+		assert.isTrue(carryThrough(drive, 1000, undefined, true));
+		const change = approach.v1 * Math.sqrt(2 - 8 / Math.hypot(4, 5));
+		assert.isTrue(change <= 4 + 1e-9);
+		assert.isTrue(approach.v1 > 0);
+		assert.strictEqual(attack.v0, approach.v1);
+		assert.strictEqual(attack.v1, 4.8);
+		assert.isFalse(carryThrough(drive, 1000, undefined, true));
+	}
+});
+
+test("immediate catch and drive share the slower feasible boundary speed", () => {
+	for (const [arrival, entry] of [
+		[5.6, 4.8],
+		[4.8, 5.6],
+	] as const) {
+		const approach = { ...run(0, 1000, 38, 32), v1: arrival };
+		const attack: Move = {
+			...run(1000, 2400, 32, 22),
+			anim: "dribble",
+			v0: entry,
+			v1: 4.8,
+		};
+		const drive = track([approach, attack], [act(800, 1000, "catch")]);
+		assert.isTrue(carryThrough(drive, 1000, undefined, true));
+		assert.strictEqual(approach.v1, 4.8);
+		assert.strictEqual(attack.v0, approach.v1);
+		assert.strictEqual(approach.t1, 1000);
+		assert.strictEqual(attack.t0, 1000);
+		assert.strictEqual(attack.t1, 2400);
+		assert.strictEqual(attack.v1, 4.8);
+		assert.isFalse(carryThrough(drive, 1000, undefined, true));
+	}
+});
+
+test("delayed preset drives keep moving across straight and angled catches", () => {
+	for (const y of [20, 23]) {
+		const approach = { ...run(0, 1000, 38, 32), from: { x: 38, y }, v1: 5.6 };
+		const attack: Move = {
+			...run(1250, 2400, 32, 22),
+			anim: "dribble",
+			v0: 5.6,
+			v1: 4.8,
+		};
+		const drive = track(
+			[approach, stand(1000, 1250, 32), attack],
+			[act(800, 1000, "catch")],
+		);
+		assert.isTrue(carryThrough(drive, 1000, undefined, true));
+		assert.strictEqual(drive.moves.length, 2);
+		assert.strictEqual(approach.t1, attack.t0);
+		assert.strictEqual(approach.v1, attack.v0);
+		assert.isTrue(approach.v1 > 0 && approach.v1 <= 5.6);
+		assert.strictEqual(attack.t1, 2400);
+		assert.strictEqual(attack.v1, 4.8);
+		assert.isFalse(carryThrough(drive, 1000, undefined, true));
+	}
+});
+
+test("matching preset speeds cannot carry a running catch through a reversal", () => {
+	for (const delay of [0, 250]) {
+		for (const entry of [undefined, 0, 5.6]) {
+			const approach = { ...run(0, 1000, 26, 32), v1: 5.6 };
+			const attack: Move = {
+				...run(1000 + delay, 2400, 32, 22),
+				anim: "dribble",
+				v0: entry,
+				v1: 4.8,
+			};
+			const drive = track(
+				[approach, ...(delay ? [stand(1000, 1000 + delay, 32)] : []), attack],
+				[act(800, 1000, "catch")],
+			);
+			assert.isTrue(carryThrough(drive, 1000, undefined, true));
+			const plant = drive.moves[drive.moves.indexOf(attack) - 1]!;
+			assert.strictEqual(plant.v1 ?? 0, 0);
+			assert.strictEqual(attack.v0 ?? 0, 0);
+			assert.strictEqual(plant.t1, attack.t0);
+			assert.strictEqual(attack.t1, 2400);
+			assert.strictEqual(attack.v1, 4.8);
+			assert.strictEqual(approach.v0 ?? 0, 0);
+		}
+	}
+});
+
+test("an infeasible reversal leaves both preset strides unchanged", () => {
+	for (const shortApproach of [true, false]) {
+		const drive = track(
+			[
+				{ ...run(shortApproach ? 800 : 0, 1000, 26, 32), v1: 5.6 },
+				{
+					...run(1000, shortApproach ? 2400 : 1700, 32, 22),
+					anim: "dribble",
+					v0: 5.6,
+					v1: 4.8,
+				},
+			],
+			[act(800, 1000, "catch")],
+		);
+		const before = structuredClone(drive.moves);
+		assert.strictEqual(carryThrough(drive, 1000, undefined, true), false);
+		assert.deepEqual(drive.moves, before);
+	}
+});
+
+test("a reversing catch leaves staged and over-budget restarts intact", () => {
+	for (const steady of [true, false]) {
+		const attack: Move = {
+			...run(1000, steady ? 2400 : 1700, 32, 22),
+			anim: "dribble",
+			steady: steady || undefined,
+			v0: 5.6,
+			v1: 4.8,
+		};
+		const drive = track(
+			[run(0, 1000, 26, 32), attack],
+			[act(800, 1000, "catch")],
+		);
+		const before = structuredClone(drive.moves);
+		assert.strictEqual(carryThrough(drive, 1000, undefined, true), false);
+		assert.deepEqual(drive.moves, before);
+	}
+});
+
+test("catch planning preserves a marked plant before a dribble drive", () => {
+	for (const mark of ["incoming", "outgoing", "neither"]) {
+		const approach = {
+			...run(0, 1000, 38, 32),
+			v1: mark === "incoming" ? 0 : undefined,
+		};
+		const attack: Move = {
+			...run(1000, 2400, 32, 22),
+			anim: "dribble",
+			v0: mark === "outgoing" ? 0 : undefined,
+			v1: 4.8,
+		};
+		const drive = track([approach, attack], [act(800, 1000, "catch")]);
+		const changed = carryThrough(drive, 1000, undefined, true);
+		if (mark === "neither") {
+			assert.isTrue(changed);
+			assert.isAbove(attack.v0!, 0);
+			assert.strictEqual(approach.v1, attack.v0);
+		} else {
+			assert.strictEqual(changed, false);
+			assert.strictEqual(approach.v1 ?? 0, 0);
+			assert.strictEqual(attack.v0 ?? 0, 0);
+		}
+		throughDrives(new Map([[1, drive]]));
+		assert.strictEqual(approach.t1, 1000);
+		assert.strictEqual(attack.t1, 2400);
+		assert.strictEqual(attack.v1, 4.8);
+	}
+});
+
 test("a planted catch can launch a hard drive while a running catch keeps its timing", () => {
 	for (const arrival of [0, 5.7, undefined]) {
 		const approach = run(0, 1000, 36, 32);
@@ -3300,8 +4255,9 @@ test("a planted catch can launch a hard drive while a running catch keeps its ti
 			[act(800, 1000, "catch")],
 		);
 		const tracks = new Map([[1, drive]]);
-		assert.strictEqual(throughDrives(tracks), arrival === 0 ? 1 : 0);
+		assert.strictEqual(throughDrives(tracks), arrival === undefined ? 0 : 1);
 		const attack = drive.moves[1]!;
+		assert.strictEqual(attack.v0 ?? 0, arrival ?? 0);
 		assert.strictEqual(approach.t1, 1000);
 		assert.strictEqual(attack.t1, 3400);
 		assert.closeTo(

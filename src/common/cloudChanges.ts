@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1592,
+		date: "2026-12-21",
+		text: "3D games: a player who catches the ball on the run carries his speed into his drive, and slows down properly when he catches and goes back the other way. Pull-up jumpers slow down more smoothly over the last dribble, and defenders closing out time it to when the shooter actually jumps.",
+	},
+	{
 		n: 1591,
 		date: "2026-12-21",
 		text: "Watching a 3D game on a phone: while the game builds, the broadcast's pregame plays instead of a plain loading line. It shows the open, the matchup with records and the arena, each team's key man's season line and both starting fives, round and round until the game is ready. Then the 3D picks up on the first look at the arena and goes to the tip without repeating them. With Team Info, a team's own broadcast can have its own pregame graphics, starting with NBC Sports Boston for Celtics games, and the matchup bar names each team's arena.",

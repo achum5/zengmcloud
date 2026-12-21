@@ -308,7 +308,13 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 		}
 	}
 	const n = moves[j];
-	if (!n || n.t0 - tc > ON_WITHIN || len(n) < SET_OFF_RUN || (n.v0 ?? 0) > 0) {
+	if (
+		!n ||
+		n.t0 - tc > ON_WITHIN ||
+		len(n) < SET_OFF_RUN ||
+		(n.v0 ?? 0) > 0 ||
+		(n.anim === "dribble" && n.v0 === 0)
+	) {
 		return false;
 	}
 	// Stood since his last run (or all along), long enough to be off first.
@@ -387,6 +393,21 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 const isStepBackMove = (tr: Track, m: Move) =>
 	tr.acts.some((a) => a.anim === "stepBack" && a.t0 <= m.t0 && a.t1 === m.t1);
 
+// Check both sides before changing either one. A catch join must
+// preserve the outside speeds and stay within the available stride time.
+const fitsCatchStride = (move: Move, v0: number, v1: number, end = move.t1) => {
+	if (move.steady || move.face !== undefined) {
+		return false;
+	}
+	const distance = len(move);
+	const shape = runShape(distance, (end - move.t0) / 1000, v0, v1);
+	return (
+		shape.v0 === v0 &&
+		shape.v1 === v1 &&
+		shape.vc <= Math.max(TOP_RUN, moveShape(move, distance).vc)
+	);
+};
+
 // Lays the run that brings him to his catch at `tc` on through it, if the
 // play has him stood there for it. Whether it did.
 export const carryThrough = (
@@ -403,10 +424,19 @@ export const carryThrough = (
 	// A quick catch can arrive after the shooting dip has started.
 	// Use the same plant deadline as a live dribble pickup, and never
 	// launch a new run through an active shot.
-	const activeShot = tr.acts.find(
-		(a) => a.jump && a.anim.startsWith("shoot") && a.t0 <= tc && tc < a.t1,
-	);
-	if (caught && !activeShot && setOffInto(tr, tc)) {
+	// Overlapping actions need the earliest active plant regardless of
+	// array order. Quiet and flash recoveries free the feet at touchdown.
+	let activePlant = Infinity;
+	for (const a of tr.acts) {
+		if (!a.jump || !a.anim.startsWith("shoot") || tc < a.t0 || tc >= a.t1) {
+			continue;
+		}
+		if ((a.quiet || a.flash) && tc >= a.t0 + a.jump[1] * (a.t1 - a.t0)) {
+			continue;
+		}
+		activePlant = Math.min(activePlant, setAt(a));
+	}
+	if (caught && activePlant === Infinity && setOffInto(tr, tc)) {
 		return true;
 	}
 	const moves = tr.moves;
@@ -424,7 +454,7 @@ export const carryThrough = (
 		}
 		if (
 			L >= RUN_LEAST &&
-			!(m.v1 ?? 0) &&
+			(!(m.v1 ?? 0) || (caught && m.anim === "run" && m.t1 === tc)) &&
 			m.t1 >= tc - ARRIVED_WITHIN &&
 			m.t1 <= tc + ARRIVING_WITHIN
 		) {
@@ -448,7 +478,7 @@ export const carryThrough = (
 	const stand = Math.min(
 		standBy(tr.acts, tc),
 		shot ? setAt(shot) : Infinity,
-		activeShot ? setAt(activeShot) : Infinity,
+		activePlant,
 	);
 	if (stand <= tc) {
 		return false;
@@ -461,6 +491,69 @@ export const carryThrough = (
 		}
 	}
 	const n = j >= 0 ? moves[j]! : undefined;
+
+	const alignment = n
+		? (ux * (n.to.x - n.from.x) + uy * (n.to.y - n.from.y)) / len(n)
+		: 1;
+	const reversal = caught && n?.anim === "dribble" && alignment < STAND_ON;
+	let planted = false;
+	// A scheduled stop on either stride also binds the other side.
+	// Keep its timestamp instead of extending the gather into the wait.
+	const markedPlant =
+		caught &&
+		n?.anim === "dribble" &&
+		m.t1 === tc &&
+		(m.v1 === 0 || n.v0 === 0);
+	if (
+		(reversal || markedPlant) &&
+		n &&
+		n.t0 >= tc &&
+		n.t0 - tc <= ON_WITHIN &&
+		!isStepBackMove(tr, n) &&
+		m.to.x === n.from.x &&
+		m.to.y === n.from.y &&
+		(m.v1 || n.v0) &&
+		len(n) >= RUN_LEAST
+	) {
+		if (
+			(m.v1 && !fitsCatchStride(m, m.v0 ?? 0, 0)) ||
+			(n.v0 && !fitsCatchStride(n, 0, n.v1 ?? 0))
+		) {
+			return false;
+		}
+		m.v1 = 0;
+		n.v0 = 0;
+		if (markedPlant) {
+			return true;
+		}
+		planted = true;
+	}
+	// Equal speeds can still exceed the turn budget when the receiver
+	// cuts across his approach. Use the same limit as a live drive.
+	const turnLimit = driveTurnLimit(alignment);
+	const reconcile =
+		caught &&
+		m.v1 &&
+		n?.anim === "dribble" &&
+		n.v0 !== 0 &&
+		!reversal &&
+		n.t0 >= tc &&
+		(n.t0 > tc || m.v1 !== n.v0 || m.v1 > turnLimit) &&
+		n.t0 <= stand &&
+		n.t0 - tc <= ON_WITHIN &&
+		len(n) >= RUN_LEAST &&
+		m.to.x === n.from.x &&
+		m.to.y === n.from.y;
+	if (
+		!planted &&
+		((m.v1 && !reconcile) ||
+			(caught &&
+				n?.anim === "dribble" &&
+				n.t0 - tc <= ON_WITHIN &&
+				(m.v1 === 0 || n.v0 === 0)))
+	) {
+		return false;
+	}
 
 	// A separation hop has its own entry velocity. Brake the drive
 	// up to its plant below, without carrying speed across the cut.
@@ -480,7 +573,7 @@ export const carryThrough = (
 		(n.v1 ?? 0) > 0 &&
 		n.t0 - m.t1 <= 1 &&
 		n.t0 <= stand + UP_SET &&
-		(ux * (n.to.x - n.from.x) + uy * (n.to.y - n.from.y)) / len(n) >= HOP_ON
+		alignment >= HOP_ON
 	) {
 		m.to = { ...n.to };
 		m.t1 = n.t1;
@@ -502,17 +595,27 @@ export const carryThrough = (
 		(len(n) >= RUN_LEAST || (n.v1 ?? 0) > 0)
 	) {
 		const Ln = len(n);
-		const cos = (ux * (n.to.x - n.from.x) + uy * (n.to.y - n.from.y)) / Ln;
 		const D = (n.t0 - m.t0) / 1000;
 		const p = Math.min(
+			m.v1 || Infinity,
 			runShape(L, D, m.v0 ?? 0, 0).vc,
 			(n.v0 ?? 0) ||
 				runShape(Ln, (n.t1 - n.t0) / 1000, 0, n.v1 ?? 0).vc ||
 				Infinity,
 			(ON_OVER * L) / D,
-			cos > 0.999 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * cos),
+			turnLimit,
 		);
-		if (p >= CATCH_LEAST) {
+		// A scalar turn limit still permits nonzero speed through a
+		// reversal. Use the drive planner's direction test before joining
+		// a catch to a dribble, otherwise use the braking window below.
+		if (!reversal && p >= CATCH_LEAST) {
+			if (
+				reconcile &&
+				(!fitsCatchStride(m, m.v0 ?? 0, p, n.t0) ||
+					!fitsCatchStride(n, p, n.v1 ?? 0))
+			) {
+				return false;
+			}
 			m.t1 = n.t0;
 			m.v1 = p;
 			n.v0 = p;
@@ -528,12 +631,16 @@ export const carryThrough = (
 		}
 	}
 
+	if (reconcile) {
+		return false;
+	}
+
 	// Or stopped on his spot a stride or two after it.
 	const gatherMost = caught ? HELD_GATHER_MOST : GATHER_MOST;
 	const cap = Math.min(tc + gatherMost, stand, n?.t0 ?? Infinity);
 	const most = (cap - tc) / 1000;
 	if (most * 1000 < GATHER_LEAST) {
-		return false;
+		return planted;
 	}
 	const D = (m.t1 - m.t0) / 1000;
 	// (As fast as he was running, at the most - and no faster than he can
@@ -554,7 +661,7 @@ export const carryThrough = (
 		T2 = (2 * room) / p;
 	}
 	if (p < CATCH_LEAST || T2 * 1000 < GATHER_LEAST) {
-		return false;
+		return planted;
 	}
 	const g = (p * T2) / 2;
 	const S = { ...m.to };
@@ -690,6 +797,19 @@ const dribbleStart = (ball: readonly BallSeg[], last: number) => {
 	return start;
 };
 
+const jumpLanding = (a: Act) => a.t0 + a.jump![1] * (a.t1 - a.t0);
+
+// Recovery from an earlier shot can overlap the next release. Use
+// the same airborne interval for the gather, drift and defender clearance.
+const jumperAtRelease = (tr: Track, release: number) =>
+	tr.acts.find((a) => {
+		if (!a.jump || !a.anim.startsWith("shoot")) {
+			return false;
+		}
+		const duration = a.t1 - a.t0;
+		return a.t0 + a.jump[0] * duration <= release && release <= jumpLanding(a);
+	});
+
 // Every jumper off the dribble - a pull-up - laid on through his pick-up:
 // still going as he takes it into his hands, the stride or two of his
 // gather under him, stopped on the play's spot a moment before he goes up.
@@ -714,9 +834,13 @@ export const throughPullUps = (
 		const up = ball[last + 1]!;
 		// (His shot: up off the floor with it.)
 		const tr = tracks.get(pid);
-		const shot = tr?.acts.find(
-			(a) => a.jump !== undefined && a.t0 <= f.t0 && a.t1 >= f.t0,
-		);
+		// Early releases can precede lift, but a recovery after landing
+		// cannot supply the plant deadline for a new shot.
+		const shot =
+			(tr && jumperAtRelease(tr, f.t0)) ??
+			tr?.acts.find(
+				(a) => a.jump !== undefined && a.t0 <= f.t0 && f.t0 <= jumpLanding(a),
+			);
 		const jumper = shot?.anim.startsWith("shoot") ? shot : undefined;
 		if (tr && shot && carryThrough(tr, up.t0, spacing, false, jumper)) {
 			n++;
@@ -896,6 +1020,7 @@ const clearBrake = (
 type FlightPoint = { t: number; x: number; y: number };
 
 type UpThrough = {
+	followRelease?: boolean;
 	lateFlight?: { shooter: Track; land: number };
 	landingBrake?: Pick<Move, "from" | "to"> & {
 		start: number;
@@ -942,6 +1067,7 @@ const upThrough = (
 	r: number,
 	o: UpThrough,
 	originalSpot?: { x: number; y: number },
+	checkWait = true,
 ): boolean => {
 	if (!c.jump) {
 		return false;
@@ -1137,6 +1263,10 @@ const upThrough = (
 		till: number;
 		halt?: { t: number; Q: { x: number; y: number } };
 	};
+	// At release or later, every bend approaches the same spot. The
+	// pace search revisits the same durations from rest across bends
+	// and exit speeds. Share only those samples within this approach.
+	const peaks = reach === r && o.wait ? new Map<number, number>() : undefined;
 	// (When he sets off to reach release or takeoff at speed `v`.)
 	// (Or from `from`, going `v0` then.)
 	const goFor = (
@@ -1146,7 +1276,18 @@ const upThrough = (
 		v0 = m.v0 ?? 0,
 	): number | undefined => {
 		const T = (reach - from) / 1000;
-		if (v <= runShape(Lin, T, v0, 0).vc) {
+		const peak = (time: number) => {
+			if (!peaks || Lin !== L || v0 !== 0) {
+				return runShape(Lin, time, v0, 0).vc;
+			}
+			let speed = peaks.get(time);
+			if (speed === undefined) {
+				speed = runShape(Lin, time, v0, 0).vc;
+				peaks.set(time, speed);
+			}
+			return speed;
+		};
+		if (v <= peak(T)) {
 			return from;
 		}
 		if (!o.wait || v0 > 0) {
@@ -1156,7 +1297,7 @@ const upThrough = (
 		let hi = T;
 		for (let i = 0; i < 16; i++) {
 			const mid = (lo + hi) / 2;
-			if (runShape(Lin, mid, 0, 0).vc >= v) {
+			if (peak(mid) >= v) {
 				lo = mid;
 			} else {
 				hi = mid;
@@ -1164,6 +1305,7 @@ const upThrough = (
 		}
 		return lo > 0 && Lin / lo <= TOP_RUN ? reach - lo * 1000 : undefined;
 	};
+	let blockedWait = false;
 	const plan = (v: number, reverse = false): Plan | undefined => {
 		const T = (reach - m.t0) / 1000;
 		const most = !o.bend
@@ -1242,6 +1384,22 @@ const upThrough = (
 				};
 				// A short closeout can start partway through the rise.
 				const start = Math.max(lift.t, go);
+				// A delayed departure leaves him at the starting spot while
+				// the shooter drifts. Check that interval before the run.
+				const wait = Math.max(lift.t, m.t0);
+				if (
+					checkWait &&
+					wait < go &&
+					!clearBrake(relativeRun, wait, go, o.near)
+				) {
+					blockedWait = true;
+					// At or after release every bend shares the same ground
+					// step to C. Only a different pace can change that step.
+					if (reach === r) {
+						return undefined;
+					}
+					continue;
+				}
 				const cruise = Math.max(start, go + shape.ta * 1000);
 				const brake = Math.max(cruise, reach - shape.td * 1000);
 				if (
@@ -1249,6 +1407,9 @@ const upThrough = (
 					!clearBrake(relativeRun, cruise, brake, o.near) ||
 					!clearBrake(relativeRun, brake, reach, o.near - 1e-6)
 				) {
+					if (reach === r) {
+						return undefined;
+					}
 					continue;
 				}
 			}
@@ -1430,7 +1591,7 @@ const upThrough = (
 			// reservation if the fallback shortened that interval.
 			const checkedRelease = late
 				? o.approachFlight !== undefined || o.turnAtRelease === true
-				: (v === o.most || o.retreatPaces !== undefined) &&
+				: (o.followRelease || v === o.most || o.retreatPaces !== undefined) &&
 					o.flight !== undefined &&
 					o.flight[0].t === off &&
 					o.flight[1].t >= r &&
@@ -1504,8 +1665,8 @@ const upThrough = (
 		if (!plan(lo)) {
 			// The moving shooter can block both extremes but leave a
 			// middle pace clear. Bracket it before adding a stop and lunge.
-			if (!o.approachFlight && (!rise || rise.t >= r)) {
-				return false;
+			if (!o.approachFlight && !o.riseStart && (!rise || rise.t >= r)) {
+				return blockedWait && upThrough(tr, c, r, o, originalSpot, false);
 			}
 			const step = (hi - lo) / 8;
 			let found = false;
@@ -1519,7 +1680,9 @@ const upThrough = (
 				hi = pace;
 			}
 			if (!found) {
-				return false;
+				// Preserve the moving approach before relaxing clearance
+				// during the run itself. No moves have been committed yet.
+				return blockedWait && upThrough(tr, c, r, o, originalSpot, false);
 			}
 		}
 		for (let i = 0; i < 12; i++) {
@@ -1645,11 +1808,9 @@ export const throughContests = (
 		// A drifting jumper can still be coming toward the defender after
 		// the contest lands. Reserve the end of the shooter's landing brake
 		// laid by throughJumpers, without following him onto his next run.
-		const shot = shooter.acts.find(
-			(a) => a.jump && a.anim.startsWith("shoot") && a.t0 <= r && r <= a.t1,
-		);
+		const shot = jumperAtRelease(shooter, r);
 		const lift = shot?.jump && shot.t0 + shot.jump[0] * (shot.t1 - shot.t0);
-		const land = shot?.jump && shot.t0 + shot.jump[1] * (shot.t1 - shot.t0);
+		const land = shot?.jump && jumpLanding(shot);
 		const brake =
 			land !== undefined && land >= r
 				? shooter.moves.find(
@@ -1677,23 +1838,30 @@ export const throughContests = (
 			if (tr.team === shooter.team) {
 				continue;
 			}
-			const c = tr.acts.find(
-				(a) =>
-					CONTESTS.has(a.anim) &&
-					a.jump !== undefined &&
-					a.t0 >= r - 400 &&
-					a.t0 <= r + 700,
-			);
+			// Prefer the most recent jump still airborne at release. Only
+			// fall back to the first late takeoff, regardless of action order.
+			let c: Act | undefined;
+			let takeoff = Infinity;
+			let down = Infinity;
+			for (const a of tr.acts) {
+				if (!CONTESTS.has(a.anim) || !a.jump) {
+					continue;
+				}
+				const duration = a.t1 - a.t0;
+				const off = a.t0 + a.jump[0] * duration;
+				const landAt = a.t0 + a.jump[1] * duration;
+				if (off > r + UP_AFTER || landAt <= r) {
+					continue;
+				}
+				if (takeoff > r ? off < takeoff : off <= r && off > takeoff) {
+					c = a;
+					takeoff = off;
+					down = landAt;
+				}
+			}
 			if (!c) {
 				continue;
 			}
-			// (Not one going up after it is long gone - a hand up as it goes
-			// over him: on his way then, he is coming already.)
-			const D = c.t1 - c.t0;
-			if (c.t0 + c.jump![0] * D > r + UP_AFTER) {
-				continue;
-			}
-			const down = c.t0 + c.jump![1] * D;
 			const atDown = spotAt(shooter, down);
 			const S = [spotAt(shooter, r), atDown];
 			const landingBrake =
@@ -1709,7 +1877,6 @@ export const throughContests = (
 			if (landingBrake) {
 				S.push(landingBrake.to);
 			}
-			const takeoff = c.t0 + c.jump![0] * D;
 			const approachEnd = Math.min(takeoff, land ?? r);
 			const start = Math.max(lift ?? r, takeoff);
 			const end = Math.min(land ?? r, down);
@@ -1837,7 +2004,16 @@ export const throughContests = (
 				o.riseStart = undefined;
 				o.flight = [{ ...S[0]!, t: r }, o.flight[1]];
 				if (!close()) {
-					continue;
+					// At release-time takeoff only the grounded rise was
+					// dropped. The full shared flight is still checked, so
+					// slower approaches can follow a vacated release spot.
+					if (takeoff !== r) {
+						continue;
+					}
+					o.followRelease = true;
+					if (!close()) {
+						continue;
+					}
 				}
 				n++;
 			}
@@ -1925,15 +2101,14 @@ const lungeThrough = (
 		// time before the lunge rather than adding a burst into the stop.
 		const arrive = moves[a]!;
 		const distance = Math.hypot(P.x - A.x, P.y - A.y);
-		const seconds = (arrive.t1 - arrive.t0) / 1000;
+		// The setup finishes at rest. Check the same curve playback uses
+		// both before and after budgeting the extra time.
+		const peakAt = (t1: number) =>
+			moveShape({ ...arrive, t1, v1: 0 }, distance).vc;
 		let arrival = arrive.t1;
-		if (
-			!arrive.steady &&
-			distance > len(arrive) &&
-			runShape(distance, seconds, va).vc > TOP_RUN
-		) {
+		if (distance > len(arrive) && peakAt(arrival) > TOP_RUN) {
 			arrival = arrive.t0 + runMs(distance, TOP_RUN, va);
-			if (arrival >= off || arrival <= arrive.t1) {
+			if (arrival >= off || arrival <= arrive.t1 || peakAt(arrival) > TOP_RUN) {
 				return false;
 			}
 		}
@@ -2225,7 +2400,7 @@ function* driftSpeeds(fastest: number, speeds = DRIFT_DRIB) {
 const DRIFT_FROM = 10;
 // Coming into it this soon (ms) before he goes up - from further back than
 // this (feet) this long (ms) before - he goes up on the way he came (his
-// last step's, if it is this long, feet) and no faster than he came; stood
+// last step's direction) and no faster than he came; stood
 // longer, he steps into it over this long (ms).
 const DRIFT_CAME = 300;
 const DRIFT_CAME_LEAST = 0.5;
@@ -2269,10 +2444,26 @@ const planPullUp = (
 		gather.anim === "dribble" &&
 		gather.t0 < sample &&
 		(gather.t1 > sample || recentDrive);
-	if (pickup >= off) {
+	// A continuous dribble may cross the braking window in two moves.
+	// Use the waypoint as the provisional join. The continuity and
+	// straight-line checks below still reject a plant or change of lane.
+	const waypoint =
+		recentDrive &&
+		gather.anim === "dribble" &&
+		previous?.anim === "dribble" &&
+		previous.t0 < sample &&
+		gather.t0 >= sample &&
+		gather.t0 < pickup &&
+		gather.t1 <= off &&
+		!gather.steady &&
+		gather.face === undefined &&
+		previous.face === undefined;
+	// Pickup at takeoff still leaves the entire live braking stride on
+	// the floor. Only a later pickup would require gathering in flight.
+	if (pickup > off || (pickup === off && !live && !waypoint)) {
 		return;
 	}
-	const boundary = live ? sample : pickup;
+	const boundary = live ? sample : waypoint ? gather.t0 : pickup;
 	const split =
 		live ||
 		(gather.anim === "dribble" && gather.t0 < boundary && boundary < gather.t1);
@@ -2349,7 +2540,9 @@ const planPullUp = (
 	if (
 		last < STOOD ||
 		room - last < STOOD ||
-		(!split && room < len(gather) - 1e-6)
+		// A waypoint can shift along the same line in either direction.
+		// Only a reserved gather needs its original braking distance.
+		(!split && !waypoint && room < len(gather) - 1e-6)
 	) {
 		return;
 	}
@@ -2452,22 +2645,13 @@ export const throughJumpers = (
 			continue;
 		}
 		const tr = tracks.get(f.from.pid);
-		const c = tr?.acts.find(
-			(a) =>
-				a.jump !== undefined &&
-				a.anim.startsWith("shoot") &&
-				a.t0 <= f.t0 &&
-				a.t1 >= f.t0,
-		);
+		const c = tr && jumperAtRelease(tr, f.t0);
 		if (!tr || !c?.jump) {
 			continue;
 		}
 		const D = c.t1 - c.t0;
 		const off = c.t0 + c.jump[0] * D;
 		const down = c.t0 + c.jump[1] * D;
-		if (f.t0 < off || f.t0 > down) {
-			continue;
-		}
 		const moves = tr.moves;
 		const S = spotAt(tr, off);
 		const rim = { x: rimX(tr.team), y: COURT_H / 2 };
@@ -2521,13 +2705,61 @@ export const throughJumpers = (
 			staged.t1 > off - DRIFT_BACK &&
 			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST;
 		let pullUp: ReturnType<typeof planPullUp>;
+		let entryIndex = a - 1;
+		let entry = moves[entryIndex];
 		if (!hop && drib && b < k - 1 && staged && !staged.v1) {
 			const pickup = ball[b + 1]!.t0;
+			// Walk back across redundant straight dribble segments to the
+			// stride containing the first tracking sample. Keep the proposed
+			// approach separate until the plant and landing both fit.
+			const sample = f.t0 - 600;
+			if (
+				recentDrive &&
+				staged.anim === "dribble" &&
+				staged.t0 >= sample &&
+				staged.t0 <= pickup
+			) {
+				while (entry && entry.t0 >= sample && entryIndex > 0) {
+					const prior = moves[entryIndex - 1]!;
+					if (
+						entry.anim !== "dribble" ||
+						prior.anim !== "dribble" ||
+						entry.steady ||
+						prior.steady ||
+						entry.face !== undefined ||
+						prior.face !== undefined ||
+						!entry.v0 ||
+						prior.v1 !== entry.v0 ||
+						prior.t1 !== entry.t0 ||
+						prior.to.x !== entry.from.x ||
+						prior.to.y !== entry.from.y ||
+						isStepBackMove(tr, prior) ||
+						isStepBackMove(tr, entry)
+					) {
+						break;
+					}
+					const combined: Move = {
+						...prior,
+						to: entry.to,
+						t1: entry.t1,
+						v1: entry.v1,
+					};
+					if (len(prior) + len(entry) - len(combined) > 1e-6) {
+						break;
+					}
+					entry = combined;
+					entryIndex--;
+				}
+				if (entry && entry.t0 >= sample) {
+					entryIndex = a - 1;
+					entry = moves[entryIndex];
+				}
+			}
 			// A drive average includes the launch from rest. Let the fitted
 			// stride decide which measured exit fits, with or without a gather.
 			for (const speed of driftSpeeds(vd)) {
 				pullUp = planPullUp(
-					moves[a - 1],
+					entry,
 					staged,
 					recentDrive,
 					pickup,
@@ -2610,18 +2842,10 @@ export const throughJumpers = (
 				(A.t1 >= off - DRIFT_CAME && recentDrive && !(A.v1 ?? 0)));
 		let ux: number;
 		let uy: number;
-		if (came) {
-			const L = len(A);
-			const own = pullUp !== undefined || L >= DRIFT_OWN;
-			const dx = own ? A.to.x - A.from.x : S.x - B.x;
-			const dy = own ? A.to.y - A.from.y : S.y - B.y;
-			const Lu = Math.hypot(dx, dy);
-			ux = dx / Lu;
-			uy = dy / Lu;
-			vd = approach;
-		} else if (hop && A) {
-			// The hop has landed, so leave its timing alone. Use its direction
-			// for the dip and flight within the same SportVU approach window.
+		if (A && (came || hop)) {
+			// The approach window identifies motion. Once a stride is fitted
+			// to takeoff, its exit direction carries into flight regardless of
+			// the animation used after pickup. A completed hop keeps its line.
 			const L = len(A);
 			ux = (A.to.x - A.from.x) / L;
 			uy = (A.to.y - A.from.y) / L;
@@ -2630,7 +2854,12 @@ export const throughJumpers = (
 			ux = (rim.x - S.x) / toRim;
 			uy = (rim.y - S.y) / toRim;
 		}
-		const dip = hop && A ? Math.min(DRIFT_STEP, off - A.t1) : DRIFT_STEP;
+		// A completed stop can leave less than a full dip. Keep the step
+		// intact and let the landing solver check the available push.
+		const dip =
+			A && !came && (hop || !A.v1)
+				? Math.min(DRIFT_STEP, off - A.t1)
+				: DRIFT_STEP;
 		const from = came ? A.t0 : off - dip;
 		if (vd < CATCH_LEAST * 0.4 || (!came && A && A.t1 > from)) {
 			continue;
@@ -2705,15 +2934,7 @@ export const throughJumpers = (
 				const moving =
 					speed === vd
 						? pullUp
-						: planPullUp(
-								moves[a - 1],
-								A,
-								recentDrive,
-								pickup,
-								f.t0,
-								off,
-								speed,
-							);
+						: planPullUp(entry, A, recentDrive, pickup, f.t0, off, speed);
 				if (moving) {
 					finish = candidate;
 					pullUp = moving;
@@ -2865,12 +3086,20 @@ export const throughJumpers = (
 		// A legal final stride can still follow an over-speed cut. Borrow
 		// time upstream without moving the fitted plant or pickup.
 		if (came && drib) {
-			const index = pullUp && A.t0 === ball[b + 1]?.t0 ? a - 1 : approachIndex;
+			// A joined gather starts at pickup or at a waypoint inside
+			// the braking window. Its preceding drive owns the entry.
+			const index =
+				pullUp && (A.t0 === ball[b + 1]?.t0 || A.t0 >= f.t0 - 600)
+					? entryIndex
+					: approachIndex;
 			const drive = merged ?? moves[index];
 			if (drive?.v0 && drive.anim === "dribble") {
 				const lead = driveLead(tr, index, drive, dribbleStart(ball, b));
 				if (lead) {
-					const apply = lead.fit(drive.t0, 1) ?? lead.fit(drive.t0, 1, true);
+					const apply =
+						lead.fit(drive.t0, 1) ??
+						lead.fit(drive.t0, 1, "compress") ??
+						lead.fit(drive.t0, 1, "redistribute");
 					apply?.();
 				}
 			}
@@ -2947,6 +3176,10 @@ export const throughJumpers = (
 			...laid,
 			...after,
 		);
+		if (pullUp && entry && entryIndex < a - 1) {
+			Object.assign(moves[entryIndex]!, entry);
+			moves.splice(entryIndex + 1, a - 1 - entryIndex);
+		}
 		if (N) {
 			resumeAfterLanding(N, E, p);
 		}
@@ -3444,23 +3677,66 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	}
 	const first = driveStart(tr, index - steps.length, next, start);
 	const earliest = steps.reduce((t, step) => t + step.duration, first);
-	const fit = (launch: number, share: number, compress = false) => {
+	const fit = (
+		launch: number,
+		share: number,
+		mode?: "compress" | "redistribute",
+	) => {
+		const compress = mode === "compress";
+		let durations: number[] | undefined;
+		let originalPeak = 0;
+		// A rushed first step may need time from a later cut even when
+		// the full ramps exceed the clock. Validate every step before applying.
+		if (mode === "redistribute") {
+			// A moving entry pins the start via driveStart. Its internal cuts
+			// can still share time while retaining the incoming speed.
+			if (earliest <= launch) {
+				return;
+			}
+			// If no split fits the cap, discarding the whole plan can
+			// leave a much faster burst. Only accept an over-cap fallback
+			// when every step beats the original worst playback speed.
+			for (const { move } of steps) {
+				const original = runShape(
+					len(move),
+					(move.t1 - move.t0) / 1000,
+					move.v0,
+					move.v1,
+				);
+				originalPeak = Math.max(originalPeak, original.vc);
+			}
+			const clock = launch - first;
+			const legs = steps.map((step) => step.move);
+			const savings = steps.map(
+				({ move, duration }) =>
+					move.t1 - move.t0 - (duration * clock) / (earliest - first),
+			);
+			// Steps are ordered backwards. Each carries its own endpoint
+			// speeds, so balance their playback costs before fitting the cut.
+			balanceDrive(legs, [], savings, 0, legs.length - 1, clock);
+			durations = legs.map((leg, k) => leg.t1 - leg.t0 - savings[k]!);
+		}
 		const edits: { move: Move; t0: number; t1: number }[] = [];
 		let t1 = launch;
 		let remaining = earliest - first;
-		for (const { move, duration } of steps) {
+		for (const [k, { move, duration }] of steps.entries()) {
 			const budget = remaining;
 			remaining -= duration;
 			// At a fixed launch, look past legal cuts for an earlier burst.
 			// Preserve each untouched boundary until a step needs more time.
-			if (launch === approach.t0 && t1 === move.t1) {
+			if (!durations && launch === approach.t0 && t1 === move.t1) {
 				const original = runShape(
 					len(move),
 					(t1 - move.t0) / 1000,
 					move.v0,
 					move.v1,
 				);
-				if (original.vc <= TOP_RUN) {
+				// On retry, reserve enough time for earlier steps before
+				// leaving a slow cut untouched. Possession may pin the start.
+				if (
+					original.vc <= TOP_RUN &&
+					!(compress && earliest <= launch && move.t0 < first + remaining)
+				) {
 					t1 = move.t0;
 					continue;
 				}
@@ -3471,7 +3747,15 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 					share = 1;
 				}
 			}
-			const t0 = Math.max(first, Math.min(move.t0, t1 - duration * share));
+			const floor =
+				compress && earliest <= launch && move !== next
+					? first + remaining
+					: first;
+			const t0 = durations
+				? move === next
+					? first
+					: t1 - durations[k]!
+				: Math.max(floor, Math.min(move.t0, t1 - duration * share));
 			if (t0 >= t1) {
 				return;
 			}
@@ -3479,7 +3763,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			if (
 				shape.v0 !== (move.v0 ?? 0) ||
 				shape.v1 !== move.v1 ||
-				shape.vc > TOP_RUN
+				(shape.vc > TOP_RUN && shape.vc >= originalPeak)
 			) {
 				return;
 			}
@@ -3499,6 +3783,107 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 	return { first, earliest, fit, fromRest: !next.v0 };
 };
 
+// A short clock can force one leg over the cap even after borrowing
+// all available slack. Try equal average pace across the moving group,
+// keeping the original entry, cut and pickup speeds in playback.
+const balanceDrive = (
+	legs: Move[],
+	speeds: number[],
+	savings: number[],
+	start: number,
+	end: number,
+	budget = legs[end]!.t1 - legs[start]!.t0,
+) => {
+	const peak = (times?: number[], weights?: number[]) => {
+		let max = 0;
+		for (let k = start; k <= end; k++) {
+			const leg = legs[k]!;
+			const distance = len(leg);
+			const ms = times?.[k] ?? leg.t1 - leg.t0 - savings[k]!;
+			const v0 = speeds[k] || (leg.v0 ?? 0);
+			const v1 = speeds[k + 1] || (leg.v1 ?? 0);
+			const shape = runShape(distance, ms / 1000, v0, v1);
+			if (shape.v0 !== v0 || shape.v1 !== v1) {
+				return Infinity;
+			}
+			if (weights) {
+				weights[k] = ms * shape.vc;
+			}
+			max = Math.max(max, shape.vc);
+		}
+		return max;
+	};
+	const current = peak();
+	if (current <= DRIVE_PACE) {
+		return;
+	}
+	let distance = 0;
+	for (let k = start; k <= end; k++) {
+		distance += len(legs[k]!);
+	}
+	const times: number[] = [];
+	const weights: number[] = [];
+	for (let k = start; k <= end; k++) {
+		times[k] = len(legs[k]!) * (budget / distance);
+	}
+	// Equal averages can hide a higher peak on the leg accelerating
+	// from rest. Give that leg more time in proportion to playback pace.
+	const even = peak(times, weights);
+	let best = times;
+	let bestPeak = even;
+	if (even > DRIVE_PACE && Number.isFinite(even)) {
+		const total = weights.reduce((sum, weight) => sum + weight, 0);
+		const adjusted = weights.map((weight) => (budget * weight) / total);
+		const adjustedPeak = peak(adjusted);
+		if (adjustedPeak < even) {
+			best = adjusted;
+			bestPeak = adjustedPeak;
+		}
+	}
+	if (bestPeak < current) {
+		for (let k = start; k <= end; k++) {
+			const leg = legs[k]!;
+			savings[k] = leg.t1 - leg.t0 - best[k]!;
+		}
+	}
+};
+
+// Either side of a running catch can supply the shared speed.
+// Preserve explicit plants and check the incoming run before committing.
+const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
+	if (
+		drive.anim !== "dribble" ||
+		prev?.anim !== "run" ||
+		(prev.v1 !== undefined && drive.v0 !== undefined)
+	) {
+		return 0;
+	}
+	const speed = prev.v1 ?? drive.v0;
+	const turn = driveTurn(prev, drive);
+	if (
+		!speed ||
+		turn === undefined ||
+		speed > driveTurnLimit(turn) ||
+		!tr.acts.some((a) => a.anim === "catch" && a.t1 === drive.t0)
+	) {
+		return 0;
+	}
+	const distance = len(prev);
+	const original = moveShape(prev, distance);
+	if (prev.v1 !== undefined) {
+		return original.v1 === speed ? speed : 0;
+	}
+	if (prev.steady || prev.face !== undefined) {
+		return 0;
+	}
+	const fitted = moveShape({ ...prev, v1: speed }, distance);
+	return fitted.v0 === original.v0 &&
+		fitted.v1 === speed &&
+		fitted.vc <= original.vc
+		? speed
+		: 0;
+};
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -3512,12 +3897,12 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 		for (let i = 0; i < moves.length; i++) {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
+			const carry = runningCatch(tr, prev, m);
 			if (
 				m.anim !== "dribble" ||
 				// Staged ramps already integrate their endpoint speeds over time.
 				m.steady ||
 				m.face !== undefined ||
-				(m.v0 ?? 0) > 0 ||
 				// A receiver who explicitly plants can size up before going.
 				// Keep ambiguous arrivals and ongoing dribbles on their clock.
 				(prev &&
@@ -3525,7 +3910,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					len(prev) >= STOOD &&
 					!(
 						prev.t1 === m.t0 &&
-						prev.v1 === 0 &&
+						(carry || prev.v1 === (m.v0 ?? 0)) &&
 						prev.anim === "run" &&
 						prev.to.x === m.from.x &&
 						prev.to.y === m.from.y
@@ -3537,7 +3922,6 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// on into something at its end - the throw: that stays when it is.)
 			let j = i;
 			let L = len(m);
-			let total = L;
 			for (let k = i; k + 1 < moves.length; k++) {
 				const leg = moves[k]!;
 				const o = moves[k + 1];
@@ -3550,23 +3934,13 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				) {
 					break;
 				}
-				if (k > j && driveTurn(leg, o) === undefined) {
+				// Matching speeds still need a shared clock. A slow setup
+				// can leave the last step too little time before pickup.
+				if (leg.v1 && driveTurn(leg, o) === undefined) {
 					break;
 				}
-				total += len(o);
-				if (leg.v1) {
-					const dot = driveTurn(leg, o);
-					if (dot === undefined) {
-						break;
-					}
-					// Look through a solved cut for later pace changes. Include
-					// it in the timing budget only if another cut needs work.
-					if (o.v0 === leg.v1 && leg.v1 <= driveTurnLimit(dot)) {
-						continue;
-					}
-				}
+				L += len(o);
 				j = k + 1;
-				L = total;
 			}
 			const e = moves[j]!;
 			const t1 = e.t1;
@@ -3590,7 +3964,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// Carry only what he can build on the way in, turn with, and
 			// brake away on the remaining legs. Keep explicit stops intact.
 			const legs = moves.slice(i, j + 1);
-			const speeds: number[] = [0];
+			const speeds: number[] = [carry];
 			for (let q = 1; q < legs.length; q++) {
 				const a = legs[q - 1]!;
 				const b = legs[q]!;
@@ -3599,7 +3973,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				if (dot !== undefined) {
 					const approach = Math.min(
 						DRIVE_PACE * keepThrough(Math.min(1, dot)),
-						paceAfter(len(a), speeds[q - 1]),
+						paceAfter(len(a), q === 1 ? (m.v0 ?? carry) : speeds[q - 1]),
 					);
 					const turn = driveTurnLimit(dot);
 					// Carry what the first step can build and the turn permits.
@@ -3662,6 +4036,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 							savings[k] = savings[k]! * fraction;
 						}
 					}
+					if (q > start) {
+						balanceDrive(legs, speeds, savings, start, q);
+					}
 				} else {
 					delay += spare - needed;
 					if (spare > 0) {
@@ -3675,7 +4052,9 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			// The slack threshold controls the first step only. With fixed
 			// endpoints, borrow just enough from the longer legs to cover
 			// each deficit, in proportion to their available time.
-			const delayStart = delay > DRIVE_SLACK;
+			// A running catch has no time to size up. Keep its launch fixed
+			// and share only time already inside the drive.
+			const delayStart = !m.v0 && !carry && delay > DRIVE_SLACK;
 			if (!delayStart) {
 				for (const group of groups) {
 					for (let q = group.start; q <= group.end; q++) {
@@ -3686,6 +4065,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				}
 				// Check continuity at the proposed durations before committing.
 				let carries = false;
+				let originalPeak = 0;
+				let fittedPeak = 0;
 				const fits = legs.every((o, q) => {
 					const entering = speeds[q]! > 0;
 					const leaving = q + 1 < legs.length && speeds[q + 1]! > 0;
@@ -3701,18 +4082,57 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						v0,
 						v1,
 					);
+					if (m.v0 || carry) {
+						const original = runShape(len(o), (o.t1 - o.t0) / 1000, o.v0, o.v1);
+						originalPeak = Math.max(originalPeak, original.vc);
+						fittedPeak = Math.max(fittedPeak, shape.vc);
+					}
 					return shape.v0 === v0 && shape.v1 === v1;
 				});
-				if (!carries || !fits) {
+				const changed =
+					carry > 0 ||
+					legs.some(
+						(leg, q) =>
+							Math.abs(savings[q]!) > 1e-6 ||
+							(q > 0 &&
+								speeds[q]! > 0 &&
+								(leg.v0 !== speeds[q] || legs[q - 1]!.v1 !== speeds[q])),
+					);
+				if (!carries || !fits || !changed || fittedPeak > originalPeak) {
+					// A later cut can veto retiming without preventing a clean
+					// catch. Check the first stride alone on its original clock.
+					if (carry && prev) {
+						const distance = len(m);
+						const original = moveShape(m, distance);
+						const stride = runShape(
+							distance,
+							(m.t1 - m.t0) / 1000,
+							carry,
+							m.v1,
+						);
+						if (
+							stride.v0 === carry &&
+							stride.v1 === (m.v1 ?? 0) &&
+							stride.vc <= original.vc
+						) {
+							prev.v1 = carry;
+							m.v0 = carry;
+							n++;
+						}
+					}
 					i = j;
 					continue;
 				}
+			}
+			if (carry && prev) {
+				prev.v1 = carry;
+				m.v0 = carry;
 			}
 			let shift = 0;
 			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
 				const saved = savings[q - i]!;
-				const entry = speeds[q - i]!;
+				const entry = q === i ? 0 : speeds[q - i]!;
 				if (entry > 0) {
 					moves[q - 1]!.v1 = entry;
 					o.v0 = entry;
@@ -3720,6 +4140,20 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				o.t1 += shift;
 				shift = !delayStart && entry === 0 ? 0 : shift + saved;
 				o.t0 += shift;
+				// A restart can wait at an authored plant. Don't push that
+				// wait back through the stop and change when he gets there.
+				if (delayStart && q > i && entry === 0) {
+					const before = moves[q - 1]!;
+					if (
+						(before.v1 === 0 || o.v0 === 0) &&
+						!before.v1 &&
+						!o.v0 &&
+						before.to.x === o.from.x &&
+						before.to.y === o.from.y
+					) {
+						shift = 0;
+					}
+				}
 			}
 			n++;
 			i = j;
