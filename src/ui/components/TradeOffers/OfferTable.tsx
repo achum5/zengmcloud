@@ -24,6 +24,7 @@ export const OfferTable = ({
 	getAssetColContents,
 	handleNegotiate,
 	handleRemove,
+	hideTradeMood,
 	offers,
 	salaryCap,
 	salaryCapType,
@@ -39,6 +40,8 @@ export const OfferTable = ({
 		dpidsUser: number[];
 	}) => void;
 	handleRemove?: (tid: number) => void;
+	// When every offer trades away the same players (Trading Block)
+	hideTradeMood?: boolean;
 	offers: OfferType[];
 } & Pick<LocalStateUI, "salaryCap" | "salaryCapType">) => {
 	const { hideTeamRatings, teamInfoCache, userTid } = useLocal([
@@ -55,7 +58,7 @@ export const OfferTable = ({
 			"Ovr",
 			"Ovr",
 			salaryCapType === "none" ? "Payroll" : "Cap Space",
-			"Traded Away",
+			...(hideTradeMood ? [] : ["Traded Away"]),
 			"Cap",
 			"Actions",
 		],
@@ -143,18 +146,29 @@ export const OfferTable = ({
 				!challengeNoRatings ? ovrCell(offer.summary.teams[0]) : null,
 				...getAssetColContents(offer),
 				wrappedCurrency(salaryCapOrPayroll / 1000, "M"),
-				offer.summary.teams[0].tradeMood
-					? {
-							value: (
-								<span className="text-nowrap">
-									<TradeMoodValue mood={offer.summary.teams[0].tradeMood} />
-									<TradeMoodButton pids={offer.pidsUser} tid={userTid} />
-								</span>
-							),
-							sortValue: offer.summary.teams[0].tradeMood.after,
-							searchValue: offer.summary.teams[0].tradeMood.after.toFixed(2),
-						}
-					: null,
+				...(hideTradeMood
+					? []
+					: [
+							offer.summary.teams[0].tradeMood
+								? {
+										value: (
+											<span className="text-nowrap">
+												<TradeMoodValue
+													mood={offer.summary.teams[0].tradeMood}
+												/>
+												<TradeMoodButton
+													pids={offer.pidsUser}
+													tid={userTid}
+													toTid={offer.tid}
+												/>
+											</span>
+										),
+										sortValue: offer.summary.teams[0].tradeMood.after,
+										searchValue:
+											offer.summary.teams[0].tradeMood.after.toFixed(2),
+									}
+								: null,
+						]),
 				{
 					value: offer.summary.warning ? (
 						<HelpPopover className="fs-4">{offer.summary.warning}</HelpPopover>

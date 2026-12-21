@@ -21,6 +21,8 @@ type OfferProps = {
 	challengeNoRatings: boolean;
 	first: boolean;
 	hideTopTeamOvrs?: boolean;
+	// When every offer trades away the same players (Trading Block)
+	hideTradeMood?: boolean;
 	onNegotiate: () => void;
 	onRemove?: () => void;
 	teamInfo: {
@@ -39,6 +41,7 @@ export const Offer = (props: OfferProps) => {
 		dpidsUser,
 		first,
 		hideTopTeamOvrs,
+		hideTradeMood,
 		onNegotiate,
 		onRemove,
 		payroll,
@@ -103,11 +106,12 @@ export const Offer = (props: OfferProps) => {
 					{helpers.formatCurrency(salaryCapOrPayroll / 1000, "M")}{" "}
 					{salaryCapOrPayrollText}
 				</div>
-				{summary.teams[0].tradeMood ? (
+				{summary.teams[0].tradeMood && !hideTradeMood ? (
 					<TradeMoodLine
 						mood={summary.teams[0].tradeMood}
 						pids={pidsUser}
 						tid={userTid}
+						toTid={tid}
 					/>
 				) : null}
 				{!challengeNoRatings && !hideTopTeamOvrs ? (

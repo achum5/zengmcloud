@@ -9,8 +9,10 @@ import {
 	tradeMoodRaw,
 	type TradedAwayEntry,
 	type TradeMoodInfo,
-	type TradeMoodSeason,
+	type TradeMoodPlayer,
 } from "../../../common/tradeMood.ts";
+import { PHASE } from "../../../common/constants.ts";
+import { findRatingsRow } from "../../util/findRatingsRow.ts";
 import type { Player, TeamSeason } from "../../../common/types.ts";
 
 // What trading a player away adds to his team's numPlayersTradedAway this
@@ -72,10 +74,13 @@ export const getTradeMood = async ({
 	breakdown,
 	pidsAway,
 	tid,
+	toTid,
 }: {
 	breakdown?: boolean;
 	pidsAway: number[];
 	tid: number;
+	// Who the trade on screen sends them to, if it is known.
+	toTid?: number;
 }): Promise<TradeMoodInfo> => {
 	const season = g.get("season");
 	const teamSeasons = await idb.cache.teamSeasons.indexGetAll(
@@ -135,41 +140,79 @@ export const getTradeMood = async ({
 	};
 
 	if (breakdown) {
+		info.addingPlayers = [];
+		for (const entry of adding) {
+			const p = await idb.cache.players.get(entry.pid);
+			const ratings = p?.ratings.at(-1);
+			info.addingPlayers.push({
+				...entry,
+				pos: ratings?.pos,
+				ovr: ratings?.ovr,
+				toTid,
+			});
+		}
+
 		info.seasons = [];
 		for (const [i, weight] of TRADE_MOOD_WEIGHTS.entries()) {
 			const s = season - i;
 			const ts = teamSeasons.find((row) => row.season === s);
-			const players = ts?.tradedAway ?? [];
+			const entries = ts?.tradedAway ?? [];
 			const total = ts?.numPlayersTradedAway ?? 0;
-			const recorded = players.reduce((sum, entry) => sum + entry.value, 0);
-
-			// Anything the recorded players don't account for was traded away
-			// before players were recorded one by one: name them from the
-			// season's trades.
-			const earlier: TradeMoodSeason["earlier"] = [];
+			const recorded = entries.reduce((sum, entry) => sum + entry.value, 0);
 			const earlierValue = total - recorded;
-			if (earlierValue > 1e-6) {
-				const recordedEids = new Set(players.map((entry) => entry.eid));
+
+			// This season's trades: where each player went and what he was
+			// then. Players not recorded one by one were traded away before
+			// that was kept - named from here, with no value of their own.
+			const players: TradeMoodPlayer[] = [];
+			const recordedEids = new Set(entries.map((entry) => entry.eid));
+			const fromEvents = new Map<string, TradeMoodPlayer>();
+			if (total > 0) {
 				const events = await idb.merged.events.getAll({ season: s });
 				for (const event of events) {
-					if (
-						event.type !== "trade" ||
-						!event.teams ||
-						recordedEids.has(event.eid)
-					) {
+					if (event.type !== "trade" || !event.teams) {
 						continue;
 					}
 					const j = event.tids.indexOf(tid);
 					if (j < 0) {
 						continue;
 					}
+					const k = j === 0 ? 1 : 0;
 					// Each side's assets are what it received
-					for (const asset of event.teams[j === 0 ? 1 : 0].assets) {
-						if ("pid" in asset) {
-							earlier.push({ pid: asset.pid, name: asset.name });
+					for (const asset of event.teams[k].assets) {
+						if (!("pid" in asset)) {
+							continue;
+						}
+						const p = await idb.merged.players.get(asset.pid);
+						const ratings = p
+							? findRatingsRow(
+									p.ratings,
+									asset.ratingsIndex,
+									s,
+									event.phase ?? PHASE.REGULAR_SEASON,
+								)
+							: undefined;
+						const row: TradeMoodPlayer = {
+							pid: asset.pid,
+							name: asset.name,
+							pos: ratings?.pos,
+							ovr: ratings?.ovr,
+							toTid: event.tids[k],
+						};
+						if (recordedEids.has(event.eid)) {
+							fromEvents.set(`${event.eid}-${asset.pid}`, row);
+						} else if (earlierValue > 1e-6) {
+							players.push(row);
 						}
 					}
 				}
+			}
+			for (const entry of entries) {
+				const row = fromEvents.get(`${entry.eid}-${entry.pid}`);
+				players.push({
+					...(row ?? { pid: entry.pid, name: entry.name }),
+					value: entry.value,
+				});
 			}
 
 			info.seasons.push({
@@ -177,7 +220,6 @@ export const getTradeMood = async ({
 				weight,
 				total,
 				players,
-				earlier,
 				earlierValue: Math.max(0, earlierValue),
 			});
 		}

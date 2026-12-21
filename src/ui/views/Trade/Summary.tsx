@@ -369,6 +369,7 @@ export const SummaryTeam = ({
 									(p) => p.pid,
 								)}
 								tid={t.tid}
+								toTid={summary.teams[t.other].tid}
 							/>
 						</li>
 					) : null}

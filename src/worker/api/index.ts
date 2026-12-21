@@ -3838,12 +3838,14 @@ const getTradeMood = async ({
 	breakdown,
 	pids,
 	tid,
+	toTid,
 }: {
 	breakdown?: boolean;
 	pids: number[];
 	tid: number;
+	toTid?: number;
 }) => {
-	return await getTradeMoodCore({ breakdown, pidsAway: pids, tid });
+	return await getTradeMoodCore({ breakdown, pidsAway: pids, tid, toTid });
 };
 
 const getTradingBlockOffers = async (

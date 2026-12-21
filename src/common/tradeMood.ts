@@ -32,14 +32,24 @@ export type TradeMoodNumbers = {
 	hitAfter: number;
 };
 
+// A player traded away, as the breakdown shows him: his position and ovr
+// when he was traded (now, for the trade on screen), where he went, and what
+// he added - undefined for trades from before players were itemized.
+export type TradeMoodPlayer = {
+	pid: number;
+	name: string;
+	pos?: string;
+	ovr?: number;
+	toTid?: number;
+	value?: number;
+};
+
 export type TradeMoodSeason = {
 	season: number;
 	weight: number;
 	total: number;
-	players: TradedAwayEntry[];
-	// Traded away before players were recorded one by one: names from the
-	// season's trades, no worth of their own, "earlierValue" for them all.
-	earlier: { pid: number; name: string }[];
+	players: TradeMoodPlayer[];
+	// What the players without a value of their own added, all together.
 	earlierValue: number;
 };
 
@@ -56,5 +66,7 @@ export type TradeMoodInfo = TradeMoodNumbers & {
 	// False when the team has no row for this season yet, so a trade adds
 	// nothing (processTrade charges only an existing row).
 	charged: boolean;
+	// With breakdown: the trade on screen's players, and each season's.
+	addingPlayers?: TradeMoodPlayer[];
 	seasons?: TradeMoodSeason[];
 };

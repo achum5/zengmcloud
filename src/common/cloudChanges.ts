@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1613,
+		date: "2026-12-21",
+		text: 'Trading Block: "Traded away" now sits in the Total row beside the contract total, so you can check players on and off and watch it change. The breakdown it opens is one compact table: each player traded away with his position and ovr when he was traded, who he went to, and what he added.',
+	},
+	{
 		n: 1612,
 		date: "2026-12-21",
 		text: "Trade, Trading Block and Saved Trades now show \"Traded away\": how many players your team has traded away lately, as your players' mood counts it, and where the deal on screen would take it (players start to mind above 5). The list icon next to it breaks it down season by season and player by player, with the mood hit. Trades made before today count in each season's total but aren't listed player by player.",

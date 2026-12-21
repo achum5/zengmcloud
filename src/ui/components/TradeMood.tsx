@@ -3,7 +3,9 @@ import { Fragment, useEffect, useState } from "react";
 import type {
 	TradeMoodInfo,
 	TradeMoodNumbers,
+	TradeMoodPlayer,
 } from "../../common/tradeMood.ts";
+import { useLocal } from "../util/local.ts";
 import { TRADE_MOOD_THRESHOLD } from "../../common/tradeMood.ts";
 import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -52,140 +54,162 @@ export const TradeMoodValue = ({ mood }: { mood: TradeMoodNumbers }) => {
 	);
 };
 
-const PlayerLink = ({ pid, name }: { pid: number; name: string }) => (
-	<a href={helpers.leagueUrl(["player", pid])}>{name}</a>
+const SeasonRow = ({
+	label,
+	value,
+	formula,
+}: {
+	label: string;
+	value: number;
+	formula: string;
+}) => (
+	<tr className="table-active">
+		<th colSpan={3}>
+			{label} <span className="fw-normal text-body-secondary">{formula}</span>
+		</th>
+		<th className="text-end">{fmt(value)}</th>
+	</tr>
 );
 
+const PlayerRow = ({
+	challengeNoRatings,
+	p,
+}: {
+	challengeNoRatings: boolean;
+	p: TradeMoodPlayer;
+}) => {
+	const { teamInfoCache } = useLocal(["teamInfoCache"]);
+	return (
+		<tr>
+			<td className="text-truncate">
+				<a href={helpers.leagueUrl(["player", p.pid])}>{p.name}</a>
+				{p.pos ? (
+					<span className="text-body-secondary ms-1">{p.pos}</span>
+				) : null}
+			</td>
+			<td className="text-end">
+				{!challengeNoRatings && p.ovr !== undefined ? p.ovr : null}
+			</td>
+			<td>{p.toTid !== undefined ? teamInfoCache[p.toTid]?.abbrev : null}</td>
+			<td className="text-end">
+				{p.value !== undefined ? (
+					fmt(p.value)
+				) : (
+					<span className="text-body-secondary">-</span>
+				)}
+			</td>
+		</tr>
+	);
+};
+
 const Breakdown = ({ info }: { info: TradeMoodInfo }) => {
+	const { challengeNoRatings } = useLocal(["challengeNoRatings"]);
 	const added = info.adding.reduce((sum, entry) => sum + entry.value, 0);
 	const weightNow = info.seasons?.[0]?.weight ?? 0;
+	const trading = info.adding.length > 0;
+	const loyal = (hit: number) =>
+		info.factorLoyal === undefined ? 0 : (hit * info.factorLoyal) / info.factor;
 
 	return (
 		<>
-			<table className="table table-sm mb-3">
-				<tbody>
-					<tr>
-						<td>Now</td>
-						<td className={clsx("text-end", overClass(info.before))}>
-							{fmt(info.before)}
-						</td>
-					</tr>
-					{info.adding.length > 0 ? (
-						<tr>
-							<td>After this trade</td>
-							<td className={clsx("text-end", overClass(info.after))}>
-								{fmt(info.after)}
-							</td>
-						</tr>
+			<div className="d-flex flex-wrap column-gap-3 mb-2">
+				<div>
+					Total{" "}
+					<b>
+						<TradeMoodValue mood={info} />
+					</b>{" "}
+					<span className="text-body-secondary">
+						(mood hit above {fmt(info.threshold)})
+					</span>
+				</div>
+				<div>
+					Mood hit {fmtHit(info.hitBefore)}
+					{trading ? (
+						<>
+							{" "}
+							<Arrow /> {fmtHit(info.hitAfter)}
+						</>
 					) : null}
-					<tr>
-						<td>Mood hit starts above</td>
-						<td className="text-end">{fmt(info.threshold)}</td>
-					</tr>
-					<tr>
-						<td>Mood hit, every player</td>
-						<td className="text-end">
-							{fmtHit(info.hitBefore)}
-							{info.adding.length > 0 ? (
+					{info.factorLoyal !== undefined ? (
+						<span className="text-body-secondary">
+							{" "}
+							(loyal {fmtHit(loyal(info.hitBefore))}
+							{trading ? (
 								<>
 									{" "}
-									<Arrow /> {fmtHit(info.hitAfter)}
+									<Arrow /> {fmtHit(loyal(info.hitAfter))}
 								</>
 							) : null}
-						</td>
-					</tr>
-					{info.factorLoyal !== undefined ? (
-						<tr>
-							<td>Mood hit, loyal players</td>
-							<td className="text-end">
-								{fmtHit((info.hitBefore * info.factorLoyal) / info.factor)}
-								{info.adding.length > 0 ? (
-									<>
-										{" "}
-										<Arrow />{" "}
-										{fmtHit((info.hitAfter * info.factorLoyal) / info.factor)}
-									</>
-								) : null}
-							</td>
-						</tr>
+							)
+						</span>
 					) : null}
+				</div>
+			</div>
+			<table
+				className="table table-sm small mb-0"
+				style={{ tableLayout: "fixed" }}
+			>
+				<thead>
+					<tr>
+						<th>Player</th>
+						<th className="text-end" style={{ width: 40 }}>
+							{challengeNoRatings ? null : "Ovr"}
+						</th>
+						<th style={{ width: 48 }} title="Traded to">
+							To
+						</th>
+						<th
+							className="text-end"
+							style={{ width: 52 }}
+							title="What he added to that season's total"
+						>
+							Adds
+						</th>
+					</tr>
+				</thead>
+				<tbody>
+					{trading ? (
+						<>
+							<SeasonRow
+								label="This trade"
+								value={info.charged ? added * weightNow : 0}
+								formula={`${fmt(info.charged ? added : 0)} × ${weightNow}`}
+							/>
+							{info.addingPlayers?.map((p) => (
+								<PlayerRow
+									key={p.pid}
+									challengeNoRatings={challengeNoRatings}
+									p={p}
+								/>
+							))}
+						</>
+					) : null}
+					{info.seasons?.map((row) => (
+						<Fragment key={row.season}>
+							<SeasonRow
+								label={String(row.season)}
+								value={row.total * row.weight}
+								formula={`${fmt(row.total)} × ${row.weight}`}
+							/>
+							{row.players.map((p, i) => (
+								<PlayerRow
+									key={i}
+									challengeNoRatings={challengeNoRatings}
+									p={p}
+								/>
+							))}
+							{row.earlierValue > 0.005 ? (
+								<tr>
+									<td colSpan={3} className="text-body-secondary">
+										Together (traded before itemizing)
+									</td>
+									<td className="text-end">{fmt(row.earlierValue)}</td>
+								</tr>
+							) : null}
+						</Fragment>
+					))}
 				</tbody>
 			</table>
-
-			{info.adding.length > 0 ? (
-				<table className="table table-sm mb-3">
-					<thead>
-						<tr>
-							<th>This trade</th>
-							<th className="text-end">
-								{info.charged
-									? `${fmt(added)} × ${weightNow} = ${fmt(added * weightNow)}`
-									: "0.00"}
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{info.adding.map((entry) => (
-							<tr key={entry.pid}>
-								<td>
-									<PlayerLink pid={entry.pid} name={entry.name} />
-								</td>
-								<td className="text-end">{fmt(entry.value)}</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			) : null}
-
-			{info.seasons?.map((row) => (
-				<table key={row.season} className="table table-sm mb-3">
-					<thead>
-						<tr>
-							<th>{row.season}</th>
-							<th className="text-end">
-								{fmt(row.total)} × {row.weight} = {fmt(row.total * row.weight)}
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{row.players.map((entry, i) => (
-							<tr key={i}>
-								<td>
-									<PlayerLink pid={entry.pid} name={entry.name} />
-								</td>
-								<td className="text-end">{fmt(entry.value)}</td>
-							</tr>
-						))}
-						{row.earlierValue > 0.005 ? (
-							<tr>
-								<td>
-									{row.earlier.length > 0 ? (
-										row.earlier.map((entry, i) => (
-											<Fragment key={i}>
-												{i > 0 ? ", " : null}
-												<PlayerLink pid={entry.pid} name={entry.name} />
-											</Fragment>
-										))
-									) : (
-										<span className="text-body-secondary">Earlier trades</span>
-									)}
-									<div className="text-body-secondary small">
-										Before players were itemized
-									</div>
-								</td>
-								<td className="text-end">{fmt(row.earlierValue)}</td>
-							</tr>
-						) : null}
-						{row.players.length === 0 && row.earlierValue <= 0.005 ? (
-							<tr>
-								<td className="text-body-secondary" colSpan={2}>
-									Nobody
-								</td>
-							</tr>
-						) : null}
-					</tbody>
-				</table>
-			))}
 		</>
 	);
 };
@@ -194,10 +218,12 @@ const TradeMoodModal = ({
 	onHide,
 	pids,
 	tid,
+	toTid,
 }: {
 	onHide: () => void;
 	pids: number[];
 	tid: number;
+	toTid?: number;
 }) => {
 	const [info, setInfo] = useState<TradeMoodInfo | undefined>();
 	const pidsKey = pids.join(",");
@@ -209,6 +235,7 @@ const TradeMoodModal = ({
 				breakdown: true,
 				pids: pidsKey === "" ? [] : pidsKey.split(",").map(Number),
 				tid,
+				toTid,
 			});
 			if (!cancelled) {
 				setInfo(result);
@@ -217,7 +244,7 @@ const TradeMoodModal = ({
 		return () => {
 			cancelled = true;
 		};
-	}, [pidsKey, tid]);
+	}, [pidsKey, tid, toTid]);
 
 	return (
 		<Modal show onHide={onHide} scrollable>
@@ -232,9 +259,11 @@ const TradeMoodModal = ({
 export const TradeMoodButton = ({
 	pids,
 	tid,
+	toTid,
 }: {
 	pids: number[];
 	tid: number;
+	toTid?: number;
 }) => {
 	const [show, setShow] = useState(false);
 	return (
@@ -255,6 +284,7 @@ export const TradeMoodButton = ({
 					}}
 					pids={pids}
 					tid={tid}
+					toTid={toTid}
 				/>
 			) : null}
 		</>
@@ -268,11 +298,13 @@ export const TradeMoodLine = ({
 	mood,
 	pids,
 	tid,
+	toTid,
 }: {
 	className?: string;
 	mood?: TradeMoodNumbers;
 	pids: number[];
 	tid: number;
+	toTid?: number;
 }) => {
 	const [fetched, setFetched] = useState<TradeMoodNumbers | undefined>();
 	const pidsKey = pids.join(",");
@@ -304,7 +336,7 @@ export const TradeMoodLine = ({
 	return (
 		<div className={className}>
 			Traded away: <TradeMoodValue mood={shown} />
-			<TradeMoodButton pids={pids} tid={tid} />
+			<TradeMoodButton pids={pids} tid={tid} toTid={toTid} />
 		</div>
 	);
 };

@@ -335,6 +335,15 @@ const TradingBlock = ({
 		</div>
 	);
 	footer.data[6] = helpers.formatCurrency(sumContracts, "M");
+	// What trading these players away does to the trades part of the mood,
+	// beside the total - the offers below all trade away the same players
+	footer.data[7] = {
+		value: (
+			<TradeMoodLine className="text-nowrap" pids={state.pids} tid={userTid} />
+		),
+		classNames: "text-start",
+		colspan: 1 + stats.length,
+	};
 
 	const cols = getCols(
 		[
@@ -463,7 +472,6 @@ const TradingBlock = ({
 				/>
 			</div>
 
-			<TradeMoodLine className="mb-2" pids={state.pids} tid={userTid} />
 			<div className="trading-block-buttons">
 				<ActionButton
 					processing={state.asking}
@@ -574,6 +582,7 @@ const TradingBlock = ({
 						);
 					}}
 					handleRemove={handleRemove}
+					hideTradeMood
 					offers={state.offers}
 					salaryCap={salaryCap}
 					salaryCapType={salaryCapType}
@@ -597,6 +606,7 @@ const TradingBlock = ({
 								salaryCapType={salaryCapType}
 								teamInfo={teamInfoCache[offer.tid]!}
 								first={i === 0}
+								hideTradeMood
 								{...offer}
 							>
 								{offer.picks.length > 0 || offer.players.length > 0 ? (
