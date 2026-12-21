@@ -94,6 +94,9 @@ const staged = makeStagerPool<StageInput, Staged>(
 				: stagersHere() <= 2
 					? IDLE_PHONE_MS
 					: undefined,
+		// (Not between two parts of a game staged side by side: see
+		// partsToCome. Short of memory, whatever is coming.)
+		coming: () => !memoryShort() && partsToCome(),
 	},
 	stagersHere,
 	(n) => {
@@ -381,6 +384,9 @@ type Staging = {
 	// (Told the first time it waits for its next part to be wanted - see
 	// nextPart, and `running`.)
 	quiet?: () => void;
+	// Whether it has parts still to ask for, and is not waiting for them to
+	// be wanted (see partsToCome).
+	toCome?: () => boolean;
 	// What the game so far holds, as its builder sized each part and its
 	// strides (see countStaged).
 	bytes: number;
@@ -841,6 +847,11 @@ const run = async (
 	const early = new Map<number, ReturnType<typeof one>>();
 	// (The last part asked for, whichever way: none yet.)
 	let askedUpTo = -1;
+	// (Whether it waits for its page to want more of it: see nextPart.)
+	let waiting = false;
+	if (paced) {
+		st.toCome = () => !waiting && askedUpTo < parts.length - 1;
+	}
 	function sideBySide() {
 		if (!paced || st.off) {
 			return;
@@ -911,12 +922,14 @@ const run = async (
 				// (Its builder as good as up meanwhile, as far as the page's
 				// room goes: see held.ts buildWaits.)
 				const waits = starting ? buildWaits() : undefined;
+				waiting = true;
 				try {
 					await once(
 						st,
 						() => nextPart(st, first, last, parts.length) !== undefined,
 					);
 				} finally {
+					waiting = false;
 					waits?.();
 				}
 				if (st.off) {
@@ -1055,8 +1068,17 @@ const leadsIn = (st: Staging, tl: Staged, from: number): boolean =>
 // ahead.
 const running = new Map<
 	Promise<unknown>,
-	{ clip: boolean; quiet: Promise<unknown> }
+	{ st: Staging; clip: boolean; quiet: Promise<unknown> }
 >();
+// Whether a game staged side by side has parts still to be asked for: the
+// next waits only for the director to be told from the one before it (see
+// SIDE BY SIDE), and a builder done with its own meanwhile is the one it
+// goes to. (Alex's iPhone, 2026-12-21: a builder free 2.4 s before a game's
+// fifth part of twelve was put down as done with, and that part took a fresh
+// one 13.7 s: twice the time a line of the parts round it.)
+const partsToCome = (): boolean =>
+	sideBySideNow() &&
+	[...running.values()].some(({ st }) => !st.off && st.toCome?.() === true);
 
 // (`after`: not begun till then.)
 const begin = (
@@ -1111,6 +1133,7 @@ const begin = (
 		st.quiet = resolve;
 	});
 	running.set(going, {
+		st,
 		clip: !!only,
 		quiet: Promise.race([going.catch(() => undefined), quiet]),
 	});

@@ -4137,6 +4137,42 @@ export const paintStanchionPanel = (
 	return canvas;
 };
 
+// What is on the backs of the benches' chairs: the home team's logo on
+// their black vinyl - or its letters, for a team with none; nobody's, just
+// the vinyl.
+export const paintChairCrest = (
+	home: ArenaTeam | undefined,
+	logo: PicCanvas | undefined,
+): PicCanvas => {
+	const canvas = makeCanvas();
+	canvas.width = 128;
+	canvas.height = 96;
+	const ctx = pen2d(canvas)!;
+	const { width: w, height: h } = canvas;
+	ctx.fillStyle = CHAIR_VINYL;
+	ctx.fillRect(0, 0, w, h);
+	if (home && logo) {
+		const k = Math.min((w - 8) / logo.width, (h - 4) / logo.height);
+		ctx.imageSmoothingQuality = "high";
+		ctx.drawImage(
+			logo,
+			(w - logo.width * k) / 2,
+			(h - logo.height * k) / 2,
+			logo.width * k,
+			logo.height * k,
+		);
+	} else if (home?.abbrev) {
+		ctx.fillStyle = "#e8e8e6";
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		ctx.font = "900 46px sans-serif";
+		ctx.fillText(home.abbrev, w / 2, h / 2 + 2, w - 12);
+	}
+	return canvas;
+};
+// (As dark as gpu/props.ts has what they are made of.)
+const CHAIR_VINYL = "#111216";
+
 // The same panel with one of the building's sponsors on it, as its boards
 // show that sponsor (see boardAt).
 export const paintStanchionAd = (ad: ArenaAd): PicCanvas => {

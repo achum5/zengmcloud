@@ -36,15 +36,16 @@
 import math
 import os
 import random
-import struct
 import sys
-import time
-import zlib
 
 import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from propbake import drop_unseen, export_props, the_rest
+from propfile import read_props
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 OUT = argv[0] if argv else "/tmp/court3d-extras"
@@ -86,6 +87,9 @@ MATS = [
     ("trim", "#1d428a", 0.45),
     ("towel", "#f2f2ef", 0.9),
     ("cooler", "#f07c1c", 0.35),
+    ("tape", "#111216", 0.7),
+    ("any", "#1d2a44", 0.45),
+    ("crest", "#111216", 0.45),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 PROUD = 0.03
@@ -105,9 +109,55 @@ def part_of(side):
     return 1 + 16 * side
 
 
+# Where what is being made is stood, and which way it is turned (see many).
+HERE = ((0.0, 0.0, 0.0), (0.0, 1.0))
+
+
 def G(p):
-    """The game's point -> Blender's."""
-    return Vector((p[0], -p[1], p[2]))
+    """The point of what is being made, where that stands -> Blender's."""
+    (x, y, z), (fx, fy) = HERE
+    return Vector((x + p[0] * fy + p[1] * fx, -(y - p[0] * fx + p[1] * fy), z + p[2]))
+
+
+# THE THINGS THERE ARE MANY OF (a bottle, a cup, a laptop): each kind made
+# once, where the first of them is, and the rest only written down (see
+# propbake.py) - kept once, drawn everywhere it stands.
+COPIES = []
+KINDS = {}
+
+
+def many(make):
+    """What makes a thing round the middle of its foot, faced along y ->
+    what puts one at (x, y, z), turned by `an`, whose its team's color is
+    (part_of)."""
+
+    def one(x, y, z, an=0.0, part=0, **how):
+        global HERE, KIND_NOW
+        key = (make.__name__, *sorted(how.items()))
+        f = (-math.sin(an), math.cos(an))
+        if key not in KINDS:
+            COPIES.append([])
+            KINDS[key] = len(COPIES)
+            HERE, KIND_NOW = ((x, y, z), f), len(COPIES)
+            make(**how)
+            HERE, KIND_NOW = ((0.0, 0.0, 0.0), (0.0, 1.0)), 0
+        COPIES[KINDS[key] - 1].append(((x, y, z), f, (part - 1) // 16 + 1 if part > 0 else 0, 0))
+
+    return one
+
+
+def few(make):
+    """The same of a thing there are only a few of, or small enough: each
+    one built where it stands (each kind kept once is one more thing for a
+    phone's card to be told of)."""
+
+    def one(x, y, z, an=0.0, part=0, **how):
+        global HERE, WHOSE
+        HERE, WHOSE = ((x, y, z), (-math.sin(an), math.cos(an))), part
+        make(**how)
+        HERE, WHOSE = ((0.0, 0.0, 0.0), (0.0, 1.0)), 0
+
+    return one
 
 
 # THE MESH: all of it in one, each face with its material, its part and -
@@ -115,7 +165,13 @@ def G(p):
 bm = bmesh.new()
 UV = bm.loops.layers.uv.new("uv")
 PART = bm.faces.layers.int.new("part")
-COUNT = {"tris": 0}
+KIND = bm.faces.layers.int.new("kind")
+KIND_NOW = WHOSE = 0
+
+
+def told(f, mat, part):
+    f.material_index = MAT[mat]
+    f[PART], f[KIND] = part or WHOSE, KIND_NOW
 
 
 def orient(faces, out):
@@ -135,8 +191,7 @@ def put(tmp, mat, part, closed=True):
     new = []
     for f in tmp.faces:
         nf = bm.faces.new([vmap[v] for v in f.verts])
-        nf.material_index = MAT[mat]
-        nf[PART] = part
+        told(nf, mat, part)
         nf.smooth = f.smooth
         new.append(nf)
     tmp.free()
@@ -289,8 +344,7 @@ def lathe(cx, cy, z0, prof, mat, part=0, n=12, cap0=True, cap1=True, mats=None, 
     new = []
     for f, (dr, dz), mm, i in out:
         nf = bm.faces.new([vmap[v] for v in f.verts])
-        nf.material_index = MAT[mm]
-        nf[PART] = part
+        told(nf, mm, part)
         nf.smooth = True
         nf.normal_update()
         an = turn + 2 * math.pi * (i + 0.5) / n
@@ -301,8 +355,7 @@ def lathe(cx, cy, z0, prof, mat, part=0, n=12, cap0=True, cap1=True, mats=None, 
         new.append(nf)
     for f, up, mm in caps:
         nf = bm.faces.new([vmap[v] for v in f.verts])
-        nf.material_index = MAT[mm]
-        nf[PART] = part
+        told(nf, mm, part)
         nf.normal_update()
         if nf.normal.z * up < 0:
             nf.normal_flip()
@@ -315,8 +368,7 @@ def quad(pts, mat, facing, part=0, uvs=None):
     """A flat face (game frame corners), turned to face `facing`."""
     vs = [bm.verts.new(G(p)) for p in pts]
     f = bm.faces.new(vs)
-    f.material_index = MAT[mat]
-    f[PART] = part
+    told(f, mat, part)
     f.normal_update()
     want = G(facing) - G((0, 0, 0))
     if f.normal.dot(want) < 0:
@@ -347,15 +399,16 @@ BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6
 SEAT_Z = 1.45
 STAFF_N, STAFF_Y, STAFF_Z = 12, BENCH_Y - 2.0, 0.6
 COOLER_AT = (7, 8)
-# The chair (props.py chair): its back's foot and top, how far it leans
-# back, its back's faces (y) and half its width.
-CH_YB = BENCH_Y + 0.3
-CH_YF = BENCH_Y + 1.7
-CH_LEAN = 0.12
-CH_B0, CH_B1 = SEAT_Z + 0.8, SEAT_Z + 1.92
-CH_FRONT = CH_YB - CH_LEAN
-CH_BACK = CH_YB - 0.2 - CH_LEAN
-CH_HW = 0.76
+# The chair (props.py chair), round the middle of its seat: its back's foot
+# and top, its faces, half its width, how far it leans back up it.
+CHAIR_Y = BENCH_Y + 1.0
+CHAIR_B0, CHAIR_B1 = SEAT_Z + 0.74, SEAT_Z + 1.86
+CHAIR_BACK = (-0.98, -0.82)
+CHAIR_HW = 0.74
+
+
+def chair_lean(z):
+    return -0.13 * (z - CHAIR_B0)
 
 
 def bench_start(t):
@@ -373,45 +426,40 @@ def staff_slot(t, k):
 
 # ---- A CUP: paper, its rim rolled, open; standing, or dropped on its side ----
 CUP_R0, CUP_R1, CUP_H = 0.085, 0.12, 0.29
+CUP = [(CUP_R0, 0.0), (CUP_R1, CUP_H), (CUP_R1 + 0.012, CUP_H + 0.006), (CUP_R1 - 0.008, CUP_H - 0.004), (CUP_R0 - 0.008, 0.012)]
 
 
-def cup(x, y, z, part=0, mat="paint", n=10, lying=None):
-    prof = [(CUP_R0, 0.0), (CUP_R1, CUP_H), (CUP_R1 + 0.012, CUP_H + 0.006), (CUP_R1 - 0.008, CUP_H - 0.004), (CUP_R0 - 0.008, 0.012)]
-    if lying is None:
-        return lathe(x, y, z, prof, mat, part, n=n)
-    # (On its side, its mouth toward `lying` (radians): made upright at the
-    # foot of the world, its axis tipped down till its side lies along the
-    # floor, then turned and moved there.)
-    fs = lathe(0, 0, 0, prof, mat, part, n=n)
-    vs = {v for f in fs for v in f.verts}
+@many
+def cup(n=8):
+    lathe(0, 0, 0, CUP, "paint", n=n)
+
+
+@many
+def cup_dropped(n=8):
+    """One on its side, its mouth along x: made upright, its axis tipped
+    down till its side lies along the floor."""
+    global HERE
+    here, HERE = HERE, ((0.0, 0.0, 0.0), (0.0, 1.0))
+    fs = lathe(0, 0, 0, CUP, "paint", n=n)
+    HERE = here
     tip = math.atan2(CUP_R1 - CUP_R0, CUP_H)
     phi = math.pi / 2 - tip
-    c, s_ = math.cos(lying), math.sin(lying)
-    for v in vs:
-        p = Vector((v.co.x, -v.co.y, v.co.z))
-        qx = p.x * math.cos(phi) + p.z * math.sin(phi)
-        qz = -p.x * math.sin(phi) + p.z * math.cos(phi) + CUP_R0 * math.cos(tip)
-        v.co = G((x + qx * c - p.y * s_, y + qx * s_ + p.y * c, z + qz))
+    for v in {v for f in fs for v in f.verts}:
+        p = v.co
+        v.co = G((p.x * math.cos(phi) + p.z * math.sin(phi), -p.y, -p.x * math.sin(phi) + p.z * math.cos(phi) + CUP_R0 * math.cos(tip)))
     for f in fs:
         f.normal_update()
-    return fs
 
 
-def cup_sleeve(x, y, z, h, part=0, mat="paint", n=12, down=True):
+@many
+def cup_sleeve(h, n=10):
     """Cups nested one in another, a sleeve of them standing (upside down -
-    as they come out of the bag - or up)."""
-    k = max(2, int(h / 0.045))
-    prof = []
-    for i in range(k + 1):
-        zz = h * i / k
-        r = CUP_R1 if down else CUP_R0
-        # (Each cup's rim a little proud of the one inside it.)
-        prof.append((r + (0.01 if i % 2 == 0 else 0.0), zz))
-    if down:
-        prof = [(CUP_R1 - 0.01, 0.0)] + prof + [(CUP_R0, h + CUP_H * 0.85)]
-    else:
-        prof = [(CUP_R0, 0.0), (CUP_R1, CUP_H * 0.85)] + [(r + (CUP_R1 - CUP_R0), zz + CUP_H * 0.85) for r, zz in prof] + [(CUP_R1 - 0.02, h + CUP_H * 0.85)]
-    return lathe(x, y, z, prof, mat, part, n=n)
+    as they come out of the bag)."""
+    # (Upside down, as they come out of the bag, each cup's rim a little
+    # proud of the one inside it.)
+    k = max(2, int(h / 0.09))
+    prof = [(CUP_R1 - 0.01, 0.0)] + [(CUP_R1 + (0.01 if i % 2 == 0 else 0.0), h * i / k) for i in range(k + 1)] + [(CUP_R0, h + CUP_H * 0.85)]
+    lathe(0, 0, 0, prof, "paint", n=n)
 
 
 # ---- A SQUEEZE BOTTLE: its body nipped in at its waist, ribbed at the
@@ -419,7 +467,8 @@ def cup_sleeve(x, y, z, h, part=0, mat="paint", n=12, down=True):
 SB_R, SB_H = 0.15, 0.78
 
 
-def squeeze_bottle(x, y, z, part=0, n=10, cap="trim", body="bottle", lean=None):
+@many
+def squeeze_bottle(n=8):
     r = SB_R
     prof = [
         (r * 0.82, 0.0),
@@ -431,20 +480,19 @@ def squeeze_bottle(x, y, z, part=0, n=10, cap="trim", body="bottle", lean=None):
         (r, SB_H - 0.06),
         (r * 0.9, SB_H),
     ]
-    fs = lathe(x, y, z, prof, body, part, n=n, cap1=False)
+    lathe(0, 0, 0, prof, "bottle", n=n, cap1=False)
     # Its cap over the body's mouth, and the spout up out of it.
-    fs += lathe(x, y, z + SB_H, [(r * 0.94, -0.01), (r * 0.96, 0.1), (r * 0.6, 0.15), (0.045, 0.2), (0.04, 0.27), (0.028, 0.29)], cap, part, n=n, cap0=False)
-    return fs
+    lathe(0, 0, SB_H, [(r * 0.94, -0.01), (r * 0.96, 0.1), (r * 0.6, 0.15), (0.045, 0.2), (0.04, 0.27), (0.028, 0.29)], "trim", n=n, cap0=False)
 
 
 # ---- A BOTTLE OF WATER: the plastic one, its label, its blue cap ----
-def water_bottle(x, y, z, part=0, n=10):
+@many
+def water_bottle(n=8):
     r = 0.11
     prof = [(r * 0.9, 0.0), (r, 0.03), (r, 0.18), (r * 0.94, 0.21), (r, 0.24), (r, 0.42), (r * 0.82, 0.52), (0.055, 0.6), (0.05, 0.63)]
     mats = ["bottle", "bottle", "bottle", "bottle", "paint", "bottle", "bottle", "bottle"]
-    fs = lathe(x, y, z, prof, "bottle", part, n=n, mats=mats)
-    fs += lathe(x, y, z + 0.63, [(0.058, 0.0), (0.058, 0.07)], "cap", part, n=n)
-    return fs
+    lathe(0, 0, 0, prof, "bottle", n=n, mats=mats)
+    lathe(0, 0, 0.63, [(0.058, 0.0), (0.058, 0.07)], "cap", n=n)
 
 
 # ---- A DRINKS COOLER: the ten-gallon drum, ribbed round its foot and its
@@ -455,7 +503,10 @@ def water_bottle(x, y, z, part=0, n=10):
 COOLER_R, COOLER_H = 0.66, 1.62
 
 
-def cooler(x, y, z, face=1.0, n=28):
+@many
+def cooler(n=20):
+    x = y = z = 0.0
+    face = 1.0
     R, H = COOLER_R, COOLER_H
     prof = [
         (R - 0.06, 0.0),
@@ -504,10 +555,12 @@ def cooler(x, y, z, face=1.0, n=28):
     rod((x, fy + face * 0.1, z + 0.27), (x, fy + face * 0.1, z + 0.19), 0.028, "paint", 0, n=6)
 
 
-def cooler_stand(x0, x1, y, z, h, part):
+@few
+def cooler_stand(half, h):
     """The black steel stand the coolers are up on: its top, its legs, the
     rails round their feet, a skirt in the team's color across its front."""
-    d = 0.72
+    d, y, z, part = 0.72, 0.0, 0.0, 0
+    x0, x1 = -half, half
     box((x0, y - d, z + h - 0.07), (x1, y + d, z + h), "frame", part, bevel=0.02, segs=1)
     for xx in (x0 + 0.06, x1 - 0.06):
         for yy in (y - d + 0.06, y + d - 0.06):
@@ -521,12 +574,13 @@ def cooler_stand(x0, x1, y, z, h, part):
     slab((x0 + 0.02, y + d + 0.005, z + 0.5), (x1 - x0 - 0.04, 0, 0), (0, 0, h - 0.56), 0.02, "trim", part)
 
 
-def carrier(x, y, z, an, part, bottles=6, n=8):
-    """A carrier of squeeze bottles: its tray, two by three, the handle up
-    over them; so many bottles in it."""
+@few
+def carrier_empty():
+    """A carrier for squeeze bottles: its tray, two by three, the handle up
+    over them."""
     W_, D_ = 0.98, 0.66
-    T0 = turned(x, y, an)
-    T = lambda d: (T0(d)[0], T0(d)[1], z + d[2])
+    part = 0
+    T = lambda d: d
     # (Its tray: a floor and low walls, the dividers between.)
     o = T((-W_ / 2, -D_ / 2, 0))
     u = Vector(T((W_ / 2, -D_ / 2, 0))) - Vector(o)
@@ -540,25 +594,38 @@ def carrier(x, y, z, an, part, bottles=6, n=8):
             tube([T((cx_, cy_, 0.02)), T((cx_, cy_, 0.32))], 0.022, "cooler", part, n=4)
     # (The handle, up from the middle of each long side.)
     tube([T((0, -D_ / 2, 0.3)), T((0, -D_ / 2 + 0.05, 0.75)), T((0, -0.15, 0.95)), T((0, 0.15, 0.95)), T((0, D_ / 2 - 0.05, 0.75)), T((0, D_ / 2, 0.3))], 0.03, "cooler", part, n=5)
+
+
+def carrier(x, y, z, an, part, bottles=6):
+    """One, so many bottles in it."""
+    carrier_empty(x, y, z, an, part)
     spots = [(-0.31, -0.165), (0.0, -0.165), (0.31, -0.165), (-0.31, 0.165), (0.0, 0.165), (0.31, 0.165)]
     for k in range(bottles):
-        bx, by, _ = T((spots[k][0], spots[k][1], 0))
-        squeeze_bottle(bx, by, z + 0.04, part, n=n)
+        bx, by, _ = turned(x, y, an)((*spots[k], 0))
+        squeeze_bottle(bx, by, z + 0.04, an, part)
 
 
-def trash_bin(x, y, z, n=16):
-    """A round bin for the cups, its bag folded over its rim, a cup or two
-    in it showing."""
+@few
+def trash_bin(n=14):
+    """A round bin for the cups, its bag folded over its rim."""
     R, H = 0.6, 2.1
-    lathe(x, y, z, [(R - 0.06, 0.0), (R - 0.02, 0.04), (R, 0.12), (R, H - 0.1), (R + 0.03, H - 0.06), (R + 0.03, H), (R - 0.03, H), (R - 0.05, H - 0.12), (R - 0.05, 0.4)], "frame", 0, n=n, cap0=True, cap1=True)
+    lathe(0, 0, 0, [(R - 0.06, 0.0), (R - 0.02, 0.04), (R, 0.12), (R, H - 0.1), (R + 0.03, H - 0.06), (R + 0.03, H), (R - 0.03, H), (R - 0.05, H - 0.12), (R - 0.05, 0.4)], "frame", 0, n=n, cap0=True, cap1=True)
     # (Its bag, folded down over the rim, black.)
-    lathe(x, y, z, [(R + 0.035, H - 0.22), (R + 0.045, H - 0.08), (R + 0.04, H + 0.02), (R - 0.035, H + 0.03)], "black", 0, n=n, cap0=False, cap1=False)
-    cup(x + 0.15, y - 0.1, z + 0.4, 0, lying=0.7, n=8)
+    lathe(0, 0, 0, [(R + 0.035, H - 0.22), (R + 0.045, H - 0.08), (R + 0.04, H + 0.02), (R - 0.035, H + 0.03)], "black", 0, n=n, cap0=False, cap1=False)
 
 
-def towel_folded(x, y, z, an, w=1.25, d=0.9, h=0.13, mat="towel", part=0):
+@many
+def towel_folded():
     """A towel folded square: a soft slab, its edges rounded right off."""
-    return box((x - w / 2, y - d / 2, z), (x + w / 2, y + d / 2, z + h), mat, part, bevel=h * 0.48, segs=2, turn=an, about=(x, y, z))
+    w, d, h = 1.25, 0.9, 0.13
+    box((-w / 2, -d / 2, 0), (w / 2, d / 2, h), "towel", bevel=h * 0.48, segs=2)
+
+
+@few
+def towel_stripe():
+    """The team's stripe on one, round the folded edge toward the court."""
+    y = 0.45 + 0.006
+    quad([(-0.5, y, 0.04), (0.5, y, 0.04), (0.5, y, 0.09), (-0.5, y, 0.09)], "trim", (0, 1, 0))
 
 
 def towel_stack(x, y, z, k, part=0, seed=1, stripe=True):
@@ -568,14 +635,9 @@ def towel_stack(x, y, z, k, part=0, seed=1, stripe=True):
     for i in range(k):
         an = (rng.random() - 0.5) * 0.12
         dx, dy = (rng.random() - 0.5) * 0.08, (rng.random() - 0.5) * 0.08
-        towel_folded(x + dx, y + dy, z, an, part=part)
+        towel_folded(x + dx, y + dy, z, an, part)
         if stripe and rng.random() < 0.6:
-            T = turned(x + dx, y + dy, an)
-            # (The stripe, round the folded edge toward the court.)
-            o = Vector(T((-0.5, 0.45 + 0.006, z + 0.04)))
-            u = Vector(T((0.5, 0.45 + 0.006, z + 0.04))) - o
-            out = Vector(T((0, 1, 0))) - Vector(T((0, 0, 0)))
-            quad([tuple(o), tuple(o + u), tuple(o + u + Vector((0, 0, 0.05))), tuple(o + Vector((0, 0, 0.05)))], "trim", tuple(out), part)
+            towel_stripe(x + dx, y + dy, z, an, part)
         z += 0.13 + 0.02
 
 
@@ -583,23 +645,22 @@ def towel_stack(x, y, z, k, part=0, seed=1, stripe=True):
 # cloth (a few ways, each a little different), and that one put over the
 # back of each chair it is on ----
 TOWEL_W, TOWEL_L = 1.22, 2.3
-TOWEL_NX, TOWEL_NY = 11, 27
+TOWEL_NX, TOWEL_NY = 8, 18
 # (The team's stripe across it this far in from each end - its rows.)
-TOWEL_STRIPE = (2, 4)
+TOWEL_STRIPE = (1, 3)
 
 
 def chair_back_collider():
-    """The chair's back (at x 0) and its seat, as Blender objects the cloth
-    falls onto."""
+    """The chair's back and its seat (props.py chair), the middle of its
+    seat at the origin, as Blender objects the cloth falls onto."""
     t = bmesh.new()
-    zs = CH_B0 + (CH_B1 - CH_B0) * 0.45
-    pts = [(-CH_HW, CH_B0), (CH_HW, CH_B0), (CH_HW, zs)]
-    for k in range(1, 12):
-        an = math.pi * k / 12
-        pts.append((CH_HW * math.cos(an), zs + (CH_B1 - zs) * math.sin(an)))
-    pts.append((-CH_HW, zs))
-    a = [t.verts.new(G((x, CH_BACK, z))) for x, z in pts]
-    b = [t.verts.new(G((x, CH_FRONT, z))) for x, z in pts]
+    side, r = CHAIR_B0 + 0.34, 0.05
+    pts = []
+    for k in range(24):
+        an = 2 * math.pi * k / 24
+        c, s = math.cos(an), math.sin(an)
+        pts.append(((CHAIR_HW - 0.05 + r) * c, side + ((CHAIR_B1 - side if s > 0 else side - CHAIR_B0) + r) * s))
+    a, b = ([t.verts.new(G((x, d + chair_lean(z), z))) for x, z in pts] for d in CHAIR_BACK)
     n = len(pts)
     for i in range(n):
         j = (i + 1) % n
@@ -610,7 +671,7 @@ def chair_back_collider():
     bmesh.ops.create_cube(t, size=1.0)
     seat = [v for v in t.verts if v not in a and v not in b]
     for v in seat:
-        v.co = G((v.co.x * 1.44, (CH_YB + CH_YF) / 2 + v.co.y * (CH_YF - CH_YB), SEAT_Z - 0.1 + v.co.z * 0.2))
+        v.co = G((v.co.x * 1.5, v.co.y * 1.4, SEAT_Z - 0.1 + v.co.z * 0.2))
     me = bpy.data.meshes.new("chairCol")
     t.to_mesh(me)
     t.free()
@@ -624,7 +685,9 @@ def chair_back_collider():
 
 def drape(variant):
     """A towel let fall over the chair's back: where each of its points
-    ends up (Blender's frame, the chair at x 0), and its faces."""
+    ends up (the middle of the chair's seat at the origin), and its faces.
+    (Let fall twice as fine as it is kept.)"""
+    nx, ny = TOWEL_NX * 2, TOWEL_NY * 2
     rng = random.Random(100 + variant)
     t = bmesh.new()
     grid = []
@@ -633,17 +696,17 @@ def drape(variant):
     skew = (rng.random() - 0.5) * 0.35
     over = 0.25 + rng.random() * 0.25
     dx = (rng.random() - 0.5) * 0.2
-    mid_y = (CH_FRONT + CH_BACK) / 2
-    for j in range(TOWEL_NY + 1):
+    mid_y = sum(CHAIR_BACK) / 2 + chair_lean(CHAIR_B1)
+    for j in range(ny + 1):
         row = []
-        for i in range(TOWEL_NX + 1):
-            u = -TOWEL_W / 2 + TOWEL_W * i / TOWEL_NX
-            v = -TOWEL_L / 2 + TOWEL_L * j / TOWEL_NY - over
+        for i in range(nx + 1):
+            u = -TOWEL_W / 2 + TOWEL_W * i / nx
+            v = -TOWEL_L / 2 + TOWEL_L * j / ny - over
             x = dx + u * math.cos(skew) - v * math.sin(skew) * 0.15
-            row.append(t.verts.new(G((x, mid_y + v, CH_B1 + 0.035 + (rng.random() - 0.5) * 0.004))))
+            row.append(t.verts.new(G((x, mid_y + v, CHAIR_B1 + 0.09 + (rng.random() - 0.5) * 0.004))))
         grid.append(row)
-    for j in range(TOWEL_NY):
-        for i in range(TOWEL_NX):
+    for j in range(ny):
+        for i in range(nx):
             t.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
     me = bpy.data.meshes.new("towel")
     t.to_mesh(me)
@@ -654,7 +717,7 @@ def drape(variant):
     # it, so it hangs rather than slides off: as a towel thrown over one
     # stays where it lands.)
     held = ob.vertex_groups.new(name="held")
-    top_y = sorted((-CH_BACK, -CH_FRONT))
+    top_y = sorted(-d - chair_lean(CHAIR_B1) for d in CHAIR_BACK)
     for i, v in enumerate(me.vertices):
         if top_y[0] - 0.02 <= v.co.y <= top_y[1] + 0.02 and abs(v.co.x - dx) < 0.07:
             held.add([i], 1.0, "REPLACE")
@@ -684,51 +747,51 @@ def drape(variant):
     dg = bpy.context.evaluated_depsgraph_get()
     ev = ob.evaluated_get(dg)
     em = ev.to_mesh()
-    pts = [v.co.copy() for v in em.vertices]
-    faces = [tuple(p.vertices) for p in em.polygons]
+    pts = [(v.co.x, -v.co.y, v.co.z) for v in em.vertices]
     ev.to_mesh_clear()
     bpy.data.objects.remove(ob)
     bpy.data.meshes.remove(me)
-    print("towel", variant, "hung; lowest", round(min(p.z for p in pts), 2), flush=True)
-    return pts, faces
+    print("towel", variant, "hung; lowest", round(min(p[2] for p in pts), 2), flush=True)
+    kept = [pts[j * 2 * (nx + 1) + i * 2] for j in range(TOWEL_NY + 1) for i in range(TOWEL_NX + 1)]
+    w = TOWEL_NX + 1
+    return kept, [(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i) for j in range(TOWEL_NY) for i in range(TOWEL_NX)]
 
 
 TOWELS = []
 
 
-def towel_on(cx, t, variant):
-    """A hung towel put on the chair at cx (the team's stripe across its
-    ends), its faces out from the chair's back."""
+@many
+def towel_hung(variant):
+    """One hung over a chair's back, the middle of the chair's seat at the
+    origin (the team's stripe across its ends), its faces out from the
+    chair's back."""
     pts, faces = TOWELS[variant]
-    tmp = bmesh.new()
-    vs = [tmp.verts.new(Vector((p.x + cx, p.y, p.z))) for p in pts]
-    rows = []
-    for f in faces:
-        tmp.faces.new([vs[i] for i in f])
-        # (Its row along the towel, from its index.)
-        rows.append(min(f) // (TOWEL_NX + 1))
-    vmap = {v: bm.verts.new(v.co) for v in tmp.verts}
-    new = []
+    vs = [bm.verts.new(G((p[0], p[1], p[2]))) for p in pts]
     s0, s1 = TOWEL_STRIPE
-    for f, row in zip(tmp.faces, rows):
-        nf = bm.faces.new([vmap[v] for v in f.verts])
-        striped = s0 <= row < s1 or TOWEL_NY - s1 <= row < TOWEL_NY - s0
-        nf.material_index = MAT["trim" if striped else "towel"]
-        nf[PART] = part_of(t)
-        nf.smooth = True
+    new = []
+    for f in faces:
+        nf = bm.faces.new([vs[i] for i in f])
+        # (Its row along the towel, from its index.)
+        row = min(f) // (TOWEL_NX + 1)
+        told(nf, "trim" if s0 <= row < s1 or TOWEL_NY - s1 <= row < TOWEL_NY - s0 else "towel", 0)
         new.append(nf)
-    tmp.free()
     # (Out from the chair's back: from a line through its middle, high up.)
-    mid = G((cx, (CH_FRONT + CH_BACK) / 2, 0))
-    orient(new, lambda m: Vector((min(max(m.x, cx - CH_HW * 0.5), cx + CH_HW * 0.5), mid.y, min(m.z, CH_B1 - 0.45))))
-    return new
+    (x, y, _), _ = HERE
+
+    def middle(m):
+        z = min(m.z, CHAIR_B1 - 0.3)
+        return Vector((min(max(m.x, x - CHAIR_HW * 0.5), x + CHAIR_HW * 0.5), -(y + sum(CHAIR_BACK) / 2 + chair_lean(z)), z))
+
+    orient(new, middle)
 
 
 # ---- THE TABLE'S THINGS ----
-def monitor(x, y, z, face=-1.0, w=1.6, h=0.95, base=True):
-    """A flat screen on its stand, its screen toward `face` (along y) - the
-    people at it: its thin frame, its back's housing, the neck down to its
+@many
+def monitor(w=1.5, h=0.88):
+    """A flat screen on its stand, its screen toward the people at it: its thin frame, its back's housing, the neck down to its
     foot."""
+    x = y = z = 0.0
+    face = -1.0
     fy = y
     by = y - face * 0.07
     zb = z + 0.3
@@ -741,12 +804,13 @@ def monitor(x, y, z, face=-1.0, w=1.6, h=0.95, base=True):
     box((x - w * 0.3, hy0, zb + h * 0.2), (x + w * 0.3, hy1, zb + h * 0.75), "frame", 0, bevel=0.03)
     ny = by - face * 0.12
     box((x - 0.07, min(ny, ny - face * 0.07), z + 0.02), (x + 0.07, max(ny, ny - face * 0.07), zb + h * 0.5), "frame", 0, bevel=0.01)
-    if base:
-        f0, f1 = sorted((ny + face * 0.36, ny - face * 0.02))
-        box((x - 0.34, f0, z), (x + 0.34, f1, z + 0.03), "frame", 0, bevel=0.012)
+    f0, f1 = sorted((ny + face * 0.36, ny - face * 0.02))
+    box((x - 0.34, f0, z), (x + 0.34, f1, z + 0.03), "frame", 0, bevel=0.012)
 
 
-def keyboard(x, y, z, an=0.0):
+@many
+def keyboard():
+    x = y = z = an = 0.0
     w, d = 1.42, 0.46
     box((x - w / 2, y - d / 2, z), (x + w / 2, y + d / 2, z + 0.05), "frame", 0, bevel=0.015, turn=an, about=(x, y, z))
     # (Its keys: five rows, a strip each - the space bar's short.)
@@ -756,13 +820,18 @@ def keyboard(x, y, z, an=0.0):
         box((x + x0, y + yy, z + 0.05), (x + x1, y + yy + 0.052, z + 0.075), "black", 0, turn=an, about=(x, y, z))
 
 
-def mouse(x, y, z):
+@many
+def mouse():
+    x = y = z = 0.0
     lathe(x, y, z, [(0.11, 0.0), (0.11, 0.025), (0.08, 0.06), (0.0, 0.075)], "frame", 0, n=8)
 
 
-def laptop(x, y, z, face=-1.0, deep=0.72, w=1.04, open_=105.0, mat="lid"):
-    """Open, its hinge at y, its keys toward `face` (the person at it), its
+@many
+def laptop(open_=107):
+    """Open, its hinge at the middle, its keys toward the person at it, its
     lid up and back from them."""
+    x = y = z = 0.0
+    face, deep, w, mat = -1.0, 0.7, 1.02, "lid"
     d0 = y + face * deep
     box((x - w / 2, min(y, d0), z), (x + w / 2, max(y, d0), z + 0.045), mat, 0, bevel=0.012)
     # (Its keys and pad, inset.)
@@ -783,29 +852,42 @@ def laptop(x, y, z, face=-1.0, deep=0.72, w=1.04, open_=105.0, mat="lid"):
     quad([tuple(s0 + sv), tuple(s0 + su + sv), tuple(s0 + su), tuple(s0)], "glow", tuple(n_in))
 
 
+@many
+def sheet():
+    box((-0.354, -0.458, 0), (0.354, 0.458, 0.01), "paint")
+
+
+@many
+def clipboard():
+    box((-0.38, -0.5, 0), (0.38, 0.5, 0.02), "lid")
+    box((-0.14, 0.36, 0.02), (0.14, 0.46, 0.06), "steel", bevel=0.01)
+
+
 def papers(x, y, z, an, k=3, seed=0, clip=False):
     """A few sheets, each a little askew (on a clipboard, maybe)."""
     rng = random.Random(seed)
     if clip:
-        box((x - 0.38, y - 0.5, z), (x + 0.38, y + 0.5, z + 0.02), "lid", 0, turn=an, about=(x, y, z))
-        box((x - 0.14, y + 0.36, z + 0.02), (x + 0.14, y + 0.46, z + 0.06), "steel", 0, turn=an, about=(x, y, z), bevel=0.01)
+        clipboard(x, y, z, an)
         z += 0.02
     for i in range(k):
         a = an + (rng.random() - 0.5) * 0.25
         dx, dy = (rng.random() - 0.5) * 0.1, (rng.random() - 0.5) * 0.1
-        z0 = z + 0.015 + 0.012 * i
-        box((x + dx - 0.354, y + dy - 0.458, z0), (x + dx + 0.354, y + dy + 0.458, z0 + 0.01), "paint", 0, turn=a, about=(x + dx, y + dy, z0))
+        sheet(x + dx, y + dy, z + 0.015 + 0.012 * i, a)
 
 
-def phone(x, y, z, an):
+@many
+def phone():
+    x = y = z = an = 0.0
     box((x - 0.12, y - 0.25, z), (x + 0.12, y + 0.25, z + 0.03), "black", 0, bevel=0.01, turn=an, about=(x, y, z))
 
 
-def console(x, y, z, face=-1.0, w=1.3):
+@few
+def console():
     """The clock's console: its sloped face of keys toward the one who runs
     it, its readout along its top, the big start-stop key; its switch on
     its cord beside it."""
-    d = 0.8
+    x = y = z = 0.0
+    face, w, d = -1.0, 1.3, 0.8
     yf, yb = y + face * d / 2, y - face * d / 2
     t = bmesh.new()
     pts = []
@@ -853,10 +935,12 @@ def microphone(x, y, z, face=-1.0):
     rod((hx, hy + face * 0.32, hz - 0.08), (hx, hy + face * 0.34, hz - 0.085), 0.056, "frame", 0, n=8)
 
 
-def headset(x, y, z, an):
+@many
+def headset():
     """A headset laid down on the table: its band arched over, a cup at each
     end, the boom out of one, its cord."""
-    T = turned(x, y, an)
+    z = 0.0
+    T = lambda d: d
     band = [T((0.36 * math.cos(math.pi * k / 8), 0.0, 0.03 + 0.28 * math.sin(math.pi * k / 8))) for k in range(9)]
     band = [(p[0], p[1], z + p[2]) for p in band]
     tube(band, 0.025, "black", 0, n=5)
@@ -895,16 +979,16 @@ def bench_things(t, rng):
     for i in range(BENCH_SEATS):
         cx = chair_x(t, i)
         if rng.random() < 0.4:
-            towel_on(cx, t, rng.randrange(len(TOWELS)))
+            towel_hung(cx, CHAIR_Y, 0.0, part=P, variant=rng.randrange(len(TOWELS)))
         r = rng.random()
         # (Under its seat, between its legs, toward the back.)
-        bx, by = cx + (rng.random() - 0.5) * 0.7, CH_YB + 0.4 + rng.random() * 0.25
+        bx, by = cx + (rng.random() - 0.5) * 0.7, CHAIR_Y - 0.3 + rng.random() * 0.25
         if r < 0.35:
-            squeeze_bottle(bx, by, 0.0, P, n=8)
+            squeeze_bottle(bx, by, 0.0, 0.0, P)
         elif r < 0.45:
-            water_bottle(bx, by, 0.0, 0, n=8)
+            water_bottle(bx, by, 0.0)
         if rng.random() < 0.15:
-            cup(cx + (rng.random() - 0.5) * 1.0, CH_YB + 0.35 + rng.random() * 0.3, 0.0, 0, lying=rng.random() * 6.28, n=8)
+            cup_dropped(cx + (rng.random() - 0.5) * 1.0, CHAIR_Y - 0.35 + rng.random() * 0.3, 0.0, rng.random() * 6.28)
 
 
 def station(t, rng):
@@ -918,26 +1002,26 @@ def station(t, rng):
     toward = 1 if t == 0 else -1
     h = 1.55
     half = 1.7
-    cooler_stand(mid - half, mid + half, STAFF_Y, STAFF_Z, h, P)
+    cooler_stand(mid, STAFF_Y, STAFF_Z, 0.0, P, half=half, h=h)
     top = STAFF_Z + h
     for s in (-1, 1):
-        cooler(mid + s * 0.75, STAFF_Y - 0.02, top, face=1.0)
+        cooler(mid + s * 0.75, STAFF_Y - 0.02, top)
     # The sleeve of cups on the stand's top at one end; a few taken out,
     # stood about.
-    cup_sleeve(mid + toward * 1.5, STAFF_Y - 0.45, top, 1.0, 0, n=10)
-    cup(mid - toward * 1.5, STAFF_Y + 0.5, top, 0, n=8)
-    cup(mid, STAFF_Y + 0.56, top, 0, n=8)
+    cup_sleeve(mid + toward * 1.5, STAFF_Y - 0.45, top, h=1.0)
+    cup(mid - toward * 1.5, STAFF_Y + 0.5, top)
+    cup(mid, STAFF_Y + 0.56, top)
     if rng.random() < 0.5:
-        cup(mid - toward * 1.45, STAFF_Y - 0.35, top, 0, n=8)
+        cup(mid - toward * 1.45, STAFF_Y - 0.35, top)
     # The tube of cups on its front, the cups' mouths out of its foot.
     tx, ty = mid + toward * 1.45, STAFF_Y + 0.72 + 0.17
     rod((tx, ty, STAFF_Z + 0.48), (tx, ty, top - 0.12), 0.15, "cooler", P, n=10)
     box((tx - 0.05, ty - 0.17, top - 0.4), (tx + 0.05, ty - 0.12, top - 0.2), "frame", P)
     lathe(tx, ty, STAFF_Z + 0.33, [(CUP_R0, 0.0), (CUP_R1 + 0.01, 0.15), (0.0, 0.15)], "paint", 0, n=10)
     # (The bin toward the table, the carrier the other way.)
-    trash_bin(mid + toward * 2.35, STAFF_Y + 0.1, STAFF_Z, n=14)
+    trash_bin(mid + toward * 2.35, STAFF_Y + 0.1, STAFF_Z)
     carrier(mid - toward * 2.3, STAFF_Y + 0.05, STAFF_Z, 0.0, P, bottles=4 + rng.randrange(3))
-    cup(mid + toward * 2.25, STAFF_Y + 0.92, STAFF_Z, 0, lying=rng.random() * 6.28, n=8)
+    cup_dropped(mid + toward * 2.25, STAFF_Y + 0.92, STAFF_Z, rng.random() * 6.28)
 
 
 def bench_end(t, rng):
@@ -961,7 +1045,7 @@ def table_things(rng):
         xx = x + (rng.random() - 0.5) * 0.3
         if x in (TABLE_SEATS[1], TABLE_SEATS[2]):
             # (The clocks: the console, a monitor behind it.)
-            monitor(xx, back + 1.25, TH, face=-1.0, w=1.4, h=0.82)
+            monitor(xx, back + 1.25, TH)
             claim(xx - 0.75, back + 1.0, xx + 0.75, back + 1.62)
             console(xx, back + 0.55, TH)
             claim(xx - 0.65, back + 0.15, xx + 1.1, back + 0.95)
@@ -970,7 +1054,7 @@ def table_things(rng):
         kind = "monitor" if rng.random() < 0.55 and last != "monitor" else "laptop"
         last = kind
         if kind == "monitor":
-            monitor(xx, back + 1.2, TH, face=-1.0)
+            monitor(xx, back + 1.2, TH)
             claim(xx - 0.82, back + 0.97, xx + 0.82, back + 1.6)
             kx = xx + (rng.random() - 0.5) * 0.2
             keyboard(kx, back + 0.45, TH, (rng.random() - 0.5) * 0.12)
@@ -978,15 +1062,15 @@ def table_things(rng):
             mouse(xx + 0.92, back + 0.42, TH)
             claim(xx + 0.8, back + 0.3, xx + 1.04, back + 0.54)
         else:
-            laptop(xx, back + 1.1, TH, face=-1.0, open_=100 + rng.random() * 15)
+            laptop(xx, back + 1.1, TH)
             claim(xx - 0.53, back + 0.37, xx + 0.53, back + 1.5)
         side = 1 if rng.random() < 0.5 else -1
         r = rng.random()
         bx, by = x + side * (1.0 + rng.random() * 0.08), back + 0.75 + rng.random() * 0.3
         if r < 0.35 and around(bx, by, 0.12):
-            water_bottle(bx, by, TH, 0, n=10)
+            water_bottle(bx, by, TH)
         elif r < 0.5 and around(bx, by, 0.13):
-            cup(bx, by, TH, 0, n=10)
+            cup(bx, by, TH)
         if rng.random() < 0.45:
             px, py = x - side * 0.95, back + 0.55
             if claim(px - 0.45, py - 0.55, px + 0.45, py + 0.55, pad=-0.25):
@@ -1016,11 +1100,11 @@ def counter_things(rng):
         x = TX0 + 1.3 + i * step + (rng.random() - 0.5) * 0.3
         r = rng.random()
         if r < 0.62:
-            laptop(x, y0, COUNTER_Z, face=-1.0, deep=0.62, w=0.98, open_=100 + rng.random() * 15)
+            laptop(x, y0, COUNTER_Z)
         elif r < 0.78:
-            monitor(x, y0 - 0.22, COUNTER_Z, face=-1.0, w=1.3, h=0.8)
+            monitor(x, y0 - 0.22, COUNTER_Z)
         if rng.random() < 0.3:
-            water_bottle(x + 0.68, COUNTER_Y0 - 0.45, COUNTER_Z, 0, n=8)
+            water_bottle(x + 0.68, COUNTER_Y0 - 0.45, COUNTER_Z)
         elif r >= 0.78:
             headset(x, COUNTER_Y0 - 0.45, COUNTER_Z, (rng.random() - 0.5) * 0.6)
 
@@ -1038,10 +1122,13 @@ if ERA == "modern":
         TOWELS.append(drape(k))
     bpy.data.objects.remove(col)
     rng = random.Random(41)
+    # (The stations first: what is kept of the bottles and the cups lit as
+    # there, not in under a chair.)
     for t in (0, 1):
-        bench_things(t, rng)
         station(t, rng)
         bench_end(t, rng)
+    for t in (0, 1):
+        bench_things(t, rng)
     table_things(random.Random(23))
     counter_things(random.Random(29))
     table_ends()
@@ -1049,6 +1136,7 @@ else:
     raise SystemExit(f"no such era: {ERA}")
 
 bm.normal_update()
+drop_unseen(bm, COPIES)
 me = bpy.data.meshes.new("extras")
 bm.to_mesh(me)
 bm.free()
@@ -1075,31 +1163,16 @@ for name, alb, rough in MATS:
 # ---- THE TABLE AND THE CHAIRS, AS THE GAME HAS THEM (CASTERS): read out of
 # their own files, there to shade these and be lit round them ----
 def caster(path):
-    with open(path, "rb") as f:
-        data = f.read()
-    magic, ver, nv, nsolid, nclear, unit, bmax, ib, lmsize = struct.unpack_from("<4sIIIIffII", data, 0)
-    assert magic == b"PROP", path
-    at = 36
-    pos = np.frombuffer(data, dtype="<i2", count=nv * 4, offset=at).reshape(nv, 4)[:, :3].astype(np.float64) * unit
-    at += nv * 8 + nv * 4 + nv * 4
-    mats = np.frombuffer(data, dtype=np.uint8, count=nv * 4, offset=at).reshape(nv, 4)
-    at += nv * 4
-    # (Cut into pieces - see propsPieces.mjs: each at its finest alone, those
-    # first.)
-    tail = at + (((nsolid + nclear) * ib + 3) & ~3)
-    if data[tail : tail + 4] == b"PCES":
-        npieces, levels = struct.unpack_from("<II", data, tail + 4)
-        nsolid = sum(struct.unpack_from(f"<{npieces}I", data, tail + 16 + levels * 4 + npieces * 24))
-    idx = np.frombuffer(data, dtype="<u4" if ib == 4 else "<u2", count=nsolid, offset=at).reshape(-1, 3)
+    P, mats = read_props(path)
+    P = P.reshape(-1, 3) * [1, -1, 1]
     cm = bpy.data.meshes.new(os.path.basename(path))
-    cm.from_pydata([(p[0], -p[1], p[2]) for p in pos], [], [tuple(int(i) for i in tri) for tri in idx])
+    cm.from_pydata([tuple(p) for p in P], [], [(i, i + 1, i + 2) for i in range(0, len(P), 3)])
     for m in MATERIALS:
         cm.materials.append(m)
-    for poly, tri in zip(cm.polygons, idx):
-        poly.material_index = int(mats[tri[0], 0])
+    cm.polygons.foreach_set("material_index", mats.astype(np.int32))
     ob = bpy.data.objects.new(os.path.basename(path), cm)
     scene.collection.objects.link(ob)
-    print("caster", path, len(idx), "tris", flush=True)
+    print("caster", path, len(P) // 3, "tris", flush=True)
     return ob
 
 
@@ -1247,6 +1320,7 @@ def camera(name):
 
 
 if PREVIEW:
+    the_rest(me, COPIES)
     scene.cycles.samples = int(os.environ.get("SAMPLES", "48"))
     scene.cycles.use_denoising = True
     scene.render.resolution_x = int(os.environ.get("RES_X", "960"))
@@ -1260,102 +1334,7 @@ if PREVIEW:
 
 # THE GAME'S (EXPORT): props.py's, the same file - the light baked into a
 # picture of the light alone, the points and where each is in it (see
-# props.ts parseProps).
-def png(path, rgb):
-    h, w, _ = rgb.shape
-    a = rgb.astype(np.int32).reshape(h, w * 3)
-    left = np.zeros_like(a)
-    left[:, 3:] = a[:, :-3]
-    up = np.zeros_like(a)
-    up[1:] = a[:-1]
-    ul = np.zeros_like(a)
-    ul[1:, 3:] = a[:-1, :-3]
-    g = left + up - ul
-    pa, pb, pc = np.abs(g - left), np.abs(g - up), np.abs(g - ul)
-    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
-    ways = [((a - b) % 256).astype(np.uint8) for b in (0, left, up, (left + up) // 2, paeth)]
-    cost = np.stack([np.abs(f.astype(np.int8).astype(np.int32)).sum(axis=1) for f in ways])
-    best = cost.argmin(axis=0)
-    raw = b"".join(bytes([int(best[y])]) + ways[best[y]][y].tobytes() for y in range(h))
-
-    def chunk(t, d):
-        c = struct.pack(">I", len(d)) + t + d
-        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
-        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
-        f.write(chunk(b"IEND", b""))
-
-
-def guides(me):
-    pos = np.zeros((LM, LM, 3), dtype=np.float32)
-    nrm = np.zeros((LM, LM, 3), dtype=np.float32)
-    cov = np.zeros((LM, LM), dtype=bool)
-    me.calc_loop_triangles()
-    lml = me.uv_layers["lm"].data
-    for tri in me.loop_triangles:
-        P = np.array([me.vertices[me.loops[li].vertex_index].co for li in tri.loops], dtype=np.float64)
-        T = np.array([(lml[li].uv[0] * LM - 0.5, (1 - lml[li].uv[1]) * LM - 0.5) for li in tri.loops])
-        x0, y0 = np.floor(T.min(axis=0)).astype(int)
-        x1, y1 = np.ceil(T.max(axis=0)).astype(int)
-        x0, y0 = max(x0, 0), max(y0, 0)
-        x1, y1 = min(x1, LM - 1), min(y1, LM - 1)
-        if x1 < x0 or y1 < y0:
-            continue
-        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
-        (ax, ay), (bx, by), (cx, cy) = T
-        d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
-        if abs(d) < 1e-12:
-            continue
-        l0 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / d
-        l1 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / d
-        l2 = 1 - l0 - l1
-        inside = (l0 >= -1e-4) & (l1 >= -1e-4) & (l2 >= -1e-4)
-        if not inside.any():
-            continue
-        w = np.stack([l0[inside], l1[inside], l2[inside]], axis=1)
-        yy, xx = ys[inside], xs[inside]
-        pos[yy, xx] = w @ P
-        nrm[yy, xx] = tuple(tri.normal)
-        cov[yy, xx] = True
-    return pos, nrm, cov
-
-
-def denoise(me, layer, R=4):
-    pos, nrm, cov = guides(me)
-    area3 = sum(p.area for p in me.polygons)
-    texel = math.sqrt(area3 / max(1, cov.sum()))
-    sp, ss = 2.5 * texel, R / 2.0
-    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
-    P, Nn, C, L = pad(pos), pad(nrm), pad(cov.astype(np.float32)), pad(layer)
-    acc = np.zeros_like(layer)
-    wsum = np.zeros((LM, LM), dtype=np.float32)
-    for dy in range(-R, R + 1):
-        for dx in range(-R, R + 1):
-            if dx * dx + dy * dy > R * R:
-                continue
-            sl = (slice(R + dy, R + dy + LM), slice(R + dx, R + dx + LM))
-            d2 = ((P[sl] - pos) ** 2).sum(axis=2)
-            nn = np.clip((Nn[sl] * nrm).sum(axis=2), 0, 1) ** 16
-            w = np.exp(-(dx * dx + dy * dy) / (2 * ss * ss)) * np.exp(-d2 / (2 * sp * sp)) * nn * C[sl]
-            wsum += w
-            acc += w[..., None] * L[sl]
-    o = np.where(cov[..., None], acc / np.maximum(wsum, 1e-6)[..., None], 0)
-    have = cov.copy()
-    for _ in range(6):
-        s = np.zeros_like(o)
-        n = np.zeros((LM, LM), dtype=np.float32)
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-            s += np.roll(np.roll(o * have[..., None], dy, axis=0), dx, axis=1)
-            n += np.roll(np.roll(have, dy, axis=0), dx, axis=1)
-        grow = (~have) & (n > 0)
-        o[grow] = s[grow] / n[grow][..., None]
-        have |= grow
-    print("texel", round(texel, 4), "ft; covered", int(cov.sum()), flush=True)
-    return o.astype(np.float32)
-
+# propbake.py).
 
 def weights(part):
     """Which bench a point is of (its team's color on its trim): 0 none, 1
@@ -1365,86 +1344,5 @@ def weights(part):
     return (part - 1) // 16 + 1, 0, 0
 
 
-def export_props(path):
-    lm = me.uv_layers.new(name="lm")
-    me.uv_layers.active = lm
-    for o in scene.objects:
-        o.select_set(o is props)
-    bpy.context.view_layer.objects.active = props
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    t0 = time.time()
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=3.0 / LM, shape_method="CONCAVE")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    print("unwrapped", round(time.time() - t0, 1), "s", flush=True)
-
-    img = bpy.data.images.new("light", LM, LM, alpha=False, float_buffer=True)
-    for m in me.materials:
-        n = m.node_tree.nodes.new("ShaderNodeTexImage")
-        n.image = img
-        m.node_tree.nodes.active = n
-    scene.cycles.samples = SAMPLES
-    scene.render.bake.margin = 3
-    scene.render.bake.target = "IMAGE_TEXTURES"
-    t0 = time.time()
-    with bpy.context.temp_override(selected_objects=[props], selected_editable_objects=[props], active_object=props, object=props):
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=3)
-    print("baked", round(time.time() - t0, 1), "s", flush=True)
-    a = np.zeros(LM * LM * 4, dtype=np.float32)
-    img.pixels.foreach_get(a)
-    light = a.reshape(LM, LM, 4)[::-1, :, :3]
-    t0 = time.time()
-    light = denoise(me, light)
-    print("denoised", round(time.time() - t0, 1), "s", flush=True)
-    bmax = float(np.percentile(light.max(axis=2), 99.7) * 1.15) or 1.0
-    enc = np.clip(np.round(255 * np.sqrt(np.clip(light / bmax, 0, 1))), 0, 255).astype(np.uint8)
-    light_path = path[: -len(".bin")] + "-light.png"
-    png(light_path, enc)
-
-    me.calc_loop_triangles()
-    uvl = me.uv_layers["uv"].data
-    lml = me.uv_layers["lm"].data
-    parts = me.attributes["part"].data
-    index, pos, uvs, lms, mats, solid = {}, [], [], [], [], []
-    for tri in me.loop_triangles:
-        poly = me.polygons[tri.polygon_index]
-        mid = poly.material_index
-        pt = parts[tri.polygon_index].value
-        ids = []
-        for li in tri.loops:
-            vi = me.loops[li].vertex_index
-            uv = tuple(round(c, 5) for c in uvl[li].uv)
-            luv = tuple(round(c, 6) for c in lml[li].uv)
-            k = (vi, uv, luv, mid, pt)
-            if k not in index:
-                index[k] = len(pos)
-                co = me.vertices[vi].co
-                pos.append((co.x, -co.y, co.z))
-                uvs.append((uv[0], 1 - uv[1]))
-                lms.append((luv[0], 1 - luv[1]))
-                mats.append((mid, *weights(pt)))
-            ids.append(index[k])
-        solid.extend(reversed(ids))
-    nv = len(pos)
-    wide = nv > 65535
-    POS = 256.0
-    p = np.array(pos) * POS
-    assert np.abs(p).max() < 32767, "too big for its units"
-    with open(path, "wb") as f:
-        f.write(struct.pack("<4sIIIIffII", b"PROP", 1, nv, len(solid), 0, 1 / POS, bmax, 4 if wide else 2, LM))
-        pts = np.zeros((nv, 4), dtype="<i2")
-        pts[:, :3] = p.round()
-        f.write(pts.tobytes())
-        f.write((np.clip(np.array(uvs), 0, 1) * 65535).round().astype("<u2").tobytes())
-        f.write((np.clip(np.array(lms), 0, 1) * 65535).round().astype("<u2").tobytes())
-        f.write(np.array(mats, dtype=np.uint8).tobytes())
-        ia = np.array(solid, dtype="<u4" if wide else "<u2")
-        f.write(ia.tobytes())
-        if ia.nbytes % 4:
-            f.write(b"\0\0")
-    print("wrote", path, "points", nv, "tris", len(solid) // 3, "bytes", os.path.getsize(path), "light", light_path, os.path.getsize(light_path), "bmax", round(bmax, 4), flush=True)
-
-
 if EXPORT:
-    export_props(EXPORT)
+    export_props(props, EXPORT, LM, SAMPLES, lambda part, x: weights(part), set(), 0, COPIES)

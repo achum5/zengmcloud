@@ -3,7 +3,7 @@ import { BASELINE_RIG, makeCamera, project, REPLAY_RIG } from "./camera.ts";
 import { COURT_W } from "./geometry.ts";
 import { replayed, replayOf } from "./playback.ts";
 import { bodyOf } from "./poses.ts";
-import { momentAt, replayAim, replayRig } from "./scene.ts";
+import { momentAt, replayAim, replayRig, shooterLook } from "./scene.ts";
 import { compile } from "./testGame.ts";
 
 const body = bodyOf();
@@ -70,5 +70,41 @@ describe("3D replays", () => {
 		}
 		assert.isAtLeast(dunks, 8);
 		assert.deepEqual([...rigs], [REPLAY_RIG, BASELINE_RIG]);
+	}, 180_000);
+
+	// A jumper shown again: in close on the shooter till it has left his
+	// hands - him and the ball in the picture, his face to it, above the
+	// score bug - and cut to the rim once, never back.
+	test("a three shown again is of the shooter first, then of the rim", () => {
+		let looks = 0;
+		for (const seed of ["b", "d", "e"]) {
+			const { tl, players } = compile(seed, 150);
+			for (const f of tl.fx) {
+				if (f.kind !== "swish") {
+					continue;
+				}
+				const r = replayOf(tl, f);
+				let on = 0;
+				let was = true;
+				for (let t = r.from; t <= r.to; t += 100) {
+					const m = momentAt(tl, t, players, () => body);
+					const look = shooterLook(tl, m, { ...r, at: t }, false);
+					assert.isFalse(!!look && !was, `back to him @${t}`);
+					was = !!look;
+					if (!look) {
+						continue;
+					}
+					on += 1;
+					const cam = makeCamera(look.shot, 1280, 720, look.rig);
+					const him = m.players.find((p) => p.pid === r.pid)!;
+					const head = project(cam, { ...him, z: him.z + 6.2 });
+					assert.isAbove(head.y, 0);
+					assert.isBelow(head.y, 720 * 0.6);
+					assert.isBelow(Math.abs(head.x - 640), 200);
+				}
+				looks += on > 0 ? 1 : 0;
+			}
+		}
+		assert.isAtLeast(looks, 5);
 	}, 180_000);
 });
