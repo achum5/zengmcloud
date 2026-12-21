@@ -4,28 +4,44 @@
 # 2 min x 4 vCPU (the build, then ~50 s saving its cache), a prebuilt upload
 # 1 min x 4 vCPU.
 #
-# bbgmcloud: production on every push to master, a preview on every push to
-# a claude/* branch. fbgmcloud: production once a day, or right away when a
-# commit pushed to master has [fbgm] in its message. Either site by hand from
-# the Actions tab ("Run workflow").
+# Pushes deploy nothing (Alex 2026-12-21: threads push to master all day, one
+# deploy a push was ~40-60 a day). Instead:
+# - bbgmcloud: production once an hour (at :17), only when master has moved
+#   since its last production deploy, so every push of that hour goes out
+#   together and a quiet hour deploys nothing.
+# - fbgmcloud: production once a day (10:23 UTC), only when master has moved
+#   since its last one, or at the hourly run when a commit since then has
+#   [fbgm] in its message.
+# - Either site by hand from the Actions tab ("Run workflow"): from master,
+#   production right away; from another branch, a preview. "hourly" runs the
+#   hourly check now.
+# "Last deploy" is the newest finished GitHub deployment of the job's
+# environment (bbgmcloud-production, fbgmcloud-production), so a commit that
+# went out, or failed the phone 3D line, isn't tried again; a cancelled one is.
 #
 # Needs the repository secret VERCEL_TOKEN, a Vercel token for the team below.
 name: Deploy to Vercel
 
 on:
-  push:
-    branches: [master, "claude/**"]
   schedule:
+    - cron: "17 * * * *" # hourly
     - cron: "23 10 * * *" # fbgmcloud's daily deploy
   workflow_dispatch:
     inputs:
       project:
         description: Site
         type: choice
-        options: [bbgmcloud, fbgmcloud]
+        options: [bbgmcloud, fbgmcloud, hourly]
 
 permissions:
   contents: read
+
+# One run at a time, so a run never stacks on one still deploying and always
+# sees what the one before it put out. A newer waiting run replaces an older
+# waiting one; it deploys master as it is by then.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   VERCEL_SCOPE: achum5s-projects
@@ -34,28 +50,70 @@ env:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: read
     outputs:
       sites: ${{ steps.plan.outputs.sites }}
     steps:
       - id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           PICKED: ${{ inputs.project }}
-          MESSAGES: ${{ join(github.event.commits.*.message, ' ') }}
+          CRON: ${{ github.event.schedule }}
         run: |
+          set -euo pipefail
           prod=false
           [ "$REF" = refs/heads/master ] && prod=true
+          head=$GITHUB_SHA
+          # The commit a site's production last went out for (or failed the
+          # phone 3D line on): its newest deployment that finished.
+          last_sha() {
+            local list id sha state
+            list=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$1-production&per_page=20" \
+              --jq '.[] | "\(.id) \(.sha)"')
+            while read -r id sha; do
+              [ -n "$id" ] || continue
+              state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
+              case "$state" in success | failure) echo "$sha"; return ;; esac
+            done <<< "$list"
+          }
           sites=()
+          moved() {
+            local last
+            last=$(last_sha "$1")
+            if [ "$last" = "$head" ]; then
+              echo "::notice title=$1::master hasn't moved since its last deploy (${head:0:7}), nothing to do"
+              return 1
+            fi
+            echo "$1: last deploy ${last:0:7}, master ${head:0:7}"
+          }
+          hourly() {
+            if [ "$prod" != true ]; then
+              echo "::error::The hourly check runs on master only."
+              exit 1
+            fi
+            if moved bbgmcloud; then sites+=(bbgmcloud); fi
+            local last messages=""
+            last=$(last_sha fbgmcloud)
+            if [ -n "$last" ] && [ "$last" != "$head" ]; then
+              messages=$(gh api "repos/$GITHUB_REPOSITORY/compare/$last...$head" --jq '.commits[].commit.message' || true)
+            fi
+            if [[ "$messages" == *"[fbgm]"* ]]; then sites+=(fbgmcloud); fi
+          }
           case "$EVENT" in
-            push)
-              sites+=(bbgmcloud)
-              if [ "$prod" = true ] && [[ "$MESSAGES" == *"[fbgm]"* ]]; then
-                sites+=(fbgmcloud)
+            schedule)
+              if [ "$CRON" = "23 10 * * *" ]; then
+                if moved fbgmcloud; then sites+=(fbgmcloud); fi
+              else
+                hourly
               fi
               ;;
-            schedule) sites+=(fbgmcloud) ;;
-            workflow_dispatch) sites+=("$PICKED") ;;
+            workflow_dispatch)
+              if [ "$PICKED" = hourly ]; then hourly; else sites+=("$PICKED"); fi
+              ;;
           esac
           json=$(for site in "${sites[@]}"; do
             sport=basketball
@@ -69,16 +127,18 @@ jobs:
   deploy:
     needs: plan
     if: needs.plan.outputs.sites != '[]'
+    name: deploy ${{ matrix.site.project }} ${{ matrix.site.prod && 'production' || 'preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         site: ${{ fromJSON(needs.plan.outputs.sites) }}
-    # One deploy at a time per site and target; a newer push waits, so the
-    # newest commit is always the one that ends up live.
-    concurrency:
-      group: deploy-${{ matrix.site.project }}-${{ matrix.site.prod && 'production' || github.ref }}
+    # Each deploy is a GitHub deployment of this environment (the repo's
+    # Deployments list); the plan job reads the newest one to see what is out.
+    environment:
+      name: ${{ matrix.site.project }}-${{ matrix.site.prod && 'production' || 'preview' }}
+      url: ${{ steps.deploy.outputs.url }}
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       SPORT: ${{ matrix.site.sport }}
@@ -118,6 +178,8 @@ jobs:
           for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
           node tools/court3d-memory/budget.ts gate
       - name: Deploy
+        id: deploy
         run: |
           url=$(vercel deploy --prebuilt $PROD_FLAG --token "$VERCEL_TOKEN")
+          echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "::notice title=${{ matrix.site.project }} $TARGET::$url"
