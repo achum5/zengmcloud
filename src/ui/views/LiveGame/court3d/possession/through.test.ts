@@ -972,7 +972,7 @@ describe("on through the catch", () => {
 	});
 
 	test("a continuous drive brakes across a waypoint before pickup", () => {
-		for (const [waypoint, arrival, pickup] of [
+		for (const [waypoint, arrival, pickup, extra] of [
 			[1500, 1750, 1750], [1550, 1750, 1750],
 			[1600, 1750, 1750], [1650, 1750, 1750],
 			// The last bounce can return after the run ends, up to takeoff.
@@ -980,11 +980,17 @@ describe("on through the catch", () => {
 			// Pickup during the final moving stride must not truncate braking.
 			[1500, 1830, 1700], [1550, 1830, 1750], [1650, 1830, 1829],
 			[1500, 1830, 1830],
+			[1650, 1830, 1750, true], [1600, 1700, 1830, true],
 		] as const) {
 			const x = 22 + (arrival - waypoint) * 5.7 / 1000;
+			const start = 22 + (arrival - 1500) * 5.7 / 1000;
+			const approach: Move[] = extra ? [
+				{ ...run(0, 1500, 38, start), anim: "dribble", v1: 5.7 },
+				{ ...run(1500, waypoint, start, x), anim: "dribble", v0: 5.7, v1: 5.7 },
+			] : [{ ...run(0, waypoint, 38, x), anim: "dribble", v1: 5.7 }];
 			const shooter = track(
 				[
-					{ ...run(0, waypoint, 38, x), anim: "dribble", v1: 5.7 },
+					...approach,
 					{ ...run(waypoint, arrival, x, 22), anim: "dribble", v0: 5.7 },
 					stand(arrival, 4000, 22),
 				],
@@ -1003,6 +1009,14 @@ describe("on through the catch", () => {
 			];
 			const tracks = new Map([[1, shooter]]);
 			assert.strictEqual(throughPullUps(tracks, ball), 0);
+			if (extra) {
+				const blocked = structuredClone(shooter);
+				blocked.moves.at(-1)!.t1 = 2300;
+				blocked.moves.push(run(2300, 4000, 22, 28));
+				const before = structuredClone(blocked.moves);
+				assert.strictEqual(throughJumpers(new Map([[1, blocked]]), ball), 0);
+				assert.deepEqual(blocked.moves, before);
+			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const [drive, brake, plant] = shooter.moves;
 			const shape = runShape(

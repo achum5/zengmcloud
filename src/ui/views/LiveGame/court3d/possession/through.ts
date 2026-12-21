@@ -2550,12 +2550,42 @@ export const throughJumpers = (
 			staged.t1 > off - DRIFT_BACK &&
 			Math.hypot(S.x - B.x, S.y - B.y) >= DRIFT_CAME_LEAST;
 		let pullUp: ReturnType<typeof planPullUp>;
+		let entryIndex = a - 1;
+		let entry = moves[entryIndex];
 		if (!hop && drib && b < k - 1 && staged && !staged.v1) {
 			const pickup = ball[b + 1]!.t0;
+			// Walk back across redundant straight dribble segments to the
+			// stride containing the first tracking sample. Keep the proposed
+			// approach separate until the plant and landing both fit.
+			const sample = f.t0 - 600;
+			if (recentDrive && staged.anim === "dribble" &&
+				staged.t0 >= sample && staged.t0 <= pickup) {
+				while (entry && entry.t0 >= sample && entryIndex > 0) {
+					const prior = moves[entryIndex - 1]!;
+					if (entry.anim !== "dribble" || prior.anim !== "dribble" ||
+						entry.steady || prior.steady || entry.face !== undefined ||
+						prior.face !== undefined || !entry.v0 || prior.v1 !== entry.v0 ||
+						prior.t1 !== entry.t0 || prior.to.x !== entry.from.x ||
+						prior.to.y !== entry.from.y || isStepBackMove(tr, prior) ||
+						isStepBackMove(tr, entry)) {
+						break;
+					}
+					const combined: Move = { ...prior, to: entry.to, t1: entry.t1, v1: entry.v1 };
+					if (len(prior) + len(entry) - len(combined) > 1e-6) {
+						break;
+					}
+					entry = combined;
+					entryIndex--;
+				}
+				if (entry && entry.t0 >= sample) {
+					entryIndex = a - 1;
+					entry = moves[entryIndex];
+				}
+			}
 			// A drive average includes the launch from rest. Let the fitted
 			// stride decide which measured exit fits, with or without a gather.
 			for (const speed of driftSpeeds(vd)) {
-				pullUp = planPullUp(moves[a - 1], staged, recentDrive, pickup, f.t0, off, speed);
+				pullUp = planPullUp(entry, staged, recentDrive, pickup, f.t0, off, speed);
 				if (pullUp) {
 					approach = speed;
 					break;
@@ -2700,7 +2730,7 @@ export const throughJumpers = (
 				}
 				const moving = speed === vd
 					? pullUp
-					: planPullUp(moves[a - 1], A, recentDrive, pickup, f.t0, off, speed);
+					: planPullUp(entry, A, recentDrive, pickup, f.t0, off, speed);
 				if (moving) {
 					finish = candidate;
 					pullUp = moving;
@@ -2831,7 +2861,7 @@ export const throughJumpers = (
 			// A joined gather starts at pickup or at a waypoint inside
 			// the braking window. Its preceding drive owns the entry.
 			const index = pullUp && (A.t0 === ball[b + 1]?.t0 || A.t0 >= f.t0 - 600)
-				? a - 1
+				? entryIndex
 				: approachIndex;
 			const drive = merged ?? moves[index];
 			if (drive?.v0 && drive.anim === "dribble") {
@@ -2916,6 +2946,10 @@ export const throughJumpers = (
 			...laid,
 			...after,
 		);
+		if (pullUp && entry && entryIndex < a - 1) {
+			Object.assign(moves[entryIndex]!, entry);
+			moves.splice(entryIndex + 1, a - 1 - entryIndex);
+		}
 		if (N) {
 			resumeAfterLanding(N, E, p);
 		}
