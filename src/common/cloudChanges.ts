@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1668,
+		date: "2026-12-21",
+		text: "3D ball handlers use real dribble moves. They keep the ball in the hand away from their defender and switch hands more often, now between the legs and behind the back on the move, not only in front. With a defender on them they size him up with jabs, in-and-outs and hesitations, and better ball handlers do more of it.",
+	},
+	{
 		n: 1667,
 		date: "2026-12-22",
 		text: "3D games: the man who gets a rebound boxes out first. He holds his man off until the miss gets to the rim, then goes up for the ball on the run instead of standing under it waiting.",
