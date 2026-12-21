@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1637,
+		date: "2026-12-21",
+		text: "3D games are lighter on phones: the baskets, scorer's table, courtside seats and photographers are only drawn where the camera is looking, and with less detail when they're too small to see it. Everything looks the same.",
+	},
+	{
 		n: 1636,
 		date: "2026-12-21",
 		text: "3D games: screens away from the ball look more like real ones. The screener gets to his spot in the defender's way, and his teammate comes off him on the run, close by his shoulder.",

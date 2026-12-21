@@ -192,3 +192,22 @@ export const boxInSight = (m: Float32Array, box: Float32Array) => {
 	}
 	return true;
 };
+// (The same of a box so far round a point: across, down from it, up.)
+const AROUND = new Float32Array(6);
+export const nearInSight = (
+	m: Float32Array,
+	x: number,
+	y: number,
+	z: number,
+	across: number,
+	down: number,
+	up: number,
+) => {
+	AROUND[0] = x - across;
+	AROUND[1] = y - across;
+	AROUND[2] = z - down;
+	AROUND[3] = x + across;
+	AROUND[4] = y + across;
+	AROUND[5] = z + up;
+	return boxInSight(m, AROUND);
+};

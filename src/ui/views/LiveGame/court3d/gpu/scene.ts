@@ -28,6 +28,7 @@ import {
 	bowlMatrix,
 	floorCorner,
 } from "../bowlData.ts";
+import { nearInSight } from "../bowlChunks.ts";
 import { bowlComing, bowlOffCard, paintBowlOn } from "../bowlGl.ts";
 import {
 	drawHeadAt,
@@ -2033,34 +2034,41 @@ export const prepGpu = (
 		// cords see-through - behind whoever is in front.
 		if (nets && built && builtLook) {
 			const { knots, cols, rows } = nets.net;
-			const at = ([0, 1] as const).map((side) => {
-				const fx = hoopFxOf(f, side);
-				return netKnots(
-					knots,
-					cols,
-					rows,
-					side,
-					fx,
-					hoopRing(fx),
-					KNOTS_AT[side],
+			// (Each only in the camera's sight.)
+			const rims = [
+				[5.25, 25, RIM_Z],
+				[COURT_W - 5.25, 25, RIM_Z],
+			] as const;
+			const sides = ([0, 1] as const).filter((side) => {
+				const [x, y, z] = rims[side];
+				return nearInSight(m, x, y, z, 3, 4, 3);
+			});
+			if (sides.length > 0) {
+				const h = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
+				netDraw(
+					gl,
+					nets,
+					m,
+					sides.map((side) => {
+						const fx = hoopFxOf(f, side);
+						return netKnots(
+							knots,
+							cols,
+							rows,
+							side,
+							fx,
+							hoopRing(fx),
+							KNOTS_AT[side],
+						);
+					}),
+					sides.map((side) => rims[side]),
+					[-cam.fwd.x / h, -cam.fwd.y / h, 0],
+					[cam.right.x, cam.right.y, cam.right.z],
+					[W, H],
+					CORD_MIN_CSS * (f.cssPx ?? 1),
+					f.venue?.tint ?? WHITE,
 				);
-			}) as [Float32Array, Float32Array];
-			const h = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
-			netDraw(
-				gl,
-				nets,
-				m,
-				at,
-				[
-					[5.25, 25, RIM_Z],
-					[COURT_W - 5.25, 25, RIM_Z],
-				],
-				[-cam.fwd.x / h, -cam.fwd.y / h, 0],
-				[cam.right.x, cam.right.y, cam.right.z],
-				[W, H],
-				CORD_MIN_CSS * (f.cssPx ?? 1),
-				f.venue?.tint ?? WHITE,
-			);
+			}
 		}
 		// Their glass, over whoever is behind it.
 		if (built && builtLook) {
