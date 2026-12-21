@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { g } from "../util/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
@@ -6,10 +7,7 @@ import { validateTeam } from "../util/processInputs.ts";
 import { schoolTid } from "../../common/college.ts";
 import { pollWeekRanks } from "../../common/collegeTypes.ts";
 import { pollWeekIndex, pollWeekOptions } from "./top25.ts";
-import {
-	getSchoolTeams,
-	schoolTeamBrief,
-} from "../core/collegeLevel/read.ts";
+import { getSchoolTeams, schoolTeamBrief } from "../core/collegeLevel/read.ts";
 
 // Every ballot of a week's Top 25 (collegeLevel/polls.ts), as the real poll
 // publishes its voters' ballots: all of them, or where each voter put one
@@ -64,7 +62,7 @@ const updateTop25Ballots = async ({
 
 	// Every school on a ballot, best in the poll first: the dropdown's, and
 	// the grid's names and logos.
-	const schools = await getSchoolTeams(season);
+	const schools = await getSchoolTeams(season, await getLiveShown());
 	const ranks = week ? pollWeekRanks(week) : new Map<number, number>();
 	const pointsBySid = new Map<number, number>([
 		...(week?.sids ?? []).map(

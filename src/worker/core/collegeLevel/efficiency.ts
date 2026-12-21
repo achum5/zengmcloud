@@ -3,7 +3,7 @@ import { postedSpread } from "../../../common/sportsbookOdds.ts";
 import { g } from "../../util/index.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import type { SchoolEfficiency } from "../../../common/collegeTypes.ts";
-import type { Game } from "../../../common/types.ts";
+import type { Game, LiveShown } from "../../../common/types.ts";
 import { collegeCalendar } from "./calendar.ts";
 import { rosterStrength } from "./polls.ts";
 import { getSchoolSeasons, putSchoolSeason, schoolSeasonsNow } from "./read.ts";
@@ -123,15 +123,19 @@ export type CollegeEfficiency = {
 	numGames: number;
 };
 
+// The ratings last worked out, and as a page shows them last.
 let cached: { key: string; value: CollegeEfficiency } | undefined;
+let cachedShown: typeof cached;
 
 // When the preseason ratings change (a played game changes the key).
 export const forgetEfficiency = () => {
 	cached = undefined;
+	cachedShown = undefined;
 	seasonGames = undefined;
 };
 
-const effGameOf = (game: Game): EffGame => ({
+const effGameOf = (game: Game): EffGame & { gid: number } => ({
+	gid: game.gid,
 	day: game.day ?? 0,
 	neutral: !!game.neutralSite,
 	teams: [0, 1].map((i) => {
@@ -155,7 +159,7 @@ let seasonGames:
 	| {
 			lid: number;
 			season: number;
-			byDay: Map<number, EffGame[]>;
+			byDay: Map<number, (EffGame & { gid: number })[]>;
 			count: number;
 	  }
 	| undefined;
@@ -203,6 +207,9 @@ const readGames = async (season: number, numGames: number) => {
 export const collegeEfficiency = async (
 	season: number,
 	through: number = Infinity,
+	// Pages only: a game still being played live isn't in them yet
+	// (util/liveGameShown.ts).
+	liveShown?: LiveShown,
 ): Promise<CollegeEfficiency> => {
 	const current = season === g.get("season");
 	const rows = current
@@ -210,14 +217,22 @@ export const collegeEfficiency = async (
 		: await getSchoolSeasons(season);
 	// Changes with every game played (and a season's rows).
 	const key = `${g.get("lid")}:${season}:${through}:${rows.reduce((a, ss) => a + ss.won + ss.lost, 0)}:${rows.length}:${rows.some((ss) => ss.effPrior)}`;
-	if (cached?.key === key) {
+	if (!liveShown && cached?.key === key) {
 		return cached.value;
 	}
 	const cidOf = new Map(rows.map((ss) => [ss.tid, ss.cid]));
 	// (Each game has two rows' worth of wins and losses.)
 	const numGames = rows.reduce((a, ss) => a + ss.won + ss.lost, 0) / 2;
-	const games = (await readGames(season, numGames)).filter(
-		(game) => game.day <= through,
+	const allGames = await readGames(season, numGames);
+	const live = liveShown
+		? allGames.filter((game) => liveShown.hides(game.gid))
+		: [];
+	const shownKey = `${key}:${live.map((game) => game.gid).join(",")}`;
+	if (liveShown && cachedShown?.key === shownKey) {
+		return cachedShown.value;
+	}
+	const games = allGames.filter(
+		(game) => game.day <= through && !live.includes(game),
 	);
 	let asOfDay = 0;
 	for (const game of games) {
@@ -252,7 +267,11 @@ export const collegeEfficiency = async (
 		baseline,
 	});
 	const value = { season, league, ratings, asOfDay, numGames: games.length };
-	cached = { key, value };
+	if (liveShown) {
+		cachedShown = { key: shownKey, value };
+	} else {
+		cached = { key, value };
+	}
 	return value;
 };
 
@@ -275,7 +294,10 @@ const LOW_BEST = new Set<EfficiencyStat>(["d", "oppD"]);
 // each school's numbers (as saved when a past season ended, else worked out
 // from its games), each ranked among all the schools. The roster page shows
 // a school's ranks from the same list.
-export const rankedEfficiency = async (season: number) => {
+export const rankedEfficiency = async (
+	season: number,
+	liveShown?: LiveShown,
+) => {
 	const current = season === g.get("season");
 	const rows = current
 		? await schoolSeasonsNow(season)
@@ -290,7 +312,7 @@ export const rankedEfficiency = async (season: number) => {
 			}
 		}
 	} else {
-		const eff = await collegeEfficiency(season);
+		const eff = await collegeEfficiency(season, Infinity, liveShown);
 		preseason = eff.numGames === 0;
 		for (const [tid, r] of eff.ratings) {
 			effs.set(tid, r);
@@ -333,10 +355,15 @@ export const rankedEfficiency = async (season: number) => {
 // Each school's efficiency margin (by tid), the college standings' tiebreaker
 // after overall record (orderTeams' efficiencyMargin): this season's as it
 // stands, a past one's as saved when it ended.
-export const efficiencyMargins = async (season: number) => {
+export const efficiencyMargins = async (
+	season: number,
+	liveShown?: LiveShown,
+) => {
 	const margins = new Map<number, number>();
 	if (season === g.get("season")) {
-		for (const [tid, r] of (await collegeEfficiency(season)).ratings) {
+		for (const [tid, r] of (
+			await collegeEfficiency(season, Infinity, liveShown)
+		).ratings) {
 			margins.set(tid, r.o - r.d);
 		}
 	} else {

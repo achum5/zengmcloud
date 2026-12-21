@@ -861,7 +861,7 @@ const updateNewsFeed = async (
 		// (none giving away a game still being played live).
 		// (A school's: the college headlines.)
 		const college = !!school;
-		const liveShown = college ? undefined : await getLiveShown();
+		const liveShown = await getLiveShown();
 		const eventsStored = await idb.merged.events.getAll({
 			season: g.get("season"),
 		});

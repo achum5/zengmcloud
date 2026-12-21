@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { PHASE, PLAYER, RATINGS } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -156,13 +157,18 @@ const getSeason = async (
 		shown: Map<number, ShownPick>;
 	},
 ) => {
+	const liveShown = await getLiveShown();
 	const playersAllFiltered = playersAll.filter((p) => p.draft.year === season);
 	const schools = new Map(playersAllFiltered.map((p) => [p.pid, schoolOf(p)]));
 	const statsSeason = detail.collegeLevel
 		? statsSeasonOf(playersAllFiltered)
 		: undefined;
 	const details = new Map(
-		playersAllFiltered.map((p) => [p.pid, detailOf(p, statsSeason)]),
+		playersAllFiltered.map((p) => [
+			p.pid,
+			// (A game still being played live isn't in his line yet.)
+			detailOf(liveShown ? liveShown.player(p) : p, statsSeason),
+		]),
 	);
 	const players = await player.formatAll(playersAllFiltered, {
 		// imgURL so the table knows who is still on a photo rather than a face -

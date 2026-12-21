@@ -41,13 +41,12 @@ export default defineView({
 			// numbers yet.)
 			const liveShown = await getLiveShown();
 			// (The college level's races are its awards' (collegeLevel/awards.ts)
-			// over the schools; no college game is shown live on the pros' bar.)
+			// over the schools.)
 			const awardCandidates = (
 				await getAwardCandidates(inputs.season, undefined, {
 					breakdown: true,
-					...(college
-						? { college: { settings: collegeAwardSettings() } }
-						: { liveShown }),
+					liveShown,
+					...(college ? { college: { settings: collegeAwardSettings() } } : {}),
 				})
 			).awardCandidates.flat();
 

@@ -862,7 +862,10 @@ export const orderTeams = async <T extends BaseTeam>(
 			headToHead && liveShown ? liveShown.headToHead(headToHead) : headToHead;
 	}
 	if (tiedGroups.length > 0 && tiebreakers.includes("efficiencyMargin")) {
-		breakTiesOptions.efficiencyMargins = await efficiencyMargins(season);
+		breakTiesOptions.efficiencyMargins = await efficiencyMargins(
+			season,
+			liveShown,
+		);
 	}
 
 	// recordVsAbove: where each run of equal records starts, and its teams.
@@ -910,7 +913,14 @@ export const orderTeams = async <T extends BaseTeam>(
 // records stand, ignoring the conference tournaments' seeds (seeding them).
 export const orderSchoolsByConf = async (
 	season: number,
-	{ seeds = true }: { seeds?: boolean } = {},
+	{
+		seeds = true,
+		liveShown,
+	}: {
+		seeds?: boolean;
+		// Pages only: a game still being played live isn't in it yet.
+		liveShown?: LiveShown;
+	} = {},
 ) => {
 	const teams = (
 		await team.getFormattedAll({
@@ -920,6 +930,7 @@ export const orderSchoolsByConf = async (
 			season,
 			showNoStats: true,
 			college: true,
+			liveShown,
 		})
 	).map((t) =>
 		seeds
@@ -930,7 +941,7 @@ export const orderSchoolsByConf = async (
 	for (const [cid, confTeams] of Map.groupBy(teams, (t) => t.seasonAttrs.cid)) {
 		ordered.set(
 			cid,
-			await orderTeams(confTeams, teams, { college: true, season }),
+			await orderTeams(confTeams, teams, { college: true, season, liveShown }),
 		);
 	}
 	return ordered;

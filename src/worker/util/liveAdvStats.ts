@@ -172,6 +172,11 @@ export const shownAdvStats = async (
 			}
 			const keys = Object.keys(updated);
 			for (const [i, { pid, tid }] of players.entries()) {
+				// (After a night only the schools' players who played it have
+				// theirs written: collegeLevel/sim.ts.)
+				if (college && !atTipOff.tidByPid.has(pid)) {
+					continue;
+				}
 				const values: Record<string, number> = {};
 				for (const key of keys) {
 					const value = (updated as Record<string, any>)[key][i];

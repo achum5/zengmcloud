@@ -326,7 +326,7 @@ export const loadPowerRankings = async ({
 }) => {
 	// A game still being played live on somebody's screen isn't in the
 	// records, margins or injuries yet.
-	const liveShown = college ? undefined : await getLiveShown();
+	const liveShown = await getLiveShown();
 
 	const teams = await team.getFormattedAll({
 		attrs: ["tid", "depth", "playThroughInjuries", "playThroughPlan"],
@@ -448,7 +448,10 @@ export const loadPowerRankings = async ({
 const withEfficiency = async (
 	data: Awaited<ReturnType<typeof loadPowerRankings>>,
 ) => {
-	const { preseason, teams: ranked } = await rankedEfficiency(data.season);
+	const { preseason, teams: ranked } = await rankedEfficiency(
+		data.season,
+		await getLiveShown(),
+	);
 	const byTid = new Map(
 		ranked.map(({ ss, stats, ranks }) => [ss.tid, { stats, ranks }]),
 	);

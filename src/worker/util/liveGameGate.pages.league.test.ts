@@ -15,7 +15,12 @@ import {
 	releaseHeldNotifications,
 	showOrHoldNotification,
 } from "./liveNotifications.ts";
-import * as views from "../views/index.ts";
+import {
+	diff,
+	type LivePage,
+	pageLeaks,
+	readPages,
+} from "../../test/livePages.ts";
 
 // EVERY PAGE, WITH A DAY'S GAMES STILL BEING PLAYED LIVE: a real league plays
 // a day - its games simmed in full, then the day closed after them, as at
@@ -23,63 +28,50 @@ import * as views from "../views/index.ts";
 // before the close and after it, each page must read exactly as it did
 // before the day was played. What a day moves on that says nothing of how a
 // game went (the money, the moods the money and records feed, injuries
-// healing, the date) is let through by name below; anything else that
+// healing, the date) is let through by name (livePages.ts); anything else that
 // differs is a game giving itself away.
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 const realRandom = Math.random;
 const conditions = {} as any;
 
-// Pages, with the URL parameters to open them with (a team, a player and a
-// game of the day held back are filled in).
-const PAGES: [string, "none" | "picked"][] = [
-	["awardRaces", "none"],
-	["awardSettings", "none"],
-	["colleges", "none"],
-	["countries", "none"],
-	["draftHistory", "none"],
-	["draftTeamHistory", "picked"],
-	["frivolitiesDraftClasses", "none"],
-	["frivolitiesDraftPosition", "none"],
-	["frivolitiesJerseyNumbers", "none"],
-	["gmHistory", "none"],
-	["headToHeadAll", "none"],
-	["history", "none"],
-	["injuries", "none"],
-	["leaders", "none"],
-	["leagueStats", "none"],
-	["lineups", "picked"],
-	["newTeam", "none"],
-	["player", "picked"],
-	["playerFeats", "none"],
-	["playerGameLog", "picked"],
-	["playerRatings", "none"],
-	["playerStats", "none"],
-	["playoffs", "none"],
-	["powerRankings", "none"],
-	["relatives", "picked"],
-	["roster", "picked"],
-	["standings", "none"],
-	["teamHistory", "picked"],
-	["teamRecords", "none"],
-	["teamStats", "none"],
-	["watchList", "none"],
+// Pages opened as their links do, and the ones that need a team or a player
+// to open with (picked: one whose game is held back).
+const PAGES = [
+	"awardRaces",
+	"awardSettings",
+	"colleges",
+	"countries",
+	"draftHistory",
+	"frivolitiesDraftClasses",
+	"frivolitiesDraftPosition",
+	"frivolitiesJerseyNumbers",
+	"gmHistory",
+	"headToHeadAll",
+	"history",
+	"injuries",
+	"leaders",
+	"leagueStats",
+	"newTeam",
+	"playerFeats",
+	"playerRatings",
+	"playerStats",
+	"playoffs",
+	"powerRankings",
+	"standings",
+	"teamRecords",
+	"teamStatDists",
+	"teamStats",
+	"watchList",
 ];
-
-// What a day moves on whatever was played in it.
-const ALLOWED = [
-	// Money, and what it feeds.
-	/(revenue|profit|cash|payments|expenses|hype|att|ticketprice)/i,
-	/\.mood\./,
-	/\.contractDesired\./,
-	// A player's trade value, kept fresh from his numbers each day.
-	/\.value(NoPot)?(Fuzz)?$/,
-	// Rows sorted by it.
-	/\[order by pid]$/,
-	// An injury's notoriety, dropped as it heals.
-	/injury\.score$/,
-	// A CPU team's lineup, sorted again at the day's end (an injury healing).
-	/\.rosterOrder$/,
+const PICKED_PAGES = [
+	"draftTeamHistory",
+	"lineups",
+	"player",
+	"playerGameLog",
+	"relatives",
+	"roster",
+	"teamHistory",
 ];
 
 beforeAll(async () => {
@@ -107,141 +99,27 @@ afterAll(() => {
 	setLiveClockProvider(undefined);
 });
 
-const norm = (x: unknown) => {
-	try {
-		return JSON.parse(
-			JSON.stringify(x, (_k, v) =>
-				v instanceof Map
-					? Object.fromEntries(v)
-					: v instanceof Set
-						? [...v]
-						: typeof v === "function"
-							? "fn"
-							: v,
-			),
-		);
-	} catch (error) {
-		return `unserializable ${error}`;
-	}
-};
-
-const diff = (a: any, b: any, path: string, out: string[]): void => {
-	if (out.length > 3000) {
-		return;
-	}
-	if (typeof a !== typeof b || Array.isArray(a) !== Array.isArray(b)) {
-		out.push(
-			`${path}: ${JSON.stringify(a)?.slice(0, 80)} -> ${JSON.stringify(b)?.slice(0, 80)}`,
-		);
-		return;
-	}
-	if (a && typeof a === "object") {
-		if (Array.isArray(a) && a.length !== b.length) {
-			out.push(`${path}: len ${a.length} -> ${b.length}`);
-		}
-		if (
-			Array.isArray(a) &&
-			a.length === b.length &&
-			a.every((x: any) => typeof x === "number") &&
-			b.every((x: any) => typeof x === "number")
-		) {
-			a = [...a].sort((x: number, y: number) => x - y);
-			b = [...b].sort((x: number, y: number) => x - y);
-		}
-		if (Array.isArray(a)) {
-			const idKey = ["pid", "gid", "eid", "tid", "dpid"].find(
-				(k) =>
-					a.length > 0 &&
-					a.every(
-						(x: any) => x && typeof x === "object" && x[k] !== undefined,
-					) &&
-					b.every((x: any) => x && typeof x === "object" && x[k] !== undefined),
-			);
-			if (idKey) {
-				const ma = new Map(a.map((x: any) => [x[idKey], x]));
-				const mb = new Map(b.map((x: any) => [x[idKey], x]));
-				const order = (m: Map<any, any>, other: Map<any, any>) =>
-					[...m.keys()].filter((k) => other.has(k)).join(",");
-				if (order(ma, mb) !== order(mb, ma)) {
-					out.push(
-						`${path}[order by ${idKey}]: ${order(ma, mb).slice(0, 60)} -> ${order(mb, ma).slice(0, 60)}`,
-					);
-				}
-				for (const k of new Set([...ma.keys(), ...mb.keys()])) {
-					diff(ma.get(k), mb.get(k), `${path}.${idKey}=${k}`, out);
-				}
-				return;
-			}
-		}
-		const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-		for (const k of keys) {
-			diff(a[k], b[k], `${path}.${k}`, out);
-		}
-		return;
-	}
-	if (
-		typeof a === "number" &&
-		typeof b === "number" &&
-		Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a))
-	) {
-		return;
-	}
-	if (a !== b) {
-		out.push(
-			`${path}: ${JSON.stringify(a)?.slice(0, 80)} -> ${JSON.stringify(b)?.slice(0, 80)}`,
-		);
-	}
-};
-
-const runPages = async (picked: Record<string, string>) => {
-	const out: Record<string, unknown> = {};
-	for (const [id, kind] of PAGES) {
-		const view = (views as Record<string, any>)[id];
-		assert.isDefined(view, id);
-		const inputs =
-			view.processInputs?.(kind === "picked" ? picked : {}, {}) ?? {};
-		out[id] = norm(
-			await view.load({
-				inputs,
-				updateEvents: new Set(["firstRun"]),
-				prevInputs: undefined,
-				prevOutput: {},
-				conditions,
-			}),
-		);
-	}
-	return out;
-};
-
 test("every page reads as before the day while its games are live", async () => {
 	const today = await season.getSchedule(true);
 	const gids = today.map((x) => x.gid);
 	assert.isAbove(gids.length, 0);
 	const tid = today[0]!.homeTid;
 	const players = await idb.cache.players.indexGetAll("playersByTid", tid);
+	const { abbrev } = g.get("teamInfoCache")[tid]!;
 	const picked = {
-		abbrev: g.get("teamInfoCache")[tid]!.abbrev,
-		tid: String(tid),
+		team: `${abbrev}_${tid}`,
 		pid: String(players[0]!.pid),
 		season: String(g.get("season")),
 	};
 
-	const before = await runPages(picked);
-	const leaksNow = async () => {
-		const now = await runPages(picked);
-		const leaks: string[] = [];
-		for (const [id] of PAGES) {
-			const d: string[] = [];
-			diff(before[id], now[id], "", d);
-			for (const line of d) {
-				const path = line.split(": ")[0]!;
-				if (!ALLOWED.some((re) => re.test(path))) {
-					leaks.push(`${id}${line}`);
-				}
-			}
-		}
-		return leaks.slice(0, 40);
-	};
+	const pages: Record<string, LivePage> = Object.fromEntries([
+		...PAGES.map((id) => [id, { id, params: {} }]),
+		...PICKED_PAGES.map((id) => [id, { id, params: picked }]),
+	]);
+
+	const before = await readPages(pages);
+	const leaksNow = async () =>
+		pageLeaks(before, await readPages(pages)).slice(0, 40);
 
 	// The games are in the file, their day not closed yet.
 	setLiveClockProvider(() => new Set(gids));
@@ -289,7 +167,7 @@ test("every page reads as before the day while its games are live", async () => 
 		showOrHoldNotification({ text, type: "gameWon" }, () => {
 			popped.push(text);
 		});
-	const story = `<a href="/l/1/game_log/${picked.abbrev}/${picked.season}/${gids[0]}">won</a>`;
+	const story = `<a href="/l/1/game_log/${abbrev}/${picked.season}/${gids[0]}">won</a>`;
 	await pop(story);
 	await pop("Something else");
 	await releaseHeldNotifications();
@@ -299,8 +177,11 @@ test("every page reads as before the day while its games are live", async () => 
 	setLiveClockProvider(undefined);
 	await releaseHeldNotifications();
 	assert.deepEqual(popped, ["Something else", story]);
-	const over = await runPages(picked);
-	const d: string[] = [];
-	diff(before.standings, over.standings, "", d);
-	assert.isAbove(d.length, 0, "standings with the day in");
+	const over = pageLeaks(before, await readPages(pages));
+	for (const id of ["standings", "roster", "teamStats"]) {
+		assert.isTrue(
+			over.some((line) => line.startsWith(id)),
+			id,
+		);
+	}
 }, 600_000);

@@ -112,7 +112,7 @@ export const getStats = async ({
 }) => {
 	const stats = statsTable.stats;
 	// (A game still being played live on somebody's screen isn't in these yet.)
-	const liveShown = college ? undefined : await getLiveShown();
+	const liveShown = await getLiveShown();
 	const seasonAttrs = getSeasonAttrs(usePts);
 	const teams = (
 		await team.getFormattedAll({

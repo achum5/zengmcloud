@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1633,
+		date: "2026-12-21",
+		text: "College games being played live stay hidden till they end too: school schedules, Daily Schedule, standings, Top 25, power rankings, bracketology, team and player stats and award races all wait for the final, just like on the pro side.",
+	},
+	{
 		n: 1632,
 		date: "2026-12-21",
 		text: "The Nightly Recap is now its story: the night's scores in team colors, tap to open. Each game is a 30-second reel (replays only of game-winning shots), with the spread, over/under, network, score by quarter and attendance under the score, plus each team's best lines. The full recap video is still there: the pop-out button at the top of the story.",

@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { collegeWatchScope } from "../core/collegeLevel/watchScope.ts";
 import { getSchoolTeams, schoolTeamBrief } from "../core/collegeLevel/read.ts";
@@ -37,7 +38,7 @@ const schoolTop25 = async (weekIn: number | "latest") => {
 	const previous = index > 0 ? weeks[index - 1] : undefined;
 	const prevRanks = previous ? pollWeekRanks(previous) : undefined;
 	const confs = g.get("collegeConfs") ?? [];
-	const teams = await getSchoolTeams(season);
+	const teams = await getSchoolTeams(season, await getLiveShown());
 	const latest = index === weeks.length - 1;
 	// Watch List only (collegeLevel/watchScope.ts): the flagged players at
 	// each school, by its row.

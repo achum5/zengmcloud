@@ -214,7 +214,7 @@ export default defineView({
 					seasonAttrs: ["won", "lost"],
 					stats,
 					season: inputs.season,
-					liveShown: inputs.college ? undefined : await getLiveShown(),
+					liveShown: await getLiveShown(),
 					college: inputs.college,
 				})
 			).filter(

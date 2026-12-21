@@ -17,7 +17,12 @@ import {
 	schoolTid,
 	sidOfTid,
 } from "../../../common/college.ts";
-import type { Player, TeamSeason, TeamStats } from "../../../common/types.ts";
+import type {
+	LiveShown,
+	Player,
+	TeamSeason,
+	TeamStats,
+} from "../../../common/types.ts";
 import { collegeLineOf, collegeLinesOf } from "./stats.ts";
 import { g } from "../../util/index.ts";
 import { team } from "../index.ts";
@@ -367,7 +372,8 @@ export const firstCollegeSeason = () =>
 // Every school as BBGM's pages read teams (team.getFormattedAll, the schools
 // read as teams, as the Power Rankings reads them): its names and logo as of
 // the season, conference, record and points for and against, by tid.
-export const getSchoolTeams = async (season: number) =>
+// (liveShown: a game still being played live isn't in them yet.)
+export const getSchoolTeams = async (season: number, liveShown?: LiveShown) =>
 	new Map(
 		(
 			await team.getFormattedAll({
@@ -385,6 +391,7 @@ export const getSchoolTeams = async (season: number) =>
 				season,
 				showNoStats: true,
 				college: true,
+				liveShown,
 			})
 		).map((t) => [t.tid, t]),
 	);

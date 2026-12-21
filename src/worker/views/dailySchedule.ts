@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { confsByName } from "../../common/confs.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import {
@@ -21,6 +22,7 @@ import {
 } from "../util/getDayGamesForRecap.ts";
 import { buildFront, buildHub } from "./dailyScheduleHub.ts";
 import {
+	isCollegeGid,
 	collegeDayDate,
 	isSchoolTid,
 	schoolTid,
@@ -218,13 +220,17 @@ export default defineView({
 			// The college level's schools: their rows that season, Top 25
 			// ranks, the coach's school.
 			const schools = college ? await getSchools() : undefined;
+			// (A game still being played live isn't in a record yet.)
+			const liveShown = college ? await getLiveShown() : undefined;
 			const schoolSeasons = college
-				? await getSchoolSeasons(inputs.season)
+				? (await getSchoolSeasons(inputs.season)).map((ss) =>
+						liveShown ? liveShown.teamSeason(ss) : ss,
+					)
 				: [];
 			const ranks = schoolRanks(inputs.season, schoolSeasons);
 			// Each conference's schools in standings order (orderTeams).
 			const confOrders = college
-				? await orderSchoolsByConf(inputs.season)
+				? await orderSchoolsByConf(inputs.season, { liveShown })
 				: new Map<number, never[]>();
 			// Watch List only: the flagged players' games and lines, as if they
 			// were all there is in college (collegeLevel/watchScope.ts).
@@ -351,11 +357,23 @@ export default defineView({
 				// Games still being played live somewhere read as in progress, and
 				// in the playoffs what their tip-off worked out (the next day's
 				// games) is not there yet - see liveGameGate.ts.
+				// (This side's games: the pros' days and phase aren't the college
+				// nights', which show as days of their own.)
+				const liveGate =
+					inputs.season === currentSeason ? await getLiveGate() : undefined;
 				const gate =
-					inputs.season === currentSeason && !college
-						? await getLiveGate()
-						: undefined;
-				const liveRows = gate ? [...gate.games.values()] : [];
+					liveGate && college
+						? { ...liveGate, dayCutoff: undefined, phase: undefined }
+						: liveGate;
+				const liveRows = gate
+					? [...gate.games.values()]
+							.filter((game) => isCollegeGid(game.gid) === college)
+							.map((game) =>
+								college && game.day !== undefined
+									? { ...game, day: shown(game.day) }
+									: game,
+							)
+					: [];
 
 				let schedule;
 				// THE TRADE DEADLINE, READ AS PART OF ITS NIGHT. It is a sim day of
@@ -417,11 +435,13 @@ export default defineView({
 					}
 					if (liveDay !== undefined) {
 						let playedPast = false;
-						for (const game of await idb.cache.games.getAll()) {
+						for (const game of college
+							? Object.values(await idb.cache.collegeGamesByKey())
+							: await idb.cache.games.getAll()) {
 							if (
 								game.season === inputs.season &&
 								game.day !== undefined &&
-								game.day > liveDay
+								(college ? shown(game.day) : game.day) > liveDay
 							) {
 								playedPast = true;
 								break;
@@ -810,6 +830,7 @@ export default defineView({
 					upcoming = (
 						await getUpcoming({
 							college: true,
+							withLive: true,
 							cid,
 							day,
 							withTotals: true,

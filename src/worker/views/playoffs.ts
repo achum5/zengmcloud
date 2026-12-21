@@ -126,7 +126,11 @@ export const collegePlayoffs = async (season: number, pageIn: string) => {
 	// the one asked for), else as it would be if the season ended now.
 	const bracketology =
 		current && page.kind === "national"
-			? await bracketologyPage(season, page.edition ?? "latest")
+			? await bracketologyPage(
+					season,
+					page.edition ?? "latest",
+					await getLiveShown(),
+				)
 			: undefined;
 	let projection;
 	if (bracketology) {

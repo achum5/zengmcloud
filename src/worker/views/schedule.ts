@@ -51,6 +51,7 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import {
 	collegeDayDate,
+	isCollegeGid,
 	isSchoolTid,
 	schoolTid,
 	sidOfTid,
@@ -112,6 +113,7 @@ export const getUpcoming = async ({
 	day,
 	onlyOneGame,
 	tid,
+	withLive,
 	withTotals,
 	college = tid !== undefined && isSchoolTid(tid),
 }: {
@@ -125,11 +127,37 @@ export const getUpcoming = async ({
 	// records, Top 25 ranks, names and logos, and each game's line from the
 	// efficiency ratings in place of the spread from team ovrs.
 	college?: boolean;
+	// A college game still being played live too, marked live, as it stood
+	// going into it. (The pros' are liveScheduleRow's.)
+	withLive?: boolean;
 }) => {
+	const collegeLive = [];
+	if (college && withLive) {
+		const thisSeason = g.get("season");
+		const dated = collegeNightsDated(thisSeason);
+		for (const game of (await getLiveGate()).games.values()) {
+			if (isCollegeGid(game.gid) && game.day !== undefined) {
+				collegeLive.push({
+					gid: game.gid,
+					homeTid: game.teams[0].tid,
+					awayTid: game.teams[1].tid,
+					neutralSite: game.neutralSite,
+					day: shownCollegeDay(thisSeason, game.day),
+					...(dated ? { date: collegeDayDate(thisSeason, game.day) } : {}),
+					night: game.day,
+				});
+			}
+		}
+	}
+	const liveGids = new Set(collegeLive.map((game) => game.gid));
 	const schedule: (ScheduleGame & {
 		neutralSite?: boolean;
 		night?: number;
-	})[] = college ? await collegeScheduleShown() : await season.getSchedule();
+	})[] = college
+		? [...collegeLive, ...(await collegeScheduleShown())].sort(
+				(a, b) => a.night - b.night || a.gid - b.gid,
+			)
+		: await season.getSchedule();
 
 	const firstGame = schedule[0];
 	if (!firstGame) {
@@ -211,6 +239,8 @@ export const getUpcoming = async ({
 		college,
 		// (A school's season row yet to be made reads 0-0.)
 		addDummySeason: college,
+		// (Its conference record too, for a game still being played live.)
+		liveShown: college ? await getLiveShown() : undefined,
 	});
 	const teamsByTid = groupByUnique(teams, "tid");
 	// (Schools' Top 25 ranks, by sid.)
@@ -220,7 +250,7 @@ export const getUpcoming = async ({
 	// in them yet - see liveGameGate.ts.)
 	const liveGate = await getLiveGate();
 	const liveDeltas =
-		liveGate.games.size === 0
+		liveGate.games.size === 0 || college
 			? undefined
 			: recordDeltas(liveGate.games.values(), {
 					otlSetting: !!g.get("otl", "current"),
@@ -505,7 +535,7 @@ export const getUpcoming = async ({
 	// the predicted points as the total, the favorite's chance to win.
 	const efficiency =
 		college && filteredSchedule.length > 0
-			? await collegeEfficiency(g.get("season"))
+			? await collegeEfficiency(g.get("season"), Infinity, await getLiveShown())
 			: undefined;
 	const collegeLine = (game: {
 		homeTid: number;
@@ -546,6 +576,7 @@ export const getUpcoming = async ({
 		numGamesToWinSeries?: number;
 		season: number;
 		spread?: number;
+		live?: true;
 		// A college game's: the favorite's chance to win (efficiency ratings).
 		winProb?: number;
 		total?: number;
@@ -562,6 +593,7 @@ export const getUpcoming = async ({
 				date,
 				day,
 				gid,
+				...(liveGids.has(gid) ? { live: true as const } : {}),
 				season: g.get("season"),
 				...collegeLine(game),
 				teams,
@@ -1028,6 +1060,7 @@ const updateUpcoming = async ({
 		let scheduled = (
 			await getUpcoming({
 				tid: inputs.tid,
+				withLive: true,
 			})
 		).filter((game) => dayCutoff === undefined || game.day <= dayCutoff);
 		// A school's tournament games: the tournament, region and round, each
@@ -1036,13 +1069,18 @@ const updateUpcoming = async ({
 			const tourneys = await collegeTourneyGames(inputs.season);
 			scheduled = scheduled.map((game) => withTourney(game, tourneys));
 		}
-		const live = [...gate.games.values()]
-			.filter(
-				(game) =>
-					game.teams[0].tid === inputs.tid || game.teams[1].tid === inputs.tid,
-			)
-			.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid)
-			.map(liveScheduleRow);
+		// (A school's live game is one of those, marked.)
+		const live = school
+			? scheduled.filter((game) => game.live)
+			: [...gate.games.values()]
+					.filter(
+						(game) =>
+							game.teams[0].tid === inputs.tid ||
+							game.teams[1].tid === inputs.tid,
+					)
+					.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid)
+					.map(liveScheduleRow);
+		scheduled = scheduled.filter((game) => !game.live);
 		const upcoming: UpcomingRow[] = [...live, ...scheduled];
 
 		// Its next game, when it's one of today's: watched live (or simmed).
@@ -1065,7 +1103,7 @@ const updateUpcoming = async ({
 			school
 				? [
 						...new Set(
-							scheduled.flatMap((game) =>
+							upcoming.flatMap((game) =>
 								game.teams
 									.map((t) => t.tid)
 									.filter((tid) => tid >= 0 && tid !== inputs.tid),

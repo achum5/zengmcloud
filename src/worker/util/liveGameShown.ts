@@ -32,6 +32,7 @@ import {
 	type RecordDelta,
 } from "./liveGameGate.ts";
 import { processPlayerStats } from "./processPlayerStats.ts";
+import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
 import { liveEventMark } from "./liveSpoilers.ts";
 import { shownAdvStats, withShownAdvStats } from "./liveAdvStats.ts";
 import playerStatsInfo from "../core/player/stats.ts";
@@ -332,49 +333,60 @@ export const buildLiveShown = ({
 		}
 	}
 
-	let seasonGamesSorted: readonly Game[] | undefined;
-	const getSeasonGames = () => {
-		if (!seasonGamesSorted) {
-			seasonGamesSorted = seasonGames()
-				.filter((game) => game.season === season)
-				.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid);
-		}
-		return seasonGamesSorted;
-	};
+	// The pros' or the schools', each on days of its own.
+	const seasonGamesSorted = new Map<boolean, readonly Game[]>();
+	const getSeasonGames = (college: boolean) =>
+		seasonGamesSorted.getOrInsertComputed(college, () =>
+			seasonGames()
+				.filter(
+					(game) =>
+						game.season === season && isCollegeGid(game.gid) === college,
+				)
+				.sort((a, b) => (a.day ?? 0) - (b.day ?? 0) || a.gid - b.gid),
+		);
 
 	const lastTenByTid = new Map<number, ReturnType<typeof lastTenAndStreak>>();
 
 	// A player's box score lines in the season's games still shown.
-	const appearancesByPid = new Map<
-		number,
-		{ game: Game; tid: number; box: Box }[]
-	>();
-	const appearances = (pid: number) => {
-		let list = appearancesByPid.get(pid);
-		if (!list) {
-			list = [];
-			for (const game of getSeasonGames()) {
+	type Appearance = { game: Game; tid: number; box: Box };
+	const appearancesByPid = new Map<boolean, Map<number, Appearance[]>>();
+	const appearances = (pid: number, college: boolean) => {
+		let byPid = appearancesByPid.get(college);
+		if (!byPid) {
+			byPid = new Map();
+			for (const game of getSeasonGames(college)) {
 				if (hides(game.gid)) {
 					continue;
 				}
 				for (const t of game.teams) {
-					const box = (t.players as Box[] | undefined)?.find(
-						(p) => p.pid === pid,
-					);
-					if (box) {
+					for (const box of (t.players ?? []) as Box[]) {
+						const list = byPid.get(box.pid) ?? [];
 						list.push({ game, tid: t.tid, box });
+						byPid.set(box.pid, list);
 					}
 				}
 			}
-			appearancesByPid.set(pid, list);
+			appearancesByPid.set(college, byPid);
 		}
-		return list;
+		return byPid.get(pid) ?? [];
 	};
 
 	// Whether he had dressed for this team, since he last played for another,
 	// in a game still shown - so the row was there going in.
 	const dressedGoingIn = (pid: number, tid: number, playoffs: boolean) => {
-		const list = appearances(pid).filter((x) => !!x.game.playoffs === playoffs);
+		// (A school dresses its whole roster every game, the same one all
+		// season, and few of its box scores are saved with their lines.)
+		if (isSchoolTid(tid)) {
+			return getSeasonGames(true).some(
+				(game) =>
+					!hides(game.gid) &&
+					!!game.playoffs === playoffs &&
+					(game.teams[0].tid === tid || game.teams[1].tid === tid),
+			);
+		}
+		const list = appearances(pid, false).filter(
+			(x) => !!x.game.playoffs === playoffs,
+		);
 		const lastElsewhere = list.findLastIndex((x) => x.tid !== tid);
 		return list.some((x, i) => x.tid === tid && i > lastElsewhere);
 	};
@@ -390,7 +402,10 @@ export const buildLiveShown = ({
 		const stat = maxKey.replace("Max", "");
 		// (null, as addStatsRow has it before there's a high.)
 		let best: [number, number] | null = null;
-		for (const { game, tid: gameTid, box } of appearances(pid)) {
+		for (const { game, tid: gameTid, box } of appearances(
+			pid,
+			isSchoolTid(tid),
+		)) {
 			if (gameTid !== tid || !!game.playoffs !== playoffs || !(box.gp > 0)) {
 				continue;
 			}
@@ -425,7 +440,12 @@ export const buildLiveShown = ({
 			}
 			let recent = lastTenByTid.get(ts.tid);
 			if (!recent) {
-				recent = lastTenAndStreak(getSeasonGames(), ts.tid, hides, otlSetting);
+				recent = lastTenAndStreak(
+					getSeasonGames(isSchoolTid(ts.tid)),
+					ts.tid,
+					hides,
+					otlSetting,
+				);
 				lastTenByTid.set(ts.tid, recent);
 			}
 			if (Array.isArray(out.lastTen)) {
@@ -487,19 +507,18 @@ export const buildLiveShown = ({
 		return out as typeof ts;
 	};
 
-	// The season's last day with games.
-	let lastDay: number | undefined;
-	const getLastDay = () => {
-		if (lastDay === undefined) {
-			lastDay = -Infinity;
-			for (const game of getSeasonGames()) {
+	// The season's last day with games, the pros' or the schools'.
+	const lastDays = new Map<boolean, number>();
+	const getLastDay = (college: boolean) =>
+		lastDays.getOrInsertComputed(college, () => {
+			let lastDay = -Infinity;
+			for (const game of getSeasonGames(college)) {
 				if (typeof game.day === "number" && game.day > lastDay) {
 					lastDay = game.day;
 				}
 			}
-		}
-		return lastDay;
-	};
+			return lastDay;
+		});
 
 	// A player's injury going into his hidden game (see tipOffInjury), if no
 	// day has been played after it: otherwise his stored injury has later
@@ -514,7 +533,7 @@ export const buildLiveShown = ({
 				first = side;
 			}
 		}
-		if (!first || first.game.day! < getLastDay()) {
+		if (!first || first.game.day! < getLastDay(isCollegeGid(first.game.gid))) {
 			return;
 		}
 		return tipOffInjury(first.box);
@@ -817,6 +836,11 @@ export const getLiveShown = async (): Promise<LiveShown | undefined> => {
 	return await memo.shown;
 };
 
+// Copies with the games already taken out: handed back as they are when asked
+// for again (a page passes its player on to code that asks for itself), never
+// taken out twice.
+const shownPlayers = new WeakSet<object>();
+
 const readLiveShown = async (
 	gate: LiveGate,
 ): Promise<LiveShown | undefined> => {
@@ -830,7 +854,13 @@ const readLiveShown = async (
 		];
 		// (The cache holds this season's games, and hands back its own rows:
 		// only ever read here.)
-		const seasonGames = await idb.cache.games.getAll();
+		// (The schools' are kept apart: read only for one of theirs.)
+		const seasonGames: Game[] = [...(await idb.cache.games.getAll())];
+		if ([...gate.games.keys()].some((gid) => isCollegeGid(gid))) {
+			for (const game of Object.values(await idb.cache.collegeGamesByKey())) {
+				seasonGames.push(game);
+			}
+		}
 		const base = buildLiveShown({
 			games: [...gate.games.values()],
 			season,
@@ -848,12 +878,20 @@ const readLiveShown = async (
 		// And the advanced stats worked out from those totals, as they were
 		// before these games (liveAdvStats.ts).
 		const adv = await shownAdvStats(base, gate.games.values());
-		if (!adv || adv.size === 0) {
-			return base;
-		}
 		return {
 			...base,
-			player: (p) => withShownAdvStats(base.player(p), adv),
+			player: (p) => {
+				if (shownPlayers.has(p)) {
+					return p;
+				}
+				const shown = base.player(p);
+				const withAdv =
+					adv && adv.size > 0 ? withShownAdvStats(shown, adv) : shown;
+				if (withAdv !== p) {
+					shownPlayers.add(withAdv);
+				}
+				return withAdv;
+			},
 		};
 	} catch (error) {
 		console.error("Live game shown numbers failed", error);
