@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1641,
+		n: 1643,
 		date: "2026-12-21",
 		text: "3D games now open like a real broadcast, with a flyover of the city: its real streets, buildings, bridges and hills in 3D, in that month's weather, with the sun where it is at tip-off. San Francisco, New York and Denver are first. More cities are coming. Tap Skip to go straight to the pregame show.",
+	},
+	{
+		n: 1642,
+		date: "2026-12-21",
+		text: "3D games look more like a real broadcast: a real hardwood floor with its own boards and the arena lights shining in it, softer shadows at the players' feet, reflections that look like light on a polished floor, smooth stripes and trim on the uniforms, and stands that fade into the distance. It takes no more of your phone's memory or speed.",
+	},
+	{
+		n: 1641,
+		date: "2026-12-21",
+		text: "3D games: when a jumper goes up, defenders now find their own man and box him out on the way to the glass, the way NBA teams do. The man who gets the rebound holds his box-out until the ball comes off the rim, then goes and gets it.",
 	},
 	{
 		n: 1640,

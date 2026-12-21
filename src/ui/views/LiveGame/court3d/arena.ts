@@ -4721,6 +4721,16 @@ export const drawBall = (
 const LIGHT_Y = RAFTERS.origin.y;
 // (The lights hang just under the truss's lower chord - see paintRafters.)
 const LIGHT_Z = RAFTERS.origin.z - 2.2 - 2 / 8;
+// (And as the card's floor has them in it - see gpu/floorLit.ts: that row,
+// the one over the near stands - the building the same all round - how high,
+// and one lamp to the next.)
+export const FLOOR_LIGHTS = {
+	far: LIGHT_Y,
+	near: 50 - LIGHT_Y,
+	z: LIGHT_Z,
+	x0: X0 + LIGHT_FIRST,
+	gap: LIGHT_GAP,
+} as const;
 const GLINT_R = 1.6;
 const GLINT_DRAWN = 2.8;
 const GLINT_ALPHA = 0.42;
