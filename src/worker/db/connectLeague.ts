@@ -92,6 +92,7 @@ import {
 import {
 	COLLEGE_GID_MIN,
 	collegeTidOf,
+	draftRatingsFromRows,
 	isSchoolTid,
 	moveLegacyCommittedProspect,
 	rowOfCollegeAwards,
@@ -2576,6 +2577,24 @@ const migrate = async ({
 			}
 			loadLog(`v108 committed high schoolers to the college level: ${moved}`);
 		}
+	}
+
+	// A college player's draft numbers (Draft History's "At Draft") follow
+	// his ratings till a team takes him since version 109; before, they stayed
+	// as of when he was last a prospect, out of high school
+	// (common/college.ts draftRatingsFromRows).
+	if (oldVersion < 109 && db.objectStoreNames.contains("players")) {
+		let fixed = 0;
+		let cursor = await transaction.objectStore("players").openCursor();
+		while (cursor) {
+			const p = cursor.value;
+			if (draftRatingsFromRows(p)) {
+				await cursor.update(p);
+				fixed += 1;
+			}
+			cursor = await cursor.continue();
+		}
+		loadLog(`v109 college players' draft numbers from their ratings: ${fixed}`);
 	}
 
 	// Next update - do similar to `oldVersion < 71` above for numPlayoffRounds and draftType, from loadGameAttributes

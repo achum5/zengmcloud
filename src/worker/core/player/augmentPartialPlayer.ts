@@ -17,6 +17,7 @@ import { bySport } from "../../../common/sportFunctions.ts";
 import { randInt } from "../../../common/random.ts";
 import { cleanPlayerGear } from "../../../common/playerGear.ts";
 import { recruitmentsFromSchool } from "../../../common/collegeRecruitments.ts";
+import { draftRatingsFromRows } from "../../../common/college.ts";
 
 /**
  * Take a partial player object, such as from an uploaded JSON file, and add everything it needs to be a real player object.
@@ -377,6 +378,11 @@ const augmentPartialPlayer = async (
 	}
 	if (typeof p.draft.ovr !== "number") {
 		p.draft.ovr = 0;
+	}
+	// A college player's draft numbers from a file before version 109: from
+	// his ratings, as the database upgrade does.
+	if (version === undefined || version < 109) {
+		draftRatingsFromRows(p);
 	}
 
 	// Don't delete p.pos because it is used as a marker that this is from a league file and we shouldn't automatically change pos over time

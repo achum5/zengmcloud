@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1609,
+		date: "2026-12-21",
+		text: "Draft History: the At Draft ratings of players drafted out of college are now their ratings when they were drafted, not their ratings from when they first got to school. Leagues already played are fixed the next time they load.",
+	},
+	{
 		n: 1608,
 		date: "2026-12-21",
 		text: "3D games: help defenders give a player posting up or standing with the ball more room, like NBA help does, instead of sagging in on him. A helper the play has drawn in too close now drifts back out to where NBA help would be, at an NBA pace, so post-ups get doubled less often and the other defenders stay closer to their own men.",

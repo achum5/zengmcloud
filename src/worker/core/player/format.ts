@@ -331,14 +331,13 @@ const processAttrs = (
 			output.draft = { ...p.draft, age: p.draft.year - p.born.year };
 
 			if (fuzz) {
-				output.draft.ovr = player.fuzzRating(
-					output.draft.ovr,
-					p.ratings[0].fuzz,
-				);
-				output.draft.pot = player.fuzzRating(
-					output.draft.pot,
-					p.ratings[0].fuzz,
-				);
+				// The scouts' fuzz of the season they're from: his draft year's
+				// row (his first, unless he went to school first).
+				const draftFuzz = (
+					p.ratings.findLast((r) => r.season <= p.draft.year) ?? p.ratings[0]
+				).fuzz;
+				output.draft.ovr = player.fuzzRating(output.draft.ovr, draftFuzz);
+				output.draft.pot = player.fuzzRating(output.draft.pot, draftFuzz);
 			}
 			// draft.ovr/pot ARE the scouting report from his draft class, so they
 			// go with his prospect seasons (draftShownCoarse).

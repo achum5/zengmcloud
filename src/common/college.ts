@@ -427,6 +427,50 @@ export const firstCollegeSeasonOf = ({
 		Math.min(collegeFirstSeason ?? Infinity, collegeDraftFrom ?? -Infinity),
 	);
 
+// A player no team has drafted yet: a draft prospect, or anyone at the
+// college level (a school's player, a recruit, a transfer). His draft numbers
+// (p.draft.ovr/pot/skills, the scouting report Draft History shows "At
+// Draft") follow his ratings until a team takes him: player/develop.ts.
+export const awaitsDraft = (tid: number) =>
+	tid === PLAYER.UNDRAFTED || isCollegeTid(tid);
+
+// Before version 109 a college player's draft numbers stayed as of the last
+// time he was a prospect (out of high school, or when the league was made),
+// however he grew at school. Who they belong to: anyone awaiting the draft
+// or who left school for it. They come from his ratings as the draft took
+// him: his latest row while he awaits it, else his last row of his draft
+// year (or before). Returns whether they changed.
+export const draftRatingsFromRows = (p: {
+	tid: number;
+	school?: { exit?: string };
+	draft: { year: number; ovr: number; pot: number; skills: string[] };
+	ratings: { season: number; ovr: number; pot: number; skills: string[] }[];
+}) => {
+	if (
+		!p.school ||
+		!(awaitsDraft(p.tid) || p.school.exit === "draft") ||
+		!p.draft ||
+		!Array.isArray(p.ratings)
+	) {
+		return false;
+	}
+	const row = awaitsDraft(p.tid)
+		? p.ratings.at(-1)
+		: p.ratings.findLast((r) => r.season <= p.draft.year);
+	if (
+		!row ||
+		(p.draft.ovr === row.ovr &&
+			p.draft.pot === row.pot &&
+			JSON.stringify(p.draft.skills) === JSON.stringify(row.skills))
+	) {
+		return false;
+	}
+	p.draft.ovr = row.ovr;
+	p.draft.pot = row.pot;
+	p.draft.skills = [...row.skills];
+	return true;
+};
+
 // A high schooler committed to a school when college arrived (a draft
 // prospect too young for college then: collegeLevel/setup.ts
 // convertMadeUpClasses), waiting to enroll: at the college level as a

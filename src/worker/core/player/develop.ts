@@ -1,14 +1,11 @@
-import {
-	NOT_REAL_POSITIONS,
-	PLAYER,
-	POSITIONS,
-} from "../../../common/constants.ts";
+import { NOT_REAL_POSITIONS, POSITIONS } from "../../../common/constants.ts";
 import {
 	developSeason,
 	developSeasonValuesSync,
 	getRealPlayerDeterminismInfo,
 } from "./developSeason.ts";
 import ovr from "./ovr.ts";
+import { awaitsDraft } from "../../../common/college.ts";
 import pos from "./pos.ts";
 import skills from "./skills.ts";
 import { g, helpers } from "../../util/index.ts";
@@ -304,7 +301,9 @@ const develop = async (
 
 	ratings.skills = skills(ratings);
 
-	if (p.tid === PLAYER.UNDRAFTED) {
+	// Till a team takes him (at school too), his draft numbers are his
+	// ratings now.
+	if (awaitsDraft(p.tid)) {
 		p.draft.ovr = ratings.ovr;
 
 		if (!skipPot) {
