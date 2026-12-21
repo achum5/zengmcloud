@@ -1050,6 +1050,7 @@ export class FirebaseTransport implements SyncTransport {
 		pick: number,
 		leaseMs: number,
 		run?: string,
+		goneRun?: string,
 	): Promise<boolean> {
 		const ref = doc(
 			this.db,
@@ -1070,6 +1071,7 @@ export class FirebaseTransport implements SyncTransport {
 					leaseMs,
 					holderId: this.clientId,
 					holderRun: run,
+					goneRun,
 				});
 				if ("refused" in result) {
 					rejection = result.refused;

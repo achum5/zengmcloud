@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1596,
+		date: "2026-12-21",
+		text: 'Shared leagues: if your phone is in the middle of a ready-up step (a free agency day, a pick) and you close the app and open it again, it picks the step straight back up. The whole league used to sit on "Simming..." for up to 10 minutes.',
+	},
+	{
 		n: 1595,
 		date: "2026-12-21",
 		text: "3D games: defenders off the ball no longer chase every dribble. Helpers now drift from where they are like NBA help does, instead of running to a new spot every moment, so the defense looks calmer and more natural while still helping the same amount.",

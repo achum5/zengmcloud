@@ -159,11 +159,18 @@ type PhoneOptions = {
 	// The busy check as it was: any open claim within its lease, whether or
 	// not the league is already past its step.
 	oldBusyRule?: boolean;
+	// This phone can't tell its own dead runs from live ones (no Web Locks):
+	// a reopened app waits out its old run's lease, as before.
+	noRunLocks?: boolean;
 };
 
 class Phone {
 	readonly id: string;
-	readonly run: string | undefined;
+	run: string | undefined;
+	// Runs of the app on this phone that have died (runAlive.ts).
+	readonly goneRuns = new Set<string>();
+	readonly noRunLocks: boolean;
+	private reopens = 0;
 	applied = 0;
 	knownHead = 0;
 	claimSeen: AdvanceClaimDoc | undefined;
@@ -180,7 +187,7 @@ class Phone {
 	lines: string[] = [];
 	// Called as a step starts running here (scripts freeze a phone mid-step).
 	onRunStart: ((index: number) => void) | undefined;
-	readonly turns = new StepTurns();
+	turns = new StepTurns();
 	private thaw: (() => void)[] = [];
 	private epoch = 0;
 	private lastRejection: string | undefined;
@@ -199,6 +206,7 @@ class Phone {
 		this.hidden = options.hidden ?? false;
 		this.cannotRun = options.cannotRun ?? false;
 		this.oldBusyRule = options.oldBusyRule ?? false;
+		this.noRunLocks = options.noRunLocks ?? false;
 		this.runMs = options.runMs ?? 1_000;
 		this.latency = options.latency ?? [50, 250];
 		this.fault = options.fault ?? (() => undefined);
@@ -229,6 +237,28 @@ class Phone {
 		for (const resume of thaw) {
 			resume();
 		}
+		this.hear();
+	}
+
+	// The app closed and opened again (iOS reloading the page on the way back
+	// from the background): the run that was going dies where it stood - its
+	// step never lands, nothing it hadn't saved survives - and a new run
+	// starts from the phone's save, with its own step-turn loop.
+	reopen() {
+		if (this.run !== undefined) {
+			this.goneRuns.add(this.run);
+		}
+		this.reopens += 1;
+		this.run = `${this.id}-run-${this.reopens + 1}`;
+		if (this.running) {
+			// Its step never ran to the end.
+			this.ran.pop();
+		}
+		this.running = false;
+		this.frozen = false;
+		this.thaw = [];
+		this.epoch += 1;
+		this.turns = new StepTurns();
 		this.hear();
 	}
 
@@ -270,8 +300,13 @@ class Phone {
 		failed: T,
 	): Promise<T> {
 		const epoch = this.epoch;
+		const run = this.run;
 		await this.hop();
 		await this.awake();
+		if (run !== this.run) {
+			// That run is dead.
+			return never();
+		}
 		const fault = this.oneShot.get(kind) ?? this.fault(kind);
 		this.oneShot.delete(kind);
 		if (this.offline || fault === "hang") {
@@ -298,6 +333,14 @@ class Phone {
 
 	private claimEffect(step: Step) {
 		return () => {
+			const held = this.room.claim;
+			const goneRun =
+				!this.noRunLocks &&
+				held?.holderId === this.id &&
+				held.holderRun !== undefined &&
+				this.goneRuns.has(held.holderRun)
+					? held.holderRun
+					: undefined;
 			const result = claimAdvance(this.room.claim, {
 				draftKey: step.stageKey,
 				pick: step.step,
@@ -305,6 +348,7 @@ class Phone {
 				leaseMs: LEASE,
 				holderId: this.id,
 				holderRun: this.run,
+				goneRun,
 			});
 			if ("refused" in result) {
 				this.lastRejection = result.refused;
@@ -343,11 +387,16 @@ class Phone {
 			return;
 		}
 		const base = this.applied;
+		const run = this.run;
 		this.ran.push(keyOf(step));
 		this.running = true;
 		this.onRunStart?.(base);
 		await sleep(this.runMs);
 		await this.awake();
+		if (run !== this.run) {
+			// The app was reopened under it: this run is gone.
+			return never<void>();
+		}
 		this.running = false;
 		// Published with the step (the after-action hook).
 		if (this.room.publish(this, base, step)) {
@@ -683,6 +732,46 @@ describe("ready-up room (multi-phone bench)", () => {
 		assert.deepStrictEqual(room.steps.map(keyOf), PLAN.map(keyOf));
 		assert.strictEqual(a.discards, 1);
 		assert.isAtLeast(room.longestWait(), LEASE);
+	});
+
+	describe("TODAY (12-21, 21 days left): Dom's phone is slow on a day, he leaves the app and opens it again", () => {
+		const today = (dom: Partial<PhoneOptions> = {}) => {
+			const { room, phones } = makeRoom([
+				{ latency: [30, 80], runMs: 20_000, ...dom, id: "dom" },
+				{ id: "alex", latency: [40, 120] },
+			]);
+			const [phone] = phones as [Phone, Phone];
+			let reopened = false;
+			phone.onRunStart = (index) => {
+				if (!reopened && index >= 10) {
+					reopened = true;
+					// Ten seconds into the day he gives up on it and reopens the app.
+					setTimeout(() => {
+						phone.reopen();
+					}, 10_000);
+				}
+			};
+			return { room, dom: phone, reopenedYet: () => reopened };
+		};
+
+		test("REGRESSION: the reopened app takes the day straight back - no ten-minute wait", async () => {
+			const { room, dom, reopenedYet } = today();
+			await play(room, 60 * 60_000);
+			assert.isTrue(reopenedYet());
+			await assertSafe(room);
+			// The day: ten seconds before the reopen, then run again from the
+			// start (20 s) on the new run.
+			assert.isBelow(room.longestWait(), 60_000);
+			assert.strictEqual(dom.discards, 0);
+		});
+
+		test("CONTROL: a phone that can't tell its old run is gone waits out the lease", async () => {
+			const { room, reopenedYet } = today({ noRunLocks: true });
+			await play(room, 60 * 60_000);
+			assert.isTrue(reopenedYet());
+			await assertSafe(room);
+			assert.isAtLeast(room.longestWait(), LEASE - 30_000);
+		});
 	});
 
 	test("a phone that wins steps but can't run them hands them back at once", async () => {

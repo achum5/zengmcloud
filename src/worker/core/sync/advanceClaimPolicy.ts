@@ -45,8 +45,14 @@ export type AdvanceClaimDoc = {
 };
 
 // Who is asking: the device (its uid, which the rules make every write carry)
-// and the run of the app on it.
-export type ClaimAsker = { holderId: string; holderRun: string };
+// and the run of the app on it. `goneRun`: an earlier run of the app on this
+// same device that the asker has seen is gone (runAlive.ts) - the app was
+// closed and opened again while that run held a step.
+export type ClaimAsker = {
+	holderId: string;
+	holderRun: string;
+	goneRun?: string;
+};
 
 // The claim is this very run's own. A claim transaction whose commit landed
 // but whose reply was lost is retried by Firestore, and the retry reads the
@@ -66,6 +72,24 @@ export const isOwnRunClaim = (
 export type AdvanceClaimDecision =
 	| { grant: true; maxPick: number }
 	| { grant: false; reason: string };
+
+// The claim was made by a run of the app on the asker's own device that is
+// gone: closed, or reloaded, while it held the step. Nothing of that run can
+// publish any more, and what it had not yet saved went with it, so its step
+// is free for the run that replaced it - at once, not after the lease. Only
+// the device itself can know this (a run's lock lives on the device, and
+// only its own uid can name its runs), so no other device is ever let in by
+// it.
+export const isGoneOwnDeviceClaim = (
+	existing: Pick<AdvanceClaimDoc, "holderId" | "holderRun">,
+	asker: Partial<ClaimAsker>,
+): boolean =>
+	asker.goneRun !== undefined &&
+	asker.holderId !== undefined &&
+	existing.holderRun !== undefined &&
+	existing.holderRun === asker.goneRun &&
+	existing.holderRun !== asker.holderRun &&
+	existing.holderId === asker.holderId;
 
 // How long a COMPLETED newest step stays sealed before it can be re-claimed.
 //
@@ -139,6 +163,11 @@ export const decideAdvanceClaim = (
 		if (existing.pick === ask.pick && isOwnRunClaim(existing, ask)) {
 			return { grant: true, maxPick };
 		}
+		// Held by a run of the app on this same device that has since died
+		// (see isGoneOwnDeviceClaim).
+		if (existing.pick === ask.pick && isGoneOwnDeviceClaim(existing, ask)) {
+			return { grant: true, maxPick };
+		}
 		// Handed back by its holder: the step ran and the world didn't move.
 		if (existing.released) {
 			return { grant: true, maxPick };
@@ -170,6 +199,7 @@ export const claimAdvance = (
 		leaseMs: number;
 		holderId: string;
 		holderRun?: string;
+		goneRun?: string;
 	},
 ): { doc: AdvanceClaimDoc } | { refused: string } => {
 	const decision = decideAdvanceClaim(existing, ask);

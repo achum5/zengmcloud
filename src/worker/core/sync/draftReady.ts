@@ -64,6 +64,7 @@ import {
 	type ReadyPosition,
 } from "./stepClaim.ts";
 import { stillSyncOwner, syncRunId } from "./instanceOwner.ts";
+import { runIsGone } from "./runAlive.ts";
 import { StepTurns, type TurnOutcome } from "./stepTurn.ts";
 import { deviceAway } from "./pageVisibility.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
@@ -1325,12 +1326,13 @@ const evaluate = async () => {
 				// the league.
 				return stillSyncOwner();
 			},
-			claim: () =>
+			claim: async () =>
 				transport.claimDraftAdvance!(
 					stageKey,
 					step,
 					advanceLeaseMs(CLAIM_LEASE_MS),
 					run,
+					await goneOwnRun(stageKey, step, run, transport.clientId),
 				),
 			claimRejection: () => transport.lastAdvanceClaimRejection,
 			run: async () => {
@@ -1385,6 +1387,40 @@ const evaluate = async () => {
 			void evaluate();
 		}, 500);
 	}
+};
+
+// The run of the app on this device that holds this very step, open, when
+// that run is gone (the app was closed or reloaded while it ran the step): it
+// is handed to the claim, which then lets this run take the step over at once
+// rather than after the lease (advanceClaimPolicy.ts isGoneOwnDeviceClaim).
+const goneOwnRun = async (
+	stageKey: string,
+	step: number,
+	run: string,
+	clientId: string,
+): Promise<string | undefined> => {
+	const claim = currentStepClaim();
+	if (
+		!claim ||
+		claim.holderId !== clientId ||
+		claim.holderRun === undefined ||
+		claim.holderRun === run ||
+		claim.draftKey !== stageKey ||
+		claim.pick !== step ||
+		claim.completed ||
+		claim.released
+	) {
+		return undefined;
+	}
+	if (!(await runIsGone(claim.holderRun))) {
+		return undefined;
+	}
+	syncDebugLog("phaseReady:gone-run-claim", {
+		stageKey,
+		step,
+		goneRun: claim.holderRun,
+	});
+	return claim.holderRun;
 };
 
 // Where this device's league stands in ready-up order, noted for the busy

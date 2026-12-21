@@ -1,3 +1,4 @@
+import { holdRunLock } from "./runAlive.ts";
 import { frozenRatingsOf } from "../../util/courtRatings.ts";
 import {
 	hasStoodDown,
@@ -3303,6 +3304,9 @@ const doConnectSharedLeague = async ({
 	// instanceOwner.ts).
 	if (connectedLid !== undefined) {
 		await takeSyncOwnership(connectedLid);
+		// Held for this run's life: once it is gone, the run that replaces it
+		// on this device can take over a step it held (runAlive.ts).
+		holdRunLock();
 	}
 	setStandDownHandler(async () => {
 		await teardownSharedLeague({});

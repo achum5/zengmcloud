@@ -245,6 +245,86 @@ describe("the same run asking again for its own claim", () => {
 	});
 });
 
+// The app on the holding device closed or reloaded mid-step: the run that
+// replaced it there takes the step at once (runAlive.ts says the old one is
+// gone).
+describe("a claim held by a gone run of the asker's own device", () => {
+	const old = { holderId: "device-a", holderRun: "run-1" };
+	const held = (over: Partial<AdvanceClaimDoc> = {}) =>
+		doc({ ...old, at: NOW - 1_000, ...over });
+	const reopened = (
+		pick: number,
+		over: Partial<{
+			holderId: string;
+			holderRun: string;
+			goneRun: string;
+		}> = {},
+	) => ({
+		...ask(pick),
+		holderId: "device-a",
+		holderRun: "run-2",
+		goneRun: "run-1",
+		...over,
+	});
+
+	test("REGRESSION: the reopened app takes its step straight back, inside the lease", () => {
+		assert.deepStrictEqual(decideAdvanceClaim(held(), reopened(40)), {
+			grant: true,
+			maxPick: 40,
+		});
+	});
+
+	test("without the proof the old run is gone, it waits out the lease as before", () => {
+		const { goneRun: _, ...noProof } = reopened(40);
+		assert.deepStrictEqual(decideAdvanceClaim(held(), noProof), {
+			grant: false,
+			reason: "lease-held",
+		});
+	});
+
+	test("a gone run named that isn't the holder's gives nothing", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(held(), reopened(40, { goneRun: "run-9" })),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("another device can never use it, whatever run it names", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(held(), reopened(40, { holderId: "device-b" })),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("a doc from an older client (no run) gives no pass", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(doc({ at: NOW - 1_000 }), reopened(40)),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+
+	test("its completed step stays sealed, and older steps stay history", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(
+				held({ completed: true, verified: true }),
+				reopened(40),
+			),
+			{ grant: false, reason: "step-completed" },
+		);
+		assert.deepStrictEqual(
+			decideAdvanceClaim(held({ pick: 41, maxPick: 41 }), reopened(40)),
+			{ grant: false, reason: "step-already-run" },
+		);
+	});
+
+	test("a claim on another step of the stage gives no pass", () => {
+		assert.deepStrictEqual(
+			decideAdvanceClaim(held({ pick: 39, maxPick: 40 }), reopened(40)),
+			{ grant: false, reason: "lease-held" },
+		);
+	});
+});
+
 // A step that ran and didn't move the world is handed back at once.
 describe("a released claim", () => {
 	const released = doc({

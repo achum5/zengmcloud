@@ -580,11 +580,14 @@ export interface SyncTransport {
 	>;
 	// `run` names the run of the app asking (instanceOwner.ts): the same run
 	// asking again for the step it holds gets it back (advanceClaimPolicy.ts).
+	// `goneRun`: an earlier run on this device, seen to be gone (runAlive.ts),
+	// whose claim this run may take over at once.
 	claimDraftAdvance?(
 		draftKey: string,
 		pick: number,
 		leaseMs: number,
 		run?: string,
+		goneRun?: string,
 	): Promise<boolean>;
 	// Why the last claimDraftAdvance returned false, when the transport can say.
 	lastAdvanceClaimRejection?: string;
