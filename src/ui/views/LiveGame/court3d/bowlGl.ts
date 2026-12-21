@@ -153,7 +153,11 @@ const LM_FADE = 1.5;
 const FAN_LIGHT = 0.8;
 // (The people rendered in Blender: their light as it is on them there, its
 // brightest 1 - see fans.py.)
-const FAN3D_LIGHT = 1.1;
+const FAN3D_LIGHT = 0.95;
+// (Their clothes as a camera set for the floor sees them, up in the dimmer
+// light over the stands: so much of their color - as they are put together,
+// once a game.)
+const FAN3D_COLOR = 0.8;
 // Where the crowd's pictures are (see bowlFanModels.ts).
 const FAN_SHEET_URLS = [0, 1, 2].map(
 	(k) => `/img/arena/fans-${k}.png?v=${FAN_SHEET.version}`,
@@ -588,6 +592,7 @@ void main() {
 	// stands are, not from the one side Blender lit him from.)
 	float k = ${FAN_SHEET.shadeMax.toFixed(2)} / a.x;
 	float l = max((a.y + a.z + b.x + b.y + b.z + d.x + d.y + d.z) * k, 1e-4);
+	c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${FAN3D_COLOR.toFixed(2)});
 	vec3 lit = c * k * (pow(l, ${FAN_SOFT.toFixed(2)}) / l);
 	o = vec4(min(lit / ${BAKE_RANGE.toFixed(1)}, vec3(1.0)) * a.x, a.x);
 }`;

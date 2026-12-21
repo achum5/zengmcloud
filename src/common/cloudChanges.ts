@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1650,
+		date: "2026-12-21",
+		text: "3D games are lit more like a real broadcast: the floor is bright all the way to the sidelines and the corners of the picture no longer go dark, jerseys look like cloth instead of clay, the crowd sits back in calmer colors, and the backs of players' heads no longer shine like bowling balls.",
+	},
+	{
 		n: 1649,
 		date: "2026-12-21",
 		text: "The pregame lead-in to 3D games looks much better: the close-ups show players' faces as they catch and shoot, the floor and corner cameras find the men warming up instead of a back, and the opening look cranes down over the whole building with the scoreboard in it.",

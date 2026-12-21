@@ -3,10 +3,11 @@ import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { STING_SLANT, STING_W } from "./broadcast.ts";
 
 // WHAT IS LAID OVER THE PICTURE, any sport's (see broadcast.ts showWipe,
-// dipOf): the vignette round its edges; the black it dips to at a cut and
-// the white it flashes to between a replay's angles; the wipe into a
-// replay and out of it, one band in each side's colors with its logo; the
-// REPLAY tag; and, the game still being staged, that it is not stuck.
+// dipOf): the black it dips to at a cut and the white it flashes to
+// between a replay's angles; the wipe into a replay and out of it, one
+// band in each side's colors with its logo; the REPLAY tag; and, the game
+// still being staged, that it is not stuck. Nothing darkens its edges: a
+// game on TV is as bright in its corners as in its middle.
 export const Overlays = ({
 	dipRef,
 	flashRef,
@@ -26,16 +27,6 @@ export const Overlays = ({
 	staging: boolean;
 }) => (
 	<>
-		<div
-			aria-hidden
-			style={{
-				position: "absolute",
-				inset: 0,
-				pointerEvents: "none",
-				background:
-					"radial-gradient(ellipse at 50% 55%, transparent 58%, rgba(0,0,0,0.32) 100%)",
-			}}
-		/>
 		<div
 			ref={dipRef}
 			aria-hidden
