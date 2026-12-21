@@ -852,6 +852,8 @@ type Card = {
 	// The lightmap, once it is in (see lightOf).
 	light?: WebGLTexture;
 	slots: Record<"wall" | "ribbon" | "atlas" | "score" | "banners", Slot>;
+	// The painted crowd its picture is of (see fansPainted).
+	painted?: SeatedCrowd["pool"];
 	// The banners, once they are in (see bannersOn).
 	banners?: BannersOn | null;
 	// Whose bowl and crowd are on it.
@@ -1077,6 +1079,22 @@ const upload = (
 	} else {
 		sendPicture(gl, slot.tex, canvas, sendIt, { mips: true });
 	}
+};
+// THE PAINTED CROWD'S PICTURE (see bowlFans.ts paintFanPool), bound: sent
+// to the card once, the page's own let go of then - 12 MB of a phone's page
+// it was, the biggest picture it painted, kept twice over for as long as the
+// painted crowd was in the seats: all game, on a phone at its plainest. Wanted
+// again (another card, the crowd put together let go of), it is painted
+// again.
+const fansPainted = (c: Card, pool: SeatedCrowd["pool"]) => {
+	const { gl, slots } = c;
+	if (c.painted === pool) {
+		gl.bindTexture(gl.TEXTURE_2D, slots.atlas.tex);
+		return;
+	}
+	upload(gl, slots.atlas, pool.atlas, 3);
+	c.painted = pool;
+	pool.letGoOfAtlas();
 };
 
 const start = (bowl: Bowl): Card | null => {
@@ -2323,6 +2341,7 @@ const paint = (
 			gl.deleteTexture(painted.tex);
 			painted.tex = texture2d(gl);
 			painted.canvas = undefined;
+			c.painted = undefined;
 		}
 		// (And the page's own, painted till then, let go of too.)
 		crowd.pool.letGoOfAtlas();
@@ -2332,7 +2351,7 @@ const paint = (
 		gl.bindTexture(gl.TEXTURE_2D, c.pal);
 	} else {
 		gl.activeTexture(gl.TEXTURE3);
-		upload(gl, c.slots.atlas, crowd.pool.atlas, 3);
+		fansPainted(c, crowd.pool);
 		gl.uniform1f(fp.u("uPool"), crowd.pool.n);
 		gl.uniform2f(fp.u("uGrid"), crowd.pool.cols, crowd.pool.rows);
 	}

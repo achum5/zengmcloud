@@ -235,6 +235,14 @@ const boardsWhenSeen = (
 	};
 };
 
+// The rafters, painted when first drawn (see ArenaPaint's).
+const raftersWhenDrawn = (
+	...of: Parameters<typeof paintRafters>
+): Painted["rafters"] => {
+	let made: PicCanvas | undefined;
+	return () => (made ??= paintRafters(...of));
+};
+
 // The home building that night (see LooksOf).
 type Night = Pick<LooksOf, "arena" | "att" | "playoffs">;
 
@@ -877,7 +885,7 @@ export const makeCourtLooks = ({
 		const rafters = raftersOf([gid, bannerLogos, indoors], () =>
 			indoors
 				? arenaNone().rafters
-				: paintRafters(
+				: raftersWhenDrawn(
 						{
 							abbrev: home?.abbrev,
 							name: home?.name,

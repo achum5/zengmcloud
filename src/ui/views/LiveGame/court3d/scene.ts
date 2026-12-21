@@ -772,7 +772,9 @@ export type ArenaPaint = {
 		Partial<Record<"end" | "table", Record<BoardScreen, PicCanvas>>>;
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
-	rafters: PicCanvas;
+	// (Painted when first drawn: only where the page draws the building
+	// itself, no card to - see bowlGl.ts.)
+	rafters: () => PicCanvas;
 	// What is on each of the banners in the rafters, for the cloth ones
 	// built in Blender (see bowlGl.ts) - none where none hang.
 	banners?: BannerSheet;
@@ -3640,7 +3642,7 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 			1,
 		);
 	}
-	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters, 24, 2);
+	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters(), 24, 2);
 	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
 	// (And round the near side, if the cameras look back at it - a scene's,
 	// or one moved round the floor by whoever is watching.)
@@ -3660,7 +3662,7 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 			6,
 		);
 		drawTexturedPlane(ctx, cam, NEAR_RIBBON, ribbon, 24, 1);
-		drawTexturedPlane(ctx, cam, NEAR_RAFTERS, arena.rafters, 24, 2);
+		drawTexturedPlane(ctx, cam, NEAR_RAFTERS, arena.rafters(), 24, 2);
 		drawTexturedPlane(ctx, cam, NEAR_WALL, wall, 24, 1);
 	}
 	floorQuad(
