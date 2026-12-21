@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1597,
+		date: "2026-12-21",
+		text: "Shared leagues: if your device ever shows a different day or roster than your league mates', Multiplayer Sync > Force full resync now fixes it. It re-applies the league's recent changes from the cloud onto your device. It used to say there was nothing to restore from.",
+	},
+	{
 		n: 1596,
 		date: "2026-12-21",
 		text: 'Shared leagues: if your phone is in the middle of a ready-up step (a free agency day, a pick) and you close the app and open it again, it picks the step straight back up. The whole league used to sit on "Simming..." for up to 10 minutes.',

@@ -113,6 +113,9 @@ import {
 // checkpoint are the only ones pruned, so the chain always spans at least a
 // full interval and a behind device still catches up on deltas alone.
 const CHECKPOINT_EVERY_VERSIONS = 300;
+// How far back Force full resync walks the room's versions again when the
+// room has no checkpoint (replayRecentVersions): a sim session's worth.
+const RECENT_REPLAY_VERSIONS = 30;
 
 // And never even consider it more than this often. v1 has always had this
 // throttle (SNAPSHOT_CHECK_MIN_MS); v2 shipped without one, so a burst of
@@ -1603,14 +1606,11 @@ export class SyncEngineV2 {
 			state.checkpointVersion === undefined ||
 			state.checkpointChunkCount === undefined
 		) {
-			// A brand-new room has no recovery point yet. Say so, rather than
-			// running a no-op and reporting success - that is the failure this
-			// whole method exists to end. (chunkCount matters as much as the
-			// version: without it the restore path declines and falls through to
-			// an ordinary catch-up, which is the no-op again.)
-			throw new Error(
-				"The room hasn't published a checkpoint yet, so there's nothing to restore from. Whoever is in charge of simming just needs the app open for a few minutes, then try again.",
-			);
+			// No recovery point to snap back to (rooms run without checkpoints).
+			// What can still be done for certain: walk the room's last versions
+			// again over this database (replayRecentVersions). Never a no-op
+			// reported as success - the walk re-applies every one of them.
+			return this.replayRecentVersions(state);
 		}
 
 		const restoresBefore = this.checkpointRestores;
@@ -1644,6 +1644,62 @@ export class SyncEngineV2 {
 			applied: 1,
 			incomplete: ok ? 0 : 1,
 			failed: false,
+		};
+	}
+
+	// THE ROOM'S LAST VERSIONS WALKED AGAIN OVER THIS DATABASE, for a room
+	// with no checkpoint to restore from.
+	//
+	// The marker is the one thing that says which versions this database holds,
+	// and one of this device's own publishes can move it without the data: a
+	// step that ran here, was queued, and lost its page before the cache was
+	// saved (sims hold the cache in memory) is published by the next start of
+	// the app, which writes the marker over a database that never had the
+	// step. Every later catch-up then skips the one version this device lacks.
+	// A league mate's 12-21 computer sat on a free agency day the whole room
+	// had already played that way.
+	//
+	// Re-applying versions is idempotent by construction (a version writes
+	// each record's value as of that version, in order), so walking the last
+	// RECENT_REPLAY_VERSIONS from the room leaves every record they touch as
+	// the room has it, whatever this database held. Refused with changes still
+	// waiting to upload: those were made over this database as it is, and the
+	// walk must not be laid under them.
+	private async replayRecentVersions(state: V2StateDoc): Promise<{
+		total: number;
+		applied: number;
+		incomplete: number;
+		failed: boolean;
+	}> {
+		if ((await this.pendingUploadCount()) > 0) {
+			throw new Error(
+				"This device still has changes waiting to upload. Let them go up first, then try again.",
+			);
+		}
+		const applied = await readAppliedVersion();
+		const from = Math.max(
+			0,
+			Math.min(applied, state.version) - RECENT_REPLAY_VERSIONS,
+		);
+		syncDebugLog("v2:replay-recent", {
+			applied,
+			from,
+			roomVersion: state.version,
+		});
+		await this.writeMarker(from);
+		this.appliedMirror = from;
+		this.lastCheckpointAttempt = undefined;
+		this.resetCatchupFailureTracking();
+		this.wedgeRemedyCount = 0;
+		this.lastCatchupFailureAt = 0;
+		const ok = await this.catchUp(state);
+		const after = await readAppliedVersion();
+		syncDebugLog("v2:replay-recent-done", { from, after, ok });
+		return {
+			total: state.version - from,
+			applied: Math.max(0, after - from),
+			incomplete: after < state.version ? 1 : 0,
+			failed: !ok,
 		};
 	}
 

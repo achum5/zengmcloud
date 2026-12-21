@@ -2822,14 +2822,84 @@ describe("SyncEngineV2", () => {
 		assert.strictEqual(await readAppliedVersion(), 1);
 	});
 
-	// Reporting success after doing nothing is the failure mode above wearing a
-	// disguise, so a room with no recovery point has to say so out loud.
-	test("force resync refuses when the room has no checkpoint yet", async () => {
+	// A room with no checkpoint: the button walks the room's last versions
+	// again. THE 12-21 CASE: this device's own day was published by the next
+	// start of the app over a database that never saved it, so the marker said
+	// the day was here and every catch-up skipped it.
+	test("force resync with no checkpoint walks the room's last versions again, the device's own included", async () => {
+		const room = new Room();
+		initRoom(room);
+		const a = new V2Transport("A", room);
+		const b = new V2Transport("B", room);
+		await a.publishV2Delta(
+			{ version: 1, authorId: "A", action: "step", at: 1 },
+			serializeChangeset(changesetOf(tradePut(1, 5))),
+		);
+		await a.commitV2Version(
+			{ version: 1, authorId: "A", byName: "A", at: 1, action: "step" },
+			0,
+		);
+		// The day, published by B.
+		await b.publishV2Delta(
+			{ version: 2, authorId: "B", action: "playMenu.day", at: 2 },
+			serializeChangeset(changesetOf(tradePut(2, 7))),
+		);
+		await b.commitV2Version(
+			{
+				version: 2,
+				authorId: "B",
+				byName: "B",
+				at: 2,
+				action: "playMenu.day",
+			},
+			1,
+		);
+
+		// B's database has version 1 but not its own version 2, while its
+		// marker says 2.
+		(idb as any).league = makeLeagueDb({
+			players: [
+				{ pid: 1, tid: 5 },
+				{ pid: 2, tid: -1 },
+			],
+			gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 2 }],
+		});
+		const engine = new SyncEngineV2(b);
+		await engine.resyncAll();
+		const tidOf = async (pid: number) =>
+			(await (idb as any).league.getAll("players")).find(
+				(p: any) => p.pid === pid,
+			).tid;
+		assert.strictEqual(
+			await tidOf(2),
+			-1,
+			"plain catch-up skips the version the marker says is here",
+		);
+
+		const result = await engine.forceCheckpointRestore();
+		assert.deepStrictEqual(result, {
+			total: 2,
+			applied: 2,
+			incomplete: 0,
+			failed: false,
+		});
+		assert.strictEqual(await tidOf(2), 7, "the day landed");
+		assert.strictEqual(await tidOf(1), 5, "the version it had stays as it was");
+		assert.strictEqual(await readAppliedVersion(), 2);
+		assert.strictEqual(
+			(engine as any).mustRecoverFromCheckpoint,
+			false,
+			"the forced-recovery flag is not left armed",
+		);
+		engine.stop();
+	});
+
+	test("force resync with no checkpoint refuses while changes wait to upload", async () => {
 		const room = new Room();
 		initRoom(room);
 		(idb as any).league = makeLeagueDb({ players: [] });
 		const engine = new SyncEngineV2(new V2Transport("B", room));
-
+		(engine as any).pendingUploadCount = async () => 1;
 		let message = "";
 		try {
 			await engine.forceCheckpointRestore();
@@ -2838,15 +2908,8 @@ describe("SyncEngineV2", () => {
 			message = (error as Error).message;
 		}
 		assert.ok(
-			message.includes("hasn't published a checkpoint yet"),
+			message.includes("waiting to upload"),
 			`unexpected message: ${message}`,
-		);
-		// And it must not leave the recovery flag armed - every later catch-up
-		// would drag the whole league down again.
-		assert.strictEqual(
-			(engine as any).mustRecoverFromCheckpoint,
-			false,
-			"the forced-recovery flag is not left armed",
 		);
 	});
 
