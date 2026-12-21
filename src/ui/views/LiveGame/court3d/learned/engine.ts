@@ -67,6 +67,7 @@ import {
 	helpWho,
 } from "./helpRoom.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
+import { SCREEN_SIDE, sideAt, underOdds } from "./screenRoute.ts";
 import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
 import {
 	USE_BAND,
@@ -298,6 +299,19 @@ const SCR_ON = {
 	run: 3,
 	again: 30,
 };
+// WHERE A SCREEN IS SET. NBA screeners came up from the rim side and set
+// on the defender's hip: as it was set (the trigger above), a median 1.3
+// ft nearer the rim than him (20 in 100 under 0.4 ft above him) and 0.9
+// ft across toward the man it was for (21 SportVU games, 1,764 screens).
+// Ours, sent to within 3 ft of the defender wherever they came from, set
+// 0.9 ft nearer and one in five 1.7 ft or more ABOVE him - where he was
+// under it by standing still. So a planned screen is gone to there, within
+// `r` ft (the NBA spread round it), the defender's way as he goes.
+const SCREEN_SPOT = { in: 1.3, across: 0.9, r: 1.5 };
+// (Off a set screen: tenths after the man it is for went by, once this many
+// ft past - see screenGone.)
+const SCR_GONE = 2;
+const SCR_BY = 1.5;
 // (How far on the screen's play looks, tenths: where he is then.)
 const SCR_H = 20;
 // (What the screen's play sees, and what it draws: how long he holds it,
@@ -1168,6 +1182,13 @@ type Scoring = {
 	flOn: boolean;
 	flCos: number;
 	flSin: number;
+	// (The screen set on him: over it or under it, and where it is.)
+	sdOn: boolean;
+	sdUnder: boolean;
+	sdKx: number;
+	sdKy: number;
+	sdTau: number;
+	sdW: number;
 	usOn: boolean;
 	usA: number;
 	usB: number;
@@ -1204,6 +1225,7 @@ type Scoring = {
 	sdi: number;
 	sSet: boolean;
 	sStill: number;
+	sOff: number;
 	sgx: number;
 	sgy: number;
 	screenVar2: number;
@@ -1286,6 +1308,12 @@ const scoreMoves = (m: Scoring): void => {
 		flOn,
 		flCos,
 		flSin,
+		sdOn,
+		sdUnder,
+		sdKx,
+		sdKy,
+		sdTau,
+		sdW,
 		usOn,
 		usA,
 		usB,
@@ -1322,6 +1350,7 @@ const scoreMoves = (m: Scoring): void => {
 		sdi,
 		sSet,
 		sStill,
+		sOff,
 		sgx,
 		sgy,
 		screenVar2,
@@ -1468,6 +1497,31 @@ const scoreMoves = (m: Scoring): void => {
 				}
 			}
 		}
+		if (sdOn) {
+			// (Near the screener, each tenth of the move: no nearer the rim
+			// than him by more than an NBA man going over was then, or no
+			// less than one going under.)
+			const kr = Math.hypot(RIM_X - sdKx, RIM_Y - sdKy);
+			let miss = 0;
+			for (let d = 1; d <= AHEAD; d++) {
+				const bx = C4[k * 8 + 2 * (d - 1)]!;
+				const by = C4[k * 8 + 2 * (d - 1) + 1]!;
+				const px = x0 + bx * c - by * s;
+				const py = y0 + bx * s + by * c;
+				if (
+					(px - sdKx) ** 2 + (py - sdKy) ** 2 >=
+					SCREEN_SIDE.near * SCREEN_SIDE.near
+				) {
+					continue;
+				}
+				const deep = kr - Math.hypot(RIM_X - px, RIM_Y - py);
+				const b = sideAt(sdTau + d, sdUnder);
+				miss = Math.max(miss, sdUnder ? b - deep : deep - b);
+			}
+			if (miss > 0) {
+				l[k] = l[k]! - (sdW * miss * miss) / gVar2;
+			}
+		}
 		if (olO >= 0) {
 			const mx = C4[k * 8 + 2 * (olD - 1)]!;
 			const my = C4[k * 8 + 2 * (olD - 1) + 1]!;
@@ -1569,7 +1623,7 @@ const scoreMoves = (m: Scoring): void => {
 			const miss = Math.max(
 				0,
 				Math.hypot(x0 + mx * c - my * s - sgx, y0 + mx * s + my * c - sgy) -
-					cfg.screenAt -
+					sOff -
 					sPace * sLeft,
 			);
 			l[k] = l[k]! - (miss * miss) / screenVar2;
@@ -1703,7 +1757,7 @@ export const playLearned = (
 		wp: number[];
 	}[];
 	// (Each screen set: who, and the frames he stood on it, from the start.)
-	sets: { m: number; a: number; b: number }[];
+	sets: { m: number; a: number; b: number; u: number }[];
 } => {
 	const cfg = N.settings;
 	const AHEAD = cfg.ahead;
@@ -1807,6 +1861,12 @@ export const playLearned = (
 	const tall = st.men.map((_, m) =>
 		tallBy ? S.RT[m * S.NR + hgtAt]! : S.posc[m]!,
 	);
+	// (His three-point rating, where he has his ratings.)
+	const tpAt = cfg.rt ? cfg.rt.keys.indexOf("tp") : -1;
+	const tpOf = (m: number): number | undefined =>
+		tpAt >= 0 && S.RT[(m + 1) * S.NR - 1] === 1
+			? cfg.rt!.mu[tpAt]! + cfg.rt!.sd[tpAt]! * S.RT[m * S.NR + tpAt]!
+			: undefined;
 	const taller = st.men.map((_, m) =>
 		off[m]
 			? st.men.filter((_, j) => off[j] && j !== m && tall[j]! > tall[m]!).length
@@ -2564,6 +2624,8 @@ export const playLearned = (
 		end: number;
 		g: number;
 		pace?: number;
+		// (The man it is set on goes under it: see screenRoute.ts.)
+		under?: boolean;
 	};
 	const screens: { t: number; s: number; u: number }[] = [];
 	let nScrP = 0;
@@ -2644,6 +2706,7 @@ export const playLearned = (
 			at: fs,
 			end: fs + hold[Math.floor(rng.next() * hold.length)]!,
 			g: -1,
+			under: routeOf(holder, t),
 		};
 		screens.push({ t: (fs - t0) / 10, s, u: holder });
 	};
@@ -2685,10 +2748,28 @@ export const playLearned = (
 	// (Whom each set his screen for; till when the man with it has the
 	// screen's way to go off it.)
 	const setFor = new Int32Array(10).fill(-1);
-	// (And on whom: the defender nearest the man with it as it was set.)
+	// (And on whom: the defender nearest the man with it as it was set; and
+	// whether he goes under it - see screenRoute.ts - or over it.)
 	const setOn = new Int32Array(10).fill(-1);
+	const setUnder = new Uint8Array(10);
+	// (A man coming up on the man on the ball unplanned: over it or under
+	// it as drawn then, when last, for whom.)
+	const comeU = new Uint8Array(10);
+	const comeT = new Int32Array(10).fill(-1000);
+	const comeFor = new Int32Array(10).fill(-1);
+	const routeRng = rngOf((seed ^ 0x5be0cd19) >>> 0);
+	// (Drawn as the screen is planned for the man with it, from where he is.)
+	const routeOf = (u: number, t: number): boolean =>
+		routeRng.next() <
+		underOdds(
+			tpOf(u),
+			Math.hypot(
+				gen[(t * 10 + u) * 2]! - RIM_X,
+				gen[(t * 10 + u) * 2 + 1]! - RIM_Y,
+			),
+		);
 	const offAt = new Int32Array(10).fill(-1);
-	const sets: { m: number; a: number; b: number }[] = [];
+	const sets: { m: number; a: number; b: number; u: number }[] = [];
 	// (In a screen's play together: the screener and the man it is for.)
 	const inPlay = (a: number, b: number, t: number) =>
 		setFrom[a]! >= 0 && setFrom[a]! <= t && t < setTo[a]! && setFor[a] === b;
@@ -3025,6 +3106,7 @@ export const playLearned = (
 				at: fs,
 				end: fs + hold[Math.floor(rng.next() * hold.length)]!,
 				g: -1,
+				...(ty === 1 ? { under: routeOf(u, t) } : {}),
 			};
 			// (On his way to it at the pace it asks: from where he is to the
 			// man he screens by then, straight, no faster than a man can run.)
@@ -3109,6 +3191,41 @@ export const playLearned = (
 	// (Is one set, by this tenth: for each mate off the ball, the action
 	// labeller's test - see SCR_ON. The man with it as the count runs.)
 	let scrHolder = -1;
+	// OFF IT ONCE HE HAS GONE BY. The hold a screen's play draws is from
+	// as it is set; NBA screeners were going 0.1 s after the man it was for
+	// passed them at the median (0.5 s eight times in ten), ours, held the
+	// whole draw while the man with it came late, 0.2 s and 1 s - stood
+	// there, arms folded, with him gone. So a set is over SCR_GONE tenths
+	// after the man it is for came nearest its screener, once he is SCR_BY
+	// ft past that.
+	const setNear = new Float64Array(10).fill(Infinity);
+	const setNearT = new Int32Array(10).fill(-1);
+	const screenGone = (t: number) => {
+		for (let k = 0; k < 10; k++) {
+			const u = setFor[k]!;
+			if (u < 0 || setFrom[k]! < 0 || t < setFrom[k]! || t >= setEnd[k]!) {
+				continue;
+			}
+			if (setNearT[k]! < setFrom[k]!) {
+				setNear[k] = Infinity;
+			}
+			const d = Math.hypot(
+				gen[(t * 10 + k) * 2]! - gen[(t * 10 + u) * 2]!,
+				gen[(t * 10 + k) * 2 + 1]! - gen[(t * 10 + u) * 2 + 1]!,
+			);
+			if (d < setNear[k]!) {
+				setNear[k] = d;
+				setNearT[k] = t;
+			} else if (d >= setNear[k]! + SCR_BY && t >= setNearT[k]! + SCR_GONE) {
+				setEnd[k] = t;
+				for (const sc of [scrNext, scrHeld]) {
+					if (sc && sc.s === k && sc.end > t) {
+						sc.end = t;
+					}
+				}
+			}
+		}
+	};
 	const screenSet = (t: number) => {
 		const hx = gen[(t * 10 + Math.max(0, holder)) * 2]!;
 		const hy = gen[(t * 10 + Math.max(0, holder)) * 2 + 1]!;
@@ -3260,7 +3377,22 @@ export const playLearned = (
 			setTo[k] = t + Hz;
 			setFor[k] = holder;
 			setOn[k] = g;
-			sets.push({ m: k, a: t - t0, b: t + hold - t0 });
+			// (Over it or under it: as the plan had it, if it was the plan's,
+			// or as drawn as he came up on him.)
+			const planned = [scrNext, scrHeld].find(
+				(sc) => sc?.s === k && sc.u === holder && sc.under !== undefined,
+			);
+			setUnder[k] = (
+				planned
+					? planned.under
+					: comeFor[k] === holder && comeT[k]! >= t - SCREEN_SIDE.lead
+						? comeU[k] === 1
+						: routeRng.next() <
+							underOdds(tpOf(holder), Math.hypot(hx - RIM_X, hy - RIM_Y))
+			)
+				? 1
+				: 0;
+			sets.push({ m: k, a: t - t0, b: t + hold - t0, u: holder });
 			for (const sc of [scrNext, scrHeld]) {
 				if (sc && sc.s === k) {
 					if (sc.at > t) {
@@ -4019,6 +4151,7 @@ export const playLearned = (
 		);
 		if (N.screenNet) {
 			screenSet(t);
+			screenGone(t);
 		}
 		screenNow(t);
 		wayFrom(t);
@@ -4144,23 +4277,45 @@ export const playLearned = (
 			// it ends, or the move's last.)
 			let sSet = false;
 			let sStill = 0;
+			let sOff = cfg.screenAt;
 			for (const sc of [scrNext, scrHeld]) {
 				if (sc && sc.s === i && sc.g >= 0 && t < sc.end) {
-					// (Getting there by when it starts, or holding it.)
+					// (Getting there by when it starts, or holding it once
+					// it is set - and if it is due and not set yet, the man
+					// it is on not come to it, still going with him, not
+					// stood waiting: NBA screeners were still coming at 3.5
+					// ft/s as it was set, and gone 0.2 s after; ours, planted
+					// on the spot from when it was due, 0.5 ft/s and 0.6 s.)
+					const set = setFrom[i]! >= sc.at && setFrom[i]! <= t;
+					const due = t >= sc.at && !set;
 					sdi = Math.max(
 						1,
 						Math.min(AHEAD, t < sc.at ? sc.at - t : sc.end - t),
 					);
 					sLeft = t < sc.at ? (sc.at - t - sdi) / 10 : 0;
 					sPace = sc.pace ?? cfg.vmax;
-					sStill = Math.min(AHEAD, sc.end - t);
-					if (t >= sc.at) {
+					sStill = due ? sdi : Math.min(AHEAD, sc.end - t);
+					if (set) {
 						sSet = true;
-						sgx = gen[(sc.at * 10 + i) * 2]!;
-						sgy = gen[(sc.at * 10 + i) * 2 + 1]!;
+						sgx = gen[(setFrom[i]! * 10 + i) * 2]!;
+						sgy = gen[(setFrom[i]! * 10 + i) * 2 + 1]!;
 					} else {
-						sgx = wayAt(sc.g, t + sdi, 0);
-						sgy = wayAt(sc.g, t + sdi, 1);
+						// (On the defender's rim side, toward the man it is
+						// for: SCREEN_SPOT.)
+						const gx = wayAt(sc.g, t + sdi, 0);
+						const gy = wayAt(sc.g, t + sdi, 1);
+						const ur = Math.hypot(RIM_X - gx, RIM_Y - gy) || 1;
+						const ux = (RIM_X - gx) / ur;
+						const uy = (RIM_Y - gy) / ur;
+						const side =
+							(wayAt(sc.u, t + sdi, 0) - gx) * -uy +
+								(wayAt(sc.u, t + sdi, 1) - gy) * ux >=
+							0
+								? 1
+								: -1;
+						sgx = gx + SCREEN_SPOT.in * ux - side * SCREEN_SPOT.across * uy;
+						sgy = gy + SCREEN_SPOT.in * uy + side * SCREEN_SPOT.across * ux;
+						sOff = SCREEN_SPOT.r;
 					}
 					break;
 				}
@@ -4593,6 +4748,11 @@ export const playLearned = (
 			let flOn = false;
 			let flCos = 1;
 			let flSin = 0;
+			let sdOn = false;
+			let sdUnder = false;
+			let sdKx = 0;
+			let sdKy = 0;
+			let sdTau = 0;
 			const ob = holder >= 0 ? holder : flight ? flight.to : -1;
 			if (
 				cH === 0 &&
@@ -4658,6 +4818,7 @@ export const playLearned = (
 				// the man on a driver to the rim, whom beat.ts has.)
 				// (A screen set on him in play: since when, at the tenth scored.)
 				let scrTau = 0;
+				let scrK = -1;
 				if (holder >= 0) {
 					for (let k = 0; k < 10; k++) {
 						const tau = t + cH - setFrom[k]!;
@@ -4671,6 +4832,7 @@ export const playLearned = (
 							(scrTau === 0 || tau < scrTau)
 						) {
 							scrTau = tau;
+							scrK = k;
 						}
 					}
 				}
@@ -4689,8 +4851,9 @@ export const playLearned = (
 					const b = cfg.onBallScrBand ?? ON_BALL_SCR_BAND;
 					const toRad = (deg: number) =>
 						(Math.min(180, Math.max(0, deg)) * Math.PI) / 180;
-					const hi = toRad(onBallScr(scrTau, d0, Math.min(1, u + b)));
-					const lo = toRad(onBallScr(scrTau, d0, Math.max(0, u - b)));
+					const und = setUnder[scrK] === 1;
+					const hi = toRad(onBallScr(scrTau, d0, Math.min(1, u + b), und));
+					const lo = toRad(onBallScr(scrTau, d0, Math.max(0, u - b), und));
 					rnOn = true;
 					rnX = cX;
 					rnY = cY;
@@ -4728,6 +4891,80 @@ export const playLearned = (
 					rnY = cY;
 					rnCos = Math.cos(a);
 					rnSin = Math.sin(a);
+				}
+			}
+			// OVER IT OR UNDER IT (screenRoute.ts): the man a ball screen is
+			// set on - or is coming for, from SCREEN_SIDE.lead tenths before it
+			// is to be set - kept to his side of the screener while near him.
+			const sdW = cfg.screenSideW ?? SCREEN_SIDE.w;
+			if (!off[i] && holder >= 0 && sdW > 0) {
+				let sk = -1;
+				let und = false;
+				let tau = 0;
+				for (let k = 0; k < 10; k++) {
+					if (
+						setFrom[k]! >= 0 &&
+						setFrom[k]! <= t &&
+						t < setTo[k]! &&
+						setFor[k] === holder &&
+						setOn[k] === i
+					) {
+						sk = k;
+						und = setUnder[k] === 1;
+						tau = t - setFrom[k]!;
+					}
+				}
+				for (const sc of [scrNext, scrHeld]) {
+					if (
+						sk < 0 &&
+						sc &&
+						sc.u === holder &&
+						sc.g === i &&
+						t >= sc.at - SCREEN_SIDE.lead &&
+						t < sc.end
+					) {
+						sk = sc.s;
+						und = sc.under === true;
+						tau = t - sc.at;
+					}
+				}
+				// (Or not planned: a mate off the ball coming up on him near the
+				// man with it - over it or under it drawn as he comes, the
+				// screen as far off in time as he is in feet, NBA defenders
+				// meeting the screener about a foot a tenth, 5.5 ft off him 0.6
+				// s before.)
+				if (sk < 0) {
+					const hx = gen[(t * 10 + holder) * 2]!;
+					const hy = gen[(t * 10 + holder) * 2 + 1]!;
+					let kd = SCREEN_SIDE.near;
+					for (let k = 0; k < 10; k++) {
+						if (!off[k] || k === holder) {
+							continue;
+						}
+						const kx = gen[(t * 10 + k) * 2]!;
+						const ky = gen[(t * 10 + k) * 2 + 1]!;
+						const d = Math.hypot(kx - x0, ky - y0);
+						if (d < kd && Math.hypot(kx - hx, ky - hy) < SCR_ON.near) {
+							kd = d;
+							sk = k;
+						}
+					}
+					if (sk >= 0) {
+						if (comeT[sk]! < t - SCREEN_SIDE.lead || comeFor[sk] !== holder) {
+							comeU[sk] = routeOf(holder, t) ? 1 : 0;
+							comeFor[sk] = holder;
+						}
+						comeT[sk] = t;
+						und = comeU[sk] === 1;
+						tau = -Math.round(kd);
+					}
+				}
+				if (sk >= 0) {
+					sdOn = true;
+					sdUnder = und;
+					sdKx = gen[(t * 10 + sk) * 2]!;
+					sdKy = gen[(t * 10 + sk) * 2 + 1]!;
+					sdTau = tau;
 				}
 			}
 			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
@@ -5105,6 +5342,12 @@ export const playLearned = (
 				flOn,
 				flCos,
 				flSin,
+				sdOn,
+				sdUnder,
+				sdKx,
+				sdKy,
+				sdTau,
+				sdW,
 				usOn,
 				usA,
 				usB,
@@ -5141,6 +5384,7 @@ export const playLearned = (
 				sdi,
 				sSet,
 				sStill,
+				sOff,
 				sgx,
 				sgy,
 				screenVar2,

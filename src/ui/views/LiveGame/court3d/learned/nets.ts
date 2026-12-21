@@ -240,6 +240,9 @@ export type Settings = {
 	// (The man on the ball a screen was set on, round him between his draw
 	// less and more this among NBA men: onBall.ts ON_BALL_SCR_BAND.)
 	onBallScrBand?: number;
+	// (How hard the man a screen is set on is kept to his side of it - see
+	// screenRoute.ts SCREEN_SIDE.)
+	screenSideW?: number;
 	// (How hard the man with it is kept to the ground NBA men covered
 	// coming into and off a screen for them - screenUse.ts USE_W if unsaid,
 	// 0 off - between his draw less and more useBand, USE_BAND if unsaid.)

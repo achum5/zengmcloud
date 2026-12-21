@@ -1484,6 +1484,84 @@ const SHOT_ACT = 1200;
 const AWAY = (100 * Math.PI) / 180;
 const RUN_BACK = 8;
 const LOSE_ACT = 300;
+// THE MAN A SCREEN IS SET ON, AND THE HIT. Of the other side, the man a
+// screener comes nearest in the frames he is set (from j0 to j1): where he
+// is as they meet, when (the frames' own time), how near, how fast he was
+// coming at him over the HIT_LOOK ms before, and where the screener is. Run into it - middles within HIT_GAP ft, closing at
+// HIT_CLOSE ft/s or more - he takes the hit: knocked back a step, the
+// shoulder down and on round it (poses.ts bump), from HIT_LEAD ms before
+// they meet to HIT_ON after, as the director's screens have it.
+const HIT_GAP = 2;
+const HIT_CLOSE = 2;
+const HIT_LOOK = 200;
+const HIT_LEAD = 60;
+const HIT_ON = 360;
+type ScreenHit = {
+	pid: number;
+	t: number;
+	x: number;
+	y: number;
+	d: number;
+	close: number;
+	at: Pt;
+};
+const screenMet = (
+	tl: CourtTimeline,
+	team: Side,
+	frames: TapeFrame[],
+	k: number,
+	j0: number,
+	j1: number,
+): ScreenHit | undefined => {
+	let best: ScreenHit | undefined;
+	const near = (j: number, m: number) => {
+		const a = frames[j]!.p[k]!;
+		const b = frames[j]!.p[m]!;
+		return Math.hypot(a[1] - b[1], a[2] - b[2]);
+	};
+	for (let j = j0; j <= j1; j++) {
+		const ps = frames[j]!.p;
+		for (let m = 0; m < ps.length; m++) {
+			const pid = ps[m]![0];
+			if (m === k || tl.tracks.get(pid)?.team === team) {
+				continue;
+			}
+			const d = near(j, m);
+			if (!best || d < best.d) {
+				const t = frames[j]!.t;
+				let i = j;
+				while (i > 0 && t - frames[i - 1]!.t <= HIT_LOOK) {
+					i--;
+				}
+				const dt = (t - frames[i]!.t) / 1000;
+				best = {
+					pid,
+					t,
+					x: ps[m]![1],
+					y: ps[m]![2],
+					d,
+					close: dt > 0 ? (near(i, m) - d) / dt : 0,
+					at: { x: ps[k]![1], y: ps[k]![2] },
+				};
+			}
+		}
+	}
+	return best;
+};
+const takeHits = (tl: CourtTimeline, hits: ScreenHit[]): void => {
+	for (const h of hits) {
+		const tr = tl.tracks.get(h.pid);
+		if (!tr || h.d > HIT_GAP || h.close < HIT_CLOSE) {
+			continue;
+		}
+		const t0 = h.t - HIT_LEAD;
+		const t1 = h.t + HIT_ON;
+		if (!tr.acts.some((x) => x.t1 > t0 && x.t0 < t1)) {
+			tr.acts.push({ t0, t1, anim: "bump", look: { ...h.at } });
+		}
+	}
+};
+
 const before = (
 	list: { t0: number; t1: number; jump?: [number, number, number] }[],
 	A: number,
@@ -3991,6 +4069,7 @@ export const spliceFloor = (
 		rv.acts.sort((a, b) => a.t0 - b.t0);
 	}
 	const touched: Track[] = [];
+	const hits: ScreenHit[] = [];
 	for (const [k, pid] of pids.entries()) {
 		const tr = tl.tracks.get(pid);
 		if (!tr) {
@@ -4223,22 +4302,36 @@ export const spliceFloor = (
 		tr.arms = before(tr.arms, A, R - 1, lead) as typeof tr.arms;
 		tr.looks = tr.looks.filter(([t]) => t < A || t >= R);
 		tr.faces = tr.faces.filter(([t]) => t < A || t >= R);
-		// A screen held: planted, looking at the man coming off it.
+		// A screen held: planted, square to the man he screens - the man of
+		// theirs he comes nearest in it, where he is as they meet.
 		let set: number | undefined;
+		let setJ = 0;
 		for (let j = 0; j < inWin.length; j++) {
 			const q = inWin[j]!.p[k]!;
 			const t = at(inWin[j]!);
 			if (q[4] === "screen" && set === undefined) {
 				set = t;
+				setJ = j;
 			}
 			if ((q[4] !== "screen" || j === inWin.length - 1) && set !== undefined) {
 				if (t - set >= 200) {
-					tr.acts.push({ t0: set, t1: t, anim: "screen" });
+					const met = screenMet(tl, tr.team, inWin, k, setJ, j);
+					tr.acts.push({
+						t0: set,
+						t1: t,
+						anim: "screen",
+						...(met ? { look: { x: met.x, y: met.y } } : {}),
+					});
+					if (met) {
+						hits.push({ ...met, t: A + met.t });
+					}
 				}
 				set = undefined;
 			}
 		}
 	}
+	// Each screen run into: the jolt of it, for the man who ran into it.
+	takeHits(tl, hits);
 	// The ball: as the floor has it from the window's start till the shot.
 	const segs: BallSeg[] = [];
 	// (The last pass, caught on his way up into his finish - and the throw;

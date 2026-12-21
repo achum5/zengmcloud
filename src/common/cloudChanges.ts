@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1607,
+		date: "2026-12-21",
+		text: "3D screens now look and work like the NBA's. The screener walks into his spot on the defender's hip and is set, facing him, as the defender arrives (not after the handler is gone), defenders run into him, and he comes off it once the man he screened for is past. Defenders choose to go over or under from the handler's three-point shooting, as NBA defenses do, and go under about as often as they do; off-ball screens show up as screens too.",
+	},
+	{
 		n: 1606,
 		date: "2026-12-21",
 		text: "Broadcast lead-ins now put up story cards from your league before tip: the tale of the tape with league ranks, the season series and all-time record, the injury report, each team's leaders and their last five games. Each broadcast shows them in its own look.",

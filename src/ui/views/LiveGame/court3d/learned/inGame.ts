@@ -132,6 +132,159 @@ const shotClockAt = (
 	return Math.max(toShot + 0.5, Math.min(24, 24 - (t - from) / 1000));
 };
 
+// A SCREEN, AS IT IS SET. A man off the ball screens a mate's man when he
+// comes up against him - within SCR_MEET ft of him at his nearest (NBA
+// screeners came within 1.8 ft at the median, 3.2 nine times in ten), the mate
+// within SCR_MATE ft of his own man, the two of them not on top of each
+// other (SCR_APART) - and is not running on by (SCR_PACE ft/s at most as he
+// meets him: NBA screeners 3.2-3.7 at the median, 6-9 nine times in ten); the mate the man with it, or off the ball coming off it at
+// SCR_CUT ft/s or more at some point (the action labeller's geometry for a
+// ball screen and a screen off the ball). And he is set on it from when his
+// man is SCR_FROM ft off him on his way in, to when he has gone SCR_STAY ft
+// on from where he met him - as NBA screeners were: 21 SportVU games, 2,493
+// ball screens and 3,265 off the ball, the defender within 5.5 ft of the
+// screener 0.6 s before they met at the median (0.3 to 1.4 s, a tenth to a
+// ninth of them), the screener 2 ft on from there 0.5 s after (0.2 to 1 s);
+// at most SCR_BACK and SCR_ON tenths - and off it SCR_GONE tenths after
+// the mate went by him (NBA screeners were going 0.1 s after the man it was
+// for passed them at the median, 0.5 s eight times in ten; ours, held on
+// it by the engine as long as it drew, 0.2 s and 1 s), once he is SCR_BY
+// ft past. So his arms are up and he is planted as he takes the hit, not
+// only once the man has gone by him (ours: the set pose on 42% of ball
+// screens as they met, 9% off the ball, begun a tenth after at the median -
+// the arms folded with the handler gone).
+const SCR_MEET = 4;
+const SCR_MATE = 10;
+const SCR_APART = 2.5;
+const SCR_PACE = 9;
+const SCR_CUT = 6;
+const SCR_FROM = 5.5;
+const SCR_STAY = 2;
+const SCR_BACK = 14;
+const SCR_ON = 10;
+const SCR_GONE = 2;
+const SCR_BY = 1.5;
+export const screensOf = (
+	frames: { xy: Float32Array; holder: number; mu: Int8Array }[],
+	O: number[],
+	D: number[],
+	pace: (f: number, m: number) => number,
+	dist: (f: number, a: number, b: number) => number,
+	// (Every screen the engine set too, as long as he stood on it, and
+	// whom for.)
+	sets: { m: number; a: number; b: number; u?: number }[] = [],
+): Uint8Array[] => {
+	const n = frames.length;
+	// (The last frame of s's screen for u, a to b: SCR_GONE after u went by
+	// him, if he did.)
+	const goneBy = (s: number, u: number, a: number, b: number) => {
+		let p = a;
+		for (let q = a; q <= b; q++) {
+			if (dist(q, s, u) < dist(p, s, u)) {
+				p = q;
+			}
+		}
+		for (let q = p + 1; q <= b; q++) {
+			if (dist(q, s, u) >= dist(p, s, u) + SCR_BY) {
+				return Math.min(b, p + SCR_GONE);
+			}
+		}
+		return b;
+	};
+	const screening = frames.map(() => new Uint8Array(10));
+	// (The man on a mate: whom the engine has on him, or the nearest.)
+	const manOn = (f: number, u: number) => {
+		const g = frames[f]!.mu[u]!;
+		if (g >= 0 && D.includes(g)) {
+			return g;
+		}
+		let b = D[0]!;
+		for (const d of D) {
+			if (dist(f, u, d) < dist(f, u, b)) {
+				b = d;
+			}
+		}
+		return b;
+	};
+	for (const s of O) {
+		for (const u of O) {
+			if (u === s) {
+				continue;
+			}
+			let f = 0;
+			while (f < n) {
+				// (A stretch of him up against the mate's man.)
+				const on = (q: number) => {
+					if (frames[q]!.holder === s) {
+						return -1;
+					}
+					const g = manOn(q, u);
+					return dist(q, s, g) <= SCR_MEET &&
+						dist(q, u, g) <= SCR_MATE &&
+						dist(q, s, u) > SCR_APART
+						? g
+						: -1;
+				};
+				if (on(f) < 0) {
+					f++;
+					continue;
+				}
+				let b = f;
+				while (b + 1 < n && on(b + 1) >= 0) {
+					b++;
+				}
+				// (Where they meet: nearest each other.)
+				let t0 = f;
+				for (let q = f; q <= b; q++) {
+					if (dist(q, s, on(q)) < dist(t0, s, on(t0))) {
+						t0 = q;
+					}
+				}
+				const g = on(t0);
+				let cut = false;
+				for (let q = f; q <= b && !cut; q++) {
+					cut = frames[q]!.holder === u || pace(q, u) >= SCR_CUT;
+				}
+				if (b > f && cut && pace(t0, s) <= SCR_PACE) {
+					let a = t0;
+					while (a > 0 && t0 - a < SCR_BACK && dist(a - 1, s, g) <= SCR_FROM) {
+						a--;
+					}
+					const xy0 = frames[t0]!.xy;
+					let e = t0;
+					while (
+						e + 1 < n &&
+						e - t0 < SCR_ON &&
+						frames[e + 1]!.holder !== s &&
+						Math.hypot(
+							frames[e + 1]!.xy[2 * s]! - xy0[2 * s]!,
+							frames[e + 1]!.xy[2 * s + 1]! - xy0[2 * s + 1]!,
+						) < SCR_STAY
+					) {
+						e++;
+					}
+					e = Math.max(t0, goneBy(s, u, a, e));
+					for (let q = a; q <= e; q++) {
+						screening[q]![s] = 1;
+					}
+				}
+				f = b + 1;
+			}
+		}
+	}
+	for (const s of sets) {
+		const a = Math.max(0, s.a);
+		let b = Math.min(n - 1, s.b);
+		if (s.u !== undefined && s.u >= 0 && a <= b) {
+			b = goneBy(s.m, s.u, a, b);
+		}
+		for (let f = a; f <= b; f++) {
+			screening[f]![s.m] = 1;
+		}
+	}
+	return screening;
+};
+
 // What his legs and hands are doing, in the floor's words (see inGame.ts's
 // animOf): the man with it dribbling or holding it, a screen set, a
 // defender on his man or helping off him, anybody going flat out running.
@@ -146,7 +299,7 @@ const wordsOf = (
 	shoots: boolean,
 	seed: number,
 	// (The screens the engine had set: who, and the frames he stood on it.)
-	sets: { m: number; a: number; b: number }[] = [],
+	sets: { m: number; a: number; b: number; u?: number }[] = [],
 ): string[][] => {
 	const n = frames.length;
 	const pace = (f: number, m: number) => {
@@ -163,48 +316,7 @@ const wordsOf = (
 	};
 	const O = off.flatMap((x, i) => (x ? [i] : []));
 	const D = off.flatMap((x, i) => (x ? [] : [i]));
-	// (A screen: stood within 3.5 ft of the man guarding a mate, that mate
-	// within 10 ft of him, for 0.3 s and on.)
-	const screening = frames.map(() => new Uint8Array(10));
-	const run = new Int16Array(10);
-	for (let f = 0; f < n; f++) {
-		for (const s of O) {
-			let on = false;
-			if (frames[f]!.holder !== s && pace(f, s) < 2) {
-				for (const u of O) {
-					if (u === s) {
-						continue;
-					}
-					let g = D[0]!;
-					for (const d of D) {
-						if (dist(f, u, d) < dist(f, u, g)) {
-							g = d;
-						}
-					}
-					if (
-						dist(f, u, g) <= 10 &&
-						dist(f, s, g) < 3.5 &&
-						dist(f, s, u) > 2.5
-					) {
-						on = true;
-						break;
-					}
-				}
-			}
-			run[s] = on ? run[s]! + 1 : 0;
-			if (run[s]! >= 3) {
-				for (let k = f - run[s]! + 1; k <= f; k++) {
-					screening[k]![s] = 1;
-				}
-			}
-		}
-	}
-	// (And every screen the engine set, as long as he stood on it.)
-	for (const s of sets) {
-		for (let f = Math.max(0, s.a); f <= Math.min(n - 1, s.b); f++) {
-			screening[f]![s.m] = 1;
-		}
-	}
+	const screening = screensOf(frames, O, D, pace, dist, sets);
 	// (Caught: held till his first bounce, if it comes, as NBA men's came
 	// - see firstBounce.ts - then bounced till he lets it go. The man it
 	// starts with as the director has him. The shooter's own last catch,
@@ -556,7 +668,7 @@ export const learnedFrames = (
 		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;
-	let gotSets: { m: number; a: number; b: number }[] = [];
+	let gotSets: { m: number; a: number; b: number; u?: number }[] = [];
 	const near = (g: { frames: LearnedFrame[] }) => {
 		const xy = g.frames.at(-1)!.xy;
 		return (
