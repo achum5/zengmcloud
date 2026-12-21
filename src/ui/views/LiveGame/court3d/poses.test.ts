@@ -173,16 +173,19 @@ describe("3D poses", () => {
 				// hold the other hand on its side too. (Up on a jumper the guide
 				// hand only gets as close as a cartoon's short arm reaches.)
 				assert.isBelow(d(sk.armR.end), 0.75, `${anim} ${k}`);
-				if (gripOf(anim) === "two") {
+				if (gripOf(anim) === "two" || gripOf(anim) === "hip") {
 					assert.isBelow(d(sk.armL.end), 0.75, `${anim} ${k}`);
 				}
 				// Out in front of him, up over his head, out wide of him or
-				// round behind his back - not in his chest.
+				// round behind his back - not in his chest; or down by his hip
+				// in his triple threat, clear of it.
 				assert.isTrue(
 					ball.f > sk.chest.f + 0.2 ||
 						ball.u > sk.chest.u + 0.5 ||
 						Math.abs(ball.s - sk.chest.s) > 1.1 ||
-						ball.f < sk.chest.f - 0.9,
+						ball.f < sk.chest.f - 0.9 ||
+						(ball.u < sk.chest.u - 0.9 &&
+							Math.hypot(ball.f - sk.pelvis.f, ball.s - sk.pelvis.s) > 0.8),
 					`${anim} ${k}`,
 				);
 			}

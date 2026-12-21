@@ -39,7 +39,14 @@ import {
 	runT1,
 	STRIDES_PER_RUN,
 } from "./runs.ts";
-import { COURT_H, rimX, type Pt, type Pt3, type Side } from "./geometry.ts";
+import {
+	COURT_H,
+	COURT_W,
+	rimX,
+	type Pt,
+	type Pt3,
+	type Side,
+} from "./geometry.ts";
 import {
 	alongShape,
 	evenShape,
@@ -4224,6 +4231,152 @@ const offBall = (
 	return { anim: ownWay(anim, tr.pid, start), phase: (t - start) / dur };
 };
 
+// THE BALL IN HIS HANDS, HIM STOOD WITH IT. Nobody holds it live like a
+// statue, upright with it clutched to his chest: caught facing the rim
+// within a shot or a drive of it, he sits down in his triple threat (his
+// own way of it - see tripleWith), the ball on his hip, knees bent, chest
+// over them, ready to shoot it, drive it or move it; and with his man up on
+// him he works him - a jab step at him, a rip through, a fake up as if to
+// shoot. Only out past where he is any threat, or turned away from the rim
+// (a pass to make, his back to his man in the post), does he stand up taller
+// with it held in to his body. Whatever staged the play - the scripted
+// director's own triple threat (see liveHands in director.ts) or the learned
+// engine's holds, laid a step at a time - his body says the same.
+// (Facing the rim within this (radians), this near it (feet): facing up.)
+const FACE_UP_TURN = 1.15;
+const FACE_UP_FAR = 30;
+// (In close he only fakes going up; out past this no shot fake; with a man
+// of theirs this near to sell it to - as liveHands has them.)
+const HELD_CLOSE = 9;
+const HELD_SHOT_MOST = 27;
+const HELD_MAN = 10;
+// (A beat after he is set before the first; then one a slot at most, some
+// slots none; and done this long before he next moves or acts.)
+const HELD_SET = 350;
+const HELD_EVERY = 1500;
+const HELD_SOME = 0.6;
+const HELD_DONE = 120;
+const FACING_UP = new Set<AnimName>([
+	"triple",
+	"tripleHigh",
+	"tripleSweep",
+	"jab",
+	"jabRip",
+	"shotFake",
+	"shotFakeBig",
+]);
+const facesUp = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+): boolean => {
+	const rx = rimX(tr.team);
+	const d = Math.hypot(rx - here.x, COURT_H / 2 - here.y);
+	if (
+		d > FACE_UP_FAR ||
+		here.x < 0 ||
+		here.x > COURT_W ||
+		here.y < 0 ||
+		here.y > COURT_H
+	) {
+		return false;
+	}
+	const off = wrapAngle(
+		yawAt(tl, tr, t) - Math.atan2(COURT_H / 2 - here.y, rx - here.x),
+	);
+	return Math.abs(off) <= FACE_UP_TURN;
+};
+// (Stood with it from, till: since he last moved or acted, or it came into
+// his hands; till he next moves or acts, or it leaves them.)
+const heldSpan = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): [number, number] => {
+	let [since, until] = stoodSpan(tl, tr, t);
+	const ai = lastT0(tr.acts, t);
+	for (let k = ai; k >= 0 && k >= ai - 3; k--) {
+		since = Math.max(since, tr.acts[k]!.t1);
+	}
+	until = Math.min(until, tr.acts[ai + 1]?.t0 ?? Infinity);
+	const bi = ballIndexAt(tl, t);
+	since = Math.max(since, tl.ball[bi]!.t0);
+	until = Math.min(until, tl.ball[bi + 1]?.t0 ?? Infinity);
+	return [since, until];
+};
+// (One stance the whole time he stands there with it - how he faces once
+// set: turning to a man to pass it to, he passes it out of his triple
+// threat, not stood up out of it a frame before the throw.)
+const heldStance = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+	dead: boolean,
+): AnimName => {
+	if (dead) {
+		return "hold";
+	}
+	// (Straight on from facing up already - his own triple threat, a jab, a
+	// fake, laid as acts - he stays in it.)
+	const [since, until] = heldSpan(tl, tr, t);
+	const before = tr.acts[lastT0(tr.acts, t)];
+	if (before && before.t1 >= since - 1 && FACING_UP.has(before.anim)) {
+		return ownWay("triple", tr.pid, 0);
+	}
+	const set = Math.min(since + HELD_SET, (since + until) / 2);
+	return facesUp(tl, tr, Number.isFinite(set) ? set : t, here)
+		? ownWay("triple", tr.pid, 0)
+		: "hold";
+};
+const heldLife = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	here: Pt,
+): { anim: AnimName; phase: number } | undefined => {
+	const [since, till] = heldSpan(tl, tr, t);
+	const until = till - HELD_DONE;
+	const k = Math.floor((t - since - HELD_SET) / HELD_EVERY);
+	if (k < 0) {
+		return undefined;
+	}
+	const h = hash01(tr.pid + 0.5, since / 1000 + k);
+	if (h >= HELD_SOME) {
+		return undefined;
+	}
+	// (Only with a man of theirs up on him to sell it to.)
+	let near = HELD_MAN;
+	for (const o of tl.tracks.values()) {
+		if (o.pid >= 0 && o.team !== tr.team) {
+			const q = spotAt(o, t, false);
+			near = Math.min(near, Math.hypot(q.x - here.x, q.y - here.y));
+		}
+	}
+	if (near >= HELD_MAN) {
+		return undefined;
+	}
+	const out = Math.hypot(rimX(tr.team) - here.x, COURT_H / 2 - here.y);
+	const r = h / HELD_SOME;
+	const anim: AnimName =
+		out < HELD_CLOSE || (r < 0.3 && out <= HELD_SHOT_MOST)
+			? "shotFake"
+			: r < 0.75
+				? "jab"
+				: "jabRip";
+	const dur = anim === "shotFake" ? 640 : anim === "jab" ? 520 : 760;
+	const start =
+		since +
+		HELD_SET +
+		k * HELD_EVERY +
+		hash01(tr.pid + 1.5, since / 1000 + k) * Math.max(0, HELD_EVERY - dur);
+	if (t < start || t >= start + dur || start + dur > until) {
+		return undefined;
+	}
+	return { anim, phase: (t - start) / dur };
+};
+
 // THE BALL DEAD.
 //
 // After a whistle - a foul, a ball out of bounds, a sub, the trip to the
@@ -6357,7 +6510,10 @@ const doingNow = (
 		if (move) {
 			anim = moveWith(moveAnim(move.move, move.from), pid);
 		} else if (seg && seg.kind === "hold" && seg.pid === pid) {
-			anim = seg.style === "hold" ? "hold" : "dribbleIdle";
+			anim =
+				seg.style === "hold"
+					? heldStance(tl, tr, t, here, stop !== undefined || !!jump)
+					: "dribbleIdle";
 		} else if (stop) {
 			anim = stoppedLife(tl, tr, t, stop) ?? "easy";
 		} else if (jump || offenseAt(tl, t) === tr.team) {
@@ -6388,7 +6544,9 @@ const doingNow = (
 				? offBall(tl, tr, t, anim)
 				: anim === "guard" && seg?.kind === "hold"
 					? swipeAt(tl, tr, t, seg.pid)
-					: undefined;
+					: seg?.kind === "hold" && seg.pid === pid && anim !== "hold"
+						? heldLife(tl, tr, t, here)
+						: undefined;
 		if (
 			(anim === "ready" ||
 				anim === "stance" ||

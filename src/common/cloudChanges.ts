@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1590,
+		date: "2026-12-21",
+		text: "3D games: a player holding the ball without dribbling no longer stands straight up with it clutched to his chest. Facing the basket, he sits down in a triple threat with the ball on his hip, and with his defender up on him he works him with jab steps, rip-throughs and pump fakes. Far out or turned away from the basket, he still stands taller with it.",
+	},
+	{
 		n: 1589,
 		date: "2026-12-21",
 		text: "3D games: hair on players seen from a distance (the bench, the broadcast camera) no longer looks patchy with skin showing through. Cornrows were the worst, showing stripes of bare scalp; they now look like cornrows at any distance, and short and curly hair is smoother too.",

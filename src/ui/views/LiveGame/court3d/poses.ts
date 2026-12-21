@@ -1166,34 +1166,34 @@ const P = {
 	// Triple threat: caught and facing up, knees bent, the ball on his hip -
 	// ready to shoot it, drive it or move it.
 	triple: pose({
-		hipN: -10,
-		kneeN: 46,
-		hipF: 24,
-		kneeF: 48,
-		lean: 16,
-		shN: 16,
-		elN: 92,
-		shF: 10,
-		elF: 100,
-		abN: 20,
-		abF: 8,
-		wide: 0.42,
+		hipN: -6,
+		kneeN: 62,
+		hipF: 16,
+		kneeF: 64,
+		lean: 28,
+		shN: -45,
+		elN: 60,
+		abN: 15,
+		shF: -15,
+		elF: 90,
+		abF: -30,
+		wide: 0.52,
 	}),
 	// A jab step: his lead foot stabbed out at his man, the ball ripped
 	// through low to his hip.
 	jabOut: pose({
-		hipN: -4,
-		kneeN: 44,
-		hipF: 50,
-		kneeF: 34,
-		lean: 22,
-		shN: 8,
-		elN: 96,
-		shF: 4,
-		elF: 104,
-		abN: 26,
-		abF: 6,
-		wide: 0.36,
+		hipN: -6,
+		kneeN: 58,
+		hipF: 54,
+		kneeF: 40,
+		lean: 30,
+		shN: -40,
+		elN: 56,
+		shF: -12,
+		elF: 86,
+		abN: 18,
+		abF: -30,
+		wide: 0.4,
 	}),
 	// A shot fake: the ball up on his shooting hand toward the set point, as
 	// if to shoot - stood up out of his lean, but still down in his legs,
@@ -4627,7 +4627,14 @@ export const ANIMS = {
 		n: 2,
 		fps: 2.2,
 		pose: (i) =>
-			i ? { ...P.triple, kneeN: 50, kneeF: 52, lean: 18 } : P.triple,
+			i
+				? {
+						...P.triple,
+						kneeN: P.triple.kneeN + 5,
+						kneeF: P.triple.kneeF + 5,
+						lean: P.triple.lean + 2,
+					}
+				: P.triple,
 	},
 	// His own ways of facing up with it (see tripleWith): chinned, his
 	// elbows out...
@@ -4638,11 +4645,11 @@ export const ANIMS = {
 		pose: (i) =>
 			pose({
 				...P.chin,
-				hipN: -8,
-				kneeN: 44 + i * 4,
+				hipN: -10,
+				kneeN: 54 + i * 5,
 				hipF: 20,
-				kneeF: 46 + i * 4,
-				lean: 14 + i * 2,
+				kneeF: 56 + i * 5,
+				lean: 22 + i * 2,
 				wide: 0.46,
 				flare: 50,
 			}),
@@ -4657,38 +4664,38 @@ export const ANIMS = {
 				P.triple,
 				pose({
 					...P.triple,
-					kneeN: 54,
-					kneeF: 56,
-					lean: 22,
-					shN: 24,
-					elN: 50,
-					abN: -6,
-					shF: 22,
-					elF: 54,
-					abF: 6,
+					kneeN: P.triple.kneeN + 6,
+					kneeF: P.triple.kneeF + 6,
+					lean: P.triple.lean + 4,
+					shN: -24,
+					elN: 40,
+					abN: -2,
+					shF: -24,
+					elF: 44,
+					abF: 2,
 				}),
 				pose({
 					...P.triple,
 					twist: 18,
 					tilt: 4,
-					shN: 26,
-					elN: 70,
-					abN: -24,
-					shF: 6,
-					elF: 92,
-					abF: 22,
+					shN: -15,
+					elN: 90,
+					abN: -30,
+					shF: -45,
+					elF: 60,
+					abF: 15,
 				}),
 				pose({
 					...P.triple,
-					kneeN: 54,
-					kneeF: 56,
-					lean: 22,
-					shN: 24,
-					elN: 50,
-					abN: -6,
-					shF: 22,
-					elF: 54,
-					abF: 6,
+					kneeN: P.triple.kneeN + 6,
+					kneeF: P.triple.kneeF + 6,
+					lean: P.triple.lean + 4,
+					shN: -24,
+					elN: 40,
+					abN: -2,
+					shF: -24,
+					elF: 44,
+					abF: 2,
 				}),
 			][i]!,
 	},
@@ -17889,7 +17896,15 @@ const TEE = { f: 0.85, barS: 0.3, barU: 0.82, stemS: 0.02, stemU: 0.2 };
 // the shooting hand with the other guiding it; palmed in one hand; pushed
 // out of one; pulled along low under one; or cupped in one the whole way
 // round.
-export type Grip = "two" | "shot" | "palm" | "push" | "pull" | "cup" | "rip";
+export type Grip =
+	| "two"
+	| "shot"
+	| "palm"
+	| "push"
+	| "pull"
+	| "cup"
+	| "rip"
+	| "hip";
 const GRIPS: Partial<Record<AnimName, Grip>> = {
 	shoot: "shot",
 	shootKick: "shot",
@@ -17935,6 +17950,10 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	passNoLook: "push",
 	passBehind: "pull",
 	spinMove: "pull",
+	triple: "hip",
+	tripleSweep: "hip",
+	jab: "hip",
+	jabRip: "hip",
 };
 // (Every finish at the rim goes up off the one hand - see LAYUPS - however
 // it is gathered: none of them is pushed up in both.)
@@ -18722,6 +18741,11 @@ export const carried = (q: Pose, anim: AnimName): Pose =>
 			}
 		: q;
 
+// (The ball held by his hip: its middle no nearer his hips' middle, across
+// the floor, than this (feet) - his hip and the ball's half - and out in
+// front of it at least this.)
+const HIP_CLEAR = 0.85;
+const HIP_OUT = 0.3;
 // Where the ball is while he holds it, and his skeleton with his hands put
 // on it the way the move holds it - so the ball is in his hands, not
 // floating somewhere between them.
@@ -18799,6 +18823,39 @@ export const holdBall = (
 								1,
 							)
 						: l,
+			},
+			ball,
+		};
+	}
+	// Sat in his triple threat: the ball where his hands meet it, by his hip
+	// on his shooting side (out on the other at the far end of a sweep) -
+	// not pulled in to the middle of him and held out in front of his chest,
+	// as a ball held up in both hands is (see "two"), but only clear of his
+	// hip, out in front of it and to the side.
+	if (grip === "hip") {
+		const mid = v3(
+			(r.end.f + l.end.f) / 2,
+			(r.end.s + l.end.s) / 2,
+			(r.end.u + l.end.u) / 2,
+		);
+		const df = mid.f - sk.pelvis.f;
+		const ds = mid.s - sk.pelvis.s;
+		const d = Math.hypot(df, ds);
+		const k = d < HIP_CLEAR ? HIP_CLEAR / Math.max(d, 1e-3) : 1;
+		const ball = v3(
+			sk.pelvis.f + Math.max(df * k, HIP_OUT),
+			sk.pelvis.s + ds * k,
+			mid.u,
+		);
+		return {
+			sk: {
+				...sk,
+				armR: flared(
+					armTo(b, sk.chest, side(ball, -1), q.wrN, -1),
+					q.flare,
+					-1,
+				),
+				armL: flared(armTo(b, sk.chest, side(ball, 1), q.wrF, 1), q.flare, 1),
 			},
 			ball,
 		};
