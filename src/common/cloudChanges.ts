@@ -23,7 +23,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1676,
 		date: "2026-12-22",
-		text: "People in the 3D scenes away from the game (press conferences, draft night, the locker room, the plane, the hotel and the rest) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
+		text: "People in the 3D scenes (press conferences, draft night, the locker room, the plane, the hotel and the floor after the final horn) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
 	},
 	{
 		n: 1675,

@@ -1,5 +1,5 @@
 import type { Authored } from "./authored.ts";
-import type { PlayerState } from "./evaluate.ts";
+import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
 import type { Pt3 } from "./geometry.ts";
 import { isEasyLoop, loopPhase } from "./loopTime.ts";
@@ -8,7 +8,8 @@ import type { Moment } from "./scene.ts";
 import { hash01 } from "./stepper.ts";
 
 // HOW PEOPLE ARE WITH EACH OTHER (every scene with no game played in it: a
-// draft night, a press conference, the team's day - see courtFrames.ts).
+// draft night, a press conference, the team's day - and the floor once the
+// final horn has gone: see courtFrames.ts).
 //
 // A scene stages who stands where, and what he does there (see draftStage.ts
 // Beat). What a man does with that on his own, nobody stages: he looks at
@@ -456,6 +457,10 @@ export const makeActors = (): Actors => {
 		const e = Math.exp(-HEAD_RATE * s);
 		a.off = want + (x + c * s) * e;
 		a.speed = (a.speed - HEAD_RATE * c * s) * e;
+		// (No further than a neck goes, the scene turning him itself.)
+		const given = a.st.look ?? 0;
+		const most = Math.max(HEAD_FREE, Math.abs(given));
+		a.off = Math.max(-most, Math.min(most, given + a.off)) - given;
 	};
 
 	const step = (
@@ -548,7 +553,7 @@ export const makeActors = (): Actors => {
 		const rel = wrap180(at - given);
 		const far = Math.abs(rel);
 		let want = 0;
-		if (a.kind !== "hands" && way.kind !== "act" && way.kind !== "none") {
+		if (a.kind !== "hands" && way.kind !== "act") {
 			const share =
 				HEAD.near +
 				(HEAD.far - HEAD.near) * smooth((far - HEAD.from) / HEAD.over);
@@ -665,7 +670,9 @@ export const makeActors = (): Actors => {
 					t,
 					kind: "ahead",
 					from: t,
-					until: t,
+					// (As the scene has him to begin with: each off it in his own
+					// time, not all of them as one.)
+					until: t + 2200 * hash01(st.pid, 91),
 					who: 0,
 					across: 0,
 					above: 0,
@@ -738,14 +745,15 @@ export const makeActors = (): Actors => {
 			}
 		}
 		return here.map((a, i) => {
-			step(a, here, t, dts[i]!, ball);
 			// (At work on something: his eyes his own - see faceLife.ts
 			// eyesOn -, his head back round from what he looked at.)
 			if (a.way.kind === "none") {
+				headTo(a, 0, dts[i]!);
 				return Math.abs(a.off) < 0.5
 					? a.st
 					: { ...a.st, look: (a.st.look ?? 0) + a.off };
 			}
+			step(a, here, t, dts[i]!, ball);
 			const look =
 				(a.st.look ?? 0) + a.off + 0.6 * calmOf(a.way) * drift(a.pid, 541, t);
 			const dt = dts[i]!;
@@ -757,7 +765,7 @@ export const makeActors = (): Actors => {
 						? Math.min(1, a.hush + dt / HUSH_MS)
 						: Math.max(0, a.hush - dt / HUSH_MS);
 			const rest = LISTENS[a.st.anim];
-			return {
+			const st: PlayerState = {
 				...a.st,
 				look,
 				act: a.act,
@@ -771,6 +779,8 @@ export const makeActors = (): Actors => {
 						}
 					: {}),
 			};
+			samePose(a.st, st);
+			return st;
 		});
 	};
 	return {
