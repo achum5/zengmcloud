@@ -129,7 +129,8 @@ export const LiveScoreTeam = memo(
 
 // One game as a scoreboard has it: both teams with logo, record and score,
 // what period and how long left, how exciting it is. With a `story`, a line
-// under them of what there is to say of it, and room for who's watching.
+// under them of what there is to say of it, and room for who's watching and
+// the way to bet on it (not in the header: Alex).
 export const LiveScoreButton = ({
 	game,
 	on = game.watching,
@@ -205,7 +206,9 @@ export const LiveScoreButton = ({
 				{statusLines(game).map((line) => (
 					<span key={line}>{line}</span>
 				))}
-				{game.gameOver || ownLiveSim ? null : <BetCoin gid={game.gid} />}
+				{story === undefined || game.gameOver || ownLiveSim ? null : (
+					<BetCoin gid={game.gid} />
+				)}
 			</span>
 			{story === undefined ? null : <Watchers gid={game.gid} max={2} />}
 			<Excitement gid={game.gid} />

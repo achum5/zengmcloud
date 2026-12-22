@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1844,
+		date: "2026-12-22",
+		text: "The row of live games at the top no longer has the Sportsbook's money icons. They're still on the Daily Schedule's games.",
+	},
+	{
 		n: 1843,
 		date: "2026-12-22",
 		text: "See who's watching: every live game in a shared league has an eye with the logo of each team whose device has it on right now, yours included. It's in each box of Today's Games, on the live game cards, and in the corner of the picture while you watch, full size too.",
