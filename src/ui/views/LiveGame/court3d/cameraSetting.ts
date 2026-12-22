@@ -11,8 +11,9 @@ import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 // the whole floor at once, so it follows the play across the floor as well
 // as along it.
 //
-// `spot`: where the camera stands (see cameraView.ts) - the broadcast's, as
-// it always was, or one of the others. Each of the others can be moved
+// `spot`: where the camera stands (see cameraView.ts) - a TV broadcast's own
+// unless another is picked, "broadcast" being the game's first one, high over
+// the floor (see camera.ts MAIN_RIG). Each but that one can be moved
 // (`tweaks`, kept for each): higher or lower, further back or in, round
 // the floor, in closer or out (`lens`: 1 as the spot has it), and whether
 // it goes round to whichever end the ball is at.
@@ -20,8 +21,8 @@ import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 // `follow`: what the camera keeps in the picture - the play, or one man
 // (his pid), in close on him wherever he goes.
 export const CAMERA_SPOTS = [
-	"broadcast",
 	"tv",
+	"broadcast",
 	"high",
 	"courtside",
 	"baseline",
@@ -45,7 +46,7 @@ export type CameraSettings = {
 };
 export const CAMERA_DEFAULTS: CameraSettings = {
 	zoom: 1,
-	spot: "broadcast",
+	spot: "tv",
 	tweaks: {},
 };
 export const CAMERA_ZOOM = { min: 1, max: 2.5, step: 0.05 } as const;
@@ -121,29 +122,56 @@ export const parseCamera = (value: unknown): CameraSettings => {
 	};
 };
 
+// WHAT IS SAVED: only what whoever is watching has picked, so that the rest
+// is whatever the game's own is by then - not what it was the day something
+// else was changed.
+//
+// (Saved before that, everything was, the default spot with it: "broadcast"
+// in one of those is nobody's pick - unless it was zoomed in, which is that
+// camera set up the way he likes it.)
+const SAVED_PICKS = 2;
+type Picked = Partial<CameraSettings>;
+export const pickedOf = (saved: unknown): Picked => {
+	if (!saved || typeof saved !== "object") {
+		return {};
+	}
+	const { v, ...picked } = saved as Picked & { v?: unknown };
+	if (
+		v !== SAVED_PICKS &&
+		picked.spot === "broadcast" &&
+		(picked.zoom ?? 1) === 1
+	) {
+		delete picked.spot;
+	}
+	return picked;
+};
+export const savedOf = (picked: Picked) => ({ v: SAVED_PICKS, ...picked });
+
 // (Read once and kept: the court asks every frame.)
+let picked: Picked | undefined;
 let now: CameraSettings | undefined;
 const heard = new Set<(settings: CameraSettings) => void>();
-export const getCamera = (): CameraSettings => {
-	if (!now) {
+const getPicked = (): Picked => {
+	if (!picked) {
 		try {
 			const raw = safeLocalStorage.getItem(KEY);
-			now = parseCamera(raw ? JSON.parse(raw) : undefined);
+			picked = pickedOf(raw ? JSON.parse(raw) : undefined);
 		} catch {
-			now = CAMERA_DEFAULTS;
+			picked = {};
 		}
 	}
+	return picked;
+};
+export const getCamera = (): CameraSettings => {
+	now ??= parseCamera(getPicked());
 	return now;
 };
 export const setCamera = (settings: Partial<CameraSettings>) => {
-	const next = parseCamera({ ...getCamera(), ...settings });
-	// (Following nobody: left out, not kept from before.)
-	if ("follow" in settings && settings.follow === undefined) {
-		delete next.follow;
-	}
-	now = next;
+	// (Following nobody: `undefined`, which is not saved.)
+	picked = { ...getPicked(), ...settings };
+	now = parseCamera(picked);
 	try {
-		safeLocalStorage.setItem(KEY, JSON.stringify(now));
+		safeLocalStorage.setItem(KEY, JSON.stringify(savedOf(picked)));
 	} catch {
 		// (Kept for this visit all the same.)
 	}

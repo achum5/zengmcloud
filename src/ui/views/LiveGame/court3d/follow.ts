@@ -18,7 +18,7 @@
 import type { CourtTimeline } from "./director.ts";
 import type { CourtPart } from "./parts.ts";
 import { BREAK_BEAT } from "./timeline.ts";
-import { runCount, runT0, runT1, runToX, runToY } from "./runs.ts";
+import { runBefore, runCount, runT0, runT1, runToX, runToY } from "./runs.ts";
 
 // How far behind the other court to play (ms of game timeline): enough that
 // a late report doesn't run the picture into a wall.
@@ -142,8 +142,14 @@ const partAs = (tl: CourtTimeline, part: CourtPart): string => {
 	}
 	for (const pid of [...tl.tracks.keys()].sort((a, b) => a - b)) {
 		const tr = tl.tracks.get(pid)!;
-		for (let k = 0; k < runCount(tr); k++) {
+		// (Only the runs of the part, not every run of the game to find them:
+		// said of each of forty parts, each time one more came in.)
+		const n = runCount(tr);
+		for (let k = Math.max(0, runBefore(tr, t0 - 1)); k < n; k++) {
 			const m0 = runT0(tr, k);
+			if (m0 > t1) {
+				break;
+			}
 			const m1 = runT1(tr, k);
 			if (m0 >= t0 && m1 <= t1) {
 				add(pid);

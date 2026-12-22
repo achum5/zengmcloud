@@ -31,16 +31,20 @@ const LEAD_CHANGE_W = 0.005;
 const BIG_NIGHT = 35;
 const BIG_NIGHT_W = 0.02;
 // On a break; held up on the screen of whoever is playing it.
-const BREAK_SHARE = 0.25;
+const BREAK_SHARE = 0.5;
 const HELD_UP_SHARE = 0.05;
-// This device's own team's game.
-const OWN_SHARE = 1.25;
+// The better the two teams, the more there is to a game (MpLiveGame.quality):
+// more than a tiebreak, but no more than a few points of excitement. Two
+// teams winning 70% have an eighth more to theirs than two at .500, two
+// winning 30% that much less. (A share of what's riding on it: a rout is one,
+// whoever's in it.)
+const QUALITY_W = 0.6;
 
 export const onBreak = (game: MpLiveGame) =>
 	/^[.0:]+$/.test(game.score?.clock.trim() || "-");
 
 // What there is in a game to watch, wherever it's at and whoever's it is.
-const worthOf = ({ score, facts }: MpLiveGame): number => {
+const worthOf = ({ score, facts, quality }: MpLiveGame): number => {
 	const swing = facts?.swing ?? SWING_UNKNOWN;
 	const run = facts?.run;
 	const lead = facts?.biggestLead;
@@ -58,49 +62,77 @@ const worthOf = ({ score, facts }: MpLiveGame): number => {
 	// How much of the biggest lead has been taken back.
 	const back = lead ? lead.by - (lead.side === 0 ? margin : -margin) : 0;
 	return (
-		swing +
-		Math.min(swing, RUN_W * Math.max(0, ran)) +
-		Math.min(swing / 2, BACK_W * Math.max(0, back - BACK_FROM)) +
-		Math.min(swing / 2, LEAD_CHANGE_W * (facts?.leadChanges ?? 0)) +
-		BIG_NIGHT_W * Math.max(0, most - BIG_NIGHT)
+		(1 + QUALITY_W * ((quality ?? 0.5) - 0.5)) *
+		(swing +
+			Math.min(swing, RUN_W * Math.max(0, ran)) +
+			Math.min(swing / 2, BACK_W * Math.max(0, back - BACK_FROM)) +
+			Math.min(swing / 2, LEAD_CHANGE_W * (facts?.leadChanges ?? 0)) +
+			BIG_NIGHT_W * Math.max(0, most - BIG_NIGHT))
 	);
 };
 
-// (`own`: this device's own team's game.)
-export const heatOf = (game: MpLiveGame, own = false): number =>
-	worthOf(game) *
-	(onBreak(game) ? BREAK_SHARE : 1) *
-	(game.paused || game.stalled || game.gameOver ? HELD_UP_SHARE : 1) *
-	(own ? OWN_SHARE : 1);
-
-// HOW EXCITING A GAME IS RIGHT NOW, 0 to 100, as it's shown: the same worth
-// the picture goes by, so the game it goes to is the one that says the most.
-// An even game early on is in the 30s, one long decided near 0, the last
-// minute of a close one in the 90s. Undefined: nothing kept to say it from.
+// HOW EXCITING A GAME IS RIGHT NOW, 0 to 100, as it's shown. An even game
+// early on is in the 30s, one long decided near 0, the last minute of a close
+// one in the 90s. Undefined: nothing kept to say it from.
 const EXCITEMENT_RISE = 3.2;
+const outOf100 = (game: MpLiveGame) =>
+	Math.round(100 * (1 - Math.exp(-EXCITEMENT_RISE * worthOf(game))));
 export const excitementOf = (game: MpLiveGame): number | undefined =>
-	game.facts && !game.gameOver
-		? Math.round(100 * (1 - Math.exp(-EXCITEMENT_RISE * worthOf(game))))
-		: undefined;
+	game.facts && !game.gameOver ? outOf100(game) : undefined;
 
-// THE CUTS. A game stays on for a while, and another has to be worth clearly
-// more to take its place; one on for long enough gives way to its equals, so
-// that on an ordinary night, all of it is seen. A finish somewhere else worth
-// far more than what's on is gone to almost at once.
+// What there is to see in it this moment, for the picture: the number shown,
+// but for a game with nothing going on in it just now.
+export const heatOf = (game: MpLiveGame): number =>
+	outOf100(game) *
+	(onBreak(game) ? BREAK_SHARE : 1) *
+	(game.paused || game.stalled || game.gameOver ? HELD_UP_SHARE : 1);
+
+// THE ORDER THEY'RE LISTED IN: the most exciting first (those there's no
+// saying of last, as they came). The numbers change by the second; the order
+// only this often, so that it can be read and tapped - and not while somebody
+// is at it (`busy`). At once when a game comes or goes.
+const REORDER_MS = 10_000;
+
+export const createLiveOrder = () => {
+	let order: number[] = [];
+	let key = "";
+	let at = -Infinity;
+	return (
+		games: readonly MpLiveGame[],
+		now: number,
+		busy: () => boolean,
+	): number[] => {
+		const rated = games.map((game) => ({
+			gid: game.gid,
+			excitement: excitementOf(game) ?? -1,
+		}));
+		const newKey = rated
+			.map(({ gid, excitement }) => `${gid}${excitement < 0 ? "?" : ""}`)
+			.sort()
+			.join();
+		if (newKey !== key || (now - at >= REORDER_MS && !busy())) {
+			key = newKey;
+			at = now;
+			order = rated
+				.sort((a, b) => b.excitement - a.excitement)
+				.map(({ gid }) => gid);
+		}
+		return order;
+	};
+};
+
+// THE CUTS: the picture is on the most exciting game, by the numbers shown.
+// They go up and down with every basket, so another has to be clearly ahead
+// to take its place, or a little ahead and stay so; and a game stays on for a
+// while first. A finish somewhere else far ahead of what's on is gone to
+// almost at once.
 const STAY_MS = 20_000;
 const STAY_LEAST_MS = 8000;
-const FAR_MORE = 2.5;
-// (At a break: the horn, and on.)
+const FAR_AHEAD = 30;
+// (At a break: the horn, and on - and back again soon after it.)
 const STAY_BREAK_MS = 5000;
-const MORE = 1.25;
-// It tires from here to here, down to this share of what it's worth.
-const TIRES_FROM_MS = 40_000;
-const TIRES_TO_MS = 150_000;
-const TIRED = 0.55;
-// One left has less to it than one not seen yet, coming back to all of what
-// it's worth over this long.
-const LEFT_SHARE = 0.75;
-const LEFT_MS = 4 * 60_000;
+const CLEARLY_AHEAD = 6;
+const AHEAD_MS = 30_000;
 // Over: its last play, and the final, before going on.
 const FINAL_MS = 8000;
 // One that wouldn't load (its plays aren't in the room yet) is let be.
@@ -109,7 +141,11 @@ const FAILED_MS = 10_000;
 export const createLiveDirector = () => {
 	let on: { gid: number; since: number } | undefined;
 	let endedAt: number | undefined;
-	const leftAt = new Map<number, number>();
+	// Since when there has been a better one than what's on.
+	let behindSince: number | undefined;
+	// The one on is at a break; the one before it was left at one.
+	let atBreak = false;
+	let leftAtBreak: number | undefined;
 	const failedAt = new Map<number, number>();
 	return {
 		// On this one from now.
@@ -117,11 +153,11 @@ export const createLiveDirector = () => {
 			if (on?.gid === gid) {
 				return;
 			}
-			if (on) {
-				leftAt.set(on.gid, now);
-			}
+			leftAtBreak = atBreak ? on?.gid : undefined;
+			atBreak = false;
 			on = { gid, since: now };
 			endedAt = undefined;
+			behindSince = undefined;
 		},
 		failed: (gid: number, now: number) => {
 			failedAt.set(gid, now);
@@ -129,8 +165,8 @@ export const createLiveDirector = () => {
 				on = undefined;
 			}
 		},
-		// The one to go to now, of those live. Undefined: stay. (`stay`: the one
-		// on was picked, and is watched to its end.)
+		// The one to go to now, of those live (`heat`: heatOf). Undefined: stay.
+		// (`stay`: the one on was picked, and is watched to its end.)
 		next: (
 			games: readonly { gid: number; heat: number; onBreak?: boolean }[],
 			now: number,
@@ -143,16 +179,7 @@ export const createLiveDirector = () => {
 						gid !== on?.gid &&
 						now - (failedAt.get(gid) ?? -Infinity) >= FAILED_MS,
 				)
-				.map(({ gid, heat }) => {
-					const left = leftAt.get(gid) ?? -Infinity;
-					const back = Math.min(1, (now - left) / LEFT_MS);
-					return {
-						gid,
-						left,
-						heat: heat * (LEFT_SHARE + (1 - LEFT_SHARE) * back),
-					};
-				})
-				.sort((a, b) => b.heat - a.heat || a.left - b.left || a.gid - b.gid)[0];
+				.sort((a, b) => b.heat - a.heat || a.gid - b.gid)[0];
 			if (!on) {
 				return best?.gid;
 			}
@@ -161,24 +188,27 @@ export const createLiveDirector = () => {
 				return now - endedAt >= FINAL_MS ? best?.gid : undefined;
 			}
 			endedAt = undefined;
-			if (!best || stay) {
+			atBreak = !!here.onBreak;
+			const ahead = best ? best.heat - here.heat : 0;
+			if (ahead > 0) {
+				behindSince ??= now;
+			} else {
+				behindSince = undefined;
+			}
+			if (!best || behindSince === undefined || stay) {
 				return undefined;
 			}
-			const onFor = now - on.since;
-			const tired =
-				1 -
-				(1 - TIRED) *
-					Math.min(
-						1,
-						Math.max(0, onFor - TIRES_FROM_MS) / (TIRES_TO_MS - TIRES_FROM_MS),
-					);
-			const worth = here.heat * tired;
 			const least = here.onBreak
 				? STAY_BREAK_MS
-				: best.heat > worth * FAR_MORE
+				: ahead >= FAR_AHEAD || best.gid === leftAtBreak
 					? STAY_LEAST_MS
 					: STAY_MS;
-			return onFor >= least && best.heat > worth * MORE ? best.gid : undefined;
+			return now - on.since >= least &&
+				(here.onBreak ||
+					ahead >= CLEARLY_AHEAD ||
+					now - behindSince >= AHEAD_MS)
+				? best.gid
+				: undefined;
 		},
 	};
 };

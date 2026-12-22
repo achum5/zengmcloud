@@ -1916,7 +1916,11 @@ let liveGamesUp: readonly MpLiveGame[] = [];
 const withFacts = (game: MpLiveGame): MpLiveGame => {
 	const book = liveRows.book(game.gid);
 	return book && game.score
-		? { ...game, facts: liveFacts(book, game.score) }
+		? {
+				...game,
+				facts: liveFacts(book, game.score),
+				quality: liveRows.goingIn()[game.gid]?.quality,
+			}
 		: game;
 };
 const pushLiveGames = () => {

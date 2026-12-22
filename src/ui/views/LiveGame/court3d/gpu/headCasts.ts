@@ -6,6 +6,7 @@ import { SKIN_REGION_GLSL } from "../skin.ts";
 import { compileSoon, type Prog } from "./gl.ts";
 import type { HeadDrawn } from "./heads3d.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
+import { type OnCard, putOn, takeOff, using } from "./turns.ts";
 
 // THE HEADS SEEN SMALL, ALL DRAWN AT ONCE (see headCast.ts): every cast's
 // points are in the same order, so they share one list of faces; each one's
@@ -121,10 +122,11 @@ const BINDING = 5;
 type Sheet = {
 	pics: WebGLTexture;
 	shapes: WebGLTexture;
-	used: number;
+	// (Its pages with nothing on them, the last of these the next to go.)
+	free: number[];
 	dirty: boolean;
 };
-type Page = { sheet: number; page: number; seen: number };
+type Page = { sheet: number; page: number; seen: number; on: OnCard };
 export type CastsGl = {
 	prog: () => Prog | null | undefined;
 	sheets: Sheet[];
@@ -203,25 +205,31 @@ const sheetOnto = (gl: WebGL2RenderingContext): Sheet => {
 	] as const) {
 		gl.texParameteri(gl.TEXTURE_2D, k, v);
 	}
-	return { pics, shapes, used: 0, dirty: false };
+	return {
+		pics,
+		shapes,
+		free: Array.from({ length: SHEET }, (_, i) => SHEET - 1 - i),
+		dirty: false,
+	};
 };
 // (A page with nothing on it - or, all of them taken, that of a head not
 // drawn for so many frames.)
 const KEPT = 600;
 const freePage = (gl: WebGL2RenderingContext, h: CastsGl) => {
-	const open = h.sheets.findIndex((s) => s.used < SHEET);
-	if (open >= 0) {
-		return { sheet: open, page: h.sheets[open]!.used++ };
-	}
-	for (const [cast, { sheet, page, seen }] of h.at) {
-		if (h.frame - seen > KEPT) {
-			h.at.delete(cast);
-			return { sheet, page };
+	let open = h.sheets.findIndex((s) => s.free.length > 0);
+	if (open < 0) {
+		for (const { sheet, seen, on } of h.at.values()) {
+			if (h.frame - seen > KEPT) {
+				takeOff(on);
+				open = sheet;
+				break;
+			}
 		}
 	}
-	h.sheets.push(sheetOnto(gl));
-	h.sheets.at(-1)!.used = 1;
-	return { sheet: h.sheets.length - 1, page: 0 };
+	if (open < 0) {
+		open = h.sheets.push(sheetOnto(gl)) - 1;
+	}
+	return { sheet: open, page: h.sheets[open]!.free.pop()! };
 };
 const pageOf = (
 	gl: WebGL2RenderingContext,
@@ -231,6 +239,7 @@ const pageOf = (
 	const was = h.at.get(cast);
 	if (was) {
 		was.seen = h.frame;
+		using(gl, was.on);
 		return was;
 	}
 	const { sheet, page } = freePage(gl, h);
@@ -266,7 +275,15 @@ const pageOf = (
 		cast.points,
 	);
 	gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-	const at = { sheet, page, seen: h.frame };
+	const at: Page = {
+		sheet,
+		page,
+		seen: h.frame,
+		on: putOn(gl, () => {
+			h.at.delete(cast);
+			s.free.push(page);
+		}),
+	};
 	h.at.set(cast, at);
 	return at;
 };

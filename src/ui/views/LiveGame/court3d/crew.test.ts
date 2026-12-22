@@ -1,7 +1,18 @@
 import { assert, describe, test } from "vitest";
 import { crewAt, crewFor, type CrewMember } from "./crew.ts";
 import { bodyPoint, cameraCuts, fastAt, poseOf, withBody } from "./evaluate.ts";
-import { benchX, COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
+import {
+	BENCH_SEATS,
+	benchX,
+	COURT_H,
+	COURT_W,
+	type Pt3,
+	seatSpot,
+	TABLE_X1,
+} from "./geometry.ts";
+import { courtsideFor } from "./arena.ts";
+import { arenaSpecFor } from "./arenaSpec.ts";
+import { BENCH_SAT } from "./benchLife.ts";
 import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { buildClocks, gameClockAt } from "./clock.ts";
@@ -534,6 +545,50 @@ describe("3D crew", () => {
 			assert.isAbove(r.y, COURT_H / 2 + 1, `${t}`);
 		}
 	}, 60_000);
+
+	test("the sideline reporter sits in her own seat through the game, clear of the bench, watching it", () => {
+		const { tl } = compile("crew-reporter", 60);
+		const crew = crewFor(gidOf("crew-reporter"), AWAY, HOME);
+		const m = crew.find((x) => x.role === "staff" && x.dress.outfit?.mic)!;
+		// (Nobody else's: no fan put in it.)
+		const c = courtsideFor(HOME, AWAY, arenaSpecFor(HOME));
+		assert.isEmpty(
+			c.fans.filter(
+				(f) => Math.hypot(f.at.x - m.spot!.x, f.at.y - m.spot!.y) < 1,
+			),
+		);
+		for (const t of [0, 1] as const) {
+			for (let i = 0; i < BENCH_SEATS; i++) {
+				const s = seatSpot(t, i);
+				assert.isAbove(Math.abs(s.x - m.spot!.x), 1.9);
+			}
+		}
+		const out = tl.interview ? tl.interview.t0 - 20_000 : tl.end;
+		const looks = new Set<number>();
+		for (let t = 0; t < out; t += 1500) {
+			const st = crewAt(tl, t, [m]).states[0]!;
+			assert.deepEqual({ x: st.x, y: st.y }, m.spot);
+			assert.isTrue(BENCH_SAT.has(st.anim), st.anim);
+			looks.add(Math.round(st.look!));
+		}
+		assert.isAbove(looks.size, 10);
+	}, 240_000);
+
+	test("the reporter goes out for the interview and back without a jump", () => {
+		const { tl } = compile("interview-a", 150);
+		const iv = tl.interview!;
+		const crew = crewFor(gidOf("interview-a"), AWAY, HOME);
+		const m = crew.find((x) => x.role === "staff" && x.dress.outfit?.mic)!;
+		let was = crewAt(tl, iv.t0 - 25_000, [m]).states[0]!;
+		for (let t = iv.t0 - 25_000; t < iv.t1 + 25_000; t += 50) {
+			const st = crewAt(tl, t, [m]).states[0]!;
+			assert.isBelow(Math.hypot(st.x - was.x, st.y - was.y), 0.4, `@${t}`);
+			// (Never through the scorer's table.)
+			assert.isFalse(st.x < TABLE_X1 + 0.5 && st.y < -2.4, `@${t}`);
+			was = st;
+		}
+		assert.deepEqual({ x: was.x, y: was.y }, m.spot);
+	}, 240_000);
 
 	test("coaches keep to their boxes, photographers to the baselines", () => {
 		const { tl, crew } = working("b");

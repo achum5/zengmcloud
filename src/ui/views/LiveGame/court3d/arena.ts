@@ -62,7 +62,10 @@ import {
 	viewFrame,
 } from "./gameBall.ts";
 import {
-	BENCH_END,
+	BESIDE_W,
+	BESIDE_Y,
+	besideSeats,
+	besideX0,
 	BENCH_LEN,
 	BENCH_SEATS,
 	BENCH_Y,
@@ -72,6 +75,8 @@ import {
 	RIM_R,
 	RIM_Z,
 	SEAT_GAP,
+	FLOOR_CHAIR,
+	REPORTER_SEAT,
 	TABLE_X0,
 	TABLE_X1,
 	type Pt,
@@ -1509,10 +1514,6 @@ const CS_STEP = 1.1;
 const CS_Y0 = -3;
 const CS_Y1 = COURT_H + 3;
 const CS_AISLES = [8.5, COURT_H - 8.5];
-// Beside the table: from the bench's end to the table's (the back row's
-// chair clear of the wall behind it).
-const CS_BESIDE_Y = BENCH_Y + 0.6;
-const CS_BESIDE_W = TABLE_X0 - BENCH_END - 1.6;
 // Along the near sideline, facing the benches: the front row this far off
 // the floor (the middles of its seats), from the one baseline to past the
 // other (feet along it), the aisles through them.
@@ -1540,7 +1541,7 @@ const BY_CAMERA = 3;
 const BY_LOW = 10;
 // A chair is this wide, and a seat this high off the floor (feet); and each
 // one's picture this big (feet), drawn this many px to the foot.
-const CS_CHAIR = 2.05;
+const CS_CHAIR = FLOOR_CHAIR;
 const CS_SEAT = 1.5;
 const CS_CELL_W = 2.4;
 const CS_CELL_H = 7.2;
@@ -1592,6 +1593,8 @@ export type CourtsideSeat = {
 	end?: Side;
 	staff?: Side;
 	near?: true;
+	// Kept for the sideline reporter: no fan's (see crew.ts).
+	reporter?: true;
 };
 // Each seat on the floor - the middle of its seat (the floor under it), the
 // way it faces (the court), the end it is at (behind a basket), the team
@@ -1641,23 +1644,27 @@ export const courtsideSeats = (cs: {
 				});
 			}
 		}
-		const x0 = side === 0 ? BENCH_END + 0.8 : TABLE_X1 + 0.8;
+		// Beside the table, between it and the bench (see geometry.ts).
+		const x0 = besideX0(side);
 		for (let r = 0; r < cs.cornerRows; r++) {
-			const y = CS_BESIDE_Y - r * CS_ROW;
+			const y = BESIDE_Y - r * CS_ROW;
 			if (r > 0) {
 				steps.push({
 					x0,
-					x1: x0 + CS_BESIDE_W,
+					x1: x0 + BESIDE_W,
 					y0: y - CS_ROW / 2,
 					y1: y + CS_ROW / 2,
 					z: r * CS_STEP,
 				});
 			}
-			// (Centred in the space, however many fit.)
-			const n = Math.floor(CS_BESIDE_W / CS_CHAIR);
-			const first = x0 + (CS_BESIDE_W - n * CS_CHAIR) / 2 + CS_CHAIR / 2;
-			for (let x = first; x < x0 + CS_BESIDE_W; x += CS_CHAIR) {
-				seats.push({ at: { x, y, z: r * CS_STEP }, face: { x: 0, y: 1 } });
+			for (const { x } of besideSeats(side)) {
+				seats.push({
+					at: { x, y, z: r * CS_STEP },
+					face: { x: 0, y: 1 },
+					...(r === 0 && side === 1 && x === REPORTER_SEAT.x
+						? { reporter: true as const }
+						: {}),
+				});
 			}
 		}
 	}
@@ -2011,16 +2018,18 @@ export const courtsideFor = (
 	let back = at.length;
 	return {
 		cols,
-		fans: seats.map((seat, cell) => ({
-			at: seat.at,
-			face: seat.face,
-			who: whos[cell]!,
-			cell,
-			...(seat.near ? { back: back++ } : {}),
-			home: homes[cell]!,
-			...(seat.end === undefined ? {} : { end: seat.end }),
-			rise: (seat.near ? rngNear : rng)(),
-		})),
+		fans: seats
+			.map((seat, cell) => ({
+				at: seat.at,
+				face: seat.face,
+				who: whos[cell]!,
+				cell,
+				...(seat.near ? { back: back++ } : {}),
+				home: homes[cell]!,
+				...(seat.end === undefined ? {} : { end: seat.end }),
+				rise: (seat.near ? rngNear : rng)(),
+			}))
+			.filter((_, cell) => !seats[cell]!.reporter),
 		steps,
 		props,
 		cooler: spec.bench.cooler,

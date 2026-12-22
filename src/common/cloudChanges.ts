@@ -16,6 +16,66 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1790,
+		date: "2026-12-22",
+		text: "The Sim here button on today's Daily Schedule is now at the bottom of the page, so it's harder to hit by accident.",
+	},
+	{
+		n: 1789,
+		date: "2026-12-22",
+		text: "Hover over the auto play timer or the league clock at the top (hold it down on a phone) for a card with the time left till the next sim or tip, the games still to tip and how long each has, the next few days of the schedule and who's in charge of simming.",
+	},
+	{
+		n: 1788,
+		date: "2026-12-22",
+		text: "3D games now open in the TV camera, framed like a real game broadcast. The old view is still there: gear, Camera, Spot, Broadcast. A camera you picked yourself stays as you had it.",
+	},
+	{
+		n: 1787,
+		date: "2026-12-22",
+		text: "3D games no longer freeze for 2 to 3 seconds at the opening tip on phones with sound on. The same freeze could come back later in a game that was still being built, and that's gone too. A phone that runs low on memory during a game also stays on simpler graphics for the rest of it, instead of trying finer ones again and stuttering.",
+	},
+	{
+		n: 1786,
+		date: "2026-12-22",
+		text: "A simmed day reaches everybody much sooner. The scores, stats and standings now go up to the cloud first, all together, and the saved replays follow right behind them.",
+	},
+	{
+		n: 1785,
+		date: "2026-12-22",
+		text: "The floor in 3D games is crisp now. The court's lines, logos and lettering used to come out blurry and broken up when the camera looked across the floor. They now stay sharp and solid from every camera, on phones and computers. From the TV camera, the near sideline no longer runs across the fans and chairs in front of it.",
+	},
+	{
+		n: 1784,
+		date: "2026-12-22",
+		text: "Game previews on the Daily Schedule are rebuilt. The headlines now draw on about 50 kinds of stories (streaks, standings races, star duels, former teams, debuts, milestones, injuries, back-to-backs, last season, playoff series) and don't repeat the same line all night, with two more facts under each one.",
+	},
+	{
+		n: 1783,
+		date: "2026-12-22",
+		text: "TV network logos no longer blow up to a huge size next to a game on the Daily Schedule. They're now the same height as the team logos beside them.",
+	},
+	{
+		n: 1782,
+		date: "2026-12-22",
+		text: "Live games are listed from most to least exciting, in the scores at the top, on Live Games and on the Daily Schedule. Two good teams in a close game now score a little higher than two bad ones. Auto switch on Live Games goes by the same number you see: it stays on the most exciting game, and only leaves when another is clearly ahead or its game is on a break or over.",
+	},
+	{
+		n: 1781,
+		date: "2026-12-22",
+		text: "On the Real clock, each day now starts 30 minutes before its first game instead of always at 5 PM ET. Most nights that means less waiting for the first tip, and live games that play out a little slower.",
+	},
+	{
+		n: 1780,
+		date: "2026-12-22",
+		text: "The sideline reporter in 3D games no longer stands in front of the home bench talking into the mic while the game is on. The reporter sits courtside next to the bench, watches the game, and gets up for the interview after it. The suit is a real one now, and reporters, photographers and table crew have bodies that fit their faces.",
+	},
+	{
+		n: 1779,
+		date: "2026-12-22",
+		text: "When a league applies Team Info, its past seasons now get the team the franchise really was that year: Washington before 1998 is the Bullets, Oklahoma City before 2009 is the Sonics, and so on. The real Team Info also has more in it: uniforms for the 15 teams that folded by 1955, the new Rockets, Timberwolves, Magic and Jazz looks, and the arena every team played in, season by season.",
+	},
+	{
 		n: 1778,
 		date: "2026-12-22",
 		text: "Every live game has an excitement score from 0 to 100, by the flame: on the live scores up top, the Daily Schedule, the box score you get by holding a score, and Live Games. It goes by how much the next basket matters, plus runs, comebacks, lead changes and big scoring nights.",

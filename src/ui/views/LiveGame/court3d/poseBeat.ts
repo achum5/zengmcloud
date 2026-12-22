@@ -1,0 +1,280 @@
+// HOW OFTEN EVERYBODY IN A GAME IS WORKED OUT, with several games up at
+// once.
+//
+// Most of the page's work on a frame is everybody in it: where each man is
+// and what he is at (see evaluate.ts), then his body posed for the card (see
+// gpu/men.ts). The card can draw several games at once; the page's thread has
+// 16 ms for all of them, and one game alone takes a phone half of that. A
+// second one's the same again, however small its picture.
+//
+// So with several up, each game's men are worked out every other frame, a
+// frame ahead of the one shown, and shown between the two they are on their
+// way between: half way over on the one frame, there on the next. The games
+// take turns, so each frame has one game's men in it, not two. All the rest -
+// the camera, the ball's place, the clocks, the picture itself - is every
+// frame's, as ever: the game moves at 60 frames a second, on half the work.
+//
+// (A game on its own: every frame, as it was. And a computer's games: only
+// once all of them take more of its thread than there is.)
+import type { BallState, PlayerState } from "./evaluate.ts";
+import type { Quat } from "./physics.ts";
+import { logLine } from "./runLog.ts";
+import type { BenchMan, Moment } from "./scene.ts";
+
+// THE TURNS.
+export const SEVERAL_EVERY = 2;
+// (Frames a few ms apart are the same one: see courtFrames.ts `ahead`, whose
+// frame is told a little before it is due.)
+const SAME_FRAME_MS = 6;
+// (A game that has not asked for this long is not being drawn.)
+const GONE_MS = 500;
+// On a computer: all the games' work on a frame, typically, past which they
+// take turns (ms) - and how many frames that is told by.
+const BUSY_MS = 9;
+const BUSY_FRAMES = 60;
+
+// (`did`: its work on the frame before.)
+type Game = { at: number; did: number };
+const games: Game[] = [];
+let frame = 0;
+let frameAt = -Infinity;
+let up = 1;
+// (All the games' work on the frame so far; typically; over how many.)
+let work = 0;
+let last = 0;
+let typical = 0;
+let frames = 0;
+let busy = false;
+const frameOf = (now: number) => {
+	if (Math.abs(now - frameAt) <= SAME_FRAME_MS) {
+		return;
+	}
+	frameAt = now;
+	frame += 1;
+	const here = games.filter((g) => Math.abs(now - g.at) < GONE_MS).length;
+	if (here !== up) {
+		// (Another number of them: how busy the page is found out again.)
+		if (here > 1 || up > 1) {
+			logLine(`${here} 3D game${here === 1 ? "" : "s"} drawn on the page now`);
+		}
+		up = here;
+		busy = false;
+		typical = 0;
+		frames = 0;
+	} else if (work > 0) {
+		frames += 1;
+		typical += (work - typical) / Math.min(frames, BUSY_FRAMES);
+		if (!busy && up > 1 && frames >= BUSY_FRAMES && typical > BUSY_MS) {
+			busy = true;
+			logLine(
+				`${up} 3D games ${typical.toFixed(1)} ms of the page a frame: their men worked out in turns`,
+			);
+		}
+	}
+	last = work;
+	work = 0;
+};
+
+export type PoseBeat = {
+	// How many frames from one of this game's moments worked out to the next
+	// (1: each of them) - as of the frame at `now` - and whether this frame
+	// is one it is worked out on.
+	at: (now: number) => { every: number; turn: boolean };
+	// (The page's work on its frame, ms - and the other games' on the frame
+	// before.)
+	worked: (ms: number) => void;
+	others: () => number;
+	leave: () => void;
+};
+export const joinPoseBeat = (phone: boolean): PoseBeat => {
+	const game: Game = { at: -Infinity, did: 0 };
+	games.push(game);
+	return {
+		at: (now) => {
+			game.at = now;
+			frameOf(now);
+			const every = up > 1 && (phone || busy) ? SEVERAL_EVERY : 1;
+			const i = games.filter((g) => Math.abs(now - g.at) < GONE_MS);
+			return { every, turn: (frame + i.indexOf(game)) % every === 0 };
+		},
+		worked: (ms) => {
+			work += ms;
+			game.did = ms;
+		},
+		others: () => (up > 1 ? Math.max(0, last - game.did) : 0),
+		leave: () => {
+			const i = games.indexOf(game);
+			if (i >= 0) {
+				games.splice(i, 1);
+			}
+		},
+	};
+};
+// How many 3D games are being drawn on this page now.
+export const gamesDrawn = (): number => {
+	const now = performance.now();
+	return games.filter((g) => Math.abs(now - g.at) < GONE_MS).length;
+};
+
+// BETWEEN TWO MOMENTS.
+// Everybody there at a moment, worked out: `n`, the how manyeth. (`works`:
+// what else goes with those working the game - see crew.ts crewAt.)
+export type Worked<W> = {
+	at: number;
+	n: number;
+	moment: Moment;
+	works: W;
+	crew: PlayerState[];
+	bench?: BenchMan[];
+};
+// The moment shown, on the way from one worked out to the next: how far
+// (`part`: 0 to 1 - there), and which it is on its way to.
+export type Between<W> = Omit<Worked<W>, "at"> & { part: number };
+
+// (Past the moment they are on their way to by up to this share of a frame -
+// the screen's frames never quite evenly spaced -, kept there; further, the
+// next worked out, whoever's turn it is. And one frame further on from the
+// last than this, nothing to be on the way from.)
+const PAST = 0.75;
+const STEP_MOST_MS = 150;
+export type Shown<W> = {
+	// The moment to show at `at`, `step` on from the one shown before (ms of
+	// the game; 0: held there) - each `every` frames worked out, on its
+	// `turn`. (`cold`: cut to, nothing before it to be on the way from.)
+	show: (
+		at: number,
+		step: number,
+		how: { every: number; turn: boolean; cold: boolean },
+		work: (at: number) => Omit<Worked<W>, "at" | "n">,
+	) => Between<W>;
+	forget: () => void;
+};
+export const makeShown = <W>(): Shown<W> => {
+	let was: Worked<W> | undefined;
+	let next: Worked<W> | undefined;
+	let n = 0;
+	return {
+		show: (at, step, { every, turn, cold }, work) => {
+			const make = (to: number): Worked<W> => {
+				n += 1;
+				return { at: to, n, ...work(to) };
+			};
+			if (
+				every <= 1 ||
+				cold ||
+				step <= 0 ||
+				step > STEP_MOST_MS ||
+				!next ||
+				at < (was ?? next).at
+			) {
+				was = undefined;
+				next = make(at);
+			} else if (turn || at - next.at > step * PAST) {
+				was = next;
+				next = make(at + step * (every - 1));
+			}
+			const part = was
+				? Math.min(1, Math.max(0, (at - was.at) / (next.at - was.at || 1)))
+				: 1;
+			return was && part < 1
+				? between(was, next, part, at)
+				: { ...next, moment: { ...next.moment, t: at }, part: 1 };
+		},
+		forget: () => {
+			was = undefined;
+			next = undefined;
+		},
+	};
+};
+
+// (Further than anybody goes in a frame or two: put there, not on his way.)
+const JUMP_FT = 4;
+const TURN = 2 * Math.PI;
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+export const turnBetween = (a: number, b: number, k: number): number => {
+	const d = b - a;
+	return a + (d - Math.round(d / TURN) * TURN) * k;
+};
+// A man on his way: where he is - all the rest of him, what he is on his way
+// to (`next`: that itself, what his body is posed as - see gpu/scene.ts).
+const manBetween = (
+	a: PlayerState | undefined,
+	b: PlayerState,
+	k: number,
+): PlayerState => {
+	if (
+		!a ||
+		Math.abs(a.x - b.x) > JUMP_FT ||
+		Math.abs(a.y - b.y) > JUMP_FT ||
+		(a.x === b.x && a.y === b.y && a.z === b.z && a.yaw === b.yaw)
+	) {
+		return b;
+	}
+	return {
+		...b,
+		x: lerp(a.x, b.x, k),
+		y: lerp(a.y, b.y, k),
+		z: lerp(a.z, b.z, k),
+		yaw: turnBetween(a.yaw, b.yaw, k),
+		next: b,
+	};
+};
+const menBetween = (
+	a: readonly PlayerState[],
+	b: readonly PlayerState[],
+	k: number,
+): PlayerState[] =>
+	b.map((st, i) =>
+		manBetween(
+			a[i]?.pid === st.pid ? a[i] : a.find((q) => q.pid === st.pid),
+			st,
+			k,
+		),
+	);
+const quatBetween = (a: Quat, b: Quat, k: number): Quat => {
+	const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+	const q = a.map((x, i) => lerp(x, s * b[i]!, k)) as unknown as Quat;
+	const l = Math.hypot(...q) || 1;
+	return q.map((x) => x / l) as unknown as Quat;
+};
+const ballBetween = (a: BallState, b: BallState, k: number): BallState => {
+	if (Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 2 * JUMP_FT) {
+		return b;
+	}
+	return {
+		...b,
+		x: lerp(a.x, b.x, k),
+		y: lerp(a.y, b.y, k),
+		z: lerp(a.z, b.z, k),
+		...(a.roll !== undefined && b.roll !== undefined && a.holder === b.holder
+			? { roll: lerp(a.roll, b.roll, k) }
+			: {}),
+		...(a.turn && b.turn ? { turn: quatBetween(a.turn, b.turn, k) } : {}),
+	};
+};
+const between = <W>(
+	a: Worked<W>,
+	b: Worked<W>,
+	k: number,
+	t: number,
+): Between<W> => ({
+	n: b.n,
+	part: k,
+	works: b.works,
+	moment: {
+		...b.moment,
+		t,
+		players: menBetween(a.moment.players, b.moment.players, k),
+		ball: ballBetween(a.moment.ball, b.moment.ball, k),
+	},
+	crew: menBetween(a.crew, b.crew, k),
+	...(b.bench
+		? {
+				bench: b.bench.map((man) => {
+					const from = a.bench?.find((q) => q.st.pid === man.st.pid)?.st;
+					const st = manBetween(from, man.st, k);
+					return st === man.st ? man : { ...man, st };
+				}),
+			}
+		: {}),
+});

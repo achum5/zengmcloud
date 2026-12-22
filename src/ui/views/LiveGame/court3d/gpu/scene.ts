@@ -1,4 +1,4 @@
-import { detailNow } from "../detail.ts";
+import { detailNow, detailTop } from "../detail.ts";
 import { coarseHere } from "../here.ts";
 import {
 	type Fetched,
@@ -121,7 +121,7 @@ import {
 	penPut,
 	penSend,
 } from "./pen.ts";
-import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
+import { attrib, buffer, compile, css, type Prog, readAslant } from "./gl.ts";
 import {
 	propsDraw,
 	propsDrawn,
@@ -154,7 +154,8 @@ import {
 	FLOOR_VERT,
 } from "./floorLit.ts";
 import { LOOK } from "./look.ts";
-import { freeCard, keepTrackOf } from "./cardFree.ts";
+import { freeCard, keepTrackOf, keptOn } from "./cardFree.ts";
+import { leaveCard, putOn, turnOn } from "./turns.ts";
 import {
 	headsCloseLetGo,
 	headsAhead,
@@ -180,7 +181,10 @@ import {
 	drawEdges,
 	drawMan,
 	drawMen,
+	type ManNumbers,
 	type ManReady,
+	numbersBetween,
+	numbersOf,
 	type MenBatch,
 	menCamera,
 	menFineLetGo,
@@ -355,12 +359,46 @@ const SHINE_SOFT = 0.24;
 // (As many men as the card has rows for - see men.ts menRows.)
 const MEN_MAX = MEN_ROWS;
 
-type Scene = {
+// WHAT DRAWS THE GAMES ON A CARD: the same for all of them, on it once (see
+// turns.ts).
+type Works = {
 	gl: WebGL2RenderingContext;
+	// The canvas the card draws on - a game's own, shown, while it is the
+	// only one; else a sheet each game's picture is drawn on in its turn,
+	// from its lower left corner, and shown from there (see gameShown).
+	canvas: PicCanvas;
+	// The games on it, and the size each is drawn at.
+	games: Map<Scene, { w: number; h: number }>;
 	flat: Prog;
 	soften: Prog;
 	flatVao: WebGLVertexArrayObject;
 	flatBuf: WebGLBuffer;
+	// The light on the floor baked in Blender (see floorLightOn), once it
+	// is on the card.
+	light: WebGLTexture;
+	lightIn: boolean;
+	men?: MenGl;
+	// What is laid round the court (see floor.ts) - null if the card can't.
+	floor?: FloorGl | null;
+	head: Prog;
+	headVao: WebGLVertexArrayObject;
+	headStep: number;
+	// The heads with depth (see heads3d.ts) - undefined until wanted, null
+	// if the card can't.
+	deep?: HeadsGl | null;
+	// Their hair over them (see hair3d.ts), once wanted.
+	hair?: HairGl;
+	// What the card draws of what the page would (see pen.ts) - undefined
+	// until wanted, null if the card can't.
+	penGl?: PenGl | null;
+	lost: boolean;
+	// (Its canvas's listener taken off: see dropGpu.)
+	unlisten: () => void;
+};
+// A GAME ON IT: what is its own.
+type Scene = {
+	gl: WebGL2RenderingContext;
+	on: Works;
 	court: WebGLTexture;
 	courtOf?: PicCanvas;
 	// The floor round the court, its outline (see floorFan) and its pictures
@@ -374,23 +412,10 @@ type Scene = {
 	aroundOf?: PicSource;
 	shade: WebGLTexture;
 	shadeOf?: PicSource;
-	// The light on the floor baked in Blender (see floorLightOn), once it is
-	// on the card.
-	light: WebGLTexture;
-	lightIn: boolean;
-	men?: MenGl;
-	// What is laid round the court (see floor.ts) - null if the card can't.
-	floor?: FloorGl | null;
-	head: Prog;
-	headVao: WebGLVertexArrayObject;
-	// The heads with depth (see heads3d.ts) - undefined until wanted, null
-	// if the card can't; and those whose close-up parts are kept on the
-	// card (see heads3d.ts HeadsGl hold) - the lead-in's men it cuts in
-	// close on, while it is on.
-	deep?: HeadsGl | null;
+	// The heads with depth whose close-up parts are kept on the card (see
+	// heads3d.ts HeadsGl hold) - the lead-in's men it cuts in close on, while
+	// it is on.
 	holdClose?: readonly HeadDeep[];
-	// Their hair over them (see hair3d.ts), once wanted.
-	hair?: HairGl;
 	// What the page draws for the picture each frame (see floor.ts
 	// PageSheet), and each man's head on the card (see headsPut), by pid.
 	sheet: PageSheet;
@@ -402,17 +427,14 @@ type Scene = {
 	headAtlas?: { tex: WebGLTexture; a: Atlas; clear: Uint8Array };
 	headBufs: { buf: WebGLBuffer; bytes: number }[];
 	headData: Float32Array;
-	headStep: number;
 	// How long each man's head took the page to draw, the last time (ms).
 	headCost: Map<number, number>;
 	// Frames drawn, and the last the heads were drawn again in (see
 	// headsPut).
 	frame: number;
 	headsAt: number;
-	// What the card draws of what the page would (see pen.ts) - undefined
-	// until wanted, null if the card can't.
+	// What the card draws of what the page would (see pen.ts).
 	pen: Pen;
-	penGl?: PenGl | null;
 	// The shadows the men cast, drawn small (see softOf).
 	// Where the frame is drawn, if not on the canvas: a picture of its own
 	// (the lead-in's headshots - see leadInHeads.ts).
@@ -466,9 +488,6 @@ type Scene = {
 	// (And what of the arena it wanted it didn't have yet, if anything - for
 	// them to wait for that too, if not for long: see Court3D.tsx warming.)
 	coming: string | undefined;
-	lost: boolean;
-	// (Its canvas's listener taken off: see dropGpu.)
-	unlisten: () => void;
 	// FOR THE LOG (see gpu/meter.ts lateText): each frame's end marked on
 	// the card, and a frame begun late asked whether the card was through
 	// the one before yet - and how long the asking took, the card's own
@@ -502,9 +521,9 @@ const CARD_PARTS_EVERY = 5;
 const BENCH_CARD_EVERY = 6;
 export type GpuScene = Scene;
 
-// The card, on the canvas the game is shown on - undefined if there is
-// none to be had (today's drawing, then).
-export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
+// A card, on the canvas the game is shown on - undefined if there is none to
+// be had (today's drawing, then).
+const worksOnto = (canvas: PicCanvas): Works | undefined => {
 	const gl = gl2Of(canvas, {
 		alpha: false,
 		antialias: true,
@@ -558,12 +577,6 @@ export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
 	attrib(gl, flat, "aPos", flatBuf, 3, 20, 0);
 	attrib(gl, flat, "aUv", flatBuf, 2, 20, 12);
 	buffer(gl, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.ELEMENT_ARRAY_BUFFER);
-	const fanVao = gl.createVertexArray();
-	gl.bindVertexArray(fanVao);
-	const fanBuf = gl.createBuffer();
-	gl.bindBuffer(gl.ARRAY_BUFFER, fanBuf);
-	attrib(gl, flat, "aPos", fanBuf, 3, 20, 0);
-	attrib(gl, flat, "aUv", fanBuf, 2, 20, 12);
 	const headVao = gl.createVertexArray();
 	gl.bindVertexArray(headVao);
 	attrib(
@@ -577,29 +590,75 @@ export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
 	);
 	buffer(gl, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.ELEMENT_ARRAY_BUFFER);
 	gl.bindVertexArray(null);
-	const court = gl.createTexture();
-	const sc: Scene = {
+	const works: Works = {
 		gl,
+		canvas,
+		games: new Map(),
 		flat,
 		soften,
 		flatVao,
 		flatBuf,
-		court,
+		light: gl.createTexture(),
+		lightIn: false,
+		head,
+		headVao,
+		headStep,
+		lost: false,
+		unlisten: () => {
+			canvas.removeEventListener("webglcontextlost", onLost);
+		},
+	};
+	const onLost = () => {
+		works.lost = true;
+	};
+	canvas.addEventListener("webglcontextlost", onLost);
+	return works;
+};
+
+// (The card the games up now are on.)
+let shared: Works | undefined;
+
+// A GAME'S PLACE ON THE CARD: on the one the games up now are on, if there is
+// one - all that draws them there already - or a card of its own, on
+// `canvas`. (`alone`: never shared - a picture of its own on the page, see
+// studio.ts.) Undefined if there is none to be had.
+export const gpuScene = (
+	canvas: PicCanvas,
+	alone = false,
+): GpuScene | undefined => {
+	const here =
+		!alone && shared && !shared.lost && !shared.gl.isContextLost()
+			? shared
+			: undefined;
+	const on = here ?? worksOnto(canvas);
+	if (!on) {
+		return undefined;
+	}
+	if (!alone) {
+		shared = on;
+	}
+	const { gl, flat } = on;
+	const fanVao = gl.createVertexArray();
+	gl.bindVertexArray(fanVao);
+	const fanBuf = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, fanBuf);
+	attrib(gl, flat, "aPos", fanBuf, 3, 20, 0);
+	attrib(gl, flat, "aUv", fanBuf, 2, 20, 12);
+	gl.bindVertexArray(null);
+	const sc: Scene = {
+		gl,
+		on,
+		court: gl.createTexture(),
 		fanVao,
 		fanBuf,
 		fanN: 0,
 		fanAs: gl.TRIANGLE_FAN,
 		around: gl.createTexture(),
 		shade: gl.createTexture(),
-		light: gl.createTexture(),
-		lightIn: false,
-		head,
-		headVao,
 		sheet: sheetOnto(gl),
 		headPics: new Map(),
 		headBufs: [],
 		headData: new Float32Array(0),
-		headStep,
 		headCost: new Map(),
 		frame: 0,
 		headsAt: -Infinity,
@@ -616,24 +675,92 @@ export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
 		waited: 0,
 		behind: 0,
 		coming: undefined,
-		lost: false,
 		fences: false,
 		fencedAt: -Infinity,
 		boardSent: 0,
 		clocksSent: 0,
-		unlisten: () => {
-			canvas.removeEventListener("webglcontextlost", onLost);
-		},
 	};
-	const onLost = () => {
-		sc.lost = true;
-	};
-	canvas.addEventListener("webglcontextlost", onLost);
+	on.games.set(sc, { w: 0, h: 0 });
+	turnOn(gl, sc);
+	putOn(gl, () => ownOff(sc));
 	return sc;
 };
+// (What was put on the card here for a game, let go of.)
+const ownOff = (sc: Scene) => {
+	const { gl, sheet, soft, headAtlas } = sc;
+	for (const tex of [
+		sc.court,
+		sc.around,
+		sc.shade,
+		sheet.tex,
+		soft?.tex,
+		headAtlas?.tex,
+		...[...sc.headPics.values()].map((pic) => pic.tex),
+	]) {
+		if (tex) {
+			gl.deleteTexture(tex);
+		}
+	}
+	gl.deleteVertexArray(sc.fanVao);
+	gl.deleteBuffer(sc.fanBuf);
+	for (const { buf } of sc.headBufs) {
+		gl.deleteBuffer(buf);
+	}
+	gl.deleteFramebuffer(sheet.fbo);
+	if (soft) {
+		gl.deleteFramebuffer(soft.fb);
+		gl.deleteRenderbuffer(soft.stencil);
+	}
+	if (sc.fence) {
+		gl.deleteSync(sc.fence);
+	}
+};
+export const gpuLost = (sc: GpuScene): boolean =>
+	sc.on.lost || sc.gl.isContextLost();
 
-// The card let go of, the page done with it: everything on it - the men,
-// the floor, the bowl and its boards, every picture - freed now, not
+// WHERE A GAME IS SHOWN FROM: the card's own canvas, on the page where
+// `canvas` is, while it is the only one there. With others on the card -
+// or where that canvas was a game's gone since - from a canvas of the
+// page's own, its picture copied onto it as soon as it is drawn (see
+// gameShown).
+export const shownDirect = (sc: GpuScene, canvas: PicCanvas | null): boolean =>
+	sc.on.games.size === 1 && sc.on.canvas === canvas;
+// (Its picture's size: the card's canvas as big as the biggest of them.)
+export const gameSized = (sc: GpuScene, w: number, h: number) => {
+	const { canvas, games } = sc.on;
+	const own = games.get(sc);
+	if (!own) {
+		return;
+	}
+	own.w = w;
+	own.h = h;
+	let wide = 1;
+	let tall = 1;
+	for (const g of games.values()) {
+		wide = Math.max(wide, g.w);
+		tall = Math.max(tall, g.h);
+	}
+	if (canvas.width !== wide || canvas.height !== tall) {
+		canvas.width = wide;
+		canvas.height = tall;
+	}
+};
+// Its picture just drawn - `w` x `h` - onto the page's own canvas: a copy on
+// the card itself, before the next game is drawn over it.
+export const gameShown = (sc: GpuScene, ctx: PicPen, w: number, h: number) => {
+	const { canvas } = sc.on;
+	ctx.save();
+	ctx.setTransform(1, 0, 0, 1, 0, 0);
+	ctx.globalAlpha = 1;
+	ctx.globalCompositeOperation = "copy";
+	ctx.imageSmoothingEnabled = false;
+	ctx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, w, h);
+	ctx.restore();
+};
+
+// The card let go of, the game done with it: what was only its own off it,
+// the others playing on - and with the last of them everything on it - the
+// men, the floor, the bowl and its boards, every picture - freed now, not
 // whenever the browser gets round to collecting the canvas. A phone kept a
 // game's worth of it on into the next game watched - losing the context
 // alone frees none of it in Safari (see cardFree.ts). How many things on it
@@ -646,9 +773,20 @@ export const gpuScene = (canvas: PicCanvas): GpuScene | undefined => {
 // the page's memory and 50 MB of pictures with it, into the next game).
 // The canvas let go of whenever, the game goes with the page.
 export const dropGpu = (sc: GpuScene): number => {
-	sc.unlisten();
-	bowlOffCard(sc.gl);
-	return freeCard(sc.gl);
+	const { gl, on } = sc;
+	const had = keptOn(gl);
+	on.games.delete(sc);
+	leaveCard(sc);
+	if (on.games.size > 0) {
+		return had - keptOn(gl);
+	}
+	if (shared === on) {
+		shared = undefined;
+	}
+	on.unlisten();
+	bowlOffCard(gl);
+	freeCard(gl);
+	return had;
 };
 
 // What was kept whole only for men seen close - their lettering, their
@@ -657,20 +795,20 @@ export const dropGpu = (sc: GpuScene): number => {
 // those not close now (see heads3d.ts headsCloseLetGo). (How many sheets,
 // how many heads of hair, how many heads' close-up parts.)
 export const fineLetGo = (sc: GpuScene): [number, number, number] => [
-	sc.men ? menFineLetGo(sc.gl, sc.men) : 0,
-	sc.deep ? headsFineLetGo(sc.gl, sc.deep) : 0,
-	sc.deep ? headsCloseLetGo(sc.gl, sc.deep) : 0,
+	sc.on.men ? menFineLetGo(sc.gl, sc.on.men) : 0,
+	sc.on.deep ? headsFineLetGo(sc.gl, sc.on.deep) : 0,
+	sc.on.deep ? headsCloseLetGo(sc.gl, sc.on.deep) : 0,
 ];
 // Whether these heads have all their close-up parts on the card, for a
 // picture of them taken once (see heads3d.ts headsCloseReady) - those
 // still to come asked for.
 export const headsReady = (sc: GpuScene, deeps: readonly HeadDeep[]) => {
-	if (!sc.deep) {
+	if (!sc.on.deep) {
 		return true;
 	}
-	const ready = headsCloseReady(sc.gl, sc.deep, deeps);
-	if (sc.men) {
-		menUnknown(sc.men, true);
+	const ready = headsCloseReady(sc.gl, sc.on.deep, deeps);
+	if (sc.on.men) {
+		menUnknown(sc.on.men, true);
 	}
 	return ready;
 };
@@ -684,7 +822,8 @@ const flatQuad = (
 	color?: [number, number, number],
 	z = 0,
 ) => {
-	const { gl, flat } = sc;
+	const { gl } = sc;
+	const { flat } = sc.on;
 	const d = new Float32Array([
 		x0,
 		y0,
@@ -707,7 +846,7 @@ const flatQuad = (
 		0,
 		1,
 	]);
-	gl.bindBuffer(gl.ARRAY_BUFFER, sc.flatBuf);
+	gl.bindBuffer(gl.ARRAY_BUFFER, sc.on.flatBuf);
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, d);
 	gl.uniform1f(flat.u("uPicOn"), color ? 0 : 1);
 	if (color) {
@@ -728,7 +867,8 @@ const floorFan = (
 	hole: { x0: number; y0: number; x1: number; y1: number } | undefined,
 	color?: [number, number, number],
 ) => {
-	const { gl, flat } = sc;
+	const { gl } = sc;
+	const { flat } = sc.on;
 	gl.bindVertexArray(sc.fanVao);
 	const of = `${corner} ${hole ? [hole.x0, hole.y0, hole.x1, hole.y1].join(" ") : ""}`;
 	if (sc.fanOf !== of) {
@@ -758,7 +898,7 @@ const floorFan = (
 		gl.uniform4f(flat.u("uColor"), color[0], color[1], color[2], 1);
 	}
 	gl.drawArrays(sc.fanAs, 0, sc.fanN);
-	gl.bindVertexArray(sc.flatVao);
+	gl.bindVertexArray(sc.on.flatVao);
 };
 
 // A picture of the floor onto the card's first texture (again, if it is a
@@ -789,7 +929,7 @@ const floorPic = (sc: Scene, which: "around" | "shade", pic: PicSource) => {
 const FLOOR_LIGHT_URL = "/img/arena/floor-light.webp?v=1";
 let floorLightImg: Fetched | undefined;
 const floorLightOn = (sc: Scene): boolean => {
-	if (sc.lightIn) {
+	if (sc.on.lightIn) {
 		return true;
 	}
 	floorLightImg ??= fetchSource(FLOOR_LIGHT_URL);
@@ -799,12 +939,12 @@ const floorLightOn = (sc: Scene): boolean => {
 	}
 	const { gl } = sc;
 	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_2D, sc.light);
+	gl.bindTexture(gl.TEXTURE_2D, sc.on.light);
 	// (Light, as smooth as it is: as coarse as the step of detail has the
 	// pictures round the game - see cardSize.ts.)
 	sendPicture(
 		gl,
-		sc.light,
+		sc.on.light,
 		light,
 		(pic) => {
 			gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
@@ -816,7 +956,7 @@ const floorLightOn = (sc: Scene): boolean => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	sc.lightIn = true;
+	sc.on.lightIn = true;
 	floorLightImg.drop();
 	floorLightImg = undefined;
 	return true;
@@ -846,6 +986,7 @@ const courtPic = (sc: Scene, pic: PicCanvas) => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	readAslant(gl, detailTop().aslant);
 	// (No finer than a frame here: see cardSize.ts - in plain sight, at any
 	// step of detail.)
 	sendPicture(
@@ -873,6 +1014,8 @@ export const prepGpu = (
 	fullH: number,
 ): (() => boolean) => {
 	const { gl } = sc;
+	// (This game's turn on the card: see turns.ts.)
+	turnOn(gl, sc);
 	// (Put to the test, a part of it left out - see bench.ts. A quarter of
 	// the pixels: all of it squeezed into a corner.)
 	const step = benchStep();
@@ -880,7 +1023,7 @@ export const prepGpu = (
 	const cut = step?.cut;
 	const W = cut === "pixels" ? Math.ceil(fullW / 2) : fullW;
 	const H = cut === "pixels" ? Math.ceil(fullH / 2) : fullH;
-	if (sc.lost || gl.isContextLost()) {
+	if (gpuLost(sc)) {
 		return () => false;
 	}
 	const { cam } = f;
@@ -954,22 +1097,22 @@ export const prepGpu = (
 	const began = timing && !side ? waitCard() : 0;
 	from = timing && !side ? began : from;
 	const m = bowlMatrix(cam);
-	if (sc.floor === undefined) {
-		sc.floor = floorOnto(gl) ?? null;
+	if (sc.on.floor === undefined) {
+		sc.on.floor = floorOnto(gl) ?? null;
 	}
-	const fl = sc.floor;
+	const fl = sc.on.floor;
 	// The men: each one worked out (the page's own work), then drawn,
 	// nearest first.
-	sc.men ??= menOnto(gl);
+	sc.on.men ??= menOnto(gl);
 	// (Under black, its first frames - see Frame.warm: the programs of the
 	// heads with depth made too, all of them, before any such head is in -
 	// see heads3d.ts headsOnto. Not the first time one is in sight.)
 	if (f.warm && LOOK.head3d) {
-		if (sc.deep === undefined) {
-			sc.deep = headsOnto(gl) ?? null;
+		if (sc.on.deep === undefined) {
+			sc.on.deep = headsOnto(gl) ?? null;
 		}
 		if (HAIR3D.on) {
-			sc.hair ??= hairOnto(gl);
+			sc.on.hair ??= hairOnto(gl);
 		}
 	}
 	const men: ManReady[] = [];
@@ -986,7 +1129,7 @@ export const prepGpu = (
 	// the camera in his hands drawn by it, not by the sculptor (see
 	// heldOff). (Not under test without the baskets, table and seats.)
 	const gearGl =
-		sc.men && fl && cut !== "sheet" && cut !== "props"
+		sc.on.men && fl && cut !== "sheet" && cut !== "props"
 			? gearReady(gl)
 			: undefined;
 	// (A phone's game, drawn plainly: see detail.ts `plain`.)
@@ -1003,7 +1146,7 @@ export const prepGpu = (
 	// (Each man's head with depth, those out of sight too - see heads3d.ts
 	// headsAhead.)
 	const deeps = new Set<HeadDeep>();
-	if (sc.men) {
+	if (sc.on.men) {
 		const players = f.moment.players;
 		const onFloor = new Set(players.map((p) => p.pid));
 		const all = [
@@ -1071,8 +1214,8 @@ export const prepGpu = (
 				// (What draws them asked for with the first of them made, if not
 				// under black: his drawing till it is there - see heads3d.ts
 				// deepDrawable.)
-				if (sc.deep === undefined && LOOK.head3d) {
-					sc.deep = headsOnto(gl) ?? null;
+				if (sc.on.deep === undefined && LOOK.head3d) {
+					sc.on.deep = headsOnto(gl) ?? null;
 				}
 			}
 			if (!inSight(cam, one.st, one.body, carpet)) {
@@ -1094,6 +1237,7 @@ export const prepGpu = (
 				cut === "held" ? Infinity : one.slow ? every : 1,
 				f.posed ? undefined : f.moment.t,
 				f.venue?.lamps,
+				f.posed ? undefined : f.way,
 			);
 			if (carpet && !posedInSight(cam, r)) {
 				continue;
@@ -1117,7 +1261,7 @@ export const prepGpu = (
 					r.b.q,
 					f.moment.ball,
 					players,
-					[r.st.x, r.st.y, r.st.z, r.st.yaw],
+					r.here,
 					r.head,
 				);
 			}
@@ -1250,7 +1394,7 @@ export const prepGpu = (
 	const sheet = sc.sheet;
 	const pen = sc.pen;
 	const shown = !!fl && cut !== "sheet";
-	const penned = cut !== "oldSheet" && sc.penGl !== null;
+	const penned = cut !== "oldSheet" && sc.on.penGl !== null;
 	const screen = boardAt(f.tl, f.moment.t);
 	const low = floorBoardAt(f.tl, f.moment.t);
 	// The baskets built in Blender, once they are in (see props.ts): drawn
@@ -1410,7 +1554,8 @@ export const prepGpu = (
 
 	// THE CARD'S OWN PART.
 	return () => {
-		if (sc.lost || gl.isContextLost()) {
+		turnOn(gl, sc);
+		if (gpuLost(sc)) {
 			return false;
 		}
 		from = performance.now();
@@ -1467,9 +1612,9 @@ export const prepGpu = (
 		headsKept(sc, hd);
 		// (A ball has no points of its own: nothing but balls to draw counts.)
 		if (pen.ops.length > 0) {
-			sc.penGl ??= penOnto(gl) ?? null;
-			if (sc.penGl) {
-				penSend(gl, sc.penGl, pen);
+			sc.on.penGl ??= penOnto(gl) ?? null;
+			if (sc.on.penGl) {
+				penSend(gl, sc.on.penGl, pen);
 			}
 		}
 		// What the boards round the floor show, the first time they show it,
@@ -1546,8 +1691,8 @@ export const prepGpu = (
 					glossy: boolean;
 			  }
 			| undefined;
-		if (sc.men && cut !== "men") {
-			const g = sc.men;
+		if (sc.on.men && cut !== "men") {
+			const g = sc.on.men;
 			// (Under a test of the card, drawn the old way or as they are -
 			// see menVert.)
 			menWork(gl, g, cut === "oldWork", step !== undefined);
@@ -1561,7 +1706,8 @@ export const prepGpu = (
 			// for each foot up, and so dark - none for a man sat down, nor one
 			// all of his height off the floor.
 			for (const man of men) {
-				const lift = Math.max(0, man.st.z - man.ground) / (man.body.H * 1.05);
+				const lift =
+					Math.max(0, man.here[2] - man.ground) / (man.body.H * 1.05);
 				// (Under a room's rows of lamps, none to speak of: the pool
 				// round his feet alone.)
 				man.castA =
@@ -1569,7 +1715,7 @@ export const prepGpu = (
 						? CAST_ALPHA * (1 - lift)
 						: 0;
 				for (const [k, [lean, run]] of CASTS.slice(0, 2).entries()) {
-					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
+					man.cast.set(castOf(cam, man.here, man.ground, lean, run), k * 2);
 				}
 			}
 			shareFaces(
@@ -1676,8 +1822,8 @@ export const prepGpu = (
 		// Somewhere else on the floor (draft night): its stands and its own
 		// floor, as the page lays them down (see venueOn) - no court.
 		if (f.venue) {
-			if (penBack > 0 && sc.penGl) {
-				penDraw(gl, sc.penGl, pen, cam, W, H, 0, penBack, true);
+			if (penBack > 0 && sc.on.penGl) {
+				penDraw(gl, sc.on.penGl, pen, cam, W, H, 0, penBack, true);
 			}
 		} else {
 			// The floor round the court and the court: over the bowl's own floor,
@@ -1698,10 +1844,10 @@ export const prepGpu = (
 				gl.enable(gl.POLYGON_OFFSET_FILL);
 				gl.polygonOffset(-2, -8);
 			}
-			gl.useProgram(sc.flat.p);
-			gl.uniformMatrix4fv(sc.flat.u("uM"), false, m);
-			gl.uniform1i(sc.flat.u("uPic"), 0);
-			gl.bindVertexArray(sc.flatVao);
+			gl.useProgram(sc.on.flat.p);
+			gl.uniformMatrix4fv(sc.on.flat.u("uM"), false, m);
+			gl.uniform1i(sc.on.flat.u("uPic"), 0);
+			gl.bindVertexArray(sc.on.flatVao);
 			// (Each side of it the color along that side of the court - see
 			// floorAround.ts. In the bowl, its corners rounded as its stands
 			// are.)
@@ -1722,12 +1868,12 @@ export const prepGpu = (
 			if (lit && !lightIn) {
 				wants("floor light");
 			}
-			const { u } = sc.flat;
+			const { u } = sc.on.flat;
 			const court = f.arena.court;
 			gl.uniform1i(u("uLight"), FLOOR_LIGHT_UNIT);
 			if (lightIn) {
 				gl.activeTexture(gl.TEXTURE0 + FLOOR_LIGHT_UNIT);
-				gl.bindTexture(gl.TEXTURE_2D, sc.light);
+				gl.bindTexture(gl.TEXTURE_2D, sc.on.light);
 				// (The men's own picture on that unit no more: see menUnknown.)
 				if (menAt) {
 					menUnknown(menAt.g, true);
@@ -1804,8 +1950,8 @@ export const prepGpu = (
 					tabled ? f.arena.table?.solid : undefined,
 				);
 				peopleDraw(gl, people, here, m, courtsideNow(f), propsView);
-				if (sc.men) {
-					menUnknown(sc.men, true);
+				if (sc.on.men) {
+					menUnknown(sc.on.men, true);
 				}
 			}
 			if (tabled || seated) {
@@ -1825,11 +1971,11 @@ export const prepGpu = (
 			);
 			floorDraw(gl, fl, m, tabled || seated);
 			if (f.lineColor) {
-				linesDraw(gl, fl, m, f.lineColor, f.collegeLines);
+				linesDraw(gl, fl, m, propsView, f.lineColor, f.collegeLines, true);
 			}
 		} else if (fl && roomed && f.venue?.court && f.lineColor) {
 			// (A room with the court in it - see Venue.court: its lines.)
-			linesDraw(gl, fl, m, f.lineColor, f.collegeLines);
+			linesDraw(gl, fl, m, propsView, f.lineColor, f.collegeLines);
 		}
 		lap("floor");
 		// The board over center court (see scoreboard.ts), solid: after the
@@ -1837,15 +1983,15 @@ export const prepGpu = (
 		// front of it from under it).
 		if (board && boardInSight(m, board)) {
 			boardDraw(gl, board, m, cam);
-			if (sc.men) {
-				menUnknown(sc.men, true);
+			if (sc.on.men) {
+				menUnknown(sc.on.men, true);
 			}
 			lap("board");
 		}
 		if (clocks && boardInSight(m, clocks)) {
 			boardDraw(gl, clocks, m, cam);
-			if (sc.men) {
-				menUnknown(sc.men, true);
+			if (sc.on.men) {
+				menUnknown(sc.on.men, true);
 			}
 			lap("clocks");
 		}
@@ -1870,8 +2016,8 @@ export const prepGpu = (
 				drew = true;
 			}
 			if (drew) {
-				if (sc.men) {
-					menUnknown(sc.men, true);
+				if (sc.on.men) {
+					menUnknown(sc.on.men, true);
 				}
 				lap("props");
 			}
@@ -1950,13 +2096,13 @@ export const prepGpu = (
 				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 				gl.depthMask(false);
 				gl.depthFunc(gl.ALWAYS);
-				gl.useProgram(sc.soften.p);
-				gl.uniformMatrix4fv(sc.soften.u("uM"), false, WHOLE);
-				gl.uniform1i(sc.soften.u("uPic"), 0);
-				gl.bindVertexArray(sc.flatVao);
+				gl.useProgram(sc.on.soften.p);
+				gl.uniformMatrix4fv(sc.on.soften.u("uM"), false, WHOLE);
+				gl.uniform1i(sc.on.soften.u("uPic"), 0);
+				gl.bindVertexArray(sc.on.flatVao);
 				gl.activeTexture(gl.TEXTURE0);
 				gl.bindTexture(gl.TEXTURE_2D, soft.tex);
-				gl.bindBuffer(gl.ARRAY_BUFFER, sc.flatBuf);
+				gl.bindBuffer(gl.ARRAY_BUFFER, sc.on.flatBuf);
 				gl.bufferSubData(gl.ARRAY_BUFFER, 0, WHOLE_QUAD);
 				gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 				gl.depthFunc(gl.LEQUAL);
@@ -2021,7 +2167,7 @@ export const prepGpu = (
 								{
 									deep,
 									row: man.row,
-									at: [man.st.x, man.st.y, man.st.z, man.st.yaw],
+									at: man.here,
 									pose: man.face?.pose ?? man.head,
 									see: man.see,
 									lit: man.lit,
@@ -2034,11 +2180,11 @@ export const prepGpu = (
 						: [];
 				});
 				if (heads.length > 0) {
-					if (sc.deep) {
-						sc.deep.hold = sc.holdClose;
+					if (sc.on.deep) {
+						sc.on.deep.hold = sc.holdClose;
 						headsDeepDraw(
 							gl,
-							sc.deep,
+							sc.on.deep,
 							heads,
 							m,
 							f.venue?.tint ?? WHITE,
@@ -2049,10 +2195,10 @@ export const prepGpu = (
 						// Their hair, for those whose heads were built bald for
 						// it (see hair3d.ts).
 						if (HAIR3D.on && cut !== "hair") {
-							sc.hair ??= hairOnto(gl);
+							sc.on.hair ??= hairOnto(gl);
 							hairDraw(
 								gl,
-								sc.hair,
+								sc.on.hair,
 								heads,
 								m,
 								f.venue?.tint ?? WHITE,
@@ -2120,24 +2266,24 @@ export const prepGpu = (
 		// Their glass, over whoever is behind it.
 		if (built && builtLook) {
 			propsDraw(gl, built, m, builtLook, true, propsView);
-			if (sc.men) {
-				menUnknown(sc.men, true);
+			if (sc.on.men) {
+				menUnknown(sc.on.men, true);
 			}
 			lap("props");
 		}
 		// What in a room they are seen through: a cold tub's water.
 		if (roomed && f.venue?.through) {
 			f.venue.through(gl, cam, W, H, f.moment.t);
-			if (sc.men) {
-				menUnknown(sc.men, true);
+			if (sc.on.men) {
+				menUnknown(sc.on.men, true);
 			}
 			lap("props");
 		}
 		if (fl) {
 			itemsDraw(gl, fl, m, cam, sheet, hoops);
 		}
-		if (sc.penGl) {
-			penDraw(gl, sc.penGl, pen, cam, W, H, penBack, penUnder);
+		if (sc.on.penGl) {
+			penDraw(gl, sc.on.penGl, pen, cam, W, H, penBack, penUnder);
 		}
 		lap("hoops");
 		if (cut !== "heads") {
@@ -2149,16 +2295,18 @@ export const prepGpu = (
 		if (fl) {
 			itemsDraw(gl, fl, m, cam, sheet, over);
 		}
-		if (sc.penGl) {
-			penDraw(gl, sc.penGl, pen, cam, W, H, penUnder);
+		if (sc.on.penGl) {
+			penDraw(gl, sc.on.penGl, pen, cam, W, H, penUnder);
 		}
 		gl.bindVertexArray(null);
 		lap("over");
 		// Heads' close-up parts come in put on the card (see heads3d.ts
 		// headsCloseIn): after all of it is drawn, one a frame - more under
 		// black, nothing seen.
-		if (sc.deep && LOOK.head3d) {
-			if (headsCloseIn(gl, sc.deep, f.warm || f.black ? PUT_UNSEEN : 1) > 0) {
+		if (sc.on.deep && LOOK.head3d) {
+			if (
+				headsCloseIn(gl, sc.on.deep, f.warm || f.black ? PUT_UNSEEN : 1) > 0
+			) {
 				gl.bindVertexArray(null);
 				lap("heads");
 			}
@@ -2166,14 +2314,14 @@ export const prepGpu = (
 		// A head not drawn yet made, its page copy let go of (see heads3d.ts
 		// headsAhead): one a frame, after all of it is drawn.
 		if (
-			sc.deep &&
+			sc.on.deep &&
 			LOOK.head3d &&
 			deeps.size > 0 &&
 			!f.apart &&
 			!f.warm &&
 			!f.black
 		) {
-			headsAhead(gl, sc.deep, deeps, 1);
+			headsAhead(gl, sc.on.deep, deeps, 1);
 			gl.bindVertexArray(null);
 			lap("heads");
 		}
@@ -2298,6 +2446,15 @@ const WHOLE = new Float32Array([
 // doing: every frame.
 type Readied = {
 	r: ManReady;
+	// (How he was when last looked at; and as his body was made.)
+	st: PlayerState;
+	posed: PlayerState;
+	// (Between two moments worked out - see Frame.way: his body's numbers at
+	// the next of them, and at the one before; how far on his way they are
+	// put now.)
+	next?: ManNumbers;
+	was?: { n: ManNumbers; st: PlayerState; at: { x: number; y: number } };
+	part?: number;
 	frame: number;
 	seen: number;
 	x: number;
@@ -2416,14 +2573,20 @@ const readied = (
 	// (The game's time: see readyMan.)
 	t: number | undefined,
 	lamps: Lamps | undefined,
+	// (Between two moments worked out: see Frame.way.)
+	way: Frame["way"],
 ): ManReady => {
-	const { st, body, look } = one;
+	const { body, look } = one;
+	// (Posed as what he is on his way to: once, as that is worked out.)
+	const st = one.st.next ?? one.st;
 	const k = ready.get(st.pid);
 	const view = !!k && k.viewW === cam.viewW && k.viewH === cam.viewH;
+	const turn = way ? way.n : sc.frame;
 	const due =
 		!k ||
 		!view ||
 		(every !== Infinity &&
+			!(way && k.st === st && k.r.look === look && k.r.body === body) &&
 			(every <= 1 ||
 				k.r.look !== look ||
 				k.r.body !== body ||
@@ -2435,13 +2598,25 @@ const readied = (
 				Math.abs(st.y - k.y) > SLOW_MOVE ||
 				Math.abs(st.z - k.z) > SLOW_MOVE ||
 				Math.abs(st.yaw - k.yaw) > SLOW_TURN ||
-				sc.frame - k.frame >= every * 2 ||
-				(sc.frame + Math.abs(st.pid)) % every === 0));
+				turn - k.frame >= every * 2 ||
+				turn < k.frame ||
+				(turn + Math.abs(st.pid)) % every === 0));
 	if (!due) {
 		k.seen = sc.frame;
-		// (His head on round with his eyes all the same - see acting.ts.)
-		headTurned(k.r, st);
+		if (k.st !== st) {
+			k.st = st;
+			// (His head on round with his eyes all the same - see acting.ts.)
+			if (headTurned(k.r, st)) {
+				k.next?.head.set(k.r.head);
+			}
+			// (As he is: no way to it.)
+			k.was = undefined;
+		}
 		k.r.shift = shiftOf(cam, k.r.st, k.r.body, k.at);
+		if (way && k.next) {
+			onHisWay(cam, k, way.part);
+		}
+		placed(k.r, one.st);
 		return k.r;
 	}
 	// (New to it: asked before he is made ready - his look then his own.)
@@ -2452,9 +2627,13 @@ const readied = (
 	sc.menCount.made += 1;
 	r.shift = [0, 0];
 	const at = project(cam, handsAt(st, body));
-	ready.set(st.pid, {
+	// (As he was at the last: on his way from there - if he was in the
+	// picture then, and the same to look at.)
+	const same = way && !!k?.next && view && turn - k.frame <= every * 2;
+	const now: Readied = {
 		r,
-		frame: sc.frame,
+		st,
+		frame: turn,
 		seen: sc.frame,
 		x: st.x,
 		y: st.y,
@@ -2464,8 +2643,56 @@ const readied = (
 		at: { x: at.x, y: at.y },
 		viewW: cam.viewW,
 		viewH: cam.viewH,
-	});
+		...(way
+			? {
+					next: numbersOf(r, k?.was?.n),
+					...(same ? { was: { n: k.next!, st: k.posed, at: k.at } } : {}),
+				}
+			: {}),
+		posed: st,
+	};
+	ready.set(st.pid, now);
+	if (way) {
+		onHisWay(cam, now, way.part);
+	}
+	placed(r, one.st);
 	return r;
+};
+// (Where he is shown: there, or on his way.)
+const placed = (r: ManReady, st: PlayerState) => {
+	r.here[0] = st.x;
+	r.here[1] = st.y;
+	r.here[2] = st.z;
+	r.here[3] = st.yaw;
+};
+// His body on its way from how it was at the last moment worked out to how
+// it is at the next (see Frame.way), his hands' picture where the camera has
+// gone since each.
+const onHisWay = (cam: Camera, k: Readied, part: number) => {
+	const { r, next, was } = k;
+	if (!next) {
+		return;
+	}
+	if (!was || part >= 1) {
+		if (k.part !== 1) {
+			k.part = 1;
+			numbersBetween(r, next, next, 1);
+		}
+		return;
+	}
+	k.part = part;
+	numbersBetween(
+		r,
+		was.n,
+		next,
+		part,
+		shiftOf(cam, was.st, r.body, was.at),
+		r.shift,
+	);
+	if (r.masses > 0) {
+		// (Moved already.)
+		r.shift = [0, 0];
+	}
 };
 // (About where his hands are - on the picture, how far they have gone with
 // it since they were made.)
@@ -2594,16 +2821,16 @@ const inSight = (
 // camera (y) for each foot up he is, to come out the same on the picture.
 const castOf = (
 	cam: Frame["cam"],
-	st: { x: number; y: number },
+	[x, y]: readonly [number, number, ...number[]],
 	// (The floor's height under him.)
 	z: number,
 	lean: number,
 	run: number,
 ): [number, number] => {
-	const o = projectTo(cam, st.x, st.y, z, AT0);
-	const up = projectTo(cam, st.x, st.y, z + 1, AT1);
-	const ax = projectTo(cam, st.x + 1, st.y, z, AT2);
-	const ay = projectTo(cam, st.x, st.y + 1, z, AT3);
+	const o = projectTo(cam, x, y, z, AT0);
+	const up = projectTo(cam, x, y, z + 1, AT1);
+	const ax = projectTo(cam, x + 1, y, z, AT2);
+	const ay = projectTo(cam, x, y + 1, z, AT3);
 	const h = o.y - up.y;
 	// Across the picture and down it, for a foot each way over the floor.
 	const a = ax.x - o.x;
@@ -2628,11 +2855,11 @@ const pools = (
 	men: readonly ManReady[],
 	m: Float32Array,
 ) => {
-	const list = men.map(({ st, ground }) => {
-		const lift = Math.min(1, Math.max(0, st.z - ground) / 4);
+	const list = men.map(({ here, ground }) => {
+		const lift = Math.min(1, Math.max(0, here[2] - ground) / 4);
 		return {
-			x: st.x,
-			y: st.y,
+			x: here[0],
+			y: here[1],
 			z: ground,
 			r: 1.25 * (1 - lift * 0.35),
 			dark: 1 - lift * 0.6,
@@ -2854,6 +3081,7 @@ const keyOff = (a: readonly number[], b: readonly number[]) => {
 // them drawn (headsDraw).
 type HeadCell = {
 	man: ManReady;
+	st: PlayerState;
 	// His pose, as his head is drawn in it (see levelled).
 	q: ManReady["b"]["q"];
 	head: V3;
@@ -2903,6 +3131,11 @@ const levelled = (
 	);
 	return k >= 1 ? q : { ...q, nod: q.nod * k };
 };
+// (Him where he is shown: there, or on his way.)
+const shownAs = ({ st, here: [x, y, z, yaw] }: ManReady): PlayerState =>
+	st.x === x && st.y === y && st.z === z && st.yaw === yaw
+		? st
+		: { ...st, x, y, z, yaw };
 const headsPut = (
 	sc: Scene,
 	f: Frame,
@@ -2913,7 +3146,8 @@ const headsPut = (
 	const { cam } = f;
 	sc.frame += 1;
 	const cells = men.map((man): HeadCell => {
-		const { st, body } = man;
+		const { body } = man;
+		const st = shownAs(man);
 		// (Where today's drawing has his head - see figure.ts headOf - and
 		// the middle of his face on the picture, as the sculptor has it: drawn
 		// flat, bigger than his own - see figure.ts drawnMiddle.)
@@ -2929,6 +3163,7 @@ const headsPut = (
 				: Infinity;
 		return {
 			man,
+			st,
 			q,
 			head,
 			mid,
@@ -2979,8 +3214,8 @@ const headsPut = (
 			}
 			spent += cost;
 		}
-		const { st, body, look } = c.man;
-		const { x, y, r } = c;
+		const { body, look } = c.man;
+		const { st, x, y, r } = c;
 		// (One of those who barely move, big in the picture - in close on
 		// somebody else, the people behind him - drawn no bigger than so
 		// much, and stretched to his size on the card: soft, as they would
@@ -3018,7 +3253,7 @@ const headsPut = (
 // head's drawing.)
 const deepHere = (sc: Scene, man: ManReady) => {
 	const deep = man.look.head?.deep;
-	return man.headR > 0 && !!deep && deepDrawable(sc.deep, deep);
+	return man.headR > 0 && !!deep && deepDrawable(sc.on.deep, deep);
 };
 const headsKept = (sc: Scene, hd: HeadsPut) => {
 	const { gl } = sc;
@@ -3179,7 +3414,7 @@ const headsDraw = (
 	// a draw.
 	const per = HEAD_VECS * 4;
 	const room =
-		(Math.floor(cells.length / HEADS_AT_ONCE) + 1) * (sc.headStep / 4);
+		(Math.floor(cells.length / HEADS_AT_ONCE) + 1) * (sc.on.headStep / 4);
 	if (sc.headData.length < room) {
 		sc.headData = new Float32Array(room);
 	}
@@ -3211,7 +3446,7 @@ const headsDraw = (
 		// (Each so many heads from a whole step on in what is sent - see
 		// headStep.)
 		const at =
-			Math.floor(n / HEADS_AT_ONCE) * (sc.headStep / 4) +
+			Math.floor(n / HEADS_AT_ONCE) * (sc.on.headStep / 4) +
 			(n % HEADS_AT_ONCE) * per;
 		d[at] = x0;
 		d[at + 1] = y0;
@@ -3246,14 +3481,15 @@ const headsDraw = (
 	}
 	// (Sent into the next of a few in turn - see Scene.headBufs.)
 	const bytes =
-		Math.floor((n - 1) / HEADS_AT_ONCE) * sc.headStep + HEADS_AT_ONCE * per * 4;
+		Math.floor((n - 1) / HEADS_AT_ONCE) * sc.on.headStep +
+		HEADS_AT_ONCE * per * 4;
 	const turn = sc.frame % HEAD_BUFS;
 	let into = sc.headBufs[turn];
 	if (!into || into.bytes < bytes) {
 		if (into) {
 			gl.deleteBuffer(into.buf);
 		}
-		into = { buf: gl.createBuffer(), bytes: Math.max(bytes, sc.headStep) };
+		into = { buf: gl.createBuffer(), bytes: Math.max(bytes, sc.on.headStep) };
 		gl.bindBuffer(gl.UNIFORM_BUFFER, into.buf);
 		gl.bufferData(gl.UNIFORM_BUFFER, into.bytes, gl.DYNAMIC_DRAW);
 		sc.headBufs[turn] = into;
@@ -3261,13 +3497,13 @@ const headsDraw = (
 		gl.bindBuffer(gl.UNIFORM_BUFFER, into.buf);
 	}
 	const used =
-		Math.floor((n - 1) / HEADS_AT_ONCE) * (sc.headStep / 4) +
+		Math.floor((n - 1) / HEADS_AT_ONCE) * (sc.on.headStep / 4) +
 		(((n - 1) % HEADS_AT_ONCE) + 1) * per;
 	gl.bufferSubData(gl.UNIFORM_BUFFER, 0, sc.headData, 0, used);
 	gl.bindBuffer(gl.UNIFORM_BUFFER, null);
-	const { head } = sc;
+	const { head } = sc.on;
 	gl.useProgram(head.p);
-	gl.bindVertexArray(sc.headVao);
+	gl.bindVertexArray(sc.on.headVao);
 	gl.activeTexture(gl.TEXTURE0);
 	gl.uniform1i(head.u("uPic"), 0);
 	gl.uniform2f(head.u("uSize"), W, H);
@@ -3292,7 +3528,7 @@ const headsDraw = (
 				gl.UNIFORM_BUFFER,
 				HEADS_BINDING,
 				into.buf,
-				s * sc.headStep,
+				s * sc.on.headStep,
 				HEADS_AT_ONCE * per * 4,
 			);
 			step = s;

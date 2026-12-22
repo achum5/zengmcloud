@@ -126,6 +126,27 @@ export const seatSpot = (t: Side, i: number): Pt => ({
 // The middle of its coaching box: where the coach paces, and his huddle.
 export const benchX = (t: Side): number => (t === 0 ? 18 : COURT_W - 18);
 
+// THE SEATS BESIDE THE TABLE, between it and each bench, facing the floor:
+// the front row's (the floor under the middle of each), from its left end -
+// centred in the space, however many chairs that wide (feet) fit.
+export const FLOOR_CHAIR = 2.05;
+export const BESIDE_Y = BENCH_Y + 0.6;
+export const BESIDE_W = TABLE_X0 - BENCH_END - 1.6;
+export const besideX0 = (side: Side): number =>
+	(side === 0 ? BENCH_END : TABLE_X1) + 0.8;
+export const besideSeats = (side: Side): Pt[] => {
+	const n = Math.floor(BESIDE_W / FLOOR_CHAIR);
+	const first =
+		besideX0(side) + (BESIDE_W - n * FLOOR_CHAIR) / 2 + FLOOR_CHAIR / 2;
+	return Array.from({ length: n }, (_, k) => ({
+		x: first + k * FLOOR_CHAIR,
+		y: BESIDE_Y,
+	}));
+};
+// The broadcast's sideline reporter works from the one of them next to the
+// home bench: nobody else sits in it.
+export const REPORTER_SEAT: Pt = besideSeats(1).at(-1)!;
+
 // Checking in: down on a knee in front of the scorer's table, on his own
 // team's half of it, the next man along beside him - got to from his chair
 // round the end of the table.
