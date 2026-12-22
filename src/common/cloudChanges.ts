@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1711,
+		n: 1712,
 		date: "2026-12-22",
 		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
+		n: 1711,
+		date: "2026-12-22",
+		text: "3D games: when a defender leaves his man to help on a drive, that man cuts in behind him to the rim, the way NBA players do, instead of standing or backing out. Teammates also crash the glass after shots at the rim, not only after jumpers.",
 	},
 	{
 		n: 1710,

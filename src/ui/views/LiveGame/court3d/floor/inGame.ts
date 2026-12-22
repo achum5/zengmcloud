@@ -82,6 +82,7 @@ import {
 	type GlassSide,
 	glassDraws,
 	glassFrom,
+	glassRow,
 	glassWay,
 } from "../glass.ts";
 import { pairsOf, pairWay } from "../glassPair.ts";
@@ -3146,11 +3147,11 @@ export const spliceFloor = (
 			},
 		};
 	};
-	// (A jumper: the nine to the glass, see below - and where the table has
-	// each, the ball at the rim at A.)
-	const far =
-		shotA !== undefined &&
-		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) >= GLASS_FROM;
+	// (Up at the rim: the nine to the glass, see below - and where the table
+	// has each, the ball at the rim at A. A jumper: theirs on their men, see
+	// glassPair.ts; a shot from in close, each by his own place.)
+	const shotFar = Math.hypot(win.at.x - rim.x, win.at.y - rim.y);
+	const far = shotA !== undefined && shotFar >= GLASS_FROM;
 	const sideOf = (tr: Track, p: Pt): GlassSide =>
 		tr.team === win.team
 			? 0
@@ -3178,7 +3179,8 @@ export const spliceFloor = (
 			return pairWay(man, rim, p, v, R, A2, u, w, reb);
 		}
 		const from = glassFrom(p, v, rim);
-		return glassWay(side, p, v, rim, glassDraws(side, from, u, w, reb), R, A2);
+		const row = glassRow(side, shotFar);
+		return glassWay(row, p, v, rim, glassDraws(row, from, u, w, reb), R, A2);
 	};
 	// (The shooter's men first, so each of theirs has his to go on: his own
 	// man, as they were matched as it went up.)
@@ -3234,7 +3236,7 @@ export const spliceFloor = (
 				}
 				const man = manOf(pid);
 				const at =
-					far && pid !== win.shooter
+					pid !== win.shooter
 						? glassOf(
 								pid,
 								k,
@@ -3278,7 +3280,7 @@ export const spliceFloor = (
 				team: trR.team,
 				P: p,
 				go,
-				...(far && bb.r !== win.shooter ? { ways: waysR() } : {}),
+				...(bb.r !== win.shooter ? { ways: waysR() } : {}),
 				was: runSpotOf(trR, bb.top),
 				others,
 				seed: hash01(win.shooter * 61 + 17, Math.round(R)),
@@ -3397,7 +3399,7 @@ export const spliceFloor = (
 					r: bb.r,
 					pick,
 					go: Math.min(pick.go, bb.top - LEAVE_LEAST),
-					glass: far && bb.r !== win.shooter,
+					glass: bb.r !== win.shooter,
 					top: bb.top,
 					...(rival ? { rival } : {}),
 					goers,
@@ -3408,8 +3410,7 @@ export const spliceFloor = (
 	// (THE BOARD's man off after it by t: not still on the glass.)
 	const goneFor = (t: number) => !board?.glass || t > board.go;
 	const glassTill =
-		shotA === undefined ||
-		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) < GLASS_FROM
+		shotA === undefined
 			? undefined
 			: win.made
 				? shotA + GLASS_LAST
@@ -3585,10 +3586,10 @@ export const spliceFloor = (
 			}
 		}
 		// THE BOARD's man: to the glass as the rest go, on his man, till he
-		// has to go for it (see board.ts pickBoard; a shot from in close, or
-		// his own, on as he was going), then up for it on the run (see board.ts
-		// upTo), held to that exactly (see the chase, below) - and once he is
-		// down with it, eased back onto where the director has him.
+		// has to go for it (see board.ts pickBoard; his own shot, on as he was
+		// going), then up for it on the run (see board.ts upTo), held to that
+		// exactly (see the chase, below) - and once he is down with it, eased
+		// back onto where the director has him.
 		let leave: Chaser["leave"];
 		if (board && pid === board.r) {
 			const { spot } = board.pick;
