@@ -105,6 +105,9 @@ test("one laid in: as often as the NBA's, and never brought down", () => {
 	}
 });
 
+// A shot this soon (ms) after a steal or a rebound is off the break.
+const BREAK_MS = 7000;
+
 test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", async () => {
 	const body = bodyOf();
 	const GAMES = [11, 66];
@@ -256,8 +259,16 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 				.slice(h, leg)
 				.some((s) => s.kind === "hold" && s.style !== "hold");
 			const G = spot(from, first.t0);
+			// (Nor on the break - won live and shot within BREAK_MS: played as
+			// the director stages it, no half court for the engine's floor to
+			// take up, and no lobs drawn there yet.)
+			const won = tl.beats.findLast(
+				(b) => (b.type === "stl" || b.type === "drb") && b.end < R,
+			);
+			const onBreak = won !== undefined && R - won.end < BREAK_MS;
 			if (
 				!lob &&
+				!onBreak &&
 				draw < odds - 0.03 &&
 				!(held && Math.hypot(P.x - G.x, P.y - G.y) > 4)
 			) {
