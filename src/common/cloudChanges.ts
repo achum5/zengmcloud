@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1860,
+		date: "2026-12-22",
+		text: "3D games: players who are standing, waiting, helping or guarding now hold themselves more like NBA players on film. Men guarding the basket set their feet wider and bend over more than men on offense, and arms hang the way real ones do when a player is walking or standing around.",
+	},
+	{
 		n: 1859,
 		date: "2026-12-22",
 		text: "3D games: players move on their feet like real NBA players, with and without the ball. No more tapping their toes: steps are longer and slower, the foot folds up behind them as they run, and going sideways they push off, glide and close instead of pattering. Every step's length, speed and foot lift is matched to real game film.",
