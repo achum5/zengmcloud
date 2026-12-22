@@ -3,6 +3,8 @@ import { PHASE } from "../../common/constants.ts";
 import {
 	clockFrom,
 	clockReaches,
+	msPerClockMinute,
+	playoffClockTo,
 	type ClockDay,
 	type LeagueClock,
 } from "../../common/leagueClock.ts";
@@ -26,12 +28,17 @@ const LID = 1;
 
 type FakeGame = { gid: number; tip: number; user?: string };
 
+// Each user's team.
+const TEAMS = [{ abbrev: "ATL" }, { abbrev: "BOS" }, { abbrev: "MIL" }];
+const TIDS: Record<string, number> = { Dom: 1, Ben: 2 };
+
 class Room {
 	days: {
 		key: string;
 		all: FakeGame[];
 		left: FakeGame[];
 		stop: boolean;
+		playoffs: boolean;
 	}[];
 	snapshot: SyncedAutoPlay | undefined;
 	phase: number = PHASE.REGULAR_SEASON;
@@ -44,29 +51,72 @@ class Room {
 	broken = false;
 	// How fast the games of each tip go in 3D.
 	speeds: number[] = [];
+	// The games being played live: till when, and by whom, if by hand.
+	live: { gid: number; till: number; user?: string; day: string }[] = [];
+	// The users told their night waits for them.
+	told: string[] = [];
 
-	constructor(days: FakeGame[][]) {
-		this.days = days.map((games, i) => ({
+	constructor(days: FakeGame[][], playoffs: FakeGame[][] = []) {
+		this.days = [...days, ...playoffs].map((games, i) => ({
 			key: `2027:${i + 1}`,
 			all: games,
 			left: [...games],
 			stop: false,
+			playoffs: i >= days.length,
 		}));
+		if (days.length === 0) {
+			this.phase = PHASE.PLAYOFFS;
+		}
+	}
+
+	liveNow() {
+		return this.live.filter(({ till }) => till > Date.now());
+	}
+
+	waits() {
+		const live = this.liveNow();
+		const byHand = live.filter(({ user }) => user !== undefined);
+		return {
+			tids: [...this.days[0]!.left, ...byHand].flatMap(({ user }) =>
+				user !== undefined && !this.atTip.has(user) ? [TIDS[user]!] : [],
+			),
+			live: live.length > 0,
+			...(live.length > 0 && byHand.length === 0
+				? { liveTill: Math.max(...live.map(({ till }) => till)) }
+				: {}),
+		};
 	}
 
 	clockDay(): ClockDay | undefined {
 		const day = this.days[0];
-		if (!day || this.phase !== PHASE.REGULAR_SEASON) {
+		if (
+			!day ||
+			(this.phase !== PHASE.REGULAR_SEASON && this.phase !== PHASE.PLAYOFFS)
+		) {
 			return undefined;
 		}
+		const tips = day.all.map(({ tip }) => tip);
 		return {
 			key: day.key,
 			begun: day.left.length < day.all.length,
 			due: day.left.length === 0,
 			atStop: day.stop,
-			fromEt: clockFrom(day.all.map(({ tip }) => tip)),
+			fromEt: clockFrom(tips),
+			...(day.playoffs ? { toEt: playoffClockTo(tips) } : {}),
 			tips: this.toTip().map(({ tip }) => tip),
+			...(day.playoffs ? { waits: this.waits() } : {}),
 		};
+	}
+
+	// A user plays his own game out live, on his own device.
+	watch(gid: number, user: string, ms: number) {
+		this.play([gid], user);
+		this.live.push({
+			gid,
+			user,
+			till: Date.now() + ms,
+			day: this.days[0]!.key,
+		});
 	}
 
 	toTip() {
@@ -77,6 +127,12 @@ class Room {
 
 	play(gids: number[], by: string) {
 		const day = this.days[0]!;
+		if (day.playoffs) {
+			assert.isFalse(
+				this.liveNow().some((game) => game.day !== day.key),
+				"a playoff game tipped with last night's still live",
+			);
+		}
 		for (const gid of gids) {
 			assert.isTrue(
 				day.left.some((game) => game.gid === gid),
@@ -95,8 +151,10 @@ class Room {
 		);
 		this.ended.push({ key: day.key, at: Date.now(), by });
 		this.days.shift();
-		if (this.days.length === 0) {
+		if (!day.playoffs && !(this.days[0]?.playoffs === false)) {
 			this.phase = PHASE.PLAYOFFS;
+		} else if (this.days.length === 0) {
+			this.phase = PHASE.DRAFT_LOTTERY;
 		}
 	}
 
@@ -174,15 +232,24 @@ const connect = async (
 			assert.strictEqual(param.key, room.days[0]!.key);
 			state.gameSimInProgress = true;
 			await latency(300);
+			const games = room
+				.toTip()
+				.filter(
+					({ gid, tip }) => tip <= param.through && gid !== param.leaveOut,
+				);
 			room.play(
-				room
-					.toTip()
-					.filter(
-						({ gid, tip }) => tip <= param.through && gid !== param.leaveOut,
-					)
-					.map(({ gid }) => gid),
+				games.map(({ gid }) => gid),
 				name,
 			);
+			for (const { gid, tip } of games) {
+				room.live.push({
+					gid,
+					till:
+						clockReaches(param.clock, tip) +
+						135 * msPerClockMinute(param.clock),
+					day: param.key,
+				});
+			}
 			room.speeds.push(param.speed3d);
 			state.gameSimInProgress = false;
 			return;
@@ -192,6 +259,10 @@ const connect = async (
 			if (room.days[0]?.key !== param) {
 				return;
 			}
+			if (room.days[0]!.playoffs) {
+				// (The worker would turn it away: the scheduler never asks.)
+				assert.deepStrictEqual(room.waits(), { tids: [], live: false });
+			}
 			state.gameSimInProgress = true;
 			await latency(1500);
 			room.close(name);
@@ -200,6 +271,15 @@ const connect = async (
 		}
 		if (type === "playMenu" && call === "day") {
 			room.close(name);
+			return;
+		}
+		if (type === "main" && call === "notifyNightWaits") {
+			for (const { gid, user } of room.days[0]!.left) {
+				// (Once a game, for the room.)
+				if (user !== undefined && !room.told.includes(`${gid} ${user}`)) {
+					room.told.push(`${gid} ${user}`);
+				}
+			}
 			return;
 		}
 		throw new Error(`Not in this league: ${type}.${call}`);
@@ -249,16 +329,28 @@ const connect = async (
 		const enabled = own
 			? autoPlayScheduler.settings.enabled
 			: !!room.snapshot?.enabled;
-		const { nextRunAt, clock } = own
+		const { nextRunAt, clock, waitsFor } = own
 			? autoPlayScheduler.state
-			: (room.snapshot ?? { nextRunAt: undefined, clock: undefined });
+			: (room.snapshot ?? ({} as Partial<SyncedAutoPlay>));
 		if (
 			nextRunAt === undefined ||
-			!autoPlayCountdownVisible({ enabled, nextRunAt, gated: false, now })
+			!autoPlayCountdownVisible({
+				enabled,
+				nextRunAt,
+				waitsFor,
+				gated: false,
+				now,
+			})
 		) {
 			return undefined;
 		}
-		return autoPlayCountdownText({ nextRunAt, clock, now });
+		return autoPlayCountdownText({
+			nextRunAt,
+			clock,
+			waitsFor,
+			teamInfoCache: TEAMS,
+			now,
+		});
 	};
 	return device;
 };
@@ -577,11 +669,12 @@ describe("the real clock in a cloud league", () => {
 		assert.strictEqual(again.scheduler.settings.rules[0]!.speed3d, 2);
 	});
 
-	test("the season's last day: the clock stops with it", async () => {
-		const room = new Room([NIGHT(1)]);
+	test("the season's last day: a countdown stops with it", async () => {
+		const room = new Room([NIGHT(1)], [NIGHT(11)]);
 		const alex = await connect(room, "Alex", { inCharge: true });
 		const dom = await connect(room, "Dom");
 		everyTwenty(alex);
+		alex.scheduler.setRealClock(false);
 		alex.scheduler.start();
 		await until(NOON + 21 * MIN);
 		assert.lengthOf(room.ended, 1);
@@ -617,5 +710,214 @@ describe("the real clock in a cloud league", () => {
 		});
 		assert.lengthOf(room.ended, 2);
 		assert.lengthOf(room.simmed, 10);
+	});
+});
+
+// The playoffs: every night waits for each user's own game, however long that
+// takes, and for whatever is still being played live.
+describe("the real clock in the playoffs", () => {
+	// To 1 AM ET, the last game (10:30 PM) over by then.
+	const nightClock = (start: number): LeagueClock => ({
+		...clockOf(start),
+		toEt: 25 * 60,
+	});
+	const apartFrom = (room: Device[], lead: Device) => {
+		const count = { apart: 0, seen: new Set<string | undefined>() };
+		return {
+			count,
+			look: () => {
+				const header = lead.header();
+				count.seen.add(header);
+				count.apart += room.filter(
+					(device) => device.header() !== header,
+				).length;
+			},
+		};
+	};
+
+	test("the season's end, a night played in time, one that waits, the title", async () => {
+		const room = new Room([NIGHT(1)], [NIGHT(11), NIGHT(21), NIGHT(31)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const others = [
+			await connect(room, "Dom"),
+			await connect(room, "Ben"),
+			await connect(room, "Alex's phone"),
+		];
+		everyTwenty(alex);
+		alex.scheduler.start();
+		await until(NOON + 20 * MIN + 30_000);
+		assert.lengthOf(room.ended, 1);
+		assert.strictEqual(room.phase, PHASE.PLAYOFFS);
+		assert.isTrue(alex.scheduler.settings.enabled, "on into the playoffs");
+
+		// The season's last games are live for a while yet: the first playoff
+		// night starts with their finals.
+		const last = Math.max(...room.live.map(({ till }) => till));
+		assert.isAbove(last, Date.now() + MIN);
+		assert.match(alex.header()!, /^\d:\d\d$/);
+		const { count, look } = apartFrom(others, alex);
+		await until(NOON + 39 * MIN, look);
+		assert.strictEqual(count.apart, 0);
+		const { clock } = room.snapshot!;
+		assert.strictEqual(clock!.opensAt, last);
+		assert.strictEqual(clock!.closesAt, NOON + 40 * MIN);
+		for (const [gid, tip] of [
+			[11, 19 * 60],
+			[13, 19 * 60 + 30],
+			[14, 20 * 60],
+			[15, 22 * 60 + 30],
+		] as const) {
+			tipped(room, clock!, gid, tip);
+		}
+		// Dom plays his before the night's end, and it ends on time.
+		room.play([12], "Dom");
+		await until(NOON + 40 * MIN + 5000);
+		assert.deepStrictEqual(
+			room.ended.map(({ key }) => key),
+			["2027:1", "2027:2"],
+		);
+		assert.isBelow(room.ended[1]!.at - (NOON + 40 * MIN), 3000);
+
+		// The next one, he doesn't: it waits, for hours, and says so everywhere.
+		await until(NOON + 60 * MIN - 5000);
+		tipped(room, nightClock(NOON + 40 * MIN), 25, 22 * 60 + 30);
+		assert.lengthOf(room.told, 0);
+		await until(NOON + 60 * MIN + 5000);
+		const waiting = apartFrom(others, alex);
+		await until(NOON + 5 * 60 * MIN + 2 * MIN, waiting.look);
+		assert.deepStrictEqual([...waiting.count.seen], ["Waiting for BOS"]);
+		assert.strictEqual(waiting.count.apart, 0);
+		assert.lengthOf(room.ended, 2);
+		assert.deepStrictEqual(room.told, ["22 Dom"]);
+
+		// He watches it live: the league goes on at his final.
+		room.watch(22, "Dom", 4 * MIN);
+		const over = Date.now() + 4 * MIN;
+		await until(over - 1000, waiting.look);
+		assert.deepStrictEqual([...waiting.count.seen], ["Waiting for BOS"]);
+		await until(over + 25_000);
+		assert.lengthOf(room.ended, 3);
+		assert.isBelow(room.ended[2]!.at - over, 18_000);
+
+		// Six minutes into a stretch: the last night has the rest of it.
+		const finals = apartFrom(others, alex);
+		await until(NOON + 5 * 60 * MIN + 19 * MIN, finals.look);
+		assert.strictEqual(finals.count.apart, 0);
+		assert.isTrue([...finals.count.seen].every((text) => / ET$/.test(text!)));
+		room.play([32], "Dom");
+		await until(NOON + 5 * 60 * MIN + 20 * MIN + 10_000);
+		assert.lengthOf(room.ended, 4);
+		assert.strictEqual(room.phase, PHASE.DRAFT_LOTTERY);
+		assert.isFalse(alex.scheduler.settings.enabled, "over with the title");
+		for (const device of [alex, ...others]) {
+			assert.isUndefined(device.header());
+		}
+		assert.lengthOf(room.told, 1);
+	});
+
+	test("two users: the header has whoever is left", async () => {
+		const room = new Room(
+			[],
+			[
+				[...NIGHT(1).slice(0, 2), { gid: 9, tip: 21 * 60, user: "Ben" }],
+				NIGHT(11),
+			],
+		);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const dom = await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.start();
+		await until(NOON + 21 * MIN);
+		assert.strictEqual(dom.header(), "Waiting for BOS, MIL");
+		room.play([2], "Dom");
+		await until(NOON + 21 * MIN + 20_000);
+		assert.strictEqual(dom.header(), "Waiting for MIL");
+		assert.strictEqual(alex.header(), "Waiting for MIL");
+		assert.lengthOf(room.ended, 0);
+		// "Sim my games at tip" on: it waits for him no more, and his game tips
+		// with the night's next stretch.
+		room.atTip.add("Ben");
+		await until(NOON + 62 * MIN);
+		assert.lengthOf(room.ended, 1);
+		assert.isDefined(room.at(9));
+	});
+
+	test("One Day while a night waits", async () => {
+		const room = new Room([], [NIGHT(1), NIGHT(11)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const dom = await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.start();
+		await until(NOON + 24 * MIN);
+		assert.lengthOf(room.ended, 0);
+		room.close("Alex");
+		await until(NOON + 25 * MIN);
+		assert.match(alex.header()!, /ET$/);
+		assert.strictEqual(alex.header(), dom.header());
+		room.play([12], "Dom");
+		await until(NOON + 41 * MIN);
+		assert.lengthOf(room.ended, 2);
+	});
+
+	test("reloaded, asleep and taken over while it waits", async () => {
+		const room = new Room([], [NIGHT(1), NIGHT(11)]);
+		const storage = new Map<string, string>();
+		const first = await connect(room, "Alex", { inCharge: true, storage });
+		const dom = await connect(room, "Dom");
+		everyTwenty(first);
+		first.scheduler.start();
+		await until(NOON + 22 * MIN);
+		assert.strictEqual(dom.header(), "Waiting for BOS");
+		first.asleep = true;
+		first.state.mpSyncIsHost = false;
+		await until(NOON + 50 * MIN);
+		assert.strictEqual(dom.header(), "Waiting for BOS");
+		const again = await connect(room, "Alex", { inCharge: true, storage });
+		await until(NOON + 52 * MIN);
+		assert.strictEqual(again.header(), "Waiting for BOS");
+		assert.lengthOf(room.ended, 0);
+
+		// Dom presses Sim here, with a schedule of his own, and plays his game.
+		again.inCharge(false);
+		dom.inCharge(true);
+		everyTwenty(dom);
+		dom.scheduler.start();
+		await until(NOON + 55 * MIN);
+		assert.strictEqual(dom.header(), "Waiting for BOS");
+		assert.strictEqual(again.header(), "Waiting for BOS");
+		assert.lengthOf(room.ended, 0);
+		room.play([2], "Dom");
+		await until(NOON + 56 * MIN);
+		assert.deepStrictEqual(
+			room.ended.map(({ by }) => by),
+			["Dom"],
+		);
+		// (Too little of the stretch left: the next night has the next one.)
+		await until(NOON + 59 * MIN);
+		assert.lengthOf(room.simmed, 5);
+		await until(NOON + 79 * MIN);
+		tipped(room, nightClock(NOON + 60 * MIN), 15, 22 * 60 + 30);
+		assert.deepStrictEqual(room.told, ["2 Dom"]);
+	});
+
+	test("in charge with no auto play on: a night left held ends", async () => {
+		const room = new Room([], [NIGHT(1), NIGHT(11)]);
+		const alex = await connect(room, "Alex", { inCharge: true });
+		const ben = await connect(room, "Ben");
+		everyTwenty(alex);
+		alex.scheduler.start();
+		room.play([2], "Dom");
+		await until(NOON + 17 * MIN);
+		assert.isTrue(room.clockDay()!.due);
+		// Alex's device is gone, and Ben presses Sim here.
+		alex.asleep = true;
+		alex.inCharge(false);
+		room.live = [];
+		ben.inCharge(true);
+		await until(NOON + 17 * MIN + 5000);
+		assert.deepStrictEqual(
+			room.ended.map(({ by }) => by),
+			["Ben"],
+		);
 	});
 });

@@ -383,7 +383,7 @@ describe("unplayPlayIns", () => {
 		assert.strictEqual(out.playIns![0]!.length, 2);
 		assert.strictEqual(out.playIns![0]![0]!.home.won, 0);
 		assert.isUndefined(out.playIns![0]![0]!.home.pts);
-		assert.deepStrictEqual(out.playIns![0]![0]!.gids, []);
+		assert.isUndefined(out.playIns![0]![0]!.gids);
 		// (The other game as it is.)
 		assert.strictEqual(out.playIns![0]![1]!.home.won, 1);
 		// (A copy: the stored bracket is left alone.)
@@ -411,7 +411,7 @@ describe("unplayPlayIns", () => {
 		assert.strictEqual(out.firstRound![0]!.away.tid, 7);
 		assert.strictEqual(out.playIns![0]!.length, 3);
 		assert.strictEqual(out.playIns![0]![2]!.away.won, 0);
-		assert.deepStrictEqual(out.playIns![0]![2]!.gids, []);
+		assert.isUndefined(out.playIns![0]![2]!.gids);
 	});
 
 	test("no play-in game live: the same bracket", () => {

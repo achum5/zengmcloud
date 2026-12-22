@@ -19,7 +19,7 @@ import getPayroll from "../core/team/getPayroll.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import helpers from "./helpers.ts";
-import { getLiveGate } from "./liveGameGate.ts";
+import { getLiveGate, getPlayoffSeriesShown } from "./liveGameGate.ts";
 import { getPlannedPlayoffGames } from "./plannedPlayoffGames.ts";
 import { inferRaceFromFace } from "./realisticFaces.ts";
 import { teamThen } from "./teamThen.ts";
@@ -39,7 +39,7 @@ const stillIn = async (
 	if (toCome) {
 		return true;
 	}
-	const playoffSeries = await idb.cache.playoffSeries.get(season);
+	const playoffSeries = await getPlayoffSeriesShown(season);
 	if (!playoffSeries) {
 		return false;
 	}

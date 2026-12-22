@@ -222,7 +222,7 @@ export const PlayIcon = () => (
 	</svg>
 );
 
-const SimIcon = () => (
+export const SimIcon = () => (
 	<svg viewBox="0 0 12 10" aria-hidden="true">
 		<path d="M0.8 1.2v7.6L5.8 5zM6 1.2v7.6L11 5z" fill="currentColor" />
 	</svg>

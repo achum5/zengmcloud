@@ -218,7 +218,10 @@ export const nationalSitesFor = (
 		REGIONAL_POOL.map((list, i) => turn(list, season + i));
 	const final =
 		own?.final ??
-		(pool?.final ? pool.final : undefined) ??
+		(pool?.finals && pool.finals.length > 0
+			? turn(pool.finals, season)
+			: undefined) ??
+		pool?.final ??
 		builtIn?.final ??
 		FINAL_SEASONS[season] ??
 		turn(FINAL_POOL, season);

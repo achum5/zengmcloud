@@ -40,6 +40,21 @@ export const setClockGamesSimmedHook = (fn: ClockGamesSimmedFn) => {
 	clockHook = fn;
 };
 
+// And what the other way round holds the playoffs up: a game still being
+// played live, in the room or on this device (connect.ts liveGameHoldingDay).
+// till: when it's over, for the ones the league's clock plays. byHand: the
+// ones somebody is playing out, over when they are. Undefined: nothing does.
+export type LiveHold = { till?: number; byHand?: number[] };
+type LiveHoldFn = () => LiveHold | undefined;
+
+let liveHold: LiveHoldFn | undefined;
+
+export const setLiveHoldHook = (fn: LiveHoldFn | undefined) => {
+	liveHold = fn;
+};
+
+export const getLiveHold = () => liveHold?.();
+
 export const runClockGamesSimmed = async (games: ClockGameSimmed[]) => {
 	if (games.length > 0) {
 		await clockHook?.(games);

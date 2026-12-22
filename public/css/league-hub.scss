@@ -263,9 +263,6 @@
 	.lh-tabbed .lh-lone {
 		display: none;
 	}
-	.lh-wide-only {
-		display: none;
-	}
 }
 
 // The page: a column of everything on a phone, its order set on each piece.
@@ -469,18 +466,6 @@
 		font-size: 1.05rem;
 		color: var(--bs-body-color);
 		font-variant-numeric: tabular-nums;
-	}
-}
-
-.lh-headline-item {
-	padding: 0.45rem 0;
-	line-height: 1.3;
-	a {
-		color: var(--bs-body-color);
-		text-decoration: none;
-		&:hover {
-			text-decoration: underline;
-		}
 	}
 }
 
@@ -1754,32 +1739,6 @@
 	stroke-dasharray: 3 3;
 	opacity: 0.6;
 }
-// The night's top stories, each with its game's score and its man.
-.fp-stories {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	column-gap: 1.5rem;
-	align-items: start;
-}
-@include media-breakpoint-up(md) {
-	.fp-stories {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-.fp-story {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 0.85rem;
-	padding: 0.75rem 0;
-	color: var(--bs-body-color);
-	border-top: 1px solid var(--bs-border-color);
-	@media (hover: hover) {
-		&:hover .fp-story-head {
-			text-decoration: underline;
-		}
-	}
-}
 .fp-story-pic {
 	display: flex;
 	flex: 0 0 3.2rem;
@@ -1802,28 +1761,6 @@
 		object-fit: contain;
 		object-position: bottom;
 	}
-}
-.fp-story-text {
-	min-width: 0;
-}
-// Tonight's: a phone has the first few, its games right under them.
-@include media-breakpoint-down(md) {
-	.fp-tonight > :nth-child(n + 4) {
-		display: none;
-	}
-}
-// (A game to come's goes to its card: a button that reads as the others'
-// link does.)
-button.fp-story-head {
-	padding: 0;
-	border: 0;
-	background: none;
-	color: inherit;
-	text-align: left;
-}
-.fp-story-tip {
-	font-weight: 700;
-	color: var(--bs-body-color);
 }
 // Its game: each team's logo, abbreviation and points, away then home, the
 // winner's bright.
@@ -1864,35 +1801,7 @@ button.fp-story-head {
 .fp-score-ot {
 	font-weight: 600;
 }
-.fp-story-head {
-	display: block;
-	font-weight: 700;
-	font-size: 0.95rem;
-	line-height: 1.3;
-	&:hover {
-		color: inherit;
-	}
-}
-// (What else there is to a game to come.)
-.fp-story-more {
-	margin-top: 0.15rem;
-	font-size: 0.8rem;
-	line-height: 1.35;
-}
-.fp-story-sub {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0 0.75rem;
-	margin-top: 0.2rem;
-	font-size: 0.8rem;
-	color: var(--bs-secondary-color);
-	b {
-		color: var(--bs-body-color);
-	}
-}
 .fp-full {
-	border-top: 1px solid var(--bs-border-color);
-	padding-top: 0.6rem;
 	.lh-lead {
 		margin-top: 0.75rem;
 	}
@@ -2196,78 +2105,933 @@ td.fp-ladder-who {
 	}
 }
 
-// ------------------------------------------------- THE FRONT PAGE, TIGHT
-// (Alex 12-15: the most on the screen in the least room.) A night that's
-// over; today and the nights ahead keep the roomier page.
-.lh-front {
-	&.lh-grid,
-	.lh-main,
-	.lh-rail {
+// ------------------------------------------------------- THE LEAGUE HUB
+// (components/LeagueHub/HubTop.tsx and views/DailySchedule.tsx.) The night's
+// front - its lead, three under it, the headlines beside them - then every
+// game, as many across as fit, then the league around them in three columns.
+// On a phone, the same pieces in tabs, one column.
+
+@include media-breakpoint-up(lg) {
+	.hub {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 1.5rem;
+	}
+	// (Their order is a phone's.)
+	.hub .lh-pane {
+		order: 0;
+	}
+	.hub-top {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.75rem;
+	}
+	// (The games' three columns, all the way down the page.)
+	.hub-front {
+		grid-column: span 2;
+		padding-right: 0.5rem;
+	}
+	.hub-side {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		min-width: 0;
+	}
+	.hub-long .hub-band {
+		order: -1;
+	}
+	.hub-long .hub-top {
+		order: -2;
+	}
+	.hub-band {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		gap: 0.75rem;
+		align-items: start;
+	}
+	.hub-col {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		min-width: 0;
+		&:empty {
+			display: none;
+		}
+	}
+}
+@include media-breakpoint-down(lg) {
+	.hub-top,
+	.hub-side,
+	.hub-band,
+	.hub-col {
+		display: contents;
+	}
+	.hub {
 		gap: 1rem;
 	}
-	.lh-section-title {
+}
+
+.hub-front {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	@include media-breakpoint-down(lg) {
+		display: contents;
+	}
+}
+// (As tall as what's beside it, within reason.)
+.hub-lead-pane {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.5rem;
+	max-height: 30rem;
+	@include media-breakpoint-down(lg) {
+		flex: 0 0 auto;
+		max-height: none;
+	}
+	> .hub-lead {
+		flex: 1 0 auto;
+	}
+}
+
+// WHO IT'S ABOUT: his whole face standing on his team's color, its logo
+// faint behind him; two of them, their colors meet on a slant.
+.hub-pic {
+	display: flex;
+	overflow: hidden;
+}
+.hub-pic-side {
+	position: relative;
+	display: flex;
+	flex: 1 1 0;
+	align-items: flex-end;
+	justify-content: center;
+	min-width: 0;
+	overflow: hidden;
+	background: var(--fp-bg);
+}
+.hub-pic-man {
+	position: relative;
+	z-index: 1;
+	display: block;
+	height: 94%;
+	aspect-ratio: 2 / 3;
+	> div,
+	> svg {
+		width: 100%;
+		height: 100%;
+	}
+	img {
+		width: 100%;
+		height: 100%;
+		max-width: none !important;
+		max-height: none !important;
+		object-fit: contain;
+		object-position: bottom;
+	}
+}
+.hub-pic-logo {
+	align-self: center;
+}
+
+// THE LEAD.
+.hub-lead {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 15rem;
+	min-height: 17.5rem;
+	color: var(--fp-fg);
+	background: var(--fp-bg);
+	border-radius: 0.6rem;
+	// (A white team's edge, on a white page.)
+	box-shadow: 0 0 0 1px rgb(128 128 128 / 0.18);
+	overflow: hidden;
+	.fp-pic-logo {
+		inset: 2% -8%;
+		opacity: 0.2;
+	}
+	.fp-story-score {
+		color: inherit;
+		font-size: 0.9rem;
+		font-weight: 600;
+		opacity: 0.92;
+	}
+	.fp-score-won {
+		color: inherit;
+	}
+	@media (hover: hover) {
+		&:hover .hub-lead-head {
+			text-decoration: underline;
+			text-decoration-thickness: 2px;
+			text-underline-offset: 0.12em;
+		}
+	}
+}
+// (Whole, however tall the lead is.)
+.hub-lead .hub-pic-man {
+	max-height: 21rem;
+}
+.hub-lead-text {
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	min-width: 0;
+	padding: 1.1rem 0 1rem 1.25rem;
+}
+.hub-lead-head {
+	margin: 0;
+	font-size: 2.35rem;
+	font-weight: 800;
+	line-height: 1.05;
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+.hub-lead-dek {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	font-size: 1rem;
+	line-height: 1.45;
+	opacity: 0.9;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+}
+.hub-lead-man {
+	margin-top: auto;
+	font-size: 0.95rem;
+	font-weight: 700;
+}
+// (Its line and its buttons, over the lead's own link.)
+.hub-lead .hub-foot {
+	position: relative;
+	z-index: 4;
+	margin-top: 0.1rem;
+	color: inherit;
+}
+
+// A GAME'S LINE, and what there is to do about it.
+.hub-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.3rem 0.75rem;
+	margin-top: auto;
+	font-size: 0.8rem;
+	font-weight: 600;
+	color: var(--bs-secondary-color);
+	font-variant-numeric: tabular-nums;
+}
+.hub-foot-lines {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.75rem;
+	min-width: 0;
+	a {
+		color: inherit;
+	}
+}
+.hub-foot-acts {
+	display: flex;
+	flex: 0 0 auto;
+	gap: 0.4rem;
+	button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		min-height: 1.9rem;
+		padding: 0.2rem 0.65rem;
+		border: 1px solid var(--bs-border-color);
+		border-radius: var(--bs-border-radius);
+		background: none;
+		color: var(--bs-body-color);
+		font-size: 0.8rem;
+		font-weight: 700;
+		&:disabled {
+			opacity: 0.45;
+		}
+		@media (hover: hover) {
+			&:hover:not(:disabled) {
+				background: var(--bs-tertiary-bg);
+			}
+		}
+	}
+	svg {
+		width: 0.75rem;
+	}
+}
+.hub-foot-own button {
+	border-color: var(--bs-success);
+	background: var(--bs-success);
+	color: #fff;
+	@media (hover: hover) {
+		&:hover:not(:disabled) {
+			background: var(--bs-success);
+			filter: brightness(1.1);
+		}
+	}
+}
+.hub-lead .hub-foot-acts button {
+	border-color: currentcolor;
+	background: none;
+	color: inherit;
+}
+
+// ONE OF THE NIGHT'S GAMES (components/LeagueHub/HubGame.tsx): its two men on
+// their colors, its headline, their numbers, its line.
+.hub .lh-game:has(.hub-game) {
+	padding: 0;
+}
+.hub-game {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+}
+.hub-game-band {
+	position: relative;
+	display: flex;
+	height: 7.5rem;
+	overflow: hidden;
+	border-radius: 0.7rem 0.7rem 0 0;
+}
+.hub-game-half {
+	position: relative;
+	display: flex;
+	flex: 1 1 0;
+	align-items: flex-end;
+	gap: 0.3rem;
+	min-width: 0;
+	padding: 0 0.35rem;
+	overflow: hidden;
+	color: var(--fp-fg);
+	background: var(--fp-bg);
+	.fp-pic-logo {
+		inset: -12% -4%;
+		opacity: 0.18;
+	}
+	.hub-pic-man {
+		flex: 0 0 auto;
+		height: 90%;
+	}
+}
+// (The colors meet on a slant.)
+.hub-game-home {
+	flex-direction: row-reverse;
+	margin-left: -1.2rem;
+	padding-left: 1.2rem;
+	clip-path: polygon(1.2rem 0, 100% 0, 100% 100%, 0 100%);
+	text-align: right;
+}
+.hub-game-logo {
+	position: relative;
+	z-index: 1;
+	align-self: center;
+	padding: 0 0.25rem;
+}
+.hub-game-words {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-width: 0;
+	padding-bottom: 0.6rem;
+	color: inherit;
+	line-height: 1.15;
+	text-decoration: none;
+	@media (hover: hover) {
+		&:hover {
+			color: inherit;
+			.hub-game-name {
+				text-decoration: underline;
+			}
+		}
+	}
+}
+.hub-game-region {
+	overflow: hidden;
+	font-size: 0.65rem;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-overflow: ellipsis;
+	text-transform: uppercase;
+	white-space: nowrap;
+	opacity: 0.85;
+}
+.hub-game-name {
+	font-size: 1.15rem;
+	font-weight: 800;
+	white-space: nowrap;
+}
+.hub-game-name-long {
+	font-size: 0.95rem;
+}
+.hub-game-name-xlong {
+	font-size: 0.75rem;
+}
+.hub-game-pts {
+	font-size: 2.1rem;
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+}
+.hub-game-record {
+	font-size: 0.72rem;
+	opacity: 0.9;
+	font-variant-numeric: tabular-nums;
+	> span {
+		margin-left: 0.4rem;
+	}
+	b {
 		font-size: 0.95rem;
-		margin-bottom: 0.3rem;
+	}
+}
+.hub-game-pts + .hub-game-record b {
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+.hub-game-lost .hub-game-words {
+	opacity: 0.6;
+}
+// (When it tips, or that it's over, on the seam: as the live game's clock.)
+.hub-game-mid {
+	position: absolute;
+	z-index: 2;
+	top: 0;
+	left: 50%;
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.2rem 0.55rem 0.25rem;
+	transform: translateX(-50%);
+	border-radius: 0 0 0.45rem 0.45rem;
+	background: var(--bs-body-bg);
+	color: var(--bs-body-color);
+	font-size: 0.78rem;
+	font-weight: 700;
+	line-height: 1.2;
+	text-decoration: none;
+	white-space: nowrap;
+	small {
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: var(--bs-secondary-color);
+	}
+}
+.hub-game-mid .national-tag img {
+	max-width: 3rem;
+	height: 1.15rem;
+}
+a.hub-game-mid:hover {
+	color: var(--bs-body-color);
+	text-decoration: underline;
+}
+.hub-game-body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.45rem;
+	padding: 0.6rem 0.7rem 0.65rem;
+}
+.hub-game-head,
+.hub-game .game-note-header {
+	margin: 0;
+	padding: 0;
+	font-size: 1rem;
+	font-weight: 700;
+	line-height: 1.25;
+	letter-spacing: -0.005em;
+}
+.hub-game .game-note-header a {
+	color: inherit;
+}
+.hub-game-more {
+	margin-top: 0.15rem;
+	font-size: 0.8rem;
+	line-height: 1.35;
+	color: var(--bs-secondary-color);
+}
+.hub-game-men {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0.75rem;
+	font-size: 0.78rem;
+	line-height: 1.3;
+	a {
+		display: block;
+		color: var(--bs-body-color);
+		text-decoration: none;
+		> span {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0 0.45rem;
+			font-variant-numeric: tabular-nums;
+		}
+		small {
+			font-size: 0.65rem;
+			color: var(--bs-secondary-color);
+		}
+		b {
+			font-size: 0.82rem;
+		}
+	}
+	> :last-child {
+		text-align: right;
+		a > span {
+			justify-content: flex-end;
+		}
+	}
+}
+
+// THE THREE UNDER IT.
+.hub-seconds {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 1.1rem;
+}
+.hub-second {
+	position: relative;
+	min-width: 0;
+	.hub-pic {
+		height: 8rem;
+		margin-bottom: 0.55rem;
+		border-radius: 0.4rem;
+		box-shadow: 0 0 0 1px rgb(128 128 128 / 0.18);
+	}
+	.fp-pic-logo {
+		inset: -10% 0;
+		opacity: 0.2;
+	}
+	@media (hover: hover) {
+		&:hover .hub-second-head {
+			text-decoration: underline;
+		}
+	}
+}
+.hub-second .fp-story-score {
+	flex-wrap: wrap;
+	gap: 0.1rem 0.45rem;
+	font-size: 0.75rem;
+	.fp-score-side {
+		gap: 0.2rem;
+	}
+}
+.hub-second-head {
+	margin: 0.2rem 0 0;
+	font-size: 1.05rem;
+	font-weight: 700;
+	line-height: 1.25;
+	letter-spacing: -0.005em;
+}
+.hub-second-man {
+	margin-top: 0.2rem;
+	font-size: 0.8rem;
+	line-height: 1.35;
+	color: var(--bs-secondary-color);
+}
+
+// THE HEADLINES beside them.
+.hub-headline {
+	display: grid;
+	grid-template-columns: 20px minmax(0, 1fr);
+	gap: 0.6rem;
+	align-items: start;
+	padding: 0.45rem 0;
+	font-size: 0.9rem;
+	line-height: 1.3;
+	img {
+		margin-top: 0.05rem;
+	}
+	small {
+		display: block;
+		font-size: 0.78rem;
+		color: var(--bs-secondary-color);
+		&:empty {
+			display: none;
+		}
+	}
+}
+.hub-headline-link {
+	color: var(--bs-body-color);
+	font-weight: 600;
+	text-decoration: none;
+	@media (hover: hover) {
+		&:hover {
+			color: var(--bs-body-color);
+			text-decoration: underline;
+		}
+	}
+}
+
+@include media-breakpoint-between(lg, xl) {
+	.hub-lead {
+		grid-template-columns: minmax(0, 1fr) 12rem;
+	}
+	.hub-lead-head {
+		font-size: 1.6rem;
+	}
+}
+
+// On a phone: the lead's man over its words, the three with theirs beside
+// them.
+@include media-breakpoint-down(md) {
+	.hub-lead {
+		grid-template-columns: minmax(0, 1fr);
+		min-height: 0;
+		.hub-pic {
+			order: -1;
+			height: 10.5rem;
+		}
+		.fp-pic-logo {
+			inset: -6% 0;
+		}
+	}
+	.hub-lead-text {
+		gap: 0.5rem;
+		padding: 0.75rem 0.9rem 0.9rem;
+	}
+	.hub-lead-head {
+		font-size: 1.5rem;
+	}
+	.hub-lead-dek {
+		font-size: 0.9rem;
+		-webkit-line-clamp: 3;
+	}
+	.hub-seconds {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+	.hub-second {
+		display: grid;
+		grid-template-columns: 5.6rem minmax(0, 1fr);
+		gap: 0.8rem;
+		align-items: center;
+		padding: 0.6rem 0;
+		border-top: 1px solid var(--bs-border-color);
+		&:first-child {
+			border-top: 0;
+			padding-top: 0;
+		}
+		.hub-pic {
+			height: 5.6rem;
+			margin: 0;
+		}
+	}
+	.hub-second-head {
+		font-size: 0.98rem;
+	}
+	.hub-headline {
+		padding: 0.55rem 0;
+		font-size: 0.95rem;
+	}
+}
+
+// (Three across on a computer, a card is a phone's width: a long name as
+// small as a phone's, to fit whole.)
+@include media-breakpoint-up(md) {
+	.hub .lh-gc {
+		@container (max-width: 380px) {
+			.lh-gc-side {
+				padding: 0 0.2rem;
+			}
+			.lh-gc-team {
+				padding-left: 0.5rem;
+				padding-right: 0.15rem;
+			}
+			.lh-gc-team-home {
+				padding-left: 0.15rem;
+				padding-right: 0.5rem;
+			}
+			.lh-gc-name-long {
+				font-size: 0.84rem;
+				line-height: 1.25;
+			}
+			.lh-gc-name-xlong {
+				font-size: 0.7rem;
+				line-height: 1.5;
+			}
+		}
+	}
+}
+
+// (A row of games all as tall as its tallest, a national one's.)
+.hub .lh-game {
+	display: flex;
+	flex-direction: column;
+	> .lh-gc,
+	> .daily-game,
+	> .daily-game-with-note {
+		flex: 1 1 auto;
+	}
+	> .daily-game,
+	> .daily-game-with-note {
+		display: flex;
+		flex-direction: column;
+		> .hub-game,
+		> .lh-gc {
+			flex: 1 1 auto;
+		}
+	}
+	.lh-gc-row {
+		height: 100%;
+		align-items: stretch;
+	}
+}
+
+// The cards around the games, the most in the least room.
+.hub {
+	.lh-section-title,
+	.lh-card-title {
+		font-size: 1rem;
 	}
 	.lh-card {
-		padding: 0.55rem 0.75rem 0.4rem;
+		padding: 0.65rem 0.85rem 0.45rem;
 	}
 	.lh-card-head {
-		margin-bottom: 0.2rem;
-	}
-	.lh-card-title {
-		font-size: 0.95rem;
-	}
-	.lh-tab {
-		padding-top: 0.15rem;
-		padding-bottom: 0.25rem;
+		margin-bottom: 0.25rem;
 	}
 	.lh-standings td {
-		padding-top: 0.1rem;
-		padding-bottom: 0.1rem;
-	}
-	.fp-story {
-		gap: 0.6rem;
-		padding: 0.4rem 0;
-	}
-	.fp-story-pic {
-		flex-basis: 2.8rem;
-		height: 4.2rem;
-	}
-	.fp-story-head {
-		margin-top: 0.1rem;
-		font-size: 0.88rem;
-		line-height: 1.25;
-	}
-	.fp-story-sub {
-		margin-top: 0.05rem;
-		font-size: 0.75rem;
-	}
-	.fp-full {
-		padding-top: 0.4rem;
+		padding-top: 0.14rem;
+		padding-bottom: 0.14rem;
 	}
 	.fp-ladder {
 		margin-top: 0.25rem;
 		td {
-			padding-top: 0.12rem;
-			padding-bottom: 0.12rem;
+			padding-top: 0.2rem;
+			padding-bottom: 0.2rem;
 		}
 		.lh-face {
-			width: 1.3rem;
-			height: 1.95rem;
+			width: 1.8rem;
+			height: 2.7rem;
 		}
-	}
-	// (Name and team on one line.)
-	.fp-ladder-name {
-		flex-direction: row;
-		align-items: center;
-		gap: 0.4rem;
 	}
 	.fp-race {
 		margin: 0.1rem 0 0.3rem;
 	}
 	.lh-injury {
-		padding-top: 0.3rem;
-		padding-bottom: 0.3rem;
+		padding-top: 0.32rem;
+		padding-bottom: 0.32rem;
+	}
+	.fp-wire-item {
+		border-top: 0;
+	}
+	.fp-wire-item + .fp-wire-item {
+		border-top: 1px solid var(--bs-border-color);
+	}
+}
+
+// A playoff round, in the standings' place.
+.hub-series {
+	display: grid;
+	gap: 0.15rem;
+	padding: 0.4rem 0;
+	color: var(--bs-body-color);
+	text-decoration: none;
+	font-size: 0.9rem;
+	@media (hover: hover) {
+		&:hover {
+			color: var(--bs-body-color);
+			.hub-series-name {
+				text-decoration: underline;
+			}
+		}
+	}
+}
+.hub-series-side {
+	display: grid;
+	grid-template-columns: 1rem 18px minmax(0, 1fr) auto;
+	gap: 0.5rem;
+	align-items: center;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	.lh-rank {
+		font-size: 0.75rem;
+		font-weight: 400;
+		color: var(--bs-secondary-color);
+	}
+	b {
+		font-weight: 800;
+	}
+}
+.hub-series-behind {
+	color: var(--bs-secondary-color);
+}
+.hub-series-out {
+	opacity: 0.6;
+}
+
+// THE LIVE GAMES on today's page (LeagueHub/LiveNow.tsx): the one most worth
+// watching over the lead, the list of them over the headlines.
+.live-all {
+	.live-all-head {
+		padding: 0 0 0.5rem;
+	}
+	margin-bottom: 0;
+}
+@include media-breakpoint-down(lg) {
+	.hub-live,
+	.live-all {
+		margin-bottom: 0.75rem;
+	}
+}
+.hub-live {
+	container-type: inline-size;
+}
+.hub-live-poster {
+	position: relative;
+	display: grid;
+	grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr));
+	width: 100%;
+	// (The window it plays in, so nothing moves when it starts.)
+	aspect-ratio: 16 / 9;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	border-radius: 6px;
+	box-shadow: 0 0 0 1px rgb(128 128 128 / 0.18);
+	background: none;
+	text-align: left;
+}
+.hub-live-half {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	gap: 0.75rem;
+	min-width: 0;
+	padding: 0 1rem;
+	overflow: hidden;
+	color: var(--fp-fg);
+	background: var(--fp-bg);
+	.fp-pic-logo {
+		inset: -8% -4%;
+		opacity: 0.16;
+	}
+	.hub-pic-man {
+		flex: 0 0 auto;
+		height: 76%;
+	}
+}
+.hub-live-home {
+	flex-direction: row-reverse;
+	text-align: right;
+}
+.hub-live-words {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	align-self: center;
+	min-width: 0;
+}
+.hub-live-team {
+	font-size: 0.9rem;
+	b {
+		font-size: 1.35rem;
+		font-weight: 800;
+	}
+}
+.hub-live-pts {
+	font-size: clamp(2.6rem, 10.5cqi, 5rem);
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: -0.03em;
+	font-variant-numeric: tabular-nums;
+}
+.hub-live-more {
+	display: block;
+}
+.hub-live-man {
+	margin-top: 0.35rem;
+	font-size: 0.85rem;
+	line-height: 1.25;
+}
+// (The quarter and the clock on the seam, as the game cards' tab.)
+.hub-live-mid {
+	position: absolute;
+	top: 0;
+	left: 50%;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 5rem;
+	padding: 0.35rem 0.7rem 0.4rem;
+	transform: translateX(-50%);
+	border-radius: 0 0 0.5rem 0.5rem;
+	background: var(--bs-body-bg);
+	color: var(--bs-body-color);
+	font-size: 1.05rem;
+	font-weight: 800;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+	.excitement {
+		flex-direction: row;
+		gap: 0.1875rem;
+		font-size: 0.8rem;
+	}
+}
+.hub-live-foot {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.55rem 1rem;
+	background: #14161a;
+	color: #fff;
+	font-weight: 700;
+}
+.hub-live-watch {
+	display: inline-flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.35rem 1.25rem;
+	border-radius: var(--bs-border-radius);
+	background: #fff;
+	color: #14161a;
+	svg {
+		width: 0.75rem;
+	}
+}
+.hub-live-under {
+	display: flex;
+	justify-content: space-between;
+	gap: 1rem;
+	padding-top: 0.6rem;
+}
+// (Two to a row, whatever the night: all of it beside the picture.)
+@include media-breakpoint-up(lg) {
+	.live-all-games {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+@include media-breakpoint-down(md) {
+	.hub-live-half {
+		padding: 0 0.5rem;
+		gap: 0.4rem;
+		.hub-pic-man {
+			height: 72%;
+		}
+	}
+	.hub-live-words {
+		align-self: flex-end;
+		padding-bottom: 0.5rem;
+	}
+	.hub-live-team {
+		font-size: 0.8rem;
+		b {
+			font-size: 1.05rem;
+		}
+	}
+	.hub-live-man {
+		margin-top: 0.15rem;
+		font-size: 0.75rem;
+	}
+	.hub-live-more {
+		display: none;
 	}
 }

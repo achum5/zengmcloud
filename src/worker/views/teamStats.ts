@@ -157,9 +157,11 @@ export const getStats = async ({
 		}
 
 		for (const playoffSeries of playoffSeriesRows) {
-			for (const round of liveShown && season === g.get("season")
-				? liveShown.series(playoffSeries.series)
-				: playoffSeries.series) {
+			const shown =
+				liveShown && season === g.get("season")
+					? liveShown.playoffSeries(playoffSeries)
+					: playoffSeries;
+			for (const round of shown?.series ?? []) {
 				for (const series of round) {
 					for (const ah of ["away", "home"] as const) {
 						const ha = ah === "away" ? "home" : "away";
