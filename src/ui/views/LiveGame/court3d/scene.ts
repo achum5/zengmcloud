@@ -924,6 +924,10 @@ export type Frame = {
 	// any of their cameras going off. (`extra`: one of a scene's crowd of
 	// its own - see CrewMember.)
 	crew?: { st: PlayerState; body: Body; look: Look; extra?: true }[];
+	// And all there are of them, out now or not (the dance team, the
+	// moppers): their heads on the card ahead, not kept on the page till
+	// they are first seen (see gpu/heads3d.ts headsAhead).
+	crewAll?: ReadonlyMap<number, { look: Look }>;
 	flashes?: Pt3[];
 	// Each side's colors [road, home] (main, trim), for the lights swept over
 	// the floor at the starting lineups.

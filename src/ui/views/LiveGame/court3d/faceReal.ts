@@ -532,7 +532,10 @@ const EYE_LODS = [
 		ball: [1.12, 1, 0.6, 0.3],
 	},
 	{ round: 16, rings: [0, 0.6, 2.6], out: [0.4, 0.8, 1], ball: [1.12, 1, 0.5] },
-	{ round: 10, rings: [0, 0.6, 2.6], out: [0.5, 1], ball: [1.12, 0.5] },
+	// (On a head a few pixels across, his eye two or three: the lash line round
+	// his eyeball, no more of it than can be seen. A hundred faces an eye more
+	// than that were a sixth of all of such a head's.)
+	{ round: 8, rings: [0.6, 2.6], out: [1], ball: [1.12] },
 ] as const;
 type EyeAt = {
 	z: number;

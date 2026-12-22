@@ -172,6 +172,22 @@ describe("the people courtside", () => {
 		});
 	});
 
+	test("only those in sight worked out; one back in it is there at once", () => {
+		const people = seats(20);
+		const d = doingFor(people);
+		const none: [boolean, boolean] = [false, false];
+		peopleDo(people, d, 0, crowd(0, 0), none, undefined);
+		// (All but the third of them, the crowd up.)
+		const seen = people.map((_, i) => i).filter((i) => i !== 2);
+		for (let now = 16; now < 4000; now += 16) {
+			peopleDo(people, d, now, crowd(1, 1), none, undefined, seen.length, seen);
+		}
+		assert.isAtLeast(d.from[1]!, pose("up"));
+		assert.isBelow(d.from[2]!, pose("rise1"));
+		peopleDo(people, d, 4000, crowd(1, 1), none, undefined);
+		assert.isAtLeast(d.from[2]!, pose("up"));
+	});
+
 	test("he looks at the ball, as far as his neck goes", () => {
 		const people = seats(40).map((p) => ({ ...p, at: { x: 47, y: -8, z: 0 } }));
 		const d = doingFor(people);

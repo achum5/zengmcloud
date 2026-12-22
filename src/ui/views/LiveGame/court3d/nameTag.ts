@@ -21,7 +21,13 @@ const SIZE = 0.92;
 const ROOM = 0.3;
 const TRIM = 0.09;
 
-export type NameTag = { pic: PicCanvas; w: number; h: number };
+export type NameTag = {
+	pic: PicCanvas;
+	w: number;
+	h: number;
+	// Lettered in the font it is meant to be in (see fontIn).
+	fontIn: boolean;
+};
 
 // (As many as the men a few trips take in; the one longest unused let go.)
 const KEPT = 12;
@@ -51,17 +57,12 @@ export const nameTag = (
 	const num = look.jerseyNumber ?? "";
 	const { jersey, number, trim } = look.kit;
 	const font = `700 ${Math.round(h * SIZE)}px ${FAMILY}`;
-	const key = [
-		name,
-		num,
-		jersey,
-		number,
-		trim,
-		h,
-		fontIn(font, num + name),
-	].join("\n");
+	const key = [name, num, jersey, number, trim, h].join("\n");
 	const had = tags.get(key);
-	if (had) {
+	// (Whether the font is in asked only till it is: the page looks through
+	// all of its fonts for it, and this is asked every frame.)
+	const inNow = had?.fontIn || fontIn(font, num + name);
+	if (had?.fontIn === inNow) {
 		// (The last used last.)
 		tags.delete(key);
 		tags.set(key, had);
@@ -95,7 +96,7 @@ export const nameTag = (
 	pen.fillText(num, room, foot);
 	pen.fillStyle = "#ffffff";
 	pen.fillText(name, nw + room, foot);
-	const tag = { pic, w, h };
+	const tag = { pic, w, h, fontIn: inNow };
 	tags.set(key, tag);
 	for (const old of tags.keys()) {
 		if (tags.size <= KEPT) {
