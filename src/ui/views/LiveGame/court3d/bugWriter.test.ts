@@ -232,4 +232,33 @@ describe("writeBug, for a league's own bug", () => {
 		assert.strictEqual(awayLogo.style.translate, "");
 		assert.strictEqual(homeBox.style.translate, "2cqw");
 	});
+
+	test("a word for a break put up by its own piece, the clock's gone with the play", () => {
+		const word = el();
+		const play = el({ when: "play" });
+		const stopped = el({ when: "break" });
+		const bug = {
+			querySelectorAll: () => [play, stopped],
+		} as unknown as HTMLDivElement;
+		const refs = {
+			...refsOf({}),
+			bug: { current: bug },
+			break: { current: word },
+		};
+		const shown = bugShown();
+		const seen = () => [play, stopped].map((p) => p.style.visibility);
+		writeBug(refs, shown, now({}));
+		assert.strictEqual(word.textContent, "");
+		assert.deepStrictEqual(seen(), ["", "hidden"]);
+		writeBug(refs, shown, now({ clock: "HALF", shot: "" }));
+		assert.strictEqual(word.textContent, "HALF");
+		assert.deepStrictEqual(seen(), ["hidden", ""]);
+		writeBug(refs, shown, now({ clock: "END Q3", shot: "" }));
+		assert.strictEqual(word.textContent, "END 3RD");
+		writeBug(refs, shown, now({ clock: "12:00" }));
+		assert.strictEqual(word.textContent, "");
+		assert.deepStrictEqual(seen(), ["", "hidden"]);
+		writeBug(refs, shown, now({ clock: "FINAL/OT", shot: "" }));
+		assert.strictEqual(word.textContent, "FINAL/OT");
+	});
 });
