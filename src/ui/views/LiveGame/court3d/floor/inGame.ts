@@ -64,7 +64,7 @@ import {
 } from "../poses.ts";
 import {
 	dribbleBeat,
-	handsOnFloor,
+	beatsOnFloor,
 	hash01,
 	type Sample,
 	STEP_MS as CUT_STEP_MS,
@@ -93,7 +93,6 @@ import {
 	pushOf,
 } from "../possession/movement.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
-import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
 import {
 	catchedBy,
@@ -117,6 +116,8 @@ import {
 	BOUNCE_TOP,
 	OVER_CLEAR,
 	OVER_ENDS,
+	loftAirFor,
+	loftOver,
 	overAirFor,
 	passWay,
 } from "../learned/overTop.ts";
@@ -1553,6 +1554,26 @@ const screenMet = (
 	}
 	return best;
 };
+// The least of a screen held worth his planting himself for it, in ms.
+const SET_LEAST = 200;
+
+// The screen a passer goes on to set once it has left his hands (`left`, by
+// the floor's frames): his arms are the pass's till it is thrown and followed
+// through (`thrown`), and he plants himself for the screen after that. The
+// pass can go later than the floor had it, or his arms be up before it, and
+// neither is done out of a screener's stance.
+const setAfter = (sets: Act[], tr: Track, left: number, thrown: Act): void => {
+	for (const set of sets) {
+		if (set.t0 < left - 1 || set.t0 >= thrown.t1 || !tr.acts.includes(set)) {
+			continue;
+		}
+		set.t0 = thrown.t1;
+		if (set.t1 - set.t0 < SET_LEAST) {
+			tr.acts.splice(tr.acts.indexOf(set), 1);
+		}
+	}
+};
+
 const takeHits = (tl: CourtTimeline, hits: ScreenHit[]): void => {
 	for (const h of hits) {
 		const tr = tl.tracks.get(h.pid);
@@ -2873,7 +2894,9 @@ export const spliceFloor = (
 	// (Over the top: when it leaves his hands - up over his head with it
 	// first, OVER_UP from when it came to him at the soonest, and in the air
 	// long enough to go over every man under its way (see overAir). Not to
-	// be had - no time for both before it gets there: not over the top.)
+	// be had - no time for both before it gets there: not over the top. And
+	// lofted as high over them as NBA ones went (see loftOver) - `loft` ms in
+	// the air - as near as there is time for.)
 	const overRel = new Map<number, number>();
 	const overRelease = (
 		kf: number,
@@ -2882,6 +2905,7 @@ export const spliceFloor = (
 		out: number,
 		t1: number,
 		soonest: number,
+		loft: number,
 	): number | undefined => {
 		const P = floorOf(kf, out);
 		const Q = floorOf(kc, t1);
@@ -2893,7 +2917,7 @@ export const spliceFloor = (
 		let from = out;
 		for (let k = 0; k < 2; k++) {
 			need = Math.max(need, overAir(kf, kc, team, from, t1));
-			from = Math.max(soonest, Math.min(out, t1 - need));
+			from = Math.max(soonest, Math.min(out, t1 - Math.max(need, loft)));
 		}
 		return t1 - from >= need - 1 ? from : undefined;
 	};
@@ -2951,7 +2975,17 @@ export const spliceFloor = (
 				continue;
 			}
 			const way = wayNear(kf, kc, team, out, t);
-			const rel = overRelease(kf, kc, team, out, t, inHands + OVER_UP);
+			const loft = loftAirFor(
+				overheadHeights().crown +
+					loftOver(
+						hash01(pids[kf]! * 97 + h, Math.round(out)),
+						way.len,
+						way.near,
+					),
+				overheadHeights(builtOf(pids[kf]!)).let,
+				overheadHeights(builtOf(pids[kc]!)).caught,
+			);
+			const rel = overRelease(kf, kc, team, out, t, inHands + OVER_UP, loft);
 			const goes = passWay(
 				hash01(pids[kf]! * 89 + h, Math.round(out)),
 				way.len,
@@ -4230,6 +4264,7 @@ export const spliceFloor = (
 	}
 	const touched: Track[] = [];
 	const hits: ScreenHit[] = [];
+	const sets: Act[] = [];
 	for (const [k, pid] of pids.entries()) {
 		const tr = tl.tracks.get(pid);
 		if (!tr) {
@@ -4474,14 +4509,16 @@ export const spliceFloor = (
 				setJ = j;
 			}
 			if ((q[4] !== "screen" || j === inWin.length - 1) && set !== undefined) {
-				if (t - set >= 200) {
+				if (t - set >= SET_LEAST) {
 					const met = screenMet(tl, tr.team, inWin, k, setJ, j);
-					tr.acts.push({
+					const act: Act = {
 						t0: set,
 						t1: t,
 						anim: "screen",
 						...(met ? { look: { x: met.x, y: met.y } } : {}),
-					});
+					};
+					tr.acts.push(act);
+					sets.push(act);
 					if (met) {
 						hits.push({ ...met, t: A + met.t });
 					}
@@ -4682,6 +4719,9 @@ export const spliceFloor = (
 			} else if (bounced) {
 				thrown.anim = "passBounce";
 			}
+			if (passer) {
+				setAfter(sets, passer, flyFrom.t, thrown);
+			}
 			// (Caught on his last strides into his finish - the cut, the
 			// dump-off: his hands out for it in the finish, not a catch
 			// stood up in the middle of it. See Act.caught.)
@@ -4795,6 +4835,7 @@ export const spliceFloor = (
 				thrown.t0 = T0 - LOB_WIND;
 				thrown.t1 = T0 + LOB_FOLLOW;
 				thrown.look = { ...rim };
+				setAfter(sets, passer, had, thrown);
 				delete act.caught;
 			}
 		}
@@ -5026,12 +5067,8 @@ export const withFloor = (
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
 				);
-				handsOnFloor(
-					tl,
-					ta,
-					first.release,
-					(pid) => levelOf(rated.get(pid), ["drb"]),
-					isLefty,
+				beatsOnFloor(tl, ta, first.release, (pid) =>
+					levelOf(rated.get(pid), ["drb"]),
 				);
 				played.push([ta, first.release]);
 			}

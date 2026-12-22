@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { CityFilmOf } from "../../../../../common/cityFilm.ts";
-import { hash01 } from "../../../../../common/tipTimes.ts";
 import type { ScoreBugStyle } from "../../../../../common/types.ts";
 import { addFonts, family } from "../CustomScoreBug.tsx";
 import { rgbOf } from "../figure.ts";
@@ -12,11 +11,11 @@ import { SLACK_MS, slotOf } from "../pace.ts";
 import { logLine } from "../runLog.ts";
 import { readCity } from "./cityFile.ts";
 import { type CityDetail, type CityGl, cityOnto } from "./cityGl.ts";
-import { leavesOf, snowFromOf, sunAt, weatherOf } from "./citySky.ts";
+import { timeOf } from "./citySky.ts";
 
 // THE CITY THE GAME IS IN, FROM THE AIR: what a broadcast comes on with,
 // before its open - the skyline, the bridge, the river, at the hour the game
-// tips there and in a night's weather for the month. Drawn off its own file
+// tips there, in the season it is and a night's weather for it. Drawn off its own file
 // (cityFile.ts) on a graphics card of its own, all of it let go of as it
 // ends: before anything of the court is drawn (see courtGame.ts `covered`),
 // and on a phone before the court is on the page at all (see Court3D.tsx).
@@ -168,19 +167,13 @@ export const CityFilm = ({
 				}
 				gl = got.gl;
 				const { head } = got;
-				const draw = (k: number) => hash01("city", film.key, film.at, k);
-				const month = head.climate[new Date(film.at).getUTCMonth()]!;
 				const look = {
-					sunDir: sunAt(film.at, head.lat, head.lon),
-					weather: weatherOf(month, head.sky.fog ?? 0, draw),
-					leaves: leavesOf(month[0]),
-					snowFrom: snowFromOf(month[0], head.base),
+					...timeOf(head, film.key, film.at),
 					team: rgbOf(homeColor).map((v) => (v / 255) ** 2.2) as [
 						number,
 						number,
 						number,
 					],
-					seed: draw(0),
 				};
 				let t = 0;
 				let last: number | undefined;

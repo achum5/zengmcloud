@@ -17,6 +17,7 @@ import {
 } from "./headGeo.ts";
 import { loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { loadParts } from "./faceParts.ts";
+import { loadMan } from "./manHead.ts";
 import { loadCards } from "./hairCards.ts";
 import {
 	headPlan,
@@ -85,7 +86,9 @@ const build = async (tiles: Tiles, tone: HeadTone) => {
 		tone.drawn && tone.parts ? await loadParts(tone.parts) : undefined;
 	// (His cut's cards, if it is groomed in them - see hairCards.ts.)
 	const cards = await loadCards(tone.grow?.id);
-	const field = headField(layers, tone, kits);
+	// (A real man's face under his drawing - see manHead.ts.)
+	const man = tone.drawn ? await loadMan() : undefined;
+	const field = headField(layers, tone, kits, man);
 	return field ? headMeshes(field, undefined, cards) : undefined;
 };
 
