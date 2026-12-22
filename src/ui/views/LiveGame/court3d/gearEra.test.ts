@@ -10,6 +10,7 @@ import {
 	gearWorn,
 	headbandWorn,
 	kneeAge,
+	nearestSock,
 	oneLegShare,
 	shoeCutFor,
 	shoeCutWorn,
@@ -545,6 +546,14 @@ describe("gear by season", () => {
 		}
 		assert.isAbove(same / N, 0.9);
 	});
+	test("the height to pick nearest the socks he has on", () => {
+		assert.strictEqual(nearestSock(undefined), "crew");
+		for (const [height, top] of Object.entries(SOCK_TOP)) {
+			assert.strictEqual(nearestSock(top), height);
+		}
+		assert.strictEqual(nearestSock(0.15), "mid");
+	});
+
 	test("a knee sleeve comes with the years", () => {
 		const knees = (age?: number) =>
 			share((pid) => !!gearFor(pid, home, { colors, season: 2027, age }).knee);

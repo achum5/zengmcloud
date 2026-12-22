@@ -32,6 +32,10 @@ beforeAll(async () => {
 	plain = await loadNets(false);
 });
 const f32 = (a: number[] | number[][]) => new Float32Array(a.flat());
+// (The offense's own numbers for the net - systems.ts - in the cases with a
+// team; the others go without.)
+const teamOf = (c: object): number[] | undefined =>
+	(c as { team?: number[] }).team;
 const worst = (a: ArrayLike<number>, b: number[]) => {
 	let w = 0;
 	for (let k = 0; k < b.length; k++) {
@@ -54,7 +58,13 @@ describe("learned nets", () => {
 	});
 	test("planner", () => {
 		for (const c of fx.planner) {
-			const { pick, dt, m } = plannerApply(N, f32(c.ctx), f32(c.per));
+			const { pick, dt, m } = plannerApply(
+				N,
+				f32(c.ctx),
+				f32(c.per),
+				N.planner,
+				teamOf(c),
+			);
 			expect(worst(pick, c.pick)).toBeLessThan(2e-3);
 			expect(worst(dt[0]!, c.dt[0]!)).toBeLessThan(2e-3);
 			const w = plannerWhere(N, m[c.locMate]!, c.locDt);
@@ -98,14 +108,16 @@ describe("learned nets", () => {
 				c.placed,
 				c.j,
 				c.pre,
+				teamOf(c),
 			] as const;
 			expect(Array.from(formLogits(N, ...args))).toEqual(
 				Array.from(formLogits(plain, ...args)),
 			);
 		}
 		for (const c of fx.planner) {
-			const a = plannerApply(N, f32(c.ctx), f32(c.per));
-			const b = plannerApply(plain, f32(c.ctx), f32(c.per));
+			const tm = teamOf(c);
+			const a = plannerApply(N, f32(c.ctx), f32(c.per), N.planner, tm);
+			const b = plannerApply(plain, f32(c.ctx), f32(c.per), plain.planner, tm);
 			expect(Array.from(a.pick)).toEqual(Array.from(b.pick));
 			expect(Array.from(plannerWhere(N, a.m[1]!, 2.3).mu)).toEqual(
 				Array.from(plannerWhere(plain, b.m[1]!, 2.3).mu),
@@ -141,6 +153,7 @@ describe("learned nets", () => {
 				c.placed,
 				c.j,
 				c.pre,
+				teamOf(c),
 			);
 			expect(worst(lg, c.logits)).toBeLessThan(2e-3);
 		}

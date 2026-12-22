@@ -16,6 +16,7 @@ import { getCommon } from "../views/player.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
 import { season as seasonCore } from "../core/index.ts";
+import { isLiveGameUp, liveBoxAt } from "../core/sync/connect.ts";
 import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
 import { makeAbbrevsUnique, setTeamInfo } from "../views/gameLog.ts";
 import { getUpcoming } from "../views/schedule.ts";
@@ -29,6 +30,7 @@ import { isCollegeGid } from "../../common/college.ts";
 import { isAllStarTid } from "../../common/specialGames.ts";
 import { orderBy } from "../../common/utils.ts";
 import { bySport } from "../../common/sportFunctions.ts";
+import { GAME_BOX_ROWS } from "../../common/linkPreview.ts";
 import type {
 	LinkPreview,
 	LinkPreviewDayCard,
@@ -47,7 +49,7 @@ import type {
 	LinkPreviewTeamCard,
 	LinkPreviewTradeCard,
 } from "../../common/linkPreview.ts";
-import type { Game, NationalTag, Player } from "../../common/types.ts";
+import type { Game, LiveBox, NationalTag, Player } from "../../common/types.ts";
 import { getCurrentContract } from "../../common/contracts.ts";
 import { contractToSummary } from "../core/contract/index.ts";
 
@@ -56,8 +58,6 @@ import { contractToSummary } from "../core/contract/index.ts";
 // tip-off its schedule row as the schedule pages have it (getUpcoming); a
 // team's (or a school's) page, run as it runs when opened (views/roster.ts);
 // a player's, as the ratings/stats popover has him.
-
-const BOX_ROWS = 5;
 
 // A played game's side, as its box score has it: the rows of its best by Game
 // Score (the box score's first column), and its totals - all but the players.
@@ -72,7 +72,7 @@ const boxOf = (t: any) => {
 			(p) => helpers.gameScore(p),
 			"desc",
 		)
-			.slice(0, BOX_ROWS)
+			.slice(0, GAME_BOX_ROWS)
 			.map(({ pid, name, pos, injury, skills, jerseyNumber, ...stats }) => ({
 				pid,
 				name,
@@ -253,15 +253,17 @@ const upcomingGame = async (
 		teams: [any, any];
 	},
 	status: "live" | "upcoming",
+	// (Under way: its box score in place of the men and seasons going in.)
+	liveBox?: LiveBox,
 ): Promise<LinkPreviewGame> => {
-	const players = await Promise.all(
-		row.teams.map((t: { tid: number }) => startersOf(t.tid)),
-	);
-	const matchup = await matchupOf(
-		row.season,
-		row.teams[0].tid,
-		row.teams[1].tid,
-	);
+	const players = liveBox
+		? []
+		: await Promise.all(
+				row.teams.map((t: { tid: number }) => startersOf(t.tid)),
+			);
+	const matchup = liveBox
+		? undefined
+		: await matchupOf(row.season, row.teams[0].tid, row.teams[1].tid);
 	const colors = await Promise.all(
 		row.teams.map(
 			async (t) => (await getTeamInfoBySeason(t.tid, row.season))?.colors,
@@ -286,11 +288,12 @@ const upcomingGame = async (
 			otl: t.otl,
 			playoffs: t.playoffs,
 			rank: t.rank,
-			players: players[i]!,
+			players: players[i] ?? [],
 		})) as [LinkPreviewTeam, LinkPreviewTeam],
 		spread: row.spread,
 		total: row.total,
 		national: row.national,
+		liveBox,
 		matchup,
 	};
 };
@@ -298,11 +301,14 @@ const upcomingGame = async (
 const gamePreview = async (
 	gid: number,
 ): Promise<LinkPreviewGame | undefined> => {
-	// Being played live in the room: as it stood at tip-off, no score.
+	// Being played live in the room: as it stood at tip-off, with its box
+	// score as of the score in the header.
 	const gate = await getLiveGate();
-	if (gate.hidden.has(gid)) {
-		const live = gate.games.get(gid);
-		return live ? upcomingGame(liveScheduleRow(live), "live") : undefined;
+	if (gate.hidden.has(gid) || isLiveGameUp(gid)) {
+		const live = gate.games.get(gid) ?? (await idb.merged.games.get(gid));
+		return live
+			? upcomingGame(liveScheduleRow(live), "live", liveBoxAt({ gid }))
+			: undefined;
 	}
 
 	const game = await idb.merged.games.get(gid);

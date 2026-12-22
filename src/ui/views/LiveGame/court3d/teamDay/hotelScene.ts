@@ -9,11 +9,16 @@ import {
 	across,
 	assemble,
 	coachesOf,
+	DAY_LOOP,
 	hex,
+	holds,
+	type Leg,
+	legsOf,
 	loopBeats,
 	type Placed,
 	type Take,
 	type Staged,
+	walkBeats,
 } from "./stageKit.ts";
 
 // THE TEAM GETTING IN TO ITS HOTEL ON THE ROAD, LATE (see hotel.py for the
@@ -29,51 +34,76 @@ import {
 // THE LOBBY'S OWN (see hotel.py MATS).
 export const HOTEL_STYLE: RoomStyle = {
 	albedo: {
-		marbleDark: "#2a2624",
-		marbleLight: "#e4ddd0",
-		wall: "#e8dcc4",
-		molding: "#efe5d0",
-		base: "#4a3322",
-		column: "#eadfca",
-		ceiling: "#f1ead9",
-		coffer: "#e2d5bb",
-		brass: "#b08a4a",
-		brassDark: "#6e5530",
-		liftWood: "#6a4128",
+		marbleDark: "#1e1918",
+		marbleLight: "#e6dccb",
+		veneer: "#dbb486",
+		joint: "#7d5a36",
+		hall: "#d6cba6",
+		hallLine: "#a8996c",
+		molding: "#efe6cc",
+		ceiling: "#f3ede0",
+		tray: "#fbf6ea",
+		brass: "#a9803f",
+		brassDark: "#6b4f28",
+		bronze: "#43362a",
 		glass: "#1e2a33",
 		night: "#000000",
+		nightWindow: "#000000",
 		lamp: "#ffffff",
-		shade: "#fff1dc",
-		deskWood: "#3b2618",
-		deskTop: "#d8d0c2",
-		screen: "#101214",
-		sofa: "#6c5a48",
-		cushion: "#7a6652",
-		rug: "#5b3a34",
-		rugBorder: "#c9b48a",
-		tableWood: "#4a3020",
+		shade: "#ffffff",
+		deskWood: "#4a2c1a",
+		deskLine: "#7a5236",
+		deskTop: "#ddd3c2",
+		screen: "#15171a",
+		sofa: "#8c7a63",
+		cushion: "#9b8970",
+		pillow: "#7b2f2c",
+		rug: "#4c2f2b",
+		rugBorder: "#b99a68",
+		curtain: "#6f6a3c",
+		tableWood: "#3f281a",
+		chest: "#191513",
 		cloth: "#f2efe8",
 		envelope: "#f5f2ea",
 		bottle: "#cfe3ef",
 		bottleCap: "#2c5fa8",
-		fruitA: "#e2802a",
-		fruitB: "#b8282c",
-		fruitC: "#d9c443",
+		fruitA: "#d9812c",
+		fruitB: "#a92a2a",
+		fruitC: "#8fae3c",
 		bowl: "#e8e6e0",
+		cup: "#f1ede4",
 		bag: "#1f2a52",
 		bagTrim: "#141517",
-		pot: "#3a3530",
-		leaf: "#2f4a2a",
-		flower: "#e9e2e8",
-		mirror: "#9aa1a8",
+		zip: "#8a8d92",
+		pot: "#e2ddd2",
+		soil: "#2c211a",
+		leaf: "#35522c",
+		stem: "#5a6b3a",
+		flower: "#f3ecef",
+		mirror: "#a9a48f",
+		frameWhite: "#f1ede4",
+		artA: "#d58b36",
+		artB: "#efe4c8",
+		artC: "#33606b",
+		artD: "#8f3a2c",
 	},
 	emit: {
-		night: ["#1d2a44", 0.5],
+		night: ["#10141f", 0.4],
+		nightWindow: ["#d9a55c", 0.5],
 		lamp: ["#ffd7a0", 2.4],
 		shade: ["#ffe2b8", 0.9],
+		// (Too small to have the light on them baked.)
+		flower: ["#f3ecef", 0.3],
 	},
 	lamps: ["lamp", "shade"],
-	exposure: -4.2,
+	surface: {
+		veneer: "veneer",
+		hall: "paint",
+		tray: "plaster",
+		chest: "gloss",
+		curtain: "cloth",
+	},
+	exposure: 1.2,
 };
 
 // Its spots (see hotel.py SPOT_KINDS), and where its elevators' hall is.
@@ -140,6 +170,7 @@ const clerks = (seed: string, n: number): CrewMember[] =>
 			hgt: female ? 63 + r() * 6 : 68 + r() * 7,
 			weight: female ? 125 + r() * 35 : 160 + r() * 50,
 			face: faceFor(`clerk|${seed}|${k}`, female),
+			extra: true,
 			dress: dress(
 				"#1b1d24",
 				"#1b1d24",
@@ -164,7 +195,30 @@ const back = (s: RoomSpot, d: number) => ({
 	y: s.y - dirOf(s).y * d,
 });
 
+// THREE OF THEM ON THE MOVE: in from the doors, his key off the table, and
+// down to the elevators - one coming in as the scene starts, one with his key
+// already, one in after them. Each starts over on the cut from the last shot
+// to the first, in neither where he was nor where he is.
+type Pt = { x: number; y: number };
+// (Seconds: at the table for the first in, before the one there already goes,
+// and before the last one is in.)
+const AT_TABLE = 16;
+const LEAVES = 15;
+const LATER = 37;
+const LOOP_S = DAY_LOOP / 1000;
+// Not in yet: well out past the doors.
+const OUTSIDE: Pt = { x: -30, y: 0 };
+// (Clear of the table's end.)
+const ROUND_TABLE = 4.6;
+const secondsOf = (legs: Leg[]) => legs.reduce((a, l) => a + l.s, 0);
+// A man at an elevator's doors (which face across the hall), turned this far
+// from them to the lobby, at the hall's near end (+y).
+const toLobby = (yaw: number, by: number) =>
+	yaw + (Math.cos(yaw) < 0 ? -by : by);
+
 // Waiting: on his phone, a word, back to his phone; a man stood still.
+// (His hands loose at his sides or his arms folded: never held in front of
+// him like a doorman's.)
 const WAITS: [AnimName, number][][] = [
 	[
 		["standPhone", 16_000],
@@ -172,18 +226,18 @@ const WAITS: [AnimName, number][][] = [
 		["standPhone", 12_000],
 	],
 	[
-		["execFolded", 12_000],
+		["easy", 12_000],
 		["talk", 4000],
-		["execFolded", 9000],
+		["crossed", 9000],
 	],
 	[
 		["talk", 6000],
-		["execFolded", 10_000],
+		["easy", 10_000],
 		["standPhone", 12_000],
 	],
 	[
 		["standPhone", 26_000],
-		["execFolded", 6000],
+		["easy", 6000],
 	],
 ];
 const SOFA: [AnimName, number][][] = [
@@ -288,17 +342,25 @@ export const stageHotel = ({
 		);
 	});
 
-	// THE PLAYERS, in no order but the day's: two at the table for their
-	// keys, one before each elevator, some about its hall, two or three in
+	// THE PLAYERS, in no order but the day's: three in from the doors for their
+	// keys and on to the elevators, one before each of the rest, some about its hall, two or three in
 	// the sofas.
 	const men = players
 		.map((p) => ({ p, r: rng() }))
 		.toSorted((a, b) => a.r - b.r);
 	const sofas = spots.sofas;
 	const nSofa = Math.min(sofas.length, 2 + Math.floor(rng() * 2));
-	const places: { s: RoomSpot; kind: "table" | "lift" | "stand" | "sofa" }[] = [
-		...spots.table.map((s) => ({ s, kind: "table" as const })),
-		...spots.lifts.map((s) => ({ s, kind: "lift" as const })),
+	// (The first three on the move, each to an elevator of his own.)
+	const [keyA, keyB = keyA] = spots.table;
+	const movers = keyA && keyB ? spots.lifts.slice(0, 3) : [];
+	const places: {
+		s: RoomSpot;
+		kind: "mover" | "lift" | "stand" | "sofa";
+	}[] = [
+		...movers.map((s) => ({ s, kind: "mover" as const })),
+		...spots.lifts
+			.slice(movers.length)
+			.map((s) => ({ s, kind: "lift" as const })),
 		...sofas.slice(0, nSofa).map((s) => ({ s, kind: "sofa" as const })),
 		...spots.stands.slice(0, -1).map((s) => ({ s, kind: "stand" as const })),
 		...sofas.slice(nSofa).map((s) => ({ s, kind: "sofa" as const })),
@@ -318,23 +380,64 @@ export const stageHotel = ({
 			);
 			return;
 		}
-		if (kind === "table") {
-			// (Picking up his envelope, a word with whoever hands it him.)
-			at(
-				p.pid,
-				loopBeats(back(s, 0.2), s.angle, [
-					["talk", 4000 + k * 1500],
-					["standPhone", 9000],
-					["talk", 3000],
-					["execFolded", 8000],
+		if (kind === "mover") {
+			const key = k === 1 ? keyB! : keyA!;
+			const stood = back(key, 0.2);
+			// (Round the end of the table he is by, its far side from the
+			// rest of them, and down the hall to his elevator.)
+			const side = k === 1 ? 1 : -1;
+			const end = { x: key.x + side * ROUND_TABLE, y: key.y - 1 };
+			const lift = back(s, 0.8);
+			const on = [
+				stood,
+				end,
+				{ x: end.x, y: L.y0 - 1 },
+				{ x: lift.x + (s.x < end.x ? 2 : -2), y: lift.y + 3 },
+				lift,
+			];
+			const legs: Leg[] = [];
+			if (k !== 1) {
+				const door = { x: 2.5, y: k === 0 ? 3 : 6 };
+				if (k === 2) {
+					legs.push(...holds(OUTSIDE, 0, LATER, [["easy", 1]]));
+				}
+				legs.push(...legsOf([door, { x: 18, y: -5 }, stood], "easy"));
+			}
+			legs.push(
+				...holds(stood, key.angle, k === 1 ? LEAVES : AT_TABLE, [
+					["talk", 5],
+					["easy", 4],
 				]),
-				"talk",
 			);
+			if (k === 2) {
+				// (Still at it as the loop ends.)
+				legs.push(
+					...holds(stood, key.angle, LOOP_S - secondsOf(legs), [
+						["talk", 1],
+						["standPhone", 2],
+					]),
+				);
+			} else {
+				const go = legsOf(on, "easy");
+				legs.push(
+					...go,
+					...holds(
+						lift,
+						toLobby(s.angle, 0.7),
+						LOOP_S - secondsOf(legs) - secondsOf(go),
+						WAITS[k === 0 ? 0 : 2]!,
+					),
+				);
+			}
+			at(p.pid, walkBeats(legs), "easy");
 			return;
 		}
-		// (At an elevator, facing its doors, turned a little: a man waits
-		// side on to them as often as square.)
-		const yaw = s.angle + (rng() - 0.5) * 0.9;
+		// (At an elevator he waits half side on to its doors, turned to the
+		// lobby the rest are coming from.)
+		const yaw =
+			kind === "lift"
+				? toLobby(s.angle, 0.4 + 0.7 * rng())
+				: s.angle + (rng() - 0.5) * 0.9;
 		const steps = WAITS[Math.floor(rng() * WAITS.length)]!;
 		at(
 			p.pid,
@@ -361,33 +464,6 @@ export const stageHotel = ({
 			30,
 		),
 	);
-	// Into the elevators' hall at them waiting: from over the table, under
-	// the arch.
-	add(
-		12_000,
-		[0, -2.5, 2.5].map((dx) =>
-			across(
-				{ x: mid + dx - 1.2, y: L.y0 + 6, z: 9.8 },
-				{ x: mid + dx + 1.2, y: L.y0 + 5.5, z: 9.7 },
-				{ x: mid, y: L.y0 - 8, z: 3.8 },
-				15,
-				13,
-			),
-		),
-	);
-	// Out of the hall to the lobby, over them, from its end.
-	add(
-		12_000,
-		[0, -2.5, 2.5].map((dx) =>
-			across(
-				{ x: mid + dx - 1.5, y: L.ly + 0.8, z: 9.8 },
-				{ x: mid + dx + 1.5, y: L.ly + 0.8, z: 9.6 },
-				{ x: mid, y: L.y0 + 12, z: 3.8 },
-				20,
-				17,
-			),
-		),
-	);
 	// The table, from the hall's mouth: them at it, facing this way.
 	const t0 = spots.table[0];
 	if (t0) {
@@ -407,19 +483,56 @@ export const stageHotel = ({
 			),
 		);
 	}
-	// The sofas, from out in the lobby.
+	// Into the elevators' hall at them waiting: from over the table, under
+	// the arch.
+	add(
+		12_000,
+		[0, -2.5, 2.5].map((dx) =>
+			across(
+				{ x: mid + dx - 1.2, y: L.y0 + 6, z: 9.8 },
+				{ x: mid + dx + 1.2, y: L.y0 + 5.5, z: 9.7 },
+				{ x: mid, y: L.y0 - 8, z: 3.8 },
+				15,
+				13,
+			),
+		),
+	);
+	// Out from the elevators' hall to the lobby: the last one in, coming up
+	// from the doors past the sofas to the table.
+	// (With him all the way.)
+	const come = across(
+		{ x: 7, y: 2, z: 3.4 },
+		{ x: (t0?.x ?? mid) - 1, y: (t0?.y ?? L.y0) + 2, z: 3.6 },
+		{ x: 0, y: 0, z: 0 },
+		13,
+		10,
+	);
+	add(
+		9000,
+		[-1, -4, 2].map((dx) => (u: number) => {
+			const { at: look, width } = come(u);
+			return {
+				at: { x: mid + dx + 1.5 * u, y: L.y0 + 3, z: 6.4 - 0.2 * u },
+				look,
+				width,
+			};
+		}),
+	);
+	// The sofas, from out in the lobby - and still them as it goes round: the
+	// last one in starts over out of sight.
 	const s0 = sofas[0];
 	if (s0) {
-		add(
-			11_000,
-			across(
+		shots.push({
+			ms: 11_000,
+			stay: true,
+			cam: across(
 				{ x: s0.x + 11, y: s0.y + 9, z: 6 },
 				{ x: s0.x + 10, y: s0.y + 7, z: 5.6 },
 				{ x: s0.x, y: s0.y, z: 2.8 },
 				13,
 				11,
 			),
-		);
+		});
 	}
 	return {
 		...assemble({ placed, cast, shots, walls: room }),

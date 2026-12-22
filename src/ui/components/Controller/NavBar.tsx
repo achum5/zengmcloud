@@ -313,8 +313,15 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 	// bar, still part of the sticky header.)
 	const numLiveGames = useNumLiveGames();
 	const liveScores = inLeague && numLiveGames > 0;
-	// (On a wide screen the bar itself has the room for one.)
-	const liveScoresInline = liveScores && numLiveGames === 1;
+	// (On a wide screen the bar itself has the room for one, and on a wider one
+	// for two.)
+	const liveScoresInline = liveScores
+		? numLiveGames === 1
+			? { strip: "d-xl-flex", row: "d-xl-none", bar: "pb-xl-2" }
+			: numLiveGames === 2
+				? { strip: "d-xxl-flex", row: "d-xxl-none", bar: "pb-xxl-2" }
+				: undefined
+		: undefined;
 	// (Catching up after being away: a row of its own under the bar too.)
 	const catchUpAll = useCatchUp();
 	const catchUp = inLeague ? catchUpAll : undefined;
@@ -334,7 +341,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				catchUp
 					? "flex-wrap pb-0"
 					: liveScores
-						? clsx("flex-wrap pb-0", liveScoresInline && "pb-xxl-2")
+						? clsx("flex-wrap pb-0", liveScoresInline?.bar)
 						: "flex-nowrap",
 			)}
 		>
@@ -365,7 +372,12 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				{catchUp ? <SyncCatchUpIndicator catchUp={catchUp} /> : null}
 				{inLeague ? <SyncPausedIndicator /> : null}
 				{liveScoresInline ? (
-					<LiveScoresStrip className="live-scores-inline d-none d-xxl-flex ms-3" />
+					<LiveScoresStrip
+						className={clsx(
+							"live-scores-inline d-none ms-3",
+							liveScoresInline.strip,
+						)}
+					/>
 				) : null}
 				<div className="flex-grow-1" />
 				{inLeague ? <LevelSwitch /> : null}
@@ -399,7 +411,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				<LiveScoresStrip
 					className={clsx(
 						"live-scores-row d-flex",
-						liveScoresInline && "d-xxl-none",
+						liveScoresInline?.row,
 						sidebarOpen && "live-scores-row-beside",
 					)}
 				/>

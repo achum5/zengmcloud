@@ -28,7 +28,8 @@ import { bodyPoint, poseOf, withBody, type PlayerState } from "./evaluate.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import { hungCorners } from "./hungHold.ts";
 import { GOT_HIM, SIGNED, TRADED } from "./mood.ts";
-import { bodyOf, poseAt, skeleton, type AnimName, type Body } from "./poses.ts";
+import { bodyOf, skeleton, type AnimName, type Body } from "./poses.ts";
+import { type Sat, upOnSeat } from "./seated.ts";
 import { frontOffice } from "./teamDay/warRoomScene.ts";
 
 // THE PRESS CONFERENCE THAT INTRODUCES HIM (see the worker's
@@ -128,9 +129,11 @@ export const RISER = {
 // in front of the backdrop, as they are posed - it fills the picture behind
 // them.
 const ROW_Y = -12.9;
-// The chairs at the table: how far from the wall, how high their seats.
+// The chairs at the table: how far from the wall, how high their seats (over
+// the stage).
 export const SEAT_Y = ROOM.tgy - ROOM.td / 2 - 1.0;
-const SEAT_Z = ROOM.rz + 1.6;
+const SEAT_UP = 1.6;
+const SEAT_Z = ROOM.rz + SEAT_UP;
 // The table's front.
 export const TABLE_FRONT = ROOM.tgy + ROOM.td / 2;
 // The lectern, for whoever is speaking at it, the others stood either side
@@ -210,6 +213,12 @@ export type PressTake = {
 	edition: "home" | "road";
 	photoMs: number;
 	talkMs: number;
+	// How each of the execs is stood for the pictures, his hands free.
+	stood: Record<ExecKind, "photoArm" | "photoFolded" | "photoStand">;
+	// Sat back, or up at the table, as somebody else has the floor.
+	back: Record<ExecKind | "him", boolean>;
+	// Who of the reporters asked the one talking (of all of them, 0 to 1).
+	asked: [number, number];
 };
 
 const pickOf =
@@ -270,6 +279,23 @@ export const takeOf = (eid: number, tid: number): PressTake => {
 		photoMs: Math.round(8600 + rng() * 1600),
 		talkMs: Math.round(6400 + rng() * 1200),
 		talkAt: rng() < 0.35 ? "podium" : "table",
+		stood: {
+			gm: pick(["photoArm", "photoArm", "photoFolded"] as const),
+			coach: pick([
+				"photoArm",
+				"photoFolded",
+				"photoFolded",
+				"photoStand",
+			] as const),
+			owner: pick(["photoArm", "photoFolded", "photoStand"] as const),
+		},
+		back: {
+			gm: rng() < 0.3,
+			coach: rng() < 0.6,
+			owner: false,
+			him: rng() < 0.25,
+		},
+		asked: [rng(), rng()],
 	};
 	// (Stood at the lectern, a little longer: the general manager has more to
 	// say up there.)
@@ -505,9 +531,23 @@ const FACING = Math.PI / 2;
 // (Toward the cameras, a little in toward the middle of the room.)
 const toRoom = (at: Pt) => yawTo(at, { x: 0, y: 26 });
 // Looking off at the photographers to one side or the other: his shoulders a
-// little, his head the rest of the way (degrees).
+// little, his head and his eyes the rest of the way, into the lens (see
+// authored.ts House) - the one straight in front of them, down on a knee or
+// over those who are; those off to either side.
 const LOOK_TURN = 0.07;
-const LOOK_HEAD = 13;
+const lensOf = (take: PressTake, d: -1 | 0 | 1): Pt3 =>
+	d === 0
+		? { x: 0.7 * take.side, y: -1.2, z: 5.6 }
+		: { x: 4.6 * d, y: -3.9, z: 5.2 };
+// The reporters in their rows, sat: how far back each row is, how far apart
+// they are in it, an aisle down the middle, how high their eyes are.
+const REPORTERS: Pt3[] = [-0.8, 2.4, 5.6, 8.8].flatMap((y, i) =>
+	[-9.5, -7, -4.5, -2.2, 2.2, 4.5, 7, 9.5].map((x) => ({
+		x: x + 0.5 * (i % 2),
+		y,
+		z: 3.9,
+	})),
+);
 // How far his head turns from the way he faces (`yaw`) to look at somebody
 // (degrees) - most of the way there, his eyes the rest; never over his
 // shoulder.
@@ -738,9 +778,7 @@ const FLASH_MS = 80;
 
 // ---- the room's people ----------------------------------------------------------
 
-// Sat in a chair: his hips this high over its seat, a little behind its
-// middle.
-const HIPS_OVER = 0.22;
+// Sat in a chair: his hips a little behind its middle.
 const HIPS_BACK = 0.1;
 // ---- all of it ------------------------------------------------------------------
 
@@ -798,23 +836,26 @@ export const stagePress = (
 	| "cast"
 	| "castAt"
 	| "mood"
+	| "seats"
+	| "house"
 > & {
 	take: PressTake;
 	plan: PressPlan;
 	lineup: Lineup;
-	seats: Seats;
+	// Who is at the table, left to right, and where.
+	chairs: Seats;
 	seen: PressSeen;
 } => {
 	const pids = made.players.slice(0, MAX_ON_STAGE).map((p) => p.pid);
 	const P = planOf(take);
 	const row = lineupOf(take, pids);
-	const seats = seatsOf(take, pids);
+	const chairs = seatsOf(take, pids);
 	const execs = [...take.left, ...take.right];
 	const execCast = execs.map((k) => execOf(k, made.team, made.season));
 	const star: Placed = row.find((r) => r.pid === pids[0])!;
-	const starSeat: Placed = seats.find((r) => r.pid === pids[0])!;
+	const starSeat: Placed = chairs.find((r) => r.pid === pids[0])!;
 	const gmSeat: Placed | undefined =
-		seats.find((r) => r.exec === "gm") ?? seats.find((r) => r.exec);
+		chairs.find((r) => r.exec === "gm") ?? chairs.find((r) => r.exec);
 	const talker = gmSeat?.pid;
 
 	// Through the pictures: all of them looking at the photographers in
@@ -849,7 +890,6 @@ export const stagePress = (
 				t1: uniq[i + 1] ?? P.photo.t1,
 				at,
 				yaw: toRoom(at) - look * LOOK_TURN,
-				look: -look * LOOK_HEAD,
 				anim,
 			};
 		});
@@ -868,20 +908,21 @@ export const stagePress = (
 					],
 		);
 	const execPhoto = (r: Placed, kind: ExecKind): Beat[] => {
-		const anim: AnimName = take.balls
-			? kind === "owner"
-				? "execFolded"
-				: "execBall"
-			: kind === "coach"
-				? "execFolded"
-				: "easyGrin";
+		// (An arm round behind one of the players, if he is beside one.)
+		const i = row.findIndex((q) => q.pid === r.pid);
+		const beside = [row[i - 1], row[i + 1]].some((q) => q && !q.exec);
+		const free =
+			take.stood[kind] === "photoArm" && !beside
+				? "photoFolded"
+				: take.stood[kind];
+		const anim: AnimName = take.balls && kind !== "owner" ? "execBall" : free;
 		// (Their hands free: clapping him as his jersey comes up.)
 		const claps = !take.balls && P.up >= P.photo.t0;
 		return photoBeats(r, r.pid, [
 			{ t0: P.photo.t0, anim },
 			...(claps
 				? [
-						{ t0: P.up + 150, anim: "clap" as const },
+						{ t0: P.up + 150, anim: "photoClap" as const },
 						{ t0: P.up + 1450, anim },
 					]
 				: []),
@@ -896,9 +937,18 @@ export const stagePress = (
 		const at = sitAt(r);
 		// (Turned a little in toward the middle of the room.)
 		const yaw = FACING + r.x * -0.018;
+		const kind = chairs.find((q) => q.pid === r.pid)?.exec;
+		const listens: AnimName =
+			kind || r.pid === star.pid
+				? take.back[kind ?? "him"]
+					? "sitMicBack"
+					: "sitMicListen"
+				: r.pid % 2 === 0
+					? "sitMicBack"
+					: "sitMicListen";
 		// (Listening, he looks at whoever is talking.)
 		const toward = (pid: number | undefined) => {
-			const o = seats.find((q) => q.pid === pid);
+			const o = chairs.find((q) => q.pid === pid);
 			return o && o.pid !== r.pid ? lookFrom(at, yaw, sitAt(o)) : 0;
 		};
 		if (!talks) {
@@ -908,7 +958,7 @@ export const stagePress = (
 					t1: P.gmTalk[1],
 					at,
 					yaw,
-					anim: "sitListen",
+					anim: listens,
 					look: toward(talker),
 				},
 				{
@@ -916,7 +966,7 @@ export const stagePress = (
 					t1,
 					at,
 					yaw,
-					anim: "sitListen",
+					anim: listens,
 					look: toward(star.pid),
 				},
 			];
@@ -929,18 +979,18 @@ export const stagePress = (
 				t1: talks[0],
 				at,
 				yaw,
-				anim: "sitListen",
+				anim: listens,
 				look: toward(other),
 			});
 		}
-		out.push({ t0: talks[0], t1: talks[1], at, yaw, anim: "sitTalk" });
+		out.push({ t0: talks[0], t1: talks[1], at, yaw, anim: "sitMicTalk" });
 		if (talks[1] < t1) {
 			out.push({
 				t0: talks[1],
 				t1,
 				at,
 				yaw,
-				anim: "sitListen",
+				anim: listens,
 				look: toward(other),
 			});
 		}
@@ -1014,7 +1064,7 @@ export const stagePress = (
 	// Who is sat in a chair at the table through the talk.
 	const sitting = new Set<number>();
 	for (const r of row) {
-		const seat = seats.find((s) => s.pid === r.pid);
+		const seat = chairs.find((s) => s.pid === r.pid);
 		const photo = r.exec ? execPhoto(r, r.exec) : playerPhoto(r);
 		let talk: Beat[];
 		if (podium) {
@@ -1067,26 +1117,23 @@ export const stagePress = (
 		// (Before it starts, the first; held at its end, the last.)
 		return t >= P.ms === photoLast ? parts.photo : parts.talk;
 	};
-	// Sat in a chair (on the stage or in the rows): his hips at the seat's,
-	// his feet on the floor under it - the same whatever he does in it.
-	const lifts = new Map<number, number>();
-	const sitLift = (pid: number, body: Body, hips: number, floor: number) => {
-		let z = lifts.get(pid);
-		if (z === undefined) {
-			const pelvis = skeleton(body, poseAt("sitListen", 0)).pelvis.u;
-			z = Math.min(floor + 0.45, Math.max(floor - 0.15, hips - pelvis));
-			lifts.set(pid, z);
-		}
-		return z;
+	const stateOf = (pid: number, t: number) =>
+		castState(pid, partOf(beats.get(pid)!, t), t, groundAt);
+	// The chairs, and the table they are up to (see seated.ts).
+	const sat: Sat = {
+		up: SEAT_UP,
+		table: { ...tableOf(chairs), z: ROOM.tz },
 	};
-	const stateOf = (pid: number, t: number, body: Body | undefined) => {
-		const parts = beats.get(pid)!;
-		const part = partOf(parts, t);
-		if (part === parts.talk && sitting.has(pid) && body) {
-			const z = sitLift(pid, body, SEAT_Z + HIPS_OVER, RISER.h);
-			return castState(pid, part, t, () => z);
-		}
-		return castState(pid, part, t, groundAt);
+	const seats = (x: number, y: number) =>
+		!podium &&
+		chairs.some((c) => Math.hypot(sitAt(c).x - x, sitAt(c).y - y) < 0.05)
+			? sat
+			: undefined;
+	// (Where his head is, up on it.)
+	const headOf = (pid: number, t: number, body: Body) => {
+		const st = withBody(stateOf(pid, t), body);
+		const on = seats(st.x, st.y);
+		return seenOf(on ? { ...st, z: st.z + upOnSeat(st, body, on) } : st, body);
 	};
 	const handsOf = (st: PlayerState, body: Body): Hands => {
 		const placed = withBody(st, body);
@@ -1105,7 +1152,7 @@ export const stagePress = (
 			swings.set(pid, of);
 			const dt = SWING.step / 1000;
 			const at = (k: number) => {
-				const st = stateOf(pid, P.photo.t0 + k * SWING.step, body);
+				const st = stateOf(pid, P.photo.t0 + k * SWING.step);
 				const h = handsOf(st, body);
 				return {
 					x: (h.r.x + h.l.x) / 2,
@@ -1149,7 +1196,7 @@ export const stagePress = (
 	const holding = (t: number) =>
 		inPhoto(t) || (t >= P.ms && take.order === "talkFirst");
 	const setAt = (t: number) =>
-		!talking(t) ? "photo" : podium ? "podium" : seats.length;
+		!talking(t) ? "photo" : podium ? "podium" : chairs.length;
 	const seen: PressSeen = {
 		jerseys: (t) =>
 			holding(t)
@@ -1159,7 +1206,7 @@ export const stagePress = (
 							? [
 									{
 										pid,
-										hands: handsOf(stateOf(pid, t, body), body),
+										hands: handsOf(stateOf(pid, t), body),
 										swing: swingOf(pid, t, body),
 									},
 								]
@@ -1173,7 +1220,7 @@ export const stagePress = (
 						.map((k) => {
 							const pid = EXEC_PID[k];
 							const body = castBody.get(pid)!;
-							const st = withBody(stateOf(pid, t, body), body);
+							const st = withBody(stateOf(pid, t), body);
 							const sk = skeleton(body, poseOf(st));
 							const h = sk.armR.end;
 							return bodyPoint(st, { f: h.f + 0.12, s: h.s, u: h.u + 0.42 });
@@ -1244,7 +1291,7 @@ export const stagePress = (
 	const speaking = (t: number): Pt3 => {
 		const pid = t < swap ? (first ?? star.pid) : star.pid;
 		const body = bodies.get(pid) ?? castBody.get(pid) ?? bodyOf();
-		return seenOf(stateOf(pid, t, body), body).head;
+		return headOf(pid, t, body).head;
 	};
 	// The pictures of them, each framed off where all of their heads are:
 	// nobody cut in half by the side of one.
@@ -1259,7 +1306,7 @@ export const stagePress = (
 		(t) =>
 			[...pids, ...execs.map((k) => EXEC_PID[k])].map((pid) => {
 				const body = bodies.get(pid) ?? castBody.get(pid) ?? bodyOf();
-				return seenOf(stateOf(pid, P.photo.t0 + t, body), body);
+				return headOf(pid, P.photo.t0 + t, body);
 			}),
 		undefined,
 		TRIPOD,
@@ -1289,7 +1336,7 @@ export const stagePress = (
 					u,
 					k,
 				)
-			: talkCam(c.shot, take, seats, starSeat, gmSeat, on, u, k);
+			: talkCam(c.shot, take, chairs, starSeat, gmSeat, on, u, k);
 		return held(cam, t, 0, TRIPOD);
 	};
 
@@ -1322,7 +1369,7 @@ export const stagePress = (
 			players: pids.map((pid) => {
 				const body = bodyFor(pid);
 				bodies.set(pid, body);
-				return withBody(stateOf(pid, t, body), body);
+				return withBody(stateOf(pid, t), body);
 			}),
 			ball: NO_BALL,
 		}),
@@ -1331,7 +1378,10 @@ export const stagePress = (
 		flashes,
 		cast: execCast,
 		castAt: (t) =>
-			execs.map((k) => stateOf(EXEC_PID[k], t, castBody.get(EXEC_PID[k]))),
+			execs.map((k) => {
+				const pid = EXEC_PID[k];
+				return withBody(stateOf(pid, t), castBody.get(pid)!);
+			}),
 		// (Him, pleased to have picked the place or getting used to it; those
 		// who got him.)
 		mood: (pid) =>
@@ -1339,7 +1389,17 @@ export const stagePress = (
 		take,
 		plan: P,
 		lineup: row,
+		chairs,
 		seats,
+		house: {
+			lens: (t) =>
+				lensOf(take, [...lookTimes].reverse().find((l) => l.t <= t)?.d ?? 0),
+			crowd: REPORTERS,
+			asks: (t) =>
+				talking(t)
+					? Math.floor(take.asked[t < swap ? 0 : 1] * REPORTERS.length)
+					: undefined,
+		},
 		seen,
 	};
 };

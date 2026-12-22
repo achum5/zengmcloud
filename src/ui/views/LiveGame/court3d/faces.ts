@@ -13,6 +13,7 @@ import { memoryShort, whenMemoryEases } from "./memory.ts";
 import {
 	CAPS,
 	faceSvg,
+	noLineOf,
 	NONE,
 	overridesOf,
 	TILE,
@@ -168,7 +169,7 @@ const faceSprite = async (
 	const SCALE = spriteScale();
 	const { canvas, pen: ctx } = await facePainted(
 		face,
-		overridesOf(face, colors, capOn),
+		noLineOf(face, overridesOf(face, colors, capOn), capOn),
 		Math.round(CROP.w * SCALE),
 		Math.round(CROP.h * SCALE),
 		[CROP.x, CROP.y, CROP.w, CROP.h],
@@ -685,9 +686,12 @@ export const headSet = (
 			}
 		}
 		held.length = 0;
-		logLine(
-			`heads with depth: ${name}'s ${n} in, all drawn with depth from now (${((performance.now() - from) / 1000).toFixed(1)} s, ${deepRead} read back from this device and ${deepMade} made so far)`,
-		);
+		// (None asked for with depth: see detail.ts `plain`.)
+		if (n > 0) {
+			logLine(
+				`heads with depth: ${name}'s ${n} in, all drawn with depth from now (${((performance.now() - from) / 1000).toFixed(1)} s, ${deepRead} read back from this device and ${deepMade} made so far)`,
+			);
+		}
 		onShown?.();
 	};
 	return {

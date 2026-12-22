@@ -77,6 +77,35 @@ describe("sat at a table", () => {
 		}
 	});
 
+	test("at a straight one, as at a press conference: his hands flat on it, tall or short", () => {
+		const straight = { x0: -4, x1: 4, y0: 1.1, y1: 3.6, z: 2.45 };
+		const at = () => ({ up: 1.6, table: straight });
+		for (const [h, w] of SIZES) {
+			const body = bodyOf(h, w);
+			const bodyFor = () => body;
+			for (const anim of ["sitMicTalk", "sitMicListen"] as const) {
+				for (let phase = 0; phase < 1; phase += 0.05) {
+					const st = { ...man(anim, phase), x: 0, y: 0, yaw: Math.PI / 2 };
+					const [me] = handsOn(seatOn([st], bodyFor, at), bodyFor, at) as [
+						PlayerState,
+					];
+					const sk = skeleton(body, poseOf(me));
+					for (const arm of [sk.armR, sk.armL]) {
+						const wrist = bodyPoint(me, arm.end);
+						const what = `${h} ${anim} at ${phase}`;
+						if (wrist.y > straight.y0 + 0.3) {
+							assert.isAbove(wrist.z, straight.z + 0.05, what);
+						}
+						if (anim === "sitMicListen") {
+							assert.isBelow(wrist.z, straight.z + 0.25, what);
+							assert.isAbove(wrist.y, straight.y0, what);
+						}
+					}
+				}
+			}
+		}
+	});
+
 	test("up out of it back on the floor, with no jump; and nobody but those on the chairs touched", () => {
 		let was: number | undefined;
 		for (let phase = 0; phase <= 1; phase += 0.02) {

@@ -24,7 +24,14 @@ import { STANCHION } from "./stanchionModel.ts";
 import type { BoardPic } from "./jumbotron.ts";
 import { BALL_R } from "./evaluate.ts";
 import { shade } from "./figure.ts";
-import { ledColor } from "./screenLight.ts";
+import {
+	houseFace,
+	inkOn,
+	letter,
+	lettersWide,
+	luminance,
+} from "./boardArt.ts";
+import { type BoardsOf, paintRibbon, paintStrip } from "./boardScreens.ts";
 import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
 import { FAN_SHOES, fanHair } from "./fanPictures.ts";
 import { paintedAgain } from "./letGo.ts";
@@ -2370,22 +2377,7 @@ export const BOARD_SCREENS = [
 	"ad3",
 ] as const;
 export type BoardScreen = (typeof BOARD_SCREENS)[number];
-const adOf = (screen: BoardScreen, ads: ArenaAd[] | undefined) => {
-	const m = /^ad(\d)$/.exec(screen);
-	return m ? ads?.[Number(m[1])] : undefined;
-};
 
-export const luminance = (c: string): number => {
-	const m = /^#?([\da-f]{6})$/i.exec(c.trim());
-	if (!m) {
-		return 0.5;
-	}
-	const n = Number.parseInt(m[1]!, 16);
-	return (
-		(0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) /
-		255
-	);
-};
 // THE PHOTOGRAPHERS' BOXES on the floor behind each baseline, either side
 // of the basket: a line along the front of each, a line down each side
 // back to the courtside seats - black, or on a dark floor white - each of
@@ -2435,149 +2427,6 @@ export const drawPhotoBoxes = (p: Painter, cam: Camera, floor: string) => {
 		}
 	}
 };
-// Lettering that reads on a background: white, or near-black on a light one.
-export const inkOn = (bg: string) =>
-	luminance(bg) > 0.62 ? "#111216" : "#ffffff";
-
-// One screen, painted across a board `w` x `h` px at `px` px to a foot.
-const paintScreen = (
-	w: number,
-	h: number,
-	px: number,
-	screen: BoardScreen,
-	home: ArenaTeam | undefined,
-	ads?: ArenaAd[],
-	// How long (feet) an ad runs before it starts again along the board.
-	adFt = 24,
-	// (Onto this one, else one of its own.)
-	canvas = makeCanvas(),
-): PicCanvas => {
-	canvas.width = w;
-	canvas.height = h;
-	const ctx = pen2d(canvas)!;
-	ctx.fillStyle = "#06070a";
-	ctx.fillRect(0, 0, w, h);
-	// (Their colors as a board's lamps give them off: see screenLight.ts.)
-	const c0 = ledColor(teamColor(home, 0, "#8c1d40"));
-	const c1 = ledColor(teamColor(home, 1, "#f2c14e"));
-	// A second color too close to black reads as nothing on a dark board.
-	const accent = luminance(c1) < 0.16 ? "#f4f4f4" : c1;
-	const name = (home?.name || home?.abbrev || "").toUpperCase();
-	const region = (home?.region || "").toUpperCase();
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	const font = (f: number) => {
-		ctx.font = `800 ${Math.max(6, Math.round(h * f))}px Arial, sans-serif`;
-	};
-	// Panels of `seg` feet across the board, each painted by `panel`.
-	const panels = (
-		seg: number,
-		panel: (i: number, x: number, sw: number) => void,
-	) => {
-		const sw = seg * px;
-		for (let i = 0, x = 0; x < w; i++, x += sw) {
-			panel(i, x, sw);
-		}
-	};
-	const block = (x: number, sw: number, bg: string) => {
-		ctx.fillStyle = bg;
-		ctx.fillRect(x, 0, sw, h);
-	};
-	const text = (t: string, x: number, color: string, f = 0.5) => {
-		font(f);
-		ctx.fillStyle = color;
-		ctx.fillText(t, x, h * 0.53);
-	};
-	const ad = adOf(screen, ads);
-	// (A neutral floor's boards: the event and its city, and the sponsors.)
-	if (home?.neutral && !screen.startsWith("ad")) {
-		screen = "name";
-	}
-	if (screen.startsWith("ad")) {
-		panels(adFt, (_i, x, sw) => {
-			if (ad) {
-				paintAd(ctx, x, 0, sw, h, ad);
-			} else {
-				block(x, sw, c0);
-				text(name, x + sw / 2, inkOn(c0));
-			}
-		});
-		return canvas;
-	}
-	switch (screen) {
-		case "name":
-			panels(22, (i, x, sw) => {
-				block(x, sw, i % 2 ? c0 : "#0b0c10");
-				text(
-					i % 2 || !region ? name : region,
-					x + sw / 2,
-					i % 2 ? inkOn(c0) : accent,
-				);
-			});
-			break;
-		case "letsGo":
-			panels(30, (i, x, sw) => {
-				block(x, sw, c0);
-				text(`LET'S GO ${name}`, x + sw / 2, inkOn(c0), 0.46);
-			});
-			break;
-		case "noise":
-			panels(30, (i, x, sw) => {
-				// A level meter either side of the words.
-				for (let k = 0; k < 6; k++) {
-					const bh = h * (0.2 + 0.1 * ((k * 7 + i * 3) % 6));
-					ctx.fillStyle = k % 2 ? accent : c0;
-					ctx.fillRect(x + (1 + k) * px * 0.9, h - bh - h * 0.1, px * 0.6, bh);
-					ctx.fillRect(
-						x + sw - (2 + k) * px * 0.9,
-						h - bh - h * 0.1,
-						px * 0.6,
-						bh,
-					);
-				}
-				text("MAKE SOME NOISE", x + sw / 2, accent, 0.44);
-			});
-			break;
-		case "defense":
-		case "defense2": {
-			const lit = screen === "defense";
-			panels(18, (i, x, sw) => {
-				const bg = lit === (i % 2 === 0) ? c0 : "#0b0c10";
-				block(x, sw, bg);
-				text("DEFENSE", x + sw / 2, bg === c0 ? inkOn(c0) : accent, 0.56);
-			});
-			break;
-		}
-		case "win":
-			// (From the footage: the ribbons round a building after a home
-			// win - CAVS WIN - all the way round.)
-			panels(26, (i, x, sw) => {
-				const bg = i % 2 ? "#0b0c10" : c0;
-				block(x, sw, bg);
-				text(`${name} WIN`, x + sw / 2, bg === c0 ? inkOn(c0) : accent, 0.5);
-			});
-			break;
-		case "three":
-		case "dunk":
-		case "andOne":
-		case "block": {
-			const word = {
-				three: "THREE!",
-				dunk: "SLAM DUNK!",
-				andOne: "AND ONE!",
-				block: "REJECTED!",
-			}[screen];
-			panels(20, (i, x, sw) => {
-				const bg = i % 2 ? accent : c0;
-				block(x, sw, bg);
-				text(word, x + sw / 2, inkOn(bg), 0.58);
-			});
-			break;
-		}
-	}
-	return canvas;
-};
-
 // Every screen, for the boards along the front of the stands and the ribbon
 // round the upper deck - each painted the first time it is shown, then kept
 // for the game, switched between as it goes. (All fourteen of each painted
@@ -2585,8 +2434,7 @@ const paintScreen = (
 // most of them never shown.)
 //
 // `onCard`: only the card's copy of it kept once it is there, not the
-// page's too (see letGo.ts paintedAgain). Not the ribbon round the upper
-// deck: the board over center court is painted from it.
+// page's too (see letGo.ts paintedAgain).
 export type BoardSet = "wall" | "ribbon" | "end" | "table";
 const whenShown = (
 	paint: (screen: BoardScreen, into: PicCanvas) => void,
@@ -2613,71 +2461,51 @@ const whenShown = (
 	return out;
 };
 export const paintBoards = (
-	home: ArenaTeam | undefined,
-	away?: ArenaTeam,
-	ads?: ArenaAd[],
-): Record<BoardSet, Record<BoardScreen, PicCanvas>> => ({
-	end: whenShown((screen, into) => {
-		paintScreen(
-			END_WALL[0].w,
-			END_WALL[0].h,
-			END_WALL[0].w / (END_Y1 - END_Y0),
-			screen,
-			home,
-			ads,
-			undefined,
-			into,
-		);
-	}),
-	table: whenShown((screen, into) => {
+	of: BoardsOf,
+): Record<BoardSet, Record<BoardScreen, PicCanvas>> => {
+	const strip = (plane: Plane, screen: BoardScreen, into: PicCanvas) => {
+		into.width = plane.w;
+		into.height = plane.h;
+		const ctx = pen2d(into)!;
+		paintStrip(ctx, plane.w, plane.h, screen, of);
+	};
+	return {
+		end: whenShown((screen, into) => {
+			strip(END_WALL[0], screen, into);
+		}),
 		// The scorer's table is one long LED board too.
-		// (An ad the length of the table, as one is on a real one.)
-		const table = paintScreen(
-			TABLE_FRONT.w,
-			TABLE_FRONT.h,
-			TABLE_FRONT.w / (TABLE_X1 - TABLE_X0),
-			screen,
-			home,
-			ads,
-			TABLE_X1 - TABLE_X0,
-			into,
-		);
-		// The screen fills its face, the black rail along the top of it (its
-		// edge catching the light) and the black kick plate at its foot: as
-		// high as the table built in Blender has them (see props.py KICK_H).
-		const tctx = pen2d(table)!;
-		const edge = Math.max(2, Math.round(TABLE_FRONT.h * 0.11));
-		tctx.fillStyle = "#0b0c10";
-		tctx.fillRect(0, 0, table.width, edge);
-		tctx.fillRect(0, table.height - edge, table.width, edge);
-		tctx.fillStyle = "#3a3c43";
-		tctx.fillRect(0, 0, table.width, Math.max(1, Math.round(edge * 0.25)));
-	}, true),
-	wall: whenShown((screen, into) => {
-		paintScreen(
-			LED_WALL.w,
-			LED_WALL.h,
-			LED_WALL.w / (X1 - X0),
-			screen,
-			home,
-			ads,
-			undefined,
-			into,
-		);
-	}, true),
-	ribbon: whenShown((screen, into) => {
-		paintScreen(
-			RIBBON.w,
-			RIBBON.h,
-			RIBBON.w / (X1 - X0),
-			screen,
-			home,
-			ads,
-			undefined,
-			into,
-		);
-	}),
-});
+		table: whenShown((screen, into) => {
+			const { w, h } = TABLE_FRONT;
+			into.width = w;
+			into.height = h;
+			const ctx = pen2d(into)!;
+			// The screen fills its face, between the black rail along the top of
+			// it (its edge catching the light) and the black kick plate at its
+			// foot: as high as the table built in Blender has them (see props.py
+			// KICK_H).
+			const edge = Math.max(2, Math.round(h * 0.11));
+			ctx.save();
+			ctx.translate(0, edge);
+			paintStrip(ctx, w, h - 2 * edge, screen, of);
+			ctx.restore();
+			ctx.fillStyle = "#0b0c10";
+			ctx.fillRect(0, 0, w, edge);
+			ctx.fillRect(0, h - edge, w, edge);
+			ctx.fillStyle = "#3a3c43";
+			ctx.fillRect(0, 0, w, Math.max(1, Math.round(edge * 0.25)));
+		}, true),
+		wall: whenShown((screen, into) => {
+			strip(LED_WALL, screen, into);
+		}, true),
+		ribbon: whenShown((screen, into) => {
+			const { w, h } = RIBBON;
+			into.width = w;
+			into.height = h;
+			const score = (w * RIBBON_SCORE_FT) / (X1 - X0);
+			paintRibbon(pen2d(into)!, w, h, screen, of, score);
+		}, true),
+	};
+};
 
 // ---- the rafters -------------------------------------------------------------
 
@@ -3715,16 +3543,21 @@ export const paintStanchionPanel = (
 	ctx.fillRect(0, 0, canvas.width, 2);
 	ctx.fillRect(0, canvas.height - 2, canvas.width, 2);
 	const name = spec.stanchion.panel;
-	ctx.fillStyle = inkOn(padColor);
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	let size = 34;
-	ctx.font = `900 ${size}px sans-serif`;
-	while (size > 12 && ctx.measureText(name).width > canvas.width - 16) {
-		size -= 2;
-		ctx.font = `900 ${size}px sans-serif`;
-	}
-	ctx.fillText(name, canvas.width / 2, canvas.height / 2 + 1);
+	const l = { face: houseFace(home) };
+	const { width: w, height: h } = canvas;
+	const caps = Math.min(
+		h * 0.5,
+		(h * 0.5 * (w - 20)) / Math.max(1, lettersWide(ctx, name, h * 0.5, l)),
+	);
+	letter(
+		ctx,
+		name,
+		(w - lettersWide(ctx, name, caps, l)) / 2,
+		h / 2,
+		caps,
+		l,
+		inkOn(padColor),
+	);
 	return canvas;
 };
 

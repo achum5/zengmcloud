@@ -134,6 +134,11 @@ const APPLY_UPDATE_EVENTS: UpdateEvents = [
 
 const storeAPI = (store: Store) => (idb.cache as any)[store];
 
+// A game played this season, if it has been. (Every pro one is in the cache;
+// a college one is on disk once it's saved.)
+const playedGame = (gid: number) =>
+	isCollegeGid(gid) ? idb.merged.games.get(gid) : idb.cache.games.get(gid);
+
 // Some stores' TRUE identity is a logical key, not their autoincrement primary
 // key (`rid`). teamSeasons/teamStats rows are "the 2075 row for team 4" - but
 // each device assigns its own `rid` to that row. When two devices independently
@@ -1294,7 +1299,7 @@ export const noticeLiveResults = async (changeset: Changeset) => {
 		);
 		if (!carriesResult) {
 			try {
-				if (await idb.cache.games.get(gid)) {
+				if (await playedGame(gid)) {
 					continue;
 				}
 			} catch {
@@ -1703,7 +1708,7 @@ export const applyChangeset = async (
 					// (the deletion) is left alone to publish.
 					if (change.store === "schedule") {
 						const gid = change.value?.gid ?? change.id;
-						const played = await idb.cache.games.get(gid as number);
+						const played = await playedGame(gid as number);
 						if (played) {
 							continue;
 						}

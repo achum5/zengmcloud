@@ -128,7 +128,9 @@ const whole = (room: Room, style: RoomStyle) => {
 
 // Round the loop: everybody somewhere real, the camera too - and the end
 // of the loop where its start is (it goes round without a jump).
-const goesRound = (staged: Staged) => {
+// (Those on the `move` may start over somewhere else, as the last picture cuts
+// to the first: out of the one, if so.)
+const goesRound = (staged: Staged, move: readonly number[] = []) => {
 	const body = bodyOf(78, 215);
 	const at = (t: number) => staged.moment(t, () => body).players;
 	for (let t = 0; t < DAY_LOOP; t += 1500) {
@@ -151,6 +153,29 @@ const goesRound = (staged: Staged) => {
 	const start = at(0);
 	const end = at(DAY_LOOP - 1);
 	for (const [i, p] of start.entries()) {
+		if (move.includes(p.pid)) {
+			const q = end[i]!;
+			for (const narrow of [false, true]) {
+				const { shot, rig } = staged.aim(DAY_LOOP - 1, narrow, {
+					t: DAY_LOOP - 1,
+					players: [],
+					ball: { x: 0, y: 0, z: 0 },
+				});
+				const cam = rig.at!;
+				const dx = shot.x - cam.x;
+				const dy = shot.y - cam.y;
+				const len = Math.hypot(dx, dy);
+				const x = q.x - cam.x;
+				const y = q.y - cam.y;
+				const along = (x * dx + y * dy) / len;
+				const aside = Math.abs(x * dy - y * dx) / len;
+				assert.isTrue(
+					along < 0 || aside > (shot.width * 0.5 * along) / len + 1,
+					`${p.pid} seen as he starts over`,
+				);
+			}
+			continue;
+		}
 		assert.closeTo(p.x, end[i]!.x, 0.2, `${p.pid}`);
 		assert.closeTo(p.y, end[i]!.y, 0.2, `${p.pid}`);
 	}
@@ -348,11 +373,19 @@ describe("the hotel lobby", () => {
 		);
 		// (Inside its walls.)
 		const L = hotelHall(room);
-		for (const p of at) {
-			assert.isTrue(p.x > 0 && p.x < L.x1, `${p.pid}`);
-			assert.isTrue(p.y > L.ly && p.y < L.y1, `${p.pid}`);
-		}
-		goesRound(a);
+		const inside = (p: { x: number; y: number }) =>
+			p.x > 0 && p.x < L.x1 && p.y > L.ly && p.y < L.y1;
+		// (All but one still to come in from outside.)
+		assert.strictEqual(at.filter((p) => !inside(p)).length, 1);
+		const last = a.moment(DAY_LOOP - 1, () => body).players;
+		assert.isTrue(last.every(inside));
+		// Three on their way through it: in for a key, off to an elevator.
+		const moved = at
+			.filter((p, i) => Math.hypot(p.x - last[i]!.x, p.y - last[i]!.y) > 0.2)
+			.map((p) => p.pid);
+		assert.isAtMost(moved.length, 3);
+		assert.isAtLeast(moved.length, 2);
+		goesRound(a, moved);
 	});
 });
 
@@ -939,16 +972,20 @@ describe("the training room", () => {
 					);
 				}
 			}
-			// Up on a table: sat up on it, the first of them the hurt man.
+			// The hurt man up on a table, his legs out along it, a trainer at
+			// his ankle - from the table's side, not from in front of him.
 			const tables = room.spots.filter((s) => s.kind === 0);
-			const onTable = at.filter((p) =>
-				tables.some((s) => Math.hypot(p.x - s.x, p.y - s.y) < 0.2),
+			const hurt = at.find((p) => p.pid === 114)!;
+			assert.isTrue(
+				tables.some((s) => Math.hypot(hurt.x - s.x, hurt.y - s.y) < 3),
+				seed,
 			);
-			assert.isAtLeast(onTable.length, 2, seed);
-			assert.strictEqual(onTable[0]!.pid, 114, seed);
-			for (const p of onTable) {
-				assert.isAbove(p.z, 0.6, `${seed} ${p.pid}`);
-			}
+			assert.isAbove(hurt.z, 0.6, seed);
+			const his = crew.find((p) => p.tends?.pid === 114)!;
+			const dx = his.x - hurt.x;
+			const dy = his.y - hurt.y;
+			const aside = Math.abs(dy * Math.cos(hurt.yaw) - dx * Math.sin(hurt.yaw));
+			assert.isAbove(aside, 1.5, seed);
 			assert.isAtLeast(crew.length, 2, seed);
 			assert.deepStrictEqual(
 				stageTraining({ room, players, team, seed })
@@ -1245,7 +1282,7 @@ describe("the exit interviews", () => {
 					...s.castAt!(t).filter((p) => p.pid === -11 || p.pid === -61),
 				]) {
 					if (inChair(p) >= 0) {
-						assert.strictEqual(p.anim, "sitListen", `${p.pid} at ${t}`);
+						assert.match(p.anim, /^sitMic(Listen|Back)$/, `${p.pid} at ${t}`);
 					}
 				}
 			}

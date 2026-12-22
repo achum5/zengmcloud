@@ -254,9 +254,10 @@ export const applyRealTeamInfoNow = async (): Promise<{
 
 	// Every saved replay: the teams as Team Info has them its season.
 	let changedReplays = 0;
+	// (The cache's first: heldTillSaved in db/Cache.ts.)
 	const gids = new Set<number>([
-		...((await idb.league.getAllKeys("liveGamePlayByPlay")) as number[]),
 		...(await idb.cache.liveGamePlayByPlay.getAll()).map((row) => row.gid),
+		...((await idb.league.getAllKeys("liveGamePlayByPlay")) as number[]),
 	]);
 	for (const gid of gids) {
 		const row: LiveGamePlayByPlay | undefined =

@@ -263,7 +263,7 @@ const PressStage = ({
 						logo,
 						take: staged.take,
 						names: new Map(
-							staged.seats.map((q) => [
+							staged.chairs.map((q) => [
 								chairIndex(q.x),
 								q.exec
 									? EXEC_TITLE[q.exec]
@@ -350,6 +350,9 @@ const PressStage = ({
 			flashes: staged.flashes,
 			cast: staged.cast,
 			castAt: staged.castAt,
+			mood: staged.mood,
+			seats: staged.seats,
+			house: staged.house,
 			...dressing,
 			venue,
 			// (On the graphics card, as the game is - see authored.ts.)

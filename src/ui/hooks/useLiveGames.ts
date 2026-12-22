@@ -1,7 +1,8 @@
 import isEqual from "fast-deep-equal";
-import { useMemo } from "react";
-import type { LiveGameFacts, MpLiveGame } from "../../common/types.ts";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { LiveBox, LiveGameFacts, MpLiveGame } from "../../common/types.ts";
 import { local } from "../util/local.ts";
+import { toWorker } from "../util/toWorker.ts";
 
 // THE GAMES BEING PLAYED LIVE (mpLiveGames), for what shows them. On a league
 // night there's a dozen at once, every one's clock moving every second: each
@@ -29,6 +30,39 @@ export const useLivePts = (
 				: state.mpLiveGames.find((game) => game.gid === gid)?.score?.pts,
 		isEqual,
 	);
+
+// Its box score so far, asked for again with each change of its score and
+// clock. `first`: what there is to show till then.
+export const useLiveBox = (
+	gid: number | undefined,
+	first: LiveBox | undefined,
+): LiveBox | undefined => {
+	const score = local(
+		(state) =>
+			gid === undefined
+				? undefined
+				: state.mpLiveGames.find((game) => game.gid === gid)?.score,
+		isEqual,
+	);
+	const [box, setBox] = useState<{ of: LiveBox | undefined; now: LiveBox }>();
+	// (An answer later than the one after it is no use; a slow one still is.)
+	const asked = useRef(0);
+	const answered = useRef(0);
+	useEffect(() => {
+		if (gid === undefined || !score || !first) {
+			return;
+		}
+		const n = ++asked.current;
+		(async () => {
+			const now = await toWorker("main", "liveBoxAt", { gid, score });
+			if (now && n > answered.current) {
+				answered.current = n;
+				setBox({ of: first, now });
+			}
+		})();
+	}, [gid, score, first]);
+	return box?.of === first ? box?.now : first;
+};
 
 // Something of how it's going (common/liveFacts.ts).
 export const useLiveFacts = <T>(

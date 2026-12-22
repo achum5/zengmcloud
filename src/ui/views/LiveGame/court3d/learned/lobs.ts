@@ -1,3 +1,4 @@
+import { GRAVITY } from "../bounce.ts";
 import { hash01 } from "../stepper.ts";
 
 // THE ALLEY-OOP: a finish at the rim off a mate's pass, the pass a lob that
@@ -23,9 +24,7 @@ import { hash01 } from "../stepper.ts";
 // were before and -206.2 for the same odds everywhere). On the break the
 // odds are the same as in the half court (28% and 30%).
 //
-// (Not a layup: ours is taken up in front of him, the ball no higher than
-// 8.5 ft on its way up to the glass, where the NBA's 0.75 a game were caught
-// up over his head, 9.5 to 11.4 ft.)
+// (A layup off one: see LAID below.)
 const CHANCE = {
 	// (Its fit had 0.14 more: 77% of the NBA's lobs were found in the tracking,
 	// and 67% of the other dunks off a pass.)
@@ -80,12 +79,97 @@ export const lobOdds = (his: number, passer: number, pace: number): number => {
 export const lobDraw = (shooter: number, passer: number, release: number) =>
 	hash01(shooter * 67 + passer, Math.round(release));
 
-// When the lob meets him, up in his dunk (its heights keyed - see Act).
+// LAID IN OFF ONE. The other 0.75 a game: caught up there and laid straight
+// in. A chance is the same as a dunk's - a layup off a mate's pass he had no
+// more than a second, without a dribble: 9.7 a game (789 of them, 42 lobs
+// found) - and one in nineteen is a lob, one in seventeen where the passer
+// has had it long enough to throw one (LOB_HELD), wherever the two of them
+// are and however fast he comes in (none of the three told the odds of a game held
+// out any better than the same for all: log-likelihood -165.7, against -167
+// to -187 with them). As many again as the tracking lost - 69% of the lobs
+// found, 70% of the rest - leave it there.
+//
+// NBA, 40 of them in the tracking: the ball meets him 10.0 ft up (the middle
+// half 9.6 to 10.6), 2.9 ft from the rim, and leaves his hands 0.2 s later
+// (0.1 to 0.4), 9.9 ft up - up over the rim 0.9 ft higher and on it 0.3 s on.
+const LAID_ODDS = 0.06;
+// In his hands this long (ms), as often each.
+const LAID_HOLDS = [100, 150, 200, 250, 320] as const;
+// His jump: this high (ft) for a typical man to have the ball as high up as
+// they do (caught 9.6 ft up, let go 10.2: our men's arms are shorter), off
+// the floor and down again as far through the act as a layup is, let go just
+// past the top of it.
+const LAID_PEAK = 3.6;
+const LAID_OFF = 0.24;
+const LAID_DOWN = 0.93;
+const LAID_GO = 0.65;
+const LAID_MS =
+	(2 * Math.sqrt((2 * LAID_PEAK) / GRAVITY) * 1000) / (LAID_DOWN - LAID_OFF);
+export type Laid = {
+	t0: number;
+	t1: number;
+	jump: [number, number, number];
+	reach: true;
+	lobbed: number;
+};
+// THE SHOT'S OWN WAY TO THE RIM IS KEPT. It was worked out going up out of
+// his hands far lower, as he takes a layup up himself: up there already, he
+// lets it go where it comes by them - this high (ft: the ball in his hand at
+// the top) - a moment later, never thrown down onto it from over it. (That
+// has it on the rim about as soon after as the NBA's.) In the air this long
+// (ms) before the play at the rim has it, at the least.
+const LAID_Z = 10.1;
+const LAID_LEAST = 50;
+export const laidGo = (
+	release: number,
+	// Where the play at the rim takes it over (ms), how high it is and how
+	// fast it is going up then (ft, ft/s).
+	rim: { t: number; z: number; vz: number } | undefined,
+): number => {
+	if (!rim) {
+		return release;
+	}
+	const under = rim.vz * rim.vz + 2 * GRAVITY * (rim.z - LAID_Z);
+	const back =
+		rim.z > LAID_Z
+			? ((Math.sqrt(under) - rim.vz) / GRAVITY) * 1000
+			: LAID_LEAST;
+	return Math.max(release, rim.t - Math.max(LAID_LEAST, back));
+};
+// A layup of the game's `release`, off a pass from him, up for a lob, as
+// often as they are: when he goes up, how high, and when it meets him - let
+// go at `go`.
+export const laidOff = (
+	shooter: number,
+	passer: number,
+	release: number,
+	go: number,
+): Laid | undefined => {
+	const draw = lobDraw(shooter, passer, release) / LAID_ODDS;
+	if (draw >= 1) {
+		return undefined;
+	}
+	const t0 = go - LAID_GO * LAID_MS;
+	return {
+		t0,
+		t1: t0 + LAID_MS,
+		jump: [LAID_OFF, LAID_DOWN, LAID_PEAK],
+		reach: true,
+		lobbed: go - LAID_HOLDS[Math.floor(draw * LAID_HOLDS.length)]!,
+	};
+};
+
+// When the lob meets him, up in his dunk (its heights keyed - see Act), or
+// his layup off one.
 export const lobCatchOf = (act: {
 	t0: number;
 	t1: number;
 	zKeys?: [number, number][];
+	lobbed?: number;
 }): number | undefined => {
+	if (act.lobbed !== undefined) {
+		return act.lobbed;
+	}
 	const k = act.zKeys;
 	if (!k || k.length < 2) {
 		return undefined;
@@ -113,3 +197,19 @@ export const lobAir = (len: number): number =>
 		LOB_AIR_MOST,
 		Math.max(LOB_AIR_LEAST, LOB_AIR_MS + LOB_AIR_FT * len),
 	);
+
+// When it goes up, to meet him at S at `caught` (ms): from wherever the
+// passer (`at`) is by then - `about` when, to start with.
+export const lobUpAt = (
+	caught: number,
+	S: { x: number; y: number },
+	at: (t: number) => { x: number; y: number },
+	about: number,
+): number => {
+	let t0 = about;
+	for (let k = 0; k < 2; k++) {
+		const P = at(t0);
+		t0 = caught - lobAir(Math.hypot(S.x - P.x, S.y - P.y));
+	}
+	return t0;
+};

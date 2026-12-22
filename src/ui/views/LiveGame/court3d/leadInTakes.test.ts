@@ -65,19 +65,22 @@ const turnedTo = (
 };
 
 describe("the lead-in's takes", () => {
-	test("in close on a man, his face is to the lens, and in the picture", () => {
+	test("in close on a man, his face is to the lens to the end of it, and in the picture", () => {
 		const turned: number[] = [];
+		const least: number[] = [];
 		for (const seed of SEEDS) {
 			const plan = planOf(seed);
 			for (const kind of ["close0", "close1"] as const) {
 				const [seg] = segsOf(kind, CORE_MS);
 				const pid = plan.leadIn!.closeOn[kind === "close0" ? 0 : 1]!;
 				let sum = 0;
+				let low = 1;
 				for (let k = 0; k <= 10; k++) {
 					const t = seg!.t0 + ((seg!.t1 - seg!.t0 - 1) * k) / 10;
 					const { at, m, aim, cam } = pictureAt(plan, t);
 					assert.strictEqual(aim.focus, pid);
 					sum += turnedTo(plan, pid, at, cam.pos) / 11;
+					low = Math.min(low, turnedTo(plan, pid, at, cam.pos));
 					const st = m.players.find((p) => p.pid === pid)!;
 					const face = project(cam, { x: st.x, y: st.y, z: st.z + 5.6 });
 					assert.isTrue(
@@ -86,11 +89,42 @@ describe("the lead-in's takes", () => {
 					);
 				}
 				turned.push(sum);
+				least.push(low);
 			}
 		}
-		// (A big feeding his shooters has his head going from one to the
-		// other: turned less than a shooter's, still never away.)
-		assert.isAbove(Math.min(...turned), 0.5);
+		assert.isAbove(Math.min(...turned), 0.6);
+		// (Never round to a profile, nor his back, before it is over.)
+		assert.isAbove(Math.min(...least), 0.4);
+	}, 30_000);
+
+	test("from the corner, a story card over the foot of it: men of theirs up clear of the card, no heads over the edge of it", () => {
+		let clear = 0;
+		let heads = 0;
+		let n = 0;
+		for (const seed of SEEDS) {
+			const plan = planOf(seed);
+			const [seg] = segsOf("corner", CORE_MS);
+			for (let k = 0; k <= 6; k++) {
+				const t = seg!.t0 + ((seg!.t1 - seg!.t0 - 1) * k) / 6;
+				const { m, cam } = pictureAt(plan, t);
+				n += 1;
+				for (const p of m.players) {
+					const chest = project(cam, { x: p.x, y: p.y, z: p.z + 3.9 });
+					const top = project(cam, { x: p.x, y: p.y, z: p.z + 6.4 });
+					if (p.team !== 0 || chest.x < 60 || chest.x > 1220) {
+						continue;
+					}
+					// (The card's top half way down.)
+					if (chest.y < 360) {
+						clear += 1;
+					} else if (top.y < 360) {
+						heads += 1;
+					}
+				}
+			}
+		}
+		assert.isAbove(clear / n, 3.5);
+		assert.isBelow(heads / n, 0.5);
 	}, 30_000);
 
 	test("the starters called out one by one: each in close as his name is up, his face to the lens, beside the graphic", () => {

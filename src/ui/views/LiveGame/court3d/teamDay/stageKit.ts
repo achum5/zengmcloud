@@ -14,7 +14,7 @@ import {
 } from "../draftStage.ts";
 import { withBody, type PlayerState } from "../evaluate.ts";
 import { lightness, shade, type Outfit } from "../figure.ts";
-import type { Pt3 } from "../geometry.ts";
+import type { Pt, Pt3 } from "../geometry.ts";
 import {
 	bodyOf,
 	poseAt,
@@ -22,6 +22,7 @@ import {
 	type AnimName,
 	type Body,
 } from "../poses.ts";
+import { upOnSeat } from "../seated.ts";
 import type { Pool } from "./water.ts";
 
 // WHAT EVERY SCENE OF THE TEAM'S DAY IS MADE OF (see planeScene.ts,
@@ -38,7 +39,15 @@ export const DAY_MS = 6 * 60 * 60 * 1000;
 
 export type Staged = Pick<
 	Authored,
-	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt"
+	| "show"
+	| "ms"
+	| "moment"
+	| "aim"
+	| "crew"
+	| "cast"
+	| "castAt"
+	| "seats"
+	| "house"
 > & {
 	seated: number[];
 	// Not the team's own there (the press, a hotel's clerk): how its last game
@@ -175,13 +184,112 @@ export const loopBeats = (
 	at: { x: number; y: number },
 	yaw: number,
 	steps: [AnimName, number][],
+	// (With his hands on somebody all the while: see Beat.)
+	tends?: Beat["tends"],
 ): Beat[] => {
 	const total = steps.reduce((s, [, ms]) => s + ms, 0);
 	const k = DAY_LOOP / total;
 	let t = 0;
 	return steps.map(([anim, ms]) => {
-		const b: Beat = { t0: t, t1: t + ms * k, at, yaw, anim };
+		const b: Beat = {
+			t0: t,
+			t1: t + ms * k,
+			at,
+			yaw,
+			anim,
+			...(tends ? { tends } : {}),
+		};
 		t += ms * k;
+		return b;
+	});
+};
+
+// ---- on his way across a room ------------------------------------------------
+
+// At a stroll (feet a second).
+export const STROLL = 3.6;
+// A piece of it: from there - to there, walked - so many seconds.
+export type Leg = {
+	from: Pt;
+	to?: Pt;
+	s: number;
+	anim: AnimName;
+	yaw: number;
+};
+// (Its corners cut, and cut again: he turns through them, not at them.)
+const rounded = (path: Pt[], times = 3): Pt[] => {
+	let pts = path;
+	for (let k = 0; k < times; k++) {
+		const next: Pt[] = [pts[0]!];
+		for (let i = 0; i + 1 < pts.length; i++) {
+			const a = pts[i]!;
+			const b = pts[i + 1]!;
+			if (i > 0) {
+				next.push({ x: a.x + (b.x - a.x) * 0.25, y: a.y + (b.y - a.y) * 0.25 });
+			}
+			if (i + 2 < pts.length) {
+				next.push({ x: a.x + (b.x - a.x) * 0.75, y: a.y + (b.y - a.y) * 0.75 });
+			}
+		}
+		next.push(pts.at(-1)!);
+		pts = next;
+	}
+	return pts;
+};
+// Along a path: turned to face down it first (a moment, stood), then each
+// piece of it walked.
+export const legsOf = (path: Pt[], idle: AnimName): Leg[] => {
+	const pts = rounded(path);
+	return [
+		{
+			from: pts[0]!,
+			s: 0.5,
+			anim: idle,
+			yaw: Math.atan2(pts[1]!.y - pts[0]!.y, pts[1]!.x - pts[0]!.x),
+		},
+		...pts.slice(1).map((to, k): Leg => {
+			const from = pts[k]!;
+			return {
+				from,
+				to,
+				s: Math.hypot(to.x - from.x, to.y - from.y) / STROLL,
+				anim: "walk",
+				yaw: 0,
+			};
+		}),
+	];
+};
+// Between walks: stood in one place this many seconds, doing these by turns
+// (each as long as its share).
+export const holds = (
+	at: Pt,
+	yaw: number,
+	seconds: number,
+	steps: [AnimName, number][],
+): Leg[] => {
+	const all = steps.reduce((a, [, k]) => a + k, 0);
+	return steps.map(([anim, k]) => ({
+		from: at,
+		s: (Math.max(1, seconds) * k) / all,
+		anim,
+		yaw,
+	}));
+};
+// His beats once round the loop, all of it filled.
+export const walkBeats = (legs: Leg[]): Beat[] => {
+	const total = legs.reduce((a, l) => a + l.s, 0);
+	let t = 0;
+	return legs.map((l) => {
+		const ms = (l.s / total) * DAY_LOOP;
+		const b: Beat = {
+			t0: t,
+			t1: t + ms,
+			at: l.from,
+			...(l.to ? { to: l.to } : {}),
+			yaw: l.yaw,
+			anim: l.anim,
+		};
+		t += ms;
 		return b;
 	});
 };
@@ -198,6 +306,9 @@ export type Placed = {
 	// Sat up high - on a table, his legs hanging: his hips lifted as high
 	// as `hips` has them.
 	high?: true;
+	// The floor his chair is on, for one the scene says the height of (see
+	// assemble's `seats`): in place of `hips`.
+	floor?: number;
 };
 
 // THE COACHES: the head coach (his own face, as at his games - see crewFor)
@@ -285,6 +396,7 @@ export const assemble = ({
 	cast,
 	shots,
 	walls,
+	seats,
 }: {
 	placed: Placed[];
 	cast: CrewMember[];
@@ -292,13 +404,15 @@ export const assemble = ({
 	// The room they are in: nothing of it in front of a man a camera is in
 	// close on (see camerawork.ts).
 	walls?: Walls;
+	// Its chairs, and the tables they are up to (see seated.ts).
+	seats?: Staged["seats"];
 }): Staged => {
 	// How high each man sits: his hips at the seat's, the same whatever he
 	// does in it (from what he does most).
 	const lifts = new Map<number, number>();
 	const liftOf = (s: Placed, body: Body) => {
 		if (s.hips === undefined) {
-			return 0;
+			return s.floor ?? 0;
 		}
 		let z = lifts.get(s.pid);
 		if (z === undefined) {
@@ -328,7 +442,13 @@ export const assemble = ({
 		(t) =>
 			placed.map((s) => {
 				const body = castBody.get(s.pid) ?? bodies.get(s.pid) ?? usual;
-				return seenOf(stateOf(s, t, body), body, worth(s.pid));
+				const st = stateOf(s, t, body);
+				const sat = seats?.(st.x, st.y);
+				return seenOf(
+					sat ? { ...st, z: st.z + upOnSeat(st, body, sat) } : st,
+					body,
+					worth(s.pid),
+				);
 			}),
 		walls,
 	);
@@ -354,5 +474,6 @@ export const assemble = ({
 		castAt: (time) =>
 			crewPlaced.map((s) => stateOf(s, time, castBody.get(s.pid)!)),
 		seated: men.map((s) => s.pid),
+		...(seats ? { seats } : {}),
 	};
 };

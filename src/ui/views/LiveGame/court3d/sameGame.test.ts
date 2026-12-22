@@ -513,9 +513,11 @@ describe("3D: the same game staged on every device", () => {
 			assert.isOk(followed);
 			const plays = mate.compilePlays(
 				{ ...structuredClone(input), followed },
-				(made) => structuredClone(made),
+				(made) => mate.sealedPlays(made),
 			);
-			const tl = lead.withSpots(lead.compileBodies(plays));
+			const tl = lead.withSpots(
+				lead.compileBodies(lead.openedPlays(structuredClone(plays))),
+			);
 			const starts = lead.startsOf(tl);
 			assert.strictEqual(tl.handOn !== undefined, k === 0);
 			assert.strictEqual(

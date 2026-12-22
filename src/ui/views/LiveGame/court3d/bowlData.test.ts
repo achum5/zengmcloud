@@ -565,3 +565,46 @@ describe("the real buildings", () => {
 		assert.strictEqual(floorCorner(made, FLOOR_EDGE.x0), made.anchors.corner);
 	});
 });
+
+describe("the ribbon boards", () => {
+	// (Round a corner too, however far out from the path it is on: a word
+	// there was drawn out to nine times as wide.)
+	test("as many feet of their picture as they are long, all the way round", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		const ribbon = BOWL_MATERIALS.indexOf("ribbon");
+		for (const file of ["bowl", "bowl-garden", "bowl-college1"]) {
+			const buf: Uint8Array = fs.readFileSync(`public/img/arena/${file}.bin`);
+			const bowl = parseBowl(
+				buf.buffer.slice(
+					buf.byteOffset,
+					buf.byteOffset + buf.byteLength,
+				) as ArrayBuffer,
+			);
+			const round = bowl.anchors.ribbonRound;
+			assert.isAbove(round, 0, file);
+			const at = (k: number, c: number) => bowl.pos[k * 3 + c]! * bowl.unit;
+			const feet = (k: number) => (bowl.uv[k * 2]! / 65535) * round;
+			let seen = 0;
+			for (let i = 0; i < bowl.opaque; i += 3) {
+				const t = [0, 1, 2].map((j) => bowl.index[i + j]!);
+				if (bowl.lightMat[t[0]! * 4 + 3] !== ribbon) {
+					continue;
+				}
+				for (const [a, b] of [
+					[t[0]!, t[1]!],
+					[t[1]!, t[2]!],
+					[t[2]!, t[0]!],
+				] as const) {
+					const long = Math.hypot(at(a, 0) - at(b, 0), at(a, 1) - at(b, 1));
+					assert.closeTo(Math.abs(feet(a) - feet(b)), long, 0.15, file);
+					seen += 1;
+					// (The middle of the far side at the middle of a picture.)
+					if (at(a, 1) < 0 && Math.abs(at(a, 0) - 47) < 0.05) {
+						assert.closeTo(feet(a) % 174, 87, 0.1, file);
+					}
+				}
+			}
+			assert.isAbove(seen, 100, file);
+		}
+	});
+});
