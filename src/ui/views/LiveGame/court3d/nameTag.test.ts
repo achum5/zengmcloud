@@ -65,3 +65,24 @@ test("only so many kept, the longest unused let go", () => {
 	}
 	assert.notStrictEqual(nameTag(look("First Man", "1"), 26), first);
 });
+
+test("painted again once its font is in, and never asked of it after", () => {
+	let inNow = false;
+	let asked = 0;
+	const fonts = {
+		check: () => {
+			asked += 1;
+			return inNow;
+		},
+		load: async () => [],
+	};
+	vi.stubGlobal("document", { fonts });
+	const before = nameTag(look("Late Font", "8"), 26);
+	assert.strictEqual(nameTag(look("Late Font", "8"), 26), before);
+	inNow = true;
+	const after = nameTag(look("Late Font", "8"), 26);
+	assert.notStrictEqual(after, before);
+	const n = asked;
+	assert.strictEqual(nameTag(look("Late Font", "8"), 26), after);
+	assert.strictEqual(asked, n);
+});

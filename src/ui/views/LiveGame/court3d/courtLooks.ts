@@ -1,4 +1,5 @@
 import { detailNow, onDetailChange } from "./detail.ts";
+import { coarseHere } from "./here.ts";
 import {
 	isCollegeGid,
 	isSchoolTid,
@@ -1684,12 +1685,20 @@ export const makeCourtLooks = ({
 				leads
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
-			const rest = headSet("the crew round the floor", () => touch());
+			// (On a phone, a game's crew the picture never goes in close on
+			// with none of what a close-up of them takes - see faces.ts
+			// HEAD_BYTES. Those it does, whoever has the microphone, a set of
+			// their own.)
+			const far = !sc && coarseHere();
+			const rest = headSet("the crew round the floor", () => touch(), far);
+			const mic = far
+				? headSet("the crew with a microphone", () => touch())
+				: rest;
 			// (And the people at the back of a scene of its own - see crew.ts
 			// CrewMember `extra`.)
 			const back = headSet("the people at the back", () => touch(), true);
 			const setOf = (m: CrewMember) =>
-				withMen(m) ? menSet : m.extra ? back : rest;
+				withMen(m) ? menSet : m.extra ? back : m.dress.outfit?.mic ? mic : rest;
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
 			void (async () => {
@@ -1732,6 +1741,7 @@ export const makeCourtLooks = ({
 				}
 				if (alive) {
 					rest.asked();
+					mic.asked();
 					back.asked();
 					crewVersion += 1;
 					touch();

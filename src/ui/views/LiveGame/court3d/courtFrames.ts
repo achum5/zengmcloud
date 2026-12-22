@@ -1856,6 +1856,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						]
 					: [];
 			}),
+			crewAll: cr.crewLooks,
 			...(staging && p.authored?.venue
 				? { venue: p.authored.venue }
 				: card && p.gym

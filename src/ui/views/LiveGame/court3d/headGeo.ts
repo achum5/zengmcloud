@@ -211,8 +211,10 @@ export type HeadDeep = {
 	size?: { k: number; y: number; z: number };
 	// How far it reaches from the middle of his face (faces.js units).
 	reach: number;
-	// One of the people at the back (see crew.ts CrewMember `extra`), never
-	// who the picture is of: drawn as a head seen small is however big he
+	// Never who the picture is of (the people at the back of a scene - see
+	// crew.ts CrewMember `extra`; on a phone, the photographers and the
+	// table's in a game - see courtLooks.ts), or made with no room for more:
+	// drawn as a head seen small is however big he
 	// is, none of his close-up parts kept (see gpu/heads3d.ts Tier).
 	far?: boolean;
 	// His hair drawn elsewhere, over it: his head bald (see faces.ts

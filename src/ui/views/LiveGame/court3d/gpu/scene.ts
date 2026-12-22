@@ -1058,6 +1058,12 @@ export const prepGpu = (
 				plays: false,
 			})),
 		];
+		for (const { look } of f.crewAll?.values() ?? []) {
+			const head = look.head?.deep ?? look.head?.made;
+			if (head) {
+				deeps.add(head);
+			}
+		}
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
 		const every = cut === "every" ? 1 : SLOW_EVERY;

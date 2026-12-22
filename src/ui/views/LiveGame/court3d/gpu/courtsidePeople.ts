@@ -542,6 +542,9 @@ export type PeopleGl = {
 	// The colors of those last drawn, and whose they are.
 	colors: WebGLTexture;
 	colorsOf?: readonly Person[];
+	// (How many steps coarser than the finest they were last drawn: see
+	// MOST_FACES.)
+	coarser: number;
 };
 type Card = {
 	progs: Partial<Record<Kind, () => Prog | null | undefined>>;
@@ -700,6 +703,7 @@ export const peopleReady = (
 			necks: f.necks,
 			cast,
 			colors: picture(gl, false),
+			coarser: 0,
 		};
 		letGoOfLoad("base");
 		return card.people;
@@ -709,6 +713,9 @@ export const peopleReady = (
 			dropSet(gl, people.fine);
 			people.fine = undefined;
 		}
+		// (Nor what was being read of them as it stepped down, its picture 16 MB
+		// of the page: read again if it steps up.)
+		letGoOfLoad("fine");
 	} else if (!people.fine) {
 		const prog = progFor(gl, card, "fine");
 		const f = prog ? loaded("fine", now) : undefined;
@@ -885,16 +892,8 @@ export const peopleDraw = (
 	what: PeopleNow,
 	view: { h: number; blurred?: boolean },
 ) => {
-	const d = peopleDo(
-		people,
-		doingOf(people),
-		what.now,
-		what.lag,
-		what.hands,
-		what.look,
-	);
 	eyeOf(m, eye);
-	let px = pxOf(m, view.h) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
+	const finest = pxOf(m, view.h) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
 	const low = eye[2]! < BY_LOW;
 	// Who is in sight, and how fine each and his head are.
 	let n = 0;
@@ -915,9 +914,21 @@ export const peopleDraw = (
 	if (n === 0) {
 		return;
 	}
-	const finest = px;
+	const d = peopleDo(
+		people,
+		doingOf(people),
+		what.now,
+		what.lag,
+		what.hands,
+		what.look,
+		n,
+		seen,
+	);
 	const most = coarseHere() ? MOST_FACES_PHONE : MOST_FACES;
-	for (;;) {
+	// (Each and his head as fine as so many steps coarser than the finest
+	// has them: whether that is few enough faces, or the fewest there are.)
+	const fits = (step: number) => {
+		const px = finest / COARSER ** step;
 		counts.fill(0);
 		let faces = 0;
 		let least = true;
@@ -938,11 +949,24 @@ export const peopleDraw = (
 				]!.n / 3;
 			least &&= l === LEVELS - 1;
 		}
-		if (faces <= most || least) {
-			break;
+		return faces <= most || least;
+	};
+	// The finest that fits - looked for from where it was last frame, which
+	// it nearly always still is.
+	let step = Math.max(0, p.coarser - 1);
+	if (fits(step)) {
+		while (step > 0 && fits(step - 1)) {
+			step -= 1;
 		}
-		px /= COARSER;
+		if (step > 0) {
+			fits(step);
+		}
+	} else {
+		do {
+			step += 1;
+		} while (!fits(step));
 	}
+	p.coarser = step;
 	// Each kind of body as fine together, the first of them here - the
 	// bodies in the one half of the buffer, the heads in the other.
 	let bodies = 0;
