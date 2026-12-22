@@ -15,6 +15,7 @@ export { default as games } from "./games.ts";
 export const headToHeads = new MergedStore("headToHeads", {
 	currentSeasonInCache: true,
 });
+export const liveGamePlayByPlay = new MergedStore("liveGamePlayByPlay");
 export { default as messages } from "./messages.ts";
 export const playerFeats = new MergedStore("playerFeats");
 export { default as players } from "./players.ts";

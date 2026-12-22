@@ -82,6 +82,57 @@ describe("people in a scene with each other", () => {
 		assert.isAbove(Math.min(...said) / (said[0]! + said[1]!), 0.15);
 	});
 
+	test("talking to a room: his eyes round those in it, the one who asked him most of all", () => {
+		const crowd = [-8, -4, 0, 4, 8].map((y) => ({ x: 14, y, z: 5 }));
+		const actors = makeActors();
+		const seen = crowd.map(() => 0);
+		let beside = 0;
+		let n = 0;
+		for (let t = 0; t < 90_000; t += 1000 / 30) {
+			const [st] = actors.act(
+				t,
+				[man(1, 0, 0, 0, "sitMicTalk"), man(2, 0, 3.1, 0, "sitMicListen")],
+				undefined,
+				true,
+				undefined,
+				{ crowd, asks: () => 3 },
+			) as [PlayerState & { act?: Acting }];
+			n++;
+			const at = crowd.findIndex((p) => off(st, p.x, p.y) < 3);
+			if (at >= 0) {
+				seen[at]!++;
+			} else if (off(st, 0, 3.1) < 4) {
+				beside++;
+			}
+		}
+		assert.isAbove(seen.reduce((a, b) => a + b, 0) / n, 0.55);
+		assert.isBelow(beside / n, 0.25);
+		assert.strictEqual(seen.indexOf(Math.max(...seen)), 3);
+		assert.isAbove(seen.filter((k) => k > 0).length, 2);
+	});
+
+	test("stood for a picture: into the lens, all of them", () => {
+		const lens = { x: 12, y: 4, z: 5.5 };
+		const actors = makeActors();
+		let on = 0;
+		let n = 0;
+		for (let t = 0; t < 12_000; t += 1000 / 30) {
+			const all = actors.act(
+				t,
+				[man(1, 0, 0, 0, "holdJersey"), man(2, 0, 2.3, 0, "photoFolded")],
+				undefined,
+				true,
+				undefined,
+				{ lens: () => lens },
+			) as (PlayerState & { act?: Acting })[];
+			for (const st of all) {
+				n++;
+				on += off(st, lens.x, lens.y) < 4 ? 1 : 0;
+			}
+		}
+		assert.isAbove(on / n, 0.8);
+	});
+
 	test("his head goes round as a man's does, never in a jump - as he stops what he was at, too", () => {
 		let last: number[] | undefined;
 		play(

@@ -26,6 +26,19 @@ import {
 const QUIET_MS = 40_000;
 const QUIET_FIRST_MS = 240_000;
 
+// NOT UP. A worker says it is up as soon as its code has run, before any of
+// what it is asked for. Not up this long, another is started in its place
+// and asked for all of it - the first of all with its code still to fetch,
+// one after it with the code here already, up in a second or two. (A phone's
+// can say nothing at all from the moment it is started - Alex's iPhone,
+// 2026-12-22 - and waited on as one at its game is, the picture stood at the
+// end of what was staged for minutes.) And after so many of them: the game
+// staged here, as where no worker is to be had.
+const UP_FIRST_MS = 60_000;
+const UP_AGAIN_MS = 10_000;
+const UP_TRIES = 3;
+const cameUp = new Set<string>();
+
 // NOTHING LEFT TO STAGE: the worker put down after this long, and a fresh
 // one started for the next game. Kept on, a worker holds on to what staging
 // left it (a game's quarters staged, about 110 MB each under JavaScriptCore,
@@ -140,6 +153,7 @@ export const makeStager = <I, T>({
 	spawn,
 	what,
 	idled,
+	notUp,
 	idleMs,
 	coming,
 	rehearsed,
@@ -152,6 +166,9 @@ export const makeStager = <I, T>({
 	what: string;
 	// (Told each time a worker is put down with nothing to do - see IDLE_MS.)
 	idled?: () => void;
+	// (... and each time another is started for one that never came up: after
+	// how long - see NOT UP.)
+	notUp?: (ms: number) => void;
 	// (How long a worker is kept with nothing to do, if not IDLE_MS - read
 	// each time.)
 	idleMs?: () => number | undefined;
@@ -203,8 +220,9 @@ export const makeStager = <I, T>({
 	// (Let go of, and still to be gone through by the two of them: see
 	// abandon.)
 	const strays = new Set<number>();
-	// Whether it got going at all.
+	// Whether it got going at all - and how many before it never did.
 	let ready = false;
+	let tries = 0;
 	// (Games it has staged since it was started: see putDown.)
 	let served = 0;
 	// (Its rehearsal, so far: see REHEARSED.)
@@ -247,7 +265,17 @@ export const makeStager = <I, T>({
 	const listen = (longest: number) => {
 		hush();
 		if (onAny()) {
-			const ms = mate && ready ? Math.min(longest, PAIR_QUIET_MS) : longest;
+			// (One of those sharing says it is at it whatever it is on: the
+			// first word on a game soon as well.)
+			const ms = !ready
+				? cameUp.has(what)
+					? UP_AGAIN_MS
+					: UP_FIRST_MS
+				: mate
+					? Math.min(longest, PAIR_QUIET_MS)
+					: shared
+						? Math.min(longest, QUIET_MS)
+						: longest;
 			watchAway();
 			const from = Date.now();
 			quiet = setTimeout(() => {
@@ -256,8 +284,23 @@ export const makeStager = <I, T>({
 					listen(QUIET_MS);
 					return;
 				}
+				if (!ready && tries + 1 < UP_TRIES) {
+					another(ms);
+					return;
+				}
 				lost();
 			}, ms);
+		}
+	};
+	// (Not up in time: see NOT UP.)
+	const another = (ms: number) => {
+		tries += 1;
+		down();
+		const left = [...waiting.values()];
+		waiting.clear();
+		notUp?.(ms);
+		for (const w of left) {
+			send(w);
 		}
 	};
 
@@ -457,6 +500,7 @@ export const makeStager = <I, T>({
 			}
 			const { id, practice: which, plays, handed = [], error } = event.data;
 			if (event.data.ready) {
+				cameUp.add(what);
 				mate.up = true;
 			} else if (event.data.fit !== undefined) {
 				// (What it needs not to be had, there: the first has it to try for
@@ -533,7 +577,12 @@ export const makeStager = <I, T>({
 				sizedAs(timeline ?? event.data.after, event.data.bytes);
 			}
 			if (event.data.ready) {
-				ready ||= up === worker;
+				cameUp.add(what);
+				if (up === worker && !ready) {
+					ready = true;
+					tries = 0;
+					listen(QUIET_FIRST_MS);
+				}
 				return;
 			}
 			if (event.data.practice !== undefined) {

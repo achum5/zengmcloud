@@ -40,8 +40,8 @@ import {
 
 // A GAME BEING PLAYED LIVE, on the played game's card (GameCard): each half in
 // its team's colors with the score as it stands, and on the tab between them
-// the quarter and the clock. Hung from its foot, watch it (the whole card
-// does). Under it, who's likely to win, the score by quarter and what's going
+// the quarter, the clock and the live spread. Hung from its foot, watch it (the whole card
+// does). Under it, the score by quarter and what's going
 // on; beside it all (on a phone, under it), each team's top scorers so far.
 //
 // The clock moves every second and the rest doesn't: each part of it listens
@@ -87,19 +87,26 @@ const LiveClock = ({ gid }: { gid: number }) => {
 	);
 };
 
-// The chance each has to win from here, on a bar in the two colors.
-const WinChance = ({ gid }: { gid: number }) => {
-	const home = useLiveFacts(gid, (facts) => facts.homeChance);
-	return home === undefined ? null : (
-		<div className="lh-gc-chance" title="Chance to win">
-			<b>{100 - home}%</b>
-			<div className="lh-gc-chance-bar">
-				<span style={{ width: `${100 - home}%` }} />
-				<span />
-			</div>
-			<b>{home}%</b>
+// The spread from here - the pregame one, where a game has no live one.
+const LiveLine = ({
+	gid,
+	pregame,
+	abbrevs,
+}: {
+	gid: number;
+	pregame: number | undefined;
+	abbrevs: [string, string];
+}) => {
+	const live = useLiveFacts(gid, (facts) => facts.spread);
+	const line = spreadLine(live ?? pregame, ...abbrevs);
+	return line ? (
+		<div
+			className="lh-gc-line"
+			title={live === undefined ? "Pregame spread" : "Live spread"}
+		>
+			{line}
 		</div>
-	);
+	) : null;
 };
 
 const periodLabel = (i: number, numPeriods: number) =>
@@ -151,20 +158,27 @@ const article = (pts: number) => (/^(8\d?|11|18)$/.test(`${pts}`) ? "an" : "a");
 
 const GoingOn = ({
 	gid,
+	pregame,
 	abbrevs,
 }: {
 	gid: number;
+	pregame: number | undefined;
 	abbrevs: [string, string];
 }) => {
-	const facts = useLiveFacts(gid, ({ run, biggestLead, leadChanges }) => ({
-		run,
-		biggestLead,
-		leadChanges,
-	}));
+	const facts = useLiveFacts(
+		gid,
+		({ run, biggestLead, leadChanges, spread }) => ({
+			run,
+			live: spread !== undefined,
+			biggestLead,
+			leadChanges,
+		}),
+	);
 	if (!facts) {
 		return null;
 	}
-	const { run, biggestLead, leadChanges } = facts;
+	const { run, live, biggestLead, leadChanges } = facts;
+	const opened = live ? spreadLine(pregame, ...abbrevs) : undefined;
 	const lines: ReactNode[] = [];
 	if (run) {
 		lines.push(
@@ -179,6 +193,9 @@ const GoingOn = ({
 	}
 	if (leadChanges > 0) {
 		lines.push(`${leadChanges} lead change${leadChanges === 1 ? "" : "s"}`);
+	}
+	if (opened) {
+		lines.push(`Pregame: ${opened}`);
 	}
 	return (
 		<div className="lh-gc-going">
@@ -287,7 +304,6 @@ export const LiveCard = ({
 	const awayColors = colorsOf(away.tid, 1);
 	const national: NationalTagType | undefined =
 		game.national ?? goingIn?.national;
-	const line = spreadLine(game.spread, ...abbrevs);
 	const series = game.tourney
 		? game.tourney
 		: home.playoffs?.won !== undefined && away.playoffs?.won !== undefined
@@ -315,10 +331,13 @@ export const LiveCard = ({
 						)}
 						style={colorwayVars(awayColors, homeColors)}
 					>
-						{/* The whole card watches it; the tab at its foot says so. */}
+						{/* The whole card watches it; the tab at its foot says so.
+						Held (or hovered), its box score so far (util/linkPreview.ts),
+						as a played card's link has its. */}
 						<button
 							type="button"
 							className="lh-gc-cover"
+							data-preview-game={gid}
 							title={action.title}
 							aria-hidden
 							tabIndex={-1}
@@ -357,11 +376,7 @@ export const LiveCard = ({
 								</div>
 							) : null}
 							<LiveClock gid={gid} />
-							{line ? (
-								<div className="lh-gc-line" title="Pregame spread">
-									{line}
-								</div>
-							) : null}
+							<LiveLine gid={gid} pregame={game.spread} abbrevs={abbrevs} />
 						</div>
 						<LiveWords gid={gid} t={home} i={0} />
 						<Side
@@ -373,6 +388,7 @@ export const LiveCard = ({
 						<div className={clsx("lh-gc-acts", own && "lh-gc-acts-own")}>
 							<button
 								type="button"
+								data-preview-game={gid}
 								title={action.title}
 								onClick={action.onClick}
 							>
@@ -381,13 +397,10 @@ export const LiveCard = ({
 							</button>
 						</div>
 					</div>
-					<div style={colorwayVars(awayColors, homeColors)}>
-						<WinChance gid={gid} />
-					</div>
 					<LivePhonePlayers gid={gid} toWatch={players} season={season} />
 					<div className="lh-gc-foot">
 						<ByPeriod gid={gid} abbrevs={abbrevs} />
-						<GoingOn gid={gid} abbrevs={abbrevs} />
+						<GoingOn gid={gid} pregame={game.spread} abbrevs={abbrevs} />
 					</div>
 				</div>
 				<div className="lh-gc-leaders">

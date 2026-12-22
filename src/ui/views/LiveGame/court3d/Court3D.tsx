@@ -1,5 +1,7 @@
 import type { ScoreBugStyle } from "../../../../common/types.ts";
+import type { ClockGame } from "../../../../common/clockGame.ts";
 import { isSchoolTid } from "../../../../common/college.ts";
+import { getRoomClockOffset, roomNow } from "../../../../common/roomClock.ts";
 import {
 	useCallback,
 	useEffect,
@@ -13,6 +15,7 @@ import { useLocal } from "../../../util/local.ts";
 import type { ReplayLooks } from "../../../../common/types.ts";
 import { weekdayName } from "../../../../common/calendarDates.ts";
 import LiveCourt from "../LiveCourt.tsx";
+import { PictureSpace } from "../../../components/pictureControls.tsx";
 import { GameSound } from "./sound/engine.ts";
 import { bankBytes, forgetBank, loadBank, soundEraOf } from "./sound/bank.ts";
 import { readPack } from "./sound/pack.ts";
@@ -73,7 +76,18 @@ import {
 	type Wants,
 } from "./stageCourt.ts";
 import { courtUp } from "./aheadAsk.ts";
-import { buildFirstHere, watchPageGone } from "./buildFirst.ts";
+import {
+	haveOf,
+	joinTakes,
+	joinTook,
+	makeClockJoin,
+	type ClockJoin,
+} from "./clockJoin.ts";
+import {
+	buildFirstHere,
+	buildsBesideHere,
+	watchPageGone,
+} from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
 import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
@@ -185,6 +199,7 @@ type PageCalls = {
 	onReady: () => void;
 	onJump: ((cursor: number) => void) | undefined;
 	onLost: (() => void) | undefined;
+	onLive: ((on: boolean) => void) | undefined;
 	onCut: ((k: number) => void) | undefined;
 	onShown: (() => void) | undefined;
 	onSettled: () => void;
@@ -383,6 +398,9 @@ const pageHears = ({
 			case "showable":
 				c.setShowable(m.on);
 				return;
+			case "live":
+				c.onLive?.(m.on);
+				return;
 			case "heads":
 				headsHere.current = m.n;
 				return;
@@ -446,7 +464,8 @@ const sameControls = (a: Controls | undefined, b: Controls): boolean =>
 	a.keyPlays === b.keyPlays &&
 	a.condensed === b.condensed &&
 	a.whole === b.whole &&
-	a.dpr === b.dpr;
+	a.dpr === b.dpr &&
+	a.clockOff === b.clockOff;
 
 // (How long till the floor's picture is made again, each time something of
 // it was not to be had - see courtTexture's missing.)
@@ -536,6 +555,12 @@ type Props = {
 	onShowable?: () => void;
 	// In a box of its own (a dialog's): no room left under the picture.
 	flush?: boolean;
+	// A game on the league's clock (see clockReel.ts): what it plays by -
+	// and whether its picture is up and on the moment the clock is at, as
+	// that changes. Its page shows something else till it is, and none of
+	// what a game is come up on (its city, its show, how far it is built).
+	clock?: ClockGame;
+	onLive?: (on: boolean) => void;
 };
 
 // Where the picture is, for how fine it is found it can be drawn there (see
@@ -598,12 +623,17 @@ const CourtHere = ({
 	picks,
 	onShowable,
 	flush = false,
+	clock,
+	onLive,
+	join,
 	onThreadBroke,
 	leadInSeen = false,
 	cover,
 }: Props & {
 	// (The court on a thread of its own gone wrong: made again, here.)
 	onThreadBroke?: () => void;
+	// On the league's clock: the part of it to have next (see clockJoin.ts).
+	join?: ClockJoin;
 	// Its broadcast's lead-in up already, while it was built (see
 	// BuildShow.tsx).
 	leadInSeen?: boolean;
@@ -884,7 +914,9 @@ const CourtHere = ({
 	const partAt = gameParts.findIndex((part) => cursor <= part.to);
 	const partOn = partAt < 0 ? Math.max(0, gameParts.length - 1) : partAt;
 	stagingWants.current = () => ({
-		at: partOn,
+		at: join
+			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
+			: partOn,
 		held: !pageStarted.current && startFirstHere(),
 	});
 	useEffect(() => {
@@ -981,11 +1013,13 @@ const CourtHere = ({
 				`drawing ${gpuOn ? "gpu" : "off"}`,
 				picks
 					? `recap plays ${picks.length}`
-					: condensed
-						? "condensed"
-						: keyPlays?.settings.on
-							? `key plays ${keyPlays.settings.minutes} min`
-							: "whole game",
+					: clock
+						? "on the league's clock"
+						: condensed
+							? "condensed"
+							: keyPlays?.settings.on
+								? `key plays ${keyPlays.settings.minutes} min`
+								: "whole game",
 				`${rate}x`,
 				...(along ? ["along"] : follower ? ["follower"] : []),
 				introKind ? `intro ${introKind}` : "no intro",
@@ -1268,6 +1302,7 @@ const CourtHere = ({
 	// what is over the picture shown, the play-by-play stepped on, the
 	// pregame show (see pageHears), each with what the page has now.
 	const pageCalls = (): PageCalls => ({
+		onLive,
 		onReady,
 		onJump,
 		onLost,
@@ -1357,6 +1392,7 @@ const CourtHere = ({
 		condensed,
 		whole,
 		dpr: typeof devicePixelRatio === "number" ? devicePixelRatio : 1,
+		clockOff: clock ? getRoomClockOffset() : 0,
 	};
 	const controlsSaid = useRef<Controls | undefined>(undefined);
 	if (!sameControls(controlsSaid.current, controls)) {
@@ -1386,6 +1422,7 @@ const CourtHere = ({
 		calls: leadInCalls(leadInBarsOf(boxScore, scoreBug)),
 		clear: startersClear(leadInBarsOf(boxScore, scoreBug)),
 		build: buildHere(),
+		clock,
 	};
 	const gameSaid = useRef<GameOf | undefined>(undefined);
 	if (!sameGame(gameSaid.current, gameNow)) {
@@ -1957,6 +1994,9 @@ const CourtHere = ({
 // built beside it. A live game's only (not a clip's, a preview's or a
 // scene's). How far it is built, 0 to 1, while it is: undefined, the court
 // up.
+// (How long a game on the league's clock is taken to need to come up, the
+// first time - see clockJoin.ts.)
+const joinUsual = () => (startFirstHere() ? 20_000 : 8000);
 const firstWanted = (p: Props) =>
 	!!p.events &&
 	p.events.length > 0 &&
@@ -1964,7 +2004,17 @@ const firstWanted = (p: Props) =>
 	p.until === undefined &&
 	!p.preview &&
 	!p.authored;
-const useBuiltFirst = (p: Props): number | undefined => {
+const HAND_OVER_MS = 20_000;
+// HELD BACK: the rest of a game built beside its picture. The phone's memory
+// test (tools/court3d-memory/budget.ts gate) had the tab at 1,611 to 1,833 MB
+// at most over seven runs of it, whether one part or five were in first - its
+// line 1,780 - and 1,437 to 1,570 with the game built whole first. So whole
+// first, till a builder and the page beside it hold less. 2026-12-22.
+const BUILDS_BESIDE: boolean = false;
+const useBuiltFirst = (
+	p: Props,
+	join: ClockJoin | undefined,
+): number | undefined => {
 	const { gender } = useLocal(["gender"]);
 	const gid: number | undefined = p.boxScore?.gid;
 	const wanted = () => (firstWanted(p) ? buildFirstHere() : undefined);
@@ -1981,19 +2031,26 @@ const useBuiltFirst = (p: Props): number | undefined => {
 		const ac = new AbortController();
 		const up = courtUp(gid);
 		const parts = partsOf(p.events);
-		const k = parts.findIndex((part) => p.cursor <= part.to);
+		const k = join
+			? join(roomNow(), undefined, joinTakes(joinUsual()))
+			: parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
 		// (The part its picture can start on: this one, or - Key Plays - the
-		// last of those its reel is picked from first.)
-		const through = Math.max(
-			at,
-			readyPartOf(
-				parts,
-				readyLineOf(p.events, {
-					keyReel: !p.condensed && !!p.keyPlays?.settings.on,
-				}),
-			) ?? 0,
-		);
+		// last of those its reel is picked from first. The last there is, on a
+		// phone with no room to build beside it: every one, for now - see
+		// BUILDS_BESIDE.)
+		const through =
+			BUILDS_BESIDE && buildsBesideHere()
+				? Math.max(
+						at,
+						readyPartOf(
+							parts,
+							readyLineOf(p.events, {
+								keyReel: !p.condensed && !!p.keyPlays?.settings.on,
+							}),
+						) ?? 0,
+					)
+				: parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
@@ -2020,13 +2077,15 @@ const useBuiltFirst = (p: Props): number | undefined => {
 				how === "saved"
 					? `game ${gid} built already, read back from this device`
 					: how === "staged"
-						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up, the rest built beside it`
+						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
 						: `game ${gid} not built first: staged beside the picture after all`,
 			);
 			setSt({ gid });
 			up();
 			unwatch();
-			ac.abort();
+			// (Nothing more of it begun till the court asks for it, its own
+			// start first: see stageCourt.ts START ORDER.)
+			setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
 		});
 		return () => {
 			ac.abort();
@@ -2042,6 +2101,7 @@ const useBuiltFirst = (p: Props): number | undefined => {
 const cityWanted = (p: Props) =>
 	firstWanted(p) &&
 	!p.along &&
+	!p.clock &&
 	p.cursor === 0 &&
 	p.boxScore?.cityFilm !== undefined;
 
@@ -2056,8 +2116,34 @@ const SHOW_GOES_MS = 300;
 // look at the building.
 const Court3D = (props: Props) => {
 	const [made, setMade] = useState(0);
-	const building = useBuiltFirst(props);
+	const { clock, events } = props;
+	const join = useMemo(
+		() => (clock && events ? makeClockJoin(clock, events) : undefined),
+		[clock, events],
+	);
+	const building = useBuiltFirst(props, join);
 	const gid: number | undefined = props.boxScore?.gid;
+	// (On the league's clock: how long it took to come up - its first part in
+	// and its picture up. See clockJoin.ts.)
+	const comingUp = useRef<{ from?: number; staged?: true; up?: true }>({});
+	useEffect(() => {
+		comingUp.current = { ...comingUp.current, from: performance.now() };
+		return () => {
+			comingUp.current = {};
+		};
+	}, [gid]);
+	const cameUp = (what: "staged" | "up") => {
+		const c = comingUp.current;
+		c[what] = true;
+		if (join && c.staged && c.up && c.from !== undefined) {
+			const ms = performance.now() - c.from;
+			c.from = undefined;
+			joinTook(ms, joinUsual());
+			logLine(
+				`on the league's clock: ready to show ${(ms / 1000).toFixed(1)} s after it was opened`,
+			);
+		}
+	};
 	const [seenFor, setSeenFor] = useState<number | undefined>(undefined);
 	// THE CITY IT IS IN, first of all (see city/CityFilm.tsx): on a computer
 	// over the court as it gets ready; on a phone with nothing of the 3D on
@@ -2098,7 +2184,7 @@ const Court3D = (props: Props) => {
 	}, [going, gid]);
 	return (
 		<>
-			{waiting || over ? (
+			{(waiting || over) && !clock ? (
 				<div
 					// (Over the court: no room of its own, its picture on the
 					// court's, which comes next on the page.)
@@ -2127,15 +2213,25 @@ const Court3D = (props: Props) => {
 					/>
 				</div>
 			) : null}
-			{waiting ? null : (
+			{waiting ? (
+				clock ? (
+					<PictureSpace flush={props.flush} />
+				) : null
+			) : (
 				<CourtHere
 					key={made}
 					{...props}
+					join={join}
 					leadInSeen={seen}
 					cover={city}
 					onShown={() => {
 						setUpFor(gid);
+						cameUp("up");
 						props.onShown?.();
+					}}
+					onStaged={(k) => {
+						cameUp("staged");
+						props.onStaged?.(k);
 					}}
 					onThreadBroke={() => {
 						setMade((n) => n + 1);

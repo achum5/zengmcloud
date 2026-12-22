@@ -25,6 +25,8 @@ export type Camera = {
 	// Upright: the floor is seen in perspective, but everything standing on it
 	// rises straight up the screen at its full height (see project).
 	upright: boolean;
+	// How far off what it looks at is (feet, straight out from it).
+	to?: number;
 };
 
 const sub = (a: Pt3, b: Pt3): Pt3 => ({
@@ -146,6 +148,7 @@ export const cameraAt = (
 		viewW,
 		viewH,
 		upright,
+		to: depth,
 	};
 };
 

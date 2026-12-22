@@ -152,6 +152,9 @@ export const STORES: Store[] = [
 ];
 const AUTO_FLUSH_INTERVAL = 4000; // 4 seconds
 
+// See flushIfHeavy: two busy college nights' box scores and replays, about 50 MB.
+const MAX_HELD_TILL_SAVED = 400;
+
 // SCHOOLS' ROWS (the college level): a school is a row of the pro teams
 // store, and its season and its team stats rows of the pro teamSeasons and
 // teamStats stores, tid = its school tid (common/college.ts), saved exactly
@@ -324,6 +327,9 @@ type StoreInfo = {
 
 	// Should be true if we want to fetch data from getData on a new season, even with autoSave disabled. This happens if you use season in getData such that there are objects for future seasons left out of the cache.
 	getDataWithAutoSaveDisabled?: boolean;
+
+	// ROWS HELD ONLY TILL THEY'RE SAVED: which of the store's rows leave memory once the database has them. For the ones a season makes thousands of (every college box score, every saved replay), which a page left open kept for as long as it was up - over a gigabyte in a season, and a device in charge of auto play is left open for days - till the browser ended it (out of memory, 12-22). getData never loads them either, so whoever reads one looks here and then on disk, in that order: a row gone from here is on disk by then, but one read from disk first can be saved and let go before the look here.
+	heldTillSaved?: (id: number | string) => boolean;
 };
 
 export const storeInfos: Record<Store, StoreInfo> = {
@@ -384,8 +390,8 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		autoIncrement: false,
 		// Current season's pro games. College games (gids from COLLEGE_GID_MIN,
 		// about 6,000 box scores a season) are in the same store and never
-		// loaded: the cache only holds the ones written since it was filled,
-		// apart from the pro ones (see _gamesOf), and pages read them from disk.
+		// loaded: the cache only holds the ones not saved yet, apart from the
+		// pro ones (see _rowsOf), and pages read them from disk.
 		getData: async (tx, season) => {
 			const store = tx.objectStore("games");
 			// A season's index entries are in gid order, pro before college
@@ -399,6 +405,7 @@ export const storeInfos: Record<Store, StoreInfo> = {
 			);
 			return games.filter((game) => game.season === season);
 		},
+		heldTillSaved: (id) => isCollegeGid(Number(id)),
 	},
 	headToHeads: {
 		pk: "season",
@@ -413,6 +420,7 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		autoIncrement: false,
 		// No getData on purpose: these can be large and numerous, so they must
 		// never be bulk-loaded into memory. Reads hit disk directly.
+		heldTillSaved: () => true,
 	},
 	recapReels: {
 		pk: "gid",
@@ -461,6 +469,7 @@ export const storeInfos: Record<Store, StoreInfo> = {
 		autoIncrement: false,
 		// No getData on purpose: each row is a whole picture, read only when a
 		// game or the team editor asks for it.
+		heldTillSaved: () => true,
 	},
 	messages: {
 		pk: "mid",
@@ -836,7 +845,7 @@ class Cache {
 	// nothing has changed (util/liveGameShown.ts).
 	writes = 0;
 
-	// College games written since the cache was filled (see getData for games).
+	// College games not saved yet (see getData and heldTillSaved for games).
 	// They're rows of the games store, kept apart from its pro rows so that
 	// getAll, getAllByKey and every other read of the whole store stay pro
 	// games only, the way pro code expects; get, put and delete by gid reach
@@ -892,7 +901,7 @@ class Cache {
 		return this._schoolRows[store];
 	}
 
-	// College games in memory (written since the cache was filled), by gid.
+	// College games in memory (the ones not saved yet), by gid.
 	async collegeGamesByKey(): Promise<Record<number, CollegeGame>> {
 		await this._waitForStatus("full");
 		return this._collegeGames;
@@ -1544,11 +1553,46 @@ class Cache {
 		// Recompute rather than setting to false, because there may be new writes that happened while waiting for the transaction, or dirty stores not in storesToCheck
 		this._dirty = this._hasPendingWrites();
 
+		for (const { store, dirtyRecords } of pending) {
+			this._letGoSaved(store, dirtyRecords);
+		}
+
 		if (updateLastPlayed) {
 			// Update lastPlayed
 			await league.updateMeta({
 				lastPlayed: new Date(),
 			});
+		}
+	}
+
+	// These rows are in the database: the ones held only till then (see heldTillSaved) leave memory, unless they've been written again since.
+	_letGoSaved(store: Store, ids: Iterable<number | string>) {
+		const { heldTillSaved } = storeInfos[store];
+		if (!heldTillSaved) {
+			return;
+		}
+		for (const id of ids) {
+			if (heldTillSaved(id) && !this._dirtyRecords[store].has(id)) {
+				delete this._rowsOf(store, id)[id];
+			}
+		}
+	}
+
+	// Between the days of a long sim, which is otherwise saved when it ends: saved now if it has made this many of the rows held only till then.
+	async flushIfHeavy(maxHeld = MAX_HELD_TILL_SAVED) {
+		let held = 0;
+		for (const store of STORES) {
+			const { heldTillSaved } = storeInfos[store];
+			if (heldTillSaved) {
+				for (const id of this._dirtyRecords[store]) {
+					if (heldTillSaved(id)) {
+						held += 1;
+					}
+				}
+			}
+		}
+		if (held > maxHeld) {
+			await this.flush();
 		}
 	}
 
@@ -1959,6 +2003,9 @@ class Cache {
 				this._deleteRow(store, change.id, owed);
 			} else {
 				this._storeObj("put", store, change.value, owed);
+				if (!owed) {
+					this._letGoSaved(store, [change.id]);
+				}
 			}
 		}
 	}

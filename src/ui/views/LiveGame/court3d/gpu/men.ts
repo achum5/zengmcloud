@@ -233,6 +233,11 @@ const CLOTH_UNDER = {
 	thigh: 0.016,
 	leg: [0.17, 0.24],
 	waist: [0.62, 0.66],
+	// (His shorts under a top worn over his uniform - see OVER_KIT_WEAR -
+	// from below its hem on up: their cloth moves, its hem over them does
+	// not.)
+	kit: 0.015,
+	hem: [0.36, 0.39],
 } as const;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
@@ -766,6 +771,11 @@ ${out(
 		under = max(under, ${CLOTH_UNDER.trunk} * max(
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
 			1.0 - smoothstep(${CLOTH_UNDER.waist[0]} * H, ${CLOTH_UNDER.waist[1]} * H, y.z)));
+	}
+	if (wears > ${OVER_KIT_WEAR - 0.5} && wears < ${WEARS - 0.5} &&
+		face.y < 0.5 && abs(face.x - ${GARB.shorts}.0) < 0.5) {
+		under = ${CLOTH_UNDER.kit} *
+			smoothstep(${CLOTH_UNDER.hem[0]} * H, ${CLOTH_UNDER.hem[1]} * H, y.z);
 	}
 	if (under > 0.0${modes ? " && uMode <= 1" : ""}) {
 		under *= H;

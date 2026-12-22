@@ -1385,40 +1385,14 @@
 	border: 0;
 	background: none;
 }
+// (Held for its box score: no text picked out under the finger.)
+.lh-gc-live .lh-gc-card {
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
 .lh-gc-live .lh-gc-card > .lh-gc-acts {
 	z-index: 3;
-}
-.lh-gc-chance {
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	padding: 0.4rem 0.15rem 0;
-	b {
-		min-width: 2.2rem;
-		font-size: 0.78rem;
-		font-weight: 800;
-		line-height: 1;
-		font-variant-numeric: tabular-nums;
-		&:last-child {
-			text-align: right;
-		}
-	}
-}
-.lh-gc-chance-bar {
-	flex: 1;
-	display: flex;
-	gap: 2px;
-	height: 0.45rem;
-	span {
-		background: var(--gc-a-bg);
-		box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.35);
-		border-radius: 0.15rem 0 0 0.15rem;
-	}
-	span + span {
-		flex: 1;
-		background: var(--gc-h-bg);
-		border-radius: 0 0.15rem 0.15rem 0;
-	}
 }
 .lh-gc-foot {
 	display: flex;

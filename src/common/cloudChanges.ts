@@ -16,6 +16,76 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1740,
+		date: "2026-12-22",
+		text: "3D press conferences look closer to real ones. Whoever is talking leans in with his arms on the table, uses his hands and looks around the room at the reporters, who watch whoever is speaking. For the photo, everyone lines up close and smiles at the cameras. The microphones, water bottles and tables are new, and the wall behind them is softly out of focus.",
+	},
+	{
+		n: 1739,
+		date: "2026-12-22",
+		text: "3D games have alley-oops that are laid in, not only dunked: the man goes up with both hands over his head, catches the lob up by the rim and lays it in with one hand before he comes down. Expect one about every two games.",
+	},
+	{
+		n: 1738,
+		date: "2026-12-22",
+		text: "The gear editor (Customize Player and Team Gear) is much quicker to use. The player stays on screen while you change his gear, the pieces are split into Top, Legs and Feet, and picking one zooms in on it. Auto now says what he's wearing, colors are picked from swatches, and there's a Save button right there.",
+	},
+	{
+		n: 1737,
+		date: "2026-12-22",
+		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",
+	},
+	{
+		n: 1736,
+		date: "2026-12-22",
+		text: "Live games on the Daily Schedule, a team's schedule and a playoff series page: press and hold one (or hover over it on a computer) for its box score so far, the same card as holding a live score at the top.",
+	},
+	{
+		n: 1735,
+		date: "2026-12-22",
+		text: "The 3D hotel lobby and practice gym look like the real places. The lobby has wood walls, a polished striped floor, brass elevators, a front desk and loaded bell carts. The gym has a weight room and offices behind glass, baskets along the walls, and real folding chairs and coolers.",
+	},
+	{
+		n: 1734,
+		date: "2026-12-22",
+		text: "3D pregame looks closer to TV. Players warming up stand at ease between shots, look around and watch the ball instead of standing stiff. The star in a close-up keeps his face to the camera to the end, and players aren't cut off by the injury report. The stands are still filling up, and the loose thread on sleeves and the torn-looking shirt hems are gone.",
+	},
+	{
+		n: 1733,
+		date: "2026-12-22",
+		text: "Press and hold a live score at the top of the page (or hover over it on a computer) for that game's box score so far: the score by quarter, shooting, turnovers and rebounding, and each team's best players, updating as the game goes on. A tap still opens the game.",
+	},
+	{
+		n: 1732,
+		date: "2026-12-22",
+		text: "3D players carry their weight more like real ones: they lean into their first steps, come up as they get going, and sit back upright to stop instead of staying bent over. Walking or running, their weight goes over the foot they're standing on.",
+	},
+	{
+		n: 1731,
+		date: "2026-12-22",
+		text: "3D games: players no longer keep running one way and turning straight back. Defenders do it about a third less than before, close to how often NBA defenders do, and teammates away from the ball half as often.",
+	},
+	{
+		n: 1730,
+		date: "2026-12-22",
+		text: "The game no longer crashes after being left open for a long time, like on the device in charge of simming. Every saved replay and college box score stayed in the device's memory until the page was loaded again. Now they leave it as soon as they're saved.",
+	},
+	{
+		n: 1729,
+		date: "2026-12-22",
+		text: "3D games: the stripes along the bottom of the shorts now go all the way around each leg. They used to fade out toward the outside. It fixes every team at once, college and pro, in every era's shorts.",
+	},
+	{
+		n: 1728,
+		date: "2026-12-22",
+		text: "3D games on phones are drawn much more plainly: flat drawn faces instead of 3D heads, and no reflections of the players in the floor. A game holds about a third less memory while you watch, so it should run smoother and close less. Computers look the same as before.",
+	},
+	{
+		n: 1727,
+		date: "2026-12-22",
+		text: "Live game cards no longer show each team's chance to win. The spread on them is live instead: it starts at the pregame line and moves with the score and the clock.",
+	},
+	{
 		n: 1726,
 		date: "2026-12-22",
 		text: "The bus, hotel, training room, war room, shootaround and gym scenes have more life in them. Players walk into the hotel, pick up a key and wait for the elevator, a hurt player gets his ankle taped, teammates talk across the bus aisle, and the general manager walks over to the board. The cameras in every scene now look for faces nobody and nothing is in front of.",

@@ -66,6 +66,17 @@ export const clockGame = (row: ClockRow): ClockGame | undefined => {
 	};
 };
 
+// THE PICTURE TO WATCH ONE IN (MpLiveBroadcast.view). The 3D court plays a
+// game out in about the time a real one takes to play. A league day squeezed
+// into an hour has no time for that: its biggest plays instead, each as the
+// clock gets to it (court3d/clockReel.ts).
+const COURT_3D_MS_PER_MINUTE = 15_000;
+export const CLOCK_REEL_VIEW = "reel";
+export const clockGameView = ({
+	msPerMinute,
+}: Pick<ClockGame, "msPerMinute">) =>
+	msPerMinute >= COURT_3D_MS_PER_MINUTE ? "3d" : CLOCK_REEL_VIEW;
+
 export const clockGameLive = (game: ClockGame, now: number) =>
 	now < game.endsAt;
 
@@ -85,6 +96,18 @@ export const clockGameAt = (game: ClockGame, now: number) => {
 			? Math.min(1, Math.max(0, (now - startsAt) / (endsAt - startsAt)))
 			: 1;
 	return { period, played: Math.floor(from + through * (to - from)) };
+};
+
+// And the moment it gets somewhere (ms): so many seconds of game played, in
+// that period.
+export const clockGameWhen = (
+	game: ClockGame,
+	{ period, at }: { period: number; at: number },
+) => {
+	const { startsAt, endsAt, from, to } = game.periods[period]!;
+	return to > from
+		? startsAt + ((at - from) / (to - from)) * (endsAt - startsAt)
+		: startsAt;
 };
 
 // The score as it stands, as a live game's screen has it. untimedFrom: the

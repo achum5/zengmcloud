@@ -1,3 +1,4 @@
+import { detailNow } from "../detail.ts";
 import { coarseHere } from "../here.ts";
 import {
 	type Fetched,
@@ -988,6 +989,8 @@ export const prepGpu = (
 		sc.men && fl && cut !== "sheet" && cut !== "props"
 			? gearReady(gl)
 			: undefined;
+	// (A phone's game, drawn plainly: see detail.ts `plain`.)
+	const plain = !f.venue && detailNow().plain;
 	// Who shows in the floor (his shadows, his reflection) - not a man sat
 	// down, nor the four at the table - and who has a pool of shadow round
 	// his feet (not those four).
@@ -1195,7 +1198,7 @@ export const prepGpu = (
 				}
 				continue;
 			}
-			if (!HELD.has(man.look)) {
+			if (!HELD.has(man.look) || plain) {
 				continue;
 			}
 			const at = ofOne();
@@ -1203,7 +1206,7 @@ export const prepGpu = (
 			gearOnes.push({ piece: heldPiece(man.st.pid, man.b.k), at });
 			kOf.set(man.st.pid, man.b.k);
 		}
-		if (!f.venue) {
+		if (!f.venue && !plain) {
 			for (const c of f.crew ?? []) {
 				if (!isPhotographer(c.st.pid)) {
 					continue;
@@ -1593,7 +1596,7 @@ export const prepGpu = (
 				);
 				gl.enable(gl.DEPTH_TEST);
 				// (Under test, neither: see bench.ts.)
-				if (cut !== "under") {
+				if (cut !== "under" && !plain) {
 					shineOn(g, true, onceOf());
 				}
 				lap("under", "shine");
@@ -1884,7 +1887,9 @@ export const prepGpu = (
 				const once = onceOf();
 				gl.clearStencil(0);
 				gl.clear(gl.STENCIL_BUFFER_BIT);
-				shineOn(g, false, once);
+				if (!plain) {
+					shineOn(g, false, once);
+				}
 				lap("under", "shine");
 				pool();
 				gl.enable(gl.BLEND);
@@ -2326,6 +2331,9 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sitTalk",
 	"sitListen",
 	"standPhone",
+	// (At the table, and stood in a row, at a press conference.)
+	"sitMicListen",
+	"sitMicBack",
 ]);
 // Sat down - on the bench, in a chair at a table: not seen in the floor.
 const SAT_ANIMS: ReadonlySet<string> = new Set([
@@ -2337,6 +2345,9 @@ const SAT_ANIMS: ReadonlySet<string> = new Set([
 	"tableClasp",
 	"sitTalk",
 	"sitListen",
+	"sitMicTalk",
+	"sitMicListen",
+	"sitMicBack",
 	"sitCall",
 	"sitComfort",
 ]);

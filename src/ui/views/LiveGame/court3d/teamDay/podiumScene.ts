@@ -7,11 +7,12 @@ import {
 } from "../canvases.ts";
 import { cutPaint } from "../cut.ts";
 import { makeCourtRng } from "../../courtRng.ts";
-import { dress, faceFor, type CrewMember } from "../crew.ts";
+import { dress, faceFor, inCloth, type CrewMember } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
 import { lightness, shade, type Look } from "../figure.ts";
 import { mood, type Mood } from "../mood.ts";
 import type { AnimName } from "../poses.ts";
+import type { Sat } from "../seated.ts";
 import { accentOf, drawLogo, fitText, mainOf } from "../pressVenue.ts";
 import { planeDress } from "./planeScene.ts";
 import type { PicSlot, Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
@@ -74,9 +75,11 @@ const ALBEDO: Record<string, string> = {
 	mic: "#101114",
 	grilleMic: "#3a3c41",
 	micFlag: "#1d2a3d",
-	bottle: "#cfe2ec",
+	bottle: "#a9bbc5",
 	bottleCap: "#f1f1ee",
+	label: "#1d2a3d",
 	phone: "#141518",
+	phoneGlass: "#0b0c0f",
 	recorder: "#9da0a5",
 	lectern: "#1d2a3d",
 	lecternLogo: "#1d2a3d",
@@ -107,6 +110,7 @@ export const PODIUM_STYLE: RoomStyle = {
 	logo: ["micFlag", "lecternLogo", "wallLogo"],
 	fleck: ["carpet", "riser"],
 	pic: ["backdrop", "skirt"],
+	soft: true,
 	lamps: ["lightPanel", "softbox", "lens"],
 	exposure: 1.2,
 };
@@ -289,6 +293,7 @@ export const podiumLook = ({
 			backdrop: ground,
 			skirt: skirtGround,
 			micFlag: lightness(main) > 0.85 ? "#e9e9e6" : main,
+			label: main,
 			lectern: wall,
 			lecternLogo: wall,
 		},
@@ -478,6 +483,10 @@ const mediaMan = (team: PodiumTeam): CrewMember => {
 	};
 };
 
+// The table: half its length, how deep; the chairs at it, how high over the
+// stage (see podium.py).
+const TABLE = { x: 4, d: 2.5 } as const;
+const SEAT_UP = 1.6;
 // Sat in a chair: his hips this high over its seat, a little behind its
 // middle.
 const HIPS_OVER = 0.22;
@@ -507,6 +516,8 @@ const answering = (
 	r: () => number,
 	// How he feels (see mood.ts).
 	feels: Mood,
+	// How he sits as he hears a question out, or the other answer one.
+	hears: AnimName,
 ): Step[] => {
 	const out: Step[] = [];
 	let t = t0;
@@ -518,7 +529,7 @@ const answering = (
 			return;
 		}
 		if (!talks) {
-			out.push({ t0: a, t1: b, anim: "sitListen" });
+			out.push({ t0: a, t1: b, anim: hears });
 			return;
 		}
 		// (Something in the middle of a long answer: a laugh or a smile - or,
@@ -530,26 +541,26 @@ const answering = (
 			const k: AnimName =
 				roll >= light
 					? feels.joy < 0
-						? "sitListen"
+						? hears
 						: "sitSmile"
 					: roll < 0.5 * light
 						? "sitLaugh"
 						: "sitSmile";
 			out.push(
-				{ t0: a, t1: m, anim: "sitTalk" },
+				{ t0: a, t1: m, anim: "sitMicTalk" },
 				{ t0: m, t1: m + 2200, anim: k },
-				{ t0: m + 2200, t1: b, anim: "sitTalk" },
+				{ t0: m + 2200, t1: b, anim: "sitMicTalk" },
 			);
 			return;
 		}
-		out.push({ t0: a, t1: b, anim: "sitTalk" });
+		out.push({ t0: a, t1: b, anim: "sitMicTalk" });
 	};
 	for (const a of inTurn) {
 		say(t, Math.max(t, a.t0));
 		out.push({
 			t0: Math.max(t0, a.t0),
 			t1: Math.min(t1, a.t1),
-			anim: "sitListen",
+			anim: hears,
 		});
 		t = Math.min(t1, a.t1);
 	}
@@ -648,12 +659,16 @@ export const stagePodium = ({
 }): Staged => {
 	const rng = makeCourtRng(`podium|${seed}|${season ?? ""}`);
 	const sp = spotsOf(room);
-	const { hx, hy, tgy, tz } = measuresOf(room);
+	const { hx, hy, rz, tgy, tz } = measuresOf(room);
 	const key = `${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`;
 	const placed: Placed[] = [];
 	const coach = coachesOf(team, 0)[0]!;
 	const gm = frontOffice(team, 1)[0]!;
-	const cast: CrewMember[] = [coach, gm];
+	// (What they have on made as cloth: they are who it is about.)
+	const cast: CrewMember[] = [coach, gm].map((m) => ({
+		...m,
+		dress: inCloth(m.dress),
+	}));
 
 	// WHO TALKS: its best player first, then one of the next few; then the
 	// general manager and the head coach together. (Fewer players, the
@@ -696,7 +711,7 @@ export const stagePodium = ({
 	// The men at the table: in their chairs on their turn, away the rest.
 	const seatAt = (i: number) => {
 		const c = sp.seats[i] ?? sp.seats[0]!;
-		return { at: off(c, dirOf(c), -HIPS_BACK), yaw: c.angle, z: c.z };
+		return { at: off(c, dirOf(c), -HIPS_BACK), yaw: c.angle };
 	};
 	// (Away: each a few feet from the next - turned as he will sit, so he
 	// isn't seen turning round as he comes on.)
@@ -705,20 +720,27 @@ export const stagePodium = ({
 		yaw: sp.seats[0]?.angle ?? 0,
 	});
 	const byPid = new Map<number, (Step & { at: Pt; yaw: number })[]>();
-	const zOf = new Map<number, number>();
 	for (const turn of turns) {
 		for (const [j, w] of turn.who.entries()) {
 			const s = seatAt(w.chair);
-			zOf.set(w.pid, s.z);
 			// (Of two, the first answers the first question, the other the
 			// second.)
 			const talksAt = (a: Ask) =>
 				turn.who.length === 1 || (j === 0) === a.t0 < (turn.t0 + turn.t1) / 2;
 			const own = asks.filter((a) => a.t0 >= turn.t0 && a.t0 < turn.t1);
 			const pr = makeCourtRng(`podium|talk|${seed}|${w.pid}|${turn.t0}`);
+			const hears: AnimName = pr() < 0.45 ? "sitMicBack" : "sitMicListen";
 			let steps: Step[];
 			if (turn.who.length === 1) {
-				steps = answering(turn.t0, turn.t1, own, true, pr, feels);
+				steps = answering(
+					turn.t0,
+					turn.t1,
+					own,
+					true,
+					pr,
+					feels,
+					"sitMicListen",
+				);
 			} else {
 				// Two of them: each talks after his question, listens to the
 				// other.
@@ -729,11 +751,11 @@ export const stagePodium = ({
 					const b = marks[m + 1]!;
 					const asked = own.find((q) => q.t0 === a);
 					if (asked) {
-						steps.push({ t0: a, t1: b, anim: "sitListen" });
+						steps.push({ t0: a, t1: b, anim: "sitMicListen" });
 					} else {
 						const prev = own.filter((q) => q.t1 <= a).at(-1);
 						const mine = prev ? talksAt(prev) : j === 0;
-						steps.push(...answering(a, b, [], mine, pr, feels));
+						steps.push(...answering(a, b, [], mine, pr, feels, hears));
 					}
 				}
 			}
@@ -761,8 +783,8 @@ export const stagePodium = ({
 		placed.push({
 			pid,
 			beats: beatsOf(filled),
-			anim: "sitListen",
-			hips: (zOf.get(pid) ?? tz - 0.85) + HIPS_OVER,
+			anim: "sitMicListen",
+			floor: rz,
 		});
 	}
 
@@ -966,8 +988,50 @@ export const stagePodium = ({
 			);
 		}
 	}
+	// Their chairs, up to the table.
+	const sat: Sat = {
+		up: SEAT_UP,
+		table: {
+			x0: -TABLE.x,
+			x1: TABLE.x,
+			y0: tgy - TABLE.d / 2,
+			y1: tgy + TABLE.d / 2,
+			z: tz,
+		},
+	};
+	const seats = (x: number, y: number) =>
+		sp.seats.some((_, i) => {
+			const { at } = seatAt(i);
+			return Math.hypot(at.x - x, at.y - y) < 0.05;
+		})
+			? sat
+			: undefined;
+	// The reporters, their faces: who of them asked last.
+	const crowd = order.map((i) => {
+		const s = sp.rows[i]!;
+		return { x: s.x, y: s.y, z: s.z + 2.4 };
+	});
+	const askerOf = asks.map((a) =>
+		order.findIndex((i) => askers.get(i)?.includes(a)),
+	);
 	return {
-		...assemble({ placed, cast, shots, walls: room }),
+		...assemble({ placed, cast, shots, walls: room, seats }),
+		house: {
+			crowd,
+			faces: (pid) => byPid.has(pid),
+			asks: (t) => {
+				const u = t % DAY_LOOP;
+				let last: number | undefined;
+				let from = -Infinity;
+				for (const [k, a] of asks.entries()) {
+					if (a.t0 <= u && a.t0 > from) {
+						from = a.t0;
+						last = askerOf[k];
+					}
+				}
+				return last;
+			},
+		},
 		strangers: (pid) => pid <= REPORTER_PID && pid > MEDIA_PID,
 	};
 };

@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import { bowlMatrix } from "../bowlData.ts";
 import { makeCamera, type Rig } from "../camera.ts";
+import { hideOf } from "../pressStage.ts";
 import { lotsIn, parseRoom, type Room } from "./room.ts";
 import { faceMatrix, GRAIN_ACROSS, paintGrain } from "./surfaces.ts";
 
@@ -103,6 +104,24 @@ describe("a room's lots", () => {
 		}
 		assert.isBelow(drawn / all, 0.75);
 	});
+});
+
+test("what is left out of the press room isn't drawn, all else is", async () => {
+	const room = await roomOf("press");
+	// (Nothing out of the picture: all of it before the camera.)
+	const all = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+	const groupOf = (i: number) => (room.pos[room.index[i]! * 4 + 3]! >> 8) & 255;
+	for (const hide of [0, hideOf("photo"), hideOf("podium"), hideOf(3)]) {
+		const seen = new Uint8Array(room.index.length);
+		for (const [first, count] of lotsIn(room.lots, all, hide)) {
+			seen.fill(1, first, first + count);
+		}
+		for (let i = 0; i < seen.length; i++) {
+			const g = groupOf(i);
+			const out = g > 0 && ((hide >>> (g - 1)) & 1) === 1;
+			assert.strictEqual(seen[i], out ? 0 : 1, `${i} of group ${g}`);
+		}
+	}
 });
 
 describe("what a room is made of", () => {

@@ -1,4 +1,4 @@
-import type { NationalTag, Phase, View } from "./types.ts";
+import type { LiveBox, NationalTag, Phase, View } from "./types.ts";
 
 // QUICK LOOKS AT WHAT A LINK OPENS (see ui/util/linkPreview.ts): what a link
 // points at, and what its card shows. One kind of card per kind of thing; the
@@ -28,6 +28,9 @@ export type LinkPreviewTarget =
 	| { kind: "rivalry"; team: string; opp: string }
 	// A season's standings (standings/:season/:type).
 	| { kind: "standings"; season?: string; type?: string; conf?: string };
+
+// How many of each side's men a game's card has.
+export const GAME_BOX_ROWS = 5;
 
 export const linkPreviewKey = (target: LinkPreviewTarget) =>
 	JSON.stringify(target);
@@ -93,6 +96,9 @@ export type LinkPreviewGame = {
 	total?: number;
 	// A national game's network, as the schedule tags it.
 	national?: NationalTag;
+	// Being played live: its box score as the card opens (it asks again as
+	// the game goes on).
+	liveBox?: LiveBox;
 	// Still to come: the two teams' seasons per game and their regular
 	// season against each other (home first), as the Playoff Series page
 	// shows a series'.

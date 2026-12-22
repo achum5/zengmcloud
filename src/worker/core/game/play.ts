@@ -1885,6 +1885,10 @@ const playDays = async (
 			if (numDays > 0) {
 				// Keep playing, unless a stop was requested
 				if (run.shouldContinue()) {
+					// (A long sim's box scores and replays, before there are too
+					// many to hold.)
+					await idb.cache.flushIfHeavy();
+
 					if (g.get("phase") !== PHASE.PLAYOFFS) {
 						await team.checkRosterSizes("other");
 					}

@@ -10,8 +10,8 @@ import type {
 	BoxScoreFlow,
 	LineupLine,
 	OnCourt,
-	Stint,
 } from "../../worker/util/gameTimeline.ts";
+import type { Stint } from "../../common/stints.ts";
 import type { FloorBox } from "../../worker/util/gameShifts.ts";
 import { formatClock } from "../../common/formatClock.ts";
 import { groupsOf, MAX_LINEUPS, MIN_LINEUP_SEC } from "../../common/lineups.ts";

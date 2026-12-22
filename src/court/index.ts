@@ -21,27 +21,19 @@ const post = (m: FromThread, transfer: Handed[] = []) => {
 };
 
 // (What comes in before what is to hear it is loaded: held, then heard in
-// the order it came.)
+// the order it came - each once. What is to hear it takes the place of this,
+// and has what was held, in the one step (see the end): with both listening
+// for even a moment between, one coming just then is heard twice - as a
+// builder's first seems to have been on Alex's iPhone, 2026-12-22.)
 const early: MessageEvent[] = [];
-const hold = (e: MessageEvent) => {
+self.onmessage = (e: MessageEvent) => {
 	early.push(e);
-};
-self.addEventListener("message", hold);
-const heardEarly = () => {
-	self.removeEventListener("message", hold);
-	for (const e of early) {
-		self.dispatchEvent(
-			new MessageEvent("message", { data: e.data, ports: [...e.ports] }),
-		);
-	}
-	early.length = 0;
 };
 
 if (self.name === COURT_DRAWS) {
 	// THE COURT DRAWING: asked first whether it can here; then made, the
 	// device and the settings as the page has them set before anything of
 	// it is loaded (some of it goes by them from the moment it is).
-	self.removeEventListener("message", hold);
 	let heard: ((m: ToThread) => void) | undefined;
 	let waiting: ToThread[] | undefined;
 	// What it says, gathered and sent the page a frame's worth at a time.
@@ -122,5 +114,12 @@ if (self.name === COURT_DRAWS) {
 		}
 	};
 } else {
-	void import("./stage.ts").then(heardEarly);
+	void import("./stage.ts").then(({ serve }) => {
+		serve();
+		const hear = self.onmessage!;
+		for (const e of early) {
+			hear.call(self, e);
+		}
+		early.length = 0;
+	});
 }

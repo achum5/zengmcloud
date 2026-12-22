@@ -362,18 +362,18 @@ const sweepPlayed = async (night: CollegeScheduleGame[]) => {
 		return night;
 	}
 	const gids = night.map((game) => game.gid);
-	const inMemory = await idb.cache.collegeGamesByKey();
+	// (The cache's first: heldTillSaved in db/Cache.ts.)
 	const saved = new Set(
-		(await idb.league.getAllKeys(
-			"games",
-			IDBKeyRange.bound(Math.min(...gids), Math.max(...gids)),
-		)) as number[],
+		Object.keys(await idb.cache.collegeGamesByKey()).map(Number),
 	);
+	for (const gid of await idb.league.getAllKeys(
+		"games",
+		IDBKeyRange.bound(Math.min(...gids), Math.max(...gids)),
+	)) {
+		saved.add(gid);
+	}
 	const orphaned = new Set(
-		orphanedScheduleGids(
-			night,
-			(gid) => Object.hasOwn(inMemory, gid) || saved.has(gid),
-		),
+		orphanedScheduleGids(night, (gid) => saved.has(gid)),
 	);
 	if (orphaned.size === 0) {
 		return night;
