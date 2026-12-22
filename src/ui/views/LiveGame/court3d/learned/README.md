@@ -72,8 +72,8 @@ call was played on 39 of 100 ball screens, no more than chance. Now 65 are
 (the ball goes early on many of the others). The odds of a call make up for
 the rest (`COVER_CALL`, `COVER_LEAN`), so that what is played is each team's
 own mix. The same moments with every defense on the Nets' system and on the
-Blazers': drops on 42 and 71 of 100 ball screens (the real teams 45 and 76),
-55 and 55 without; the league 63 (61), 56 without. `coverW` 0 is without.
+Blazers': drops on 38 and 69 of 100 ball screens (the real teams 45 and 76),
+55 and 55 without; the league 59 (61), 56 without. `coverW` 0 is without.
 Tools and fits: `/mnt/project-files/threads/called-coverages`.
 
 **The screen played out** (`r.*` in `engine.bin`, `screenOut` in `nets.ts`,
@@ -100,8 +100,18 @@ by how long till a screen planned for him and how far off the screener he is,
 by how near a mate closing on his man is with none planned, and by how long
 since it was set - and off it he goes in at the rim as straight as NBA men as
 quick as he did. The screener comes as much nearer his spot as NBA screeners
-with as long left and as far to go. Quantile tables from 60 SportVU games, 21
-more held out. `settings.useW`, `useInW` and `walkW` 0 turn them off.
+with as long left and as far to go, and the man with it stays no farther from
+him than 3 in 4 of them did (`roomTo`). A planned screen whose screener is
+farther off than NBA ones were with as little left waits for him (`waitFor` in
+`engine.ts`, `dueIn`), and the next pass with it as far as there is time; the
+shooter sets them too, till the last 1.5 s before his shot. Quantile tables
+from 60 SportVU games, 21 more held out. `settings.useW`, `useInW` and `walkW` 0 turn them off.
+
+**Over the screen or under it** (`screenRoute.ts`). The man it is set on is
+drawn over it or under it by the handler's three-point rating and where he is
+as it comes, then goes as far past the screener each 0.4 s as his own draw
+among NBA men going his way from there (`sideNext`), till 1.1 s after it is set
+or he is under it. `settings.screenSideW` 0 turns it off.
 
 **A screen off the ball run off** (`offScreen.ts`, `offWhere` in
 `engine.ts`). A pin-down, flare or back screen the plan has is set on the way
@@ -112,6 +122,15 @@ is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
 his own draw among NBA men then, and comes by beside the screener as they did.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
 labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
+
+**One way at a time** (`oneWay.ts`; `keysFrom`, `placesNow` in `engine.ts`). A
+man in an action has a place to be 1.5 s after it starts and a key by the next
+catch, and drawn apart they sent him one way and then straight back. His key is
+laid from his place, for him alone; his place is drawn as the action starts,
+from where he is and how he is going then, and goes with his catch or shot if
+he has one; he is due there by the smoothest way from how he is going. A
+screener off the ball sets it only where he can be by then, and stays the less
+the farther he goes after. `settings.oneWay` 0 turns it off.
 
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the

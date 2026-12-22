@@ -139,8 +139,11 @@ let takeNear = new Int32Array(0);
 let takeSx = new Float64Array(0);
 let takeSy = new Float64Array(0);
 let takeFrom = 0;
-// (What the play wants of him, outside of that.)
-let takeWant: WantTo = () => false;
+// (What the play wants of him, outside of that - let go of once he is
+// stepped: held on to, it kept every man's path through the part with it,
+// 5 MB, till the next part was stepped.)
+const NOTHING_WANTED: WantTo = () => false;
+let takeWant = NOTHING_WANTED;
 const takeSpot: Pt = { x: 0, y: 0 };
 const takenIn = (
 	want: WantTo,
@@ -546,6 +549,7 @@ export const followWith = (body: Body): Follow => {
 			}
 			out.push({ t, x: m.x, y: m.y, vx: m.vx + px / dt, vy: m.vy + py / dt });
 		}
+		takeWant = NOTHING_WANTED;
 		return out;
 	};
 };
