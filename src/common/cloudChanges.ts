@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1701,
+		date: "2026-12-22",
+		text: "3D players' knees go round each other instead of through, and their hands no longer jump from one place to another: a shooter's off hand comes down as he lands, a dribbler's arm stays with the ball on the run, and arms go up for a rebound or a contest only as fast as an arm can.",
+	},
+	{
 		n: 1700,
 		date: "2026-12-22",
 		text: "Some 3D games took about half as long again to get ready, all because of one player who sat down for the rest of the game. They now get ready about a third sooner, and play out just the same.",
