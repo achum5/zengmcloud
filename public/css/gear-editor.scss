@@ -1,0 +1,105 @@
+// The gear editors (Customize Player's Gear, Team Gear): the player, how he is
+// shown beside him, and under both a line to each piece - or, where there is
+// room, the pieces beside him.
+.gear-editor {
+	container: gear-editor / inline-size;
+	margin-bottom: 1rem;
+}
+.gear-editor-grid {
+	display: grid;
+	grid-template-areas:
+		"preview controls"
+		"form form";
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.75rem;
+	align-items: start;
+}
+.gear-editor-preview {
+	grid-area: preview;
+}
+.gear-editor-controls {
+	grid-area: controls;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	max-width: 270px;
+	.btn {
+		padding-left: 0.25rem;
+		padding-right: 0.25rem;
+	}
+}
+.gear-editor-form {
+	grid-area: form;
+	max-width: 27rem;
+}
+@container gear-editor (min-width: 38rem) {
+	.gear-editor-grid {
+		grid-template-areas:
+			"preview form"
+			"controls form";
+		grid-template-rows: auto 1fr;
+		column-gap: 1.25rem;
+	}
+}
+
+.gear-row {
+	display: grid;
+	grid-template-columns: 5.75rem minmax(0, 1fr);
+	align-items: center;
+	column-gap: 0.5rem;
+	margin-bottom: 0.4rem;
+}
+.gear-row-picks {
+	display: flex;
+	gap: 0.4rem;
+	.form-select {
+		flex: 1 1 0;
+		min-width: 0;
+		text-overflow: ellipsis;
+	}
+}
+.gear-row-note {
+	grid-column: 2;
+}
+.gear-shoe-colors {
+	display: flex;
+	justify-content: space-between;
+	margin: 0 0 0.4rem 6.25rem;
+	font-size: 0.75rem;
+	> span {
+		display: flex;
+		align-items: center;
+		gap: 0.3rem;
+	}
+}
+
+// A color, and the button that opens the rest of them.
+.gear-swatch {
+	display: block;
+	width: 1.1rem;
+	height: 1.1rem;
+	padding: 0;
+	border: 1px solid $gray-500;
+	border-radius: $border-radius-sm;
+}
+.gear-row-picks .gear-color,
+.gear-color {
+	flex: 0 0 auto;
+	width: auto;
+	min-width: 2.9rem;
+	text-align: left;
+}
+.gear-colors {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.5rem;
+	.gear-swatch {
+		width: 1.9rem;
+		height: 1.9rem;
+	}
+	.gear-swatch[aria-pressed="true"] {
+		outline: 2px solid $primary;
+		outline-offset: 1px;
+	}
+}
