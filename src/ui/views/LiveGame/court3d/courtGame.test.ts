@@ -108,6 +108,7 @@ const gameOf = (g: Partial<GameOf>): GameOf => ({
 	foulsUntilBonus: undefined,
 	spread: undefined,
 	neutralSite: false,
+	clipFirst: false,
 	starters: [
 		roster.filter((p) => p.team === 0).map((p) => p.pid),
 		roster.filter((p) => p.team === 1).map((p) => p.pid),

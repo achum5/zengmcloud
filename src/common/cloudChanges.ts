@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1708,
+		date: "2026-12-22",
+		text: "A 3D highlight comes up on a phone in about half the time from the tap, with every player's face in from its first picture.",
+	},
+	{
 		n: 1707,
 		date: "2026-12-22",
 		text: "Players and coaches in 3D scenes show how they feel, in their faces and how they carry themselves: glad or beaten after a game by how close it was and what was riding on it, worked up in a tight fourth quarter, quiet on the flight home after a loss, and nervous, stunned or in tears on draft night. No two take it quite alike.",

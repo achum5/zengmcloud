@@ -761,7 +761,15 @@ const CourtHere = ({
 	// (And no game's staging begun meanwhile, this one's or any other's -
 	// see stageCourt.ts pageStarting: over with the page's start.)
 	const startOver = useRef<() => void>(() => {});
+	// (A clip's, on a phone: from when its play is in - see stageCourt.ts A
+	// CLIP FIRST.)
+	const [clipIn, setClipIn] = useState<number | undefined>();
+	const clipWaits = clip && startFirstHere() && clipIn !== gid;
 	useEffect(() => {
+		if (clipWaits) {
+			pageStarted.current = false;
+			return;
+		}
 		// (Come on with the city over it - a computer: the game staged under
 		// that, not left till a picture nobody sees yet is up.)
 		if (cover) {
@@ -787,7 +795,7 @@ const CourtHere = ({
 			over();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [gid]);
+	}, [gid, clipWaits]);
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
 		roster,
@@ -824,6 +832,7 @@ const CourtHere = ({
 		onFail,
 		(tl) => {
 			shotsOf(tl);
+			setClipIn(gid);
 			onStagedRef.current?.(gid);
 		},
 		shotsOf,
@@ -1373,6 +1382,7 @@ const CourtHere = ({
 		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
 		stake: stakesFelt(stakes),
 		seen: leadInSeen,
+		clipFirst: clip && startFirstHere(),
 		calls: leadInCalls(leadInBarsOf(boxScore, scoreBug)),
 		clear: startersClear(leadInBarsOf(boxScore, scoreBug)),
 		build: buildHere(),
@@ -1810,7 +1820,8 @@ const CourtHere = ({
 				logos={[awayLogo, homeLogo]}
 				// (Still being staged - see stageCourt.ts: not stuck. The pregame
 				// show is what it is staged behind.)
-				staging={staging}
+				// (And a clip in, its picture still being made ready.)
+				staging={staging || (clip && !pictureUp)}
 			/>
 			{authoredProp ? (
 				authoredProp.card && intro.call >= 0 ? (
