@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1846,
+		date: "2026-12-22",
+		text: "3D games: players' shorts stay whole. Their legs no longer show through them or tear holes in them as they run, cut and slide.",
+	},
+	{
 		n: 1845,
 		date: "2026-12-22",
 		text: "A live college national title game no longer gives away its champion. The title, the Most Outstanding Player, the season's awards pages, the news about them and the final Top 25 come out when it ends.",
