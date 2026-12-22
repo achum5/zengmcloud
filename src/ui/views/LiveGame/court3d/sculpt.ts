@@ -3742,6 +3742,7 @@ export const build = (
 		// it, rested on his knee; a microphone. As his pose has it, whatever
 		// is drawn of it here - see gpu/gear.ts.)
 		const camera = q.camera > 0.5 ? 1 : q.cameraLap > 0.5 ? 2 : 0;
+		const onto = which === "R" ? st.hold?.R : st.hold?.L;
 		// (Off the ball he holds, his fingers kept out of it all the same:
 		// see handRig.ts.)
 		fingers[side] = cup
@@ -3754,19 +3755,21 @@ export const build = (
 			: {
 					...(held ? { ball: held.ball, ballR: HELD_BALL_R, near: true } : {}),
 					grip:
-						q.inHands > 0.5
-							? "inHands"
-							: q.hung > 0.5
-								? "pinch"
-								: camera > 0
-									? which === "R"
-										? "shutter"
-										: camera === 1
-											? "cradle"
-											: "drape"
-									: mic
-										? "mic"
-										: grip,
+						onto?.grip && onto.w > 0.5
+							? onto.grip
+							: q.inHands > 0.5
+								? "inHands"
+								: q.hung > 0.5
+									? "pinch"
+									: camera > 0
+										? which === "R"
+											? "shutter"
+											: camera === 1
+												? "cradle"
+												: "drape"
+										: mic
+											? "mic"
+											: grip,
 				};
 		// (See handMasses: on the ball, each finger laid round it.)
 		const ball = touch > 0 && touch < 0.5 ? undefined : cup;

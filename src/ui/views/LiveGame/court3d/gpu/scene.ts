@@ -1075,6 +1075,8 @@ export const prepGpu = (
 		// the first time, much of the page's work on the frame; all of them
 		// at once, on a phone, a second or more of its thread.)
 		const menFrom = performance.now();
+		// (Nothing of anybody in the floor of a room of its own.)
+		const carpet = !!f.venue?.room && !f.venue.court;
 		let fresh = 0;
 		let behind = 0;
 		for (const one of all) {
@@ -1085,7 +1087,7 @@ export const prepGpu = (
 			if (ahead) {
 				deeps.add(ahead);
 			}
-			if (!inSight(cam, one.st, one.body)) {
+			if (!inSight(cam, one.st, one.body, carpet)) {
 				continue;
 			}
 			sc.menCount.seen += 1;
@@ -2325,6 +2327,7 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	// draftGuests.ts.)
 	"tableSit",
 	"tableClap",
+	"tableClasp",
 	"chairSit",
 	"kneel",
 	"kneelLap",
@@ -2353,6 +2356,11 @@ const SAT_ANIMS: ReadonlySet<string> = new Set([
 	"chairSit",
 	"tableSit",
 	"tableClap",
+	"tableClasp",
+	"sitTalk",
+	"sitListen",
+	"sitCall",
+	"sitComfort",
 ]);
 // (So far on the floor, ft, or round, radians, since: made ready again.)
 const SLOW_MOVE = 0.05;
@@ -2484,9 +2492,38 @@ const AT0: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT1: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT2: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT3: Projected = { x: 0, y: 0, depth: 0, k: 0 };
-const inSight = (cam: Camera, st: PlayerState, body: Body): boolean => {
+// (`carpet`: a floor nothing of him shows in - himself alone, no wider than
+// his arms reach, and no taller, sat, than he sits. A camera in among tables
+// of people had half of those just out of its picture drawn, all of them.)
+const REACH_FT = 3.4;
+const SAT_TALL = 0.78;
+const inSight = (
+	cam: Camera,
+	st: PlayerState,
+	body: Body,
+	carpet: boolean,
+): boolean => {
 	if (depthAt(cam, st.x, st.y, 0) < 3) {
 		return false;
+	}
+	if (carpet) {
+		const z = Math.max(0, st.z);
+		const sat = SAT_ANIMS.has(st.anim) && !st.from;
+		const foot = projectTo(cam, st.x, st.y, z - 0.5, AT0);
+		const top = projectTo(
+			cam,
+			st.x,
+			st.y,
+			z + body.H * (sat ? SAT_TALL : 1) + (sat ? 0.4 : 1),
+			AT1,
+		);
+		const half = REACH_FT * Math.max(foot.k, top.k);
+		return (
+			Math.max(foot.x, top.x) + half > 0 &&
+			Math.min(foot.x, top.x) - half < cam.viewW &&
+			foot.y > 0 &&
+			top.y < cam.viewH
+		);
 	}
 	const foot = projectTo(cam, st.x, st.y, 0, AT0);
 	const top = projectTo(cam, st.x, st.y, Math.max(0, st.z) + body.H + 1, AT1);

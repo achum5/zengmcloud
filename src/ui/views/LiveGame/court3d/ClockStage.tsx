@@ -91,7 +91,13 @@ const ClockStage = ({
 						),
 						// (The same people at the same tables all night - see
 						// draftGuests.ts - through a few times round the room.)
-						{ seed: String(made.season), span: CLOCK_LOOP * 6 },
+						{
+							seed: String(made.season),
+							span: CLOCK_LOOP * 6,
+							// (Two families in close as it is, with a phone's
+							// faces to share.)
+							most: { phone: 2, screen: 9 },
+						},
 					)
 				: undefined,
 		[made],

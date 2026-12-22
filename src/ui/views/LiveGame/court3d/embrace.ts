@@ -7,8 +7,9 @@
 // stand, their own builds and all: how far each leans and bends for their
 // chests to meet, where on the other's back each hand lies, which way each
 // elbow goes round him - and for a handshake, the one spot their two hands
-// meet. For every pair, in every scene and once the final horn has gone (see
-// acting.ts); nobody else is touched.
+// meet. So is a hand put on the shoulder of the one sat beside him, and a
+// phone held to his own ear, which is where his own head is. In every scene
+// and once the final horn has gone (see acting.ts); nobody else is touched.
 import { type Torso, torsoShape } from "./bodyShape.ts";
 import { bodyPoint, type PlayerState, poseOf, toBody } from "./evaluate.ts";
 import type { Pt3 } from "./geometry.ts";
@@ -39,6 +40,10 @@ const SHAKES = new Set<AnimName>([
 ]);
 // With hold of each other only this near (feet, across the floor).
 const NEAR = 3.2;
+// A hand on the one beside him (see poses.ts sitComfort); his phone to his
+// ear (sitCall). How much of the way there his arm is: Pose.hugN.
+const COMFORTS: AnimName = "sitComfort";
+const CALLS: AnimName = "sitCall";
 
 // Pressed in, their chests this much nearer than touching (feet: clothes and
 // all, they give); his hands this far off the other's back as drawn (the
@@ -88,6 +93,22 @@ const SHAKE_SIDE = 0.05;
 const GIVE_BACK = 0.52;
 const PUMP = 0.09;
 const PUMPS = 2;
+
+// A hand on his shoulder: the wrist so far out along it toward whoever's
+// hand it is, and up off it (feet: the shoulder's own thickness, and the
+// hand's); its pats that far up off it, so many of them. The palm down on
+// it, the fingers over it to his back.
+const ON_SHOULDER = { out: 0.3, up: 0.24, pat: 0.09, pats: 3 } as const;
+// (Leaning over to him for it, if he is out of reach: so far at most.)
+const LEAN_TO = 16;
+
+// A phone to his ear: his ear, from the middle of his head (its radii:
+// ahead, out to the side, up); the way his jaw goes from it, in to his
+// mouth; and his wrist from there: so far down it, out from it and back
+// (feet).
+const EAR = { f: 0.02, s: 0.98, u: -0.12 } as const;
+const JAW = { f: 0.42, s: -0.12, u: -0.9 } as const;
+const AT_EAR = { down: 0.44, out: 0.2, back: 0.12 } as const;
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, lo: number, hi: number) =>
@@ -343,6 +364,94 @@ const shaken = (a: Man, b: Man): [PlayerState, PlayerState] => {
 	return [one(a, 1), one(b, -1)];
 };
 
+// Her hand up onto the near shoulder of the man beside her: whichever of her
+// hands is on his side.
+const comforting = (me0: Man, him: Man): PlayerState => {
+	const w = me0.q.hugN;
+	const { st } = me0;
+	const between = norm({ x: him.st.x - st.x, y: him.st.y - st.y, z: 0 });
+	const left = between.x * Math.sin(st.yaw) - between.y * Math.cos(st.yaw) > 0;
+	const sides = [him.sk.armR.root, him.sk.armL.root].map((r) =>
+		bodyPoint(him.st, r),
+	) as [Pt3, Pt3];
+	const far = (p: Pt3) => (p.x - st.x) * between.x + (p.y - st.y) * between.y;
+	const [near, other] =
+		far(sides[0]) < far(sides[1]) ? sides : [sides[1], sides[0]];
+	// (Out along his shoulders, from the far one to the near.)
+	const out = norm({ x: near.x - other.x, y: near.y - other.y, z: 0 });
+	const back = { x: -Math.cos(him.st.yaw), y: -Math.sin(him.st.yaw) };
+	const pat =
+		ON_SHOULDER.pat *
+		Math.sin(
+			Math.PI * ON_SHOULDER.pats * clamp((st.phase - 0.4) / 0.25, 0, 1),
+		) **
+			2;
+	const spot = {
+		x: near.x + out.x * ON_SHOULDER.out + back.x * 0.08,
+		y: near.y + out.y * ON_SHOULDER.out + back.y * 0.08,
+		z: near.z + ON_SHOULDER.up + pat,
+	};
+	const reach = (me0.body.upper + me0.body.fore) * 0.96;
+	const short = (m: Man) => {
+		const r = bodyPoint(m.st, left ? m.sk.armL.root : m.sk.armR.root);
+		return Math.hypot(spot.x - r.x, spot.y - r.y, spot.z - r.z) - reach;
+	};
+	let me = me0;
+	const s0 = short(me0);
+	if (s0 > 0 && w > 0) {
+		// (As far over to him as gets it there.)
+		const s1 = short(
+			manOf({ ...st, hold: { ...NONE, lean: LEAN_TO } }, me0.body),
+		);
+		const lean = s1 < s0 ? LEAN_TO * clamp(s0 / (s0 - s1), 0, 1) : 0;
+		me = manOf({ ...st, hold: { ...NONE, lean: lean * w } }, me0.body);
+	}
+	const fingers = norm({
+		x: -out.x * 0.75 + back.x * 0.6,
+		y: -out.y * 0.75 + back.y * 0.6,
+		z: 0.02,
+	});
+	const on: HandOn = {
+		at: toBody(st, spot),
+		fingers: wayIn(st, fingers),
+		palm: wayIn(st, { x: 0, y: 0, z: -1 }),
+		elbow: wayIn(st, norm({ x: -back.x * 0.35, y: -back.y * 0.35, z: -1 })),
+		w: smooth(w),
+	};
+	return {
+		...me.st,
+		hold: { ...(me.st.hold ?? NONE), ...(left ? { L: on } : { R: on }) },
+	};
+};
+
+// His phone up to his right ear (his left, the other way round).
+const calling = (m: Man): PlayerState => {
+	const side = m.st.mirror ? 1 : -1;
+	const r = m.body.headR;
+	const { head } = m.sk;
+	const way = (v: { f: number; s: number; u: number }): V3 => {
+		const l = Math.hypot(v.f, v.s, v.u);
+		return { f: v.f / l, s: (side * v.s) / l, u: v.u / l };
+	};
+	const jaw = way(JAW);
+	const on: HandOn = {
+		at: {
+			f: head.f + r * EAR.f + jaw.f * AT_EAR.down - AT_EAR.back,
+			s: head.s + side * (r * EAR.s + AT_EAR.out) + jaw.s * AT_EAR.down,
+			u: head.u + r * EAR.u + jaw.u * AT_EAR.down,
+		},
+		fingers: way({ f: -0.22, s: -0.02, u: 1 }),
+		palm: way({ f: 0.25, s: -1, u: 0 }),
+		elbow: way({ f: 0.35, s: 0.55, u: -1 }),
+		w: smooth(Math.max(m.q.hugN, m.q.hugF)),
+		grip: "cradle",
+	};
+	return {
+		...m.st,
+		hold: { ...NONE, ...(side < 0 ? { R: on } : { L: on }) },
+	};
+};
+
 // Everybody at a moment, those with hold of each other holding on.
 export const holdOn = (
 	all: PlayerState[],
@@ -378,6 +487,43 @@ export const holdOn = (
 				manOf(p, bodyFor(p.pid)),
 				manOf(o, bodyFor(o.pid)),
 			);
+		}
+	}
+	for (const [i, st] of all.entries()) {
+		if (!st.shown || (st.anim !== COMFORTS && st.anim !== CALLS)) {
+			continue;
+		}
+		const me = manOf(st, bodyFor(st.pid));
+		if (st.anim === CALLS) {
+			out ??= [...all];
+			out[i] = calling(me);
+			continue;
+		}
+		// Whoever is beside her, on the side she is turned to.
+		let him: PlayerState | undefined;
+		let most = -Infinity;
+		const to = st.yaw + (st.look ?? 0) * RAD;
+		for (const o of all) {
+			const d = Math.hypot(o.x - st.x, o.y - st.y);
+			const facing =
+				((o.x - st.x) * Math.cos(to) + (o.y - st.y) * Math.sin(to)) /
+				Math.max(d, 0.1);
+			// (The man on the phone beside her, too: anybody but another with
+			// a hand out.)
+			if (
+				o !== st &&
+				o.shown &&
+				o.anim !== COMFORTS &&
+				d < NEAR &&
+				facing > most
+			) {
+				most = facing;
+				him = o;
+			}
+		}
+		if (him) {
+			out ??= [...all];
+			out[i] = comforting(me, manOf(him, bodyFor(him.pid)));
 		}
 	}
 	return out ?? all;

@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1716,
+		n: 1717,
 		date: "2026-12-22",
 		text: "3D games on phones: the photographers, the scorer's table crew and everyone else round the floor now have real 3D heads all game, instead of flat drawn ones. Watching a game also takes less of the phone's memory.",
+	},
+	{
+		n: 1716,
+		date: "2026-12-22",
+		text: "The 3D draft room while a team is on the clock is brought to life. The best players still on the board sit with their families and wait: hands locked, on the phone with an agent, laughing at a story, a parent's hand on a shoulder. The cameras stay on them, close up, and something else is going on each time they come back. Everybody sits at the right height with hands on the table, and the picture no longer goes black and starts over every minute.",
 	},
 	{
 		n: 1715,
