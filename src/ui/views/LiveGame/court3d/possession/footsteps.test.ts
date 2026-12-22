@@ -32,6 +32,7 @@ const pathOf = (
 	};
 };
 
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const INCHES = 78;
 const inOf = (
 	at: (t: number) => Pt,
@@ -114,7 +115,7 @@ describe("3D possession sim: where his feet come down", () => {
 			x: (13 * t) / 1000 - 10 * (Math.max(0, t - 100) / 1000) ** 2,
 			y: 0,
 		});
-		const duty = 0.36 - (0.11 * 6) / 13;
+		const duty = 0.38 - (0.14 * 6) / 13;
 		const plant = (down: number) =>
 			footsteps({
 				...inOf(at, 1000, () => 0),
@@ -177,44 +178,79 @@ describe("3D possession sim: where his feet come down", () => {
 	});
 
 	test("cutting hard: the plant goes down wide, outside the turn", () => {
-		// 13 ft/s east, then round to the north over a third of a second.
-		const turn = (t: number) =>
-			t < 1500
-				? 0
-				: t > 1850
-					? Math.PI / 2
-					: ((t - 1500) / 350) * (Math.PI / 2);
-		const at = pathOf({ x: 0, y: 25 }, 3000, (t) => [
-			13 * Math.cos(turn(t)),
-			13 * Math.sin(turn(t)),
-		]);
-		const steps = run(at, 3000, turn);
-		// The one down through the middle of the turn - or, there in the air
-		// between steps, the one coming down nearest it.
-		const plant =
-			steps.find((s) => s.t0 <= 1675 && s.t1 >= 1675) ??
-			steps
-				.filter((s) => s.t0 >= 1500 && s.t0 <= 1850)
-				.sort((a, b) => Math.abs(a.t0 - 1675) - Math.abs(b.t0 - 1675))[0]!;
-		assert.isDefined(plant);
-		// (Outside the turn: away from where it turns to - south-east of him.)
-		const c = at((plant.t0 + plant.t1) / 2);
-		const out = { x: Math.SQRT1_2, y: -Math.SQRT1_2 };
-		assert.isAbove((plant.x - c.x) * out.x + (plant.y - c.y) * out.y, 0.6);
+		// 13 ft/s east, then round to the north over a third of a second -
+		// from any moment of his stride.
+		const outs: number[] = [];
+		for (let from = 1300; from < 2000; from += 50) {
+			const turn = (t: number) => (clamp01((t - from) / 350) * Math.PI) / 2;
+			const at = pathOf({ x: 0, y: 25 }, 3000, (t) => [
+				13 * Math.cos(turn(t)),
+				13 * Math.sin(turn(t)),
+			]);
+			const steps = run(at, 3000, turn);
+			// The one down through the middle of the turn - or, there in the
+			// air between steps, the one coming down nearest it.
+			const mid = from + 175;
+			const plant =
+				steps.find((s) => s.t0 <= mid && s.t1 >= mid) ??
+				steps
+					.filter((s) => s.t0 >= from && s.t0 <= from + 350)
+					.sort((a, b) => Math.abs(a.t0 - mid) - Math.abs(b.t0 - mid))[0]!;
+			assert.isDefined(plant);
+			// (Outside the turn: away from where it turns to - south-east of
+			// him.)
+			const c = at((plant.t0 + plant.t1) / 2);
+			outs.push((plant.x - c.x - (plant.y - c.y)) * Math.SQRT1_2);
+		}
+		// (The outside foot, wide - and the inside one, when it is that one's
+		// turn, under him: never out to the inside.)
+		assert.isAtLeast(outs.filter((x) => x > 0.6).length, outs.length / 2);
+		assert.isAbove(Math.min(...outs), -0.3);
 	});
 
 	test("sliding: out and close, his feet never crossing", () => {
 		// Facing up the floor (+y), sliding along it (+x) at 7 ft/s and back.
 		const at = pathOf({ x: 40, y: 25 }, 4000, (t) => [t < 2000 ? 7 : -7, 0]);
 		const steps = run(at, 4000, () => Math.PI / 2, true);
+		// (Whenever both are on the floor: quick, the one that leads is up off
+		// it and on its way out again as the other closes.)
+		let both = 0;
 		for (let t = 200; t <= 4000; t += 25) {
-			const R = steps.findLast((s) => s.foot === 0 && s.t0 <= t);
-			const L = steps.findLast((s) => s.foot === 1 && s.t0 <= t);
+			const R = steps.find((s) => s.foot === 0 && s.t0 <= t && s.t1 >= t);
+			const L = steps.find((s) => s.foot === 1 && s.t0 <= t && s.t1 >= t);
 			if (!R || !L) {
 				continue;
 			}
+			both++;
 			// (Facing +y, his left is +x: see bodyPoint in evaluate.ts.)
 			assert.isAbove(L.x - R.x, 0.4, `at ${t}`);
+		}
+		assert.isAbove(both, 5);
+	});
+
+	test("sliding: his lead foot out, the other closing only as he is past it", () => {
+		// Facing up the floor (+y), sliding along it (+x): his left foot leads.
+		// As NBA men on film do (142 slides): some 3 steps a second, however
+		// quick he goes, the closing foot down .6 to .7 of a stride after the
+		// lead one.
+		for (const v of [4, 6, 8]) {
+			const at = pathOf({ x: 10, y: 25 }, 6000, () => [v, 0]);
+			const steps = run(at, 6000, () => Math.PI / 2, true).filter(
+				(s) => s.t0 > 1500 && s.t0 < 5500,
+			);
+			const rate =
+				((steps.length - 1) * 1000) / (steps.at(-1)!.t0 - steps[0]!.t0);
+			assert.closeTo(rate, 3.1, 0.25, `${v} ft/s`);
+			const lead = steps.filter((s) => s.foot === 1);
+			for (let i = 0; i < lead.length - 1; i++) {
+				const close = steps.find((s) => s.foot === 0 && s.t0 > lead[i]!.t0)!;
+				assert.closeTo(
+					(close.t0 - lead[i]!.t0) / (lead[i + 1]!.t0 - lead[i]!.t0),
+					0.65,
+					0.06,
+					`${v} ft/s`,
+				);
+			}
 		}
 	});
 

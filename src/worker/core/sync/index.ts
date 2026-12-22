@@ -40,6 +40,7 @@ export {
 	publishAutoPlayState,
 	refreshSyncUIState,
 	syncNudge,
+	liveWatchFree,
 	setAllLiveOpen,
 	watchLiveBroadcast,
 	liveBoxAt,

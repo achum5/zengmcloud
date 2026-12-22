@@ -5,6 +5,7 @@ import type {
 import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
 import { g } from "../../util/index.ts";
 import { promiseWorker } from "../../util/promiseWorker.ts";
+import { tabOpen } from "../../util/toUI.ts";
 import {
 	loadSchools,
 	schoolSeasonsOf,
@@ -100,13 +101,6 @@ const stillIdle = () => {
 	}, IDLE_MS);
 };
 
-// Is the page this worker's port came from still open? (Known only in a
-// shared worker; a dedicated one has the one page.)
-const hostOpen = (hostID: number) => {
-	const hosts = (promiseWorker as any)._hosts as Map<number, unknown>;
-	return !(promiseWorker as any)._sharedWorker || hosts.has(hostID);
-};
-
 // How the page starts the second worker; a test can start one its own way.
 type Starter = (port: MessagePort, hostID: number) => Promise<unknown>;
 const startOnPage: Starter = (port, hostID) =>
@@ -119,11 +113,11 @@ export const setCollegeSimStarter = (start: Starter | undefined) => {
 };
 
 const getPort = async (hostID: number) => {
-	if (port && portHost === hostID && hostOpen(hostID)) {
+	if (port && portHost === hostID && tabOpen(hostID)) {
 		return port;
 	}
 	dropPort();
-	if (refused.has(hostID) || !hostOpen(hostID)) {
+	if (refused.has(hostID) || !tabOpen(hostID)) {
 		return;
 	}
 	const channel = new MessageChannel();

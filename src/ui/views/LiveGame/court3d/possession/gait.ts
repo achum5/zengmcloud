@@ -5,14 +5,12 @@ import type { Signature } from "./signature.ts";
 // look like his - neither the patter of a man whose steps are too short
 // for how fast he goes, nor the slow loping of one whose are too long.
 //
-// Running, as NBA men do on the floor - quicker than runners on a track at
-// the same pace, each step shorter. Off broadcast film (a 1080p60 game
-// recap, 376 side-on steps): steps of 2.6 a second as the thigh swings
-// about 57 degrees apart, 2.85 at 67, 3.15 at 71, 3.5 at 89 - and our men
-// step so to swing their legs as far, from a trot at 2.55 a second to 3.1
-// at 13.5 ft/s. (The film's own paces, read off a moving camera and off
-// the foot down, come out low: our men read the same way come out at about
-// half theirs.) Toward flat out, as runners on a track do (Dorn, Schache &
+// Running, as NBA men do on the floor: 626 whole strides timed foot down to
+// the same foot down, their paces off the floor's own lines (227 men, two
+// games at 720p60): 2.6 steps a second at 7 to 11 ft/s, 2.7 at 12 to 14, 2.9
+// at 16 to 18. (An older read, off how far the thigh swings in a picture, had
+// 2.85 to 3.5: ours stepped a tenth quicker than men do, each step shorter.)
+// Toward flat out, as runners on a track do (Dorn, Schache &
 // Pandy 2012, J Exp Biol 215, table 2, legs 0.93 m long: 2.62 a second at
 // 11.5 ft/s, 2.94 at 17, 3.50 at 22.8, 4.36 at 29.5). Each step longer as
 // he goes faster, and quicker too. Walking (from the usual measures of men
@@ -26,13 +24,13 @@ const REF_INCHES = 69.3;
 // (So a real man's legs, floor to hip, are this share of his height.)
 export const LEG_SHARE = 0.93 / 0.0254 / REF_INCHES;
 const RUN: readonly [number, number][] = [
-	[0, 2.5],
-	[4.5, 2.55],
-	[7.5, 2.68],
-	[10.5, 2.88],
-	[13.5, 3.1],
-	[17, 3.33],
-	[22.83, 3.6],
+	[0, 2.3],
+	[4.5, 2.35],
+	[7.5, 2.52],
+	[10.5, 2.62],
+	[13.5, 2.8],
+	[17, 2.97],
+	[22.83, 3.5],
 	[29.49, 4.36],
 ];
 const WALK: readonly [number, number][] = [
@@ -44,9 +42,18 @@ const WALK: readonly [number, number][] = [
 	[5.58, 2.05],
 	[6.56, 2.2],
 ];
-// Backpedaling, each step is shorter for the pace, and quicker, than going
-// forward (backward running: about a tenth and a half quicker).
-const BACKPEDAL = 1.15;
+// Backpedaling, as NBA men on film do (126 whole strides): slow long steps
+// back at first, quicker than going forward from about 5 feet a second.
+const BACKPEDAL: readonly [number, number][] = [
+	[1, 1.6],
+	[2, 1.9],
+	[3, 2.1],
+	[4, 2.4],
+	[5, 2.7],
+	[7, 3],
+	[10, 3.25],
+	[16, 3.8],
+];
 
 const along = (keys: readonly [number, number][], v: number): number => {
 	if (v <= keys[0]![0]) {
@@ -90,6 +97,6 @@ export const stepsPerSecond = (
 	const base =
 		how === "walk"
 			? along(WALK, v * k)
-			: along(RUN, v * k) * (how === "backpedal" ? BACKPEDAL : 1);
+			: along(how === "backpedal" ? BACKPEDAL : RUN, v * k);
 	return base * k * own;
 };

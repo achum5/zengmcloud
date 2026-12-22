@@ -72,10 +72,10 @@ const BACK_MOST = 22;
 const OVER_MORE = 1.3;
 const OVER_MOST = 32;
 
-// HIS SHOULDERS' OWN WAY (heights; how far up, off the same looks): up, his arm all the way up; back, that
-// arm out to his side - less of it, out in front; forward, his hand reaching
-// out ahead as far as it goes, or across him; back, his elbow behind him; and
-// in toward his neck as it goes up.
+// HIS SHOULDERS' OWN WAY (heights; how far up, off the same looks): up, his
+// arm all the way up; back, that arm out to his side - less of it, out in
+// front; forward, his hand reaching out ahead as far as it goes, or across
+// him; back, his elbow behind him; and in toward his neck as it goes up.
 const GIRDLE = {
 	up: 0.052,
 	upFrom: 0,

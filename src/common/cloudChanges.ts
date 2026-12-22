@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1860,
+		date: "2026-12-22",
+		text: "3D players' bodies move more like real ones: arms stay outside the body and hang off the shoulders, waists only turn as far as a real one does, muscles swell as they work, and chests no longer snap forward when a shot is contested. White patches on bare shoulders and throats are gone too.",
+	},
+	{
+		n: 1859,
+		date: "2026-12-22",
+		text: "3D games: players move on their feet like real NBA players, with and without the ball. No more tapping their toes: steps are longer and slower, the foot folds up behind them as they run, and going sideways they push off, glide and close instead of pattering. Every step's length, speed and foot lift is matched to real game film.",
+	},
+	{
+		n: 1858,
+		date: "2026-12-22",
+		text: "Daily Schedule: on a computer, the best live game now plays in 3D by itself when you open today's page. Stop watching turns that off for the day. On phones, one slim row with the score and Start 3D takes the place of the big picture. The header and the ticker keep going while you watch there.",
+	},
+	{
+		n: 1857,
+		date: "2026-12-22",
+		text: "College tournaments are played on their real floors in 3D. Early-season events like the Maui Invitational, Players Era, Battle 4 Atlantis and Paradise Jam have the event's own court, 22 more conferences have the one from their 2026 tournament, and the NCAA Tournament has a floor for every site from 2027 on. It's in the real Team Info file: new leagues have it, and existing ones get it with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1856,
 		date: "2026-12-22",
 		text: "3D bodies move like real ones: backs bend and round instead of staying stiff as a board, shoulders rise and reach with the arms, and chests and waists are as deep as a real athlete's.",

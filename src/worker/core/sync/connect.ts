@@ -120,7 +120,11 @@ import {
 	updatePhase,
 	updatePlayMenu,
 } from "../../util/index.ts";
-import { ignoreHostClosedError, liveFlagShown } from "../../util/toUI.ts";
+import {
+	ignoreHostClosedError,
+	liveFlagShown,
+	tabOpen,
+} from "../../util/toUI.ts";
 import { coarseConnectionChanged } from "../../util/proCollege.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
 import {
@@ -2204,16 +2208,27 @@ export const setAllLiveOpen = (open: boolean, tab: Conditions = {}) => {
 	allLiveTab = open ? tab : {};
 };
 
+// Whether today's page may put a game in its picture without being asked: not
+// while this device is in one somewhere else, another tab's page left with its
+// game gone. (Left by a page that's gone, or this same one: nobody's.)
+export const liveWatchFree = (tab: Conditions = {}) =>
+	!activeBroadcast &&
+	!ownLiveSimUnderway() &&
+	(!isWatchingABroadcast() ||
+		(allLiveOpen &&
+			(allLiveTab.hostID === tab.hostID || !tabOpen(allLiveTab.hostID))));
+
 // Onto the live game page, in the game this device is following - or into the
-// picture on today's page. False: the picture it was for is gone, so it isn't
+// picture on today's page (nothing on the page held for that, only what tells
+// of the games live: see liveSpoilerGids). False: the picture it was for is gone, so it isn't
 // followed either.
 const openFollowedGame = async ({
 	gid,
 	playByPlay,
 	boxScore,
 }: NonNullable<typeof followedBroadcastPayload>) => {
-	followerHold.take();
 	if (!allLiveOpen) {
+		followerHold.take();
 		await toUI("openWatchedGame", [
 			helpers.leagueUrl(["live_game"]),
 			{

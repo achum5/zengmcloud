@@ -189,6 +189,7 @@ import {
 	setGamesOnScreen,
 	setPageAway,
 	syncNudge,
+	liveWatchFree,
 	setAllLiveOpen,
 	watchLiveBroadcast,
 	pushUnsyncedDays,
@@ -9510,6 +9511,8 @@ const api = {
 		updateLiveBroadcast,
 		endLiveBroadcast,
 		setAllLiveOpen,
+		liveWatchFree: async (_: undefined, conditions: Conditions) =>
+			liveWatchFree(conditions),
 		followedLiveGame,
 		// (Going to a game by itself.)
 		hopLiveGame: (gid: number) => watchLiveBroadcast(gid, true),

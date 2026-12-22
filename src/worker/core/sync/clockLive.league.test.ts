@@ -34,6 +34,7 @@ import { league, phase, season } from "../index.ts";
 import {
 	getFollowedBroadcastPayload,
 	leaveLiveBroadcast,
+	liveWatchFree,
 	setAllLiveOpen,
 	watchLiveBroadcast,
 } from "./connect.ts";
@@ -259,12 +260,16 @@ test("every device has the same games live, second by second, and nothing gives 
 		.sort((a, b) => a - b);
 	// The last of them, watched from where it is.
 	const last = liveClockGames().find(({ endsAt }) => endsAt === ends.at(-1))!;
+	assert.isTrue(liveWatchFree());
 	assert.isTrue(await watchLiveBroadcast(last.gid));
+	// (Its page is up: today's, opened in another tab, leaves it be.)
+	assert.isFalse(liveWatchFree());
 	const watched = getFollowedBroadcastPayload()!;
 	assert.strictEqual(watched.gid, last.gid);
 	assert.isAbove(watched.playByPlay.length, 200);
 	assert.isDefined(watched.boxScore.frozenRatings);
 	leaveLiveBroadcast(last.gid);
+	assert.isTrue(liveWatchFree());
 	// (Out of it, the game is as live as it was.)
 	assert.isTrue((await getLiveGate()).hidden.has(last.gid));
 	assert.isDefined(liveClockGame(last.gid));
@@ -279,6 +284,8 @@ test("every device has the same games live, second by second, and nothing gives 
 	setAllLiveOpen(true);
 	assert.isTrue(await watchLiveBroadcast(other.gid, true));
 	assert.strictEqual(getFollowedBroadcastPayload()?.gid, other.gid);
+	assert.isTrue(liveWatchFree());
+	assert.isFalse(liveWatchFree({ hostID: 2 }));
 	setAllLiveOpen(false);
 	leaveLiveBroadcast(other.gid);
 

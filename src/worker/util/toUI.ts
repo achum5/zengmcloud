@@ -52,3 +52,10 @@ export const toUIWithoutWaiting = <Name extends keyof typeof api>(
 ) => {
 	toUI(name, args, conditions).catch(ignoreHostClosedError);
 };
+
+// Whether a tab is still open. (Known only in a shared worker; a dedicated one
+// has the one page.)
+export const tabOpen = (hostID: number | undefined) => {
+	const hosts = (promiseWorker as any)._hosts as Map<unknown, unknown>;
+	return !(promiseWorker as any)._sharedWorker || hosts.has(hostID);
+};
