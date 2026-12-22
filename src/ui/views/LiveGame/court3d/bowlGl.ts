@@ -50,7 +50,14 @@ import {
 	paintedFansForced,
 } from "./fanPictures.ts";
 import { benchStep } from "./gpu/bench.ts";
+import { css } from "./gpu/gl.ts";
 import { COURT_W } from "./geometry.ts";
+import {
+	ROW_LIGHT_GLSL,
+	type RowsLight,
+	rowDim,
+	rowsLight,
+} from "./nearRows.ts";
 import { BANNER_GUTTER, BANNER_SWATCH, type BannerSheet } from "./arena.ts";
 import {
 	type BannerModel,
@@ -255,10 +262,9 @@ export const BATTEN_DROP = 15.6;
 // (So many of each way one hangs, at most.)
 const HUNG_MOST = 64;
 
-const linear = (hex: string): [number, number, number] => {
-	const h = hex.replace("#", "");
-	const c = [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16) / 255);
-	return c.map((v) =>
+export const linear = (color: string): [number, number, number] => {
+	const [r, g, b] = css(color);
+	return [r, g, b].map((v) =>
 		v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
 	) as [number, number, number];
 };
@@ -302,16 +308,19 @@ uniform float uBright;
 uniform float uRound;
 out vec2 vUv;
 out vec3 vLight;
-out vec2 vLm;
+out vec3 vLm;
 flat out int vMat;
 ${AIR_AT}
+${ROW_LIGHT_GLSL}
 void main() {
-	gl_Position = uM * vec4(aPos * uUnit, 1.0);
+	vec3 p = aPos * uUnit;
+	gl_Position = uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
 	vUv = aUv;
 	vLight = aLM.rgb * aLM.rgb * uBright;
-	// (On none of the lightmap: 65535.)
-	vLm = aLmUv.x > 0.99999 ? vec2(-1.0) : aLmUv;
+	// (On none of the lightmap: 65535. And how much of the light is on it:
+	// see nearRows.ts rowsLight.)
+	vLm = vec3(aLmUv.x > 0.99999 ? vec2(-1.0) : aLmUv, rowLight(p));
 	vMat = int(aLM.a * 255.0 + 0.5);
 	// (The ribbon's picture over and over, by the feet round it.)
 	if (vMat == ${RIBBON}) {
@@ -322,7 +331,7 @@ const SHELL_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec3 vLight;
-in vec2 vLm;
+in vec3 vLm;
 flat in int vMat;
 uniform vec3 uAlbedo[${M}];
 uniform vec3 uEmit[${M}];
@@ -344,13 +353,14 @@ void main() {
 	// corners' - and theirs again as its texels get smaller than the
 	// picture's pixels (the corners' are its mean, without its flicker).
 	vec3 lit = vLight;
-	vec2 lm = max(vLm, vec2(0.0));
+	vec2 lm = max(vLm.xy, vec2(0.0));
 	vec2 big = fwidth(lm) * vec2(textureSize(uLight, 0));
 	vec3 t = texture(uLight, lm).rgb;
 	if (uLmOn > 0.5 && vLm.x >= 0.0) {
 		float far = clamp(max(big.x, big.y) * ${(1 / LM_FADE).toFixed(4)} - 1.0, 0.0, 1.0);
 		lit = mix(t * t * uBright, vLight, far);
 	}
+	lit *= vLm.z;
 	if (vMat == ${WALL} || vMat == ${RIBBON}) {
 		// (The boards: their own light - see screenLight.ts.)
 		c = vMat == ${WALL} ? texture(uWall, vUv).rgb : texture(uRibbon, vUv).rgb;
@@ -388,6 +398,7 @@ uniform vec4 uShell;
 out vec3 vLight;
 out vec3 vColor;
 ${AIR_AT}
+${ROW_LIGHT_GLSL}
 void main() {
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
@@ -402,7 +413,7 @@ void main() {
 	// (5: a place on a bleacher's bench, built with it - no chair.)
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
-	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)};
+	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)} * rowLight(p);
 	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
 	// (Its shell its own color, where it has one: all of the seat but the
 	// front of its back - the first of its faces, four corners each, in
@@ -2479,14 +2490,33 @@ const runsOf = (
 	return { tris, fans, seats };
 };
 
+// (How the light goes over the near side's front rows - none of it anywhere
+// else: see nearRows.ts rowsLight.)
+const rowsLit = (
+	gl: WebGL2RenderingContext,
+	prog: Prog,
+	bowl: Bowl,
+	rows: Pick<RowsLight, "from" | "to"> | undefined,
+) => {
+	gl.uniform4fv(prog.u("uDim"), rowDim(bowl.anchors));
+	gl.uniform2f(prog.u("uDimOver"), rows?.from ?? 1e5, rows?.to ?? 2e5);
+};
+
 // The program its seats are drawn with, told how they are here, their model
 // ready - and the one its shell is, and its light if it is in.
-const seatsOn = (c: Card, bowl: Bowl, look: BowlLook, m: Float32Array) => {
+const seatsOn = (
+	c: Card,
+	bowl: Bowl,
+	look: BowlLook,
+	m: Float32Array,
+	rows?: Pick<RowsLight, "from" | "to">,
+) => {
 	const { gl, works, built } = c;
 	gl.useProgram(works.seats.p);
 	gl.uniformMatrix4fv(works.seats.u("uM"), false, m);
 	gl.uniform1f(works.seats.u("uUnit"), bowl.unit);
 	gl.uniform1f(works.seats.u("uBright"), bowl.brightest);
+	rowsLit(gl, works.seats, bowl, rows);
 	gl.uniform3fv(works.seats.u("uSeat"), linear(look.seatColor));
 	gl.uniform3fv(
 		works.seats.u("uSeatDark"),
@@ -2502,13 +2532,20 @@ const seatsOn = (c: Card, bowl: Bowl, look: BowlLook, m: Float32Array) => {
 	]);
 	gl.bindVertexArray(built.seatVao);
 };
-const shellOn = (c: Card, bowl: Bowl, look: BowlLook, m: Float32Array) => {
+const shellOn = (
+	c: Card,
+	bowl: Bowl,
+	look: BowlLook,
+	m: Float32Array,
+	rows?: Pick<RowsLight, "from" | "to">,
+) => {
 	const { gl, works, built } = c;
 	gl.useProgram(works.shell.p);
 	shellColors(works, bowl);
 	gl.uniformMatrix4fv(works.shell.u("uM"), false, m);
 	gl.uniform1f(works.shell.u("uUnit"), bowl.unit);
 	gl.uniform1f(works.shell.u("uBright"), bowl.brightest);
+	rowsLit(gl, works.shell, bowl, rows);
 	gl.uniform1f(
 		works.shell.u("uRound"),
 		bowl.anchors.ribbonRound ? bowl.anchors.ribbonRound / RIBBON_PIC_FT : 1,
@@ -2530,6 +2567,7 @@ const shellOn = (c: Card, bowl: Bowl, look: BowlLook, m: Float32Array) => {
 	return light;
 };
 
+const SEATS_DARKER = 2.8;
 // THE FRONT ROWS OF THE NEAR SIDE, for a camera up in it looking out over
 // them (see nearRows.ts): the first `rows` of them, the building and its
 // seats, drawn after the floor is, over it, by the frame's own camera `m` -
@@ -2561,7 +2599,12 @@ export const nearRowsOn = (
 	gl.depthMask(true);
 	gl.disable(gl.BLEND);
 	gl.disable(gl.CULL_FACE);
-	seatsOn(c, bowl, look, m);
+	const light = rowsLight(bowl.rows, rows);
+	// (Their seats under them, and behind them, a row further into the dark.)
+	seatsOn(c, bowl, look, m, {
+		from: light.from - SEATS_DARKER,
+		to: light.to - SEATS_DARKER,
+	});
 	for (const ch of mine) {
 		const n = ch.rows!.seat[rows - 1]!;
 		if (n > 0) {
@@ -2575,7 +2618,7 @@ export const nearRowsOn = (
 			);
 		}
 	}
-	shellOn(c, bowl, look, m);
+	shellOn(c, bowl, look, m, light);
 	const wide = bowl.index instanceof Uint32Array;
 	for (const ch of mine) {
 		const n = ch.rows!.tri[rows - 1]!;

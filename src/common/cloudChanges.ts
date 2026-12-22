@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1812,
+		date: "2026-12-22",
+		text: "The seats in 3D arenas are in the team's color again: for about half the teams they had come out solid white, most of all behind the fans at the bottom of the picture. Those last rows now fall into the dark, the way they do on a real broadcast.",
+	},
+	{
+		n: 1811,
+		date: "2026-12-22",
+		text: "Daily Schedule cards are shorter: the spread is up by the game's time or Final, and a final's Story button is on the team colors with the score. Tap a final's headline to read its recap.",
+	},
+	{
+		n: 1810,
+		date: "2026-12-22",
+		text: "Exhibition games work again: they were getting stuck on Simming.",
+	},
+	{
+		n: 1809,
+		date: "2026-12-22",
+		text: "There's a new league setting, Smart Late Game, that has teams play the end of a quarter and a close game the way NBA teams do. They hold for the last shot, go two for one, foul when they have to, shoot more threes when they're behind, and go to their best player. It starts off, so nothing changes unless your league turns it on.",
+	},
+	{
 		n: 1808,
 		date: "2026-12-22",
 		text: "Screens in 3D games look more like the NBA's. More ball screens are set out top instead of close to the basket, big men set more of them, some come right after a pass, and a man running off a screen gets the ball more often.",

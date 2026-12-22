@@ -2176,23 +2176,15 @@ td.fp-ladder-who {
 	align-self: center;
 }
 
-// A GAME'S LINE, and what there is to do about it.
+// A CARD'S LAST ROW: how its series stands, and to watch it or sim it.
 .hub-foot {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.3rem 0.75rem;
-	margin-top: auto;
 	font-size: 0.8rem;
 	font-weight: 600;
 	color: var(--bs-secondary-color);
-	font-variant-numeric: tabular-nums;
-}
-.hub-foot-lines {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0 0.75rem;
-	min-width: 0;
 	a {
 		color: inherit;
 	}
@@ -2363,6 +2355,7 @@ td.fp-ladder-who {
 	display: flex;
 	align-items: center;
 	gap: 0.35rem;
+	width: max-content;
 	padding: 0.2rem 0.55rem 0.25rem;
 	transform: translateX(-50%);
 	border-radius: 0 0 0.45rem 0.45rem;
@@ -2377,6 +2370,56 @@ td.fp-ladder-who {
 		font-size: 0.72rem;
 		font-weight: 600;
 		color: var(--bs-secondary-color);
+	}
+}
+// (Its line: under the time, or by its Final.)
+.hub-game-line {
+	display: flex;
+	gap: 0 0.6rem;
+	font-size: 0.7rem;
+	font-weight: 600;
+	color: var(--bs-secondary-color);
+	font-variant-numeric: tabular-nums;
+}
+.hub-game-tip {
+	flex-direction: column;
+	gap: 0.05rem;
+}
+.hub-game-when {
+	display: flex;
+	align-items: center;
+	gap: 0.35rem;
+}
+// (Its story, on the seam's other end: room round it for a thumb.)
+.hub-game-story {
+	position: absolute;
+	z-index: 2;
+	bottom: 0;
+	left: 50%;
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0.25rem 0.6rem 0.2rem;
+	transform: translateX(-50%);
+	border: 0;
+	border-radius: 0.45rem 0.45rem 0 0;
+	background: var(--bs-body-bg);
+	color: var(--bs-body-color);
+	font-size: 0.78rem;
+	font-weight: 700;
+	line-height: 1.2;
+	&::after {
+		content: "";
+		position: absolute;
+		inset: -0.9rem -0.4rem 0;
+	}
+	svg {
+		width: 0.75rem;
+	}
+	@media (hover: hover) {
+		&:hover {
+			text-decoration: underline;
+		}
 	}
 }
 .hub-game-mid .national-tag img {
@@ -2406,16 +2449,52 @@ a.hub-game-mid:hover {
 .hub-game .game-note-header a {
 	color: inherit;
 }
+// (Its headline opens its recap: no arrow off at the edge of it.)
+.hub-game .game-note-header {
+	.btn:not(:focus-visible) {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	@media (hover: hover) {
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+}
 .hub-game-more {
 	margin-top: 0.15rem;
 	font-size: 0.8rem;
 	line-height: 1.35;
 	color: var(--bs-secondary-color);
 }
+// (None of the card's own height: only what a taller one beside it leaves. A
+// column of it, so nothing shows but what fits whole.)
+.hub-game-room {
+	flex: 1 1 0;
+	height: 0;
+	min-height: 0;
+	margin-top: -0.45rem;
+	overflow: hidden;
+	columns: 1;
+	column-fill: auto;
+	&::before {
+		content: "";
+		display: block;
+		height: 0.15rem;
+	}
+	span {
+		display: block;
+		break-inside: avoid;
+	}
+}
 .hub-game-men {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0.75rem;
+	margin-top: auto;
 	font-size: 0.78rem;
 	line-height: 1.3;
 	a {

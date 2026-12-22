@@ -42,12 +42,16 @@ const KEYS = [
 
 export const simRealGame = async (
 	seed: number,
-	{ playByPlay = true }: { playByPlay?: boolean } = {},
+	{
+		playByPlay = true,
+		smartLateGame = false,
+	}: { playByPlay?: boolean; smartLateGame?: boolean } = {},
 ): Promise<{ events: any[]; players: any[]; result: any }> => {
 	const realRandom = Math.random;
 	try {
 		Math.random = rng(seed * 7919 + 13);
 		resetG();
+		g.setWithoutSavingToDB("smartLateGame", smartLateGame);
 		g.setWithoutSavingToDB("numActiveTeams", 2);
 		g.setWithoutSavingToDB("numTeams", 2);
 		g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);

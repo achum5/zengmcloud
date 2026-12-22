@@ -50,17 +50,13 @@ export const FIELD_RATING_KEYS = [
 	"pac",
 ] as const;
 
-export const courtRatingsFor = async (
-	pids: Iterable<number>,
+export const courtRatingsOf = (
+	players: { pid: number; ratings: { season: number }[] }[],
 	season: number,
 	keys: readonly string[] = COURT_RATING_KEYS,
-): Promise<Record<number, Record<string, number>>> => {
-	const want = [...new Set(pids)].filter((pid) => pid >= 0);
+): Record<number, Record<string, number>> => {
 	const out: Record<number, Record<string, number>> = {};
-	if (want.length === 0) {
-		return out;
-	}
-	for (const p of await idb.merged.players.getAll({ pids: want })) {
+	for (const p of players) {
 		// (A game from before his first season here: as he first was.)
 		const r = p.ratings.findLast((x) => x.season <= season) ?? p.ratings[0];
 		if (!r) {
@@ -76,6 +72,21 @@ export const courtRatingsFor = async (
 		out[p.pid] = row;
 	}
 	return out;
+};
+
+export const courtRatingsFor = async (
+	pids: Iterable<number>,
+	season: number,
+	keys: readonly string[] = COURT_RATING_KEYS,
+): Promise<Record<number, Record<string, number>>> => {
+	const want = [...new Set(pids)].filter((pid) => pid >= 0);
+	return want.length === 0
+		? {}
+		: courtRatingsOf(
+				await idb.merged.players.getAll({ pids: want }),
+				season,
+				keys,
+			);
 };
 
 // THE SAME MEN ON EVERY DEVICE, AND EVERY TIME. Read as above, a man's

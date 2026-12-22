@@ -30,6 +30,7 @@ import getWinner from "../../../common/getWinner.ts";
 import { formatClock } from "../../../common/formatClock.ts";
 import PlayByPlayLogger from "./PlayByPlayLogger.ts";
 import { choice, truncGauss, uniform } from "../../../common/random.ts";
+import { getSituation, lateShot, type Situation } from "./situation.ts";
 
 const SHOT_CLOCK = 24;
 // const NUM_TIMEOUTS_MAX_FINAL_PERIOD = 4;
@@ -65,6 +66,10 @@ const BREAKS = {
 };
 const BREAK_SOONEST = 1.2; // [seconds]
 const SET_MEAN = 8.6; // [seconds]
+// (Teams that hold for the last shot and work the clock late have a possession
+// fewer now and then, so the rest are a touch quicker: as many points a game.)
+const SMART_SET_MEAN = 8.5; // [seconds]
+const BRING_UP_MEAN = 4; // [seconds]
 const FRONTCOURT_MEAN = 6.25; // [seconds] - possessions that start there
 
 const TIP_IN_ONLY_LIMIT = 0.2; // [seconds] - only tip-ins from an inbound with less than this much time
@@ -355,6 +360,10 @@ class GameSim extends GameSimBase {
 	// College games only (collegeLevel/simGame.ts COLLEGE_SIM_OPTIONS).
 	college: CollegeSimTuning | undefined;
 
+	// What the score, the clock and the ball are worth, in a league whose teams
+	// play the end of a period by it (setting smartLateGame).
+	situation: Situation | undefined;
+
 	// A player's fractional skills do not change during a game, and synergy is
 	// recomputed on every substitution, so compute each man's eight sigmoids
 	// once.
@@ -409,6 +418,15 @@ class GameSim extends GameSimBase {
 		this.team = teams; // If a team plays twice in a day, this needs to be a deep copy
 		this.threePointTendencyShift = threePointTendencyShift ?? 0;
 		this.college = college;
+		if (g.get("smartLateGame")) {
+			this.situation = getSituation({
+				shotClock: this.shotClock,
+				threePointers: g.get("threePointers"),
+				twoFactor: g.get("twoPointAccuracyFactor"),
+				threeFactor: g.get("threePointAccuracyFactor"),
+				ftp: Math.min(0.95, 0.45 + 0.33 * g.get("ftAccuracyFactor")),
+			});
+		}
 
 		// A plan is followed only where the league runs them, never in the
 		// All-Star game, and only once a team has taken control of its own.
@@ -888,6 +906,26 @@ class GameSim extends GameSimBase {
 		}
 	}
 
+	// Where the team with the ball stands, when the horn is what ends it: how far
+	// ahead it is, whether this is the last period, and what that is worth.
+	// undefined unless teams play the end of a period by it.
+	readSituation() {
+		if (!this.situation || this.elamActive) {
+			return;
+		}
+
+		const last = this.team[this.o].stat.ptsQtrs.length >= this.numPeriods;
+		if (last && this.elam && !g.get("elamOvertime")) {
+			return;
+		}
+
+		return {
+			situation: this.situation,
+			lead: this.team[this.o].stat.pts - this.team[this.d].stat.pts,
+			last,
+		};
+	}
+
 	getClockFactor() {
 		if (this.elamActive) {
 			return;
@@ -908,6 +946,11 @@ class GameSim extends GameSimBase {
 			pointDifferential > 0
 		) {
 			return "runOutClock" as const;
+		}
+
+		// (The rest is in when the shot goes up, see getPossessionOutcome)
+		if (this.readSituation()) {
+			return;
 		}
 
 		if (
@@ -941,6 +984,16 @@ class GameSim extends GameSimBase {
 
 	// Call this before running clock for possession
 	shouldIntentionalFoul() {
+		const read = this.readSituation();
+		if (read) {
+			return (
+				read.last &&
+				this.t > 0.3 &&
+				this.getNumFoulsUntilBonus() <= 10 &&
+				Math.random() < read.situation.foul(this.t, read.lead)
+			);
+		}
+
 		const diff = this.team[this.o].stat.pts - this.team[this.d].stat.pts;
 		const offenseWinningByABit = diff > 0 && diff <= 6;
 		const intentionalFoul =
@@ -1831,7 +1884,12 @@ class GameSim extends GameSimBase {
 			}
 		}
 
-		const shooter = this.pickPlayer("usage", this.o, 1.25);
+		const read = this.readSituation();
+		const shooter = this.pickPlayer(
+			"usage",
+			this.o,
+			1.25 + (read?.last ? read.situation.stars(this.t, read.lead) : 0),
+		);
 
 		// Non-shooting foul?
 		if (
@@ -1891,7 +1949,28 @@ class GameSim extends GameSimBase {
 		}
 
 		// Run back at them before they are set?
-		const fastBreak = this.fastBreak(shooter, clockFactor);
+		let fastBreak = this.fastBreak(shooter, clockFactor);
+
+		// When should the shot go up, with the horn in mind?
+		let shotAt: number | undefined;
+		if (read && !tipInFromOutOfBounds && !lateGamePutBack) {
+			const seconds = read.situation.shotTime({
+				t: this.t,
+				lead: read.lead,
+				last: read.last,
+				soonest: possessionStartsInFrontcourt ? 1 : 3,
+				latest: Math.min(this.shotClock - 1, this.t - 0.1),
+				mean: possessionStartsInFrontcourt
+					? FRONTCOURT_MEAN
+					: BRING_UP_MEAN + SMART_SET_MEAN,
+				sd: 5,
+				fastBreak: fastBreak?.dt,
+			});
+			if (seconds !== undefined && seconds !== fastBreak?.dt) {
+				fastBreak = undefined;
+				shotAt = this.t - seconds;
+			}
+		}
 
 		// Time to advance ball to frontcourt
 		if (!possessionStartsInFrontcourt && !fastBreak?.dt) {
@@ -1901,7 +1980,10 @@ class GameSim extends GameSimBase {
 			const upperLimitMax =
 				clockFactor === "catchUp" ? 4 : clockFactor === "maintainLead" ? 8 : 6;
 			const max = Math.max(Math.min(this.t - 0.3, upperLimitMax), 0);
-			const dt = uniform(min, max);
+			let dt = uniform(min, max);
+			if (shotAt !== undefined) {
+				dt = Math.min(dt, (this.t - shotAt) / 2);
+			}
 			this.advanceClockSeconds(dt);
 		}
 
@@ -1913,6 +1995,7 @@ class GameSim extends GameSimBase {
 			tipInFromOutOfBounds,
 			lateGamePutBack,
 			fastBreak,
+			shotAt,
 		);
 	}
 
@@ -2055,10 +2138,14 @@ class GameSim extends GameSimBase {
 				0.1 + (shootingThreePointerScaled2 - 0.35) * (0.35 / 0.1);
 		}
 
-		if (
-			Math.random() <
-			0.67 * shootingThreePointerScaled2 * g.get("threePointTendencyFactor")
-		) {
+		let probThree =
+			0.67 * shootingThreePointerScaled2 * g.get("threePointTendencyFactor");
+		const read = this.readSituation();
+		if (read?.last && probThree < 1) {
+			const need = read.situation.three(this.t, read.lead);
+			probThree = (probThree * need) / (1 - probThree + probThree * need);
+		}
+		if (Math.random() < probThree) {
 			return "threePointer" as const;
 		}
 
@@ -2105,8 +2192,10 @@ class GameSim extends GameSimBase {
 		// In some situations (4th quarter late game situations depending on score, and last second heaves in other quarters) players shoot more 3s
 		const diff = this.team[this.d].stat.pts - this.team[this.o].stat.pts;
 		const quarter = this.team[this.o].stat.ptsQtrs.length;
+		const read = this.readSituation();
 		const forceThreePointer =
-			(diff >= 3 &&
+			(!read &&
+				diff >= 3 &&
 				diff <= 10 &&
 				this.t <= 10 &&
 				quarter >= this.numPeriods &&
@@ -2218,6 +2307,8 @@ class GameSim extends GameSimBase {
 				// Adjust probMake for end of quarter situations, where shot quality will be lower without much time
 				if (rushed) {
 					probMake *= Math.sqrt(this.possessionLength / 8);
+				} else if (read && !putBack) {
+					probMake *= lateShot(this.t, picked === "threePointer");
 				}
 
 				// Assisted shots are easier
@@ -2245,6 +2336,7 @@ class GameSim extends GameSimBase {
 		tipInFromOutOfBounds: boolean,
 		lateGamePutBack: boolean,
 		fastBreak?: ReturnType<GameSim["fastBreak"]>,
+		shotAt?: number,
 	) {
 		const putBack = lateGamePutBack; // Eventually use this in more situations
 
@@ -2283,6 +2375,8 @@ class GameSim extends GameSimBase {
 			dt = 0;
 		} else if (fastBreak?.dt !== undefined) {
 			dt = fastBreak.dt;
+		} else if (shotAt !== undefined) {
+			dt = this.t - shotAt;
 		} else if (putBack) {
 			dt = uniform(Math.min(this.t, 0.1), Math.min(this.t, 1));
 		} else if (this.t <= 0.3) {
@@ -2304,7 +2398,9 @@ class GameSim extends GameSimBase {
 						? 12
 						: possessionStartsInFrontcourt
 							? FRONTCOURT_MEAN
-							: SET_MEAN;
+							: this.situation
+								? SMART_SET_MEAN
+								: SET_MEAN;
 
 			dt = truncGauss(mean, 5, lowerLimit, upperLimit);
 		}

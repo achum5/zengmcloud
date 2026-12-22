@@ -3395,6 +3395,14 @@ export const settings: Setting[] = (
 						description:
 							"Lets you plan your team's substitution pattern on the Rotation page. The coach follows it as a guide during simmed games.",
 					},
+					{
+						category: "Game Simulation",
+						key: "smartLateGame",
+						name: "Smart Late Game",
+						type: "bool",
+						description:
+							"Teams hold for the last shot, go two for one, foul and shoot threes when they need to, and lean on their best player in close games.",
+					},
 				] as Setting[])
 			: []),
 		{

@@ -1,6 +1,6 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
-import { shade } from "./figure.ts";
+import { lightness, rgbOf, shade } from "./figure.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
@@ -128,10 +128,21 @@ const SCHOOL_NEUTRAL = {
 	chair: "#16171b",
 };
 
+// The color a team's seats are a shade of: its first that is one - whites and
+// silvers left over, that a stand of seats would be a sheet of white in -
+// or none.
+const PALE = 0.6;
+const seatsOf = (colors: readonly string[] | undefined) =>
+	(colors?.length ? colors : [DEFAULT_MAIN]).find((c) => {
+		const rgb = rgbOf(c);
+		return lightness(c) < PALE || Math.max(...rgb) - Math.min(...rgb) > 90;
+	});
+
 // (Decided by the building - the same seats every game in it.)
 export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
 	const main = home?.colors?.[0] || DEFAULT_MAIN;
+	const seats = seatsOf(home?.colors);
 	const spec: ArenaSpec = {
 		courtside: {
 			endRows: 2,
@@ -142,7 +153,7 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			jerseyShare: 0.35,
 		},
 		stands: {
-			seat: r() < 0.55 ? shade(main, -0.28) : "#4b505b",
+			seat: r() < 0.55 && seats ? shade(seats, -0.28) : "#4b505b",
 			signShare: 0.03,
 			tunnelEvery: 2,
 		},

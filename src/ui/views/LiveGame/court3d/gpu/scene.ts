@@ -37,7 +37,7 @@ import {
 	nearShown,
 	paintBowlOn,
 } from "../bowlGl.ts";
-import { nearRowsInView } from "../nearRows.ts";
+import { nearRowsInView, rowsLight } from "../nearRows.ts";
 import { onFloor, WHOLE_QUAD } from "./onFloor.ts";
 import { shareAt, takenAt } from "../bowlFans.ts";
 import {
@@ -1975,6 +1975,7 @@ export const prepGpu = (
 						rows > 0
 							? takenAt(stands!.crowd, shareAt(stands!.crowd, look!.full))
 							: 0,
+					lit: rows > 0 ? rowsLight(stands!.data.rows, rows).rows : undefined,
 				});
 				if (sc.on.men) {
 					menUnknown(sc.on.men, true);

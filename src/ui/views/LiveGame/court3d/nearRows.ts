@@ -102,11 +102,11 @@ export const rowFinder = (
 
 // HOW MANY OF THEM ARE DRAWN for a camera up in the stands: from the front
 // back, till the heads of one would be further up over the floor than those
-// sat courtside are already - the front row's, this far off the sideline -
-// or it is up beside the camera.
+// sat courtside are already (or a step more: OVER, feet) - the front row's,
+// this far off the sideline - or it is up beside the camera.
 const HEAD = 2.85;
 const FRONT_ROW = { back: 6, head: SEAT + HEAD };
-const OVER = 1;
+const OVER = 2.4;
 const BY_CAMERA = 4;
 export const nearRowsInView = (cam: Camera, bowl: Bowl): number => {
 	const { y, z } = cam.pos;
@@ -128,3 +128,51 @@ export const nearRowsInView = (cam: Camera, bowl: Bowl): number => {
 	}
 	return n;
 };
+
+// THE LIGHT ON THEM: the floor's, that the ones in front have, going down
+// over the last few of those drawn to next to none - as a broadcast's own
+// near rows are, dark against the floor - so that where they stop, with
+// nobody behind them, is in the dark. How far back it starts to go, and is
+// gone (feet from the front of the stands).
+const GOES_OVER = 3;
+const GONE_PAST = 3;
+export const ROW_DARK = 0.08;
+export type RowsLight = { from: number; to: number; rows: number[] };
+const lights = new WeakMap<readonly NearRow[], RowsLight[]>();
+export const rowsLight = (rows: readonly NearRow[], n: number): RowsLight => {
+	let of = lights.get(rows);
+	if (!of) {
+		of = [];
+		lights.set(rows, of);
+	}
+	return (of[n] ??= (() => {
+		const last = rows[Math.min(n, rows.length) - 1]!.back;
+		const from = rows[Math.max(0, n - 1 - GOES_OVER)]!.back;
+		const to = last + GONE_PAST;
+		return {
+			from,
+			to,
+			// (On whoever is in each: as the shader has it where he sits.)
+			rows: rows.map(({ back }) => {
+				const t = Math.min(1, Math.max(0, (back - from) / (to - from)));
+				return 1 + (ROW_DARK - 1) * t * t * (3 - 2 * t);
+			}),
+		};
+	})());
+};
+// The same for a point of the building: uDim the front of the stands (see
+// backOf), uDimOver how far back it goes over.
+export const ROW_LIGHT_GLSL = `
+uniform vec4 uDim;
+uniform vec2 uDimOver;
+float rowLight(vec3 p) {
+	float over = max(max(uDim.x - p.x, p.x - uDim.y), 0.0);
+	float back = length(vec2(over, max(p.y - uDim.z, 0.0))) - uDim.w;
+	return mix(1.0, ${ROW_DARK.toFixed(2)}, smoothstep(uDimOver.x, uDimOver.y, back));
+}`;
+export const rowDim = (a: Bowl["anchors"]) => [
+	a.x0 + a.corner,
+	a.x1 - a.corner,
+	a.y1 - a.corner,
+	a.corner,
+];
