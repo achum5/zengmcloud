@@ -21,6 +21,9 @@ How a haircut gets its cards (src/ui/views/LiveGame/court3d/hairCards.ts):
    place, how far out of the hair) and `<cut>.<level>.png` (the picture and
    its smaller sizes, each keeping as much coverage as the biggest; color
    pushed into the empty texels so no dark fringes).
+5. A new picture (not a new cut of one there is): its name into `small.py`,
+   then `python small.py ../../public/img/hair/cards` - its locks at the size
+   heads are cast at (court3d/headCast.ts) - and `LOCKS_URL`'s v up.
 
 Then list the cut in `CARD_FILES` (bump `v` when its files change). In game
 each card point is laid on the man's own skull (as far off it as on the

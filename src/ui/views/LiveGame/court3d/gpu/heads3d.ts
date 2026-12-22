@@ -1,4 +1,5 @@
 import type { V3 } from "../poses.ts";
+import type { HeadCast } from "../headCast.ts";
 import {
 	CAP,
 	CAP_BAND_GLSL,
@@ -54,6 +55,13 @@ import {
 	cardsOnto,
 	cardsVao,
 } from "./hairCards.ts";
+import {
+	castsDraw,
+	castsDrop,
+	type CastsGl,
+	castsOnto,
+	castsReady,
+} from "./headCasts.ts";
 import { HEAD_OF } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import {
@@ -1031,6 +1039,9 @@ type Made = {
 	lod?: number;
 	faces: number[];
 };
+// (Close when last drawn; his head as made, once it is in - or none to be
+// had.)
+type Near = { seen: number; deep?: HeadDeep; none?: boolean };
 export type HeadsGl = {
 	prog: Prog;
 	// (Each head's own of what it is drawn by, a block each: see HEAD_OWN.)
@@ -1042,6 +1053,10 @@ export type HeadsGl = {
 	frame: number;
 	// Their beards, real hair (see beard3d.ts).
 	beards: BeardsGl;
+	// The casts of heads made small (see headCasts.ts), and those of them
+	// whose heads as made are here, while they are close (see nearOf).
+	casts: CastsGl;
+	near: Map<HeadDeep, Near>;
 	// Their hair grown out of their heads (see hairGrown.ts), and the noise
 	// its hairs are cut from (made when first wanted).
 	hairs: HairsGl;
@@ -1181,7 +1196,8 @@ export const headsAhead = (
 		if (n >= most) {
 			break;
 		}
-		if (deep.bare || h.made.has(deep) || onCardIn.has(deep)) {
+		// (Nor one made small: only his cast on the page.)
+		if (deep.close || deep.bare || h.made.has(deep) || onCardIn.has(deep)) {
 			continue;
 		}
 		h.made.set(deep, make(gl, h, deep, 0));
@@ -1196,6 +1212,11 @@ export const deepDrawable = (
 	h: HeadsGl | null | undefined,
 	deep: HeadDeep,
 ): boolean => {
+	// (Made small: any card's, his cast kept on the page - once what draws it
+	// is made.)
+	if (deep.close) {
+		return !!h && castsReady(h.casts);
+	}
 	const on = onCardIn.get(deep);
 	return on === undefined || on === h;
 };
@@ -1608,7 +1629,7 @@ export const headsCloseLetGo = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 		}
 		n += any ? 1 : 0;
 	}
-	return n;
+	return n + nearLetGo(gl, h, 1);
 };
 // WHETHER THESE HEADS HAVE ALL THEIR CLOSE-UP PARTS ON THE CARD (see Tier) -
 // asked for, and put on the card as they come in, till they have: for a
@@ -1621,6 +1642,16 @@ export const headsCloseReady = (
 ) => {
 	let ready = true;
 	for (const deep of deeps) {
+		// (Made small: his head as made in, if it can be, and on the card.)
+		if (deep.close) {
+			const near = nearOf(h, deep);
+			if (near.deep && !h.made.has(near.deep)) {
+				h.made.set(near.deep, make(gl, h, near.deep, 0));
+				letGoOfPage(h, near.deep);
+			}
+			ready &&= !!near.deep || near.none === true;
+			continue;
+		}
 		const m = h.made.get(deep);
 		for (const t of m?.tiers ?? []) {
 			askFor(m!, t);
@@ -1649,6 +1680,8 @@ export const headsOnto = (gl: WebGL2RenderingContext): HeadsGl | undefined => {
 				own,
 				cap: compileSoon(gl, capVert(), CAP_FRAG, LOCS),
 				beards: beardsOnto(gl),
+				casts: castsOnto(gl),
+				near: new Map(),
 				hairs: hairsOnto(gl),
 				cards: cardsOnto(gl),
 				made: new Map(),
@@ -1715,6 +1748,8 @@ export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 		beardDrop(gl, h.beards, deep);
 	}
 	h.made.clear();
+	h.near.clear();
+	castsDrop(gl, h.casts);
 	if (h.noise) {
 		gl.deleteTexture(h.noise);
 	}
@@ -1741,9 +1776,14 @@ const make = (
 		bufs.push(...mv.bufs);
 	}
 	// (Or its cards - see hairCards.ts: the finest of them when first
-	// wanted, if there is a next finest to draw till then - see fineCards.)
+	// wanted, if there is a next finest to draw till then - see fineCards. Not
+	// a head made small's: here only while he is close, all of it.)
 	const fine =
-		!deep.far && deep.grown && deep.cards?.src && deep.cards.lods.length > 2
+		!deep.far &&
+		deep.first === undefined &&
+		deep.grown &&
+		deep.cards?.src &&
+		deep.cards.lods.length > 2
 			? { id: deep.cards.id, src: deep.cards.src, seen: h.frame }
 			: undefined;
 	const src = deep.grown && deep.cards ? deep.cards.lods : [];
@@ -1766,8 +1806,9 @@ const make = (
 	// the time, drawn with them - and with the last of them, his whole
 	// picture and its fine, if he can be drawn without them (see Far: not
 	// with his hair's mass, drawn off his picture as it is; nor a sculpted
-	// head). Not a head whose page copy is kept (see letGoOfPage).
-	const parks = nm > 1 && !deep.bare && !HAIR3D.on;
+	// head). Not a head whose page copy is kept (see letGoOfPage), nor one
+	// made small (as his hair, above).
+	const parks = nm > 1 && !deep.bare && !HAIR3D.on && deep.first === undefined;
 	// (Those of his meshes that are close-up parts: all but the coarsest
 	// two - a head with no mesh for a few pixels across, all but its
 	// coarsest.)
@@ -1971,10 +2012,16 @@ export type HeadDrawn = {
 	// His face now (see faceRig.ts rigNow) - none: at rest.
 	face?: Float32Array;
 };
+// (Which of his meshes so big round a head is drawn with: one made small has
+// none of the finest - see headGeo.ts HEAD_SMALL.)
+const headLodOf = (r: number, deep: HeadDeep) => {
+	const first = deep.first ?? 0;
+	return Math.max(0, headLod(r, deep.meshes.length + first) - first);
+};
 // Which of his meshes each of them is to be drawn with, no more than `most`
 // faces between them (see shareHeads).
 const wantsOf = (h: HeadsGl, heads: readonly HeadDrawn[], most: number) => {
-	const own = heads.map((head) => headLod(head.r, head.deep.meshes.length));
+	const own = heads.map((head) => headLodOf(head.r, head.deep));
 	if (most === Infinity) {
 		return own;
 	}
@@ -1988,10 +2035,58 @@ const wantsOf = (h: HeadsGl, heads: readonly HeadDrawn[], most: number) => {
 		most,
 	);
 };
+// A HEAD MADE SMALL (see headGeo.ts HEAD_SMALL) no bigger round than so many
+// px on the picture is drawn as its cast (see headCast.ts).
+export const CAST_R = 16;
+// (His head as made asked for from so much of that on.)
+const CAST_ASK = 0.8;
+// HIS HEAD AS MADE, WHILE HE IS CLOSE, of a head with only its cast on the
+// page (see HeadDeep `close`): asked for - his cast drawn till it is in -
+// and let go of, page and card, once he has not been close a while.
+const nearOf = (h: HeadsGl, deep: HeadDeep) => {
+	const was = h.near.get(deep);
+	if (was) {
+		was.seen = h.frame;
+		return was;
+	}
+	const near: Near = { seen: h.frame };
+	h.near.set(deep, near);
+	void deep.close!()
+		.catch(() => undefined)
+		.then((made) => {
+			near.deep = made;
+			near.none = !made;
+		});
+	return near;
+};
+// (Those not close for so many draws - or held as if they were: see HeadsGl
+// hold. How many.)
+const nearLetGo = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	after: number,
+	hold?: HeadsGl["hold"],
+) => {
+	let n = 0;
+	for (const [deep, near] of h.near) {
+		if (h.frame - near.seen <= after || hold?.includes(deep)) {
+			continue;
+		}
+		const m = near.deep && h.made.get(near.deep);
+		if (m) {
+			drop(gl, m);
+			h.made.delete(near.deep!);
+			beardDrop(gl, h.beards, near.deep!);
+		}
+		h.near.delete(deep);
+		n += 1;
+	}
+	return n;
+};
 export const headsDeepDraw = (
 	gl: WebGL2RenderingContext,
 	h: HeadsGl,
-	heads: readonly HeadDrawn[],
+	every: readonly HeadDrawn[],
 	view: Float32Array,
 	tint: readonly number[],
 	real: boolean,
@@ -2002,6 +2097,30 @@ export const headsDeepDraw = (
 	most = Infinity,
 ) => {
 	h.frame += 1;
+	// (Those made small, their casts, all at once - or his head as made, once
+	// he is close and it is in: see CAST_R.)
+	const small: { cast: HeadCast; head: HeadDrawn }[] = [];
+	const heads: HeadDrawn[] = [];
+	for (const head of every) {
+		const { deep } = head;
+		if (!deep.close || !deep.cast) {
+			heads.push(head);
+			continue;
+		}
+		const near =
+			head.r > CAST_R * CAST_ASK || held(h, deep)
+				? nearOf(h, deep).deep
+				: undefined;
+		if (near && head.r > CAST_R) {
+			heads.push({ ...head, deep: near });
+		} else {
+			small.push({ cast: deep.cast, head });
+		}
+	}
+	castsDraw(gl, h.casts, small, view, tint, real, bones);
+	if (h.frame % 120 === 0) {
+		nearLetGo(gl, h, CLOSE_KEPT, h.hold);
+	}
 	if (heads.length === 0) {
 		return;
 	}
@@ -2040,7 +2159,7 @@ export const headsDeepDraw = (
 				head.r >= t.ask &&
 				(t.tex === true ||
 					t.li >= wants[i]! ||
-					wants[i] === headLod(head.r, m.lods.length));
+					wants[i] === headLodOf(head.r, head.deep));
 			if (near) {
 				t.near = h.frame;
 			}

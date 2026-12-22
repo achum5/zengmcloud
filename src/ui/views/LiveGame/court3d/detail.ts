@@ -97,13 +97,18 @@ export type DetailStep = {
 	// gpu/courtsidePeople.ts.)
 	crowd: boolean;
 	// A GAME DRAWN PLAINLY, a phone's at every step (Alex, 2026-12-22: "how
-	// barren can we possibly make 3d on phones"): each man's head his face's
-	// drawing, none made with depth; the men not reflected in the floor; the
-	// photographers without their cameras. By far the most for the least
-	// seen of them: heads with depth were some 60 of the 175 MB a phone's
-	// game held, measured that day. (A scene of its own - a man at a
-	// podium, filling the picture - as it was.)
+	// barren can we possibly make 3d on phones"): the men not reflected in
+	// the floor; the photographers without their cameras. (A scene of its own
+	// - a man at a podium, filling the picture - as it was.)
 	plain: boolean;
+	// HOW THE MEN'S HEADS ARE MADE IN A GAME: each whole, as fine as a
+	// picture full of him can show; or made small, a phone's (see headGeo.ts
+	// HEAD_SMALL) - drawn as his cast (see headCast.ts), his head as made
+	// only there while he is close. Whole, they were some 60 of the 175 MB a
+	// phone's game held and a quarter of what its card drew (2026-12-22), and
+	// for some hours that day a phone's men had their faces' drawings
+	// instead; small, all of them are some 4 MB. (A scene of its own: whole.)
+	heads: "whole" | "small";
 };
 // (A picture as wide as a frame at a broadcast's shape: no finer than the
 // frame could ever show it - see gpu/cardSize.ts.)
@@ -119,6 +124,7 @@ export const LEAN_STEP: DetailStep = {
 	lean: true,
 	crowd: false,
 	plain: true,
+	heads: "small",
 };
 export const PHONE_STEPS: readonly DetailStep[] = [
 	LEAN_STEP,
@@ -129,6 +135,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: true,
+		heads: "small",
 	},
 	{
 		pictures: 896,
@@ -137,6 +144,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: true,
+		heads: "small",
 	},
 	{
 		pictures: acrossFor(PHONE_FRAME),
@@ -145,6 +153,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: true,
+		heads: "small",
 	},
 ];
 // (The step a game begins on: a phone's lean step - see above - and a
@@ -159,7 +168,7 @@ const topOf = (l: Ladder) => Math.min(l.cardTop, l.memTop);
 // (A computer's: its lean step only ever a clip's - see CLIPS - and one
 // top step, as it always drew.)
 export const COMPUTER_STEPS: readonly DetailStep[] = [
-	{ ...LEAN_STEP, frame: COMPUTER_FRAME, plain: false },
+	{ ...LEAN_STEP, frame: COMPUTER_FRAME, plain: false, heads: "whole" },
 	{
 		pictures: acrossFor(COMPUTER_FRAME),
 		frame: COMPUTER_FRAME,
@@ -167,6 +176,7 @@ export const COMPUTER_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: false,
+		heads: "whole",
 	},
 ];
 

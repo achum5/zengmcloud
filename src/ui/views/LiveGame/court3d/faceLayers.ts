@@ -515,17 +515,22 @@ const partOf = (all: Uint8ClampedArray, o: number) => {
 	}
 	return best;
 };
-// Each drawing's picture: its size (px).
-export const TILE = {
-	w: Math.round(DEEP.w * DEEP.scale),
-	h: Math.round(DEEP.h * DEEP.scale),
-};
+// Each drawing's picture: its size (px), so many of them to a faces.js unit
+// - half as fine for a head made small (see HeadAsk `small`).
+const tileAt = (scale: number) => ({
+	scale,
+	w: Math.round(DEEP.w * scale),
+	h: Math.round(DEEP.h * scale),
+});
+export const TILE = tileAt(DEEP.scale);
+export const SMALL_TILE = tileAt(DEEP.scale / 2);
 // (And from their pixels, each apart - RGBA, TILE in size; none for a
 // drawing with nothing in it.)
 export const layersFrom = (
 	tiles: readonly (Uint8ClampedArray | undefined)[],
+	tile = TILE,
 ): HeadLayers => {
-	const { w, h } = TILE;
+	const { w, h, scale } = tile;
 	const n = w * h;
 	const pic = tiles[0] ?? new Uint8ClampedArray(n * 4);
 	const masks = Array.from({ length: TILES - 1 }, () => new Uint8Array(n));
@@ -565,7 +570,7 @@ export const layersFrom = (
 		h,
 		x0: 0,
 		y0: 0,
-		scale: DEEP.scale,
+		scale,
 		pic,
 		head: masks[0]!,
 		ear: masks[1]!,
@@ -835,6 +840,8 @@ export type HeadAsk = {
 	beards: boolean;
 	drawn: boolean;
 	sculpt: boolean;
+	// Made small, for a phone's game (see headGeo.ts HEAD_SMALL).
+	small?: boolean;
 };
 // What it is made of: his face's drawings for its pictures (see layersFrom)
 // and the rest of what makes it (see headGeo.ts HeadTone).
@@ -848,6 +855,7 @@ export const headPlan = async ({
 	beards,
 	drawn: drawnHead,
 	sculpt,
+	small,
 }: HeadAsk): Promise<HeadPlan> => {
 	// (Nor his headband: drawn with his hair, round it.)
 	const drawn: FaceConfig = bare
@@ -952,6 +960,7 @@ export const headPlan = async ({
 			earSize: face.ear?.size,
 			sculpt: sculpt && !drawnHead,
 			drawn: drawnHead,
+			...(small && { small }),
 			...(drawnHead && {
 				iris: irisOf(
 					skin,

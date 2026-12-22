@@ -447,6 +447,13 @@ export type CourtLooks = {
 	start: () => () => void;
 };
 
+// (How a man's head is made here - see faces.ts loadHead `withDeep`: whole
+// in a scene of its own, as the step has it in a game - see detail.ts.)
+const headsWith = (scene: boolean): boolean | "small" => {
+	const small = !scene && detailNow().heads === "small";
+	return LOOK.head3d && (small ? "small" : true);
+};
+
 export const makeCourtLooks = ({
 	court,
 	scene,
@@ -726,9 +733,8 @@ export const makeCourtLooks = ({
 							// (His face painted on a head of the mesh's own, if it
 							// has one: the court's drawn head on him otherwise.)
 							MESH_HEAD,
-							// (His head with depth - see gpu/look.ts - where games
-							// are drawn with them: see detail.ts `plain`.)
-							LOOK.head3d && (!!sc || !detailNow().plain),
+							// (His head with depth: see gpu/look.ts.)
+							headsWith(!!sc),
 							// (A starter's first, with the officials': the men on
 							// the floor - then the benches.)
 							of.starters[team === 0 ? 0 : 1].includes(pid) ? 0 : 1,
@@ -1737,8 +1743,8 @@ export const makeCourtLooks = ({
 				leads
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
-			// (With depth, or his drawing: as the players' - see above.)
-			const deep = LOOK.head3d && (!!sc || !detailNow().plain);
+			// (As the players': see above.)
+			const deep = headsWith(!!sc);
 			const rest = headSet("the crew round the floor", () => touch());
 			// (And the people at the back of a scene of its own - see crew.ts
 			// CrewMember `extra`.)

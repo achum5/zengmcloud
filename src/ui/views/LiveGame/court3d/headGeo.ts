@@ -1,5 +1,6 @@
 import { type PicCanvas } from "./canvases.ts";
 import type { FaceConfig } from "facesjs";
+import type { HeadCast } from "./headCast.ts";
 import {
 	type BeardSource,
 	beardBuild,
@@ -144,6 +145,8 @@ export type HeadTone = {
 	// bald under it, his skull - nothing of his hair's drawing in his shape,
 	// only on his picture, where it grows (see hairMass.ts).
 	grow?: HeadGrown;
+	// Made small (see HEAD_SMALL).
+	small?: boolean;
 };
 // HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
 // faces.js's noses its own - see faces.ts noseOf): how far down the drawing
@@ -221,6 +224,14 @@ export type HeadDeep = {
 	size?: { k: number; y: number; z: number };
 	// How far it reaches from the middle of his face (faces.js units).
 	reach: number;
+	// Made small: which of a whole head's meshes his first is as coarse as
+	// (see HEAD_SMALL).
+	first?: number;
+	// It seen small, cast from it (see headCast.ts).
+	cast?: HeadCast;
+	// Only its cast here (see headCast.ts castOf): how his head as made is
+	// had once he is close (see gpu/heads3d.ts nearOf).
+	close?: () => Promise<HeadDeep | undefined>;
 	// Never who the picture is of (the people at the back of a scene - see
 	// crew.ts CrewMember `extra`), or made with no room for more:
 	// drawn as a head seen small is however big he
@@ -5264,15 +5275,31 @@ const earMeshes = (F: Field, lod: number): HeadMesh["ears"] => {
 // His head from his layers: his shape (`headField`), then the meshes of it
 // and its picture (`headMeshes`) - two pieces of work, for two gaps between
 // frames; or all at once.
+//
+// A HEAD MADE SMALL (see HeadTone `small`), for a phone's game: his skin's
+// meshes from a whole head's third on, his hair's and his brows' from their
+// second (see `first`). It is there to be cast from (see headCast.ts) and to
+// be drawn itself in the few pictures close on him.
+export const HEAD_SMALL = { first: 2, cells: HEAD_CELLS.slice(2) };
 export type HeadField = Field;
 export const headField = field;
 export const headMeshes = (
 	F: HeadField,
 	cells: readonly number[] = HEAD_CELLS,
 	// His cut's cards, if it is groomed in them (see hairCards.ts).
-	kit?: CardsKit,
+	whole?: CardsKit,
+	// (Which of a whole head's meshes the first of these is - see
+	// HEAD_SMALL.)
+	first = 0,
 ): HeadDeep => {
-	const meshes = cells.map((cell, lod) => mesh(F, cell, lod));
+	const meshes = cells.map((cell, i) => mesh(F, cell, first + i));
+	const kit =
+		whole && first > 0
+			? {
+					...whole,
+					lods: whole.lods.slice(Math.min(first - 1, whole.lods.length - 1)),
+				}
+			: whole;
 	let reach = 0;
 	for (const points of [meshes[0]!.points, meshes[0]!.ears.points]) {
 		for (let i = 0; i < points.length; i += HEAD_POINT) {
@@ -5285,7 +5312,12 @@ export const headMeshes = (
 	const beard = F.beard && beardBuild(F.beard, F, meshes);
 	const face = F.zface ?? F.zf;
 	const brows =
-		F.brows && browsBuild(F.brows, (X, Y) => fieldAt(F, face, X, Y));
+		F.brows &&
+		browsBuild(
+			F.brows,
+			(X, Y) => fieldAt(F, face, X, Y),
+			Math.max(0, first - 1),
+		);
 	// (His hair in cards over his skull - see hairCards.ts; or its mass
 	// round it - see hairMass.ts.)
 	const scalp =
@@ -5321,6 +5353,7 @@ export const headMeshes = (
 		bump: F.bump,
 		eyes: F.eyes,
 		meshes,
+		...(first > 0 && { first }),
 		...(F.rig && { rig: F.rig }),
 		reach,
 		beardTop: F.beardTop,

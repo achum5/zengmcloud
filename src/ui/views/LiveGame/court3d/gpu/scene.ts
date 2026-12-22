@@ -1068,6 +1068,12 @@ export const prepGpu = (
 			const ahead = deep ?? one.look.head?.made;
 			if (ahead) {
 				deeps.add(ahead);
+				// (What draws them asked for with the first of them made, if not
+				// under black: his drawing till it is there - see heads3d.ts
+				// deepDrawable.)
+				if (sc.deep === undefined && LOOK.head3d) {
+					sc.deep = headsOnto(gl) ?? null;
+				}
 			}
 			if (!inSight(cam, one.st, one.body, carpet)) {
 				continue;
@@ -2028,9 +2034,6 @@ export const prepGpu = (
 						: [];
 				});
 				if (heads.length > 0) {
-					if (sc.deep === undefined) {
-						sc.deep = headsOnto(gl) ?? null;
-					}
 					if (sc.deep) {
 						sc.deep.hold = sc.holdClose;
 						headsDeepDraw(
@@ -2736,6 +2739,9 @@ type HeadPic = {
 	tex: WebGLTexture;
 	key: number[];
 	look: ManReady["look"];
+	// (And his face's picture it was drawn from: not the same once painted
+	// again - see figure.ts pictured.)
+	img?: PicCanvas;
 	// Its corner from the middle of his face (px), its size, and his head's
 	// radius on it: stretched to his size now (see figure.ts headKey). And
 	// the size of the picture it is in (see HEAD_ROOM), and where in it.
@@ -2917,7 +2923,10 @@ const headsPut = (
 		const { key, r } = headKey(cam, st, body, q, head);
 		const p = project(cam, mid);
 		const pic = sc.headPics.get(st.pid);
-		const off = pic && pic.look === man.look ? keyOff(pic.key, key) : Infinity;
+		const off =
+			pic && pic.look === man.look && pic.img === man.look.head?.img
+				? keyOff(pic.key, key)
+				: Infinity;
 		return {
 			man,
 			q,
@@ -3061,6 +3070,7 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 			};
 			pic.key = c.key;
 			pic.look = c.man.look;
+			pic.img = c.man.look.head?.img;
 			pic.dx = put.x0 - c.x;
 			pic.dy = put.y0 - c.y;
 			pic.w = put.w;
@@ -3126,6 +3136,12 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 			sc.headPics.delete(pid);
 			sc.headCost.delete(pid);
 		}
+	}
+	// (None drawn flat any more: their texture let go of, 4 MB of the card -
+	// made again if any is.)
+	if (sc.headAtlas && sc.headPics.size === 0) {
+		gl.deleteTexture(sc.headAtlas.tex);
+		sc.headAtlas = undefined;
 	}
 };
 // (Its ways, as each head's are worked out: see keyWay.)

@@ -157,6 +157,32 @@ describe("3D faces", () => {
 		assert.strictEqual(a.deep, da);
 	});
 
+	// A head made small (its cast any card's to draw): the page's picture of
+	// him let go of once it is on - a head made whole's kept.
+	test("a head made small put on: his flat picture let go of", async () => {
+		const set = headSet("test");
+		const sprite = (): HeadSprite => ({
+			img: { width: 9, height: 12 } as never,
+			cx: 0,
+			cy: 0,
+			h: 1,
+		});
+		const [a, b] = [sprite(), sprite()];
+		const small = {
+			meshes: [],
+			close: async () => undefined,
+		} as unknown as HeadDeep;
+		set.hold(a, Promise.resolve(small));
+		set.hold(b, Promise.resolve({ meshes: [] } as unknown as HeadDeep));
+		await new Promise((r) => setTimeout(r, 0));
+		assert.strictEqual(a.img.width, 9);
+		set.asked();
+		assert.strictEqual(a.deep, small);
+		assert.strictEqual(a.img.width, 0);
+		assert.strictEqual(a.img.height, 0);
+		assert.strictEqual(b.img.width, 9);
+	});
+
 	// All in: put on when it is told to be (a game's next cut), those come in
 	// meanwhile with them.
 	test("a set all in is put on at its own time", async () => {
