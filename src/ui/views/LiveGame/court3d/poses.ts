@@ -41,8 +41,8 @@ import {
 	LIES_LOW,
 	STROKE,
 } from "./bounce.ts";
-import { HUNG_FLARE, hungWrist } from "./hungHold.ts";
-import { HUNG_APART } from "./hungFlat.ts";
+import { HUNG_APART, HUNG_FLARE, hungWrist } from "./hungHold.ts";
+import { pow, sameEverywhere, sameLog, samePow } from "./sameMath.ts";
 import {
 	BASE_IDS,
 	BASES as JUMPER_BASES,
@@ -14898,7 +14898,7 @@ export const ANIMS = {
 					lean: -4,
 				}),
 			],
-			...towelWave(),
+			...sameEverywhere(towelWave),
 			[
 				0.92,
 				stood({
@@ -15512,9 +15512,9 @@ const DRIVE: Partial<Record<GaitMode, number>> = {
 	sprint: 6,
 };
 const DRIVE_AT = 0.7;
-const DRIVE_POW = Math.log(0.5) / Math.log(DRIVE_AT);
+const DRIVE_POW = sameLog(0.5) / sameLog(DRIVE_AT);
 const driveAt = (s: number): number =>
-	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * Math.pow(s, DRIVE_POW));
+	s <= 0 || s >= 1 ? 0 : Math.sin(Math.PI * pow(s, DRIVE_POW));
 // And on steps of his own, running, his heel folded up behind him less than
 // his stride pictures have it (fit to men in motion capture on a track):
 // NBA men on film jogging and running the floor swing each leg through with
@@ -15770,10 +15770,12 @@ export const DEFAULT_WEIGHT = 215;
 // The league's typical build, as a body mass index.
 const DEFAULT_BMI = 24.6;
 
-// How thick he is for his height: 1 for a typical build.
+// How thick he is for his height: 1 for a typical build. (Out of the shared
+// powers wherever it is asked - see sameMath.ts: a typical man's body is
+// worked out as the scripts load, before any game is staged.)
 export const girthOf = (hgt: number, weight: number): number => {
 	const bmi = (703 * weight) / (hgt * hgt);
-	return Math.min(1.28, Math.max(0.84, Math.pow(bmi / DEFAULT_BMI, 0.9)));
+	return Math.min(1.28, Math.max(0.84, samePow(bmi / DEFAULT_BMI, 0.9)));
 };
 
 // HOW HE IS PROPORTIONED: each part as a share of his height (the widths
@@ -15899,7 +15901,7 @@ export const bodyOf = (
 	p: Proportions = ATHLETE,
 	ph?: Physique,
 ): Body => {
-	const H = (DEFAULT_HGT * Math.pow(hgt / DEFAULT_HGT, 1.25)) / 12;
+	const H = (DEFAULT_HGT * samePow(hgt / DEFAULT_HGT, 1.25)) / 12;
 	const g = girthOf(hgt, weight);
 	const m = half(ph?.strength);
 	const a = half(ph?.athletic);

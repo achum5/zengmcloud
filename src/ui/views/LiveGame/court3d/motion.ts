@@ -1,3 +1,5 @@
+import { pow, sameLog } from "./sameMath.ts";
+
 // HOW A MAN GETS ABOUT THE FLOOR: how quickly he gets up to a pace and pulls
 // up from it, how long a run of his takes, and how far along it he is at any
 // moment - one account of it for the director, scheduling runs, and for the
@@ -27,7 +29,7 @@ export const pushFrom = (v: number): number =>
 // through the join: all of it straight on, a third of it round a right
 // angle, none turning back.
 export const keepThrough = (cos: number): number =>
-	Math.pow(Math.max(0, cos * 0.5 + 0.5), 1.5);
+	pow(Math.max(0, cos * 0.5 + 0.5), 1.5);
 
 // The log of how much nearer his top a pace is than another (see ramp and
 // upTau), the last few kept: the same few asked again and again as a run is
@@ -42,7 +44,7 @@ const lnGap = (a: number, b: number): number => {
 	if (lnA[i] === a && lnB[i] === b) {
 		return lnV[i]!;
 	}
-	const v = Math.log((TOP - a) / (TOP - b));
+	const v = sameLog((TOP - a) / (TOP - b));
 	lnA[i] = a;
 	lnB[i] = b;
 	lnV[i] = v;
