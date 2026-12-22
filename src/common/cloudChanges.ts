@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1803,
+		date: "2026-12-22",
+		text: "Charlotte's home games in 3D are now in its own arena, built from the real building, with its big four-sided scoreboard. In every arena, the fans in the stands now have legs and feet, so the rows no longer look empty from the side or from above.",
+	},
+	{
 		n: 1802,
 		date: "2026-12-22",
 		text: "Players in 3D games are as tall as they're listed. They had been drawn 3 to 6 inches short, guards most of all, which made everybody look small next to the 10-foot rim. Coaches, referees and everyone else in the 3D scenes got the same fix.",
