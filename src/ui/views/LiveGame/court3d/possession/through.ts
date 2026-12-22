@@ -1170,6 +1170,13 @@ const upThrough = (
 		k0 = previous;
 	}
 	const m = moves[k0]!;
+	const prior = moves[k0 - 1];
+	const idle = prior && !prior.steady && prior.face === undefined &&
+		!prior.v0 && !prior.v1 && len(prior) === 0 &&
+		prior.to.x === m.from.x && prior.to.y === m.from.y &&
+		prior.t1 <= m.t0 ? prior : undefined;
+	const earliest = Math.max(0, off - o.back, idle ? idle.t0 + STOOD_LEAST : prior?.t1 ?? 0);
+
 	if (Math.hypot(C.x - m.from.x, C.y - m.from.y) < CLOSE_RUN_LEAST) {
 		return false;
 	}
@@ -1321,6 +1328,16 @@ const upThrough = (
 			}
 			if (go === undefined) {
 				return undefined;
+			}
+			// Reaching takeoff before release can compress a legal closeout
+			// into a sprint. Use available idle time before testing clearance.
+			if (o.bend && o.wait && !halt && !v0 && !m.steady && go === m.t0 &&
+				earliest < go && runShape(Lin, (reach - go) / 1000, 0, v).vc > TOP_RUN) {
+				const earlier = Math.max(earliest, reach - runMs(Lin, TOP_RUN, 0, 1, v));
+				if (earlier < go && !pinned(tr.acts, c, earlier, go) &&
+					runShape(Lin, (reach - earlier) / 1000, 0, v).vc <= TOP_RUN) {
+					go = earlier;
+				}
 			}
 			const Y = Pt(X.x + w.x * v * air, X.y + w.y * v * air);
 			// Both airborne paths are linear. In relative coordinates the
@@ -1663,6 +1680,9 @@ const upThrough = (
 	if (halt) {
 		m.from = { ...halt.Q };
 		m.v0 = undefined;
+	}
+	if (idle && go < idle.t1) {
+		idle.t1 = go;
 	}
 	m.t0 = go;
 	m.to = late ? C : X;

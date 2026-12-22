@@ -2673,6 +2673,38 @@ describe("closing out through the shot", () => {
 		assert.isAtLeast(nearestTo(d, { x: 60, y: 20 }, 2000, 4000), 1.5 - 1e-6);
 	});
 
+	test("a contest preserves the approach speed budget", () => {
+		for (const start of [975, 1000, 1025, 1050, 1100, 1125]) {
+			for (const explicit of [false, true]) {
+				const approach = { ...closeout(), t0: start, t1: 2000 };
+				const wait = { ...stand(0, start, 60), from: approach.from, to: approach.from };
+				const d = defender(explicit ? [wait, approach] : [approach], [contest]);
+				const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+				assert.isAtMost(runShape(10, (2000 - start) / 1000).vc, 18);
+				assert.strictEqual(throughContests(tracks, shot), 1);
+				const step = d.moves.find((m) => m.t1 === off)!;
+				const distance = Math.hypot(step.to.x - step.from.x, step.to.y - step.from.y);
+				const peak = runShape(distance, (off - step.t0) / 1000, step.v0, step.v1).vc;
+				assert.isAtMost(peak, 18);
+				assert.isBelow(step.t0, start);
+				if (explicit) {
+					assert.strictEqual(wait.t1, step.t0);
+				}
+				assert.closeTo(spotAt(d, 2000).y, 25, 1e-6);
+			}
+		}
+	});
+
+	test("a prior box-out keeps the closeout from launching early", () => {
+		const d = defender(
+			[{ ...closeout(), t0: 1100, t1: 2000 }],
+			[act(500, 1100, "boxOut"), contest],
+		);
+		const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+		assert.strictEqual(throughContests(tracks, shot), 1);
+		assert.strictEqual(d.moves[0]!.t0, 1100);
+	});
+
 	for (const anim of ["run", "shuffle", "closeout"] as const) {
 		test(`a late contest from a ${anim} preserves release spacing and takeoff speed`, () => {
 			const late = { ...contest, t0: 2140, t1: 2820 };
