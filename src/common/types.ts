@@ -2380,8 +2380,8 @@ export type LiveGameFacts = {
 	byPeriod: [number[], number[]];
 	// Each team's top scorers, best first.
 	leaders: [LiveGameLeader[], LiveGameLeader[]];
-	// The chance home wins, in percent.
-	homeChance?: number;
+	// The live spread: how many points home is expected to win by from here.
+	spread?: number;
 	// A team's run, its points and the other's.
 	run?: { side: 0 | 1; pts: [number, number] };
 	biggestLead?: { side: 0 | 1; by: number };
