@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1681,
+		n: 1682,
 		date: "2026-12-22",
 		text: "The city flyovers at the start of 3D games now match when the game is played. The sunset glows where the sun went down, trees turn red and gold in the fall and are bare in winter where it gets cold, snow stays on the ground for days and shows up at night, and offices empty out as it gets late. Leagues without the Real Calendar get the right time of year too.",
+	},
+	{
+		n: 1681,
+		date: "2026-12-22",
+		text: "3D faces look like real people. Each player's own drawn face now sits on a real head, with a real brow, eye sockets, eyelids, cheekbones, lips and jaw, and a real nose and ears in the shapes he is drawn with. Beards run back along the whole jaw to the ear.",
 	},
 	{
 		n: 1680,
