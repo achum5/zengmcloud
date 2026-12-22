@@ -69,7 +69,8 @@ const FACE_UP = 0.905;
 // how many fouls till the bonus, the spread and whether on a neutral floor
 // (for the key plays), each side's starters and key man (the pregame
 // show's lead-in), and this build (for whoever plays along with it - see
-// follow.ts).
+// follow.ts); and how much hangs on it, should each side win it (see mood.ts
+// stakesFelt).
 export type GameOf = {
 	gid: number | undefined;
 	events: any[] | undefined;
@@ -85,9 +86,13 @@ export type GameOf = {
 	neutralSite: boolean;
 	starters: [number[], number[]];
 	keys: [number | undefined, number | undefined];
+	stake: readonly [number, number];
 	// The lead-in's graphics already up while it was built (see
 	// BuildShow.tsx): its own from the look over the building.
 	seen: boolean;
+	// A clip built before anything of its picture is drawn (see
+	// stageCourt.ts A CLIP FIRST).
+	clipFirst: boolean;
 	// Its starters called out one by one (see leadIn.ts LeadInPace).
 	calls: boolean;
 	// Where across the picture each side's starters' graphic leaves it clear
@@ -117,7 +122,9 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	sameList(a.starters[0], b.starters[0]) &&
 	sameList(a.starters[1], b.starters[1]) &&
 	sameList(a.keys, b.keys) &&
+	sameList(a.stake, b.stake) &&
 	a.seen === b.seen &&
+	a.clipFirst === b.clipFirst &&
 	a.calls === b.calls &&
 	sameList(a.clear, b.clear) &&
 	a.build === b.build;
@@ -148,6 +155,8 @@ export type CourtLive = {
 	// (`until`): shown from its play, not from the warm-ups while it is
 	// staged (see courtFrames.ts).
 	clip: boolean;
+	// (Not built yet, and nothing drawn till it is: see GameOf.clipFirst.)
+	clipToCome: boolean;
 	timeline: Staged | undefined;
 	pregame: Warmup | undefined;
 	clocks: ReturnType<typeof buildClocks> | undefined;
@@ -179,6 +188,7 @@ export type CourtGame = {
 	// The game as staged and as it looks, and who is dressed.
 	live: CourtLive;
 	roster: RosterPlayer[];
+	stake: readonly [number, number];
 	// The pregame show on, its lead-in's open first, the lead-in's own
 	// time, the men it is in close on, and the picture up out of black yet;
 	// the lead-in's headshots to take.
@@ -262,7 +272,9 @@ const NO_GAME: GameOf = {
 	neutralSite: false,
 	starters: [[], []],
 	keys: [undefined, undefined],
+	stake: [0, 0],
 	seen: false,
+	clipFirst: false,
 	calls: false,
 	clear: [0.5, 0.5],
 	build: "?",
@@ -351,6 +363,7 @@ export const makeCourtGame = ({
 			whole: false,
 			stopAt: undefined,
 			clip: false,
+			clipToCome: false,
 			timeline: undefined,
 			pregame: undefined,
 			clocks: undefined,
@@ -367,6 +380,7 @@ export const makeCourtGame = ({
 			gym: undefined,
 		},
 		roster: [],
+		stake: [0, 0],
 		showOn: false,
 		leadInOpen: false,
 		leadInAt: Infinity,
@@ -427,6 +441,7 @@ export const makeCourtGame = ({
 			}
 			game = m;
 			g.roster = m.roster;
+			g.stake = m.stake;
 			dirty = true;
 		},
 		hearStaged: (tl) => {
@@ -681,6 +696,7 @@ export const makeCourtGame = ({
 		p.whole = c.whole;
 		p.stopAt = stopAt;
 		p.clip = until !== undefined;
+		p.clipToCome = p.clip && game.clipFirst && !timeline;
 		p.timeline = timeline;
 		p.pregame = pregame;
 		p.clocks = clocks;

@@ -216,8 +216,10 @@ export const pageStarting = (): (() => void) => {
 	const k = {};
 	startingNow.add(k);
 	// (What is under way put off now: see makeStagerPool's PAGE'S OWN
-	// START.)
+	// START - and a builder done with its work, a clip's play say, not kept
+	// a while beside it.)
 	staged.again();
+	staged.putDown();
 	return () => {
 		if (startingNow.delete(k)) {
 			staged.again();
@@ -306,6 +308,18 @@ export const gameComing = (): (() => void) => {
 // on beside it that was under way as it began - a game staged ahead that
 // is the very game the page comes up for, say: put off till it is over
 // (see makeStagerPool's PAGE'S OWN START).
+//
+// A CLIP FIRST. A clip (a highlight, a recap's plays) is one short part,
+// and nothing of it can be seen till it is built: on a phone it goes the
+// other way round - as a phone's game does (see buildFirst.ts) - its builder
+// at once, the page meanwhile at what is light (its men's bodies and heads
+// made a little at a time), nothing on the card till its play is in; the
+// page's start from then. So the builder never stands beside a whole
+// picture, and the picture is made ready once, on the play itself. (After
+// the page's start, as a game's was: made ready on warm-ups nobody saw,
+// then the builder run beside all of it - a highlight's picture up 6.5 s
+// after the tap where it is 3.5 now, phone size, 2026-12-22.)
+//
 // What the game's watchers want staged now: the part the first of them is
 // in - and whether any of their pages' own start is still under way. With
 // no watcher at all (a game staged ahead, or kept once its page is gone),
