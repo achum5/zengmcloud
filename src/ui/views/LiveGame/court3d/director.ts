@@ -141,6 +141,7 @@ import {
 	beatTime,
 	beatsAt,
 	dribbleStart,
+	liveDribble,
 	rateOf,
 } from "./dribbleClock.ts";
 import {
@@ -755,6 +756,11 @@ export type BallSeg = (
 			// Taken over to keep it away from a man of theirs on that side
 			// (see ballAway in stepper.ts), not going anywhere himself.
 			away?: true;
+			// Bounced to himself, the ball dead (his routine at the line):
+			// nobody's to guard, so not worked as a handler's dribble is - no
+			// change of hands, no moves, none of a handler's stance (see
+			// liveDribble in dribbleClock.ts).
+			dead?: true;
 			// In his hands, the ball live: set on his pivot foot from then
 			// till it leaves them (see noCarry.ts) - or from when his feet
 			// have come down this many times since he had it (his gather
@@ -1714,18 +1720,12 @@ const ZONE_KEY: Record<Zone, number> = {
 	tipIn: 5,
 	putBack: 6,
 };
-// A free throw routine's pieces (see ftRoutine): how often a man flips it
-// up to himself, and sits down into his legs for a breath; how long each
-// takes (ms); his beat bouncing it, from this to this many times the usual;
-// and at most this long (ms) stood holding it before he goes up.
-const FT_FLIPS = 0.35;
-const FT_SITS = 0.3;
-const FT_FLIP_MS = 720;
-const FT_SIT_MS = 800;
-const FT_PACE: [number, number] = [0.8, 1.3];
-const FT_HOLD_MOST = 450;
-// (How many bounces he would have, room for them: two or three, mostly.)
+// A free throw routine (see ftRoutine): how many bounces a man takes, one of
+// these; his beat, from this to this many times the usual; and how long (ms)
+// he stands with it in his hands after them, eyes on the rim.
 const FT_BOUNCES = [1, 2, 2, 2, 3, 3, 3, 4];
+const FT_PACE: [number, number] = [0.85, 1.15];
+const FT_LOOK_MS: [number, number] = [150, 500];
 // A man going off with his side to defend: a finger at the man he had for
 // the man coming on in his place, about this much of the time, as they
 // come together (ms before they meet, the most of it) - and the man coming
@@ -2352,8 +2352,6 @@ const PARTY_MS = 90_000;
 // The game's opening tip: the picture stays with the man who has won it this
 // long (ms) before it goes to the game's own camera.
 const TIP_WON_MS = 900;
-// The ball held in front of him, both hands on it, at the line.
-const FT_HOLD = sameEverywhere(() => releaseAt("hold", 0));
 // Lost with no set run: how far off him (feet) the man he means the pass
 // for most likely is (see loseItOwn).
 const PASS_MEANT = 18;
@@ -8293,6 +8291,8 @@ class Director {
 		move?: DribbleMove,
 		// A dribble's bounces a second (see beatsAt), if not the usual.
 		rate?: number,
+		// Bounced to himself, the ball dead (see BallSeg).
+		dead = false,
 	): number {
 		// Picked up only a moment ago, and off on the dribble again: he never
 		// picked it up - not in both hands for a frame, and down again out of
@@ -8347,6 +8347,7 @@ class Director {
 			style,
 			...(style !== "hold" ? { hand: h } : {}),
 			...(move ? { move } : {}),
+			...(dead ? { dead: true as const } : {}),
 			...(style === "dribble"
 				? (() => {
 						const r = rate ?? this.dribbleRate(pid, t);
@@ -26007,96 +26008,28 @@ class Director {
 
 	// HIS ROUTINE AT THE LINE.
 	//
-	// Every man has his own, the same every trip, put together from the
-	// pieces of one: so many bounces (one to four) at his own beat, slow or
-	// quick; the ball flipped up to himself with backspin, first or after
-	// the bounces; down into his legs, ball on his hip, for a breath; and a
-	// beat with it, eyes on the rim, before he goes up. Quick, all of them.
-	// Returns when he is done with it, the ball in his hands.
-	private ftRoutine(shooter: number, t: number, S: Pt, rim: Pt): number {
-		const start = t;
-		const beat = 1000 / DRIBBLE_RATE;
-		// How long he takes, his own: one of four lengths - two or three
-		// bounces; one and a flip; a breath and one or two.
-		const kind = Math.floor(hash01(shooter * 13 + 5, 7) * 4);
-		const many = 2 + Math.floor(hash01(shooter * 5 + 1, 11) * 2);
-		const takes =
-			kind === 0
-				? many * beat + 120
-				: kind === 2
-					? 800 + (many - 1) * beat + 120
-					: FT_FLIP_MS + beat + 120;
-		// His pieces.
-		const his = (k: number) => hash01(shooter * 7 + k, 23);
-		let flip: "first" | "after" | undefined =
-			his(1) < FT_FLIPS ? (his(2) < 0.5 ? "first" : "after") : undefined;
-		let sits = his(3) < FT_SITS;
-		let rate = DRIBBLE_RATE * (FT_PACE[0] + (FT_PACE[1] - FT_PACE[0]) * his(4));
-		let n = FT_BOUNCES[Math.floor(his(5) * FT_BOUNCES.length)]!;
-		// (What there is room for: no breath, then no flip, before not one
-		// bounce at the quickest.)
-		const room = () =>
-			takes - 120 - (flip ? FT_FLIP_MS : 0) - (sits ? FT_SIT_MS : 0);
-		const least = 1000 / (DRIBBLE_RATE * FT_PACE[1]);
-		if (room() < least) {
-			sits = false;
-		}
-		if (room() < least) {
-			flip = undefined;
-		}
-		const bounces = room();
-		n = Math.max(1, Math.min(n, Math.floor((bounces * rate) / 1000)));
-		if ((n * 1000) / rate > bounces) {
-			rate = (n * 1000) / bounces;
-		}
-		// (Not stood holding it long: a bounce more, or slower ones.)
-		while (bounces - (n * 1000) / rate > FT_HOLD_MOST) {
-			if (((n + 1) * 1000) / rate <= bounces) {
-				n += 1;
-			} else {
-				rate = Math.max(
-					DRIBBLE_RATE * FT_PACE[0],
-					(n * 1000) / (bounces - FT_HOLD_MOST),
-				);
-				break;
-			}
-		}
-		const dribble = () => {
-			this.hold(shooter, t, "dribble", undefined, undefined, rate);
-			t += (n * 1000) / rate;
-			this.hold(shooter, t, "hold");
-			t += 120;
-		};
-		const flipIt = () => {
-			// Up off his fingertips a foot or so, spinning back, and into his
-			// hands again.
-			const u = unitVec(S, rim);
-			const up = {
-				x: S.x + u.x * FT_HOLD.f,
-				y: S.y + u.y * FT_HOLD.f,
-				z: FT_HOLD.u + 1.1,
-			};
-			this.act(shooter, "hold", t, t + 500, { look: rim });
-			this.fly(t, t + 300, { pid: shooter }, up);
-			this.fly(t + 300, t + 600, up, { pid: shooter });
-			this.act(shooter, "catch", t + 510, t + 710, { look: rim });
-			this.hold(shooter, t + 600, "hold");
-			t += FT_FLIP_MS;
-		};
-		if (flip === "first") {
-			flipIt();
-		}
-		if (sits) {
-			// Down into his legs, a breath, and up.
-			this.act(shooter, "triple", t, t + 750, { look: rim });
-			t += FT_SIT_MS;
-		}
-		dribble();
-		if (flip === "after") {
-			flipIt();
-		}
-		// (And the rest of it a beat with it, eyes on the rim.)
-		return start + takes;
+	// A plain one, his own, the same every trip: stood up square to the rim, so
+	// many bounces (one to four) at his own beat with the hand he shoots with,
+	// and a look at the rim, the ball in his hands, before he goes up. The ball
+	// is dead: his bounces are to himself, not a handler's dribble (see BallSeg's
+	// `dead`). Returns when he is done with it.
+	private ftRoutine(shooter: number, t: number): number {
+		const his = (k: number, [a, b]: readonly [number, number]) =>
+			a + (b - a) * hash01(shooter * 7 + k, 23);
+		const rate = DRIBBLE_RATE * his(4, FT_PACE);
+		const n = FT_BOUNCES[Math.floor(his(5, [0, FT_BOUNCES.length]))]!;
+		this.hold(
+			shooter,
+			t,
+			"dribble",
+			this.strongHand(shooter),
+			undefined,
+			rate,
+			true,
+		);
+		const up = t + (n * 1000) / rate;
+		this.hold(shooter, up, "hold");
+		return up + his(6, FT_LOOK_MS);
 	}
 
 	private beatFreeThrow(e: RawEvent, i: number, made: boolean) {
@@ -26173,8 +26106,8 @@ class Director {
 			this.official = { ...official };
 			ready = T + 1000;
 		}
-		// He bounces it in, and the shooter goes through his routine: a dribble
-		// or two - his own number, every trip to the line - then sets, shoots
+		// He bounces it in, and the shooter goes through his routine - his own,
+		// the same every trip to the line (see ftRoutine) - then sets, shoots
 		// and holds the follow-through until it gets there.
 		const S = this.posOf(shooter);
 		const hit = {
@@ -26191,7 +26124,7 @@ class Director {
 		});
 		this.hold(shooter, caught, "hold");
 		this.lookAt(shooter, caught + 111, rimSpot);
-		const set = this.ftRoutine(shooter, caught + 160, S, rimSpot) + 200;
+		const set = this.ftRoutine(shooter, caught + 160) + 200;
 		this.hold(shooter, set, "hold");
 		if (!first) {
 			// The ball back out to the official and in to him again, and his
@@ -31679,7 +31612,7 @@ class Director {
 		const segs: BallSeg[] = [];
 		for (let i = 0; i < ball.length; i++) {
 			const s = ball[i]!;
-			if (s.kind !== "hold" || s.style !== "dribble") {
+			if (!liveDribble(s) || s.style !== "dribble") {
 				continue;
 			}
 			// To when the ball leaves his dribble: a pass, a shot, picked up.
@@ -39126,7 +39059,7 @@ class Director {
 		const added: Track[] = [];
 		for (let i = 0; i < ball.length; i++) {
 			const s = ball[i]!;
-			if (s.kind !== "hold" || s.style === "hold") {
+			if (!liveDribble(s)) {
 				continue;
 			}
 			let j = i + 1;

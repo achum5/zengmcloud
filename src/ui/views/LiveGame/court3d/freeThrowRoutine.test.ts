@@ -28,8 +28,6 @@ describe("3D free throws", () => {
 		() => {
 			const { tl, events } = compile("ftfeet", 160);
 			let trips = 0;
-			let dips = 0;
-			let flips = 0;
 			for (const b of tl.beats) {
 				const e = events[b.i]!;
 				if (e.type !== "ft" && e.type !== "missFt") {
@@ -76,17 +74,11 @@ describe("3D free throws", () => {
 							`${pid} at ${Math.round(t)} (${st0.anim})`,
 						);
 					}
-					if (baseOf(st0.anim) === "triple") {
-						dips += 1;
-					}
-					if (ball.holder === undefined && st0.anim === "hold") {
-						flips += 1;
-					}
+					// (Nothing but his bounces and the ball in his hands.)
+					assert.notStrictEqual(baseOf(st0.anim), "triple");
 				}
 			}
 			assert.isAbove(trips, 20);
-			assert.isAbove(dips, 0);
-			assert.isAbove(flips, 0);
 		},
 	);
 
@@ -264,8 +256,7 @@ describe("3D free throws", () => {
 	);
 
 	// Every man his own routine, the same every trip - and one man's not
-	// the next man's: how many bounces, at what beat, a flip first or after,
-	// a breath down in his legs.
+	// the next man's: how many bounces, and at what beat. Nothing else in it.
 	test(
 		"each shooter has his own routine, the same every time",
 		{ timeout: 120_000 },
@@ -296,13 +287,6 @@ describe("3D free throws", () => {
 					continue;
 				}
 				const steps: string[] = [];
-				if (
-					tr.acts.some(
-						(a) => a.anim === "triple" && a.t0 >= caught.t1 && a.t0 < set.t0,
-					)
-				) {
-					steps.push("sits");
-				}
 				const segs = tl.ball.filter(
 					(g) => g.t0 >= caught.t1 + 20 && g.t0 < set.t0,
 				);
@@ -312,12 +296,8 @@ describe("3D free throws", () => {
 						steps.push(
 							`${Math.round(((end - g.t0) * (g.rate ?? 2.1)) / 1000)} at ${(g.rate ?? 2.1).toFixed(2)}`,
 						);
-					} else if (
-						g.kind === "fly" &&
-						"pid" in g.from &&
-						g.from.pid === pid
-					) {
-						steps.push("flip");
+					} else {
+						assert.isTrue(g.kind === "hold" && g.style === "hold");
 					}
 				});
 				const list = his.get(pid) ?? new Set<string>();

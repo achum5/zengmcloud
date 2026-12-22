@@ -59,6 +59,13 @@ export const rateOf = (s: BallSeg | undefined): number =>
 	(s?.kind === "hold" && s.rate) || DRIBBLE_RATE;
 const dribblingBy = (s: BallSeg | undefined, pid: number): boolean =>
 	s?.kind === "hold" && s.pid === pid && s.style === "dribble";
+// A DRIBBLE IN PLAY: a handler's, that there is a man to work with - what
+// every pass over the ball that chooses his hands, his moves or his beat
+// goes by. Not one bounced to himself with the ball dead (at the line).
+export const liveDribble = (
+	s: BallSeg | undefined,
+): s is Extract<BallSeg, { kind: "hold" }> =>
+	s?.kind === "hold" && s.style !== "hold" && !s.dead;
 // The first piece of the run of his dribble the piece at `i` is in.
 export const dribbleStart = (ball: readonly BallSeg[], i: number): number => {
 	const s = ball[i];

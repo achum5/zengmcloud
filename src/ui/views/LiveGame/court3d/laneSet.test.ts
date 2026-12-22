@@ -49,6 +49,7 @@ test(
 			learned: true,
 		});
 		let trips = 0;
+		let bounced = 0;
 		let andOnes = 0;
 		for (let k = 0; k < tl.beats.length; k++) {
 			const b = tl.beats[k]!;
@@ -57,6 +58,39 @@ test(
 				continue;
 			}
 			const shooter = e.pid as number;
+			// His routine: bounced with the one hand, no move in it, stood up
+			// straight over it - never worked like a dribble in play (Alex
+			// 2026-12-22: crossovers and size-ups at the line).
+			const set = tl.tracks
+				.get(shooter)!
+				.acts.find((a) => a.anim === "setShot" && a.t0 >= b.preStart)!.t0;
+			const caught = tl.ball.findLast(
+				(g) =>
+					g.kind === "fly" &&
+					g.t1 <= set &&
+					"pid" in g.to &&
+					g.to.pid === shooter,
+			)!.t0;
+			const hands = new Set<string>();
+			for (const g of tl.ball) {
+				if (g.t0 <= caught || g.t0 >= set) {
+					continue;
+				}
+				assert.isTrue(g.kind === "hold" && g.pid === shooter);
+				if (g.kind !== "hold" || g.style === "hold") {
+					continue;
+				}
+				bounced += 1;
+				assert.strictEqual(g.style, "dribble", `${shooter} at ${g.t0}`);
+				assert.isTrue(g.dead);
+				hands.add(g.hand ?? "R");
+				const S = evalPlayer(tl, shooter, g.t0 + 300);
+				assert.strictEqual(S.anim, "dribbleIdle");
+				assert.strictEqual(S.calm, 1);
+				assert.isUndefined(S.ready);
+				assert.isUndefined(S.tight);
+			}
+			assert.strictEqual(hands.size, 1);
 			const prev = tl.beats[k - 1] ? events[tl.beats[k - 1]!.i] : undefined;
 			if (
 				prev &&
@@ -136,9 +170,11 @@ test(
 					moved += Math.hypot(S.x - last.x, S.y - last.y);
 					last = S;
 				}
+				// (Shifting his feet, no more: a quarter of a foot a second, his
+				// routine as long as it is.)
 				assert.isBelow(
 					moved,
-					0.5,
+					(0.25 * (goesUp - handed.t0)) / 1000,
 					`${pid} walking on the lane at ${Math.round(handed.t0)}`,
 				);
 				// On the way there, a frame at a time.
@@ -157,6 +193,7 @@ test(
 			}
 		}
 		assert.isAtLeast(trips, 20);
+		assert.isAtLeast(bounced, trips);
 		assert.isAtLeast(andOnes, 3);
 	},
 );

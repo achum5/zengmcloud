@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1839,
+		date: "2026-12-22",
+		text: "Free throw shooters in 3D games no longer do crossovers and other dribble moves at the line. Each player has a simple routine of his own: he stands up straight, bounces the ball one to four times with his shooting hand, looks at the rim and shoots.",
+	},
+	{
 		n: 1838,
 		date: "2026-12-22",
 		text: "The Sportsbook has a whole new look, pro and college: every game, player and team in its own colors with the prices beside it, a page for each game with both teams' props side by side, and one bet slip that keeps your picks as you go from game to game. A small money icon by every game to come takes you straight to its page in the Sportsbook.",
