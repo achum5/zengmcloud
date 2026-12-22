@@ -6,6 +6,8 @@ import {
 import { PHASE, PHASE_TEXT, PLAYER } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { g } from "../../util/index.ts";
+import { clockGamesLiveTill, liveClockGame } from "../../util/clockGames.ts";
+import { getPhaseShown } from "../../util/liveGameGate.ts";
 import { idb } from "../../db/index.ts";
 import getOrder from "../draft/getOrder.ts";
 import type { Game, GameAttributesLeague } from "../../../common/types.ts";
@@ -49,6 +51,21 @@ export type SyncNotification = {
 	// under this id, which the rules let be created once and never rewritten,
 	// so the room sends one copy - the first device's.
 	onceId?: string;
+	// News of a game still being played out by the league's clock: when that
+	// is over, by the room's time (roomClock.ts). Till then it waits
+	// (lateNotices.ts).
+	notBefore?: number;
+};
+
+// The same, waiting for the last of the games it's news of to be over.
+const waitingFor = (
+	notification: SyncNotification,
+	games: readonly { gid: number }[],
+): SyncNotification => {
+	const ends = games.flatMap(({ gid }) => liveClockGame(gid)?.endsAt ?? []);
+	return ends.length === 0
+		? notification
+		: { ...notification, notBefore: Math.max(...ends) };
 };
 
 // A league mate's school on the college level: the one their device coaches,
@@ -275,7 +292,22 @@ const buildPhaseChangeNotifications = async (
 			body = "The league advanced.";
 	}
 
-	return [{ title, body, targetTids: null, path }];
+	// (Every device shows the phase before for as long as a game of it is
+	// live: see liveGameGate.ts.)
+	const liveTill = clockGamesLiveTill();
+	const notBefore =
+		liveTill !== undefined && (await getPhaseShown()) !== phase
+			? liveTill
+			: undefined;
+	return [
+		{
+			title,
+			body,
+			targetTids: null,
+			path,
+			...(notBefore === undefined ? {} : { notBefore }),
+		},
+	];
 };
 
 // How the sim was triggered maps to a human description of the span.
@@ -770,12 +802,17 @@ const buildSchoolGameNotifications = async (
 			}
 		}
 
-		notifications.push({
-			title: withDate(gamesDateLabel(schoolGames), title),
-			body,
-			targetTids,
-			path,
-		});
+		notifications.push(
+			waitingFor(
+				{
+					title: withDate(gamesDateLabel(schoolGames), title),
+					body,
+					targetTids,
+					path,
+				},
+				schoolGames,
+			),
+		);
 	}
 	return notifications;
 };
@@ -948,12 +985,17 @@ const buildSimNotifications = async (
 				game?.season === season &&
 				isAllStarGame(game.teams?.[0]?.tid, game.teams?.[1]?.tid),
 		);
-		notifications.push({
-			title: withDate(gamesDateLabel(allStarGames), "All-Star Weekend"),
-			body: allStarBody(allStars),
-			targetTids: null,
-			path: "all_star/history",
-		});
+		notifications.push(
+			waitingFor(
+				{
+					title: withDate(gamesDateLabel(allStarGames), "All-Star Weekend"),
+					body: allStarBody(allStars),
+					targetTids: null,
+					path: "all_star/history",
+				},
+				allStarGames,
+			),
+		);
 	}
 	const isAllStarSim = allStars !== undefined;
 
@@ -975,22 +1017,32 @@ const buildSimNotifications = async (
 		if (playoffSeries?.currentRound === -1) {
 			const body = dayGameScores(games, teamById);
 			if (body) {
-				notifications.push({
-					title: withDate(gamesDateLabel(games), "Play-in scores"),
-					body,
-					targetTids: null,
-					path: "playoffs",
-				});
+				notifications.push(
+					waitingFor(
+						{
+							title: withDate(gamesDateLabel(games), "Play-in scores"),
+							body,
+							targetTids: null,
+							path: "playoffs",
+						},
+						games,
+					),
+				);
 			}
 		} else if (playoffSeries) {
 			const seriesBody = playoffSeriesScores(playoffSeries, teamById);
 			if (seriesBody) {
-				notifications.push({
-					title: withDate(gamesDateLabel(games), "Playoff scores"),
-					body: seriesBody,
-					targetTids: null,
-					path: "playoffs",
-				});
+				notifications.push(
+					waitingFor(
+						{
+							title: withDate(gamesDateLabel(games), "Playoff scores"),
+							body: seriesBody,
+							targetTids: null,
+							path: "playoffs",
+						},
+						games,
+					),
+				);
 			}
 		}
 	}
@@ -1084,23 +1136,28 @@ const buildSimNotifications = async (
 				const recap = await getDayRecap();
 				const around =
 					recap.body ?? biggestGamesText(games, teamById, MAX_BYE_DAY_GAMES);
-				notifications.push({
-					// Without a recap there is no headline to lead with, so the
-					// scoreboard fallback keeps the label it always had.
-					title: withDate(
-						gamesDateLabel(
-							slateDay === undefined
-								? games
-								: games.filter((game) => game.day === slateDay),
-						),
-						recap.title ?? `Bye day for the ${team?.name ?? "team"}`,
+				notifications.push(
+					waitingFor(
+						{
+							// Without a recap there is no headline to lead with, so the
+							// scoreboard fallback keeps the label it always had.
+							title: withDate(
+								gamesDateLabel(
+									slateDay === undefined
+										? games
+										: games.filter((game) => game.day === slateDay),
+								),
+								recap.title ?? `Bye day for the ${team?.name ?? "team"}`,
+							),
+							body: around ?? `No other games ${period}.`,
+							targetTids: [tid],
+							// The body is about everyone else's games, so open the slate
+							// they were played on rather than the standings.
+							path: slatePath,
+						},
+						games,
 					),
-					body: around ?? `No other games ${period}.`,
-					targetTids: [tid],
-					// The body is about everyone else's games, so open the slate they
-					// were played on rather than the standings.
-					path: slatePath,
-				});
+				);
 			}
 			continue;
 		}
@@ -1175,12 +1232,17 @@ const buildSimNotifications = async (
 			}
 		}
 
-		notifications.push({
-			title: withDate(gamesDateLabel(teamGames), title),
-			body,
-			targetTids: [tid],
-			path,
-		});
+		notifications.push(
+			waitingFor(
+				{
+					title: withDate(gamesDateLabel(teamGames), title),
+					body,
+					targetTids: [tid],
+					path,
+				},
+				teamGames,
+			),
+		);
 	}
 
 	if (collegeGames.length > 0 && memberSchools) {

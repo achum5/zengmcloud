@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { decideOwnGameSim } from "../../../common/ownGameSim.ts";
+import { roomNow } from "../../../common/roomClock.ts";
+import { useWhosLive } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { useSimAuthorityLocked } from "../../util/useSimAuthorityLocked.ts";
@@ -20,8 +22,8 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		gameSimInProgress,
 		ownLiveSim,
 		mpAutoPlay,
+		mpClockOffset,
 		mpLiveBroadcast,
-		mpLiveGames,
 		mpLiveOffer,
 		mpLiveWatchable,
 		mpSyncActive,
@@ -33,8 +35,8 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		"gameSimInProgress",
 		"ownLiveSim",
 		"mpAutoPlay",
+		"mpClockOffset",
 		"mpLiveBroadcast",
-		"mpLiveGames",
 		"mpLiveOffer",
 		"mpLiveWatchable",
 		"mpSyncActive",
@@ -44,24 +46,32 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		"userTid",
 	]);
 
-	// The cutoff is a moving deadline, so the countdown has to advance on its own
+	// The cutoff is a moving deadline, so the time has to advance on its own
 	// rather than be read during render (which is impure, and would also freeze
-	// the buttons in whatever state the last render happened to catch). Only ticks
-	// while someone is actually auto-playing.
+	// the buttons in whatever state the last render happened to catch). Read
+	// again when it gets there, not every second of the way: the whole page is
+	// drawn each time - or when this device's clock is put right by the room's.
 	const autoPlayNextRunAt = mpAutoPlay?.nextRunAt;
-	const [now, setNow] = useState(() => Date.now());
+	const [now, setNow] = useState(() => roomNow());
 	useEffect(() => {
 		if (typeof autoPlayNextRunAt !== "number") {
 			return;
 		}
-		setNow(Date.now());
-		const interval = setInterval(() => {
-			setNow(Date.now());
-		}, 1000);
-		return () => {
-			clearInterval(interval);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const look = () => {
+			const at = roomNow();
+			setNow(at);
+			const left = autoPlayNextRunAt - ownGameSimCutoffSeconds * 1000 - at;
+			if (left > 0) {
+				// (Looked at now and then on the way: a timer sleeps with the device.)
+				timer = setTimeout(look, Math.min(left, 30_000));
+			}
 		};
-	}, [autoPlayNextRunAt]);
+		look();
+		return () => {
+			clearTimeout(timer);
+		};
+	}, [autoPlayNextRunAt, mpClockOffset, ownGameSimCutoffSeconds]);
 
 	// The same policy the worker enforces, so a button that would be refused is
 	// greyed out with the reason in its tooltip rather than offered and rejected.
@@ -103,15 +113,15 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 	// Every game being played live: LIVE, its score as it stands, Watch live.
 	// One already played here reads as not played yet (the worker sends it as
 	// `live`) till its final on the screen playing it.
-	const liveGameByGid = new Map(mpLiveGames.map((game) => [game.gid, game]));
+	const whosLive = useWhosLive();
 	const isLive = (game: { gid: number; live?: true }) =>
-		!!game.live || liveGameByGid.has(game.gid) || mateLive?.gid === game.gid;
+		!!game.live || whosLive.has(game.gid) || mateLive?.gid === game.gid;
 
 	// Watch it live, with whoever is playing it.
 	const liveAction = (gid: number) =>
 		watchLiveAction(
 			gid,
-			liveGameByGid.get(gid)?.byName ??
+			whosLive.get(gid) ??
 				(mateLive?.gid === gid ? mateLive.byName : undefined),
 		);
 
@@ -150,7 +160,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 		isOwnGame,
 		liveAction,
 		liveBroadcastGid,
-		liveGameByGid,
+		whosLive,
 		ownGameSim,
 		simAuthorityLocked,
 		simAuthorityReason,

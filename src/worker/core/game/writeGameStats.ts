@@ -15,7 +15,11 @@ import getWinner from "../../../common/getWinner.ts";
 import formatScoreWithShootout from "../../../common/formatScoreWithShootout.ts";
 import { getBestPlayerBoxScore } from "../../../common/getBestPlayerBoxScore.ts";
 import { encodeOnFloor, encodeShifts } from "../../util/gameShifts.ts";
-import { encodeShiftSecs, encodeTimeline } from "../../util/gameTimeline.ts";
+import {
+	encodeBoxLog,
+	encodeShiftSecs,
+	encodeTimeline,
+} from "../../util/gameTimeline.ts";
 import { isAllStarGame } from "../../../common/specialGames.ts";
 import { type ResultsLeague, proLeague } from "./resultsLeague.ts";
 
@@ -302,6 +306,9 @@ export const gameSimToBoxScore = async (
 			gameStats.periodEnds = periodEnds;
 			if (scorers.some((code) => code >= 0)) {
 				gameStats.scorers = scorers;
+			}
+			if (results.shownLive) {
+				gameStats.boxLog = encodeBoxLog(results.timeline);
 			}
 		}
 	}

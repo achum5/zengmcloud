@@ -219,7 +219,7 @@ export const StickyDraftInfo = ({
 			style={{
 				marginLeft: "-0.5rem",
 				marginRight: "-0.5rem",
-				top: "52px",
+				top: "var(--header-height, 52px)",
 				pointerEvents: "none",
 			}}
 		>

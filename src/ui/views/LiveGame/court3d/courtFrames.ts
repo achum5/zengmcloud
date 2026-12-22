@@ -164,10 +164,12 @@ import {
 	SHOT_LOW,
 	shotClockText,
 } from "./scoreBug.ts";
+import { makeActors } from "./acting.ts";
 import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
+import { tvPlayAt, tvShot } from "./tvCamera.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -271,8 +273,9 @@ export const doingText = () =>
 const ownCameraAt = (
 	moment: Moment,
 	tl: CourtTimeline,
-	s: { ownEnd: number },
+	s: { ownEnd: number; covers: Cover[] },
 	settings: CameraSettings,
+	aspect: number,
 ) => {
 	const stand = standOf(settings);
 	if (!stand && settings.follow === undefined) {
@@ -308,10 +311,20 @@ const ownCameraAt = (
 		// (The broadcast's camera in close on him: a little wider than the
 		// others, from that far up.)
 		shot: stand
-			? ownShot(f, stand, lens)
+			? stand.tv && !him
+				? tvShot(
+						tvPlayAt(moment, tl, span),
+						stand,
+						s.ownEnd,
+						lens,
+						aspect,
+						s.covers[0],
+					)
+				: ownShot(f, stand, lens)
 			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
 		rates: him ? FOLLOW_RATES.him : FOLLOW_RATES.play,
 		hold: !him,
+		him,
 	};
 };
 
@@ -480,6 +493,7 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	// whether it has got to its end.
 	authoredRun: undefined as number | undefined,
 	authoredOver: false,
+	actors: makeActors(),
 	// No period on: the final horn gone, or between two (see isFinal,
 	// isBreak).
 	ended: false,
@@ -1365,19 +1379,24 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const cold = s.cutLeft > 0;
 		const evalFrom = performance.now();
-		const moment =
+		// (A scene of its own: everybody in it, as they are with each other -
+		// see acting.ts.)
+		const scene =
 			staging && p.authored
-				? p.authored.moment(s.t, bodyOfPid)
-				: staging && p.pregame
-					? warmupMoment(p.pregame, s.t, bodyOfPid)
-					: momentAt(
-							tl,
-							at,
-							game.roster,
-							bodyOfPid,
-							replay ? undefined : { rate, wall: now },
-							cold,
-						);
+				? s.actors.scene(p.authored, s.t, bodyOfPid)
+				: undefined;
+		const moment = scene
+			? scene.moment
+			: staging && p.pregame
+				? warmupMoment(p.pregame, s.t, bodyOfPid)
+				: momentAt(
+						tl,
+						at,
+						game.roster,
+						bodyOfPid,
+						replay ? undefined : { rate, wall: now },
+						cold,
+					);
 		if (!staging) {
 			s.evalAt = at;
 			s.cutLeft = Math.max(0, s.cutLeft - 1);
@@ -1455,7 +1474,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const own =
 			replay || view || staging
 				? undefined
-				: ownCameraAt(moment, tl, s, heard.camera);
+				: ownCameraAt(moment, tl, s, heard.camera, fw / fh);
 		if (own?.key !== s.ownKey) {
 			// (Onto another camera in the game itself, or back onto the
 			// broadcast's: a cut.)
@@ -1525,18 +1544,21 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// left behind the score bug: the camera eased over off him.
 		let dodge = 0;
 		const block = s.covers[0];
-		if (fit && !staging && block) {
+		const framed = own?.stand?.tv && !own.him ? own.stand : undefined;
+		if ((fit || framed) && !staging && block) {
 			const { ball } = moment;
 			const who =
 				(ball.holder === undefined
 					? undefined
 					: moment.players.find((pl) => pl.pid === ball.holder)) ?? ball;
-			const plain = makeCamera(
-				{ x: s.camX, width: s.camW, y: fit.y(s.camW) },
-				fw,
-				fh,
-				MAIN_RIG,
-			);
+			const plain = fit
+				? makeCamera(
+						{ x: s.camX, width: s.camW, y: fit.y(s.camW) },
+						fw,
+						fh,
+						MAIN_RIG,
+					)
+				: standCamera(framed!, s, s.ownEnd, fw, fh);
 			[dodge, s.dodgeSide] = dodgeFor(plain, who, block, s.dodgeSide);
 			// (The game over, the ball is no longer what it keeps in sight.)
 			dodge *= ballWatchedAt(tl, s.t);
@@ -1556,7 +1578,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		s.dodgeAim = dodge;
 		const cam = (soundCam = own?.stand
-			? standCamera(own.stand, s, s.ownEnd, fw, fh)
+			? standCamera(
+					own.stand,
+					{
+						camX: s.camX + s.dodge,
+						camY: s.camY,
+						camZ: s.camZ,
+						camW: s.camW,
+					},
+					s.ownEnd,
+					fw,
+					fh,
+				)
 			: makeCamera(
 					{
 						x: s.camX + s.dodge,
@@ -1759,8 +1792,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			crowd,
 			crowdLag: s.crowdLag,
 			now,
-			// Lettering about 8 CSS pixels tall: a 7-pixel font, each of its
-			// pixels this many picture pixels.
+			// Lettering about 8 CSS pixels tall: a seventh of that, in picture
+			// pixels.
 			textScale: Math.max(1, Math.round(8 / ((7 * art) / dpr))),
 			cssPx: dpr / art,
 			tagClear: s.covers,
@@ -1770,10 +1803,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
 				: {}),
-			crew: [
-				...working.states,
-				...(staging && p.authored?.castAt ? p.authored.castAt(moment.t) : []),
-			].flatMap((st) => {
+			crew: [...working.states, ...(scene?.cast ?? [])].flatMap((st) => {
 				const c = cr.crewLooks.get(st.pid);
 				return c
 					? [

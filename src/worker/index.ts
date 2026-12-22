@@ -20,7 +20,10 @@ import {
 import { beginAction } from "./util/actionContext.ts";
 import { syncDebugLog } from "./core/sync/debugLog.ts";
 import { setAfterActionHook } from "./core/sync/afterActionHook.ts";
-import { setLiveBroadcastStartHook } from "./core/sync/liveBroadcastHook.ts";
+import {
+	setClockGamesSimmedHook,
+	setLiveBroadcastStartHook,
+} from "./core/sync/liveBroadcastHook.ts";
 import { getSyncEngine } from "./core/sync/engineHolder.ts";
 import { waitForCatchUp } from "./core/sync/catchUpWait.ts";
 import { stillSyncOwner } from "./core/sync/instanceOwner.ts";
@@ -33,6 +36,7 @@ import {
 	liveGameHoldingDay,
 	mateLiveCallFor,
 	restoreSyncRequiredFromMeta,
+	shareClockGames,
 	startLiveBroadcast,
 	watchLiveBroadcast,
 } from "./core/sync/connect.ts";
@@ -48,6 +52,7 @@ setAfterActionHook(afterAction);
 setLiveBroadcastStartHook((gid, playByPlay) => {
 	void startLiveBroadcast(gid, playByPlay);
 });
+setClockGamesSimmedHook(shareClockGames);
 import { registerGlobal } from "../common/registerGlobal.ts";
 import { getCopies, getCopy } from "./db/deprecatedConsoleApi.ts";
 

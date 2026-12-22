@@ -26,6 +26,7 @@
 import { PHASE } from "../../common/constants.ts";
 import { isCollegeGid } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
+import { liveClockGame } from "./clockGames.ts";
 import g from "./g.ts";
 import {
 	linksAGame,
@@ -521,6 +522,7 @@ export const liveScheduleRow = (game: Game) => {
 		forceWin: undefined,
 		gid: game.gid,
 		live: true as const,
+		numGamesToWinSeries: game.numGamesToWinSeries,
 		season: game.season,
 		spread: game.spread,
 		teams: [team(0), team(1)] as [
@@ -784,7 +786,8 @@ export const eventAfterLiveTipOff = (
 // this device noted when the result arrived (liveEventMark), or else - a
 // device opened mid game - the one before the game's own first story (a
 // playoff game's, the series it ended). A game with neither has no cutoff.
-// Never throws.
+// One live by the league's clock: the one before the first written while it
+// was live (EventBBGM.liveTill), on every device. Never throws.
 export const liveEventCutoffs = async (
 	gate: Pick<LiveGate, "hidden" | "games">,
 ): Promise<Map<number, number>> => {
@@ -798,6 +801,24 @@ export const liveEventCutoffs = async (
 			const mark = liveEventMark(gid);
 			if (mark !== undefined) {
 				cutoffs.set(gid, mark);
+				continue;
+			}
+			const onClock = liveClockGame(gid);
+			if (onClock) {
+				events ??= await idb.cache.events.getAll();
+				let first = Infinity;
+				for (const { eid, liveTill } of events) {
+					if (
+						liveTill !== undefined &&
+						liveTill >= onClock.endsAt &&
+						eid < first
+					) {
+						first = eid;
+					}
+				}
+				if (first < Infinity) {
+					cutoffs.set(gid, first - 1);
+				}
 				continue;
 			}
 			const game = gate.games.get(gid);

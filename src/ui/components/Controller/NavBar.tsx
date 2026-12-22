@@ -8,6 +8,8 @@ import {
 	weekdayName,
 } from "../../../common/calendarDates.ts";
 import { PHASE } from "../../../common/constants.ts";
+import { useHeaderHeight } from "../../hooks/useHeaderHeight.ts";
+import { useNumLiveGames } from "../../hooks/useLiveGames.ts";
 import { helpers } from "../../util/helpers.ts";
 import { localActions, useLocal } from "../../util/local.ts";
 import { useSimTimes } from "../../util/simTimes.ts";
@@ -277,7 +279,6 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		lid,
 		godMode,
 		gold,
-		mpLiveGames,
 		sidebarOpen,
 		spectator,
 		userSid,
@@ -288,7 +289,6 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		"lid",
 		"godMode",
 		"gold",
-		"mpLiveGames",
 		"sidebarOpen",
 		"spectator",
 		"userSid",
@@ -296,6 +296,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 		"collegePlayMenuOptions",
 		"popup",
 	]);
+	const headerRef = useHeaderHeight();
 	const viewInfo = useViewData();
 	// (The Sportsbook is the pros'.)
 	const collegeSide = useLevelSide() === "college";
@@ -310,7 +311,10 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 
 	// (Games being played live in the room: a row of their scores under the
 	// bar, still part of the sticky header.)
-	const liveScores = inLeague && mpLiveGames.length > 0;
+	const numLiveGames = useNumLiveGames();
+	const liveScores = inLeague && numLiveGames > 0;
+	// (On a wide screen the bar itself has the room for one.)
+	const liveScoresInline = liveScores && numLiveGames === 1;
 	// (Catching up after being away: a row of its own under the bar too.)
 	const catchUpAll = useCatchUp();
 	const catchUp = inLeague ? catchUpAll : undefined;
@@ -321,6 +325,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 
 	return (
 		<Navbar
+			ref={headerRef}
 			bg="light"
 			expand="sm"
 			sticky="top"
@@ -329,7 +334,7 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				catchUp
 					? "flex-wrap pb-0"
 					: liveScores
-						? "flex-wrap pb-0 pb-xl-2"
+						? clsx("flex-wrap pb-0", liveScoresInline && "pb-xxl-2")
 						: "flex-nowrap",
 			)}
 		>
@@ -359,8 +364,8 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				{inLeague ? <SyncStatusDot /> : null}
 				{catchUp ? <SyncCatchUpIndicator catchUp={catchUp} /> : null}
 				{inLeague ? <SyncPausedIndicator /> : null}
-				{liveScores ? (
-					<LiveScoresStrip className="live-scores-inline d-none d-xl-flex ms-3" />
+				{liveScoresInline ? (
+					<LiveScoresStrip className="live-scores-inline d-none d-xxl-flex ms-3" />
 				) : null}
 				<div className="flex-grow-1" />
 				{inLeague ? <LevelSwitch /> : null}
@@ -391,7 +396,13 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 				) : null}
 			</div>
 			{liveScores ? (
-				<LiveScoresStrip className="live-scores-row d-flex d-xl-none" />
+				<LiveScoresStrip
+					className={clsx(
+						"live-scores-row d-flex",
+						liveScoresInline && "d-xxl-none",
+						sidebarOpen && "live-scores-row-beside",
+					)}
+				/>
 			) : null}
 			{catchUp ? (
 				<SyncCatchUpRow catchUp={catchUp} besideSidebar={sidebarOpen} />

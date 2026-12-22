@@ -23,8 +23,10 @@ import {
 	boardBall,
 	boardOnBall,
 	evenRun,
+	LEAVE_LEAST,
 	lineOf,
 	pickBoard,
+	upTo,
 	BOARD_JUMP_MS,
 	SNATCH_MS,
 } from "../board.ts";
@@ -2560,9 +2562,9 @@ const BOARD_DRAWS: (readonly [number, number])[] = [
 	5 / 6,
 ].flatMap((u) => [1 / 2, 1 / 6, 5 / 6].map((w) => [u, w] as const));
 
-// THE BOARD's man after it: from p, going v (ft/s) at t0, on as he was going
-// a beat, easing off it, and from `go` at an even run to `spot`, there by
-// `by`.
+// THE BOARD's man after one off the floor: from p, going v (ft/s) at t0, on
+// as he was going a beat, easing off it, and from `go` at an even run to
+// `spot`, there by `by`.
 const runTo = (
 	p: Pt,
 	v: Pt,
@@ -3053,8 +3055,9 @@ export const spliceFloor = (
 		// was, speeding up or turning by this (ft/s, a second) as it went.
 		react: number;
 		a0: Pt;
-		// (THE BOARD's man, from when he goes for it: from where he is then.)
-		leg?: (t: number) => Pt;
+		// (THE BOARD's man off after it, from where he is then, going as he is.)
+		leave?: (p: Pt, v: Pt, t: number) => void;
+		left: boolean;
 		// The shooter up in his shot till then: going on through the air
 		// exactly as he left the floor.
 		air: number;
@@ -3341,7 +3344,7 @@ export const spliceFloor = (
 				board = {
 					r: bb.r,
 					pick,
-					go: Math.min(pick.go, bb.top - BOARD_STRIDE_MS - 150),
+					go: Math.min(pick.go, bb.top - LEAVE_LEAST),
 					glass: far && bb.r !== win.shooter,
 					top: bb.top,
 					...(rival ? { rival } : {}),
@@ -3531,17 +3534,36 @@ export const spliceFloor = (
 		}
 		// THE BOARD's man: to the glass as the rest go, on his man, till he
 		// has to go for it (see board.ts pickBoard; a shot from in close, or
-		// his own, on as he was going), then to the spot he goes up from at an
-		// even run - there a stride before he does, and held to it exactly
-		// (see the chase, below) - and once he is down with it, eased back
-		// onto where the director has him.
+		// his own, on as he was going), then up for it on the run (see board.ts
+		// upTo), held to that exactly (see the chase, below) - and once he is
+		// down with it, eased back onto where the director has him.
+		let leave: Chaser["leave"];
 		if (board && pid === board.r) {
 			const { spot } = board.pick;
-			const by = board.top - BOARD_STRIDE_MS;
-			const { go } = board;
+			const { go, top } = board;
+			const hop = !!board.pick.hop;
+			// (Off the floor, on the hop: stopped over it. In the air: up for it
+			// on the run.)
+			const legFrom = (p: Pt, v: Pt, t0: number, go: number) => {
+				const run = runTo(
+					p,
+					v,
+					t0,
+					hop ? go : Infinity,
+					top - BOARD_STRIDE_MS,
+					spot,
+				);
+				if (hop) {
+					return run;
+				}
+				// (On as he was going till he goes.)
+				const on = Math.exp(-(go - t0) / 1000 / BOARD_COAST);
+				const up = upTo(run(go), { x: v.x * on, y: v.y * on }, go, top, spot);
+				return (t: number) => (t <= go ? run(t) : up.at(t));
+			};
 			const way = board.glass ? glassWayOf : undefined;
-			const run = way
-				? runTo(
+			let leg = way
+				? legFrom(
 						way(go),
 						{
 							x: (way(go).x - way(go - 50).x) / 0.05,
@@ -3549,35 +3571,32 @@ export const spliceFloor = (
 						},
 						go,
 						go,
-						by,
-						spot,
 					)
-				: runTo(p, v, R, go, by, spot);
-			const down =
-				board.top +
-				(board.pick.hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS);
+				: legFrom(p, v, R, go);
+			const down = top + (hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS);
 			dirTo(down);
+			const G = leg(down);
 			const ms = Math.min(
 				SETTLE_MOST,
-				Math.max(SETTLE, Math.hypot(spot.x - dirX, spot.y - dirY) * SETTLE_FT),
+				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
 				if (way && t <= go) {
 					return way(t);
 				}
-				if (t <= by) {
-					return run(t);
-				}
+				const q = leg(t);
 				if (t <= down) {
-					return spot;
+					return q;
 				}
 				dirTo(t);
 				const w = ease(Math.min(1, (t - down) / ms));
-				return {
-					x: spot.x + (dirX - spot.x) * w,
-					y: spot.y + (dirY - spot.y) * w,
-				};
+				return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
 			};
+			if (way) {
+				leave = (p2, v2, t) => {
+					leg = legFrom(p2, v2, t, t);
+				};
+			}
 			glassEnd = down + ms;
 		}
 		// (And the nearest of theirs at it with him, see above: back on his
@@ -3720,6 +3739,8 @@ export const spliceFloor = (
 						)
 					: -1,
 			glass: glassEnd,
+			leave,
+			left: false,
 			v,
 			spotAt,
 			movedBy,
@@ -3989,11 +4010,11 @@ export const spliceFloor = (
 				// (THE BOARD's man on his way exactly, not chasing it, once he
 				// goes for it: off the glass, from where he is then.)
 				if (board && c.tr.pid === board.r && goneFor(t) && t <= c.glass) {
-					const by = board.top - BOARD_STRIDE_MS;
-					if (board.glass) {
-						c.leg ??= runTo(c.p, c.v, t, t, by, board.pick.spot);
+					if (!c.left) {
+						c.left = true;
+						c.leave?.(c.p, c.v, t);
 					}
-					const q = c.leg && t <= by ? c.leg(t) : c.spotAt(t);
+					const q = c.spotAt(t);
 					c.v = {
 						x: (q.x - c.p.x + c.v.x * dt) / dt,
 						y: (q.y - c.p.y + c.v.y * dt) / dt,

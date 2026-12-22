@@ -84,6 +84,19 @@ import {
 } from "./liveGameLeftovers.ts";
 import { isLiveSimNotificationHoldActive } from "./liveSimNotificationHold.ts";
 import {
+	clockGameLabel,
+	clockGamesShown,
+	clockGameView,
+	clockStartedAt,
+	createClockGamePlays,
+	createClockTicker,
+	type ClockGamePlays,
+} from "./clockLive.ts";
+import { createRoomClockCheck } from "./roomClock.ts";
+import { createLiveRows } from "./liveRows.ts";
+import { liveFacts } from "../../../common/liveFacts.ts";
+import { gamesGoingIn } from "../../util/gamesGoingIn.ts";
+import {
 	readLocalLeagueId,
 	resolveLeagueIdentity,
 	writeLocalLeagueId,
@@ -110,8 +123,18 @@ import { coarseConnectionChanged } from "../../util/proCollege.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
 import {
 	liveSpoilerGids,
+	setLiveClockProvider,
 	setLiveSpoilerProvider,
 } from "../../util/liveSpoilers.ts";
+import {
+	liveClockGame,
+	liveClockGames,
+	liveClockGids,
+	noteClockGame,
+	setClockGamesListener,
+	writingClockGames,
+	type LiveClockGame,
+} from "../../util/clockGames.ts";
 import { releaseHeldNotifications } from "../../util/liveNotifications.ts";
 import { initUILocalGames } from "../../util/initUILocalGames.ts";
 import { env } from "../../util/env.ts";
@@ -131,12 +154,23 @@ import { endLotteryReveal } from "./notifications.ts";
 import {} from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
+	LiveGameGoingIn,
 	LiveScore,
 	LiveSync3D,
 	MpLiveGame,
 	SyncedAutoPlay,
 } from "../../../common/types.ts";
 import { PHASE } from "../../../common/constants.ts";
+import {
+	clockGameCursor,
+	clockGameLines,
+	type ClockGameLine,
+} from "../../../common/clockGame.ts";
+import {
+	getRoomClockOffset,
+	roomNow,
+	setRoomClockOffset,
+} from "../../../common/roomClock.ts";
 
 // This device's catch-up watermark for a league, stored in the durable meta DB
 // so it survives refreshes - so we only replay what we missed.
@@ -185,6 +219,7 @@ const clearPersistedSyncSession = async (lid: number | undefined) => {
 	if (league) {
 		delete league.syncCode;
 		delete league.syncIsHost;
+		delete league.syncClockOffset;
 		await idb.meta.put("leagues", league);
 	}
 };
@@ -312,6 +347,32 @@ const saveResyncNeeded = async (lid: number | undefined, value: boolean) => {
 	}
 };
 let watermarkTrailingTimer: ReturnType<typeof setTimeout> | undefined;
+
+// The room's time (roomClock.ts): what it was found to be goes to the pages,
+// and is kept with the league.
+const roomClockCheck = createRoomClockCheck({
+	ask: async () => currentTransport?.serverTime?.(),
+	onChange: (offset) => {
+		setRoomClockOffset(offset);
+		void toUI("updateLocal", [{ mpClockOffset: offset }]);
+		clockTicker.changed();
+		void (async () => {
+			// (Over by the time this device had till now, and not by the room's.)
+			for (const game of await idb.cache.games.getAll()) {
+				noteClockGame(game);
+			}
+		})().catch(() => {});
+		void (async () => {
+			const lid = connectedLid;
+			const league =
+				lid === undefined ? undefined : await idb.meta.get("leagues", lid);
+			if (league) {
+				league.syncClockOffset = offset;
+				await idb.meta.put("leagues", league);
+			}
+		})().catch(() => {});
+	},
+});
 
 // The room we're currently connected to (if any), so the UI can reflect
 // connection state - including after an auto-reconnect it didn't drive.
@@ -464,6 +525,7 @@ const pushSyncStateFull = () => {
 			// and showed "Auto play is off" with no countdown. Re-sent with the
 			// rest; the UI ignores a copy equal to what it already has.
 			mpAutoPlay: getRoomAutoPlay(),
+			mpClockOffset: getRoomClockOffset(),
 		},
 	]);
 	reassertPhaseReady();
@@ -478,7 +540,12 @@ export const refreshSyncUIState = () => {
 	pushSyncStateFull();
 	// Live games are pushed on change too (deduped), so a fresh tab gets them now.
 	lastLiveGamesPushed = "";
+	lastGoingInPushed = undefined;
 	pushLiveGames();
+	if (followedBroadcast?.clock) {
+		followedBroadcast.clock.cursor = undefined;
+		clockTicker.changed();
+	}
 };
 
 // A foreground kick from the UI: the user just brought the app back (tab
@@ -488,6 +555,9 @@ export const refreshSyncUIState = () => {
 // instead of waiting out the next timer tick.
 export const syncNudge = () => {
 	wakeClock.woke();
+	// (What has happened on the league's clock meanwhile, before anything else.)
+	clockTicker.changed();
+	void roomClockCheck.woke();
 	const engine = getSyncEngine();
 	if (!engine) {
 		return;
@@ -586,11 +656,21 @@ let followedBroadcast:
 			aliveAt?: number;
 			// Asked whether to watch it, not answered yet (see offerBroadcast).
 			offered?: boolean;
+			// Not a league mate's: one live by the league's clock, which plays it
+			// out here on its own (watchClockGame). The league it's of, and where
+			// its lines fall.
+			clock?: {
+				lid: unknown;
+				game: LiveClockGame;
+				lines: ClockGameLine[];
+				cursor?: number;
+			};
 	  }
 	| undefined;
 // Gone quiet for good here: no heartbeat heard for long enough while this
 // device was awake to hear one (see followGivenUp).
 const followIsOver = (f: NonNullable<typeof followedBroadcast>) =>
+	f.clock === undefined &&
 	followGivenUp({
 		now: Date.now(),
 		expiresAt: f.expiresAt,
@@ -770,6 +850,9 @@ setLiveSpoilerProvider(() => {
 	}
 	return { watching, room };
 });
+// And the games on the league's clock, which no device's screen is playing
+// (util/clockGames.ts).
+setLiveClockProvider(liveClockGids);
 
 // Repaint the bars whenever that set changes: a final goes in once its game
 // has played out, and comes out again if a broadcast turns out to be live for
@@ -797,7 +880,10 @@ const repaintPhaseShown = async () => {
 let liveHoldLease: ReturnType<typeof createLiveHoldLease> | undefined;
 const inALiveGame = () =>
 	ownLiveSimUnderway() ||
-	(followedBroadcast !== undefined && !followedBroadcast.over) ||
+	// (Nothing about a game on the league's clock is pushed before it's over.)
+	(followedBroadcast !== undefined &&
+		!followedBroadcast.over &&
+		!followedBroadcast.clock) ||
 	liveResultWait.pending();
 // (Off for a day, 2026-11-17: the league's phones went a whole playoff day
 // without a push - a device closed mid game was never told to let its parked
@@ -834,6 +920,7 @@ export const recheckLiveSpoilers = (force = false) => {
 		// change held for a playoff game played live goes in at its final.
 		void toUI("realtimeUpdate", [["liveGames"]]).catch(() => {});
 		flushDeferredRefreshAfterLive();
+		scheduleGlance(getSyncEngine()?.isAuthority() ? "mine" : "level");
 	}
 };
 // (Any game still on in the room: the regular season's last one too, whose
@@ -846,7 +933,12 @@ setPhasePaintHold(() => {
 			return true;
 		}
 	}
-	return false;
+	// (One on the clock can still be on when its day has ended, and the
+	// regular season with it.)
+	const phase = g.get("phase");
+	return liveClockGames().some(({ playoffs }) =>
+		playoffs ? phase > PHASE.PLAYOFFS : phase >= PHASE.PLAYOFFS,
+	);
 });
 setLiveResultNotice((gid, liveAt) => {
 	liveResultWait.notice(gid, liveAt);
@@ -869,7 +961,7 @@ const syncLiveWatching = () => {
 	const f = followedBroadcast;
 	noteLiveWatching({
 		watching:
-			f && !f.offered && !f.over && !f.left && !f.ended
+			f && !f.clock && !f.offered && !f.over && !f.left && !f.ended
 				? { gid: f.gid, startedAt: f.startedAt }
 				: undefined,
 		simming: activeBroadcast
@@ -1614,6 +1706,45 @@ export const answerLiveOffer = async (watch: boolean) => {
 // was on when it said "Watch") must not clear it. See onLiveSimOver.
 export const followerHoldsLiveFlag = () => followerHold.isHeld();
 
+// The game this device was following isn't live any more: its broadcast is
+// gone, or the league's clock has played it out.
+const followedGameGone = () => {
+	if (!followedBroadcast && !followerHold.isHeld()) {
+		return;
+	}
+	// Still part way through it on this screen: the result stays hidden
+	// until the page shows the final, which it goes straight on to.
+	const watching = followedBroadcast;
+	if (watching && !watching.over && !watching.left) {
+		if (!watching.ended) {
+			watching.ended = true;
+			watching.endedAt = Date.now();
+			syncDebugLog("live:broadcast-ended-mid-watch", {
+				gid: watching.gid,
+				offered: watching.offered === true,
+			});
+			// Still asked whether to watch it: there is nothing live left
+			// to watch, so the question goes and the result shows.
+			if (watching.offered) {
+				withdrawOffer();
+				declineOffer(watching);
+				return;
+			}
+			followedBroadcastPayload = undefined;
+			// Over on the simmer's screen, not on this one: the page plays
+			// the rest on by itself, at its own pace (it remembers it was
+			// following), and the hold stays up till it gets there.
+			void toUI("updateLocal", [{ mpLiveBroadcast: undefined }]);
+			armEndedWatchCap(watching);
+		}
+		return;
+	}
+	clearTimeout(endedWatchTimer);
+	followedBroadcast = undefined;
+	followedBroadcastPayload = undefined;
+	releaseFollowerHold("broadcast-ended");
+};
+
 const handleLiveBroadcastMeta = async (
 	meta: LiveBroadcastMeta | undefined,
 	clientId: string,
@@ -1651,39 +1782,7 @@ const handleLiveBroadcastMeta = async (
 		setWatchablePill(undefined);
 		// (Nothing live left to show a result held for it.)
 		liveResultWait.dropUnwatchable();
-		if (followedBroadcast || followerHold.isHeld()) {
-			// Still part way through it on this screen: the result stays hidden
-			// until the page shows the final, which it goes straight on to.
-			const watching = followedBroadcast;
-			if (watching && !watching.over && !watching.left) {
-				if (!watching.ended) {
-					watching.ended = true;
-					watching.endedAt = Date.now();
-					syncDebugLog("live:broadcast-ended-mid-watch", {
-						gid: watching.gid,
-						offered: watching.offered === true,
-					});
-					// Still asked whether to watch it: there is nothing live left
-					// to watch, so the question goes and the result shows.
-					if (watching.offered) {
-						withdrawOffer();
-						declineOffer(watching);
-						return;
-					}
-					followedBroadcastPayload = undefined;
-					// Over on the simmer's screen, not on this one: the page plays
-					// the rest on by itself, at its own pace (it remembers it was
-					// following), and the hold stays up till it gets there.
-					void toUI("updateLocal", [{ mpLiveBroadcast: undefined }]);
-					armEndedWatchCap(watching);
-				}
-				return;
-			}
-			clearTimeout(endedWatchTimer);
-			followedBroadcast = undefined;
-			followedBroadcastPayload = undefined;
-			releaseFollowerHold("broadcast-ended");
-		}
+		followedGameGone();
 		return;
 	}
 
@@ -1784,13 +1883,19 @@ const handleLiveGames = async (
 		flushDeferredRefreshAfterLive();
 	}
 
-	const focus = chooseFocusGame(
-		[...next.values()],
-		followedBroadcast,
-		answeredBroadcasts,
-		Date.now(),
-	);
-	if (focus !== lastHandledFocus || focus === undefined) {
+	// (In one on the league's clock: what league mates' broadcasts do is
+	// nothing to it.)
+	const inClockGame =
+		followedBroadcast?.clock !== undefined && isWatchingABroadcast();
+	const focus = inClockGame
+		? undefined
+		: chooseFocusGame(
+				[...next.values()],
+				followedBroadcast,
+				answeredBroadcasts,
+				Date.now(),
+			);
+	if (!inClockGame && (focus !== lastHandledFocus || focus === undefined)) {
 		const was = lastHandledFocus;
 		lastHandledFocus = focus;
 		if (focus !== undefined || was !== undefined || followedBroadcast) {
@@ -1803,13 +1908,30 @@ const handleLiveGames = async (
 };
 
 // The header's live scores and the schedules' LIVE: every league mate's game
-// still being played (none once it is over on the screen playing it).
+// still being played (none once it is over on the screen playing it), and the
+// ones on the league's clock.
 let lastLiveGamesPushed = "";
+let lastGoingInPushed: Record<number, LiveGameGoingIn> | undefined;
+const liveRows = createLiveRows({
+	getRow: (gid) => idb.cache.games.get(gid),
+	getGoingIn: gamesGoingIn,
+	onLoaded: () => {
+		pushLiveGames();
+	},
+});
+let liveRowsLid: number | undefined;
+const withFacts = (game: MpLiveGame): MpLiveGame => {
+	const book = liveRows.book(game.gid);
+	return book && game.score
+		? { ...game, facts: liveFacts(book, game.score) }
+		: game;
+};
 const pushLiveGames = () => {
 	const now = Date.now();
 	const wokeAt = wakeClock.wokeAt();
 	const f = followedBroadcast;
-	const games: MpLiveGame[] = [...roomLiveGames.values()]
+	const watchingNow = f !== undefined && !f.offered && !f.over && !f.left;
+	const mates: MpLiveGame[] = [...roomLiveGames.values()]
 		.filter((game) => roomGameLive(game, now, wokeAt))
 		.sort((a, b) => b.startedAt - a.startedAt)
 		.map((game) => ({
@@ -1822,19 +1944,41 @@ const pushLiveGames = () => {
 			paused: game.paused,
 			gameOver: game.gameOver,
 			stalled: game.expiresAt < now,
-			watching:
-				f !== undefined &&
-				f.startedAt === game.startedAt &&
-				!f.offered &&
-				!f.over &&
-				!f.left,
+			watching: watchingNow && f.startedAt === game.startedAt,
 		}));
-	const key = JSON.stringify(games);
+	const games = local.leagueLoaded
+		? [
+				...mates,
+				// (On the second, watching one too: the plays of that one come
+				// up a few times a second, and the page has enough to draw.)
+				...clockGamesShown(
+					liveClockGames(),
+					Math.floor(roomNow() / 1000) * 1000,
+					watchingNow && f.clock ? f.gid : undefined,
+				),
+			]
+		: mates;
+	const lid = g.get("lid");
+	if (!local.leagueLoaded || lid !== liveRowsLid) {
+		liveRowsLid = lid;
+		liveRows.clear();
+	}
+	if (local.leagueLoaded) {
+		liveRows.want(games.map(({ gid }) => gid));
+	}
+	const mpLiveGames = games.map(withFacts);
+	const key = JSON.stringify(mpLiveGames);
 	if (key === lastLiveGamesPushed) {
 		return;
 	}
 	lastLiveGamesPushed = key;
-	void toUI("updateLocal", [{ mpLiveGames: games }]);
+	// (What they went in with is sent once: a network's logo is a picture.)
+	const mpLiveGamesGoingIn = liveRows.goingIn();
+	const goingInNew = mpLiveGamesGoingIn !== lastGoingInPushed;
+	lastGoingInPushed = mpLiveGamesGoingIn;
+	void toUI("updateLocal", [
+		goingInNew ? { mpLiveGames, mpLiveGamesGoingIn } : { mpLiveGames },
+	]);
 };
 
 // The playoffs do not move on to the next day while a game is being played
@@ -1852,8 +1996,16 @@ export const liveGameHoldingDay = (): string | undefined => {
 			own: activeBroadcast,
 			liveSimGid: local.liveSimGid,
 			now,
-			games: roomLiveGames.values(),
-			isLive: (game) => roomGameLive(game, now, wokeAt),
+			games: [
+				...[...roomLiveGames.values()].filter((game) =>
+					roomGameLive(game, now, wokeAt),
+				),
+				...liveClockGames().map((game) => ({
+					label: clockGameLabel(game),
+					playoffs: game.playoffs,
+				})),
+			],
+			isLive: () => true,
 		});
 	} catch (error) {
 		console.error("Live game hold check failed", error);
@@ -1958,14 +2110,242 @@ export const mateLiveCallFor = (
 ): { action: "join" | "refuse"; byName: string } | undefined => {
 	const meta = typeof gid === "number" ? roomLiveGames.get(gid) : undefined;
 	const action = mateLiveCall(name, gid, meta, Date.now());
-	return action && meta ? { action, byName: meta.byName } : undefined;
+	if (action && meta) {
+		return { action, byName: meta.byName };
+	}
+	// (Watch, on a page from before it tipped: on the league's clock now.)
+	return name === "liveGame" &&
+		typeof gid === "number" &&
+		liveClockGame(gid) !== undefined
+		? { action: "join", byName: "" }
+		: undefined;
 };
+
+// Out of whatever this device is following, but for the one it's going to.
+const leaveOtherFollow = (startedAt: number) => {
+	const f = followedBroadcast;
+	if (!f || f.startedAt === startedAt) {
+		return;
+	}
+	if (f.offered) {
+		withdrawOffer();
+		declineOffer(f);
+	} else if (!f.left) {
+		leaveLiveBroadcast(f.gid);
+	}
+	clearTimeout(endedWatchTimer);
+	followedBroadcast = undefined;
+	followedBroadcastPayload = undefined;
+};
+
+// Onto the live game page, in the game this device is following.
+const openFollowedGame = async ({
+	gid,
+	playByPlay,
+	boxScore,
+}: NonNullable<typeof followedBroadcastPayload>) => {
+	followerHold.take();
+	await toUI("realtimeUpdate", [
+		["gameSim"],
+		helpers.leagueUrl(["live_game"]),
+		{
+			gidOneGame: gid,
+			playByPlay,
+			boxScore,
+			fromAction: true,
+			mpFollower: true,
+		},
+	]);
+};
+
+// WATCHING A GAME ON THE LEAGUE'S CLOCK. Followed as a league mate's is, but
+// what says how far along it is, is the clock: the page is stepped to the
+// lines the game has got to (advanceClockWatch), the same on every device
+// watching, whenever each came in.
+const clockGamePlays = createClockGamePlays({
+	transport: () => currentTransport,
+	endsAt: (gid) => liveClockGame(gid)?.endsAt,
+	log: syncDebugLog,
+});
+
+// This device just simmed these at their tips: their play-by-play, for the
+// room.
+export const shareClockGames = async (
+	games: ({ gid: number } & ClockGamePlays)[],
+) => {
+	for (const { gid, ...plays } of games) {
+		await clockGamePlays.add(gid, plays);
+	}
+	void clockGamePlays.share();
+};
+
+let joiningClockGame: number | undefined;
+const watchClockGame = async (game: LiveClockGame): Promise<boolean> => {
+	const { gid } = game;
+	// (Playing one of its own: going to another would end it for everyone.)
+	if (activeBroadcast || ownLiveSimUnderway() || joiningClockGame === gid) {
+		return false;
+	}
+	joiningClockGame = gid;
+	const startedAt = clockStartedAt(game);
+	const lid = g.get("lid");
+	try {
+		if (followedBroadcastPayload?.startedAt !== startedAt) {
+			const boxScore = await idb.merged.games.get(gid);
+			const saved = await idb.cache.liveGamePlayByPlay.get(gid);
+			const plays = saved
+				? {
+						playByPlay: saved.playByPlay as any[],
+						frozenRatings: saved.ratings,
+					}
+				: await clockGamePlays.get(gid);
+			if (g.get("lid") !== lid || joiningClockGame !== gid) {
+				return false;
+			}
+			if (!boxScore || !plays) {
+				throw new Error("No play-by-play");
+			}
+			leaveOtherFollow(startedAt);
+			followedBroadcastPayload = {
+				startedAt,
+				gid,
+				playByPlay: plays.playByPlay,
+				boxScore: plays.frozenRatings
+					? { ...boxScore, frozenRatings: plays.frozenRatings }
+					: { ...boxScore },
+			};
+		}
+		// (Again after the wait: its own may have been started meanwhile.)
+		if (activeBroadcast || ownLiveSimUnderway()) {
+			return false;
+		}
+		const payload = followedBroadcastPayload;
+		const watch = {
+			lid,
+			game,
+			lines: clockGameLines(game, payload.playByPlay),
+		};
+		roomBroadcastMeta = undefined;
+		lastHandledFocus = undefined;
+		setWatchablePill(undefined);
+		followedBroadcast = {
+			startedAt,
+			gid,
+			expiresAt: game.endsAt,
+			heardAt: Date.now(),
+			clock: watch,
+		};
+		await openFollowedGame(payload);
+		advanceClockWatch();
+		recheckLiveSpoilers();
+		clockTicker.changed();
+		return true;
+	} catch (error) {
+		syncDebugLog("clock:watch-failed", { gid, error: String(error) });
+		void logEvent({
+			type: "error",
+			text: "Couldn't load this game. Try again in a moment.",
+			saveToDb: false,
+		});
+		return false;
+	} finally {
+		if (joiningClockGame === gid) {
+			joiningClockGame = undefined;
+		}
+	}
+};
+
+// How long the page has, once the clock has played the game out, to get
+// through its last lines before it's left to finish by itself (see
+// followedGameGone).
+const CLOCK_WATCH_END_MS = 3000;
+const advanceClockWatch = () => {
+	const f = followedBroadcast;
+	if (!f?.clock) {
+		return;
+	}
+	const now = roomNow();
+	const { game, lines } = f.clock;
+	if (now >= game.endsAt + CLOCK_WATCH_END_MS) {
+		// (Once to leave the page to it, and once it's through.)
+		if (!f.ended || f.over || f.left) {
+			followedGameGone();
+		}
+		return;
+	}
+	const cursor = clockGameCursor(game, lines, now);
+	if (f.over || f.left || cursor === f.clock.cursor) {
+		return;
+	}
+	f.clock.cursor = cursor;
+	void toUI("updateLocal", [
+		{
+			mpLiveBroadcast: {
+				active: true,
+				gid: f.gid,
+				isBroadcaster: false,
+				startedAt: f.startedAt,
+				cursor,
+				paused: false,
+				gameOver: now >= game.endsAt,
+				view: clockGameView(game),
+			},
+		},
+	]);
+};
+
+// THE CLOCK'S TICK (clockLive.ts), room or no room: each live game's score
+// and time, the one being watched on to its next lines, and whatever a game
+// that has just ended, or just tipped, changes.
+let liveOnClock: readonly LiveClockGame[] = [];
+// One that was still on when its day ended: a phone message about it may be
+// waiting for this (lateNotices.ts).
+const lookForLateNotices = () => {
+	const was = liveOnClock;
+	liveOnClock = liveClockGames();
+	const done = g.get("lastDailyCountdownDay");
+	if (
+		was.some(
+			({ gid, day }) =>
+				done?.season === g.get("season") &&
+				day !== undefined &&
+				day <= done.day &&
+				!liveOnClock.some((game) => game.gid === gid),
+		)
+	) {
+		getSyncEngine()?.lateNotices.look(true);
+	}
+};
+const clockTicker = createClockTicker({
+	live: () => liveClockGames().length > 0 || !!followedBroadcast?.clock,
+	watching: () => {
+		const f = followedBroadcast;
+		return (
+			writingClockGames() || (!!f?.clock && !f.over && !f.left && !f.ended)
+		);
+	},
+	onTick: () => {
+		// (Not from a league half written: the next tick.)
+		if (!local.leagueLoaded || writingClockGames()) {
+			return;
+		}
+		advanceClockWatch();
+		recheckLiveSpoilers();
+		clockGamePlays.tick();
+		lookForLateNotices();
+	},
+});
+setClockGamesListener(clockTicker.changed);
 
 // Watch a league mate's live game from where it is now: the one asked about
 // or walked out of (no gid), or any of them - the header's live scores, Watch
 // live on a schedule. Another one this device is in is walked out of first.
 export const watchLiveBroadcast = async (gid?: number): Promise<boolean> => {
 	const transport = currentTransport;
+	const onClock = gid === undefined ? undefined : liveClockGame(gid);
+	if (onClock) {
+		return watchClockGame(onClock);
+	}
 	const meta = gid === undefined ? roomBroadcastMeta : roomLiveGames.get(gid);
 	if (!transport || !meta || !meta.active || meta.expiresAt < Date.now()) {
 		return false;
@@ -1980,16 +2360,8 @@ export const watchLiveBroadcast = async (gid?: number): Promise<boolean> => {
 	if (f && f.startedAt === meta.startedAt && f.offered) {
 		// (Tapped from the header while still being asked about it.)
 		withdrawOffer();
-	} else if (f && f.startedAt !== meta.startedAt) {
-		if (f.offered) {
-			withdrawOffer();
-			declineOffer(f);
-		} else if (!f.left) {
-			leaveLiveBroadcast(f.gid);
-		}
-		clearTimeout(endedWatchTimer);
-		followedBroadcast = undefined;
-		followedBroadcastPayload = undefined;
+	} else {
+		leaveOtherFollow(meta.startedAt);
 	}
 	roomBroadcastMeta = meta;
 	lastHandledFocus = meta;
@@ -2004,18 +2376,7 @@ export const watchLiveBroadcast = async (gid?: number): Promise<boolean> => {
 		followedBroadcast.left = false;
 		// Back under the spoiler hold, exactly as a fresh join sets it: the rest
 		// of the game has not happened yet as far as this screen is concerned.
-		followerHold.take();
-		await toUI("realtimeUpdate", [
-			["gameSim"],
-			helpers.leagueUrl(["live_game"]),
-			{
-				gidOneGame: meta.gid,
-				playByPlay: followedBroadcastPayload.playByPlay,
-				boxScore: followedBroadcastPayload.boxScore,
-				fromAction: true,
-				mpFollower: true,
-			},
-		]);
+		await openFollowedGame(followedBroadcastPayload);
 		pushFollowerState(meta);
 		return true;
 	}
@@ -2902,13 +3263,16 @@ const doConnectSharedLeague = async ({
 	// they left off. Dropping it on every session cycle threw the page to the
 	// final and put the score in the bar, mid-game.
 	const lidAtConnect = g.get("lid");
+	// (One on the league's clock is the league's, connected or not.)
 	const keepFollow =
 		followedBroadcast !== undefined &&
 		!followedBroadcast.over &&
-		currentCode === trimmed &&
-		connectedLid !== undefined &&
-		connectedLid ===
-			(typeof lidAtConnect === "number" ? lidAtConnect : undefined);
+		(followedBroadcast.clock
+			? followedBroadcast.clock.lid === lidAtConnect
+			: currentCode === trimmed &&
+				connectedLid !== undefined &&
+				connectedLid ===
+					(typeof lidAtConnect === "number" ? lidAtConnect : undefined));
 
 	// And so does this device's own game being broadcast: a dropped connection
 	// part way through it used to end the broadcast with the clear going out
@@ -3468,6 +3832,7 @@ const doConnectSharedLeague = async ({
 	healthTimer = setInterval(() => {
 		// (First: a long gap since the last tick is time spent asleep.)
 		wakeClock.tick();
+		void roomClockCheck.tick();
 		// Still the copy of the game that syncs on this device?
 		void stillSyncOwner();
 		// Re-assert the whole sync UI state (not just health/edits) so a UI that
@@ -3543,6 +3908,8 @@ const doConnectSharedLeague = async ({
 	// Watch the shared auto-play schedule so every device shows the same schedule
 	// + countdown, and keep a transport handle so the simmer can publish its own.
 	currentTransport = transport;
+	void roomClockCheck.connected();
+	engine.lateNotices.look();
 	liveHoldLease = createLiveHoldLease({
 		write: (held, fresh) =>
 			transport.setLiveHold?.(held, fresh) ?? Promise.resolve(undefined),
@@ -3567,11 +3934,13 @@ const doConnectSharedLeague = async ({
 		syncDebugLog("live:follow-kept-across-reconnect", {
 			gid: followedBroadcast.gid,
 		});
-		void beginLiveChat(
-			followedBroadcast.gid,
-			followedBroadcast.startedAt,
-			false,
-		);
+		if (!followedBroadcast.clock) {
+			void beginLiveChat(
+				followedBroadcast.gid,
+				followedBroadcast.startedAt,
+				false,
+			);
+		}
 	} else {
 		withdrawOffer();
 		followedBroadcast = undefined;
@@ -3587,6 +3956,7 @@ const doConnectSharedLeague = async ({
 	lastLiveGameMetas = [];
 	lastHandledFocus = undefined;
 	lastLiveGamesPushed = "";
+	lastGoingInPushed = undefined;
 	joinFailures.clear();
 	// (Delivered in order: each waits for the last, as the one broadcast's did.)
 	let liveGamesChain = Promise.resolve();
@@ -3754,6 +4124,7 @@ export const teardownSharedLeague = async ({
 	lastLiveGameMetas = [];
 	lastHandledFocus = undefined;
 	lastLiveGamesPushed = "";
+	lastGoingInPushed = undefined;
 	joinFailures.clear();
 	setWatchablePill(undefined);
 	currentTransport = undefined;
@@ -3768,11 +4139,12 @@ export const teardownSharedLeague = async ({
 			mpCatchUp: undefined,
 			// (A watch or a broadcast kept across a reconnect keeps its page.)
 			...(keepFollow || keepBroadcast ? {} : { mpLiveBroadcast: undefined }),
-			mpLiveGames: [],
 			mpLotteryReveal: undefined,
 			mpPendingUploads: 0,
 		},
 	]);
+	// (No league mate's any more: the league's own clock goes on.)
+	pushLiveGames();
 	const engine = getSyncEngine();
 	if (engine) {
 		engine.stop();

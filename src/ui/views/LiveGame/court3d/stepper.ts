@@ -12,6 +12,12 @@
 // one it laid out, less what no man could do (a lurch, a corner turned on
 // the spot at a run). What each man wants comes next, a part at a time.
 
+import {
+	handlerAt,
+	leftOdds,
+	moveFor,
+	type HandlerAt,
+} from "./learned/dribbleMoves.ts";
 import { steerAlong } from "./routeSteering.ts";
 import type { BallSeg, CourtTimeline, Move, Track } from "./director.ts";
 import {
@@ -19,6 +25,7 @@ import {
 	beatsAt,
 	beatTime,
 	CROSS_RATE,
+	crossMs,
 	dribbleStart,
 	rateOf,
 } from "./dribbleClock.ts";
@@ -1279,7 +1286,9 @@ const crossOnCuts = (
 		late = false,
 		away = false,
 	): Crossed | undefined => {
-		const after = (done.at(-1)?.pieces[1]!.t0 ?? a - 1) + 1;
+		// (Whole, the next may be the bounce straight after it.)
+		const on = done.at(-1)?.pieces[1];
+		const after = on ? on.t0 + (whole ? 0 : 1) : a;
 		const g = 1000 / rateOf(ball[indexAt(Math.max(t, after))]);
 		if (late) {
 			t = Math.max(after, Math.min(t, until - 2 * g - CROSS_CLEAR));
@@ -1305,8 +1314,9 @@ const crossOnCuts = (
 		if (T > latest) {
 			return undefined;
 		}
-		const jj = indexAt(T - 1);
-		const seg = ball[jj];
+		const straight = whole && on !== undefined && Math.abs(on.t0 - T) < 1;
+		const jj = straight ? ball.indexOf(on) - 1 : indexAt(T - 1);
+		const seg = ball[straight ? jj + 1 : jj];
 		if (seg?.kind !== "hold" || !plain(seg)) {
 			return undefined;
 		}
@@ -1322,7 +1332,17 @@ const crossOnCuts = (
 			rate = (ball[k] as { rate?: number }).rate;
 		}
 		const next = ball[k];
-		if (end > until || (next && !plain(next) && next.t0 < end + CROSS_CLEAR)) {
+		// (Or picked up into both hands just as it comes up.)
+		const up =
+			whole &&
+			next?.kind === "hold" &&
+			next.pid === pid &&
+			next.style === "hold" &&
+			Math.abs(next.t0 - end) < 1;
+		if (
+			!up &&
+			(end > until || (next && !plain(next) && next.t0 < end + CROSS_CLEAR))
+		) {
 			return undefined;
 		}
 		const to: Hand = h === "R" ? "L" : "R";
@@ -1356,14 +1376,18 @@ const crossOnCuts = (
 						},
 					]
 				: []),
-			{
-				kind: "hold",
-				t0: end,
-				pid,
-				style: "dribble",
-				hand: to,
-				...(rate !== undefined ? { rate } : {}),
-			},
+			...(up
+				? []
+				: [
+						{
+							kind: "hold" as const,
+							t0: end,
+							pid,
+							style: "dribble" as const,
+							hand: to,
+							...(rate !== undefined ? { rate } : {}),
+						},
+					]),
 		];
 		const gone = ball.splice(jj + 1, k - jj - 1, ...pieces);
 		// (The rest of his dribble through the stretch in that hand now.)
@@ -1402,10 +1426,9 @@ const crossOnCuts = (
 	// A pickup accepts either hand. A continuing dribble has a planned
 	// starting hand, even when the caller allows a one-way move. Leaving
 	// it in the other hand would force an extra switch on the last bounce.
-	const next = ball[indexAt(b)];
+	const next = ball[indexAt(b - 1) + 1];
 	const wrongHand =
-		next?.t0 === b &&
-		next.kind === "hold" &&
+		next?.kind === "hold" &&
 		next.pid === pid &&
 		next.style !== "hold" &&
 		(next.hand ?? "R") !== h;
@@ -1641,63 +1664,9 @@ const ballAway = (tl: Stepped) => {
 
 // THE BALL IN HIS HANDS ON THE FLOOR (floor/inGame.ts: the half court the
 // learned engine plays). Its men go where NBA men went, and the ball with
-// them - in no hand of his. Here it is put in his own, and taken across the
-// way the court's own men take it (see handsWithHim, ballAway): as he
-// heads across one way and then the other, or a man of theirs gets in
-// reach of it on its side - the side NBA handlers keep it from (their
-// bounces land on the far side of them from their man nine times in ten,
-// up close). How he takes it across goes with how well he handles it: a
-// fine handler every way - in front of him, between his legs, behind his
-// back - a man who can barely dribble across in front of him, and only
-// that.
-// (Of his moves across, how many between his legs and how many behind his
-// back with the finest handle - fewer, and fewer still, the less he has:
-// as the 1.5th and the 2nd power of it.)
-const FLOOR_LEGS = 0.36;
-const FLOOR_BACK = 0.24;
-// (Of the times he would take it across, how many a man with no handle at
-// all keeps it where it is instead - NBA centers' bounces change sides
-// about half as often as guards'.)
-const FLOOR_KEEPS = 0.5;
-// (Tight on him and all but stood, through his legs only with this much
-// handle at the least - otherwise across in front, as a big man does.)
-const FLOOR_TIGHT_LEGS = 0.3;
-// HIS OWN MOVES. On top of those - the ball taken across because he has
-// to - a handler works his man with it: a move and back again (a double
-// crossover, between his legs and back across, between and behind), the
-// ball ending in the hand it started in. NBA handlers' bounces change sides
-// every 5 to 6 seconds of half-court dribbling (SportVU, 21 games, 11,400
-// bounces: the busiest handlers every 4.5, the plainest every 11), and
-// that leaves out every move that keeps the ball in its hand; the clips of
-// today's handlers have them at it all the time sizing a man up and going
-// into a drive, and a man who can barely dribble hardly ever. So: moves a
-// second (λ, at random) by handle - to the power FLOOR_OWN_POW - with a man
-// of theirs within FLOOR_OWN_NEAR feet and his pace under FLOOR_OWN_SLOW
-// (sizing him up); FLOOR_OWN_GO a second in the second before he takes off
-// for the rim (NBA: drives start off a switch of sides a quarter of the
-// time - and off an in-and-out or a hesitation besides); FLOOR_OWN_ELSE of
-// the first otherwise, going at it or not; none once he goes faster than
-// FLOOR_OWN_FAST. (In the same game, a man with a handle of 85 now takes
-// one every 3.2 seconds of it, against 5.9 before; one of 60 every 4, from
-// 7; one of 40 every 8.6, as before.)
-const FLOOR_OWN = 6;
-const FLOOR_OWN_POW = 3.5;
-const FLOOR_OWN_GO = 2.3;
-const FLOOR_OWN_GO_POW = 2;
-const FLOOR_OWN_ELSE = 0.6;
-const FLOOR_OWN_NEAR = 12;
-const FLOOR_OWN_SLOW = 7;
-const FLOOR_OWN_FAST = 12;
-// (Taking off: toward the rim faster than this, feet a second, within this
-// long, ms - from no faster than FLOOR_OWN_SLOW.)
-const FLOOR_GO_PACE = 8;
-const FLOOR_GO_LEAD = 1000;
-// (A beat, about, ms - the move across looked for within two of them, the
-// one back within eight - and after the last of it, this long before the
-// next, less the finer his handle.)
-const FLOOR_OWN_CLEAR = 700;
-const FLOOR_OWN_REST = 400;
-
+// them - in no hand of his. Here it is put in his own, bounce by bounce, the
+// one NBA handlers had it in where he is, his man where he is (see
+// workedByHisMan).
 // HOW QUICK HIS DRIBBLE IS, bounces a second, as NBA handlers' went (SportVU,
 // 17 games, 7,000 bounces in the half court, fitted to the time from one
 // bounce to the next): the more room he has, the slower - each foot out to
@@ -1890,6 +1859,113 @@ const beatOnFloor = (
 	ball.splice(first + 1, k - first - 1, ...pieces);
 };
 
+// WORKED BY WHERE HIS MAN IS. Through a stretch of his plain dribble, a to
+// b, the hand the ball comes up into at the top of each bounce as NBA
+// handlers had it there (see learned/dribbleMoves.ts) - so it is on the far
+// side of the man on him, goes across as he heads the other way or his man
+// gets over on it, and back and forth as he works one square in front of
+// him - and each move across the one they made: in front of him, between
+// his legs, behind his back. (One the same on every device.) `before`: the
+// hand it is in already, his dribble going on from before, or laid for him
+// that way; none, fresh from both hands - then the first bounce goes down
+// in the hand he will want it in, wherever his man is. `free`: whether he
+// may, in the bounce from one top to the next, there.
+// (His pace over this long either side, ms.)
+const WORKED_PACE = 160;
+const workedByHisMan = (
+	tl: Stepped,
+	pid: number,
+	a: number,
+	b: number,
+	strong: Hand,
+	handle: number,
+	before?: Hand,
+	free: (from: number, t: number, at: Pt) => boolean = () => true,
+) => {
+	const tr = tl.tracks.get(pid);
+	const ball = tl.ball;
+	const first = ball.findLastIndex((s) => s.t0 <= a);
+	const on = ball[first];
+	if (!tr || on?.kind !== "hold" || on.pid !== pid) {
+		return;
+	}
+	// (Picked up into both hands as it ends: into either, off his last bounce
+	// too.)
+	const after = ball[ball.findIndex((s) => s.t0 > b - 1)];
+	const last =
+		after?.kind === "hold" &&
+		after.pid === pid &&
+		after.style === "hold" &&
+		Math.abs(after.t0 - b) < 1
+			? b + 1
+			: b - CROSS_CLEAR;
+	const clock = beatClock(ball, dribbleStart(ball, first));
+	const tops: number[] = [];
+	for (let n = Math.ceil(clock.beatsAt(a) - 1e-6); ; n++) {
+		const T = clock.timeAt(n);
+		if (!(T <= last)) {
+			break;
+		}
+		tops.push(T);
+	}
+	const them = [...tl.tracks.values()].filter(
+		(o) => o.pid >= 0 && o.team !== tr.team,
+	);
+	const rimAt = { x: rimX(tr.team), y: 25 };
+	const at = (t: number, from: number): HandlerAt | undefined => {
+		const H = floorSpotOf(tr, t);
+		const H0 = floorSpotOf(tr, t - WORKED_PACE);
+		const H1 = floorSpotOf(tr, t + WORKED_PACE);
+		if (!H || !H0 || !H1 || !free(from, t, H)) {
+			return undefined;
+		}
+		const L = Math.hypot(rimAt.x - H.x, rimAt.y - H.y) || 1;
+		const s = (2 * WORKED_PACE) / 1000;
+		return handlerAt(
+			H,
+			{ x: (H1.x - H0.x) / s, y: (H1.y - H0.y) / s },
+			{ x: (rimAt.x - H.x) / L, y: (rimAt.y - H.y) / L },
+			them.flatMap((o) => floorSpotOf(o, t) ?? []),
+		);
+	};
+	const drawn = (t: number, q: HandlerAt, was: Hand | undefined): Hand =>
+		hash01(pid * 13 + 7, Math.round(t)) < leftOdds(q, strong, was, handle)
+			? "L"
+			: "R";
+	let hand: Hand = before ?? strong;
+	if (before === undefined) {
+		const t = tops[1] ?? tops[0] ?? a;
+		const q = at(t, tops[0] ?? a);
+		if (q) {
+			hand = drawn(t, q, undefined);
+		}
+		for (let k = first; k < ball.length && ball[k]!.t0 < b; k++) {
+			(ball[k] as { hand?: Hand }).hand = hand;
+		}
+	}
+	const cuts: Cut[] = [];
+	for (let n = before === undefined ? 2 : 1; n < tops.length; n++) {
+		const t = tops[n]!;
+		const q = at(t, tops[n - 1]!);
+		const to: Hand | undefined = q && drawn(t, q, hand);
+		if (q === undefined || to === undefined || to === hand) {
+			continue;
+		}
+		const left = hand === "L" ? 1 : -1;
+		cuts.push({
+			t0: tops[n - 1]! - 1,
+			t1: tops[n - 1]! + 1,
+			to,
+			move: moveFor(q, hand, handle, hash01(pid * 29 + 11, Math.round(t))),
+			...(left * q.men > 0 && q.far < AWAY_NEAR ? { away: true as const } : {}),
+		});
+		hand = to;
+	}
+	if (cuts.length > 0) {
+		crossOnCuts(tl, pid, a, b, cuts, undefined, true, true);
+	}
+};
+
 export const handsOnFloor = (
 	tl: Stepped,
 	A: number,
@@ -1898,7 +1974,13 @@ export const handsOnFloor = (
 	lefty: (pid: number) => boolean,
 ) => {
 	const ball = tl.ball;
-	const stretches: { pid: number; a: number; b: number; own: Hand }[] = [];
+	const stretches: {
+		pid: number;
+		a: number;
+		b: number;
+		own: Hand;
+		before?: Hand;
+	}[] = [];
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
 		if (s.t0 < A || s.t0 >= R || s.kind !== "hold" || s.style !== "dribble") {
@@ -1912,135 +1994,46 @@ export const handsOnFloor = (
 			}
 			j += 1;
 		}
-		// (In his own hand, to start with.)
+		// (On in the hand he was dribbling it in coming into it, if he was -
+		// else in his own till it is worked out.)
 		const own: Hand = lefty(s.pid) ? "L" : "R";
+		const was = ball[k - 1];
+		let before: Hand | undefined;
+		if (was?.kind === "hold" && was.pid === s.pid && was.style !== "hold") {
+			before = was.hand ?? "R";
+			if (
+				was.style === "cross" &&
+				Math.max(1, Math.round((s.t0 - was.t0) / crossMs(was))) % 2
+			) {
+				before = before === "R" ? "L" : "R";
+			}
+		}
 		for (let q = k; q < j; q++) {
-			(ball[q] as { hand?: Hand }).hand = own;
+			(ball[q] as { hand?: Hand }).hand = before ?? own;
 		}
 		// The next window can start with the same handler still dribbling.
 		// Its hand and bounce times belong to that window.
 		const b = Math.min(R, ball[j]?.t0 ?? R);
-		stretches.push({ pid: s.pid, a: s.t0, b, own });
+		stretches.push({
+			pid: s.pid,
+			a: s.t0,
+			b,
+			own,
+			...(before ? { before } : {}),
+		});
 		k = j - 1;
 	}
-	for (const { pid, a, b, own } of stretches) {
+	for (const { pid, a, b, own, before } of stretches) {
 		beatOnFloor(tl, pid, a, b, dribbleOwn(pid, handle(pid)), b < R);
-		const tr = tl.tracks.get(pid);
-		if (!tr || b - a < AWAY_SETTLE + AWAY_FREE + AWAY_MS) {
-			continue;
-		}
-		const rim = { x: rimX(tr.team), y: 25 };
-		const them = [...tl.tracks.values()].filter(
-			(o) => o.pid >= 0 && o.team !== tr.team,
-		);
-		const h = handle(pid) ?? 0.5;
-		// Which hand the ball wants to be in, moment by moment - away from a
-		// man in reach of it, else on the side he heads for.
-		const wants: {
-			t: number;
-			to: Hand | undefined;
-			away: boolean;
-			d: number;
-			sp: number;
-			// (Toward the rim, feet a second; the nearest of theirs, feet.)
-			rad: number;
-			man: number;
-		}[] = [];
-		for (let t = a + AWAY_SETTLE; t < b - AWAY_FREE; t += 100) {
-			const H = floorSpotOf(tr, t);
-			const H1 = floorSpotOf(tr, t + 150);
-			if (!H || !H1) {
-				wants.push({
-					t,
-					to: undefined,
-					away: false,
-					d: Infinity,
-					sp: 0,
-					rad: 0,
-					man: Infinity,
-				});
-				continue;
-			}
-			// (Square to the rim, as he is: his left (fy, -fx) - see bodyPoint.)
-			const L = Math.hypot(rim.x - H.x, rim.y - H.y) || 1;
-			const fx = (rim.x - H.x) / L;
-			const fy = (rim.y - H.y) / L;
-			const vx = (H1.x - H.x) / 0.15;
-			const vy = (H1.y - H.y) / 0.15;
-			const sp = Math.hypot(vx, vy);
-			const rad = vx * fx + vy * fy;
-			const { man, near, to } = pressureAt(them, t, H, fx, fy, sp);
-			if (near < Infinity) {
-				wants.push({ t, to, away: true, d: near, sp, rad, man });
-				continue;
-			}
-			const left = vx * fy - vy * fx;
-			wants.push({
-				t,
-				to: left > HAND_ACROSS ? "L" : left < -HAND_ACROSS ? "R" : undefined,
-				away: false,
-				d: near,
-				sp,
-				rad,
-				man,
-			});
-		}
-		const cuts: Cut[] = [];
-		let held: Hand = own;
-		for (let i = 0; i < wants.length;) {
-			const w = wants[i]!;
-			let j = i + 1;
-			let tight = w.d;
-			let slow = w.sp;
-			while (j < wants.length && wants[j]!.to === w.to) {
-				tight = Math.min(tight, wants[j]!.d);
-				slow = Math.min(slow, wants[j]!.sp);
-				j += 1;
-			}
-			const end = wants[j - 1]!.t + 100;
-			const need = w.away ? AWAY_MS : HAND_SETTLE;
-			if (w.to !== undefined && w.to !== held && end - w.t >= need) {
-				const r = hash01(pid * 13 + cuts.length, Math.round(w.t));
-				const legs = FLOOR_LEGS * Math.pow(h, 1.5);
-				const back = FLOOR_BACK * h * h;
-				if (hash01(pid * 17 + 3, Math.round(w.t)) < FLOOR_KEEPS * (1 - h)) {
-					i = j;
-					continue;
-				}
-				const move: DribbleMove =
-					tight < AWAY_TIGHT && slow < AWAY_SLOW
-						? h >= FLOOR_TIGHT_LEGS
-							? "legs"
-							: "front"
-						: r < legs
-							? "legs"
-							: r < legs + back
-								? "back"
-								: "front";
-				const t0 = w.away ? Math.max(a + AWAY_SETTLE, w.t - AWAY_LEAD[0]) : w.t;
-				cuts.push({
-					t0,
-					t1: w.away ? 2 * (w.t + AWAY_LEAD[1]) - t0 : w.t + HAND_BY,
-					to: w.to,
-					move,
-					...(w.away ? { away: true as const } : {}),
-				});
-				held = w.to;
-			}
-			i = j;
-		}
-		if (cuts.length > 0) {
-			crossOnCuts(tl, pid, a, b, cuts, undefined, true, true);
-		}
-		ownMoves(tl, wants, pid, h, a, b);
+		workedByHisMan(tl, pid, a, b, own, handle(pid) ?? 0.5, before);
 	}
 };
 
-// HIS OWN MOVES OFF THE FLOOR: the same (see FLOOR_OWN) through the rest
-// of his dribbling in their half - the director's and the stepping's - each
-// run of his plain dribble in the one hand from `from` on (the part's own),
-// outside the floor's stretches (`played`, which have theirs), and clear of
-// anything else he is doing with it (his moves where he stands, a jab).
+// OFF THE FLOOR, THE SAME through the rest of his dribbling in their half -
+// the director's and the stepping's - each run of his plain dribble in the
+// one hand from `from` on (the part's own), outside the floor's stretches
+// (`played`, which have theirs), and clear of anything else he is doing with
+// it (his moves where he stands, a jab).
 // (Within this far of the rim he goes at, feet.)
 const OWN_HALF = 35;
 export const ownMovesOffFloor = (
@@ -2048,9 +2041,11 @@ export const ownMovesOffFloor = (
 	played: readonly [number, number][],
 	handle: (pid: number) => number | undefined,
 	from = -Infinity,
+	lefty: (pid: number) => boolean = () => false,
 ) => {
 	const ball = tl.ball;
-	const runs: { pid: number; a: number; b: number }[] = [];
+	const runs: { pid: number; a: number; b: number; hand: Hand }[] = [];
+	const floors = [...played].sort((p, q) => p[0] - q[0]);
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
 		if (s.t0 < from || s.kind !== "hold" || s.style !== "dribble" || s.still) {
@@ -2071,206 +2066,249 @@ export const ownMovesOffFloor = (
 			}
 			j += 1;
 		}
+		// (Up to each of the floor's, and on from it.)
 		const b = ball[j]?.t0 ?? tl.end;
-		if (!played.some(([p0, p1]) => s.t0 < p1 && b > p0)) {
-			runs.push({ pid: s.pid, a: s.t0, b });
+		let a = s.t0;
+		for (const [p0, p1] of [...floors, [b, b] as const]) {
+			if (p1 <= a || p0 > b) {
+				continue;
+			}
+			if (p0 > a) {
+				runs.push({ pid: s.pid, a, b: p0, hand });
+			}
+			a = p1;
 		}
 		k = j - 1;
 	}
-	for (const { pid, a, b } of runs) {
+	for (const { pid, a, b, hand } of runs) {
 		const tr = tl.tracks.get(pid);
 		const h = handle(pid);
-		if (!tr || h === undefined || b - a < AWAY_SETTLE + AWAY_FREE + AWAY_MS) {
+		if (!tr || h === undefined) {
 			continue;
 		}
 		const rim = { x: rimX(tr.team), y: 25 };
-		const them = [...tl.tracks.values()].filter(
-			(o) => o.pid >= 0 && o.team !== tr.team,
-		);
-		const wants: { t: number; sp: number; rad: number; man: number }[] = [];
-		for (let t = a + AWAY_SETTLE; t < b - AWAY_FREE; t += 100) {
-			const H = floorSpotOf(tr, t);
-			const H1 = floorSpotOf(tr, t + 150);
-			// (Not in their half, or doing something else with it then: no
-			// move of his own there.)
-			const L = H && Math.hypot(rim.x - H.x, rim.y - H.y);
-			if (
-				!H ||
-				!H1 ||
-				!L ||
-				L > OWN_HALF ||
-				tr.acts.some((x) => x.t0 < t + 2 * FLOOR_OWN_CLEAR && x.t1 > t - 200)
-			) {
-				wants.push({ t, sp: Infinity, rad: 0, man: Infinity });
-				continue;
-			}
-			const vx = (H1.x - H.x) / 0.15;
-			const vy = (H1.y - H.y) / 0.15;
-			let man = Infinity;
-			for (const o of them) {
-				const D = floorSpotOf(o, t);
-				if (D) {
-					man = Math.min(man, Math.hypot(D.x - H.x, D.y - H.y));
-				}
-			}
-			wants.push({
-				t,
-				sp: Math.hypot(vx, vy),
-				rad: (vx * (rim.x - H.x) + vy * (rim.y - H.y)) / L,
-				man,
-			});
-		}
-		ownMoves(tl, wants, pid, h, a, b);
-	}
-};
-
-// His own moves through a stretch of his dribble (see FLOOR_OWN), once the
-// ones he has to make are in: each a move across and one back, on the next
-// two beats of his dribble from the moment it comes to him - where the ball
-// is still his plain dribble in the one hand through both, or not at all -
-// and the next not till a beat after.
-const ownMoves = (
-	tl: Stepped,
-	wants: {
-		t: number;
-		sp: number;
-		rad: number;
-		man: number;
-	}[],
-	pid: number,
-	h: number,
-	start: number,
-	stop: number,
-) => {
-	const set = FLOOR_OWN * Math.pow(h, FLOOR_OWN_POW);
-	const go = FLOOR_OWN_GO * Math.pow(h, FLOOR_OWN_GO_POW);
-	if (set <= 0 && go <= 0) {
-		return;
-	}
-	const ball = tl.ball;
-	const plainAt = (k: number, hand: Hand) => {
-		const s = ball[k];
-		return (
-			s?.kind === "hold" &&
-			s.t0 >= start &&
-			s.t0 < stop &&
-			s.pid === pid &&
-			s.style === "dribble" &&
-			!s.still &&
-			(s.hand ?? "R") === hand
-		);
-	};
-	let free = -Infinity;
-	for (let i = 0; i < wants.length; i++) {
-		const w = wants[i]!;
-		if (w.t < free || w.sp >= FLOOR_OWN_FAST) {
-			continue;
-		}
-		let going = false;
-		if (w.sp < FLOOR_OWN_SLOW) {
-			for (
-				let j = i + 1;
-				j < wants.length && wants[j]!.t - w.t <= FLOOR_GO_LEAD;
-				j++
-			) {
-				if (wants[j]!.rad >= FLOOR_GO_PACE) {
-					going = true;
-					break;
-				}
-			}
-		}
-		const rate = going
-			? go
-			: w.man < FLOOR_OWN_NEAR && w.sp < FLOOR_OWN_SLOW
-				? set
-				: set * FLOOR_OWN_ELSE;
-		if (hash01(pid * 23 + 5, Math.round(w.t)) >= rate * 0.1) {
-			continue;
-		}
-		// The run of his plain dribble in the one hand he is in then.
-		let k = ball.length - 1;
-		while (k >= 0 && ball[k]!.t0 > w.t) {
-			k--;
-		}
-		const s = ball[k];
-		if (s?.kind !== "hold" || !plainAt(k, s.hand ?? "R")) {
-			continue;
-		}
-		const held = s.hand ?? "R";
-		let k0 = k;
-		while (k0 > 0 && plainAt(k0 - 1, held)) {
-			k0--;
-		}
-		let k1 = k;
-		while (plainAt(k1 + 1, held)) {
-			k1++;
-		}
-		const a = ball[k0]!.t0;
-		const b = Math.min(stop, ball[k1 + 1]?.t0 ?? stop);
-		const other: Hand = held === "R" ? "L" : "R";
-		const pick = (n: number): DribbleMove => {
-			const r = hash01(pid * 29 + n, Math.round(w.t));
-			const legs = FLOOR_LEGS * Math.pow(h, 1.5);
-			const back = FLOOR_BACK * h * h;
-			return r < legs ? "legs" : r < legs + back ? "back" : "front";
-		};
-		const n = ball.length;
-		// (Back in the hand he had it in, or neither of them: see
-		// crossOnCuts.)
-		crossOnCuts(
+		workedByHisMan(
 			tl,
 			pid,
 			a,
 			b,
-			[
-				{
-					t0: w.t,
-					t1: w.t + 2 * FLOOR_OWN_CLEAR,
-					to: other,
-					move: pick(1),
-				},
-				{
-					t0: w.t + 1,
-					t1: w.t + 8 * FLOOR_OWN_CLEAR,
-					to: held,
-					move: pick(2),
-				},
-			],
-			undefined,
-			false,
-			true,
+			lefty(pid) ? "L" : "R",
+			h,
+			hand,
+			(from, t, at) =>
+				Math.hypot(rim.x - at.x, rim.y - at.y) <= OWN_HALF &&
+				!tr.acts.some((x) => x.t0 < t + CROSS_CLEAR && x.t1 > from),
 		);
-		// (No room for the way back: the one move across, and on in that
-		// hand.)
-		if (ball.length === n) {
-			crossOnCuts(
-				tl,
-				pid,
-				a,
-				b,
-				[
-					{
-						t0: w.t,
-						t1: w.t + 2 * FLOOR_OWN_CLEAR,
-						to: other,
-						move: pick(1),
-					},
-				],
-				undefined,
-				true,
-				true,
-			);
+	}
+};
+
+// SIZING HIS MAN UP, AND HESITATING. What a handler does with himself while
+// he keeps his dribble in the one hand: all but stood with his man on him,
+// he is never just bouncing it - a jab at him, an in-and-out, a rocker step,
+// a shake of his shoulders, up as if to rise and shoot - the finer his
+// handle the more of it, one into the next; and going at the rim, braked and
+// gone again, he comes up out of his stance over the brake, his man up out
+// of his with him. Read off the way he really goes, wherever it is from (the
+// director's sizings-up are laid only where he has nowhere to go - see
+// workHisMan - and on the learned floor he always has).
+// (Within this far of the rim; slower than this, feet a second, his man
+// between these two off him, feet, and for this long, ms, at the least; his
+// pace over this long either side.)
+const SIZE_HALF = 35;
+const SIZE_SLOW = 3;
+const SIZE_MAN: [number, number] = [2.5, 8];
+const SIZE_LEAST = 620;
+const SIZE_OVER = 120;
+const SIZE_STEP = 40;
+// (Each so long, ms, and that much more; then so long again before the next,
+// less for a fine handler; and how many he has in him at one go by his
+// handle.)
+const SIZE_MS: [number, number] = [520, 160];
+const SIZE_REST: [number, number] = [200, 450];
+const SIZE_MOST: [number, number][] = [
+	[0.32, 0],
+	[0.55, 1],
+	[0.78, 3],
+	[Infinity, 4],
+];
+// (Braked: from this quick at the rim down to that share of it, within so
+// long, ms, and as quick again within that long after - a man within so far.)
+const HESI_FAST = 7;
+const HESI_BRAKE = 0.5;
+const HESI_STOP = 600;
+const HESI_GO = 900;
+const HESI_MAN = 12;
+const HESI_MS: [number, number] = [440, 760];
+type SizeUp =
+	| "dribbleHesi"
+	| "dribbleInOutL"
+	| "dribbleInOutR"
+	| "dribbleJab"
+	| "dribbleRocker"
+	| "dribbleShake";
+const sizeUpFor = (u: number, alt: number, fine: number, hand: Hand): SizeUp =>
+	u < 0.3
+		? "dribbleHesi"
+		: u < 0.6 + 0.2 * fine
+			? alt < 0.3
+				? "dribbleShake"
+				: hand === "L"
+					? "dribbleInOutL"
+					: "dribbleInOutR"
+			: alt < 0.3 + 0.25 * fine
+				? "dribbleRocker"
+				: "dribbleJab";
+export const sizesHimUp = (
+	tl: Stepped,
+	handle: (pid: number) => number | undefined,
+	from = -Infinity,
+) => {
+	const ball = tl.ball;
+	for (let k = 0; k < ball.length; k++) {
+		const s = ball[k]!;
+		if (s.kind !== "hold" || s.style === "hold") {
+			continue;
 		}
-		if (ball.length !== n) {
-			// (From the bounce he comes out of the last of it on.)
-			let e = k;
-			for (let q = k; q < ball.length && ball[q]!.t0 < b; q++) {
-				const x = ball[q]!;
-				if (x.kind === "hold" && x.pid === pid && x.style === "cross") {
-					e = q;
+		const { pid } = s;
+		const crosses: [number, number][] = [];
+		let j = k;
+		for (; j < ball.length; j++) {
+			const n = ball[j]!;
+			if (n.kind !== "hold" || n.pid !== pid || n.style === "hold") {
+				break;
+			}
+			if (n.style === "cross") {
+				crosses.push([n.t0, ball[j + 1]?.t0 ?? tl.end]);
+			}
+		}
+		const first = k;
+		k = j - 1;
+		const a = Math.max(from, s.t0 + 200);
+		const b = (ball[j]?.t0 ?? tl.end) - 200;
+		const tr = tl.tracks.get(pid);
+		const h = handle(pid) ?? 0.5;
+		const most = SIZE_MOST.find(([top]) => h < top)![1];
+		if (!tr || most === 0 || b - a < SIZE_LEAST) {
+			continue;
+		}
+		const fine = Math.max(0, Math.min(1, (h - 0.55) / 0.4));
+		const rim = { x: rimX(tr.team), y: 25 };
+		const them = [...tl.tracks.values()].filter(
+			(o) => o.pid >= 0 && o.team !== tr.team,
+		);
+		// How he goes, a step at a time: his pace, how much of it is at the rim,
+		// and the man in front of him.
+		type At = { t: number; pace: number; rad: number; man?: Pt; far: number };
+		const go: At[] = [];
+		for (let t = a; t <= b; t += SIZE_STEP) {
+			const p = floorSpotOf(tr, t);
+			const p0 = floorSpotOf(tr, t - SIZE_OVER);
+			const p1 = floorSpotOf(tr, t + SIZE_OVER);
+			const L = p ? Math.hypot(rim.x - p.x, rim.y - p.y) : Infinity;
+			if (!p || !p0 || !p1 || L > SIZE_HALF || L < 1) {
+				go.push({ t, pace: Infinity, rad: 0, far: Infinity });
+				continue;
+			}
+			const vx = (p1.x - p0.x) / ((2 * SIZE_OVER) / 1000);
+			const vy = (p1.y - p0.y) / ((2 * SIZE_OVER) / 1000);
+			const at: At = {
+				t,
+				pace: Math.hypot(vx, vy),
+				rad: (vx * (rim.x - p.x) + vy * (rim.y - p.y)) / L,
+				far: Infinity,
+			};
+			for (const o of them) {
+				const q = floorSpotOf(o, t);
+				const d = q ? Math.hypot(q.x - p.x, q.y - p.y) : Infinity;
+				const ahead = q
+					? (q.x - p.x) * (rim.x - p.x) + (q.y - p.y) * (rim.y - p.y)
+					: 0;
+				if (q && d < at.far && ahead > 0) {
+					at.far = d;
+					at.man = { x: q.x, y: q.y };
 				}
 			}
-			free = (ball[e + 1]?.t0 ?? w.t) + FLOOR_OWN_REST * (1 - h);
+			go.push(at);
+		}
+		// (Clear of all else he does, his hands and feet the move's.)
+		const clear = (t0: number, t1: number) =>
+			t0 >= a &&
+			t1 <= b &&
+			!crosses.some(([c0, c1]) => c0 < t1 && c1 > t0 + 1) &&
+			!tr.acts.some((x) => x.t0 < t1 + 150 && x.t1 > t0 - 100);
+		const put = (t0: number, t1: number, anim: SizeUp, look: Pt) => {
+			tr.acts.push({ t0, t1, anim, look: { ...look } });
+			tr.acts.sort((x, y) => x.t0 - y.t0);
+		};
+		for (let i = 0; i < go.length; i++) {
+			const q = go[i]!;
+			if (!(q.rad >= HESI_FAST) || q.pace === Infinity) {
+				continue;
+			}
+			let m = i + 1;
+			while (
+				m < go.length &&
+				go[m]!.t - q.t <= HESI_STOP &&
+				go[m]!.pace > HESI_BRAKE * q.pace
+			) {
+				m++;
+			}
+			if (!(go[m] && go[m]!.t - q.t <= HESI_STOP)) {
+				continue;
+			}
+			while (go[m + 1] && go[m + 1]!.pace < go[m]!.pace) {
+				m++;
+			}
+			const low = go[m]!;
+			const on = go.find((x) => x.t > low.t && x.rad >= HESI_FAST);
+			if (!on || on.t - low.t > HESI_GO || !low.man || low.far > HESI_MAN) {
+				continue;
+			}
+			const ms = Math.min(HESI_MS[1], Math.max(HESI_MS[0], on.t - q.t));
+			const t0 = low.t - 0.45 * ms;
+			if (clear(t0, t0 + ms)) {
+				put(t0, t0 + ms, "dribbleHesi", low.man);
+			}
+			i = go.indexOf(on) - 1;
+		}
+		let left = most;
+		for (let i = 0; i < go.length && left > 0;) {
+			const q = go[i]!;
+			const slow = (x: At) =>
+				x.pace < SIZE_SLOW && x.far >= SIZE_MAN[0] && x.far <= SIZE_MAN[1];
+			const key = Math.round(q.t);
+			const ms = SIZE_MS[0] + SIZE_MS[1] * hash01(pid * 7 + 1, key);
+			const n = Math.ceil(ms / SIZE_STEP);
+			if (
+				i + n >= go.length ||
+				!go.slice(i, i + n + 1).every(slow) ||
+				!clear(q.t, q.t + ms)
+			) {
+				i++;
+				continue;
+			}
+			const on = ball.slice(first, j).findLast((x) => x.t0 <= q.t + 1) as
+				| { hand?: Hand }
+				| undefined;
+			put(
+				q.t,
+				q.t + ms,
+				sizeUpFor(
+					hash01(pid * 7 + 2, key),
+					hash01(pid * 7 + 3, key),
+					fine,
+					on?.hand ?? "R",
+				),
+				q.man!,
+			);
+			left--;
+			i +=
+				n +
+				Math.ceil(
+					((SIZE_REST[0] + SIZE_REST[1] * hash01(pid * 7 + 4, key)) *
+						(1 - 0.5 * fine)) /
+						SIZE_STEP,
+				);
 		}
 	}
 };

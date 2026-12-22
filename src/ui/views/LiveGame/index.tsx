@@ -3469,7 +3469,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 				gamecast ? "btn btn-sm btn-light-bordered" : "btn btn-sm btn-light"
 			}
 			type="button"
-			title="Stop watching and show results"
+			title="Stop watching"
 			onClick={() => {
 				setDirty(false);
 				void realtimeUpdate([], helpers.leagueUrl(["daily_schedule"]));
@@ -3494,7 +3494,9 @@ export const LiveGame = (props: View<"liveGame">) => {
 			{isFollower && !gamecast ? (
 				<div className="d-flex align-items-center mb-2">
 					<span className="text-body-secondary me-2">
-						Watching {mpLiveBroadcast?.byName ?? "a league-mate"}'s live sim
+						{mpLiveBroadcast?.byName === undefined
+							? "Watching live"
+							: `Watching ${mpLiveBroadcast.byName}'s live sim`}
 					</span>
 					{leaveButton}
 				</div>

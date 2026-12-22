@@ -100,22 +100,24 @@ describe("the ball in his hands", () => {
 	}, 900_000);
 
 	test("the ball stays in place as a shot fake gives way to another hold", () => {
-		const { tl } = compile("b", 50);
 		let transitions = 0;
-		for (const [i, seg] of tl.ball.entries()) {
-			const prev = tl.ball[i - 1];
-			if (
-				seg.kind === "hold" &&
-				seg.style === "hold" &&
-				prev?.kind === "hold" &&
-				prev.style === "hold" &&
-				prev.pid === seg.pid &&
-				evalPlayer(tl, seg.pid, seg.t0 - 0.01).anim === "shotFake"
-			) {
-				const before = drawn(tl, seg.t0 - 0.01);
-				const after = drawn(tl, seg.t0 + 0.01);
-				assert.isBelow(gap(before.at, after.at), 0.01);
-				transitions++;
+		// (Two games: one this short may not have one in it.)
+		for (const tl of ["b", "c"].map((seed) => compile(seed, 90).tl)) {
+			for (const [i, seg] of tl.ball.entries()) {
+				const prev = tl.ball[i - 1];
+				if (
+					seg.kind === "hold" &&
+					seg.style === "hold" &&
+					prev?.kind === "hold" &&
+					prev.style === "hold" &&
+					prev.pid === seg.pid &&
+					evalPlayer(tl, seg.pid, seg.t0 - 0.01).anim === "shotFake"
+				) {
+					const before = drawn(tl, seg.t0 - 0.01);
+					const after = drawn(tl, seg.t0 + 0.01);
+					assert.isBelow(gap(before.at, after.at), 0.01);
+					transitions++;
+				}
 			}
 		}
 		assert.isAbove(transitions, 0);
