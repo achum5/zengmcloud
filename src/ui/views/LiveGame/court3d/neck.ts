@@ -1,4 +1,5 @@
 import type { Skeleton, V3 } from "./poses.ts";
+import { newTrunk, trunkOf, type Trunk } from "./trunk.ts";
 
 // HIS NECK, AS A MAN'S IS. His skeleton says where his head is over his
 // shoulders (see poses.ts trunkOf); his skull and the seven bones under it are
@@ -106,7 +107,7 @@ const offInto = (o: V3, from: V3, x: Axes, up: number, fwd: number): V3 =>
 const newAxes = (): Axes => ({ a: newV(), f: newV(), s: newV() });
 // HIS NECK AND HIS SKULL AS THEY ARE, in his own frame (feet).
 export type Neck = {
-	// His shoulders', his neck's line off them (as his skeleton has it).
+	// His ribs' (see trunk.ts), his neck's line off his shoulders (as his skeleton has it).
 	chest: Axes;
 	line: Axes;
 	// Its foot, and where his skull sits on it.
@@ -128,31 +129,27 @@ const UP: V3 = { f: 0, s: 0, u: 1 };
 const FORWARD: V3 = { f: 1, s: 0, u: 0 };
 const LEFT: V3 = { f: 0, s: 1, u: 0 };
 const tmp = newV();
+const TRUNK = newTrunk();
 
 // Into `out`: his skeleton `sk`, his height, his head's radius (feet); his
 // head turned `look` on his shoulders (degrees, his right +); `bow`: bowed (to
 // 1) or tipped back (to -1).
 export const neckOf = (
-	sk: Pick<Skeleton, "pelvis" | "chest" | "head" | "armL" | "armR">,
+	sk: Skeleton,
 	H: number,
 	headR: number,
 	look: number,
 	bow: number,
 	out: Neck = newNeck(),
+	// (His back, if it is worked out already: see trunk.ts.)
+	trunk: Trunk = trunkOf(sk, H, TRUNK),
 ): Neck => {
 	const { chest, line, skull } = out;
 	const C = sk.chest;
-	unitInto(
-		chest.a,
-		C.f - sk.pelvis.f,
-		C.s - sk.pelvis.s,
-		C.u - sk.pelvis.u,
-		UP,
-	);
-	const l = sk.armL.root;
-	const r = sk.armR.root;
-	squareInto(chest.s, set(tmp, l.f - r.f, l.s - r.s, l.u - r.u), chest.a, LEFT);
-	crossInto(chest.f, chest.s, chest.a);
+	const ribs = trunk.chest;
+	set(chest.a, ribs.a.f, ribs.a.s, ribs.a.u);
+	set(chest.f, ribs.f.f, ribs.f.s, ribs.f.u);
+	set(chest.s, ribs.s.f, ribs.s.s, ribs.s.u);
 	// His neck's line, and forward and his left on it: his shoulders' own,
 	// swung onto it.
 	const long = Math.hypot(sk.head.f - C.f, sk.head.s - C.s, sk.head.u - C.u);
@@ -219,13 +216,17 @@ export const neckOf = (
 	return out;
 };
 
+// (Where the back of his neck is, up at his skull - as it is whatever
+// `jaw` leaves of the front of it.)
+const NAPE = -0.03;
 // HIS NECK'S SKIN, HELD BY ITS PIECES (see meshBody.ts poseBones): one low on
 // it, all but his shoulders' own; one up under his jaw, between the two; and
 // his skull, the skin round the top of it going with his head and nothing else
 // - each along the curve from his shoulders' way into his skull's, turned its
 // share of his head's turn. Each written over: where its rest frame's foot is
 // now, its ways, how much longer and thicker than made. `girth`: his own neck's, 1 as made; `tilt`: his face up (radians)
-// with his eyes, past what `neck` has (see faceLife.ts headTilt).
+// with his eyes, past what `neck` has (see faceLife.ts headTilt); `jaw`: how
+// much of it goes on in under his jaw (see figure.ts underJaw).
 type Piece = { fr: Axes & { h: V3 }; ax: number; rad: number };
 const from0 = newV();
 const from1 = newV();
@@ -242,6 +243,7 @@ export const neckPieces = (
 	low: Piece,
 	high: Piece,
 	head: Piece,
+	jaw = 1,
 ): void => {
 	const { chest, skull, foot, top } = neck;
 	// His skull.
@@ -262,9 +264,15 @@ export const neckPieces = (
 		skull.f.u * c - skull.a.u * s,
 	);
 	set(k.s, skull.s.f, skull.s.s, skull.s.u);
-	offInto(k.h, top, k, -SKULL_ON.up * H * big, -SKULL_ON.fwd * H * big);
+	offInto(
+		k.h,
+		top,
+		k,
+		-SKULL_ON.up * H * big,
+		(NAPE * (1 - jaw) - SKULL_ON.fwd) * H * big,
+	);
 	head.ax = big;
-	head.rad = big;
+	head.rad = big * jaw;
 	// Up from his shoulders: the way his neck leaves them, and the way it goes
 	// into his skull, each as long as it is.
 	const { a: ca, f: cf } = chest;
@@ -282,7 +290,12 @@ export const neckPieces = (
 	unitInto(chord, df, ds, du, from0);
 	const th = within(look, NECK_MOST.round) * RAD;
 	bend(low, NECK_PIECES.neck1, neck, L, H, th, girth);
-	bend(high, NECK_PIECES.neck2, neck, L, H, th, (girth + big) / 2);
+	const thick = (girth + big * jaw) / 2;
+	bend(high, NECK_PIECES.neck2, neck, L, H, th, thick);
+	const back = (NAPE * (1 - jaw) * H) / 2;
+	high.fr.h.f += high.fr.f.f * back;
+	high.fr.h.s += high.fr.f.s * back;
+	high.fr.h.u += high.fr.f.u * back;
 };
 // (One of the two along it: on a curve through both its ends, the way it goes
 // at each - from0, from1 - its own way so much of each of those and of the

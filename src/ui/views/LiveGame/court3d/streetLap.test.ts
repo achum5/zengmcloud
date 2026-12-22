@@ -5,7 +5,12 @@ import { kitsFor, type Look } from "./figure.ts";
 import { loadMesh, meshData, skinned, type Mesh } from "./meshBody.ts";
 import { bodyOf } from "./poses.ts";
 import { build, meshRig, MESH_KEEPS } from "./sculpt.ts";
-import { STREET_BOTTOMS, STREET_KIT_TOPS, STREET_TOPS } from "./streetWear.ts";
+import {
+	LAP_UNDER,
+	STREET_BOTTOMS,
+	STREET_KIT_TOPS,
+	STREET_TOPS,
+} from "./streetWear.ts";
 
 // A PLAYER'S STREET CLOTHES SAT DOWN (see streetWear.ts, and
 // tools/court3d-body/streetwear.py cloth_hold): in every way a man sits on the
@@ -16,7 +21,12 @@ import { STREET_BOTTOMS, STREET_KIT_TOPS, STREET_TOPS } from "./streetWear.ts";
 // sleeves, just outside it - a ragged hem, the bottom showing through in
 // bits). As made, before the top was put out over them, some 800 through
 // of the first 9 outfits, as deep as 0.013 of his height; of all 27, 8 and
-// 0.0044 now, the tops far closer to him than they were put then.
+// 0.0044 now, the tops far closer to him than they were put then. (His back
+// rounding over his lap as a man's does, some 250 a little through where his
+// hips fold: so his bottom is drawn as if under his top by so much - see
+// LAP_UNDER. Through is what still shows, looked at from up to 60 degrees off
+// the way the cloth faces there.)
+const SEEN = LAP_UNDER.most * Math.cos(Math.PI / 3);
 
 const SITTING = [
 	"sit",
@@ -352,7 +362,7 @@ describe("street clothes sat down", () => {
 						const fromHem = hemBy(P, TT, q);
 						if (
 							Math.sqrt(best) < 0.03 * H &&
-							past > 0 &&
+							past > SEEN * H &&
 							fromHem > 0.012 &&
 							outOf(P, TT, q)
 						) {
@@ -365,6 +375,6 @@ describe("street clothes sat down", () => {
 		}
 		expect(looked).toBeGreaterThan(100000);
 		expect(through).toBeLessThan(30);
-		expect(deepest).toBeLessThan(0.005);
+		expect(deepest).toBeLessThan(LAP_UNDER.most * 0.85);
 	}, 120_000);
 });

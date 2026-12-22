@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1856,
+		date: "2026-12-22",
+		text: "3D bodies move like real ones: backs bend and round instead of staying stiff as a board, shoulders rise and reach with the arms, and chests and waists are as deep as a real athlete's.",
+	},
+	{
 		n: 1855,
 		date: "2026-12-22",
 		text: "3D games: jerseys sit down on players' shoulders again, with no gap under the straps, and shorts stay closer to the leg as they run.",

@@ -353,10 +353,13 @@ export const headWithDepth = (look: Look): boolean => {
 	);
 };
 // HOW BIG HIS HEAD IS DRAWN, its radius (feet): with depth, as his skeleton
-// has it; drawn flat, bigger (see poses.ts Proportions `drawnHead`). What his
-// neck is made to carry (see meshBody.ts poseBones).
+// has it; drawn flat, bigger (see poses.ts Proportions `drawnHead`).
 export const headRadius = (body: Body, look: Look): number =>
 	headWithDepth(look) ? body.headR : (body.drawnR ?? body.headR);
+// HOW MUCH OF HIS NECK GOES ON IN UNDER HIS JAW, out to his chin (see neck.ts
+// neckPieces): all of it, his head with depth to have it in; a picture of a
+// head only hides what is behind it.
+export const underJaw = (look: Look): number => (headWithDepth(look) ? 1 : 0.7);
 // Where the middle of a head drawn flat is (`head`: his own head's, as
 // headOf has it): bigger than his own, its chin where his is - crown to chin
 // 2.45 radii, its middle FACE_LIFT of one over the head's.
