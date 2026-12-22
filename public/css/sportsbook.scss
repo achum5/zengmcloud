@@ -1,0 +1,901 @@
+// THE SPORTSBOOK (ui/components/Sportsbook): a board of prices, each game's
+// running on from a bar in its team's color. The teams' colors are the only
+// ones on it, and a price on the slip is the page's own turned round.
+
+$sb-gap: 2px;
+
+.sb {
+	--sb-price: 5.25rem;
+	--sb-row: 2.75rem;
+	--sb-cell: #{mix($gray-100, $gray-200, 40%)};
+	--sb-cell-hover: #{mix($gray-200, $gray-300, 60%)};
+	font-variant-numeric: tabular-nums;
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+}
+@include media-breakpoint-up(lg) {
+	.sb-with-slip {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 18.5rem;
+		gap: 1.5rem;
+		align-items: start;
+	}
+}
+.sb-main {
+	min-width: 0;
+}
+
+// --- What each has to bet with ---
+
+.sb-bank {
+	display: flex;
+	gap: $sb-gap;
+	margin-bottom: 0.5rem;
+	overflow-x: auto;
+	border-radius: 0.3rem;
+	scrollbar-width: none;
+	.sb-bar {
+		height: auto;
+	}
+}
+.sb-bank > .sb-bank-mine {
+	flex: 1 0 auto;
+	gap: 0.75rem;
+	padding: 0.5rem 0.75rem;
+}
+.sb-bank-balance {
+	font-size: 1.6rem;
+	font-weight: 800;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+}
+.sb-bank-stats {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0 1.25rem;
+	margin-left: auto;
+	font-size: 0.8rem;
+}
+.sb-bank-stat {
+	white-space: nowrap;
+	b {
+		font-size: 1rem;
+	}
+}
+.sb-bank > .sb-bank-other {
+	flex: 0 0 auto;
+	padding: 0.4rem 0.75rem;
+	b {
+		font-size: 0.85rem;
+	}
+}
+@include media-breakpoint-down(md) {
+	.sb-bank {
+		flex-wrap: wrap;
+	}
+	.sb-bank > .sb-bank-mine {
+		flex-basis: 100%;
+	}
+	.sb-bank-stats {
+		flex-direction: column;
+		align-items: flex-end;
+	}
+	.sb-bank > .sb-bank-other {
+		flex: 1 1 auto;
+	}
+}
+
+// --- Its tabs, and a game's kinds of props ---
+
+.sb-tabs {
+	position: sticky;
+	z-index: 1010;
+	top: var(--header-height, 52px);
+	display: flex;
+	margin-bottom: 0.75rem;
+	overflow-x: auto;
+	background: var(--bs-body-bg);
+	border-bottom: 1px solid var(--bs-border-color);
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+	> * {
+		flex: 0 0 auto;
+		padding: 0.6rem 0.7rem 0.45rem;
+		border: 0;
+		border-bottom: 3px solid transparent;
+		background: none;
+		color: var(--bs-secondary-color);
+		font-size: 0.9rem;
+		font-weight: 600;
+		text-decoration: none;
+		white-space: nowrap;
+		&:hover {
+			color: var(--bs-body-color);
+		}
+		&.active {
+			color: var(--bs-body-color);
+			border-bottom-color: var(--bs-body-color);
+		}
+		small {
+			margin-left: 0.3rem;
+			font-weight: 600;
+			opacity: 0.7;
+		}
+	}
+}
+.sb-title {
+	margin: 0 0 0.5rem;
+	font-size: 1.1rem;
+	font-weight: 800;
+}
+* + .sb-title,
+section + section > .sb-title {
+	margin-top: 1.25rem;
+}
+.sb-none {
+	padding: 0.75rem 0;
+	color: var(--bs-secondary-color);
+}
+
+// --- A row: a team's bar, then its prices ---
+
+.sb-row {
+	display: flex;
+	gap: $sb-gap;
+	height: var(--sb-row);
+	+ .sb-row {
+		margin-top: $sb-gap;
+	}
+}
+.sb-bar {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+	height: 100%;
+	padding: 0 0.6rem;
+	overflow: hidden;
+	background: var(--fp-bg);
+	color: var(--fp-fg);
+	line-height: 1.2;
+	text-decoration: none;
+	> * {
+		flex-shrink: 0;
+	}
+}
+a.sb-bar:hover {
+	color: var(--fp-fg);
+	.sb-bar-name {
+		text-decoration: underline;
+	}
+}
+.sb-bar > .sb-bar-words {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-width: 0;
+	> * {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+.sb-bank .sb-bar > .sb-bar-words {
+	flex: 0 1 auto;
+}
+.sb-bar-name {
+	font-size: 0.95rem;
+	font-weight: 700;
+	.school-rank {
+		color: inherit;
+		opacity: 0.8;
+	}
+}
+.sb-bar-sub {
+	font-size: 0.72rem;
+	opacity: 0.85;
+}
+.sb-ats {
+	margin-left: 0.5rem;
+}
+.sb-bar-pts {
+	font-size: 1.5rem;
+	font-weight: 800;
+	letter-spacing: -0.02em;
+}
+.sb-bar-end {
+	font-size: 0.95rem;
+}
+// (His picture stands on the bar's foot.)
+.sb-bar-player {
+	padding-left: 0.35rem;
+	.sb-bar-words {
+		flex-direction: column-reverse;
+	}
+}
+.sb-bar-man {
+	align-self: flex-end;
+	width: 1.75rem;
+	height: 2.6rem;
+	overflow: hidden;
+	> div,
+	> svg {
+		width: 100%;
+		height: 100%;
+	}
+	img {
+		width: 100%;
+		height: 100%;
+		object-fit: contain;
+		object-position: bottom;
+	}
+}
+// What he has already.
+.sb-bar-now {
+	font-size: 1.2rem;
+	font-weight: 800;
+}
+
+// --- A price ---
+
+.sb-price {
+	position: relative;
+	display: flex;
+	flex: 0 0 var(--sb-price);
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	background: var(--sb-cell);
+	color: var(--bs-body-color);
+	line-height: 1.2;
+	white-space: nowrap;
+	@media (hover: hover) {
+		&:hover:not(:disabled) {
+			background: var(--sb-cell-hover);
+		}
+	}
+	&:focus-visible {
+		outline: 2px solid var(--bs-body-color);
+		outline-offset: -2px;
+	}
+	&:active:not(:disabled) {
+		background: var(--sb-cell-hover);
+	}
+}
+.sb-price-line {
+	font-size: 0.95rem;
+	font-weight: 700;
+}
+.sb-price-odds {
+	font-size: 0.8rem;
+	color: var(--bs-secondary-color);
+}
+.sb .sb-price-on,
+.sb .sb-price-on:hover {
+	background: var(--bs-body-color) !important;
+	color: var(--bs-body-bg);
+	.sb-price-odds {
+		color: inherit;
+	}
+}
+.sb-price-off {
+	color: var(--bs-secondary-color);
+	opacity: 0.6;
+}
+.sb-lock {
+	height: 0.8rem;
+}
+// (It moved: the corner says which way, and fades.)
+.sb-moved {
+	position: absolute;
+	right: 0.2rem;
+	border: 0.3rem solid transparent;
+	animation: sb-moved 6s forwards;
+}
+.sb-moved-up {
+	top: 0;
+	border-bottom-color: var(--bs-success);
+}
+.sb-moved-down {
+	bottom: 0;
+	border-top-color: var(--bs-danger);
+}
+@keyframes sb-moved {
+	70% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+// --- The board's games ---
+
+.sb-games {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
+	gap: 0.9rem 1.25rem;
+}
+.sb-chevron {
+	width: 0.35rem;
+	margin-left: 0.25rem;
+}
+.sb-game-head {
+	display: flex;
+	align-items: baseline;
+	gap: $sb-gap;
+	padding-bottom: 0.2rem;
+	font-size: 0.75rem;
+	color: var(--bs-secondary-color);
+	> a {
+		display: flex;
+		flex: 1 1 0;
+		gap: 0.6rem;
+		min-width: 0;
+		color: inherit;
+		white-space: nowrap;
+		text-decoration: none;
+		&:hover .sb-game-more {
+			text-decoration: underline;
+		}
+	}
+	b {
+		color: var(--bs-body-color);
+	}
+	> span {
+		flex: 0 0 var(--sb-price);
+		text-align: center;
+	}
+}
+.sb .sb-live {
+	color: var(--bs-danger);
+}
+
+// --- Futures and awards ---
+
+.sb-markets {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
+	gap: 0 1.25rem;
+	align-items: start;
+}
+.sb-markets-3 {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 17.5rem), 1fr));
+}
+.sb-market {
+	margin-bottom: 1rem;
+	h3 {
+		margin: 0 0 0.35rem;
+		font-size: 0.95rem;
+		font-weight: 700;
+	}
+}
+.sb-market-rows {
+	--sb-row: 2.4rem;
+	--sb-price: 4.75rem;
+}
+.sb-market-wide {
+	columns: 17.5rem;
+	column-gap: 1.25rem;
+	.sb-row {
+		break-inside: avoid;
+		margin: 0 0 $sb-gap;
+	}
+}
+.sb-more {
+	padding: 0.4rem 0;
+	border: 0;
+	background: none;
+	color: var(--bs-secondary-color);
+	font-size: 0.8rem;
+	font-weight: 600;
+	&:hover {
+		color: var(--bs-body-color);
+		text-decoration: underline;
+	}
+}
+
+// --- One game ---
+
+.sb-crumbs {
+	display: flex;
+	justify-content: space-between;
+	margin-bottom: 0.4rem;
+}
+.sb-matchup {
+	margin-bottom: 0.5rem;
+	.hub-game-band {
+		height: 8.5rem;
+		border-radius: 0.3rem 0.3rem 0 0;
+	}
+}
+.sb-game-live {
+	background: var(--bs-danger);
+	color: #fff;
+	.excitement svg {
+		color: inherit;
+	}
+}
+.sb-lines > div {
+	display: flex;
+	align-items: center;
+	height: 2.75rem;
+	margin-top: $sb-gap;
+	.sb-price {
+		flex: 1 1 0;
+		flex-direction: row;
+		align-self: stretch;
+		gap: 0.5rem;
+	}
+	> span:not(.sb-price) {
+		flex: 0 0 6rem;
+		text-align: center;
+		font-size: 0.8rem;
+		font-weight: 600;
+		color: var(--bs-secondary-color);
+	}
+}
+.sb-prop-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+	gap: 1rem 1.25rem;
+	align-items: start;
+}
+.sb-props-head {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding-bottom: 0.3rem;
+	b {
+		flex: 1 1 0;
+	}
+	> span {
+		flex: 0 0 var(--sb-price);
+		margin-left: calc(#{$sb-gap} - 0.4rem);
+		text-align: center;
+		font-size: 0.75rem;
+		color: var(--bs-secondary-color);
+	}
+}
+.sb-overtime {
+	align-items: center;
+	margin-top: 1rem;
+	gap: 1rem;
+	.sb-price {
+		align-self: stretch;
+	}
+}
+
+// --- Bets ---
+
+.sb-bets {
+	max-width: 46rem;
+}
+.sb-bet {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 4.5rem 5rem 5.5rem 3.5rem;
+	gap: 0 0.75rem;
+	align-items: baseline;
+	padding: 0.5rem 0;
+	border-top: 1px solid var(--bs-border-color);
+	> span,
+	> b,
+	> .sb-bet-money > span {
+		text-align: right;
+	}
+}
+.sb-bets-head {
+	padding: 0 0 0.25rem;
+	border-top: 0;
+	font-size: 0.75rem;
+	color: var(--bs-secondary-color);
+	> span:first-child {
+		text-align: left;
+	}
+}
+.sb-bet-what {
+	min-width: 0;
+	line-height: 1.3;
+	> a,
+	> b {
+		color: var(--bs-body-color);
+		font-weight: 700;
+	}
+	> span {
+		display: block;
+		font-size: 0.8rem;
+		color: var(--bs-secondary-color);
+	}
+}
+.sb-bet-money {
+	display: contents;
+}
+.sb-bet-live {
+	color: var(--bs-body-color);
+}
+.sb-bet-odds {
+	font-weight: 600;
+}
+.sb-bet-pays {
+	font-weight: 700;
+}
+.sb-bet-open {
+	color: var(--bs-secondary-color);
+	font-weight: 400;
+}
+.sb-leg {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: baseline;
+	padding: 0.25rem 0 0 1rem;
+	font-size: 0.85rem;
+	.sb-bet-odds {
+		font-weight: 400;
+		text-align: right;
+		color: var(--bs-secondary-color);
+	}
+	.sb-leg-result {
+		grid-column: -2;
+		text-align: right;
+	}
+}
+.sb-league-bets {
+	max-width: 46rem;
+	margin-bottom: 1.25rem;
+	> .sb-bar {
+		height: 2.5rem;
+	}
+	.sb-bets-head {
+		padding-top: 0.4rem;
+	}
+}
+@include media-breakpoint-down(md) {
+	.sb-bets-head {
+		display: none;
+	}
+	.sb-bets > .sb-bet:nth-child(2) {
+		border-top: 0;
+	}
+	// (What it was and its price, then what it cost, what it pays and how it
+	// came out.)
+	.sb-bet {
+		grid-template-columns: minmax(0, 1fr) auto;
+		.sb-bet-money {
+			display: block;
+			grid-row: 9;
+			margin-top: 0.2rem;
+			text-align: left;
+		}
+		.sb-bet-pays::before {
+			content: " pays ";
+			font-weight: 400;
+			color: var(--bs-secondary-color);
+		}
+		.sb-bet-result {
+			grid-row: 9;
+		}
+	}
+	.sb-leg {
+		display: flex;
+		gap: 0.75rem;
+		.sb-bet-what {
+			flex: 1 1 0;
+		}
+	}
+}
+
+// --- The slip ---
+
+.sb-side {
+	display: none;
+	@include media-breakpoint-up(lg) {
+		position: sticky;
+		top: calc(var(--header-height, 52px) + 0.75rem);
+		display: block;
+	}
+}
+.sb-slip {
+	display: flex;
+	flex-direction: column;
+	max-height: calc(100vh - var(--header-height, 52px) - 5rem);
+	border: 1px solid var(--bs-border-color);
+	border-radius: 0.3rem;
+	overflow: hidden;
+	background: var(--bs-body-bg);
+}
+.sb-slip-head {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0 0.75rem;
+	height: 2.5rem;
+	background: var(--bs-body-color);
+	color: var(--bs-body-bg);
+	> button {
+		border: 0;
+		background: none;
+		color: inherit;
+		&:last-child:not(.sb-slip-pull) {
+			margin-left: auto;
+			padding: 0.4rem 0;
+			font-size: 0.8rem;
+			text-decoration: underline;
+		}
+	}
+}
+.sb-slip-n {
+	min-width: 1.3rem;
+	padding: 0 0.3rem;
+	border-radius: 0.2rem;
+	background: var(--bs-body-bg);
+	color: var(--bs-body-color);
+	text-align: center;
+	font-size: 0.8rem;
+	font-weight: 700;
+	line-height: 1.3rem;
+}
+.sb-slip-none {
+	padding: 1.25rem 0.75rem;
+	color: var(--bs-secondary-color);
+	text-align: center;
+}
+.sb-slip-kinds {
+	display: flex;
+	flex: 0 0 auto;
+	border-bottom: 1px solid var(--bs-border-color);
+	button {
+		flex: 1 1 0;
+		padding: 0.5rem 0 0.35rem;
+		border: 0;
+		border-bottom: 3px solid transparent;
+		background: none;
+		color: var(--bs-secondary-color);
+		font-size: 0.85rem;
+		font-weight: 600;
+		&.active {
+			color: var(--bs-body-color);
+			border-bottom-color: var(--bs-body-color);
+		}
+	}
+}
+.sb .sb-picks {
+	flex: 0 1 auto;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.sb-pick {
+	padding: 0.6rem 0.75rem;
+	+ .sb-pick {
+		border-top: 1px solid var(--bs-border-color);
+	}
+}
+.sb-pick-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.5rem;
+}
+.sb-pick-x {
+	display: flex;
+	flex: 0 0 auto;
+	margin: -0.4rem 0 -0.4rem -0.6rem;
+	padding: 0.65rem 0.4rem 0.65rem 0.6rem;
+	border: 0;
+	background: none;
+	color: var(--bs-secondary-color);
+	svg {
+		width: 0.65rem;
+	}
+	&:hover {
+		color: var(--bs-body-color);
+	}
+}
+.sb-pick-what {
+	flex: 1 1 0;
+	min-width: 0;
+	line-height: 1.3;
+	span {
+		display: block;
+		font-size: 0.8rem;
+		color: var(--bs-secondary-color);
+	}
+}
+.sb-pick-odds {
+	font-weight: 700;
+}
+.sb-pick-closed {
+	.sb-pick-what b,
+	.sb-pick-odds {
+		text-decoration: line-through;
+		color: var(--bs-secondary-color);
+	}
+}
+.sb-stake {
+	display: flex;
+	align-items: center;
+	margin-top: 0.4rem;
+	padding: 0 0.6rem;
+	height: 2.25rem;
+	background: var(--sb-cell);
+	border-bottom: 2px solid transparent;
+	&:focus-within {
+		border-bottom-color: var(--bs-body-color);
+	}
+	input {
+		flex: 1 1 0;
+		min-width: 0;
+		padding: 0 0.2rem;
+		border: 0;
+		outline: 0;
+		background: none;
+		color: var(--bs-body-color);
+		font-weight: 700;
+		// (Any smaller and an iPhone zooms in on it.)
+		font-size: 16px;
+		appearance: textfield;
+		&::-webkit-inner-spin-button {
+			display: none;
+		}
+		&::placeholder {
+			font-weight: 400;
+			color: var(--bs-secondary-color);
+		}
+	}
+}
+.sb-stake-pays {
+	font-size: 0.8rem;
+	color: var(--bs-secondary-color);
+}
+.sb-slip-foot {
+	flex: 0 0 auto;
+	padding: 0.6rem 0.75rem 0.75rem;
+	border-top: 1px solid var(--bs-border-color);
+	.sb-stake {
+		margin: 0 0 0.6rem;
+	}
+	.btn {
+		font-weight: 700;
+	}
+}
+.sb-slip-phone {
+	position: fixed;
+	z-index: 1030;
+	right: 0;
+	bottom: var(--league-ticker-space, 0px);
+	left: 0;
+	max-height: 75vh;
+	border-width: 1px 0 0;
+	border-radius: 0;
+	box-shadow: 0 -0.25rem 1rem rgba(0, 0, 0, 0.35);
+	.sb-slip-head {
+		height: 2.9rem;
+	}
+	@include media-breakpoint-up(lg) {
+		display: none;
+	}
+}
+.sb-slip-pull {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	> .ms-auto {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.85rem;
+	}
+}
+.sb-slip-chevron {
+	flex: 0 0 auto;
+	width: 0.8rem;
+	&.open {
+		transform: rotate(180deg);
+	}
+}
+@include media-breakpoint-down(lg) {
+	.sb {
+		--sb-price: 4.3rem;
+		// (Room at the foot of the page for the slip's bar.)
+		padding-bottom: 3.5rem;
+	}
+	.sb-ats {
+		display: none;
+	}
+}
+
+// --- The coin by a game, anywhere else (BetLink.tsx) ---
+
+.bet-coin {
+	flex: none;
+	width: 0.8125rem;
+	height: 0.8125rem;
+	color: #2e9e5b;
+	path {
+		stroke: #fff;
+	}
+}
+.bet-link {
+	color: inherit;
+	&:hover {
+		color: inherit;
+		text-decoration: underline;
+		.bet-coin {
+			color: #23854a;
+		}
+	}
+}
+a.hub-game-line {
+	align-items: center;
+	.bet-coin {
+		margin-right: -0.3rem;
+	}
+	// (Room for a thumb, taking none from the card.)
+	&::before {
+		content: "";
+		position: absolute;
+		inset: 35% 0 -0.6rem;
+	}
+}
+.lh-gc-line .bet-link {
+	// (Over the card's own way to watch it.)
+	position: relative;
+	z-index: 3;
+	.bet-coin {
+		width: 0.75rem;
+		height: 0.75rem;
+		margin-right: 0.25rem;
+		vertical-align: -0.1em;
+	}
+	&::before {
+		content: "";
+		position: absolute;
+		inset: -0.4rem -0.4rem;
+	}
+}
+// In a scoreboard cell, by its clock: in the corner over it in the header,
+// where a cell has nothing else.
+.live-score .live-score-bet {
+	position: relative;
+	display: inline-flex;
+	pointer-events: auto;
+	cursor: pointer;
+	&::before {
+		content: "";
+		position: absolute;
+		inset: -0.5rem;
+	}
+	&:hover .bet-coin {
+		color: #23854a;
+	}
+}
+.live-score-status:has(> .live-score-bet:nth-child(3)) {
+	display: grid;
+	grid-template-columns: auto auto;
+	align-items: center;
+	justify-items: end;
+	> :nth-child(1) {
+		grid-area: 1 / 1;
+	}
+	> :nth-child(2) {
+		grid-area: 2 / 1 / auto / span 2;
+	}
+	> :nth-child(3) {
+		grid-area: 1 / 2;
+		margin: -0.125rem 0;
+	}
+}

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1838,
+		date: "2026-12-22",
+		text: "The Sportsbook has a whole new look, pro and college: every game, player and team in its own colors with the prices beside it, a page for each game with both teams' props side by side, and one bet slip that keeps your picks as you go from game to game. A small money icon by every game to come takes you straight to its page in the Sportsbook.",
+	},
+	{
 		n: 1837,
 		date: "2026-12-22",
 		text: "After the final horn in a 3D game, a player picks the ball up and tosses it to an official. Before, it lay on the floor and then vanished to the sideline when the postgame interview came on.",

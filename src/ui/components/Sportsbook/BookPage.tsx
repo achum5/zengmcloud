@@ -1,0 +1,82 @@
+import clsx from "clsx";
+import type { MouseEvent, ReactNode } from "react";
+import type { BetSlip } from "./betSlip.ts";
+import { BetSlipCard, PhoneBetSlip } from "./BetSlipCard.tsx";
+
+// A page of the book, with the slip beside it.
+
+export const BookPage = ({
+	children,
+	slip,
+	wallet,
+}: {
+	children: ReactNode;
+	slip: BetSlip;
+	wallet: { balance: number; canBet: boolean };
+}) => (
+	<div className={clsx("sb", wallet.canBet && "sb-with-slip")}>
+		<div className="sb-main">{children}</div>
+		{wallet.canBet ? (
+			<>
+				<div className="sb-side">
+					<BetSlipCard balance={wallet.balance} slip={slip} />
+				</div>
+				<PhoneBetSlip balance={wallet.balance} slip={slip} />
+			</>
+		) : null}
+	</div>
+);
+
+type Tab<Key extends string> = {
+	key: Key;
+	text: string;
+	count?: number;
+	href?: string;
+	title?: string;
+};
+
+export const BookTabs = <Key extends string>({
+	onPick,
+	tab,
+	tabs,
+}: {
+	onPick: (tab: Tab<Key>) => void;
+	tab: Key;
+	tabs: Tab<Key>[];
+}) => (
+	<nav className="sb-tabs">
+		{tabs.map((t) => {
+			const shared = {
+				className: t.key === tab ? "active" : undefined,
+				title: t.title,
+				onClick: (event: MouseEvent<HTMLElement>) => {
+					if (event.metaKey || event.ctrlKey) {
+						return;
+					}
+					event.preventDefault();
+					event.currentTarget.scrollIntoView({
+						behavior: "smooth",
+						block: "nearest",
+						inline: "center",
+					});
+					onPick(t);
+				},
+			};
+			const words = (
+				<>
+					{t.text}
+					{t.count ? <small>{t.count}</small> : null}
+				</>
+			);
+			return t.href === undefined ? (
+				<button key={t.key} type="button" {...shared}>
+					{words}
+				</button>
+			) : (
+				<a key={t.key} href={t.href} {...shared}>
+					{words}
+				</a>
+			);
+		})}
+	</nav>
+);

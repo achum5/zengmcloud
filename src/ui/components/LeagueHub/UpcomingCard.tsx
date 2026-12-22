@@ -1,12 +1,13 @@
 import clsx from "clsx";
 import { formatTip } from "../../../common/tipTimes.ts";
 import { schoolConfRecord } from "../../../common/collegeTypes.ts";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { NationalTag as NationalTagType } from "../../../common/types.ts";
 import { showTeamOvr } from "../../../common/teamRatings.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { NationalTag } from "../NationalTag.tsx";
+import { BetLink } from "../Sportsbook/BetLink.tsx";
 import { bannerColors, useAllTeamColors } from "../TeamBanner.tsx";
 import {
 	Face,
@@ -228,6 +229,15 @@ export const SimIcon = () => (
 	</svg>
 );
 
+// (Its spread, the way to bet on it - once it's sure to be played.)
+const UpcomingBet = ({
+	children,
+	game,
+}: {
+	children: ReactNode;
+	game: UpcomingCardGame;
+}) => (game.planned ? children : <BetLink gid={game.gid}>{children}</BetLink>);
+
 export const UpcomingCard = ({
 	game,
 	players,
@@ -361,13 +371,15 @@ export const UpcomingCard = ({
 											: "Spread"
 									}
 								>
-									{line}
-									{/* (Under the spread on a narrow card.) */}
-									{game.winProb !== undefined && line !== "PK" ? (
-										<span className="lh-gc-line-pct">
-											{` (${game.winProb}%)`}
-										</span>
-									) : null}
+									<UpcomingBet game={game}>
+										{line}
+										{/* (Under the spread on a narrow card.) */}
+										{game.winProb !== undefined && line !== "PK" ? (
+											<span className="lh-gc-line-pct">
+												{` (${game.winProb}%)`}
+											</span>
+										) : null}
+									</UpcomingBet>
 								</div>
 							) : null}
 							{hasTotal ? (

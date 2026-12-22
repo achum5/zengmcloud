@@ -492,6 +492,7 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 				region: s?.region ?? school?.region ?? "",
 				name: s?.name ?? school?.name ?? "",
 				imgURL: school ? schoolLogo(school) : undefined,
+				colors: school?.colors,
 				cid: school?.cid,
 			};
 			teamInfo[tid] = info;
@@ -560,6 +561,7 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 				gid: game.gid,
 				day: shownCollegeDay(season, game.day),
 				date: dated ? collegeDayDate(season, game.day) : undefined,
+				tip: game.tip,
 				home: side(game.homeTid),
 				away: side(game.awayTid),
 				moneyline: line.moneyline,

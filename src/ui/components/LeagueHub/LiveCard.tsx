@@ -15,6 +15,7 @@ import {
 import { useLocal } from "../../util/local.ts";
 import { Excitement } from "../Excitement.tsx";
 import { NationalTag } from "../NationalTag.tsx";
+import { BetLink } from "../Sportsbook/BetLink.tsx";
 import { useAllTeamColors } from "../TeamBanner.tsx";
 import {
 	colorwayVars,
@@ -103,11 +104,13 @@ const LiveLine = ({
 	const line = spreadLine(live ?? pregame, ...abbrevs);
 	return (
 		<div className="lh-gc-line lh-gc-line-live">
-			{line ? (
-				<span title={live === undefined ? "Pregame spread" : "Live spread"}>
-					{line}
-				</span>
-			) : null}
+			<BetLink gid={gid}>
+				{line ? (
+					<span title={live === undefined ? "Pregame spread" : "Live spread"}>
+						{line}
+					</span>
+				) : null}
+			</BetLink>
 			<Excitement gid={gid} />
 		</div>
 	);

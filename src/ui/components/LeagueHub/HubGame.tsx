@@ -9,6 +9,7 @@ import type { HubStory } from "../../../worker/views/dailyScheduleHub.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { NationalTag } from "../NationalTag.tsx";
+import { BetLink } from "../Sportsbook/BetLink.tsx";
 import {
 	bigNumbers,
 	boxUrl,
@@ -103,11 +104,12 @@ const Line = ({ game, played }: { game: AnyGame; played: boolean }) => {
 		useBrand(home).abbrev,
 		useBrand(away).abbrev,
 	);
-	if (!line && game.total === undefined) {
+	const bet = !played && !game.planned;
+	if (!line && game.total === undefined && !bet) {
 		return null;
 	}
-	return (
-		<span className="hub-game-line">
+	const words = (
+		<>
 			{line ? (
 				<span title={played ? "Pregame spread" : "Spread"}>
 					{line}
@@ -119,7 +121,14 @@ const Line = ({ game, played }: { game: AnyGame; played: boolean }) => {
 			{game.total !== undefined ? (
 				<span title="Over/under">O/U {game.total}</span>
 			) : null}
-		</span>
+		</>
+	);
+	return bet ? (
+		<BetLink className="hub-game-line" gid={game.gid}>
+			{words}
+		</BetLink>
+	) : (
+		<span className="hub-game-line">{words}</span>
 	);
 };
 

@@ -16,6 +16,7 @@ import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { watchHere } from "../util/watchedHere.ts";
 import { Excitement } from "./Excitement.tsx";
+import { BetCoin } from "./Sportsbook/BetLink.tsx";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
 
 // Games being played live, as every page shows them: LIVE, the score and the
@@ -203,6 +204,7 @@ export const LiveScoreButton = ({
 				{statusLines(game).map((line) => (
 					<span key={line}>{line}</span>
 				))}
+				{game.gameOver || ownLiveSim ? null : <BetCoin gid={game.gid} />}
 			</span>
 			<Excitement gid={game.gid} />
 			{story === undefined ? null : (
