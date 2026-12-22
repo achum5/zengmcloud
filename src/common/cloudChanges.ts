@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1792,
+		date: "2026-12-22",
+		text: "Live Games on a computer plays up to four games in 3D at the same time: the one you're watching big, and the next best three under it. Tap one of them to go to it.",
+	},
+	{
 		n: 1791,
 		date: "2026-12-22",
 		text: "Players in street clothes on the 3D bench look like themselves again: hoodies, shirts and jackets sit close to the body instead of puffing out at the waist, and a jean jacket no longer has the shirt under it showing through in torn patches.",

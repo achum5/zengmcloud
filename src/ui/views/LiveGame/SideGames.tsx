@@ -12,7 +12,9 @@ import { clockGame } from "../../../common/clockGame.ts";
 import { heatOf } from "../../../common/liveDirector.ts";
 import { LiveScoreButton } from "../../components/LiveGames.tsx";
 import { useLiveGame } from "../../hooks/useLiveGames.ts";
+import { helpers } from "../../util/helpers.ts";
 import { local } from "../../util/local.ts";
+import processLiveGameEvents from "../../util/processLiveGameEvents.basketball.tsx";
 import { showLive } from "../../util/showLive.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { isBuiltAhead } from "./court3d/aheadAsk.ts";
@@ -163,49 +165,78 @@ const useFeed = (gid: number, onNone: () => void) => {
 	return feed;
 };
 
-// Its score so many events in, home first.
-const ptsAt = (events: any[], cursor: number): [number, number] => {
-	const pts: [number, number] = [0, 0];
-	for (let i = 0; i < cursor; i++) {
-		const event = events[i];
-		if (event?.type === "stat" && event.s === "pts") {
-			pts[event.t === 1 ? 1 : 0] += event.amt ?? 0;
-		}
-	}
-	return pts;
+// ITS BOX SCORE AS FAR AS ITS PICTURE IS, a line of its play-by-play at a time
+// (the way index.tsx runs the one being watched): what its score bug says.
+// How many of its events are in.
+const makeRun = ({ events, initialBoxScore }: Feed) => {
+	const left = events.slice();
+	const boxScore = helpers.deepCopy(initialBoxScore);
+	let overtimes = 0;
+	let quarters: string[] = [];
+	const cursor = () => events.length - left.length;
+	const line = () => {
+		({ overtimes, quarters } = processLiveGameEvents({
+			events: left,
+			boxScore,
+			overtimes,
+			quarters,
+		}));
+	};
+	return {
+		boxScore,
+		next: () => {
+			line();
+			return cursor();
+		},
+		to: (target: number) => {
+			while (left.length > 0 && cursor() < target) {
+				line();
+			}
+			return cursor();
+		},
+	};
 };
 
 const Picture = ({
 	feed,
 	held,
+	live,
 	onFail,
 	onLive,
 }: {
 	feed: Feed;
 	held: boolean;
+	// Its picture up, and where the clock is.
+	live: boolean;
 	onFail: () => void;
 	onLive: (live: boolean) => void;
 }) => {
 	const { events, initialBoxScore } = feed;
 	const { gid } = initialBoxScore;
 	const clock = useMemo(() => clockGame(initialBoxScore), [initialBoxScore]);
+	const [run] = useState(() => makeRun(feed));
+	const { boxScore } = run;
 	const [cursor, setCursor] = useState(0);
-	const cursorRef = useRef(cursor);
-	cursorRef.current = cursor;
-	useEffect(
-		() => () => {
-			showLive(gid, undefined);
-		},
-		[gid],
-	);
-	const next = useCallback(() => {
-		setCursor((was) => Math.min(events.length, was + 1));
-	}, [events]);
+	const liveRef = useRef(live);
+	liveRef.current = live;
+	useEffect(() => {
+		if (live) {
+			return () => {
+				showLive(gid, undefined);
+			};
+		}
+	}, [gid, live]);
 	const onTime = useCallback(
 		(q: string, time: string) => {
-			showLive(gid, { pts: ptsAt(events, cursorRef.current), q, clock: time });
+			if (liveRef.current) {
+				showLive(gid, {
+					pts: [boxScore.teams[0].pts, boxScore.teams[1].pts],
+					q,
+					clock: time,
+				});
+			}
 		},
-		[events, gid],
+		[boxScore, gid],
 	);
 	return (
 		<Court3D
@@ -213,7 +244,7 @@ const Picture = ({
 			quiet
 			events={events}
 			cursor={cursor}
-			boxScore={initialBoxScore}
+			boxScore={boxScore}
 			caption={undefined}
 			paused={false}
 			rate={clock!.speed}
@@ -222,8 +253,12 @@ const Picture = ({
 			held={held}
 			onLive={onLive}
 			onTime={onTime}
-			onReady={next}
-			onJump={setCursor}
+			onReady={() => {
+				setCursor(run.next());
+			}}
+			onJump={(target) => {
+				setCursor(run.to(target));
+			}}
 			onFail={onFail}
 		/>
 	);
@@ -275,7 +310,13 @@ const SideGame = ({
 		<div className="live-side">
 			{shows ? (
 				<Suspense fallback={null}>
-					<Picture feed={feed} held={held} onFail={gone} onLive={setLive} />
+					<Picture
+						feed={feed}
+						held={held}
+						live={live}
+						onFail={gone}
+						onLive={setLive}
+					/>
 				</Suspense>
 			) : null}
 			{shows && live ? (

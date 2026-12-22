@@ -2866,6 +2866,13 @@ tr.table-warning:hover > td {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
+// (Both pictures on a phone's screen at once: no line of the last play
+// between them.)
+@include media-breakpoint-down(lg) {
+	.gamecast:has(.live-side) .gamecast-latest {
+		display: none;
+	}
+}
 .live-side {
 	position: relative;
 	overflow: hidden;
