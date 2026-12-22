@@ -598,6 +598,7 @@ export const stepClock = (
 	tl: Beats | undefined,
 	now: number,
 	room: number,
+	leads: boolean,
 ): ClockStep => {
 	const dt = s.last === undefined ? 0 : Math.min(100, now - s.last);
 	s.last = now;
@@ -636,8 +637,12 @@ export const stepClock = (
 		return { dt, rate: on.rate, seg };
 	}
 	// The page along with it: the next line as the picture gets to it - or,
-	// more than one of them gone by, on past them all.
-	if (
+	// more than one of them gone by, on past them all. (Not before the page
+	// has it up - `leads`: till then the page goes by the clock itself.)
+	if (!leads) {
+		s.jumpTo = -1;
+		s.readyFor = -1;
+	} else if (
 		s.jumpTo < 0 &&
 		p.cursor < p.eventsLength &&
 		s.t >= targetForCursor(tl, p.cursor)

@@ -315,6 +315,7 @@ describe("the picture's clock", () => {
 					tl,
 					now,
 					room,
+					true,
 				),
 		};
 	};

@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1747,
+		n: 1749,
 		date: "2026-12-22",
 		text: "In 3D games, big men now set most of the ball screens instead of guards, and they roll to the rim more often: 36 in 100 screens, up from 30 (the NBA does 50). A man who starts a roll goes all the way instead of stopping short.",
+	},
+	{
+		n: 1748,
+		date: "2026-12-22",
+		text: "Fast breaks are really fast now: after a steal or a defensive rebound, teams sometimes shoot within a few seconds, about as often as NBA teams do, mostly at the rim or from three. Scoring, pace and everybody's stats stay where they were. In the box score, lineups no longer lose some of their minutes and points after a substitution in the middle of a possession.",
+	},
+	{
+		n: 1747,
+		date: "2026-12-22",
+		text: "3D games on phones are ready much sooner. Skip shows up once the first part of the game is built, not the whole game, and the rest is built behind the lead-in or while you watch.",
 	},
 	{
 		n: 1746,

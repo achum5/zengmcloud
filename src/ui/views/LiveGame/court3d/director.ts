@@ -2917,11 +2917,11 @@ const HANDOFF_PACE = 9;
 // seconds) of a defensive board, a steal, or a field goal at the other end.
 // In the league a third of the trips off a board end inside six seconds, and
 // most of those off a steal - but only a few off a basket (see BREAK_SHARE in
-// nbaRates.ts). The sim's trips run longer than the league's, so it is the
-// same share of its quickest ones that break: its fastest third off a board,
-// not quite half off a steal (more would race the clock), one in sixteen off
-// a basket.
-const BREAK_GAP = { board: 9.6, steal: 11, make: 7.1 };
+// nbaRates.ts). The sim's clock runs as the league's does (see BREAKS in
+// GameSim): off a board or a steal, where its breaks leave off and the ball
+// brought up into the half court begins; off a basket, its fastest one in
+// sixteen.
+const BREAK_GAP = { board: 7.8, steal: 7.8, make: 7.8 };
 // A trip ending in a whistle sooner than this (seconds of the sim's clock)
 // (a foul on purpose) has no time for the ball to be brought up and a set
 // run - a turnover, though, comes as the set goes (see develop).
@@ -2981,10 +2981,10 @@ const SCREEN_HERE = 9;
 // longer clock than one ending in the paint short of it. The sim's clock
 // can't run far ahead of the picture: never over 12 seconds.
 const BREAK_FROM: Record<Zone, number> = {
-	atRim: 2.4,
-	lowPost: -1.3,
-	midRange: -2.6,
-	three: 0.2,
+	atRim: 0.8,
+	lowPost: -0.5,
+	midRange: -1,
+	three: 0,
 	tipIn: 0,
 	putBack: 0,
 };
@@ -39842,6 +39842,8 @@ export type StageInput = CourtInput & {
 	last?: boolean;
 	goOn?: HandOn;
 	handOn?: boolean;
+	// (Its builder has a picture beside it: see clearUp.ts.)
+	tidy?: boolean;
 };
 // (Everything worked out for its men by the beat kept while it is: see
 // beatGrid.ts.)

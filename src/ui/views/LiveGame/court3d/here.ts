@@ -62,6 +62,10 @@ export const dprHere = (): number => {
 // Pointed at by a finger (a phone, a tablet).
 export const coarseHere = (): boolean => (told ? told.coarse : fingerNow());
 
+// Safari's engine: every browser on an iPhone.
+export const safariHere = (): boolean =>
+	typeof navigator !== "undefined" && /^Apple/.test(navigator.vendor ?? "");
+
 // This build (see tools/build/generateVersionNumber.ts).
 export const buildHere = (): string =>
 	told?.build ?? (globalThis as { bbgmVersion?: string }).bbgmVersion ?? "?";
