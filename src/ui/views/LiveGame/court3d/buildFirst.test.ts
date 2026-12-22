@@ -1,7 +1,8 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 
 // WHETHER THE REST OF A GAME IS BUILT BESIDE ITS PICTURE (see buildFirst.ts):
-// on every phone, but for one whose page went with both up - each page here
+// on a phone on trial (see fastStart.ts), but for one whose page went with
+// both up - each page here
 // a fresh one, what is kept on the device kept between them.
 describe("3D: room to build beside the picture", () => {
 	let kept: Map<string, string>;
@@ -15,7 +16,7 @@ describe("3D: room to build beside the picture", () => {
 		};
 	};
 	beforeEach(() => {
-		kept = new Map();
+		kept = new Map([["court3dFastStart", "1"]]);
 		vi.useFakeTimers({ now: 1_800_000_000_000 });
 		vi.stubGlobal("localStorage", {
 			getItem: (k: string) => kept.get(k) ?? null,
@@ -45,6 +46,19 @@ describe("3D: room to build beside the picture", () => {
 		assert.isFalse((await page()).buildsBesideHere());
 		vi.advanceTimersByTime(25 * 60 * 60 * 1000);
 		assert.isTrue((await page()).buildsBesideHere());
+	});
+	test("a phone that has not asked for it: every game whole first", async () => {
+		kept.delete("court3dFastStart");
+		assert.isFalse((await page()).buildsBesideHere());
+	});
+	test("asked for again after the page went: tried again", async () => {
+		kept.set("court3dNoRoomBeside", String(Date.now()));
+		assert.isFalse((await page()).buildsBesideHere());
+		const { setFastStart } = await import("./fastStart.ts");
+		setFastStart(true);
+		assert.isTrue((await page()).buildsBesideHere());
+		setFastStart(false);
+		assert.isFalse((await page()).buildsBesideHere());
 	});
 	test("gone with the picture alone, its builder done: not the builder's doing", async () => {
 		const first = await page();

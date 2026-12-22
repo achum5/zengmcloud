@@ -3,6 +3,7 @@ import {
 	clockGameLines,
 	type ClockGame,
 } from "../../../../common/clockGame.ts";
+import { buildsBesideHere } from "./buildFirst.ts";
 import { partsOf, stagedSpan, type Staged } from "./parts.ts";
 
 // COMING IN ON A GAME ON THE LEAGUE'S CLOCK (see clockReel.ts): what of it to
@@ -14,11 +15,13 @@ import { partsOf, stagedSpan, type Staged } from "./parts.ts";
 //
 // How long that takes is this device's own to know: as long as it took the
 // last time.
-const JOIN_KEY = "court3dJoinMs";
+// (A phone that starts on the first part of it, another matter: its own.)
+const joinKey = () =>
+	buildsBesideHere() ? "court3dJoinFastMs" : "court3dJoinMs";
 const JOIN_MOST = 60_000;
 export const joinTakes = (usual: number): number => {
 	try {
-		const ms = Number(localStorage.getItem(JOIN_KEY));
+		const ms = Number(localStorage.getItem(joinKey()));
 		return ms > 0 ? Math.min(ms, JOIN_MOST) : usual;
 	} catch {
 		return usual;
@@ -30,7 +33,7 @@ export const joinTook = (ms: number, usual: number) => {
 	const was = joinTakes(usual);
 	try {
 		localStorage.setItem(
-			JOIN_KEY,
+			joinKey(),
 			String(Math.round(Math.min(JOIN_MOST, ms < was ? (ms + was) / 2 : ms))),
 		);
 	} catch {
