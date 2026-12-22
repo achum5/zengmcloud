@@ -25,7 +25,13 @@ import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
 import { boardBins } from "./boardHold.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
-import { assistFirst, cornerThree, ownHoldLogs, ownKeep } from "./ownTouch.ts";
+import {
+	assistFirst,
+	cornerThree,
+	ownHoldLogs,
+	ownKeep,
+	playedOn,
+} from "./ownTouch.ts";
 import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
@@ -328,6 +334,25 @@ const CATCH_IN = 1;
 // help that had come to him (caught to shot, tenths, at the quartiles:
 // 4/4/7, NBA 5/6/10 - rimHold.ts). Now 8% are thrown at the last moment;
 // the rim 5/7/10 (the learned plays' own frames, 6 games, 2 seeds).
+// How open a way he waits for goes by where he throws it from (`from`, 0:
+// the same everywhere). In close every way is tight - half of NBA passes let
+// go inside 8 ft had a defender within 2.4 ft of theirs, out past 27 ft
+// within 4.4 (WAY_FROM) - and NBA men in there threw through it: caught
+// inside 12 ft and passed on, held over 3 s 9% of the time. Ours waited
+// for the way a man at the arc has, looked elsewhere and waited again: 14-21%,
+// in whole games, and inside 6 ft held 1.5 s (median), NBA 0.7. So the way
+// is read as a share of what NBA passers had from there.
+// And looking elsewhere is for a man he can throw it to now, within `look`
+// tenths of when the ball can first be there (0: whenever the planner has
+// it): his time to the pass has come, what is asked is who. Each mate as
+// likely as the planner has him to catch it then, times the chance `ok` he
+// would let it go down the way to him. (Drawn whole again, each look was
+// put on top of a hold already due: 24% of holds over 3 s, NBA 19%, and on
+// trips of 13 s and more 4.3 s from catch to catch, NBA 3.4. With both, and
+// the shooter's touches as below (EARLY_W), the learned plays' own frames, 8
+// games, 3 seeds: inside 12 ft held over 3 s 29% -> 16%, everywhere 24% ->
+// 22%, those long trips 3.2 s; the way at the throw about as it was, a
+// defender within 2 ft of it 19 -> 18%, NBA 19%.)
 const LANE_WAIT = {
 	ends: 4,
 	most: 4,
@@ -337,6 +362,27 @@ const LANE_WAIT = {
 	flightEnds: 2.5,
 	mostShooter: 8,
 	opening: 4,
+	from: 1,
+	look: 6,
+};
+// (How near a defender was to an NBA pass's way, its ends not counted, by
+// how far from the rim it was thrown: the median, ft, every 2 ft from 1 ft
+// out - 6,300 passes, 81 SportVU games, set half court.)
+const WAY_FROM = [
+	2.4, 2.13, 2.15, 2.35, 2.4, 2.51, 2.64, 2.75, 2.85, 3.1, 3.5, 3.8, 4.15, 4.35,
+];
+// (Looking elsewhere, the way to each mate as the men will be this many
+// seconds on: about when the ball is on it.)
+const WAY_AHEAD = 0.25;
+// (How many times nearer that is, thrown r ft out, than out at the arc.)
+const wayShare = (r: number): number => {
+	const top = WAY_FROM.length - 1;
+	const u = Math.max(0, Math.min(top - 1e-6, (r - 1) / 2));
+	const b = Math.floor(u);
+	return (
+		WAY_FROM[top]! /
+		(WAY_FROM[b]! + (WAY_FROM[b + 1]! - WAY_FROM[b]!) * (u - b))
+	);
 };
 // THE WAY TO THE SHOOTER: the pass that sets up the shot is thrown as an
 // NBA one was, the way open. NBA passers (75 SportVU games, set half court)
@@ -525,6 +571,25 @@ const HOLD_LEAST = 2;
 // sooner, he has the time to play it on and have it back.)
 const OWN_FLAG = 2;
 const OWN_SLACK = 10;
+// THE SHOOTER IS ONE OF THE FIVE TILL HIS SHOT. The planner gives the man
+// who will shoot it the next pass as often as NBA passers did: 43% of the
+// time caught inside 12 ft with 6-10 s left to the shot, 39% out past 18 ft.
+// But his only pass was the one for his shot, so what the planner gave him
+// had to be held for it - or, as often, went to another: 29% and 35%. NBA
+// ones had it sooner, moved it on and had it back (ownTouch.ts playedOn),
+// 0.30 times on trips of 6-9 s, 0.52 on 9-13; ours 0.08 and 0.13, and a man
+// who caught it by the rim stood with it till the shooter's time came. Now a
+// pass to him may be one of those (weight EARLY_W, fitted to how often a
+// trip), and the pass for his shot counts LAST_W times its share in the
+// second it can come in (OWN_SLACK): that he has it last just then is
+// already known for him, and not for the ways through another man or an
+// earlier touch, which have yet to come to it. Off a pass the box score
+// credits, from the man credited only - weighed so for the others too, 83% of
+// those came from him, not 88%. (Learned plays' own frames, 8
+// games, 3 seeds: to the shooter 31% and 40%; early touches 0.36 and 0.55;
+// passes on trips of 6-9 and 9-13 s 2.1 and 3.1, NBA 2.0 and 3.0.)
+const EARLY_W = 0.6;
+const LAST_W = 3;
 // A pass is in the air this long at the least (tenths): 0.2 s, and no
 // quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
 // splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
@@ -2667,6 +2732,8 @@ export const playLearned = (
 				ly: number;
 				by: number;
 				held: number;
+				// (To the shooter, to play it on and have it back.)
+				early: boolean;
 				// (How likely each man was to be the one, of the passes, as it
 				// was picked; and whether it is to one coming off a screen.)
 				odds: number[];
@@ -2675,6 +2742,8 @@ export const playLearned = (
 		| undefined;
 	let npass = 0;
 	let lastPasser = -1;
+	// (The shooter, given it early: he plays it on.)
+	let playOn = false;
 	// (When the man with it caught it - the one it starts with has had it.)
 	let caughtAt = -Infinity;
 	// (And how far from the rim he caught it, ft.)
@@ -2785,12 +2854,60 @@ export const playLearned = (
 	// 0.44 / 0.47 / 0.48 and 4.7%, 6 whole games, with the pass for the shot
 	// below.) The tenth it started.
 	let clockAt = t0;
+	const LW0 = { ...LANE_WAIT, ...cfg.laneWait };
+	// (The nearest defender to the line from the man with it to man j - each
+	// where he is going to be `ahead` seconds on, its ends not counted - ft.)
+	const laneNear = (
+		t: number,
+		j: number,
+		ends: number,
+		ahead: number,
+	): number => {
+		const at = (m: number, c: 0 | 1) =>
+			gen[(t * 10 + m) * 2 + c]! +
+			(ahead > 0 ? back(gen, 20, t, 2 * m + c) * ahead : 0);
+		const ax = gen[(t * 10 + holder) * 2]!;
+		const ay = gen[(t * 10 + holder) * 2 + 1]!;
+		const bx = at(j, 0);
+		const by = at(j, 1);
+		const L = Math.hypot(bx - ax, by - ay);
+		let near = Infinity;
+		for (let m = 0; L > 2 * ends && m < 10; m++) {
+			if (off[m]) {
+				continue;
+			}
+			const px = at(m, 0) - ax;
+			const py = at(m, 1) - ay;
+			const u = (px * (bx - ax) + py * (by - ay)) / L;
+			if (u > ends && u < L - ends) {
+				near = Math.min(near, Math.abs(px * (by - ay) - py * (bx - ax)) / L);
+			}
+		}
+		return near;
+	};
+	// (The chance the man with it lets it go down a way this near a
+	// defender, ft, from where he is: see LANE_WAIT.)
+	const wayOk = (t: number, near: number): number => {
+		const top = LW0.ok.length - 1;
+		const share = LW0.from
+			? wayShare(
+					Math.hypot(
+						gen[(t * 10 + holder) * 2]! - RIM_X,
+						gen[(t * 10 + holder) * 2 + 1]! - RIM_Y,
+					),
+				)
+			: 1;
+		const e = Math.min(top - 1e-6, near * share);
+		const b = Math.floor(e);
+		return LW0.ok[b]! + (LW0.ok[b + 1]! - LW0.ok[b]!) * (e - b);
+	};
 	// The planner: who next, when, where - within the sim's result.
 	const samplePlan = (
 		t: number,
 		xy: Float32Array,
 		v: Float32Array,
 		waited = 0,
+		now = 0,
 		// (Only this man, coming off a screen so - offLook.ts.)
 		only = -1,
 		look?: Look,
@@ -2849,8 +2966,18 @@ export const playLearned = (
 			true,
 			true,
 			true,
-			holder === shooter && ownL < 0 && (ast < 0 || lastPasser === ast),
+			holder === shooter &&
+				!playOn &&
+				ownL < 0 &&
+				(ast < 0 || lastPasser === ast),
 		];
+		// (Free to give it to the shooter to play on: not where the word on the
+		// first pass says whose it is.)
+		const ks = mates.indexOf(shooter);
+		const mayEarly =
+			ks >= 0 &&
+			(cfg.earlyTouch ?? EARLY_W) > 0 &&
+			!(astFirst !== undefined && npass === 0 && holder === ast);
 		const needF = lastTo + 3;
 		if (rem < needF) {
 			if (holder === shooter && allow[4]) {
@@ -2881,7 +3008,8 @@ export const playLearned = (
 		const apart = (a: number, b: number) =>
 			Math.hypot(xy[2 * a]! - xy[2 * b]!, xy[2 * a + 1]! - xy[2 * b + 1]!);
 		// (His own touch to come: the pass to him is his last - caught within
-		// OWN_SLACK of when it begins, not sooner to be played on and back.)
+		// OWN_SLACK of when it begins; one sooner, to be played on and had
+		// back, is below.)
 		const soon = mates.map((j) =>
 			Math.max(
 				wait + airLeast(apart(holder, j)),
@@ -2895,6 +3023,21 @@ export const playLearned = (
 				? rem - lastTo
 				: rem - lastTo - HOLD_LEAST - airLeast(apart(j, shooter)),
 		);
+		// (Looking elsewhere, due to let it go: only a man who can have it
+		// now, the ball there within `look` tenths of as soon as it can be,
+		// by how open the way to him is - see LANE_WAIT.)
+		if (now > 0 && LW0.ok.length > 1) {
+			allow[4] = false;
+			for (const [k, j] of mates.entries()) {
+				late[k] = Math.min(late[k]!, wait + airLeast(apart(holder, j)) + now);
+				allow[k] &&= soon[k]! <= late[k]!;
+				lp[k] =
+					lp[k]! +
+					Math.log(
+						Math.max(wayOk(t, laneNear(t, j, LW0.flightEnds, WAY_AHEAD)), 1e-3),
+					);
+			}
+		}
 		for (let k = 0; k < 4; k++) {
 			if (
 				allow[k] &&
@@ -2904,7 +3047,47 @@ export const playLearned = (
 				allow[k] = false;
 			}
 		}
-		if (!allow.some(Boolean)) {
+		// HE HAS IT SOONER, PLAYS IT ON AND HAS IT BACK: the shooter is one of
+		// the five till then. Each catch of his that leaves the time for it, as
+		// likely as the planner has it (fitted on NBA passes to the man who
+		// shot it next, his last or not) times how often NBA ones with that
+		// long left played it on (ownTouch.ts playedOn).
+		let early: Float64Array | undefined;
+		let earlyLp = -Infinity;
+		const eLo = ks >= 0 ? wait + airLeast(apart(holder, shooter)) : 0;
+		if (mayEarly) {
+			const away = 2 * (HOLD_LEAST + 2);
+			let eHi = rem - lastTo - Math.max(away, ownL >= 0 ? OWN_SLACK + 1 : 0);
+			if (now > 0) {
+				eHi = Math.min(eHi, eLo + now);
+			}
+			if (eHi >= eLo) {
+				const d = dt[ks]!;
+				let mx = -Infinity;
+				for (let b = 0; b < d.length; b++) {
+					mx = Math.max(mx, d[b]!);
+				}
+				let all = 0;
+				for (let b = 0; b < d.length; b++) {
+					all += Math.exp(d[b]! - mx);
+				}
+				early = new Float64Array(eHi - eLo + 1).fill(-Infinity);
+				let sum = 0;
+				for (let c = eLo; c <= eHi; c++) {
+					const b = Math.floor((c + since) / 2);
+					if (b < d.length) {
+						const e = (Math.exp(d[b]! - mx) / 2) * playedOn((rem - c) / 10);
+						early[c - eLo] = Math.log(Math.max(e, 1e-30));
+						sum += e;
+					}
+				}
+				if (sum > 0) {
+					earlyLp =
+						lp[ks]! + Math.log((sum / all) * (cfg.earlyTouch ?? EARLY_W));
+				}
+			}
+		}
+		if (!allow.some(Boolean) && earlyLp === -Infinity) {
 			return { ctx, per, mates, plan: undefined };
 		}
 		for (let k = 0; k < 5; k++) {
@@ -2990,6 +3173,19 @@ export const playLearned = (
 			}
 			lp[q] = lp[q]! + Math.log(Math.max(fit / all, 1e-6));
 		}
+		// (The word on whose pass it was known too: from him alone.)
+		if (ks >= 0 && (ast < 0 || holder === ast)) {
+			lp[ks] = lp[ks]! + Math.log(cfg.lastPassW ?? LAST_W);
+		}
+		// (To the shooter: early, or for his shot - as likely as each.)
+		let isEarly = false;
+		if (earlyLp > -Infinity) {
+			const m0 = Math.max(earlyLp, lp[ks]!);
+			const e = Math.exp(earlyLp - m0);
+			const l = Math.exp(lp[ks]! - m0);
+			lp[ks] = m0 + Math.log(e + l);
+			isEarly = rng.next() < e / (e + l);
+		}
 		// (How likely each was, of the passes.)
 		const odds = new Array<number>(10).fill(0);
 		let most = -Infinity;
@@ -3009,13 +3205,18 @@ export const playLearned = (
 			return { ctx, per, mates, plan: undefined };
 		}
 		const j = mates[k]!;
+		isEarly &&= j === shooter;
 		let dtf: number;
 		let dts: number;
 		// (The pass for his shot at the rim: when, by the tenth, too by how
 		// long after it NBA ones let it go - see rimHold.ts.)
-		const timed = j === shooter && rimShot && ownL < 0;
+		const timed = j === shooter && rimShot && ownL < 0 && !isEarly;
 		const jTimed =
-			j === shooter && jumper && ownL < 0 && (cfg.jumpHold ?? 1) !== 0;
+			j === shooter &&
+			jumper &&
+			ownL < 0 &&
+			!isEarly &&
+			(cfg.jumpHold ?? 1) !== 0;
 		const cLo = Math.max(2, soon[k]!);
 		const cHi = late[k]!;
 		const lc =
@@ -3090,7 +3291,19 @@ export const playLearned = (
 				lc.set(lcJ);
 			}
 		}
-		if (lc && lc.some(Number.isFinite)) {
+		if (isEarly) {
+			if (look) {
+				// (Off a screen, to play it on: when they were caught too.)
+				const w = new Float64Array(early!.length);
+				lookWhen(look, since / 10, eLo, eLo + w.length - 1, w);
+				for (let e = 0; e < w.length; e++) {
+					early![e] =
+						Math.log(w[e]!) + Math.log(playedOn((rem - eLo - e) / 10));
+				}
+			}
+			dtf = eLo + pickFrom(early!, rng);
+			dts = dtf / 10;
+		} else if (lc && lc.some(Number.isFinite)) {
 			dtf = cLo + pickFrom(lc, rng);
 			dts = dtf / 10;
 		} else {
@@ -3278,7 +3491,8 @@ export const playLearned = (
 				dtf: Math.max(dtf, wait + airLeast(dAt)),
 				lx,
 				ly,
-				by: t + late[k]!,
+				by: t + (isEarly ? eLo + early!.length - 1 : late[k]!),
+				early: isEarly,
 				odds,
 			},
 		};
@@ -4709,6 +4923,7 @@ export const playLearned = (
 					lx: got.plan.lx,
 					ly: got.plan.ly,
 					by: got.plan.by,
+					early: got.plan.early,
 					held: 0,
 					odds: got.plan.odds,
 				}
@@ -4720,31 +4935,8 @@ export const playLearned = (
 	};
 
 	// (Due to throw: whether he holds it a tenth more for the way to open.)
-	const LW0 = { ...LANE_WAIT, ...cfg.laneWait };
 	// (How many times he has looked elsewhere since he caught it.)
 	let replans = 0;
-	// (The nearest defender to the line from him to the man it is for -
-	// not counting its ends - ft.)
-	const laneNear = (t: number): number => {
-		const ax = gen[(t * 10 + holder) * 2]!;
-		const ay = gen[(t * 10 + holder) * 2 + 1]!;
-		const bx = gen[(t * 10 + plan!.j) * 2]!;
-		const by = gen[(t * 10 + plan!.j) * 2 + 1]!;
-		const L = Math.hypot(bx - ax, by - ay);
-		let near = Infinity;
-		for (let m = 0; L > 2 * LW0.ends && m < 10; m++) {
-			if (off[m]) {
-				continue;
-			}
-			const px = gen[(t * 10 + m) * 2]! - ax;
-			const py = gen[(t * 10 + m) * 2 + 1]! - ay;
-			const u = (px * (bx - ax) + py * (by - ay)) / L;
-			if (u > LW0.ends && u < L - LW0.ends) {
-				near = Math.min(near, Math.abs(px * (by - ay) - py * (bx - ax)) / L);
-			}
-		}
-		return near;
-	};
 	// (How near the ball's way, thrown at tenth t and caught at tenth c,
 	// comes to a defender as each is going - a tenth at a time, the ball
 	// from his hands to where the man it is for is to catch it; not where it
@@ -4788,7 +4980,7 @@ export const playLearned = (
 		}
 		return near;
 	};
-	// (Looking elsewhere: the planner's who, when and where again from here -
+	// (Looking elsewhere: the planner's who and where again from here, now -
 	// the rest of the five keep the spots they were laid, to be there at
 	// this catch instead. Not the whole formation laid again mid-hold: it
 	// was fitted at catches, and laid from here bunched them - only the man
@@ -4796,6 +4988,7 @@ export const playLearned = (
 	const rePick = (
 		t: number,
 		waited: number,
+		now: number,
 		only = -1,
 		look?: Look,
 	): boolean => {
@@ -4804,6 +4997,7 @@ export const playLearned = (
 			gen.subarray(t * 20, t * 20 + 20),
 			velAt(t),
 			waited,
+			now,
 			only,
 			look,
 		);
@@ -4851,6 +5045,7 @@ export const playLearned = (
 			ly: p.ly,
 			by: p.by,
 			held: 0,
+			early: p.early,
 			odds: p.odds,
 			look: look !== undefined,
 		};
@@ -4975,7 +5170,7 @@ export const playLearned = (
 			const had = plan.odds[u]!;
 			if (
 				(plan.j === u || lookRng.next() * (1 - had) < lookOdds(l) - had) &&
-				rePick(t, 0, u, l)
+				rePick(t, 0, 0, u, l)
 			) {
 				scrUntil = Math.min(plan.c, n - 1);
 				return;
@@ -4992,11 +5187,10 @@ export const playLearned = (
 		if (boardRim >= 0 && npass === 0 && holder === st.holder) {
 			return false;
 		}
-		if (
-			plan.held >=
-			(plan.j === shooter || plan.look ? LW0.mostShooter : LW0.most)
-		) {
-			if (replans < LW0.again && plan.j !== shooter && rePick(t, plan.held)) {
+		// (The pass for his shot can't go elsewhere; one to play on can.)
+		const shot = plan.j === shooter && !plan.early;
+		if (plan.held >= (shot || plan.look ? LW0.mostShooter : LW0.most)) {
+			if (replans < LW0.again && !shot && rePick(t, plan.held, LW0.look)) {
 				replans++;
 				return true;
 			}
@@ -5009,15 +5203,14 @@ export const playLearned = (
 		const top = LW0.ok.length - 1;
 		const e = Math.min(
 			top - 1e-6,
-			LW0.flight ? flightNear(t, c - 1) : laneNear(t),
+			LW0.flight ? flightNear(t, c - 1) : laneNear(t, plan.j, LW0.ends, 0),
 		);
-		const b = Math.floor(e);
-		const ok = LW0.ok[b]! + (LW0.ok[b + 1]! - LW0.ok[b]!) * (e - b);
+		const ok = wayOk(t, e);
 		if (ok >= 1 || rng.next() < ok) {
 			return false;
 		}
 		// (The pass to the shooter: only while waiting opens it.)
-		if (plan.j === shooter && LW0.flight) {
+		if (shot && LW0.flight) {
 			const L = Math.min(LW0.opening, plan.by - c);
 			if (L < 1 || Math.min(top - 1e-6, flightNear(t + L, c - 1 + L)) <= e) {
 				return false;
@@ -5231,6 +5424,7 @@ export const playLearned = (
 			);
 			lateU[holder] = lateRng.normal();
 			lastPasser = flight.from;
+			playOn = !!plan?.early && holder === shooter;
 			npass++;
 			replans = 0;
 			flight = undefined;

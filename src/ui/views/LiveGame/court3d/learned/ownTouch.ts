@@ -177,3 +177,19 @@ export const ownHoldLogs = (
 		out[k] = Math.log(Math.max(hi - lo, 0) + 1e-4);
 	}
 };
+
+// PLAYED ON: the man who shoots it, caught it off a mate's pass this long
+// before the shot (s, each second's middle from 0.5): the share of NBA ones
+// who moved it on and had it back, not kept it to the shot (81 SportVU
+// games, set half court, 9,150 catches). The same for a man who shoots it
+// at the rim and a jump shooter within a few in a hundred.
+// prettier-ignore
+const PLAYED_ON = [
+	0, 0.02, 0.08, 0.18, 0.32, 0.45, 0.62, 0.72, 0.81, 0.88, 0.91, 0.92, 0.94,
+	0.95, 0.96,
+];
+export const playedOn = (left: number): number => {
+	const u = Math.max(0, Math.min(PLAYED_ON.length - 1, left - 0.5));
+	const b = Math.min(PLAYED_ON.length - 2, Math.floor(u));
+	return PLAYED_ON[b]! + (PLAYED_ON[b + 1]! - PLAYED_ON[b]!) * (u - b);
+};

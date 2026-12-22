@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1688,
+		n: 1689,
 		date: "2026-12-22",
 		text: "3D games: before a pass, defenders get drawn off the man who is about to catch and shoot, the way it happens in the NBA, and stay closer to a man who will only move the ball on. A man in the corner is left alone with the ball less than half as often as before.",
+	},
+	{
+		n: 1688,
+		date: "2026-12-22",
+		text: "3D games: a man who catches the ball near the basket and isn't shooting it moves it on sooner instead of standing there with it. The man who ends up shooting can now have the ball earlier in the play, pass it on and get it back.",
 	},
 	{
 		n: 1687,
