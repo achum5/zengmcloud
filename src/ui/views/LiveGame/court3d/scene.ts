@@ -1,3 +1,4 @@
+import type { Person } from "./courtsidePeople.ts";
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import {
 	ballAtRim,
@@ -829,6 +830,8 @@ export type ArenaPaint = {
 	bowl?: {
 		data: Bowl;
 		crowd: SeatedCrowd;
+		// Those in the near side's front rows, solid (see nearRows.ts).
+		front?: Person[];
 		seatColor: string;
 		seatDark?: string;
 		seatShell?: string;

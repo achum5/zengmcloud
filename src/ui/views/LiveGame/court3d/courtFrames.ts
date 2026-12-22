@@ -127,11 +127,10 @@ import { goesOn, stagedSpan } from "./parts.ts";
 import { WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
 import {
 	cutNear,
-	lastHolder,
 	makeWipe,
 	onCursor,
 	type Replay,
-	REPLAY_AFTER,
+	replayDueAt,
 	stepPlay,
 	wipeAt,
 } from "./playback.ts";
@@ -536,6 +535,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	ended: false,
 	// The last two minutes or overtime (see finalStretchAt).
 	late: false,
+	// (The game stood still for its next part: see CourtSays's `waits`.)
+	waits: false,
 	// The opening tip, not won yet (see tipOff.ts).
 	tip: false,
 	// The crowd a moment ago, and before that: each fan at his own pace
@@ -1322,6 +1323,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.keyWaitFrom = now;
 			logLine("key plays: held for the next part");
 		}
+		const waits =
+			!staging &&
+			!more &&
+			!reel &&
+			p.timeline?.upTo !== undefined &&
+			(reelDone || s.t >= p.timeline.end - 1 || pc.cursor > p.timeline.upTo);
+		if (waits !== s.waits) {
+			s.waits = waits;
+			say({ k: "waits", on: waits });
+		}
 		if (
 			more &&
 			!staging &&
@@ -1970,7 +1981,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const pid = s.replay
 				? s.replay.pid
 				: s.replayDue !== undefined
-					? lastHolder(tl, s.replayDue - REPLAY_AFTER)
+					? replayDueAt(tl, s.replayDue)?.pid
 					: undefined;
 			const team =
 				pid === undefined

@@ -30,12 +30,13 @@ import {
 // (underHand), and his arms drawn (sculpt.ts build): one move, so the ball
 // and his hands always agree.
 
-// (The men looked at: theirs, this near him across the floor, middle to
+// (The men looked at: theirs and his own side's - a mate setting a screen,
+// cutting by, taking a handoff - this near him across the floor, middle to
 // middle - further off, the ball held right out at him does not reach.)
 export const KEEP_NEAR = 4;
 // (A little more than touching, feet: the man on him as worked out is a
 // typical man - see evaluate.ts guardsAt; drawn, he is his own build.)
-const KEEP_PAD = 0.06;
+const KEEP_PAD = 0.12;
 // (Half a hand's thickness, feet; the ball's size.)
 const HAND_HALF = 0.07;
 const BALL_R = 0.39;

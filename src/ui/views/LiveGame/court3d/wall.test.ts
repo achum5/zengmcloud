@@ -190,6 +190,7 @@ const watch = (through: boolean) => {
 			fp: undefined,
 			staged: undefined,
 			stopAt: undefined,
+			until: undefined,
 		};
 		stepPlay(
 			s,

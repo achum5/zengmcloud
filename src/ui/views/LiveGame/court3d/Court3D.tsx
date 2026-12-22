@@ -213,6 +213,7 @@ type PageCalls = {
 	setIntro: (intro: IntroTold) => void;
 	setEnded: (on: boolean) => void;
 	setLate: (on: boolean) => void;
+	onWaits: (on: boolean) => void;
 	setTip: (on: boolean) => void;
 	setTesting: (on: boolean) => void;
 	setShow: (show: ShowTold) => void;
@@ -282,6 +283,9 @@ const pageHears = ({
 				return;
 			case "late":
 				c.setLate(m.on);
+				return;
+			case "waits":
+				c.onWaits(m.on);
 				return;
 			case "tip":
 				c.setTip(m.on);
@@ -808,6 +812,8 @@ const CourtHere = ({
 	// WHAT OF THE GAME TO STAGE FIRST (see stageCourt.ts nextPart): worked
 	// out below, once the game's parts are known.
 	const stagingWants = useRef<() => Wants | undefined>(undefined);
+	// (The game on the screen stood still for its next part: see wall.ts.)
+	const standsStill = useRef<{ gid: number | undefined }>(undefined);
 	// THE PAGE'S OWN START OVER - its picture made ready and up, its first
 	// frames on time after it (the court says "settled": see courtFrames.ts
 	// SETTLED_ON_TIME) - and the game staged only from then, on a phone (see
@@ -951,6 +957,7 @@ const CourtHere = ({
 			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
 			: partOn,
 		held: !pageStarted.current && startFirstHere(),
+		waits: !!standsStill.current && standsStill.current.gid === gid,
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -1360,6 +1367,10 @@ const CourtHere = ({
 		setIntro,
 		setEnded,
 		setLate,
+		onWaits: (on) => {
+			standsStill.current = on ? { gid } : undefined;
+			stagingWantsMore();
+		},
 		setTip,
 		setTesting,
 		setShow,
