@@ -2,12 +2,9 @@ import { periodOfShort } from "./getPeriodName.ts";
 import { getSeconds } from "./formatClock.ts";
 import { decodeStints, type Stint } from "./stints.ts";
 import type { Game, LiveBox, LiveGameFacts, LiveScore } from "./types.ts";
-import {
-	ballAfterScore,
-	liveSpread,
-	winProb,
-	type Standing,
-} from "./winProb.ts";
+import { liveSpread } from "./liveOdds.ts";
+import { marginOfSpread } from "./sportsbookOdds.ts";
+import { ballAfterScore, winProb, type Standing } from "./winProb.ts";
 
 // WHAT THERE IS TO SAY ABOUT A GAME BEING PLAYED LIVE, besides its score:
 // who's leading each team and with what, how each quarter went, the spread
@@ -68,7 +65,16 @@ type FactsRow = Pick<
 	| "periodEnds"
 	| "numPeriods"
 	| "spread"
-> & { teams: { players?: { pid: number; name?: string; pos?: string }[] }[] };
+> & {
+	teams: {
+		players?: {
+			pid: number;
+			name?: string;
+			pos?: string;
+			injury?: { newThisGame?: boolean };
+		}[];
+	}[];
+};
 
 // A game's row, as far as this needs it.
 export type LiveBook = {
@@ -83,7 +89,9 @@ export type LiveBook = {
 	periodEnds: readonly number[];
 	numPeriods: number;
 	spread: number | undefined;
-	men: Map<number, { side: 0 | 1; name: string; pos: string }>;
+	// (hurt: he's hurt in it, which nobody knows till he has come off -
+	// see gameSoFar.)
+	men: Map<number, { side: 0 | 1; name: string; pos: string; hurt: boolean }>;
 };
 
 // Undefined for a game that kept no times (another sport's, an old one).
@@ -95,7 +103,12 @@ export const liveBook = (row: FactsRow): LiveBook | undefined => {
 	for (const side of [0, 1] as const) {
 		for (const p of row.teams[side]?.players ?? []) {
 			if (p.name) {
-				men.set(p.pid, { side, name: p.name, pos: p.pos ?? "" });
+				men.set(p.pid, {
+					side,
+					name: p.name,
+					pos: p.pos ?? "",
+					hurt: !!p.injury?.newThisGame,
+				});
 			}
 		}
 	}
@@ -241,31 +254,104 @@ const readTo = (book: LiveBook, score: LiveScore) => {
 };
 type ReadTo = ReturnType<typeof readTo>;
 
+// Who has the ball, and how they got it (score: the other team did).
+export type BallGot = "score" | "drb" | "orb" | "stl" | "tov";
+type Ball = { side: 0 | 1; got: BallGot; t: number };
+
+// From what a man of `side` did.
+const ballFrom = (
+	stat: BoxLogStat,
+	side: 0 | 1,
+): { side: 0 | 1; got: BallGot } | undefined => {
+	const other = side === 0 ? 1 : 0;
+	switch (stat) {
+		case "ast":
+		case "blk":
+		case "pf":
+			return undefined;
+		case "trb":
+			return { side, got: "drb" };
+		case "orb":
+		case "stl":
+			return { side, got: stat };
+		// (A miss nobody has the rebound of went out: theirs, most often.)
+		case "tov":
+		case "miss2":
+		case "miss3":
+		case "missFt":
+			return { side: other, got: "tov" };
+		default:
+			return { side: other, got: "score" };
+	}
+};
+
+// Whose ball it is, by the last anyone did with it in this period. Undefined:
+// it has just begun, or the game kept too little to say.
+const ballNow = (
+	book: LiveBook,
+	{ at, last, played }: ReadTo,
+): Ball | undefined => {
+	const from = book.periodEnds[(at?.period ?? 0) - 1] ?? 0;
+	let ball: Ball | undefined;
+	if (book.fullBox && book.boxLog) {
+		for (let i = 0; i + 1 < book.boxLog.length; i += 2) {
+			const t = book.boxLog[i]!;
+			if (t > played) {
+				break;
+			}
+			const { pid, stat } = readBoxLogCode(book.boxLog[i + 1]!);
+			const side = book.men.get(pid)?.side;
+			const got =
+				side === undefined || !stat ? undefined : ballFrom(stat, side);
+			if (got) {
+				ball = { ...got, t };
+			}
+		}
+	} else if (last) {
+		// (The team scored on.)
+		ball = { side: last.side === 0 ? 1 : 0, got: "score", t: last.t };
+	}
+	return ball && (ball.t > from || from === 0) ? ball : undefined;
+};
+
 // Where it stands, for the spread and the chances from here. Undefined with no
 // clock to go by.
-const standingNow = (
-	book: LiveBook,
-	score: LiveScore,
-	{ at, last }: ReadTo,
-): Standing | undefined => {
+const standingNow = (book: LiveBook, score: LiveScore, now: ReadTo) => {
+	const { at } = now;
 	if (!at) {
 		return undefined;
 	}
 	const { periodEnds } = book;
 	const overtime = at.period >= book.numPeriods;
 	const regS = periodEnds[book.numPeriods - 1] ?? periodEnds.at(-1)!;
-	const start = periodEnds[at.period - 1] ?? 0;
-	const ball =
-		last && last.t >= start ? ballAfterScore(at.played - last.t) : 0.5;
+	const ball = ballNow(book, now);
+	const has = ball ? ballAfterScore(at.played - ball.t) : 0.5;
 	return {
 		margin: score.pts[0] - score.pts[1],
 		secs: Math.max(0, (overtime ? periodEnds[at.period]! : regS) - at.played),
 		overtime,
 		spread: book.spread ?? 0,
 		regS,
-		// (The team scored on has the ball.)
-		ball: last?.side === 1 ? ball : 1 - ball,
-	};
+		ball: ball?.side === 1 ? 1 - has : has,
+	} satisfies Standing;
+};
+export const liveStanding = (book: LiveBook, score: LiveScore) =>
+	standingNow(book, score, readTo(book, score));
+
+// Which of two looks at a game is the later one: the more points, then the
+// more of it played.
+export const laterScore = (
+	book: LiveBook,
+	a: LiveScore,
+	b: LiveScore,
+): LiveScore => {
+	const points = ({ pts }: LiveScore) => pts[0] + pts[1];
+	if (points(a) !== points(b)) {
+		return points(a) > points(b) ? a : b;
+	}
+	const played = (score: LiveScore) =>
+		playedAt(book, score)?.played ?? Infinity;
+	return played(b) > played(a) ? b : a;
 };
 
 // How much is riding on the next basket (LiveGameFacts.swing).
@@ -333,8 +419,11 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 		...(biggestLead ? { biggestLead } : {}),
 		...(standing
 			? {
-					// (To the half point, as a line is.)
-					spread: Math.round(liveSpread(standing) * 2) / 2,
+					// (The Sportsbook's line, that is, but for who's out hurt.)
+					spread: liveSpread({
+						...standing,
+						spread: marginOfSpread(standing.spread),
+					}),
 					swing: swingOf(standing),
 				}
 			: {}),
@@ -399,5 +488,152 @@ export const liveBox = (book: LiveBook, score: LiveScore): LiveBox => {
 		byPeriod: now.byPeriod,
 		kept: book.fullBox ? "all" : book.boxLog ? "some" : "pts",
 		teams,
+	};
+};
+
+// WHERE THE GAME STANDS at this score, all a sim needs to pick it up from here
+// and play the rest (GameSim.basketball's `soFar`): the clock, every man's box
+// score and his stints, who's on the floor and who won't be back, the team
+// fouls, whose ball it is. Like everything here, nothing in it from after this
+// moment: the same, to the bit, as if the game had stopped here.
+export type ManSoFar = Omit<Line, "miss2" | "miss3" | "fg2" | "missFt"> & {
+	fg: number;
+	fga: number;
+	tpa: number;
+	fta: number;
+	// His stints (seconds of game played), the one he's on to now.
+	spans: [number, number][];
+	on: boolean;
+	// Hurt in this game, and off.
+	out: boolean;
+};
+export type GameSoFar = {
+	// The period being played (from 0) - or just over, with nothing left.
+	period: number;
+	// On its clock, and played in all (seconds).
+	left: number;
+	played: number;
+	byPeriod: [number[], number[]];
+	teams: [ManSoFar[], ManSoFar[]];
+	// Whose ball it is, how they got it and how long ago (seconds). Undefined:
+	// the period hasn't begun, or nobody can say.
+	ball?: { side: 0 | 1; got: BallGot; since: number };
+	// Who had the first ball of the game (the other team starts the second
+	// quarter).
+	openedWith?: 0 | 1;
+	// Team fouls, this period and in its last two minutes.
+	fouls: [number, number];
+	lateFouls: [number, number];
+};
+
+const LATE_FOULS_S = 120;
+
+export const gameSoFar = (
+	book: LiveBook,
+	score: LiveScore,
+): GameSoFar | undefined => {
+	const now = readTo(book, score);
+	const { at, played, lines, byPeriod } = now;
+	if (!at || !book.fullBox) {
+		return undefined;
+	}
+	const { period } = at;
+	const from = book.periodEnds[period - 1] ?? 0;
+	const to = book.periodEnds[period]!;
+	const over = at.played >= to;
+
+	const fouls: [number, number] = [0, 0];
+	const lateFouls: [number, number] = [0, 0];
+	let openedWith: 0 | 1 | undefined;
+	const boxLog = book.boxLog ?? [];
+	for (let i = 0; i + 1 < boxLog.length; i += 2) {
+		const t = boxLog[i]!;
+		if (t > played) {
+			break;
+		}
+		const { pid, stat } = readBoxLogCode(boxLog[i + 1]!);
+		const side = book.men.get(pid)?.side;
+		if (side === undefined || !stat) {
+			continue;
+		}
+		const theirs = stat === "pf" || stat === "stl" || stat === "trb";
+		openedWith ??= theirs ? (side === 0 ? 1 : 0) : side;
+		if (stat === "pf" && t > from) {
+			fouls[side] += 1;
+			if (to - t <= LATE_FOULS_S) {
+				lateFouls[side] += 1;
+			}
+		}
+	}
+	const ball = ballNow(book, now);
+
+	const stints = new Map(book.stints.map((stint) => [stint.pid, stint.spans]));
+	const teams: GameSoFar["teams"] = [[], []];
+	for (const [pid, { side, hurt }] of book.men) {
+		const all = stints.get(pid) ?? [];
+		// (On a break it's who finished the period: who comes back out isn't
+		// known.)
+		const begun = all.filter(([on]) => (over ? on < played : on <= played));
+		const last = begun.at(-1);
+		const {
+			fg2 = 0,
+			miss2 = 0,
+			miss3 = 0,
+			missFt = 0,
+			pts = 0,
+			trb = 0,
+			ast = 0,
+			stl = 0,
+			blk = 0,
+			tp = 0,
+			ft = 0,
+			orb = 0,
+			tov = 0,
+			pf = 0,
+		} = lines.get(pid) ?? {};
+		teams[side].push({
+			pid,
+			pts,
+			trb,
+			ast,
+			stl,
+			blk,
+			tp,
+			ft,
+			orb,
+			tov,
+			pf,
+			fg: fg2 + tp,
+			fga: fg2 + tp + miss2 + miss3,
+			tpa: tp + miss3,
+			fta: ft + missFt,
+			spans: begun.map(([on, off]) => [on, Math.min(off, played)]),
+			on: last !== undefined && (over ? last[1] >= played : last[1] > played),
+			out:
+				hurt &&
+				last !== undefined &&
+				begun.length === all.length &&
+				last[1] <= played,
+		});
+	}
+
+	return {
+		period,
+		left: Math.max(0, to - at.played),
+		played: at.played,
+		byPeriod,
+		teams,
+		...(ball
+			? {
+					ball: {
+						side: ball.side,
+						got: ball.got,
+						since: Math.max(0, played - ball.t),
+					},
+				}
+			: {}),
+		...(openedWith !== undefined ? { openedWith } : {}),
+		fouls,
+		lateFouls,
 	};
 };

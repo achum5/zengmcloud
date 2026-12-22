@@ -18,6 +18,7 @@ import { watchHere } from "../util/watchedHere.ts";
 import { Excitement } from "./Excitement.tsx";
 import { BetCoin } from "./Sportsbook/BetLink.tsx";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
+import { Watchers } from "./Watchers.tsx";
 
 // Games being played live, as every page shows them: LIVE, the score and the
 // clock as they stand on the screen playing it (or, for one on the league's
@@ -127,8 +128,9 @@ export const LiveScoreTeam = memo(
 );
 
 // One game as a scoreboard has it: both teams with logo, record and score,
-// what period and how long left, how exciting it is. `story`: a line under them of what there is
-// to say of it.
+// what period and how long left, how exciting it is. With a `story`, a line
+// under them of what there is to say of it, and room for who's watching and
+// the way to bet on it (not in the header: Alex).
 export const LiveScoreButton = ({
 	game,
 	on = game.watching,
@@ -204,8 +206,11 @@ export const LiveScoreButton = ({
 				{statusLines(game).map((line) => (
 					<span key={line}>{line}</span>
 				))}
-				{game.gameOver || ownLiveSim ? null : <BetCoin gid={game.gid} />}
+				{story === undefined || game.gameOver || ownLiveSim ? null : (
+					<BetCoin gid={game.gid} />
+				)}
 			</span>
+			{story === undefined ? null : <Watchers gid={game.gid} max={2} />}
 			<Excitement gid={game.gid} />
 			{story === undefined ? null : (
 				<span className="live-score-story">{story}</span>

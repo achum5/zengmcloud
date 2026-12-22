@@ -475,6 +475,36 @@ describe("the pixels found too slow, kept", () => {
 		});
 	});
 
+	test("on a computer: no coarser on late frames alone, nor held to what was kept so", () => {
+		storing((kept) => {
+			// Alex's Mac, 2026-12-22: 0.31 million pixels "too slow", kept -
+			// and the same game full size drawn at 0.29 million.
+			const at = JSON.stringify({ px: 0.31e6, at: Date.now() });
+			kept.set("court3dCardBeat:game", at);
+			const full = { w: 1692, h: 959 };
+			const res = makeCardRes(0, "game", false);
+			assert.isFalse(kept.has("court3dCardBeat:game"));
+			const canvas = { width: 0, height: 0 };
+			sizeCard(canvas, full, res, { w: 0, h: 0 }, false);
+			assert.deepEqual([canvas.width, canvas.height], [full.w, full.h]);
+			// Late, the card not looked at yet: as it is.
+			let t = runCard(res, 2000, 10_000, 34, 3);
+			assert.strictEqual(res.level, 0);
+			// Looked at, and with time to spare: as it is.
+			t = runCard(res, t, 10_000, 34, 3, 5, 1000);
+			assert.strictEqual(res.level, 0);
+			// The card what holds them up, and faster for fewer pixels: coarser,
+			// and kept.
+			const card = (px: number) => (30 * px) / (full.w * full.h);
+			t = runCard(res, t, 3000, 16.7, 3);
+			t = runCard(res, t, 6000, 34, 3, card, 500);
+			assert.isAbove(res.level, 0);
+			runCard(res, t, 40_000, 16.7, 3, card, 500);
+			assert.isBelow(makeCardRes(0, "game", false).ceil, Infinity);
+			assert.isFalse(kept.has("court3dCardBeat:game"));
+		});
+	});
+
 	test("slow frames as the page goes out of sight: not the card's, undone and not kept", () => {
 		storing(() => {
 			// Two sizes coarser, frames 32 ms apart for a second - and the page

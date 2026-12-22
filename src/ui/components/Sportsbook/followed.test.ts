@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { followed, type SlipPick } from "./followed.ts";
+import { followed, type SlipPick, without } from "./followed.ts";
 import type { Offer } from "./offers.ts";
 
 const offer = (odds: number, line = 210.5): Offer => ({
@@ -41,4 +41,11 @@ test("closed only by a page that has offered it, and open again when it's back",
 	const [open] = followed([closed!], board(offer(-110)), "game-1");
 	expect(open!.closed).toBeUndefined();
 	expect(open!.pages).toEqual(["book", "game-1"]);
+});
+
+test("a pick that moved while it was going in is off the slip like any other", () => {
+	const placed = [pick()];
+	const now = followed(placed, board(offer(-120, 212.5)), "book");
+	expect(now[0]).not.toBe(placed[0]);
+	expect(without(now, placed)).toEqual([]);
 });

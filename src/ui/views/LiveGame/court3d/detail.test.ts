@@ -128,9 +128,9 @@ describe("3D: step of detail", () => {
 		assert.isFalse(COMPUTER_STEPS.some((s) => s.plain));
 	});
 
-	test("a phone's men with heads made small at every step - none made again as it climbs - a computer's whole", () => {
-		assert.isTrue(PHONE_STEPS.every((s) => s.heads === "small"));
-		assert.isTrue(COMPUTER_STEPS.every((s) => s.heads === "whole"));
+	test("a man close on a phone with his head made small at every step - none made again as it climbs - on a computer whole", () => {
+		assert.isTrue(PHONE_STEPS.every((s) => s.close === "small"));
+		assert.isTrue(COMPUTER_STEPS.every((s) => s.close === "whole"));
 	});
 
 	test("a clip: the lean step from its first frame to its last, on any device", () => {

@@ -104,7 +104,7 @@ import {
 } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
-import { countCard } from "./held.ts";
+import { buildingNow, countCard } from "./held.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import {
 	menAhead,
@@ -435,8 +435,9 @@ const WARM_WAIT_MS = 250;
 // the page let go of by the phone a second later.
 const SETTLED_ON_TIME = 3;
 // (The players' heads with depth, all in, wait no longer than this for a cut
-// to be put on at - see courtLooks.ts headsTurn.)
-const HEADS_TURN_MOST_MS = 15_000;
+// to be put on at - see courtLooks.ts headsTurn. A game on the league's
+// clock has none, in fifteen seconds or in a minute.)
+const HEADS_TURN_MOST_MS = 3000;
 
 // The picture's place in the frame of the court's clock (see playback.ts
 // PlayClock) and the camera's: all of it the court's own, kept from frame
@@ -993,10 +994,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// How fine the picture is: as fine as this device can draw it - on the
 	// card, as fine as the screen where it can (see sizeCard).
 	const res = makeResolution(performance.now() + 1500);
-	const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
+	const touch = coarseHere();
+	const cardRes = makeCardRes(
+		performance.now() + 1500,
+		placeRef.current,
+		touch,
+	);
 	// (A game begun: from the bottom step of detail - see detail.ts.)
 	const detailDone = detailFromBottom();
-	const touch = coarseHere();
 	// (When the card's last frame was shown, and when it was last timed
 	// over a whole frame - see adjustCard.)
 	let cardShownAt: number | undefined;
@@ -1053,26 +1058,19 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const wanted = { tl, g };
 		stepFor = wanted;
+		const still = () => stepFor === wanted;
 		for (const r of game.roster) {
 			const piece = shownAt(tl, r.pid, t)
 				? nextStepAhead(tl, r.pid, t)
 				: undefined;
 			if (piece) {
-				stepTurns(() => {
-					if (stepFor === wanted) {
-						piece();
-					}
-				});
+				stepTurns(piece, still);
 			}
 		}
 		// (And how far each man's hands are drawn back off the men near him
 		// - see handsOff.ts.)
 		for (const piece of handsOffAhead(tl, handsOffNext(t), bodyOfPid)) {
-			stepTurns(() => {
-				if (stepFor === wanted) {
-					piece();
-				}
-			});
+			stepTurns(piece, still);
 		}
 	};
 	// THE NEXT OF THE KEY PLAYS WORKED OUT AHEAD (see scene.ts cutAhead):
@@ -1117,13 +1115,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const wanted = { tl, t: to.t0, left: pieces.length };
 		cutFor = wanted;
 		for (const piece of pieces) {
-			cutTurns(() => {
-				// (Not once it is cut to, or another is wanted instead.)
-				if (cutFor === wanted && play.current.t < wanted.t) {
-					piece();
-				}
-				wanted.left -= 1;
-			});
+			// (Not once it is cut to, or another is wanted instead.)
+			cutTurns(
+				() => {
+					if (play.current.t < wanted.t) {
+						piece();
+					}
+					wanted.left -= 1;
+				},
+				() => cutFor === wanted,
+			);
 		}
 	};
 	// THE STRIDES OF WHAT COMES NEXT, on a phone (see stageCourt.ts's STRIDES
@@ -1187,12 +1188,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		seamFor = more;
 		carryFaces(tl, more, since);
 		for (const piece of cutAhead(more, since, game.roster, bodyOfPid)) {
-			cutTurns(() => {
-				// (Not once it is gone on into, or the game is elsewhere.)
-				if (game.nextTl === more) {
-					piece();
-				}
-			});
+			// (Not once it is gone on into, or the game is elsewhere.)
+			cutTurns(piece, () => game.nextTl === more);
 		}
 	};
 	// The room's time as of a frame (see common/roomClock.ts): this device's
@@ -2467,7 +2464,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// drawn from then on not decided on a few seconds of that.)
 				!closeView &&
 				!shooter &&
-				!benchStep()
+				!benchStep() &&
+				// (Nor on a computer with a game being built beside the page:
+				// see resolution.ts CEIL_KEY_COMPUTER.)
+				(touch || !buildingNow())
 			) {
 				// (The page's: its work on the frame, worked out ahead or
 				// not, and the browser's own on the page after the frame

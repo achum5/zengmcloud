@@ -1,3 +1,4 @@
+import { schoolPollsShown } from "../core/collegeLevel/ranks.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -171,8 +172,12 @@ const newSchool = async <
 	userTid: number | undefined,
 	coached: Set<number>,
 ) => {
+	const liveShown = await getLiveShown();
 	const schoolSeasons = new Map(
-		(await getSchoolSeasons(g.get("season"))).map((ss) => [ss.tid, ss]),
+		(await getSchoolSeasons(g.get("season"))).map((ss) => [
+			ss.tid,
+			liveShown ? liveShown.teamSeason(ss) : ss,
+		]),
 	);
 	const prestigeRank = new Map(
 		orderBy(teamsAll, (t) => t.prestige ?? 0, "desc").map((t, i) => [
@@ -241,7 +246,7 @@ const newSchool = async <
 
 	// (The school followed now, else the top-ranked one.)
 	const followSid = g.get("followSid");
-	const topSid = g.get("schoolPolls")?.weeks.at(-1)?.sids[0];
+	const topSid = schoolPollsShown(liveShown)?.weeks.at(-1)?.sids[0];
 	const followTid = !follow
 		? userTid
 		: followSid !== undefined && g.get("schoolInfoCache")[followSid]

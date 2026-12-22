@@ -1,6 +1,10 @@
+import type { LiveShown } from "../../common/types.ts";
 import { pollWeekRanks } from "../../common/collegeTypes.ts";
 import { schoolAsTeam } from "../core/team/schoolAsTeam.ts";
-import { schoolRanksNow } from "../core/collegeLevel/ranks.ts";
+import {
+	schoolPollsShown,
+	schoolRanksNow,
+} from "../core/collegeLevel/ranks.ts";
 import { player, season, team } from "../core/index.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -172,8 +176,7 @@ export const getUpcoming = async ({
 	const calendar = calendarPlayThrough(schedule, injuryClock);
 
 	let cidFilter:
-		| ((game: { awayTid: number; homeTid: number }) => boolean)
-		| undefined;
+		((game: { awayTid: number; homeTid: number }) => boolean) | undefined;
 	if (cid !== undefined) {
 		const tids = new Set(
 			(college
@@ -219,6 +222,7 @@ export const getUpcoming = async ({
 		return [];
 	}
 
+	const liveShown = college ? await getLiveShown() : undefined;
 	const teams = await team.getFormattedAll({
 		attrs: [
 			"playThroughInjuries",
@@ -240,11 +244,11 @@ export const getUpcoming = async ({
 		// (A school's season row yet to be made reads 0-0.)
 		addDummySeason: college,
 		// (Its conference record too, for a game still being played live.)
-		liveShown: college ? await getLiveShown() : undefined,
+		liveShown,
 	});
 	const teamsByTid = groupByUnique(teams, "tid");
 	// (Schools' Top 25 ranks, by sid.)
-	const ranks = college ? schoolRanksNow() : undefined;
+	const ranks = college ? schoolRanksNow(liveShown) : undefined;
 
 	// (Records as they stand on screen: a game still being played live isn't
 	// in them yet - see liveGameGate.ts.)
@@ -498,8 +502,7 @@ export const getUpcoming = async ({
 			: {};
 	const scoringOf = (tid: number) => {
 		const s = scoring[tid]?.stats as
-			| { gp?: number; pts?: number; oppPts?: number }
-			| undefined;
+			{ gp?: number; pts?: number; oppPts?: number } | undefined;
 		return { gp: s?.gp ?? 0, pts: s?.pts ?? 0, oppPts: s?.oppPts ?? 0 };
 	};
 	const leagueAvgTotal =
@@ -976,9 +979,10 @@ type UpcomingRow = Awaited<ReturnType<typeof getUpcoming>>[number] & {
 export const schoolRanks = (
 	season: number,
 	rows: { tid: number; rank?: number }[],
+	liveShown?: LiveShown,
 ) => {
 	const ranks = new Map<number, number>();
-	const polls = g.get("schoolPolls");
+	const polls = schoolPollsShown(liveShown);
 	if (polls?.season === season && polls.weeks.length > 0) {
 		for (const [sid, rank] of pollWeekRanks(polls.weeks.at(-1)!)) {
 			ranks.set(schoolTid(sid), rank);

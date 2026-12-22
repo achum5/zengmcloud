@@ -19,6 +19,7 @@ import {
 	Suspense,
 } from "react";
 import { TeamLogoInline } from "../../components/TeamLogoInline.tsx";
+import { Watchers } from "../../components/Watchers.tsx";
 import { useHideTitleBar } from "../../components/TeamBanner.tsx";
 import { MatchupLine } from "./MatchupLine.tsx";
 import type {
@@ -35,6 +36,7 @@ import {
 } from "./court3d/condensed.ts";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
+import { useOnScreen } from "../../util/gamesOnScreen.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -1666,6 +1668,8 @@ export const LiveGame = (
 			setFollowedGid(shownGid);
 		}
 	}, [isFollower, shownGid, mpLiveBroadcast?.gid]);
+	const onScreenGid = isFollower || isBroadcaster ? shownGid : undefined;
+	useOnScreen(onScreenGid);
 	const followEnded =
 		!isFollower && followedGid !== undefined && followedGid === shownGid;
 	// No controls of its own while following. Done following, the rest of the
@@ -3501,6 +3505,12 @@ export const LiveGame = (
 					</Suspense>
 				) : null}
 				{__SPORT === "basketball" && !has3d ? <div>{flatCourt()}</div> : null}
+				<Watchers
+					className="watchers-over"
+					gid={onScreenGid}
+					max={6}
+					size={18}
+				/>
 			</>
 		) : null;
 
@@ -3883,7 +3893,7 @@ export const LiveGame = (
 						) : null}
 						{boxScore.current.gid >= 0 ? (
 							<>
-								{courtNode}
+								<div className="position-relative">{courtNode}</div>
 								<BoxScoreWrapper
 									Row={PlayerRow}
 									boxScore={boxScore.current}

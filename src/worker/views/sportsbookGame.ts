@@ -2,18 +2,20 @@ import { g, helpers } from "../util/index.ts";
 import { idb } from "../db/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { getGameProps } from "../core/sportsbook/getGameProps.ts";
-import { SPORTSBOOK_PRESEASON_GRANT } from "../../common/sportsbook.ts";
-import { walletBeforeLiveGames } from "../core/sportsbook/liveHold.ts";
-import type { SportsbookTeamInfo } from "../core/sportsbook/getLines.ts";
+import {
+	getGameProps,
+	type GamePropsBoard,
+} from "../core/sportsbook/getGameProps.ts";
+import { walletShown } from "../core/sportsbook/liveHold.ts";
+import { bookSchools } from "../core/sportsbook/bookSchools.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
-import { isCollegeGid, sidOfTid } from "../../common/college.ts";
-import { schoolLogo } from "../../common/collegeLogo.ts";
+import { isCollegeGid } from "../../common/college.ts";
 import { collegeBettorTid } from "../core/sportsbook/collegeLines.ts";
 
 // When it is and how its teams stand, for the top of its page - and in college
 // who they are (schools aren't in the UI's teamInfoCache).
-const goingIn = async (gid: number, tids: [number, number]) => {
+const goingIn = async ({ gid, home, away }: GamePropsBoard) => {
+	const tids = [home.tid, away.tid];
 	const college = isCollegeGid(gid);
 	const game = college
 		? (await idb.cache.collegeSchedule()).find((row) => row.gid === gid)
@@ -27,27 +29,15 @@ const goingIn = async (gid: number, tids: [number, number]) => {
 			return ts && helpers.formatRecord(ts);
 		}),
 	);
-	let schools: SportsbookTeamInfo | undefined;
-	if (college) {
-		schools = {};
-		for (const tid of tids) {
-			const school = await idb.cache.schools.get(sidOfTid(tid));
-			if (school) {
-				schools[tid] = {
-					abbrev: school.abbrev,
-					region: school.region,
-					name: school.name,
-					imgURL: schoolLogo(school),
-					colors: school.colors,
-				};
-			}
-		}
-	}
 	return {
 		date: game?.date,
 		tip: game?.tip,
 		records,
-		schools,
+		// (Its best men, by what the book has them down for.)
+		men: [home, away].map(
+			({ players: [man] }) => man && { pid: man.pid, name: man.name },
+		),
+		schools: college ? await bookSchools(tids) : undefined,
 	};
 };
 
@@ -73,7 +63,7 @@ const updateSportsbookGame = async ({
 		updateEvents.has("watchList") ||
 		updateEvents.has("liveGames")
 	) {
-		let board: Awaited<ReturnType<typeof getGameProps>>;
+		let board: GamePropsBoard | undefined;
 		try {
 			board = await getGameProps(inputs.gid);
 		} catch (error) {
@@ -86,31 +76,18 @@ const updateSportsbookGame = async ({
 		const college = isCollegeGid(inputs.gid);
 		const userTid = college ? (collegeBettorTid() ?? -1) : g.get("userTid");
 		const t = await idb.cache.teams.get(userTid);
-		const sb = t?.sportsbook;
-		const gate = await getLiveGate();
 		const wallet = {
 			tid: userTid,
 			canBet: userTid >= 0,
 			// (Without what a game still shown live paid - see liveHold.ts.)
-			balance: walletBeforeLiveGames(
-				{
-					balance: sb?.balance ?? SPORTSBOOK_PRESEASON_GRANT,
-					bets: sb?.bets ?? [],
-					history: sb?.history ?? [],
-				},
-				gate.hidden,
-				gate.phase === undefined
-					? undefined
-					: { phase: gate.phase, season: g.get("season") },
-			).balance,
+			balance: walletShown(t?.sportsbook, await getLiveGate(), g.get("season"))
+				.balance,
 		};
 
 		return {
 			gid: inputs.gid,
 			board,
-			going: board
-				? await goingIn(inputs.gid, [board.home.tid, board.away.tid])
-				: undefined,
+			going: board ? await goingIn(board) : undefined,
 			wallet,
 			season: g.get("season"),
 			college,

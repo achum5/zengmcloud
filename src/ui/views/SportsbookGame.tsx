@@ -25,6 +25,7 @@ import {
 } from "../components/Sportsbook/offers.ts";
 import { PriceCell } from "../components/Sportsbook/PriceCell.tsx";
 import useTitleBar from "../hooks/useTitleBar.tsx";
+import { useLiveBoard } from "../hooks/useLiveOdds.ts";
 import {
 	useLiveGame,
 	useLiveGoingIn,
@@ -45,6 +46,7 @@ const SIDES = ["away", "home"] as const;
 const Half = ({
 	college,
 	gid,
+	man,
 	record,
 	season,
 	side,
@@ -52,6 +54,7 @@ const Half = ({
 }: {
 	college: boolean;
 	gid: number;
+	man: Going["men"][number];
 	record: string | undefined;
 	season: number;
 	side: Side;
@@ -62,8 +65,6 @@ const Half = ({
 	const i = side === "home" ? 0 : 1;
 	const pts = useLivePts(gid);
 	const goingIn = useLiveGoingIn(gid);
-	// Its best man, by what the book has him down for.
-	const [man] = t.players;
 	return (
 		<div
 			className={clsx("hub-game-half", side === "home" && "hub-game-home")}
@@ -248,7 +249,7 @@ const Game = ({
 		away: board.away,
 		gid,
 		home: board.home,
-		suspended: (board as { suspended?: boolean }).suspended,
+		suspended: board.suspended,
 	});
 	const props = gamePropOffers(board);
 	const slip = useBetSlip({
@@ -321,6 +322,7 @@ const Game = ({
 							key={side}
 							college={college}
 							gid={gid}
+							man={going.men[side === "home" ? 0 : 1]}
 							record={going.records[side === "home" ? 0 : 1]}
 							season={season}
 							side={side}
@@ -344,7 +346,10 @@ const Game = ({
 };
 
 const SportsbookGame = (props: Props) => {
-	const { board, college, going } = props;
+	const { college, gid } = props;
+	const live = useLiveBoard(gid, props.board);
+	const board = live.board ?? props.board;
+	const going = live.board?.going ?? props.going;
 	useTitleBar({
 		title: board
 			? college
@@ -353,7 +358,8 @@ const SportsbookGame = (props: Props) => {
 			: "Sportsbook",
 	});
 	if (!board || !going) {
-		return (
+		// (Being played, its lines are on their way.)
+		return live.live ? null : (
 			<>
 				<p>No lines on this game.</p>
 				<a href={bookUrl(college)}>Sportsbook</a>

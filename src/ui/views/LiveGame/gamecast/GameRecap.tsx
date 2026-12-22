@@ -27,6 +27,7 @@ import {
 	PlayoffRecord,
 	WatchReplayButton,
 } from "../../../components/BoxScoreWrapper.tsx";
+import { GameStoryButton } from "../../../components/GameStoryButton.tsx";
 import Note from "../../Player/Note.tsx";
 import { teamsInDisplayOrder } from "../../../util/boxScoreDisplayOrder.ts";
 import { roundHalf } from "../../../../common/getGameSpread.ts";
@@ -466,7 +467,10 @@ const RecapNav = ({
 	]);
 	const replay =
 		!boxScore.exhibition && boxScore.gid >= 0 ? (
-			<WatchReplayButton gid={boxScore.gid} />
+			<>
+				<WatchReplayButton gid={boxScore.gid} />
+				<GameStoryButton gid={boxScore.gid} />
+			</>
 		) : null;
 	const next = (
 		<NextButton
@@ -938,9 +942,18 @@ const RecapHeader = ({
 									/>
 								) : null}
 								{finalText(boxScore)}
-								{/* (Its replay, if it has one, by it.) */}
+								{/* (Its replay and its story, those it has, by it.) */}
 								{!boxScore.exhibition && boxScore.gid >= 0 ? (
-									<WatchReplayButton gid={boxScore.gid} className="mb-replay" />
+									<>
+										<WatchReplayButton
+											gid={boxScore.gid}
+											className="mb-replay"
+										/>
+										<GameStoryButton
+											gid={boxScore.gid}
+											className="mb-replay mb-story"
+										/>
+									</>
 								) : null}
 							</>
 						}

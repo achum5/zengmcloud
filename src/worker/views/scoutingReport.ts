@@ -1,3 +1,4 @@
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { collegeDayDate, schoolTid, sidOfTid } from "../../common/college.ts";
 import {
 	comingDraftClass,
@@ -81,7 +82,7 @@ const getReport = async () => {
 	}
 	const lastNight = await lastCollegeGameDay(season);
 	const dated = collegeNightsDated(season);
-	const ranks = schoolRanksNow();
+	const ranks = schoolRanksNow(await getLiveShown());
 	const board = atSchool.length > 0 ? await comingDraftClass() : undefined;
 
 	const players = formatted.map((p) => {

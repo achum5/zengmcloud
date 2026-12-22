@@ -224,6 +224,24 @@ export const postedSpread = (margin: number, sigma?: number): number => {
 	return best + 0;
 };
 
+// And back: the expected margin whose coin-flip line this is.
+const marginsOfSpreads = new Map<number, number>();
+export const marginOfSpread = (line: number): number =>
+	__SPORT === "basketball"
+		? marginsOfSpreads.getOrInsertComputed(line, () => {
+				let [low, high] = [line - 8, line + 8];
+				for (let i = 0; i < 12; i++) {
+					const margin = (low + high) / 2;
+					if (probIgnoringPush(coverProbs(margin, -line)) < 0.5) {
+						low = margin;
+					} else {
+						high = margin;
+					}
+				}
+				return (low + high) / 2;
+			})
+		: line;
+
 // Which game of a playoff series the better seed hosts, 0-indexed - the exact
 // scheduling rule the engine uses (worker/core/season/newSchedulePlayoffsDay.ts
 // imports THIS function, so the book and the schedule can never disagree).

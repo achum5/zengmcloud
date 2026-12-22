@@ -7,9 +7,8 @@ import {
 } from "../../../common/sportsbook.ts";
 import { useLocal } from "../../util/local.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
-import { showNotification } from "../../util/showNotification.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { followed, type SlipPick } from "./followed.ts";
+import { followed, type SlipPick, without } from "./followed.ts";
 import type { Offer, Offers } from "./offers.ts";
 
 // THE BET SLIP: one for the whole book, so picks from several games' pages go
@@ -28,6 +27,8 @@ type Slip = {
 	// What was just placed, till it's dismissed or a new pick goes in.
 	receipt?: Receipt[];
 	placing: boolean;
+	// Why it wasn't placed.
+	problem?: string;
 	// Pulled up, on a phone.
 	open: boolean;
 };
@@ -129,7 +130,7 @@ export const useBetSlip = ({
 		if (slip.placing || risk <= 0) {
 			return;
 		}
-		set({ placing: true });
+		set({ placing: true, problem: undefined });
 		const bet = ({ offer }: SlipPick, stake: number) => ({
 			market: offer.market,
 			stake,
@@ -171,14 +172,13 @@ export const useBetSlip = ({
 			);
 			// (Without a stake it wasn't bet: it stays.)
 			set({
-				picks: parlay
-					? []
-					: slip.picks.filter((pick) => !staked.includes(pick)),
+				picks: without(slip.picks, parlay ? picks : staked),
 				parlayStake: "",
 				receipt,
 			});
 		} catch (error) {
-			showNotification({ type: "error", text: errorText(error) });
+			// (On the slip, not in a pop-up: on a phone that covers its button.)
+			set({ problem: errorText(error) });
 		} finally {
 			set({ placing: false });
 			// (A line that moved meanwhile: the slip follows the board to it.)
@@ -202,6 +202,7 @@ export const useBetSlip = ({
 		toggle: (offer: Offer) => {
 			const rest = picks.filter((pick) => pick.offer.key !== offer.key);
 			set({
+				problem: undefined,
 				receipt: undefined,
 				picks:
 					rest.length < picks.length
@@ -210,7 +211,10 @@ export const useBetSlip = ({
 			});
 		},
 		remove: (key: string) => {
-			set({ picks: picks.filter(({ offer }) => offer.key !== key) });
+			set({
+				problem: undefined,
+				picks: picks.filter(({ offer }) => offer.key !== key),
+			});
 		},
 		setStake: (key: string, stake: string) => {
 			set({

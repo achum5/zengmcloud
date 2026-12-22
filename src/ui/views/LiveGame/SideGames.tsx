@@ -20,7 +20,9 @@ import {
 	useControlsUp,
 	useFullSize,
 } from "../../components/pictureControls.tsx";
+import { Watchers } from "../../components/Watchers.tsx";
 import { useLiveGame } from "../../hooks/useLiveGames.ts";
+import { useOnScreen } from "../../util/gamesOnScreen.ts";
 import { helpers } from "../../util/helpers.ts";
 import { liveGameOver } from "../../util/liveGameOver.ts";
 import { local, useLocal } from "../../util/local.ts";
@@ -471,6 +473,7 @@ const SideGame = ({
 	}, [built, feed, gone, up]);
 	const [live, setLive] = useState(false);
 	const shows = !!feed && up && built;
+	useOnScreen(shows && live && !held ? gid : undefined);
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [width, setWidth] = useState<number | undefined>();
 	useLayoutEffect(() => {
@@ -507,6 +510,7 @@ const SideGame = ({
 					</OwnPicture.Provider>
 				</Suspense>
 			) : null}
+			{shows && live ? <Watchers className="watchers-over" gid={gid} /> : null}
 			{shows && live ? (
 				<button
 					type="button"
