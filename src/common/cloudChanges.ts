@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1709,
+		date: "2026-12-22",
+		text: "The rooms in the 3D cutscenes look like the real places: the training room has its taping bench, padded tables and stocked fridge, the locker rooms have proper chairs, bags, shoes and clothes in the stalls, and the team bus and plane have real seats. On a computer, leather, wood and steel now shine like the real thing.",
+	},
+	{
 		n: 1708,
 		date: "2026-12-22",
 		text: "A 3D highlight comes up on a phone in about half the time from the tap, with every player's face in from its first picture.",
