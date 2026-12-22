@@ -1062,7 +1062,8 @@ describe("on through the catch", () => {
 	});
 
 	test("a continuous drive brakes across waypoints on either side of pickup", () => {
-		for (const [waypoint, arrival, pickup, extra] of [
+		for (const [waypoint, arrival, pickup, extra, launch = 0] of [
+			[1485, 1750, 1750, true, 300], [1485, 1750, 1750, true, 500],
 			// The final bounce returns exactly at the route marker.
 			[1750, 1830, 1750], [1700, 1830, 1700], [1500, 1830, 1500],
 			[1490, 1750, 1750, true], [1499, 1750, 1750, true],
@@ -1085,7 +1086,7 @@ describe("on through the catch", () => {
 			const marker = Math.min(1500, waypoint - 50);
 			const start = 22 + (arrival - marker) * 5.7 / 1000;
 			const approach: Move[] = extra ? [
-				{ ...run(0, marker, 38, start), anim: "dribble", v1: 5.7 },
+				{ ...run(launch, marker, 38, start), anim: "dribble", v1: 5.7 },
 				{ ...run(marker, waypoint, start, x), anim: "dribble", v0: 5.7, v1: 5.7 },
 			] : [{ ...run(0, waypoint, 38, x), anim: "dribble", v1: 5.7 }];
 			const shooter = track(
@@ -1134,6 +1135,12 @@ describe("on through the catch", () => {
 			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const drive = shooter.moves[0]!;
+			if (launch > 0) {
+				assert.isBelow(drive.t0, launch);
+				assert.isAtLeast(drive.t0, ball[0]!.t0);
+				assert.isAtMost(runShape(drive.from.x - drive.to.x,
+					(drive.t1 - drive.t0) / 1000, drive.v0, drive.v1).vc, 18);
+			}
 			const brake = shooter.moves.find((m) => m.t0 === 1500)!;
 			const plant = shooter.moves.find((m) => m.t0 === 1700)!;
 			assert.isTrue(plant !== undefined);

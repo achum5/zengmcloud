@@ -2764,13 +2764,22 @@ export const throughJumpers = (
 					full = combined;
 					index--;
 				}
-				for (const speed of driftSpeeds(vd)) {
-					pullUp = planPullUp(undefined, full, recentDrive, ball[b + 1]!.t0, f.t0, off, speed);
-					if (pullUp) {
-						merged = full;
-						mergeFrom = index;
-						approach = speed;
-						break;
+				// Prefer the original launch at any feasible drift. If the
+				// combined stride still cannot brake, use the same idle
+				// dribble window as a direct drive before dropping the plant.
+				const earliest = driveStart(tr, index, full, dribbleStart(ball, b));
+				const retry = Math.max(earliest, f.t0 - 600 - runMs(len(full), TOP_RUN));
+				const launches = retry < full.t0 ? [full.t0, retry] : [full.t0];
+				fit: for (const t0 of launches) {
+					const stride = { ...full, t0 };
+					for (const speed of driftSpeeds(vd)) {
+						pullUp = planPullUp(undefined, stride, recentDrive, ball[b + 1]!.t0, f.t0, off, speed);
+						if (pullUp) {
+							merged = stride;
+							mergeFrom = index;
+							approach = speed;
+							break fit;
+						}
 					}
 				}
 			}
