@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1712,
+		n: 1714,
 		date: "2026-12-22",
 		text: "3D games: missed shots come off the rim more like the NBA's. More of them hang up by the rim or drop right under it, instead of nearly all popping out flat and long, so the ball is up for grabs a little longer. Also fixed a man who had just grabbed a rebound sometimes jumping a few feet to the spot he shoots from.",
+	},
+	{
+		n: 1713,
+		date: "2026-12-22",
+		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
+		n: 1712,
+		date: "2026-12-22",
+		text: "3D uniforms wear their real pattern all the way round. Pinstripes, side panels and bands run clean from the shoulders to the hem instead of smearing at the sides, and stay put as a player moves. Collars are trimmed all the way round the neck, and a V-neck no longer runs into the team's name.",
 	},
 	{
 		n: 1711,

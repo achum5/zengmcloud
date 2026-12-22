@@ -123,7 +123,7 @@ export const MESH_SHELLS = MESH_KINDS.map((k) =>
 						? k
 						: "",
 );
-const TYPICAL_BODY = bodyOf(undefined, undefined, MESH_BUILD);
+export const TYPICAL_BODY = bodyOf(undefined, undefined, MESH_BUILD);
 // (A mesh in layers - a bare foot in a shoe, a leg in shorts - or one skin,
 // his kit only painted on: nothing under it to cut it away to.)
 export const MESH_LAYERED = MESH_KINDS.some((k) => k.startsWith("foot"));
@@ -344,6 +344,13 @@ const CREST = { u: 0.64, size: 0.11, maxW: 1.15 };
 // and the tops of his shoulders.
 const tuckOf = (body: Body) => body.torso * 0.2 + body.H * 0.016;
 export const shouldersOf = (body: Body) => body.torso + body.depth * 0.4;
+// How deep his jersey's neck is cut is set, here and on a picture (see
+// kitArt.ts KitNeck), in the heights of a man whose jersey is NECK_ON of
+// his height long, as every man's was till 2026-12-22 - and goes with how
+// long his is: cut by his height alone, on the shorter jersey of a man long
+// in the leg a V ran down into his team's name.
+const NECK_ON = 0.2416;
+const neckHeight = (body: Body) => (shouldersOf(body) - tuckOf(body)) / NECK_ON;
 // His jersey's armholes (see Cut): on a man, fitted - his straps out over
 // the tops of his shoulders, the armholes down the fronts of them to under
 // his arms, his chest covered, his deltoids bare (see meshBody.ts, armOf).
@@ -493,8 +500,7 @@ const NECK_V = { real: 0.515, plain: 0.42, depth: 0.068 } as const;
 // from the mesh only.
 const neckCutOf = (
 	look: Look,
-	sw: number,
-	H: number,
+	body: Body,
 ): Pick<
 	Cut,
 	| "neckIn"
@@ -505,6 +511,8 @@ const neckCutOf = (
 	| "backAt"
 	| "neckTrim"
 > => {
+	const sw = body.shoulderW;
+	const H = neckHeight(body);
 	const neck = look.real && !look.outfit ? look.kitArt?.fit?.neck : undefined;
 	if (neck) {
 		const neckIn = sw * neck.width;
@@ -865,10 +873,8 @@ const letterSheet = (
 	const backTop =
 		(u0 -
 			shouldersOf(body) +
-			body.H *
-				((look.real ? BACK_NECK.real : BACK_NECK.plain) +
-					TRIM * fit.trimWidth +
-					UNDER_TRIM)) *
+			neckHeight(body) * (look.real ? BACK_NECK.real : BACK_NECK.plain) +
+			body.H * (TRIM * fit.trimWidth + UNDER_TRIM)) *
 		ppf;
 	// A line kept under the row `highest` (where it is given): its ends'
 	// middles at row `cy`, its middle risen `A` over them by its arch, its
@@ -1388,12 +1394,11 @@ const letterSheet = (
 				const collar =
 					rowAt(
 						shouldersOf(body) -
-							body.H *
-								((fit.neck
+							neckHeight(body) *
+								(fit.neck
 									? Math.max(fit.neck.depth, fit.neck.point)
-									: NECK_V.depth) +
-									TRIM * fit.trimWidth +
-									UNDER_TRIM),
+									: NECK_V.depth) -
+							body.H * (TRIM * fit.trimWidth + UNDER_TRIM),
 					) - ART_JERSEY.y;
 				const above = painted.lastIndexOf(true, middle);
 				if (above >= collar) {
@@ -4044,7 +4049,7 @@ export const build = (
 		...armholesOf(body, look.real === true),
 		// (Round a man's neck - the mesh's, see meshBody.ts - his collar sits
 		// at the foot of his neck, on the slope of his shoulders.)
-		...neckCutOf(look, sw, H),
+		...neckCutOf(look, body),
 		trim: Math.max(H * TRIM, 1.2 / kMid),
 		sockUp: sockUpOf(look.gear?.sockTop ?? SOCK_TOP.crew, body),
 		braceUp: sockUpOf(BRACE_TOP, body),
