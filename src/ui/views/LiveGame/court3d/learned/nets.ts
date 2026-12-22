@@ -205,6 +205,16 @@ export type Settings = {
 	offW?: number;
 	offToW?: number;
 	offWpW?: number;
+	// (A man coming off a screen off the ball looked to as NBA ones were -
+	// offLook.ts: 0 off; and what the action plan's screens off the ball are
+	// weighed by, by who each is for.)
+	offLook?: number;
+	offLean?: {
+		next?: number[];
+		screener?: number;
+		other?: number;
+		kept?: number[];
+	};
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;
@@ -267,6 +277,11 @@ export type Settings = {
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)
 	recoverW?: number;
+	// (How hard the men in a ball screen's coverage are kept to their places
+	// in it - coverage.ts COVER_W if unsaid, 0 off - and their own share of
+	// how NBA men differed, COVER_OWN if unsaid.)
+	coverW?: number;
+	coverOwn?: number;
 	onBallBand?: number;
 	// (The man on the man with it kept to his own place among NBA men, his
 	// draw less and more this - onBall.ts ON_BALL_PLACE_BAND if unsaid, 0

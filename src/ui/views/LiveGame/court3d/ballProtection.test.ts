@@ -1,7 +1,7 @@
 import { assert, test } from "vitest";
 import type { BallSeg, Track } from "./director.ts";
 import { rimX } from "./geometry.ts";
-import { handsOnFloor, ownMovesOffFloor, sizesHimUp } from "./stepper.ts";
+import { beatsOnFloor, handsThroughout, sizesHimUp } from "./stepper.ts";
 
 // Over a lot of handlers stood square to the rim, a helper over on one side
 // of them (`help`: 1 on the strong hand's, -1 on the other's): the share of
@@ -46,10 +46,10 @@ const inStrong = (
 			{ kind: "hold", pid, t0: 0, style: "dribble" },
 			{ kind: "hold", pid, t0: 3500, style: "hold" },
 		];
-		handsOnFloor(
-			{ tracks, ball, beats: [], poss: [], cuts: [], end: 3500 },
-			0,
-			3500,
+		const tl = { tracks, ball, beats: [], poss: [], cuts: [], end: 3500 };
+		beatsOnFloor(tl, 0, 3500, () => handle);
+		handsThroughout(
+			tl,
 			() => handle,
 			() => left,
 		);
@@ -136,7 +136,7 @@ test("planning a dribble leaves the next floor window intact", () => {
 			{ kind: "hold", pid: 1, t0: 6000, style: "hold" },
 		];
 		const after = ball.slice(1).map((s) => ({ ...s }));
-		handsOnFloor(
+		beatsOnFloor(
 			{
 				tracks: new Map([[1, handler]]),
 				ball,
@@ -148,7 +148,6 @@ test("planning a dribble leaves the next floor window intact", () => {
 			0,
 			3000,
 			() => 1,
-			() => true,
 		);
 		assert.deepEqual(
 			ball.filter((s) => s.t0 >= 3000),
@@ -179,7 +178,7 @@ test("a one-way move must leave the next crossover in its starting hand", () => 
 					{ kind: "hold", pid, t0: 1500, style, hand, rate: 2 },
 				];
 				const next = { ...ball[1]! };
-				ownMovesOffFloor(
+				handsThroughout(
 					{
 						tracks: new Map([[pid, handler]]),
 						ball,
@@ -188,8 +187,8 @@ test("a one-way move must leave the next crossover in its starting hand", () => 
 						cuts: [],
 						end: 2000,
 					},
-					[],
 					() => 1,
+					() => false,
 				);
 				assert.deepEqual(ball.at(-1), next);
 				// (A crossover right up to the pickup comes up in the other hand.)
@@ -205,6 +204,67 @@ test("a one-way move must leave the next crossover in its starting hand", () => 
 			}
 		}
 	}
+});
+
+test("one dribble on from another is one: a hand chosen for the bounce over the join, all the way up the floor", () => {
+	// (Four pieces of his dribble back to back, a bounce or two each, from his
+	// own end on.)
+	let over = 0;
+	let bounces = 0;
+	const dir = Math.sign(rimX(0) - 47);
+	for (let pid = 100; pid < 160; pid++) {
+		const at = (t: number) => ({ x: 47 + dir * (t / 125 - 30), y: 25 });
+		const handler: Track = {
+			pid,
+			team: 0,
+			start: at(0),
+			shown: [[0, true]],
+			moves: [
+				{ t0: 0, t1: 4000, from: at(0), to: at(4000), anim: "dribble" },
+			] as Track["moves"],
+			acts: [],
+			arms: [],
+			faces: [],
+			looks: [],
+		};
+		const ball: BallSeg[] = [0, 1000, 2000, 3000].map((t0) => ({
+			kind: "hold",
+			pid,
+			t0,
+			style: "dribble",
+			hand: "R",
+			rate: 2,
+		}));
+		ball.push({ kind: "hold", pid, t0: 4000, style: "hold" });
+		handsThroughout(
+			{
+				tracks: new Map([[pid, handler]]),
+				ball,
+				beats: [],
+				poss: [],
+				cuts: [],
+				end: 4500,
+			},
+			() => 0.55,
+			() => false,
+		);
+		bounces += 7;
+		// (Each on in the hand the one before it left it in.)
+		let hand = (ball[0] as { hand?: "L" | "R" }).hand;
+		for (const s of ball) {
+			if (s.kind !== "hold" || s.style === "hold") {
+				continue;
+			}
+			assert.equal(s.hand, hand);
+			if (s.style === "cross") {
+				over += 1;
+				hand = hand === "L" ? "R" : "L";
+			}
+		}
+	}
+	// (Theirs, bringing it up: 34 bounces in 100.)
+	assert.isAbove(over / bounces, 0.24);
+	assert.isBelow(over / bounces, 0.44);
 });
 
 test("a handler all but stood sizes his man up, and one flat out does not", () => {

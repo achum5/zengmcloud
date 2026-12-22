@@ -579,69 +579,65 @@ export const headTilt = (
 	tipped(out, 9, over);
 	return out;
 };
-// (Turned so far round one of its own ways, about the top of his neck.)
+// (Turned so far round one of its own ways, about the top of his neck. All
+// of this worked out in place, nothing thrown away: every face there, every
+// frame.)
 const tipped = (out: Float32Array, way: 3 | 9, a: number) => {
 	if (a === 0) {
 		return;
 	}
 	const L = Math.hypot(out[way]!, out[way + 1]!, out[way + 2]!) || 1;
-	const k = [out[way]! / L, out[way + 1]! / L, out[way + 2]! / L] as const;
+	const kx = out[way]! / L;
+	const ky = out[way + 1]! / L;
+	const kz = out[way + 2]! / L;
 	const c = Math.cos(a);
 	const sn = Math.sin(a);
-	const turn = (v: readonly number[], o: number) => {
-		const kv = k[0] * v[0]! + k[1] * v[1]! + k[2] * v[2]!;
-		const x = [
-			k[1] * v[2]! - k[2] * v[1]!,
-			k[2] * v[0]! - k[0] * v[2]!,
-			k[0] * v[1]! - k[1] * v[0]!,
-		];
-		for (let i = 0; i < 3; i++) {
-			out[o + i] = v[i]! * c + x[i]! * sn + k[i]! * kv * (1 - c);
-		}
-	};
 	const [, py, pz] = HEAD_WITH_EYES.pivot;
-	const piv = [0, 1, 2].map(
-		(i) => out[i]! + out[6 + i]! * py + out[9 + i]! * pz,
-	);
-	turn(
-		[0, 1, 2].map((i) => out[i]! - piv[i]!),
-		0,
-	);
-	for (let i = 0; i < 3; i++) {
-		out[i] = out[i]! + piv[i]!;
+	const px = out[0]! + out[6]! * py + out[9]! * pz;
+	const pv = out[1]! + out[7]! * py + out[10]! * pz;
+	const pw = out[2]! + out[8]! * py + out[11]! * pz;
+	out[0] = out[0]! - px;
+	out[1] = out[1]! - pv;
+	out[2] = out[2]! - pw;
+	for (let o = 0; o < 12; o += 3) {
+		const x = out[o]!;
+		const y = out[o + 1]!;
+		const z = out[o + 2]!;
+		const kv = (kx * x + ky * y + kz * z) * (1 - c);
+		out[o] = x * c + (ky * z - kz * y) * sn + kx * kv;
+		out[o + 1] = y * c + (kz * x - kx * z) * sn + ky * kv;
+		out[o + 2] = z * c + (kx * y - ky * x) * sn + kz * kv;
 	}
-	for (const o of [3, 6, 9]) {
-		turn([out[o]!, out[o + 1]!, out[o + 2]!], o);
-	}
+	out[0] = out[0]! + px;
+	out[1] = out[1]! + pv;
+	out[2] = out[2]! + pw;
 };
 
-// The way to a point (his frame: forward, his left, up - see
-// gpu/heads3d.ts headPose) from his eyes, in his head as `pose` has it:
-// across, up (degrees).
+// Where a point of his head is, in his frame (forward, his left, up - see
+// gpu/heads3d.ts headPose), his head as `pose` has it: that way of it (0 to
+// 2).
+const headAt = (
+	pose: Float32Array,
+	p: readonly [number, number, number],
+	i: number,
+) => pose[i]! + pose[3 + i]! * p[0] + pose[6 + i]! * p[1] + pose[9 + i]! * p[2];
+
+// The way to a point (his frame) from his eyes, in his head as `pose` has
+// it: across, up (degrees), into `out`.
 const anglesTo = (
 	pose: Float32Array,
 	eye: readonly [number, number, number],
-	d0: number,
-	d1: number,
-	d2: number,
-): [number, number] => {
-	const e = [0, 1, 2].map(
-		(i) =>
-			pose[i]! +
-			pose[3 + i]! * eye[0] +
-			pose[6 + i]! * eye[1] +
-			pose[9 + i]! * eye[2],
-	);
-	const v = [d0 - e[0]!, d1 - e[1]!, d2 - e[2]!];
-	const dot = (o: number) =>
-		pose[o]! * v[0]! + pose[o + 1]! * v[1]! + pose[o + 2]! * v[2]!;
-	const x = dot(3);
-	const y = dot(6);
-	const z = dot(9);
-	return [
-		(Math.atan2(x, z) * 180) / Math.PI,
-		(Math.atan2(-y, Math.hypot(x, z)) * 180) / Math.PI,
-	];
+	d: readonly [number, number, number],
+	out: [number, number],
+) => {
+	const v0 = d[0] - headAt(pose, eye, 0);
+	const v1 = d[1] - headAt(pose, eye, 1);
+	const v2 = d[2] - headAt(pose, eye, 2);
+	const x = pose[3]! * v0 + pose[4]! * v1 + pose[5]! * v2;
+	const y = pose[6]! * v0 + pose[7]! * v1 + pose[8]! * v2;
+	const z = pose[9]! * v0 + pose[10]! * v1 + pose[11]! * v2;
+	out[0] = (Math.atan2(x, z) * 180) / Math.PI;
+	out[1] = (Math.atan2(-y, Math.hypot(x, z)) * 180) / Math.PI;
 };
 
 // Where his eyes are, on the floor - for those who look at him (see
@@ -652,19 +648,36 @@ const eyesAt = (
 	eye: readonly [number, number, number],
 	at: readonly number[],
 ) => {
-	const [f, l, u] = [0, 1, 2].map(
-		(i) =>
-			pose[i]! +
-			pose[3 + i]! * eye[0] +
-			pose[6 + i]! * eye[1] +
-			pose[9 + i]! * eye[2],
-	) as [number, number, number];
+	const f = headAt(pose, eye, 0);
+	const l = headAt(pose, eye, 1);
 	const c = Math.cos(at[3]!);
 	const s = Math.sin(at[3]!);
 	act.eyes ??= { x: 0, y: 0, z: 0 };
 	act.eyes.x = at[0]! + f * c + l * s;
 	act.eyes.y = at[1]! + f * s - l * c;
-	act.eyes.z = at[2]! + u;
+	act.eyes.z = at[2]! + headAt(pose, eye, 2);
+};
+
+// The middle of a head's eyes, in it: worked out once for each.
+type EyeSpots = readonly { x: number; y: number; z: number }[];
+const EYE_NONE = [0, 0, 0] as const;
+const middles = new WeakMap<EyeSpots, readonly [number, number, number]>();
+const eyeMiddle = (
+	es: EyeSpots | undefined,
+): readonly [number, number, number] => {
+	if (!es || es.length === 0) {
+		return EYE_NONE;
+	}
+	let m = middles.get(es);
+	if (!m) {
+		m = [
+			es.reduce((a, e) => a + e.x, 0) / es.length,
+			es.reduce((a, e) => a + e.y, 0) / es.length,
+			es.reduce((a, e) => a + e.z, 0) / es.length,
+		];
+		middles.set(es, m);
+	}
+	return m;
 };
 
 // HIS FACE THIS FRAME, kept with him (see gpu/men.ts ManReady): for the
@@ -678,11 +691,13 @@ export type FaceKept = {
 	t: number;
 };
 const moves: FaceMoves = { ...FACE_AT_REST };
+const onAt: [number, number, number] = [0, 0, 0];
+const angles: [number, number] = [0, 0];
 export const faceFrame = (
 	kept: FaceKept | undefined,
 	deep: {
 		rig?: FaceRig;
-		eyes?: readonly { x: number; y: number; z: number }[];
+		eyes?: EyeSpots;
 	},
 	tl: CourtTimeline | undefined,
 	st: PlayerState,
@@ -701,32 +716,26 @@ export const faceFrame = (
 		t,
 	};
 	const f = faceNow(tl, st, t, heat, pose, deep.rig?.mouth.grin ?? 0, moves);
-	const es = deep.eyes ?? [];
-	const eye: [number, number, number] =
-		es.length > 0
-			? [
-					es.reduce((a, e) => a + e.x, 0) / es.length,
-					es.reduce((a, e) => a + e.y, 0) / es.length,
-					es.reduce((a, e) => a + e.z, 0) / es.length,
-				]
-			: [0, 0, 0];
+	const eye = eyeMiddle(deep.eyes);
 	const act = st.act;
 	const on = act ? act.on : eyesOn(tl, st, t, ball, men);
 	// (What his eyes are on, in his frame.)
-	let to: [number, number, number] | undefined;
+	const to = on ? onAt : undefined;
 	if (on) {
 		const c = Math.cos(at[3]!);
 		const s = Math.sin(at[3]!);
 		const dx = on.x - at[0]!;
 		const dy = on.y - at[1]!;
-		to = [dx * c + dy * s, dx * s - dy * c, on.z - at[2]!];
+		onAt[0] = dx * c + dy * s;
+		onAt[1] = dx * s - dy * c;
+		onAt[2] = on.z - at[2]!;
 	}
 	// His head after his eyes.
 	let want = 0;
 	if (to) {
-		const [, up] = anglesTo(head, eye, ...to);
+		anglesTo(head, eye, to, angles);
 		const w = act ? HEAD_WITH_ACT : HEAD_WITH_EYES;
-		want = Math.max(-w.down, Math.min(w.up, up * w.share));
+		want = Math.max(-w.down, Math.min(w.up, angles[1] * w.share));
 	}
 	want = (want * Math.PI) / 180;
 	const dt = t - k.t;
@@ -748,7 +757,10 @@ export const faceFrame = (
 			(Math.atan2(head[11]!, Math.hypot(head[9]!, head[10]!)) * 180) / Math.PI;
 	}
 	// His eyes.
-	let [yaw, up] = to ? anglesTo(k.pose, eye, ...to) : wanderAt(st.pid, t);
+	if (to) {
+		anglesTo(k.pose, eye, to, angles);
+	}
+	let [yaw, up] = to ? angles : wanderAt(st.pid, t);
 	yaw = Math.max(-GAZE.yaw, Math.min(GAZE.yaw, yaw));
 	up = Math.max(-GAZE.down, Math.min(GAZE.up, up));
 	// (His lids with them.)
