@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1827,
+		date: "2026-12-22",
+		text: "The smaller live 3D games on today's Daily Schedule now look just like they do when you watch them alone: the home team's own score bug, arena, ads and broadcast. A new Full screen button under them fills the window with all of the games, and the buttons next to it can now show just one.",
+	},
+	{
 		n: 1826,
 		date: "2026-12-22",
 		text: "All 104 of the game's own teams have a brand new home floor: real city skylines, mountains, palms, sheet music, snowflakes and more stained into the wood, patterns in the lane, and the city and name on each baseline in the team's own lettering. Customize Court has it all under Floor art, so you can build your own. Teams with a real floor or one you made keep it.",
