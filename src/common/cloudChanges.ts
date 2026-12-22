@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1676,
+		date: "2026-12-22",
+		text: "3D games: the crowd in the stands looks like a real one. Most fans come in their own clothes and jackets with some in team gear, they sit unevenly instead of in perfect rows, the light on them matches a real broadcast, and they are no longer cut in two at the lap by their own seat.",
+	},
+	{
 		n: 1675,
 		date: "2026-12-22",
 		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",

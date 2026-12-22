@@ -88,7 +88,7 @@ test("the visitors' fans: up for their team's big plays, not the home team's", (
 	assert.isAbove(home, 2);
 });
 
-test("the visitors' fans are those in their team's colors", () => {
+test("the visitors' fans: some in their team's colors, the rest as they came", () => {
 	const HOME = {
 		abbrev: "CLE",
 		colors: ["#860038", "#fdbb30", "#041e42"] as [string, string, string],
@@ -101,7 +101,7 @@ test("the visitors' fans are those in their team's colors", () => {
 	const road = looks.filter((l) => l.roadFan);
 	assert.isAbove(road.length, 3);
 	for (const l of road) {
-		assert.strictEqual(l.color, "#5a2d81");
 		assert.isFalse(l.homeFan);
 	}
+	assert.isTrue(road.some((l) => l.color === "#5a2d81"));
 });
