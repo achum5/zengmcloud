@@ -17,6 +17,9 @@ import { compile } from "./testGame.ts";
 // HIS ARMS NOT INSIDE ANOTHER MAN (see handsOff.ts): an arm of his that
 // would be in another man's body as they are drawn lies along it.
 
+// (Arms round one another after a play: his hands are meant to be on him.)
+const HUGS = new Set(["dapHug", "dapPat"]);
+
 describe("hands kept off other men", () => {
 	test("hardly ever is a hand drawn inside another man", () => {
 		const { tl } = compile("hands", 80);
@@ -26,6 +29,7 @@ describe("hands kept off other men", () => {
 		let near = 0;
 		let seen = 0;
 		const into = [0, 0];
+		let hugged = 0;
 		// (His elbow and along his forearm as well.)
 		const armIn = [0, 0];
 		for (let t = 0; t < tl.end; t += 100) {
@@ -89,6 +93,7 @@ describe("hands kept off other men", () => {
 							};
 							if (pts(arm).some(isIn)) {
 								into[k]! += 1;
+								hugged += kept && HUGS.has(p.anim) ? 1 : 0;
 							}
 							if (fore(arm).some(isIn)) {
 								armIn[k]! += 1;
@@ -104,7 +109,7 @@ describe("hands kept off other men", () => {
 		// (As a share of every man's hands looked at, not only those with
 		// another man near: men a step apart on the lane at a free throw,
 		// say, are near enough to count but have hands nowhere near him.)
-		assert.isBelow(into[1]! / seen, 0.0025);
+		assert.isBelow((into[1]! - hugged) / seen, 0.0015);
 		// (Nor his elbow or his forearm, his hand out of him.)
 		assert.isAbove(armIn[0]!, 200);
 		assert.isBelow(armIn[1]!, armIn[0]! * 0.15);
