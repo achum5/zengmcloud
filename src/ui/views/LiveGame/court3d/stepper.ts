@@ -44,6 +44,7 @@ import {
 import { RIM_INSET } from "../courtSpots.ts";
 import { alongShape, pushFrom, runShape } from "./motion.ts";
 import { stagingBeat, stagingTick } from "./stagingTick.ts";
+import { StepRows } from "./stepRows.ts";
 import {
 	type Attacking,
 	type Defending,
@@ -1050,39 +1051,34 @@ const pullUpsIn = (moves: Move[], pinned: Spans): Move[] => {
 // man's whole part at a step every STEP_MS was most of what staging held at
 // once (half a million spots a quarter, twice over with each defender's
 // `want` - see stepTimeline), and all a phone's memory counts.
+//
+// A PIECE AT A TIME (PIECE steps each), and only the pieces there is
+// anything in: a man on the bench has none for it. And a path only gone
+// along once (see pathAsked) keeps only the pieces round where it is asked
+// for. (Every man's whole part, twice, bench and all, was 10 MB of what a
+// builder held at the most it ever does.)
+const PIECE_BITS = 8;
+const PIECE = 1 << PIECE_BITS;
 type Path = {
 	from: number;
 	// (Steps laid.)
 	n: number;
-	// Each step's spot, x then y; `on` 0 where he is nowhere on the floor.
-	xy: Float64Array;
-	on: Uint8Array;
+	// Each step's spot, x then y - NaN where he is nowhere on the floor.
+	pieces: (Float64Array | undefined)[];
+	// (A piece worked out as it is asked for, if it is not in: see pathAsked.)
+	ask: ((piece: number) => Float64Array) | undefined;
 	at: (t: number) => Pt | undefined;
 	// (The same as numbers: see WantTo.)
 	to: WantTo;
 };
-// (Each step's spot written into `out` by `spotTo` - false: he is not on
-// the floor then.)
-const pathOf = (
-	from: number,
-	n: number,
-	spotTo: (k: number, out: Pt) => boolean,
-): Path => {
-	const xy = new Float64Array(2 * n);
-	const on = new Uint8Array(n);
-	const p: Pt = { x: 0, y: 0 };
-	for (let k = 0; k < n; k++) {
-		if (spotTo(k, p)) {
-			xy[2 * k] = p.x;
-			xy[2 * k + 1] = p.y;
-			on[k] = 1;
-		}
-	}
+const pathIn = (from: number, n: number, ask: Path["ask"]): Path => {
 	const L: Path = {
 		from,
 		n,
-		xy,
-		on,
+		pieces: new Array<Float64Array | undefined>(Math.ceil(n / PIECE)).fill(
+			undefined,
+		),
+		ask,
 		at: (t) => (pathAt(L, t) ? { x: pathX, y: pathY } : undefined),
 		to: (t, out) => {
 			if (!pathAt(L, t)) {
@@ -1095,52 +1091,119 @@ const pathOf = (
 	};
 	return L;
 };
+const nowhere = () => new Float64Array(2 * PIECE).fill(Number.NaN);
+// (Each step's spot written into `out` by `spotTo`, in order - false: he is
+// not on the floor then.)
+const pathOf = (
+	from: number,
+	n: number,
+	spotTo: (k: number, out: Pt) => boolean,
+): Path => {
+	const L = pathIn(from, n, undefined);
+	const p: Pt = { x: 0, y: 0 };
+	for (let k = 0; k < n; k++) {
+		if (spotTo(k, p)) {
+			const xy = (L.pieces[k >> PIECE_BITS] ??= nowhere());
+			const i = 2 * (k & (PIECE - 1));
+			xy[i] = p.x;
+			xy[i + 1] = p.y;
+		}
+	}
+	return L;
+};
+// (The same, each spot the same whenever it is worked out: worked out as he
+// gets to it, and only the last few pieces asked for kept.)
+const PIECES_KEPT = 4;
+const pathAsked = (
+	from: number,
+	n: number,
+	spotTo: (k: number, out: Pt) => boolean,
+): Path => {
+	const p: Pt = { x: 0, y: 0 };
+	const kept: number[] = [];
+	const L = pathIn(from, n, (piece) => {
+		const old = kept.length === PIECES_KEPT ? kept.shift() : undefined;
+		const xy = (old === undefined ? undefined : L.pieces[old]) ?? nowhere();
+		if (old !== undefined) {
+			L.pieces[old] = undefined;
+		}
+		const k0 = piece << PIECE_BITS;
+		for (let j = 0; j < PIECE; j++) {
+			const on = k0 + j < n && spotTo(k0 + j, p);
+			xy[2 * j] = on ? p.x : Number.NaN;
+			xy[2 * j + 1] = on ? p.y : Number.NaN;
+		}
+		kept.push(piece);
+		L.pieces[piece] = xy;
+		return xy;
+	});
+	return L;
+};
+// Where he is at step k, written to stepX and stepY - false if he is nowhere
+// on the floor then, or it is not one of its steps.
+let stepX = 0;
+let stepY = 0;
+const pathStep = (L: Path, k: number): boolean => {
+	if (!(k >= 0 && k < L.n)) {
+		return false;
+	}
+	const piece = k >> PIECE_BITS;
+	const xy = L.pieces[piece] ?? L.ask?.(piece);
+	if (xy === undefined) {
+		return false;
+	}
+	const i = 2 * (k & (PIECE - 1));
+	stepX = xy[i]!;
+	stepY = xy[i + 1]!;
+	return !Number.isNaN(stepX);
+};
 // Where a path has him at t, written to pathX and pathY - false if he is
 // nowhere on the floor then: nothing made, for whatever asks it of every
 // man at every step.
 let pathX = 0;
 let pathY = 0;
 const pathAt = (L: Path, t: number): boolean => {
-	const { from, n, xy, on } = L;
-	const f = (t - from) / STEP_MS;
+	const f = (t - L.from) / STEP_MS;
 	const k = Math.floor(f);
-	const a = k >= 0 && k < n && on[k] === 1;
-	const b = k + 1 >= 0 && k + 1 < n && on[k + 1] === 1;
+	const a = pathStep(L, k);
+	const ax = stepX;
+	const ay = stepY;
+	const b = pathStep(L, k + 1);
 	// (Coming on or going off between two steps: where he is on the floor,
 	// either side.)
 	if (!a || !b) {
 		if (a) {
-			pathX = xy[2 * k]!;
-			pathY = xy[2 * k + 1]!;
+			pathX = ax;
+			pathY = ay;
 			return true;
 		}
 		if (b) {
-			pathX = xy[2 * k + 2]!;
-			pathY = xy[2 * k + 3]!;
+			pathX = stepX;
+			pathY = stepY;
 			return true;
 		}
 		return false;
 	}
 	const u = f - k;
-	const ax = xy[2 * k]!;
-	const ay = xy[2 * k + 1]!;
-	pathX = ax + (xy[2 * k + 2]! - ax) * u;
-	pathY = ay + (xy[2 * k + 3]! - ay) * u;
+	pathX = ax + (stepX - ax) * u;
+	pathY = ay + (stepY - ay) * u;
 	return true;
 };
 // (How fast he goes from step k to the next, ft/s: undefined where he is
 // not on the floor at either.)
-const paceAt = (L: Path, k: number): number | undefined =>
-	L.on[k] === 1 && L.on[k + 1] === 1
-		? Math.hypot(
-				L.xy[2 * k + 2]! - L.xy[2 * k]!,
-				L.xy[2 * k + 3]! - L.xy[2 * k + 1]!,
-			) /
-			(STEP_MS / 1000)
+const paceAt = (L: Path, k: number): number | undefined => {
+	if (!pathStep(L, k)) {
+		return undefined;
+	}
+	const x = stepX;
+	const y = stepY;
+	return pathStep(L, k + 1)
+		? Math.hypot(stepX - x, stepY - y) / (STEP_MS / 1000)
 		: undefined;
-// (How far from the rim he is at step k.)
+};
+// (How far from the rim he is at step k, on the floor.)
 const rimFar = (L: Path, k: number, rim: Pt): number =>
-	Math.hypot(L.xy[2 * k]! - rim.x, L.xy[2 * k + 1]! - rim.y);
+	pathStep(L, k) ? Math.hypot(stepX - rim.x, stepY - rim.y) : Infinity;
 
 // THE MAN WITH THE BALL, WORKING HIS MAN. On his dribble out on the floor
 // a while with nothing of his to do, he is never just carried from one
@@ -3411,7 +3474,7 @@ export const stepTimeline = <T extends Stepped>(
 		tr: (typeof men)[number],
 		want: WantTo,
 		seeAt: ((t: number) => number) | undefined,
-		samples: Sample[],
+		samples: StepRows,
 		lo = -Infinity,
 		hi = Infinity,
 		// (What of his pins him to the play, if not all his acts.)
@@ -3445,7 +3508,7 @@ export const stepTimeline = <T extends Stepped>(
 			const stepped = (a: number, b: number) => {
 				// (Coming out of a stretch hurried past: on from where that
 				// left him.)
-				const before = samples.at(-1);
+				const before = samples.last;
 				for (const q of (followFor?.(tr.pid) ?? follow)(
 					want,
 					a,
@@ -3483,7 +3546,7 @@ export const stepTimeline = <T extends Stepped>(
 					);
 				};
 				const dt = STEP_MS / 1000;
-				const last = samples.at(-1);
+				const last = samples.last;
 				const going = last && a - last.t <= STEP_MS + 1;
 				let p: Pt | undefined = going ? { x: last.x, y: last.y } : undefined;
 				let vx = going ? last.vx : 0;
@@ -3579,7 +3642,7 @@ export const stepTimeline = <T extends Stepped>(
 		tr: (typeof men)[number],
 		want: WantTo,
 		seeAt?: (t: number) => number,
-	) => stepInto(tr, want, seeAt, []);
+	) => stepInto(tr, want, seeAt, new StepRows());
 	// When the ball is in play: in a man's hands on the floor (not taking
 	// it in from out of bounds), not at a free throw.
 	const ft = spansAt(
@@ -3701,17 +3764,22 @@ export const stepTimeline = <T extends Stepped>(
 		return seg?.kind === "hold" ? seg.pid : undefined;
 	};
 	// Each man's stepped way as runs the court reads (in place of the play's).
-	const finish = (
-		tr: (typeof men)[number],
-		samples: Sample[],
-		own?: (t: number) => Pick<Move, "anim" | "face"> | undefined,
-	) => {
-		// (On the floor of the place, out by the benches, wherever: see
-		// LINE_PULL for the lines themselves.)
+	// (On the floor of the place, out by the benches, wherever: see
+	// LINE_PULL for the lines themselves.)
+	const onThePlace = (steps: StepRows): Sample[] => {
+		const samples = steps.list();
 		for (const q of samples) {
 			q.x = Math.min(COURT_W + 3.9, Math.max(-3.9, q.x));
 			q.y = Math.min(COURT_H + 3.9, Math.max(-8.4, q.y));
 		}
+		return samples;
+	};
+	const finish = (
+		tr: (typeof men)[number],
+		steps: StepRows,
+		own?: (t: number) => Pick<Move, "anim" | "face"> | undefined,
+	) => {
+		const samples = onThePlace(steps);
 		const old = tr.moves;
 		const animAt = (t: number) => {
 			// (What he was doing, as he decided it himself: see defendTogether.)
@@ -3887,7 +3955,7 @@ export const stepTimeline = <T extends Stepped>(
 			out.y = inP ? inPlayY(qy) : qy;
 			return true;
 		};
-		const want = pathOf(L.from, L.n, (k, out) =>
+		const want = pathAsked(L.from, L.n, (k, out) =>
 			wantNow(L.from + k * STEP_MS, out),
 		).to;
 		const seeAt = (t: number) => (behind(t) > 0 ? 0 : LOOK_MOST);
@@ -3920,12 +3988,23 @@ export const stepTimeline = <T extends Stepped>(
 			offFloor,
 		});
 		for (const tr of men) {
-			finish(tr, samples.get(tr.pid) ?? [], anims.get(tr.pid));
+			finish(tr, samples.get(tr.pid)!, anims.get(tr.pid));
+			// (Done with, but for his hands below: not kept till every man is.)
+			anims.delete(tr.pid);
+			if (!dribbled.has(tr.pid)) {
+				samples.delete(tr.pid);
+			}
 		}
 		for (const [pid, stretches] of dribbled) {
 			const tr = tl.tracks.get(pid);
 			if (tr) {
-				handsWithHim(tl, pid, samples.get(pid) ?? [], stretches, tr.team);
+				handsWithHim(
+					tl,
+					pid,
+					onThePlace(samples.get(pid)!),
+					stretches,
+					tr.team,
+				);
 			}
 		}
 	}
