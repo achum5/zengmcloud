@@ -1428,10 +1428,11 @@ function* coarserStepsOf(
 }
 // HIS COARSER BODIES MADE ONCE, not on every device: each outfit's as this
 // code makes them from the mesh as it is baked, kept in bodyLods.data.ts
-// (see bodyLods.test.ts, which makes them again and holds them to it). On
-// a phone they were two seconds and more of the page's thread at its first
-// game, while the game's first part was being made (Alex's iPhone,
-// 2026-12-15). Each is told by what it was made from (see lodKeySteps):
+// by tools/court3d-body/lods.ts - at every build, where the mesh is no
+// longer the one they were made from (see bodyLods.test.ts, which holds
+// them to it). On a phone they were two seconds and more of the page's
+// thread at its first game, while the game's first part was being made
+// (Alex's iPhone, 2026-12-15). Each is told by what it was made from (see lodKeySteps):
 // where that is not the mesh as it is here, made here as before - the
 // same bodies either way.
 function* coarserWith(
