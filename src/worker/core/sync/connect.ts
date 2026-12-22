@@ -2200,6 +2200,27 @@ export const shareClockGames = async (
 	void clockGamePlays.share();
 };
 
+// A game on the league's clock as its page is given it: its plays and its row.
+// Undefined: not all of it is here (yet).
+export const clockGamePayload = async (gid: number) => {
+	const boxScore = await idb.merged.games.get(gid);
+	const saved = await idb.merged.liveGamePlayByPlay.get(gid);
+	const plays = saved
+		? {
+				playByPlay: saved.playByPlay as any[],
+				frozenRatings: saved.ratings,
+			}
+		: await clockGamePlays.get(gid);
+	return boxScore && plays
+		? {
+				playByPlay: plays.playByPlay,
+				boxScore: plays.frozenRatings
+					? { ...boxScore, frozenRatings: plays.frozenRatings }
+					: { ...boxScore },
+			}
+		: undefined;
+};
+
 let joiningClockGame: number | undefined;
 const watchClockGame = async (game: LiveClockGame): Promise<boolean> => {
 	const { gid } = game;
@@ -2212,29 +2233,15 @@ const watchClockGame = async (game: LiveClockGame): Promise<boolean> => {
 	const lid = g.get("lid");
 	try {
 		if (followedBroadcastPayload?.startedAt !== startedAt) {
-			const boxScore = await idb.merged.games.get(gid);
-			const saved = await idb.merged.liveGamePlayByPlay.get(gid);
-			const plays = saved
-				? {
-						playByPlay: saved.playByPlay as any[],
-						frozenRatings: saved.ratings,
-					}
-				: await clockGamePlays.get(gid);
+			const payload = await clockGamePayload(gid);
 			if (g.get("lid") !== lid || joiningClockGame !== gid) {
 				return false;
 			}
-			if (!boxScore || !plays) {
+			if (!payload) {
 				throw new Error("No play-by-play");
 			}
 			leaveOtherFollow(startedAt);
-			followedBroadcastPayload = {
-				startedAt,
-				gid,
-				playByPlay: plays.playByPlay,
-				boxScore: plays.frozenRatings
-					? { ...boxScore, frozenRatings: plays.frozenRatings }
-					: { ...boxScore },
-			};
+			followedBroadcastPayload = { startedAt, gid, ...payload };
 		}
 		// (Again after the wait: its own may have been started meanwhile.)
 		if (activeBroadcast || ownLiveSimUnderway()) {

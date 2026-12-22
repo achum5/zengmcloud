@@ -40214,8 +40214,6 @@ export type StageInput = CourtInput & {
 	last?: boolean;
 	goOn?: HandOn;
 	handOn?: boolean;
-	// (Its builder has a picture beside it: see clearUp.ts.)
-	tidy?: boolean;
 	// Its men's strides not to be worked out where it is staged, after it: the
 	// page's to do (see starts.ts's startsBy).
 	unstrided?: boolean;

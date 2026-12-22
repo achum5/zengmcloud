@@ -1,6 +1,9 @@
+import { clockGame, clockGameLive } from "../../../../common/clockGame.ts";
+import { roomNow } from "../../../../common/roomClock.ts";
 import { local } from "../../../util/local.ts";
 import { toWorker } from "../../../util/toWorker.ts";
 import { courtsUp, onCourts } from "./aheadAsk.ts";
+import { makeClockJoin } from "./clockJoin.ts";
 import { courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
 import { GAMES_KEPT } from "./savedParts.ts";
@@ -18,6 +21,9 @@ import { dropStagedCourt, stageAhead } from "./stageCourt.ts";
 // each; its page then reads the parts back and starts no worker at all. A
 // game not staged ahead yet - or a game simmed and watched at once - is
 // staged as ever while it is watched (see stageCourt.ts).
+//
+// (One on now on the league's clock: from where the clock is in it - its page
+// comes in on it there, or later on: see clockJoin.ts.)
 //
 // A 3D picture of another game up part way through: that staging put down,
 // to go on once nothing is up - from the parts saved by then. (One of the
@@ -47,8 +53,18 @@ const whenFree = () =>
 		check();
 	});
 
-const stageOne = async (gid: number): Promise<"done" | "put aside"> => {
-	const feed: any = await toWorker("main", "getReplayFeed", gid);
+// (Its plays not here yet: asked for again after this long, then twice as
+// long each time.)
+const LATER_MS = 5000;
+const LATER_MOST_MS = 60_000;
+
+const stageOne = async (
+	gid: number,
+): Promise<"done" | "put aside" | "later"> => {
+	const feed: any = await toWorker("main", "getCourtFeed", gid);
+	if (feed === "later") {
+		return "later";
+	}
 	if (!feed?.events || !feed.initialBoxScore) {
 		return "done";
 	}
@@ -57,6 +73,11 @@ const stageOne = async (gid: number): Promise<"done" | "put aside"> => {
 		feed.initialBoxScore,
 		local.getState().gender,
 	);
+	const clock = clockGame(feed.initialBoxScore);
+	const at =
+		clock && clockGameLive(clock, roomNow())
+			? makeClockJoin(clock, feed.events).on(roomNow())
+			: 0;
 	let aside = false;
 	const stop = onCourts(() => {
 		if (courtsUp().some((on) => on !== gid)) {
@@ -66,8 +87,10 @@ const stageOne = async (gid: number): Promise<"done" | "put aside"> => {
 	});
 	const from = performance.now();
 	try {
-		logLine(`staging game ${gid} ahead, nothing else on`);
-		const staged = await stageAhead(input);
+		logLine(
+			`staging game ${gid} ahead, nothing else on${at > 0 ? `, from part ${at + 1}: where the league's clock is` : ""}`,
+		);
+		const staged = await stageAhead(input, at);
 		logLine(
 			staged
 				? `game ${gid} staged ahead in ${((performance.now() - from) / 1000).toFixed(1)} s, saved on this device`
@@ -88,13 +111,26 @@ const stageOne = async (gid: number): Promise<"done" | "put aside"> => {
 
 const goOn = async () => {
 	going = true;
+	let later = LATER_MS;
 	try {
 		while (wanted.length > 0) {
 			await whenFree();
 			const gid = wanted[0]!;
-			if ((await stageOne(gid)) === "done") {
+			const how = await stageOne(gid);
+			if (how === "done") {
 				tried.add(gid);
 				wanted = wanted.filter((one) => one !== gid);
+				later = LATER_MS;
+			} else if (how === "later") {
+				// (Behind the others, if it's still wanted by then.)
+				const at = wanted.indexOf(gid);
+				if (at >= 0) {
+					wanted.push(...wanted.splice(at, 1));
+				}
+				await new Promise((resolve) => {
+					setTimeout(resolve, later);
+				});
+				later = Math.min(2 * later, LATER_MOST_MS);
 			}
 		}
 	} finally {

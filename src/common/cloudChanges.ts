@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1764,
+		date: "2026-12-22",
+		text: "Games live on the league's clock are now built in 3D while you're on any other page, your own team's first. Tap one that's ready and there's nothing left to build, so it opens far sooner, most of all on phones. And no live game sits waiting anymore once its 3D is ready.",
+	},
+	{
+		n: 1763,
+		date: "2026-12-22",
+		text: "3D games: a player who comes off a screen away from the ball gets the pass about a third more often, closer to how often it happens in the NBA. Those screens are set for the player the ball is going to next, and teammates no longer wander into each other's space.",
+	},
+	{
+		n: 1762,
+		date: "2026-12-22",
+		text: "3D ball handlers run one way and whip straight back far less often, close to how often real ones do. They ease off after coming off a screen and curve toward their shot sooner. Defenders double back less too.",
+	},
+	{
+		n: 1761,
+		date: "2026-12-22",
+		text: "3D players' ankles and wrists only bend as far as real ones do. Toes point up on a player with his legs out, and heels come up when he kneels or pushes off. Before, feet could lie flat in line with the shin or fold right back on it.",
+	},
+	{
 		n: 1760,
 		date: "2026-12-22",
 		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Their real 3D faces are in sooner, and most of the scenes are lighter on phones than before.",

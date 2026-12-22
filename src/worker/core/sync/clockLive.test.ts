@@ -244,6 +244,32 @@ describe("a game's play-by-play, for the room", () => {
 		assert.strictEqual(room.docs.size, 0);
 	});
 
+	test("is fetched once, till the game is over", async () => {
+		const room = makeRoom();
+		let ends: number | undefined = 100;
+		const mate = createClockGamePlays({
+			transport: () => room.transport,
+			endsAt: () => ends,
+			now: () => 0,
+		});
+		const simmer = createClockGamePlays({
+			transport: () => room.transport,
+			endsAt: () => ends,
+			now: () => 0,
+		});
+		await simmer.add(1, plays);
+		await simmer.share();
+		assert.deepEqual(await mate.get(1), plays);
+		room.docs.clear();
+		assert.deepEqual(await mate.get(1), plays);
+		// (Played again another way: another game.)
+		const again = { playByPlay: [{ type: "another" }] };
+		await simmer.add(1, again);
+		await simmer.share();
+		ends = 120;
+		assert.deepEqual(await mate.get(1), again);
+	});
+
 	test("goes up once the connection is back", async () => {
 		vi.useRealTimers();
 		const room = makeRoom();

@@ -195,6 +195,10 @@ them harder than NBA men ever turn. Every man ends each 0.4 s no farther from
 where going on as he was would have had him than his own draw among NBA men at
 his pace (on the ball or off it, on offense or defense); due at a catch or a
 shot, his own or his man's, no farther than any of them.
+The man with the ball is told the most, and is held to it hardest
+(`GO_ON_BALL_W`): what a screen asks of him is asked as he can do it
+(`goOnGround`), and he is kept where he can still turn to his shot, any man to
+his catch (`SHOT_TURN`, `CATCH_TURN`).
 Quantile tables from 21 SportVU games. `settings.goOnW` 0 turns it off. Anything
 new a man is told goes on top of this: it need not know how he is moving.
 
@@ -208,6 +212,19 @@ soon as NBA men were. Such a screen is set on the man his own defender is by
 the matchup, not on whoever is nearest. `OFF_LEAN` weighs the planner's kinds
 of screen off the ball so they are for the next catcher as often as theirs.
 `settings.offLook` 0 turns the look off, `settings.offLean` sets the weights.
+
+**Two whose ways cross are in a screen** (`offWays.ts`, `planAction` in
+`engine.ts`). The planner's odds for a screen of one mate for another go by the
+ways the two were just laid too - how near they come, how far he goes, how far
+apart they are - fitted on top of its own over 40,393 NBA states.
+`settings.offWays` 0 turns it off. (`OFF_LEAN` is fitted with it on.)
+
+**Room off the ball** (`offRoom.ts`, `ROOM OFF THE BALL` in `engine.ts`). Two
+mates off the ball and not in a screen together come no nearer each other in
+0.4 s than NBA pairs as far apart and closing as fast did, at the draw of the
+two of them; ours ran by one another with nothing called near twice as often.
+Not while the drive is in at either's man (`behindHelp.ts`). 81 SportVU games.
+`settings.offRoomW` 0 turns it off.
 
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the

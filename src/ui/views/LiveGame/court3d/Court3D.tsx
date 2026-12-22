@@ -71,6 +71,7 @@ import {
 	pageStarting,
 	startFirstHere,
 	stageCourt,
+	leftToBuild,
 	stageFirst,
 	stagingWantsMore,
 	type Wants,
@@ -2005,9 +2006,10 @@ const HAND_OVER_MS = 20_000;
 // HELD BACK: the rest of a game built beside its picture. On the machine that
 // deploys it, the phone's memory test (tools/court3d-memory/budget.ts gate)
 // had the tab at 1,611 to 2,058 MB at most over nine runs of it - its line
-// 1,780 - and 1,437 to 1,570 with the game built whole first; clearing up as
-// they go (clearUp.ts) took 300 MB off here and nothing there. So whole
-// first, behind the lead-in, till it holds less there too. 2026-12-22.
+// 1,780 - and 1,437 to 1,570 with the game built whole first. (Safari made to
+// clear up as they go took 300 MB off here and nothing there: a builder holds
+// some 220 MB of its own cleared up in full.) So whole first, behind the
+// lead-in, till it holds less there too. 2026-12-22.
 const BUILDS_BESIDE: boolean = false;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
@@ -2018,7 +2020,10 @@ const useBuiltFirst = (
 	building: number | undefined;
 	handOver: () => void;
 	goOn: () => void;
+	allBuilt: () => boolean;
 } => {
+	// (All of it built here just now, none of it before.)
+	const fresh = useRef(true);
 	const theCourtsNow = useRef<(() => void) | undefined>(undefined);
 	const goesOn = useRef<(() => void) | undefined>(undefined);
 	const { gender } = useLocal(["gender"]);
@@ -2029,67 +2034,102 @@ const useBuiltFirst = (
 	);
 	useEffect(() => {
 		const why = wanted();
-		if (!why || !p.events) {
+		const ac = new AbortController();
+		const input = p.events
+			? courtInputOf(p.events, p.boxScore, gender)
+			: undefined;
+		// (On the league's clock, and some of it built already - see ahead.ts:
+		// in on it that much sooner.)
+		const found = async () => {
+			const left =
+				join && input
+					? await leftToBuild(input, join.on(roomNow())).catch(() => 1)
+					: 1;
+			if (!ac.signal.aborted) {
+				join?.found(left);
+			}
+			return left;
+		};
+		if (!why || !input) {
 			setSt({ gid });
-			return;
+			void found().then(stagingWantsMore);
+			return () => {
+				ac.abort();
+			};
 		}
 		setSt({ gid, at: 0 });
-		const ac = new AbortController();
 		const up = courtUp(gid);
-		const parts = partsOf(p.events);
-		const k = join
-			? join(roomNow(), undefined, joinTakes(joinUsual()))
-			: parts.findIndex((part) => p.cursor <= part.to);
-		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
-		// (Its picture can start on this one. The last there is, on a phone
-		// with no room to build beside it.)
-		const through = BUILDS_BESIDE && buildsBesideHere() ? at : parts.length - 1;
-		const t0 = performance.now();
-		logLine(
-			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
-		);
-		// (How near the page is to the end of its memory meanwhile: its
-		// builders as many as it has room for - see stageCourt.ts SIDE BY
-		// SIDE.)
-		const unwatch = watchMemory();
-		let far = through;
-		void stageFirst(
-			courtInputOf(p.events, p.boxScore, gender),
-			at,
-			(done) => {
-				if (!ac.signal.aborted) {
-					setSt({ gid, at: done });
-				}
-			},
-			ac.signal,
-			() => far,
-		).then((how) => {
+		const parts = partsOf(input.events);
+		let unwatch = () => {};
+		const begin = (left: number) => {
 			if (ac.signal.aborted) {
 				return;
 			}
+			const k = join
+				? join(roomNow(), undefined, joinTakes(joinUsual()))
+				: parts.findIndex((part) => p.cursor <= part.to);
+			const at = k < 0 ? Math.max(0, parts.length - 1) : k;
+			// (Its picture can start on this one. The last there is, on a phone
+			// with no room to build beside it.)
+			const through =
+				BUILDS_BESIDE && buildsBesideHere() ? at : parts.length - 1;
+			const t0 = performance.now();
 			logLine(
-				how === "saved"
-					? `game ${gid} built already, read back from this device`
-					: how === "staged"
-						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
-						: `game ${gid} not built first: staged beside the picture after all`,
+				`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
 			);
-			// (Kept for the court till it is on the page: its lead-in may have a
-			// way to go, and the game goes on being built under it, nothing of the
-			// 3D there yet. Then no more of it begun till the court asks for it,
-			// its own start first: see stageCourt.ts START ORDER.)
-			goesOn.current = () => {
-				far = Infinity;
-				stagingWantsMore();
-			};
-			theCourtsNow.current = () => {
-				far = through;
-				up();
-				unwatch();
-				setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
-			};
-			setSt({ gid });
-		});
+			// (How near the page is to the end of its memory meanwhile: its
+			// builders as many as it has room for - see stageCourt.ts SIDE BY
+			// SIDE.)
+			unwatch = watchMemory();
+			let far = through;
+			void stageFirst(
+				input,
+				at,
+				(done) => {
+					if (!ac.signal.aborted) {
+						setSt({ gid, at: done });
+					}
+				},
+				ac.signal,
+				() => far,
+			).then((how) => {
+				if (ac.signal.aborted) {
+					return;
+				}
+				fresh.current = left === 1 && how === "staged";
+				if (join && how && through === parts.length - 1) {
+					join.left = 0;
+				}
+				logLine(
+					how === "saved"
+						? `game ${gid} built already, read back from this device`
+						: how === "staged"
+							? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
+							: `game ${gid} not built first: staged beside the picture after all`,
+				);
+				// (Kept for the court till it is on the page: its lead-in may have a
+				// way to go, and the game goes on being built under it, nothing of the
+				// 3D there yet. Then no more of it begun till the court asks for it,
+				// its own start first: see stageCourt.ts START ORDER.)
+				goesOn.current = () => {
+					far = Infinity;
+					stagingWantsMore();
+				};
+				theCourtsNow.current = () => {
+					far = through;
+					up();
+					unwatch();
+					setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
+				};
+				setSt({ gid });
+			});
+		};
+		fresh.current = true;
+		if (join) {
+			void found().then(begin);
+		} else {
+			begin(1);
+		}
 		return () => {
 			theCourtsNow.current = undefined;
 			goesOn.current = undefined;
@@ -2107,10 +2147,12 @@ const useBuiltFirst = (
 	const goOn = useCallback(() => {
 		goesOn.current?.();
 	}, []);
+	const allBuilt = useCallback(() => fresh.current, []);
 	return {
 		building: st.gid === gid ? st.at : wanted() ? 0 : undefined,
 		handOver,
 		goOn,
+		allBuilt,
 	};
 };
 
@@ -2168,7 +2210,7 @@ const Court3D = (props: Props) => {
 		() => (clock && events ? makeClockJoin(clock, events) : undefined),
 		[clock, events],
 	);
-	const { building, handOver, goOn } = useBuiltFirst(props, join);
+	const { building, handOver, goOn, allBuilt } = useBuiltFirst(props, join);
 	const gid: number | undefined = props.boxScore?.gid;
 	// (On the league's clock: how long it took to come up - its first part in
 	// and its picture up. See clockJoin.ts.)
@@ -2185,7 +2227,10 @@ const Court3D = (props: Props) => {
 		if (join && c.staged && c.up && c.from !== undefined) {
 			const ms = performance.now() - c.from;
 			c.from = undefined;
-			joinTook(ms, joinUsual());
+			// (One built already, or some of it, says nothing of the next.)
+			if (allBuilt()) {
+				joinTook(ms, joinUsual());
+			}
 			logLine(
 				`on the league's clock: ready to show ${(ms / 1000).toFixed(1)} s after it was opened`,
 			);

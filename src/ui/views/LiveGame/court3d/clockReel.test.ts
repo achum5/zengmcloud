@@ -402,6 +402,21 @@ describe("coming in on it", () => {
 		assert.strictEqual(join(later + 1000, undefined, takes), again);
 	});
 
+	test("built already: where the clock is, however late its picture", () => {
+		const join = makeClockJoin(game, g.events);
+		const takes = into(6) - into(2);
+		join.left = 0;
+		assert.strictEqual(join(into(2) + 500, undefined, takes), 2);
+		// (The picture longer coming up than the part is on.)
+		assert.strictEqual(join(into(4) + 500, undefined, takes), 4);
+		// (Half of it: that much sooner.)
+		const some = makeClockJoin(game, g.events);
+		some.left = 0.5;
+		const half = some(into(2) + 500, undefined, takes);
+		assert.isAbove(half, 2);
+		assert.isBelow(half, 6);
+	});
+
 	test("one staged already from before is gone on with", () => {
 		const join = makeClockJoin(game, g.events);
 		const now = into(3) + 500;

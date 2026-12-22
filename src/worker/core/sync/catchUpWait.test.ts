@@ -165,6 +165,8 @@ test("scene reads behind play buttons skip capture, so the guard never stops the
 		"getHeadlineScene",
 		"getDraftClock",
 		"getReplayFeed",
+		"courtGamesAhead",
+		"getCourtFeed",
 	]) {
 		assert.include(skipBlock, `"${name}"`);
 	}
