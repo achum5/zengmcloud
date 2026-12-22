@@ -51,6 +51,7 @@
 
 /* global document, window, Worker, SharedWorker, WorkerOptions */
 import {
+	appendFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -135,6 +136,7 @@ const heard = (line: string) => {
 		});
 	}
 };
+let rawLeft = 3_000_000;
 const hearGcs = () => {
 	process.env.DEBUG = "pw:browser";
 	const write = process.stderr.write.bind(process.stderr);
@@ -148,6 +150,10 @@ const hearGcs = () => {
 		rest = lines.pop() ?? "";
 		for (const line of lines) {
 			heard(line);
+			if (rawLeft > 0 && process.env.BUDGET_RAW) {
+				rawLeft -= line.length;
+				appendFileSync(process.env.BUDGET_RAW, `${line}\n`);
+			}
 		}
 		return true;
 	}) as typeof process.stderr.write;

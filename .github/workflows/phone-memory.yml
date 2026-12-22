@@ -16,13 +16,14 @@ concurrency:
 
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4, 5, 6]
+        run: [1, 2, 3]
+        os: [ubuntu-latest, ubuntu-24.04]
     env:
       SPORT: basketball
     steps:
@@ -35,20 +36,17 @@ jobs:
           node-version: "24.x"
       - run: pnpm install
       - run: node --run build > /tmp/build.log 2>&1 || true
-      # (4-6: the same with the machine's huge pages off, which an iPhone
-      # doesn't have, to see how much of the count is theirs.)
-      - if: ${{ matrix.run > 3 }}
-        run: echo never | sudo tee /sys/kernel/mm/transparent_hugepage/enabled
       - run: |
           mkdir -p /tmp/gate
-          { cat /sys/kernel/mm/transparent_hugepage/{enabled,defrag}; uname -r; free -m; lscpu; } > /tmp/gate/machine.txt
+          { cat /sys/kernel/mm/transparent_hugepage/{enabled,defrag}; uname -r; free -m; lscpu; cat /etc/os-release; } > /tmp/gate/machine.txt
           pnpm exec playwright install --with-deps webkit
+          node tools/zz/probe.mjs > /tmp/gate/probe.txt 2> /tmp/gate/probe.err || true
           node tools/preview.ts > /tmp/gate/preview.log 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
-          node tools/court3d-memory/budget.ts gate --out /tmp/gate/run.json > /tmp/gate/gate.txt 2>&1 || true
+          BUDGET_RAW=/tmp/gate/raw.log node tools/court3d-memory/budget.ts gate --out /tmp/gate/run.json > /tmp/gate/gate.txt 2>&1 || true
           cp /tmp/build.log /tmp/gate/ || true
           tail -20 /tmp/gate/gate.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: gate-${{ matrix.run }}
+          name: gate-${{ matrix.os }}-${{ matrix.run }}
           path: /tmp/gate
