@@ -21,7 +21,12 @@ import {
 	LIGHT_URL,
 } from "./bowlData.ts";
 import { type BowlChunk, boxInSight } from "./bowlChunks.ts";
-import { seatDrawn, seatParts, type SeatParts } from "./bowlSeats.ts";
+import {
+	seatBehindDrawn,
+	seatDrawn,
+	seatParts,
+	type SeatParts,
+} from "./bowlSeats.ts";
 import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import {
@@ -1516,7 +1521,10 @@ const builtOf = (w: Works, bowl: Bowl): Built => {
 	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
 	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
 	const parts = seatParts(model);
-	buffer(parts.index, gl.ELEMENT_ARRAY_BUFFER);
+	buffer(
+		Uint16Array.from([...parts.index, ...parts.behind.index]),
+		gl.ELEMENT_ARRAY_BUFFER,
+	);
 	const seatInst = instOf(gl, seats, [
 		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
 		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
@@ -2471,6 +2479,118 @@ const runsOf = (
 	return { tris, fans, seats };
 };
 
+// The program its seats are drawn with, told how they are here, their model
+// ready - and the one its shell is, and its light if it is in.
+const seatsOn = (c: Card, bowl: Bowl, look: BowlLook, m: Float32Array) => {
+	const { gl, works, built } = c;
+	gl.useProgram(works.seats.p);
+	gl.uniformMatrix4fv(works.seats.u("uM"), false, m);
+	gl.uniform1f(works.seats.u("uUnit"), bowl.unit);
+	gl.uniform1f(works.seats.u("uBright"), bowl.brightest);
+	gl.uniform3fv(works.seats.u("uSeat"), linear(look.seatColor));
+	gl.uniform3fv(
+		works.seats.u("uSeatDark"),
+		linear(look.seatDark ?? look.seatColor),
+	);
+	gl.uniform3fv(
+		works.seats.u("uBench"),
+		linear(look.benchColor ?? look.seatColor),
+	);
+	gl.uniform4fv(works.seats.u("uShell"), [
+		...linear(look.seatShell ?? look.seatColor),
+		look.seatShell && bowl.seatModel ? 1 : 0,
+	]);
+	gl.bindVertexArray(built.seatVao);
+};
+const shellOn = (c: Card, bowl: Bowl, look: BowlLook, m: Float32Array) => {
+	const { gl, works, built } = c;
+	gl.useProgram(works.shell.p);
+	shellColors(works, bowl);
+	gl.uniformMatrix4fv(works.shell.u("uM"), false, m);
+	gl.uniform1f(works.shell.u("uUnit"), bowl.unit);
+	gl.uniform1f(works.shell.u("uBright"), bowl.brightest);
+	gl.uniform1f(
+		works.shell.u("uRound"),
+		bowl.anchors.ribbonRound ? bowl.anchors.ribbonRound / RIBBON_PIC_FT : 1,
+	);
+	gl.uniform1i(works.shell.u("uClear"), 0);
+	gl.uniform3fv(
+		works.shell.u(`uAlbedo[${TRIM}]`),
+		linear(look.trimColor ?? ALBEDO.trim!),
+	);
+	gl.activeTexture(gl.TEXTURE1);
+	upload(gl, c.slots.wall, look.wall);
+	gl.activeTexture(gl.TEXTURE2);
+	upload(gl, c.slots.ribbon, look.ribbon);
+	const light = lightOf(c);
+	gl.activeTexture(gl.TEXTURE5);
+	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
+	gl.uniform1f(works.shell.u("uLmOn"), light ? 1 : 0);
+	gl.bindVertexArray(built.shellVao);
+	return light;
+};
+
+// THE FRONT ROWS OF THE NEAR SIDE, for a camera up in it looking out over
+// them (see nearRows.ts): the first `rows` of them, the building and its
+// seats, drawn after the floor is, over it, by the frame's own camera `m` -
+// once the bowl itself has been, this frame. Those in the seats are
+// gpu/courtsidePeople.ts's to draw. (It leaves the card's units as it used
+// them: see gpu/men.ts menUnknown.)
+export const nearRowsOn = (
+	gl: WebGL2RenderingContext,
+	cam: Camera,
+	bowl: Bowl,
+	look: BowlLook,
+	m: Float32Array,
+	rows: number,
+	W: number,
+) => {
+	const c = inBowls.get(gl);
+	const tone = c && toneOf(c.works);
+	if (!c || c.bowl !== bowl || !tone || rows < 1) {
+		return;
+	}
+	const { built } = c;
+	const mine = bowl.chunks.filter(
+		(ch) => ch.rows && boxInSight(m, ch.rows.box[rows - 1]!),
+	);
+	gl.activeTexture(gl.TEXTURE0);
+	gl.bindTexture(gl.TEXTURE_3D, tone);
+	gl.enable(gl.DEPTH_TEST);
+	gl.depthFunc(gl.LEQUAL);
+	gl.depthMask(true);
+	gl.disable(gl.BLEND);
+	gl.disable(gl.CULL_FACE);
+	seatsOn(c, bowl, look, m);
+	for (const ch of mine) {
+		const n = ch.rows!.seat[rows - 1]!;
+		if (n > 0) {
+			pointFrom(gl, built.seatInst, ch.seat[0]);
+			gl.drawElementsInstanced(
+				gl.TRIANGLES,
+				seatBehindDrawn(built.seatParts, ch.rows!.box[rows - 1]!, cam, W),
+				gl.UNSIGNED_SHORT,
+				built.seatParts.index.length * 2,
+				n,
+			);
+		}
+	}
+	shellOn(c, bowl, look, m);
+	const wide = bowl.index instanceof Uint32Array;
+	for (const ch of mine) {
+		const n = ch.rows!.tri[rows - 1]!;
+		if (n > 0) {
+			gl.drawElements(
+				gl.TRIANGLES,
+				n,
+				wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+				ch.tri[0] * (wide ? 4 : 2),
+			);
+		}
+	}
+	gl.bindVertexArray(null);
+};
+
 const paint = (
 	c: Card,
 	tone: WebGLTexture,
@@ -2618,56 +2738,17 @@ const paint = (
 	gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 
 	// The seats.
-	gl.useProgram(works.seats.p);
-	gl.uniformMatrix4fv(works.seats.u("uM"), false, m);
-	gl.uniform1f(works.seats.u("uUnit"), bowl.unit);
-	gl.uniform1f(works.seats.u("uBright"), bowl.brightest);
-	gl.uniform3fv(works.seats.u("uSeat"), linear(look.seatColor));
-	gl.uniform3fv(
-		works.seats.u("uSeatDark"),
-		linear(look.seatDark ?? look.seatColor),
-	);
-	gl.uniform3fv(
-		works.seats.u("uBench"),
-		linear(look.benchColor ?? look.seatColor),
-	);
-	gl.uniform4fv(works.seats.u("uShell"), [
-		...linear(look.seatShell ?? look.seatColor),
-		look.seatShell && bowl.seatModel ? 1 : 0,
-	]);
-	gl.bindVertexArray(built.seatVao);
+	seatsOn(c, bowl, look, m);
 	for (const { at, n, corners } of seats) {
 		pointFrom(gl, built.seatInst, at);
 		gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0, n);
 	}
 
 	// The shell.
-	gl.useProgram(works.shell.p);
-	shellColors(works, bowl);
-	gl.uniformMatrix4fv(works.shell.u("uM"), false, m);
-	gl.uniform1f(works.shell.u("uUnit"), bowl.unit);
-	gl.uniform1f(works.shell.u("uBright"), bowl.brightest);
-	gl.uniform1f(
-		works.shell.u("uRound"),
-		bowl.anchors.ribbonRound ? bowl.anchors.ribbonRound / RIBBON_PIC_FT : 1,
-	);
-	gl.uniform1i(works.shell.u("uClear"), 0);
-	gl.uniform3fv(
-		works.shell.u(`uAlbedo[${TRIM}]`),
-		linear(look.trimColor ?? ALBEDO.trim!),
-	);
-	gl.activeTexture(gl.TEXTURE1);
-	upload(gl, c.slots.wall, look.wall);
-	gl.activeTexture(gl.TEXTURE2);
-	upload(gl, c.slots.ribbon, look.ribbon);
-	const light = lightOf(c);
+	const light = shellOn(c, bowl, look, m);
 	c.coming =
 		(!!c.bowl.lm && !light) ||
 		(!!bake && !baked && !!works.fanBake && !!works.bakeVao && !c.bakeFails);
-	gl.activeTexture(gl.TEXTURE5);
-	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
-	gl.uniform1f(works.shell.u("uLmOn"), light ? 1 : 0);
-	gl.bindVertexArray(built.shellVao);
 	for (let i = 0; i < tris.length; i += 2) {
 		gl.drawElements(
 			gl.TRIANGLES,

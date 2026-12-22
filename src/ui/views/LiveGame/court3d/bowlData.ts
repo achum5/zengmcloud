@@ -2,6 +2,7 @@ import { collegeArenaTier } from "../../../../common/collegeArenas.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import { type BowlChunk, chunkBowl } from "./bowlChunks.ts";
 import type { Camera } from "./camera.ts";
+import { type NearRow, nearRowsOf } from "./nearRows.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 
 // THE BOWL OF THE BUILDING, BUILT IN BLENDER (see tools/court3d-arena/
@@ -174,6 +175,8 @@ export type Bowl = {
 	// are the near side's - past the near sideline's stands' front, the
 	// last of each.
 	near: { opaque: number; clear: number; seats: number };
+	// The near side's front rows (see nearRows.ts).
+	rows: NearRow[];
 	anchors: BowlAnchors;
 	// Its opaque triangles and its seats in pieces round and up it, in their
 	// order (see bowlChunks.ts): to draw only those in sight.
@@ -273,8 +276,10 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 		seatModel,
 		brightest,
 		near,
+		rows: [] as NearRow[],
 		anchors,
 	};
+	bowl.rows = nearRowsOf(bowl);
 	return { ...bowl, chunks: chunkBowl(bowl) };
 };
 

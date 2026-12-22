@@ -78,7 +78,7 @@ import {
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getCalendarIfDated } from "./calendar.ts";
 import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
-import { dueThisSeason } from "../core/game/dayClose.ts";
+import { getDayDue } from "../core/game/dayDue.ts";
 import {
 	getPlannedPlayoffGames,
 	lastNight,
@@ -98,6 +98,20 @@ import type { Game, NationalTag } from "../../common/types.ts";
 
 // A college night's games told in its recap: the most a night reads.
 const COLLEGE_RECAP_GAMES = 24;
+
+// A college night's games as its stories are ranked: each one's recap, its
+// headline without the score, its schools' Top 25 places going in.
+const collegeGamesOf = (night: Game[], heads: Record<number, string>) =>
+	new Map(
+		night.map((game) => [
+			game.gid,
+			{
+				note: game.note,
+				head: heads[game.gid],
+				ranks: game.teams.map((t) => (t as { rank?: number }).rank),
+			},
+		]),
+	);
 
 // A college box score as the hub reads a night's games (dailyScheduleHub.ts):
 // its stat lines, who won.
@@ -122,8 +136,9 @@ const hubGameOfBox = (game: Game): RecapGame =>
 		})),
 	}) as unknown as RecapGame;
 
-// Tonight's games to come told on its front page, at most.
-const NUM_PREVIEWS = 6;
+// A night's games to come with a headline, at most (all of a pro night's: each
+// is on its game's card).
+const NUM_PREVIEWS = 20;
 
 // (Of a college night's hundred games, the season is read for the biggest.)
 const NUM_COLLEGE_PREVIEWS_READ = 12;
@@ -141,7 +156,10 @@ const previewGame = ({
 	myTid,
 	standings,
 	topPlayers,
+	ahead,
 }: {
+	// A night past tonight's.
+	ahead: boolean;
 	game: Awaited<ReturnType<typeof getUpcoming>>[number];
 	college: boolean;
 	last: { home: number; away: number } | undefined;
@@ -208,6 +226,7 @@ const previewGame = ({
 			: {}),
 		...(game.finals ? { finals: true } : {}),
 		...(last ? { last } : {}),
+		...(ahead ? { ahead } : {}),
 	};
 };
 
@@ -229,12 +248,14 @@ const processInputs = (params: RouteParams<"dailySchedule">) => {
 		}
 	}
 
-	if (params.season === "today") {
+	// (live: today, its live games playing at the top of it.)
+	if (params.season === "today" || params.season === "live") {
 		return {
 			cid,
 			day: undefined,
 			season: g.get("season"),
 			today: true,
+			watch: params.season === "live",
 			college,
 		};
 	}
@@ -288,6 +309,7 @@ export default defineView({
 			(inputs.season === currentSeason && updateEvents.has("liveGames")) ||
 			// A background sim refined the point spreads, so the numbers next to
 			// each game changed.
+			inputs.watch !== prevInputs?.watch ||
 			inputs.season !== prevInputs?.season ||
 			inputs.day !== prevOutput.day ||
 			inputs.cid !== prevInputs?.cid ||
@@ -532,13 +554,12 @@ export default defineView({
 					}
 					// (Or a day with its games all played that hasn't ended yet -
 					// game/dayClose.ts.)
-					const due = g.get("dayCloseDue");
 					if (
 						liveDay === undefined &&
 						!college &&
-						dueThisSeason(due, inputs.season)
+						inputs.season === g.get("season")
 					) {
-						liveDay = due.day;
+						liveDay = (await getDayDue())?.day;
 					}
 					if (
 						liveDay !== undefined &&
@@ -920,23 +941,26 @@ export default defineView({
 					.map((game) => game.completedGame)
 					.filter((game) => game !== undefined)
 					.filter((game) => !gate?.hidden.has(game.gid));
+				// A school's branding that season, its Top 25 rank going in (an
+				// older past season's game kept none: its final rank).
+				const brandings = college
+					? await schoolBrandings(inputs.season)
+					: undefined;
+				const withSchools = (game: Game): Game => ({
+					...game,
+					numPeriods: game.numPeriods ?? 2,
+					teams: game.teams.map((t, j) => ({
+						...t,
+						rank:
+							inputs.season === currentSeason || t.rank !== undefined
+								? gameRank(game, j)
+								: ranks.get(t.tid),
+						branding: brandings?.get(t.tid),
+					})) as unknown as Game["teams"],
+				});
 				if (college) {
-					// A school's branding that season, its Top 25 rank going in (an
-					// older past season's game kept none: its final rank).
-					const brandings = await schoolBrandings(inputs.season);
 					for (const [i, game] of completed.entries()) {
-						completed[i] = {
-							...game,
-							numPeriods: game.numPeriods ?? 2,
-							teams: game.teams.map((t, j) => ({
-								...t,
-								rank:
-									inputs.season === currentSeason || t.rank !== undefined
-										? gameRank(game, j)
-										: ranks.get(t.tid),
-								branding: brandings.get(t.tid),
-							})) as unknown as Game["teams"],
-						};
+						completed[i] = withSchools(game);
 					}
 				}
 
@@ -1131,11 +1155,11 @@ export default defineView({
 				// score.)
 				let collegeHeads: Record<number, string> = {};
 				let standings: RecapDayStandings | undefined;
-				if (completed.length > 0 && college) {
-					// A college night's: the coach's school's game, every game
-					// with a Top 25 school, the national tournament's (in the
-					// order the page puts them: the coach's, then by rank).
-					const picked = completed
+				// A college night's: the coach's school's game, every game with a
+				// Top 25 school, the national tournament's (in the order the page
+				// puts them: the coach's, then by rank).
+				const collegeRecapGids = () =>
+					completed
 						.filter(
 							(game) =>
 								game.teams.some(
@@ -1145,10 +1169,12 @@ export default defineView({
 										userTids.has(t.tid),
 								) || (game as { kind?: string }).kind === "ncaa",
 						)
-						.slice(0, COLLEGE_RECAP_GAMES);
+						.slice(0, COLLEGE_RECAP_GAMES)
+						.map((game) => game.gid);
+				if (completed.length > 0 && college) {
 					const recaps = await getAutoRecapsForCollegeDay({
 						season: inputs.season,
-						gids: picked.map((game) => game.gid),
+						gids: collegeRecapGids(),
 					});
 					autoDayRecap = recaps.dayRecap;
 					collegeHeads = { ...recaps.heads };
@@ -1278,6 +1304,15 @@ export default defineView({
 					].slice(0, NUM_INJURIES);
 				}
 
+				const todayDay =
+					inputs.season !== currentSeason
+						? undefined
+						: college
+							? collegeToday
+							: deadline && schedule?.[0]?.day === deadline.day
+								? deadline.gamesDay
+								: schedule?.[0]?.day;
+
 				return {
 					lastMeetings,
 					dayIsPlayoffs,
@@ -1297,12 +1332,12 @@ export default defineView({
 							}))
 						: completed,
 					hub,
-					// The front page: a night that's over, and tonight as far as it
-					// has gone (its games to come have their own stories:
+					// The front page: a night that's over, tonight as far as it has
+					// gone, a night ahead (games to come have their own stories:
 					// `previews`).
 					front:
 						__SPORT === "basketball" &&
-						(isToday || (upcoming.length === 0 && recapGames.length > 0))
+						(isToday || upcoming.length > 0 || recapGames.length > 0)
 							? await buildFront({
 									games: recapGames,
 									season: inputs.season,
@@ -1310,22 +1345,27 @@ export default defineView({
 									through: recapGames.length > 0 ? day : day - 1,
 									hidden: gate?.hidden,
 									liveShown: gate ? await getLiveShown() : undefined,
-									date: dateByDay.get(day),
+									// (A night ahead: the news as of today.)
+									date: dateByDay.get(
+										recapGames.length > 0 ? day : (todayDay ?? day),
+									),
+									isToday: day === todayDay || recapGames.length === 0,
+									injuries: hub.injuries,
+									...(dayIsPlayoffs
+										? {
+												playoffTids: new Set(
+													[...completed, ...upcoming].flatMap((game) =>
+														game.teams.map((t) => t.tid),
+													),
+												),
+											}
+										: {}),
 									college: !!college,
 									standings,
 									watchPids: watchScope?.pids,
 									...(college
 										? {
-												collegeGames: new Map(
-													completed.map((game) => [
-														game.gid,
-														{
-															note: (game as any).note as string | undefined,
-															head: collegeHeads[game.gid],
-															ranks: game.teams.map((t: any) => t.rank),
-														},
-													]),
-												),
+												collegeGames: collegeGamesOf(completed, collegeHeads),
 											}
 										: {}),
 								})
@@ -1333,14 +1373,7 @@ export default defineView({
 					nights,
 					// The night the league is on, for the strip's "today" (at the
 					// deadline, its night's).
-					todayDay:
-						inputs.season !== currentSeason
-							? undefined
-							: college
-								? collegeToday
-								: deadline && schedule?.[0]?.day === deadline.day
-									? deadline.gamesDay
-									: schedule?.[0]?.day,
+					todayDay,
 					// The trade deadline still to come before this night's games, and
 					// whether it is the next thing the league does.
 					deadline:
@@ -1388,7 +1421,7 @@ export default defineView({
 			const { dayIsPlayoffs, lastMeetings, seasonGames, ...shownInfo } = info;
 			// Tonight's games still to come, told like its stories.
 			let previews: HubPreview[] = [];
-			if (__SPORT === "basketball" && info.isToday) {
+			if (__SPORT === "basketball") {
 				const toCome = info.upcoming
 					.filter((game) => !game.live && game.teams.every((t) => t.tid >= 0))
 					.map((game) => ({
@@ -1400,6 +1433,7 @@ export default defineView({
 							myTid: college ? userSchoolTid : g.get("userTid"),
 							standings: info.hub.standings,
 							topPlayers,
+							ahead: !info.isToday,
 						}),
 					}));
 				const read = college
@@ -1515,6 +1549,7 @@ export default defineView({
 				season: inputs.season,
 				ties: !college && season.hasTies("current"),
 				topPlayers,
+				watch: !!inputs.watch,
 			};
 		}
 	},

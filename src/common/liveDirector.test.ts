@@ -262,6 +262,7 @@ describe("createLiveDirector", () => {
 		director.cut(1, 0);
 		const games = [{ gid: 2, heat: 20 }];
 		assert.strictEqual(director.next(games, 100 * s), undefined);
+		assert.strictEqual(director.next(games, 101 * s, { playing: false }), 2);
 		assert.strictEqual(director.next(games, 108 * s), 2);
 		// (With none to go to, it stays up.)
 		assert.strictEqual(director.next([], 200 * s), undefined);
@@ -274,10 +275,13 @@ describe("createLiveDirector", () => {
 			{ gid: 1, heat: 1 },
 			{ gid: 2, heat: 90 },
 		];
-		assert.strictEqual(director.next(games, 500 * s, true), undefined);
+		assert.strictEqual(
+			director.next(games, 500 * s, { stay: true }),
+			undefined,
+		);
 		const over = [{ gid: 2, heat: 90 }];
-		assert.strictEqual(director.next(over, 501 * s, true), undefined);
-		assert.strictEqual(director.next(over, 510 * s, true), 2);
+		assert.strictEqual(director.next(over, 501 * s, { stay: true }), undefined);
+		assert.strictEqual(director.next(over, 510 * s, { stay: true }), 2);
 	});
 
 	test("one that wouldn't load is let be for a while", () => {

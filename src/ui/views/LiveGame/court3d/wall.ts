@@ -97,6 +97,9 @@ export type CourtSays =
 	| { k: "bug"; now: BugNow }
 	| { k: "ended"; on: boolean }
 	| { k: "late"; on: boolean }
+	// THE GAME STANDS STILL FOR MORE OF IT: played up to the end of what is
+	// staged of it, the next part not in yet - or on again.
+	| { k: "waits"; on: boolean }
 	| { k: "tip"; on: boolean }
 	| {
 			k: "intro";

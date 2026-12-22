@@ -14,6 +14,12 @@ import { formatTip } from "./tipTimes.ts";
 // clock gets to its tip (tipTimes.ts), and the day ends at midnight
 // (game/dayClose.ts).
 //
+// A PLAYOFF NIGHT is one its users play their part of. The other games tip
+// and are played live by the clock as on any day, but the night isn't over
+// till every user's own game is played and every game still live has got to
+// its final - however long past its stretch of time that is - and the next
+// one's games come after that (ClockWaits).
+//
 // Pure, all of it: a time on the clock follows from the real time and the
 // three numbers the device in charge of simming shares with the room
 // (LeagueClock), so every device reads the same one.
@@ -25,8 +31,9 @@ export const CLOCK_OPENS = 17 * 60;
 export const CLOCK_CLOSES = 24 * 60;
 
 // The clock of one league day: minutes after midnight ET run from fromEt at
-// opensAt (ms) to midnight at closesAt.
-export type LeagueClock = ClockBlock & { fromEt: number };
+// opensAt (ms) to midnight - or toEt, for one that goes on past it - at
+// closesAt.
+export type LeagueClock = ClockBlock & { fromEt: number; toEt?: number };
 
 // Where a day's clock starts, from its games' tips.
 export const clockFrom = (tips: Iterable<number>) => {
@@ -34,14 +41,24 @@ export const clockFrom = (tips: Iterable<number>) => {
 	return first === Infinity ? CLOCK_OPENS : first - CLOCK_LEAD;
 };
 
+// Where a playoff night's clock ends: with its last game over (common/
+// clockGame.ts), one that goes to overtime too.
+const LAST_GAME = 150;
+export const playoffClockTo = (tips: Iterable<number>) =>
+	Math.max(CLOCK_CLOSES, Math.max(...tips) + LAST_GAME);
+
 // Real milliseconds in one minute of the clock.
-export const msPerClockMinute = ({ opensAt, closesAt, fromEt }: LeagueClock) =>
-	(closesAt - opensAt) / (CLOCK_CLOSES - fromEt);
+export const msPerClockMinute = ({
+	opensAt,
+	closesAt,
+	fromEt,
+	toEt = CLOCK_CLOSES,
+}: LeagueClock) => (closesAt - opensAt) / (toEt - fromEt);
 
 // The clock's time, in minutes after midnight ET.
 export const clockTime = (clock: LeagueClock, now: number) =>
 	Math.min(
-		CLOCK_CLOSES,
+		clock.toEt ?? CLOCK_CLOSES,
 		Math.max(
 			clock.fromEt,
 			clock.fromEt + (now - clock.opensAt) / msPerClockMinute(clock),
@@ -51,6 +68,22 @@ export const clockTime = (clock: LeagueClock, now: number) =>
 // When the clock gets to a time.
 export const clockReaches = (clock: LeagueClock, et: number) =>
 	clock.opensAt + (et - clock.fromEt) * msPerClockMinute(clock);
+
+// The teams a playoff night is waiting for, its time up (SyncedAutoPlay's
+// waitsFor and nextRunAt). Undefined: it isn't.
+export const nightWaitsFor = (
+	{
+		nextRunAt,
+		waitsFor,
+	}: { nextRunAt?: number | undefined; waitsFor?: number[] | undefined },
+	now: number,
+) =>
+	waitsFor !== undefined &&
+	waitsFor.length > 0 &&
+	nextRunAt !== undefined &&
+	now >= nextRunAt
+		? waitsFor
+		: undefined;
 
 // Where the days to come are timed from: now, or the next day's start when the
 // one before it ended early.
@@ -98,6 +131,18 @@ export const clockBlockAt = (
 
 // WHAT THE DEVICE IN CHARGE OF SIMMING DOES NEXT.
 
+// What a playoff night waits for before it ends.
+export type ClockWaits = {
+	// The teams whose users still have their own game tonight to play, or are
+	// playing it out.
+	tids: number[];
+	// A game is still being played live, and till when, if that's known (one
+	// its user is playing out takes as long as they take). Before the night
+	// has started, one of the day before's.
+	live: boolean;
+	liveTill?: number;
+};
+
 // The league's day as it stands (the worker's getClockDay).
 export type ClockDay = {
 	// Which day it is: season, day, and the date of a night only college plays.
@@ -109,18 +154,25 @@ export type ClockDay = {
 	// In front of a stop the room has to ready up for.
 	atStop: boolean;
 	fromEt: number;
+	toEt?: number;
 	// The tips of its games still to be simmed by the clock.
 	tips: number[];
+	// A playoff night.
+	waits?: ClockWaits;
 };
 
 // The day the clock is on, and its stretch of real time. done: it ended
 // before its time was up (somebody simmed the day), and the next one starts
 // with the next stretch. fromEt: where its clock started, which stays put
-// whatever becomes of its games since (missing on one kept from before this).
+// whatever becomes of its games since (missing on one kept from before this),
+// and so does toEt. waiting: its time is up, and it has gone on to wait for
+// its users' own games.
 export type ClockTurn = ClockBlock & {
 	key: string;
 	done: boolean;
 	fromEt?: number;
+	toEt?: number;
+	waiting?: boolean;
 };
 
 export type ClockStep =
@@ -134,6 +186,90 @@ export type ClockStep =
 // The tolerance the scheduler gives a moment to have arrived.
 const ARRIVED_MS = 250;
 
+type ClockPlan = {
+	turn: ClockTurn | undefined;
+	step: ClockStep;
+	clock: LeagueClock | undefined;
+};
+
+const turnClock = (turn: ClockTurn, day: ClockDay): LeagueClock => {
+	const toEt = turn.toEt ?? day.toEt;
+	return {
+		opensAt: turn.opensAt,
+		closesAt: turn.closesAt,
+		fromEt: turn.fromEt ?? day.fromEt,
+		...(toEt === undefined ? {} : { toEt }),
+	};
+};
+
+const newTurn = (block: ClockBlock, day: ClockDay): ClockTurn => ({
+	...block,
+	key: day.key,
+	done: false,
+	fromEt: day.fromEt,
+	...(day.toEt === undefined ? {} : { toEt: day.toEt }),
+});
+
+// A PLAYOFF NIGHT TAKES THE STRETCH ON NOW, its games still to tip one after
+// another. The night before may have waited for a user far into it, or the
+// season's last games may still be on: with most of the stretch left the clock
+// goes over what is left of it, and with less the night comes with the next
+// one. Undefined: it can't be said yet when it starts.
+const nightTurn = (
+	now: number,
+	day: ClockDay,
+	waits: ClockWaits,
+	block: ClockBlock,
+): ClockTurn | undefined => {
+	const from = waits.live && !day.begun ? waits.liveTill : now;
+	if (from === undefined) {
+		return undefined;
+	}
+	const turn = newTurn(block, day);
+	if (
+		day.tips.length === 0 ||
+		clockReaches(turnClock(turn, day), Math.min(...day.tips)) > from
+	) {
+		return turn;
+	}
+	if ((block.closesAt - from) * 2 < block.closesAt - block.opensAt) {
+		return { ...turn, done: true };
+	}
+	return {
+		...turn,
+		opensAt: from,
+		// (Part of it played already: on from the next tip.)
+		fromEt: day.begun ? Math.max(day.fromEt, clockFrom(day.tips)) : day.fromEt,
+	};
+};
+
+// What's left of a day whose time is up.
+const planEnd = (now: number, day: ClockDay, turn: ClockTurn): ClockPlan => {
+	const clock = turnClock(turn, day);
+	const { waits } = day;
+	if (waits && waits.tids.length > 0) {
+		return {
+			turn: { ...turn, waiting: true },
+			step: { type: "wait", until: undefined },
+			clock,
+		};
+	}
+	if (waits?.live) {
+		return {
+			turn,
+			step: {
+				type: "wait",
+				until:
+					waits.liveTill !== undefined && waits.liveTill > now
+						? waits.liveTill
+						: undefined,
+			},
+			clock,
+		};
+	}
+	return { turn, step: { type: "close" }, clock };
+};
+
 export const planClock = ({
 	now,
 	day,
@@ -144,13 +280,10 @@ export const planClock = ({
 	day: ClockDay;
 	turn: ClockTurn | undefined;
 	blockAt: (now: number) => ClockBlock | undefined;
-}): {
-	turn: ClockTurn | undefined;
-	step: ClockStep;
-	clock: LeagueClock | undefined;
-} => {
+}): ClockPlan => {
 	const block = blockAt(now);
 	const running = block !== undefined && block.opensAt <= now + ARRIVED_MS;
+	const { waits } = day;
 
 	if (turn && turn.key !== day.key) {
 		// Its day has ended.
@@ -169,27 +302,52 @@ export const planClock = ({
 		} else if (
 			!day.begun &&
 			!day.due &&
-			(day.atStop || now - turn.closesAt > turn.closesAt - turn.opensAt)
+			(day.atStop ||
+				(!waits && now - turn.closesAt > turn.closesAt - turn.opensAt))
 		) {
 			// None of it was played: the room isn't ready for it, or this device
 			// was away far past its end. It takes the stretch on now instead.
 			turn = undefined;
+		} else if (waits && day.tips.length > 0) {
+			// This device was away for some of a playoff night: the games it has
+			// left take the stretch on now, rather than all being played at once.
+			turn = undefined;
 		} else {
 			// Its end - a late one, when this device was away for it.
-			return {
-				turn,
-				step: { type: "close" },
-				clock: {
-					opensAt: turn.opensAt,
-					closesAt: turn.closesAt,
-					fromEt: turn.fromEt ?? day.fromEt,
-				},
-			};
+			return planEnd(now, day, turn);
 		}
 	}
 
-	if (turn === undefined && running && !day.atStop) {
-		turn = { ...block, key: day.key, done: false, fromEt: day.fromEt };
+	if (turn === undefined && !day.atStop) {
+		if (waits && day.begun && day.tips.length === 0) {
+			// Taken over from another device with nothing left to tip: the night
+			// is at its end.
+			const closesAt = Math.min(now, block?.opensAt ?? now);
+			return planEnd(
+				now,
+				day,
+				newTurn(
+					{
+						opensAt:
+							closesAt - (block ? block.closesAt - block.opensAt : 60_000),
+						closesAt,
+					},
+					day,
+				),
+			);
+		}
+		if (running && waits) {
+			turn = nightTurn(now, day, waits, block);
+			if (turn === undefined) {
+				return {
+					turn,
+					step: { type: "wait", until: undefined },
+					clock: undefined,
+				};
+			}
+		} else if (running) {
+			turn = newTurn(block, day);
+		}
 	}
 
 	if (turn === undefined || turn.done) {
@@ -209,15 +367,11 @@ export const planClock = ({
 							? next.opensAt
 							: next.closesAt,
 			},
-			clock: next && { ...next, fromEt: day.fromEt },
+			clock: next && turnClock(newTurn(next, day), day),
 		};
 	}
 
-	const clock: LeagueClock = {
-		opensAt: turn.opensAt,
-		closesAt: turn.closesAt,
-		fromEt: turn.fromEt ?? day.fromEt,
-	};
+	const clock = turnClock(turn, day);
 	let through: number | undefined;
 	let until = clock.closesAt;
 	if (!day.atStop) {

@@ -1,5 +1,7 @@
 import { assert, describe, test } from "vitest";
+import { formatClock } from "../../common/leagueClock.ts";
 import {
+	autoPlayCountdownText,
 	autoPlayCountdownVisible,
 	OVERDUE_GRACE_MS,
 } from "./autoPlayCountdownVisible.ts";
@@ -58,4 +60,33 @@ describe("autoPlayCountdownVisible", () => {
 			autoPlayCountdownVisible({ ...base, now: 1000 + 10 * OVERDUE_GRACE_MS }),
 		);
 	});
+
+	// (No time limit: it waits as long as the users take.)
+	test("a playoff night waiting for a user's game stays up, however long", () => {
+		const now = 1000 + 100 * OVERDUE_GRACE_MS;
+		assert.isTrue(autoPlayCountdownVisible({ ...base, now, waitsFor: [3] }));
+		assert.isFalse(autoPlayCountdownVisible({ ...base, now, waitsFor: [] }));
+	});
+});
+
+test("what the header says of a night waiting for its users' games", () => {
+	const teamInfoCache = [
+		{ abbrev: "ATL" },
+		{ abbrev: "BOS" },
+		{ abbrev: "MIL" },
+	];
+	const clock = { opensAt: 0, closesAt: 1000, fromEt: 1050 };
+	const at = (now: number, waitsFor: number[]) =>
+		autoPlayCountdownText({
+			nextRunAt: 1000,
+			clock,
+			waitsFor,
+			teamInfoCache,
+			now,
+		});
+	// (While the night's other games tip, the clock.)
+	assert.strictEqual(at(0, [1]), formatClock(clock, 0));
+	assert.strictEqual(at(1000, [1]), "Waiting for BOS");
+	assert.strictEqual(at(9000, [1, 2]), "Waiting for BOS, MIL");
+	assert.strictEqual(at(9000, [0, 1, 2]), "Waiting for 3 teams");
 });

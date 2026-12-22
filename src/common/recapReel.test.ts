@@ -7,6 +7,7 @@ import {
 import { compileCourt } from "../ui/views/LiveGame/court3d/director.ts";
 import { finishOf } from "./liveGameWording.basketball.ts";
 import {
+	clipLines,
 	makeRecapReel,
 	REEL_TOP,
 	subReel,
@@ -269,6 +270,33 @@ describe("the shots that decided it", () => {
 			[...w.values()].find((p) => p.pid === 1)!.winner,
 			undefined,
 		);
+	});
+
+	test("the shot that won it runs on through the horn, the ball in play", () => {
+		const end = (clock: number, after: any[]) => {
+			const events = game([
+				...to4th,
+				{ type: "fgaTp", t: 1, pid: 12, clock: clock + 1 },
+				pts(1, 12, 3),
+				{ type: "tp", t: 1, pid: 12, clock },
+				...after,
+			]);
+			const k = events.findIndex((e) => e.type === "tp");
+			return clipLines(events, k, true).map((i) => events[i]!.type);
+		};
+		assert.deepEqual(
+			end(1.5, [
+				{ type: "fgaTp", t: 0, pid: 2, clock: 0.3 },
+				{ type: "missTp", t: 0, pid: 2, clock: 0 },
+			]).slice(-4),
+			["tp", "fgaTp", "missTp", "gameOver"],
+		);
+		// Not through a timeout, nor with time for more of a game.
+		assert.strictEqual(
+			end(1.5, [{ type: "timeout", t: 0, clock: 1.5 }]).at(-1),
+			"tp",
+		);
+		assert.strictEqual(end(8, []).at(-1), "tp");
 	});
 
 	test("a shot at the horn is cut straight from to the next period", () => {

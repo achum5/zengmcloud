@@ -5,6 +5,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	type ReactNode,
 } from "react";
 import { teamInfoByTid } from "../../../common/college.ts";
 import {
@@ -13,7 +14,8 @@ import {
 	liveStory,
 	onBreak,
 } from "../../../common/liveDirector.ts";
-import type { MpLiveGame } from "../../../common/types.ts";
+import type { MpLiveGame, View } from "../../../common/types.ts";
+import { boxUrl } from "../../components/LeagueHub/FrontPage.tsx";
 import { LiveScoreButton } from "../../components/LiveGames.tsx";
 import {
 	inLiveOrder,
@@ -21,39 +23,93 @@ import {
 	useLiveGame,
 	useLiveOrder,
 } from "../../hooks/useLiveGames.ts";
-import { helpers } from "../../util/helpers.ts";
 import { local, useLocal } from "../../util/local.ts";
+import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
+import { watchedHere } from "../../util/watchedHere.ts";
 import { setWatchedNext } from "./court3d/aheadAsk.ts";
 
-// THE LIVE GAMES PAGE: every game on now, and one picture that goes to
-// whichever is worth watching (common/liveDirector.ts). It is the live game
-// page (index.tsx) at another address, with the night's games beside the
-// picture: each one gone to is joined just as a tap on its score joins it,
-// so it is where every other device has it, and only ever one is on.
+// THE LIVE GAMES ON TODAY'S PAGE: every game on now, and one picture that goes
+// to whichever is worth watching (common/liveDirector.ts). Each one gone to is
+// joined just as a tap on its score joins it, so it is where every other device
+// has it, and only ever one is on. Not watching, nothing is joined: only which
+// one the picture would be on.
 
 export type AllLive = {
+	// The one the picture is on, or would be.
+	gid: number | undefined;
+	// What it plays, once that's here.
+	game: View<"liveGame"> | undefined;
 	// Going from game to game by itself.
 	auto: boolean;
 	setAuto: (auto: boolean) => void;
 	// Tapped: on this one, till it's over.
 	pick: (gid: number) => void;
+	// The same, from the list: not started yet, it's only shown.
+	show: (gid: number) => void;
+	// To its own page, with its box score and its plays.
+	toPage: (gid: number) => void;
+	// The game followed isn't the one here: asked for again.
+	reload: () => Promise<void>;
 	// The picture full size: kept so from one game to the next.
 	big: { current: boolean };
 };
 
 const TICK_MS = 1000;
+// The last of the night's final stays up this long.
+const LAST_MS = 8000;
 
-export const useAllLive = (open: boolean): AllLive | undefined => {
+export const useAllLive = ({
+	here,
+	watching,
+}: {
+	// On a page that has them.
+	here: boolean;
+	watching: boolean;
+}): AllLive => {
 	const [auto, setAuto] = useState(true);
 	const autoRef = useRef(auto);
 	autoRef.current = auto;
 	const big = useRef(false);
 	const [director] = useState(createLiveDirector);
 	const going = useRef(false);
+	const [gid, setGid] = useState<number | undefined>();
+	const shownRef = useRef(gid);
+	shownRef.current = gid;
+	const [game, setGame] = useState<View<"liveGame"> | undefined>();
+	const gameRef = useRef(game);
+	gameRef.current = game;
+	// (Tapped before the picture was up.)
+	const wanted = useRef<number | undefined>(undefined);
+	const tried = useRef<number | undefined>(undefined);
+	// (Tapped on another page, on the way here.)
+	useEffect(() => {
+		if (here && watching && watchedHere.wanted !== undefined) {
+			wanted.current = watchedHere.wanted;
+			setGid(watchedHere.wanted);
+			watchedHere.wanted = undefined;
+		}
+	}, [here, watching]);
+	const watchingRef = useRef(watching);
+	watchingRef.current = watching;
+
+	const cut = useCallback(
+		(to: number) => {
+			director.cut(to, Date.now());
+			setGid(to);
+		},
+		[director],
+	);
+
+	const reload = useCallback(async () => {
+		const data = await toWorker("main", "followedLiveGame", undefined);
+		if (data && watchingRef.current) {
+			setGame(data as View<"liveGame">);
+		}
+	}, []);
 
 	const go = useCallback(
-		async (gid: number, quiet: boolean) => {
+		async (to: number, quiet: boolean) => {
 			if (going.current) {
 				return;
 			}
@@ -62,29 +118,52 @@ export const useAllLive = (open: boolean): AllLive | undefined => {
 				const there = await toWorker(
 					"main",
 					quiet ? "hopLiveGame" : "watchLiveBroadcast",
-					gid,
+					to,
 				);
 				if (there) {
-					director.cut(gid, Date.now());
+					cut(to);
 				} else {
-					director.failed(gid, Date.now());
+					director.failed(to, Date.now());
 				}
 			} catch (error) {
-				console.error("Live Games: couldn't go to a game", error);
-				director.failed(gid, Date.now());
+				console.error("Live games: couldn't go to a game", error);
+				director.failed(to, Date.now());
 			} finally {
 				going.current = false;
 			}
 		},
-		[director],
+		[cut, director],
 	);
 
+	// The picture up: the worker plays what's joined in it.
 	useEffect(() => {
-		if (!open) {
+		if (!watching) {
 			return;
 		}
+		const show = async () => {
+			await reload();
+			return watchedHere.show === show;
+		};
+		watchedHere.show = show;
 		toWorker("main", "setAllLiveOpen", true);
+		return () => {
+			if (watchedHere.show === show) {
+				watchedHere.show = undefined;
+			}
+			setGame(undefined);
+			setAuto(true);
+			tried.current = undefined;
+			setWatchedNext(undefined);
+			toWorker("main", "setAllLiveOpen", false);
+		};
+	}, [reload, watching]);
+
+	useEffect(() => {
+		if (!here) {
+			return;
+		}
 		let built = "";
+		let noneSince: number | undefined;
 		const look = () => {
 			const { mpLiveGames, mpLiveBroadcast, ownLiveSim } = local.getState();
 			// (One of its own playing: leaving it would end it.)
@@ -96,14 +175,34 @@ export const useAllLive = (open: boolean): AllLive | undefined => {
 				return;
 			}
 			const now = Date.now();
-			if (mpLiveBroadcast?.active) {
-				director.cut(mpLiveBroadcast.gid, now);
+			if (mpLiveGames.length === 0) {
+				noneSince ??= now;
+				if (now - noneSince >= LAST_MS) {
+					setGame(undefined);
+					setGid(undefined);
+				}
+				return;
+			}
+			noneSince = undefined;
+			if (watching && mpLiveBroadcast?.active) {
+				cut(mpLiveBroadcast.gid);
 			}
 			const games = mpLiveGames.map((game) => ({
 				gid: game.gid,
 				heat: heatOf(game),
 				onBreak: onBreak(game),
 			}));
+			if (!watching) {
+				const next = director.next(games, now, {
+					playing: false,
+					stay: !autoRef.current,
+				});
+				if (next !== undefined) {
+					setAuto(true);
+					cut(next);
+				}
+				return;
+			}
 			// The one on, then the likeliest to be gone to: built in 3D in that
 			// order, whenever there is no 3D picture up.
 			const on = mpLiveBroadcast?.gid;
@@ -119,7 +218,27 @@ export const useAllLive = (open: boolean): AllLive | undefined => {
 						.map(({ gid }) => gid),
 				);
 			}
-			const next = director.next(games, now, !autoRef.current);
+			// The one tapped, or the one shown when Watch was.
+			// (Once: it may not be there to be had.)
+			const shown =
+				on === undefined && shownRef.current !== tried.current
+					? shownRef.current
+					: undefined;
+			const first =
+				wanted.current ??
+				(games.some((game) => game.gid === shown) ? shown : undefined);
+			if (first !== undefined) {
+				if (wanted.current !== undefined) {
+					setAuto(false);
+					wanted.current = undefined;
+				}
+				tried.current = first;
+				if (first !== on) {
+					void go(first, false);
+				}
+				return;
+			}
+			const next = director.next(games, now, { stay: !autoRef.current });
 			if (next !== undefined) {
 				// (The one stayed on is over.)
 				setAuto(true);
@@ -130,29 +249,71 @@ export const useAllLive = (open: boolean): AllLive | undefined => {
 		const interval = setInterval(look, TICK_MS);
 		return () => {
 			clearInterval(interval);
-			setWatchedNext(undefined);
-			toWorker("main", "setAllLiveOpen", false);
 		};
-	}, [director, go, open]);
+	}, [cut, director, go, here, watching]);
 
 	const pick = useCallback(
-		(gid: number) => {
+		(to: number) => {
+			if (!watchingRef.current) {
+				wanted.current = to;
+				setGid(to);
+				return;
+			}
 			setAuto(false);
-			if (local.getState().mpLiveBroadcast?.gid !== gid) {
-				void go(gid, false);
+			if (local.getState().mpLiveBroadcast?.gid !== to) {
+				void go(to, false);
 			}
 		},
 		[go],
 	);
-	const all = useMemo(() => ({ auto, setAuto, pick, big }), [auto, pick]);
-	return open ? all : undefined;
+	const show = useCallback(
+		(to: number) => {
+			if (watchingRef.current) {
+				pick(to);
+			} else {
+				setAuto(false);
+				cut(to);
+			}
+		},
+		[cut, pick],
+	);
+	const toPage = useCallback((to: number) => {
+		// (Out of it here before into it there: this picture going is this
+		// device leaving the game.)
+		going.current = true;
+		watchedHere.show = undefined;
+		const boxScore = gameRef.current?.initialBoxScore;
+		setGame(undefined);
+		window.requestAnimationFrame(async () => {
+			await toWorker("main", "setAllLiveOpen", false);
+			await toWorker("main", "leaveLiveBroadcast", to);
+			const there =
+				local.getState().mpLiveGames.some((game) => game.gid === to) &&
+				(await toWorker("main", "watchLiveBroadcast", to));
+			// (Over by now: its box score.)
+			if (!there && boxScore?.gid === to) {
+				await realtimeUpdate(
+					[],
+					boxUrl(undefined, boxScore.teams[0].tid, boxScore.season, to),
+				);
+			}
+			going.current = false;
+		});
+	}, []);
+	return useMemo(
+		() => ({ gid, game, auto, setAuto, pick, reload, show, toPage, big }),
+		[auto, game, gid, pick, reload, show, toPage],
+	);
 };
 
 const Game = ({
 	game,
+	on,
 	onClick,
 }: {
 	game: MpLiveGame;
+	// The one the picture is on.
+	on?: boolean;
 	onClick?: () => void;
 }) => {
 	const { schoolInfoCache, teamInfoCache } = useLocal([
@@ -168,22 +329,39 @@ const Game = ({
 					teamInfoByTid(away, caches)?.abbrev ?? "",
 				])
 			: undefined;
-	return <LiveScoreButton game={game} story={story ?? ""} onClick={onClick} />;
+	return (
+		<LiveScoreButton
+			game={game}
+			on={on}
+			story={story ?? ""}
+			onClick={onClick}
+		/>
+	);
 };
 
-// The night's games: tap one to stay on it.
-export const AllLiveGames = ({ all }: { all: AllLive }) => {
+// The night's games: tap a live one to stay on it.
+export const AllLiveGames = ({
+	all,
+	children,
+}: {
+	all: AllLive;
+	// The ones not live (LeagueHub/DayScores.tsx).
+	children?: ReactNode;
+}) => {
 	const { mpLiveGames } = useLocal(["mpLiveGames"]);
 	const order = useLiveOrder();
 	const id = useId();
-	if (mpLiveGames.length === 0) {
+	// (One is no list.)
+	const oneLive = mpLiveGames.length < 2;
+	if (mpLiveGames.length === 0 || (oneLive && !children)) {
 		return null;
 	}
 	return (
 		<div className="live-all">
 			<div className="live-all-head">
-				<h2>Live Games</h2>
+				<h2 className="lh-card-title">Today's games</h2>
 				<div
+					hidden={oneLive}
 					className="form-check mb-0"
 					title="Go to the best game by itself. Tap a game to stay on it."
 				>
@@ -206,11 +384,13 @@ export const AllLiveGames = ({ all }: { all: AllLive }) => {
 					<Game
 						key={game.gid}
 						game={game}
+						on={game.gid === all.gid}
 						onClick={() => {
-							all.pick(game.gid);
+							all.show(game.gid);
 						}}
 					/>
 				))}
+				{children}
 			</div>
 		</div>
 	);
@@ -224,17 +404,4 @@ export const AllLiveScore = ({ gid }: { gid: number | undefined }) => {
 			<Game game={game} />
 		</div>
 	) : null;
-};
-
-// Before the first of them is on, and on a night with none.
-export const NoneLive = () => {
-	const { mpLiveGames } = useLocal(["mpLiveGames"]);
-	return mpLiveGames.length > 0 ? (
-		<p>Loading...</p>
-	) : (
-		<p>
-			No games are live right now.{" "}
-			<a href={helpers.leagueUrl(["daily_schedule"])}>Daily Schedule</a>
-		</p>
-	);
 };

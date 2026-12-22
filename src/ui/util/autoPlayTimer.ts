@@ -13,6 +13,8 @@ export type AutoPlayTimer = {
 	nextRunAt: number;
 	clock: LeagueClock | undefined;
 	rules: ScheduleRule[];
+	// The teams of the users a playoff night waits for, once it does.
+	waiting?: number[];
 };
 
 export const useAutoPlayTimerStore = create<{

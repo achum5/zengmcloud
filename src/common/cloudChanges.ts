@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1799,
+		date: "2026-12-22",
+		text: "3D games run smoother, on computers most of all. They no longer freeze for a moment when the teams huddle at a timeout, they don't slow down as more of the game loads in, and a late frame no longer makes the picture jump.",
+	},
+	{
+		n: 1798,
+		date: "2026-12-22",
+		text: "The Daily Schedule's current day now shows only that day's games: last night's scores and stories are off it and stay on last night's own page. Before the first final, the day opens with its games. Sim CPU games moved to the bottom of the page, where Sim here is on the other devices.",
+	},
+	{
+		n: 1797,
+		date: "2026-12-22",
+		text: "In 3D games there's no longer a black strip behind the fans courtside at the bottom of the picture. The front rows of the stands are there now, full of people, in every arena.",
+	},
+	{
+		n: 1796,
+		date: "2026-12-22",
+		text: "Players in 3D games now really lean on each other: bodies meet on screens and box-outs instead of leaving air between them, hands and forearms go on the man, and a big man posting up turns his back to the basket and backs into his defender. The ball and the hands on it also stay out of teammates standing close by.",
+	},
+	{
+		n: 1795,
+		date: "2026-12-22",
+		text: "The game winner in the Nightly Recap plays out properly in 3D: the shot, the team celebrating at the horn, then the whole slow-motion replay, instead of freezing halfway into it. The score is also right from the clip's first frame.",
+	},
+	{
+		n: 1794,
+		date: "2026-12-22",
+		text: "The Daily Schedule is now a real league hub: a lead story, headlines and league news up top, and one card per game with its headline, both players and the line. The Live Games page is part of it: tap a live game at the top and it plays there in 3D, with all of today's games beside it and a Full game button for the box score and plays.",
+	},
+	{
+		n: 1793,
+		date: "2026-12-22",
+		text: "The Real clock now runs the playoffs too: every playoff game tips off at its own time and plays out live for everybody, all the way to the title. A playoff night waits for anyone who hasn't played their own game yet, however long it takes. The top of the page says who the league is waiting for, and they get a notification. With Sim my games at tip on, your game is simmed at its tip and nobody waits for you. Whoever is in charge of simming can still press One Day to move on. The Finals MVP race and a few other pages also no longer give away a playoff game that's still being played live.",
+	},
+	{
+		n: 1792,
+		date: "2026-12-22",
+		text: "Leaving a 3D game just after opening it no longer breaks the page with an error.",
+	},
+	{
 		n: 1791,
 		date: "2026-12-22",
 		text: "Players in street clothes on the 3D bench look like themselves again: hoodies, shirts and jackets sit close to the body instead of puffing out at the waist, and a jean jacket no longer has the shirt under it showing through in torn patches.",

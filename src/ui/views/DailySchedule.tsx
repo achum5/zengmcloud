@@ -34,18 +34,19 @@ import { formatGameDate } from "../../common/calendarDates.ts";
 import { WeekStrip } from "../components/LeagueHub/WeekStrip.tsx";
 import { LeadStory } from "../components/LeagueHub/LeadStory.tsx";
 import {
-	gameCardId,
 	Ladders,
-	StoryTiles,
-	TonightTiles,
 	WholeNight,
 	Wire,
 } from "../components/LeagueHub/FrontPage.tsx";
-import { GameCard } from "../components/LeagueHub/GameCard.tsx";
+import { arrangeFront } from "../components/LeagueHub/arrangeFront.ts";
+import { HeadlineList, Lead } from "../components/LeagueHub/HubTop.tsx";
 import {
-	UpcomingCard,
-	type UpcomingCardActions,
-} from "../components/LeagueHub/UpcomingCard.tsx";
+	GameFoot,
+	HubFinalGame,
+	HubUpcomingGame,
+	underHeadline,
+} from "../components/LeagueHub/HubGame.tsx";
+import type { UpcomingCardActions } from "../components/LeagueHub/UpcomingCard.tsx";
 import { useGameActions } from "../components/LeagueHub/useGameActions.ts";
 import { inLiveOrder, LIVE_LIST, useLiveOrder } from "../hooks/useLiveGames.ts";
 import {
@@ -54,12 +55,22 @@ import {
 	type HubTabId,
 } from "../components/LeagueHub/HubTabs.tsx";
 import {
-	Headlines,
 	HubStandings,
 	InjuryReport,
+	PlayoffRound,
 	TopPerformers,
 } from "../components/LeagueHub/HubRail.tsx";
-import { LiveGameStatus, watchLiveGame } from "../components/LiveGames.tsx";
+import { LiveGameStatus } from "../components/LiveGames.tsx";
+import {
+	FinalScore,
+	gameCardId,
+	ToComeScore,
+} from "../components/LeagueHub/DayScores.tsx";
+import { LiveNow } from "../components/LeagueHub/LiveNow.tsx";
+import { watchedHere, watchHereUrl } from "../util/watchedHere.ts";
+import { AllLiveGames, useAllLive } from "./LiveGame/AllLive.tsx";
+import { useIsWide } from "./LiveGame/gamecast/BoxScorePhone.tsx";
+import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { LiveCard } from "../components/LeagueHub/LiveCard.tsx";
 import {
 	HubTeamsContext,
@@ -70,6 +81,10 @@ import { helpers } from "../util/helpers.ts";
 // Each hub pane's place on a phone. (Whole class names: the build keeps only
 // styles whose names it finds written out in the code.)
 const PANE_ORDER = ["", "lh-o1", "lh-o2", "lh-o3", "lh-o4", "lh-o5", "lh-o6"];
+
+// More games than this (a college night's), and the league around them comes
+// before them, not a page and a half down.
+const LONG_NIGHT = 24;
 
 // The hub's teams on a college night: its schools, the coach's school as
 // the user's team, its own nights' and standings' pages. (The page's, and a
@@ -110,6 +125,7 @@ const DailySchedule = ({
 	ties,
 	topPlayers,
 	upcoming,
+	watch,
 	...rest
 }: View<"dailySchedule">) => {
 	// The college level's nights (route type "college"): the same page, its
@@ -229,6 +245,37 @@ const DailySchedule = ({
 	// TONIGHT (basketball): a page of stories like a night that's over - what
 	// has been played, what's still to come - over its games.
 	const tonight = hubOn && isToday;
+	// Its live games over it, one of them playing if asked for (LiveNow.tsx).
+	const allLive = useAllLive({ here: tonight, watching: tonight && watch });
+	const watchHere = (gid: number) => {
+		allLive.pick(gid);
+		if (!watch) {
+			void realtimeUpdate([], watchHereUrl(true, college));
+		}
+	};
+	// (From the scores in the header, too.)
+	const watchHereRef = useRef(watchHere);
+	watchHereRef.current = watchHere;
+	useEffect(() => {
+		if (!tonight) {
+			return;
+		}
+		const pick = (gid: number) => {
+			watchHereRef.current(gid);
+		};
+		watchedHere.pick = pick;
+		return () => {
+			if (watchedHere.pick === pick) {
+				watchedHere.pick = undefined;
+			}
+		};
+	}, [tonight]);
+	const liveActionHere = (gid: number) => {
+		const action = liveAction(gid);
+		return tonight && whosLive.has(gid)
+			? { ...action, onClick: () => watchHere(gid) }
+			: action;
+	};
 	// The games with a story (NightlyRecap), and the one asked for from its
 	// card.
 	const [storyGids, setStoryGids] = useState<ReadonlySet<number>>(new Set());
@@ -273,12 +320,16 @@ const DailySchedule = ({
 	// (Room for a network's logo in every box, so they line up, if any's on one.)
 	const nationalRoom = upcoming.some((game) => game.national);
 
+	const watchRef = useRef(watch);
+	watchRef.current = watch;
+
 	// Remember the scroll position per day, so leaving the page (e.g. tapping a
 	// player link) and coming back lands you where you were rather than at the top.
 	// Restored on a macrotask so it runs after the router's firstRun scroll-to-top.
 	useEffect(() => {
 		const key = `${season}-${day}`;
-		const saved = getDailyScheduleScroll(key);
+		// (A live game asked for is at the top.)
+		const saved = watchRef.current ? undefined : getDailyScheduleScroll(key);
 		let restoreId: number | undefined;
 		if (saved !== undefined) {
 			restoreId = window.setTimeout(() => {
@@ -305,9 +356,9 @@ const DailySchedule = ({
 		// College nights come as the pro days are played: as many as it takes
 		// (collegeLevel/season.ts proDaysToCollegeDay).
 		simToDay = (
-			<div className="mb-3">
+			<div className={hubOn ? undefined : "mb-3"}>
 				<button
-					className="btn btn-secondary"
+					className={clsx("btn btn-secondary", { "btn-sm": hubOn })}
 					disabled={gameSimInProgress || simAuthorityLocked}
 					onClick={() => {
 						toWorker("actions", "simToCollegeDay", day);
@@ -320,9 +371,9 @@ const DailySchedule = ({
 	} else if (playable.length > 0 && !isToday && !deadline?.today && !college) {
 		const minGid = Math.min(...playable.map((game) => game.gid));
 		simToDay = (
-			<div className="mb-3">
+			<div className={hubOn ? undefined : "mb-3"}>
 				<button
-					className="btn btn-secondary"
+					className={clsx("btn btn-secondary", { "btn-sm": hubOn })}
 					disabled={gameSimInProgress || simAuthorityLocked}
 					onClick={() => {
 						toWorker("actions", "simToGame", minGid);
@@ -362,7 +413,7 @@ const DailySchedule = ({
 		showSimCpu && !tradeDeadline ? (
 			<button
 				type="button"
-				className={clsx("btn btn-primary btn-sm", { "mt-3": !tonight })}
+				className="btn btn-primary btn-sm mt-3"
 				disabled={gameSimInProgress || simAuthorityLocked || simmingCpu}
 				title={
 					simAuthorityLocked
@@ -453,6 +504,35 @@ const DailySchedule = ({
 	// who got hurt. One column on a phone, in that order of need. (hubOn:
 	// above, with the title bar it hides.)
 
+	// On a game's card: watch it or sim it - only where this device can.
+	const cardActionsOf = (game: (typeof upcoming)[number]) =>
+		college
+			? collegeNight
+				? collegeCardActions(game)
+				: undefined
+			: isToday && !tradeDeadline
+				? todayCardActions(game)
+				: undefined;
+	const forceWinOf = (game: (typeof upcoming)[number]) =>
+		college ? null : (
+			<ForceWin
+				allowTie={allowForceTie({
+					homeTid: game.teams[0].tid,
+					awayTid: game.teams[1].tid,
+					elam,
+					elamASG,
+					phase,
+					ties,
+				})}
+				game={game}
+			/>
+		);
+	// (A game's story, as its headline and its men.)
+	const previewOf = new Map(previews.map((preview) => [preview.gid, preview]));
+	const storyOf = new Map(
+		(front?.stories ?? []).map((story) => [story.gid, story]),
+	);
+
 	// A game still to come, or being played live, on its card.
 	const upcomingGame = (game: (typeof upcoming)[number]) => {
 		const live = isLive(game);
@@ -533,23 +613,6 @@ const DailySchedule = ({
 						})()
 					: undefined;
 
-		// On the card: watch it or sim it - only where this
-		// device can sim it.
-		const cardActions = college
-			? collegeActions
-			: isToday && !tradeDeadline
-				? todayCardActions(game)
-				: undefined;
-
-		const allowTie = allowForceTie({
-			homeTid: game.teams[0].tid,
-			awayTid: game.teams[1].tid,
-			elam,
-			elamASG,
-			phase,
-			ties,
-		});
-
 		// (On the hub's cards, but for the All-Star Game.)
 		const card = hubOn && game.teams[0].tid >= 0 && game.teams[1].tid >= 0;
 
@@ -583,13 +646,14 @@ const DailySchedule = ({
 					<LiveCard
 						game={game}
 						players={playersUpcoming}
-						action={liveAction(game.gid)}
+						action={liveActionHere(game.gid)}
 						own={isOwnGame(game)}
 					/>
 				) : card ? (
-					<UpcomingCard
+					<HubUpcomingGame
 						game={game}
 						players={playersUpcoming}
+						preview={previewOf.get(game.gid)}
 						when={
 							isToday || (deadline?.today && date)
 								? "Today"
@@ -597,7 +661,7 @@ const DailySchedule = ({
 									? formatGameDate(date, "monthDay")
 									: `Day ${game.day}`
 						}
-						actions={cardActions}
+						actions={cardActionsOf(game)}
 					/>
 				) : (
 					<ScoreBox
@@ -621,27 +685,59 @@ const DailySchedule = ({
 					card ? null : (
 						<LiveGameStatus className="mt-1" gid={game.gid} />
 					)
-				) : college ? null : (
-					<ForceWin allowTie={allowTie} game={game} />
+				) : (
+					forceWinOf(game)
 				)}
 			</div>
 		);
 	};
 
-	// (A night with games to come, their cards two across: more of it in
-	// sight. A night that's over keeps its wide cards, each game's best beside
-	// it.)
-	const gamesClass = clsx("lh-games lh-finals", {
-		"lh-two": upcoming.length > 0 || planned.length > 0 || isToday,
-	});
+	// THE FRONT (HubTop.tsx): the night's stories and the league's news, dealt
+	// out to a lead and a list of headlines.
+	const noGames = completed.length + upcoming.length + planned.length === 0;
+	const laidOut = useMemo(
+		() =>
+			arrangeFront({
+				stories: front?.stories ?? [],
+				// (One gone live since is no longer to come.)
+				previews: previews.filter((preview) =>
+					playable.some((game) => game.gid === preview.gid),
+				),
+				news: front?.news ?? [],
+				noGames,
+			}),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[front, previews, noGames, playable.length],
+	);
+	// Its leading game is on the page once: up there. So are the live ones
+	// the page's own picture and list have (LiveNow.tsx).
+	const onCards = <T extends { gid: number }>(games: T[]) =>
+		hubOn ? games.filter((game) => game.gid !== laidOut.leadGid) : games;
+	const cardsLive = tonight
+		? liveNow.filter((game) => !whosLive.has(game.gid) || game.teams[0].tid < 0)
+		: liveNow;
+	const cardsCompleted = onCards(completed);
+
+	// (Each side's best going in, home first, for a live game's picture.)
+	const liveMenOf = (gid: number): [any, any] => {
+		const game = liveNow.find((game) => game.gid === gid);
+		return topPlayers.type === "byTid" && game
+			? [
+					topPlayers.playersByTid[game.teams[0].tid]?.[0],
+					topPlayers.playersByTid[game.teams[1].tid]?.[0],
+				]
+			: [undefined, undefined];
+	};
+
+	// (As many across as fit, whatever the night: all of it in sight.)
+	const gamesClass = "lh-games lh-finals lh-two";
 	// The night's games by where they stand, each group under its name once
-	// there's more than one - tonight's first with the button to sim the CPU
-	// games. (Sim here is at the bottom of the page, out of the way of a stray
-	// tap.)
+	// there's more than one. (The buttons that sim are at the bottom of the
+	// page, out of the way of a stray tap.)
 	const groups = [
-		liveNow.length > 0 ? "Live" : undefined,
+		cardsLive.length > 0 ? "Live" : undefined,
 		playable.length > 0 ? "Coming up" : undefined,
-		completed.length > 0 ? "Final" : undefined,
+		cardsCompleted.length > 0 ? "Final" : undefined,
 	].filter((name) => name !== undefined);
 	const groupHead = (name: (typeof groups)[number]) => (
 		<div className="lh-group-head">
@@ -650,11 +746,7 @@ const DailySchedule = ({
 			>
 				{groups.length > 1 ? name : name === "Final" ? "Scores" : "Games"}
 			</h2>
-			{/* (All of them on one page, as the header's strip has it.) */}
-			{name === "Live" && liveNow.length > 1 ? (
-				<a href={helpers.leagueUrl(["live_game", "all"])}>Live Games</a>
-			) : null}
-			{tonight && name === groups[0] ? simCpuButton : null}
+			{hubOn && name === groups[0] ? simToDay : null}
 		</div>
 	);
 
@@ -666,7 +758,7 @@ const DailySchedule = ({
 				<>
 					{deadlineBanner}
 
-					{simToDay}
+					{hubOn ? null : simToDay}
 
 					{tradeDeadline ? (
 						<p>
@@ -677,11 +769,11 @@ const DailySchedule = ({
 
 					{hubOn ? (
 						<>
-							{liveNow.length > 0 ? (
+							{cardsLive.length > 0 ? (
 								<div className="lh-group">
 									{groupHead("Live")}
 									<div className={gamesClass} {...LIVE_LIST}>
-										{liveNow.map(upcomingGame)}
+										{cardsLive.map(upcomingGame)}
 									</div>
 								</div>
 							) : null}
@@ -716,9 +808,10 @@ const DailySchedule = ({
 										: undefined;
 								return (
 									<div className="lh-game" key={game.gid}>
-										<UpcomingCard
+										<HubUpcomingGame
 											game={game}
 											players={x0 && x1 ? [x0[0], x1[0]] : undefined}
+											preview={undefined}
 											when={date ? formatGameDate(date, "monthDay") : ""}
 										/>
 									</div>
@@ -727,7 +820,7 @@ const DailySchedule = ({
 						</div>
 					) : null}
 
-					{completed.length > 0 ? (
+					{cardsCompleted.length > 0 ? (
 						<div className={hubOn ? "lh-group" : undefined}>
 							{hubOn ? (
 								groupHead("Final")
@@ -741,7 +834,7 @@ const DailySchedule = ({
 								className={hubOn ? gamesClass : "d-flex flex-wrap"}
 								style={hubOn ? undefined : { gap: "1rem 2rem" }}
 							>
-								{completed.map((game) => {
+								{cardsCompleted.map((game) => {
 									const liveHere =
 										game.gid === liveBroadcastGid || whosLive.has(game.gid);
 									// In the hub, a played game as NBA.com's scoreboard
@@ -753,7 +846,14 @@ const DailySchedule = ({
 									const note = game.note ? (
 										<GameNote
 											gid={game.gid}
-											note={game.note}
+											note={
+												card
+													? underHeadline(
+															game.note,
+															storyOf.get(game.gid)?.headline,
+														)
+													: game.note
+											}
 											links={buildRecapLinksForGame(
 												game,
 												teamInfoOf,
@@ -773,8 +873,9 @@ const DailySchedule = ({
 												}
 											>
 												{card ? (
-													<GameCard
+													<HubFinalGame
 														game={game}
+														story={storyOf.get(game.gid)}
 														onStory={
 															storyGids.has(game.gid)
 																? () => setStoryOpen({ gid: game.gid })
@@ -782,7 +883,7 @@ const DailySchedule = ({
 														}
 													>
 														{note}
-													</GameCard>
+													</HubFinalGame>
 												) : (
 													<ScoreBox
 														className={hubOn ? "lh-box" : undefined}
@@ -796,7 +897,7 @@ const DailySchedule = ({
 															className="btn btn-sm btn-link p-0 border-0"
 															type="button"
 															onClick={() => {
-																watchLiveGame(game.gid);
+																liveActionHere(game.gid).onClick();
 															}}
 														>
 															Watch
@@ -816,38 +917,65 @@ const DailySchedule = ({
 		</>
 	);
 
-	// On a phone, the hub in tabs: the night's scores, its recap once it's
-	// played, the standings.
-	// (Tonight: its games under its stories, then the season's races, the
-	// league's moves and who's hurt.)
-	const gamesTab: HubTabId = tonight ? "tonight" : "scores";
-	const besideTab: HubTabId = tonight ? "league" : "recap";
-	const hubTabs: HubTabId[] = [gamesTab];
-	if (tonight) {
-		if (
-			hub.injuries.length > 0 ||
-			(front && front.ladders.length + front.wire.length > 0)
-		) {
+	const { performers } = hub;
+
+	// (What a headline has told, no list under it tells again.)
+	const told = new Set([laidOut.lead, ...laidOut.headlines].map((x) => x?.key));
+	const wire = (front?.wire ?? []).filter(
+		(e) => !told.has(`trade${e.eid}`) && !told.has(`signing${e.eid}`),
+	);
+	const injuries = hub.injuries.filter((x) => !told.has(`injury${x.pid}`));
+
+	// On a phone, the hub in tabs: the night's games with the one that leads
+	// them, the league's news, races and moves, and the standings (in the
+	// playoffs, the round).
+	const leadTab: HubTabId = laidOut.leadGid === undefined ? "league" : "games";
+	const hubTabs: HubTabId[] = ["games"];
+	if (
+		(laidOut.lead && leadTab === "league") ||
+		laidOut.headlines.length > 0 ||
+		performers.length > 0 ||
+		wire.length > 0 ||
+		injuries.length > 0 ||
+		(front && front.ladders.length > 0)
+	) {
+		// (No games: the news first.)
+		if (noGames) {
+			hubTabs.unshift("league");
+		} else {
 			hubTabs.push("league");
 		}
-	} else if (
-		completed.length > 0 &&
-		(dayNote !== undefined ||
-			hub.performers.length > 0 ||
-			hub.injuries.length > 0)
-	) {
-		if (front) {
-			// (A night that's over: its stories first.)
-			hubTabs.unshift("recap");
-		} else {
-			hubTabs.push("recap");
-		}
 	}
-	if (hub.standings) {
-		hubTabs.push("standings");
+	if (front?.series || hub.standings) {
+		hubTabs.push(front?.series ? "round" : "standings");
 	}
 	const [hubTab, setHubTab] = useHubTab(hubTabs);
 	const gridRef = useRef<HTMLDivElement>(null);
+
+	// (On a phone its tab first.)
+	const toCard = (gid: number) => {
+		setHubTab("games");
+		window.requestAnimationFrame(() => {
+			document
+				.getElementById(gameCardId(gid))
+				?.scrollIntoView({ behavior: "smooth", block: "center" });
+		});
+	};
+
+	// The leading game's line, and what there is to do about it.
+	const leadFinal = completed.find((game) => game.gid === laidOut.leadGid);
+	const leadFoot = leadFinal ? (
+		<GameFoot
+			game={leadFinal}
+			onStory={
+				storyGids.has(leadFinal.gid)
+					? () => setStoryOpen({ gid: leadFinal.gid })
+					: undefined
+			}
+			played
+			season={season}
+		/>
+	) : null;
 	const pane = (id: HubTabId, order: number, extra?: string) =>
 		clsx(PANE_ORDER[order], "lh-pane", extra, {
 			"lh-pane-shown": id === hubTab,
@@ -866,6 +994,56 @@ const DailySchedule = ({
 			wonTids.add(t1.tid);
 		}
 	}
+
+	const wide = useIsWide();
+	const livePicture = tonight ? (
+		<LiveNow
+			all={allLive}
+			college={college}
+			playersOf={liveMenOf}
+			season={season}
+			watching={watch}
+		/>
+	) : null;
+	// The whole night beside it, the live ones first. (Not a college night of a
+	// hundred games: those are on their cards.)
+	const allTeams = (game: { teams: readonly { tid: number }[] }) =>
+		game.teams.every((t) => t.tid >= 0);
+	const toComeHere = playable.filter(allTeams);
+	const finalsHere = completed.filter(
+		(game) => allTeams(game) && !whosLive.has(game.gid),
+	);
+	const restHere = toComeHere.length + finalsHere.length;
+	const liveList = tonight ? (
+		<AllLiveGames all={allLive}>
+			{restHere > 0 && restHere <= LONG_NIGHT ? (
+				<>
+					{toComeHere.map((game) => (
+						<ToComeScore
+							key={game.gid}
+							game={game}
+							onClick={() => toCard(game.gid)}
+						/>
+					))}
+					{finalsHere.map((game) => (
+						<FinalScore key={game.gid} game={game} />
+					))}
+				</>
+			) : null}
+		</AllLiveGames>
+	) : null;
+
+	const headlines =
+		laidOut.headlines.length > 0 ? (
+			<div className={pane("league", 4)}>
+				<HeadlineList items={laidOut.headlines} season={season} />
+			</div>
+		) : null;
+	// (Without one, a night to come opens with its games.)
+	const hasTop =
+		!!laidOut.lead ||
+		completed.length > 0 ||
+		(wide && !!livePicture && liveNow.length > 0);
 
 	return (
 		<HubTeamsContext.Provider value={hubTeams}>
@@ -898,50 +1076,49 @@ const DailySchedule = ({
 						todayDate={collegeView?.todayDate}
 						todayDay={todayDay}
 					/>
+					{/* (On a phone over the tabs: playing, whichever is open.) */}
+					{!wide && (watch || hubTab === "games") ? (
+						<>
+							{livePicture}
+							{liveList}
+						</>
+					) : null}
 					<HubTabs
 						contentRef={gridRef}
-						stories={!!front}
 						onPick={setHubTab}
 						tab={hubTab}
 						tabs={hubTabs}
 					/>
 					<div
-						className={clsx("lh-grid", {
+						className={clsx("lh-grid hub", {
 							"lh-tabbed": hubTabs.length > 1,
-							"lh-front": !!front,
+							"hub-long": completed.length + upcoming.length > LONG_NIGHT,
 						})}
 						ref={gridRef}
 					>
-						<div className="lh-main">
-							{tonight ? (
-								<div className={pane("tonight", 1)}>
-									<TonightTiles
-										// (One gone live since is no longer to come.)
-										previews={previews.filter((preview) =>
-											playable.some((game) => game.gid === preview.gid),
-										)}
-										season={season}
-										stories={front?.stories ?? []}
-									/>
-									{dayNote && upcoming.length === 0 ? (
-										<WholeNight>
-											<LeadStory
-												day={day}
-												links={recapLinks}
-												note={dayNote}
+						{hasTop ? (
+							<div className="hub-top">
+								<div className="hub-front">
+									{wide ? livePicture : null}
+									{laidOut.lead ? (
+										<div
+											className={pane(leadTab, 2, "hub-lead-pane")}
+											id={
+												laidOut.leadGid === undefined
+													? undefined
+													: gameCardId(laidOut.leadGid)
+											}
+										>
+											<Lead
+												foot={leadFoot}
+												item={laidOut.lead}
+												note={leadFinal?.note}
 												season={season}
-												sentenceGames={sentenceGames}
 											/>
-										</WholeNight>
+										</div>
 									) : null}
-								</div>
-							) : completed.length > 0 && front && front.stories.length > 0 ? (
-								<>
-									{/* (Under the night's recap video: on a phone the
-									    video comes first, its top stories under it.) */}
-									<div className={pane("recap", 3)}>
-										<StoryTiles season={season} stories={front.stories} />
-										{dayNote ? (
+									{dayNote && upcoming.length === 0 ? (
+										<div className={pane("games", 6)}>
 											<WholeNight>
 												<LeadStory
 													day={day}
@@ -951,97 +1128,100 @@ const DailySchedule = ({
 													sentenceGames={sentenceGames}
 												/>
 											</WholeNight>
-										) : null}
-									</div>
-								</>
-							) : completed.length > 0 && dayNote ? (
-								<div className={pane("recap", 1)}>
-									<LeadStory
-										day={day}
-										links={recapLinks}
-										note={dayNote}
-										season={season}
-										sentenceGames={sentenceGames}
-									/>
+										</div>
+									) : null}
 								</div>
-							) : null}
-							<div className={pane(gamesTab, 3, "lh-scores")}>
-								{groups.length === 0 ? (
-									<h2 className="lh-section-title lh-lone">Games</h2>
-								) : null}
-								{scores}
+								<div className="hub-side">
+									{wide ? liveList : null}
+									{/* (Fetched again when a game played live goes final.) */}
+									{completed.length > 0 ? (
+										<div className={pane("games", 1, "lh-video")}>
+											<NightlyRecap
+												version={completed.length}
+												season={season}
+												day={day}
+												college={college}
+												open={storyOpen}
+												onOpened={() => setStoryOpen(undefined)}
+												slim
+												toCome={playable.filter((game) =>
+													game.teams.every((t) => t.tid >= 0),
+												)}
+												onGames={(gids) => setStoryGids(new Set(gids))}
+											/>
+										</div>
+									) : null}
+									{headlines}
+								</div>
 							</div>
+						) : null}
+						<div className={pane("games", 4, "lh-scores")}>
+							{groups.length === 0 ? (
+								<h2 className="lh-section-title lh-lone">Games</h2>
+							) : null}
+							{scores}
 						</div>
-						<div className="lh-rail">
-							{/* The night's recap video: atop the side column, its
-							    width, over the day's leaders - first of all on a
-							    phone. (Fetched again when a game played live goes
-							    final.) */}
-							{completed.length > 0 ? (
-								<div
-									className={pane(tonight ? gamesTab : "recap", 2, "lh-video")}
-								>
-									<NightlyRecap
-										version={completed.length}
-										season={season}
-										day={day}
-										college={college}
-										open={storyOpen}
-										onOpened={() => setStoryOpen(undefined)}
-										slim={tonight}
-										toCome={playable.filter((game) =>
-											game.teams.every((t) => t.tid >= 0),
-										)}
-										onGames={(gids) => setStoryGids(new Set(gids))}
-									/>
-								</div>
-							) : null}
-							{!front && hub.performers.length > 0 ? (
-								<div className={pane("recap", 2)}>
-									<TopPerformers performers={hub.performers} season={season} />
-								</div>
-							) : null}
-							{!front && completed.length > 0 ? (
-								<div className={pane("recap", 4, "lh-wide-only")}>
-									<Headlines games={completed} season={season} />
-								</div>
-							) : null}
-							{hub.standings ? (
-								<div className={pane("standings", 5)}>
-									<HubStandings
-										key={hub.standings.selected}
-										moves={!!front}
-										playedTids={playedTids}
-										{...(front?.race ? { race: front.race } : {})}
-										season={season}
-										standings={hub.standings}
-										userTids={collegeView ? undefined : userTids}
-										userTid={
-											collegeView ? (collegeView.userSchoolTid ?? -1) : userTid
-										}
-										wonTids={wonTids}
-									/>
-								</div>
-							) : null}
-							{front && front.ladders.length > 0 ? (
-								<div className={pane(besideTab, 4)}>
-									<Ladders ladders={front.ladders} season={season} />
-								</div>
-							) : null}
-							{front && front.wire.length > 0 ? (
-								<div className={pane(besideTab, 5)}>
-									<Wire wire={front.wire} />
-								</div>
-							) : null}
-							{hub.injuries.length > 0 ? (
-								<div className={pane(besideTab, tonight ? 3 : 6)}>
-									<InjuryReport
-										college={college}
-										injuries={hub.injuries}
-										season={season}
-									/>
-								</div>
-							) : null}
+						{/* The league around them: the tables, the races and the night's
+						    best, its moves and who's hurt. */}
+						<div className="hub-band">
+							<div className="hub-col">
+								{front?.series ? (
+									<div className={pane("round", 5)}>
+										<PlayoffRound season={season} series={front.series} />
+									</div>
+								) : hub.standings ? (
+									<div className={pane("standings", 5)}>
+										<HubStandings
+											key={hub.standings.selected}
+											moves={!!front}
+											playedTids={playedTids}
+											{...(front?.race ? { race: front.race } : {})}
+											season={season}
+											standings={hub.standings}
+											userTids={collegeView ? undefined : userTids}
+											userTid={
+												collegeView
+													? (collegeView.userSchoolTid ?? -1)
+													: userTid
+											}
+											wonTids={wonTids}
+										/>
+									</div>
+								) : null}
+							</div>
+							<div className="hub-col">
+								{performers.length > 0 ? (
+									<div className={pane("league", 4)}>
+										<TopPerformers
+											performers={performers}
+											season={season}
+											title="Top performers"
+										/>
+									</div>
+								) : null}
+								{front && front.ladders.length > 0 ? (
+									<div className={pane("league", 5)}>
+										<Ladders ladders={front.ladders} season={season} />
+									</div>
+								) : null}
+							</div>
+							<div className="hub-col">
+								{hasTop ? null : headlines}
+								{wire.length > 0 ? (
+									<div className={pane("league", 5)}>
+										<Wire wire={wire} />
+									</div>
+								) : null}
+								{injuries.length > 0 ? (
+									<div className={pane("league", 6)}>
+										<InjuryReport
+											college={college}
+											injuries={injuries}
+											season={season}
+										/>
+									</div>
+								) : null}
+							</div>
 						</div>
 					</div>
 				</>
@@ -1067,9 +1247,9 @@ const DailySchedule = ({
 			    component renders nothing at all when this device already holds
 			    sim authority - an empty wrapper would leave a gap. */}
 			{/* (One or the other: Sim CPU games on the device in charge of
-			    simming, Sim here on the rest.) */}
-			{/* (Tonight's hub has Sim CPU games over its games.) */}
-			{tonight ? null : simCpuButton}
+			    simming, Sim here on the rest - down here, where neither is tapped
+			    by accident: Alex.) */}
+			{simCpuButton}
 			<SimHereButton className="btn btn-primary btn-sm mt-3" />
 		</HubTeamsContext.Provider>
 	);

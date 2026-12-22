@@ -10,6 +10,7 @@
 // different from the playoffs' with no other round played yet.)
 
 import { idb } from "../db/index.ts";
+import { getPlayoffSeriesShown } from "../util/liveGameGate.ts";
 import { g, helpers } from "../util/index.ts";
 import { season, team } from "../core/index.ts";
 import stats from "../core/player/stats.ts";
@@ -45,7 +46,7 @@ export const teamPlayoffSeries = async (
 	tid: number,
 	seasonNum: number,
 ): Promise<TeamSeries[]> => {
-	const playoffSeries = await idb.merged.playoffSeries.get(seasonNum);
+	const playoffSeries = await getPlayoffSeriesShown(seasonNum);
 	const out: TeamSeries[] = [];
 	if (!playoffSeries) {
 		return out;
@@ -87,7 +88,7 @@ export const seriesDropdownOptions = async (
 	if (series.length === 0) {
 		return [];
 	}
-	const playoffSeries = await idb.merged.playoffSeries.get(seasonNum);
+	const playoffSeries = await getPlayoffSeriesShown(seasonNum);
 	const numRounds = playoffSeries?.series.length ?? 0;
 	const byConf = await season.getPlayoffsByConf(seasonNum);
 	const teamInfoCache = g.get("teamInfoCache");

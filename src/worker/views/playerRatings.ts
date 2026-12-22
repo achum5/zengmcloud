@@ -5,6 +5,7 @@ import {
 	REMAINING_PLAYOFF_TEAMS_PHASES,
 } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
+import { getLiveGate, getPlayoffSeriesShown } from "../util/liveGameGate.ts";
 import { g } from "../util/index.ts";
 import type {
 	Player,
@@ -95,7 +96,7 @@ export const extraRatings = bySport({
 
 export const getActivePlayoffTids = async () => {
 	const tids = new Set<number>();
-	const phase = actualPhase();
+	const phase = (await getLiveGate()).phase ?? actualPhase();
 	if (!REMAINING_PLAYOFF_TEAMS_PHASES.has(phase)) {
 		return tids;
 	}
@@ -103,14 +104,14 @@ export const getActivePlayoffTids = async () => {
 	let series: PlayoffSeries["series"];
 	let playIns: PlayoffSeries["playIns"];
 
-	const playoffSeries = await idb.cache.playoffSeries.get(g.get("season"));
+	const playoffSeries = await getPlayoffSeriesShown(g.get("season"));
 	let currentRound;
 	if (playoffSeries) {
 		series = playoffSeries.series;
 		playIns = playoffSeries.playIns;
 		currentRound = playoffSeries.currentRound;
 	} else {
-		const result = await season.genPlayoffSeries();
+		const result = await season.genPlayoffSeries(await getLiveShown());
 		series = result.series;
 		playIns = result.playIns;
 		currentRound = playIns ? -1 : 0;
