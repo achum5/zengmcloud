@@ -156,6 +156,7 @@ import {
 	type Side,
 } from "./geometry.ts";
 import { type NameTag, nameTag } from "./nameTag.ts";
+import { tipView } from "./tipOff.ts";
 import { namedAt } from "./tagged.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
@@ -882,6 +883,9 @@ export type Frame = {
 	// Him alone, drawn sharp over the rest of it drawn soft (see gpu/focus.ts
 	// focusSplit): a picture of its own each frame, after the rest's.
 	apart?: true;
+	// All of it to be made soft once it is drawn (the rest of that one):
+	// no finer than shows through that (see gpu/men.ts BLURRED_FACES).
+	blurred?: true;
 	// A picture taken off the game's men, never seen (the lead-in's
 	// headshots - see leadInHeads.ts): its men made ready apart from the
 	// game's, which are kept as they were (in the one list, every man of
@@ -4732,6 +4736,10 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 const ARENA_RIG: Rig = { back: 60, high: 22, slide: 0.5, upright: false };
 const HUDDLE_RIG: Rig = { back: 24, high: 14, slide: 0.92, upright: false };
 const WIDE_PAN_LEAST = 3500;
+// (The tip's look from the floor: a squarer picture's narrower, and how far
+// down it the two men's faces are - over the score bug.)
+const TIP_NARROW = 0.86;
+const TIP_SIT = 0.36;
 // In a gym (a scrimmage in the team's own - see teamDay/gymGame.ts): no
 // stands to look round, and nothing past its walls - the looks from in it.
 // The whole of it from high in its corner, by its near wall and its doors,
@@ -4759,8 +4767,20 @@ export const arenaAim = (
 	// by then, and held there.)
 	const t1 = Math.min(s.t1, tl.end);
 	const u = Math.min(1, Math.max(0, (t - s.t0) / Math.max(1, t1 - s.t0)));
-	// The game's opening tip: high over the middle of the floor, in on the
-	// circle, easing out for the toss.
+	// The game's opening tip: down on the floor with the two who will jump
+	// for it (see tipOff.ts) - or, not to be had, high over the middle of the
+	// floor, in on the circle, easing out for the toss.
+	const tip = tipView(tl, t);
+	if (tip) {
+		return {
+			shot: {
+				...tip.look,
+				width: narrow ? tip.width * TIP_NARROW : tip.width,
+				sit: TIP_SIT,
+			},
+			rig: { ...REPLAY_RIG, at: tip.at },
+		};
+	}
 	if (s.kind === "circle") {
 		return {
 			shot: {
@@ -4832,7 +4852,7 @@ export const arenaKindAt = (
 	if (!s) {
 		return undefined;
 	}
-	if (s.kind === "circle") {
+	if (s.kind === "circle" || tipView(tl, t)) {
 		return "tip";
 	}
 	if (s.kind !== "wide") {

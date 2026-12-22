@@ -327,6 +327,10 @@ export type PropsLook = {
 	// RIM_MIN_CSS): in sight from far away. None: as built, however far.
 	rimPx?: number;
 };
+// The picture they are drawn into (px; none: the whole canvas's), and
+// whether all of it is to be made soft after (see focus.ts): no finer than
+// shows then.
+type PropsView = { w: number; h: number; blurred?: boolean };
 
 // The rims' bar, from far away, at least this thick on the screen (CSS px:
 // about as much to the eye on a phone as on a desktop) - up close, as thick
@@ -1006,6 +1010,8 @@ const surfaces = new Float32Array(
 // is next to each other in the indices, drawn at once: `runs`, each its
 // first index and how many. How many runs; nothing made for it.
 const OFF_PX = 0.75;
+// (And in a picture made soft once it is drawn, this much.)
+const OFF_PX_BLURRED = 3;
 const levelOf = (
 	off: readonly number[],
 	m: Float32Array,
@@ -1112,6 +1118,7 @@ export const propsDrawn = (
 	sets: readonly (readonly [PropsGl, PropsLook])[],
 	m: Float32Array,
 	glass: boolean,
+	view?: PropsView,
 ) => {
 	if (!sets.some(([p]) => !glass || p.props.clear > 0)) {
 		return;
@@ -1130,6 +1137,9 @@ export const propsDrawn = (
 		gl.disable(gl.BLEND);
 		gl.depthMask(true);
 	}
+	const viewW = view?.w ?? gl.drawingBufferWidth;
+	const viewH = view?.h ?? gl.drawingBufferHeight;
+	const fineH = view?.blurred ? (viewH * OFF_PX) / OFF_PX_BLURRED : viewH;
 	let prog: Prog | undefined;
 	// (What is on each texture unit, as far as is known in here.)
 	const bound: (WebGLTexture | undefined)[] = [];
@@ -1173,13 +1183,10 @@ export const propsDrawn = (
 		tell(gl, prog, t, "uNear", look.near ?? 0);
 		tell(gl, prog, t, "uClear", glass ? 1 : 0, true);
 		tell(gl, prog, t, "uRimPx", look.rimPx ?? 0);
-		if (
-			t.viewW !== gl.drawingBufferWidth ||
-			t.viewH !== gl.drawingBufferHeight
-		) {
-			t.viewW = gl.drawingBufferWidth;
-			t.viewH = gl.drawingBufferHeight;
-			gl.uniform2f(prog.u("uView"), t.viewW, t.viewH);
+		if (t.viewW !== viewW || t.viewH !== viewH) {
+			t.viewW = viewW;
+			t.viewH = viewH;
+			gl.uniform2f(prog.u("uView"), viewW, viewH);
 		}
 		for (const [i, r] of look.rings.entries()) {
 			ringsNow[i * 3] = r.shake;
@@ -1236,13 +1243,12 @@ export const propsDrawn = (
 		const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
 		const size = wide ? 4 : 2;
 		gl.bindVertexArray(p.vao);
-		const viewH = gl.drawingBufferHeight;
 		for (let as = 0; as < (props.pair ? 2 : 1); as++) {
 			// (Its glass with its board: not where none of it is in sight.)
 			const many = piecesInSight(
 				props.pieces,
 				as === 1 ? mirrored(m) : m,
-				viewH,
+				fineH,
 			);
 			if (many === 0) {
 				continue;
@@ -1266,7 +1272,7 @@ export const propsDrawn = (
 		}
 		let on = false;
 		for (const thing of props.things) {
-			const many = lotsInSight(thing, props.pieces.off, m, viewH);
+			const many = lotsInSight(thing, props.pieces.off, m, fineH);
 			for (let k = 0; k < many; k++) {
 				if (!on) {
 					on = true;
@@ -1299,4 +1305,5 @@ export const propsDraw = (
 	m: Float32Array,
 	look: PropsLook,
 	glass: boolean,
-) => propsDrawn(gl, [[p, look]], m, glass);
+	view?: PropsView,
+) => propsDrawn(gl, [[p, look]], m, glass, view);

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1671,
+		date: "2026-12-22",
+		text: "3D games open the way TV does: before the tip the camera walks in through the men around the circle to the two jumpers, nose to nose, with the official holding the ball between them. In the starting lineups the camera goes in close on each player as his name is called, or sits low by the basket when all five are shown at once.",
+	},
+	{
 		n: 1670,
 		date: "2026-12-21",
 		text: "3D games: the name under the player with the ball is now lettered like a TV broadcast, in place of the old pixel letters.",
