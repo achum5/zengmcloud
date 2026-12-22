@@ -202,7 +202,7 @@ describe("3D end of game", () => {
 			for (const c of tl.closeUps ?? []) {
 				assert.isBelow(caught, c.t0, name);
 			}
-			const crew = crewFor(3);
+			const crew = crewFor(3, undefined, undefined);
 			for (const t of [caught, over.end]) {
 				const near = Math.min(
 					...crewAt(
