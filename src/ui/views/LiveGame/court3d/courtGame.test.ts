@@ -52,6 +52,7 @@ const LOOK: CourtLook = {
 
 const controlsOf = (c: Partial<Controls>): Controls => ({
 	dpr: 1,
+	clockOff: 0,
 	cursor: 0,
 	lines: 0,
 	paused: false,
@@ -104,6 +105,7 @@ const gameOf = (g: Partial<GameOf>): GameOf => ({
 	gym: false,
 	until: undefined,
 	picks: undefined,
+	clock: undefined,
 	numPeriods: 4,
 	foulsUntilBonus: undefined,
 	spread: undefined,

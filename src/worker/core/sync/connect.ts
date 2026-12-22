@@ -86,7 +86,6 @@ import { isLiveSimNotificationHoldActive } from "./liveSimNotificationHold.ts";
 import {
 	clockGameLabel,
 	clockGamesShown,
-	clockGameView,
 	clockStartedAt,
 	createClockGamePlays,
 	createClockTicker,
@@ -164,6 +163,7 @@ import { PHASE } from "../../../common/constants.ts";
 import {
 	clockGameCursor,
 	clockGameLines,
+	clockGameView,
 	type ClockGameLine,
 } from "../../../common/clockGame.ts";
 import {
