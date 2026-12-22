@@ -1271,6 +1271,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				staging ? undefined : tl,
 				now,
 				room,
+				heard.liveSaid,
 			);
 			clockSeg = step.seg;
 			if (!staging) {
