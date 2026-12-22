@@ -13,8 +13,8 @@
 #   in its first two hours (2026-12-21).
 # - A push to master with [deploy-now] in a commit message: bbgmcloud
 #   production right away (and fbgmcloud too if one also has [fbgm]). For
-#   changes Alex shouldn't wait an hour for (auto play, league, sync); 3D and
-#   the rest wait for the hour.
+#   what Alex asked for, faster 3D game building and anything that needs
+#   fixing; 3D improvements Claude picks up on its own wait for the hour.
 # - The timer (:17 each hour, whenever GitHub gets round to it): the same
 #   check, for the last pushes before a quiet spell.
 # - fbgmcloud: production once a day (10:23 UTC), only when master has moved
