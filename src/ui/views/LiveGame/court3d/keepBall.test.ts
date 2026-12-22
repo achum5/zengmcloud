@@ -42,7 +42,7 @@ const toLine = (p: Pt3, a: Pt3, b: Pt3): number => {
 
 describe("the ball kept off the man on him", () => {
 	test("hardly ever in him, hands where the ball is, never thrown round him", () => {
-		const { tl } = compile("keep", 80);
+		const { tl } = compile("keep", 90);
 		const body = bodyOf();
 		const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
 		const fast = (t: number) => tl.fast.some(([a, b]) => t >= a && t < b);
@@ -147,10 +147,14 @@ describe("the ball kept off the man on him", () => {
 		}
 		// (12-10: 3,311 frames with a man within 3 ft, the ball kept off him
 		// in 844; in him 293 -> 29; held 1,929, none apart; no jumps.)
+		// (12-22: men stand off each other better, so with nothing kept it is
+		// in him half as often, 466 frames of 11,854 in four games - and 98
+		// kept, .8% of them, as before. So held to the time a man is near.)
 		assert.isAbove(near, 1000);
 		assert.isAbove(kept, near * 0.1);
 		assert.isAbove(into[0]!, 100);
-		assert.isBelow(into[1]!, into[0]! * 0.2);
+		assert.isBelow(into[1]!, near * 0.0125);
+		assert.isBelow(into[1]!, into[0]! * 0.33);
 		assert.isAbove(held, 500);
 		assert.isBelow(apart, held * 0.01);
 		assert.isBelow(jump, 3);
