@@ -2151,13 +2151,16 @@ const scoreThere = (m: Scoring): void => {
 	m.sums.band(dueD, m, goal[0], goal[1], -Infinity, by, 1, gVar2);
 };
 // ON THE FLOOR, AND ABLE TO STAY ON IT. A move ends on the floor with ground
-// left to stop in: the least a man can stop in from the pace he ends it at
-// (ACCEL_FREE; ft, by his pace squared in ft a tenth). Held to where it ended
-// alone, a man running at the line ended one move just inside it and had no
-// next one but over it - the quicker the handlers off a ball screen, the more
-// of them (a man 1.5 ft out or more in 2.8 plays in 100, 1.3 with this; 2,550
-// replayed).
-const STOP_FT = 100 / (2 * ACCEL_FREE);
+// left to stop in, as men brake (STOP_ACCEL, ft/s/s) from the pace he ends it
+// at (ft, by his pace squared in ft a tenth). Held to where it ended alone, a
+// man running at the line ended one move just inside it and had no next one
+// but over it - the quicker the handlers off a ball screen, the more of them.
+// Left what the hardest brakers need (ACCEL_FREE), a handler turning the
+// corner still ran along behind the baseline: an offense's man 1.5 ft out or
+// more in 2.4 plays in 100, 1.0 as they brake (3 ft: 0.6, 0.2), and the rest
+// of what is played the same (2,210 replayed each way).
+const STOP_ACCEL = 14;
+const STOP_FT = 100 / (2 * STOP_ACCEL);
 const scoreInBounds = (m: Scoring): void => {
 	m.sums.bounds(m, STOP_FT);
 };
