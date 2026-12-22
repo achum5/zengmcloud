@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import isEqual from "fast-deep-equal";
 import { clearCourtRng, courtRandom, seedCourtRng } from "./courtRng.ts";
 import { renderBegins, renderEnds, renderLong } from "./court3d/renderTime.ts";
 import { logLine } from "./court3d/runLog.ts";
@@ -40,7 +39,8 @@ import { helpers } from "../../util/helpers.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { local, localActions, useLocal } from "../../util/local.ts";
+import { local, useLocal } from "../../util/local.ts";
+import { showLive } from "../../util/showLive.ts";
 import { PortraitSeason } from "../../util/portraitJerseys.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
 import { LiveGamecast, Switch } from "./gamecast/Gamecast.tsx";
@@ -113,6 +113,7 @@ import {
 	teamsInDisplayOrder,
 } from "../../util/boxScoreDisplayOrder.ts";
 import { broadcastRole } from "./broadcastRole.ts";
+import { useIsWide } from "./gamecast/BoxScorePhone.tsx";
 import {
 	AllLiveGames,
 	AllLiveScore,
@@ -120,6 +121,12 @@ import {
 	useAllLive,
 	type AllLive,
 } from "./AllLive.tsx";
+import {
+	SideGames,
+	SidePlace,
+	useSideGames,
+	type SideGames as Sides,
+} from "./SideGames.tsx";
 import { useBuiltAhead } from "./useBuiltAhead.ts";
 
 // The court, the field and everything that stages them work in DISPLAY order:
@@ -440,10 +447,12 @@ const getNavigateWarning = (
 };
 
 export const LiveGame = (
-	// (`allLive`: on the Live Games page - see AllLive.tsx.)
-	props: View<"liveGame"> & { allLive?: AllLive },
+	// (`allLive`: on the Live Games page - see AllLive.tsx. `sides`: the games
+	// in 3D beside this one there - see SideGames.tsx.)
+	props: View<"liveGame"> & { allLive?: AllLive; sides?: Sides },
 ) => {
-	const { allLive } = props;
+	const { allLive, sides } = props;
+	const wide = useIsWide();
 	// (Its render timed for the 3D court's frame rate meter - see
 	// court3d/renderTime.ts.)
 	const timed = useRef(false);
@@ -1701,7 +1710,17 @@ export const LiveGame = (
 		!!allLive,
 		props.events,
 		props.initialBoxScore,
+		sides?.gids,
 	);
+	const setSidesUp = sides?.setUp;
+	useEffect(() => {
+		if (setSidesUp && !flatTillBuilt) {
+			setSidesUp(true);
+			return () => {
+				setSidesUp(false);
+			};
+		}
+	}, [flatTillBuilt, setSidesUp]);
 	const clock = useMemo(
 		() =>
 			onClock && !court3dLost && !flatTillBuilt && props.initialBoxScore
@@ -1880,15 +1899,13 @@ export const LiveGame = (
 	const clockShown = !!clock && clockUp;
 	const tellLiveShown = useCallback(() => {
 		const { teams } = boxScore.current;
-		const shown =
-			clockShown && clockTime.current && teams && shownGid !== undefined
-				? {
-						gid: shownGid,
-						score: { pts: livePts(teams), ...clockTime.current },
-					}
-				: undefined;
-		if (!isEqual(shown, local.getState().mpLiveShown)) {
-			localActions.update({ mpLiveShown: shown });
+		if (shownGid !== undefined) {
+			showLive(
+				shownGid,
+				clockShown && clockTime.current && teams
+					? { pts: livePts(teams), ...clockTime.current }
+					: undefined,
+			);
 		}
 	}, [clockShown, shownGid]);
 	// (Each line of the play-by-play is a render: the score with it.)
@@ -1897,9 +1914,11 @@ export const LiveGame = (
 	}, [tellLiveShown, playIndex]);
 	useEffect(
 		() => () => {
-			localActions.update({ mpLiveShown: undefined });
+			if (shownGid !== undefined) {
+				showLive(shownGid, undefined);
+			}
 		},
-		[],
+		[shownGid],
 	);
 	const onClockTime = useCallback(
 		(q: string, time: string) => {
@@ -3667,14 +3686,24 @@ export const LiveGame = (
 						court={courtNode}
 						paused={paused}
 						fullSize={has3d || !!allLive}
-						games={allLive ? <AllLiveGames all={allLive} /> : undefined}
+						games={
+							allLive ? (
+								<>
+									{sides && !wide ? <SidePlace side={sides} /> : null}
+									<AllLiveGames all={allLive} />
+								</>
+							) : undefined
+						}
 						frame={
 							allLive
 								? {
 										startBig: allLive.big.current,
 										onBig: (big) => {
 											allLive.big.current = big;
+											sides?.setHeld(big);
 										},
+										under:
+											sides && wide ? <SidePlace side={sides} /> : undefined,
 										over: court3d ? null : (
 											<AllLiveScore gid={props.initialBoxScore?.gid} />
 										),
@@ -3940,7 +3969,8 @@ const hasMatchupLine = (boxScore: any) =>
 	boxScore.teams.length === 2;
 
 const LiveGameWrapper = (props: View<"liveGame">) => {
-	const allLive = useAllLive(!!props.all);
+	const sides = useSideGames(!!props.all, props.initialBoxScore?.gid);
+	const allLive = useAllLive(!!props.all, sides.gids);
 	const matchup = hasMatchupLine(props.initialBoxScore);
 	const [home, away] = matchup ? props.initialBoxScore.teams : [];
 	useTitleBar({
@@ -4012,7 +4042,13 @@ const LiveGameWrapper = (props: View<"liveGame">) => {
 	// (Its faces in the jerseys of the game's season - see PortraitSeason.)
 	return (
 		<PortraitSeason.Provider value={props.initialBoxScore?.season}>
-			<LiveGame key={remountKey.current} {...props} allLive={allLive} />
+			<LiveGame
+				key={remountKey.current}
+				{...props}
+				allLive={allLive}
+				sides={allLive ? sides : undefined}
+			/>
+			{allLive ? <SideGames side={sides} onPick={allLive.pick} /> : null}
 		</PortraitSeason.Provider>
 	);
 };

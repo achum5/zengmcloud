@@ -44,7 +44,13 @@ export type AllLive = {
 
 const TICK_MS = 1000;
 
-export const useAllLive = (open: boolean): AllLive | undefined => {
+export const useAllLive = (
+	open: boolean,
+	// The games in 3D beside it (SideGames.tsx).
+	sides: readonly number[],
+): AllLive | undefined => {
+	const sidesRef = useRef(sides);
+	sidesRef.current = sides;
 	const [auto, setAuto] = useState(true);
 	const autoRef = useRef(auto);
 	autoRef.current = auto;
@@ -104,18 +110,18 @@ export const useAllLive = (open: boolean): AllLive | undefined => {
 				heat: heatOf(game),
 				onBreak: onBreak(game),
 			}));
-			// The one on, then the likeliest to be gone to: built in 3D in that
-			// order, whenever there is no 3D picture up.
+			// The one on, those beside it, then the likeliest to be gone to:
+			// built in 3D in that order, whenever there is no 3D picture up.
 			const on = mpLiveBroadcast?.gid;
-			const key = `${on} ${games.length}`;
+			const beside = sidesRef.current;
+			const rank = (gid: number) =>
+				gid === on ? 0 : beside.includes(gid) ? 1 : 2;
+			const key = `${on} ${beside.join(",")} ${games.length}`;
 			if (key !== built) {
 				built = key;
 				setWatchedNext(
 					games
-						.toSorted(
-							(a, b) =>
-								Number(b.gid === on) - Number(a.gid === on) || b.heat - a.heat,
-						)
+						.toSorted((a, b) => rank(a.gid) - rank(b.gid) || b.heat - a.heat)
 						.map(({ gid }) => gid),
 				);
 			}

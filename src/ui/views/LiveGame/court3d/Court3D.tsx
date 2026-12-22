@@ -566,6 +566,8 @@ type Props = {
 	onShowable?: () => void;
 	// In a box of its own (a dialog's): no room left under the picture.
 	flush?: boolean;
+	// Never a sound from it (one beside another: see SideGames.tsx).
+	quiet?: boolean;
 	// A game on the league's clock (see clockReel.ts): what it plays by -
 	// and whether its picture is up and on the moment the clock is at, as
 	// that changes. Its page shows something else till it is, and none of
@@ -639,6 +641,7 @@ const CourtHere = ({
 	picks,
 	onShowable,
 	flush = false,
+	quiet = false,
 	clock,
 	onLive,
 	onTime,
@@ -1267,7 +1270,7 @@ const CourtHere = ({
 	// THE GAME'S SOUND, with sound on on this device (see sound/): the
 	// building's night - a playoff game, as full as the gate says - and
 	// the sounds fetched once it is on.
-	const soundOn = useSound() && !preview && !authoredProp;
+	const soundOn = useSound() && !quiet && !preview && !authoredProp;
 	const sound = useRef<GameSound | undefined>(undefined);
 	const playoffsNight = !!boxScore?.playoffs;
 	const attNight: number | undefined = boxScore?.att;

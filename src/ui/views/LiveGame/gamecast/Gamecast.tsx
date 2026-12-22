@@ -1535,7 +1535,7 @@ export const LiveGamecast = ({
 	games?: ReactNode;
 	frame?: Pick<
 		ComponentProps<typeof CourtFrame>,
-		"onBig" | "over" | "startBig"
+		"onBig" | "over" | "startBig" | "under"
 	>;
 	// Each team's box score by the quarter (see PeriodPicker).
 	periods?: BoxPeriods;
