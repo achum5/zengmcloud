@@ -165,6 +165,7 @@ import {
 	shotClockText,
 } from "./scoreBug.ts";
 import { easedAt, makeActors } from "./acting.ts";
+import { makeFloorMoods } from "./mood.ts";
 import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
@@ -496,6 +497,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	authoredRun: undefined as number | undefined,
 	authoredOver: false,
 	actors: makeActors(),
+	// (How each on the floor feels: see mood.ts.)
+	floorMoods: makeFloorMoods(),
 	// No period on: the final horn gone, or between two (see isFinal,
 	// isBreak).
 	ended: false,
@@ -1429,6 +1432,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				[...staged.players, ...works.states, ...sat.map((q) => q.st)],
 				staged.ball,
 				atEase,
+				s.floorMoods(tl, staged.t, game.stake),
 			);
 			moment = { ...staged, players: all.slice(0, n) };
 			working = { ...works, states: all.slice(n, m) };

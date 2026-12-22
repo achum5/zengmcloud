@@ -127,6 +127,7 @@ const GATHER_INTO = new Set<AnimName>([
 const ON_THE_GO = new Set<AnimName>([
 	"catchHigh",
 	"catchLow",
+	"catchSide",
 	"pass",
 	"passSnap",
 	"passBounce",
@@ -135,6 +136,10 @@ const ON_THE_GO = new Set<AnimName>([
 	"passOutlet",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"passBehind",
 	"passNoLook",
 	"callBall",

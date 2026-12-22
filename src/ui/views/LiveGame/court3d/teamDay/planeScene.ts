@@ -707,18 +707,21 @@ export const stagePlane = ({
 			),
 		);
 	}
-	return assemble({
-		placed: [
-			...sat.map((m) => ({
-				pid: m.pid,
-				beats: m.beats,
-				anim: m.anim,
-				hips: HIPS_UP,
-			})),
-			...crewPlaced,
-		],
-		cast: [...cast, ...crew],
-		shots,
-		walls,
-	});
+	return {
+		...assemble({
+			placed: [
+				...sat.map((m) => ({
+					pid: m.pid,
+					beats: m.beats,
+					anim: m.anim,
+					hips: HIPS_UP,
+				})),
+				...crewPlaced,
+			],
+			cast: [...cast, ...crew],
+			shots,
+			walls,
+		}),
+		strangers: (pid) => pid <= CREW_PID && pid > CREW_PID - 2,
+	};
 };
