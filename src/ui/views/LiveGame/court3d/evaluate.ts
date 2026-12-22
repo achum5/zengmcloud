@@ -13936,6 +13936,14 @@ export const poseOf = (st: PlayerState): Posed => {
 	}
 	return q;
 };
+// (A state as another with only his head, his eyes otherwise: the pose of him
+// worked out for that one his too.)
+export const samePose = (of: PlayerState, st: PlayerState): void => {
+	const q = poses.get(of);
+	if (q && st.from === of.from && lookTwist(st) === lookTwist(of)) {
+		poses.set(st, q);
+	}
+};
 const poseOfState = (st: PlayerState): Posed => {
 	const m = st.moved;
 	if (!m) {
