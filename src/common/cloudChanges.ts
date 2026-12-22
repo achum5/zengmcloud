@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1823,
+		date: "2026-12-22",
+		text: "Sportsbook: Futures and Awards stay open while games are live, at the prices from before those games tipped off. They only close during live games in the last week of the regular season and the playoffs.",
+	},
+	{
 		n: 1822,
 		date: "2026-12-22",
 		text: "3D games are spaced like today's NBA: men without the ball spread out around the three-point line instead of drifting into the lane, big men who can shoot stand outside, and everybody stands a step deeper behind the arc. Where a man shoots from now depends on who he is: some live in the corners, guards who make their own threes pull up above the break and deeper. Shot charts show it too. Results and stats are unchanged.",

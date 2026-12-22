@@ -6,13 +6,16 @@ import {
 	schoolTid,
 	sidOfTid,
 	collegeDayDate,
+	isCollegeGid,
 } from "../../../common/college.ts";
 import {
 	COLLEGE_POSTSEASON_KINDS,
+	type CollegeGame,
 	type CollegeScheduleGame,
 	type School,
 	type SchoolSeason,
 } from "../../../common/collegeTypes.ts";
+import type { LiveShown } from "../../../common/types.ts";
 import {
 	bracketOrder,
 	REGION_ORDER,
@@ -66,6 +69,8 @@ import {
 	shownCollegeDay,
 } from "../collegeLevel/proDays.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
+import { getLiveShown } from "../../util/liveGameShown.ts";
+import { futuresOffWhileLive, scheduleGoingIn } from "./liveHold.ts";
 import { FUTURES_TOP_PRICE, priceBoard } from "./futuresPricing.ts";
 import {
 	buildTierBoard,
@@ -426,14 +431,22 @@ let cached: { key: string; board: SportsbookBoard } | undefined;
 
 export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 	const season = g.get("season");
-	const schoolSeasons = (await schoolSeasonsNow(season)).filter(
-		(ss) => ss.cid !== undefined,
-	);
+	// Futures priced as they stood going into a game still being played live
+	// (see liveHold.ts).
+	const gate = await getLiveGate();
+	const liveGames = [...gate.games.values()].filter((game) =>
+		isCollegeGid(game.gid),
+	) as unknown as CollegeGame[];
+	const liveShown = liveGames.length > 0 ? await getLiveShown() : undefined;
+	const schoolSeasons = (await schoolSeasonsNow(season))
+		.filter((ss) => ss.cid !== undefined)
+		.map((ss) => (liveShown ? liveShown.teamSeason(ss) : ss));
 	const schedule = (await idb.cache.collegeSchedule()).sort(
 		(a, b) => a.day - b.day || a.gid - b.gid,
 	);
-	const tourneys = await getCollegeSeasonTournaments(season);
-	const gate = await getLiveGate();
+	const tourneys = (await getCollegeSeasonTournaments(season)).map(
+		(row) => liveShown?.playoffSeries(row) ?? row,
+	);
 	const awardsRow = await idb.merged.awards.getCollege(season);
 
 	// Everything the board is made of: the same state always prices the same
@@ -464,7 +477,7 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 	}
 
 	const startedAt = performance.now();
-	const eff = await collegeEfficiency(season);
+	const eff = await collegeEfficiency(season, Infinity, liveShown);
 	const schools = await getSchools();
 	const infoCache = g.get("schoolInfoCache") ?? [];
 	const teamInfo: SportsbookTeamInfo = {};
@@ -557,6 +570,29 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 	}
 
 	// --- Futures --------------------------------------------------------------
+	// (An event's next round, drawn up from a live game, isn't yet.)
+	const futuresSchedule = scheduleGoingIn(
+		schedule.filter(
+			(row) =>
+				row.kind !== "event" ||
+				!liveGames.some(
+					(game) =>
+						game.kind === "event" &&
+						row.day > game.day &&
+						game.teams.some(
+							(t) => t.tid === row.homeTid || t.tid === row.awayTid,
+						),
+				),
+		),
+		liveGames.map(({ gid, day, kind, neutralSite, teams: [home, away] }) => ({
+			gid,
+			day,
+			kind,
+			neutralSite,
+			homeTid: home.tid,
+			awayTid: away.tid,
+		})),
+	);
 	const {
 		confs,
 		active,
@@ -571,7 +607,7 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 	} = collegeFuturesSetup({
 		season,
 		schoolSeasons,
-		schedule,
+		schedule: futuresSchedule,
 		tourneys,
 		eff,
 		schools,
@@ -719,11 +755,18 @@ export const getCollegeLines = async (): Promise<SportsbookBoard> => {
 				fractionComplete,
 				seed: (season * 31 + gamesPlayed) % 2147483647,
 				infoOf,
+				liveShown,
 			});
 
 	const brands = g.get("collegeBrands");
 	const A = NATIONAL_AWARDS;
-	const liveHold = gate.hidden.size > 0;
+	const liveHold =
+		(liveGames.length > 0 && !liveShown) ||
+		futuresOffWhileLive(
+			liveGames,
+			futuresSchedule.filter((row) => isRegularKind(row.kind)),
+			tourneys.some((row) => row.college.kind !== "event"),
+		);
 	const out: SportsbookBoard = {
 		games,
 		championship: liveHold ? [] : championship,
@@ -795,12 +838,14 @@ const collegeAwardBoards = async ({
 	fractionComplete,
 	seed,
 	infoOf,
+	liveShown,
 }: {
 	season: number;
 	schoolSeasons: SchoolSeason[];
 	fractionComplete: number;
 	seed: number;
 	infoOf: (tid: number) => { abbrev: string };
+	liveShown: LiveShown | undefined;
 }) => {
 	const brands = g.get("collegeBrands");
 	// The races as the Award Races page runs them (BBGM's awards over the
@@ -817,6 +862,7 @@ const collegeAwardBoards = async ({
 			{
 				college: { settings: [] },
 				numPlayersPerIndividualAward: RACE_DEPTH,
+				liveShown,
 			},
 		)
 	).awardCandidates.flat();
