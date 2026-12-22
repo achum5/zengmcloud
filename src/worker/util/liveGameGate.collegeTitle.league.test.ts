@@ -97,9 +97,11 @@ test("no college page has the champion while the title game is live", async () =
 				/\.live$/,
 				/^dailySchedule\.previews/,
 				/\.(gids|spread|returnOdds)$/,
+				// (Mood.)
+				/\.willingToSign$/,
 			],
 			tolerance: 0.1,
-		}).slice(0, 400),
+		}).slice(0, 60),
 		[],
 	);
 
