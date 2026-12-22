@@ -39,7 +39,8 @@ import {
 	realEyeOf,
 	type ShutMouth,
 } from "./faceReal.ts";
-import { type FaceRig, LID_SAMPLES, RIG } from "./faceRig.ts";
+import { HINGE, LID_SAMPLES } from "./faceRest.ts";
+import type { FaceRig } from "./faceRig.ts";
 import { type Man, MAN_MM, type ManBones, manOn } from "./manHead.ts";
 
 // HIS HEAD WITH DEPTH, MADE FROM HIS OWN FACE'S DRAWING (a trial - see
@@ -2758,8 +2759,8 @@ const rigOf = (
 			teeth: m.teeth,
 		},
 		jaw: {
-			y: m.y - HEAD_MID.y - RIG.hinge.up,
-			z: mz - RIG.hinge.back,
+			y: m.y - HEAD_MID.y - HINGE.up,
+			z: mz - HINGE.back,
 		},
 		uv,
 		lids,

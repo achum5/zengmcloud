@@ -29,6 +29,8 @@
 // see headGeo.ts HEAD_MID: across, down, out of his face toward whoever
 // looks at him).
 
+import { HINGE, LID_SAMPLES, MM } from "./faceRest.ts";
+
 // THE SHAPE OF HIS FACE FOR IT, worked out as his head is built (see
 // headGeo.ts field): the line between his lips (see faceReal.ts
 // closedMouthOf: its middle, half as wide, its tilt and its sag, how far out
@@ -38,7 +40,6 @@
 // eyes' openings (see faceReal.ts RealEye: its corners, and its lids' edges
 // over and under the line between them at LID_SAMPLES points between them);
 // the middle of each of his brows and half as wide.
-export const LID_SAMPLES = 8;
 export type FaceRig = {
 	mouth: {
 		x: number;
@@ -71,7 +72,6 @@ export type FaceRig = {
 // (from so far behind it to so far in front: the back of his head and
 // neck). A man's hinge so far up from the line between his lips and back
 // from his face there (mm: see MM).
-export const MM = 400 / 232;
 export const RIG = {
 	jawMost: 26,
 	slit: [0.62, 1.0],
@@ -80,7 +80,7 @@ export const RIG = {
 	rise: 0.9,
 	over: [10, 40],
 	behind: [10, 45],
-	hinge: { up: 28 * MM, back: 82 * MM },
+	hinge: HINGE,
 	// His smile (at all of it, of half his mouth's width): the corners of
 	// his mouth - round them so far across and up and down - out, up and
 	// back so far, from so far under them (his lips drawn thinner there, not
