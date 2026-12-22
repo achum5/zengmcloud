@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1802,
+		date: "2026-12-22",
+		text: "After a 3D game, everybody on both benches comes out onto the court to greet the other team, then heads off. After an ordinary game it's relaxed: a stroll, a quick hand, a hug here and there. After a game winner, the whole bench runs out and mobs the man who hit it first.",
+	},
+	{
 		n: 1801,
 		date: "2026-12-22",
 		text: "On a computer, today's Daily Schedule plays up to four live games in 3D at the same time: the one you're watching big, and the next best three under it. Tap one of them to go to it.",

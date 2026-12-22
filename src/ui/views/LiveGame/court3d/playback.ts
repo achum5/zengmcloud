@@ -1,4 +1,4 @@
-import { JOY_OVER } from "./afterHorn.ts";
+import { joyOver } from "./afterHorn.ts";
 import type { CourtTimeline, Fx } from "./director.ts";
 import { cameraCuts, fastAt } from "./evaluate.ts";
 import type { Follow } from "./follow.ts";
@@ -193,7 +193,7 @@ const replaysOf = (tl: CourtTimeline): { f: Fx; cue: number }[] => {
 		let cue = f.t + REPLAY_AFTER;
 		if (horn !== undefined && horn >= f.t && horn - f.t <= AT_THE_HORN) {
 			// (Two of them that late: one straight after the other.)
-			cue = Math.max(horn + JOY_OVER, (out.at(-1)?.cue ?? 0) + 1);
+			cue = Math.max(horn + joyOver(tl), (out.at(-1)?.cue ?? 0) + 1);
 		}
 		out.push({ f, cue });
 	}
@@ -247,7 +247,7 @@ export const clipStopAt = (tl: CourtTimeline, cursor: number): number => {
 	const horn = hornOf(tl);
 	const toHorn = horn !== undefined && horn - beat.actionStart <= AT_THE_HORN;
 	let stop = toHorn
-		? horn + JOY_OVER
+		? horn + joyOver(tl)
 		: Math.min(
 				beat.end + CLIP_TAIL,
 				Math.max(beat.end, tl.beats[k + 1]?.actionStart ?? Infinity),

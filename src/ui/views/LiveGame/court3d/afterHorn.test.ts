@@ -18,18 +18,20 @@ const won = (buzzer: boolean, stakes?: Stakes) => {
 	const players: CourtPlayer[] = [];
 	const events: RawEvent[] = [{ type: "init", boxScore: {} }];
 	for (const raw of [0, 1] as const) {
-		for (const [j, pos] of ["PG", "SG", "SF", "PF", "C"].entries()) {
-			const pid = raw * 10 + j + 1;
+		// (Eight of them on the bench.)
+		for (let j = 0; j < 13; j++) {
+			const pid = raw * 100 + j + 1;
+			const pos = ["PG", "SG", "SF", "PF", "C"][j % 5];
 			players.push({ pid, team: raw === 0 ? 1 : 0, pos });
-			events.push(
-				{ type: "stat", t: raw, pid, s: "pts", amt: 0 },
-				{ type: "stat", t: raw, pid, s: "gs", amt: 1 },
-			);
+			events.push({ type: "stat", t: raw, pid, s: "pts", amt: 0 });
+			if (j < 5) {
+				events.push({ type: "stat", t: raw, pid, s: "gs", amt: 1 });
+			}
 		}
 	}
 	const at = buzzer ? 0.6 : 5;
 	events.push(
-		{ type: "jumpBall", t: 0, pid: 5, pid2: 15, clock: 12 },
+		{ type: "jumpBall", t: 0, pid: 5, pid2: 105, clock: 12 },
 		{ type: "fgaTp", t: 0, pid: 2, clock: at + 0.8, desperation: false },
 		{ type: "tp", t: 0, pid: 2, clock: at },
 		{ type: "stat", t: 0, pid: 2, s: "pts", amt: 3 },
@@ -77,7 +79,7 @@ describe("after the horn", () => {
 			}
 			assert.isBelow(last, tl.shots.at(-1)!.t0, at);
 		}
-	});
+	}, 60_000);
 
 	test("those it is on in the middle of the picture, on a phone and on a computer", () => {
 		const { tl, players, cuts } = won(true);
@@ -99,7 +101,10 @@ describe("after the horn", () => {
 							continue;
 						}
 						const at = whereIs(tl, pid, t);
-						const p = project(cam, { ...at, z: 5.5 });
+						// (Down in a crouch, his head is lower.)
+						const down =
+							m.players.find((q) => q.pid === pid)?.anim === "crouch";
+						const p = project(cam, { ...at, z: down ? 3.4 : 5.5 });
 						assert.isTrue(
 							p.x > w * 0.1 && p.x < w * 0.9 && p.y > 0 && p.y < h * 0.7,
 							`${c.what} ${pid} ${p.x} ${p.y}`,
@@ -108,12 +113,14 @@ describe("after the horn", () => {
 				}
 			}
 		}
-	});
+	}, 60_000);
 
 	test("nobody all over a man stands between him and the near side", () => {
 		const heart = { x: 47, y: 25 };
-		const spots = ([0, 1, 2] as const).flatMap((row) =>
-			Array.from({ length: [4, 5, 6][row]! }, (_, k) => mobSpot(heart, row, k)),
+		const spots = ([0, 1, 2, 3] as const).flatMap((row) =>
+			Array.from({ length: [4, 5, 6, 8][row]! }, (_, k) =>
+				mobSpot(heart, row, k),
+			),
 		);
 		for (const [i, p] of spots.entries()) {
 			assert.isBelow(p.y, heart.y + 0.6);
