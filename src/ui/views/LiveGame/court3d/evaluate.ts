@@ -184,6 +184,7 @@ import {
 	type FootPlanner,
 	type FootStep,
 	footPlanner,
+	GATHER_LANDS,
 	type HeldSpan,
 	SLIDE_OFF,
 	SLIDE_UNDER,
@@ -9973,7 +9974,14 @@ const pivotHolds = (
 				out.push(
 					s.steps === undefined
 						? [s.set!, t1]
-						: [s.set ?? Infinity, t1, s.t0, s.steps],
+						: [
+								s.set ?? Infinity,
+								t1,
+								s.t0,
+								s.steps,
+								// (On his dribble: down before his second step.)
+								n.kind === "hold" && n.pid === pid ? 1 : GATHER_LANDS,
+							],
 				);
 			}
 		}

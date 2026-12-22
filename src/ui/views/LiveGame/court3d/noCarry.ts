@@ -1,6 +1,6 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
 import { beatsAt, beatTime, dribbleStart, rateOf } from "./dribbleClock.ts";
-import { floorSpotOf, runSpotOf } from "./evaluate.ts";
+import { airIn, floorSpotOf, runSpotOf, stepInchesOf } from "./evaluate.ts";
 import {
 	COURT_H,
 	COURT_W,
@@ -13,8 +13,12 @@ import { isLefty } from "./lefty.ts";
 import type { Hand } from "./poses.ts";
 import {
 	GATHER_LANDS,
+	GATHER_WAIT,
+	gatherRate,
 	goingMode,
-	slidesPerSecond,
+	holdsOver,
+	PLANT_MOST,
+	plantOver,
 } from "./possession/footsteps.ts";
 import { inchesOf, stepsPerSecond } from "./possession/gait.ts";
 import { dribbleBeat } from "./stepper.ts";
@@ -31,10 +35,23 @@ import { wrapAngle } from "./turnCurve.ts";
 // own dribble too). Whatever staged the trip (the director, the stepper,
 // the learned engine's last seconds of it), this holds of what is drawn -
 // the ball's timeline alone is changed, nobody's run.
-const GATHER_STEPS = 2.5;
-// (Drawn, those two steps are his feet coming down twice after he has it -
-// GATHER_LANDS: set on his pivot foot then, if not stood with it sooner - see
-// footsteps.ts HIS PIVOT FOOT.)
+//
+// Drawn, those two steps are his feet coming down twice after he has it
+// (GATHER_LANDS), his feet timed to it so the first is as much as a beat of
+// his going on (see footsteps.ts HE GATHERS IT ON HIS STEPS): this much of
+// that counted on, at the most, and the end of the last of them.
+const GATHER_FIRST = GATHER_WAIT - 0.2;
+const STEP_SPARE = 0.1;
+// (On his dribble, it is out of his hands only once it is a little of the
+// way down: a little more. And caught slower than PROGRESSING, half a step.)
+const LET_GO_SPARE = 0.2;
+const SLOW_SPARE = 0.5;
+// (A foot comes down this much of a step in front of him.)
+const PLANT_AHEAD = 0.3;
+// (Planted on the first of them till the ball leaves his hands: his hips no
+// further from it than this, feet for a man 6 ft 6 in - a little inside what
+// lets him plant it there, see PLANT_MOST.)
+const PLANT_REACH = PLANT_MOST - 0.2;
 // (Caught slower than a slow walk, he is not going anywhere with it - settling
 // where it found him: no gather steps, only the foot he had up as it came,
 // down.)
@@ -128,6 +145,18 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 	for (let j = 0; j < ball.length; j++) {
 		let s = ball[j]!;
 		out.push(s);
+		// (Held on, piece after piece - staged a stretch at a time: the one
+		// time he has it in his hands.)
+		if (s.kind === "hold" && s.style === "hold" && s.t0 >= from) {
+			for (;;) {
+				const q = ball[j + 1];
+				if (q?.kind !== "hold" || q.style !== "hold" || q.pid !== s.pid) {
+					break;
+				}
+				j++;
+				changed = true;
+			}
+		}
 		const n = ball[j + 1];
 		if (s.kind !== "hold" || s.style !== "hold" || s.t0 < from || !n) {
 			continue;
@@ -161,6 +190,29 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 				}
 			}
 		}
+		// (Picked up off his dribble and put straight back down on it: it never
+		// came up into his hands - a dribble is his the once.)
+		if (
+			p?.kind === "hold" &&
+			p.pid === pid &&
+			p.style !== "hold" &&
+			n.kind === "hold" &&
+			n.pid === pid &&
+			n.style !== "hold" &&
+			t1 > s.t0
+		) {
+			const k = Math.max(1, Math.round(((t1 - s.t0) * rateOf(n)) / 1000));
+			out[out.length - 1] = {
+				kind: "hold",
+				t0: s.t0,
+				pid,
+				style: "dribble",
+				hand: handAfter(p, s.t0),
+				rate: (k * 1000) / (t1 - s.t0),
+			};
+			changed = true;
+			continue;
+		}
 		const end =
 			n.kind === "fly" && "pid" in n.from && n.from.pid === pid && !n.dead
 				? "throw"
@@ -170,24 +222,38 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 						? "dribble"
 						: undefined;
 		const tr = tl.tracks.get(pid);
-		if (
-			!end ||
-			!tr ||
-			t1 - s.t0 < SETTLE + LET_GO ||
-			deadAt(s.t0) ||
-			whistledIn(s.t0 - 100, t1 + 100)
-		) {
+		if (!end || !tr || deadAt(s.t0)) {
 			continue;
 		}
 		// His steps with it, counted up from when he has it - as his feet are
 		// drawn stepping (see footsteps.ts): squared up to the rim, as a man
 		// with it is, going across that he slides (out and close, a step
 		// each), going away from it he backpedals.
-		const inches = tl.gaits?.get(pid)?.inches ?? inchesOf(undefined);
+		const own = tl.gaits?.get(pid);
+		const inches = own?.inches ?? inchesOf(undefined);
+		const legs = stepInchesOf(inches);
+		const cadence = (mode: "walk" | "run" | "back" | "slide", v: number) =>
+			stepsPerSecond(
+				mode === "walk" ? "walk" : mode === "back" ? "backpedal" : "run",
+				v,
+				legs,
+				own?.sig,
+			);
 		const rim = {
 			x: withBaskets(switchedAt(tl, s.t0), () => rimX(tr.team)),
 			y: COURT_H / 2,
 		};
+		// (Up off the floor for it - a rebound, a pass he goes up for: no steps
+		// till he comes down with it, on both, the first of them.)
+		let lands0 = s.t0;
+		for (const a of tr.acts) {
+			if (a.t0 < s.t0 && a.t1 > s.t0) {
+				const up = airIn(a);
+				if (up && up[0] < s.t0 && up[1] > lands0) {
+					lands0 = up[1];
+				}
+			}
+		}
 		const T: number[] = [s.t0];
 		const S: number[] = [0];
 		const P: Pt[] = [where(tr, s.t0)];
@@ -206,20 +272,17 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 					),
 				);
 				const mode = goingMode(v, off, false);
-				rate =
-					mode === "slide"
-						? slidesPerSecond(v)
-						: stepsPerSecond(
-								mode === "walk"
-									? "walk"
-									: mode === "back"
-										? "backpedal"
-										: "run",
-								v,
-								inches,
-							);
+				rate = gatherRate(mode, v, cadence);
 			}
-			S.push(S.at(-1)! + rate * dt);
+			S.push(
+				tt <= lands0
+					? 0
+					: Math.max(
+							S.at(-1)!,
+							lands0 > s.t0 && T.at(-1)! <= lands0 ? GATHER_FIRST : 0,
+						) +
+							rate * dt,
+			);
 			T.push(tt);
 			P.push(q);
 		}
@@ -236,6 +299,21 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 		const V = VX.map((x, i) => Math.hypot(x, VY[i]!));
 		const idx = (t: number) =>
 			Math.max(0, Math.min(N - 1, Math.floor((t - s.t0) / EVERY + 1e-6)));
+		const PX = P.map((q) => q.x);
+		const PY = P.map((q) => q.y);
+		// (Up off the floor with it - a jumper, a layup: no more steps to
+		// count.)
+		let E = N - 1;
+		let rises = false;
+		for (const a of tr.acts) {
+			if (a.t0 < t1 && a.t1 > t1) {
+				const up = airIn(a);
+				if (up && up[0] > s.t0 && up[0] < t1) {
+					E = Math.min(E, idx(up[0]));
+					rises = true;
+				}
+			}
+		}
 		const reach = (PIVOT_REACH * inches) / REACH_INCHES;
 		const k0 = Math.ceil(SETTLE / EVERY);
 		// With it in his hands from the count i on: when he is set with it -
@@ -259,15 +337,12 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			while (moving && first < N - 1 && S[first]! - S[i]! < 1) {
 				first++;
 			}
-			for (let j = i; j < N; j++) {
-				if (moving && S[j]! - S[i]! > lands + GATHER_STEPS - GATHER_LANDS) {
+			const goes = lands === GATHER_LANDS && moving;
+			for (let j = i; j <= E; j++) {
+				if (!goes && moving && S[j]! - S[i]! > lands + SLOW_SPARE) {
 					return { at: j, go: first, lands };
 				}
-				// (His gather steps down: set on his pivot foot then, as his feet
-				// are drawn (see footsteps.ts HIS PIVOT FOOT) - his hips no
-				// further on from there than a stride over it, not let come to
-				// rest wherever they do, a slide or two on.)
-				if (moving && S[j]! - S[i]! >= lands) {
+				if (!goes && moving && S[j]! - S[i]! >= lands) {
 					set = j;
 					break;
 				}
@@ -281,10 +356,66 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 					break;
 				}
 			}
+			if (goes) {
+				const counted = (n: number, to: number) => {
+					let j = i;
+					while (j < to && S[j]! - S[i]! < n) {
+						j++;
+					}
+					return j;
+				};
+				// Off again on his steps before the one he may not take comes
+				// down: the third - or the second, put down on his dribble.
+				const down = end === "dribble" && caught;
+				if (
+					S[E]! - S[i]! <=
+					GATHER_FIRST + (down ? 1 - LET_GO_SPARE : lands - STEP_SPARE)
+				) {
+					return { ...(set < 0 ? {} : { set }), lands };
+				}
+				// Or stopped on them: the first planted where he stays over it
+				// all the time he has it - or till he stands, to set off again.
+				const j1 = counted(GATHER_FIRST, E);
+				const at = P[counted(GATHER_FIRST + PLANT_AHEAD, E)]!;
+				const holds = (to: number) =>
+					to <= j1 ||
+					holdsOver(
+						plantOver(
+							PX,
+							PY,
+							j1,
+							to,
+							at,
+							rises && to === E,
+							legs / REACH_INCHES,
+						),
+						PLANT_REACH,
+						rises && to === E,
+						legs / REACH_INCHES,
+					);
+				if (holds(E)) {
+					return { set: set < 0 ? counted(lands, E) : set, lands };
+				}
+				if (set < 0 || !holds(set)) {
+					return { at: E, go: first, lands };
+				}
+				if (set > j1) {
+					// (Stood on it, then off again: down as he sets off.)
+					let g = E;
+					while (g > set && !holds(g)) {
+						g--;
+					}
+					const at = g + 1;
+					while (g > set && V[g]! >= MOVING) {
+						g--;
+					}
+					return { set, at, go: g, lands };
+				}
+			}
 			if (set < 0) {
 				return { lands };
 			}
-			for (let j = set + 1; j < N; j++) {
+			for (let j = set + 1; j <= E; j++) {
 				if (Math.hypot(P[j]!.x - P[set]!.x, P[j]!.y - P[set]!.y) > reach) {
 					let g = j - 1;
 					while (g > set && V[g]! >= MOVING) {
@@ -328,7 +459,11 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			out[out.length - 1] = { ...s, steps: gone.lands };
 			changed = true;
 		}
-		if (offFloor(P[0]!) || offFloor(P.at(-1)!)) {
+		if (
+			whistledIn(s.t0 - 100, t1 + 100) ||
+			offFloor(P[0]!) ||
+			offFloor(P.at(-1)!)
+		) {
 			continue;
 		}
 		if (gone.at === undefined) {
@@ -381,7 +516,7 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 			changed = true;
 			continue;
 		}
-		if (picked) {
+		if (picked && prev) {
 			// Off his own dribble: kept on till it comes up into his hands where
 			// the rest is his to take (on its beat), not picked up and walked
 			// with.
@@ -393,8 +528,40 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 				tops.push(beatTime(out, r0, b));
 			}
 			const at = pickUp(tops);
-			if (at !== undefined && at > s.t0) {
+			if (at !== undefined && at > s.t0 && travel(idx(at)).at === undefined) {
 				out[out.length - 1] = picking(at);
+				changed = true;
+				continue;
+			}
+			// (None of them does - his next too far off, or a long one: one more
+			// bounce that does, no quicker than a handler's quickest, as near his
+			// own beat as there is time for.)
+			const beat = 1000 / rateOf(prev);
+			let best: number | undefined;
+			for (let x = s.t0 + BOUNCE_LEAST; x <= latest; x += EVERY) {
+				if (travel(idx(x)).at === undefined) {
+					best = x;
+					if (x >= s.t0 + beat) {
+						break;
+					}
+				}
+			}
+			best ??= at;
+			if (best !== undefined && best > s.t0) {
+				out[out.length - 1] =
+					best === at
+						? picking(at)
+						: {
+								kind: "hold",
+								t0: s.t0,
+								pid,
+								style: "dribble",
+								hand: handAfter(prev, s.t0),
+								rate: 1000 / (best - s.t0),
+							};
+				if (best !== at) {
+					out.push(picking(best));
+				}
 				changed = true;
 			}
 			continue;
@@ -480,6 +647,18 @@ const pathOf = (P: Pt[], T: number[], t0: number, t1: number): number => {
 		}
 	}
 	return d;
+};
+
+// The hand it is in at t, the end of this stretch of his dribble (a
+// crossover's in the other each bounce).
+const handAfter = (
+	s: Extract<BallSeg, { kind: "hold" }>,
+	t: number,
+): Hand | undefined => {
+	const over =
+		s.style === "cross" &&
+		Math.round(((t - s.t0) * rateOf(s)) / 1000) % 2 === 1;
+	return over ? (s.hand === "L" ? "R" : "L") : s.hand;
 };
 
 // The hand his dribble had it in last - or his strong one.
