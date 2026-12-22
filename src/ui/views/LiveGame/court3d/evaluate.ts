@@ -1,3 +1,4 @@
+import type { Acting } from "./acting.ts";
 import {
 	bounceOf,
 	crossHand,
@@ -443,6 +444,12 @@ export type PlayerState = {
 	// Real movement on him, as staged (see moves/): a captured man's, as
 	// much of him as it says.
 	moved?: Moved;
+	// His breath, stood or sat at his ease (-1 out, 1 in - see loopTime.ts
+	// breathOf): his chest up and back with it.
+	breath?: number;
+	// How he is with those around him: what his eyes are on, his nods, his
+	// face (see acting.ts).
+	act?: Acting;
 	// On the bench just off the floor, a white towel of his own: round his
 	// neck, or in his hand (see benchLife.ts benchWorn, benchHeld.ts).
 	towel?: boolean;
@@ -3728,29 +3735,34 @@ const BEATS_KEPT = 6;
 // planned steps and how he leans with the rest: steps planned along where
 // he went before, and kept, leave his feet behind on the floor as he goes
 // on, his legs stretched out after them.)
+// (His steps and what they were worked out from: of use only while his own
+// are - see startsIn. Which way he is turned is asked of him by others too.)
+const forgetSteps = (tr: Track) => {
+	easedYaws.delete(tr);
+	sideKept.delete(tr);
+	endSteps.delete(tr);
+	steppings.delete(tr);
+	footfalls.delete(tr);
+	footsAt.delete(tr);
+	pushLeads.delete(tr);
+	doings.delete(tr);
+	footPlans.delete(tr);
+	wayReads.delete(tr);
+	beatTargets.delete(tr);
+	wayHeld.delete(tr);
+	tips.delete(tr);
+	roomSteps.delete(tr);
+	roomCurves.delete(tr);
+	bareSteps.delete(tr);
+	tuckSteps.delete(tr);
+	tuckCurves.delete(tr);
+};
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
 		beatYaws.delete(tr);
-		easedYaws.delete(tr);
-		sideKept.delete(tr);
-		endSteps.delete(tr);
-		steppings.delete(tr);
-		footfalls.delete(tr);
-		footsAt.delete(tr);
-		pushLeads.delete(tr);
-		doings.delete(tr);
-		footPlans.delete(tr);
-		wayReads.delete(tr);
-		beatTargets.delete(tr);
 		turnBits.delete(tr);
-		wayHeld.delete(tr);
-		tips.delete(tr);
-		roomSteps.delete(tr);
-		roomCurves.delete(tr);
-		bareSteps.delete(tr);
-		tuckSteps.delete(tr);
-		tuckCurves.delete(tr);
 		glances.delete(tr);
+		forgetSteps(tr);
 	}
 };
 // (Worked out from two moments back over the first TURN_BLEND after the
@@ -13924,6 +13936,14 @@ export const poseOf = (st: PlayerState): Posed => {
 	}
 	return q;
 };
+// (A state as another with only his head, his eyes otherwise: the pose of him
+// worked out for that one his too.)
+export const samePose = (of: PlayerState, st: PlayerState): void => {
+	const q = poses.get(of);
+	if (q && st.from === of.from && lookTwist(st) === lookTwist(of)) {
+		poses.set(st, q);
+	}
+};
 const poseOfState = (st: PlayerState): Posed => {
 	const m = st.moved;
 	if (!m) {
@@ -13991,10 +14011,19 @@ const absorbFinish = (p: Pose, st: PlayerState): Pose => {
 			: { elF: p.elF + fold, abF: p.abF + spread }),
 	};
 };
+// How far his chest comes up and back with a breath in (degrees).
+const BREATH_LEAN = 0.6;
 const ownPoseOf = (st: PlayerState): Posed => {
 	const p0 = absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st);
 	const turned = lookTwist(st);
-	const p = turned ? { ...p0, twist: p0.twist + turned } : p0;
+	const p =
+		turned || st.breath
+			? {
+					...p0,
+					twist: p0.twist + turned,
+					lean: p0.lean - BREATH_LEAN * (st.breath ?? 0),
+				}
+			: p0;
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	if (!st.feet) {
 		return headKept(q, st.room, st.roomSide);
@@ -15945,6 +15974,9 @@ const startsIn = <T extends CourtTimeline>(tl: T): T => {
 				});
 				steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
 			}
+			// (Done with him: kept till every man was, they were half of what a
+			// builder's heap grew by here - at the top of what it holds.)
+			forgetSteps(tr);
 			stagingBeat();
 		}
 		tl.keptSteps = [steps];

@@ -205,6 +205,16 @@ export type Settings = {
 	offW?: number;
 	offToW?: number;
 	offWpW?: number;
+	// (A man coming off a screen off the ball looked to as NBA ones were -
+	// offLook.ts: 0 off; and what the action plan's screens off the ball are
+	// weighed by, by who each is for.)
+	offLook?: number;
+	offLean?: {
+		next?: number[];
+		screener?: number;
+		other?: number;
+		kept?: number[];
+	};
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;
