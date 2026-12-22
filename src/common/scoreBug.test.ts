@@ -192,6 +192,14 @@ describe("parseScoreBug", () => {
 					rotate: 90,
 				},
 				{
+					show: "awayBonus",
+					x: 0,
+					y: 0,
+					w: 4,
+					h: 20,
+					stacked: true,
+				},
+				{
 					show: "homeLead",
 					x: 0,
 					y: 0,
