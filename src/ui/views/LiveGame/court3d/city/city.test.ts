@@ -1,7 +1,16 @@
 import { assert, describe, test } from "vitest";
 import { cityFilmOf } from "../../../../../common/cityFilm.ts";
 import { readCity } from "./cityFile.ts";
-import { leavesOf, lightOf, sunAt, weatherOf } from "./citySky.ts";
+import {
+	climateAt,
+	type Draw,
+	lightOf,
+	nightAt,
+	seasonOf,
+	sunAt,
+	timeOf,
+	weatherOf,
+} from "./citySky.ts";
 
 // (Node's own, asked for so the page's types don't look for them.)
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -86,10 +95,12 @@ describe("its sky", () => {
 			["sf.bin", "den.bin", "nyc.bin"].map((f) => [f, cityOf(f).head.climate]),
 		);
 		const month = (f: string, m: number) => climates[f]![m]!;
-		const drawOf = (n: number) => (k: number) => {
-			const v = Math.sin(n * 127.1 + k * 311.7) * 43_758.5453;
-			return v - Math.floor(v);
-		};
+		const drawOf =
+			(n: number): Draw =>
+			(k) => {
+				const v = Math.sin(n * 127.1 + k * 311.7) * 43_758.5453;
+				return v - Math.floor(v);
+			};
 		const count = (f: string, m: number, has: "snow" | "lying" | "rain") => {
 			let n = 0;
 			for (let i = 0; i < 500; i++) {
@@ -105,7 +116,70 @@ describe("its sky", () => {
 			weatherOf(month("nyc.bin", 0), 0, drawOf(3)),
 			weatherOf(month("nyc.bin", 0), 0, drawOf(3)),
 		);
-		assert.strictEqual(leavesOf(-2), 0);
-		assert.strictEqual(leavesOf(20), 1);
+	});
+
+	test("the glow of a sun gone down is where it went down", () => {
+		const { head } = cityOf("chi.bin");
+		// 5:15 PM in Chicago in January: down in the southwest.
+		const sun = sunAt(Date.UTC(2027, 0, 20, 23, 15), head.lat, head.lon);
+		const light = lightOf(sun, {
+			cloud: 0.2,
+			rain: 0,
+			snow: 0,
+			lying: 0,
+			fog: 0,
+		});
+		assert.isBelow(sun[2], 0);
+		assert.isBelow(light.glowTo[0], -0.8);
+		assert.isAbove(light.glow[0], light.horizon[0]);
+	});
+
+	test("its trees by its own year: turned in fall, bare in winter, green where none is cold", () => {
+		const on = (f: string, date: string) =>
+			seasonOf(cityOf(f).head.climate, Date.parse(date));
+		assert.isAbove(on("bos.bin", "2026-10-28").leaves, 0.9);
+		assert.isAbove(on("bos.bin", "2026-10-28").turned, 0.5);
+		assert.strictEqual(on("bos.bin", "2027-01-20").leaves, 0);
+		assert.strictEqual(on("bos.bin", "2027-06-10").turned, 0);
+		assert.isAbove(on("bos.bin", "2027-06-10").leaves, 0.95);
+		for (const date of ["2026-11-10", "2027-01-20", "2027-04-10"]) {
+			assert.strictEqual(on("mia.bin", date).leaves, 1);
+			assert.strictEqual(on("mia.bin", date).turned, 0);
+		}
+		// (Below the equator, the other way round.)
+		const { head } = cityOf("syd.bin");
+		assert.isAbove(
+			climateAt(head.climate, Date.parse("2027-01-20"))[0],
+			climateAt(head.climate, Date.parse("2027-07-20"))[0] + 5,
+		);
+	});
+
+	test("one night's weather whatever the hour, and snow that lies for days", () => {
+		const { head } = cityOf("chi.bin");
+		const day = (n: number, hour: number) =>
+			timeOf(head, "chi", Date.UTC(2027, 0, 1 + n, hour));
+		// Noon there and a 10:30 PM tip, which is the next day in UTC.
+		assert.deepEqual(day(5, 18).weather, day(6, 4.5).weather);
+		assert.strictEqual(
+			nightAt(Date.UTC(2027, 0, 7, 4, 30), head.lon).night,
+			Date.UTC(2027, 0, 6) / 86_400_000,
+		);
+		let white = 0;
+		let changes = 0;
+		const days = 300;
+		for (let i = 0; i < days; i++) {
+			const on = (n: number) =>
+				timeOf(
+					head,
+					"chi",
+					Date.UTC(2000 + (n % 60), 0, 5 + Math.floor(n / 60), 18),
+				).weather.lying > 0;
+			white += on(i) ? 1 : 0;
+			changes += i >= 60 && on(i) !== on(i - 60) ? 1 : 0;
+		}
+		// (Chicago in January: about half its days, by its weather station.)
+		assert.isAbove(white / days, 0.35);
+		assert.isBelow(white / days, 0.7);
+		assert.isBelow(changes / (days - 60), 0.25);
 	});
 });
