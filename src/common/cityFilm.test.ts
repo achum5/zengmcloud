@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import { assert, describe, test } from "vitest";
 import { cityFilmOf } from "./cityFilm.ts";
+import teamInfos from "./teamInfos.ts";
 
 const at = (...args: Parameters<typeof cityFilmOf>) =>
 	new Date(cityFilmOf(...args)!.at).toISOString();
@@ -47,6 +49,39 @@ describe("the city a game's broadcast begins over", () => {
 		assert.strictEqual(new Set(keys[0]).size, 33);
 		assert.notInclude(keys[0], undefined);
 		assert.deepEqual(keys[1], ["hnl", "lou", "nwk"]);
+	});
+
+	test("and every other city in the game", () => {
+		const game = { season: 2026, date: "2026-12-21", tip: 1320 };
+		const none = Object.values(teamInfos)
+			.map(({ region }) => region)
+			.filter((region) => !cityFilmOf({ region }, undefined, game));
+		assert.deepEqual(none, []);
+	});
+
+	test("a team made up near one gets that one", () => {
+		const game = { season: 2026, date: "2026-12-21", tip: 1320 };
+		const of = (region: string) => cityFilmOf({ region }, undefined, game)?.key;
+		assert.strictEqual(of("Anaheim"), "la");
+		assert.strictEqual(of("Fort Worth"), "dal");
+		assert.isUndefined(of("Reykjavik"));
+		assert.isUndefined(of("Gotham"));
+		assert.strictEqual(
+			cityFilmOf(
+				{ region: "Gotham", homeCity: { region: "Gotham", city: "Newark" } },
+				undefined,
+				game,
+			)?.key,
+			"nwk",
+		);
+	});
+
+	test("each one's file is there", () => {
+		const game = { season: 2026, date: "2026-12-21", tip: 1320 };
+		for (const { region } of Object.values(teamInfos)) {
+			const { key } = cityFilmOf({ region }, undefined, game)!;
+			assert.isTrue(existsSync(`public/img/cities/${key}.bin`), region);
+		}
 	});
 
 	test("at the game's own tip, winter and summer time", () => {
