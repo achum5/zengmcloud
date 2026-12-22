@@ -323,6 +323,21 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "lean",
 	},
+	// Charlotte's, as its bowl was rebuilt for 2025-26.
+	charlotte: {
+		v: 1,
+		homes: [{ abbrev: "CHA", region: "Charlotte", from: 2026 }],
+		colors: {
+			plaster: "#2e2e33",
+			panel: "#d9dbdc",
+			woodDark: "#2a211d",
+			slab: "#424246",
+			riserL: "#6b6a6a",
+			concreteL: "#8b8985",
+			suiteWall: "#d6c19c",
+		},
+		board: "comb",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

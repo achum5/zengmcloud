@@ -38,8 +38,9 @@ export const BOARD_STYLES = ["cube", "tower", "halo", "ring", "wide"] as const;
 export type BoardStyle = (typeof BOARD_STYLES)[number];
 // One building's own (see bowlData.ts buildingBoard): Chaifetz Arena's four
 // boards over the bowl's corners (scoreboard.py's build_corners); Cleveland's
-// four big screens leaning in, in an open frame (its build_lean).
-export const BUILDING_BOARDS = ["corners", "lean"] as const;
+// four big screens leaning in, in an open frame (its build_lean);
+// Charlotte's eight-sided ones, honeycombs between them (its build_comb).
+export const BUILDING_BOARDS = ["corners", "lean", "comb"] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -56,6 +57,9 @@ export const BOARD_MATERIALS = [
 	"grille",
 	"cabinet",
 	"screen",
+	"gold",
+	"plate",
+	"back",
 ] as const;
 type BoardMaterial = (typeof BOARD_MATERIALS)[number];
 const ALBEDO: Record<BoardMaterial, string> = {
@@ -68,6 +72,9 @@ const ALBEDO: Record<BoardMaterial, string> = {
 	grille: "#121316",
 	cabinet: "#1c1d21",
 	screen: "#000000",
+	gold: "#bcb39a",
+	plate: "#a7a69f",
+	back: "#5c6066",
 };
 const SCREEN = BOARD_MATERIALS.indexOf("screen");
 const N = BOARD_MATERIALS.length;
@@ -161,6 +168,7 @@ const FILES: Record<BoardFile, number> = {
 	wide: 1,
 	corners: 1,
 	lean: 1,
+	comb: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

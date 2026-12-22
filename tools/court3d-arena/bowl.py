@@ -91,6 +91,11 @@ def hexrgb(h, a=1.0):
 # feet back along each side - an octagon, round by RC at each of its eight
 # bends.)
 CHAMFER = SPEC.get("CHAMFER", 0.0)
+# (FACETS - Spectrum Center's: each corner in flats, a bend between each two,
+# every row behind keeping them - no arc anywhere. The bends of the front row
+# at one corner, in feet from the middle of the floor, from the side's end to
+# the end's. RC is only how far along the path a bend's share of it runs.)
+FACETS = SPEC.get("FACETS")
 SEGS = []  # (kind, length, data)
 # Each side's straight: its u at its start, its start (x, y).
 SIDE_U, SIDE_AT = {}, {}
@@ -130,10 +135,18 @@ def _path(verts, r):
 
 
 
-if CHAMFER:
-    _c = CHAMFER
-    _V = [(X0 + _c, Y0), (X1 - _c, Y0), (X1, Y0 + _c), (X1, Y1 - _c), (X1 - _c, Y1), (X0 + _c, Y1), (X0, Y1 - _c), (X0, Y0 + _c)]
-    _SIDES = {0: "far", 2: "right", 4: "near", 6: "left"}
+if CHAMFER or FACETS:
+    if FACETS:
+        _q = FACETS
+        _V = [(CX - _q[0][0], CY - _q[0][1])]
+        _V += [(CX + x, CY - y) for x, y in _q] + [(CX + x, CY + y) for x, y in reversed(_q)]
+        _V += [(CX - x, CY + y) for x, y in _q] + [(CX - x, CY - y) for x, y in reversed(_q[1:])]
+        _n = len(_q)
+    else:
+        _c = CHAMFER
+        _V = [(X0 + _c, Y0), (X1 - _c, Y0), (X1, Y0 + _c), (X1, Y1 - _c), (X1 - _c, Y1), (X0 + _c, Y1), (X0, Y1 - _c), (X0, Y0 + _c)]
+        _n = 2
+    _SIDES = {0: "far", _n: "right", 2 * _n: "near", 3 * _n: "left"}
     SEGS = [(k, ln, d) for k, ln, d, _ in _path(_V, RC)]
     _EDGE = [e for *_, e in _path(_V, RC)]
 else:
@@ -177,10 +190,22 @@ def base(u):
                 return (px + dx * t, py + dy * t), (dy, -dx), False
             if OCTAGON:
                 return octagon_at(i, t, 0.0)[1:]
+            if FACETS:
+                return facet_at(i, t, 0.0)
             (cx, cy), a0 = s[2]
             a = a0 + t / RC
             n = (math.cos(a), math.sin(a))
             return (cx + RC * n[0], cy + RC * n[1]), n, True
+
+
+# A bend between two flats (FACETS), so far out (d): on the nearer of the two,
+# each run on to where they meet.
+def facet_at(i, t, d):
+    (cx, cy), a0 = SEGS[i][2]
+    a, th = t / RC, SEGS[i][1] / RC
+    f = a0 if a < th / 2 else a0 + th
+    r = (RC + d) / math.cos(a0 + a - f)
+    return (cx + r * math.cos(a0 + a), cy + r * math.sin(a0 + a)), (math.cos(f), math.sin(f)), True
 
 
 # A chamfered corner (OCTAGON), so far out (d): the side before it run on
@@ -224,6 +249,12 @@ def P(u, d, z):
         for i, s in enumerate(SEGS):
             if s[0] == "arc" and SEG_U[i] <= u <= SEG_U[i] + s[1]:
                 q = octagon_at(i, u - SEG_U[i], d)[0]
+                return (q[0], q[1], z)
+    if FACETS:
+        u = u % L
+        for i, s in enumerate(SEGS):
+            if s[0] == "arc" and SEG_U[i] <= u <= SEG_U[i] + s[1]:
+                q = facet_at(i, u - SEG_U[i], d)[0]
                 return (q[0], q[1], z)
     (px, py), (nx, ny), _ = base(u)
     return (px + nx * d, py + ny * d, z)
@@ -306,7 +337,7 @@ def aisle_set(k):
     out = [f(x) for x in a.get("x", ()) for f in (u_of_x_far, u_of_x_near)]
     out += [u_of_y_left(y) for y in a.get("yl", ())] + [u_of_y_right(y) for y in a.get("yr", ())]
     k = a.get("corner", 0)
-    if CHAMFER:
+    if CHAMFER or FACETS:
         out += [c0 + cl * j / (k + 1) for c0, cl in CORNERS for j in range(1, k + 1)]
     else:
         out += [SEG_U[i] + s[1] * j / (k + 1) for i, s in enumerate(SEGS) if s[0] == "arc" for j in range(1, k + 1)]
@@ -644,7 +675,7 @@ MATS = {
     "black": mat_diffuse("black", hexrgb("#0d0e11")),
     "fascia": mat_diffuse("fascia", hexrgb("#15161a")),
     "seat": mat_diffuse("seat", hexrgb(SPEC.get("SEAT", "#24262c")), 0.7),
-    "suiteWall": mat_diffuse("suiteWall", hexrgb("#b89a74")),
+    "suiteWall": mat_diffuse("suiteWall", hexrgb(SPEC.get("SUITE_WALL", "#b89a74"))),
     "suiteFloor": mat_diffuse("suiteFloor", hexrgb("#6a5847")),
     "suiteCeil": mat_diffuse("suiteCeil", hexrgb("#d8d0c4")),
     "suiteLight": mat_emit("suiteLight", (1.0, 0.72, 0.45, 1), float(os.environ.get("SUITE_POWER", "2.0"))),
@@ -2933,7 +2964,8 @@ elif not SHELL:
     # the deck.
     TRUSS_X = [float(x) for x in np.arange(-110, 210, 34)]
     TOP, BOT = ZROOF - 2, ZROOF - 14
-    PANEL = 12.0
+    # (TRUSS_PANEL: its web that long a panel.)
+    PANEL = SPEC.get("TRUSS_PANEL", 12.0)
     for x in TRUSS_X:
         beam("steel", (x, BY0 + 10, TOP), (x, BY1 - 10, TOP), 1.4, 1.4, step=PANEL)
         beam("steel", (x, BY0 + 10, BOT), (x, BY1 - 10, BOT), 1.4, 1.4, step=PANEL)
@@ -2946,9 +2978,10 @@ elif not SHELL:
         for y in np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2), (xb - 0.7, y, TOP - 1.2), 0.5, 1.0, step=PANEL)
     # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
-    # as deep - a space frame of steel, not ribs.)
+    # as deep - a space frame of steel, not ribs; TRUSS_GRID_Y ft apart.)
     if SPEC.get("TRUSS_GRID"):
-        for y in [25.0 + 42.0 * j for j in range(-4, 5)]:
+        GRID_Y = SPEC.get("TRUSS_GRID_Y", 42.0)
+        for y in [25.0 + GRID_Y * j for j in range(-4, 5)]:
             if not BY0 + 12 < y < BY1 - 12:
                 continue
             for z in (TOP, BOT):
@@ -2959,8 +2992,8 @@ elif not SHELL:
                 beam("steel", (xm, y, TOP), (xb, y, BOT), 0.6, 0.6)
                 beam("steel", (xm, y, BOT), (xm, y, TOP), 0.5, 0.5)
                 # (Across the bay's foot, corner to corner.)
-                if y + 42.0 < BY1 - 12:
-                    beam("steel", (xa, y, BOT), (xb, y + 42.0, BOT), 0.4, 0.4)
+                if y + GRID_Y < BY1 - 12:
+                    beam("steel", (xa, y, BOT), (xb, y + GRID_Y, BOT), 0.4, 0.4)
     # CEILING "vaults": the roof's underside in grey vaults between the
     # trusses, VAULTS a bay, each from under the top chords up to the deck -
     # in pieces 10 ft along, so its light is baked down each.

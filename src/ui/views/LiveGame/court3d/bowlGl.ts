@@ -178,38 +178,52 @@ const FAN_SHEET_URLS = [0, 1, 2].map(
 	(k) => `/img/arena/fans-${k}.png?v=${FAN_SHEET.version}`,
 );
 // Each fan put together in every way he is, once a game (see bakedOf): a
-// block for each of FAN_POSES, his cell in each as big as the biggest of
-// his pictures in it (with his towel, his phone), at this much of their
-// size; the light in it over this.
-const BAKE_POSES = [
-	["sat", "satPhone"],
-	["up", "upTowel"],
-	["wave", "waveTowel"],
-	["clap"],
-	["still"],
-] as const;
+// block for each - FAN_POSES, then sat (and clapping) as he is seen from
+// half way round to his side and off it, his legs out in front of him - his
+// cell in each as big as the biggest of his pictures in it (with his towel,
+// his phone), at this much of their size (up on his feet, a little less: he
+// is moving, a few seconds at a time); the light in it over this.
+type FanCell = (typeof FAN_SHEET.cells)[number]["cell"];
+const BAKE_WAYS: {
+	cell: FanCell;
+	towel?: FanCell;
+	phone?: FanCell;
+	size?: number;
+}[] = [
+	{ cell: "sat", phone: "satPhone" },
+	{ cell: "up", towel: "upTowel", size: 0.78 },
+	{ cell: "wave", towel: "waveTowel", size: 0.78 },
+	{ cell: "clap" },
+	{ cell: "still", size: 0.78 },
+	{ cell: "sat45", phone: "satPhone45" },
+	{ cell: "sat90", phone: "satPhone90" },
+	{ cell: "clap45" },
+];
+const SAT_45 = 5;
+const SAT_90 = 6;
+const CLAP_45 = 7;
+// (Turned so far from the camera - radians - he is seen from there.)
+const TURN_45 = 0.42;
+const TURN_90 = 1.13;
 // (As much of it as a frame here can show - a phone's, some 1,200 pixels
 // across at most: see gpu/cardSize.ts - to three places, as the card has
 // it too.)
 const BAKE_W = 2048;
-const BAKE_SCALE =
-	Math.round(750 * Math.min(1, pictureMostTop() / BAKE_W)) / 1000;
+const BAKE_SCALE = Math.min(1, pictureMostTop() / BAKE_W);
+const bakeScale = (way: { size?: number }) =>
+	Math.round(1000 * BAKE_SCALE * (way.size ?? 1)) / 1000;
 const BAKE_GAP = 4;
 const BAKE_RANGE = 2;
 export const bakeLayout = (n: number) => {
 	let y = 0;
-	const blocks = BAKE_POSES.map((names) => {
-		const cells = names.map((name) =>
-			FAN_SHEET.cells.find((c) => c.cell === name),
-		);
-		const bw = Math.ceil(
-			Math.max(...cells.map((c) => c?.wPx ?? 0)) * BAKE_SCALE,
-		);
-		const bh = Math.ceil(
-			Math.max(...cells.map((c) => c?.hPx ?? 0)) * BAKE_SCALE,
-		);
+	const blocks = BAKE_WAYS.map((way) => {
+		const names = [way.cell, way.towel, way.phone];
+		const cells = FAN_SHEET.cells.filter((c) => names.includes(c.cell));
+		const scale = bakeScale(way);
+		const bw = Math.ceil(Math.max(...cells.map((c) => c.wPx)) * scale);
+		const bh = Math.ceil(Math.max(...cells.map((c) => c.hPx)) * scale);
 		const cols = Math.floor((BAKE_W + BAKE_GAP) / (bw + BAKE_GAP));
-		const block = { x: 0, y, bw, bh, cols };
+		const block = { x: 0, y, bw, bh, cols, scale, cells };
 		y += Math.ceil(n / cols) * (bh + BAKE_GAP);
 		return block;
 	});
@@ -414,6 +428,8 @@ const FAN_SITS = { along: 0.22, lean: 0.09, size: 0.06 } as const;
 // the pan he sits on, out past his flat picture, cuts him in two at the lap -
 // short of the seat backs of the row in front.)
 const FAN_KNEES = 1.2;
+// (And out to his side, from there: past the side of his seat.)
+const FAN_ELBOW = 0.9;
 const FAN_POSE = `
 uniform vec4 uStand[${CROWD_BLOCKS * CROWD_LAG_N}];
 uniform float uNow;
@@ -558,27 +574,29 @@ void main() {
 // it as plainly as the painted fans are (FAN3D).
 const FAN3D_PARTS = FAN_PARTS.length;
 const FAN3D_CELLS = FAN_SHEET.cells.length;
-const FAN3D_POSES = BAKE_POSES.length;
+const FAN3D_WAYS = BAKE_WAYS.length;
 // (Which of FAN_SHEET's cells he is in: the way he is, or - his towel in
 // his hand, up or waving it; his phone, sat - the one with it.)
+const cellAt = (cell: FanCell) =>
+	FAN_SHEET.cells.findIndex((c) => c.cell === cell);
 const FAN3D_CELL = `
-int cellOf(int pose, int holds) {
-	if ((holds & 1) != 0 && (pose == 1 || pose == 2)) {
-		return pose + 4;
-	}
-	if ((holds & 2) != 0 && pose == 0) {
-		return 7;
-	}
-	return pose;
+const int CELL_OF[${3 * FAN3D_WAYS}] = int[${3 * FAN3D_WAYS}](${BAKE_WAYS.flatMap(
+	(w) => [w.cell, w.towel ?? w.cell, w.phone ?? w.cell].map(cellAt),
+).join(", ")});
+const float WAY_SCALE[${FAN3D_WAYS}] = float[${FAN3D_WAYS}](${BAKE_WAYS.map(
+	(w) => bakeScale(w).toFixed(3),
+).join(", ")});
+int cellOf(int way, int holds) {
+	return CELL_OF[3 * way + ((holds & 1) != 0 ? 1 : (holds & 2) != 0 ? 2 : 0)];
 }
-// Where his picture is in the baked one (px): in his pose's block, in his
+// Where his picture is in the baked one (px): in his way's block, in his
 // cell of it, across its middle and down at its foot.
-vec2 bakedAt(int fan, int pose, vec4 px, vec2 corner) {
-	vec4 b = uBlock[pose];
-	float cols = uBlockCols[pose];
+vec2 bakedAt(int fan, int way, vec4 px, vec2 corner) {
+	vec4 b = uBlock[way];
+	float cols = uBlockCols[way];
 	float f = float(fan);
-	float pw = px.z * ${BAKE_SCALE.toFixed(3)};
-	float ph = px.w * ${BAKE_SCALE.toFixed(3)};
+	float pw = px.z * WAY_SCALE[way];
+	float ph = px.w * WAY_SCALE[way];
 	float x = b.x + mod(f, cols) * (b.z + ${BAKE_GAP.toFixed(1)}) + floor((b.z - pw) * 0.5);
 	float y = b.y + floor(f / cols) * (b.w + ${BAKE_GAP.toFixed(1)}) + b.w - ph;
 	return vec2(x + corner.x * pw, y + (1.0 - corner.y) * ph);
@@ -594,8 +612,8 @@ uniform int uN;
 // width and height; so many models across its block).
 uniform vec4 uCellPx[${FAN3D_CELLS}];
 uniform float uCellCols[${FAN3D_CELLS}];
-uniform vec4 uBlock[${FAN3D_POSES}];
-uniform float uBlockCols[${FAN3D_POSES}];
+uniform vec4 uBlock[${FAN3D_WAYS}];
+uniform float uBlockCols[${FAN3D_WAYS}];
 uniform vec2 uSheet;
 uniform vec2 uBaked;
 out vec2 vUv;
@@ -606,13 +624,13 @@ vec3 lin(vec3 c) {
 }
 void main() {
 	int fan = gl_InstanceID % uN;
-	int pose = gl_InstanceID / uN;
+	int way = gl_InstanceID / uN;
 	vec4 who = texelFetch(uPal, ivec2(${FAN3D_PARTS}, fan), 0);
 	int model = int(who.r * 255.0 + 0.5);
 	int holds = int(who.g * 255.0 + 0.5);
-	int cell = cellOf(pose, holds);
+	int cell = cellOf(way, holds);
 	vec4 px = uCellPx[cell];
-	gl_Position = vec4(bakedAt(fan, pose, px, aCorner) / uBaked * 2.0 - 1.0, 0.0, 1.0);
+	gl_Position = vec4(bakedAt(fan, way, px, aCorner) / uBaked * 2.0 - 1.0, 0.0, 1.0);
 	float m = float(model);
 	float cols = uCellCols[cell];
 	vUv = vec2(
@@ -664,15 +682,16 @@ uniform float uUnit;
 uniform float uBright;
 uniform vec3 uRight;
 uniform vec3 uUp;
+uniform vec2 uEye;
 uniform float uTaken;
 uniform sampler2D uPal;
 // Each cell: in the pictures (px: its block's left and top, a model's
-// width and height), and in the building (feet: its left edge from his
-// middle, its width, its height).
+// width and height), and in the building (feet: how far under his seat it
+// starts, its left edge from his middle, its width, its height).
 uniform vec4 uCellPx[${FAN3D_CELLS}];
 uniform vec4 uCellFt[${FAN3D_CELLS}];
-uniform vec4 uBlock[${FAN3D_POSES}];
-uniform float uBlockCols[${FAN3D_POSES}];
+uniform vec4 uBlock[${FAN3D_WAYS}];
+uniform float uBlockCols[${FAN3D_WAYS}];
 uniform vec2 uBaked;
 out vec2 vUv;
 out vec3 vLight;
@@ -690,24 +709,38 @@ void main() {
 	int pose = fanPose(aSeat, aFan, mirror, lift, sits);
 	int fan = int(aFan.x + 0.5);
 	int holds = int(texelFetch(uPal, ivec2(${FAN3D_PARTS}, fan), 0).g * 255.0 + 0.5);
-	int cell = cellOf(pose, holds);
-	vec4 ft = uCellFt[cell];
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
 	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, lift);
+	// Sat, from the way round he is seen: his knees and feet out in front of
+	// him, to the side the camera has them on. (Each turned a little his own
+	// way: they don't all change over at once.)
+	vec2 to = normalize(uEye - at.xy);
+	float facing = dot(f, to);
+	float turned = acos(clamp(facing, -1.0, 1.0)) + 0.2 * sits.z;
+	int way = pose;
+	if (turned > ${TURN_45.toFixed(2)} && (pose == 0 || pose == 3)) {
+		way = pose == 3 ? ${CLAP_45} : turned > ${TURN_90.toFixed(2)} ? ${SAT_90} : ${SAT_45};
+		mirror = dot(f, uRight.xy) < 0.0 ? 1.0 : -1.0;
+	}
+	int cell = cellOf(way, holds);
+	vec4 ft = uCellFt[cell];
 	// (Nobody dead straight in the middle of his seat, all of a size.)
 	float big = 1.0 + ${FAN_SITS.size} * sits.z;
-	float high = (aCorner.y * ft.w - ${FAN_SHEET.under.toFixed(2)}) * big;
+	float over = aCorner.y * ft.w - ft.x;
+	float high = over * big;
 	vec3 p = at + uRight * (mirror * (ft.y + aCorner.x * ft.z) * big +
 		${FAN_SITS.along} * sits.x + ${FAN_SITS.lean} * sits.y * high) + uUp * high;
-	vec4 base = uM * vec4(at + vec3(f * ${FAN_KNEES.toFixed(2)}, 0.0), 1.0);
+	vec4 base = uM * vec4(at + vec3(
+		f * ${FAN_KNEES.toFixed(2)} * max(facing, 0.0) +
+		to * ${FAN_ELBOW.toFixed(2)} * sqrt(max(1.0 - facing * facing, 0.0)), 0.0), 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
 	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
 	airTo(clip.w);
-	vUv = bakedAt(fan, pose, uCellPx[cell], aCorner) / uBaked;
+	vUv = bakedAt(fan, way, uCellPx[cell], aCorner) / uBaked;
 	// (Down at his seat, in the shadow of the row in front.)
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * ${FAN3D_LIGHT.toFixed(2)} *
-		mix(0.5, 1.0, smoothstep(0.0, 2.1, aCorner.y * ft.w));
+		mix(0.35, 1.0, smoothstep(-1.9, 1.8, over));
 }`;
 const FAN3D_FRAG = `#version 300 es
 precision highp float;
@@ -1436,7 +1469,7 @@ const onto = (
 		);
 		gl.uniform4fv(
 			fans3d.u("uCellFt"),
-			cells.flatMap((c) => [c.cols, c.left, c.w, c.h]),
+			cells.flatMap((c) => [c.under, c.left, c.w, c.h]),
 		);
 		gl.useProgram(fanBake.p);
 		gl.uniform1i(fanBake.u("uSheets"), 6);
@@ -1721,7 +1754,7 @@ const bakedOf = (c: Card, pool: FanPool): WebGLTexture | undefined => {
 			6,
 			gl.UNSIGNED_SHORT,
 			0,
-			pool.n * BAKE_POSES.length,
+			pool.n * BAKE_WAYS.length,
 		);
 	}
 	gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, was.draw);
@@ -2424,6 +2457,7 @@ const paint = (
 	const rl = Math.hypot(cam.right.x, cam.right.y) || 1;
 	gl.uniform3f(fp.u("uRight"), cam.right.x / rl, cam.right.y / rl, 0);
 	gl.uniform3f(fp.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
+	gl.uniform2f(fp.u("uEye"), cam.pos.x, cam.pos.y);
 	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
 	gl.uniform4fv(fp.u("uStand"), look.lag);
 	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);

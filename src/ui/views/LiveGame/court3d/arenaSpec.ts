@@ -102,6 +102,18 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "cube", board: "wide" },
 	},
+	// Charlotte's (as rebuilt for 2025-26): black seats all through, the wall
+	// over its open end in blue.
+	"CHA|Charlotte": {
+		stands: {
+			seat: "#191a1e",
+			seatDark: "#191a1e",
+			trim: "#3d8397",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "wide" },
+	},
 };
 
 // A school in a college building's neutral copy (see bowlData.ts

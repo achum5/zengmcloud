@@ -36,12 +36,14 @@ const NAMES = new Set([
 	"cornerMain",
 	"topSide",
 	"lower",
+	"name",
 	"belly",
 ]);
 
 describe("the boards over center court built in Blender", () => {
-	// (Cleveland's own - see bowlData.ts buildingBoard - with them.)
-	for (const style of [...BOARD_STYLES, "lean"] as const) {
+	// (Cleveland's and Charlotte's own - see bowlData.ts buildingBoard - with
+	// them.)
+	for (const style of [...BOARD_STYLES, "lean", "comb"] as const) {
 		test(`${style}: read as the card draws it`, async () => {
 			const b = await load(style);
 			assert.strictEqual(b.style, style);
