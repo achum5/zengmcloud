@@ -741,6 +741,7 @@ export const defaultGameAttributes: GameAttributesLeagueWithHistory = {
 	spectator: false,
 	elam: false,
 	rotationPlans: false,
+	smartLateGame: false,
 	elamASG: false,
 	elamMinutes: 4,
 	elamOvertime: false,

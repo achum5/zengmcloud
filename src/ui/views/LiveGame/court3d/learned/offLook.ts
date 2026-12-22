@@ -142,7 +142,7 @@ export const lookWhen = (
 // had 29 - every other kind was as many (8 whole games against 21). So those
 // are called more than theirs were, till as many are played.
 export const OFF_LEAN = {
-	next: [1.7, 2.7],
+	next: [2.4, 3.4],
 	screener: 0.95,
 	other: 0.33,
 	kept: [-0.49, 0.23],

@@ -23,6 +23,12 @@ import { getRosterOrderByPid } from "../core/team/rosterAutoSort.basketball.ts";
 import { connectLeague, idb } from "../db/index.ts";
 import { getPlayersActiveSeason } from "../db/merged/players.ts";
 import { g, helpers, local, toUI } from "../util/index.ts";
+import {
+	COURT_RATING_KEYS,
+	courtRatingsOf,
+	FIELD_RATING_KEYS,
+	freezeRatings,
+} from "../util/courtRatings.ts";
 import { boxScoreToLiveSim } from "../views/liveGame.ts";
 import { getPlayoffsByConfFromSettings } from "../core/season/getPlayoffsByConf.ts";
 import { unwrapGameAttribute } from "../../common/unwrapGameAttribute.ts";
@@ -446,20 +452,15 @@ export const simExhibitionGame = async (
 	},
 	conditions: Conditions,
 ) => {
+	// Played outside any league, so by a new league's settings, but for the ones
+	// chosen here.
+	for (const key of helpers.keys(defaultGameAttributes)) {
+		g.setWithoutSavingToDB(key, defaultGameAttributes[key]);
+	}
+	g.setWithoutSavingToDB("season", Math.max(...teams.map((t) => t.season)));
 	g.setWithoutSavingToDB("phase", phase);
 	g.setWithoutSavingToDB("userTids", [0, 1]);
 	g.setWithoutSavingToDB("userTid", 0);
-
-	const settingsCannotChange = [
-		"budget",
-		"spectator",
-		"otl",
-		"elamASG",
-	] as const;
-
-	for (const key of settingsCannotChange) {
-		g.setWithoutSavingToDB(key, defaultGameAttributes[key]);
-	}
 	for (const key of EXHIBITION_GAME_SETTINGS) {
 		g.setWithoutSavingToDB(key, gameAttributes[key]);
 	}
@@ -485,6 +486,7 @@ export const simExhibitionGame = async (
 					tid,
 					playThroughInjuries: DEFAULT_PLAY_THROUGH_INJURIES,
 					depth,
+					exhibition: true,
 				},
 				{
 					won: t.seasonInfo?.won ?? 0,
@@ -522,6 +524,9 @@ export const simExhibitionGame = async (
 		dh,
 	}).run();
 
+	const ratingKeys =
+		__SPORT === "football" ? FIELD_RATING_KEYS : COURT_RATING_KEYS;
+
 	// Hacky way to skip playoff database access in gameSimToBoxScore
 	g.setWithoutSavingToDB("phase", PHASE.REGULAR_SEASON);
 
@@ -533,7 +538,16 @@ export const simExhibitionGame = async (
 	const liveSim = await boxScoreToLiveSim({
 		allStars: undefined,
 		confetti: false,
-		boxScore,
+		boxScore: {
+			...boxScore,
+			frozenRatings: freezeRatings(
+				Object.assign(
+					{},
+					...teams.map((t) => courtRatingsOf(t.players, t.season, ratingKeys)),
+				),
+				ratingKeys,
+			),
+		} as typeof boxScore,
 		playByPlay: result.playByPlay as any,
 		teamSeasonOverrides: teams,
 	});
