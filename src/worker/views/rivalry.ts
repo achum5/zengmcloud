@@ -3,7 +3,7 @@ import { g, helpers } from "../util/index.ts";
 import { defineView } from "../util/defineView.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { getLiveGate, unplaySeries } from "../util/liveGameGate.ts";
+import { getLiveGate, unplayPlayoffSeries } from "../util/liveGameGate.ts";
 import getWinner from "../../common/getWinner.ts";
 import type { Game } from "../../common/types.ts";
 import { branding, findSeries, roundLabel } from "./playoffSeries.ts";
@@ -120,9 +120,8 @@ export default defineView({
 			const collegeRow = (row as Partial<CollegePlayoffSeries>).college;
 			const season = collegeRow?.season ?? row.season;
 			const series =
-				season === currentSeason
-					? unplaySeries(row.series, gate.games.values())
-					: row.series;
+				(season === currentSeason ? unplayPlayoffSeries(row, gate) : row)
+					?.series ?? [];
 			const hit = findSeries(series, tid, opp);
 			if (!hit) {
 				continue;

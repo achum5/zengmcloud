@@ -14,6 +14,7 @@ import { helpers } from "../util/helpers.ts";
 import { local, useLocal } from "../util/local.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { toWorker } from "../util/toWorker.ts";
+import { watchHere } from "../util/watchedHere.ts";
 import { Excitement } from "./Excitement.tsx";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
 
@@ -21,11 +22,16 @@ import { TeamLogoInline } from "./TeamLogoInline.tsx";
 // clock as they stand on the screen playing it (or, for one on the league's
 // clock, by that), and a way in.
 
-// Into a game being played live, at the moment it's at. A league mate's goes
-// through the room; this device's own is already on its live game page.
+// Into a game being played live, at the moment it's at: today's page, with it
+// playing over the night and the other live games beside it (and from there, to
+// its own page). This device's own is already on its live game page.
 export const watchLiveGame = (gid: number) => {
 	if (local.getState().mpLiveGames.some((game) => game.gid === gid)) {
-		void toWorker("main", "watchLiveBroadcast", gid);
+		if (__SPORT === "basketball") {
+			watchHere(gid);
+		} else {
+			void toWorker("main", "watchLiveBroadcast", gid);
+		}
 	} else {
 		void realtimeUpdate([], helpers.leagueUrl(["live_game"]));
 	}
@@ -86,7 +92,7 @@ export const watchLiveAction = (gid: number, byName?: string) => ({
 
 // One team's line of a game in the header. (Drawn again only when something
 // on it changes, not with every second of the clock.)
-const LiveScoreTeam = memo(
+export const LiveScoreTeam = memo(
 	({
 		abbrev,
 		imgURL,
@@ -98,7 +104,8 @@ const LiveScoreTeam = memo(
 		abbrev: string;
 		imgURL: string | undefined;
 		imgURLSmall: string | undefined;
-		pts: number;
+		// (None yet: a game still to come, in the night's list.)
+		pts?: number;
 		record: string | undefined;
 		trailing: boolean;
 	}) => (
@@ -123,10 +130,12 @@ const LiveScoreTeam = memo(
 // to say of it.
 export const LiveScoreButton = ({
 	game,
+	on = game.watching,
 	onClick,
 	story,
 }: {
 	game: MpLiveGame;
+	on?: boolean;
 	onClick: (() => void) | undefined;
 	story?: string;
 }) => {
@@ -151,7 +160,7 @@ export const LiveScoreButton = ({
 	return (
 		<button
 			type="button"
-			className={clsx("live-score", game.watching && "live-score-watching")}
+			className={clsx("live-score", on && "live-score-watching")}
 			title={title}
 			data-preview-game={game.gid}
 			aria-disabled={ownLiveSim}
@@ -209,7 +218,8 @@ export const LiveScoreButton = ({
 // college game's the same, its schools by their own logos and abbrevs. There
 // only while something is live: in the top bar on a wide screen if they're
 // few, and otherwise in a row of its own under it (see NavBar). First, with
-// more than one of them, the way to all of them (LiveGame/AllLive.tsx).
+// more than one of them, the way to all of them: today's page with one of them
+// playing (LiveGame/AllLive.tsx).
 export const LiveScoresStrip = ({ className }: { className?: string }) => {
 	const { mpLiveGames, ownLiveSim } = useLocal(["mpLiveGames", "ownLiveSim"]);
 	const order = useLiveOrder();
@@ -229,7 +239,7 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 			{__SPORT === "basketball" && mpLiveGames.length > 1 && !ownLiveSim ? (
 				<a
 					className="live-score live-score-all"
-					href={helpers.leagueUrl(["live_game", "all"])}
+					href={helpers.leagueUrl(["daily_schedule", "live"])}
 				>
 					<span>Live</span>
 					<span>Games</span>

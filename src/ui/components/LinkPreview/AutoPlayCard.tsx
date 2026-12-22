@@ -1,14 +1,17 @@
 import { useMemo } from "react";
-import { PHASE } from "../../../common/constants.ts";
 import { projectScheduleRows } from "../../../common/autoPlayPreview.ts";
 import {
 	clockReaches,
 	formatClock,
 	nextDayFrom,
 } from "../../../common/leagueClock.ts";
+import { pastDeadline } from "../../../common/scheduleTime.ts";
 import { formatTip } from "../../../common/tipTimes.ts";
 import type { LinkPreviewAutoPlayCard } from "../../../common/linkPreview.ts";
-import { formatTimer } from "../../util/autoPlayCountdownVisible.ts";
+import {
+	formatTimer,
+	waitingForText,
+} from "../../util/autoPlayCountdownVisible.ts";
 import {
 	useAutoPlayTimerStore,
 	type AutoPlayTimer,
@@ -37,12 +40,14 @@ const Body = ({
 	a: LinkPreviewAutoPlayCard;
 	timer: AutoPlayTimer;
 }) => {
-	const { clock, nextRunAt, now, rules } = timer;
-	const { mpSyncActive, mpSyncHostName, mpSyncIsHost } = useLocal([
-		"mpSyncActive",
-		"mpSyncHostName",
-		"mpSyncIsHost",
-	]);
+	const { clock, nextRunAt, now, rules, waiting } = timer;
+	const { mpSyncActive, mpSyncHostName, mpSyncIsHost, teamInfoCache } =
+		useLocal([
+			"mpSyncActive",
+			"mpSyncHostName",
+			"mpSyncIsHost",
+			"teamInfoCache",
+		]);
 
 	const { preview } = a;
 	const opensAt = clock?.opensAt;
@@ -56,13 +61,14 @@ const Body = ({
 				max: ROWS + 1,
 				upcomingDays: preview.upcomingDays,
 				amountDays: preview.amountDays,
-				afterDeadline: preview.phase === PHASE.AFTER_TRADE_DEADLINE,
+				afterDeadline: pastDeadline(preview.phase),
 			}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 		[preview, rules, opensAt, minute],
 	)
 		.filter((row) => row.type === "stop" || (row.sim.opensAt ?? now) >= now)
-		.slice(0, ROWS);
+		// (No telling when the days after a night that waits are.)
+		.slice(0, waiting ? 0 : ROWS);
 
 	const today = preview.upcomingDays[0];
 	const dayOn = clock !== undefined && now >= clock.opensAt;
@@ -99,17 +105,21 @@ const Body = ({
 								: "Next sim in"}
 					</div>
 					<div className="lp-title lp-timer">
-						{dayOn
-							? formatClock(clock, now)
-							: formatTimer((clock?.opensAt ?? nextRunAt) - now)}
+						{waiting
+							? waitingForText(waiting, teamInfoCache)
+							: dayOn
+								? formatClock(clock, now)
+								: formatTimer((clock?.opensAt ?? nextRunAt) - now)}
 					</div>
-					<div className="lp-band-sub">
-						{dayOn
-							? `Day ends ${formatWhen(clock.closesAt)}`
-							: formatWhen(clock?.opensAt ?? nextRunAt)}
-					</div>
+					{waiting ? null : (
+						<div className="lp-band-sub">
+							{dayOn
+								? `Day ends ${formatWhen(clock.closesAt)}`
+								: formatWhen(clock?.opensAt ?? nextRunAt)}
+						</div>
+					)}
 				</div>
-				{dayOn ? (
+				{dayOn && !waiting ? (
 					<div className="lp-big lp-big-stat">
 						{formatTimer((nextTip ?? clock.closesAt) - now)}
 						<div className="lp-big-label">

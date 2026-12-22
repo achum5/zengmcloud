@@ -86,9 +86,9 @@ import { nationalTags } from "./nationalBroadcast.ts";
 import { scheduleTips } from "../core/season/setTips.ts";
 import {
 	getLiveGate,
+	getPlayoffSeriesShown,
 	liveScheduleRow,
 	recordDeltas,
-	unplaySeries,
 } from "../util/liveGameGate.ts";
 
 // A school's name and logo, which the page doesn't have by tid.
@@ -293,15 +293,13 @@ export const getUpcoming = async ({
 	// team.ovr reads, and the synergy composites need the full ratings row.
 	const playersRawByTid = Map.groupBy(playersRaw, (p) => p.tid);
 
-	const playoffSeries = await idb.cache.playoffSeries.get(g.get("season"));
+	const playoffSeries = await getPlayoffSeriesShown(g.get("season"));
 	// (Each series as it stands on screen: a game still being played live
 	// hasn't been won yet.)
 	const roundSeries = playoffSeries
 		? playoffSeries.currentRound === -1 && playoffSeries.playIns
 			? playoffSeries.playIns.flat()
-			: unplaySeries(playoffSeries.series, liveGate.games.values())[
-					playoffSeries.currentRound
-				]
+			: playoffSeries.series[playoffSeries.currentRound]
 		: undefined;
 	// The wins a series in this round takes (a play-in game is one).
 	const numGamesToWinSeries = playoffSeries

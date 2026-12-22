@@ -9,6 +9,7 @@ import type {
 } from "../../../common/types.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { g, helpers } from "../../util/index.ts";
+import { getPhaseShown } from "../../util/liveGameGate.ts";
 import getLeaderRequirements, {
 	getLeaderRequirementsStats,
 } from "../season/getLeaderRequirements.ts";
@@ -259,8 +260,13 @@ const getPlayoffSeriesStats = async (
 	abbrevsByTid: Map<number, string>,
 	statOverridesByMatchup: StatOverridesByMatchup | undefined,
 	variables: Set<string> | undefined,
+	liveShown: LiveShown | undefined,
 ) => {
-	const playoffSeries = await idb.merged.playoffSeries.get(season);
+	const stored = await idb.merged.playoffSeries.get(season);
+	const playoffSeries =
+		stored && liveShown && season === g.get("season")
+			? liveShown.playoffSeries(stored)
+			: stored;
 	if (!playoffSeries) {
 		return;
 	}
@@ -430,14 +436,14 @@ export const getPlayers = async (
 			winp: number;
 		}
 	> = {};
+	// (With its last night's games still live, the season isn't over yet.)
+	const phase = liveShown ? await getPhaseShown() : g.get("phase");
 	for (const teamSeason of teamSeasons) {
 		const gp = helpers.getTeamSeasonGp(teamSeason);
 		let seasonFraction;
 		if (
 			season < g.get("season") ||
-			(season === g.get("season") &&
-				g.get("phase") >= PHASE.PLAYOFFS &&
-				!college)
+			(season === g.get("season") && phase >= PHASE.PLAYOFFS && !college)
 		) {
 			seasonFraction = 1;
 		} else {
@@ -466,6 +472,7 @@ export const getPlayers = async (
 				abbrevsByTid,
 				statOverridesByMatchup,
 				variables?.playoffSeries,
+				liveShown,
 			);
 			if (stats) {
 				playoffSeriesStats[statRange] = stats;

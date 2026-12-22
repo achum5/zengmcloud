@@ -15,6 +15,7 @@ import {
 	windowsByDay,
 	type SimWindowStops,
 } from "../../../common/simWindows.ts";
+import { nightWaitsFor } from "../../../common/leagueClock.ts";
 import { toWorker } from "../../util/toWorker.ts";
 
 // Keeps every calendar's day sim times (simTimes.ts) up to date: the days
@@ -57,6 +58,7 @@ const SimTimesWatcher = () => {
 		settings: autoPlayScheduler.settings,
 		nextRunAt: autoPlayScheduler.state.nextRunAt,
 		clock: autoPlayScheduler.state.clock,
+		waitsFor: autoPlayScheduler.state.waitsFor,
 	}));
 	useEffect(() => {
 		if (typeof lid === "number") {
@@ -66,9 +68,15 @@ const SimTimesWatcher = () => {
 			settings: autoPlayScheduler.settings,
 			nextRunAt: autoPlayScheduler.state.nextRunAt,
 			clock: autoPlayScheduler.state.clock,
+			waitsFor: autoPlayScheduler.state.waitsFor,
 		});
 		return autoPlayScheduler.subscribe((settings, state) => {
-			setOwn({ settings, nextRunAt: state.nextRunAt, clock: state.clock });
+			setOwn({
+				settings,
+				nextRunAt: state.nextRunAt,
+				clock: state.clock,
+				waitsFor: state.waitsFor,
+			});
 		});
 	}, [lid]);
 
@@ -88,7 +96,9 @@ const SimTimesWatcher = () => {
 		}
 	}
 	const on = rules !== undefined && rules.length > 0;
-	const clock = simmer ? own.clock : mpAutoPlay?.clock;
+	const { clock, nextRunAt, waitsFor } = simmer
+		? own
+		: (mpAutoPlay ?? { clock: undefined, nextRunAt: undefined });
 
 	// The days left, asked again whenever the league moves on (a day simmed
 	// anywhere in the room) or the room readies up for a stop.
@@ -139,7 +149,13 @@ const SimTimesWatcher = () => {
 	const stopAfterDay = stops.stopAfter?.day;
 	const { stopAfterSims, stopAt } = stops;
 	const times = useMemo(() => {
-		if (!on || !preview || !SIM_TIME_PHASES.has(preview.phase)) {
+		if (
+			!on ||
+			!preview ||
+			!SIM_TIME_PHASES.has(preview.phase) ||
+			// (A playoff night waiting for its users ends when it ends.)
+			nightWaitsFor({ nextRunAt, waitsFor }, roomNow())
+		) {
 			return EMPTY;
 		}
 		const now = new Date();
@@ -176,6 +192,8 @@ const SimTimesWatcher = () => {
 		stopAfterSims,
 		stopAt,
 		clock?.opensAt,
+		nextRunAt,
+		waitsFor,
 		minute,
 	]);
 

@@ -1,5 +1,6 @@
 import { PHASE, PLAYER, RATINGS } from "../../../common/constants.ts";
 import type {
+	LiveShown,
 	SeasonLeaders,
 	PlayerStatType,
 	Phase,
@@ -19,6 +20,7 @@ import getLeaderRequirements, {
 import { NUM_SEASON_LEADERS_CACHE } from "../../db/Cache.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { actualPhase } from "../../util/actualPhase.ts";
+import { getLiveShown } from "../../util/liveGameShown.ts";
 
 // Organize stats rows from player.formatAll with multiple seasonTypes (and mergeStats totOnly) by season type
 export const splitRegularSeasonPlayoffsCombined = <
@@ -76,6 +78,7 @@ const calculateSeasonLeaders = async (
 	season: number,
 	seasonInProgress: boolean,
 	currentPhase: Phase,
+	liveShown?: LiveShown,
 ) => {
 	// If seasonInProgress, do it the fast way (ignore player deaths or whatever), because this is just transient
 	let playersRaw;
@@ -114,6 +117,7 @@ const calculateSeasonLeaders = async (
 		seasonType: regularSeasonOnly
 			? ["regularSeason"]
 			: ["regularSeason", "playoffs", "combined"],
+		liveShown,
 	});
 	const players = playersWithoutStatsByType.map((p) => ({
 		...p,
@@ -213,7 +217,9 @@ const calculateSeasonLeaders = async (
 		}
 	}
 
-	if (seasonInProgress) {
+	if (liveShown) {
+		// Kept by getSeasonLeaders, for as long as these games are on
+	} else if (seasonInProgress) {
 		// Cache until next game sim
 		local.seasonLeaders = leadersCache;
 	} else {
@@ -234,9 +240,27 @@ const pastSeasonsInProgress = new Map<
 	Promise<Awaited<ReturnType<typeof calculateSeasonLeaders>>>
 >();
 
+// This season's leaders with the games being played live taken out, as on the
+// rest of the pages (liveGameShown.ts): never saved, and gone with the games.
+const shownLeaders = new WeakMap<
+	LiveShown,
+	ReturnType<typeof calculateSeasonLeaders>
+>();
+
 const getSeasonLeaders = async (season: number) => {
 	const currentSeason = g.get("season");
 	const currentPhase = actualPhase();
+
+	const liveShown = season === currentSeason ? await getLiveShown() : undefined;
+	if (liveShown) {
+		let leaders = shownLeaders.get(liveShown);
+		if (!leaders) {
+			leaders = calculateSeasonLeaders(season, true, currentPhase, liveShown);
+			shownLeaders.set(liveShown, leaders);
+		}
+		return leaders;
+	}
+
 	const seasonInProgress =
 		season > currentSeason ||
 		(season === currentSeason && currentPhase <= PHASE.PLAYOFFS);

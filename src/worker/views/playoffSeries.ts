@@ -6,8 +6,8 @@ import { validateSeason, validateTeam } from "../util/processInputs.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import {
 	getLiveGate,
+	getPlayoffSeriesShown,
 	liveScheduleRow,
-	unplaySeries,
 } from "../util/liveGameGate.ts";
 import { getGlobalSettings } from "../util/getGlobalSettings.ts";
 import { DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS } from "../../common/ownGameSim.ts";
@@ -239,16 +239,13 @@ export default defineView({
 			return;
 		}
 
-		const playoffSeries = await idb.merged.playoffSeries.get(season);
+		const playoffSeries = await getPlayoffSeriesShown(season);
 		if (!playoffSeries) {
 			return { errorMessage: "No playoffs that season." };
 		}
 
-		let series = playoffSeries.series;
+		const { series } = playoffSeries;
 		const gate = currentSeason ? await getLiveGate() : undefined;
-		if (gate && gate.games.size > 0) {
-			series = unplaySeries(series, gate.games.values());
-		}
 		const found = findSeries(series, tid, opp);
 		if (!found) {
 			// (Another season, from the menu: the first team's last series that
