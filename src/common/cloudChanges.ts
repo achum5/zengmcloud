@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1695,
+		date: "2026-12-22",
+		text: "The LED boards in 3D arenas look lit up like on TV. The scorer's table, the ribbons and the scoreboard show their real colors instead of washed-out ones, and the table's board shines in the floor in front of it. Players' reflections are fainter on bare wood and still show in dark paint, as on a broadcast.",
+	},
+	{
 		n: 1694,
 		date: "2026-12-22",
 		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
