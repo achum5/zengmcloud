@@ -195,6 +195,14 @@ export type Settings = {
 	// and 1: off.)
 	earlyTouch?: number;
 	lastPassW?: number;
+	// (A man not to shoot it caught as far out as NBA ones were, where the
+	// planner has him in closer - catchWhere.ts; on if unsaid, 0 off.)
+	catchWhere?: number;
+	// (And where he can be by then, as he is going; the same.)
+	catchReach?: number;
+	// (An action still to start let go, all in it with it, when the ball is
+	// to move without it - engine.ts dropNext; on if unsaid, 0 off.)
+	dropPlans?: number;
 	// (A pass picked as likely as the planner's timing for it fits the time
 	// it may be caught in - engine.ts samplePlan; on if unsaid, 0 off.)
 	planFit?: number;

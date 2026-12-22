@@ -8,8 +8,7 @@ import {
 	leadInWarmAt,
 	type LeadInAim,
 	type LeadInCast,
-	OPEN_HOLD,
-	seenFrom,
+	type LeadInOrder,
 } from "./leadIn.ts";
 import { stageWarmup, WARMUP_MS, type Warmup } from "./pregame.ts";
 import type { Moment } from "./scene.ts";
@@ -22,8 +21,7 @@ import type { Moment } from "./scene.ts";
 // board has been up long enough to read, the game, from its tip. (It can be
 // skipped from when the game is staged.)
 // Its broadcast's lead-in instead, where it has one (see leadIn.ts): the
-// network's open, the matchup bar, the key men, the starters - its own
-// cameras.
+// building, the key men, the starters - its own cameras.
 
 export type ShowPlan = {
 	// Both teams warming up, under the board.
@@ -33,7 +31,7 @@ export type ShowPlan = {
 	// The broadcast's lead-in: each side's man it is in close on.
 	// Its own clock: `from`, the show's time its own began (held back while
 	// the picture is still coming up out of black - see leadInTime).
-	leadIn?: LeadInCast & { from: number; seen?: boolean };
+	leadIn?: LeadInCast & { from: number };
 };
 
 // A little seeded random, the same on every device for the same game.
@@ -63,11 +61,8 @@ export const planShow = (
 	leadIn?: {
 		starters: [number[], number[]];
 		keys?: [number | undefined, number | undefined];
-		// Its graphics already up while the game was built (see
-		// BuildShow.tsx): from the look over the building (see seenFrom).
-		seen?: boolean;
-		// Its starters called out one by one (see leadIn.ts LeadInPace).
-		calls?: boolean;
+		// Its running order (see leadIn.ts LeadInPace).
+		order?: LeadInOrder;
 		// Where their graphic leaves the picture clear (see startersClear).
 		clear?: [number, number];
 	},
@@ -96,9 +91,8 @@ export const planShow = (
 		};
 		plan.leadIn = {
 			closeOn: [pick(0), pick(1)],
-			from: leadIn.seen ? -seenFrom(leadIn.calls) : 0,
-			...(leadIn.seen ? { seen: true } : {}),
-			...(leadIn.calls ? { calls: true } : {}),
+			from: 0,
+			...(leadIn.order ? { order: leadIn.order } : {}),
 			starters: leadIn.starters,
 			...(leadIn.clear ? { clear: leadIn.clear } : {}),
 		};
@@ -152,8 +146,7 @@ export const showEndsAt = (
 		? plan.leadIn.from +
 			leadInEndsAt(
 				readyAt === undefined ? undefined : readyAt - plan.leadIn.from,
-				plan.leadIn.seen,
-				plan.leadIn.calls,
+				plan.leadIn.order,
 			)
 		: readyAt === undefined
 			? Infinity
@@ -172,11 +165,9 @@ const from = (at: Pt3, look: Pt3, width: number): Aim => ({
 	rig: { back: 0, high: 0, slide: 0, upright: false, at },
 });
 
-// The lead-in's own time at the show's t - its open held, the schools'
-// logos up, till the picture is up out of black (`up`): never begun with
-// the building still black under it. (Each frame, in order.) Seen already:
-// held at its first look, the building's. And not begun at all while the
-// city is on over it (`covered` - see city/CityFilm.tsx).
+// The lead-in's own time at the show's t: held at its first look till the
+// picture is up out of black (`up`), and till what is on over it has given
+// way to it (`covered` - see leadInFront.ts). (Each frame, in order.)
 export const leadInTime = (
 	plan: ShowPlan,
 	t: number,
@@ -187,10 +178,8 @@ export const leadInTime = (
 	if (!li) {
 		return t;
 	}
-	const start = li.seen ? seenFrom(li.calls) : 0;
-	const hold = covered ? start : li.seen ? start : OPEN_HOLD;
-	if ((covered || !up) && t - li.from > hold) {
-		li.from = t - hold;
+	if (covered || !up) {
+		li.from = Math.max(li.from, t);
 	}
 	return Math.max(0, t - li.from);
 };
