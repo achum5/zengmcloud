@@ -28,7 +28,7 @@ import {
 	headsHeldNow,
 	onDetailChange,
 } from "./detail.ts";
-import { holdSize, pageRoom, roomFor, sizeOf, workersUpAs } from "./held.ts";
+import { holdSize, pageRoom, roomFor, sizeOf } from "./held.ts";
 import { headPlace, storedHead, storeHead } from "./headStore.ts";
 import { coarseHere } from "./here.ts";
 import { logFailed, logLine } from "./runLog.ts";
@@ -463,10 +463,7 @@ const pacedOut = (): boolean => {
 		return false;
 	}
 	const wait = nextAt - performance.now();
-	// (Nor beside a builder at the rest of the game - see stageCourt.ts ENOUGH
-	// OF A GAME FIRST: it has the page's room till it is done.)
-	const roomy =
-		pageRoom() >= HEAD_ROOM && (waitedOn > 0 || workersUpAs("builder") === 0);
+	const roomy = pageRoom() >= HEAD_ROOM;
 	if (wait <= 0 && roomy) {
 		return false;
 	}
