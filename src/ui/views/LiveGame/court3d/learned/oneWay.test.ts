@@ -7,7 +7,14 @@ import {
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
-import { goingOn, holdFor, leftOf } from "./oneWay.ts";
+import {
+	FORM_WAY,
+	formWay,
+	goingOn,
+	holdFor,
+	leftOf,
+	smoothOn,
+} from "./oneWay.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -33,6 +40,9 @@ test("the smoothest way to a place gets there, from any way he is going", () => 
 	expect(leftOf(15, 0, 10, 0, 1.5, 0.4)).toBeCloseTo(11);
 	// (Going the other way: still farther from it than he was.)
 	expect(leftOf(10, 0, -10, 0, 1.5, 0.4)).toBeGreaterThan(10);
+	// (None of what is left made up yet, all of it by then.)
+	expect(smoothOn(2, 0)).toBe(0);
+	expect(smoothOn(2, 2)).toBe(1);
 	expect(goingOn(-1)).toBe(0);
 	expect(goingOn(12)).toBe(goingOn(5));
 	for (const u of [0, 0.5, 0.999]) {
@@ -76,3 +86,18 @@ test("fewer men on the run are brought to a stop or turned about", () => {
 	const [before, now] = [stopped(0), stopped(1)];
 	expect(now).toBeLessThan(0.95 * before);
 }, 240_000);
+
+test("a man on the move has his key laid on from the way he is going", () => {
+	for (const left of [1.5, 3, 5]) {
+		for (const pace of [4, 7, 12]) {
+			const row = formWay(FORM_WAY, left, pace);
+			// (Rather some way on than where he is, or back from there.)
+			expect(row(8)).toBeGreaterThan(row(0));
+			expect(row(8)).toBeGreaterThan(row(-8));
+			// (Between its steps, and level past its ends.)
+			expect(row(6)).toBeCloseTo((row(4) + row(8)) / 2);
+			expect(row(60)).toBe(row(32));
+			expect(row(-60)).toBe(row(-16));
+		}
+	}
+});

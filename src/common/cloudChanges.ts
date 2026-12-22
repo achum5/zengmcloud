@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1742,
+		date: "2026-12-22",
+		text: "3D teammates without the ball get to their spot and settle there. Before, many ran on past where they were going and had to come back, or were still well off it when the ball was caught.",
+	},
+	{
 		n: 1741,
 		date: "2026-12-22",
 		text: "3D games: both teams take off after a rebound or steal the way NBA teams do. The first players down the floor run wide to the corners or straight to the rim, big men trail the play, outlet passes come out sooner and are caught on the run, and defenders sprint back instead of jogging.",
