@@ -116,15 +116,18 @@ export const slotOf = (last: number, now: number, gap: number): number => {
 // much behind - and the next, worked out for right on time, jumped on by two
 // frames' worth: the picture held, then lurched, a few times a second on a
 // desktop with a game coming in beside it. So the moment shown stays that
-// much behind instead, and makes it good a little a frame: each frame moves
-// everybody on by about what the time since the last one was. `lateNow`:
-// how far behind the next frame's moment may be (ms), of the one drawn now
-// having been `behind` its time - never further than LATE_MOST_MS, so what
-// is heard and seen stay together, and a long stop is caught up at once.
-const LATE_MOST_MS = 40;
-const MAKE_GOOD_MS = 2;
+// much behind instead, and makes it good a share a frame: one late frame
+// over the next several, and with frames late again and again, everybody
+// moved on by about the typical time between them. (By so many ms a frame
+// instead, a frame late in every four was never made good: as far behind as
+// it may be, and each one a lurch again.) `lateNow`: how far behind the next
+// frame's moment may be (ms), of the one drawn now having been `behind` its
+// time - never further than LATE_MOST_MS, so what is heard and seen stay
+// together, and a long stop is caught up at once.
+const LATE_MOST_MS = 50;
+const MAKE_GOOD = 0.25;
 export const lateNow = (behind: number): number =>
-	Math.min(LATE_MOST_MS, Math.max(0, behind - MAKE_GOOD_MS));
+	behind < 1 ? 0 : Math.min(LATE_MOST_MS, behind * (1 - MAKE_GOOD));
 
 // Whether to draw a frame now.
 export const due = (pace: Pace, now: number, paused = false): boolean =>

@@ -133,16 +133,16 @@ describe("3D frame pacing", () => {
 		let at = 0;
 		let shown = 0;
 		for (let k = 1; k < 200; k++) {
-			now += k < 100 && k % 5 === 0 ? 2 * gap : gap;
+			now += k < 100 && k % 4 === 0 ? 2 * gap : gap;
 			// (Drawn now: the moment it was worked out for.)
 			const step = at - shown;
 			shown = at;
 			if (k > 1) {
 				assert.isAbove(step, 0);
-				assert.isBelow(step, gap * 1.6, `frame ${k}`);
+				assert.isBelow(step, gap * 1.5, `frame ${k}`);
 			}
 			const late = lateNow(now - at);
-			assert.isBelow(now - shown, 60);
+			assert.isBelow(now - shown, 70);
 			at = now + gap - late;
 		}
 		// (And caught up again.)

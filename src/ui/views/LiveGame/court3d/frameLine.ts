@@ -23,6 +23,8 @@ export type FrameLine = {
 	n: number;
 	late: number;
 	worst: number;
+	// (Of them worked out ahead, and how long it took them all.)
+	ahead: number;
 	work: number;
 	held: number;
 };
@@ -34,6 +36,7 @@ export const makeFrameLine = (): FrameLine => ({
 	n: 0,
 	late: 0,
 	worst: 0,
+	ahead: 0,
 	work: 0,
 	held: 0,
 });
@@ -57,20 +60,25 @@ export const frameTold = (
 	f.n += 1;
 	f.late += gap > frameMs * LATE ? 1 : 0;
 	f.worst = Math.max(f.worst, gap);
-	f.work += ahead?.spent ?? 0;
-	f.held += ahead?.held ?? 0;
+	if (ahead?.spent !== undefined) {
+		f.ahead += 1;
+		f.work += ahead.spent;
+		f.held += ahead.held;
+	}
 	if (f.up < (SAID_AT[f.next] ?? Infinity) && f.up - f.said < EVERY_MS) {
 		return;
 	}
 	const ms = f.up - f.said;
+	const hz = screenHz();
 	say(
-		`frames: ${Math.round((f.n * 1000) / ms)} a second over ${Math.round(ms / 1000)} s · ${Math.round((100 * f.late) / f.n)}% late · longest ${Math.round(f.worst)} ms · worked out in ${(f.work / f.n).toFixed(1)} ms, begun after ${(f.held / f.n).toFixed(1)} · screen ${screenHz()} Hz`,
+		`frames: ${Math.round((f.n * 1000) / ms)} a second over ${Math.round(ms / 1000)} s · ${Math.round((100 * f.late) / f.n)}% late · longest ${Math.round(f.worst)} ms${f.ahead > 0 ? ` · worked out in ${(f.work / f.ahead).toFixed(1)} ms, begun after ${(f.held / f.ahead).toFixed(1)}` : ""}${hz > 0 ? ` · screen ${hz} Hz` : ""}`,
 	);
 	f.next += 1;
 	f.said = f.up;
 	f.n = 0;
 	f.late = 0;
 	f.worst = 0;
+	f.ahead = 0;
 	f.work = 0;
 	f.held = 0;
 };
