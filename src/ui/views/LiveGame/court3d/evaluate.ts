@@ -109,6 +109,7 @@ import {
 	armOver,
 	armTo,
 	bodyOf,
+	CATCH_SHOWN,
 	bounceAt,
 	landKneeOf,
 	strideHips,
@@ -122,7 +123,7 @@ import {
 	spotByMove,
 	type BounceSpot,
 	dribbleIn,
-	IN_AHEAD,
+	inAhead,
 	IN_BY,
 	isGait,
 	legDown,
@@ -146,7 +147,9 @@ import {
 	poseNow,
 	posed,
 	shortLift,
+	dribbleOver,
 	shortSteps,
+	swingsFree,
 	lenMost,
 	RUN_STYLE_MID,
 	runStyleOf,
@@ -502,6 +505,8 @@ export type Blend = {
 	mirror?: boolean;
 	w: number;
 	arms?: number;
+	// (How long they take over it, all told, ms.)
+	armsMs?: number;
 	// Turning where he stood as it changed (see pivot); each leg's turn under
 	// him as it showed then (see legs), right, left; and the way he faced.
 	pivot?: [number, number, number, number];
@@ -2318,7 +2323,14 @@ const targetAt = (tl: CourtTimeline, pid: number, t: number): number => {
 		}
 		from ??= s.t0;
 		if ("pid" in s.to) {
-			if (s.to.pid !== pid || t >= s.t1) {
+			// (Somebody else's - but maybe on to him as soon as it gets there:
+			// caught and moved on in one touch, his hands were flung up in a
+			// frame as it left again.)
+			if (s.to.pid !== pid) {
+				from = undefined;
+				continue;
+			}
+			if (t >= s.t1) {
 				return 0;
 			}
 			// From when it set off his way - and if that was knocked out of
@@ -2388,9 +2400,7 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 						: "shootLeanR"
 					: shotWith(pid, act.arms)
 			: act.anim === "catch" && act.catchAt
-				? act.catchAt === "high"
-					? "catchHigh"
-					: "catchLow"
+				? CATCH_SHOWN[act.catchAt]
 				: act.anim === "pass" && act.outlet
 					? "passOutlet"
 					: act.anim === "board" && act.oneHand
@@ -2616,6 +2626,10 @@ const PASSES = new Set<AnimName>([
 	"passOutlet",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"passBehind",
 	"passNoLook",
 ]);
@@ -2654,8 +2668,18 @@ const PASS_SQUARE_FROM = 6;
 // goes to the other as it crosses behind him.
 const OPEN_BEHIND = Math.PI * 0.85;
 // (Set whenever the way he is turned already decides it - see
-// targetOnBeat.)
+// targetOnBeat. And, where all it decides is which side of a way he goes he
+// comes round, that way and the side he comes round not asked how he is
+// turned: turned that side of it already, and not behind it, he faces the
+// very same.)
 let turnedDecides = false;
+let turnedOff = Number.NaN;
+let turnedSide = 0;
+const sideDecides = (heading: number, side: number): void => {
+	turnedDecides = true;
+	turnedOff = heading;
+	turnedSide = side;
+};
 const openTo = (
 	heading: number,
 	d: number,
@@ -2664,7 +2688,7 @@ const openTo = (
 ): number => {
 	const behind = Math.abs(d) > OPEN_BEHIND;
 	if (behind) {
-		turnedDecides = true;
+		sideDecides(heading, Math.sign(d));
 	}
 	const side =
 		behind && yaw !== undefined
@@ -2871,6 +2895,7 @@ const takenBack = (
 		return heading + side * most;
 	}
 	turnedDecides = true;
+	turnedOff = Number.NaN;
 	if (either) {
 		const now = wrapAngle((yawNow ?? yaw) - heading);
 		side =
@@ -3394,6 +3419,9 @@ const alongPts = (pts: [number, number][], v: number): number => {
 // (How fast he goes, read over WATCH_DT either side: ft a second.)
 const watchPace = (tl: CourtTimeline, tr: Track, t: number): number =>
 	pacedOver(tr, readFrom(tl, t, WATCH_DT) + WATCH_DT, WATCH_DT);
+// (And how fast his bounce has him going - see spot in evalPlayer: read
+// over this long either side, ms, about half a bounce.)
+const SPOT_DT = 260;
 // (The ground he covers from `dt` ms before t to as long after it: ft a
 // second.)
 const pacedOver = (tr: Track, t: number, dt: number): number => {
@@ -3426,7 +3454,7 @@ const watching = (
 	// (Near enough either line, the way he is turned decides it: only there
 	// is it asked - see targetOnBeat.)
 	if (a > back - WATCH_BACK_KEEP[0] * DEG && v < under + WATCH_BACK_KEEP[1]) {
-		turnedDecides = true;
+		sideDecides(heading, Math.sign(d));
 		if (
 			yawNow !== undefined &&
 			Math.abs(wrapAngle(yawNow - heading)) > Math.PI / 2
@@ -3442,7 +3470,7 @@ const watching = (
 	// turned to already, not whichever a hair's difference points.)
 	const behind = a > Math.PI * 0.85;
 	if (behind) {
-		turnedDecides = true;
+		sideDecides(heading, Math.sign(d));
 	}
 	const side =
 		yawNow !== undefined && behind
@@ -4096,9 +4124,20 @@ const HOLD_KEEP = 2;
 // out again for the way he is turned. (Kept as his turning is: see
 // beatGrid.ts. Each beat: what he would face, and - a byte - 1 if the way
 // he is turned decides it; the two kept and let go of together.)
+// (And the last few it does decide, which way and side - see turnedOff: each
+// asked again as he is turned from one moment and the next, a second or two
+// apart, mostly turned to that side already.)
+const SIDES_KEPT = 128;
 const beatTargets = new WeakMap<
 	Track,
-	{ yaw: BeatGrid; decides: BeatGrid; held: BeatGrid }
+	{
+		yaw: BeatGrid;
+		decides: BeatGrid;
+		held: BeatGrid;
+		// (Three to a beat, in the slot its number falls in: which beat, the
+		// way, the side.)
+		sides: Float64Array;
+	}
 >();
 const targetOnBeat = (
 	tl: CourtTimeline,
@@ -4130,6 +4169,8 @@ const targetWorked = (
 	yawNow?: number,
 ): number => {
 	const was = turnedDecides;
+	const wasOff = turnedOff;
+	const wasSide = turnedSide;
 	try {
 		if (k % TURN_STEP !== 0) {
 			return yawTarget(tl, tr, k, yawNow);
@@ -4140,10 +4181,12 @@ const targetWorked = (
 				yaw: new BeatGrid(1, HOLD_KEEP),
 				decides: new BeatGrid(1, HOLD_KEEP, true),
 				held: new BeatGrid(1, HOLD_KEEP),
+				sides: new Float64Array(3 * SIDES_KEPT).fill(Number.NaN),
 			};
 			beatTargets.set(tr, kept);
 		}
 		const b = k / TURN_STEP;
+		const slot = 3 * (b & (SIDES_KEPT - 1));
 		let y = kept.yaw.get(b);
 		let decides = kept.decides.get(b) === 1;
 		if (Number.isNaN(y)) {
@@ -4152,10 +4195,28 @@ const targetWorked = (
 			decides = turnedDecides;
 			kept.yaw.set(b, 0, y);
 			kept.decides.set(b, 0, decides ? 1 : 0);
+			if (decides) {
+				kept.sides[slot] = b;
+				kept.sides[slot + 1] = turnedOff;
+				kept.sides[slot + 2] = turnedSide;
+			}
 		}
-		return yawNow === undefined || !decides ? y : yawTarget(tl, tr, k, yawNow);
+		if (yawNow === undefined || !decides) {
+			return y;
+		}
+		if (kept.sides[slot] === b) {
+			// (None: not a number, and nothing is so of it.)
+			const off =
+				wrapAngle(yawNow - kept.sides[slot + 1]!) * kept.sides[slot + 2]!;
+			if (off > 0 && off <= Math.PI / 2) {
+				return y;
+			}
+		}
+		return yawTarget(tl, tr, k, yawNow);
 	} finally {
 		turnedDecides = was;
+		turnedOff = wasOff;
+		turnedSide = wasSide;
 	}
 };
 // (What he turns to on the beat, kept: the same whichever moment he is
@@ -4200,12 +4261,14 @@ const heldTarget = (
 	// the way he goes a dribble back out lets him, not: he turns out of there
 	// as he goes - see takenBack.)
 	const was = turnedDecides;
+	const wasOff = turnedOff;
 	turnedDecides = false;
 	const held = takenBack(tl, tr, k, heldOver(tl, tr, k, want), yawNow);
 	if (keep && !turnedDecides) {
 		kept.held.set(b, 0, held);
 	}
 	turnedDecides = was;
+	turnedOff = wasOff;
 	return held;
 };
 const heldOver = (
@@ -6991,14 +7054,22 @@ const doingNow = (
 	// Where it hits the floor, by how quick he goes and how near his man is
 	// (see bounceSpot) - his own way about it. (Backing his man down, out in
 	// front of him as it was: his back is to the man.)
+	// (How quick he goes over about a bounce of it, not that instant: a man
+	// pulling up in a step, or off from a stand, has the ball come in to his
+	// hip or out ahead of him with him - his hand over where it goes down
+	// not thrown a foot and a half the moment his feet stop.)
+	const dribblePace =
+		bouncing && anim !== "back"
+			? pacedOver(tr, readFrom(tl, t, SPOT_DT) + SPOT_DT, SPOT_DT)
+			: 0;
 	const spot =
 		bouncing && anim !== "back"
 			? bounceSpot(
-					paceAt(tr, t),
+					dribblePace,
 					front.near,
 					hash01(tr.pid, SPOT_KEY) - 0.5,
 					hash01(tr.pid, SPOT_KEY + 1) - 0.5,
-					ready * baseWide(paceAt(tr, t)),
+					ready * baseWide(dribblePace),
 				)
 			: undefined;
 	// As high as the length of this bounce and the next has it (see dribbleClock).
@@ -7319,13 +7390,31 @@ const letGoIn = (tl: CourtTimeline, pid: number, t: number): number => {
 	}
 	return Infinity;
 };
+// (And how long from `t` until it is in his hands.)
+const comesIn = (tl: CourtTimeline, pid: number, t: number): number => {
+	for (let i = ballIndexAt(tl, t); i < tl.ball.length; i++) {
+		const s = tl.ball[i]!;
+		if (s.t0 > t + LET_GO_LOOK) {
+			break;
+		}
+		if (s.kind === "hold" && s.pid === pid) {
+			return Math.max(0, s.t0 - t);
+		}
+	}
+	return Infinity;
+};
 // (Into a catch, his hands are out for it - up high, or down low, where it
 // comes - when it gets there, a tenth of a second or so into his catch
 // (see CATCH_HIT in director.ts), however long the rest of him takes to
 // settle: not still down where his run had them, the ball meeting them
 // halfway up.)
 const CATCH_ARMS_MS = 80;
-const CATCHES = new Set<AnimName>(["catch", "catchHigh", "catchLow"]);
+const CATCHES = new Set<AnimName>([
+	"catch",
+	"catchHigh",
+	"catchLow",
+	"catchSide",
+]);
 // (Behind his back, the move starts with his hand out in front where the
 // ball comes up into it, and sweeps it back from there: no time to hold it
 // where it was.)
@@ -7337,6 +7426,9 @@ export const blendEase = (since: number, ms: number): number => {
 	const u = Math.min(1, since / ms);
 	return 1 - u * u * (3 - 2 * u);
 };
+// (How far through it is with that much of the last left.)
+const blendEased = (left: number): number =>
+	0.5 + Math.sin(Math.asin(1 - 2 * clamp01(left)) / 3);
 // (And how fast that goes, a ms.)
 export const blendEaseRate = (since: number, ms: number): number => {
 	const u = Math.min(1, Math.max(0, since / ms));
@@ -7479,7 +7571,114 @@ const unlike = (
 	if (!sameDoing(db, now, once) && (!by || by(db.anim, now.anim))) {
 		return { at: b, d: db };
 	}
+	// (Something else again that long ago, then - so a step of what is
+	// looked for could be in between, too short to be at either.)
+	if (by && !sameDoing(da, now, once) && sameDoing(db, now, once)) {
+		for (let at = b - BLIP_MS; at > a; at -= BLIP_MS) {
+			const d = doingAt(tl, tr, at);
+			if (!sameDoing(d, now, once)) {
+				return by(d.anim, now.anim) ? { at, d } : undefined;
+			}
+		}
+	}
 	return undefined;
+};
+// (Only his legs changed part way through an act: see blendInto.)
+const onlyLegs = (before: Doing, now: Doing, once: boolean): boolean =>
+	before.anim === now.anim &&
+	once &&
+	before.phase <= now.phase &&
+	(before.dribble === undefined) === (now.dribble === undefined);
+// HIS HANDS ONLY SO FAST. Out of one move into the next his arms go over as
+// the rest of him does - but with a long way to go, from down at his sides
+// to up over his head for a rebound, no quicker than HAND_MS a foot of it:
+// flung up there in the tenth of a second or two the rest of him eases
+// over, his hands went a foot and a half in a frame. (Up there by the time
+// the ball is in them, though - and with it in them, it is the move's to
+// say.)
+// (No longer than what he was doing before is looked back for: START_MS, or
+// this, his arms going up - see blendInto.)
+const HAND_MS = 50;
+const ARMS_FAR_MS = 320;
+const throwsUp = (from: AnimName, to: AnimName): boolean =>
+	ARMS_UP.has(to) && !ARMS_UP.has(from);
+// (Going at the ball, or at an arm: there when it is, however far.)
+const MEETS = new Set<AnimName>([
+	"block",
+	"blockTwo",
+	"blockSwat",
+	"tipShot",
+	"tip",
+	"tipSet",
+	"reach",
+	"reachSwipe",
+	"poke",
+	"pokeSwipe",
+	"pokeChop",
+	"strip",
+	"pickup",
+	"hack",
+	"hackTwo",
+	"hackBody",
+	"hackHandsUp",
+]);
+// (Where a pose has a hand from its shoulder, near enough to say how far it
+// has to go, round his shoulder: feet, an ordinary man's arm.)
+const UPPER_ARM = 1.02;
+const FOREARM = 0.84;
+const handFar = (a: Pose, b: Pose, side: "N" | "F"): number => {
+	const at = (q: Pose): V3 => {
+		const sh = q[`sh${side}`] * DEG;
+		const el = sh + q[`el${side}`] * DEG;
+		const down = UPPER_ARM * Math.cos(sh) + FOREARM * Math.cos(el);
+		const ab = q[`ab${side}`] * DEG;
+		return {
+			f: UPPER_ARM * Math.sin(sh) + FOREARM * Math.sin(el),
+			s: down * Math.sin(ab),
+			u: -down * Math.cos(ab),
+		};
+	};
+	const p = at(a);
+	const q = at(b);
+	const P = Math.hypot(p.f, p.s, p.u);
+	const Q = Math.hypot(q.f, q.s, q.u);
+	const turn = Math.acos(
+		Math.max(
+			-1,
+			Math.min(1, (p.f * q.f + p.s * q.s + p.u * q.u) / Math.max(1e-6, P * Q)),
+		),
+	);
+	return Math.hypot(P - Q, (turn * (P + Q)) / 2);
+};
+const armsFar = (
+	tl: CourtTimeline,
+	tr: Track,
+	hi: number,
+	before: Doing,
+	now: Doing,
+): number => {
+	if (
+		before.holding ||
+		before.dribble !== undefined ||
+		now.holding ||
+		MEETS.has(now.anim)
+	) {
+		return 0;
+	}
+	const there = doingAt(tl, tr, hi + BLEND_MS);
+	const a = poseNow(before.anim, before.phase);
+	const b = poseNow(
+		now.anim,
+		there.anim === now.anim ? there.phase : now.phase,
+	);
+	const far = Math.max(handFar(a, b, "N"), handFar(a, b, "F"));
+	const ms = Math.min(
+		throwsUp(before.anim, now.anim) ? ARMS_FAR_MS : START_MS,
+		far * HAND_MS,
+	);
+	return ms <= BLEND_MS
+		? 0
+		: Math.max(BLEND_MS, Math.min(ms, comesIn(tl, tr.pid, hi)));
 };
 const blendInto = (
 	tl: CourtTimeline,
@@ -7552,6 +7751,19 @@ const blendInto = (
 						t - (STRIDE_MS + BLEND_MS) / 2,
 						regaits,
 					);
+		// (Nor his arms thrown up: see HAND_MS.)
+		const up =
+			flick || settle || down || gait || !ARMS_UP.has(anim)
+				? undefined
+				: unlike(
+						tl,
+						tr,
+						now,
+						once,
+						t - ARMS_FAR_MS,
+						t - (ARMS_FAR_MS + START_MS) / 2,
+						throwsUp,
+					);
 		if (flick) {
 			lo = flick.at;
 			before = flick.d;
@@ -7563,6 +7775,9 @@ const blendInto = (
 			lo = gait.at;
 			before = gait.d;
 			striding = true;
+		} else if (up) {
+			lo = up.at;
+			before = up.d;
 		} else if (settle) {
 			// Still settling, maybe - out of whatever came last before this,
 			// found below: not whatever he was doing the whole settle ago (a
@@ -7620,16 +7835,17 @@ const blendInto = (
 		}
 	}
 	const stance = tl.gaits?.has(tr.pid) === true && dropsIn(before.anim, anim);
+	const regait = tl.gaits?.has(tr.pid) === true && regaits(before.anim, anim);
 	// (Found looking back the settle - but down into his stance off a run,
-	// or up out of it, that change is eased over longer still: out of it
-	// still, then, not dropped with a third of it left.)
-	if (settling && !slowOver(before.anim, anim) && !stance) {
+	// or up out of it, or from one gait into another, that change is eased
+	// over longer still: out of it still, then, not dropped with a third of
+	// it left.)
+	if (settling && !slowOver(before.anim, anim) && !stance && !regait) {
 		return armsDown(tl, tr, t, now);
 	}
 	if (stancing && !stance) {
 		return armsDown(tl, tr, t, now);
 	}
-	const regait = tl.gaits?.has(tr.pid) === true && regaits(before.anim, anim);
 	if (striding && !regait) {
 		return armsDown(tl, tr, t, now);
 	}
@@ -7672,7 +7888,27 @@ const blendInto = (
 					),
 	);
 	const slowArms = armsComeDown(tr, t, before.anim, anim);
-	if (w <= 0.02 && !(slowArms && ease(ARMS_DOWN_MS) > 0.02)) {
+	const legsOnly = onlyLegs(before, now, once);
+	// (His arms still going after the rest of him is there.)
+	const armsMs = slowArms
+		? ARMS_DOWN_MS
+		: isMove(anim) || legsOnly || (actBack(before.anim) && PIVOTS.has(anim))
+			? 0
+			: PASSES.has(baseOf(anim))
+				? PASSES.has(baseOf(before.anim))
+					? 0
+					: Math.min(
+							ARMS_FAR_MS,
+							Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi)),
+						)
+				: CATCHES.has(baseOf(anim))
+					? 0
+					: armsFar(tl, tr, hi, before, now);
+	if (
+		w <= 0.02 &&
+		!(armsMs > 0 && ease(armsMs) > 0.02) &&
+		!(legsOnly && t - hi < START_MS)
+	) {
 		return undefined;
 	}
 	// How he looked as it changed: the last move - itself, maybe, still
@@ -7735,15 +7971,34 @@ const blendInto = (
 	// in its fifth of a second, and each change held his arms out where
 	// they were for the next one. Still coming out of what they did before
 	// it, they get there as they would have: a pass by the time it goes, as
-	// into it - never quicker than PASS_ARMS_MS - anything else no quicker
-	// than they were. Not the ball out of his dribble and away, though:
+	// into it - never quicker than PASS_ARMS_MS - anything else just as they
+	// were going: out of what came before it still, by as much as was left
+	// (of that alone - `from` below all of its arms - and not of the act as it
+	// was as his legs changed: counted out of both, a fifth of the way was
+	// gone in a frame), and on from there at the rate it was going. Not the ball out of his dribble and away, though:
 	// that changes what his hands do, eased as any move.)
-	const legsOnly =
-		before.anim === anim &&
-		once &&
-		before.phase <= now.phase &&
-		(before.dribble === undefined) === (now.dribble === undefined);
 	const armsLeft = legsOnly && prior ? (prior.arms ?? prior.w) : 0;
+	let on: { arms: number; ms: number } | undefined;
+	if (legsOnly) {
+		on = { arms: 0, ms: 0 };
+		if (armsLeft > 0.02) {
+			const u0 = blendEased(armsLeft);
+			const goes = PASSES.has(baseOf(anim))
+				? letGoIn(tl, tr.pid, hi)
+				: Infinity;
+			const left = Math.min(
+				START_MS,
+				Number.isFinite(goes)
+					? Math.max(PASS_ARMS_MS * (1 - u0), goes)
+					: (prior!.armsMs ?? BLEND_MS) * (1 - u0),
+			);
+			on.ms = left / (1 - u0);
+			on.arms = blendEase(u0 * on.ms + t - hi, on.ms);
+		}
+		if (w <= 0.02 && on.arms <= 0.02) {
+			return undefined;
+		}
+	}
 	return {
 		anim: before.anim,
 		phase: before.phase,
@@ -7800,30 +8055,18 @@ const blendInto = (
 				? { arms: ease(ARMS_DOWN_MS) }
 				: actBack(before.anim) && PIVOTS.has(anim)
 					? { arms: ease(BLEND_MS) }
-					: PASSES.has(baseOf(anim)) && !PASSES.has(baseOf(before.anim))
-						? {
-								arms: Math.min(
-									w,
-									ease(Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi))),
-								),
-							}
+					: armsMs > 0
+						? { arms: ease(armsMs), armsMs }
 						: CATCHES.has(baseOf(anim)) && !CATCHES.has(baseOf(before.anim))
-							? { arms: Math.min(w, ease(CATCH_ARMS_MS)) }
+							? {
+									arms: Math.min(w, ease(CATCH_ARMS_MS)),
+									armsMs: CATCH_ARMS_MS,
+								}
 							: {}),
-		...(legsOnly
-			? {
-					arms:
-						armsLeft <= 0.02
-							? 0
-							: PASSES.has(baseOf(anim))
-								? Math.min(
-										w,
-										ease(Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi))),
-									)
-								: Math.min(w, armsLeft),
-				}
+		...(on ? { arms: on.arms, armsMs: on.ms } : {}),
+		...(prior
+			? { from: legsOnly && armsLeft > 0.02 ? { ...prior, arms: 1 } : prior }
 			: {}),
-		...(prior ? { from: prior } : {}),
 	};
 };
 
@@ -8611,11 +8854,27 @@ const clearOf = (
 	t: number,
 	arm: ArmPose | undefined,
 ): ArmPose | undefined => {
-	if (!arm || dribbleHandAt(tl, pid, t + ARM_CLEAR_MS) !== arm.hand) {
+	if (!arm) {
 		return arm;
 	}
 	let lo = t;
 	let hi = t + ARM_CLEAR_MS;
+	let hand = dribbleHandAt(tl, pid, hi);
+	if (!hand) {
+		// (Out of his dribble by then: the hand it is in as that ends - over
+		// into this one for a moment, picked up out of it.)
+		for (let i = ballIndexAt(tl, hi); i > 0 && !hand; i--) {
+			const { t0 } = tl.ball[i]!;
+			if (t0 - 1 <= t) {
+				break;
+			}
+			hi = t0 - 1;
+			hand = dribbleHandAt(tl, pid, hi);
+		}
+	}
+	if (hand !== arm.hand) {
+		return arm;
+	}
 	for (let n = 0; n < 10; n++) {
 		const mid = (lo + hi) / 2;
 		if (dribbleHandAt(tl, pid, mid) === arm.hand) {
@@ -10191,10 +10450,20 @@ const feetAt = (
 	// to go up off it - where his stride would be on the beat it was on:
 	// for the stride he eases out of, its arms on from where they were.)
 	const s9 = i >= 1 ? R[i - 1] : undefined;
+	// (Nor down yet in this stretch: where it is on the beat of its first two
+	// times down - his arms on that beat already as it lands, not thrown over
+	// to it from where his strides counted by how far he has gone had them.)
+	const s2 = R[i + 2];
+	const off =
+		!s0 && s1 && s2 && s2.t0 > s1.t0
+			? (t - s1.t0) / (s2.t0 - s1.t0)
+			: undefined;
 	const after =
 		phase === undefined && s0 && s9 && s0.t0 > s9.t0
 			? (t - s0.t0) / (s0.t0 - s9.t0)
-			: undefined;
+			: off === undefined
+				? undefined
+				: off - Math.floor(off);
 	const w = smooth01(
 		Math.min(
 			span.into === "act" ? (t - span.t0) / FOOT_EASE_MS : 1,
@@ -12618,6 +12887,7 @@ const PIVOTS = new Set<AnimName>([
 	"catch",
 	"catchHigh",
 	"catchLow",
+	"catchSide",
 	"pass",
 	"passSnap",
 	"passBounce",
@@ -12626,6 +12896,10 @@ const PIVOTS = new Set<AnimName>([
 	"passOutlet",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"shotFake",
 	"shotFakeBig",
 	"jab",
@@ -12814,6 +13088,7 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"catch",
 	"catchHigh",
 	"catchLow",
+	"catchSide",
 	"pass",
 	"passSnap",
 	"passBounce",
@@ -12822,6 +13097,10 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"passOutlet",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"passBehind",
 	"passNoLook",
 	"reach",
@@ -12900,7 +13179,7 @@ const blendPose = (
 	const posedAs0 = posed(
 		f.anim,
 		f.phase,
-		f.dribble,
+		swingsFree(f.anim) ? undefined : f.dribble,
 		f.dribbleHand,
 		0,
 		f.dribbleFrom,
@@ -12927,8 +13206,9 @@ const blendPose = (
 		legClock,
 	);
 	const m0 = strode(f.mirror ? mirror(short) : short, f.stride, clock);
+	const m1 = style ? styledRun(m0, f.anim, style) : m0;
 	const m = targetHands(
-		style ? styledRun(m0, f.anim, style) : m0,
+		swingsFree(f.anim) ? dribbleOver(m1, f) : m1,
 		f.anim,
 		f.dribble === undefined ? f.target : 0,
 	);
@@ -14330,7 +14610,7 @@ const poseFor = (st: PlayerState): Pose => {
 			posed(
 				st.anim,
 				st.phase,
-				st.dribble,
+				swingsFree(st.anim) ? undefined : st.dribble,
 				st.dribbleHand,
 				0,
 				st.dribbleFrom,
@@ -14363,12 +14643,14 @@ const poseFor = (st: PlayerState): Pose => {
 		ownW,
 		clock,
 	);
+	// (And his hand on the ball, dribbling on it - see dribbleOver.)
+	const m1 = styledRun(
+		strode(st.mirror ? mirror(short) : short, st.stride, st.clock),
+		st.anim,
+		style,
+	);
 	const m = targetHands(
-		styledRun(
-			strode(st.mirror ? mirror(short) : short, st.stride, st.clock),
-			st.anim,
-			style,
-		),
+		swingsFree(st.anim) ? dribbleOver(m1, st) : m1,
 		st.anim,
 		// (Not dribbling it - see posed.)
 		st.dribble === undefined ? st.target : 0,
@@ -15444,16 +15726,90 @@ const limbsOf = (st0: PlayerState, body: Body, whole: boolean) => {
 	return out;
 };
 
+// WHICH WAY ROUND HIS LEGS THE BALL ON HIS DRIBBLE GOES. In the one hand it
+// is that hand's side of him, out past his leg however he steps; taken
+// across, in front of him or behind him. So a leg of his in its way puts it
+// further out that way, never the other - and more the further into the leg
+// it would be, and a little already as it comes at it from in front or
+// behind, so it swings out round the leg and back in as either of them
+// moves. (Put out whichever way was nearest, it went from the one side of
+// his shin to the other in a frame as he stepped through where it was going
+// down: a foot and more, the ball half way to the floor.)
+// (How far out from the middle of a leg `need` thick with the ball beside
+// it the ball has to be, `by` past it the other way across: round it, and
+// off along a slope either side, ROUND_SLOPE.)
+const ROUND_SLOPE = 1.5;
+const ROUND_OFF = ROUND_SLOPE / Math.hypot(1, ROUND_SLOPE);
+const roundLimb = (need: number, by: number): number => {
+	const x = Math.abs(by);
+	const off = need * ROUND_OFF;
+	return x <= off
+		? Math.sqrt(need * need - x * x)
+		: Math.sqrt(need * need - off * off) - ROUND_SLOPE * (x - off);
+};
+// (Only as far as the ball is beside it, not over the top of it: all of it
+// from this share of its whole thickness.)
+const ROUND_BESIDE = 0.6;
+// (Twice over: put out of one leg, it is by another part of the other.)
+const roundLegs = (
+	p: Pt3,
+	st: PlayerState,
+	limbs: ReturnType<typeof limbsOf>,
+	way: readonly [f: number, s: number],
+): Pt3 => {
+	const c = Math.cos(st.yaw);
+	const n = Math.sin(st.yaw);
+	// (His left is (sin, -cos) - see bodyPoint.)
+	const wx = way[0] * c + way[1] * n;
+	const wy = way[0] * n - way[1] * c;
+	let { x, y } = p;
+	for (let pass = 0; pass < 2; pass++) {
+		for (const [a, b, , thick] of limbs) {
+			const dx = b.x - a.x;
+			const dy = b.y - a.y;
+			const dz = b.z - a.z;
+			const L2 = dx * dx + dy * dy + dz * dz;
+			const u =
+				L2 > 1e-9
+					? clamp01(((x - a.x) * dx + (y - a.y) * dy + (p.z - a.z) * dz) / L2)
+					: 0;
+			const need = BALL_R + thick;
+			const oz = p.z - a.z - dz * u;
+			if (Math.abs(oz) >= need) {
+				continue;
+			}
+			const ox = x - a.x - dx * u;
+			const oy = y - a.y - dy * u;
+			const beside = Math.sqrt(need * need - oz * oz);
+			const short = roundLimb(beside, ox * -wy + oy * wx) - (ox * wx + oy * wy);
+			if (short > 0) {
+				const by = short * smooth01(beside / need / ROUND_BESIDE);
+				x += wx * by;
+				y += wy * by;
+			}
+		}
+	}
+	return { x, y, z: p.z };
+};
 // The ball on his dribble never goes through his own legs - between them,
 // across in front of them, round behind them: out from his thigh or his
 // shin, across the floor (its height as it was, so it still meets the
-// floor and his hand).
-// (Twice round: put out of one leg into the other, between them, it is put
+// floor and his hand) - round them `way` (his frame, how far forward and to
+// his left), or, between them, out whichever way is nearest.
+// (Between them, twice round: put out of one leg into the other, it is put
 // out of that one again. Round his shorts as well - and then, if that put
 // it into a leg, between his legs with no room for it, out of his legs
 // themselves.)
-const offLegs = (p: Pt3, st0: PlayerState, body: Body): Pt3 => {
+const offLegs = (
+	p: Pt3,
+	st0: PlayerState,
+	body: Body,
+	way?: readonly [f: number, s: number],
+): Pt3 => {
 	const limbs = limbsOf(st0, body, false);
+	if (way) {
+		return roundLegs(p, st0, limbs, way);
+	}
 	let at = p;
 	for (let pass = 0; pass < 3; pass++) {
 		for (const [a, b, bare, dressed] of limbs) {
@@ -15464,6 +15820,50 @@ const offLegs = (p: Pt3, st0: PlayerState, body: Body): Pt3 => {
 		}
 	}
 	return at;
+};
+// (Taken across, `ph` through a bounce that hits the floor `down` of the way
+// through it: off to the side of the hand it leaves, round in front of him -
+// or behind him, `turn` -1 - and to the side of the hand it goes to, as the
+// ball does.)
+const roundWay = (
+	from: Hand,
+	to: Hand,
+	ph: number,
+	down: number,
+	turn = 1,
+): readonly [f: number, s: number] => {
+	if (from === to) {
+		return [0, from === "L" ? 1 : -1];
+	}
+	const u = ph < down ? ph / down - 1 : (ph - down) / (1 - down);
+	const side = u < 0 === (from === "L") ? 1 : -1;
+	const a = (Math.PI / 2) * smooth01(Math.abs(u));
+	return [turn * Math.cos(a), side * Math.sin(a)];
+};
+// (Between his legs: round the outside of the leg on that hand's side while
+// it is in the hand, and through between them from there.)
+const betweenLegs = (
+	p: Pt3,
+	st: PlayerState,
+	body: Body,
+	from: Hand,
+	to: Hand,
+	ph: number,
+	down: number,
+): Pt3 => {
+	const u = ph < down ? 1 - ph / down : (ph - down) / (1 - down);
+	const w = smooth01(2 * u - 1);
+	const at = offLegs(p, st, body);
+	if (w <= 0) {
+		return at;
+	}
+	const hand = ph < down ? from : to;
+	const by = offLegs(p, st, body, roundWay(hand, hand, ph, down));
+	return {
+		x: at.x + (by.x - at.x) * w,
+		y: at.y + (by.y - at.y) * w,
+		z: p.z,
+	};
 };
 
 // The men on the floor at t within `reach` of p, across it - by where they
@@ -15695,7 +16095,9 @@ const bounceFloor = (st: PlayerState, hand: Hand, across: boolean): V3 => {
 	const spot = spotIn(st);
 	const out = spot[1] * (1 - IN_BY * inward);
 	return {
-		f: across ? CROSS_AT + CROSS_AHEAD * ahead : spot[0] + IN_AHEAD * inward,
+		f: across
+			? CROSS_AT + CROSS_AHEAD * ahead
+			: spot[0] + inAhead(spot[0], inward),
 		s: across ? 0 : hand === "L" ? out : -out,
 		u: BALL_R,
 	};
@@ -16483,6 +16885,16 @@ const thrownFrom = (
 		? ballOn(tl, i - 1, seg.t0 - BEFORE, bodyFor, depth + 1)
 		: inHands(tl, seg.from, seg.t0, bodyFor);
 };
+// How much of him is still what he was doing before he put it on the floor
+// (0 to 1): easing out of holding it - and, changing to another move while
+// he does, no more than was left of that. (Going by the last change alone,
+// he turned his back on his man as he put it down and the ball was back
+// where he had held it, a foot off, in a frame.)
+const beforeDribble = (f: Blend | undefined): number =>
+	!f || f.w <= 0
+		? 0
+		: Math.min(1, f.w) * (f.dribble === undefined ? 1 : beforeDribble(f.from));
+
 const ballOn = (
 	tl: CourtTimeline,
 	i: number,
@@ -16565,7 +16977,17 @@ const ballOn = (
 					holder: seg.pid,
 				};
 			}
-			return { ...offLegs(ball, st, body), holder: seg.pid };
+			return {
+				...(move === "legs"
+					? betweenLegs(ball, st, body, from, to, ph, down)
+					: offLegs(
+							ball,
+							st,
+							body,
+							roundWay(from, to, ph, down, move === "back" ? -1 : 1),
+						)),
+				holder: seg.pid,
+			};
 		}
 		if (seg.style === "dribble") {
 			const bounce = bounceOf(tl, i, t);
@@ -16595,7 +17017,7 @@ const ballOn = (
 							// (His hand on it as his arms come down off holding
 							// it: pushed down out of where he had it, not let
 							// drop away from under his hands.)
-							const on = st.from && st.from.w > 0 ? st.from.w : 0;
+							const on = beforeDribble(st.from);
 							if (on >= 1) {
 								return held;
 							}
@@ -16622,7 +17044,7 @@ const ballOn = (
 				? h
 				: first
 					? (() => {
-							const w = Math.min(1, st.from?.w ?? 0);
+							const w = beforeDribble(st.from);
 							if (w >= 1) {
 								return h;
 							}
@@ -16668,6 +17090,7 @@ const ballOn = (
 				},
 				st,
 				body,
+				roundWay(from, to, ph, DOWN),
 			);
 			return {
 				...at,

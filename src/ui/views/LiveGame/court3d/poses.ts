@@ -294,6 +294,8 @@ export const pose = (o: Partial<Pose>): Pose => ({ ...BASE, ...o });
 // spliceFloor in floor/inGame.ts, and the alley-oop's LOB_WIND and
 // LOB_FOLLOW).
 export const OVERHEAD_LET = 0.59;
+// (Up there with it from this far through it.)
+export const OVERHEAD_UP = 0.38;
 
 // The same pose the other way round: his left doing what his right did.
 const SIDES: [keyof Pose, keyof Pose][] = [
@@ -854,6 +856,23 @@ const P = {
 		elF: 30,
 		lean: 6,
 	}),
+	// Out to his side for one thrown there.
+	catchSide: pose({
+		hipN: -8,
+		kneeN: 26,
+		hipF: 14,
+		kneeF: 24,
+		shN: 84,
+		elN: 20,
+		abN: 20,
+		shF: 86,
+		elF: 24,
+		abF: -14,
+		lean: 8,
+		twist: -30,
+		tilt: 5,
+		wide: 0.3,
+	}),
 	// Up high for one thrown over the top: both hands up over his head.
 	catchHigh: pose({
 		hipN: -6,
@@ -1052,6 +1071,163 @@ const P = {
 		lean: 23,
 		twist: 10,
 		wide: 0.2,
+	}),
+	// ROUND THE MAN IN FRONT OF HIM (see learned/overTop.ts AROUND): his arm
+	// out to his side, clear of him, and the ball let go from out there - his
+	// weight over onto that foot - and pushed at the floor the same way.
+	sideLoad: pose({
+		hipN: -4,
+		kneeN: 34,
+		hipF: 12,
+		kneeF: 34,
+		shN: 24,
+		elN: 84,
+		abN: 46,
+		wrN: 68,
+		shF: 30,
+		elF: 54,
+		abF: 30,
+		lean: 13,
+		twist: -8,
+		tilt: 5,
+		wide: 0.34,
+	}),
+	sideOut: pose({
+		hipN: -14,
+		kneeN: 32,
+		hipF: 24,
+		kneeF: 24,
+		shN: 74,
+		elN: 10,
+		abN: 48,
+		wrN: 74,
+		shF: 34,
+		elF: 50,
+		abF: 32,
+		lean: 15,
+		twist: 8,
+		tilt: 9,
+		wide: 0.34,
+	}),
+	sideFlick: pose({
+		hipN: -14,
+		kneeN: 32,
+		hipF: 24,
+		kneeF: 24,
+		shN: 72,
+		elN: 6,
+		abN: 46,
+		wrN: -22,
+		shF: 32,
+		elF: 50,
+		abF: 32,
+		lean: 14,
+		twist: 10,
+		tilt: 8,
+		wide: 0.34,
+	}),
+	sideBounceOut: pose({
+		hipN: -18,
+		kneeN: 42,
+		hipF: 30,
+		kneeF: 38,
+		shN: 46,
+		elN: 8,
+		abN: 50,
+		wrN: 74,
+		shF: 32,
+		elF: 50,
+		abF: 32,
+		lean: 22,
+		twist: 8,
+		tilt: 9,
+		wide: 0.36,
+	}),
+	sideBounceFlick: pose({
+		hipN: -18,
+		kneeN: 42,
+		hipF: 30,
+		kneeF: 38,
+		shN: 42,
+		elN: 4,
+		abN: 48,
+		wrN: -26,
+		shF: 30,
+		elF: 50,
+		abF: 32,
+		lean: 21,
+		twist: 10,
+		tilt: 8,
+		wide: 0.36,
+	}),
+	// Out the side of him, his arm out from his shoulder.
+	wideOut: pose({
+		hipN: -10,
+		kneeN: 28,
+		hipF: 18,
+		kneeF: 30,
+		shN: 34,
+		elN: 12,
+		abN: 78,
+		wrN: 70,
+		shF: 32,
+		elF: 52,
+		abF: 30,
+		lean: 12,
+		twist: 6,
+		tilt: 8,
+		wide: 0.32,
+	}),
+	wideFlick: pose({
+		hipN: -10,
+		kneeN: 28,
+		hipF: 18,
+		kneeF: 30,
+		shN: 32,
+		elN: 8,
+		abN: 80,
+		wrN: -20,
+		shF: 32,
+		elF: 52,
+		abF: 30,
+		lean: 12,
+		twist: 6,
+		tilt: 8,
+		wide: 0.32,
+	}),
+	wideBounceOut: pose({
+		hipN: -10,
+		kneeN: 28,
+		hipF: 18,
+		kneeF: 30,
+		shN: 22,
+		elN: 10,
+		abN: 58,
+		wrN: 68,
+		shF: 32,
+		elF: 52,
+		abF: 30,
+		lean: 18,
+		twist: 6,
+		tilt: 9,
+		wide: 0.32,
+	}),
+	wideBounceFlick: pose({
+		hipN: -10,
+		kneeN: 28,
+		hipF: 18,
+		kneeF: 30,
+		shN: 18,
+		elN: 6,
+		abN: 56,
+		wrN: -24,
+		shF: 32,
+		elF: 52,
+		abF: 30,
+		lean: 17,
+		twist: 6,
+		tilt: 9,
+		wide: 0.32,
 	}),
 	// An overhead pass: the ball up over his head, then whipped forward. Stood
 	// up tall for it, the ball cocked behind his head as high as his arms
@@ -9678,13 +9854,66 @@ export const ANIMS = {
 			[1, P.ready],
 		],
 	},
+	// Round the man in front of him, one-handed out to his side (right hand;
+	// mirrored for the left): straight to his man, and off the floor. Let go
+	// when a push pass is.
+	passSide: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, P.hold],
+			[0.2, P.sideLoad],
+			[0.4, P.sideOut],
+			[0.55, P.sideFlick],
+			[0.75, P.sideFlick],
+			[1, P.ready],
+		],
+	},
+	passBounceSide: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, P.hold],
+			[0.2, P.sideLoad],
+			[0.4, P.sideBounceOut],
+			[0.55, P.sideBounceFlick],
+			[0.75, P.sideBounceFlick],
+			[1, P.ready],
+		],
+	},
+	// Out the side of him, to a man out there, his arm straight out from his
+	// shoulder - him going on the way he goes - and pushed at the floor.
+	passWide: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, P.hold],
+			[0.2, P.sideLoad],
+			[0.4, P.wideOut],
+			[0.55, P.wideFlick],
+			[0.75, P.wideFlick],
+			[1, P.ready],
+		],
+	},
+	passBounceWide: {
+		kind: "act",
+		n: 6,
+		keys: [
+			[0, P.hold],
+			[0.2, P.sideLoad],
+			[0.4, P.wideBounceOut],
+			[0.55, P.wideBounceFlick],
+			[0.75, P.wideBounceFlick],
+			[1, P.ready],
+		],
+	},
 	// Let go at OVERHEAD_LET: up, held a moment, and over.
 	passOverhead: {
 		kind: "act",
 		n: 8,
 		keys: [
 			[0, P.hold],
-			[0.38, P.overheadUp],
+			[OVERHEAD_UP, P.overheadUp],
 			[0.46, P.overheadUp],
 			[OVERHEAD_LET, P.overheadLet],
 			[0.8, P.overheadOut],
@@ -9842,6 +10071,18 @@ export const ANIMS = {
 		keys: [
 			[0, P.catch],
 			[0.45, pose({ ...P.catch, shN: 86, elN: 38, shF: 80, elF: 42 })],
+			[1, P.gathered],
+		],
+	},
+	// Taken out to his side (his right; mirrored for his left), his shoulders
+	// turned out to it and both hands: reached for on the side away from a man
+	// near its way (see passHands.ts) - and brought in to him.
+	catchSide: {
+		kind: "act",
+		n: 5,
+		keys: [
+			[0, P.catchSide],
+			[0.45, pose({ ...P.catchSide, shN: 78, elN: 30, shF: 80, elF: 34 })],
 			[1, P.gathered],
 		],
 	},
@@ -15068,6 +15309,12 @@ const SWING_ARMS: (keyof Pose)[] = [
 // (His arms swing with his stride only when they are free: not on the ball,
 // nor held in his stance.)
 const FREE_ARMS = new Set<AnimName>(["sprint", "run", "jog", "walk"]);
+// (Dribbling on one of those strides, his hand on the ball is laid on once
+// its arms are worked out - see dribbleOver - not worked on with them: the
+// arm reaching down to the ball flung two and a half times as far from
+// where a jog's swing hangs, his hand thrown a foot and a half and back in
+// a frame.)
+export const swingsFree = (anim: AnimName): boolean => FREE_ARMS.has(anim);
 // On steps of his own, his arms work harder than his stride pictures have
 // them (fit to men in motion capture running a track, arms held in): as NBA
 // men's do on film - the upper arm through some 60 degrees a step jogging,
@@ -16078,6 +16325,92 @@ const softReach = (d: number, whole: number): number => {
 	const span = whole * (REACH_MOST - REACH_SOFT);
 	return from + span * Math.tanh((d - from) / span);
 };
+// HIS KNEES GO ROUND EACH OTHER. Each leg reaches for its own foot, its knee
+// out over the way that foot points - and going off at an angle to his hips,
+// a jog over with his chest on the ball, one foot steps across the other's
+// line and the two knees would be in one spot as they pass. His legs are
+// solid: each knee turns out round the line from its hip to its ankle (his
+// hip turning in its socket - his feet stay where they are, his legs as
+// long) just as far as leaves the two of them side by side, his right to his
+// right. The nearer level with each other fore and aft, the further apart:
+// KNEES_ROOM of a knee's thickness, level; nothing, one clear in front of
+// the other - so they come apart as they draw level and back in once past,
+// a stride going by, never thrown apart in a frame.
+const KNEES_ROOM = 1.2;
+// (Eased into over this much either side, a share of that.)
+const KNEES_SOFT = 0.3;
+// (No further round than this, radians: as a hip turns, his knee bent.)
+const KNEE_TURN_MOST = 0.9;
+const kneeSwing = (l: Limb, ns: number, nf: number) => {
+	// Its knee out from the line from his hip to his ankle: that way (p),
+	// and square to it round the line (q) - how far each takes it to his
+	// left.
+	const k = v3(l.end.f - l.root.f, l.end.s - l.root.s, l.end.u - l.root.u);
+	const kl = Math.hypot(k.f, k.s, k.u) || 1e-6;
+	const m = v3(l.mid.f - l.root.f, l.mid.s - l.root.s, l.mid.u - l.root.u);
+	const along = (m.f * k.f + m.s * k.s + m.u * k.u) / (kl * kl);
+	const p = v3(m.f - k.f * along, m.s - k.s * along, m.u - k.u * along);
+	const q = v3(
+		(k.s * p.u - k.u * p.s) / kl,
+		(k.u * p.f - k.f * p.u) / kl,
+		(k.f * p.s - k.s * p.f) / kl,
+	);
+	return { p, q, a: p.f * nf + p.s * ns, b: q.f * nf + q.s * ns };
+};
+const kneesApart = (
+	b: Body,
+	legs: readonly [Limb, Limb],
+	hips: number,
+	w: number,
+): void => {
+	const [R, L] = legs;
+	// (His left, as his hips are turned.)
+	const nf = -Math.sin(hips * RAD);
+	const ns = Math.cos(hips * RAD);
+	const df = L.mid.f - R.mid.f;
+	const ds = L.mid.s - R.mid.s;
+	const du = L.mid.u - R.mid.u;
+	const side = df * nf + ds * ns;
+	const room = 2 * b.kneeR * KNEES_ROOM;
+	const past2 = df * df + ds * ds + du * du - side * side;
+	const soft = room * KNEES_SOFT;
+	const short = room - past2 / room - side;
+	if (short <= -soft || w <= 0) {
+		return;
+	}
+	const by =
+		Math.min(1, w) *
+		(short >= soft ? short : ((short + soft) * (short + soft)) / (4 * soft));
+	// (Each its share of it: the more bent of the two, whose knee has
+	// further to go round, the more.)
+	const r = kneeSwing(R, ns, nf);
+	const l = kneeSwing(L, ns, nf);
+	const both = Math.abs(r.b) + Math.abs(l.b);
+	if (both < 1e-4) {
+		return;
+	}
+	for (let i = 0; i < 2; i++) {
+		const { p, q, a, b: c } = i === 0 ? r : l;
+		const way = i === 0 ? -1 : 1;
+		const reach = Math.hypot(a, c);
+		const to = way * by * (Math.abs(c) / both);
+		// (Round to where it is that much further to his side: `a` along p,
+		// `c` along q, turned so far.)
+		const at = Math.atan2(c, a);
+		const want = Math.max(-1, Math.min(1, (a + to) / (reach || 1)));
+		const turn0 = at - (at < 0 ? -1 : 1) * Math.acos(want);
+		const over = turn0 / KNEE_TURN_MOST;
+		const turn = turn0 / Math.sqrt(Math.sqrt(1 + over * over * over * over));
+		const cs = Math.cos(turn) - 1;
+		const sn = Math.sin(turn);
+		const m = legs[i]!.mid;
+		legs[i]!.mid = v3(
+			m.f + p.f * cs + q.f * sn,
+			m.s + p.s * cs + q.s * sn,
+			m.u + p.u * cs + q.u * sn,
+		);
+	}
+};
 // Each leg from his hip to where its foot is planned: the knee bent as much
 // as that takes, out over the way the foot points - and his hips let down,
 // if they must be, to get to a foot down on the floor (one swinging through
@@ -16463,6 +16796,7 @@ const reachFeet = (
 			l.tip = v3(E.f + vf * k, E.s + vs * k, E.u + nu);
 		}
 	});
+	kneesApart(b, legs, hips, Math.max(planned[0].w, planned[1].w));
 	return sink;
 };
 
@@ -18074,6 +18408,10 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	boardOne: "rip",
 	passPush: "push",
 	passBouncePush: "push",
+	passSide: "push",
+	passBounceSide: "push",
+	passWide: "push",
+	passBounceWide: "push",
 	passNoLook: "push",
 	passBehind: "pull",
 	spinMove: "pull",
@@ -18082,6 +18420,12 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	jab: "hip",
 	jabRip: "hip",
 };
+// The picture of a catch taken where the pass comes (see Act.catchAt).
+export const CATCH_SHOWN = {
+	high: "catchHigh",
+	low: "catchLow",
+	side: "catchSide",
+} as const satisfies Record<string, AnimName>;
 // (Every finish at the rim goes up off the one hand - see LAYUPS - however
 // it is gathered: none of them is pushed up in both.)
 export const gripOf = (anim: AnimName): Grip =>
@@ -19237,9 +19581,14 @@ const handOver = (
 	};
 };
 // Worked all the way in on an in-and-out: how much nearer the middle of him
-// (of the way), and how much further out in front (feet).
+// (of the way), and how much further out in front (feet) - out in front of
+// his legs, IN_FRONT at the least, as a crossover's is: with a man up on him
+// he bounces it by his hip, and in from there is his own leg.
 export const IN_BY = 0.72;
-export const IN_AHEAD = 0.2;
+const IN_AHEAD = 0.2;
+const IN_FRONT = 1.15;
+export const inAhead = (f: number, inward: number): number =>
+	Math.max(IN_AHEAD, IN_FRONT - f) * inward;
 // HOW A BOUNCE GOES (see evalBall in evaluate.ts): how far through one
 // bounce of a dribble the ball is (0 at the hand, 1 at the floor), for a
 // point `ph` through it - pushed down hard and falling faster all the way
@@ -19434,7 +19783,7 @@ export const dribbleArm = (
 		const spotAt = (k: "top" | "low") =>
 			unturn(
 				v3(
-					over[k].f + IN_AHEAD * inward,
+					over[k].f + inAhead(over[k].f, inward),
 					side * over[k].s * (1 - IN_BY * inward),
 					sk.pelvis.u + span[k],
 				),
@@ -19861,7 +20210,7 @@ export const posed = (
 	if (dribble !== undefined && !MOVES.has(anim)) {
 		const own = OWN_SWING.has(as);
 		const side = own && (hand ?? "R") === "L" ? "N" : "F";
-		const on = dribbleArm(
+		return dribbleOver(
 			protect(
 				attacking(
 					easy(q, as, calm, tight, flair, at, side, ready),
@@ -19877,21 +20226,65 @@ export const posed = (
 				leaves,
 				own,
 			),
-			dribble,
-			hand,
-			dribbleAhead(anim) * (1 - tight),
-			leaves,
-			dribbleIn(anim, phase, hand),
-			low,
-			dribbleUp(calm, open, flair) + lift,
-			own,
-			spot,
+			{
+				anim,
+				phase,
+				dribble,
+				dribbleHand: hand,
+				dribbleFrom: leaves,
+				tight,
+				low,
+				calm,
+				flair,
+				open,
+				bounceTo: spot,
+				lift,
+				dribbleBy: by,
+			},
 		);
-		return leaves && by && by !== "front"
-			? moveOver(on, by, leaves, dribble)
-			: on;
 	}
 	return targetHands(q, as, target);
+};
+
+// His dribbling hand on the bounce, over whatever else `q` has his arms
+// doing (see posed for what each says of it).
+export const dribbleOver = (
+	q: Pose,
+	x: {
+		anim: AnimName;
+		phase: number;
+		dribble?: number;
+		dribbleHand?: Hand;
+		dribbleFrom?: Hand;
+		tight?: number;
+		low?: number;
+		calm?: number;
+		flair?: number;
+		open?: number;
+		bounceTo?: BounceSpot;
+		lift?: number;
+		dribbleBy?: DribbleMove;
+	},
+): Pose => {
+	if (x.dribble === undefined || MOVES.has(x.anim)) {
+		return q;
+	}
+	const on = dribbleArm(
+		q,
+		x.dribble,
+		x.dribbleHand,
+		dribbleAhead(x.anim) * (1 - (x.tight ?? 0)),
+		x.dribbleFrom,
+		dribbleIn(x.anim, x.phase, x.dribbleHand),
+		x.low,
+		dribbleUp(x.calm ?? 0, x.open ?? 0, x.flair ?? 0.5) + (x.lift ?? 0),
+		// (Backing up with it, he is in his dribble walk - see posed.)
+		OWN_SWING.has(x.anim) || x.anim === "back" || x.anim === "backWalk",
+		x.bounceTo,
+	);
+	return x.dribbleFrom && x.dribbleBy && x.dribbleBy !== "front"
+		? moveOver(on, x.dribbleBy, x.dribbleFrom, x.dribble)
+		: on;
 };
 
 // His hands up for a pass on its way to him, `target` of the way (0 to 1),
