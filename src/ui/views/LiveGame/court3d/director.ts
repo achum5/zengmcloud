@@ -871,12 +871,12 @@ const blocksShownAgain = (fx: Fx[]) => {
 // through a timeout, between periods: the whole arena wide, or low in the
 // seats looking up at the crowd and the rafters. The picture cuts in and out
 // of it.
-// "circle": high over the middle of the floor, in on the circle, for the
-// game's opening toss (see beatJumpBall).
+// "tip": the game's opening tip, from the floor (see tipOff.ts) - from the
+// men coming out to the circle till the ball has been won.
 export type ArenaShot = {
 	t0: number;
 	t1: number;
-	kind: "wide" | "crowd" | "circle";
+	kind: "wide" | "crowd" | "tip";
 };
 // (Each line's beat, and reading the page's cursor: see timeline.ts.)
 export {
@@ -1445,15 +1445,38 @@ const READ_MS = 180;
 const REBOUND_READ = 1200;
 const BOARD_CARRY = 150;
 // The jump ball: round the circle a step outside it (feet from the middle),
-// at these angles (degrees, from along the floor, the far sideline side
-// left open for the official) - the two teams in turn - and one of each
-// back this far, behind his own jumper.
+// at these angles (degrees, from along the floor, the near sideline side
+// left open for the official, who throws it up facing the table) - the two
+// teams in turn - and one of each back this far, behind his own jumper.
 const TIP_RING = 7.6;
 const TIP_SLOTS: Record<Side, readonly number[]> = {
-	0: [-40, 70, 155],
-	1: [25, 110, -140],
+	0: [40, -70, -155],
+	1: [-25, -110, 140],
 };
 const TIP_BACK = 13;
+// These places, one for each of these men, in their order: the way round
+// that has them walk the least between them.
+const nearestPlaces = (men: Pt[], places: Pt[]): Pt[] => {
+	if (men.length === 0) {
+		return [];
+	}
+	const others = men.slice(1);
+	let best: { far: number; to: Pt[] } | undefined;
+	for (const p of places) {
+		const to = [
+			p,
+			...nearestPlaces(
+				others,
+				places.filter((q) => q !== p),
+			),
+		];
+		const far = to.reduce((sum, q, i) => sum + dist(men[i]!, q) ** 2, 0);
+		if (!best || far < best.far) {
+			best = { far, to };
+		}
+	}
+	return best?.to ?? [];
+};
 // THE TOSS: as high as the ball goes (its middle, feet) - where the man
 // who wins it meets it, his hand on it just under its middle (TIP_UNDER)
 // and this far round it from its middle (TIP_HAND), away from where he
@@ -2267,11 +2290,9 @@ const DAP_SPOTS: Pt[] = [-7.5, 0, 7.5].flatMap((dy) =>
 		y: COURT_H / 2 + dy,
 	})),
 );
-// The game's opening tip: the picture high over the middle, in on the
-// circle, this long (ms) before it is thrown up - after at least this long
-// on the whole building.
-const TIP_CIRCLE_MS = 1800;
-const TIP_WIDE_LEAST = 1200;
+// The game's opening tip: the picture stays with the man who has won it this
+// long (ms) before it goes to the game's own camera.
+const TIP_WON_MS = 900;
 // The ball held in front of him, both hands on it, at the line.
 const FT_HOLD = sameEverywhere(() => releaseAt("hold", 0));
 // Lost with no set run: how far off him (feet) the man he means the pass
@@ -28568,9 +28589,9 @@ class Director {
 	}
 
 	private beatJumpBall(e: RawEvent, i: number) {
-		// The opening tip: the picture starts on the whole building while
-		// they take their places, then cuts in for the toss - or, with the
-		// lineups to call first, on the starters waiting at their benches.
+		// The opening tip: the picture starts down on the floor as they take
+		// their places - or, with the lineups to call first, on the starters
+		// waiting at their benches.
 		const opening = this.beats.length === 0 && this.shots.length === 0;
 		const T =
 			opening && this.introKind && this.clips.length === 0 && !this.intro
@@ -28615,18 +28636,23 @@ class Director {
 				.sort(
 					(a, b) => (this.rank.get(a) ?? 4) - (this.rank.get(b) ?? 4) || a - b,
 				);
+			// (Each to the place nearest him, as they stand: nobody walks through
+			// the middle of it to one the other side.)
+			const places = [
+				{
+					x: c.x + side(t) * TIP_BACK,
+					y: c.y + (t === 0 ? 2.5 : -2.5),
+				},
+				...nearestPlaces(
+					rest.slice(1).map((pid) => this.posAt(pid, T)),
+					TIP_SLOTS[t].map((a) => ({
+						x: c.x + Math.cos((a * Math.PI) / 180) * TIP_RING,
+						y: c.y + Math.sin((a * Math.PI) / 180) * TIP_RING,
+					})),
+				),
+			];
 			rest.forEach((pid, j) => {
-				const a = j > 0 ? TIP_SLOTS[t][j - 1] : undefined;
-				const target =
-					a === undefined
-						? {
-								x: c.x + side(t) * TIP_BACK,
-								y: c.y + (t === 0 ? 2.5 : -2.5),
-							}
-						: {
-								x: c.x + Math.cos((a * Math.PI) / 180) * TIP_RING,
-								y: c.y + Math.sin((a * Math.PI) / 180) * TIP_RING,
-							};
+				const target = places[j]!;
 				const arrived = this.go(
 					pid,
 					target,
@@ -28658,22 +28684,14 @@ class Director {
 			handed + 800,
 		);
 		if (opening && !this.intro) {
-			// The whole building while they take their places; then high over
-			// the middle of the floor, in on the circle, for the toss.
-			const inCircle = toss - 600 - TIP_CIRCLE_MS;
-			this.shots.push(
-				...(inCircle - T >= TIP_WIDE_LEAST
-					? [
-							{ t0: T, t1: inCircle, kind: "wide" as const, stretch: false },
-							{
-								t0: inCircle,
-								t1: toss - 600,
-								kind: "circle" as const,
-								stretch: false,
-							},
-						]
-					: [{ t0: T, t1: toss - 600, kind: "wide" as const, stretch: false }]),
-			);
+			// One shot from the floor: them taking their places, the toss, and
+			// the ball to the man who has won it.
+			this.shots.push({
+				t0: T,
+				t1: toss + 1000 + TIP_WON_MS,
+				kind: "tip",
+				stretch: false,
+			});
 		}
 		const apex = { x: c.x, y: c.y, z: TIP_TOP };
 		this.effect("toss", toss);

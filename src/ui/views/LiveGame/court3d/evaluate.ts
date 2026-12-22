@@ -17779,13 +17779,18 @@ export const arenaShotAt = (
 };
 
 // Every moment the picture cuts: the director's cuts, and into and out of
-// each look round the building.
+// each look round the building - but not out of the opening tip's: play is
+// on by then, and goes on through it, the picture cut straight to the
+// game's own camera (see courtFrames.ts).
 const camCuts = new WeakMap<CourtTimeline, number[]>();
 export const cameraCuts = (tl: CourtTimeline): number[] => {
 	let out = camCuts.get(tl);
 	if (!out) {
 		out = [
-			...new Set([...tl.cuts, ...tl.shots.flatMap((s) => [s.t0, s.t1])]),
+			...new Set([
+				...tl.cuts,
+				...tl.shots.flatMap((s) => (s.kind === "tip" ? [s.t0] : [s.t0, s.t1])),
+			]),
 		].sort((a, b) => a - b);
 		camCuts.set(tl, out);
 	}
