@@ -3775,29 +3775,34 @@ const BEATS_KEPT = 6;
 // planned steps and how he leans with the rest: steps planned along where
 // he went before, and kept, leave his feet behind on the floor as he goes
 // on, his legs stretched out after them.)
+// (His steps and what they were worked out from: of use only while his own
+// are - see startsIn. Which way he is turned is asked of him by others too.)
+const forgetSteps = (tr: Track) => {
+	easedYaws.delete(tr);
+	sideKept.delete(tr);
+	endSteps.delete(tr);
+	steppings.delete(tr);
+	footfalls.delete(tr);
+	footsAt.delete(tr);
+	pushLeads.delete(tr);
+	doings.delete(tr);
+	footPlans.delete(tr);
+	wayReads.delete(tr);
+	beatTargets.delete(tr);
+	wayHeld.delete(tr);
+	tips.delete(tr);
+	roomSteps.delete(tr);
+	roomCurves.delete(tr);
+	bareSteps.delete(tr);
+	tuckSteps.delete(tr);
+	tuckCurves.delete(tr);
+};
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
 		beatYaws.delete(tr);
-		easedYaws.delete(tr);
-		sideKept.delete(tr);
-		endSteps.delete(tr);
-		steppings.delete(tr);
-		footfalls.delete(tr);
-		footsAt.delete(tr);
-		pushLeads.delete(tr);
-		doings.delete(tr);
-		footPlans.delete(tr);
-		wayReads.delete(tr);
-		beatTargets.delete(tr);
 		turnBits.delete(tr);
-		wayHeld.delete(tr);
-		tips.delete(tr);
-		roomSteps.delete(tr);
-		roomCurves.delete(tr);
-		bareSteps.delete(tr);
-		tuckSteps.delete(tr);
-		tuckCurves.delete(tr);
 		glances.delete(tr);
+		forgetSteps(tr);
 	}
 };
 // (Worked out from two moments back over the first TURN_BLEND after the
@@ -13974,6 +13979,14 @@ export const poseOf = (st: PlayerState): Posed => {
 	}
 	return q;
 };
+// (A state as another with only his head, his eyes otherwise: the pose of him
+// worked out for that one his too.)
+export const samePose = (of: PlayerState, st: PlayerState): void => {
+	const q = poses.get(of);
+	if (q && st.from === of.from && lookTwist(st) === lookTwist(of)) {
+		poses.set(st, q);
+	}
+};
 const poseOfState = (st: PlayerState): Posed => {
 	const m = st.moved;
 	if (!m) {
@@ -16004,6 +16017,9 @@ const startsIn = <T extends CourtTimeline>(tl: T): T => {
 				});
 				steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
 			}
+			// (Done with him: kept till every man was, they were half of what a
+			// builder's heap grew by here - at the top of what it holds.)
+			forgetSteps(tr);
 			stagingBeat();
 		}
 		tl.keptSteps = [steps];

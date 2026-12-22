@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1678,
+		n: 1680,
 		date: "2026-12-22",
 		text: "3D games: at timeouts and between quarters the camera comes down to the huddle. The five sit on the team's real chairs, each in his own way: one has a drink, one wipes his face with a towel. The coach kneels in front of them drawing up a play on his board, with the rest of the team around them. Also, a game opened partway through no longer has empty benches.",
+	},
+	{
+		n: 1679,
+		date: "2026-12-21",
+		text: "In 3D games, players who come off a screen away from the ball now get the pass much more often, like in the NBA: the man with the ball looks to them as they come open, and screens are set on the defender who is actually guarding them.",
+	},
+	{
+		n: 1678,
+		date: "2026-12-22",
+		text: "Every city in the game now has its own flyover at the start of 3D games: 40 more around the world, with the Eiffel Tower, Tower Bridge, the Colosseum, the pyramids, Christ the Redeemer, the Sydney Opera House, Marina Bay, Tokyo Tower with Mount Fuji behind it and so on, down to McMurdo Station under Mount Erebus. A made-up team near one of the cities gets that city's.",
 	},
 	{
 		n: 1677,
@@ -28,7 +38,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1676,
 		date: "2026-12-22",
-		text: "People in the 3D scenes away from the game (press conferences, draft night, the locker room, the plane, the hotel and the rest) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
+		text: "People in the 3D scenes (press conferences, draft night, the locker room, the plane, the hotel and the floor after the final horn) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
 	},
 	{
 		n: 1675,
