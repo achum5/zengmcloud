@@ -101,7 +101,7 @@ const copyInto = async (from: any, to: any) => {
 };
 
 const payloadsOf = async (changes: SyncChange[]) => {
-	const pieces = queuePieces(changes) ?? [changes];
+	const pieces = queuePieces(changes).map((piece) => piece.changes);
 	const payloads: string[] = [];
 	for (const piece of pieces) {
 		let rest = piece;

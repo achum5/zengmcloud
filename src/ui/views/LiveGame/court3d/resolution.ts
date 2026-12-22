@@ -183,7 +183,7 @@ export const adjust = (
 // OffscreenCanvas - the court on a thread of its own, see courtThread.ts),
 // laid by the page as it is told (`lay`) where it stands in for it.
 type Laid = { width: number; height: number; style?: CSSStyleDeclaration };
-const layAt = (
+export const layAt = (
 	canvas: Laid,
 	w: number,
 	h: number,

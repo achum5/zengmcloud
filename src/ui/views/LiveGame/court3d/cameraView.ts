@@ -17,8 +17,8 @@ import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 // up over the floor, down at courtside, behind a basket, in a corner,
 // straight overhead - each a real camera in true perspective, stood
 // somewhere in the building, panning and zooming after the play, or in
-// close on one man wherever he goes. (The broadcast's own, as it always
-// was, is camera.ts's MAIN_RIG.)
+// close on one man wherever he goes. (The one called Broadcast, the game's
+// first, is camera.ts's MAIN_RIG.)
 //
 // Where one stands, round the floor (see standAt):
 // - `around` (degrees): which way from the middle of the floor - 0 the near
@@ -51,7 +51,8 @@ export type Stand = {
 };
 
 export const SPOT_STANDS: Record<Exclude<CameraSpot, "broadcast">, Stand> = {
-	// A real broadcast's game camera, never moving from midcourt: between
+	// The game's own unless another is picked (see cameraSetting.ts): a real
+	// broadcast's game camera, never moving from midcourt: between
 	// where two NBA arenas have theirs, solved from the painted lines of
 	// their floors on film (Warriors 90 ft back from the near sideline and 34
 	// up, Lakers 105 and 38; each within 2 ft of midcourt).

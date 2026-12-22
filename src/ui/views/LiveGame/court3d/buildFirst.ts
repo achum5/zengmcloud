@@ -1,8 +1,9 @@
 import { detailAt, onDetailChange } from "./detail.ts";
-import { fastStartHere, NO_ROOM_KEY } from "./fastStart.ts";
+import { fastStart } from "./fastStart.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
 import { logLine } from "./runLog.ts";
+import { twoGames } from "./severalGames.ts";
 
 // A PHONE BUILDS ENOUGH OF A GAME TO START ON BEFORE ITS 3D COMES UP. The
 // two heaviest things a 3D game does are its picture made ready on the page
@@ -30,13 +31,18 @@ import { logLine } from "./runLog.ts";
 // found still there by the page that comes up after: said in the log, with
 // the step of detail it was drawn at then - nothing drawn differently for
 // it (see detail.ts: none of it kept) - and whether a builder was up beside
-// the picture: no room for the two at once (see above).
+// the picture: no room for the two at once (see above) - or several games'
+// pictures: one at a time then, for a day (see severalGames.ts).
 const UP_KEY = "court3dUp";
 // (What builds before 2026-12-20 kept of a phone found to have run out:
 // read no more, and taken off the device once.)
 const RAN_OUT_KEY = "court3dBuildFirst";
-const NO_ROOM_MS = 24 * 60 * 60 * 1000;
-type UpNote = { what: string; step?: number; building?: boolean };
+type UpNote = {
+	what: string;
+	step?: number;
+	building?: boolean;
+	games?: number;
+};
 const upNoteOf = (kept: string): UpNote => {
 	try {
 		const v = JSON.parse(kept) as Partial<UpNote> | null;
@@ -45,6 +51,7 @@ const upNoteOf = (kept: string): UpNote => {
 				what: v.what,
 				step: typeof v.step === "number" ? v.step : undefined,
 				building: v.building === true,
+				games: typeof v.games === "number" ? v.games : undefined,
 			};
 		}
 	} catch {
@@ -64,11 +71,14 @@ const lookForGone = () => {
 		if (up !== null) {
 			localStorage.removeItem(UP_KEY);
 			const note = upNoteOf(up);
-			if (note.building) {
-				localStorage.setItem(NO_ROOM_KEY, String(Date.now()));
+			const several = (note.games ?? 1) > 1;
+			if (several) {
+				twoGames.noRoom();
+			} else if (note.building) {
+				fastStart.noRoom();
 			}
 			logLine(
-				`the page before went with a 3D picture up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${note.building ? ", a builder beside it: games built whole first for a day" : ""})`,
+				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : ""})`,
 			);
 		}
 	} catch {
@@ -91,16 +101,85 @@ export const buildFirstHere = (): string | undefined => {
 // so.
 export const buildsBesideHere = (): boolean => {
 	lookForGone();
-	if (!fastStartHere()) {
-		return false;
+	return fastStart.now();
+};
+
+// SEVERAL GAMES ON A PHONE'S PAGE (see severalGames.ts): each built whole
+// before its 3D comes up, one after another - and none up till all of them
+// are, nor one built beside another's picture: the builder and one picture
+// are more than a phone has room for (see above), let alone two of them.
+// (A phone on trial to build beside its picture builds beside another's; a
+// game with nothing left to build, all of it saved on the device, is only
+// read back: no builder, and no wait.)
+type InLine = { built: boolean };
+const line: InLine[] = [];
+const waiting = new Set<() => void>();
+const lineMoved = () => {
+	for (const look of waiting) {
+		look();
 	}
-	try {
-		const at = Number(localStorage.getItem(NO_ROOM_KEY) ?? Number.NaN);
-		const since = Date.now() - at;
-		return !(since >= 0 && since < NO_ROOM_MS);
-	} catch {
-		return true;
-	}
+};
+const till = (ok: () => boolean, signal: AbortSignal, what: string) =>
+	new Promise<void>((resolve) => {
+		if (ok() || signal.aborted) {
+			resolve();
+			return;
+		}
+		logLine(what);
+		const done = () => {
+			waiting.delete(look);
+			signal.removeEventListener("abort", done);
+			resolve();
+		};
+		const look = () => {
+			if (ok()) {
+				done();
+			}
+		};
+		waiting.add(look);
+		signal.addEventListener("abort", done);
+	});
+export const joinBuildLine = (gid: number | undefined, signal: AbortSignal) => {
+	const me: InLine = { built: false };
+	line.push(me);
+	const leave = () => {
+		const i = line.indexOf(me);
+		if (i >= 0) {
+			line.splice(i, 1);
+			lineMoved();
+		}
+	};
+	signal.addEventListener("abort", leave, { once: true });
+	return {
+		// Its turn to be built (`left`: how much of it there is to build, 0 to
+		// 1).
+		turn: async (left: () => Promise<number>) => {
+			const now = () =>
+				line.find((x) => !x.built) === me &&
+				(upNow === 0 || buildsBesideHere());
+			if (now() || (await left()) === 0) {
+				return;
+			}
+			await till(
+				now,
+				signal,
+				`game ${gid}: not built till ${upNow > 0 ? "another game's 3D is gone from the page" : "the game before it is"}`,
+			);
+		},
+		// (Others being built with it.)
+		withOthers: () => line.length > 1 || upNow > 0,
+		// Built: up, once all of them are.
+		built: async () => {
+			me.built = true;
+			lineMoved();
+			await till(
+				() => line.every((x) => x.built),
+				signal,
+				`game ${gid} built: its 3D up with the others'`,
+			);
+			leave();
+		},
+	};
 };
 
 // WHILE A 3D PICTURE IS UP ON A PHONE: the note kept (only while the page
@@ -117,6 +196,7 @@ const noteUp = () => {
 				what: upWhat,
 				step: detailAt().at,
 				...(workersUpAs("builder") > 0 ? { building: true } : {}),
+				...(upNow > 1 ? { games: upNow } : {}),
 			};
 			localStorage.setItem(UP_KEY, JSON.stringify(note));
 		} else {
@@ -141,6 +221,7 @@ export const watchPageGone = (what: string): (() => void) => {
 	upNow += 1;
 	upWhat = what;
 	noteUp();
+	lineMoved();
 	if (upNow === 1) {
 		offs = [onDetailChange(noteUp), onWorkersUp(noteUp)];
 		document.addEventListener("visibilitychange", noteUp);
@@ -155,6 +236,7 @@ export const watchPageGone = (what: string): (() => void) => {
 		off = true;
 		upNow -= 1;
 		noteUp();
+		lineMoved();
 		if (upNow === 0) {
 			for (const stop of offs) {
 				stop();

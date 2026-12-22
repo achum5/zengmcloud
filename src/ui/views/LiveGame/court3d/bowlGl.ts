@@ -58,6 +58,14 @@ import {
 } from "./bannerData.ts";
 import { glForced } from "./sculptGl.ts";
 import {
+	ByMaker,
+	doneWith,
+	type OnCard,
+	PerGame,
+	putOn,
+	turnOn,
+} from "./gpu/turns.ts";
+import {
 	canPaintAgain,
 	drawableNow,
 	KEEP_MS,
@@ -880,7 +888,9 @@ type Slot = {
 	round?: boolean;
 };
 const KEPT_MOST = 16;
-type Card = {
+// WHAT DRAWS A BUILDING, on a card: the same for any of them, and for every
+// game on the card (see gpu/turns.ts).
+type Works = {
 	gl: WebGL2RenderingContext;
 	canvas: PicCanvas;
 	shell: Prog;
@@ -895,62 +905,83 @@ type Card = {
 	fanBake?: Prog;
 	bakeVao?: WebGLVertexArrayObject;
 	card: Prog;
+	cardVao: WebGLVertexArrayObject;
+	cardBuf: WebGLBuffer;
+	// (A quad: its corners, its two halves.)
+	cornerBuf: WebGLBuffer;
+	quadBuf: WebGLBuffer;
+	tone?: WebGLTexture;
+	// The banners, once they are in (see bannersOn).
+	banners?: BannersOn | null;
+	// The buildings on it, and whose colors the shell was last told; whose
+	// fans, put together, those drawn were last told of.
+	built: ByMaker<Bowl, Built>;
+	shellFor?: Bowl;
+	fansFor?: Card;
+	lost: boolean;
+};
+// A BUILDING ON IT, whoever plays there.
+type Built = {
 	shellVao: WebGLVertexArrayObject;
 	seatVao: WebGLVertexArrayObject;
-	fanVao: WebGLVertexArrayObject;
-	fan3dVao?: WebGLVertexArrayObject;
-	// What each of those reads a seat at a time (see pointFrom).
+	seatBuf: WebGLBuffer;
+	seatLBuf: WebGLBuffer;
+	bufs: WebGLBuffer[];
+	// What the seats read a seat at a time (see pointFrom).
 	seatInst: Inst[];
 	// A seat's triangles as they are drawn (see bowlSeats.ts).
 	seatParts: SeatParts;
+	// The lightmap, once it is in (see lightOf).
+	light?: WebGLTexture;
+};
+// AND A GAME'S OWN IN IT: its crowd, what is on its boards.
+type Card = {
+	gl: WebGL2RenderingContext;
+	works: Works;
+	built: Built;
+	fanVao: WebGLVertexArrayObject;
+	fan3dVao?: WebGLVertexArrayObject;
+	// What each of those reads a seat at a time (see pointFrom).
 	fanInst: Inst[];
 	fan3dInst: Inst[];
 	// Their pictures, while they are wanted (see sheetsOf); each fan's
 	// colors, and whose they are; them all put together (see bakedOf), and
-	// whose - or that they can't be here.
+	// whose, and where each is in it - or that they can't be here.
 	sheets?: WebGLTexture;
 	pal: WebGLTexture;
 	baked?: WebGLTexture;
 	bakedFor?: FanPool;
 	bakedSize?: string;
+	bakedLay?: { blocks: number[]; cols: number[]; w: number; h: number };
 	bakeFails?: boolean;
-	cardVao: WebGLVertexArrayObject;
-	cardBuf: WebGLBuffer;
 	fanBuf: WebGLBuffer;
-	tone?: WebGLTexture;
-	// The lightmap, once it is in (see lightOf).
-	light?: WebGLTexture;
 	slots: Record<"wall" | "ribbon" | "atlas" | "score" | "banners", Slot>;
 	// The painted crowd its picture is of (see fansPainted).
 	painted?: SeatedCrowd["pool"];
-	// The banners, once they are in (see bannersOn).
-	banners?: BannersOn | null;
 	// Whose bowl and crowd are on it.
 	bowl: Bowl;
 	crowd?: SeatedCrowd;
 	// (Drawn last without the lightmap, or the fans put together, still to
 	// come in: see bowlComing.)
 	coming?: boolean;
-	lost: boolean;
+	on: OnCard;
 };
 
-let card: Card | null | undefined;
-let lightImg: Fetched | undefined;
-// (Whose: each building its own - see bowlData.ts ARENA_BOWLS.)
-let lightFor: string | undefined;
+// (The bowl's own card, today's drawing's: see drawBowl.)
+let card: { gl: WebGL2RenderingContext; canvas: PicCanvas } | null | undefined;
+// (By where each is from: each building its own - see bowlData.ts
+// ARENA_BOWLS.)
+const lightImgs = new Map<string, { img: Fetched; used: () => void }>();
 let sheetImgs: Fetched[] | undefined;
 // (Each let go of as soon as the card has made what it makes from it - see
 // letGo.ts: the lightmap once it is on the card, the crowd's pictures once
 // the last crowd of the game's start is put together from them. Or, where
 // that never comes - the card gone first, say - once not asked for in a
 // while.)
-const letGoOfLight = () => {
-	if (lightImg) {
-		lightImg.drop();
-		lightImg = undefined;
-	}
+const letGoOfLight = (url: string) => {
+	lightImgs.get(url)?.img.drop();
+	lightImgs.delete(url);
 };
-const lightUsed = unusedFor(KEEP_MS, letGoOfLight);
 const letGoOfSheets = () => {
 	for (const img of sheetImgs ?? []) {
 		img.drop();
@@ -1053,7 +1084,7 @@ const pointFrom = (gl: WebGL2RenderingContext, inst: Inst[], first: number) => {
 	}
 };
 
-const buffer = (
+const bufferOn = (
 	gl: WebGL2RenderingContext,
 	data: ArrayBufferView,
 	target: number = gl.ARRAY_BUFFER,
@@ -1184,7 +1215,7 @@ const fansPainted = (c: Card, pool: SeatedCrowd["pool"]) => {
 	pool.letGoOfAtlas();
 };
 
-const start = (bowl: Bowl): Card | null => {
+const start = (): typeof card => {
 	if (typeof document === "undefined") {
 		return null;
 	}
@@ -1202,18 +1233,14 @@ const start = (bowl: Bowl): Card | null => {
 		// use whatever there is, see sculptGl.ts glForced.)
 		failIfMajorPerformanceCaveat: !glForced(),
 	});
-	if (!gl) {
-		return null;
-	}
-	return onto(gl, canvas, bowl);
+	return gl ? { gl, canvas } : null;
 };
-// (Its programs and buffers on a card, whoever's it is - its own, above, or
-// the one the whole game is drawn on: see gpu/scene.ts.)
-const onto = (
+// (What draws them on a card, whoever's it is - the bowl's own, above, or the
+// one the games are drawn on: see gpu/scene.ts.)
+const worksOnto = (
 	gl: WebGL2RenderingContext,
 	canvas: PicCanvas,
-	bowl: Bowl,
-): Card | null => {
+): Works | null => {
 	const shell = compile(gl, SHELL_VERT, SHELL_FRAG);
 	const seats = compile(gl, SEAT_VERT, SEAT_FRAG);
 	const fans = compile(gl, FAN_VERT, FAN_FRAG);
@@ -1221,26 +1248,162 @@ const onto = (
 	if (!shell || !seats || !fans || !cardP) {
 		return null;
 	}
+	gl.bindVertexArray(null);
+	const cornerBuf = bufferOn(gl, new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]));
+	const quadBuf = bufferOn(
+		gl,
+		new Uint16Array([0, 1, 2, 0, 2, 3]),
+		gl.ELEMENT_ARRAY_BUFFER,
+	);
+	// The pictures laid in it.
+	const cardVao = gl.createVertexArray();
+	gl.bindVertexArray(cardVao);
+	const cardBuf = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, cardBuf);
+	gl.bufferData(gl.ARRAY_BUFFER, 4 * 5 * 4, gl.DYNAMIC_DRAW);
+	attrib(gl, cardP, "aPos", cardBuf, 3, gl.FLOAT, false, 20, 0);
+	attrib(gl, cardP, "aUv", cardBuf, 2, gl.FLOAT, false, 20, 12);
+	bufferOn(gl, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.ELEMENT_ARRAY_BUFFER);
+	gl.bindVertexArray(null);
+
+	// What each material is.
+	gl.useProgram(shell.p);
+	const emit = new Float32Array(M * 3);
+	const glass = new Float32Array(M);
+	BOWL_MATERIALS.forEach((name, i) => {
+		const e = EMIT[name];
+		if (e) {
+			emit.set([e[0] * e[3], e[1] * e[3], e[2] * e[3]], i * 3);
+		}
+		glass[i] = GLASS[name] ?? 0;
+	});
+	gl.uniform3fv(shell.u("uEmit"), emit);
+	gl.uniform1fv(shell.u("uGlass"), glass);
+	gl.uniform1i(shell.u("uTone"), 0);
+	gl.uniform1i(shell.u("uWall"), 1);
+	gl.uniform1i(shell.u("uRibbon"), 2);
+	gl.uniform1i(shell.u("uLight"), 5);
+	for (const p of [seats, fans, cardP]) {
+		gl.useProgram(p.p);
+		gl.uniform1i(p.u("uTone"), 0);
+	}
+	gl.useProgram(fans.p);
+	gl.uniform1i(fans.u("uAtlas"), 3);
+	gl.useProgram(cardP.p);
+	gl.uniform1i(cardP.u("uPic"), 4);
+
+	// THE PEOPLE RENDERED IN BLENDER, ONTO THE CARD: the first time they are
+	// wanted (see paint), not before - two programs, and what each reads.
+	let peopleTried = false;
+	const people = (): boolean => {
+		if (peopleTried) {
+			return !!works.fans3d;
+		}
+		peopleTried = true;
+		const fans3d = compile(gl, FAN3D_VERT, FAN3D_FRAG);
+		const fanBake = compile(gl, FANBAKE_VERT, FANBAKE_FRAG);
+		if (!fans3d || !fanBake) {
+			return false;
+		}
+		const bakeVao = gl.createVertexArray();
+		gl.bindVertexArray(bakeVao);
+		attrib(gl, fanBake, "aCorner", cornerBuf, 2, gl.FLOAT, false, 8, 0);
+		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadBuf);
+		gl.bindVertexArray(null);
+		const { cells, size } = FAN_SHEET;
+		gl.useProgram(fans3d.p);
+		gl.uniform1i(fans3d.u("uTone"), 0);
+		gl.uniform1i(fans3d.u("uBakedFans"), 6);
+		gl.uniform1i(fans3d.u("uPal"), 7);
+		gl.uniform4fv(
+			fans3d.u("uCellPx"),
+			cells.flatMap((c) => [c.x, c.top, c.wPx, c.hPx]),
+		);
+		gl.uniform4fv(
+			fans3d.u("uCellFt"),
+			cells.flatMap((c) => [c.cols, c.left, c.w, c.h]),
+		);
+		gl.useProgram(fanBake.p);
+		gl.uniform1i(fanBake.u("uSheets"), 6);
+		gl.uniform1i(fanBake.u("uPal"), 7);
+		gl.uniform4fv(
+			fanBake.u("uCellPx"),
+			cells.flatMap((c) => [c.x, c.top, c.wPx, c.hPx]),
+		);
+		gl.uniform1fv(
+			fanBake.u("uCellCols"),
+			cells.map((c) => c.cols),
+		);
+		gl.uniform2f(fanBake.u("uSheet"), size[0], size[1]);
+		works.fans3d = fans3d;
+		works.fanBake = fanBake;
+		works.bakeVao = bakeVao;
+		return true;
+	};
+
+	const works: Works = {
+		gl,
+		canvas,
+		shell,
+		seats,
+		fans,
+		people,
+		card: cardP,
+		cardVao,
+		cardBuf,
+		cornerBuf,
+		quadBuf,
+		built: new ByMaker(),
+		lost: false,
+	};
+	canvas.addEventListener("webglcontextlost", () => {
+		works.lost = true;
+	});
+	return works;
+};
+
+// (What each material is of the building's, told the shell when it is
+// another's: its trim's, the home team's, each frame - see paint.)
+const shellColors = (w: Works, bowl: Bowl) => {
+	if (w.shellFor === bowl) {
+		return;
+	}
+	w.shellFor = bowl;
+	const albedo = new Float32Array(M * 3);
+	BOWL_MATERIALS.forEach((name, i) => {
+		const a =
+			(bowl.key ? ARENA_BOWLS[bowl.key]?.colors?.[name] : undefined) ??
+			ALBEDO[name];
+		if (a) {
+			albedo.set(linear(a), i * 3);
+		}
+	});
+	w.gl.uniform3fv(w.shell.u("uAlbedo"), albedo);
+};
+
+// A BUILDING ONTO THE CARD: its points, its seats.
+const builtOf = (w: Works, bowl: Bowl): Built => {
+	const { gl, shell, seats } = w;
+	const had = w.built.get(gl, bowl);
+	if (had) {
+		return had;
+	}
+	const bufs: WebGLBuffer[] = [];
+	const buffer = (data: ArrayBufferView, target?: number) => {
+		const b = bufferOn(gl, data, target);
+		bufs.push(b);
+		return b;
+	};
 	// The shell.
 	const shellVao = gl.createVertexArray();
 	gl.bindVertexArray(shellVao);
-	attrib(gl, shell, "aPos", buffer(gl, bowl.pos), 3, gl.SHORT, false, 6, 0);
-	attrib(
-		gl,
-		shell,
-		"aUv",
-		buffer(gl, bowl.uv),
-		2,
-		gl.UNSIGNED_SHORT,
-		true,
-		4,
-		0,
-	);
+	attrib(gl, shell, "aPos", buffer(bowl.pos), 3, gl.SHORT, false, 6, 0);
+	attrib(gl, shell, "aUv", buffer(bowl.uv), 2, gl.UNSIGNED_SHORT, true, 4, 0);
 	attrib(
 		gl,
 		shell,
 		"aLM",
-		buffer(gl, bowl.lightMat),
+		buffer(bowl.lightMat),
 		4,
 		gl.UNSIGNED_BYTE,
 		true,
@@ -1252,7 +1415,7 @@ const onto = (
 			gl,
 			shell,
 			"aLmUv",
-			buffer(gl, bowl.lm),
+			buffer(bowl.lm),
 			2,
 			gl.UNSIGNED_SHORT,
 			true,
@@ -1267,10 +1430,10 @@ const onto = (
 			gl.vertexAttrib2f(at, 1, 1);
 		}
 	}
-	buffer(gl, bowl.index, gl.ELEMENT_ARRAY_BUFFER);
-	// The seats, and the fans in them.
-	const seatBuf = buffer(gl, bowl.seat);
-	const seatLBuf = buffer(gl, bowl.seatLight);
+	buffer(bowl.index, gl.ELEMENT_ARRAY_BUFFER);
+	// The seats.
+	const seatBuf = buffer(bowl.seat);
+	const seatLBuf = buffer(bowl.seatLight);
 	const seatVao = gl.createVertexArray();
 	gl.bindVertexArray(seatVao);
 	// (Modeled, if the bowl has it; if not, its back and its pan.)
@@ -1305,12 +1468,12 @@ const onto = (
 		shade: new Uint8Array(8).fill(128),
 		index: new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]),
 	};
-	attrib(gl, seats, "aLocal", buffer(gl, model.pos), 3, gl.FLOAT, false, 12, 0);
+	attrib(gl, seats, "aLocal", buffer(model.pos), 3, gl.FLOAT, false, 12, 0);
 	attrib(
 		gl,
 		seats,
 		"aShade",
-		buffer(gl, model.shade),
+		buffer(model.shade),
 		1,
 		gl.UNSIGNED_BYTE,
 		true,
@@ -1320,14 +1483,59 @@ const onto = (
 	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
 	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
 	const parts = seatParts(model);
-	buffer(gl, parts.index, gl.ELEMENT_ARRAY_BUFFER);
+	buffer(parts.index, gl.ELEMENT_ARRAY_BUFFER);
 	const seatInst = instOf(gl, seats, [
 		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
 		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
 	]);
-	// (Off the seats' before the quad's corners are bound: see fanVaoOf.)
 	gl.bindVertexArray(null);
-	const cornerBuf = buffer(gl, new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]));
+	const built: Built = {
+		shellVao,
+		seatVao,
+		seatBuf,
+		seatLBuf,
+		bufs,
+		seatInst,
+		seatParts: parts,
+	};
+	return w.built.put(gl, bowl, built, () => {
+		gl.deleteVertexArray(shellVao);
+		gl.deleteVertexArray(seatVao);
+		for (const b of bufs) {
+			gl.deleteBuffer(b);
+		}
+		if (built.light) {
+			gl.deleteTexture(built.light);
+		}
+	});
+};
+
+// (The fans in its seats, drawn by `prog`: where each sits, and who he is -
+// `fanBuf`, this game's.)
+const fanVaoOf = (w: Works, built: Built, fanBuf: WebGLBuffer, prog: Prog) => {
+	const { gl } = w;
+	const vao = gl.createVertexArray();
+	gl.bindVertexArray(vao);
+	attrib(gl, prog, "aCorner", w.cornerBuf, 2, gl.FLOAT, false, 8, 0);
+	const { seatBuf, seatLBuf } = built;
+	attrib(gl, prog, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
+	attrib(gl, prog, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
+	attrib(gl, prog, "aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8, 0, 1);
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, w.quadBuf);
+	gl.bindVertexArray(null);
+	const inst = instOf(gl, prog, [
+		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
+		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
+		["aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8],
+	]);
+	return { vao, inst };
+};
+
+// A GAME IN IT: its crowd's places, its boards' pictures.
+const gameIn = (w: Works, bowl: Bowl): Card => {
+	const { gl } = w;
+	const built = builtOf(w, bowl);
+	gl.bindVertexArray(null);
 	const fanBuf = gl.createBuffer();
 	gl.bindBuffer(gl.ARRAY_BUFFER, fanBuf);
 	gl.bufferData(
@@ -1335,147 +1543,19 @@ const onto = (
 		new Uint16Array(bowl.seats * 4),
 		gl.DYNAMIC_DRAW,
 	);
-	const quadBuf = buffer(
-		gl,
-		new Uint16Array([0, 1, 2, 0, 2, 3]),
-		gl.ELEMENT_ARRAY_BUFFER,
-	);
-	const fanVaoOf = (prog: Prog) => {
-		const vao = gl.createVertexArray();
-		gl.bindVertexArray(vao);
-		attrib(gl, prog, "aCorner", cornerBuf, 2, gl.FLOAT, false, 8, 0);
-		attrib(gl, prog, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
-		attrib(gl, prog, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
-		attrib(gl, prog, "aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8, 0, 1);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadBuf);
-		return vao;
-	};
-	const fanVao = fanVaoOf(fans);
-	const fanInstOf = (prog: Prog) =>
-		instOf(gl, prog, [
-			["aSeat", seatBuf, 4, gl.SHORT, false, 8],
-			["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
-			["aFan", fanBuf, 4, gl.UNSIGNED_SHORT, false, 8],
-		]);
-	// The pictures laid in it.
-	const cardVao = gl.createVertexArray();
-	gl.bindVertexArray(cardVao);
-	const cardBuf = gl.createBuffer();
-	gl.bindBuffer(gl.ARRAY_BUFFER, cardBuf);
-	gl.bufferData(gl.ARRAY_BUFFER, 4 * 5 * 4, gl.DYNAMIC_DRAW);
-	attrib(gl, cardP, "aPos", cardBuf, 3, gl.FLOAT, false, 20, 0);
-	attrib(gl, cardP, "aUv", cardBuf, 2, gl.FLOAT, false, 20, 12);
-	buffer(gl, new Uint16Array([0, 1, 2, 0, 2, 3]), gl.ELEMENT_ARRAY_BUFFER);
-	gl.bindVertexArray(null);
-
-	// What each material is.
-	gl.useProgram(shell.p);
-	const albedo = new Float32Array(M * 3);
-	const emit = new Float32Array(M * 3);
-	const glass = new Float32Array(M);
-	BOWL_MATERIALS.forEach((name, i) => {
-		const a =
-			(bowl.key ? ARENA_BOWLS[bowl.key]?.colors?.[name] : undefined) ??
-			ALBEDO[name];
-		if (a) {
-			albedo.set(linear(a), i * 3);
-		}
-		const e = EMIT[name];
-		if (e) {
-			emit.set([e[0] * e[3], e[1] * e[3], e[2] * e[3]], i * 3);
-		}
-		glass[i] = GLASS[name] ?? 0;
-	});
-	gl.uniform3fv(shell.u("uAlbedo"), albedo);
-	gl.uniform3fv(shell.u("uEmit"), emit);
-	gl.uniform1fv(shell.u("uGlass"), glass);
-	gl.uniform1i(shell.u("uTone"), 0);
-	gl.uniform1i(shell.u("uWall"), 1);
-	gl.uniform1i(shell.u("uRibbon"), 2);
-	gl.uniform1i(shell.u("uLight"), 5);
-	for (const p of [seats, fans, cardP]) {
-		gl.useProgram(p.p);
-		gl.uniform1i(p.u("uTone"), 0);
-	}
-	gl.useProgram(fans.p);
-	gl.uniform1i(fans.u("uAtlas"), 3);
-	gl.useProgram(cardP.p);
-	gl.uniform1i(cardP.u("uPic"), 4);
+	const fans = fanVaoOf(w, built, fanBuf, w.fans);
 	const pal = gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, pal);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-
-	// THE PEOPLE RENDERED IN BLENDER, ONTO THE CARD: the first time they are
-	// wanted (see paint), not before - two programs, and what each reads.
-	let peopleTried = false;
-	const people = (): boolean => {
-		if (peopleTried) {
-			return !!c.fans3d;
-		}
-		peopleTried = true;
-		const fans3d = compile(gl, FAN3D_VERT, FAN3D_FRAG);
-		const fanBake = compile(gl, FANBAKE_VERT, FANBAKE_FRAG);
-		if (!fans3d || !fanBake) {
-			return false;
-		}
-		const fan3dVao = fanVaoOf(fans3d);
-		const bakeVao = gl.createVertexArray();
-		gl.bindVertexArray(bakeVao);
-		attrib(gl, fanBake, "aCorner", cornerBuf, 2, gl.FLOAT, false, 8, 0);
-		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadBuf);
-		gl.bindVertexArray(null);
-		const { cells, size } = FAN_SHEET;
-		gl.useProgram(fans3d.p);
-		gl.uniform1i(fans3d.u("uTone"), 0);
-		gl.uniform1i(fans3d.u("uBakedFans"), 6);
-		gl.uniform1i(fans3d.u("uPal"), 7);
-		gl.uniform4fv(
-			fans3d.u("uCellPx"),
-			cells.flatMap((c) => [c.x, c.top, c.wPx, c.hPx]),
-		);
-		gl.uniform4fv(
-			fans3d.u("uCellFt"),
-			cells.flatMap((c) => [c.cols, c.left, c.w, c.h]),
-		);
-		gl.useProgram(fanBake.p);
-		gl.uniform1i(fanBake.u("uSheets"), 6);
-		gl.uniform1i(fanBake.u("uPal"), 7);
-		gl.uniform4fv(
-			fanBake.u("uCellPx"),
-			cells.flatMap((c) => [c.x, c.top, c.wPx, c.hPx]),
-		);
-		gl.uniform1fv(
-			fanBake.u("uCellCols"),
-			cells.map((c) => c.cols),
-		);
-		gl.uniform2f(fanBake.u("uSheet"), size[0], size[1]);
-		c.fans3d = fans3d;
-		c.fanBake = fanBake;
-		c.fan3dVao = fan3dVao;
-		c.bakeVao = bakeVao;
-		c.fan3dInst = fanInstOf(fans3d);
-		return true;
-	};
-
 	const c: Card = {
 		gl,
-		canvas,
-		shell,
-		seats,
-		fans,
-		people,
+		works: w,
+		built,
 		pal,
-		card: cardP,
-		shellVao,
-		seatVao,
-		fanVao,
-		seatInst,
-		seatParts: parts,
-		fanInst: fanInstOf(fans),
+		fanVao: fans.vao,
+		fanInst: fans.inst,
 		fan3dInst: [],
-		cardVao,
-		cardBuf,
 		fanBuf,
 		slots: {
 			wall: { tex: texture2d(gl), kept: new Map() },
@@ -1485,36 +1565,58 @@ const onto = (
 			banners: { tex: texture2d(gl) },
 		},
 		bowl,
-		lost: false,
+		on: putOn(gl, () => gameOut(c)),
 	};
-	canvas.addEventListener("webglcontextlost", () => {
-		c.lost = true;
-	});
 	return c;
+};
+const gameOut = (c: Card) => {
+	const { gl } = c;
+	gl.deleteBuffer(c.fanBuf);
+	gl.deleteVertexArray(c.fanVao);
+	if (c.fan3dVao) {
+		gl.deleteVertexArray(c.fan3dVao);
+	}
+	for (const slot of Object.values(c.slots)) {
+		for (const tex of [slot.tex, ...(slot.kept?.values() ?? [])]) {
+			gl.deleteTexture(tex);
+		}
+		slot.kept?.clear();
+	}
+	for (const tex of [c.pal, c.baked, c.sheets]) {
+		if (tex) {
+			gl.deleteTexture(tex);
+		}
+	}
+	if (c.works.fansFor === c) {
+		c.works.fansFor = undefined;
+	}
 };
 
 // The table of colors, from its picture: once it is in.
-const toneOf = (c: Card): WebGLTexture | undefined => {
-	c.tone ??= toneTexture(c.gl);
-	return c.tone;
+const toneOf = (w: Works): WebGLTexture | undefined => {
+	w.tone ??= toneTexture(w.gl);
+	return w.tone;
 };
 
 // The lightmap, from its picture: once it is in (its colors as they are -
 // they are light, not a picture's colors).
 const lightOf = (c: Card): WebGLTexture | undefined => {
-	if (c.light || !c.bowl.lm) {
-		return c.light;
+	const { built } = c;
+	if (built.light || !c.bowl.lm) {
+		return built.light;
 	}
 	const url = c.bowl.light ?? LIGHT_URL;
-	if (lightImg && lightFor !== url) {
-		lightImg.drop();
-		lightImg = undefined;
+	let from = lightImgs.get(url);
+	if (!from) {
+		from = {
+			// (A school's own building's, School Info's, is from elsewhere.)
+			img: fetchSource(url, { cors: true, raw: true }),
+			used: unusedFor(KEEP_MS, () => letGoOfLight(url)),
+		};
+		lightImgs.set(url, from);
 	}
-	// (A school's own building's, School Info's, is from elsewhere.)
-	lightImg ??= fetchSource(url, { cors: true, raw: true });
-	lightFor = url;
-	lightUsed();
-	const light = lightImg.pic;
+	from.used();
+	const light = from.img.pic;
 	if (!light) {
 		return undefined;
 	}
@@ -1544,14 +1646,14 @@ const lightOf = (c: Card): WebGLTexture | undefined => {
 			{ fetch: () => fetchedAgain(url, { cors: true, raw: true }) },
 		);
 	}
-	c.light = t ?? undefined;
+	built.light = t ?? undefined;
 	// (On the card now: the page's picture of it let go of - 16 MB of a
 	// phone's page through the game's start, kept a minute. Fetched again
 	// for the next card, from the browser's own store as a rule.)
-	if (c.light) {
-		letGoOfLight();
+	if (built.light) {
+		letGoOfLight(url);
 	}
-	return c.light;
+	return built.light;
 };
 
 // The crowd's pictures (the people rendered in Blender: see
@@ -1626,7 +1728,8 @@ const bakedOf = (c: Card, pool: FanPool): WebGLTexture | undefined => {
 	if (c.baked && c.bakedFor === pool) {
 		return c.baked;
 	}
-	const { gl, fanBake, fans3d, bakeVao } = c;
+	const { gl } = c;
+	const { fanBake, fans3d, bakeVao } = c.works;
 	if (!fanBake || !fans3d || !bakeVao || !pool.palette || c.bakeFails) {
 		return undefined;
 	}
@@ -1740,11 +1843,9 @@ const bakedOf = (c: Card, pool: FanPool): WebGLTexture | undefined => {
 	}
 	gl.bindTexture(gl.TEXTURE_2D, c.baked);
 	gl.generateMipmap(gl.TEXTURE_2D);
-	// (Where each is in it, to draw them from it.)
-	gl.useProgram(fans3d.p);
-	gl.uniform4fv(fans3d.u("uBlock"), blocks);
-	gl.uniform1fv(fans3d.u("uBlockCols"), blockCols);
-	gl.uniform2f(fans3d.u("uBaked"), lay.w, lay.h);
+	// (Where each is in it, to draw them from it: told as they are drawn.)
+	c.bakedLay = { blocks, cols: blockCols, w: lay.w, h: lay.h };
+	c.works.fansFor = undefined;
 	c.bakedFor = pool;
 	// (The last crowd of the game's start put together: the pictures they
 	// are put together from let go of on the page too - 16 MB of a phone's
@@ -1757,18 +1858,52 @@ const bakedOf = (c: Card, pool: FanPool): WebGLTexture | undefined => {
 	return c.baked;
 };
 
-// The card for this bowl: made the first time it is wanted.
-const cardFor = (bowl: Bowl): Card | undefined => {
-	if (card === undefined || (card && card.bowl !== bowl)) {
+// THE GAMES ON EACH CARD, each in its building: made the first time it is
+// drawn there, the last one it was in let go of.
+const worksOn = new WeakMap<WebGL2RenderingContext, Works | null>();
+const inBowls = new PerGame<Card | null>();
+const cardIn = (
+	gl: WebGL2RenderingContext,
+	canvas: PicCanvas,
+	bowl: Bowl,
+): Card | undefined => {
+	let c = inBowls.get(gl);
+	if (c === undefined || (c && c.bowl !== bowl)) {
+		let w = worksOn.get(gl);
 		try {
-			card = start(bowl);
+			if (w === undefined) {
+				w = worksOnto(gl, canvas);
+				worksOn.set(gl, w);
+			}
+			const next = w && gameIn(w, bowl);
+			if (c) {
+				doneWith(gl, c.on);
+				w?.built.done(gl, c.bowl);
+			}
+			c = next;
+		} catch {
+			worksOn.set(gl, w ?? null);
+			c = null;
+		}
+		inBowls.set(gl, c);
+	}
+	return c && !c.works.lost ? c : undefined;
+};
+// The bowl's own card, for today's drawing (`game`: whose - see drawBowl).
+const cardFor = (bowl: Bowl, game: object): Card | undefined => {
+	if (card === undefined) {
+		try {
+			card = start();
 		} catch {
 			card = null;
 		}
 	}
-	return card && !card.lost ? card : undefined;
+	if (!card) {
+		return undefined;
+	}
+	turnOn(card.gl, game);
+	return cardIn(card.gl, card.canvas, bowl);
 };
-export const bowlCardOk = (bowl: Bowl): boolean => cardFor(bowl) !== undefined;
 
 export type BowlStand = {
 	up: number;
@@ -1860,7 +1995,7 @@ const quad = (
 	];
 	const data = new Float32Array(20);
 	corners.forEach((p, i) => data.set([...p, ...uv[i]!], i * 5));
-	gl.bindBuffer(gl.ARRAY_BUFFER, c.cardBuf);
+	gl.bindBuffer(gl.ARRAY_BUFFER, c.works.cardBuf);
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
 	gl.activeTexture(gl.TEXTURE4);
 	upload(gl, slot, typeof pic === "function" ? pic() : pic);
@@ -1886,7 +2021,7 @@ type BannersOn = {
 	data: Float32Array;
 };
 const PLACE = 6;
-const bannersOn = (c: Card): BannersOn | null | undefined => {
+const bannersOn = (c: Works): BannersOn | null | undefined => {
 	if (c.banners !== undefined) {
 		return c.banners;
 	}
@@ -1929,10 +2064,10 @@ const bannersOn = (c: Card): BannersOn | null | undefined => {
 	};
 	let first = 0;
 	const shapes = model.shapes.map((sm) => {
-		const clothBuf = buffer(gl, sm.cloth);
-		const clothIdx = buffer(gl, sm.clothIndex, gl.ELEMENT_ARRAY_BUFFER);
-		const rodBuf = buffer(gl, sm.hard);
-		const rodIdx = buffer(gl, sm.hardIndex, gl.ELEMENT_ARRAY_BUFFER);
+		const clothBuf = bufferOn(gl, sm.cloth);
+		const clothIdx = bufferOn(gl, sm.clothIndex, gl.ELEMENT_ARRAY_BUFFER);
+		const rodBuf = bufferOn(gl, sm.hard);
+		const rodIdx = bufferOn(gl, sm.hardIndex, gl.ELEMENT_ARRAY_BUFFER);
 		const clothVaos: WebGLVertexArrayObject[] = [];
 		const rodVaos: WebGLVertexArrayObject[] = [];
 		for (let v = 0; v < sm.variants; v++) {
@@ -2059,7 +2194,7 @@ const bannersDraw = (
 	W: number,
 	H: number,
 ) => {
-	const b = bannersOn(c);
+	const b = bannersOn(c.works);
 	if (!b) {
 		return;
 	}
@@ -2178,38 +2313,40 @@ export const drawBowl = (
 	bowl: Bowl,
 	look: BowlLook,
 ): boolean => {
-	const c = cardFor(bowl);
+	const c = cardFor(bowl, ctx.canvas);
 	if (!c) {
 		return false;
 	}
-	const tone = toneOf(c);
+	const { canvas } = c.works;
+	const tone = toneOf(c.works);
 	if (!tone) {
 		return false;
 	}
 	const W = ctx.canvas.width;
 	const H = ctx.canvas.height;
-	if (c.canvas.width !== W || c.canvas.height !== H) {
-		c.canvas.width = W;
-		c.canvas.height = H;
+	if (canvas.width !== W || canvas.height !== H) {
+		canvas.width = W;
+		canvas.height = H;
 	}
 	paint(c, tone, cam, bowl, look, W, H);
-	ctx.drawImage(c.canvas, 0, 0);
+	ctx.drawImage(canvas, 0, 0);
 	return true;
+};
+
+// (Nothing kept of a card let go of: a closed card's canvas can be kept a
+// while by what still points at it.)
+export const bowlOffCard = (gl: WebGL2RenderingContext) => {
+	worksOn.delete(gl);
 };
 
 // THE BOWL ON THE CARD THE WHOLE GAME IS DRAWN ON (see gpu/scene.ts), first,
 // into the picture `W` x `H` - false if it can't be yet.
-const onCards = new WeakMap<WebGL2RenderingContext, Card | null>();
+//
 // Whether the bowl last drawn on this card was without its lightmap, or
 // its fans put together, still to come in (for its first frames to wait
 // for them under black: see Court3D.tsx warming).
 export const bowlComing = (gl: WebGL2RenderingContext): boolean =>
-	!!onCards.get(gl)?.coming;
-// The bowl let go of with its card (its fans' picture is 12 MB: a closed
-// card's canvas can be kept a while by what still points at it).
-export const bowlOffCard = (gl: WebGL2RenderingContext) => {
-	onCards.delete(gl);
-};
+	!!inBowls.get(gl)?.coming;
 export const paintBowlOn = (
 	gl: WebGL2RenderingContext,
 	cam: Camera,
@@ -2218,19 +2355,11 @@ export const paintBowlOn = (
 	W: number,
 	H: number,
 ): boolean => {
-	let c = onCards.get(gl);
-	if (c === undefined || (c && c.bowl !== bowl)) {
-		try {
-			c = onto(gl, gl.canvas as PicCanvas, bowl);
-		} catch {
-			c = null;
-		}
-		onCards.set(gl, c);
-	}
-	if (!c || c.lost) {
+	const c = cardIn(gl, gl.canvas as PicCanvas, bowl);
+	if (!c) {
 		return false;
 	}
-	const tone = toneOf(c);
+	const tone = toneOf(c.works);
 	if (!tone) {
 		return false;
 	}
@@ -2318,7 +2447,7 @@ const paint = (
 	W: number,
 	H: number,
 ) => {
-	const { gl } = c;
+	const { gl, works, built } = c;
 	// (The fans as the people rendered in Blender: put together first, if
 	// they are not yet - painted till they are. Painted, too, under a test
 	// of the card: see gpu/bench.ts.)
@@ -2330,7 +2459,7 @@ const paint = (
 		!!pool.palette &&
 		!(bakedAlready ? paintedFansForced() : paintedFansAsked()) &&
 		benchStep()?.cut !== "fans" &&
-		c.people();
+		works.people();
 	const baked = bake ? bakedOf(c, pool) : undefined;
 	// (In true perspective, even for the upright main camera: the floor is
 	// the same either way, and the stands behind the baskets, upright, stood
@@ -2373,7 +2502,7 @@ const paint = (
 	// many runs of them, of its triangles, of its fans, of its seats - and how
 	// much of each seat, see bowlSeats.ts.)
 	const { tris, fans, seats } = runsOf(bowl, m, away, (ch) =>
-		seatDrawn(c.seatParts, ch, cam, W),
+		seatDrawn(built.seatParts, ch, cam, W),
 	);
 
 	const wide = bowl.index instanceof Uint32Array;
@@ -2392,9 +2521,21 @@ const paint = (
 		gl.bindBuffer(gl.ARRAY_BUFFER, c.fanBuf);
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, crowd.seat);
 	}
-	const fp = baked && c.fans3d ? c.fans3d : c.fans;
+	const fp = baked && works.fans3d ? works.fans3d : works.fans;
+	if (fp === works.fans3d && !c.fan3dVao) {
+		const { vao, inst } = fanVaoOf(works, built, c.fanBuf, fp);
+		c.fan3dVao = vao;
+		c.fan3dInst = inst;
+	}
 	gl.useProgram(fp.p);
 	if (baked) {
+		const lay = c.bakedLay;
+		if (works.fansFor !== c && lay) {
+			works.fansFor = c;
+			gl.uniform4fv(fp.u("uBlock"), lay.blocks);
+			gl.uniform1fv(fp.u("uBlockCols"), lay.cols);
+			gl.uniform2f(fp.u("uBaked"), lay.w, lay.h);
+		}
 		// (Their painted picture, sent over till they were put together,
 		// let go of on the card - a phone's card kept it all game, never
 		// drawn: sent over again if it is ever wanted again.)
@@ -2427,8 +2568,8 @@ const paint = (
 	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
 	gl.uniform4fv(fp.u("uStand"), look.lag);
 	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
-	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
-	const inst = fp === c.fans ? c.fanInst : c.fan3dInst;
+	gl.bindVertexArray(fp === works.fans ? c.fanVao : c.fan3dVao!);
+	const inst = fp === works.fans ? c.fanInst : c.fan3dInst;
 	gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 	for (let i = 0; i < fans.length; i += 2) {
 		pointFrom(gl, inst, fans[i]!);
@@ -2443,38 +2584,42 @@ const paint = (
 	gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 
 	// The seats.
-	gl.useProgram(c.seats.p);
-	gl.uniformMatrix4fv(c.seats.u("uM"), false, m);
-	gl.uniform1f(c.seats.u("uUnit"), bowl.unit);
-	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
-	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
+	gl.useProgram(works.seats.p);
+	gl.uniformMatrix4fv(works.seats.u("uM"), false, m);
+	gl.uniform1f(works.seats.u("uUnit"), bowl.unit);
+	gl.uniform1f(works.seats.u("uBright"), bowl.brightest);
+	gl.uniform3fv(works.seats.u("uSeat"), linear(look.seatColor));
 	gl.uniform3fv(
-		c.seats.u("uSeatDark"),
+		works.seats.u("uSeatDark"),
 		linear(look.seatDark ?? look.seatColor),
 	);
-	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
-	gl.uniform4fv(c.seats.u("uShell"), [
+	gl.uniform3fv(
+		works.seats.u("uBench"),
+		linear(look.benchColor ?? look.seatColor),
+	);
+	gl.uniform4fv(works.seats.u("uShell"), [
 		...linear(look.seatShell ?? look.seatColor),
 		look.seatShell && bowl.seatModel ? 1 : 0,
 	]);
-	gl.bindVertexArray(c.seatVao);
+	gl.bindVertexArray(built.seatVao);
 	for (const { at, n, corners } of seats) {
-		pointFrom(gl, c.seatInst, at);
+		pointFrom(gl, built.seatInst, at);
 		gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0, n);
 	}
 
 	// The shell.
-	gl.useProgram(c.shell.p);
-	gl.uniformMatrix4fv(c.shell.u("uM"), false, m);
-	gl.uniform1f(c.shell.u("uUnit"), bowl.unit);
-	gl.uniform1f(c.shell.u("uBright"), bowl.brightest);
+	gl.useProgram(works.shell.p);
+	shellColors(works, bowl);
+	gl.uniformMatrix4fv(works.shell.u("uM"), false, m);
+	gl.uniform1f(works.shell.u("uUnit"), bowl.unit);
+	gl.uniform1f(works.shell.u("uBright"), bowl.brightest);
 	gl.uniform1f(
-		c.shell.u("uRound"),
+		works.shell.u("uRound"),
 		bowl.anchors.ribbonRound ? bowl.anchors.ribbonRound / RIBBON_PIC_FT : 1,
 	);
-	gl.uniform1i(c.shell.u("uClear"), 0);
+	gl.uniform1i(works.shell.u("uClear"), 0);
 	gl.uniform3fv(
-		c.shell.u(`uAlbedo[${TRIM}]`),
+		works.shell.u(`uAlbedo[${TRIM}]`),
 		linear(look.trimColor ?? ALBEDO.trim!),
 	);
 	gl.activeTexture(gl.TEXTURE1);
@@ -2484,11 +2629,11 @@ const paint = (
 	const light = lightOf(c);
 	c.coming =
 		(!!c.bowl.lm && !light) ||
-		(!!bake && !baked && !!c.fanBake && !!c.bakeVao && !c.bakeFails);
+		(!!bake && !baked && !!works.fanBake && !!works.bakeVao && !c.bakeFails);
 	gl.activeTexture(gl.TEXTURE5);
 	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
-	gl.uniform1f(c.shell.u("uLmOn"), light ? 1 : 0);
-	gl.bindVertexArray(c.shellVao);
+	gl.uniform1f(works.shell.u("uLmOn"), light ? 1 : 0);
+	gl.bindVertexArray(built.shellVao);
 	for (let i = 0; i < tris.length; i += 2) {
 		gl.drawElements(
 			gl.TRIANGLES,
@@ -2499,9 +2644,9 @@ const paint = (
 	}
 
 	// The pictures laid in it: the score on the ribbon.
-	gl.useProgram(c.card.p);
-	gl.uniformMatrix4fv(c.card.u("uM"), false, m);
-	gl.bindVertexArray(c.cardVao);
+	gl.useProgram(works.card.p);
+	gl.uniformMatrix4fv(works.card.u("uM"), false, m);
+	gl.bindVertexArray(works.cardVao);
 	if (look.score && scoreAt) {
 		quad(c, m, scoreAt, look.score.pic, c.slots.score);
 	}
@@ -2512,9 +2657,9 @@ const paint = (
 
 	// The glass, seen through.
 	if (clear > 0) {
-		gl.useProgram(c.shell.p);
-		gl.uniform1i(c.shell.u("uClear"), 1);
-		gl.bindVertexArray(c.shellVao);
+		gl.useProgram(works.shell.p);
+		gl.uniform1i(works.shell.u("uClear"), 1);
+		gl.bindVertexArray(built.shellVao);
 		gl.enable(gl.BLEND);
 		gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 		gl.depthMask(false);

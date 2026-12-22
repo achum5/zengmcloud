@@ -3,7 +3,12 @@ import { memo, useState } from "react";
 import { teamInfoByTid } from "../../common/college.ts";
 import { statusLines } from "../../common/liveGameStatus.ts";
 import type { MpLiveGame } from "../../common/types.ts";
-import { useLiveGame } from "../hooks/useLiveGames.ts";
+import {
+	inLiveOrder,
+	LIVE_LIST,
+	useLiveGame,
+	useLiveOrder,
+} from "../hooks/useLiveGames.ts";
 import { useWheelScrollsSideways } from "../hooks/useWheelScrollsSideways.ts";
 import { helpers } from "../util/helpers.ts";
 import { local, useLocal } from "../util/local.ts";
@@ -207,6 +212,7 @@ export const LiveScoreButton = ({
 // more than one of them, the way to all of them (LiveGame/AllLive.tsx).
 export const LiveScoresStrip = ({ className }: { className?: string }) => {
 	const { mpLiveGames, ownLiveSim } = useLocal(["mpLiveGames", "ownLiveSim"]);
+	const order = useLiveOrder();
 	const [strip, setStrip] = useState<HTMLDivElement | null>(null);
 	useWheelScrollsSideways(strip);
 
@@ -215,7 +221,11 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 	}
 
 	return (
-		<div className={clsx("live-scores-strip", className)} ref={setStrip}>
+		<div
+			className={clsx("live-scores-strip", className)}
+			ref={setStrip}
+			{...LIVE_LIST}
+		>
 			{__SPORT === "basketball" && mpLiveGames.length > 1 && !ownLiveSim ? (
 				<a
 					className="live-score live-score-all"
@@ -225,7 +235,7 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 					<span>Games</span>
 				</a>
 			) : null}
-			{mpLiveGames.map((game) => (
+			{inLiveOrder(mpLiveGames, order).map((game) => (
 				<LiveScoreButton
 					key={game.gid}
 					game={game}

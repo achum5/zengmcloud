@@ -350,6 +350,11 @@ const counts = new WeakMap<WebGL2RenderingContext, GlCount>();
 export const countOf = (gl: WebGL2RenderingContext) => counts.get(gl);
 
 export const glCounted = (gl: WebGL2RenderingContext): GlCount => {
+	// (Counted already, for another game on it.)
+	const had = counts.get(gl);
+	if (had) {
+		return had;
+	}
 	const n: GlCount = {
 		calls: 0,
 		draws: 0,

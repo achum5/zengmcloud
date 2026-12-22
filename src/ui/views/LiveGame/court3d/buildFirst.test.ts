@@ -75,4 +75,120 @@ describe("3D: room to build beside the picture", () => {
 		left();
 		assert.isTrue((await page()).buildsBesideHere());
 	});
+	test("gone with two games' pictures up: one at a time for a day, the builder's trial as it was", async () => {
+		kept.set("court3dTwoGames", "1");
+		const first = await page();
+		const { gamesAtOnce } = await import("./severalGames.ts");
+		assert.strictEqual(gamesAtOnce(), 2);
+		first.watchPageGone("game 1");
+		first.watchPageGone("game 2");
+		first.workerUp({}, "builder");
+		const next = await page();
+		assert.isTrue(next.buildsBesideHere());
+		const now = (await import("./severalGames.ts")).gamesAtOnce;
+		assert.strictEqual(now(), 1);
+		vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+		assert.strictEqual(now(), 2);
+	});
+	test("a phone not on trial shows one game at a time", async () => {
+		await page();
+		const { gamesAtOnce, twoGames } = await import("./severalGames.ts");
+		assert.strictEqual(gamesAtOnce(), 1);
+		twoGames.set(true);
+		assert.strictEqual(gamesAtOnce(), 2);
+		const { tellHere } = await import("./here.ts");
+		tellHere({ coarse: false, dpr: 1, build: "test" });
+		twoGames.set(false);
+		assert.isAbove(gamesAtOnce(), 2);
+	});
+
+	// SEVERAL GAMES BUILT FIRST (see buildFirst.ts joinBuildLine).
+	const settle = async () => {
+		for (let i = 0; i < 20; i++) {
+			await Promise.resolve();
+		}
+	};
+	const all = () => Promise.resolve(1);
+	test("two games opened together: one built after the other, up together", async () => {
+		kept.delete("court3dFastStart");
+		const { joinBuildLine } = await page();
+		const said: string[] = [];
+		const open = (gid: number) => {
+			const ac = new AbortController();
+			const line = joinBuildLine(gid, ac.signal);
+			void line.turn(all).then(() => said.push(`${gid} built now`));
+			return {
+				ac,
+				line,
+				up: () => line.built().then(() => said.push(`${gid} up`)),
+			};
+		};
+		const a = open(1);
+		const b = open(2);
+		await settle();
+		assert.deepEqual(said, ["1 built now"]);
+		assert.isTrue(a.line.withOthers());
+		void a.up();
+		await settle();
+		assert.deepEqual(said, ["1 built now", "2 built now"]);
+		void b.up();
+		await settle();
+		assert.sameMembers(said.slice(2), ["1 up", "2 up"]);
+	});
+	test("one let go of on the way holds nobody up", async () => {
+		kept.delete("court3dFastStart");
+		const { joinBuildLine } = await page();
+		const said: string[] = [];
+		const a = new AbortController();
+		const b = new AbortController();
+		joinBuildLine(1, a.signal);
+		const second = joinBuildLine(2, b.signal);
+		void second
+			.turn(all)
+			.then(() => second.built())
+			.then(() => said.push("2 up"));
+		await settle();
+		assert.deepEqual(said, []);
+		a.abort();
+		await settle();
+		assert.deepEqual(said, ["2 up"]);
+	});
+	test("not beside another game's picture, but on trial", async () => {
+		for (const trial of [false, true]) {
+			if (trial) {
+				kept.set("court3dFastStart", "1");
+			} else {
+				kept.delete("court3dFastStart");
+			}
+			const { joinBuildLine, watchPageGone } = await page();
+			const gone = watchPageGone("game 1");
+			let begun = false;
+			const line = joinBuildLine(2, new AbortController().signal);
+			void line.turn(all).then(() => {
+				begun = true;
+			});
+			await settle();
+			assert.strictEqual(begun, trial);
+			assert.isTrue(line.withOthers());
+			gone();
+			await settle();
+			assert.isTrue(begun);
+		}
+	});
+	test("one saved on the device waits on nobody: nothing of it to build", async () => {
+		kept.delete("court3dFastStart");
+		const { joinBuildLine, watchPageGone } = await page();
+		const gone = watchPageGone("game 1");
+		let up = false;
+		const line = joinBuildLine(2, new AbortController().signal);
+		void line
+			.turn(() => Promise.resolve(0))
+			.then(() => line.built())
+			.then(() => {
+				up = true;
+			});
+		await settle();
+		assert.isTrue(up);
+		gone();
+	});
 });

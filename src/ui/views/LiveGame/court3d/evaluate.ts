@@ -272,6 +272,9 @@ export type PlayerState = {
 	pid: number;
 	team: Side;
 	shown: boolean;
+	// Between two moments worked out (see poseBeat.ts): the one he is on his
+	// way to - what his body is posed as.
+	next?: PlayerState;
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts
@@ -607,8 +610,13 @@ const movingAt = (tr: Track, t: number) => spotAt(tr, t).moving;
 const crossMoveAt = (tl: CourtTimeline, seg: CrossSegment, t: number) =>
 	crossSample(tl, seg, t, movingAt, (tr, at) => feetApart(tl, tr, at));
 
-export const dribbleContacts = (tl: CourtTimeline, emit: ContactSink) =>
-	eachContact(tl, movingAt, emit, (tr, at) => feetApart(tl, tr, at));
+export const dribbleContacts = (
+	tl: CourtTimeline,
+	emit: ContactSink,
+	from?: number,
+	to?: number,
+) =>
+	eachContact(tl, movingAt, emit, (tr, at) => feetApart(tl, tr, at), from, to);
 
 // (How a bounce of a dribble goes: see bounce.ts.)
 export { DOWN };

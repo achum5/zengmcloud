@@ -16,6 +16,8 @@ import { getCommon } from "../views/player.ts";
 import { PLAYER } from "../../common/constants.ts";
 import { collegeClassLabel, isSchoolTid } from "../../common/college.ts";
 import { season as seasonCore } from "../core/index.ts";
+import { getGamesToTip } from "../core/game/clockDay.ts";
+import { getAutoPlayPreview } from "../core/sync/autoPlayDays.ts";
 import { isLiveGameUp, liveBoxAt } from "../core/sync/connect.ts";
 import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
 import { makeAbbrevsUnique, setTeamInfo } from "../views/gameLog.ts";
@@ -33,6 +35,7 @@ import { bySport } from "../../common/sportFunctions.ts";
 import { GAME_BOX_ROWS } from "../../common/linkPreview.ts";
 import type {
 	LinkPreview,
+	LinkPreviewAutoPlayCard,
 	LinkPreviewDayCard,
 	LinkPreviewGame,
 	LinkPreviewRivalryCard,
@@ -857,6 +860,28 @@ const dayPreview = async (
 	};
 };
 
+// Auto play: the days its schedule has to play, as its page asks for them,
+// and the games of the first still to tip. (No records: last night's games can
+// still be live, their results not out yet.)
+const autoPlayPreview = async (): Promise<LinkPreviewAutoPlayCard> => {
+	const preview = await getAutoPlayPreview();
+	const games: LinkPreviewAutoPlayCard["games"] = [];
+	for (const { gid, homeTid, awayTid, tip, atTip } of await getGamesToTip(
+		preview.upcomingDays[0],
+	)) {
+		games.push({
+			...(await scoreLine(
+				{ gid, teams: [{ tid: homeTid }, { tid: awayTid }] },
+				preview.season,
+				false,
+			)),
+			tip,
+			atTip,
+		});
+	}
+	return { kind: "autoPlay", preview, games };
+};
+
 // A playoff series: its page's own (views/playoffSeries.ts), summed up.
 type SeriesPage = LinkPreviewSeriesCard["page"];
 
@@ -1059,6 +1084,9 @@ export const linkPreview = async (
 		}
 		if (target.kind === "standings") {
 			return await standingsPreview(target);
+		}
+		if (target.kind === "autoPlay") {
+			return await autoPlayPreview();
 		}
 	} catch (error) {
 		// (A quick look is never worth an error: the link still opens.)

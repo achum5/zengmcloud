@@ -111,7 +111,7 @@ test(
 				await game.play(1, conditions);
 			});
 			captured.push(...(await captureChangeset()).changes);
-			for (const piece of queuePieces(captured) ?? [captured]) {
+			for (const piece of queuePieces(captured).map((p) => p.changes)) {
 				let rest = piece;
 				while (rest.length > 0) {
 					const part = await firstPart(rest);

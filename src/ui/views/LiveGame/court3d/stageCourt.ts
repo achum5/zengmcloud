@@ -643,9 +643,11 @@ export const stridesIn = (sofar: CourtTimeline, t: number): boolean =>
 // after it was last asked for, or the moment it is not wanted (see
 // dropStagedCourt) - or, once no page watches it and all of it is saved on
 // this device, then (see letGoOnceSaved). (Still staged on while a page
-// watches it, kept or not.)
+// watches it, kept or not - and asked for again while one does, it is that
+// one, kept from then on: a page with several games on it.)
 const KEEP_MS = 5 * 60_000;
 let kept: Staging | undefined;
+const watchedNow = new Set<Staging>();
 let stagings = 0;
 
 // Everything it is staged from. The events go in by how many there are and
@@ -677,6 +679,7 @@ const giveUp = (st: Staging) => {
 	st.off = true;
 	clearTimeout(st.timer);
 	st.watching.clear();
+	watchedNow.delete(st);
 	st.ahead.length = 0;
 	for (const [id, c] of clips) {
 		if (c === st) {
@@ -755,12 +758,16 @@ const watch = (
 	st.watched = true;
 	const one: Watcher = { w };
 	st.watching.add(one);
+	watchedNow.add(st);
 	w.signal?.addEventListener(
 		"abort",
 		() => {
 			one.w = undefined;
 			one.first = undefined;
 			st.watching.delete(one);
+			if (st.watching.size === 0) {
+				watchedNow.delete(st);
+			}
 			if (unwanted(st)) {
 				giveUp(st);
 			} else if (st.watching.size === 0 && !st.done && kept !== st) {
@@ -1410,6 +1417,7 @@ const begin = (
 	);
 	going.catch((error: unknown) => {
 		// (One that failed is not kept: the next ask tries again.)
+		watchedNow.delete(st);
 		if (kept === st) {
 			clearTimeout(st.timer);
 			kept = undefined;
@@ -1640,6 +1648,13 @@ export const stageCourt = (
 	} catch {
 		key = undefined;
 	}
+	const watched =
+		key !== undefined &&
+		kept?.key !== key &&
+		[...watchedNow].find((st) => st.key === key && st.saves && !st.off);
+	if (watched) {
+		keep(watched);
+	}
 	// (A clip: not of one staged from part way - it may be before that.)
 	if (key !== undefined && kept?.key === key && !(lines && kept.from > 0)) {
 		logLine(
@@ -1667,17 +1682,21 @@ export const stageCourt = (
 	);
 	st.saves = partsOf(full.events);
 	if (key !== undefined) {
-		const was = kept;
-		kept = st;
-		keepFor(st);
-		if (was) {
-			clearTimeout(was.timer);
-			if (unwanted(was)) {
-				giveUp(was);
-			}
-		}
+		keep(st);
 	}
 	return answerOf(st, watch(st, w));
+};
+// (The one kept from now on, in place of the one that was.)
+const keep = (st: Staging) => {
+	const was = kept;
+	kept = st;
+	keepFor(st);
+	if (was) {
+		clearTimeout(was.timer);
+		if (unwanted(was)) {
+			giveUp(was);
+		}
+	}
 };
 
 // ENOUGH OF A GAME FIRST, THEN ITS PICTURE (see buildFirst.ts): from the part

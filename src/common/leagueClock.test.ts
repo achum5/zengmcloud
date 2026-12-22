@@ -40,16 +40,18 @@ describe("the clock", () => {
 		fromEt: clockFrom([19 * 60, 22 * 60 + 30]),
 	};
 
-	test("runs from 5 PM to midnight ET over the stretch", () => {
-		assert.strictEqual(formatClock(clock, at(12)), "5:00 PM ET");
-		assert.strictEqual(formatClock(clock, at(12, 10)), "8:30 PM ET");
+	test("runs from before the first tip to midnight ET over the stretch", () => {
+		assert.strictEqual(formatClock(clock, at(12)), "6:30 PM ET");
+		assert.strictEqual(formatClock(clock, at(12, 10)), "9:15 PM ET");
 		assert.strictEqual(formatClock(clock, at(12, 20)), "12:00 AM ET");
 		assert.strictEqual(formatClock(clock, at(13)), "12:00 AM ET");
-		assert.strictEqual(clockTime(clock, at(11)), 17 * 60);
+		assert.strictEqual(clockTime(clock, at(11)), 18 * 60 + 30);
 	});
 
-	test("starts at the day's first tip when that's before 5 PM", () => {
-		assert.strictEqual(clockFrom([12 * 60, 20 * 60]), 12 * 60);
+	test("starts half an hour before the day's first tip, early or late", () => {
+		assert.strictEqual(clockFrom([20 * 60, 12 * 60]), 11 * 60 + 30);
+		assert.strictEqual(clockFrom([22 * 60 + 30]), 22 * 60);
+		// (A day with no games to tip: 5 PM.)
 		assert.strictEqual(clockFrom([]), 17 * 60);
 	});
 
@@ -238,12 +240,12 @@ describe("planClock", () => {
 		const first: LeagueClock = {
 			opensAt: at(12),
 			closesAt: at(12, 20),
-			fromEt: 17 * 60,
+			fromEt: 18 * 60 + 30,
 		};
 		const second: LeagueClock = {
 			opensAt: at(12, 20),
 			closesAt: at(12, 40),
-			fromEt: 12 * 60,
+			fromEt: 11 * 60 + 30,
 		};
 		assert.strictEqual(l.played.length, 9);
 		for (const { key, tip, at: when } of l.played) {
@@ -262,7 +264,7 @@ describe("planClock", () => {
 		run(l, {
 			from: at(12),
 			to: at(12, 21),
-			asleep: [at(12, 4), at(12, 10)],
+			asleep: [at(12, 1), at(12, 10)],
 		});
 		assert.deepStrictEqual(
 			l.played.map(({ tip, at: when }) => [tip, when]),
@@ -326,10 +328,10 @@ describe("planClock", () => {
 
 	test("another device takes over mid-day and goes on from there", () => {
 		const l = league([{ tips: NIGHT }, { tips: NIGHT }]);
-		run(l, { from: at(12), to: at(12, 7) });
+		run(l, { from: at(12), to: at(12, 3) });
 		assert.lengthOf(l.played, 1);
 		// (Nothing of the first device's is known to it.)
-		run(l, { from: at(12, 7), to: at(12, 21), turn: undefined });
+		run(l, { from: at(12, 3), to: at(12, 21), turn: undefined });
 		assert.lengthOf(l.played, 4);
 		assert.deepStrictEqual(l.ended, [{ key: "1:1", at: at(12, 20) }]);
 	});
@@ -338,6 +340,28 @@ describe("planClock", () => {
 		const l = league([{ tips: [] }]);
 		run(l, { from: at(12), to: at(12, 21) });
 		assert.deepStrictEqual(l.ended, [{ key: "1:1", at: at(12, 20) }]);
+	});
+
+	test("a day's clock starts where it did, whatever becomes of its games", () => {
+		const l = league([{ tips: NIGHT }]);
+		const plan = (now: number, turn: ClockTurn | undefined, first: number) =>
+			planClock({
+				now,
+				turn,
+				day: { ...l.day()!, fromEt: clockFrom([first]) },
+				blockAt: blocks([rule()]),
+			});
+		const { turn, clock } = plan(at(12), undefined, 19 * 60);
+		assert.strictEqual(clock!.fromEt, 18 * 60 + 30);
+		// (Its first game taken off the schedule, or an earlier one put on it.)
+		for (const first of [20 * 60, 13 * 60]) {
+			assert.deepStrictEqual(plan(at(12, 5), turn, first).clock, clock);
+			assert.deepStrictEqual(plan(at(12, 20), turn, first).clock, clock);
+		}
+		// (One kept from before it had a start of its own.)
+		const { fromEt, ...old } = turn!;
+		assert.isDefined(fromEt);
+		assert.deepStrictEqual(plan(at(12, 5), old, 19 * 60).clock, clock);
 	});
 
 	test("the interval changed mid-day: the day goes on by the new one", () => {
