@@ -150,6 +150,8 @@ test("easing onto planned feet, a leg's bones keep their length", () => {
 	});
 	const bad: string[] = [];
 	let eased = 0;
+	let seen = 0;
+	let through = 0;
 	for (let t = 0; t < tl.end; t += 23) {
 		if (tl.fast.some(([a, b]) => t >= a && t < b)) {
 			continue;
@@ -167,6 +169,12 @@ test("easing onto planned feet, a leg's bones keep their length", () => {
 			}
 			const st = withBody(st0, body);
 			const sk = skeleton(body, poseOf(st));
+			// (Nor do his knees go through each other: round, a touch between
+			// them - see kneesApart.)
+			seen++;
+			if (len(sk.legR.mid, sk.legL.mid) < 0.2) {
+				through++;
+			}
 			for (const l of [sk.legR, sk.legL]) {
 				for (const r of [
 					len(l.root, l.mid) / body.thigh,
@@ -180,5 +188,6 @@ test("easing onto planned feet, a leg's bones keep their length", () => {
 		}
 	}
 	assert.isAbove(eased, 500);
+	assert.isBelow(through / seen, 0.0002);
 	assert.deepStrictEqual(bad, []);
 }, 600_000);

@@ -371,9 +371,8 @@ const MIRRORED_CULL = WebGL2RenderingContext.FRONT;
 // The floor is polished: everybody on it shows in it this faintly (see
 // scene.ts SHINE).
 const SHINE = 0.24;
-// (Soft in it, as a render has them - see look.ts: spread out, so stronger
-// to show as much.)
-const SHINE_SOFT = 0.36;
+// (Soft in it, as a render has them - see look.ts.)
+const SHINE_SOFT = 0.24;
 // (As many men as the card has rows for - see men.ts menRows.)
 const MEN_MAX = MEN_ROWS;
 

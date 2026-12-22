@@ -24,6 +24,7 @@ import { STANCHION } from "./stanchionModel.ts";
 import type { BoardPic } from "./jumbotron.ts";
 import { BALL_R } from "./evaluate.ts";
 import { shade } from "./figure.ts";
+import { ledColor } from "./screenLight.ts";
 import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
 import { FAN_SHOES, fanHair } from "./fanPictures.ts";
 import { paintedAgain } from "./letGo.ts";
@@ -2456,8 +2457,9 @@ const paintScreen = (
 	const ctx = pen2d(canvas)!;
 	ctx.fillStyle = "#06070a";
 	ctx.fillRect(0, 0, w, h);
-	const c0 = teamColor(home, 0, "#8c1d40");
-	const c1 = teamColor(home, 1, "#f2c14e");
+	// (Their colors as a board's lamps give them off: see screenLight.ts.)
+	const c0 = ledColor(teamColor(home, 0, "#8c1d40"));
+	const c1 = ledColor(teamColor(home, 1, "#f2c14e"));
 	// A second color too close to black reads as nothing on a dark board.
 	const accent = luminance(c1) < 0.16 ? "#f4f4f4" : c1;
 	const name = (home?.name || home?.abbrev || "").toUpperCase();
@@ -2479,7 +2481,7 @@ const paintScreen = (
 	};
 	const block = (x: number, sw: number, bg: string) => {
 		ctx.fillStyle = bg;
-		ctx.fillRect(x + 2, h * 0.12, sw - 4, h * 0.76);
+		ctx.fillRect(x, 0, sw, h);
 	};
 	const text = (t: string, x: number, color: string, f = 0.5) => {
 		font(f);
@@ -2494,7 +2496,7 @@ const paintScreen = (
 	if (screen.startsWith("ad")) {
 		panels(adFt, (_i, x, sw) => {
 			if (ad) {
-				paintAd(ctx, x + 2, h * 0.08, sw - 4, h * 0.84, ad);
+				paintAd(ctx, x, 0, sw, h, ad);
 			} else {
 				block(x, sw, c0);
 				text(name, x + sw / 2, inkOn(c0));
@@ -2640,10 +2642,11 @@ export const paintBoards = (
 			TABLE_X1 - TABLE_X0,
 			into,
 		);
-		// The screen fills its face, a black lip along the top of it (the
-		// table top's edge, catching the light) and a black base at its foot.
+		// The screen fills its face, the black rail along the top of it (its
+		// edge catching the light) and the black kick plate at its foot: as
+		// high as the table built in Blender has them (see props.py KICK_H).
 		const tctx = pen2d(table)!;
-		const edge = Math.max(2, Math.round(TABLE_FRONT.h * 0.07));
+		const edge = Math.max(2, Math.round(TABLE_FRONT.h * 0.11));
 		tctx.fillStyle = "#0b0c10";
 		tctx.fillRect(0, 0, table.width, edge);
 		tctx.fillRect(0, table.height - edge, table.width, edge);
