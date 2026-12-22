@@ -1,20 +1,17 @@
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { isOffDay } from "../../../common/specialGames.ts";
-import { dueThisSeason } from "../game/dayClose.ts";
+import { getDayDue } from "../game/dayDue.ts";
 
 // The night of a day whose games are all played but which hasn't ended yet
 // (game/dayClose.ts).
-export const getHeldDate = () => {
-	const due = g.get("dayCloseDue");
-	return dueThisSeason(due, g.get("season")) ? due.date : undefined;
-};
+export const getHeldDate = async () => (await getDayDue())?.date;
 
 // TODAY ON THE LEAGUE'S CALENDAR: the night of the next games, or undefined
 // on classic numbered days and between seasons. A night stays today till it
 // has ended.
 const getCalendarDate = async () => {
-	const held = getHeldDate();
+	const held = await getHeldDate();
 	if (held !== undefined) {
 		return held;
 	}

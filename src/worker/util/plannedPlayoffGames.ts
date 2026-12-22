@@ -4,7 +4,7 @@ import { ifNecessary } from "../core/season/playoffCalendar.ts";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import helpers from "./helpers.ts";
-import { getLiveGate, unplaySeries } from "./liveGameGate.ts";
+import { getLiveGate, unplayPlayoffSeries } from "./liveGameGate.ts";
 
 export type PlannedPlayoffGame = {
 	date: string;
@@ -31,26 +31,19 @@ export const getPlannedPlayoffGames = async (): Promise<
 	if (g.get("phase") !== PHASE.PLAYOFFS) {
 		return [];
 	}
-	const playoffSeries = await idb.cache.playoffSeries.get(g.get("season"));
+	const gate = await getLiveGate();
+	const stored = await idb.cache.playoffSeries.get(g.get("season"));
+	const playoffSeries = stored && unplayPlayoffSeries(stored, gate);
 	if (!playoffSeries) {
 		return [];
 	}
-
-	const gate = await getLiveGate();
-	const gated = gate.games.size > 0;
-	const series = gated
-		? unplaySeries(playoffSeries.series, gate.games.values())
-		: playoffSeries.series;
-	let rnd = playoffSeries.currentRound;
-	while (rnd > 0 && (series[rnd]?.length ?? 0) === 0) {
-		rnd -= 1;
-	}
+	const { series, currentRound: rnd } = playoffSeries;
 
 	const out: PlannedPlayoffGame[] = [];
 	if (rnd === -1) {
 		// The play-in's last games are drawn up when its first ones end, so
 		// none while one is still being played live.
-		if (gated) {
+		if (gate.games.size > 0) {
 			return [];
 		}
 		for (const playIn of playoffSeries.playIns ?? []) {

@@ -15,6 +15,7 @@ import { nbaCalendarLeague } from "../core/game/calendarTicks.ts";
 import { parseCourtDecals } from "../../common/courtDecals.ts";
 import {
 	boxScoreToLiveSim,
+	followedLiveGame,
 	liveSimOf,
 	looksThatNight,
 } from "../views/liveGame.ts";
@@ -475,6 +476,7 @@ import {
 } from "../core/collegeLevel/history.ts";
 import { getAutoPlayPreview } from "../core/sync/autoPlayDays.ts";
 import { getClockDay } from "../core/game/clockDay.ts";
+import { notifyNightWaits } from "../core/sync/nightWaitsNotify.ts";
 import {
 	collegeStarsNeedFix,
 	fixCollegeStars as fixCollegeStarsNow,
@@ -9220,6 +9222,7 @@ const api = {
 		generateFace: generateFace2,
 		getAutoPlayPreview,
 		getClockDay,
+		notifyNightWaits,
 		generateJerseyFace,
 		getAutoPos,
 		getAutoSimSafety: getSimSafety,
@@ -9407,7 +9410,8 @@ const api = {
 		updateLiveBroadcast,
 		endLiveBroadcast,
 		setAllLiveOpen,
-		// (The Live Games page's, going to a game by itself.)
+		followedLiveGame,
+		// (Going to a game by itself.)
 		hopLiveGame: (gid: number) => watchLiveBroadcast(gid, true),
 		watchLiveBroadcast,
 		answerLiveOffer,
