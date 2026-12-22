@@ -1300,8 +1300,9 @@ type Gait = {
 	// How far ahead of his hips a foot lands, as a share of how far it goes
 	// back under him while it is down.
 	ahead: number;
-	// How high his hips ride (feet - a typical player's stand 2.93 up), and
-	// how far they rise and fall each step: lowest over the planted foot, or
+	// How high his hips ride (feet, on legs that stand them GAIT_LEGS up: as
+	// much of the way up on longer or shorter ones - see hipsAt), and how far
+	// they rise and fall each step: lowest over the planted foot, or
 	// - negative, walking - highest, vaulting over it.
 	hips: number;
 	bob: number;
@@ -1729,9 +1730,13 @@ const legTo = (
 	};
 };
 // The hips' height through a leg's stride (the same for both legs: a step
-// is half a stride).
+// is half a stride), a typical player's: as straight in the leg as the gait
+// was measured, however long his legs are.
+const GAIT_LEGS = 2.925;
+let longer = 0;
 const hipsAt = (g: Gait, phi: number) =>
-	g.hips - (g.bob / 2) * Math.cos(2 * Math.PI * (2 * phi - g.duty));
+	g.hips * (longer ||= bodyOf().hipH / GAIT_LEGS) -
+	(g.bob / 2) * Math.cos(2 * Math.PI * (2 * phi - g.duty));
 // A foot while it is down: going back under him, and late on up onto its
 // toes - the toes staying put on the floor as the heel comes up.
 const plantedAt = (g: Gait, b: Body, phi: number): Leg => {
@@ -3431,12 +3436,12 @@ const PICKUP_LOW = pose({
 	kneeN: 134,
 	hipF: 86,
 	kneeF: 140,
-	shN: 8,
-	elN: 8,
-	shF: 4,
+	shN: 26,
+	elN: 10,
+	shF: 26,
 	elF: 10,
-	abN: -8,
-	abF: -8,
+	abN: -4,
+	abF: -4,
 	lean: 54,
 	wide: 0.42,
 });
@@ -4083,15 +4088,15 @@ const benched = (o: Partial<Pose>): Pose => ({ ...ON_BENCH, ...o });
 // clasped between his knees, looking up at the play (fitted: elbows on the
 // middle of his thighs, hands in by his knees).
 const BENCH_LEAN = benched({
-	lean: 34,
+	lean: 26,
 	clasp: 1,
-	claspOut: 0.5,
-	claspUp: -1.1,
+	claspOut: 0.72,
+	claspUp: -0.9,
 	claspApart: 0.05,
 	nod: -24,
 });
 // Forward over his knees, his arms folded on them.
-const BENCH_FOLD = benched({ lean: 40, foldN: 1, foldF: 1, nod: -28 });
+const BENCH_FOLD = benched({ lean: 27, foldN: 1, foldF: 1, nod: -28 });
 // Sat back, his arms folded.
 const BENCH_BACK = benched({ lean: -6, foldN: 1, foldF: 1, nod: 2 });
 // A hand up at his chin, the other on his thigh.
@@ -11623,8 +11628,8 @@ export const ANIMS = {
 			const stand = { hip: 4 + 4 * lift, knee: 10 + 6 * lift };
 			const arm = {
 				sh: -28 * lift + 6 * run,
-				el: 8 - 8 * lift + 12 * run,
-				ab: 10 - 10 * lift,
+				el: 8 + 16 * lift + 12 * run,
+				ab: 10 - 4 * lift,
 				wr: -16 * lift,
 			};
 			const rest = { sh: 4 + 6 * lift, el: 12, ab: 12 + 10 * lift, wr: 0 };
@@ -15391,10 +15396,10 @@ export const CARTOON: Proportions = {
 };
 // A BASKETBALL PLAYER: nearer a real one's build. His head, crown to chin,
 // is a little under a fifth of him (a real man's is an eighth) - bigger than
-// life, the game's own look, so his face reads from up in the stands. Every
-// length of him below it is the cartoon's, to the inch:
-// where two men's hands meet, how far he reaches for the rim, where his
-// hands come down on his knees are all set in feet on the floor, and go on
+// life, the game's own look, so his face reads from up in the stands. His
+// shoulders are as high as the cartoon's, his legs and arms longer (below):
+// where his hands meet another man's, the ball, the rim or his own knees is
+// worked out from his own bones, not set in feet, and goes on
 // being right. Across and through he is as a man measures: about 27% of
 // his height across the shoulders, arms and all; an upper arm 14 inches
 // round on a man six and a half feet tall, a forearm 11.5, a thigh 24, a
@@ -15405,11 +15410,20 @@ export const ATHLETE: Proportions = {
 	...CARTOON,
 	// (His neck a little longer under the smaller head - and he stands some
 	// inches under his listed height for it, his chin where it was and his
-	// crown lower: nothing else of him is any longer. His neck's thickness,
+	// crown lower. His neck's thickness,
 	// his long hair's fall and his shade follow this head - see meshBody.ts
 	// neckGirth, tools/hair/groom_long.py.)
 	neck: 0.056,
 	head: 0.072,
+	// (LONG IN THE LEG AND THE ARM, as pros are, his head and his shoulders
+	// where they were: his legs 7% longer than the cartoon's out of his
+	// trunk, his arms 11%. A real one's are longer still, but under a head
+	// as big as his the trunk left would be a boy's: Alex 2026-12-21.)
+	thigh: 0.2295,
+	shin: 0.2195,
+	torso: 0.241,
+	upper: 0.155,
+	fore: 0.1275,
 	// (Drawn flat, as big as every man's head was before - a little over a
 	// fifth of him: Alex 2026-12-17.)
 	drawnHead: 0.084,
@@ -16954,7 +16968,15 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 		armL = gestured(b, q, chest, head, armL, 1, legL, lap);
 	}
 	if (q.twist === 0 && q.tilt === 0) {
-		return overFeet(b, q, { pelvis, chest, head, legR, legL, armR, armL });
+		return overFeet(b, q, {
+			pelvis,
+			chest,
+			head,
+			legR,
+			legL,
+			armR: offFloor(armR, -1),
+			armL: offFloor(armL, 1),
+		});
 	}
 	// His shoulders, arms and head turned on his hips.
 	const turns = turnSums(q, 1, false, SKELETON_TURN);
@@ -16964,8 +16986,8 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 		head: upperTurned(pelvis, turns, head),
 		legR,
 		legL,
-		armR: limbUpperTurned(pelvis, turns, armR),
-		armL: limbUpperTurned(pelvis, turns, armL),
+		armR: offFloor(limbUpperTurned(pelvis, turns, armR), -1),
+		armL: offFloor(limbUpperTurned(pelvis, turns, armL), 1),
 	});
 };
 // (skeleton's turn of his upper body - see turnUpper - its sums worked out
@@ -17067,15 +17089,16 @@ const limbTippedOver = (t: Float64Array, m: Limb): Limb => {
 };
 // A leg from his hip, moved, down to its foot where it was on the floor:
 // as long in the thigh and the shin as ever, the knee bent the way it was
-// (toward where `knee` is) - and, too far to reach, straight out to it.
-const reachDown = (m: Limb, root: V3, knee: V3): Limb => {
+// (toward where `knee` is) - and, too far to reach, straight out to it. (Or
+// a limb with its end `up` so far from where it was: see offFloor.)
+const reachDown = (m: Limb, root: V3, knee: V3, up = 0): Limb => {
 	const a = Math.hypot(
 		m.mid.f - m.root.f,
 		m.mid.s - m.root.s,
 		m.mid.u - m.root.u,
 	);
 	const c = Math.hypot(m.end.f - m.mid.f, m.end.s - m.mid.s, m.end.u - m.mid.u);
-	const e = m.end;
+	const e = up === 0 ? m.end : v3(m.end.f, m.end.s, m.end.u + up);
 	let dx = e.f - root.f;
 	let dy = e.s - root.s;
 	let dz = e.u - root.u;
@@ -17113,14 +17136,28 @@ const reachDown = (m: Limb, root: V3, knee: V3): Limb => {
 	// him, as far as his leg goes.)
 	const end =
 		d < d0 ? v3(root.f + d * dx, root.s + d * dy, root.u + d * dz) : { ...e };
-	const sf = end.f - e.f;
-	const ss = end.s - e.s;
-	const su = end.u - e.u;
+	const sf = end.f - m.end.f;
+	const ss = end.s - m.end.s;
+	const su = end.u - m.end.u;
 	const out: Limb = { root, mid, end };
 	if (m.tip) {
 		out.tip = v3(m.tip.f + sf, m.tip.s + ss, m.tip.u + su);
 	}
 	return out;
+};
+
+// A HAND DOWN AT THE FLOOR STOPS AT IT: down for a ball on it, slapping it,
+// wiping it, his hands lie on it - his elbows bent out as much as they must
+// be for that, however long his arms are - not in through it.
+const HAND_ON_FLOOR = 0.05;
+const offFloor = (arm: Limb, side: number): Limb => {
+	const up =
+		HAND_ON_FLOOR - Math.min(arm.end.u, arm.tip ? arm.tip.u : arm.end.u);
+	if (up <= 0) {
+		return arm;
+	}
+	const { f, s, u } = arm.mid;
+	return reachDown(arm, arm.root, v3(f, s + side * up * 3, u), up);
 };
 
 const RAD = Math.PI / 180;
@@ -17331,7 +17368,7 @@ const flared = (arm: Limb, deg: number, side: 1 | -1): Limb => {
 // hand goes, the elbow then swung out.
 // (The wrist on his hip: back a touch from his side, out past his hip joint,
 // up at his waist - from his hips' middle, feet.)
-const ON_HIP = { f: -0.08, s: 0.26, u: 0.34 };
+const ON_HIP = { f: -0.08, s: 0.26, u: 0.3 };
 // HIS ARMS FOLDED, as a man folds them: both forearms across the bottom of
 // his chest, all but level, one over the other - his right over his left -
 // each wrist at the other arm, its elbow come in and forward to bring it
@@ -17349,8 +17386,8 @@ const ON_HIP = { f: -0.08, s: 0.26, u: 0.34 };
 // other arm, up.
 const FOLD = {
 	across: 0.38,
-	down: 0.62,
-	underDown: 0.25,
+	down: 0.56,
+	underDown: 0.226,
 	under: 1,
 	over: 2,
 	elbow: { fwd: 0.45, out: 0.55, down: 1 },
@@ -17441,6 +17478,48 @@ const foldedArm = (
 // it between them. (Slid straight across from the one to the other, the
 // joints cut the corner and the forearm shrank a third of its length on the
 // way, going to a hand on his hip or his knee, arms crossed.)
+const hump = (x: number) => x * (2 - x);
+// Where his elbow is round the line `k` from his shoulder to his wrist,
+// told from out, down and back of him: that way as it is with his arm out
+// ahead of him to his own side, the middle of where it goes, carried over
+// with the arm to `k` by the shortest turn there (so it is told alike all
+// over but straight in behind his back, where no arm goes) - and the way a
+// quarter turn on from it.
+const ARM_MID = { f: 0.8, s: 0.6 };
+const ELBOW_WAY = { f: -0.42, s: 0.56, u: -0.714 };
+const elbowFrame = (k: V3, side: number) => {
+	const ms = side * ARM_MID.s;
+	const es = side * ELBOW_WAY.s;
+	const over =
+		(ELBOW_WAY.f * k.f + es * k.s + ELBOW_WAY.u * k.u) /
+		Math.max(1e-3, 1 + ARM_MID.f * k.f + ms * k.s);
+	const from = v3(
+		ELBOW_WAY.f - over * (ARM_MID.f + k.f),
+		es - over * (ms + k.s),
+		ELBOW_WAY.u - over * k.u,
+	);
+	return {
+		from,
+		cross: v3(
+			k.s * from.u - k.u * from.s,
+			k.u * from.f - k.f * from.u,
+			k.f * from.s - k.s * from.f,
+		),
+	};
+};
+const elbowRound = (l: Limb, side: number) => {
+	const kf = l.end.f - l.root.f;
+	const ks = l.end.s - l.root.s;
+	const ku = l.end.u - l.root.u;
+	const d = Math.hypot(kf, ks, ku) || 1;
+	const { from, cross } = elbowFrame(v3(kf / d, ks / d, ku / d), side);
+	const pf = l.mid.f - l.root.f;
+	const ps = l.mid.s - l.root.s;
+	const pu = l.mid.u - l.root.u;
+	const y = cross.f * pf + cross.s * ps + cross.u * pu;
+	const x = from.f * pf + from.s * ps + from.u * pu;
+	return { at: Math.atan2(y, x), bend: Math.hypot(x, y) };
+};
 export const mixArm = (a: Limb, b: Limb, w: number): Limb => {
 	if (w <= 0) {
 		return a;
@@ -17460,6 +17539,26 @@ export const mixArm = (a: Limb, b: Limb, w: number): Limb => {
 		len(sub(a.end, a.mid)) +
 		(len(sub(b.end, b.mid)) - len(sub(a.end, a.mid))) * w;
 	let end = m(a.end, b.end);
+	// (Straight from the one to the other can be in through his shoulder - a
+	// hand up onto his head - his whole arm whipped round as it went by it.
+	// So as near it as that, round in front of him instead.)
+	const near = (L1 + L2) * 0.42;
+	const pa = sub(a.end, a.root);
+	const go = sub(sub(b.end, b.root), pa);
+	const gg = go.f * go.f + go.s * go.s + go.u * go.u;
+	const by =
+		gg < 1e-6
+			? 0
+			: Math.max(
+					0,
+					Math.min(1, -(pa.f * go.f + pa.s * go.s + pa.u * go.u) / gg),
+				);
+	const past = Math.hypot(pa.f + go.f * by, pa.s + go.s * by, pa.u + go.u * by);
+	if (past < near && by > 0 && by < 1) {
+		const bow =
+			(near - past) * (w < by ? hump(w / by) : hump((1 - w) / (1 - by)));
+		end = v3(end.f + bow * 0.85, end.s + bow * 0.53 * Math.sign(root.s), end.u);
+	}
 	let toEnd = sub(end, root);
 	let d = len(toEnd);
 	if (d < 1e-6 || L1 < 1e-6 || L2 < 1e-6) {
@@ -17487,22 +17586,30 @@ export const mixArm = (a: Limb, b: Limb, w: number): Limb => {
 	const k = v3(toEnd.f / d, toEnd.s / d, toEnd.u / d);
 	const x = (d * d + L1 * L1 - L2 * L2) / (2 * d);
 	const h = Math.sqrt(Math.max(0, L1 * L1 - x * x));
-	// The elbow out the way the two have it between them.
-	const pole = sub(m(a.mid, b.mid), root);
-	const along = pole.f * k.f + pole.s * k.s + pole.u * k.u;
-	let out = v3(
-		pole.f - k.f * along,
-		pole.s - k.s * along,
-		pole.u - k.u * along,
+	// The elbow the way the two have it between them: turned round the line
+	// from shoulder to wrist from the one's way to the other's, by way of
+	// out, down and back of him, where elbows go. (Not at the middle of the
+	// two: where they point nearly opposite ways - a hand coming down off
+	// his head - that is at the line itself, and his elbow jumped across it
+	// in one frame. Nor the shorter way round, which can be in through him.)
+	const side = Math.sign(root.s);
+	const ra = elbowRound(a, side);
+	const rb = elbowRound(b, side);
+	// (The straighter one's say in it the less: an arm out straight bends no
+	// way.)
+	const wa = ra.bend * (1 - w);
+	const wb = rb.bend * w;
+	const turn =
+		wa + wb < 1e-9 ? ra.at : ra.at + ((rb.at - ra.at) * wb) / (wa + wb);
+	const { from, cross } = elbowFrame(k, side);
+	const c = Math.cos(turn);
+	const s = Math.sin(turn);
+	const out = v3(
+		from.f * c + cross.f * s,
+		from.s * c + cross.s * s,
+		from.u * c + cross.u * s,
 	);
-	let ol = len(out);
-	if (ol < 1e-6) {
-		// (Straight on to it: out the way the first had it.)
-		const p0 = sub(a.mid, a.root);
-		const a0 = p0.f * k.f + p0.s * k.s + p0.u * k.u;
-		out = v3(p0.f - k.f * a0, p0.s - k.s * a0, p0.u - k.u * a0);
-		ol = len(out) || 1;
-	}
+	const ol = Math.hypot(out.f, out.s, out.u) || 1;
 	const mid = v3(
 		root.f + k.f * x + (out.f / ol) * h,
 		root.s + k.s * x + (out.s / ol) * h,

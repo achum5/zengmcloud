@@ -7,9 +7,8 @@ import { useLocal } from "../util/local.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { GameCard } from "../components/LeagueHub/GameCard.tsx";
 import { UpcomingCard } from "../components/LeagueHub/UpcomingCard.tsx";
+import { LiveCard } from "../components/LeagueHub/LiveCard.tsx";
 import { useGameActions } from "../components/LeagueHub/useGameActions.ts";
-import { LiveGameStatus } from "../components/LiveGames.tsx";
-import { ScoreBox } from "../components/ScoreBox/index.tsx";
 import { SimHereButton } from "../components/SimHereButton.tsx";
 import { RailCard } from "../components/LeagueHub/HubRail.tsx";
 import { GameNote } from "../components/GameNote.tsx";
@@ -724,10 +723,10 @@ const PlayerTables = ({
 
 // TODAY'S GAME OF IT, as the Daily Schedule shows it: its card, to watch or
 // sim from here where this device can (Sim here, where somebody else is in
-// charge of simming); being played live, LIVE and its score as it stands.
+// charge of simming); being played live, as it stands.
 const TodayGame = ({ today }: { today: NonNullable<Props["today"]> }) => {
 	const { game, players, ownGameSimCutoffSeconds } = today;
-	const { cardActions, isLive, liveAction } = useGameActions(
+	const { cardActions, isLive, isOwnGame, liveAction } = useGameActions(
 		ownGameSimCutoffSeconds,
 	);
 	const live = isLive(game);
@@ -737,22 +736,13 @@ const TodayGame = ({ today }: { today: NonNullable<Props["today"]> }) => {
 				<div className="ps-game-date">{formatGameDate(game.date, "long")}</div>
 			) : null}
 			{live ? (
-				<>
-					<ScoreBox
-						className="lh-box"
-						game={{
-							gid: game.gid,
-							national: game.national,
-							season: game.season,
-							spread: game.spread,
-							teams: game.teams,
-						}}
-						live
-						playersUpcoming={players}
-						actions={[liveAction(game.gid)]}
-					/>
-					<LiveGameStatus className="mt-1" gid={game.gid} />
-				</>
+				<LiveCard
+					game={game}
+					players={players}
+					action={liveAction(game.gid)}
+					own={isOwnGame(game)}
+					seriesLink={false}
+				/>
 			) : (
 				<UpcomingCard
 					game={game}

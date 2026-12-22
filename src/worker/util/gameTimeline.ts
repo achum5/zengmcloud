@@ -7,12 +7,15 @@
 //   stints:     per player, `pid, n,` then n pairs of `on, off`
 //   scoring:    per score, `t, side, pts`
 //   periodEnds: the moment each period ended
+//   boxLog:     per rebound, assist, steal, block or three, `t, who and what`
+//               (see common/liveFacts.ts) - of a game shown live
 //   shiftSecs:  per row of `shifts`, the seconds that ten played together
 //
 // Unpacked, it is what the box score draws: the score over the game, who was
 // on the floor when, and how each five did - the same ten-man rows, folded
 // into fives, with time.
 
+import { boxLogCode } from "../../common/liveFacts.ts";
 import type { Game } from "../../common/types.ts";
 import type { GameShift } from "../core/GameSim.basketball/shiftLog.ts";
 import type { GameTimelineRaw } from "../core/GameSim.basketball/timelineLog.ts";
@@ -48,6 +51,14 @@ export const encodeTimeline = (timeline: GameTimelineRaw) => {
 		scorers,
 		periodEnds: timeline.periodEnds.map((t) => Math.round(t)),
 	};
+};
+
+export const encodeBoxLog = ({ box }: Pick<GameTimelineRaw, "box">) => {
+	const flat: number[] = [];
+	for (const { t, pid, stat } of box) {
+		flat.push(Math.round(t), boxLogCode(pid, stat));
+	}
+	return flat;
 };
 
 // One row of `scorers`, read back.

@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1677,
+		date: "2026-12-22",
+		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
+	},
+	{
+		n: 1676,
+		date: "2026-12-22",
+		text: "People in the 3D scenes away from the game (press conferences, draft night, the locker room, the plane, the hotel and the rest) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
+	},
+	{
+		n: 1675,
+		date: "2026-12-22",
+		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",
+	},
+	{
+		n: 1674,
+		date: "2026-12-22",
+		text: "3D players have longer legs and arms, closer to real pros, at the same height and with the same big heads. Their elbows no longer snap from one spot to another as they go from move to move, and photographers' shirts no longer end in a torn edge at the waist.",
+	},
+	{
 		n: 1673,
 		date: "2026-12-22",
 		text: "Teammates in 3D games give the man with the ball room, as NBA players do: they clear out as a pass is on its way to him, and far fewer drift in to stand beside him while he holds it.",
