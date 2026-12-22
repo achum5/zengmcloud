@@ -54,7 +54,11 @@ export const streetLodsKept = async (m: Mesh): Promise<boolean[]> => {
 	const out: boolean[] = [];
 	for (const wear of STREET_LOD_WEARS) {
 		const { LODS } = await streetLodsOf(wear);
-		const [now] = coarserMadeHere({ ...m, lods: [LODS] }, true, [wear]);
+		// (Told by all of what it was made from: the count a game goes by (see
+		// men.ts coarserWith) is the same for clothes baked again, so it is not
+		// to know whose these are.)
+		const lods = [{ ...LODS, wear: -1 }];
+		const [now] = coarserMadeHere({ ...m, lods }, true, [wear]);
 		out.push(now?.key === LODS.key);
 	}
 	return out;
