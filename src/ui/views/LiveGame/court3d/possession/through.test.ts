@@ -1730,6 +1730,27 @@ describe("on through the catch", () => {
 		assert.isFalse(carryThrough(short, 1800));
 	});
 
+	test("a run into a catch uses only grounded time inside the play", () => {
+		for (const [tc, start, acts] of [
+			[600, 0, []],
+			[1800, 1200, [act(500, 1200, "boxOut")]],
+			[1800, 1200, [act(600, 1600, "contest", { quiet: true, jump: [0.1, 0.6, 1.4] })]],
+		] as const) {
+			const tr = track(
+				[stand(0, tc + 100, 20), { ...run(tc + 100, tc + 3600, 20, 70), anim: "dribble" }],
+				[...acts, act(tc - 100, tc + 100, "catch")],
+			);
+			assert.isTrue(carryThrough(tr, tc, undefined, true));
+			assert.closeTo(spotAt(tr, start).x, 20, 1e-6);
+			const into = tr.moves.find((m) => m.t1 === tc)!;
+			assert.strictEqual(into.t0, start);
+			assert.strictEqual(into.v0, 0);
+			assert.isAbove(into.v1!, 0);
+			assert.strictEqual(tr.moves.at(-1)!.t1, tc + 3600);
+			assert.deepEqual(tr.moves.at(-1)!.to, { x: 70, y: 20 });
+		}
+	});
+
 	test("stood for a pass he goes a long way with straight after: off on that run as it comes, caught going, there on time", () => {
 		const tr = track(
 			[stand(0, 1900, 20), run(1900, 5400, 20, 70)],

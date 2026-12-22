@@ -310,30 +310,23 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 		return false;
 	}
 	// Stood since his last run (or all along), long enough to be off first.
-	let stood = -Infinity;
+	let stood = 0;
 	for (let i = 0; i < j; i++) {
 		const m = moves[i]!;
 		if (len(m) >= STOOD) {
 			stood = Math.max(stood, m.t1);
 		}
 	}
-	const lead = Math.min(SET_OFF_LEAD, tc - stood);
-	if (lead < SET_OFF_LEAST) {
-		return false;
+	// Spend only the grounded part of the lead. An earlier plant can
+	// shorten the run without costing the receiver the whole moving catch.
+	for (const a of tr.acts) {
+		if (a.t0 < n.t0 && !GATHER_INTO.has(a.anim) && !ON_THE_GO.has(a.anim)) {
+			stood = Math.max(stood, actionFreeAt(a));
+		}
 	}
-	const ts = tc - lead;
-	// (Nothing of his has him stood meanwhile: up to the run, he is free.)
-	if (
-		tr.acts.some(
-			(a) =>
-				a.t0 < n.t0 &&
-				a.t1 > ts &&
-				!a.flash &&
-				!a.quiet &&
-				!GATHER_INTO.has(a.anim) &&
-				!ON_THE_GO.has(a.anim),
-		)
-	) {
+	const ts = Math.max(stood, tc - SET_OFF_LEAD);
+	const lead = tc - ts;
+	if (lead < SET_OFF_LEAST) {
 		return false;
 	}
 	// Caught going as fast as he gets going in the time - a man easing
