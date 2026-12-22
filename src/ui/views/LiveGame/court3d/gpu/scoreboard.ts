@@ -7,6 +7,7 @@ import {
 	makeCanvas,
 	pen2d,
 } from "../canvases.ts";
+import { SCREEN_GLSL } from "../screenLight.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import type { BoardPic } from "../jumbotron.ts";
@@ -214,7 +215,6 @@ export type BoardLook = {
 	owner: object;
 };
 
-const SCREEN_GLOW = 2.2;
 const EXPOSURE = 2 ** -0.3;
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
@@ -264,6 +264,7 @@ vec3 tone(vec3 c) {
 	vec3 t = clamp((log2(max(c * ${EXPOSURE.toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
 	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
 }
+${SCREEN_GLSL}
 void main() {
 	vec3 c;
 	if (vMat == ${SCREEN}) {
@@ -279,7 +280,10 @@ void main() {
 		// Dimmer seen from off to its side.
 		float face = max(dot(normalize(vN), normalize(uEye - vW)), 0.0);
 		c *= mix(0.4, 1.0, smoothstep(0.0, 0.55, face));
-		c = c * ${SCREEN_GLOW.toFixed(2)} + vec3(${BLACK.join(", ")});
+		// (Its own light, not toned as what the building lights is: see
+		// screenLight.ts.)
+		o = vec4(screenLit(c + vec3(${BLACK.join(", ")})), 1.0);
+		return;
 	} else {
 		vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
 		c = uAlbedo[vMat] * b * b * uBright;

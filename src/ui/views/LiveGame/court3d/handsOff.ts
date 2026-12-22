@@ -81,6 +81,15 @@ const BACK_MOST = 0.9;
 // elbow thrown round it - and two men that far into each other are no help
 // to it (see solid.ts): what is left is taken out of him at the moment.
 const AHEAD_BACK_MOST = 0.75;
+// (That deep into him - see outFrom - there is no helping it.)
+const TOO_DEEP = 0.75;
+// WHAT IS LEFT AT THE MOMENT (see handsOffBodies), taken out of him as far
+// as it is a touch: all of it this far (feet), less and less of it up to
+// that much further. More than that is a hand swung through him quicker
+// than the steps see it, or two men right up in each other: put out of him
+// a frame at a time, it was thrown a foot and a half and back.
+const LEFT_ALL = 0.5;
+const LEFT_NONE = 1;
 // (Looked at in this many goes along the way, then narrowed down.)
 const LOOKS = 14;
 const NARROW = 5;
@@ -163,10 +172,15 @@ const keptShare = (
 };
 
 // How far this arm's hand is drawn back along the line to his shoulder to
-// be out of them all (feet; none, out of them already): the least of the
-// way that takes each of three points of his hand (wrist, palm, fingertips)
-// out, no further than AHEAD_BACK_MOST of it - or, not out of him by then,
-// none: that much is taken out at the moment (see keptOffBy).
+// be out of them all (feet; none, out of them already): to the near side of
+// them, each of three points of his hand (wrist, palm, fingertips) - out
+// through the far side of a man, his arm through the middle of him, it is
+// as much in him as with the hand in his chest. (Looked at only where the
+// hand was, it was drawn back a foot and a half in one frame and let go out
+// the far side in the next, as he swung it.) No further than
+// AHEAD_BACK_MOST of the way: still in him there, the two of them are that
+// far into each other, and the deeper they are the less of it (see
+// TOO_DEEP) - none, right in him.
 const backFrom = (
 	st: PlayerState,
 	arm: Limb,
@@ -187,41 +201,48 @@ const backFrom = (
 	const wx = S.x - E.x;
 	const wy = S.y - E.y;
 	const wz = S.z - E.z;
-	const inAny = (k: number) => {
+	// (How far out of them it is, that much of the way back: see outFrom.)
+	const outAt = (k: number) => {
+		let out = Infinity;
 		for (const p of pts) {
 			for (const T of them) {
-				if (outFrom(T, p.x + wx * k, p.y + wy * k, p.z + wz * k) < OUT) {
-					return true;
-				}
+				out = Math.min(
+					out,
+					outFrom(T, p.x + wx * k, p.y + wy * k, p.z + wz * k),
+				);
 			}
 		}
-		return false;
+		return out;
 	};
-	if (!inAny(0)) {
-		return 0;
+	const far = Math.hypot(wx, wy, wz);
+	const end = outAt(AHEAD_BACK_MOST);
+	if (end < OUT) {
+		return (
+			AHEAD_BACK_MOST * far * smooth01((end - TOO_DEEP) / (OUT - TOO_DEEP))
+		);
 	}
-	let lo = 0;
-	let hi = -1;
-	for (let i = 1; i <= LOOKS; i++) {
+	let lo = -1;
+	let hi = AHEAD_BACK_MOST;
+	for (let i = LOOKS - 1; i >= 0; i--) {
 		const k = (AHEAD_BACK_MOST * i) / LOOKS;
-		if (!inAny(k)) {
-			hi = k;
+		if (outAt(k) < OUT) {
+			lo = k;
 			break;
 		}
-		lo = k;
+		hi = k;
 	}
-	if (hi < 0) {
+	if (lo < 0) {
 		return 0;
 	}
 	for (let i = 0; i < NARROW; i++) {
 		const m = (lo + hi) / 2;
-		if (inAny(m)) {
+		if (outAt(m) < OUT) {
 			lo = m;
 		} else {
 			hi = m;
 		}
 	}
-	return hi * Math.hypot(wx, wy, wz);
+	return hi * far;
 };
 
 // Where this arm's hand goes to be out of them all (in his own frame, from
@@ -657,10 +678,13 @@ export const handsOffBodies = (
 			const more = them
 				? keptOffBy(p, k > 0 ? armMoved(arm, by) : arm, them)
 				: undefined;
+			const mw = more
+				? w * (1 - smooth01((len(more) - LEFT_ALL) / LEFT_NONE))
+				: 0;
 			const v = [
-				Math.round((by.f + (more ? more.f * w : 0)) / q),
-				Math.round((by.s + (more ? more.s * w : 0)) / q),
-				Math.round((by.u + (more ? more.u * w : 0)) / q),
+				Math.round((by.f + (more ? more.f * mw : 0)) / q),
+				Math.round((by.s + (more ? more.s * mw : 0)) / q),
+				Math.round((by.u + (more ? more.u * mw : 0)) / q),
 			] as [number, number, number];
 			if (v[0] !== 0 || v[1] !== 0 || v[2] !== 0) {
 				off[hand] = v;

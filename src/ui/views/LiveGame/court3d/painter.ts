@@ -56,7 +56,7 @@ export const ctxPainter = (ctx: PicPen, cam: Camera): Painter => ({
 			return;
 		}
 		if (add) {
-			ctx.globalCompositeOperation = "lighter";
+			ctx.globalCompositeOperation = "screen";
 		}
 		drawTexturedPlane(ctx, cam, plane, img, cols, rows, alpha);
 		if (add) {

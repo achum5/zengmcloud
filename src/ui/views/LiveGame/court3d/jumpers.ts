@@ -338,6 +338,11 @@ export const jumperTimingOf = (anim: JumperAnim): JumperTiming => {
 	return jumperTiming({ base, release });
 };
 
+// When he starts reaching for the floor - and when he is down on it, into
+// his knees.
+const reachingAt = (b: JumperBase) => b.land - (b.land - b.off) * 0.1;
+const downAt = (b: JumperBase) => Math.min(0.97, b.land + 0.06);
+
 // HIS LEGS through the shot: the keys, each joint it sets.
 export const baseKeys = (b: JumperBase): [number, JumperKey][] => {
 	const air = (u: number, k: number): JumperKey => {
@@ -358,7 +363,7 @@ export const baseKeys = (b: JumperBase): [number, JumperKey][] => {
 	};
 	const air0 = b.off + (b.land - b.off) * 0.12;
 	const top = b.off + (b.land - b.off) * 0.45;
-	const air1 = b.land - (b.land - b.off) * 0.1;
+	const air1 = reachingAt(b);
 	return [
 		[
 			0,
@@ -418,7 +423,7 @@ export const baseKeys = (b: JumperBase): [number, JumperKey][] => {
 			},
 		],
 		[
-			Math.min(0.97, b.land + 0.06),
+			downAt(b),
 			{
 				hipN: 6 - b.split * 0.5,
 				kneeN: b.landKnee,
@@ -442,6 +447,45 @@ export const baseKeys = (b: JumperBase): [number, JumperKey][] => {
 			},
 		],
 	];
+};
+
+// Two sets of keys, each its own joints, as one: every key of either has the
+// joints of both, those of the other where it has them then.
+const together = (
+	a: [number, JumperKey][],
+	b: [number, JumperKey][],
+): [number, JumperKey][] => {
+	const at = (keys: [number, JumperKey][], u: number): JumperKey => {
+		let was: JumperKey = {};
+		let from = 0;
+		for (const [t, k] of keys) {
+			const now = { ...was, ...k };
+			if (t >= u) {
+				if (t === u) {
+					return now;
+				}
+				const w = (u - from) / (t - from);
+				const mixed: JumperKey = { ...was };
+				for (const j of Object.keys(was) as (keyof JumperKey)[]) {
+					mixed[j] = was[j]! + (now[j]! - was[j]!) * w;
+				}
+				return mixed;
+			}
+			was = now;
+			from = t;
+		}
+		return was;
+	};
+	// (Two keys at one time, but for the last of its decimals, are one.)
+	const times = [...a, ...b]
+		.map(([t]) => t)
+		.sort((x, y) => x - y)
+		.filter((t, i, all) => i === 0 || t - all[i - 1]! > 1e-6);
+	const first = b[0]![0];
+	return times.map((t) => [
+		t,
+		t < first ? at(a, t) : { ...at(a, t), ...at(b, t) },
+	]);
 };
 
 // HIS ARMS through the shot: the keys, each joint it sets.
@@ -546,7 +590,7 @@ export const releaseKeys = (
 				...(r.push ? { shF: r.relSh - 18, elF: 40 } : {}),
 			},
 		],
-		// The snap, and the gooseneck held with the guide hand up beside it.
+		// The snap, and the gooseneck held.
 		[
 			snapAt,
 			{
@@ -554,10 +598,6 @@ export const releaseKeys = (
 				elN: r.relEl + 1,
 				wrN: r.snap * 0.8,
 				free: 1,
-				shF: r.guideSh,
-				elF: r.guideEl,
-				abF: r.guideAb,
-				wrF: 12,
 			},
 		],
 		[
@@ -566,23 +606,16 @@ export const releaseKeys = (
 				shN: r.relSh - 2,
 				elN: r.relEl + 3,
 				wrN: r.snap,
-				shF: r.guideSh - 6,
-				elF: r.guideEl + 4,
 			},
 		],
-		// And down: the guide hand first - down out to his side, its elbow
-		// giving, not the arm swung down straight out in front of him - the
-		// shooting arm after it.
+		// And down, the shooting arm (the guide hand comes down before it: see
+		// guideKeys).
 		[
 			Math.min(0.99, held + (1 - held) * 0.3),
 			{
 				shN: r.relSh - 4 - (r.holdTo < b.land ? 30 : 0),
 				elN: r.relEl + 4 + (r.holdTo < b.land ? 40 : 0),
 				wrN: r.snap * 0.95,
-				shF: 84,
-				elF: 70,
-				abF: 52,
-				wrF: 10,
 			},
 		],
 		[
@@ -592,10 +625,6 @@ export const releaseKeys = (
 				elN: r.holdTo < b.land ? 66 : r.relEl + 6,
 				abN: r.holdTo < b.land ? 52 : r.setAb * 0.6,
 				wrN: r.snap * 0.9,
-				shF: 26,
-				elF: 46,
-				abF: 30,
-				wrF: 0,
 			},
 		],
 		[
@@ -604,13 +633,35 @@ export const releaseKeys = (
 				shN: r.holdTo < b.land ? 18 : r.relSh - 12,
 				elN: r.holdTo < b.land ? 38 : r.relEl + 8,
 				...(r.holdTo < b.land ? { abN: 18 } : {}),
-				shF: 10,
-				elF: 32,
-				abF: 12,
 			},
 		],
 	);
-	return keys;
+	return together(keys, guideKeys(r, b, snapAt, held));
+};
+
+// HIS GUIDE HAND, off the ball: up beside the shooting arm as he hangs, and
+// down as he comes down onto the floor - out to his side, its elbow giving,
+// not the arm swung down straight out in front of him - over the quarter of
+// a second and more an arm takes to come down, before the shooting arm,
+// whose follow-through he may hold till he is settled. On its own time, not
+// that one's: waiting for it to be done, the guide hand had what was left of
+// the shot to get to his side in, a twentieth of a second. (At his legs'
+// own keys: no more of them for it.)
+const guideKeys = (
+	r: JumperRelease,
+	b: JumperBase,
+	snapAt: number,
+	held: number,
+): [number, JumperKey][] => {
+	return [
+		[snapAt, { shF: r.guideSh, elF: r.guideEl, abF: r.guideAb, wrF: 12 }],
+		[
+			Math.min(held, reachingAt(b)),
+			{ shF: r.guideSh - 6, elF: r.guideEl + 4, abF: r.guideAb, wrF: 12 },
+		],
+		[downAt(b), { shF: 84, elF: 70, abF: 52, wrF: 10 }],
+		[1, { shF: 10, elF: 32, abF: 12, wrF: 0 }],
+	];
 };
 
 // WHICH IS HIS. What the game knows of him, each 0 (next to none) to 1 (as
