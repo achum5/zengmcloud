@@ -370,6 +370,7 @@ export const stagePlane = ({
 	team,
 	seed,
 	mood = "happy",
+	walls,
 }: {
 	seats: RoomSeat[];
 	players: PlanePlayer[];
@@ -378,6 +379,8 @@ export const stagePlane = ({
 	seed: string;
 	// How they are by how the last game went.
 	mood?: TeamDayMood;
+	// The cabin itself (see stageKit.ts assemble).
+	walls?: Room;
 }): Staged => {
 	const rng = makeCourtRng(`plane|${seed}`);
 	const club = seats.filter((s) => s.kind === "club");
@@ -703,5 +706,6 @@ export const stagePlane = ({
 		],
 		cast: [...cast, ...crew],
 		shots,
+		walls,
 	});
 };

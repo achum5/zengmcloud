@@ -10,6 +10,7 @@ import type { TeamDay } from "../../../../../common/teamDay.ts";
 import type { CourtStyle } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { crewBody } from "../crew.ts";
+import { BASKETS, filmed, seenOf } from "../camerawork.ts";
 import { castState, shotOf } from "../draftStage.ts";
 import { BALL_R, withBody, type PlayerState } from "../evaluate.ts";
 import { lightness, shade, type Look } from "../figure.ts";
@@ -28,7 +29,6 @@ import { practiceDress, type ShootTeam } from "./shootaroundScene.ts";
 import {
 	across,
 	byDark,
-	cameraLoop,
 	coachesOf,
 	DAY_LOOP,
 	DAY_MS,
@@ -38,8 +38,7 @@ import {
 	loopBeats,
 	muted,
 	saturation,
-	STOOD,
-	takesOf,
+	worthOf,
 	vividOf,
 	type Placed,
 	type Staged,
@@ -778,22 +777,32 @@ export const stageGym = ({
 						: []),
 					side,
 				];
-	// (Where everybody is at a time: whatever his build.)
+	// (Where everybody is at a time: of a usual build till he has been drawn.)
 	const anyBody = bodyOf(78, 215);
-	const cameraAt = cameraLoop(
-		takesOf(takes, WARMUP_MS, (t) => [
+	const worth = worthOf(cast);
+	const cameraAt = filmed(
+		takes,
+		WARMUP_MS,
+		(t) => [
 			...(warm
-				? warmupAt(warm, t % WARMUP_MS, () => anyBody).players.map((p) => ({
-						x: p.x,
-						y: p.y,
-						top: STOOD,
-					}))
+				? warmupAt(
+						warm,
+						t % WARMUP_MS,
+						(pid) => castBody.get(pid) ?? bodies?.(pid) ?? anyBody,
+					).players.map((p) =>
+						seenOf(
+							p,
+							castBody.get(p.pid) ?? bodies?.(p.pid) ?? anyBody,
+							worth(p.pid),
+						),
+					)
 				: []),
 			...placed.map((s) => {
-				const st = castState(s.pid, s.beats, t % DAY_LOOP, () => 0);
-				return { x: st.x, y: st.y, top: s.hips === undefined ? STOOD : 4.5 };
+				const body = castBody.get(s.pid) ?? bodies?.(s.pid) ?? anyBody;
+				return seenOf(stateOf(s, t, body), body, worth(s.pid));
 			}),
-		]),
+		],
+		{ ...room, boxes: BASKETS },
 	);
 
 	const sat = placed.filter((s) => s.pid >= 0);

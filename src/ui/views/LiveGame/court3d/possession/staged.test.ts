@@ -3,10 +3,12 @@ import { compileCourt } from "../director.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import * as loop from "./loop.ts";
 
-// What the ten were given and what came of it, each time the sim steps them.
+// What the ten were given and what came of it, each time the sim steps them:
+// copied there and then, as each man's is let go of once he is laid.
 const seen: {
 	x: Parameters<typeof loop.defendTogether>[0];
-	out: ReturnType<typeof loop.defendTogether>;
+	anims: ReturnType<typeof loop.defendTogether>["anims"];
+	steps: Map<number, { t: number }[]>;
 }[] = [];
 vi.mock("./loop.ts", async (actual) => {
 	const real = await actual<typeof loop>();
@@ -14,7 +16,11 @@ vi.mock("./loop.ts", async (actual) => {
 		...real,
 		defendTogether: (x: Parameters<typeof loop.defendTogether>[0]) => {
 			const out = real.defendTogether(x);
-			seen.push({ x, out });
+			seen.push({
+				x,
+				anims: new Map(out.anims),
+				steps: new Map([...out.samples].map(([pid, s]) => [pid, s.list()])),
+			});
 			return out;
 		},
 	};
@@ -53,10 +59,10 @@ describe("3D possession sim: a game staged by it", () => {
 		let offOwn = 0;
 		let hold = 0;
 		let holdOwn = 0;
-		for (const { x, out } of seen) {
+		for (const { x, anims, steps } of seen) {
 			for (const tr of x.men) {
-				const anim = out.anims.get(tr.pid);
-				for (const s of out.samples.get(tr.pid) ?? []) {
+				const anim = anims.get(tr.pid);
+				for (const s of steps.get(tr.pid) ?? []) {
 					if (!x.live.hit(s.t, s.t + 1) || x.skipAt(s.t)) {
 						continue;
 					}

@@ -1,5 +1,6 @@
 import { makeCourtRng } from "../../courtRng.ts";
 import { crewBody } from "../crew.ts";
+import { BASKETS, filmed, seenOf } from "../camerawork.ts";
 import { castState, shotOf } from "../draftStage.ts";
 import { BALL_R, withBody, type BallState } from "../evaluate.ts";
 import { kitsFor, lightness, type Look } from "../figure.ts";
@@ -9,13 +10,11 @@ import { bodyOf, type Body } from "../poses.ts";
 import {
 	across,
 	byDark,
-	cameraLoop,
 	coachesOf,
 	DAY_LOOP,
 	DAY_MS,
 	loopBeats,
-	STOOD,
-	takesOf,
+	worthOf,
 	type Staged,
 	type Take,
 } from "./stageKit.ts";
@@ -238,17 +237,26 @@ export const stageShootaround = ({
 			),
 		},
 	];
-	// (Where everybody is at a time: whatever his build.)
+	// (Where everybody is at a time: of a usual build till he has been drawn.)
 	const anyBody = bodyOf(78, 215);
-	const cameraAt = cameraLoop(
-		takesOf(takes, WARMUP_MS, (t) => [
-			...warmupAt(warm, t % WARMUP_MS, () => anyBody).players.map((p) => ({
-				x: p.x,
-				y: p.y,
-				top: STOOD,
-			})),
-			{ ...coachAt, top: STOOD },
-		]),
+	const worth = worthOf(cast);
+	const buildOf = (pid: number) =>
+		castBody.get(pid) ?? bodies?.(pid) ?? anyBody;
+	const cameraAt = filmed(
+		takes,
+		WARMUP_MS,
+		(t) =>
+			[
+				...warmupAt(warm, t % WARMUP_MS, buildOf).players,
+				castState(-11, coachBeats, t % DAY_LOOP, () => 0),
+			].map((p) => seenOf(p, buildOf(p.pid), worth(p.pid))),
+		// (The arena's stands are nowhere near them.)
+		{
+			pos: new Int16Array(),
+			index: new Uint16Array(),
+			unit: 1,
+			boxes: BASKETS,
+		},
 	);
 
 	const tl = { ...warm.tl, end: DAY_MS };

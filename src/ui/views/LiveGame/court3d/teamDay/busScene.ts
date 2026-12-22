@@ -216,11 +216,14 @@ export const stageBus = ({
 	players,
 	team,
 	seed,
+	walls,
 }: {
 	seats: BusSeat[];
 	players: BusPlayer[];
 	team: BusTeam;
 	seed: string;
+	// The coach itself (see stageKit.ts assemble).
+	walls?: Room;
 }): Staged => {
 	const rng = makeCourtRng(`bus|${seed}`);
 	const rowOf = (s: BusSeat) => Math.round((s.x - FIRST_ROW) / PITCH);
@@ -473,5 +476,6 @@ export const stageBus = ({
 		})),
 		cast,
 		shots,
+		walls,
 	});
 };
