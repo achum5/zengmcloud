@@ -227,11 +227,11 @@ type Actor = {
 	kind: Kind;
 	from: number;
 	until: number;
-	who: number;
+	who: number | undefined;
 	across: number;
 	above: number;
 	// The voice he last took in.
-	heard: number;
+	heard: number | undefined;
 	// His head round from where the scene has it, how fast (degrees, a
 	// second), his head tipped over.
 	off: number;
@@ -271,23 +271,37 @@ const drift = (pid: number, k: number, t: number) =>
 // (Not drawn yet: about how high they are, ft.)
 const EYES_UP = 6.1;
 const EYES_SAT = 4.1;
-const eyesOf = (a: Actor): Pt3 => {
+// (Into `out`: everybody's, every frame, nothing thrown away - a phone's
+// frames wait while what is thrown away is swept up.)
+const eyesOf = (a: Actor, out: Pt3): Pt3 => {
 	const { st } = a;
 	const e = a.act.eyes;
-	if (e && Math.hypot(e.x - st.x, e.y - st.y) < 3) {
-		return e;
-	}
-	return { x: st.x, y: st.y, z: st.z + (a.way.sat ? EYES_SAT : EYES_UP) };
+	const drawn = !!e && Math.hypot(e.x - st.x, e.y - st.y) < 3;
+	out.x = drawn ? e.x : st.x;
+	out.y = drawn ? e.y : st.y;
+	out.z = drawn ? e.z : st.z + (a.way.sat ? EYES_SAT : EYES_UP);
+	return out;
 };
+const mine: Pt3 = { x: 0, y: 0, z: 0 };
+const theirs: Pt3 = { x: 0, y: 0, z: 0 };
 // Which way another is from him, from the way his body faces (degrees), and
 // how far (ft).
-const toward = (a: Actor, x: number, y: number): [number, number] => {
-	const dx = x - a.st.x;
-	const dy = y - a.st.y;
-	return [
-		wrap180(Math.atan2(dy, dx) / DEG - a.st.yaw / DEG),
-		Math.hypot(dx, dy),
-	];
+const toward = (a: Actor, x: number, y: number): number =>
+	wrap180(Math.atan2(y - a.st.y, x - a.st.x) / DEG - a.st.yaw / DEG);
+const away = (a: Actor, x: number, y: number): number =>
+	Math.hypot(x - a.st.x, y - a.st.y);
+const byPid = (
+	here: readonly Actor[],
+	pid: number | undefined,
+): Actor | undefined => {
+	if (pid !== undefined) {
+		for (const o of here) {
+			if (o.pid === pid) {
+				return o;
+			}
+		}
+	}
+	return undefined;
 };
 
 // How much his head goes this way and that on its own: stood for a picture,
@@ -295,15 +309,12 @@ const toward = (a: Actor, x: number, y: number): [number, number] => {
 const calmOf = (way: Way) => (way.kind === "ease" ? 1 : 0.35);
 // Talking to each other.
 const together = (a: Actor, b: Actor) => {
-	const [rel, d] = toward(a, b.st.x, b.st.y);
-	if (d < TALK_FT) {
-		return true;
-	}
-	const [back] = toward(b, a.st.x, a.st.y);
+	const d = away(a, b.st.x, b.st.y);
 	return (
-		d < ACROSS_FT &&
-		Math.abs(rel - (a.st.look ?? 0)) < FACING &&
-		Math.abs(back - (b.st.look ?? 0)) < FACING
+		d < TALK_FT ||
+		(d < ACROSS_FT &&
+			Math.abs(toward(a, b.st.x, b.st.y) - (a.st.look ?? 0)) < FACING &&
+			Math.abs(toward(b, a.st.x, a.st.y) - (b.st.look ?? 0)) < FACING)
 	);
 };
 const NOD_MS = 460;
@@ -323,6 +334,9 @@ export type Actors = {
 export const makeActors = (): Actors => {
 	const actors = new Map<number, Actor>();
 	let frame = 0;
+	// (This frame's: everybody there, how long since the last of each.)
+	const here: Actor[] = [];
+	const dts: number[] = [];
 	const next = (a: Actor) => hash01(a.pid, 1000 + a.n++);
 
 	// Whom he looks at next.
@@ -348,10 +362,11 @@ export const makeActors = (): Actors => {
 			if (o === a) {
 				continue;
 			}
-			const [rel, d] = toward(a, o.st.x, o.st.y);
+			const d = away(a, o.st.x, o.st.y);
 			if (d > 60 || d < 0.6) {
 				continue;
 			}
+			const rel = toward(a, o.st.x, o.st.y);
 			const far = Math.min(Math.abs(rel), Math.abs(rel - given));
 			const voice = o.voice > 0 && !talking;
 			// (The man beside him only to talk to.)
@@ -382,8 +397,10 @@ export const makeActors = (): Actors => {
 			add(w, voice ? "voice" : "man", o);
 		}
 		if (ball) {
-			const [rel, d] = toward(a, ball.x, ball.y);
-			if (Math.abs(rel) < ROUND[1] && d < BALL_FT) {
+			if (
+				Math.abs(toward(a, ball.x, ball.y)) < ROUND[1] &&
+				away(a, ball.x, ball.y) < BALL_FT
+			) {
 				add(few * DRAW.ball, "ball");
 			}
 		}
@@ -417,7 +434,7 @@ export const makeActors = (): Actors => {
 					? LONG.told
 					: LONG[bestKind];
 		a.kind = bestKind;
-		a.who = best?.pid ?? 0;
+		a.who = best?.pid;
 		a.from = t;
 		a.until = t + between(long, next(a) ** 1.4);
 		if (bestKind === "ahead") {
@@ -479,20 +496,20 @@ export const makeActors = (): Actors => {
 			act.roll = 2.5 * drift(a.pid, 505, t / 3);
 			act.grin = 0;
 			act.smile = act.brow = act.frown = act.voice = 0;
-			act.on = { ...eyesOf(a) };
+			eyesOf(a, act.on);
 			act.on.x += Math.cos(st.yaw) * FAR;
 			act.on.y += Math.sin(st.yaw) * FAR;
 			act.on.z -= 4;
 			return;
 		}
 		// Somebody new talking, somebody up to something: round to him soon.
-		let heard = 0;
+		let heard: number | undefined;
 		if (a.voice <= 0) {
 			let near = 30;
 			for (const o of here) {
 				if (o !== a && o.voice > 0) {
-					const [rel, d] = toward(a, o.st.x, o.st.y);
-					if (d < near && Math.abs(rel) < roundTo(d)[1]) {
+					const d = away(a, o.st.x, o.st.y);
+					if (d < near && Math.abs(toward(a, o.st.x, o.st.y)) < roundTo(d)[1]) {
 						near = d;
 						heard = o.pid;
 					}
@@ -501,55 +518,47 @@ export const makeActors = (): Actors => {
 		}
 		if (heard !== a.heard) {
 			a.heard = heard;
-			if (heard !== 0 && !(a.kind === "voice" && a.who === heard)) {
+			if (heard !== undefined && !(a.kind === "voice" && a.who === heard)) {
 				a.until = Math.min(a.until, t + between(SOON, next(a)));
 			}
 		}
-		const was = a.act.on;
-		let who =
-			a.kind === "man" || a.kind === "voice"
-				? here.find((o) => o.pid === a.who)
-				: undefined;
-		if (t >= a.until || (a.who !== 0 && !who)) {
+		const { on } = act;
+		const before = dt < 0 ? 0 : toward(a, on.x, on.y);
+		let who = byPid(here, a.who);
+		if (t >= a.until || (a.who !== undefined && !who)) {
 			pick(a, here, t, ball);
-			who = here.find((o) => o.pid === a.who && a.who !== 0);
+			who = byPid(here, a.who);
 		}
 
 		// What his eyes are on.
-		const me = eyesOf(a);
-		let on: Pt3;
+		const me = eyesOf(a, mine);
 		if (who) {
 			// (From one of his eyes to the other, his mouth.)
-			const e = eyesOf(who);
+			const e = eyesOf(who, theirs);
 			const k = Math.floor((t - a.from) / (450 + 500 * hash01(a.pid, 21)));
 			const s = (hash01(a.pid, k + 2000) - 0.5) * 0.22;
-			on = {
-				x: e.x - Math.sin(who.st.yaw) * s,
-				y: e.y + Math.cos(who.st.yaw) * s,
-				z: e.z - (hash01(a.pid, k + 3000) < 0.25 ? 0.2 : 0),
-			};
+			on.x = e.x - Math.sin(who.st.yaw) * s;
+			on.y = e.y + Math.cos(who.st.yaw) * s;
+			on.z = e.z - (hash01(a.pid, k + 3000) < 0.25 ? 0.2 : 0);
 		} else if (a.kind === "ball" && ball) {
-			on = { x: ball.x, y: ball.y, z: ball.z };
+			on.x = ball.x;
+			on.y = ball.y;
+			on.z = ball.z;
 		} else if (a.kind === "hands") {
 			const k = Math.floor(t / 700);
 			const s = (hash01(a.pid, k + 2000) - 0.5) * 0.12;
-			on = {
-				x: me.x + Math.cos(st.yaw) * 1.1 - Math.sin(st.yaw) * s,
-				y: me.y + Math.sin(st.yaw) * 1.1 + Math.cos(st.yaw) * s,
-				z: me.z - 1.25,
-			};
+			on.x = me.x + Math.cos(st.yaw) * 1.1 - Math.sin(st.yaw) * s;
+			on.y = me.y + Math.sin(st.yaw) * 1.1 + Math.cos(st.yaw) * s;
+			on.z = me.z - 1.25;
 		} else {
 			const w = st.yaw + (given + a.across) * DEG;
-			on = {
-				x: me.x + Math.cos(w) * FAR,
-				y: me.y + Math.sin(w) * FAR,
-				z: me.z + Math.tan((a.above + BOWED * (act.face ?? 0)) * DEG) * FAR,
-			};
+			on.x = me.x + Math.cos(w) * FAR;
+			on.y = me.y + Math.sin(w) * FAR;
+			on.z = me.z + Math.tan((a.above + BOWED * (act.face ?? 0)) * DEG) * FAR;
 		}
-		act.on = on;
 
 		// His head after them.
-		const [at] = toward(a, on.x, on.y);
+		const at = toward(a, on.x, on.y);
 		const rel = wrap180(at - given);
 		const far = Math.abs(rel);
 		let want = 0;
@@ -564,7 +573,6 @@ export const makeActors = (): Actors => {
 		headTo(a, want, dt);
 		// (His eyes off somewhere else: most often a blink on the way.)
 		if (dt >= 0 && a.from === t) {
-			const [before] = toward(a, was.x, was.y);
 			if (Math.abs(wrap180(at - before)) > 16 && next(a) < 0.65) {
 				a.blink = t;
 			}
@@ -614,10 +622,8 @@ export const makeActors = (): Actors => {
 			? 0.93 + 0.07 * drift(a.pid, 531, t)
 			: Math.max(0.2, 0.68 + 0.32 * drift(a.pid, 531, t / 1.6));
 		// (A smile caught: from somebody he looks at who has one.)
-		const theirs = who
-			? Math.max(who.way.grin * who.act.grin, who.act.smile)
-			: 0;
-		const caught = theirs > 0.3 ? 0.4 * theirs : 0;
+		const his = who ? Math.max(who.way.grin * who.act.grin, who.act.smile) : 0;
+		const caught = his > 0.3 ? 0.4 * his : 0;
 		a.smile +=
 			(caught - a.smile) *
 			(dt < 0
@@ -633,8 +639,7 @@ export const makeActors = (): Actors => {
 		ball?: Pt3,
 	): PlayerState[] => {
 		frame++;
-		const here: Actor[] = [];
-		const dts: number[] = [];
+		here.length = dts.length = 0;
 		for (const st of all) {
 			const way = wayOf(st.anim);
 			let a = actors.get(st.pid);
@@ -673,10 +678,10 @@ export const makeActors = (): Actors => {
 					// (As the scene has him to begin with: each off it in his own
 					// time, not all of them as one.)
 					until: t + 2200 * hash01(st.pid, 91),
-					who: 0,
+					who: undefined,
 					across: 0,
 					above: 0,
-					heard: 0,
+					heard: undefined,
 					off: 0,
 					speed: 0,
 					roll: 0,
@@ -728,14 +733,19 @@ export const makeActors = (): Actors => {
 			if (!a.way.talks) {
 				continue;
 			}
-			const mine = hash01(a.pid, turn + 401);
-			const has = here.every(
-				(o) =>
-					o === a ||
-					!o.way.talks ||
-					!together(a, o) ||
-					hash01(o.pid, turn + 401) < mine,
-			);
+			const his = hash01(a.pid, turn + 401);
+			let has = true;
+			for (const o of here) {
+				if (
+					o !== a &&
+					o.way.talks &&
+					hash01(o.pid, turn + 401) >= his &&
+					together(a, o)
+				) {
+					has = false;
+					break;
+				}
+			}
 			if (has) {
 				const { loud, lean } = phraseAt(a.pid, t);
 				// (Never quite 0 with the floor his: he is only getting his
@@ -749,14 +759,15 @@ export const makeActors = (): Actors => {
 			// eyesOn -, his head back round from what he looked at.)
 			if (a.way.kind === "none") {
 				headTo(a, 0, dts[i]!);
-				return Math.abs(a.off) < 0.5
-					? a.st
-					: { ...a.st, look: (a.st.look ?? 0) + a.off };
+				if (Math.abs(a.off) < 0.5) {
+					return a.st;
+				}
+				const st = { ...a.st, look: (a.st.look ?? 0) + a.off };
+				samePose(a.st, st);
+				return st;
 			}
-			step(a, here, t, dts[i]!, ball);
-			const look =
-				(a.st.look ?? 0) + a.off + 0.6 * calmOf(a.way) * drift(a.pid, 541, t);
 			const dt = dts[i]!;
+			step(a, here, t, dt, ball);
 			const quiet = a.way.talks && a.voice === 0 ? 1 : 0;
 			a.hush =
 				dt < 0
@@ -764,21 +775,26 @@ export const makeActors = (): Actors => {
 					: quiet > a.hush
 						? Math.min(1, a.hush + dt / HUSH_MS)
 						: Math.max(0, a.hush - dt / HUSH_MS);
+			const st: PlayerState = { ...a.st, act: a.act };
+			// (Never quite still - only at his ease: on his way somewhere
+			// nobody sees it, and his shoulders, turned with his head, would
+			// have all of him worked out again.)
+			st.look =
+				(a.st.look ?? 0) +
+				a.off +
+				(a.way.kind === "ease" ? 0.6 * drift(a.pid, 541, t) : 0);
 			const rest = LISTENS[a.st.anim];
-			const st: PlayerState = {
-				...a.st,
-				look,
-				act: a.act,
-				...(rest && a.hush > 0 && !a.st.from
-					? {
-							from: {
-								anim: rest,
-								phase: loopPhase(rest, t, a.pid * 0.37),
-								w: smooth(a.hush),
-							},
-						}
-					: {}),
-			};
+			if (rest && a.hush > 0 && !a.st.from) {
+				const phase = loopPhase(rest, t, a.pid * 0.37);
+				if (a.hush >= 1) {
+					// (All of him listening: nothing left to ease from.)
+					st.anim = rest;
+					st.phase = phase;
+				} else {
+					st.from = { anim: rest, phase, w: smooth(a.hush) };
+				}
+				return st;
+			}
 			samePose(a.st, st);
 			return st;
 		});
