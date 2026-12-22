@@ -156,7 +156,12 @@ const HeadlineStage = ({
 			return undefined;
 		}
 		// (His family made from him: see draftKin.ts.)
-		const night = stageDraftNight(pid, { ...likeness, race });
+		const night = stageDraftNight(
+			pid,
+			{ ...likeness, race },
+			undefined,
+			capOf(colors),
+		);
 		// (The room round him in the flesh - the same people at the same
 		// tables all night: see draftGuests.ts.)
 		return withGuests(night, {
@@ -164,7 +169,7 @@ const HeadlineStage = ({
 			focus: night.focus,
 			heedFrom: night.heedFrom,
 		});
-	}, [pid, race, likeness, season]);
+	}, [pid, race, likeness, season, colors]);
 	const info = useMemo(
 		() =>
 			made

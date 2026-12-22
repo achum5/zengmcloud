@@ -407,7 +407,7 @@ const effectCell = () => {
 // Each man's head, drawn from his face (see faces.ts).
 type Head = { sprite?: HeadSprite; skin?: string };
 // Each of the crew as drawn.
-type CrewLook = { look: Look; body: Body; extra?: true };
+type CrewLook = { look: Look; body: Body; extra?: true; waiting?: boolean };
 
 // WHAT THE FRAMES GO BY OF HOW THE GAME LOOKS, and what the page tells it.
 export type CourtLooks = {
@@ -1299,7 +1299,9 @@ export const makeCourtLooks = ({
 						head: head?.sprite,
 					},
 					body: crewBody(m),
-					...(m.extra ? { extra: true as const } : {}),
+					// (Not there till his head is in: no bodies without one at the
+					// back of a scene as it opens.)
+					...(m.extra ? { extra: true as const, waiting: !head } : {}),
 				});
 				crewKept.set(m.pid, { m, head, one: out.get(m.pid)! });
 			}

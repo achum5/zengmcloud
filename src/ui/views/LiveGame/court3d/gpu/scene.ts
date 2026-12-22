@@ -49,6 +49,8 @@ import {
 	TOWEL_WHITE,
 	towelInHand,
 	wornBy,
+	CAP_PIECES,
+	capBy,
 } from "../benchHeld.ts";
 import {
 	benchStates,
@@ -1171,6 +1173,22 @@ export const prepGpu = (
 					piece: wornBy(man.st, man.b.sk, man.body, TOWEL_WHITE, at),
 					at,
 				});
+			}
+			if (man.st.cap) {
+				// (The cap a draft pick is handed, in his hands.)
+				const { crown, panel } = man.st.cap;
+				const outs = CAP_PIECES.map((piece) => {
+					const at = ofOne();
+					gearOnes.push({ piece, at });
+					return at;
+				});
+				capBy(
+					man.st,
+					man.b.sk,
+					man.body,
+					[benchRgb(crown), benchRgb(panel)],
+					outs,
+				);
 			}
 			if (man.st.board || HOLDING.has(man.st.anim)) {
 				// What a man on the bench has in his hand (see benchHeld.ts):

@@ -206,6 +206,8 @@ const WRAPS = new Set<AnimName>([
 	"embraceUp",
 	"embraceMan",
 	"embraceManUp",
+	"embraceGrin",
+	"embraceManGrin",
 ]);
 // (Held: as near as this, feet apart - and an arm only once it is this far
 // round them.)

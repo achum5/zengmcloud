@@ -1,6 +1,7 @@
 import type { Authored } from "./authored.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
+import { holdOn } from "./embrace.ts";
 import type { Pt3 } from "./geometry.ts";
 import { isEasyLoop, loopPhase } from "./loopTime.ts";
 import { ANIMS, type AnimName, type Body, poseAt } from "./poses.ts";
@@ -62,7 +63,7 @@ const AT_EASE =
 const AT_WORK =
 	/^(hold|tip|wipe|hurt|kneelShoot$|shootStand$|benchHurt|sitFloor|crouch|coachKneel)/;
 // (Stood for a picture, what he holds up held still: looking at the lens.)
-const POSED = /^(holdJersey|jersey|execBall|capOn)/;
+const POSED = /^(holdJersey|jersey|execBall|capOn|shakeHeld|shakeOff)/;
 const ASLEEP = new Set<AnimName>(["planeSleep"]);
 
 type Way = {
@@ -805,7 +806,10 @@ export const makeActors = (): Actors => {
 			const moment = a.moment(t, bodyFor);
 			const cast = a.castAt?.(moment.t) ?? [];
 			const n = moment.players.length;
-			const all = act(moment.t, [...moment.players, ...cast], moment.ball);
+			const all = holdOn(
+				act(moment.t, [...moment.players, ...cast], moment.ball),
+				bodyFor,
+			);
 			return {
 				moment: { ...moment, players: all.slice(0, n) },
 				cast: all.slice(n),
