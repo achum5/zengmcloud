@@ -133,7 +133,7 @@ import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
 import { stakesFelt } from "./mood.ts";
-import { watchHeld } from "./held.ts";
+import { watchHeld } from "./heldLog.ts";
 
 // THE 3D COURT: the game as a broadcast - the home team's own floor, the
 // players with their faces, a camera that follows the ball - acting out the

@@ -658,10 +658,6 @@ const OWN_SLACK = 10;
 // passes on trips of 6-9 and 9-13 s 2.1 and 3.1, NBA 2.0 and 3.0.)
 const EARLY_W = 0.6;
 const LAST_W = 3;
-// How much ownTouch.ts ownWay counts, a power of it: fitted to how often a
-// mate 28 ft and more from the shooter had it in the second and a third
-// before his own touch (2,102 NBA trips replayed).
-const OWN_WAY = 2;
 // A pass is in the air this long at the least (tenths): 0.2 s, and no
 // quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
 // splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
@@ -3025,12 +3021,17 @@ export const playLearned = (
 		// (A shot off no credited pass: how likely a mate's catch c tenths on is
 		// to be followed by the shooter's own touch when it is due, that far
 		// from him - ownTouch.ts ownWay. Else, and for the shooter, all one.)
-		const wayW = cfg.ownWay ?? OWN_WAY;
-		const wayOn = wayW > 0 && Number.isFinite(ownL) && ownL >= 0;
-		const onWay = (j: number, c: number): number =>
-			wayOn && j !== shooter
-				? ownWay((rem - lastTo - c) / 10, apart(j, shooter)) ** wayW
-				: 1;
+		// (Squared: fitted to how often a mate 28 ft and more from the shooter
+		// had it in the second and a third before his own touch, 2,102 NBA
+		// trips replayed.)
+		const wayOn = (cfg.ownWay ?? 1) !== 0 && Number.isFinite(ownL) && ownL >= 0;
+		const onWay = (j: number, c: number): number => {
+			if (!wayOn || j === shooter) {
+				return 1;
+			}
+			const w = ownWay((rem - lastTo - c) / 10, apart(j, shooter));
+			return w * w;
+		};
 		// (Looking elsewhere, due to let it go: only a man who can have it
 		// now, the ball there within `look` tenths of as soon as it can be,
 		// by how open the way to him is - see LANE_WAIT.)

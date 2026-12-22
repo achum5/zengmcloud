@@ -195,8 +195,8 @@ export type Settings = {
 	// and 1: off.)
 	earlyTouch?: number;
 	lastPassW?: number;
-	// How much a mate's catch counts by the time and the way left to the
-	// shooter's own touch (ownTouch.ts ownWay); 0: none.
+	// (A mate's catch weighed by the time and the way left to the shooter's
+	// own touch - ownTouch.ts ownWay; on if unsaid, 0 off.)
 	ownWay?: number;
 	// How much the length of the pass counts in where the man throwing it is
 	// laid (mateRoom.ts PASS_LEN); 0: none.
