@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1789,
+		date: "2026-12-22",
+		text: "Hover over the auto play timer or the league clock at the top (hold it down on a phone) for a card with the time left till the next sim or tip, the games still to tip and how long each has, the next few days of the schedule and who's in charge of simming.",
+	},
+	{
 		n: 1788,
 		date: "2026-12-22",
 		text: "3D games now open in the TV camera, framed like a real game broadcast. The old view is still there: gear, Camera, Spot, Broadcast. A camera you picked yourself stays as you had it.",

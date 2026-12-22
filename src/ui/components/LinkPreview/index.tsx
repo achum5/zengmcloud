@@ -25,6 +25,7 @@ import { DayCard } from "./DayCard.tsx";
 import { SeriesCard } from "./SeriesCard.tsx";
 import { RivalryCard } from "./RivalryCard.tsx";
 import { StandingsCard } from "./StandingsCard.tsx";
+import { AutoPlayCard } from "./AutoPlayCard.tsx";
 
 // THE QUICK LOOK at a link (see util/linkPreview.ts): the card, filled in by
 // the worker, by the link. Each one kept till the league moves on.
@@ -105,6 +106,8 @@ const Card = ({
 			<SeriesCard s={preview} />
 		) : preview.kind === "rivalry" ? (
 			<RivalryCard r={preview} />
+		) : preview.kind === "autoPlay" ? (
+			<AutoPlayCard a={preview} />
 		) : (
 			<StandingsCard s={preview} />
 		);
@@ -195,8 +198,12 @@ export const LinkPreviews = () => {
 		(async () => {
 			const preview =
 				(await toWorker("main", "linkPreview", shown.target)) ?? null;
-			// (A live game's is only good for now.)
-			if (!(preview?.kind === "game" && preview.status === "live")) {
+			// (A live game's is only good for now, and auto play's settings can
+			// change with the league where it is.)
+			if (
+				preview?.kind !== "autoPlay" &&
+				!(preview?.kind === "game" && preview.status === "live")
+			) {
 				keep(key, preview);
 			}
 			if (!cancelled) {
