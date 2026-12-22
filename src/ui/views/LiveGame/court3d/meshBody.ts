@@ -1433,7 +1433,7 @@ for (const s of ["R", "L"]) {
 	REST[`foot${s}`] = restFrame(`ankle${s}`, `toe${s}`, true);
 }
 const restLen = (from: string, to: string) => len(sub(jt(to), jt(from)));
-const TORSO_REST = restLen("pelvis", "chest");
+export const TORSO_REST = restLen("pelvis", "chest");
 const NECK_REST = restLen("chest", "head");
 
 // Where a parent's turn (rest frame -> posed frame) carries `v`: its f, s,

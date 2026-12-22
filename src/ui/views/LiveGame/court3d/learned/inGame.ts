@@ -487,10 +487,11 @@ const plantHolds = (
 		}
 		// (Planted at P from g; the shooter at his spot, eased onto it - no
 		// faster than EASE_TOP ft/s, his plant put off till then where the
-		// engine had him catch it far from it.)
+		// engine had him catch it far from it - or start with it, stopped,
+		// far from it: off a board, say.)
 		const px = shot ? eng[e]![2 * m]! : eng[g]![2 * m]!;
 		const py = shot ? eng[e]![2 * m + 1]! : eng[g]![2 * m + 1]!;
-		if (shot && g > c) {
+		if (shot) {
 			while (
 				g < e &&
 				Math.hypot(px - eng[g]![2 * m]!, py - eng[g]![2 * m + 1]!) * 10 >

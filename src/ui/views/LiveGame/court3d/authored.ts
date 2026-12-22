@@ -11,6 +11,7 @@ import type { Mood } from "./mood.ts";
 import type { Warmup } from "./pregame.ts";
 import type { Body } from "./poses.ts";
 import type { Moment, Venue } from "./scene.ts";
+import type { Sat } from "./seated.ts";
 
 // A SCENE WITH NO GAME, AUTHORED - a draft pick called up onto the stage
 // (see draftStage.ts): played by the court in place of the warm-ups, in the
@@ -64,6 +65,9 @@ export type Authored = {
 	// their clothes - pids below any of theirs), and where each is at t.
 	cast?: CrewMember[];
 	castAt?: (t: number) => PlayerState[];
+	// The chair, if any, anybody sat at a spot is on: he is sat up on it, his
+	// hands on its table (see seated.ts).
+	seats?: (x: number, y: number) => Sat | undefined;
 	// Who of the cast the picture is about, with its players: their heads
 	// made first, and drawn with depth all at once with the players' (see
 	// faces.ts HeadSet).

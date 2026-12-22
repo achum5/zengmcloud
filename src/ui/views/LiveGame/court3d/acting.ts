@@ -2,6 +2,7 @@ import type { Authored } from "./authored.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
 import { holdOn } from "./embrace.ts";
+import { handsOn, seatOn } from "./seated.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Pt3 } from "./geometry.ts";
 import { isEasyLoop, loopPhase } from "./loopTime.ts";
@@ -524,7 +525,7 @@ export type Actors = {
 	any: () => boolean;
 	// A scene at t (see authored.ts): its men, and those of its cast.
 	scene: (
-		a: Pick<Authored, "moment" | "castAt" | "mood">,
+		a: Pick<Authored, "moment" | "castAt" | "mood" | "seats">,
 		t: number,
 		bodyFor: (pid: number) => Body,
 	) => { moment: Moment; cast: PlayerState[] };
@@ -1221,16 +1222,17 @@ export const makeActors = (): Actors => {
 			const moment = a.moment(t, bodyFor);
 			const cast = a.castAt?.(moment.t) ?? [];
 			const n = moment.players.length;
-			const all = holdOn(
-				act(
-					moment.t,
-					[...moment.players, ...cast],
-					moment.ball,
-					true,
-					a.mood && ((st) => a.mood!(st.pid, moment.t)),
-				),
-				bodyFor,
+			const { seats } = a;
+			const on = act(
+				moment.t,
+				[...moment.players, ...cast],
+				moment.ball,
+				true,
+				a.mood && ((st) => a.mood!(st.pid, moment.t)),
 			);
+			const all = seats
+				? handsOn(holdOn(seatOn(on, bodyFor, seats), bodyFor), bodyFor, seats)
+				: holdOn(on, bodyFor);
 			return {
 				moment: { ...moment, players: all.slice(0, n) },
 				cast: all.slice(n),

@@ -55,6 +55,7 @@ import {
 	type JumperAnim,
 } from "./jumpers.ts";
 import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
+import type { FingerGrip } from "./handRig.ts";
 import type { Moved } from "./moves/read.ts";
 import { carriedOn } from "./moves/retarget.ts";
 
@@ -12592,6 +12593,59 @@ export const ANIMS = {
 				claspApart: i ? 0 : 0.45,
 			}),
 	},
+	// Waiting on his name: his elbows on the table, his hands locked in front
+	// of his mouth, his head down to them and up again.
+	tableClasp: {
+		kind: "loop",
+		n: 4,
+		fps: 0.5,
+		pose: (i) =>
+			sat({
+				lean: [15, 16, 14, 17][i]!,
+				nod: [5, 11, 1, 8][i]!,
+				clasp: 1,
+				claspOut: 0.86,
+				claspUp: [0.06, 0.14, -0.02, 0.1][i]!,
+				claspApart: 0.05,
+			}),
+	},
+	// A hand out to the shoulder of the one beside him (see embrace.ts, which
+	// lays it there: how much of the way it is, hugN), a pat or two, left
+	// there a while, and back.
+	sitComfort: {
+		kind: "act",
+		n: 16,
+		keys: [
+			[0, SAT],
+			[0.09, sat({ lean: 5, hugN: 0.35, hugF: 0.35 })],
+			[0.2, sat({ lean: 9, hugN: 1, hugF: 1 })],
+			[0.5, sat({ lean: 11, nod: 4, hugN: 1, hugF: 1 })],
+			[0.8, sat({ lean: 9, nod: -2, hugN: 1, hugF: 1, grin: 0.5 })],
+			[0.91, sat({ lean: 6, hugN: 0.35, hugF: 0.35, grin: 0.5 })],
+			[1, sat({ grin: 0.3 })],
+		],
+	},
+	// His phone out of his jacket and up to his ear (see embrace.ts, his hand;
+	// benchHeld.ts, his phone), listening, a nod, saying a word or two - and
+	// put away again.
+	sitCall: {
+		kind: "act",
+		n: 24,
+		keys: [
+			[0, SAT],
+			[0.05, sat({ lean: 8, nod: 12, heartN: 1 })],
+			[0.09, sat({ lean: 9, nod: 10, heartN: 0.5, hugN: 0.3 })],
+			[0.15, sat({ lean: 10, nod: 4, hugN: 1 })],
+			[0.32, sat({ lean: 13, nod: 9, hugN: 1 })],
+			[0.4, sat({ lean: 12, nod: 2, hugN: 1 })],
+			[0.46, sat({ lean: 12, nod: 11, hugN: 1 })],
+			[0.62, sat({ lean: 9, nod: 1, hugN: 1, grin: 0.4 })],
+			[0.82, sat({ lean: 12, nod: 7, hugN: 1, grin: 0.5 })],
+			[0.9, sat({ lean: 9, nod: 10, heartN: 0.5, hugN: 0.3, grin: 0.4 })],
+			[0.95, sat({ lean: 8, nod: 10, heartN: 1, grin: 0.4 })],
+			[1, sat({ grin: 0.4 })],
+		],
+	},
 	// Up out of his chair - and the same, grinning.
 	tableUp: { kind: "act", n: 8, keys: TABLE_UP },
 	tableUpGrin: { kind: "act", n: 8, keys: grinning(TABLE_UP) },
@@ -18320,6 +18374,9 @@ export type HandOn = {
 	elbow: V3;
 	// How much of the arm it is (0 to 1).
 	w: number;
+	// His fingers round something in it (as his own pose has them, if not
+	// said).
+	grip?: FingerGrip;
 };
 export type HoldOn = {
 	// And how much further he leans, bends his knees and bows his head to

@@ -23,11 +23,15 @@ import {
 
 // Which piece, and over which of each act (its phase) it is in his hand.
 const IN_HAND: Partial<
-	Record<AnimName, { piece: "bottle" | "towel"; from: number; to: number }>
+	Record<
+		AnimName,
+		{ piece: "bottle" | "towel" | "phone"; from: number; to: number }
+	>
 > = {
 	benchDrink: { piece: "bottle", from: 0.19, to: 0.9 },
 	benchTowel: { piece: "towel", from: 0.17, to: 0.86 },
 	benchUpTowel: { piece: "towel", from: 0, to: 2 },
+	sitCall: { piece: "phone", from: 0.06, to: 0.94 },
 };
 // And held up in both hands to look at (see inHands.ts), all the while:
 // his phone, his hand of cards.
@@ -94,6 +98,9 @@ const TIP_BY = 0.6;
 // out either way (degrees), with his arm (see poses.ts towelSwing).
 const SWING_OUT = 30;
 
+// His phone at his ear: so far in from the middle of his hand (feet).
+const PHONE_IN = 0.07;
+
 const norm = (v: V3): V3 => {
 	const l = Math.hypot(v.f, v.s, v.u) || 1;
 	return { f: v.f / l, s: v.s / l, u: v.u / l };
@@ -137,6 +144,27 @@ export const heldBy = (
 	// (The hand that does it: his right, or his left the other way round.)
 	const arm = st.mirror ? sk.armL : sk.armR;
 	const grip = gripIn(arm);
+	if (h.piece === "phone") {
+		// (At his ear: up it the way his fingers go, its face in to his head.)
+		const X = norm({
+			f: (arm.tip ?? arm.end).f - arm.end.f,
+			s: (arm.tip ?? arm.end).s - arm.end.s,
+			u: (arm.tip ?? arm.end).u - arm.end.u,
+		});
+		const to = {
+			f: sk.head.f - grip.f,
+			s: sk.head.s - grip.s,
+			u: sk.head.u - grip.u,
+		};
+		const k = to.f * X.f + to.s * X.s + to.u * X.u;
+		const Z = norm({ f: to.f - X.f * k, s: to.s - X.s * k, u: to.u - X.u * k });
+		const at = {
+			f: grip.f + Z.f * PHONE_IN,
+			s: grip.s + Z.s * PHONE_IN,
+			u: grip.u + Z.u * PHONE_IN,
+		};
+		return put(st, at, X, Z, color, out, o, h.piece);
+	}
 	let Z: V3 = { f: 0, s: 0, u: 1 };
 	if (h.piece === "bottle") {
 		const m = mouthOf(body, sk.head);
