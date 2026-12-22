@@ -173,7 +173,11 @@ laid from his place, for him alone; his place is drawn as the action starts,
 from where he is and how he is going then, and goes with his catch or shot if
 he has one; he is due there by the smoothest way from how he is going. A
 screener off the ball sets it only where he can be by then, and stays the less
-the farther he goes after. `settings.oneWay` 0 turns it off.
+the farther he goes after. `settings.oneWay` 0 turns it off. A mate with
+nothing else to do is kept to the smoothest way to his key (`KEY_W`,
+`KEY_NEAR`; `settings.keyW` 0 turns that off), which is laid on from the way he
+is going (`FORM_WAY`), and laid again as he sets off in behind the help
+(`keyIn` in `engine.ts`).
 
 **He goes on the way he is going** (`goOn.ts`). What the men are told says where
 to be 0.4 s on, most of it whichever way they are running now, and that turned

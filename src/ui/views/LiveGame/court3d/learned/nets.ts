@@ -272,6 +272,11 @@ export type Settings = {
 	behindW?: number;
 	// (And how the five are laid round him - FORM_ROOM if unsaid.)
 	formRoom?: number[][][];
+	// (How hard a mate with nothing else asked of him is kept to the smooth way
+	// to his key - oneWay.ts; KEY_W if unsaid, 0 off - and how his key is laid
+	// on from the way he is going, FORM_WAY if unsaid.)
+	keyW?: number;
+	formWay?: number[][][];
 	// (A handoff called is the next pass, and no other pass is one -
 	// handoff.ts; on if unsaid, 0 off.)
 	handoffs?: number;

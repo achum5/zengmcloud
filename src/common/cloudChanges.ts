@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1742,
+		n: 1743,
 		date: "2026-12-22",
 		text: "3D passes across the court are shorter, closer to the NBA's: a man about to throw one moves toward his teammate first instead of heaving it from where he caught it, and a teammate far from the shooter is no longer handed the ball with a second left for him to get it there. Half-court passes of 28 to 40 feet went from about 34 a game to 28 (NBA teams throw 19).",
+	},
+	{
+		n: 1742,
+		date: "2026-12-22",
+		text: "3D teammates without the ball get to their spot and settle there. Before, many ran on past where they were going and had to come back, or were still well off it when the ball was caught.",
 	},
 	{
 		n: 1741,
