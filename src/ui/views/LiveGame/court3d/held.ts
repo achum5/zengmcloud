@@ -43,9 +43,13 @@ type Entry = {
 	kind: HeldKind;
 	ref: WeakRef<object>;
 	bytes: number;
-	// (As big as it is when counted - a canvas, made bigger or let go of.)
-	size?: (it: object) => number;
 };
+// As big as it is when counted - a canvas, made bigger or let go of. Kept
+// with the thing itself, not in the count: how to size something can hold
+// on to it (a function made where the thing was made keeps what is there),
+// and then the count would keep it for good - as it did every game's
+// sounds, 24 MB more a game on a phone (12-21).
+const sizes = new WeakMap<object, (it: object) => number>();
 const entries: Entry[] = [];
 const keyed = new WeakMap<object, Entry>();
 const counted = new WeakSet<object>();
@@ -62,26 +66,28 @@ export const holdSize = (
 	if (typeof WeakRef === "undefined") {
 		return;
 	}
-	const size = typeof bytes === "function" ? bytes : undefined;
 	const n = typeof bytes === "number" ? bytes : 0;
+	const sized = () => {
+		if (typeof bytes === "function") {
+			sizes.set(it, bytes);
+		} else {
+			sizes.delete(it);
+		}
+	};
 	if (key) {
 		const had = keyed.get(key);
 		if (had) {
+			sized();
 			had.ref = new WeakRef(it);
 			had.bytes = n;
-			had.size = size;
 			had.kind = kind;
 			return;
 		}
 	} else if (counted.has(it)) {
 		return;
 	}
-	const e: Entry = {
-		kind,
-		ref: new WeakRef(it),
-		bytes: n,
-		...(size && { size }),
-	};
+	sized();
+	const e: Entry = { kind, ref: new WeakRef(it), bytes: n };
 	entries.push(e);
 	if (key) {
 		keyed.set(key, e);
@@ -95,7 +101,6 @@ export const letGoHeld = (key: object) => {
 	if (e) {
 		keyed.delete(key);
 		e.bytes = 0;
-		e.size = undefined;
 		e.ref = new WeakRef(NOTHING);
 	}
 };
@@ -130,7 +135,7 @@ export const heldNow = (): HeldNow => {
 			continue;
 		}
 		entries[w++] = e;
-		const b = e.size ? e.size(it) : e.bytes;
+		const b = sizes.get(it)?.(it) ?? e.bytes;
 		const o = (out[e.kind] ??= { bytes: 0, n: 0 });
 		o.bytes += b;
 		o.n += b > 0 ? 1 : 0;

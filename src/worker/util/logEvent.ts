@@ -1,4 +1,5 @@
 import { idb } from "../db/index.ts";
+import { clockGamesLiveTill } from "./clockGames.ts";
 import g from "./g.ts";
 import { eventDate } from "./eventDate.ts";
 import { toUIWithoutWaiting } from "./toUI.ts";
@@ -14,6 +15,9 @@ import { showOrHoldNotification } from "./liveNotifications.ts";
 // Really, pids, tids, and type should not be optional if saveToDb is true
 type LogEventOptions<SaveToDb> = {
 	extraClass?: string;
+	// The games it's news of, where nothing else about it says so: its
+	// pop-up waits for the last of them (liveNotifications.ts).
+	gids?: number[];
 	hideInLiveGame?: boolean;
 	// The league it's news of, for its pop-up: "college", a school's, pops
 	// up on the college side of the Pro/College switch only. Taken from the
@@ -29,6 +33,7 @@ type LogEventOptions<SaveToDb> = {
 const logEvent = async <SaveToDb extends boolean = true>(
 	{
 		extraClass,
+		gids,
 		hideInLiveGame,
 		level,
 		onClose,
@@ -46,10 +51,12 @@ const logEvent = async <SaveToDb extends boolean = true>(
 		}
 
 		const date = event.date ?? (await eventDate());
+		const liveTill = clockGamesLiveTill();
 		result = await idb.cache.events.add({
 			...event,
 			season: g.get("season"),
 			...(date === undefined ? {} : { date }),
+			...(liveTill === undefined ? {} : { liveTill }),
 		});
 	}
 
@@ -85,6 +92,7 @@ const logEvent = async <SaveToDb extends boolean = true>(
 					text,
 					type: event.type,
 					tids: event.tids,
+					gids,
 					// (None outside a league, where nothing is held.)
 					season: saveToDb ? g.get("season") : undefined,
 				},

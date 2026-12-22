@@ -74,6 +74,11 @@ class StagingWorker {
 	static at = 0;
 	static mostAt = 0;
 	static finishMs = 0;
+	// (Lines gone through this slowly, by where the part begins: its
+	// director told, and the part sent back, only then.)
+	static slow: { from: number; ms: number } | undefined;
+	// (Which worker each part went to.)
+	static by: StagingWorker[] = [];
 	constructor() {
 		setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
 	}
@@ -83,6 +88,7 @@ class StagingWorker {
 			return;
 		}
 		StagingWorker.asked.push(input);
+		StagingWorker.by.push(this);
 		StagingWorker.at += 1;
 		StagingWorker.mostAt = Math.max(StagingWorker.mostAt, StagingWorker.at);
 		if (StagingWorker.dieOnce && (input.part?.from ?? 0) > 0) {
@@ -112,8 +118,19 @@ class StagingWorker {
 			}
 			// (What it can tell before the part is in, as the worker does:
 			// see stager.ts's serveStaging.)
+			const slow =
+				StagingWorker.slow?.from === input.part?.from
+					? StagingWorker.slow!.ms
+					: 0;
 			setStagedEarly((early) => {
-				this.onmessage?.({ data: { id: msg.id, early } });
+				const tell = () => {
+					this.onmessage?.({ data: { id: msg.id, early } });
+				};
+				if (slow > 0) {
+					setTimeout(tell, slow);
+				} else {
+					tell();
+				}
 			});
 			let tl: ReturnType<typeof compileStaged>;
 			try {
@@ -132,7 +149,7 @@ class StagingWorker {
 				setTimeout(() => {
 					this.onmessage?.({ data: { id: msg.id, after: startsOf(tl) } });
 				}, 0);
-			}, StagingWorker.finishMs);
+			}, slow + StagingWorker.finishMs);
 		}, 0);
 	}
 	terminate() {}
@@ -147,6 +164,8 @@ describe("3D: a game staged a period at a time", () => {
 		StagingWorker.at = 0;
 		StagingWorker.mostAt = 0;
 		StagingWorker.finishMs = 0;
+		StagingWorker.slow = undefined;
+		StagingWorker.by = [];
 		vi.stubGlobal("Worker", StagingWorker);
 	});
 	afterEach(() => {
@@ -527,6 +546,26 @@ describe("3D: a game staged a period at a time", () => {
 			seen.at(-1)!.beats,
 			compileStaged({ ...input, gid }).beats,
 		);
+	}, 60_000);
+
+	// (Longer than a phone keeps a worker with nothing left to do: see
+	// partsToCome.)
+	test("side by side: a builder free before the next part's director is told is kept for it", async () => {
+		StagingWorker.fresh = true;
+		const parts = partsOf(events);
+		StagingWorker.slow = { from: parts[1]!.from, ms: 2600 };
+		const gid = 33;
+		const seen: Staged[] = [];
+		await stageCourt({ ...input, gid, handOn: true } as typeof input, {
+			more: (tl) => seen.push(tl),
+			wants: () => ({ at: 0 }),
+		});
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		assert.deepEqual(
+			askedFor(gid),
+			parts.map((part) => part.from),
+		);
+		assert.strictEqual(new Set(StagingWorker.by).size, 2);
 	}, 60_000);
 
 	// (A phone: nothing staged till its page's own start is over - see
@@ -973,7 +1012,7 @@ describe("3D: a staging worker with nothing left to do", () => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
-	const stagerOf = () => {
+	const stagerOf = (coming?: () => boolean) => {
 		const { made, spawn } = fakeWorkers();
 		let idled = 0;
 		const stage = makeStager<number, number>({
@@ -984,9 +1023,25 @@ describe("3D: a staging worker with nothing left to do", () => {
 			idled: () => {
 				idled += 1;
 			},
+			coming,
 		});
 		return { made, stage, idled: () => idled };
 	};
+
+	test("more on its way: kept on for it, put down once there is none", async () => {
+		let coming = true;
+		const { made, stage, idled } = stagerOf(() => coming);
+		const a = stage(1);
+		await vi.advanceTimersByTimeAsync(1);
+		made[0]!.answer();
+		assert.strictEqual(await a, 10);
+		await vi.advanceTimersByTimeAsync(65_000);
+		assert.isFalse(made[0]!.terminated);
+		coming = false;
+		await vi.advanceTimersByTimeAsync(21_000);
+		assert.isTrue(made[0]!.terminated);
+		assert.strictEqual(idled(), 1);
+	});
 
 	test("put down a while after its last, and the next staged on a fresh one", async () => {
 		const { made, stage, idled } = stagerOf();

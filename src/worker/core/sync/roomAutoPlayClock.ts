@@ -1,4 +1,5 @@
 import type { SyncedAutoPlay } from "../../../common/types.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 
 // The room's auto play, as published by whichever device is running it - kept
 // by connect.ts from the room's auto-play doc. Undefined when nobody is
@@ -34,7 +35,7 @@ export const TIMER_OVERDUE_GRACE_MS = 60_000;
 // last game is played early stays open till the clock's midnight. Not one
 // that's stopped answering, long past its time - the day ends with its last
 // game then, as ever.
-export const roomClockEndsDay = (now: number = Date.now()) =>
+export const roomClockEndsDay = (now: number = roomNow()) =>
 	!!roomAutoPlay?.enabled &&
 	roomAutoPlay.clock !== undefined &&
 	roomAutoPlay.nextRunAt !== undefined &&

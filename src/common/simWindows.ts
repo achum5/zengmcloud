@@ -5,6 +5,7 @@ import {
 	type PreviewDay,
 } from "./autoPlayPreview.ts";
 import { nextDayFrom, type LeagueClock } from "./leagueClock.ts";
+import { roomNow } from "./roomClock.ts";
 import { prevFireForRule, type ScheduleRule } from "./scheduleTime.ts";
 
 // WHEN EACH LEAGUE DAY IS ON, IN REAL TIME, under the room's auto play
@@ -228,7 +229,7 @@ const clockRange = (start: number, end: number) => {
 // Tomorrow 9:00 AM".
 export const formatSimWindow = (
 	window: SimWindow,
-	now: number = Date.now(),
+	now: number = roomNow(),
 ): string => {
 	const { start, end } = window;
 	const prefix = daysFrom(now, end) === 0 ? "" : `${dayName(now, end)} `;

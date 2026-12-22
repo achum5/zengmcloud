@@ -16,6 +16,7 @@ import {
 	paintBoards,
 	paintRafters,
 	paintStanchionAd,
+	paintChairCrest,
 	paintStanchionPanel,
 	paintStands,
 	paintTable,
@@ -430,6 +431,9 @@ export type CourtLooks = {
 	headsDue: number;
 	facesDue: number;
 	headsIn: number;
+	// The players' heads with depth all in, to be put on at the game's next
+	// cut (see faces.ts HeadSet, courtFrames.ts): what puts them on.
+	headsTurn: (() => void) | undefined;
 	// Nothing drawn till the players' body is here (see meshBody.ts).
 	meshWait: boolean;
 	// How the game looks, for the game (see courtGame.ts CourtLook).
@@ -505,10 +509,24 @@ export const makeCourtLooks = ({
 	// asked for, and the officials' and coaches' (see the crew's, below:
 	// how many of them still to be asked for). The rest of the crew a set
 	// of their own, each time the crew is.
-	const menSet: HeadSet = headSet("the players, officials and coaches", () => {
-		touch();
-		scene.current?.onHeads?.();
-	});
+	// (Put on at the game's next cut: every man on the floor changed at once
+	// in the middle of a play was seen. A scene's own there and then: it is
+	// shown once they are on.)
+	const menSet: HeadSet = headSet(
+		"the players, officials and coaches",
+		() => {
+			touch();
+			scene.current?.onHeads?.();
+		},
+		false,
+		(show) => {
+			if (scene.current) {
+				show();
+			} else {
+				l.headsTurn = show;
+			}
+		},
+	);
 	let officialsLeft = Infinity;
 	const menAsked = () => {
 		if (
@@ -586,6 +604,7 @@ export const makeCourtLooks = ({
 	const bannersOf = memoCell<Painted["banners"]>();
 	const jumbotronOf = memoCell<Painted["jumbotron"]>();
 	const bowlOf = memoCell<Painted["bowl"]>();
+	const chairCrestOf = memoCell<Painted["chairCrest"]>();
 	const paintedOf = memoCell<Painted>();
 	const appearanceOf = memoCell<{
 		looks: Map<number, Look>;
@@ -638,6 +657,7 @@ export const makeCourtLooks = ({
 		headsDue: 0,
 		facesDue: 0,
 		headsIn: 0,
+		headsTurn: undefined,
 		meshWait: mesh === "loading",
 		look: { current: undefined as never },
 		turn: () => {
@@ -1056,13 +1076,22 @@ export const makeCourtLooks = ({
 		});
 		// (The finals trophy is on the floor, at center court, on every
 		// court - see LiveCourt.)
-		l.paint = paintedOf([paint, rafters, banners, jumbotron, bowl], () => ({
-			...paint,
-			rafters,
-			banners,
-			jumbotron,
-			bowl,
-		}));
+		// (The benches' chairs have the building's team on their backs - on
+		// a neutral floor, nobody.)
+		const chairCrest = chairCrestOf([gid, crests[1], host], () =>
+			paintChairCrest(host ? undefined : home, crests[1]),
+		);
+		l.paint = paintedOf(
+			[paint, rafters, banners, jumbotron, bowl, chairCrest],
+			() => ({
+				...paint,
+				rafters,
+				banners,
+				jumbotron,
+				bowl,
+				chairCrest,
+			}),
+		);
 		l.faced = !!fans || indoors;
 
 		// The players drawn from the body built in Blender (see

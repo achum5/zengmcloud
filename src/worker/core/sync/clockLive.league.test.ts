@@ -1,0 +1,303 @@
+import { afterAll, assert, beforeAll, test, vi } from "vitest";
+import { PHASE, PLAYER } from "../../../common/constants.ts";
+import { clockReaches, type LeagueClock } from "../../../common/leagueClock.ts";
+import { makeSeededRandom } from "../../../common/random.ts";
+import { roomNow, setRoomClockOffset } from "../../../common/roomClock.ts";
+import type { MpLiveGame } from "../../../common/types.ts";
+import { createArenaLeague } from "../../../test/arena/runLeague.ts";
+import {
+	type LivePage,
+	pageLeaks,
+	readPages,
+} from "../../../test/livePages.ts";
+import {
+	applyPayloads,
+	captureWrites,
+	copyInto,
+	differences,
+	dump,
+	loadLeague,
+} from "../../../test/twoDevices.ts";
+import { changeTracker } from "../../db/changeTracker.ts";
+import { connectLeague, idb } from "../../db/index.ts";
+import {
+	liveClockGame,
+	liveClockGames,
+	liveClockGids,
+} from "../../util/clockGames.ts";
+import { g } from "../../util/index.ts";
+import { getLiveGate } from "../../util/liveGameGate.ts";
+import { closeClockDay, getClockDay, simTips } from "../game/clockDay.ts";
+import { league, phase, season } from "../index.ts";
+import {
+	getFollowedBroadcastPayload,
+	leaveLiveBroadcast,
+	watchLiveBroadcast,
+} from "./connect.ts";
+import { clockGamesShown } from "./clockLive.ts";
+import { buildGlance } from "./glance.ts";
+
+// A NIGHT PLAYED OUT LIVE BY THE LEAGUE'S CLOCK, ON THREE DEVICES: the one in
+// charge of simming sims each game at its tip and ends the day with the late
+// ones still on; a league mate's gets it all a moment later, with its own
+// clock an hour and a half fast; and one comes in only after the day has
+// ended. At every second each has the same games live, at the same score and
+// time; no page gives one away before it's over, on any of them; and then
+// every page has it.
+
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+const realRandom = Math.random;
+const conditions = {} as any;
+
+const LEADER = 9961;
+const MATE = 9962;
+const LATECOMER = 9963;
+
+const START = 1_800_000_000_000;
+const DAY_MS = 20 * 60_000;
+const DELIVERY_MS = 3000;
+
+const PAGES = [
+	"awardRaces",
+	"history",
+	"injuries",
+	"leaders",
+	"playerFeats",
+	"playerStats",
+	"powerRankings",
+	"standings",
+	"teamStats",
+];
+const PICKED_PAGES = ["player", "playerGameLog", "roster"];
+
+// The room's time, on the device being looked at.
+let fast = 0;
+const setTime = (at: number) => {
+	vi.setSystemTime(at + fast);
+	setRoomClockOffset(-fast);
+};
+const device = async (lid: number, clockFastBy: number, at: number) => {
+	fast = clockFastBy;
+	setTime(at);
+	await loadLeague(lid);
+};
+
+// What the screen has of the live games, each second till `to`.
+const watchScreen = (from: number, to: number) => {
+	const out = new Map<number, string>();
+	for (let at = from; at < to; at += 1000) {
+		setTime(at);
+		const games: MpLiveGame[] = clockGamesShown(
+			liveClockGames(),
+			roomNow(),
+			undefined,
+		);
+		out.set(
+			at,
+			games
+				.map(
+					({ gid, label, score }) =>
+						`${gid} ${label} ${score!.pts.join("-")} ${score!.q} ${score!.clock}`,
+				)
+				.join("; "),
+		);
+	}
+	return out;
+};
+
+beforeAll(async () => {
+	await importNode("fake-indexeddb/auto");
+	Math.random = makeSeededRandom(41);
+	(idb as any).league = undefined;
+	vi.useFakeTimers({ toFake: ["Date"], now: START });
+}, 600_000);
+
+afterAll(() => {
+	Math.random = realRandom;
+	vi.useRealTimers();
+	setRoomClockOffset(0);
+	changeTracker.disable();
+	changeTracker.reset();
+});
+
+test("every device has the same games live, second by second, and nothing gives them away", async () => {
+	await createArenaLeague(LEADER);
+	await league.setGameAttributes({ nbaCalendar: true });
+	await phase.newPhase(PHASE.REGULAR_SEASON, conditions);
+	// (No roster moves between days: see liveGameGate.pages.league.test.ts.)
+	await league.setGameAttributes({ aiTradesFactor: 0, userTids: [0] });
+	for (const p of await idb.cache.players.indexGetAll(
+		"playersByTid",
+		PLAYER.FREE_AGENT,
+	)) {
+		await idb.cache.players.delete(p.pid);
+	}
+	// To a night whose games are all on together for a while, a few tips in it.
+	const { play } = (await import("../game/index.ts")).default;
+	let today = await season.getSchedule(true);
+	const tipsOf = () =>
+		[...new Set(today.map(({ tip }) => tip!))].sort((a, b) => a - b);
+	while (
+		today.length < 4 ||
+		tipsOf().length < 3 ||
+		tipsOf().at(-1)! - tipsOf()[0]! > 105
+	) {
+		await play(1, conditions);
+		today = await season.getSchedule(true);
+	}
+	const t = (await idb.cache.teams.get(0))!;
+	t.simAtTip = true;
+	await idb.cache.teams.put(t);
+	await idb.cache.flush();
+	for (const lid of [MATE, LATECOMER]) {
+		const other = await connectLeague(lid);
+		await copyInto(idb.league, other);
+		other.close();
+	}
+
+	const { homeTid, day } = today[0]!;
+	const { abbrev } = g.get("teamInfoCache")[homeTid]!;
+	const [man] = await idb.cache.players.indexGetAll("playersByTid", homeTid);
+	const params = {
+		team: `${abbrev}_${homeTid}`,
+		pid: String(man!.pid),
+		season: String(g.get("season")),
+	};
+	const pages: Record<string, LivePage> = Object.fromEntries([
+		...PAGES.map((id) => [id, { id, params: {} }]),
+		...PICKED_PAGES.map((id) => [id, { id, params }]),
+	]);
+	// (Links have each device's own number for the league.)
+	const read = async (): ReturnType<typeof readPages> => {
+		// (And the league at a glance, which the phones' widgets read.)
+		const glance: Partial<Awaited<ReturnType<typeof buildGlance>>> =
+			await buildGlance();
+		delete glance.league;
+		// (The days still to come, which the day's end moves on.)
+		delete glance.days;
+		delete glance.date;
+		return JSON.parse(
+			JSON.stringify({ ...(await readPages(pages)), glance }).replaceAll(
+				/\/l\/\d+\//g,
+				"/l/0/",
+			),
+		);
+	};
+	const before = await read();
+	const leaks = async () =>
+		pageLeaks(before, await read(), {
+			// (A player's teammates, listed by their trade value.)
+			// (Injuries heal by the day, once it has ended.)
+			allowed: [
+				/\.customMenu\./,
+				/injury\.\w+Remaining$/,
+				/^injuries.*\.days$/,
+			],
+		});
+
+	// The one in charge: each tip as it comes, and the day's end with games on.
+	const start = (await getClockDay())!;
+	const clock: LeagueClock = {
+		opensAt: START,
+		closesAt: START + DAY_MS,
+		fromEt: start.fromEt,
+	};
+	const steps: { at: number; payloads: string[] }[] = [];
+	const tips = tipsOf();
+	const screen = new Map<number, string>();
+	const watch = (from: number, to: number) => {
+		for (const [at, line] of watchScreen(from, to)) {
+			screen.set(at, line);
+		}
+	};
+	for (const [i, through] of tips.entries()) {
+		const at = Math.ceil(clockReaches(clock, through));
+		setTime(at);
+		const payloads = await captureWrites(() =>
+			simTips({ key: start.key, through, clock }, conditions),
+		);
+		steps.push({ at, payloads });
+		watch(at, i + 1 < tips.length ? clockReaches(clock, tips[i + 1]!) : at);
+	}
+	const allTipped = steps.at(-1)!.at;
+	setTime(allTipped);
+	assert.strictEqual(liveClockGames().length, today.length);
+	assert.deepEqual(await leaks(), []);
+	const closeAt = allTipped + 5000;
+	watch(allTipped, closeAt);
+	setTime(closeAt);
+	const down = await captureWrites(() => closeClockDay(start.key, conditions));
+	assert.strictEqual(g.get("lastDailyCountdownDay")!.day, day);
+	assert.strictEqual(liveClockGames().length, today.length);
+	assert.deepEqual(await leaks(), []);
+	steps.push({ at: closeAt, payloads: down });
+	const ends = liveClockGames()
+		.map(({ endsAt }) => endsAt)
+		.sort((a, b) => a - b);
+	// The last of them, watched from where it is.
+	const last = liveClockGames().find(({ endsAt }) => endsAt === ends.at(-1))!;
+	assert.isTrue(await watchLiveBroadcast(last.gid));
+	const watched = getFollowedBroadcastPayload()!;
+	assert.strictEqual(watched.gid, last.gid);
+	assert.isAbove(watched.playByPlay.length, 200);
+	assert.isDefined(watched.boxScore.frozenRatings);
+	leaveLiveBroadcast(last.gid);
+	// (Out of it, the game is as live as it was.)
+	assert.isTrue((await getLiveGate()).hidden.has(last.gid));
+	assert.isDefined(liveClockGame(last.gid));
+
+	const over = ends.at(-1)! + 2000;
+	watch(closeAt, over);
+	setTime(over);
+	const after = await read();
+	assert.isNotEmpty(pageLeaks(before, after));
+	const leader = await dump(idb.league);
+
+	// What its screen had: the late ones on for a good while past the day's end,
+	// each score only ever going up, and gone at the last one's.
+	assert.isAbove(ends.at(-1)! - closeAt, 60_000);
+	assert.strictEqual([...screen.values()].at(-1), "");
+	assert.isAbove(new Set(screen.values()).size, 300);
+
+	// The league mate's: a few seconds behind, its own clock an hour and a half
+	// fast and put right by the room's.
+	await device(MATE, 90 * 60_000, START);
+	assert.deepEqual([...liveClockGids()], []);
+	let compared = 0;
+	for (const [i, { at, payloads }] of steps.entries()) {
+		const here = at + DELIVERY_MS;
+		setTime(here);
+		await applyPayloads(payloads);
+		if (at >= allTipped) {
+			assert.deepEqual(await leaks(), []);
+		}
+		for (const [t2, line] of watchScreen(
+			// (On the leader's seconds.)
+			at + DELIVERY_MS,
+			steps[i + 1]?.at ?? over,
+		)) {
+			assert.strictEqual(line, screen.get(t2));
+			compared += 1;
+		}
+	}
+	assert.isAbove(compared, 300);
+	setTime(over);
+	assert.deepEqual(differences(leader, await dump(idb.league)), []);
+	assert.deepEqual(pageLeaks(after, await read()), []);
+
+	// The one that slept through the tips and the day's end, and is opened with
+	// the games on.
+	await device(LATECOMER, -40_000, closeAt);
+	for (const { payloads } of steps) {
+		await applyPayloads(payloads);
+	}
+	// (And opened again, as after a reload.)
+	await loadLeague(LATECOMER);
+	assert.strictEqual(liveClockGames().length, today.length);
+	assert.deepEqual(await leaks(), []);
+	for (const [at, line] of watchScreen(closeAt, over)) {
+		assert.strictEqual(line, screen.get(at));
+	}
+	setTime(over);
+	assert.deepEqual(pageLeaks(after, await read()), []);
+}, 600_000);

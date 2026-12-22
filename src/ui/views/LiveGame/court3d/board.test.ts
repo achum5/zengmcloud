@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, test } from "vitest";
-import { boardBall } from "./board.ts";
+import { boardBall, upTo } from "./board.ts";
 import { compileCourt } from "./director.ts";
 import { evalBall, floorSpotOf } from "./evaluate.ts";
 import { shotWindows, withFloor } from "./floor/inGame.ts";
@@ -101,4 +101,42 @@ describe("3D game: THE BOARD, a miss off the rim to where the rebounder is", () 
 		assert.isAtMost(far.length, Math.floor(seen * 0.1), far.join(", "));
 		assert.isAtMost(fast.size, Math.floor(seen * 0.15));
 	}, 600_000);
+});
+
+describe("3D game: the man who gets the board goes up for it on the run", () => {
+	const p = { x: 12, y: 20 };
+	const v = { x: 2, y: -1 };
+	const spot = { x: 8, y: 24 };
+	const { at, v1 } = upTo(p, v, 1000, 1850, spot);
+
+	test("off his box-out as he was going, under the ball as it comes down, never stopped", () => {
+		assert.closeTo(at(1000).x, p.x, 1e-9);
+		assert.closeTo(at(1000).y, p.y, 1e-9);
+		assert.closeTo(at(1850).x, spot.x, 1e-9);
+		assert.closeTo(at(1850).y, spot.y, 1e-9);
+		const pace = Math.hypot(v1.x, v1.y);
+		const speedAt = (t: number) => {
+			const a = at(t - 5);
+			const b = at(t + 5);
+			return { x: (b.x - a.x) / 0.01, y: (b.y - a.y) / 0.01 };
+		};
+		// (On at his pace from up to it till he has it.)
+		for (let t = 1420; t < 1840; t += 20) {
+			const s = speedAt(t);
+			assert.closeTo(Math.hypot(s.x, s.y), pace, 1e-6);
+		}
+		// (No jerk of it: off as he was going, and pulling up after.)
+		let was = v;
+		for (let t = 1010; t < 2600; t += 10) {
+			const s = speedAt(t);
+			assert.isBelow(Math.hypot(s.x - was.x, s.y - was.y), 0.5);
+			was = s;
+		}
+		assert.isBelow(Math.hypot(was.x, was.y), pace / 5);
+	});
+
+	test("not on past the lines", () => {
+		const run = upTo({ x: 9, y: 25 }, { x: 0, y: 0 }, 0, 800, { x: 2, y: 25 });
+		assert.isAtLeast(run.at(3000).x, 1 - 1e-6);
+	});
 });

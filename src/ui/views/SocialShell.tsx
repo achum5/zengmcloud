@@ -1,7 +1,6 @@
 import clsx from "clsx";
 import {
 	useEffect,
-	useState,
 	type CSSProperties,
 	type MouseEvent,
 	type ReactNode,
@@ -199,18 +198,10 @@ export const SocialShell = ({
 	// The headers and side columns pin just under the game's navbar, however
 	// tall it is. And the body is marked for the dark build's black, which
 	// runs past the feed to the page edges.
-	const [top, setTop] = useState(0);
 	useEffect(() => {
 		document.body.classList.add("social-page");
-		const measure = () => {
-			const nav = document.querySelector<HTMLElement>(".navbar.sticky-top");
-			setTop(nav?.offsetHeight ?? 0);
-		};
-		measure();
-		window.addEventListener("resize", measure);
 		return () => {
 			document.body.classList.remove("social-page");
-			window.removeEventListener("resize", measure);
 		};
 	}, []);
 
@@ -226,7 +217,7 @@ export const SocialShell = ({
 		<div
 			className="social-layout"
 			data-social-ready
-			style={{ "--social-top": `${top}px` } as CSSProperties}
+			style={{ "--social-top": "var(--header-height, 52px)" } as CSSProperties}
 		>
 			<div className="social-cols">
 				<nav className="social-nav" aria-label="League Feed">

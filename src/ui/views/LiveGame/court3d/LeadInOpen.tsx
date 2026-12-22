@@ -128,6 +128,7 @@ export const LeadInOpen = ({
 		// (How it kept time, for the log: its frames, the longest between
 		// two.)
 		const pace = { first: 0, last: 0, n: 0, worst: 0 };
+		const gaps: number[] = [];
 		const moving = { n: 0, ms: 0, worst: 0 };
 		let drift = performance.now();
 		// (Drawn at most 60 times a second, as the game is - see pace.ts: a
@@ -148,6 +149,7 @@ export const LeadInOpen = ({
 			const now = drift;
 			if (pace.n > 0) {
 				pace.worst = Math.max(pace.worst, wall - pace.last);
+				gaps.push(wall - pace.last);
 				if (t < STILL_AT) {
 					moving.n += 1;
 					moving.ms += wall - pace.last;
@@ -330,8 +332,13 @@ export const LeadInOpen = ({
 			cancelAnimationFrame(raf);
 			if (pace.n > 1) {
 				const s = (pace.last - pace.first) / 1000;
+				// (The soonest tenth of its frames as late as the typical one:
+				// the screen held to that, not the page - see screenBeat.ts.)
+				gaps.sort((a, b) => a - b);
+				const gapAt = (q: number) =>
+					Math.round(gaps[Math.floor((gaps.length - 1) * q)]!);
 				logLine(
-					`lead-in open: ${Math.round((pace.n - 1) / s)} fps over ${s.toFixed(1)} s, longest frame ${Math.round(pace.worst)} ms${moving.n > 0 ? ` (its balls coming in: ${Math.round((moving.n * 1000) / moving.ms)} fps over ${(moving.ms / 1000).toFixed(1)} s, longest frame ${Math.round(moving.worst)} ms)` : ""}`,
+					`lead-in open: ${Math.round((pace.n - 1) / s)} fps over ${s.toFixed(1)} s, longest frame ${Math.round(pace.worst)} ms, typically ${gapAt(0.5)} ms, a tenth of them ${gapAt(0.1)} or less${moving.n > 0 ? ` (its balls coming in: ${Math.round((moving.n * 1000) / moving.ms)} fps over ${(moving.ms / 1000).toFixed(1)} s, longest frame ${Math.round(moving.worst)} ms)` : ""}`,
 				);
 			}
 			if (o) {

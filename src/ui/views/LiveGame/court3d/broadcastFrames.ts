@@ -1,5 +1,6 @@
 import { frameDrawn, screenFrame } from "./betweenFrames.ts";
 import { drawn, due, rateOf, slotOf, type Pace } from "./pace.ts";
+import { beatFrame, restNow, type ScreenBeat } from "./screenBeat.ts";
 import type { Wipe } from "./show.ts";
 
 // EVERY SPORT'S 3D PICTURE'S FRAMES, and the dips to black, the flashes and
@@ -26,6 +27,8 @@ export const runFrames = ({
 	tick,
 	held,
 	resumed,
+	beat,
+	beatIs,
 }: {
 	canvas?: HTMLCanvasElement | null;
 	seen?: Seen;
@@ -36,6 +39,10 @@ export const runFrames = ({
 	// On again after it was held (the time held not a slow frame - see
 	// meter.ts meterHeld).
 	resumed?: (now: number) => void;
+	// How often the screen asks for a frame, kept (see screenBeat.ts), and
+	// told when it changed.
+	beat?: ScreenBeat;
+	beatIs?: (ms: number, now: number) => void;
 }): (() => void) => {
 	const watched: Seen = told ?? { onScreen: true, hidden: false };
 	let wasHeld = false;
@@ -54,6 +61,10 @@ export const runFrames = ({
 		// (How often the screen refreshes: when the game's next frame is due
 		// - see betweenFrames.ts.)
 		screenFrame(now);
+		const beatNow = beat && beatFrame(beat, now);
+		if (beatNow !== undefined) {
+			beatIs?.(beatNow, now);
+		}
 		if (held?.()) {
 			wasHeld = true;
 			return;
@@ -68,6 +79,10 @@ export const runFrames = ({
 		}
 		const paused = still();
 		if (!due(pacing, now, paused)) {
+			return;
+		}
+		// (Rested, to hear how soon the screen asks for the next.)
+		if (beat && !paused && restNow(beat)) {
 			return;
 		}
 		const began = performance.now();

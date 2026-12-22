@@ -74,10 +74,12 @@ import { CROWD_BLOCKS, CROWD_LAG_MS, CROWD_LAG_N } from "./crowdLag.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
+import { drawableNow, paintedAgain, paintedSize, withPixels } from "./letGo.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { atTable } from "./crew.ts";
 import { MOB_FIRST, mobSpot } from "./mob.ts";
 import { detailNow, detailTop } from "./detail.ts";
+import { cameraFor, type Lens } from "./lens.ts";
 import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
@@ -120,6 +122,7 @@ import {
 	pushOnto,
 	swipeOnto,
 	tensionAt,
+	whereIs,
 	withBody,
 	type BallState,
 	type Blend,
@@ -152,7 +155,7 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
-import { drawPixelText, pixelTextWidth } from "./pixelFont.ts";
+import { type NameTag, nameTag } from "./nameTag.ts";
 import { namedAt } from "./tagged.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
@@ -395,26 +398,34 @@ export const shineOf = (
 ): { plane: TexturedPlane; img: PicCanvas } => {
 	let out = shines.get(img);
 	if (!out) {
-		const k = img.width / board.w;
+		const size = paintedSize(img);
+		const k = size.w / board.w;
 		const per = board.alongX.x;
 		const at = (x: number) =>
-			Math.max(0, Math.min(img.width, ((x - board.origin.x) / per) * k));
+			Math.max(0, Math.min(size.w, ((x - board.origin.x) / per) * k));
 		const i0 = per > 0 ? Math.floor(at(FLOOR_EDGE.x0)) : 0;
-		const i1 = per > 0 ? Math.ceil(at(FLOOR_EDGE.x1)) : img.width;
+		const i1 = per > 0 ? Math.ceil(at(FLOOR_EDGE.x1)) : size.w;
 		const w = Math.max(1, i1 - i0);
+		const h = size.h;
 		const cv = makeCanvas();
-		cv.width = w;
-		cv.height = img.height;
-		const g = pen2d(cv)!;
-		g.drawImage(img, i0, 0, w, img.height, 0, 0, w, img.height);
-		g.globalCompositeOperation = "destination-in";
-		const fade = g.createLinearGradient(0, 0, 0, img.height);
-		fade.addColorStop(0, "rgba(0,0,0,0)");
-		fade.addColorStop(1 - BOARD_SHINE_SHOWN, "rgba(0,0,0,0)");
-		fade.addColorStop(1 - BOARD_SHINE_SHOWN * 0.45, "rgba(0,0,0,0.3)");
-		fade.addColorStop(1, "rgba(0,0,0,1)");
-		g.fillStyle = fade;
-		g.fillRect(0, 0, w, img.height);
+		const paint = () => {
+			cv.width = w;
+			cv.height = h;
+			const g = pen2d(cv)!;
+			withPixels(img, () => {
+				g.drawImage(img, i0, 0, w, h, 0, 0, w, h);
+			});
+			g.globalCompositeOperation = "destination-in";
+			const fade = g.createLinearGradient(0, 0, 0, h);
+			fade.addColorStop(0, "rgba(0,0,0,0)");
+			fade.addColorStop(1 - BOARD_SHINE_SHOWN, "rgba(0,0,0,0)");
+			fade.addColorStop(1 - BOARD_SHINE_SHOWN * 0.45, "rgba(0,0,0,0.3)");
+			fade.addColorStop(1, "rgba(0,0,0,1)");
+			g.fillStyle = fade;
+			g.fillRect(0, 0, w, h);
+		};
+		paint();
+		paintedAgain(cv, paint);
 		const u0 = i0 / k;
 		const shown = inFloor(board);
 		out = {
@@ -788,6 +799,8 @@ export type ArenaPaint = {
 	// Each bench's team color (road, home: see paintBench), for its chairs
 	// built in Blender.
 	benchColors?: [string, string];
+	// What is on the backs of the benches' chairs (see paintChairCrest).
+	chairCrest?: PicCanvas;
 	// The bowl built in Blender, drawn on the graphics card in place of the
 	// stands' pictures (see bowlGl.ts) - and the crowd in its seats, the
 	// seats' color.
@@ -848,7 +861,7 @@ export type Frame = {
 	// The wall clock (ms), for what idles on its own time - the bench - rather
 	// than the game's, which races through a fast-forward and jumps at a cut.
 	now?: number;
-	// How many picture pixels to a pixel of the lettering drawn into it, so a
+	// A thirteenth of a name tag's height, in picture pixels, so a
 	// name reads at the same size on every screen.
 	textScale: number;
 	// How many picture pixels to a CSS pixel of the screen (about as much to
@@ -3233,6 +3246,7 @@ export const tableLookOf = (
 				pad: f.arena.table.felt,
 				print: f.arena.tableTop,
 				screen: f.arena.boards.table?.[screen] ?? f.arena.tableFront,
+				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
 				rings: [STILL_RING, STILL_RING],
 				out: false,
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
@@ -3636,10 +3650,10 @@ export const overlays = (
 				rect: [
 					tag.x,
 					Math.min(tag.y - 3 * f.textScale, tag.y),
-					tag.x + tag.total,
-					tag.y + tag.h,
+					tag.x + tag.plate.w,
+					tag.y + tag.plate.h,
 				],
-				draw: (ctx) => paintTag(ctx, tag, look, f.textScale),
+				draw: (ctx) => paintTag(ctx, tag, f.textScale),
 			});
 		}
 	}
@@ -3708,7 +3722,9 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 		);
 	}
 	drawTexturedPlane(ctx, cam, RAFTERS, arena.rafters(), 24, 2);
-	drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
+	if (drawableNow(wall)) {
+		drawTexturedPlane(ctx, cam, LED_WALL, wall, 24, 1);
+	}
 	// (And round the near side, if the cameras look back at it - a scene's,
 	// or one moved round the floor by whoever is watching.)
 	if (f.venue?.round || nearInSight(cam)) {
@@ -4067,11 +4083,7 @@ const TAG_OVER = 7.6;
 type Tag = {
 	x: number;
 	y: number;
-	h: number;
-	total: number;
-	nw: number;
-	w: number;
-	pad: number;
+	plate: NameTag;
 	feet: { x: number; y: number };
 };
 const tagAt = (
@@ -4081,22 +4093,16 @@ const tagAt = (
 	scale: number,
 	clear: { x0: number; x1: number; y0: number }[] = [],
 ): Tag | undefined => {
-	const w = pixelTextWidth(look.name, scale);
-	if (w === 0) {
+	const plate = nameTag(look, 13 * scale);
+	if (!plate) {
 		return undefined;
 	}
-	// A broadcast's tag: his number in his team's colors, his name on a
-	// dark plate with the team's trim along its foot, and a notch up at him.
-	const num = look.jerseyNumber;
-	const nw = num ? pixelTextWidth(num, scale) + 6 * scale : 0;
-	const pad = 3 * scale;
-	const h = 13 * scale;
-	const total = nw + w + 2 * pad;
+	const { w, h } = plate;
 	const feet = project(cam, { x: st.x, y: st.y, z: 0 });
 	// Kept in the picture: at its edge, along from under him; down on the
 	// near sideline, up over his feet.
 	const x = Math.round(
-		Math.max(scale, Math.min(cam.viewW - total - scale, feet.x - total / 2)),
+		Math.max(scale, Math.min(cam.viewW - w - scale, feet.x - w / 2)),
 	);
 	const under = Math.round(
 		Math.min(feet.y + Math.max(5 * scale, 0.6 * feet.k), cam.viewH - h - scale),
@@ -4105,7 +4111,7 @@ const tagAt = (
 	const behind = clear.some(
 		(b) =>
 			x < b.x1 * cam.viewW &&
-			x + total > b.x0 * cam.viewW &&
+			x + w > b.x0 * cam.viewW &&
 			under + h > b.y0 * cam.viewH,
 	);
 	const y = behind
@@ -4116,14 +4122,13 @@ const tagAt = (
 				),
 			)
 		: under;
-	return { x, y, h, total, nw, w, pad, feet };
+	return { x, y, plate, feet };
 };
-const paintTag = (ctx: PicPen, tag: Tag, look: Look, scale: number) => {
-	const { x, y, h, total, nw, w, pad, feet } = tag;
-	const num = look.jerseyNumber;
-	ctx.fillStyle = "rgba(10, 10, 14, 0.82)";
-	// The notch, if there is room below him for it.
+const paintTag = (ctx: PicPen, tag: Tag, scale: number) => {
+	const { x, y, plate, feet } = tag;
+	// A notch up at him, if there is room below him for it.
 	if (y - 3 * scale >= feet.y) {
+		ctx.fillStyle = "rgba(10, 10, 14, 0.82)";
 		ctx.beginPath();
 		ctx.moveTo(Math.round(feet.x) - 3 * scale, y);
 		ctx.lineTo(Math.round(feet.x), y - 3 * scale);
@@ -4131,22 +4136,7 @@ const paintTag = (ctx: PicPen, tag: Tag, look: Look, scale: number) => {
 		ctx.closePath();
 		ctx.fill();
 	}
-	ctx.fillRect(x + nw, y, w + 2 * pad, h);
-	if (num) {
-		ctx.fillStyle = look.kit.jersey;
-		ctx.fillRect(x, y, nw, h);
-		drawPixelText(
-			ctx,
-			num,
-			x + 3 * scale,
-			y + 3 * scale,
-			look.kit.number,
-			scale,
-		);
-	}
-	ctx.fillStyle = look.kit.trim;
-	ctx.fillRect(x, y + h - scale, total, scale);
-	drawPixelText(ctx, look.name, x + nw + pad, y + 3 * scale, "#ffffff", scale);
+	ctx.drawImage(plate.pic, x, y);
 };
 
 // WHERE THE CAMERA LOOKS: mostly at the ball, pulled toward the middle of
@@ -4222,7 +4212,8 @@ export const aimFor = (
 	// than the whole floor, with nothing going on out by the sidelines (see
 	// courtFit).
 	const beat = beatAt(tl, m.t);
-	if (beat && (beat.type === "ft" || beat.type === "missFt")) {
+	const dead = deadBallAt(tl, m.t);
+	if (dead === "line") {
 		const left = ball.x < COURT_W / 2;
 		const width = fit
 			? Math.max(FT_MIN_W, fit.min * FT_SHARE)
@@ -4238,7 +4229,7 @@ export const aimFor = (
 	// The tip: in close on the circle - the two of them going up for it and
 	// the men round it - till the ball has been tipped (and the picture eases
 	// back out with the play).
-	if (beat?.type === "jumpBall" && m.t < beat.actionStart + TIP_HOLD_MS) {
+	if (dead === "tip") {
 		const width = fit
 			? Math.max(TIP_MIN_W, fit.min * TIP_SHARE)
 			: narrow
@@ -4403,6 +4394,20 @@ const onBall = (t: number, beat: Beat | undefined): number => {
 	return 1 - u * u * (3 - 2 * u);
 };
 
+// A free throw being shot, or the ball about to be tipped, at t: what the
+// cameras go in closer on.
+export const deadBallAt = (
+	tl: CourtTimeline,
+	t: number,
+): "line" | "tip" | undefined => {
+	const beat = beatAt(tl, t);
+	return beat?.type === "ft" || beat?.type === "missFt"
+		? "line"
+		: beat?.type === "jumpBall" && t < beat.actionStart + TIP_HOLD_MS
+			? "tip"
+			: undefined;
+};
+
 // How much the main camera is on the ball at t (see onBall): none once the
 // game is over - for the score bug, which it no longer keeps him out from
 // behind (see Court3D's dodge).
@@ -4441,6 +4446,10 @@ const beatAt = (tl: CourtTimeline, t: number) => {
 //
 // `aspect` is the picture's width over its height.
 const SLAM_FROM = 650;
+// UP CLOSE COSTS A PHONE MORE A FRAME than the game's camera does: only where
+// the drawing is at its top step (see detail.ts: its card and its memory both
+// have held there).
+const closeHere = () => detailNow() === detailTop();
 export const replayRig = (r: Replay | undefined): Rig =>
 	r?.slam !== undefined && r.at >= r.slam - SLAM_FROM
 		? BASELINE_RIG
@@ -4448,10 +4457,10 @@ export const replayRig = (r: Replay | undefined): Rig =>
 const REPLAY_ROOM = 5;
 // The most of the picture's height (floor to iron) and width what has to
 // be in it may take up, and how high over the floor the top of the rim is.
-const REPLAY_FILL = 0.8;
-// Where its middle goes (of 100, down the picture): a little low, for more
-// room over the iron than under his feet.
-const REPLAY_MIDDLE = 53;
+const REPLAY_FILL = 0.76;
+// Where its middle goes (of 100, down the picture): his feet over the score
+// bug along its foot, not behind it.
+const REPLAY_MIDDLE = 46;
 const IRON_Z = RIM_Z + 0.4;
 export const replayAim = (
 	m: Moment,
@@ -4553,6 +4562,107 @@ export const replayAim = (
 		}
 	}
 	return { x, width, y, z };
+};
+
+// A JUMPER SHOWN AGAIN, first the man himself: in close on him from the
+// waist up, his face and his hands on the ball, till it has left them - and
+// then a cut to the ball and the rim (see replayAim). Not one from in under
+// the rim: that is all in the one picture.
+const SHOOTER_LENS: Lens = { width: 13, z: 5, back: 19, high: 8.6 };
+// (How long after it leaves his hands, ms; no look at him shorter than
+// this; and how far off the rim he is, feet.)
+const SHOOTER_HOLD = 280;
+const SHOOTER_LEAST = 700;
+const SHOOTER_OFF = 13;
+// How much of his face there has to be to it (1: square to it, 0: his side).
+const SHOOTER_SEEN = 0.2;
+type ShooterLook = { until: number; pid: number; rig: Rig };
+// (Each worked out once, whatever step the drawing goes to in it: no cut for
+// that. Undefined: none.)
+const shooters = new WeakMap<
+	CourtTimeline,
+	Map<number, ShooterLook | undefined>
+>();
+const shooterOf = (
+	tl: CourtTimeline,
+	r: Replay,
+	pid: number,
+): ShooterLook | undefined => {
+	if (!closeHere() || r.slam !== undefined || r.also !== undefined) {
+		return undefined;
+	}
+	const left = tl.ball.findLast(
+		(b) =>
+			b.t0 < r.to && b.kind === "fly" && "pid" in b.from && b.from.pid === pid,
+	)?.t0;
+	if (left === undefined || left + SHOOTER_HOLD - r.from < SHOOTER_LEAST) {
+		return undefined;
+	}
+	const rim = { x: r.rim === 1 ? COURT_W - 5.25 : 5.25, y: 25 };
+	const from = whereIs(tl, pid, left);
+	const off = Math.hypot(rim.x - from.x, rim.y - from.y);
+	if (off < SHOOTER_OFF) {
+		return undefined;
+	}
+	const until = left + SHOOTER_HOLD;
+	const best = cameraFor(
+		tl,
+		{
+			t0: r.from,
+			t1: until,
+			at: (t) => whereIs(tl, pid, t),
+			faces: [{ x: (rim.x - from.x) / off, y: (rim.y - from.y) / off }],
+			care: 2.4,
+			frame: SHOOTER_LENS,
+		},
+		[...tl.tracks.keys()].filter((o) => o !== pid && shownAt(tl, o, left)),
+	);
+	if (!best) {
+		return undefined;
+	}
+	// (His back to every camera there is - a shot from across the way, the rim
+	// on the far side of him: no look at him, better all of it.)
+	const seen =
+		((best.cam.x - from.x) * (rim.x - from.x) +
+			(best.cam.y - from.y) * (rim.y - from.y)) /
+		(off * Math.hypot(best.cam.x - from.x, best.cam.y - from.y));
+	return seen < SHOOTER_SEEN
+		? undefined
+		: { until, pid, rig: { ...REPLAY_RIG, at: best.cam } };
+};
+export const shooterLook = (
+	tl: CourtTimeline,
+	m: Moment,
+	r: Replay,
+	narrow: boolean,
+): { shot: Shot; rig: Rig } | undefined => {
+	if (r.pid === undefined) {
+		return undefined;
+	}
+	let known = shooters.get(tl);
+	if (!known) {
+		known = new Map();
+		shooters.set(tl, known);
+	}
+	if (!known.has(r.from)) {
+		known.set(r.from, shooterOf(tl, r, r.pid));
+	}
+	const look = known.get(r.from);
+	const him =
+		look && r.at < look.until
+			? m.players.find((p) => p.pid === look.pid)
+			: undefined;
+	return look && him
+		? {
+				shot: {
+					x: him.x,
+					y: him.y,
+					z: SHOOTER_LENS.z + (narrow ? CLOSE_NARROW_UP : 0) + him.z * 0.6,
+					width: SHOOTER_LENS.width,
+				},
+				rig: look.rig,
+			}
+		: undefined;
 };
 
 // WHAT THE BOARDS SHOW: a shout for the home side's big play, DEFENSE
@@ -4786,11 +4896,9 @@ const CLOSE_IN = 0.12;
 // (A phone's a little wider: a squarer picture, its men the more to paint.)
 const CUT_NARROW = 1.08;
 // The looks after each game's horn, worked out once it has gone (the page's
-// own - the game no different for them). Up close costs a phone more a frame
-// than the game's camera, so only where the drawing is at its top step at
-// the horn (see detail.ts: its card and its memory both have held there) -
-// anywhere below it, the game's camera as ever. Settled once: never a cut
-// to it or from it for a step on the way.
+// own - the game no different for them), where the drawing can take them at
+// the horn (see closeHere) - anywhere else, the game's camera as ever.
+// Settled once: never a cut to it or from it for a step on the way.
 const looksAfter = new WeakMap<CourtTimeline, Cut[]>();
 const cutAt = (tl: CourtTimeline, t: number): Cut | undefined => {
 	const horn = finalHorn(tl, t);
@@ -4799,10 +4907,7 @@ const cutAt = (tl: CourtTimeline, t: number): Cut | undefined => {
 	}
 	let cuts = looksAfter.get(tl);
 	if (!cuts) {
-		cuts =
-			detailNow() === detailTop()
-				? cutsAfter(tl, t - horn.since, horn.winner)
-				: [];
+		cuts = closeHere() ? cutsAfter(tl, t - horn.since, horn.winner) : [];
 		looksAfter.set(tl, cuts);
 	}
 	return cuts.find((c) => t >= c.t0 && t < c.t1);

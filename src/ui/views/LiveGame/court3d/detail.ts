@@ -240,16 +240,16 @@ const ladderHere = (): Ladder => {
 // list, a recap's game (a court to a line: see Court3D's `until`): drawn at
 // the lean step from its first frame to its last, on every device. A clip is
 // a few seconds of a game, tapped to be seen now, and most of what a game's
-// start makes is what it is never on long enough to need: every man's head
-// with depth (a worker making them for the length of a game), his lettering
-// whole, the pictures round the court at their finest. All of it made and
-// sent the card before its first frame, or meanwhile, in the clip's own
-// frames. So a clip is drawn plainly, as a phone that needs the room draws
-// a game (Alex, 2026-12-17: highlights and game recaps "the extremely
-// coarsened versions so then they load incredibly quickly") - and never
-// stepped up while it is on: a step up sends the card its pictures again,
-// in the middle of the play. (Said by each clip's court as it comes up;
-// the call that comes back, once it is gone.)
+// start makes is what it is never on long enough to need: his lettering
+// whole, the pictures round the court at their finest - on a phone, every
+// man's head with depth too (see headsHeldNow). All of it made and sent the
+// card before its first frame, or meanwhile, in the clip's own frames. So a
+// clip is drawn plainly, as a phone that needs the room draws a game (Alex,
+// 2026-12-17: highlights and game recaps "the extremely coarsened versions
+// so then they load incredibly quickly") - and never stepped up while it is
+// on: a step up sends the card its pictures again, in the middle of the
+// play. (Said by each clip's court as it comes up; the call that comes
+// back, once it is gone.)
 let clips = 0;
 export const clipLean = (): (() => void) => {
 	clips += 1;
@@ -302,17 +302,21 @@ export const leanNow = (): boolean => {
 	);
 };
 
-// WHETHER HEADS WITH DEPTH WAIT NOW (see faces.ts deepNext): a clip up (on
-// every device - drawn plainly, see clipLean), or a game being built beside
-// a phone's page (a builder up or about to be: a few hundred MB of the tab
-// while it works). Not the lean step itself: a phone begins every game at
+// WHETHER HEADS WITH DEPTH WAIT NOW (see faces.ts deepNext), on a phone: a
+// clip up (see CLIPS), or a game being built beside the page (a builder up
+// or about to be: a few hundred MB of the tab while it works). Not on a
+// computer: a clip there is on the screen no sooner without them - they are
+// asked for with its court, under its card, never waited on, and put on at
+// one of its cuts once all of them are in (see faces.ts HeadSet) - and kept
+// on the device (see headStore.ts), so the next clip of those men has them
+// from the start. Not the lean step itself: a phone begins every game at
 // it, and a game's heads waited for there were never made on a phone that
 // stayed at it - every head drawn flat all game, or (climbed) drawn flat
 // till each came in, half the game one way and half the other (Alex,
 // 2026-12-21).
 export const headsHeldNow = (): boolean => {
 	const l = ladderHere();
-	return clipNow(l) || (l.needs && l.steps[0]!.lean && buildingNow());
+	return l.needs && l.steps[0]!.lean && (clipNow(l) || buildingNow());
 };
 
 // (Which step, of how many: for the log and the meter.)

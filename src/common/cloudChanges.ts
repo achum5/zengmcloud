@@ -16,6 +16,91 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1670,
+		date: "2026-12-21",
+		text: "3D games: the name under the player with the ball is now lettered like a TV broadcast, in place of the old pixel letters.",
+	},
+	{
+		n: 1669,
+		date: "2026-12-22",
+		text: "3D games have a new camera: TV. It sits up at midcourt like a real broadcast's, turns and zooms with the play, and shows the players bigger. Pick it under the gear > Camera > Spot. The stands also take less work to draw with every camera.",
+	},
+	{
+		n: 1668,
+		date: "2026-12-21",
+		text: "3D ball handlers use real dribble moves. They keep the ball in the hand away from their defender and switch hands more often, now between the legs and behind the back on the move, not only in front. With a defender on them they size him up with jabs, in-and-outs and hesitations, and better ball handlers do more of it.",
+	},
+	{
+		n: 1667,
+		date: "2026-12-22",
+		text: "3D games: the man who gets a rebound boxes out first. He holds his man off until the miss gets to the rim, then goes up for the ball on the run instead of standing under it waiting.",
+	},
+	{
+		n: 1666,
+		date: "2026-12-22",
+		text: "Real clock auto play: every game plays live from its tip time, at the same moment on everyone's device, and its result stays hidden everywhere until it ends. The night's live scores are at the top of the page: tap one to watch. A late game still going at midnight ET keeps playing after the day ends.",
+	},
+	{
+		n: 1665,
+		date: "2026-12-22",
+		text: "3D games take less of a phone's memory, while they are being built and the longer they go on.",
+	},
+	{
+		n: 1664,
+		date: "2026-12-22",
+		text: "3D games: the media sitting in the back row at the scorer's table have their heads again in close shots. Seated people courtside now stand up straight in the picture, not leaning back into the wall behind them.",
+	},
+	{
+		n: 1663,
+		date: "2026-12-21",
+		text: "33 more cities have their own flyover at the start of 3D games, so every city in the US and Canada now does: the Gateway Arch, the Space Needle with Mount Rainier behind it, the Las Vegas Strip, Pittsburgh's three rivers, Diamond Head, the Château Frontenac and so on. The NBA cities' own are better too, with more of their real domes, towers and antennas.",
+	},
+	{
+		n: 1662,
+		date: "2026-12-21",
+		text: "Each team in 3D games now has its own style of offense, taken from tracking of the 30 NBA teams of 2015-16. Some run one ball screen after another, others run more cuts and screens away from the ball, and a team keeps its style from game to game.",
+	},
+	{
+		n: 1661,
+		date: "2026-12-21",
+		text: "The baskets in 3D games are rebuilt to match real NBA ones: a curved steel arm, thicker padding, cables, a camera behind the glass, and steel, padding and glass that shine. The benches have real courtside chairs with the home team's logo on the back. It all takes less of a phone's memory than before.",
+	},
+	{
+		n: 1660,
+		date: "2026-12-21",
+		text: "3D replays of a big jumper start close on the shooter, then cut to the rim as the ball drops (on phones, when the game is running at full detail). In every replay the players' feet now stay clear of the score at the bottom.",
+	},
+	{
+		n: 1659,
+		date: "2026-12-21",
+		text: "Highlights and the Nightly Recap video show players with real 3D faces on computers instead of flat drawn ones. On phones, a recap's first play no longer sits behind its card for up to 15 seconds.",
+	},
+	{
+		n: 1658,
+		date: "2026-12-21",
+		text: "Watching several 3D games in a row no longer fills up a phone's memory: each game's sounds are let go when you leave it, instead of staying until the page is reloaded.",
+	},
+	{
+		n: 1657,
+		date: "2026-12-21",
+		text: "3D games stay sharp on an iPhone in Low Power Mode. The phone holds the screen to 30 frames a second then, and the game was taking that for a slow phone and blurring the picture, for days after.",
+	},
+	{
+		n: 1656,
+		date: "2026-12-21",
+		text: "3D games: players without the ball walk like people instead of shuffling sideways across the floor. They step the way they're going and turn their head to watch the ball, and defenders backpedal when the ball is behind them.",
+	},
+	{
+		n: 1655,
+		date: "2026-12-21",
+		text: "3D games: ball handlers use screens more like NBA players. They wait for the screen, then burst off it, and the faster they come off it the more they head for the rim.",
+	},
+	{
+		n: 1654,
+		date: "2026-12-21",
+		text: "The game takes a good deal less memory on iPhones and iPads, on every page and most of all while a 3D game is being built.",
+	},
+	{
 		n: 1653,
 		date: "2026-12-21",
 		text: "3D players have new bodies, made from a sculpted athlete: real shoulders, arms, forearms, knees and calves, jerseys that hang off the chest, and shorts cut like real ones. Big men, wings and guards are built differently now, not one body scaled up and down. Referees, coaches and street clothes hang better too. It's a little lighter on phones than before.",

@@ -333,7 +333,7 @@ CITIES = {
         ],
     },
     "bos": {
-        "name": "Boston", "at": (42.3560, -71.0620), "sea": True, "near": 5200, "mid": (-300, 300), "far": 60000, "colors": BRICK, "low": 10, "wooded": 0.7, "build": bos, "beacon": 170,
+        "name": "Boston", "at": (42.3560, -71.0620), "sea": True, "near": 5200, "mid": (-300, 300), "far": 60000, "colors": BRICK, "low": 10, "wooded": 0.7, "build": bos, "clear": [(42.36957, -71.06404, 25), (42.36801, -71.06226, 25)], "beacon": 170,
         "faces": {"200 Clarendon": (GLASS, (124, 152, 172)), "Prudential Tower": (PIERS, (150, 158, 164)), "Four Seasons Hotel One Dalton": (GLASS, (128, 148, 160)), "Custom House Tower": (PIERS, (200, 194, 182)), "One International Place": (PUNCHED, (176, 146, 130)), "Federal Reserve Bank of Boston": (BANDS, (196, 200, 202))},
         "shots": [
             # (Over the Charles to the Back Bay.)
@@ -556,7 +556,7 @@ CITIES = {
             # (Over the river: the Tower Bridge, the Capitol down its mall.)
             fly((38.5803, -121.5058, 18), 238, 720, 80, 54, closer=80, swing=5, slide=-6),
             # (Round the Capitol.)
-            fly((38.5767, -121.4940, 28), 292, 520, 80, 54, closer=40, swing=-8),
+            fly((38.5767, -121.4940, 25), 264, 440, 105, 52, closer=40, swing=6),
         ],
     },
     "sat": {

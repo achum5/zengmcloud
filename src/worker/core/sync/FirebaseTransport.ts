@@ -11,6 +11,7 @@ import {
 	enableNetwork,
 	getDocsFromServer,
 	deleteDoc,
+	deleteField,
 	limit,
 	onSnapshot,
 	query,
@@ -68,6 +69,7 @@ import type {
 	LiveSync3D,
 	SyncedAutoPlay,
 } from "../../../common/types.ts";
+import type { LateNotice } from "./lateNotices.ts";
 import type { SyncNotification } from "./notifications.ts";
 import type { LiveGameChatMessage } from "../../../common/liveGameChat.ts";
 import { parseLeaguePosition, type LeaguePosition } from "./leaguePosition.ts";
@@ -106,6 +108,34 @@ const LIVE_GAME_KIND = "liveGame";
 const liveGameDocId = (gid: number) => `liveGame_${gid}`;
 const liveGameDataDocId = (gid: number, i: number) =>
 	`liveGameData_${gid}_${i}`;
+
+// The games live by the league's clock: each one's payload chunks, and one
+// small doc with which there are, how many chunks each and till when.
+const CLOCK_GAMES_DOC_ID = "clockGames";
+const clockGameDataDocId = (gid: number, i: number) =>
+	`clockGameData_${gid}_${i}`;
+
+// Phone messages waiting for a game to be over, by id (see lateNotices.ts).
+const LATE_NOTICES_DOC_ID = "lateNotices";
+
+const parseClockGames = (data: Record<string, unknown> | undefined) => {
+	const out: { gid: number; chunkCount: number; until: number }[] = [];
+	const games = data?.games;
+	if (games && typeof games === "object") {
+		for (const [key, value] of Object.entries(games)) {
+			const gid = Number(key);
+			const { n, until } = (value ?? {}) as Record<string, unknown>;
+			if (
+				typeof n === "number" &&
+				typeof until === "number" &&
+				validLiveGameRef(gid, n)
+			) {
+				out.push({ gid, chunkCount: n, until });
+			}
+		}
+	}
+	return out;
+};
 
 // Draft ready-up docs, also under control/ so the same holderId rule covers
 // them. draftReady holds everyone's ready entries (each device merges only its
@@ -673,12 +703,40 @@ export class FirebaseTransport implements SyncTransport {
 		);
 	}
 
+	private pings = 0;
+
 	async ping() {
+		this.pings += 1;
 		await setDoc(
 			doc(this.db, "leagues", this.code, "members", this.clientId),
 			{ lastPingAt: serverTimestamp() },
 			{ merge: true },
 		);
+	}
+
+	// The time by the server: a ping, stamped by it as it's written, and read
+	// back - so the stamp is from between sending it and its being taken.
+	async serverTime() {
+		const ref = doc(this.db, "leagues", this.code, "members", this.clientId);
+		const sentAt = Date.now();
+		const ping = this.ping();
+		const { pings } = this;
+		await withTimeout(ping, CONNECTION_PROBE_TIMEOUT_MS);
+		const heardAt = Date.now();
+		const snap = await withTimeout(
+			getDocFromServer(ref),
+			CONNECTION_PROBE_TIMEOUT_MS,
+		);
+		this.markContact();
+		const at: unknown = snap.data()?.lastPingAt;
+		return at instanceof Timestamp
+			? {
+					sentAt,
+					// (Another ping of this device's may have gone in since.)
+					heardAt: this.pings === pings ? heardAt : Date.now(),
+					serverAt: at.toMillis(),
+				}
+			: undefined;
 	}
 
 	// Enqueue a push. The Cloud Function triggers on this doc, looks up member
@@ -723,6 +781,44 @@ export class FirebaseTransport implements SyncTransport {
 			}
 			throw error;
 		}
+	}
+
+	async parkNotice(notice: LateNotice) {
+		await this.writeNotices({ [notice.id]: JSON.stringify(notice) });
+	}
+
+	async fetchNotices() {
+		const snap = await withTimeout(
+			getDocFromServer(
+				doc(this.db, "leagues", this.code, "control", LATE_NOTICES_DOC_ID),
+			),
+			CONNECTION_PROBE_TIMEOUT_MS,
+		);
+		this.markContact();
+		return Object.values((snap.data()?.notices ?? {}) as object).flatMap(
+			(json: unknown): LateNotice[] => {
+				try {
+					return [JSON.parse(json as string)];
+				} catch {
+					return [];
+				}
+			},
+		);
+	}
+
+	async dropNotices(ids: string[]) {
+		await this.writeNotices(
+			Object.fromEntries(ids.map((id) => [id, deleteField()])),
+		);
+	}
+
+	private async writeNotices(notices: Record<string, unknown>) {
+		await setDoc(
+			doc(this.db, "leagues", this.code, "control", LATE_NOTICES_DOC_ID),
+			{ holderId: this.clientId, updatedAt: serverTimestamp(), notices },
+			{ merge: true },
+		);
+		this.markContact();
 	}
 
 	// Claim sim authority: become the sole device allowed to advance the league. The
@@ -1707,6 +1803,86 @@ export class FirebaseTransport implements SyncTransport {
 			}
 		}
 		this.markContact();
+	}
+
+	// ---- Games live by the league's clock (clockLive.ts) --------------------
+
+	async publishClockGame(gid: number, serialized: string, until: number) {
+		const control = collection(this.db, "leagues", this.code, "control");
+		const stamp = { holderId: this.clientId, updatedAt: serverTimestamp() };
+		const chunkCount = Math.max(
+			1,
+			Math.ceil(serialized.length / LIVE_BROADCAST_CHUNK_BYTES),
+		);
+		for (let i = 0; i < chunkCount; i++) {
+			await setDoc(doc(control, clockGameDataDocId(gid, i)), {
+				...stamp,
+				gid,
+				data: serialized.slice(
+					i * LIVE_BROADCAST_CHUNK_BYTES,
+					(i + 1) * LIVE_BROADCAST_CHUNK_BYTES,
+				),
+			});
+		}
+		// (Last, so a game listed is there whole.)
+		await setDoc(
+			doc(control, CLOCK_GAMES_DOC_ID),
+			{ ...stamp, games: { [gid]: { n: chunkCount, until } } },
+			{ merge: true },
+		);
+		this.markContact();
+	}
+
+	async fetchClockGame(gid: number) {
+		const control = collection(this.db, "leagues", this.code, "control");
+		const list = await withTimeout(
+			getDocFromServer(doc(control, CLOCK_GAMES_DOC_ID)),
+			CONNECTION_PROBE_TIMEOUT_MS,
+		);
+		const game = parseClockGames(list.data()).find((x) => x.gid === gid);
+		if (!game) {
+			return undefined;
+		}
+		let out = "";
+		for (let i = 0; i < game.chunkCount; i++) {
+			const snap = await getDocFromServer(
+				doc(control, clockGameDataDocId(gid, i)),
+			);
+			const data: unknown = snap.data()?.data;
+			if (typeof data !== "string") {
+				return undefined;
+			}
+			out += data;
+		}
+		this.markContact();
+		return out;
+	}
+
+	async clearOldClockGames(now: number) {
+		const control = collection(this.db, "leagues", this.code, "control");
+		const list = await withTimeout(
+			getDocFromServer(doc(control, CLOCK_GAMES_DOC_ID)),
+			CONNECTION_PROBE_TIMEOUT_MS,
+		);
+		const old = parseClockGames(list.data()).filter(({ until }) => until < now);
+		if (old.length === 0) {
+			return;
+		}
+		for (const { gid, chunkCount } of old) {
+			for (let i = 0; i < chunkCount; i++) {
+				await deleteDoc(doc(control, clockGameDataDocId(gid, i)));
+			}
+		}
+		// (After: one this device didn't get to is still listed.)
+		await setDoc(
+			doc(control, CLOCK_GAMES_DOC_ID),
+			{
+				holderId: this.clientId,
+				updatedAt: serverTimestamp(),
+				games: Object.fromEntries(old.map(({ gid }) => [gid, deleteField()])),
+			},
+			{ merge: true },
+		);
 	}
 
 	async publish(entry: Omit<ChangesetEntry, "seq">) {
