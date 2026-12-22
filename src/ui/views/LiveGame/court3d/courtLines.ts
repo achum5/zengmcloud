@@ -21,7 +21,7 @@ import {
 // away.
 
 // Two inches of paint.
-const LINE_W = 2 / 12;
+export const LINE_W = 2 / 12;
 const LANE_LEN = 19;
 const MID = COURT_H / 2;
 

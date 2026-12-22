@@ -109,6 +109,9 @@ export type DetailStep = {
 	// for some hours that day a phone's men had their faces' drawings
 	// instead; small, all of them are some 4 MB. (A scene of its own: whole.)
 	heads: "whole" | "small";
+	// How many times the court's own picture may be read along the slant it
+	// is seen at, for one pixel (see gpu/gl.ts readAslant).
+	aslant: number;
 };
 // (A picture as wide as a frame at a broadcast's shape: no finer than the
 // frame could ever show it - see gpu/cardSize.ts.)
@@ -125,6 +128,7 @@ export const LEAN_STEP: DetailStep = {
 	crowd: false,
 	plain: true,
 	heads: "small",
+	aslant: 4,
 };
 export const PHONE_STEPS: readonly DetailStep[] = [
 	LEAN_STEP,
@@ -136,6 +140,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		crowd: true,
 		plain: true,
 		heads: "small",
+		aslant: 4,
 	},
 	{
 		pictures: 896,
@@ -145,6 +150,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		crowd: true,
 		plain: true,
 		heads: "small",
+		aslant: 4,
 	},
 	{
 		pictures: acrossFor(PHONE_FRAME),
@@ -154,6 +160,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		crowd: true,
 		plain: true,
 		heads: "small",
+		aslant: 4,
 	},
 ];
 // (The step a game begins on: a phone's lean step - see above - and a
@@ -168,7 +175,13 @@ const topOf = (l: Ladder) => Math.min(l.cardTop, l.memTop);
 // (A computer's: its lean step only ever a clip's - see CLIPS - and one
 // top step, as it always drew.)
 export const COMPUTER_STEPS: readonly DetailStep[] = [
-	{ ...LEAN_STEP, frame: COMPUTER_FRAME, plain: false, heads: "whole" },
+	{
+		...LEAN_STEP,
+		frame: COMPUTER_FRAME,
+		plain: false,
+		heads: "whole",
+		aslant: 8,
+	},
 	{
 		pictures: acrossFor(COMPUTER_FRAME),
 		frame: COMPUTER_FRAME,
@@ -177,6 +190,7 @@ export const COMPUTER_STEPS: readonly DetailStep[] = [
 		crowd: true,
 		plain: false,
 		heads: "whole",
+		aslant: 8,
 	},
 ];
 
