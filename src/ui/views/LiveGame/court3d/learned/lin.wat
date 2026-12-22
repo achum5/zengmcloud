@@ -5,7 +5,9 @@
 ;; count and indices (rows of nin + 1). Only the rows of W where x is not 0,
 ;; four at a time; each lane ((x0 w0 + x1 w1) + x2 w2) + x3 w3 then added to
 ;; out - every step a float32 rounding, so nets.ts's plain version (for a
-;; browser without these) comes to the same bits.
+;; browser without these) comes to the same bits. Written out 32 numbers of
+;; a row of W to a turn of the loop: four to a turn, a third of the time
+;; went on the turns themselves.
 ;;
 ;; The rows one after another in the one call: W read from memory for the
 ;; first and from the cache for the rest, not fetched afresh after whatever
@@ -64,6 +66,7 @@
     (local $end4 i32) (local $stride i32) (local $p i32)
     (local $r0 i32) (local $r1 i32) (local $r2 i32) (local $r3 i32)
     (local $s0 f32) (local $s1 f32) (local $s2 f32) (local $s3 f32)
+    (local $a0 i32) (local $a1 i32) (local $a2 i32) (local $a3 i32) (local $ao i32) (local $endu i32)
     (local $v0 v128) (local $v1 v128) (local $v2 v128) (local $v3 v128)
     (local $t v128) (local $f f32)
     (local $r i32) (local $xr i32) (local $or i32) (local $nr i32)
@@ -72,6 +75,8 @@
     (local.set $xstride (i32.shl (local.get $nin) (i32.const 2)))
     (local.set $nstride (i32.add (local.get $xstride) (i32.const 4)))
     (local.set $end4 (i32.shl (i32.and (local.get $nout) (i32.const -4)) (i32.const 2)))
+    ;; (As far as whole turns of 32 go, in bytes - and of 4, above.)
+    (local.set $endu (i32.shl (i32.and (local.get $nout) (i32.const -32)) (i32.const 2)))
     ;; Each row's rows of W not 0: its count, then them.
     (block $dscan
       (loop $lscan
@@ -125,15 +130,87 @@
             (local.set $v2 (f32x4.splat (local.get $s2)))
             (local.set $v3 (f32x4.splat (local.get $s3)))
             (local.set $j (i32.const 0))
+            (block $dju
+              (loop $lju
+                (br_if $dju (i32.ge_u (local.get $j) (local.get $endu)))
+                (local.set $a0 (i32.add (local.get $r0) (local.get $j)))
+                (local.set $a1 (i32.add (local.get $r1) (local.get $j)))
+                (local.set $a2 (i32.add (local.get $r2) (local.get $j)))
+                (local.set $a3 (i32.add (local.get $r3) (local.get $j)))
+                (local.set $ao (i32.add (local.get $or) (local.get $j)))
+                (v128.store (local.get $ao)
+                  (f32x4.add (v128.load (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load (local.get $a3))))))
+                (v128.store offset=16 (local.get $ao)
+                  (f32x4.add (v128.load offset=16 (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load offset=16 (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load offset=16 (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load offset=16 (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load offset=16 (local.get $a3))))))
+                (v128.store offset=32 (local.get $ao)
+                  (f32x4.add (v128.load offset=32 (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load offset=32 (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load offset=32 (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load offset=32 (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load offset=32 (local.get $a3))))))
+                (v128.store offset=48 (local.get $ao)
+                  (f32x4.add (v128.load offset=48 (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load offset=48 (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load offset=48 (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load offset=48 (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load offset=48 (local.get $a3))))))
+                (v128.store offset=64 (local.get $ao)
+                  (f32x4.add (v128.load offset=64 (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load offset=64 (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load offset=64 (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load offset=64 (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load offset=64 (local.get $a3))))))
+                (v128.store offset=80 (local.get $ao)
+                  (f32x4.add (v128.load offset=80 (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load offset=80 (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load offset=80 (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load offset=80 (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load offset=80 (local.get $a3))))))
+                (v128.store offset=96 (local.get $ao)
+                  (f32x4.add (v128.load offset=96 (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load offset=96 (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load offset=96 (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load offset=96 (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load offset=96 (local.get $a3))))))
+                (v128.store offset=112 (local.get $ao)
+                  (f32x4.add (v128.load offset=112 (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load offset=112 (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load offset=112 (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load offset=112 (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load offset=112 (local.get $a3))))))
+                (local.set $j (i32.add (local.get $j) (i32.const 128)))
+                (br $lju)))
             (block $dj
               (loop $lj
                 (br_if $dj (i32.ge_u (local.get $j) (local.get $end4)))
-                (local.set $t (f32x4.mul (local.get $v0) (v128.load (i32.add (local.get $r0) (local.get $j)))))
-                (local.set $t (f32x4.add (local.get $t) (f32x4.mul (local.get $v1) (v128.load (i32.add (local.get $r1) (local.get $j))))))
-                (local.set $t (f32x4.add (local.get $t) (f32x4.mul (local.get $v2) (v128.load (i32.add (local.get $r2) (local.get $j))))))
-                (local.set $t (f32x4.add (local.get $t) (f32x4.mul (local.get $v3) (v128.load (i32.add (local.get $r3) (local.get $j))))))
-                (v128.store (i32.add (local.get $or) (local.get $j))
-                  (f32x4.add (v128.load (i32.add (local.get $or) (local.get $j))) (local.get $t)))
+                (local.set $a0 (i32.add (local.get $r0) (local.get $j)))
+                (local.set $a1 (i32.add (local.get $r1) (local.get $j)))
+                (local.set $a2 (i32.add (local.get $r2) (local.get $j)))
+                (local.set $a3 (i32.add (local.get $r3) (local.get $j)))
+                (local.set $ao (i32.add (local.get $or) (local.get $j)))
+                (v128.store (local.get $ao)
+                  (f32x4.add (v128.load (local.get $ao))
+                    (f32x4.add (f32x4.add (f32x4.add
+                      (f32x4.mul (local.get $v0) (v128.load (local.get $a0)))
+                      (f32x4.mul (local.get $v1) (v128.load (local.get $a1))))
+                      (f32x4.mul (local.get $v2) (v128.load (local.get $a2))))
+                      (f32x4.mul (local.get $v3) (v128.load (local.get $a3))))))
                 (local.set $j (i32.add (local.get $j) (i32.const 16)))
                 (br $lj)))
             (block $dt
@@ -176,10 +253,20 @@
                 (br $lt1)))
             (local.set $q (i32.add (local.get $q) (i32.const 1)))
             (br $l1)))
-        ;; Below 0: 0.
+        ;; Below 0: 0. (Not a number stays so, and -0 as it is.)
         (if (local.get $relu)
           (then
             (local.set $j (i32.const 0))
+            (block $dr4
+              (loop $lr4
+                (br_if $dr4 (i32.ge_u (local.get $j) (local.get $end4)))
+                (local.set $a0 (i32.add (local.get $or) (local.get $j)))
+                (local.set $t (v128.load (local.get $a0)))
+                (v128.store (local.get $a0)
+                  (v128.andnot (local.get $t)
+                    (f32x4.lt (local.get $t) (v128.const f32x4 0 0 0 0))))
+                (local.set $j (i32.add (local.get $j) (i32.const 16)))
+                (br $lr4)))
             (block $dr
               (loop $lr
                 (br_if $dr (i32.ge_u (local.get $j) (local.get $stride)))
