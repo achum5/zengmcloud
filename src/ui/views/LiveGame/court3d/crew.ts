@@ -1032,7 +1032,7 @@ const unit = (a: number, b: number): number => {
 
 // Where the ball is on the floor at t, near enough for watching it: in
 // someone's hands, in the air between two places, bouncing, lying still.
-const ballSpot = (tl: CourtTimeline, t: number): Pt => {
+export const ballSpot = (tl: CourtTimeline, t: number): Pt => {
 	const i = lastIndex(tl.ball, t, (s) => s.t0);
 	const seg = tl.ball[Math.max(0, i)];
 	if (!seg) {
@@ -1235,14 +1235,27 @@ const clearOfPlayers = (
 // going at, the trail behind the play on the far (table) side, the slot on
 // the near sideline. Lead and trail trade places every change of possession,
 // as a crew does in transition; the third keeps the near side. In a break
-// they gather by the table; for a jump ball the third throws it up.
-const TOSS = { x: COURT_W / 2, y: COURT_H / 2 - 1.65 };
-// (Out of the way at the top of the circle while they come out to it.)
-const TOSS_WAIT = { x: COURT_W / 2, y: COURT_H / 2 - 8.5 };
-// Backed straight out after the toss, for so long (ms).
-const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 - 5 };
+// they gather by the table; for a jump ball the third throws it up, facing
+// the table, the other two watching from either sideline.
+export const TOSS = { x: COURT_W / 2, y: COURT_H / 2 + 1.65 };
+const TOSSER = 2;
+const TOSS_FACING = -Math.PI / 2;
+const TOSS_WATCH = 24;
+// (Out of the way at the foot of the circle while they come out to it.)
+const TOSS_WAIT = { x: COURT_W / 2, y: COURT_H / 2 + 8.5 };
+// Backed out after the toss, his eyes on it, for so long (ms) - then turned
+// to go where he is to be, over so long.
+const TOSS_OUT = { x: COURT_W / 2, y: COURT_H / 2 + 5 };
 const TOSS_ASIDE = 4.5;
-const TOSS_BACK_MS = 900;
+const TOSS_BACK_MS = 1300;
+const TOSS_TURN_MS = 300;
+// (His arm up after it till so long after he lets it go, ms.)
+const TOSS_ARM = 350;
+// (Off to the side the ball isn't tipped to.)
+export const tossedOut = (tl: CourtTimeline, toss: number): Pt => {
+	const away = ballSpot(tl, toss + 1000).x < COURT_W / 2 ? 1 : -1;
+	return { x: TOSS_OUT.x + away * TOSS_ASIDE, y: TOSS_OUT.y };
+};
 const atCenter = (p: BallEnd) =>
 	!("pid" in p) && Math.hypot(p.x - COURT_W / 2, p.y - COURT_H / 2) < 0.6;
 // Whether the ball is in his hands there yet - not still on its way out
@@ -1266,11 +1279,6 @@ const tossBallSent = (tl: CourtTimeline, t0: number): number | undefined => {
 	}
 	return undefined;
 };
-// Which of the three throws it up: the one who is to be the trail once it
-// is tipped - out on the table side, where he stands to throw it - so he
-// backs straight out to his place, not through the two of them.
-const tosserOf = (tl: CourtTimeline, toss: Fx): number =>
-	lastIndex(tl.poss, toss.t + 600, (p) => p[0]) % 2 === 0 ? 1 : 0;
 // (From the horn, ms.)
 const REFS_OFF = 1200;
 const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
@@ -1280,10 +1288,7 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 	// last look round the building, the game over. The one under the basket
 	// with the ball for a free throw stays there with it.)
 	if (
-		(shot &&
-			shot !== tl.shots[0] &&
-			shot.kind !== "circle" &&
-			beat?.type !== "gameOver") ||
+		(shot && shot !== tl.shots[0] && beat?.type !== "gameOver") ||
 		(beat?.type === "timeout" && t >= beat.actionStart)
 	) {
 		const out: [Pt, Pt, Pt] = [...BREAK_OFFICIALS];
@@ -1337,24 +1342,24 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 			// (The game's opening tip: out there with it from the first.)
 			const sent =
 				beat === tl.beats[0] ? undefined : tossBallSent(tl, beat.preStart);
-			const out: [Pt, Pt, Pt] = [
-				{ x: COURT_W / 2 - 7, y: 0.9 },
-				{ x: COURT_W / 2 - 7, y: 0.9 },
-				{ x: COURT_W / 2 + 7, y: COURT_H + 1.2 },
-			];
-			out[tosserOf(tl, toss)] =
-				sent === undefined || t >= sent - 1500 ? TOSS : TOSS_WAIT;
-			return out;
+			// (The one who is to be the trail by the table, the one who is to be
+			// the lead across from him, up toward the end he will take.)
+			const by = toss.t + 600;
+			const trail = { x: COURT_W / 2 - 7, y: 0.9 };
+			const lead = {
+				x: COURT_W / 2 + attackDir(offenseAt(tl, by)) * TOSS_WATCH,
+				y: COURT_H + 1.2,
+			};
+			const third = sent === undefined || t >= sent - 1500 ? TOSS : TOSS_WAIT;
+			return lastIndex(tl.poss, by, (p) => p[0]) % 2 === 0
+				? [lead, trail, third]
+				: [trail, lead, third];
 		}
 	}
 	// The ball up, the man who threw it straight back out from between them -
 	// out of the way of their arms going up - before he goes on to his place.
 	const tossed =
 		beat?.type === "jumpBall" ? nextFx(tl, beat.preStart, "toss") : undefined;
-	const backing =
-		tossed && t >= tossed.t && t < tossed.t + TOSS_BACK_MS
-			? tosserOf(tl, tossed)
-			: undefined;
 	const team = offenseAt(tl, t);
 	const d = attackDir(team);
 	const X = (depth: number) => (d > 0 ? COURT_W - depth : depth);
@@ -1371,11 +1376,8 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 			k % 2 === 0 ? [lead, trail, slot] : [trail, lead, slot],
 		),
 	);
-	if (backing !== undefined && tossed) {
-		// (Off to the side the ball isn't tipped to.)
-		const to = ballSpot(tl, tossed.t + 1000);
-		const away = to.x < COURT_W / 2 ? 1 : -1;
-		out[backing] = { x: TOSS_OUT.x + away * TOSS_ASIDE, y: TOSS_OUT.y };
+	if (tossed && t >= tossed.t && t < tossed.t + TOSS_BACK_MS) {
+		out[TOSSER] = tossedOut(tl, tossed.t);
 	}
 	return out;
 };
@@ -2438,7 +2440,7 @@ const refStates = (
 		}
 		if (
 			toss &&
-			i === tosserOf(tl, toss) &&
+			i === TOSSER &&
 			t < toss.t + 600 &&
 			dist(p, TOSS) < 0.6 &&
 			(t >= toss.t || tossBallIn(tl, t))
@@ -2446,9 +2448,25 @@ const refStates = (
 			anim = "toss";
 			gaitFrom = undefined;
 			phase = t < toss.t ? 0 : (t - toss.t) / 600;
-			yaw = FACING_US;
+			yaw = TOSS_FACING;
 			watching = false;
 			busy = true;
+		} else if (
+			toss &&
+			i === TOSSER &&
+			t >= toss.t &&
+			t < toss.t + TOSS_BACK_MS
+		) {
+			const back = smooth01((toss.t + TOSS_BACK_MS - t) / TOSS_TURN_MS);
+			yaw = turnToward(yaw, yawTo(p, { x: COURT_W / 2, y: COURT_H / 2 }), back);
+			// (Out of the toss, his arm coming down; into his walk as he turns.)
+			const thrown = 1 - smooth01((t - toss.t - TOSS_ARM) / TOSS_TURN_MS);
+			gaitFrom =
+				thrown > 0
+					? { anim: "toss", phase: Math.min(1, (t - toss.t) / 600), w: thrown }
+					: { anim, phase, w: 1 - back, paced: true };
+			anim = "backWalk";
+			phase = loopPhase(anim, t, i * 0.37);
 		}
 		const ends = signals[i] && signals[i].moves.at(-1)!.t1 + signals[i].back;
 		const signal =

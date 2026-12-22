@@ -526,10 +526,11 @@ describe("3D crew", () => {
 		const tosser = refs(toss.t - 100).find((r) => r.anim === "toss");
 		assert.isDefined(tosser);
 		assert.isBelow(center(tosser!), 2.5);
-		// Then out of there on his own side, not through the two of them.
+		// Then out of there on his own side, the near one, as he faces the
+		// table - not through the two of them.
 		for (let t = toss.t; t < toss.t + 1500; t += 100) {
 			const r = refs(t).find((s) => s.pid === tosser!.pid)!;
-			assert.isBelow(r.y, COURT_H / 2 - 1, `${t}`);
+			assert.isAbove(r.y, COURT_H / 2 + 1, `${t}`);
 		}
 	}, 60_000);
 

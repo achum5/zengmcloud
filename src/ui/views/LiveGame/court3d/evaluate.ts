@@ -30,6 +30,7 @@ import type {
 } from "./director.ts";
 import {
 	chestOn,
+	chestOut,
 	chestUp,
 	loadFromSamples,
 	pushOf,
@@ -14344,7 +14345,7 @@ const swayOf = (feet: PlayerState["feet"]): number => {
 // after.
 const BALL_ACTS =
 	/^(block|tip|catch|board|rebound|snatch|pickup|pass|hack|reach|poke|strip|heave|shoot|setShot|layup|dunk|hook|floater|fade|scoop|finger|reverse|euro|power|windmill|tomahawk|dap|highFive|reachFive|lowFive|waitFive|chestBump|helpUp)/;
-const BALL_EASE = 150;
+const BALL_EASE = 260;
 const ballFree = (tr: Track, t: number): number => {
 	const k = lastT0(tr.acts, t + BALL_EASE);
 	let w = 1;
@@ -14945,13 +14946,14 @@ const poseFor = (st: PlayerState): Pose => {
 		const [ahead, aside] = st.over ?? NOT_OVER;
 		const [on, by, k] = st.chest ?? NOT_OVER;
 		const sway = k > 0 ? swayOf(st.feet) * k : 0;
+		// (His chest where the load on him has it, not where `drive` and
+		// `bank` would: those his arms, his knees and his shoulders' turn.)
+		const lean = p.lean - k * driveLean(drive);
 		p = {
 			...p,
 			pitch: p.pitch + ahead,
 			roll: p.roll + aside + SWAY_HIPS * sway,
-			// (His chest where the load on him has it, not where `drive` and
-			// `bank` would: those his arms, his knees and his shoulders' turn.)
-			lean: p.lean + on - k * driveLean(drive),
+			lean: lean + chestOut(lean + p.pitch + ahead, on),
 			tilt: p.tilt + by + (SWAY - SWAY_HIPS) * sway - k * BANK_TILT * bank,
 		};
 	}
@@ -17777,13 +17779,18 @@ export const arenaShotAt = (
 };
 
 // Every moment the picture cuts: the director's cuts, and into and out of
-// each look round the building.
+// each look round the building - but not out of the opening tip's: play is
+// on by then, and goes on through it, the picture cut straight to the
+// game's own camera (see courtFrames.ts).
 const camCuts = new WeakMap<CourtTimeline, number[]>();
 export const cameraCuts = (tl: CourtTimeline): number[] => {
 	let out = camCuts.get(tl);
 	if (!out) {
 		out = [
-			...new Set([...tl.cuts, ...tl.shots.flatMap((s) => [s.t0, s.t1])]),
+			...new Set([
+				...tl.cuts,
+				...tl.shots.flatMap((s) => (s.kind === "tip" ? [s.t0] : [s.t0, s.t1])),
+			]),
 		].sort((a, b) => a - b);
 		camCuts.set(tl, out);
 	}
