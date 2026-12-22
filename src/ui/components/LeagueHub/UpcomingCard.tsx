@@ -144,7 +144,7 @@ const UpcomingWords = ({
 };
 
 // A team's best player going in: his overall and his averages.
-const ToWatch = ({
+export const ToWatch = ({
 	t,
 	p,
 	season,
@@ -204,7 +204,7 @@ const ToWatch = ({
 
 // A team's best player going in, with his averages (a phone's line under
 // the card).
-const toWatchLine = (p: any): PhonePlayer | undefined =>
+export const toWatchLine = (p: any): PhonePlayer | undefined =>
 	p
 		? {
 				p,
@@ -216,7 +216,7 @@ const toWatchLine = (p: any): PhonePlayer | undefined =>
 			}
 		: undefined;
 
-const PlayIcon = () => (
+export const PlayIcon = () => (
 	<svg viewBox="0 0 10 10" aria-hidden="true">
 		<path d="M2 1.2v7.6L8.6 5z" fill="currentColor" />
 	</svg>

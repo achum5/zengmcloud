@@ -229,11 +229,13 @@ export type Settings = {
 	// (How hard the man on the man with it is kept to staying on him as NBA
 	// ones did - onBall.ts; ON_BALL_W if unsaid, 0 off - and his band.)
 	onBallW?: number;
-	// (How hard a mate off the ball is kept as far from the man with it as
-	// NBA mates were - mateRoom.ts; MATE_W if unsaid, 0 off - and his floor
-	// scaled, 1 if unsaid.)
+	// (How hard a mate off the ball is kept to moving off the man with it as
+	// NBA mates did - mateRoom.ts; MATE_W if unsaid, 0 off.)
 	mateW?: number;
-	mateScale?: number;
+	// (And how the five are laid round him - FORM_ROOM if unsaid.)
+	formRoom?: number[][][];
+	// (What the offense runs, how often: engine.ts ACT_ODDS if unsaid.)
+	actOdds?: number[];
 	// (A look halfway through a man's move, nothing new since he chose it,
 	// leans to where he is going - engine.ts CONT_SIG: how near a move's
 	// start goes to his way to count, ft; 0 off, every look draws afresh.)
@@ -255,6 +257,12 @@ export type Settings = {
 	// help is kept to taking him as NBA defenders did - rotate.ts; HELP_W if
 	// unsaid, 0 off.)
 	rotateW?: number;
+	// (How hard a defender on a man without the ball is kept to his place
+	// between that man, the ball and the rim, as NBA defenders were -
+	// place.ts; PLACE_W if unsaid, 0 off - and how much farther out of it than
+	// his draw he may be, PLACE_BAND if unsaid.)
+	placeW?: number;
+	placeBand?: number;
 	// (How hard the man on the one a pass goes to next is kept to going back
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)

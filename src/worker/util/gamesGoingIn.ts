@@ -1,0 +1,38 @@
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
+import type { Game, LiveGameGoingIn } from "../../common/types.ts";
+import { idb } from "../db/index.ts";
+import { nationalTagsPlayed } from "../views/nationalBroadcast.ts";
+import { liveScheduleRow } from "./liveGameGate.ts";
+import helpers from "./helpers.ts";
+
+const colorsOf = async (tid: number) =>
+	(isSchoolTid(tid)
+		? await idb.cache.schools.get(sidOfTid(tid))
+		: await idb.cache.teams.get(tid)
+	)?.colors;
+
+// What each of these games' teams went in with, for the header's live scores:
+// their records before it (a playoff game's, their seeds) and colors, and its
+// network.
+export const gamesGoingIn = async (
+	games: Game[],
+): Promise<Map<number, LiveGameGoingIn>> => {
+	const national = await nationalTagsPlayed(games.map((game) => game.gid));
+	const out = new Map<number, LiveGameGoingIn>();
+	for (const game of games) {
+		const [home, away] = liveScheduleRow(game).teams;
+		const tag = national.get(game.gid);
+		const recordOf = (t: typeof home) =>
+			t.playoffs ? `No. ${t.playoffs.seed}` : helpers.formatRecord(t);
+		out.set(game.gid, {
+			...(home.tid >= 0 && away.tid >= 0
+				? {
+						colors: [await colorsOf(home.tid), await colorsOf(away.tid)],
+						records: [recordOf(home), recordOf(away)],
+					}
+				: {}),
+			...(tag ? { national: tag } : {}),
+		});
+	}
+	return out;
+};

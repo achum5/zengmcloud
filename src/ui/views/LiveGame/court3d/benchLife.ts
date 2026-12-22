@@ -29,6 +29,7 @@
 import type { CourtTimeline, Fx } from "./director.ts";
 import type { Blend } from "./evaluate.ts";
 import { switchedAt } from "./geometry.ts";
+import { loopPhase as loopTime } from "./loopTime.ts";
 import { ANIMS, type AnimName } from "./poses.ts";
 
 // HOW EACH SITS WATCHING, and how often (out of the weights' sum).
@@ -118,12 +119,13 @@ const wayAt = (pid: number, t: number) => {
 	};
 };
 
-// Where he is in a loop: at its own pace on the wall clock (see scene.ts
-// benchPhase), each man a little out of step with the next.
+// Where he is in a loop: on the wall clock (see scene.ts benchPhase, and
+// loopTime.ts for how), each man in his own time.
 export const loopPhase = (anim: AnimName, now: number, pid: number): number => {
-	const a = ANIMS[anim];
-	const perSecond = a.kind === "loop" ? a.fps / a.n : 0.25;
-	return (now / 1000) * perSecond + ((Math.abs(pid) * 0.37) % 1);
+	const seed = (Math.abs(pid) * 0.37) % 1;
+	return ANIMS[anim].kind === "loop"
+		? loopTime(anim, now, seed)
+		: (now / 1000) * 0.25 + seed;
 };
 
 // HOW HE IS WATCHING at t, nothing else on: his way of sitting, shifted

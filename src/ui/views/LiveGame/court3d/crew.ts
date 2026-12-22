@@ -41,6 +41,7 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
+import { loopPhase } from "./loopTime.ts";
 import { playAt } from "./physics.ts";
 import { callAt, coachSpot } from "./intro.ts";
 import {
@@ -1143,12 +1144,6 @@ const nextFx = (
 		}
 	}
 	return undefined;
-};
-
-// A loop played on the clock.
-const loopPhase = (anim: AnimName, t: number, seed: number) => {
-	const a = ANIMS[anim];
-	return a.kind === "loop" ? (t / 1000) * (a.fps / a.n) + seed : t / 1000;
 };
 
 // Facing a point on the floor.
@@ -2893,8 +2888,10 @@ const coachState = (
 	const walked: Blend | undefined =
 		fw > 0 && walkMs > 0
 			? {
+					// (The stride he stopped in, not walking on through it: his
+					// legs come in from where they were.)
 					anim: "walk",
-					phase: (t / 1000) * 0.85,
+					phase: ((j * PACE_MS + walkMs) / 1000) * 0.85,
 					w: fw,
 					...(into > 0
 						? { from: { ...standing(j * PACE_MS - 1), w: into } }
@@ -3172,7 +3169,12 @@ const coachAfter = (
 			w: 1,
 		});
 	}
-	const walkBlend: Blend = { anim: "walk", phase: (t / 1000) * 0.85, w: 1 };
+	// (Out of the stride he stopped in at `end`.)
+	const outOfWalk = (end: number): Blend => ({
+		anim: "walk",
+		phase: (end / 1000) * 0.85,
+		w: 1,
+	});
 	if (t < met) {
 		return eased(
 			{
@@ -3185,7 +3187,7 @@ const coachAfter = (
 				moving: false,
 			},
 			t - there,
-			walkBlend,
+			outOfWalk(there),
 		);
 	}
 	if (t < done) {
@@ -3221,7 +3223,7 @@ const coachAfter = (
 			moving: false,
 		},
 		t - gone,
-		walkBlend,
+		outOfWalk(gone),
 	);
 };
 

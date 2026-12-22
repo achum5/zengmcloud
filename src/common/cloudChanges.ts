@@ -16,9 +16,39 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1676,
+		n: 1678,
 		date: "2026-12-22",
 		text: "3D games: at timeouts and between quarters the camera comes down to the huddle. The five sit on the team's real chairs, each in his own way: one has a drink, one wipes his face with a towel. The coach kneels in front of them drawing up a play on his board, with the rest of the team around them. Also, a game opened partway through no longer has empty benches.",
+	},
+	{
+		n: 1677,
+		date: "2026-12-22",
+		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
+	},
+	{
+		n: 1676,
+		date: "2026-12-22",
+		text: "People in the 3D scenes away from the game (press conferences, draft night, the locker room, the plane, the hotel and the rest) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
+	},
+	{
+		n: 1675,
+		date: "2026-12-22",
+		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",
+	},
+	{
+		n: 1674,
+		date: "2026-12-22",
+		text: "3D players have longer legs and arms, closer to real pros, at the same height and with the same big heads. Their elbows no longer snap from one spot to another as they go from move to move, and photographers' shirts no longer end in a torn edge at the waist.",
+	},
+	{
+		n: 1673,
+		date: "2026-12-22",
+		text: "Teammates in 3D games give the man with the ball room, as NBA players do: they clear out as a pass is on its way to him, and far fewer drift in to stand beside him while he holds it.",
+	},
+	{
+		n: 1672,
+		date: "2026-12-22",
+		text: "3D teams run the floor after a rebound or a steal: everybody takes off as the ball is won, each at his own speed, the outlet pass hits the guard on the move, and a rebounder who brings it up himself goes as soon as he lands.",
 	},
 	{
 		n: 1671,
