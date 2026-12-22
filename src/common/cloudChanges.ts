@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1807,
+		date: "2026-12-22",
+		text: "In 3D games, the signs inside Boston's, Cleveland's and Charlotte's arenas show the arena's real name when the league has real team info. Boston's scoreboard also has its name sign on top now, as the real one does.",
+	},
+	{
 		n: 1806,
 		date: "2026-12-22",
 		text: "In 3D games, a player who grabs a rebound keeps moving: he comes down going the way he was going and drifts away from the men around him, instead of landing and standing there. If he dribbles it out himself he gets up the floor sooner. Defenders who go on to get the rebound also start closer to the rim, as NBA ones do.",
