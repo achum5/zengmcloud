@@ -93,6 +93,9 @@ import {
 	type ClockGamePlays,
 } from "./clockLive.ts";
 import { createRoomClockCheck } from "./roomClock.ts";
+import { createLiveRows } from "./liveRows.ts";
+import { liveFacts } from "../../../common/liveFacts.ts";
+import { gamesGoingIn } from "../../util/gamesGoingIn.ts";
 import {
 	readLocalLeagueId,
 	resolveLeagueIdentity,
@@ -151,6 +154,7 @@ import { endLotteryReveal } from "./notifications.ts";
 import {} from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
+	LiveGameGoingIn,
 	LiveScore,
 	LiveSync3D,
 	MpLiveGame,
@@ -536,6 +540,7 @@ export const refreshSyncUIState = () => {
 	pushSyncStateFull();
 	// Live games are pushed on change too (deduped), so a fresh tab gets them now.
 	lastLiveGamesPushed = "";
+	lastGoingInPushed = undefined;
 	pushLiveGames();
 	if (followedBroadcast?.clock) {
 		followedBroadcast.clock.cursor = undefined;
@@ -1906,6 +1911,21 @@ const handleLiveGames = async (
 // still being played (none once it is over on the screen playing it), and the
 // ones on the league's clock.
 let lastLiveGamesPushed = "";
+let lastGoingInPushed: Record<number, LiveGameGoingIn> | undefined;
+const liveRows = createLiveRows({
+	getRow: (gid) => idb.cache.games.get(gid),
+	getGoingIn: gamesGoingIn,
+	onLoaded: () => {
+		pushLiveGames();
+	},
+});
+let liveRowsLid: number | undefined;
+const withFacts = (game: MpLiveGame): MpLiveGame => {
+	const book = liveRows.book(game.gid);
+	return book && game.score
+		? { ...game, facts: liveFacts(book, game.score) }
+		: game;
+};
 const pushLiveGames = () => {
 	const now = Date.now();
 	const wokeAt = wakeClock.wokeAt();
@@ -1938,12 +1958,27 @@ const pushLiveGames = () => {
 				),
 			]
 		: mates;
-	const key = JSON.stringify(games);
+	const lid = g.get("lid");
+	if (!local.leagueLoaded || lid !== liveRowsLid) {
+		liveRowsLid = lid;
+		liveRows.clear();
+	}
+	if (local.leagueLoaded) {
+		liveRows.want(games.map(({ gid }) => gid));
+	}
+	const mpLiveGames = games.map(withFacts);
+	const key = JSON.stringify(mpLiveGames);
 	if (key === lastLiveGamesPushed) {
 		return;
 	}
 	lastLiveGamesPushed = key;
-	void toUI("updateLocal", [{ mpLiveGames: games }]);
+	// (What they went in with is sent once: a network's logo is a picture.)
+	const mpLiveGamesGoingIn = liveRows.goingIn();
+	const goingInNew = mpLiveGamesGoingIn !== lastGoingInPushed;
+	lastGoingInPushed = mpLiveGamesGoingIn;
+	void toUI("updateLocal", [
+		goingInNew ? { mpLiveGames, mpLiveGamesGoingIn } : { mpLiveGames },
+	]);
 };
 
 // The playoffs do not move on to the next day while a game is being played
@@ -3921,6 +3956,7 @@ const doConnectSharedLeague = async ({
 	lastLiveGameMetas = [];
 	lastHandledFocus = undefined;
 	lastLiveGamesPushed = "";
+	lastGoingInPushed = undefined;
 	joinFailures.clear();
 	// (Delivered in order: each waits for the last, as the one broadcast's did.)
 	let liveGamesChain = Promise.resolve();
@@ -4088,6 +4124,7 @@ export const teardownSharedLeague = async ({
 	lastLiveGameMetas = [];
 	lastHandledFocus = undefined;
 	lastLiveGamesPushed = "";
+	lastGoingInPushed = undefined;
 	joinFailures.clear();
 	setWatchablePill(undefined);
 	currentTransport = undefined;

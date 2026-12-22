@@ -164,6 +164,7 @@ import {
 	SHOT_LOW,
 	shotClockText,
 } from "./scoreBug.ts";
+import { makeActors } from "./acting.ts";
 import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
@@ -492,6 +493,7 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	// whether it has got to its end.
 	authoredRun: undefined as number | undefined,
 	authoredOver: false,
+	actors: makeActors(),
 	// No period on: the final horn gone, or between two (see isFinal,
 	// isBreak).
 	ended: false,
@@ -1377,25 +1379,51 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const cold = s.cutLeft > 0;
 		const evalFrom = performance.now();
-		const moment =
+		// (A scene of its own: everybody in it, as they are with each other -
+		// see acting.ts.)
+		const scene =
 			staging && p.authored
-				? p.authored.moment(s.t, bodyOfPid)
-				: staging && p.pregame
-					? warmupMoment(p.pregame, s.t, bodyOfPid)
-					: momentAt(
-							tl,
-							at,
-							game.roster,
-							bodyOfPid,
-							replay ? undefined : { rate, wall: now },
-							cold,
-						);
+				? s.actors.scene(p.authored, s.t, bodyOfPid)
+				: undefined;
+		const staged = scene
+			? scene.moment
+			: staging && p.pregame
+				? warmupMoment(p.pregame, s.t, bodyOfPid)
+				: momentAt(
+						tl,
+						at,
+						game.roster,
+						bodyOfPid,
+						replay ? undefined : { rate, wall: now },
+						cold,
+					);
 		if (!staging) {
 			s.evalAt = at;
 			s.cutLeft = Math.max(0, s.cutLeft - 1);
 		}
 		// (For the frame rate meter: the moment worked out.)
 		const evalMs = performance.now() - evalFrom;
+		// Those working the game. The final horn gone, all of them and the
+		// players at their ease with each other, as in a scene.
+		const works = crewAt(
+			tl,
+			staged.t,
+			p.authored?.crew ? lk.sceneCrew : lk.crew,
+		);
+		const over = !staging && isFinal(tl, staged.t);
+		const eased = over
+			? s.actors.act(
+					staged.t,
+					[...staged.players, ...works.states],
+					staged.ball,
+				)
+			: undefined;
+		const moment = eased
+			? { ...staged, players: eased.slice(0, staged.players.length) }
+			: staged;
+		const working = eased
+			? { ...works, states: eased.slice(staged.players.length) }
+			: works;
 		if (!staging && !replay && !pc.paused) {
 			// (Not into a frame still worked out as just cut to: see
 			// fromCut.)
@@ -1716,11 +1744,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const warmMs = performance.now() - warmFrom;
 		const pt = lk.paint;
 		const cr = lk;
-		const working = crewAt(
-			tl,
-			moment.t,
-			p.authored?.crew ? cr.sceneCrew : cr.crew,
-		);
 		const drawStart = performance.now();
 		const black = o >= 0.999 || flash >= 0.999 || s.wipe.hold === now;
 		// (The players' heads with depth, all in: put on while nothing of the
@@ -1796,10 +1819,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
 				: {}),
-			crew: [
-				...working.states,
-				...(staging && p.authored?.castAt ? p.authored.castAt(moment.t) : []),
-			].flatMap((st) => {
+			crew: [...working.states, ...(scene?.cast ?? [])].flatMap((st) => {
 				const c = cr.crewLooks.get(st.pid);
 				return c
 					? [

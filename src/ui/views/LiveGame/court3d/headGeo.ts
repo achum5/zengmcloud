@@ -20,6 +20,7 @@ import { type HairMass, massBuild, scalpOf } from "./hairMass.ts";
 import {
 	type Affine,
 	type FaceParts,
+	type PartKit,
 	type PartKits,
 	type PartLod,
 	type PartRelief,
@@ -39,6 +40,7 @@ import {
 	type ShutMouth,
 } from "./faceReal.ts";
 import { type FaceRig, LID_SAMPLES, RIG } from "./faceRig.ts";
+import { type Man, MAN_MM, type ManBones, manOn } from "./manHead.ts";
 
 // HIS HEAD WITH DEPTH, MADE FROM HIS OWN FACE'S DRAWING (a trial - see
 // gpu/look.ts `head3d`): faces.js's drawing of him kept as the front of his
@@ -439,7 +441,7 @@ const EAR3D = {
 	tragus: { u: 0.06, v: 0.56, ru: 0.07, rv: 0.09, up: 3.4 },
 	antitragus: { u: 0.36, v: 0.74, ru: 0.08, rv: 0.06, up: 2.4 },
 	lobe: { from: 0.76, more: 1.8 },
-	shade: 0.2,
+	shade: 0.75,
 	seen: 0.15,
 	cells: [2, 5.6, 9.6, 18],
 };
@@ -1357,6 +1359,9 @@ type Field = {
 	// it was set back behind them, what the rest of his parts stand on.
 	real?: { e: RealEye; b: EyeSolid }[];
 	zface?: Float32Array;
+	// (A real head's - see manHead.ts: how far forward the back edge of his
+	// jaw is, each row - see JAW: his beard as far back as that.)
+	jawZ?: Float32Array;
 	// His beard as drawn, to grow it from (see beard3d.ts) - none of it on
 	// his picture, nor in his shape; and his brows.
 	beard?: BeardSource;
@@ -1368,6 +1373,8 @@ type Field = {
 	grow?: HeadGrown;
 	sil?: Float32Array;
 	rig?: FaceRig;
+	// His ears, a real man's (see realEars).
+	earKit?: PartKit;
 };
 // An ear of his as drawn: which side of him (-1 the drawing's left), from
 // so far down the drawing, a row of it each so much further down - how far
@@ -1375,6 +1382,7 @@ type Field = {
 // ear is drawn across, from the furthest in it is drawn anywhere (faces.js
 // units).
 type Ear = {
+	id: string;
 	s: -1 | 1;
 	y0: number;
 	step: number;
@@ -2632,7 +2640,7 @@ const earsOf = (L: HeadLayers, id: string | undefined): Ear[] => {
 				r.a0 -= inmost;
 				r.a1 -= inmost;
 			}
-			ears.push({ s, y0, step: px, inmost, rows, shape });
+			ears.push({ s, y0, step: px, inmost, rows, shape, id: id ?? "ear1" });
 		}
 	}
 	return ears;
@@ -2766,14 +2774,178 @@ const rigOf = (
 		),
 	};
 };
+// HIS NOSE ON HIS FACE: its foot where faces.js puts it - as far down as a
+// man's is, at the most and the least - its root between his brows, where
+// the sculpted man's is on him (`root`, see manHead.ts), however big it is
+// drawn: a small nose small across and out of his face, not one that starts
+// half way down it.
+const NOSE_ON = { man: 388, least: 377, most: 402, lip: 26, size: 0.55 };
+const noseFootOf = (placed: readonly PlacedPart[], low: HeadLow): number => {
+	const p = placed.find((p) => p.pins);
+	const foot = p ? p.m[3] * p.pins![2] + p.m[5] : NOSE_ON.man;
+	return Math.min(
+		low.mouth - NOSE_ON.lip,
+		Math.max(NOSE_ON.least, Math.min(NOSE_ON.most, foot)),
+	);
+};
+const noseOn = (p: PlacedPart, root: number, foot: number): PlacedPart => {
+	const [mid, r0, f0] = p.pins!;
+	const [a, , , d] = p.m;
+	const k = 1 + (Math.abs(d) - 1) * NOSE_ON.size;
+	const across = Math.sign(a) * k;
+	const down = (foot - root) / (f0 - r0);
+	return {
+		...p,
+		m: [across, 0, 0, down, HEAD_MID.x - across * mid, foot - down * f0],
+		k,
+	};
+};
+// HIS BONES (see manHead.ts BONES): his cheeks as full as faces.js has him
+// fat, the rest his own - off what his face is made of, the same every time.
+const seedOf = (parts: FaceParts | undefined) => {
+	let seed = 2166136261;
+	for (const f of parts?.features ?? []) {
+		for (const c of `${f.part}${f.id}${f.size ?? ""}`) {
+			seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+		}
+	}
+	return seed;
+};
+const bonesOf = (parts: FaceParts | undefined): ManBones => {
+	const seed = seedOf(parts);
+	let at = 0;
+	// (Between two of them, more often than not near the middle.)
+	const own = () => {
+		at += 2;
+		return hash2(seed & 0xffff, at) + hash2((seed >>> 16) & 0xffff, at + 1) - 1;
+	};
+	return {
+		cheeks: 0.3 + 0.7 * clamp01(parts?.fatness ?? 0.5),
+		brow: own(),
+		cheekbones: own(),
+		chin: own(),
+		jaw: own(),
+		lips: own(),
+	};
+};
+// HIS SKIN, not one flat color: uneven, a little darker and lighter here and
+// there (so much, over so far, faces.js units); darker under his eyes; and
+// where he shaves - his lip, his chin, along his jaw up to his ears - the
+// shadow of his beard, more on some men than on others, his skin under it
+// greyer. What of his skin's red, green and blue is left at (X, Y), so far
+// out across him (0 - 1).
+const COMPLEXION = {
+	uneven: [
+		[0.035, 22],
+		[0.022, 7],
+	],
+	eyes: { dark: 0.1, down: 15, across: 24, tall: 9 },
+	shaved: { most: 0.16, red: 1.25, blue: 0.75 },
+} as const;
+const complexionOf = (
+	parts: FaceParts | undefined,
+	eyes: readonly RealEye[],
+	noseFoot: number,
+	low: HeadLow,
+) => {
+	const C = COMPLEXION;
+	const seed = seedOf(parts);
+	const patches = (x: number, y: number, salt: number) => {
+		const x0 = Math.floor(x);
+		const y0 = Math.floor(y);
+		const tx = smooth(x - x0);
+		const ty = smooth(y - y0);
+		const v = (i: number, j: number) => hash2(x0 + i + salt, y0 + j) * 2 - 1;
+		return (
+			(v(0, 0) * (1 - tx) + v(1, 0) * tx) * (1 - ty) +
+			(v(0, 1) * (1 - tx) + v(1, 1) * tx) * ty
+		);
+	};
+	const shaved = parts?.woman
+		? 0
+		: C.shaved.most * hash2(seed & 0xffff, 77) ** 1.5;
+	const under = eyes.map((e) => [
+		(e.inner[0] + e.outer[0]) / 2,
+		(e.inner[1] + e.outer[1]) / 2 + C.eyes.down,
+	]);
+	return (X: number, Y: number, u: number, lip: number) => {
+		let f = 1;
+		C.uneven.forEach(([k, over], i) => {
+			f += k * patches(X / over, Y / over, (seed & 1023) + i * 57);
+		});
+		for (const [x, y] of under) {
+			f -=
+				C.eyes.dark *
+				Math.exp(
+					-(((X - x!) / C.eyes.across) ** 2) - ((Y - y!) / C.eyes.tall) ** 2,
+				);
+		}
+		// (Where he shaves: over his lip, his chin; back along his jaw; up in
+		// front of his ear, gone by the back of his jaw.)
+		const top =
+			noseFoot +
+			6 +
+			(low.mouth - noseFoot) * 0.8 * smooth((u - 0.32) / 0.25) -
+			(low.mouth - 330) * smooth((u - 0.72) / 0.24);
+		const s =
+			shaved *
+			smooth((Y - top + 12) / 44) *
+			(1 - lip) *
+			(1 - smooth((u - 0.8) / 0.18));
+		return [
+			f * (1 - s * C.shaved.red),
+			f * (1 - s),
+			f * (1 - s * C.shaved.blue),
+		];
+	};
+};
+// (How much of its shade is on him.)
+const MAN_SHADE = 0.85;
+const ONE = [1, 1, 1] as const;
+// HIS LIPS on a real man's face (see manHead.ts): their own shape in it, so
+// here only their color, a pixel at a time - and the line between them,
+// thin, fainter to his mouth's corners.
+const LINE = { wide: 1.5, dark: 0.5 };
+const paintLip = (
+	L: HeadLayers,
+	data: Uint8ClampedArray,
+	pw: number,
+	skin: readonly [number, number, number],
+	shut: ShutMouth,
+	k: number,
+	X: number,
+	Y: number,
+	lip: number,
+) => {
+	const m = shut.at;
+	const u = (X - m.x) / shut.half;
+	if (Math.abs(u) > 1.2 || Math.abs(Y - m.y) > 40) {
+		return;
+	}
+	const line = m.y + m.tilt * (X - m.x) + m.bow * (1 - Math.min(1, u * u)) - Y;
+	const x = k % L.w;
+	const o = (((k - x) / L.w) * pw + x) * 4;
+	const a = lip * shut.tint;
+	const f = line > 0 ? 0.92 : 1;
+	const c =
+		LINE.dark *
+		gauss(line / LINE.wide) *
+		(1 - smooth((Math.abs(u) - 0.55) / 0.5));
+	for (let j = 0; j < 3; j++) {
+		const to = skin[j]! * shut.lip[j]! * f;
+		data[o + j] = (data[o + j]! + (to - data[o + j]!) * a) * (1 - c);
+	}
+};
 const field = (
 	whole: HeadLayers,
 	tone: HeadTone,
 	kits?: PartKits,
+	// (A real man's face, to lay under his drawing: see manHead.ts.)
+	man?: Man,
 ): Field | undefined => {
 	const cartoon = !!tone.drawn;
-	const placed = cartoon ? placeParts(tone.parts, kits) : [];
-	const skip = new Set(placed.flatMap((p) => p.replaces));
+	const drawnParts = cartoon ? placeParts(tone.parts, kits) : [];
+	const skip = new Set(drawnParts.flatMap((p) => p.replaces));
 	const cutL = cut(whole);
 	if (!cutL) {
 		return;
@@ -2976,18 +3148,63 @@ const field = (
 	}
 	// (Where his skull is widest, down by his ears: where his hair is, and
 	// what is behind him.)
-	const skullSide = headShapeAt(HEAD_MID.y, HEAD_LOW, cartoon).side;
+	// (A REAL MAN'S FACE under his drawing - see manHead.ts - laid where his
+	// own eyes, nose, mouth and chin are.)
+	const rowOf = (f: Float32Array, Y: number) => {
+		const v = Math.min(h - 1, Math.max(0, (Y - L.y0) * scale - 0.5));
+		const a = Math.floor(v);
+		return f[a]! + (f[Math.min(h - 1, a + 1)]! - f[a]!) * (v - a);
+	};
+	const noseFoot = noseFootOf(drawnParts, low);
+	const face =
+		cartoon && man
+			? manOn(man, {
+					crown: L.y0 + across.findIndex((v) => v > 0) * px,
+					chin: low.chin,
+					nose: noseFoot,
+					mouth: shut
+						? {
+								x: shut.at.x - HEAD_MID.x,
+								y: shut.at.y,
+								half: shut.half,
+								tilt: shut.at.tilt,
+								bow: shut.at.bow,
+							}
+						: { x: 0, y: low.mouth, half: 50, tilt: 0, bow: 0 },
+					eyes: realEyes.map((e) => ({
+						inner: [e.inner[0] - HEAD_MID.x, e.inner[1]],
+						outer: [e.outer[0] - HEAD_MID.x, e.outer[1]],
+						up: Math.max(...e.up),
+						low: Math.max(...e.low),
+					})),
+					bones: bonesOf(tone.parts),
+					half: (Y) => rowOf(rowHalf, Y),
+				})
+			: undefined;
+	const placed = face
+		? drawnParts.map((p) => (p.pins ? noseOn(p, face.noseRoot, noseFoot) : p))
+		: drawnParts;
+	const complexion = face
+		? complexionOf(tone.parts, realEyes, noseFoot, low)
+		: undefined;
+	const skullSide = face
+		? face.side(HEAD_MID.y)
+		: headShapeAt(HEAD_MID.y, HEAD_LOW, cartoon).side;
 	// (Off his head - a beard under his chin: as far forward as his head is
 	// next to it.)
+	const sides = shapes.map((sh, y) =>
+		face ? face.side(L.y0 + (y + 0.5) * px) : sh.side,
+	);
 	const sideOf = new Float32Array(n);
 	for (let k = 0; k < n; k++) {
-		sideOf[k] = head[k] ? shapes[Math.floor(k / w)]!.side : skullSide;
+		sideOf[k] = head[k] ? sides[Math.floor(k / w)]! : skullSide;
 	}
 	const sideNear = carried(sideOf, head, w, h, Math.ceil(40 * scale));
 	let zf: Float32Array = new Float32Array(n);
 	let zb: Float32Array = new Float32Array(n);
 	let zm: Float32Array = new Float32Array(n);
 	const raw = new Float32Array(n);
+	const shadeIn = face ? new Float32Array(n) : undefined;
 	i = 0;
 	for (let y = 0; y < h; y++) {
 		const Y = L.y0 + (y + 0.5) * px;
@@ -3015,19 +3232,27 @@ const field = (
 						(RISE -
 							(RISE - CHIN.rise) * smooth((Y - CHIN.y0) / (CHIN.y1 - CHIN.y0))),
 				);
-				zm[i] = sh.side;
-				zf[i] =
-					(sh.front - sh.side) * roundAcross(u, sh.roundFront) +
-					(cartoon ? CARTOON.relief : 1) *
-						reliefAt(X, Y, nose, low, skip) *
-						inside +
-					bangs[i]! * 7;
-				zb[i] = (sh.back - sh.side) * roundAcross(u, sh.roundBack);
+				const side = sides[y]!;
+				zm[i] = side;
+				if (face) {
+					const p = face.at(X - rowMid[y]!, Y);
+					zf[i] = Math.max(0, p.z - side) + bangs[i]! * 7;
+					shadeIn![i] = p.shade;
+				} else {
+					zf[i] =
+						(sh.front - side) * roundAcross(u, sh.roundFront) +
+						(cartoon ? CARTOON.relief : 1) *
+							reliefAt(X, Y, nose, low, skip) *
+							inside +
+						bangs[i]! * 7;
+				}
+				zb[i] =
+					(Math.min(sh.back, side - 2) - side) * roundAcross(u, sh.roundBack);
 				// (His hair over it, standing off it.)
 				if (hairOn[i]) {
 					zf[i] = Math.max(
 						zf[i]!,
-						(sh.front - sh.side) * fwd * prof(dMain[i]! / RISE),
+						(sh.front - side) * fwd * prof(dMain[i]! / RISE),
 					);
 				}
 			} else if (main[i]) {
@@ -3194,7 +3419,7 @@ const field = (
 		paintBrows(L, data, pw, eyeZ);
 		paintBeard(L, data, pw, eyeZ);
 		paintMouth(L, data, pw, eyeZ, tone.skin);
-	} else if (shut) {
+	} else if (shut && !face) {
 		paintMouth(L, data, pw, eyeZ, tone.skin, shut);
 	}
 	const drawnEyes = tone.drawn
@@ -3236,9 +3461,12 @@ const field = (
 	// (How much of his face it is: his bare skin, well in from his edge -
 	// not where his ears or his hair meet his head.)
 	const faceOf = new Float32Array(fine);
+	const shadeOn = face ? new Float32Array(fine) : undefined;
 	const lines = tone.drawn ? undefined : L.lines;
 	// (The lines on his face, his skin creased there - see lineRelief.)
 	const rel = cartoon ? lineRelief(tone.parts, kits, L) : undefined;
+	// (Softer on a real man's face: it has its own folds under them.)
+	const lined = face ? 0.6 : 1;
 	const folds = rel ? new Float32Array(fine) : undefined;
 	let creases: Float32Array | undefined;
 	if (lines) {
@@ -3272,8 +3500,26 @@ const field = (
 				d = 1 - (1 - d) * (1 - CREASE.dark * c * inside);
 			}
 			if (rel && folds) {
-				z += rel.z[k]!;
-				folds[k] = rel.d[k]! * inside * bare;
+				z += rel.z[k]! * lined;
+				folds[k] = rel.d[k]! * inside * bare * lined;
+			}
+			if (face) {
+				const p = face.at(X - rowOf(rowMid, Y), Y);
+				z += p.z - atField(zf, X, Y);
+				shadeOn![k] = p.shade * bare;
+				const own = complexion!(
+					X,
+					Y,
+					Math.abs(X - rowOf(rowMid, Y)) / rowOf(rowHalf, Y),
+					p.lip,
+				);
+				const o = (y * pw + x) * 4;
+				for (let c = 0; c < 3; c++) {
+					data[o + c] = data[o + c]! * (1 + (own[c]! - 1) * bare);
+				}
+				if (shut) {
+					paintLip(L, data, pw, tone.skin, shut, k, X, Y, p.lip);
+				}
 			}
 			detail[k] = z * inside * bare;
 			dark[k] = d * bare;
@@ -3319,7 +3565,7 @@ const field = (
 		}
 	}
 	// (Its hollows: how far in it is from the mean of it round there.)
-	const round = softened(solid, fw, ph, HOLLOW.round * L.scale);
+	const round = face ? solid : softened(solid, fw, ph, HOLLOW.round * L.scale);
 	for (let y = 0; y < ph; y++) {
 		for (let x = 0; x < fw; x++) {
 			const k = y * fw + x;
@@ -3331,7 +3577,12 @@ const field = (
 				(1 - Math.min(HOLLOW.most, HOLLOW.dark * deep)) * (1 - dark[k]!);
 			// (Down in a fold of his skin: the light kept out of it, what
 			// gets in through his skin redder - see FOLD.)
-			const g = folds ? 1 - folds[k]! : 1;
+			// (And what the rest of his face keeps the light off: his sockets
+			// under his brow, his lip under his nose, his throat under his
+			// chin - see manHead.ts.)
+			const g =
+				(folds ? 1 - folds[k]! : 1) *
+				(shadeOn ? 1 - MAN_SHADE * shadeOn[k]! : 1);
 			if (f < 1 || g < 1) {
 				const o = (y * pw + x) * 4;
 				data[o] = data[o]! * f * g ** FOLD.r;
@@ -3567,9 +3818,14 @@ const field = (
 				}
 			}
 			if (pc) {
-				data[q] = pc[0]!;
-				data[q + 1] = pc[1]!;
-				data[q + 2] = pc[2]!;
+				const g = shadeIn && head[k] ? 1 - MAN_SHADE * shadeIn[k]! : 1;
+				const own =
+					complexion && head[k] && pa === PIC_SKIN
+						? complexion(Xs, Y, Math.abs(Xs - rowMid[y]!) / rowHalf[y]!, 0)
+						: ONE;
+				data[q] = pc[0]! * g ** FOLD.r * own[0]!;
+				data[q + 1] = pc[1]! * g * own[1]!;
+				data[q + 2] = pc[2]! * g ** FOLD.b * own[2]!;
 				data[q + 3] = pa;
 				plainKnown[k] = 1;
 			}
@@ -3794,7 +4050,7 @@ const field = (
 	// parts to stand on.
 	const real = realEyes.map((e) => ({
 		e,
-		b: eyeSolidOf(e, (X, Y) => atField(zf, X, Y)),
+		b: eyeSolidOf(e, (X, Y) => atField(zf, X, Y), !!face),
 	}));
 	let zface: Float32Array | undefined;
 	if (real.length > 0) {
@@ -3827,10 +4083,12 @@ const field = (
 		zf,
 		zb,
 		zm,
+		jawZ: face ? Float32Array.from(shapes, (sh) => sh.side) : undefined,
 		sdf,
 		gx,
 		gy,
 		ears: earsOf(L, tone.ear),
+		earKit: face && kits?.ear,
 		pic: { w: pw, h: ph, data },
 		bump: { w: fw, h: ph, data: bump },
 		eyes:
@@ -4184,6 +4442,9 @@ type PlacedPart = {
 	lods: PartLod[];
 	q: number;
 	m: Affine;
+	// (How much deeper it is than as drawn, if not as much as it is taller.)
+	k?: number;
+	pins?: readonly [number, number, number];
 	paint: number;
 	face: boolean;
 	replaces: readonly string[];
@@ -4199,12 +4460,13 @@ const placeParts = (
 	for (const f of parts.features) {
 		const kit = kits[f.part];
 		const one = kit?.ids[f.id];
-		if (!kit || !one || one.lods.length === 0) {
+		if (!kit || !one || one.lods.length === 0 || kit.rest === "ear") {
 			continue;
 		}
 		for (const m of partPlacements(f, one.bbox, parts.fatness)) {
 			out.push({
 				lods: one.lods,
+				...(one.pins && { pins: one.pins }),
 				q: kit.q,
 				m,
 				paint: kit.paint === "drawn" ? 1 : 0,
@@ -4352,7 +4614,7 @@ const withParts = (
 		const det = a * d - b * c;
 		// (So much deeper as it is bigger - as tall: not as faces.js makes
 		// it wider on a fat face, his head no deeper for it.)
-		const k = Math.hypot(c, d);
+		const k = p.k ?? Math.hypot(c, d);
 		const q = 1 / p.q;
 		const n = m.shade.length;
 		for (let i = 0; i < n; i++) {
@@ -4481,6 +4743,79 @@ const withEyes = (
 	return { points, idx };
 };
 
+// HIS EARS, A REAL MAN'S (see tools/heads/parts/ear.py): each of his the
+// sculpted one of its drawing - in mm of him, back from his ear canal, down
+// from its top, out from the side of his head - as tall as between how tall
+// his is drawn and a man's, on the side of his head as his is drawn there.
+const REAL_EAR = { tall: 61.5, drawn: 0.4, stand: 30, least: 0.75, most: 1.15 };
+const realEars = (F: Field, kit: PartKit, lod: number): HeadMesh["ears"] => {
+	const pts: number[] = [];
+	const idx: number[] = [];
+	const R = REAL_EAR;
+	const su = (F.pic.w - EAR_SWATCH / 2) / F.pic.w;
+	for (const ear of F.ears) {
+		const one = kit.ids[ear.id] ?? kit.ids.ear1;
+		const m = one?.lods[Math.min(lod, one.lods.length - 1)];
+		if (!m) {
+			continue;
+		}
+		const { s, rows } = ear;
+		const drawnTall = (rows.length - 1) * ear.step;
+		const man = R.tall * MAN_MM;
+		const tall = man + (drawnTall * EAR3D.big - man) * R.drawn;
+		const mid = ear.y0 + drawnTall / 2 + EAR3D.low;
+		const k = tall / R.tall;
+		let drawnOut = 0;
+		for (const r of rows) {
+			drawnOut = Math.max(drawnOut, (r.a1 + ear.inmost - r.x) * EAR3D.big);
+		}
+		const out =
+			k * Math.min(R.most, Math.max(R.least, 0.5 + (0.5 * drawnOut) / R.stand));
+		const first = pts.length / HEAD_POINT;
+		const q = 1 / kit.q;
+		for (let i = 0; i < m.shade.length; i++) {
+			const back = m.pos[i * 3]! * q;
+			const down = m.pos[i * 3 + 1]! * q;
+			const off = m.pos[i * 3 + 2]! * q;
+			const Y = mid + (down - R.tall / 2) * k;
+			const f = Math.min(rows.length - 1, Math.max(0, (Y - ear.y0) / ear.step));
+			const r0 = rows[Math.floor(f)]!;
+			const r1 = rows[Math.min(rows.length - 1, Math.floor(f) + 1)]!;
+			const x = r0.x + (r1.x - r0.x) * (f - Math.floor(f));
+			// (Which way it faces: out of him, down, forward.)
+			const nx = m.nor[i * 3 + 2]! / out;
+			const ny = m.nor[i * 3 + 1]! / k;
+			const nz = -m.nor[i * 3]! / k;
+			const l = Math.hypot(nx, ny, nz) || 1;
+			const c = clamp01(m.shade[i]! / 255 / EAR3D.shade);
+			const v = (0.5 + c * (F.pic.h - 1)) / F.pic.h;
+			pts.push(
+				s * (x + off * out),
+				Y - HEAD_MID.y,
+				-back * k,
+				(s * nx) / l,
+				ny / l,
+				nz / l,
+				su,
+				v,
+				// (How much of it is his ear's, not the skin round it: see
+				// gpu/heads3d.ts headRegion.)
+				smooth((off - 0.5) / 4),
+				v - 0.5,
+				-1,
+			);
+		}
+		// (His other ear its mirror: the other way round.)
+		for (let t = 0; t < m.idx.length; t += 3) {
+			const a = first + m.idx[t]!;
+			const b = first + m.idx[t + 1]!;
+			const c = first + m.idx[t + 2]!;
+			idx.push(a, s > 0 ? b : c, s > 0 ? c : b);
+		}
+	}
+	return { points: new Float32Array(pts), idx: new Uint16Array(idx) };
+};
+
 // HIS EARS' MESHES (see EAR3D): each a grid laid along it side on - a row
 // of points across it each so far down it, from its root under his head
 // (or its front, where it is clear of his head) to its rim - its outside
@@ -4491,6 +4826,9 @@ const earMeshes = (F: Field, lod: number): HeadMesh["ears"] => {
 	const idx: number[] = [];
 	const E = EAR3D;
 	const su = (F.pic.w - EAR_SWATCH / 2) / F.pic.w;
+	if (F.earKit) {
+		return realEars(F, F.earKit, lod);
+	}
 	for (const ear of F.ears) {
 		const { s, rows, shape } = ear;
 		const drawnTall = (rows.length - 1) * ear.step;
@@ -4592,7 +4930,9 @@ const earMeshes = (F: Field, lod: number): HeadMesh["ears"] => {
 								bump(E.antitragus)) *
 								edge;
 					// (Its hollows darker: its bowl, and in by his head.)
-					const c = clamp01((-bowl / B.deep) * 0.8 + 0.6 * (1 - smooth(a / 6)));
+					const c =
+						(0.2 / E.shade) *
+						clamp01((-bowl / B.deep) * 0.8 + 0.6 * (1 - smooth(a / 6)));
 					const lift = -E.sink + (E.sink + 2) * smooth((a + E.under) / E.lift);
 					pts.push(
 						s * (x + lift) + tx * a + nx * zl,

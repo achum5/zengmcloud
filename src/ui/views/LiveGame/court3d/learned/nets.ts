@@ -207,6 +207,16 @@ export type Settings = {
 	offWpW?: number;
 	// (Each man told one way at a time - oneWay.ts; on if unsaid, 0 off.)
 	oneWay?: number;
+	// (A man coming off a screen off the ball looked to as NBA ones were -
+	// offLook.ts: 0 off; and what the action plan's screens off the ball are
+	// weighed by, by who each is for.)
+	offLook?: number;
+	offLean?: {
+		next?: number[];
+		screener?: number;
+		other?: number;
+		kept?: number[];
+	};
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;
@@ -259,10 +269,21 @@ export type Settings = {
 	// help is kept to taking him as NBA defenders did - rotate.ts; HELP_W if
 	// unsaid, 0 off.)
 	rotateW?: number;
+	// (How hard a defender on a man without the ball is kept to his place
+	// between that man, the ball and the rim, as NBA defenders were -
+	// place.ts; PLACE_W if unsaid, 0 off - and how much farther out of it than
+	// his draw he may be, PLACE_BAND if unsaid.)
+	placeW?: number;
+	placeBand?: number;
 	// (How hard the man on the one a pass goes to next is kept to going back
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)
 	recoverW?: number;
+	// (How hard the men in a ball screen's coverage are kept to their places
+	// in it - coverage.ts COVER_W if unsaid, 0 off - and their own share of
+	// how NBA men differed, COVER_OWN if unsaid.)
+	coverW?: number;
+	coverOwn?: number;
 	onBallBand?: number;
 	// (The man on the man with it kept to his own place among NBA men, his
 	// draw less and more this - onBall.ts ON_BALL_PLACE_BAND if unsaid, 0

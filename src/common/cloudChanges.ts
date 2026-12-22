@@ -16,6 +16,56 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1684,
+		date: "2026-12-22",
+		text: "3D games: a player who catches the ball on his way out to the arc, or passes while still moving, no longer backpedals with it. He stays turned to the side while his steps carry him, then squares up to the basket as he stops.",
+	},
+	{
+		n: 1683,
+		date: "2026-12-22",
+		text: "Passes over the top of the defense in 3D games go up as high as NBA ones, about 2 feet over a close defender's head instead of skimming it, and players throw them on short passes too. The passer gets the ball up over his head before he lets it go, and a man who throws it in from out of bounds walks onto the floor instead of popping onto it.",
+	},
+	{
+		n: 1682,
+		date: "2026-12-22",
+		text: "The city flyovers at the start of 3D games now match when the game is played. The sunset glows where the sun went down, trees turn red and gold in the fall and are bare in winter where it gets cold, snow stays on the ground for days and shows up at night, and offices empty out as it gets late. Leagues without the Real Calendar get the right time of year too.",
+	},
+	{
+		n: 1681,
+		date: "2026-12-22",
+		text: "3D faces look like real people. Each player's own drawn face now sits on a real head, with a real brow, eye sockets, eyelids, cheekbones, lips and jaw, and a real nose and ears in the shapes he is drawn with. Beards run back along the whole jaw to the ear.",
+	},
+	{
+		n: 1680,
+		date: "2026-12-22",
+		text: "Defenses in 3D games now guard ball screens their own team's way, taken from tracking of the 30 NBA teams of 2015-16. Some nearly always drop the big man back to protect the rim, others switch, trap the ball or step out on the handler, and both defenders in the play stick to the same plan.",
+	},
+	{
+		n: 1679,
+		date: "2026-12-21",
+		text: "In 3D games, players who come off a screen away from the ball now get the pass much more often, like in the NBA: the man with the ball looks to them as they come open, and screens are set on the defender who is actually guarding them.",
+	},
+	{
+		n: 1678,
+		date: "2026-12-22",
+		text: "Every city in the game now has its own flyover at the start of 3D games: 40 more around the world, with the Eiffel Tower, Tower Bridge, the Colosseum, the pyramids, Christ the Redeemer, the Sydney Opera House, Marina Bay, Tokyo Tower with Mount Fuji behind it and so on, down to McMurdo Station under Mount Erebus. A made-up team near one of the cities gets that city's.",
+	},
+	{
+		n: 1677,
+		date: "2026-12-22",
+		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
+	},
+	{
+		n: 1676,
+		date: "2026-12-22",
+		text: "People in the 3D scenes (press conferences, draft night, the locker room, the plane, the hotel and the floor after the final horn) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
+	},
+	{
+		n: 1675,
+		date: "2026-12-22",
+		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",
+	},
+	{
 		n: 1674,
 		date: "2026-12-22",
 		text: "3D players have longer legs and arms, closer to real pros, at the same height and with the same big heads. Their elbows no longer snap from one spot to another as they go from move to move, and photographers' shirts no longer end in a torn edge at the waist.",
@@ -63,7 +113,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1665,
 		date: "2026-12-22",
-		text: "3D games take less of a phone's memory, while they are being built and the longer they go on.",
+		text: "3D games take less of a phone's memory while you watch, and the longer they go on.",
 	},
 	{
 		n: 1664,
@@ -118,7 +168,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1654,
 		date: "2026-12-21",
-		text: "The game takes a good deal less memory on iPhones and iPads, on every page and most of all while a 3D game is being built.",
+		text: "The game takes less memory on iPhones and iPads, on every page.",
 	},
 	{
 		n: 1653,
