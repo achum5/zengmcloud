@@ -524,7 +524,7 @@ export const USE_SHOT_LAST = 15;
 
 // (Where u falls among the percentiles: the two either side and how far
 // between.)
-const qAt = (T: number[], u: number): number => {
+export const qAt = (T: number[], u: number): number => {
 	if (u <= USE_Q[0]!) {
 		return T[0]!;
 	}
@@ -591,4 +591,40 @@ export const wayAfter = (tau: number, u: number, v: number): number => {
 	const b = Math.min(T.length - 2, Math.floor(p));
 	const lo = qAt(T[b]!, v);
 	return lo + (qAt(T[b + 1]!, v) - lo) * (p - b);
+};
+
+// NO FARTHER FROM THE MAN COMING TO SCREEN FOR HIM. How far off his screener
+// the man with it may be min(4, ts) tenths on, ts tenths before a screen
+// planned for him, by how far off him he is now: 3 in 4 NBA men on the way to
+// one were nearer (ft farther than now; less than 0, nearer), 60 SportVU
+// games. The pace and the way he is kept to say nothing of the screener: he
+// dribbled off from him, the screener was still 6 ft and more off his spot
+// when the screen was due, and it was never set.
+const USE_HK_TS = [1, 2, 3, 4, 6, 8, 10, 13, 17, 22, 30];
+const USE_HK_FT = [4, 6, 8, 10, 12.5, 16, 20, 26];
+// prettier-ignore
+const USE_HK_BY: number[][] = [
+	[0.6, 0.4, 0.2, -0.1, -0.1, -0.1, -0.1, -0.1],
+	[0.8, 0.4, 0, -0.5, -0.5, -0.5, -0.5, -0.5],
+	[0.9, 0.2, -0.4, -1.1, -2.5, -2.5, -2.5, -2.5],
+	[0.9, -0.2, -1, -1.8, -3, -3, -3, -3],
+	[0.5, -0.9, -1.9, -2.6, -3.5, -4.9, -4.9, -4.9],
+	[0.3, -1, -2, -2.7, -3.5, -4.5, -5.8, -5.8],
+	[0.4, -0.6, -1.5, -2.3, -3.1, -4, -5, -5],
+	[0.8, 0.1, -0.6, -1.3, -2.1, -3, -4, -5.3],
+	[1.8, 1, 0.3, -0.3, -1, -1.8, -2.6, -4],
+	[2.5, 1.9, 1.2, 0.6, 0.1, -0.5, -1.3, -2.3],
+	[2.6, 2.1, 1.6, 1.2, 1, 0.5, 0.1, -0.4],
+];
+// (How hard, as OFF_TO_W is off the ball.)
+export const USE_ROOM_W = 200;
+export const roomTo = (ts: number, hk: number): number => {
+	const [i, a] = between(USE_HK_TS, ts);
+	const [j, e] = between(USE_HK_FT, hk);
+	const row = (ii: number): number => {
+		const lo = USE_HK_BY[ii]![j]!;
+		return e > 0 ? lo + (USE_HK_BY[ii]![j + 1]! - lo) * e : lo;
+	};
+	const lo = row(i);
+	return a > 0 ? lo + (row(i + 1) - lo) * a : lo;
 };

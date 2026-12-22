@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1692,
+		n: 1693,
 		date: "2026-12-22",
 		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
+	},
+	{
+		n: 1692,
+		date: "2026-12-22",
+		text: "3D games: called ball screens now happen. The ball handler waits for the teammate coming to screen for him instead of dribbling off, so you see more of them. The defender on the ball ducks under the screen against poor three-point shooters and fights over it against good ones, much as NBA defenders do.",
 	},
 	{
 		n: 1691,
