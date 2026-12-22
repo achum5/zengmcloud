@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1749,
+		date: "2026-12-22",
+		text: "3D heads look human from every side, not ape-like. Skulls, jaws, necks, noses, mouths and chins are now laid out to real human measurements, and players still look like their drawn faces.",
+	},
+	{
 		n: 1748,
 		date: "2026-12-22",
 		text: "Fast breaks are really fast now: after a steal or a defensive rebound, teams sometimes shoot within a few seconds, about as often as NBA teams do, mostly at the rim or from three. Scoring, pace and everybody's stats stay where they were. In the box score, lineups no longer lose some of their minutes and points after a substitution in the middle of a possession.",

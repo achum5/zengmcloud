@@ -1670,6 +1670,14 @@ const NECK_OWN = 0.533;
 const NECK_PER_HEAD = 7.94;
 export const neckGirth = (headOfH: number) =>
 	NECK_OWN + NECK_PER_HEAD * headOfH;
+// (And wider yet up it, out to the back and the sides of his skull - as wide
+// there as his jaw, as deep as from his nape to his throat, as a man's is:
+// a neck the same all the way up had his head hung out over it.)
+const NECK_UP = [
+	["neck1", 1.08],
+	["neck2", 1.2],
+	["head", 1.26],
+] as const;
 // THE PIECES OF A MAN, POSED, KEPT (see poseBones): each body piece's own
 // frame and stretch, all of them in the mesh's order (his fingers' too, as
 // last posed - see handRig.ts poseFingers), and the frames worked out on
@@ -1820,9 +1828,9 @@ export const poseBones = (
 	torso("spine4", chestG);
 	torso("chest", chestG);
 	between(fr.neck1!.fr, carried(kept.neckOn, REST.neck!, sk.chest), neck, 0.5);
-	for (const name of ["neck1", "neck2", "head"]) {
+	for (const [name, wider] of NECK_UP) {
 		fr[name]!.ax = neckAx;
-		fr[name]!.rad = neckG;
+		fr[name]!.rad = neckG * wider;
 	}
 	const limb = (
 		l: Limb,
