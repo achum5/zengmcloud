@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from "vitest";
-import { BODY_META } from "./bodyMesh.meta.ts";
 import {
 	loadMesh,
 	type Mesh,
+	MESH_BONES,
 	MESH_KINDS,
 	meshData,
 	meshLocals,
@@ -37,7 +37,6 @@ const PART = Object.fromEntries(PARTS.map((p, k) => [p.name, k])) as Record<
 	string,
 	number
 >;
-const BONES: readonly string[] = BODY_META.bones;
 
 // The body's own points posed, their normals (out of him), and his parts as
 // placed.
@@ -202,15 +201,9 @@ describe("his own shade on him", () => {
 		const shortsKind = MESH_KINDS.indexOf("shortsR");
 		const skinKind = MESH_KINDS.findIndex((k) => !k.startsWith("shorts"));
 		expect(shortsKind).toBeGreaterThanOrEqual(0);
-		const fore = BONES.indexOf("foreR");
 		let checked = 0;
 		for (let i = 0; i < m.nBare; i++) {
-			let w = 0;
-			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-				if (m.bone[j] === fore) {
-					w += m.weight[j]!;
-				}
-			}
+			const w = heldBy(i, /^fore(Turn)?R$/);
 			const bits = partsOf(m, i, skinKind);
 			expect((bits >> PART.shortsR!) & 1).toBe(0);
 			expect((bits >> PART.shortsL!) & 1).toBe(0);
@@ -271,7 +264,7 @@ describe("his own shade on him", () => {
 	const heldBy = (i: number, of: RegExp) => {
 		let w = 0;
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-			if (of.test(BONES[m.bone[j]!]!)) {
+			if (of.test(MESH_BONES[m.bone[j]!]!)) {
 				w += m.weight[j]!;
 			}
 		}

@@ -37,7 +37,7 @@ import {
 	arenaBowlKey,
 	type Bowl,
 	bowlLoaded,
-	collegeBuilding,
+	buildingBoard,
 	loadBowl,
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
@@ -421,6 +421,9 @@ export type CourtLooks = {
 	faces: Map<number, PlayerFace | null>;
 	headsDue: number;
 	facesDue: number;
+	// A scene of its own whose picture waits for its heads (see authored.ts
+	// headsFirst): some of them still to come in.
+	readonly headsWait: boolean;
 	headsIn: number;
 	// The players' heads with depth all in, to be put on at the game's next
 	// cut (see faces.ts HeadSet, courtFrames.ts): what puts them on.
@@ -442,6 +445,13 @@ export type CourtLooks = {
 	startDone: () => void;
 	// From the court's start till it goes (the function handed back).
 	start: () => () => void;
+};
+
+// (How a man's head is made here - see faces.ts loadHead `withDeep`: whole
+// in a scene of its own, as the step has it in a game - see detail.ts.)
+const headsWith = (scene: boolean): boolean | "small" => {
+	const small = !scene && detailNow().heads === "small";
+	return LOOK.head3d && (small ? "small" : true);
 };
 
 export const makeCourtLooks = ({
@@ -657,6 +667,9 @@ export const makeCourtLooks = ({
 		faces: new Map(),
 		headsDue: 0,
 		facesDue: 0,
+		get headsWait() {
+			return !!scene.current?.headsFirst && !menSet.shown;
+		},
 		headsIn: 0,
 		headsTurn: undefined,
 		meshWait: mesh === "loading",
@@ -699,6 +712,7 @@ export const makeCourtLooks = ({
 			// A photo face is drawn as a silhouette - no head to load.
 			if (face?.imgURL) {
 				l.heads.delete(pid);
+				menAsked();
 				return;
 			}
 			const team = of.roster.find((p) => p.pid === pid)?.team;
@@ -719,9 +733,8 @@ export const makeCourtLooks = ({
 							// (His face painted on a head of the mesh's own, if it
 							// has one: the court's drawn head on him otherwise.)
 							MESH_HEAD,
-							// (His head with depth - see gpu/look.ts - where games
-							// are drawn with them: see detail.ts `plain`.)
-							LOOK.head3d && (!!sc || !detailNow().plain),
+							// (His head with depth: see gpu/look.ts.)
+							headsWith(!!sc),
 							// (A starter's first, with the officials': the men on
 							// the floor - then the benches.)
 							of.starters[team === 0 ? 0 : 1].includes(pid) ? 0 : 1,
@@ -1028,7 +1041,7 @@ export const makeCourtLooks = ({
 				colors: away?.colors,
 			};
 			const spec = arenaSpecFor(host ?? h).jumbotron;
-			const board = collegeBuilding(bowlKey)?.board ?? spec.board;
+			const board = buildingBoard(bowlKey) ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(board);
@@ -1110,6 +1123,7 @@ export const makeCourtLooks = ({
 				),
 				seatColor: spec.stands.seat,
 				seatDark: spec.stands.seatDark,
+				seatShell: spec.stands.seatShell,
 				benchColor: spec.stands.bench,
 				trimColor: spec.stands.trim ?? h?.colors?.[0],
 			};
@@ -1729,8 +1743,8 @@ export const makeCourtLooks = ({
 				leads
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
-			// (With depth, or his drawing: as the players' - see above.)
-			const deep = LOOK.head3d && (!!sc || !detailNow().plain);
+			// (As the players': see above.)
+			const deep = headsWith(!!sc);
 			const rest = headSet("the crew round the floor", () => touch());
 			// (And the people at the back of a scene of its own - see crew.ts
 			// CrewMember `extra`.)

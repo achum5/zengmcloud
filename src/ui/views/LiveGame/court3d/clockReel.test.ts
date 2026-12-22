@@ -4,6 +4,7 @@ import {
 	clockGameWhen,
 	type ClockGame,
 } from "../../../../common/clockGame.ts";
+import { COURT3D_SPEEDS } from "../../../../common/court3dSpeeds.ts";
 import {
 	haveOf,
 	joinTakes,
@@ -78,9 +79,10 @@ const gameOf = (run = 2, periods = 4) => {
 const clockOf = (
 	g: ReturnType<typeof gameOf>,
 	msPerMinute: number,
+	speed3d?: number,
 ): ClockGame =>
 	clockGame({
-		onClock: { tipAt: TIP, msPerMinute },
+		onClock: { tipAt: TIP, msPerMinute, speed3d },
 		periodEnds: g.periodEnds,
 		scoring: g.scoring,
 		numPeriods: 4,
@@ -136,7 +138,7 @@ const PER_MINUTE = 2857;
 describe("the plays picked", () => {
 	const g = gameOf();
 	const game = clockOf(g, PER_MINUTE);
-	const { plays, rests } = planClockReel(game, g.events);
+	const { plays, rests, speed } = planClockReel(game, g.events);
 
 	test("each as the clock gets to it, no two at once, tip and end among them", () => {
 		assert.isAbove(plays.length, 30);
@@ -166,6 +168,7 @@ describe("the plays picked", () => {
 		assert.deepStrictEqual(planClockReel(game, gameOf().events), {
 			plays,
 			rests,
+			speed,
 		});
 	});
 
@@ -187,7 +190,8 @@ describe("the plays picked", () => {
 
 	test("halftime, longer than there is of it to watch: out warming up", () => {
 		assert.strictEqual(rests.length, 1);
-		const { from, to } = rests[0]!;
+		const { from, to, period } = rests[0]!;
+		assert.strictEqual(period, 2);
 		assert.isAbove(from, game.periods[1]!.endsAt);
 		assert.isAbove(to - from, 20_000);
 		assert.isTrue(plays.every((x) => x.at <= from || x.at - x.lead >= to));
@@ -256,7 +260,7 @@ describe("on the timeline", () => {
 				assert.closeTo(here.t, there.t, 1500);
 				same += Math.abs(here.t - there.t) < 1 ? 1 : 0;
 			} else if (here) {
-				assert.isTrue(there.seg.rest);
+				assert.deepStrictEqual(there.seg.rest, { period: 2 });
 			}
 		}
 		assert.isAbove(same, 100);
@@ -268,7 +272,66 @@ describe("on the timeline", () => {
 
 	test("nothing staged yet: only the long break", () => {
 		const none = clockSegments(plan, undefined, g.events.length);
-		assert.isTrue(none.length === 1 && none[0]!.rest);
+		assert.deepStrictEqual(
+			none.map((x) => x.rest),
+			[{ period: 2 }],
+		);
+	});
+});
+
+describe("at a speed of its own", () => {
+	const g = gameOf();
+	const tl = staged(g.events);
+	const at = (speed: number) => {
+		const plan = planClockReel(clockOf(g, PER_MINUTE, speed), g.events);
+		return { plan, list: clockSegments(plan, tl, g.events.length) };
+	};
+	const speeds = COURT3D_SPEEDS.map(at);
+
+	test("the quicker, the more plays - none a blink", () => {
+		for (const [n, { plan }] of speeds.entries()) {
+			if (n > 0) {
+				assert.isAtLeast(plan.plays.length, speeds[n - 1]!.plan.plays.length);
+			}
+			for (const play of plan.plays) {
+				assert.isAtLeast(play.lead + play.tail, 2300 - 1e-6);
+			}
+		}
+		assert.isAbove(
+			speeds.at(-1)!.plan.plays.length,
+			1.2 * speeds[0]!.plan.plays.length,
+		);
+		assert.deepStrictEqual(
+			planClockReel(clockOf(g, PER_MINUTE), g.events),
+			speeds[0]!.plan,
+		);
+	});
+
+	test("each shot still goes down as the clock gets to it", () => {
+		for (const { plan, list } of speeds) {
+			for (const play of plan.plays) {
+				const beat = tl.beats.find((b) => b.i === play.k)!;
+				assert.closeTo(
+					clockReelAt(list, play.at)!.t,
+					beat.actionStart,
+					60 * plan.speed,
+				);
+			}
+		}
+	});
+
+	test("led into at that speed, the teams warming up at life's", () => {
+		for (const { plan, list } of speeds) {
+			for (const seg of list) {
+				const [a, b] = seg.marks;
+				const pace = (b!.t - a!.t) / (b!.at - a!.at);
+				if (seg.rest) {
+					assert.closeTo(pace, 1, 1e-6);
+				} else if (seg.t0 > 0 && a!.t < b!.t) {
+					assert.isAtLeast(pace, plan.speed - 1e-6);
+				}
+			}
+		}
 	});
 });
 
@@ -400,6 +463,21 @@ describe("coming in on it", () => {
 		const again = join(later, undefined, takes);
 		assert.isAbove(again, 5);
 		assert.strictEqual(join(later + 1000, undefined, takes), again);
+	});
+
+	test("built already: where the clock is, however late its picture", () => {
+		const join = makeClockJoin(game, g.events);
+		const takes = into(6) - into(2);
+		join.left = 0;
+		assert.strictEqual(join(into(2) + 500, undefined, takes), 2);
+		// (The picture longer coming up than the part is on.)
+		assert.strictEqual(join(into(4) + 500, undefined, takes), 4);
+		// (Half of it: that much sooner.)
+		const some = makeClockJoin(game, g.events);
+		some.left = 0.5;
+		const half = some(into(2) + 500, undefined, takes);
+		assert.isAbove(half, 2);
+		assert.isBelow(half, 6);
 	});
 
 	test("one staged already from before is gone on with", () => {

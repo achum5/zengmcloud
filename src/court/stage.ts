@@ -5,13 +5,9 @@
 // parts.ts). Other instances of it make the players' new pictures for the
 // page as the game is shown (see farm.ts).
 import {
-	compileBodies,
-	compileLines,
-	compilePlays,
+	compileLaid,
+	compilePlayed,
 	compileStaged,
-	openedPlays,
-	type SealedPlays,
-	sealedPlays,
 	type StageInput,
 } from "../ui/views/LiveGame/court3d/director.ts";
 import type { Told } from "../ui/views/LiveGame/court3d/stageCourt.ts";
@@ -23,7 +19,6 @@ import {
 	startsForPage,
 	startsOf,
 } from "../ui/views/LiveGame/court3d/starts.ts";
-import { tidyAsItGoes } from "../ui/views/LiveGame/court3d/stagingTick.ts";
 import { packedForPage } from "../ui/views/LiveGame/court3d/runs.ts";
 import {
 	type Rehearse,
@@ -50,17 +45,14 @@ const heard = (told: Told): StageInput => {
 export const serve = () => {
 	serveStaging(
 		withNetsAsked(
-			withMovesAsked((input: StageInput) => {
-				tidyAsItGoes(input.tidy === true);
-				return withSpots(compileStaged(input));
-			}),
+			withMovesAsked((input: StageInput) => withSpots(compileStaged(input))),
 		),
 		farmHand((msg, transfer) => {
 			self.postMessage(msg, { transfer });
 		}),
 		// (Each man's strides and the ball's print as each run and piece begins:
 		// once the part is sent - see court3d/starts.ts.)
-		startsOf,
+		(tl, input) => (input.unstrided ? undefined : startsOf(tl)),
 		// (Each man's runs packed, and they and his strides handed over to the
 		// page, not copied - see court3d/runs.ts.)
 		{ timeline: packedForPage, after: startsForPage },
@@ -70,25 +62,17 @@ export const serve = () => {
 			if (as.learned && !shared) {
 				await loadNets();
 			}
-			return rehearsal(as);
+			return rehearsal(as, shared);
 		},
-		// (Two at it, a part's lines and its bodies here, its plays there: see
+		// (Two at it, a part laid out here, played out there: see
 		// court3d/stager.ts HALVES.)
 		{
 			ready: ({ learned }: Pick<StageInput, "learned">) =>
 				learned && !netsNow() ? loadNets() : undefined,
-			lines: (input) => (input.moves ? undefined : compileLines(input)),
+			laid: (input) => (input.moves ? undefined : compileLaid(input)),
 			heard,
-			plays: (input, followed, send: (plays: SealedPlays) => void) => {
-				compilePlays({ ...input, followed }, (plays) => {
-					send(sealedPlays(plays));
-				});
-			},
-			bodies: (plays) => withSpots(compileBodies(openedPlays(plays))),
-			handed: {
-				lines: ({ at }) => [at.bytes],
-				plays: ({ sealed }) => [sealed],
-			},
+			played: (input, laid) => withSpots(compilePlayed(input, laid)),
+			handed: ({ sealed }) => [sealed],
 		},
 	);
 };

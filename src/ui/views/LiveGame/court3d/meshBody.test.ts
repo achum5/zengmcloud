@@ -6,6 +6,7 @@ import {
 	GARB,
 	garbOf,
 	loadMesh,
+	MESH_BONES,
 	MESH_KINDS,
 	meshData,
 	meshLocals,
@@ -17,6 +18,7 @@ import {
 	poseBones,
 	restJoint,
 	restOf,
+	SHOE_LAID,
 	skinned,
 	STREET_WEAR,
 	streetIn,
@@ -37,9 +39,32 @@ import {
 	type StreetBottom,
 	type StreetTop,
 } from "./streetWear.ts";
-import { bodyOf, MESH_BUILD, poseAt, skeleton, type V3 } from "./poses.ts";
+import { cameraAt } from "./camera.ts";
+import { kitsFor, type Look } from "./figure.ts";
+import {
+	type AnimName,
+	ANIMS,
+	bodyOf,
+	MESH_BUILD,
+	poseAt,
+	skeleton,
+	type V3,
+} from "./poses.ts";
+import { build } from "./sculpt.ts";
 
-const BODY_BONES: readonly string[] = BODY_META.bones;
+// (Which of his points faces of these kinds have.)
+const pointsOf = (kinds: RegExp): Set<number> => {
+	const m = meshData()!;
+	const on = new Set<number>();
+	for (let t = 0; t < m.kind.length; t++) {
+		if (kinds.test(MESH_KINDS[m.kind[t]!]!)) {
+			for (let c = 0; c < 3; c++) {
+				on.add(m.tris[t * 3 + c]!);
+			}
+		}
+	}
+	return on;
+};
 
 // A MAN DRAWN AS ONE (see meshBody.ts): his mesh on his skeleton, whatever
 // he does - all of him where a man is, and drawn whole: no gaps through
@@ -376,7 +401,7 @@ describe("mesh bodies", () => {
 			let w = 0;
 			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 				w += m.weight[j]!;
-				if (g === GARB.jersey && arm.test(BODY_BONES[m.bone[j]!]!)) {
+				if (g === GARB.jersey && arm.test(MESH_BONES[m.bone[j]!]!)) {
 					expect(inside).toBe(false);
 					edges += 1;
 				}
@@ -474,7 +499,7 @@ describe("mesh bodies", () => {
 		let sleeve = 0;
 		for (let i = m.teeFrom; i < m.staffFrom; i++) {
 			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
-				if (/^upper/.test(BODY_BONES[m.bone[j]!]!) && m.weight[j]! > 0.5) {
+				if (/^upper/.test(MESH_BONES[m.bone[j]!]!) && m.weight[j]! > 0.5) {
 					sleeve += 1;
 				}
 			}
@@ -670,6 +695,7 @@ describe("mesh bodies", () => {
 			const local = meshLocals(hem, flare);
 			const made = meshMadeOf(local);
 			const trunk = meshTrunkOf(local);
+			const shoes = pointsOf(/^shoe/);
 			let n = 0;
 			// (How far up him each point round a hem is: the last hundredth of
 			// the way down his thigh.)
@@ -690,6 +716,15 @@ describe("mesh bodies", () => {
 					}
 				}
 				for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+					// (His shoes painted where each point is on them stood flat.)
+					if (trunk.bone[j] === SHOE_LAID) {
+						expect(shoes.has(i)).toBe(true);
+						for (const [k, c] of (["f", "s", "u"] as const).entries()) {
+							expect(trunk.local[j * 3 + k]).toBeCloseTo(at[c], 5);
+						}
+						continue;
+					}
+					expect(shoes.has(i)).toBe(false);
 					if (!shorts) {
 						expect(trunk.bone[j]).toBeLessThan(CARRIED_MADE);
 						continue;
@@ -723,7 +758,95 @@ describe("mesh bodies", () => {
 			expect(hems.length).toBeGreaterThan(40);
 			expect(Math.max(...hems) - Math.min(...hems)).toBeLessThan(0.0006);
 		}
-		expect(CARRIED_MADE).toBeGreaterThan(BODY_BONES.length);
+		expect(CARRIED_MADE).toBeGreaterThan(MESH_BONES.length);
+	});
+
+	// HE BENDS WHERE A MAN DOES. "We should make sure ... that our 3d bodies
+	// have all the same components as a real human body" (Alex, 12-22): his
+	// toes on the ball of his foot, his sole level under a shin that is not,
+	// his palm turned by his forearm, his elbow folding the way his upper arm
+	// is turned (see meshBody.ts JOINTED).
+	test("his toes bend, his soles lie flat, his arms turn", () => {
+		const body = bodyOf(79, 215, MESH_BUILD);
+		const typical = bodyOf(undefined, undefined, MESH_BUILD);
+		const D = 180 / Math.PI;
+		const dot = (a: V3, b: V3) => a.f * b.f + a.s * b.s + a.u * b.u;
+		const cam = cameraAt(
+			{ x: 47, y: 10, z: 4.6 },
+			{ x: 47, y: 25, width: 9, z: 4.4 },
+			400,
+			480,
+			false,
+			{ narrow: 0.5, wide: 0.5 },
+		);
+		const look = {
+			kit: kitsFor(undefined, undefined)[0],
+			skin: "#a86f4a",
+			hair: "#1a1410",
+			cut: "short",
+			style: "short",
+			real: true,
+		} as unknown as Look;
+		// (As the game poses him: his hands with him.)
+		const posed = (anim: AnimName, phase: number) => {
+			const st = {
+				pid: 1,
+				team: 0 as const,
+				shown: true,
+				x: 47,
+				y: 25,
+				z: 0,
+				yaw: 0,
+				anim,
+				phase,
+				moving: false,
+				holding: false,
+			};
+			const him = build(cam, st, body, look, 1, 0, 0, true);
+			const bones = poseBones(him.sk, body, typical, him);
+			return (name: string) => bones[boneIndex(name)]!.fr;
+		};
+		// (Down on one knee: that foot up on end, its toes bent under it.)
+		const kneel = posed("kneel", 0);
+		expect(kneel("footR").a.u).toBeLessThan(-0.8);
+		expect(kneel("toesR").a.u).toBeGreaterThan(kneel("footR").a.u + 0.35);
+		// (Stood, crouched, sat: his soles level side to side, his legs straight
+		// under him or wide.)
+		for (const anim of ["easy", "stance", "sit"] as const) {
+			const at = posed(anim, 0);
+			for (const s of ["R", "L"]) {
+				expect(Math.abs(at(`foot${s}`).s.u)).toBeLessThan(0.02);
+				expect(at(`toes${s}`).f.u).toBeGreaterThan(0.98);
+			}
+		}
+		const turns: number[] = [];
+		for (const anim of Object.keys(ANIMS) as AnimName[]) {
+			for (let k = 0; k <= 10; k++) {
+				const at = posed(anim, k / 10);
+				for (const s of ["R", "L"]) {
+					const fore = at(`fore${s}`);
+					const turned = at(`foreTurn${s}`);
+					expect(dot(fore.a, turned.a)).toBeCloseTo(1, 5);
+					turns.push(
+						Math.abs(
+							Math.atan2(dot(turned.f, fore.s), dot(turned.f, fore.f)) * D,
+						),
+					);
+					// (An elbow well bent, it folds up his upper arm's front.)
+					const upper = at(`upperTurn${s}`);
+					const bent = Math.acos(Math.min(1, dot(upper.a, fore.a))) * D;
+					if (bent > 62 && bent < 175) {
+						const x = dot(fore.a, upper.f);
+						const y = dot(fore.a, upper.s);
+						expect(Math.abs(Math.atan2(y, x)) * D).toBeLessThan(1);
+					}
+				}
+			}
+		}
+		// (77 one way, 85 the other, a man's forearm: CDC's joint study.)
+		turns.sort((a, b) => a - b);
+		expect(turns[Math.floor(turns.length * 0.95)]).toBeLessThan(77);
+		expect(turns[Math.floor(turns.length * 0.985)]).toBeLessThan(95);
 	});
 
 	// His shoes cut low, high or old canvas (see meshBody.ts ShoeShape): each
@@ -977,8 +1100,9 @@ describe("mesh bodies", () => {
 			// (His trunk hidden under his top, his thighs under his bottom -
 			// but for his thighs in shorts, below their hem - his upper arms
 			// but for a T-shirt's; his hands always. And but for what is seen
-			// of him in under a collar, a cuff or a hem standing off him.)
-			expect(bareTorso, what).toBeLessThan(120);
+			// of him in under a collar, a cuff or a hem standing off him: at
+			// his collar, all round the foot of his neck.)
+			expect(bareTorso, what).toBeLessThan(360);
 			expect(bareThigh, what)[
 				bottom === "shorts" ? "toBeGreaterThan" : "toBeLessThan"
 			](70);

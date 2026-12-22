@@ -1357,6 +1357,9 @@ const playDays = async (
 					result.onClock = {
 						tipAt: Math.round(clockReaches(dayStep.clock, row.tip)),
 						msPerMinute: msPerClockMinute(dayStep.clock),
+						...(dayStep.speed3d !== undefined
+							? { speed3d: dayStep.speed3d }
+							: {}),
 					};
 				}
 			}
@@ -1938,7 +1941,7 @@ const playDays = async (
  * @param {number} numDays An integer representing the number of days to be simulated. If numDays is larger than the number of days remaining, then all games will be simulated up until either the end of the regular season or the end of the playoffs, whichever happens first.
  * @param {number?} gidOneGame Game ID number if we just want to sim one game rather than the whole day. Must be defined if playByPlay is true.
  * @param {boolean?} playByPlay When true, an array of strings representing the play-by-play game simulation are included in the api.realtimeUpdate raw call.
- * @param dayStep holdDayClose: a day's last game leaves its end for a step of its own (dayClose.ts, closeDay). gids: just these of today's games; clock: the clock they tipped on (leagueClock.ts).
+ * @param dayStep holdDayClose: a day's last game leaves its end for a step of its own (dayClose.ts, closeDay). gids: just these of today's games; clock: the clock they tipped on (leagueClock.ts); speed3d: how fast their 3D plays.
  * @returns Whether a live playback reached the screen (see liveSimDelivered).
  */
 const play = async (
@@ -1946,7 +1949,7 @@ const play = async (
 	conditions: Conditions,
 	gidOneGame?: number,
 	playByPlay?: boolean,
-	dayStep: Pick<DayStep, "holdDayClose" | "gids" | "clock"> = {},
+	dayStep: Pick<DayStep, "holdDayClose" | "gids" | "clock" | "speed3d"> = {},
 ): Promise<boolean> => {
 	const slice = sliceOf(gidOneGame, dayStep);
 	// With the room's auto play on the real clock, a day ends at the clock's

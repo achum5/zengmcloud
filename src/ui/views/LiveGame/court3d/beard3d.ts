@@ -816,6 +816,8 @@ export type BrowSource = {
 export const browsBuild = (
 	src: BrowSource,
 	face: (X: number, Y: number) => number,
+	// (None of its meshes finer than the so-manyth.)
+	first = 0,
 ): HeadBeard | undefined => {
 	const M = src.mask;
 	const px = 1 / M.scale;
@@ -899,7 +901,7 @@ export const browsBuild = (
 		const j = Math.floor((Y - cy0) / step);
 		return i >= 0 && j >= 0 && i < w && j < h && data[(j * w + i) * 2]! >= 4;
 	};
-	const lods = BROW.cells.map((cell) => {
+	const lods = BROW.cells.slice(first).map((cell) => {
 		const cols = Math.ceil((w * step) / cell) + 1;
 		const rows = Math.ceil((h * step) / cell) + 1;
 		const map = new Int32Array((cols + 1) * (rows + 1)).fill(-1);

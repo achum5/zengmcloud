@@ -343,7 +343,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 			const self = {
 				onmessage: undefined,
 				postMessage: (m: any) => {
-					if (holding && m.plays !== undefined) {
+					if (holding && (m.timeline !== undefined || m.after !== undefined)) {
 						this.kept.push(m);
 					} else {
 						this.say(m);
@@ -355,7 +355,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 			const doing = (what: string) => {
 				did.push(`${n} ${what}`);
 			};
-			serveStaging<Piece, never, number, { lines: string }, { plays: string }>(
+			serveStaging<Piece, never, number, { laid: string }>(
 				({ name }) => {
 					doing(`all of ${name}`);
 					return name;
@@ -370,24 +370,20 @@ describe("3D staging: a piece shared out between two workers", () => {
 					Array.from({ length: many }, (_, k) => ({ name: `piece ${k}` })),
 				{
 					ready: () => readyFor?.(n),
-					lines: ({ name }) => {
-						doing(`lines of ${name}`);
-						return name === "whole" ? undefined : { lines: name };
+					laid: ({ name }) => {
+						doing(`laid out ${name}`);
+						return name === "whole" ? undefined : { laid: name };
 					},
 					heard: (told: Piece) => told,
-					plays: ({ name, game }, { lines }, send) => {
-						doing(`plays of ${lines}${game ? ` (${game})` : ""}`);
-						assert.strictEqual(name, lines);
+					played: ({ name, game }, { laid }) => {
+						doing(`played out ${laid}${game ? ` (${game})` : ""}`);
+						assert.strictEqual(name, laid);
 						if (name === "bad") {
 							throw new Error("no such play");
 						}
-						send({ plays: name });
+						return laid;
 					},
-					bodies: ({ plays }) => {
-						doing(`bodies of ${plays}`);
-						return plays;
-					},
-					handed: { lines: () => [], plays: () => [] },
+					handed: () => [],
 				},
 			);
 		}
@@ -477,7 +473,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.strictEqual(pool.most(), 5);
 		assert.strictEqual(pool.busy(), 7);
 		assert.strictEqual(up.length, 2);
-		assert.strictEqual(by(0, "lines"), 5);
+		assert.strictEqual(by(0, "laid"), 5);
 		holding = false;
 		up[1]!.letGo();
 		await go(40);
@@ -492,11 +488,10 @@ describe("3D staging: a piece shared out between two workers", () => {
 					(d) => d.split(" ")[3] === name || d.endsWith(`after ${name}`),
 				),
 				[
-					`0 lines of ${name}`,
+					`0 laid out ${name}`,
 					// (The game told once.)
-					`1 plays of ${name}${name === "a" ? " (G)" : ""}`,
-					`0 bodies of ${name}`,
-					`0 after ${name}`,
+					`1 played out ${name}${name === "a" ? " (G)" : ""}`,
+					`1 after ${name}`,
 				],
 			);
 		}
@@ -511,21 +506,21 @@ describe("3D staging: a piece shared out between two workers", () => {
 		const all = [3, 1, 4, 9].map((size) => pool({ name: `n${size}`, size }));
 		all.push(pool({ name: "whole" }));
 		await go(20);
-		const first = did.find((d) => d.startsWith("1 plays"))!;
+		const first = did.find((d) => d.startsWith("1 played"))!;
 		holding = false;
 		up[0]!.letGo();
 		up[1]!.letGo();
 		await go(40);
 		assert.deepEqual(await Promise.all(all), ["n3", "n1", "n4", "n9", "whole"]);
 		assert.deepEqual(
-			did.filter((d) => d.startsWith("1 ")),
+			did.filter((d) => d.startsWith("1 played")),
 			[
 				first,
 				...[
-					"1 plays of n9",
-					"1 plays of n4",
-					"1 plays of n3",
-					"1 plays of n1",
+					"1 played out n9",
+					"1 played out n4",
+					"1 played out n3",
+					"1 played out n1",
 				].filter((d) => d !== first),
 			],
 		);
@@ -540,8 +535,8 @@ describe("3D staging: a piece shared out between two workers", () => {
 		const names = ["a", "b", "c", "d", "e", "f"];
 		const all = names.map((name) => pool({ name, game: "G" }));
 		await go(4900);
-		assert.strictEqual(by(0, "lines"), 5);
-		assert.strictEqual(by(0, "plays"), 0);
+		assert.strictEqual(by(0, "laid"), 5);
+		assert.strictEqual(by(0, "played"), 0);
 		await go(200);
 		assert.deepEqual(await Promise.all(all), names);
 		assert.deepEqual(said, ["late"]);
@@ -549,8 +544,8 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.strictEqual(up.length, 2);
 		for (const name of names.slice(0, 5)) {
 			assert.deepEqual(
-				did.filter((d) => d.includes(` of ${name}`)),
-				[`0 lines of ${name}`, `0 plays of ${name} (G)`, `0 bodies of ${name}`],
+				did.filter((d) => d.includes(` out ${name}`)),
+				[`0 laid out ${name}`, `0 played out ${name} (G)`],
 			);
 		}
 		assert.strictEqual(by(0, "all of f"), 1);
@@ -560,7 +555,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 		const next = pool({ name: "g" });
 		await go(100);
 		assert.strictEqual(await next, "g");
-		assert.strictEqual(did.at(-3), `${up.length - 1} plays of g`);
+		assert.strictEqual(did.at(-2), `${up.length - 1} played out g`);
 	});
 
 	test("the second gone quiet at its work, or put down: the same, and one at a time from then", async () => {
@@ -573,12 +568,12 @@ describe("3D staging: a piece shared out between two workers", () => {
 			const all = names.map((name) => pool({ name }));
 			holding = true;
 			await go(20);
-			assert.strictEqual(by(1, "plays"), 1);
+			assert.strictEqual(by(1, "played"), 1);
 			holding = false;
 			if (how === "quiet") {
 				up[1]!.deaf = true;
 				await go(11_000);
-				assert.strictEqual(by(0, "plays"), 0);
+				assert.strictEqual(by(0, "played"), 0);
 				await go(2000);
 			} else {
 				up[1]!.onerror!({ preventDefault: () => {} });
@@ -586,8 +581,8 @@ describe("3D staging: a piece shared out between two workers", () => {
 			}
 			assert.deepEqual(await Promise.all(all), names);
 			assert.deepEqual(said, ["ready", how]);
-			assert.strictEqual(by(0, "lines"), 3);
-			assert.strictEqual(by(0, "plays"), 3);
+			assert.strictEqual(by(0, "laid"), 3);
+			assert.strictEqual(by(0, "played"), 3);
 			const next = [pool({ name: "d" }), pool({ name: "e" })];
 			await go(200);
 			assert.deepEqual(await Promise.all(next), ["d", "e"]);
@@ -617,13 +612,17 @@ describe("3D staging: a piece shared out between two workers", () => {
 		const pool = poolOf();
 		holding = true;
 		const a = pool({ name: "a" });
-		const died = a.then(
+		await go(20);
+		// (Nothing of its own to do, the other on the last of it: no matter.)
+		up[0]!.deaf = true;
+		await go(5000);
+		up[1]!.letGo();
+		await go(20);
+		assert.strictEqual(await a, "a");
+		const died = pool({ name: "b" }).then(
 			() => "",
 			(error: Error) => error.message,
 		);
-		await go(20);
-		up[0]!.deaf = true;
-		up[1]!.letGo();
 		await go(13_000);
 		assert.include(await died, "worker died");
 		assert.deepEqual(downs(), [true, true]);
@@ -640,7 +639,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.deepEqual(said, []);
 		await go(200);
 		assert.strictEqual(await a, "a");
-		assert.strictEqual(by(1, "plays"), 1);
+		assert.strictEqual(by(1, "played"), 1);
 		readyFor = () => Promise.reject(new Error("not to be had"));
 		const none = poolOf();
 		const failed = none({ name: "b" }).then(
@@ -699,7 +698,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 		pool.again();
 		await go(300);
 		assert.deepEqual(await Promise.all(all), ["a", "b", "c"]);
-		assert.strictEqual(by(3, "plays"), 3);
+		assert.strictEqual(by(3, "played"), 3);
 	});
 
 	test("let go of: gone on with while any of them is wanted, both put down with none", async () => {
@@ -741,11 +740,11 @@ describe("3D staging: a piece shared out between two workers", () => {
 		const all = ["a", "b", "c"].map((name) => pool({ name }));
 		await go(20);
 		short = true;
+		holding = false;
 		pool.again();
 		await go(20);
 		assert.deepEqual(why, ["short", "short", "short"]);
 		assert.deepEqual(downs().slice(0, 2), [true, true]);
-		holding = false;
 		await go(400);
 		assert.deepEqual(await Promise.all(all), ["a", "b", "c"]);
 		assert.strictEqual(did.filter((d) => d.includes(" all of ")).length, 3);
@@ -754,7 +753,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 		const next = pool({ name: "d" });
 		await go(100);
 		assert.strictEqual(await next, "d");
-		assert.strictEqual(by(up.length - 1, "plays"), 1);
+		assert.strictEqual(by(up.length - 1, "played"), 1);
 	});
 
 	test("a rehearsal shared out too, two pieces on the way at most, dropped as the game is asked for", async () => {
@@ -762,17 +761,17 @@ describe("3D staging: a piece shared out between two workers", () => {
 		coming = true;
 		pool.getReady(1000, 1);
 		await go(1700);
-		const pieces = by(0, "bodies of piece");
+		const pieces = by(1, "played out piece");
 		assert.isAbove(pieces, 3);
-		assert.isAtMost(by(0, "lines of piece") - pieces, 2);
-		assert.isBelow(by(0, "lines"), 1000);
-		assert.strictEqual(by(1, "bodies"), 0);
+		assert.isAtMost(by(0, "laid out piece") - pieces, 2);
+		assert.isBelow(by(0, "laid"), 1000);
+		assert.strictEqual(by(0, "played"), 0);
 		const game = pool({ name: "game" });
 		await go(100);
 		assert.strictEqual(await game, "game");
-		assert.strictEqual(by(1, "plays of game"), 1);
+		assert.strictEqual(by(1, "played out game"), 1);
 		assert.isFalse(did.some((d) => d.includes("all of")));
-		assert.isBelow(by(0, "lines"), 1000);
+		assert.isBelow(by(0, "laid"), 1000);
 		assert.strictEqual(up.length, 2);
 	});
 });

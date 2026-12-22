@@ -1,4 +1,5 @@
 import type { HeadDeep } from "./headGeo.ts";
+import { castOf } from "./headCast.ts";
 import type { HeadAsk } from "./faceLayers.ts";
 import { workerScript } from "./here.ts";
 
@@ -23,6 +24,8 @@ import { workerScript } from "./here.ts";
 const DB_NAME = "court3dHeads";
 const HEADS = "heads";
 const ROWS = "rows";
+// (Each head's cast by itself - see headCast.ts: read without the rest.)
+const CASTS = "casts";
 export const HEADS_KEPT_MB = 300;
 // (What the page itself does to make a head - its drawings painted at
 // their sizes, see faces.ts tilePixels: bumped with any change to it.)
@@ -81,10 +84,16 @@ const openHeads = (): Promise<IDBDatabase | undefined> => {
 	}
 	opening ??= new Promise<IDBDatabase | undefined>((resolve) => {
 		try {
-			const req = indexedDB.open(DB_NAME, 1);
+			const req = indexedDB.open(DB_NAME, 2);
 			req.onupgradeneeded = () => {
-				req.result.createObjectStore(HEADS);
-				req.result.createObjectStore(ROWS, { keyPath: "id" });
+				const has = req.result.objectStoreNames;
+				if (!has.contains(HEADS)) {
+					req.result.createObjectStore(HEADS);
+					req.result.createObjectStore(ROWS, { keyPath: "id" });
+				}
+				if (!has.contains(CASTS)) {
+					req.result.createObjectStore(CASTS);
+				}
 			};
 			req.onsuccess = () => {
 				db = req.result;
@@ -145,14 +154,31 @@ export const storedHead = async (
 	}
 };
 
+// ITS CAST ALONE (see headCast.ts castOf).
+export const storedCast = async (
+	at: HeadPlace,
+): Promise<HeadDeep | undefined> => {
+	try {
+		const got = (await asked(
+			at.db.transaction(CASTS).objectStore(CASTS).get(at.id),
+		)) as { ask: string; deep: HeadDeep } | undefined;
+		return got?.ask === at.ask ? got.deep : undefined;
+	} catch {
+		return undefined;
+	}
+};
+
 // HIS HEAD KEPT, as the worker made it - copied by the database there and
 // then, so called before anything on the page has touched it. (Not kept, too
 // big for what the browser lets it have, say: made again next time.)
 let trimmed = false;
 export const storeHead = (at: HeadPlace, deep: HeadDeep, bytes: number) => {
 	try {
-		const tx = at.db.transaction([HEADS, ROWS], "readwrite");
+		const tx = at.db.transaction([HEADS, ROWS, CASTS], "readwrite");
 		tx.objectStore(HEADS).put({ ask: at.ask, deep, bytes }, at.id);
+		if (deep.cast) {
+			tx.objectStore(CASTS).put({ ask: at.ask, deep: castOf(deep) }, at.id);
+		}
 		const row: Row = { id: at.id, bytes, at: Date.now() };
 		tx.objectStore(ROWS).put(row);
 		tx.oncomplete = () => {
@@ -194,8 +220,9 @@ const trim = async (at: HeadPlace) => {
 		if (gone.length === 0) {
 			return;
 		}
-		const tx = at.db.transaction([HEADS, ROWS], "readwrite");
+		const tx = at.db.transaction([HEADS, ROWS, CASTS], "readwrite");
 		for (const id of gone) {
+			tx.objectStore(CASTS).delete(id);
 			tx.objectStore(HEADS).delete(id);
 			tx.objectStore(ROWS).delete(id);
 		}

@@ -2,7 +2,12 @@ import { periodOfShort } from "./getPeriodName.ts";
 import { getSeconds } from "./formatClock.ts";
 import { decodeStints, type Stint } from "./stints.ts";
 import type { Game, LiveBox, LiveGameFacts, LiveScore } from "./types.ts";
-import { ballAfterScore, liveSpread } from "./winProb.ts";
+import {
+	ballAfterScore,
+	liveSpread,
+	winProb,
+	type Standing,
+} from "./winProb.ts";
 
 // WHAT THERE IS TO SAY ABOUT A GAME BEING PLAYED LIVE, besides its score:
 // who's leading each team and with what, how each quarter went, the spread
@@ -236,12 +241,13 @@ const readTo = (book: LiveBook, score: LiveScore) => {
 };
 type ReadTo = ReturnType<typeof readTo>;
 
-// The spread from here. Undefined with no clock to go by.
-const spreadNow = (
+// Where it stands, for the spread and the chances from here. Undefined with no
+// clock to go by.
+const standingNow = (
 	book: LiveBook,
 	score: LiveScore,
 	{ at, last }: ReadTo,
-): number | undefined => {
+): Standing | undefined => {
 	if (!at) {
 		return undefined;
 	}
@@ -251,7 +257,7 @@ const spreadNow = (
 	const start = periodEnds[at.period - 1] ?? 0;
 	const ball =
 		last && last.t >= start ? ballAfterScore(at.played - last.t) : 0.5;
-	const expected = liveSpread({
+	return {
 		margin: score.pts[0] - score.pts[1],
 		secs: Math.max(0, (overtime ? periodEnds[at.period]! : regS) - at.played),
 		overtime,
@@ -259,9 +265,15 @@ const spreadNow = (
 		regS,
 		// (The team scored on has the ball.)
 		ball: last?.side === 1 ? ball : 1 - ball,
-	});
-	// (To the half point, as a line is.)
-	return Math.round(expected * 2) / 2;
+	};
+};
+
+// How much is riding on the next basket (LiveGameFacts.swing).
+const SWING_POINTS = 3;
+const swingOf = (standing: Standing) => {
+	const chance = (more: number) =>
+		winProb({ ...standing, margin: standing.margin + more });
+	return Math.round(100 * (chance(SWING_POINTS) - chance(-SWING_POINTS))) / 100;
 };
 
 // The game as it stands at this score.
@@ -312,14 +324,20 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 		}
 	}
 
-	const spread = spreadNow(book, score, now);
+	const standing = standingNow(book, score, now);
 	const run = currentRun(scored);
 	return {
 		byPeriod,
 		leaders,
 		leadChanges,
 		...(biggestLead ? { biggestLead } : {}),
-		...(spread !== undefined ? { spread } : {}),
+		...(standing
+			? {
+					// (To the half point, as a line is.)
+					spread: Math.round(liveSpread(standing) * 2) / 2,
+					swing: swingOf(standing),
+				}
+			: {}),
 		...(run ? { run } : {}),
 	};
 };

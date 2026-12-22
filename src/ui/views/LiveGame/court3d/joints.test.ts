@@ -9,7 +9,14 @@ import {
 	shownAt,
 	withBody,
 } from "./evaluate.ts";
-import { bodyOf, skeleton, type Limb, type V3 } from "./poses.ts";
+import {
+	bodyOf,
+	footUnder,
+	JOINT_MOST,
+	skeleton,
+	type Limb,
+	type V3,
+} from "./poses.ts";
 import { compile, fakeGame, gidOf } from "./testGame.ts";
 
 // HIS JOINTS GO WHERE A MAN'S GO. Through whole games, every man on the
@@ -18,8 +25,9 @@ import { compile, fakeGame, gidOf } from "./testGame.ts";
 // shorter than it is - but for a cartoon's reach up over that big head,
 // both bones of the arm the same way; no arm swung back behind him past
 // what a shoulder does, no elbow folded past what an elbow does, no wrist
-// bent past what a wrist does.
+// bent past what a wrist does; no ankle, no toes past what they do.
 
+const D = 180 / Math.PI;
 const body = bodyOf();
 const len = (a: V3, b: V3) => Math.hypot(a.f - b.f, a.s - b.s, a.u - b.u);
 
@@ -109,6 +117,27 @@ test("his joints go where a man's go", () => {
 				bones(sk.armL, body.upper, body.fore, true);
 				bones(sk.legR, body.thigh, body.shin, false);
 				bones(sk.legL, body.thigh, body.shin, false);
+				// (Nor an ankle past what an ankle does, however his foot is
+				// planned: see JOINT_MOST. Under nought, folded up. His foot
+				// itself, that is, down off the line to the end of his toes by
+				// as much as they are bent up. Nor those past what toes do.)
+				for (const { mid, end, tip, toes = 0 } of [
+					sk.legR,
+					sk.legL,
+				] as Limb[]) {
+					if (toes < 0 || toes * D > JOINT_MOST.toes + 0.1) {
+						note("toes past what toes do", `${at} ${(toes * D).toFixed(0)}`);
+					}
+					const along =
+						((end.f - mid.f) * (tip!.f - end.f) +
+							(end.s - mid.s) * (tip!.s - end.s) +
+							(end.u - mid.u) * (tip!.u - end.u)) /
+						(len(mid, end) * len(end, tip!));
+					const opens = (Math.asin(along) + footUnder(toes)) * D;
+					if (opens > 61 || opens < -40) {
+						note("ankle past an ankle's", `${at} ${opens.toFixed(0)}`);
+					}
+				}
 			}
 		}
 	}

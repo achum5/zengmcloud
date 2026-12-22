@@ -3,7 +3,7 @@ import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { evalPlayer } from "./evaluate.ts";
 
 // Ten men on the floor, then whatever lines are given.
-const game = (lines: RawEvent[]) => {
+const game = (lines: RawEvent[], gid = 1) => {
 	const players: CourtPlayer[] = [];
 	const POS = ["PG", "SG", "SF", "PF", "C"];
 	const events: RawEvent[] = [{ type: "init", boxScore: {} }];
@@ -19,7 +19,7 @@ const game = (lines: RawEvent[]) => {
 		...lines,
 		{ type: "gameOver" },
 	);
-	return { tl: compileCourt({ events, players, gid: 1 }), events };
+	return { tl: compileCourt({ events, players, gid }), events };
 };
 
 describe("3D clock running out", () => {
@@ -54,45 +54,61 @@ describe("3D clock running out", () => {
 	});
 
 	test("running out the clock at the end, his man stands off the dribbler", () => {
-		const { tl, events } = game([
-			{ type: "fgaTp", t: 0, pid: 2, clock: 700, desperation: false },
-			{ type: "tp", t: 0, pid: 2, clock: 699 },
-			{ type: "fgaMidRange", t: 1, pid: 12, clock: 21.4, desperation: false },
-			{ type: "missMidRange", t: 1, pid: 12, clock: 20.6 },
-			{ type: "drb", t: 0, pid: 5, clock: 20 },
-			{ type: "endOfPeriod", t: 0, clock: 0, reason: "runOutClock" },
-		]);
-		const horn = tl.beats.find(
-			(b) => events[b.i]?.type === "endOfPeriod",
-		)!.actionStart;
-		const held = tl.ball.findLast((s) => s.t0 <= horn);
-		assert.strictEqual(held?.kind, "hold");
-		const pid = (held as { pid: number }).pid;
-		const team = tl.tracks.get(pid)!.team;
-		// Nobody up on him the last second of it...
-		for (const t of [horn - 1000, horn - 500, horn]) {
-			const P = evalPlayer(tl, pid, t);
-			const near = Math.min(
-				...[...tl.tracks.values()]
-					.filter((o) => o.pid >= 0 && o.team !== team)
-					.map((o) => {
-						const Q = evalPlayer(tl, o.pid, t);
-						return Math.hypot(Q.x - P.x, Q.y - P.y);
-					}),
+		// (Twenty games of it: who is on whom as they come up the floor differs.)
+		for (let gid = 1; gid <= 20; gid++) {
+			const { tl, events } = game(
+				[
+					{ type: "fgaTp", t: 0, pid: 2, clock: 700, desperation: false },
+					{ type: "tp", t: 0, pid: 2, clock: 699 },
+					{
+						type: "fgaMidRange",
+						t: 1,
+						pid: 12,
+						clock: 21.4,
+						desperation: false,
+					},
+					{ type: "missMidRange", t: 1, pid: 12, clock: 20.6 },
+					{ type: "drb", t: 0, pid: 5, clock: 20 },
+					{ type: "endOfPeriod", t: 0, clock: 0, reason: "runOutClock" },
+				],
+				gid,
 			);
-			assert.isAbove(near, 5, `${Math.round(horn - t)} ms before the horn`);
+			const horn = tl.beats.find(
+				(b) => events[b.i]?.type === "endOfPeriod",
+			)!.actionStart;
+			const held = tl.ball.findLast((s) => s.t0 <= horn);
+			assert.strictEqual(held?.kind, "hold");
+			const pid = (held as { pid: number }).pid;
+			const team = tl.tracks.get(pid)!.team;
+			// Nobody up on him the last second of it...
+			for (const t of [horn - 1000, horn - 500, horn]) {
+				const P = evalPlayer(tl, pid, t);
+				const near = Math.min(
+					...[...tl.tracks.values()]
+						.filter((o) => o.pid >= 0 && o.team !== team)
+						.map((o) => {
+							const Q = evalPlayer(tl, o.pid, t);
+							return Math.hypot(Q.x - P.x, Q.y - P.y);
+						}),
+				);
+				assert.isAbove(
+					near,
+					5,
+					`game ${gid}, ${Math.round(horn - t)} ms before the horn`,
+				);
+			}
+			// ... and nothing for him to sell a fake to, then or after.
+			const sold = tl.tracks
+				.get(pid)!
+				.acts.filter(
+					(a) =>
+						/^(jab|shotFake|dribbleHesi|triple)$/.test(a.anim) &&
+						a.t1 > horn - 1500,
+				);
+			assert.deepEqual(
+				sold.map((a) => a.anim),
+				[],
+			);
 		}
-		// ... and nothing for him to sell a fake to, then or after.
-		const sold = tl.tracks
-			.get(pid)!
-			.acts.filter(
-				(a) =>
-					/^(jab|shotFake|dribbleHesi|triple)$/.test(a.anim) &&
-					a.t1 > horn - 1500,
-			);
-		assert.deepEqual(
-			sold.map((a) => a.anim),
-			[],
-		);
 	});
 });

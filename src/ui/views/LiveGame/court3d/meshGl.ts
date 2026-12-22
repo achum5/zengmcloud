@@ -16,7 +16,6 @@ import {
 	MESH_SS,
 	meshData,
 	meshPoints,
-	restOf,
 	shoeShapeOf,
 	type Mesh,
 	WEAR,
@@ -201,7 +200,6 @@ precision highp usampler2D;
 // What each kind of his faces is painted as: per mass its ends, its kind
 // (and side, 16 a side) and its group.
 uniform vec4 uMK[${N_MASSES * 2}];
-uniform vec4 uFoot[16];
 uniform sampler2D uFeat;
 uniform sampler2D uHairA;
 // The face's picture: its x0, y0, scale, width; its height, his hair at
@@ -370,8 +368,9 @@ void faceOn(vec4 at) {
 }
 
 // What a point of him is painted (into ink, cloth and tone): of face kind
-// k, at P as posed - T where his trunk alone carries it - so much with his
-// arm, and where on his face it is. And which group of him it is.
+// k, at P as posed - T where his trunk alone carries it, or where it is on
+// his shoe stood flat - so much with his arm, and where on his face it is.
+// And which group of him it is.
 // HIS HAND (see meshBody.ts withHands): each point of it painted where it is
 // on the hand at rest (its face: -10, then along it from his wrist x 1000,
 // out of his palm and to his thumb's side x 400 - see tools/court3d-body/
@@ -486,12 +485,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		mi = ${TORSO_K};
 	} else if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
-		int o = SIDE[k] * 8;
-		vec3 d = P - uFoot[o].xyz;
-		P = uFoot[o + 4].xyz
-			+ uFoot[o + 5].xyz * dot(d, uFoot[o + 1].xyz)
-			+ uFoot[o + 6].xyz * dot(d, uFoot[o + 2].xyz)
-			+ uFoot[o + 7].xyz * dot(d, uFoot[o + 3].xyz);
+		P = T;
 		mi = ${SHOES_AT} + SIDE[k];
 		along = raw(mi, P);
 		// (Which part of it: see meshBody.ts SHOE_PARTS.)
@@ -778,7 +772,7 @@ export type MeshGl = {
 	blank: WebGLTexture;
 	ul: Uniforms<"uBox" | "uLift">;
 	u: Uniforms<
-		"uP" | "uT" | "uMK" | "uFoot" | "uTex0" | "uTex1" | "uHair" | "uOpt" | "uZ"
+		"uP" | "uT" | "uMK" | "uTex0" | "uTex1" | "uHair" | "uOpt" | "uZ"
 	>;
 	faces: WeakMap<FaceTex, { feat: WebGLTexture; hair: WebGLTexture }>;
 };
@@ -952,7 +946,6 @@ export const meshGlStart = (
 			uP: u("uP"),
 			uT: u("uT"),
 			uMK: u("uMK"),
-			uFoot: u("uFoot"),
 			uTex0: u("uTex0"),
 			uTex1: u("uTex1"),
 			uHair: u("uHair"),
@@ -1034,7 +1027,6 @@ const roomFor = (
 let up = new Float32Array(0);
 let shownIx = new Uint16Array(0);
 const mk = new Float32Array(N_MASSES * 8);
-const foot = new Float32Array(16 * 4);
 const lifts = new Float32Array(MESH_LIFT);
 
 // His face's picture and his hair, as MESH_PAINT is told them (uTex0,
@@ -1063,9 +1055,9 @@ export const meshFaceOf = (look: Look, faced: boolean) => {
 	};
 };
 
-// What each kind of his faces is painted as (`mk`, see MESH_PAINT uMK), and
-// each foot as posed and at rest (`foot`, uFoot): for his rig as posed.
-export const meshPaintOf = (rig: ReturnType<typeof meshRig>, body: Body) => {
+// What each kind of his faces is painted as (see MESH_PAINT uMK): for his
+// rig as posed.
+export const meshPaintOf = (rig: ReturnType<typeof meshRig>) => {
 	// What each kind of face is painted as.
 	const put = (
 		i: number,
@@ -1090,27 +1082,7 @@ export const meshPaintOf = (rig: ReturnType<typeof meshRig>, body: Body) => {
 	rig.mk.forEach((c, i) => put(i, c));
 	rig.mkShorts.forEach((c, i) => put(SHORTS_AT + i, c));
 	rig.restShoes.forEach((c, i) => put(SHOES_AT + i, c));
-	// Each foot as posed, and at rest (see atRest).
-	const H = body.H;
-	rig.feet.forEach((bi, side) => {
-		const bone = rig.posed[bi]!;
-		const R = restOf(bi);
-		const o = side * 32;
-		const set = (j: number, v: { f: number; s: number; u: number }, k = 1) => {
-			foot[o + j * 4] = v.f * k;
-			foot[o + j * 4 + 1] = v.s * k;
-			foot[o + j * 4 + 2] = v.u * k;
-		};
-		set(0, bone.fr.h);
-		set(1, bone.fr.a, 1 / (H * bone.ax));
-		set(2, bone.fr.f, 1 / (H * bone.rad));
-		set(3, bone.fr.s, 1 / (H * bone.rad));
-		set(4, R.h, H);
-		set(5, R.a, H);
-		set(6, R.f, H);
-		set(7, R.s, H);
-	});
-	return { mk, foot };
+	return mk;
 };
 
 export type MeshDrawn = {
@@ -1243,7 +1215,7 @@ export const meshDraw = (
 		}
 	}
 
-	meshPaintOf(rig, body);
+	meshPaintOf(rig);
 	roomFor(gl, m, w, h);
 	const W2 = w * MESH_SS;
 	const H2 = h * MESH_SS;
@@ -1355,7 +1327,6 @@ export const meshDraw = (
 	gl.uniform4fv(m.u.uP, params);
 	gl.uniform3fv(m.u.uT, twists);
 	gl.uniform4fv(m.u.uMK, mk);
-	gl.uniform4fv(m.u.uFoot, foot);
 	gl.uniform2f(m.u.uZ, z0, span);
 	gl.drawArrays(gl.TRIANGLES, 0, 3);
 	gl.disable(gl.SCISSOR_TEST);

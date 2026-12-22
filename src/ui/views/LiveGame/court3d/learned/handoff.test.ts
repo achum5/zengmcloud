@@ -47,6 +47,7 @@ test("an NBA handoff has the two of them at arm's length, wherever they were", (
 test("a handoff called is handed over, and no other pass is", () => {
 	// (Of the handoffs called, those where his next pass went to that man from
 	// within an arm's length; and of all other passes, those that did.)
+	// (Over many seeds: an arm's length off by chance is 7 in 100 passes.)
 	const run = (handoffs: number) => {
 		let called = 0;
 		let done = 0;
@@ -59,7 +60,7 @@ test("a handoff called is handed over, and no other pass is", () => {
 			settings: { ...N.settings, handoffs, actOdds },
 		};
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 6; seed++) {
+			for (let seed = 1; seed <= 60; seed++) {
 				const g = playLearned(nets, c.start, c.result, q * 37 + seed);
 				let from = -1;
 				let left = 0;
@@ -98,4 +99,4 @@ test("a handoff called is handed over, and no other pass is", () => {
 	const [before, now] = [run(0), run(1)];
 	expect(now.done).toBeGreaterThan(before.done + 0.15);
 	expect(now.near).toBeLessThan(0.7 * before.near);
-}, 240_000);
+}, 600_000);

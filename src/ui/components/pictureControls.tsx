@@ -174,8 +174,11 @@ const liftOver = (el: HTMLElement) => {
 // put in its own full screen (where getting out, turning a phone round, the
 // address bar and the keys it takes over were all finicky). `rootRef` the
 // box laid over the page (see FULL_SIZE), and Esc or the button to come out.
-export const useFullSize = (rootRef: RefObject<HTMLElement | null>) => {
-	const [big, setBig] = useState(false);
+export const useFullSize = (
+	rootRef: RefObject<HTMLElement | null>,
+	startBig = false,
+) => {
+	const [big, setBig] = useState(startBig);
 	const open = () => {
 		setBig(true);
 	};

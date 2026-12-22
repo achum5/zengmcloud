@@ -218,17 +218,26 @@ export const cardsOnto = (gl: WebGL2RenderingContext): CardsGl => ({
 // (Its picture of locks: each of its sizes its own file, made so as much of
 // each is hair as of the biggest - see tools/hair/pack.py.)
 const LEVELS = 6;
-const texOf = (gl: WebGL2RenderingContext, c: CardsGl, id: string) => {
+const texOf = (
+	gl: WebGL2RenderingContext,
+	c: CardsGl,
 	// (Its picture, as named - see hairCards.ts cardsAtlas.)
-	if (c.tex.has(id)) {
-		return c.tex.get(id);
+	id: string,
+	// (Its finest size left out: for a head made small - see headGeo.ts
+	// HEAD_SMALL.)
+	small: boolean,
+) => {
+	const key = small ? `${id} small` : id;
+	if (c.tex.has(key)) {
+		return c.tex.get(key);
 	}
-	c.tex.set(id, undefined);
+	c.tex.set(key, undefined);
+	const from = small ? 1 : 0;
 	void (async () => {
 		try {
 			const maps = await Promise.all(
-				Array.from({ length: LEVELS }, async (_, k) => {
-					const r = await fetch(atlasUrl(id, k));
+				Array.from({ length: LEVELS - from }, async (_, k) => {
+					const r = await fetch(atlasUrl(id, k + from));
 					if (!r.ok) {
 						throw new Error(r.statusText);
 					}
@@ -251,7 +260,7 @@ const texOf = (gl: WebGL2RenderingContext, c: CardsGl, id: string) => {
 				gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
 				gl.BROWSER_DEFAULT_WEBGL,
 			);
-			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, LEVELS - 1);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, LEVELS - 1 - from);
 			gl.texParameteri(
 				gl.TEXTURE_2D,
 				gl.TEXTURE_MIN_FILTER,
@@ -260,9 +269,9 @@ const texOf = (gl: WebGL2RenderingContext, c: CardsGl, id: string) => {
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-			c.tex.set(id, tex);
+			c.tex.set(key, tex);
 		} catch {
-			c.tex.set(id, null);
+			c.tex.set(key, null);
 		}
 	})();
 	return undefined;
@@ -348,7 +357,7 @@ export const cardsDraw = (
 	for (const d of all) {
 		const atlas = cardsAtlas(d.id);
 		const combed = cardsCombed(d.id);
-		const tex = texOf(gl, c, atlas.name);
+		const tex = texOf(gl, c, atlas.name, d.head.deep.first !== undefined);
 		if (!tex || d.n === 0) {
 			continue;
 		}

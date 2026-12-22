@@ -58,15 +58,7 @@ describe("the men's shaders, made to read all the men's numbers at once", () => 
 				s.indexOf("};", s.indexOf("layout(std140)")),
 			);
 		expect(block(a)).toBe(block(b));
-		for (const name of [
-			"uP[",
-			"uT[",
-			"uN;",
-			"uMK[",
-			"uFoot[",
-			"uTex0;",
-			"uSee;",
-		]) {
+		for (const name of ["uP[", "uT[", "uN;", "uMK[", "uTex0;", "uSee;"]) {
 			expect(block(a)).toContain(` ${name}`);
 		}
 	});
@@ -75,7 +67,9 @@ describe("the men's shaders, made to read all the men's numbers at once", () => 
 		const decl = (src: string, kw: "in" | "out") =>
 			new Set(
 				[
-					...src.matchAll(new RegExp(`^(?:flat )?${kw} \\w+ (\\w+);`, "gm")),
+					...src.matchAll(
+						new RegExp(String.raw`^(?:flat )?${kw} \w+ (\w+);`, "gm"),
+					),
 				].map((m) => m[1]!),
 			);
 		for (const { vert, frag } of menPrograms()) {

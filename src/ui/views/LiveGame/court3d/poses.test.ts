@@ -6,8 +6,10 @@ import { BALL_R, holdOf, poseOf, type PlayerState } from "./evaluate.ts";
 import {
 	ANIMS,
 	bodyOf,
+	footUnder,
 	gripOf,
 	holdBall,
+	JOINT_MOST,
 	LAYUPS,
 	MOVE_BALL,
 	moveAnim,
@@ -18,6 +20,7 @@ import {
 	releaseAt,
 	RUN_STYLE_MID,
 	skeleton,
+	type Limb,
 	styledStance,
 	underPalm,
 	waysOf,
@@ -111,12 +114,12 @@ describe("3D poses", () => {
 						raiseN: 0,
 						raiseF: 0,
 					});
-					assert.closeTo(
-						Math.min(down.legR.end.u, down.legL.end.u),
-						body.ankleH,
-						1e-9,
-						`${anim} ${k}`,
-					);
+					// (Its ankle that high over it: flat on its sole, or no higher
+					// than up on its heel or on the ball of it - see ankleGives,
+					// ankleWithin.)
+					const ankle = Math.min(down.legR.end.u, down.legL.end.u);
+					assert.isAtLeast(ankle, body.ankleH - 1e-9, `${anim} ${k}`);
+					assert.isAtMost(ankle, body.ankleH + body.foot * 0.3, `${anim} ${k}`);
 					assert.isAtLeast(sole, body.ankleH - 1e-9, `${anim} ${k}`);
 					assert.deepEqual(sk.pelvis, down.pelvis, `${anim} ${k}`);
 					for (const hand of [sk.armR.end, sk.armL.end]) {
@@ -634,5 +637,91 @@ describe("3D poses", () => {
 				}
 			}
 		}
+	});
+
+	// "Ankles do not bend like that ... we can use genuine human biology"
+	// (Alex, 12-22). His feet were set level with the floor whatever his shins
+	// did: flat in line with them, his legs out along a table, or folded right
+	// back on them, down on one knee.
+	//
+	// Every joint, in every one of his moves, inside of what people measure:
+	// hips, knees and ankles from the CDC's joint study's men of 20 to 44 (each
+	// its average, and what the loosest have over it), a planted ankle's fold
+	// from the lunge test's norms, toes from runners' in their shoes.
+	test("no joint goes past what a man's does", () => {
+		const body = bodyOf(79);
+		const D = 180 / Math.PI;
+		const sub = (a: V3, b: V3) => ({
+			f: a.f - b.f,
+			s: a.s - b.s,
+			u: a.u - b.u,
+		});
+		const dot = (a: V3, b: V3) => a.f * b.f + a.s * b.s + a.u * b.u;
+		const angle = (a: V3, b: V3) =>
+			Math.acos(
+				Math.max(
+					-1,
+					Math.min(1, dot(a, b) / Math.sqrt(dot(a, a) * dot(b, b) || 1)),
+				),
+			) * D;
+		const over = new Set<string>();
+		const within = (
+			anim: string,
+			joint: string,
+			v: number,
+			[least, most]: readonly [number, number],
+		) => {
+			if (v < least || v > most) {
+				over.add(`${anim} ${joint} ${v.toFixed(0)}`);
+			}
+		};
+		for (const anim of Object.keys(ANIMS) as AnimName[]) {
+			for (let k = 0; k <= 20; k++) {
+				const sk = skeleton(body, poseAt(anim, k / 20));
+				const up = sub(sk.chest, sk.pelvis);
+				for (const l of [sk.legR, sk.legL] as Limb[]) {
+					const thigh = sub(l.mid, l.root);
+					const shin = sub(l.end, l.mid);
+					// (Opened, its toes pointed away; under nought, folded up.)
+					// (His foot itself, that is: down off the line to the end of
+					// his toes by as much as those are bent up.)
+					const toes = l.toes ?? 0;
+					within(
+						anim,
+						"ankle",
+						90 - angle(shin, sub(l.tip!, l.end)) + footUnder(toes) * D,
+						[-40, 62],
+					);
+					within(anim, "toes", toes * D, [0, JOINT_MOST.toes + 0.1]);
+					within(anim, "knee", angle(thigh, shin), [0, 153]);
+					within(anim, "hip", 180 - angle(thigh, up), [0, 145]);
+				}
+				for (const l of [sk.armR, sk.armL]) {
+					const fore = sub(l.end, l.mid);
+					within(anim, "elbow", angle(sub(l.mid, l.root), fore), [0, 155]);
+					if (l.tip) {
+						within(anim, "wrist", angle(fore, sub(l.tip, l.end)), [0, 82.1]);
+					}
+				}
+				within(anim, "neck", angle(up, sub(sk.head, sk.chest)), [0, 75]);
+			}
+		}
+		assert.deepStrictEqual([...over], []);
+		// (Lying along the floor, his toes up; down on one knee, his heel.)
+		const out = skeleton(body, poseAt("legsOut", 0)).legR as Limb;
+		assert.isAbove(out.tip!.u - out.end.u, body.foot * 0.5);
+		const kneel = skeleton(body, poseAt("kneel", 0)).legR as Limb;
+		assert.isAbove(kneel.end.u - kneel.tip!.u, body.foot * 0.3);
+		// (And that foot's toes bent under it, on the floor; those of one flat
+		// on the floor, or up in the air, not.)
+		assert.isAbove(kneel.toes! * D, 30);
+		assert.isBelow(kneel.tip!.u, body.ankleR * 1.35);
+		const toes = (l: Limb) => (l.toes ?? 0) * D;
+		for (const anim of ["easy", "sit"] as const) {
+			assert.isBelow(toes(skeleton(body, poseAt(anim, 0.5)).legR), 1, anim);
+		}
+		const rebound = poseAt("rebound", 0.5);
+		assert.isAbove(toes(skeleton(body, rebound).legR), 10);
+		assert.isBelow(toes(skeleton(body, { ...rebound, up: 2 }).legR), 1);
 	});
 });

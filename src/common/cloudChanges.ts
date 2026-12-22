@@ -16,9 +16,99 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1776,
+		date: "2026-12-22",
+		text: "Real clock auto play has a 3D speed: 1x, 1.25x, 1.5x, 1.75x or 2x, picked in the Auto Play Scheduler. Live games play in 3D at that speed for everybody, and the faster it is, the more plays you see. On a 20-minute day, 2x shows about 60% more plays than 1x.",
+	},
+	{
+		n: 1775,
+		date: "2026-12-22",
+		text: "New page: Live Games, in the League menu and at the front of the live scores up top. One picture jumps by itself to the best game on right now (close finishes, comebacks, big nights), with every other live game listed beside it. Tap a game to stay on it. On a phone, a game starts on the 2D court and goes to 3D once it's built.",
+	},
+	{
+		n: 1774,
+		date: "2026-12-22",
+		text: "When you watch a live game in 3D on the league's clock, its score and time at the top of the screen now match the 3D game. On short league days the two could be most of a minute apart.",
+	},
+	{
+		n: 1773,
+		date: "2026-12-22",
+		text: "3D games on phones have 3D heads again, the same players' heads a computer shows. Phones use a much lighter copy of each head, so a game takes about the same memory as with the flat drawn faces. A game still opens on the flat faces until all the heads are ready.",
+	},
+	{
+		n: 1772,
+		date: "2026-12-22",
+		text: "At halftime of a live 3D game, the score bug and the arena's scoreboard say HALF, not END Q3.",
+	},
+	{
+		n: 1771,
+		date: "2026-12-22",
+		text: "Cleveland has its own arena in 3D games. The real building's stands, suites and floor seats are there, along with its big scoreboard of four leaning screens. Cleveland's home games from the 2020 season on are played in it.",
+	},
+	{
+		n: 1770,
+		date: "2026-12-22",
+		text: "3D players on a fast break now float it or hook it up in the lane instead of stopping for a plain jumper. A tipped rebound no longer goes through the head of the man who tipped it, and a defender running back late runs to the shooter instead of jumping to him.",
+	},
+	{
+		n: 1769,
+		date: "2026-12-22",
+		text: "Opening a 3D game partway through is quicker, most of all late in it. Only the quarter you come in on has to be worked through now, not everything since the opening tip.",
+	},
+	{
+		n: 1768,
+		date: "2026-12-22",
+		text: "3D players no longer skip across the floor after a rebound. Two defenders no longer end up on the same man with somebody left open, so whoever guards the ball backs off when a team runs out the clock.",
+	},
+	{
+		n: 1767,
+		date: "2026-12-22",
+		text: "3D players' feet and arms now bend where real ones do. Shoes flex at the toes when a player pushes off, runs or kneels, soles sit flat on the floor instead of tipping onto their edge, and a turned palm turns the whole forearm, not just the wrist.",
+	},
+	{
+		n: 1766,
+		date: "2026-12-22",
+		text: "In 3D games the horn now goes right as the clock hits 0.0, not up to a second after. Clips, recaps and games opened partway through show every player exactly where the full game has him.",
+	},
+	{
+		n: 1765,
+		date: "2026-12-22",
+		text: "Full 3D games on phones are built about a fifth faster before they come up. The players' footwork is now worked out while you watch instead of all of it up front.",
+	},
+	{
+		n: 1764,
+		date: "2026-12-22",
+		text: "Games live on the league's clock are now built in 3D while you're on any other page, your own team's first. Tap one that's ready and there's nothing left to build, so it opens far sooner, most of all on phones. And no live game sits waiting anymore once its 3D is ready.",
+	},
+	{
+		n: 1763,
+		date: "2026-12-22",
+		text: "3D games: a player who comes off a screen away from the ball gets the pass about a third more often, closer to how often it happens in the NBA. Those screens are set for the player the ball is going to next, and teammates no longer wander into each other's space.",
+	},
+	{
+		n: 1762,
+		date: "2026-12-22",
+		text: "3D ball handlers run one way and whip straight back far less often, close to how often real ones do. They ease off after coming off a screen and curve toward their shot sooner. Defenders double back less too.",
+	},
+	{
+		n: 1761,
+		date: "2026-12-22",
+		text: "3D players' ankles and wrists only bend as far as real ones do. Toes point up on a player with his legs out, and heels come up when he kneels or pushes off. Before, feet could lie flat in line with the shin or fold right back on it.",
+	},
+	{
+		n: 1760,
+		date: "2026-12-22",
+		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Their real 3D faces are in sooner, and most of the scenes are lighter on phones than before.",
+	},
+	{
+		n: 1759,
+		date: "2026-12-22",
+		text: "Rebounds in 3D games are fought for. About one miss in seven is tipped before anybody has it, as in the NBA: off a teammate's fingers, off one of theirs, or out of a man's own hands so he has to go up again, with the men around it going up too. The rebound still goes to the player in the box score.",
+	},
+	{
 		n: 1758,
 		date: "2026-12-22",
-		text: "3D games are built in much shorter pieces, so the first one is ready two to three times sooner and the game comes up faster, most of all on phones. Highlight clips, recaps, jumping ahead and joining a live 3D game late wait less too.",
+		text: "3D games are built in much shorter pieces, so highlight clips and recaps wait less, and on computers a full game comes up sooner.",
 	},
 	{
 		n: 1757,

@@ -2,7 +2,8 @@ import "fake-indexeddb/auto";
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import { fakeGame } from "./testGame.ts";
 import { compileStaged, type StageInput } from "./director.ts";
-import { partsOf, type Staged } from "./parts.ts";
+import { haveOf } from "./clockJoin.ts";
+import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 import {
 	allSaved,
 	GAMES_KEPT,
@@ -10,7 +11,12 @@ import {
 	savedGameOf,
 	savePart,
 } from "./savedParts.ts";
-import { dropStagedCourt, stageAhead, stageCourt } from "./stageCourt.ts";
+import {
+	dropStagedCourt,
+	leftToBuild,
+	stageAhead,
+	stageCourt,
+} from "./stageCourt.ts";
 import { startsOf } from "./starts.ts";
 
 // A stand-in for the court's worker: stages what it is asked for, a moment
@@ -60,6 +66,17 @@ const watched = async (input: Parameters<typeof stageCourt>[0]) => {
 	await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
 	return seen.at(-1)!;
 };
+// The game as every device has it, a part at a time, none of it from the
+// device (whole in one go it is not: each period of it begins at a time of its
+// own - see parts.ts's EACH PERIOD BEGINS AFRESH).
+const partByPart = (input: StageInput) => {
+	const parts = partsOf(input.events);
+	return parts
+		.map((part, k) =>
+			compileStaged({ ...input, part, last: k === parts.length - 1 }),
+		)
+		.reduce((had, tl) => mergeCourt(had, tl));
+};
 // (What it is, without which staging it was.)
 const bare = (tl: Staged) => {
 	const { staging: _, ...rest } = tl as Staged & { staging?: number };
@@ -98,7 +115,7 @@ describe("3D: a game's parts saved on the device", () => {
 		assert.strictEqual(asked(61), 0);
 		assert.notStrictEqual(again, first);
 		assert.deepEqual(bare(again), bare(first));
-		assert.deepEqual(again.beats, compileStaged(input).beats);
+		assert.deepEqual(again.beats, partByPart(input).beats);
 	}, 120_000);
 
 	test("its page gone, all of it saved: let go of here at once, read back when watched again", async () => {
@@ -135,7 +152,39 @@ describe("3D: a game's parts saved on the device", () => {
 		assert.isFalse(await stageAhead(ahead));
 		const got = await watched(ahead);
 		assert.strictEqual(asked(62), 0);
-		assert.deepEqual(got.beats, compileStaged(ahead).beats);
+		assert.deepEqual(got.beats, partByPart(ahead).beats);
+	}, 120_000);
+
+	test("staged ahead from where it is on the league's clock: the rest of it, from there", async () => {
+		const live = { ...input, gid: 64 };
+		const parts = partsOf(events);
+		const at = parts.length - 2;
+		assert.strictEqual(await leftToBuild(live, at), 1);
+		assert.isTrue(await stageAhead(live, at));
+		assert.strictEqual(asked(64), 2);
+		assert.strictEqual(await leftToBuild(live, at), 0);
+		assert.strictEqual(await leftToBuild(live, at + 1), 0);
+		const left = await leftToBuild(live, 0);
+		assert.isAbove(left, 0);
+		assert.isBelow(left, 1);
+		// (Its page, coming in on it there: all read back.)
+		StagingWorker.asked = [];
+		const seen: Staged[] = [];
+		await stageCourt(live, {
+			more: (tl) => seen.push(tl),
+			wants: () => ({ at }),
+		});
+		await until(() => seen.length > 0 && seen.at(-1)!.upTo === undefined);
+		assert.strictEqual(asked(64), 0);
+		// (The line that starts its period comes with it, where it is first in
+		// one.)
+		const { line } = haveOf(seen.at(-1)!)!;
+		assert.strictEqual(
+			line,
+			events[parts[at]!.from - 1]!.type === "period"
+				? parts[at]!.from - 1
+				: parts[at]!.from,
+		);
 	}, 120_000);
 
 	test("the last few games kept, the oldest let go of", async () => {

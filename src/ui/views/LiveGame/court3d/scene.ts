@@ -831,6 +831,7 @@ export type ArenaPaint = {
 		crowd: SeatedCrowd;
 		seatColor: string;
 		seatDark?: string;
+		seatShell?: string;
 		benchColor?: string;
 		trimColor?: string;
 	};
@@ -1878,6 +1879,8 @@ const ringAt = (w: RingWalk, t: number): Pt => {
 const RING_CLEAR = 1.4;
 const RING_LOOK = 100;
 const RING_TRIES = 40;
+// (A man taken off is on his way to his chair this long at the most, ms.)
+const RING_OFF = 5000;
 const ringPlans = new WeakMap<Huddle, Map<number, RingWalk>>();
 // When the last of a huddle's ring is back sat in his chair.
 const ringDone = (f: BenchFrame, h: Huddle, chairs: Chairs): number => {
@@ -1925,6 +1928,24 @@ const ringPlan = (
 	// then, those not yet still where they would be all through it.)
 	// (And of the men on their way to the table then, and down there.)
 	const going = (f.tl.checkIns ?? []).filter((c) => c.team === h.team);
+	// (And of the men taken off, on their way from the floor to their chairs:
+	// where each is, every RING_LOOK ms.)
+	const off = (f.tl.sitDowns ?? [])
+		.filter(
+			(sd) =>
+				sd.team === h.team &&
+				sd.t > h.called &&
+				sd.t - RING_OFF < h.t1 + RING_KEEP,
+		)
+		.map((sd) => {
+			const t0 = sd.t - RING_OFF;
+			const at: Pt[] = [];
+			for (let t = t0; t <= sd.t; t += RING_LOOK) {
+				const { x, y } = evalPlayer(f.tl, sd.pid, t);
+				at.push({ x, y });
+			}
+			return { t0, at };
+		});
 	const clear = (w: RingWalk, a: number, b: number, set: Set<RingWalk>) => {
 		for (let t = a; t <= b; t += RING_LOOK) {
 			const P = ringAt(w, t);
@@ -1934,6 +1955,12 @@ const ringPlan = (
 				}
 				const Q = pathAt(c.path, (t - c.t0) / Math.max(1, c.kneel - c.t0));
 				if (Math.hypot(P.x - Q.x, P.y - Q.y) < RING_CLEAR) {
+					return false;
+				}
+			}
+			for (const o of off) {
+				const Q = o.at[Math.round((t - o.t0) / RING_LOOK)];
+				if (Q && Math.hypot(P.x - Q.x, P.y - Q.y) < RING_CLEAR) {
 					return false;
 				}
 			}
@@ -3174,6 +3201,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		crowd: arena.bowl.crowd,
 		seatColor: arena.bowl.seatColor,
 		...(arena.bowl.seatDark ? { seatDark: arena.bowl.seatDark } : {}),
+		...(arena.bowl.seatShell ? { seatShell: arena.bowl.seatShell } : {}),
 		...(arena.bowl.benchColor ? { benchColor: arena.bowl.benchColor } : {}),
 		trimColor: arena.bowl.trimColor,
 		full: seatsAt(tl, t),

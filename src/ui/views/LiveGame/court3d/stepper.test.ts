@@ -55,38 +55,71 @@ describe("3D: a man stepped", () => {
 	});
 });
 
+// (Done on somebody, or at him.)
+const ON_HIM = new Set([
+	"contest",
+	"boxOut",
+	"screen",
+	"bump",
+	"hack",
+	"fight",
+	"reach",
+	"poke",
+]);
+
 describe("3D: the ten stepped", () => {
 	// (One game, laid out twice: as the director has it, and stepped.)
 	const game = fakeGame("a", 60);
 	const laid = compileCourt({ ...game, gid: gidOf("a") });
 	const stepped = compileCourt({ ...game, gid: gidOf("a"), step: true });
+	// (And two more, where one game has too few of a thing to judge by.)
+	const three = [
+		{ laid, stepped },
+		...["b", "c"].map((seed) => {
+			const more = { ...fakeGame(seed, 60), gid: gidOf(seed) };
+			return {
+				laid: compileCourt(more),
+				stepped: compileCourt({ ...more, step: true }),
+			};
+		}),
+	];
 
 	test("the play is where and when it was: every act where the director has it", () => {
 		let acts = 0;
 		const errs: number[] = [];
-		for (const tr of laid.tracks.values()) {
-			if (tr.pid < 0) {
-				continue;
-			}
-			const st = stepped.tracks.get(tr.pid)!;
-			for (const a of tr.acts) {
-				const t = (a.t0 + a.t1) / 2;
-				const A = floorSpotOf(tr, t);
-				const B = floorSpotOf(st, t);
-				if (!A || !B) {
+		const clear: number[] = [];
+		for (const { laid, stepped } of three) {
+			for (const tr of laid.tracks.values()) {
+				if (tr.pid < 0) {
 					continue;
 				}
-				acts += 1;
-				errs.push(Math.hypot(A.x - B.x, A.y - B.y));
+				const st = stepped.tracks.get(tr.pid)!;
+				for (const a of tr.acts) {
+					const t = (a.t0 + a.t1) / 2;
+					const A = floorSpotOf(tr, t);
+					const B = floorSpotOf(st, t);
+					if (!A || !B) {
+						continue;
+					}
+					acts += 1;
+					const err = Math.hypot(A.x - B.x, A.y - B.y);
+					errs.push(err);
+					if (!ON_HIM.has(a.anim)) {
+						clear.push(err);
+					}
+				}
 			}
 		}
-		assert.isAbove(acts, 500);
-		errs.sort((x, y) => x - y);
+		assert.isAbove(acts, 1500);
 		// (To a hair: the runs it is laid down as bend a little less than the
-		// steps do - see KNOT_PINNED. Up against a man, though - a contest,
-		// a box-out, a screen, a foul - he is kept off that man where that
-		// man really is, after: a foot or so off, now and then.)
-		assert.isBelow(errs[Math.floor(errs.length * 0.95)]!, 0.05);
+		// steps do - see KNOT_PINNED.)
+		clear.sort((x, y) => x - y);
+		assert.isAbove(clear.length, 1000);
+		assert.isBelow(clear[Math.floor(clear.length * 0.95)]!, 0.05);
+		// (Up against a man - a contest, a box-out, a screen, a foul - he is
+		// kept off that man where that man really is, after: a foot or so off,
+		// now and then.)
+		errs.sort((x, y) => x - y);
 		assert.isBelow(errs[Math.floor(errs.length * 0.99)]!, 1);
 		assert.deepEqual(
 			stepped.beats.map((b) => [b.i, b.actionStart]),
@@ -291,34 +324,36 @@ describe("3D: the ten stepped", () => {
 		};
 		let runs = 0;
 		let round = 0;
-		for (const tr of laid.tracks.values()) {
-			if (tr.pid < 0) {
-				continue;
-			}
-			for (const m of tr.moves) {
-				const mid = (m.t0 + m.t1) / 2;
-				const A = floorSpotOf(tr, mid);
-				const B = floorSpotOf(stepped.tracks.get(tr.pid)!, mid);
-				const off = laid.poss.findLast((p) => p[0] <= mid)?.[1];
-				const ball = laid.ball.findLast((s) => s.t0 <= mid);
-				if (
-					!A ||
-					!B ||
-					off !== tr.team ||
-					(ball?.kind === "hold" && ball.pid === tr.pid) ||
-					Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y) < 6 ||
-					beyond(tr.team, m.from) < 0 ||
-					beyond(tr.team, m.to) < 0 ||
-					beyond(tr.team, A) > -0.5 ||
-					beyond(tr.team, A) < -3 ||
-					tr.acts.some((x) => x.t0 < mid + 600 && x.t1 > mid - 600)
-				) {
+		for (const { laid, stepped } of three) {
+			for (const tr of laid.tracks.values()) {
+				if (tr.pid < 0) {
 					continue;
 				}
-				runs += 1;
-				// (On the line, more or less: see KNOT_TOL.)
-				if (beyond(tr.team, B) > -0.3) {
-					round += 1;
+				for (const m of tr.moves) {
+					const mid = (m.t0 + m.t1) / 2;
+					const A = floorSpotOf(tr, mid);
+					const B = floorSpotOf(stepped.tracks.get(tr.pid)!, mid);
+					const off = laid.poss.findLast((p) => p[0] <= mid)?.[1];
+					const ball = laid.ball.findLast((s) => s.t0 <= mid);
+					if (
+						!A ||
+						!B ||
+						off !== tr.team ||
+						(ball?.kind === "hold" && ball.pid === tr.pid) ||
+						Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y) < 6 ||
+						beyond(tr.team, m.from) < 0 ||
+						beyond(tr.team, m.to) < 0 ||
+						beyond(tr.team, A) > -0.5 ||
+						beyond(tr.team, A) < -3 ||
+						tr.acts.some((x) => x.t0 < mid + 600 && x.t1 > mid - 600)
+					) {
+						continue;
+					}
+					runs += 1;
+					// (On the line, more or less: see KNOT_TOL.)
+					if (beyond(tr.team, B) > -0.3) {
+						round += 1;
+					}
 				}
 			}
 		}
@@ -381,60 +416,64 @@ describe("3D: the ten stepped", () => {
 	});
 
 	test("going from one side of his line to the other, the man with the ball takes it across with him - and has it back for what comes next", () => {
-		// The crossovers the stepping puts in: on the move, not the
-		// director's - nor those keeping it away from a man of theirs (see
-		// "the ball away from him", below).
-		const had = new Set(laid.ball.map((s) => `${s.kind} ${s.t0}`));
-		const crosses = stepped.ball.filter(
-			(s) =>
-				s.kind === "hold" &&
-				s.style === "cross" &&
-				!s.still &&
-				!s.away &&
-				!had.has(`${s.kind} ${s.t0}`),
-		);
-		assert.isAbove(crosses.length, 5);
-		// Each into the hand on the side he heads off to: off where the play
-		// has him, more to that side of his way a beat on. (In at his man:
-		// way out, bringing it up, he switches hands now and then whichever
-		// way he goes - some of those too.)
 		let n = 0;
 		let goes = 0;
 		let up = 0;
-		for (const c of crosses) {
-			if (c.kind !== "hold") {
-				continue;
-			}
-			const lt = laid.tracks.get(c.pid)!;
-			const st = stepped.tracks.get(c.pid)!;
-			const at = floorSpotOf(lt, c.t0);
-			if (at && Math.hypot(at.x - rimX(lt.team), at.y - 25) >= 40) {
-				up += 1;
-				continue;
-			}
-			const A0 = floorSpotOf(lt, c.t0 - 150);
-			const A1 = floorSpotOf(lt, c.t0 + 450);
-			const B0 = floorSpotOf(st, c.t0 - 150);
-			const B1 = floorSpotOf(st, c.t0 + 450);
-			if (!A0 || !A1 || !B0 || !B1) {
-				continue;
-			}
-			const L = Math.hypot(A1.x - A0.x, A1.y - A0.y);
-			if (L < 0.5) {
-				continue;
-			}
-			// (His left, going the way he goes - (fy, -fx), as bodyPoint has
-			// it: the floor's y runs toward the camera.)
-			const lx = (A1.y - A0.y) / L;
-			const ly = -(A1.x - A0.x) / L;
-			const off0 = (B0.x - A0.x) * lx + (B0.y - A0.y) * ly;
-			const off1 = (B1.x - A1.x) * lx + (B1.y - A1.y) * ly;
-			n += 1;
-			// (Out of his right hand into his left: off to his left.)
-			if ((c.hand === "R") === off1 > off0) {
-				goes += 1;
+		let put = 0;
+		for (const { laid, stepped } of three) {
+			// The crossovers the stepping puts in: on the move, not the
+			// director's - nor those keeping it away from a man of theirs (see
+			// "the ball away from him", below).
+			const had = new Set(laid.ball.map((s) => `${s.kind} ${s.t0}`));
+			const crosses = stepped.ball.filter(
+				(s) =>
+					s.kind === "hold" &&
+					s.style === "cross" &&
+					!s.still &&
+					!s.away &&
+					!had.has(`${s.kind} ${s.t0}`),
+			);
+			put += crosses.length;
+			// Each into the hand on the side he heads off to: off where the play
+			// has him, more to that side of his way a beat on. (In at his man:
+			// way out, bringing it up, he switches hands now and then whichever
+			// way he goes - some of those too.)
+			for (const c of crosses) {
+				if (c.kind !== "hold") {
+					continue;
+				}
+				const lt = laid.tracks.get(c.pid)!;
+				const st = stepped.tracks.get(c.pid)!;
+				const at = floorSpotOf(lt, c.t0);
+				if (at && Math.hypot(at.x - rimX(lt.team), at.y - 25) >= 40) {
+					up += 1;
+					continue;
+				}
+				const A0 = floorSpotOf(lt, c.t0 - 150);
+				const A1 = floorSpotOf(lt, c.t0 + 450);
+				const B0 = floorSpotOf(st, c.t0 - 150);
+				const B1 = floorSpotOf(st, c.t0 + 450);
+				if (!A0 || !A1 || !B0 || !B1) {
+					continue;
+				}
+				const L = Math.hypot(A1.x - A0.x, A1.y - A0.y);
+				if (L < 0.5) {
+					continue;
+				}
+				// (His left, going the way he goes - (fy, -fx), as bodyPoint has
+				// it: the floor's y runs toward the camera.)
+				const lx = (A1.y - A0.y) / L;
+				const ly = -(A1.x - A0.x) / L;
+				const off0 = (B0.x - A0.x) * lx + (B0.y - A0.y) * ly;
+				const off1 = (B1.x - A1.x) * lx + (B1.y - A1.y) * ly;
+				n += 1;
+				// (Out of his right hand into his left: off to his left.)
+				if ((c.hand === "R") === off1 > off0) {
+					goes += 1;
+				}
 			}
 		}
+		assert.isAbove(put, 5);
 		assert.isAbove(n, 5);
 		assert.isAbove(goes / n, 0.8, `${goes}/${n}`);
 		assert.isAbove(up, 0);
@@ -472,10 +511,18 @@ describe("3D: the ten stepped", () => {
 				to.pid !== n.from.pid
 			);
 		};
+		// (Not picked up there after all: his man right up on him, he went
+		// on dribbling, the ball away from him - see "the ball away from
+		// him", below.)
+		const keptOn = (t: number) => {
+			const x = stepped.ball.findLast((y) => y.t0 <= t);
+			return x?.kind === "hold" && x.style === "dribble";
+		};
 		laid.ball.forEach((s) => {
 			if (
 				(s.kind === "hold" && s.style !== "hold") ||
-				(s.kind === "hold" && passedOn(s.t0))
+				(s.kind === "hold" && passedOn(s.t0)) ||
+				(s.kind === "hold" && keptOn(s.t0))
 			) {
 				return;
 			}
@@ -484,7 +531,11 @@ describe("3D: the ten stepped", () => {
 				return;
 			}
 			ends += 1;
-			assert.strictEqual(handBefore(stepped.ball, s.t0), was, `${s.t0}`);
+			// (The same pick-up, or the same shot: the steps can have it a few
+			// thousandths of a second sooner.)
+			const same = stepped.ball.findLast((x) => x.t0 <= s.t0);
+			const at = same?.kind === s.kind && s.t0 - same.t0 < 10 ? same.t0 : s.t0;
+			assert.strictEqual(handBefore(stepped.ball, at), was, `${s.t0}`);
 		});
 		assert.isAbove(ends, 20);
 	});

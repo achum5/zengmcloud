@@ -39,6 +39,10 @@ import { linesBetween, targetForCursor, type Beats } from "./timeline.ts";
 // turnover as much as a basket, and may be shown shorter: so more of them
 // are. A game long decided gets fewer, each on for longer.
 //
+// AT ITS OWN SPEED (ClockGame.speed, the schedule's pick): the picture plays
+// that much faster, so a play takes that much less time to see and there is
+// time for more of them.
+//
 // A LONG BREAK - halftime - is longer than what there is of it to watch: a
 // look round the building as they go off, and then the two teams out warming
 // up again, till the second half.
@@ -56,18 +60,24 @@ export type ClockPlay = {
 };
 export type ClockReel = {
 	plays: ClockPlay[];
-	// The long breaks: when the teams are out warming up (ms, the room's time).
-	rests: { from: number; to: number }[];
+	// The long breaks: when the teams are out warming up (ms, the room's time),
+	// and the period each is after.
+	rests: { from: number; to: number; period: number }[];
+	// How fast it plays, 1 at the least.
+	speed: number;
 };
 
 // Into a play from this long before the first of its lines happens - the
 // shot going up, the miss it was put back off, the steal - and this long
 // after what came of it. (`QUICK`: in a close finish, where there would be no
-// time for it otherwise.)
+// time for it otherwise.) All of these are the game's own time: at twice the
+// speed, half of it to watch. But however fast, a cut takes a moment to see
+// what it is to: no play is on for less than a quick one is at 1x.
 const LEAD = 2600;
 const TAIL = 1300;
 const QUICK_LEAD = 1500;
 const QUICK_TAIL = 800;
+const SEEN_LEAST = QUICK_LEAD + QUICK_TAIL;
 const QUICK_W = 0.8;
 // (The most of what leads into one.)
 const CHAIN_MOST = 6000;
@@ -119,12 +129,23 @@ export const planClockReel = (
 		numPeriods,
 		...(spread === undefined ? {} : { spread }),
 	});
+	const { speed } = game;
 	const items: ClockPlay[] = [];
+	// (`lead` and `tail` the game's own time, here: what they take to watch,
+	// from here on.)
+	const push = (play: ClockPlay) => {
+		const tail = play.tail / speed;
+		items.push({
+			...play,
+			lead: Math.max(play.lead / speed, SEEN_LEAST - tail),
+			tail,
+		});
+	};
 	const add = (play: ClockPlay) => {
-		items.push(play);
+		push(play);
 		if (play.close) {
 			const saved = LEAD - QUICK_LEAD;
-			items.push({
+			push({
 				...play,
 				lead: play.lead - saved,
 				tail: QUICK_TAIL,
@@ -149,7 +170,7 @@ export const planClockReel = (
 			// (The end from the last play of it, if that was near enough.)
 			const over = type === "gameOver";
 			const near = last && (clockOf(last.k) ?? Infinity) <= LAST_S;
-			items.push({
+			push({
 				k,
 				from: over && near ? last!.from : k,
 				at,
@@ -224,10 +245,11 @@ export const planClockReel = (
 			rests.push({
 				from: endsAt + REST_AFTER,
 				to: on ? on.at - on.lead : next.startsAt,
+				period: n + 1,
 			});
 		}
 	}
-	return { plays, rests };
+	return { plays, rests, speed };
 };
 
 // Of `items`, each on from `at - lead` to `at + tail`: those that together
@@ -271,31 +293,34 @@ const mostOf = (items: ClockPlay[]): ClockPlay[] => {
 // straight on from one to the other, a little quicker than life if need be;
 // more game than that, and it stays with the one till it is over and cuts to
 // the next one's lead-in. Time to spare, and the dead time (run through fast,
-// watched at the game's own pace) takes as long as there is for it.
+// watched at the game's own pace) takes as long as there is for it. (At a
+// speed over that, no quicker than the speed.)
 const RATE_MOST = 1.4;
-// (The next one's lead-in, with time to spare: this long at most, and the
-// rest of it the play before's.)
+// (The next one's lead-in, with time to spare: this long at most, of the
+// game's own time, and the rest of it the play before's.)
 const LEAD_MOST = 7000;
-// (A lead-in the staged game begins in the middle of: this much of it, or
-// it is left out.)
+// (A lead-in the staged game begins in the middle of: this much of it - the
+// game's own time too - or it is left out.)
 const LEAD_LEAST = 1000;
 
 // A stretch of it: from `t0` on the timeline at `startsAt` (ms, the room's
 // time) to `t1` at `endsAt`, along `marks`. `rest`: a long break, on the
-// warm-ups instead - their own time. `over`: the end of the game, held on.
+// warm-ups instead - their own time - and the period it's after. `over`: the end of the game, held on.
 export type ClockSegment = KeySegment & {
 	startsAt: number;
 	endsAt: number;
 	marks: { at: number; t: number }[];
-	rest?: true;
+	rest?: { period: number };
 	over?: true;
 };
 
 const STEP = 40;
 // How far on, or back (`ms` below 0), the picture is from `t` after `ms` of
-// watching: the dead time run through fast (see evaluate.ts fastAt).
+// watching at `speed`: the dead time run through fast (see evaluate.ts
+// fastAt).
 const along = (
 	fast: [number, number][],
+	speed: number,
 	t: number,
 	ms: number,
 	marks: (ms: number, t: number) => void,
@@ -304,8 +329,8 @@ const along = (
 	const most = Math.abs(ms);
 	let at = t;
 	for (let gone = 0; gone < most;) {
-		const step = Math.min(STEP, most - gone);
-		at += dir * step * fastAtIn(fast, at + dir);
+		const step = Math.min(STEP / speed, most - gone);
+		at += dir * step * speed * fastAtIn(fast, at + dir);
 		gone += step;
 		marks(dir * gone, at);
 	}
@@ -313,19 +338,21 @@ const along = (
 // The picture from `t0` to `t1` in `time` (ms) - undefined: more game than
 // that, however it is hurried. The dead time first, as fast as it is run
 // through at the most and at life's own pace at the least; then all of it.
+// (`speed`: life's pace is that much quicker, all through.)
 const through = (
 	fast: [number, number][],
+	speed: number,
 	t0: number,
 	t1: number,
 	time: number,
-	hurry = RATE_MOST,
+	hurry = Math.max(1, RATE_MOST / speed),
 ): { ms: number; t: number }[] | undefined => {
 	const paces: number[] = [];
 	const stepAt = (i: number) => Math.min(STEP, t1 - t0 - i * STEP);
 	let least = 0;
 	for (let t = t0; t < t1; t += STEP) {
 		const f = fastAtIn(fast, t);
-		least += stepAt(paces.length) / f;
+		least += stepAt(paces.length) / (f * speed);
 		paces.push(f);
 		if (least > time * hurry) {
 			return undefined;
@@ -335,14 +362,14 @@ const through = (
 	const taking = (of: number) => {
 		let ms = 0;
 		for (const [i, f] of paces.entries()) {
-			ms += stepAt(i) / (1 + (f - 1) * of);
+			ms += stepAt(i) / (speed * (1 + (f - 1) * of));
 		}
 		return ms;
 	};
 	let of = 1;
 	if (least < time) {
 		of = 0;
-		if (t1 - t0 > time) {
+		if (t1 - t0 > time * speed) {
 			let lo = 0;
 			let hi = 1;
 			for (let n = 0; n < 20; n++) {
@@ -359,7 +386,7 @@ const through = (
 	const out: { ms: number; t: number }[] = [];
 	let ms = 0;
 	for (const [i, f] of paces.entries()) {
-		ms += (stepAt(i) / (1 + (f - 1) * of)) * scale;
+		ms += (stepAt(i) / (speed * (1 + (f - 1) * of))) * scale;
 		out.push({ ms, t: Math.min(t1, t0 + (i + 1) * STEP) });
 	}
 	return out;
@@ -373,13 +400,16 @@ export type ClockTimeline = Beats & {
 	fresh?: number;
 	// (And to: none, all of it.)
 	upTo?: number;
+	// (Between one period and the next, nothing: see parts.ts's EACH PERIOD
+	// BEGINS AFRESH.)
+	gaps?: readonly (readonly [number, number])[];
 };
 export const clockSegments = (
-	{ plays, rests }: ClockReel,
+	{ plays, rests, speed }: ClockReel,
 	tl: ClockTimeline | undefined,
 	eventsLength: number,
 ): ClockSegment[] => {
-	const out: ClockSegment[] = rests.map(({ from, to }) => ({
+	const out: ClockSegment[] = rests.map(({ from, to, period }) => ({
 		t0: 0,
 		t1: to - from,
 		cursor: 0,
@@ -390,13 +420,18 @@ export const clockSegments = (
 			{ at: from, t: 0 },
 			{ at: to, t: to - from },
 		],
-		rest: true as const,
+		rest: { period },
 	}));
 	if (!tl) {
 		return out;
 	}
-	const { fast, beats } = tl;
+	const { fast, beats, gaps = [] } = tl;
 	const start = tl.from ?? tl.fresh ?? beats[0]?.preStart ?? 0;
+	// (The stretch the picture can be run through from `t`, on and back.)
+	const startOf = (t: number) =>
+		Math.max(start, gaps.findLast(([, b]) => b <= t)?.[1] ?? start);
+	const endOf = (t: number) =>
+		Math.min(tl.end, gaps.find(([a]) => a >= t)?.[0] ?? tl.end);
 	const beatOf = new Map(beats.map((b, n) => [b.i, n]));
 	// Where each is on the timeline: those staged, what leads into each of
 	// them too.
@@ -428,13 +463,14 @@ export const clockSegments = (
 	// from where the staged game begins. Not enough of it: left out.
 	const begin = (ms: number, t: number, lead: number): boolean => {
 		const back: ClockSegment["marks"] = [{ at: ms, t }];
-		along(fast, t, -lead, (d, x) => {
-			if (x >= start) {
+		const least = startOf(t);
+		along(fast, speed, t, -lead, (d, x) => {
+			if (x >= least) {
 				back.push({ at: ms + d, t: x });
 			}
 		});
 		marks = [];
-		if (ms - back.at(-1)!.at < Math.min(lead, LEAD_LEAST)) {
+		if (ms - back.at(-1)!.at + 1 < Math.min(lead, LEAD_LEAST / speed)) {
 			return false;
 		}
 		for (const m of back.toReversed()) {
@@ -471,7 +507,7 @@ export const clockSegments = (
 		const next = plays[n + 1];
 		if (!next) {
 			// The end of the game, and on to the end of its picture.
-			along(fast, t, 2 * Math.max(0, tl.end - t), (ms, x) => {
+			along(fast, speed, t, 2 * Math.max(0, tl.end - t), (ms, x) => {
 				if (x <= tl.end) {
 					mark(play.at + ms, x);
 				}
@@ -479,8 +515,8 @@ export const clockSegments = (
 			end(true);
 			break;
 		}
-		const onward = (ms: number, to = tl.end) => {
-			along(fast, t, ms, (d, x) => {
+		const onward = (ms: number, to = endOf(t)) => {
+			along(fast, speed, t, ms, (d, x) => {
 				if (x <= to) {
 					mark(play.at + d, x);
 				}
@@ -492,9 +528,9 @@ export const clockSegments = (
 		if (rest) {
 			const i = beatOf.get(play.k)!;
 			const horn = beats.findIndex((b, m) => m > i && b.type === "endOfPeriod");
-			const to = Math.min(tl.end, beats[horn + 1]?.actionStart ?? Infinity);
+			const to = Math.min(endOf(t), beats[horn + 1]?.actionStart ?? Infinity);
 			const time = rest.from - play.at;
-			const steps = horn < 0 ? undefined : through(fast, t, to, time, 1);
+			const steps = horn < 0 ? undefined : through(fast, speed, t, to, time, 1);
 			if (steps) {
 				for (const m of steps) {
 					mark(play.at + m.ms, m.t);
@@ -513,7 +549,8 @@ export const clockSegments = (
 			continue;
 		}
 		const time = next.at - play.at;
-		const steps = through(fast, t, nextT, time);
+		const steps =
+			endOf(t) < nextT ? undefined : through(fast, speed, t, nextT, time);
 		if (steps) {
 			for (const m of steps) {
 				mark(play.at + m.ms, m.t);
@@ -522,7 +559,7 @@ export const clockSegments = (
 		}
 		const spare = Math.max(0, time - play.tail - next.lead);
 		const lead =
-			next.lead + Math.min(spare, Math.max(0, LEAD_MOST - next.lead));
+			next.lead + Math.min(spare, Math.max(0, LEAD_MOST / speed - next.lead));
 		onward(time - lead);
 		end();
 		begin(next.at, nextT, lead);

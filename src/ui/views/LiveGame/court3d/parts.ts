@@ -3,9 +3,11 @@ import type {
 	CheckIn,
 	CourtTimeline,
 	HandOn,
+	Move,
 	Track,
 } from "./director.ts";
 import type { ChairAt } from "./benchChairs.ts";
+import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
@@ -18,6 +20,7 @@ import {
 	runFrom,
 	runFromX,
 	runFromY,
+	runMove,
 	runT0,
 	runT1,
 	runToX,
@@ -228,6 +231,68 @@ export const startsPeriod = (
 	);
 };
 
+// EACH PERIOD BEGINS AFRESH. A device that joins a game part way through had
+// every line from the tip to gone through before the first of what it came
+// for: seconds of it, late in a game, on a phone. But a period starts the same
+// way whatever came before it - both teams up out of their huddles, the ball
+// with an official by the table - and how things stand by then, the lines
+// say: the score, who is on the floor and who sat where, the fouls and the
+// minutes. So the director never goes on through a break: a period's first
+// part starts with one of its own, who has only read the lines before it (see
+// the director's beginsPeriod) - the same one whoever stages it, from the tip
+// or from there - and nobody has more to go through than the period they come
+// in on.
+//
+// Nor does he know how long the periods before it took to play: each begins at
+// a moment of its own (periodAt), a while after the one before it can be over,
+// and the picture goes straight on from the end of the one to the start of the
+// other - as it cuts back from its look round the building in the break - as
+// if there were nothing in between (see show.ts's gaps).
+//
+// (Where the period of the line at i started: its first line.)
+export const periodFrom = (
+	events: readonly (Ev | undefined)[],
+	i: number,
+): number => {
+	let k = i;
+	while (k > 0 && !startsPeriod(events, k)) {
+		k -= 1;
+	}
+	return k;
+};
+// (At the most, however it is played: the clock's time, and so long a line
+// for all it is stopped - 2 to 3 s of it is what they take - and, whatever
+// else goes on in one, the lineups called before the first, say, this much
+// more. ms.)
+const LINE_MOST = 6000;
+const PERIOD_MORE = 240_000;
+const PERIOD_STEP = 10_000;
+// When the period that starts at line `from` does (see periodFrom), ms.
+export const periodAt = (
+	events: readonly (Ev | undefined)[],
+	from: number,
+): number => {
+	let at = 0;
+	let clock = 0;
+	let lines = 0;
+	for (let i = 0; i < from; i++) {
+		const e = events[i];
+		if (startsPeriod(events, i + 1)) {
+			const most = clock * 1000 + lines * LINE_MOST + PERIOD_MORE;
+			at += Math.ceil(most / PERIOD_STEP) * PERIOD_STEP;
+			clock = 0;
+			lines = 0;
+		}
+		clock = Math.max(clock, clockOf(e) ?? 0);
+		lines += NO_LINE.has(e?.type) ? 0 : 1;
+	}
+	return at;
+};
+// (The moments before it the players are already sat in their huddles, not
+// seen: whatever starts then - a man going on up out of his chair and down to
+// the table - under way as the picture comes back to them.)
+export const PERIOD_LEAD = 8000;
+
 // Whether the part starting at line i is in the second half - or overtime,
 // which is more of it (NBA rule 4, section I): the line before it the start
 // of the period after halftime, or of one later (see geometry.ts's
@@ -321,6 +386,7 @@ export const KEPT = new Set([
 	"jostles",
 	"flyBy",
 	"events",
+	"breaksAt",
 	"gid",
 	"gender",
 	"step",
@@ -655,6 +721,9 @@ export type Staged = CourtTimeline & {
 	// sub's walk to the table, the men up out of the huddles), what came
 	// before then the game so far's.
 	ownFrom?: Map<number, number>;
+	// A period's first part (see EACH PERIOD BEGINS AFRESH): when the picture
+	// comes in on it, `from` its players already sat in their huddles.
+	enters?: number;
 	// The game so far: where each part went on (`at`), and from when what
 	// it brought differs from what was there before it (see Court3D's
 	// going on into the next part).
@@ -743,27 +812,50 @@ const joinedSpans = (
 		.map(([s, e]): [number, number] => [Math.max(s, at), e]),
 ];
 // How things stood, on from the join: what stood as the part began, as of
-// the join. (`said`: when it was said goes with it - a man told where to
-// look, which holds only on the run he was on then, or one after it (see
-// evaluate.ts's watchYaw) - as early as it can go and stay in order: as
-// the part has it, staged on its own.)
+// the join.
 const joinedStanding = <T>(
 	a: [number, T][] | undefined,
 	b: [number, T][] | undefined,
 	at: number,
-	said = false,
 ): [number, T][] => {
-	const out = before(a, at);
 	const rest = b ?? [];
-	const k = rest.findIndex(([t]) => t >= at);
-	const first = k < 0 ? rest.at(-1) : k > 0 ? rest[k - 1] : undefined;
-	if (first) {
-		out.push([
-			said ? Math.max(first[0], out.at(-1)?.[0] ?? -Infinity) : at,
-			first[1],
-		]);
+	const k = firstFrom(rest, at);
+	const first = rest[k - 1];
+	return [
+		...before(a, at),
+		...(first ? [[at, first[1]] as [number, T]] : []),
+		...rest.slice(k),
+	];
+};
+const firstFrom = (list: [number, unknown][], at: number): number => {
+	const k = list.findIndex(([t]) => t >= at);
+	return k < 0 ? list.length : k;
+};
+// WHERE HE WAS TOLD TO LOOK, on from the join. That holds till he next sets
+// off (see evaluate.ts's watchYaw), so what stood as the part began goes
+// with when it was said: as the part has it, staged on its own, or - his
+// last run put together (`ran`) begun later than the part's - as that run
+// began, for it to hold still. And told nothing that holds still by the
+// part (`setOff`: when he set off last in it), nor is he by the game so
+// far: a man sat looking at a huddle as one period ended, stood up at the
+// table two periods on, watches the ball.
+const joinedLooks = (
+	a: Track["looks"],
+	b: Track["looks"],
+	at: number,
+	setOff: number,
+	ran: number,
+): Track["looks"] => {
+	const out = before(a, at);
+	const k = firstFrom(b, at);
+	const first = b[k - 1];
+	const last = out.at(-1)?.[0] ?? -Infinity;
+	if (first && first[0] >= setOff) {
+		out.push([Math.max(first[0], last, Math.min(ran, at)), first[1]]);
+	} else if (out.at(-1)?.[1] && last >= ran) {
+		out.push([at, undefined]);
 	}
-	return [...out, ...(k < 0 ? [] : rest.slice(k))];
+	return [...out, ...b.slice(k)];
 };
 
 // The scoreboard (see the director's `board`): as it stood at the join, the
@@ -811,6 +903,11 @@ const joinedBoard = (
 // of the part's runs met it, and the join fell back on the cut itself).
 const MEET_FT = 0.05;
 const MEET_MS = 1;
+// (Where the first k of his runs leave him: none, where he is to begin with.)
+const leftX = (tr: Track, k: number): number =>
+	k > 0 ? runToX(tr, k - 1) : tr.start.x;
+const leftY = (tr: Track, k: number): number =>
+	k > 0 ? runToY(tr, k - 1) : tr.start.y;
 const runsJoinAt = (a: Track, b: Track, c: number): number => {
 	// (Squared: put together on the page, where a browser's own hypot is
 	// not every browser's - see sameMath.ts.)
@@ -819,14 +916,14 @@ const runsJoinAt = (a: Track, b: Track, c: number): number => {
 	const apart = (x: number): number | undefined => {
 		const i = runFrom(a, x) - 1;
 		const j = runFrom(b, x);
-		if (i < 0 || j >= runCount(b)) {
+		if (j >= runCount(b)) {
 			return 0;
 		}
-		if (runT1(a, i) > runT0(b, j) + MEET_MS) {
+		if (i >= 0 && runT1(a, i) > runT0(b, j) + MEET_MS) {
 			return undefined;
 		}
-		const dx = runToX(a, i) - runFromX(b, j);
-		const dy = runToY(a, i) - runFromY(b, j);
+		const dx = leftX(a, i + 1) - runFromX(b, j);
+		const dy = leftY(a, i + 1) - runFromY(b, j);
 		return dx * dx + dy * dy;
 	};
 	const meets = (x: number): boolean => {
@@ -862,6 +959,77 @@ const runsJoinAt = (a: Track, b: Track, c: number): number => {
 	return best;
 };
 
+// STOOD SOMEWHERE ELSE. The two brought together at `c` (see runsJoinAt), and
+// the game so far leaves him stood in one spot where the part has him stood
+// in another - the part's walk there laid before it begins, from where the
+// game so far never had him: a man not in the game till now, sat down out of
+// sight, or a sub the periods left out between the two moved to another
+// chair. The part's next run sets off from its own spot, so that is where he
+// is: put there, a run that goes nowhere (as stepper.ts's `place`), as soon
+// as the game so far's last run is through. (Left where he was till the
+// part's next run, a man was still down the tunnel, up to a minute of it, as
+// the ball was thrown to him - and all who look at him turned that way.)
+//
+// Only a step off it, in view of everybody - what the game so far has had
+// him go round, the part on its own never did - he steps over there; and the
+// part's run he would be on by then, he is on from where he is, there when it
+// is. (Put there, or left where he was till his next run set off without him,
+// he hopped a foot or two.)
+const STEP_OVER_FT = 4;
+const STEP_OVER_PACE = 3;
+const ON_FROM_PACE = 16;
+const GOING_PACE = 1;
+// (Squared, and its root: the same in every browser.)
+const far = (p: Pt, q: Pt): number => {
+	const dx = p.x - q.x;
+	const dy = p.y - q.y;
+	return Math.sqrt(dx * dx + dy * dy);
+};
+// (Not sat on the bench: over to another chair, he is put.)
+const onFloor = (p: Pt): boolean =>
+	p.x >= 0 && p.x <= COURT_W && p.y >= 0 && p.y <= COURT_H;
+const shownBy = (tr: Track, t: number): boolean =>
+	tr.shown.findLast(([since]) => since <= t)?.[1] ?? false;
+const putAt = (a: Track, b: Track, c: number): Move | undefined => {
+	const i = runFrom(a, c);
+	const j = runFrom(b, c);
+	const t0 = i > 0 ? Math.max(c, runT1(a, i - 1)) : c;
+	const next = j < runCount(b) ? runT0(b, j) : Infinity;
+	const on = j > 0 && runT1(b, j - 1) > t0 + MEET_MS;
+	if (next <= t0 + MEET_MS) {
+		return undefined;
+	}
+	const from = { x: leftX(a, i), y: leftY(a, i) };
+	const at = { x: leftX(b, j), y: leftY(b, j) };
+	const off = far(from, at);
+	if (off <= MEET_FT) {
+		return undefined;
+	}
+	const go = { t0, from, to: at, v0: 0, v1: 0 };
+	const seen = shownBy(a, t0) && shownBy(b, t0);
+	if (seen && on) {
+		const run = runMove(b, j - 1);
+		const ms = run.t1 - run.t0;
+		if (
+			far(run.from, run.to) * 1000 > GOING_PACE * ms &&
+			off * 1000 <= ON_FROM_PACE * (run.t1 - t0)
+		) {
+			return { ...go, t1: run.t1, anim: run.anim, v1: run.v1 };
+		}
+	}
+	const over = t0 + (off / STEP_OVER_PACE) * 1000;
+	if (
+		seen &&
+		off <= STEP_OVER_FT &&
+		over <= next &&
+		onFloor(from) &&
+		onFloor(at)
+	) {
+		return { ...go, t1: over, anim: "walk" };
+	}
+	return on ? undefined : { ...go, t1: t0 + 1, from: at, anim: "walk" };
+};
+
 // A man's runs and the rest: up to `own` (his own in the part from then on:
 // see trimBefore - the join at the latest) the game so far's, the part's
 // from then on. Said back with it: the first moment that differs from the
@@ -871,6 +1039,8 @@ const joinTrack = (
 	b: Track | undefined,
 	own: number,
 	at: number,
+	// (Changed over there and nowhere else: joined live, or in the break
+	// between two periods.)
 	live: boolean,
 ): { tr: Track; since: number } => {
 	if (!a || !b) {
@@ -894,17 +1064,32 @@ const joinTrack = (
 	// (His runs packed, as a staged game's are - or as either side has them,
 	// laid on the page: see runs.ts's bothPacked.)
 	const both = bothPacked(a, b);
-	const runs = both && joinedRuns(both[0], both[1], cr);
+	const put = live ? undefined : putAt(a, b, cr);
+	const runs = both && joinedRuns(both[0], both[1], cr, put);
+	// (When he set off last by the join: in the part, and put together.)
+	const bc = runFrom(b, c);
+	const ac = runFrom(a, Math.min(c, cr));
+	const setOff = bc > 0 ? runT0(b, bc - 1) : -Infinity;
+	const ran =
+		runFrom(b, cr) < bc
+			? setOff
+			: (put?.t0 ?? (ac > 0 ? runT0(a, ac - 1) : -Infinity));
 	const tr: Track = {
 		pid: a.pid,
 		team: a.team,
 		start: a.start,
-		moves: runs ? [] : joined(movesOf(a), movesOf(b), cr),
+		moves: runs
+			? []
+			: [
+					...before(movesOf(a), cr),
+					...(put ? [put] : []),
+					...from(movesOf(b), cr),
+				],
 		...(runs ? { runs } : {}),
 		acts: joined(a.acts, b.acts, c),
 		arms: joined(a.arms, b.arms, c),
 		faces: joinedStanding(a.faces, b.faces, c),
-		looks: joinedStanding(a.looks, b.looks, c, true),
+		looks: joinedLooks(a.looks, b.looks, c, setOff, ran),
 		shown: joinedStanding(a.shown, b.shown, c),
 		nudges: undefined,
 		sep: undefined,
@@ -936,7 +1121,7 @@ const joinTrack = (
 	}
 	// (Between the two, what is the part's - or was the game so far's, and
 	// is not now.)
-	let since = aside < c ? aside : Infinity;
+	let since = Math.min(aside < c ? aside : Infinity, put?.t0 ?? Infinity);
 	if (cr < at) {
 		// (His runs: begun in order, the first begun from where they meet
 		// on.)
@@ -973,10 +1158,12 @@ const joinTrack = (
 
 // The lines: the game so far's own, then the part's - a line's lead-in
 // before the join it is the first of (see A LIVE JOIN) with the rest of it.
+// (The line that starts a period is both's: the walk off to the huddles, and
+// up out of them again - see EACH PERIOD BEGINS AFRESH.)
 const joinedBeats = (a: Beat[], b: Beat[], at: number): Beat[] => {
 	const out = before(a, at);
 	const last = out.at(-1)?.i ?? -Infinity;
-	return [...out, ...b.filter((x) => x.i > last)];
+	return [...out, ...b.filter((x) => x.i > last || x.preStart >= at)];
 };
 
 // Who checks in in the break before it, the part has (see ownFrom): the game
@@ -1028,13 +1215,17 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 			b.tracks.get(pid),
 			b.ownFrom?.get(pid) ?? at,
 			at,
-			b.live === true,
+			b.live === true || b.enters !== undefined,
 		);
 		tracks.set(pid, j.tr);
 		since = Math.min(since, j.since);
 	}
 	const checkIns = joinedCheckIns(a.checkIns ?? [], b.checkIns ?? [], at);
-	since = Math.min(since, checkIns.since, b.live ? at - LIVE_STEP : at);
+	since = Math.min(
+		since,
+		checkIns.since,
+		b.live ? at - LIVE_STEP : b.enters === undefined ? at : a.end,
+	);
 	const out: Staged = {
 		...a,
 		tracks,
@@ -1092,6 +1283,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 				...(b.liveJoins?.at ?? []),
 			],
 		};
+	}
+	if (b.enters !== undefined && a.end < b.enters) {
+		out.gaps = [...(a.gaps ?? []), [a.end, b.enters]];
 	}
 	if (b.interview) {
 		out.interview = b.interview;

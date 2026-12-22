@@ -28,7 +28,8 @@
 #
 #   python runbpy.py tools/court3d-arena/scoreboard.py -- <out dir>
 #     STYLE=cube (or tower, halo, ring, wide; corners: one building's
-#       four boards over the bowl's corners - see build_corners; or clocks:
+#       four boards over the bowl's corners - see build_corners; lean:
+#       another's, four leaning screens - see build_lean; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -89,6 +90,9 @@ RECESS = 0.12
 LIP = 0.28
 # Pixels a foot the game paints each kind of screen at.
 PX = {"main": 20, "bar": 30, "lower": 18, "belly": 10, "top": 18, "clock": 56, "panel": 60}
+if STYLE == "lean":
+    # (Its screens are far bigger: as many pixels in all as the others'.)
+    PX.update(main=15, bar=22, lower=15)
 
 
 def hexrgb(h, a=1.0):
@@ -289,8 +293,8 @@ def run_lengths(foot, skins, repeat=1, offset=0):
     return out
 
 
-def level(lo, hi, z0, z1, skins, top="housing", bottom="housing", lip=LIP, belly=None, cap_top=True, cap_bottom=True, repeat=1, offset=0):
-    """skins: a region name (or None: housing) for each side. Runs of sides
+def level(lo, hi, z0, z1, skins, top="housing", bottom="housing", lip=LIP, belly=None, cap_top=True, cap_bottom=True, repeat=1, offset=0, other="housing"):
+    """skins: a region name (or None: `other`) for each side. Runs of sides
     showing the same region share it, a slice each by their length (see
     runs_of)."""
     n = len(lo)
@@ -316,7 +320,7 @@ def level(lo, hi, z0, z1, skins, top="housing", bottom="housing", lip=LIP, belly
         if reg is None:
             for k in run:
                 ox, oy = outward(lo[k % n], lo[(k + 1) % n])
-                face([at(lo, k, z0), at(lo, k + 1, z0), at(hi, k + 1, z1), at(hi, k, z1)], "housing", (ox, oy, 0))
+                face([at(lo, k, z0), at(lo, k + 1, z0), at(hi, k + 1, z1), at(hi, k, z1)], other, (ox, oy, 0))
             continue
         # Lengths along the run (at mid-height), for the slices.
         lens = []
@@ -699,6 +703,142 @@ def build_corners():
     return None, z0
 
 
+# Cleveland's own (STYLE=lean), measured off the building's 3D seat views
+# (2026-12-22): four big screens, not a box - each a panel by itself in an
+# open frame, leaning in toward its foot, no two of them touching. The two
+# along the court 56 ft long at the top; the two across it 33 ft wide,
+# standing out past the others' ends. At each corner, up top, a grey band
+# curves from the gap down and in behind the long screens; underneath it is
+# open: the backs of the panels, their ribs, a truss across.
+LEAN = {
+    # Half its length, how far out its face is: at the top, at its foot.
+    "side": ((28.0, 17.0), (27.0, 10.5), 49.7, 80.0),
+    "end": ((16.4, 35.5), (16.2, 31.5), 49.8, 80.2),
+}
+LEAN_THICK = 1.1
+# The score's strip along each one's foot (feet, up the panel).
+LEAN_BAR = 5.4
+# The four up in the corners: how far from the middle, along the court and
+# across it, how wide, their foot and top.
+LEAN_CORNER = (152.0, 91.9, 38.6, 93.2, 104.6)
+
+
+def lean_panel(way):
+    """One panel: its face the way `way` (0: near, 1: right, 2: far, 3:
+    left), its screens the regions mainLong/barLong or mainEnd/barEnd."""
+    side = way % 2 == 0
+    (h1, o1), (h0, o0), z0, z1 = LEAN["side" if side else "end"]
+
+    def P(u, d, z):
+        """u along it (left to right from in front), d out from the middle."""
+        if way == 0:
+            return (CX + u, CY + d, z)
+        if way == 1:
+            return (CX + d, CY - u, z)
+        if way == 2:
+            return (CX - u, CY - d, z)
+        return (CX - d, CY + u, z)
+
+    def foot(t):
+        h, o = h0 + (h1 - h0) * t, o0 + (o1 - o0) * t
+        return [P(-h, o, 0)[:2], P(h, o, 0)[:2], P(h, o - LEAN_THICK, 0)[:2], P(-h, o - LEAN_THICK, 0)[:2]]
+
+    slant = math.hypot(z1 - z0, o1 - o0)
+    tb = LEAN_BAR / slant
+    zb = z0 + (z1 - z0) * tb
+    k = "Long" if side else "End"
+    skin = lambda n: [n + k, None, None, None]
+    lip = 0.16
+    level(foot(0), foot(tb), z0, zb, skin("bar"), top="steel", bottom="steel", lip=lip, cap_top=False, other="steel")
+    level(foot(tb), foot(1), zb, z1, skin("main"), top="steel", bottom="steel", lip=lip, cap_bottom=False, other="steel")
+    region("bar" + k, h0 + h0 - 2 * RECESS, LEAN_BAR - 2 * lip, "bar")
+    region("main" + k, h0 + h1 - 2 * RECESS, slant - LEAN_BAR - 2 * lip, "main")
+
+    # Its back: ribs up it, rails across them, a walkway's truss along its
+    # foot.
+    def back(u, t, off):
+        h, o = h0 + (h1 - h0) * t, o0 + (o1 - o0) * t
+        return P(u * h, o - LEAN_THICK - off, z0 + (z1 - z0) * t)
+
+    n = 6 if side else 4
+    for i in range(n + 1):
+        u = -0.96 + 1.92 * i / n
+        rod(back(u, 0.01, 0.25), back(u, 0.99, 0.25), 0.28, "deck", 4)
+    for t in (0.22, 0.52, 0.82):
+        rod(back(-0.97, t, 0.6), back(0.97, t, 0.6), 0.2, "deck", 4)
+    m = 12 if side else 7
+    for off in (0.6, 2.6):
+        rod(back(-0.97, 0.03, off), back(0.97, 0.03, off), 0.13, "steel", 4)
+    for i in range(m):
+        a, b = -0.97 + 1.94 * i / m, -0.97 + 1.94 * (i + 1) / m
+        rod(back(a, 0.03, 0.6), back(b, 0.03, 2.6), 0.07, "steel", 4)
+    return back
+
+
+def build_lean():
+    for way in range(4):
+        lean_panel(way)
+    (sh1, so1), (sh0, so0), sz0, sz1 = LEAN["side"]
+    (eh1, eo1), (eh0, eo0), ez0, ez1 = LEAN["end"]
+    # The bands: between a long screen's end and the panel across it, from
+    # the top down and in (a quarter of an ellipse).
+    N = 9
+    drop, deep = 19.0, 5.0
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            rows = []
+            for i in range(N + 1):
+                a = math.pi / 2 * i / N
+                z = sz1 - 0.3 - drop * math.sin(a)
+                # (Behind the long screen's back all the way down.)
+                y = so0 + (so1 - so0) * (z - sz0) / (sz1 - sz0) - LEAN_THICK - 0.5 - deep * (1 - math.cos(a))
+                t = (z - ez0) / (ez1 - ez0)
+                x1 = eo0 + (eo1 - eo0) * t - LEAN_THICK
+                x0 = sh0 + (sh1 - sh0) * t - 0.6
+                rows.append(((CX + sx * x0, CY + sy * y, z), (CX + sx * x1, CY + sy * y, z)))
+            for i in range(N):
+                (a0, a1), (b0, b1) = rows[i], rows[i + 1]
+                dy, dz = b0[1] - a0[1], b0[2] - a0[2]
+                # Its face out (and down), and its inside.
+                o = (0, sy * abs(dz), -abs(dy))
+                face([a0, a1, b1, b0], "steel", o)
+                q = lambda p: (p[0], p[1] - sy * 0.25, p[2] + 0.1)
+                face([q(a0), q(a1), q(b1), q(b0)], "deck", (0, -o[1], -o[2]))
+    # The frame that holds them: a truss round, inside their tops, two more
+    # across, struts down to their feet, the cables up.
+    ring = box_foot(2 * sh1 + 6, 2 * so1 - 7)
+    truss(ring, sz1 - 3.4, 2.6)
+    zr = sz1 - 3.4
+    for x in (-16.0, 0.0, 16.0):
+        for z in (zr, zr + 2.6):
+            rod((CX + x, CY - so1 + 4, z), (CX + x, CY + so1 - 4, z), 0.1, "steel", 5)
+        for sy in (-1, 1):
+            rod((CX + x, CY, zr), (CX + x, CY + sy * (so0 - 2), sz0 + 1.2), 0.1, "steel", 5)
+        rod((CX + x, CY - so0 + 2, sz0 + 1.2), (CX + x, CY + so0 - 2, sz0 + 1.2), 0.12, "steel", 5)
+    rod((CX - eo0 + 2, CY, sz0 + 1.2), (CX + eo0 - 2, CY, sz0 + 1.2), 0.12, "steel", 5)
+    for x in (-24.0, -8.0, 8.0, 24.0):
+        for sy in (-1, 1):
+            y = CY + sy * (so1 - 5)
+            box((CX + x - 0.7, y - 0.5, zr + 2.6), (CX + x + 0.7, y + 0.5, zr + 3.8), "cabinet")
+            for o in (-0.3, 0.3):
+                rod((CX + x + o, y, zr + 3.8), (CX + x + o * 3, y, CZ + 2), 0.07, "cable", 5)
+    # And one high in each corner of the roof, square to the diagonal.
+    x, y, w, z0, z1 = LEAN_CORNER
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            c = (CX + sx * x, CY + sy * y)
+            nx, ny = norm2(-sx, -sy)
+            rx, ry = ny, -nx
+            pts = [(c[0] - rx * w / 2, c[1] - ry * w / 2), (c[0] + rx * w / 2, c[1] + ry * w / 2)]
+            foot = pts + [(px - nx * 1.2, py - ny * 1.2) for px, py in reversed(pts)]
+            level(foot, foot, z0, z1, ["lower", None, None, None], lip=0.2, other="steel")
+            for t in (-0.35, 0.35):
+                px, py = c[0] + rx * w * t - nx * 0.6, c[1] + ry * w * t - ny * 0.6
+                rod((px, py, z1), (px, py, z1 + 9), 0.09, "cable", 4)
+    region("lower", w - 2 * RECESS, z1 - z0 - 0.4, "lower")
+    return None, sz0
+
+
 # ---- THE CLOCKS ON THE BACKS OF THE STANCHIONS (STYLE=clocks): one over
 # each stanchion's post, where its arm leaves it (as props.py's POST and
 # ELBOW have them), on a short stem - the round face with the game clock
@@ -777,7 +917,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -933,6 +1073,9 @@ CAMS = {
     "under": ((60, 40, 6), (47, 25, 32), 60),
     # Wide from the corner, high.
     "wide": ((120, 85, 55), (47, 25, 34), 40),
+    # The leaning one's: from a seat up high, and from down by the floor.
+    "leanHigh": ((66, 158, 84), (47, 25, 65), 40),
+    "leanLow": ((68, 60, 6), (47, 25, 60), 75),
     # The left stanchion's clock, from the near side, low.
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),
     # And from the far side, toward the right end.

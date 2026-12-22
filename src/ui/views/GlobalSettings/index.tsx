@@ -20,6 +20,8 @@ import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, localActions } from "../../util/local.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import { copyLog, logParts } from "../LiveGame/court3d/runLog.ts";
+import { setFastStart, useFastStart } from "../LiveGame/court3d/fastStart.ts";
+import { coarseHere } from "../LiveGame/court3d/here.ts";
 import {
 	SOUND_SHOWN,
 	setSound,
@@ -63,6 +65,38 @@ const Court3DLog = () => {
 						{count === 1 ? "Copy log" : `Copy log ${i + 1}`}
 					</button>
 				))}
+			</div>
+		</div>
+	);
+};
+
+// The 3D game's faster start on this phone (see fastStart.ts): on trial, so
+// by the log it is judged by - and on or off as it is tapped.
+const Court3DFastStart = () => {
+	const on = useFastStart();
+	if (!coarseHere()) {
+		return null;
+	}
+	return (
+		<div className="col-sm-3 col-6 mb-3">
+			<label
+				className="form-label"
+				htmlFor="options-fastStart"
+				title="On this device, from the next game opened"
+			>
+				Faster 3D Start (Test)
+			</label>
+			<div className="form-switch d-flex ps-0 fs-3">
+				<input
+					id="options-fastStart"
+					type="checkbox"
+					role="switch"
+					className="form-check-input m-0"
+					checked={on}
+					onChange={(event) => {
+						setFastStart(event.target.checked);
+					}}
+				/>
 			</div>
 		</div>
 	);
@@ -340,6 +374,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 						? showHide("frameRate", "3D Frame Rate", "On this device")
 						: null}
 					{__SPORT === "basketball" ? <Court3DLog /> : null}
+					{__SPORT === "basketball" ? <Court3DFastStart /> : null}
 					{__SPORT === "basketball" && SOUND_SHOWN
 						? showHide("gameSound", "Game Sound", "On this device", [
 								"On",

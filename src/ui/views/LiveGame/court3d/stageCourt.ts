@@ -1,13 +1,20 @@
-import { clearUp, TIDY_PAGE } from "./clearUp.ts";
-import { coarseHere, safariHere, workerScript } from "./here.ts";
+import { coarseHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import {
 	compileStaged,
 	type CourtInput,
+	type CourtTimeline,
 	type HandOn,
 	type StageInput,
 } from "./director.ts";
-import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
+import {
+	type CourtPart,
+	mergeCourt,
+	partsOf,
+	periodFrom,
+	type Staged,
+	startsPeriod,
+} from "./parts.ts";
 import { IDLE_PHONE_MS, type LostMate, makeStagerPool } from "./stager.ts";
 import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
@@ -26,11 +33,18 @@ import { floorHere, learnedHere } from "./floor/setting.ts";
 import { withNetsAsked } from "./learned/load.ts";
 import { withMovesAsked } from "./moves/stage.ts";
 import { withShotsAt } from "../../../../common/shotSpots.ts";
-import { roomForStarts, type Starts, startsOf, withStarts } from "./starts.ts";
+import {
+	roomForStarts,
+	type Starts,
+	startsBy,
+	startsOf,
+	withStarts,
+} from "./starts.ts";
 import { runsPacked } from "./runs.ts";
-import { buildWaits, holdSize, sizeCarried, sizedAs } from "./held.ts";
+import { buildWaits, holdSize, sizeCarried, sizedAs, sizeOf } from "./held.ts";
 import {
 	allSaved,
+	notSaved,
 	openSaved,
 	type SavedGame,
 	savedGameOf,
@@ -108,7 +122,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 		),
 		// (Each man's strides and the ball's print as each run and piece
 		// begins, once a part is in - see starts.ts.)
-		later: startsOf,
+		later: (tl, input) => (input.unstrided ? undefined : startsOf(tl)),
 		spawn: spawnCourtWorker,
 		what: "court",
 		idled: () => {
@@ -274,18 +288,6 @@ const playingNow = new Set<object>();
 // way: a game's parts staged side by side even where there are only two
 // builders - see SIDE BY SIDE.)
 const sideBySideNow = () => playingNow.size === 0 && startingNow.size === 0;
-// (A builder beside one, on an iPhone: what they are done with cleared up as
-// they go, the builder's and the page's own - see clearUp.ts.)
-const tidyNow = () => startFirstHere() && !sideBySideNow() && safariHere();
-const TIDY_MS = 15_000;
-let tidiedAt = -Infinity;
-const tidyPage = () => {
-	const now = performance.now();
-	if (tidyNow() && now - tidiedAt >= TIDY_MS) {
-		tidiedAt = now;
-		clearUp(TIDY_PAGE);
-	}
-};
 export const pagePlaying = (): (() => void) => {
 	if (!startFirstHere()) {
 		return () => {};
@@ -404,7 +406,7 @@ const nextPart = (
 	const want = at === undefined ? undefined : Math.min(at, n - 1);
 	if (last < first) {
 		// (Not till its page's own start is over: see START ORDER.)
-		return held ? undefined : { k: want ?? 0, fresh: true };
+		return held ? undefined : { k: want ?? st.start ?? 0, fresh: true };
 	}
 	if (want !== undefined && (want < first || want > last + 1)) {
 		return { k: want, fresh: true };
@@ -503,6 +505,9 @@ type Staging = {
 	// game staged from where its page jumped to (see A GAME STAGED A PIECE
 	// AT A TIME).
 	from: number;
+	// A game staged ahead: the part it is staged from, if not the first (see
+	// ahead.ts).
+	start?: number;
 	// The first part in (or not to be had).
 	first: Promise<Staged>;
 	watching: Set<Watcher>;
@@ -531,6 +536,9 @@ type Staging = {
 	// Whether it has parts still to ask for, and is not waiting for them to
 	// be wanted (see partsToCome).
 	toCome?: () => boolean;
+	// Its parts in without their strides, the page's to work out: see STRIDES
+	// AHEAD.
+	ahead: StridesAhead[];
 	// What the game so far holds, as its builder sized each part and its
 	// strides (see countStaged).
 	bytes: number;
@@ -552,6 +560,75 @@ const countStaged = (st: Staging, more: number, afresh = false) => {
 		holdSize("staged", st.sofar, st.bytes, st);
 	}
 };
+
+// STRIDES AHEAD. A part in without its men's strides, which the page works
+// out itself as the game is shown (see starts.ts's startsBy): a moment at a
+// time between its frames (see courtFrames.ts's stridesSoon), the part the
+// picture is in first, then the ones it comes to - in long before it gets
+// there. (Saved with the part once done, for the next time.)
+type StridesAhead = {
+	tl: Staged;
+	// (More of it, for about `ms` - put in once all of it is done.)
+	on: (ms: number) => void;
+};
+const aheadOf = new WeakMap<CourtTimeline, StridesAhead[]>();
+const leftAhead = (
+	st: Staging,
+	tl: Staged,
+	keep: SavedGame | undefined,
+	part: CourtPart,
+) => {
+	const by = startsBy(tl);
+	const one: StridesAhead = {
+		tl,
+		on: (ms) => {
+			const until = performance.now() + ms;
+			const s = by(() => performance.now() < until);
+			if (!s || !st.ahead.includes(one)) {
+				return;
+			}
+			st.ahead.splice(st.ahead.indexOf(one), 1);
+			if (keep) {
+				savePart(keep, part, "starts", s, sizeOf(s));
+			}
+			withStarts(tl, s);
+			countStaged(st, sizeOf(s));
+			if (st.ahead.length === 0) {
+				logLine("strides: all worked out");
+			}
+		},
+	};
+	st.ahead.push(one);
+	st.ahead.sort((a, b) => (a.tl.from ?? 0) - (b.tl.from ?? 0));
+};
+const partAt = (ahead: readonly StridesAhead[], t0: number, t1 = t0) =>
+	ahead.find((x) => (x.tl.from ?? 0) <= t1 && x.tl.end > t0);
+// The next of them to work out, the picture at `t` - only `plan` of the game
+// shown from there on, if there is one (its key plays).
+export const stridesAhead = (
+	sofar: CourtTimeline,
+	t: number,
+	plan?: readonly { t0: number; t1: number }[],
+): StridesAhead | undefined => {
+	const ahead = aheadOf.get(sofar);
+	if (!ahead || ahead.length === 0) {
+		return;
+	}
+	const now = partAt(ahead, t);
+	if (now) {
+		return now;
+	}
+	for (const { t0, t1 } of plan ?? []) {
+		const next = t1 > t ? partAt(ahead, t0, t1) : undefined;
+		if (next) {
+			return next;
+		}
+	}
+	return ahead.find((x) => x.tl.end > t) ?? ahead[0];
+};
+// Whether the strides of the part `t` is in are in.
+export const stridesIn = (sofar: CourtTimeline, t: number): boolean =>
+	partAt(aheadOf.get(sofar) ?? [], t) === undefined;
 
 // THE LAST GAME STAGED, KEPT A WHILE. A whole game takes a phone the better
 // part of a minute to stage, and it was thrown away whenever the page let go
@@ -600,6 +677,7 @@ const giveUp = (st: Staging) => {
 	st.off = true;
 	clearTimeout(st.timer);
 	st.watching.clear();
+	st.ahead.length = 0;
 	for (const [id, c] of clips) {
 		if (c === st) {
 			clips.delete(id);
@@ -782,11 +860,19 @@ const run = async (
 	// (`k`, a game's part: put down if the page jumps past it - see nextPart.)
 	const one = async (part: CourtPart, n: string, k?: number) => {
 		const last = part.to === end;
+		// (Built before its picture is up, on a phone: only the part the picture
+		// starts on has its strides worked out with it - see STRIDES AHEAD.)
+		const unstrided =
+			k !== undefined &&
+			k > (wantsOf(st).at ?? Infinity) &&
+			buildingFirst > 0 &&
+			pairedHere();
 		// SAVED ON THIS DEVICE (see savedParts.ts): read back, no worker.
 		if (saved && step === full.step) {
 			const from = performance.now();
 			const had = await savedPart(saved, part);
-			if (had && !st.off) {
+			// (A clip waits for its strides: not without them.)
+			if (had && !st.off && (had.starts || !only)) {
 				const tl = had.tl as Staged;
 				sizedAs(tl, had.bytes);
 				roomForStarts(tl);
@@ -794,6 +880,8 @@ const run = async (
 				if (s) {
 					sizedAs(s, had.startsBytes);
 					withStarts(tl, s);
+				} else {
+					leftAhead(st, tl, saved, part);
 				}
 				if (had.goOn && !only) {
 					goneOnTo(had.goOn as HandOn);
@@ -827,7 +915,12 @@ const run = async (
 				told = resolve;
 			});
 			// (Asked for again, the game gone on past it meanwhile: the same.)
-			if (!only && st.goOn && st.goOn.next <= part.from) {
+			if (
+				!only &&
+				st.goOn &&
+				st.goOn.next <= part.from &&
+				st.goOn.next > periodFrom(full.events, part.from)
+			) {
 				goOn = st.goOn;
 			}
 			return staged(
@@ -838,7 +931,7 @@ const run = async (
 					last,
 					...(only || onPage ? {} : { handOn: true }),
 					...(goOn ? { goOn } : {}),
-					...(tidyNow() ? { tidy: true } : {}),
+					...(unstrided ? { unstrided: true } : {}),
 				},
 				(s) => {
 					told(s as Starts | undefined);
@@ -943,12 +1036,12 @@ const run = async (
 		const done = performance.now();
 		const packed = runsPacked(tl);
 		const how =
-			part.from === 0
+			part.from === periodFrom(full.events, part.from)
 				? ""
 				: goneOn === "handed"
 					? ", gone on from where the part before left off"
 					: goneOn === "tip"
-						? ", the game gone through from the tip to get to it"
+						? ", its period gone through from the start to get to it"
 						: "";
 		logLine(
 			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${how}${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
@@ -967,10 +1060,14 @@ const run = async (
 				}
 				withStarts(got, s);
 				countStaged(st, sizeCarried(s));
+			} else {
+				leftAhead(st, got, keep, part);
 			}
-			logLine(
-				`part ${n}: strides ${s ? "in" : "not to be had"} ${((performance.now() - done) / 1000).toFixed(1)} s on`,
-			);
+			if (!unstrided) {
+				logLine(
+					`part ${n}: strides ${s ? "in" : "not to be had"} ${((performance.now() - done) / 1000).toFixed(1)} s on`,
+				);
+			}
 			// (Its builder free again: see SIDE BY SIDE.)
 			sideBySide();
 		});
@@ -1016,7 +1113,7 @@ const run = async (
 		if (
 			!part ||
 			early.has(k) ||
-			st.goOn?.next !== part.from ||
+			(st.goOn?.next !== part.from && !startsPeriod(full.events, part.from)) ||
 			staged.busy() >= staged.most() ||
 			(staged.most() <= 2 && !sideBySideNow()) ||
 			passedBy(st, k) ||
@@ -1169,6 +1266,7 @@ const run = async (
 			first = k;
 			if (again) {
 				st.sofar = undefined;
+				st.ahead = st.ahead.filter((x) => x.tl === tl);
 				id = ++stagings;
 			}
 		}
@@ -1176,6 +1274,7 @@ const run = async (
 		st.from = first;
 		const sofar = st.sofar ? mergeCourt(st.sofar, tl) : tl;
 		sofar.staging = id;
+		aheadOf.set(sofar, st.ahead);
 		// (The first part in, told already, let go of once there is more: a
 		// quarter of a game's moves kept for nothing - and on a phone gone
 		// through again at every clear-up of the page's memory, all game.)
@@ -1200,7 +1299,6 @@ const run = async (
 		}
 		if (told) {
 			tellMore(st, sofar);
-			tidyPage();
 		} else {
 			told = true;
 			firstIn(sofar);
@@ -1252,6 +1350,7 @@ const begin = (
 	only?: CourtPart[],
 	after?: Promise<unknown>,
 	clipFrom?: number,
+	start?: number,
 ): Staging => {
 	let resolve!: (tl: Staged) => void;
 	let reject!: (error: unknown) => void;
@@ -1278,7 +1377,9 @@ const begin = (
 		done: false,
 		leadFrom: undefined,
 		leadIn: false,
+		ahead: [],
 		bytes: 0,
+		...(start ? { start } : {}),
 	};
 	let settled = false;
 	const go = () =>
@@ -1523,6 +1624,7 @@ export const stageCourt = (
 	input: CourtInput,
 	w?: StagingWatch,
 	lines?: ClipLines,
+	start?: number,
 ): Promise<Staged> => {
 	const full = fullOf(input);
 	// (Read back on the page by it: see moves/read.ts.)
@@ -1555,7 +1657,14 @@ export const stageCourt = (
 	// (Begun once its page watches it - a moment on, after `watch` below: what
 	// that page wants of it asked from its very first part, which waits for
 	// the page's own start - see START ORDER.)
-	const st = begin(full, key, undefined, w ? Promise.resolve() : undefined);
+	const st = begin(
+		full,
+		key,
+		undefined,
+		w ? Promise.resolve() : undefined,
+		undefined,
+		start,
+	);
 	st.saves = partsOf(full.events);
 	if (key !== undefined) {
 		const was = kept;
@@ -1697,6 +1806,21 @@ const builtFirst = async (
 	return "staged";
 };
 
+// How much of a game, from this part on, is still to be built: 1, all of it;
+// 0, it is all saved here (see ahead.ts). (By its lines: what a part takes to
+// build goes by them.)
+export const leftToBuild = async (
+	input: CourtInput,
+	at: number,
+): Promise<number> => {
+	const full = fullOf(input);
+	const parts = partsOf(full.events).slice(at);
+	const left = await notSaved(savedGameOf(keyOf(full), full.gid), parts);
+	const linesOf = (some: readonly CourtPart[]) =>
+		some.reduce((sum, { from, to }) => sum + to - from + 1, 0);
+	return left.length === 0 ? 0 : linesOf(left) / linesOf(parts);
+};
+
 // Not wanted after all (a league-mate's game, turned down): let it go now -
 // and if it is still being staged, stop that (see stager.ts's abandon).
 export const dropStagedCourt = (gid: number) => {
@@ -1713,24 +1837,29 @@ export const dropStagedCourt = (gid: number) => {
 // (see savedParts.ts) - and the worker put down. Already saved here, it is
 // not staged at all. (Watched meanwhile, it is that page's from then on: let
 // go of as any other.) Whether it was staged (false: saved already).
-export const stageAhead = async (input: CourtInput): Promise<boolean> => {
+// (`at`: from that part on, a game going on already.)
+export const stageAhead = async (
+	input: CourtInput,
+	at = 0,
+): Promise<boolean> => {
 	const full = fullOf(input);
 	const key = keyOf(full);
-	if (await allSaved(savedGameOf(key, full.gid), partsOf(full.events))) {
+	if ((await leftToBuild(input, at)) === 0) {
 		return false;
 	}
 	if (kept?.key === key && kept.watched) {
 		return false;
 	}
-	await stageCourt(input);
+	await stageCourt(input, undefined, undefined, at);
 	const st = kept;
 	if (!st || st.key !== key) {
 		throw abandoned();
 	}
 	// (All of it, and each part's strides - saved as they come. Or failed,
 	// or put aside for another game: no longer the one kept.)
-	await once(st, () => (st.done && st.asked.size === 0) || kept !== st);
-	if (st.off || !st.done) {
+	const allIn = () => st.sofar !== undefined && st.sofar.upTo === undefined;
+	await once(st, () => (allIn() && st.asked.size === 0) || kept !== st);
+	if (st.off || !allIn()) {
 		throw abandoned();
 	}
 	if (kept === st && !st.watched) {

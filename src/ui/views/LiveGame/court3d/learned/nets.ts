@@ -248,6 +248,10 @@ export type Settings = {
 		other?: number;
 		kept?: number[];
 	};
+	// (A screen off the ball goes by the ways the two are on: offWays.ts; 0 off.)
+	offWays?: number;
+	// (Mates off the ball keep apart as NBA ones: offRoom.ts; 0 off.)
+	offRoomW?: number;
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;

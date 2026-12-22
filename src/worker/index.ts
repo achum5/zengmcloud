@@ -182,6 +182,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"updateLiveBroadcast",
 	"endLiveBroadcast",
 	"watchLiveBroadcast",
+	// The Live Games page, up or left: this device's own note.
+	"setAllLiveOpen",
+	"hopLiveGame",
 	// The answer to "Watch PHO @ DAL live?" - this device's own record, like
 	// leaving one.
 	"answerLiveOffer",
@@ -261,6 +264,10 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getHeadlineScene",
 	"getDraftClock",
 	"getReplayFeed",
+	// And the 3D court's, for the games it stages ahead of being watched -
+	// asked as a night's games come in, a sim's writes still on their way.
+	"courtGamesAhead",
+	"getCourtFeed",
 	"getPlayerRecapData",
 	"getProjectedAttendance",
 	"getPlayerGraphStat",

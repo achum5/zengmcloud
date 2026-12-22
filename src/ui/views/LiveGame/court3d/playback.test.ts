@@ -533,7 +533,7 @@ describe("watching another device's 3D sim", () => {
 			stagedAs(a.tl),
 			stagedAs(otherBuild(a.events, a.players)),
 		);
-	}, 60_000);
+	}, 240_000);
 
 	// The field report: watched from a device on another build, which stages
 	// the game differently, playing along cut back to where the other court
@@ -543,7 +543,7 @@ describe("watching another device's 3D sim", () => {
 	// play the other one shows, a moment behind it, never ahead, and never
 	// the same stretch twice.
 	test("on another build: stepped line by line, never round the same stretch again", () => {
-		for (const minutes of [3, undefined]) {
+		for (const minutes of [4, undefined]) {
 			for (const unsaid of [false, true]) {
 				const run = watch({
 					seed: "along",

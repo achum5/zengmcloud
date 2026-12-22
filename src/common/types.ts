@@ -650,8 +650,9 @@ export type Game = {
 	tip?: number;
 	// Simmed by auto play's real clock as it tipped: the real time (ms) of its
 	// tip on the room's clock, and how long a minute of that clock took - the
-	// same on every device, whatever the schedule does later.
-	onClock?: { tipAt: number; msPerMinute: number };
+	// same on every device, whatever the schedule does later. And how fast its
+	// 3D plays (absent: 1x).
+	onClock?: { tipAt: number; msPerMinute: number; speed3d?: number };
 	finals?: boolean;
 	forceWin?: number; // If defined, it's the number of iterations that were used to force the win/tie
 	gid: number;
@@ -2384,6 +2385,9 @@ export type LiveGameFacts = {
 	leaders: [LiveGameLeader[], LiveGameLeader[]];
 	// The live spread: how many points home is expected to win by from here.
 	spread?: number;
+	// How far the next three points move who wins it, 0 to 1: home's chances
+	// three points better off, less three points worse (see liveDirector.ts).
+	swing?: number;
 	// A team's run, its points and the other's.
 	run?: { side: 0 | 1; pts: [number, number] };
 	biggestLead?: { side: 0 | 1; by: number };
@@ -2700,6 +2704,9 @@ export type LocalStateUI = {
 	// and then the ones on the league's clock (this device's own live game is
 	// not among them).
 	mpLiveGames: MpLiveGame[];
+	// One of them on this page in 3D by the league's clock, as its picture has
+	// it (see ui/util/liveShown.ts): what mpLiveGames has for it.
+	mpLiveShown: { gid: number; score: LiveScore } | undefined;
 	// By gid.
 	mpLiveGamesGoingIn: Record<number, LiveGameGoingIn>;
 	mpLiveOffer:
@@ -4941,6 +4948,10 @@ export type ScoreBugShow =
 	| "period"
 	| "clock"
 	| "shotClock"
+	// Between periods and at the end, the word for it (HALF, END 1ST, FINAL),
+	// for a bug that puts it up its own way, not where its clock was (a clock
+	// with `when` "play").
+	| "break"
 	// Football's down and distance.
 	| "down"
 	| "box"
@@ -5010,12 +5021,15 @@ export type ScoreBugPiece = {
 	sub?: number;
 	// And its weight: a Top 25 rank before a name ("{poll} {region}").
 	subWeight?: number;
+	// For a record: the font of what follows it, where the broadcast's differs.
+	subFont?: string;
 	// And how far it stands up off the name's baseline (in the bug's units -
 	// a raised rank, as FOX writes it).
 	subRaise?: number;
 	// For "series": 2 - a line longer than its `letters` set on two lines (split
 	// at the space nearest its middle) at `sub` size, as the March Madness
-	// bug's "NCAA EAST / 2ND ROUND" (`subRaise` lifts the two).
+	// bug's "NCAA EAST / 2ND ROUND" (`subRaise` lifts the two). For "break":
+	// 2 - "END 1ST" on two lines, at `sub` size.
 	lines?: number;
 	// Its background behind its writing only (the box's height), with this
 	// room [left, right] in the bug's units - the March Madness bug's tile
@@ -5028,18 +5042,36 @@ export type ScoreBugPiece = {
 	// TV does, that side's end of the bar sliding out, its logo and
 	// abbreviation with it.
 	bonusShift?: number;
+	// The same, down (up, below 0).
+	bonusDrop?: number;
 	// Whose bonus moves it, for a piece not named for a side (a box).
 	side?: "away" | "home";
 	// Shown only till either side is in the bonus ("noBonus" - the records,
 	// say), or only once one is ("bonus" - the timeouts in their place), or
-	// once that side is ("awayBonus", "homeBonus" - its fouls).
-	when?: "noBonus" | "bonus" | "awayBonus" | "homeBonus";
+	// once that side is ("awayBonus", "homeBonus" - its fouls), or once both
+	// are ("bothBonus" - BONUS where the fouls were) or till then
+	// ("notBothBonus"). Or only while the shot clock's on ("shotClock"), or
+	// off ("noShotClock" - the period moved into its place). Or only while a
+	// period's being played ("play"), or between them and at the end
+	// ("break").
+	when?:
+		| "noBonus"
+		| "bonus"
+		| "awayBonus"
+		| "homeBonus"
+		| "bothBonus"
+		| "notBothBonus"
+		| "shotClock"
+		| "noShotClock"
+		| "play"
+		| "break";
 	// For "image": a URL, or "pic:<id>" - and how it fills its box
 	// ("contain", the default; "cover"; "fill").
 	image?: string;
 	fit?: "contain" | "cover" | "fill";
 	// For "period": "Q3" as "3rd" - its letters raised ("sup") or smaller
-	// ("small"). For "series" "small": a round's "2nd" so.
+	// ("small"). For "series" "small": a round's "2nd" so. For a record,
+	// "sup": where the team stands with its letters raised (10TH).
 	ordinal?: "plain" | "sup" | "small";
 	// For "clock" and "shotClock": the way the broadcasts write them,
 	// ":09.2" and ":24".

@@ -12,6 +12,7 @@ import { logLine } from "./runLog.ts";
 import {
 	headField,
 	headMeshes,
+	HEAD_SMALL,
 	type HeadDeep,
 	type HeadTone,
 } from "./headGeo.ts";
@@ -19,9 +20,12 @@ import { loadSculpt, sculptDeep } from "./headSculpt.ts";
 import { loadParts } from "./faceParts.ts";
 import { loadMan } from "./manHead.ts";
 import { loadCards } from "./hairCards.ts";
+import { castHead, loadLocks } from "./headCast.ts";
 import {
 	headPlan,
 	layersFrom,
+	SMALL_TILE,
+	TILE,
 	type HeadAsk,
 	type HeadPlan,
 } from "./faceLayers.ts";
@@ -68,7 +72,7 @@ const buffersIn = (o: object, into = new Set<ArrayBuffer>()) => {
 // (Sculpted, if it is to be and can be - see headSculpt.ts; else his
 // drawing blown up.)
 const build = async (tiles: Tiles, tone: HeadTone) => {
-	const layers = layersFrom(tiles);
+	const layers = layersFrom(tiles, tone.small ? SMALL_TILE : TILE);
 	if (tone.sculpt) {
 		const base = await loadSculpt();
 		let deep: HeadDeep | undefined;
@@ -89,7 +93,15 @@ const build = async (tiles: Tiles, tone: HeadTone) => {
 	// (A real man's face under his drawing - see manHead.ts.)
 	const man = tone.drawn ? await loadMan() : undefined;
 	const field = headField(layers, tone, kits, man);
-	return field ? headMeshes(field, undefined, cards) : undefined;
+	if (!field) {
+		return;
+	}
+	if (!tone.small) {
+		return headMeshes(field, undefined, cards);
+	}
+	const deep = headMeshes(field, HEAD_SMALL.cells, cards, HEAD_SMALL.first);
+	deep.cast = castHead(deep, await loadLocks());
+	return deep;
 };
 
 // THE WORKER'S SIDE (see src/heads): each head built as it is asked for, and

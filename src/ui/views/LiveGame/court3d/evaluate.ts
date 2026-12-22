@@ -3383,8 +3383,9 @@ const watchYaw = (
 	fallback: number,
 ): number => {
 	const li = lastFirst(tr.looks, t);
-	if (li >= 0 && (!mv || tr.looks[li]![0] >= mv.t0)) {
-		return angleTo(here, tr.looks[li]![1], fallback);
+	const told = li >= 0 ? tr.looks[li]! : undefined;
+	if (told?.[1] && (!mv || told[0] >= mv.t0)) {
+		return angleTo(here, told[1], fallback);
 	}
 	const ball = ballNear(tl, t);
 	const seg = ballSegAt(tl, t);
@@ -14741,9 +14742,11 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		st.hold,
 	);
 	const p = borne(p0, st, lookTwist(st), st.breath ?? 0);
-	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
+	const q: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
+	// (How far below him the floor is - see poses.ts footLies.)
+	const up = st.z > 0 ? { up: st.z } : {};
 	if (!st.feet) {
-		return headKept(q, st.room, st.roomSide);
+		return headKept(st.z > 0 ? { ...q, ...up } : q, st.room, st.roomSide);
 	}
 	// (His planned feet, in his own frame - see reachFeet.)
 	const feetAt = st.feet.map((p): FootAt => {
@@ -14775,6 +14778,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	return headKept(
 		{
 			...h,
+			...up,
 			feetAt,
 			...(st.ride ? { hips: st.ride } : {}),
 			kneeLand: landKneeAt(st),
@@ -15575,20 +15579,25 @@ const holdAsMoved = (
 		st.grip !== undefined
 			? poseOf({ ...st, grip: undefined, holding: true })
 			: q;
-	const now = holdBall(body, pose, st.anim, false, st.mirror === true);
-	const f = st.from;
+	return heldThrough(body, pose, st, 1);
+};
+// The ball in his hands as a move has it, eased out of the way the one before
+// had it - and that out of the one before it: his legs changing part way into
+// a pass, what he is easing out of is the pass itself, his hands still on
+// their way to it from where he held it.
+const heldThrough = (
+	body: Body,
+	pose: Pose,
+	x: Pick<PlayerState, "anim" | "mirror" | "from">,
+	share: number,
+): { sk: Skeleton; ball: V3 } => {
+	const now = holdBall(body, pose, x.anim, false, x.mirror === true);
+	const f = x.from;
 	const w = f ? (f.arms ?? f.w) : 0;
-	const a = f ? gripOf(f.anim) : undefined;
-	const b = gripOf(st.anim);
-	if (
-		!f ||
-		w <= 0 ||
-		!f.held ||
-		(a === b && (f.mirror === true) === (st.mirror === true))
-	) {
+	if (!f || !f.held || share * w <= 0.005 || !gripChanges(x)) {
 		return now;
 	}
-	const was = holdBall(body, pose, f.anim, false, f.mirror === true);
+	const was = heldThrough(body, pose, f, share * w);
 	return {
 		sk: {
 			...now.sk,
@@ -15601,6 +15610,22 @@ const holdAsMoved = (
 			u: now.ball.u + (was.ball.u - now.ball.u) * w,
 		},
 	};
+};
+// Held another way, or in the other hand, in any of the moves he is still
+// easing out of.
+const gripChanges = (
+	x: Pick<PlayerState, "anim" | "mirror" | "from">,
+): boolean => {
+	const grip = gripOf(x.anim);
+	for (let f = x.from; f?.held && (f.arms ?? f.w) > 0; f = f.from) {
+		if (
+			gripOf(f.anim) !== grip ||
+			(f.mirror === true) !== (x.mirror === true)
+		) {
+			return true;
+		}
+	}
+	return false;
 };
 
 // Up for the tip, as high as his own reach needs to get his hand to the
@@ -16894,7 +16919,10 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 const WARM_FACES = 4;
 export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 	const until = performance.now() + ms;
-	const n = tl.ball.length;
+	// (Not on into a part whose own are still to come: see stageStarts.)
+	const n = tl.keptSteps
+		? tl.ball.findLastIndex((seg) => seg.faces !== undefined) + 1
+		: tl.ball.length;
 	let i = facesMemo.get(tl)?.segs.length ?? 0;
 	while (i < n && performance.now() < until) {
 		i = Math.min(n, i + WARM_FACES);
@@ -16908,52 +16936,83 @@ export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 // with them - and a possession-sim man's every step. Every device then shows the same legs and the same ball from
 // them, played straight through or cut to, in a clip or the whole game (see
 // steppingOf, facesTo).
-export const stageStarts = <T extends CourtTimeline>(tl: T): T =>
-	whileStill(() => startsIn(tl));
-const startsIn = <T extends CourtTimeline>(tl: T): T => {
-	staging = true;
-	try {
-		const steps: KeptSteps = new Map();
-		for (const tr of tl.tracks.values()) {
-			steppings.delete(tr);
-			// (Where every man is, kept the while: nobody's runs change as
-			// these are worked out - see inOneFrame.)
-			for (let k = 0; k < runCount(tr); k++) {
-				inOneFrame(() => steppingOf(tl, tr, k, runOf(tr, k)));
-			}
-			// (And a possession-sim man's steps, each stretch of them planned
-			// through to its end - see stepsIn.)
-			footPlans.delete(tr);
-			const plan = footPlanOf(tl, tr);
-			if (plan) {
-				const a: number[] = [];
-				plan.spans.forEach((span, k) => {
-					const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
-					a.push(span.t0, span.t1, R.length, L.length);
-					for (const x of [...R, ...L]) {
-						a.push(x.t0, x.t1, x.x, x.y, x.yaw);
-					}
-				});
-				steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
-			}
-			// (Done with him: kept till every man was, they were half of what a
-			// builder's heap grew by here - at the top of what it holds.)
-			forgetSteps(tr);
-			stagingBeat();
-		}
-		tl.keptSteps = [steps];
-		facesMemo.delete(tl);
-		if (tl.ball.length > 0) {
-			const f = facesTo(tl, tl.ball.length - 1);
-			tl.ball.forEach((seg, j) => {
-				seg.faces = f.inn[j]!;
-			});
-		}
-	} finally {
-		staging = false;
-	}
+export const stageStarts = <T extends CourtTimeline>(tl: T): T => {
+	stageStartsBy(tl)(() => true);
 	return tl;
 };
+// (Or a little at a time - the page's own, beside its picture: see
+// starts.ts's startsBy. Said back: that much more of it worked out, for as
+// long as `goOn` says to - and whether that is all of it.)
+export const stageStartsBy = (
+	tl: CourtTimeline,
+): ((goOn: () => boolean) => boolean) => {
+	const more = startsIn(tl);
+	return (goOn) =>
+		whileStill(() => {
+			staging = true;
+			try {
+				do {
+					if (more.next().done) {
+						return true;
+					}
+				} while (goOn());
+				return false;
+			} finally {
+				staging = false;
+			}
+		});
+};
+// (A stretch of a man's steps planned this much of it (ms) at a time.)
+const PLAN_ON = 1000;
+function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
+	const steps: KeptSteps = new Map();
+	for (const tr of tl.tracks.values()) {
+		steppings.delete(tr);
+		// (Where every man is, kept the while: nobody's runs change as
+		// these are worked out - see inOneFrame.)
+		for (let k = 0; k < runCount(tr); k++) {
+			inOneFrame(() => steppingOf(tl, tr, k, runOf(tr, k)));
+			yield;
+		}
+		// (And a possession-sim man's steps, each stretch of them planned
+		// through to its end - see stepsIn.)
+		footPlans.delete(tr);
+		const plan = footPlanOf(tl, tr);
+		if (plan) {
+			const a: number[] = [];
+			for (let k = 0; k < plan.spans.length; k++) {
+				const span = plan.spans[k]!;
+				for (let t = span.t0 + PLAN_ON; t < span.t1; t += PLAN_ON) {
+					inOneFrame(() => stepsIn(tl, tr, plan, k, t));
+					yield;
+				}
+				const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
+				a.push(span.t0, span.t1, R.length, L.length);
+				for (const x of [...R, ...L]) {
+					a.push(x.t0, x.t1, x.x, x.y, x.yaw);
+				}
+				yield;
+			}
+			steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
+		}
+		// (Done with him: kept till every man was, they were half of what a
+		// builder's heap grew by here - at the top of what it holds.)
+		forgetSteps(tr);
+		stagingBeat();
+	}
+	tl.keptSteps = [steps];
+	facesMemo.delete(tl);
+	if (tl.ball.length > 0) {
+		for (let j = 0; j < tl.ball.length; j += WARM_FACES) {
+			facesTo(tl, j);
+			yield;
+		}
+		const f = facesTo(tl, tl.ball.length - 1);
+		tl.ball.forEach((seg, j) => {
+			seg.faces = f.inn[j]!;
+		});
+	}
+}
 
 // THE SAME GAME, FURTHER ON (see parts.ts): the way the ball faced through
 // all the two have alike - up to `until` - kept for the new picture of it,

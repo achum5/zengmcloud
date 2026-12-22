@@ -541,18 +541,20 @@ export const BoxScorePhone = ({
 };
 
 // A phone, by the width of the window.
-export const useIsPhone = () => {
-	const query = "(max-width: 575.98px)";
-	const [phone, setPhone] = useState(
+export const useIsPhone = () => useMatches("(max-width: 575.98px)");
+// (Room for a column beside the picture: Bootstrap's lg.)
+export const useIsWide = () => useMatches("(min-width: 992px)");
+const useMatches = (query: string) => {
+	const [matches, setMatches] = useState(
 		() => typeof window !== "undefined" && window.matchMedia(query).matches,
 	);
 	useEffect(() => {
 		const mq = window.matchMedia(query);
-		const on = () => setPhone(mq.matches);
+		const on = () => setMatches(mq.matches);
 		mq.addEventListener("change", on);
 		return () => {
 			mq.removeEventListener("change", on);
 		};
-	}, []);
-	return phone;
+	}, [query]);
+	return matches;
 };

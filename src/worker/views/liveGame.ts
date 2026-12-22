@@ -129,6 +129,8 @@ import { updateRecordForGameResult } from "../../common/updateRecordForGameResul
 
 const processInputs = (params: RouteParams<"liveGame">, ctxBBGM: any) => {
 	const obj: {
+		// The Live Games page (liveGame/AllLive.tsx), on whichever game.
+		all: boolean;
 		fromAction: boolean;
 		gid?: number;
 		playByPlay?: unknown[];
@@ -143,6 +145,7 @@ const processInputs = (params: RouteParams<"liveGame">, ctxBBGM: any) => {
 		// A replay opened at a play (see GameRecap): the events in by then.
 		startAt?: number;
 	} = {
+		all: params.type === "all",
 		fromAction: !!ctxBBGM.fromAction,
 	};
 
@@ -645,6 +648,7 @@ export default defineView({
 		if (
 			updateEvents.has("firstRun") &&
 			!inputs.fromAction &&
+			!inputs.all &&
 			(playByPlay === undefined || playByPlay.length === 0)
 		) {
 			return redirectToMenu;
@@ -899,9 +903,17 @@ export default defineView({
 
 			// A college game: the page is on the college side of the header
 			// switch (its scores bar and ticker the school's).
+			const { all } = inputs;
 			return isSchoolTid(boxScore.teams[0].tid)
-				? { ...out, college: true as const }
-				: out;
+				? { ...out, all, college: true as const }
+				: { ...out, all };
+		}
+
+		// (Nothing on it yet: it goes to a game by itself.)
+		if (inputs.all) {
+			return { all: true } as Awaited<ReturnType<typeof boxScoreToLiveSim>> & {
+				all: boolean;
+			};
 		}
 	},
 });

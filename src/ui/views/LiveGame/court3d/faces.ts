@@ -16,6 +16,7 @@ import {
 	noLineOf,
 	NONE,
 	overridesOf,
+	SMALL_TILE,
 	TILE,
 	type HeadAsk,
 	type HeadPlan,
@@ -28,8 +29,9 @@ import {
 	headsHeldNow,
 	onDetailChange,
 } from "./detail.ts";
-import { holdSize, pageRoom, roomFor, sizeOf } from "./held.ts";
-import { headPlace, storedHead, storeHead } from "./headStore.ts";
+import { holdSize, letGoHeld, pageRoom, roomFor, sizeOf } from "./held.ts";
+import { castOf, letGoWhole } from "./headCast.ts";
+import { headPlace, storedCast, storedHead, storeHead } from "./headStore.ts";
 import { coarseHere } from "./here.ts";
 import { logFailed, logLine } from "./runLog.ts";
 import { HEADS } from "./gpu/setting.ts";
@@ -65,6 +67,19 @@ export type HeadSprite = {
 	// HeadSet) - put on the card meanwhile (see gpu/scene.ts), his page copy
 	// let go of.
 	made?: HeadDeep;
+	// Its picture painted again, let go of: a new one on `to` once it is (see
+	// putOn, figure.ts pictured).
+	again?: (to: HeadSprite) => void;
+};
+// HIS HEAD WITH DEPTH PUT ON - and one made small, his picture let go of: any
+// card can draw his cast (see gpu/heads3d.ts deepDrawable), and a phone's
+// game had some 5 MB of them on its page, never drawn from again.
+const putOn = (sprite: HeadSprite, deep: HeadDeep | undefined) => {
+	sprite.deep = deep;
+	if (deep?.close) {
+		sprite.img.width = 0;
+		sprite.img.height = 0;
+	}
 };
 
 // HIS FACE FOR HIS HEAD (see sculpt.ts): faces.js's drawing of him, as
@@ -167,21 +182,41 @@ const faceSprite = async (
 	// drawn onto one in plain memory is copied back off the card first,
 	// every time (a stall of the whole page, each new pose of each man).
 	const SCALE = spriteScale();
-	const { canvas, pen: ctx } = await facePainted(
-		face,
-		noLineOf(face, overridesOf(face, colors, capOn), capOn),
-		Math.round(CROP.w * SCALE),
-		Math.round(CROP.h * SCALE),
-		[CROP.x, CROP.y, CROP.w, CROP.h],
-	);
-	// (Settled into plain pixels now, not kept as a drawing of the face
-	// to be done over whenever it is drawn from.)
-	ctx.putImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
+	const paint = async () => {
+		const { canvas, pen: ctx } = await facePainted(
+			face,
+			noLineOf(face, overridesOf(face, colors, capOn), capOn),
+			Math.round(CROP.w * SCALE),
+			Math.round(CROP.h * SCALE),
+			[CROP.x, CROP.y, CROP.w, CROP.h],
+		);
+		// (Settled into plain pixels now, not kept as a drawing of the face
+		// to be done over whenever it is drawn from.)
+		ctx.putImageData(ctx.getImageData(0, 0, canvas.width, canvas.height), 0, 0);
+		return canvas;
+	};
+	let painting = false;
 	return {
-		img: canvas,
+		img: await paint(),
 		cx: (FACE_CENTER.x - CROP.x) * SCALE,
 		cy: (FACE_CENTER.y - CROP.y) * SCALE,
 		h: FACE_H * SCALE,
+		again: (to) => {
+			if (painting) {
+				return;
+			}
+			painting = true;
+			void paint().then(
+				(canvas) => {
+					painting = false;
+					to.img = canvas;
+				},
+				(error) => {
+					// (Not asked for over and over: a plain head.)
+					logFailed("a head's picture, again", error);
+				},
+			);
+		},
 	};
 };
 
@@ -292,6 +327,8 @@ type DeepJob = {
 	unlisten?: () => void;
 	resolve: (deep: HeadDeep | undefined) => void;
 	reject: (e: unknown) => void;
+	// (Made small, and wanted as made, not only its cast: see closeHead.)
+	close?: boolean;
 };
 const deepJobs: DeepJob[] = [];
 // (A phone climbs no step of detail while any are still to come: see
@@ -360,21 +397,21 @@ const planOf = (job: DeepJob) => {
 };
 // (Each drawing made a picture in plain memory, read back - and let go of
 // once it is pixels: not kept, thirteen a head, till it is collected.)
-const tilePixels = (svg: string) =>
+const tilePixels = (svg: string, tile: typeof TILE) =>
 	svgPixelsSoon(
 		{
-			svg: tileSized(svg),
-			w: TILE.w,
-			h: TILE.h,
+			svg: tileSized(svg, tile),
+			w: tile.w,
+			h: tile.h,
 			pen: { willReadFrequently: true },
 		},
 		tileTurn,
 	);
 // (A drawing at its picture's size.)
-const tileSized = (svg: string) =>
+const tileSized = (svg: string, tile: typeof TILE) =>
 	svg
-		.replace('width="400"', `width="${TILE.w}"`)
-		.replace('height="600"', `height="${TILE.h}"`);
+		.replace('width="400"', `width="${tile.w}"`)
+		.replace('height="600"', `height="${tile.h}"`);
 // (The page short of memory - see memory.ts: the next head begun once it
 // is not. A head made is kept - its pictures and shape on the page till he
 // is first drawn, on the card all game - and its making the worker's own
@@ -456,14 +493,19 @@ export const headsWaitedOn = (): (() => void) => {
 };
 const READ_GAP_MS = 150;
 const HEAD_ROOM = 4 * HEAD_BYTES;
+// (A head made small - see headGeo.ts HEAD_SMALL: its drawings a quarter of
+// the pixels, all of it that stays on the page some 20 KB: hardly a gap,
+// and room for its making. Only its cast read back: none.)
+const SMALL_GAP_MS = 250;
+const SMALL_ROOM = HEAD_BYTES;
 let nextAt = -Infinity;
 let gapLook: ReturnType<typeof setTimeout> | undefined;
-const pacedOut = (): boolean => {
+const pacedOut = (job: DeepJob): boolean => {
 	if (!coarseHere()) {
 		return false;
 	}
 	const wait = nextAt - performance.now();
-	const roomy = pageRoom() >= HEAD_ROOM;
+	const roomy = pageRoom() >= (job.ask.small ? SMALL_ROOM : HEAD_ROOM);
 	if (wait <= 0 && roomy) {
 		return false;
 	}
@@ -479,14 +521,16 @@ const pacedOut = (): boolean => {
 	return true;
 };
 const deepNext = () => {
-	const job =
-		paging || heldShort || heldHere() || (deepJobs.length > 0 && pacedOut())
-			? undefined
-			: firstJob();
-	if (!job) {
+	const job = paging || heldShort || heldHere() ? undefined : firstJob();
+	if (!job || pacedOut(job)) {
 		return;
 	}
-	if (job.rank > 1 && !job.far && !roomFor("heads", HEAD_BYTES)) {
+	if (
+		job.rank > 1 &&
+		!job.far &&
+		!job.ask.small &&
+		!roomFor("heads", HEAD_BYTES)
+	) {
 		job.far = true;
 	}
 	if (memoryShort()) {
@@ -507,12 +551,37 @@ const deepNext = () => {
 	void (async () => {
 		// (Kept on the device: read back - see headStore.ts.)
 		const place = await headPlace(job.ask).catch(() => undefined);
+		// (Made small, only its cast kept here - see headCast.ts: his head as
+		// made read back once he is close.)
+		const lean = (deep: HeadDeep) => {
+			const light = castOf(deep);
+			letGoWhole(deep);
+			letGoHeld(deep);
+			light.close = () => closeHead(job.ask, place);
+			holdSize("heads", light, sizeOf(light), light);
+			return light;
+		};
+		const cast =
+			place && job.ask.small && !job.close
+				? await storedCast(place)
+				: undefined;
+		if (cast?.cast) {
+			deepRead += 1;
+			nextAt = performance.now();
+			pageFree();
+			job.resolve(lean(cast));
+			return;
+		}
 		const kept = place ? await storedHead(place) : undefined;
 		if (kept) {
 			deepRead += 1;
-			holdSize("heads", kept, sizeOf(kept), kept);
 			nextAt = performance.now() + READ_GAP_MS;
 			pageFree();
+			if (kept.cast && !job.close) {
+				job.resolve(lean(kept));
+				return;
+			}
+			holdSize("heads", kept, sizeOf(kept), kept);
 			kept.far = job.far;
 			job.resolve(kept);
 			return;
@@ -534,7 +603,9 @@ const deepNext = () => {
 			const made: Promise<Uint8ClampedArray | undefined>[] = [];
 			for (const svg of plan.tiles) {
 				made.push(
-					svg ? (await tilePixels(svg)).px : Promise.resolve(undefined),
+					svg
+						? (await tilePixels(svg, job.ask.small ? SMALL_TILE : TILE)).px
+						: Promise.resolve(undefined),
 				);
 			}
 			tiles = await Promise.all(made);
@@ -554,7 +625,12 @@ const deepNext = () => {
 			const deep = await buildHeadDeep(tiles, tone);
 			deepMade += 1;
 			nextAt =
-				performance.now() + (waitedOn > 0 && job.rank === 0 ? 0 : HEAD_GAP_MS);
+				performance.now() +
+				(waitedOn > 0 && job.rank === 0
+					? 0
+					: job.ask.small
+						? SMALL_GAP_MS
+						: HEAD_GAP_MS);
 			// (Kept as it was made, before anything here touches it.)
 			if (deep && place) {
 				storeHead(place, deep, sizeOf(deep));
@@ -562,13 +638,37 @@ const deepNext = () => {
 			if (deep) {
 				deep.far = job.far;
 			}
-			job.resolve(deep);
+			job.resolve(deep?.cast && !job.close ? lean(deep) : deep);
 		} finally {
 			if (paced) {
 				pageFree();
 			}
 		}
 	})();
+};
+// HIS HEAD AS MADE, once he is close (see HeadDeep `close`): read back, or
+// made again where it could not be kept.
+const closeHead = async (
+	ask: HeadAsk,
+	place: Awaited<ReturnType<typeof headPlace>>,
+): Promise<HeadDeep | undefined> => {
+	const kept = place ? await storedHead(place) : undefined;
+	if (kept) {
+		holdSize("heads", kept, sizeOf(kept), kept);
+		return kept;
+	}
+	return new Promise((resolve, reject) => {
+		deepJobs.push({
+			rank: 0,
+			at: deepAsked++,
+			ask,
+			far: false,
+			close: true,
+			resolve,
+			reject,
+		});
+		deepNext();
+	});
 };
 export const loadHeadDeep = (
 	face: FaceConfig,
@@ -588,6 +688,8 @@ export const loadHeadDeep = (
 	signal?: AbortSignal,
 	// (Never seen close: see HeadDeep `far`.)
 	far = false,
+	// (Made small: see headGeo.ts HEAD_SMALL.)
+	small = false,
 ): Promise<HeadDeep | undefined> =>
 	new Promise<HeadDeep | undefined>((resolve, reject) => {
 		if (signal?.aborted) {
@@ -606,6 +708,7 @@ export const loadHeadDeep = (
 				beards,
 				drawn: HEADS.drawn,
 				sculpt: HEAD_SCULPT.on,
+				...(small && { small }),
 			},
 			signal,
 			far,
@@ -680,13 +783,13 @@ export const headSet = (
 		let n = 0;
 		for (const sprite of held) {
 			if (sprite.made) {
-				sprite.deep = sprite.made;
+				putOn(sprite, sprite.made);
 				sprite.made = undefined;
 				n += 1;
 			}
 		}
 		held.length = 0;
-		// (None asked for with depth: see detail.ts `plain`.)
+		// (None of them could be made.)
 		if (n > 0) {
 			logLine(
 				`heads with depth: ${name}'s ${n} in, all drawn with depth from now (${((performance.now() - from) / 1000).toFixed(1)} s, ${deepRead} read back from this device and ${deepMade} made so far)`,
@@ -704,7 +807,7 @@ export const headSet = (
 							return;
 						}
 						if (shown) {
-							sprite.deep = d;
+							putOn(sprite, d);
 						} else {
 							sprite.made = d;
 							held.push(sprite);
@@ -756,8 +859,9 @@ export const loadHead = async (
 	// (His face for his head too, if he is drawn as a man - see sculpt.ts.)
 	withTex = false,
 	// (And his head with depth - see headGeo.ts: wherever he is drawn, a
-	// game or any scene, once they are on - see gpu/look.ts `head3d`.)
-	withDeep = GL_LOOK.head3d,
+	// game or any scene, once they are on - see gpu/look.ts `head3d`. Or
+	// made small: see headGeo.ts HEAD_SMALL.)
+	withDeep: boolean | "small" = GL_LOOK.head3d,
 	// (How soon his head with depth: see loadHeadDeep.)
 	rank = 1,
 	// (Wanted only till this goes: see loadHeadDeep.)
@@ -789,6 +893,7 @@ export const loadHead = async (
 						rank,
 						signal,
 						set?.far,
+						withDeep === "small",
 					)
 				: undefined;
 			deep?.catch(() => undefined);
@@ -803,7 +908,7 @@ export const loadHead = async (
 				? deep?.catch(() => undefined)
 				: deep?.then(
 						(d) => {
-							sprite.deep = d;
+							putOn(sprite, d);
 							return d;
 						},
 						() => undefined,

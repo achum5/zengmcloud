@@ -60,7 +60,20 @@ test("braking preserves ankle reach through both halves of the stride", () => {
 			for (const leg of ["legR", "legL"] as const) {
 				const a = before[leg];
 				const b = after[leg];
-				assert.closeTo(b.end.f - b.root.f, a.end.f - a.root.f, 0.0002);
+				const kept = b.end.f - b.root.f - (a.end.f - a.root.f);
+				if (Math.abs(kept) <= 0.0002) {
+					continue;
+				}
+				// Sat back, his ankle folded as far as one goes, his heel comes
+				// up - onto the ball of that foot, which stays where it was: see
+				// poses.ts JOINT_MOST. (The foot he is flat on: rolling up off
+				// it, or in the air, it goes with his hips.)
+				if (a.end.u > 0.2) {
+					continue;
+				}
+				const ball = b.tip!.f - b.root.f - (a.tip!.f - a.root.f);
+				assert.closeTo(ball, 0, 0.0105);
+				assert.closeTo(b.tip!.u, a.tip!.u, 0.01);
 			}
 		}
 	}

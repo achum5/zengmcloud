@@ -1,6 +1,5 @@
 import { formatClock } from "../../../../common/formatClock.ts";
-import { getPeriodName } from "../../../../common/getPeriodName.ts";
-import { breakText, finalText } from "../court3d/scoreBug.ts";
+import { breakText, finalText, periodText } from "../court3d/scoreBug.ts";
 import { clockAt } from "../court3d/timeline.ts";
 import type { FieldTimeline, Play, RawEvent } from "./director.ts";
 
@@ -33,16 +32,6 @@ const OUT_MOST = 2500;
 
 const readingOf = (e: RawEvent | undefined): number | undefined =>
 	e?.type === "clock" && typeof e.clock === "number" ? e.clock : undefined;
-
-// (The quarter as the bug carries it: Q1, OT, 2OT.)
-const periodOf = (quarter: number, numPeriods: number): string => {
-	const over = quarter - numPeriods;
-	return over > 0
-		? over === 1
-			? "OT"
-			: `${over}OT`
-		: `${getPeriodName(numPeriods, true)}${quarter}`;
-};
 
 // Where the picture stops the clock for something after the play, if it
 // does.
@@ -99,7 +88,7 @@ export const buildFieldClocks = (
 		}
 		if (!sameQuarter) {
 			const from = marks.at(-1)!.t;
-			const period = periodOf(play.quarter, numPeriods);
+			const period = periodText(play.quarter, numPeriods);
 			stopped.push(
 				over
 					? { from, until: Infinity, text: finalText(period) }

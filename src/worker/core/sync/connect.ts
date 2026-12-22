@@ -117,7 +117,7 @@ import {
 	updatePhase,
 	updatePlayMenu,
 } from "../../util/index.ts";
-import { liveFlagShown } from "../../util/toUI.ts";
+import { ignoreHostClosedError, liveFlagShown } from "../../util/toUI.ts";
 import { coarseConnectionChanged } from "../../util/proCollege.ts";
 import { getPhaseShown } from "../../util/liveGameGate.ts";
 import {
@@ -153,6 +153,7 @@ import { endLotteryReveal } from "./notifications.ts";
 import {} from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
+	Conditions,
 	LiveGameGoingIn,
 	LiveBox,
 	LiveScore,
@@ -1446,12 +1447,14 @@ const followBroadcast = async (
 	meta: LiveBroadcastMeta,
 	transport: FirebaseTransport,
 ): Promise<boolean> => {
-	followedBroadcast = {
+	const fromAll = allLiveOpen;
+	const follow = {
 		startedAt: meta.startedAt,
 		gid: meta.gid,
 		expiresAt: meta.expiresAt,
 		heardAt: Date.now(),
 	};
+	followedBroadcast = follow;
 	noteAnswered(meta.startedAt);
 	// Accept only this broadcast's chat (the broadcaster does the clearing).
 	void beginLiveChat(meta.gid, meta.startedAt, false);
@@ -1486,6 +1489,13 @@ const followBroadcast = async (
 			unfreezeFollower();
 			return false;
 		}
+		// (The Live Games page left meanwhile: see allLiveOpen.)
+		if (fromAll && !allLiveOpen) {
+			if (followedBroadcast === follow) {
+				leaveLiveBroadcast(meta.gid);
+			}
+			return false;
+		}
 		const { boxScore, playByPlay } = deserializeChangeset(serialized);
 		followedBroadcastPayload = {
 			startedAt: meta.startedAt,
@@ -1497,20 +1507,11 @@ const followBroadcast = async (
 		// path renders it. fromAction bypasses the deep-link guard; mpFollower
 		// tells the view to use the payload's game record.
 		//
-		// A retry skipped the freeze above; take it now, before anything can
-		// paint the result behind the playback we are about to start.
-		followerHold.take();
-		await toUI("realtimeUpdate", [
-			["gameSim"],
-			helpers.leagueUrl(["live_game"]),
-			{
-				gidOneGame: meta.gid,
-				playByPlay,
-				boxScore,
-				fromAction: true,
-				mpFollower: true,
-			},
-		]);
+		// (A retry skipped the freeze above; it's taken there, before anything can
+		// paint the result behind the playback we are about to start.)
+		if (!(await openFollowedGame(followedBroadcastPayload))) {
+			return false;
+		}
 	} catch (error) {
 		console.error("Failed to start following live broadcast", error);
 		followedBroadcast = undefined;
@@ -1676,19 +1677,8 @@ export const answerLiveOffer = async (watch: boolean) => {
 			? followedBroadcastPayload
 			: undefined;
 	if (payload) {
-		followerHold.take();
-		await toUI("realtimeUpdate", [
-			["gameSim"],
-			helpers.leagueUrl(["live_game"]),
-			{
-				gidOneGame: offered.gid,
-				playByPlay: payload.playByPlay,
-				boxScore: payload.boxScore,
-				fromAction: true,
-				mpFollower: true,
-			},
-		]);
-		if (live) {
+		const opened = await openFollowedGame(payload);
+		if (live && opened) {
 			pushFollowerState(meta);
 		}
 		return;
@@ -2159,24 +2149,63 @@ const leaveOtherFollow = (startedAt: number) => {
 	followedBroadcastPayload = undefined;
 };
 
-// Onto the live game page, in the game this device is following.
+// THE LIVE GAMES PAGE (ui LiveGame/AllLive.tsx), up on this device: a game
+// joined there opens there, whichever way it was gone to. And one still being
+// fetched as the page is left isn't opened after all: it goes from game to
+// game by itself, and nobody asked to be taken back.
+let allLiveOpen = false;
+// The tab it is up in: no other is taken from game to game.
+let allLiveTab: Conditions = {};
+export const setAllLiveOpen = (open: boolean, tab: Conditions = {}) => {
+	// (Left in a tab other than the one it was last opened in.)
+	if (!open && tab.hostID !== allLiveTab.hostID) {
+		return;
+	}
+	allLiveOpen = open;
+	allLiveTab = open ? tab : {};
+};
+
+// Onto the live game page, in the game this device is following. False: the
+// Live Games page it was for is gone, so it isn't followed either.
 const openFollowedGame = async ({
 	gid,
 	playByPlay,
 	boxScore,
 }: NonNullable<typeof followedBroadcastPayload>) => {
 	followerHold.take();
-	await toUI("realtimeUpdate", [
-		["gameSim"],
-		helpers.leagueUrl(["live_game"]),
-		{
-			gidOneGame: gid,
-			playByPlay,
-			boxScore,
-			fromAction: true,
-			mpFollower: true,
-		},
-	]);
+	const raw = {
+		gidOneGame: gid,
+		playByPlay,
+		boxScore,
+		fromAction: true,
+		mpFollower: true,
+	};
+	if (!allLiveOpen) {
+		await toUI("openWatchedGame", [
+			helpers.leagueUrl(["live_game"]),
+			raw,
+			false,
+		]);
+		return true;
+	}
+	let opened;
+	try {
+		opened = await toUI(
+			"openWatchedGame",
+			[helpers.leagueUrl(["live_game", "all"]), raw, true],
+			allLiveTab,
+		);
+	} catch (error) {
+		// (Its tab was closed.)
+		ignoreHostClosedError(error);
+		setAllLiveOpen(false, allLiveTab);
+		opened = false;
+	}
+	if (opened === false) {
+		leaveLiveBroadcast(gid);
+		return false;
+	}
+	return true;
 };
 
 // WATCHING A GAME ON THE LEAGUE'S CLOCK. Followed as a league mate's is, but
@@ -2200,41 +2229,56 @@ export const shareClockGames = async (
 	void clockGamePlays.share();
 };
 
+// A game on the league's clock as its page is given it: its plays and its row.
+// Undefined: not all of it is here (yet).
+export const clockGamePayload = async (gid: number) => {
+	const boxScore = await idb.merged.games.get(gid);
+	const saved = await idb.merged.liveGamePlayByPlay.get(gid);
+	const plays = saved
+		? {
+				playByPlay: saved.playByPlay as any[],
+				frozenRatings: saved.ratings,
+			}
+		: await clockGamePlays.get(gid);
+	return boxScore && plays
+		? {
+				playByPlay: plays.playByPlay,
+				boxScore: plays.frozenRatings
+					? { ...boxScore, frozenRatings: plays.frozenRatings }
+					: { ...boxScore },
+			}
+		: undefined;
+};
+
 let joiningClockGame: number | undefined;
-const watchClockGame = async (game: LiveClockGame): Promise<boolean> => {
+const watchClockGame = async (
+	game: LiveClockGame,
+	quiet = false,
+): Promise<boolean> => {
 	const { gid } = game;
 	// (Playing one of its own: going to another would end it for everyone.)
 	if (activeBroadcast || ownLiveSimUnderway() || joiningClockGame === gid) {
 		return false;
 	}
 	joiningClockGame = gid;
+	const fromAll = allLiveOpen;
 	const startedAt = clockStartedAt(game);
 	const lid = g.get("lid");
 	try {
 		if (followedBroadcastPayload?.startedAt !== startedAt) {
-			const boxScore = await idb.merged.games.get(gid);
-			const saved = await idb.merged.liveGamePlayByPlay.get(gid);
-			const plays = saved
-				? {
-						playByPlay: saved.playByPlay as any[],
-						frozenRatings: saved.ratings,
-					}
-				: await clockGamePlays.get(gid);
-			if (g.get("lid") !== lid || joiningClockGame !== gid) {
+			const payload = await clockGamePayload(gid);
+			if (
+				g.get("lid") !== lid ||
+				joiningClockGame !== gid ||
+				(fromAll && !allLiveOpen)
+			) {
 				return false;
 			}
-			if (!boxScore || !plays) {
+			if (!payload) {
 				throw new Error("No play-by-play");
 			}
 			leaveOtherFollow(startedAt);
-			followedBroadcastPayload = {
-				startedAt,
-				gid,
-				playByPlay: plays.playByPlay,
-				boxScore: plays.frozenRatings
-					? { ...boxScore, frozenRatings: plays.frozenRatings }
-					: { ...boxScore },
-			};
+			followedBroadcastPayload = { startedAt, gid, ...payload };
 		}
 		// (Again after the wait: its own may have been started meanwhile.)
 		if (activeBroadcast || ownLiveSimUnderway()) {
@@ -2256,18 +2300,22 @@ const watchClockGame = async (game: LiveClockGame): Promise<boolean> => {
 			heardAt: Date.now(),
 			clock: watch,
 		};
-		await openFollowedGame(payload);
+		if (!(await openFollowedGame(payload))) {
+			return false;
+		}
 		advanceClockWatch();
 		recheckLiveSpoilers();
 		clockTicker.changed();
 		return true;
 	} catch (error) {
 		syncDebugLog("clock:watch-failed", { gid, error: String(error) });
-		void logEvent({
-			type: "error",
-			text: "Couldn't load this game. Try again in a moment.",
-			saveToDb: false,
-		});
+		if (!quiet) {
+			void logEvent({
+				type: "error",
+				text: "Couldn't load this game. Try again in a moment.",
+				saveToDb: false,
+			});
+		}
 		return false;
 	} finally {
 		if (joiningClockGame === gid) {
@@ -2361,11 +2409,15 @@ setClockGamesListener(clockTicker.changed);
 // Watch a league mate's live game from where it is now: the one asked about
 // or walked out of (no gid), or any of them - the header's live scores, Watch
 // live on a schedule. Another one this device is in is walked out of first.
-export const watchLiveBroadcast = async (gid?: number): Promise<boolean> => {
+// (`quiet`: not asked for by anyone, so nothing said if it can't be.)
+export const watchLiveBroadcast = async (
+	gid?: number,
+	quiet = false,
+): Promise<boolean> => {
 	const transport = currentTransport;
 	const onClock = gid === undefined ? undefined : liveClockGame(gid);
 	if (onClock) {
-		return watchClockGame(onClock);
+		return watchClockGame(onClock, quiet);
 	}
 	const meta = gid === undefined ? roomBroadcastMeta : roomLiveGames.get(gid);
 	if (!transport || !meta || !meta.active || meta.expiresAt < Date.now()) {
@@ -2397,7 +2449,9 @@ export const watchLiveBroadcast = async (gid?: number): Promise<boolean> => {
 		followedBroadcast.left = false;
 		// Back under the spoiler hold, exactly as a fresh join sets it: the rest
 		// of the game has not happened yet as far as this screen is concerned.
-		await openFollowedGame(followedBroadcastPayload);
+		if (!(await openFollowedGame(followedBroadcastPayload))) {
+			return false;
+		}
 		pushFollowerState(meta);
 		return true;
 	}

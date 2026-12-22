@@ -637,6 +637,10 @@ const lastAt = <T extends { t: number }>(list: T[], t: number): number => {
 export const gameClockAt = (c: Clocks, t: number): number | undefined =>
 	clockAt(c.marks, t);
 
+// The period on at time t - or, between two, the one just ended.
+export const periodAt = (c: Clocks, t: number): number | undefined =>
+	c.marks[lastAt(c.marks, t)]?.period;
+
 // THE LAST TWO MINUTES: from two minutes left in the last period a team can
 // use only two more timeouts, and an overtime gives each team two of its own,
 // so from then on - the breaks after included, and the final - the score bug

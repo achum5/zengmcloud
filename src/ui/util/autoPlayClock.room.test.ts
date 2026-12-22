@@ -42,6 +42,8 @@ class Room {
 	// A game on its way from another device (its live game not landed yet).
 	onItsWay: number | undefined;
 	broken = false;
+	// How fast the games of each tip go in 3D.
+	speeds: number[] = [];
 
 	constructor(days: FakeGame[][]) {
 		this.days = days.map((games, i) => ({
@@ -181,6 +183,7 @@ const connect = async (
 					.map(({ gid }) => gid),
 				name,
 			);
+			room.speeds.push(param.speed3d);
 			state.gameSimInProgress = false;
 			return;
 		}
@@ -547,6 +550,30 @@ describe("the real clock in a cloud league", () => {
 			}
 			alex.scheduler.stop();
 		}
+	});
+
+	test("the 3D speed: the games' from the next tip, on every device", async () => {
+		const room = new Room([NIGHT(1), NIGHT(11)]);
+		const storage = new Map<string, string>();
+		const alex = await connect(room, "Alex", { inCharge: true, storage });
+		await connect(room, "Dom");
+		everyTwenty(alex);
+		alex.scheduler.setClockSpeed(1.5);
+		alex.scheduler.start();
+		await until(NOON + 7 * MIN);
+		assert.deepStrictEqual(room.speeds, [1.5]);
+		assert.strictEqual(room.snapshot!.scheduleRules![0]!.speed3d, 1.5);
+		const { clock } = room.snapshot!;
+		alex.scheduler.setClockSpeed(2);
+		await until(NOON + 17 * MIN);
+		// (The day goes on as it was.)
+		assert.deepStrictEqual(room.snapshot!.clock, clock);
+		assert.deepStrictEqual(room.speeds, [1.5, 2, 2, 2]);
+		assert.strictEqual(room.snapshot!.scheduleRules![0]!.speed3d, 2);
+		alex.scheduler.stop();
+		// (Kept through a reload.)
+		const again = await connect(room, "Alex", { inCharge: true, storage });
+		assert.strictEqual(again.scheduler.settings.rules[0]!.speed3d, 2);
 	});
 
 	test("the season's last day: the clock stops with it", async () => {

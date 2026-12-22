@@ -48,6 +48,7 @@ import {
 	finalStretchAt,
 	formatGameClock,
 	gameClockAt,
+	periodAt,
 	shotClockAt,
 } from "./clock.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
@@ -115,7 +116,7 @@ import {
 	withBaskets,
 } from "./geometry.ts";
 import { darkAndPace, dipOf, holdReady, runFrames } from "./broadcastFrames.ts";
-import { spawnCourtWorker } from "./stageCourt.ts";
+import { spawnCourtWorker, stridesAhead, stridesIn } from "./stageCourt.ts";
 import { goesOn, stagedSpan } from "./parts.ts";
 import { WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
 import {
@@ -159,6 +160,7 @@ import {
 } from "./evaluate.ts";
 import {
 	breakText,
+	periodText,
 	finalText,
 	foulsAt,
 	isBreak,
@@ -354,6 +356,17 @@ const CUT_FRAMES = 3;
 // the rest.)
 const CUT_AHEAD_MS = 1500;
 const CUT_HOLD_MOST_MS = 1000;
+// (The strides of what comes after what is shown - see stridesSoon: this much
+// of the time left between two frames at most, ms, but at least this share of
+// the page's time, since their last turn - no longer ago than this, ms. Those
+// of what is shown, a jump into it before they were in: more. And the reel
+// held on black for them: this much.)
+const STRIDES_MS = 3;
+const STRIDES_SHARE = 0.025;
+const STRIDES_NOW_MS = 8;
+const STRIDES_NOW_SHARE = 0.12;
+const STRIDES_SINCE_MS = 400;
+const STRIDES_HELD_MS = 30;
 // (On into the next part of the game in the middle of play: from this long
 // before it, screen ms - see seamSoon.)
 const SEAM_AHEAD_MS = 3000;
@@ -378,6 +391,17 @@ const WARM_MOST_MS = 1500;
 // the floor to paint, the chairs, the bowl's light: each, in the game,
 // most of a second's freeze on a phone as it does.)
 const WARM_ARENA_MS = 3000;
+// (Longer still, if it is the heads of a scene that waits for them - see
+// authored.ts headsFirst: made the first time they are wanted, and had by it
+// from then on. A phone makes them one at a time, a moment's rest after each
+// - see faces.ts HEAD_GAP_MS - so it comes up without the last of them that
+// first time: how soon it is up is the first thing there.)
+const WARM_HEADS_MS = 6000;
+const WARM_HEADS_TOUCH_MS = 3000;
+// (And only so often drawn till they are, nobody seeing any of it: the
+// page's and the card's time is the heads'. Every frame of it drawn was 12
+// seconds of the bus and all its men, whole, for nothing.)
+const WARM_WAIT_MS = 250;
 // THE PAGE'S START OVER (told the page, "settled": see stageCourt.ts START
 // ORDER) - not with its picture up out of black, but once its frames come
 // on time after that, this many in a row (no further apart than
@@ -997,10 +1021,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// to next.)
 		const { at, next } = segmentAt(plan, t);
 		const to = at ? plan[plan.indexOf(at) + 1] : next;
+		// (Everybody there from the strides he has there: once they are in.)
 		if (
 			!to ||
 			(at && (at.t1 - t) / Math.max(pace, 1e-3) > CUT_AHEAD_MS) ||
-			(cutFor?.tl === tl && cutFor.t === to.t0)
+			(cutFor?.tl === tl && cutFor.t === to.t0) ||
+			!stridesIn(tl, to.t0)
 		) {
 			return;
 		}
@@ -1016,6 +1042,43 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				wanted.left -= 1;
 			});
 		}
+	};
+	// THE STRIDES OF WHAT COMES NEXT, on a phone (see stageCourt.ts's STRIDES
+	// AHEAD): more of them in the time left after a frame, a piece asked for a
+	// frame. The reel held on black for a play whose own are not in yet: they
+	// go first.
+	const stridesHeld = () =>
+		heldNow(performance.now()) &&
+		!!game.live.timeline &&
+		!stridesIn(game.live.timeline, cutHeld!.t);
+	const strideTurns = betweenFrames(1, stridesHeld);
+	let stridesAsked = false;
+	let stridesAt = -Infinity;
+	const stridesSoon = (
+		tl: CourtTimeline,
+		t: number,
+		plan: KeySegment[] | undefined,
+	) => {
+		if (stridesAsked || !stridesAhead(tl, t, plan)) {
+			return;
+		}
+		stridesAsked = true;
+		strideTurns(() => {
+			stridesAsked = false;
+			const now = performance.now();
+			const since = Math.min(STRIDES_SINCE_MS, now - stridesAt);
+			stridesAt = now;
+			const held = stridesHeld();
+			const shown = !stridesIn(tl, t);
+			const [most, share] = shown
+				? [STRIDES_NOW_MS, STRIDES_NOW_SHARE]
+				: [STRIDES_MS, STRIDES_SHARE];
+			stridesAhead(tl, held ? cutHeld!.t : t, plan)?.on(
+				held
+					? STRIDES_HELD_MS
+					: Math.max(since * share, Math.min(most, timeLeft())),
+			);
+		});
 	};
 	// THE NEXT PART OF THE GAME WORKED OUT AHEAD, the same way: a new picture
 	// of the game, nothing about anybody in it worked out yet, and gone on
@@ -1445,6 +1508,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			heldBack(now, `no room on the page (${w}x${h})`);
 			return;
 		}
+		if (
+			gpu &&
+			warming?.first !== undefined &&
+			warming.at !== undefined &&
+			lk.headsWait &&
+			now - warming.at < WARM_WAIT_MS
+		) {
+			heldBack(now, "heads with depth");
+			return;
+		}
 		frameAt = now;
 		game.framesBegun += 1;
 		// On the graphics card - the game itself, a scene of its own with
@@ -1859,6 +1932,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const final = !staging && isFinal(tl, s.t);
 		const between = resting || (!staging && !final && isBreak(tl, s.t));
 		const ended = final || between;
+		// (Between two, the one the picture is after: the page can be on into
+		// the next by then.)
+		const after = resting
+			? onClock?.seg.rest?.period
+			: between && p.clocks
+				? periodAt(p.clocks, s.t)
+				: undefined;
+		const period =
+			after === undefined ? pc.period : periodText(after, p.numPeriods);
 		if (ended !== s.ended) {
 			s.ended = ended;
 			say({ k: "ended", on: ended });
@@ -1872,7 +1954,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (final) {
 			clockText = finalText(pc.period);
 		} else if (between) {
-			clockText = breakText(pc.period, p.numPeriods);
+			clockText = breakText(period, p.numPeriods);
 		} else if (p.clocks) {
 			const game = gameClockAt(p.clocks, s.t);
 			const shot = shotClockAt(p.clocks, s.t);
@@ -1887,12 +1969,33 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			shotText = shot === undefined ? "" : String(Math.ceil(shot - 1e-6));
 			bugShot = shot === undefined ? "" : shotClockText(shot);
 		}
+		if (onClock) {
+			// (On the second, the bug's: none left between two periods, or at the
+			// end - and not before - and an Elam Ending without one.)
+			const elam = p.clocks?.elam;
+			const left = ended
+				? 0
+				: p.clocks && !(elam && s.t >= elam.t)
+					? gameClockAt(p.clocks, s.t)
+					: undefined;
+			const clock =
+				left === undefined || !Number.isFinite(left)
+					? ""
+					: formatGameClock(
+							ended ? 0 : left < 60 ? Math.max(0.1, Math.floor(left)) : left,
+						);
+			if (heard.timeSaid !== `${period} ${clock}`) {
+				heard.timeSaid = `${period} ${clock}`;
+				say({ k: "time", q: period, clock });
+			}
+		}
 		// (The way the ball faces worked out a little ahead, each frame -
 		// see warmFaces.)
 		const warmFrom = performance.now();
 		if (!staging) {
 			warmFaces(tl, 1);
 		}
+		stridesSoon(tl, s.t, p.keyPlan);
 		const warmMs = performance.now() - warmFrom;
 		const pt = lk.paint;
 		const cr = lk;
@@ -1937,7 +2040,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			shotClock: shotText,
 			score: staging && !resting ? undefined : pc.score,
 			clock: clockText,
-			period: pc.period,
+			period,
 			arena: {
 				court: lk.floor,
 				around: lk.around,
@@ -2126,10 +2229,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					!lk.faced && detailNow().crowd && crowdFacesComing()
 						? "crowd's faces"
 						: gpu?.coming;
-				const making = makingNow() ?? arena;
+				const making =
+					makingNow() ?? (lk.headsWait ? "heads with depth" : arena);
 				if (
 					(warm.onTime >= WARM_ON_TIME && !making) ||
-					shownAt - warm.first >= (arena ? WARM_ARENA_MS : WARM_MOST_MS)
+					shownAt - warm.first >=
+						(lk.headsWait
+							? touch
+								? WARM_HEADS_TOUCH_MS
+								: WARM_HEADS_MS
+							: arena
+								? WARM_ARENA_MS
+								: WARM_MOST_MS)
 				) {
 					warming = undefined;
 					headsLet();

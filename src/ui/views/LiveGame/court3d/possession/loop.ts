@@ -253,10 +253,13 @@ type Catch = { at: number; from: number };
 // the play's way, shifted over by how far off it he is, the shift let go
 // over a moment (this long at the least, ms, and as long again as making it
 // up at under half his top speed takes - no longer than this, and done by
-// the next thing of his that pins him: this long before it).
+// the next thing of his that pins him: this long before it - but never
+// quicker than this share of his top speed: a man still well short of it as
+// it starts does it from where he has got to, on his way, not whisked there).
 const MERGE_LEAST = 600;
 const MERGE_MOST = 2000;
 const MERGE_BEFORE = 150;
+const MERGE_HARD = 0.8;
 const mergedFrom = (
 	want: Wanted["want"],
 	q: Sample,
@@ -275,6 +278,8 @@ const mergedFrom = (
 	}
 	const T = Math.max(
 		STEP_MS * 2,
+		// (Half as quick again through the middle of it as over the whole.)
+		(1500 * gap) / (MERGE_HARD * top),
 		Math.min(
 			MERGE_MOST,
 			MERGE_LEAST + (1000 * gap) / (0.4 * top),

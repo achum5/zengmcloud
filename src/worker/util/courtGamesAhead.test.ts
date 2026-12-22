@@ -24,6 +24,17 @@ describe("3D games staged ahead", () => {
 		);
 		assert.deepEqual(gamesLikeliestWatched(night, 3, [3, 4], 10), [12, 10]);
 	});
+	test("the games on the league's clock after its own, each once", () => {
+		const night = [game(10, 4, 9), game(11, 1, 2), game(12, 3, 7)];
+		assert.deepEqual(
+			gamesLikeliestWatched(night, 3, [], undefined, [10, 11, 12]),
+			[12, 10, 11],
+		);
+		assert.deepEqual(
+			gamesLikeliestWatched(night, 5, [], 11, [10, 11]),
+			[11, 10],
+		);
+	});
 	test("its own team off that night: the offered game", () => {
 		const night = [game(10, 4, 9)];
 		assert.deepEqual(gamesLikeliestWatched(night, 3, [], 10), [10]);

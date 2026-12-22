@@ -41,7 +41,6 @@ import {
 	attacks,
 	basketsSwitched,
 	depthOf,
-	setBaskets,
 	withBaskets,
 	BENCH_SEATS,
 	benchLaneY,
@@ -164,6 +163,13 @@ import {
 } from "./jumpers.ts";
 import { caromFrom, caromOf, downCost, farCost } from "./carom.ts";
 import {
+	type Hand as WhoseHand,
+	fightOver,
+	LEG_LEAST,
+	looseTo,
+	tapOf,
+} from "./fight.ts";
+import {
 	BOARD_BACK,
 	BOARD_HALF,
 	BOARD_LOW,
@@ -239,6 +245,7 @@ import {
 	meetAtJoins,
 	sizesHimUp,
 	STEP_MS,
+	STEPPED_FROM,
 	stepTimeline,
 } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
@@ -297,6 +304,10 @@ import {
 	inSecondHalf,
 	joinsLive,
 	partsOf,
+	PERIOD_LEAD,
+	periodAt,
+	periodFrom,
+	startsPeriod,
 	throughLine,
 	trimBefore,
 	type Undo,
@@ -588,7 +599,7 @@ export type Track = {
 	faces: [number, 1 | -1][];
 	// From each moment until his next move, what he stands looking at (the
 	// middle of a huddle, the rim from the free throw line).
-	looks: [number, Pt][];
+	looks: [number, Pt | undefined][];
 	shown: [number, boolean][];
 	// Eased aside off a man he would otherwise be standing on (see
 	// keepApart), in order of when each starts.
@@ -935,6 +946,10 @@ export type CourtTimeline = {
 	// From when on the baskets are switched - the start of the game's first
 	// part in the second half (see geometry.ts, parts.ts's inSecondHalf).
 	switchedFrom?: number;
+	// The stretches between the end of a period and the start of the next,
+	// where there is nothing - gone straight past (see show.ts, and parts.ts's
+	// EACH PERIOD BEGINS AFRESH).
+	gaps?: [number, number][];
 	tracks: Map<number, Track>;
 	// How low each man the game has ratings for keeps his dribble, his own
 	// way (-1 to 1: see dribbleArm) - by his handle.
@@ -1187,7 +1202,7 @@ const hurtFor = (pid: number, t: number): { anim: AnimName; down: boolean } => {
 };
 
 // Positions in the order a lineup fills its slots: guards out top, bigs low.
-const POS_RANK: Record<string, number> = {
+export const POS_RANK: Record<string, number> = {
 	PG: 0,
 	G: 1,
 	SG: 2,
@@ -1343,6 +1358,17 @@ const CHAIR_LONGER = 400;
 // on his way to his own, round the other side's this far out from it.)
 const CHAIRS_CLEAR = 50;
 const CHAIRS_OUT = 900;
+const frontOf = (c: Chair): Pt => ({
+	x: c.x + Math.cos(c.yaw) * CHAIR_STEP,
+	y: c.y + Math.sin(c.yaw) * CHAIR_STEP,
+});
+// (Still sat there this long (ms) past the end of a part that ends in the
+// break; and, a period begun out of it, this long as the picture comes back.)
+const CHAIRS_STAY = 3000;
+const PERIOD_SAT = 400;
+// Where the ball goes back in from as a period starts: the middle, by the
+// table.
+const PERIOD_IN: Pt = { x: COURT_W / 2, y: -1.4 };
 const CHAIRS_PAST = 3.4;
 // Of passes off a live dribble, how many go one-handed: on the move, stood.
 const PUSH_SHARE: [number, number] = [0.9, 0.5];
@@ -2397,6 +2423,14 @@ const CAROM_LOW = 8;
 const CAROM_SPARE = 150;
 const CAROM_LATE_MS = 400;
 const CAROM_CRASH = 0.75;
+// FOUGHT FOR (see Director.foughtOver): the men this near where it comes
+// down into reach have a hand up to it (ft), about this far up off the floor
+// (ft) - no hand on it lower than this (ft) - and the man who gets it off
+// one has his hands up to it this long before and after (ms).
+const FOUGHT_FAR = 9;
+const FOUGHT_UP = 1.4;
+const FOUGHT_LOW = 6.5;
+const FOUGHT_HANDS_MS = 240;
 // (Out of bounds off it later than that by more than this (ms), it is not
 // left to go where it would: knocked the nearest way out.)
 const CAROM_LATE = 250;
@@ -4062,7 +4096,7 @@ const offTheLane = (B: Pt, c: { at: Pt; out: Pt; r: number; lane: Pt }): Pt => {
 
 class Director {
 	T = 0;
-	private readonly rng: CourtRng;
+	private rng: CourtRng;
 	readonly tracks = new Map<number, Track>();
 	private readonly pos = new Map<number, Pt>();
 	private readonly face = new Map<number, 1 | -1>();
@@ -4419,6 +4453,9 @@ class Director {
 	private readonly jostles = new Set<Move>();
 
 	private readonly events: RawEvent[];
+	// The line his part ends on, if that starts the next period: he goes no
+	// further than the break (see parts.ts's EACH PERIOD BEGINS AFRESH).
+	breaksAt: number | undefined = undefined;
 	// The sim's full shot clock: 24, or a college game's 30 (see
 	// clock.ts shotClockLength).
 	private readonly shotClockFull: number;
@@ -5088,12 +5125,32 @@ class Director {
 		}
 	}
 
-	// Whatever run `go` just gave him, he makes shadowing `man`.
-	private marks(d: number, man: number, before: number) {
+	// Whatever run `go` just gave him at `t0`, he makes shadowing `man`. (No
+	// run at all - he is right where he should be for it - and the man he was
+	// on last somebody else: his new man's from then on all the same, a run
+	// that goes nowhere saying so. Else he went on after his old man, two of
+	// them on one and nobody on the other.)
+	private marks(d: number, man: number, before: number, t0: number) {
 		const moves = this.track(d)?.moves;
-		if (moves && moves.length > before) {
-			this.marking.set(moves.at(-1)!, man);
+		if (!moves) {
+			return;
 		}
+		if (moves.length === before) {
+			const had = moves.findLast((m) => this.marking.has(m));
+			if (!had || this.marking.get(had) === man) {
+				return;
+			}
+			const at = this.posOf(d);
+			const from = Math.max(t0, this.free.get(d) ?? 0, moves.at(-1)!.t1);
+			moves.push({
+				t0: from,
+				t1: from + 1,
+				from: { ...at },
+				to: { ...at },
+				anim: "slide",
+			});
+		}
+		this.marking.set(moves.at(-1)!, man);
 	}
 
 	// The same, but arriving no later than `by` if he can (a slower man takes
@@ -9392,7 +9449,7 @@ class Director {
 				there = this.go(pid, at, off, pace, far ? "run" : "walk");
 			}
 			if (man !== undefined) {
-				this.marks(pid, man, n);
+				this.marks(pid, man, n, off);
 			}
 			if (face !== undefined) {
 				this.turn(pid, there, face);
@@ -9740,12 +9797,15 @@ class Director {
 			}
 			const sent = this.backAfter.has(pid);
 			const n = this.track(pid)?.moves.length ?? 0;
+			const off = sent
+				? t
+				: readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80);
 			const back = this.runBack(
 				pid,
 				guardSpot(team, spots[j] ?? spots[0]!),
-				sent ? t : readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80),
+				off,
 			);
-			this.marks(pid, man, n);
+			this.marks(pid, man, n, off);
 			// Back down the floor, he calls out who he has.
 			if (!sent) {
 				this.gesture(
@@ -9937,7 +9997,7 @@ class Director {
 				d > 25 ? JOG : WALK * 1.4,
 				d > 25 ? "run" : "walk",
 			);
-			this.marks(pid, man, n);
+			this.marks(pid, man, n, from);
 			if (man === inbounder) {
 				this.lookAt(pid, arrive, oob);
 			} else {
@@ -10228,7 +10288,7 @@ class Director {
 					by + 120,
 					"run",
 				);
-				this.marks(d, pid, n);
+				this.marks(d, pid, n, t0 + 60 + j * 50);
 				this.turn(d, Math.max(by + 120, this.free.get(d) ?? 0), -dir as 1 | -1);
 			}
 		});
@@ -15413,7 +15473,7 @@ class Director {
 			slide ? (-attackDir(team) as 1 | -1) : undefined,
 		);
 		if (man !== undefined) {
-			this.marks(d, man, n);
+			this.marks(d, man, n, start);
 		}
 	}
 
@@ -16734,6 +16794,10 @@ class Director {
 		// Who comes after him (his own man, unless somebody else fouls him
 		// on it).
 		chaser = this.defenderOf(shooter),
+		// When the period is out on it, if it is (see clockOut) - and up this
+		// long (ms) after his line has him up, or before it.
+		out?: (caught: number) => number,
+		off = 0,
 	): number {
 		const t0 = t;
 		const rim = rimPt(team);
@@ -16749,10 +16813,9 @@ class Director {
 			? undefined
 			: inboundCaught(this.ball, prior?.actionStart ?? t0, Infinity);
 		// When it has to be up (its line is the gather - see stageShot).
+		const from = live ? prior.actionStart : (inbound ?? t);
 		const due =
-			(live ? prior.actionStart : (inbound ?? t)) +
-			(gap ?? 2) * 1000 -
-			HEAVE_GATHER;
+			(out?.(inbound ?? t) ?? from + (gap ?? 2) * 1000) + off - HEAVE_GATHER;
 		const h = this.holder;
 		if (h === undefined) {
 			t = this.pickUp(shooter, t, SPRINT) + 150;
@@ -16790,7 +16853,11 @@ class Director {
 		const S = this.posOf(shooter);
 		const ms = due - t + (shoot ? -HEAVE_PICK_UP : HEAVE_GATHER);
 		const room = dist(S, rim) - HEAVE_NEAREST;
-		const run = Math.max(0, Math.min(room, reachIn(ms, HEAVE_RUN)));
+		// (As far as he gets at his own best - a slow man less far - straight
+		// there, whatever pace the trip is at: there by then, not still on his
+		// way as the horn goes.)
+		const slow = Math.min(1, this.quick(shooter));
+		const run = Math.max(0, Math.min(room, reachIn(ms, HEAVE_RUN * slow)));
 		const u = unitVec(S, rim);
 		const P =
 			ms > 300 && run > 2
@@ -16799,14 +16866,19 @@ class Director {
 		const start = t;
 		if (P !== S) {
 			this.hold(shooter, t, "dribble");
+			const pace = Math.max(HEAVE_EASY, paceFor(run, ms, 0, HEAVE_RUN * slow));
+			const k = this.paceK;
+			this.paceK = 1;
 			t = this.go(
 				shooter,
 				P,
 				t,
-				Math.max(HEAVE_EASY, paceFor(run, ms, 0, HEAVE_RUN)),
+				pace >= QUICK_FROM ? pace / slow : pace,
 				"dribble",
 				dir,
+				{ lane: 0 },
 			);
+			this.paceK = k;
 		} else if (shoot && ms > 0) {
 			// (In as far as he goes already: on his dribble where he is till
 			// the clock is all but out - not up with it while time is left.)
@@ -18694,6 +18766,12 @@ class Director {
 					}
 				}
 			}
+		}
+		// In the lane with nothing called for him there - run out ahead for it
+		// on a break, or hit cutting in - he goes up his own way
+		// from in there, a floater or a hook, not a jumper (see laneFinish).
+		if (zone === "lowPost" && style === "plain") {
+			style = this.laneFinish(shooter, t);
 		}
 		const dunkFinish =
 			plan.kind !== "foul" &&
@@ -21823,7 +21901,13 @@ class Director {
 				// (Off the rim the way it came off: of the ways it can be
 				// taken, no sooner than the sim has it, if it can be had that
 				// late. Never straight to him instead - the ball swerving
-				// off the rim.)
+				// off the rim. Or fought for first: see foughtOver.)
+				const won = blocked
+					? undefined
+					: this.foughtOver(r, t, from, vel, team, due?.[1]);
+				if (won !== undefined) {
+					return won;
+				}
 				return this.reboundOff(
 					r,
 					t,
@@ -21929,6 +22013,141 @@ class Director {
 			floor?.h0 ?? (blocked ? 1.4 : 3.2),
 		);
 		return t0 + span - 100;
+	}
+
+	// FOUGHT FOR (see fight.ts): a miss off the rim at `t`, from `from` going
+	// `vel`, that a hand gets to before it is r's - his own, a mate's, one of
+	// theirs, whichever it is drawn to be, or the next one there - and knocks
+	// loose, up again and out to him: it is his no later than the clock on
+	// screen can wait for it (`latest`, see caromDue). Who is really under
+	// it, and where, is worked out again from where the floor has all ten
+	// (see board.ts tipFor); the time it takes is this. Returns when he has
+	// it - or undefined: not one of those, nobody near enough, no time.
+	private foughtOver(
+		r: number,
+		t: number,
+		from: Pt3,
+		vel: Pt3,
+		team: Side,
+		latest: number | undefined,
+	): number | undefined {
+		const fight = fightOver(r, t);
+		if (!fight) {
+			return undefined;
+		}
+		// (About where it comes down into reach.)
+		const drop = from.z - TIP_AT.u - FOUGHT_UP;
+		const s =
+			(vel.z + Math.sqrt(Math.max(0, vel.z * vel.z + 2 * GRAVITY * drop))) /
+			GRAVITY;
+		const c = clampPt({ x: from.x + vel.x * s, y: from.y + vel.y * s });
+		const at = t + s * 1000;
+		const mine = this.teamOf(r);
+		const nearest = (side: Side) =>
+			this.slots(side)
+				.filter((p) => p !== r && dist(this.posAt(p, at), c) <= FOUGHT_FAR)
+				.sort(
+					(a, b) => dist(this.posAt(a, at), c) - dist(this.posAt(b, at), c),
+				)[0];
+		const who: Record<WhoseHand, number | undefined> = {
+			self: r,
+			mate: nearest(mine),
+			other: nearest(other(mine)),
+		};
+		for (const whose of new Set<WhoseHand>([
+			fight.whose,
+			"other",
+			"mate",
+			"self",
+		])) {
+			const h = who[whose];
+			if (h === undefined) {
+				continue;
+			}
+			const back = this.standing();
+			let won: number | undefined;
+			this.reboundOff(h, t, from, vel, team, false, undefined, (B, tt) => {
+				won = this.looseTo(r, h, B, tt, fight.lasts, team, latest);
+				return won ?? tt;
+			});
+			if (won !== undefined) {
+				return won;
+			}
+			back();
+		}
+		return undefined;
+	}
+
+	// Off h's hand at B, and to r `lasts` seconds on (or as long as there
+	// is): on his way to where it comes down to him (see fight.ts looseTo),
+	// up for it again, or his hands up to it, or it taken off the floor on
+	// the hop. Returns when he has it.
+	private looseTo(
+		r: number,
+		h: number,
+		B: Pt3,
+		t: number,
+		lasts: number,
+		team: Side,
+		latest: number | undefined,
+	): number | undefined {
+		if (B.z < FOUGHT_LOW) {
+			return undefined;
+		}
+		const s = Math.min(lasts, ((latest ?? Infinity) - t) / 1000);
+		if (s < LEG_LEAST) {
+			return undefined;
+		}
+		const top = t + s * 1000;
+		if (r === h) {
+			// (Bobbled: his again as he comes down.)
+			this.fly(t, top, B, { pid: r });
+			this.hold(r, top, "hold");
+			this.scramble(r, top, this.posOf(r), t);
+			return top;
+		}
+		const to = looseTo(
+			B,
+			s,
+			this.posAt(r, t),
+			tapOf(r, t, this.teamOf(h) === this.teamOf(r) ? "mate" : "other"),
+			{ spot: this.posAt(h, t), peak: Math.max(0, B.z - TIP_AT.u) },
+		);
+		if (!to) {
+			return undefined;
+		}
+		const lead = to.how === "board" ? BOARD_TOP : FOUGHT_HANDS_MS;
+		if ((this.free.get(r) ?? 0) > t) {
+			this.cutShort(r, t);
+		}
+		this.letGo(r, t, true);
+		this.goBy(
+			r,
+			to.spot,
+			t,
+			top - Math.min(BOARD_CARRY, lead),
+			"run",
+			(rimPt(team).x >= to.spot.x ? 1 : -1) as 1 | -1,
+			BURST,
+		);
+		if (to.how === "board") {
+			this.goUpFor(r, top - BOARD_TOP, to.spot, team, to.peak, true);
+		} else {
+			this.act(r, to.how, top - lead, top + FOUGHT_HANDS_MS, {
+				look: { x: to.C.x, y: to.C.y },
+			});
+			this.free.set(r, Math.max(this.free.get(r) ?? 0, top + FOUGHT_HANDS_MS));
+		}
+		if (to.hop) {
+			const land = t + to.hop.s * 1000;
+			this.fly(t, land, B, to.hop.F);
+			this.fly(land, top, to.hop.F, { pid: r });
+		} else {
+			this.fly(t, top, B, { pid: r });
+		}
+		this.hold(r, top, "hold");
+		this.scramble(r, top, to.spot, t, !!to.hop);
+		return top;
 	}
 
 	// OUT OFF A MISS.
@@ -24553,16 +24772,23 @@ class Director {
 					this.beat(i, type, T, T + 1);
 					break;
 				}
-				let over = T + 1100;
+				// (As far as this part goes, the break: the next one starts out of
+				// it - see beginsPeriod.)
+				const last = this.breaksAt === i;
+				let over = last ? T : T + 1100;
 				if (this.beats.at(-1)?.type !== "endOfPeriod") {
 					this.effect("whistle", T, { call: "stop", team: this.offense });
 					over = this.toHuddles(i, T, false);
 				} else if (this.holder !== undefined) {
 					this.hold(this.holder, T, "hold");
 				}
-				this.inboundAt = { x: COURT_W / 2, y: -1.4 };
+				this.inboundAt = { ...PERIOD_IN };
 				this.phase = "inboundSide";
 				this.beat(i, type, T, over);
+				const look = this.shots.at(-1);
+				if (last && look) {
+					look.t1 = Math.max(look.t1, this.T);
+				}
 				break;
 			}
 			case "injury": {
@@ -28311,10 +28537,7 @@ class Director {
 			);
 			return men.map((pid, j) => ({ pid, at: chairs[j] ?? chairs[0]! }));
 		});
-		const front = (c: Chair): Pt => ({
-			x: c.x + Math.cos(c.yaw) * CHAIR_STEP,
-			y: c.y + Math.sin(c.yaw) * CHAIR_STEP,
-		});
+		const front = frontOf;
 		// (Not through the other side's huddle on the way to his own, along
 		// the sideline from the far end of the floor: round in front of it,
 		// out past their coach.)
@@ -28394,26 +28617,151 @@ class Director {
 		const tc = Math.max(at + 800, sat);
 		const over = tc + (long ? 1700 : 1300) + CHAIR_LONGER;
 		// Up as the break ends, all together, onto their feet where they
-		// were before they sat.
-		const up = over - CHAIR_UP_MS;
+		// were before they sat. (The end of a period, his part's: sat there
+		// still as it ends - see beginsPeriod.)
+		const stays = !long && this.breaksAt !== undefined;
+		const up = stays ? over + CHAIRS_STAY : over - CHAIR_UP_MS;
 		([0, 1] as const).forEach((t) => {
-			const face = huddleFace(t);
 			for (const { pid, at: c } of seats[t]!) {
-				this.act(pid, "chairSit", down.get(pid) ?? tc, up, { look: face });
-				this.act(pid, "chairUp", up, over, { look: face });
-				this.shift(pid, front(c), up + CHAIR_UP_MS * 0.1, over - 60);
+				this.act(pid, "chairSit", down.get(pid) ?? tc, up, {
+					look: huddleFace(t),
+				});
+				if (!stays) {
+					this.upFromChair(pid, c, t, up);
+				}
 			}
 			// (Put out as they get there.)
 			this.huddles.push({
 				team: t,
 				called: at,
 				t0: Math.max(at + 600, first[t]! - CHAIRS_OUT),
-				t1: over + CHAIRS_CLEAR,
+				t1: (stays ? up : over) + CHAIRS_CLEAR,
 				seats: seats[t]!,
 			});
 		});
 		this.shots.push({ t0: tc, t1: over, kind: i % 3 ? "wide" : "crowd" });
 		return over;
+	}
+
+	private upFromChair(pid: number, c: Chair, t: Side, up: number) {
+		this.act(pid, "chairUp", up, up + CHAIR_UP_MS, { look: huddleFace(t) });
+		this.shift(pid, frontOf(c), up + CHAIR_UP_MS * 0.1, up + CHAIR_UP_MS - 60);
+	}
+
+	// A PERIOD BEGUN AFRESH (see parts.ts): the line that starts it, `i`, at
+	// `at`, by a director who has staged nothing before it. What it goes on
+	// from, he reads off the lines before - and has both teams sat in their
+	// huddles, the ball with an official by the table, and then up out of them.
+	beginsPeriod(i: number, at: number) {
+		for (let k = 0; k < i; k++) {
+			this.readPast(k);
+		}
+		const e = this.events[i]!;
+		this.T = at;
+		this.rng = makeCourtRng(`court|${this.gid ?? 0}|${i}`);
+		this.replaced.clear();
+		this.chairLog.length = 0;
+		for (const [pid, k] of this.chair) {
+			this.chairLog.push({ pid, t: FROM_THE_START, chair: k });
+		}
+		const up = at + PERIOD_LEAD + PERIOD_SAT;
+		// (Put there as it begins, wherever the period before left him: his
+		// first step no sooner than that - see stepper.ts's STEPPED_FROM.)
+		const stand = (tr: Track, on: boolean, start: Pt) => {
+			tr.start = start;
+			tr.shown = [[-Infinity, on]];
+			tr.moves = [
+				{
+					t0: at + STEPPED_FROM,
+					t1: at + STEPPED_FROM + 1,
+					from: { ...start },
+					to: { ...start },
+					anim: "walk",
+				},
+			];
+			this.pos.set(tr.pid, start);
+			this.free.set(tr.pid, at);
+		};
+		for (const tr of this.tracks.values()) {
+			stand(tr, false, this.seatOf(tr.pid));
+		}
+		for (const t of [0, 1] as const) {
+			const chairs = huddleChairs(t);
+			const seats = this.slots(t).map((pid, j) => ({
+				pid,
+				at: chairs[j] ?? chairs[0]!,
+			}));
+			for (const { pid, at: c } of seats) {
+				stand(this.tracks.get(pid)!, true, { x: c.x, y: c.y });
+				this.lookAt(pid, at, huddleFace(t));
+				this.act(pid, "chairSit", at, up, { look: huddleFace(t) });
+				this.upFromChair(pid, c, t, up);
+			}
+			this.huddles.push({
+				team: t,
+				called: at,
+				t0: at,
+				t1: up + CHAIR_UP_MS + CHAIRS_CLEAR,
+				seats,
+			});
+		}
+		// (The look round the building the picture comes back from.)
+		this.shots.push({ t0: at, t1: at + PERIOD_LEAD, kind: "wide" });
+		const ball = breakOfficialBall(PERIOD_IN);
+		this.ball = [{ kind: "rest", t0: at, at: ball }];
+		this.ballAt = { ...ball };
+		this.official = { ...ball };
+		this.offense = this.nextAttack(i) ?? this.offense;
+		this.poss.length = 0;
+		this.poss.push([at, this.offense]);
+		this.inboundAt = { ...PERIOD_IN };
+		this.phase = "inboundSide";
+		this.tension.push([at, this.tensionNow(i)]);
+		this.seats.push([at, this.seatsNow(i)]);
+		this.feet.push([at, this.feetNow(i)]);
+		this.beat(i, e.type, at, up + CHAIR_UP_MS);
+		this.readClock(e, i);
+		this.noteClock(e);
+	}
+
+	// What a line gone by leaves for those after it, none of it played: the
+	// score, the subs - who is on the floor, since when, and who went back to
+	// which chair - the clock, and each man's run of makes. And how many of
+	// each kind of shot he has had, for his ways of getting them off to go on
+	// by turns (see turnOf).
+	private readPast(k: number) {
+		const e = this.events[k];
+		if (!e || typeof e.type !== "string") {
+			return;
+		}
+		this.trackScore(e.type === "sub" ? { ...e, silent: true } : e);
+		if (!isLineItem(e)) {
+			return;
+		}
+		if (e.type === "period" || e.type === "overtime") {
+			this.tensionNow(k);
+		}
+		const zone = ATTEMPT_ZONE[e.type];
+		const { pid } = e;
+		if (zone && typeof pid === "number") {
+			const came = resultOf(this.peek(k, 1)[0]?.e.type ?? "")?.kind;
+			if (came) {
+				this.makesInARow.set(
+					pid,
+					came === "make" ? (this.makesInARow.get(pid) ?? 0) + 1 : 0,
+				);
+			}
+			if (zone === "atRim") {
+				this.dunkTurns.set(pid, (this.dunkTurns.get(pid) ?? 0) + 1);
+			} else if (zone === "three") {
+				const turns = this.deepTurns.get(pid) ?? new Map<number, number>();
+				turns.set(-1 - turns.size, turns.size);
+				this.deepTurns.set(pid, turns);
+			} else if (zone === "lowPost") {
+				this.postUps += 1;
+			}
+		}
+		this.noteClock(e);
 	}
 
 	// The last of the clock at the end of the game: the side with the ball
@@ -28434,6 +28782,19 @@ class Director {
 		}
 		this.beat(i, e.type, t, t + 900);
 		this.phase = "dead";
+	}
+
+	// WHEN THE PERIOD IS OUT: as the clock on screen gets to nothing - run on
+	// from the last line, the ball live off it, from what it reads there (see
+	// shownClock); or, the ball dead, from `caught`, it caught coming in. The
+	// horn goes then and at no other time: worked out from how long what is
+	// staged for it takes, it went half a second and more after the clock was
+	// at 0.0.
+	private clockOut(e: RawEvent, gap: number, caught: number): number {
+		const c = this.shownClock;
+		return c?.live === undefined
+			? caught + gap * 1000
+			: c.live + (c.last - c.lead - (e.clock ?? 0)) * 1000;
 	}
 
 	// The seconds left on the clock when a period runs out with no shot: the
@@ -28476,17 +28837,58 @@ class Director {
 			return this.shortClock(team, gap, late);
 		}
 		if (e.reason === "noShot" && gap <= NO_SHOT_RACE && back) {
+			const out =
+				(told: (horn: number) => void) =>
+				(caught: number): number => {
+					const horn = this.clockOut(e, gap, caught);
+					told(horn);
+					return horn;
+				};
 			const pid = mine ? this.holder! : this.handlerOf(team);
 			if (late && hash01(pid * 5 + 1, Math.round(t)) < LATE_HEAVE) {
 				// (Up with it as a heave goes - see stageShot - and the horn a
 				// beat before it is out of his hands.)
-				const gather = this.raceToHeave(team, pid, t, gap) + HEAVE_GATHER;
 				const form = this.lateForm(pid, true);
-				const at = gather + form.dur * form.letGo - this.lateBy(pid, t);
-				return { at, still: this.lateShot(team, pid, gather, at, form) };
+				const lift = form.dur * form.letGo;
+				const by = this.lateBy(pid, t);
+				let horn = t;
+				const up = this.raceToHeave(
+					team,
+					pid,
+					t,
+					gap,
+					true,
+					undefined,
+					out((x) => {
+						horn = x;
+					}),
+					by - lift,
+				);
+				const gather = Math.max(up + HEAVE_GATHER, horn + by - lift);
+				// (Got to him too late for that: the horn has gone, and he
+				// keeps it.)
+				if (gather + lift - horn > LATE_BY[1]) {
+					const at = Math.max(horn, t);
+					return { at, still: Math.max(at, up) };
+				}
+				return {
+					at: horn,
+					still: this.lateShot(team, pid, gather, horn, form),
+				};
 			}
-			const at = this.raceToHeave(team, pid, t, gap, false) + HEAVE_GATHER;
-			return { at, still: at };
+			let horn = t;
+			const at = this.raceToHeave(
+				team,
+				pid,
+				t,
+				gap,
+				false,
+				undefined,
+				out((x) => {
+					horn = x;
+				}),
+			);
+			return { at: horn, still: Math.max(horn, at) };
 		}
 		const from = t;
 		t = this.develop(team, t, gap, undefined, undefined, true).t;
@@ -28495,8 +28897,9 @@ class Director {
 			// (What the clock has left once he is up the floor - and all of
 			// it run through fast but for the last of it.)
 			const out = e.reason === "noShot" ? FINAL_LOOK : FINAL_DRIBBLE;
-			t += Math.max(out, gap * 1000 - (t - from));
-			this.hurryLive(from, t - out);
+			const live = this.shownClock?.live !== undefined;
+			t = Math.max(t + (live ? 0 : out), this.clockOut(e, gap, from));
+			this.hurryLive(from, Math.max(from, t - out));
 			if (e.reason === "runOutClock") {
 				this.concede(team, t - out, t);
 			}
@@ -29053,18 +29456,10 @@ class Director {
 		return ci;
 	}
 
-	private beatSub(e: RawEvent, i: number, d: Side | undefined) {
-		const T = this.T;
-		const team: Side = d ?? 0;
-		const on: number[] = Array.isArray(e.pids) ? e.pids : [];
-		const off: number[] = Array.isArray(e.pidsOff) ? e.pidsOff : [];
-		if (this.holder !== undefined && off.includes(this.holder)) {
-			this.deadBall(T);
-		}
-		// Who has it when play goes on: the side of the next man to shoot
-		// it, or to lose it - or not the side of the next man to take it
-		// off them, or to foul.
-		let attack: Side | undefined;
+	// Who has it when play goes on after line i: the side of the next man to
+	// shoot it, or to lose it - or not the side of the next man to take it
+	// off them, or to foul.
+	private nextAttack(i: number): Side | undefined {
 		for (const { e: x } of this.peek(i, 6)) {
 			if (typeof x.pid !== "number" || !this.team.has(x.pid)) {
 				if (/^(period|overtime|endOfPeriod|gameOver|jumpBall)$/.test(x.type)) {
@@ -29073,14 +29468,24 @@ class Director {
 				continue;
 			}
 			if (/^(fga|ft$|missFt$|tov$)/.test(x.type)) {
-				attack = this.teamOf(x.pid);
-				break;
+				return this.teamOf(x.pid);
 			}
 			if (/^(stl$|pf)/.test(x.type)) {
-				attack = other(this.teamOf(x.pid));
-				break;
+				return other(this.teamOf(x.pid));
 			}
 		}
+		return undefined;
+	}
+
+	private beatSub(e: RawEvent, i: number, d: Side | undefined) {
+		const T = this.T;
+		const team: Side = d ?? 0;
+		const on: number[] = Array.isArray(e.pids) ? e.pids : [];
+		const off: number[] = Array.isArray(e.pidsOff) ? e.pidsOff : [];
+		if (this.holder !== undefined && off.includes(this.holder)) {
+			this.deadBall(T);
+		}
+		const attack = this.nextAttack(i);
 		// Play goes on once the men going off are off the floor and the men
 		// coming on are out there.
 		let ready = T + 1300;
@@ -39647,6 +40052,8 @@ class Director {
 			end: this.T,
 			from: undefined,
 			ownFrom: undefined,
+			enters: undefined,
+			gaps: undefined,
 			live: undefined,
 			joins,
 			switchedFrom: undefined,
@@ -40035,7 +40442,10 @@ const apart = (where: Map<number, JoinSpot>): Map<number, JoinSpot> => {
 const staging = <T>(players: CourtInput["players"], f: () => T): T =>
 	sameEverywhere(() => plainly(() => withHands(players, f)));
 export const compileCourt = (input: CourtInput): CourtTimeline =>
-	bodiesOf(staging(input.players, () => playsHere(input, itself)));
+	bodiesOf(
+		staging(input.players, () => playsHere(input)),
+		input.players,
+	);
 // ONE PART OF THE GAME (see parts.ts): the lines up to its start gone
 // through as for the whole game, what they put down cut back to where things
 // stand as it starts, and only its own staged on from there.
@@ -40044,7 +40454,10 @@ export const compileCourtPart = (
 	part: CourtPart,
 	last: boolean,
 ): Staged =>
-	bodiesOf(staging(input.players, () => playsHere(input, itself, part, last)));
+	bodiesOf(
+		staging(input.players, () => playsHere(input, part, last)),
+		input.players,
+	);
 // What the staging worker is asked for: the whole game, or a part of it -
 // and, a part, the director to go on from if it has none of its own (see
 // HANDED ON), and whether to hand its own on.
@@ -40053,8 +40466,9 @@ export type StageInput = CourtInput & {
 	last?: boolean;
 	goOn?: HandOn;
 	handOn?: boolean;
-	// (Its builder has a picture beside it: see clearUp.ts.)
-	tidy?: boolean;
+	// Its men's strides not to be worked out where it is staged, after it: the
+	// page's to do (see starts.ts's startsBy).
+	unstrided?: boolean;
 };
 // (Everything worked out for its men by the beat kept while it is: see
 // beatGrid.ts.)
@@ -40062,75 +40476,63 @@ export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>
 	keepingAll(() =>
 		part ? compileCourtPart(input, part, last ?? true) : compileCourt(input),
 	);
-// THE TWO HALVES OF A STAGING. A piece's PLAYS: its lines gone through, each
-// trip played out, who goes where and when, the ball with them (the
-// director, his finish, the learned floor). Then its BODIES: every man kept
-// off every other, step by step - and, after it, his strides (see
-// starts.ts). The second half goes by nothing but what the first made: the
-// piece as it stands, and the men's hands. So the two can be two builders'
-// (see stager.ts HALVES), a piece's bodies worked out on one while the next
-// piece's plays are on the other - each with only its own half of the
-// code to compile and hold. The very same piece, whoever does which.
-export type StagedPlays = {
+// THE TWO HALVES OF A STAGING. A piece LAID OUT: its lines gone through, each
+// trip played out, every man stepped through it (the director, and his
+// finish). Then PLAYED OUT: the learned floor's plays laid in it, the ball in
+// their hands, every man kept off every other, step by step - and, after it,
+// his strides (see starts.ts). The second half goes by nothing but what the
+// first made: the piece as it stands, and the game itself. So the two can be
+// two builders' (see stager.ts HALVES), a piece played out on one while the
+// next is laid out on the other - each with only its own half of the code to
+// compile and hold, and about as much to do. The very same piece, whoever
+// does which.
+export type Laid = {
 	tl: Staged & { joins?: Joins };
-	players: CourtInput["players"];
 	from: number | undefined;
 	upTo: number | undefined;
 	goneOn?: Staged["goneOn"];
 	handOn?: HandOn;
-	// (A piece the game goes on from: see bodiesOf.)
+	// (A piece the game goes on from.)
 	goesOn: boolean;
+	// (Who lines up on the lane, and when: see setOnTheLane.)
+	laneSets: Director["laneSets"];
+	// (Whether the learned floor is to be laid in it: which hand he dribbles
+	// in left for that - see Director.finish.)
+	learned: boolean;
 };
 // (Sealed, for its way from one builder to the other: one block of bytes -
 // see handOn.ts - that the page passes on as it is.)
-export type SealedPlays = { sealed: ArrayBuffer };
-export const sealedPlays = (plays: StagedPlays): SealedPlays => ({
-	sealed: handOnOf(plays, new Set(), []),
-});
-export const openedPlays = ({ sealed }: SealedPlays): StagedPlays =>
-	takenUp(sealed, []) as StagedPlays;
+export type SealedLaid = { sealed: ArrayBuffer };
+export const compileLaid = ({ part, last, ...input }: StageInput): SealedLaid =>
+	keepingAll(() =>
+		staging(input.players, () =>
+			laidHere(
+				input,
+				input.learned === true,
+				// (The director going on told already: see goneOnFrom.)
+				({ handOn: _told, ...laid }): SealedLaid => ({
+					sealed: handOnOf(laid, new Set(), []),
+				}),
+				part,
+				last ?? true,
+			),
+		),
+	);
+export const compilePlayed = (input: StageInput, { sealed }: SealedLaid) =>
+	keepingAll(() =>
+		bodiesOf(
+			staging(input.players, () =>
+				playedOut(input, takenUp(sealed, []) as Laid),
+			),
+			input.players,
+		),
+	);
 // How the first half is taken off the director that made it, before he is
 // put back where he goes on from (`goesOn`: he does): handed over as it
 // stands, or a copy of its own (`itself`).
-export type TakeOff<R> = (plays: StagedPlays) => R;
-const itself: TakeOff<StagedPlays> = (plays) =>
-	plays.goesOn ? { ...plays, tl: copyOf(plays.tl) } : plays;
-// (The lines before the plays, gone through by the other builder - the one
-// with the bodies: its share is the smaller. What the first half then has
-// to go by, beside the game itself.)
-// (`over`: where it changes over to the next, if it does with the ball in
-// play - the director in `at` gone on into it.)
-export type Followed = Omit<Through, "g"> & {
-	at: HandOn;
-	over: Join | undefined;
-};
-export const compileLines = ({
-	part,
-	last,
-	...input
-}: StageInput): Followed | undefined =>
-	keepingAll(() =>
-		staging(input.players, () => {
-			const { g, ...rest } = linesThrough(input, part);
-			const goesOn = part !== undefined && !(last ?? true);
-			const { handOn, over, back } = goneOnFrom(g, input, part, goesOn);
-			const at = over || !handOn ? handOnOfGoing(g, input) : handOn;
-			if (back) {
-				back();
-				going = g;
-			}
-			return at && { ...rest, over, at };
-		}),
-	);
-export const compilePlays = <R>(
-	{ part, last, ...input }: StageInput & { followed: Followed },
-	takeOff: TakeOff<R>,
-): R =>
-	keepingAll(() =>
-		staging(input.players, () => playsHere(input, takeOff, part, last ?? true)),
-	);
-export const compileBodies = (plays: StagedPlays): Staged =>
-	keepingAll(() => bodiesOf(plays));
+type TakeOff<R> = (laid: Laid) => R;
+const itself: TakeOff<Laid> = (laid) =>
+	laid.goesOn ? { ...laid, tl: copyOf(laid.tl) } : laid;
 // SAVE POINTS. A game is staged a piece at a time (see parts.ts), each
 // piece's director standing exactly where the whole game's would at its
 // start - and the director that staged one piece is the one that goes on
@@ -40160,6 +40562,9 @@ type Going = {
 	// if it does with the ball in play: worked out by the piece before - see
 	// goOnInto - not again by the one it starts.)
 	join: Join | undefined;
+	// (Gone on into that piece already, that far - see goOnInto: which it is,
+	// and where it starts, the men's own of it.)
+	into: { from: number; at: number; own: Map<number, number> } | undefined;
 };
 let going: Going | undefined;
 // HANDED ON (see handOn.ts). The director going on lives in the worker that
@@ -40228,6 +40633,7 @@ const takenUpGoing = (
 		next: h.next,
 		switchedFrom: h.switchedFrom,
 		join: h.join,
+		into: undefined,
 	};
 };
 // (A game is the same game by everything it is staged from.)
@@ -40275,9 +40681,11 @@ const newDirector = ({
 // stands there, all he put down for it on him yet to be finished.
 type Through = {
 	g: Going;
-	// (Where the piece starts, and where each man's own of it does.)
+	// (Where the piece starts, and where each man's own of it does - and, a
+	// period's first, where the picture comes in on it.)
 	from: number | undefined;
 	ownFrom: Map<number, number> | undefined;
+	enters: number | undefined;
 	// (Joined live to the part before: where the two change over.)
 	join: Join | undefined;
 	// (How the director came to the piece: his own, kept going; handed on;
@@ -40294,28 +40702,33 @@ const linesThrough = (
 	input: CourtInput & { goOn?: HandOn },
 	part?: CourtPart,
 ): Through => {
-	const { events, oneEnd } = input;
-	const begun = (): Going => ({
-		key: part ? goingKey(input) : "",
-		d: newDirector(input),
-		next: 0,
-		switchedFrom: undefined,
-		join: undefined,
-	});
+	const { events } = input;
+	// (No further back than the period it is in: see beginsPeriod.)
+	const first = part ? periodFrom(events, part.from) : 0;
+	const begun = (): Going => begunAt(input, part && goingKey(input), first);
 	let g: Going;
 	let how: Through["how"] = "tip";
 	if (part) {
 		const key = goingKey(input);
 		const was = going;
 		going = undefined;
-		const kept = was && was.key === key && was.next <= part.from;
+		// (One that stands at the period's start has only seen the last one
+		// out.)
+		const kept =
+			was &&
+			was.key === key &&
+			(first === 0 || was.next > first) &&
+			(was.next <= part.from ||
+				(was.into?.from === part.from && was.next <= part.to + 1));
 		const h = input.goOn;
 		const handed =
 			h &&
 			h.next <= part.from &&
-			h.next > (kept ? was!.next : 0) &&
+			h.next > (kept ? was!.next : first) &&
 			h.key === keyHash(key);
-		const up = handed ? takenUpGoing(input, key, h, begun().d) : undefined;
+		const up = handed
+			? takenUpGoing(input, key, h, newDirector(input))
+			: undefined;
 		if (up) {
 			g = up;
 			how = "handed";
@@ -40329,13 +40742,22 @@ const linesThrough = (
 		g = begun();
 	}
 	const d = g.d;
-	const worked = g.next === part?.from ? g.join : undefined;
+	// (Gone on into it already, by the piece before: from there.)
+	const into = part && g.into?.from === part.from ? g.into : undefined;
+	const worked = into || g.next === part?.from ? g.join : undefined;
 	g.join = undefined;
+	g.into = undefined;
 	const to = lastLineOf(input, part);
 	const starts = part ? pieceStarts(events) : undefined;
-	let from: number | undefined;
-	let ownFrom: Map<number, number> | undefined;
-	let join: Join | undefined;
+	d.breaksAt = part && startsPeriod(events, to + 1) ? to : undefined;
+	let from = into?.at;
+	let ownFrom = into?.own;
+	let enters: number | undefined;
+	if (part && first > 0 && part.from === first) {
+		from = periodAt(events, first);
+		enters = from + PERIOD_LEAD;
+	}
+	let join = into && worked;
 	// (The last line the part before goes on through: see A LIVE JOIN.)
 	const theirs =
 		part && part.from > 0 && joinsLive(events, part.from - 1)
@@ -40343,7 +40765,7 @@ const linesThrough = (
 			: undefined;
 	withBaskets(g.switchedFrom !== undefined, () => {
 		for (let i = g.next; i <= to; i++) {
-			if (part && i > 0 && (i === part.from || starts!.has(i))) {
+			if (part && i > first && (i === part.from || starts!.has(i))) {
 				// THE START OF A PIECE: what the director put down before it cut
 				// back to where things stand (see trimBefore) - the piece asked
 				// for, and each on the way to it, as a piece starting there has
@@ -40355,16 +40777,6 @@ const linesThrough = (
 					from = at;
 					ownFrom = own;
 				}
-				// (From the second half's first piece on, the baskets switched -
-				// see geometry.ts.)
-				if (
-					!oneEnd &&
-					g.switchedFrom === undefined &&
-					inSecondHalf(events, i)
-				) {
-					g.switchedFrom = at;
-					setBaskets(true);
-				}
 			}
 			goThrough(d, events, i);
 			if (i === theirs) {
@@ -40374,7 +40786,38 @@ const linesThrough = (
 		}
 	});
 	g.next = to + 1;
-	return { g, from, ownFrom, join, how };
+	return { g, from, ownFrom, enters, join, how };
+};
+// A director at the start of the game - or, the period from its line `first`
+// on, at the start of that (see beginsPeriod): from the second half on, the
+// baskets switched (see geometry.ts).
+const begunAt = (
+	input: CourtInput,
+	key: string | undefined,
+	first: number,
+): Going => {
+	const { events, oneEnd } = input;
+	let half: number | undefined;
+	for (let k = first; k > 0 && !oneEnd && inSecondHalf(events, k);) {
+		half = k;
+		k = periodFrom(events, k - 1);
+	}
+	const switchedFrom = half === undefined ? undefined : periodAt(events, half);
+	const d = withBaskets(switchedFrom !== undefined, () => {
+		const d = newDirector(first > 0 ? { ...input, intro: undefined } : input);
+		if (first > 0) {
+			d.beginsPeriod(first - 1, periodAt(events, first));
+		}
+		return d;
+	});
+	return {
+		key: key ?? "",
+		d,
+		next: first,
+		switchedFrom,
+		join: undefined,
+		into: undefined,
+	};
 };
 const goThrough = (
 	d: Director,
@@ -40399,27 +40842,30 @@ const goThrough = (
 // ON INTO THE TRIP THE NEXT PART TAKES OVER IN (see parts.ts's A LIVE JOIN):
 // the part's own lines gone through, its director goes through the first of
 // the next's just as the next's own will - cut back to where that one
-// starts, so both make the very same of them - and what was cut is put back
-// after, for this part's to be finished with the trip on the end of it.
-// Said back: where the two change over.
+// starts, so both make the very same of them - and then what was cut is put
+// back (`undo`), for this part's to be finished with the trip on the end of
+// it. Where he stands before it is put back is where the next part's own
+// director stands, that far into it: he goes on from there (see Going's
+// `into`), none of it gone through again. Said back with it: where the two
+// change over.
 const goOnInto = (
-	d: Director,
+	g: Going,
 	events: CourtInput["events"],
 	part: CourtPart,
 	through: number,
-): Join => {
+): { over: Join; undo: Undo } => {
+	const { d } = g;
 	const at = d.T;
 	const undo: Undo = [];
-	trimBefore(d, at, undo);
+	const own = trimBefore(d, at, undo);
 	forgetRuns(d.tracks.values());
 	for (let i = part.to + 1; i <= through; i++) {
 		goThrough(d, events, i);
 	}
-	const join = d.joinAfter(at);
-	for (const put of undo) {
-		put();
-	}
-	return join;
+	const over = d.joinAfter(at);
+	g.into = { from: part.to + 1, at, own };
+	g.next = through + 1;
+	return { over, undo };
 };
 // (All he does from `by` on let go of.)
 const trackUpTo = (tr: Track, by: number): void => {
@@ -40444,19 +40890,13 @@ const upToJoin = (tl: Staged, part: CourtPart, t: number): void => {
 };
 const lastLineOf = ({ events }: CourtInput, part: CourtPart | undefined) =>
 	part ? Math.min(part.to, events.length - 1) : events.length - 1;
-// (Those same lines, gone through by another builder: his director written
-// out where he stands after them, taken up here only to finish the piece.)
-const throughFrom = (
-	input: CourtInput,
-	{ at, ...rest }: Followed,
-): Through | undefined => {
-	const key = goingKey(input);
-	const g =
-		at.key === keyHash(key)
-			? takenUpGoing(input, key, at, newDirector(input))
-			: undefined;
-	return g && { g, ...rest };
-};
+// (Whether the next piece goes on from this one: not into the next period -
+// that one begins afresh.)
+const goesOnFrom = (
+	events: CourtInput["events"],
+	part: CourtPart | undefined,
+	last: boolean,
+): boolean => part !== undefined && !last && !startsPeriod(events, part.to + 1);
 // WHAT IS LEFT FOR THE NEXT PIECE once this one's lines are gone through, if
 // the game goes on from it: the director as he stands, written out as he will
 // stand once this piece's finish is taken back (`back`) - the very same
@@ -40478,54 +40918,50 @@ const goneOnFrom = (
 		return { handOn: undefined, over: undefined, back: undefined };
 	}
 	const handOn = input.handOn ? handOnOfGoing(g, input) : undefined;
-	const back = g.d.savePoint();
 	const through = throughLine(input.events, part);
-	const over =
+	const on =
 		through > part.to
 			? withBaskets(g.switchedFrom !== undefined, () =>
-					goOnInto(g.d, input.events, part, through),
+					goOnInto(g, input.events, part, through),
 				)
 			: undefined;
-	g.join = over;
+	const back = g.d.savePoint();
+	for (const put of on?.undo ?? []) {
+		put();
+	}
+	g.join = on?.over;
 	if (handOn) {
-		handOn.join = over;
+		handOn.join = on?.over;
 		stagedEarly({ goOn: handOn });
 	}
-	return { handOn, over, back };
+	return { handOn, over: on?.over, back };
 };
-const playsHere = <R>(
-	input: CourtInput & {
-		goOn?: HandOn;
-		handOn?: boolean;
-		followed?: Followed;
-	},
+const laidHere = <R>(
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
+	learned: boolean,
 	takeOff: TakeOff<R>,
 	part?: CourtPart,
 	last = true,
 ): R => {
-	const { events, players, gid, step, possession, floor, learned } = input;
-	const theirs = input.followed && throughFrom(input, input.followed);
 	const {
 		g,
 		from: begun,
 		ownFrom,
+		enters,
 		join,
 		how,
-	} = theirs ?? linesThrough(input, part);
+	} = linesThrough(input, part);
 	const d = g.d;
 	return withBaskets(g.switchedFrom !== undefined, () => {
-		const goesOn = part !== undefined && !last;
-		const { handOn, over, back } = theirs
-			? { handOn: undefined, over: input.followed!.over, back: undefined }
-			: goneOnFrom(g, input, part, goesOn);
-		// (As he is taken up by another builder: see KEPT OF HIS RUNS.)
+		const goesOn = goesOnFrom(input.events, part, last);
+		const { handOn, over, back } = goneOnFrom(g, input, part, goesOn);
+		// (See KEPT OF HIS RUNS.)
 		forgetRuns(d.tracks.values());
-		const nets = learned ? netsNow() : undefined;
 		const joins: Joins = { from: join, to: over };
 		const tl = d.finish(
-			nets !== undefined,
+			learned,
 			joins,
-			ownFrom && Math.min(begun!, ...ownFrom.values()),
+			ownFrom ? Math.min(begun!, ...ownFrom.values()) : begun,
 		);
 		const from = join?.t ?? begun;
 		if (from !== undefined) {
@@ -40534,6 +40970,7 @@ const playsHere = <R>(
 				tl.live = true;
 			} else {
 				tl.ownFrom = ownFrom;
+				tl.enters = enters;
 			}
 		}
 		if (over) {
@@ -40546,6 +40983,36 @@ const playsHere = <R>(
 		if (g.switchedFrom !== undefined) {
 			tl.switchedFrom = g.switchedFrom;
 		}
+		// (Played out by another builder, maybe: see KEPT OF HIS RUNS.)
+		forgetRuns(tl.tracks.values());
+		const own = takeOff({
+			tl,
+			from,
+			upTo: last ? undefined : lastLineOf(input, part) + 1,
+			...(input.handOn ? { goneOn: how } : {}),
+			...(handOn ? { handOn } : {}),
+			goesOn,
+			laneSets: d.laneSets,
+			learned,
+		});
+		// (The director going on gets back what the finish did to what he
+		// staged: the piece handed on is its own copy.)
+		if (back) {
+			back();
+			going = g;
+		}
+		return own;
+	});
+};
+// (The rest of its plays: the learned floor's laid in it, and whose hands
+// the ball is in, where, after that.)
+const playedOut = (
+	{ events, players, gid, step, possession, floor }: CourtInput,
+	laid: Laid,
+): Laid =>
+	withBaskets(laid.tl.switchedFrom !== undefined, () => {
+		const { tl, from, laneSets, learned } = laid;
+		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
 			withFloor(tl, events, players, gid ?? 0, nets, gid);
 		}
@@ -40560,40 +41027,31 @@ const playsHere = <R>(
 		keepInBounds(tl, from);
 		// (Everybody in his spot on the lane before the shooter has it, however
 		// all that has left him getting there.)
-		setOnTheLane(tl, d.laneSets, from);
+		setOnTheLane(tl, laneSets, from);
 		noFarContests(tl, from);
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
 		// (Each pass out of the hand that has it clear of the men in its way.)
 		passHands(tl, from);
-		const own = takeOff({
-			tl,
-			players,
-			from,
-			upTo: last ? undefined : lastLineOf(input, part) + 1,
-			...(input.handOn ? { goneOn: how } : {}),
-			...(handOn ? { handOn } : {}),
-			goesOn,
-		});
-		// (The director going on gets back what the finish did to what he
-		// staged: the piece handed on is its own copy.)
-		if (back) {
-			back();
-			going = g;
-		}
-		return own;
+		return laid;
 	});
-};
-const bodiesOf = ({
-	tl,
-	players,
-	from,
-	upTo,
-	goneOn,
-	handOn,
-	goesOn,
-}: StagedPlays): Staged =>
+const playsHere = (
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
+	part?: CourtPart,
+	last = true,
+): Laid =>
+	laidHere(
+		input,
+		input.learned === true && netsNow() !== undefined,
+		(laid) => itself(playedOut(input, laid)),
+		part,
+		last,
+	);
+const bodiesOf = (
+	{ tl, from, upTo, goneOn, handOn }: Laid,
+	players: CourtInput["players"],
+): Staged =>
 	withBaskets(tl.switchedFrom !== undefined, () =>
 		staging(players, () => {
 			// (Nobody inside anybody, nor where a pass goes by, staged by
@@ -40618,11 +41076,9 @@ const bodiesOf = ({
 			// (What was kept of its men on the way there - worked out before
 			// they were where they are now - left behind with them: what comes
 			// after it, his strides, starts from the piece alone.)
-			const own = goesOn ? copyOf(tl) : tl;
-			if (goesOn) {
-				for (const [pid, tr] of own.tracks) {
-					own.tracks.set(pid, trackOf(tr));
-				}
+			const own = copyOf(tl);
+			for (const [pid, tr] of own.tracks) {
+				own.tracks.set(pid, trackOf(tr));
 			}
 			if (handOn) {
 				own.handOn = handOn;

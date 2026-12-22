@@ -179,6 +179,7 @@ export const courtShow = (tl: CourtTimeline): Show<Replay> => {
 			...REPLAYS,
 			fastAt: (t) => fastAt(tl, t),
 			cuts: cameraCuts(tl),
+			...(tl.gaps ? { gaps: tl.gaps } : {}),
 			replays: tl.fx.filter(replayed).map((f) => ({
 				cue: f.t + REPLAY_AFTER,
 				replay: () => replayOf(tl, f),

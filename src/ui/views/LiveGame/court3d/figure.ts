@@ -367,6 +367,17 @@ export const drawnMiddle = (body: Body, head: V3): V3 => {
 		: { f: head.f, s: head.s, u: head.u + grow * CHIN_UNDER };
 };
 
+// His head's picture, to draw from - or none, let go of with his head with
+// depth on (see faces.ts putOn): wanted all the same (a card lost, say, and
+// what draws him not made on the next one yet), painted again.
+const pictured = (sprite: HeadSprite | undefined): HeadSprite | undefined => {
+	if (sprite?.img.width === 0) {
+		sprite.again?.(sprite);
+		return undefined;
+	}
+	return sprite;
+};
+
 // His head on its own, for a sprite to draw over his body (drawn flat - see
 // drawnMiddle).
 export const drawHeadAt = (
@@ -1151,7 +1162,7 @@ const drawHead = (
 		u: head.u,
 	});
 	const turn = Math.sign(ahead.x - c.x) || 1;
-	const sprite = look.head;
+	const sprite = pictured(look.head);
 	const cut = look.cut ?? "short";
 	const hairy = cut !== "bald" && look.hair !== look.skin;
 	// The back of his head, sized to the face that turns into it: his skull,

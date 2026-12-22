@@ -154,6 +154,8 @@ const RUN_MOST = 1500;
 const PACE_NOISE = 0.25;
 // Under this pace (feet a second) he is stood.
 const STILL = 0.2;
+// (No further apart than this, feet: the same spot.)
+const SAME_SPOT = 0.05;
 // (The new possession sim's men, stepped a twentieth of a second at a
 // time: going no quicker than this (feet a second) the whole while, and
 // getting no further than this pace over all of it, no more than this far
@@ -228,6 +230,8 @@ export type JoinSpot = { x: number; y: number; vx: number; vy: number };
 export type Joins = { from?: Join; to?: Join };
 export const JOIN_LEAD = 2500;
 export const JOIN_ON = 1000;
+// Each man stepped from this long (ms) before the first move he has.
+export const STEPPED_FROM = 1000;
 const JOIN_EASE = 1500;
 // When something of his is going on - his acts, the picture's cuts - as
 // stretches of time.
@@ -784,11 +788,39 @@ export const toMoves = (
 			next = k;
 		}
 	}
+	// (Where his last run left him, as it was laid: see settle.)
+	let ran = 0;
+	let left: Pt = { x: 0, y: 0 };
+	const offLast = (q: Sample): number => {
+		const last = moves.at(-1);
+		if (!last) {
+			return Infinity;
+		}
+		if (ran !== moves.length) {
+			ran = moves.length;
+			left = last.to;
+		}
+		return Math.hypot(left.x - q.x, left.y - q.y);
+	};
+	// (The last hair of his way - a step too short to be a run of its own:
+	// his last run goes all the way there. Left out, he stood short of his
+	// spot till his next run set off from it, and how short went by the beat
+	// he happened to be stepped on: a hair elsewhere in a clip than in the
+	// game, on the same spot in both.)
+	const settle = (q: Sample) => {
+		if (offLast(q) <= SAME_SPOT) {
+			const last = moves.at(-1)!;
+			const to = { x: q.x, y: q.y };
+			if (last.from.x === last.to.x && last.from.y === last.to.y) {
+				last.from = to;
+			}
+			last.to = to;
+		}
+	};
 	// (Stood somewhere else than his last run left him - back on the floor,
 	// the picture cut: put there, a run that goes nowhere.)
 	const place = (q: Sample) => {
-		const last = moves.at(-1);
-		if (!last || Math.hypot(last.to.x - q.x, last.to.y - q.y) > 0.05) {
+		if (offLast(q) > SAME_SPOT) {
 			moves.push({
 				t0: q.t,
 				t1: q.t + 1,
@@ -826,10 +858,7 @@ export const toMoves = (
 				L <= CREEP_FAR &&
 				L <= (CREEP_ALONG * (b.t - a.t)) / 1000
 			) {
-				const last = moves.at(-1);
-				if (!last || Math.hypot(last.to.x - a.x, last.to.y - a.y) > 0.05) {
-					place(a);
-				}
+				place(a);
 				moves.push({
 					t0: a.t,
 					t1: b.t,
@@ -849,6 +878,7 @@ export const toMoves = (
 			Math.hypot(s[i + 1]!.x - s[i]!.x, s[i + 1]!.y - s[i]!.y) < 0.01
 		) {
 			place(s[i]!);
+			settle(s[i + 1]!);
 			i += 1;
 			continue;
 		}
@@ -971,6 +1001,7 @@ export const toMoves = (
 		} else {
 			// (Going nowhere yet: there, all the same.)
 			place(a);
+			settle(b);
 		}
 		i = j;
 	}
@@ -3646,7 +3677,7 @@ export const stepTimeline = <T extends Stepped>(
 	const joins = [first, over].filter((x) => x !== undefined);
 	// When each man is stepped from, and till.
 	const beginOf = (tr: (typeof men)[number]): number => {
-		const from = Math.max(0, tr.moves[0]!.t0 - 1000);
+		const from = Math.max(0, tr.moves[0]!.t0 - STEPPED_FROM);
 		return first
 			? first.t
 			: over

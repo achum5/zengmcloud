@@ -22,6 +22,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	type ComponentProps,
 	type CSSProperties,
 	type ReactNode,
 	type RefObject,
@@ -60,7 +61,7 @@ import {
 	RecapSections,
 	type DockSection,
 } from "./RecapDock.tsx";
-import { BoxScorePhone, useIsPhone } from "./BoxScorePhone.tsx";
+import { BoxScorePhone, useIsPhone, useIsWide } from "./BoxScorePhone.tsx";
 import { Lineups, OnOff, Rotations, WithStints } from "./LineupViews.tsx";
 import { daysAndGamesText } from "../../../../common/gamesOut.ts";
 import {
@@ -1525,7 +1526,17 @@ export const LiveGamecast = ({
 	quarter,
 	periods,
 	feedKey,
+	games,
+	frame,
 }: {
+	// The Live Games page's (AllLive.tsx): the night's games, beside the
+	// picture on a wide screen and right under it on any other - and what goes
+	// for its picture.
+	games?: ReactNode;
+	frame?: Pick<
+		ComponentProps<typeof CourtFrame>,
+		"onBig" | "over" | "startBig"
+	>;
 	// Each team's box score by the quarter (see PeriodPicker).
 	periods?: BoxPeriods;
 	// What the page under the court shows has changed since this last
@@ -1673,6 +1684,7 @@ export const LiveGamecast = ({
 
 	const { refreshedLook } = useLocal(["refreshedLook"]);
 	const isPhone = useIsPhone();
+	const wide = useIsWide();
 	// Who has been on the floor so far (rotations, lineups, on/off): worked
 	// out only once one of them is shown (see WithStints).
 	const stints =
@@ -1703,7 +1715,7 @@ export const LiveGamecast = ({
 	// The page under the court, drawn as a feed (see AsFeed): once the court
 	// has its next play, in the page's spare moments - never in the way of
 	// the picture's next frame.
-	const feedNow = `${boxScore.gid}|${feedKey ?? ""}|${cursor ?? ""}|${entries.length}|${shots?.length ?? 0}|${isPhone}|${pinnedTo}|${info === undefined}|${stints === undefined}|${canReplay}|${canClip}`;
+	const feedNow = `${boxScore.gid}|${feedKey ?? ""}|${cursor ?? ""}|${entries.length}|${shots?.length ?? 0}|${isPhone}|${wide}|${pinnedTo}|${info === undefined}|${stints === undefined}|${canReplay}|${canClip}`;
 	const feedShown = useDeferredValue(feedNow);
 
 	if (refreshedLook) {
@@ -1729,6 +1741,11 @@ export const LiveGamecast = ({
 									<Linescore boxScore={boxScore} watchers />
 									<OnCourt boxScore={boxScore} />
 								</Section>
+								{games && wide ? (
+									<Section>
+										<OnCourt boxScore={boxScore} />
+									</Section>
+								) : null}
 								<Section
 									title="Plays"
 									action={
@@ -1923,6 +1940,7 @@ export const LiveGamecast = ({
 									controls={controls}
 									paused={paused}
 									fullSize={fullSize}
+									{...frame}
 								/>
 								<div className="gamecast-latest">
 									{latest ? (
@@ -1936,12 +1954,16 @@ export const LiveGamecast = ({
 									) : null}
 								</div>
 							</div>
-							<div className="col-lg-4 d-none d-lg-block">
-								<Linescore boxScore={boxScore} watchers />
-								<OnCourt boxScore={boxScore} />
-							</div>
+							{games && !wide ? null : (
+								<div className="col-lg-4 d-none d-lg-block">
+									{games}
+									<Linescore boxScore={boxScore} watchers />
+									{games ? null : <OnCourt boxScore={boxScore} />}
+								</div>
+							)}
 						</div>
 					</div>
+					{wide ? null : games}
 					<AsFeed shown={feedShown} draw={sectionsOf} />
 				</div>
 			</FeedContext.Provider>

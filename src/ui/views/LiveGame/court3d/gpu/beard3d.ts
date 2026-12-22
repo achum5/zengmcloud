@@ -567,13 +567,16 @@ export const beardsDraw = (
 		ownOne(own, at, "uHang", hang);
 		ownInt(own, at, "uComb", brows ? 1 : 0);
 		ownOne(own, at, "uLean", brows ? BROW.lean : 0.6);
+		// (As coarse a mesh as it is: a head made small's - see headGeo.ts
+		// HEAD_SMALL.)
+		const far = lod + Math.max(0, (head.deep.first ?? 0) - 1);
 		const layers = brows
-			? BROW_LAYERS[Math.min(lod, BROW_LAYERS.length - 1)]!
-			: LAYERS[Math.min(lod, LAYERS.length - 1)]! +
-				(lod === 0
+			? BROW_LAYERS[Math.min(far, BROW_LAYERS.length - 1)]!
+			: LAYERS[Math.min(far, LAYERS.length - 1)]! +
+				(far === 0
 					? Math.round((hang / LONG) * 6)
 					: hang > LONG
-						? LONG_FAR[Math.min(lod, LONG_FAR.length - 1)]!
+						? LONG_FAR[Math.min(far, LONG_FAR.length - 1)]!
 						: 0);
 		ownInt(own, at, "uLayers", layers);
 		draws.push({ chart: m.chart, vao: v.vao, n: v.n, layers });

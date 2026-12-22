@@ -24,7 +24,7 @@ jobs:
       matrix:
         run: [1, 2, 3]
         os: [ubuntu-latest]
-        v: [none-none, none-old, none-new, new-new, whole-none]
+        v: [beside-usual, whole-usual, beside-phone, whole-phone]
     env:
       SPORT: basketball
     steps:
@@ -36,11 +36,13 @@ jobs:
         with:
           node-version: "24.x"
       - run: pnpm install
+      # (beside: the faster start switched on, as its switch does. phone: an
+      # engine's heap let grow no more than an iPhone lets it past half of a
+      # tab's limit - see heapGrowthFactor in JavaScriptCore's Heap.cpp.)
       - run: |
-          V=${{ matrix.v }}; B=${V%-*}; P=${V#*-}
-          D=src/ui/views/LiveGame/court3d
-          if [ $B = whole ]; then sed -i 's/^const BUILDS_BESIDE: boolean = true;/const BUILDS_BESIDE: boolean = false;/' $D/Court3D.tsx; B=none; fi
-          sed -i "s/^export const TIDY_BUILDER: string = .*/export const TIDY_BUILDER: string = \"$B\";/; s/^export const TIDY_PAGE: string = .*/export const TIDY_PAGE: string = \"$P\";/" $D/clearUp.ts
+          V=${{ matrix.v }}
+          if [ ${V%-*} = beside ]; then sed -i 's/^\t\t\tlocalStorage.setItem("court3dMeter", "1");/&\n\t\t\tlocalStorage.setItem("court3dFastStart", "1");/' tools/court3d-memory/budget.ts; fi
+          if [ ${V#*-} = phone ]; then for s in small medium large; do echo "JSC_${s}HeapGrowthFactor=1.24" >> "$GITHUB_ENV"; done; fi
           git diff | cat
       - run: node --run build > /tmp/build.log 2>&1 || true
       - run: |

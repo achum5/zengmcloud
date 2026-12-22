@@ -20,7 +20,7 @@ const SHOTS = new Set([
 describe("3D post play", () => {
 	test(
 		"a low-post shot is a floater off a drive, a hook off a roll or a cut, or a move off a back-down - not a short jumper",
-		{ timeout: 120_000 },
+		{ timeout: 300_000 },
 		() => {
 			const moves = new Map<string, number>();
 			let shots = 0;

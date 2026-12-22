@@ -11,9 +11,12 @@ const SHOT_PLAYS = /^(fg|miss|tp|ast|tov|stl|pf|blk|orb|drb)/;
 
 describe("3D director", () => {
 	test("a man with the ball pulling up, floating it or passing out of the lane has somebody between him and the rim", () => {
+		// (Ten games: a hundred and eighty times in three of them, one or two
+		// more left the share either side of it.)
 		let decisions = 0;
 		const open: string[] = [];
-		for (const seed of ["lane-a", "lane-b", "lane-c"]) {
+		for (const c of "abcdefghij") {
+			const seed = `lane-${c}`;
 			const { tl } = compile(seed, 90);
 			const tracks = [...tl.tracks.values()];
 			for (let k = 0; k < tl.ball.length; k++) {
@@ -93,7 +96,7 @@ describe("3D director", () => {
 				}
 			}
 		}
-		assert.isAbove(decisions, 150);
+		assert.isAbove(decisions, 450);
 		assert.isAtMost(open.length / decisions, 0.02, open.join("\n"));
 	}, 900_000);
 });

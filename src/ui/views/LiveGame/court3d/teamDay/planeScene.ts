@@ -128,28 +128,17 @@ const PLANE_EMIT: Record<string, readonly [string, number]> = {
 };
 export const PLANE_STYLE: RoomStyle = {
 	albedo: PLANE_ALBEDO,
-	emit: {
-		...PLANE_EMIT,
-		// (At night: dark, the tarmac's lights orange low in them.)
-		winHi: ["#121722", 0.5],
-		winMid: ["#3d2612", 0.65],
-		winLo: ["#c46a24", 0.8],
-	},
+	emit: PLANE_EMIT,
+	outside: { of: ["winHi", "winMid", "winLo"], what: "night" },
 	logo: ["logo"],
 	fleck: ["carpet"],
 	strip: ["cove"],
 	// (The bins over the seats, not a rubber tub.)
 	surface: { bin: "paint" },
 };
-// By day: the sky in them, the wing and the ground low in them.
 export const PLANE_DAY_STYLE: RoomStyle = {
 	...PLANE_STYLE,
-	emit: {
-		...PLANE_EMIT,
-		winHi: ["#9fc4e8", 1.0],
-		winMid: ["#d7e6f2", 1.15],
-		winLo: ["#b8bcc0", 0.9],
-	},
+	outside: { of: ["winHi", "winMid", "winLo"], what: "day" },
 };
 // Flying by day or by night (a third of them by day), the same for the
 // same day.
