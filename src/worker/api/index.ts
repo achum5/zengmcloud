@@ -290,6 +290,7 @@ import {
 	type PlayerWanted,
 } from "../core/trade/lookingForPlayer.ts";
 import { getPlayer } from "../views/player.ts";
+import { latestHeadlines, newsPage } from "../views/news.ts";
 import { nationalBroadcastOf } from "../views/nationalBroadcast.ts";
 import { setTips } from "../core/season/setTips.ts";
 import { nightlyRecap } from "../util/nightlyRecap.ts";
@@ -8650,6 +8651,13 @@ const getCourtFeed = async (gid: number) => {
 // A game's story on its box score: each side's best man and the plays.
 const getGameStory = (gid: number) => gameStoryOf(gid);
 
+// The News Feed's days before the ones on the page.
+const getEarlierNews = ({
+	before,
+	...inputs
+}: Parameters<typeof newsPage>[0] & { before: number }) =>
+	newsPage(inputs, before);
+
 // A game's recap plays (see core/game/saveRecapReels.ts), to play back in 3D
 // the way a replay is. (`whole`: and the whole game, if the row kept it -
 // for each play shown as it happened in it; a recap that stages each play
@@ -9240,6 +9248,8 @@ const api = {
 		getCourtFeed,
 		courtGamesAhead,
 		getRecapFeed,
+		getEarlierNews,
+		getLatestHeadlines: latestHeadlines,
 		getGameStory,
 		getNightlyRecap,
 		getPlayerAllTime,

@@ -46,3 +46,15 @@ export const useHubUserTid = () => {
 
 export const proDayUrl = (season: number, day: number) =>
 	helpers.leagueUrl(["daily_schedule", season, day]);
+
+// Teams a view hands down by tid (as they were a season; a school's by its
+// own), for the hub's pieces off the hub.
+export const hubTeamsOf = (
+	teams: object,
+	userTid: number | undefined,
+): HubTeams => ({
+	teams: { ...teams } as HubTeams["teams"],
+	userTid,
+	dayUrl: proDayUrl,
+	standingsUrl: (season) => helpers.leagueUrl(["standings", season]),
+});

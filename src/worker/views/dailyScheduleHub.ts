@@ -16,14 +16,13 @@ import { formatEventText } from "../util/formatEventText.ts";
 import { pickRecapPlays } from "../../common/recapLength.ts";
 import type { RecapPlay, RecapPlayKind } from "../../common/recapReel.ts";
 import { gamesOutText } from "../../common/gamesOut.ts";
-import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
 import helpers from "../util/helpers.ts";
+import { clubNameOf, dealOf, personOf, signingOf } from "../util/newsFacts.ts";
 import {
 	leagueNews,
 	timeOut,
 	type HubNews,
 	type NewsDeal,
-	type NewsDealSide,
 	type NewsInjury,
 	type NewsRace,
 	type NewsSigning,
@@ -558,7 +557,7 @@ type CollegeGames = Map<
 	{ note?: string; head?: string; ranks: (number | undefined)[] }
 >;
 // The night's recap headlines, one a game, best first.
-const storiesOf = (
+export const storiesOf = (
 	games: RecapGame[],
 	{
 		collegeGames,
@@ -673,14 +672,7 @@ const newsOf = async ({
 	kept: { races: Record<string, number[]> }[];
 	standings?: RecapDayStandings;
 }): Promise<HubNews[]> => {
-	const nameOf = async (tid: number) =>
-		(await getTeamInfoBySeason(tid, season))?.name ?? "";
-	const personOf = async (pid: number) => {
-		const p = await idb.merged.players.get(pid);
-		return p
-			? { pid, name: `${p.firstName} ${p.lastName}`, value: p.valueFuzz }
-			: undefined;
-	};
+	const nameOf = (tid: number) => clubNameOf(tid, season);
 
 	const deals: NewsDeal[] = [];
 	const signings: NewsSigning[] = [];
@@ -701,46 +693,14 @@ const newsOf = async ({
 			continue;
 		}
 		if (e.type === "trade") {
-			if (!e.teams) {
-				continue;
+			const deal = await dealOf(e, age);
+			if (deal) {
+				deals.push(deal);
 			}
-			const side = async (i: 0 | 1): Promise<NewsDealSide> => {
-				const players: NewsDealSide["players"] = [];
-				let picks = 0;
-				for (const asset of e.teams![i].assets) {
-					if ("pid" in asset) {
-						const p = await personOf(asset.pid);
-						players.push(p ?? { pid: asset.pid, name: asset.name, value: 0 });
-					} else {
-						picks += 1;
-					}
-				}
-				const tid = e.tids[i];
-				return { tid, team: await nameOf(tid), players, picks };
-			};
-			deals.push({
-				eid: e.eid,
-				age,
-				...(e.date ? { date: e.date } : {}),
-				sides: [await side(0), await side(1)],
-			});
 		} else {
-			const man = await personOf(e.pids[0]);
-			if (man && !e.college) {
-				signings.push({
-					eid: e.eid,
-					age,
-					...(e.date ? { date: e.date } : {}),
-					tid: e.tids[0],
-					team: await nameOf(e.tids[0]),
-					man,
-					extension: e.type === "reSigned",
-					...(e.contract
-						? {
-								contract: `${helpers.formatCurrency(e.contract.amount / 1000, "M")} a year through ${e.contract.exp}`,
-							}
-						: {}),
-				});
+			const signing = await signingOf(e, age);
+			if (signing) {
+				signings.push(signing);
 			}
 		}
 	}
@@ -793,7 +753,7 @@ const newsOf = async ({
 		})),
 	}).slice(0, NUM_NEWS);
 };
-const SHORT_RACE: Record<string, string> = {
+export const SHORT_RACE: Record<string, string> = {
 	mvp: "MVP",
 	dpoy: "Defensive Player",
 	roy: "Rookie",

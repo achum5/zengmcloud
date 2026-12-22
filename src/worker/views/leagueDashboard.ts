@@ -26,7 +26,7 @@ import type {
 } from "../../common/types.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { processEvents, schoolTeams } from "./news.ts";
+import { latestHeadlines, processEvents, schoolTeams } from "./news.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
 import {
@@ -892,6 +892,7 @@ const updateNewsFeed = async (
 						"jersey",
 						"imgURL",
 						"imgURLSmall",
+						"name",
 						"region",
 					],
 					season: g.get("season"),
@@ -914,8 +915,25 @@ const updateNewsFeed = async (
 					)
 				: undefined;
 
+		const gate = await getLiveGate();
+		const games = (await idb.cache.games.getAll()).filter(
+			(game) => !gate.hidden.has(game.gid),
+		);
+
 		return {
 			events,
+			// (After that the page asks for them itself, every couple of
+			// seconds at most: a long sim waits on this view each day.)
+			...(updateEvents.has("firstRun")
+				? { headlines: await latestHeadlines({ college, userTid: tid }) }
+				: {}),
+			// (Something of the league's, new each day and at every move.)
+			newsAt: [
+				g.get("season"),
+				g.get("phase"),
+				games.length,
+				...events.map((event) => event.eid),
+			].join("|"),
 			teams,
 			recapNight,
 		};
