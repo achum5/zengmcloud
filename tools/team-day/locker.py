@@ -93,6 +93,16 @@ MATS = [
     ("panel", "#f1f1ee", 0.6, None),
     ("laminate", "#6d7177", 0.5, None),
     ("hanger", "#1b1c1f", 0.5, None),
+    ("chrome", "#c9ccd0", 0.25, None),
+    ("soleWhite", "#efeeea", 0.5, None),
+    ("soleDark", "#121316", 0.6, None),
+    ("shoeAccent", "#2c4f8c", 0.5, None),
+    ("clothA", "#6f737a", 0.95, None),
+    ("clothB", "#1c1e23", 0.95, None),
+    ("clothC", "#1b2433", 0.95, None),
+    ("bag", "#1c1e23", 0.8, None),
+    ("strap", "#34373d", 0.7, None),
+    ("zip", "#9a9da2", 0.4, None),
 ]
 # (The old room's own - see lockerScene.ts OLD_LOCKER_STYLE: a plate's
 # ground the wood it is on, what is painted on it the plate.)
@@ -157,6 +167,9 @@ elif OLD:
     WALL_H = 7.0
     CEIL = 10.5
 else:
+    # (Somebody else's building: its stalls black, as in the films.)
+    MATS = [(m[0], "#2f3237", *m[2:]) if m[0] == "laminate" else m for m in MATS]
+    set_materials(MATS)
     HX, HY, CH = 15.0, 11.0, 0.0
     WALL_H = 9.0
     CEIL = 9.0
@@ -331,23 +344,64 @@ def jersey(run, s, u, top, idx, plain=False):
     face(back, "jersey", normal=tuple(-N))
 
 
-def shoes(run, s, u, v, dark=False):
-    """A pair of sneakers on the floor, toes out: the sole, the toe box low
-    and round, the upper rising to the collar at the heel, the opening dark,
-    a stripe down the side."""
-    m = "shoeDark" if dark else "shoe"
-    accent = "shoe" if dark else "shoeDark"
-    for side in (-0.21, 0.21):
-        c = Vector(run.at(u, v + side, 0.0, s))
-        R = run.R @ Matrix.Rotation(rng.uniform(-0.15, 0.15), 3, "Z")
-        P = lambda x, y, z: tuple(c + R @ Vector((x, y, z)))
-        box(P(0, 0, 0.06), (1.08, 0.37, 0.12), "sole", rot=R, bevel=0.05, segments=3)
-        box(P(0.3, 0, 0.19), (0.46, 0.33, 0.16), m, rot=R, bevel=0.07, segments=3)
-        box(P(-0.13, 0, 0.27), (0.6, 0.34, 0.32), m, rot=R, bevel=0.09, segments=3)
-        box(P(-0.36, 0, 0.47), (0.3, 0.3, 0.2), m, rot=R, bevel=0.08, segments=2)
-        box(P(-0.24, 0, 0.485), (0.3, 0.2, 0.04), "plinth", rot=R, bevel=0.015, segments=1)
-        for y in (-0.172, 0.172):
-            box(P(-0.05, y, 0.25), (0.5, 0.01, 0.07), accent, rot=R)
+# WHAT THEY LEAVE ABOUT, as the references have it: shoes kicked off out in
+# front, slides, what he wore in or will wear home hung beside his jersey,
+# his bag, a towel dropped over something.
+KICKS = [("shoe", "shoeAccent"), ("shoe", "shoeDark"), ("shoeDark", "shoe"), ("shoeAccent", "shoe"), ("shoe", None), ("shoeDark", None)]
+
+
+def kicks(run, s, u, v):
+    """His pair on the floor, toes out into the room, neither just so."""
+    m, accent = rng.choice(KICKS)
+    a = run.angle + rng.uniform(-0.5, 0.5)
+    c = Vector(run.at(u, v, 0.0, s))
+    for k in (-1, 1):
+        off = Matrix.Rotation(a, 3, "Z") @ Vector((rng.uniform(-0.12, 0.12), k * rng.uniform(0.19, 0.28), 0))
+        shoe(tuple(c + off), a + rng.uniform(-0.25, 0.25), m, left=k > 0, accent=accent, size=1.06)
+
+
+def slides(run, s, u, v):
+    """His slides: a sole each, the strap over it."""
+    a = run.angle + rng.uniform(-0.8, 0.8)
+    c = Vector(run.at(u, v, 0.0, s))
+    for k in (-1, 1):
+        R = Matrix.Rotation(a + rng.uniform(-0.3, 0.3), 3, "Z")
+        o = c + Matrix.Rotation(a, 3, "Z") @ Vector((rng.uniform(-0.15, 0.15), 0.24 * k, 0))
+        outline = [(0.0, 0.14), (0.0, -0.14), (0.14, -0.18), (0.6, -0.19), (0.88, -0.2), (1.03, -0.1), (1.03, 0.1), (0.88, 0.2), (0.6, 0.19), (0.14, 0.18)]
+        loft([[o + R @ Vector((x, y, z)) for x, y in outline] for z in (0.005, 0.11)], "soleDark")
+        arc = [(math.cos(t), math.sin(t)) for t in (math.pi * i / 6 for i in range(7))]
+        loft([[o + R @ Vector((x, 0.21 * a_, 0.07 + h * b)) for a_, b in arc] + [o + R @ Vector((x, 0.17 * a_, 0.06 + (h - 0.03) * b)) for a_, b in reversed(arc)] for x, h in ((0.5, 0.25), (0.68, 0.22), (0.84, 0.16))], "clothB")
+
+
+def garment(run, s, u, v, z, mat, long=2.3, wide=1.35):
+    """Something hung on the rod side on - a hoodie, a coat, his warm-ups:
+    narrow at the hanger, full below, in folds; its sleeve down its near
+    side."""
+    seed = rng.uniform(0, 6)
+    tube([run.at(u, v, z + 0.05, s), run.at(u, v, z - 0.14, s)], 0.014, "hanger", n=5)
+    n = 14
+    rings = []
+    for k, (h, w, th) in enumerate(((0.12, 0.24, 0.06), (0.2, 0.62, 0.1), (0.36, 0.94, 0.16), (0.8, 1.0, 0.2), (1.4, 0.97, 0.2), (2.0, 1.0, 0.22), (2.3, 0.98, 0.2))):
+        ring_ = []
+        for i in range(n):
+            t = 2 * math.pi * i / n
+            a, b = math.cos(t), math.sin(t)
+            fold = 1 + (0.32 * math.sin(3 * t + seed + 0.4 * k) if k > 1 else 0)
+            ring_.append(run.at(u + a * wide / 2 * w, v + b * th * fold + 0.03 * math.sin(k * 0.9 + seed), z - h * long / 2.3, s))
+        rings.append(ring_)
+    loft(rings, mat)
+    arm_ = [(0.42, 0.34), (0.5, 0.8), (0.53, 1.35), (0.5, 1.95)]
+    loft([[run.at(u + wide * a + 0.13 * math.cos(t) * wt, v + 0.03 + 0.1 * math.sin(t) * wt, z - h * long / 2.3, s) for t in (2 * math.pi * i / 7 for i in range(7))] for (a, h), wt in zip(arm_, (0.9, 1.15, 1.05, 0.85))], mat)
+
+
+def dropped(c, mat, size=1.0, seed=0.0):
+    """A towel or a shirt dropped in a heap."""
+    C = Vector(c)
+    n = 14
+    rings = []
+    for k, (rr, h) in enumerate(((0.62, 0.0), (0.6, 0.07), (0.42, 0.16), (0.24, 0.24), (0.08, 0.25))):
+        rings.append([C + Vector((math.cos(t) * rr * size * (1 + 0.24 * math.sin(3 * t + seed) + 0.12 * math.sin(5 * t + seed * 2 + k)), math.sin(t) * rr * size * 0.8 * (1 + 0.2 * math.sin(2 * t + seed * 3)), h * size * (1 + 0.35 * math.sin(4 * t + seed + k)))) for t in (2 * math.pi * i / n for i in range(n))])
+    loft(rings, mat)
 
 
 def office_chair(run, s, u, idx):
@@ -360,28 +414,32 @@ def office_chair(run, s, u, idx):
     for k in range(5):
         a = yaw + k * 2 * math.pi / 5
         d = Vector((math.cos(a), math.sin(a), 0))
-        tube([tuple(c + Vector((0, 0, 0.32))), tuple(c + d * 1.05 + Vector((0, 0, 0.22)))], 0.06, "chairFrame", n=6)
+        side = Vector((-d.y, d.x, 0))
+        loft([[c + d * r_ + side * w_ + Vector((0, 0, z0)), c + d * r_ - side * w_ + Vector((0, 0, z0)), c + d * r_ - side * w_ * 0.7 + Vector((0, 0, z1)), c + d * r_ + side * w_ * 0.7 + Vector((0, 0, z1))] for r_, w_, z0, z1 in ((0.05, 0.1, 0.27, 0.45), (0.6, 0.08, 0.22, 0.34), (1.1, 0.05, 0.19, 0.26))], "chrome")
         cylinder(tuple(c + d * 1.05 + Vector((0, 0, 0.1))), 0.1, 0.1, "plinth", n=8, axis=(d.y, -d.x, 0))
     cylinder(tuple(c + Vector((0, 0, 0.85))), 0.07, 1.05, "metal", n=10)
     cylinder(tuple(c + Vector((0, 0, 0.5))), 0.12, 0.35, "chairFrame", n=10)
     P = lambda x, y, z: tuple(c + R @ Vector((x, y, z)))
-    box(P(0.1, 0, 1.52), (1.55, 1.6, 0.3), "chair", rot=R, bevel=0.1, segments=3)
-    # The back, leant back, its logo up on the front of it.
+    pad(P(0.1, 0, 1.51), (1.6, 1.62, 0.28), "chair", rot=R, r=0.26, puff=0.04, corner=5)
+    # The back, leant back: in at the waist, a roll for his head over it,
+    # sewn across; its logo up on the front of it.
     tilt = R @ Matrix.Rotation(-math.radians(14), 3, "Y")
     B = lambda x, y, z: tuple(c + R @ Vector((-0.72, 0, 1.6)) + tilt @ Vector((x, y, z)))
-    box(B(0, 0, 1.25), (0.22, 1.5, 2.45), "chair", rot=tilt, bevel=0.1, segments=3)
-    box(B(-0.06, 0, 0.1), (0.14, 0.4, 0.5), "chairFrame", rot=tilt)
-    lc = Vector(B(0.115, 0, 2.0))
-    du = tilt @ Vector((0, 0.3, 0))
-    dz = tilt @ Vector((0, 0, 0.3))
+    front = [(-1.0, -0.1), (-0.97, 0.02), (-0.8, 0.08), (-0.55, 0.05), (0.0, 0.0), (0.55, 0.05), (0.8, 0.08), (0.97, 0.02), (1.0, -0.1)]
+    seat_back(B, 0.76, [(0.0, 0.0, 0.8, 0.14, 0.8), (0.12, 0.06, 0.88, 0.2, 1), (0.55, 0.09, 0.94, 0.22, 1), (0.98, 0.06, 0.99, 0.22, 1), (1.02, 0.03, 0.99, 0.2, 1), (1.06, 0.05, 0.99, 0.22, 1), (1.5, 0.04, 1.0, 0.22, 1), (1.98, 0.02, 0.96, 0.2, 1), (2.14, -0.03, 0.88, 0.16, 0.8)], front, "chair")
+    seat_back(B, 0.76, [(2.12, -0.03, 0.62, 0.14, 0.4), (2.2, 0.07, 0.7, 0.22, 0.6), (2.4, 0.1, 0.72, 0.26, 0.6), (2.58, 0.06, 0.68, 0.22, 0.6), (2.66, -0.03, 0.56, 0.1, 0.4)], front, "chair")
+    box(B(-0.17, 0, 0.1), (0.1, 0.4, 0.5), "chairFrame", rot=tilt)
+    lc = Vector(B(0.096, 0, 1.55))
+    du = tilt @ Vector((0, 0.32, 0))
+    dz = tilt @ Vector((0, 0, 0.32))
     q = [lc - du - dz, lc + du - dz, lc + du + dz, lc - du + dz]
     lf = face([tuple(p) for p in q], "chairLogo", normal=tuple(tilt @ Vector((1, 0, 0))))
     for loop in lf.loops:
         p = loop.vert.co - lc
         loop[UV].uv = (0.5 + p.dot(du) / (2 * du.length_squared), 0.5 + p.dot(dz) / (2 * dz.length_squared))
     for y in (-0.88, 0.88):
-        tube([P(-0.3, y, 1.6), P(-0.25, y, 2.3), P(0.45, y, 2.3)], 0.05, "chairFrame", n=6)
-        box(P(0.1, y, 2.34), (0.85, 0.22, 0.08), "chair", rot=R, bevel=0.03, segments=2)
+        tube([P(-0.62, y * 0.92, 1.55), P(-0.55, y, 2.24), P(-0.36, y, 2.32), P(0.4, y, 2.32), P(0.52, y, 2.2), P(0.4, y * 0.92, 1.42)], 0.045, "chrome", n=6)
+        pad(P(0.04, y, 2.385), (0.78, 0.21, 0.09), "chair", rot=R, r=0.08, puff=0.015)
     SPOTS.append({"x": c.x, "y": c.y, "z": 1.67, "angle": yaw, "kind": "chair"})
 
 
@@ -414,9 +472,15 @@ def home_stall(run, s, idx):
         jersey(run, s, 1.0, rod_z - 0.2, idx)
         # A towel folded on the bench, a bottle at one end.
         if rng.random() < 0.6:
-            box(P(1.0, rng.uniform(-0.8, 0.8), 1.8), (0.9, 0.7, 0.18), "towel", rot=R, bevel=0.06, segments=2)
+            folded(P(1.0, rng.uniform(0.1, 0.8), 1.86), (0.8, 0.95, 0.3), "towel", rot=R @ Matrix.Rotation(math.pi / 2, 3, "Z"), folds=2)
         if rng.random() < 0.5:
-            cylinder(P(1.3, -w / 2 + 0.4, 2.15), 0.13, 0.75, "bottle" if rng.random() < 0.6 else "bottleB", n=10)
+            bottle(P(1.3, -w / 2 + 0.4, 1.7), "bottle" if rng.random() < 0.6 else "bottleB", n=10)
+        # What he wore in, what he warms up in, on the rod either side of it.
+        garment(run, s, 0.98, w / 2 - 0.34, rod_z, rng.choice(("clothA", "clothB", "clothC")))
+        if rng.random() < 0.6:
+            garment(run, s, 0.98, -w / 2 + 0.34, rod_z, rng.choice(("clothB", "clothC")), long=1.9)
+        if rng.random() < 0.4:
+            duffel(P(1.0, -0.65, 1.7), run.angle + math.pi / 2 + rng.uniform(-0.15, 0.15), "bag", "strap", size=(1.35, 0.8, 0.75))
     # The shelf and the cabinet over it, its doors.
     box(P(d / 2, 0, 6.42), (d, w - 0.12, 0.08), "wood", rot=R)
     box(P(d / 2, 0, 7.05), (d, w - 0.12, 1.2), "wood", rot=R, bevel=0.015, segments=1)
@@ -440,9 +504,11 @@ def home_stall(run, s, idx):
 
     picture(f, r, at)
     # Sneakers on the floor in front of it.
-    if rng.random() < 0.75:
-        with group(idx + 1):
-            shoes(run, s, d + 0.7, rng.uniform(-0.7, 0.7), dark=rng.random() < 0.35)
+    with group(idx + 1):
+        if rng.random() < 0.85:
+            kicks(run, s, d + 0.3, rng.uniform(-0.9, 0.9))
+        if rng.random() < 0.35:
+            slides(run, s, d + 0.6, rng.choice((-1, 1)) * rng.uniform(0.7, 1.1))
     STALLS.append({"run": run, "s": s, "idx": idx})
     p = Vector(P(d + 0.4, 0, 0))
     SPOTS.append({"x": p.x, "y": p.y, "z": 0.0, "angle": run.angle, "kind": "stall"})
@@ -616,8 +682,8 @@ if HOME:
                 box(run.at(0.9, 0, z), (1.8, 4.5, 0.1), "wood", rot=run.R)
             for z in (0.35, 1.8, 3.25, 4.7):
                 for b in range(4):
-                    for j in range(rng.randint(2, 4)):
-                        box(run.at(1.0 + rng.uniform(-0.05, 0.05), -1.65 + b * 1.1 + rng.uniform(-0.04, 0.04), z + 0.14 + j * 0.27), (1.3, 0.95, 0.26), "towel", rot=run.R, bevel=0.09, segments=2)
+                    m_ = rng.randint(3, 5)
+                    folded(run.at(1.0 + rng.uniform(-0.05, 0.05), -1.65 + b * 1.1 + rng.uniform(-0.04, 0.04), z + 0.03 + m_ * 0.1), (0.95, 1.3, m_ * 0.2), "towel", rot=run.R @ Matrix.Rotation(-math.pi / 2, 3, "Z"), folds=m_)
     # The doors, the exit sign over them; the whiteboard on one side of them.
     for v in (-DOOR_W / 4, DOOR_W / 4):
         box(ent.at(-0.05, v, DOOR_H / 2), (0.12, DOOR_W / 2 - 0.04, DOOR_H), "door", rot=ent.R, bevel=0.01, segments=1)
@@ -677,20 +743,24 @@ elif not OLD:
             area(f"troffer{tx}{ty}", (cx, cy, CEIL - 0.06), (1.8, 3.8), 46.0, (0.95, 0.98, 1.0), (0, 0, 0))
 
     def stack_chair(run, s, u, idx):
-        """A padded stacking chair out in front of the stall: four legs, its
-        seat, its back on two uprights."""
+        """A folding chair out in front of the stall, as in the films: a
+        black frame of two hoops crossed, its seat and its back black
+        vinyl, stuffed."""
         c = Vector(run.at(u, 0.0, 0.0, s))
         yaw = run.angle + rng.uniform(-0.3, 0.3)
         R = Matrix.Rotation(yaw, 3, "Z")
         P = lambda x, y, z: tuple(c + R @ Vector((x, y, z)))
-        for x, y in ((0.62, 0.62), (0.62, -0.62), (-0.62, 0.62), (-0.62, -0.62)):
-            tube([P(x * 1.08, y * 1.05, 0.0), P(x, y, 1.42)], 0.035, "chairFrame", n=6)
-        for y in (-0.62, 0.62):
-            tube([P(-0.62, y, 1.42), P(-0.8, y, 3.0)], 0.035, "chairFrame", n=6)
-            tube([P(0.62, y, 1.4), P(-0.62, y, 1.4)], 0.03, "chairFrame", n=6)
-        box(P(0.0, 0, 1.5), (1.42, 1.4, 0.2), "chair", rot=R, bevel=0.07, segments=3)
-        tilt = R @ Matrix.Rotation(-math.radians(9), 3, "Y")
-        box(tuple(c + R @ Vector((-0.74, 0, 2.55))), (0.16, 1.4, 0.95), "chair", rot=tilt, bevel=0.07, segments=3)
+        # (The back's hoop, down to the front feet; the seat's, down to the
+        # back ones; a bar across each at the floor.)
+        for y in (-0.7, 0.7):
+            tube([P(0.82, y, 0.03), P(-0.52, y, 1.62), P(-0.72, y, 2.3), P(-0.86, y, 2.86), P(-0.89, y * 0.84, 3.05)], 0.045, "chairFrame", n=6)
+            tube([P(-0.88, y * 0.88, 0.03), P(0.5, y * 0.88, 1.42)], 0.045, "chairFrame", n=6)
+        tube([P(-0.89, -0.59, 3.05), P(-0.89, 0.59, 3.05)], 0.045, "chairFrame", n=6)
+        tube([P(0.72, -0.7, 0.15), P(0.72, 0.7, 0.15)], 0.03, "chairFrame", n=5)
+        tube([P(-0.76, -0.62, 0.15), P(-0.76, 0.62, 0.15)], 0.03, "chairFrame", n=5)
+        pad(P(0.02, 0, 1.49), (1.42, 1.3, 0.17), "chair", rot=R, r=0.2, puff=0.04, corner=4)
+        up = R @ Vector((-0.24, 0, 1))
+        pad(P(-0.72, 0, 2.55), (1.36, 0.92, 0.15), "chair", rot=facing(R @ Vector((1, 0, 0.24)), up), r=0.16, puff=0.05, corner=4, back=True)
         SPOTS.append({"x": c.x, "y": c.y, "z": 1.6, "angle": yaw, "kind": "chair"})
 
     def away_stall(run, s, idx):
@@ -724,12 +794,23 @@ elif not OLD:
 
             picture(f, r, at)
             # His bag up on the shelf, a towel on the bench, shoes under it.
-            if rng.random() < 0.7:
-                box(P(d / 2, rng.uniform(-0.4, 0.4), 6.62), (1.1, 1.9, 0.72), "plinth", rot=R, bevel=0.2, segments=3)
+            on = rng.random()
+            if on < 0.45:
+                duffel(P(d / 2 + 0.05, rng.uniform(-0.3, 0.3), 1.48), run.angle + math.pi / 2 + rng.uniform(-0.12, 0.12), "bag", "strap", size=(1.8, 0.95, 0.85))
+            elif on < 0.8:
+                folded(P(d / 2, rng.uniform(-0.6, 0.6), 1.48 + 0.16), (0.8, 0.95, 0.32), "towel", rot=R @ Matrix.Rotation(-math.pi / 2, 3, "Z"), folds=2)
+            if rng.random() < 0.55:
+                duffel(P(d / 2, rng.uniform(-0.3, 0.3), 6.24), run.angle + math.pi / 2, "bag", "strap", size=(1.7, 0.85, 0.72))
+            # (Hung by the jersey on its own hook: a hoodie, his warm-ups.)
+            garment(run, s, 0.62, w / 2 - 0.36, 5.5, rng.choice(("clothA", "clothB", "clothC")), wide=0.95)
             if rng.random() < 0.5:
-                box(P(d / 2, rng.uniform(-0.7, 0.7), 1.57), (0.9, 0.7, 0.18), "towel", rot=R, bevel=0.06, segments=2)
-            if rng.random() < 0.7:
-                shoes(run, s, 1.0, rng.uniform(-0.7, 0.7), dark=rng.random() < 0.4)
+                garment(run, s, 0.62, -w / 2 + 0.36, 5.5, rng.choice(("clothA", "clothB", "clothC")), long=2.0, wide=0.95)
+            if rng.random() < 0.8:
+                kicks(run, s, d + rng.uniform(0.0, 0.3), rng.uniform(-0.8, 0.8))
+            if rng.random() < 0.45:
+                slides(run, s, d + rng.uniform(0.3, 0.9), rng.choice((-1, 1)) * rng.uniform(0.8, 1.1))
+            if rng.random() < 0.3:
+                dropped(P(d + rng.uniform(0.5, 1.0), rng.choice((-1, 1)) * rng.uniform(0.7, 1.0), 0.0), rng.choice(("towel", "clothC", "clothB")), size=rng.uniform(0.6, 0.85), seed=rng.uniform(0, 6))
         STALLS.append({"run": run, "s": s, "idx": idx})
         p = Vector(P(d + 0.4, 0, 0))
         SPOTS.append({"x": p.x, "y": p.y, "z": 0.0, "angle": run.angle, "kind": "stall"})
@@ -791,11 +872,11 @@ elif not OLD:
     for u in (-1.0, 1.0):
         for v in (-2.4, 2.4):
             tube([tuple(tc + ent.R @ Vector((u, v, 0.0))), tuple(tc + ent.R @ Vector((u, v, 2.4)))], 0.05, "metal", n=6)
-    cylinder(tuple(tc + ent.R @ Vector((0, -1.6, 3.2))), 0.62, 1.4, "box", n=20)
-    cylinder(tuple(tc + ent.R @ Vector((0, -1.6, 3.95))), 0.64, 0.14, "towel", n=20)
+    lathe(tuple(tc + ent.R @ Vector((0, -1.6, 2.5))), [(0.54, 0), (0.58, 0.08), (0.63, 1.34), (0.65, 1.4)], "box", n=22)
+    lathe(tuple(tc + ent.R @ Vector((0, -1.6, 3.9))), [(0.68, 0), (0.68, 0.14), (0.56, 0.23), (0.2, 0.25)], "towel", n=22)
     for k in range(3):
         for j in range(2):
-            box(tuple(tc + ent.R @ Vector((-0.4 + j * 0.9, 0.2 + k * 0.75, 2.5 + 0.32))), (0.8, 0.65, 0.6), "towel", rot=ent.R, bevel=0.07, segments=2)
+            folded(tuple(tc + ent.R @ Vector((-0.4 + j * 0.9, 0.2 + k * 0.75, 2.5 + 0.32))), (0.65, 0.8, 0.62), "towel", rot=ent.R @ Matrix.Rotation(-math.pi / 2, 3, "Z"), folds=4)
     for k in range(8):
         for j in range(2):
             bottle(tuple(tc + ent.R @ Vector((0.75 - j * 0.3, -0.95 + k * 0.27, 2.5))), "water" if k < 4 else ("bottle" if k % 2 else "bottleB"))
@@ -815,8 +896,8 @@ elif not OLD:
     for u in (-0.75, 0.75):
         for v in (-1.05, 1.05):
             cylinder(tuple(lc + ent.R @ Vector((u, v, 0.14))), 0.14, 0.1, "plinth", n=8, axis=tuple(ent.D))
-    for u, v, a in ((-0.3, -0.5, 0.3), (0.35, 0.4, -0.5), (-0.1, 0.7, 1.0)):
-        box(tuple(lc + ent.R @ Vector((u, v, 2.68))), (1.0, 1.2, 0.3), "towel", rot=ent.R @ Matrix.Rotation(a, 3, "Z") @ Matrix.Rotation(0.2, 3, "Y"), bevel=0.11, segments=2)
+    for u, v, a in ((-0.3, -0.5, 0.3), (0.35, 0.4, 2.5), (-0.1, 0.7, 4.0)):
+        dropped(tuple(lc + ent.R @ Vector((u, v, 2.55))), "towel", size=0.95, seed=a)
     # A bin by it; a clock on the wall over the table.
     cylinder(ent.at(0.9, -2.8, 1.1), 0.55, 2.2, "plinth", n=14, r2=0.66)
     cylinder(ent.at(0.9, -2.8, 2.19), 0.6, 0.03, "tvFrame", n=14)

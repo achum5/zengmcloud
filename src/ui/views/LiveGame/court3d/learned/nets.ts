@@ -252,6 +252,9 @@ export type Settings = {
 	// (How hard a mate off the ball is kept to moving off the man with it as
 	// NBA mates did - mateRoom.ts; MATE_W if unsaid, 0 off.)
 	mateW?: number;
+	// (How hard a mate is kept to going in behind the help as NBA ones did -
+	// behindHelp.ts; IN_W if unsaid, 0 off.)
+	behindW?: number;
 	// (And how the five are laid round him - FORM_ROOM if unsaid.)
 	formRoom?: number[][][];
 	// (What the offense runs, how often: engine.ts ACT_ODDS if unsaid.)
