@@ -1,3 +1,4 @@
+import type { CourtArt, CourtArtArea, CourtMotif } from "./courtArt.ts";
 import type { CourtStyle } from "./types.ts";
 
 // THE GAME'S OWN TEAMS' HOME FLOORS: one for every team the game comes with,
@@ -34,6 +35,10 @@ type Wood = keyof typeof WOODS;
 // colors), the darkest of them taken darker still, or a color outright.
 type Ink = 0 | 1 | 2 | "dark" | "white" | "black" | `#${string}` | Wood;
 
+// And for the art: the floor's wood a good deal darker or lighter, the
+// lane's paint a shade darker or lighter.
+type ArtInk = Ink | "stain" | "bleach" | "deep" | "pale";
+
 type Design = {
 	wood: Wood;
 	// Inside the three-point lines, another stain.
@@ -50,12 +55,12 @@ type Design = {
 	// The second logo out on each wing, near the far sideline: its size, as a
 	// share of its 13 ft box.
 	wings?: number;
-	// The baselines: the team name on both, or the city at one end and the
-	// name at the other.
-	rails?: "split";
-	// The city written across center court, above the logo.
-	center?: "region";
-	lettering?: CourtStyle["lettering"];
+	// What the city and the name are written in, either side of each basket.
+	lettering: NonNullable<CourtStyle["lettering"]>;
+	// What is stained into the wood and painted on the lane and the apron, the
+	// first at the bottom: what, in what, how strong, where (the whole court,
+	// left out), how big.
+	art: [CourtMotif, ArtInk, number, CourtArtArea?, number?][];
 };
 
 // Where the wing logos sit: out past the three-point line, toward the far
@@ -70,9 +75,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "slab",
+		art: [
+			["steps", "stain", 0.55, "court", 1.1],
+			["textile", "deep", 0.9, "lane"],
+		],
 	},
 	AMS: {
 		wood: "honey",
@@ -83,6 +92,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 2,
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "deco",
+		art: [
+			["tulips", "stain", 0.5, "outside"],
+			["tulips", "deep", 0.8, "lane", 0.7],
+		],
 	},
 	ANC: {
 		wood: "blonde",
@@ -93,6 +107,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 0,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "tall",
+		art: [
+			["mountains", "#0f2f45", 0.32],
+			["snow", "white", 0.5, "lane", 0.5],
+		],
 	},
 	ATH: {
 		wood: "pecan",
@@ -103,7 +122,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "roman",
+		art: [
+			["laurel", 1, 0.75, "court", 0.86],
+			["meander", 1, 1, "apron"],
+		],
 	},
 	ATL: {
 		wood: "honey",
@@ -113,7 +136,11 @@ const DESIGNS: Record<string, Design> = {
 		apron: 0,
 		text: 1,
 		logo: 0.7,
-		lettering: "italic",
+		lettering: "deco",
+		art: [
+			["deco", "stain", 0.5, "outside"],
+			["deco", "deep", 0.9, "lane"],
+		],
 	},
 	AUS: {
 		wood: "amber",
@@ -124,6 +151,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "slab",
+		art: [
+			["skyline", 0, 0.34],
+			["scales", "deep", 0.9, "lane"],
+		],
 	},
 	BAL: {
 		wood: "pecan",
@@ -132,10 +164,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 2,
 		text: 0,
-		rails: "split",
 		logo: 0.66,
 		wings: 0.6,
-		lettering: "serif",
+		lettering: "script",
+		art: [
+			["waves", 2, 0.32],
+			["argyle", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	BEI: {
 		wood: "honey",
@@ -143,9 +178,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 2,
-		rails: "split",
 		logo: 0.72,
 		wings: 0.55,
+		lettering: "tech",
+		art: [
+			["orbits", 0, 0.4],
+			["sparkles", 2, 0.9, "lane"],
+		],
 	},
 	BEL: {
 		wood: "natural",
@@ -155,7 +194,11 @@ const DESIGNS: Record<string, Design> = {
 		text: "white",
 		logo: 0.74,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "racing",
+		art: [
+			["streaks", 1, 0.4],
+			["chevrons", "deep", 0.9, "lane", 0.7],
+		],
 	},
 	BER: {
 		wood: "natural",
@@ -163,9 +206,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 1,
 		text: 2,
-		rails: "split",
 		logo: 0.64,
 		wings: 0.55,
+		lettering: "wide",
+		art: [
+			["skyline", 1, 0.38],
+			["claws", "stain", 0.5],
+			["slants", "deep", 0.8, "lane", 0.6],
+		],
 	},
 	BKN: {
 		wood: "smoke",
@@ -176,6 +224,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "round",
+		art: [
+			["skyline", 0, 0.4],
+			["sprinkles", 2, 1, "lane", 0.8],
+		],
 	},
 	BOG: {
 		wood: "natural",
@@ -185,6 +238,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.6,
 		wings: 0.6,
+		lettering: "ultra",
+		art: [
+			["palms", "stain", 0.55],
+			["topo", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	BOI: {
 		wood: "ash",
@@ -194,7 +252,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 2,
 		logo: 0.62,
 		wings: 0.6,
-		lettering: "italic",
+		lettering: "wide",
+		art: [
+			["mountains", 1, 0.24],
+			["wings", 0, 0.3],
+			["argyle", "deep", 0.8, "lane", 0.5],
+		],
 	},
 	BOS: {
 		wood: "natural",
@@ -202,9 +265,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 2,
 		text: 0,
-		rails: "split",
 		logo: 0.68,
 		wings: 0.6,
+		lettering: "stencil",
+		art: [
+			["skyline", 2, 0.34],
+			["splatter", 1, 0.62],
+			["bars", "deep", 0.8, "lane", 0.6],
+		],
 	},
 	BRU: {
 		wood: "natural",
@@ -212,9 +280,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "blackletter",
+		art: [
+			["claws", 2, 0.5],
+			["scales", "pale", 0.7, "lane"],
+		],
 	},
 	BUE: {
 		wood: "maple",
@@ -224,7 +296,11 @@ const DESIGNS: Record<string, Design> = {
 		text: "white",
 		logo: 0.66,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "round",
+		art: [
+			["sunset", 2, 0.6],
+			["bars", "white", 0.45, "lane", 0.55],
+		],
 	},
 	BUF: {
 		wood: "natural",
@@ -232,9 +308,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.66,
 		wings: 0.55,
+		lettering: "comic",
+		art: [
+			["flames", 1, 0.55, "arc"],
+			["wings", "stain", 0.5],
+			["flames", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	CAI: {
 		wood: "amber",
@@ -245,7 +326,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "roman",
+		art: [
+			["pyramids", 1, 0.5],
+			["girih", 1, 0.5, "lane", 0.6],
+		],
 	},
 	CGY: {
 		wood: "amber",
@@ -255,7 +340,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 2,
 		logo: 0.66,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "western",
+		art: [
+			["mountains", "stain", 0.6],
+			["tartan", "deep", 0.8, "lane", 0.5],
+			["rope", 2, 1, "apron"],
+		],
 	},
 	CHA: {
 		wood: "maple",
@@ -263,10 +353,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: "white",
-		rails: "split",
 		logo: 0.64,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["skyline", 1, 0.3],
+			["azulejo", "deep", 0.9, "lane", 0.6],
+			["diamonds", 0, 1, "apron"],
+		],
 	},
 	CHI: {
 		wood: "walnut",
@@ -277,7 +371,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 2,
 		logo: 0.6,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "deco",
+		art: [
+			["skyline", 1, 0.5],
+			["pinstripes", 2, 0.5, "lane"],
+		],
 	},
 	CHW: {
 		wood: "maple",
@@ -286,9 +384,13 @@ const DESIGNS: Record<string, Design> = {
 		apron: 0,
 		text: 1,
 		circle: 1,
-		rails: "split",
 		logo: 0.36,
 		wings: 0.6,
+		lettering: "square",
+		art: [
+			["cyclone", "stain", 0.5],
+			["ripples", 1, 0.3, "lane", 0.6],
+		],
 	},
 	CIN: {
 		wood: "walnut",
@@ -297,7 +399,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.7,
 		wings: 0.58,
-		lettering: "italic",
+		lettering: "stencil",
+		art: [
+			["skyline", 0, 0.4],
+			["cracks", 1, 0.75],
+			["slants", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	CLB: {
 		wood: "natural",
@@ -305,9 +412,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "wide",
+		art: [
+			["wings", 0, 0.4],
+			["facets", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	CLE: {
 		wood: "espresso",
@@ -318,7 +429,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		lines: 1,
 		logo: 0.62,
-		lettering: "serif",
+		lettering: "creepy",
+		art: [
+			["skyline", "black", 0.55],
+			["sparkles", 1, 0.6],
+			["web", 1, 0.3, "lane", 0.5],
+		],
 	},
 	CPH: {
 		wood: "blonde",
@@ -329,7 +445,11 @@ const DESIGNS: Record<string, Design> = {
 		lines: 0,
 		logo: 0.66,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "racing",
+		art: [
+			["wheels", 0, 0.3],
+			["streaks", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	DAL: {
 		wood: "natural",
@@ -337,9 +457,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.7,
 		wings: 0.55,
+		lettering: "square",
+		art: [
+			["scope", "stain", 0.6],
+			["stars", "deep", 0.9, "lane", 0.7],
+		],
 	},
 	DEL: {
 		wood: "honey",
@@ -350,7 +474,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.64,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["mandala", "stain", 0.5, "court", 1.1],
+			["azulejo", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	DEN: {
 		wood: "natural",
@@ -361,6 +489,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "wide",
+		art: [
+			["mountains", 1, 0.42],
+			["topo", "pale", 0.8, "lane", 0.5],
+		],
 	},
 	DET: {
 		wood: "ash",
@@ -369,10 +502,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 2,
-		rails: "split",
 		logo: 0.78,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "racing",
+		art: [
+			["streaks", 2, 0.6],
+			["checkers", "deep", 0.9, "lane", 0.7],
+		],
 	},
 	EDM: {
 		wood: "ash",
@@ -383,6 +519,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "comic",
+		art: [
+			["waves", 1, 0.3],
+			["ripples", "pale", 0.6, "lane", 0.6],
+		],
 	},
 	HAW: {
 		wood: "blonde",
@@ -393,7 +534,12 @@ const DESIGNS: Record<string, Design> = {
 		lines: 0,
 		logo: 0.64,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "round",
+		art: [
+			["waves", 0, 0.3],
+			["palms", 0, 0.34],
+			["hex", "deep", 0.9, "lane", 0.8],
+		],
 	},
 	HOU: {
 		wood: "maple",
@@ -401,8 +547,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: "white",
 		apron: "dark",
 		text: "white",
-		center: "region",
 		logo: 0.62,
+		lettering: "tech",
+		art: [
+			["glow", 0, 0.25, "court", 1.2],
+			["orbits", 0, 0.8],
+			["sparkles", "white", 1, "lane"],
+		],
 	},
 	IND: {
 		wood: "honey",
@@ -411,10 +562,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "square",
+		art: [
+			["roads", "stain", 0.6],
+			["bricks", "pale", 0.7, "lane", 0.8],
+		],
 	},
 	IST: {
 		wood: "amber",
@@ -422,10 +576,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.6,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["skyline", 0, 0.4],
+			["girih", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	JAX: {
 		wood: "natural",
@@ -433,9 +590,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 2,
 		text: 0,
-		rails: "split",
 		logo: 0.64,
 		wings: 0.6,
+		lettering: "comic",
+		art: [
+			["scales", "stain", 0.5, "outside"],
+			["scales", "deep", 0.9, "lane"],
+		],
 	},
 	JKT: {
 		wood: "pecan",
@@ -443,9 +604,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.66,
 		wings: 0.58,
+		lettering: "ultra",
+		art: [
+			["scales", "stain", 0.5],
+			["textile", "deep", 0.9, "lane"],
+		],
 	},
 	JNB: {
 		wood: "amber",
@@ -456,6 +621,12 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "slab",
+		art: [
+			["textile", "stain", 0.55],
+			["textile", "deep", 0.9, "lane"],
+			["diamonds", 1, 1, "apron"],
+		],
 	},
 	KAU: {
 		wood: "natural",
@@ -464,10 +635,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "blackletter",
+		art: [
+			["laurel", 1, 0.85, "court", 0.86],
+			["checkers", "deep", 0.9, "lane", 0.7],
+		],
 	},
 	KC: {
 		wood: "amber",
@@ -475,10 +649,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "ultra",
+		art: [
+			["drips", 0, 0.7],
+			["skyline", 0, 0.4],
+			["flames", 1, 0.5, "lane", 0.6],
+		],
 	},
 	KEN: {
 		wood: "natural",
@@ -486,9 +664,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "ultra",
+		art: [
+			["skyline", 1, 0.4],
+			["bars", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	KYV: {
 		wood: "maple",
@@ -496,9 +678,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "square",
+		art: [
+			["facets", "stain", 0.3],
+			["laurel", 1, 0.6, "court", 0.86],
+			["diamonds", 0, 1, "apron"],
+		],
 	},
 	LA: {
 		wood: "natural",
@@ -508,15 +695,25 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.75,
 		wings: 0.58,
-		lettering: "italic",
+		lettering: "script",
+		art: [
+			["sunset", 2, 0.4, "court", 1.1],
+			["palms", 0, 0.4],
+			["streaks", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	LAE: {
 		wood: "maple",
 		paint: 1,
 		apron: "#1c1c1c",
 		text: 1,
-		center: "region",
 		logo: 0.62,
+		lettering: "stencil",
+		art: [
+			["skyline", "black", 0.4],
+			["cracks", 1, 0.85],
+			["seismic", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	LAG: {
 		wood: "natural",
@@ -527,6 +724,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "wide",
+		art: [
+			["wings", 0, 0.36],
+			["textile", "deep", 0.9, "lane"],
+		],
 	},
 	LIM: {
 		wood: "honey",
@@ -534,10 +736,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "slab",
+		art: [
+			["mountains", "stain", 0.5],
+			["textile", 1, 0.5, "lane"],
+			["diamonds", 1, 1, "apron"],
+		],
 	},
 	LIS: {
 		wood: "natural",
@@ -548,7 +754,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["compass", 0, 0.4, "court", 1.15],
+			["seigaiha", "pale", 0.8, "lane"],
+		],
 	},
 	LON: {
 		wood: "honey",
@@ -560,7 +770,12 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["jack", "stain", 0.35],
+			["skyline", 0, 0.45],
+			["argyle", "pale", 0.7, "lane", 0.5],
+		],
 	},
 	LV: {
 		wood: "maple",
@@ -571,6 +786,12 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "sign",
+		art: [
+			["skyline", 2, 0.4],
+			["chip", 0, 0.5, "court", 1.1],
+			["argyle", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	MAD: {
 		wood: "amber",
@@ -578,10 +799,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "roman",
+		art: [
+			["cyclone", 1, 0.28],
+			["azulejo", "deep", 0.8, "lane", 0.6],
+		],
 	},
 	MCM: {
 		wood: "ash",
@@ -589,9 +813,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.64,
 		wings: 0.55,
+		lettering: "tall",
+		art: [
+			["mountains", "bleach", 0.75],
+			["snow", 1, 0.24],
+			["snow", "pale", 0.7, "lane", 0.5],
+		],
 	},
 	MEM: {
 		wood: "espresso",
@@ -599,9 +828,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 2,
-		rails: "split",
 		logo: 0.8,
-		lettering: "italic",
+		lettering: "script",
+		art: [
+			["skyline", 2, 0.22],
+			["staff", 1, 0.6],
+			["staff", "deep", 0.7, "lane", 0.4],
+		],
 	},
 	MIA: {
 		wood: "blonde",
@@ -612,7 +845,12 @@ const DESIGNS: Record<string, Design> = {
 		lines: 0,
 		logo: 0.6,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "deco",
+		art: [
+			["sunset", 2, 0.5, "court", 1.1],
+			["palms", 1, 0.5],
+			["deco", "pale", 0.7, "lane"],
+		],
 	},
 	MIL: {
 		wood: "natural",
@@ -621,10 +859,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.64,
 		wings: 0.6,
-		lettering: "serif",
+		lettering: "ultra",
+		art: [
+			["holes", 1, 0.55, "outside"],
+			["holes", "pale", 0.7, "lane", 0.5],
+		],
 	},
 	MIN: {
 		wood: "ash",
@@ -634,6 +875,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 0,
 		logo: 0.7,
 		wings: 0.55,
+		lettering: "square",
+		art: [
+			["snow", 1, 0.3],
+			["snow", "pale", 0.8, "lane", 0.5],
+		],
 	},
 	MLB: {
 		wood: "honey",
@@ -644,6 +890,12 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.58,
+		lettering: "comic",
+		art: [
+			["skyline", 1, 0.3],
+			["claws", 0, 0.8],
+			["claws", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	MNL: {
 		wood: "natural",
@@ -651,9 +903,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.72,
 		wings: 0.55,
+		lettering: "wide",
+		art: [
+			["wings", 0, 0.38],
+			["scales", "pale", 0.6, "lane"],
+		],
 	},
 	MON: {
 		wood: "natural",
@@ -662,8 +918,12 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.7,
+		lettering: "slab",
+		art: [
+			["treeRings", "stain", 0.55],
+			["tartan", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	MOS: {
 		wood: "natural",
@@ -673,6 +933,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 0,
 		logo: 0.64,
 		wings: 0.55,
+		lettering: "tech",
+		art: [
+			["orbits", 1, 0.5],
+			["skyline", 1, 0.3],
+			["sparkles", "white", 1, "lane"],
+		],
 	},
 	MXC: {
 		wood: "amber",
@@ -680,9 +946,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 1,
 		text: 2,
-		rails: "split",
 		logo: 0.72,
 		wings: 0.55,
+		lettering: "slab",
+		art: [
+			["steps", 0, 0.42, "court", 1.1],
+			["textile", 2, 0.55, "lane"],
+			["meander", 2, 1, "apron"],
+		],
 	},
 	NJ: {
 		wood: "natural",
@@ -692,7 +963,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 0,
 		logo: 0.72,
 		wings: 0.58,
-		lettering: "italic",
+		lettering: "comic",
+		art: [
+			["waves", 0, 0.34],
+			["claws", 1, 0.55],
+			["scales", "deep", 0.9, "lane"],
+		],
 	},
 	NOL: {
 		wood: "pecan",
@@ -702,7 +978,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.72,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "script",
+		art: [
+			["waves", 0, 0.42],
+			["skyline", 2, 0.4],
+			["scales", "deep", 0.9, "lane"],
+		],
 	},
 	NSH: {
 		wood: "honey",
@@ -710,10 +991,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.58,
-		lettering: "italic",
+		lettering: "script",
+		art: [
+			["skyline", 0, 0.3],
+			["staff", 0, 0.5],
+			["pinstripes", "pale", 0.8, "lane"],
+		],
 	},
 	NYC: {
 		wood: "natural",
@@ -721,10 +1006,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: "white",
-		rails: "split",
 		logo: 0.64,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["skyline", 0, 0.45],
+			["guilloche", "pale", 0.7, "lane", 0.5],
+		],
 	},
 	OAK: {
 		wood: "pecan",
@@ -735,6 +1023,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 0,
 		logo: 0.36,
 		wings: 0.6,
+		lettering: "round",
+		art: [
+			["treeRings", "stain", 0.55],
+			["treeRings", "deep", 0.8, "lane", 0.5],
+		],
 	},
 	OKC: {
 		wood: "honey",
@@ -742,9 +1035,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 2,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "square",
+		art: [
+			["roads", "stain", 0.5],
+			["skyline", 0, 0.4],
+			["web", "pale", 0.6, "lane", 0.5],
+		],
 	},
 	OMA: {
 		wood: "amber",
@@ -755,7 +1053,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.68,
 		wings: 0.58,
-		lettering: "serif",
+		lettering: "western",
+		art: [
+			["wheels", "stain", 0.6],
+			["stars", 1, 0.5, "lane", 0.7],
+			["rope", 1, 1, "apron"],
+		],
 	},
 	ORL: {
 		wood: "maple",
@@ -765,6 +1068,11 @@ const DESIGNS: Record<string, Design> = {
 		text: "white",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "round",
+		art: [
+			["rimRays", 0, 0.3, "inside"],
+			["drips", "deep", 0.8, "lane", 0.6],
+		],
 	},
 	OTT: {
 		wood: "walnut",
@@ -774,6 +1082,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "creepy",
+		art: [
+			["web", "white", 0.4],
+			["web", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	PAR: {
 		wood: "honey",
@@ -782,10 +1095,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: "white",
-		rails: "split",
 		logo: 0.64,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["skyline", 0, 0.48],
+			["deco", "pale", 0.6, "lane"],
+		],
 	},
 	PHI: {
 		wood: "natural",
@@ -795,6 +1111,11 @@ const DESIGNS: Record<string, Design> = {
 		text: "white",
 		logo: 0.62,
 		wings: 0.6,
+		lettering: "round",
+		art: [
+			["skyline", 2, 0.42],
+			["sprinkles", 1, 1, "lane", 0.8],
+		],
 	},
 	PHO: {
 		wood: "amber",
@@ -803,9 +1124,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 1,
 		text: 0,
-		rails: "split",
 		logo: 0.72,
 		wings: 0.6,
+		lettering: "western",
+		art: [
+			["sunset", 0, 0.6, "court", 1.2],
+			["mountains", 1, 0.4],
+			["slants", "pale", 0.5, "lane", 0.6],
+		],
 	},
 	PIT: {
 		wood: "natural",
@@ -813,9 +1139,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "tall",
+		art: [
+			["skyline", 0, 0.5],
+			["waves", 1, 0.45, "court", 0.45],
+			["hex", "pale", 0.7, "lane", 0.7],
+		],
 	},
 	POR: {
 		wood: "walnut",
@@ -826,7 +1157,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 2,
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["rose", 0, 0.5, "court", 1.1],
+			["skyline", 1, 0.35],
+			["pinstripes", "pale", 0.7, "lane"],
+		],
 	},
 	PRO: {
 		wood: "smoke",
@@ -837,7 +1173,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "blackletter",
+		art: [
+			["tentacles", 2, 0.55],
+			["scales", "deep", 0.8, "lane"],
+		],
 	},
 	QUE: {
 		wood: "honey",
@@ -846,10 +1186,14 @@ const DESIGNS: Record<string, Design> = {
 		apron: 0,
 		text: 1,
 		circle: 1,
-		rails: "split",
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["compass", 1, 0.45, "court", 1.1],
+			["waves", 0, 0.3],
+			["seigaiha", "pale", 0.6, "lane"],
+		],
 	},
 	RAL: {
 		wood: "natural",
@@ -857,10 +1201,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 2,
 		text: 0,
-		rails: "split",
 		logo: 0.66,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "racing",
+		art: [
+			["mountains", 2, 0.32],
+			["claws", 0, 0.6],
+			["claws", "deep", 0.8, "lane", 0.5],
+		],
 	},
 	RIO: {
 		wood: "maple",
@@ -870,7 +1218,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 0,
 		logo: 0.64,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "script",
+		art: [
+			["waves", 1, 0.4],
+			["palms", 1, 0.4],
+			["waves", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	ROM: {
 		wood: "amber",
@@ -879,10 +1232,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 2,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "roman",
+		art: [
+			["laurel", 1, 0.8, "court", 0.86],
+			["checkers", "deep", 0.8, "lane", 0.5],
+			["meander", 1, 1, "apron"],
+		],
 	},
 	RYD: {
 		wood: "maple",
@@ -890,9 +1247,12 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		center: "region",
 		logo: 0.62,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["skyline", 0, 0.45],
+			["girih", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	SA: {
 		wood: "honey",
@@ -903,7 +1263,12 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "script",
+		art: [
+			["skyline", 0, 0.4],
+			["sprinkles", 2, 0.5, "outside"],
+			["sprinkles", 1, 0.8, "lane", 0.8],
+		],
 	},
 	SAC: {
 		wood: "pecan",
@@ -912,10 +1277,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "deco",
+		art: [
+			["facets", 1, 0.4],
+			["facets", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	SD: {
 		wood: "blonde",
@@ -924,8 +1292,12 @@ const DESIGNS: Record<string, Design> = {
 		apron: 0,
 		text: 1,
 		lines: 0,
-		rails: "split",
 		logo: 0.6,
+		lettering: "round",
+		art: [
+			["bamboo", "stain", 0.6],
+			["bamboo", "pale", 0.6, "lane", 0.5],
+		],
 	},
 	SEA: {
 		wood: "ash",
@@ -936,6 +1308,12 @@ const DESIGNS: Record<string, Design> = {
 		circle: 1,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "didone",
+		art: [
+			["skyline", 1, 0.32],
+			["staff", 1, 0.5],
+			["ripples", "pale", 0.6, "lane", 0.6],
+		],
 	},
 	SEL: {
 		wood: "maple",
@@ -945,7 +1323,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "round",
+		art: [
+			["beams", 0, 0.3],
+			["skyline", 2, 0.36],
+			["stars", 1, 0.8, "lane", 0.7],
+		],
 	},
 	SF: {
 		wood: "maple",
@@ -956,7 +1339,12 @@ const DESIGNS: Record<string, Design> = {
 		text: "white",
 		logo: 0.66,
 		wings: 0.55,
-		lettering: "italic",
+		lettering: "round",
+		art: [
+			["arches", 2, 0.4],
+			["skyline", 0, 0.6],
+			["sparkles", 1, 1, "lane"],
+		],
 	},
 	SGO: {
 		wood: "natural",
@@ -967,6 +1355,12 @@ const DESIGNS: Record<string, Design> = {
 		circle: 0,
 		logo: 0.36,
 		wings: 0.6,
+		lettering: "wide",
+		art: [
+			["mountains", 1, 0.3],
+			["wings", 0, 0.4],
+			["textile", "pale", 0.6, "lane"],
+		],
 	},
 	SIN: {
 		wood: "maple",
@@ -974,9 +1368,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.66,
 		wings: 0.55,
+		lettering: "wide",
+		art: [
+			["skyline", 0, 0.42],
+			["seigaiha", "pale", 0.7, "lane"],
+		],
 	},
 	SJ: {
 		wood: "natural",
@@ -984,10 +1382,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 2,
-		rails: "split",
 		logo: 0.64,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["guilloche", 0, 0.3],
+			["guilloche", "pale", 0.7, "lane", 0.5],
+		],
 	},
 	STL: {
 		wood: "ash",
@@ -997,7 +1398,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 0,
 		logo: 0.72,
 		wings: 0.6,
-		lettering: "italic",
+		lettering: "sign",
+		art: [
+			["skyline", 1, 0.4],
+			["arches", 0, 0.5],
+			["pinstripes", 0, 0.5, "lane"],
+		],
 	},
 	STO: {
 		wood: "ash",
@@ -1007,7 +1413,11 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		logo: 0.68,
 		wings: 0.6,
-		lettering: "italic",
+		lettering: "blackletter",
+		art: [
+			["splatter", 1, 0.7],
+			["splatter", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	SYD: {
 		wood: "honey",
@@ -1017,6 +1427,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 0,
 		logo: 0.62,
 		wings: 0.55,
+		lettering: "western",
+		art: [
+			["sunset", 2, 0.45],
+			["skyline", 1, 0.5],
+			["bars", "pale", 0.8, "lane", 0.55],
+		],
 	},
 	THR: {
 		wood: "honey",
@@ -1027,7 +1443,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["rays", 2, 0.2],
+			["girih", "pale", 0.7, "lane", 0.6],
+		],
 	},
 	TLV: {
 		wood: "maple",
@@ -1037,6 +1457,12 @@ const DESIGNS: Record<string, Design> = {
 		text: 0,
 		logo: 0.64,
 		wings: 0.55,
+		lettering: "square",
+		art: [
+			["skyline", 1, 0.34],
+			["waves", 2, 0.4, "court", 0.5],
+			["argyle", "pale", 0.7, "lane", 0.5],
+		],
 	},
 	TOK: {
 		wood: "blonde",
@@ -1045,9 +1471,14 @@ const DESIGNS: Record<string, Design> = {
 		apron: 2,
 		text: 1,
 		lines: 2,
-		rails: "split",
 		logo: 0.66,
 		wings: 0.58,
+		lettering: "square",
+		art: [
+			["seigaiha", "stain", 0.5, "outside"],
+			["claws", 1, 0.75],
+			["seigaiha", "deep", 0.9, "lane"],
+		],
 	},
 	TOR: {
 		wood: "natural",
@@ -1055,9 +1486,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 2,
 		text: 1,
-		rails: "split",
 		logo: 0.64,
 		wings: 0.55,
+		lettering: "wide",
+		art: [
+			["skyline", 2, 0.42],
+			["bars", "deep", 0.9, "lane", 0.6],
+		],
 	},
 	TPA: {
 		wood: "natural",
@@ -1065,9 +1500,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.7,
 		wings: 0.55,
+		lettering: "comic",
+		art: [
+			["hex", "stain", 0.6, "outside", 1.6],
+			["palms", 0, 0.3],
+			["hexFade", "deep", 0.9, "lane", 0.5],
+		],
 	},
 	TPE: {
 		wood: "natural",
@@ -1078,6 +1518,11 @@ const DESIGNS: Record<string, Design> = {
 		circle: 2,
 		logo: 0.36,
 		wings: 0.55,
+		lettering: "square",
+		art: [
+			["skyline", 0, 0.45],
+			["bamboo", "pale", 0.7, "lane", 0.5],
+		],
 	},
 	UTA: {
 		wood: "maple",
@@ -1085,10 +1530,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 2,
 		apron: 1,
 		text: 2,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.52,
-		lettering: "serif",
+		lettering: "roman",
+		art: [
+			["mountains", 1, 0.34],
+			["hex", "pale", 0.7, "lane", 0.8],
+		],
 	},
 	VAN: {
 		wood: "pecan",
@@ -1097,8 +1545,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		center: "region",
 		logo: 0.72,
+		lettering: "wide",
+		art: [
+			["mountains", 0, 0.2],
+			["waves", 1, 0.42, "court", 0.7],
+			["ripples", "pale", 0.6, "lane", 0.6],
+		],
 	},
 	VB: {
 		wood: "honey",
@@ -1106,10 +1559,14 @@ const DESIGNS: Record<string, Design> = {
 		trim: 0,
 		apron: 2,
 		text: 0,
-		rails: "split",
 		logo: 0.6,
 		wings: 0.5,
-		lettering: "serif",
+		lettering: "didone",
+		art: [
+			["beams", "bleach", 0.35],
+			["waves", 0, 0.5],
+			["rope", 0, 1, "apron"],
+		],
 	},
 	WAS: {
 		wood: "natural",
@@ -1118,10 +1575,14 @@ const DESIGNS: Record<string, Design> = {
 		apron: 0,
 		text: 1,
 		circle: 0,
-		rails: "split",
 		logo: 0.36,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "roman",
+		art: [
+			["skyline", 0, 0.45],
+			["stars", 1, 0.8, "lane", 0.7],
+			["stars", 1, 0.9, "circle", 0.5],
+		],
 	},
 	WAW: {
 		wood: "honey",
@@ -1130,10 +1591,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.66,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "blackletter",
+		art: [
+			["wings", 0, 0.42],
+			["checkers", "pale", 0.5, "lane", 0.7],
+		],
 	},
 	WPG: {
 		wood: "ash",
@@ -1141,10 +1605,13 @@ const DESIGNS: Record<string, Design> = {
 		trim: 1,
 		apron: 0,
 		text: 1,
-		rails: "split",
 		logo: 0.62,
 		wings: 0.55,
-		lettering: "serif",
+		lettering: "stencil",
+		art: [
+			["chevrons", 2, 0.22, "outside"],
+			["stars", "pale", 0.8, "lane", 0.7],
+		],
 	},
 };
 
@@ -1204,6 +1671,9 @@ const distinct = (on: string, wanted: string, others: string[], least = 0.12) =>
 	[wanted, ...others].find((c) => apart(c, on) >= least) ?? wanted;
 const darken = (color: string, by: number) =>
 	hex(rgb(color).map((c) => c * (1 - by)) as [number, number, number]);
+
+const lighten = (color: string, by: number) =>
+	hex(rgb(color).map((c) => c + (1 - c) * by) as [number, number, number]);
 
 // The best of these to read against a color: the first that stands out
 // from it well enough, else whichever stands out most.
@@ -1299,17 +1769,35 @@ export const stockCourt = (t: StockTeam): CourtStyle | undefined => {
 	}
 	const region = (t.region ?? "").toUpperCase();
 	const name = (t.name ?? "").toUpperCase();
-	if (d.rails === "split" && region && name) {
+	if (region && name) {
 		court.railText = region;
 		court.railText2 = name;
 	}
-	if (d.center === "region" && region) {
-		court.centerText = region;
-		court.centerTextColor = readable(floor, apron, [...colors, "#141414"]);
-	}
-	if (d.lettering && d.lettering !== "block") {
-		court.lettering = d.lettering;
-	}
+	court.railSize = "large";
+	court.lettering = d.lettering;
+	const lane = court.paint ?? inside ?? floor;
+	const artInk = (i: ArtInk) =>
+		i === "stain"
+			? darken(floor, 0.42)
+			: i === "bleach"
+				? lighten(floor, 0.6)
+				: i === "deep"
+					? luminance(lane) < 0.02
+						? lighten(lane, 0.16)
+						: darken(lane, 0.24)
+					: i === "pale"
+						? lighten(lane, 0.2)
+						: ink(i);
+	court.art = d.art.map(([motif, color, opacity, area, size]): CourtArt => ({
+		motif,
+		color: artInk(color),
+		opacity,
+		...(area && area !== "court" ? { area } : {}),
+		...(size === undefined ? {} : { size }),
+		// (Its own city's, wherever it plays: none for one the game has no
+		// skyline of.)
+		...(motif === "skyline" ? { city: t.region ?? "" } : {}),
+	}));
 	court.adjust = { logo: { scale: d.logo } };
 	if (d.wings !== undefined && t.imgURLSmall) {
 		court.secondaryLogoURL = t.imgURLSmall;

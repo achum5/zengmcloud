@@ -139,6 +139,7 @@ export const setCourtSwitches = (switches: CourtSwitches) => {
 export const ratingsAtTipOff = async (
 	games: { gid: number; pids: number[] }[],
 	season: number,
+	era = 1,
 ): Promise<Map<number, FrozenRatings>> => {
 	const out = new Map<number, FrozenRatings>();
 	if (games.length === 0) {
@@ -158,6 +159,7 @@ export const ratingsAtTipOff = async (
 		out.set(gid, {
 			...freezeRatings(mine),
 			...(switchesHere ? { switches: { ...switchesHere } } : {}),
+			...(era === 1 ? {} : { era }),
 		});
 	}
 	return out;

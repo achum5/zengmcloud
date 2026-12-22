@@ -117,6 +117,9 @@ type Pic = {
 	fill: boolean;
 	// The whole floor (see LiveCourt's floor picture): laid down first.
 	floor: boolean;
+	// A logo stained into the wood in one color (see courtArt), only inside
+	// this outline.
+	stain?: { color: string; inside: string };
 	// And, the finals, its own center logo painted out (see coverCenter):
 	// where, court units - across, up, and how far each way.
 	cover?: [number, number, number, number];
@@ -149,6 +152,43 @@ const PICTURE_BOARDS = 0.35;
 const OUT_X = 7;
 const OUT_Y = 5.5;
 
+// A logo as a stain in the wood: one color all over, the darker the logo is
+// there the more of it. (As the page's court has it: see courtArt.)
+const stainOf = (
+	img: PicSource,
+	w: number,
+	h: number,
+	color: string,
+): PicCanvas | undefined => {
+	const canvas = makeCanvas();
+	canvas.width = Math.max(1, Math.round(w));
+	canvas.height = Math.max(1, Math.round(h));
+	const ctx = pen2d(canvas)!;
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, 1, 1);
+	try {
+		const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data as unknown as number[];
+		ctx.clearRect(0, 0, 1, 1);
+		ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+		const all = ctx.getImageData(0, 0, canvas.width, canvas.height);
+		const px = all.data;
+		for (let i = 0; i < px.length; i += 4) {
+			const light =
+				(0.255 * px[i]! + 0.501 * px[i + 1]! + 0.097 * px[i + 2]!) / 255;
+			px[i] = r!;
+			px[i + 1] = g!;
+			px[i + 2] = b!;
+			px[i + 3] = px[i + 3]! * (1 - light);
+		}
+		ctx.putImageData(all, 0, 0);
+		return canvas;
+	} catch {
+		// (A logo its host won't let be read back: none of it.)
+		letGoOf(canvas);
+		return undefined;
+	}
+};
+
 export const courtTexture = async (
 	svg: SVGSVGElement,
 	pxPerUnit: number,
@@ -179,6 +219,14 @@ export const courtTexture = async (
 				opacity: Number(img.getAttribute("opacity") ?? 1),
 				fill: img.getAttribute("preserveAspectRatio") === "none",
 				floor: img.getAttribute("data-floor") === "1",
+				...(img.getAttribute("data-stain")
+					? {
+							stain: {
+								color: img.getAttribute("data-stain")!,
+								inside: img.getAttribute("data-clip") ?? "",
+							},
+						}
+					: {}),
 				...(img.getAttribute("data-cover")
 					? {
 							cover: img
@@ -294,7 +342,16 @@ export const courtTexture = async (
 			(m.e - x0) * ppu,
 			(m.f - y0) * ppu,
 		);
-		ctx.drawImage(img, x, y, w, h);
+		if (pic.stain) {
+			const stained = stainOf(img, w * ppu, h * ppu, pic.stain.color);
+			if (stained) {
+				ctx.clip(new Path2D(pic.stain.inside), "evenodd");
+				ctx.drawImage(stained, x, y, w, h);
+				letGoOf(stained);
+			}
+		} else {
+			ctx.drawImage(img, x, y, w, h);
+		}
 		ctx.restore();
 		// (Its pixels in the floor's now: let go of, not held till it is
 		// collected - see letGo.ts.)

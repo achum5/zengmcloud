@@ -806,6 +806,33 @@ const buildSlides = (
 	return slides;
 };
 
+// The stories' mark: panels one behind another, its first games' winners'.
+const Stack = ({ night }: { night: RecapNight }) => (
+	<span className="rs-stack" aria-hidden>
+		{night.games
+			.slice(0, 3)
+			.map(winnerOf)
+			.map((t, i) => (
+				<span
+					key={i}
+					// (Whole class names: the build keeps only those it finds.)
+					className={clsx(
+						"rs-stack-panel",
+						i === 0
+							? "rs-stack-front"
+							: i === 1
+								? "rs-stack-mid"
+								: "rs-stack-back",
+					)}
+					style={{ background: bannerColors(t.colors).bg }}
+				>
+					{i === 0 && t.imgURL ? <img src={t.imgURL} alt="" /> : null}
+				</span>
+			))
+			.reverse()}
+	</span>
+);
+
 // THE NIGHTLY RECAP'S PLACE ON A PAGE, the story its way in (Alex 12-21:
 // the story the default, the video a tap from it): the night on the story's
 // dark - the stories' mark, panels stacked one behind another in its first
@@ -814,19 +841,50 @@ const buildSlides = (
 const COVER_GAMES = 4;
 export const StoryCover = ({
 	night,
-	slim = false,
+	button = false,
 	onOpen,
 }: {
 	night: RecapNight;
-	// Its head alone on a phone, its finals on the page right under it.
-	slim?: boolean;
+	// Just a button, in a page's bar: as much of it as there's room for, down
+	// to the stories' mark (.rs-button).
+	button?: boolean;
 	onOpen: () => void;
 }) => {
 	const n = night.games.length;
-	const panels = night.games.slice(0, 3).map(winnerOf);
+	const stack = <Stack night={night} />;
+	const go = (
+		<span className="rs-cover-go">
+			<span className="rs-cover-count">{gamesText(night)}</span>
+			<svg viewBox="0 0 16 16" aria-hidden>
+				<path
+					d="M6 3l5 5-5 5"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="2"
+					strokeLinecap="round"
+					strokeLinejoin="round"
+				/>
+			</svg>
+		</span>
+	);
+	if (button) {
+		return (
+			<button
+				type="button"
+				className="rs-button"
+				title="Nightly Recap"
+				aria-label={`Nightly Recap, ${night.when}`}
+				onClick={onOpen}
+			>
+				{stack}
+				<span className="rs-kicker">Nightly Recap</span>
+				{go}
+			</button>
+		);
+	}
 	const more = n - COVER_GAMES;
 	return (
-		<div className={clsx("rs-cover", { "rs-cover-slim": slim })}>
+		<div className="rs-cover">
 			<button
 				type="button"
 				className="rs-cover-open"
@@ -835,44 +893,12 @@ export const StoryCover = ({
 				onClick={onOpen}
 			/>
 			<div className="rs-cover-head">
-				<span className="rs-stack" aria-hidden>
-					{panels
-						.map((t, i) => (
-							<span
-								key={i}
-								// (Whole class names: the build keeps only those it finds.)
-								className={clsx(
-									"rs-stack-panel",
-									i === 0
-										? "rs-stack-front"
-										: i === 1
-											? "rs-stack-mid"
-											: "rs-stack-back",
-								)}
-								style={{ background: bannerColors(t.colors).bg }}
-							>
-								{i === 0 && t.imgURL ? <img src={t.imgURL} alt="" /> : null}
-							</span>
-						))
-						.reverse()}
-				</span>
+				{stack}
 				<div className="rs-cover-words">
 					<div className="rs-kicker">Nightly Recap</div>
 					<div className="rs-cover-when">{night.when}</div>
 				</div>
-				<div className="rs-cover-go">
-					{gamesText(night)}
-					<svg viewBox="0 0 16 16" aria-hidden>
-						<path
-							d="M6 3l5 5-5 5"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
-				</div>
+				{go}
 			</div>
 			<div className="rs-cover-finals">
 				{night.games.slice(0, COVER_GAMES).map((game) => (

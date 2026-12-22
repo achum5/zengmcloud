@@ -687,6 +687,7 @@ const keyOf = (input: CourtInput) =>
 		input.events.length,
 		input.events.at(-1) ?? null,
 		...(input.oneEnd ? ["oneEnd"] : []),
+		...(input.era === undefined ? [] : [`era${input.era}`]),
 	]);
 
 const abandoned = () => new Error("3D court staging abandoned");

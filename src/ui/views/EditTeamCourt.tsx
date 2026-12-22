@@ -25,6 +25,17 @@ import {
 	PIC,
 	pictureFromFile,
 } from "../components/CourtImageField.tsx";
+import {
+	COURT_ART_AREAS,
+	COURT_ART_MOST,
+	COURT_LETTERING,
+	COURT_MOTIFS,
+	type CourtArt,
+	type CourtArtArea,
+	type CourtLettering,
+	type CourtMotif,
+	SKYLINE_CITIES,
+} from "../../common/courtArt.ts";
 import { keepCourtPictures, parseCourt, PICTURE_KEYS } from "./courtFile.ts";
 import {
 	ARENA_AD_SPOTS,
@@ -186,6 +197,149 @@ const OptionalColor = ({
 		) : null}
 	</div>
 );
+
+// What is stained into the floor or painted on it, the first of it at the
+// bottom (see CourtArt).
+const FloorArt = ({
+	art,
+	color,
+	region,
+	onChange,
+}: {
+	art: CourtArt[];
+	color: string;
+	region: string;
+	onChange: (art: CourtArt[]) => void;
+}) => {
+	// (Nothing left in it as undefined: it is kept as it is written.)
+	const setOne = (i: number, next: Partial<CourtArt>) =>
+		onChange(
+			art.map((a, j) =>
+				j === i
+					? (Object.fromEntries(
+							Object.entries({ ...a, ...next }).filter(
+								([, v]) => v !== undefined,
+							),
+						) as CourtArt)
+					: a,
+			),
+		);
+	const motifs = Object.entries(COURT_MOTIFS).sort(([, a], [, b]) =>
+		a.localeCompare(b),
+	);
+	const city = SKYLINE_CITIES.includes(region) ? region : SKYLINE_CITIES[0]!;
+	return (
+		<div className="mb-3">
+			<div className="mb-1">Floor art</div>
+			{art.map((a, i) => (
+				<div key={i} className="border rounded p-2 mb-2">
+					<div className="d-flex align-items-center gap-2 mb-2">
+						<input
+							type="color"
+							className="form-control form-control-color flex-shrink-0"
+							title="Color"
+							value={a.color}
+							onChange={(e) => setOne(i, { color: e.target.value })}
+						/>
+						<select
+							className="form-select"
+							aria-label="Pattern"
+							value={a.motif}
+							onChange={(e) => {
+								const motif = e.target.value as CourtMotif;
+								setOne(i, {
+									motif,
+									city: motif === "skyline" ? (a.city ?? city) : undefined,
+								});
+							}}
+						>
+							{motifs.map(([key, name]) => (
+								<option key={key} value={key}>
+									{name}
+								</option>
+							))}
+						</select>
+						<button
+							type="button"
+							className="btn btn-sm btn-light-bordered"
+							onClick={() => onChange(art.filter((_, j) => j !== i))}
+						>
+							Delete
+						</button>
+					</div>
+					{a.motif === "skyline" ? (
+						<select
+							className="form-select form-select-sm mb-2"
+							aria-label="City"
+							value={a.city ?? ""}
+							onChange={(e) => setOne(i, { city: e.target.value })}
+						>
+							{SKYLINE_CITIES.includes(a.city ?? "") ? null : (
+								<option value={a.city ?? ""}>{a.city ?? ""}</option>
+							)}
+							{SKYLINE_CITIES.map((name) => (
+								<option key={name} value={name}>
+									{name}
+								</option>
+							))}
+						</select>
+					) : null}
+					<select
+						className="form-select form-select-sm mb-2"
+						aria-label="Where"
+						value={a.area ?? "court"}
+						onChange={(e) =>
+							setOne(i, {
+								area:
+									e.target.value === "court"
+										? undefined
+										: (e.target.value as CourtArtArea),
+							})
+						}
+					>
+						{Object.entries(COURT_ART_AREAS).map(([key, name]) => (
+							<option key={key} value={key}>
+								{name}
+							</option>
+						))}
+					</select>
+					{(
+						[
+							["Strength", "opacity", 0.05, 1],
+							["Size", "size", 0.4, 2.5],
+						] as const
+					).map(([label, key, min, max]) => (
+						<label key={key} className="d-flex align-items-center gap-2 small">
+							<span style={{ width: 60 }}>{label}</span>
+							<input
+								type="range"
+								className="form-range"
+								min={min}
+								max={max}
+								step={0.05}
+								value={a[key] ?? 1}
+								onChange={(e) =>
+									setOne(i, { [key]: Number.parseFloat(e.target.value) })
+								}
+							/>
+						</label>
+					))}
+				</div>
+			))}
+			{art.length < COURT_ART_MOST ? (
+				<button
+					type="button"
+					className="btn btn-sm btn-light-bordered"
+					onClick={() =>
+						onChange([...art, { motif: "skyline", city, color, opacity: 0.4 }])
+					}
+				>
+					Add floor art
+				</button>
+			) : null}
+		</div>
+	);
+};
 
 // The same court, written either way round.
 const sameCourt = (a: CourtStyle, b: CourtStyle) => {
@@ -713,6 +867,13 @@ const EditTeamCourt = ({
 								fallback="#b37a43"
 								onChange={(v) => set("insideFloor", v)}
 							/>
+
+							<FloorArt
+								art={style.art ?? []}
+								color={colors[0]}
+								region={region}
+								onChange={(art) => set("art", art.length > 0 ? art : undefined)}
+							/>
 						</>
 					)}
 
@@ -860,14 +1021,36 @@ const EditTeamCourt = ({
 									"lettering",
 									e.target.value === "block"
 										? undefined
-										: (e.target.value as CourtStyle["lettering"]),
+										: (e.target.value as CourtLettering),
 								)
 							}
 						>
-							<option value="block">Block</option>
-							<option value="serif">Serif</option>
-							<option value="italic">Italic</option>
+							{Object.entries(COURT_LETTERING).map(([key, name]) => (
+								<option key={key} value={key}>
+									{name}
+								</option>
+							))}
 						</select>
+					</div>
+
+					<div className="form-check mb-3">
+						<input
+							className="form-check-input"
+							type="checkbox"
+							id="rail-size"
+							checked={style.railSize === "large"}
+							onChange={(e) =>
+								set("railSize", e.target.checked ? "large" : undefined)
+							}
+							disabled={!!style.railImageURL}
+						/>
+						<label
+							className="form-check-label"
+							htmlFor="rail-size"
+							title="Both rails' text on each baseline, either side of the basket"
+						>
+							Large rail text
+						</label>
 					</div>
 
 					<div className="form-check mb-3">

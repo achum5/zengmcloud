@@ -176,6 +176,7 @@ import {
 	shotClockText,
 } from "./scoreBug.ts";
 import { easedAt, makeActors } from "./acting.ts";
+import { tagScale } from "./nameTag.ts";
 import { makeFloorMoods } from "./mood.ts";
 import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
@@ -2188,9 +2189,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			crowd,
 			crowdLag: s.crowdLag,
 			now,
-			// Lettering about 8 CSS pixels tall: a seventh of that, in picture
-			// pixels.
-			textScale: Math.max(1, Math.round(8 / ((7 * art) / dpr))),
+			textScale: tagScale(cam.viewW, dpr / art),
 			cssPx: dpr / art,
 			tagClear: s.covers,
 			away: !!view || !!replay,

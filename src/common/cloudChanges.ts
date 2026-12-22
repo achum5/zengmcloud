@@ -16,6 +16,51 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1826,
+		date: "2026-12-22",
+		text: "All 104 of the game's own teams have a brand new home floor: real city skylines, mountains, palms, sheet music, snowflakes and more stained into the wood, patterns in the lane, and the city and name on each baseline in the team's own lettering. Customize Court has it all under Floor art, so you can build your own. Teams with a real floor or one you made keep it.",
+	},
+	{
+		n: 1825,
+		date: "2026-12-22",
+		text: "In 3D games, the name tag under the man with the ball is bigger and easy to read. It grows with the picture, so it's as readable full size as it is on a phone or in one of the small games.",
+	},
+	{
+		n: 1824,
+		date: "2026-12-22",
+		text: "Players in 3D games move like real ones when they run, cut, slide, stop and backpedal. How they lean, bend their knees, turn their shoulders and carry their arms was learned from film of real NBA games instead of made by hand, and each player goes about it a little in his own way.",
+	},
+	{
+		n: 1823,
+		date: "2026-12-22",
+		text: "Sportsbook: Futures and Awards stay open while games are live, at the prices from before those games tipped off. They only close during live games in the last week of the regular season and the playoffs.",
+	},
+	{
+		n: 1822,
+		date: "2026-12-22",
+		text: "3D games are spaced like today's NBA: men without the ball spread out around the three-point line instead of drifting into the lane, big men who can shoot stand outside, and everybody stands a step deeper behind the arc. Where a man shoots from now depends on who he is: some live in the corners, guards who make their own threes pull up above the break and deeper. Shot charts show it too. Results and stats are unchanged.",
+	},
+	{
+		n: 1821,
+		date: "2026-12-22",
+		text: "The Nightly Recap button is up in the Daily Schedule's calendar bar, next to the date, so the games start higher on the page. On a phone it's just the icon.",
+	},
+	{
+		n: 1820,
+		date: "2026-12-22",
+		text: "Smart Late Game (League Settings, off unless your league turns it on) goes further: with minutes left, teams behind hurry and teams ahead run the clock, more and more as time runs out. Coaches call timeouts late the way NBA coaches do, teams crash the boards for a last chance, miss a free throw on purpose when that's all that's left, and starters sit sooner once a game is decided.",
+	},
+	{
+		n: 1819,
+		date: "2026-12-22",
+		text: "The X that closes the Nightly Recap, its video and a few other pop-ups shows up white again in the dark theme, instead of black on black.",
+	},
+	{
+		n: 1818,
+		date: "2026-12-22",
+		text: "Daily Schedule: the Final tab on a card stays readable when your mouse is on it.",
+	},
+	{
 		n: 1817,
 		date: "2026-12-22",
 		text: "No more crab walk in 3D games: after the final buzzer, and whenever play is stopped, players turn and walk where they're going instead of shuffling off sideways with their knees bent.",

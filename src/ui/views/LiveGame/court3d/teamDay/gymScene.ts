@@ -918,6 +918,7 @@ const PRACTICE_KEEPS = [
 	"railText2",
 	"hideRailText",
 	"lettering",
+	"railSize",
 	"logoURL",
 ] as const satisfies readonly (keyof CourtStyle)[];
 export const practiceCourt = (

@@ -82,15 +82,51 @@
 	text-align: center;
 }
 
-// (Its finals are on the page right under it.)
-.rs-cover-slim {
-	padding: 0.55rem 0.75rem;
-	.rs-cover-when {
-		font-size: 1.05rem;
+// Only a button, in a page's bar: the stories' mark, with its words where
+// there's room and how many games where there's more.
+.rs-button {
+	position: relative;
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.3rem 0.6rem;
+	border: 0;
+	border-radius: 0.5rem;
+	background: #121418;
+	color: #fff;
+	white-space: nowrap;
+	&:hover {
+		background: #181b21;
 	}
-	.rs-cover-finals,
-	.rs-cover-more {
-		display: none;
+	.rs-stack {
+		font-size: 0.62rem;
+	}
+	.rs-stack-panel {
+		box-shadow: 0 0 0 1px #121418;
+	}
+	.rs-kicker {
+		color: inherit;
+	}
+	.rs-kicker,
+	.rs-cover-go {
+		@include media-breakpoint-down(xl) {
+			display: none;
+		}
+	}
+	.rs-cover-count {
+		@include media-breakpoint-down(xxl) {
+			display: none;
+		}
+	}
+	@include media-breakpoint-down(xl) {
+		padding: 0.2rem 0.45rem;
+	}
+	// (Room round it for a thumb.)
+	&::after {
+		content: "";
+		position: absolute;
+		inset: -0.4rem;
 	}
 }
 
@@ -121,6 +157,13 @@
 	}
 }
 
+// The cross, as bright as the button beside it.
+.rs-story .sr-head .btn-close,
+.rs-pop-head .btn-close {
+	--bs-btn-close-opacity: 0.8;
+	--bs-btn-close-hover-opacity: 1;
+}
+
 // The whole recap video, popped out over the page.
 .rs-pop {
 	position: fixed;
@@ -148,15 +191,16 @@
 .rs-stack {
 	position: relative;
 	flex: 0 0 auto;
-	width: 2.3rem;
-	height: 3.2rem;
+	width: 2.3em;
+	height: 3.2em;
+	font-size: 1rem;
 }
 .rs-stack-panel {
 	position: absolute;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	border-radius: 0.3rem;
+	border-radius: 0.3em;
 	box-shadow: 0 0 0 1.5px var(--bs-body-bg);
 	img {
 		width: 78%;
@@ -166,13 +210,13 @@
 	}
 }
 .rs-stack-front {
-	inset: 0.7rem 0 0;
+	inset: 0.7em 0 0;
 }
 .rs-stack-mid {
-	inset: 0.35rem 0.25rem 0.7rem;
+	inset: 0.35em 0.25em 0.7em;
 }
 .rs-stack-back {
-	inset: 0 0.5rem 1rem;
+	inset: 0 0.5em 1em;
 }
 // The story: dark, like the dark tab over a game card's seam.
 .rs-story {

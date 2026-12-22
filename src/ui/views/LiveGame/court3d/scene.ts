@@ -904,8 +904,7 @@ export type Frame = {
 	// The wall clock (ms), for what idles on its own time - the bench - rather
 	// than the game's, which races through a fast-forward and jumps at a cut.
 	now?: number;
-	// A thirteenth of a name tag's height, in picture pixels, so a
-	// name reads at the same size on every screen.
+	// How big a name tag is drawn, in picture pixels (see nameTag.ts tagScale).
 	textScale: number;
 	// How many picture pixels to a CSS pixel of the screen (about as much to
 	// the eye on a phone as on a desktop): for what must stay in sight from
@@ -4144,7 +4143,7 @@ const tagAt = (
 	scale: number,
 	clear: { x0: number; x1: number; y0: number }[] = [],
 ): Tag | undefined => {
-	const plate = nameTag(look, 13 * scale);
+	const plate = nameTag(look, scale);
 	if (!plate) {
 		return undefined;
 	}

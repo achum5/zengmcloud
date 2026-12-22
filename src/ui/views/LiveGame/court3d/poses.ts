@@ -19567,7 +19567,7 @@ export type RunStyle = {
 	// to the full of it (0 to 1; unsaid, all of it).
 	depth?: number;
 };
-const styleUnit = (pid: number, k: number) => {
+export const styleUnit = (pid: number, k: number) => {
 	const x = Math.sin(pid * 12.9898 + k * 78.233) * 43758.5453;
 	return x - Math.floor(x);
 };

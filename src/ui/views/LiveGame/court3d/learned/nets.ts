@@ -291,6 +291,9 @@ export type Settings = {
 	// on from the way he is going, FORM_WAY if unsaid.)
 	keyW?: number;
 	formWay?: number[][][];
+	// (What laying a man in each place on the floor is worth - FORM_PLACE,
+	// spacing.ts, if unsaid.)
+	formPlace?: number[][];
 	// (A handoff called is the next pass, and no other pass is one -
 	// handoff.ts; on if unsaid, 0 off.)
 	handoffs?: number;

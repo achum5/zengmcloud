@@ -148,8 +148,8 @@ export const projectPlayers = ({
 
 const getAwardRaceOdds = async (
 	season: number,
-	// Pages only (the Award Races page, the ticker): games still being played
-	// live taken back out (liveGameShown.ts). Never for the book's prices.
+	// Games still being played live taken back out (liveGameShown.ts), for the
+	// Award Races page, the ticker and the Sportsbook's board.
 	liveShown?: LiveShown,
 ) => {
 	const live = season === g.get("season") && g.get("phase") <= PHASE.PLAYOFFS;

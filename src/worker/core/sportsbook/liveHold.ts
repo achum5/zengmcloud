@@ -1,6 +1,10 @@
 import { PHASE } from "../../../common/constants.ts";
 import { combinedDecimalOdds, marketGid } from "../../../common/sportsbook.ts";
-import type { SportsbookBet } from "../../../common/types.ts";
+import type {
+	Game,
+	ScheduleGame,
+	SportsbookBet,
+} from "../../../common/types.ts";
 import type { LiveGate } from "../../util/liveGameGate.ts";
 
 // WHAT THE BOOK HOLDS BACK WHILE A GAME IS LIVE (see util/liveGameGate.ts).
@@ -8,10 +12,13 @@ import type { LiveGate } from "../../util/liveGameGate.ts";
 // A game being played out on a screen was decided the moment it tipped off,
 // and the book knows it: the bets on it are graded and paid, the next game's
 // line has its injuries in it, every futures price has its result in it. None
-// of that is shown till the game is over on screen. The board takes those
-// markets down for the while, as a book does while a game is on, and the
-// wallet is shown as it stood at tip-off. On screen only: what was graded and
-// paid stays graded and paid.
+// of that is shown till the game is over on screen. The next game's line comes
+// down for the while. The futures and awards stay up, priced as they stood
+// going into the live games (scheduleGoingIn, and liveGameShown.ts for the
+// records and stats), and only come down when one game can settle them:
+// the last week of the regular season, and the playoffs. The wallet is shown
+// as it stood at tip-off. On screen only: what was graded and paid stays
+// graded and paid.
 
 // A game line the board leaves off while a game is live: the next game of a
 // team still playing (its line knows how this one went), or a playoff day the
@@ -34,6 +41,54 @@ export const offBoardWhileLive = (
 		}
 	}
 	return false;
+};
+
+type Night = Pick<ScheduleGame, "day" | "date">;
+
+const daysBetween = (from: Night, to: Night) =>
+	from.date !== undefined && to.date !== undefined
+		? (Date.parse(to.date) - Date.parse(from.date)) / 86_400_000
+		: to.day - from.day;
+
+const FUTURES_CLOSE_DAYS = 7;
+
+// Whether the futures and awards come off the board for these live games:
+// from the regular season's last week on.
+export const futuresOffWhileLive = (
+	games: readonly Pick<Game, "day" | "date" | "playoffs">[],
+	// The regular season games still to play.
+	schedule: readonly Night[],
+	postseason: boolean,
+): boolean => {
+	if (games.length === 0) {
+		return false;
+	}
+	if (postseason) {
+		return true;
+	}
+	return games.some((game) => {
+		const { day, date } = game;
+		return (
+			game.playoffs ||
+			day === undefined ||
+			!schedule.some(
+				(row) => daysBetween({ day, date }, row) >= FUTURES_CLOSE_DAYS,
+			)
+		);
+	});
+};
+
+// The games still to play as they stood before the live ones: those are to
+// play again.
+export const scheduleGoingIn = <T extends { gid: number }>(
+	schedule: T[],
+	live: readonly T[],
+): T[] => {
+	const gids = new Set(schedule.map((row) => row.gid));
+	const back = live
+		.filter((row) => !gids.has(row.gid))
+		.sort((a, b) => a.gid - b.gid);
+	return back.length === 0 ? schedule : [...back, ...schedule];
 };
 
 type Wallet = {

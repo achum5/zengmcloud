@@ -58,6 +58,7 @@ const PAGES = [
 	"playerStats",
 	"playoffs",
 	"powerRankings",
+	"sportsbook",
 	"standings",
 	"teamRecords",
 	"teamStatDists",
@@ -73,6 +74,42 @@ const PICKED_PAGES = [
 	"roster",
 	"teamHistory",
 ];
+// The Sportsbook: win totals and award races exactly as before the games. The
+// boards that also read a player's value or the night's own measure of the
+// teams (playoffStrength.ts) may move a hair: a point of chance or so.
+const impliedChance = (odds: number) =>
+	100 * (odds < 0 ? -odds / (100 - odds) : 100 / (100 + odds));
+const pricesOf = (board: any) => {
+	const out: Record<string, number> = {};
+	const add = (name: string, rows: any[]) => {
+		for (const row of rows) {
+			out[`${name} ${row.pid ?? row.tid}`] = impliedChance(row.americanOdds);
+		}
+	};
+	add("title", board.championship);
+	for (const conf of board.conferences) {
+		add(conf.name, conf.teams);
+	}
+	for (const div of board.divisions) {
+		add(div.name, div.teams);
+	}
+	add("rookies", board.allRookie);
+	return out;
+};
+const bookLeaks = (before: any, now: any) => {
+	const out: string[] = [];
+	for (const key of ["liveHold", "winTotals", "awards"]) {
+		diff(before.board[key], now.board[key], key, out);
+	}
+	const a = pricesOf(before.board);
+	const b = pricesOf(now.board);
+	for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+		if (Math.abs((a[key] ?? 0) - (b[key] ?? 0)) > 1.5) {
+			out.push(`${key}: ${a[key]} -> ${b[key]}`);
+		}
+	}
+	return out;
+};
 
 beforeAll(async () => {
 	await importNode("fake-indexeddb/auto");
@@ -118,8 +155,17 @@ test("every page reads as before the day while its games are live", async () => 
 	]);
 
 	const before = await readPages(pages);
-	const leaksNow = async () =>
-		pageLeaks(before, await readPages(pages)).slice(0, 40);
+	const { sportsbook, ...beforeRest } = before;
+	const leaksNow = async () => {
+		const now = await readPages(pages);
+		return [
+			...pageLeaks(beforeRest, now),
+			...bookLeaks(sportsbook, now.sportsbook),
+		].slice(0, 40);
+	};
+	const { board } = sportsbook as any;
+	assert.isNotEmpty(board.championship);
+	assert.isNotEmpty(board.awards);
 
 	// The games are in the file, their day not closed yet.
 	setLiveClockProvider(() => new Set(gids));
@@ -178,7 +224,12 @@ test("every page reads as before the day while its games are live", async () => 
 	await releaseHeldNotifications();
 	assert.deepEqual(popped, ["Something else", story]);
 	const over = pageLeaks(before, await readPages(pages));
-	for (const id of ["standings", "roster", "teamStats"]) {
+	for (const id of [
+		"standings",
+		"roster",
+		"teamStats",
+		"sportsbook.board.winTotals",
+	]) {
 		assert.isTrue(
 			over.some((line) => line.startsWith(id)),
 			id,

@@ -27,6 +27,7 @@ import type {
 } from "./college.ts";
 import type { GameFlow } from "./gameFlow.ts";
 import type { HomeCity } from "./teamLocation.ts";
+import type { CourtArt, CourtLettering } from "./courtArt.ts";
 import * as z from "zod";
 import {
 	realCourtSchema,
@@ -772,6 +773,10 @@ export type FrozenRatings = {
 	keys: string[];
 	of: Record<number, number[]>;
 	switches?: CourtSwitches;
+	// (How much its league shot threes, where not as today's do: the league's
+	// threePointTendencyFactor - where the men stand, see spacing.ts in
+	// court3d/learned.)
+	era?: number;
 };
 
 // The simming device's own 3D switches (Global Settings "3D Game Sim", the
@@ -4660,8 +4665,14 @@ export type CourtStyle = {
 	railText?: string;
 	railText2?: string;
 	// The floor's lettering - the rails, the center-court and bench text:
-	// bold block capitals (the default), a serif, or a slanted italic.
-	lettering?: "block" | "serif" | "italic";
+	// bold block capitals (the default), or another (see COURT_LETTERING).
+	lettering?: CourtLettering;
+	// The rails' lettering as big as an NBA floor's behind each baseline, both
+	// rails' words on each, one either side of the basket.
+	railSize?: "large";
+	// What is stained into the wood and painted on the lane and the apron
+	// (see courtArt.ts), the first of it at the bottom.
+	art?: CourtArt[];
 	logoURL?: string; // center-court logo; default the team's imgURL
 	trophyURL?: string; // finals center-court trophy; default the league default
 	secondaryLogoURL?: string; // secondary logo shown in each half-court

@@ -179,6 +179,17 @@ nothing else to do is kept to the smoothest way to his key (`KEY_W`,
 is going (`FORM_WAY`), and laid again as he sets off in behind the help
 (`keyIn` in `engine.ts`).
 
+**Where the five stand** (`spacing.ts`, `../setUps.ts`). Laid again at every
+catch, each pick a shade in, the five ended a step nearer the rim than NBA
+ones; each place counts for what brings ours to theirs at the next catch and
+at the shot (`FORM_PLACE`, fitted a round at a time on plays played on from
+NBA starts). A trip comes up into one of 160 NBA set-ups (`pickSetUp`), the one
+its men suit. The nets are of 2015-16: a man stands out at the arc as much more
+than then as his league's sim has him shoot more threes than a man of his
+ratings did (`outMore`), and the men out there as much farther back
+(`deeper`), by the league's own three-point tendency. `settings.formPlace`
+all 0 turns the first off.
+
 **Where a pass is caught** (`catchWhere.ts`, `placeOdds` in `engine.ts`). The
 planner has men who won't shoot it catch the next pass in by the rim twice as
 often as NBA ones, and its places spread past where a man can be by then. Each

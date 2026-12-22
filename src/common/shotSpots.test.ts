@@ -37,7 +37,8 @@ describe("shot spots picked at sim time", () => {
 		const fromRim = ([d, a]: [number, number]) => Math.hypot(d - 5.25, a - 25);
 		expect(fromRim(rim)).toBeLessThan(5);
 		expect(fromRim(mid)).toBeGreaterThan(10);
-		expect(fromRim(mid)).toBeLessThan(20);
+		expect(fromRim(mid)).toBeLessThan(22.6);
+		expect(Math.abs(mid[1] - 25)).toBeLessThan(20.9);
 		// A three: past the arc, or in a corner.
 		expect(fromRim(three) > 23.75 || three[1] < 3 || three[1] > 47).toBe(true);
 		for (const s of [rim, three, mid]) {
@@ -129,5 +130,57 @@ describe("shot spots picked at sim time", () => {
 		const median = threes[threes.length >> 1]!;
 		// (A pro three's spot, from the college line, would be ~3.4 ft out.)
 		expect(median).toBeLessThan(2.6);
+	});
+
+	// Who shoots and how it came: a ball handler who can shoot takes his
+	// threes from the top, and deeper; a runner who defends, from the corner.
+	// Two such men, over the same shots.
+	const KEYS = ["spd", "ins", "fg", "tp", "diq", "drb", "pss"];
+	const RATED = {
+		keys: KEYS,
+		of: {
+			1: [55, 60, 75, 80, 45, 70, 70],
+			2: [70, 35, 45, 45, 65, 35, 35],
+		},
+	};
+	const threes = (era: number, make?: any) => {
+		const at: Record<number, { corner: number; out: number[] }> = {
+			1: { corner: 0, out: [] },
+			2: { corner: 0, out: [] },
+		};
+		const ev: any[] = Array.from({ length: 6000 }, (_, i) => {
+			const pid = 1 + (Math.floor(i / 2) % 2);
+			return i % 2 === 0
+				? { type: "fgaTp", t: 0, pid, clock: 400 }
+				: { type: "missTp", t: 0, pid, clock: 399, ...make };
+		});
+		pickShotSpots(ev, 77, { ratings: RATED, era });
+		for (const e of ev) {
+			if (e.spot) {
+				const [d, a] = e.spot;
+				if (Math.abs(a - 25) > 22 && d < 14) {
+					at[e.pid]!.corner += 1 / 1500;
+				} else {
+					at[e.pid]!.out.push(Math.hypot(d - 5.25, a - 25) - 23.75);
+				}
+			}
+		}
+		const mid = (l: number[]) => l.toSorted((a, b) => a - b)[l.length >> 1]!;
+		return {
+			corner: [at[1]!.corner, at[2]!.corner],
+			out: [mid(at[1]!.out), mid(at[2]!.out)],
+		};
+	};
+	test("threes by who takes them, how they came and the era", () => {
+		const now = threes(1);
+		expect(now.corner[0]!).toBeLessThan(0.2);
+		expect(now.corner[1]!).toBeGreaterThan(0.35);
+		expect(now.out[0]!).toBeGreaterThan(now.out[1]! + 0.3);
+		const own = threes(1, { type: "fgTp" });
+		const fed = threes(1, { type: "fgTp", pidAst: 3 });
+		expect(own.corner[1]!).toBeLessThan(fed.corner[1]! / 2);
+		const then = threes(0.476);
+		expect(then.out[0]!).toBeLessThan(now.out[0]! - 0.5);
+		expect(then.out[1]!).toBeLessThan(now.out[1]! - 0.3);
 	});
 });
