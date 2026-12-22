@@ -74,6 +74,7 @@ import {
 	TEE_HEM,
 	TEE_SLEEVE,
 } from "./meshBody.ts";
+import { fingersOn, IN_HAND, palmDown } from "./bounce.ts";
 import { armMoved, palmClear, rodClear } from "./contact.ts";
 import { handsKeptOff } from "./handsOff.ts";
 import { HUNG_PALM } from "./hungHold.ts";
@@ -2142,9 +2143,6 @@ const WRIST_THICK = 0.8;
 // How far each joint of a finger bends (radians) - the knuckle, the middle
 // joint, the end one - back (a little past straight) and forward.
 export const BEND_LO = [-0.3, 0, -0.15];
-// The share of a bounce, at its top, the ball is in his hand on his dribble
-// - from as it comes up into it to as it leaves.
-const DRIBBLE_TOUCH = 0.12;
 // A ball not his, this near (of his height, past its own surface) the middle
 // of his hand: his hand on it.
 const MEET_REACH = 0.05;
@@ -3364,15 +3362,24 @@ export const build = (
 		const sgn = side === 0 ? -1 : 1;
 		// (A jumper's guide hand, once it has come off the ball, is open.)
 		const off = which === "L" && gripOf(st.anim) === "shot" && q.free > 0.5;
-		// Dribbling, the ball up in this hand at the top of its bounce: his
-		// palm down on it, his fingers spread over it.
-		const ph = st.dribble;
-		const dribbling = !held && ph !== undefined && st.dribbleHand === which;
-		// (Pushing its first bounce down out of his hands, too - see pushOnto.)
-		const touch = Math.max(
-			dribbling ? Math.max(0, 1 - Math.min(ph, 1 - ph) / DRIBBLE_TOUCH) : 0,
-			st.push?.hand === which ? st.push.w : 0,
-		);
+		// Dribbling: how much this hand is the one on the ball, its palm down
+		// over it - taken across, the one it leaves and then the one it goes
+		// to - and how much his fingers are laid on it (see bounce.ts).
+		const ph = held ? undefined : st.dribble;
+		const inHand = st.inHand ?? IN_HAND;
+		const across = st.dribbleFrom !== undefined;
+		const leaves = st.dribbleFrom === which;
+		const down =
+			ph === undefined || (!across && st.dribbleHand !== which)
+				? 0
+				: across
+					? palmDown(ph, inHand, leaves)
+					: 1;
+		const dribbling = down > 0.5;
+		const touch =
+			down > 0 && !(across && leaves === ph! > (inHand[0] + inHand[1]) / 2)
+				? fingersOn(ph!, inHand)
+				: 0;
 		// (Between, his hand loose and spread over where it comes back up
 		// to - and a shooter's, the ball gone off it, loose off his snapped
 		// wrist.)
@@ -3402,42 +3409,44 @@ export const build = (
 				HELD_BALL_R + H * MEET_REACH;
 		const grip: Grip = mic
 			? "fist"
-			: touch > 0.3 || (meets && !by?.held)
-				? "ball"
-				: meets
-					? "open"
-					: dribbling
-						? "dribble"
-						: flick
-							? "relaxed"
-							: !held && st.palmOn?.[which]
-								? "open"
-								: held
-									? gripFor(st, which, !off, q)
-									: // Hung on the rim: fingers hooked over the iron
-										// (the hand on it).
-										(st.dunk?.grip ?? 0) > HOOK_ON &&
-										  (!oneOnRim(st) || which === (st.mirror ? "L" : "R"))
-										? "hook"
-										: splayed(st, which, h)
-											? "splay"
-											: clasped(st, which)
-												? "clasp"
-												: REACH.has(st.anim) && h.u > REACH_UP
-													? "target"
-													: (signalOf(st.anim, h.u, which) ??
-														gripFor(
-															st,
-															which,
-															false,
-															q,
-															wrist.u > limb.root.u + body.upper * RAISED,
-														));
+			: touch > 0
+				? "dribble"
+				: meets && !by?.held
+					? "ball"
+					: meets
+						? "open"
+						: dribbling
+							? "dribble"
+							: flick
+								? "relaxed"
+								: !held && st.palmOn?.[which]
+									? "open"
+									: held
+										? gripFor(st, which, !off, q)
+										: // Hung on the rim: fingers hooked over the iron
+											// (the hand on it).
+											(st.dunk?.grip ?? 0) > HOOK_ON &&
+											  (!oneOnRim(st) || which === (st.mirror ? "L" : "R"))
+											? "hook"
+											: splayed(st, which, h)
+												? "splay"
+												: clasped(st, which)
+													? "clasp"
+													: REACH.has(st.anim) && h.u > REACH_UP
+														? "target"
+														: (signalOf(st.anim, h.u, which) ??
+															gripFor(
+																st,
+																which,
+																false,
+																q,
+																wrist.u > limb.root.u + body.upper * RAISED,
+															));
 		// The ball his hand is on, if it is.
 		const cup =
 			held && grip === "ball"
 				? held.ball
-				: touch > 0.3
+				: touch > 0
 					? underPalm(limb)
 					: meets
 						? loose
@@ -3476,13 +3485,8 @@ export const build = (
 				);
 				palmN = unit(square(v, h), palmN);
 			}
-		} else if (dribbling) {
-			// Coming onto the ball or off it, turned onto it as far as it is
-			// in his hand - not flipped over the moment it is.
-			const onto = unit(subV(underPalm(limb), addV(wrist, h, H * 0.04)));
-			const w = Math.min(1, touch / 0.3);
-			const k = w * w * (3 - 2 * w);
-			palmN = unit(square(lerpV(palmN, onto, k), h), palmN);
+		} else if (down > 0) {
+			palmN = unit(square(lerpV(palmN, v3(0, 0, -1), down), h), palmN);
 		}
 		// Up at a shot: palm to it. In a clasp, thumb up, palm to the
 		// other man's.
@@ -3577,7 +3581,7 @@ export const build = (
 		if (mic) {
 			palmN = unit(cross(mic.across, h), palmN);
 		}
-		return { which, sgn, wrist, h, mic, grip, cup, palmN };
+		return { which, sgn, wrist, h, mic, grip, cup, palmN, touch };
 	};
 	// HIS HAND ON THE BALL, NOT IN IT (see contact.ts): with the ball in his
 	// hands, each hand put back out of it as far as any of its palm was in
@@ -3629,7 +3633,7 @@ export const build = (
 		return x * x * (3 - 2 * x);
 	};
 	const hand = (limb: Limb, side: 0 | 1, foreDir: V3) => {
-		const { which, sgn, wrist, h, mic, grip, cup, palmN } = handSet(
+		const { which, sgn, wrist, h, mic, grip, cup, palmN, touch } = handSet(
 			limb,
 			side,
 			foreDir,
@@ -3647,7 +3651,12 @@ export const build = (
 		// (Off the ball he holds, his fingers kept out of it all the same:
 		// see handRig.ts.)
 		fingers[side] = cup
-			? { grip, ball: cup, ballR: HELD_BALL_R }
+			? {
+					grip,
+					ball: cup,
+					ballR: HELD_BALL_R,
+					...(touch > 0 && touch < 1 ? { on: touch } : {}),
+				}
 			: {
 					...(held ? { ball: held.ball, ballR: HELD_BALL_R, near: true } : {}),
 					grip:
@@ -3666,7 +3675,7 @@ export const build = (
 										: grip,
 				};
 		// (See handMasses: on the ball, each finger laid round it.)
-		const ball = cup;
+		const ball = touch > 0 && touch < 0.5 ? undefined : cup;
 		const made = handMasses({
 			add,
 			H,
