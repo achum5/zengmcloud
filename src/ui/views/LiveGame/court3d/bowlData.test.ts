@@ -367,6 +367,14 @@ describe("the real buildings", () => {
 		);
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "NYK", region: "New York" }, 2026),
+			"newyork",
+		);
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "NYK", region: "New York" }, 2013),
+			DEFAULT_ARENA,
+		);
+		assert.strictEqual(
+			arenaBowlKey({ abbrev: "SEA", region: "Seattle" }, 2026),
 			DEFAULT_ARENA,
 		);
 		assert.strictEqual(arenaBowlKey(undefined, 2026), DEFAULT_ARENA);

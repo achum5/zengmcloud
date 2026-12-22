@@ -30,7 +30,8 @@
 #     STYLE=cube (or tower, halo, ring, wide; corners: one building's
 #       four boards over the bowl's corners - see build_corners; lean:
 #       another's, four leaning screens - see build_lean; comb: another's, eight-
-#       sided ones and honeycombs - see build_comb; or clocks:
+#       sided ones and honeycombs - see build_comb; drum: another's, square
+#       under a round ring - see build_drum; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -598,6 +599,65 @@ def name_sign(nw, nh, zn, off, o):
     SIDES.append((face(pts, "screen", out, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "name"))
     for s in (-1, 1):
         rod(P(s * nw * 0.7, off - 0.2, 48.5), P(s * nw * 0.7, off - 0.2, zn - 0.2), 0.12, "steel", 4)
+
+
+# Madison Square Garden's own (STYLE=drum), square with its corners taken off,
+# every face bowed a little: four big screens (15.7 x 28 ft, the maker's
+# figure) leaning out as they go up, narrow ones as tall over the corners
+# between them; a band of screens over them (6 x 29); over that a black ring,
+# the building's name along each side of it; small screens under it, tipped
+# down to the floor seats. Where it hangs, how far out each edge is: fitted to
+# a fan's photo whose camera is solved from the court's lines, 2026-12-22.
+# (Each: how far out its sides are, half how long - at its foot, at its top -
+# then z.)
+DRUM = {
+    "main": ((16.1, 14.0), (18.6, 14.6), 35.2, 51.0),
+    "bar": ((19.6, 14.8), (20.2, 15.0), 51.2, 57.5),
+    "name": ((20.5, 15.1), (20.5, 15.1), 57.8, 61.0),
+    "lower": ((7.0, 5.6), (11.0, 9.6), 33.2, 35.6),
+}
+
+
+def bowed_foot(a, h, bow=0.9, n=4):
+    """A square with its corners off, a out from the middle, its sides h
+    either way along, each bowed out by `bow` more at its middle."""
+    out = []
+    for ox, oy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        # (Left to right from in front.)
+        rx, ry = oy, -ox
+        for i in range(n + 1):
+            t = -1 + 2 * i / n
+            o = a + bow * (1 - t * t)
+            out.append((CX + ox * o + rx * h * t, CY + oy * o + ry * h * t))
+    return out
+
+
+def build_drum():
+    for k, (lo, hi, z0, z1) in DRUM.items():
+        lip = 0.2 if k == "main" else 0.14
+        flo, fhi = bowed_foot(*lo), bowed_foot(*hi)
+        n = len(flo) // 4
+        if k == "lower":
+            skins = ["lower"] * len(flo)
+        elif k == "name":
+            skins = [None if i % n == n - 1 else "name" for i in range(len(flo))]
+        else:
+            corner = "cornerMain" if k == "main" else "cornerBar"
+            skins = [corner if i % n == n - 1 else k + ("End" if i // n % 2 else "Long") for i in range(len(flo))]
+        slant = math.hypot(z1 - z0, hi[0] - lo[0])
+        mid = [((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) for p, q in zip(flo, fhi)]
+        screens_of(mid, skins, slant - 2 * lip, "lower" if k == "lower" else "name" if k == "name" else k)
+        level(flo, fhi, z0, z1, skins, top="deck", lip=lip, repeat=4 if k == "lower" else 1)
+    # What it hangs from: a truss on top of it, the speakers' arms, its
+    # cables up to the ceiling's hub.
+    z1 = DRUM["name"][3]
+    truss(bowed_foot(13.0, 10.5), z1 + 0.02)
+    for x in (-10.0, 10.0):
+        for y in (-10.0, 10.0):
+            box((CX + x - 0.7, CY + y - 0.5, z1 + 2.2), (CX + x + 0.7, CY + y + 0.5, z1 + 3.4), "cabinet")
+            for o in (-0.4, 0.4):
+                rod((CX + x + o, CY + y, z1 + 3.4), (CX + x * 1.2 + o, CY + y * 1.2, 87.2), 0.07, "cable", 5)
+    return bowed_foot(*DRUM["main"][0]), DRUM["lower"][2]
 
 
 def build_tower():
@@ -1204,7 +1264,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "comb": build_comb, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})

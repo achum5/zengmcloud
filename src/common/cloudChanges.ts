@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1830,
+		date: "2026-12-22",
+		text: "The Knicks have their own 3D arena: Madison Square Garden's round bowl, with the bridges hanging over the upper seats, the ring of suites, the wood ceiling fanning out from the middle and its own scoreboard. It shows for New York home games from 2014 on. Its real name is up on the scoreboard once your league has the real Team Info.",
+	},
+	{
 		n: 1829,
 		date: "2026-12-22",
 		text: "The smaller live 3D games on today's Daily Schedule now look just like they do when you watch them alone: the home team's own score bug, arena, ads and broadcast. A new Full screen button under them fills the window with all of the games, and the buttons next to it can now show just one.",
