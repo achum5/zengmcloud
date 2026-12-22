@@ -25,6 +25,8 @@
 // games of 2015-16 (28,938, the action labeller's, timed from the tenth the
 // screener is nearest the defender), 21 more held out.
 
+import { between } from "./screenUse.ts";
+
 export const OFF_Q = [
 	0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95,
 ];
@@ -247,12 +249,9 @@ export const OFF_IN: number[][] = [
 export const OFF_SPOTS = 4;
 // (The pace he goes to it at if he can, ft/s: their 75th percentile then.)
 export const OFF_PACE = 8.5;
-// (Shifted, as it comes, into the way of the man it is on: this near where he
-// is going, looking no more than this many tenths on, so far a tenth - ft.)
-export const OFF_NEAR = 2;
+// (There already, where he is then, once the man it is on is to come by this
+// near him, looking no more than this many tenths on.)
 export const OFF_SEE = 5;
-export const OFF_SLIDE = 0.8;
-// (And there already, once he is to come by this near him.)
 export const OFF_REACH = 4;
 // Tenths the screener has been within 2 ft of his spot as it starts, and
 // tenths more he stays (the OFF_Q-th percentiles).
@@ -321,3 +320,334 @@ export const offPlace = (
 // How far from it he is, tau tenths from the start (0 at most).
 export const offTo = (tau: number, u: number): number =>
 	qAt(OFF_TO[Math.min(0, Math.max(-OFF_LEAD, tau)) + OFF_LEAD]!, u);
+
+// STOOD THERE FOR HIM. Two in three of ours were still on the move as the
+// man it was for came by (5+ ft/s; NBA one in three), and those seldom freed
+// him. The spot was shifted into the way of the man it was on, up to 8 ft/s,
+// and the screener held to that man's hip: he ran after the defender he was
+// to stand in front of, 5.6 ft/s before, as and after it was set.
+//
+// NBA screeners walk to a spot and stay on it, and the man using it runs his
+// defender into them. So the spot stays where it is drawn. The man setting
+// it comes to it as NBA ones did by how long was left and how far he had to
+// go (OFF_COME), and covers as much ground from then as they did (OFF_STAND)
+// at his own draw, kept through both: the one in three who went on through
+// still do. And the defender it is on, while he is with his man, comes by it
+// where theirs did: beside the screener, on the side his man goes by
+// (MAN_ALONG, MAN_ACROSS), as near that place each tenth as they were
+// (MAN_TO). Played again from the same starts (1,730 stretches of 4 games):
+// screeners of planned ones 5.6 -> 3.6 ft/s as they start (NBA 3.8), on the
+// move 63 -> 38 in 100, the defender 2.9 -> 2.5 ft from him (1.9).
+//
+// The same screens, 60 SportVU games (8,804; the 21 the 3D game is measured
+// against held out).
+
+// (How hard each is kept to it.)
+export const STAND_W = 40;
+export const MAN_W = 15;
+// OFF_COME[ts][d][q]: COME_TS tenths before it starts, COME_FT ft off his
+// spot - ft nearer it by min(4, ts) tenths on.
+const COME_TS = [1, 2, 3, 4, 6, 8, 10, 13, 16, 20];
+const COME_FT = [0.75, 2, 3.5, 5.5, 8, 11, 15];
+// prettier-ignore
+const OFF_COME: number[][][] = [
+	[
+		[0.09,0.16,0.22,0.27,0.33,0.39,0.46,0.54,0.7,1],
+		[1.39,1.4,1.44,1.47,1.5,1.53,1.56,1.59,1.63,1.74],
+		[1.39,1.4,1.44,1.47,1.5,1.53,1.56,1.59,1.63,1.74],
+		[1.39,1.4,1.44,1.47,1.5,1.53,1.56,1.59,1.63,1.74],
+		[1.39,1.4,1.44,1.47,1.5,1.53,1.56,1.59,1.63,1.74],
+		[1.39,1.4,1.44,1.47,1.5,1.53,1.56,1.59,1.63,1.74],
+		[1.39,1.4,1.44,1.47,1.5,1.53,1.56,1.59,1.63,1.74],
+	],
+	[
+		[0.16,0.3,0.41,0.51,0.6,0.69,0.78,0.89,1.04,1.23],
+		[1.4,1.48,1.56,1.65,1.74,1.85,1.99,2.15,2.34,2.57],
+		[2.77,2.8,2.87,2.94,3.01,3.04,3.09,3.18,3.32,3.55],
+		[2.77,2.8,2.87,2.94,3.01,3.04,3.09,3.18,3.32,3.55],
+		[2.77,2.8,2.87,2.94,3.01,3.04,3.09,3.18,3.32,3.55],
+		[2.77,2.8,2.87,2.94,3.01,3.04,3.09,3.18,3.32,3.55],
+		[2.77,2.8,2.87,2.94,3.01,3.04,3.09,3.18,3.32,3.55],
+	],
+	[
+		[0.21,0.39,0.53,0.65,0.76,0.86,0.97,1.07,1.19,1.31],
+		[1.41,1.48,1.56,1.65,1.74,1.86,1.99,2.15,2.35,2.6],
+		[2.8,2.91,3.01,3.13,3.24,3.38,3.54,3.7,3.94,4.26],
+		[2.8,2.91,3.01,3.13,3.24,3.38,3.54,3.7,3.94,4.26],
+		[2.8,2.91,3.01,3.13,3.24,3.38,3.54,3.7,3.94,4.26],
+		[2.8,2.91,3.01,3.13,3.24,3.38,3.54,3.7,3.94,4.26],
+		[2.8,2.91,3.01,3.13,3.24,3.38,3.54,3.7,3.94,4.26],
+	],
+	[
+		[0.24,0.44,0.58,0.71,0.82,0.92,1.03,1.13,1.23,1.33],
+		[1.42,1.51,1.6,1.7,1.81,1.93,2.06,2.22,2.38,2.63],
+		[2.8,2.89,3,3.14,3.28,3.46,3.61,3.83,4.07,4.33],
+		[4.55,4.64,4.75,4.86,4.99,5.15,5.34,5.51,5.86,6.26],
+		[4.55,4.64,4.75,4.86,4.99,5.15,5.34,5.51,5.86,6.26],
+		[4.55,4.64,4.75,4.86,4.99,5.15,5.34,5.51,5.86,6.26],
+		[4.55,4.64,4.75,4.86,4.99,5.15,5.34,5.51,5.86,6.26],
+	],
+	[
+		[-0.05,0.16,0.3,0.41,0.52,0.61,0.71,0.81,0.92,1.07],
+		[0.75,1.01,1.15,1.26,1.36,1.47,1.58,1.71,1.86,2.1],
+		[1.58,1.89,2.06,2.21,2.35,2.48,2.62,2.78,2.98,3.32],
+		[2.65,3.03,3.26,3.44,3.61,3.78,3.95,4.14,4.4,4.86],
+		[3.81,4.18,4.43,4.64,4.81,5,5.19,5.43,5.75,6.17],
+		[5.24,5.6,5.68,5.87,5.96,6.14,6.29,6.45,6.64,7.34],
+		[5.24,5.6,5.68,5.87,5.96,6.14,6.29,6.45,6.64,7.34],
+	],
+	[
+		[-0.36,-0.09,0.05,0.14,0.24,0.34,0.44,0.55,0.69,0.9],
+		[0.28,0.58,0.75,0.88,1,1.11,1.22,1.35,1.52,1.78],
+		[0.98,1.34,1.54,1.71,1.85,1.98,2.12,2.28,2.49,2.83],
+		[1.89,2.33,2.58,2.77,2.94,3.1,3.26,3.44,3.65,4.02],
+		[2.89,3.37,3.64,3.85,4.03,4.2,4.39,4.58,4.82,5.22],
+		[3.99,4.47,4.76,4.96,5.15,5.34,5.56,5.77,6.01,6.43],
+		[3.99,4.47,4.76,4.96,5.15,5.34,5.56,5.77,6.01,6.43],
+	],
+	[
+		[-0.7,-0.34,-0.16,-0.03,0.07,0.16,0.26,0.39,0.53,0.78],
+		[-0.21,0.16,0.36,0.52,0.66,0.8,0.92,1.08,1.26,1.59],
+		[0.35,0.8,1.03,1.2,1.36,1.52,1.69,1.88,2.12,2.53],
+		[1.07,1.62,1.9,2.14,2.32,2.51,2.71,2.93,3.2,3.62],
+		[1.91,2.55,2.91,3.15,3.36,3.57,3.77,3.98,4.24,4.69],
+		[2.74,3.5,3.84,4.12,4.33,4.56,4.76,4.99,5.26,5.77],
+		[3.72,4.53,4.89,5.14,5.37,5.62,5.84,6.06,6.34,6.93],
+	],
+	[
+		[-0.94,-0.48,-0.28,-0.13,-0.02,0.07,0.18,0.29,0.44,0.69],
+		[-0.51,-0.08,0.13,0.29,0.45,0.59,0.74,0.9,1.12,1.48],
+		[-0.04,0.41,0.66,0.87,1.04,1.2,1.38,1.59,1.86,2.31],
+		[0.52,1.07,1.41,1.65,1.87,2.07,2.28,2.5,2.8,3.36],
+		[1.15,1.87,2.25,2.57,2.83,3.06,3.29,3.55,3.85,4.33],
+		[1.79,2.65,3.16,3.51,3.76,4.01,4.25,4.52,4.83,5.3],
+		[2.86,3.73,4.24,4.58,4.84,5.08,5.31,5.57,5.89,6.56],
+	],
+	[
+		[-1.07,-0.6,-0.38,-0.22,-0.08,0.02,0.12,0.24,0.39,0.66],
+		[-0.77,-0.29,-0.05,0.11,0.26,0.4,0.57,0.77,1.02,1.43],
+		[-0.39,0.09,0.34,0.54,0.73,0.91,1.11,1.34,1.65,2.2],
+		[0.05,0.57,0.9,1.18,1.41,1.62,1.86,2.12,2.44,3.07],
+		[0.44,1.17,1.57,1.91,2.2,2.47,2.73,3.02,3.39,4.03],
+		[0.94,1.82,2.34,2.75,3.12,3.43,3.71,4.01,4.34,4.93],
+		[1.98,2.99,3.55,3.97,4.3,4.61,4.9,5.19,5.53,6.1],
+	],
+	[
+		[-1.21,-0.68,-0.45,-0.27,-0.12,-0.02,0.1,0.22,0.35,0.66],
+		[-0.97,-0.42,-0.17,0.02,0.15,0.27,0.42,0.62,0.9,1.36],
+		[-0.64,-0.13,0.14,0.33,0.52,0.71,0.92,1.18,1.52,2.13],
+		[-0.41,0.2,0.51,0.77,1.02,1.24,1.51,1.81,2.18,2.83],
+		[-0.08,0.59,1.01,1.36,1.67,1.96,2.23,2.56,2.99,3.72],
+		[0.28,1.12,1.67,2.09,2.41,2.75,3.1,3.51,3.94,4.57],
+		[1.23,2.27,2.88,3.38,3.77,4.11,4.46,4.83,5.24,5.87],
+	],
+];
+// OFF_STAND[tau][q]: ft covered over the next 0.4 s, tau tenths after it
+// starts.
+// prettier-ignore
+const OFF_STAND: number[][] = [
+	[0.32,0.58,0.8,0.99,1.22,1.47,1.75,2.14,2.81,4.22],
+	[0.32,0.6,0.82,1.04,1.27,1.53,1.83,2.23,2.88,4.26],
+	[0.34,0.63,0.86,1.1,1.34,1.61,1.93,2.34,2.96,4.3],
+	[0.35,0.66,0.92,1.17,1.42,1.7,2.04,2.44,3.08,4.35],
+	[0.37,0.68,0.98,1.24,1.5,1.8,2.14,2.56,3.19,4.4],
+	[0.36,0.72,1.03,1.3,1.59,1.87,2.23,2.67,3.31,4.43],
+	[0.38,0.76,1.07,1.35,1.65,1.95,2.31,2.74,3.38,4.47],
+	[0.39,0.78,1.09,1.4,1.68,2,2.37,2.8,3.44,4.53],
+	[0.39,0.78,1.12,1.42,1.71,2.03,2.4,2.85,3.5,4.58],
+	[0.41,0.8,1.14,1.44,1.73,2.04,2.43,2.88,3.52,4.61],
+	[0.41,0.81,1.14,1.44,1.73,2.04,2.43,2.89,3.52,4.64],
+	[0.4,0.8,1.14,1.44,1.73,2.05,2.42,2.87,3.53,4.64],
+	[0.38,0.8,1.12,1.43,1.73,2.03,2.41,2.88,3.54,4.66],
+	[0.37,0.78,1.11,1.42,1.71,2.02,2.41,2.88,3.55,4.64],
+	[0.36,0.76,1.09,1.38,1.7,2.01,2.39,2.88,3.53,4.63],
+];
+// (The tenths it is played over.)
+export const STAND_LAST = OFF_STAND.length;
+// The defender's place as it starts, from the screener, along and across as
+// OFF_ALONG and OFF_ACROSS; and ft he is from it before.
+// prettier-ignore
+const MAN_ALONG: number[][] = [
+	[-2.5,-1.7,-1.4,-0.9,-0.4,-0.1,0.3,0.9,1.5,2.4],
+	[-2.7,-1.7,-1.3,-1,-0.6,-0.2,0.1,0.6,1.2,2.3],
+	[-2.3,-1.5,-1.2,-0.9,-0.6,-0.3,0,0.4,1,2.1],
+	[-2,-1.4,-1,-0.8,-0.5,-0.3,0,0.4,1,2.1],
+];
+// prettier-ignore
+const MAN_ACROSS: number[][] = [
+	[-2.4,-1.5,-0.8,-0.1,0.1,0.6,1,1.5,2,3],
+	[-2.4,-1.5,-0.9,-0.2,0.2,0.7,1.1,1.5,2,2.8],
+	[-2.6,-1.6,-1,-0.1,0.5,0.9,1.3,1.7,2.1,2.9],
+	[-2.5,-1.6,-0.9,0.2,0.8,1.2,1.4,1.7,2.2,2.9],
+];
+// prettier-ignore
+const MAN_TO: number[][] = [
+	[1.8,3.2,4.4,5.5,6.6,7.7,9,10.5,12.8,16.5],
+	[1.8,3.2,4.3,5.3,6.4,7.4,8.6,10.1,12.3,15.9],
+	[1.7,3,4.1,5.1,6.2,7.2,8.3,9.7,11.7,15],
+	[1.6,2.9,3.9,4.9,5.9,6.8,7.9,9.2,11.1,14.1],
+	[1.5,2.8,3.8,4.7,5.6,6.5,7.5,8.7,10.3,13.2],
+	[1.4,2.6,3.6,4.4,5.3,6.1,7,8.1,9.6,12.2],
+	[1.3,2.5,3.3,4.1,4.9,5.7,6.5,7.5,8.8,11.2],
+	[1.2,2.3,3.1,3.8,4.5,5.2,6,6.9,8,10.1],
+	[1.1,2,2.8,3.4,4.1,4.7,5.4,6.2,7.2,9],
+	[0.9,1.8,2.4,3,3.6,4.1,4.7,5.4,6.3,7.8],
+	[0.8,1.5,2.1,2.6,3,3.5,4,4.6,5.3,6.6],
+	[0.7,1.3,1.7,2.1,2.5,2.9,3.3,3.7,4.3,5.3],
+	[0.5,1,1.3,1.6,1.9,2.2,2.5,2.8,3.3,4],
+	[0.3,0.6,0.9,1.1,1.3,1.5,1.7,1.9,2.2,2.7],
+	[0.2,0.3,0.4,0.6,0.7,0.8,0.9,1,1.1,1.3],
+	[0,0,0,0,0,0,0,0,0,0],
+];
+
+export const offCome = (ts: number, d: number, u: number): number => {
+	const [i, a] = between(COME_TS, ts);
+	const [j, e] = between(COME_FT, d);
+	const row = (ii: number) => {
+		const r = OFF_COME[ii]!;
+		const x = qAt(r[j]!, u);
+		return e > 0 ? x + (qAt(r[j + 1]!, u) - x) * e : x;
+	};
+	return a > 0 ? row(i) * (1 - a) + row(i + 1) * a : row(i);
+};
+export const offStand = (tau: number, u: number): number =>
+	qAt(OFF_STAND[Math.min(STAND_LAST - 1, Math.max(0, tau))]!, u);
+export const offManPlace = (
+	far: number,
+	u: number,
+	v: number,
+): [number, number] => {
+	const b = farOf(far);
+	return [qAt(MAN_ALONG[b]!, u), qAt(MAN_ACROSS[b]!, v)];
+};
+export const offManTo = (tau: number, u: number): number =>
+	qAt(MAN_TO[Math.min(0, Math.max(-OFF_LEAD, tau)) + OFF_LEAD]!, u);
+
+// A MATE'S MAN RUN INTO HIM. Over half our screens off the ball are nobody's
+// plan: a mate runs by a man off the ball, his defender behind him. NBA men
+// slow down for it and are a screen by it: with that defender within 2.5 ft
+// of them one in five was going 5+ ft/s, with him 9 ft off or more, one in
+// two. Ours ran on through, one in two. So a man off the ball with a running
+// mate's own defender this near him covers as much ground in the next 0.4 s
+// as NBA men did by how near that defender was and how fast he was coming at
+// them: at the share of them he is no faster than as it begins, or one drawn
+// then if that is slower. (217,000 such tenths of the same 60
+// games.)
+export const MEET_W = 40;
+export const MEET = {
+	// (Ft off that defender; his man going this fast, that near him, that
+	// near the man he may run him into and that near the rim, as fitted.)
+	near: 9,
+	pace: 5,
+	his: 8,
+	mate: 12,
+	rim: 30,
+	// (Not one about to catch it: this many tenths.)
+	soon: 3,
+	// (Another one, this many tenths after the last.)
+	again: 4,
+};
+const MEET_FT = [1.75, 3.25, 5, 7.5, 11];
+const MEET_AT = [-6, 0, 5.5, 11];
+// MEET_GO[d][c][q]: that defender MEET_FT ft off, coming at him at MEET_AT
+// ft/s - ft covered over the next 0.4 s; MEET_SP: how fast they were going.
+// prettier-ignore
+const MEET_GO: number[][][] = [
+	[
+		[0.32,0.57,0.77,0.96,1.15,1.34,1.56,1.83,2.24,3.08],
+		[0.28,0.5,0.69,0.86,1.03,1.23,1.45,1.73,2.16,3.3],
+		[0.3,0.54,0.73,0.89,1.05,1.21,1.44,1.7,2.19,3.49],
+		[0.29,0.55,0.75,0.94,1.12,1.33,1.54,1.85,2.62,4.63],
+	],
+	[
+		[0.34,0.64,0.9,1.12,1.37,1.63,1.92,2.29,2.83,3.98],
+		[0.34,0.64,0.9,1.17,1.42,1.69,1.99,2.44,3.15,4.6],
+		[0.32,0.59,0.8,0.99,1.18,1.38,1.64,1.98,2.58,4.2],
+		[0.27,0.58,0.76,0.93,1.08,1.26,1.48,1.72,2.23,3.92],
+	],
+	[
+		[0.36,0.72,1.05,1.34,1.63,1.94,2.27,2.7,3.38,4.7],
+		[0.35,0.72,1.05,1.37,1.71,2.08,2.55,3.16,4.05,5.36],
+		[0.34,0.69,0.95,1.2,1.45,1.71,2.02,2.48,3.3,4.89],
+		[0.27,0.55,0.76,0.97,1.16,1.36,1.58,1.84,2.44,4.55],
+	],
+	[
+		[0.4,0.82,1.19,1.51,1.84,2.21,2.65,3.21,3.99,5.17],
+		[0.39,0.84,1.23,1.59,1.99,2.43,2.98,3.65,4.46,5.65],
+		[0.35,0.71,1.04,1.34,1.66,2,2.42,3.01,3.89,5.17],
+		[0.29,0.57,0.8,1.03,1.26,1.5,1.77,2.1,2.73,4.45],
+	],
+	[
+		[0.43,0.89,1.29,1.65,2.02,2.48,3.02,3.63,4.33,5.43],
+		[0.42,0.91,1.34,1.73,2.12,2.56,3.12,3.76,4.48,5.54],
+		[0.34,0.74,1.08,1.43,1.81,2.22,2.72,3.36,4.15,5.29],
+		[0.28,0.56,0.83,1.11,1.38,1.72,2.08,2.59,3.49,4.91],
+	],
+];
+// prettier-ignore
+const MEET_SP: number[][][] = [
+	[
+		[0.9,1.5,2,2.5,2.9,3.4,3.9,4.5,5.4,7.4],
+		[0.7,1.4,1.9,2.3,2.8,3.3,3.9,4.6,5.7,8.3],
+		[0.9,1.7,2.2,2.7,3.2,3.7,4.3,5,6.2,9],
+		[0.9,1.6,2.2,2.7,3.2,3.9,4.4,5.2,6.4,10.9],
+	],
+	[
+		[0.8,1.4,1.9,2.5,3,3.6,4.3,5.1,6.4,9.4],
+		[0.9,1.7,2.4,3,3.7,4.4,5.3,6.4,8.2,11.9],
+		[0.9,1.7,2.4,3,3.6,4.3,5,5.9,7.4,10.8],
+		[0.7,1.5,2.1,2.7,3.2,3.8,4.4,5.2,6.4,10],
+	],
+	[
+		[0.9,1.7,2.3,3,3.6,4.4,5.2,6.3,8.2,11.8],
+		[0.9,1.8,2.7,3.6,4.5,5.5,6.7,8.2,10.3,13.5],
+		[0.9,1.9,2.7,3.4,4.1,4.9,5.8,7,8.9,12.2],
+		[0.7,1.4,2.1,2.7,3.2,3.9,4.6,5.4,6.9,11.5],
+	],
+	[
+		[1,2,2.9,3.7,4.6,5.5,6.5,8,10.1,13.2],
+		[1,2.1,3.1,4.1,5.1,6.2,7.7,9.3,11.3,14.2],
+		[0.9,1.8,2.7,3.5,4.4,5.3,6.5,7.9,9.8,13],
+		[0.7,1.4,2,2.7,3.4,4.1,4.9,5.9,7.6,11.5],
+	],
+	[
+		[1.1,2.2,3.3,4.2,5.2,6.4,7.8,9.4,11.2,13.7],
+		[1,2.3,3.3,4.3,5.2,6.4,7.7,9.3,11.1,13.8],
+		[0.8,1.8,2.8,3.6,4.5,5.5,6.7,8.3,10.1,13],
+		[0.7,1.4,2.1,2.8,3.5,4.4,5.4,6.9,9,12.4],
+	],
+];
+
+const meetAt = (T: number[][][], d: number, c: number, q: number): number => {
+	const [i, a] = between(MEET_FT, d);
+	const [j, e] = between(MEET_AT, c);
+	const row = (ii: number) => {
+		const r = T[ii]!;
+		return e > 0 ? r[j]![q]! * (1 - e) + r[j + 1]![q]! * e : r[j]![q]!;
+	};
+	return a > 0 ? row(i) * (1 - a) + row(i + 1) * a : row(i);
+};
+// (Worked out into the one row: it is asked for every look a man takes.)
+const row10: number[] = OFF_Q.map(() => 0);
+const meetRow = (T: number[][][], d: number, c: number): number[] => {
+	for (let q = 0; q < row10.length; q++) {
+		row10[q] = meetAt(T, d, c, q);
+	}
+	return row10;
+};
+export const meetGo = (d: number, c: number, u: number): number =>
+	qAt(meetRow(MEET_GO, d, c), u);
+// (The share of them going no faster than `pace`.)
+export const meetRank = (d: number, c: number, pace: number): number => {
+	const r = meetRow(MEET_SP, d, c);
+	let q = 0;
+	while (q < r.length && pace > r[q]!) {
+		q++;
+	}
+	if (q === r.length) {
+		return 0.97;
+	}
+	const a = q > 0 ? r[q - 1]! : 0;
+	const u = q > 0 ? OFF_Q[q - 1]! : 0;
+	return u + (OFF_Q[q]! - u) * ((pace - a) / Math.max(1e-3, r[q]! - a));
+};
