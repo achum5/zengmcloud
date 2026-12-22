@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1817,
+		date: "2026-12-22",
+		text: "No more crab walk in 3D games: after the final buzzer, and whenever play is stopped, players turn and walk where they're going instead of shuffling off sideways with their knees bent.",
+	},
+	{
 		n: 1816,
 		date: "2026-12-22",
 		text: "Every final on the Daily Schedule has a couple of lines on how it was won and what it means. Tap its headline for the whole recap.",

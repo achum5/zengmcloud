@@ -3502,6 +3502,27 @@ const pacedOver = (tr: Track, t: number, dt: number): number => {
 	whereAt(tr, t + dt);
 	return Math.hypot(wX - ax, wY - ay) / ((2 * dt) / 1000);
 };
+// OFF SOMEWHERE, THE BALL DEAD. All that is for a ball in play. Once it is
+// dead - a whistle, a timeout, the game over - there is nothing for him to
+// keep in front of him: a man on his way somewhere (to the bench, the line,
+// his next hand to shake) turns and walks there, and only his head looks
+// about. Not carried off side on, push-stepping bent-kneed the length of
+// the floor with his chest to a ball lying on it. (On his way: covering
+// TRIP_FT over TRIP_DT either side, none of his watching left by the second
+// of them - a step or two over where he stands is stepped as he stands, not
+// turned round for.)
+const TRIP_DT = 600;
+const TRIP_FT = [1.5, 3] as const;
+// (How much of his watching a man going somewhere at t still does, 0 to 1.)
+const watchLeft = (tl: CourtTimeline, tr: Track, t: number): number => {
+	if (stoppageAt(tl, t) === undefined) {
+		return 1;
+	}
+	const ft =
+		(pacedOver(tr, readFrom(tl, t, TRIP_DT) + TRIP_DT, TRIP_DT) * 2 * TRIP_DT) /
+		1000;
+	return 1 - smooth01((ft - TRIP_FT[0]) / (TRIP_FT[1] - TRIP_FT[0]));
+};
 const watching = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -3512,9 +3533,14 @@ const watching = (
 	fallback: number,
 	yawNow: number | undefined,
 ): number => {
+	// (Nothing to watch - see OFF SOMEWHERE, THE BALL DEAD.)
+	const left = watchLeft(tl, tr, t);
+	if (left <= 0) {
+		return heading;
+	}
 	const v = watchPace(tl, tr, t);
-	const most = alongPts(WATCH_MOST, v);
-	const d = wrapAngle(watchYaw(tl, tr, t, here, mv, fallback) - heading);
+	const most = alongPts(WATCH_MOST, v) * left;
+	const d = wrapAngle(watchYaw(tl, tr, t, here, mv, fallback) - heading) * left;
 	const a = Math.abs(d);
 	const back = most + LOOK_MOST * DEG;
 	const under =
@@ -4912,6 +4938,9 @@ const LINE_LEAD = 250;
 const LIVE_GAP = 1500;
 // A stoppage: from, to, and how long before its end he is back down in it.
 type Stoppage = [number, number, number];
+// (The game over: never back down in it - nor once the game's own time is
+// up, the picture still on them walking off: see stoppageAt.)
+const FOR_GOOD = 0;
 const deadSpans = new WeakMap<CourtTimeline, Stoppage[]>();
 const AT_LINE = new Set(["ft", "missFt"]);
 const HUDDLES = new Set(["timeout", "endOfPeriod"]);
@@ -5016,6 +5045,11 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 		}
 		out.push([b.actionStart, end, HUDDLE_LEAD]);
 	});
+	// (The game over: dead for good, whoever has it.)
+	const over = tl.beats.find((b) => b.type === "gameOver");
+	if (over) {
+		out.push([over.actionStart, Math.max(over.end, tl.end), FOR_GOOD]);
+	}
 	for (let i = 0; i < runs.length; i++) {
 		const r = runs[i]!;
 		if (r.live) {
@@ -5043,6 +5077,8 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 			if (s[1] > last[1]) {
 				last[1] = s[1];
 				last[2] = s[2];
+			} else if (s[1] === last[1]) {
+				last[2] = Math.min(last[2], s[2]);
 			}
 		} else {
 			merged.push([...s]);
@@ -5055,7 +5091,9 @@ export const deadSpansOf = (tl: CourtTimeline): Stoppage[] => {
 const stoppageAt = (tl: CourtTimeline, t: number): Stoppage | undefined => {
 	const list = deadSpansOf(tl);
 	const s = list[lastFirst(list, t)];
-	return s && t >= s[0] + DEAD_LAG && t < s[1] - s[2] ? s : undefined;
+	return s && t >= s[0] + DEAD_LAG && (t < s[1] - s[2] || s[2] === FOR_GOOD)
+		? s
+		: undefined;
 };
 // The same for one man: through a stoppage - or warming up (see pregame.ts),
 // nobody on him, all the time the ball is somebody else's, till it is about

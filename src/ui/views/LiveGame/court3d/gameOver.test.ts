@@ -13,11 +13,34 @@ import { crewAt, crewFor } from "./crew.ts";
 import { closeUpAim, momentAt } from "./scene.ts";
 import { compile, gidOf } from "./testGame.ts";
 
+const RATED = Object.fromEntries(
+	[
+		"ovr",
+		"hgt",
+		"stre",
+		"spd",
+		"jmp",
+		"endu",
+		"ins",
+		"dnk",
+		"ft",
+		"fg",
+		"tp",
+		"oiq",
+		"diq",
+		"drb",
+		"pss",
+		"reb",
+	].map((key) => [key, 50]),
+) as CourtPlayer["ratings"];
+
 // The last seconds of a game, the sim's way, won (or not) on the last shot.
 const ending = (
 	lastShot: RawEvent[],
 	stakes?: Stakes,
 	horn: RawEvent = { type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
+	// (Played by the possession sim, every man with ratings, as a real game.)
+	possession = false,
 ) => {
 	const players: CourtPlayer[] = [];
 	const POS = ["PG", "SG", "SF", "PF", "C"];
@@ -25,7 +48,12 @@ const ending = (
 	for (const raw of [0, 1] as const) {
 		for (let j = 0; j < 5; j++) {
 			const pid = raw * 10 + j + 1;
-			players.push({ pid, team: raw === 0 ? 1 : 0, pos: POS[j] });
+			players.push({
+				pid,
+				team: raw === 0 ? 1 : 0,
+				pos: POS[j],
+				...(possession ? { ratings: RATED } : {}),
+			});
 			events.push(
 				{ type: "stat", t: raw, pid, s: "pts", amt: 0 },
 				{ type: "stat", t: raw, pid, s: "gs", amt: 1 },
@@ -41,7 +69,7 @@ const ending = (
 		horn,
 		{ type: "gameOver" },
 	);
-	return compileCourt({ events, players, gid: 3, stakes });
+	return compileCourt({ events, players, gid: 3, stakes, possession });
 };
 
 describe("3D end of game", () => {
@@ -121,6 +149,35 @@ describe("3D end of game", () => {
 			assert.isBelow(P.y, 0, `${pid}`);
 		}
 	});
+
+	// The game over, there is no ball to keep in front of them: walking to a
+	// hand to shake, or off to the bench, a man goes the way he faces - not
+	// side on or backward across the floor. (Before: forward 22% of it.)
+	test("walking off, everybody faces the way he goes", () => {
+		const tl = ending([], undefined, undefined, true);
+		assert.isDefined(tl.gaits);
+		const over = tl.beats.at(-1)!.actionStart;
+		let walked = 0;
+		let forward = 0;
+		for (const pid of [1, 2, 3, 4, 5, 11, 12, 13, 14, 15]) {
+			for (let t = over + 1000; t <= over + 40_000; t += 100) {
+				const A = evalPlayer(tl, pid, t - 100);
+				const S = evalPlayer(tl, pid, t);
+				const B = evalPlayer(tl, pid, t + 100);
+				const dx = B.x - A.x;
+				const dy = B.y - A.y;
+				if (Math.hypot(dx, dy) < 0.4) {
+					continue;
+				}
+				walked += 1;
+				const along =
+					(dx * Math.cos(S.yaw) + dy * Math.sin(S.yaw)) / Math.hypot(dx, dy);
+				forward += along > 0.6 ? 1 : 0;
+			}
+		}
+		assert.isAbove(walked, 300);
+		assert.isAbove(forward / walked, 0.85);
+	}, 60_000);
 
 	// Ahead with the ball at the end: brought up and the last of the clock
 	// dribbled out - and at the horn it is over where they are, nobody off to
