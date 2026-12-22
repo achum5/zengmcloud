@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1836,
+		date: "2026-12-22",
+		text: "The Daily Schedule looks right in a very narrow window: nothing runs together or off the edge. On phones, a live game's quarter and clock are on one line, clear of the scores.",
+	},
+	{
 		n: 1835,
 		date: "2026-12-22",
 		text: "College pages no longer give away a game that is still being played live. Injuries, conference ranks, records, projected brackets and tournament brackets all read as they did before tip-off until it ends.",
