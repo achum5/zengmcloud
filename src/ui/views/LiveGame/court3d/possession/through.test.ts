@@ -2695,6 +2695,27 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("phase boundaries in a stationary wait preserve the post-box-out closeout", () => {
+		const approach = { ...closeout(), t0: 1100, t1: 2000 };
+		const wait = (t0: number, t1: number) => ({
+			...stand(t0, t1, 60), from: approach.from, to: approach.from,
+		});
+		const d = defender(
+			[wait(0, 950), wait(950, 1050), wait(1050, 1100), approach],
+			[act(400, 800, "boxOut"), contest],
+		);
+		const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+		assert.strictEqual(throughContests(tracks, shot), 1);
+		const step = d.moves.find(m => m.t1 === off)!;
+		const distance = Math.hypot(step.to.x - step.from.x, step.to.y - step.from.y);
+		const peak = runShape(distance, (off - step.t0) / 1000, step.v0, step.v1).vc;
+		assert.strictEqual(step.t0, 800);
+		assert.strictEqual(d.moves.indexOf(step), 1);
+		assert.strictEqual(d.moves[0]!.t1, step.t0);
+		assert.isAtMost(peak, 18);
+		assert.closeTo(spotAt(d, 2000).y, 25, 1e-6);
+	});
+
 	test("closeouts use the free interval after the last planted action", () => {
 		for (const end of [700, 800, 850, 900]) {
 			const pins = [act(400, 650, "boxOut"), act(650, end, "boxOut")];

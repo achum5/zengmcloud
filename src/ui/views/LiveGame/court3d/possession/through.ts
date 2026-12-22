@@ -1116,22 +1116,21 @@ const upThrough = (
 	if (pinned(tr.acts, c, moves[k]!.t0, off)) {
 		return false;
 	}
+	const canTrimWait = (index: number) => {
+		const wait = moves[index]!;
+		const next = moves[index + 1]!;
+		return !wait.steady && wait.face === undefined &&
+			!wait.v0 && !wait.v1 && len(wait) === 0 &&
+			wait.to.x === next.from.x && wait.to.y === next.from.y &&
+			wait.t1 <= next.t0;
+	};
 	let k0 = k;
 	while (k0 > 0) {
 		const b = moves[k0]!;
 		// A stationary stand can encode the same wait as a gap. Only
 		// absorb it with a valid incoming step, subject to the same pins.
 		let previous = k0 - 1;
-		while (o.wait && previous > 0) {
-			const wait = moves[previous]!;
-			if (
-				wait.steady || wait.face !== undefined ||
-				wait.v0 || wait.v1 || len(wait) !== 0 ||
-				wait.to.x !== b.from.x || wait.to.y !== b.from.y ||
-				wait.t1 > moves[previous + 1]!.t0
-			) {
-				break;
-			}
+		while (o.wait && previous > 0 && canTrimWait(previous)) {
 			previous--;
 		}
 		const a = moves[previous]!;
@@ -1165,10 +1164,12 @@ const upThrough = (
 	}
 	const m = moves[k0]!;
 	const prior = moves[k0 - 1];
-	const idle = prior && !prior.steady && prior.face === undefined &&
-		!prior.v0 && !prior.v1 && len(prior) === 0 &&
-		prior.to.x === m.from.x && prior.to.y === m.from.y &&
-		prior.t1 <= m.t0 ? prior : undefined;
+	// Phase boundaries at the same spot do not restart the minimum stand.
+	let firstWait = k0;
+	while (o.bend && o.wait && firstWait > 0 && canTrimWait(firstWait - 1)) {
+		firstWait--;
+	}
+	const idle = firstWait < k0 ? moves[firstWait] : undefined;
 	// Only the uninterrupted wait after the last planted action is
 	// available. Resolve it once for every candidate angle and pace.
 	let earliest = o.bend && o.wait && !m.v0 && !m.steady
@@ -1686,9 +1687,6 @@ const upThrough = (
 		m.from = { ...halt.Q };
 		m.v0 = undefined;
 	}
-	if (idle && go < idle.t1) {
-		idle.t1 = go;
-	}
 	m.t0 = go;
 	m.to = late ? C : X;
 	m.t1 = reach;
@@ -1760,6 +1758,18 @@ const upThrough = (
 	}
 	moves.splice(k0 + 1, moves.length - k0 - 1, ...on, ...after);
 	moves.splice(k0, 0, ...brake);
+	// Keep completed phases and shorten only the one crossing launch.
+	let keep = k0;
+	while (keep > firstWait && moves[keep - 1]!.t0 >= go) {
+		keep--;
+	}
+	if (keep > firstWait) {
+		const last = moves[keep - 1]!;
+		last.t1 = Math.min(last.t1, go);
+	}
+	if (keep < k0) {
+		moves.splice(keep, k0 - keep);
+	}
 	return true;
 };
 
