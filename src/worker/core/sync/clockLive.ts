@@ -163,6 +163,10 @@ export const createClockGamePlays = ({
 	const own = new Map<number, string>();
 	// The ones the room hasn't got yet.
 	const toShare = new Set<number>();
+	// Fetched from the room, packed: asked for as a game is staged ahead of
+	// being watched (court3d/ahead.ts), and again as it's opened. (Each till
+	// when its game is over: played again some other way, it's another.)
+	const fetched = new Map<number, { packed: string; endsAt: number }>();
 	let sharing = false;
 	let retryAt = -Infinity;
 	let clearing = false;
@@ -230,10 +234,24 @@ export const createClockGamePlays = ({
 			if (over) {
 				void clearOld();
 			}
+			for (const gid of fetched.keys()) {
+				if (endsAt(gid) === undefined) {
+					fetched.delete(gid);
+				}
+			}
 		},
 		// Undefined: nobody has put it up (yet).
 		get: async (gid: number): Promise<ClockGamePlays | undefined> => {
-			const packed = own.get(gid) ?? (await transport()?.fetchClockGame?.(gid));
+			const till = endsAt(gid);
+			const had = fetched.get(gid);
+			let packed =
+				own.get(gid) ?? (had?.endsAt === till ? had?.packed : undefined);
+			if (packed === undefined) {
+				packed = await transport()?.fetchClockGame?.(gid);
+				if (packed !== undefined && till !== undefined) {
+					fetched.set(gid, { packed, endsAt: till });
+				}
+			}
 			return packed === undefined
 				? undefined
 				: deserializeChangeset(await decompressSerialized(packed));

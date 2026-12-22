@@ -31,6 +31,7 @@ import { runsPacked } from "./runs.ts";
 import { buildWaits, holdSize, sizeCarried, sizedAs } from "./held.ts";
 import {
 	allSaved,
+	notSaved,
 	openSaved,
 	type SavedGame,
 	savedGameOf,
@@ -404,7 +405,7 @@ const nextPart = (
 	const want = at === undefined ? undefined : Math.min(at, n - 1);
 	if (last < first) {
 		// (Not till its page's own start is over: see START ORDER.)
-		return held ? undefined : { k: want ?? 0, fresh: true };
+		return held ? undefined : { k: want ?? st.start ?? 0, fresh: true };
 	}
 	if (want !== undefined && (want < first || want > last + 1)) {
 		return { k: want, fresh: true };
@@ -503,6 +504,9 @@ type Staging = {
 	// game staged from where its page jumped to (see A GAME STAGED A PIECE
 	// AT A TIME).
 	from: number;
+	// A game staged ahead: the part it is staged from, if not the first (see
+	// ahead.ts).
+	start?: number;
 	// The first part in (or not to be had).
 	first: Promise<Staged>;
 	watching: Set<Watcher>;
@@ -1252,6 +1256,7 @@ const begin = (
 	only?: CourtPart[],
 	after?: Promise<unknown>,
 	clipFrom?: number,
+	start?: number,
 ): Staging => {
 	let resolve!: (tl: Staged) => void;
 	let reject!: (error: unknown) => void;
@@ -1279,6 +1284,7 @@ const begin = (
 		leadFrom: undefined,
 		leadIn: false,
 		bytes: 0,
+		...(start ? { start } : {}),
 	};
 	let settled = false;
 	const go = () =>
@@ -1523,6 +1529,7 @@ export const stageCourt = (
 	input: CourtInput,
 	w?: StagingWatch,
 	lines?: ClipLines,
+	start?: number,
 ): Promise<Staged> => {
 	const full = fullOf(input);
 	// (Read back on the page by it: see moves/read.ts.)
@@ -1555,7 +1562,14 @@ export const stageCourt = (
 	// (Begun once its page watches it - a moment on, after `watch` below: what
 	// that page wants of it asked from its very first part, which waits for
 	// the page's own start - see START ORDER.)
-	const st = begin(full, key, undefined, w ? Promise.resolve() : undefined);
+	const st = begin(
+		full,
+		key,
+		undefined,
+		w ? Promise.resolve() : undefined,
+		undefined,
+		start,
+	);
 	st.saves = partsOf(full.events);
 	if (key !== undefined) {
 		const was = kept;
@@ -1697,6 +1711,21 @@ const builtFirst = async (
 	return "staged";
 };
 
+// How much of a game, from this part on, is still to be built: 1, all of it;
+// 0, it is all saved here (see ahead.ts). (By its lines: what a part takes to
+// build goes by them.)
+export const leftToBuild = async (
+	input: CourtInput,
+	at: number,
+): Promise<number> => {
+	const full = fullOf(input);
+	const parts = partsOf(full.events).slice(at);
+	const left = await notSaved(savedGameOf(keyOf(full), full.gid), parts);
+	const linesOf = (some: readonly CourtPart[]) =>
+		some.reduce((sum, { from, to }) => sum + to - from + 1, 0);
+	return left.length === 0 ? 0 : linesOf(left) / linesOf(parts);
+};
+
 // Not wanted after all (a league-mate's game, turned down): let it go now -
 // and if it is still being staged, stop that (see stager.ts's abandon).
 export const dropStagedCourt = (gid: number) => {
@@ -1713,24 +1742,29 @@ export const dropStagedCourt = (gid: number) => {
 // (see savedParts.ts) - and the worker put down. Already saved here, it is
 // not staged at all. (Watched meanwhile, it is that page's from then on: let
 // go of as any other.) Whether it was staged (false: saved already).
-export const stageAhead = async (input: CourtInput): Promise<boolean> => {
+// (`at`: from that part on, a game going on already.)
+export const stageAhead = async (
+	input: CourtInput,
+	at = 0,
+): Promise<boolean> => {
 	const full = fullOf(input);
 	const key = keyOf(full);
-	if (await allSaved(savedGameOf(key, full.gid), partsOf(full.events))) {
+	if ((await leftToBuild(input, at)) === 0) {
 		return false;
 	}
 	if (kept?.key === key && kept.watched) {
 		return false;
 	}
-	await stageCourt(input);
+	await stageCourt(input, undefined, undefined, at);
 	const st = kept;
 	if (!st || st.key !== key) {
 		throw abandoned();
 	}
 	// (All of it, and each part's strides - saved as they come. Or failed,
 	// or put aside for another game: no longer the one kept.)
-	await once(st, () => (st.done && st.asked.size === 0) || kept !== st);
-	if (st.off || !st.done) {
+	const allIn = () => st.sofar !== undefined && st.sofar.upTo === undefined;
+	await once(st, () => (allIn() && st.asked.size === 0) || kept !== st);
+	if (st.off || !allIn()) {
 		throw abandoned();
 	}
 	if (kept === st && !st.watched) {

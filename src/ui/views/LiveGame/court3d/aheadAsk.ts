@@ -1,3 +1,4 @@
+import type { LocalStateUI } from "../../../../common/types.ts";
 import { local } from "../../../util/local.ts";
 import { toWorker } from "../../../util/toWorker.ts";
 import { onGamesPlayed } from "../../../util/leagueRefresh.ts";
@@ -37,7 +38,14 @@ export const onCourts = (fn: () => void): (() => void) => {
 // in: the games this device is likely to watch next (its own team's, the
 // one it is asked to watch - see the worker's courtGamesAhead) staged ahead
 // and saved, once nothing else is on (see ahead.ts). Asked a moment after
-// the last word of it: a day's results come in a few at a time.
+// the last word of it: a day's results come in a few at a time. And the games
+// on the league's clock (see clockReel.ts), as they tip off, or on already as
+// this device comes in: each of them a tap away, and gone on without it as
+// long as its 3D takes to build.
+const liveOnClock = (state: Pick<LocalStateUI, "mpLiveGames">) =>
+	state.mpLiveGames
+		.filter((game) => game.byName === undefined && !game.gameOver)
+		.map((game) => game.gid);
 const SETTLE_MS = 3000;
 let soon: ReturnType<typeof setTimeout> | undefined;
 const gamesPlayed = () => {
@@ -52,7 +60,11 @@ const gamesPlayed = () => {
 		}
 		void (async () => {
 			try {
-				const gids = await toWorker("main", "courtGamesAhead", undefined);
+				const gids = await toWorker(
+					"main",
+					"courtGamesAhead",
+					liveOnClock(local.getState()),
+				);
 				if (gids.length > 0) {
 					const { stageGamesAhead } = await import("./ahead.ts");
 					stageGamesAhead(gids);
@@ -67,4 +79,12 @@ const gamesPlayed = () => {
 // (Listened for from the start: see ui/index.tsx.)
 export const watchGamesPlayed = () => {
 	onGamesPlayed(gamesPlayed);
+	let live = "";
+	local.subscribe((state) => {
+		const now = liveOnClock(state).join(",");
+		if (now !== live) {
+			live = now;
+			gamesPlayed();
+		}
+	});
 };

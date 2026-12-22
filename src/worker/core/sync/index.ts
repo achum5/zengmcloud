@@ -29,6 +29,7 @@ export {
 	refreshSyncLocalName,
 	resolveSyncLocalName,
 	answerLiveOffer,
+	clockGamePayload,
 	getOfferedBroadcastPayload,
 	followerHoldsLiveFlag,
 	leaveLiveBroadcast,

@@ -201,14 +201,14 @@ export const savedPart = async (
 	}
 };
 
-// Whether every one of these parts is saved here, and what comes after each.
-export const allSaved = async (
+// Those of these parts that are not saved here, with what comes after each.
+export const notSaved = async (
 	game: SavedGame,
 	parts: readonly CourtPart[],
-): Promise<boolean> => {
+): Promise<readonly CourtPart[]> => {
 	const d = await openSaved();
 	if (!d) {
-		return false;
+		return parts;
 	}
 	try {
 		const keys = new Set(
@@ -216,15 +216,20 @@ export const allSaved = async (
 				d.transaction(PARTS).objectStore(PARTS).getAllKeys(rangeOf(game)),
 			)) as string[],
 		);
-		return parts.every(
+		return parts.filter(
 			(part) =>
-				keys.has(`${partId(game, part)}|tl`) &&
-				keys.has(`${partId(game, part)}|starts`),
+				!keys.has(`${partId(game, part)}|tl`) ||
+				!keys.has(`${partId(game, part)}|starts`),
 		);
 	} catch {
-		return false;
+		return parts;
 	}
 };
+
+export const allSaved = async (
+	game: SavedGame,
+	parts: readonly CourtPart[],
+): Promise<boolean> => (await notSaved(game, parts)).length === 0;
 
 // ANOTHER BUILD'S GAMES, AND ALL BUT THE LAST FEW: let go of.
 const letGoOfOld = async (keep: SavedGame) => {

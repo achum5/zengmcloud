@@ -1,6 +1,6 @@
 import { gameStoryOf } from "../views/dailyScheduleHub.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
-import { clockGamesWritten } from "../util/clockGames.ts";
+import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
 import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseRules, collegeLine } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
@@ -172,6 +172,7 @@ import {
 	resolveSyncLocalName,
 	beginLotteryReveal,
 	answerLiveOffer,
+	clockGamePayload,
 	getOfferedBroadcastPayload,
 	flushDeferredRefreshAfterLive,
 	followerHoldsLiveFlag,
@@ -5718,6 +5719,27 @@ const liveWatchAlive = async (gid?: number) => {
 	noteLiveWatchAlive(gid);
 };
 
+// A game being watched live, as its live game page would start it: what the
+// 3D court stages it from the same to the bit (see courtInput.ts).
+const liveFeedOf = async ({
+	playByPlay,
+	boxScore,
+}: {
+	playByPlay: any[];
+	boxScore: any;
+}) => {
+	const row = helpers.deepCopy(boxScore);
+	const out = await liveSimOf(playByPlay, row);
+	if (out && __SPORT === "basketball") {
+		try {
+			await putHands(out.initialBoxScore as any, undefined, row.season);
+		} catch (error) {
+			console.error("Failed to load hands", error);
+		}
+	}
+	return out;
+};
+
 // The game this device is being asked to watch, as its live game page would
 // start it - so the 3D court can be staged while the question is up (see
 // LiveOfferModal). Undefined until its payload is in.
@@ -5726,10 +5748,7 @@ const liveFollowPreview = async () => {
 	if (!payload) {
 		return undefined;
 	}
-	const out = await liveSimOf(
-		payload.playByPlay,
-		helpers.deepCopy(payload.boxScore),
-	);
+	const out = await liveFeedOf(payload);
 	if (!out) {
 		return undefined;
 	}
@@ -8606,6 +8625,25 @@ const getReplayFeed = async (gid: number) => {
 	return { ...out, shots };
 };
 
+// A game to stage ahead in 3D (see court3d/ahead.ts), as its page will have
+// it: one on now on the league's clock as it's watched live, any other as its
+// replay. `later`: on now, and its plays aren't here yet - the device that
+// simmed it is still putting them up.
+const getCourtFeed = async (gid: number) => {
+	if (liveClockGame(gid) === undefined) {
+		return getReplayFeed(gid);
+	}
+	await clockGamesWritten();
+	try {
+		const payload = await clockGamePayload(gid);
+		return payload ? await liveFeedOf(payload) : ("later" as const);
+	} catch (error) {
+		// (The connection, as like as not.)
+		console.error("3D: a live game to stage ahead", error);
+		return "later" as const;
+	}
+};
+
 // A game's story on its box score: each side's best man and the plays.
 const getGameStory = (gid: number) => gameStoryOf(gid);
 
@@ -8857,7 +8895,10 @@ const hasLiveGameReplay = async (gid: number) => {
 // has its replay saved, which its page is played from. Its own team is the
 // one this device has (userTid); in a league shared with league-mates the
 // other users' teams (userTids) are theirs.
-const courtGamesAhead = async (): Promise<number[]> => {
+// (`live`: the games on now on the league's clock, as its page shows them.)
+const courtGamesAhead = async (
+	live: readonly number[] = [],
+): Promise<number[]> => {
 	if (__SPORT !== "basketball" || g.get("lid") === undefined) {
 		return [];
 	}
@@ -8874,10 +8915,12 @@ const courtGamesAhead = async (): Promise<number[]> => {
 		g.get("userTid"),
 		getSyncEngine() !== undefined ? [] : g.get("userTids"),
 		getOfferedBroadcastPayload()?.gid,
+		live,
 	);
 	const out: number[] = [];
 	for (const gid of gids) {
-		if (await hasLiveGameReplay(gid)) {
+		// (On now: its plays are with the room - see clockLive.ts.)
+		if (liveClockGame(gid) !== undefined || (await hasLiveGameReplay(gid))) {
 			out.push(gid);
 		}
 	}
@@ -9195,6 +9238,7 @@ const api = {
 		getLiveGameChat,
 		getLiveGamePlayByPlay,
 		getReplayFeed,
+		getCourtFeed,
 		courtGamesAhead,
 		getRecapFeed,
 		getGameStory,

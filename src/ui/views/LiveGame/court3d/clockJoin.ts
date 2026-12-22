@@ -53,12 +53,16 @@ export const haveOf = (tl: Staged | undefined): Have | undefined => {
 };
 
 // The part to have next at `now` (the room's time) - what is not staged yet
-// up `takes` ms from when it is begun.
-export type ClockJoin = (
-	now: number,
-	have: Have | undefined,
-	takes: number,
-) => number;
+// up `takes` ms from when it is begun, with all of it to build.
+export type ClockJoin = {
+	(now: number, have: Have | undefined, takes: number): number;
+	// The part the clock is in.
+	on: (now: number) => number;
+	// How much of it is still to be built, 1 to 0: that much of the time it
+	// takes. (Built before its page came up, or before its picture does - see
+	// ahead.ts, buildFirst.ts: in on it where the clock is.)
+	left: number;
+};
 export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 	const lines = clockGameLines(game, events);
 	const parts = partsOf(events);
@@ -70,7 +74,7 @@ export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 		return k < 0 ? last : k;
 	};
 	let aim: number | undefined;
-	return (now, have, takes) => {
+	const join = (now: number, have: Have | undefined, takes: number) => {
 		const at = on(now);
 		let next = 0;
 		if (have) {
@@ -83,8 +87,10 @@ export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 		}
 		// (Kept to till the clock is past it: the time to build it goes by.)
 		if (aim === undefined || at > aim || (have && aim <= next)) {
-			aim = Math.max(at, on(now + takes));
+			aim = Math.max(at, on(now + takes * whole.left));
 		}
 		return aim;
 	};
+	const whole: ClockJoin = Object.assign(join, { on, left: 1 });
+	return whole;
 };

@@ -261,6 +261,10 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"getHeadlineScene",
 	"getDraftClock",
 	"getReplayFeed",
+	// And the 3D court's, for the games it stages ahead of being watched -
+	// asked as a night's games come in, a sim's writes still on their way.
+	"courtGamesAhead",
+	"getCourtFeed",
 	"getPlayerRecapData",
 	"getProjectedAttendance",
 	"getPlayerGraphStat",
