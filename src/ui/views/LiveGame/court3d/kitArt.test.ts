@@ -429,6 +429,52 @@ describe("uniforms drawn from a picture", () => {
 		);
 	});
 
+	test("laid on him: stripes and hoops run on to his armholes and his neck, and down his sides as painted", () => {
+		const seen = templateSeen();
+		const WHITE = [250, 250, 250, 255];
+		const BLUE = [20, 40, 160, 255];
+		// Painted all across its panels, but black in the trim and past it.
+		const laidOf = (blue: (x: number, y: number) => boolean) => {
+			const data = new Uint8ClampedArray(ART_W * ART_H * 4);
+			for (let y = 0; y < ART_H; y++) {
+				for (let x = 0; x < ART_W; x++) {
+					data.set(
+						seen[y * ART_W + x] !== 1 && y < 60
+							? [0, 0, 0, 255]
+							: blue(x, y)
+								? BLUE
+								: WHITE,
+						(y * ART_W + x) * 4,
+					);
+				}
+			}
+			return laidPixels({ id: "x", data, scale: 1 });
+		};
+		for (const blue of [
+			(x: number) => x % 8 === 4,
+			(_x: number, y: number) => y % 32 > 20,
+		]) {
+			const px = laidOf(blue);
+			let wrong = 0;
+			let all = 0;
+			for (const band of [ART_JERSEY, ART_SHORTS]) {
+				for (let y = band.y; y < band.y + band.h; y++) {
+					for (let x = 0; x < ART_W; x++) {
+						// (Over the tops of his shoulders nothing is painted level
+						// with it: a hoop has nowhere to go on from.)
+						if (y < 12 && blue.length > 1) {
+							continue;
+						}
+						all += 1;
+						const o = (y * ART_W + x) * 4;
+						wrong += px[o] === (blue(x, y) ? BLUE : WHITE)[0] ? 0 : 1;
+					}
+				}
+			}
+			assert.isBelow(wrong, all * 0.01);
+		}
+	});
+
 	test("a picture's own trim, its swatch left clear: its trim's colors, from the jersey's edge in", () => {
 		const seen = templateSeen();
 		const data = new Uint8ClampedArray(ART_W * ART_H * 4);

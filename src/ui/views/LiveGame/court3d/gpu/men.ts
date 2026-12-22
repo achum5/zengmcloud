@@ -17,7 +17,8 @@ import {
 	type Look,
 } from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
-import type { KitArt } from "../kitArt.ts";
+import { printRound, sidesEndOf } from "../clothPrint.ts";
+import { ART_PANELS, ART_W, type KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
 	CLOTH_ON,
@@ -25,6 +26,7 @@ import {
 	DRAPE_BONES,
 	facesIn,
 	GARB,
+	garbOf,
 	inKitWear,
 	inOwnCloth,
 	inStaffWear,
@@ -44,6 +46,8 @@ import {
 	SHOE_PART,
 	shoeShapeOf,
 	TEE_WEAR,
+	THIGH_OUT,
+	TORSO_REST,
 	unpack,
 	WEARS,
 	wearOf,
@@ -86,6 +90,8 @@ import {
 	rigKept,
 	sheetPixels,
 	sheetUploaded,
+	TYPICAL_BODY,
+	wrapsFor,
 } from "../sculpt.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import {
@@ -527,7 +533,7 @@ ${
 	vec4 D = vec4(0.0);
 	vec3 T = vec3(0.0);
 	float tw = 0.0;
-	vec4 q0 = bt(int(aBone.x + 0.5), 0);
+${out(painted, "\tvec3 cut = vec3(0.0);\n")}	vec4 q0 = bt(int(aBone.x + 0.5), 0);
 	vec4 L[4] = vec4[4](aL0, aL1, aL2, aL3);
 	vec4 C[4] = vec4[4](aC0, aC1, aC2, aC3);
 	for (int k = 0; k < 4; k++) {
@@ -551,7 +557,14 @@ ${
 		}
 `
 		: `		// (See meshBody.ts CARRIED_MADE.)
-		T += w * frameAt(int(L[k].w + 0.5) & ${CARRIED_MADE - 1}, C[k].xyz * ${LOCAL_STEP_GLSL});
+		int cb = int(L[k].w + 0.5) & ${CARRIED_MADE - 1};
+		vec3 cl = C[k].xyz * ${LOCAL_STEP_GLSL};
+		vec4 ch = bt(cb, 2);
+		vec4 ca = bt(cb, 3);
+		cl *= vec3(ch.w, ca.w, ca.w);
+		T += w * (ch.xyz + H * (ca.xyz * cl.x + bt(cb, 4).xyz * cl.y +
+			bt(cb, 5).xyz * cl.z));
+		cut += w * cl;
 		tw += w;
 `
 }	}
@@ -620,6 +633,26 @@ ${out(
 	vec3 pp = (made + R.x * tp + cross(qv, tp)) * H;
 	vP = p + pp;
 	vT = aL0.w > ${CARRIED_MADE - 0.5} ? T : T + pp;
+	if (face.y < 0.5 && face.x > ${GARB.jersey - 0.5} && face.x < ${GARB.shorts + 0.5}) {
+		// HIS JERSEY AND HIS SHORTS, painted where each point of them is as
+		// they were cut, whatever he does in them (see meshGl.ts meshPaint):
+		// up his spine from his hips, to his left and forward, him stood
+		// straight - and how far round his team's picture it is (see
+		// clothPrint.ts), and how far across its front or its back.
+		cut /= tw;
+		if (face.x < ${GARB.jersey + 0.5}) {
+			cut += made.zxy * vec3(bt(int(aL0.w + 0.5), 2).w, 1.0, 1.0);
+		} else if (cut.x < 0.0) {
+			cut.x *= bt(${DRAPE_BONES[0]}, 2).w / bt(${MESH_BONES.indexOf("pelvis")}, 2).w;
+		}
+		vT = cut.xzy * H;
+		float round1 = aC3.w * ${(1 / PRINT_STEPS).toFixed(10)};
+		float off = fract(round1 - ${PRINT_FRONT} + 0.5) * ${ART_W}.0 - ${ART_W / 2}.0;
+		vP = vec3(
+			cos(round1 * ${(2 * Math.PI).toFixed(6)}),
+			sin(round1 * ${(2 * Math.PI).toFixed(6)}),
+			sign(off) * min(min(abs(off), ${ART_W / 2}.0 - abs(off)), ${ART_PANELS.front.w / 2}.0));
+	}
 	vN = nn;
 	vFace = face;
 	vArm = aMisc.y / 255.0;
@@ -784,7 +817,8 @@ void main() {
 const menFrag = (
 	shine: boolean,
 	old = false,
-) => `${PAINT_HEAD}${ONE_SKIN_GLSL}${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
+) => `${PAINT_HEAD}${ONE_SKIN_GLSL}#define AS_CUT 1
+${PAINT_COMMON}${MESH_PAINT}${REAL_LIT}
 in vec3 vP;
 in vec3 vT;
 in vec3 vN;
@@ -2329,6 +2363,7 @@ const arrayFor = (
 	// (Where each point of his uniform was as made, his shorts this long:
 	// see meshBody.ts meshMadeOf.)
 	const paint = meshMadeOf(LOCAL);
+	const print = printOf(m);
 	const n = set.from.length;
 	const data = new Int16Array(n * HELD);
 	const steps = (v: number) => Math.round(v / LOCAL_STEP);
@@ -2346,6 +2381,7 @@ const arrayFor = (
 		for (let c = 0; c < 3; c++) {
 			data[o + 16 + c * 4 + 3] = steps(paint[i * 3 + c]!);
 		}
+		data[o + 31] = print[i - m.nBare] ?? 0;
 	}
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
@@ -2380,6 +2416,78 @@ const arrayFor = (
 	set.byHem.set(LOCAL, vao);
 	set.made?.push([vao, held]);
 	return vao;
+};
+// How far round their team's picture each point of his jersey and his shorts
+// is (see clothPrint.ts; of all the way, -0.5 to 0.5, in PRINT_STEPS): by
+// the mesh, once.
+const PRINT_STEPS = 65_534;
+const PRINT_FRONT = (ART_PANELS.front.x + ART_PANELS.front.w / 2) / ART_W;
+// (Where his shorts' legs part: the lowest of them so near his middle -
+// heights.)
+const FORK = 0.003;
+const prints = new WeakMap<Mesh, Int16Array>();
+const printOf = (m: Mesh): Int16Array => {
+	const had = prints.get(m);
+	if (had) {
+		return had;
+	}
+	const LOCAL = meshLocals();
+	const trunk = meshTrunkOf(LOCAL);
+	const made = meshMadeOf(LOCAL);
+	const print = new Int16Array(m.n - m.nBare);
+	const wraps = wrapsFor(TYPICAL_BODY);
+	for (const garb of [GARB.jersey, GARB.shorts]) {
+		const at: number[] = [];
+		const points: number[] = [];
+		let fork = 0;
+		for (let i = m.nBare; i < m.n; i++) {
+			if (garbOf(m, i) !== garb) {
+				continue;
+			}
+			let u = 0;
+			let f = 0;
+			let s = 0;
+			for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+				const w = m.weight[j]!;
+				u += w * trunk.local[j * 3]!;
+				f += w * trunk.local[j * 3 + 1]!;
+				s += w * trunk.local[j * 3 + 2]!;
+			}
+			if (garb === GARB.jersey) {
+				f += made[i * 3]!;
+				s += made[i * 3 + 1]!;
+				u += made[i * 3 + 2]!;
+			} else {
+				fork = Math.abs(s) < FORK ? Math.min(fork, u) : fork;
+			}
+			at.push(i - m.nBare);
+			points.push(u, s, f);
+		}
+		if (garb === GARB.shorts) {
+			// (Each leg of them straight down, from where they part: see
+			// THIGH_OUT.)
+			for (let i = 0; i < points.length; i += 3) {
+				points[i + 1]! -=
+					Math.sign(points[i + 1]!) *
+					THIGH_OUT *
+					Math.max(0, fork - points[i]!);
+			}
+		}
+		const { a, b, turn, frontS } =
+			garb === GARB.jersey ? wraps.jersey : wraps.shorts;
+		const k = 1 / TYPICAL_BODY.H;
+		const round = printRound(
+			points,
+			{ a: a * k, b: b * k, turn, frontS: frontS * k },
+			garb === GARB.jersey ? sidesEndOf(TORSO_REST) : undefined,
+		);
+		for (const [j, i] of at.entries()) {
+			const r = round[j]!;
+			print[i] = Math.round((r < 0.5 ? r : r - 1) * PRINT_STEPS);
+		}
+	}
+	prints.set(m, print);
+	return print;
 };
 // A PLAYER'S STREET CLOTHES ONTO THE CARD (see StreetPoints): a top and a
 // bottom of them, the first time a man is in them - his body in them at

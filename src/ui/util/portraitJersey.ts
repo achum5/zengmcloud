@@ -6,7 +6,7 @@ import {
 	ART_W,
 	artColor,
 	type KitArt,
-	laidPixels,
+	laidNear,
 	madeInOf,
 	templateSeen,
 } from "../views/LiveGame/court3d/kitArt.ts";
@@ -310,7 +310,7 @@ export const pictureAt = (x: number, y: number, out: Float64Array) => {
 };
 
 // The picture fitted to the portrait's jersey: RGBA, PORTRAIT_BOX at RES
-// pixels a unit. `laid` is the picture as it is laid on him (laidPixels).
+// pixels a unit. `laid` is the picture as it is laid on him (laidNear).
 type PlacedMark = {
 	decal: Decal;
 	x: number;
@@ -963,7 +963,7 @@ const rgbOf = (hex: string) => {
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
 };
 
-// The picture as laid (see laidPixels) without the marks it has by his neck
+// The picture as laid (see laidNear) without the marks it has by his neck
 // that are drawn whole or left off (a copy: the laid picture is the 3D
 // game's too), and those drawn whole.
 const marksOff = (
@@ -1623,7 +1623,7 @@ export const portraitOf = (
 	team: { jersey: string; trim: string },
 ) => {
 	const madeIn = madeInOf(art, ART_JERSEY);
-	const laid = { data: laidPixels(art), scale: art.scale };
+	const laid = { data: laidNear(art), scale: art.scale };
 	const trim = portraitTrimOf(art, laid, art.trim ?? team.trim);
 	// (The neck's own trim painted over first, the marks by his neck are
 	// told from the straps' own color - where they aren't in the color the
