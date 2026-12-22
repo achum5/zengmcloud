@@ -108,6 +108,7 @@ export const makeStager = <I, T>({
 	idled,
 	idleMs,
 	coming,
+	rehearsed,
 }: {
 	compile: (input: I) => T | Promise<T>;
 	later?: (out: T) => unknown;
@@ -123,12 +124,17 @@ export const makeStager = <I, T>({
 	// is - a fresh worker works at half the pace of one well into its job,
 	// all its code to compile again.)
 	coming?: () => boolean;
+	// (Told as a worker that has been rehearsing is given its first game:
+	// how many pieces of it it got through, over how long - see REHEARSED.)
+	rehearsed?: (pieces: number, ms: number) => void;
 }): Stager<I, T> => {
 	let worker: Worker | undefined;
 	// Whether it got going at all.
 	let ready = false;
 	// (Games it has staged since it was started: see putDown.)
 	let served = 0;
+	// (Its rehearsal, so far: see REHEARSED.)
+	let practice: { pieces: number; ms: number } | undefined;
 	let unavailable = false;
 	let nextId = 0;
 	const waiting = new Map<number, Waiting<I, T>>();
@@ -242,6 +248,7 @@ export const makeStager = <I, T>({
 		workerUp(up, "builder");
 		ready = false;
 		served = 0;
+		practice = undefined;
 		worker.onmessage = (
 			event: MessageEvent<{
 				ready?: true;
@@ -257,10 +264,19 @@ export const makeStager = <I, T>({
 				bytes?: number;
 				// (What it can tell before it is in.)
 				early?: unknown;
+				// (A piece of its rehearsal over, after so long (ms) in all.)
+				rehearsed?: number;
 			}>,
 		) => {
 			const { id, timeline, error, later: more } = event.data;
 			workerSaid(up, event.data.held);
+			if (event.data.rehearsed !== undefined) {
+				if (practice) {
+					practice.pieces += 1;
+					practice.ms = event.data.rehearsed;
+				}
+				return;
+			}
 			if (event.data.bytes !== undefined) {
 				sizedAs(timeline ?? event.data.after, event.data.bytes);
 			}
@@ -319,6 +335,10 @@ export const makeStager = <I, T>({
 		if (!w) {
 			here(entry);
 			return;
+		}
+		if (practice) {
+			rehearsed?.(practice.pieces, practice.ms);
+			practice = undefined;
 		}
 		const id = nextId++;
 		waiting.set(id, entry);
@@ -391,16 +411,41 @@ export const makeStager = <I, T>({
 	// No worker to be had: staged here, on the page's own thread.
 	stage.onPage = () => unavailable || typeof Worker === "undefined";
 
-	// PUT DOWN NOW, between one game and the next, if it has staged any and
-	// is on none: what staging left it let go of with it, the next game to a
+	// REHEARSED. A game is on its way, not there to stage yet: a worker
+	// started for it now, and gone through its work on something of its own
+	// meanwhile (see serveStaging's `rehearse`) - a fresh worker's first
+	// piece is mostly its code being compiled (see court3d/rehearsal.ts).
+	// Only one started for it: one up already has been at work. (`wait`: not
+	// begun for so long (ms), up and ready for the game meanwhile.)
+	stage.rehearse = (as: unknown, wait = 0) => {
+		if (worker || unavailable) {
+			return;
+		}
+		const w = workerFor();
+		if (w) {
+			practice = { pieces: 0, ms: 0 };
+			w.postMessage({ rehearse: as, wait });
+			restIdle();
+		}
+	};
+	// ... and no more of it: something else has the device for now.
+	stage.rest = () => {
+		if (practice && worker) {
+			worker.postMessage({ rehearse: undefined });
+		}
+	};
+
+	// PUT DOWN NOW, between one game and the next, if it has staged any (or
+	// rehearsed) and is on none: what staging left it let go of with it, the next game to a
 	// fresh one (see makeStagerPool's `memory`). (Whether it was.)
 	stage.putDown = () => {
-		if (!worker || waiting.size > 0 || served === 0) {
+		if (!worker || waiting.size > 0 || (served === 0 && !practice)) {
 			return false;
 		}
 		hush();
 		clearTimeout(idle);
 		idle = undefined;
+		practice = undefined;
 		workerDown(worker);
 		worker.terminate();
 		worker = undefined;
@@ -422,6 +467,8 @@ export type Stager<I, T> = ((
 	abandon: (promise: Promise<T>) => void;
 	onPage: () => boolean;
 	putDown: () => boolean;
+	rehearse: (as: unknown, wait?: number) => void;
+	rest: () => void;
 };
 
 // THE WORKER'S SIDE: up and running, then each game it is asked for staged
@@ -429,17 +476,72 @@ export type Stager<I, T> = ((
 // the farm's jobs (see farm.ts) handed to `hand`. `forPage`: each as it is
 // sent - a game's runs packed, say (see court3d/runs.ts), and what of it is
 // handed over rather than copied (`transfer`: the worker is done with it).
+//
+// REHEARSED (`rehearse`, see makeStager's): something of its own to stage,
+// piece by piece, till the first game is asked for - each piece gone
+// through just as a game is, and thrown away. A game asked for meanwhile is
+// begun at the end of the piece it is on: between two, what the page has
+// sent is heard first. (A promise of it: once what a game waits on to be
+// staged is in - not a piece of it, too, waiting on that.)
 export type ForPage = (out: any) => { value: unknown; transfer: ArrayBuffer[] };
-export const serveStaging = <I, H>(
+export const serveStaging = <I, H, R = never>(
 	compile: (input: I) => unknown,
 	hand: (job: H) => void,
 	later?: (out: any) => unknown,
 	forPage?: { timeline?: ForPage; after?: ForPage },
+	rehearse?: (as: R) => Promise<I[]>,
 ) => {
+	let practice: I[] = [];
+	// (Which rehearsal is on, if one is: 0, none, or no more of it.)
+	let practising = 0;
+	let nextPractice = 1;
+	let from = 0;
+	const goThrough = async (which: number) => {
+		const input = practising === which ? practice.shift() : undefined;
+		if (input === undefined) {
+			return;
+		}
+		try {
+			const out = await compile(input);
+			const after = later?.(out);
+			forPage?.timeline?.(out);
+			if (after !== undefined) {
+				forPage?.after?.(after);
+			}
+			self.postMessage({ rehearsed: performance.now() - from });
+		} catch (error) {
+			// (Only a rehearsal: the game itself is staged as ever.)
+			console.error(error);
+			return;
+		}
+		setTimeout(goThrough, 0, which);
+	};
 	self.postMessage({ ready: true });
 	self.onmessage = (
-		event: MessageEvent<{ id: number; input: I } | { farm?: H }>,
+		event: MessageEvent<
+			{ id: number; input: I } | { farm?: H } | { rehearse?: R; wait?: number }
+		>,
 	) => {
+		if ("rehearse" in event.data) {
+			const { rehearse: as, wait } = event.data;
+			practising = 0;
+			practice = [];
+			if (as !== undefined && rehearse) {
+				const which = nextPractice++;
+				practising = which;
+				from = performance.now();
+				rehearse(as).then(
+					(pieces) => {
+						if (practising === which) {
+							practice = pieces;
+							setTimeout(goThrough, wait ?? 0, which);
+						}
+					},
+					() => undefined,
+				);
+			}
+			return;
+		}
 		if ("farm" in event.data) {
 			if (event.data.farm) {
 				hand(event.data.farm);
@@ -449,6 +551,8 @@ export const serveStaging = <I, H>(
 		if (!("input" in event.data)) {
 			return;
 		}
+		practising = 0;
+		practice = [];
 		const { id, input } = event.data;
 		// (Still at it: see stagingTick.ts, and the page's side's QUIET_MS -
 		// and what it holds of its own, for the log: see held.ts.)
@@ -556,6 +660,13 @@ export const serveStaging = <I, H>(
 // beside the picture's own (frames late), and two workers' memory (see
 // IDLE_MS).
 const AHEAD_MS = 150;
+// GOT READY FOR A GAME ON ITS WAY (getReady - see makeStager's REHEARSED),
+// the first of them - the one the game goes to first - is up, but does not
+// rehearse till the game has been this long coming: a game there within a
+// second or two would wait on the piece it was in the middle of, more lost
+// than won (measured 2026-12-22, WebKit: asked for 1-2 s later). The next
+// has time in hand whenever it comes: its first part waits on the first's.
+const FIRST_WAITS_MS = 1500;
 // THE DEVICE SHORT OF MEMORY (`memory` - see court3d/memory.ts): while it
 // is, a game staged only for later (rank above 0: one not on the screen) is
 // not begun - begun once it is not; and a worker that has staged a game is
@@ -593,6 +704,8 @@ export type PoolStager<I, T> = Stager<I, T> & {
 		sticky?: string,
 		early?: (value: unknown) => void,
 	): Promise<T>;
+	// (`many` workers got ready for a game on its way: see REHEARSED.)
+	getReady: (as: unknown, many: number) => void;
 	busy: () => number;
 	most: () => number;
 	// (The queue gone through again: something it was held for is over.)
@@ -682,6 +795,12 @@ export const makeStagerPool = <I, T>(
 			}
 		}
 	};
+	// (Nor any rehearsing on beside either: see REHEARSED.)
+	const rest = () => {
+		for (const sub of subs) {
+			sub.rest();
+		}
+	};
 	const pump = () => {
 		const short = memory?.short() ?? false;
 		// WHAT IS WANTED NOW, STAGED BY ITSELF where asked (a phone's: see
@@ -702,11 +821,13 @@ export const makeStagerPool = <I, T>(
 		// START ORDER) - and one begun before the start is the same worker.
 		if (memory?.starting?.()) {
 			putOff(true);
+			rest();
 			return;
 		}
 		const playing = memory?.playing?.() ?? false;
 		if (playing) {
 			putOff(false);
+			rest();
 		}
 		while (queue.length > 0) {
 			const nowOn =
@@ -881,6 +1002,21 @@ export const makeStagerPool = <I, T>(
 	};
 	stage.onPage = () => subs[0]!.onPage();
 	stage.putDown = () => subs.map((sub) => sub.putDown()).some(Boolean);
+	stage.rehearse = (as: unknown) => {
+		stage.getReady(as, 1);
+	};
+	stage.rest = rest;
+	stage.getReady = (as: unknown, many: number) => {
+		if (memory?.short() || memory?.starting?.() || memory?.playing?.()) {
+			return;
+		}
+		for (let k = 0; k < Math.min(many, most()); k++) {
+			subs[k] ??= makeStager(opts);
+			if (!busy[k]) {
+				subs[k]!.rehearse(as, k === 0 ? FIRST_WAITS_MS : 0);
+			}
+		}
+	};
 	stage.busy = () => busy.filter(Boolean).length + queue.length;
 	stage.most = most;
 	stage.again = () => {
