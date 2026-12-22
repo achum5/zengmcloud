@@ -27,6 +27,9 @@ export type Camera = {
 	upright: boolean;
 	// How far off what it looks at is (feet, straight out from it).
 	to?: number;
+	// How far out past the near sideline its picture ever comes (feet: see
+	// tvCamera.ts tvFoot), if it is known.
+	foot?: number;
 };
 
 const sub = (a: Pt3, b: Pt3): Pt3 => ({
@@ -520,8 +523,12 @@ export const operate = (
 	cut: boolean,
 	hold = 0,
 	// (How quickly it goes after it along the floor, and across and up and
-	// down it - a second: the broadcast's own, unless asked.)
-	rates: { pan: number; across: number } = { pan: CAM_PAN, across: CAM_ZOOM },
+	// down it - a second: the broadcast's own, unless asked. `zoom`: in and
+	// out.)
+	rates: { pan: number; across: number; zoom?: number } = {
+		pan: CAM_PAN,
+		across: CAM_ZOOM,
+	},
 ) => {
 	if (cut) {
 		op.camX = aim.x;
@@ -554,7 +561,7 @@ export const operate = (
 			op.camVW,
 			op.aimW ?? aim.width,
 			aim.width,
-			CAM_ZOOM,
+			rates.zoom ?? CAM_ZOOM,
 			secs,
 		);
 		[op.camY, op.camVY] = followOn(

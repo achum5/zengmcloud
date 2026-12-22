@@ -182,7 +182,7 @@ import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
-import { tvPlayAt, tvShot } from "./tvCamera.ts";
+import { tvFoot, tvPlayAt, tvShot } from "./tvCamera.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -280,7 +280,11 @@ export const doingText = () =>
 const ownCameraAt = (
 	moment: Moment,
 	tl: CourtTimeline,
-	s: { ownEnd: number; covers: Cover[] },
+	s: {
+		ownEnd: number;
+		covers: Cover[];
+		held: { of: string; half: number } | undefined;
+	},
 	settings: CameraSettings,
 	aspect: number,
 ) => {
@@ -312,24 +316,34 @@ const ownCameraAt = (
 		s.ownEnd = endFor(s.ownEnd, f.x);
 	}
 	const lens = lensOf(settings);
+	// (How far in the man on the broadcast's camera is, kept from frame to
+	// frame while it is the same camera and picture: see tvCamera.ts.)
+	const tv = stand?.tv && !him ? stand : undefined;
+	const of = tv
+		? `${tv.around} ${tv.back} ${tv.height} ${s.ownEnd} ${lens} ${aspect.toFixed(2)}`
+		: "";
+	const tvAim =
+		tv &&
+		tvShot(
+			tvPlayAt(moment, tl, span),
+			tv,
+			s.ownEnd,
+			lens,
+			aspect,
+			s.covers[0],
+			s.held?.of === of ? s.held.half : undefined,
+		);
+	s.held = tvAim && { of, half: tvAim.half };
 	return {
 		key: `${settings.spot} ${him ? f.pid : "play"} ${stand?.ends ? s.ownEnd : 0}`,
 		stand,
 		// (The broadcast's camera in close on him: a little wider than the
 		// others, from that far up.)
 		shot: stand
-			? stand.tv && !him
-				? tvShot(
-						tvPlayAt(moment, tl, span),
-						stand,
-						s.ownEnd,
-						lens,
-						aspect,
-						s.covers[0],
-					)
-				: ownShot(f, stand, lens)
+			? (tvAim ?? ownShot(f, stand, lens))
 			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
-		rates: him ? FOLLOW_RATES.him : FOLLOW_RATES.play,
+		foot: tv && tvFoot(tv, lens, aspect, s.covers[0]),
+		rates: him ? FOLLOW_RATES.him : tv ? FOLLOW_RATES.tv : FOLLOW_RATES.play,
 		hold: !him,
 		him,
 	};
@@ -460,6 +474,7 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	dodgeAim: 0,
 	dodgeSide: 0,
 	covers: [] as Cover[],
+	held: undefined as { of: string; half: number } | undefined,
 	coversAt: -Infinity,
 	heldBy: undefined as number | undefined,
 	heldAt: -Infinity,
@@ -1966,6 +1981,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					fh,
 					rigNow ?? view?.rig ?? MAIN_RIG,
 				));
+		cam.foot = own?.foot;
 
 		// While the picture is as good as black - dipped at a cut, into a
 		// replay or out of it, onto the next of the key plays - whoever has

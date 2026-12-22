@@ -92,7 +92,7 @@ describe("the people courtside's files", () => {
 		for (const [k, m] of base.models.entries()) {
 			const body = k < BODIES.length;
 			assert.isAtMost(m.levels[1]!.n / 3, body ? 345 : 165);
-			assert.isAtMost(m.levels[2]!.n / 3, body ? 125 : 65);
+			assert.isAtMost(m.levels[2]!.n / 3, body ? 145 : 65);
 		}
 	});
 
@@ -102,6 +102,20 @@ describe("the people courtside's files", () => {
 			const sat = heightsOf(fine, k, "sat");
 			for (const z of [up, sat]) {
 				assert.closeTo(Math.min(...z), 0, 0.12, BODIES[k]);
+			}
+			// (How far up he is taken to come, where it is asked if he is in the
+			// picture: all of him there is.)
+			for (const [pose, z] of [
+				["up", up],
+				["sat", sat],
+			] as const) {
+				for (const file of [base, fine]) {
+					assert.isAtLeast(
+						file.models[k]!.up[FRAMES.indexOf(pose)]! + 0.05,
+						Math.max(...z),
+						BODIES[k],
+					);
+				}
 			}
 			// (To his shoulders and his neck: his head is apart.)
 			assert.isAbove(Math.max(...up), 3.9);

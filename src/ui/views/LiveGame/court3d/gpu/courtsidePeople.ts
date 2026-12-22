@@ -45,7 +45,7 @@ import { PerGame, putOn } from "./turns.ts";
 // the picture of what is drawn on their clothes and faces, are fetched only
 // above the lean step (see detail.ts), and let go of at it.
 
-const VERSION = 1;
+const VERSION = 2;
 const BASE = `/img/arena/courtside-people.bin?v=${VERSION}`;
 const FINE = `/img/arena/courtside-people-fine.bin?v=${VERSION}`;
 const PICTURE = `/img/arena/courtside-people.webp?v=${VERSION}`;
@@ -91,6 +91,9 @@ export type PeopleFile = {
 		// his legs, how far off (feet).
 		levels: { first: number; n: number; legs: number; off: number }[];
 		tall: number;
+		// How far up a body comes in each pose, its hands over its head and
+		// all - or a head from the middle of it, any way it is turned (feet).
+		up: Float32Array;
 	}[];
 	// Where each body's head is in each pose (feet), and the turn of it.
 	necks: Float32Array[];
@@ -255,6 +258,14 @@ export function* peopleSteps(
 			start,
 			levels,
 			tall: files[0]!.meta.models[k]!.tall ?? 1,
+			up: upOf(
+				out.at,
+				start,
+				n,
+				P,
+				k < N_BODIES ? undefined : meta.headUnit,
+				meta.unit,
+			),
 		});
 		first += n;
 		start += n * P;
@@ -288,6 +299,30 @@ export function* peopleSteps(
 	}
 	return out;
 }
+
+// How far up a model's points come (see PeopleFile up).
+const upOf = (
+	at: Int16Array,
+	start: number,
+	n: number,
+	poses: number,
+	head: number | undefined,
+	unit: number,
+) => {
+	const up = new Float32Array(poses);
+	for (let p = 0; p < poses; p++) {
+		let most = 0;
+		for (let j = start + p * n; j < start + (p + 1) * n; j++) {
+			const z = at[j * 4 + 2]!;
+			most = Math.max(
+				most,
+				head === undefined ? z : Math.hypot(at[j * 4]!, at[j * 4 + 1]!, z),
+			);
+		}
+		up[p] = most * (head ?? unit);
+	}
+	return up;
+};
 
 // The `n` indices from `first` on, the faces of what is under him in his seat
 // put last of them - any of his trousers and shoes, and all else down there
@@ -800,12 +835,16 @@ const OFF_PX = 0.75;
 const OFF_PX_BLURRED = 3;
 // But no more faces than this for all of them together, however many are in
 // sight: past it, each as far off as it takes (a phone looking along a
-// baseline had a hundred of them near enough for the finest).
-const MOST_FACES = 200_000;
+// baseline had a hundred of them near enough for the finest). On a computer,
+// enough for the two hundred a broadcast's camera has in it, the near rows
+// under it with them, to be some 2,000 each: with less, those nearest of all
+// were made of 120.
+const MOST_FACES = 420_000;
 const MOST_FACES_PHONE = 16_000;
 const COARSER = 1.25;
-// (Their heads the last to go: this much finer than the rest of them.)
-const HEADS_FINER = 2.5;
+// (Their heads the last to go: this much finer than the rest of them - no
+// more, or heads no finer to look at are all the rest of them pays for.)
+const HEADS_FINER = 1.6;
 // Legs left out where nobody sees them are drawn by themselves for those
 // who show theirs: worth it for no fewer faces than this.
 const LEGS_WORTH = 1500;
@@ -819,8 +858,13 @@ const asInt = new Uint32Array(castNow);
 const partNow = new Float32Array(1);
 const partBits = new Uint32Array(partNow.buffer);
 const keys = new Int32Array(MOST * 2);
-const seen = new Int32Array(MOST);
-const away = new Float32Array(MOST);
+// (Any who may be in sight, before it is known what they are doing: see
+// peopleDraw.)
+const MOST_ASKED = MOST * 2;
+const seen = new Int32Array(MOST_ASKED);
+const away = new Float32Array(MOST_ASKED);
+// (Those with no more than their heads in sight.)
+const headOnly = new Uint8Array(MOST);
 const firsts = new Int32Array(16);
 const counts = new Int32Array(N_MODELS * LEVELS + 1);
 // (How many of each of those are drawn legs and all.)
@@ -981,9 +1025,9 @@ export const peopleDraw = (
 	eyeOf(m, eye);
 	const finest = pxOf(m, view.h) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
 	const low = eye[2]! < BY_LOW;
-	// Who is in sight, and how fine each and his head are.
-	let n = 0;
-	for (let i = 0; i < people.length && n < MOST; i++) {
+	// Who may be in sight, as far up as anyone ever comes.
+	let asked = 0;
+	for (let i = 0; i < people.length && asked < MOST_ASKED; i++) {
 		const { at, row, want } = people[i]!;
 		if (row !== undefined && (row >= rows || want! > still)) {
 			continue;
@@ -999,11 +1043,11 @@ export const peopleDraw = (
 		) {
 			continue;
 		}
-		seen[n] = i;
-		away[n] = Math.max(w - 1.5, 1);
-		n += 1;
+		seen[asked] = i;
+		away[asked] = Math.max(w - 1.5, 1);
+		asked += 1;
 	}
-	if (n === 0) {
+	if (asked === 0) {
 		return;
 	}
 	const d = peopleDo(
@@ -1013,9 +1057,41 @@ export const peopleDraw = (
 		what.lag,
 		what.hands,
 		what.look,
-		n,
+		asked,
 		seen,
 	);
+	// Who is, as far up as he comes in what he is doing: those sat along the
+	// foot of the picture are mostly under it, up to their necks or over their
+	// heads.
+	let n = 0;
+	for (let k = 0; k < asked && n < MOST; k++) {
+		const i = seen[k]!;
+		const { at, row, who } = people[i]!;
+		const from = d.from[i]!;
+		const to = d.to[i]!;
+		const { up } = p.base.models[who.body]!;
+		const necks = p.necks[who.body]!;
+		const across = row === undefined ? 2.6 : 1.7;
+		const under = row === undefined ? 0 : -2.4;
+		const hisUp = Math.max(up[from]!, up[to]!) * who.size;
+		const headUp =
+			(Math.max(necks[from * NECK + 2]!, necks[to * NECK + 2]!) +
+				p.base.models[N_BODIES + who.head]!.up[0]! *
+					p.base.models[who.body]!.tall) *
+			who.size;
+		const him = nearInSight(m, at.x, at.y, at.z, across, under, hisUp);
+		if (!him && !nearInSight(m, at.x, at.y, at.z, across, under, headUp)) {
+			continue;
+		}
+		seen[n] = i;
+		away[n] = away[k]!;
+		headOnly[n] = him ? 0 : 1;
+		n += 1;
+	}
+	if (n === 0) {
+		return;
+	}
+	// Then how fine each and his head are.
 	const most = coarseHere() ? MOST_FACES_PHONE : MOST_FACES;
 	// (Each and his head as fine as so many steps coarser than the finest
 	// has them: whether that is few enough faces, or the fewest there are.)
@@ -1028,6 +1104,9 @@ export const peopleDraw = (
 		let faces = 0;
 		let least = true;
 		for (let k = 0; k < n * 2; k++) {
+			if (!(k & 1) && headOnly[k >> 1]) {
+				continue;
+			}
 			const { who, row } = people[seen[k >> 1]!]!;
 			const model = k & 1 ? N_BODIES + who.head : who.body;
 			const l = levelOf(
@@ -1096,23 +1175,25 @@ export const peopleDraw = (
 		after(q, 0, 0, 0, Math.sin(half), Math.cos(half), o, a, 0, 1);
 		const x = at.x + face.x * AHEAD;
 		const y = at.y + face.y * AHEAD;
-		const bodyKey = keys[s * 2]!;
-		const set = bodyKey < FINER * N_MODELS ? p.fine! : p.base;
-		const b = set.models[who.body]!;
-		const points = b.start - b.first;
-		put(
-			counts[bodyKey]! * EACH,
-			x,
-			y,
-			at.z,
-			size,
-			points + from * b.n,
-			points + to * b.n,
-			part,
-			i,
-			light,
-		);
-		counts[bodyKey]! += 1;
+		if (!headOnly[s]) {
+			const bodyKey = keys[s * 2]!;
+			const set = bodyKey < FINER * N_MODELS ? p.fine! : p.base;
+			const b = set.models[who.body]!;
+			const points = b.start - b.first;
+			put(
+				counts[bodyKey]! * EACH,
+				x,
+				y,
+				at.z,
+				size,
+				points + from * b.n,
+				points + to * b.n,
+				part,
+				i,
+				light,
+			);
+			counts[bodyKey]! += 1;
+		}
 		// His head: where his neck has it, turned to what he looks at.
 		const necks = p.necks[who.body]!;
 		const A = from * NECK;
