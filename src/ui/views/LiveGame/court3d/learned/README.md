@@ -151,6 +151,13 @@ much of its own timing falls between the soonest and the latest it can be
 caught (`settings.planFit`), so with little time the ball goes where the time
 is.
 
+**A pass is let go as NBA ones were.** Due to throw it, a man waits for the way
+to open by how open NBA ways were from there: by the rim they are tight, and
+men threw through them (`LANE_WAIT.from`, `WAY_FROM`). Still shut, he looks for
+a mate who can have it now (`LANE_WAIT.look`). And the shooter is one of the
+five till his shot: he may be given the ball sooner, play it on and have it
+back, as often as NBA shooters did (`playedOn`, `settings.earlyTouch`).
+
 In the game (`inGame.ts`, `../floor/inGame.ts`): each shot's window runs from
 as soon as the half court can be had (the ball in the offense's hands on its
 end, all ten up) to the release. The engine starts from where the director

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1678,
+		date: "2026-12-22",
+		text: "3D games: a man who catches the ball near the basket and isn't shooting it moves it on sooner instead of standing there with it. The man who ends up shooting can now have the ball earlier in the play, pass it on and get it back.",
+	},
+	{
 		n: 1677,
 		date: "2026-12-22",
 		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
