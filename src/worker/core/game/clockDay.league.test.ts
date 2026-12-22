@@ -1,5 +1,6 @@
 import { afterAll, assert, beforeAll, test } from "vitest";
 import { PHASE } from "../../../common/constants.ts";
+import { clockGame } from "../../../common/clockGame.ts";
 import {
 	clockFrom,
 	clockReaches,
@@ -104,7 +105,7 @@ test("tips, a league mate's own game last, midnight: the same league on both", a
 	const tips = [...new Set(start.tips)].sort((a, b) => a - b);
 	for (const through of tips) {
 		const payloads = await captureWrites(() =>
-			simTips({ key: start.key, through, clock }, conditions),
+			simTips({ key: start.key, through, clock, speed3d: 1.5 }, conditions),
 		);
 		const now = (await getClockDay())!;
 		steps.push({ payloads, day: now });
@@ -197,6 +198,7 @@ test("tips, a league mate's own game last, midnight: the same league on both", a
 				played.onClock!.tipAt,
 				Math.round(clockReaches(clock, row.tip!)),
 			);
+			assert.strictEqual(clockGame(played)!.speed, 1.5);
 		}
 	}
 }, 600_000);

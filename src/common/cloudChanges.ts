@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1776,
+		date: "2026-12-22",
+		text: "Real clock auto play has a 3D speed: 1x, 1.25x, 1.5x, 1.75x or 2x, picked in the Auto Play Scheduler. Live games play in 3D at that speed for everybody, and the faster it is, the more plays you see. On a 20-minute day, 2x shows about 60% more plays than 1x.",
+	},
+	{
 		n: 1775,
 		date: "2026-12-22",
 		text: "New page: Live Games, in the League menu and at the front of the live scores up top. One picture jumps by itself to the best game on right now (close finishes, comebacks, big nights), with every other live game listed beside it. Tap a game to stay on it. On a phone, a game starts on the 2D court and goes to 3D once it's built.",

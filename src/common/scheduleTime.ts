@@ -2,6 +2,8 @@
 // of any worker/DOM imports so it can be unit-tested in isolation (the scheduler
 // itself pulls in toWorker, which instantiates a real Worker).
 
+import type { Court3DSpeed } from "./court3dSpeeds.ts";
+
 // "days" carries its own count in `numDays`, so a rule can sim any number of
 // league days rather than only the three Play Menu presets.
 export type AutoPlayAmount = "day" | "week" | "month" | "days";
@@ -27,6 +29,8 @@ export type ScheduleRule = {
 	// Part of the season the rule runs in: "before" the trade deadline, "after"
 	// it (PHASE.AFTER_TRADE_DEADLINE), or absent for the whole season.
 	season?: "before" | "after";
+	// mode "clock": how fast its games' 3D plays (see clockGame.ts). Absent: 1x.
+	speed3d?: Court3DSpeed;
 	amount: AutoPlayAmount;
 	// Only meaningful when amount is "days".
 	numDays: number;

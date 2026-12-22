@@ -96,14 +96,21 @@ export const getClockDay = async (): Promise<ClockDay | undefined> => {
 // Sims the day's games that have tipped by `through` on the clock, all as one
 // slice of the day, into the file and out to the room - nothing opens here.
 // The day's end is left for closeClockDay. leaveOut: a game on its way from
-// another device.
+// another device. speed3d: how fast the games' 3D plays.
 export const simTips = async (
 	{
 		key,
 		through,
 		clock,
+		speed3d,
 		leaveOut,
-	}: { key: string; through: number; clock: LeagueClock; leaveOut?: number },
+	}: {
+		key: string;
+		through: number;
+		clock: LeagueClock;
+		speed3d?: number;
+		leaveOut?: number;
+	},
 	conditions: Conditions,
 ) => {
 	const day = await getClockDay();
@@ -120,6 +127,7 @@ export const simTips = async (
 			gids,
 			holdDayClose: true,
 			clock,
+			speed3d,
 		});
 	}
 };
