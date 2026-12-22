@@ -1894,7 +1894,7 @@ type GaitFit = {
 	kneeIn: number;
 };
 // The foot pointed down as `toe` 1 (see skeleton).
-const POINT = 55;
+export const POINT = 55;
 // HIS FOOT BENDS AT THE BALL. A man's heel comes up off the floor over the
 // ball of his foot, his toes lying flat on it: a shoe tipped up onto its toe
 // cap like a board is nobody's. BALL of the way from his ankle to his toe

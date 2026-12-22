@@ -1,0 +1,129 @@
+// HOW A FOOT GOES THROUGH A STEP, as NBA men's do on film: up off the floor,
+// over it and down to where it comes down next - how high its toes are and
+// how far its heel is up over them, by how fast he goes and which way (227
+// men, two games: 968 steps going on the way he faces, 654 across it or
+// back). Running, his heel comes up behind him and his toes half a foot and
+// more off the floor; walking, they clear it by an inch or two; and stepping
+// across or back the foot is carried near flat, an inch off the floor - never
+// popped up onto its toes. (Ours went along with its toes an inch or two up
+// however fast he ran, and up on them 40 degrees and more at every little
+// step to the side: tapping.)
+//
+// Each a pace (feet a second), then toes up (feet) and heel over toes
+// (degrees) at every tenth of the way through.
+type Swing = { at: number; toe: readonly number[]; heel: readonly number[] };
+const ON: readonly Swing[] = [
+	{
+		at: 1.5,
+		toe: [0, 0.05, 0.08, 0.1, 0.11, 0.11, 0.1, 0.09, 0.07, 0.05, 0],
+		heel: [20, 23, 25, 26, 24, 20, 16, 13, 10, 5, 0],
+	},
+	{
+		at: 3,
+		toe: [0, 0.06, 0.09, 0.11, 0.12, 0.11, 0.1, 0.09, 0.08, 0.06, 0],
+		heel: [26, 31, 36, 35, 31, 25, 18, 12, 8, 4, 0],
+	},
+	{
+		at: 5.5,
+		toe: [0, 0.08, 0.14, 0.17, 0.17, 0.15, 0.13, 0.13, 0.12, 0.08, 0],
+		heel: [32, 41, 46, 45, 38, 29, 19, 10, 3, 0, 0],
+	},
+	{
+		at: 8.5,
+		toe: [0, 0.11, 0.2, 0.28, 0.3, 0.27, 0.22, 0.18, 0.14, 0.09, 0],
+		heel: [31, 43, 52, 55, 53, 45, 32, 19, 8, 2, 0],
+	},
+	{
+		at: 11.5,
+		toe: [0, 0.13, 0.3, 0.48, 0.55, 0.5, 0.37, 0.25, 0.17, 0.1, 0],
+		heel: [30, 46, 57, 61, 59, 55, 43, 25, 9, 2, 0],
+	},
+	{
+		at: 15,
+		toe: [0, 0.19, 0.47, 0.76, 0.87, 0.74, 0.51, 0.33, 0.2, 0.1, 0],
+		heel: [28, 45, 57, 59, 57, 55, 46, 26, 9, 2, 0],
+	},
+];
+const OFF: readonly Swing[] = [
+	{
+		at: 1.5,
+		toe: [0, 0.05, 0.07, 0.08, 0.08, 0.07, 0.07, 0.05, 0.04, 0.02, 0],
+		heel: [4, 6, 8, 9, 11, 12, 13, 13, 11, 7, 0],
+	},
+	{
+		at: 3,
+		toe: [0, 0.05, 0.07, 0.09, 0.09, 0.09, 0.08, 0.07, 0.06, 0.03, 0],
+		heel: [4, 7, 9, 11, 13, 15, 16, 16, 14, 8, 0],
+	},
+	{
+		at: 5.5,
+		toe: [0, 0.06, 0.09, 0.11, 0.11, 0.12, 0.12, 0.11, 0.09, 0.05, 0],
+		heel: [6, 7, 8, 11, 15, 18, 20, 20, 17, 10, 0],
+	},
+	{
+		at: 8.5,
+		toe: [0, 0.06, 0.1, 0.12, 0.12, 0.13, 0.13, 0.13, 0.1, 0.06, 0],
+		heel: [7, 11, 14, 16, 17, 19, 20, 19, 16, 9, 0],
+	},
+	{
+		at: 11.5,
+		toe: [0, 0.06, 0.11, 0.15, 0.17, 0.18, 0.18, 0.16, 0.12, 0.06, 0],
+		heel: [6, 13, 18, 22, 24, 24, 23, 20, 15, 8, 0],
+	},
+];
+// (Which way: going on, up to the first of these off the way he faces;
+// across or back, from the second. Radians.)
+const WAY = [(30 * Math.PI) / 180, (60 * Math.PI) / 180] as const;
+
+const read = (
+	table: readonly Swing[],
+	k: "toe" | "heel",
+	pace: number,
+	u: number,
+): number => {
+	let i = 1;
+	while (i < table.length - 1 && pace > table[i]!.at) {
+		i++;
+	}
+	const a = table[i - 1]!;
+	const b = table[i]!;
+	const w = Math.min(1, Math.max(0, (pace - a.at) / (b.at - a.at)));
+	const x = Math.min(1, Math.max(0, u)) * 10;
+	const j = Math.min(9, Math.floor(x));
+	// (Round through the tenths, not cornered at each: Catmull-Rom.)
+	const f = x - j;
+	const at = (n: number) => {
+		const m = Math.min(10, Math.max(0, n));
+		return a[k][m]! + (b[k][m]! - a[k][m]!) * w;
+	};
+	const p0 = at(j - 1);
+	const p1 = at(j);
+	const p2 = at(j + 1);
+	const p3 = at(j + 2);
+	return Math.max(
+		0,
+		p1 +
+			0.5 *
+				f *
+				(p2 -
+					p0 +
+					f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0))),
+	);
+};
+
+// How far his going, `off` radians round from the way he faces, is across
+// or back rather than on: 0 to 1.
+export const acrossOf = (off: number): number => {
+	const x = Math.min(
+		1,
+		Math.max(0, (Math.abs(off) - WAY[0]) / (WAY[1] - WAY[0])),
+	);
+	return x * x * (3 - 2 * x);
+};
+// His toes off the floor (feet) `u` of the way through a step.
+export const toesUp = (pace: number, across: number, u: number): number =>
+	(1 - across) * read(ON, "toe", pace, u) + across * read(OFF, "toe", pace, u);
+// And his heel up over them (degrees): as it leaves the floor, at none.
+export const heelOver = (pace: number, across: number, u: number): number =>
+	(1 - across) * read(ON, "heel", pace, u) +
+	across * read(OFF, "heel", pace, u);

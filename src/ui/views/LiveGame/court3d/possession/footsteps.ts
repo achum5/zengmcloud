@@ -72,6 +72,9 @@ export type StepIn = {
 	// How much he is on a handler's wide base (0 to 1: see BASE_SPREAD) -
 	// the man with the ball working the man in front of him.
 	base?: (t: number) => number;
+	// How wide he sets his feet, stood or down in his stance, next to men on
+	// the middle (1: as wide as they do).
+	wide?: (t: number) => number;
 	// His steps a second, going v (feet a second) that way.
 	cadence: (mode: Exclude<StepMode, "stand">, v: number) => number;
 	// How tall he is (feet).
@@ -116,14 +119,21 @@ const STOOD_LOOK = 300;
 const STANCE_RUN = 11.5;
 // Each foot this far out from the line he goes along (feet, for a man 6 ft
 // 6 in - in proportion for anybody else): close in running, wider walking,
-// and wide in his stance.
+// and wide in his stance. (NBA men on film, 227 of them in two games: stood
+// waiting, 1.5 ft from ankle to ankle on the middle, one in ten under .9,
+// one in ten over 2.5; walking, each foot .4 out from his line; running, .2
+// to .3.)
 const SPREAD: Record<StepMode, number> = {
-	stand: 0.55,
-	walk: 0.3,
-	run: 0.14,
+	stand: 0.75,
+	walk: 0.4,
+	run: 0.2,
 	back: 0.42,
 	slide: 0.85,
 };
+// (Easing about, hardly going, a man's feet stay near as wide as he stands:
+// .75 out from him at 1.5 to 4 feet a second on film. As close as a walk's
+// from this pace.)
+const WALK_CLOSE = 6;
 // (In his stance, wider - a defender's stance up on the man with the ball,
 // held through a possession: about as wide as his shoulders and a little
 // more, not a drill's.)
@@ -148,9 +158,9 @@ const BASE_KEEP = 0.75;
 // half - a foot always down - a run under it), going slow to quick.
 const DUTY: Record<Exclude<StepMode, "stand">, [number, number]> = {
 	walk: [0.62, 0.58],
-	run: [0.36, 0.25],
-	back: [0.6, 0.5],
-	slide: [0.62, 0.5],
+	run: [0.38, 0.24],
+	back: [0.62, 0.42],
+	slide: [0.64, 0.33],
 };
 // (Slow and quick, for those: feet a second.)
 const DUTY_V: Record<Exclude<StepMode, "stand">, [number, number]> = {
@@ -214,8 +224,11 @@ const SET_STEP = 260;
 // till its legs are across each other.)
 const TURN_STEP = 200;
 const TURN_EVEN = (10 * Math.PI) / 180;
-// (Going, a foot steps round before he is turned this far off it.)
-const TURN_LAND = (50 * Math.PI) / 180;
+// (Going, a foot steps round before he is turned this far off it. As far as
+// men's feet come round from one step to the next on film, all but one step
+// in ten: 80 to 90 degrees - their steps no quicker for it than for any
+// other.)
+const TURN_LAND = (80 * Math.PI) / 180;
 // Stepping any way but running, a foot stays to its own side of the other,
 // at least this far (feet, for a man 6 ft 6 in) - sliding, in his stance,
 // further: his feet closing, never together.
@@ -237,9 +250,27 @@ const OWN_STAY = 120;
 const STAGGER = 0.55;
 // (No further out from under him than this, feet, as it comes down.)
 const STAGGER_REACH = 1.9;
-// Sliding, his steps a second: so many, and more the quicker he goes (a
-// second for each foot a second), up to so many.
-const SLIDE_RATE = [2.4, 0.36, 5.5] as const;
+// Sliding, his steps a second by how fast he goes (feet a second): as NBA
+// men's on film going across the way they face (331 whole strides) - long
+// pushes, no quicker past a jog's pace, each one further. (Ours went up to
+// 5.5 a second: pattering.)
+const SLIDE_RATE: readonly (readonly [number, number])[] = [
+	[1, 1.9],
+	[2, 2.3],
+	[3, 2.6],
+	[4, 3],
+	[5.5, 3.16],
+	[12, 3.25],
+];
+// SLIDING, HIS STEPS ARE NOT EVEN. His lead foot comes down out in front of
+// him and he goes on over it, the other closing in behind only as he is past
+// it - and off that one he is straight out onto his lead again: the closing
+// foot down this share of a stride after the lead one, and the lead one the
+// rest of it after that (film, 142 slides at 2 to 11 feet a second: .62 to
+// .69 at every pace). And both feet a little behind where his hips are over
+// them (feet) - pushing him along, not walked over.
+const SLIDE_CLOSE = 0.65;
+const SLIDE_BEHIND = 0.2;
 // Leaned only so much of that, though - as far as he is drawn leaning, his
 // body tipped over his feet and his trunk into it (see tipAt, driven and
 // banked in evaluate.ts), not a whole pendulum's lean under a body drawn
@@ -312,8 +343,9 @@ const POINT_OFF_EASE = (40 * Math.PI) / 180;
 export const SLIDE_UNDER = 11;
 export const SLIDE_OFF = [Math.PI * 0.3, Math.PI * 0.72] as const;
 // Toes turned out (radians): a little going, more in his stance.
-const TOE_OUT = (8 * Math.PI) / 180;
-const TOE_OUT_STANCE = (14 * Math.PI) / 180;
+// (The same men: 14 to 17 degrees on the middle, stood or going.)
+const TOE_OUT = (14 * Math.PI) / 180;
+const TOE_OUT_STANCE = (16 * Math.PI) / 180;
 // A foot comes down no further round off the way he faces as it lands than
 // so far out (radians), or in across him: not set down pointing where he
 // will be going once he has come round, behind him as he still faces the old
@@ -465,8 +497,20 @@ export const goingMode = (
 };
 // His steps a second sliding so fast (feet a second): each foot's out and
 // close a step.
-export const slidesPerSecond = (pace: number): number =>
-	Math.min(SLIDE_RATE[2], SLIDE_RATE[0] + SLIDE_RATE[1] * pace);
+export const slidesPerSecond = (pace: number): number => {
+	const n = SLIDE_RATE.length;
+	if (pace <= SLIDE_RATE[0]![0]) {
+		return SLIDE_RATE[0]![1];
+	}
+	for (let i = 1; i < n; i++) {
+		const [v1, r1] = SLIDE_RATE[i]!;
+		if (pace <= v1) {
+			const [v0, r0] = SLIDE_RATE[i - 1]!;
+			return r0 + ((r1 - r0) * (pace - v0)) / (v1 - v0);
+		}
+	}
+	return SLIDE_RATE[n - 1]![1];
+};
 
 // A stretch's steps, planned as far on as they are wanted - a long stretch
 // a little at a time, not all of it the first time it is looked at.
@@ -528,6 +572,14 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 	const stanceAt = (t: number) => {
 		const i = idx(t);
 		return (S[i] ??= x.stance(T(i)));
+	};
+	const W: number[] = [];
+	const wideAt = (t: number) => {
+		if (!x.wide) {
+			return 1;
+		}
+		const i = idx(t);
+		return (W[i] ??= x.wide(T(i)));
 	};
 	const B: number[] = [];
 	const baseAt = (t: number) => {
@@ -699,12 +751,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		// bodyPoint in evaluate.ts.)
 		return { x: -Math.sin(dir), y: Math.cos(dir) };
 	};
-	const spreadOf = (t: number, mode: StepMode) =>
-		based(
-			t,
-			mode,
-			stanceAt(t) ? Math.max(SPREAD[mode], STANCE_SPREAD) : SPREAD[mode],
-		) * scale;
+	const spreadOf = (t: number, mode: StepMode) => {
+		let spread = SPREAD[mode];
+		if (stanceAt(t)) {
+			spread = Math.max(spread, STANCE_SPREAD) * wideAt(t);
+		} else if (mode === "stand") {
+			spread *= wideAt(t);
+		} else if (mode === "walk") {
+			const slow = clamp01((WALK_CLOSE - paceAt(t)) / (WALK_CLOSE - STOOD));
+			spread += (SPREAD.stand * wideAt(t) - spread) * slow;
+		}
+		return based(t, mode, spread) * scale;
+	};
 	const toeAt = (t: number, mode: StepMode, foot: 0 | 1) => {
 		const dir = wayAt(t, mode);
 		const out = stanceAt(t) || mode === "slide" ? TOE_OUT_STANCE : TOE_OUT;
@@ -746,6 +804,13 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			ly *= most / l;
 		}
 		const r = rightAt(mid, mode);
+		if (mode === "slide") {
+			velAtTo(mid);
+			const v = Math.hypot(velX, velY);
+			const back = SLIDE_BEHIND * scale * clamp01(v / STOOD);
+			lx -= (velX / Math.max(v, 1e-6)) * back;
+			ly -= (velY / Math.max(v, 1e-6)) * back;
+		}
 		const spread = spreadOf(mid, mode);
 		const w = spread * (foot === 0 ? 1 : -1);
 		// (His lean out to the side carries the foot on the inside of it in
@@ -942,6 +1007,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		const [v0, v1] = DUTY_V[mode];
 		const duty = d0 + (d1 - d0) * clamp01((pace - v0) / (v1 - v0));
 		return { beat, down: duty * 2 * beat };
+	};
+	// Sliding, how much of a stride goes by from the other foot down to this
+	// one: see SLIDE_CLOSE - as much as he goes across, his feet even going
+	// straight on or back.
+	const slideShare = (foot: 0 | 1, t: number): number => {
+		velAtTo(t);
+		const v = Math.hypot(velX, velY);
+		if (v < STOOD) {
+			return 0.5;
+		}
+		const r = rightAt(t, "slide");
+		const out = ((velX * r.x + velY * r.y) / v) * (foot === 0 ? 1 : -1);
+		return 0.5 - (SLIDE_CLOSE - 0.5) * out;
 	};
 	// HE GATHERS IT ON HIS STEPS. Going somewhere as he takes the ball in - a
 	// pass caught on the run, his dribble picked up - he has two steps with
@@ -1655,16 +1733,15 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 					? "run"
 					: how;
 			const { beat: beat0 } = beatOf(mode, paceAt(t));
-			const { beat: own, down } = beatOf(
+			const { beat: even, down } = beatOf(
 				mode,
 				paceAt(Math.min(to, t + beat0 / 2)),
 			);
+			const own = mode === "slide" ? even * 2 * slideShare(next, t) : even;
 			// (His steps with the ball in his hands, taken as strides - and as
 			// far past a foot as a runner goes.)
 			const strides = held.length > 0 && gathering(landed);
 			const trail = (strides ? TRAIL_RUN : trailOf(mode)) * scale;
-			const flight =
-				mode === "run" || (strides && paceAt(t) >= RUN_FROM) ? FLIGHT_MOST : 0;
 			const beat =
 				held.length > 0
 					? beatInto(
@@ -1674,6 +1751,15 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 								: own,
 						)
 					: own;
+			// (Off both feet between the two: running - or sliding or going back
+			// quick, as long as his beat leaves between one foot's time down and
+			// the next.)
+			const flight =
+				mode === "run" || (strides && paceAt(t) >= RUN_FROM)
+					? FLIGHT_MOST
+					: mode === "walk"
+						? 0
+						: Math.min(FLIGHT_MOST, Math.max(0, beat - down));
 			const swingLeast = mode === "run" ? SWING_LEAST_RUN : SWING_LEAST;
 			const R = steps[last[0]]!;
 			const L = steps[last[1]]!;
@@ -1703,7 +1789,7 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 			// again, round it.)
 			next = freeOf(next, t);
 			let land = setOff
-				? t + Math.max(swingLeast, beat * 0.6)
+				? t + Math.max(swingLeast, even * 0.6)
 				: Math.max(t, landed + beat);
 			// (And down before he is past the foot he is on - or, running, only
 			// a moment's flight after it comes up.)
@@ -1717,16 +1803,12 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 						o.t1 = Math.max(o.t1, Math.min(out, o.t1 + beat - own));
 					}
 					land = Math.min(land, out + flight);
-					// (Walking - at a walking pace, whichever way - down before the
-					// other comes up, too: a foot always on the floor, never both
-					// off it at once, a hop in his walk. A walker's stride has no
+					// (Walking, down before the other comes up, too: a foot always on
+					// the floor, never both off it at once, a hop in his walk. A
+					// walker's stride has no
 					// flight in it; a runner's does. Sooner, rather than the other
 					// left down behind him past where his leg reaches.)
-					if (
-						flight === 0 &&
-						(mode === "walk" || (mode !== "run" && paceAt(t) < RUN_FROM)) &&
-						Number.isFinite(o.t1)
-					) {
+					if (flight === 0 && mode === "walk" && Number.isFinite(o.t1)) {
 						land = Math.min(land, o.t1);
 					}
 					// (And it up off the floor as he gets past it, as any step's
@@ -1972,8 +2054,19 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				// just down straight back up, and the one it stepped round left
 				// down behind him.)
 				const least = (mode === "slide" ? SLIDE_LEAST : SIDE_LEAST) * scale;
-				at = keepSide(foot, at, o, rightAt(land, mode), least);
-				at = keepSide(foot, at, o, legsRight(foot, yaw, o), least);
+				// (The other already up off the floor again as this one comes
+				// down - a quick slide - it is on ahead with him by then: beside
+				// where it has got to, not the spot it left behind.)
+				let by: Pt = o;
+				if (o.t1 < land) {
+					const on = land + (mode === "slide" ? 2 * even - own : even);
+					const to1 = spotFor(o.foot, on, on + down, mode);
+					const u = clamp01((land - o.t1) / Math.max(1, on - o.t1));
+					const e = u * u * (3 - 2 * u);
+					by = { x: o.x + (to1.x - o.x) * e, y: o.y + (to1.y - o.y) * e };
+				}
+				at = keepSide(foot, at, by, rightAt(land, mode), least);
+				at = keepSide(foot, at, by, legsRight(foot, yaw, o), least);
 			}
 			at = offPivot(foot, at, land);
 			// (The first step he takes with it: off again on it, or planted

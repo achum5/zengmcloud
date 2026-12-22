@@ -8,18 +8,17 @@ import { signatureOf } from "./signature.ts";
 const FT = 3.28084;
 
 describe("3D possession sim: how quickly his steps go round", () => {
-	test("an NBA man steps quicker than runners on a track, no quicker than NBA men on film", () => {
-		// (Steps a second at each pace, ft/s: track runners - Dorn, Schache &
-		// Pandy 2012, table 2, scaled to his legs - and NBA men off a 1080p60
-		// game recap, paces as the film reads them - see gait.ts - for a
-		// 6-foot-7 man's figure's legs.)
-		for (const [v, track, film] of [
-			[10.5, 2.55, 3.16],
-			[13.5, 2.72, 3.52],
+	test("an NBA man steps as quick as NBA men on film", () => {
+		// (Steps a second at each pace, ft/s: 626 whole strides of 227 men, two
+		// games - see gait.ts - for a 6-foot-7 man's figure's legs.)
+		for (const [v, film] of [
+			[8, 2.6],
+			[10.3, 2.61],
+			[13.7, 2.73],
+			[16, 2.86],
 		] as const) {
 			const rate = stepsPerSecond("run", v, stepInchesOf(79));
-			assert.isAbove(rate, track * 1.05, `${v} ft/s`);
-			assert.isBelow(rate, film, `${v} ft/s`);
+			assert.closeTo(rate, film, film * 0.1, `${v} ft/s`);
 		}
 		// (And flat out, as runners on a track do.)
 		assert.closeTo(stepsPerSecond("run", 8.99 * FT, 69.3), 4.36, 0.02);
@@ -36,9 +35,9 @@ describe("3D possession sim: how quickly his steps go round", () => {
 			lastLen = len;
 			lastRate = rate;
 		}
-		// (Going 18 ft/s, a 6-foot-7 man's steps are each nearly six feet -
-		// not four and a quarter, patting along at four a second.)
-		assert.closeTo(18 / stepsPerSecond("run", 18, 79), 5.8, 0.3);
+		// (Going 18 ft/s, a 6-foot-7 man's steps are each some six feet and a
+		// quarter - not four and a quarter, patting along at four a second.)
+		assert.closeTo(18 / stepsPerSecond("run", 18, 79), 6.25, 0.3);
 	});
 
 	test("a taller man's steps go round more slowly at the same pace", () => {
