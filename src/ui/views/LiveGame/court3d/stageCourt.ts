@@ -7,7 +7,14 @@ import {
 	type HandOn,
 	type StageInput,
 } from "./director.ts";
-import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
+import {
+	type CourtPart,
+	mergeCourt,
+	partsOf,
+	periodFrom,
+	type Staged,
+	startsPeriod,
+} from "./parts.ts";
 import { IDLE_PHONE_MS, type LostMate, makeStagerPool } from "./stager.ts";
 import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
@@ -908,7 +915,12 @@ const run = async (
 				told = resolve;
 			});
 			// (Asked for again, the game gone on past it meanwhile: the same.)
-			if (!only && st.goOn && st.goOn.next <= part.from) {
+			if (
+				!only &&
+				st.goOn &&
+				st.goOn.next <= part.from &&
+				st.goOn.next > periodFrom(full.events, part.from)
+			) {
 				goOn = st.goOn;
 			}
 			return staged(
@@ -1024,12 +1036,12 @@ const run = async (
 		const done = performance.now();
 		const packed = runsPacked(tl);
 		const how =
-			part.from === 0
+			part.from === periodFrom(full.events, part.from)
 				? ""
 				: goneOn === "handed"
 					? ", gone on from where the part before left off"
 					: goneOn === "tip"
-						? ", the game gone through from the tip to get to it"
+						? ", its period gone through from the start to get to it"
 						: "";
 		logLine(
 			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${how}${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
@@ -1101,7 +1113,7 @@ const run = async (
 		if (
 			!part ||
 			early.has(k) ||
-			st.goOn?.next !== part.from ||
+			(st.goOn?.next !== part.from && !startsPeriod(full.events, part.from)) ||
 			staged.busy() >= staged.most() ||
 			(staged.most() <= 2 && !sideBySideNow()) ||
 			passedBy(st, k) ||

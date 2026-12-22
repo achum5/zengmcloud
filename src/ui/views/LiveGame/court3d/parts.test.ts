@@ -119,7 +119,14 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isUndefined(all.from);
 		assert.strictEqual(all.end, staged.at(-1)!.end);
 		const lines = (tl: Staged) => tl.beats.map((b) => `${b.i} ${b.type}`);
-		assert.deepEqual(lines(all), lines(whole));
+		// (The line that starts a period is on both sides of the break: see
+		// EACH PERIOD BEGINS AFRESH.)
+		const again = (line: string) => / (period|overtime)$/.test(line);
+		assert.deepEqual(
+			lines(all),
+			lines(whole).flatMap((line) => (again(line) ? [line, line] : [line])),
+		);
+		assert.strictEqual(all.gaps?.length, lines(whole).filter(again).length);
 		for (let i = 1; i < all.beats.length; i++) {
 			assert.isAtLeast(
 				all.beats[i]!.actionStart,
@@ -205,7 +212,7 @@ describe("3D: a game staged a period at a time", () => {
 			if (k === 0) {
 				return;
 			}
-			const at = part.from!;
+			const at = part.enters ?? part.from!;
 			live += part.live ? 1 : 0;
 			const there =
 				at + lineAt(whole, parts[k]!.from) - lineAt(all, parts[k]!.from);

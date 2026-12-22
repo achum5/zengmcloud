@@ -373,6 +373,9 @@ export type ClockTimeline = Beats & {
 	fresh?: number;
 	// (And to: none, all of it.)
 	upTo?: number;
+	// (Between one period and the next, nothing: see parts.ts's EACH PERIOD
+	// BEGINS AFRESH.)
+	gaps?: readonly (readonly [number, number])[];
 };
 export const clockSegments = (
 	{ plays, rests }: ClockReel,
@@ -395,8 +398,13 @@ export const clockSegments = (
 	if (!tl) {
 		return out;
 	}
-	const { fast, beats } = tl;
+	const { fast, beats, gaps = [] } = tl;
 	const start = tl.from ?? tl.fresh ?? beats[0]?.preStart ?? 0;
+	// (The stretch the picture can be run through from `t`, on and back.)
+	const startOf = (t: number) =>
+		Math.max(start, gaps.findLast(([, b]) => b <= t)?.[1] ?? start);
+	const endOf = (t: number) =>
+		Math.min(tl.end, gaps.find(([a]) => a >= t)?.[0] ?? tl.end);
 	const beatOf = new Map(beats.map((b, n) => [b.i, n]));
 	// Where each is on the timeline: those staged, what leads into each of
 	// them too.
@@ -428,8 +436,9 @@ export const clockSegments = (
 	// from where the staged game begins. Not enough of it: left out.
 	const begin = (ms: number, t: number, lead: number): boolean => {
 		const back: ClockSegment["marks"] = [{ at: ms, t }];
+		const least = startOf(t);
 		along(fast, t, -lead, (d, x) => {
-			if (x >= start) {
+			if (x >= least) {
 				back.push({ at: ms + d, t: x });
 			}
 		});
@@ -479,7 +488,7 @@ export const clockSegments = (
 			end(true);
 			break;
 		}
-		const onward = (ms: number, to = tl.end) => {
+		const onward = (ms: number, to = endOf(t)) => {
 			along(fast, t, ms, (d, x) => {
 				if (x <= to) {
 					mark(play.at + d, x);
@@ -492,7 +501,7 @@ export const clockSegments = (
 		if (rest) {
 			const i = beatOf.get(play.k)!;
 			const horn = beats.findIndex((b, m) => m > i && b.type === "endOfPeriod");
-			const to = Math.min(tl.end, beats[horn + 1]?.actionStart ?? Infinity);
+			const to = Math.min(endOf(t), beats[horn + 1]?.actionStart ?? Infinity);
 			const time = rest.from - play.at;
 			const steps = horn < 0 ? undefined : through(fast, t, to, time, 1);
 			if (steps) {
@@ -513,7 +522,7 @@ export const clockSegments = (
 			continue;
 		}
 		const time = next.at - play.at;
-		const steps = through(fast, t, nextT, time);
+		const steps = endOf(t) < nextT ? undefined : through(fast, t, nextT, time);
 		if (steps) {
 			for (const m of steps) {
 				mark(play.at + m.ms, m.t);

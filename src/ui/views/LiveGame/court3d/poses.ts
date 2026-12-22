@@ -1911,8 +1911,11 @@ const ballH = (b: Body) => b.ankleH - BALL * (b.ankleH - b.ankleR);
 // 2022, dual fluoroscopy). (His toes up off the floor themselves from
 // TOES_LIFT.from degrees of it on, that much more of it from there.)
 const TOES_LIFT = { from: 22, by: 0.00032 } as const;
-const toesLift = (pitch: number) =>
-	TOES_LIFT.by * Math.max(0, pitch - TOES_LIFT.from) ** 3;
+const toesLift = (pitch: number) => {
+	// (Multiplied out: a power is each browser's own - see sameMath.ts.)
+	const up = Math.max(0, pitch - TOES_LIFT.from);
+	return TOES_LIFT.by * up * up * up;
+};
 // (Worked out once, his heel up a HEEL_UP'th of the way at a time: feet are
 // all in one proportion. Up to HEEL_ON degrees so, then on up to standing
 // straight up on the ends of his toes.)

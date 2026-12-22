@@ -126,7 +126,11 @@ const partAs = (tl: CourtTimeline, part: CourtPart): string => {
 		h ^= Math.round(x) | 0;
 		h = Math.imul(h, 0x01000193);
 	};
-	const beats = tl.beats.filter((b) => b.i >= part.from && b.i <= part.to);
+	// (The line it ends on, if that starts a period, is the next part's too -
+	// up out of the huddles: see parts.ts's EACH PERIOD BEGINS AFRESH.)
+	const beats = tl.beats.filter(
+		(b, n) => b.i >= part.from && b.i <= part.to && b.i !== tl.beats[n - 1]?.i,
+	);
 	const t0 = beats[0]?.actionStart ?? 0;
 	const plays = beats.filter((b) => !BREAK_BEAT.test(b.type));
 	const t1 = (plays.at(-2) ?? beats.at(-1))?.actionStart ?? 0;
@@ -185,7 +189,8 @@ export const stagedFully = (
 	const tip = took === undefined;
 	const firstLine = tip
 		? -Infinity
-		: (tl.beats.find((b) => b.preStart >= took)?.i ?? Infinity);
+		: (tl.beats.find((b) => b.preStart >= took && !BREAK_BEAT.test(b.type))
+				?.i ?? Infinity);
 	const each: string[] = [];
 	for (const part of parts) {
 		if (part.to >= (tl.upTo ?? Infinity)) {

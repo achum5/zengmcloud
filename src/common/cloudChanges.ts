@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1769,
+		date: "2026-12-22",
+		text: "Opening a 3D game partway through is quicker, most of all late in it. Only the quarter you come in on has to be worked through now, not everything since the opening tip.",
+	},
+	{
 		n: 1768,
 		date: "2026-12-22",
 		text: "3D players no longer skip across the floor after a rebound. Two defenders no longer end up on the same man with somebody left open, so whoever guards the ball backs off when a team runs out the clock.",
