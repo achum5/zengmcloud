@@ -234,6 +234,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"validatePointsFormula",
 	// The Nightly Recap's reads, fired as its page shows.
 	"getNightlyRecap",
+	"gameStoryNight",
 	"getRecapFeed",
 	"getBornLoc",
 	"getDiamondInfo",

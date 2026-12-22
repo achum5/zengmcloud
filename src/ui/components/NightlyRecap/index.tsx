@@ -464,6 +464,7 @@ const NightlyRecap = ({
 	open,
 	onOpened,
 	button,
+	cover = true,
 	toCome,
 	onGames,
 	onBusy,
@@ -482,6 +483,8 @@ const NightlyRecap = ({
 	onOpened?: () => void;
 	// Its cover only a button (StoryCover).
 	button?: boolean;
+	// None of it on the page, only what's opened over it (GameStoryButton).
+	cover?: boolean;
 	// The night's games still to come, for its story's last word.
 	toCome?: UpcomingCardGame[];
 	// Told which games it has a story of.
@@ -693,7 +696,7 @@ const NightlyRecap = ({
 	// THE NIGHT AS A STORY (RecapStory.tsx), over the page - its way in what
 	// the page shows of the recap (StoryCover) - and from the story, the
 	// whole recap video, popped out over the page (Alex 12-21).
-	const [story, setStory] = useState<{ gid?: number } | undefined>();
+	const [story, setStory] = useState<{ gid?: number } | undefined>(open);
 	const closeStory = useCallback(() => setStory(undefined), []);
 	const onOpenedRef = useRef(onOpened);
 	onOpenedRef.current = onOpened;
@@ -887,7 +890,9 @@ const NightlyRecap = ({
 					/>
 				</VideoPop>
 			) : null}
-			<StoryCover night={night} button={button} onOpen={() => setStory({})} />
+			{cover ? (
+				<StoryCover night={night} button={button} onOpen={() => setStory({})} />
+			) : null}
 		</>
 	);
 };

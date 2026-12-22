@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1842,
+		date: "2026-12-22",
+		text: "A finished game's page has a Story button by its score, next to the replay's play button. It opens the Nightly Recap at that game, and it's there whenever the game has a story, replay or not.",
+	},
+	{
 		n: 1841,
 		date: "2026-12-22",
 		text: "Late possessions in 3D games look like the NBA's. With the last shot of a quarter to play for, one man keeps the ball out top while everybody else spreads out, and they go with a few seconds left. A man about to be fouled on purpose runs away from it instead of standing there waiting. And teams push the ball up the floor when they're in a hurry and walk it up when they have time.",

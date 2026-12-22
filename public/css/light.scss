@@ -7597,6 +7597,13 @@ a.rsb-half {
 		background: rgba(12, 14, 18, 0.6);
 	}
 }
+// (And its story: the stories' mark, centered.)
+.mb-story {
+	padding: 0;
+	svg {
+		width: 0.75rem;
+	}
+}
 
 // The game's day (see DayGames): one slim bar under the banner - the date
 // (to its Daily Schedule) and the toggle for the day's scores - and the
