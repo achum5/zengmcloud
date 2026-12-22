@@ -4179,6 +4179,41 @@ const SAT = pose({
 });
 const sat = (o: Partial<Pose>): Pose => ({ ...SAT, ...o });
 const stood = (o: Partial<Pose>): Pose => ({ ...P.easy, ...o });
+// His forearms on a table he is sat up to, his hands together on it.
+const ON_TABLE: Partial<Pose> = {
+	clasp: 1,
+	claspOut: 1.2,
+	claspUp: -1.05,
+	claspApart: 0.03,
+	shN: 46,
+	elN: 54,
+	abN: 6,
+	shF: 46,
+	elF: 54,
+	abF: 6,
+};
+// Stood up straight for a picture, smiling, his feet under him, his arms
+// down at his sides - his weight from one foot to the other.
+const PHOTO_STAND: Pose[] = [
+	[0, 0],
+	[1.2, 1.5],
+	[0, 0.5],
+	[-1.2, -1.5],
+].map(([tilt, twist]) =>
+	stood({
+		tilt: tilt!,
+		twist: twist!,
+		lean: 0.5,
+		nod: -1,
+		shN: 5,
+		elN: 14,
+		abN: 5,
+		shF: 5,
+		elF: 14,
+		abF: 5,
+		grin: 1,
+	}),
+);
 // (His hands in front of his belt, busy: a man at work with them, before
 // they are put on what it is.)
 const atWaist = (i: number): Partial<Pose> => ({
@@ -13499,6 +13534,51 @@ export const ANIMS = {
 			grin: 1,
 		}),
 	},
+	// Stood in a row for a picture, shoulder to shoulder with the next man:
+	// his hands folded in front of him...
+	photoFolded: {
+		kind: "loop",
+		n: 4,
+		fps: 0.4,
+		pose: (i) => ({
+			...PHOTO_STAND[i]!,
+			clasp: 1,
+			claspOut: 0.4,
+			claspUp: -1.6,
+			claspApart: 0.05,
+		}),
+	},
+	// ...an arm round behind him (see embrace.ts, his hand on his back), the
+	// other at his side...
+	photoArm: {
+		kind: "loop",
+		n: 4,
+		fps: 0.4,
+		pose: (i) => ({ ...PHOTO_STAND[i]!, hugN: 1, hugF: 1 }),
+	},
+	// ...clapping him as his jersey comes up, his hands in front of his
+	// chest...
+	photoClap: {
+		kind: "loop",
+		n: 2,
+		fps: 5,
+		pose: (i) =>
+			stood({
+				lean: 2,
+				grin: 0.9,
+				clasp: 1,
+				claspOut: 0.75,
+				claspUp: -0.36,
+				claspApart: i ? 0 : 0.45,
+			}),
+	},
+	// ...or both down at his sides.
+	photoStand: {
+		kind: "loop",
+		n: 4,
+		fps: 0.4,
+		pose: (i) => PHOTO_STAND[i]!,
+	},
 	// Stood at the podium: his hands on its edges, leaning on it a little,
 	// one coming off it now and then to make his point, nodding along.
 	podiumTalk: {
@@ -13538,6 +13618,61 @@ export const ANIMS = {
 				abF: 10,
 				wrN: [0, 16, 6, 20, 0, 10][i]!,
 				grin: [0.4, 0.7, 0.3, 0.8, 0.5, 0.6][i]!,
+			}),
+	},
+	// Up to the table at a press conference, a microphone in front of him,
+	// his forearms on it (see seated.ts, which lays them there): answering,
+	// leaning in to it, his hands together between one thing he says and the
+	// next, opening off the table with it - one, both, one -, and back...
+	sitMicTalk: {
+		kind: "loop",
+		n: 10,
+		fps: 1.5,
+		pose: (i) =>
+			sat({
+				...ON_TABLE,
+				clasp: [1, 0.2, 0, 0.35, 1, 1, 0, 0, 0.3, 1][i]!,
+				shN: [48, 48, 50, 48, 48, 48, 51, 49, 48, 48][i]!,
+				elN: [54, 58, 64, 56, 54, 54, 62, 54, 54, 54][i]!,
+				abN: [6, 9, 12, 9, 6, 6, 14, 10, 8, 6][i]!,
+				shF: [48, 48, 49, 48, 48, 48, 47, 48, 48, 48][i]!,
+				elF: [54, 56, 61, 55, 54, 54, 52, 53, 54, 54][i]!,
+				abF: [6, 8, 11, 8, 6, 6, 7, 7, 6, 6][i]!,
+				wrN: [0, 6, 14, 6, 0, 0, 16, 2, 0, 0][i]!,
+				wrF: [0, 6, 12, 4, 0, 0, 0, 0, 0, 0][i]!,
+				lean: [15, 16, 14, 15, 16, 15, 13, 16, 15, 14][i]!,
+				nod: [1, -1, 2, 0, 3, 0, -2, 3, 0, 2][i]!,
+				grin: [0.4, 0.5, 0.6, 0.4, 0.3, 0.4, 0.7, 0.5, 0.4, 0.5][i]!,
+			}),
+	},
+	// ...hearing the question out, or the man beside him answer one: his
+	// hands together on it, a nod...
+	sitMicListen: {
+		kind: "loop",
+		n: 4,
+		fps: 0.5,
+		pose: (i) =>
+			sat({
+				...ON_TABLE,
+				lean: [13, 14, 12, 13][i]!,
+				nod: [0, 5, 1, 3][i]!,
+				grin: 0.5,
+			}),
+	},
+	// ...or sat back from it, his hands in his lap.
+	sitMicBack: {
+		kind: "loop",
+		n: 4,
+		fps: 0.4,
+		pose: (i) =>
+			sat({
+				lean: [-3, -2, -4, -3][i]!,
+				nod: [2, 4, 1, 3][i]!,
+				clasp: 1,
+				claspOut: 0.62,
+				claspUp: -1.12,
+				claspApart: 0.04,
+				grin: 0.5,
 			}),
 	},
 	// ...or listening to the man beside him, his hands folded on it, a nod

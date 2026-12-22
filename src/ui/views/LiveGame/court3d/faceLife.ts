@@ -153,6 +153,7 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	benchUpProtest: { brow: 0.7, frown: 0.5, talk: 0.6 },
 	talk: { talk: 0.45 },
 	sitTalk: { talk: 0.4 },
+	sitMicTalk: { talk: 0.4 },
 	sitCall: { talk: 0.35 },
 	sitComfort: { talk: 0.35 },
 	benchTalk: { talk: 0.4 },

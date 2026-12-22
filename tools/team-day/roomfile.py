@@ -18,7 +18,8 @@
 #
 # IN LOTS: its triangles are sorted into lots of what is near each other (at
 # most LOT of them), what is around each at the very end, so the game draws
-# only those in the picture. What is big - a wall, a floor - is in the last:
+# only those in the picture - and each is of one group, so those of a group
+# left out aren't drawn at all. What is big - a wall, a floor - is in the last:
 # drawn after what is in front of it, most of it never worked out.
 #
 # ROUND EDGES: two faces that meet at less than SMOOTH are one surface
@@ -121,8 +122,10 @@ def unfolded(n):
     return p * 0.5 + 0.5
 
 
-def lots(P, tris, big):
-    """The triangles' order, lot after lot, and how many are in each."""
+def lots(P, tris, big, group):
+    """The triangles' order, lot after lot, and how many are in each: each
+    lot of one group (`group`: each triangle's), so what is left out of the
+    room - see RoomLook.hide - is left undrawn."""
     T = P[tris]
     lo, hi = T.min(axis=1), T.max(axis=1)
     mid = (lo + hi) / 2
@@ -142,9 +145,13 @@ def lots(P, tris, big):
         for part in (by[:half], by[half:]):
             cut(of[np.sort(part)])
 
-    cut(np.flatnonzero(~large))
+    def of_each(which):
+        for g in np.unique(group):
+            cut(np.flatnonzero(which & (group == g)))
+
+    of_each(~large)
     small = len(order)
-    cut(np.flatnonzero(large))
+    of_each(large)
     print(f"lots {small} + {len(order) - small} big")
     return np.concatenate(order), sizes
 
@@ -278,7 +285,7 @@ def ready(b):
         between = lambda c: np.concatenate([c, np.round(c[i] + (c[j].astype(np.float64) - c[i]) * t[:, None]).astype("<u2")])
         uv, lm = between(uv), between(lm)
     print(f"edges made whole: {len(new)} points, triangles {was} -> {len(idx)}")
-    order, sizes = lots(P, idx, BIG / unit)
+    order, sizes = lots(P, idx, BIG / unit, pos[idx[:, 0], 7])
     idx = idx[order]
     mat = pos[idx[:, 0], 6].astype(np.int64)
     # (A point with no picture had none of one: 0 down the picture is its

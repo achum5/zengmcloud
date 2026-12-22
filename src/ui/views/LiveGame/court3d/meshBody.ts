@@ -2525,11 +2525,14 @@ const localFor = (
 	const h = Math.round(hem * 100) / 100;
 	// (His uniform's, as loose as his season's: see shortsFlareFor.)
 	const garbFlare = Math.round(flare * 100) / 100;
-	const fl = trousers
+	// (His clothes made as cloth: he is under them as he is in shorts, one
+	// and the same body - held once, on the card too: see gpu/men.ts.)
+	const hangs = trousers && !cloth;
+	const fl = hangs
 		? SHORTS_TIGHTEST
 		: Math.round(Math.max(SHORTS_TIGHTEST, flare * SHORTS_FIT) * 100) / 100;
 	const cut = shoe !== "mid" ? m.shoeCuts?.[shoe] : undefined;
-	const key = `${h} ${fl} ${garbFlare}${trousers ? " trousers" : ""}${cut ? ` ${shoe}` : ""}${cloth ? " cloth" : ""}`;
+	const key = `${h} ${fl} ${garbFlare}${hangs ? " trousers" : ""}${cut ? ` ${shoe}` : ""}`;
 	const had = locals.get(key);
 	if (had) {
 		return had;
@@ -2804,7 +2807,7 @@ const localFor = (
 		}
 		hang();
 	}
-	if (trousers && !cloth) {
+	if (hangs) {
 		hangTrousers(m, local);
 	}
 	if (cut) {
