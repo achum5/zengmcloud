@@ -689,9 +689,12 @@ export const headSet = (
 			}
 		}
 		held.length = 0;
-		logLine(
-			`heads with depth: ${name}'s ${n} in, all drawn with depth from now (${((performance.now() - from) / 1000).toFixed(1)} s, ${deepRead} read back from this device and ${deepMade} made so far)`,
-		);
+		// (None asked for with depth: see detail.ts `plain`.)
+		if (n > 0) {
+			logLine(
+				`heads with depth: ${name}'s ${n} in, all drawn with depth from now (${((performance.now() - from) / 1000).toFixed(1)} s, ${deepRead} read back from this device and ${deepMade} made so far)`,
+			);
+		}
 		onShown?.();
 	};
 	return {
