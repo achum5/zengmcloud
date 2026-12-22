@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
-import { walkBy } from "./screenCome.ts";
-import { paceAfter, paceCome, pacePlan, wayAfter } from "./screenUse.ts";
+import { dueIn, walkBy } from "./screenCome.ts";
+import {
+	paceAfter,
+	paceCome,
+	pacePlan,
+	roomTo,
+	wayAfter,
+} from "./screenUse.ts";
 
 const DRAWS = [0.02, 0.2, 0.5, 0.8, 0.98];
 
@@ -61,5 +67,26 @@ describe("a screener coming to a screen", () => {
 	test("there early he waits, and one far off with little left runs", () => {
 		expect(Math.abs(walkBy(8, 1, 0.5))).toBeLessThan(1.5);
 		expect(walkBy(4, 12, 0.5)).toBeGreaterThan(4);
+	});
+});
+
+describe("a screen planned", () => {
+	test("is due no sooner than its screener could be there", () => {
+		for (let ft = 3; ft < 28; ft++) {
+			expect(dueIn(ft + 1)).toBeGreaterThanOrEqual(dueIn(ft));
+			// (No quicker than a man can run.)
+			expect(ft / (dueIn(ft) / 10)).toBeLessThan(22);
+		}
+		expect(dueIn(1)).toBeLessThanOrEqual(1);
+	});
+	test("has the man it is for closing on his screener, the farther off the more", () => {
+		for (const ts of [4, 6, 8, 10]) {
+			for (const hk of [8, 12, 18]) {
+				expect(roomTo(ts, hk)).toBeLessThan(0);
+				expect(roomTo(ts, hk + 4)).toBeLessThanOrEqual(roomTo(ts, hk));
+			}
+		}
+		// (Far off in time, he need not yet.)
+		expect(roomTo(25, 8)).toBeGreaterThan(0);
 	});
 });
