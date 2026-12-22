@@ -241,3 +241,24 @@ export const readFrom = (
 	gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
 	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
 };
+
+// THE PICTURE BOUND NOW, READ TRUE AT A SLANT: laid on the floor and looked
+// at from low down, a picture shrinks far more one way than the other. Read
+// from the smaller copy that suits the way it shrinks most, it is blurred
+// the other way too (a line an inch or two wide smeared, a logo out of
+// focus); read a few times along the slant instead, up to `most`, it is
+// blurred neither way. (The card's own doing: only so many reads as the
+// slant there needs, and no more of its memory.)
+export const readAslant = (gl: WebGL2RenderingContext, most: number) => {
+	const ext = gl.getExtension("EXT_texture_filter_anisotropic");
+	if (ext) {
+		gl.texParameterf(
+			gl.TEXTURE_2D,
+			ext.TEXTURE_MAX_ANISOTROPY_EXT,
+			Math.min(
+				most,
+				gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number,
+			),
+		);
+	}
+};

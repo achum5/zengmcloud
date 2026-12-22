@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1785,
+		date: "2026-12-22",
+		text: "The floor in 3D games is crisp now. The court's lines, logos and lettering used to come out blurry and broken up when the camera looked across the floor. They now stay sharp and solid from every camera, on phones and computers. From the TV camera, the near sideline no longer runs across the fans and chairs in front of it.",
+	},
+	{
 		n: 1784,
 		date: "2026-12-22",
 		text: "Game previews on the Daily Schedule are rebuilt. The headlines now draw on about 50 kinds of stories (streaks, standings races, star duels, former teams, debuts, milestones, injuries, back-to-backs, last season, playoff series) and don't repeat the same line all night, with two more facts under each one.",
