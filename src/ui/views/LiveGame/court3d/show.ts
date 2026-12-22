@@ -352,14 +352,22 @@ export type PlayInput = {
 	// none said, all of it.
 	staged?: { from: number; to: number };
 	// A clip (a highlight played on its own): no further than this
-	// (timeline ms).
+	// (timeline ms) - and, all its lines up (the page's cursor at `until`),
+	// on to there, whatever comes after it in the game.
 	stopAt?: number;
+	until?: number;
 	// Whether the key play at `t` (its start, timeline ms) is worked out
 	// ahead to be cut to (see Court3D's cutSoon) - or never will be: the
 	// reel held on black at the end of the one before till it says so.
 	// None said: always.
 	cutReady?: (t: number) => boolean;
 };
+
+// (A clip with all its lines up: only its own end left to run to. Held at the
+// next line's moment as in a game, one that never comes up in it, it was over
+// there - in the middle of the wipe into its last play shown again.)
+const clipOut = (p: PlayInput): boolean =>
+	p.stopAt !== undefined && p.until !== undefined && p.cursor >= p.until;
 
 // How far on the picture may run with the page's cursor where it is: to the
 // moment of the next line, its line going up as it gets there. Stepped by
@@ -531,7 +539,9 @@ export const stepShow = <R extends Replay>(
 	const target =
 		staging !== undefined
 			? Math.min(staging, s.t + dt)
-			: Math.min(stepTarget(tl, p.cursor, p.follower), p.stopAt ?? Infinity);
+			: clipOut(p)
+				? p.stopAt!
+				: Math.min(stepTarget(tl, p.cursor, p.follower), p.stopAt ?? Infinity);
 	const base = p.rate;
 	// Through the dead stretches, fast.
 	let rate = base * show.fastAt(s.t);
@@ -719,7 +729,8 @@ export const stepShow = <R extends Replay>(
 			!p.paused &&
 			!p.follower &&
 			s.jumpTo < 0 &&
-			p.cursor < p.eventsLength &&
+			// (A clip, over: told so, the game's last line its own last or not.)
+			(p.cursor < p.eventsLength || clipOut(p)) &&
 			s.readyFor !== p.cursor
 		) {
 			s.readyFor = p.cursor;

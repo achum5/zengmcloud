@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1793,
+		date: "2026-12-22",
+		text: "The game winner in the Nightly Recap plays out properly in 3D: the shot, the team celebrating at the horn, then the whole slow-motion replay, instead of freezing halfway into it. The score is also right from the clip's first frame.",
+	},
+	{
 		n: 1792,
 		date: "2026-12-22",
 		text: "Leaving a 3D game just after opening it no longer breaks the page with an error.",
