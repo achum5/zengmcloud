@@ -171,7 +171,9 @@ export const rodClear = (
 // takes past it is straight, stretched evenly along it.)
 // (How much, feet - see armMoved.)
 const POLE = 0.03;
-export const armMoved = (l: Limb, by: V3): Limb => {
+// `elbow`: which way his elbow is bent as well, that far gone (feet) from
+// where it was (see handsOff.ts).
+export const armMoved = (l: Limb, by: V3, elbow?: V3): Limb => {
 	const end = { f: l.end.f + by.f, s: l.end.s + by.s, u: l.end.u + by.u };
 	const tip = l.tip
 		? { f: l.tip.f + by.f, s: l.tip.s + by.s, u: l.tip.u + by.u }
@@ -211,16 +213,16 @@ export const armMoved = (l: Limb, by: V3): Limb => {
 	// the way through, its elbow not thrown round the line from one frame
 	// to the next.)
 	const side = l.root.s < 0 ? -1 : 1;
-	let of = l.mid.f - l.root.f - POLE;
-	let os = l.mid.s - l.root.s + side * POLE * 0.6;
-	let ou = l.mid.u - l.root.u - POLE * 0.5;
+	let of = l.mid.f - l.root.f - POLE + (elbow?.f ?? 0);
+	let os = l.mid.s - l.root.s + side * POLE * 0.6 + (elbow?.s ?? 0);
+	let ou = l.mid.u - l.root.u - POLE * 0.5 + (elbow?.u ?? 0);
 	const k = of * uf + os * us + ou * uu;
 	of -= uf * k;
 	os -= us * k;
 	ou -= uu * k;
 	const n = Math.hypot(of, os, ou);
 	if (n < 1e-6) {
-		return armMoved({ ...l, mid: { ...l.mid, u: l.mid.u - 0.01 } }, by);
+		return armMoved({ ...l, mid: { ...l.mid, u: l.mid.u - 0.01 } }, by, elbow);
 	}
 	const mid = {
 		f: l.root.f + uf * along + (of / n) * h,

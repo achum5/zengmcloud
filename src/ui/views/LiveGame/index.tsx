@@ -67,6 +67,7 @@ import {
 } from "../../components/PlayPauseNext.tsx";
 import { Confetti } from "./Confetti.tsx";
 import { BoxScoreRow } from "../../components/BoxScoreRow.tsx";
+import { roomUnderPicture } from "../../components/pictureControls.tsx";
 import { getPeriodName } from "../../../common/getPeriodName.ts";
 import LiveCourt, {
 	buildFreeThrowActors,
@@ -421,9 +422,6 @@ const getNavigateWarning = (
 		? "If you navigate away from this page, you won't be able to see this box score again."
 		: "If you navigate away from this page, you won't be able to see these play-by-play results again. The results of this game are already final, though.";
 };
-
-// (Games on the league's clock as their biggest plays in 3D: not out yet.)
-const CLOCK_REEL: boolean = false;
 
 export const LiveGame = (props: View<"liveGame">) => {
 	// (Its render timed for the 3D court's frame rate meter - see
@@ -1670,7 +1668,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 	// 2D court steps through it till the 3D one is up and on the moment the
 	// clock is at, and takes the page along with it from there.
 	const onClockRef = useRef(false);
-	if (CLOCK_REEL && isFollower && mpLiveBroadcast?.gid === shownGid) {
+	if (isFollower && mpLiveBroadcast?.gid === shownGid) {
 		onClockRef.current = mpLiveBroadcast?.view === CLOCK_REEL_VIEW;
 	}
 	const onClock =
@@ -1836,6 +1834,12 @@ export const LiveGame = (props: View<"liveGame">) => {
 	const playAlong = !!along || (!!clock && clockUp);
 	const playAlongRef = useRef(playAlong);
 	playAlongRef.current = playAlong;
+	// (At once, not with the next render: its first ask of the page comes
+	// right behind it.)
+	const onClockUp = useCallback((up: boolean) => {
+		playAlongRef.current = up;
+		setClockUp(up);
+	}, []);
 	const alongKeys = sync3d?.keys ?? "";
 	const alongMine = sync3d?.mine;
 	// (Or the condensed game: see court3d/condensed.ts.)
@@ -3358,8 +3362,9 @@ export const LiveGame = (props: View<"liveGame">) => {
 								onLost={onCourt3DLost}
 							/>
 						) : clock ? (
-							<div className="position-relative">
+							<div className={`position-relative ${roomUnderPicture(false)}`}>
 								<Court3D
+									flush
 									events={props.events}
 									cursor={
 										initialEventCount.current - (events.current?.length ?? 0)
@@ -3376,7 +3381,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 									rate={1}
 									follower={false}
 									clock={clock}
-									onLive={setClockUp}
+									onLive={onClockUp}
 									onReady={onCourt3DReady}
 									onJump={onCourt3DJump}
 									onFail={onCourt3DFail}
@@ -3384,8 +3389,8 @@ export const LiveGame = (props: View<"liveGame">) => {
 								/>
 								{clockUp ? null : (
 									<div
-										className="position-absolute top-0 start-0 end-0 z-1 mb-3 d-flex align-items-center rounded"
-										style={{ bottom: 0, background: "#040406" }}
+										className="position-absolute top-0 bottom-0 start-0 end-0 z-1 d-flex align-items-center rounded"
+										style={{ background: "#040406" }}
 									>
 										<div className="w-100">{flatCourt()}</div>
 									</div>

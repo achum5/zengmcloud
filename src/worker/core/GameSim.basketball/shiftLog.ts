@@ -115,10 +115,17 @@ export class ShiftLog {
 	}
 
 	// Matchups that produced something. A lineup that came and went inside one
-	// dead ball has nothing to say.
+	// dead ball has nothing to say. (One that only finished off a possession
+	// begun without it - on for a foul, off at the next - has its time and its
+	// points, and no possession of its own.)
 	getShifts(): GameShift[] {
 		return [...this.byLineup.values()].filter(
-			(shift) => shift.poss[0] > 0 || shift.poss[1] > 0,
+			(shift) =>
+				shift.poss[0] > 0 ||
+				shift.poss[1] > 0 ||
+				shift.pts[0] > 0 ||
+				shift.pts[1] > 0 ||
+				(shift.sec ?? 0) > 0,
 		);
 	}
 }

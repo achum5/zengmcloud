@@ -33,6 +33,7 @@ import {
 	ownKeep,
 	playedOn,
 } from "./ownTouch.ts";
+import { caughtAtOdds, caughtOdds, reachLog } from "./catchWhere.ts";
 import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
 import {
 	LINE_FROM,
@@ -351,6 +352,16 @@ const FORM_OUT = {
 // is no handoff caught off the man who threw it - handoff.ts - fewer still
 // just happen: 19 -> 12 per 100 plays, called instead.)
 const ACT_ODDS = [0, 1.15, 0, 0.15, 0, 0, 0, -0.2];
+// WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
+// his mates on the floor are taller than the man setting it. NBA screeners
+// were the tallest of the five or the next 9 times in 10 (21 SportVU games of
+// 2015-16), the screeners it called 6 in 10: guards and wings, who seldom
+// roll off one.
+const SCR_WHO = [0.5, 0.5, -1.15, -2.3, -2.3];
+// OFF HIS SCREEN: how hard the screener is kept to getting to his place 2 s
+// after it on time. At 1, as other men in an action are, he ended 4.5 ft from
+// it (1.6 now), and a third of the rolls drawn for him stopped short.
+const SCR_OFF_W = 10;
 // (Which action the planner's option y > 0 is: the man with it's own, then
 // each mate's with him or alone, then each two mates'.)
 const actTy = (y: number): number =>
@@ -498,6 +509,12 @@ const LANE_FT: number[] = [
 	0.34, 0.39, 0.5, 0.64, 0.79, 1.08, 1.37, 1.6, 1.9, 2.25, 2.24, 2.48, 2.73,
 	3.36, 4.26, 5.07,
 ];
+// (How near in how far out two places are, to be weighed against each other
+// by their ways: about this many ft.)
+const WAY_BESIDE = 3;
+// (When it is worked out how likely a man is to have a place to catch it,
+// tenths on.)
+const PLACE_AT = [3, 8, 15, 25, 45];
 const laneFt = (r: number, most: number): number => {
 	const f = Math.min(LANE_FT.length - 1, Math.max(0, (r - 1) / 2));
 	const b = Math.min(LANE_FT.length - 2, Math.floor(f));
@@ -2867,6 +2884,8 @@ export const playLearned = (
 		return LW0.ok[b]! + (LW0.ok[b + 1]! - LW0.ok[b]!) * (e - b);
 	};
 	// The planner: who next, when, where - within the sim's result.
+	const whereOn = (cfg.catchWhere ?? 1) !== 0;
+	const reachOn = (cfg.catchReach ?? 1) !== 0;
 	const samplePlan = (
 		t: number,
 		xy: Float32Array,
@@ -3014,6 +3033,53 @@ export const playLearned = (
 				allow[k] = false;
 			}
 		}
+		// (How likely man i can be at (x, y) c tenths on, as he is going: log.)
+		const reachAtLog = (i: number, x: number, y: number, c: number): number => {
+			if (!reachOn) {
+				return 0;
+			}
+			const f = goingOn(c) / 10;
+			return reachLog(
+				Math.hypot(
+					x - xy[2 * i]! - v[2 * i]! * f,
+					y - xy[2 * i + 1]! - v[2 * i + 1]! * f,
+				),
+				c,
+			);
+		};
+		// (How likely, over the planner's, mate k catches it c tenths on, by all
+		// the places it has for him then: that he can be there, and - no shot of
+		// his to come - that NBA men caught theirs there. Who, when and where go
+		// by it together: picked by himself, then timed, then placed, a man in
+		// by the rim due it soon could be nowhere else. Worked out at PLACE_AT
+		// for a man as he is first asked about.)
+		const placed: (number[] | undefined)[] = [];
+		const placeOdds = (k: number, c: number): number => {
+			const i = mates[k]!;
+			const rim = whereOn && i !== shooter;
+			if (!reachOn && !rim) {
+				return 1;
+			}
+			const o = (placed[k] ??= PLACE_AT.map((at) =>
+				Math.max(
+					1e-4,
+					caughtOdds(
+						plannerWhere(N, m[k]!, at / 10),
+						xy[2 * i]!,
+						xy[2 * i + 1]!,
+						(x, y) =>
+							Math.exp(reachAtLog(i, x, y, at)) *
+							(rim ? caughtAtOdds(Math.hypot(x - RIM_X, y - RIM_Y)) : 1),
+					),
+				),
+			));
+			let b = 0;
+			while (b < PLACE_AT.length - 2 && c > PLACE_AT[b + 1]!) {
+				b++;
+			}
+			const u = (c - PLACE_AT[b]!) / (PLACE_AT[b + 1]! - PLACE_AT[b]!);
+			return o[b]! + (o[b + 1]! - o[b]!) * Math.max(0, Math.min(1, u));
+		};
 		// HE HAS IT SOONER, PLAYS IT ON AND HAS IT BACK: the shooter is one of
 		// the five till then. Each catch of his that leaves the time for it, as
 		// likely as the planner has it (fitted on NBA passes to the man who
@@ -3043,7 +3109,10 @@ export const playLearned = (
 				for (let c = eLo; c <= eHi; c++) {
 					const b = Math.floor((c + since) / 2);
 					if (b < d.length) {
-						const e = (Math.exp(d[b]! - mx) / 2) * playedOn((rem - c) / 10);
+						const e =
+							(Math.exp(d[b]! - mx) / 2) *
+							playedOn((rem - c) / 10) *
+							placeOdds(ks, c);
 						early[c - eLo] = Math.log(Math.max(e, 1e-30));
 						sum += e;
 					}
@@ -3140,6 +3209,30 @@ export const playLearned = (
 			}
 			lp[q] = lp[q]! + Math.log(Math.max(fit / all, 1e-6));
 		}
+		// (And as likely as there is a place for him to, by then: over his
+		// timing, in the time it may be caught - catchWhere.ts.)
+		for (let q = 0; q < 4; q++) {
+			if (!allow[q] || mates[q] === shooter) {
+				continue;
+			}
+			const d = dt[q]!;
+			const lo = Math.max(1, Math.ceil((soon[q]! + since) / 2) - 1);
+			const hi = Math.max(lo + 1, Math.floor((late[q]! + since) / 2));
+			let mx = -Infinity;
+			for (let b = lo; b < Math.min(hi, d.length); b++) {
+				mx = Math.max(mx, d[b]!);
+			}
+			let all = 0;
+			let odds = 0;
+			for (let b = lo; b < Math.min(hi, d.length); b++) {
+				const e = Math.exp(d[b]! - mx);
+				all += e;
+				odds += e * placeOdds(q, 2 * b + 1 - since);
+			}
+			if (all > 0) {
+				lp[q] = lp[q]! + Math.log(odds / all);
+			}
+		}
 		// (The word on whose pass it was known too: from him alone.)
 		if (ks >= 0 && (ast < 0 || holder === ast)) {
 			lp[ks] = lp[ks]! + Math.log(cfg.lastPassW ?? LAST_W);
@@ -3173,6 +3266,16 @@ export const playLearned = (
 		}
 		const j = mates[k]!;
 		isEarly &&= j === shooter;
+		// (When a man coming off a screen catches it, lo tenths on and after: as
+		// NBA ones did - offLook.ts - as often as there is a place for him to
+		// by then. By its time alone, a man still in by the rim was thrown it
+		// there, before he was out to where the planner has him catch it.)
+		const lookLogs = (l: Look, lo: number, out: Float64Array) => {
+			lookWhen(l, since / 10, lo, lo + out.length - 1, out);
+			for (const [c, o] of out.entries()) {
+				out[c] = Math.log(o) + Math.log(placeOdds(k, lo + c));
+			}
+		};
 		let dtf: number;
 		let dts: number;
 		// (The pass for his shot at the rim: when, by the tenth, too by how
@@ -3231,9 +3334,9 @@ export const playLearned = (
 		if (lc && look) {
 			// (Off a screen: when NBA ones were caught - offLook.ts.)
 			const w = new Float64Array(lc.length);
-			lookWhen(look, since / 10, cLo, cHi, w);
+			lookLogs(look, cLo, w);
 			for (let c = cLo; c <= cHi; c++) {
-				lc[c - cLo] = lc[c - cLo]! + Math.log(w[c - cLo]!);
+				lc[c - cLo] = lc[c - cLo]! + w[c - cLo]!;
 			}
 		} else if (lc && (cfg.shotJoin ?? 1) !== 0) {
 			const d = dt[k]!;
@@ -3262,10 +3365,9 @@ export const playLearned = (
 			if (look) {
 				// (Off a screen, to play it on: when they were caught too.)
 				const w = new Float64Array(early!.length);
-				lookWhen(look, since / 10, eLo, eLo + w.length - 1, w);
+				lookLogs(look, eLo, w);
 				for (let e = 0; e < w.length; e++) {
-					early![e] =
-						Math.log(w[e]!) + Math.log(playedOn((rem - eLo - e) / 10));
+					early![e] = w[e]! + Math.log(playedOn((rem - eLo - e) / 10));
 				}
 			}
 			dtf = eLo + pickFrom(early!, rng);
@@ -3288,6 +3390,11 @@ export const playLearned = (
 			}
 			if (!dl.some(Number.isFinite)) {
 				dl[Math.min(lo, dl.length - 1)] = 0;
+			}
+			if (j !== shooter) {
+				for (const [b, d] of dl.entries()) {
+					dl[b] = d + Math.log(placeOdds(k, 2 * b + 1 - since));
+				}
 			}
 			const b = pickFrom(dl, rng);
 			const drawn = (b + rng.next()) * 0.2 - since / 10;
@@ -3417,7 +3524,39 @@ export const playLearned = (
 			for (let q = 1; q < draws; q++) {
 				cand.push(draw(r));
 			}
-			const lw = Float64Array.from(cand, ([x, y]) => {
+			const soft = 2 * cfg.gsig * cfg.gsig;
+			const outs = cand.map(([x, y]) => Math.hypot(x - RIM_X, y - RIM_Y));
+			const ways = Float64Array.from(cand, ([x, y], q) => {
+				const shut =
+					CL.w > 0 ? Math.max(0, laneFt(outs[q]!, CL.ft) - wayOpen(x, y)) : 0;
+				return (-CL.w * shut * shut) / soft;
+			});
+			// (How open the way is picks among the places about as far out, not
+			// how far out: each beside those near it, weighed by how near. It asks
+			// for less room in by the rim, where NBA ways are tight - so weighed
+			// against all of them, a man thrown it out where his way was shut had
+			// it in there instead: inside 12 ft 1.2 times as often as the planner
+			// has it - catchWhere.ts.)
+			if (whereOn && (j !== shooter || isEarly)) {
+				let most = -Infinity;
+				for (const w of ways) {
+					most = Math.max(most, w);
+				}
+				const beside = outs.map((r) => {
+					let sum = 0;
+					let all = 0;
+					for (const [q, o] of outs.entries()) {
+						const k = Math.exp(-((o - r) ** 2) / (2 * WAY_BESIDE ** 2));
+						sum += k * Math.exp(ways[q]! - most);
+						all += k;
+					}
+					return most + Math.log(Math.max(sum / all, 1e-9));
+				});
+				for (const [q, b] of beside.entries()) {
+					ways[q] = ways[q]! - b;
+				}
+			}
+			const lw = Float64Array.from(cand, ([x, y], q) => {
 				const miss = Math.max(0, Math.hypot(x - spot[0], y - spot[1]) - reach);
 				const inside = Math.max(
 					0,
@@ -3428,22 +3567,17 @@ export const playLearned = (
 					rimAt === undefined
 						? 0
 						: Math.hypot(x - spot[0], y - spot[1]) - rimAt;
-				const shut =
-					CL.w > 0
-						? Math.max(
-								0,
-								laneFt(Math.hypot(x - RIM_X, y - RIM_Y), CL.ft) - wayOpen(x, y),
-							)
-						: 0;
+				const where =
+					whereOn && j !== shooter ? Math.log(caughtAtOdds(outs[q]!)) : 0;
 				return (
-					-(
-						miss * miss +
+					where +
+					reachAtLog(j, x, y, dtf) +
+					ways[q]! -
+					(miss * miss +
 						cw * inside * inside +
 						kw * crowd * crowd +
-						rimW * off * off +
-						CL.w * shut * shut
-					) /
-					(2 * cfg.gsig * cfg.gsig)
+						rimW * off * off) /
+						soft
 				);
 			});
 			return cand[pickFrom(lw, r)]!;
@@ -3829,6 +3963,9 @@ export const playLearned = (
 		| { y: number; cov: number; men: number[]; until: number; holder: number }
 		| undefined;
 	let ranTy = 0;
+	// (And who is in it.)
+	let ranMen: number[] | undefined;
+	const dropOn = (cfg.dropPlans ?? 1) !== 0;
 	let touchAt = 0;
 	const actions: {
 		t: number;
@@ -4013,6 +4150,42 @@ export const playLearned = (
 		plansA.push({ made: t, at: -1, ty: -1, cov: -1, men: [], wx: [], wy: [] });
 		actFill(t);
 	};
+	// (The action still to start let go: the ball has moved on, or is to,
+	// without it - and every man in it with it. One of them left with his
+	// place in it went to it all the same: the next man to have the ball,
+	// looked to as he came off a screen, still off to set the one planned.)
+	const dropNext = (t: number) => {
+		scrNext = undefined;
+		for (let i = 0; i < 10; i++) {
+			if (offOf[i] && offOf[i]!.at > t) {
+				offOf[i] = undefined;
+			}
+		}
+		for (let f = t; f < n; f++) {
+			S.SDT.fill(-1, f * 10, f * 10 + 10);
+			S.UDT.fill(-1, f * 10, f * 10 + 10);
+		}
+		if (dropOn && actAt > t && ranMen) {
+			for (const i of ranMen) {
+				if (i < 0) {
+					continue;
+				}
+				if (PWA[i]! > t) {
+					PWA[i] = -1;
+				} else if (WPA[i]! > t && !inScreen(i, t)) {
+					WPA[i] = -1;
+					WPD[i] = -1;
+				}
+			}
+			ran.pop();
+			const p = plansA.findLastIndex((q) => q.at === actAt);
+			if (p >= 0) {
+				plansA.splice(p, 1);
+			}
+		}
+		actAt = -1;
+		actNow = undefined;
+	};
 	// (Where man i, in place r of an action that starts dts tenths / 10 s on, is
 	// 1.5 s after that: a place drawn from it, on the floor. Where the ball plan
 	// has him catch it, or the game his shot, one of a few that goes with it -
@@ -4189,18 +4362,8 @@ export const playLearned = (
 		mates: number[],
 		until: number,
 	) => {
-		scrNext = undefined;
+		dropNext(t);
 		scrUntil = until;
-		actAt = -1;
-		for (let i = 0; i < 10; i++) {
-			if (offOf[i] && offOf[i]!.at > t) {
-				offOf[i] = undefined;
-			}
-		}
-		for (let f = t; f < n; f++) {
-			S.SDT.fill(-1, f * 10, f * 10 + 10);
-			S.UDT.fill(-1, f * 10, f * 10 + 10);
-		}
 		const { xy, nearD, logit, E } = askActions(t, ctx0, per0, mates, until);
 		covE = E;
 		covMates = mates;
@@ -4221,6 +4384,11 @@ export const playLearned = (
 		const AO = cfg.actOdds ?? ACT_ODDS;
 		for (let y = 1; y < logit.length; y++) {
 			logit[y] = logit[y]! + AO[actTy(y)]!;
+		}
+		// (A ball screen by who sets it: SCR_WHO.)
+		const who = cfg.scrWho ?? SCR_WHO;
+		for (const [k, j] of mates.entries()) {
+			logit[4 + 3 * k] = logit[4 + 3 * k]! + who[taller[j]!]!;
 		}
 		// (A screen off the ball weighed by who it is for - offLook.ts.)
 		const lean = { ...OFF_LEAN, ...cfg.offLean };
@@ -4246,8 +4414,15 @@ export const playLearned = (
 		// 15 in 100 on another screen of his on ours, 38 on any action of his:
 		// so he went back to set it, and an asked roll (made 95 in 100 times
 		// left alone) was made 23 in 100.)
+		// (Nor, set by the man who has it next, later than he can be off it by
+		// the throw to him.)
 		const hi = Math.max(1, Math.ceil((until - t) / 2));
+		const hiHis =
+			dropOn && plan && plan.j !== holder
+				? Math.min(hi, Math.ceil((throwTo(plan.j, t) - SCR_ON.run) / 2))
+				: hi;
 		const lo = new Int32Array(logit.length);
+		const top = new Int32Array(logit.length).fill(hi);
 		for (let y = 4; y < logit.length; y++) {
 			if (logit[y] === -Infinity) {
 				continue;
@@ -4258,11 +4433,19 @@ export const playLearned = (
 					free = Math.max(free, setTo[i]!);
 				}
 			}
-			if (free <= t) {
+			const ty = actTy(y);
+			if (
+				(ty === 1 || ty === 3) &&
+				plan &&
+				actionMen(y, mates).at(-1) === plan.j
+			) {
+				top[y] = hiHis;
+			}
+			if (free <= t && top[y] === hi) {
 				continue;
 			}
 			lo[y] = Math.ceil((free - t) / 2);
-			if (lo[y]! >= hi) {
+			if (lo[y]! >= top[y]!) {
 				logit[y] = -Infinity;
 				continue;
 			}
@@ -4276,7 +4459,7 @@ export const playLearned = (
 			for (let b = 0; b < hi && b < dt.length; b++) {
 				const p = Math.exp(dt[b]! - mx);
 				all += p;
-				after += b >= lo[y]! ? p : 0;
+				after += b >= lo[y]! && b < top[y]! ? p : 0;
 			}
 			logit[y] = logit[y]! + Math.log(after / all);
 		}
@@ -4293,7 +4476,7 @@ export const playLearned = (
 		const hd = actionsHeads(N, e);
 		const dl = Float64Array.from(hd.dt);
 		for (let b = 0; b < dl.length; b++) {
-			if (b < lo[y]! || b >= hi) {
+			if (b < lo[y]! || b >= top[y]!) {
 				dl[b] = -Infinity;
 			}
 		}
@@ -4374,6 +4557,7 @@ export const playLearned = (
 			wp[2 * r + 1] = py;
 		}
 		ran.push({ at: fs, ty, m0, m1 });
+		ranMen = men;
 		actAt = fs;
 		actNow = { y, cov, men, until, holder };
 		ranTy = ty;
@@ -4656,6 +4840,19 @@ export const playLearned = (
 					keysAt = kt;
 				}
 			}
+		}
+		// (Set by the man who has it next, and he can't be there and off it by
+		// the throw to him: not set.)
+		if (
+			dropOn &&
+			plan?.j === sc.s &&
+			t < plan.c &&
+			Math.max(was, free) > t + throwTo(sc.s, t) - SCR_ON.run
+		) {
+			dropNext(t);
+			planNone(t);
+			keysFrom(t);
+			return;
 		}
 		const at = Math.min(scrUntil - 1, free);
 		if (at <= was) {
@@ -5584,6 +5781,50 @@ export const playLearned = (
 		keysFrom(t);
 		return true;
 	};
+	// (What the offense runs next, from tenth t, till the ball moves on.)
+	const runNext = (t: number) => {
+		const pf = planFeats(
+			gen.subarray(t * 20, t * 20 + 20),
+			velAt(t),
+			off,
+			posc,
+			holder,
+			shooter,
+			ast,
+			spot,
+			kind,
+			(rel - t) / 10,
+			S.SC[t]!,
+			npass,
+			(t - t0) / 10,
+		);
+		planNext(t, pf.ctx, pf.per, pf.mates, scrUntil);
+		keysFrom(t);
+	};
+	// (The ball to go to another man, or at another time, than what the
+	// offense was to run was planned round: he is off the screen he is setting
+	// in time for it, and what was still to start with him in it, or not till
+	// it is thrown, is planned again round this.)
+	const ballMoved = (t: number) => {
+		scrUntil = Math.min(plan!.c, n - 1);
+		if (!dropOn) {
+			return;
+		}
+		const j = plan!.j;
+		const thrown = t + throwTo(j, t);
+		if (scrHeld?.s === j) {
+			scrHeld.end = Math.min(scrHeld.end, Math.max(t + 1, thrown - SCR_ON.run));
+		}
+		if (actAt > t && (actAt >= thrown || ranMen!.indexOf(j) >= 0)) {
+			if (N.actions && t < scrUntil - 5) {
+				runNext(t);
+			} else {
+				dropNext(t);
+				planNone(t);
+				keysFrom(t);
+			}
+		}
+	};
 	// (A mate coming off a screen, seen by the man with it: offLook.ts. How
 	// long each pair has been in one, by the man coming off it and the one
 	// setting it; once a touch for each man.)
@@ -5705,7 +5946,7 @@ export const playLearned = (
 				(plan.j === u || lookRng.next() * (1 - had) < lookOdds(l) - had) &&
 				rePick(t, 0, 0, u, l)
 			) {
-				scrUntil = Math.min(plan.c, n - 1);
+				ballMoved(t);
 				return;
 			}
 		}
@@ -5725,6 +5966,9 @@ export const playLearned = (
 		if (plan.held >= (shot || plan.look ? LW0.mostShooter : LW0.most)) {
 			if (replans < LW0.again && !shot && rePick(t, plan.held, LW0.look)) {
 				replans++;
+				if (dropOn) {
+					ballMoved(t);
+				}
 				return true;
 			}
 			return false;
@@ -5985,26 +6229,9 @@ export const playLearned = (
 			holder >= 0 &&
 			t < scrUntil - 5
 		) {
-			const xy = gen.subarray(t * 20, t * 20 + 20);
-			const pf = planFeats(
-				xy,
-				velAt(t),
-				off,
-				posc,
-				holder,
-				shooter,
-				ast,
-				spot,
-				kind,
-				(rel - t) / 10,
-				S.SC[t]!,
-				npass,
-				(t - t0) / 10,
-			);
 			nScrP++;
 			nScrT++;
-			planNext(t, pf.ctx, pf.per, pf.mates, scrUntil);
-			keysFrom(t);
+			runNext(t);
 		}
 		// (Off a screen: not when a handoff to his next man is to come.)
 		if (lookOn && !flight && holder >= 0 && (actAt < t || ranTy !== 2)) {
@@ -8231,7 +8458,12 @@ export const playLearned = (
 				ofR,
 				ofD,
 				ofW,
-				wpW: run && t >= run.at && usOn ? (cfg.offWpW ?? OFF_WP_W) : 1,
+				wpW:
+					run && t >= run.at && usOn
+						? (cfg.offWpW ?? OFF_WP_W)
+						: off[i] && setFor[i]! >= 0 && t >= setEnd[i]! && t < setTo[i]!
+							? (cfg.scrOffW ?? SCR_OFF_W)
+							: 1,
 				olO,
 				olD,
 				OL,

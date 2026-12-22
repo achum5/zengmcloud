@@ -86,6 +86,17 @@ const MAX_TEAM_COLORS = 1000;
 // (A move no later than this into the bar's coming in or going out, ms.)
 const MAX_T = 10_000;
 
+// A starter's place on the floor in full, as the graphics that write it out
+// have it: a guard's, a forward's or a center's - by the first of the two for
+// one who plays both ("GF").
+const PLACES: Record<string, string> = {
+	G: "Guard",
+	F: "Forward",
+	C: "Center",
+};
+export const placeWord = (pos: string | undefined): string =>
+	PLACES[/^[PS]?([CFG])/.exec(pos ?? "")?.[1] ?? ""] ?? "";
+
 const isNumber = (v: unknown): v is number =>
 	typeof v === "number" && Number.isFinite(v);
 const isObject = (v: unknown): v is Record<string, unknown> =>

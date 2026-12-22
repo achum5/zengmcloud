@@ -14,7 +14,7 @@ import {
 import { shotWindows, withFloor } from "../floor/inGame.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { bodyOf, overheadHeights } from "../poses.ts";
-import { catchedBy } from "./inGame.ts";
+import { asListed, catchedBy } from "./inGame.ts";
 import { LOB_WIND } from "./lobs.ts";
 import { setNets } from "./load.ts";
 import { type Nets, parseNets } from "./nets.ts";
@@ -372,3 +372,23 @@ test("each pass over the top let go from up over his head", () => {
 	expect(quick).toEqual([]);
 	expect(low).toEqual([]);
 }, 600_000);
+
+test("a five's positions are read as the NBA's for men as tall", () => {
+	// (No big man by the game's positions: the tallest is one.)
+	expect(
+		asListed([
+			{ pos: "PG", hgt: 30 },
+			{ pos: "SG", hgt: 40 },
+			{ pos: "GF", hgt: 45 },
+			{ pos: "F", hgt: 50 },
+			{ pos: "FC", hgt: 60 },
+		]),
+	).toEqual([0, 0, 0.5, 1, 2]);
+	// (Heights not known: the game's own.)
+	expect(
+		asListed([
+			{ pos: "PF", hgt: undefined },
+			{ pos: "C", hgt: undefined },
+		]),
+	).toEqual([1.25, 2]);
+});

@@ -36,12 +36,15 @@ export const roomUnderPicture = (flush: boolean | undefined) =>
 // The room the picture will take, while it is on its way (its code coming
 // in, its game asked for and staged): that box, its shape for the width it
 // has - so nothing round it moves when the picture comes. (`children`: a
-// word in it meanwhile, in the middle.)
+// word in it meanwhile, in the middle. `clear`: over the picture, seen
+// through.)
 export const PictureSpace = ({
 	flush,
+	clear,
 	children,
 }: {
 	flush?: boolean;
+	clear?: boolean;
 	children?: ReactNode;
 }) => {
 	const ref = useRef<HTMLDivElement | null>(null);
@@ -67,6 +70,7 @@ export const PictureSpace = ({
 			className={roomUnderPicture(flush)}
 			style={{
 				...pictureBoxStyle(narrow),
+				...(clear ? { background: "none" } : {}),
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "center",
