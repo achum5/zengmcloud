@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1850,
 		date: "2026-12-22",
-		text: "3D games: the TV camera is now where a real broadcast's is, higher up and a little wider, and it holds its zoom during a possession instead of drifting in and out. The fans along the bottom of the screen are cleaned up too: no more blocky bodies, pointy arms or black wall. If you moved or zoomed the camera yourself, press Reset under the gear, Camera, to see the new view.",
+		text: "3D games: the TV camera is now where a real broadcast's is, higher up and a little wider, and it holds its zoom during a possession instead of drifting in and out. The fans along the bottom of the screen are cleaned up too: no more blocky bodies, pointy arms or black wall. If you moved or zoomed the camera yourself, press Reset TV under the gear, Camera, to see the new view.",
 	},
 	{
 		n: 1849,
