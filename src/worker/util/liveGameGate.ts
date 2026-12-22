@@ -181,7 +181,8 @@ const readLiveGate = async (
 	const season = g.get("season");
 	const rows = new Map<number, Game>();
 	for (const gid of new Set([...watching, ...room])) {
-		const game = await idb.cache.games.get(gid);
+		// (A college game's is on disk once saved.)
+		const game = await idb.merged.games.get(gid);
 		if (game && game.season === season) {
 			// (A copy: the pages working from these can never touch the
 			// cache's own row, which is what gets saved and synced.)

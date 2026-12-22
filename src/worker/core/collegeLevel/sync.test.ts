@@ -5,7 +5,7 @@ import {
 	schoolSeasonOf,
 } from "../../../test/college/schoolSeasons.ts";
 import { assert, beforeEach, test } from "vitest";
-import { resetCache, resetG } from "../../../test/helpers.ts";
+import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { idb } from "../../db/index.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { applyChangeset, captureChangeset } from "../sync/changeset.ts";
@@ -81,7 +81,11 @@ test("college rows written on one device arrive on another", async () => {
 	changeTracker.reset();
 	resetG();
 	await resetCache({});
+	// (A college game is looked for on disk: here, none.)
+	idb.league = mockIDBLeague();
 	await applyChangeset(changeset, { refreshUI: false });
+	// @ts-expect-error
+	idb.league = undefined;
 
 	assert.strictEqual(
 		(await idb.cache.schools.get(school.sid))?.name,

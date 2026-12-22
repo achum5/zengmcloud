@@ -230,6 +230,117 @@ test("a flush writes college games into the games store", async () => {
 	assert.deepStrictEqual(gids(await idb.league.getAll("games")), [8]);
 });
 
+// A page left open for days kept every college box score and saved replay it
+// had written, till it ran out of memory (heldTillSaved in Cache.ts).
+test("box scores and replays leave memory once they're saved", async () => {
+	await resetCache({}, { stubFlush: false });
+	idb.cache._db = idb.league;
+	const college = collegeGame(3, 5, 4, 5);
+	const pro = proGame(8, 5);
+	const replay = (gid: number) => ({ gid, season: SEASON, playByPlay: [] });
+	const held = async () => ({
+		college: Object.keys(await idb.cache.collegeGamesByKey()).map(Number),
+		pro: gids(await idb.cache.games.getAll()),
+		replays: gids(await idb.cache.liveGamePlayByPlay.getAll()),
+	});
+
+	await idb.cache.games.put(college);
+	await idb.cache.games.put(pro);
+	await idb.cache.liveGamePlayByPlay.put(replay(8));
+	await idb.cache.liveGamePlayByPlay.put(replay(college.gid));
+	assert.deepStrictEqual(await held(), {
+		college: [college.gid],
+		pro: [8],
+		replays: [8, college.gid],
+	});
+
+	// A pages' read from before the save to after it still gets them.
+	const reading = idb.merged.games.getAll({ collegeSeason: SEASON });
+	await idb.cache.flush();
+	assert.deepStrictEqual(gids(await reading), [college.gid]);
+
+	assert.deepStrictEqual(await held(), { college: [], pro: [8], replays: [] });
+	assert.isFalse(idb.cache.dirty);
+	assert.strictEqual(
+		(await idb.merged.games.get(college.gid))?.gid,
+		college.gid,
+	);
+	assert.deepStrictEqual(
+		gids(await idb.merged.games.getAll({ collegeSeason: SEASON })),
+		[college.gid],
+	);
+	assert.strictEqual(
+		(await idb.merged.liveGamePlayByPlay.get(college.gid))?.gid,
+		college.gid,
+	);
+
+	// Written again while it's being saved: kept till that's saved too.
+	await idb.cache.liveGamePlayByPlay.put(replay(8));
+	const saving = idb.cache.flush();
+	await idb.cache.liveGamePlayByPlay.put({ ...replay(8), shots: [1] });
+	await saving;
+	assert.deepStrictEqual((await held()).replays, [8]);
+	await idb.cache.flush();
+	assert.deepStrictEqual((await held()).replays, []);
+	assert.deepStrictEqual(
+		(await idb.merged.liveGamePlayByPlay.get(8))?.shots,
+		[1],
+	);
+
+	// One let go of can still be deleted.
+	await idb.cache.liveGamePlayByPlay.delete(8);
+	assert.isUndefined(await idb.merged.liveGamePlayByPlay.get(8));
+	await idb.cache.flush();
+	assert.isUndefined(await idb.league.get("liveGamePlayByPlay", 8));
+});
+
+test("a league mate's box scores and replays, saved as they came, are not held", async () => {
+	await resetCache({}, { stubFlush: false });
+	idb.cache._db = idb.league;
+	const college = collegeGame(3, 5, 4, 5);
+	const changes = [
+		{ type: "put", store: "games", id: college.gid, value: college },
+		{ type: "put", store: "games", id: 8, value: proGame(8, 5) },
+		{
+			type: "put",
+			store: "liveGamePlayByPlay",
+			id: 8,
+			value: { gid: 8, season: SEASON, playByPlay: [] },
+		},
+	] as const;
+	await idb.cache.mirror(changes, idb.cache.flushesStarted);
+	assert.isEmpty(await idb.cache.collegeGamesByKey());
+	assert.isEmpty(await idb.cache.liveGamePlayByPlay.getAll());
+	assert.deepStrictEqual(gids(await idb.cache.games.getAll()), [8]);
+
+	// A flush began meanwhile: owed to the database, and held till it's there.
+	await idb.cache.mirror(changes, idb.cache.flushesStarted - 1);
+	assert.deepStrictEqual(Object.keys(await idb.cache.collegeGamesByKey()), [
+		String(college.gid),
+	]);
+	await idb.cache.flush();
+	assert.isEmpty(await idb.cache.collegeGamesByKey());
+	assert.isEmpty(await idb.cache.liveGamePlayByPlay.getAll());
+	assert.deepStrictEqual(gids(await idb.league.getAll("games")), [
+		8,
+		college.gid,
+	]);
+});
+
+test("a long sim saves as it goes once it holds many of them", async () => {
+	await resetCache({}, { stubFlush: false });
+	idb.cache._db = idb.league;
+	await idb.cache.games.put(proGame(8, 5));
+	for (let n = 1; n <= 3; n++) {
+		await idb.cache.games.put(collegeGame(n, 5, 2 * n, 2 * n + 1));
+	}
+	await idb.cache.flushIfHeavy(3);
+	assert.isTrue(idb.cache.dirty);
+	await idb.cache.flushIfHeavy(2);
+	assert.isFalse(idb.cache.dirty);
+	assert.isEmpty(await idb.cache.collegeGamesByKey());
+});
+
 test("pro reads of the games store see pro games, college selectors college ones", async () => {
 	// Last season, on disk only.
 	await idb.league.put("games", proGame(2, 90, SEASON - 1, "pro note"));
