@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1728,
+		date: "2026-12-22",
+		text: "3D games on phones are drawn much more plainly: flat drawn faces instead of 3D heads, and no reflections of the players in the floor. A game holds about a third less memory while you watch, so it should run smoother and close less. Computers look the same as before.",
+	},
+	{
 		n: 1727,
 		date: "2026-12-22",
 		text: "Live game cards no longer show each team's chance to win. The spread on them is live instead: it starts at the pregame line and moves with the score and the clock.",
