@@ -17825,7 +17825,9 @@ const ballOn = (
 	return { ...seg.at };
 };
 
-// The most recent effect of a kind (optionally on one rim) within `windowMs`.
+// The most recent effect of a kind (optionally on one rim) within `windowMs` -
+// in a reel of highlights, none of the clip before: another play altogether,
+// its crowd long sat down again.
 export const recentFx = (
 	tl: CourtTimeline,
 	t: number,
@@ -17834,9 +17836,10 @@ export const recentFx = (
 	rim?: Side,
 ): Fx | undefined => {
 	const i = lastIndex(tl.fx, t, (f) => f.t);
+	const from = tl.clips?.findLast((c) => c <= t) ?? -Infinity;
 	for (let k = i; k >= 0; k--) {
 		const f = tl.fx[k]!;
-		if (t - f.t > windowMs) {
+		if (t - f.t > windowMs || f.t < from) {
 			break;
 		}
 		if (kinds.includes(f.kind) && (rim === undefined || f.rim === rim)) {

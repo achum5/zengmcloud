@@ -141,6 +141,7 @@ export const playInput = (
 		fp: string | undefined;
 		staged: PlayInput["staged"];
 		stopAt: number | undefined;
+		until: number | undefined;
 	},
 ): PlayInput => {
 	const c = h.controls;
@@ -161,6 +162,7 @@ export const playInput = (
 	p.fp = staged.fp;
 	p.staged = staged.staged;
 	p.stopAt = staged.stopAt;
+	p.until = staged.until;
 	return p;
 };
 

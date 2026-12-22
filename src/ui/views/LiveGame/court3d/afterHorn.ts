@@ -30,6 +30,9 @@ const OPEN_MS = 1300;
 const LOOK_LEAST = 1600;
 const LOOK_MOST = 3300;
 const WIDE_LEAST = 1500;
+// The winners have been seen at it by then, up close where the picture goes
+// there: when a play that won it is shown again (see playback.ts).
+export const JOY_OVER = OPEN_MS + LOOK_MOST;
 // A hug: from a little before they meet - the two of them coming together -
 // to a little after.
 const HUG_LEAD = 800;
@@ -42,9 +45,11 @@ const ALONE = 3;
 
 // How wide a slice across where they stand is in the picture (feet), how
 // high it looks, how far off its camera is and how high up: a long lens from
-// the floor. (A man on his own from the waist up, two of them, a crowd.)
+// the floor. (A man on his own from the waist up - or down in a crouch, all
+// of him - two of them, a crowd.)
 const FRAMES = {
 	one: { width: 8.5, z: 4.55, back: 19, high: 8.6 },
+	low: { width: 8.5, z: 2.5, back: 19, high: 6 },
 	two: { width: 9.5, z: 4.5, back: 21, high: 9 },
 	mob: { width: 17, z: 4.2, back: 30, high: 12 },
 };
@@ -175,13 +180,15 @@ const looksOf = (
 		);
 		const f = facing(tl, tr, a, a.t0);
 		looks.push({
-			t0: a.t0 + 300,
+			// (Once the winners have been seen: the play that won it shown again
+			// goes in between.)
+			t0: Math.max(a.t0 + 300, horn + JOY_OVER),
 			t1: a.t1,
 			what: "beaten",
 			pids: [tr.pid],
 			at: (t) => whereIs(tl, tr.pid, t),
 			faces: f ? [f] : [],
-			frame: FRAMES.one,
+			frame: a.anim === "crouch" ? FRAMES.low : FRAMES.one,
 			want: 5 + (alone ? 1 : 0) + (HARD.length - HARD.indexOf(a.anim)) * 0.3,
 		});
 	}

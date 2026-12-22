@@ -13,6 +13,10 @@
 // - the tab: the web process's own memory (Private_Dirty). WebKit here
 //   draws in software, so the card's pictures are in the process too - as
 //   on an iPhone, where the card's memory is charged to the tab.
+// - WebKit's own part of it: its heaps, their arrays, its compiled code -
+//   what a phone's tab holds too, without the graphics software this machine
+//   draws with (see ownMb). Its heaps are let grow no more than a phone
+//   lets them (see AS_A_PHONE).
 // - each JavaScript engine - the page's, the game builders', the heads
 //   worker's, the league's: its heap as the engine tells it at each
 //   clean-up (JSC_logGC; what it had grown to, garbage and all, as the
@@ -42,16 +46,17 @@
 //     (at most --recap s). Fails (exit 1) over the budget.
 //   node tools/court3d-memory/budget.ts judge [run.json]
 //     a run kept, judged again.
-//   node tools/court3d-memory/budget.ts gate [--game 150] [--camera tv]
+//   node tools/court3d-memory/budget.ts gate [--game 150] [--camera broadcast]
 //     THE LINE every build is held to before it goes live (see PLAIN_LINES,
 //     .github/workflows/deploy.yml): the league set up if there is none, a
-//     game watched as every phone plays it, built first then its plain 3D.
-//     Fails (exit 1) over the line. (--camera, a run too: watched from that
-//     gear > Camera spot, not the one a new device has.)
+//     game watched as every phone plays it, its 3D up at the plain step
+//     once the first of it is built, the rest built beside it. Fails (exit
+//     1) over the line. (--camera, a run too: watched from that gear >
+//     Camera spot, not the one a new device has. --whole: as a phone whose
+//     page went that way plays it for a day, all of it built first.)
 
 /* global document, window, Worker, SharedWorker, WorkerOptions */
 import {
-	appendFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -136,13 +141,7 @@ const heard = (line: string) => {
 		});
 	}
 };
-let rawLeft = 3_000_000;
-let hearing = false;
 const hearGcs = () => {
-	if (hearing) {
-		return;
-	}
-	hearing = true;
 	process.env.DEBUG = "pw:browser";
 	const write = process.stderr.write.bind(process.stderr);
 	let rest = "";
@@ -155,10 +154,6 @@ const hearGcs = () => {
 		rest = lines.pop() ?? "";
 		for (const line of lines) {
 			heard(line);
-			if (rawLeft > 0 && process.env.BUDGET_RAW) {
-				rawLeft -= line.length;
-				appendFileSync(process.env.BUDGET_RAW, `${line}\n`);
-			}
 		}
 		return true;
 	}) as typeof process.stderr.write;
@@ -282,6 +277,42 @@ const tabMb = () => {
 				most,
 				Number(/Private_Dirty:\s+(\d+)/.exec(r)?.[1] ?? 0) / 1024,
 			);
+		} catch {
+			// (Gone.)
+		}
+	}
+	return most;
+};
+
+// ... AND WHAT OF IT A PHONE'S TAB HOLDS TOO (MB): WebKit's own - its heaps,
+// their arrays, its compiled code -, told by the names it gives its memory,
+// where the machine's kernel keeps those (GitHub's does; undefined: not told
+// apart here). The rest of the tab here is this machine's graphics, drawn by
+// software: 600-650 MB of its own and the C library's pools for it another
+// 155-245 from run to run (GitHub's machine, 2026-12-22, 22 runs) - on a phone
+// the card's, which the 3D counts itself (see PLAIN_LINES).
+const OWN = /^\[anon:(?:WK|JS)/;
+const ownMb = (): number | undefined => {
+	let most: number | undefined;
+	for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
+		try {
+			const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8");
+			if (!/WPEWebProcess|WebKitWebProcess/.test(cmd)) {
+				continue;
+			}
+			let kb = 0;
+			let own = false;
+			for (const l of readFileSync(`/proc/${pid}/smaps`, "utf8").split("\n")) {
+				const map = /^[\da-f]+-[\da-f]+(?: \S+){4}\s*(.*)$/.exec(l);
+				if (map) {
+					own = OWN.test(map[1]!);
+				} else if (own && l.startsWith("Private_Dirty:")) {
+					kb += Number(/\d+/.exec(l)?.[0] ?? 0);
+				}
+			}
+			if (kb > 0) {
+				most = Math.max(most ?? 0, kb / 1024);
+			}
 		} catch {
 			// (Gone.)
 		}
@@ -468,76 +499,18 @@ const parseHeld = (runAt: number, lines: string[]): Held[] => {
 	return out;
 };
 
-type Run3d = { at: number; head: string; lines: string[] };
-type Sample = { t: number; tab: number; by?: Record<string, number> };
-
-// WHAT KIND OF MEMORY it is: the web process's maps, their dirty pages summed.
-const tabBy = () => {
-	let best: Record<string, number> = {};
-	let most = 0;
-	for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
-		try {
-			if (
-				!/WPEWebProcess|WebKitWebProcess/.test(
-					readFileSync(`/proc/${pid}/cmdline`, "utf8"),
-				)
-			) {
-				continue;
-			}
-			const by: Record<string, number> = {};
-			let all = 0;
-			let key = "";
-			let arena = 0;
-			for (const l of readFileSync(`/proc/${pid}/smaps`, "utf8").split("\n")) {
-				const m =
-					/^([\da-f]+)-([\da-f]+) (\S+) \S+ \S+ \S+\s*(.*)$/.exec(l);
-				if (m) {
-					const a = Number.parseInt(m[1]!, 16);
-					const b = Number.parseInt(m[2]!, 16);
-					const mb = (b - a) / 1048576;
-					if (m[4]) {
-						key = m[4].startsWith("/")
-							? "files"
-							: m[4].replace(/\d+/g, "#").slice(0, 24);
-					} else if (m[3]!.includes("x")) {
-						key = "jit";
-					} else if (a % 67108864 === 0 && mb <= 64) {
-						key = "arenas";
-						arena = a + 67108864;
-					} else if (a < arena) {
-						key = "arenas";
-					} else {
-						key =
-							mb > 1024
-								? "cage"
-								: mb >= 64
-									? "map64+"
-									: mb >= 8
-										? "map8-64"
-										: mb >= 1
-											? "map1-8"
-											: "map<1";
-					}
-				} else if (l.startsWith("Private_Dirty")) {
-					const d = Number(/(\d+)/.exec(l)![1]) / 1024;
-					by[key] = (by[key] ?? 0) + d;
-					all += d;
-				}
-			}
-			if (all > most) {
-				most = all;
-				best = by;
-			}
-		} catch {
-			// (Gone.)
-		}
-	}
-	return Object.fromEntries(
-		Object.entries(best)
-			.filter(([, v]) => v >= 1)
-			.map(([k, v]) => [k, Math.round(v)]),
-	);
+// A HEAP LET GROW NO MORE THAN A PHONE LETS IT between two clean-ups through
+// all of it: past half of what its tab may have, by a quarter, not to twice
+// what was kept (JavaScriptCore's Heap.cpp, proportionalHeapSize - by the
+// tab's memory on a phone, by the heap's own size here).
+const AS_A_PHONE = {
+	JSC_smallHeapGrowthFactor: "1.24",
+	JSC_mediumHeapGrowthFactor: "1.24",
+	JSC_largeHeapGrowthFactor: "1.24",
 };
+
+type Run3d = { at: number; head: string; lines: string[] };
+type Sample = { t: number; tab: number; own?: number };
 type Kept = {
 	t0: number;
 	gameAt: number;
@@ -597,7 +570,7 @@ const run = async (): Promise<string> => {
 	cpSync(BASE, prof, { recursive: true });
 	const ctx: BrowserContext = await webkit.launchPersistentContext(prof, {
 		...phone,
-		env: { ...process.env, JSC_logGC: "1" },
+		env: { ...process.env, ...AS_A_PHONE, JSC_logGC: "1" },
 	});
 	const page = ctx.pages()[0] ?? (await ctx.newPage());
 	const errors: string[] = [];
@@ -611,24 +584,28 @@ const run = async (): Promise<string> => {
 	// (The base's own build loaded again for a newer one, if it is.)
 	await sleep(5000);
 	await page.evaluate(
-		(spot) => {
+		({ spot, whole }) => {
 			localStorage.setItem("court3dMeter", "1");
 			localStorage.removeItem("court3dLog");
 			localStorage.removeItem("court3dLogNow");
 			localStorage.removeItem("court3dThread");
 			if (spot) {
-				localStorage.setItem("court3dCamera", JSON.stringify({ spot }));
+				// (As picked: see cameraSetting.ts savedOf.)
+				localStorage.setItem("court3dCamera", JSON.stringify({ v: 2, spot }));
 			} else {
 				localStorage.removeItem("court3dCamera");
 			}
+			if (whole) {
+				localStorage.setItem("court3dNoRoomBeside", String(Date.now()));
+			}
 		},
-		opt("camera", ""),
+		{ spot: opt("camera", ""), whole: args.includes("--whole") },
 	);
 	const samples: Sample[] = [];
 	let sampling = true;
 	const sampler = (async () => {
 		while (sampling) {
-			samples.push({ t: Date.now(), tab: tabMb(), by: tabBy() });
+			samples.push({ t: Date.now(), tab: tabMb(), own: ownMb() });
 			await sleep(2000);
 		}
 	})();
@@ -638,6 +615,7 @@ const run = async (): Promise<string> => {
 	await goTo(page, `${URL0}/l/1/daily_schedule`);
 	await sleep(10_000);
 	await clearNotes(page);
+	// (The button that says just that: a night's stories say "to watch" too.)
 	await page
 		.locator("button:visible")
 		.filter({ hasText: /^\s*watch(\s*game)?\s*$/i })
@@ -1000,10 +978,10 @@ const report = (file: string): boolean => {
 };
 
 // THE LINE A BUILD MUST HOLD TO GO LIVE (see .github/workflows/deploy.yml):
-// a game watched on a phone as every phone plays it - built whole first,
-// then its 3D at the lean step (see court3d/buildFirst.ts, detail.ts) - and
-// what it holds held to fixed numbers, as measured 2026-12-20 with a little
-// room. Every phone plays every game this way from its start, so this is
+// a game watched on a phone as every phone plays it - the first of it built,
+// then its 3D at the lean step, the rest built beside it (see
+// court3d/buildFirst.ts, detail.ts) - and what it holds held to fixed
+// numbers, as measured 2026-12-20 with a little room. Every phone plays every game this way from its start, so this is
 // what has to fit on the smallest of them, every time; a step above it is
 // climbed only on room read live in the game. Over any line: the push does
 // not go live. (A line moved up is a choice made on purpose, with the
@@ -1011,8 +989,8 @@ const report = (file: string): boolean => {
 // - the 3D's own count of what it holds on the page (MB, the "memory held"
 //   lines - card, 2D canvases, pictures, heads, the staged game, counted):
 //   the same on any machine;
-// - the whole tab (MB) while the game is built, and while its 3D is up at
-//   the lean step: WebKit's own memory, which moves with its clean-ups, so
+// - WebKit's own memory in the tab (MB, see ownMb) while the game is built,
+//   and while its 3D is up at the lean step: it moves with its clean-ups, so
 //   with more room.
 // (Measured 2026-12-20 after What's Changed 1564, on GitHub's machine -
 // where the gate runs, every team's logo and floor picture in - MB: card
@@ -1031,6 +1009,13 @@ const report = (file: string): boolean => {
 // phone's budget (heads 3 before, at the lean step none made; 11 after, 7
 // made in the gate's 94 s here - a game's whole set some 55 MB, made over
 // its first minute on a phone).
+// WebKit's own in place of the whole tab since 2026-12-22 (Alex's pick), its
+// heaps let grow as a phone lets them (AS_A_PHONE): what is left out is this
+// machine's graphics software, on no phone, and what a phone would have
+// cleared up. The lines went down by as much, no looser than they were. A
+// game built whole first, on GitHub's machine: the tab 1421 building and
+// 1501 at the plain 3D of 1740 and 1780, WebKit's own 606 and 457 - 815 and
+// 1044 left out, so 920 and 740.
 export const PLAIN_LINES = {
 	card: 92,
 	canvases: 50,
@@ -1038,9 +1023,12 @@ export const PLAIN_LINES = {
 	heads: PHONE_PAGE_MB.heads,
 	staged: 40,
 	counted: 185,
-	"tab building": 1740,
-	"tab plain 3D": 1780,
+	"own building": 920,
+	"own plain 3D": 740,
 } as const;
+// (Where WebKit's own can't be told apart - see ownMb: the whole tab, this
+// machine's graphics and all, on the lines it had before.)
+const TAB_LINES = { building: 1740, "plain 3D": 1780 } as const;
 type PlainRow = { holder: string; most: number; line: number };
 export const judgePlain = (
 	file: string,
@@ -1064,13 +1052,23 @@ export const judgePlain = (
 		(h) => h.t >= game.at && h.t <= until,
 	);
 	const most = (key: string) => Math.max(0, ...held.map((h) => h.at[key] ?? 0));
-	const tabMost = (from: number, to: number) =>
-		Math.round(
+	const told = r.samples.some((x) => x.own !== undefined);
+	const tabRow = (
+		phase: keyof typeof TAB_LINES,
+		from: number,
+		to: number,
+	): PlainRow => ({
+		holder: `${told ? "own" : "tab"} ${phase}`,
+		most: Math.round(
 			Math.max(
 				0,
-				...r.samples.filter((x) => x.t >= from && x.t <= to).map((x) => x.tab),
+				...r.samples
+					.filter((x) => x.t >= from && x.t <= to)
+					.map((x) => (told ? (x.own ?? 0) : x.tab)),
 			),
-		);
+		),
+		line: told ? PLAIN_LINES[`own ${phase}`] : TAB_LINES[phase],
+	});
 	const rows: PlainRow[] = [
 		...(
 			["card", "canvases", "pictures", "heads", "staged", "counted"] as const
@@ -1079,16 +1077,8 @@ export const judgePlain = (
 			most: most(k === "staged" ? "staged game" : k),
 			line: PLAIN_LINES[k],
 		})),
-		{
-			holder: "tab building",
-			most: tabMost(r.gameAt, game.at),
-			line: PLAIN_LINES["tab building"],
-		},
-		{
-			holder: "tab plain 3D",
-			most: tabMost(game.at, until),
-			line: PLAIN_LINES["tab plain 3D"],
-		},
+		tabRow("building", r.gameAt, game.at),
+		tabRow("plain 3D", game.at, until),
 	];
 	return {
 		rows,
@@ -1111,7 +1101,7 @@ const reportPlain = (file: string): boolean => {
 		`\nthe plain 3D's own log:\n${j.lines.map((l) => `  ${l.slice(0, 400)}`).join("\n")}`,
 	);
 	say(
-		`\nTHE LINE (a phone's plain start: built first, then ${j.plainSecs} s of its 3D at the lean step)`,
+		`\nTHE LINE (a phone's plain start: ${j.plainSecs} s of its 3D at the lean step)`,
 	);
 	say(`${"holder".padEnd(14)}${"most MB".padStart(9)}${"line".padStart(8)}`);
 	for (const x of j.rows) {
@@ -1124,6 +1114,7 @@ const reportPlain = (file: string): boolean => {
 			? `\nOVER THE LINE: ${j.over.map((x) => `${x.holder} ${x.most}/${x.line}`).join(", ")}`
 			: "\nwithin the line",
 	);
+	// (Its 3D never up: nothing was held to the line.)
 	if (j.plainSecs <= 0) {
 		say("its 3D never came up");
 		return false;
@@ -1131,11 +1122,8 @@ const reportPlain = (file: string): boolean => {
 	return j.over.length === 0;
 };
 // The gate: a league set up if there is none yet, a game watched (--game,
-// 150 s: built first, then its 3D - no recap), judged on the line.
+// 150 s - no recap), judged on the line.
 const gate = async () => {
-	// (Before Playwright is loaded at all, for the league's set-up: it reads
-	// DEBUG once.)
-	hearGcs();
 	if (!existsSync(BASE)) {
 		await setup();
 	}
@@ -1163,6 +1151,6 @@ if (what === "setup") {
 	process.exitCode = (await gate()) ? 0 : 1;
 } else {
 	say(
-		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json] | gate [--game 150] [--camera tv]",
+		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json] | gate [--game 150] [--camera broadcast]",
 	);
 }
