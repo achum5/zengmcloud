@@ -5,10 +5,12 @@ import {
 	type Mesh,
 	MESH_BONES,
 	MESH_KINDS,
+	PIECE_OF,
 	type Posed,
 	restJoint,
 	restOf,
 } from "./meshBody.ts";
+import { BALL } from "./poses.ts";
 
 // HIS OWN SHADE ON HIM, AS HE IS POSED: an arm down his side takes the
 // light off his ribs, his legs off each other, his head off his shoulders,
@@ -39,18 +41,24 @@ export const PARTS: readonly { name: string; of: RegExp }[] = [
 	{ name: "trunkR", of: TRUNK },
 	{ name: "trunkL", of: TRUNK },
 	{ name: "head", of: /^head$/ },
-	{ name: "upperR", of: /^(upperR|shoulderR)$/ },
-	{ name: "upperL", of: /^(upperL|shoulderL)$/ },
-	{ name: "foreR", of: /^(foreR|handR|(thumb|index|middle|ring|little)\dR)$/ },
-	{ name: "foreL", of: /^(foreL|handL|(thumb|index|middle|ring|little)\dL)$/ },
+	{ name: "upperR", of: /^(upperR|upperTurnR|shoulderR)$/ },
+	{ name: "upperL", of: /^(upperL|upperTurnL|shoulderL)$/ },
+	{
+		name: "foreR",
+		of: /^(foreR|foreTurnR|handR|(thumb|index|middle|ring|little)\dR)$/,
+	},
+	{
+		name: "foreL",
+		of: /^(foreL|foreTurnL|handL|(thumb|index|middle|ring|little)\dL)$/,
+	},
 	{ name: "handR", of: /^(handR|(thumb|index|middle|ring|little)\dR)$/ },
 	{ name: "handL", of: /^(handL|(thumb|index|middle|ring|little)\dL)$/ },
 	{ name: "thighR", of: /^thighR$/ },
 	{ name: "thighL", of: /^thighL$/ },
 	{ name: "shinR", of: /^shinR$/ },
 	{ name: "shinL", of: /^shinL$/ },
-	{ name: "footR", of: /^footR$/ },
-	{ name: "footL", of: /^footL$/ },
+	{ name: "footR", of: /^(foot|toes)R$/ },
+	{ name: "footL", of: /^(foot|toes)L$/ },
 	{ name: "shortsR", of: /^thighR$/ },
 	{ name: "shortsL", of: /^thighL$/ },
 ];
@@ -108,6 +116,8 @@ const TRUNK_BAND = 0.2;
 // His shoe: from behind his ankle to short of its toe (of the way from his
 // ankle to his toe joint).
 const SHOE_SPAN = [-0.15, 0.85] as const;
+// (Where his toes start, of the way along his foot.)
+const ENDS_AT = BONES.map((b) => (b.startsWith("toes") ? BALL : undefined));
 // His bare thigh so much thicker at his hip than it is by his knee.
 const THIGH_TAPER = 1.3;
 
@@ -235,19 +245,24 @@ export const capsulesOf = (
 		r: new Float32Array(n * 2),
 		girth: new Uint8Array(n),
 	};
-	// Each of the body's own points: the piece that holds most of it (and
-	// where in that piece), where it is at rest (heights), whether it is one
-	// of his shorts'.
+	// Each of the body's own points: the piece that holds most of it (its
+	// end's part of it with the rest: see meshBody.ts PIECE_OF) and where in
+	// that piece, where it is at rest (heights), whether it is one of his
+	// shorts'.
 	const most = new Uint8Array(m.nBare);
 	const at = new Uint32Array(m.nBare);
 	const rest = new Float32Array(m.nBare * 3);
 	for (let i = 0; i < m.nBare; i++) {
 		let w = -1;
+		let sum = 0;
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 			const k = m.weight[j]!;
-			if (k > w) {
-				w = k;
-				most[i] = m.bone[j]!;
+			const b = PIECE_OF[m.bone[j]!]!;
+			// (A piece and its end, one after the other.)
+			sum = j > m.start[i]! && PIECE_OF[m.bone[j - 1]!] === b ? sum + k : k;
+			if (sum > w) {
+				w = sum;
+				most[i] = b;
 				at[i] = j;
 			}
 			const R = restOf(m.bone[j]!);
@@ -291,7 +306,7 @@ export const capsulesOf = (
 			if (most[i] === b && want(i)) {
 				const j = at[i]! * 3;
 				out.push({
-					t: LOCAL[j]! / L,
+					t: LOCAL[j]! / L + (ENDS_AT[m.bone[at[i]!]!] ?? 0),
 					rho: Math.hypot(LOCAL[j + 1]!, LOCAL[j + 2]!),
 				});
 			}
@@ -408,6 +423,10 @@ export const capsulesOf = (
 		} else {
 			limb(k, name, `ankle${s}`, `toe${s}`, SHOE_SPAN);
 			c.girth[k] = 0;
+			// (Its far end his toes', bent as they are.)
+			const toes = boneIndex(`toes${s}`);
+			c.bone[k * 2 + 1] = toes;
+			c.local[(k * 2 + 1) * 3]! -= ENDS_AT[toes]! * len(`ankle${s}`, `toe${s}`);
 		}
 	}
 	made.set(LOCAL, c);

@@ -5,7 +5,14 @@ import { type ClothFit, clothFitOf, clothKey } from "./clothMoves.ts";
 import type { ShoeCut } from "./gearEra.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { type FingersOn, fingersAtRest, poseFingers } from "./handRig.ts";
-import type { Body, Limb, Skeleton, V3 } from "./poses.ts";
+import {
+	BALL,
+	type Body,
+	footUnder,
+	type Limb,
+	type Skeleton,
+	type V3,
+} from "./poses.ts";
 import { HEM_TODAY } from "./shortsEra.ts";
 import {
 	outfitFaces,
@@ -52,12 +59,32 @@ export const unpack = <T>(b64: string, make: (buf: ArrayBuffer) => T): T => {
 	return make(buf);
 };
 // HIS PIECES: his body's (as baked - see bodyMesh.meta.ts), then his right
-// hand's fingers and thumb, then his left's (see handRig.ts).
+// hand's fingers and thumb, then his left's (see handRig.ts) - and last,
+// what a man has and the bake does not: his toes, bending on the ball of his
+// foot, and the far end of each upper arm and forearm, turned at his shoulder
+// and by his palm (see jointed).
+const JOINTED = [
+	"toesR",
+	"toesL",
+	"upperTurnR",
+	"upperTurnL",
+	"foreTurnR",
+	"foreTurnL",
+] as const;
 export const MESH_BONES: readonly string[] = [
 	...BODY_META.bones,
 	...HAND_META.bones.map((b) => `${b}R`),
 	...HAND_META.bones.map((b) => `${b}L`),
+	...JOINTED,
 ];
+// (The piece each of them is the end of - his toes his foot's, his forearm's
+// turned end his forearm's - or itself: for whatever asks which of him a
+// point is, not how it bends.)
+export const PIECE_OF: readonly number[] = MESH_BONES.map((b, i) =>
+	/^toes|Turn/.test(b)
+		? MESH_BONES.indexOf(b.replace("toes", "foot").replace("Turn", ""))
+		: i,
+);
 // (Where each hand's fingers start among them.)
 const FINGERS_AT = [
 	BODY_META.bones.length,
@@ -250,8 +277,8 @@ export const loadMesh = (): Promise<void> =>
 			},
 			[sm?.hide, st?.hide],
 		);
-		const { counts, start, bone, weight, local, all, wear, face, shade } =
-			hands;
+		const { all, wear, face, shade } = hands;
+		const { counts, start, bone, weight, local } = jointed(hands);
 		if (sm && hands.hides[0]) {
 			sm.hide = hands.hides[0] as Uint8Array;
 		}
@@ -1311,6 +1338,115 @@ const withHands = (
 		added,
 	};
 };
+// HIS TOES, AND HIS ARMS TURNING. Baked, his shoe is one stiff piece, and
+// all of his upper arm and all of his forearm are one each. A man's foot
+// bends across the ball of it, his toes flat on the floor as his heel comes
+// up; his palm is turned by his forearm, the one bone of it rolled over the
+// other - none of it at his elbow, more and more of it down to his wrist, all
+// of it there - and his upper arm turns in his shoulder, his skin going with
+// it more and more from there down (see armTurns). So what his foot holds
+// past its ball goes over to his toes, and what each of those of his arm
+// holds to its turned end, as far as each point is along it: the same points,
+// in the same places at rest.
+// (Of the way from his ankle to his toe joint, from and to: as wide as his
+// shoe is deep there, so its top creases and never folds into itself.)
+const TOES_FROM = [BALL - 0.17, BALL + 0.17] as const;
+// (And from his elbow to his wrist, and his shoulder to his elbow.)
+const FORE_TURNS = [0.1, 1] as const;
+const UPPER_TURNS = [0.1, 0.85] as const;
+// (No more pieces to a point than the card has room for: see gpu/men.ts.)
+const HELD_BY = 4;
+const jointed = (m: {
+	counts: Uint8Array;
+	start: Uint32Array;
+	bone: Uint8Array;
+	weight: Float32Array;
+	local: Float32Array;
+}) => {
+	const n = m.counts.length;
+	const over = MESH_BONES.map((name, b) => {
+		const to = PIECE_OF.findIndex((piece, i) => piece === b && i !== b);
+		if (to < 0) {
+			return undefined;
+		}
+		const foot = name.startsWith("foot");
+		const long = BONE_REST[name]!;
+		return {
+			to,
+			// (How far along this one it starts: see REST.)
+			at: foot ? BALL * long : 0,
+			span: foot
+				? TOES_FROM
+				: name.startsWith("fore")
+					? FORE_TURNS
+					: UPPER_TURNS,
+			long,
+			smooth: foot,
+		};
+	});
+	// (How much of each of a point's pieces goes over to its own next one.)
+	const goes = new Float32Array(m.bone.length);
+	const counts = m.counts.slice();
+	for (let i = 0; i < n; i++) {
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			const o = over[m.bone[j]!];
+			if (!o) {
+				continue;
+			}
+			const x =
+				(m.local[j * 3]! / o.long - o.span[0]) / (o.span[1] - o.span[0]);
+			const c = Math.min(1, Math.max(0, x));
+			let w = o.smooth ? c * c * (3 - 2 * c) : c;
+			// (Hardly any of it, or all but all: one piece's.)
+			w = w < 0.02 ? 0 : w > 0.98 ? 1 : w;
+			// (Held by as many as it can be: one or the other.)
+			if (w > 0 && w < 1 && counts[i]! >= HELD_BY) {
+				w = w < 0.5 ? 0 : 1;
+			}
+			goes[j] = w;
+			if (w > 0 && w < 1) {
+				counts[i]!++;
+			}
+		}
+	}
+	const start = new Uint32Array(n + 1);
+	for (let i = 0; i < n; i++) {
+		start[i + 1] = start[i]! + counts[i]!;
+	}
+	const bone = new Uint8Array(start[n]!);
+	const weight = new Float32Array(start[n]!);
+	const local = new Float32Array(start[n]! * 3);
+	let k = 0;
+	for (let i = 0; i < n; i++) {
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			const b = m.bone[j]!;
+			const w = goes[j]!;
+			const l0 = m.local[j * 3]!;
+			const l1 = m.local[j * 3 + 1]!;
+			const l2 = m.local[j * 3 + 2]!;
+			if (w < 1) {
+				bone[k] = b;
+				weight[k] = m.weight[j]! * (1 - w);
+				local[k * 3] = l0;
+				local[k * 3 + 1] = l1;
+				local[k * 3 + 2] = l2;
+				k += 1;
+			}
+			if (w > 0) {
+				// (Where it is at rest in that one's frame: the same, but from
+				// where that one starts.)
+				const o = over[b]!;
+				bone[k] = o.to;
+				weight[k] = m.weight[j]! * w;
+				local[k * 3] = l0 - o.at;
+				local[k * 3 + 1] = l1;
+				local[k * 3 + 2] = l2;
+				k += 1;
+			}
+		}
+	}
+	return { counts, start, bone, weight, local };
+};
 const meshOf = (): Mesh => {
 	if (!mesh) {
 		throw new Error("mesh not loaded");
@@ -1431,6 +1567,16 @@ for (const s of ["R", "L"]) {
 	REST[`thigh${s}`] = restFrame(`hip${s}`, `knee${s}`);
 	REST[`shin${s}`] = restFrame(`knee${s}`, `ankle${s}`);
 	REST[`foot${s}`] = restFrame(`ankle${s}`, `toe${s}`, true);
+	// (His toes: from the ball of his foot on, the way his foot goes. And the
+	// turned ends of his arm's: those, turned.)
+	const foot = REST[`foot${s}`]!;
+	const toe = jt(`toe${s}`);
+	REST[`toes${s}`] = {
+		...foot,
+		h: addV(foot.h, scale(sub(toe, foot.h), BALL)),
+	};
+	REST[`upperTurn${s}`] = REST[`upper${s}`]!;
+	REST[`foreTurn${s}`] = REST[`fore${s}`]!;
 }
 const restLen = (from: string, to: string) => len(sub(jt(to), jt(from)));
 export const TORSO_REST = restLen("pelvis", "chest");
@@ -1564,6 +1710,130 @@ const squareFrame = (
 	copyV(out.a, a);
 	crossInto(out.f, s, out.a);
 	return out;
+};
+
+// `from` with its way along (a) and its "forward" (f) turned by `by`
+// radians from the one toward the other, into `out` - his toes, up off his
+// foot.
+const rolledInto = (out: F3, from: F3, by: number) => {
+	const { a, f } = from;
+	const c = Math.cos(by);
+	const sn = Math.sin(by);
+	const af = a.f * c + f.f * sn;
+	const as = a.s * c + f.s * sn;
+	const au = a.u * c + f.u * sn;
+	setV(out.f, f.f * c - a.f * sn, f.s * c - a.s * sn, f.u * c - a.u * sn);
+	setV(out.a, af, as, au);
+	copyV(out.s, from.s);
+};
+// `from` turned `by` radians round the way it goes, into `out` (which may be
+// it).
+const turnedInto = (out: F3, from: F3, by: number) => {
+	const c = Math.cos(by);
+	const sn = Math.sin(by);
+	const { f, s } = from;
+	const ff = f.f * c + s.f * sn;
+	const fs = f.s * c + s.s * sn;
+	const fu = f.u * c + s.u * sn;
+	setV(out.s, s.f * c - f.f * sn, s.s * c - f.s * sn, s.u * c - f.u * sn);
+	setV(out.f, ff, fs, fu);
+	copyV(out.a, from.a);
+};
+// HIS SOLE FLAT ON THE FLOOR. A foot swung straight off its shin goes over
+// with it - stood on its outer edge, his legs straight down under him; on
+// its inner, his feet wide. A man's ankle rolls side to side as well
+// (inversion and eversion): his sole stays level, as far as it goes, his
+// shin over it any way it is - as much as his foot is down (`sole`: see
+// poses.ts Limb). (In by ROLLS_IN from square across his shin, out by
+// ROLLS_OUT: about what is measured on people, 30 and 18 degrees. As he is
+// made his feet are level under legs apart: ROLLED_IN already.)
+const ROLLS_IN = (30 * Math.PI) / 180;
+const ROLLS_OUT = (18 * Math.PI) / 180;
+const ROLLED_IN = Math.atan2(
+	J.kneeR![1]! - J.ankleR![1]!,
+	J.kneeR![2]! - J.ankleR![2]!,
+);
+const levelled = (foot: F3, side: 1 | -1, by: number) => {
+	if (by <= 0) {
+		return;
+	}
+	// (Up, square to the way it points, against its own up.)
+	const { a, f, s } = foot;
+	const c = f.u;
+	const sn = s.u;
+	const n = Math.sqrt(c * c + sn * sn);
+	if (n < 1e-6) {
+		return;
+	}
+	// (`a` near straight up or down: nothing level about it.)
+	const flat = Math.min(1, Math.max(0, (1 - Math.abs(a.u)) / 0.2));
+	const roll = Math.atan2(sn, c);
+	const most = side < 0 ? ROLLS_IN - ROLLED_IN : ROLLS_OUT + ROLLED_IN;
+	const least = side < 0 ? -(ROLLS_OUT + ROLLED_IN) : ROLLED_IN - ROLLS_IN;
+	turnedInto(foot, foot, Math.min(most, Math.max(least, roll)) * by * flat);
+};
+// HOW HIS ARM TURNS. An elbow is a hinge: it folds one way only, up toward
+// the inside of his arm - so which way his forearm goes says how far his
+// upper arm is turned in his shoulder; and how his palm faces past that, how
+// far his forearm is (thumb up, its middle). Swung there straight from how
+// his arm hangs, nothing turning, his elbow bent sideways and all the turn
+// of his palm was wrung out of his wrist, up to half way round.
+//
+// (Nothing said by his elbow, his arm straight, his upper arm is turned as a
+// man's is raised: half way between straight up from how it hangs, not
+// turning, and by way of ARM_VIA - out in front of him, a little to its own
+// side, the way his shoulder blade faces. One raised straight out to his
+// side and up is turned half round from one raised in front of him, there
+// overhead: a man's is between. Past ROUND_FAR it goes over to all of it,
+// one way half way round being the other: never spun round as his arm goes
+// over the top.)
+const ARM_VIA = v3(Math.cos(Math.PI / 6), -Math.sin(Math.PI / 6), 0);
+const VIA_SHARE = 0.5;
+const ROUND_FAR = [(110 * Math.PI) / 180, Math.PI] as const;
+const partRound = (by: number, share: number) =>
+	by * (share + (1 - share) * smoothStep(ROUND_FAR, Math.abs(by)));
+const UPPER_VIA: Record<string, F3> = {};
+for (const s of ["R", "L"]) {
+	const via = newF3();
+	const rest = REST[`upper${s}`]!;
+	swungFrom(via, REST.chest!, REST.chest!, rest, v3(0, 0, 0), {
+		...ARM_VIA,
+		s: s === "R" ? ARM_VIA.s : -ARM_VIA.s,
+	});
+	UPPER_VIA[s] = via;
+}
+// (His elbow near straight, a hinge says nothing: his palm's turn from his
+// shoulder down is then half his shoulder's and half his forearm's - gone
+// over to as his elbow's bend (its sine) goes from the first of these to the
+// second.)
+const HINGE = [Math.sin(Math.PI / 15), Math.sin(Math.PI / 3)] as const;
+const PALM_SHARE = 0.5;
+// (Past what a man's palm turns - half way round, one way is the other:
+// nothing said, his shoulder left as it is.)
+const PALM_FAR = [(120 * Math.PI) / 180, Math.PI] as const;
+// (The skin over his shoulder is held by his shoulder blade: turned with his
+// arm only this much there, from straight up from how it hangs - the rest of
+// it down his arm to his elbow.)
+const SHOULDER_SHARE = 0.2;
+// HOW FAR HIS FOREARM IS TURNED: his palm's turn from the way his forearm
+// alone would carry it, round his forearm (radians, round from his "forward"
+// toward his left) - what is left of the way his hand goes is his wrist's
+// bend. (Of the turn from the one to the other, the part round it.)
+const turnOf = (fore: F3, foreRest: F3, hand: F3, handRest: F3): number => {
+	const P = [hand.a, hand.f, hand.s];
+	const Q = [handRest.a, handRest.f, handRest.s];
+	let along = 0;
+	let same = 1;
+	for (let i = 0; i < 3; i++) {
+		const p = P[i]!;
+		const o = carryOn(Q[i]!, foreRest, fore);
+		same += o[0]! * p.f + o[1]! * p.s + o[2]! * p.u;
+		along +=
+			fore.a.f * (o[1]! * p.u - o[2]! * p.s) +
+			fore.a.s * (o[2]! * p.f - o[0]! * p.u) +
+			fore.a.u * (o[0]! * p.s - o[1]! * p.f);
+	}
+	return 2 * Math.atan2(along, Math.max(0, same));
 };
 
 // ---- posed ---------------------------------------------------------------------
@@ -1725,6 +1995,7 @@ export type BonesKept = {
 	neckOn: F3;
 	carry: F3;
 	hung: F3;
+	swung: F3;
 	half1: F3;
 	half2: F3;
 	up: V3;
@@ -1732,7 +2003,7 @@ export type BonesKept = {
 	to: V3;
 };
 // (His body's pieces: the frame of each.)
-const BODY_BONES: readonly string[] = BODY_META.bones;
+const BODY_BONES: readonly string[] = [...BODY_META.bones, ...JOINTED];
 export const bonesKept = (): BonesKept => {
 	const bone: Record<string, Posed> = {};
 	for (const name of BODY_BONES) {
@@ -1744,6 +2015,7 @@ export const bonesKept = (): BonesKept => {
 		neckOn: newF3(),
 		carry: newF3(),
 		hung: newF3(),
+		swung: newF3(),
 		half1: newF3(),
 		half2: newF3(),
 		up: v3(0, 0, 0),
@@ -1881,7 +2153,24 @@ export const poseBones = (
 		const p1 = fr[n1 + s]!;
 		const p2 = fr[n2 + s]!;
 		const f1 = swungFrom(p1.fr, parentRest, parent, r1, l.root, l.mid);
-		const f2 = swungFrom(p2.fr, r1, f1, r2, l.mid, l.end);
+		// (His arm turned as a man's is raised: see ARM_VIA.)
+		let on = f1;
+		if (!n3) {
+			on = swungFrom(
+				kept.swung,
+				parentRest,
+				parent,
+				UPPER_VIA[s]!,
+				l.root,
+				l.mid,
+			);
+			turnedInto(
+				on,
+				f1,
+				partRound(Math.atan2(dot(on.f, f1.s), dot(on.f, f1.f)), VIA_SHARE),
+			);
+		}
+		const f2 = swungFrom(p2.fr, r1, on, r2, l.mid, l.end);
 		p1.ax = apart(l.mid, l.root) / (BONE_REST[n1 + s]! * H);
 		p2.ax = apart(l.end, l.mid) / (BONE_REST[n2 + s]! * H);
 		p1.rad = rads[0];
@@ -1889,17 +2178,37 @@ export const poseBones = (
 		if (n3) {
 			const r3 = REST[n3 + s]!;
 			// (His foot as long as a man's: only pointed the way the
-			// skeleton's is.)
+			// skeleton's is - its sole level, side to side, on the floor.)
 			const p3 = fr[n3 + s]!;
-			swungFrom(p3.fr, r2, f2, r3, l.end, l.tip ?? l.end);
+			const foot = swungFrom(p3.fr, r2, f2, r3, l.end, l.tip ?? l.end);
 			p3.ax = 1;
 			p3.rad = rads[2];
+			const toesUp = l.toes ?? 0;
+			if (toesUp) {
+				// (The skeleton's to the end of his toes: his foot goes under it.)
+				rolledInto(foot, foot, -footUnder(toesUp));
+			}
+			levelled(foot, s === "L" ? 1 : -1, l.sole ?? 0);
+			// (And his toes, up off the way his foot goes as they lie.)
+			const p4 = fr["toes" + s]!;
+			const toes = p4.fr;
+			const far = BALL * BONE_REST[n3 + s]! * H;
+			setV(
+				toes.h,
+				foot.h.f + foot.a.f * far,
+				foot.h.s + foot.a.s * far,
+				foot.h.u + foot.a.u * far,
+			);
+			rolledInto(toes, foot, toesUp);
+			p4.ax = 1;
+			p4.rad = rads[2];
 		} else {
 			// His hand, the way the court's hand would be: pointed and turned
 			// as it is.
 			const i = s === "R" ? 0 : 1;
 			const ph = fr["hand" + s]!;
 			const hf = ph.fr;
+			const handRest = REST[`hand${s}`]!;
 			if (hands) {
 				// (As unit(hd, f2.a) and unit(ortho(pn, a), f2.f) have them.)
 				const hd = hands.hd[i];
@@ -1914,15 +2223,43 @@ export const poseBones = (
 				}
 				copyV(hf.h, l.end);
 				crossInto(hf.s, a, hf.f);
-			} else {
+			}
+			ph.ax = 1;
+			ph.rad = 1;
+			// His upper arm turned in his shoulder as his elbow folds, his
+			// forearm on it, and that turned with his palm (see ARM_VIA).
+			const x = dot(f2.a, on.f);
+			const y = dot(f2.a, on.s);
+			const hinge =
+				dot(f2.a, on.a) < 0 ? 1 : smoothStep(HINGE, Math.sqrt(x * x + y * y));
+			let turn = hinge > 0 ? Math.atan2(y, x) : 0;
+			if (hinge < 1) {
+				const palm = hands ? turnOf(f2, r2, hf, handRest) : 0;
+				const free =
+					PALM_SHARE * palm * (1 - smoothStep(PALM_FAR, Math.abs(palm)));
+				const more = turn - free;
+				turn =
+					free +
+					hinge * (more - 2 * Math.PI * Math.round(more / (2 * Math.PI)));
+			}
+			const pu = fr["upperTurn" + s]!;
+			copyV(pu.fr.h, f1.h);
+			turnedInto(pu.fr, on, turn);
+			pu.ax = p1.ax;
+			pu.rad = rads[0];
+			swungFrom(f2, r1, pu.fr, r2, l.mid, l.end);
+			if (!hands) {
 				const tip = l.tip ?? kept.to;
 				if (!l.tip) {
 					setV(tip, l.end.f + f2.a.f, l.end.s + f2.a.s, l.end.u + f2.a.u);
 				}
-				swungFrom(hf, r2, f2, REST[`hand${s}`]!, l.end, tip);
+				swungFrom(hf, r2, f2, handRest, l.end, tip);
 			}
-			ph.ax = 1;
-			ph.rad = 1;
+			const pt = fr["foreTurn" + s]!;
+			copyV(pt.fr.h, f2.h);
+			turnedInto(pt.fr, f2, hands ? turnOf(f2, r2, hf, handRest) : 0);
+			pt.ax = p2.ax;
+			pt.rad = rads[1];
 			// His shoulder: half with his chest, half with his arm - as it
 			// hangs, till it is raised (see shoulderOf).
 			const sh = fr["shoulder" + s]!;
@@ -1930,9 +2267,18 @@ export const poseBones = (
 				sh.fr,
 				kept,
 				carried(kept.carry, r1, l.root),
+				// (By where his arm points, however it is turned in it.)
 				f1,
 				chest,
 				s === "L",
+			);
+			turnedInto(
+				f1,
+				f1,
+				partRound(
+					Math.atan2(dot(pu.fr.f, f1.s), dot(pu.fr.f, f1.f)),
+					SHOULDER_SHARE,
+				),
 			);
 			sh.ax = (1 + p1.ax) / 2;
 			sh.rad = (chestG + rads[0]) / 2;
@@ -2014,17 +2360,19 @@ const FINGERS_REST = [
 	fingersAtRest(REST.handL!, true),
 ];
 const REST_OF: F3[] = MESH_BONES.map((n, i) =>
-	i >= FINGERS_AT[1]
-		? FINGERS_REST[1]![i - FINGERS_AT[1]]!
-		: i >= FINGERS_AT[0]
-			? FINGERS_REST[0]![i - FINGERS_AT[0]]!
-			: n === "pelvis" || n.startsWith("spine") || n === "chest"
-				? REST.pelvis!
-				: n.startsWith("neck") || n === "head"
-					? REST.neck!
-					: n.startsWith("shoulder")
-						? REST[`upper${n.slice(-1)}`]!
-						: REST[n]!,
+	i >= MESH_BONES.length - JOINTED.length
+		? REST[n]!
+		: i >= FINGERS_AT[1]
+			? FINGERS_REST[1]![i - FINGERS_AT[1]]!
+			: i >= FINGERS_AT[0]
+				? FINGERS_REST[0]![i - FINGERS_AT[0]]!
+				: n === "pelvis" || n.startsWith("spine") || n === "chest"
+					? REST.pelvis!
+					: n.startsWith("neck") || n === "head"
+						? REST.neck!
+						: n.startsWith("shoulder")
+							? REST[`upper${n.slice(-1)}`]!
+							: REST[n]!,
 );
 // HIS RIBS STAY PUT UNDER A RAISED ARM. Blender's weights give the side of
 // his chest under his arm, and the top of it front and back, partly to his
@@ -2226,31 +2574,8 @@ const raisedOf = (bones: readonly Posed[], side: 0 | 1, chest: F3) => {
 	const down = Math.acos(Math.min(1, Math.max(-1, -dot(a, chest.a))));
 	return smoothStep([0, PIT_RAISE], down - HUNG);
 };
-// A point of him as posed, back where it is on him at rest (feet, stood
-// as the mesh was made) - carried by piece `i` alone: where on his shoe a
-// point of it is, however his foot is pointed.
-export const atRest = (
-	bones: readonly Posed[],
-	i: number,
-	H: number,
-	f: number,
-	s: number,
-	u: number,
-): V3 => {
-	const b = bones[i]!;
-	const R = REST_OF[i]!;
-	const d = v3(f - b.fr.h.f, s - b.fr.h.s, u - b.fr.h.u);
-	const l0 = dot(d, b.fr.a) / (H * b.ax);
-	const l1 = dot(d, b.fr.f) / (H * b.rad);
-	const l2 = dot(d, b.fr.s) / (H * b.rad);
-	return v3(
-		(R.h.f + R.a.f * l0 + R.f.f * l1 + R.s.f * l2) * H,
-		(R.h.s + R.a.s * l0 + R.f.s * l1 + R.s.s * l2) * H,
-		(R.h.u + R.a.u * l0 + R.f.u * l1 + R.s.u * l2) * H,
-	);
-};
 // A piece of him at rest (feet, for a man 1 foot tall): where it starts,
-// and which way along it, forward and to his side are (see atRest).
+// and which way along it, forward and to his side are.
 export const restOf = (i: number): F3 => REST_OF[i]!;
 const CHEST = MESH_BONES.indexOf("chest");
 const C0 = REST_OF[CHEST]!;
@@ -2400,6 +2725,9 @@ export const shoeShapeOf = (cut: ShoeCut | undefined): ShoeShape =>
 // (Added to the piece that carries a point of his uniform's shorts: see
 // meshTrunkOf. More than he has pieces.)
 export const CARRIED_MADE = 64;
+// (And to that of a point of his shoes, which is where it is on them at
+// rest: the same.)
+export const SHOE_LAID = CARRIED_MADE * 2;
 // How far out to his side his thigh goes for each foot down it, as the body
 // is made (his legs apart as he stands there).
 const hipJ = BODY_META.joints.hipL;
@@ -2479,7 +2807,45 @@ export const meshTrunkOf = (LOCAL: Float32Array) => {
 			local[j * 3 + 2] = dot(d, P0.s);
 		}
 	}
+	// HIS SHOES, each point where it is on them stood flat (heights): painted
+	// there however his foot is pointed, his heel up over his toes or not -
+	// what is on them bends as they do.
+	const shoe = shoePointsOf(m);
+	for (let i = 0; i < m.nBare; i++) {
+		if (!shoe[i]) {
+			continue;
+		}
+		const at = restAt(m, LOCAL, i);
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			bone[j] = SHOE_LAID;
+			local[j * 3] = at.f;
+			local[j * 3 + 1] = at.s;
+			local[j * 3 + 2] = at.u;
+		}
+	}
 	return { local, bone };
+};
+// (Which of his points are his shoes'. No face of anything else has one of
+// them, nor theirs any but these - nor on a coarser body of him.)
+const shoePoints = new WeakMap<Mesh, Uint8Array>();
+const shoePointsOf = (m: Mesh): Uint8Array => {
+	let had = shoePoints.get(m);
+	if (!had) {
+		had = pointsOn(m, "shoe");
+		shoePoints.set(m, had);
+	}
+	return had;
+};
+const pointsOn = (m: Mesh, kind: string): Uint8Array => {
+	const on = new Uint8Array(m.n);
+	for (let t = 0; t < m.kind.length; t++) {
+		if (MESH_KINDS[m.kind[t]!]!.startsWith(kind)) {
+			for (let c = 0; c < 3; c++) {
+				on[m.tris[t * 3 + c]!] = 1;
+			}
+		}
+	}
+	return on;
 };
 // (Each shape of him's, worked out once.)
 const trunks = new WeakMap<
@@ -2537,14 +2903,7 @@ const shortsPointsOf = new WeakMap<Mesh, Uint8Array>();
 const shortsPoints = (m: Mesh): Uint8Array => {
 	let had = shortsPointsOf.get(m);
 	if (!had) {
-		had = new Uint8Array(m.n);
-		for (let t = 0; t < m.kind.length; t++) {
-			if (MESH_KINDS[m.kind[t]!]!.startsWith("shorts")) {
-				for (let c = 0; c < 3; c++) {
-					had[m.tris[t * 3 + c]!] = 1;
-				}
-			}
-		}
+		had = pointsOn(m, "shorts");
 		shortsPointsOf.set(m, had);
 	}
 	return had;
@@ -3074,6 +3433,7 @@ export const skinned = (
 	const PA = all ? paintAt : undefined;
 	const MADE = PA ? meshMadeOf(LOCAL) : undefined;
 	const TK = PA && trunk ? trunkOfLocal(LOCAL) : undefined;
+	const SHOE = shoePointsOf(m);
 	for (let i = 0; i < n; i++) {
 		// Him at rest, each piece stretched as it is posed - and the turns
 		// that carry him, blended.
@@ -3237,7 +3597,13 @@ export const skinned = (
 		out[i * 3] = pf;
 		out[i * 3 + 1] = ps;
 		out[i * 3 + 2] = pu;
-		if (trunk) {
+		if (trunk && SHOE[i]) {
+			// (Where it is on his shoe stood flat: see meshTrunkOf.)
+			const at = restAt(m, LOCAL, i);
+			trunk[i * 3] = at.f * H;
+			trunk[i * 3 + 1] = at.s * H;
+			trunk[i * 3 + 2] = at.u * H;
+		} else if (trunk) {
 			trunk[i * 3] = tf / tw;
 			trunk[i * 3 + 1] = ts / tw;
 			trunk[i * 3 + 2] = tu / tw;

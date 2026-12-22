@@ -21,6 +21,7 @@ import { printRound, sidesEndOf } from "../clothPrint.ts";
 import { ART_PANELS, ART_W, type KitArt } from "../kitArt.ts";
 import {
 	CARRIED_MADE,
+	SHOE_LAID,
 	CLOTH_ON,
 	DRAPE,
 	DRAPE_BONES,
@@ -33,6 +34,7 @@ import {
 	inStreetWear,
 	type Mesh,
 	MESH_BONES,
+	PIECE_OF,
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
@@ -640,7 +642,10 @@ ${out(
 	vec3 tp = 2.0 * cross(qv, made);
 	vec3 pp = (made + R.x * tp + cross(qv, tp)) * H;
 	vP = p + pp;
-	vT = aL0.w > ${CARRIED_MADE - 0.5} ? T : T + pp;
+	// (His shoes painted where each point is on them stood flat.)
+	vT = aL0.w > ${SHOE_LAID - 0.5}
+		? aC0.xyz * (${LOCAL_STEP_GLSL} * H)
+		: aL0.w > ${CARRIED_MADE - 0.5} ? T : T + pp;
 	if (face.y < 0.5 && face.x > ${GARB.jersey - 0.5} && face.x < ${GARB.shorts + 0.5}) {
 		// HIS JERSEY AND HIS SHORTS, painted where each point of them is as
 		// they were cut, whatever he does in them (see meshGl.ts meshPaint):
@@ -1082,7 +1087,6 @@ const OWN_PAINT = [
 	"uT",
 	"uN",
 	"uMK",
-	"uFoot",
 	"uTex0",
 	"uTex1",
 	"uHair",
@@ -1422,12 +1426,13 @@ const lodOf = (g: MenGl, wear: number, lod: number) => {
 // What else it costs for a point to go onto another (see lod.ts): unlike
 // bones moving them (so he bends where he did), unlike in how much they go
 // with his arm (where his jersey is cut) or his chest as it goes up. (His
-// fingers' bones his hand's, here: a man that small, his fingers as one.)
+// fingers' bones his hand's, here: a man that small, his fingers as one -
+// and his toes his foot's, his forearm's turned end his forearm's.)
 const UNLIKE = 2e-4;
 const LIKE_BONE = MESH_BONES.map((name, b) =>
 	/^(thumb|index|middle|ring|little)\d[LR]$/.test(name)
 		? MESH_BONES.indexOf(`hand${name.slice(-1)}`)
-		: b,
+		: PIECE_OF[b]!,
 );
 // (And his hands - each point as much as his hand and fingers hold it -
 // made so much smaller round his wrist, as they are let go: in coarser
@@ -2736,7 +2741,6 @@ export type ManReady = {
 	params: Float32Array;
 	twists: Float32Array;
 	mk: Float32Array;
-	foot: Float32Array;
 	see: Float32Array;
 	// What he is lit by, where he is (see lamps.ts litBy).
 	lit: Float32Array;
@@ -2818,7 +2822,7 @@ export const readyMan = (
 	// (Into his own rig as last made: nothing of it thrown away.)
 	const kept = into?.rig ?? rigKept();
 	const rig = meshRig(b, st, body, hem, kept, headRadius(body, look));
-	const { mk, foot } = meshPaintOf(rig, body);
+	const mk = meshPaintOf(rig);
 	const t = massTable(b, true);
 	const p = paintParams(
 		cam,
@@ -2839,7 +2843,6 @@ export const readyMan = (
 		params: new Float32Array(p.params.length),
 		twists: new Float32Array(p.twists.length),
 		mk: new Float32Array(mk.length),
-		foot: new Float32Array(foot.length),
 		see: new Float32Array(9),
 		lit: new Float32Array(LIT_FLOATS),
 		raised: [0, 0],
@@ -2873,7 +2876,6 @@ export const readyMan = (
 	r.params.set(p.params);
 	r.twists.set(p.twists);
 	r.mk.set(mk);
-	r.foot.set(foot);
 	const { rt, dn } = b.frame;
 	const tw = rig.toward;
 	r.see.set([rt.f, rt.s, rt.u, dn.f, dn.s, dn.u, tw.f, tw.s, tw.u]);
@@ -3240,7 +3242,6 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 	}
 	put("uT", man.twists, 3);
 	put("uMK", man.mk);
-	put("uFoot", man.foot);
 	const { look } = man;
 	const face = meshFaceOf(look, (look.faceTex ?? look.head?.tex) !== undefined);
 	put("uTex0", face.tex0);

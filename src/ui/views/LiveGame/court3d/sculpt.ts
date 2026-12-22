@@ -52,7 +52,6 @@ import {
 } from "./gameBall.ts";
 import type { FaceTex } from "./faces.ts";
 import {
-	atRest,
 	boneIndex,
 	CANVAS_STRIPE,
 	drawMesh,
@@ -4976,7 +4975,6 @@ export type MeshRig = {
 	mk: Mass[];
 	mkShorts: Mass[];
 	restShoes: Mass[];
-	feet: number[];
 };
 // (`hem`: how far down his thighs his shorts come - see hemOf. `kept`: his
 // rig as last made, to make it into again - see RigKept.)
@@ -5152,7 +5150,6 @@ export const meshRig = (
 	out.mk = mk;
 	out.mkShorts = mkShorts;
 	out.restShoes = kept.restShoes;
-	out.feet = RIG_FEET;
 	return out;
 };
 // (His head and the top of his neck, as they turn with it.)
@@ -5160,7 +5157,6 @@ const LOOK_TURNED = [
 	["head", 1],
 	["neck2", 0.5],
 ] as const;
-const RIG_FEET = [boneIndex("footR"), boneIndex("footL")];
 // (A piece of his rig, as rigMass writes it.)
 type RigMass = {
 	kind: number;
@@ -5224,7 +5220,6 @@ export const rigKept = (): RigKept => {
 			mk,
 			mkShorts,
 			restShoes: [],
-			feet: RIG_FEET,
 		},
 	};
 };
@@ -6040,7 +6035,7 @@ export const sculpt = (
 		// HIS BODY A MAN'S (see meshBody.ts): drawn first; then his hands,
 		// and whatever is in them, over it where they are nearer.
 		const sk = b.sk;
-		const { posed, toward, mk, mkShorts, restShoes, feet } = meshRig(
+		const { posed, toward, mk, mkShorts, restShoes } = meshRig(
 			b,
 			st,
 			body,
@@ -6281,17 +6276,15 @@ export const sculpt = (
 		};
 		const under = new Float32Array(w * h).fill(Infinity);
 		const fr = b.frame;
-		const shoeAt = (k: number, Pf: number, Ps: number, Pu: number) => {
-			const side = MESH_KINDS[k]!.endsWith("L") ? 1 : 0;
-			const p = atRest(posed, feet[side]!, body.H, Pf, Ps, Pu);
-			const m = restShoes[side]!;
+		const shoeAt = (k: number, f: number, s: number, u: number) => {
+			const m = restShoes[MESH_KINDS[k]!.endsWith("L") ? 1 : 0]!;
 			const lf = m.B.f - m.A.f;
 			const ls = m.B.s - m.A.s;
 			const lu = m.B.u - m.A.u;
 			along =
-				((p.f - m.A.f) * lf + (p.s - m.A.s) * ls + (p.u - m.A.u) * lu) /
+				((f - m.A.f) * lf + (s - m.A.s) * ls + (u - m.A.u) * lu) /
 				(lf * lf + ls * ls + lu * lu || 1);
-			return { m, p };
+			return m;
 		};
 		// HIS OWN HAND (see meshBody.ts withHands), as meshGl.ts handPaint
 		// paints it: each point where it is on the hand at rest (faceAt: along
@@ -6397,23 +6390,15 @@ export const sculpt = (
 				h,
 				paint: (k, Pf, Ps, Pu, arm, Tf, Ts, Tu) => {
 					if (!MESH_LAYERED && MESH_SHELLS[k] === "shoe") {
-						const { m, p } = shoeAt(k, Pf, Ps, Pu);
+						// (Where it is on his shoe stood flat: see meshBody.ts
+						// meshTrunkOf.)
+						const m = shoeAt(k, Tf, Ts, Tu);
 						ink.cloth = false;
 						ink.gloss = 0;
 						shoePart = Math.round(faceAt[0]!);
 						shoeTread = faceAt[2]!;
 						shoeUp = faceAt[3]!;
-						paint(
-							m,
-							Math.min(1, Math.max(0, along)),
-							0,
-							0,
-							1,
-							1,
-							p.f,
-							p.s,
-							p.u,
-						);
+						paint(m, Math.min(1, Math.max(0, along)), 0, 0, 1, 1, Tf, Ts, Tu);
 						shoePart = -1;
 						return m.group;
 					}

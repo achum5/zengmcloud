@@ -6,8 +6,10 @@ import { BALL_R, holdOf, poseOf, type PlayerState } from "./evaluate.ts";
 import {
 	ANIMS,
 	bodyOf,
+	footUnder,
 	gripOf,
 	holdBall,
+	JOINT_MOST,
 	LAYUPS,
 	MOVE_BALL,
 	moveAnim,
@@ -645,7 +647,7 @@ describe("3D poses", () => {
 	// Every joint, in every one of his moves, inside of what people measure:
 	// hips, knees and ankles from the CDC's joint study's men of 20 to 44 (each
 	// its average, and what the loosest have over it), a planted ankle's fold
-	// from the lunge test's norms.
+	// from the lunge test's norms, toes from runners' in their shoes.
 	test("no joint goes past what a man's does", () => {
 		const body = bodyOf(79);
 		const D = 180 / Math.PI;
@@ -681,12 +683,16 @@ describe("3D poses", () => {
 					const thigh = sub(l.mid, l.root);
 					const shin = sub(l.end, l.mid);
 					// (Opened, its toes pointed away; under nought, folded up.)
+					// (His foot itself, that is: down off the line to the end of
+					// his toes by as much as those are bent up.)
+					const toes = l.toes ?? 0;
 					within(
 						anim,
 						"ankle",
-						90 - angle(shin, sub(l.tip!, l.end)),
+						90 - angle(shin, sub(l.tip!, l.end)) + footUnder(toes) * D,
 						[-40, 62],
 					);
+					within(anim, "toes", toes * D, [0, JOINT_MOST.toes + 0.1]);
 					within(anim, "knee", angle(thigh, shin), [0, 153]);
 					within(anim, "hip", 180 - angle(thigh, up), [0, 145]);
 				}
@@ -706,5 +712,16 @@ describe("3D poses", () => {
 		assert.isAbove(out.tip!.u - out.end.u, body.foot * 0.5);
 		const kneel = skeleton(body, poseAt("kneel", 0)).legR as Limb;
 		assert.isAbove(kneel.end.u - kneel.tip!.u, body.foot * 0.3);
+		// (And that foot's toes bent under it, on the floor; those of one flat
+		// on the floor, or up in the air, not.)
+		assert.isAbove(kneel.toes! * D, 30);
+		assert.isBelow(kneel.tip!.u, body.ankleR * 1.35);
+		const toes = (l: Limb) => (l.toes ?? 0) * D;
+		for (const anim of ["easy", "sit"] as const) {
+			assert.isBelow(toes(skeleton(body, poseAt(anim, 0.5)).legR), 1, anim);
+		}
+		const rebound = poseAt("rebound", 0.5);
+		assert.isAbove(toes(skeleton(body, rebound).legR), 10);
+		assert.isBelow(toes(skeleton(body, { ...rebound, up: 2 }).legR), 1);
 	});
 });
