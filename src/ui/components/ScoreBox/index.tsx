@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { PHASE } from "../../../common/constants.ts";
+import { useLivePts } from "../../hooks/useLiveGames.ts";
 import { helpers } from "../../util/helpers.ts";
 import { local, useLocal } from "../../util/local.ts";
 import {
@@ -95,7 +96,7 @@ export const ScoreBox = memo(
 		boxScoreTeamOverride,
 		className,
 		game,
-		livePts,
+		live,
 		nationalRoom,
 		playersUpcoming,
 		playersUpcomingAbbrev,
@@ -132,8 +133,8 @@ export const ScoreBox = memo(
 			numPeriods?: number;
 			overtimes?: number;
 		};
-		// A game being played live: the score as it stands (home, away).
-		livePts?: [number, number];
+		// Its score as it stands, if it's being played live.
+		live?: boolean;
 		// Room for a network's logo (see NationalTag) though not on one, to line
 		// up with the boxes of games that are.
 		nationalRoom?: boolean;
@@ -203,6 +204,7 @@ export const ScoreBox = memo(
 		const national = !final ? game.national : undefined;
 		// (Big, at the end of the teams' column, where the scores go once it's
 		// played - till it's under way.)
+		const livePts = useLivePts(live ? game.gid : undefined);
 		const nationalBig = !small && !livePts ? national : undefined;
 		// (The teams' column that much wider - keep in step with
 		// .score-box-national. Beside a players' column it's wider by whatever

@@ -7,11 +7,12 @@ import {
 	autoPlayCountdownVisible,
 } from "../../util/autoPlayCountdownVisible.ts";
 import { clockTickMs, type LeagueClock } from "../../../common/leagueClock.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 
 // Live countdown to the next scheduled auto-sim, shown in the header on EVERY
 // device in the room. The simmer reads it straight from its own local scheduler
 // (instant, always current); everyone else reads the small snapshot the simmer
-// broadcasts (mpAutoPlay). Ticks off the device's local clock.
+// broadcasts (mpAutoPlay). Ticks off the room's time (common/roomClock.ts).
 //
 // On the real clock it's the league's own time instead ("8:42 PM ET"), or the
 // time till its next day starts (common/leagueClock.ts).
@@ -29,6 +30,7 @@ const AutoPlayCountdown = () => {
 		mpSyncActive,
 		mpSyncIsHost,
 		mpAutoPlay,
+		mpClockOffset,
 		mpPhaseReady,
 		liveGameInProgress,
 	} = useLocal([
@@ -36,10 +38,17 @@ const AutoPlayCountdown = () => {
 		"mpSyncActive",
 		"mpSyncIsHost",
 		"mpAutoPlay",
+		"mpClockOffset",
 		"mpPhaseReady",
 		"liveGameInProgress",
 	]);
-	const [now, setNow] = useState(() => Date.now());
+	const [now, setNow] = useState(() => roomNow());
+	// (This device's clock put right by the room's, once it's known how far out
+	// it is: by a fast one the next sim can look long gone, and with nothing on
+	// screen there'd be nothing ticking to see that it isn't.)
+	useEffect(() => {
+		setNow(roomNow());
+	}, [mpClockOffset]);
 
 	// Keep this device's own scheduler loaded so the simmer runs (and broadcasts)
 	// without opening the Auto Play page first, and so the simmer's countdown reads
@@ -136,8 +145,8 @@ const AutoPlayCountdown = () => {
 			return;
 		}
 		// Fresh on every start, so a clock coming back never opens on a stale now.
-		setNow(Date.now());
-		const id = setInterval(() => setNow(Date.now()), tickMs);
+		setNow(roomNow());
+		const id = setInterval(() => setNow(roomNow()), tickMs);
 		return () => clearInterval(id);
 	}, [active, tickMs]);
 

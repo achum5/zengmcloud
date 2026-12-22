@@ -26,6 +26,7 @@ import {
 	type ReactNode,
 	type RefObject,
 } from "react";
+import { headerHeight } from "../../../hooks/useHeaderHeight.ts";
 import { helpers } from "../../../util/helpers.ts";
 import { local, useLocal } from "../../../util/local.ts";
 import { useUserTeamFirst } from "../../../util/liveBoxScoreLayout.ts";
@@ -1581,7 +1582,7 @@ export const LiveGamecast = ({
 		if (!wrap || !tabs) {
 			return;
 		}
-		const NAVBAR = 52;
+		const NAVBAR = headerHeight();
 		const pinned =
 			wrap.firstElementChild &&
 			getComputedStyle(wrap.firstElementChild).position === "sticky";

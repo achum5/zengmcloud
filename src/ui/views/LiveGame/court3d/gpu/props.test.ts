@@ -211,6 +211,18 @@ describe("chairs carried out for a huddle", () => {
 		assert.isAbove(box[3]!, 82);
 		assert.isAbove(box[5]!, 2.5);
 		assert.strictEqual(carriedOut(p, []), undefined);
+		// (Both teams' out at once: each seen, or not, on its own.)
+		const both = carriedOut(p, [
+			...at,
+			...at.map((c) => ({ ...c, x: 94 - c.x, team: 0 as const })),
+		])!;
+		assert.deepEqual(
+			both.thing.lots.map((l) => [l.from, l.many]),
+			[
+				[0, 5],
+				[5, 5],
+			],
+		);
 	});
 });
 

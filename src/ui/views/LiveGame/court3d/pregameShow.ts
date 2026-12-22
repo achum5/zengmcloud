@@ -68,6 +68,8 @@ export const planShow = (
 		seen?: boolean;
 		// Its starters called out one by one (see leadIn.ts LeadInPace).
 		calls?: boolean;
+		// Where their graphic leaves the picture clear (see startersClear).
+		clear?: [number, number];
 	},
 ): ShowPlan => {
 	const warm = stageWarmup(players, seed);
@@ -97,6 +99,8 @@ export const planShow = (
 			from: leadIn.seen ? -seenFrom(leadIn.calls) : 0,
 			...(leadIn.seen ? { seen: true } : {}),
 			...(leadIn.calls ? { calls: true } : {}),
+			starters: leadIn.starters,
+			...(leadIn.clear ? { clear: leadIn.clear } : {}),
 		};
 	}
 	return plan;

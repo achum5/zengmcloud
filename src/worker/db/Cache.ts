@@ -15,6 +15,11 @@ import { collegePlayoffKeyRange } from "../../common/collegePlayoffSeries.ts";
 import { idb } from "./index.ts";
 import cmp from "./cmp.ts";
 import { changeTracker } from "./changeTracker.ts";
+import {
+	forgetClockGame,
+	noteClockGame,
+	resetClockGames,
+} from "../util/clockGames.ts";
 import { loadLog } from "../util/loadLog.ts";
 import { g, local, lock, sim } from "../util/index.ts";
 import type {
@@ -1263,6 +1268,7 @@ class Cache {
 				this._data[store] = {};
 				if (store === "games") {
 					this._collegeGames = {};
+					resetClockGames();
 				}
 				if (store === "schedule") {
 					this._collegeSchedule = {};
@@ -1276,6 +1282,9 @@ class Cache {
 			for (const row of data) {
 				const key = row[storeInfo.pk];
 				this._rowsOf(store, key, row)[key] = row;
+				if (store === "games") {
+					noteClockGame(row);
+				}
 			}
 
 			this._refreshIndexes(store);
@@ -1828,6 +1837,9 @@ class Cache {
 		const prevObj = rows[obj[pk]];
 		changeTracker.notePut(store, obj[pk], prevObj, obj);
 		rows[obj[pk]] = obj;
+		if (store === "games") {
+			noteClockGame(obj);
+		}
 
 		// Need to have the correct type here for IndexedDB
 		const idParsed =
@@ -1900,6 +1912,9 @@ class Cache {
 			storeInfos[store].pkType === "number" && typeof id === "string"
 				? Number.parseInt(id)
 				: id;
+		if (store === "games") {
+			forgetClockGame(idParsed as number);
+		}
 
 		// (Gone from the database already: an owed put of it finds no row
 		// and writes nothing.)
@@ -1959,6 +1974,7 @@ class Cache {
 		const ids = Object.keys(this._data[store]);
 		if (store === "games") {
 			ids.push(...Object.keys(this._collegeGames));
+			resetClockGames();
 		}
 		if (isSchoolRowStore(store)) {
 			ids.push(...Object.keys(this._schoolRows[store]));

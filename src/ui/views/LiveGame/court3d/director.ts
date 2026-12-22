@@ -227,6 +227,7 @@ import {
 	dribbleBeat,
 	dribbleOwn,
 	ownMovesOffFloor,
+	sizesHimUp,
 	stepTimeline,
 } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
@@ -39238,12 +39239,9 @@ const compileHere = (
 			// ownMovesOffFloor.)
 			if (nets && step && possession) {
 				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
-				ownMovesOffFloor(
-					tl,
-					played,
-					(pid) => levelOf(rated.get(pid), ["drb"]),
-					from,
-				);
+				const handle = (pid: number) => levelOf(rated.get(pid), ["drb"]);
+				ownMovesOffFloor(tl, played, handle, from, isLefty);
+				sizesHimUp(tl, handle, from);
 			}
 		}
 		keepInBounds(tl, from);

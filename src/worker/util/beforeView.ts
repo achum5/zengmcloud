@@ -1,6 +1,7 @@
 import { Cache, connectLeague, idb } from "../db/index.ts";
 import { league } from "../core/index.ts";
 import { getConnectedLid, teardownSharedLeague } from "../core/sync/connect.ts";
+import { loadRoomClock } from "../core/sync/roomClock.ts";
 import {
 	g,
 	helpers,
@@ -169,7 +170,7 @@ const beforeLeagueSteps = async (newLid: number, conditions?: Conditions) => {
 		}
 
 		// Confirm league exists before proceeding
-		await getLeague(newLid);
+		const l = await getLeague(newLid);
 		loadLog("open database");
 		const leagueDB = await connectLeague(newLid);
 		loadLog(`database open, version ${leagueDB.version}`);
@@ -184,6 +185,9 @@ const beforeLeagueSteps = async (newLid: number, conditions?: Conditions) => {
 
 		// Do this after connecting to league, in case there is an error during connection, the lid will still be in sync between worker and ui
 		g.setWithoutSavingToDB("lid", newLid);
+
+		// (Which games of the cache's are live goes by it.)
+		await toUI("updateLocal", [{ mpClockOffset: loadRoomClock(l) }]);
 
 		// Reuse existing cache, if it was just created while generating a new league
 		// TEMP DISABLE WITH ESLINT 9 UPGRADE eslint-disable-next-line @typescript-eslint/strict-boolean-expressions

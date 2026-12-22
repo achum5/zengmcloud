@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
+import { useWheelScrollsSideways } from "../../hooks/useWheelScrollsSideways.ts";
 import { useLocal } from "../../util/local.ts";
 import { helpers } from "../../util/helpers.ts";
 import { ScoreBox } from "../ScoreBox/index.tsx";
@@ -114,7 +115,6 @@ export const LeagueTopBar = memo(() => {
 		games: proGames,
 		lid,
 		liveGameInProgress,
-		mpLiveGames,
 		schoolGames,
 		schoolSid,
 		showLeagueTopBar,
@@ -124,7 +124,6 @@ export const LeagueTopBar = memo(() => {
 		"games",
 		"lid",
 		"liveGameInProgress",
-		"mpLiveGames",
 		"schoolGames",
 		"schoolSid",
 		"showLeagueTopBar",
@@ -135,13 +134,6 @@ export const LeagueTopBar = memo(() => {
 	// Schedule.
 	const collegeSide = useLevelSide() === "college";
 	const games = collegeSide ? schoolGames : proGames;
-
-	// (A league mate's game being played live: as it stands.)
-	const liveOf = (game: BarGame) =>
-		game.teams[0].pts === undefined
-			? mpLiveGames.find((live) => live.gid === game.gid)
-			: undefined;
-	const livePtsOf = (game: BarGame) => liveOf(game)?.score?.pts;
 
 	const [wrapperElement, setWrapperElement] = useState<HTMLDivElement | null>(
 		null,
@@ -175,40 +167,7 @@ export const LeagueTopBar = memo(() => {
 
 	const dated = games.some((game) => game.date !== undefined);
 
-	useEffect(() => {
-		if (!wrapperElement || !showLeagueTopBar) {
-			return;
-		}
-
-		const handleWheel = (event: WheelEvent) => {
-			if (
-				!wrapperElement ||
-				wrapperElement.scrollWidth <= wrapperElement.clientWidth ||
-				event.altKey ||
-				event.ctrlKey ||
-				event.metaKey ||
-				event.shiftKey
-			) {
-				return;
-			}
-
-			// We're scrolling within the bar, not within the whole page
-			event.preventDefault();
-
-			const leagueTopBarPosition = wrapperElement.scrollLeft;
-
-			wrapperElement.scrollTo({
-				// Normal mouse wheels are just deltaY, but trackpads (such as on Mac) can include both, and I think there's no way to tell if this event came from a device supporting two dimensional scrolling or not.
-				left: leagueTopBarPosition + 2 * (event.deltaX + event.deltaY),
-			});
-		};
-
-		wrapperElement.addEventListener("wheel", handleWheel, { passive: false });
-
-		return () => {
-			wrapperElement.removeEventListener("wheel", handleWheel);
-		};
-	}, [showLeagueTopBar, wrapperElement]);
+	useWheelScrollsSideways(wrapperElement);
 
 	// If you take control of an expansion team after the season, the ASG is the only game, and it looks weird to show just it
 	const onlyAllStarGame =
@@ -259,7 +218,7 @@ export const LeagueTopBar = memo(() => {
 							key={game.gid}
 							className="me-2"
 							game={game}
-							livePts={livePtsOf(game)}
+							live={game.teams[0].pts === undefined}
 							small
 						/>
 					))}
@@ -292,7 +251,6 @@ export const LeagueTopBar = memo(() => {
 								key={game ? game.gid : date}
 								date={date}
 								game={game}
-								live={game ? liveOf(game) : undefined}
 								teamTid={game?.barTid ?? barSchoolTid}
 								today={calendarDate}
 							/>

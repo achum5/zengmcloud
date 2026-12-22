@@ -2868,6 +2868,9 @@ export const MOVE_BALL: Record<
 	back: { letGo: 0.28, down: 0.5, f: -0.143, s: 0.08 },
 };
 const ON_THE_MOVE_F = 0.22;
+// (Behind his back on the move: down past the outside of the foot on that
+// side, his strides running on over it.)
+const ON_THE_MOVE_S = 0.14;
 // Where a move's bounce hits the floor (feet, his frame): the ball going to
 // `to`, him standing through it or not.
 export const moveFloor = (
@@ -2875,11 +2878,19 @@ export const moveFloor = (
 	move: DribbleMove,
 	to: Hand,
 	still: boolean,
+	// (Between his feet as his stride has them then: see dribbleClock.ts.)
+	gap?: { f: number; s: number },
 ): { f: number; s: number } => {
 	const m = MOVE_BALL[move];
+	if (gap) {
+		return gap;
+	}
 	return {
 		f: (move === "front" && !still ? ON_THE_MOVE_F : m.f) * b.H,
-		s: (to === "L" ? 1 : -1) * m.s * b.H,
+		s:
+			(to === "L" ? 1 : -1) *
+			(move === "back" && !still ? ON_THE_MOVE_S : m.s) *
+			b.H,
 	};
 };
 
@@ -19673,6 +19684,62 @@ const idleWith = (flair: number): AnimName => {
 			: "dribbleIdleLow";
 };
 
+// THROUGH HIS LEGS OR BEHIND HIS BACK, GOING. His legs keep to their
+// stride; his hands go round his hips where the move has them (its own keys,
+// stood, as low over the floor - it goes through under his knees) and his
+// shoulders turn with it - over the reach of his dribble,
+// `ph` of the way through the bounce: laid in as he starts to take it there
+// and out as the ball comes up into his other hand.
+const OVER_IN = 0.16;
+const OVER_OUT: [number, number] = [0.74, 1];
+const moveOver = (q: Pose, move: DribbleMove, from: Hand, ph: number): Pose => {
+	const w =
+		smooth(ph / OVER_IN) *
+		(1 - smooth((ph - OVER_OUT[0]) / (OVER_OUT[1] - OVER_OUT[0])));
+	if (w <= 0) {
+		return q;
+	}
+	const b = DRIBBLER();
+	const as = poseNow(moveAnim(move, from), ph);
+	const his = skeleton(b, as);
+	const out = {
+		...q,
+		twist: q.twist + (as.twist - q.twist) * w,
+		tilt: q.tilt + (as.tilt - q.tilt) * w,
+	};
+	const sk = skeleton(b, { ...out, twist: 0, tilt: 0, pitch: 0, roll: 0 });
+	const unturn = turnUpper(out, sk.pelvis, 1, true);
+	const arm = (end: V3, side: 1 | -1) => {
+		const at = armAim(
+			b,
+			sk.chest,
+			unturn(
+				v3(
+					end.f - his.pelvis.f + sk.pelvis.f,
+					end.s - his.pelvis.s + sk.pelvis.s,
+					end.u,
+				),
+			),
+			side,
+		);
+		return { sh: at.sh / RAD, el: at.el / RAD, ab: at.ab / RAD };
+	};
+	const r = arm(his.armR.end, -1);
+	const l = arm(his.armL.end, 1);
+	const to = (a: number, c: number) => a + (c - a) * w;
+	out.shN = to(q.shN, r.sh);
+	out.elN = to(q.elN, r.el);
+	out.abN = to(q.abN, r.ab);
+	out.wrN = to(q.wrN, as.shN + as.elN + as.wrN - r.sh - r.el);
+	out.elbowN = to(q.elbowN, as.elbowN);
+	out.shF = to(q.shF, l.sh);
+	out.elF = to(q.elF, l.el);
+	out.abF = to(q.abF, l.ab);
+	out.wrF = to(q.wrF, as.shF + as.elF + as.wrF - l.sh - l.el);
+	out.elbowF = to(q.elbowF, as.elbowF);
+	return out;
+};
+
 // His pose at a moment: the move's, with the dribbling hand on the bounce
 // when he is dribbling, or - `target` of the way (0 to 1) - his hands up for
 // a pass on its way to him, whatever his feet are doing.
@@ -19702,6 +19769,9 @@ export const posed = (
 	// His act's own keys this time, in place of its anim's - a filmed finish
 	// (see moves/finish.ts).
 	keys?: [number, Pose][],
+	// Through his legs or behind his back, a bounce that takes it across on
+	// the move (see moveOver).
+	by?: DribbleMove,
 ): Pose => {
 	// BACKING UP WITH IT - a step back off his man, round out of a corner the
 	// way he came - he is in his dribble still: the dribble walk laid going
@@ -19720,7 +19790,7 @@ export const posed = (
 	if (dribble !== undefined && !MOVES.has(anim)) {
 		const own = OWN_SWING.has(as);
 		const side = own && (hand ?? "R") === "L" ? "N" : "F";
-		return dribbleArm(
+		const on = dribbleArm(
 			protect(
 				attacking(
 					easy(q, as, calm, tight, flair, at, side, ready),
@@ -19746,6 +19816,9 @@ export const posed = (
 			own,
 			spot,
 		);
+		return leaves && by && by !== "front"
+			? moveOver(on, by, leaves, dribble)
+			: on;
 	}
 	return targetHands(q, as, target);
 };

@@ -3,11 +3,13 @@ import {
 	CAM_HOLD,
 	cameraSized,
 	courtFit,
+	depthOf,
 	dodgeFor,
 	makeCamera,
 	MAIN_RIG,
 	operate,
 	project,
+	topDepth,
 	type Operator,
 } from "./camera.ts";
 import { benchX, COURT_H, COURT_W, HUDDLE_Y, type Side } from "./geometry.ts";
@@ -28,6 +30,39 @@ const game = (seed: string) => {
 };
 
 describe("3D camera", () => {
+	test("the top of what is stood up is as far off as a man's head there is", () => {
+		const shot = { x: 47, y: 0, z: 3, width: 20 };
+		const foot = { x: 44, y: -10.75, z: 1.6 };
+		const head = { ...foot, z: 6.2 };
+		const topOf = (at: { x: number; y: number; z: number }) => {
+			const cam = makeCamera(shot, 1000, 560, {
+				...MAIN_RIG,
+				upright: false,
+				at,
+			});
+			const a = project(cam, foot);
+			const b = project(cam, head);
+			return {
+				said: topDepth(cam, a.depth, b.y, a.y - b.y),
+				real: depthOf(cam, head),
+				foot: a.depth,
+			};
+		};
+		// (Up in the stands: nearer than his feet.)
+		const high = topOf({ x: 44, y: 60, z: 30 });
+		assert.closeTo(high.said, high.real, 0.05);
+		assert.isBelow(high.said, high.foot - 1);
+		const low = topOf({ x: 44, y: 20, z: 0.5 });
+		assert.closeTo(low.said, low.real, 0.05);
+		assert.isAtLeast(low.said, low.foot - 0.05);
+		// (Straight over him: no nearer than he is tall.)
+		const over = topOf({ x: 44, y: -10.7, z: 40 });
+		assert.isAtLeast(over.said, 40 - 1.6 - 6);
+		assert.isAtMost(over.said, over.foot);
+		// (Upright, all of him is where his feet are.)
+		const main = makeCamera(shot, 1000, 560);
+		assert.strictEqual(topDepth(main, 60, 100, 80), 60);
+	});
 	// However tight the play wants it, both sidelines stay in the picture:
 	// the near one above the bottom edge, the far one's players below the top.
 	test("the whole floor stays in the picture, sideline to sideline", () => {
@@ -407,11 +442,11 @@ describe("3D looks round the building", () => {
 			const { tl, players } = game(seed);
 			for (const s of tl.shots) {
 				const t = (s.t0 + s.t1) / 2;
-				const narrow = huddles % 2 === 1;
-				const view = arenaAim(tl, t, narrow)!;
-				if (view.rig === MAIN_RIG || s.kind !== "wide") {
+				if (arenaKindAt(tl, t) !== "huddle") {
 					continue;
 				}
+				const narrow = huddles % 2 === 1;
+				const view = arenaAim(tl, t, narrow)!;
 				const m = momentAt(tl, t, players, () => body);
 				const cam = makeCamera(
 					view.shot,

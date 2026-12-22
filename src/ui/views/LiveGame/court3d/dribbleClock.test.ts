@@ -64,21 +64,51 @@ test("sound, floor contact and hand changes agree in both directions", () => {
 	}
 });
 
-test("a moving behind-the-back attempt uses the front crossover clock", () => {
-	const seg = { ...cross, move: "back" as const };
-	const tl = timeline([seg], 250);
+test("on the move he takes it behind his back, and through his legs in step", () => {
 	// Movement is supplied by the resolver, so the track only needs an identity.
-	tl.tracks.set(7, {} as import("./director.ts").Track);
+	const track = {} as import("./director.ts").Track;
 	let probes = 0;
 	const moving = () => {
 		probes++;
 		return true;
 	};
-	const sample = crossSample(tl, seg, 110, moving);
-	assert.equal(sample.move, "front");
-	assert.equal(sample.hand, "R");
-	eachContact(tl, moving, (_, t) => assert.equal(t, 105));
+	const back = { ...cross, move: "back" as const };
+	const tl = timeline([back], 250);
+	tl.tracks.set(7, track);
+	assert.equal(crossSample(tl, back, 110, moving).move, "back");
+	eachContact(tl, moving, (_, t) => assert.equal(t, 125));
 	assert.equal(probes, 1);
+	// His right foot out in front from 110 ms on: down then, not before - and
+	// with his feet together, or the other one in front, in front of him.
+	for (const [apart, move] of [
+		[-2, "legs"],
+		[0, "front"],
+		[2, "front"],
+	] as const) {
+		const legs = { ...cross, move: "legs" as const };
+		const tl = timeline([legs], 250);
+		tl.tracks.set(7, track);
+		const feet = (_: unknown, t: number) => ({
+			apart: t >= 110 ? apart : 0,
+			f: 0.2,
+			s: 0,
+		});
+		const got = crossSample(tl, legs, 5, moving, feet);
+		assert.equal(got.move, move);
+		if (move === "legs") {
+			assert.isAtLeast(got.impact, 110);
+			assert.deepEqual(got.gap, { f: 0.2, s: 0 });
+			// (His keys' own time: on the floor at theirs, whenever it is.)
+			const at = crossSample(tl, legs, got.impact, moving, feet);
+			assert.closeTo(at.ph, MOVE_BALL.legs.down, 1e-9);
+			assert.equal(at.hand, "R");
+			assert.closeTo(
+				crossSample(tl, legs, got.impact - 1e-6, moving, feet).ph,
+				at.ph,
+				1e-6,
+			);
+		}
+	}
 });
 
 test("rate changes preserve beat boundaries, including a change at the floor", () => {

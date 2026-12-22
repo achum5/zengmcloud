@@ -9,6 +9,7 @@
 // own live game, which its user is watching, is let go instead, as BBGM lets
 // go what pops up on the live game page.
 
+import { writingClockGames } from "./clockGames.ts";
 import {
 	eventGivesAwayLiveGame,
 	getLiveGate,
@@ -24,6 +25,8 @@ type HeldEvent = {
 	type: string;
 	tids?: number[];
 	season?: number;
+	// The games it's news of, where it says nothing of them itself.
+	gids?: number[];
 };
 
 type Held = {
@@ -40,27 +43,40 @@ let held: Held[] = [];
 // (Never more than a few days' worth.)
 const MAX_HELD = 100;
 
-// Whether this story gives a game still being played live away. Never
-// throws: on trouble it is shown, as before.
-const givesAway = async (event: HeldEvent) => {
+// What a story is held against to see if it gives a game still being played
+// live away. Undefined: no game is. Never throws: on trouble the story is
+// shown, as before.
+const lookForLive = async () => {
 	if (liveSpoilerGids().size === 0) {
-		return false;
+		return undefined;
 	}
 	try {
 		const gate = await getLiveGate();
-		return eventGivesAwayLiveGame(event, gate, await liveEventCutoffs(gate));
+		return { gate, cutoffs: await liveEventCutoffs(gate) };
 	} catch (error) {
 		console.error("Live game pop-up check failed", error);
-		return false;
+		return undefined;
 	}
 };
+type Live = Awaited<ReturnType<typeof lookForLive>>;
+const givesAway = (event: HeldEvent, live: Live) =>
+	live !== undefined &&
+	(event.gids?.some((gid) => live.gate.hidden.has(gid)) ||
+		eventGivesAwayLiveGame(event, live.gate, live.cutoffs));
+
+// The games that were live when the ones held were last gone through.
+let heldFor: string | undefined;
+const liveNow = () => [...liveSpoilerGids()].sort((a, b) => a - b).join(",");
 
 // Shows the pop-up now, or holds it till the game it gives away is over.
 export const showOrHoldNotification = async (
 	event: HeldEvent,
 	show: () => void,
 ) => {
-	if (await givesAway(event)) {
+	// (While results of games on the league's clock are being written, whose
+	// news it is can't be told yet: looked at once they are.)
+	const writing = writingClockGames();
+	if (writing || givesAway(event, await lookForLive())) {
 		held.push({
 			event,
 			lid: g.get("lid"),
@@ -70,6 +86,9 @@ export const showOrHoldNotification = async (
 		if (held.length > MAX_HELD) {
 			held = held.slice(-MAX_HELD);
 		}
+		if (writing) {
+			heldFor = undefined;
+		}
 		return;
 	}
 	show();
@@ -78,17 +97,20 @@ export const showOrHoldNotification = async (
 // Whenever the games held back change (sync/connect.ts recheckLiveSpoilers):
 // the pop-ups that give nothing away any more go up, in the order they came.
 export const releaseHeldNotifications = async () => {
-	if (held.length === 0) {
+	const now = liveNow();
+	if (held.length === 0 || heldFor === now || writingClockGames()) {
 		return;
 	}
+	heldFor = now;
 	const items = held;
 	held = [];
 	const still: Held[] = [];
+	const live = await lookForLive();
 	for (const item of items) {
 		if (item.lid !== g.get("lid")) {
 			continue;
 		}
-		if (await givesAway(item.event)) {
+		if (givesAway(item.event, live)) {
 			still.push(item);
 		} else if (item.ownGid === undefined) {
 			item.show();

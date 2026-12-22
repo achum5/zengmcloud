@@ -18,7 +18,8 @@ import {
 	bowlMatrix,
 	LIGHT_URL,
 } from "./bowlData.ts";
-import { boxInSight } from "./bowlChunks.ts";
+import { type BowlChunk, boxInSight } from "./bowlChunks.ts";
+import { seatDrawn, seatParts, type SeatParts } from "./bowlSeats.ts";
 import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import {
@@ -54,7 +55,14 @@ import {
 	hangBanners,
 } from "./bannerData.ts";
 import { glForced } from "./sculptGl.ts";
-import { KEEP_MS, unusedFor } from "./letGo.ts";
+import {
+	canPaintAgain,
+	drawableNow,
+	KEEP_MS,
+	onCard,
+	sentToCard,
+	unusedFor,
+} from "./letGo.ts";
 
 // THE BOWL ON THE GRAPHICS CARD (see bowlData.ts): drawn each frame into a
 // picture of its own the size of the game's, and that laid down first, under
@@ -839,6 +847,8 @@ type Card = {
 	fan3dVao?: WebGLVertexArrayObject;
 	// What each of those reads a seat at a time (see pointFrom).
 	seatInst: Inst[];
+	// A seat's triangles as they are drawn (see bowlSeats.ts).
+	seatParts: SeatParts;
 	fanInst: Inst[];
 	fan3dInst: Inst[];
 	// Their pictures, while they are wanted (see sheetsOf); each fan's
@@ -1063,6 +1073,7 @@ const upload = (
 		gl.TEXTURE_MAG_FILTER,
 		sharp ? gl.NEAREST : gl.LINEAR,
 	);
+	drawableNow(canvas);
 	const sendIt = (pic: CardPic) => {
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 		gl.texImage2D(
@@ -1083,6 +1094,20 @@ const upload = (
 		gl.generateMipmap(gl.TEXTURE_2D);
 	} else {
 		sendPicture(gl, slot.tex, canvas, sendIt, { mips: true });
+	}
+	// (Of the boards' own only the card's kept: see letGo.ts paintedAgain.)
+	if (slot.kept && canPaintAgain(canvas)) {
+		const made = slot.tex;
+		onCard(gl, canvas, () => {
+			if (slot.kept!.get(canvas) === made) {
+				slot.kept!.delete(canvas);
+				gl.deleteTexture(made);
+				if (slot.canvas === canvas) {
+					slot.canvas = undefined;
+				}
+			}
+		});
+		sentToCard(canvas);
 	}
 };
 // THE PAINTED CROWD'S PICTURE (see bowlFans.ts paintFanPool), bound: sent
@@ -1237,7 +1262,8 @@ const onto = (
 	);
 	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
 	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
-	buffer(gl, model.index, gl.ELEMENT_ARRAY_BUFFER);
+	const parts = seatParts(model);
+	buffer(gl, parts.index, gl.ELEMENT_ARRAY_BUFFER);
 	const seatInst = instOf(gl, seats, [
 		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
 		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
@@ -1386,6 +1412,7 @@ const onto = (
 		seatVao,
 		fanVao,
 		seatInst,
+		seatParts: parts,
 		fanInst: fanInstOf(fans),
 		fan3dInst: [],
 		cardVao,
@@ -2180,11 +2207,18 @@ export const nearShown = (cam: Camera, bowl: Bowl) =>
 	cam.pos.y < bowl.anchors.y1 + 0.5 || cam.fwd.y > -0.25;
 
 // What of the bowl to draw, in runs (where from, how many): of its opaque
-// indices, of its seats (and the fans in them) - the pieces of it in sight,
+// indices, of the fans in its seats, of the seats (each run of them with as
+// many of a seat's corners as `corners` says) - the pieces of it in sight,
 // the near side's left out if `away` (see nearShown).
-const runsOf = (bowl: Bowl, m: Float32Array, away: boolean) => {
+const runsOf = (
+	bowl: Bowl,
+	m: Float32Array,
+	away: boolean,
+	corners: (ch: BowlChunk) => number,
+) => {
 	const tris: number[] = [];
-	const seats: number[] = [];
+	const fans: number[] = [];
+	const seats: { at: number; n: number; corners: number }[] = [];
 	const add = (runs: number[], at: number, n: number) => {
 		const k = runs.length;
 		if (n === 0) {
@@ -2201,9 +2235,19 @@ const runsOf = (bowl: Bowl, m: Float32Array, away: boolean) => {
 			continue;
 		}
 		add(tris, ...ch.tri);
-		add(seats, ...ch.seat);
+		add(fans, ...ch.seat);
+		const [at, n] = ch.seat;
+		if (n > 0) {
+			const last = seats.at(-1);
+			const much = corners(ch);
+			if (last?.corners === much && last.at + last.n === at) {
+				last.n += n;
+			} else {
+				seats.push({ at, n, corners: much });
+			}
+		}
 	}
-	return { tris, seats };
+	return { tris, fans, seats };
 };
 
 const paint = (
@@ -2267,64 +2311,19 @@ const paint = (
 	const away = !nearShown(cam, bowl);
 	const clear = bowl.clear - (away ? bowl.near.clear : 0);
 	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
-	// many runs of them, of its triangles, of its seats.)
-	const { tris, seats } = runsOf(bowl, m, away);
-
-	// The shell.
-	gl.useProgram(c.shell.p);
-	gl.uniformMatrix4fv(c.shell.u("uM"), false, m);
-	gl.uniform1f(c.shell.u("uUnit"), bowl.unit);
-	gl.uniform1f(c.shell.u("uBright"), bowl.brightest);
-	gl.uniform1i(c.shell.u("uClear"), 0);
-	gl.uniform3fv(
-		c.shell.u(`uAlbedo[${TRIM}]`),
-		linear(look.trimColor ?? ALBEDO.trim!),
+	// many runs of them, of its triangles, of its fans, of its seats - and how
+	// much of each seat, see bowlSeats.ts.)
+	const { tris, fans, seats } = runsOf(bowl, m, away, (ch) =>
+		seatDrawn(c.seatParts, ch, cam, W),
 	);
-	gl.activeTexture(gl.TEXTURE1);
-	upload(gl, c.slots.wall, look.wall);
-	gl.activeTexture(gl.TEXTURE2);
-	upload(gl, c.slots.ribbon, look.ribbon);
-	const light = lightOf(c);
-	c.coming =
-		(!!c.bowl.lm && !light) ||
-		(!!bake && !baked && !!c.fanBake && !!c.bakeVao && !c.bakeFails);
-	gl.activeTexture(gl.TEXTURE5);
-	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
-	gl.uniform1f(c.shell.u("uLmOn"), light ? 1 : 0);
-	gl.bindVertexArray(c.shellVao);
+
 	const wide = bowl.index instanceof Uint32Array;
 	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
-	for (let i = 0; i < tris.length; i += 2) {
-		gl.drawElements(
-			gl.TRIANGLES,
-			tris[i + 1]!,
-			type,
-			tris[i]! * (wide ? 4 : 2),
-		);
-	}
 
-	// The seats.
-	gl.useProgram(c.seats.p);
-	gl.uniformMatrix4fv(c.seats.u("uM"), false, m);
-	gl.uniform1f(c.seats.u("uUnit"), bowl.unit);
-	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
-	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
-	gl.uniform3fv(
-		c.seats.u("uSeatDark"),
-		linear(look.seatDark ?? look.seatColor),
-	);
-	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
-	gl.bindVertexArray(c.seatVao);
-	for (let i = 0; i < seats.length; i += 2) {
-		pointFrom(gl, c.seatInst, seats[i]!);
-		gl.drawElementsInstanced(
-			gl.TRIANGLES,
-			bowl.seatModel?.index.length ?? 12,
-			gl.UNSIGNED_SHORT,
-			0,
-			seats[i + 1]!,
-		);
-	}
+	// WHAT IS IN FRONT FIRST: the fans, the seats they are in, then the
+	// building round them - each from the front row back (see bowlChunks.ts) -
+	// so most of what they cover is never worked out at all. A camera down at
+	// a broadcast's height has the stands for half its picture, five deep.
 
 	// The fans in them: the people rendered in Blender, once their
 	// pictures are in - painted till then.
@@ -2371,14 +2370,62 @@ const paint = (
 	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
 	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
 	const inst = fp === c.fans ? c.fanInst : c.fan3dInst;
-	for (let i = 0; i < seats.length; i += 2) {
-		pointFrom(gl, inst, seats[i]!);
+	for (let i = 0; i < fans.length; i += 2) {
+		pointFrom(gl, inst, fans[i]!);
 		gl.drawElementsInstanced(
 			gl.TRIANGLES,
 			6,
 			gl.UNSIGNED_SHORT,
 			0,
-			seats[i + 1]!,
+			fans[i + 1]!,
+		);
+	}
+
+	// The seats.
+	gl.useProgram(c.seats.p);
+	gl.uniformMatrix4fv(c.seats.u("uM"), false, m);
+	gl.uniform1f(c.seats.u("uUnit"), bowl.unit);
+	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
+	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
+	gl.uniform3fv(
+		c.seats.u("uSeatDark"),
+		linear(look.seatDark ?? look.seatColor),
+	);
+	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
+	gl.bindVertexArray(c.seatVao);
+	for (const { at, n, corners } of seats) {
+		pointFrom(gl, c.seatInst, at);
+		gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0, n);
+	}
+
+	// The shell.
+	gl.useProgram(c.shell.p);
+	gl.uniformMatrix4fv(c.shell.u("uM"), false, m);
+	gl.uniform1f(c.shell.u("uUnit"), bowl.unit);
+	gl.uniform1f(c.shell.u("uBright"), bowl.brightest);
+	gl.uniform1i(c.shell.u("uClear"), 0);
+	gl.uniform3fv(
+		c.shell.u(`uAlbedo[${TRIM}]`),
+		linear(look.trimColor ?? ALBEDO.trim!),
+	);
+	gl.activeTexture(gl.TEXTURE1);
+	upload(gl, c.slots.wall, look.wall);
+	gl.activeTexture(gl.TEXTURE2);
+	upload(gl, c.slots.ribbon, look.ribbon);
+	const light = lightOf(c);
+	c.coming =
+		(!!c.bowl.lm && !light) ||
+		(!!bake && !baked && !!c.fanBake && !!c.bakeVao && !c.bakeFails);
+	gl.activeTexture(gl.TEXTURE5);
+	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
+	gl.uniform1f(c.shell.u("uLmOn"), light ? 1 : 0);
+	gl.bindVertexArray(c.shellVao);
+	for (let i = 0; i < tris.length; i += 2) {
+		gl.drawElements(
+			gl.TRIANGLES,
+			tris[i + 1]!,
+			type,
+			tris[i]! * (wide ? 4 : 2),
 		);
 	}
 
