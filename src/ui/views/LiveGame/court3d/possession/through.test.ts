@@ -4153,29 +4153,34 @@ test("leave before a late trap when a hard drive still fits the pickup clock", (
 	assert.strictEqual(throughDrives(tracks), 0);
 });
 
-test("launch before help crosses the first step without moving pickup", () => {
-	const create = () => track([{ ...run(0, 4600, 48, 22), anim: "dribble" }]);
-	const free = create();
-	assert.strictEqual(throughDrives(new Map([[1, free]])), 1);
-	const x = spotAt(free, 2800).x;
-	assert.isAbove(48 - x, 1.5);
-	const handler = create();
-	const defender = track([{
-		...run(2200, 3400, x, x),
-		from: { x, y: 14 }, to: { x, y: 26 }, anim: "shuffle",
-	}]);
-	defender.pid = 2;
-	defender.team = 1;
-	const tracks = new Map([[1, handler], [2, defender]]);
-	assert.strictEqual(throughDrives(tracks), 1);
-	const move = handler.moves[0]!;
-	assert.isBelow(move.t0, free.moves[0]!.t0);
-	assert.strictEqual(move.t1, 4600);
-	assert.isAtLeast(runShape(26, (4600 - move.t0) / 1000).vc, 11);
-	for (let t = 2200; t <= 3400; t += 5) {
-		const a = spotAt(handler, t);
-		const b = spotAt(defender, t);
-		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
-	}
-	assert.strictEqual(throughDrives(tracks), 0);
-});
+for (const exit of [0, 4.8, 5.7]) {
+	test(`launch before help crosses the first step with a ${exit} ft/s pickup`, () => {
+		const create = () => track([{ ...run(0, 4600, 48, 22), anim: "dribble", v1: exit }]);
+		const free = create();
+		assert.strictEqual(throughDrives(new Map([[1, free]])), 1);
+		const crossing = exit ? 3000 : 2800;
+		const x = spotAt(free, crossing).x;
+		assert.isAbove(48 - x, 1.5);
+		const handler = create();
+		const defender = track([{
+			...run(crossing - 600, crossing + 600, x, x),
+			from: { x, y: 14 }, to: { x, y: 26 }, anim: "shuffle",
+		}]);
+		defender.pid = 2;
+		defender.team = 1;
+		const tracks = new Map([[1, handler], [2, defender]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		const move = handler.moves[0]!;
+		assert.isBelow(move.t0, free.moves[0]!.t0);
+		assert.strictEqual(move.t1, 4600);
+		const shape = runShape(26, (4600 - move.t0) / 1000, move.v0, move.v1);
+		assert.closeTo(shape.v1, exit, 1e-6);
+		assert.isAtLeast(shape.vc, 11 - 1e-6);
+		for (let t = crossing - 600; t <= crossing + 600; t += 5) {
+			const a = spotAt(handler, t);
+			const b = spotAt(defender, t);
+			assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+		}
+		assert.strictEqual(throughDrives(tracks), 0);
+	});
+}
