@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1744,
+		date: "2026-12-22",
+		text: "3D games: ball handlers bring the ball up the floor in the lanes NBA guards use, up either side as well as the middle, instead of straight up the middle every time. Guards come back for the throw-in, turn, and are on their way up the floor as they catch it.",
+	},
+	{
 		n: 1743,
 		date: "2026-12-22",
 		text: "3D games play out exactly the same on every device. Before, an iPhone and a computer could show the same game with players in slightly different places, now and then a different-looking play.",
