@@ -177,7 +177,7 @@ def pack(path, head, items):
                     "idx": put(np.asarray(idx).astype("<u2").tobytes()),
                 }
             )
-        meta["ids"][id] = {"bbox": it["bbox"], "lods": lods}
+        meta["ids"][id] = {"bbox": it["bbox"], "lods": lods, **it.get("more", {})}
         # (And what it does to his face round it, if anything - see
         # relief.py: heights a byte each, lo - top, then how dark.)
         r = it.get("relief")

@@ -5,7 +5,8 @@
 # card among the men (see src/ui/views/LiveGame/court3d/gpu/gear.ts, its
 # "held" set): each in his hand as his hand has it (see benchHeld.ts). And
 # what a man holds up in both hands to look at (see inHands.ts): his phone,
-# his hand of cards.
+# his hand of cards. And the coach's board, on his knee in the huddle, a play
+# half drawn on it.
 #
 # They move with the men, so no light is baked into a picture as the arena's
 # props' is: each point keeps only how much of the light from all round it
@@ -455,6 +456,59 @@ def cards():
     return pc
 
 
+# The coach's board (15 in by 10): white, a dark edge round it, half a court
+# marked out on it - the baseline at the far end from him, for the men
+# looking at it from there - and the play he is drawing: his men in the
+# team's color, theirs in dark crosses, the runs he wants. Its frame: x up
+# its length from its middle, y to its left, z out of its face.
+BOARD_L, BOARD_W, BOARD_T = 1.25, 0.84, 0.03
+INK = 0.006
+
+
+def board():
+    pc = Piece("board")
+    slab(pc, rounded(BOARD_L, BOARD_W, 0.05, 4), -BOARD_T / 2, BOARD_T / 2 - 0.004, ("body", "body", "body"), bevel=0.004)
+    slab(pc, rounded(BOARD_L - 0.05, BOARD_W - 0.05, 0.035, 4), BOARD_T / 2 - 0.006, BOARD_T / 2, ("white", "white", "white"))
+    top = BOARD_T / 2
+
+    def line(pts, mat, w=0.016, z=INK):
+        """Drawn from point to point, so wide, just proud of its face."""
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            d = math.hypot(x1 - x0, y1 - y0) or 1
+            nx, ny = -(y1 - y0) / d * w / 2, (x1 - x0) / d * w / 2
+            f = pc.bm.faces.new([pc.bm.verts.new((x, y, top + z)) for x, y in ((x0 - nx, y0 - ny), (x1 - nx, y1 - ny), (x1 + nx, y1 + ny), (x0 + nx, y0 + ny))])
+            f.material_index = MAT[mat]
+
+    def arc(cx, cy, r, a0, a1, n=12):
+        return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]
+
+    # (Half a court as wide as fits: 50 ft across it, so big a foot.)
+    ft = (BOARD_W - 0.14) / 50
+    base = BOARD_L / 2 - 0.11
+    at = lambda d, a: (base - d * ft, a * ft)
+    line([at(47, -25), at(0, -25), at(0, 25), at(47, 25), at(47, -25)], "body")
+    line([at(0, -8), at(19, -8), at(19, 8), at(0, 8)], "body")
+    line([(x, y) for x, y in arc(*at(19, 0), 6 * ft, 90, 270)], "body", 0.009)
+    line([at(0, -22), at(14, -22), *[(base - 5.25 * ft + x, y) for x, y in arc(0, 0, 23.75 * ft, 248, 112, 16)], at(14, 22), at(0, 22)], "body")
+    line(arc(*at(5.25, 0), 1.2 * ft, 0, 360, 8), "body", 0.014)
+    # (The five of his, and who is on them; the ball handler's drive off the
+    # screen, a cut to the corner.)
+    for d, a in ((29, 3), (24, -3), (20, 18), (4, -20), (8, 10)):
+        line(arc(*at(d, a), 1.7 * ft, 0, 360, 8), "ownHard", 0.02)
+    for d, a in ((26, 6), (17, 14), (6, -15), (10, 5)):
+        line([at(d - 1.4, a - 1.4), at(d + 1.4, a + 1.4)], "body", 0.018)
+        line([at(d - 1.4, a + 1.4), at(d + 1.4, a - 1.4)], "body", 0.018, INK + 0.002)
+    line([at(27, 1), at(22, -7), at(13, -6), at(8, -2)], "ownHard", 0.024, INK + 0.003)
+    line([at(10.5, -5), at(8, -2), at(12, -1.5)], "ownHard", 0.024, INK + 0.005)
+    line([at(18, 19.5), at(9, 22.5), at(4, 21)], "ownHard", 0.024, INK + 0.003)
+    # (Its face up: every line's.)
+    pc.bm.normal_update()
+    for f in pc.bm.faces:
+        if len(f.verts) == 4 and all(v.co.z > top + INK / 2 for v in f.verts) and f.normal.z < 0:
+            f.normal_flip()
+    return pc
+
+
 # Each piece: where his right hand holds it, where it stands on the floor
 # (its foot), and its business end (the spout's tip) - its own frame.
 PIECES = [
@@ -463,6 +517,7 @@ PIECES = [
     (worn(), (0, 0, 0), (0, 0, -1.0), (0, 0, 0)),
     (phone(), (0, 0, 0), (-PHONE_L / 2, 0, 0), (PHONE_L / 2, 0, 0)),
     (cards(), (0, 0, 0), (FAN_AT, 0, 0), (FAN_AT + CARD_L, 0, 0)),
+    (board(), (0, 0, 0), (-BOARD_L / 2, 0, 0), (BOARD_L / 2, 0, 0)),
 ]
 
 
@@ -549,8 +604,9 @@ if PREVIEW:
 # its piece leaves it: Cycles' ambient occlusion, baked onto the corners. The
 # file as gear.py's (see gear.ts), none of it with a floor round it.
 # (Cards stacked in a fan hide each other's corners, where the light is
-# kept: their faces, between, left as lit as the open air.)
-OPEN_AIR = {"cards": 0.92}
+# kept: their faces, between, left as lit as the open air. And the lines
+# on the board, its face.)
+OPEN_AIR = {"cards": 0.92, "board": 0.95}
 
 
 def bake_ao(ob):

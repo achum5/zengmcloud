@@ -48,6 +48,7 @@ import {
 	WEARS,
 	wearOf,
 } from "../meshBody.ts";
+import { type Lamps, LIT_FLOATS, litBy } from "../lamps.ts";
 import {
 	KIT_CLOTH_OPT,
 	MESH_PAINT,
@@ -1040,6 +1041,7 @@ const OWN_PAINT = [
 	"uHair",
 	"uOpt",
 	"uSee",
+	"uLamps",
 ];
 // And what is his alone of each point's numbers (see menRows), for him and
 // his reflection, drawn one man at a time (see menVert): his own (as in his
@@ -2527,6 +2529,8 @@ export type ManReady = {
 	mk: Float32Array;
 	foot: Float32Array;
 	see: Float32Array;
+	// What he is lit by, where he is (see lamps.ts litBy).
+	lit: Float32Array;
 	raised: [number, number];
 	local: Float32Array;
 	sheet?: PicCanvas;
@@ -2593,6 +2597,8 @@ export const readyMan = (
 	// The game's time (ms): how his cloth swings on after him goes by it
 	// (none: him stood still so).
 	now?: number,
+	// The lamps of the room he is in, if it has its own (see lamps.ts).
+	lamps?: Lamps,
 ): ManReady => {
 	// His masses as the sprite's sculptor has them, at the picture's own
 	// pixels (his hands, later), and his mesh's rig.
@@ -2624,6 +2630,7 @@ export const readyMan = (
 		mk: new Float32Array(mk.length),
 		foot: new Float32Array(foot.length),
 		see: new Float32Array(9),
+		lit: new Float32Array(LIT_FLOATS),
 		raised: [0, 0],
 		local: meshLocals(),
 		table: new Float32Array(MASS_TABLE.w * MASS_TABLE.h * 4),
@@ -2706,7 +2713,21 @@ export const readyMan = (
 			r.caps,
 		);
 	}
-	keyWay([tw.f, tw.s, tw.u], [rt.f, rt.s, rt.u], [0, 0, 1], r.key);
+	// What he is lit by, where his head is (see lamps.ts).
+	const top = rig.posed[HEAD_BONE]?.fr.h;
+	const c = Math.cos(st.yaw);
+	const s = Math.sin(st.yaw);
+	const out = (f: number, side: number) =>
+		[f * c + side * s, f * s - side * c] as const;
+	const [hx, hy] = out(top?.f ?? 0, top?.s ?? 0);
+	litBy(
+		lamps,
+		{ x: st.x + hx, y: st.y + hy, z: st.z + (top?.u ?? body.H * 0.9) },
+		[...out(tw.f, tw.s), tw.u],
+		[...out(rt.f, rt.s), rt.u],
+		r.lit,
+	);
+	keyWay([tw.f, tw.s, tw.u], [rt.f, rt.s, rt.u], [0, 0, 1], r.key, r.lit);
 	// (His face has one only where they are wanted: see look.ts `head3d`.)
 	r.headR = 0;
 	const neck = rig.posed[HEAD_BONE];
@@ -2903,7 +2924,7 @@ export const menRows = (
 		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
 		massed.sort((a, b) => a - b);
 		// (Each run of them in one go.)
-		for (let i = 0; i < massed.length;) {
+		for (let i = 0; i < massed.length; ) {
 			let j = i + 1;
 			while (j < massed.length && massed[j] === massed[j - 1]! + 1) {
 				j += 1;
@@ -3000,6 +3021,7 @@ const ownPut = (g: MenGl, k: number, man: ManReady) => {
 					: face.opt,
 	);
 	put("uSee", man.see, 3);
+	put("uLamps", man.lit);
 	const masses = g.ownAt.uN;
 	if (masses) {
 		g.ownI[(base + masses.at) / 4] = man.masses;

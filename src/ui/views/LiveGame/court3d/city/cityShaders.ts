@@ -13,9 +13,12 @@ const SCENE = `
 uniform mat4 uCam;
 uniform vec3 uEye;
 uniform vec3 uSunDir, uSun, uZenith, uHorizon, uGlow;
+uniform vec2 uGlowTo; // the way to where the sun is or went down
+uniform vec3 uTown; // the city's own light, back down off its sky
 uniform vec4 uAir; // 1 / metres let through, fog, fog's top, exposure
 uniform vec4 uNight; // lights on, time (s), lying snow, wet
 uniform vec4 uCloud; // how much, drift x, drift y, leaves
+uniform vec4 uSeason; // leaves turned, lawns green, offices lit, homes lit
 uniform vec3 uTeam;
 `;
 
@@ -31,10 +34,11 @@ float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a
 vec3 airOf(vec3 d) {
 	float h = max(d.z, 0.0);
 	vec3 c = mix(uHorizon, uZenith, 1.0 - exp(-h * 5.0));
-	vec2 a = normalize(d.xy + 1e-5), s = normalize(uSunDir.xy + 1e-5);
-	float near = max(dot(a, s), 0.0);
-	c += uGlow * pow(near, 5.0) * exp(-h * 6.0) * 0.8;
-	return c + uNight.x * vec3(0.026, 0.019, 0.013) * exp(-h * 15.0);
+	// (Toward the sun, or where it went down: red low, paler up, and half as
+	// much of it an eighth of the way round.)
+	float near = 0.5 + 0.5 * dot(normalize(d.xy + 1e-5), uGlowTo);
+	c += uGlow * (near * near * near) * exp(-h * vec3(15.0, 11.5, 8.0));
+	return c + uTown * exp(-h * 15.0);
 }
 vec3 skyOf(vec3 d, bool clouds) {
 	vec3 c = airOf(d);
@@ -45,8 +49,8 @@ vec3 skyOf(vec3 d, bool clouds) {
 		float n = fbm(p * vec2(1.0, 1.35));
 		float m = smoothstep(0.74 - uCloud.x * 0.62, 1.0 - uCloud.x * 0.42, n + 0.12 * uCloud.x);
 		float thick = smoothstep(0.35, 0.95, fbm(p * 1.9 + 4.0));
-		vec3 lit = uHorizon * 0.75 + uZenith * 0.35 + uSun * 0.16 + uGlow * 0.5 * pow(max(dot(normalize(d.xy), normalize(uSunDir.xy + 1e-5)), 0.0), 3.0);
-		lit = mix(lit, lit * 0.62, thick) + uNight.x * vec3(0.016, 0.0125, 0.011);
+		vec3 lit = uHorizon * 0.75 + uZenith * 0.35 + uSun * 0.16 + uGlow * 0.5 * pow(max(dot(normalize(d.xy), uGlowTo), 0.0), 3.0);
+		lit = mix(lit, lit * 0.62, thick) + uTown * 0.7;
 		c = mix(c, lit, m * smoothstep(0.012, 0.09, d.z) * 0.92);
 	}
 	return c;
@@ -99,7 +103,8 @@ float shade(vec3 p, vec3 n) {
 }
 vec3 lightOn(vec3 n, float sh) {
 	float up = n.z * 0.5 + 0.5;
-	return uSun * max(dot(n, uSunDir), 0.0) * sh + mix(uHorizon * 0.34, uZenith * 0.5 + uHorizon * 0.3, up) + uSun * vec3(0.075, 0.066, 0.054) * (1.25 - n.z);
+	float west = max(0.5 + 0.5 * dot(n.xy, uGlowTo), 0.0);
+	return uTown * (0.4 + up) + uGlow * (west * west * 0.13) + uSun * max(dot(n, uSunDir), 0.0) * sh + mix(uHorizon * 0.34, uZenith * 0.5 + uHorizon * 0.3, up) + uSun * vec3(0.075, 0.066, 0.054) * (1.25 - n.z);
 }
 `;
 
@@ -155,7 +160,7 @@ vec4 facade(vec3 p, vec3 n, float kind, float seed, vec3 base, float up, float d
 		float k = floor(kk), e2 = kk - k;
 		vec2 acc = vec2(0.0); vec3 tone = vec3(0.0);
 		float some = homes ? 0.3 : glass ? 0.33 : style == 3.0 ? 0.36 : 0.3;
-		float busy = some * (0.35 + 1.25 * hash(vec2(seed * 71.0, 2.0)));
+		float busy = some * (homes ? uSeason.w : uSeason.z) * (0.35 + 1.25 * hash(vec2(seed * 71.0, 2.0)));
 		bool cool = !homes && hash(vec2(seed, 9.0)) > 0.62;
 		for (int i = 0; i < 2; i++) {
 			float big = exp2(k + float(i)), w = i == 0 ? 1.0 - e2 : e2;
@@ -336,7 +341,8 @@ void main() {
 		float spots = noise(vP.xy * 0.08), broad = noise(vP.xy * 0.011);
 		base = mix(vec3(0.16, 0.155, 0.145), vec3(0.24, 0.225, 0.2), broad) * (0.8 + 0.4 * spots);
 		vec3 leaf = mix(vec3(0.15, 0.125, 0.075), vec3(0.055, 0.09, 0.03), uCloud.w);
-		vec3 lawn = mix(vec3(0.2, 0.18, 0.1), vec3(0.1, 0.155, 0.045), uCloud.w);
+		leaf = mix(leaf, mix(vec3(0.17, 0.07, 0.025), vec3(0.2, 0.135, 0.035), spots), uSeason.x * uCloud.w * 0.8);
+		vec3 lawn = mix(vec3(0.2, 0.18, 0.1), vec3(0.1, 0.155, 0.045), uSeason.y);
 		vec3 grass = mix(lawn, leaf, smoothstep(0.52, 0.85, g)) * (0.7 + 0.6 * spots);
 		base = mix(base, grass, smoothstep(0.12, 0.4, g));
 		base = mix(base, vec3(0.085, 0.087, 0.092), smoothstep(0.2, 0.6, road));
@@ -350,9 +356,10 @@ void main() {
 		n.xy = n.xy * 1.9 + steep * 3.2 * ridge; n = normalize(n);
 		float high0 = s3.b * 255.0 * 18.0;
 		float t = noise(vP.xy * 0.0021) * 0.6 + noise(vP.xy * 0.0009) * 0.4;
-		vec3 dry = mix(vec3(0.19, 0.165, 0.11), vec3(0.105, 0.12, 0.06), uCloud.w * uWild);
+		vec3 dry = mix(vec3(0.19, 0.165, 0.11), vec3(0.105, 0.12, 0.06), uSeason.y * uWild);
 		dry = mix(vec3(0.175, 0.128, 0.09), dry, smoothstep(0.0, 0.5, uWild));
 		vec3 wood = mix(vec3(0.036, 0.04, 0.026), vec3(0.026, 0.042, 0.02), uCloud.w);
+		wood = mix(wood, mix(vec3(0.085, 0.045, 0.02), vec3(0.09, 0.066, 0.024), t), uSeason.x * uCloud.w * 0.75);
 		base = mix(dry, wood, smoothstep(0.15, 0.7, pic.g + (t - 0.5) * 0.3));
 		base = mix(base, vec3(0.19, 0.185, 0.175) * (0.75 + 0.5 * t), pic.r * 0.8);
 		// Snow on the heights, and what's lying.
@@ -397,7 +404,7 @@ void main() {
 	// A crown: round, its edge and its light broken up by its leaves.
 	float t = noise(vQ * 3.1 + vS * 91.0), t2 = noise(vQ * 7.5 + vS * 37.0);
 	float r = length(vQ * vec2(1.0, vQ.y < 0.0 ? 0.92 : 1.0)) + (t - 0.5) * 0.5 + (t2 - 0.5) * 0.3;
-	float still = step(0.72, vS), leafy = max(uCloud.w, still);
+	float still = step(0.72, vS), leafy = max(clamp(uCloud.w * 1.7 - 0.7 * fract(vS * 5.3), 0.0, 1.0), still);
 	float soft = fwidth(vQ.x) * 1.2;
 	if (r > 0.86 + soft * 0.3 || (leafy < 0.5 && t2 > 0.74)) discard;
 	float up = sqrt(max(0.0, 1.0 - min(1.0, dot(vQ, vQ))));
@@ -405,6 +412,10 @@ void main() {
 	vec3 n = normalize(vR * vQ.x + vec3(0, 0, 1) * (vQ.y + 0.35) + toward * up * 0.9 + (t2 - 0.5) * 0.9);
 	vec3 bare = vec3(0.105, 0.082, 0.058);
 	vec3 leaf = mix(vec3(0.03, 0.055, 0.018), vec3(0.07, 0.095, 0.028), fract(vS * 7.0));
+	// (Each turning in its own time, to its own color.)
+	float own = fract(vS * 13.0);
+	vec3 gone = own < 0.3 ? vec3(0.19, 0.042, 0.018) : own < 0.65 ? vec3(0.23, 0.095, 0.02) : vec3(0.25, 0.165, 0.03);
+	leaf = mix(leaf, gone, (1.0 - still) * smoothstep(0.0, 0.45, uSeason.x - 0.5 * fract(vS * 3.7)));
 	vec3 base = mix(bare, leaf, leafy) * (0.55 + 0.9 * t);
 	base = mix(base, vec3(0.7), uNight.z * 0.45 * smoothstep(0.1, 0.7, n.z));
 	vec3 c = base * lightOn(n, shade(vP, vec3(0, 0, 1)));

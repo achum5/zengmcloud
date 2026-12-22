@@ -162,7 +162,7 @@ export const PRESS_STYLE: RoomStyle = {
 	fleck: ["carpet", "riser"],
 	pic: ["backdrop", "skirt", "tent"],
 	lamps: ["lightPanel", "softbox", "lens"],
-	exposure: 1.75,
+	exposure: 1.4,
 };
 // (Under the stage's lights, set up in front of them for the cameras:
 // bright, all but white - see Venue.tint.)

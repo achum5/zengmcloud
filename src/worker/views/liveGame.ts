@@ -195,6 +195,21 @@ export const championshipStakes = (game: {
 	};
 };
 
+// Which round (from 0) a playoff game with no date is in, by its series.
+const playoffRoundOf = async (game: Game) => {
+	if (!game.playoffs || game.date !== undefined) {
+		return;
+	}
+	const [a, b] = game.teams.map((t) => t.tid);
+	const row = await idb.merged.playoffSeries.get(game.season);
+	const round = row?.series.findLastIndex((series) =>
+		series.some(({ home, away }) =>
+			home.tid === a ? away?.tid === b : home.tid === b && away?.tid === a,
+		),
+	);
+	return round === undefined || round < 0 ? undefined : round;
+};
+
 // WHICH COURT A LIVE-SIM SIDE IS DRAWN ON.
 //
 // Normally the team's own, found by tid. But a SYNTHETIC GAME'S tid IS AN
@@ -765,7 +780,10 @@ export default defineView({
 					const venue = homeTeam?.venue;
 					// (And the city it is in, from the air: see CityFilm.tsx.)
 					if (homeTeam && !boxScore.neutralSite) {
-						ib.cityFilm = cityFilmOf(homeTeam, venue?.city, boxScore);
+						ib.cityFilm = cityFilmOf(homeTeam, venue?.city, boxScore, {
+							numGames: g.get("numGames", boxScore.season),
+							round: await playoffRoundOf(boxScore),
+						});
 					}
 					if (venue) {
 						ib.leadIn = {

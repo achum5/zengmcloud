@@ -1331,11 +1331,131 @@
 }
 // (A playoff game: the line clear of the series' tag above it and of the
 // tab under it.)
-.lh-gc-upcoming .lh-gc-has-series > .lh-gc-mid {
+:is(.lh-gc-upcoming, .lh-gc-live) .lh-gc-has-series > .lh-gc-mid {
 	margin-top: 1.4rem;
 }
-.lh-gc-upcoming .lh-gc-has-series.lh-gc-has-acts > .lh-gc-mid {
+:is(.lh-gc-upcoming, .lh-gc-live)
+	.lh-gc-has-series.lh-gc-has-acts
+	> .lh-gc-mid {
 	margin-bottom: 1.65rem;
+}
+
+// A GAME BEING PLAYED LIVE (LeagueHub/LiveCard): the played card with the
+// quarter over the clock on its tab and watch it hung from its foot; under it
+// each team's chance to win, the score by quarter and what's going on.
+// (Nothing drawn for the ones scrolled away: a dozen clocks move every
+// second.)
+.lh-game:has(> .lh-gc-live) {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 13rem;
+}
+.lh-gc-clock {
+	display: flex;
+	flex-direction: column;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+// (On one line on a phone, and under a network - which on a phone takes the
+// room of the pregame line.)
+.lh-gc-mid-national .lh-gc-clock {
+	flex-direction: row;
+	justify-content: center;
+	gap: 0.3rem;
+}
+@container lh-gc (max-width: 559px) {
+	.lh-gc-clock {
+		flex-direction: row;
+		justify-content: center;
+		gap: 0.25rem;
+	}
+	.lh-gc-mid-national .lh-gc-line {
+		display: none;
+	}
+	// (Clear of the tab under it.)
+	.lh-gc-live .lh-gc-mid {
+		margin-bottom: 1.4rem;
+	}
+	.lh-gc-mid-national .lh-gc-net .national-tag img {
+		height: 0.95rem;
+	}
+}
+.lh-gc-card > button.lh-gc-cover {
+	padding: 0;
+	border: 0;
+	background: none;
+}
+.lh-gc-live .lh-gc-card > .lh-gc-acts {
+	z-index: 3;
+}
+.lh-gc-chance {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.4rem 0.15rem 0;
+	b {
+		min-width: 2.2rem;
+		font-size: 0.78rem;
+		font-weight: 800;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		&:last-child {
+			text-align: right;
+		}
+	}
+}
+.lh-gc-chance-bar {
+	flex: 1;
+	display: flex;
+	gap: 2px;
+	height: 0.45rem;
+	span {
+		background: var(--gc-a-bg);
+		box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.35);
+		border-radius: 0.15rem 0 0 0.15rem;
+	}
+	span + span {
+		flex: 1;
+		background: var(--gc-h-bg);
+		border-radius: 0 0.15rem 0.15rem 0;
+	}
+}
+.lh-gc-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem 1rem;
+	padding: 0.35rem 0.15rem 0;
+}
+.lh-gc-periods {
+	font-size: 0.75rem;
+	font-weight: 700;
+	line-height: 1.35;
+	font-variant-numeric: tabular-nums;
+	th,
+	td {
+		min-width: 1.9rem;
+		padding: 0;
+		text-align: center;
+	}
+	th:first-child {
+		padding-right: 0.5rem;
+		text-align: left;
+	}
+	thead th {
+		font-size: 0.62rem;
+		color: var(--bs-secondary-color);
+	}
+}
+.lh-gc-going {
+	font-size: 0.75rem;
+	line-height: 1.35;
+	text-align: right;
+	color: var(--bs-secondary-color);
+	b {
+		color: var(--bs-emphasis-color);
+	}
 }
 
 // ON A PHONE, the same card made small: the colored ends with their
@@ -1445,10 +1565,12 @@
 	.lh-gc-has-series .lh-gc-mid:has(.lh-gc-net) {
 		margin-top: 1.05rem;
 	}
-	.lh-gc-upcoming .lh-gc-has-series > .lh-gc-mid {
+	:is(.lh-gc-upcoming, .lh-gc-live) .lh-gc-has-series > .lh-gc-mid {
 		margin-top: 1.15rem;
 	}
-	.lh-gc-upcoming .lh-gc-has-series.lh-gc-has-acts > .lh-gc-mid {
+	:is(.lh-gc-upcoming, .lh-gc-live)
+		.lh-gc-has-series.lh-gc-has-acts
+		> .lh-gc-mid {
 		margin-bottom: 1.35rem;
 	}
 	.lh-gc-line {

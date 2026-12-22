@@ -1,6 +1,7 @@
 import { CAM_WRIST_R, camPoint, cameraDown } from "../cameraHold.ts";
 import { nearInSight } from "../bowlChunks.ts";
 import { COURT_W } from "../geometry.ts";
+import { type Lamps, LIT_FLOATS, litBy } from "../lamps.ts";
 import { REAL_CLOTH, REAL_FOAM, REAL_LEATHER, REAL_LIT } from "../meshGl.ts";
 import type { PlayerState } from "../evaluate.ts";
 import type { V3 } from "../poses.ts";
@@ -208,7 +209,7 @@ export const mergeGear = (gears: readonly Gear[]): Gear => {
 // then) - and what the bench picks up, if it comes.
 const FILES = [
 	{ name: "gear", v: 2 },
-	{ name: "held", v: 3 },
+	{ name: "held", v: 4 },
 ] as const;
 const files: { loading?: boolean; loaded?: Gear; failed?: number }[] =
 	FILES.map(() => ({}));
@@ -447,6 +448,7 @@ void main() {
 	}
 	oCol = vec4(clamp(c, 0.0, 1.0) * uTint, 1.0);
 }`;
+const LIT = new Float32Array(LIT_FLOATS);
 const LOCS = ["aPos", "aMa", "aNor", "iAt", "iO", "iX", "iZ"];
 
 export type GearGl = {
@@ -597,7 +599,8 @@ const TALL = 11;
 // what is in front of them. `ones` each piece where it is; `toward` the way
 // to the camera across the floor, `right` the camera's right (the world's);
 // `tint` a room's light on it (see scene.ts Venue.tint); `eye` where the
-// camera is.
+// camera is; `lamps` that room's own, if it has them (see lamps.ts) - as
+// they are in the middle of all that is drawn.
 export const gearDraw = (
 	gl: WebGL2RenderingContext,
 	g: GearGl,
@@ -607,6 +610,7 @@ export const gearDraw = (
 	right: readonly [number, number, number],
 	tint: readonly number[],
 	eye: { x: number; y: number; z: number },
+	lamps?: Lamps,
 ) => {
 	if (ones.length === 0) {
 		return;
@@ -631,6 +635,7 @@ export const gearDraw = (
 	const { data } = g;
 	const spans: { p: GearPiece; first: number; n: number }[] = [];
 	let at = 0;
+	const mid = { x: 0, y: 0, z: 0 };
 	for (const [p, list] of groups) {
 		const first = at;
 		for (const one of list) {
@@ -638,6 +643,9 @@ export const gearDraw = (
 				break;
 			}
 			data.set(one.at, at * PER_ONE);
+			mid.x += one.at[0]!;
+			mid.y += one.at[1]!;
+			mid.z += one.at[2]!;
 			at += 1;
 		}
 		if (at > first) {
@@ -655,6 +663,10 @@ export const gearDraw = (
 	gl.uniform1iv(u("uKind"), g.kind);
 	gl.uniform3f(u("uToward"), toward[0], toward[1], toward[2]);
 	gl.uniform3f(u("uRight"), right[0], right[1], right[2]);
+	mid.x /= at;
+	mid.y /= at;
+	mid.z /= at;
+	gl.uniform4fv(u("uLamps"), litBy(lamps, mid, toward, right, LIT));
 	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
 	gl.uniform3f(u("uEye"), eye.x, eye.y, eye.z);
 	gl.enable(gl.DEPTH_TEST);
