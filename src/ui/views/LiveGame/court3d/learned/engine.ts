@@ -31,6 +31,7 @@ import {
 	cornerThree,
 	ownHoldLogs,
 	ownKeep,
+	ownWay,
 	playedOn,
 } from "./ownTouch.ts";
 import { ownCatchRank, RIM_CATCH_W, rimCatchRank } from "./rimCatch.ts";
@@ -62,6 +63,8 @@ import {
 	FORM_ROOM,
 	formClass,
 	formRoom,
+	passLenOf,
+	passLenRow,
 	MATE_CAP,
 	MATE_REACH,
 	MATE_RIM,
@@ -139,7 +142,14 @@ import {
 	coverPlace,
 } from "./coverage.ts";
 import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
-import { PACE_BAND, PACE_K, PACE_W, paceAt, paceCell } from "./catchPace.ts";
+import {
+	PACE_BAND,
+	PACE_K,
+	PACE_W,
+	paceAt,
+	paceCell,
+	paceToGo,
+} from "./catchPace.ts";
 import {
 	LEAN_SOON,
 	LOOK_AHEAD,
@@ -629,6 +639,10 @@ const OWN_SLACK = 10;
 // passes on trips of 6-9 and 9-13 s 2.1 and 3.1, NBA 2.0 and 3.0.)
 const EARLY_W = 0.6;
 const LAST_W = 3;
+// How much ownTouch.ts ownWay counts, a power of it: fitted to how often a
+// mate 28 ft and more from the shooter had it in the second and a third
+// before his own touch (2,102 NBA trips replayed).
+const OWN_WAY = 2;
 // A pass is in the air this long at the least (tenths): 0.2 s, and no
 // quicker than 48 ft a second (an NBA pass at its fastest) - as the floor's
 // splice draws it (see floor/inGame.ts AIR_LEAST, PASS_TOP).
@@ -2348,6 +2362,24 @@ export const playLearned = (
 	const paceP = new Float64Array(10);
 	const paceC = new Int32Array(10).fill(-1);
 	const paceBy = new Float64Array(AHEAD + 1);
+	// (As quick, at the least, as the way to where he is to be by his man's
+	// catch asks: his place among NBA men's pace drawn knowing nothing of how
+	// far he was to go, he got two thirds of the way there - catchPace.ts.)
+	const paceForWay = (t: number): void => {
+		if (!plan) {
+			return;
+		}
+		const c = plan.c;
+		paceP[holder] = paceToGo(
+			paceC[holder]!,
+			paceP[holder]!,
+			c - t,
+			Math.hypot(
+				S.KXY[(c * 10 + holder) * 2]! - gen[(t * 10 + holder) * 2]!,
+				S.KXY[(c * 10 + holder) * 2 + 1]! - gen[(t * 10 + holder) * 2 + 1]!,
+			),
+		);
+	};
 	const paceOn = (cfg.catchPace ?? 1) !== 0;
 	const onShooter = r.on ?? -1;
 	const onTo = r.onTo ?? r.shooter;
@@ -2945,6 +2977,15 @@ export const playLearned = (
 				? rem - lastTo
 				: rem - lastTo - HOLD_LEAST - airLeast(apart(j, shooter)),
 		);
+		// (A shot off no credited pass: how likely a mate's catch c tenths on is
+		// to be followed by the shooter's own touch when it is due, that far
+		// from him - ownTouch.ts ownWay. Else, and for the shooter, all one.)
+		const wayW = cfg.ownWay ?? OWN_WAY;
+		const wayOn = wayW > 0 && Number.isFinite(ownL) && ownL >= 0;
+		const onWay = (j: number, c: number): number =>
+			wayOn && j !== shooter
+				? ownWay((rem - lastTo - c) / 10, apart(j, shooter)) ** wayW
+				: 1;
 		// (Looking elsewhere, due to let it go: only a man who can have it
 		// now, the ball there within `look` tenths of as soon as it can be,
 		// by how open the way to him is - see LANE_WAIT.)
@@ -3090,7 +3131,7 @@ export const playLearned = (
 				const e = Math.exp(d[b]! - mx);
 				all += e;
 				if (b >= lo && b < hi) {
-					fit += e;
+					fit += e * onWay(mates[q]!, 2 * b + 1 - since);
 				}
 			}
 			lp[q] = lp[q]! + Math.log(Math.max(fit / all, 1e-6));
@@ -3244,6 +3285,9 @@ export const playLearned = (
 			if (!dl.some(Number.isFinite)) {
 				dl[Math.min(lo, dl.length - 1)] = 0;
 			}
+			for (let b = lo; wayOn && b < Math.min(hi, dl.length); b++) {
+				dl[b] = dl[b]! + Math.log(onWay(j, 2 * b + 1 - since));
+			}
 			const b = pickFrom(dl, rng);
 			const drawn = (b + rng.next()) * 0.2 - since / 10;
 			const rest = drawn - wc / 10;
@@ -3388,15 +3432,28 @@ export const playLearned = (
 								laneFt(Math.hypot(x - RIM_X, y - RIM_Y), CL.ft) - wayOpen(x, y),
 							)
 						: 0;
+				// (... nor a mate's too far from where the shooter is going for
+				// the time to his own touch: ownWay.)
+				const way =
+					wayOn && j !== shooter
+						? Math.log(
+								ownWay(
+									(rem - lastTo - dtf) / 10,
+									Math.hypot(
+										x - xy[2 * shooter]! - v[2 * shooter]! * ahead,
+										y - xy[2 * shooter + 1]! - v[2 * shooter + 1]! * ahead,
+									),
+								),
+							)
+						: 0;
 				return (
-					-(
-						miss * miss +
+					way -
+					(miss * miss +
 						cw * inside * inside +
 						kw * crowd * crowd +
 						rimW * off * off +
-						CL.w * shut * shut
-					) /
-					(2 * cfg.gsig * cfg.gsig)
+						CL.w * shut * shut) /
+						(2 * cfg.gsig * cfg.gsig)
 				);
 			});
 			[lx, ly] = cand[pickFrom(lw, rng)]!;
@@ -4916,6 +4973,13 @@ export const playLearned = (
 			const b = Math.floor(rng.next() * (a + 1));
 			[todo[a], todo[b]] = [todo[b]!, todo[a]!];
 		}
+		// (The man throwing it first, by where it is to be caught, the rest
+		// round the two of them: laid after them, he was kept off each mate
+		// already down, and so away from the catch.)
+		if (pre > 0 && todo.includes(0)) {
+			todo.splice(todo.indexOf(0), 1);
+			todo.unshift(0);
+		}
 		const [, ny, gw] = cfg.formGrid;
 		const fctx = ratedCtx(ctx, holder);
 		const fper = ratedPer(per, mates);
@@ -4935,6 +4999,18 @@ export const playLearned = (
 			// (Off the man it is for, the man throwing it, the shooter, by where
 			// he has it: FORM_ROOM, mateRoom.ts.)
 			const FR = cfg.formRoom ?? FORM_ROOM;
+			// (The man throwing it, by how long a pass that makes it: PASS_LEN.)
+			const lenW = cfg.passLen ?? 1;
+			if (q === 0 && pre > 0 && lenW > 0) {
+				const row = passLenRow(dt);
+				for (let cell = 0; cell < lg.length; cell++) {
+					const len = Math.hypot(
+						(Math.floor(cell / ny) + 0.5) * gw - endk[2 * pre]!,
+						((cell % ny) + 0.5) * gw - endk[2 * pre + 1]!,
+					);
+					lg[cell] = lg[cell]! + lenW * passLenOf(row, len);
+				}
+			}
 			for (let o = 0; o < 5; o++) {
 				if (!placed[o] || (q === 0 && o === pre)) {
 					continue;
@@ -5747,6 +5823,7 @@ export const playLearned = (
 				);
 				paceC[holder] = paceCell(caughtR, v0, next);
 				paceP[holder] = paceRng.next();
+				paceForWay(t);
 			}
 		}
 		waitFor(t);

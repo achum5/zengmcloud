@@ -214,6 +214,15 @@ much of its own timing falls between the soonest and the latest it can be
 caught (`settings.planFit`), so with little time the ball goes where the time
 is.
 
+**The man throwing it comes to where NBA men threw it from.** He is laid first
+of the four at the next catch, by where it is to be caught and how long a pass
+that makes it (`PASS_LEN` in `mateRoom.ts`, `settings.passLen`), the rest round
+the two of them. His pace after his catch (`catchPace.ts`) is at the least what
+the way there asks (`paceToGo`). And on a trip with no pass credited, a mate
+far from the shooter is given it less, the less time there is to the shooter's
+own touch (`ownWay` in `ownTouch.ts`, `settings.ownWay`). Fitted on 2,102 trips
+of 21 SportVU games, checked by playing the same trips on from the same starts.
+
 **A pass is let go as NBA ones were.** Due to throw it, a man waits for the way
 to open by how open NBA ways were from there: by the rim they are tight, and
 men threw through them (`LANE_WAIT.from`, `WAY_FROM`). Still shut, he looks for
