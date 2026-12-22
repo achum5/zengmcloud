@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1857,
+		n: 1858,
 		date: "2026-12-22",
 		text: "Daily Schedule: on a computer, the best live game now plays in 3D by itself when you open today's page. Stop watching turns that off for the day. On phones, one slim row with the score and Start 3D takes the place of the big picture. The header and the ticker keep going while you watch there.",
+	},
+	{
+		n: 1857,
+		date: "2026-12-22",
+		text: "College tournaments are played on their real floors in 3D. Early-season events like the Maui Invitational, Players Era, Battle 4 Atlantis and Paradise Jam have the event's own court, 22 more conferences have the one from their 2026 tournament, and the NCAA Tournament has a floor for every site from 2027 on. It's in the real Team Info file: new leagues have it, and existing ones get it with Apply Team Info in League Settings.",
 	},
 	{
 		n: 1856,
