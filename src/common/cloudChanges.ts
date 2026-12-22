@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1724,
+		date: "2026-12-22",
+		text: "3D games on phones come up much sooner. A phone used to build the whole game before showing any of it. Now the picture comes up once the first part is built, and the rest is built while you watch.",
+	},
+	{
 		n: 1723,
 		date: "2026-12-22",
 		text: "The boards in 3D arenas look like a real arena's. The scorer's table, the ribbons, the scoreboard and the panels on the baskets show whole logos and names in bold display lettering, with nothing cut off at the ends. Each sponsor has its own lettering, and the table stays on sponsors and the home team during play instead of flashing DEFENSE.",
