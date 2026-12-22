@@ -214,29 +214,56 @@ describe("faces.js parts as 3D objects", () => {
 		expect(misc.ids.blush).toBeUndefined();
 		expect(misc.ids.freckles1).toBeUndefined();
 	});
-	test("each nose a real one: no finer than before, dark up its nostrils, its shadow on his lip under it", async () => {
+	test("each nose a real one: no finer than before, dark up its nostrils, its bridge straight", async () => {
 		const kit = await readPart("nose");
 		expect(Object.keys(kit.ids).length).toBe(17);
 		for (const [id, one] of Object.entries(kit.ids)) {
 			// (As many triangles as ever, each level: nothing more to draw.)
-			expect(one.lods.length, id).toBe(3);
+			expect(one.lods.length, id).toBe(4);
 			one.lods.forEach((l, i) => {
 				expect(l.idx.length / 3, `${id} ${i}`).toBeLessThanOrEqual(
-					[1400, 450, 140][i]!,
+					[1400, 450, 140, 60][i]!,
 				);
 			});
 			// (Dark up its nostrils.)
 			expect(Math.max(...one.lods[0]!.shade), id).toBeGreaterThan(150);
-			// (Its shade on his face: darkest under it, nothing at its edges.)
-			const r = one.relief!;
-			const at = (i: number, j: number) => r.d[j * r.w + i]!;
-			expect(Math.max(...r.d), id).toBeGreaterThan(60);
-			for (let i = 0; i < r.w; i++) {
-				expect(at(i, 0), id).toBe(0);
-				expect(at(i, r.h - 1), id).toBe(0);
+			// (Its bridge straight, never humped - Alex, 12-06: down its middle
+			// from under its root to where its tip rounds, nowhere far out past the line between.)
+			const [mid, root, foot] = one.pins!;
+			const l = one.lods[0]!;
+			const down: [number, number][] = [];
+			for (let i = 0; i < l.pos.length; i += 3) {
+				if (Math.abs(l.pos[i]! / kit.q - mid) < 1.6) {
+					down.push([l.pos[i + 1]! / kit.q, l.pos[i + 2]! / kit.q]);
+				}
 			}
-			// (No height of its own there: its mesh is it.)
-			expect(Math.max(...r.z), id).toBe(0);
+			const tip = down.reduce((a, b) => (b[1] > a[1] ? b : a));
+			const from = down
+				.filter(([y]) => y > root && y < root + 0.36 * (foot - root))
+				.reduce((a, b) => (b[1] > a[1] ? b : a));
+			for (const [y, z] of down) {
+				if (y > from[0] && y < from[0] + 0.7 * (tip[0] - from[0])) {
+					const line =
+						from[1] + ((y - from[0]) / (tip[0] - from[0])) * (tip[1] - from[1]);
+					expect(z - line, `${id} at ${y}`).toBeLessThan(0.11 * tip[1]);
+				}
+			}
+		}
+	});
+	test("each ear a real one: no more to draw than it was, dark in its bowl", async () => {
+		const kit = await readPart("ear");
+		expect(Object.keys(kit.ids).sort()).toEqual(["ear1", "ear2", "ear3"]);
+		for (const [id, one] of Object.entries(kit.ids)) {
+			expect(one.lods.length, id).toBe(4);
+			one.lods.forEach((l, i) => {
+				expect(l.idx.length / 3, `${id} ${i}`).toBeLessThanOrEqual(
+					[1700, 420, 150, 60][i]!,
+				);
+				for (const v of l.pos) {
+					expect(Number.isFinite(v), id).toBe(true);
+				}
+			});
+			expect(Math.max(...one.lods[0]!.shade), id).toBeGreaterThan(110);
 		}
 	});
 });

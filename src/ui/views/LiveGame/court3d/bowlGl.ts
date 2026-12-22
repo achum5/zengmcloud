@@ -158,10 +158,16 @@ const TONE_HI = 4.026069;
 const LM_FADE = 1.5;
 // The fans: a little less light on them than the probe at their seat
 // takes (their clothes are no lighter than the shell's concrete).
-const FAN_LIGHT = 0.8;
+const FAN_LIGHT = 1.5;
 // (The people rendered in Blender: their light as it is on them there, its
 // brightest 1 - see fans.py.)
-const FAN3D_LIGHT = 0.95;
+const FAN3D_LIGHT = 1.8;
+// (The seats' light, of that baked at each: an empty one in a crowd shows -
+// its back catches the floor's light, as the people in the next do.)
+const SEAT_LIGHT = 9;
+// (And so much of their color: a camera set for the floor sees the rows up in
+// the dim as grey more than as the team's.)
+const SEAT_COLOR = 0.5;
 // (Their clothes as a camera set for the floor sees them, up in the dimmer
 // light over the stands: so much of their color - as they are put together,
 // once a game.)
@@ -358,8 +364,9 @@ void main() {
 	// (5: a place on a bleacher's bench, built with it - no chair.)
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
 	airTo(gl_Position.w);
-	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
+	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)};
 	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
+	vColor = mix(vec3(dot(vColor, vec3(0.2126, 0.7152, 0.0722))), vColor, ${SEAT_COLOR.toFixed(2)});
 }`;
 const SEAT_FRAG = `#version 300 es
 precision highp float;
@@ -383,6 +390,13 @@ const FAN_DISTRACT_S = FAN_PACE.distract;
 const FAN_NOW_AND_THEN_S = FAN_PACE.nowAndThen;
 const FAN_CLAP_HZ = FAN_PACE.clapHz;
 const FAN_JUMP_FT = FAN_PACE.jump;
+// (How far along his seat, feet; how far over he leans, a foot up; how much
+// bigger or smaller than the next man.)
+const FAN_SITS = { along: 0.22, lean: 0.09, size: 0.06 } as const;
+// (How far out in front of him his knees are, feet: that near he counts, or
+// the pan he sits on, out past his flat picture, cuts him in two at the lap -
+// short of the seat backs of the row in front.)
+const FAN_KNEES = 1.2;
 const FAN_POSE = `
 uniform vec4 uStand[${CROWD_BLOCKS * CROWD_LAG_N}];
 uniform float uNow;
@@ -397,7 +411,9 @@ uint seatHash(uint h) {
 float byteOf(uint h, int k) {
 	return float((h >> (8 * k)) & 255u) / 255.0;
 }
-int fanPose(vec4 seat, vec4 fan, out float mirror, out float lift) {
+// (sits: how he sits in it, of his own - along it, leant to a side, how
+// big he is: each -1 to 1.)
+int fanPose(vec4 seat, vec4 fan, out float mirror, out float lift, out vec3 sits) {
 	uvec3 u = uvec3(ivec3(seat.xyz) + 32768);
 	uint h = seatHash(u.x ^ seatHash(u.y ^ seatHash(u.z)));
 	uint h2 = seatHash(h);
@@ -407,6 +423,8 @@ int fanPose(vec4 seat, vec4 fan, out float mirror, out float lift) {
 	float more = byteOf(h, 3);
 	mirror = byteOf(h2, 0) < 0.5 ? -1.0 : 1.0;
 	lift = 0.0;
+	uint h3 = seatHash(h2);
+	sits = vec3(byteOf(h2, 2), byteOf(h2, 3), byteOf(h3, 0)) * 2.0 - 1.0;
 	int flags = int(fan.w + 0.5);
 	int block = (flags & 8) != 0 ? 3 : (flags & 3);
 	int k = min(${CROWD_LAG_N - 1}, int(pow(quick, 1.6) * ${CROWD_LAG_N.toFixed(1)}));
@@ -439,6 +457,13 @@ int fanPose(vec4 seat, vec4 fan, out float mirror, out float lift) {
 	return 0;
 }`;
 
+// His edge, one pixel soft: how much of the pixel is him, by which so many of
+// the card's looks at it are (alpha to coverage) - not stairs.
+const FAN_EDGE = `
+float edgeOf(float a) {
+	return clamp((a - 0.5) / max(fwidth(a), 0.01) + 0.5, 0.0, 1.0);
+}`;
+
 // A fan: his picture stood up in his seat, square to the camera - which of
 // the four of him as the crowd is in his stands (or none, his seat empty).
 const FAN_VERT = `#version 300 es
@@ -465,16 +490,19 @@ void main() {
 	}
 	float mirror;
 	float lift;
-	float pose = float(fanPose(aSeat, aFan, mirror, lift));
+	vec3 sits;
+	float pose = float(fanPose(aSeat, aFan, mirror, lift, sits));
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
 	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, lift);
 	// Square to the camera, up the picture - all of him as far off as
 	// where he sits (so the row in front covers his legs, and he the row
 	// behind, however he leans back toward it).
-	vec3 p = at + uRight * mirror * (aCorner.x - 0.5) * ${FAN_CELL.w.toFixed(2)} +
-		uUp * (aCorner.y * ${FAN_CELL.h.toFixed(2)} - ${FAN_CELL.seat.toFixed(2)});
-	vec4 base = uM * vec4(at, 1.0);
+	float big = 1.0 + ${FAN_SITS.size} * sits.z;
+	float high = (aCorner.y * ${FAN_CELL.h.toFixed(2)} - ${FAN_CELL.seat.toFixed(2)}) * big;
+	vec3 p = at + uRight * (mirror * (aCorner.x - 0.5) * ${FAN_CELL.w.toFixed(2)} * big +
+		${FAN_SITS.along} * sits.x + ${FAN_SITS.lean} * sits.y * high) + uUp * high;
+	vec4 base = uM * vec4(at + vec3(f * ${FAN_KNEES.toFixed(2)}, 0.0), 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
 	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
 	airTo(clip.w);
@@ -494,12 +522,14 @@ in vec3 vAir;
 uniform sampler2D uAtlas;
 out vec4 o;
 ${TONE}
+${FAN_EDGE}
 void main() {
 	vec4 t = texture(uAtlas, vUv);
-	if (t.a < 0.5) {
+	float edge = edgeOf(t.a);
+	if (edge <= 0.0) {
 		discard;
 	}
-	o = vec4(tone(t.rgb / t.a * vLight + vAir), 1.0);
+	o = vec4(tone(t.rgb / t.a * vLight + vAir), edge);
 }`;
 
 // A fan as one of the people rendered in Blender (see bowlFanModels.ts):
@@ -639,7 +669,8 @@ void main() {
 	}
 	float mirror;
 	float lift;
-	int pose = fanPose(aSeat, aFan, mirror, lift);
+	vec3 sits;
+	int pose = fanPose(aSeat, aFan, mirror, lift, sits);
 	int fan = int(aFan.x + 0.5);
 	int holds = int(texelFetch(uPal, ivec2(${FAN3D_PARTS}, fan), 0).g * 255.0 + 0.5);
 	int cell = cellOf(pose, holds);
@@ -647,9 +678,12 @@ void main() {
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
 	vec3 at = aSeat.xyz * uUnit + vec3(f * 0.15, lift);
-	vec3 p = at + uRight * mirror * (ft.y + aCorner.x * ft.z) +
-		uUp * (aCorner.y * ft.w - ${FAN_SHEET.under.toFixed(2)});
-	vec4 base = uM * vec4(at, 1.0);
+	// (Nobody dead straight in the middle of his seat, all of a size.)
+	float big = 1.0 + ${FAN_SITS.size} * sits.z;
+	float high = (aCorner.y * ft.w - ${FAN_SHEET.under.toFixed(2)}) * big;
+	vec3 p = at + uRight * (mirror * (ft.y + aCorner.x * ft.z) * big +
+		${FAN_SITS.along} * sits.x + ${FAN_SITS.lean} * sits.y * high) + uUp * high;
+	vec4 base = uM * vec4(at + vec3(f * ${FAN_KNEES.toFixed(2)}, 0.0), 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
 	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
 	airTo(clip.w);
@@ -666,12 +700,14 @@ in vec3 vAir;
 uniform sampler2D uBakedFans;
 out vec4 o;
 ${TONE}
+${FAN_EDGE}
 void main() {
 	vec4 t = texture(uBakedFans, vUv);
-	if (t.a < 0.5) {
+	float edge = edgeOf(t.a);
+	if (edge <= 0.0) {
 		discard;
 	}
-	o = vec4(tone(t.rgb / t.a * ${BAKE_RANGE.toFixed(1)} * vLight + vAir), 1.0);
+	o = vec4(tone(t.rgb / t.a * ${BAKE_RANGE.toFixed(1)} * vLight + vAir), edge);
 }`;
 
 // A picture laid flat in the building (the score on the ribbon): given
@@ -2370,6 +2406,7 @@ const paint = (
 	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
 	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
 	const inst = fp === c.fans ? c.fanInst : c.fan3dInst;
+	gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 	for (let i = 0; i < fans.length; i += 2) {
 		pointFrom(gl, inst, fans[i]!);
 		gl.drawElementsInstanced(
@@ -2380,6 +2417,7 @@ const paint = (
 			fans[i + 1]!,
 		);
 	}
+	gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
 
 	// The seats.
 	gl.useProgram(c.seats.p);

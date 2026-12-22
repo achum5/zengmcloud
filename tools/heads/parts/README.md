@@ -23,7 +23,7 @@ module) and the repo's node_modules (Playwright, faces.js).
    per id its getBBox box, `offset` (where faces.js puts it at its first
    position, size 1, unflipped, unturned: placed = own + offset) and its
    lines sampled every half unit. `traces/<part>.png` shows every drawing.
-2. Write `tools/heads/parts/<part>.py` (see `nose.py`):
+2. Write `tools/heads/parts/<part>.py`:
    - `PART` = the faces.js part name (`mouth`, `eye`, `eyebrow`, `ear`,
      `head`, `facialHair`, `eyeLine`, `smileLine`, `miscLine`, `glasses`,
      `accessories`).
@@ -34,13 +34,13 @@ module) and the repo's node_modules (Playwright, faces.js).
      there, foot sunk in a little. `free`: z is in the head (from the middle
      of the face). `replaces`: relief pieces of the face it takes over
      (`nose`, `brow`, `nasion`, `eyes`, `cheeks`, `lips`, `fold`, `chin`).
-   - `LODS` triangle counts for the three levels (nose: 1400, 450, 140).
+   - `LODS` triangle counts, finest first (nose: 1400, 450, 130, 56).
      Head + ears + every part of one level must stay under 65535 points.
    - `IDS`: every id, and `sculpt(id, trace) -> (field, shade, box)`, in
      placed coordinates (faces.js's 400 x 600 box where the first copy sits
      at size 1; x right, y down, z out of the face). `field(P)` is a signed
      distance (under 0 inside) on arrays of points `(..., 3)`; for a `face`
-     part, smoothly union it with the plane `z` (see `nose.py`) so it
+     part, smoothly union it with the plane `z` so it
      fillets into the face. `shade(P)` darkness 0 - 1 per point (nostrils).
      Helpers in `kit.py`: `smin`, `smax`, `ellipsoid`, `pressed` (a dent, no
      holes: holes tear the decimation).
@@ -48,9 +48,7 @@ module) and the repo's node_modules (Playwright, faces.js).
      copy; faces.js's transform mirrors the second.
    - Optional `face_shade(id, field, box) -> (x0, y0, res, H, D)`: what the
      part does to the face round it, packed as a `relief` beside its levels
-     of detail (see Lines below; the game adds it the same way). The nose
-     gives no height there (H zeros) and only its shade: shut in round its
-     foot, and its shadow on his lip under it from the lights over him.
+     of detail (see Lines below; the game adds it the same way).
 3. `python3 tools/heads/parts/build.py <part> [id,id]` writes
    `public/img/heads/parts/<part>.bin` (format `FPK1`, see `kit.pack`).
    Given ids, only those are rebuilt.
@@ -61,23 +59,24 @@ module) and the repo's node_modules (Playwright, faces.js).
 5. Look at it on the turntable (real game code, Drawn 3D heads): project
    files `face-parts/tools/tt` (`./shot.sh out.png 'faces=[["nose6",1]]'`).
 
-## Noses (nose.py)
+## Noses and ears (cut.py, nose.py, ear.py)
 
-Built as a real nose is (Daniel, Farkas): a bridge flat across its top and
-round over its shoulders, walls falling to the cheeks and turning out into
-them (no edges); broad and low at its root, a real nose's spread down its
-length however far out it stands (`SPREAD`); its lower third one mass out to
-its wings; a two-domed tip a little proud of the bridge (supratip break), at
-least `TIP_OF_WINGS` as wide as the wings; each wing a thick egg turned round
-its side of the foot, a soft crease over it (`WING_JOIN`); a columella; real
-sized teardrop nostrils pressed up into the underside (`NOSTRIL`). Out from
-the face `DEPTH` x the spec (a drawing gives none); Pinocchio a real long
-nose (`LONGEST`), not the drawing's spike. `shade` bakes in how shut in each
-point is (traced over a hemisphere through the field, the face plane not
-counted), its shadow from the arena's key light (`KEY`, see meshGl.ts
-realLit), and the nostrils dark; `face_shade` the same onto the face round
-it (`FACE`). Clay renders of the meshes alone (Cycles):
-`face-parts/noses-real/tools/clay.py` in project files.
+Not sculpted: cut out of a real man. `../man.py` fetches Blender Studio's
+"Body Male - Realistic" (Human Base Meshes, CC0), cuts his nose and his ear
+off his head, and writes the rest of his face as a grid of heights
+(`public/img/heads/man.bin`) that `manHead.ts` shapes every drawn head by.
+`cut.py` turns a cut piece into a part (`trimmed`, `from_edge`, `shade_of`:
+how shut in each point is, `lods`: decimated, each point's normal the whole
+sculpt's). `nose.py` bends his nose to each of faces.js's 17 (`IDS`: how wide
+its wings, how far out its tip, how low its foot, how big its lobe); its
+nostrils are his own, shaded dark. Bridges stay straight. Each nose has
+`pins` (its middle, its root, its foot) so `headGeo.ts noseOn` sets its root
+between the eyes and its foot where it is drawn. `ear.py` does the 3 ears the
+same way (`rest` "ear": mm from the ear's own place on the side of the head).
+
+A part whose module has `build(id, trace)` instead of `sculpt` is made so
+(`TRACED = False`: it needs no trace). After a rebuild bump its `v` in
+`PART_FILES`, and `MAN_FILE.v` for man.bin.
 
 ## Lines on the face (eyeLine, smileLine, miscLine)
 

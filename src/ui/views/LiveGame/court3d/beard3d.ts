@@ -277,6 +277,9 @@ export type BeardShape = {
 	gx: Float32Array;
 	gy: Float32Array;
 	zm: Float32Array;
+	// (How far forward the back edge of his jaw is, each row, where he is
+	// widest forward of it - a real head: a beard goes back to it.)
+	jawZ?: Float32Array;
 };
 
 // THE CHART'S EXTENT: across his face and beyond it, from a little over
@@ -286,6 +289,11 @@ const CHART = { x0: -235, x1: 235, y0: -30, y1: 345, step: 2.5 };
 // (Round the side of his head from his outline, as standard: sideburns, a
 // beard along his jaw - to in front of his ears.)
 const SIDE = 14;
+// (A full one - as far in under his jaw as this, or more - goes back to the
+// back edge of it, where a line of one stays a line; in front of his ear
+// not up to it, down to under its lobe.)
+const JAW_FULL = 40;
+const EAR_ROOM = { by: 12, y0: 75, y1: 100 };
 // (A beard's outline softened over so much: hair thins out at its edge.)
 const EDGE_SOFT = 3.2;
 // (See chartAt.)
@@ -459,7 +467,25 @@ const chartOf = (src: BeardSource, shape: BeardShape, style: BeardStyle) => {
 	}
 	const data = new Uint8Array(w * h * 2);
 	const side = style.side ?? SIDE;
-	const reachMost = Math.max(side, style.under) + 8;
+	// (As far round again as his outline is forward of the back edge of his
+	// jaw - see BeardShape jawZ.)
+	const behind = new Float32Array(edge.length / 3);
+	const { jawZ } = shape;
+	if (jawZ && style.under >= JAW_FULL) {
+		for (let e = 0; e < edge.length; e += 3) {
+			const X = x0 + (edge[e]! + 0.5) * step;
+			const Y = y0 + (edge[e + 1]! + 0.5) * step;
+			const row = Math.floor((Y + HEAD_MID.y - shape.y0) * shape.scale);
+			const z = jawZ[Math.max(0, Math.min(jawZ.length - 1, row))]!;
+			const room =
+				EAR_ROOM.by *
+				(1 - smooth((Y - EAR_ROOM.y0) / (EAR_ROOM.y1 - EAR_ROOM.y0)));
+			behind[e / 3] = Math.max(-room, atS(shape.zm, X, Y) - z - room);
+		}
+	}
+	const reachMost =
+		Math.max(side + behind.reduce((a, b) => Math.max(a, b), 0), style.under) +
+		8;
 	// (The bottom of his chin, at his middle: where a long one hangs from.)
 	let chinY = -Infinity;
 	for (let j = h - 1; j >= 0 && chinY === -Infinity; j--) {
@@ -501,8 +527,11 @@ const chartOf = (src: BeardSource, shape: BeardShape, style: BeardStyle) => {
 						const uy = (j - edge[bi + 1]!) * step;
 						const l = Math.hypot(ux, uy) || 1;
 						const down = uy / l;
+						const back = side + behind[bi / 3]!;
 						const reach =
-							side + (style.under - side) * smooth((down - 0.25) / 0.5);
+							back +
+							(Math.max(style.under, back) - back) *
+								smooth((down - 0.25) / 0.5);
 						d = edge[bi + 2]! * (1 - smooth((far - (reach - 7)) / 7));
 						hang = down > 0.3 ? 1 - smooth((far - 18) / 30) : 0;
 					}
@@ -555,6 +584,14 @@ const chartAt = (shape: BeardShape) => {
 		return [ox - gx * round, oy - gy * round];
 	};
 };
+
+// (How far apart two of a mesh's points are.)
+const apart = (P: Float32Array, a: number, b: number) =>
+	Math.hypot(
+		P[a * HEAD_POINT]! - P[b * HEAD_POINT]!,
+		P[a * HEAD_POINT + 1]! - P[b * HEAD_POINT + 1]!,
+		P[a * HEAD_POINT + 2]! - P[b * HEAD_POINT + 2]!,
+	);
 
 // HIS BEARD: its chart, and on each of his head's meshes the triangles it
 // grows on (and a little round them: its soft edge, a long one's hang).
@@ -619,14 +656,17 @@ export const beardBuild = (
 			const b = I[t + 1]!;
 			const c = I[t + 2]!;
 			// (A triangle across his outline both front and back - its
-			// chart points far apart - is not one.)
+			// chart points far apart, farther than it is long - is not one.)
 			const spread = Math.max(
 				Math.hypot(cx[a]! - cx[b]!, cy[a]! - cy[b]!),
 				Math.hypot(cx[b]! - cx[c]!, cy[b]! - cy[c]!),
 				Math.hypot(cx[c]! - cx[a]!, cy[c]! - cy[a]!),
 			);
 			if (spread > m.cell * 4) {
-				continue;
+				const long = Math.max(apart(P, a, b), apart(P, b, c), apart(P, c, a));
+				if (spread > long * 1.5) {
+					continue;
+				}
 			}
 			if (
 				!on(cx[a]!, cy[a]!) &&

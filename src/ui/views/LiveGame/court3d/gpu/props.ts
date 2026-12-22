@@ -326,7 +326,14 @@ export type PropsLook = {
 	// The rims' bar never thinner on the picture than this (px across - see
 	// RIM_MIN_CSS): in sight from far away. None: as built, however far.
 	rimPx?: number;
+	// More of the first thing there are many of (the sideline's: a bench's
+	// chair), carried out onto the floor for now (see geometry.ts
+	// huddleChairs).
+	carried?: readonly StoodOut[];
 };
+// One of them carried out: where its middle is, the way it faces, whose it
+// is (its number in PropsLook.teams).
+export type StoodOut = { x: number; y: number; yaw: number; team: 0 | 1 };
 // The picture they are drawn into (px; none: the whole canvas's), and
 // whether all of it is to be made soft after (see focus.ts): no finer than
 // shows then.
@@ -618,6 +625,13 @@ export type PropsGl = {
 		// (aAt, aFace, aOwn.)
 		locs: readonly [number, number, number];
 	};
+	// Those of them carried out onto the floor (see PropsLook.carried): as
+	// they were last written for the card, so many, the box round them.
+	carried?: {
+		copies: WebGLBuffer;
+		of: readonly StoodOut[] | undefined;
+		thing: Thing;
+	};
 	props: Props;
 	light: WebGLTexture;
 	tone: WebGLTexture | undefined;
@@ -652,12 +666,14 @@ const standFrom = (
 	gl: WebGL2RenderingContext,
 	many: NonNullable<PropsGl["many"]>,
 	from: number,
+	// (Or of those carried out: from the first of them.)
+	carried?: WebGLBuffer,
 ) => {
-	if (many.from === from) {
+	if (!carried && many.from === from) {
 		return;
 	}
-	many.from = from;
-	gl.bindBuffer(gl.ARRAY_BUFFER, many.copies);
+	many.from = carried ? -1 : from;
+	gl.bindBuffer(gl.ARRAY_BUFFER, carried ?? many.copies);
 	const at = from * COPY_BYTES;
 	const [a, f, o] = many.locs;
 	gl.vertexAttribPointer(a, 3, gl.SHORT, false, COPY_BYTES, at);
@@ -1063,6 +1079,74 @@ export const piecesInSight = (
 	return k;
 };
 
+// The first thing there are many of, as so many more of them carried out
+// onto the floor (see PropsLook.carried) - their places as Props.copies has
+// them, made of what the first one stood where it belongs is, in as much
+// light - and the box round them all.
+export const carriedOut = (
+	props: Pick<Props, "things" | "copies" | "unit">,
+	at: readonly StoodOut[],
+): { copies: Uint8Array; thing: Thing } | undefined => {
+	const thing = props.things[0];
+	const like = thing?.lots[0];
+	if (!thing || !like || at.length === 0) {
+		return undefined;
+	}
+	const copies = new Uint8Array(at.length * COPY_BYTES);
+	const dv = new DataView(copies.buffer);
+	const { box: b, from } = like;
+	// (As far round its middle, and as high, as the ones that stand there
+	// are: no further than the whole of their box is deep.)
+	const deep = Math.min(b[3]! - b[0]!, b[4]! - b[1]!);
+	// (Each team's a lot of its own: one huddle in sight, the other not.)
+	const lots: Thing["lots"] = [];
+	for (const [i, c] of at.entries()) {
+		const o = i * COPY_BYTES;
+		copies.set(
+			props.copies.subarray(from * COPY_BYTES, (from + 1) * COPY_BYTES),
+			o,
+		);
+		dv.setInt16(o, Math.round(c.x / props.unit), true);
+		dv.setInt16(o + 2, Math.round(c.y / props.unit), true);
+		dv.setInt8(o + 6, Math.round(Math.cos(c.yaw) * 127));
+		dv.setInt8(o + 7, Math.round(Math.sin(c.yaw) * 127));
+		copies[o + 8] = c.team + 1;
+		if (i === 0 || at[i - 1]!.team !== c.team) {
+			const box = [Infinity, Infinity, b[2]!, -Infinity, -Infinity, b[5]!];
+			lots.push({ from: i, many: 0, box: new Float32Array(box) });
+		}
+		const lot = lots.at(-1)!;
+		const { box } = lot;
+		lot.many += 1;
+		box[0] = Math.min(box[0]!, c.x - deep);
+		box[1] = Math.min(box[1]!, c.y - deep);
+		box[3] = Math.max(box[3]!, c.x + deep);
+		box[4] = Math.max(box[4]!, c.y + deep);
+	}
+	return {
+		copies,
+		thing: { levels: thing.levels, lots },
+	};
+};
+const carriedNow = (
+	gl: WebGL2RenderingContext,
+	p: PropsGl,
+	at: readonly StoodOut[] | undefined,
+): PropsGl["carried"] => {
+	if (!at || p.carried?.of === at) {
+		return at && p.carried;
+	}
+	const c = carriedOut(p.props, at);
+	if (!c) {
+		return undefined;
+	}
+	const copies = p.carried?.copies ?? gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, copies);
+	gl.bufferData(gl.ARRAY_BUFFER, c.copies, gl.DYNAMIC_DRAW);
+	p.carried = { copies, of: at, thing: c.thing };
+	return p.carried;
+};
+
 // And of a thing there are many of, the lots of it in sight, each as fine as
 // it shows (as piecesInSight): what stands one after another and is as fine,
 // at once - `out`, each where it starts, how many, its level.
@@ -1271,7 +1355,10 @@ export const propsDrawn = (
 			continue;
 		}
 		let on = false;
-		for (const thing of props.things) {
+		const carried = carriedNow(gl, p, look.carried);
+		for (const thing of carried
+			? [...props.things, carried.thing]
+			: props.things) {
 			const many = lotsInSight(thing, props.pieces.off, m, fineH);
 			for (let k = 0; k < many; k++) {
 				if (!on) {
@@ -1279,7 +1366,12 @@ export const propsDrawn = (
 					gl.bindVertexArray(p.many.vao);
 					tell(gl, prog, t, "uAs", 2, true);
 				}
-				standFrom(gl, p.many, runs[k * 3]!);
+				standFrom(
+					gl,
+					p.many,
+					runs[k * 3]!,
+					thing === carried?.thing ? carried.copies : undefined,
+				);
 				const { first, n } = thing.levels[runs[k * 3 + 2]!]!;
 				gl.drawElementsInstanced(
 					gl.TRIANGLES,

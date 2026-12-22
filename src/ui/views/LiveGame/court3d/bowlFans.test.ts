@@ -9,6 +9,7 @@ import {
 	fanLooks,
 	fanModelOf,
 	fanPalette,
+	type FanLook,
 	type FanPool,
 	seatCrowd,
 	shareAt,
@@ -390,6 +391,19 @@ describe("the people rendered in Blender", () => {
 	});
 });
 
+describe("what a pro crowd wears", () => {
+	test("most of the home side's fans came as they were, not in its colors", () => {
+		const looks = fanLooks(HOME, AWAY, "clothes", undefined, false);
+		const home = looks.filter((l) => l.homeFan);
+		assert.isAbove(home.length, looks.length / 4);
+		const share =
+			home.filter((l) => HOME.colors.slice(0, 2).includes(l.color)).length /
+			home.length;
+		assert.isAbove(share, 0.3);
+		assert.isBelow(share, 0.75);
+	});
+});
+
 describe("a neutral floor's crowd (a college tournament's)", () => {
 	test("each school's fans at its own end, neutrals between, no color-out", async () => {
 		const b = await bowl();
@@ -408,14 +422,21 @@ describe("a neutral floor's crowd (a college tournament's)", () => {
 		for (const [i, l] of looks.entries()) {
 			if (i < third) {
 				assert.isTrue(l.homeFan);
-				assert.include(HOME.colors.slice(0, 2), l.color);
 			} else if (i < 2 * third) {
 				assert.isTrue(l.roadFan);
-				assert.include(AWAY.colors.slice(0, 2), l.color);
 			} else {
 				assert.isTrue(l.neutralFan);
 				assert.isFalse(l.homeFan);
 			}
+		}
+		// (Nearly all of a school's in its colors.)
+		const inColors = (from: FanLook[], colors: string[]) =>
+			from.filter((l) => colors.includes(l.color)).length / from.length;
+		for (const [side, team] of [
+			[looks.slice(0, third), HOME],
+			[looks.slice(third, 2 * third), AWAY],
+		] as const) {
+			assert.isAbove(inColors(side, team.colors.slice(0, 2)), 0.65);
 		}
 		// The visitors' fans in jerseys and with towels too.
 		assert.isTrue(
