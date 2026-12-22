@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1696,
+		date: "2026-12-22",
+		text: "3D games: the people in the courtside seats and at the scorer's table are real 3D people now, not flat pictures. They wear suits, hoodies, jerseys and team shirts, fold their arms, clap, get up for big plays and turn their heads to follow the ball. In close shots you can see their faces. Phones draw a simpler version of them.",
+	},
+	{
 		n: 1695,
 		date: "2026-12-22",
 		text: "3D games: jerseys and shorts move like real cloth. Shorts swing, ride up a bent leg and hang back down as a player runs, cuts and jumps, the jersey gives with his body, and legs and hands no longer poke through his shorts when he makes a move. Phones hold a little less in memory than before.",

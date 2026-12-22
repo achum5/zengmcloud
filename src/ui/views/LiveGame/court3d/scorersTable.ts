@@ -1,17 +1,7 @@
 import { type PicCanvas, makeCanvas, pen2d } from "./canvases.ts";
 import { makeCourtRng } from "../courtRng.ts";
-import type { FAN_PARTS } from "./bowlFanModels.ts";
-import { COURTSIDE_SHEET } from "./courtsideFanSheet.ts";
-import {
-	FAN_SHOES,
-	fanHair,
-	fanModelOf,
-	fanPicture,
-	paintedFansAsked,
-	paintedFansForced,
-	sheetAsked,
-	sheetPixels,
-} from "./fanPictures.ts";
+import { type Person, SEAT, type Who, whoOf } from "./courtsidePeople.ts";
+import { fanHair } from "./fanPictures.ts";
 import {
 	type ArenaTeam,
 	drawFan,
@@ -35,10 +25,11 @@ import type { TexturedPlane } from "./planes.ts";
 // monitors, laptops, papers and water bottles; the second up a step behind
 // them at a counter of their own, its top in the home color; and a black
 // curtain behind them all. The four at the table who keep the book and the
-// clocks are men of the game's own (see crew.ts); the rest are painted once
-// a game, each in his seat, and stood up in the world where he sits each
-// frame, the size the camera has him there (as the people courtside are -
-// see drawCourtside).
+// clocks are men of the game's own (see crew.ts); the rest are the
+// people courtside's, made in Blender (see courtsidePeople.ts). (Or, where
+// there is no card to draw them, painted once, each in his seat, and stood
+// up in the world where he sits each frame, the size the camera has him
+// there: see drawCourtside.)
 
 // The front row: a seat every so far along the table, from its middle -
 // the rest of those the four don't have.
@@ -81,29 +72,17 @@ type Item = {
 	color: string;
 };
 export type ScorersTable = {
-	atlas: PicCanvas;
+	// The pictures of them painted (made the first time it is asked for).
+	atlas: () => PicCanvas;
 	cols: number;
-	// Them as the people rendered in Blender (courtsideFanSheet.ts), once
-	// their pictures are in: their atlas, each cell this big (feet) and so
-	// many px to the foot.
-	real: () => TablePics | undefined;
-	// (What real() has made, if it has: not making it.)
-	realMade: () => TablePics | undefined;
 	people: { at: Pt3; cell: number; back: boolean }[];
+	// Them as the people made in Blender.
+	solid: Person[];
 	items: Item[];
 	curtain: PicCanvas;
 	// The counter's top.
 	felt: string;
 };
-
-type TablePics = {
-	atlas: PicCanvas;
-	w: number;
-	h: number;
-	px: number;
-};
-// (The people rendered in Blender this bright.)
-const REAL_LIGHT = 1.35;
 
 const CURTAIN: TexturedPlane = {
 	origin: { x: CURTAIN_X0, y: CURTAIN_Y, z: CURTAIN_H },
@@ -140,25 +119,13 @@ export const scorersTableFor = (
 	const homeC = home?.colors?.[0] || "#8c1d40";
 	const homeC2 = home?.colors?.[1] || "#f2c14e";
 	const people: ScorersTable["people"] = [];
-	// (Who each is among the people rendered in Blender, decided apart
-	// from the rest.)
+	// (Who each is among the people made in Blender, decided apart from the
+	// rest.)
 	const realRng = makeCourtRng(
 		`scorersTable real|${home?.abbrev ?? home?.name ?? ""}`,
 	);
-	const reals: {
-		cell: number;
-		back: boolean;
-		pic: "satTable" | "satHeadset" | "satPhone";
-		model: number;
-		colors: Record<(typeof FAN_PARTS)[number], string>;
-	}[] = [];
-	// (Let go of once this has read them: see fanPictures.ts. Asked for
-	// here only where they will be drawn - at a step that paints the crowd,
-	// asked for by the first look for them: see real.)
-	const reader = {};
-	if (!paintedFansAsked()) {
-		sheetAsked("courtside", COURTSIDE_SHEET, reader);
-	}
+	const whos: Who[] = [];
+	const fans: Fan[] = [];
 	for (const x of FRONT_X) {
 		people.push({
 			at: { x: x + (rng() - 0.5) * 0.3, y: TABLE_SEAT_Y, z: 0 },
@@ -182,17 +149,12 @@ export const scorersTableFor = (
 	const cols = 8;
 	const cw = Math.round(CELL_W * PX);
 	const ch = Math.round(CELL_H * PX);
-	const atlas = makeCanvas();
-	atlas.width = cols * (cw + GAP);
-	atlas.height = Math.ceil(people.length / cols) * (ch + GAP);
-	const g = pen2d(atlas)!;
 	for (const p of people) {
 		const ox = (p.cell % cols) * (cw + GAP);
 		const oy = Math.floor(p.cell / cols) * (ch + GAP);
 		const x = ox + cw / 2;
 		const floor = oy + ch;
 		const seat = p.back ? BACK_SEAT : FRONT_SEAT;
-		const yb = floor - (seat - 0.5) * PX;
 		const face = faces && faces.length > 0 ? pick(faces) : undefined;
 		const skin = face?.skin ?? pick(SKINS);
 		const pants = pick(PANTS);
@@ -214,107 +176,62 @@ export const scorersTableFor = (
 		const bodyW = (1.3 + rng() * 0.3) * PX;
 		const headset = rng() < (p.back ? 0.3 : 0.45);
 		const phone = p.back && rng() < 0.15;
-		// His legs down to the floor, his shoes (seen only from low down).
-		g.fillStyle = pants;
-		for (const side of [-1, 1]) {
-			g.fillRect(
-				x + side * 0.08 * PX - (side < 0 ? 0.42 * PX : 0),
-				yb - 0.5 * PX,
-				0.42 * PX,
-				floor - yb + 0.3 * PX,
-			);
-		}
-		g.fillStyle = "#16171b";
-		g.fillRect(x - 0.5 * PX, floor - 0.2 * PX, PX, 0.2 * PX);
-		drawFan(
-			g,
-			{
-				x,
-				yb,
-				bodyW,
-				skin,
-				...(face ? { face } : {}),
-				pants,
-				...dress,
-				...(headset ? { headset: true } : {}),
-				...(phone ? { holding: "phone" as const } : {}),
-			},
-			PX,
-		);
-		// The same as one of the people rendered in Blender: a suit, a
-		// sweater (a quarter-zip), a polo.
+		fans.push({
+			x,
+			yb: floor - (seat - 0.5) * PX,
+			bodyW,
+			skin,
+			...(face ? { face } : {}),
+			pants,
+			...dress,
+			...(headset ? { headset: true } : {}),
+			...(phone ? { holding: "phone" as const } : {}),
+		});
+		// The same as one of the people made in Blender: a suit, a sweater, a
+		// polo.
 		const female = face?.female ?? realRng() < 0.3;
 		const suit = dress.jacket !== undefined && SUITS.includes(dress.jacket);
-		const outfit = suit ? "suit" : dress.jacket ? "zip" : "tee";
-		reals.push({
-			cell: p.cell,
-			back: p.back,
-			pic: phone ? "satPhone" : headset ? "satHeadset" : "satTable",
-			model: fanModelOf({ kid: false, female, outfit, cap: false }, realRng()),
-			colors: {
-				skin,
-				top: dress.jacket ?? dress.color,
-				top2: dress.jacket ? dress.color : shade(dress.color, -0.15),
-				pants: suit ? dress.jacket! : pants,
-				hair: fanHair(realRng(), female, false),
-				shoes: FAN_SHOES[2 + Math.floor(realRng() * 3)]!,
-				cap: "#1c1f26",
-				extra: "#16171b",
-			},
-		});
+		whos.push(
+			whoOf(
+				{
+					female,
+					skin,
+					outfit: suit ? "suit" : dress.jacket ? "sweater" : "polo",
+					color: dress.jacket ?? dress.color,
+					team: [homeC, homeC2],
+					hair: fanHair(realRng(), female, false),
+					shoes: "#1b1c20",
+					headset,
+					phone,
+				},
+				realRng,
+			),
+		);
 	}
-	// Them all as the people rendered in Blender, once their pictures are
-	// in: each on a chair, his feet on the floor (or the step), as the four
-	// of the game's own at the table sit.
-	const realPx = COURTSIDE_SHEET.px;
-	const sheetCell = (name: string) =>
-		COURTSIDE_SHEET.cells.find((c) => c.cell === name);
-	const realW = Math.max(
-		CELL_W,
-		...(["satTable", "satHeadset", "satPhone"] as const).map(
-			(n) => sheetCell(n)?.w ?? 0,
-		),
-	);
-	const realH = Math.max(
-		CELL_H,
-		...(["satTable", "satHeadset", "satPhone"] as const).map(
-			(n) => sheetCell(n)?.h ?? 0,
-		),
-	);
-	let real: TablePics | undefined;
-	const paintReal = (): TablePics | undefined => {
-		const px3 = sheetPixels("courtside", COURTSIDE_SHEET, reader);
-		if (!px3) {
-			return undefined;
-		}
-		const rw = Math.round(realW * realPx);
-		const rh = Math.round(realH * realPx);
-		const c = makeCanvas();
-		c.width = cols * (rw + GAP);
-		c.height = Math.ceil(people.length / cols) * (rh + GAP);
-		const g = pen2d(c)!;
-		const scratch = makeCanvas();
-		const sg = pen2d(scratch)!;
-		for (const r of reals) {
-			const pic = fanPicture(
-				px3,
-				COURTSIDE_SHEET,
-				sheetCell(r.pic) ? r.pic : "sat",
-				r.model,
-				r.colors,
-				REAL_LIGHT,
-			);
-			if (!pic) {
-				continue;
+	let atlas: PicCanvas | undefined;
+	const paint = () => {
+		atlas = makeCanvas();
+		atlas.width = cols * (cw + GAP);
+		atlas.height = Math.ceil(people.length / cols) * (ch + GAP);
+		const g = pen2d(atlas)!;
+		for (const [i, fan] of fans.entries()) {
+			const { x, yb, pants } = fan;
+			const floor = Math.floor(people[i]!.cell / cols) * (ch + GAP) + ch;
+			// His legs down to the floor, his shoes (seen only from low down).
+			g.fillStyle = pants;
+			for (const side of [-1, 1]) {
+				g.fillRect(
+					x + side * 0.08 * PX - (side < 0 ? 0.42 * PX : 0),
+					yb - 0.5 * PX,
+					0.42 * PX,
+					floor - yb + 0.3 * PX,
+				);
 			}
-			scratch.width = pic.width;
-			scratch.height = pic.height;
-			sg.putImageData(pic, 0, 0);
-			const ox = (r.cell % cols) * (rw + GAP);
-			const oy = Math.floor(r.cell / cols) * (rh + GAP);
-			g.drawImage(scratch, ox + (rw - pic.width) / 2, oy + rh - pic.height);
+			g.fillStyle = "#16171b";
+			g.fillRect(x - 0.5 * PX, floor - 0.2 * PX, PX, 0.2 * PX);
+			drawFan(g, fan, PX);
 		}
-		return { atlas: c, w: realW, h: realH, px: realPx };
+		return atlas;
 	};
 
 	// On the table: in front of each seat a monitor, its back to the floor,
@@ -396,11 +313,19 @@ export const scorersTableFor = (
 	cc.fillRect(0, 0, curtain.width, 1);
 
 	return {
-		atlas,
+		atlas: () => atlas ?? paint(),
 		cols,
-		real: () => (real ??= paintReal()),
-		realMade: () => real,
 		people,
+		// (Each as high as he sits: see FRONT_SEAT.)
+		solid: people.map((p, i) => ({
+			at: { ...p.at, z: p.at.z + (p.back ? BACK_SEAT : FRONT_SEAT) - SEAT },
+			face: { x: 0, y: 1 },
+			who: whos[i]!,
+			cell: 500 + i,
+			home: true,
+			rise: 1,
+			works: true,
+		})),
 		items,
 		curtain,
 		felt: shade(homeC, -0.12),
@@ -473,18 +398,9 @@ const drawPeople = (
 	t: ScorersTable,
 	back: boolean,
 ) => {
-	// (Rendered already: drawn at any step - see fanPictures.ts
-	// paintedFansForced.)
-	const pics = (paintedFansForced()
-		? undefined
-		: (t.realMade() ?? (!paintedFansAsked() ? t.real() : undefined))) || {
-		atlas: t.atlas,
-		w: CELL_W,
-		h: CELL_H,
-		px: PX,
-	};
-	const cw = Math.round(pics.w * pics.px);
-	const ch = Math.round(pics.h * pics.px);
+	const atlas = t.atlas();
+	const cw = Math.round(CELL_W * PX);
+	const ch = Math.round(CELL_H * PX);
 	const placed: { d: number; x: number; y: number; k: number; cell: number }[] =
 		[];
 	for (const p of t.people) {
@@ -492,8 +408,8 @@ const drawPeople = (
 			continue;
 		}
 		const q = project(cam, p.at);
-		const w = pics.w * q.k;
-		const h = pics.h * q.k;
+		const w = CELL_W * q.k;
+		const h = CELL_H * q.k;
 		if (q.x + w < 0 || q.x - w > cam.viewW || q.y < 0 || q.y - h > cam.viewH) {
 			continue;
 		}
@@ -501,10 +417,10 @@ const drawPeople = (
 	}
 	placed.sort((a, b) => b.d - a.d);
 	for (const q of placed) {
-		const w = pics.w * q.k;
-		const h = pics.h * q.k;
+		const w = CELL_W * q.k;
+		const h = CELL_H * q.k;
 		pr.sprite(
-			pics.atlas,
+			atlas,
 			(q.cell % t.cols) * (cw + GAP),
 			Math.floor(q.cell / t.cols) * (ch + GAP),
 			cw,
@@ -564,19 +480,9 @@ const drawItem = (p: Painter, it: Item) => {
 
 // Behind the table: the curtain, the step the second row is up on, them,
 // their counter and what is on it. Before anything else at the table or
-// the benches (the furthest back of it all). (`peopleOnly`: the rest built
-// in Blender - see gpu/props.ts.)
-export const drawTableBack = (
-	p: Painter,
-	cam: Camera,
-	t: ScorersTable,
-	peopleOnly = false,
-) => {
+// the benches (the furthest back of it all).
+export const drawTableBack = (p: Painter, cam: Camera, t: ScorersTable) => {
 	if (depthOf(cam, { x: (TABLE_X0 + TABLE_X1) / 2, y: CURTAIN_Y, z: 0 }) < 0) {
-		return;
-	}
-	if (peopleOnly) {
-		drawPeople(p, cam, t, true);
 		return;
 	}
 	p.plane(CURTAIN, t.curtain, 6, 2);
