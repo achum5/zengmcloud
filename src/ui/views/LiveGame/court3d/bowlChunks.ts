@@ -3,19 +3,20 @@ import { COURT_H, COURT_W } from "../courtSpots.ts";
 // THE BOWL IN PIECES, so a camera draws only what of it is in its sight (see
 // bowlGl.ts paint): its triangles and its seats put in order, piece by piece
 // - round the building in wedges from center court, and up it in bands (the
-// lower bowl, the suites, the upper deck, the roof) - each piece with the box
-// round all of it. The near side's still last of each (see Bowl near), in
-// pieces of its own. Nothing in it changed but its order.
+// lower bowl's rows, the suites, the upper deck, the roof) - each piece with
+// the box round all of it. The near side's still last of each (see Bowl
+// near), in pieces of its own. Nothing in it changed but its order.
 //
 // Within a piece, the front row first and back from there: nearest the floor
 // is nearest any camera looking out at the stands, so what a row covers of
 // the ones behind it is there already when they are drawn, and the card
 // never works out the color of what nobody sees.
 
-// Wedges round the building, bands up it (feet: the tops of the lower
-// bowl, the suites, the upper deck - the roof over that).
+// Wedges round the building, bands up it (feet: the lower bowl in three - a
+// camera on the play sees only its front rows - then the tops of the suites
+// and the upper deck, the roof over that).
 const WEDGES = 32;
-const BANDS = [38, 63, 100];
+const BANDS = [12, 24, 38, 63, 100];
 // How far a fan stood up in a seat reaches past it (feet), round and up.
 const FAN_REACH = 2;
 const FAN_UP = 8.5;
