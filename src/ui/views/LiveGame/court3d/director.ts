@@ -279,6 +279,7 @@ import {
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
+import { passHands } from "./passHands.ts";
 import { keepBodiesSolid } from "./solid.ts";
 import { ballMeetsHands } from "./ballMeets.ts";
 import {
@@ -309,7 +310,9 @@ import {
 	OVER_ENDS,
 	loftAirFor,
 	loftOver,
+	offAt,
 	overAirFor,
+	passSide,
 	passWay,
 } from "./learned/overTop.ts";
 import { lobAir } from "./learned/lobs.ts";
@@ -491,9 +494,10 @@ export type Act = {
 	// him - before round to `look` (see outlet).
 	turnFrom?: { look: Pt; until: number };
 	// A pass taken where it comes: up high (one thrown over the top) or down
-	// low (one bounced to him) - the same catch, only the picture differs
-	// (see catchHigh, catchLow).
-	catchAt?: "high" | "low";
+	// low (one bounced to him), or out to his side (one thrown round a man
+	// near him: see passHands.ts) - the same catch, only the picture differs
+	// (see CATCH_SHOWN in poses.ts).
+	catchAt?: "high" | "low" | "side";
 	// A board taken up there in the one hand, his left or his right, the
 	// other coming in to it as he rips it down (see boardOne) - the same
 	// act, the ball just where it would be: only the picture differs.
@@ -2611,6 +2615,10 @@ const PASS_ACTS = new Set<AnimName>([
 	"passOverhead",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"passBehind",
 	"passNoLook",
 ]);
@@ -9980,19 +9988,33 @@ class Director {
 		// man that near their way went each way - the set's own way if it
 		// says, but never straight or bounced into a man: up over him. (Read
 		// off where each man is headed: OVER_ENDS each end not counted.)
-		let near = Infinity;
-		for (const pid of this.lineup[(1 - this.teamOf(from)) as Side]) {
-			const P = this.posOf(pid);
-			const u =
-				d > 0 ? ((P.x - a.x) * (b.x - a.x) + (P.y - a.y) * (b.y - a.y)) / d : 0;
-			if (u > OVER_ENDS && u < d - OVER_ENDS) {
-				near = Math.min(
-					near,
-					Math.abs((P.x - a.x) * (b.y - a.y) - (P.y - a.y) * (b.x - a.x)) / d,
-				);
+		// (Or let go `side` ft off to his right of it, round a man in front of
+		// him: see passSide - which hand it leaves is picked once he is where
+		// he ends up, see passHands.ts.)
+		const nearAt = (side: number): number => {
+			let near = Infinity;
+			for (const pid of this.lineup[(1 - this.teamOf(from)) as Side]) {
+				const P = this.posOf(pid);
+				const u =
+					d > 0
+						? ((P.x - a.x) * (b.x - a.x) + (P.y - a.y) * (b.y - a.y)) / d
+						: 0;
+				if (u > OVER_ENDS && u < d - OVER_ENDS) {
+					const right =
+						((P.y - a.y) * (b.x - a.x) - (P.x - a.x) * (b.y - a.y)) / d;
+					near = Math.min(near, Math.abs(right - offAt(side, u, d)));
+				}
 			}
-		}
-		const goes = passWay(this.rng(), d, near, PASS_BODY());
+			return near;
+		};
+		const near = nearAt(0);
+		const goes = passWay(
+			this.rng(),
+			d,
+			near,
+			passSide(nearAt).near,
+			PASS_BODY(),
+		);
 		const kind: PassStyle =
 			style === "lob" || style === "overhead"
 				? style
@@ -33152,6 +33174,10 @@ class Director {
 			"passOverhead",
 			"passPush",
 			"passBouncePush",
+			"passSide",
+			"passBounceSide",
+			"passWide",
+			"passBounceWide",
 			"passBehind",
 			"passNoLook",
 		]);
@@ -34336,6 +34362,10 @@ class Director {
 			"passOverhead",
 			"passPush",
 			"passBouncePush",
+			"passSide",
+			"passBounceSide",
+			"passWide",
+			"passBounceWide",
 			"passBehind",
 			"passNoLook",
 			"contest",
@@ -35226,6 +35256,10 @@ class Director {
 			"passOverhead",
 			"passPush",
 			"passBouncePush",
+			"passSide",
+			"passBounceSide",
+			"passWide",
+			"passBounceWide",
 			"passBehind",
 			"passNoLook",
 			"triple",
@@ -39566,6 +39600,8 @@ const compileHere = (
 		noFarContests(tl, from);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
+		// (Each pass out of the hand that has it clear of the men in its way.)
+		passHands(tl, from);
 		// (Nobody inside anybody, nor where a pass goes by, staged by
 		// whoever - see solid.ts - with the ball where it ends up: who has
 		// it, who it is coming to, stays put.)
@@ -39664,6 +39700,7 @@ export const stagedTakingBack = (
 				setOnTheLane(tl, d.laneSets);
 				noFarContests(tl);
 				ballMeetsHands(tl);
+				passHands(tl);
 				keepBodiesSolid(tl);
 				noCarry(tl);
 				return { tl, bad };

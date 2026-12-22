@@ -1,0 +1,317 @@
+import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
+import { floorSpotTo, yawTarget } from "./evaluate.ts";
+import type { Pt } from "./geometry.ts";
+import { AROUND_ROOM, OVER_ENDS } from "./learned/overTop.ts";
+import type { AnimName } from "./poses.ts";
+
+// WHICH HAND A PASS LEAVES, AND FROM WHERE. A pass not up over the top goes
+// on a line from the ball as he lets it go to the other man's hands - and
+// where he lets it go from is his to pick: out of both hands in front of
+// him, pushed on out of the one hand, out at the end of his arm to that
+// side, or straight out from his shoulder. NBA passers pick it by the men in
+// the way (see AROUND in learned/overTop.ts): the ball taken out to the open
+// side and thrown from there, past the man in front of him instead of into
+// him - and thrown to the side he is throwing it to, not across himself, as
+// he runs on another way. And with a man on the other one, he takes it out to
+// the open side as well.
+//
+// Picked here for every pass of the game, whoever staged it, once all ten
+// are where they end up: by how his body is really turned as it goes, and
+// where everybody really is while it is on its way.
+
+// Where the ball is as each lets it go (his own frame, ft: out in front of
+// his middle, and to his right) - see poses.ts; done the other way round,
+// to his left. And how much further a reach it is than out in front of him
+// (as good as so many feet more room, to him).
+type Let = {
+	straight: AnimName;
+	bounce: AnimName;
+	f: number;
+	s: number;
+	reach: number;
+};
+export const LETS: readonly Let[] = [
+	{ straight: "pass", bounce: "passBounce", f: 2.5, s: 0, reach: 0 },
+	{
+		straight: "passPush",
+		bounce: "passBouncePush",
+		f: 2.8,
+		s: 0.9,
+		reach: 0.1,
+	},
+	{
+		straight: "passSide",
+		bounce: "passBounceSide",
+		f: 2.3,
+		s: 1.85,
+		reach: 0.25,
+	},
+	{
+		straight: "passWide",
+		bounce: "passBounceWide",
+		f: 1.3,
+		s: 2.45,
+		reach: 0.4,
+	},
+];
+// (How far out to his side the ball is as he lets it go - see solid.ts.)
+const SIDES = new Map<AnimName, number>(
+	LETS.flatMap((l): [AnimName, number][] => [
+		[l.straight, l.s],
+		[l.bounce, l.s],
+	]),
+);
+// Where the other man takes it (ft, the same way): out in front of him, or
+// reached for out to a side of him (catchSide in poses.ts).
+const TAKEN = { f: 2.2, s: 0, reach: 0 } as const;
+const TAKEN_SIDE = { f: 1.9, s: 1.2, reach: 0.15 } as const;
+const TAKEN_AT = [0, 1, -1] as const;
+export const letSide = (act: Act | undefined): number =>
+	act
+		? (act.anim === "catch"
+				? act.catchAt === "side"
+					? TAKEN_SIDE.s
+					: 0
+				: (SIDES.get(act.anim) ?? 0)) * (act.mirror === true ? -1 : 1)
+		: 0;
+// Thrown off to the side of where the ball is in front of him, past this far
+// round (radians), it is across himself: each radian more as good as so
+// much less room (ft).
+const ACROSS_FROM = 0.7;
+const ACROSS = 1.2;
+// Not the hand he was dribbling with, picked up less than this long before
+// (ms): over into the other one first (ft, as above).
+const PICKED = 300;
+const OTHER_HAND = 0.4;
+// (As the director has him throw it already, unless there is this much in
+// it, ft.)
+const AS_IS = 0.15;
+// (Nobody further off its way than AROUND_ROOM and this is in it, wherever
+// he lets it go from, ft.)
+const REACH_MOST = 3;
+// Looked at every this far on its way (ft).
+const LOOK = 0.7;
+// The ball out to his side before he lets it go there: as long as this,
+// where he has had it in his hands for it (ms) - let go this far through it.
+const TAKE_OUT = 200;
+const LET = 0.4;
+
+// (Down at the floor, ft: not tipped on off a man's hand up there.)
+const FLOOR = 1;
+
+const FLAT = new Set<AnimName>(SIDES.keys());
+
+export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
+	const ball = tl.ball;
+	const men = [...tl.tracks.values()];
+	const at: Pt = { x: 0, y: 0 };
+	for (let i = 1; i < ball.length; i++) {
+		const seg = ball[i]!;
+		const had = ball[i - 1]!;
+		if (
+			seg.kind !== "fly" ||
+			seg.t0 < from ||
+			seg.dead ||
+			!("pid" in seg.from) ||
+			had.kind !== "hold" ||
+			had.pid !== seg.from.pid
+		) {
+			continue;
+		}
+		// (Off the floor on its way: two pieces of it.)
+		const on: BallSeg | undefined = "pid" in seg.to ? seg : ball[i + 1];
+		if (
+			on?.kind !== "fly" ||
+			!("pid" in on.to) ||
+			(!("pid" in seg.to) && seg.to.z > FLOOR)
+		) {
+			continue;
+		}
+		const passer = tl.tracks.get(seg.from.pid);
+		const catcher = tl.tracks.get(on.to.pid);
+		const act = passer?.acts.findLast(
+			(a) => FLAT.has(a.anim) && a.t0 < seg.t0 && a.t1 > seg.t0,
+		);
+		if (
+			!passer ||
+			!catcher ||
+			passer.team !== catcher.team ||
+			!act ||
+			act.outlet
+		) {
+			continue;
+		}
+		pick(tl, men, passer, catcher, act, i, seg.t0, on.t1, at);
+	}
+};
+
+const pick = (
+	tl: CourtTimeline,
+	men: readonly Track[],
+	passer: Track,
+	catcher: Track,
+	act: Act,
+	i: number,
+	t0: number,
+	t1: number,
+	at: Pt,
+): void => {
+	if (!floorSpotTo(passer, t0, at)) {
+		return;
+	}
+	const ax = at.x;
+	const ay = at.y;
+	if (!floorSpotTo(catcher, t1, at)) {
+		return;
+	}
+	const yaw = yawTarget(tl, passer, t0);
+	const cy = Math.cos(yaw);
+	const sy = Math.sin(yaw);
+	const mx = at.x;
+	const my = at.y;
+	const to = yawTarget(tl, catcher, t1);
+	const cto = Math.cos(to);
+	const sto = Math.sin(to);
+	const bx = mx + cto * TAKEN.f;
+	const by = my + sto * TAKEN.f;
+	// (Out to a side of him only where he just takes it: not up high, off the
+	// floor or into a finish.)
+	const taking = catcher.acts.find((a) => a.t0 <= t1 && a.t1 > t1);
+	const plain =
+		taking?.anim === "catch" &&
+		taking.catchAt === undefined &&
+		taking.mirror === undefined;
+	// Everybody of theirs near its way, at each look: where, and how far
+	// through its flight - and where the two of them are then.
+	const theirs: number[] = [];
+	const ends: number[] = [];
+	const wx = bx - ax;
+	const wy = by - ay;
+	const w2 = Math.max(1e-6, wx * wx + wy * wy);
+	const looks = Math.max(8, Math.ceil(Math.sqrt(w2) / LOOK));
+	for (let k = 0; k <= looks; k++) {
+		const u = k / looks;
+		const t = t0 + (t1 - t0) * u;
+		floorSpotTo(passer, t, at);
+		const px = at.x;
+		const py = at.y;
+		floorSpotTo(catcher, t, at);
+		ends.push(px, py, at.x, at.y);
+		for (const tr of men) {
+			if (tr.team === passer.team || !floorSpotTo(tr, t, at)) {
+				continue;
+			}
+			const v = Math.min(
+				1,
+				Math.max(0, ((at.x - ax) * wx + (at.y - ay) * wy) / w2),
+			);
+			if (
+				Math.hypot(at.x - ax - wx * v, at.y - ay - wy * v) <
+				AROUND_ROOM + REACH_MOST
+			) {
+				theirs.push(k, at.x, at.y);
+			}
+		}
+	}
+	const held = tl.ball[i - 1]!;
+	const before = tl.ball[i - 2];
+	const hand =
+		held.kind === "hold" &&
+		held.style === "hold" &&
+		t0 - held.t0 < PICKED &&
+		before?.kind === "hold" &&
+		before.pid === passer.pid &&
+		before.style === "dribble"
+			? (before.hand ?? "R")
+			: undefined;
+	const seg = tl.ball[i]!;
+	const bounce = seg.kind === "fly" && !("pid" in seg.to);
+	const now = letSide(act);
+	const score = (l: Let, mirror: boolean, out: -1 | 0 | 1): number => {
+		const s = mirror ? -l.s : l.s;
+		const x = ax + cy * l.f - sy * s;
+		const y = ay + sy * l.f + cy * s;
+		const c = out === 0 ? TAKEN : TAKEN_SIDE;
+		const dx = mx + cto * c.f - sto * c.s * out - x;
+		const dy = my + sto * c.f + cto * c.s * out - y;
+		let near = Infinity;
+		for (let j = 0; j < theirs.length; j += 3) {
+			const k = theirs[j]!;
+			const px = x + (dx * k) / looks;
+			const py = y + (dy * k) / looks;
+			if (
+				Math.hypot(px - ends[k * 4]!, py - ends[k * 4 + 1]!) < OVER_ENDS ||
+				Math.hypot(px - ends[k * 4 + 2]!, py - ends[k * 4 + 3]!) < OVER_ENDS
+			) {
+				continue;
+			}
+			near = Math.min(
+				near,
+				Math.hypot(px - theirs[j + 1]!, py - theirs[j + 2]!),
+			);
+		}
+		// (How far round from where the ball is in front of him he throws it.)
+		const turn = Math.abs(
+			Math.atan2((x - ax) * dy - (y - ay) * dx, (x - ax) * dx + (y - ay) * dy),
+		);
+		return (
+			Math.min(near, AROUND_ROOM) -
+			l.reach -
+			c.reach -
+			Math.max(0, turn - ACROSS_FROM) * ACROSS -
+			(hand !== undefined && l.s > 0 && (hand === "L") !== mirror
+				? OTHER_HAND
+				: 0) +
+			(s === now ? AS_IS : 0)
+		);
+	};
+	let best = -Infinity;
+	let let_ = LETS[0]!;
+	let left = false;
+	let taken: -1 | 0 | 1 = 0;
+	for (const out of plain ? TAKEN_AT : TAKEN_AT.slice(0, 1)) {
+		for (const l of LETS) {
+			for (const mirror of l.s > 0 ? [false, true] : [false]) {
+				const v = score(l, mirror, out);
+				if (v > best) {
+					best = v;
+					let_ = l;
+					left = mirror;
+					taken = out;
+				}
+			}
+		}
+	}
+	if (taken !== 0) {
+		taking!.catchAt = "side";
+		if (taken < 0) {
+			taking!.mirror = true;
+		}
+	}
+	if ((left ? -let_.s : let_.s) === now) {
+		return;
+	}
+	act.anim = bounce ? let_.bounce : let_.straight;
+	if (left) {
+		act.mirror = true;
+	} else {
+		delete act.mirror;
+	}
+	// The ball taken out there first, as long as he has had it in his hands
+	// and nothing else of his is in the way of it - let go just when it was.
+	if (let_.s > 0 && held.kind === "hold" && held.style === "hold") {
+		const start = passer.acts.reduce(
+			(m, a) => (a !== act && a.t0 < act.t0 && a.t1 > m ? a.t1 : m),
+			Math.max(held.t0, t0 - TAKE_OUT),
+		);
+		if (start < act.t0) {
+			act.t0 = start;
+			passer.acts.sort((a, b) => a.t0 - b.t0);
+		}
+	}
+	act.clock = [
+		[0, 0],
+		[(t0 - act.t0) / (act.t1 - act.t0), LET],
+		[1, 1],
+	];
+};

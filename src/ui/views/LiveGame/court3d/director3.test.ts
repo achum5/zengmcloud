@@ -1048,6 +1048,10 @@ describe("3D director", () => {
 			"passBounce",
 			"passPush",
 			"passBouncePush",
+			"passSide",
+			"passBounceSide",
+			"passWide",
+			"passBounceWide",
 			"passBehind",
 			"passNoLook",
 		]);
