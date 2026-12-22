@@ -826,7 +826,7 @@ const DailySchedule = ({
 	const grouped =
 		groups.length > 1 || (groups.length === 1 && liveNow.length > 0);
 
-	const scores = (recapCover?: ReactNode) => (
+	const scores = (
 		<>
 			{noGamesMessage ? (
 				noGamesMessage
@@ -853,7 +853,6 @@ const DailySchedule = ({
 											{title} <small>{cards.length}</small>
 										</h2>
 										{i === 0 ? simToDay : null}
-										{title === "Final" ? recapCover : null}
 									</div>
 								) : null}
 								<div className="lh-games lh-finals lh-two" {...LIVE_LIST}>
@@ -1000,7 +999,7 @@ const DailySchedule = ({
 				college={college}
 				open={storyOpen}
 				onOpened={() => setStoryOpen(undefined)}
-				slim
+				button
 				toCome={toComeHere}
 				onGames={(gids) => setStoryGids(new Set(gids))}
 			/>
@@ -1055,6 +1054,7 @@ const DailySchedule = ({
 						date={date}
 						day={day}
 						nights={nights}
+						recap={recap}
 						season={season}
 						todayDate={collegeView?.todayDate}
 						todayDay={todayDay}
@@ -1088,9 +1088,6 @@ const DailySchedule = ({
 								</div>
 							</div>
 						) : null}
-						{!wide && recap ? (
-							<div className={pane("games", 1, "lh-video")}>{recap}</div>
-						) : null}
 						<div className={pane("games", 4, "lh-scores")}>
 							{grouped ? null : (
 								<div className="lh-group-head">
@@ -1100,11 +1097,10 @@ const DailySchedule = ({
 											: "Games"}
 									</h2>
 									{simToDay}
-									{wide ? recap : null}
 								</div>
 							)}
 							{long ? wholeNight : null}
-							{scores(wide ? recap : null)}
+							{scores}
 							{long ? null : wholeNight}
 						</div>
 						{/* The league around them: the tables, the races and the night's
@@ -1184,7 +1180,7 @@ const DailySchedule = ({
 							sentenceGames={sentenceGames}
 						/>
 					) : null}
-					{scores()}
+					{scores}
 				</>
 			)}
 

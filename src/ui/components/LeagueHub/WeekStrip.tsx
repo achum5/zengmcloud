@@ -268,10 +268,12 @@ const DatedStrip = ({
 	day,
 	nights,
 	pickers,
+	recap,
 	season,
 	todayDate,
 }: {
 	pickers?: ReactNode;
+	recap?: ReactNode;
 	// (None on the college Daily Schedule: the month without its grid.)
 	calendar:
 		| {
@@ -320,22 +322,25 @@ const DatedStrip = ({
 
 	return (
 		<div className="lh-week">
-			<div className="lh-week-head">
-				{calendar ? (
-					<MonthDropdown
-						calendar={calendar}
-						date={date}
-						label={label}
-						season={season}
-					/>
-				) : (
-					<div className="lh-month-wrap">
-						<span className="lh-month-button lh-month-static">
-							<span className="lh-month-label">{label}</span>
-						</span>
-					</div>
-				)}
-				{pickers ? <div className="lh-week-pickers">{pickers}</div> : null}
+			<div className="lh-week-left">
+				<div className="lh-week-head">
+					{calendar ? (
+						<MonthDropdown
+							calendar={calendar}
+							date={date}
+							label={label}
+							season={season}
+						/>
+					) : (
+						<div className="lh-month-wrap">
+							<span className="lh-month-button lh-month-static">
+								<span className="lh-month-label">{label}</span>
+							</span>
+						</div>
+					)}
+					{pickers ? <div className="lh-week-pickers">{pickers}</div> : null}
+				</div>
+				{recap}
 			</div>
 			<Track count={weeks.length} pager={pager}>
 				{weeks.map((week) => (
@@ -390,10 +395,12 @@ const DayNumberStrip = ({
 	day,
 	nights,
 	pickers,
+	recap,
 	season,
 	todayDay,
 }: {
 	pickers?: ReactNode;
+	recap?: ReactNode;
 	day: number;
 	nights: Night[];
 	season: number;
@@ -425,16 +432,19 @@ const DayNumberStrip = ({
 
 	return (
 		<div className="lh-week">
-			<div className="lh-week-head">
-				<div className="lh-month-wrap">
-					<span className="lh-month-button lh-month-static">
-						<span className="lh-month-label">
-							Day {day}
-							{playoffs ? ", playoffs" : ""}
+			<div className="lh-week-left">
+				<div className="lh-week-head">
+					<div className="lh-month-wrap">
+						<span className="lh-month-button lh-month-static">
+							<span className="lh-month-label">
+								Day {day}
+								{playoffs ? ", playoffs" : ""}
+							</span>
 						</span>
-					</span>
+					</div>
+					{pickers ? <div className="lh-week-pickers">{pickers}</div> : null}
 				</div>
-				{pickers ? <div className="lh-week-pickers">{pickers}</div> : null}
+				{recap}
 			</div>
 			<Track count={pages.length} pager={pager}>
 				{pages.map((page) => (
@@ -475,12 +485,14 @@ export const WeekStrip = ({
 	day,
 	nights,
 	pickers,
+	recap,
 	season,
 	todayDate,
 	todayDay,
 }: {
 	// The page's other pickers (season, conference), by the date.
 	pickers?: ReactNode;
+	recap?: ReactNode;
 	// Dated nights with no calendar (the college Daily Schedule): today's.
 	todayDate?: string;
 	calendar:
@@ -507,6 +519,7 @@ export const WeekStrip = ({
 				day={day}
 				nights={nights}
 				pickers={pickers}
+				recap={recap}
 				season={season}
 				todayDate={todayDate}
 			/>
@@ -517,6 +530,7 @@ export const WeekStrip = ({
 			day={day}
 			nights={nights}
 			pickers={pickers}
+			recap={recap}
 			season={season}
 			todayDay={todayDay}
 		/>
