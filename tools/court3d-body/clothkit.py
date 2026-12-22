@@ -180,25 +180,71 @@ def hung(r, R, u):
 	return np.maximum(r - R + CHEST_OFF[2] * smooth01(CHEST_OFF[0], CHEST_OFF[1], u), u - CHEST[1])
 
 
+class Skin:
+	"""Faces of him to measure from, and which way is out of him at every
+	face, edge and corner of them: where the nearest of him is an edge, the
+	face it was found on alone can have a point well clear of him behind it
+	(a strand of "him" hung off every right wrist that way, and so off every
+	right cuff) - out there is the way all the faces that meet at it look,
+	each by how much of it is its own."""
+
+	def __init__(self, P, T):
+		# (One point where a seam of the paint has two.)
+		_, first, same = np.unique(np.round(P * 1e6).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+		P, T = P[first], same.reshape(-1)[T]
+		T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 2] != T[:, 0])]
+		self.P, self.T = P, T
+		self.tree = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(int(x) for x in f) for f in T])
+		C = P[T]
+		N = np.cross(C[:, 1] - C[:, 0], C[:, 2] - C[:, 0])
+		N /= np.maximum(np.linalg.norm(N, axis=1), 1e-20)[:, None]
+		self.face = N
+		self.corner = np.zeros_like(P)
+		self.edge = {}
+		for k in range(3):
+			u, v = C[:, (k + 1) % 3] - C[:, k], C[:, (k + 2) % 3] - C[:, k]
+			cos = (u * v).sum(1) / np.maximum(np.linalg.norm(u, axis=1) * np.linalg.norm(v, axis=1), 1e-20)
+			np.add.at(self.corner, T[:, k], N * np.arccos(np.clip(cos, -1, 1))[:, None])
+			for i, (a, b) in enumerate(zip(T[:, k], T[:, (k + 1) % 3])):
+				e = (min(a, b), max(a, b))
+				self.edge[e] = self.edge.get(e, 0) + N[i]
+
+	def find_nearest(self, p):
+		return self.tree.find_nearest(p)
+
+	def out_at(self, loc, f):
+		"""Which way is out of him at loc, on face f."""
+		ids = self.T[f]
+		A, B_, C = self.P[ids]
+		u, v, w = B_ - A, C - A, loc - A
+		uu, uv, vv, wu, wv = u @ u, u @ v, v @ v, w @ u, w @ v
+		D = uu * vv - uv * uv
+		if D <= 1e-24:
+			return self.face[f]
+		b, c = (vv * wu - uv * wv) / D, (uu * wv - uv * wu) / D
+		on = [k for k, x in enumerate((1 - b - c, b, c)) if x > 1e-3]
+		if len(on) == 3 or not on:
+			return self.face[f]
+		if len(on) == 1:
+			return self.corner[ids[on[0]]]
+		a, b = ids[on[0]], ids[on[1]]
+		return self.edge[(min(a, b), max(a, b))]
+
+
 def tree_of(B, mask):
-	tris = B.tris[mask]
-	used = np.unique(tris)
-	remap = -np.ones(B.N, np.int64)
-	remap[used] = np.arange(len(used))
-	return BVHTree.FromPolygons([tuple(p) for p in B.P[used]], [tuple(int(x) for x in f) for f in remap[tris]])
+	return Skin(B.P, B.tris[mask])
 
 
 def signed(tree, X):
 	"""Signed distance from each of X to the faces in tree, out of him > 0."""
-	fn = tree.find_nearest
 	d = np.empty(len(X))
 	for i, p in enumerate(X):
-		loc, nrm, _, dist = fn(Vector(p))
+		loc, _, f, dist = tree.find_nearest(Vector(p))
 		if loc is None:
 			d[i] = 1.0
 			continue
-		s = (p[0] - loc[0]) * nrm[0] + (p[1] - loc[1]) * nrm[1] + (p[2] - loc[2]) * nrm[2]
-		d[i] = dist if s >= 0 else -dist
+		loc = np.array(loc)
+		d[i] = dist if (p - loc) @ tree.out_at(loc, f) >= 0 else -dist
 	return d
 
 
@@ -585,6 +631,42 @@ def settled(V, made, T, n=10):
 	made = edge
 	fell = taubin(V - made, [r if r else w for w, r in zip(nb, rim)], n)
 	return made + fell, made
+
+
+def of_a_piece(T, kind, trunk):
+	"""What each face is (kind_of), his trunk's all of a piece: any of it cut
+	off from the rest by a sleeve - the end of a cuff, flared out past where
+	a sleeve is looked for - is what is next to it, not his trunk."""
+	on = kind == trunk
+	at = {}
+
+	def root(v):
+		while at.setdefault(v, v) != v:
+			at[v] = at[at[v]]
+			v = at[v]
+		return v
+
+	for t in T[on]:
+		a = root(int(t[0]))
+		for v in t[1:]:
+			at[root(int(v))] = a
+	of = np.array([root(int(t[0])) if o else -1 for t, o in zip(T, on)])
+	ids, n = np.unique(of[on], return_counts=True)
+	kind = kind.copy()
+	left = set(np.nonzero(on & (of != ids[n.argmax()]))[0].tolist())
+	while left:
+		near = {}
+		for f, t in enumerate(T):
+			if f not in left and kind[f] != trunk:
+				for v in t:
+					near[int(v)] = kind[f]
+		got = {f: near[int(v)] for f in left for v in T[f] if int(v) in near}
+		if not got:
+			break
+		for f, k in got.items():
+			kind[f] = k
+		left -= got.keys()
+	return kind
 
 
 # WHAT EACH PART OF A GARMENT GOES ROUND: a sleeve his arm in it, a leg of

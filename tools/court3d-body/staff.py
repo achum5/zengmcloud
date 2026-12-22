@@ -584,7 +584,7 @@ def kind_of(name, V, T):
 		k = np.where(arm, KIND.index("upper" + side), k)
 		a2, rr2 = along(c, "elbow" + side, "wrist" + side)
 		k = np.where((rr2 < 0.06) & (a2 > 0.0), KIND.index("fore" + side), k)
-	return k
+	return ck.of_a_piece(T, k, KIND.index("torso"))
 
 
 garments = {}
@@ -597,8 +597,8 @@ for name, ob in built.items():
 	if SIM:
 		V, made[name] = ck.settled(V, made[name], T)
 		ob.data.vertices.foreach_set("co", np.asarray(ck.to_b(V), np.float32).ravel())
-	bf, bc = ck.bound(B, V, ck.kinds_mask(B, HELD_BY[name]))
 	kind = kind_of(name, made[name], T)
+	bf, bc = ck.bound_round(B, V, T, kind, HELD_BY[name], KIND)
 	if name == "trousers":
 		dist = ck.edge_dist(V, T, lambda p: p[2] < HIP_U)
 	else:

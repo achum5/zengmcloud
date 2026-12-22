@@ -943,7 +943,7 @@ def kind_of(name, V, T):
 		k = np.where(arm, KIND.index("upper" + side), k)
 		a2, rr2 = along(c, "elbow" + side, "wrist" + side)
 		k = np.where((rr2 < 0.065) & (a2 > 0.0), KIND.index("fore" + side), k)
-	return k
+	return ck.of_a_piece(T, k, KIND.index("torso"))
 
 
 garments = {}
