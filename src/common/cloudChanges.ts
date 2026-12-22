@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1712,
+		date: "2026-12-22",
+		text: "3D uniforms wear their real pattern all the way round. Pinstripes, side panels and bands run clean from the shoulders to the hem instead of smearing at the sides, and stay put as a player moves. Collars are trimmed all the way round the neck, and a V-neck no longer runs into the team's name.",
+	},
+	{
+		n: 1711,
+		date: "2026-12-22",
+		text: "3D games: when a defender leaves his man to help on a drive, that man cuts in behind him to the rim, the way NBA players do, instead of standing or backing out. Teammates also crash the glass after shots at the rim, not only after jumpers.",
+	},
+	{
 		n: 1710,
 		date: "2026-12-22",
 		text: "Numbers on 3D jerseys are the size they are in game photos, front and back, on every NBA and college team. They no longer run down to the waistband or over the words around them, and the Knicks', Celtics' and Thunder's back numbers are no longer small.",

@@ -466,6 +466,7 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 		// meshBody.ts edgesApart.)
 		garbEdge = (garb == ${GARB.jersey} ? min(face.z, face.w) : face.z) * 0.01;
 		garbMark = face.w * 0.01;
+		garbNeck = face.z * 0.01;
 		garbAt = T;
 	}
 	// (An official's or a coach's clothes made as cloth: see staffWear.ts
@@ -474,8 +475,16 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	staffA = uOpt.z;
 	staffB = uOpt.w;
 	kitCloth = staff == 0 && uOpt.w > 0.5;
+#ifdef AS_CUT
+	asCut = garb == ${GARB.jersey} || garb == ${GARB.shorts};
+#endif
 	staffPx = staff == 2 || staff == ${STREET_CODE} ? length(fwidth(T)) : 0.0;
-	if (!${MESH_LAYERED} && SHELL[k] == 3) {
+	if (asCut) {
+		// (Painted where it is as it was cut: see gpu/men.ts.)
+		cutAt = P;
+		P = T;
+		mi = ${TORSO_K};
+	} else if (!${MESH_LAYERED} && SHELL[k] == 3) {
 		// His shoe, painted where each point is on it as it stands at rest.
 		int o = SIDE[k] * 8;
 		vec3 d = P - uFoot[o].xyz;

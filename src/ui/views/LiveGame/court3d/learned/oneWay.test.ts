@@ -49,7 +49,7 @@ test("fewer men on the run are brought to a stop or turned about", () => {
 		let all = 0;
 		const nets = { ...N, settings: { ...N.settings, oneWay } };
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 6; seed++) {
+			for (let seed = 1; seed <= 12; seed++) {
 				const { frames } = playLearned(nets, c.start, c.result, q * 37 + seed);
 				const step = (f: number, k: number) =>
 					frames[f]!.xy[k]! - frames[f - 1]!.xy[k]!;
