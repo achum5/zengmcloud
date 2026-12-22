@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1835,
+		date: "2026-12-22",
+		text: "College pages no longer give away a game that is still being played live. Injuries, conference ranks, records, projected brackets and tournament brackets all read as they did before tip-off until it ends.",
+	},
+	{
 		n: 1834,
 		date: "2026-12-22",
 		text: "Fewer city skylines on the built-in teams' courts: only New York, Chicago, St. Louis, Toronto and Taipei keep theirs. Dallas and the other eleven have something of their own team's instead.",
