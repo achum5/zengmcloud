@@ -49,6 +49,7 @@ import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import {
 	headColors,
 	headSet,
+	headsWaitedOn,
 	holdLaterHeads,
 	loadFaceTex,
 	loadHead,
@@ -354,7 +355,7 @@ const paintBuilding = (
 			? { ...courtsideFor(h, a, spec, fans), fans: [] }
 			: courtsideFor(h, a, spec, fans),
 		scorersTable: nobody
-			? { ...scorersTableFor(b, fans), people: [] }
+			? { ...scorersTableFor(b, fans), people: [], solid: [] }
 			: scorersTableFor(b, fans),
 		stanchion: paintStanchionPanel(b, b?.colors?.[0] ?? "#8c1d40"),
 		crowd: () =>
@@ -407,7 +408,7 @@ const effectCell = () => {
 // Each man's head, drawn from his face (see faces.ts).
 type Head = { sprite?: HeadSprite; skin?: string };
 // Each of the crew as drawn.
-type CrewLook = { look: Look; body: Body; extra?: true };
+type CrewLook = { look: Look; body: Body; extra?: true; waiting?: boolean };
 
 // WHAT THE FRAMES GO BY OF HOW THE GAME LOOKS, and what the page tells it.
 export type CourtLooks = {
@@ -512,10 +513,12 @@ export const makeCourtLooks = ({
 	// (Put on at the game's next cut: every man on the floor changed at once
 	// in the middle of a play was seen. A scene's own there and then: it is
 	// shown once they are on.)
+	let headsIn: (() => void) | undefined;
 	const menSet: HeadSet = headSet(
 		"the players, officials and coaches",
 		() => {
 			touch();
+			headsIn?.();
 			scene.current?.onHeads?.();
 		},
 		false,
@@ -786,6 +789,11 @@ export const makeCourtLooks = ({
 			// START_HOLD_MOST_MS on (see faces.ts holdLaterHeads); a game's
 			// own scene only.
 			let most: ReturnType<typeof setTimeout> | undefined;
+			// (A scene's own that waits on its men's heads: see faces.ts
+			// HEAD_GAP_MS.)
+			if (scene.current?.onHeads) {
+				headsIn = headsWaitedOn();
+			}
 			if (!scene.current) {
 				const release = holdLaterHeads();
 				laterGo = release;
@@ -803,6 +811,7 @@ export const makeCourtLooks = ({
 				clearTimeout(most);
 				laterGo?.();
 				laterGo = undefined;
+				headsIn?.();
 				for (const e of effectCells) {
 					e.stop();
 				}
@@ -1299,7 +1308,9 @@ export const makeCourtLooks = ({
 						head: head?.sprite,
 					},
 					body: crewBody(m),
-					...(m.extra ? { extra: true as const } : {}),
+					// (Not there till his head is in: no bodies without one at the
+					// back of a scene as it opens.)
+					...(m.extra ? { extra: true as const, waiting: !head } : {}),
 				});
 				crewKept.set(m.pid, { m, head, one: out.get(m.pid)! });
 			}

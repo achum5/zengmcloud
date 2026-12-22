@@ -18,9 +18,9 @@ import {
 } from "./gear.ts";
 
 // The gear as gear.py exports it.
-const load = async (): Promise<Gear> => {
+const load = async (file = "gear"): Promise<Gear> => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
-	const buf: Uint8Array = fs.readFileSync("public/img/arena/gear.bin");
+	const buf: Uint8Array = fs.readFileSync(`public/img/arena/${file}.bin`);
 	return parseGear(
 		buf.buffer.slice(
 			buf.byteOffset,
@@ -98,6 +98,19 @@ describe("the photographers' gear built in Blender", () => {
 						assert.isTrue(names.has(it.piece), it.piece);
 					}
 				}
+			}
+		}
+	});
+
+	test("what the bench picks up and wears all of a piece", async () => {
+		const g = await load("held");
+		const dv = new DataView(g.points);
+		const at = (k: number) =>
+			[0, 2, 4].map((o) => dv.getInt16(g.index[k]! * 12 + o, true) * g.unit);
+		for (const p of g.pieces) {
+			for (let k = p.first; k < p.first + p.count; k++) {
+				const [x, y, z] = at(k);
+				assert.isBelow(Math.hypot(x!, y!, z!), 1.8, p.name);
 			}
 		}
 	});

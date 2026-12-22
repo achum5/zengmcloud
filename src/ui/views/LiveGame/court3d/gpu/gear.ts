@@ -209,7 +209,7 @@ export const mergeGear = (gears: readonly Gear[]): Gear => {
 // then) - and what the bench picks up, if it comes.
 const FILES = [
 	{ name: "gear", v: 2 },
-	{ name: "held", v: 4 },
+	{ name: "held", v: 6 },
 ] as const;
 const files: { loading?: boolean; loaded?: Gear; failed?: number }[] =
 	FILES.map(() => ({}));

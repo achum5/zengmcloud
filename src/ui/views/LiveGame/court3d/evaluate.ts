@@ -173,6 +173,7 @@ import {
 	type Posed,
 	type Skeleton,
 	type V3,
+	type HoldOn,
 } from "./poses.ts";
 import {
 	type FootPlanner,
@@ -374,6 +375,9 @@ export type PlayerState = {
 	// A hand of his on another man's body - a hand check, an arm bar, boxing
 	// him out - flat on him, its fingers open (see scene.ts, sculpt.ts).
 	palmOn?: { R?: boolean; L?: boolean };
+	// His arms round another man, his hand in his: where they go on him, and
+	// how far he bends to him for it (see embrace.ts).
+	hold?: HoldOn;
 	// A hand of his that would be inside another man's body drawn back off
 	// it, toward his shoulder: by this much (in his own frame, in steps of
 	// HANDS_OFF_STEP feet - see handsOff.ts).
@@ -458,6 +462,10 @@ export type PlayerState = {
 	// A coach with his board: on his knee in the huddle, in his hand there
 	// and back (see crew.ts huddleWalk, benchHeld.ts).
 	board?: boolean;
+	// A cap in his hands, not on his head yet (see benchHeld.ts capBy): its
+	// front's color and its panels', how much it is in both hands (0 in his
+	// right only, to 1), and how far up on his head (0 to 1).
+	cap?: { crown: string; panel: string; both: number; head: number };
 };
 // His legs on a stride - its gait and how far through it - for so much of
 // them (0 to 1) under whatever his arms are doing.
@@ -10789,6 +10797,12 @@ export const EMBRACES = new Set<AnimName>([
 	"embraceUp",
 	"embraceMan",
 	"embraceManUp",
+	"embraceGrin",
+	"embraceManGrin",
+	"shake",
+	"shakeHeld",
+	"shakeOff",
+	"handOver",
 	"helpUp",
 	"pulledUp",
 ]);
@@ -14082,8 +14096,23 @@ const absorbFinish = (p: Pose, st: PlayerState): Pose => {
 };
 // How far his chest comes up and back with a breath in (degrees).
 const BREATH_LEAN = 0.6;
+// (Bent to the man he has hold of: see embrace.ts.)
+const heldTo = (p: Pose, on: HoldOn | undefined): Posed =>
+	on
+		? {
+				...p,
+				lean: p.lean + on.lean,
+				kneeN: p.kneeN + on.knee,
+				kneeF: p.kneeF + on.knee,
+				nod: p.nod + on.nod,
+				holdOn: on,
+			}
+		: p;
 const ownPoseOf = (st: PlayerState): Posed => {
-	const p0 = absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st);
+	const p0 = heldTo(
+		absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st),
+		st.hold,
+	);
 	const turned = lookTwist(st);
 	const p =
 		turned || st.breath
@@ -14838,7 +14867,7 @@ export const armsDrawn = (
 	);
 
 // A world point in his own frame - forward, to his left, up from his feet.
-const toBody = (st: PlayerState, p: Pt3): V3 => {
+export const toBody = (st: PlayerState, p: Pt3): V3 => {
 	const c = Math.cos(st.yaw);
 	const s = Math.sin(st.yaw);
 	const dx = p.x - st.x;

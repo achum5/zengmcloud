@@ -1,5 +1,12 @@
 import { type PicCanvas } from "../canvases.ts";
 import type { Camera } from "../camera.ts";
+import {
+	CLOTH_W,
+	type ClothFit,
+	type ClothKept,
+	clothOn,
+	clothTexels,
+} from "../clothMoves.ts";
 import { neckLook, type PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
 import {
@@ -150,6 +157,31 @@ const CREASE_KEY = 0.6;
 // his jaw's own edge, smooth, the line between them.
 const NECK_UNDER = { most: 0.006, from: 0.745, to: 0.775 } as const;
 const NECK_K = MESH_KINDS.indexOf("neck");
+// (How much thinner than his legs his thighs in his shorts are made -
+// heights: tools/court3d-body/clothes.py THIGH_IN, and what the corners they
+// are cut in leave: thinner still up in them than they are ever bare.)
+const THIGH_THIN = { by: 0.0062, at: [0.37, 0.3] } as const;
+// (His shorts kept off his thighs: never nearer than so much past his skin -
+// heights - which is so much further out each foot up his thigh; from his
+// hip, all of it so far down; and of a point part his thigh's, so many times
+// its part.)
+const THIGH_KEEPS = { gap: 0.003, taper: 0.13, from: 0.03, held: 2 } as const;
+// (And a hand on them pressing them in, not through them: his hand from so
+// far past his wrist to so far, so thick and so wide - heights: all of it to
+// there, none from there on - its middle at most so far in under them;
+// further in is none of it resting on them.)
+const HAND_REST = {
+	from: 0.015,
+	to: 0.095,
+	thick: 0.016,
+	wide: [0.026, 0.048],
+	in: 0.08,
+} as const;
+const HAND_BONES = [
+	MESH_BONES.indexOf("handR"),
+	MESH_BONES.indexOf("handL"),
+] as const;
+const TORSO_K = MESH_KINDS.indexOf("torso");
 // A piece's numbers, in texels: its turn and move (a dual quaternion, two),
 // where it starts and how far it is stretched along, which way along it,
 // forward, his left (and how far it is stretched round).
@@ -165,10 +197,36 @@ const BONE = 6;
 // (see meshOcclude.ts): each end a texel - where it is, and how thick there.
 const OWN = 5;
 const CAPS_AT = B * BONE + OWN;
-const ROW_W = CAPS_AT + CAPSULES * 2;
-// (What is the same of a point of him whatever he wears, in floats: see
-// menOnto vertexOf.)
-const FIXED = 22;
+// (And after those, how much of each way his jersey and shorts go as cloth
+// he is in - see clothMoves.ts - four a texel.)
+const CLOTH_AT = CAPS_AT + CAPSULES * 2;
+const CLOTH_N = 32;
+const ROW_W = CLOTH_AT + CLOTH_N / 4;
+// A POINT OF HIM ON THE CARD, each of its numbers in no more room than it
+// needs (2026-12-22: 212 bytes a point till then, every number a float -
+// 100 now, some 40,000 points of him, and again for each length of shorts
+// and cut of shoe on the floor). What is the same whatever he wears, in
+// fours of bytes: see vertexOn. And where it is held (HELD, in twos): four
+// places in its pieces' frames, each with the piece its trunk alone carries
+// it with; and four in those, three of them with a part of where it was as
+// made (see arrayFor) - in steps of LOCAL_STEP of his height.
+const FIXED = 9;
+const HELD = 32;
+const LOCAL_STEP = 1 / 60_000;
+const LOCAL_STEP_GLSL = LOCAL_STEP.toFixed(12);
+// HIS SKIN UNDER HIS CLOTH, drawn as if so much further from the camera
+// than it is (heights; from none at the cloth's edge to all of it so far in
+// under it - see garments.py cover): nothing of him through his jersey or
+// his shorts however he moves, as his neck is under his head (NECK_UNDER).
+// His thighs, all of them in his shorts, more; and his legs from so far up
+// (all of it from so far) where the hem swings.
+const CLOTH_UNDER = {
+	trunk: 0.006,
+	in: 0.008,
+	thigh: 0.016,
+	leg: [0.17, 0.24],
+	waist: [0.62, 0.66],
+} as const;
 // (Men drawn at most in a frame: rows of numbers on the card.)
 const ROWS = 64;
 export const MEN_ROWS = ROWS;
@@ -188,8 +246,6 @@ const LOCS = [
 	"aC1",
 	"aC2",
 	"aC3",
-	"aCB",
-	"aPaint",
 	"aShade",
 ] as const;
 
@@ -239,28 +295,36 @@ in vec4 aW;
 in vec3 aN;
 in vec4 aFace;
 // The kind of face it is in, how much it goes with his arm, how much it is
-// kept to his trunk under a raised arm, and which arm.
+// kept to his trunk under a raised arm (255: all), and which arm (and two
+// for the last of aShade's parts).
 in vec4 aMisc;
-// Where it is held in each piece's frame...
-in vec3 aL0;
-in vec3 aL1;
-in vec3 aL2;
-in vec3 aL3;
-// ... and in the frame that carries it with his trunk alone, and which.
-in vec3 aC0;
-in vec3 aC1;
-in vec3 aC2;
-in vec3 aC3;
-in vec4 aCB;
-// Where it was as made, a point of his uniform, before it hung as cloth
-// (heights, from where it is at rest - see meshBody.ts paint): what is
-// printed on it painted there, over its folds as a print is.
-in vec3 aPaint;
+// Where it is held in each piece's frame (in LOCAL_STEPs) - and the piece
+// that carries it with his trunk alone...
+in vec4 aL0;
+in vec4 aL1;
+in vec4 aL2;
+in vec4 aL3;
+// ... and where in that one's - and where it was as made, a point of his
+// uniform, before it hung as cloth (forward, his left, up, from where it is
+// at rest - see meshBody.ts paint): what is printed on it painted there,
+// over its folds as a print is.
+in vec4 aC0;
+in vec4 aC1;
+in vec4 aC2;
+in vec4 aC3;
 // How much of the light it keeps for the creases it is in, out of his
-// uniform and in it (see meshBody.ts shade), and the parts of him it is of
-// (a bit each - see meshOcclude.ts partsOf).
-in vec3 aShade;
+// uniform and in it (see meshBody.ts shade; 255: all), the parts of him it
+// is of (a bit each - see meshOcclude.ts partsOf), and which point of his
+// jersey and shorts as cloth it is (from 1; 0 none: see clothMoves.ts).
+in vec4 aShade;
 uniform mat4 uView;
+// How far each of those goes, each way (see clothMoves.ts clothTexels).
+uniform highp usampler2D uCloth;
+// (How many points his jersey is, how many texels a point of it and one of
+// his shorts, and the first of his shorts' numbers in his row, in texels;
+// and how much of a normal each garment's steps are.)
+uniform ivec4 uClothAt;
+uniform vec2 uClothTurn;
 // Each piece at rest: where it starts, along it, forward, his left.
 uniform vec4 uRest[${B * 3}];
 uniform sampler2D uBones;
@@ -360,6 +424,63 @@ vec3 draped(vec3 p, int b, float w, float clear) {
 	float pull = min(max(0.0, clear * ${DRAPE.keep} - ${DRAPE.gap}) * H * k, rl * 0.5);
 	return p - r / rl * pull;
 }
+// (A point of his shorts gone from p to q, so far off his thigh at rest -
+// heights - and so much his thigh b's: how much further it goes, in from a
+// hand resting on it, and out of his thigh - see THIGH_KEEPS, HAND_REST.)
+vec3 laid(vec3 p, vec3 q, int b, float w, float clear) {
+	vec3 a = normalize(bt(b, 3).xyz);
+	vec3 h = bt(b, 2).xyz;
+	vec3 d = p - h;
+	vec3 e = q - h;
+	float down = dot(d, a);
+	float now = dot(e, a);
+	vec3 r = e - a * now;
+	float rl = length(r);
+	if (rl < 1e-6) {
+		return vec3(0.0);
+	}
+	r /= rl;
+	float to = rl;
+	for (int i = 0; i < 2; i++) {
+		int hand = i == 0 ? ${HAND_BONES[0]} : ${HAND_BONES[1]};
+		vec3 along = normalize(bt(hand, 3).xyz);
+		vec3 o = q - bt(hand, 2).xyz;
+		o -= along * clamp(dot(o, along), ${HAND_REST.from} * H, ${HAND_REST.to} * H);
+		float out1 = dot(o, r);
+		float aside = length(o - r * out1) / H;
+		if (aside < ${HAND_REST.wide[1]} && out1 < ${HAND_REST.in} * H) {
+			to = min(to, rl - max(0.0, out1 + ${HAND_REST.thick} * H)
+				* (1.0 - smoothstep(${HAND_REST.wide[0]}, ${HAND_REST.wide[1]}, aside)));
+		}
+	}
+	float skin = length(d - a * down) - (clear - ${THIGH_KEEPS.gap}) * H
+		+ ${THIGH_KEEPS.taper} * (down - now);
+	return r * (max(to, skin) - rl)
+		* smoothstep(0.0, ${THIGH_KEEPS.from}, now / H) * min(1.0, w * ${THIGH_KEEPS.held.toFixed(1)});
+}
+// (Three numbers of 10 bits, each with its sign.)
+vec3 tens(uint v) {
+	return vec3(ivec3(int(v << 22), int(v << 12), int(v << 2)) >> 22) / 508.0;
+}
+// (How far point i of his jersey and shorts is off where it was hung, as he
+// moves - heights, as he is at rest - and its normal there.)
+void clothMoved(int i, inout vec3 to${out(painted, ", inout vec3 nl")}) {
+	bool legs = i >= uClothAt.x;
+	int per = legs ? uClothAt.z : uClothAt.y;
+	int t = legs ? uClothAt.x * uClothAt.y + (i - uClothAt.x) * per : i * per;
+	int from = ${CLOTH_AT} + (legs ? uClothAt.w : 0);
+	for (int j = 0; j < per; j++) {
+		vec4 four = texelFetch(uBones, ivec2(from + (j >> 1), row), 0);
+		vec2 on = (j & 1) == 0 ? four.xy : four.zw;
+		uvec4 way = texelFetch(uCloth, ivec2((t + j) & ${CLOTH_W - 1}, (t + j) / ${CLOTH_W}), 0);
+		to += tens(way.x) * on.x + tens(way.z) * on.y;
+${out(
+	painted,
+	`		nl += (tens(way.y) * on.x + tens(way.w) * on.y) *
+			(legs ? uClothTurn.y : uClothTurn.x);
+`,
+)}	}
+}
 vec3 frameAt(int b, vec3 l) {
 	vec4 h = bt(b, 2);
 	vec4 a = bt(b, 3);
@@ -378,6 +499,8 @@ ${
 }	vec4 at = own(0);
 	vec4 mi = own(1);
 	H = mi.x;
+	vec4 face = vec4(aFace.xy / 8.0, aFace.zw / 1000.0);
+	int side = int(aMisc.w + 0.5);
 ${
 	modes
 		? `	vMan = vec3(H, mi.w, float(row * 2 + which + 1) / 256.0);
@@ -396,7 +519,7 @@ ${
 		plain,
 		`	// (Under a raised arm, his ribs where his trunk has them - and where
 	// not, his trunk's frame not worked out at all.)
-	float kept = aMisc.z * (aMisc.w > 0.5 ? mi.z : mi.y);
+	float kept = aMisc.z / 255.0 * ((side & 1) == 1 ? mi.z : mi.y);
 	bool carried = kept != 0.0;
 `,
 	)}	vec3 y = vec3(0.0);
@@ -405,8 +528,8 @@ ${
 	vec3 T = vec3(0.0);
 	float tw = 0.0;
 	vec4 q0 = bt(int(aBone.x + 0.5), 0);
-	vec3 L[4] = vec3[4](aL0, aL1, aL2, aL3);
-	vec3 C[4] = vec3[4](aC0, aC1, aC2, aC3);
+	vec4 L[4] = vec4[4](aL0, aL1, aL2, aL3);
+	vec4 C[4] = vec4[4](aC0, aC1, aC2, aC3);
 	for (int k = 0; k < 4; k++) {
 		float w = aW[k];
 		if (w <= 0.0) {
@@ -418,17 +541,17 @@ ${
 		float sg = dot(r, q0) < 0.0 ? -w : w;
 		R += sg * r;
 		D += sg * d;
-		y += w * restAt(b, L[k]);
+		y += w * restAt(b, L[k].xyz * ${LOCAL_STEP_GLSL});
 ${
 	plain
 		? `		if (carried) {
 			// (See meshBody.ts CARRIED_MADE.)
-			T += w * frameAt(int(aCB[k] + 0.5) & ${CARRIED_MADE - 1}, C[k]);
+			T += w * frameAt(int(L[k].w + 0.5) & ${CARRIED_MADE - 1}, C[k].xyz * ${LOCAL_STEP_GLSL});
 			tw += w;
 		}
 `
 		: `		// (See meshBody.ts CARRIED_MADE.)
-		T += w * frameAt(int(aCB[k] + 0.5) & ${CARRIED_MADE - 1}, C[k]);
+		T += w * frameAt(int(L[k].w + 0.5) & ${CARRIED_MADE - 1}, C[k].xyz * ${LOCAL_STEP_GLSL});
 		tw += w;
 `
 }	}
@@ -448,29 +571,58 @@ ${
 `
 		: `	T /= tw;
 	// (Under a raised arm, his ribs where his trunk has them.)
-	float kept = aMisc.z * (aMisc.w > 0.5 ? mi.z : mi.y);
+	float kept = aMisc.z / 255.0 * ((side & 1) == 1 ? mi.z : mi.y);
 	p += (T - p) * kept;
 `
-}	// (His shorts' legs lying on his thighs as he sits: see draped.)
-	if (aFace.w > 0.0 && aFace.y < 0.5 && abs(aFace.x - ${GARB.shorts}.0) < 0.5) {
+}	// (His shorts' legs lying on his thighs as he sits: see draped. Not as
+	// cloth that moves, which lies on them as it lay - see below.)
+	float asCloth = max(0.0, -own(3).z);
+	if (asCloth < 1.0 && face.w > 0.0 && face.y < 0.5 && abs(face.x - ${GARB.shorts}.0) < 0.5) {
 		for (int k = 0; k < 4; k++) {
 			int b = int(aBone[k] + 0.5);
 			if (aW[k] > 0.0 && (b == ${DRAPE_BONES[0]} || b == ${DRAPE_BONES[1]})) {
-				p = draped(p, b, aW[k], aFace.w * 0.01);
+				p = draped(p, b, aW[k] * (1.0 - asCloth), face.w * 0.01);
 			}
 		}
 	}
+	// (His jersey and his shorts as cloth on him: how far this point of them
+	// is off where it was hung, and its normal's turn - see clothMoves.ts.
+	// What is printed on it stays where it is on it: painted by where it was
+	// hung, below.)
+	vec3 moved = vec3(0.0);
+${out(painted, "\tvec3 turned = aN;\n")}	int cloth = int(aShade.w + 0.5) - 1;
+	if (cloth >= 0 && asCloth > 0.0) {
+		clothMoved(cloth, moved${out(painted, ", turned")});
+		moved *= H;
+		vec3 tm = 2.0 * cross(qv, moved);
+		moved += R.x * tm + cross(qv, tm);
+		if (cloth >= uClothAt.x) {
+			for (int k = 0; k < 4; k++) {
+				int b = int(aBone[k] + 0.5);
+				if (aW[k] > 0.0 && (b == ${DRAPE_BONES[0]} || b == ${DRAPE_BONES[1]})) {
+					moved += laid(p, p + moved, b, aW[k], face.w * 0.01);
+				}
+			}
+		}
+	} else if (asCloth > 0.0 && face.y < 0.5 && abs(face.x - ${GARB.thigh}.0) < 0.5) {
+		// (His thighs in his shorts, made thinner than his legs are, as thick
+		// where they come out of them - see THIGH_THIN.)
+		vec3 on = 2.0 * cross(qv, aN);
+		moved = (aN + R.x * on + cross(qv, on)) * (${THIGH_THIN.by} * H * asCloth
+			* (1.0 - smoothstep(${THIGH_THIN.at[1].toFixed(2)} * H, ${THIGH_THIN.at[0]} * H, y.z)));
+	}
 ${out(
 	painted,
-	`	vec3 tn = 2.0 * cross(qv, aN);
-	vec3 nn = aN + R.x * tn + cross(qv, tn);
-	vec3 tp = 2.0 * cross(qv, aPaint);
-	vec3 pp = (aPaint + R.x * tp + cross(qv, tp)) * H;
+	`	vec3 tn = 2.0 * cross(qv, turned);
+	vec3 nn = turned + R.x * tn + cross(qv, tn);
+	vec3 made = vec3(aC0.w, aC1.w, aC2.w) * ${LOCAL_STEP_GLSL};
+	vec3 tp = 2.0 * cross(qv, made);
+	vec3 pp = (made + R.x * tp + cross(qv, tp)) * H;
 	vP = p + pp;
-	vT = aCB.x > ${CARRIED_MADE - 0.5} ? T : T + pp;
+	vT = aL0.w > ${CARRIED_MADE - 0.5} ? T : T + pp;
 	vN = nn;
-	vFace = aFace;
-	vArm = aMisc.y;
+	vFace = face;
+	vArm = aMisc.y / 255.0;
 	vKind = int(aMisc.x + 0.5);
 	vSkin = vec4(y, own(3).w);
 ${out(old || shine, "	vUp = p.z;\n")}	// (His creases' shade whatever he is drawn as; the rest of him's on him
@@ -481,8 +633,17 @@ ${out(old || shine, "	vUp = p.z;\n")}	// (His creases' shade whatever he is draw
 	// else, out of it - an official's or a coach's clothes made as cloth
 	// their own either way: see meshBody.ts loadMesh.)
 	float crease = abs(lit.w - 1.0) < 0.5 || abs(lit.w - ${TEE_WEAR}.0) < 0.5
-		? aShade.y
-		: aShade.x;
+		? aShade.y / 255.0
+		: aShade.x / 255.0;
+	// (His legs under shorts that move: shaded as they are bare, not where the
+	// shorts lay over them as he stood.)
+	if (asCloth > 0.0 && (${LEG_KINDS.map((k) => `vKind == ${k}`).join(" || ")})) {
+		if (face.y < 0.5 && abs(face.x - ${GARB.thigh}.0) < 0.5) {
+			crease = mix(crease, 1.0, asCloth);
+		} else if (face.y > 0.5 || face.x < ${GARB.jersey}.0) {
+			crease = mix(crease, aShade.x / 255.0, asCloth);
+		}
+	}
 	// (In trousers, none of his shorts' creases or his bare legs': they hang
 	// smooth over them.)
 	if (more.z > 0.5 && (${LEG_KINDS.map((k) => `vKind == ${k}`).join(" || ")})) {
@@ -494,7 +655,11 @@ ${out(
 	`	if (${old ? "uMode == 0 && " : ""}uShade == 1) {
 		vShade *= mix(
 			vec2(1.0),
-			occluded(p, normalize(nn), lit.xyz, int(aShade.z + 0.5)),
+			occluded(
+				p + moved,
+				normalize(nn),
+				lit.xyz,
+				int(aShade.z + 0.5) | ((side >> 1) << 16)),
 			more.y);
 	}
 `,
@@ -502,6 +667,7 @@ ${out(
 )}	// His frame on the floor: forward, his left, up.
 	float c = cos(at.w);
 	float s = sin(at.w);
+	p += moved;
 	vec3 w = vec3(at.x + p.x * c + p.y * s, at.y + p.x * s - p.y * c, at.z + p.z);
 ${
 	modes
@@ -542,20 +708,39 @@ ${out(
 	}
 `,
 )}${out(
-		!shine && NECK_K >= 0,
-		`	// (His neck under his head where the two come close - see NECK_UNDER:
-	// as far from the camera as if so much further along the way it looks.)
-	if (int(aMisc.x + 0.5) == ${NECK_K}${modes ? " && uMode <= 1" : ""}) {
-		float under = ${NECK_UNDER.most} * H *
+		!shine,
+		`	// (His neck under his head where the two come close, and his skin under
+	// his jersey and his shorts - see NECK_UNDER, CLOTH_UNDER: as far from
+	// the camera as if so much further along the way it looks.)
+	float under = 0.0;
+	if (int(aMisc.x + 0.5) == ${NECK_K}) {
+		under = ${NECK_UNDER.most} *
 			smoothstep(${NECK_UNDER.from} * H, ${NECK_UNDER.to} * H, y.z);
+	} else if (face.y < 0.5 && abs(face.x - ${GARB.thigh}.0) < 0.5) {
+		under = ${CLOTH_UNDER.thigh};
+	} else if (asCloth > 0.0 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
+		(${LEG_KINDS.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
+		// (His leg just under their hem, as much of it as they swing over.)
+		under = ${CLOTH_UNDER.thigh} *
+			smoothstep(${CLOTH_UNDER.leg[0]} * H, ${CLOTH_UNDER.leg[1]} * H, y.z);
+	}
+	float wears = own(4).w;
+	if (face.z > 0.0 && int(aMisc.x + 0.5) == ${TORSO_K} &&
+		(face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
+		(abs(wears - 1.0) < 0.5 || abs(wears - ${TEE_WEAR}.0) < 0.5)) {
+		// (All of it at his waist, where his jersey goes in his shorts.)
+		under = max(under, ${CLOTH_UNDER.trunk} * max(
+			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
+			1.0 - smoothstep(${CLOTH_UNDER.waist[0]} * H, ${CLOTH_UNDER.waist[1]} * H, y.z)));
+	}
+	if (under > 0.0${modes ? " && uMode <= 1" : ""}) {
+		under *= H;
 		vec3 ahead = vec3(uView[0][3], uView[1][3], uView[2][3]);
 		if (dot(ahead, ahead) < 1e-12) {
 			ahead = vec3(uView[0][2], uView[1][2], uView[2][2]);
 		}
-		if (under > 0.0) {
-			vec4 ob = uView * vec4(w + normalize(ahead) * under, 1.0);
-			o.z = ob.z / ob.w * o.w;
-		}
+		vec4 ob = uView * vec4(w + normalize(ahead) * under, 1.0);
+		o.z = ob.z / ob.w * o.w;
 	}
 `,
 	)}	gl_Position = o;
@@ -904,6 +1089,8 @@ const UNITS = {
 	uM: 7,
 	// (Past the masses' tables, on 8.)
 	uShoe: 9,
+	// How his jersey and his shorts go as cloth (see clothMoves.ts).
+	uCloth: 11,
 	// The ball in his hands as built in Blender (see ballMap.ts).
 	uBallMap: 10,
 } as const;
@@ -963,7 +1150,7 @@ type PointSet = {
 // them after that, a little each frame (see streetReady, streetSoon). What
 // is on the card, as sent: to put more onto it.
 type StreetPoints = PointSet & {
-	rows: Float32Array;
+	rows: Uint32Array;
 	ix: Uint16Array | Uint32Array;
 	made: [WebGLVertexArrayObject, WebGLBuffer][];
 	soon: { wear: number; steps: Generator<undefined, Coarser[], undefined> }[];
@@ -1010,6 +1197,9 @@ export type MenGl = {
 	// Each man's row of numbers (see ROW_W), all of them sent at once.
 	bones: WebGLTexture;
 	rows: Float32Array;
+	// How far each point of his jersey and shorts goes, each way (see
+	// clothMoves.ts).
+	cloth: WebGLTexture;
 	// What is his alone of what he is painted by (see OWN_PAINT): a block
 	// each, all of them sent at once - where each of it goes in a block
 	// (bytes), and a block's size (and the room for one, as the card has
@@ -1192,7 +1382,6 @@ const LIKE_BONE = MESH_BONES.map((name, b) =>
 // bodies their faces go before his body's. Their points stay where they
 // are.)
 const HANDS_SMALLER = 0.3;
-const HAND_BONES = [MESH_BONES.indexOf("handR"), MESH_BONES.indexOf("handL")];
 const smallerHands = (m: Mesh, rest: Float32Array) => {
 	const pos = rest.slice();
 	for (let i = 0; i < m.n; i++) {
@@ -1470,6 +1659,18 @@ const noPoints = (): Points => ({
 	index: [],
 });
 const K_ALL = MESH_KINDS.length;
+// (One point's numbers, as they are packed: the pieces that hold it, a byte
+// each, and how much, two; its normal, 10 bits a way; what face it is in -
+// as Mesh.face has it - eight; its kind, its arm's, its trunk's and which
+// side's, a byte each; its shade, its parts and its cloth, two each.)
+const POINT = new Uint32Array(FIXED);
+const POINT_8 = new Uint8Array(POINT.buffer);
+const POINT_16 = new Uint16Array(POINT.buffer);
+const POINT_16S = new Int16Array(POINT.buffer);
+const KIND_AT = 24;
+// (Which point of his jersey and shorts as cloth a point is: from 0; -1
+// none of them.)
+const clothPoint = (m: Mesh, i: number) => (m.clothPoint[i - m.nBare] ?? 0) - 1;
 const vertexOn = (
 	pts: Points,
 	m: Mesh,
@@ -1483,26 +1684,29 @@ const vertexOn = (
 		v = pts.at.size;
 		pts.at.set(key, v);
 		pts.from.push(i);
-		const row = new Array<number>(FIXED).fill(0);
+		POINT.fill(0);
 		let k = 0;
 		for (let j = m.start[i]!; j < m.start[i + 1]! && k < 4; j++, k++) {
-			row[k] = m.bone[j]!;
-			row[4 + k] = m.weight[j]!;
+			POINT_8[k] = m.bone[j]!;
+			POINT_16[2 + k] = Math.round(m.weight[j]! * 65_535);
 		}
-		row[8] = nrm[i * 3]!;
-		row[9] = nrm[i * 3 + 1]!;
-		row[10] = nrm[i * 3 + 2]!;
-		for (let j = 0; j < 4; j++) {
-			row[11 + j] = m.face[i * 4 + j]! / (j < 2 ? 8 : 1000);
+		// (Three of 10 bits.)
+		for (let c = 0; c < 3; c++) {
+			POINT[3]! |= (Math.round(nrm[i * 3 + c]! * 511) & 1023) << (c * 10);
 		}
-		row[15] = kind;
-		row[16] = m.arm[i]! / 255;
-		row[17] = m.pit[i]!;
-		row[18] = m.pitSide[i]!;
-		row[19] = m.shade[i * 2]! / 255;
-		row[20] = m.shade[i * 2 + 1]! / 255;
-		row[21] = partsOf(m, i, kind);
-		pts.rows.push(...row);
+		for (let c = 0; c < 4; c++) {
+			POINT_16S[8 + c] = m.face[i * 4 + c]!;
+		}
+		const parts = partsOf(m, i, kind);
+		POINT_8[KIND_AT] = kind;
+		POINT_8[25] = m.arm[i]!;
+		POINT_8[26] = Math.round(m.pit[i]! * 255);
+		POINT_8[27] = m.pitSide[i]! | ((parts >>> 16) << 1);
+		POINT_16[14] = m.shade[i * 2]!;
+		POINT_16[15] = m.shade[i * 2 + 1]!;
+		POINT_16[16] = parts & 0xffff;
+		POINT_16[17] = clothPoint(m, i) + 1;
+		pts.rows.push(...POINT);
 	}
 	return v;
 };
@@ -1592,7 +1796,7 @@ function* listedSteps(
 type MenBase = {
 	rest: Float32Array;
 	nrm: Float32Array;
-	rows: Float32Array;
+	rows: Uint32Array;
 	index: Uint16Array | Uint32Array;
 	from: Uint32Array;
 	wears: Faces[][];
@@ -1682,7 +1886,7 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	return {
 		rest,
 		nrm,
-		rows: new Float32Array(rows),
+		rows: new Uint32Array(rows),
 		index: wide ? new Uint32Array(index) : new Uint16Array(index),
 		from: new Uint32Array(pts.from),
 		wears,
@@ -1865,6 +2069,24 @@ const making = new WeakMap<
 // (A card his programs won't go onto: not tried again each frame.)
 const unable = new WeakSet<WebGL2RenderingContext>();
 // The body onto the card: once, when the mesh is in (undefined till then).
+// (Where his jersey's and his shorts' ways are on the card: see uClothAt.)
+const clothTold = (
+	gl: WebGL2RenderingContext,
+	pr: Prog,
+	cloth: ClothFit | undefined,
+) => {
+	const [jersey, shorts] = cloth?.garments ?? [];
+	if (cloth && jersey && shorts) {
+		gl.uniform4i(
+			pr.u("uClothAt"),
+			jersey.points,
+			jersey.ways / 2,
+			shorts.ways / 2,
+			jersey.ways / 4,
+		);
+		gl.uniform2f(pr.u("uClothTurn"), cloth.data.turn[0]!, cloth.data.turn[1]!);
+	}
+};
 export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	const m = meshData();
 	if (!m) {
@@ -1912,6 +2134,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 	for (const pr of [prog, plain]) {
 		gl.useProgram(pr.p);
 		gl.uniform4fv(pr.u("uRest"), new Float32Array(R));
+		clothTold(gl, pr, m.cloth);
 		for (const [name, unit] of Object.entries(UNITS)) {
 			gl.uniform1i(pr.u(name), unit);
 		}
@@ -1951,6 +2174,22 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		gl.RGBA,
 		gl.FLOAT,
 		null,
+	);
+	// (How his jersey and shorts go as cloth: none, of a mesh with none.)
+	const cloth = tex(gl, known, UNITS.uCloth, gl.NEAREST);
+	const ways = m.cloth
+		? clothTexels(m.cloth)
+		: { w: 1, h: 1, data: new Uint32Array(4) };
+	gl.texImage2D(
+		gl.TEXTURE_2D,
+		0,
+		gl.RGBA32UI,
+		ways.w,
+		ways.h,
+		0,
+		gl.RGBA_INTEGER,
+		gl.UNSIGNED_INT,
+		ways.data,
 	);
 	const blank = tex(gl, known, UNITS.uM, gl.NEAREST);
 	gl.texImage2D(
@@ -1998,6 +2237,7 @@ export const menOnto = (gl: WebGL2RenderingContext): MenGl | undefined => {
 		rest,
 		nrm,
 		bones,
+		cloth,
 		rows: new Float32Array(ROW_W * ROWS * 4),
 		own,
 		ownF: new Float32Array(ownData),
@@ -2089,42 +2329,51 @@ const arrayFor = (
 	// (Where each point of his uniform was as made, his shorts this long:
 	// see meshBody.ts meshMadeOf.)
 	const paint = meshMadeOf(LOCAL);
-	const ROW = 31;
 	const n = set.from.length;
-	const data = new Float32Array(n * ROW);
+	const data = new Int16Array(n * HELD);
+	const steps = (v: number) => Math.round(v / LOCAL_STEP);
 	for (let v = 0; v < n; v++) {
 		const i = set.from[v]!;
+		const o = v * HELD;
 		let k = 0;
 		for (let j = m.start[i]!; j < m.start[i + 1]! && k < 4; j++, k++) {
 			for (let c = 0; c < 3; c++) {
-				data[v * ROW + k * 3 + c] = LOCAL[j * 3 + c]!;
-				data[v * ROW + 12 + k * 3 + c] = trunk.local[j * 3 + c]!;
+				data[o + k * 4 + c] = steps(LOCAL[j * 3 + c]!);
+				data[o + 16 + k * 4 + c] = steps(trunk.local[j * 3 + c]!);
 			}
-			data[v * ROW + 24 + k] = trunk.bone[j]!;
+			data[o + k * 4 + 3] = trunk.bone[j]!;
 		}
 		for (let c = 0; c < 3; c++) {
-			data[v * ROW + 28 + c] = paint[i * 3 + c]!;
+			data[o + 16 + c * 4 + 3] = steps(paint[i * 3 + c]!);
 		}
 	}
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
 	// (Every program that draws him has them in the same places: see LOCS.)
-	const prog = g.prog;
+	const at = (
+		name: (typeof LOCS)[number],
+		buf: WebGLBuffer,
+		type: number,
+		size: number,
+		stride: number,
+		offset: number,
+		// (As a share of the most it can be.)
+		share = false,
+	) => attrib(gl, g.prog, name, buf, size, stride, offset, type, share);
 	const S = FIXED * 4;
-	attrib(gl, prog, "aBone", set.fixed, 4, S, 0);
-	attrib(gl, prog, "aW", set.fixed, 4, S, 16);
-	attrib(gl, prog, "aN", set.fixed, 3, S, 32);
-	attrib(gl, prog, "aFace", set.fixed, 4, S, 44);
-	attrib(gl, prog, "aMisc", set.fixed, 4, S, 60);
-	attrib(gl, prog, "aShade", set.fixed, 3, S, 76);
+	at("aBone", set.fixed, gl.UNSIGNED_BYTE, 4, S, 0);
+	at("aW", set.fixed, gl.UNSIGNED_SHORT, 4, S, 4, true);
+	at("aN", set.fixed, gl.INT_2_10_10_10_REV, 4, S, 12, true);
+	at("aFace", set.fixed, gl.SHORT, 4, S, 16);
+	at("aMisc", set.fixed, gl.UNSIGNED_BYTE, 4, S, KIND_AT);
+	at("aShade", set.fixed, gl.UNSIGNED_SHORT, 4, S, 28);
 	const held = buffer(gl, data);
-	const S2 = ROW * 4;
-	attrib(gl, prog, "aPaint", held, 3, S2, 112);
-	for (let k = 0; k < 4; k++) {
-		attrib(gl, prog, `aL${k}`, held, 3, S2, k * 12);
-		attrib(gl, prog, `aC${k}`, held, 3, S2, 48 + k * 12);
+	for (const [k, name] of (["aL0", "aL1", "aL2", "aL3"] as const).entries()) {
+		at(name, held, gl.SHORT, 4, HELD * 2, k * 8);
 	}
-	attrib(gl, prog, "aCB", held, 4, S2, 96);
+	for (const [k, name] of (["aC0", "aC1", "aC2", "aC3"] as const).entries()) {
+		at(name, held, gl.SHORT, 4, HELD * 2, 32 + k * 8);
+	}
 	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, set.index);
 	gl.bindVertexArray(null);
 	gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -2150,7 +2399,7 @@ const streetReady = (gl: WebGL2RenderingContext, g: MenGl, wear: number) => {
 		from: new Uint32Array(0),
 		byHem: new WeakMap(),
 		made: [],
-		rows: new Float32Array(0),
+		rows: new Uint32Array(0),
 		ix: new Uint16Array(0),
 		soon: [],
 	};
@@ -2165,7 +2414,8 @@ const streetReady = (gl: WebGL2RenderingContext, g: MenGl, wear: number) => {
 const streetPoints = (s: StreetPoints): Points => {
 	const at = new Map<number, number>();
 	for (let v = 0; v < s.from.length; v++) {
-		at.set(s.from[v]! * K_ALL + s.rows[v * FIXED + 15]!, v);
+		const kind = (s.rows[v * FIXED + KIND_AT / 4]! >>> 0) & 255;
+		at.set(s.from[v]! * K_ALL + kind, v);
 	}
 	return { at, rows: [], from: Array.from(s.from), index: Array.from(s.ix) };
 };
@@ -2185,7 +2435,7 @@ const streetSent = (
 	gl.bindVertexArray(null);
 	g.vao = undefined;
 	if (pts.from.length > s.from.length) {
-		const rows = new Float32Array(s.rows.length + pts.rows.length);
+		const rows = new Uint32Array(s.rows.length + pts.rows.length);
 		rows.set(s.rows);
 		rows.set(pts.rows, s.rows.length);
 		s.rows = rows;
@@ -2333,6 +2583,9 @@ export type ManReady = {
 	// His rig, made into each time he is made ready (see sculpt.ts
 	// RigKept).
 	rig: RigKept;
+	// How his jersey and shorts are as cloth, in his uniform (see
+	// clothMoves.ts).
+	cloth?: ClothKept;
 	// His face this frame, and his head as his eyes tip it (see
 	// faceLife.ts faceFrame): set each frame he is drawn.
 	face?: FaceKept;
@@ -2343,6 +2596,9 @@ export const readyMan = (
 	body: Body,
 	look: Look,
 	into: ManReady | undefined,
+	// The game's time (ms): how his cloth swings on after him goes by it
+	// (none: him stood still so).
+	now?: number,
 	// The lamps of the room he is in, if it has its own (see lamps.ts).
 	lamps?: Lamps,
 ): ManReady => {
@@ -2483,6 +2739,19 @@ export const readyMan = (
 		headOnNeck(r, st, deep.size);
 		r.headR = body.headR * b.k * (deep.size?.k ?? 1);
 	}
+	const fit = meshData()?.cloth;
+	r.cloth =
+		fit && (r.wear === 1 || r.wear === TEE_WEAR)
+			? clothOn(
+					fit,
+					rig.posed,
+					body.H,
+					st,
+					now,
+					Math.min(1.15, (hemOf(look) / HEM_TODAY) ** 2),
+					r.cloth,
+				)
+			: undefined;
 	// His pieces as posed, a row of numbers (see BONE): `bones`, on the card
 	// with the rest of the men's (see menRows).
 	rowOf(r, meshTurns(rig.posed, body.H), rig.posed);
@@ -2653,12 +2922,16 @@ export const menRows = (
 		g.rows.set(cast, own + 8);
 		g.rows[own + 12] = man.ground;
 		g.rows[own + 13] = man.shade;
-		g.rows[own + 14] = man.trousers ? 1 : 0;
+		// (Trousers, 1; or how much he is in his cloth, under 0: asCloth.)
+		g.rows[own + 14] = man.trousers ? 1 : -(man.cloth?.much ?? 0);
 		g.rows[own + 15] = man.heat;
 		g.rows.set(man.key, own + 16);
 		g.rows[own + 19] = man.wear;
 		if (man.shade > 0) {
 			g.rows.set(man.caps, own + OWN * 4);
+		}
+		if (man.cloth) {
+			g.rows.set(man.cloth.on, o + CLOTH_AT * 4);
 		}
 		ownPut(g, k, man);
 		ownRowPut(g, k, own, man.shade > 0);
@@ -2831,6 +3104,7 @@ const told = (
 	}
 	gl.useProgram(pr.p);
 	gl.uniform4fv(pr.u("uRest"), new Float32Array(MESH_REST));
+	clothTold(gl, pr, meshData()?.cloth);
 	for (const [name, unit] of Object.entries(UNITS)) {
 		gl.uniform1i(pr.u(name), unit);
 	}
@@ -3174,6 +3448,7 @@ export const drawEdges = (
 	const { u } = g.plain;
 	gl.useProgram(g.plain.p);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
+	bind(gl, g, UNITS.uCloth, g.cloth, g.blank);
 	gl.uniform1i(u("uMode"), 1);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1i(u("uOnce"), 0);
@@ -3197,6 +3472,7 @@ export const drawCasts = (
 	const { u } = g.plain;
 	gl.useProgram(g.plain.p);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
+	bind(gl, g, UNITS.uCloth, g.cloth, g.blank);
 	gl.uniform1i(u("uMode"), 2);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1i(u("uOnce"), 1);
@@ -3224,6 +3500,7 @@ export const drawCast = (
 	const { u } = g.plain;
 	gl.useProgram(g.plain.p);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
+	bind(gl, g, UNITS.uCloth, g.cloth, g.blank);
 	gl.uniform1i(u("uMode"), 2);
 	gl.uniform1i(u("uCast"), cast);
 	gl.uniform1i(u("uOnce"), 0);
@@ -3277,6 +3554,7 @@ export const menPaint = (
 	// (Their numbers again, the bowl or the floor, say, having had the unit
 	// since menRows: without them, nowhere to be seen.)
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
+	bind(gl, g, UNITS.uCloth, g.cloth, g.blank);
 	return true;
 };
 // (`faint`: his reflection - see fainter. `cull`: whether the faces away
@@ -3428,6 +3706,7 @@ export const drawAllHands = (
 	gl.uniform1i(u("uReal"), LOOK.light ? 1 : 0);
 	gl.uniform1i(u("uShade"), LOOK.light && LOOK.shade && !g.unshaded ? 1 : 0);
 	bind(gl, g, UNITS.uBones, g.bones, g.blank);
+	bind(gl, g, UNITS.uCloth, g.cloth, g.blank);
 	gl.activeTexture(gl.TEXTURE0 + UNITS.uBallMap);
 	const ball = ballMapOn(gl);
 	gl.bindTexture(gl.TEXTURE_CUBE_MAP, ball.tex);
