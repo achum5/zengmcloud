@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1672,
+		date: "2026-12-22",
+		text: "3D teams run the floor after a rebound or a steal: everybody takes off as the ball is won, each at his own speed, the outlet pass hits the guard on the move, and a rebounder who brings it up himself goes as soon as he lands.",
+	},
+	{
 		n: 1671,
 		date: "2026-12-22",
 		text: "3D games open the way TV does: before the tip the camera walks in through the men around the circle to the two jumpers, nose to nose, with the official holding the ball between them. In the starting lineups the camera goes in close on each player as his name is called, or sits low by the basket when all five are shown at once.",
