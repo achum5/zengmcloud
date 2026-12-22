@@ -1,7 +1,7 @@
 # A TOOL, not part of the game: each run's cloth (hangall.py) as moves off
 # his body as the game hangs it, turned back with each point to where he is
 # as he is at rest - what gpu/men.ts turns with him again - and its normals.
-import glob
+import glob,json
 import os,sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from hang import *
 from feats import feats
@@ -68,9 +68,12 @@ def lift(B, up, X, RF, H, start, bone, weight, local, tb, tl, pit, side, idx, T,
 def RUN(f):
 	tape,r=os.path.basename(f)[:-4].split('_r'); return 1000*int(tape)+int(r)
 def ups(B, m): return np.array([raised(b, m.RF, m.BI) for b in B])
-# (The man all of it is learned on, as tall as the tapes have him - feet. In
-# the game each is so much of his own height.)
-TALL=6.6043330683633
+# (The man all of it is learned on, as tall as the tapes have him - feet: read
+# off them, never written here. Players' limbs made longer, he was 7% taller by
+# this measure than the number that was, and all his cloth learned that much
+# too big: his jersey stood up off his shoulders. In the game each is so much
+# of his own height.)
+TALL=json.load(open(LAB+'/tape0.json'))['H']
 def load(part=lambda k: True):
 	w=Wearer(TALL); m=w.m; H=w.H; tb,tl=trunk_local(m); pit,side=pits(m)
 	fs=sorted(glob.glob(LAB+'/hung/*.npz')); fs=[f for k,f in enumerate(fs) if part(k)]

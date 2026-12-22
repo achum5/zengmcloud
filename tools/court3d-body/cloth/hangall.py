@@ -6,7 +6,7 @@ import os,sys; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from hang import *
 from feats import world
 path,out,part,parts=sys.argv[1],sys.argv[2],int(sys.argv[3]),int(sys.argv[4])
-j,h,b=tape(path); w=Wearer(j['H']); m=w.m; NR=len(h)//180
+j,h,b=tape(path); w=Wearer(j['H'],dict(torso=b[0,0,0])); m=w.m; NR=len(h)//180
 names=j['bones'][:23]; swap=[names.index(n[:-1]+{'R':'L','L':'R'}[n[-1]]) if n[-1] in 'RL' else i for i,n in enumerate(names)]
 def mirror(h,b):
 	h=h.copy(); h[:,5]*=-1; h[:,7]*=-1
