@@ -47,6 +47,10 @@ MATS = [
     ("pad", "#1b2433", 0.6, None),
     ("padTrim", "#0f1012", 0.6, None),
     ("wall", "#e6e5e0", 0.8, None),
+    ("office", "#dcdad3", 0.8, None),
+    ("carpet", "#55585e", 0.95, None),
+    ("desk", "#a98058", 0.5, None),
+    ("machine", "#1d1f23", 0.4, None),
     ("panel", "#d9d7d0", 0.85, None),
     ("seam", "#9a9993", 0.8, None),
     ("steel", "#e9e9e6", 0.5, None),
@@ -72,6 +76,8 @@ MATS = [
     ("table", "#d6d5d0", 0.5, None),
     ("cooler", "#e8701e", 0.4, None),
     ("towel", "#f1f0ec", 0.95, None),
+    ("rim", "#d2491f", 0.4, None),
+    ("net", "#f4f4f2", 0.9, None),
     ("speaker", "#141517", 0.6, None),
 ]
 set_materials(MATS)
@@ -108,26 +114,41 @@ face([P(X0, GY0, 0), P(X1, GY0, 0), P(X1, GY1, 0), P(X0, GY1, 0)], "floor", norm
 
 # ---- the walls -------------------------------------------------------------
 PAD_W = 4.0
+OFF0, OFF1 = 13.25, 20.5  # the rooms over the doors at the left end
 for run in WALLS:
     windows = run in (FAR, NEAR)
     top = WIN0 if windows else H
     L = run.L
     # The wall itself, over the pads; its panels' seams.
     run.quad(0, -L / 2, L / 2, 0, PAD + 0.3, "padTrim")
-    run.quad(0, -L / 2, L / 2, PAD + 0.3, top, "wall")
+    if run is LEFT:
+        # (Open where the rooms over the doors look out on the floor.)
+        parts = [(-L / 2, L / 2, PAD + 0.3, OFF0), (-L / 2, L / 2, OFF1, top), (-L / 2, -30, OFF0, OFF1), (30, L / 2, OFF0, OFF1)]
+    else:
+        parts = [(-L / 2, L / 2, PAD + 0.3, top)]
     n = round(L / 8)
-    for i in range(1, n):
-        v = -L / 2 + L * i / n
-        run.quad(0.012, v - 0.02, v + 0.02, PAD + 0.6, top - 0.5, "seam")
-    for z in (PAD + 0.6, (PAD + top) / 2 + 0.2, top - 0.5):
-        run.quad(0.012, -L / 2, L / 2, z - 0.02, z + 0.02, "seam")
+    for v0, v1, z0, z1 in parts:
+        back = lends(run.quad(0, v0, v1, z0, z1, "wall"))
+        for i in range(1, n):
+            v = -L / 2 + L * i / n
+            if v0 < v < v1:
+                on(back, run.quad(0.012, v - 0.02, v + 0.02, max(z0, PAD + 0.6), min(z1, top - 0.5), "seam"))
+        for z in (PAD + 0.6, (PAD + top) / 2 + 0.2, top - 0.5):
+            if z0 < z < z1:
+                on(back, run.quad(0.012, v0, v1, z - 0.02, z + 0.02, "seam"))
     # The pads: one every four feet, a gap between; a rail along their
     # tops.
     n = round(L / PAD_W)
     w = L / n
     for i in range(n):
         v = -L / 2 + w * (i + 0.5)
-        box(run.at(0.14, v, PAD / 2 + 0.2), (0.26, w - 0.05, PAD - 0.4), "pad", rot=run.R)
+        # (Its face, and its edges sloped back to the wall: nothing behind.)
+        a, b = [[run.at(u, v + s * (w / 2 - g), z) for s, z in ((-1, 0.2 + g), (1, 0.2 + g), (1, PAD - 0.2 - g), (-1, PAD - 0.2 - g))] for u, g in ((0.02, 0.0), (0.26, 0.06))]
+        face(b, "pad", normal=tuple(run.N))
+        for i_ in range(4):
+            j_ = (i_ + 1) % 4
+            m = sum((Vector(p) for p in (a[i_], a[j_], b[j_], b[i_])), Vector()) / 4
+            face([a[i_], a[j_], b[j_], b[i_]], "pad", toward=tuple(m * 2 - Vector(run.at(0.0, v, PAD / 2))))
     box(run.at(0.1, 0, PAD + 0.1), (0.3, L, 0.12), "padTrim", rot=run.R)
     if windows:
         # The band of windows: frosted panes between mullions, a rail
@@ -172,7 +193,48 @@ RIGHT.pic(0.03, 0, 17.5, 15.0, 15.0, "wallLogo", None)
 # THE LEFT END: offices behind glass over the doors, a rail along the foot
 # of the glass; two pairs of doors, the sign over each.
 box(LEFT.at(0.2, 0, 13.0), (0.5, 60, 0.5), "steel", rot=LEFT.R)
-LEFT.quad(0.06, -30, 30, 13.25, 20.5, "glass")
+# (Lit, looking out over the floor, as the photos have them: a weight room,
+# an office, a room with a table and a screen.)
+DEEP = 13.0
+LEFT.quad(-DEEP, -30, 30, OFF0, OFF1, "office")
+for z, n in ((OFF0, 1), (OFF1, -1)):
+    face([LEFT.at(0, -30, z), LEFT.at(0, 30, z), LEFT.at(-DEEP, 30, z), LEFT.at(-DEEP, -30, z)], "carpet" if n > 0 else "office", normal=(0, 0, n))
+for v, s in ((-30, 1), (30, -1)):
+    face([LEFT.at(0, v, OFF0), LEFT.at(-DEEP, v, OFF0), LEFT.at(-DEEP, v, OFF1), LEFT.at(0, v, OFF1)], "office", toward=LEFT.at(-DEEP / 2, 0, 17))
+for v in (-5.0, 15.0):
+    box(LEFT.at(-DEEP / 2, v, (OFF0 + OFF1) / 2), (DEEP - 0.4, 0.4, OFF1 - OFF0), "office", rot=LEFT.R)
+for v in (-24.0, -17.5, -11.0, 0.0, 10.0, 22.5):
+    for u in (-3.5, -9.0):
+        face([LEFT.at(u - 1.0, v - 0.5, OFF1 - 0.03), LEFT.at(u + 1.0, v - 0.5, OFF1 - 0.03), LEFT.at(u + 1.0, v + 0.5, OFF1 - 0.03), LEFT.at(u - 1.0, v + 0.5, OFF1 - 0.03)], "lightStrip", normal=(0, 0, -1))
+F = OFF0
+for v in (-26.0, -20.5, -15.0, -9.5):
+    # A rack: its posts, a bar across it, plates on it, its bench.
+    for a in (-1.9, 1.9):
+        for u in (-3.0, -6.4):
+            box(LEFT.at(u, v + a, F + 3.2), (0.22, 0.22, 6.4), "machine", rot=LEFT.R)
+        box(LEFT.at(-4.7, v + a, F + 6.3), (3.6, 0.2, 0.2), "machine", rot=LEFT.R)
+    for u in (-3.0, -6.4):
+        box(LEFT.at(u, v, F + 6.3), (0.2, 4.0, 0.2), "machine", rot=LEFT.R)
+    beam(LEFT.at(-2.7, v - 2.6, F + 3.7), LEFT.at(-2.7, v + 2.6, F + 3.7), 0.09, "chairFrame")
+    for a in (-2.35, 2.35):
+        cylinder(LEFT.at(-2.7, v + a, F + 3.7), 0.72, 0.28, "machine", n=16, axis=tuple(LEFT.R @ Vector((0, 1, 0))))
+    pad(LEFT.at(-4.6, v, F + 1.45), (3.6, 0.95, 0.3), "chair", rot=LEFT.R, r=0.12, puff=0.0, corner=2)
+    box(LEFT.at(-4.6, v, F + 0.65), (3.0, 0.25, 1.3), "machine", rot=LEFT.R)
+for v in (0.0, 10.0):
+    # An office: a desk by the glass, a screen on it, its chair, shelves.
+    box(LEFT.at(-4.0, v, F + 2.4), (2.6, 5.6, 0.14), "desk", rot=LEFT.R, bevel=0.02, segments=1)
+    for a in (-2.6, 2.6):
+        box(LEFT.at(-4.0, v + a, F + 1.2), (2.4, 0.14, 2.3), "desk", rot=LEFT.R)
+    box(LEFT.at(-3.4, v + 0.6, F + 3.5), (0.1, 2.1, 1.2), "machine", rot=LEFT.R, bevel=0.02, segments=1)
+    box(LEFT.at(-3.4, v + 0.6, F + 2.65), (0.5, 0.6, 0.4), "machine", rot=LEFT.R)
+    pad(LEFT.at(-6.6, v, F + 3.2), (0.5, 1.7, 2.6), "chair", rot=LEFT.R, r=0.2, puff=0.0, corner=2)
+    box(LEFT.at(-DEEP + 0.6, v, F + 3.0), (1.0, 6.4, 6.0), "desk", rot=LEFT.R)
+box(LEFT.at(-6.5, 22.5, F + 2.4), (4.0, 9.0, 0.16), "desk", rot=LEFT.R, bevel=0.03, segments=1)
+box(LEFT.at(-6.5, 22.5, F + 1.2), (1.2, 6.0, 2.3), "machine", rot=LEFT.R)
+box(LEFT.at(-DEEP + 0.2, 22.5, F + 4.4), (0.25, 8.0, 4.4), "machine", rot=LEFT.R, bevel=0.04, segments=1)
+for a in (-3.0, 0.0, 3.0):
+    for u in (-3.6, -9.4):
+        pad(LEFT.at(u, 22.5 + a, F + 2.9), (0.45, 1.6, 1.9), "chair", rot=LEFT.R, r=0.2, puff=0.0, corner=2)
 for i in range(13):
     v = -30 + 5.0 * i
     box(LEFT.at(0.14, v, 16.9), (0.2, 0.18, 7.3), "mullion", rot=LEFT.R)
@@ -191,24 +253,27 @@ face([P(X0, GY0, H), P(X1, GY0, H), P(X1, GY1, H), P(X0, GY1, H)], "deck", norma
 PANELS = 20
 for x in TRUSS_X:
     a, b = GY0 + 0.3, GY1 - 0.3
-    beam(P(x, a, CHORD0), P(x, b, CHORD0), 0.36, "steel")
-    beam(P(x, a, CHORD1), P(x, b, CHORD1), 0.36, "steel")
+    beam(P(x, a, CHORD0), P(x, b, CHORD0), 0.36, "steel", ends=False)
+    beam(P(x, a, CHORD1), P(x, b, CHORD1), 0.36, "steel", ends=False)
     step = (b - a) / PANELS
     for i in range(PANELS):
         g0, g1 = a + step * i, a + step * (i + 1)
         lo, hi = (CHORD0, CHORD1) if i % 2 == 0 else (CHORD1, CHORD0)
-        beam(P(x, g0, lo), P(x, g1, hi), 0.2, "steel")
+        beam(P(x, g0, lo), P(x, g1, hi), 0.2, "steel", ends=False)
 # The joists along the hall on them, under the deck.
 for i in range(12):
     gy = GY0 + 4 + (GY1 - GY0 - 8) * i / 11
-    beam(P(X0, gy, H - 0.22), P(X1, gy, H - 0.22), 0.22, "steel", h=0.44)
+    beam(P(X0, gy, H - 0.22), P(X1, gy, H - 0.22), 0.22, "steel", h=0.44, ends=False)
 # The ducts: round, hung under the trusses between two rows of lights, a
 # vent every so often.
 for gy in (LY0 + LDY * 1.5, LY0 + LDY * 7.5):
     cylinder(P((X0 + X1) / 2, gy, 23.6), 1.25, X1 - X0 - 8, "duct", n=18, axis=(1, 0, 0))
     for x in TRUSS_X:
         for s in (-1, 1):
-            beam(P(x, gy + s * 1.0, 24.3), P(x, gy + s * 1.0, CHORD0), 0.06, "fixture")
+            tube([P(x, gy + s * 1.0, 24.3), P(x, gy + s * 1.0, CHORD0)], 0.035, "fixture", n=3)
+    # (The bands it is joined with.)
+    for k in range(21):
+        lathe(P(X0 + 7 + 6.0 * k, gy, 23.6), [(1.28, -0.07), (1.28, 0.07)], "duct", n=18, axis=(1, 0, 0), caps=(False, False))
     for k in range(10):
         box(P(X0 + 12 + 12.0 * k, gy, 22.36), (2.2, 1.2, 0.16), "fixture")
 # The lights: each a long housing, its face lit, hung on two rods.
@@ -218,7 +283,7 @@ for i in range(LNX):
         box(P(x, gy, LZ + 0.16), (LHX * 2 + 0.2, LHY * 2 + 0.2, 0.3), "fixture")
         face([P(x - LHX, gy - LHY, LZ), P(x + LHX, gy - LHY, LZ), P(x + LHX, gy + LHY, LZ), P(x - LHX, gy + LHY, LZ)], "lightStrip", normal=(0, 0, -1))
         for s in (-1, 1):
-            beam(P(x + s * 1.5, gy, LZ + 0.3), P(x + s * 1.5, gy, CHORD0), 0.04, "fixture")
+            tube([P(x + s * 1.5, gy, LZ + 0.3), P(x + s * 1.5, gy, CHORD0)], 0.024, "fixture", n=3)
 # Speakers, hung in pairs.
 for x in (17.0, 77.0):
     for gy in (6.0, 44.0):
@@ -233,12 +298,7 @@ SEAT_Z = 1.5
 
 def chair(x, gy):
     """A padded folding chair facing the court."""
-    box(P(x, gy, SEAT_Z - 0.08), (1.45, 1.4, 0.16), "chair", bevel=0.04, segments=1)
-    box(P(x, gy - 0.78, SEAT_Z + 1.05), (1.45, 0.14, 1.25), "chair", rot=Matrix.Rotation(math.radians(-9), 3, "X"), bevel=0.04, segments=1)
-    for sx in (-0.66, 0.66):
-        beam(P(x + sx, gy + 0.62, 0), P(x + sx, gy - 0.72, SEAT_Z - 0.16), 0.07, "chairFrame")
-        beam(P(x + sx, gy - 0.62, 0), P(x + sx, gy + 0.62, SEAT_Z - 0.16), 0.07, "chairFrame")
-        beam(P(x + sx, gy - 0.72, SEAT_Z - 0.16), P(x + sx, gy - 0.95, SEAT_Z + 1.6), 0.07, "chairFrame")
+    folding_chair(P(x, gy, 0), -math.pi / 2, SEAT_Z, corner=0 if GAME else 3, n=3 if GAME else 4)
     SPOTS.append({"x": x, "y": -gy, "z": SEAT_Z, "angle": -math.pi / 2, "kind": "chair"})
 
 
@@ -248,12 +308,16 @@ def water(tx, ty):
     for sx in (-2.7, 2.7):
         for sy in (-1.0, 1.0):
             beam(P(tx + sx, ty + sy, 0), P(tx + sx, ty + sy, 2.36), 0.09, "chairFrame")
-    for sx in (-1.9, -0.4):
-        cylinder(P(tx + sx, ty - 0.2, 3.3), 0.62, 1.64, "cooler", n=14)
-        cylinder(P(tx + sx, ty - 0.2, 4.18), 0.66, 0.14, "towel", n=14)
-        box(P(tx + sx, ty + 0.48, 2.78), (0.16, 0.2, 0.16), "towel")
-    for k in range(3):
-        cylinder(P(tx + 0.9 + 0.3 * k, ty + 0.6, 2.48 + 0.3), 0.11, 0.6, "towel", n=8, r2=0.14)
+    for sx in (-1.9, -0.35):
+        # (A cooler: its white foot, its orange side, a band pressed in it,
+        # its lid screwed on, the tap at its foot.)
+        lathe(P(tx + sx, ty - 0.2, 2.48), [(0.52, 0.0), (0.54, 0.12), (0.56, 0.14), (0.62, 0.95), (0.6, 1.0), (0.6, 1.06), (0.63, 1.1), (0.65, 1.55), (0.7, 1.57), (0.7, 1.74), (0.62, 1.82), (0.0, 1.84)], "cooler", n=20, mats=["towel"] + ["cooler"] * 6 + ["towel"] * 4, caps=(False, False))
+        box(P(tx + sx, ty + 0.42, 2.78), (0.16, 0.22, 0.14), "towel", bevel=0.02, segments=1)
+        box(P(tx + sx, ty + 0.5, 2.88), (0.08, 0.08, 0.14), "towel")
+    for k in range(4):
+        # (Cups, one in another.)
+        for m in range(3):
+            lathe(P(tx + 0.75 + 0.3 * (k % 2), ty + 0.3 + 0.32 * (k // 2), 2.48 + 0.1 * m), [(0.1, 0.0), (0.14, 0.36)], "towel", n=10, caps=(True, m == 2))
     for k in range(3):
         box(P(tx + 2.1, ty - 0.1, 2.56 + 0.17 * k), (1.1, 0.8, 0.16), "towel", bevel=0.05, segments=1)
 
@@ -324,8 +388,46 @@ else:
     whiteboard(25.0, -6.6)
 
 
+def side_hoop(run, v):
+    """A basket on the wall over the pads, stood out from it on arms: men
+    shoot at every wall of a gym like this one."""
+    P_ = lambda u, a, z: run.at(u, v + a, z)
+    out = 4.6
+    for a in (-1.6, 1.6):
+        beam(P_(0.1, a, 12.6), P_(out - 0.2, a * 0.6, 12.4), 0.2, "steel")
+        beam(P_(0.1, a, 9.2), P_(out - 0.2, a * 0.6, 12.2), 0.16, "steel")
+    for z in (9.2, 12.6):
+        box(P_(0.14, 0, z), (0.2, 4.0, 0.3), "steel", rot=run.R)
+    box(P_(out, 0, 11.25), (0.12, 6.0, 3.5), "board", rot=run.R)
+    # (Its edge padded, the square on it.)
+    box(P_(out, 0, 9.5), (0.28, 6.1, 0.24), "pad", rot=run.R)
+    for z in (10.05, 11.5):
+        run.quad(out + 0.07, v - 1.0, v + 1.0, z - 0.08, z + 0.08, "rim")
+    for a in (-0.92, 0.92):
+        run.quad(out + 0.07, v + a - 0.08, v + a + 0.08, 10.05, 11.5, "rim")
+    box(P_(out + 0.2, 0, 9.95), (0.4, 0.6, 0.2), "rim", rot=run.R)
+    C = Vector(P_(out + 1.2, 0, 10.0))
+    torus(tuple(C), 0.75, 0.035, "rim", n=16, m=3)
+    ring = lambda r, z, o: [C + Vector((r * math.cos(2 * math.pi * (k + o) / 10), r * math.sin(2 * math.pi * (k + o) / 10), z)) for k in range(10)]
+    rows = [ring(0.74, -0.03, 0), ring(0.6, -0.45, 0.5), ring(0.5, -0.85, 1.0), ring(0.46, -1.3, 1.5)]
+    for p, q in zip(rows, rows[1:]):
+        for k in range(10):
+            for e in (0, 1):
+                x, y = p[(k + e) % 10], q[k]
+                side = (y - x).cross(x - C).normalized() * 0.022
+                for out in (1, -1):
+                    face([tuple(x - side), tuple(x + side), tuple(y + side), tuple(y - side)], "net", toward=tuple(x + (x - Vector((C.x, C.y, x.z))) * 9 * out))
+
+
+if not GAME:
+    for x in (13.0, 81.0):
+        side_hoop(FAR, x - (X0 + X1) / 2)
+    for x in (13.0, 47.0, 81.0):
+        side_hoop(NEAR, (X0 + X1) / 2 - x)
+
+
 def ball(c, r=0.39):
-    made = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=7, radius=r, matrix=Matrix.Translation(Vector(c)))
+    made = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=r, matrix=Matrix.Translation(Vector(c)))
     for f in {f for v in made["verts"] for f in v.link_faces}:
         f.material_index = MAT_ID["ball"]
 
@@ -368,6 +470,9 @@ for i in range(5):
         x = X0 + (X1 - X0) * (i + 0.5) / 5
         gy = GY0 + (GY1 - GY0) * (j + 0.5) / 4
         area(f"bay{i}{j}", P(x, gy, LZ - 0.1), (18.0, 12.0), 120.0, (1.0, 0.98, 0.95), (0, 0, 0))
+for v in (-24.0, -14.0, 0.0, 10.0, 22.5):
+    c = LEFT.at(-6.0, v, OFF1 - 0.1)
+    area(f"room{v}", c, (6.0, 6.0), 60.0, (1.0, 0.97, 0.92), (0, 0, 0))
 # The day outside, in at the windows ("cove" lights: the game has them by
 # themselves, for a gym with its lights off).
 for run, name in ((FAR, "far"), (NEAR, "near")):
@@ -395,4 +500,7 @@ ANCHORS = [X0, X1, GY0, GY1, H, PAD, WIN0, WIN1, LX0, LY0, LDX, LDY, LHX, LHY, L
 if EXPORT:
     # (The banners - a group each - are hung only for a team that has them:
     # none of them in the wall's light.)
-    export_room(room, EXPORT, SPOTS, SPOT_KINDS, ANCHORS, ghost_from=1)
+    # (Its light least on the roof and what holds it up, finest on what stands
+    # along the far sideline.)
+    fine = lambda c: 0.45 if c.z > 26.5 else 2.2 if c.z < 5 and 3 < c.y < 11 else 1
+    export_room(room, EXPORT, SPOTS, SPOT_KINDS, ANCHORS, ghost_from=1, fine=fine)
