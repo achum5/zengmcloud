@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1787,
+		date: "2026-12-22",
+		text: "3D games no longer freeze for 2 to 3 seconds at the opening tip on phones with sound on. The same freeze could come back later in a game that was still being built, and that's gone too. A phone that runs low on memory during a game also stays on simpler graphics for the rest of it, instead of trying finer ones again and stuttering.",
+	},
+	{
 		n: 1786,
 		date: "2026-12-22",
 		text: "A simmed day reaches everybody much sooner. The scores, stats and standings now go up to the cloud first, all together, and the saved replays follow right behind them.",
