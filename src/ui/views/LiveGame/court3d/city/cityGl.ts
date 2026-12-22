@@ -1,7 +1,7 @@
 import { gl2Of, type PicCanvas } from "../canvases.ts";
 import { freeCard, keepTrackOf } from "../gpu/cardFree.ts";
 import type { City, CityShot } from "./cityFile.ts";
-import { lightOf, type Light, type V3, type Weather } from "./citySky.ts";
+import { type CityTime, lightOf, type Light, type V3 } from "./citySky.ts";
 import {
 	BLUR_FRAG,
 	CAR_FRAG,
@@ -56,17 +56,10 @@ export type CityGl = {
 	// How many draws a frame, how many bytes on the card (for the log).
 	bytes: number;
 };
-export type CityLook = {
-	sunDir: V3;
-	weather: Weather;
-	// 0 bare to 1 in leaf.
-	leaves: number;
-	// The height snow lies from out on the mountains (metres over the sea).
-	snowFrom: number;
+export type CityLook = CityTime & {
 	// The home team's color, for what the city lights up.
 	team: V3;
 	fade: number;
-	seed: number;
 };
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -697,6 +690,14 @@ export const cityOnto = (
 			gl.uniform3f(p.u("uZenith"), ...light.zenith);
 			gl.uniform3f(p.u("uHorizon"), ...light.horizon);
 			gl.uniform3f(p.u("uGlow"), ...light.glow);
+			gl.uniform2f(p.u("uGlowTo"), ...light.glowTo);
+			gl.uniform3f(p.u("uTown"), ...light.town);
+			gl.uniform4f(
+				p.u("uSeason"),
+				look.season.turned,
+				look.season.lawns,
+				...look.rooms,
+			);
 			gl.uniform4f(p.u("uAir"), 1 / light.air, wx.fog, 95, light.exposure);
 			gl.uniform4f(
 				p.u("uNight"),
@@ -710,7 +711,7 @@ export const cityOnto = (
 				wx.cloud,
 				look.seed * 13.7 + secs * 0.004,
 				look.seed * 7.1,
-				look.leaves,
+				look.season.leaves,
 			);
 			gl.uniform3f(p.u("uTeam"), ...look.team);
 			gl.uniform1i(p.u("uShade"), 2);

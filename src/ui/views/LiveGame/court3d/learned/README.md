@@ -55,10 +55,26 @@ nobody planned, the formation and the mover know no team, so on the floor
 teams differ less than NBA teams do. The same 8 games with everybody on the
 Nuggets' system and on the Warriors': 62 and 44 ball screens a hundred trips
 (the real teams 92 and 48), 74 and 82 screens off the ball (77 and 116), 67
-and 74 cuts (58 and 67). The defense's coverages are planned by its system
-but hardly played by it yet: the Nets' and the Blazers' (drops on 45 and 76%
-of ball screens) plan 42 and 65% drops, and play 55 and 58%. Tools and fits:
+and 74 cuts (58 and 67). Tools and fits:
 `/mnt/project-files/threads/team-systems`.
+
+**The coverage called, played** (`coverage.ts`, `covers` in `engine.ts`).
+Every ball screen and handoff on the man with the ball has a call: the plan's,
+or, for a mate nobody planned one for, one drawn as he comes, by the same head
+and the defense's system. Its two men play it: the screener's defender, and on
+a switch or a trap the man on the ball too, are kept (`COVER_W`, like the man
+on the ball) to where NBA men playing that coverage were at that tenth, from
+1 s before the screen is set to 2.6 s after, by where the handler and the
+screener are and how they are going (`COVER_TAB`, 162 SportVU games); on a
+switch the two trade men in the matchup as well. Without it the rooms fitted
+over every coverage together pulled both men back to the league's middle: the
+call was played on 39 of 100 ball screens, no more than chance. Now 65 are
+(the ball goes early on many of the others). The odds of a call make up for
+the rest (`COVER_CALL`, `COVER_LEAN`), so that what is played is each team's
+own mix. The same moments with every defense on the Nets' system and on the
+Blazers': drops on 42 and 71 of 100 ball screens (the real teams 45 and 76),
+55 and 55 without; the league 63 (61), 56 without. `coverW` 0 is without.
+Tools and fits: `/mnt/project-files/threads/called-coverages`.
 
 **The screen played out** (`r.*` in `engine.bin`, `screenOut` in `nets.ts`,
 `screenSet` in `engine.ts`). Every ball screen, planned or not, is seen as
@@ -96,6 +112,17 @@ is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
 his own draw among NBA men then, and comes by beside the screener as they did.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
 labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
+
+**The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
+is planned at the holder's catch. As a mate comes off a screen away from the
+ball it is asked again, once a touch for each: the odds he is the next to have
+it are read off how he runs, how open he and the way to him are, how far he is
+and what is left of the time (5,381 NBA screens, 81 SportVU games), and he is
+looked to for as much as the plan gave him less than that, and thrown to as
+soon as NBA men were. Such a screen is set on the man his own defender is by
+the matchup, not on whoever is nearest. `OFF_LEAN` weighs the planner's kinds
+of screen off the ball so they are for the next catcher as often as theirs.
+`settings.offLook` 0 turns the look off, `settings.offLean` sets the weights.
 
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
