@@ -9,6 +9,7 @@ import { helpers } from "../util/helpers.ts";
 import { local, useLocal } from "../util/local.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { toWorker } from "../util/toWorker.ts";
+import { Excitement } from "./Excitement.tsx";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
 
 // Games being played live, as every page shows them: LIVE, the score and the
@@ -113,7 +114,7 @@ const LiveScoreTeam = memo(
 );
 
 // One game as a scoreboard has it: both teams with logo, record and score,
-// what period and how long left. `story`: a line under them of what there is
+// what period and how long left, how exciting it is. `story`: a line under them of what there is
 // to say of it.
 export const LiveScoreButton = ({
 	game,
@@ -189,6 +190,7 @@ export const LiveScoreButton = ({
 					<span key={line}>{line}</span>
 				))}
 			</span>
+			<Excitement gid={game.gid} />
 			{story === undefined ? null : (
 				<span className="live-score-story">{story}</span>
 			)}

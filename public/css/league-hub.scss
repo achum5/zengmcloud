@@ -1374,6 +1374,15 @@
 	content-visibility: auto;
 	contain-intrinsic-size: auto 13rem;
 }
+// (The live spread, and how exciting it is.)
+.lh-gc-line-live {
+	display: flex;
+	justify-content: center;
+	gap: 0.4rem;
+	&:empty {
+		display: none;
+	}
+}
 .lh-gc-clock {
 	display: flex;
 	flex-direction: column;
@@ -1394,7 +1403,8 @@
 		justify-content: center;
 		gap: 0.25rem;
 	}
-	.lh-gc-mid-national .lh-gc-line {
+	.lh-gc-mid-national .lh-gc-line:not(.lh-gc-line-live),
+	.lh-gc-mid-national .lh-gc-line-live > :not(.excitement) {
 		display: none;
 	}
 	// (Clear of the tab under it.)

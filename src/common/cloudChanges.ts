@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1778,
+		date: "2026-12-22",
+		text: "Every live game has an excitement score from 0 to 100, by the flame: on the live scores up top, the Daily Schedule, the box score you get by holding a score, and Live Games. It goes by how much the next basket matters, plus runs, comebacks, lead changes and big scoring nights.",
+	},
+	{
 		n: 1777,
 		date: "2026-12-22",
 		text: "Today's Daily Schedule is laid out like past days. Top stories cover the games already played and the big ones still to come, then the games are grouped as live, coming up and final, two across on a computer. Every finished game has a Story button that opens the Nightly Recap at that game, so you no longer wait for the whole night to end. It works for college too.",

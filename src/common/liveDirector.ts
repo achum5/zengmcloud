@@ -12,15 +12,21 @@ import type { LiveGameFacts, MpLiveGame } from "./types.ts";
 // far the next three points would move who wins it (LiveGameFacts.swing).
 // That is next to nothing in a blowout, a seventh or so at any tip, and most
 // of a game in the last minute of a close one - so close finishes come first
-// without a rule that says so. On top of it, a run, and a man having a big
-// night.
+// without a rule that says so. On top of it, a run, a comeback, the lead going
+// back and forth, and a man having a big night. (All but the last only for as
+// much as is riding on it: none of them saves a game long decided.)
 
 // A game nobody can say that of (no times kept, an Elam ending's clock off):
 // about what a close one early on has.
 const SWING_UNKNOWN = 0.12;
-// A run's lead, per point. (Not a run in a game long decided: no more than
-// is riding on it already.)
+// A run's lead, per point.
 const RUN_W = 0.01;
+// Ahead by this much, more of it is a rout.
+const RUN_AHEAD = 10;
+// Points taken back of the biggest lead there's been, each past this many.
+const BACK_FROM = 10;
+const BACK_W = 0.01;
+const LEAD_CHANGE_W = 0.005;
 // A man's points past this many, each.
 const BIG_NIGHT = 35;
 const BIG_NIGHT_W = 0.02;
@@ -33,26 +39,49 @@ const OWN_SHARE = 1.25;
 export const onBreak = (game: MpLiveGame) =>
 	/^[.0:]+$/.test(game.score?.clock.trim() || "-");
 
-// (`own`: this device's own team's game.)
-export const heatOf = (game: MpLiveGame, own = false): number => {
-	const { facts } = game;
+// What there is in a game to watch, wherever it's at and whoever's it is.
+const worthOf = ({ score, facts }: MpLiveGame): number => {
 	const swing = facts?.swing ?? SWING_UNKNOWN;
 	const run = facts?.run;
+	const lead = facts?.biggestLead;
 	const most = Math.max(
 		0,
 		...(facts?.leaders.flat().map((man) => man.pts) ?? []),
 	);
-	const heat =
-		swing +
-		(run ? Math.min(swing, RUN_W * (run.pts[0] - run.pts[1])) : 0) +
-		BIG_NIGHT_W * Math.max(0, most - BIG_NIGHT);
+	const margin = score ? score.pts[0] - score.pts[1] : 0;
+	// (A run that only makes a big lead bigger: not for those points of it.)
+	const ran = run
+		? run.pts[0] -
+			run.pts[1] -
+			Math.max(0, (run.side === 0 ? margin : -margin) - RUN_AHEAD)
+		: 0;
+	// How much of the biggest lead has been taken back.
+	const back = lead ? lead.by - (lead.side === 0 ? margin : -margin) : 0;
 	return (
-		heat *
-		(onBreak(game) ? BREAK_SHARE : 1) *
-		(game.paused || game.stalled || game.gameOver ? HELD_UP_SHARE : 1) *
-		(own ? OWN_SHARE : 1)
+		swing +
+		Math.min(swing, RUN_W * Math.max(0, ran)) +
+		Math.min(swing / 2, BACK_W * Math.max(0, back - BACK_FROM)) +
+		Math.min(swing / 2, LEAD_CHANGE_W * (facts?.leadChanges ?? 0)) +
+		BIG_NIGHT_W * Math.max(0, most - BIG_NIGHT)
 	);
 };
+
+// (`own`: this device's own team's game.)
+export const heatOf = (game: MpLiveGame, own = false): number =>
+	worthOf(game) *
+	(onBreak(game) ? BREAK_SHARE : 1) *
+	(game.paused || game.stalled || game.gameOver ? HELD_UP_SHARE : 1) *
+	(own ? OWN_SHARE : 1);
+
+// HOW EXCITING A GAME IS RIGHT NOW, 0 to 100, as it's shown: the same worth
+// the picture goes by, so the game it goes to is the one that says the most.
+// An even game early on is in the 30s, one long decided near 0, the last
+// minute of a close one in the 90s. Undefined: nothing kept to say it from.
+const EXCITEMENT_RISE = 3.2;
+export const excitementOf = (game: MpLiveGame): number | undefined =>
+	game.facts && !game.gameOver
+		? Math.round(100 * (1 - Math.exp(-EXCITEMENT_RISE * worthOf(game))))
+		: undefined;
 
 // THE CUTS. A game stays on for a while, and another has to be worth clearly
 // more to take its place; one on for long enough gives way to its equals, so

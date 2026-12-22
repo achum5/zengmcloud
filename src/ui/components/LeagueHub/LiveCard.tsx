@@ -13,6 +13,7 @@ import {
 	useLivePts,
 } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
+import { Excitement } from "../Excitement.tsx";
 import { NationalTag } from "../NationalTag.tsx";
 import { useAllTeamColors } from "../TeamBanner.tsx";
 import {
@@ -40,7 +41,7 @@ import {
 
 // A GAME BEING PLAYED LIVE, on the played game's card (GameCard): each half in
 // its team's colors with the score as it stands, and on the tab between them
-// the quarter, the clock and the live spread. Hung from its foot, watch it (the whole card
+// the quarter, the clock, the live spread and how exciting it is. Hung from its foot, watch it (the whole card
 // does). Under it, the score by quarter and what's going
 // on; beside it all (on a phone, under it), each team's top scorers so far.
 //
@@ -87,7 +88,8 @@ const LiveClock = ({ gid }: { gid: number }) => {
 	);
 };
 
-// The spread from here - the pregame one, where a game has no live one.
+// The spread from here - the pregame one, where a game has no live one - and
+// how exciting it is.
 const LiveLine = ({
 	gid,
 	pregame,
@@ -99,14 +101,16 @@ const LiveLine = ({
 }) => {
 	const live = useLiveFacts(gid, (facts) => facts.spread);
 	const line = spreadLine(live ?? pregame, ...abbrevs);
-	return line ? (
-		<div
-			className="lh-gc-line"
-			title={live === undefined ? "Pregame spread" : "Live spread"}
-		>
-			{line}
+	return (
+		<div className="lh-gc-line lh-gc-line-live">
+			{line ? (
+				<span title={live === undefined ? "Pregame spread" : "Live spread"}>
+					{line}
+				</span>
+			) : null}
+			<Excitement gid={gid} />
 		</div>
-	) : null;
+	);
 };
 
 const periodLabel = (i: number, numPeriods: number) =>

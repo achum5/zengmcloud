@@ -1,5 +1,10 @@
 import { assert, describe, test } from "vitest";
-import { createLiveDirector, heatOf, liveStory } from "./liveDirector.ts";
+import {
+	createLiveDirector,
+	excitementOf,
+	heatOf,
+	liveStory,
+} from "./liveDirector.ts";
 import type { LiveGameFacts, MpLiveGame } from "./types.ts";
 
 const facts = (more: Partial<LiveGameFacts> = {}): LiveGameFacts => ({
@@ -46,6 +51,54 @@ describe("heatOf", () => {
 		const half = { pts: [50, 50] as [number, number], q: "Q2", clock: "0:00" };
 		assert(heatOf(game({ swing: 0.3 }, half)) < heatOf(game()));
 		assert(heatOf({ ...game({ swing: 0.6 }), paused: true }) < heatOf(game()));
+	});
+});
+
+describe("excitementOf", () => {
+	const at = (more: Partial<LiveGameFacts>) => excitementOf(game(more))!;
+
+	test("0 to 100: a blowout, an even game early, a close finish", () => {
+		assert(at({ swing: 0 }) === 0);
+		assert(at({ swing: 0.02 }) < 10);
+		assert(at({ swing: 0.14 }) > 30 && at({ swing: 0.14 }) < 45);
+		assert(at({ swing: 0.9 }) > 90);
+		assert(at({ swing: 1, leadChanges: 40 }) <= 100);
+	});
+
+	test("a comeback and lead changes add to a game still on", () => {
+		const back = { biggestLead: { side: 0 as const, by: 20 } };
+		assert(at(back) > at({}));
+		assert(at({ leadChanges: 15 }) > at({}));
+		assert(at({ swing: 0, leadChanges: 15, ...back }) === 0);
+	});
+
+	test("a run that makes a rout of it adds nothing", () => {
+		const run = { side: 0 as const, pts: [14, 2] as [number, number] };
+		const by = (margin: number) => ({
+			pts: [50 + margin, 50] as [number, number],
+			q: "Q2",
+			clock: "5:00",
+		});
+		assert(excitementOf(game({ run }, by(0)))! > at({}));
+		assert.strictEqual(excitementOf(game({ run }, by(25))), at({}));
+	});
+
+	test("the more exciting is always the warmer", () => {
+		const games = [0.02, 0.1, 0.3, 0.8].map((swing) => game({ swing }));
+		for (const [i, g] of games.slice(1).entries()) {
+			assert(excitementOf(g)! > excitementOf(games[i]!)!);
+			assert(heatOf(g) > heatOf(games[i]!));
+		}
+	});
+
+	test("said at a break as during play, and not once it's over", () => {
+		const half = { pts: [50, 50] as [number, number], q: "HALF", clock: "" };
+		assert.strictEqual(excitementOf(game({}, half)), at({}));
+		assert.strictEqual(excitementOf({ ...game(), gameOver: true }), undefined);
+		assert.strictEqual(
+			excitementOf({ ...game(), facts: undefined }),
+			undefined,
+		);
 	});
 });
 
