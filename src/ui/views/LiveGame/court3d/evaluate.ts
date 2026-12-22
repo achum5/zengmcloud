@@ -403,10 +403,13 @@ export type PlayerState = {
 	hold?: HoldOn;
 	// Whom his hands are at work on, and where on him (see embrace.ts).
 	tends?: Tended;
-	// A hand of his that would be inside another man's body drawn back off
-	// it, toward his shoulder: by this much (in his own frame, in steps of
-	// HANDS_OFF_STEP feet - see handsOff.ts).
-	handsOff?: { R?: [number, number, number]; L?: [number, number, number] };
+	// An arm of his that would be inside another man's body kept off it: how
+	// far its elbow and its hand go (three each, in his own frame, in steps
+	// of HANDS_OFF_STEP feet - see handsOff.ts).
+	handsOff?: {
+		R?: [number, number, number, number, number, number];
+		L?: [number, number, number, number, number, number];
+	};
 	// The ball his, how far it and his hands on it go to be off the men of
 	// theirs up on him (in his own frame, in steps of KEEP_STEP feet - see
 	// keepBall.ts, keepAt).
@@ -8986,8 +8989,8 @@ const keptStates = new WeakMap<PlayerState, PlayerState>();
 // A man at a step (h, ROOM_STEP's) as the things eased through the steps
 // see him (see handsOff.ts): as he is bare at it (see bareAtStep - worked
 // out already, for his arms drawn in off the men round him), his arms drawn
-// in as they are there, the ball he has kept off the men on him - not his
-// feet worked out under him (see plainNow).
+// in as they are there, on the beat of his steps, the ball he has kept off
+// the men on him - not his feet worked out under him (see plainNow).
 export const evalStep = (
 	tl: CourtTimeline,
 	pid: number,
@@ -9000,6 +9003,32 @@ export const evalStep = (
 	let st = bareAtStep(tl, tr, h).st;
 	if (!st.shown) {
 		return st;
+	}
+	// (His arms swung in time with his own steps, his own way of carrying
+	// them - as plainNow has them: swung to where they are not, they are
+	// kept off a man they are not at.)
+	const style = ownStyleOf(tl, pid);
+	if (style) {
+		st = { ...st, style };
+	}
+	const striding = STEP_KINDS[st.anim] !== undefined;
+	if ((striding || st.from) && !feetAct(tr, h)) {
+		const beat = beatAlone(tl, tr, h);
+		if (beat !== undefined) {
+			st = {
+				...st,
+				...(striding ? { phase: beat } : {}),
+				...(st.from
+					? {
+							from: onBeat(
+								st.from,
+								beat,
+								striding ? st.mirror === true : undefined,
+							),
+						}
+					: {}),
+			};
+		}
 	}
 	const w = tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
 	if (w[0] > 0 || w[1] > 0) {
@@ -10449,6 +10478,54 @@ const beatPast = (
 	const s9 = i >= 1 ? R[i - 1] : undefined;
 	return s0 && s9 && s0.t0 > s9.t0 ? (t - s0.t0) / (s0.t0 - s9.t0) : undefined;
 };
+// Where his stride is at t, on his right foot's steps: from it coming down
+// to the next (`phase`) - or, before it is first down in the stretch or
+// after it is last, on the beat it is on there (`after`).
+const beatOn = (R: ReturnType<typeof stepsIn>[0], t: number) => {
+	const i = lastT0(R, t);
+	const s0 = R[i];
+	const s1 = R[i + 1];
+	const phase =
+		s0 && s1 && i >= 0 ? clamp01((t - s0.t0) / (s1.t0 - s0.t0)) : undefined;
+	// (His right foot down for the last time in this stretch - stopping, or
+	// to go up off it - where his stride would be on the beat it was on:
+	// for the stride he eases out of, its arms on from where they were.)
+	const s9 = i >= 1 ? R[i - 1] : undefined;
+	// (Nor down yet in this stretch: where it is on the beat of its first two
+	// times down - his arms on that beat already as it lands, not thrown over
+	// to it from where his strides counted by how far he has gone had them.)
+	const s2 = R[i + 2];
+	const off =
+		!s0 && s1 && s2 && s2.t0 > s1.t0
+			? (t - s1.t0) / (s2.t0 - s1.t0)
+			: undefined;
+	const after =
+		phase === undefined && s0 && s9 && s0.t0 > s9.t0
+			? (t - s0.t0) / (s0.t0 - s9.t0)
+			: off === undefined
+				? undefined
+				: off - Math.floor(off);
+	return { s0, s1, phase, after };
+};
+// (That alone, his feet not worked out with it - only from steps already
+// worked out: see evalStep.)
+const beatAlone = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	const plan = footPlanOf(tl, tr);
+	const k = plan ? lastT0(plan.spans, t) : -1;
+	const span = plan?.spans[k];
+	if (!plan || !span) {
+		return undefined;
+	}
+	if (t <= span.t1 && t >= plan.from[k]! && t <= plan.upTo[k]!) {
+		const b = beatOn(stepsIn(tl, tr, plan, k, t)[0], t);
+		return b.phase ?? b.after ?? beatPast(tl, tr, t);
+	}
+	return beatPast(tl, tr, t);
+};
 const feetAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -10499,30 +10576,7 @@ const feetAt = (
 	if (!r || !l) {
 		return undefined;
 	}
-	// (Where his stride is: from his right foot coming down to the next.)
-	const i = lastT0(R, t);
-	const s0 = R[i];
-	const s1 = R[i + 1];
-	const phase =
-		s0 && s1 && i >= 0 ? clamp01((t - s0.t0) / (s1.t0 - s0.t0)) : undefined;
-	// (His right foot down for the last time in this stretch - stopping, or
-	// to go up off it - where his stride would be on the beat it was on:
-	// for the stride he eases out of, its arms on from where they were.)
-	const s9 = i >= 1 ? R[i - 1] : undefined;
-	// (Nor down yet in this stretch: where it is on the beat of its first two
-	// times down - his arms on that beat already as it lands, not thrown over
-	// to it from where his strides counted by how far he has gone had them.)
-	const s2 = R[i + 2];
-	const off =
-		!s0 && s1 && s2 && s2.t0 > s1.t0
-			? (t - s1.t0) / (s2.t0 - s1.t0)
-			: undefined;
-	const after =
-		phase === undefined && s0 && s9 && s0.t0 > s9.t0
-			? (t - s0.t0) / (s0.t0 - s9.t0)
-			: off === undefined
-				? undefined
-				: off - Math.floor(off);
+	const { s0, s1, phase, after } = beatOn(R, t);
 	const w = smooth01(
 		Math.min(
 			span.into === "act" ? (t - span.t0) / FOOT_EASE_MS : 1,

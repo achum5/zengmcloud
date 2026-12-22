@@ -5193,7 +5193,7 @@ export type LeadInBarPiece = {
 	// {group}"; {title} the game's own line; {arena}
 	// {city} {state} where it's played ({stateName}: the state or province
 	// written out, "Ontario" for ON); a starter's {first} {last} {number}
-	// {class} {height}. A team's word with its side named, {away.name}
+	// {class} {height}, {initial} ("L.") and {position} ("Forward"). A team's word with its side named, {away.name}
 	// {home.rec} and so on, is that side's whoever the piece is for ("{away.region}
 	// {away.name} |vs| {home.region} {home.name}" on one line). Anything
 	// after a "|" is written in `subFont` (and `subColor`), at `sub` size if
