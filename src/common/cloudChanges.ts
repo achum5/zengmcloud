@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1706,
+		date: "2026-12-22",
+		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
 		n: 1705,
 		date: "2026-12-22",
 		text: "3D games on phones: getting a game ready takes about 150 MB less memory at its fullest, so the page is less likely to reload before tip-off, and the game is ready a little sooner. Every game looks exactly the same.",
