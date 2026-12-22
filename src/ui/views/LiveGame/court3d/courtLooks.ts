@@ -354,7 +354,7 @@ const paintBuilding = (
 			? { ...courtsideFor(h, a, spec, fans), fans: [] }
 			: courtsideFor(h, a, spec, fans),
 		scorersTable: nobody
-			? { ...scorersTableFor(b, fans), people: [] }
+			? { ...scorersTableFor(b, fans), people: [], solid: [] }
 			: scorersTableFor(b, fans),
 		stanchion: paintStanchionPanel(b, b?.colors?.[0] ?? "#8c1d40"),
 		crowd: () =>
