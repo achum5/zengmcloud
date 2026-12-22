@@ -383,9 +383,12 @@ const WARM_MOST_MS = 1500;
 // most of a second's freeze on a phone as it does.)
 const WARM_ARENA_MS = 3000;
 // (Longer still, if it is the heads of a scene that waits for them - see
-// authored.ts headsFirst: a phone makes one or two a second the first time
-// they are wanted, and has them by it from then on.)
-const WARM_HEADS_MS = 12_000;
+// authored.ts headsFirst: made the first time they are wanted, and had by it
+// from then on. A phone makes them one at a time, a moment's rest after each
+// - see faces.ts HEAD_GAP_MS - so it comes up without the last of them that
+// first time: how soon it is up is the first thing there.)
+const WARM_HEADS_MS = 6000;
+const WARM_HEADS_TOUCH_MS = 3000;
 // (And only so often drawn till they are, nobody seeing any of it: the
 // page's and the card's time is the heads'. Every frame of it drawn was 12
 // seconds of the bus and all its men, whole, for nothing.)
@@ -2035,7 +2038,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					(warm.onTime >= WARM_ON_TIME && !making) ||
 					shownAt - warm.first >=
 						(lk.headsWait
-							? WARM_HEADS_MS
+							? touch
+								? WARM_HEADS_TOUCH_MS
+								: WARM_HEADS_MS
 							: arena
 								? WARM_ARENA_MS
 								: WARM_MOST_MS)
