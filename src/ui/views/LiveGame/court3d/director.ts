@@ -35733,7 +35733,7 @@ class Director {
 				for (let i = 0; i < N; i++) {
 					near[i] = roughly(tracks[i]!, s * DT);
 				}
-				if (!near.some((P) => P)) {
+				if (!near.some(Boolean)) {
 					continue;
 				}
 				for (let k = s; k < Math.min(n, s + EVERY); k++) {
