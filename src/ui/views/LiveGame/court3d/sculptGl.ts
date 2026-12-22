@@ -1802,30 +1802,54 @@ vec3 shadeOff(vec3 c) {
 		: c + (255.0 - c) * 0.22;
 }
 
+// Where a point of his trunk is: up his spine from his hips' middle, out to
+// his left, forward.
+vec3 onTrunk(vec3 P) {
+	vec3 r0 = P - uP[PEL].xyz;
+	vec3 spine = uP[SPINE].xyz;
+	vec3 fw = uP[FW].xyz;
+	if (uP[FLAG2].z > 0.5) {
+		// Where it sat before he turned.
+		float up0 = (r0.x * spine.x + r0.z * spine.z) / uP[CUT3].z;
+		// (Between the two steps it is between, as near each as it is:
+		// the nearer one's alone stepped his kit's edges across him.)
+		float st = clamp(up0 * ${f1(TURN_STEPS)}, 0.0, ${f1(TURN_STEPS)});
+		int k = int(min(floor(st), ${f1(TURN_STEPS - 1)})) * 3;
+		r0 = mix(
+			vec3(dot(uT[k], r0), dot(uT[k + 1], r0), dot(uT[k + 2], r0)),
+			vec3(dot(uT[k + 3], r0), dot(uT[k + 4], r0), dot(uT[k + 5], r0)),
+			st - float(k / 3)
+		);
+	}
+	return vec3(
+		r0.x * spine.x + r0.z * spine.z,
+		r0.y,
+		r0.x * fw.x + r0.z * fw.z
+	);
+}
+
 void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	int kind = int(m2.z + 0.5);
 	int side = int(m2.w + 0.5);
 	float t = h.t;
 	vec4 skinOf = side == 0 ? uP[SKIN_R] : uP[SKIN_L];
 	vec4 gear = side == 0 ? uP[GEAR_R] : uP[GEAR_L];
-	if (kind == ${TORSO}) {
-		vec3 r0 = P - uP[PEL].xyz;
-		vec3 spine = uP[SPINE].xyz;
-		vec3 fw = uP[FW].xyz;
-		if (uP[FLAG2].z > 0.5) {
-			// Where it sat before he turned.
-			float up0 = (r0.x * spine.x + r0.z * spine.z) / uP[CUT3].z;
-			// (Between the two steps it is between, as near each as it is:
-			// the nearer one's alone stepped his kit's edges across him.)
-			float st = clamp(up0 * ${f1(TURN_STEPS)}, 0.0, ${f1(TURN_STEPS)});
-			int k = int(min(floor(st), ${f1(TURN_STEPS - 1)})) * 3;
-			r0 = mix(
-				vec3(dot(uT[k], r0), dot(uT[k + 1], r0), dot(uT[k + 2], r0)),
-				vec3(dot(uT[k + 3], r0), dot(uT[k + 4], r0), dot(uT[k + 5], r0)),
-				st - float(k / 3)
-			);
-		}
-		torsoAt(r0.x * spine.x + r0.z * spine.z, r0.y, r0.x * fw.x + r0.z * fw.z);
+	// (His clothes painted on him, his hips are his shorts' faces up to
+	// about his waistband, whole faces of them: over the foot of his shirt
+	// they are his trunk's, so it ends level round him - not along their
+	// edges, torn. A thigh brought up in front of him stays his thigh.)
+	bool hips = kind == ${SHORTS} && garb < 0 && uP[FLAG0].x > 0.5;
+	vec3 r = hips || kind == ${TORSO} ? onTrunk(P) : vec3(0.0);
+	if (
+		kind == ${TORSO}
+		|| (
+			hips
+			&& r.x >= (uP[FLAG0].y > 0.5 ? -uP[CUT0].x : uP[CUT0].x)
+			&& r.z < uP[CUT0].w * 0.7
+			&& t < 0.2
+		)
+	) {
+		torsoAt(r.x, r.y, r.z);
 	} else if (kind == ${SHORTS}) {
 		cloth = true;
 		vec3 l = B - A;

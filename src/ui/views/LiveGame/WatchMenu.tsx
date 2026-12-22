@@ -27,7 +27,7 @@ import {
 	type CameraSettings,
 	type CameraTweak,
 } from "./court3d/cameraSetting.ts";
-import { lensOf, SPOT_NAMES, standOf } from "./court3d/cameraView.ts";
+import { backMost, lensOf, SPOT_NAMES, standOf } from "./court3d/cameraView.ts";
 import { setPacing, usePacing } from "./court3d/pacing.ts";
 import { COURT3D_SPEEDS } from "./court3d/setting.ts";
 import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
@@ -491,7 +491,7 @@ const WatchMenu = ({
 						)}
 						{slider(
 							"Distance",
-							CAMERA_BACK,
+							{ ...CAMERA_BACK, max: backMost(stand.around) },
 							stand.back,
 							`${Math.round(stand.back)} ft`,
 							(v) => {

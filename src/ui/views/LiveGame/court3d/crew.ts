@@ -2893,8 +2893,10 @@ const coachState = (
 	const walked: Blend | undefined =
 		fw > 0 && walkMs > 0
 			? {
+					// (The stride he stopped in, not walking on through it: his
+					// legs come in from where they were.)
 					anim: "walk",
-					phase: (t / 1000) * 0.85,
+					phase: ((j * PACE_MS + walkMs) / 1000) * 0.85,
 					w: fw,
 					...(into > 0
 						? { from: { ...standing(j * PACE_MS - 1), w: into } }
@@ -3171,7 +3173,12 @@ const coachAfter = (
 			w: 1,
 		});
 	}
-	const walkBlend: Blend = { anim: "walk", phase: (t / 1000) * 0.85, w: 1 };
+	// (Out of the stride he stopped in at `end`.)
+	const outOfWalk = (end: number): Blend => ({
+		anim: "walk",
+		phase: (end / 1000) * 0.85,
+		w: 1,
+	});
 	if (t < met) {
 		return eased(
 			{
@@ -3184,7 +3191,7 @@ const coachAfter = (
 				moving: false,
 			},
 			t - there,
-			walkBlend,
+			outOfWalk(there),
 		);
 	}
 	if (t < done) {
@@ -3220,7 +3227,7 @@ const coachAfter = (
 			moving: false,
 		},
 		t - gone,
-		walkBlend,
+		outOfWalk(gone),
 	);
 };
 

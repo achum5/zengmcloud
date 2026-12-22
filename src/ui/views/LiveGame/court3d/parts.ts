@@ -327,6 +327,8 @@ export const KEPT = new Set([
 	"upTop",
 	"noBreak",
 	"broke",
+	// (The ball won live, for the trip in hand: see runOut.ts.)
+	"runOut",
 	// (The game's shot clock and lines.)
 	"shotClockFull",
 	"floorLines",

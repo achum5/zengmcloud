@@ -101,6 +101,8 @@ export type Shot = {
 // squarer picture, which would otherwise be mostly crowd. (Each sport frames
 // its own: see field3d/camera.ts.)
 export type Framing = { narrow: number; wide: number };
+// (From this many times as wide as it is high, a wide one.)
+export const WIDE_FROM = 1.5;
 const COURT_FRAMING: Framing = { narrow: 0.47, wide: 0.56 };
 
 // A camera stood at `pos`, looking at `shot` - any sport's, from anywhere.
@@ -138,7 +140,8 @@ export const cameraAt = (
 		cx: viewW / 2,
 		cy:
 			viewH *
-				(shot.sit ?? (viewW / viewH < 1.5 ? framing.narrow : framing.wide)) +
+				(shot.sit ??
+					(viewW / viewH < WIDE_FROM ? framing.narrow : framing.wide)) +
 			(upright ? (lift * f) / depth : 0),
 		viewW,
 		viewH,

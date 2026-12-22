@@ -415,7 +415,7 @@ describe("3D director", () => {
 	test("the ball out of bounds: the men nearest point their own way, now and then", () => {
 		let outs = 0;
 		let claims = 0;
-		for (const seed of ["a", "b"]) {
+		for (const seed of ["a", "b", "c", "d"]) {
 			const { tl } = compile(seed, 140);
 			for (const f of tl.fx) {
 				if (f.kind !== "whistle" || f.call !== "out") {

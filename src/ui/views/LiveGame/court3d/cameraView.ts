@@ -6,7 +6,11 @@ import {
 	project,
 	type Shot,
 } from "./camera.ts";
-import type { CameraSettings, CameraSpot } from "./cameraSetting.ts";
+import {
+	CAMERA_BACK,
+	type CameraSettings,
+	type CameraSpot,
+} from "./cameraSetting.ts";
 import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 
 // THE CAMERA WHEREVER WHOEVER IS WATCHING PUTS IT (see cameraSetting.ts):
@@ -30,6 +34,9 @@ import { COURT_H, COURT_W, type Pt3 } from "./geometry.ts";
 // - `ends`: round to whichever end the ball is at (`around` on that end's
 //   side), and back when it goes up the floor - a cut, the way a broadcast
 //   cuts from one end's camera to the other's.
+// - `tv`: his shot framed the way the man on a broadcast's game camera has
+//   it (see tvCamera.ts) - `width` with the offense set, wider or in closer
+//   as the play goes.
 // - `over`: stood over what it follows, `back` off straight over it, not
 //   round the floor (a camera on wires).
 export type Stand = {
@@ -40,9 +47,15 @@ export type Stand = {
 	width: number;
 	ends?: true;
 	over?: true;
+	tv?: true;
 };
 
 export const SPOT_STANDS: Record<Exclude<CameraSpot, "broadcast">, Stand> = {
+	// A real broadcast's game camera, never moving from midcourt: between
+	// where two NBA arenas have theirs, solved from the painted lines of
+	// their floors on film (Warriors 90 ft back from the near sideline and 34
+	// up, Lakers 105 and 38; each within 2 ft of midcourt).
+	tv: { around: 0, back: 95, height: 36, slide: 0, width: 43, tv: true },
 	// Up over the near side, looking down on the whole set - the way a
 	// coach's film is shot (under the scoreboard's height, not looking
 	// down through it).
@@ -99,6 +112,7 @@ export const SPOT_STANDS: Record<Exclude<CameraSpot, "broadcast">, Stand> = {
 
 export const SPOT_NAMES: Record<CameraSpot, string> = {
 	broadcast: "Broadcast",
+	tv: "TV",
 	high: "High",
 	courtside: "Courtside",
 	baseline: "Baseline",
@@ -106,6 +120,15 @@ export const SPOT_NAMES: Record<CameraSpot, string> = {
 	end: "End",
 	overhead: "Overhead",
 };
+
+// How far back one may be stood, that way round the floor: out where the
+// broadcast's cameras are on the near side, whose stands are not drawn for a
+// camera up in them (see bowlGl.ts nearShown) - to the front of the upper
+// deck anywhere else.
+const NEAR_AROUND = 20;
+const DECK_FRONT = 70;
+export const backMost = (around: number): number =>
+	Math.abs(around) <= NEAR_AROUND ? CAMERA_BACK.max : DECK_FRONT;
 
 // A spot as whoever is watching has moved it (see CameraSettings.tweaks),
 // and how far in it is.
@@ -121,6 +144,7 @@ export const standOf = (settings: CameraSettings): Stand | undefined => {
 	if (t.back !== undefined) {
 		st.back = t.back;
 	}
+	st.back = Math.min(st.back, backMost(st.around));
 	if (t.height !== undefined) {
 		st.height = t.height;
 	}
@@ -161,6 +185,9 @@ const edgeOf = (a: number): number => {
 // with room to spare. Over the floor, over the men's heads (and the rims);
 // out of bounds, coming down to courtside height.
 const STANDS_OUT = 12;
+// (The lower stands go back so far; behind them a floor of suites, where the
+// broadcast's cameras are.)
+const STANDS_BACK = 64;
 const STANDS_RISE = 0.5;
 const STANDS_FIRST = 3;
 const OVER_FANS = 6;
@@ -204,7 +231,9 @@ const lowestOff = (x: number, y: number): number => {
 	}
 	return Math.max(
 		COURTSIDE_LOW,
-		STANDS_FIRST + OVER_FANS + (out - STANDS_OUT) * STANDS_RISE,
+		STANDS_FIRST +
+			OVER_FANS +
+			(Math.min(out, STANDS_BACK) - STANDS_OUT) * STANDS_RISE,
 	);
 };
 export const lowestAt = (x: number, y: number): number => {
@@ -279,7 +308,30 @@ const WIDEST = 80;
 const NARROWEST = 8;
 // Where what it looks at goes down the picture: a little below the middle,
 // for the rim and the men's heads over the floor they stand on.
-const OWN_FRAMING: Framing = { narrow: 0.52, wide: 0.55 };
+export const OWN_FRAMING: Framing = { narrow: 0.52, wide: 0.55 };
+
+// THE FLOOR AS A CAMERA THAT STAYS WHERE IT IS STOOD HAS IT: where it is,
+// and any point as so far `along` to its right and `out` in front of it
+// (feet, on the flat) - and back again. The middle of the floor is `mid`
+// out from it, the edge nearest it `edge`.
+export const standFrame = (st: Stand, end: number) => {
+	const pos = standAt(st, { x: MID_X, y: MID_Y }, end);
+	const a = (st.ends && end < 0 ? -st.around : st.around) * RAD;
+	const ux = Math.sin(a);
+	const uy = Math.cos(a);
+	const mid = (pos.x - MID_X) * ux + (pos.y - MID_Y) * uy;
+	return {
+		pos,
+		mid,
+		edge: Math.max(1, mid - edgeOf(a)),
+		along: (x: number, y: number) => (x - pos.x) * uy - (y - pos.y) * ux,
+		out: (x: number, y: number) => (pos.x - x) * ux + (pos.y - y) * uy,
+		at: (along: number, out: number) => ({
+			x: pos.x + along * uy - out * ux,
+			y: pos.y - along * ux - out * uy,
+		}),
+	};
+};
 
 // The camera itself: stood where `st` has it, looking where the operator
 // has it looking (`op`), as wide there as it has it.

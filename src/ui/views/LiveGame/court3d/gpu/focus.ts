@@ -330,6 +330,7 @@ export const focusSplit = (
 	const k = fo.w / f.cam.viewW;
 	const back: Frame = {
 		...f,
+		blurred: true,
 		cam: cameraSized(f.cam, fo.w, fo.h),
 		textScale: f.textScale * k,
 		...(f.cssPx !== undefined ? { cssPx: f.cssPx * k } : {}),
