@@ -31,7 +31,7 @@ import { RailCard } from "./HubRail.tsx";
 import { Logo } from "./GameCard.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 
-// THE LEAGUE HUB'S PIECES under its front (HubTop.tsx): the season's races
+// THE LEAGUE HUB'S PIECES round its games: the season's races
 // with how they moved, the league's moves off the floor, and what a man's
 // picture and his night's numbers look like anywhere on it.
 

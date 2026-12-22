@@ -44,10 +44,7 @@ import {
 // his team's color with its record (or its points) by him, when it tips or
 // that it's over, then its headline, the two men's numbers, and its line with
 // what there is to do about it: watch it, sim it, or go through its story.
-// The hub's front has the night's biggest the same way, only bigger
-// (HubTop.tsx's Lead), and never both.
-
-// --- What the card and the lead share ----------------------------------------
+// Every game's is the same size (Alex).
 
 type Team = UpcomingCardTeam & { pts?: number };
 type AnyGame = Pick<
@@ -98,7 +95,7 @@ const useSeries = (
 };
 
 // Its line, and what there is to do about it.
-export const GameFoot = ({
+const GameFoot = ({
 	actions,
 	game,
 	onStory,

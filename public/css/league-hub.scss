@@ -664,8 +664,20 @@
 	gap: 0.75rem;
 	max-width: none;
 }
-.lh-group + .lh-group {
-	margin-top: 1.25rem;
+// (The night's story, on the row its games are under.)
+.lh-group-head .rs-cover {
+	flex: 0 0 auto;
+	padding: 0.35rem 0.6rem;
+	.rs-stack {
+		transform: scale(0.75);
+		margin: -0.4rem -0.3rem;
+	}
+	.rs-cover-when {
+		display: none;
+	}
+	.rs-kicker {
+		color: inherit;
+	}
 }
 .lh-group-head {
 	display: flex;
@@ -1670,18 +1682,6 @@
 	text-align: left !important;
 }
 
-// (A card's link over the whole of it.)
-.fp-stretch {
-	color: inherit;
-	text-decoration: none;
-	&::after {
-		content: "";
-		position: absolute;
-		inset: 0;
-		z-index: 3;
-	}
-}
-
 .fp-spark {
 	display: block;
 	width: 2.6rem;
@@ -1762,46 +1762,8 @@
 		object-position: bottom;
 	}
 }
-// Its game: each team's logo, abbreviation and points, away then home, the
-// winner's bright.
-.fp-story-score {
-	display: flex;
-	align-items: center;
-	gap: 0.85rem;
-	font-size: 0.8rem;
-	line-height: 1.2;
-	color: var(--bs-secondary-color);
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-	// (Its network's logo, as high as the teams'.)
-	.national-tag {
-		max-width: 3rem;
-		img {
-			height: 1rem;
-		}
-	}
-}
-.fp-score-side {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.3rem;
-	img {
-		flex: 0 0 auto;
-	}
-	b {
-		font-weight: 600;
-	}
-}
-.fp-score-won {
-	color: var(--bs-body-color);
-	b {
-		font-weight: 800;
-	}
-}
-.fp-score-ot {
-	font-weight: 600;
-}
 .fp-full {
+	margin-top: 0.75rem;
 	.lh-lead {
 		margin-top: 0.75rem;
 	}
@@ -2106,9 +2068,9 @@ td.fp-ladder-who {
 }
 
 // ------------------------------------------------------- THE LEAGUE HUB
-// (components/LeagueHub/HubTop.tsx and views/DailySchedule.tsx.) The night's
-// front - its lead, three under it, the headlines beside them - then every
-// game, as many across as fit, then the league around them in three columns.
+// (views/DailySchedule.tsx.) While a game is live its picture, with the day's
+// list and the headlines beside it; then every game, each card the same size,
+// as many across as fit; then the league around them in three columns.
 // On a phone, the same pieces in tabs, one column.
 
 @include media-breakpoint-up(lg) {
@@ -2181,38 +2143,8 @@ td.fp-ladder-who {
 		display: contents;
 	}
 }
-// (As tall as what's beside it, within reason.)
-.hub-lead-pane {
-	display: flex;
-	flex: 1 1 auto;
-	flex-direction: column;
-	gap: 0.5rem;
-	max-height: 30rem;
-	@include media-breakpoint-down(lg) {
-		flex: 0 0 auto;
-		max-height: none;
-	}
-	> .hub-lead {
-		flex: 1 0 auto;
-	}
-}
-
 // WHO IT'S ABOUT: his whole face standing on his team's color, its logo
 // faint behind him; two of them, their colors meet on a slant.
-.hub-pic {
-	display: flex;
-	overflow: hidden;
-}
-.hub-pic-side {
-	position: relative;
-	display: flex;
-	flex: 1 1 0;
-	align-items: flex-end;
-	justify-content: center;
-	min-width: 0;
-	overflow: hidden;
-	background: var(--fp-bg);
-}
 .hub-pic-man {
 	position: relative;
 	z-index: 1;
@@ -2235,81 +2167,6 @@ td.fp-ladder-who {
 }
 .hub-pic-logo {
 	align-self: center;
-}
-
-// THE LEAD.
-.hub-lead {
-	position: relative;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 15rem;
-	min-height: 17.5rem;
-	color: var(--fp-fg);
-	background: var(--fp-bg);
-	border-radius: 0.6rem;
-	// (A white team's edge, on a white page.)
-	box-shadow: 0 0 0 1px rgb(128 128 128 / 0.18);
-	overflow: hidden;
-	.fp-pic-logo {
-		inset: 2% -8%;
-		opacity: 0.2;
-	}
-	.fp-story-score {
-		color: inherit;
-		font-size: 0.9rem;
-		font-weight: 600;
-		opacity: 0.92;
-	}
-	.fp-score-won {
-		color: inherit;
-	}
-	@media (hover: hover) {
-		&:hover .hub-lead-head {
-			text-decoration: underline;
-			text-decoration-thickness: 2px;
-			text-underline-offset: 0.12em;
-		}
-	}
-}
-// (Whole, however tall the lead is.)
-.hub-lead .hub-pic-man {
-	max-height: 21rem;
-}
-.hub-lead-text {
-	display: flex;
-	flex-direction: column;
-	gap: 0.6rem;
-	min-width: 0;
-	padding: 1.1rem 0 1rem 1.25rem;
-}
-.hub-lead-head {
-	margin: 0;
-	font-size: 2.35rem;
-	font-weight: 800;
-	line-height: 1.05;
-	letter-spacing: -0.02em;
-	text-wrap: balance;
-}
-.hub-lead-dek {
-	display: -webkit-box;
-	margin: 0;
-	overflow: hidden;
-	font-size: 1rem;
-	line-height: 1.45;
-	opacity: 0.9;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 4;
-}
-.hub-lead-man {
-	margin-top: auto;
-	font-size: 0.95rem;
-	font-weight: 700;
-}
-// (Its line and its buttons, over the lead's own link.)
-.hub-lead .hub-foot {
-	position: relative;
-	z-index: 4;
-	margin-top: 0.1rem;
-	color: inherit;
 }
 
 // A GAME'S LINE, and what there is to do about it.
@@ -2373,12 +2230,6 @@ td.fp-ladder-who {
 		}
 	}
 }
-.hub-lead .hub-foot-acts button {
-	border-color: currentcolor;
-	background: none;
-	color: inherit;
-}
-
 // ONE OF THE NIGHT'S GAMES (components/LeagueHub/HubGame.tsx): its two men on
 // their colors, its headline, their numbers, its line.
 .hub .lh-game:has(.hub-game) {
@@ -2619,39 +2470,7 @@ a.hub-game-mid:hover {
 	}
 }
 
-@include media-breakpoint-between(lg, xl) {
-	.hub-lead {
-		grid-template-columns: minmax(0, 1fr) 12rem;
-	}
-	.hub-lead-head {
-		font-size: 1.6rem;
-	}
-}
-
-// On a phone: the lead's man over its words.
 @include media-breakpoint-down(md) {
-	.hub-lead {
-		grid-template-columns: minmax(0, 1fr);
-		min-height: 0;
-		.hub-pic {
-			order: -1;
-			height: 10.5rem;
-		}
-		.fp-pic-logo {
-			inset: -6% 0;
-		}
-	}
-	.hub-lead-text {
-		gap: 0.5rem;
-		padding: 0.75rem 0.9rem 0.9rem;
-	}
-	.hub-lead-head {
-		font-size: 1.5rem;
-	}
-	.hub-lead-dek {
-		font-size: 0.9rem;
-		-webkit-line-clamp: 3;
-	}
 	.hub-headline {
 		padding: 0.55rem 0;
 		font-size: 0.95rem;

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1803,
+		date: "2026-12-22",
+		text: "Every game on the Daily Schedule is now a card the same size, in one grid: the big story at the top is gone, and finals sit with the games still to come. The Nightly Recap is a small button over the games.",
+	},
+	{
 		n: 1802,
 		date: "2026-12-22",
 		text: "Players in 3D games are as tall as they're listed. They had been drawn 3 to 6 inches short, guards most of all, which made everybody look small next to the 10-foot rim. Coaches, referees and everyone else in the 3D scenes got the same fix.",
