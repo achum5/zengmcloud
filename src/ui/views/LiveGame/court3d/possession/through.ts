@@ -4146,7 +4146,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			}
 			const starts: number[] = [];
 			const ends: number[] = [];
-			let clear = true;
+			const waits = new Set<number>();
 			let shift = 0;
 			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
@@ -4162,44 +4162,49 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					if ((before.v1 === 0 || o.v0 === 0) &&
 						!before.v1 && !o.v0 &&
 						before.to.x === o.from.x && before.to.y === o.from.y) {
-						if (shift > 0 && !driveWaitClear(tracks, tr, o, o.t0 + shift)) {
-							clear = false;
-							break;
+						if (shift > 0) {
+							waits.add(q - i);
 						}
 						shift = 0;
 					}
 				}
 			}
-			// Check the wait and the moving lane as one launch decision.
-			const launchClear = () => (shift <= 0 || driveWaitClear(tracks, tr, m, starts[0]!)) &&
-				!legs.some((leg, q) => {
-					const t0 = starts[q]!;
-					const t1 = ends[q]!;
-					const v0 = speeds[q] || leg.v0;
-					const v1 = q + 1 < legs.length && speeds[q + 1] ? speeds[q + 1] : leg.v1;
-					if (t0 === leg.t0 && t1 === leg.t1 && v0 === leg.v0 && v1 === leg.v1) {
+			if (shift > 0) {
+				waits.add(0);
+			}
+			// Each plant owns its wait. Spend only that time to beat a trap
+			// or rotating help, keeping every fitted turn and pickup fixed.
+			const clear = legs.every((leg, q) => {
+				const t1 = ends[q]!;
+				const v0 = speeds[q] || leg.v0;
+				const v1 = q + 1 < legs.length && speeds[q + 1] ? speeds[q + 1] : leg.v1;
+				const waiting = waits.has(q);
+				const launchClear = (t0: number) => {
+					if (waiting && !driveWaitClear(tracks, tr, leg, t0)) {
 						return false;
 					}
-					return !driveStrideClear(tracks, tr, { ...leg, t0, t1, v0, v1 });
-				});
-			if (clear && !launchClear()) {
-				clear = false;
-				// A trap or rotating help can cut off the fastest launch.
-				// Try the earlier end of the fast band on the same pickup clock.
-				if (delayStart && shift > 0) {
-					// Spend only the initial wait. Hold the fitted turn clock and
-					// its shared speed so later cuts, plants and pickup stay intact.
-					const exit = speeds[1] || (m.v1 ?? 0);
-					const duration = runMs(len(m), Math.max(FAST_DRIVE, exit), 0, 1, exit);
-					const fit = runShape(len(m), duration / 1000, 0, exit);
-					const earlier = ends[0]! - duration;
-					if (earlier > m.t0 + DRIVE_SLACK && earlier < starts[0]! &&
-						fit.v1 === exit && fit.vc >= FAST_DRIVE - 1e-6) {
-						starts[0] = earlier;
-						clear = launchClear();
+					if (t0 === leg.t0 && t1 === leg.t1 && v0 === leg.v0 && v1 === leg.v1) {
+						return true;
 					}
+					return driveStrideClear(tracks, tr, { ...leg, t0, t1, v0, v1 });
+				};
+				if (launchClear(starts[q]!)) {
+					return true;
 				}
-			}
+				if (!delayStart || !waiting || v0) {
+					return false;
+				}
+				const exit = v1 ?? 0;
+				const duration = runMs(len(leg), Math.max(FAST_DRIVE, exit), 0, 1, exit);
+				const fit = runShape(len(leg), duration / 1000, 0, exit);
+				const earlier = t1 - duration;
+				if (earlier <= leg.t0 + DRIVE_SLACK || earlier >= starts[q]! ||
+					fit.v1 !== exit || fit.vc < FAST_DRIVE - 1e-6 || !launchClear(earlier)) {
+					return false;
+				}
+				starts[q] = earlier;
+				return true;
+			});
 			if (!clear) {
 				i = j;
 				continue;

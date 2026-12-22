@@ -4221,3 +4221,34 @@ test("beat rotating help before a cut without retiming the turn or gather", () =
 	}
 	assert.strictEqual(throughDrives(tracks), 0);
 });
+
+test("a planted restart can beat a late trap without moving the plant or pickup", () => {
+	const create = () => track([
+		{ ...run(0, 1800, 54, 48), anim: "dribble", v1: 0 },
+		{ ...run(1800, 6400, 48, 22), anim: "dribble", v0: 0 },
+	]);
+	const free = create();
+	assert.strictEqual(throughDrives(new Map([[1, free]])), 1);
+	const handler = create();
+	const defender = track([{
+		...run(3500, 4700, 48, 48),
+		from: { x: 48, y: 14 }, to: { x: 48, y: 26 }, anim: "shuffle",
+	}]);
+	defender.pid = 2;
+	defender.team = 1;
+	const tracks = new Map([[1, handler], [2, defender]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	assert.deepEqual(handler.moves[0], free.moves[0]);
+	const restart = handler.moves[1]!;
+	assert.strictEqual(restart.v0, 0);
+	assert.isAbove(restart.t0, 1800);
+	assert.isBelow(restart.t0, free.moves[1]!.t0);
+	assert.strictEqual(restart.t1, 6400);
+	assert.closeTo(runShape(26, (6400 - restart.t0) / 1000).vc, 11, 1e-6);
+	for (let t = 3500; t <= 4700; t += 5) {
+		const a = spotAt(handler, t);
+		const b = spotAt(defender, t);
+		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
+});
