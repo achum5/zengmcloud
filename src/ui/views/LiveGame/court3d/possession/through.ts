@@ -196,6 +196,10 @@ const quantileAt = (q: readonly number[], u: number): number => {
 	return q.at(-1)!;
 };
 
+const pinsFeet = (a: Act, c: Act) =>
+	a !== c && !a.flash && !a.quiet &&
+	!GATHER_INTO.has(a.anim) && !ON_THE_GO.has(a.anim);
+
 // Whether something of his other than `c` has him stood (or up in the air)
 // somewhere from `t0` till `t1`.
 const pinned = (
@@ -203,17 +207,7 @@ const pinned = (
 	c: Act,
 	t0: number,
 	t1: number,
-): boolean =>
-	acts.some(
-		(a) =>
-			a !== c &&
-			a.t0 < t1 &&
-			a.t1 > t0 &&
-			!a.flash &&
-			!a.quiet &&
-			!GATHER_INTO.has(a.anim) &&
-			!ON_THE_GO.has(a.anim),
-	);
+): boolean => acts.some((a) => a.t0 < t1 && a.t1 > t0 && pinsFeet(a, c));
 
 // Off with the ball a long way on the run `moves[i]`: its first stretch a
 // steady build from the pace he has as it starts to the pace he goes on
@@ -1175,7 +1169,18 @@ const upThrough = (
 		!prior.v0 && !prior.v1 && len(prior) === 0 &&
 		prior.to.x === m.from.x && prior.to.y === m.from.y &&
 		prior.t1 <= m.t0 ? prior : undefined;
-	const earliest = Math.max(0, off - o.back, idle ? idle.t0 + STOOD_LEAST : prior?.t1 ?? 0);
+	// Only the uninterrupted wait after the last planted action is
+	// available. Resolve it once for every candidate angle and pace.
+	let earliest = o.bend && o.wait && !m.v0 && !m.steady
+		? Math.max(0, off - o.back, idle ? idle.t0 + STOOD_LEAST : prior?.t1 ?? 0)
+		: m.t0;
+	if (earliest < m.t0) {
+		for (const action of tr.acts) {
+			if (action.t0 < m.t0 && action.t1 > earliest && pinsFeet(action, c)) {
+				earliest = action.t1;
+			}
+		}
+	}
 
 	if (Math.hypot(C.x - m.from.x, C.y - m.from.y) < CLOSE_RUN_LEAST) {
 		return false;
@@ -1331,10 +1336,10 @@ const upThrough = (
 			}
 			// Reaching takeoff before release can compress a legal closeout
 			// into a sprint. Use available idle time before testing clearance.
-			if (o.bend && o.wait && !halt && !v0 && !m.steady && go === m.t0 &&
+			if (!halt && go === m.t0 &&
 				earliest < go && runShape(Lin, (reach - go) / 1000, 0, v).vc > TOP_RUN) {
 				const earlier = Math.max(earliest, reach - runMs(Lin, TOP_RUN, 0, 1, v));
-				if (earlier < go && !pinned(tr.acts, c, earlier, go) &&
+				if (earlier < go &&
 					runShape(Lin, (reach - earlier) / 1000, 0, v).vc <= TOP_RUN) {
 					go = earlier;
 				}

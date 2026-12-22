@@ -2695,6 +2695,26 @@ describe("closing out through the shot", () => {
 		}
 	});
 
+	test("closeouts use the free interval after the last planted action", () => {
+		for (const end of [700, 800, 850, 900]) {
+			const pins = [act(400, 650, "boxOut"), act(650, end, "boxOut")];
+			for (const order of [pins, pins.toReversed()]) {
+				const d = defender(
+					[{ ...closeout(), t0: 1100, t1: 2000 }],
+					[...order, act(end, 1100, "boxOut", { quiet: true }), contest],
+				);
+				const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+				assert.strictEqual(throughContests(tracks, shot), 1);
+				const step = d.moves[0]!;
+				const distance = Math.hypot(step.to.x - step.from.x, step.to.y - step.from.y);
+				const peak = runShape(distance, (step.t1 - step.t0) / 1000, step.v0, step.v1).vc;
+				assert.strictEqual(step.t0, end);
+				assert.isAtMost(peak, 18);
+				assert.closeTo(spotAt(d, 2000).y, 25, 1e-6);
+			}
+		}
+	});
+
 	test("a prior box-out keeps the closeout from launching early", () => {
 		const d = defender(
 			[{ ...closeout(), t0: 1100, t1: 2000 }],
