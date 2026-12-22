@@ -1,3 +1,4 @@
+import { whenShows } from "../../../../common/scoreBug.ts";
 import type { ScoreBugPiece, ScoreBugShow } from "../../../../common/types.ts";
 
 // LETTERING FITTED TO ITS ROOM, the way a broadcast's graphics do it: a
@@ -353,10 +354,10 @@ const pieceOf = (el: HTMLElement) => el.closest<HTMLElement>("[data-piece]");
 const together = (a: HTMLElement, b: HTMLElement) => {
 	const wa = pieceOf(a)?.dataset.when;
 	const wb = pieceOf(b)?.dataset.when;
-	return (
-		wa === undefined ||
-		wb === undefined ||
-		(wa === "noBonus") === (wb === "noBonus")
+	return [false, true].some((away) =>
+		[false, true].some(
+			(home) => whenShows(wa, away, home) && whenShows(wb, away, home),
+		),
 	);
 };
 const sizeOf = (el: HTMLElement) =>

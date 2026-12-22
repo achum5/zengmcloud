@@ -111,7 +111,7 @@ describe("writeBug, for a league's own bug", () => {
 		assert.strictEqual(fouls[0].textContent, "FOUL LIMIT");
 		assert.strictEqual(fouls[1].textContent, "FOULS: 2");
 		assert.strictEqual(bonus[0].style.visibility, undefined);
-		assert.strictEqual(bonus[1].style.visibility, "visible");
+		assert.strictEqual(bonus[1].style.visibility, "");
 		writeBug(
 			refs,
 			shown,
@@ -179,6 +179,8 @@ describe("writeBug, for a league's own bug", () => {
 			bonus: piece("bonus"),
 			awayBonus: piece("awayBonus"),
 			homeBonus: piece("homeBonus"),
+			bothBonus: piece("bothBonus"),
+			notBothBonus: piece("notBothBonus"),
 		};
 		const bug = {
 			querySelectorAll: () => Object.values(pieces),
@@ -190,14 +192,19 @@ describe("writeBug, for a league's own bug", () => {
 				.filter(([, p]) => p.style.visibility !== "hidden")
 				.map(([k]) => k);
 		writeBug(refs, shown, now({ bonus: [false, false] }));
-		assert.deepStrictEqual(seen(), ["noBonus"]);
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus"]);
 		writeBug(refs, shown, now({ bonus: [false, true] }));
-		assert.deepStrictEqual(seen(), ["bonus", "homeBonus"]);
+		assert.deepStrictEqual(seen(), ["bonus", "homeBonus", "notBothBonus"]);
 		writeBug(refs, shown, now({ bonus: [true, true] }));
-		assert.deepStrictEqual(seen(), ["bonus", "awayBonus", "homeBonus"]);
+		assert.deepStrictEqual(seen(), [
+			"bonus",
+			"awayBonus",
+			"homeBonus",
+			"bothBonus",
+		]);
 		// A new period: back to before.
 		writeBug(refs, shown, now({}));
-		assert.deepStrictEqual(seen(), ["noBonus"]);
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus"]);
 	});
 
 	test("a side's end of the bar slid out while its BONUS mark shows, and back", () => {

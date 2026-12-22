@@ -15,6 +15,7 @@ import {
 	leadText,
 	ordinalSuffix,
 	recordText,
+	whenShows,
 } from "../../../../common/scoreBug.ts";
 import type { BugRefs, BugTeam } from "./ScoreBug.tsx";
 import { bugShown, writeBug, type BugNow } from "./bugWriter.ts";
@@ -1101,7 +1102,7 @@ export const CustomScoreBug = ({
 				data-shift={shiftSide && u(p.bonusShift!)}
 				data-side={shiftSide}
 				style={
-					p.when === undefined || p.when === "noBonus"
+					whenShows(p.when, false, false)
 						? box
 						: { ...box, visibility: "hidden" }
 				}
