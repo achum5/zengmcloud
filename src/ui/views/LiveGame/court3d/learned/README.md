@@ -123,6 +123,19 @@ his own draw among NBA men then, and comes by beside the screener as they did.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
 labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
 
+**In behind the help** (`behindHelp.ts`, `IN BEHIND THE HELP` in
+`engine.ts`). A mate off the ball whose man has gone to the man with it, or
+who sees the ball driven in, is as much nearer the spot beside the rim on his
+side 0.4 s on as NBA mates in his place were: by how far his man is from the
+ball, how far in the drive is, how far out he is and how fast he is going in,
+at his own draw among them - and keeps the room off the ball they kept
+(`inRoom`; `mateRoom.ts` is every mate's, and keeps him out). He looks
+again the moment it happens, and once his man has left him goes in over where
+the plan had him. Not the man the ball is going to, one with a screen to set
+or a run to make, or the shooter near his shot. Fitted on 75 SportVU games.
+`settings.behindW` 0 turns it off. After the shot, `../glass.ts` (jumpers)
+and `../glassClose.ts` (shots let go inside 10 ft) take over.
+
 **One way at a time** (`oneWay.ts`; `keysFrom`, `placesNow` in `engine.ts`). A
 man in an action has a place to be 1.5 s after it starts and a key by the next
 catch, and drawn apart they sent him one way and then straight back. His key is

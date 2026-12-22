@@ -10,8 +10,20 @@ import { bowlMatrix } from "../bowlData.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import { type CardPic, sendPicture } from "../gpu/cardSize.ts";
+import { detailNow, detailTop } from "../detail.ts";
 import { buffer, compileSoon, rgb, type Prog } from "../gpu/gl.ts";
 import type { VenueFloor } from "../scene.ts";
+import {
+	faceMatrix,
+	GRAIN_UNIT,
+	ROUND_ACROSS,
+	type Round,
+	roundOn,
+	SURFACE_FRAG,
+	SURFACE_VERT,
+	type SurfaceName,
+	tellSurfaces,
+} from "./surfaces.ts";
 
 // A ROOM OF ITS OWN, BUILT IN BLENDER (see tools/team-day/roomkit.py and
 // each room's script - plane.py, locker.py ...): the team plane's cabin, a
@@ -20,10 +32,10 @@ import type { VenueFloor } from "../scene.ts";
 // its seats as they are. Its light was baked by Cycles into a picture of
 // the light alone (no colors: its seats and its cove glow take the team's
 // when it is drawn): its own lights in the left half, the cove's in the
-// right, white.
+// right, white (a room with no cove has no right half).
 //
 // The file (gzipped), little-endian:
-//   header: "ROOM", version (2), points, indices, spots (u32 each); feet a
+//   header: "ROOM", version (3), points, indices, spots (u32 each); feet a
 //     unit of position, the brightest light, the brightest of the cove's
 //     (f32 each); bytes an index, the lightmap's size, anchors, materials,
 //     slots, the atlas's width and height (u32 each)
@@ -31,13 +43,23 @@ import type { VenueFloor } from "../scene.ts";
 //   materials: their names, each ended by a 0, padded to 4
 //   points: x, y, z (i16 each, in units), its material (u8) and its group
 //     (u8: none, 0 - see RoomLook's hide); u, v (u16 each: the logo's or
-//     the picture's); its place in the lightmap (u16 each)
-//   indices: triangles, padded to 4
+//     the picture's - or, on what has none, the way it faces there and the
+//     piece it is of: see tools/team-day/roomfile.py); its place in the
+//     lightmap (u16 each). Each of those eight numbers down all the points,
+//     as how far on it is from the last point's (zigzag), low bytes then
+//     high ones
+//   indices: each corner's point, as how far back from the next new one, in
+//     three bytes the same way; padded to 4
 //   spots: x, y, z (i16 each, in units), the way it faces (i16:
 //     -32767..32767 for -pi..pi); then what each is (u8: the room's own
 //     kinds) and pads
 //   slots: kind (u8: PIC_KINDS), index (u8), a pad (u16); x, y, w, h (u16
 //     each, px of the atlas)
+//   pictures: a byte each material, 1 for one with a picture on it; padded
+//     to 4
+//   lots: how many; each lot's first index and how many of them (u32 each),
+//     the least of x, y, z of what is in it and the most (i16 each, in
+//     units) - the last ones what is big: its walls, its floor
 
 // A place in it for someone (a seat, a stall): where, the way it faces
 // (radians: 0 along x), and what it is (the room's script's kinds, by
@@ -89,7 +111,18 @@ export type Room = {
 	spots: RoomSpot[];
 	slots: PicSlot[];
 	atlas: [number, number];
+	// Its materials with a picture on them, a bit each.
+	pictures: Uint32Array;
+	lots: Lot[];
 };
+// Some of its triangles, near each other: which of the indices, and what is
+// round them (feet).
+export type Lot = { first: number; count: number; box: Cut };
+
+// (Eight numbers a point: x, y, z, its material and group, u, v, and its
+// place in the lightmap.)
+const POINT_NUMBERS = 8;
+const PICTURE_WORDS = 2;
 
 export const parseRoom = (buf: ArrayBuffer): Room => {
 	const dv = new DataView(buf);
@@ -99,7 +132,7 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 		dv.getUint8(2),
 		dv.getUint8(3),
 	);
-	if (magic !== "ROOM" || dv.getUint32(4, true) !== 2) {
+	if (magic !== "ROOM" || dv.getUint32(4, true) !== 3) {
 		throw new Error("not a room");
 	}
 	const u32 = (i: number) => dv.getUint32(8 + i * 4, true);
@@ -136,18 +169,35 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 		}
 	}
 	at = Math.ceil(at / 4) * 4;
-	// (Copied out, so each starts where its kind must.)
-	const pos = new Int16Array(buf.slice(at, at + points * 8));
-	at += points * 8;
-	const uv = new Uint16Array(buf.slice(at, at + points * 4));
-	at += points * 4;
-	const lm = new Uint16Array(buf.slice(at, at + points * 4));
-	at += points * 4;
+	const b = new Uint8Array(buf);
+	const pos = new Int16Array(points * 4);
+	const uv = new Uint16Array(points * 2);
+	const lm = new Uint16Array(points * 2);
+	const into = [pos, pos, pos, pos, uv, uv, lm, lm];
+	for (let k = 0; k < POINT_NUMBERS; k++) {
+		const to = into[k]!;
+		const every = to === pos ? 4 : 2;
+		let v = 0;
+		for (let i = 0, o = k % every; i < points; i++, o += every) {
+			const z = b[at + i]! | (b[at + points + i]! << 8);
+			v += (z >> 1) ^ -(z & 1);
+			to[o] = v;
+		}
+		at += points * 2;
+	}
 	const index =
-		indexBytes === 4
-			? new Uint32Array(buf.slice(at, at + nIdx * 4))
-			: new Uint16Array(buf.slice(at, at + nIdx * 2));
-	at += Math.ceil((nIdx * indexBytes) / 4) * 4;
+		indexBytes === 4 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+	let next = 0;
+	for (let i = 0; i < nIdx; i++) {
+		const v =
+			next -
+			(b[at + i]! | (b[at + nIdx + i]! << 8) | (b[at + 2 * nIdx + i]! << 16));
+		index[i] = v;
+		if (v === next) {
+			next++;
+		}
+	}
+	at = Math.ceil((at + nIdx * 3) / 4) * 4;
 	const spots: RoomSpot[] = [];
 	for (let i = 0; i < nSpots; i++) {
 		const o = at + i * 8;
@@ -172,6 +222,25 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 			h: dv.getUint16(o + 10, true),
 		});
 	}
+	at += nSlots * 12;
+	const pictures = new Uint32Array(PICTURE_WORDS);
+	for (let i = 0; i < nMats; i++) {
+		if (b[at + i]) {
+			pictures[i >> 5]! |= 1 << (i & 31);
+		}
+	}
+	at += Math.ceil(nMats / 4) * 4;
+	const lots: Lot[] = [];
+	const nLots = dv.getUint32(at, true);
+	for (let i = 0; i < nLots; i++) {
+		const o = at + 4 + i * 20;
+		const c = (k: number) => dv.getInt16(o + 8 + k * 2, true) * unit;
+		lots.push({
+			first: dv.getUint32(o, true),
+			count: dv.getUint32(o + 4, true),
+			box: [c(0), c(3), c(1), c(4), c(2), c(5)],
+		});
+	}
 	return {
 		points,
 		unit,
@@ -187,13 +256,51 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 		spots,
 		slots,
 		atlas,
+		pictures,
+		lots,
 	};
+};
+
+// WHAT OF IT IS IN THE PICTURE: which runs of its indices to draw (the lots
+// next to each other in one), by the picture's matrix - a lot is left out
+// when all round it is past one side of the picture, or behind the camera.
+export const lotsIn = (lots: readonly Lot[], m: ArrayLike<number>) => {
+	const runs: [first: number, count: number][] = [];
+	for (const { first, count, box } of lots) {
+		let out = 31;
+		for (let k = 0; k < 8 && out; k++) {
+			const x = box[k & 1]!;
+			const y = box[2 + ((k >> 1) & 1)]!;
+			const z = box[4 + (k >> 2)]!;
+			const at = (i: number) =>
+				m[i]! * x + m[i + 4]! * y + m[i + 8]! * z + m[i + 12]!;
+			const w = at(3);
+			const cx = at(0);
+			const cy = at(1);
+			out &=
+				(cx < -w ? 1 : 0) |
+				(cx > w ? 2 : 0) |
+				(cy < -w ? 4 : 0) |
+				(cy > w ? 8 : 0) |
+				(w <= 0 ? 16 : 0);
+		}
+		if (out) {
+			continue;
+		}
+		const last = runs.at(-1);
+		if (last && last[0] + last[1] === first) {
+			last[1] += count;
+		} else {
+			runs.push([first, count]);
+		}
+	}
+	return runs;
 };
 
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: PicSource };
-const ROOM_V = 8;
+const ROOM_V = 10;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
@@ -251,6 +358,13 @@ export type RoomStyle = {
 	// Laid in small square tiles (a wall, a floor): how big each is (feet),
 	// the color of the grout between them.
 	tile?: Readonly<Record<string, readonly [size: number, grout: string]>>;
+	// What a thing of it is made of, where its name doesn't say (see
+	// surfaces.ts MADE_OF).
+	surface?: Readonly<Record<string, SurfaceName>>;
+	// The walls round where its cameras are, floor and roof (from its
+	// anchors): what the things in it show of it is on those. All of it, if
+	// not said: a room with more to it past a window says.
+	inside?: (anchors: number[]) => Cut;
 	// (In stops, the whole room.)
 	exposure?: number;
 	// Its polished floor, the home court laid on it (a practice gym's).
@@ -350,9 +464,10 @@ export type RoomLook = {
 	patchLater?: true;
 };
 
-// A carpet's fleck: this many to a foot, and its pile's coarser grain.
-const FLECK_FINE = 14;
-const FLECK_MID = 3.7;
+// A carpet's fleck and its slow unevenness: how many times over the grain
+// is laid in a foot (see surfaces.ts GRAIN).
+const FLECK_FINE = 0.17;
+const FLECK_MID = 0.06;
 // The cove's strip itself, lit: this much brighter than the light it casts.
 const COVE_GLOW = 3.2;
 // A screen's picture, this bright.
@@ -394,7 +509,7 @@ export const coveLight = (hex: string): [number, number, number] => {
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
 
-const VERT = `#version 300 es
+const vertOf = (plain: boolean) => `#version 300 es
 in vec3 aPos;
 in vec2 aUv;
 in vec2 aLm;
@@ -406,9 +521,12 @@ uniform highp uint uHide;
 uniform int uPart;
 uniform int uFloor;
 out vec2 vUv;
-out vec2 vLm;
+// (Never from past a piece's edge: what is next to it there is another's.
+// Not when plain: worked out at each sample, all of the room costs more.)
+${plain ? "" : "centroid "}out vec2 vLm;
 out vec3 vW;
 flat out int vMat;
+${SURFACE_VERT(plain)}
 void main() {
 	vec3 w = aPos * uUnit;
 	gl_Position = uM * vec4(w, 1.0);
@@ -416,6 +534,7 @@ void main() {
 	vLm = aLm;
 	vW = w;
 	vMat = int(aMat.x + 0.5);
+	surface(vMat, aUv);
 	// (A point's group, if it is in one: left out, nowhere in the picture.)
 	int g = int(aMat.y + 0.5);
 	if (g > 0 && ((uHide >> uint(g - 1)) & 1u) == 1u) {
@@ -437,7 +556,6 @@ uniform sampler2D uAround;
 uniform vec4 uCourtAt;
 uniform vec4 uAroundAt;
 uniform vec3 uApron;
-uniform vec3 uEye;
 uniform vec4 uHall;
 uniform vec4 uLampAt;
 uniform vec4 uLampOf;
@@ -535,10 +653,12 @@ const fragOf = (
 	floor: boolean,
 	tile: boolean,
 	cut: boolean,
+	cove: boolean,
+	plain: boolean,
 ) => `#version 300 es
 precision highp float;
 in vec2 vUv;
-in vec2 vLm;
+${plain ? "" : "centroid "}in vec2 vLm;
 in vec3 vW;
 flat in int vMat;
 uniform sampler2D uLight;
@@ -554,6 +674,9 @@ uniform float uCoveMax;
 uniform vec3 uCove;
 uniform vec3 uStrip;
 uniform float uHalf;
+// (Its light as it is, not as a picture of it: for the room all round.)
+uniform float uBare;
+${SURFACE_FRAG(n, plain)}
 ${
 	cut
 		? `uniform int uCutOn;
@@ -572,17 +695,6 @@ vec3 lin(vec3 c) {
 }
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-// (Smooth from one cell of it to the next: no squares.)
-float noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(
-		mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
-		f.y
-	);
 }
 ${floor ? FLOOR_FRAG : ""}
 void main() {
@@ -612,10 +724,15 @@ void main() {
 	}`
 			: ""
 	}
-	float x = clamp(vLm.x, uHalf, 1.0 - uHalf) * 0.5;
+	${
+		cove
+			? `float x = clamp(vLm.x, uHalf, 1.0 - uHalf) * 0.5;
 	vec3 b = texture(uLight, vec2(x, vLm.y)).rgb;
 	float cv = texture(uLight, vec2(0.5 + x, vLm.y)).r;
-	vec3 light = b * b * uBaseMax + cv * cv * uCoveMax * uCove;
+	vec3 light = b * b * uBaseMax + cv * cv * uCoveMax * uCove;`
+			: `vec3 b = texture(uLight, vLm).rgb;
+	vec3 light = b * b * uBaseMax;`
+	}
 	vec4 m = uMat[vMat];
 	vec3 alb = m.rgb;
 	int role = int(m.a + 0.5);
@@ -624,16 +741,12 @@ void main() {
 		vec4 l = texture(uLogo, vUv);
 		alb = mix(alb, lin(l.rgb), l.a);
 	} else if (role == ${ROLE_FLECK}) {
-		// Its fleck, its pile and its slow unevenness - the fine of it
-		// let go where it is too far off to see (it would only crawl).
+		// Its fleck, its pile and its slow unevenness (see GRAIN: the card
+		// lets go of what of it is too fine to see from here).
 		vec2 q = vW.xy;
-		float px = max(fwidth(q.x), fwidth(q.y));
-		float fine = smoothstep(0.4, 0.85, noise(q * ${FLECK_FINE.toFixed(1)}));
-		float mid = noise(q * ${FLECK_MID.toFixed(1)} + 11.3);
-		float big = noise(q * 0.45 + 3.1);
-		float kf = clamp(1.4 - px * ${FLECK_FINE.toFixed(1)}, 0.0, 1.0);
-		float km = clamp(1.4 - px * ${FLECK_MID.toFixed(1)}, 0.0, 1.0);
-		alb *= 0.8 + 0.3 * mix(0.36, fine, kf) + 0.1 * mix(0.5, mid, km) + 0.12 * big;
+		float fine = texture(uGrain, q * ${FLECK_FINE.toFixed(3)}).a;
+		float slow = texture(uGrain, q * ${FLECK_MID.toFixed(3)}).r;
+		alb *= 0.74 + 0.34 * smoothstep(0.3, 0.85, fine) + 0.18 * slow;
 	} else if (role == ${ROLE_PIC}) {
 		vec4 l = texture(uPic, vUv);
 		alb = mix(alb, lin(l.rgb), l.a);
@@ -660,7 +773,17 @@ void main() {
 			: ""
 	}
 	${floor ? `else if (role == ${ROLE_FLOOR}) { alb = floorColor(vW.xy); }` : ""}
-	vec3 c = alb * light + glow;
+	vec3 c;
+	if (role == ${ROLE_FLOOR}) {
+		c = alb * light + glow;
+	} else {
+		${
+			plain
+				? "c = surfaceColor(vMat, alb) * light + glow;"
+				: `Seen s = surfaceAt(vMat, alb, light);
+		c = surfaceLit(s, alb, light) + glow;`
+		}
+	}
 	${
 		floor
 			? `if (role == ${ROLE_FLOOR}) {
@@ -672,7 +795,7 @@ void main() {
 	if (role == ${ROLE_STRIP}) {
 		c = uStrip * ${COVE_GLOW.toFixed(2)};
 	}
-	o = vec4(tone(c), 1.0);
+	o = vec4(uBare > 0.5 ? min(c, vec3(60.0)) : tone(c), 1.0);
 }`;
 
 type Card = {
@@ -696,6 +819,12 @@ type Card = {
 	aroundOf?: PicCanvas;
 	hall?: Hall;
 	cut?: Cut;
+	// The room all round, for what shines in it: drawn for this look, and
+	// from where, the walls that is on.
+	round?: Round;
+	roundOf?: RoomLook;
+	inside: Cut;
+	mid: [number, number, number];
 	lost: boolean;
 };
 
@@ -746,28 +875,68 @@ const progSoon = (
 	gl: WebGL2RenderingContext,
 	data: RoomData,
 	style: RoomStyle,
+	plain: boolean,
 ) =>
 	compileSoon(
 		gl,
-		VERT,
+		vertOf(plain),
 		fragOf(
 			Math.max(1, data.room.materials.length),
 			style.exposure ?? 0.35,
 			!!style.floor,
 			Object.keys(style.tile ?? {}).length > 0,
 			!!style.cut,
+			data.room.coveMax > 0,
+			plain,
 		),
 	);
+// (Rooms drawn plainly or not whatever the step: for a test, a look at both.)
+let plainRooms: boolean | undefined;
+export const roomsPlain = (plain: boolean | undefined) => {
+	plainRooms = plain;
+};
 const making = new WeakMap<
 	WebGL2RenderingContext,
-	{ room: Room; style: RoomStyle; made: () => Prog | null | undefined }
+	{
+		room: Room;
+		style: RoomStyle;
+		plain: boolean;
+		made: () => Prog | null | undefined;
+	}
 >();
+
+const boundsOf = ({ pos, unit }: Room): Cut => {
+	const out: Cut = [
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity,
+		Infinity,
+		-Infinity,
+	];
+	for (let i = 0; i < pos.length; i++) {
+		const k = i & 3;
+		if (k < 3) {
+			out[k * 2] = Math.min(out[k * 2]!, pos[i]! * unit);
+			out[k * 2 + 1] = Math.max(out[k * 2 + 1]!, pos[i]! * unit);
+		}
+	}
+	return out;
+};
+// (Its middle, over the heads of what stands in it.)
+const MID_UP = 0.62;
+const midOf = (c: Cut): [number, number, number] => [
+	(c[0] + c[1]) / 2,
+	(c[2] + c[3]) / 2,
+	c[4] + (c[5] - c[4]) * MID_UP,
+];
 
 const start = (
 	gl: WebGL2RenderingContext,
 	data: RoomData,
 	style: RoomStyle,
 	prog: Prog,
+	plain: boolean,
 ): Card | undefined => {
 	const { room } = data;
 	const vao = gl.createVertexArray();
@@ -810,6 +979,7 @@ const start = (
 		gl.BROWSER_DEFAULT_WEBGL,
 	);
 
+	const inside = style.inside?.(room.anchors) ?? boundsOf(room);
 	const c: Card = {
 		prog,
 		vao,
@@ -823,6 +993,9 @@ const start = (
 		around: tex2d(gl),
 		...(style.floor ? { hall: style.floor.hall(room.anchors) } : {}),
 		...(style.cut ? { cut: style.cut(room.anchors) } : {}),
+		...(plain ? {} : { round: roundOn(gl) }),
+		inside,
+		mid: midOf(inside),
 		lost: false,
 	};
 	gl.canvas.addEventListener?.("webglcontextlost", () => {
@@ -842,6 +1015,10 @@ const stop = (gl: WebGL2RenderingContext, c: Card) => {
 	}
 	for (const t of [c.light, c.logo, c.pic, c.court, c.around]) {
 		gl.deleteTexture(t);
+	}
+	if (c.round) {
+		gl.deleteTexture(c.round.tex);
+		gl.deleteFramebuffer(c.round.fb);
 	}
 };
 
@@ -939,6 +1116,73 @@ const patchOn = (
 	}
 };
 
+// THE ROOM ALL ROUND, from its middle, onto the card once a look: what the
+// things in it that shine show of it (see surfaces.ts). All of it - its
+// lamps, its walls in the team's colors - as it is, the light of it kept
+// and not a picture of that.
+const OPEN = 0.12;
+// (What is left out of it for a while, or put over a picture of it, is no
+// matter at that size.)
+const seenAlike = (a: RoomLook, b: RoomLook) =>
+	a === b ||
+	(a.colors === b.colors &&
+		a.cove === b.cove &&
+		a.pic === b.pic &&
+		(a.lights ?? 1) === (b.lights ?? 1));
+const seenRound = (
+	gl: WebGL2RenderingContext,
+	c: Card,
+	{ tex, fb }: Round,
+	all: (m: Float32Array) => void,
+) => {
+	const was = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+	const deep = gl.createRenderbuffer();
+	gl.bindRenderbuffer(gl.RENDERBUFFER, deep);
+	gl.renderbufferStorage(
+		gl.RENDERBUFFER,
+		gl.DEPTH_COMPONENT16,
+		ROUND_ACROSS,
+		ROUND_ACROSS,
+	);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+	gl.framebufferRenderbuffer(
+		gl.FRAMEBUFFER,
+		gl.DEPTH_ATTACHMENT,
+		gl.RENDERBUFFER,
+		deep,
+	);
+	gl.viewport(0, 0, ROUND_ACROSS, ROUND_ACROSS);
+	gl.uniform1f(c.prog.u("uBare"), 1);
+	gl.uniform1i(c.prog.u("uPart"), 0);
+	gl.uniform1i(c.prog.u("uCutOn"), 0);
+	const kept = gl.getParameter(gl.DEPTH_WRITEMASK);
+	gl.depthMask(true);
+	for (let k = 0; k < 6; k++) {
+		gl.framebufferTexture2D(
+			gl.FRAMEBUFFER,
+			gl.COLOR_ATTACHMENT0,
+			gl.TEXTURE_CUBE_MAP_POSITIVE_X + k,
+			tex,
+			0,
+		);
+		gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+		all(faceMatrix(k, c.mid));
+	}
+	gl.depthMask(kept);
+	gl.uniform1f(c.prog.u("uBare"), 0);
+	gl.framebufferRenderbuffer(
+		gl.FRAMEBUFFER,
+		gl.DEPTH_ATTACHMENT,
+		gl.RENDERBUFFER,
+		null,
+	);
+	gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+	gl.deleteRenderbuffer(deep);
+	gl.bindTexture(gl.TEXTURE_CUBE_MAP, tex);
+	gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+	gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+};
+
 // THE ROOM ON THE CARD THE SCENE IS DRAWN ON (see gpu/scene.ts), first,
 // into the picture W x H, with how near each point of it is - so the men
 // drawn after go behind what is in front of them. False if it can't be yet.
@@ -960,7 +1204,15 @@ export const paintRoomOn = (
 	if (c === undefined || (c && (c.room !== data.room || c.style !== style))) {
 		let soon = making.get(gl);
 		if (!soon || soon.room !== data.room || soon.style !== style) {
-			soon = { room: data.room, style, made: progSoon(gl, data, style) };
+			// (Below the top step - see detail.ts - for as long as it is up: a
+			// phone's room costs what it did before anything in it shone.)
+			const plain = plainRooms ?? detailNow() !== detailTop();
+			soon = {
+				room: data.room,
+				style,
+				plain,
+				made: progSoon(gl, data, style, plain),
+			};
 			making.set(gl, soon);
 		}
 		const prog = soon.made();
@@ -972,7 +1224,7 @@ export const paintRoomOn = (
 			stop(gl, c);
 		}
 		try {
-			c = prog ? (start(gl, data, style, prog) ?? null) : null;
+			c = prog ? (start(gl, data, style, prog, soon.plain) ?? null) : null;
 		} catch {
 			c = null;
 		}
@@ -999,13 +1251,10 @@ export const paintRoomOn = (
 	gl.disable(gl.BLEND);
 	gl.disable(gl.CULL_FACE);
 	gl.useProgram(c.prog.p);
-	gl.uniformMatrix4fv(c.prog.u("uM"), false, bowlMatrix(cam));
 	gl.uniform1f(c.prog.u("uUnit"), room.unit);
 	gl.uniform1ui(c.prog.u("uHide"), (look.hide ?? 0) >>> 0);
-	gl.uniform1i(
-		c.prog.u("uPart"),
-		part === undefined ? 0 : part === "rest" ? 2 : 1,
-	);
+	const partNow = part === undefined ? 0 : part === "rest" ? 2 : 1;
+	gl.uniform1i(c.prog.u("uPart"), partNow);
 	gl.uniform1i(
 		c.prog.u("uFloor"),
 		style.floor ? room.materials.indexOf(style.floor.material) : -1,
@@ -1015,13 +1264,12 @@ export const paintRoomOn = (
 	gl.uniform1f(c.prog.u("uHalf"), 0.5 / room.lmSize);
 	gl.uniform3fv(c.prog.u("uCove"), coveLight(look.cove));
 	gl.uniform3fv(c.prog.u("uStrip"), linear(look.cove));
+	let cutOn = 0;
 	if (c.cut) {
 		const [x0, x1, y0, y1, z0, z1] = c.cut;
 		const { x, y, z } = cam.pos;
-		gl.uniform1i(
-			c.prog.u("uCutOn"),
-			x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1 ? 1 : 0,
-		);
+		cutOn = x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1 ? 1 : 0;
+		gl.uniform1i(c.prog.u("uCutOn"), cutOn);
 		gl.uniform3f(c.prog.u("uCutLo"), x0, y0, z0);
 		gl.uniform3f(c.prog.u("uCutHi"), x1, y1, z1);
 		gl.uniform3f(c.prog.u("uCutEye"), x, y, z);
@@ -1143,14 +1391,48 @@ export const paintRoomOn = (
 		gl.uniform3fv(c.prog.u("uLampC"), glow(floor.lamp, lights));
 		gl.uniform2f(c.prog.u("uGloss"), floor.gloss, floor.rough);
 	}
+	gl.uniform1uiv(c.prog.u("uPictures"), room.pictures);
+	const { x: ex, y: ey, z: ez } = cam.pos;
+	const surfaces = {
+		names: room.materials,
+		surface: style.surface,
+		inside: c.inside,
+		mid: c.mid,
+		open: room.baseMax * lights * OPEN,
+	};
 	gl.bindVertexArray(c.vao);
-	gl.drawElements(
-		gl.TRIANGLES,
-		room.index.length,
-		room.index instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
-		0,
-	);
+	const wide = room.index instanceof Uint32Array;
+	const all = (m: Float32Array) => {
+		gl.uniformMatrix4fv(c.prog.u("uM"), false, m);
+		for (const [first, count] of lotsIn(room.lots, m)) {
+			gl.drawElements(
+				gl.TRIANGLES,
+				count,
+				wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+				first * (wide ? 4 : 2),
+			);
+		}
+	};
+	if (c.round && (!c.roundOf || !seenAlike(c.roundOf, look))) {
+		c.roundOf = look;
+		tellSurfaces(gl, c.prog, { ...surfaces, eye: c.mid, round: undefined });
+		seenRound(gl, c, c.round, all);
+		gl.viewport(0, 0, W, H);
+		gl.uniform1i(c.prog.u("uCutOn"), cutOn);
+		gl.uniform1i(c.prog.u("uPart"), partNow);
+	}
+	tellSurfaces(gl, c.prog, {
+		...surfaces,
+		eye: [ex, ey, ez],
+		round: c.round?.tex,
+	});
+	all(bowlMatrix(cam));
 	gl.bindVertexArray(null);
+	for (const unit of [GRAIN_UNIT, GRAIN_UNIT + 1]) {
+		gl.activeTexture(gl.TEXTURE0 + unit);
+		gl.bindTexture(gl.TEXTURE_2D, null);
+		gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+	}
 	gl.activeTexture(gl.TEXTURE0);
 	gl.depthMask(true);
 	return true;

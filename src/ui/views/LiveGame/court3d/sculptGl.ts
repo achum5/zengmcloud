@@ -1,5 +1,6 @@
 import { cardCanvas, gl2Of, type PicCanvas } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
+import { FLAT, SIDES_END } from "./clothPrint.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { Look } from "./figure.ts";
 import {
@@ -136,6 +137,9 @@ import {
 // HIS BODY UNDER HIS UNIFORM MADE AS CLOTH: bare this far in from the
 // painted jersey's neck past its trim (heights - see kitCloth below).
 export const KIT_UNDER = 0.012;
+// (How far up his torso the cloth's collar is cut behind, of it - however
+// deep his chest, where the painted neck goes up with it.)
+const NAPE = 1.033;
 
 // ONE PLAYER, SCULPTED ON THE GRAPHICS CARD - the same body sculpt.ts makes
 // a pixel at a time on the page, made there instead.
@@ -638,12 +642,36 @@ float artRate = 0.0;
 float inkIn(float d) {
 	return artPx > 0.0 ? clamp(d / artPx + 0.5, 0.0, 1.0) : d >= 0.0 ? 1.0 : 0.0;
 }
+// (His jersey and his shorts as they were cut - see gpu/men.ts: how far
+// round their picture he is there - see clothPrint.ts - and how far across
+// its front or its back, its own pixels.)
+bool asCut = false;
+vec3 cutAt = vec3(0.0);
 vec2 artAt(int w, float U_, float S, float F, bool notSide) {
 	vec4 w0 = uP[w];
 	vec4 w1 = uP[w + 1];
 	float sideF = uP[w + 2].x;
 	float down = clamp((w0.z - U_) / (w0.z - w0.w), 0.0, 1.0);
 	float y = w1.x + down * (w1.y - 1.0);
+	if (asCut) {
+		artRate = max(
+			${f1(ART_PANELS.front.w / 2)} / w1.w,
+			abs((w1.y - 1.0) / (w0.z - w0.w))
+		);
+		// (Over his armholes his jersey's front and back meet; and so do a
+		// leg of his shorts', inside it.)
+		bool meet = w == WJ0
+			? U_ > ${f1(SIDES_END)} * uP[CUT3].z
+			: abs(S) - ${f1(THIGH_OUT)} * max(0.0, -U_) < ${f1(FLAT[0])} * w1.w;
+		return vec2(
+			meet
+				? F >= 0.0
+					? ${f1(ART_PANELS.front.x + ART_PANELS.front.w / 2)} + cutAt.z
+					: ${f1(ART_PANELS.back.x + ART_PANELS.back.w / 2)} - cutAt.z
+				: fract(atan2s(cutAt.y, cutAt.x) * ${f1(1 / (2 * Math.PI))}) * ${f1(ART_W)},
+			y
+		);
+	}
 	float phi = abs(atan2s(S / w0.x, F / w0.y));
 	float px;
 	float pw;
@@ -717,6 +745,8 @@ int staff = 0;
 float staffA = 0.0;
 float staffB = 0.0;
 float garbMark = 0.0;
+// (And how far from its neck, a jersey's.)
+float garbNeck = 9.0;
 float staffPx = 0.0;
 // HIS UNIFORM MADE AS CLOTH (see meshGl.ts KIT_CLOTH_OPT): his body under
 // it painted as under it - no trim of its own; round his neck, his skin
@@ -1595,13 +1625,17 @@ void torsoAt(float U_, float S, float F) {
 		}
 		bool under = kitCloth && garb < 0;
 		if (under) {
-			dNeck -= trim * abs(uP[FLAG2].w) + ${f1(KIT_UNDER)} * uP[MISC].w;
+			dNeck -= trim * abs(uP[FLAG2].w) + ${f1(KIT_UNDER)} * uP[MISC].w
+				+ (1.0 - toFront) * max(0.0, top - backAt - ${f1(NAPE)} * uP[CUT3].z);
 		}
 		if (jersey) {
 			// (Its armholes cut where they are cut, its trim along them -
 			// see meshBody.ts edgesApart; its neck as his team's is cut,
 			// what is past it on him his skin: see neckDist.)
 			dArm = garbMark * uP[MISC].w;
+			// (Behind him his collar is cut lower than his team's neck: its
+			// trim along its own edge there.)
+			dNeck = min(dNeck, garbNeck * uP[MISC].w);
 		}
 		float edge = min(dArm, dNeck);
 		if (staffTop) {
@@ -1830,6 +1864,10 @@ vec3 onTrunk(vec3 P) {
 
 void paint(vec4 m2, Hit h, vec3 P, vec3 A, vec3 B, float len) {
 	int kind = int(m2.z + 0.5);
+	if (asCut) {
+		torsoAt(P.x, P.y, P.z);
+		return;
+	}
 	int side = int(m2.w + 0.5);
 	float t = h.t;
 	vec4 skinOf = side == 0 ? uP[SKIN_R] : uP[SKIN_L];
