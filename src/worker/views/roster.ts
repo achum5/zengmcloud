@@ -523,9 +523,13 @@ export default defineView({
 				? { display: { type: "hidden" as const }, ovrs: new Map() }
 				: await getTeamOvrOverride(inputs.season);
 
-			const schoolSeason = school
+			const schoolSeasonStored = school
 				? await getSchoolSeason(sidOfTid(inputs.tid), inputs.season)
 				: undefined;
+			const schoolSeason =
+				schoolSeasonStored && liveShown
+					? liveShown.teamSeason(schoolSeasonStored)
+					: schoolSeasonStored;
 
 			const t2 = {
 				...t,
