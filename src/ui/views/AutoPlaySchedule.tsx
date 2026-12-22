@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { PHASE } from "../../common/constants.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
+import { roomNow } from "../../common/roomClock.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import {
@@ -47,7 +48,7 @@ const startOfDay = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
 const formatWhen = (ts: number) => {
 	const d = new Date(ts);
 	const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-	return d.toDateString() === new Date().toDateString()
+	return d.toDateString() === new Date(roomNow()).toDateString()
 		? time
 		: `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
 };
@@ -338,9 +339,9 @@ const AutoPlaySchedule = () => {
 		});
 	}, [lid]);
 
-	const [now, setNow] = useState(() => Date.now());
+	const [now, setNow] = useState(() => roomNow());
 	useEffect(() => {
-		const id = setInterval(() => setNow(Date.now()), 1000);
+		const id = setInterval(() => setNow(roomNow()), 1000);
 		return () => clearInterval(id);
 	}, []);
 
@@ -398,7 +399,7 @@ const AutoPlaySchedule = () => {
 		}
 		return projectScheduleRows({
 			rules,
-			from: new Date(nextDayFrom(clock, new Date().getTime())),
+			from: new Date(nextDayFrom(clock, roomNow())),
 			max: MAX_SIMS,
 			upcomingDays: preview.upcomingDays,
 			amountDays: preview.amountDays,

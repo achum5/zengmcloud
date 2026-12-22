@@ -1,5 +1,6 @@
 import clsx from "clsx";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState, type RefObject } from "react";
+import { headerHeight } from "../../hooks/useHeaderHeight.ts";
 
 // THE HUB ON A PHONE, IN TABS: the night's scores, its recap and the
 // standings, each about a screen, picked in a row pinned under the navbar.
@@ -45,25 +46,18 @@ export const HubTabs = ({
 	tabs: HubTabId[];
 }) => {
 	const ref = useRef<HTMLDivElement>(null);
-	// Pinned just under the navbar, however tall it is.
-	const [top, setTop] = useState(0);
-	useEffect(() => {
-		const measure = () => {
-			const nav = document.querySelector<HTMLElement>(".navbar.sticky-top");
-			setTop(nav?.offsetHeight ?? 0);
-		};
-		measure();
-		window.addEventListener("resize", measure);
-		return () => {
-			window.removeEventListener("resize", measure);
-		};
-	}, []);
 
 	if (tabs.length < 2) {
 		return null;
 	}
 	return (
-		<div ref={ref} className="lh-tabbar" role="tablist" style={{ top }}>
+		// Pinned just under the navbar, however tall it is.
+		<div
+			ref={ref}
+			className="lh-tabbar"
+			role="tablist"
+			style={{ top: "var(--header-height, 52px)" }}
+		>
 			{tabs.map((id) => (
 				<button
 					key={id}
@@ -80,7 +74,7 @@ export const HubTabs = ({
 							const y =
 								content.getBoundingClientRect().top +
 								window.scrollY -
-								top -
+								headerHeight() -
 								bar.offsetHeight -
 								12;
 							if (window.scrollY > y) {

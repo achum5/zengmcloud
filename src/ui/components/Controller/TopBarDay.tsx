@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import { memo, type ReactNode } from "react";
+import { useLiveGame } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
 import { useSimTimes } from "../../util/simTimes.ts";
 import { helpers } from "../../util/helpers.ts";
@@ -12,7 +13,7 @@ import {
 	isTradeDeadline,
 } from "../../../common/specialGames.ts";
 import { formatGameDate, weekdayOf } from "../../../common/calendarDates.ts";
-import type { LocalStateUI, MpLiveGame } from "../../../common/types.ts";
+import type { LocalStateUI } from "../../../common/types.ts";
 import { RankTag } from "../SchoolRank.tsx";
 
 // ONE DAY OF THE SCORES BAR on the NBA calendar: the strip is the team's
@@ -37,14 +38,11 @@ export const TopBarDay = memo(
 	({
 		date,
 		game,
-		live,
 		teamTid,
 		today,
 	}: {
 		date: string;
 		game: BarGame | undefined;
-		// A league mate's game being played live, as it stands.
-		live?: MpLiveGame;
 		// The bar's team, if not the user's: on the college side, a school.
 		teamTid?: number;
 		today: string | undefined;
@@ -55,6 +53,10 @@ export const TopBarDay = memo(
 			userTid: userTidLocal,
 		} = useLocal(["season", "teamInfoCache", "userTid"]);
 		const userTid = teamTid ?? userTidLocal;
+		// (Being played live: as it stands.)
+		const live = useLiveGame(
+			game?.teams[0].pts === undefined ? game?.gid : undefined,
+		);
 		// When auto play sims the day, on this device's clock.
 		const simTimes = useSimTimes();
 

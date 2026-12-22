@@ -727,7 +727,7 @@ const PlayerTables = ({
 // charge of simming); being played live, LIVE and its score as it stands.
 const TodayGame = ({ today }: { today: NonNullable<Props["today"]> }) => {
 	const { game, players, ownGameSimCutoffSeconds } = today;
-	const { cardActions, isLive, liveAction, liveGameByGid } = useGameActions(
+	const { cardActions, isLive, liveAction } = useGameActions(
 		ownGameSimCutoffSeconds,
 	);
 	const live = isLive(game);
@@ -747,7 +747,7 @@ const TodayGame = ({ today }: { today: NonNullable<Props["today"]> }) => {
 							spread: game.spread,
 							teams: game.teams,
 						}}
-						livePts={liveGameByGid.get(game.gid)?.score?.pts}
+						live
 						playersUpcoming={players}
 						actions={[liveAction(game.gid)]}
 					/>

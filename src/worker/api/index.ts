@@ -1,5 +1,6 @@
 import { gameStoryOf } from "../views/dailyScheduleHub.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
+import { clockGamesWritten } from "../util/clockGames.ts";
 import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseRules, collegeLine } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
@@ -5229,6 +5230,8 @@ const runBeforeLeague = async (
 	if (!local.leagueLoaded) {
 		return;
 	}
+
+	await clockGamesWritten();
 
 	// A phase change leaves league data inconsistent until it's done, so wait for it
 	return await runBeforeView(args, conditions, lock.runView);

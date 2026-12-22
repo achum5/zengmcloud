@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1665,
+		n: 1667,
 		date: "2026-12-22",
 		text: "3D games: the man who gets a rebound boxes out first. He holds his man off until the miss gets to the rim, then goes up for the ball on the run instead of standing under it waiting.",
+	},
+	{
+		n: 1666,
+		date: "2026-12-22",
+		text: "Real clock auto play: every game plays live from its tip time, at the same moment on everyone's device, and its result stays hidden everywhere until it ends. The night's live scores are at the top of the page: tap one to watch. A late game still going at midnight ET keeps playing after the day ends.",
+	},
+	{
+		n: 1665,
+		date: "2026-12-22",
+		text: "3D games take less of a phone's memory, while they are being built and the longer they go on.",
 	},
 	{
 		n: 1664,

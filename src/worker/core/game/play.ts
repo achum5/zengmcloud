@@ -119,6 +119,7 @@ import type {
 } from "../../../common/types.ts";
 import allowForceTie from "../../../common/allowForceTie.ts";
 import getWinner from "../../../common/getWinner.ts";
+import { beforeClockResults } from "./beforeClockResults.ts";
 import { beforeLiveResult } from "./beforeLiveResult.ts";
 import {
 	getUpcomingGamesForUI,
@@ -153,7 +154,10 @@ import {
 	type DayStep,
 } from "./dayClose.ts";
 import { orphanedScheduleGids } from "./orphanedSchedule.ts";
-import { runLiveBroadcastStart } from "../sync/liveBroadcastHook.ts";
+import {
+	runClockGamesSimmed,
+	runLiveBroadcastStart,
+} from "../sync/liveBroadcastHook.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { advStats } from "../../util/advStats.ts";
 import { isAllStarGame, isOffDay } from "../../../common/specialGames.ts";
@@ -818,6 +822,7 @@ const playDays = async (
 			// In case a live sim is still open in another tab
 			local.liveSimRatingsStatsPopoverPlayers = undefined;
 		}
+		beforeClockResults(results);
 
 		// Before writeGameStats, so injury is set correctly
 		const { injuryTexts, pidsInjuredOneGameOrLess, stopPlay } =
@@ -858,6 +863,9 @@ const playDays = async (
 				{
 					type: "injuredList",
 					text: injuryTexts.join("<br>"),
+					gids: results
+						.filter((result) => result.onClock)
+						.map((result) => result.gid),
 					showNotification: true,
 					persistent: stopPlay,
 					saveToDb: false,
@@ -982,6 +990,26 @@ const playDays = async (
 					console.error("Failed to save game play-by-play", error);
 				}
 			}
+		}
+
+		// The games just tipped on the league's clock, for whoever watches one
+		// (sync/clockLive.ts). Best-effort too.
+		try {
+			await runClockGamesSimmed(
+				results.flatMap(({ gid, onClock, playByPlay: events }) =>
+					onClock && events
+						? [
+								{
+									gid,
+									playByPlay: events,
+									frozenRatings: tipOff.get(gid),
+								},
+							]
+						: [],
+				),
+			);
+		} catch (error) {
+			console.error("Failed to share the clock's games", error);
 		}
 
 		// The night's recap plays (see saveRecapReels.ts), in the same capture
@@ -1172,6 +1200,8 @@ const playDays = async (
 				saveDramaticGames ||
 				saveReplaysTids.has(game.homeTid) ||
 				saveReplaysTids.has(game.awayTid) ||
+				// (On the league's clock: anyone may watch it.)
+				dayStep.clock !== undefined ||
 				(RECAP_REELS_ON && wantsRecapReel(game.homeTid, game.awayTid));
 
 			const teamsInput = [teams[game.homeTid], teams[game.awayTid]] as any;

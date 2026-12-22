@@ -19,6 +19,7 @@ import {
 	workerDown,
 	workerUp,
 } from "./held.ts";
+import { onCard, paintedAgain, sentToCard } from "./letGo.ts";
 import { memoryTest } from "./memory.ts";
 import { pictureMost, picturesAgain, sendPicture } from "./gpu/cardSize.ts";
 import { CARD_SCALES, makeCardRes, sizeCard } from "./resolution.ts";
@@ -192,6 +193,21 @@ describe("3D: step of detail", () => {
 			"bind other",
 			"unit 3",
 		]);
+		// A board the page can paint again (see letGo.ts): only the card's copy
+		// let go of, for it to be painted and sent when it is next shown.
+		const board = { width: 2088, height: 43, getContext: () => null };
+		const c = board as unknown as HTMLCanvasElement;
+		paintedAgain(c, () => {});
+		sendPicture(gl, named("board"), c, () => sent.push(0));
+		let dropped = 0;
+		onCard(gl, c, () => {
+			dropped += 1;
+		});
+		sentToCard(c);
+		assert.strictEqual(c.width, 0);
+		detailTest.phone(true);
+		picturesAgain();
+		assert.strictEqual(dropped, 1);
 	});
 
 	test("the card slow on what it draws: a step down on trial, kept, not climbed to again here", () => {
