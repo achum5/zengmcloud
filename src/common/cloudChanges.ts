@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1826,
 		date: "2026-12-22",
-		text: "All 102 of the game's own teams have a brand new home floor: real city skylines, mountains, palms, sheet music, snowflakes and more stained into the wood, patterns in the lane, and the city and name on each baseline in the team's own lettering. Customize Court has it all under Floor art, so you can build your own. Teams with a real floor or one you made keep it.",
+		text: "All 104 of the game's own teams have a brand new home floor: real city skylines, mountains, palms, sheet music, snowflakes and more stained into the wood, patterns in the lane, and the city and name on each baseline in the team's own lettering. Customize Court has it all under Floor art, so you can build your own. Teams with a real floor or one you made keep it.",
 	},
 	{
 		n: 1825,
