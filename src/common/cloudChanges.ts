@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1741,
+		date: "2026-12-22",
+		text: "3D passes across the court are shorter, closer to the NBA's: a man about to throw one moves toward his teammate first instead of heaving it from where he caught it, and a teammate far from the shooter is no longer handed the ball with a second left for him to get it there. Half-court passes of 28 to 40 feet went from about 34 a game to 28 (NBA teams throw 19).",
+	},
+	{
 		n: 1740,
 		date: "2026-12-22",
 		text: "3D press conferences look closer to real ones. Whoever is talking leans in with his arms on the table, uses his hands and looks around the room at the reporters, who watch whoever is speaking. For the photo, everyone lines up close and smiles at the cameras. The microphones, water bottles and tables are new, and the wall behind them is softly out of focus.",
