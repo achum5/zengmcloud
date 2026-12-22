@@ -7,7 +7,7 @@ import {
 	type StageInput,
 } from "./director.ts";
 import { type CourtPart, mergeCourt, partsOf, type Staged } from "./parts.ts";
-import { IDLE_PHONE_MS, makeStagerPool } from "./stager.ts";
+import { IDLE_PHONE_MS, type LostMate, makeStagerPool } from "./stager.ts";
 import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { stepHere } from "./switches.ts";
@@ -80,12 +80,24 @@ const stagersHere = (): number => {
 // each with half the code to compile and hold, the two of them well under
 // what two doing all of it took of the tab at its fullest - the game as it
 // is built - and the game in no later.
-// OFF FOR NOW: on a real iPhone the second of the two never said a word once
-// it was given its share (Alex's, 2026-12-22: 40 s till it was taken for
-// put down, and all it had staged again). Each does whole parts till it is
-// known why.
-const SHARE_PARTS: boolean = false;
-const pairedHere = () => SHARE_PARTS && coarseHere() && stagersHere() >= 2;
+const pairedHere = () => coarseHere() && stagersHere() >= 2;
+// (What the second of them is told of a part, the game it is of with the
+// first of its parts only: with every one, a phone copied the whole
+// play-by-play over again for each.)
+export type Told = Omit<StageInput, "events" | "players" | "goOn"> &
+	Partial<Pick<StageInput, "events" | "players">>;
+const toldOf = (
+	{ events, players, goOn: _goOn, ...rest }: StageInput,
+	had: StageInput | undefined,
+): Told =>
+	had?.events === events && had.players === players
+		? rest
+		: { ...rest, events, players };
+const SECOND_WHY: Record<LostMate, string> = {
+	late: "was not up in time",
+	quiet: "went quiet",
+	down: "was put down",
+};
 
 const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
@@ -112,6 +124,18 @@ const staged = makeStagerPool<StageInput, Staged>(
 					? IDLE_PHONE_MS
 					: undefined,
 		paired: pairedHere,
+		shared: {
+			needs: ({ learned }: Pick<StageInput, "learned">) => ({ learned }),
+			told: toldOf,
+			size: ({ part }) => (part ? part.to - part.from : 0),
+			said: (what, ms) => {
+				logLine(
+					what === "ready"
+						? `staging: the second builder up and ready ${(ms / 1000).toFixed(1)} s after it was asked for`
+						: `staging: the second builder ${SECOND_WHY[what]}, ${(ms / 1000).toFixed(1)} s after it was asked for - its share done by the first, nothing staged again`,
+				);
+			},
+		},
 		// (Not between two parts of a game staged side by side: see
 		// partsToCome. Short of memory, whatever is coming.)
 		coming: () => !memoryShort() && (gamesComing.size > 0 || partsToCome()),
