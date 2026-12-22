@@ -226,7 +226,7 @@ import { BREAK_SHARE } from "./nbaRates.ts";
 import {
 	dribbleBeat,
 	dribbleOwn,
-	ownMovesOffFloor,
+	handsThroughout,
 	sizesHimUp,
 	stepTimeline,
 } from "./stepper.ts";
@@ -38582,7 +38582,9 @@ class Director {
 		}
 	}
 
-	finish(): CourtTimeline {
+	// (`handsAfter`: which hand he dribbles it in chosen once it is all laid -
+	// see handsThroughout.)
+	finish(handsAfter = false): CourtTimeline {
 		const byT0 = (a: { t0: number }, b: { t0: number }) => a.t0 - b.t0;
 		for (const tr of this.tracks.values()) {
 			tr.moves.sort(byT0);
@@ -38789,6 +38791,7 @@ class Director {
 				this.possession ? this.ownMovers() : undefined,
 				this.possession ? this.defending() : undefined,
 				this.possession ? this.attacking() : undefined,
+				handsAfter,
 			);
 		}
 		this.keepApart(calm);
@@ -39538,7 +39541,8 @@ const compileHere = (
 		}
 		// (Gone on from by the next piece, where it stands now.)
 		const back = part && !last ? d.savePoint() : undefined;
-		const tl: Staged = d.finish();
+		const nets = learned ? netsNow() : undefined;
+		const tl: Staged = d.finish(nets !== undefined);
 		if (from !== undefined) {
 			tl.from = from;
 			tl.ownFrom = ownFrom;
@@ -39547,15 +39551,14 @@ const compileHere = (
 		if (g.switchedFrom !== undefined) {
 			tl.switchedFrom = g.switchedFrom;
 		}
-		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			const { played } = withFloor(tl, events, players, gid ?? 0, nets, gid);
-			// (Each man's own dribble moves through the rest - see
-			// ownMovesOffFloor.)
-			if (nets && step && possession) {
-				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
-				const handle = (pid: number) => levelOf(rated.get(pid), ["drb"]);
-				ownMovesOffFloor(tl, played, handle, from, isLefty);
+			withFloor(tl, events, players, gid ?? 0, nets, gid);
+		}
+		if (nets) {
+			const rated = new Map(players.map((p) => [p.pid, p.ratings]));
+			const handle = (pid: number) => levelOf(rated.get(pid), ["drb"]);
+			handsThroughout(tl, handle, isLefty, from);
+			if (step && possession) {
 				sizesHimUp(tl, handle, from);
 			}
 		}

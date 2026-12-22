@@ -79,13 +79,17 @@ export type HandlerAt = {
 	// second.
 	pace: number;
 	going: number;
+	// How far out he is, bringing it up: 0 in the half court, 1 out past
+	// halfway.
+	out: number;
 };
+const OUT: [number, number] = [35, 47];
 
 // (1 with a man within 3 ft, less by e every 3 ft further off.)
 const nearOf = (far: number): number => Math.exp(-Math.max(far - 3, 0) / 3);
 
-// How it is for him, at `at`, going `v` (feet a second), square to the rim
-// that way (a unit vector), those `men` of theirs on the floor - his left as
+// How it is for him, at `at`, going `v` (feet a second), the rim he goes at
+// there, those `men` of theirs on the floor - his left as
 // the floor has it, its y toward the camera (see bodyPoint).
 export const handlerAt = (
 	at: Pt,
@@ -93,7 +97,11 @@ export const handlerAt = (
 	rim: Pt,
 	men: readonly Pt[],
 ): HandlerAt => {
-	const f = facingOf(rim, v);
+	const L = Math.hypot(rim.x - at.x, rim.y - at.y);
+	const f = facingOf(
+		L < 0.5 ? { x: 1, y: 0 } : { x: (rim.x - at.x) / L, y: (rim.y - at.y) / L },
+		v,
+	);
 	const q: HandlerAt = {
 		men: 0,
 		menAhead: 0,
@@ -101,6 +109,7 @@ export const handlerAt = (
 		far: Infinity,
 		pace: Math.hypot(v.x, v.y),
 		going: v.x * f.y - v.y * f.x,
+		out: Math.min(1, Math.max(0, (L - OUT[0]) / (OUT[1] - OUT[0]))),
 	};
 	for (const m of men) {
 		const dx = m.x - at.x;
@@ -130,6 +139,9 @@ const SIDE = {
 	menAhead: -0.21,
 	// moving to his left (ft/s, to 15) / 10
 	going: 2.583,
+	// (out bringing it up, next to nothing: which way he drifts then is the
+	// way up the floor, not a move)
+	goingOut: -2.17,
 	// the hand before (1 left, -1 right, 0 none) - times his pace / 10 -
 	// times how near his man is
 	before: 0.635,
@@ -143,12 +155,13 @@ const SIDE = {
 // all but stood where the fit says 35 - but this league's men are rated
 // apart, and are to look it: across on about one in seven for the poorest
 // who bring it up, half for the finest. That much on the odds for the whole
-// of it, 0 to 1, over HANDLE_MID and under it; over it, only as far as his
-// man is not to one side of him - his man decides that, whoever he is - so
-// the ball is no less away from him for it.)
+// of it, 0 to 1, over HANDLE_MID and under it - about what the man dribbling
+// has, bounce for bounce, so all told they go across as often as theirs
+// did - and only as far as his man is not to one side of him: his man
+// decides that, whoever he is, so the ball is no less away from him for it.)
 const HANDLE_FINE = 4;
 const HANDLE_POOR = 6;
-const HANDLE_MID = 0.6;
+const HANDLE_MID = 0.55;
 const HANDLE_SIDE = 0.9;
 
 // The odds (0 to 1) the ball comes up in his left hand.
@@ -165,15 +178,17 @@ export const leftOdds = (
 		SIDE.men * q.men +
 		SIDE.menPace * q.men * pace +
 		SIDE.menAhead * q.menAhead +
-		(SIDE.going * Math.max(-15, Math.min(15, q.going))) / 10 +
+		((SIDE.going + SIDE.goingOut * q.out) *
+			Math.max(-15, Math.min(15, q.going))) /
+			10 +
 		SIDE.before * was +
 		SIDE.beforePace * was * pace +
 		SIDE.beforeNear * was * nearOf(q.far);
 	const fine = handle - HANDLE_MID;
 	const works =
-		fine > 0
-			? HANDLE_FINE * fine * Math.max(0, 1 - Math.abs(q.men) / HANDLE_SIDE)
-			: HANDLE_POOR * fine;
+		(fine > 0 ? HANDLE_FINE : HANDLE_POOR) *
+		fine *
+		Math.max(0, 1 - Math.abs(q.men) / HANDLE_SIDE);
 	return 1 / (1 + Math.exp(-(x - was * works)));
 };
 

@@ -70,6 +70,7 @@ import {
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS } from "../resolution.ts";
+import { BUILDING_LIT, type Lamps, LIT_FACE } from "../lamps.ts";
 import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
@@ -244,6 +245,7 @@ flat out vec3 vC;
 flat out vec2 vZ;
 flat out vec3 vUp;
 flat out vec3 vSkin;
+flat out float vLit;
 void main() {
 	int i = (uFirst + gl_InstanceID) * ${HEAD_VECS};
 	vec4 box = uH[i];
@@ -256,6 +258,7 @@ void main() {
 	vZ = vec2(c.w, e.x);
 	vUp = e.yzw;
 	vSkin = uH[i + 4].xyz;
+	vLit = uH[i + 4].w;
 	gl_Position = vec4(
 		vPx.x / uSize.x * 2.0 - 1.0,
 		1.0 - vPx.y / uSize.y * 2.0,
@@ -286,6 +289,7 @@ uniform float uRim;
 uniform int uReal;
 flat in vec3 vUp;
 flat in vec3 vSkin;
+flat in float vLit;
 out vec4 o;
 ${REAL_LIT}
 const float SOLID = ${SOLID / 255};
@@ -334,7 +338,7 @@ void main() {
 		);
 		o.rgb = lit / 255.0 * o.a;
 	}
-	o.rgb *= uTint;
+	o.rgb *= uTint * vLit;
 	// (Below the middle of his face - his jaw, his chin - as near as the
 	// front of his face is that far across, round only side to side: not
 	// on round under him as far back as the middle of his head, behind his
@@ -1090,6 +1094,7 @@ export const prepGpu = (
 				cam,
 				one,
 				cut === "held" ? Infinity : one.slow ? every : 1,
+				f.venue?.lamps,
 			);
 			// (On a stage, its floor under him - see scene.ts Venue.)
 			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
@@ -1167,7 +1172,7 @@ export const prepGpu = (
 					at,
 				});
 			}
-			if (HOLDING.has(man.st.anim)) {
+			if (man.st.board || HOLDING.has(man.st.anim)) {
 				// What a man on the bench has in his hand (see benchHeld.ts):
 				// his bottle, his towel, in his team's color.
 				const at = ofOne();
@@ -1960,6 +1965,7 @@ export const prepGpu = (
 					[cam.right.x, cam.right.y, cam.right.z],
 					f.venue?.tint ?? WHITE,
 					cam.pos,
+					f.venue?.lamps,
 				);
 				menUnknown(g, true);
 				lap("gear");
@@ -2004,6 +2010,7 @@ export const prepGpu = (
 									at: [man.st.x, man.st.y, man.st.z, man.st.yaw],
 									pose: man.face?.pose ?? man.head,
 									see: man.see,
+									lit: man.lit,
 									skin: css(man.look.skin),
 									r: man.headR * (f.blurred ? BLURRED_HEADS : 1),
 									heat: man.heat,
@@ -2382,6 +2389,7 @@ const readied = (
 	cam: Camera,
 	one: { st: PlayerState; body: Body; look: Look },
 	every: number,
+	lamps: Lamps | undefined,
 ): ManReady => {
 	const { st, body, look } = one;
 	const k = ready.get(st.pid);
@@ -2412,7 +2420,7 @@ const readied = (
 	if (!k || k.r.look !== look) {
 		sc.menCount.fresh += 1;
 	}
-	const r = readyMan(cam, st, body, look, k?.r);
+	const r = readyMan(cam, st, body, look, k?.r, lamps);
 	sc.menCount.made += 1;
 	r.shift = [0, 0];
 	const at = project(cam, handsAt(st, body));
@@ -3094,7 +3102,9 @@ const headsDraw = (
 		d[at + 16] = skin[0];
 		d[at + 17] = skin[1];
 		d[at + 18] = skin[2];
-		d[at + 19] = 0;
+		// (In a room of its own, as light or dark as its lamps have his
+		// face: see lamps.ts litBy.)
+		d[at + 19] = Math.min(1.04, c.man.lit[LIT_FACE]! ** (1 / 2.2));
 		const last = runs.at(-1);
 		if (
 			last &&
@@ -3141,6 +3151,7 @@ const headsDraw = (
 	gl.uniform3f(head.u("uTint"), tint[0], tint[1], tint[2]);
 	gl.uniform1f(head.u("uRim"), LOOK.edge ? 1 : 0);
 	gl.uniform1i(head.u("uReal"), LOOK.light && LOOK.head ? 1 : 0);
+	gl.uniform4fv(head.u("uLamps"), BUILDING_LIT);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);

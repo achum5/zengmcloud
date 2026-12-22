@@ -23,7 +23,7 @@ import {
 	wearOf,
 } from "./meshBody.ts";
 import { HAND_META } from "./handMesh.meta.ts";
-import { KEY_LEFT, KEY_TOWARD } from "./meshOcclude.ts";
+import { LIT_GLSL } from "./lamps.ts";
 import { LIGHTS, SKIN_GLSL, SKIN_REGION_GLSL, SWEAT } from "./skin.ts";
 import type { Body } from "./poses.ts";
 import {
@@ -585,8 +585,7 @@ export const REAL_LEATHER = 2;
 export const REAL_FOAM = 3;
 // (Hair: a sheen across it, broad and soft - dark hair is dark but for it.)
 export const REAL_HAIR = 4;
-export const REAL_LIT = `${SKIN_GLSL}
-vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
+export const REAL_LIT = `${SKIN_GLSL}${LIT_GLSL}vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float nl = length(n);
 	n = nl > 0.0 ? n / nl : up;
 	v = normalize(v);
@@ -594,32 +593,35 @@ vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	float hl = length(hv);
 	hv = hl > 1e-4 ? hv / hl : vec3(0.0);
 	vec3 side = normalize(right - up * dot(right, up));
-	// The lights over him, a little to the camera's left and toward it (see
-	// meshOcclude.ts keyWay: the same); the light toward the camera, lower;
-	// the lights across the court, behind him.
-	vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
-	vec3 F = normalize(hv + up * 0.3);
-	vec3 B = normalize(up * 0.7 - hv);
+	// His key light, the light in front of him, lower, and the light behind
+	// him - in a game the building's: rows of lights over him, a little to
+	// the camera's left and toward it, and those across the court (see
+	// lamps.ts: worked out for where he is).
+	vec3 K = up * uLamps[0].x + hv * uLamps[0].y + side * uLamps[0].z;
+	vec3 F = hv * ${f1(1 / Math.hypot(1, 0.3))} + up * ${f1(0.3 / Math.hypot(1, 0.3))};
+	vec3 B = up * uLamps[2].x + hv * uLamps[2].y + side * uLamps[2].z;
 	bool skin = mat == ${REAL_SKIN};
 	vec3 alb = skin ? skinAlbedo(c) : pow(clamp(c / 255.0, 0.0, 1.0), vec3(2.2));
 	float wet = skin ? skinWet() : 0.0;
 	alb *= 1.0 - ${f1(SWEAT.dark)} * wet;
-	float wrap = skin ? ${f1(LIGHTS.wrap)} : mat == ${REAL_CLOTH} ? ${f1(LIGHTS.clothWrap)} : 0.1;
+	float wrap = uLamps[0].w + (skin ? 0.0 : mat == ${REAL_CLOTH} ? ${f1(LIGHTS.clothWrap - LIGHTS.wrap)} : ${f1(0.1 - LIGHTS.wrap)});
 	float nk = dot(n, K);
 	float key = max(0.0, (nk + wrap) / (1.0 + wrap)) * shade.y;
 	float fill = max(0.0, (dot(n, F) + 0.25) / 1.25);
 	float u = dot(n, up);
-	vec3 amb = mix(${v3(LIGHTS.floor)}, ${v3(LIGHTS.roof)}, u * 0.5 + 0.5);
-	vec3 light = (amb + ${v3(LIGHTS.front)} * fill) * shade.x * (skin ? ${v3(LIGHTS.scatter)} : vec3(1.0))
-		+ ${v3(LIGHTS.over)} * key;
-	vec3 col = alb * light * ${f1(LIGHTS.gain)};
+	vec3 amb = mix(uLamps[6].rgb, uLamps[5].rgb, u * 0.5 + 0.5);
+	float nb = dot(n, B);
+	vec3 light = (amb + uLamps[4].rgb * fill) * shade.x * (skin ? ${v3(LIGHTS.scatter)} : vec3(1.0))
+		+ uLamps[1].rgb * key
+		+ uLamps[3].rgb * (uLamps[3].w * max(0.0, (nb + 0.15) / 1.15) * shade.x);
+	vec3 col = alb * light;
 	// (Skin in the shade of the light warms, the light through it.)
 	if (skin) {
-		col += alb * ${v3(LIGHTS.warm)} * (1.0 - key) * clamp(nk + 0.6, 0.0, 1.0) * shade.x;
+		col += alb * ${v3(LIGHTS.warm)} * uLamps[2].w * (1.0 - key) * clamp(nk + 0.6, 0.0, 1.0) * shade.x;
 	}
 	float ndv = max(0.0, dot(n, v));
 	float fr = pow(1.0 - ndv, 4.0);
-	col += (min(alb, vec3(1.0)) * 0.6 + 0.4) * fr * max(0.0, dot(n, B)) * (skin ? 0.3 + 0.2 * wet : 0.16) * shade.x;
+	col += (min(alb, vec3(1.0)) * 0.6 + 0.4) * uLamps[3].rgb * fr * max(0.0, nb) * (skin ? 0.3 + 0.2 * wet : 0.16) * shade.x;
 	vec3 h = normalize(K + v);
 	// (Wet skin's shine sharper and stronger, and the rows of lights over
 	// him in it as a broad sheen.)
@@ -630,7 +632,7 @@ vec3 realLit(vec3 c, vec3 n, vec3 v, vec3 right, vec3 up, int mat, vec2 shade) {
 	if (skin) {
 		sp += pow(nh, 10.0) * ${f1(SWEAT.sheen)} * wet;
 	}
-	vec3 spc = vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk) * shade.y;
+	vec3 spc = vec3(sp * (0.75 + 0.25 * fr)) * step(0.0, nk) * shade.y * uLamps[2].w;
 	vec3 sum = col + spc;
 	vec3 over = max(sum - ${f1(LIGHTS.knee)}, 0.0);
 	vec3 rolled = min(sum, ${f1(LIGHTS.knee)}) + ${f1(1 - LIGHTS.knee)} * (1.0 - exp(-over / ${f1(1 - LIGHTS.knee)}));

@@ -8,7 +8,6 @@ import {
 import { RIG_GLSL, rigAtRest } from "../faceRig.ts";
 import type { HeadDeep } from "../headGeo.ts";
 import { REAL_HAIR, REAL_LEATHER, REAL_LIT } from "../meshGl.ts";
-import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
 import {
 	ownBind,
@@ -204,11 +203,7 @@ void main() {
 		// Marschner 2003), broken up hair by hair; curls catch it only here
 		// and there.
 		vec3 up = vec3(0.0, 0.0, 1.0);
-		vec3 hv = v - up * dot(v, up);
-		float hl = length(hv);
-		hv = hl > 1e-4 ? hv / hl : vec3(0.0);
-		vec3 side = normalize(uSee[0] - up * dot(uSee[0], up));
-		vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
+		vec3 K = lampWay(uLamps[0].xyz, v, uSee[0], up);
 		vec3 hh = normalize(K + v);
 		vec3 T = vT - n * dot(vT, n);
 		float tl = length(T);
@@ -219,7 +214,7 @@ void main() {
 			float t2 = dot(normalize(T - n * (0.2 - jig)), hh);
 			float s1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 80.0);
 			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 20.0);
-			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
+			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao * uLamps[2].w;
 			float glint = uCoil == 1 ? smoothstep(0.55, 0.85, g) * 0.7 : 1.0;
 			c += (vec3(s1) * 0.1 + sqrt(uHair) * s2 * 0.12) * lit * glint *
 				(uComb == 1 ? ${f1(BROW.sheen)} : 1.0);
@@ -296,16 +291,12 @@ void main() {
 		c = realLit(alb * 255.0, n, v, uSee[0], vec3(0.0, 0.0, 1.0), bead ? ${REAL_LEATHER} : ${REAL_HAIR}, vec2(1.0)) / 255.0;
 		if (!bead) {
 			vec3 up = vec3(0.0, 0.0, 1.0);
-			vec3 hv = v - up * dot(v, up);
-			float hl = length(hv);
-			hv = hl > 1e-4 ? hv / hl : vec3(0.0);
-			vec3 side = normalize(uSee[0] - up * dot(uSee[0], up));
-			vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
+			vec3 K = lampWay(uLamps[0].xyz, v, uSee[0], up);
 			vec3 hh = normalize(K + v);
 			vec3 T = normalize(vT - n * dot(vT, n) + 1e-5);
 			float t2 = dot(normalize(T - n * 0.15), hh);
 			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 24.0);
-			c += sqrt(uHair) * s2 * 0.14 * clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0);
+			c += sqrt(uHair) * s2 * 0.14 * clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * uLamps[2].w;
 		}
 	}
 	oCol = vec4(clamp(c, 0.0, 1.0) * uTint, 1.0);
@@ -423,6 +414,7 @@ const BEARD_OWN = [
 	"uLean",
 	"uRig",
 	"uSee",
+	"uLamps",
 	"uHair",
 	"uCoil",
 ] as const;
@@ -560,6 +552,7 @@ export const beardsDraw = (
 		ownPut(own, at, "uMid", pose.subarray(0, 3), 3);
 		ownPut(own, at, "uTurn", pose.subarray(3, 12), 3);
 		ownPut(own, at, "uSee", see, 3);
+		ownPut(own, at, "uLamps", head.lit);
 		ownPut(own, at, "uRig", head.face ?? rigAtRest(head.deep.rig));
 		ownPut(
 			own,
@@ -674,6 +667,7 @@ export const beardsDraw = (
 		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
 		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 		gl.uniformMatrix3fv(u("uSee"), false, see);
+		gl.uniform4fv(u("uLamps"), head.lit);
 		gl.uniform4fv(u("uRig"), head.face ?? rigAtRest(head.deep.rig));
 		gl.uniform3f(
 			u("uHair"),
