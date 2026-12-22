@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { schoolConfRecord } from "../../../common/collegeTypes.ts";
 import getWinner from "../../../common/getWinner.ts";
 import { showTeamOvr } from "../../../common/teamRatings.ts";
@@ -7,7 +7,6 @@ import { formatTip } from "../../../common/tipTimes.ts";
 import type { HubPreview } from "../../../worker/util/gamePreviews.ts";
 import type { HubStory } from "../../../worker/views/dailyScheduleHub.ts";
 import { helpers } from "../../util/helpers.ts";
-import { splitSentences } from "../../util/linkifyRecap.ts";
 import { useLocal } from "../../util/local.ts";
 import { NationalTag } from "../NationalTag.tsx";
 import {
@@ -31,6 +30,7 @@ import {
 } from "./GameCard.tsx";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
+import { shortStory } from "./storyParts.ts";
 import {
 	PlayIcon,
 	recordOf,
@@ -387,29 +387,6 @@ export const HubUpcomingGame = ({
 	);
 };
 
-// BESIDE A TALLER CARD (one with its game's Watch and Sim), a final has room:
-// as many of its recap's first sentences as fit there whole, and no card any
-// taller for them. (The recap itself is a tap on its headline.)
-const RecapStart = ({ note }: { note: string }) => {
-	const text = note
-		.split("\n")
-		.map((line) => line.trim())
-		.filter((line) => line !== "")
-		.slice(1)
-		.find((line) => !line.startsWith("#"))
-		?.replaceAll(/\[([^\]]+)]\([^)]*\)/g, "$1")
-		.replaceAll(/[*_]/g, "");
-	return text ? (
-		<div className="hub-game-more hub-game-room" aria-hidden>
-			{splitSentences(text)
-				.filter((sentence) => !sentence.boundary)
-				.map((sentence) => (
-					<span key={sentence.text}>{sentence.text}</span>
-				))}
-		</div>
-	) : null;
-};
-
 export const HubFinalGame = ({
 	children,
 	game,
@@ -431,6 +408,7 @@ export const HubFinalGame = ({
 	const homeAbbrev = useBrand(home).abbrev;
 	const series = useSeries(game, season, true);
 	const ot = helpers.overtimeText(game.overtimes, game.numPeriods);
+	const short = useMemo(() => shortStory(note ?? ""), [note]);
 	const manOf = (t: (typeof game.teams)[number]): CardMan | undefined => {
 		if (story?.man?.tid === t.tid) {
 			const p = story.man;
@@ -450,13 +428,13 @@ export const HubFinalGame = ({
 			foot={<Foot series={series} />}
 			game={game}
 			headline={
-				<>
+				<div>
 					{children ??
 						(story ? (
 							<h3 className="hub-game-head">{story.headline}</h3>
 						) : null)}
-					{note ? <RecapStart note={note} /> : null}
-				</>
+					{short ? <div className="hub-game-more">{short}</div> : null}
+				</div>
 			}
 			men={[manOf(home), manOf(away)]}
 			mid={

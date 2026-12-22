@@ -107,6 +107,21 @@ describe("resolveSentenceGame", () => {
 });
 
 describe("splitSentences", () => {
+	test("a name's own full stop ends no sentence", () => {
+		assert.deepEqual(
+			splitSentences(
+				"Portland has gone 8-2 at home. St. Louis is 7-9. J.J. Redick scored 20.",
+			)
+				.filter((seg) => !seg.boundary)
+				.map((seg) => seg.text),
+			[
+				"Portland has gone 8-2 at home.",
+				"St. Louis is 7-9.",
+				"J.J. Redick scored 20.",
+			],
+		);
+	});
+
 	test("splits on sentence ends, not decimals", () => {
 		const segs = splitSentences(
 			"The Heat won on a shot with 10.9 seconds left. Jason Richardson led all scorers.",

@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1816,
+		date: "2026-12-22",
+		text: "Every final on the Daily Schedule has a couple of lines on how it was won and what it means. Tap its headline for the whole recap.",
+	},
+	{
 		n: 1815,
 		date: "2026-12-22",
 		text: "The ads in 3D arenas now run the way they do at real games: the boards round the floor show one sponsor at a time and change every 30 seconds of the game clock, and the arm by the glass, the padding under it and the ends of the scorer's table keep the same one all night. With Team Info, NBA arenas (all but Brooklyn and Detroit so far) have the sponsors their boards really show this season, and national TV games have the NBA's own partners. Leagues get them with Apply Team Info in League Settings.",
