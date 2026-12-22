@@ -16,9 +16,34 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1712,
+		n: 1717,
 		date: "2026-12-22",
 		text: "3D games: screens away from the ball look like real ones. The man setting the screen gets to his spot, plants his feet and lets his teammate run his defender into him, where he used to keep sliding along with the defender. Players also slow down as a teammate's defender runs up on them, instead of jogging through him.",
+	},
+	{
+		n: 1716,
+		date: "2026-12-22",
+		text: "The 3D draft room while a team is on the clock is brought to life. The best players still on the board sit with their families and wait: hands locked, on the phone with an agent, laughing at a story, a parent's hand on a shoulder. The cameras stay on them, close up, and something else is going on each time they come back. Everybody sits at the right height with hands on the table, and the picture no longer goes black and starts over every minute.",
+	},
+	{
+		n: 1715,
+		date: "2026-12-22",
+		text: "On phones, a 3D game's pregame graphics stay up until the arena is ready and fade straight into it, instead of a few seconds of black once the game is built.",
+	},
+	{
+		n: 1714,
+		date: "2026-12-22",
+		text: "3D games: missed shots come off the rim more like the NBA's. More of them hang up by the rim or drop right under it, instead of nearly all popping out flat and long, so the ball is up for grabs a little longer. Also fixed a man who had just grabbed a rebound sometimes jumping a few feet to the spot he shoots from.",
+	},
+	{
+		n: 1713,
+		date: "2026-12-22",
+		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
+		n: 1712,
+		date: "2026-12-22",
+		text: "3D uniforms wear their real pattern all the way round. Pinstripes, side panels and bands run clean from the shoulders to the hem instead of smearing at the sides, and stay put as a player moves. Collars are trimmed all the way round the neck, and a V-neck no longer runs into the team's name.",
 	},
 	{
 		n: 1711,

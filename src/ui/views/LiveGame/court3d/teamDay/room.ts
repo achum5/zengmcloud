@@ -300,7 +300,7 @@ export const lotsIn = (lots: readonly Lot[], m: ArrayLike<number>) => {
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: PicSource };
-const ROOM_V = 10;
+const ROOM_V = 11;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);

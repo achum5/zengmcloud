@@ -367,6 +367,43 @@ export const between = (
 	return false;
 };
 
+// FACES SHUT OUT by something stood in the room (its boxes: a table's
+// centerpiece, a basket): how much of the picture's faces is - each as big as
+// it is in it, his eyes or his chin behind it half of him.
+const SHUT = 1.6;
+const shutOut = (cam: Cam, men: Seen[], pic: Pic, walls: Walls): number => {
+	const { boxes } = walls;
+	if (!boxes || boxes.length === 0) {
+		return 0;
+	}
+	const { far, f, r } = axes(cam);
+	let bad = 0;
+	for (const m of men) {
+		const x = m.head.x - cam.at.x;
+		const y = m.head.y - cam.at.y;
+		const depth = x * f.x + y * f.y + (m.head.z - cam.at.z) * f.z;
+		if (m.worth <= 0 || depth < 0.6) {
+			continue;
+		}
+		const k = far / (depth * cam.width);
+		if (Math.abs((x * r.x + y * r.y) * k) > 0.5) {
+			continue;
+		}
+		const ry = (m.r * k) / pic.high;
+		const big = Math.min(1, Math.max(0, (ry * 2 - SMALL) / (BIG - SMALL)));
+		if (big === 0) {
+			continue;
+		}
+		for (const down of [0, m.r * 0.8]) {
+			const to = { ...m.head, z: m.head.z - down };
+			if (boxes.some((box) => throughBox(box, cam.at, to))) {
+				bad += (big * (0.4 + m.worth) * SHUT) / 2;
+			}
+		}
+	}
+	return bad;
+};
+
 // Only those in the room: a man who comes on later in the loop is kept past
 // its walls till then, and no camera is to make room for him there.
 const inside = (people: People, { pos, unit }: Walls): People => {
@@ -457,6 +494,9 @@ export type Take = {
 	cam: ((u: number) => Cam) | ((u: number) => Cam)[];
 	// Somebody in it has the floor: stayed on, however long.
 	stay?: true;
+	// Whose shot it is: of the places it may be taken from, his face to the
+	// camera counts for the most.
+	on?: number;
 };
 // (A narrow picture - 4:3 on a phone - in a little closer.)
 export const NARROW = 0.82;
@@ -504,16 +544,30 @@ type Asked = {
 	t0: number;
 	ms: number;
 	stay: boolean;
+	on: number | undefined;
 	i: number;
 };
 
+// How far his face is turned from a place: not at all within so much of
+// straight at it (the cosine of it), all the way side on to it.
+const TO_IT = 0.88;
+const AWAY = 1.8;
+const awayFrom = (at: Pt3, m: Seen) => {
+	const x = at.x - m.head.x;
+	const y = at.y - m.head.y;
+	const turned = (m.fx * x + m.fy * y) / (Math.hypot(x, y) || 1);
+	return Math.min(1, Math.max(0, (TO_IT - turned) / TO_IT));
+};
+
 // THE SHOT, FRAMED: of the places it may be taken from, the one with least in
-// its way and the best picture from it, panned, tipped and closed in a little
-// to where nobody is cut by the side of it.
+// its way - men, or what stands in the room - and the best picture from it,
+// panned, tipped and closed in a little to where nobody is cut by the side of
+// it.
 function* framing(
-	{ cams, t0, ms, i }: Asked,
+	{ cams, t0, ms, on, i }: Asked,
 	people: People,
 	narrow: boolean,
+	walls: Walls | undefined,
 ): Generator<void, Shot> {
 	const pic = picOf(narrow);
 	const k = narrow ? NARROW : 1;
@@ -540,7 +594,21 @@ function* framing(
 				worst = Math.max(worst, way);
 			}
 		}
-		const way = 2 * (sum + worst);
+		let shut = 0;
+		if (cams.length > 1 && walls) {
+			for (let j = 0; j < LOOKS; j++) {
+				shut += shutOut(views[j * every]!, men[j * every]!, pic, walls) / LOOKS;
+			}
+		}
+		// (Whoever it is of, turned away from it.)
+		let away = 0;
+		if (on !== undefined && cams.length > 1) {
+			for (let j = 0; j < LOOKS; j++) {
+				const m = men[j * every]!.find((o) => o.pid === on);
+				away += m ? awayFrom(views[j * every]!.at, m) / LOOKS : 0;
+			}
+		}
+		const way = 2 * (sum + worst) + shut + AWAY * away;
 		if (best && way > best.cost + 1.5) {
 			continue;
 		}
@@ -769,7 +837,7 @@ export const filmed = (
 		walls && walls.pos.length > 0 ? inside(everybody, walls) : everybody;
 	const fit = loopMs / takes.reduce((a, s) => a + s.ms, 0);
 	let sum = 0;
-	const asked = takes.map(({ ms, cam, stay }, i): Asked => {
+	const asked = takes.map(({ ms, cam, stay, on }, i): Asked => {
 		const t0 = sum;
 		sum += ms * fit;
 		return {
@@ -777,6 +845,7 @@ export const filmed = (
 			t0,
 			ms: ms * fit,
 			stay: !!stay || ms * fit < LONG,
+			on,
 			i,
 		};
 	});
@@ -786,7 +855,7 @@ export const filmed = (
 	const spots = asked.flatMap((a) => a.cams.map((c) => c(0.5).at));
 	const working = function* (a: Asked, narrow: boolean) {
 		const ms = a.stay ? a.ms : a.ms * FIRST;
-		const first = yield* framing({ ...a, ms }, people, narrow);
+		const first = yield* framing({ ...a, ms }, people, narrow, walls);
 		if (a.stay) {
 			return { first };
 		}

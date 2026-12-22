@@ -165,7 +165,7 @@ const FINAL_MS = 3600;
 // What the end of a game takes to watch at 1x (ms) - its last seconds, the
 // horn and the scene after it: set aside out of the length before it is
 // shared out over the periods (see planKeyPlays), the end staged last.
-const FINISH_MS = 26_000;
+export const FINISH_MS = 26_000;
 // A play that moves the chance of winning by this much (0-1) makes the reel
 // on that alone, weighed at this much a whole game's worth.
 export const SWING_MIN = 0.04;
