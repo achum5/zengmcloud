@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1745,
+		date: "2026-12-22",
+		text: "3D games: teams throw it in close to the basket early in a play, only to pass it back out, about a third less often. Players also catch passes where they've had time to get to, and aren't sent off to set a screen just as the ball is coming to them.",
+	},
+	{
 		n: 1744,
 		date: "2026-12-22",
 		text: "3D games: ball handlers bring the ball up the floor in the lanes NBA guards use, up either side as well as the middle, instead of straight up the middle every time. Guards come back for the throw-in, turn, and are on their way up the floor as they catch it.",
