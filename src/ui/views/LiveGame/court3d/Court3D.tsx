@@ -2005,11 +2005,12 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
-// (The first part alone had the picture up in half the time, and nearly all
-// of the game left to build beside it: the tab 1,812 and 1,833 MB at most in
-// the phone's memory test, its line 1,780 - 1,611 to 1,755 with about five
-// of them in first. 2026-12-22.)
-const FIRST_PARTS = 5;
+// HELD BACK: the rest of a game built beside its picture. The phone's memory
+// test (tools/court3d-memory/budget.ts gate) had the tab at 1,611 to 1,833 MB
+// at most over seven runs of it, whether one part or five were in first - its
+// line 1,780 - and 1,437 to 1,570 with the game built whole first. So whole
+// first, till a builder and the page beside it hold less. 2026-12-22.
+const BUILDS_BESIDE: boolean = false;
 const useBuiltFirst = (
 	p: Props,
 	join: ClockJoin | undefined,
@@ -2035,20 +2036,21 @@ const useBuiltFirst = (
 			: parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
 		// (The part its picture can start on: this one, or - Key Plays - the
-		// last of those its reel is picked from first. And FIRST_PARTS of them,
-		// see there - but one on the league's clock, which won't wait. The last
-		// there is, on a phone with no room to build beside it.)
-		const through = buildsBesideHere()
-			? Math.max(
-					Math.min(at + (join ? 1 : FIRST_PARTS), parts.length) - 1,
-					readyPartOf(
-						parts,
-						readyLineOf(p.events, {
-							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
-						}),
-					) ?? 0,
-				)
-			: parts.length - 1;
+		// last of those its reel is picked from first. The last there is, on a
+		// phone with no room to build beside it: every one, for now - see
+		// BUILDS_BESIDE.)
+		const through =
+			BUILDS_BESIDE && buildsBesideHere()
+				? Math.max(
+						at,
+						readyPartOf(
+							parts,
+							readyLineOf(p.events, {
+								keyReel: !p.condensed && !!p.keyPlays?.settings.on,
+							}),
+						) ?? 0,
+					)
+				: parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
