@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1835,
+		date: "2026-12-22",
+		text: "After the final horn in a 3D game, a player picks the ball up and tosses it to an official. Before, it lay on the floor and then vanished to the sideline when the postgame interview came on.",
+	},
+	{
 		n: 1834,
 		date: "2026-12-22",
 		text: "Fewer city skylines on the built-in teams' courts: only New York, Chicago, St. Louis, Toronto and Taipei keep theirs. Dallas and the other eleven have something of their own team's instead.",
