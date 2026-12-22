@@ -1,3 +1,4 @@
+import type { Acting } from "./acting.ts";
 import {
 	bounceOf,
 	crossHand,
@@ -443,6 +444,12 @@ export type PlayerState = {
 	// Real movement on him, as staged (see moves/): a captured man's, as
 	// much of him as it says.
 	moved?: Moved;
+	// His breath, stood or sat at his ease (-1 out, 1 in - see loopTime.ts
+	// breathOf): his chest up and back with it.
+	breath?: number;
+	// How he is with those around him: what his eyes are on, his nods, his
+	// face (see acting.ts).
+	act?: Acting;
 	// On the bench just off the floor, a white towel of his own: round his
 	// neck, or in his hand (see benchLife.ts benchWorn, benchHeld.ts).
 	towel?: boolean;
@@ -13991,10 +13998,19 @@ const absorbFinish = (p: Pose, st: PlayerState): Pose => {
 			: { elF: p.elF + fold, abF: p.abF + spread }),
 	};
 };
+// How far his chest comes up and back with a breath in (degrees).
+const BREATH_LEAN = 0.6;
 const ownPoseOf = (st: PlayerState): Posed => {
 	const p0 = absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st);
 	const turned = lookTwist(st);
-	const p = turned ? { ...p0, twist: p0.twist + turned } : p0;
+	const p =
+		turned || st.breath
+			? {
+					...p0,
+					twist: p0.twist + turned,
+					lean: p0.lean - BREATH_LEAN * (st.breath ?? 0),
+				}
+			: p0;
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	if (!st.feet) {
 		return headKept(q, st.room, st.roomSide);
