@@ -4,6 +4,8 @@ import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { clockReaches, type LeagueClock } from "../../../common/leagueClock.ts";
 import { liveBook, liveBox } from "../../../common/liveFacts.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
+import { parlayDecimalOdds } from "../../../common/sameGameParlay.ts";
+import { americanToDecimal, marketGid } from "../../../common/sportsbook.ts";
 import { roomNow } from "../../../common/roomClock.ts";
 import { decodeStints } from "../../../common/stints.ts";
 import type {
@@ -23,11 +25,12 @@ import { league, phase, season } from "../index.ts";
 import { clockGamesShown } from "../sync/clockLive.ts";
 import { placeBetSlip, settleBets } from "./bets.ts";
 import { checkLiveBet } from "./liveBets.ts";
-import type { GamePropsBoard } from "./getGameProps.ts";
+import { getGameProps, type GamePropsBoard } from "./getGameProps.ts";
 import { liveLines, noteLiveSeen } from "./liveGames.ts";
 import { walletShown } from "./liveHold.ts";
 import { liveBoard } from "./liveProps.ts";
 import { setLiveScreen } from "./liveScreen.ts";
+import { quoteParlayLinks } from "./parlayLinks.ts";
 
 // THE BOOK ON A NIGHT PLAYED LIVE BY THE LEAGUE'S CLOCK: every game has its
 // lines from tip to final, made from what the screen shows and never from how
@@ -408,6 +411,116 @@ test("a prop a moment old is taken by what he has now", async () => {
 	assert.isBelow(stood, all);
 }, 60_000);
 
+test("a parlay of picks from the same live game, and others", async () => {
+	at(0.3);
+	await forget();
+	const lines = (await liveLines(false)).filter(
+		({ moneyline, total }) => moneyline && total,
+	);
+	assert.isAtLeast(lines.length, 2);
+	const [one, two] = lines;
+	const { gid } = one!;
+	const board: GamePropsBoard = (await liveBoard(gid))!;
+	const [man] = board.home.players;
+	const row = man!.props.find(({ stat }) => stat === "pts")!;
+	const pick = (
+		market: SportsbookMarket,
+		americanOdds: number,
+		label: string,
+	) => ({ market, americanOdds, label, stake: 100 });
+	const side = one!.moneyline!.home < one!.moneyline!.away ? "home" : "away";
+	const picks = [
+		pick(
+			{ type: "gameMoneyline", gid, pickTid: one![side].tid },
+			one!.moneyline![side],
+			"Winner",
+		),
+		pick(
+			{
+				type: "gameTotal",
+				gid: two!.gid,
+				side: "over",
+				line: two!.total!.line,
+			},
+			two!.total!.over,
+			"Other game",
+		),
+		pick(
+			{
+				type: "playerProp",
+				gid,
+				pid: man!.pid,
+				stat: "pts",
+				side: "over",
+				line: row.line,
+			},
+			row.over,
+			"His points",
+		),
+		pick(
+			{ type: "gameTotal", gid, side: "over", line: one!.total!.line },
+			one!.total!.over,
+			"Total",
+		),
+	];
+	const markets = picks.map(({ market }) => market);
+	const links = (await quoteParlayLinks(markets))!;
+	// (Only the first game's go together, his points and the total most.)
+	assert.deepEqual(links[1], [0]);
+	assert.strictEqual(links[2]![1], 0);
+	assert.isAbove(links[3]![2]!, 0);
+	const stake = 100;
+	const place = (more: object) =>
+		placeBetSlip({ tid: TID, picks, parlay: true, stake, links, ...more });
+
+	// The book's own links, or it's not a price it gave.
+	await refused(place({ links: undefined }), /moved/);
+	await refused(
+		place({ links: links.map((row) => row.map(() => -0.5)) }),
+		/moved/,
+	);
+	// Can't both win.
+	const under = pick(
+		{ type: "gameTotal", gid, side: "under", line: one!.total!.line },
+		one!.total!.under,
+		"Under",
+	);
+	await refused(
+		place({ picks: [...picks, under] }),
+		/Total and Under can't both win/,
+	);
+
+	// Priced anew meanwhile: the one a moment old still goes.
+	await quoteParlayLinks(markets);
+	const start = (await shownWallet()).balance;
+	await place({});
+	const [placed] = (await shownWallet()).bets;
+	assert.strictEqual((await shownWallet()).balance, start - stake);
+	assert.strictEqual(placed!.label, "4-leg parlay");
+	assert.deepEqual(placed!.links, links);
+	assert.strictEqual(
+		placed!.decimalOdds,
+		parlayDecimalOdds(
+			picks.map(({ americanOdds, market }) => ({
+				americanOdds,
+				gid: marketGid(market),
+			})),
+			links,
+		),
+	);
+
+	// Graded in the file, and shown as it was till they're over.
+	await settleBets();
+	const held = await shownWallet();
+	assert.strictEqual(held.bets.length, 1);
+	assert.strictEqual(held.bets[0]!.decimalOdds, placed!.decimalOdds);
+	assert.strictEqual(held.balance, start - stake);
+
+	const t = (await idb.cache.teams.get(TID))!;
+	t.sportsbook = { balance: start, bets: [], history: [] };
+	await idb.cache.teams.put(t);
+}, 120_000);
+
 test("bets go in at the prices up, and are paid in sight only when it's over", async () => {
 	at(0.35);
 	await forget();
@@ -511,3 +624,58 @@ test("bets go in at the prices up, and are paid in sight only when it's over", a
 	)!;
 	assert.strictEqual(over.result, points > total.line ? "won" : "lost");
 }, 120_000);
+
+test("a same game parlay on a game to come goes in at the price quoted", async () => {
+	const row = (await season.getSchedule()).find(
+		({ homeTid, awayTid }) => homeTid >= 0 && awayTid >= 0,
+	)!;
+	const board = (await getGameProps(row.gid))!;
+	const { gid, home, main } = board;
+	const [man] = home.players;
+	const pts = man!.props.find(({ stat }) => stat === "pts")!;
+	const picks = [
+		{
+			market: {
+				type: "gameSpread" as const,
+				gid,
+				pickTid: home.tid,
+				line: main!.spread!.line,
+			},
+			americanOdds: main!.spread!.home,
+			label: "Cover",
+			stake: 50,
+		},
+		{
+			market: {
+				type: "playerProp" as const,
+				gid,
+				pid: man!.pid,
+				stat: "pts" as const,
+				side: "over" as const,
+				line: pts.line,
+			},
+			americanOdds: pts.over,
+			label: "Points",
+			stake: 50,
+		},
+	];
+	const links = (await quoteParlayLinks(picks.map(({ market }) => market)))!;
+	const { bets } = await placeBetSlip({
+		tid: TID,
+		picks,
+		parlay: true,
+		stake: 50,
+		links,
+	});
+	const placed = bets.at(-1)!;
+	assert.strictEqual(placed.label, "2-leg same game parlay");
+	const product = picks.reduce(
+		(d, { americanOdds }) => d * americanToDecimal(americanOdds),
+		1,
+	);
+	// (His points and his team covering come in together: less than the two
+	// multiplied.)
+	assert.isAbove(links[1]![0]!, 0);
+	assert.isBelow(placed.decimalOdds, product);
+	assert.isAbove(placed.decimalOdds, product / 2);
+}, 60_000);

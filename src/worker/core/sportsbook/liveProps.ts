@@ -164,7 +164,7 @@ const centred = (
 	};
 };
 
-type Props = {
+export type Props = {
 	at: number;
 	took: number;
 	// How the game stood.
@@ -173,6 +173,8 @@ type Props = {
 	sides: [LiveSideProps, LiveSideProps];
 	overtime: number | undefined;
 	tags: Tags;
+	// The games it was read off (the latest's only: they're big).
+	simmed?: SimmedGame;
 };
 type LiveSideProps = Pick<GamePropsBoard["home"], "players" | "teamProps">;
 // The latest, and the ones up a moment before it.
@@ -343,10 +345,13 @@ const playOut = async (
 				? priceEvent(simmed.overtimes, simmed.numSims, tags, OVERTIME_TAG)
 				: undefined,
 		tags,
+		simmed,
 	};
 	recent.set(gid, [
 		props,
-		...(recent.get(gid) ?? []).filter(({ at }) => props.at - at < RECENT_MS),
+		...(recent.get(gid) ?? [])
+			.filter(({ at }) => props.at - at < RECENT_MS)
+			.map(({ simmed: _simmed, ...was }) => was),
 	]);
 	return props;
 };
@@ -375,28 +380,35 @@ const goodFor = (props: Props | undefined, game: LiveNow, seconds: number) =>
 	Math.abs(game.soFar!.played - props.played) <= seconds;
 const POSSESSION_S = 24;
 
-// Whether a prop's price still stands: the rest of the game is played out from
-// where it is now, if it has gone on since the last time.
+// The props as the game stands: the rest of it is played out from where it is
+// now, if it has gone on since the last time.
+export const livePropsNow = async (
+	game: LiveNow,
+): Promise<Props | undefined> => {
+	const { gid } = game;
+	const { odds } = await quoteNow(game);
+	if (!odds || !game.soFar) {
+		return undefined;
+	}
+	const latest = recent.get(gid)?.[0];
+	if (goodFor(latest, game, POSSESSION_S)) {
+		return latest;
+	}
+	const underWay = await working.get(gid);
+	return goodFor(underWay, game, POSSESSION_S) ? underWay : workOut(game, odds);
+};
+
+// Whether a prop's price still stands.
 export const livePropStands = async (
 	game: LiveNow,
+	// (livePropsNow, once for all the bets being placed together.)
+	now: Props | undefined,
 	market: Extract<
 		SportsbookMarket,
 		{ type: "playerProp" | "playerMilestone" | "teamGameProp" | "gameProp" }
 	>,
 	americanOdds: number,
 ): Promise<"stands" | "moved" | "gone"> => {
-	const { gid } = game;
-	const { odds } = await quoteNow(game);
-	if (!odds || !game.soFar) {
-		return "gone";
-	}
-	let now = recent.get(gid)?.[0];
-	if (!goodFor(now, game, POSSESSION_S)) {
-		now = await working.get(gid);
-	}
-	if (!goodFor(now, game, POSSESSION_S)) {
-		now = await workOut(game, odds);
-	}
 	if (!now) {
 		return "gone";
 	}
@@ -417,7 +429,7 @@ export const livePropStands = async (
 	return stillTaken({
 		americanOdds,
 		price: priceIn(now),
-		was: recent.get(gid)!.map(priceIn),
+		was: (recent.get(game.gid) ?? []).map(priceIn),
 		chance: side === "over" || over === undefined ? over : 1 - over,
 	})
 		? "stands"

@@ -3,13 +3,13 @@ import { FACE_LIFT } from "../sculpt.ts";
 import { headLod, headPose, shareHeads } from "./heads3d.ts";
 
 const v = (f: number, s: number, u: number) => ({ f, s, u });
-// (His neck straight up, him facing forward: along it, forward, his left.)
+// (His skull upright, him facing forward: along it, forward, his left.)
 const UP = { a: v(0, 0, 1), f: v(1, 0, 0), s: v(0, 1, 0) };
 const R = 0.5;
 const S = (2.45 * R) / 400;
-const pose = (neck = UP, look = 0, bow = 0, mid = v(0.2, 0, 6)) => {
+const pose = (skull = UP, middle = v(0.2, 0, 6)) => {
 	const out = new Float32Array(12);
-	headPose(neck, look, bow, mid, R, out);
+	headPose({ skull, middle }, R, out);
 	return {
 		mid: [...out.subarray(0, 3)],
 		x: [...out.subarray(3, 6)],
@@ -17,8 +17,6 @@ const pose = (neck = UP, look = 0, bow = 0, mid = v(0.2, 0, 6)) => {
 		z: [...out.subarray(9, 12)],
 	};
 };
-const dot = (a: number[], b: number[]) =>
-	a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
 const near = (a: number[], b: number[]) => {
 	for (let k = 0; k < 3; k++) {
 		expect(a[k]).toBeCloseTo(b[k]!, 5);
@@ -39,8 +37,9 @@ describe("where a head with depth is, and how it is turned", () => {
 		const big = new Float32Array(12);
 		const small = new Float32Array(12);
 		const turned = { a: v(0, 0.3, 0.95), f: v(1, 0, 0), s: v(0, 0.95, -0.3) };
-		headPose(turned, 20, 0.4, v(0.2, 0, 6), R, big);
-		headPose(turned, 20, 0.4, v(0.2, 0, 6), R, small, size);
+		const neck = { skull: turned, middle: v(0.2, 0, 6) };
+		headPose(neck, R, big);
+		headPose(neck, R, small, size);
 		const at = (o: Float32Array, p: number[]) =>
 			[0, 1, 2].map(
 				(i) =>
@@ -58,50 +57,12 @@ describe("where a head with depth is, and how it is turned", () => {
 			5,
 		);
 	});
-	test("turned on his neck: his face the way his head is turned, his head still upright", () => {
-		const p = pose(UP, 90);
-		// (As the court's own head turns - see figure.ts drawHead: toward his
-		// right, his left being his body's +s.)
+	test("as his skull lies (see neck.ts): his face the way it faces, the three steps square and as long", () => {
+		const k = Math.SQRT1_2;
+		const p = pose({ a: v(k, 0, k), f: v(0, -1, 0), s: v(k, 0, -k) });
 		near(p.z, [0, -S, 0]);
-		near(p.y, [0, 0, -S]);
-		near(p.x, [S, 0, 0]);
-	});
-	test("always three square steps of the same length, whatever his neck does", () => {
-		const k = Math.SQRT1_2;
-		for (const neck of [UP, { a: v(k, 0, k), f: v(k, 0, -k), s: v(0, 1, 0) }]) {
-			for (const look of [0, -40, 75]) {
-				for (const bow of [0, 1, -0.6]) {
-					const p = pose(neck, look, bow);
-					for (const a of [p.x, p.y, p.z]) {
-						expect(Math.hypot(...a)).toBeCloseTo(S, 6);
-					}
-					expect(dot(p.x, p.y) / S / S).toBeCloseTo(0, 5);
-					expect(dot(p.x, p.z) / S / S).toBeCloseTo(0, 5);
-					expect(dot(p.y, p.z) / S / S).toBeCloseTo(0, 5);
-				}
-			}
-		}
-	});
-	test("leant into his stance, his head is held most of the way level", () => {
-		const k = Math.SQRT1_2;
-		// (His neck 45 degrees forward.)
-		const p = pose({ a: v(k, 0, k), f: v(k, 0, -k), s: v(0, 1, 0) });
-		const up = -p.y[2]! / S;
-		const lean = (Math.acos(up) * 180) / Math.PI;
-		expect(lean).toBeGreaterThan(3);
-		expect(lean).toBeLessThan(15);
-		// (Forward of upright, not back.)
-		expect(-p.y[0]!).toBeGreaterThan(0);
-	});
-	test("standing straight, his face level - not turned up to the camera, wherever it is", () => {
-		expect(pose(UP).z[2]! / S).toBeCloseTo(0, 5);
-	});
-	test("bowed, his face down and the crown of his head forward; tipped back, up", () => {
-		const down = pose(UP, 0, 1);
-		expect(down.z[2]! / S).toBeLessThan(-0.5);
-		expect(-down.y[0]! / S).toBeGreaterThan(0.5);
-		const back = pose(UP, 0, -1);
-		expect(back.z[2]! / S).toBeGreaterThan(0.5);
+		near(p.y, [-k * S, 0, -k * S]);
+		near(p.x, [k * S, 0, -k * S]);
 	});
 });
 

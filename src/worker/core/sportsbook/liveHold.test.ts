@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import type { SportsbookBet, SportsbookMarket } from "../../../common/types.ts";
-import { combinedDecimalOdds } from "../../../common/sportsbook.ts";
+import { americanToDecimal } from "../../../common/sportsbook.ts";
 import { PHASE } from "../../../common/constants.ts";
 import {
 	futuresOffWhileLive,
@@ -95,7 +95,7 @@ test("a parlay: back to open at its full price, unless a finished leg sank it", 
 	assert.strictEqual(out.balance, 80);
 	assert.strictEqual(out.bets.length, 1);
 	const reopened = out.bets[0]!;
-	assert.strictEqual(reopened.decimalOdds, combinedDecimalOdds([100, -110]));
+	assert.strictEqual(reopened.decimalOdds, 2 * americanToDecimal(-110));
 	assert.deepStrictEqual(
 		reopened.legs!.map((leg) => leg.result),
 		[undefined, undefined],

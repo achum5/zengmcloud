@@ -326,6 +326,8 @@ import {
 	type LiveSeen,
 } from "../core/sportsbook/liveGames.ts";
 import { liveBoard } from "../core/sportsbook/liveProps.ts";
+import { quoteParlayLinks } from "../core/sportsbook/parlayLinks.ts";
+import type { ParlayLinks } from "../../common/sameGameParlay.ts";
 import {
 	buildCustomGrid,
 	generateTriviaGrid,
@@ -3340,13 +3342,19 @@ const sportsbookPlaceBetSlip = async (info: {
 		americanOdds: number;
 		label: string;
 	}[];
-	// When true, the picks combine into one parlay staked `stake` (odds compound,
-	// all legs must win). Otherwise each pick is its own straight bet.
+	// When true, the picks combine into one parlay staked `stake` (all legs must
+	// win). Otherwise each pick is its own straight bet.
 	parlay?: boolean;
+	// What sportsbookParlayLinks gave for them.
+	links?: ParlayLinks;
 	stake?: number;
 }) => {
 	return sportsbookPlaceBetSlipCore(info);
 };
+
+// How a parlay's picks from one game go together, for its price.
+const sportsbookParlayLinks = async (markets: SportsbookMarket[]) =>
+	quoteParlayLinks(markets);
 
 // Trivia games: fresh puzzle/round on demand. Pure reads - no league writes.
 const triviaNewGrid = async () => {
@@ -9361,6 +9369,7 @@ const api = {
 		sportsbookLiveGame,
 		sportsbookPlaceBet,
 		sportsbookPlaceBetSlip,
+		sportsbookParlayLinks,
 		sportsbookSettle,
 		trivia82Options,
 		trivia82Simulate,

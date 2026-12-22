@@ -1,6 +1,6 @@
 import type { SportsbookMarket } from "../../../common/types.ts";
 import { liveGamesNow, quoteStands } from "./liveGames.ts";
-import { livePropStands } from "./liveProps.ts";
+import { livePropsNow, livePropStands, type Props } from "./liveProps.ts";
 
 // Whether the book takes this bet on a game being played live, at the line and
 // the price it has now or had a moment ago.
@@ -8,6 +8,9 @@ import { livePropStands } from "./liveProps.ts";
 export const checkLiveBet = async (
 	market: SportsbookMarket,
 	americanOdds: number,
+	// The props as they stand, by game, for all the bets being placed together:
+	// a slip of six on one game doesn't have it played out six times.
+	held = new Map<number, Promise<Props | undefined>>(),
 ): Promise<"stands" | "moved" | "gone" | undefined> => {
 	if (!("gid" in market)) {
 		return undefined;
@@ -23,7 +26,8 @@ export const checkLiveBet = async (
 		market.type === "teamGameProp" ||
 		market.type === "gameProp"
 	) {
-		return livePropStands(game, market, americanOdds);
+		const props = held.getOrInsertComputed(game.gid, () => livePropsNow(game));
+		return livePropStands(game, await props, market, americanOdds);
 	}
 
 	// (As a bet made before it: see bets.ts findGameForMarket.)

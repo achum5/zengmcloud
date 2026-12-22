@@ -344,7 +344,22 @@ describe("his own shade on him", () => {
 	});
 
 	test("his neck in the shade of his head", () => {
-		const neck = kept(m, "easy", 0, (i) => heldBy(i, /^neck\d$/) > 0.8);
+		// (Up under his jaw too, where it goes with his skull: see neck.ts.)
+		const kind = MESH_KINDS.indexOf("neck");
+		const skin = new Set<number>();
+		for (let t = 0; t < m.kind.length; t++) {
+			if (m.kind[t] === kind) {
+				for (let c = 0; c < 3; c++) {
+					skin.add(m.tris[t * 3 + c]!);
+				}
+			}
+		}
+		const neck = kept(
+			m,
+			"easy",
+			0,
+			(i) => skin.has(i) && heldBy(i, /^(neck\d|head)$/) > 0.8,
+		);
 		const shins = kept(m, "easy", 0, (i) => heldBy(i, /^shin[LR]$/) > 0.8);
 		expect(neck.count).toBeGreaterThan(20);
 		expect(neck.lamp).toBeLessThan(shins.lamp - 0.1);

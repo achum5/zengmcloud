@@ -5,6 +5,7 @@ import { type ClothFit, clothFitOf, clothKey } from "./clothMoves.ts";
 import type { ShoeCut } from "./gearEra.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { type FingersOn, fingersAtRest, poseFingers } from "./handRig.ts";
+import { type Neck, neckOf, neckPieces, newNeck } from "./neck.ts";
 import {
 	BALL,
 	type Body,
@@ -122,6 +123,11 @@ export type Mesh = {
 	// in, whatever he does (0 - 255: two to a point - out of his uniform, in
 	// it - see tools/court3d-body/shade.py, meshOcclude.ts).
 	shade: Uint8Array;
+	// How some of his skin lies at rest (its normals, a unit 127), told and
+	// not worked out from its faces: his neck, made of few, and his jersey's
+	// top edge over it, painted his skin (see tools/court3d-body/neck.py).
+	// Which points, and three to a point.
+	lies?: { at: Uint16Array; nrm: Int8Array };
 	// His shoe cut lower and higher, and the old canvas shoe (see
 	// ShoeShape): how far each of its points is from where it is, at rest
 	// (heights, three to a point, from `shoeFrom` on) - none if the body was
@@ -389,9 +395,19 @@ export const loadMesh = (): Promise<void> =>
 				}
 			}
 		}
+		const lies =
+			worn.nrmAt && worn.nrm
+				? {
+						at: unpack(worn.nrmAt, (b) => new Uint16Array(b)).map((i) =>
+							i < hands.at ? i : i + hands.added,
+						),
+						nrm: unpack(worn.nrm, (b) => new Int8Array(b)),
+					}
+				: undefined;
 		mesh = {
 			n,
 			nBare,
+			lies,
 			start,
 			counts,
 			bone,
@@ -1580,7 +1596,6 @@ for (const s of ["R", "L"]) {
 }
 const restLen = (from: string, to: string) => len(sub(jt(to), jt(from)));
 export const TORSO_REST = restLen("pelvis", "chest");
-const NECK_REST = restLen("chest", "head");
 
 // Where a parent's turn (rest frame -> posed frame) carries `v`: its f, s,
 // u in CARRIED, to be read before the next.
@@ -1962,27 +1977,6 @@ const shoulderOf = (
 		t * t * (3 - 2 * t),
 	);
 };
-// HIS NECK UNDER HIS HEAD (the court's own head, drawn over him - see
-// figure.ts drawHead): up into it, so far short of its middle (head radii),
-// not stopping under his jaw - side on, his head sits on it rather than
-// perched on the end of it - and as thick as his head is big (poses.ts
-// ATHLETE `head`, a share of his height): half of it the mesh's own neck,
-// the rest growing with his head, so a head drawn bigger than life sits on
-// a neck to carry it (1.2 times the mesh's under a head 0.084 of him, 0.95
-// under one 0.0525 of him).
-const NECK_UNDER = 0.2;
-const NECK_OWN = 0.533;
-const NECK_PER_HEAD = 7.94;
-export const neckGirth = (headOfH: number) =>
-	NECK_OWN + NECK_PER_HEAD * headOfH;
-// (And wider yet up it, out to the back and the sides of his skull - as wide
-// there as his jaw, as deep as from his nape to his throat, as a man's is:
-// a neck the same all the way up had his head hung out over it.)
-const NECK_UP = [
-	["neck1", 1.08],
-	["neck2", 1.2],
-	["head", 1.26],
-] as const;
 // THE PIECES OF A MAN, POSED, KEPT (see poseBones): each body piece's own
 // frame and stretch, all of them in the mesh's order (his fingers' too, as
 // last posed - see handRig.ts poseFingers), and the frames worked out on
@@ -1990,9 +1984,11 @@ const NECK_UP = [
 export type BonesKept = {
 	posed: Posed[];
 	bone: Record<string, Posed>;
-	// (On the way: his neck's carried with his chest, and each shoulder's,
-	// the hung arm and the two halves of his shoulder blade.)
-	neckOn: F3;
+	// (His neck and his skull, as posed; how thick his neck is, 1 as made.)
+	neck: Neck;
+	girth: number;
+	// (On the way: each shoulder's, the hung arm and the two halves of his
+	// shoulder blade.)
 	carry: F3;
 	hung: F3;
 	swung: F3;
@@ -2012,7 +2008,8 @@ export const bonesKept = (): BonesKept => {
 	return {
 		posed: MESH_BONES.map((name) => bone[name] ?? bone.chest!),
 		bone,
-		neckOn: newF3(),
+		neck: newNeck(),
+		girth: 1,
 		carry: newF3(),
 		hung: newF3(),
 		swung: newF3(),
@@ -2034,6 +2031,34 @@ const LOWER_BUILD = 0.65;
 // (Nor his hips and thighs quite: his weight is in his chest and shoulders
 // first.)
 const HIP_BUILD = 0.8;
+// HIS NECK, UNDER HIS HEAD AND WITH IT: the pieces that hold the skin of it,
+// from his shoulders up to the round of his skull, as his neck's own bones
+// have them (see neck.ts) - the rest of him as he was (see gpu/men.ts
+// headTurned).
+export const turnNeck = (
+	kept: BonesKept,
+	sk: Skeleton,
+	H: number,
+	headR: number,
+	look: number,
+	bow: number,
+	tilt = 0,
+): Neck => {
+	const { neck, bone, girth } = kept;
+	neckOf(sk, H, headR, look, bow, neck);
+	neckPieces(
+		neck,
+		H,
+		headR,
+		girth,
+		look,
+		tilt,
+		bone.neck1!,
+		bone.neck2!,
+		bone.head!,
+	);
+	return neck;
+};
 export const poseBones = (
 	sk: Skeleton,
 	body: Body,
@@ -2047,6 +2072,11 @@ export const poseBones = (
 	// The radius of the head he is drawn with, his neck under it (see
 	// figure.ts headRadius): his own, if not said.
 	headR = body.headR,
+	// His head on it (see neck.ts neckOf): turned so far (degrees), bowed or
+	// tipped back, his face up so much more with his eyes (radians).
+	look = 0,
+	bow = 0,
+	tilt = 0,
 ): Posed[] => {
 	const { bone: fr } = kept;
 	const H = body.H;
@@ -2104,26 +2134,6 @@ export const poseBones = (
 		c(out.s, rest.s);
 		return out;
 	};
-	// (His neck and his head on it: one frame, each its own - his head
-	// turned on it to see the ball, see sculpt.ts meshRig.)
-	const neck = swungFrom(
-		fr.neck2!.fr,
-		REST.chest!,
-		chest,
-		REST.neck!,
-		sk.chest,
-		sk.head,
-	);
-	const head = fr.head!.fr;
-	copyV(head.h, neck.h);
-	copyV(head.a, neck.a);
-	copyV(head.f, neck.f);
-	copyV(head.s, neck.s);
-	const neckAx = Math.max(
-		0.6,
-		(apart(sk.head, sk.chest) - body.headR * NECK_UNDER) / (NECK_REST * H),
-	);
-	const neckG = girth * neckGirth(headR / H);
 	torso("pelvis", hipG);
 	between(fr.spine1!.fr, pelvis, chest, 0.25);
 	torso("spine1", (hipG + waistG) / 2);
@@ -2134,11 +2144,8 @@ export const poseBones = (
 	between(fr.spine4!.fr, pelvis, chest, 0.85);
 	torso("spine4", chestG);
 	torso("chest", chestG);
-	between(fr.neck1!.fr, carried(kept.neckOn, REST.neck!, sk.chest), neck, 0.5);
-	for (const [name, wider] of NECK_UP) {
-		fr[name]!.ax = neckAx;
-		fr[name]!.rad = neckG * wider;
-	}
+	kept.girth = girth;
+	turnNeck(kept, sk, H, headR, look, bow, tilt);
 	const limb = (
 		l: Limb,
 		s: "R" | "L",
@@ -2586,11 +2593,17 @@ const PELVIS = MESH_BONES.indexOf("pelvis");
 // carry it: an arm raised over his head doesn't fold the skin of his
 // armpit in on itself.
 let dq = new Float64Array(0);
-const turnsOf = (bones: Posed[], H: number) => {
+const turnsOf = (
+	bones: Posed[],
+	H: number,
+	// (These of them only.)
+	from = 0,
+	to = bones.length,
+) => {
 	if (dq.length < bones.length * 8) {
 		dq = new Float64Array(bones.length * 8);
 	}
-	for (let i = 0; i < bones.length; i++) {
+	for (let i = from; i < to; i++) {
 		const P = bones[i]!.fr;
 		const R0 = REST_OF[i]!;
 		// R = posed axes x rest axes, transposed (f, s, u as x, y, z): each
@@ -2699,8 +2712,13 @@ let posedFlat = new Float64Array(0);
 // piece at rest, each piece's turn and move to posed, and where each point
 // is held in each piece's frame.)
 export const MESH_REST = REST_FLAT;
-export const meshTurns = (bones: Posed[], H: number): Float64Array => {
-	turnsOf(bones, H);
+export const meshTurns = (
+	bones: Posed[],
+	H: number,
+	from = 0,
+	to = bones.length,
+): Float64Array => {
+	turnsOf(bones, H, from, to);
 	return dq;
 };
 export const meshLocals = (

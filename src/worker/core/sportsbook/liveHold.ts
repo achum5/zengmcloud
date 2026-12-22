@@ -1,9 +1,9 @@
 import { PHASE } from "../../../common/constants.ts";
 import {
-	combinedDecimalOdds,
 	marketGid,
 	SPORTSBOOK_PRESEASON_GRANT,
 } from "../../../common/sportsbook.ts";
+import { parlayDecimalOdds } from "../../../common/sameGameParlay.ts";
 import type {
 	Game,
 	ScheduleGame,
@@ -160,7 +160,13 @@ const reopen = (bet: SportsbookBet): SportsbookBet => {
 		...open,
 		legs: bet.legs.map(({ result: _legResult, ...leg }) => leg),
 		// (A parlay that won is stored at what it paid, its pushed legs out.)
-		decimalOdds: combinedDecimalOdds(bet.legs.map((leg) => leg.americanOdds)),
+		decimalOdds: parlayDecimalOdds(
+			bet.legs.map(({ americanOdds, market }) => ({
+				americanOdds,
+				gid: marketGid(market),
+			})),
+			bet.links,
+		),
 	};
 };
 

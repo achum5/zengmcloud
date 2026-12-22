@@ -68,6 +68,8 @@ const PART = Object.fromEntries(PARTS.map((p, k) => [p.name, k])) as Record<
 	number
 >;
 const SHORTS_BITS = (1 << PART.shortsR!) | (1 << PART.shortsL!);
+const TRUNK_BITS = (1 << PART.trunkR!) | (1 << PART.trunkL!);
+const NECK_KIND = MESH_KINDS.indexOf("neck");
 const PART_OF = PARTS.map(({ of }) => BONES.map((b) => of.test(b)));
 const SHORTS_KIND = MESH_KINDS.map((k) => k.startsWith("shorts"));
 
@@ -182,6 +184,11 @@ export const partsOf = (m: Mesh, i: number, kind: number): number => {
 	if (SHORTS_KIND[kind]) {
 		const side = MESH_KINDS[kind]!.endsWith("L") ? "L" : "R";
 		return held | (1 << PART[`shorts${side}`]!);
+	}
+	// (His neck's skin up under his jaw goes with his skull - see neck.ts -
+	// and is in the shade of his head all the same.)
+	if (kind === NECK_KIND) {
+		return (held & ~HEAD_OF) | TRUNK_BITS;
 	}
 	// (Their seat is of the leg of them it is over: shaded by it, it was
 	// darker all along where the two are joined.)
@@ -443,7 +450,7 @@ const HEAD_REST = (() => {
 	return Math.hypot(up.f - R.h.f, up.s - R.h.s, up.u - R.h.u);
 })();
 // (His neck's piece stops so far short of where his head is, head radii:
-// see meshBody.ts NECK_UNDER.)
+// see gpu/men.ts NECK_UNDER.)
 const HEAD_UP = 0.2;
 export const placeCapsules = (
 	c: Capsules,

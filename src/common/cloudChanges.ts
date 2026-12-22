@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1850,
+		n: 1852,
 		date: "2026-12-22",
 		text: "3D games: the TV camera is now where a real broadcast's is, higher up and a little wider, and it holds its zoom during a possession instead of drifting in and out. The fans along the bottom of the screen are cleaned up too: no more blocky bodies, pointy arms or black wall. If you moved or zoomed the camera yourself, press Reset TV under the gear, Camera, to see the new view.",
+	},
+	{
+		n: 1851,
+		date: "2026-12-22",
+		text: "3D players have real necks: shaped like a man's, with the muscles running up behind the ears, and they now bend and turn with the head the way a spine does, at every angle.",
+	},
+	{
+		n: 1850,
+		date: "2026-12-22",
+		text: "Same game parlays in the Sportsbook. Put as many picks from one game as you like in a parlay, and mix them with picks from other games, live games too. Picks from the same game are priced together, so ones that tend to happen together pay less than they would multiplied. Only picks that can't all win are turned down, and if a player sits out, his pick comes off and the rest is priced again.",
 	},
 	{
 		n: 1849,
