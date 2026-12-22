@@ -55,6 +55,7 @@ import {
 import {
 	benchStates,
 	boardAt,
+	floorBoardAt,
 	bowlLookOf,
 	drawStands,
 	courtsideNow,
@@ -1236,6 +1237,7 @@ export const prepGpu = (
 	const shown = !!fl && cut !== "sheet";
 	const penned = cut !== "oldSheet" && sc.penGl !== null;
 	const screen = boardAt(f.tl, f.moment.t);
+	const low = floorBoardAt(f.tl, f.moment.t);
 	// The baskets built in Blender, once they are in (see props.ts): drawn
 	// by the card among the men - the rims and nets, the clocks' faces left
 	// to the pen. (Not somewhere else on the floor, nor under test without
@@ -1252,7 +1254,7 @@ export const prepGpu = (
 	const tinted = f.venue?.tint;
 	const builtLook = built
 		? {
-				...propsLookOf(f, screen),
+				...propsLookOf(f, low),
 				rimPx: RIM_MIN_CSS * (f.cssPx ?? 1),
 				...(tinted
 					? { light: ((tinted[0] + tinted[1] + tinted[2]) / 3) ** 2.5 }
@@ -1262,7 +1264,7 @@ export const prepGpu = (
 	// And the scorer's table, the rows behind it (see props.ts).
 	const tableLook =
 		shown && penned && !f.venue && cut !== "props"
-			? tableLookOf(f, screen)
+			? tableLookOf(f, low)
 			: undefined;
 	const table = tableLook ? propsReady(gl, "sideline") : undefined;
 	// And the seats on the floor: the chairs, the steps, the coolers.
@@ -1304,9 +1306,8 @@ export const prepGpu = (
 			period: f.period ?? "",
 		};
 		const alt = boardAlt(f.moment.t);
-		const ribbon = f.arena.boards.ribbon[screen];
 		sc.boardSent += boardPaint(gl, board, {
-			pic: (name, ft) => boardPicture(jb, name, ft, screen, alt, live, ribbon),
+			pic: (name) => boardPicture(jb, name, screen, alt, live),
 			owner: jb,
 		});
 	}
@@ -1365,7 +1366,7 @@ export const prepGpu = (
 	const under = shown
 		? // (The furthest first: what is see-through over what is behind it.)
 			[
-				...hoopsAndBalls(f, screen, !!built, !!nets),
+				...hoopsAndBalls(f, low, !!built, !!nets),
 				...(venue?.among ?? []),
 			].toSorted((a, b) => b.depth - a.depth)
 		: [];
@@ -1460,7 +1461,7 @@ export const prepGpu = (
 		// sent to the card ahead of the picture (see bowlGl.ts paint).
 		gl.activeTexture(gl.TEXTURE0);
 		if (fl && !f.venue) {
-			floorScreens(f.arena, screen, !!(table && tableLook), (img) =>
+			floorScreens(f.arena, low, !!(table && tableLook), (img) =>
 				floorSent(gl, fl, img),
 			);
 		}
@@ -1797,7 +1798,7 @@ export const prepGpu = (
 			dressFloor(
 				f,
 				painter,
-				screen,
+				low,
 				() => {},
 				tabled,
 				seated,

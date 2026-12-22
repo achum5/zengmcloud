@@ -6,11 +6,11 @@ import type {
 	LiveGameLeader,
 	LiveScore,
 } from "./types.ts";
-import { ballAfterScore, winProb } from "./winProb.ts";
+import { ballAfterScore, liveSpread } from "./winProb.ts";
 
 // WHAT THERE IS TO SAY ABOUT A GAME BEING PLAYED LIVE, besides its score:
-// who's leading each team and with what, how each quarter went, the chances
-// each has from here, the run somebody's on.
+// who's leading each team and with what, how each quarter went, the spread
+// from here, the run somebody's on.
 //
 // All of it from the game's own row, which every device has from the tip
 // (it's hidden, not held back - see worker/util/liveGameGate.ts): when each
@@ -201,29 +201,24 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 		}
 	}
 
-	let homeChance: number | undefined;
+	let spread: number | undefined;
 	if (at) {
 		const overtime = at.period >= book.numPeriods;
 		const regS = periodEnds[book.numPeriods - 1] ?? periodEnds.at(-1)!;
 		const start = periodEnds[at.period - 1] ?? 0;
 		const ball =
 			last && last.t >= start ? ballAfterScore(played - last.t) : 0.5;
-		homeChance = Math.round(
-			100 *
-				winProb({
-					margin: score.pts[0] - score.pts[1],
-					secs: Math.max(
-						0,
-						(overtime ? periodEnds[at.period]! : regS) - played,
-					),
-					overtime,
-					spread: book.spread ?? 0,
-					regS,
-					// (The team scored on has the ball.)
-					ball: last?.side === 1 ? ball : 1 - ball,
-				}),
-		);
-		homeChance = Math.min(99, Math.max(1, homeChance));
+		const expected = liveSpread({
+			margin: score.pts[0] - score.pts[1],
+			secs: Math.max(0, (overtime ? periodEnds[at.period]! : regS) - played),
+			overtime,
+			spread: book.spread ?? 0,
+			regS,
+			// (The team scored on has the ball.)
+			ball: last?.side === 1 ? ball : 1 - ball,
+		});
+		// (To the half point, as a line is.)
+		spread = Math.round(expected * 2) / 2;
 	}
 
 	const run = currentRun(scored);
@@ -232,7 +227,7 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 		leaders,
 		leadChanges,
 		...(biggestLead ? { biggestLead } : {}),
-		...(homeChance !== undefined ? { homeChance } : {}),
+		...(spread !== undefined ? { spread } : {}),
 		...(run ? { run } : {}),
 	};
 };

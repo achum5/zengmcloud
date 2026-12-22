@@ -272,6 +272,8 @@ const trainers = (team: TrainingTeam, n: number): CrewMember[] => {
 // Sat up on a table, in a tub, a recliner, on a stool: his hips this high
 // over what he sits on.
 const HIPS_OVER = 0.25;
+// (And with his legs out along it, his heels on it.)
+const LEGS_OUT_OVER = 0.36;
 // THE TUBS (as training.py has them: TUB_W, TUB_L less its walls; its
 // middle so far back from its spot): the water in one, how high it stands
 // (the room's floor up), where his hips are in it - low enough that it
@@ -341,11 +343,39 @@ const ON_MAT: [AnimName, number][] = [
 	["stretch", 6000],
 	["talk", 4000],
 ];
+// Sat on it, his legs out: down them for his toes, and back on his hands.
+const LEGS_OUT: [AnimName, number][] = [
+	["legsOut", 6000],
+	["reachToes", 14_000],
+	["legsOut", 5000],
+	["reachToes", 12_000],
+];
 
-// A trainer stood at the side of a man sat up on a table: this far out from
-// the middle of it (its half width is 1.15 ft).
-const KNEE_SIDE = 2;
+// A TRAINER AT WORK ON HIM: at his ankle, the man sat back up the table with
+// his legs out along it and his feet at its end (so far back from his usual
+// place on the end of it), the trainer stood at the table's side by it (never past its end,
+// in front of him), taping it; at his
+// shoulders, the man sat on a stool turned out to the room, the trainer
+// stood behind him.
+const BACK_UP_IT = 2.75;
+const AT_ANKLE = { on: 0.35, out: 2.05 };
+// (Behind him.)
+const BEHIND = 1.35;
+const TAPES: [AnimName, number][] = [
+	["tend", 13_000],
+	["tendTell", 5000],
+	["tend", 9000],
+	["tendTell", 4000],
+];
+const WORKS: [AnimName, number][] = [
+	["tend", 8000],
+	["tendTell", 6000],
+	["tend", 11_000],
+	["tendTell", 4000],
+];
 
+// Turned out to the room (the cameras' side).
+const OUT_YAW = Math.PI / 2;
 // On the mat, facing out into the room (toward the tables, the window).
 const MAT_YAW = -0.15;
 
@@ -412,7 +442,7 @@ export const stageTraining = ({
 
 	// WHERE: the tables first (the hurt on them), then the tub, a recliner,
 	// the mat, the rest by turns.
-	type Kind = "table" | "tub" | "recliner" | "mat" | "floor";
+	type Kind = "table" | "stool" | "tub" | "recliner" | "mat" | "floor";
 	const tables = shuffled(sp.tables);
 	const recliners = shuffled(sp.recliners);
 	const tubs = shuffled(sp.tubs);
@@ -423,10 +453,11 @@ export const stageTraining = ({
 		}
 	};
 	take(tables[0], "table");
-	take(tables[1], "table");
+	take(shuffled(sp.stools.filter((s) => s.y > 0))[0], "stool");
 	take(tubs[0], "tub");
 	take(recliners[0], "recliner");
 	take(sp.mat, "mat");
+	take(tables[1], "table");
 	take(tables[2], "table");
 	take(recliners[1], "recliner");
 	take(tables[3], "table");
@@ -442,10 +473,28 @@ export const stageTraining = ({
 		}
 		const { s, kind } = place;
 		used.set(kind, [...(used.get(kind) ?? []), s]);
-		if (kind === "table") {
+		if (kind === "table" && s === tables[0]) {
+			// (The first of them, having an ankle taped.)
+			at(
+				p.pid,
+				loopBeats(ahead(s, -BACK_UP_IT), s.angle, [["legsOut", 20_000]]),
+				"legsOut",
+				s.z + LEGS_OUT_OVER,
+				true,
+			);
+		} else if (kind === "table") {
 			at(
 				p.pid,
 				loopBeats(s, s.angle, ON_TABLE[k % ON_TABLE.length]!),
+				"sitListen",
+				s.z + HIPS_OVER,
+				true,
+			);
+		} else if (kind === "stool") {
+			// (Turned round on it to the room.)
+			at(
+				p.pid,
+				loopBeats(s, OUT_YAW, ON_TABLE[k % ON_TABLE.length]!),
 				"sitListen",
 				s.z + HIPS_OVER,
 				true,
@@ -471,86 +520,59 @@ export const stageTraining = ({
 			);
 		} else if (kind === "mat") {
 			// (Turned out to the room.)
-			at(p.pid, loopBeats(ahead(s, -0.6), MAT_YAW, ON_MAT), "stretch");
-		} else {
-			// (Sat down on the mat beside him, legs out, leaning back on his
-			// hands - off to his side, never in front of him, his head at the
-			// stood man's waist where the cameras see the two of them.)
 			at(
 				p.pid,
-				loopBeats({ x: s.x + 0.6, y: s.y + 1.4 }, MAT_YAW + 0.3, [
-					["sitFloor", 20_000],
-				]),
-				"sitFloor",
+				loopBeats({ x: s.x - 1.7, y: s.y + 0.5 }, MAT_YAW, LEGS_OUT),
+				"legsOut",
+			);
+		} else {
+			// (Stood beside him, behind him as the cameras see the two of them.)
+			at(
+				p.pid,
+				loopBeats({ x: s.x - 0.6, y: s.y - 1.7 }, MAT_YAW + 0.2, ON_MAT),
+				"stretch",
 			);
 		}
 	});
 
-	// THE TRAINERS: one stood at the side of the first man on a table, by
-	// his knee and turned to him; one at the side of the next, on his stool
-	// or stood; one at the counter, or by the boots if a man is in a
-	// recliner. (Never down on a knee in front of a man sat up on a table,
-	// his face in the man's lap - Alex 2026-12-05: "it looks sexual".)
+	// THE TRAINERS: one at the side of the first man's table, taping his
+	// near ankle; one behind the next on his stool, at work on his shoulders; one at the
+	// counter, or by the boots if a man is in a recliner. (Never down on a
+	// knee in front of a man sat up on a table, his face in the man's lap -
+	// Alex 2026-12-05: "it looks sexual".)
 	const onTables = used.get("table") ?? [];
+	const manOn = (s: RoomSpot) => men[order.findIndex((o) => o.s === s)]!.pid;
 	const cast = trainers(team, 3);
 	const t0 = onTables[0];
 	if (t0) {
 		const d = dirOf(t0);
-		// (Out past the table's side, level with his knee; turned to it.)
 		const spot = {
-			x: t0.x + d.x * 0.7 + d.y * KNEE_SIDE,
-			y: t0.y + d.y * 0.7 - d.x * KNEE_SIDE,
+			x: t0.x + d.x * AT_ANKLE.on + d.y * AT_ANKLE.out,
+			y: t0.y + d.y * AT_ANKLE.on - d.x * AT_ANKLE.out,
 		};
-		const knee = ahead(t0, 1.1);
 		at(
 			TRAINER_PID,
-			loopBeats(spot, Math.atan2(knee.y - spot.y, knee.x - spot.x), [
-				["talk", 7000],
-				["hips", 12_000],
-				["talk", 5000],
-				["crossed", 14_000],
-			]),
-			"hips",
+			loopBeats(spot, Math.atan2(d.x, -d.y), TAPES, {
+				pid: manOn(t0),
+				part: "ankleL",
+				how: "wrap",
+				ms: 2400,
+			}),
+			"tend",
 		);
 	}
-	const t1 = onTables[1];
+	const t1 = used.get("stool")?.[0];
 	if (t1) {
-		// (Its stool: the nearest to its table, at its side.)
-		const stool = sp.stools.toSorted(
-			(a, b) =>
-				Math.hypot(a.x - t1.x, a.y - t1.y) - Math.hypot(b.x - t1.x, b.y - t1.y),
-		)[0];
-		if (stool && rng() < 0.5) {
-			at(
-				TRAINER_PID - 1,
-				loopBeats(stool, stool.angle + 0.5, [
-					["sitTalk", 8000],
-					["sitListen", 14_000],
-					["sitTalk", 5000],
-				]),
-				"sitListen",
-				stool.z + HIPS_OVER,
-				true,
-			);
-		} else {
-			const side = sp.trainers.toSorted(
-				(a, b) =>
-					Math.hypot(a.x - t1.x, a.y - t1.y) -
-					Math.hypot(b.x - t1.x, b.y - t1.y),
-			)[0];
-			if (side) {
-				at(
-					TRAINER_PID - 1,
-					loopBeats(side, side.angle + 0.35, [
-						["talk", 6000],
-						["crossed", 12_000],
-						["talk", 4000],
-						["hips", 8000],
-					]),
-					"crossed",
-				);
-			}
-		}
+		at(
+			TRAINER_PID - 1,
+			loopBeats({ x: t1.x, y: t1.y - BEHIND }, OUT_YAW, WORKS, {
+				pid: manOn(t1),
+				part: "shoulders",
+				how: "work",
+				ms: 2000,
+			}),
+			"tend",
+		);
 	}
 	const third =
 		(used.get("recliner")?.length ?? 0) > 0 && sp.cart
@@ -600,21 +622,43 @@ export const stageTraining = ({
 			30,
 		),
 	]);
-	// In close on the first man on a table, the trainer at his side.
+	// In close on the first man on a table, side on: his ankle being taped.
 	if (t0) {
+		const mid = ahead(t0, -0.4);
 		add(
 			11_000,
 			[
-				[6.5, 7.5, 5, 6.5],
-				[-6.5, 7.5, -5, 6.5],
-				[1.5, 8.5, 0.5, 7.5],
+				[-7, 4.5, -6, 3.8],
+				[-5.5, 2.5, -5, 2],
+				[-4, 6.5, -3.4, 5.8],
+				[-2, 7.5, -1.6, 6.8],
+				[3, 7.5, 2.4, 6.8],
 			].map(([x0, y0, x1, y1]) =>
 				across(
-					{ x: t0.x + x0!, y: t0.y + y0!, z: 5.6 },
-					{ x: t0.x + x1!, y: t0.y + y1!, z: 5.2 },
-					{ x: t0.x, y: t0.y + 1, z: 4.3 },
+					{ x: mid.x + x0!, y: mid.y + y0!, z: 5.6 },
+					{ x: mid.x + x1!, y: mid.y + y1!, z: 5.2 },
+					{ x: mid.x, y: mid.y, z: 4.2 },
 					11,
-					9,
+					9.5,
+				),
+			),
+		);
+	}
+	// The next, a trainer at his shoulders: the two of their faces.
+	if (t1) {
+		add(
+			9000,
+			[
+				[-3.2, 7.5, -2.4, 6.8],
+				[1.5, 8, 0.8, 7],
+				[5, 6.5, 4.2, 6],
+			].map(([x0, y0, x1, y1]) =>
+				across(
+					{ x: t1.x + x0!, y: t1.y + y0!, z: 5.7 },
+					{ x: t1.x + x1!, y: t1.y + y1!, z: 5.4 },
+					{ x: t1.x, y: t1.y - 0.5, z: 4.6 },
+					8.5,
+					7.4,
 				),
 			),
 		);
@@ -666,15 +710,17 @@ export const stageTraining = ({
 		add(
 			10_000,
 			[
+				[5.5, -6.5],
+				[7, -4],
 				[9.5, 2.2],
 				[10, 0.5],
 			].map(([dx, dy]) =>
 				across(
-					{ x: mat.x + dx!, y: mat.y + dy!, z: 5.6 },
-					{ x: mat.x + dx! - 0.8, y: mat.y + dy! - 0.8, z: 5.3 },
-					{ x: mat.x + 0.8, y: mat.y, z: 2.8 },
-					13,
+					{ x: mat.x + dx!, y: mat.y + dy!, z: 4 },
+					{ x: mat.x + dx! - 0.8, y: mat.y + dy! * 0.86, z: 3.7 },
+					{ x: mat.x + 0.2, y: mat.y, z: 1.9 },
 					11,
+					9.6,
 				),
 			),
 		);

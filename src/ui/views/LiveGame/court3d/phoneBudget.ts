@@ -35,7 +35,7 @@ export const PHONE_PAGE_MB = {
 // the sounds.
 export const PHONE_TAB_MB = {
 	builders: 450,
-	// ... and while a game is built whole before its 3D comes up (see
+	// ... and while enough of a game is built before its 3D comes up (see
 	// buildFirst.ts), nothing of the 3D on the page: the builders have the
 	// 3D's own share of the tab too - two at their most, the game's parts
 	// staged side by side (see stageCourt.ts SIDE BY SIDE). Measured at an

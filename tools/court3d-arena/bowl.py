@@ -716,7 +716,13 @@ def band(name, us, d0, z0, d1, z1, period=None):
         ua, ub = us[i], us[i + 1]
         pts = [P(ua, d0, z0), P(ub, d0, z0), P(ub, d1, z1), P(ua, d1, z1)]
         uvs = None
-        if period:
+        if name == "ribbon":
+            # (By the feet round it out here, not the path's: a corner is
+            # longer the further out it is, and the picture would be drawn
+            # out along it.)
+            s0, s1 = (f / RIBBON_ROUND for f in ribbon_ft(ua, ub, d0))
+            uvs = [(s0, 0), (s1, 0), (s1, 1), (s0, 1)]
+        elif period:
             ta = board_u(ua)
             tb = ta + (ub - ua)
             k = math.floor(ta / period + 1e-9)
@@ -748,6 +754,21 @@ def board_u(u):
     # (A strip's quads each start at one of the samples - the seam among
     # them - so none runs over it.)
     return (u - BOARD_SEAM) % L + BOARD_PHASE
+
+
+# The ribbons' u: the feet round them of RIBBON_ROUND, the middle of the far
+# side at the middle of a picture (the game goes round as many pictures as
+# that is: see bowlGl.ts RIBBON).
+RIBBON_ROUND = 1200.0
+RIBBON_MID = 3.5 * BOARD_P
+
+
+def ribbon_ft(ua, ub, d):
+    run = run_at(d)
+    at = lambda u: float(np.interp(u % L, _US, run))
+    along = lambda u: (at(u) - at(BOARD_SEAM)) % run[-1]
+    fa = RIBBON_MID + along(ua) - along(u_of_x_far(COURT_W / 2))
+    return fa, fa + (at(ub) - at(ua)) % run[-1]
 
 
 BOARD_CUTS = [BOARD_SEAM] + [
@@ -4112,7 +4133,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

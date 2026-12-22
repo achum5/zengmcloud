@@ -2,20 +2,26 @@ import { detailAt, onDetailChange } from "./detail.ts";
 import { coarseHere } from "./here.ts";
 import { logLine } from "./runLog.ts";
 
-// EVERY PHONE BUILDS EACH GAME WHOLE BEFORE ITS 3D COMES UP. The two
-// heaviest things a 3D game does are its picture on the page and the
-// builder staging the game beside it (see stageCourt.ts): measured at an
-// iPhone's size (WebKit, 12-20), the builder is 300-400 MB of the tab
-// whenever it is up, more than anything left of the page to cut - and an
-// iPhone 15 let go of the page about a second after its builder began, the
-// picture up (Ben's logs, 12-18). So a phone builds the game first, nothing
-// of the 3D on the page meanwhile, then plays it with no builder beside it
-// (see Court3D's BuildingFirst, stageCourt.ts stageFirst) - every phone,
-// every game: not only one found to have run out, remembered for a month
-// (2026-12-20 to the same day: one bad moment and a phone with room to
-// spare built first for a month - Alex, 2026-12-20, wants a phone to play
-// every time, the same way, nothing learned from a bad moment kept). A
-// computer plays at once, as ever.
+// A PHONE BUILDS ENOUGH OF A GAME TO START ON BEFORE ITS 3D COMES UP. The
+// two heaviest things a 3D game does are its picture made ready on the page
+// and the builder staging the game (see stageCourt.ts), and at the same
+// moment they were what an iPhone 15 let go of the page over, about a second
+// after its builder began (Ben's logs, 12-18). So on a phone one follows the
+// other: first the part the page is on, nothing of the 3D on the page (see
+// Court3D's useBuiltFirst, stageCourt.ts stageFirst); then the picture made
+// ready, no builder up; then the rest of the game, one builder beside the
+// picture, its men's heads with depth waiting till it is done (faces.ts).
+//
+// (The whole game was built first from 2026-12-20 to 12-22, the builder
+// then 300-400 MB of the tab: half a minute and more from the tap to the
+// picture on Alex's iPhone. A builder holds far less since. Measured at an
+// iPhone's size (WebKit, tools/court3d-memory/budget.ts gate, 12-22): the
+// tab 1,460 MB at most with the rest built beside the picture, 1,443 with
+// the game built whole first, the line 1,780 - the picture up 22 s after
+// the tap, not 92, in a box several times slower than a phone.)
+//
+// Every phone, every game: nothing learned from a bad moment kept (Alex,
+// 2026-12-20). A computer plays at once, as ever.
 
 // THE PAGE GONE IN A 3D GAME: a 3D picture up on it, the page visible, and
 // the page not left, hidden or loaded again - iOS let go of it for its
@@ -63,8 +69,8 @@ const lookForGone = () => {
 	}
 };
 
-// Whether this device builds a game whole first, and why - undefined: it
-// plays at once.
+// Whether this device builds enough of a game first, and why - undefined:
+// its 3D comes up at once.
 export const buildFirstHere = (): string | undefined => {
 	if (!coarseHere()) {
 		return undefined;

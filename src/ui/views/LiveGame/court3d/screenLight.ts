@@ -29,7 +29,10 @@ export const ledColor = (color: string): string => {
 	if (most < 24) {
 		return color;
 	}
-	const k = (255 * DRIVE + most * (1 - DRIVE)) / most;
+	// (A gray one less so, the grayer the less: a near-black turned up was a
+	// pale mauve board, the little color in it all there was to see.)
+	const drive = DRIVE * Math.min(1, (most - Math.min(...rgb)) / most / 0.4);
+	const k = (255 * drive + most * (1 - drive)) / most;
 	return `#${rgb
 		.map((v) =>
 			Math.min(255, Math.round(v * k))
