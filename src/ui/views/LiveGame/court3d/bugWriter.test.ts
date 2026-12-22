@@ -111,7 +111,7 @@ describe("writeBug, for a league's own bug", () => {
 		assert.strictEqual(fouls[0].textContent, "FOUL LIMIT");
 		assert.strictEqual(fouls[1].textContent, "FOULS: 2");
 		assert.strictEqual(bonus[0].style.visibility, undefined);
-		assert.strictEqual(bonus[1].style.visibility, "visible");
+		assert.strictEqual(bonus[1].style.visibility, "");
 		writeBug(
 			refs,
 			shown,
@@ -142,7 +142,7 @@ describe("writeBug, for a league's own bug", () => {
 
 	test("fouls moved over for the bonus mark, and back", () => {
 		const fouls: [ReturnType<typeof el>, ReturnType<typeof el>] = [
-			el({ fmt: "FOULS: {n}", bonusShift: "-11cqw" }),
+			el({ fmt: "FOULS: {n}", bonusShift: "-11cqw 0cqw" }),
 			el({ fmt: "FOULS: {n}" }),
 		];
 		const bonus: [ReturnType<typeof el>, ReturnType<typeof el>] = [el(), el()];
@@ -151,10 +151,10 @@ describe("writeBug, for a league's own bug", () => {
 		const write = (b: [boolean, boolean]) =>
 			writeBug(refs, shown, now({ fouls: ["", ""], counts: [2, 2], bonus: b }));
 		write([true, true]);
-		assert.strictEqual(fouls[0].style.transform, "translateX(-11cqw)");
-		assert.strictEqual(fouls[1].style.transform, undefined);
+		assert.strictEqual(fouls[0].style.translate, "-11cqw 0cqw");
+		assert.strictEqual(fouls[1].style.translate, undefined);
 		write([false, true]);
-		assert.strictEqual(fouls[0].style.transform, "");
+		assert.strictEqual(fouls[0].style.translate, "");
 	});
 
 	test("the default bug's fouls as they come", () => {
@@ -179,6 +179,9 @@ describe("writeBug, for a league's own bug", () => {
 			bonus: piece("bonus"),
 			awayBonus: piece("awayBonus"),
 			homeBonus: piece("homeBonus"),
+			bothBonus: piece("bothBonus"),
+			notBothBonus: piece("notBothBonus"),
+			noShotClock: piece("noShotClock"),
 		};
 		const bug = {
 			querySelectorAll: () => Object.values(pieces),
@@ -190,14 +193,23 @@ describe("writeBug, for a league's own bug", () => {
 				.filter(([, p]) => p.style.visibility !== "hidden")
 				.map(([k]) => k);
 		writeBug(refs, shown, now({ bonus: [false, false] }));
-		assert.deepStrictEqual(seen(), ["noBonus"]);
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus"]);
 		writeBug(refs, shown, now({ bonus: [false, true] }));
-		assert.deepStrictEqual(seen(), ["bonus", "homeBonus"]);
+		assert.deepStrictEqual(seen(), ["bonus", "homeBonus", "notBothBonus"]);
 		writeBug(refs, shown, now({ bonus: [true, true] }));
-		assert.deepStrictEqual(seen(), ["bonus", "awayBonus", "homeBonus"]);
+		assert.deepStrictEqual(seen(), [
+			"bonus",
+			"awayBonus",
+			"homeBonus",
+			"bothBonus",
+		]);
 		// A new period: back to before.
 		writeBug(refs, shown, now({}));
-		assert.deepStrictEqual(seen(), ["noBonus"]);
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus"]);
+		writeBug(refs, shown, now({ shot: "" }));
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus", "noShotClock"]);
+		writeBug(refs, shown, now({}));
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus"]);
 	});
 
 	test("a side's end of the bar slid out while its BONUS mark shows, and back", () => {
@@ -219,5 +231,34 @@ describe("writeBug, for a league's own bug", () => {
 		writeBug(refs, shown, now({ bonus: [false, true] }));
 		assert.strictEqual(awayLogo.style.translate, "");
 		assert.strictEqual(homeBox.style.translate, "2cqw");
+	});
+
+	test("a word for a break put up by its own piece, the clock's gone with the play", () => {
+		const word = el();
+		const play = el({ when: "play" });
+		const stopped = el({ when: "break" });
+		const bug = {
+			querySelectorAll: () => [play, stopped],
+		} as unknown as HTMLDivElement;
+		const refs = {
+			...refsOf({}),
+			bug: { current: bug },
+			break: { current: word },
+		};
+		const shown = bugShown();
+		const seen = () => [play, stopped].map((p) => p.style.visibility);
+		writeBug(refs, shown, now({}));
+		assert.strictEqual(word.textContent, "");
+		assert.deepStrictEqual(seen(), ["", "hidden"]);
+		writeBug(refs, shown, now({ clock: "HALF", shot: "" }));
+		assert.strictEqual(word.textContent, "HALF");
+		assert.deepStrictEqual(seen(), ["hidden", ""]);
+		writeBug(refs, shown, now({ clock: "END Q3", shot: "" }));
+		assert.strictEqual(word.textContent, "END 3RD");
+		writeBug(refs, shown, now({ clock: "12:00" }));
+		assert.strictEqual(word.textContent, "");
+		assert.deepStrictEqual(seen(), ["", "hidden"]);
+		writeBug(refs, shown, now({ clock: "FINAL/OT", shot: "" }));
+		assert.strictEqual(word.textContent, "FINAL/OT");
 	});
 });

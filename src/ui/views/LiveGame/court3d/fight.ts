@@ -1,0 +1,325 @@
+// THE FIGHT FOR IT: a miss is not always one man's as it comes down. A hand
+// gets to it, up among the rest of them, and it is knocked loose again - up
+// off his fingertips, out to a man of his, back to himself - and it is
+// somebody's only after that.
+//
+// NBA tracking (SportVU 2015-16, 25 a second, 21 games, 986 misses the clock
+// ran on): 15% of them had a hand on them and were in the air again, on
+// gravity alone, after it - one man within 5 ft of it 10%, three 17%, five
+// 37%. Off the hand of a man of the side that got it 65% (his own, bobbled,
+// 25%), the other side's 35%; 0.6 s till it was somebody's at the median, a
+// third of those over a second loose down on the floor first; and up half a
+// foot or more off the hand on 9% of misses. Ours, knocked out to him only
+// when no way off the rim got it to him: 9% of missed jumpers (NBA 14%), and
+// never out of his own hands and back.
+//
+// Which misses are fought for, by whose hand and for how long is drawn here,
+// as NBA ones were - the director leaves the time for it, as far as the
+// game's clock lets it (see Director.foughtOver), and who really is under it
+// then is board.ts's (see tipFor). The man the game gives the rebound to
+// gets it either way.
+
+import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
+import { releaseAt } from "./poses.ts";
+import { hash01 } from "./stepper.ts";
+
+type Pt3 = { x: number; y: number; z: number };
+
+const FALL = 32.2;
+const BALL_LOW = 0.39;
+
+// (Of ours a few have nobody near enough under them: those come down as they
+// would have.)
+const FOUGHT = 0.23;
+// Two hands on it before his: of those up for grabs this long (s), this many.
+const TWICE_LEAST = 0.55;
+const TWICE = 0.5;
+// Whose hand: the man's who gets it, a mate's of his, one of theirs - and
+// how long after it he has it (s): each row the 0th, 10th, 25th, 50th, 75th,
+// 90th of a hundred, and the most of it.
+export type Hand = "self" | "mate" | "other";
+const WHOSE: [Hand, number][] = [
+	["self", 0.25],
+	["mate", 0.4],
+	["other", 0.35],
+];
+const SHARES = [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1];
+const LASTS: Record<Hand, readonly number[]> = {
+	self: [0.2, 0.22, 0.28, 0.38, 0.48, 0.8, 1],
+	mate: [0.26, 0.32, 0.42, 0.6, 1, 1.3, 1.5],
+	other: [0.26, 0.34, 0.44, 0.7, 1, 1.4, 1.6],
+};
+export const LEG_LEAST = 0.2;
+// How it goes off a hand (ft/s): up, and across the floor. The same rows of
+// a hundred, NBA hands it was in the air off for 0.24 s or more.
+export type Tap = { up: number; across: number };
+const UP: Record<"self" | "off", readonly number[]> = {
+	self: [-2, 1, 3.5, 5.5, 8, 11, 13],
+	off: [-9, -7, -2, 2.5, 9, 11.5, 13],
+};
+const ACROSS: Record<"self" | "off", readonly number[]> = {
+	self: [0.5, 1.6, 3.8, 5.7, 9.8, 12.4, 14],
+	off: [2, 3.8, 6.3, 10.5, 16, 19, 20.3],
+};
+
+const rowAt = (row: readonly number[], v: number): number => {
+	let k = 1;
+	while (k < SHARES.length - 1 && v > SHARES[k]!) {
+		k++;
+	}
+	const f = (v - SHARES[k - 1]!) / (SHARES[k]! - SHARES[k - 1]!);
+	return row[k - 1]! + (row[k]! - row[k - 1]!) * f;
+};
+
+const whoseAt = (v: number): Hand => {
+	let w = v;
+	for (const [k, share] of WHOSE) {
+		if (w < share) {
+			return k;
+		}
+		w -= share;
+	}
+	return "other";
+};
+
+// Off whose hand, the nth on it, at t (ms).
+export const tapOf = (r: number, t: number, whose: Hand, n = 0): Tap => {
+	const k = whose === "self" ? "self" : "off";
+	const at = Math.round(t) + n * 977;
+	return {
+		up: rowAt(UP[k], hash01(r * 71 + 5, at)),
+		across: rowAt(ACROSS[k], hash01(r * 83 + 17, at)),
+	};
+};
+// (One nobody drew: as they went at the median.)
+export const TAP: Tap = { up: 2.5, across: 9 };
+
+export type Fight = {
+	whose: Hand;
+	// From the first hand on it till he has it (s).
+	lasts: number;
+};
+
+// Is the miss off the rim at t (ms) to r fought for, and how.
+export const fightOver = (r: number, t: number): Fight | undefined => {
+	const at = Math.round(t);
+	if (hash01(r * 29 + 13, at) >= FOUGHT) {
+		return undefined;
+	}
+	const whose = whoseAt(hash01(r * 41 + 7, at));
+	return { whose, lasts: rowAt(LASTS[whose], hash01(r * 53 + 19, at)) };
+};
+
+// One the director left the time for (`lasts` ms, till he has it at `top`),
+// as the floor has it: whose hand first, how many of them, and how it goes
+// off each.
+export type Fought = {
+	whose: Hand;
+	lasts: number;
+	taps: readonly Tap[];
+};
+export const foughtAs = (r: number, top: number, lasts: number): Fought => {
+	const at = Math.round(top);
+	let whose = whoseAt(hash01(r * 59 + 11, at));
+	if (whose === "self" && lasts > SELF_MOST * 1000) {
+		whose = "mate";
+	}
+	const twice =
+		whose !== "self" &&
+		lasts >= TWICE_LEAST * 1000 &&
+		hash01(r * 67 + 31, at) < TWICE;
+	return {
+		whose,
+		lasts: lasts / 1000,
+		taps: (twice ? [0, 1] : [0]).map((n) => tapOf(r, top, whose, n)),
+	};
+};
+
+// OFF A HAND AND TO THE NEXT. A ball knocked loose at `at`, s seconds before
+// a man has it: how high he takes it - up for it again, over his head, at
+// his chest, or off the floor on the hop - and how it goes to him there: of
+// the ways there are, the one nearest how the hand sent it (`tap`).
+export type Taking = "board" | "catchHigh" | "catch" | "snatch";
+const VZ = [-9, 13] as const;
+const UP_OFF = 2;
+const ACROSS_OFF = 9;
+export const ACROSS_MOST = 20.3;
+// (He goes this far for it at his ease, ft/s, and this much faster is as
+// costly as a kick NBA hands seldom give it.)
+const GOES = 6.5;
+const GOES_OFF = 3;
+// The time it takes him at the least (s): up off the floor for it (with the
+// rest of them, a beat behind), or only his hands up to it. And how high he
+// goes (ft).
+const WAYS: { how: Taking; least: number; peaks: readonly number[] }[] = [
+	{ how: "board", least: 0.3, peaks: [0.4, 1.1, 1.8, 2.5] },
+	{ how: "catchHigh", least: LEG_LEAST, peaks: [0] },
+	{ how: "catch", least: 0.3, peaks: [0] },
+];
+// (Off the floor as fast as this of how it came down, as board.ts has it.)
+const FLOOR_UP = 0.7;
+const FLOOR_ON = 0.75;
+const DOWN_AT = [-6, -2, 1, 4, 7, 10] as const;
+const IN = 1;
+
+// His hands doing each (see poses.ts), over his feet and out in front of him.
+const handsMemo = new Map<Taking, { u: number; f: number }>();
+export const handsFor = (how: Taking): { u: number; f: number } => {
+	let v = handsMemo.get(how);
+	if (!v) {
+		v = releaseAt(how, how === "catch" || how === "catchHigh" ? 0.3 : 0.36);
+		handsMemo.set(how, v);
+	}
+	return v;
+};
+
+export type Loose = {
+	how: Taking;
+	// Where he is as he takes it, the ball then, and how high he goes.
+	spot: Pt;
+	C: Pt3;
+	peak: number;
+	// Down on the floor first: where, and how long after the hand (s).
+	hop?: { F: Pt3; s: number };
+	cost: number;
+};
+
+// (`P` where he is as it is knocked loose; `ways` how he may take it, any of
+// them if unsaid.)
+export const looseTo = (
+	at: Pt3,
+	s: number,
+	P: Pt,
+	tap: Tap,
+	ways?: readonly Taking[],
+): Loose | undefined => {
+	const dx = P.x - at.x;
+	const dy = P.y - at.y;
+	const d = Math.sqrt(dx * dx + dy * dy);
+	const ux = d > 0.1 ? dx / d : 1;
+	const uy = d > 0.1 ? dy / d : 0;
+	let best: Loose | undefined;
+	// Knocked this fast across, and up: where that has him, and the cost.
+	const look = (
+		how: Taking,
+		f: number,
+		z: number,
+		peak: number,
+		vz: number,
+		// The ball across the floor, over how much of its pace (s).
+		over: number,
+		hop?: { fall: number },
+	) => {
+		if (vz < VZ[0] || vz > VZ[1]) {
+			return;
+		}
+		// As far toward him as NBA hands knock it, if he is that far off - at
+		// the least far enough that he gets to it.
+		const near = Math.max(0.6, d - f);
+		const far = Math.max(
+			Math.min(near, tap.across * over),
+			Math.min(near, near - GOES * s),
+		);
+		const v = far / over;
+		if (v > ACROSS_MOST) {
+			return;
+		}
+		const spot = { x: at.x + ux * (far + f), y: at.y + uy * (far + f) };
+		if (
+			spot.x < IN ||
+			spot.x > COURT_W - IN ||
+			spot.y < IN ||
+			spot.y > COURT_H - IN
+		) {
+			return;
+		}
+		const goes = Math.abs(d - far - f) / s;
+		const cost =
+			Math.abs(vz - tap.up) / UP_OFF +
+			Math.abs(v - tap.across) / ACROSS_OFF +
+			Math.max(0, goes - GOES) / GOES_OFF;
+		if (!best || cost < best.cost) {
+			best = {
+				how,
+				spot,
+				C: { x: at.x + ux * far, y: at.y + uy * far, z },
+				peak,
+				cost,
+				...(hop
+					? {
+							hop: {
+								F: {
+									x: at.x + ux * v * hop.fall,
+									y: at.y + uy * v * hop.fall,
+									z: BALL_LOW,
+								},
+								s: hop.fall,
+							},
+						}
+					: {}),
+			};
+		}
+	};
+	for (const { how, least, peaks } of WAYS) {
+		if (s < least || (ways && !ways.includes(how))) {
+			continue;
+		}
+		const h = handsFor(how);
+		for (const peak of peaks) {
+			const z = h.u + peak;
+			look(how, h.f, z, peak, (z - at.z) / s + (FALL * s) / 2, s);
+		}
+	}
+	if (!ways || ways.includes("snatch")) {
+		const h = handsFor("snatch");
+		for (const vz of DOWN_AT) {
+			const fall =
+				(vz + Math.sqrt(vz * vz + 2 * FALL * Math.max(0, at.z - BALL_LOW))) /
+				FALL;
+			const s2 = s - fall;
+			if (s2 < 0.08) {
+				continue;
+			}
+			const up = FLOOR_UP * (FALL * fall - vz);
+			const z = BALL_LOW + up * s2 - (FALL * s2 * s2) / 2;
+			if (z < h.u - 0.6 || z > h.u + 0.8) {
+				continue;
+			}
+			look("snatch", h.f, z, 0, vz, fall + FLOOR_ON * s2, { fall });
+		}
+	}
+	return best;
+};
+
+// HIS OWN, out of his hands at z, `peak` ft up at the top of his jump, and in
+// them again s seconds on: his hands still up on the way down (or stood there
+// under it), or up for it again (`again` ft).
+export const SELF_MOST = 1;
+// (His feet down, and this long to go again, s.)
+const AGAIN = 0.1;
+const AGAIN_PEAKS = [0.4, 1.1, 1.8] as const;
+export type Own = { z: number; again?: number; cost: number };
+export const ownBack = (
+	z: number,
+	peak: number,
+	s: number,
+	tap: Tap,
+): Own | undefined => {
+	const u = handsFor("board").u;
+	let best: Own | undefined;
+	const look = (to: number, again?: number) => {
+		const up = (to - z) / s + (FALL * s) / 2;
+		const cost = Math.abs(up - tap.up) / UP_OFF;
+		if (up <= VZ[1] && (!best || cost < best.cost)) {
+			best = { z: to, cost, ...(again === undefined ? {} : { again }) };
+		}
+	};
+	look(u + Math.max(0, peak - (FALL * s * s) / 2));
+	const down = Math.sqrt((2 * peak) / FALL) + AGAIN;
+	for (const again of AGAIN_PEAKS) {
+		if (s >= down + Math.sqrt((2 * again) / FALL)) {
+			look(u + again, again);
+		}
+	}
+	return best;
+};

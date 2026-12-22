@@ -5,13 +5,15 @@ import { pow } from "../sameMath.ts";
 // runs together what NBA men keep apart: out at the arc, where they stand,
 // and in by the rim, where a man who won't shoot it is hardly ever thrown it.
 // Asked about 27,562 touches of the set half court (81 SportVU games, none of
-// them the planner's own), it had a man who was not to shoot it catch the
-// next pass inside 8 ft twice as often as he did, at 8 to 12 ft 1.6 times,
-// out at 24 to 28 ft 0.88 - the same early in a trip and late, off a board
-// and not, in the 21 games and in the 60. With 6 s and more left, when most
-// passes go to him, ours went in by the rim so: caught inside 12 ft and
-// passed on 7.0 times in 100 trips, NBA 3.4 (with this 5.2; most of the rest from
-// there being more of our men in there, above all after an offensive board).
+// them the planner's own), each team with a style of its own as in the game
+// (SYS_LEAN in systems.ts: as different as NBA teams, which made for 1.4 times
+// as many in there again), it had a man who was not to shoot it catch the next
+// pass inside 8 ft 2.3 times as often as he did, at 8 to 12 ft 1.75, out at 24
+// to 28 ft 0.86. With 6 s and more left, when most passes go to him, ours went
+// in by the rim so: caught inside 12 ft and passed on 10 times in 100 trips,
+// NBA 3.4 (with this 6.7; most of the rest from there being more of our men
+// in there, above all after an offensive board). Fit it again when the planner
+// or the styles change.
 //
 // So each place is as likely as the planner has it times how much likelier
 // NBA ones were, by how far from the rim - and each man as likely as his
@@ -22,7 +24,7 @@ import { pow } from "../sameMath.ts";
 // Every 4 ft from 2 ft out, the last from 38 ft on: how much each place is to
 // count for the planner's catches to come out as theirs, against the shooter's
 // and the man keeping it, all taken together.
-const WHERE = [0.41, 0.45, 0.55, 0.7, 0.74, 0.81, 1.04, 0.86, 0.93, 1.06];
+const WHERE = [0.33, 0.37, 0.47, 0.6, 0.67, 0.79, 1.06, 0.88, 0.88, 0.83];
 
 // How much likelier than the planner has it, caught r ft from the rim.
 export const caughtAtOdds = (r: number): number => {

@@ -85,11 +85,10 @@ export const BUS_STYLE: RoomStyle = {
 		zip: "#9a9da2",
 	},
 	emit: {
-		// (The day outside, bright and a little cool through the tint.)
-		window: ["#e6edf2", 1.25],
 		led: ["#3f7dff", 2.4],
 		readingLight: ["#fff4e0", 2.5],
 	},
+	outside: { of: ["window"], what: "road" },
 	fleck: ["floor"],
 	pic: ["fabric", "rackGrille"],
 	surface: { aisle: "woodFloor" },

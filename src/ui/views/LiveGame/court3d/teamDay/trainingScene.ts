@@ -132,9 +132,8 @@ export const TRAINING_STYLE: RoomStyle = {
 	logo: ["padLogo"],
 	// (Its tables' stuffed pads: vinyl, wiped down all day.)
 	surface: { pad: "vinyl" },
-
 	inside: ([x0, x1, y0, y1, h]) => [x0!, x1!, y0!, y1!, 0, h!],
-	exposure: -0.5,
+	exposure: 0.1,
 };
 
 // Its spots (see training.py SPOT_KINDS).

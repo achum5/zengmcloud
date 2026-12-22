@@ -45,6 +45,16 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { type Carom, caromFrom, caromOf, farCost } from "./carom.ts";
+import {
+	type Fought,
+	LEG_LEAST,
+	looseTo,
+	type Own,
+	ownBack,
+	SELF_MOST,
+	TAP,
+	type Taking,
+} from "./fight.ts";
 import { boxesOut } from "./glass.ts";
 import { releaseAt } from "./poses.ts";
 
@@ -91,12 +101,13 @@ const tipHands = (): { u: number; f: number } => {
 // WHEN NO WAY OFF THE RIM GETS IT TO HIM (or only past men of theirs, flat
 // out): a man right under where it comes down - his own, or theirs - gets a
 // fingertip to it, and it is knocked out to him. Tried when the best way
-// off the rim is as costly as this; as costly as this itself. The man who
-// tips it is this near where he goes up for it (ft) as it comes down; it
-// flies off his hand to the man who gets it in between these (ms), no
-// farther than this (ft); he comes in toward it, to no nearer than this,
-// no more than this far (ft) - knocked out to where he is.
+// off the rim is as costly as this; as costly as TIP_COST itself. The man
+// who tips it is TIP_NEAR of where he goes up for it (ft) as it comes down;
+// it flies off his hand to the man who gets it in between TIP_FLY (ms), no
+// farther than TIP_FAR (ft).
 const TIP_OVER = 1.4;
+// (Fought for, and no way of it this good: not.)
+const FIGHT_MOST = 5;
 // The kinds of miss the game's line on it stands for (see director.ts
 // shootAtRim), and how costly a kind other than the one it was.
 const kindsFor = (finish: Finish | undefined, was: ShotKind): ShotKind[] =>
@@ -113,21 +124,37 @@ const KIND_COST = 0.3;
 // Taken no sooner than this off the rim (s): about as soon as the director
 // has a man up for one (see reboundOff).
 const LEAST_OFF = 0.04;
-const TIP_COST = 0.7;
+const TIP_COST = 1.4;
 const TIP_NEAR = 3.5;
-const TIP_FLY: [number, number] = [380, 1100];
+const TIP_FLY: [number, number] = [380, 1600];
 const TIP_FAR = 22;
-// ...and off his fingertips no faster than this across the floor (ft/s): a
-// tap, not a throw. NBA misses, the ball over 5 ft up turning 60 degrees or
-// more on its way down to the man who gets it, then on 4 ft or more to his
-// hands (SportVU 2015-16, 60 games, 263 such: median 10.8 ft/s, this the
-// 90th percentile; 21 held out, 95, 17.5). Ours, its flight only as long as
-// the game had him take it in, went on off the hand at up to 31 ft/s -
-// back the way it came, flat, into his hands from the elbow: 20 ft/s or
-// more 2.0 a game, NBA 0.47.
-const TIP_PACE = 20.3;
-const TIP_IN = 7;
-const TIP_GAP = 5;
+// (Off his fingertips no faster across the floor than a tap sends it: see
+// ACROSS_MOST in fight.ts. NBA misses, the ball over 5 ft up turning 60
+// degrees or more on its way down to the man who gets it, then on 4 ft or
+// more to his hands (SportVU 2015-16, 60 games, 263 such: median 10.8 ft/s,
+// that the 90th percentile; 21 held out, 95, 17.5). Ours, its flight only as
+// long as the game had him take it in, went on off the hand at up to 31
+// ft/s - back the way it came, flat, into his hands from the elbow: 20 ft/s
+// or more 2.0 a game, NBA 0.47.)
+// The second hand on it, this long after the first (ms), and no farther off
+// it than he goes in that (ft); and of the first hands, this many looked on
+// from.
+const SECOND_IN = [240, 320, 420, 540] as const;
+const SECOND_FAR = 6;
+const SECOND_FROM = 12;
+const SECOND_WAYS: readonly Taking[] = ["board", "catchHigh"];
+// This much the worse for each foot he is off it.
+const TIP_OFF_IT = 0.15;
+// Off another's hand than the one it was drawn to be; and up for grabs this
+// much longer or shorter than there was time left for (s).
+const WHOSE_COST = 0.6;
+const LASTS_OFF = 0.5;
+// The more men this near where he goes up for it (ft), the more hands up at
+// it (NBA: tipped 10% of the time with one within 5 ft of it, 35% with
+// five): worth this for each of them, up to so many.
+const CROWD = 5;
+const CROWD_WORTH = 0.2;
+const CROWD_MOST = 4;
 const BOARD_BALL_R = 0.39;
 // Off the floor it comes up this much of as fast as it came down (and on
 // across it at this much of its pace), as the director has it.
@@ -200,6 +227,19 @@ export type BoardAsk = {
 	// Who shot it.
 	shooter: number;
 	seed: number;
+	// Fought for, as the director left the time for it (see fight.ts): a hand
+	// on it first, or two, before it comes to him.
+	fought?: Fought;
+};
+
+// A hand on it, up for it at the top of his jump: who, where the ball is and
+// when, where he goes up from, and how high.
+export type BoardTip = {
+	pid: number;
+	at: Pt3;
+	t: number;
+	spot: Pt;
+	peak: number;
 };
 
 export type BoardPick = {
@@ -207,9 +247,15 @@ export type BoardPick = {
 	// Off the floor on the hop (where and when it hits the floor), not in
 	// the air.
 	hop?: { F: Pt3; land: number };
-	// Knocked out to him off another man's fingertips: who, where his hand
-	// is and when, where he goes up from, and how high.
-	tip?: { pid: number; at: Pt3; t: number; spot: Pt; peak: number };
+	// Knocked loose on the way to him, off a man's fingertips - his own,
+	// bobbled, or another's - and off another's after that.
+	tips?: BoardTip[];
+	// How he takes it off the last of them (see fight.ts), and when he is up
+	// for it first, if not as he takes it (his own, bobbled) - and how high
+	// he goes up for it again then, if he does.
+	how?: Taking;
+	upAt?: number;
+	again?: number;
 	// At the rim, out of the play there (ms).
 	A: number;
 	out: number;
@@ -462,6 +508,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 	);
 	let best: BoardPick | undefined;
 	const tries: FoundShot[] = [];
+	const men = theirs.concat(mine);
 	// (Tried again, half as many again a little wider, if none got there.)
 	const wide: [number, number] = [ask.flight[0] * 0.95, ask.flight[1] * 1.05];
 	const passes = function* () {
@@ -470,6 +517,29 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 			yield* shotTries(side, ask.from, wide, want, rand, BOARD_TRIES / 2);
 		}
 	};
+	// FOUGHT FOR (see fight.ts): of the ways it comes off the rim, one that
+	// comes down to a hand there, and off it. (Nobody under any of them: come
+	// down with like the rest.)
+	if (ask.fought) {
+		for (const f of shotTries(
+			side,
+			ask.from,
+			ask.flight,
+			want,
+			rand,
+			BOARD_TRIES,
+		)) {
+			if (kinds.includes(f.kind)) {
+				tries.push(f);
+			}
+		}
+		const tip = tipFor(ask, tries, men, atOf, boxing, drawn);
+		if (tip && tip.score < FIGHT_MOST) {
+			picked(side, tip.found);
+			return tip;
+		}
+		tries.length = 0;
+	}
 	for (const f of passes()) {
 		const play = f.play;
 		if (!kinds.includes(f.kind)) {
@@ -615,7 +685,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		}
 	}
 	if (!best || best.score > TIP_OVER) {
-		const tip = tipFor(ask, tries, theirs.concat(mine), atOf, boxing, drawn);
+		const tip = tipFor(ask, tries, men, atOf, boxing, drawn);
 		if (tip && (!best || tip.score < best.score)) {
 			best = tip;
 		}
@@ -627,7 +697,18 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 };
 
 // The way off the rim (of those tried) that comes down to a man's
-// fingertips right where he is, and on off them to the man who gets it.
+// fingertips right where he is, and on off them to the man who gets it - his
+// own, up for it himself and it out of his hands, or another's.
+type First = {
+	f: FoundShot;
+	A: number;
+	out: number;
+	tip: BoardTip;
+	// Into his own hands again.
+	own?: Own;
+	// (What it costs before he is looked at.)
+	score: number;
+};
 const tipFor = (
 	ask: BoardAsk,
 	tries: FoundShot[],
@@ -636,114 +717,252 @@ const tipFor = (
 	boxing: (A: number) => boolean[] | undefined,
 	drawn: Carom,
 ): BoardPick | undefined => {
-	const { side, R, top } = ask;
+	const { side, top, fought } = ask;
 	const rim = { x: rimX(side), y: COURT_H / 2 };
 	const dir = attackDir(side);
 	const glassX = rimX(side) + dir * 1.25;
 	const th = tipHands();
-	const hands = boardHands();
-	let best: BoardPick | undefined;
+	const least = fought ? LEG_LEAST * 1000 : TIP_FLY[0];
+	const tapAt = (n: number) => fought?.taps[n] ?? TAP;
+	// Up for it with the ball at B: where he goes up from.
+	const under = (B: Pt3): Pt | undefined => {
+		if ((B.x - glassX) * -dir < 0.4) {
+			return undefined;
+		}
+		const b0 = { x: B.x - rim.x, y: B.y - rim.y };
+		const bl = Math.hypot(b0.x, b0.y);
+		const back = bl > 0.5 ? { x: b0.x / bl, y: b0.y / bl } : { x: -dir, y: 0 };
+		const spot = { x: B.x + back.x * th.f, y: B.y + back.y * th.f };
+		return inside(spot, IN_FROM) ? spot : undefined;
+	};
+	const firsts: First[] = [];
 	for (const f of tries) {
 		const play = f.play;
-		const A = R + f.handoff;
+		const A = ask.R + f.handoff;
 		const out = A + play.end.t;
 		const e = play.end;
-		for (let t = out + 80; t <= top - TIP_FLY[0]; t += 40) {
+		let base: number | undefined;
+		for (let t = out + 80; t <= top - least; t += 40) {
 			if (top - t > TIP_FLY[1]) {
 				continue;
 			}
 			const s = (t - out) / 1000;
-			const B = after(e.p, e.v, s);
-			const peak = B.z - th.u;
-			if (e.v.z - BOARD_G * s > 2 || peak < PEAK[0] || peak > PEAK[1]) {
+			const at = after(e.p, e.v, s);
+			const peak = at.z - th.u;
+			if (peak < PEAK[0]) {
+				break;
+			}
+			if (e.v.z - BOARD_G * s > 2 || peak > PEAK[1]) {
 				continue;
 			}
-			if ((B.x - glassX) * -dir < 0.4) {
+			const spot = under(at);
+			if (!spot) {
 				continue;
 			}
-			const b0 = { x: B.x - rim.x, y: B.y - rim.y };
-			const bl = Math.hypot(b0.x, b0.y);
-			const back =
-				bl > 0.5 ? { x: b0.x / bl, y: b0.y / bl } : { x: -dir, y: 0 };
-			const tspot = { x: B.x + back.x * th.f, y: B.y + back.y * th.f };
-			if (!inside(tspot, IN_FROM)) {
-				continue;
+			if (base === undefined) {
+				base = (fought ? 0 : TIP_COST) + farCost(caromOf(play, rim), drawn);
+				if (missStyleOf(side, ask.from, play) !== ask.style) {
+					base += 0.5;
+				}
+				if (f.kind !== ask.kind) {
+					base += KIND_COST;
+				}
+				base += Math.abs(A + lineOf(play) - ask.line) / 400;
+				base += Math.max(0, play.decided - 1600) / 2000 + lingerCost(play);
 			}
-			// (The man right there, not up with the shot.)
-			let who: BoardMan | undefined;
+			const lasts = (top - t) / 1000;
+			// (Where the most of them are, and for as long as there was time.)
 			let near = TIP_NEAR;
+			let who: BoardMan | undefined;
+			let crowd = 0;
 			for (const m of men) {
 				const q = atOf(m, t - BOARD_UP_MS);
-				const d = Math.hypot(q.x - tspot.x, q.y - tspot.y);
+				const d = Math.hypot(q.x - spot.x, q.y - spot.y);
+				crowd += d < CROWD ? 1 : 0;
 				if (d < near) {
 					near = d;
 					who = m;
 				}
 			}
-			if (!who) {
-				continue;
+			const score =
+				base +
+				(fought
+					? Math.abs(lasts - fought.lasts) / LASTS_OFF -
+						Math.min(crowd, CROWD_MOST) * CROWD_WORTH
+					: 0);
+			// (Out of his own hands, and back into them.)
+			if (fought?.taps.length === 1 && lasts <= SELF_MOST) {
+				const own = ownBack(at.z, peak, lasts, tapAt(0));
+				if (own) {
+					firsts.push({
+						f,
+						A,
+						out,
+						tip: { pid: ask.r, at, t, spot, peak },
+						own,
+						score:
+							score + own.cost + (fought.whose === "self" ? 0 : WHOSE_COST),
+					});
+				}
 			}
-			// He comes in toward it, from where he is, at his ease - out to
-			// where it is knocked.
-			const inTo = (P: Pt): Pt => {
-				const u = { x: B.x - P.x, y: B.y - P.y };
-				const l = Math.hypot(u.x, u.y) || 1;
-				const k = Math.min(Math.max(0, l - TIP_GAP), TIP_IN);
-				return { x: P.x + (u.x / l) * k, y: P.y + (u.y / l) * k };
-			};
-			const on = boxing(A);
-			const { go, way, P, pace } = leaveFor(ask, inTo, A, on, false);
-			const spot = inTo(P);
-			const far = Math.hypot(B.x - spot.x, B.y - spot.y);
-			if (far > TIP_FAR || !inside(spot, IN_FROM)) {
-				continue;
-			}
-			// (Off the hand to his: no faster than a tap sends it.)
-			if (
-				(Math.max(0, far - hands.f) * 1000) / Math.max(1, top - t) >
-				TIP_PACE
-			) {
-				continue;
-			}
-			let score =
-				TIP_COST +
-				farCost(caromOf(play, rim), drawn) +
-				Math.max(0, pace - PACE_EASY) / PACE_COST +
-				near * 0.15 +
-				Math.abs(far - 10) / 20;
-			if (on && !on[way]) {
-				score += BOX_COST;
-			}
-			if (missStyleOf(side, ask.from, play) !== ask.style) {
-				score += 0.5;
-			}
-			if (f.kind !== ask.kind) {
-				score += KIND_COST;
-			}
-			const line = A + lineOf(play);
-			score += Math.abs(line - ask.line) / 400;
-			score += Math.max(0, play.decided - 1600) / 2000 + lingerCost(play);
-			score += Math.hypot(spot.x - ask.was.x, spot.y - ask.was.y) / 15;
-			if (!best || score < best.score) {
-				const C = {
-					x: spot.x + ((B.x - spot.x) / (far || 1)) * hands.f,
-					y: spot.y + ((B.y - spot.y) / (far || 1)) * hands.f,
-					z: hands.u + PEAK[0],
-				};
-				best = {
-					found: f,
+			// (The man right there, not up with the shot.)
+			if (who) {
+				const whose = who.team === ask.team ? "mate" : "other";
+				firsts.push({
+					f,
 					A,
 					out,
-					line,
-					C,
-					spot,
-					peak: PEAK[0],
-					go,
-					way,
-					score,
-					tip: { pid: who.pid, at: B, t, spot: tspot, peak },
-				};
+					tip: { pid: who.pid, at, t, spot, peak },
+					score:
+						score +
+						near * TIP_OFF_IT +
+						(fought && fought.whose !== whose ? WHOSE_COST : 0),
+				});
 			}
+		}
+	}
+	firsts.sort((a, b) => a.score - b.score);
+	let best: BoardPick | undefined;
+	const take = (
+		a: First,
+		score: number,
+		{ go, way }: Leave,
+		pick: Pick<BoardPick, "C" | "spot" | "peak" | "tips"> & Partial<BoardPick>,
+	) => {
+		if (!best || score < best.score) {
+			best = {
+				found: a.f,
+				A: a.A,
+				out: a.out,
+				line: a.A + lineOf(a.f.play),
+				go,
+				way,
+				score,
+				...pick,
+			};
+		}
+	};
+	const wayCost = (a: First, leave: Leave, spot: Pt) => {
+		const on = boxing(a.A);
+		return (
+			Math.max(0, leave.pace - PACE_EASY) / PACE_COST +
+			Math.max(0, leave.pace - PACE_HARD) * PACE_HARD_COST +
+			(on && !on[leave.way] ? BOX_COST : 0) +
+			Math.hypot(spot.x - ask.was.x, spot.y - ask.was.y) / 15
+		);
+	};
+	// Back into his own hands as he comes down, or up again.
+	const again = (a: First, own: Own) => {
+		const { at, t, spot, peak } = a.tip;
+		const leave = leaveFor(
+			{ ...ask, top: t },
+			() => spot,
+			a.A,
+			boxing(a.A),
+			false,
+		);
+		if (leave.pace > PACE_MOST) {
+			return;
+		}
+		const down = upTo(leave.P, leave.v, leave.go, t, spot).at(top);
+		take(a, a.score + wayCost(a, leave, spot), leave, {
+			C: {
+				x: down.x - (spot.x - at.x),
+				y: down.y - (spot.y - at.y),
+				z: own.z,
+			},
+			spot,
+			peak,
+			how: "board",
+			upAt: t,
+			...(own.again === undefined ? {} : { again: own.again }),
+			tips: [a.tip],
+		});
+	};
+	// Off the last hand on it (the first, or one after it) into his: from
+	// where he is as he goes, his way to it.
+	const last = (a: First, tips: BoardTip[], cost: number) => {
+		const { at, t } = tips.at(-1)!;
+		const s = (top - t) / 1000;
+		const tap = tapAt(tips.length - 1);
+		const leave = leaveFor(
+			ask,
+			(q) => looseTo(at, s, q, tap)?.spot ?? q,
+			a.A,
+			boxing(a.A),
+			false,
+		);
+		const to = looseTo(at, s, leave.P, tap);
+		if (
+			!to ||
+			leave.pace > PACE_MOST ||
+			Math.hypot(at.x - to.spot.x, at.y - to.spot.y) > TIP_FAR ||
+			!inside(to.spot, IN_FROM)
+		) {
+			return;
+		}
+		take(a, a.score + cost + to.cost + wayCost(a, leave, to.spot), leave, {
+			C: to.C,
+			spot: to.spot,
+			peak: to.peak,
+			how: to.how,
+			tips,
+			...(to.hop ? { hop: { F: to.hop.F, land: t + to.hop.s * 1000 } } : {}),
+		});
+	};
+	// TWICE: off that hand to another there, and off his to the man who gets
+	// it.
+	if (fought && fought.taps.length > 1) {
+		for (const a of firsts.slice(0, SECOND_FROM)) {
+			for (const ms of SECOND_IN) {
+				const t = a.tip.t + ms;
+				if (top - t < least) {
+					break;
+				}
+				for (const m of men) {
+					if (m.pid === a.tip.pid) {
+						continue;
+					}
+					const q = atOf(m, t - BOARD_UP_MS);
+					if (
+						Math.hypot(q.x - a.tip.at.x, q.y - a.tip.at.y) >
+						SECOND_FAR + th.f
+					) {
+						continue;
+					}
+					const to = looseTo(a.tip.at, ms / 1000, q, tapAt(0), SECOND_WAYS);
+					if (!to || Math.hypot(to.spot.x - q.x, to.spot.y - q.y) > TIP_NEAR) {
+						continue;
+					}
+					last(
+						a,
+						[
+							a.tip,
+							{
+								pid: m.pid,
+								at: to.C,
+								t,
+								spot: to.spot,
+								peak: Math.max(PEAK[0], to.peak),
+							},
+						],
+						to.cost,
+					);
+				}
+			}
+		}
+		if (best) {
+			return best;
+		}
+	}
+	for (const a of firsts) {
+		if (best && (best as BoardPick).score <= a.score) {
+			break;
+		}
+		if (a.own) {
+			again(a, a.own);
+		} else {
+			last(a, [a.tip], 0);
 		}
 	}
 	return best;
@@ -758,6 +977,9 @@ export type BoardBall = {
 	// The ball in his hands (its index), and whether it came off the floor.
 	hold: number;
 	hop: boolean;
+	// Off a man's hand on the way (see fight.ts), and how long after that he
+	// has it (ms).
+	fought?: number;
 	r: number;
 	top: number;
 	A: number;
@@ -765,6 +987,8 @@ export type BoardBall = {
 	flight: [number, number];
 	play: ShotPlay;
 };
+// (Over this high (ft) it is off a hand, not the floor.)
+const HAND_OVER = 3;
 export const boardBall = (
 	ball: readonly BallSeg[],
 	side: Side,
@@ -781,15 +1005,30 @@ export const boardBall = (
 	);
 	const s1 = ball[i];
 	const s2 = ball[i + 1];
-	// Off the rim into his hands - or down on the floor, and up off it
-	// into them on the hop.
+	// Off the rim into his hands - or off a hand on the way, or down on the
+	// floor, and up off it into them on the hop.
 	const s3 = ball[i + 2];
-	const hop =
-		s3?.kind === "fly" && !("pid" in s3.to) && !("pid" in s3.from)
-			? ball[i + 3]
-			: undefined;
-	const s4 = hop ?? s3;
-	const s5 = ball[i + (hop ? 4 : 3)];
+	let k = i + 2;
+	let hand: number | undefined;
+	let hop = false;
+	for (; k < i + 5; k++) {
+		const s = ball[k];
+		if (
+			s?.kind !== "fly" ||
+			"pid" in s.to ||
+			"pid" in s.from ||
+			ball[k + 1]?.t0 !== s.t1
+		) {
+			break;
+		}
+		if (s.to.z > HAND_OVER) {
+			hand = s.t1;
+		} else {
+			hop = true;
+		}
+	}
+	const s4 = ball[k];
+	const s5 = ball[k + 1];
 	if (
 		s1?.kind !== "fly" ||
 		"pid" in s1.to ||
@@ -801,7 +1040,6 @@ export const boardBall = (
 		"pid" in s4.from ||
 		!("pid" in s4.to) ||
 		s4.to.pid === shooter ||
-		(hop && s4.t0 !== s3.t1) ||
 		s5?.kind !== "hold" ||
 		s5.pid !== s4.to.pid ||
 		s5.t0 !== s4.t1
@@ -828,8 +1066,9 @@ export const boardBall = (
 	const play = playShot(side, p, v);
 	return {
 		shot: i,
-		hold: i + (hop ? 4 : 3),
-		hop: !!hop,
+		hold: k + 1,
+		hop,
+		...(hand === undefined ? {} : { fought: s4.t1 - hand }),
 		r: s4.to.pid,
 		top: s4.t1,
 		A: s1.t1,
@@ -860,18 +1099,19 @@ export const boardOnBall = (
 	const oldA = s2.t0;
 	const oldOut = s2.t1;
 	const e = { ...f.play.end.p };
-	// (Off the floor, or another man's fingertips, on the way.)
-	const mid = pick.hop
-		? { at: pick.hop.F, t: pick.hop.land }
-		: pick.tip
-			? { at: pick.tip.at, t: pick.tip.t }
-			: undefined;
-	const off: BallSeg[] = mid
-		? [
-				{ kind: "fly", t0: pick.out, t1: mid.t, from: e, to: { ...mid.at } },
-				{ ...s4, t0: mid.t, from: { ...mid.at } },
-			]
-		: [{ ...s4, t0: pick.out, from: e }];
+	// (Off a man's fingertips, or the floor, on the way.)
+	const off: BallSeg[] = [];
+	let from = e;
+	let t0 = pick.out;
+	for (const mid of [
+		...(pick.tips ?? []),
+		...(pick.hop ? [{ at: pick.hop.F, t: pick.hop.land }] : []),
+	]) {
+		off.push({ kind: "fly", t0, t1: mid.t, from, to: { ...mid.at } });
+		from = { ...mid.at };
+		t0 = mid.t;
+	}
+	off.push({ ...s4, t0, from });
 	tl.ball.splice(
 		at.shot,
 		at.hold - at.shot,

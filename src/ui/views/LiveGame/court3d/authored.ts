@@ -67,6 +67,10 @@ export type Authored = {
 		colors: [string, string, string] | undefined,
 		how: { rank: number; signal: AbortSignal; set: HeadSet },
 	) => Promise<{ sprite?: HeadSprite; skin?: string }>;
+	// Its picture held till the players and its leads (see below) all have
+	// their heads with depth (or it has waited long enough: see courtFrames.ts WARM_HEADS_MS) - nobody seen
+	// with his face drawn flat, then not.
+	headsFirst?: true;
 	// Who of those working a game is there for it (see crew.ts) - everybody,
 	// if unsaid.
 	crew?: (role: CrewRole) => boolean;

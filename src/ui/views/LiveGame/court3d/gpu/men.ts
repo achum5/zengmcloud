@@ -36,6 +36,8 @@ import {
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
+	STREET_LOD_WEARS,
+	streetLodsIn,
 	meshLocals,
 	meshMadeOf,
 	meshRaised,
@@ -78,7 +80,7 @@ import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
 import { STAFF_GARB, staffOpt } from "../staffWear.ts";
-import { STREET_BOTTOM_GARB, streetOpt } from "../streetWear.ts";
+import { STREET_BOTTOM_GARB, STREET_GARB, streetOpt } from "../streetWear.ts";
 import {
 	build,
 	type Built,
@@ -113,8 +115,8 @@ import { attrib, buffer, compileSoon, readFrom, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
-import { detailNow } from "../detail.ts";
 import { coarseHere } from "../here.ts";
+import { detailNow } from "../detail.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -1167,7 +1169,8 @@ vec2 manShade(vec3 p, vec3 n, int of) {
 `;
 
 // A list of his faces in `index`: where it starts (bytes) and how long it
-// is - his uniform's own faces last in it, so many, from there.
+// is - his uniform's own faces last in it, so many, from there (out of
+// uniform, those seen from inside: see bothSides).
 // (`shineAt`: the same faces again in the order they were made, for his
 // reflection - see faceOrder.ts.)
 type Faces = {
@@ -1327,7 +1330,11 @@ const tex = (
 // that small sheet, twice the men's own (a game in the cloud, 2026-12-02).
 const COARSER = [6000, 3000, 1500, 750, 300];
 // (No man himself drawn with the last.)
-const LOD_TALL = [300, 210, 130, 95];
+// (And his finest, on a phone, only for a man who all but fills the picture:
+// its picture's pixels are three to a point of its screen - see heads3d.ts
+// FINEST_PHONE. The backs of a press conference's reporters, twenty of them
+// close by in a picture 140 points across, were 300,000 faces a frame.)
+const LOD_TALL = [coarseHere() ? 800 : 300, 210, 130, 95];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
 const levelAt = (tall: number) => {
@@ -1507,7 +1514,16 @@ function* coarserWith(
 	const kind = Uint8Array.from(kept);
 	const T = kind.length;
 	const targets = COARSER.map((f) => Math.min(T, f));
-	const key = yield* lodKeySteps(m, tris, kind, targets);
+	// (A player's street clothes', put on in the middle of a frame: by how
+	// many points and faces he has alone - what they were made from held to
+	// all of it by the test.)
+	const quick =
+		baked && inStreetWear(wear)
+			? m.lods.find(
+					(l) => l.wear === wear && l.key.startsWith(`${m.n}-${kind.length}-`),
+				)?.key
+			: undefined;
+	const key = quick ?? (yield* lodKeySteps(m, tris, kind, targets));
 	const was = baked ? bakedLods(m, key) : undefined;
 	if (was) {
 		return { key, made: was };
@@ -1669,10 +1685,14 @@ const KEPT_WEARS = [
 // bodyLods.test.ts) - or as a game has them, those kept if they were made
 // from the same: each outfit's that has its own, and what they were made
 // from.
-export const coarserMadeHere = (m: Mesh, baked = false) => {
+export const coarserMadeHere = (
+	m: Mesh,
+	baked = false,
+	wears: readonly number[] = KEPT_WEARS,
+) => {
 	const rest = restOf(m);
 	const out: { wear: number; key: string; made: Coarser[] }[] = [];
-	for (const wear of KEPT_WEARS) {
+	for (const wear of wears) {
 		if (!ownLods(m, wear)) {
 			continue;
 		}
@@ -1756,6 +1776,55 @@ const vertexOn = (
 	}
 	return v;
 };
+// THE INSIDE OF HIS CLOTHES is seen in at a collar or up a cuff or a hem,
+// and no further: a face of his street clothes, or of a coach's, with none
+// of its points so near an open edge of them (heights) is drawn from outside
+// alone, as his skin is. (All of a shirt drawn from both sides was half again what
+// everybody's bodies cost in a room of men in shirts.)
+// (None of it on a phone's picture, where it is a pixel or two: a room of men
+// in shirts took a tenth longer a frame with it, and looked the same.)
+const INSIDE_SEEN = coarseHere() ? 0 : 0.045;
+// (But a leg of his shorts, wide open round his thigh as he sits: all the
+// way up it, as his uniform's are.)
+const LEG_SEEN = 0.13;
+// (`coarse`: a body for further off, from INSIDE_LOD on, where the inside of
+// a collar is a pixel or two: none of them.)
+const INSIDE_LOD = 2;
+const bothSides = (
+	m: Mesh,
+	tris: ArrayLike<number>,
+	t: number,
+	coarse: boolean,
+) => {
+	if (tris[t * 3]! < m.staffFrom) {
+		return tris[t * 3]! >= m.nBare;
+	}
+	if (coarse) {
+		return false;
+	}
+	const seen =
+		(garbOf(m, tris[t * 3]!) === STREET_GARB.shorts ? LEG_SEEN : INSIDE_SEEN) *
+		1e5;
+	for (let c = 0; c < 3; c++) {
+		// (How far each point is from one: see tools/court3d-body
+		// streetwear.py and staffwear.py, faces4.)
+		if (m.face[tris[t * 3 + c]! * 4 + 2]! < seen) {
+			return true;
+		}
+	}
+	return false;
+};
+// A list of faces (as keyed: see listedSteps) in two: those of the street's,
+// the officials' and the coaches' clothes, then the rest of him.
+const overThenUnder = (keys: number[], from: number): number[][] => {
+	const over: number[] = [];
+	const under: number[] = [];
+	for (let i = 0; i < keys.length; i += 3) {
+		const to = keys[i]! >= from * K_ALL ? over : under;
+		to.push(keys[i]!, keys[i + 1]!, keys[i + 2]!);
+	}
+	return [over, under];
+};
 // (A list of faces onto the end of them all: his body's, then what he
 // wears made as cloth.)
 const listedOn = (
@@ -1768,8 +1837,9 @@ const listedOn = (
 	ordered = true,
 	// (And the faces as they were, for his reflection: not his finest.)
 	shine = false,
+	coarse = false,
 ): Faces => {
-	const steps = listedSteps(pts, m, nrm, f, ordered, shine);
+	const steps = listedSteps(pts, m, nrm, f, ordered, shine, coarse);
 	for (;;) {
 		const r = steps.next();
 		if (r.done) {
@@ -1786,13 +1856,14 @@ function* listedSteps(
 	f: { tris: ArrayLike<number>; kind: ArrayLike<number> },
 	ordered: boolean,
 	shine: boolean,
+	coarse: boolean,
 ): Generator<undefined, Faces, undefined> {
 	// (Each face's points as the kind of face it is - see vertexOn - put in
 	// an order the card works each out once, near enough: see faceOrder.ts.
 	// Its points numbered in that order, those not had before.)
 	const keyed: [number[], number[]] = [[], []];
 	for (let t = 0; t < f.kind.length; t++) {
-		const list = keyed[f.tris[t * 3]! >= m.nBare ? 1 : 0];
+		const list = keyed[bothSides(m, f.tris, t, coarse) ? 1 : 0];
 		for (let c = 0; c < 3; c++) {
 			list.push(f.tris[t * 3 + c]! * K_ALL + f.kind[t]!);
 		}
@@ -1800,8 +1871,16 @@ function* listedSteps(
 	yield;
 	const lists: [number[], number[]] = [[], []];
 	for (const k of [0, 1] as const) {
-		const keys = ordered ? yield* facesInOrderSteps(keyed[k]) : keyed[k];
-		yield;
+		// (What he wears over his skin, then his skin: what of him is under it
+		// is behind what is painted already, and not worked out.)
+		const keys: number[] = [];
+		for (const part of overThenUnder(keyed[k], m.staffFrom)) {
+			const own = ordered ? yield* facesInOrderSteps(part) : part;
+			for (const key of own) {
+				keys.push(key);
+			}
+			yield;
+		}
 		const list = lists[k];
 		for (let i = 0; i < keys.length; i++) {
 			if (i % LISTED_STEP === LISTED_STEP - 1) {
@@ -1897,7 +1976,7 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	const pts = noPoints();
 	const wears: Faces[][] = [];
 	const listed = (f: { tris: ArrayLike<number>; kind: ArrayLike<number> }) =>
-		listedSteps(pts, m, nrm, f, true, false);
+		listedSteps(pts, m, nrm, f, true, false, false);
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
 	// (And his uniform with a T-shirt under it, after those - see
@@ -1912,7 +1991,8 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 		const lods = [yield* listed(facesIn(m, w))];
 		yield;
 		for (const c of yield* coarserStepsOf(m, rest, w)) {
-			lods.push(yield* listedSteps(pts, m, nrm, c, true, true));
+			const coarse = lods.length >= INSIDE_LOD;
+			lods.push(yield* listedSteps(pts, m, nrm, c, true, true, coarse));
 			yield;
 		}
 		wears.push(lods);
@@ -2604,14 +2684,23 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 	}
 	const t0 = performance.now();
 	while (s.soon.length > 0 && performance.now() - t0 < STREET_SOON_MS) {
-		const job = s.soon[0]!;
+		// (Those made once for every device before any made here: none of
+		// them while they are being fetched.)
+		const job =
+			s.soon.find((j) => STREET_LOD_WEARS.includes(j.wear)) ?? s.soon[0]!;
+		if (streetLodsIn(job.wear)) {
+			return;
+		}
 		const r = job.steps.next();
 		if (!r.done) {
 			continue;
 		}
-		s.soon.shift();
+		s.soon.splice(s.soon.indexOf(job), 1);
 		const pts = streetPoints(s);
-		const added = r.value.map((c) => listedOn(pts, m, g.nrm, c, false));
+		// (Its finest there already.)
+		const added = r.value.map((c, i) =>
+			listedOn(pts, m, g.nrm, c, false, false, i + 1 >= INSIDE_LOD),
+		);
 		streetSent(gl, g, s, pts, added);
 		g.wears[job.wear] = [...g.wears[job.wear]!, ...added];
 	}

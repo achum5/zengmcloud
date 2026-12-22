@@ -164,6 +164,13 @@ import {
 } from "./jumpers.ts";
 import { caromFrom, caromOf, downCost, farCost } from "./carom.ts";
 import {
+	type Hand as WhoseHand,
+	fightOver,
+	LEG_LEAST,
+	looseTo,
+	tapOf,
+} from "./fight.ts";
+import {
 	BOARD_BACK,
 	BOARD_HALF,
 	BOARD_LOW,
@@ -2397,6 +2404,14 @@ const CAROM_LOW = 8;
 const CAROM_SPARE = 150;
 const CAROM_LATE_MS = 400;
 const CAROM_CRASH = 0.75;
+// FOUGHT FOR (see Director.foughtOver): the men this near where it comes
+// down into reach have a hand up to it (ft), about this far up off the floor
+// (ft) - no hand on it lower than this (ft) - and the man who gets it off
+// one has his hands up to it this long before and after (ms).
+const FOUGHT_FAR = 9;
+const FOUGHT_UP = 1.4;
+const FOUGHT_LOW = 6.5;
+const FOUGHT_HANDS_MS = 240;
 // (Out of bounds off it later than that by more than this (ms), it is not
 // left to go where it would: knocked the nearest way out.)
 const CAROM_LATE = 250;
@@ -21823,7 +21838,13 @@ class Director {
 				// (Off the rim the way it came off: of the ways it can be
 				// taken, no sooner than the sim has it, if it can be had that
 				// late. Never straight to him instead - the ball swerving
-				// off the rim.)
+				// off the rim. Or fought for first: see foughtOver.)
+				const won = blocked
+					? undefined
+					: this.foughtOver(r, t, from, vel, team, due?.[1]);
+				if (won !== undefined) {
+					return won;
+				}
 				return this.reboundOff(
 					r,
 					t,
@@ -21929,6 +21950,140 @@ class Director {
 			floor?.h0 ?? (blocked ? 1.4 : 3.2),
 		);
 		return t0 + span - 100;
+	}
+
+	// FOUGHT FOR (see fight.ts): a miss off the rim at `t`, from `from` going
+	// `vel`, that a hand gets to before it is r's - his own, a mate's, one of
+	// theirs, whichever it is drawn to be, or the next one there - and knocks
+	// loose, up again and out to him: it is his no later than the clock on
+	// screen can wait for it (`latest`, see caromDue). Who is really under
+	// it, and where, is worked out again from where the floor has all ten
+	// (see board.ts tipFor); the time it takes is this. Returns when he has
+	// it - or undefined: not one of those, nobody near enough, no time.
+	private foughtOver(
+		r: number,
+		t: number,
+		from: Pt3,
+		vel: Pt3,
+		team: Side,
+		latest: number | undefined,
+	): number | undefined {
+		const fight = fightOver(r, t);
+		if (!fight) {
+			return undefined;
+		}
+		// (About where it comes down into reach.)
+		const drop = from.z - TIP_AT.u - FOUGHT_UP;
+		const s =
+			(vel.z + Math.sqrt(Math.max(0, vel.z * vel.z + 2 * GRAVITY * drop))) /
+			GRAVITY;
+		const c = clampPt({ x: from.x + vel.x * s, y: from.y + vel.y * s });
+		const at = t + s * 1000;
+		const mine = this.teamOf(r);
+		const nearest = (side: Side) =>
+			this.slots(side)
+				.filter((p) => p !== r && dist(this.posAt(p, at), c) <= FOUGHT_FAR)
+				.sort(
+					(a, b) => dist(this.posAt(a, at), c) - dist(this.posAt(b, at), c),
+				)[0];
+		const who: Record<WhoseHand, number | undefined> = {
+			self: r,
+			mate: nearest(mine),
+			other: nearest(other(mine)),
+		};
+		for (const whose of new Set<WhoseHand>([
+			fight.whose,
+			"other",
+			"mate",
+			"self",
+		])) {
+			const h = who[whose];
+			if (h === undefined) {
+				continue;
+			}
+			const back = this.standing();
+			let won: number | undefined;
+			this.reboundOff(h, t, from, vel, team, false, undefined, (B, tt) => {
+				won = this.looseTo(r, h, B, tt, fight.lasts, team, latest);
+				return won ?? tt;
+			});
+			if (won !== undefined) {
+				return won;
+			}
+			back();
+		}
+		return undefined;
+	}
+
+	// Off h's hand at B, and to r `lasts` seconds on (or as long as there
+	// is): on his way to where it comes down to him (see fight.ts looseTo),
+	// up for it again, or his hands up to it, or it taken off the floor on
+	// the hop. Returns when he has it.
+	private looseTo(
+		r: number,
+		h: number,
+		B: Pt3,
+		t: number,
+		lasts: number,
+		team: Side,
+		latest: number | undefined,
+	): number | undefined {
+		if (B.z < FOUGHT_LOW) {
+			return undefined;
+		}
+		const s = Math.min(lasts, ((latest ?? Infinity) - t) / 1000);
+		if (s < LEG_LEAST) {
+			return undefined;
+		}
+		const top = t + s * 1000;
+		if (r === h) {
+			// (Bobbled: his again as he comes down.)
+			this.fly(t, top, B, { pid: r });
+			this.hold(r, top, "hold");
+			this.scramble(r, top, this.posOf(r), t);
+			return top;
+		}
+		const to = looseTo(
+			B,
+			s,
+			this.posAt(r, t),
+			tapOf(r, t, this.teamOf(h) === this.teamOf(r) ? "mate" : "other"),
+		);
+		if (!to) {
+			return undefined;
+		}
+		const lead = to.how === "board" ? BOARD_TOP : FOUGHT_HANDS_MS;
+		if ((this.free.get(r) ?? 0) > t) {
+			this.cutShort(r, t);
+		}
+		this.letGo(r, t, true);
+		this.goBy(
+			r,
+			to.spot,
+			t,
+			top - Math.min(BOARD_CARRY, lead),
+			"run",
+			(rimPt(team).x >= to.spot.x ? 1 : -1) as 1 | -1,
+			BURST,
+		);
+		if (to.how === "board") {
+			this.goUpFor(r, top - BOARD_TOP, to.spot, team, to.peak, true);
+		} else {
+			this.act(r, to.how, top - lead, top + FOUGHT_HANDS_MS, {
+				look: { x: to.C.x, y: to.C.y },
+			});
+			this.free.set(r, Math.max(this.free.get(r) ?? 0, top + FOUGHT_HANDS_MS));
+		}
+		if (to.hop) {
+			const land = t + to.hop.s * 1000;
+			this.fly(t, land, B, to.hop.F);
+			this.fly(land, top, to.hop.F, { pid: r });
+		} else {
+			this.fly(t, top, B, { pid: r });
+		}
+		this.hold(r, top, "hold");
+		this.scramble(r, top, to.spot, t, !!to.hop);
+		return top;
 	}
 
 	// OUT OFF A MISS.
