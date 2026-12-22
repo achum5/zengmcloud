@@ -1771,9 +1771,9 @@ const vertexOn = (
 // of its points so near an open edge of them (heights) is drawn from outside
 // alone, as his skin is. (All of a shirt drawn from both sides was half again what
 // everybody's bodies cost in a room of men in shirts.)
-// (On a phone's picture, less of it: as far in as is more than a pixel or
-// two there.)
-const INSIDE_SEEN = coarseHere() ? 0.02 : 0.045;
+// (None of it on a phone's picture, where it is a pixel or two: a room of men
+// in shirts took a tenth longer a frame with it, and looked the same.)
+const INSIDE_SEEN = coarseHere() ? 0 : 0.045;
 // (But a leg of his shorts, wide open round his thigh as he sits: all the
 // way up it, as his uniform's are.)
 const LEG_SEEN = 0.13;

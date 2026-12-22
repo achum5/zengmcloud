@@ -302,7 +302,7 @@ export const lotsIn = (lots: readonly Lot[], m: ArrayLike<number>) => {
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: PicSource };
-const ROOM_V = 11;
+const ROOM_V = 12;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
@@ -814,8 +814,18 @@ float hash(vec2 p) {
 ${floor ? FLOOR_FRAG : ""}
 ${
 	outside
-		? `${floor ? "" : "uniform vec3 uEye;"}
-uniform float uTime;
+		? `uniform float uTime;
+// (Smooth from one cell of it to the next: no squares.)
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(
+		mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+		mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+		f.y
+	);
+}
 ${outsideOf(outside)}`
 		: ""
 }
@@ -1456,9 +1466,10 @@ export const paintRoomOn = (
 		gl.uniform1f(c.prog.u("uTime"), t / 1000);
 		gl.uniform3f(c.prog.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
 		if (c.street) {
-			gl.activeTexture(gl.TEXTURE6);
+			// (Where a room with a floor of its own has its court.)
+			gl.activeTexture(gl.TEXTURE4);
 			gl.bindTexture(gl.TEXTURE_2D, c.street);
-			gl.uniform1i(c.prog.u("uStreet"), 6);
+			gl.uniform1i(c.prog.u("uStreet"), 4);
 		}
 	}
 	const n = room.materials.length;
