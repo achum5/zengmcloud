@@ -1,8 +1,23 @@
 import { assert, test } from "vitest";
-import { leanFromSamples } from "./bodyLean.ts";
+import {
+	chestOn,
+	chestUp,
+	loadFromSamples,
+	pushOf,
+	tipOf,
+} from "./bodyLean.ts";
 
 const xs = Float64Array.of(-4, -3, -2, 0, 2, 3, 4);
 const ys = Float64Array.of(-0.8, 0, 0.2, 0, 0.2, 0, -0.8);
+const leanFromSamples = (
+	x: Float64Array,
+	y: Float64Array,
+	near: number,
+	gravity: number,
+) => {
+	const load = loadFromSamples(x, y, near, gravity);
+	return load && tipOf(load);
+};
 const lean = (near: number) => leanFromSamples(xs, ys, near, 32.2)?.[1] ?? 0;
 
 test("adding another motion window keeps lean continuous through a cut", () => {
@@ -30,4 +45,38 @@ test("a steady push has the same lean at every window size once fully visible", 
 			1e-10,
 		);
 	}
+});
+
+test("his chest goes on over his feet to get going, and comes up over them to stop", () => {
+	// On the run: well past what all of him tips, either way.
+	assert.isAbove(chestOn(0.8, 12, 7), 20);
+	assert.isBelow(chestOn(-0.8, 12, -7), -11);
+	// At a step, and going backward: only as all of him does.
+	assert.equal(chestOn(0.8, 2, 3), 3);
+	assert.equal(chestOn(0.8, -12, 3), 3);
+	// No jump anywhere between: a tenth of a foot a second, a hundredth of
+	// all he has.
+	for (let v = 0; v <= 24; v += 0.1) {
+		for (let g = -1; g <= 1; g += 0.01) {
+			const here = chestOn(g, v, 8 * g);
+			assert.closeTo(chestOn(g + 0.01, v, 8 * (g + 0.01)), here, 0.4);
+			assert.closeTo(chestOn(g, v + 0.1, 8 * g), here, 0.5);
+		}
+	}
+});
+
+test("running on, he comes up out of the lean he got going with", () => {
+	assert.equal(chestUp(6), 0);
+	assert.equal(chestUp(14), chestUp(22));
+	assert.isAbove(chestUp(14), 5);
+	for (let v = 0; v <= 24; v += 0.1) {
+		assert.closeTo(chestUp(v + 0.1), chestUp(v), 0.4);
+	}
+});
+
+test("how hard he pushes is the way he pushes, all he has at the most", () => {
+	assert.deepEqual(pushOf([0, 0, 10, 0, 1]), [0, 0]);
+	const [x, y] = pushOf([3, -4, 10, 0, 1]);
+	assert.closeTo(x, 0.6, 1e-6);
+	assert.closeTo(y, -0.8, 1e-6);
 });

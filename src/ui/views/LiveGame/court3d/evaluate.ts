@@ -27,7 +27,15 @@ import type {
 	Sep,
 	Track,
 } from "./director.ts";
-import { leanFromSamples, TIP_HS } from "./bodyLean.ts";
+import {
+	chestOn,
+	chestUp,
+	loadFromSamples,
+	pushOf,
+	TIP_HS,
+	tipOf,
+	type Load,
+} from "./bodyLean.ts";
 import { dunkHeight } from "./dunkFlight.ts";
 import { type HuddleWay, huddleSitting, huddleWays } from "./benchLife.ts";
 import { bankBy } from "./bank.ts";
@@ -303,6 +311,12 @@ export type PlayerState = {
 	// with how hard he is speeding up, pulling up and turning (see tipAt),
 	// and rocked back off a man he has just come together with (joltAt).
 	over?: [number, number];
+	// His chest on past that, on his hips (degrees, forward and to his left):
+	// out over his feet to get going, up over them to stop, on into a turn or
+	// off a man (see chestAt) - and how much of how he leans is this and his
+	// weight over the foot he stands on (0 to 1), not `drive` and `bank`'s
+	// own (see poseFor).
+	chest?: [number, number, number];
 	// Impulse in body coordinates during a contested finish (forward, left).
 	finishHit?: [number, number];
 	// How far up off the floor he is for his legs to hang loose under him (0
@@ -9446,8 +9460,6 @@ const SINK_BRAKE = 0.045;
 const SINK_GO = 0.02;
 const SINK_TURN = 0.025;
 const SINK_MOST = 0.5;
-// (And his chest on out over his knees so many degrees a foot he is down.)
-const SINK_LEAN = 25;
 export const sunk = (over: readonly [number, number] | undefined): number =>
 	over
 		? Math.min(
@@ -10824,16 +10836,15 @@ const playerAt = (
 	const up =
 		(leap && (leap.jump || leap.zKeys) ? 1 - smooth01(now.z / 1.2) : 1) *
 		ballFree(tr, t);
-	const over =
-		shown && !plain && tr.pid >= 0 && up > 0
-			? overOf(
-					tipAt(tl, tr, t, yaw),
-					// (Bodies coming together only with the ball in play: not
-					// daps and hugs at a stoppage, a huddle, the end.)
-					stoppageAt(tl, t) ? undefined : joltAt(tl, tr, t, yaw),
-					up,
-				)
-			: undefined;
+	const leans = shown && !plain && tr.pid >= 0 && up > 0;
+	const tip = leans ? tipAt(tl, tr, t, yaw) : undefined;
+	// (Bodies coming together only with the ball in play: not daps and hugs
+	// at a stoppage, a huddle, the end.)
+	const jolt = leans && !stoppageAt(tl, t) ? joltAt(tl, tr, t, yaw) : undefined;
+	const over = overOf(tip, jolt, up);
+	const chest = leans
+		? chestAt(tl, tr, t, yaw, tip?.[0] ?? 0, ranOf(now.anim, from))
+		: undefined;
 	// (Each of the rest only if he has it, in this order: set one by one,
 	// not spread in from a little object made for each.)
 	const out: PlayerState = {
@@ -10863,6 +10874,14 @@ const playerAt = (
 	}
 	if (over) {
 		out.over = over;
+	}
+	if (chest) {
+		const k = chest[1]! * up;
+		out.chest = [
+			chest[0]! * k,
+			(TIP_TRUNK * (tip?.[1] ?? 0) + JOLT_TRUNK * (jolt?.[1] ?? 0)) * up,
+			k,
+		];
 	}
 	if (legs !== 0) {
 		out.legs = legs;
@@ -13664,6 +13683,7 @@ const legsKept = (
 // folded over.
 const DRIVE_LEAN = 16;
 const BRACE_LEAN = 3;
+const driveLean = (d: number) => (d < 0 ? BRACE_LEAN : DRIVE_LEAN) * d;
 // Maximum extra knee bend when pulling up (degrees).
 const BRACE_SINK = 24;
 const DRIVE_PUMP = 0.45;
@@ -13719,7 +13739,7 @@ export const driven = (
 		const far = braceLeg(p.hipF, p.kneeF, sink * (1 - (up?.[1] ?? 0)));
 		return {
 			...p,
-			lean: p.lean + BRACE_LEAN * d,
+			lean: p.lean + driveLean(d),
 			hipN: near.hip,
 			kneeN: near.knee,
 			hipF: far.hip,
@@ -13727,13 +13747,13 @@ export const driven = (
 		};
 	}
 	if (!arms) {
-		return { ...p, lean: p.lean + DRIVE_LEAN * d };
+		return { ...p, lean: p.lean + driveLean(d) };
 	}
 	const mid = (p.shN + p.shF) / 2;
 	const k = 1 + DRIVE_PUMP * d;
 	return {
 		...p,
-		lean: p.lean + DRIVE_LEAN * d,
+		lean: p.lean + driveLean(d),
 		shN: mid + (p.shN - mid) * k,
 		shF: mid + (p.shF - mid) * k,
 		elN: p.elN + DRIVE_ELBOW * d,
@@ -14025,19 +14045,18 @@ export const joltAt = (
 const TIP_TS = new Float64Array(2 * TIP_HS.length + 1);
 const TIP_XS = new Float64Array(2 * TIP_HS.length + 1);
 const TIP_YS = new Float64Array(2 * TIP_HS.length + 1);
-// (And over to his side, his trunk on over his hips as much again - a body
-// leaning into a turn is near enough one line from the foot he has down up
-// through his head, not upright on hips swung out over it: see the feet
-// put out wide to lean him, footsteps.ts.)
-const TIP_TRUNK = 1;
+// (And over to his side, his trunk on over his hips TIP_TRUNK as much again
+// into a turn - near enough one line from the foot he has down up through
+// him, not upright on hips swung out over it, nor his head in past it: see
+// the feet put out wide to lean him, footsteps.ts. Off a man he has come
+// together with, JOLT_TRUNK.)
+const TIP_TRUNK = 0.5;
+const JOLT_TRUNK = 1;
+const NOT_OVER = [0, 0, 0] as const;
 // (Faster than this, feet a second, he has not run there: he was put
 // there.)
 const TIP_JUMP = 40;
-const tipWorld = (
-	tl: CourtTimeline,
-	tr: Track,
-	t: number,
-): [number, number] | undefined => {
+const loadOn = (tl: CourtTimeline, tr: Track, t: number): Load | undefined => {
 	// Not across a cut, his coming on or going off the floor, or a jump from
 	// one place to another with no cut (a man put on from the bench, say,
 	// found to the ms): only the windows clear of it, and eased out to none
@@ -14103,17 +14122,24 @@ const tipWorld = (
 		}
 		near = Math.min(near, Math.abs((a + b) / 2 - t));
 	}
-	return leanFromSamples(xs, ys, near, GRAVITY);
+	return loadFromSamples(xs, ys, near, GRAVITY);
 };
 // (Worked out every TIP_DT ms and eased between, kept for the moments
-// round now - each a frame or three, all the same for any device.)
+// round now - each a frame or three, all the same for any device. As many
+// as reach from the furthest back a frame looks to the furthest on - the
+// steps ahead of it too, see STEPS_KEPT - each worked out once.)
 const TIP_DT = 50;
-const TIP_KEEP = 6;
+const TIP_KEEP = 48;
+type Leant = {
+	load: Load;
+	push: [number, number];
+	tip: [number, number] | undefined;
+};
 const tips = new WeakMap<
 	Track,
-	{ tl: CourtTimeline; samples: Map<number, [number, number] | undefined> }
+	{ tl: CourtTimeline; samples: Map<number, Leant | undefined> }
 >();
-const tipOn = (tl: CourtTimeline, tr: Track, g: number) => {
+const tipOn = (tl: CourtTimeline, tr: Track, g: number): Leant | undefined => {
 	// The same track can be replayed with a different set of cuts.
 	let cache = tips.get(tr);
 	if (cache?.tl !== tl) {
@@ -14124,7 +14150,8 @@ const tipOn = (tl: CourtTimeline, tr: Track, g: number) => {
 	if (m.has(g)) {
 		return m.get(g);
 	}
-	const v = tipWorld(tl, tr, g * TIP_DT);
+	const load = loadOn(tl, tr, g * TIP_DT);
+	const v = load && { load, push: pushOf(load), tip: tipOf(load) };
 	m.set(g, v);
 	if (m.size > TIP_KEEP) {
 		m.delete(m.keys().next().value!);
@@ -14139,8 +14166,8 @@ const tipAt = (
 ): [number, number] | undefined => {
 	const g = Math.floor(t / TIP_DT);
 	const u = t / TIP_DT - g;
-	const a = tipOn(tl, tr, g);
-	const b = u > 0 ? tipOn(tl, tr, g + 1) : a;
+	const a = tipOn(tl, tr, g)?.tip;
+	const b = u > 0 ? tipOn(tl, tr, g + 1)?.tip : a;
 	if (!a && !b) {
 		return undefined;
 	}
@@ -14150,6 +14177,74 @@ const tipAt = (
 	const fy = Math.sin(yaw);
 	// (Over to his left: (sin, -cos) of the way he faces - see toBody.)
 	return [wx * fx + wy * fy, wx * fy - wy * fx];
+};
+// HIS CHEST, OUT AHEAD OF HIS FEET OR UP OVER THEM (see chestOn, chestUp),
+// CHEST_LAG ms behind the push of them: his legs go first and the rest of
+// him comes on over them. And the weight of it, half of him, takes a moment
+// to bring round: his push over CHEST_OVER samples either side, not the
+// jerk of one (film: his chest comes round 18 degrees a second or less half
+// the time, 73 or less nine times in ten). So many degrees on past `tip`,
+// all of him over his feet - and how much of it is so.
+const CHEST_LAG = 50;
+const CHEST_OVER = 3;
+const CHEST = new Float64Array(2);
+const chestAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	yaw: number,
+	tip: number,
+	// (How much of what he shows is a run's picture: what he comes up out
+	// of, running on.)
+	ran: number,
+): Float64Array => {
+	const fx = Math.cos(yaw);
+	const fy = Math.sin(yaw);
+	const at = (t - CHEST_LAG) / TIP_DT;
+	let push = 0;
+	let all = 0;
+	for (let g = Math.ceil(at - CHEST_OVER - 1); g <= at + CHEST_OVER + 1; g++) {
+		const w = CHEST_OVER + 1 - Math.abs(g - at);
+		const p = tipOn(tl, tr, g)?.push;
+		push += p ? w * (p[0] * fx + p[1] * fy) : 0;
+		all += w;
+	}
+	const now = t / TIP_DT;
+	const g = Math.floor(now);
+	const u = now - g;
+	const a = tipOn(tl, tr, g)?.load;
+	const b = u > 0 ? tipOn(tl, tr, g + 1)?.load : a;
+	const pace =
+		((a?.[2] ?? 0) * fx + (a?.[3] ?? 0) * fy) * (1 - u) +
+		((b?.[2] ?? 0) * fx + (b?.[3] ?? 0) * fy) * u;
+	CHEST[0] = chestOn(push / all, pace, tip) - tip - chestUp(pace) * ran;
+	CHEST[1] = (a?.[4] ?? 0) * (1 - u) + (b?.[4] ?? 0) * u;
+	return CHEST;
+};
+// (How much of a man is in a run's picture, back through each move he is
+// easing out of.)
+const RUN_LEANT = new Set<AnimName>(["jog", "run", "sprint"]);
+const ranOf = (anim: AnimName, from: Blend | undefined, depth = 0): number => {
+	const own = RUN_LEANT.has(anim) ? 1 : 0;
+	return from && from.w > 0 && depth < 3
+		? own + (ranOf(from.anim, from.from, depth + 1) - own) * clamp01(from.w)
+		: own;
+};
+// HIS WEIGHT OVER THE FOOT HE STANDS ON. A foot comes up and all of him goes
+// over the other one, SWAY_HIPS degrees, his chest further, SWAY: as far as
+// the foot is through its swing, most of it halfway - and both up at a run,
+// one going up as the other comes down, less of it. (Film: his chest some 3
+// degrees over toward the foot he is on, walking or running, on the mean of
+// a step - as these have it, measured the same way.)
+const SWAY = 4.5;
+const SWAY_HIPS = 1.1;
+const swayOf = (feet: PlayerState["feet"]): number => {
+	if (!feet) {
+		return 0;
+	}
+	const up = (f: FootHere) =>
+		f.swing === undefined || f.air ? 0 : Math.sin(Math.PI * f.swing) * f.w;
+	return up(feet[0]) - up(feet[1]);
 };
 // Acts with his hands on the ball, or at it - or on a man's, a dap, a high
 // five - and how long (ms) the lean eases out before one and back in
@@ -14466,12 +14561,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		feetAt,
 		st.ride ? (HIPS_RUN[st.anim] ?? 0) * clamp01(st.ride[1]) : 0,
 	);
-	// (Down in his legs, his chest on out over his knees - see sunk.)
-	const sink = st.ride ? sunk(st.over) * clamp01(st.ride[1]) : 0;
 	return headKept(
 		{
 			...h,
-			...(sink > 0 ? { lean: h.lean + SINK_LEAN * sink } : {}),
 			feetAt,
 			...(st.ride ? { hips: st.ride } : {}),
 			kneeLand: landKneeAt(st),
@@ -14756,12 +14848,18 @@ const poseFor = (st: PlayerState): Pose => {
 	if (bank) {
 		p = banked(p, bank);
 	}
-	if (st.over && !plain) {
+	if ((st.over || st.chest) && !plain) {
+		const [ahead, aside] = st.over ?? NOT_OVER;
+		const [on, by, k] = st.chest ?? NOT_OVER;
+		const sway = k > 0 ? swayOf(st.feet) * k : 0;
 		p = {
 			...p,
-			pitch: p.pitch + st.over[0],
-			roll: p.roll + st.over[1],
-			tilt: p.tilt + TIP_TRUNK * st.over[1],
+			pitch: p.pitch + ahead,
+			roll: p.roll + aside + SWAY_HIPS * sway,
+			// (His chest where the load on him has it, not where `drive` and
+			// `bank` would: those his arms, his knees and his shoulders' turn.)
+			lean: p.lean + on - k * driveLean(drive),
+			tilt: p.tilt + by + (SWAY - SWAY_HIPS) * sway - k * BANK_TILT * bank,
 		};
 	}
 	// His legs turned under him - and turning on the spot, a leg each (see
