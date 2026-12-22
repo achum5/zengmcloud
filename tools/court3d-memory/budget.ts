@@ -559,11 +559,12 @@ const run = async (): Promise<string> => {
 	await goTo(page, `${URL0}/l/1/daily_schedule`);
 	await sleep(10_000);
 	await clearNotes(page);
+	// (The button that says just that: a night's stories say "to watch" too.)
 	await page
-		.locator("button")
-		.filter({ hasText: /watch/i })
+		.locator("button:visible")
+		.filter({ hasText: /^\s*watch(\s*game)?\s*$/i })
 		.first()
-		.click({ force: true });
+		.click();
 	const gameAt = Date.now();
 	say(`${stamp()} a game watched`);
 	let lastSay = 0;
@@ -1045,6 +1046,11 @@ const reportPlain = (file: string): boolean => {
 			? `\nOVER THE LINE: ${j.over.map((x) => `${x.holder} ${x.most}/${x.line}`).join(", ")}`
 			: "\nwithin the line",
 	);
+	// (Its 3D never up: nothing was held to the line.)
+	if (j.plainSecs <= 0) {
+		say("its 3D never came up");
+		return false;
+	}
 	return j.over.length === 0;
 };
 // The gate: a league set up if there is none yet, a game watched (--game,
