@@ -4,6 +4,7 @@ import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { TeamLogoInline } from "../TeamLogoInline.tsx";
 import { RankTag } from "../SchoolRank.tsx";
+import { Excitement } from "../Excitement.tsx";
 import { NationalTag } from "../NationalTag.tsx";
 import { bannerColors, matchupVars } from "../TeamBanner.tsx";
 import { formatGameDate } from "../../../common/calendarDates.ts";
@@ -414,7 +415,7 @@ const GameCardBody = ({
 					) : (
 						<div className="lp-mid-when">{when}</div>
 					)}
-					{favorite !== undefined || game.total !== undefined ? (
+					{favorite !== undefined || game.total !== undefined || status ? (
 						<div className="lp-mid-total">
 							{/* (On a phone, the favorite's line here, not by each
 							side: no room there.) */}
@@ -425,6 +426,7 @@ const GameCardBody = ({
 								</span>
 							) : null}
 							{game.total !== undefined ? `O/U ${game.total}` : null}
+							{status ? <Excitement gid={game.gid} /> : null}
 						</div>
 					) : null}
 				</div>

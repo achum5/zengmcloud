@@ -277,7 +277,8 @@ const NIGHT = (first: number): FakeGame[] => [
 	{ gid: first + 4, tip: 22 * 60 + 30 },
 ];
 
-const clockOf = (start: number, fromEt = 17 * 60): LeagueClock => ({
+// (Half an hour before the first tip.)
+const clockOf = (start: number, fromEt = 18 * 60 + 30): LeagueClock => ({
 	opensAt: start,
 	closesAt: start + 20 * MIN,
 	fromEt,
@@ -388,11 +389,11 @@ describe("the real clock in a cloud league", () => {
 		const dom = await connect(room, "Dom");
 		everyTwenty(alex);
 		alex.scheduler.start();
-		await until(NOON + 4 * MIN);
+		await until(NOON + MIN);
 		alex.asleep = true;
 		await until(NOON + 9 * MIN);
 		assert.lengthOf(room.simmed, 0);
-		assert.strictEqual(dom.header(), "8:09 PM ET", "the time goes on");
+		assert.strictEqual(dom.header(), "8:58 PM ET", "the time goes on");
 		alex.asleep = false;
 		await until(NOON + 9 * MIN + 5000);
 		assert.deepStrictEqual(
@@ -478,10 +479,10 @@ describe("the real clock in a cloud league", () => {
 		everyTwenty(alex);
 		room.atTip.add("Dom");
 		alex.scheduler.start();
-		await until(NOON + 5 * MIN);
+		await until(NOON + MIN);
 		room.onItsWay = 2;
 		alex.state.mpLiveBroadcast = { active: true, gid: 2 };
-		await until(NOON + 6 * MIN);
+		await until(NOON + 2 * MIN);
 		tipped(room, clockOf(NOON), 1, 19 * 60);
 		assert.isUndefined(room.at(2));
 		room.play([2], "Dom");
@@ -514,7 +515,7 @@ describe("the real clock in a cloud league", () => {
 		assert.lengthOf(room.simmed, 0);
 		room.days[0]!.stop = false;
 		await until(NOON + 28 * MIN + 30_000);
-		assert.lengthOf(room.simmed, 2);
+		assert.lengthOf(room.simmed, 3);
 		await until(NOON + 40 * MIN + 5000);
 		assert.deepStrictEqual(
 			room.ended.map(({ key }) => key),
@@ -560,7 +561,7 @@ describe("the real clock in a cloud league", () => {
 		everyTwenty(alex);
 		alex.scheduler.setClockSpeed(1.5);
 		alex.scheduler.start();
-		await until(NOON + 7 * MIN);
+		await until(NOON + 3 * MIN);
 		assert.deepStrictEqual(room.speeds, [1.5]);
 		assert.strictEqual(room.snapshot!.scheduleRules![0]!.speed3d, 1.5);
 		const { clock } = room.snapshot!;

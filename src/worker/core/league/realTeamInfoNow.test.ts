@@ -6,7 +6,10 @@ import g from "../../util/g.ts";
 import { PHASE } from "../../../common/constants.ts";
 import team from "../team/index.ts";
 import { PIC, prunePictures, storePicture } from "../../util/courtPictures.ts";
-import type { LiveGamePlayByPlay } from "../../../common/types.ts";
+import type {
+	LiveGamePlayByPlay,
+	RealTeamInfo,
+} from "../../../common/types.ts";
 
 vi.mock("./setGameAttributes.ts", () => ({
 	default: async (x: Record<string, unknown>) => {
@@ -175,6 +178,22 @@ describe("Team Info put on an open league", () => {
 		assert.strictEqual(srIDThen(info, "MIL", "CRM", 2017), "MIL");
 		// Renamed before Team Info has it as itself: nothing fits.
 		assert.isUndefined(srIDThen(info, "OKC", "XYZ", 2007));
+	});
+
+	test("the real team a franchise was that season, by the game's own abbreviation where Team Info lists none", () => {
+		const listed = Object.fromEntries(
+			["CAP", "WSB", "WAS", "CHA", "CHO", "SEA", "OKC", "NJN", "BRK"].map(
+				(id) => [id, { seasons: { 1947: { name: id } } }],
+			),
+		) as unknown as RealTeamInfo;
+		assert.strictEqual(srIDThen(listed, "WAS", "WAS", 1974), "CAP");
+		assert.strictEqual(srIDThen(listed, "WAS", "WAS", 1980), "WSB");
+		assert.strictEqual(srIDThen(listed, "WAS", "WAS", 2005), "WAS");
+		assert.strictEqual(srIDThen(listed, "CHO", "CHA", 2010), "CHA");
+		assert.strictEqual(srIDThen(listed, "OKC", "SEA", 1996), "SEA");
+		assert.strictEqual(srIDThen(listed, "BRK", "NJ", 2003), "NJN");
+		// Never moved in this league: itself.
+		assert.strictEqual(srIDThen(listed, "OKC", "OKC", 1996), "OKC");
 	});
 
 	test("the teams as Team Info has them today, this season's row with them", async () => {

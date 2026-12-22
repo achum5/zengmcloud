@@ -2776,6 +2776,28 @@ tr.table-warning:hover > td {
 .live-score-label {
 	font-weight: 600;
 }
+// (How exciting a live game is: Excitement.tsx. In a scoreboard cell the
+// flame is over the number, in line with the two teams.)
+.excitement {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.1875rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	svg {
+		height: 0.95em;
+		color: color-mix(in srgb, #f4511e var(--excitement), #9aa0a6);
+	}
+}
+.live-score .excitement {
+	flex-direction: column;
+	gap: 0.25rem;
+	min-width: 1.375em;
+	font-size: 0.6875rem;
+	svg {
+		height: 1.0625em;
+	}
+}
 // (The way to all of them, before the first: LiveGame/AllLive.tsx.)
 .live-score-all {
 	flex-direction: column;
@@ -2814,9 +2836,16 @@ tr.table-warning:hover > td {
 	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
 	border-top: 1px solid var(--bs-border-color);
 	border-left: 1px solid var(--bs-border-color);
+	// (At the end of the line of what there is to say of it.)
+	.excitement {
+		order: 1;
+		flex-direction: row;
+		gap: 0.1875rem;
+		font-size: 0.75rem;
+	}
 }
 .live-score-story {
-	flex-basis: 100%;
+	flex: 1 0 calc(100% - 3rem);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	min-height: 1.2em;
@@ -3270,10 +3299,12 @@ $small-scrollbar-thumb-hover-color: darken($gray-500, 10%) !default;
 	text-align: center;
 	text-transform: uppercase;
 
+	// (Capped itself, whatever size its file is: a share of the tag's height
+	// caps nothing where the tag has none of its own.)
 	img {
 		display: block;
 		max-width: 100%;
-		max-height: 100%;
+		max-height: 1.35rem;
 		object-fit: contain;
 	}
 
@@ -3349,6 +3380,10 @@ $score-box-player-width: 200px;
 	height: 18px;
 	max-width: 64px;
 	vertical-align: -4px;
+
+	img {
+		max-height: 18px;
+	}
 }
 
 .score-box-action {
