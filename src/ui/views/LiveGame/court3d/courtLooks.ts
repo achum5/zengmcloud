@@ -58,6 +58,7 @@ import {
 	loadFaceTex,
 	loadHead,
 	profileOf,
+	type HeadsHow,
 	type HeadSet,
 	type HeadSprite,
 } from "./faces.ts";
@@ -74,6 +75,7 @@ import { setBallSeason } from "./gameBall.ts";
 import { LOOK } from "./gpu/look.ts";
 import { boardFetch } from "./gpu/scoreboard.ts";
 import { gpuHere } from "./gpu/setting.ts";
+import { coarseHere } from "./here.ts";
 import { type HouseNight, houseEnergy, houseFill } from "./houseNight.ts";
 import { makeJumbotron } from "./jumbotron.ts";
 import { dressKit, type KitArt, kitArtsFor, kitSkinChoices } from "./kitArt.ts";
@@ -467,11 +469,10 @@ export type CourtLooks = {
 };
 
 // (How a man's head is made here - see faces.ts loadHead `withDeep`: whole
-// in a scene of its own, as the step has it in a game - see detail.ts.)
-const headsWith = (scene: boolean): boolean | "small" => {
-	const small = !scene && detailNow().heads === "small";
-	return LOOK.head3d && (small ? "small" : true);
-};
+// in a scene of its own; in a game his cast, and his head as made for while
+// he is close as the step has it - see detail.ts.)
+const headsWith = (scene: boolean): HeadsHow =>
+	LOOK.head3d && (scene ? true : detailNow().close);
 
 export const makeCourtLooks = ({
 	court,
@@ -823,14 +824,16 @@ export const makeCourtLooks = ({
 			// not on the floor (the benches', the crew's) held till the game's
 			// first part is staged - or the pregame show is over, or
 			// START_HOLD_MOST_MS on (see faces.ts holdLaterHeads); a game's
-			// own scene only.
+			// own scene only, on a phone: it is the memory of both at once
+			// there. (A computer has it, and its benches' faces stayed drawn
+			// flat, with all the rest of the set, till a game was staged.)
 			let most: ReturnType<typeof setTimeout> | undefined;
 			// (A scene's own that waits on its men's heads: see faces.ts
 			// HEAD_GAP_MS.)
 			if (scene.current?.onHeads) {
 				headsIn = headsWaitedOn();
 			}
-			if (!scene.current) {
+			if (!scene.current && coarseHere()) {
 				const release = holdLaterHeads();
 				laterGo = release;
 				most = setTimeout(release, START_HOLD_MOST_MS);

@@ -53,6 +53,7 @@ import {
 	type CardsDrawn,
 	type CardsGl,
 	cardsDraw,
+	cardsReady,
 	cardsOnto,
 	cardsVao,
 } from "./hairCards.ts";
@@ -2073,7 +2074,16 @@ export const headsDeepDraw = (
 			head.r > CAST_R * CAST_ASK || held(h, deep)
 				? nearOf(h, deep).deep
 				: undefined;
-		if (near && head.r > CAST_R) {
+		// (His cast till his hair's picture is in too: without it he went from
+		// his cast's cornrows to none, then to his own.)
+		const hair = near?.grown?.id;
+		if (
+			near &&
+			head.r > CAST_R &&
+			(hair === undefined ||
+				!Object.hasOwn(CARD_FILES, hair) ||
+				cardsReady(gl, h.cards, hair, near.first !== undefined))
+		) {
 			heads.push({ ...head, deep: near });
 		} else {
 			small.push({ cast: deep.cast, head });

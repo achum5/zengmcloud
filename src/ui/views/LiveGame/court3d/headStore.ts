@@ -17,7 +17,7 @@ import { workerScript } from "./here.ts";
 // same way, with depth - "cache the hair and whatever else is heavy").
 //
 // Kept by everything it is made from (see faces.ts HeadAsk) and by what
-// makes it: the heads worker's own code (see headsMade) - a build that makes
+// makes it: the heads worker's code for it (see headsMade) - a build that makes
 // heads otherwise makes them again, and the old ones are let go of. Kept up
 // to HEADS_KEPT_MB, the ones last used kept longest.
 
@@ -49,10 +49,13 @@ const hash = (s: string) => {
 	return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 };
 
-// WHAT MAKES THEM: the heads worker's code, as served - its own text, less
-// the line naming its build (every build's worker is named for it, the code
-// in it the same till what makes heads changes). Undefined where it can't
-// be read (no worker here: a test): nothing kept.
+// WHAT MAKES THEM: named in the heads worker's script as it was built (see
+// tools/lib/rolldownPlugins/headsMade.ts) - the code of what makes a head,
+// not of all else in there: it was, and nearly every update made every head
+// again on every device. (Not named there - another build's, a test's: all of
+// its text, less the line naming its build.) Undefined where it can't be read
+// (no worker here: a test): nothing kept.
+const MADE_BY = /heads made by ([\da-f]{16})\./;
 let made: Promise<string | undefined> | undefined;
 export const headsMade = (): Promise<string | undefined> => {
 	made ??= (async () => {
@@ -65,7 +68,9 @@ export const headsMade = (): Promise<string | undefined> => {
 				return undefined;
 			}
 			const text = (await r.text()).replace(/\/\/# sourceMappingURL=.*$/gm, "");
-			return text.length > 0 ? `${PAGE_MAKES}.${hash(text)}` : undefined;
+			return text.length > 0
+				? `${PAGE_MAKES}.${MADE_BY.exec(text)?.[1] ?? hash(text)}`
+				: undefined;
 		} catch {
 			return undefined;
 		}
@@ -154,14 +159,35 @@ export const storedHead = async (
 	}
 };
 
+// (Whether it has it.)
+export const headKept = async (at: HeadPlace): Promise<boolean> => {
+	try {
+		const key = await asked(
+			at.db.transaction(HEADS).objectStore(HEADS).getKey(at.id),
+		);
+		return key !== undefined;
+	} catch {
+		return false;
+	}
+};
+
 // ITS CAST ALONE (see headCast.ts castOf).
 export const storedCast = async (
 	at: HeadPlace,
 ): Promise<HeadDeep | undefined> => {
 	try {
-		const got = (await asked(
-			at.db.transaction(CASTS).objectStore(CASTS).get(at.id),
-		)) as { ask: string; deep: HeadDeep } | undefined;
+		const tx = at.db.transaction([CASTS, ROWS], "readwrite");
+		const rows = tx.objectStore(ROWS);
+		// (Used: kept the longer.)
+		const row = rows.get(at.id) as IDBRequest<Row | undefined>;
+		row.onsuccess = () => {
+			if (row.result) {
+				rows.put({ ...row.result, at: Date.now() });
+			}
+		};
+		const got = (await asked(tx.objectStore(CASTS).get(at.id))) as
+			| { ask: string; deep: HeadDeep }
+			| undefined;
 		return got?.ask === at.ask ? got.deep : undefined;
 	} catch {
 		return undefined;
@@ -172,12 +198,18 @@ export const storedCast = async (
 // then, so called before anything on the page has touched it. (Not kept, too
 // big for what the browser lets it have, say: made again next time.)
 let trimmed = false;
-export const storeHead = (at: HeadPlace, deep: HeadDeep, bytes: number) => {
+const store = (
+	at: HeadPlace,
+	{ head, cast }: { head?: HeadDeep; cast?: HeadDeep },
+	bytes: number,
+) => {
 	try {
 		const tx = at.db.transaction([HEADS, ROWS, CASTS], "readwrite");
-		tx.objectStore(HEADS).put({ ask: at.ask, deep, bytes }, at.id);
-		if (deep.cast) {
-			tx.objectStore(CASTS).put({ ask: at.ask, deep: castOf(deep) }, at.id);
+		if (head) {
+			tx.objectStore(HEADS).put({ ask: at.ask, deep: head, bytes }, at.id);
+		}
+		if (cast) {
+			tx.objectStore(CASTS).put({ ask: at.ask, deep: cast }, at.id);
 		}
 		const row: Row = { id: at.id, bytes, at: Date.now() };
 		tx.objectStore(ROWS).put(row);
@@ -187,6 +219,15 @@ export const storeHead = (at: HeadPlace, deep: HeadDeep, bytes: number) => {
 	} catch (error) {
 		console.error("3D: a head not kept", error);
 	}
+};
+
+export const storeHead = (at: HeadPlace, deep: HeadDeep, bytes: number) => {
+	store(at, { head: deep, cast: deep.cast && castOf(deep) }, bytes);
+};
+// (Its cast alone: the head it is of never wanted here - see faces.ts
+// HeadsHow "whole".)
+export const storeCast = (at: HeadPlace, cast: HeadDeep, bytes: number) => {
+	store(at, { cast }, bytes);
 };
 
 // ANOTHER MAKER'S HEADS, AND PAST HEADS_KEPT_MB THE LONGEST UNUSED: let go

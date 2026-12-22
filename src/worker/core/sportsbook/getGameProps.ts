@@ -70,13 +70,13 @@ import { priceCollegeGame } from "./collegeLines.ts";
 
 // (The longest price the book offers anywhere - a triple-double for a man who
 // never got one in five hundred runs was going up at +49900.)
-const priceOdds = (prob: number) =>
+export const priceOdds = (prob: number) =>
 	probToAmerican(prob, { maxAmerican: SPORTSBOOK_MAX_AMERICAN });
 
 // A side priced past this is as good as decided - "over 0.5 points" for a
 // starter - and its market is left off the board, as a book would: priced at
 // the clamp it loses its hold, and a sure thing at -9900 is free money.
-const DECIDED_PRICE = -9000;
+export const DECIDED_PRICE = -9000;
 const decided = (row: { over: number; under: number }) =>
 	row.over <= DECIDED_PRICE || row.under <= DECIDED_PRICE;
 
@@ -100,7 +100,7 @@ const ouRow = (stat: string, samples: number[]) => {
 
 // Sum a set of stats WITHIN each simulated game, so the combined prop keeps the
 // correlation between them instead of assuming it away.
-const combinedSamples = (p: SimmedPlayer, stats: SimPlayerStat[]) => {
+export const combinedSamples = (p: SimmedPlayer, stats: SimPlayerStat[]) => {
 	const n = p.samples[stats[0]!]!.length;
 	const out = Array<number>(n).fill(0);
 	for (const stat of stats) {
@@ -112,7 +112,7 @@ const combinedSamples = (p: SimmedPlayer, stats: SimPlayerStat[]) => {
 	return out;
 };
 
-const PLAYER_PROP_STATS: SimPlayerStat[] = [
+export const PLAYER_PROP_STATS: SimPlayerStat[] = [
 	"pts",
 	"trb",
 	"ast",
@@ -122,7 +122,13 @@ const PLAYER_PROP_STATS: SimPlayerStat[] = [
 	"tov",
 ];
 
-const TEAM_PROP_STATS: SimTeamStat[] = ["pts", "trb", "ast", "tp"];
+export const COMBINED_PROPS: Record<string, SimPlayerStat[]> = {
+	pra: ["pts", "trb", "ast"],
+	pr: ["pts", "trb"],
+	pa: ["pts", "ast"],
+};
+
+export const TEAM_PROP_STATS: SimTeamStat[] = ["pts", "trb", "ast", "tp"];
 
 const playerRow = (p: SimmedPlayer, abbrev: string, numSims: number) => ({
 	pid: p.pid,
@@ -131,9 +137,9 @@ const playerRow = (p: SimmedPlayer, abbrev: string, numSims: number) => ({
 	abbrev,
 	props: [
 		...PLAYER_PROP_STATS.map((stat) => ouRow(stat, p.samples[stat])),
-		ouRow("pra", combinedSamples(p, ["pts", "trb", "ast"])),
-		ouRow("pr", combinedSamples(p, ["pts", "trb"])),
-		ouRow("pa", combinedSamples(p, ["pts", "ast"])),
+		...Object.entries(COMBINED_PROPS).map(([stat, stats]) =>
+			ouRow(stat, combinedSamples(p, stats)),
+		),
 	].filter((row) => !decided(row)),
 	doubleDouble: priceOdds(eventProb(p.dd, numSims)),
 	tripleDouble: priceOdds(eventProb(p.td, numSims)),
@@ -166,7 +172,7 @@ const centredOn = (t: SimmedTeam, target: number): SimmedTeam => {
 	};
 };
 
-const playerField = (t: SimmedTeam) =>
+export const playerField = (t: SimmedTeam) =>
 	t.players
 		.map((p) => ({ p, min: sampleMean(p.samples.min) }))
 		.filter(({ min }) => min >= MIN_SIMULATED_MINUTES)
@@ -180,18 +186,71 @@ const teamPropRows = (t: SimmedTeam) =>
 		...ouRow(stat, t.samples[stat]),
 	})).filter((row) => !decided(row));
 
-export type GamePropsBoard = Awaited<ReturnType<typeof getGameProps>>;
+// Everything there is to bet on in one game - to come, or being played live
+// (liveProps.ts), when any of it can be off the board for a while.
+export type GamePropsRow = {
+	stat: string;
+	line: number;
+	over: number;
+	under: number;
+	// Live: what he, or the team, has so far, and the line it was first put up
+	// at (its place in the list).
+	now?: number;
+	opened?: number;
+};
+type GamePropsSide = {
+	tid: number;
+	abbrev: string;
+	region: string;
+	name: string;
+	imgURL: string | undefined;
+	players: {
+		pid: number;
+		name: string;
+		tid: number;
+		abbrev: string;
+		props: GamePropsRow[];
+		doubleDouble: number | undefined;
+		tripleDouble: number | undefined;
+	}[];
+	teamProps: (GamePropsRow & { tid: number })[];
+};
+export type GamePropsBoard = {
+	gid: number;
+	home: GamePropsSide;
+	away: GamePropsSide;
+	overtime: number | undefined;
+	main:
+		| {
+				moneyline?: { home: number; away: number };
+				spread?: { line: number; home: number; away: number };
+				total?: { line: number; over: number; under: number };
+		  }
+		| undefined;
+	live?: true;
+	// Nothing to bet on for now.
+	suspended?: boolean;
+};
 
 // The full prop board for exactly one upcoming game. Returns undefined if the
 // game isn't a currently-schedulable one (already played, or an invalid gid) -
 // the caller (the UI page, and validateAgainstBoard) treats that as "no props
 // available".
-export const getGameProps = async (gid: number) => {
+export const getGameProps = async (
+	gid: number,
+): Promise<GamePropsBoard | undefined> => (await playedOut(gid))?.board;
+
+// The board, with the simulated games it was read off (parlayLinks.ts reads
+// how its picks go together off the same ones).
+type PlayedOut = { board: GamePropsBoard; simmed: SimmedGame };
+export const playedOut = async (
+	gid: number,
+): Promise<PlayedOut | undefined> => {
 	if (__SPORT !== "basketball") {
 		return undefined;
 	}
 	if (isCollegeGid(gid)) {
-		return getCollegeGameProps(gid);
+		return collegePlayedOut(gid);
 	}
 
 	const season = g.get("season");
@@ -280,7 +339,7 @@ export const getGameProps = async (gid: number) => {
 		teamProps: teamPropRows(simTeam),
 	});
 
-	return {
+	const board: GamePropsBoard = {
 		gid,
 		home: side(home, homeSim),
 		away: side(away, awaySim),
@@ -295,12 +354,15 @@ export const getGameProps = async (gid: number) => {
 				}
 			: undefined,
 	};
+	return { board, simmed };
 };
 
 // A college game's props (the college book, collegeLines.ts): its lines
 // from the efficiency ratings, the game played out under the college rules
 // with the schools as they'll tip off.
-const getCollegeGameProps = async (gid: number) => {
+const collegePlayedOut = async (
+	gid: number,
+): Promise<PlayedOut | undefined> => {
 	const season = g.get("season");
 	const game = (await idb.cache.collegeSchedule()).find(
 		(row) => row.gid === gid,
@@ -359,7 +421,7 @@ const getCollegeGameProps = async (gid: number) => {
 			teamProps: teamPropRows(simTeam),
 		};
 	};
-	return {
+	const board: GamePropsBoard = {
 		gid,
 		home: await side(game.homeTid, homeSim),
 		away: await side(game.awayTid, awaySim),
@@ -372,4 +434,5 @@ const getCollegeGameProps = async (gid: number) => {
 				}
 			: undefined,
 	};
+	return { board, simmed };
 };

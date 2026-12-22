@@ -1,5 +1,6 @@
 import { formatTip } from "../../../common/tipTimes.ts";
 import type { View } from "../../../common/types.ts";
+import type { LiveLine } from "../../../worker/core/sportsbook/liveGames.ts";
 import { statusLines } from "../../../common/liveGameStatus.ts";
 import { useLiveGame, useLivePts } from "../../hooks/useLiveGames.ts";
 import { Excitement } from "../Excitement.tsx";
@@ -13,7 +14,7 @@ import { PriceCell } from "./PriceCell.tsx";
 // spread, its side of the total and its moneyline running on from it. Being
 // played, it has its clock and its score too.
 
-type Game = View<"sportsbook">["board"]["games"][number];
+export type Game = View<"sportsbook">["board"]["games"][number] | LiveLine;
 
 const LiveClock = ({ gid }: { gid: number }) => {
 	const game = useLiveGame(gid);

@@ -381,28 +381,26 @@ const overUnder = (
 	) => Pick<Offer, "key" | "market" | "title" | "sub">,
 ) =>
 	SIDES.map((side): Offer | undefined => {
-		const odds = row[side] as number | undefined;
-		return odds === undefined || suspended
+		return suspended
 			? undefined
 			: {
 					...of(side, `${side === "over" ? "Over" : "Under"} ${row.line}`),
-					odds,
+					odds: row[side],
 					line: `${side === "over" ? "O" : "U"} ${row.line}`,
 				};
 	});
 
+const placeOf = ({ line, opened }: PropRow) => opened ?? line;
+
 export const gamePropOffers = (board: GameBoard) => {
 	const { gid } = board;
 	const sub = matchup(board);
-	const { suspended } = board as { suspended?: boolean };
-	const nowOf = (row: PropRow) => (row as { now?: number }).now;
+	const { suspended } = board;
 	const milestone = (
 		p: BoardSide["players"][number],
 		which: "dd" | "td",
 	): Offer | undefined => {
-		const odds = (which === "dd" ? p.doubleDouble : p.tripleDouble) as
-			| number
-			| undefined;
+		const odds = which === "dd" ? p.doubleDouble : p.tripleDouble;
 		return odds === undefined || suspended
 			? undefined
 			: {
@@ -427,40 +425,46 @@ export const gamePropOffers = (board: GameBoard) => {
 						const row = p.props.find(({ stat }) => stat === key);
 						return row ? [{ p, row }] : [];
 					})
-					.sort((a, b) => b.row.line - a.row.line)
-					.map(({ p, row }): PropOffers => ({
-						key: `${key}-${p.pid}`,
-						pid: p.pid,
-						name: p.name,
-						now: nowOf(row),
-						offers: overUnder(row, suspended, (ou, word) => ({
-							key: `pp-${gid}-${p.pid}-${key}-${ou}`,
-							market: {
-								type: "playerProp",
-								gid,
-								pid: p.pid,
-								stat: key as any,
-								side: ou,
-								line: row.line,
-							},
-							title: `${p.name} ${word} ${long}`,
-							sub,
-						})),
-					})),
+					// (Live, in the order it opened in: they'd change places under a
+					// finger.)
+					.sort(({ row: a }, { row: b }) => placeOf(b) - placeOf(a))
+					.map(
+						({ p, row }): PropOffers => ({
+							key: `${key}-${p.pid}`,
+							pid: p.pid,
+							name: p.name,
+							now: row.now,
+							offers: overUnder(row, suspended, (ou, word) => ({
+								key: `pp-${gid}-${p.pid}-${key}-${ou}`,
+								market: {
+									type: "playerProp",
+									gid,
+									pid: p.pid,
+									stat: key as any,
+									side: ou,
+									line: row.line,
+								},
+								title: `${p.name} ${word} ${long}`,
+								sub,
+							})),
+						}),
+					),
 			]),
 		) as Record<string, PropOffers[]>,
-		milestones: t.players.map((p): PropOffers => ({
-			key: `ms-${p.pid}`,
-			pid: p.pid,
-			name: p.name,
-			offers: [milestone(p, "dd"), milestone(p, "td")],
-		})),
+		milestones: t.players.map(
+			(p): PropOffers => ({
+				key: `ms-${p.pid}`,
+				pid: p.pid,
+				name: p.name,
+				offers: [milestone(p, "dd"), milestone(p, "td")],
+			}),
+		),
 		team: t.teamProps.map((row): PropOffers => {
 			const label = TEAM_PROPS[row.stat] ?? row.stat;
 			return {
 				key: `tp-${t.tid}-${row.stat}`,
 				name: label,
-				now: nowOf(row),
+				now: row.now,
 				offers: overUnder(row, suspended, (ou, word) => ({
 					key: `tp-${gid}-${t.tid}-${row.stat}-${ou}`,
 					market: {

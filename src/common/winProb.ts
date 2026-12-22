@@ -113,8 +113,6 @@ const FINISH_SPREAD = 0.026;
 const FINISH_TO = 45;
 const FINISH_FROM = 60;
 
-const SHOT_CLOCK_S = 24;
-
 // Never quite certain until it is over.
 const SURE = 0.999;
 
@@ -283,23 +281,6 @@ export const winProb = ({
 	}
 	return Math.min(SURE, Math.max(1 - SURE, out));
 };
-
-// THE LIVE SPREAD: how many points team 0 is expected to win by from here -
-// the pregame spread at the tip, the margin itself at the end.
-export const liveSpread = ({
-	margin,
-	secs,
-	overtime = false,
-	spread = 0,
-	regS = GAME_S,
-	otS = (regS * 5) / 48,
-	ball = 0.5,
-}: Standing): number =>
-	marginAtEnd(margin, secs, spread, regS, overtime ? otS : regS) +
-	(2 * Math.min(1, Math.max(0, ball)) - 1) *
-		ballWorth(secs, regS) *
-		// (With no time to use it, the ball is worth nothing.)
-		Math.min(1, secs / SHOT_CLOCK_S);
 
 // The plain curve, for a game this was not measured on (football's key
 // plays): the margin at the end a normal curve about the spread, as wide as

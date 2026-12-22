@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1850,
+		date: "2026-12-22",
+		text: "Same game parlays in the Sportsbook. Put as many picks from one game as you like in a parlay, and mix them with picks from other games, live games too. Picks from the same game are priced together, so ones that tend to happen together pay less than they would multiplied. Only picks that can't all win are turned down, and if a player sits out, his pick comes off and the rest is priced again.",
+	},
+	{
+		n: 1849,
+		date: "2026-12-22",
+		text: "3D games on computers are sharp again at full size. Slow frames while a game was still being built could leave the picture blurry for days.",
+	},
+	{
+		n: 1848,
+		date: "2026-12-22",
+		text: "On computers, players in 3D games get their real 3D heads within seconds instead of staying flat while the game builds. They're lighter from the normal camera, with the full detailed head when the camera is close, and heads your device has already made are kept from one update to the next.",
+	},
+	{
+		n: 1847,
+		date: "2026-12-22",
+		text: "Bet on games while they're being played, pro and college. The spread, moneyline, total and every player and team prop move with the score, the clock and what each player has so far, and each player's count is right beside his line. Tap the money icon on a live game in the Daily Schedule to get to them. The spread and total close with two minutes left, and bets pay out once the game is over on your screen.",
+	},
+	{
 		n: 1846,
 		date: "2026-12-22",
 		text: "3D games: players' shorts stay whole. Their legs no longer show through them or tear holes in them as they run, cut and slide.",

@@ -68,6 +68,44 @@ describe("heads kept on the device", () => {
 		now.db.close();
 	});
 
+	test("what makes heads named in the script: kept through a change to anything else in it", async () => {
+		const by = "0123456789abcdef";
+		served(`"heads made by ${by}."; count memory one way`);
+		const a = await fresh();
+		const one = (await a.headPlace(ask(1)))!;
+		served(`"heads made by ${by}."; count memory another way`);
+		const b = await fresh();
+		const same = (await b.headPlace(ask(1)))!;
+		assert.strictEqual(same.id, one.id);
+		served(`"heads made by ${by.replace("0", "f")}."; count memory`);
+		const c = await fresh();
+		const other = (await c.headPlace(ask(1)))!;
+		assert.notEqual(other.id, one.id);
+		for (const { db } of [one, same, other]) {
+			db.close();
+		}
+	});
+
+	test("a cast kept by itself: read back, no head with it", async () => {
+		served("make heads, one way");
+		const s = await fresh();
+		const at = (await s.headPlace(ask(1)))!;
+		const cast = {
+			points: new Int16Array([1, 2]),
+			pic: new Uint8Array([3, 4]),
+			reach: 9,
+		};
+		s.storeCast(at, { ...head(1), reach: 3, cast }, 100);
+		await settle();
+		assert.deepEqual((await s.storedCast(at))!.cast, cast);
+		assert.isUndefined(await s.storedHead(at));
+		assert.isFalse(await s.headKept(at));
+		s.storeHead(at, head(1), 100);
+		await settle();
+		assert.isTrue(await s.headKept(at));
+		at.db.close();
+	});
+
 	test("a head made small: its cast read back by itself, without the rest of it", async () => {
 		served("make heads, one way");
 		const s = await fresh();

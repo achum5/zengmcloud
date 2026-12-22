@@ -6,6 +6,7 @@ import {
 	type SportsbookTab,
 } from "../../common/sportsbook.ts";
 import type { View } from "../../common/types.ts";
+import type { LiveLine } from "../../worker/core/sportsbook/liveGames.ts";
 import {
 	Bankroll,
 	BetList,
@@ -18,7 +19,7 @@ import {
 	bookUrl,
 	useBookTeams,
 } from "../components/Sportsbook/bookTeams.tsx";
-import { GameLines } from "../components/Sportsbook/GameLines.tsx";
+import { GameLines, type Game } from "../components/Sportsbook/GameLines.tsx";
 import { MarketBlock } from "../components/Sportsbook/MarketBlock.tsx";
 import {
 	awardSections,
@@ -27,6 +28,7 @@ import {
 	offersOf,
 	TAB_NAMES,
 } from "../components/Sportsbook/offers.ts";
+import { useLiveLines } from "../hooks/useLiveOdds.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import { helpers } from "../util/helpers.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
@@ -36,7 +38,6 @@ import { toWorker } from "../util/toWorker.ts";
 // and what's been bet on them.
 
 type Props = View<"sportsbook">;
-type Game = Props["board"]["games"][number];
 
 const None = ({ text }: { text: string }) => (
 	<div className="sb-none">{text}</div>
@@ -96,7 +97,7 @@ const Games = ({
 const isIn = ({ away, home }: Game, tid: number) =>
 	away.tid === tid || home.tid === tid;
 
-const isLive = (game: Game) => !!(game as { live?: boolean }).live;
+const isLive = (game: Game) => "live" in game;
 
 const Futures = ({
 	board,
@@ -254,27 +255,28 @@ const Book = ({
 	college,
 	gameLinks,
 	leagueBets,
+	live,
 	phase,
 	season,
 	tab,
 	wallet,
-}: Props) => {
+}: Props & { live: LiveLine[] }) => {
 	const { teamOf } = useBookTeams();
 	const abbrevOf = (tid: number) => teamOf(tid)?.abbrev ?? "???";
 
 	const games = useMemo(
 		() =>
-			board.games
+			[...live, ...board.games]
 				.map((game) => ({ game, offers: gameOffers(game) }))
 				// (Yours first, then as they tip. College's come the biggest first,
-				// with no times.)
+				// with no times, and the ones on now the most exciting first.)
 				.sort(
 					({ game: a }, { game: b }) =>
 						a.day - b.day ||
 						Number(isIn(b, wallet.tid)) - Number(isIn(a, wallet.tid)) ||
-						(a.tip ?? 0) - (b.tip ?? 0),
+						(isLive(a) ? 0 : (a.tip ?? 0) - (b.tip ?? 0)),
 				),
-		[board, wallet.tid],
+		[board, live, wallet.tid],
 	);
 	const futures = futuresMarkets(board, { abbrevOf, college, season });
 	const awards = awardSections(board, season);
@@ -382,9 +384,20 @@ const Sportsbook = (props: Props) => {
 		void toWorker("main", "sportsbookSettle", undefined);
 	}, []);
 
+	const { board, college } = props;
+	const live = useLiveLines(college, board);
+	const teamInfo = useMemo(
+		() =>
+			live.reduce(
+				(info, { schools }) => ({ ...info, ...schools }),
+				board.teamInfo,
+			),
+		[board, live],
+	);
+
 	return (
-		<BookTeams.Provider value={props.board.teamInfo}>
-			<Book {...props} />
+		<BookTeams.Provider value={teamInfo}>
+			<Book {...props} live={live} />
 		</BookTeams.Provider>
 	);
 };
