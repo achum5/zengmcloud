@@ -1082,6 +1082,7 @@ describe("on through the catch", () => {
 			[1500, 1750, 1750], [1550, 1750, 1750],
 			[1600, 1750, 1750], [1650, 1750, 1750],
 			// The last bounce can return after the run ends, up to takeoff.
+			[1500, 1700, 1750, false, 500], [1650, 1700, 1830, true, 500],
 			[1500, 1700, 1750], [1650, 1700, 1830], [1600, 1830, 1830],
 			// Pickup during the final moving stride must not truncate braking.
 			[1500, 1830, 1700], [1550, 1830, 1750], [1650, 1830, 1829],
@@ -1146,7 +1147,7 @@ describe("on through the catch", () => {
 			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const drive = shooter.moves[0]!;
-			if (launch > 0 && pickup <= arrival) {
+			if (launch > 0) {
 				const direct = track(
 					[
 						{ ...run(launch, arrival, 38, 22), anim: "dribble" },
@@ -1156,8 +1157,6 @@ describe("on through the catch", () => {
 				);
 				assert.strictEqual(throughJumpers(new Map([[1, direct]]), ball), 1);
 				assert.deepEqual(direct.moves, shooter.moves);
-			}
-			if (launch > 0) {
 				assert.isBelow(drive.t0, launch);
 				const needed = runMs(drive.from.x - drive.to.x, 18, 0, 1, drive.v1);
 				assert.isAtMost(drive.t1 - drive.t0, needed + 1e-6);

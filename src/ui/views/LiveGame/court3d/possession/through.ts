@@ -2764,10 +2764,10 @@ export const throughJumpers = (
 			const pickup = ball[b + 1]!.t0;
 			const start = Math.min(f.t0 - 600, pickup);
 			// Pickup at or after the plant leaves no separate pre-plant gather.
-			// The final dribble can end exactly there or continue through it.
+			// The last bounce can return after the feet reach the shot spot.
 			const direct = staged.anim === "dribble" && !staged.steady &&
 				staged.face === undefined && !staged.v0 && staged.t0 < start &&
-				(pickup < staged.t1 || (pickup === staged.t1 && pickup >= pullUpPlantTime(f.t0))) &&
+				(pickup < staged.t1 || pickup >= pullUpPlantTime(f.t0)) &&
 				canRefitEntry(staged, pickup);
 			let index = direct ? a : entryIndex;
 			let full: Move | undefined;
