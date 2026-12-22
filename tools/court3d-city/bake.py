@@ -140,6 +140,10 @@ for sh in C["shots"]:
         if k in s:
             la, lo, z = s[k]; s[k] = [*xy(la, lo), float(z)]
     s.setdefault("to", s["from"]); s.setdefault("lookTo", s["look"])
+    # (`here`: its heights are over the ground where it looks.)
+    if s.pop("here", False):
+        up = float(ground(*s["look"][:2]))
+        for k in ("from", "to", "look", "lookTo"): s[k][2] += up
     shots.append(s)
 for s in shots:
     # (Low over the ground, or - further down - inside something?)
@@ -203,6 +207,9 @@ for i, (p, g) in enumerate(zip(bp, bg)):
         if not b.is_empty: blocks.append((b, 0, 1.2, {**q, "roof_color": "#4c8a3c"}, i, H))
         continue
     def tall(q, a):
+        # (`big`: how high, at least, what covers much ground is where the map
+        # has no height.)
+        if not q["height"] and not q["num_floors"] and "big" in C and a > C["big"][0]: return C["big"][1]
         # (A height read off the air, long in decimals, is often short: its
         # floors and `kinds` - what a city's hotels are at least - over it.)
         h, f = q["height"], q["num_floors"]
@@ -222,6 +229,17 @@ for i, (p, g) in enumerate(zip(bp, bg)):
         W = max([H, *(q["height"] for q, _ in over)])
         blocks.append((g, p["min_height"] or 0, H, p, i, W))
         for q, h in over: blocks.append((h, max(q["min_height"] or 0, 0), q["height"], {**p, **{k: v for k, v in q.items() if v is not None}, "name": p["name"], **{k: v for k, v in C.get("as", {}).get(p["name"], {}).items() if "color" in k}}, i, W))
+# (Nothing hangs in the air: what the map starts high up, with nothing lower
+# reaching up to it from under it or beside it, comes down to what is there.)
+hung = set(C.get("hung", ()))
+high = [j for j, b in enumerate(blocks) if b[1] > 12 and b[3]["name"] not in hung]
+if high:
+    tree = shapely.STRtree([b[0] for b in blocks])
+    for j in sorted(high, key=lambda j: blocks[j][1]):
+        g, lo, H, p, i, W = blocks[j]
+        by = [blocks[q] for q in tree.query(g, predicate="dwithin", distance=3) if q != j and blocks[q][1] < lo - 0.5]
+        if any(q[2] >= lo - 2 for q in by): continue
+        blocks[j] = (g, max((q[2] for q in by if q[0].intersection(g).area > 0.3 * g.area), default=0), H, p, i, W)
 cx = shapely.centroid([b[0] for b in blocks]); P2 = np.column_stack((shapely.get_x(cx), shapely.get_y(cx)))
 hs = np.array([b[2] for b in blocks]); rad = np.sqrt(shapely.area([b[0] for b in blocks]) / 2) + hs / 2
 gz = ground(P2[:, 0], P2[:, 1])
@@ -268,7 +286,9 @@ def tame(c):
     # what brick, stone and glass come in.)
     if c is None: return None
     v = np.array(c, float); l = v @ (0.3, 0.55, 0.15)
-    v = l + (v - l) * min(1.0, 42 / max(1.0, np.abs(v - l).max()) * 0.9 + 0.1 if np.abs(v - l).max() > 42 else 0.9)
+    # (Purples and teals least of all.)
+    most = 12 if v[1] <= v[0] and v[1] < v[2] - 8 else 20 if v[0] < v[1] and v[0] < v[2] and v[1] > v[2] - 40 else 42
+    v = l + (v - l) * min(1.0, most / max(1.0, np.abs(v - l).max()) * 0.9 + 0.1 if np.abs(v - l).max() > most else 0.9)
     return tuple(np.clip(38 + v * 0.8, 40, 226))
 def facing(p, h, H, i, area):
     r = np.random.default_rng(i * 2654435761 % 2**32)
@@ -284,7 +304,7 @@ def facing(p, h, H, i, area):
         st = (PIERS, BANDS, PUNCHED)[r.integers(3)]; col = own or pal["tall"][r.integers(len(pal["tall"]))]
     else:
         st = PUNCHED if r.random() < 0.75 else BANDS; col = own or pal["mid"][r.integers(len(pal["mid"]))]
-    ov = C.get("faces", {}).get(p.get("name"))
+    ov = C.get("faces", {}).get(p.get("name")) or C.get("faces", {}).get(bp[i]["id"])
     if ov: st, col = ov
     j = r.normal(0, 5)
     # (A tall one's top lit up at night, now and then.)
@@ -331,6 +351,7 @@ def tilted(solid, poly, z0, eave, z1, shape, p, st, col, rc, seed):
             solid.tri(*f, st if steep else PLAIN, col if steep else rc, seed)
         for a, b in zip(r, r[1:] + r[:1]):
             if edge.distance(shapely.Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) > 0.05: continue
+            if z1 - z0 < 90 and not ((cams[:, 0] - a[0]) * (b[1] - a[1]) + (cams[:, 1] - a[1]) * (a[0] - b[0]) > 0).any(): continue
             solid.quad((*a, z0), (*b, z0), (*b, top(*b)), (*a, top(*a)), st, col, seed)
 
 walls, rv, ri = [], [], []
@@ -342,17 +363,34 @@ def along(p, cell=60.0):
     a = np.clip(((np.asarray(p)[:, :2] + 131072) / cell).astype(np.int64), 0, 65535); k = np.zeros(len(a), np.int64)
     for b in range(16): k |= ((a[:, 0] >> b) & 1) << (2 * b) | ((a[:, 1] >> b) & 1) << (2 * b + 1)
     return np.argsort(k, kind="stable")
-order = np.nonzero(vis)[0]; order = order[along(P2[order])]
+order = np.nonzero(vis)[0]
+# WHAT A PHONE HAS ROOM FOR, the city whatever its size: the buildings that
+# are biggest on the picture, up to so many corners, and the roofs that pitch
+# (a mesh of their own), nearest first, up to so many faces.
+CORNERS, PITCHES = C.get("corners", 116000), C.get("pitches", 34000)
+plan = {j: blocks[j][0].simplify(min(4.0, max(0.25, 1.0 / max(px[j], 1e-6)))) for j in order}
+corners = lambda g: shapely.get_num_coordinates(g) - 1
+order = order[np.argsort(-size[order], kind="stable")]
+order = order[np.cumsum([corners(plan[j]) for j in order]) <= CORNERS]
+def pitches(j):
+    g, lo, H, p, own, whole = blocks[j]
+    return not p.get("roof_shape") and own % 100 < 100 * pal.get("pitched", 0) and 4 < H < 32 and lo < 0.5 and g.area < 1100 and H * px[j] > 12 and p.get("class") not in ("industrial", "warehouse", "commercial")
+pitched = np.array(sorted((j for j in order if pitches(j)), key=lambda j: -px[j]), int)
+pitched = set(pitched[np.cumsum([corners(plan[j]) * 3 + 2 for j in pitched]) <= PITCHES].tolist()) if len(pitched) else set()
+say(len(order), "of", vis.sum(), "drawn,", len(pitched), "roofs pitched")
+order = order[along(P2[order])]
 for j in order:
     g, lo, H, p, own, whole = blocks[j]
-    tol = min(4.0, max(0.25, 1.0 / max(px[j], 1e-6)))
-    s = g.simplify(tol)
+    s = plan[j]
     if s.is_empty or not s.area: continue
     st, col, seed = facing(p, H, whole, own, g.area)
     if lo >= C.get("crown", {}).get(p.get("name"), 1e9): st = 8
     z1 = gz[j] + H; z0 = gz[j] + lo if lo > 0.5 else min(gz[j], float(ground(*np.array(g.bounds)[[0, 1]])), float(ground(*np.array(g.bounds)[[2, 3]]))) - 1
     shape, rh = p.get("roof_shape"), p.get("roof_height")
-    rc = tame(hx(p.get("roof_color"))) or roofs[own * 7 % len(roofs)]
+    # (Tiled, slate or tin: what its low roofs come in, and that they pitch.)
+    if j in pitched: shape, rh = "gabled", min(5.0, math.sqrt(g.area) * 0.22)
+    rs = pal["roofs"] if "roofs" in pal and whole < 40 else roofs
+    rc = tame(hx(p.get("roof_color"))) or rs[own * 7 % len(rs)]
     for poly in getattr(s, "geoms", [s]):
         if poly.geom_type != "Polygon" or poly.area < 2: continue
         poly = shapely.geometry.polygon.orient(poly)
@@ -385,7 +423,8 @@ for j in order:
     if whole > C.get("beacon", 150) and H >= whole - 1: beacons.append((P2[j, 0], P2[j, 1], z1 + 2))
 # Its piers: decks on the water.
 for g, _ in piers:
-    for poly in getattr(g.simplify(1.0), "geoms", [g.simplify(1.0)]):
+    g = g.simplify(1.0).buffer(0).intersection(shapely.box(NX0, NY0, NX1, NY1))
+    for poly in getattr(g, "geoms", [g]):
         if poly.geom_type != "Polygon" or poly.area < 250: continue
         c = poly.centroid
         good, near = seen(np.array([(c.x, c.y, 2.0)]), math.sqrt(poly.area))

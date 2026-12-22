@@ -1385,7 +1385,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			staging && p.authored
 				? s.actors.scene(p.authored, s.t, bodyOfPid)
 				: undefined;
-		const moment = scene
+		const staged = scene
 			? scene.moment
 			: staging && p.pregame
 				? warmupMoment(p.pregame, s.t, bodyOfPid)
@@ -1403,6 +1403,27 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// (For the frame rate meter: the moment worked out.)
 		const evalMs = performance.now() - evalFrom;
+		// Those working the game. The final horn gone, all of them and the
+		// players at their ease with each other, as in a scene.
+		const works = crewAt(
+			tl,
+			staged.t,
+			p.authored?.crew ? lk.sceneCrew : lk.crew,
+		);
+		const over = !staging && isFinal(tl, staged.t);
+		const eased = over
+			? s.actors.act(
+					staged.t,
+					[...staged.players, ...works.states],
+					staged.ball,
+				)
+			: undefined;
+		const moment = eased
+			? { ...staged, players: eased.slice(0, staged.players.length) }
+			: staged;
+		const working = eased
+			? { ...works, states: eased.slice(staged.players.length) }
+			: works;
 		if (!staging && !replay && !pc.paused) {
 			// (Not into a frame still worked out as just cut to: see
 			// fromCut.)
@@ -1723,11 +1744,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const warmMs = performance.now() - warmFrom;
 		const pt = lk.paint;
 		const cr = lk;
-		const working = crewAt(
-			tl,
-			moment.t,
-			p.authored?.crew ? cr.sceneCrew : cr.crew,
-		);
 		const drawStart = performance.now();
 		const black = o >= 0.999 || flash >= 0.999 || s.wipe.hold === now;
 		// (The players' heads with depth, all in: put on while nothing of the

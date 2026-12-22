@@ -111,6 +111,17 @@ his own draw among NBA men then, and comes by beside the screener as they did.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
 labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
 
+**The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
+is planned at the holder's catch. As a mate comes off a screen away from the
+ball it is asked again, once a touch for each: the odds he is the next to have
+it are read off how he runs, how open he and the way to him are, how far he is
+and what is left of the time (5,381 NBA screens, 81 SportVU games), and he is
+looked to for as much as the plan gave him less than that, and thrown to as
+soon as NBA men were. Such a screen is set on the man his own defender is by
+the matchup, not on whoever is nearest. `OFF_LEAN` weighs the planner's kinds
+of screen off the ball so they are for the next catcher as often as theirs.
+`settings.offLook` 0 turns the look off, `settings.offLean` sets the weights.
+
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
 action he is in - or, in none, the team's - his place in it (the offense's
