@@ -3334,6 +3334,8 @@ export const spliceFloor = (
 		movedBy: (t: number) => number;
 		end: number;
 		done: boolean;
+		// (Done as he was on it: not the time for it up.)
+		on: boolean;
 		at: Pt[];
 		// Where the director has him (spotAt) every STEP from the shot, on
 		// to CUT_AHEAD past the end - and how far along it each is.
@@ -3977,13 +3979,8 @@ export const spliceFloor = (
 			const G = leg(down);
 			const offX = G.x - dirX;
 			const offY = G.y - dirY;
-			// (Off up the floor with it himself, on his own run from as he sets
-			// off, the same as the rest.)
-			const off =
-				shotA === undefined ? Infinity : offForOtherEnd(tr, shotA, rim, dirAt);
 			const ms = Math.min(
 				SETTLE_MOST,
-				Math.max(1, off - down),
 				Math.max(SETTLE, Math.hypot(offX, offY) * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
@@ -3996,7 +3993,9 @@ export const spliceFloor = (
 				}
 				// (On his way up the floor as the director has him going, from where
 				// he came down with it - what he is off that by given back as he
-				// goes, not stood under the rim till he is let go of it.)
+				// goes, not stood under the rim till he is let go of it - nor all
+				// of it by the time he sets off, slid over there quicker than a man
+				// runs.)
 				dirTo(t);
 				const k = 1 - ease(Math.min(1, (t - down) / ms));
 				return { x: dirX + offX * k, y: dirY + offY * k };
@@ -4196,6 +4195,7 @@ export const spliceFloor = (
 			movedBy,
 			end,
 			done: false,
+			on: false,
 			at: [p],
 			path,
 			len,
@@ -4260,6 +4260,7 @@ export const spliceFloor = (
 					Math.hypot(evx, evy) < ON_IT[1]
 				) {
 					c.done = true;
+					c.on = true;
 					continue;
 				}
 				let a = { x: kp * ex + kd * evx, y: kp * ey + kd * evy };
@@ -4681,7 +4682,6 @@ export const spliceFloor = (
 		// at once (above), a sample at a time from g0.
 		const chased = chasers.get(pid)!;
 		const chase: Pt[] = [];
-		const chaseEnd = chased.end;
 		for (let t = g0; ; t += STEP) {
 			const u = (t - R) / STEP;
 			const i = Math.floor(u);
@@ -4693,8 +4693,9 @@ export const spliceFloor = (
 			const f = u - i;
 			chase.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
 		}
-		// (On it: handed back. Still off it at the most: eased onto it.)
-		const long = g0 + (chase.length - 1) * STEP >= chaseEnd - STEP;
+		// (On it: handed back. Still off it, the time for it up: eased onto
+		// it.)
+		const long = !chased.on;
 		const cEnd = g0 + (chase.length - 1) * STEP;
 		const dEnd = runSpotOf(tr, cEnd);
 		const left =

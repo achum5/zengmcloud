@@ -5103,12 +5103,32 @@ class Director {
 		}
 	}
 
-	// Whatever run `go` just gave him, he makes shadowing `man`.
-	private marks(d: number, man: number, before: number) {
+	// Whatever run `go` just gave him at `t0`, he makes shadowing `man`. (No
+	// run at all - he is right where he should be for it - and the man he was
+	// on last somebody else: his new man's from then on all the same, a run
+	// that goes nowhere saying so. Else he went on after his old man, two of
+	// them on one and nobody on the other.)
+	private marks(d: number, man: number, before: number, t0: number) {
 		const moves = this.track(d)?.moves;
-		if (moves && moves.length > before) {
-			this.marking.set(moves.at(-1)!, man);
+		if (!moves) {
+			return;
 		}
+		if (moves.length === before) {
+			const had = moves.findLast((m) => this.marking.has(m));
+			if (!had || this.marking.get(had) === man) {
+				return;
+			}
+			const at = this.posOf(d);
+			const from = Math.max(t0, this.free.get(d) ?? 0, moves.at(-1)!.t1);
+			moves.push({
+				t0: from,
+				t1: from + 1,
+				from: { ...at },
+				to: { ...at },
+				anim: "slide",
+			});
+		}
+		this.marking.set(moves.at(-1)!, man);
 	}
 
 	// The same, but arriving no later than `by` if he can (a slower man takes
@@ -9407,7 +9427,7 @@ class Director {
 				there = this.go(pid, at, off, pace, far ? "run" : "walk");
 			}
 			if (man !== undefined) {
-				this.marks(pid, man, n);
+				this.marks(pid, man, n, off);
 			}
 			if (face !== undefined) {
 				this.turn(pid, there, face);
@@ -9755,12 +9775,15 @@ class Director {
 			}
 			const sent = this.backAfter.has(pid);
 			const n = this.track(pid)?.moves.length ?? 0;
+			const off = sent
+				? t
+				: readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80);
 			const back = this.runBack(
 				pid,
 				guardSpot(team, spots[j] ?? spots[0]!),
-				sent ? t : readyAt(pid, scored + 250 + j * 80, t + 250 + j * 80),
+				off,
 			);
-			this.marks(pid, man, n);
+			this.marks(pid, man, n, off);
 			// Back down the floor, he calls out who he has.
 			if (!sent) {
 				this.gesture(
@@ -9952,7 +9975,7 @@ class Director {
 				d > 25 ? JOG : WALK * 1.4,
 				d > 25 ? "run" : "walk",
 			);
-			this.marks(pid, man, n);
+			this.marks(pid, man, n, from);
 			if (man === inbounder) {
 				this.lookAt(pid, arrive, oob);
 			} else {
@@ -10243,7 +10266,7 @@ class Director {
 					by + 120,
 					"run",
 				);
-				this.marks(d, pid, n);
+				this.marks(d, pid, n, t0 + 60 + j * 50);
 				this.turn(d, Math.max(by + 120, this.free.get(d) ?? 0), -dir as 1 | -1);
 			}
 		});
@@ -15428,7 +15451,7 @@ class Director {
 			slide ? (-attackDir(team) as 1 | -1) : undefined,
 		);
 		if (man !== undefined) {
-			this.marks(d, man, n);
+			this.marks(d, man, n, start);
 		}
 	}
 

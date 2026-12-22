@@ -14,76 +14,78 @@ const DEG = 180 / Math.PI;
 // (Before: of those turned 60 degrees or more from the pass, a third still
 // 30 degrees or more off the rim as the dip began.)
 test("off the catch, a jump shooter is square to the rim before he goes down into it", () => {
-	const seed = "square";
-	const { events, players } = fakeGame(seed, 90);
-	const tl = compileCourt({
-		events,
-		players,
-		gid: gidOf(seed),
-		step: true,
-		possession: true,
-	});
 	let turned = 0;
 	let off = 0;
-	const ball = tl.ball;
-	for (let k = 0; k + 2 < ball.length; k++) {
-		const pass = ball[k]!;
-		if (
-			pass.kind !== "fly" ||
-			!("pid" in pass.from) ||
-			!("pid" in pass.to) ||
-			pass.from.pid === pass.to.pid
-		) {
-			continue;
-		}
-		const pid = pass.to.pid;
-		let j = k + 1;
-		while (j < ball.length) {
-			const h = ball[j]!;
-			if (h.kind !== "hold" || h.pid !== pid || h.style !== "hold") {
-				break;
+	// (Three games of it: a game has four to nine of them.)
+	for (const seed of ["square", "square2", "square3"]) {
+		const { events, players } = fakeGame(seed, 90);
+		const tl = compileCourt({
+			events,
+			players,
+			gid: gidOf(seed),
+			step: true,
+			possession: true,
+		});
+		const ball = tl.ball;
+		for (let k = 0; k + 2 < ball.length; k++) {
+			const pass = ball[k]!;
+			if (
+				pass.kind !== "fly" ||
+				!("pid" in pass.from) ||
+				!("pid" in pass.to) ||
+				pass.from.pid === pass.to.pid
+			) {
+				continue;
 			}
-			j++;
-		}
-		const shot = ball[j];
-		if (
-			j === k + 1 ||
-			shot?.kind !== "fly" ||
-			!("pid" in shot.from) ||
-			shot.from.pid !== pid ||
-			"pid" in shot.to ||
-			shot.t0 - pass.t1 > 1200
-		) {
-			continue;
-		}
-		const tr = tl.tracks.get(pid)!;
-		const act = tr.acts.find(
-			(a) =>
-				a.t0 <= shot.t0 &&
-				a.t1 > shot.t0 &&
-				a.jump !== undefined &&
-				(a.anim === "shoot" || a.anim === "fade"),
-		);
-		if (!act) {
-			continue;
-		}
-		const me = evalPlayer(tl, pid, act.t0);
-		const rim = { x: rimX(tr.team), y: 25 };
-		const toRim = Math.atan2(rim.y - me.y, rim.x - me.x);
-		if (Math.hypot(rim.x - me.x, rim.y - me.y) < 10) {
-			continue;
-		}
-		const passer = evalPlayer(tl, pass.from.pid, pass.t0);
-		const caughtAt = evalPlayer(tl, pid, pass.t1);
-		const toPass = Math.atan2(passer.y - caughtAt.y, passer.x - caughtAt.x);
-		if (Math.abs(wrap(toPass - toRim)) * DEG < 60) {
-			continue;
-		}
-		turned++;
-		if (Math.abs(wrap(me.yaw - toRim)) * DEG >= 30) {
-			off++;
+			const pid = pass.to.pid;
+			let j = k + 1;
+			while (j < ball.length) {
+				const h = ball[j]!;
+				if (h.kind !== "hold" || h.pid !== pid || h.style !== "hold") {
+					break;
+				}
+				j++;
+			}
+			const shot = ball[j];
+			if (
+				j === k + 1 ||
+				shot?.kind !== "fly" ||
+				!("pid" in shot.from) ||
+				shot.from.pid !== pid ||
+				"pid" in shot.to ||
+				shot.t0 - pass.t1 > 1200
+			) {
+				continue;
+			}
+			const tr = tl.tracks.get(pid)!;
+			const act = tr.acts.find(
+				(a) =>
+					a.t0 <= shot.t0 &&
+					a.t1 > shot.t0 &&
+					a.jump !== undefined &&
+					(a.anim === "shoot" || a.anim === "fade"),
+			);
+			if (!act) {
+				continue;
+			}
+			const me = evalPlayer(tl, pid, act.t0);
+			const rim = { x: rimX(tr.team), y: 25 };
+			const toRim = Math.atan2(rim.y - me.y, rim.x - me.x);
+			if (Math.hypot(rim.x - me.x, rim.y - me.y) < 10) {
+				continue;
+			}
+			const passer = evalPlayer(tl, pass.from.pid, pass.t0);
+			const caughtAt = evalPlayer(tl, pid, pass.t1);
+			const toPass = Math.atan2(passer.y - caughtAt.y, passer.x - caughtAt.x);
+			if (Math.abs(wrap(toPass - toRim)) * DEG < 60) {
+				continue;
+			}
+			turned++;
+			if (Math.abs(wrap(me.yaw - toRim)) * DEG >= 30) {
+				off++;
+			}
 		}
 	}
-	assert.isAtLeast(turned, 8);
+	assert.isAtLeast(turned, 12);
 	assert.isAtMost(off / turned, 0.1);
 }, 240_000);

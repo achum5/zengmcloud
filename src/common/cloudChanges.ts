@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1768,
+		date: "2026-12-22",
+		text: "3D players no longer skip across the floor after a rebound. Two defenders no longer end up on the same man with somebody left open, so whoever guards the ball backs off when a team runs out the clock.",
+	},
+	{
 		n: 1767,
 		date: "2026-12-22",
 		text: "3D players' feet and arms now bend where real ones do. Shoes flex at the toes when a player pushes off, runs or kneels, soles sit flat on the floor instead of tipping onto their edge, and a turned palm turns the whole forearm, not just the wrist.",
