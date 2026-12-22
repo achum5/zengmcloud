@@ -318,7 +318,7 @@ export const gameComing = (): (() => void) => {
 // picture, and the picture is made ready once, on the play itself. (After
 // the page's start, as a game's was: made ready on warm-ups nobody saw,
 // then the builder run beside all of it - a highlight's picture up 6.5 s
-// after the tap where it is 4 now, phone size, 2026-12-22.)
+// after the tap where it is 3.5 now, phone size, 2026-12-22.)
 //
 // What the game's watchers want staged now: the part the first of them is
 // in - and whether any of their pages' own start is still under way. With

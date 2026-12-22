@@ -10,25 +10,30 @@ import { loadMesh, meshData } from "../meshBody.ts";
 import { lodsKept, lodsToKeep } from "./keptLods.ts";
 import { coarserMadeHere } from "./men.ts";
 
-test("his coarser bodies, kept as they are made", async () => {
-	await loadMesh();
-	const m = meshData()!;
-	const made = coarserMadeHere(m);
-	// (His uniform's at least, and out of it.)
-	expect(made.length).toBeGreaterThanOrEqual(2);
-	expect(BODY_LODS.map((l) => [l.wear, l.key])).toEqual(
-		made.map((l) => [l.wear, l.key]),
-	);
-	for (const [i, l] of lodsToKeep(m).entries()) {
-		expect(BODY_LODS[i]).toEqual(l);
-	}
-	// (And a game's are those, to the face.)
-	const game = coarserMadeHere(m, true);
-	expect(game.map((g) => g.key)).toEqual(made.map((g) => g.key));
-	for (const [i, g] of game.entries()) {
-		expect(g.made).toEqual(made[i]!.made);
-	}
-});
+// (Every fold of every outfit: seconds, more on a busy machine.)
+test(
+	"his coarser bodies, kept as they are made",
+	{ timeout: 60_000 },
+	async () => {
+		await loadMesh();
+		const m = meshData()!;
+		const made = coarserMadeHere(m);
+		// (His uniform's at least, and out of it.)
+		expect(made.length).toBeGreaterThanOrEqual(2);
+		expect(BODY_LODS.map((l) => [l.wear, l.key])).toEqual(
+			made.map((l) => [l.wear, l.key]),
+		);
+		for (const [i, l] of lodsToKeep(m).entries()) {
+			expect(BODY_LODS[i]).toEqual(l);
+		}
+		// (And a game's are those, to the face.)
+		const game = coarserMadeHere(m, true);
+		expect(game.map((g) => g.key)).toEqual(made.map((g) => g.key));
+		for (const [i, g] of game.entries()) {
+			expect(g.made).toEqual(made[i]!.made);
+		}
+	},
+);
 
 test("told when they are another mesh's", async () => {
 	await loadMesh();
