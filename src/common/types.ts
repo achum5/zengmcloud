@@ -4941,6 +4941,10 @@ export type ScoreBugShow =
 	| "period"
 	| "clock"
 	| "shotClock"
+	// Between periods and at the end, the word for it (HALF, END 1ST, FINAL),
+	// for a bug that puts it up its own way, not where its clock was (a clock
+	// with `when` "play").
+	| "break"
 	// Football's down and distance.
 	| "down"
 	| "box"
@@ -5010,12 +5014,15 @@ export type ScoreBugPiece = {
 	sub?: number;
 	// And its weight: a Top 25 rank before a name ("{poll} {region}").
 	subWeight?: number;
+	// For a record: the font of what follows it, where the broadcast's differs.
+	subFont?: string;
 	// And how far it stands up off the name's baseline (in the bug's units -
 	// a raised rank, as FOX writes it).
 	subRaise?: number;
 	// For "series": 2 - a line longer than its `letters` set on two lines (split
 	// at the space nearest its middle) at `sub` size, as the March Madness
-	// bug's "NCAA EAST / 2ND ROUND" (`subRaise` lifts the two).
+	// bug's "NCAA EAST / 2ND ROUND" (`subRaise` lifts the two). For "break":
+	// 2 - "END 1ST" on two lines, at `sub` size.
 	lines?: number;
 	// Its background behind its writing only (the box's height), with this
 	// room [left, right] in the bug's units - the March Madness bug's tile
@@ -5037,7 +5044,9 @@ export type ScoreBugPiece = {
 	// once that side is ("awayBonus", "homeBonus" - its fouls), or once both
 	// are ("bothBonus" - BONUS where the fouls were) or till then
 	// ("notBothBonus"). Or only while the shot clock's on ("shotClock"), or
-	// off ("noShotClock" - the period moved into its place).
+	// off ("noShotClock" - the period moved into its place). Or only while a
+	// period's being played ("play"), or between them and at the end
+	// ("break").
 	when?:
 		| "noBonus"
 		| "bonus"
@@ -5046,13 +5055,16 @@ export type ScoreBugPiece = {
 		| "bothBonus"
 		| "notBothBonus"
 		| "shotClock"
-		| "noShotClock";
+		| "noShotClock"
+		| "play"
+		| "break";
 	// For "image": a URL, or "pic:<id>" - and how it fills its box
 	// ("contain", the default; "cover"; "fill").
 	image?: string;
 	fit?: "contain" | "cover" | "fill";
 	// For "period": "Q3" as "3rd" - its letters raised ("sup") or smaller
-	// ("small"). For "series" "small": a round's "2nd" so.
+	// ("small"). For "series" "small": a round's "2nd" so. For a record,
+	// "sup": where the team stands with its letters raised (10TH).
 	ordinal?: "plain" | "sup" | "small";
 	// For "clock" and "shotClock": the way the broadcasts write them,
 	// ":09.2" and ":24".

@@ -46,7 +46,13 @@
 // long a draw of his holds.)
 export const USE_W = 400;
 export const USE_BAND = 0.03;
-export const USE_KEEP = 0.97;
+// (Of the pace: NBA men's place among men off a screen, 0.4 s on, went
+// together 0.76, 0.8 s on 0.44, 1 s 0.30, 1.5 s 0.05. Kept at 0.97 a time it
+// was 0.86, 0.73, 0.68, 0.60: a man off his screen quick stayed quick for the
+// next 3 s, whichever way his shot was, and had to turn straight back for it.)
+export const USE_KEEP = 0.8;
+// (Of the way he goes off it.)
+export const USE_IN_KEEP = 0.97;
 // (The percentiles.)
 export const USE_Q = [
 	0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95,

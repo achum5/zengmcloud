@@ -272,7 +272,7 @@ const trainers = (team: TrainingTeam, n: number): CrewMember[] => {
 // over what he sits on.
 const HIPS_OVER = 0.25;
 // (And with his legs out along it, his heels on it.)
-const LEGS_OUT_OVER = 0.36;
+const LEGS_OUT_OVER = 0.42;
 // THE TUBS (as training.py has them: TUB_W, TUB_L less its walls; its
 // middle so far back from its spot): the water in one, how high it stands
 // (the room's floor up), where his hips are in it - low enough that it
@@ -523,6 +523,8 @@ export const stageTraining = ({
 				p.pid,
 				loopBeats({ x: s.x - 1.7, y: s.y + 0.5 }, MAT_YAW, LEGS_OUT),
 				"legsOut",
+				s.z + LEGS_OUT_OVER,
+				true,
 			);
 		} else {
 			// (Stood beside him, behind him as the cameras see the two of them.)

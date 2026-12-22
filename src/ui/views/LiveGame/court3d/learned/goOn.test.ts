@@ -6,7 +6,7 @@ import {
 	playLearned,
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
-import { goOnFar, goOnWho } from "./goOn.ts";
+import { goOnFar, goOnGround, goOnWho } from "./goOn.ts";
 import { type Nets, parseNets } from "./nets.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
@@ -44,6 +44,50 @@ test("how far off his way a man may be goes with his draw and his pace", () => {
 		}
 	}
 });
+
+test("the ground asked of him is some he can cover", () => {
+	for (const v of [0, 4, 9, 16]) {
+		const ground = 0.4 * v;
+		const far = goOnFar(3, v, 0.5, false);
+		const [least, most] = goOnGround(ground, far);
+		expect(least).toBeGreaterThanOrEqual(0);
+		expect(least).toBeLessThanOrEqual(ground);
+		expect(most).toBeGreaterThan(ground);
+		expect(most - ground).toBeCloseTo(far);
+	}
+});
+
+test("the man with the ball turns no harder than NBA men with it", () => {
+	// (At 7 ft/s and more, how far he is 0.4 s on from where going on would
+	// have had him: NBA men's 90th percentile 1.4 ft; these plays' was 2.2
+	// before he was held harder than the rest.)
+	const off: number[] = [];
+	for (const [q, c] of cases.entries()) {
+		for (let seed = 1; seed <= 12; seed++) {
+			const { frames } = playLearned(N, c.start, c.result, q * 37 + seed);
+			for (let f = 1; f + 4 < frames.length; f++) {
+				const m = frames[f]!.holder;
+				if (m < 0 || frames[f + 4]!.holder !== m) {
+					continue;
+				}
+				const at = (g: number, k: number) => frames[g]!.xy[2 * m + k]!;
+				const dx = at(f, 0) - at(f - 1, 0);
+				const dy = at(f, 1) - at(f - 1, 1);
+				if (Math.hypot(dx, dy) >= 0.7) {
+					off.push(
+						Math.hypot(
+							at(f + 4, 0) - at(f, 0) - 4 * dx,
+							at(f + 4, 1) - at(f, 1) - 4 * dy,
+						),
+					);
+				}
+			}
+		}
+	}
+	off.sort((a, b) => a - b);
+	expect(off.length).toBeGreaterThan(300);
+	expect(off[Math.floor(0.9 * off.length)]!).toBeLessThan(1.8);
+}, 240_000);
 
 test("defenders and offense on the run are stopped far less often", () => {
 	// (Of the tenths at 6 ft/s or more, those where 0.4 s on he is going under

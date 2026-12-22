@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1762,
+		date: "2026-12-22",
+		text: "3D ball handlers run one way and whip straight back far less often, close to how often real ones do. They ease off after coming off a screen and curve toward their shot sooner. Defenders double back less too.",
+	},
+	{
+		n: 1761,
+		date: "2026-12-22",
+		text: "3D players' ankles and wrists only bend as far as real ones do. Toes point up on a player with his legs out, and heels come up when he kneels or pushes off. Before, feet could lie flat in line with the shin or fold right back on it.",
+	},
+	{
 		n: 1760,
 		date: "2026-12-22",
 		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Their real 3D faces are in sooner, and most of the scenes are lighter on phones than before.",
@@ -28,7 +38,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1758,
 		date: "2026-12-22",
-		text: "3D games are built in much shorter pieces, so the first one is ready two to three times sooner and the game comes up faster, most of all on phones. Highlight clips, recaps, jumping ahead and joining a live 3D game late wait less too.",
+		text: "3D games are built in much shorter pieces, so highlight clips and recaps wait less, and on computers a full game comes up sooner.",
 	},
 	{
 		n: 1757,

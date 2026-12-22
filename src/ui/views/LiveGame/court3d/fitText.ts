@@ -329,6 +329,7 @@ const PRIORITY: Partial<Record<ScoreBugShow, number>> = {
 	homeScore: 100,
 	clock: 90,
 	shotClock: 85,
+	break: 80,
 	period: 80,
 	awayAbbrev: 70,
 	homeAbbrev: 70,
@@ -351,7 +352,9 @@ type Neighbor = { el: HTMLElement; ink: Rect; size: number; prio: number };
 const pieceOf = (el: HTMLElement) => el.closest<HTMLElement>("[data-piece]");
 const STATES = [false, true].flatMap((away) =>
 	[false, true].flatMap((home) =>
-		[false, true].map((shot) => ({ away, home, shot })),
+		[false, true].flatMap((shot) =>
+			[false, true].map((play) => ({ away, home, shot, play })),
+		),
 	),
 );
 // (Two pieces never shown at once - the records, and the timeouts in their
