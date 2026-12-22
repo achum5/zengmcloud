@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1739,
 		date: "2026-12-22",
-		text: "3D games have alley-oops that are laid in, not only dunked: the man goes up with both hands over his head, catches the lob up by the rim and lays it in with one hand before he comes down. They come about as often as in the NBA, three in every four games.",
+		text: "3D games have alley-oops that are laid in, not only dunked: the man goes up with both hands over his head, catches the lob up by the rim and lays it in with one hand before he comes down. Expect one about every two games.",
 	},
 	{
 		n: 1738,
