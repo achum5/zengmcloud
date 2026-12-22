@@ -2586,53 +2586,6 @@ a.hub-game-mid:hover {
 	}
 }
 
-// THE THREE UNDER IT.
-.hub-seconds {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 1.1rem;
-}
-.hub-second {
-	position: relative;
-	min-width: 0;
-	.hub-pic {
-		height: 8rem;
-		margin-bottom: 0.55rem;
-		border-radius: 0.4rem;
-		box-shadow: 0 0 0 1px rgb(128 128 128 / 0.18);
-	}
-	.fp-pic-logo {
-		inset: -10% 0;
-		opacity: 0.2;
-	}
-	@media (hover: hover) {
-		&:hover .hub-second-head {
-			text-decoration: underline;
-		}
-	}
-}
-.hub-second .fp-story-score {
-	flex-wrap: wrap;
-	gap: 0.1rem 0.45rem;
-	font-size: 0.75rem;
-	.fp-score-side {
-		gap: 0.2rem;
-	}
-}
-.hub-second-head {
-	margin: 0.2rem 0 0;
-	font-size: 1.05rem;
-	font-weight: 700;
-	line-height: 1.25;
-	letter-spacing: -0.005em;
-}
-.hub-second-man {
-	margin-top: 0.2rem;
-	font-size: 0.8rem;
-	line-height: 1.35;
-	color: var(--bs-secondary-color);
-}
-
 // THE HEADLINES beside them.
 .hub-headline {
 	display: grid;
@@ -2675,8 +2628,7 @@ a.hub-game-mid:hover {
 	}
 }
 
-// On a phone: the lead's man over its words, the three with theirs beside
-// them.
+// On a phone: the lead's man over its words.
 @include media-breakpoint-down(md) {
 	.hub-lead {
 		grid-template-columns: minmax(0, 1fr);
@@ -2699,29 +2651,6 @@ a.hub-game-mid:hover {
 	.hub-lead-dek {
 		font-size: 0.9rem;
 		-webkit-line-clamp: 3;
-	}
-	.hub-seconds {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 0;
-	}
-	.hub-second {
-		display: grid;
-		grid-template-columns: 5.6rem minmax(0, 1fr);
-		gap: 0.8rem;
-		align-items: center;
-		padding: 0.6rem 0;
-		border-top: 1px solid var(--bs-border-color);
-		&:first-child {
-			border-top: 0;
-			padding-top: 0;
-		}
-		.hub-pic {
-			height: 5.6rem;
-			margin: 0;
-		}
-	}
-	.hub-second-head {
-		font-size: 0.98rem;
 	}
 	.hub-headline {
 		padding: 0.55rem 0;

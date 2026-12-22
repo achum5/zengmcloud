@@ -30,7 +30,16 @@ import {
 	floorCorner,
 } from "../bowlData.ts";
 import { nearInSight } from "../bowlChunks.ts";
-import { bowlComing, bowlOffCard, paintBowlOn } from "../bowlGl.ts";
+import {
+	bowlComing,
+	bowlOffCard,
+	nearRowsOn,
+	nearShown,
+	paintBowlOn,
+} from "../bowlGl.ts";
+import { nearRowsInView } from "../nearRows.ts";
+import { onFloor, WHOLE_QUAD } from "./onFloor.ts";
+import { shareAt, takenAt } from "../bowlFans.ts";
 import {
 	drawHeadAt,
 	drawnMiddle,
@@ -1932,6 +1941,16 @@ export const prepGpu = (
 			// behind it go behind what of it is in front of them.)
 			const tabled = !!(table && tableLook);
 			const seated = !!(seats && seatsLook);
+			// (First, the front rows of the stands the camera is up in: in
+			// front of all of it.)
+			const stands = f.arena.bowl;
+			const rows =
+				bowl && look && stands && !nearShown(cam, stands.data)
+					? nearRowsInView(cam, stands.data)
+					: 0;
+			if (rows > 0) {
+				nearRowsOn(gl, cam, stands!.data, look!, m, rows, W);
+			}
 			propsDrawn(
 				gl,
 				[
@@ -1947,8 +1966,16 @@ export const prepGpu = (
 				const here = everybody(
 					seated ? f.arena.courtside?.fans : undefined,
 					tabled ? f.arena.table?.solid : undefined,
+					rows > 0 ? stands!.front : undefined,
 				);
-				peopleDraw(gl, people, here, m, courtsideNow(f), propsView);
+				peopleDraw(gl, people, here, m, courtsideNow(f), {
+					...propsView,
+					rows,
+					taken:
+						rows > 0
+							? takenAt(stands!.crowd, shareAt(stands!.crowd, look!.full))
+							: 0,
+				});
 				if (sc.on.men) {
 					menUnknown(sc.on.men, true);
 				}
@@ -2094,7 +2121,12 @@ export const prepGpu = (
 				gl.enable(gl.BLEND);
 				gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 				gl.depthMask(false);
-				gl.depthFunc(gl.ALWAYS);
+				// (As far off as the floor it is on: under whoever is sat in
+				// front of it. Not in a room, whose floor can be a stage.)
+				const sheet = f.venue ? undefined : onFloor(m);
+				gl.depthFunc(sheet ? gl.LEQUAL : gl.ALWAYS);
+				gl.enable(gl.POLYGON_OFFSET_FILL);
+				gl.polygonOffset(-2, -8);
 				gl.useProgram(sc.on.soften.p);
 				gl.uniformMatrix4fv(sc.on.soften.u("uM"), false, WHOLE);
 				gl.uniform1i(sc.on.soften.u("uPic"), 0);
@@ -2102,8 +2134,9 @@ export const prepGpu = (
 				gl.activeTexture(gl.TEXTURE0);
 				gl.bindTexture(gl.TEXTURE_2D, soft.tex);
 				gl.bindBuffer(gl.ARRAY_BUFFER, sc.on.flatBuf);
-				gl.bufferSubData(gl.ARRAY_BUFFER, 0, WHOLE_QUAD);
+				gl.bufferSubData(gl.ARRAY_BUFFER, 0, sheet ?? WHOLE_QUAD);
 				gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+				gl.disable(gl.POLYGON_OFFSET_FILL);
 				gl.depthFunc(gl.LEQUAL);
 				menUnknown(g, false);
 			}
@@ -2425,10 +2458,6 @@ const softOf = (sc: Scene, W: number, H: number): Soft | undefined => {
 	}
 	return s.ok ? s : undefined;
 };
-// (Corner to corner of it, and of the picture drawn: see flatQuad.)
-const WHOLE_QUAD = new Float32Array([
-	-1, -1, 0, 0, 0, 1, -1, 0, 1, 0, 1, 1, 0, 1, 1, -1, 1, 0, 0, 1,
-]);
 // (The whole picture, corner to corner.)
 const WHOLE = new Float32Array([
 	1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,
@@ -3042,9 +3071,9 @@ const HEAD_KEPT = 120;
 // every frame.)
 const HEAD_EVERY = 3;
 const HEAD_REDRAWS = 8;
-// (A crowd's heads - see headsPut - no more than so long's drawing a frame,
-// a little off or far off, each as long as it took the last time, or this -
-// ms.)
+// (No more than so long's drawing of heads a little off their pictures a
+// frame - see headsPut - and of a crowd's far off, each as long as it took
+// the last time, or this - ms.)
 const HEAD_MS = 2.5;
 const HEAD_FAR_MS = 5;
 // (The biggest a head of theirs is drawn - its radius, px - see headsPut.
@@ -3197,13 +3226,16 @@ const headsPut = (
 	// its neck a costly one to draw, a dozen of them every frame on a phone:
 	// no more than so long's worth of drawing their heads a frame, the one
 	// kept waiting longest first, the rest the next - any with no picture
-	// of him as he is now, whatever.)
+	// of him as he is now, whatever. And nobody's only a little off its
+	// picture past that: eight at once every third frame, all through a
+	// game's first seconds till the heads with depth are in, made each third
+	// frame late.)
 	let spent = 0;
 	for (const [n, c] of (go ? due : []).entries()) {
 		if (n >= most && c.off <= HEAD_FAR) {
 			break;
 		}
-		if (extras.has(c.man) && c.off !== Infinity) {
+		if (c.off <= HEAD_FAR || (extras.has(c.man) && c.off !== Infinity)) {
 			const cost = sc.headCost.get(c.man.st.pid) ?? HEAD_COST;
 			if (
 				spent > 0 &&

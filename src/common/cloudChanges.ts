@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1797,
+		n: 1800,
 		date: "2026-12-22",
 		text: "On a computer, today's Daily Schedule plays up to four live games in 3D at the same time: the one you're watching big, and the next best three under it. Tap one of them to go to it.",
+	},
+	{
+		n: 1799,
+		date: "2026-12-22",
+		text: "3D games run smoother, on computers most of all. They no longer freeze for a moment when the teams huddle at a timeout, they don't slow down as more of the game loads in, and a late frame no longer makes the picture jump.",
+	},
+	{
+		n: 1798,
+		date: "2026-12-22",
+		text: "The Daily Schedule's current day now shows only that day's games: last night's scores and stories are off it and stay on last night's own page. Before the first final, the day opens with its games. Sim CPU games moved to the bottom of the page, where Sim here is on the other devices.",
+	},
+	{
+		n: 1797,
+		date: "2026-12-22",
+		text: "In 3D games there's no longer a black strip behind the fans courtside at the bottom of the picture. The front rows of the stands are there now, full of people, in every arena.",
 	},
 	{
 		n: 1796,

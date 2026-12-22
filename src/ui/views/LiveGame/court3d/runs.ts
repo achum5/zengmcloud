@@ -139,8 +139,16 @@ export const stridesInto = (
 // A man's runs through the game so far: a stretch of each part's (runs lo
 // to hi of its own), the first of each `at` in the whole.
 export type RunPiece = { cols: RunCols; lo: number; hi: number; at: number };
-// (`hint`: the piece last looked in - mostly the one looked in next.)
-export type PackedRuns = { n: number; pieces: RunPiece[]; hint: number };
+// (`hint`: the piece last looked in - mostly the one looked in next. `last`:
+// the run last found begun by a moment, and `begun`, when each piece's first
+// begins - see runBefore.)
+export type PackedRuns = {
+	n: number;
+	pieces: RunPiece[];
+	hint: number;
+	last?: number;
+	begun?: Float64Array;
+};
 
 // What a run may say: a run that says anything else - or a man whose runs
 // go back in time - is left as it was laid.
@@ -460,30 +468,70 @@ export const runBefore = (tr: Track, t: number): number => {
 		return ans;
 	}
 	// (Packed, his runs go on in time - see packable - and so do the pieces
-	// of them: the last piece begun by t, then in it, where they lie.)
-	const ps = runs.pieces;
-	let j = ps.length - 1;
-	if (j < 0) {
+	// of them: the last piece begun by t, then in it, where they lie. As
+	// above, the one found last looked at first, and those either side of it:
+	// asked of every man hundreds of times a frame, looked for from the last
+	// piece back through each of them, it took longer the more of the game
+	// was in - by a whole game's forty parts, a third of working out a
+	// frame.)
+	const n = runs.pieces.length;
+	if (n === 0) {
 		return -1;
 	}
-	while (j > 0 && beginOf(ps[j]!.cols, ps[j]!.lo, T) > t) {
-		j -= 1;
-	}
-	const p = ps[j]!;
-	const { cols } = p;
-	let lo = p.lo;
-	let hi = p.hi - 1;
-	let ans = -1;
-	while (lo <= hi) {
-		const mid = (lo + hi) >> 1;
-		if (beginOf(cols, mid, T) <= t) {
-			ans = mid;
-			lo = mid + 1;
+	let j = 0;
+	if (n > 1) {
+		const begun = (runs.begun ??= Float64Array.from(runs.pieces, (p) =>
+			beginOf(p.cols, p.lo, T),
+		));
+		const h = runs.hint;
+		if ((h === 0 || begun[h]! <= t) && (h + 1 === n || begun[h + 1]! > t)) {
+			j = h;
 		} else {
-			hi = mid - 1;
+			let hi = n - 1;
+			while (j < hi) {
+				const mid = (j + hi + 1) >> 1;
+				if (begun[mid]! <= t) {
+					j = mid;
+				} else {
+					hi = mid - 1;
+				}
+			}
+			runs.hint = j;
 		}
 	}
-	return ans < 0 ? -1 : p.at + ans - p.lo;
+	const p = runs.pieces[j]!;
+	const { cols } = p;
+	const isAt = (i: number) =>
+		i >= p.lo &&
+		i < p.hi &&
+		beginOf(cols, i, T) <= t &&
+		(i + 1 === p.hi || beginOf(cols, i + 1, T) > t);
+	const was = (runs.last ?? -1) - p.at + p.lo;
+	let ans = -1;
+	if (isAt(was)) {
+		ans = was;
+	} else if (isAt(was + 1)) {
+		ans = was + 1;
+	} else if (isAt(was - 1)) {
+		ans = was - 1;
+	} else {
+		let lo = p.lo;
+		let hi = p.hi - 1;
+		while (lo <= hi) {
+			const mid = (lo + hi) >> 1;
+			if (beginOf(cols, mid, T) <= t) {
+				ans = mid;
+				lo = mid + 1;
+			} else {
+				hi = mid - 1;
+			}
+		}
+	}
+	if (ans < 0) {
+		return -1;
+	}
+	runs.last = p.at + ans - p.lo;
+	return runs.last;
 };
 
 // RUNS MADE AGAIN, A STRETCH AT A TIME: CHUNK of a part's runs, each as the
