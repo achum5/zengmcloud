@@ -2238,12 +2238,22 @@ for i in range(len(ring)):
 if SPEC.get("FLOOR_RING"):
     _fe = (-13.0, -12.0, COURT_W + 13.0, 62.0)
     FR = acc("tread")
-    _us = samples(0, L, 2.0)
-    for ua, ub in zip(_us, _us[1:]):
-        pa, pb = P(ua, 0, 0.0), P(ub, 0, 0.0)
-        qa = (min(max(pa[0], _fe[0]), _fe[2]), min(max(pa[1], _fe[1]), _fe[3]), 0.0)
-        qb = (min(max(pb[0], _fe[0]), _fe[2]), min(max(pb[1], _fe[1]), _fe[3]), 0.0)
-        FR.poly([qa, qb, pb, pa])
+    _ps = [P(u, 0, 0.0) for u in samples(0, L, 2.0)]
+    _q = lambda p: (min(max(p[0], _fe[0]), _fe[2]), min(max(p[1], _fe[1]), _fe[3]), 0.0)
+    i = 0
+    while i < len(_ps) - 1:
+        # (Round a corner of the game's floor, all of it from that one point:
+        # as few wedges as keep to the foot of the stands. A wedge a couple
+        # of feet wide is a sliver, too thin for the light baked on it to
+        # come out - black cracks across the floor.)
+        j = i + 1
+        while j < len(_ps) - 1 and _q(_ps[j + 1]) == _q(_ps[i]):
+            a, b = Vector(_ps[i]), Vector(_ps[j + 1])
+            if any((Vector(p) - a).cross(b - a).length > 0.15 * (b - a).length for p in _ps[i + 1 : j + 1]):
+                break
+            j += 1
+        FR.poly([_q(_ps[i]), _q(_ps[j]), _ps[j], _ps[i]])
+        i = j
 # The court picture, where the game lays it (it draws it over this too).
 C = acc("court" if not EXPORT else "_court")
 C.poly(
