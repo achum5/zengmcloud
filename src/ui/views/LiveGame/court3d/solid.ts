@@ -56,6 +56,7 @@ import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import {
 	BALL_R,
+	ballLetGoAt,
 	EMBRACES,
 	evalBall,
 	floorSpotTo,
@@ -63,6 +64,7 @@ import {
 	keyAt,
 	forgetTurns,
 	GRAVITY,
+	whileStill,
 	yawTarget,
 } from "./evaluate.ts";
 import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
@@ -599,10 +601,10 @@ export const keepBodiesSolid = (
 			const half = (T0 + T1) / 2;
 			for (const r of runs.values()) {
 				if (r.t0 < half && f.exA === undefined) {
-					f.exA = evalBall(tl, T0, bodyFor);
+					f.exA = whileStill(() => ballLetGoAt(tl, T0, bodyFor));
 				}
 				if (r.t1 >= half && f.exB === undefined) {
-					f.exB = evalBall(tl, T1, bodyFor);
+					f.exB = whileStill(() => evalBall(tl, T1, bodyFor));
 				}
 			}
 			runs = lookAt(f, f.exA ?? A, f.exB ?? B, only, 0);

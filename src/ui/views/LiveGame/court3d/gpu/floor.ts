@@ -7,7 +7,7 @@ import {
 } from "../canvases.ts";
 import { cutPaint } from "../cut.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
-import { depthOf, project, type Camera } from "../camera.ts";
+import { depthOf, project, topDepth, type Camera } from "../camera.ts";
 import { courtLineOutlines } from "../courtLines.ts";
 import type { Pt3 } from "../geometry.ts";
 import {
@@ -388,8 +388,12 @@ export const floorPainter = (
 			const y1 = 1 - ((dy + dh) / H) * 2;
 			// (A hair nearer than its foot, so the floor it is stood on never
 			// shows through it.)
-			const z =
-				depth === undefined ? 0 : A + B / Math.max(BOWL_NEAR, depth - 0.05);
+			const foot = depth === undefined ? 0 : Math.max(BOWL_NEAR, depth - 0.05);
+			const z1 = depth === undefined ? 0 : A + B / foot;
+			const z0 =
+				depth === undefined
+					? 0
+					: A + B / Math.max(BOWL_NEAR, topDepth(cam, foot, dy, dh));
 			const { w: iw, h: ih } = paintedSize(img);
 			const u0 = sx / iw;
 			const u1 = (sx + sw) / iw;
@@ -397,12 +401,12 @@ export const floorPainter = (
 			const v1 = (sy + sh) / ih;
 			const c = [alpha, alpha, alpha, alpha] as const;
 			runFor(fl, tex, true, false, solid && depth !== undefined, 6);
-			point(fl, x0, y0, z, c, u0, v0);
-			point(fl, x1, y0, z, c, u1, v0);
-			point(fl, x1, y1, z, c, u1, v1);
-			point(fl, x0, y0, z, c, u0, v0);
-			point(fl, x1, y1, z, c, u1, v1);
-			point(fl, x0, y1, z, c, u0, v1);
+			point(fl, x0, y0, z0, c, u0, v0);
+			point(fl, x1, y0, z0, c, u1, v0);
+			point(fl, x1, y1, z1, c, u1, v1);
+			point(fl, x0, y0, z0, c, u0, v0);
+			point(fl, x1, y1, z1, c, u1, v1);
+			point(fl, x0, y1, z1, c, u0, v1);
 		},
 		has: (img) => fl.pics.has(img) || drawable(img),
 	};
