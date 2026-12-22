@@ -111,6 +111,21 @@ export const slotOf = (last: number, now: number, gap: number): number => {
 	return now < turn || now - turn >= gap ? now : turn;
 };
 
+// THE MOMENT SHOWN, AFTER A LATE FRAME. A frame worked out ahead shows the
+// moment its turn was to come at. Come a turn late, it shows a moment that
+// much behind - and the next, worked out for right on time, jumped on by two
+// frames' worth: the picture held, then lurched, a few times a second on a
+// desktop with a game coming in beside it. So the moment shown stays that
+// much behind instead, and makes it good a little a frame: each frame moves
+// everybody on by about what the time since the last one was. `lateNow`:
+// how far behind the next frame's moment may be (ms), of the one drawn now
+// having been `behind` its time - never further than LATE_MOST_MS, so what
+// is heard and seen stay together, and a long stop is caught up at once.
+const LATE_MOST_MS = 40;
+const MAKE_GOOD_MS = 2;
+export const lateNow = (behind: number): number =>
+	Math.min(LATE_MOST_MS, Math.max(0, behind - MAKE_GOOD_MS));
+
 // Whether to draw a frame now.
 export const due = (pace: Pace, now: number, paused = false): boolean =>
 	now - pace.slot >= 1000 / rateOf(pace, paused) - SLACK_MS;

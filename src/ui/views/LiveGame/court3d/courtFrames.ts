@@ -41,7 +41,8 @@ import {
 	layAt,
 	sizeCard,
 } from "./resolution.ts";
-import { FAST, makePace } from "./pace.ts";
+import { frameTold, makeFrameLine } from "./frameLine.ts";
+import { FAST, lateNow, makePace } from "./pace.ts";
 import { joinPoseBeat, makeShown } from "./poseBeat.ts";
 import { makeScreenBeat, USUAL_BEAT_MS } from "./screenBeat.ts";
 import { makeFarm } from "./farm.ts";
@@ -1226,6 +1227,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		| undefined;
 	// (Asked for and not yet begun - and when it was asked.)
 	let aheadNext: ReturnType<typeof setTimeout> | undefined;
+	// (How far behind its time the moment next shown is, after a late frame,
+	// ms: see pace.ts lateNow.)
+	let lag = 0;
+	const tally = makeFrameLine();
 	let aheadAsked = 0;
 	let aheadHeld = 0;
 	// (A frame drawn without the one worked out ahead for it: what kept
@@ -1708,7 +1713,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		} else {
 			// (With several games up, worked out every other frame, a frame
 			// ahead - and shown between: see poseBeat.ts.)
-			const how = poses.at(now);
+			// (Asked by the frame's own time, the same for each of them,
+			// however far behind this one's moment is: see pace.ts lateNow.)
+			const how = poses.at(now + lag);
 			if (shownTl !== tl || !card) {
 				shownTl = tl;
 				shown.forget();
@@ -2669,6 +2676,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const heads = lk.headsIn - headsSeen;
 			headsSeen = lk.headsIn;
 			const step = benchStep();
+			lag = 0;
+			if (draw && !still && !step) {
+				frameTold(tally, now, a, 1000 / pacing.fps);
+			}
 			if (!draw || !gpu || (step && !step.ahead)) {
 				tick(now, draw, still);
 				return;
@@ -2678,6 +2689,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// meanwhile told with it, if it is slow.)
 			if (a && now - a.at < AHEAD_STALE_MS) {
 				a.draw?.(now);
+				// (Come late: the next one's moment not jumped on to - see
+				// pace.ts lateNow. Held still, there is nothing to jump.)
+				if (!still && !step) {
+					lag = lateNow(now - a.at);
+				}
 			} else {
 				// (Not over the page out of sight: no slow frame then - see
 				// meter.ts.)
@@ -2698,7 +2714,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				tick(now, draw, still);
 				missed = undefined;
 			}
-			const next = now + FRAME_MS;
+			const next = now + FRAME_MS - lag;
 			// (Under test, in the frame itself: what the card is to draw
 			// sent on its way first.)
 			if (step?.flush) {
