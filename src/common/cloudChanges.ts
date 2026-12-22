@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1758,
 		date: "2026-12-22",
-		text: "3D games are built in much shorter pieces, so the first one is ready two to three times sooner and the game comes up faster, most of all on phones. Highlight clips, recaps, jumping ahead and joining a live 3D game late wait less too.",
+		text: "3D games are built in much shorter pieces, so highlight clips and recaps wait less, and on computers a full game comes up sooner.",
 	},
 	{
 		n: 1757,
