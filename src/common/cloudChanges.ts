@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1785,
+		date: "2026-12-22",
+		text: "3D games now open in the TV camera, framed like a real game broadcast. The old view is still there: gear, Camera, Spot, Broadcast. A camera you picked yourself stays as you had it.",
+	},
+	{
 		n: 1784,
 		date: "2026-12-22",
 		text: "Game previews on the Daily Schedule are rebuilt. The headlines now draw on about 50 kinds of stories (streaks, standings races, star duels, former teams, debuts, milestones, injuries, back-to-backs, last season, playoff series) and don't repeat the same line all night, with two more facts under each one.",
