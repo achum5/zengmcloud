@@ -68,11 +68,13 @@ on the ball) to where NBA men playing that coverage were at that tenth, from
 screener are and how they are going (`COVER_TAB`, 162 SportVU games); on a
 switch the two trade men in the matchup as well. Without it the rooms fitted
 over every coverage together pulled both men back to the league's middle: the
-call was played on 39 of 100 ball screens, no more than chance. Now @F@ are
+call was played on 39 of 100 ball screens, no more than chance. Now 65 are
 (the ball goes early on many of the others). The odds of a call make up for
 the rest (`COVER_CALL`, `COVER_LEAN`), so that what is played is each team's
-own mix. @N@ `coverW` 0 is without. Tools and fits:
-`/mnt/project-files/threads/called-coverages`.
+own mix. The same moments with every defense on the Nets' system and on the
+Blazers': drops on 42 and 71 of 100 ball screens (the real teams 45 and 76),
+55 and 55 without; the league 63 (61), 56 without. `coverW` 0 is without.
+Tools and fits: `/mnt/project-files/threads/called-coverages`.
 
 **The screen played out** (`r.*` in `engine.bin`, `screenOut` in `nets.ts`,
 `screenSet` in `engine.ts`). Every ball screen, planned or not, is seen as

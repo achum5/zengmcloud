@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1680,
+		date: "2026-12-22",
+		text: "Defenses in 3D games now guard ball screens their own team's way, taken from tracking of the 30 NBA teams of 2015-16. Some nearly always drop the big man back to protect the rim, others switch, trap the ball or step out on the handler, and both defenders in the play stick to the same plan.",
+	},
+	{
 		n: 1679,
 		date: "2026-12-21",
 		text: "In 3D games, players who come off a screen away from the ball now get the pass much more often, like in the NBA: the man with the ball looks to them as they come open, and screens are set on the defender who is actually guarding them.",
