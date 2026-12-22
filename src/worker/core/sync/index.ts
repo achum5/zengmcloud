@@ -56,3 +56,4 @@ export {
 export { beginLotteryReveal } from "./notifications.ts";
 export type { Authority, ChangesetEntry, SyncTransport } from "./types.ts";
 export { setPageAway } from "./pageVisibility.ts";
+export { setGamesOnScreen } from "./liveWatchers.ts";

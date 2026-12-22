@@ -186,6 +186,7 @@ import {
 	publishAutoPlayState,
 	publishLotteryRevealState,
 	refreshSyncUIState,
+	setGamesOnScreen,
 	setPageAway,
 	syncNudge,
 	setAllLiveOpen,
@@ -848,6 +849,11 @@ const cancelContractNegotiation = async (pid: number) => {
 // (core/sync/pageVisibility.ts).
 const setSyncPageAway = async (away: boolean, conditions: Conditions) => {
 	setPageAway(away, conditions.hostID);
+};
+
+// The live games a page has on screen (core/sync/liveWatchers.ts).
+const gamesOnScreen = async (gids: number[], conditions: Conditions) => {
+	setGamesOnScreen(gids, conditions.hostID);
 };
 
 const checkAccount2 = (param: unknown, conditions: Conditions) =>
@@ -9406,6 +9412,7 @@ const api = {
 		realtimeUpdate,
 		refreshSyncUIState,
 		setSyncPageAway,
+		gamesOnScreen,
 		syncNudge,
 		regenerateDraftClass,
 		regenerateSchedule,

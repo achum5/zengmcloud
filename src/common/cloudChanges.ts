@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1843,
+		date: "2026-12-22",
+		text: "See who's watching: every live game in a shared league has an eye with the logo of each team whose device has it on right now, yours included. It's in each box of Today's Games, on the live game cards, and in the corner of the picture while you watch, full size too.",
+	},
+	{
 		n: 1842,
 		date: "2026-12-22",
 		text: "A finished game's page has a Story button by its score, next to the replay's play button. It opens the Nightly Recap at that game, and it's there whenever the game has a story, replay or not.",
