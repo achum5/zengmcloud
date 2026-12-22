@@ -7,6 +7,7 @@ import type {
 	Track,
 } from "./director.ts";
 import type { ChairAt } from "./benchChairs.ts";
+import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
 import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
@@ -19,6 +20,7 @@ import {
 	runFrom,
 	runFromX,
 	runFromY,
+	runMove,
 	runT0,
 	runT1,
 	runToX,
@@ -967,22 +969,65 @@ const runsJoinAt = (a: Track, b: Track, c: number): number => {
 // as the game so far's last run is through. (Left where he was till the
 // part's next run, a man was still down the tunnel, up to a minute of it, as
 // the ball was thrown to him - and all who look at him turned that way.)
+//
+// Only a step off it, in view of everybody - what the game so far has had
+// him go round, the part on its own never did - he steps over there; and the
+// part's run he would be on by then, he is on from where he is, there when it
+// is. (Put there, or left where he was till his next run set off without him,
+// he hopped a foot or two.)
+const STEP_OVER_FT = 4;
+const STEP_OVER_PACE = 3;
+const ON_FROM_PACE = 16;
+const GOING_PACE = 1;
+// (Squared, and its root: the same in every browser.)
+const far = (p: Pt, q: Pt): number => {
+	const dx = p.x - q.x;
+	const dy = p.y - q.y;
+	return Math.sqrt(dx * dx + dy * dy);
+};
+// (Not sat on the bench: over to another chair, he is put.)
+const onFloor = (p: Pt): boolean =>
+	p.x >= 0 && p.x <= COURT_W && p.y >= 0 && p.y <= COURT_H;
+const shownBy = (tr: Track, t: number): boolean =>
+	tr.shown.findLast(([since]) => since <= t)?.[1] ?? false;
 const putAt = (a: Track, b: Track, c: number): Move | undefined => {
 	const i = runFrom(a, c);
 	const j = runFrom(b, c);
 	const t0 = i > 0 ? Math.max(c, runT1(a, i - 1)) : c;
-	if (
-		(j > 0 && runT1(b, j - 1) > t0 + MEET_MS) ||
-		(j < runCount(b) && runT0(b, j) <= t0 + MEET_MS)
-	) {
+	const next = j < runCount(b) ? runT0(b, j) : Infinity;
+	const on = j > 0 && runT1(b, j - 1) > t0 + MEET_MS;
+	if (next <= t0 + MEET_MS) {
 		return undefined;
 	}
+	const from = { x: leftX(a, i), y: leftY(a, i) };
 	const at = { x: leftX(b, j), y: leftY(b, j) };
-	const dx = leftX(a, i) - at.x;
-	const dy = leftY(a, i) - at.y;
-	return dx * dx + dy * dy <= MEET_FT * MEET_FT
-		? undefined
-		: { t0, t1: t0 + 1, from: at, to: at, anim: "walk", v0: 0, v1: 0 };
+	const off = far(from, at);
+	if (off <= MEET_FT) {
+		return undefined;
+	}
+	const go = { t0, from, to: at, v0: 0, v1: 0 };
+	const seen = shownBy(a, t0) && shownBy(b, t0);
+	if (seen && on) {
+		const run = runMove(b, j - 1);
+		const ms = run.t1 - run.t0;
+		if (
+			far(run.from, run.to) * 1000 > GOING_PACE * ms &&
+			off * 1000 <= ON_FROM_PACE * (run.t1 - t0)
+		) {
+			return { ...go, t1: run.t1, anim: run.anim, v1: run.v1 };
+		}
+	}
+	const over = t0 + (off / STEP_OVER_PACE) * 1000;
+	if (
+		seen &&
+		off <= STEP_OVER_FT &&
+		over <= next &&
+		onFloor(from) &&
+		onFloor(at)
+	) {
+		return { ...go, t1: over, anim: "walk" };
+	}
+	return on ? undefined : { ...go, t1: t0 + 1, from: at, anim: "walk" };
 };
 
 // A man's runs and the rest: up to `own` (his own in the part from then on:

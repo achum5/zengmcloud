@@ -1296,6 +1296,7 @@ const BOARD_RIVAL = 6;
 const BOARD_RIVAL_MS = 900;
 const BOARD_BESIDE = 2.6;
 const BOARD_LATE = 60;
+const BOARD_BACK_FT = 100;
 const RIVAL_MS = 700;
 const REACH_LEAD = 220;
 // (His hands up to it, not up for it: this long before and after, ms.)
@@ -3333,7 +3334,9 @@ export const spliceFloor = (
 		spotAt: (t: number) => Pt;
 		movedBy: (t: number) => number;
 		end: number;
+		// Through with it - on it, or not, its time up: still off it then.
 		done: boolean;
+		on: boolean;
 		at: Pt[];
 		// Where the director has him (spotAt) every STEP from the shot, on
 		// to CUT_AHEAD past the end - and how far along it each is.
@@ -3981,10 +3984,12 @@ export const spliceFloor = (
 			// off, the same as the rest.)
 			const off =
 				shotA === undefined ? Infinity : offForOtherEnd(tr, shotA, rim, dirAt);
+			// (But no quicker than he can run it.)
+			const gap = Math.hypot(offX, offY);
 			const ms = Math.min(
 				SETTLE_MOST,
-				Math.max(1, off - down),
-				Math.max(SETTLE, Math.hypot(offX, offY) * SETTLE_FT),
+				Math.max(1, off - down, gap * BOARD_BACK_FT),
+				Math.max(SETTLE, gap * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
 				if (way && t <= go) {
@@ -4196,6 +4201,7 @@ export const spliceFloor = (
 			movedBy,
 			end,
 			done: false,
+			on: false,
 			at: [p],
 			path,
 			len,
@@ -4260,6 +4266,7 @@ export const spliceFloor = (
 					Math.hypot(evx, evy) < ON_IT[1]
 				) {
 					c.done = true;
+					c.on = true;
 					continue;
 				}
 				let a = { x: kp * ex + kd * evx, y: kp * ey + kd * evy };
@@ -4681,7 +4688,6 @@ export const spliceFloor = (
 		// at once (above), a sample at a time from g0.
 		const chased = chasers.get(pid)!;
 		const chase: Pt[] = [];
-		const chaseEnd = chased.end;
 		for (let t = g0; ; t += STEP) {
 			const u = (t - R) / STEP;
 			const i = Math.floor(u);
@@ -4694,7 +4700,7 @@ export const spliceFloor = (
 			chase.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
 		}
 		// (On it: handed back. Still off it at the most: eased onto it.)
-		const long = g0 + (chase.length - 1) * STEP >= chaseEnd - STEP;
+		const long = !chased.on;
 		const cEnd = g0 + (chase.length - 1) * STEP;
 		const dEnd = runSpotOf(tr, cEnd);
 		const left =
