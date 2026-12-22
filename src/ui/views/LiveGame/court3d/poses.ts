@@ -4088,9 +4088,7 @@ const BENCH_CHIN = benched({
 	lean: 14,
 	faceN: 1,
 	faceHi: 0,
-	shF: 22,
-	elF: 64,
-	abF: 10,
+	onKneeF: 1,
 	nod: -4,
 });
 // Sat up, his hands on his knees.
@@ -13486,6 +13484,33 @@ export const ANIMS = {
 				shF: 30,
 				elF: 40,
 				onKneeF: 1,
+				wide: 0.2,
+			}),
+	},
+
+	// The same with his board on his knee (see benchHeld.ts): drawing the
+	// play up on it, his left hand on its edge, his eyes down on it - then up
+	// at them, the pen out at the man he means.
+	coachBoard: {
+		kind: "loop",
+		n: 6,
+		fps: 2.4,
+		pose: (i) =>
+			pose({
+				hipN: -4,
+				kneeN: 96,
+				hipF: 84,
+				kneeF: 86,
+				lean: [20, 20, 20, 20, 16, 14][i]!,
+				twist: 8,
+				nod: [14, 16, 14, 16, 0, -4][i]!,
+				shN: [2, -4, -2, 8, 40, 48][i]!,
+				elN: [88, 88, 80, 78, 66, 52][i]!,
+				abN: [-25, -25, -30, -22, -10, -6][i]!,
+				wrN: [-20, -25, -25, -25, 0, 10][i]!,
+				shF: 16,
+				elF: 35,
+				abF: 5,
 				wide: 0.2,
 			}),
 	},

@@ -398,7 +398,7 @@ describe("3D graphics over the picture", () => {
 
 describe("3D looks round the building", () => {
 	// Over a timeout, the picture goes in close on a huddle: everybody in it
-	// in the picture, head to toe.
+	// in the picture, from the knees up - a phone's too.
 	test("over a timeout, in on a huddle", () => {
 		const body = bodyOf();
 		const [w, h] = [1280, 720];
@@ -407,12 +407,18 @@ describe("3D looks round the building", () => {
 			const { tl, players } = game(seed);
 			for (const s of tl.shots) {
 				const t = (s.t0 + s.t1) / 2;
-				const view = arenaAim(tl, t, false)!;
+				const narrow = huddles % 2 === 1;
+				const view = arenaAim(tl, t, narrow)!;
 				if (view.rig === MAIN_RIG || s.kind !== "wide") {
 					continue;
 				}
 				const m = momentAt(tl, t, players, () => body);
-				const cam = makeCamera(view.shot, w, h, view.rig);
+				const cam = makeCamera(
+					view.shot,
+					narrow ? 780 : w,
+					narrow ? 600 : h,
+					view.rig,
+				);
 				const at = `${seed} @${Math.round(t)}`;
 				// The huddle it is on: the one nearest the middle of the picture.
 				const team: Side =
@@ -426,13 +432,13 @@ describe("3D looks round the building", () => {
 				);
 				assert.isAtLeast(huddle.length, 3, at);
 				for (const st of huddle) {
-					const feet = project(cam, { ...st, z: 0 });
-					const head = project(cam, { ...st, z: 6.8 });
-					for (const p of [feet, head]) {
+					const knees = project(cam, { ...st, z: 1.6 });
+					const head = project(cam, { ...st, z: 5 });
+					for (const p of [knees, head]) {
 						assert.isAbove(p.x, 0, at);
-						assert.isBelow(p.x, w, at);
+						assert.isBelow(p.x, cam.viewW, at);
 						assert.isAbove(p.y, 0, at);
-						assert.isBelow(p.y, h, at);
+						assert.isBelow(p.y, cam.viewH, at);
 					}
 				}
 				huddles += 1;

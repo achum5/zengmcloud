@@ -4,6 +4,7 @@ import { courtsideSeats, TABLE_Y } from "../arena.ts";
 import { arenaSpecFor } from "../arenaSpec.ts";
 import { eyeOf, parseShine, SHINE_ROUGH, shineCopy } from "./shine.ts";
 import {
+	carriedOut,
 	lotsInSight,
 	parseProps,
 	piecesInSight,
@@ -178,6 +179,38 @@ describe("the scorer's table and the benches built in Blender", () => {
 		// (A chair at each seat of both benches.)
 		assert.deepEqual(standing(p), [30]);
 		assert.strictEqual(face, 4);
+	});
+});
+
+describe("chairs carried out for a huddle", () => {
+	test("five more of the bench's own, each where it is set down and faced", async () => {
+		const p = await load("sideline");
+		const at = [0, 1, 2, 3, 4].map((k) => ({
+			x: 70 + k * 2.8,
+			y: 1 + k * 0.1,
+			yaw: Math.PI / 2 + (2 - k) * 0.3,
+			team: 1 as const,
+		}));
+		const { copies, thing } = carriedOut(p, at)!;
+		const dv = new DataView(copies.buffer);
+		assert.strictEqual(copies.length, at.length * 12);
+		for (const [k, c] of at.entries()) {
+			assert.closeTo(dv.getInt16(k * 12, true) * p.unit, c.x, 0.01);
+			assert.closeTo(dv.getInt16(k * 12 + 2, true) * p.unit, c.y, 0.01);
+			const way = Math.atan2(dv.getInt8(k * 12 + 7), dv.getInt8(k * 12 + 6));
+			assert.closeTo(way, c.yaw, 0.02);
+			assert.strictEqual(copies[k * 12 + 8], 2);
+			// (Of the same stuff, on the floor, in the same light.)
+			assert.strictEqual(dv.getInt16(k * 12 + 4, true), 0);
+			assert.strictEqual(copies[k * 12 + 9], p.copies[9]);
+			assert.strictEqual(copies[k * 12 + 10], p.copies[10]);
+		}
+		const { box, many } = thing.lots[0]!;
+		assert.strictEqual(many, 5);
+		assert.isBelow(box[0]!, 69);
+		assert.isAbove(box[3]!, 82);
+		assert.isAbove(box[5]!, 2.5);
+		assert.strictEqual(carriedOut(p, []), undefined);
 	});
 });
 

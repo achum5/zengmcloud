@@ -90,6 +90,16 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isUndefined(all.from);
 		assert.strictEqual(all.end, whole.end);
 		assert.deepEqual(all.beats, whole.beats);
+		// Who sits in which chair on the bench: as the game has it - and in a
+		// part on its own (a game opened partway through), every man of the
+		// bench in his.
+		assert.deepEqual(all.chairs, whole.chairs);
+		const sat = (tl: Staged) =>
+			new Map((tl.chairs ?? []).map((c) => [c.pid, c.chair]));
+		assert.deepEqual(
+			[...sat(staged.at(-1)!)].sort(([a], [b]) => a - b),
+			[...sat(whole as Staged)].sort(([a], [b]) => a - b),
+		);
 		// The shots, worked out a part at a time where each was staged: the
 		// game's, each from where it was let go.
 		assert.isAbove(all.spots!.length, 0);

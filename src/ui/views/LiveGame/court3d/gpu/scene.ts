@@ -1164,7 +1164,7 @@ export const prepGpu = (
 					at,
 				});
 			}
-			if (HOLDING.has(man.st.anim)) {
+			if (man.st.board || HOLDING.has(man.st.anim)) {
 				// What a man on the bench has in his hand (see benchHeld.ts):
 				// his bottle, his towel, in his team's color.
 				const at = ofOne();

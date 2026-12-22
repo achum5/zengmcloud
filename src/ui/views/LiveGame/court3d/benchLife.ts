@@ -150,6 +150,60 @@ export const benchWatching = (
 	};
 };
 
+// SAT IN THE HUDDLE at a break (see director.ts toHuddles), on the bench's
+// own chairs, listening to the coach: each his own way of it - bent forward
+// on their knees, one nodding along, a hand at the chin. And the first two
+// of them there, with the time for it: one has a drink, the other wipes his
+// face with his towel - done with it as they get up.
+const HUDDLE_LISTENING: AnimName[] = [
+	"benchLean",
+	"benchNod",
+	"benchKnees",
+	"benchLean",
+	"benchChin",
+];
+const HUDDLE_DOING: [AnimName, number][] = [
+	["benchDrink", 2600],
+	["benchTowel", 2800],
+];
+export type HuddleSeat = { pid: number; t0: number; t1: number };
+export type HuddleWay = { anim: AnimName; long?: number };
+// What each of the five does (`key`: which break it is, sat from t0 to t1).
+export const huddleWays = (
+	seats: readonly HuddleSeat[],
+	key: number,
+): Map<number, HuddleWay> => {
+	const n = HUDDLE_LISTENING.length;
+	const by = Math.floor(hash(key, 31) * n);
+	const out = new Map<number, HuddleWay>(
+		seats.map(({ pid }, i) => [pid, { anim: HUDDLE_LISTENING[(by + i) % n]! }]),
+	);
+	const first = [...seats].sort((a, b) => a.t0 - b.t0);
+	const swap = hash(key, 32) < 0.5 ? 0 : 1;
+	for (const [i, s] of first.slice(0, HUDDLE_DOING.length).entries()) {
+		const [anim, long] = HUDDLE_DOING[(i + swap) % HUDDLE_DOING.length]!;
+		if (s.t1 - s.t0 >= long) {
+			out.set(s.pid, { anim, long });
+		}
+	}
+	return out;
+};
+export const huddleSitting = (
+	{ anim, long }: HuddleWay,
+	{ pid, t1 }: HuddleSeat,
+	t: number,
+): { anim: AnimName; phase: number } => {
+	// (Listening till it is time for it.)
+	const now = long !== undefined && t < t1 - long ? "benchKnees" : anim;
+	return {
+		anim: now,
+		phase:
+			long !== undefined && now === anim
+				? Math.min(1, (t - t1 + long) / long)
+				: loopPhase(now, t, pid),
+	};
+};
+
 // ---- what the game gives them to react to -------------------------------------
 
 // WHAT HAPPENED, for one bench: its team's basket (an ordinary one, a

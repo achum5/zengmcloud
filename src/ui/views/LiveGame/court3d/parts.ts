@@ -5,6 +5,7 @@ import type {
 	HandOn,
 	Track,
 } from "./director.ts";
+import type { ChairAt } from "./benchChairs.ts";
 import { BREAK_BEAT, type Beat } from "./timeline.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import { joinedMoves, type Moves } from "./moves/read.ts";
@@ -440,6 +441,23 @@ const keeps = (
 const cutList = <T>(list: T[], at: number, span = false): T[] =>
 	list.filter((x, i) => keeps(x, at, span, i === list.length - 1));
 
+// How things stood man by man, put down in one list (who sits in which
+// chair): the last before `at` of each of them - not only of the last of
+// them it was put down for.
+const EACH_MAN = new Set(["chairLog"]);
+const cutEachMan = <T>(list: T[], at: number): T[] => {
+	const last = new Map<unknown, T>();
+	for (const x of list) {
+		if ((startOf(x) ?? at) < at) {
+			last.set((x as { pid?: unknown }).pid, x);
+		}
+	}
+	return list.filter(
+		(x) =>
+			(startOf(x) ?? at) >= at || last.get((x as { pid?: unknown }).pid) === x,
+	);
+};
+
 const cutTrack = (tr: Track, at: number, where: unknown): void => {
 	tr.moves = cutList(tr.moves, at);
 	tr.acts = cutList(tr.acts, at);
@@ -506,7 +524,9 @@ export const trimBefore = (
 				own.set(pid, Math.max(brk, Math.min(at, over)));
 			}
 		} else if (Array.isArray(v)) {
-			d[key] = cutList(v, at, SPANS.has(key));
+			d[key] = EACH_MAN.has(key)
+				? cutEachMan(v, at)
+				: cutList(v, at, SPANS.has(key));
 		} else if (v instanceof Map) {
 			for (const [k, list] of v) {
 				if (Array.isArray(list)) {
@@ -867,6 +887,25 @@ const joinedCheckIns = (
 	};
 };
 
+// Who sits in which chair: the game so far's to the join, the part's from it
+// on - and at it, any man the part has sat somewhere else by then.
+const joinedChairs = (
+	a: ChairAt[] | undefined,
+	b: ChairAt[] | undefined,
+	at: number,
+): ChairAt[] => {
+	const out = before(a, at);
+	const stood = (list: ChairAt[]) =>
+		new Map(list.map((c): [number, number | undefined] => [c.pid, c.chair]));
+	const was = stood(out);
+	for (const [pid, chair] of stood(before(b, at))) {
+		if (!was.has(pid) || was.get(pid) !== chair) {
+			out.push({ pid, t: at, chair });
+		}
+	}
+	return [...out, ...from(b, at)];
+};
+
 export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	const at = b.from ?? a.end;
 	const tracks = new Map<number, Track>();
@@ -921,7 +960,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		calm: joinedSpans(a.calm, b.calm, at),
 		checkIns: checkIns.list,
 		sitDowns: joined(a.sitDowns, b.sitDowns, at),
-		...(a.chairs || b.chairs ? { chairs: joined(a.chairs, b.chairs, at) } : {}),
+		...(a.chairs || b.chairs
+			? { chairs: joinedChairs(a.chairs, b.chairs, at) }
+			: {}),
 		huddles: joined(a.huddles, b.huddles, at),
 		closeUps: joined(a.closeUps, b.closeUps, at),
 		hurts: joined(a.hurts, b.hurts, at),
