@@ -5,8 +5,10 @@ import {
 	type CourtTimeline,
 	type RawEvent,
 } from "./director.ts";
-import { whereIs } from "./evaluate.ts";
-import { COURT_H, type Pt } from "./geometry.ts";
+import { makeCamera, project, REPLAY_RIG } from "./camera.ts";
+import { ballSpot, TOSS } from "./crew.ts";
+import { cameraCuts, whereIs } from "./evaluate.ts";
+import { COURT_H, COURT_W, type Pt, type Pt3 } from "./geometry.ts";
 import { tipView } from "./tipOff.ts";
 
 const game = (gid: number): CourtTimeline => {
@@ -33,73 +35,87 @@ const game = (gid: number): CourtTimeline => {
 	return compileCourt({ events, players, gid });
 };
 const JUMPERS = [5, 15];
-// (Out along the way the lens looks, and across it.)
-const seenFrom = (view: { at: Pt; look: Pt }, p: Pt) => {
-	const dx = view.look.x - view.at.x;
-	const dy = view.look.y - view.at.y;
-	const len = Math.hypot(dx, dy);
-	const rx = p.x - view.at.x;
-	const ry = p.y - view.at.y;
-	return {
-		len,
-		out: (rx * dx + ry * dy) / len,
-		over: (rx * dy - ry * dx) / len,
-	};
+const shotOf = (tl: CourtTimeline) => {
+	const s = tl.shots[0]!;
+	assert.equal(s.kind, "tip");
+	const toss = tl.fx.find((f) => f.kind === "toss")!.t;
+	return { s, toss, at: (t: number) => tipView(tl, s, t, false) };
+};
+// A point on the picture: shares of it, across and down.
+const W = 1600;
+const H = 900;
+const onPicture = ({ at, shot }: ReturnType<typeof tipView>, p: Pt3) => {
+	const cam = makeCamera(shot, W, H, { ...REPLAY_RIG, at });
+	const q = project(cam, p);
+	return { x: q.x / W, y: q.y / H, depth: q.depth };
 };
 
 describe("the opening tip", () => {
-	test("in on the two who jump for it, side on, nobody in front of them or up at the lens", () => {
+	test("one shot, from them coming out to the circle till the ball is won", () => {
+		const tl = game(3);
+		const { s, toss } = shotOf(tl);
+		assert.equal(s.t0, tl.beats[0]!.preStart);
+		assert.isAbove(s.t1, toss + 1500);
+		// (Play goes on through the end of it: no dip there, a straight cut.)
+		assert.include(cameraCuts(tl), s.t0);
+		assert.notInclude(cameraCuts(tl), s.t1);
+	});
+
+	test("the two who jump for it beside each other, one of them all in sight, the ball in the picture all the way up", () => {
 		for (const gid of [3, 8, 21]) {
 			const tl = game(gid);
-			const end = tl.shots[1]!.t1 - 1;
-			const view = tipView(tl, end)!;
-			const them = JUMPERS.map((pid) => seenFrom(view, whereIs(tl, pid, end)));
-			// Beside each other, both well in the picture.
-			assert.isAbove(Math.abs(them[0]!.over - them[1]!.over), 1.5);
-			for (const him of them) {
-				assert.isBelow(Math.abs(him.over), view.width * 0.35);
+			const { toss, at } = shotOf(tl);
+			const view = at(toss - 100);
+			const place = (p: Pt) => onPicture(view, { ...p, z: 5 });
+			const them = JUMPERS.map((pid) => place(whereIs(tl, pid, toss - 100)));
+			assert.isAbove(Math.abs(them[0]!.x - them[1]!.x), 0.07);
+			const others = [
+				TOSS,
+				...[...tl.tracks.keys()]
+					.filter((pid) => !JUMPERS.includes(pid))
+					.map((pid) => whereIs(tl, pid, toss - 100)),
+			].map(place);
+			for (const p of others) {
+				assert.isAbove(p.depth, 8);
 			}
-			for (const tr of tl.tracks.values()) {
-				if (JUMPERS.includes(tr.pid)) {
-					continue;
-				}
-				const p = whereIs(tl, tr.pid, end);
-				const { out, over } = seenFrom(view, p);
-				assert.isAbove(Math.hypot(p.x - view.at.x, p.y - view.at.y), 2);
-				for (const him of them) {
-					if (out > 0.5 && out < him.out - 1) {
-						assert.isAbove(
-							Math.abs(over / out - him.over / him.out),
-							1 / out,
-							`${gid}: ${tr.pid} in front`,
-						);
-					}
-				}
-			}
+			// (In front of him, and over him by more than half a man.)
+			const clear = them.filter((q) =>
+				others.every(
+					(p) => p.depth > q.depth - 1 || Math.abs(p.x - q.x) > 0.05,
+				),
+			);
+			assert.isAtLeast(clear.length, 1, `${gid}`);
+			const top = onPicture(at(toss + 520), {
+				x: COURT_W / 2,
+				y: COURT_H / 2,
+				z: 10.8,
+			});
+			assert.isAbove(top.y, 0.05);
+			// The man who has won it, in the picture with it.
+			const won = tl.shots[0]!.t1 - 1;
+			const ball = { ...ballSpot(tl, won), z: 3 };
+			const has = onPicture(at(won), ball);
+			assert.isAbove(has.x, 0.08);
+			assert.isBelow(has.x, 0.92);
 		}
 	});
 
-	test("one move on the floor, up to the game's camera before the toss", () => {
+	test("one move on the floor, on the same way in on every device", () => {
 		const tl = game(3);
-		const { t0 } = tl.shots[0]!;
-		const { t1 } = tl.shots[1]!;
-		let was = tipView(tl, t0)!;
-		for (let t = t0 + 50; t < t1; t += 50) {
-			const view = tipView(tl, t)!;
-			// (No faster than a man runs, no higher than his head, off the
-			// front row.)
+		const { s, at } = shotOf(tl);
+		let was = at(s.t0);
+		for (let t = s.t0 + 50; t < s.t1; t += 50) {
+			const view = at(t);
+			// (Slower than a man walks, no higher than his head, off the front
+			// row.)
 			assert.isBelow(
 				Math.hypot(view.at.x - was.at.x, view.at.y - was.at.y),
-				1.1,
+				0.25,
 			);
 			assert.isBelow(view.at.z, 7);
 			assert.isAtMost(view.at.y, COURT_H + 2.01);
-			assert.isAtMost(view.width, was.width);
 			was = view;
 		}
-		assert.isUndefined(tipView(tl, t1));
-		assert.isUndefined(tipView(tl, tl.beats[0]!.actionStart + 100));
-		// The same on every device, whatever it was asked first.
-		assert.deepEqual(tipView(game(3), t1 - 400), tipView(tl, t1 - 400));
+		assert.deepEqual(shotOf(game(3)).at(s.t1 - 400), at(s.t1 - 400));
 	});
 });

@@ -112,7 +112,14 @@ const foulsText = (
 	if (limit !== undefined && now.bonus?.[i === 0 ? 1 : 0]) {
 		return limit;
 	}
-	return (fmt ?? "FOULS {n}").replace("{n}", String(now.counts[i]));
+	const n = now.counts[i];
+	// ({tally}: a stroke for each foul - nothing said till there's one.)
+	if (fmt?.includes("{tally}") && n === 0) {
+		return "";
+	}
+	return (fmt ?? "FOULS {n}")
+		.replace("{n}", String(n))
+		.replace("{tally}", "I".repeat(n));
 };
 
 const BONUS_INK = "#f2c14e";

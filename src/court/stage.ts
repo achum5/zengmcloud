@@ -87,8 +87,7 @@ export const serve = () => {
 			bodies: (plays) => withSpots(compileBodies(openedPlays(plays))),
 			handed: {
 				lines: ({ at }) => [at.bytes],
-				plays: ({ sealed, handOn }) =>
-					handOn ? [sealed, handOn.bytes] : [sealed],
+				plays: ({ sealed }) => [sealed],
 			},
 		},
 	);

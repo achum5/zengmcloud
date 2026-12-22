@@ -1,14 +1,25 @@
 import { assert, describe, test } from "vitest";
-import { compileCourt, compileCourtPart } from "./director.ts";
-import { evalPlayer } from "./evaluate.ts";
+import { compileCourt, compileCourtPart, type Track } from "./director.ts";
+import { evalPlayer, floorSpotOf } from "./evaluate.ts";
 import { sameStaging, stagedAs, stagedFully } from "./follow.ts";
-import { goesOn, mergeCourt, partsOf, unsorted, type Staged } from "./parts.ts";
+import {
+	goesOn,
+	joinsLive,
+	LIVE_GAP,
+	mergeCourt,
+	partsOf,
+	unsorted,
+	type Staged,
+} from "./parts.ts";
+import { runCount, runT1, runToX, runToY } from "./runs.ts";
 import { fakeGame, stepped } from "./testGame.ts";
 import { shotSpots, withSpots } from "./shotSpots.ts";
 
 // THE GAME A PIECE AT A TIME (see parts.ts): staged a part at a time and
 // put together, it is the whole game's - the same lines at the same moments,
-// nobody anywhere else at a join than he would be.
+// nobody anywhere else at a join than he would be. (Not to the moment: from a
+// live join on the men stand where the two parts meet, and the next line
+// takes as long as it does from there.)
 describe("3D: a game staged a period at a time", () => {
 	const { events, players } = fakeGame("parts", 50);
 	// (The baskets kept at the one end, as the whole game staged in one
@@ -16,41 +27,59 @@ describe("3D: a game staged a period at a time", () => {
 	const input = { events, players, gid: 3, step: stepped, oneEnd: true };
 	const parts = partsOf(events);
 
-	test("a piece of a few minutes, each through a break or the first of two free throws", () => {
+	test("a piece of about a minute, each through a break, the first of two free throws or a line with time after it", () => {
 		assert.isAbove(parts.length, 3);
 		assert.strictEqual(parts[0]!.from, 0);
 		assert.strictEqual(parts.at(-1)!.to, events.length - 1);
 		const clock = (i: number) =>
 			(events.slice(i).find((e: any) => typeof e.clock === "number") as any)
 				.clock as number;
-		let cuts = 0;
+		let atLine = 0;
+		let live = 0;
 		for (let k = 1; k < parts.length; k++) {
 			assert.strictEqual(parts[k]!.from, parts[k - 1]!.to + 1);
 			const end = events[parts[k - 1]!.to] as any;
 			if (end.type === "period") {
 				continue;
 			}
-			// (Between the free throws of one trip to the line, no shorter
-			// than PIECE_MIN on the clock, nor with under PIECE_LEFT left.)
-			cuts += 1;
-			assert.include(["ft", "missFt"], end.type);
+			// (No shorter than PIECE_MIN on the clock, nor with under
+			// PIECE_LEFT left.)
+			const before = k > 1 ? (events[parts[k - 2]!.to] as any) : undefined;
+			const began =
+				before && before.type !== "period"
+					? before.clock
+					: clock(parts[k - 1]!.from);
+			assert.isAtLeast(began - end.clock, 48);
+			assert.isAtLeast(end.clock, 30);
 			const next = events
 				.slice(parts[k]!.from)
-				.find((e: any) => e.type !== "stat") as any;
+				.find((e: any) => e.type !== "stat" && e.type !== "timeouts") as any;
+			if (joinsLive(events, parts[k - 1]!.to)) {
+				live += 1;
+				assert.isAtLeast(end.clock - next.clock, LIVE_GAP);
+				assert.notInclude(["ft", "missFt"], next.type);
+				continue;
+			}
+			// (Between the free throws of one trip to the line.)
+			atLine += 1;
+			assert.include(["ft", "missFt"], end.type);
 			assert.include(["ft", "missFt"], next.type);
 			assert.strictEqual(next.pid, end.pid);
-			assert.isAtLeast(clock(parts[k - 1]!.from) - end.clock, 90);
-			assert.isAtLeast(end.clock, 30);
 		}
-		assert.isAbove(cuts, 0);
-		// (No trip with two shots by one man in it: a piece a period.)
+		assert.isAbove(atLine, 0);
+		assert.isAbove(live, 0);
+		// (No trip with two shots by one man in it, and no more than 10 s
+		// between two lines: a piece a period.)
 		let n = 0;
+		let at = 0;
 		const whole = partsOf(
-			events.map((e: any) =>
-				(e.type === "ft" || e.type === "missFt") && n++ % 2 === 1
-					? { ...e, pid: -1 }
-					: e,
-			),
+			events.map((e: any) => ({
+				...e,
+				...((e.type === "ft" || e.type === "missFt") && n++ % 2 === 1
+					? { pid: -1 }
+					: {}),
+				...(typeof e.clock === "number" ? { clock: 700 - 10 * at++ } : {}),
+			})),
 		);
 		assert.strictEqual(whole.length, 3);
 		// (A reel of highlights, whole.)
@@ -88,16 +117,26 @@ describe("3D: a game staged a period at a time", () => {
 		const all = m!;
 		assert.isUndefined(all.upTo);
 		assert.isUndefined(all.from);
-		assert.strictEqual(all.end, whole.end);
-		assert.deepEqual(all.beats, whole.beats);
+		assert.strictEqual(all.end, staged.at(-1)!.end);
+		const lines = (tl: Staged) => tl.beats.map((b) => `${b.i} ${b.type}`);
+		assert.deepEqual(lines(all), lines(whole));
+		for (let i = 1; i < all.beats.length; i++) {
+			assert.isAtLeast(
+				all.beats[i]!.actionStart,
+				all.beats[i - 1]!.actionStart,
+			);
+		}
 		// Who sits in which chair on the bench: as the game has it - and in a
 		// part on its own (a game opened partway through), every man of the
 		// bench in his.
-		assert.deepEqual(all.chairs, whole.chairs);
 		const sat = (tl: Staged) =>
 			new Map((tl.chairs ?? []).map((c) => [c.pid, c.chair]));
 		assert.deepEqual(
 			[...sat(staged.at(-1)!)].sort(([a], [b]) => a - b),
+			[...sat(whole as Staged)].sort(([a], [b]) => a - b),
+		);
+		assert.deepEqual(
+			[...sat(all)].sort(([a], [b]) => a - b),
 			[...sat(whole as Staged)].sort(([a], [b]) => a - b),
 		);
 		// The shots, worked out a part at a time where each was staged: the
@@ -124,8 +163,7 @@ describe("3D: a game staged a period at a time", () => {
 		}
 		// Who checks in when, the subs at the start of a period too (on their
 		// way to the table in the break before it).
-		const ins = (tl: Staged) =>
-			(tl.checkIns ?? []).map((c) => `${c.pid}@${Math.round(c.t0)}`);
+		const ins = (tl: Staged) => (tl.checkIns ?? []).map((c) => c.pid);
 		assert.deepEqual(ins(all), ins(whole));
 		// In order, and about as much of it as the whole game has.
 		for (const tr of all.tracks.values()) {
@@ -146,8 +184,11 @@ describe("3D: a game staged a period at a time", () => {
 			assert.isAtLeast(a, b * 0.9, key);
 			assert.isAtMost(a, b * 1.1, key);
 		}
-		// At each join, nobody moves faster than a man can - but where the
-		// whole game has him put straight there too (a cut at the restart).
+		// At each join, nobody moves faster than a man can - but at a break
+		// where the whole game has him put straight there too (a cut at the
+		// restart).
+		const lineAt = (tl: Staged, i: number) =>
+			tl.beats.find((b) => b.i >= i)!.preStart;
 		const fastest = (tl: Staged, pid: number, at: number) => {
 			let most = 0;
 			let prev = evalPlayer(tl, pid, at - 3000);
@@ -158,16 +199,52 @@ describe("3D: a game staged a period at a time", () => {
 			}
 			return most;
 		};
-		for (const part of staged.slice(1)) {
+		let live = 0;
+		let ends = 0;
+		staged.forEach((part, k) => {
+			if (k === 0) {
+				return;
+			}
 			const at = part.from!;
+			live += part.live ? 1 : 0;
+			const there =
+				at + lineAt(whole, parts[k]!.from) - lineAt(all, parts[k]!.from);
 			for (const pid of whole.tracks.keys()) {
 				if (pid < 0) {
 					continue;
 				}
 				if (fastest(all, pid, at) > 35) {
-					assert.isAbove(fastest(whole, pid, at), 35, `${pid} at ${at}`);
+					assert.isFalse(part.live === true, `${pid} at ${at}, live`);
+					assert.isAbove(fastest(whole, pid, there), 35, `${pid} at ${at}`);
+				}
+				// Joined with the game going on: the two parts bring him to the
+				// very same place there, each worked out by itself (and have
+				// him there but for how each rounds the corner into its own
+				// next run of his).
+				if (part.live) {
+					const was = staged[k - 1]!.tracks.get(pid)!;
+					const is = part.tracks.get(pid)!;
+					const a = floorSpotOf(was, at);
+					const b = floorSpotOf(is, at);
+					assert.strictEqual(a === undefined, b === undefined);
+					if (a && b) {
+						assert.isBelow(Math.hypot(a.x - b.x, a.y - b.y), 0.4);
+					}
+					const to = (tr: Track) =>
+						Array.from({ length: runCount(tr) }, (_, n) => n)
+							.filter((n) => Math.abs(runT1(tr, n) - at) < 1)
+							.map((n) => ({ x: runToX(tr, n), y: runToY(tr, n) }))[0];
+					const c = to(was);
+					const d = to(is);
+					if (c && d) {
+						ends += 1;
+						assert.closeTo(c.x, d.x, 0.01, `${pid} at ${at}`);
+						assert.closeTo(c.y, d.y, 0.01, `${pid} at ${at}`);
+					}
 				}
 			}
-		}
+		});
+		assert.isAbove(ends, 0);
+		assert.isAbove(live, 0);
 	}, 600_000);
 });

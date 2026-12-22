@@ -100,6 +100,9 @@ const ordinal = (period: string) => {
 	return { n: m[1]!, suffix: ordinalSuffix(Number(m[1])) };
 };
 
+// A quarter in words, a period piece's {word}.
+const PERIOD_WORDS = ["First", "Second", "Third", "Fourth"];
+
 const FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
 // A font named on its own ("Gotham Bold" - one the bug brings, say) quoted,
 // falling back on the usual; a CSS list, as given.
@@ -493,6 +496,25 @@ export const CustomScoreBug = ({
 				teamColor(side, which) ?? "transparent",
 		);
 	};
+	// Lettering a letter under another (see `stacked`), `spacing` between them.
+	const stacked = (p: ScoreBugPiece, said: string): ReactNode =>
+		p.stacked ? (
+			<span
+				style={{
+					display: "flex",
+					flexDirection: "column",
+					alignItems: "center",
+					gap: p.spacing === undefined ? undefined : u(p.spacing),
+					letterSpacing: 0,
+				}}
+			>
+				{[...said].map((letter, i) => (
+					<span key={i}>{letter}</span>
+				))}
+			</span>
+		) : (
+			said
+		);
 	const justify = (p: ScoreBugPiece): CSSProperties["justifyContent"] =>
 		p.align === "right"
 			? "flex-end"
@@ -530,7 +552,9 @@ export const CustomScoreBug = ({
 				p.show !== "homeBonus") ||
 			p.zoom !== undefined;
 		const fits =
-			turned || (p.rotate !== undefined && p.show.endsWith("Bonus"))
+			turned ||
+			p.stacked ||
+			(p.rotate !== undefined && p.show.endsWith("Bonus"))
 				? undefined
 				: {
 						"data-room": rooms[i]!.room,
@@ -794,6 +818,7 @@ export const CustomScoreBug = ({
 							{...fits}
 							data-mark={
 								p.rotate === undefined &&
+								!p.stacked &&
 								p.background === undefined &&
 								p.border === undefined
 									? ""
@@ -805,7 +830,7 @@ export const CustomScoreBug = ({
 									: { transform: `rotate(${p.rotate}deg)`, flex: "none" }
 							}
 						>
-							{p.text ?? "BONUS"}
+							{stacked(p, p.text ?? "BONUS")}
 						</span>
 					</span>
 				);
@@ -887,7 +912,8 @@ export const CustomScoreBug = ({
 									key={j}
 									style={{
 										flex: 1,
-										borderRadius: 1,
+										// (`radius`: round marks, dots.)
+										borderRadius: p.radius === undefined ? 1 : u(p.radius),
 										// (Slanted, as italic lettering is.)
 										transform: p.italic ? "skewX(-18deg)" : undefined,
 										background:
@@ -904,10 +930,17 @@ export const CustomScoreBug = ({
 			}
 			case "period": {
 				fit = true;
-				// (A quarter in words, "{n}{th} Qtr" - overtime as it is.)
+				// (A quarter in words, "{n}{th} Qtr" - overtime as it is, said
+				// once: not by a piece with only the ending, beside the number's.)
 				const said = ordinal(quarter);
 				if (p.text !== undefined && said.suffix) {
-					inner = p.text.replace("{n}", said.n).replace("{th}", said.suffix);
+					inner = p.text
+						.replace("{n}", said.n)
+						.replace("{th}", said.suffix)
+						.replace("{word}", PERIOD_WORDS[Number(said.n) - 1] ?? said.n);
+					break;
+				}
+				if (p.text === "{th}") {
 					break;
 				}
 				if (!p.ordinal) {
@@ -933,7 +966,11 @@ export const CustomScoreBug = ({
 												? "0.55em"
 												: "0.7em",
 									position: p.ordinal === "sup" ? "relative" : undefined,
-									top: p.ordinal === "sup" ? "-0.57em" : undefined,
+									// (Its top level with the number's, whatever its size.)
+									top:
+										p.ordinal === "sup"
+											? `${-0.7 * ((p.size ?? 16) / (p.sub ?? 0.55 * (p.size ?? 16)) - 1)}em`
+											: undefined,
 									marginLeft: "0.04em",
 								}}
 							>
@@ -985,7 +1022,7 @@ export const CustomScoreBug = ({
 				inner = <span ref={refs.down} />;
 				break;
 			case "text":
-				inner = dayText(p.text, p.undated, day) ?? "";
+				inner = stacked(p, dayText(p.text, p.undated, day) ?? "");
 				// (Words of its own as drawn; a weekday in them, fitted.)
 				fit = fitsLettering(p);
 				break;
@@ -1024,12 +1061,14 @@ export const CustomScoreBug = ({
 						...(p.show.endsWith("Logo")
 							? { width: "100%", height: "100%" }
 							: {}),
-						// (Timeouts turned on their side still fill the box.)
+						// (Timeouts turned on their side, or right round - used from
+						// the other end - still fill the box.)
 						...(p.show.endsWith("Timeouts") &&
 						p.text === undefined &&
-						p.rotate !== undefined &&
-						Math.abs(p.rotate) % 180 === 90
-							? { width: u(p.h), height: u(p.w) }
+						p.rotate !== undefined
+							? Math.abs(p.rotate) % 180 === 90
+								? { width: u(p.h), height: u(p.w) }
+								: { width: u(p.w), height: u(p.h) }
 							: {}),
 						transform: [
 							p.rotate === undefined ? "" : `rotate(${p.rotate}deg)`,

@@ -1,5 +1,12 @@
 import { makeCourtRng } from "../courtRng.ts";
-import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
+import {
+	compileCourt,
+	compileCourtPart,
+	type CourtInput,
+	type CourtPlayer,
+	type RawEvent,
+} from "./director.ts";
+import { mergeCourt, partsOf, type Staged } from "./parts.ts";
 
 // FOR THE TESTS: a small stand-in for GameSim.basketball's play-by-play,
 // made up from a seed. The same event shapes, in the same orders the sim
@@ -294,6 +301,15 @@ export const fakeGame = (
 		{ type: "gameOver" },
 	);
 	return { events, players };
+};
+
+// A game as every device has it: its parts, each put on the end of the ones
+// before (see parts.ts).
+export const inParts = (input: CourtInput): Staged => {
+	const parts = partsOf(input.events);
+	return parts
+		.map((part, k) => compileCourtPart(input, part, k === parts.length - 1))
+		.reduce((a, b) => mergeCourt(a, b));
 };
 
 export const gidOf = (seed: string) =>

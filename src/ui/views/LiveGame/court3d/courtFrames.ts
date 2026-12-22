@@ -354,6 +354,9 @@ const CUT_FRAMES = 3;
 // the rest.)
 const CUT_AHEAD_MS = 1500;
 const CUT_HOLD_MOST_MS = 1000;
+// (On into the next part of the game in the middle of play: from this long
+// before it, screen ms - see seamSoon.)
+const SEAM_AHEAD_MS = 3000;
 // (Held no longer, once the reel has not asked in this long - ms.)
 const CUT_HELD_ASKED_MS = 250;
 // A frame worked out ahead (see tick): for the next, about this long on
@@ -502,6 +505,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	ended: false,
 	// The last two minutes or overtime (see finalStretchAt).
 	late: false,
+	// The opening tip, not won yet (see tipOff.ts).
+	tip: false,
 	// The crowd a moment ago, and before that: each fan at his own pace
 	// (see crowdLagAt).
 	crowdLag: newCrowdLag(),
@@ -1009,6 +1014,38 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					piece();
 				}
 				wanted.left -= 1;
+			});
+		}
+	};
+	// THE NEXT PART OF THE GAME WORKED OUT AHEAD, the same way: a new picture
+	// of the game, nothing about anybody in it worked out yet, and gone on
+	// into in the middle of play as often as not (see parts.ts, A LIVE JOIN)
+	// - everybody there at the moment it is gone on into, a piece at a time
+	// between the frames before it. (All of it in the one frame was 25 to 80
+	// ms on a computer, every half a minute of play.)
+	let seamFor: CourtTimeline | undefined;
+	const seamSoon = (
+		tl: CourtTimeline,
+		more: CourtTimeline,
+		since: number,
+		t: number,
+		pace: number,
+	) => {
+		if (
+			seamFor === more ||
+			since < t ||
+			(since - t) / Math.max(pace, 1e-3) > SEAM_AHEAD_MS
+		) {
+			return;
+		}
+		seamFor = more;
+		carryFaces(tl, more, since);
+		for (const piece of cutAhead(more, since, game.roster, bodyOfPid)) {
+			cutTurns(() => {
+				// (Not once it is gone on into, or the game is elsewhere.)
+				if (game.nextTl === more) {
+					piece();
+				}
 			});
 		}
 	};
@@ -1521,6 +1558,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			}
 			if (p.keyPlan) {
 				cutSoon(tl, p.keyPlan, s.t, s.pace);
+			} else if (more && seam && goesOn(tl, more)) {
+				seamSoon(tl, more, seam.since, s.t, s.pace);
 			}
 		}
 		// (And out of a long break, onto the first play after it.)
@@ -1637,6 +1676,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (closeView?.from !== s.closeOn) {
 			s.closeOn = closeView?.from;
 			s.snapCam = true;
+		}
+		// (The tip won, onto the game's own camera: a straight cut too, and
+		// the score bug in.)
+		const tip = shotName === "tip";
+		if (tip !== s.tip) {
+			s.tip = tip;
+			s.snapCam = true;
+			say({ k: "tip", on: tip });
 		}
 		// (A scene of its own moves its cameras itself, and cuts between
 		// them: straight there, every frame.)

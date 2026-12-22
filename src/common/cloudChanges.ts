@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1755,
+		n: 1759,
 		date: "2026-12-22",
 		text: "Rebounds in 3D games are fought for. About one miss in seven is tipped before anybody has it, as in the NBA: off a teammate's fingers, off one of theirs, or out of a man's own hands so he has to go up again, with the men around it going up too. The rebound still goes to the player in the box score.",
+	},
+	{
+		n: 1758,
+		date: "2026-12-22",
+		text: "3D games are built in much shorter pieces, so the first one is ready two to three times sooner and the game comes up faster, most of all on phones. Highlight clips, recaps, jumping ahead and joining a live 3D game late wait less too.",
+	},
+	{
+		n: 1757,
+		date: "2026-12-22",
+		text: "3D passes across the court are shorter, closer to the NBA's: a man about to throw one moves toward his teammate first instead of heaving it from where he caught it, and a teammate far from the shooter is no longer handed the ball with a second left for him to get it there. Half-court passes of 28 to 40 feet went from about 34 a game to 28 (NBA teams throw 19).",
+	},
+	{
+		n: 1756,
+		date: "2026-12-22",
+		text: "Score bugs can show more of what the real local broadcasts do: fouls as strokes, the quarter in words, round timeout dots, and BONUS with its letters stacked.",
+	},
+	{
+		n: 1755,
+		date: "2026-12-22",
+		text: "The 3D opening tip looks like it does on TV: one shot from the floor at the near sideline, with everybody round the circle, up with the ball and over to whoever wins it, then the game camera and the score bug.",
 	},
 	{
 		n: 1754,

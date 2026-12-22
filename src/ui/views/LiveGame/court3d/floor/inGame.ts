@@ -14,6 +14,7 @@ import type {
 	RawEvent,
 	Track,
 } from "../director.ts";
+import type { Staged } from "../parts.ts";
 import {
 	BOARD_COAST,
 	BOARD_STRIDE_MS,
@@ -68,6 +69,7 @@ import {
 	dribbleBeat,
 	beatsOnFloor,
 	hash01,
+	type Joins,
 	type Sample,
 	STEP_MS as CUT_STEP_MS,
 	toMoves,
@@ -364,7 +366,11 @@ const afterBeat = (
 ): { lo: number; chinned?: true } => {
 	const got = afterLine(tl, events, prev);
 	const cut = cutBy(tl, by) + CUT_STEP_MS;
-	return cut > got.lo ? { lo: cut } : got;
+	// (Nor, a part joined live to the one before, from before it takes over:
+	// see parts.ts's A LIVE JOIN.)
+	const { live, from } = tl as Staged;
+	const lo = live ? Math.max(cut, from!) : cut;
+	return lo > got.lo ? { lo } : got;
 };
 const afterLine = (
 	tl: CourtTimeline,
@@ -4054,14 +4060,18 @@ export const spliceFloor = (
 			}
 		}
 		// (None on past the picture's next cut, nor looking ahead past it.)
+		const longest = Math.max(
+			heldTill === undefined
+				? R + CHASE_MOST
+				: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
+			leadTill + 500,
+		);
+		// (And where the next part takes over, there by then: see
+		// stepper.ts's Join.)
+		const over = (tl as { joins?: Joins }).joins?.to?.t ?? Infinity;
 		const end = Math.min(
 			cutNext - 1,
-			Math.max(
-				heldTill === undefined
-					? R + CHASE_MOST
-					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
-				leadTill + 500,
-			),
+			over > R && over < longest + SETTLE_MOST ? over : longest,
 		);
 		const path: Pt[] = [];
 		const len: number[] = [];
@@ -4108,6 +4118,9 @@ export const spliceFloor = (
 			if (touch !== undefined && touch > R && touch < cutNext) {
 				meets.push(Math.round((touch - R) / STEP));
 			}
+		}
+		if (over === end) {
+			meets.push(Math.round((over - R) / STEP));
 		}
 		meets.sort((a, b) => a - b);
 		const f2 = floorOf(k, R - 200);
@@ -5500,7 +5513,8 @@ export const withFloor = (
 							{ ...first, ta },
 							ten,
 							h,
-							seed * 1009 + first.beat,
+							// (By the line it leads to: the same in whichever part.)
+							seed * 1009 + tl.beats[first.beat]!.i,
 						)
 					: undefined;
 			if (frames) {
