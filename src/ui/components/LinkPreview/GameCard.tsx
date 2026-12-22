@@ -13,16 +13,27 @@ import { getCols } from "../../../common/getCols.ts";
 import { FourFactors } from "../BoxScoreWrapper.tsx";
 import { formatBoxScoreStat } from "../BoxScoreRow.basketball.tsx";
 import { PlayerNameLabels } from "../PlayerNameLabels.tsx";
-import type {
-	LinkPreviewGame,
-	LinkPreviewTeam,
+import {
+	GAME_BOX_ROWS,
+	type LinkPreviewGame,
+	type LinkPreviewTeam,
 } from "../../../common/linkPreview.ts";
+import type { LiveBox } from "../../../common/types.ts";
+import { orderBy } from "../../../common/utils.ts";
+import { statusLines } from "../../../common/liveGameStatus.ts";
+import {
+	useLiveBox,
+	useLiveGame,
+	useLiveGoingIn,
+} from "../../hooks/useLiveGames.ts";
 
 // A GAME AT A GLANCE (a link's quick look, see LinkPreview), laid out like
 // the box score's banner: each side in its colors, its score by the split,
 // Final or the time in the middle. Played: under it the box score's own
 // score by period and Four Factors, then each side's box score rows for its
-// best by Game Score, the page's first columns. To come: each side's line
+// best by Game Score, the page's first columns. Being played live: the same,
+// as it stands, kept up as the game goes on, the period and clock and the live
+// spread in the middle. To come: each side's line
 // where its score will be and the total under the time, then each side's
 // five a line a man, 1 to 5, at its end, the two seasons per game between
 // them, and the season series under it all.
@@ -41,26 +52,44 @@ const boxCols = getCols(
 	},
 );
 
-const BoxTable = ({ t, season }: { t: LinkPreviewTeam; season: number }) => (
+// (A game with only some of its box score kept as it went: only those.)
+const BOX_KEPT: Record<LiveBox["kept"], string[]> = {
+	all: BOX_STATS,
+	some: ["min", "pts", "trb", "ast"],
+	pts: ["min", "pts"],
+};
+
+const BoxTable = ({
+	t,
+	season,
+	kept = "all",
+}: {
+	t: LinkPreviewTeam;
+	season: number;
+	kept?: LiveBox["kept"];
+}) => (
 	<table className="table table-sm table-borderless mb-0 lp-table">
 		<thead>
 			<tr>
 				<th>{t.abbrev}</th>
 				<th>Pos</th>
-				{boxCols.map((col, i) => (
-					<th
-						key={i}
-						className={clsx(
-							BOX_PHONE_HIDES.has(BOX_STATS[i]!) && "lp-phone-hide",
-							// (Made-attempted, "13-21", and minutes, "38:47": wider.)
-							BOX_SHOTS.has(BOX_STATS[i]!) && "lp-box-shot",
-							BOX_STATS[i] === "min" && "lp-box-min",
-						)}
-						title={col.desc}
-					>
-						{col.title}
-					</th>
-				))}
+				{BOX_KEPT[kept].map((stat) => {
+					const col = boxCols[BOX_STATS.indexOf(stat)]!;
+					return (
+						<th
+							key={stat}
+							className={clsx(
+								BOX_PHONE_HIDES.has(stat) && "lp-phone-hide",
+								// (Made-attempted, "13-21", and minutes, "38:47": wider.)
+								BOX_SHOTS.has(stat) && "lp-box-shot",
+								stat === "min" && "lp-box-min",
+							)}
+							title={col.desc}
+						>
+							{col.title}
+						</th>
+					);
+				})}
 			</tr>
 		</thead>
 		<tbody>
@@ -76,7 +105,7 @@ const BoxTable = ({ t, season }: { t: LinkPreviewTeam; season: number }) => (
 						/>
 					</td>
 					<td>{p.pos}</td>
-					{BOX_STATS.map((stat) => (
+					{BOX_KEPT[kept].map((stat) => (
 						<td
 							key={stat}
 							className={
@@ -207,7 +236,7 @@ const Side = ({
 			</div>
 			<div className="lp-side-sub">{record(t, game.playoffs)}</div>
 		</div>
-		{game.status === "final" ? (
+		{t.pts !== undefined ? (
 			<div className={clsx("lp-big", lost && "lp-big-lost")}>{t.pts}</div>
 		) : game.spread !== undefined ? (
 			// (To come: its line where its score will be.)
@@ -219,21 +248,113 @@ const Side = ({
 	</div>
 );
 
+// A side of a game being played live as a played one's is: its score, by
+// period, its best so far and its totals.
+const LIVE_TOTALS = [
+	"fg",
+	"fga",
+	"tp",
+	"tpa",
+	"ft",
+	"fta",
+	"orb",
+	"drb",
+	"tov",
+] as const;
+const liveSide = (
+	t: LinkPreviewTeam,
+	i: 0 | 1,
+	pts: number | undefined,
+	box: LiveBox | undefined,
+): LinkPreviewTeam => {
+	const men = box?.teams[i];
+	return {
+		...t,
+		pts,
+		ptsQtrs: box?.byPeriod[i],
+		box:
+			men &&
+			orderBy(
+				men,
+				[
+					(p) => (box.kept === "all" ? helpers.gameScore(p) : p.pts),
+					(p) => p.min,
+				],
+				["desc", "desc"],
+			).slice(0, GAME_BOX_ROWS),
+		totals:
+			men && box.kept === "all"
+				? Object.fromEntries(
+						LIVE_TOTALS.map((stat) => [
+							stat,
+							men.reduce((sum, p) => sum + p[stat], 0),
+						]),
+					)
+				: undefined,
+	};
+};
+
+// (It listens to the header's live scores: every second, while it's up.)
+const LiveGameCard = ({ game }: { game: LinkPreviewGame }) => {
+	const live = useLiveGame(game.gid);
+	const goingIn = useLiveGoingIn(game.gid);
+	const box = useLiveBox(game.gid, game.liveBox);
+	const pts = live?.score?.pts;
+	const lines = live ? statusLines(live) : ["Live"];
+	return (
+		<GameCardBody
+			game={{
+				...game,
+				national: game.national ?? goingIn?.national,
+				spread: live?.facts?.spread ?? game.spread,
+				teams: [
+					liveSide(game.teams[0], 0, pts?.[0], box),
+					liveSide(game.teams[1], 1, pts?.[1], box),
+				],
+			}}
+			kept={box?.kept}
+			// (The period and the clock on a line; Paused, Delayed under them.)
+			status={live && !live.paused && !live.stalled ? [lines.join(" ")] : lines}
+		/>
+	);
+};
+
 export const GameCard = ({
 	game,
 	simTime,
 }: {
 	game: LinkPreviewGame;
 	simTime?: string;
+}) =>
+	game.status === "live" ? (
+		<LiveGameCard game={game} />
+	) : (
+		<GameCardBody game={game} simTime={simTime} />
+	);
+
+const GameCardBody = ({
+	game,
+	kept,
+	simTime,
+	status,
+}: {
+	game: LinkPreviewGame;
+	// Being played live: what its box score has, and where it's at.
+	kept?: LiveBox["kept"];
+	simTime?: string;
+	status?: string[];
 }) => {
 	const final = game.status === "final";
 	// Away left, home right, as the box score's banner.
 	const [away, home] = [game.teams[1], game.teams[0]];
 	const rows = [away, home];
-	const periods = final
-		? Math.max(...rows.map((t) => t.ptsQtrs?.length ?? 0))
+	const periods = rows.some((t) => t.ptsQtrs)
+		? Math.max(
+				final ? 0 : game.numPeriods,
+				...rows.map((t) => t.ptsQtrs?.length ?? 0),
+			)
 		: 0;
-	const winnerPts = final ? Math.max(...rows.map((t) => t.pts ?? 0)) : 0;
+	const winnerPts = Math.max(...rows.map((t) => t.pts ?? 0));
 	const upcoming = game.status === "upcoming";
 	const when = game.date
 		? formatGameDate(game.date, upcoming ? "short" : "withYear")
@@ -248,7 +369,8 @@ export const GameCard = ({
 				? "PK"
 				: `${game.teams[game.spread > 0 ? 0 : 1].abbrev} ${sideLine(Math.abs(game.spread), true)}`;
 	const showPlayers = rows.some((t) => t.players.length > 0);
-	const showBox = final && rows.every((t) => t.box && t.totals);
+	const showBox = rows.every((t) => t.box);
+	const showFactors = rows.every((t) => t.totals);
 	const matchup = final ? undefined : game.matchup;
 	const bothSeasons = !!matchup?.totals.every(Boolean);
 	const met = matchup && (matchup.meetings.length > 0 || matchup.seasonRecord);
@@ -263,7 +385,7 @@ export const GameCard = ({
 					t={away}
 					i={0}
 					game={game}
-					lost={final && away.pts !== winnerPts}
+					lost={away.pts !== undefined && away.pts !== winnerPts}
 				/>
 				{/* (A national game's network before it, as the live game's
 				header has it.) */}
@@ -274,8 +396,8 @@ export const GameCard = ({
 					<div className="lp-mid-status">
 						{final
 							? `Final${game.overtime ? `/${game.overtime}` : ""}`
-							: game.status === "live"
-								? "Live"
+							: status
+								? status[0]
 								: when}
 					</div>
 					{/* (Before tip-off, the day's sim time, when it has one.) */}
@@ -283,6 +405,12 @@ export const GameCard = ({
 						simTime ? (
 							<div className="lp-mid-when">{simTime}</div>
 						) : null
+					) : status ? (
+						status.slice(1).map((line) => (
+							<div key={line} className="lp-mid-when">
+								{line}
+							</div>
+						))
 					) : (
 						<div className="lp-mid-when">{when}</div>
 					)}
@@ -291,7 +419,7 @@ export const GameCard = ({
 							{/* (On a phone, the favorite's line here, not by each
 							side: no room there.) */}
 							{favorite !== undefined ? (
-								<span className="lp-mid-fav">
+								<span className={status ? undefined : "lp-mid-fav"}>
 									{favorite}
 									{game.total !== undefined ? " · " : null}
 								</span>
@@ -304,10 +432,10 @@ export const GameCard = ({
 					t={home}
 					i={1}
 					game={game}
-					lost={final && home.pts !== winnerPts}
+					lost={home.pts !== undefined && home.pts !== winnerPts}
 				/>
 			</div>
-			{final && periods > 0 ? (
+			{periods > 0 ? (
 				<div className="lp-game-top">
 					<table className="lp-linescore">
 						<thead>
@@ -316,7 +444,9 @@ export const GameCard = ({
 								{Array.from({ length: periods }, (_, i) => (
 									<th key={i}>{periodLabel(i, game.numPeriods)}</th>
 								))}
-								<th title="Final score">F</th>
+								<th title={final ? "Final score" : "Score"}>
+									{final ? "F" : "T"}
+								</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -331,7 +461,7 @@ export const GameCard = ({
 							))}
 						</tbody>
 					</table>
-					{showBox ? (
+					{showFactors ? (
 						<FourFactors
 							teams={rows.map((t) => ({ ...t.totals, abbrev: t.abbrev }))}
 						/>
@@ -341,7 +471,7 @@ export const GameCard = ({
 			{showBox ? (
 				<div className="lp-player-body lp-box">
 					{rows.map((t) => (
-						<BoxTable key={t.tid} t={t} season={game.season} />
+						<BoxTable key={t.tid} t={t} season={game.season} kept={kept} />
 					))}
 				</div>
 			) : null}

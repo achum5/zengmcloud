@@ -44,6 +44,9 @@ const NEAR = 3.2;
 // ear (sitCall). How much of the way there his arm is: Pose.hugN.
 const COMFORTS: AnimName = "sitComfort";
 const CALLS: AnimName = "sitCall";
+// An arm round behind the man he is stood shoulder to shoulder with, for a
+// picture of them (see poses.ts photoArm).
+const BESIDE: AnimName = "photoArm";
 
 // Pressed in, their chests this much nearer than touching (feet: clothes and
 // all, they give); his hands this far off the other's back as drawn (the
@@ -99,6 +102,11 @@ const PUMPS = 2;
 // hand's); its pats that far up off it, so many of them. The palm down on
 // it, the fingers over it to his back.
 const ON_SHOULDER = { out: 0.3, up: 0.24, pat: 0.09, pats: 3 } as const;
+// A hand flat on the back of the man beside him: how far up it as near as it
+// is to his own chest's height (a share of the way from hips to shoulders),
+// how far round from the middle of it, toward him, his wrist and his
+// fingertips are (degrees).
+const ON_BACK = { low: 0.4, high: 0.82, wrist: 34, tip: -14, drop: 0.35 };
 // (Leaning over to him for it, if he is out of reach: so far at most.)
 const LEAN_TO = 16;
 
@@ -593,6 +601,46 @@ const comforting = (me0: Man, him: Man): PlayerState => {
 	};
 };
 
+// His arm round behind the man beside him, for a picture: his hand flat on his
+// back, whichever of his arms is on that side, straight across behind him.
+const behind = (me: Man, him: Man): PlayerState => {
+	const w = me.q.hugN;
+	const { st } = me;
+	const way = norm({ x: him.st.x - st.x, y: him.st.y - st.y, z: 0 });
+	const left = way.x * Math.sin(st.yaw) - way.y * Math.cos(st.yaw) > 0;
+	const T = torsoOn(him);
+	const root = bodyPoint(st, left ? me.sk.armL.root : me.sk.armR.root);
+	const up = clamp(
+		(root.z - ON_BACK.drop - T.a.z) / Math.max(0.1, T.b.z - T.a.z),
+		ON_BACK.low,
+		ON_BACK.high,
+	);
+	// (Stood on his left, his hand comes to him from there.)
+	const his =
+		way.x * Math.sin(him.st.yaw) - way.y * Math.cos(him.st.yaw) > 0 ? -1 : 1;
+	const wrist = onBack(T, up, his * ON_BACK.wrist, 0);
+	const tip = onBack(T, up, his * ON_BACK.tip, 0);
+	const back = { x: -Math.cos(st.yaw), y: -Math.sin(st.yaw) };
+	const on: HandOn = {
+		at: toBody(st, wrist.at),
+		fingers: wayIn(
+			st,
+			norm({
+				x: tip.at.x - wrist.at.x,
+				y: tip.at.y - wrist.at.y,
+				z: 0,
+			}),
+		),
+		palm: wayIn(st, { x: -wrist.out.x, y: -wrist.out.y, z: 0 }),
+		elbow: wayIn(st, norm({ x: back.x, y: back.y, z: -0.6 })),
+		w: smooth(w),
+	};
+	return {
+		...st,
+		hold: { ...(st.hold ?? NONE), ...(left ? { L: on } : { R: on }) },
+	};
+};
+
 // His phone up to his right ear (his left, the other way round).
 const calling = (m: Man): PlayerState => {
 	const side = m.st.mirror ? 1 : -1;
@@ -673,13 +721,33 @@ export const holdOn = (
 			}
 			continue;
 		}
-		if (!st.shown || (st.anim !== COMFORTS && st.anim !== CALLS)) {
+		if (
+			!st.shown ||
+			(st.anim !== COMFORTS && st.anim !== CALLS && st.anim !== BESIDE)
+		) {
 			continue;
 		}
 		const me = manOf(st, bodyFor(st.pid));
 		if (st.anim === CALLS) {
 			out ??= [...all];
 			out[i] = calling(me);
+			continue;
+		}
+		if (st.anim === BESIDE) {
+			// (The nearest to him, but another reaching round behind somebody.)
+			let next: PlayerState | undefined;
+			let near = NEAR;
+			for (const o of all) {
+				const d = Math.hypot(o.x - st.x, o.y - st.y);
+				if (o !== st && o.shown && o.anim !== BESIDE && d < near) {
+					near = d;
+					next = o;
+				}
+			}
+			if (next) {
+				out ??= [...all];
+				out[i] = behind(me, manOf(next, bodyFor(next.pid)));
+			}
 			continue;
 		}
 		// Whoever is beside her, on the side she is turned to.

@@ -91,7 +91,7 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
-import { sameExp, sameLog } from "./sameMath.ts";
+import { pow, sameExp, sameHypot, sameLog } from "./sameMath.ts";
 import {
 	LEG_SHARE,
 	type OwnGait,
@@ -115,6 +115,7 @@ import {
 	ANIMS,
 	blockContact,
 	LAYUPS,
+	lobbedShown,
 	baseOf,
 	armReaching,
 	mixArm,
@@ -2434,7 +2435,9 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 							  (act.t1 - act.t0 > PASS_OWN_MS ||
 									stoppageAt(tl, act.t0) !== undefined)
 							? act.anim
-							: ownWay(act.anim, pid, act.t0);
+							: act.lobbed === undefined
+								? ownWay(act.anim, pid, act.t0)
+								: lobbedShown(act.anim);
 
 // Sat on his chair in the huddle, his own way of listening (see
 // benchLife.ts huddleWays) - all five's worked out once a huddle.
@@ -2480,10 +2483,13 @@ const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
 // dunk, as its heights do (see Act.zKeys). Worked out once an act (again as
 // more come in).
 const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
-// (Whether an act is a finish at the rim film can play: a layup, or a dunk
+// (Whether an act is a finish at the rim film can play: a layup - not one
+// off a lob, there is none of those - or a dunk
 // - up at the rim, the heights of it its own.)
 const filmable = (act: Act): boolean =>
-	(act.jump !== undefined && LAYUPS.has(act.anim)) ||
+	(act.jump !== undefined &&
+		act.lobbed === undefined &&
+		LAYUPS.has(act.anim)) ||
 	(act.rim !== undefined && act.zKeys !== undefined);
 const filmedKeys = (
 	tl: CourtTimeline,
@@ -4584,7 +4590,7 @@ const spinYawAt = (
 // off the plant - half way round in under a third of it - then slowing as
 // he comes out of it going (CMU 78, trials 13, 14 and 17), not eased in and
 // out evenly either side of the middle.
-const spinTurned = (u: number) => 1 - Math.pow(1 - Math.pow(u, 1.15), 2.5);
+const spinTurned = (u: number) => 1 - pow(1 - pow(u, 1.15), 2.5);
 
 // OFF THE BALL.
 //
@@ -4997,6 +5003,28 @@ const stoppageAt = (tl: CourtTimeline, t: number): Stoppage | undefined => {
 	const list = deadSpansOf(tl);
 	const s = list[lastFirst(list, t)];
 	return s && t >= s[0] + DEAD_LAG && t < s[1] - s[2] ? s : undefined;
+};
+// The same for one man: through a stoppage - or warming up (see pregame.ts),
+// nobody on him, all the time the ball is somebody else's, till it is about
+// to come to him: his knees bent, his hands up for it, so long before it is
+// thrown (ms).
+const WARM_READY = 650;
+const NO_BALL: Stoppage = [0, Infinity, 0];
+const easeAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): Stoppage | undefined => {
+	if (!tl.warmup) {
+		return stoppageAt(tl, t);
+	}
+	for (let i = Math.max(0, ballIndexAt(tl, t)); i < tl.ball.length; i++) {
+		const s = tl.ball[i]!;
+		if (s.kind === "fly" && "pid" in s.to && s.to.pid === pid) {
+			return t < s.t0 - WARM_READY ? [0, s.t0, WARM_READY] : undefined;
+		}
+	}
+	return NO_BALL;
 };
 // How worn down he is (0 fresh, 1 run ragged): the trips up and down the
 // floor - changes of possession - since he came on, or since the break
@@ -6973,13 +7001,13 @@ const doingNow = (
 				? crossMoveAt(tl, seg, t)
 				: undefined;
 		const jump = jumpBallAt(tl, t);
-		const stop = jump ? undefined : stoppageAt(tl, t);
+		const stop = jump ? undefined : easeAt(tl, pid, t);
 		if (move) {
 			anim = moveWith(moveAnim(move.move, move.from), pid);
 		} else if (seg && seg.kind === "hold" && seg.pid === pid) {
 			anim =
 				seg.style === "hold"
-					? heldStance(tl, tr, t, here, stop !== undefined || !!jump)
+					? heldStance(tl, tr, t, here, (!!stop && !tl.warmup) || !!jump)
 					: "dribbleIdle";
 		} else if (stop) {
 			anim = stoppedLife(tl, tr, t, stop) ?? "easy";
@@ -7400,7 +7428,7 @@ const PASS_ARMS_MS = 100;
 // hands, a second from then at the most.)
 const LET_GO_LOOK = 1000;
 const letGoIn = (tl: CourtTimeline, pid: number, t: number): number => {
-	for (let i = ballIndexAt(tl, t); i < tl.ball.length; i++) {
+	for (let i = Math.max(0, ballIndexAt(tl, t)); i < tl.ball.length; i++) {
 		const s = tl.ball[i]!;
 		if (s.t0 > t + LET_GO_LOOK) {
 			break;
@@ -7418,7 +7446,7 @@ const letGoIn = (tl: CourtTimeline, pid: number, t: number): number => {
 };
 // (And how long from `t` until it is in his hands.)
 const comesIn = (tl: CourtTimeline, pid: number, t: number): number => {
-	for (let i = ballIndexAt(tl, t); i < tl.ball.length; i++) {
+	for (let i = Math.max(0, ballIndexAt(tl, t)); i < tl.ball.length; i++) {
 		const s = tl.ball[i]!;
 		if (s.t0 > t + LET_GO_LOOK) {
 			break;
@@ -8750,7 +8778,7 @@ const walkHips = (
 	) {
 		return undefined;
 	}
-	const stop = stoppageAt(tl, t);
+	const stop = easeAt(tl, tr.pid, t);
 	return stop &&
 		hash01(tr.pid + 6.5, stop[0] / 1000) <
 			WALK_HIPS + WALK_HIPS_TIRED * tirednessAt(tl, tr, t)
@@ -15567,7 +15595,7 @@ export const swipeOnto = (
 	let z = 0;
 	let c = 0;
 	for (const m of marks) {
-		const k = m.k * Math.pow(m.c, SWIPE_SHARP);
+		const k = m.k * pow(m.c, SWIPE_SHARP);
 		sum += k;
 		x += m.p.x * k;
 		y += m.p.y * k;
@@ -15937,7 +15965,7 @@ const limbsOf = (st0: PlayerState, body: Body, whole: boolean) => {
 // it the ball has to be, `by` past it the other way across: round it, and
 // off along a slope either side, ROUND_SLOPE.)
 const ROUND_SLOPE = 1.5;
-const ROUND_OFF = ROUND_SLOPE / Math.hypot(1, ROUND_SLOPE);
+const ROUND_OFF = ROUND_SLOPE / sameHypot(1, ROUND_SLOPE);
 const roundLimb = (need: number, by: number): number => {
 	const x = Math.abs(by);
 	const off = need * ROUND_OFF;
@@ -17507,7 +17535,7 @@ const ballOn = (
 		const dropT = drop > 0.005 ? fall(drop) : 0;
 		let hopsT = 0;
 		for (let i = 0; i < seg.hops; i++) {
-			hopsT += 2 * fall(seg.h0 * Math.pow(0.42, i));
+			hopsT += 2 * fall(seg.h0 * pow(0.42, i));
 		}
 		const room = span - dropT;
 		const low =
@@ -17520,7 +17548,7 @@ const ballOn = (
 		const hops = drop > 0.005 ? [dropT] : [];
 		const first = hops.length;
 		for (let i = 0; i < seg.hops; i++) {
-			hops.push(2 * fall(h0 * Math.pow(0.42, i)));
+			hops.push(2 * fall(h0 * pow(0.42, i)));
 		}
 		const real = hops.reduce((s, h) => s + h, 0);
 		let w = (u * (seg.t1 - seg.t0) * Math.max(1, real / span)) / 1000;
@@ -17531,12 +17559,12 @@ const ballOn = (
 				z =
 					i < first
 						? drop * (1 - v * v)
-						: 4 * h0 * Math.pow(0.42, i - first) * v * (1 - v);
+						: 4 * h0 * pow(0.42, i - first) * v * (1 - v);
 				break;
 			}
 			w -= hops[i]!;
 		}
-		const roll = 1 - Math.pow(1 - Math.min(1, u / 0.85), 1.5);
+		const roll = 1 - pow(1 - Math.min(1, u / 0.85), 1.5);
 		const along = Math.hypot(seg.to.x - from.x, seg.to.y - from.y) * roll;
 		return {
 			x: from.x + (seg.to.x - from.x) * roll,

@@ -98,7 +98,7 @@ export const shortsHemOf = (r: number, season: number | undefined): number =>
 		: Math.round(shortsHemFor(season + lagOf(r)) * 100) / 100;
 
 // The length to pick nearest a hem.
-const nearestLength = (hem: number): ShortsLength => {
+export const nearestLength = (hem: number): ShortsLength => {
 	let best: ShortsLength = "above";
 	for (const [length, at] of Object.entries(SHORTS_HEM) as [
 		ShortsLength,

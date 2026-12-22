@@ -1,4 +1,5 @@
 import type { Skeleton, V3 } from "./poses.ts";
+import { sameHypot } from "./sameMath.ts";
 
 // SOMETHING HELD UP BY ITS TWO TOP CORNERS, HANGING FROM THEM (see poses.ts
 // Pose.hung): his new jersey by its shoulders, its back to whoever he shows
@@ -12,6 +13,9 @@ import type { Skeleton, V3 } from "./poses.ts";
 // other side), and the way its palm faces: back at him, and down.
 export const HUNG_FINGERS: V3 = { f: 0.5, s: -0.78, u: 0.36 };
 export const HUNG_PALM: V3 = { f: -0.8, s: 0, u: -0.6 };
+// How far apart its corners are in his hands (feet): a player's jersey, some
+// 8% bigger than it was sewn (it is drawn as big as his hands have it).
+export const HUNG_APART = 1.17;
 // How far each elbow swings out (degrees).
 export const HUNG_FLARE = 26;
 // Where the cloth is in his hand: so far along it from his wrist, so far out
@@ -19,7 +23,7 @@ export const HUNG_FLARE = 26;
 const PINCH = { along: 0.066, palm: 0.012 } as const;
 
 const unit = (v: V3): V3 => {
-	const l = Math.hypot(v.f, v.s, v.u) || 1;
+	const l = sameHypot(v.f, v.s, v.u) || 1;
 	return { f: v.f / l, s: v.s / l, u: v.u / l };
 };
 const FINGERS = unit(HUNG_FINGERS);

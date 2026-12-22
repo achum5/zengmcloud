@@ -134,6 +134,9 @@ export type TakeAsk = {
 	// The ways it can go - for a man in close, off where he is over it (the
 	// middle of his spots, and the way he mostly faces, radians).
 	ways: readonly Way[] | ((c: Pt, facing: number) => readonly Way[]);
+	// What goes up over it, and where its view sits (shares of the picture,
+	// down it): the men stood below `to` are behind a graphic there.
+	clear?: { to: number; sit: number };
 };
 export type Take = {
 	// The warm-ups' time it opens on.
@@ -151,7 +154,28 @@ const APART = 4;
 // (Feet: a man nearer the lens than this fills a corner of the picture; as
 // wide as he is, to be in front of another.)
 const NEAR = 9;
+// (In close on one man, anybody at all in front of him, all of him in the
+// picture or not, is a big soft shape beside him: so much worse there than
+// a piece of somebody at the side of a wide one.)
+const CUT_CLOSE = 2;
 const WIDE = 1.5;
+// (How far up him has to be over a graphic along the foot of the picture
+// for him to be seen in it, feet: his chest - his head up over the edge of
+// it on its own is worse than nothing of him. A TV's picture, across to
+// down.)
+const CHEST = 3.9;
+const HEAD_TOP = 6.4;
+const TV = 16 / 9;
+// (In close on a man: the least his face is turned to the lens, any time in
+// it, counts for this much, up to so far round.)
+const LEAST = 5;
+const LEAST_FULL = 0.7;
+// (Up for a shot, his shooting arm goes up in front of his face - and stays
+// there till it goes in - to a lens off that side of him: from so long into
+// it to so long, ms, and so much worse the further round that side.)
+const ARM_UP = [350, 2300] as const;
+const ARM_FROM = 0.08;
+const ARM_OVER = 9;
 // (Where the warm-ups' men first are, before the first of them is under way.)
 const FIRST_MS = 1500;
 // The basket's own post, behind the baseline, its pads and arm: never
@@ -185,7 +209,7 @@ const stepOf = (k0: number, i: number, ms: number) =>
 // less for whoever is in front of one, or of the lens.
 const looksFrom = (
 	men: readonly Man[],
-	on: TakeAsk["on"],
+	{ on, clear }: TakeAsk,
 	way: Way,
 	k0: number,
 	ms: number,
@@ -199,6 +223,7 @@ const looksFrom = (
 				: on.pids.includes(m.pid);
 	const him = one === undefined ? undefined : men.find((m) => m.pid === one);
 	let score = 0;
+	let least = 1;
 	for (let i = 0; i < N; i++) {
 		const u = i / (N - 1);
 		const k = stepOf(k0, i, ms);
@@ -226,17 +251,28 @@ const looksFrom = (
 			// (Cut off by the side of the picture, nearer than who it is of:
 			// a shoulder, half a head - the bigger, the nearer.)
 			const cut = Math.abs(a) > d * half * 0.86;
-			if (cut && d < len * 0.8) {
-				score -= Math.min(2, (0.5 * len) / d);
+			if ((cut || (him && !mine(m))) && d < len * 0.8) {
+				score -= Math.min(2, (0.5 * len) / d) * (him ? CUT_CLOSE : 1);
 			}
 			if (!mine(m) || cut) {
 				continue;
+			}
+			if (clear) {
+				// (How far down the picture so high up him is.)
+				const down = (z: number) =>
+					clear.sit +
+					(((v.at.z - z) / d - (v.at.z - v.look.z) / len) * len * TV) / v.width;
+				if (down(CHEST) > clear.to) {
+					score -= down(HEAD_TOP) < clear.to ? 0.5 : 0;
+					continue;
+				}
 			}
 			// How far his face is turned to it (1: square to it) - and how big
 			// he is in the picture, of the men a shot of several is on.
 			const to = Math.hypot(m.x[k]! - v.at.x, m.y[k]! - v.at.y) || 1;
 			const turned =
 				(m.fx[k]! * (v.at.x - m.x[k]!) + m.fy[k]! * (v.at.y - m.y[k]!)) / to;
+			least = Math.min(least, turned);
 			let face = turned > 0.25 ? turned : turned > 0 ? 0 : -0.6;
 			// (Somebody between him and the lens; or the basket's post.)
 			for (const o of men) {
@@ -254,10 +290,21 @@ const looksFrom = (
 			if (behindPost(v.at, m.x[k]!, m.y[k]!)) {
 				face = -1.5;
 			}
+			if (him) {
+				const t = k * STEP_MS;
+				if (m.shots.some((t0) => t >= t0 + ARM_UP[0] && t < t0 + ARM_UP[1])) {
+					const right =
+						(m.fx[k]! * (v.at.y - m.y[k]!) - m.fy[k]! * (v.at.x - m.x[k]!)) /
+						to;
+					face -= ARM_OVER * Math.max(0, right - ARM_FROM);
+				}
+			}
 			score += one === undefined ? (face * 24) / (12 + d) : face * 3;
 		}
 	}
-	return score / N;
+	return (
+		score / N + (one === undefined ? 0 : LEAST * Math.min(LEAST_FULL, least))
+	);
 };
 const MIDDLE: Pt = { x: COURT_W / 2, y: COURT_H / 2 };
 const behindPost = (at: Pt3, x: number, y: number): boolean => {
@@ -359,7 +406,7 @@ function* picking(
 	for (const { k0, plus } of starts) {
 		for (const [w, way] of waysAt(k0).entries()) {
 			// (The first of the ways, all else even.)
-			const score = plus + looksFrom(men, on, way, k0, ms) - w * 0.02;
+			const score = plus + looksFrom(men, ask, way, k0, ms) - w * 0.02;
 			if (score > bestScore) {
 				bestScore = score;
 				best = { from: k0 * STEP_MS, way };

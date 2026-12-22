@@ -180,25 +180,85 @@ def hung(r, R, u):
 	return np.maximum(r - R + CHEST_OFF[2] * smooth01(CHEST_OFF[0], CHEST_OFF[1], u), u - CHEST[1])
 
 
+class Skin:
+	"""Some of his faces, to be measured from: a tree of them, and which way
+	is out of him where two of them or more meet (see out_at)."""
+
+	def __init__(self, P, T):
+		self.P, self.T = P, T
+		self.tree = BVHTree.FromPolygons([tuple(p) for p in P], [tuple(int(x) for x in f) for f in T])
+		A, Bq, C = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]
+		n = np.cross(Bq - A, C - A)
+		self.n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-15)[:, None]
+		# (Points in one place are one point: his skin is cut where his
+		# parts meet.)
+		_, one = np.unique(np.round(P, 7), axis=0, return_inverse=True)
+		self.one = one.reshape(-1)[T]
+		# (At a point, the faces round it by how wide a corner each has there;
+		# on an edge, the two either side.)
+		self.at_point = np.zeros((self.one.max() + 1, 3))
+		self.at_edge = {}
+		for k in range(3):
+			a, b, c = P[T[:, k]], P[T[:, (k + 1) % 3]], P[T[:, (k + 2) % 3]]
+			u, v = b - a, c - a
+			cos = (u * v).sum(axis=1) / np.maximum(np.linalg.norm(u, axis=1) * np.linalg.norm(v, axis=1), 1e-15)
+			np.add.at(self.at_point, self.one[:, k], self.n * np.arccos(np.clip(cos, -1, 1))[:, None])
+			for f, (i, j) in enumerate(zip(self.one[:, k], self.one[:, (k + 1) % 3])):
+				key = (min(i, j), max(i, j))
+				self.at_edge[key] = self.at_edge.get(key, 0) + self.n[f]
+
+	def out_at(self, f, loc):
+		"""Which way is out of him at each of loc, on faces f: a face's own
+		way inside it; where it is on an edge or a point of it, the way of
+		all the faces that meet there together. One of them alone says
+		nothing there of which side of him a point off it is: past a sharp
+		fold of his skin (his wrist's) it had what is well clear of him
+		inside, one side of a plane without end - a strand of cloth hung off
+		the right cuff of every long sleeve."""
+		T = self.T[f]
+		A, Bq, C = self.P[T[:, 0]], self.P[T[:, 1]], self.P[T[:, 2]]
+		full = np.linalg.norm(np.cross(Bq - A, C - A), axis=1)
+		full = np.maximum(full, 1e-15)
+		w = np.stack([
+			np.linalg.norm(np.cross(Bq - loc, C - loc), axis=1) / full,
+			np.linalg.norm(np.cross(C - loc, A - loc), axis=1) / full,
+			np.linalg.norm(np.cross(A - loc, Bq - loc), axis=1) / full,
+		], axis=1)
+		on = w > 1e-3
+		out = self.n[f].copy()
+		for i in np.nonzero(on.sum(axis=1) == 2)[0]:
+			a, b = self.one[f[i]][on[i]]
+			out[i] = self.at_edge[min(a, b), max(a, b)]
+		i = np.nonzero(on.sum(axis=1) == 1)[0]
+		out[i] = self.at_point[self.one[f[i]][on[i]]]
+		return out
+
+
 def tree_of(B, mask):
 	tris = B.tris[mask]
 	used = np.unique(tris)
 	remap = -np.ones(B.N, np.int64)
 	remap[used] = np.arange(len(used))
-	return BVHTree.FromPolygons([tuple(p) for p in B.P[used]], [tuple(int(x) for x in f) for f in remap[tris]])
+	return Skin(B.P[used], remap[tris])
 
 
-def signed(tree, X):
-	"""Signed distance from each of X to the faces in tree, out of him > 0."""
-	fn = tree.find_nearest
-	d = np.empty(len(X))
+def signed(skin, X):
+	"""Signed distance from each of X to the faces in skin (see tree_of), out
+	of him > 0."""
+	fn = skin.tree.find_nearest
+	d = np.full(len(X), 1.0)
+	loc = np.zeros((len(X), 3))
+	face = np.full(len(X), -1, np.int64)
 	for i, p in enumerate(X):
-		loc, nrm, _, dist = fn(Vector(p))
-		if loc is None:
-			d[i] = 1.0
-			continue
-		s = (p[0] - loc[0]) * nrm[0] + (p[1] - loc[1]) * nrm[1] + (p[2] - loc[2]) * nrm[2]
-		d[i] = dist if s >= 0 else -dist
+		at, _, f, dist = fn(Vector(p))
+		if at is not None:
+			loc[i] = at
+			face[i] = f
+			d[i] = dist
+	got = np.nonzero(face >= 0)[0]
+	out = skin.out_at(face[got], loc[got])
+	into = ((X[got] - loc[got]) * out).sum(axis=1) < 0
+	d[got[into]] *= -1
 	return d
 
 

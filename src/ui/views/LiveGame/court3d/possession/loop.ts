@@ -536,14 +536,16 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		}
 		return undefined;
 	};
-	const guardAt = (pid: number, t: number): number | undefined => {
+	const guardOn = (pid: number, t: number): Guard | undefined => {
 		const gs = x.defending.guards.get(pid);
 		if (!gs) {
 			return undefined;
 		}
 		const g = gs[lastAtOrBefore(gs, t, guardT0)];
-		return g && t <= g.t1 + GUARD_SLACK ? g.man : undefined;
+		return g && t <= g.t1 + GUARD_SLACK ? g : undefined;
 	};
+	const guardAt = (pid: number, t: number): number | undefined =>
+		guardOn(pid, t)?.man;
 	// His acts that pin him to a spot (at the ball, into a man), and those
 	// he does wherever he is (see LOOSE) - but not one with something that
 	// pins him coming close behind it (a contest, and the box-out after it):
@@ -1087,7 +1089,8 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			const me = x.defending.defender(pid);
 			// (His man - or, on his way to something of his with nobody to
 			// guard, the last he had.)
-			const man = guardAt(pid, t) ?? w.man;
+			const guard = guardOn(pid, t);
+			const man = guard?.man ?? w.man;
 			const see = t - me.react;
 			// (Read here and handed on as seenOf has it - never kept.)
 			const manSeen = manSeenNow;
@@ -1210,6 +1213,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 							? near - Math.hypot(m.x - rim.x, m.y - rim.y)
 							: undefined,
 					pushed,
+					quick: guard?.quick,
 					since: sinceChange(see),
 				},
 				me,

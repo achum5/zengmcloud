@@ -34,6 +34,8 @@ export const SURFACES = {
 	plaster: { rough: 0.85, grain: "worn", fine: 0.09, color: 0.06 },
 	ceilingTile: { rough: 0.95, grain: "speck", fine: 0.7, color: 0.14 },
 	wood: { rough: 0.42, grain: "wood", fine: 0.42, color: 0.5, vary: 0.16 },
+	// (Sheets of it on a wall, polished: hardly any figure.)
+	veneer: { rough: 0.3, grain: "wood", fine: 0.3, color: 0.12, vary: 0.05 },
 	woodFloor: { rough: 0.34, grain: "wood", fine: 0.5, color: 0.45, vary: 0.2 },
 	leather: {
 		rough: 0.4,
@@ -106,7 +108,7 @@ export const MADE_OF: Readonly<Record<string, SurfaceName>> =
 		),
 		...listed(
 			"gloss",
-			"tileWall tileCap tv plate screen glassBoard board lens camLens takeout tablet deli bowl globe",
+			"tileWall tileCap tv plate screen glassBoard board lens camLens phoneGlass takeout tablet deli bowl globe",
 		),
 		...listed("glass", "frosted glass water bottle ice mirror window"),
 		...listed("steel", "steel rack galley duct steelDark seam"),

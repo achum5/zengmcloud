@@ -19,10 +19,14 @@ import {
 } from "./poses.ts";
 
 // A chair he could be on: how high its seat is, and the table it is drawn up
-// to (its middle, how far out it goes and how high its top is: feet).
+// to (how high its top is; round, its middle and how far out it goes, or
+// straight, from where to where: feet).
 export type Sat = {
 	up: number;
-	table?: { x: number; y: number; r: number; z: number };
+	table?: { z: number } & (
+		| { x: number; y: number; r: number }
+		| { x0: number; x1: number; y0: number; y1: number }
+	);
 };
 // How far over the pad his hips' own joints are, of how tall they are stood.
 const HIP_OVER = 0.09;
@@ -73,7 +77,14 @@ const onTable = (
 	const tip = bodyPoint(st, tip0);
 	const wrist = bodyPoint(st, arm.end);
 	const over = (p: { x: number; y: number }) =>
-		table.r - Math.hypot(p.x - table.x, p.y - table.y);
+		"r" in table
+			? table.r - Math.hypot(p.x - table.x, p.y - table.y)
+			: Math.min(
+					p.x - table.x0,
+					table.x1 - p.x,
+					p.y - table.y0,
+					table.y1 - p.y,
+				);
 	const inBy = smooth((Math.max(over(tip), over(wrist)) + 0.05) / EDGE);
 	const short = Math.max(wristUp - wrist.z, tipUp - tip.z);
 	if (inBy <= 0 || short <= 0) {

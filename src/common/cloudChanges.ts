@@ -16,6 +16,61 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1743,
+		date: "2026-12-22",
+		text: "3D games play out exactly the same on every device. Before, an iPhone and a computer could show the same game with players in slightly different places, now and then a different-looking play.",
+	},
+	{
+		n: 1742,
+		date: "2026-12-22",
+		text: "3D teammates without the ball get to their spot and settle there. Before, many ran on past where they were going and had to come back, or were still well off it when the ball was caught.",
+	},
+	{
+		n: 1741,
+		date: "2026-12-22",
+		text: "3D games: both teams take off after a rebound or steal the way NBA teams do. The first players down the floor run wide to the corners or straight to the rim, big men trail the play, outlet passes come out sooner and are caught on the run, and defenders sprint back instead of jogging.",
+	},
+	{
+		n: 1740,
+		date: "2026-12-22",
+		text: "3D press conferences look closer to real ones. Whoever is talking leans in with his arms on the table, uses his hands and looks around the room at the reporters, who watch whoever is speaking. For the photo, everyone lines up close and smiles at the cameras. The microphones, water bottles and tables are new, and the wall behind them is softly out of focus.",
+	},
+	{
+		n: 1739,
+		date: "2026-12-22",
+		text: "3D games have alley-oops that are laid in, not only dunked: the man goes up with both hands over his head, catches the lob up by the rim and lays it in with one hand before he comes down. Expect one about every two games.",
+	},
+	{
+		n: 1738,
+		date: "2026-12-22",
+		text: "The gear editor (Customize Player and Team Gear) is much quicker to use. The player stays on screen while you change his gear, the pieces are split into Top, Legs and Feet, and picking one zooms in on it. Auto now says what he's wearing, colors are picked from swatches, and there's a Save button right there.",
+	},
+	{
+		n: 1737,
+		date: "2026-12-22",
+		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",
+	},
+	{
+		n: 1736,
+		date: "2026-12-22",
+		text: "Live games on the Daily Schedule, a team's schedule and a playoff series page: press and hold one (or hover over it on a computer) for its box score so far, the same card as holding a live score at the top.",
+	},
+	{
+		n: 1735,
+		date: "2026-12-22",
+		text: "The 3D hotel lobby and practice gym look like the real places. The lobby has wood walls, a polished striped floor, brass elevators, a front desk and loaded bell carts. The gym has a weight room and offices behind glass, baskets along the walls, and real folding chairs and coolers.",
+	},
+	{
+		n: 1734,
+		date: "2026-12-22",
+		text: "3D pregame looks closer to TV. Players warming up stand at ease between shots, look around and watch the ball instead of standing stiff. The star in a close-up keeps his face to the camera to the end, and players aren't cut off by the injury report. The stands are still filling up, and the loose thread on sleeves and the torn-looking shirt hems are gone.",
+	},
+	{
+		n: 1733,
+		date: "2026-12-22",
+		text: "Press and hold a live score at the top of the page (or hover over it on a computer) for that game's box score so far: the score by quarter, shooting, turnovers and rebounding, and each team's best players, updating as the game goes on. A tap still opens the game.",
+	},
+	{
 		n: 1732,
 		date: "2026-12-22",
 		text: "3D players carry their weight more like real ones: they lean into their first steps, come up as they get going, and sit back upright to stop instead of staying bent over. Walking or running, their weight goes over the foot they're standing on.",

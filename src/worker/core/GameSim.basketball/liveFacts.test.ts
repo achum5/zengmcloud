@@ -4,7 +4,8 @@ import {
 	clockGameAt,
 	clockGameScore,
 } from "../../../common/clockGame.ts";
-import { liveBook, liveFacts } from "../../../common/liveFacts.ts";
+import { liveBook, liveBox, liveFacts } from "../../../common/liveFacts.ts";
+import { decodeStints } from "../../../common/stints.ts";
 import { encodeBoxLog, encodeTimeline } from "../../util/gameTimeline.ts";
 import { simRealGame } from "./realGameForTests.ts";
 
@@ -24,6 +25,7 @@ const rowOf = (result: any) => ({
 		players: result.team[t].player.map((p: any) => ({
 			pid: p.id,
 			name: `Man ${p.id}`,
+			pos: "G",
 		})),
 	})),
 });
@@ -39,6 +41,16 @@ const stoppedAt = (row: Row, period: number, played: number): Row => {
 		scoring: row.scoring.slice(0, scores * 3),
 		scorers: row.scorers.slice(0, scores),
 		boxLog: row.boxLog.filter((_, i) => row.boxLog[i - (i % 2)]! <= played),
+		stints: decodeStints(row.stints).flatMap(({ pid, spans }) => {
+			const on = spans.filter(([from]) => from <= played);
+			return on.length > 0
+				? [
+						pid,
+						on.length,
+						...on.flatMap(([from, to]) => [from, Math.min(to, played)]),
+					]
+				: [];
+		}),
 		// (How long regulation is, everyone knows.)
 		periodEnds: row.periodEnds.slice(0, Math.max(4, period + 1)),
 	};
@@ -104,6 +116,89 @@ describe("what a live game's card says", () => {
 		}
 	});
 
+	test("and so is its box score, man by man", () => {
+		for (const { row, result } of games) {
+			const game = clockGame(row)!;
+			const box = liveBox(liveBook(row)!, clockGameScore(game, game.endsAt));
+			assert.strictEqual(box.kept, "all");
+			for (const side of [0, 1] as const) {
+				const { player: men, stat: team } = result.team[side];
+				assert.deepStrictEqual(box.byPeriod[side], team.ptsQtrs);
+				assert.sameMembers(
+					box.teams[side].map((p) => p.pid),
+					men.filter((p: any) => p.stat.min > 0).map((p: any) => p.id),
+				);
+				const stats = [
+					"pts",
+					"fg",
+					"fga",
+					"tp",
+					"tpa",
+					"ft",
+					"fta",
+					"orb",
+					"drb",
+					"ast",
+					"stl",
+					"blk",
+					"tov",
+					"pf",
+				] as const;
+				for (const p of box.teams[side]) {
+					const { stat } = men.find((man: any) => man.id === p.pid);
+					for (const key of stats) {
+						assert.strictEqual(p[key], stat[key], key);
+					}
+					assert.closeTo(p.min, stat.min, 0.35);
+				}
+				for (const key of stats) {
+					assert.strictEqual(
+						box.teams[side].reduce((sum, p) => sum + p[key], 0),
+						team[key],
+						key,
+					);
+				}
+			}
+		}
+	});
+
+	test("a man's points are his baskets and free throws at any moment", () => {
+		const { row } = games[0]!;
+		const game = clockGame(row)!;
+		const book = liveBook(row)!;
+		for (let now = TIP; now < game.endsAt; now += MS_PER_MINUTE / 6) {
+			const score = clockGameScore(game, now);
+			const { teams } = liveBox(book, score);
+			for (const side of [0, 1] as const) {
+				assert.strictEqual(
+					teams[side].reduce((sum, p) => sum + p.pts, 0),
+					score.pts[side],
+				);
+				for (const p of teams[side]) {
+					assert.strictEqual(p.pts, 2 * p.fg + p.tp + p.ft);
+					assert.isAtMost(p.fg, p.fga);
+				}
+			}
+		}
+	});
+
+	test("a game from before all of it was kept has what was", () => {
+		const { row } = games[0]!;
+		const old = {
+			...row,
+			boxLog: row.boxLog.filter(
+				(_, i) => row.boxLog[i - (i % 2) + 1]! % 8 !== 7,
+			),
+		};
+		const game = clockGame(row)!;
+		const score = clockGameScore(game, game.endsAt);
+		assert.strictEqual(liveBox(liveBook(old)!, score).kept, "some");
+		assert.deepStrictEqual(
+			liveFacts(liveBook(old)!, score),
+			liveFacts(liveBook(row)!, score),
+		);
+	});
+
 	test("the live spread starts at the pregame one", () => {
 		for (const { row } of games) {
 			const facts = liveFacts(liveBook(row)!, {
@@ -126,6 +221,11 @@ describe("what a live game's card says", () => {
 				const facts = liveFacts(book, score);
 				if (stopped) {
 					assert.deepStrictEqual(facts, liveFacts(stopped, score));
+					assert.deepStrictEqual(
+						liveBox(book, score),
+						// (Nothing in it yet of what was kept of the whole game.)
+						{ ...liveBox(stopped, score), kept: "all" },
+					);
 				} else {
 					assert.deepStrictEqual(facts.leaders, [[], []]);
 				}

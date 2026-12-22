@@ -650,11 +650,8 @@ export const upgradeLegacyCollegeEvent = (event: any) => {
 	return true;
 };
 
-// College game ids are season * 100000 + n; pro ids never get near. Both
-// live in the games store; a season's college games come after its pro ones
-// by gid, which is how pro code reads only its own (db/merged/games.ts).
-export const COLLEGE_GID_MIN = 10_000_000;
-export const isCollegeGid = (gid: number) => gid >= COLLEGE_GID_MIN;
+// (Which game ids are college ones: see collegeGid.ts.)
+export { COLLEGE_GID_MIN, isCollegeGid } from "./collegeGid.ts";
 // A season's college gids: from the first up to (not including) the next
 // season's first.
 export const collegeGidRange = (season: number): [number, number] => [

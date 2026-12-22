@@ -1,35 +1,69 @@
 import { periodOfShort } from "./getPeriodName.ts";
 import { getSeconds } from "./formatClock.ts";
-import type {
-	Game,
-	LiveGameFacts,
-	LiveGameLeader,
-	LiveScore,
-} from "./types.ts";
+import { decodeStints, type Stint } from "./stints.ts";
+import type { Game, LiveBox, LiveGameFacts, LiveScore } from "./types.ts";
 import { ballAfterScore, liveSpread } from "./winProb.ts";
 
 // WHAT THERE IS TO SAY ABOUT A GAME BEING PLAYED LIVE, besides its score:
 // who's leading each team and with what, how each quarter went, the spread
-// from here, the run somebody's on.
+// from here, the run somebody's on; and its box score so far.
 //
 // All of it from the game's own row, which every device has from the tip
 // (it's hidden, not held back - see worker/util/liveGameGate.ts): when each
-// score came and whose it was, and when each rebound, assist, steal, block
-// and three did (Game.scoring, scorers, boxLog). It is read only as far as
+// score came and whose it was, and when everything else in a box score did
+// (Game.scoring, scorers, boxLog, stints). It is read only as far as
 // the score on the screen: whatever is shown of a game here has already
 // happened in it, there for all to see.
 
-// What a man did, in a row of Game.boxLog: `t, pid * BOX_KINDS + kind`.
-export const BOX_LOG = ["trb", "ast", "stl", "blk", "tp"] as const;
-export type BoxLogStat = (typeof BOX_LOG)[number];
+// What a man did, in a row of Game.boxLog: `t, who and what`. The first five
+// are `pid * 8 + kind`; the rest came later, `(pid * 8 + kind) * 8 + 7`,
+// which anything from before them passes over. A rebound on offense is there
+// twice, as a rebound and as that.
+const BOX_LOG = ["trb", "ast", "stl", "blk", "tp"] as const;
+const BOX_LOG_MORE = [
+	"fg2",
+	"miss2",
+	"miss3",
+	"ft",
+	"missFt",
+	"orb",
+	"tov",
+	"pf",
+] as const;
+export type BoxLogStat =
+	| (typeof BOX_LOG)[number]
+	| (typeof BOX_LOG_MORE)[number];
 const BOX_KINDS = 8;
-export const boxLogCode = (pid: number, stat: BoxLogStat) =>
-	pid * BOX_KINDS + BOX_LOG.indexOf(stat);
+const MORE = 7;
+export const boxLogCode = (pid: number, stat: BoxLogStat) => {
+	const more = (BOX_LOG_MORE as readonly string[]).indexOf(stat);
+	return more >= 0
+		? (pid * BOX_KINDS + more) * BOX_KINDS + MORE
+		: pid * BOX_KINDS + (BOX_LOG as readonly string[]).indexOf(stat);
+};
+const isMore = (code: number) => code % BOX_KINDS === MORE;
+const readBoxLogCode = (
+	code: number,
+): { pid: number; stat: BoxLogStat | undefined } => {
+	const rest = Math.floor(code / BOX_KINDS);
+	return isMore(code)
+		? {
+				pid: Math.floor(rest / BOX_KINDS),
+				stat: BOX_LOG_MORE[rest % BOX_KINDS],
+			}
+		: { pid: rest, stat: BOX_LOG[code % BOX_KINDS] };
+};
 
 type FactsRow = Pick<
 	Game,
-	"scoring" | "scorers" | "boxLog" | "periodEnds" | "numPeriods" | "spread"
-> & { teams: { players?: { pid: number; name?: string }[] }[] };
+	| "scoring"
+	| "scorers"
+	| "boxLog"
+	| "stints"
+	| "periodEnds"
+	| "numPeriods"
+	| "spread"
+> & { teams: { players?: { pid: number; name?: string; pos?: string }[] }[] };
 
 // A game's row, as far as this needs it.
 export type LiveBook = {
@@ -37,10 +71,14 @@ export type LiveBook = {
 	scorers: readonly number[];
 	// (Undefined: it wasn't kept.)
 	boxLog: readonly number[] | undefined;
+	// The log has all of a box score (not only rebounds, assists, steals,
+	// blocks and threes, as at first).
+	fullBox: boolean;
+	stints: readonly Stint[];
 	periodEnds: readonly number[];
 	numPeriods: number;
 	spread: number | undefined;
-	men: Map<number, { side: 0 | 1; name: string }>;
+	men: Map<number, { side: 0 | 1; name: string; pos: string }>;
 };
 
 // Undefined for a game that kept no times (another sport's, an old one).
@@ -52,7 +90,7 @@ export const liveBook = (row: FactsRow): LiveBook | undefined => {
 	for (const side of [0, 1] as const) {
 		for (const p of row.teams[side]?.players ?? []) {
 			if (p.name) {
-				men.set(p.pid, { side, name: p.name });
+				men.set(p.pid, { side, name: p.name, pos: p.pos ?? "" });
 			}
 		}
 	}
@@ -60,6 +98,8 @@ export const liveBook = (row: FactsRow): LiveBook | undefined => {
 		scoring: row.scoring,
 		scorers: row.scorers ?? [],
 		boxLog: row.boxLog,
+		fullBox: !!row.boxLog?.some((code, i) => i % 2 === 1 && isMore(code)),
+		stints: decodeStints(row.stints),
 		periodEnds: row.periodEnds,
 		numPeriods: row.numPeriods ?? 4,
 		spread: row.spread,
@@ -110,17 +150,34 @@ const currentRun = (scored: readonly Scored[]): LiveGameFacts["run"] => {
 	return best;
 };
 
-// The game as it stands at this score.
-export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
+type Line = { pid: number; pts: number } & Record<BoxLogStat, number>;
+
+// The book, read as far as this score.
+const readTo = (book: LiveBook, score: LiveScore) => {
 	const { scoring, scorers, periodEnds } = book;
 	const pts: [number, number] = [0, 0];
 	const byPeriod: [number[], number[]] = [[0], [0]];
-	const lines = new Map<number, LiveGameLeader>();
+	const lines = new Map<number, Line>();
 	const line = (pid: number) => {
 		let found = lines.get(pid);
 		if (!found) {
-			const man = book.men.get(pid);
-			found = { pid, name: man?.name ?? "", pts: 0 };
+			found = {
+				pid,
+				pts: 0,
+				trb: 0,
+				ast: 0,
+				stl: 0,
+				blk: 0,
+				tp: 0,
+				fg2: 0,
+				miss2: 0,
+				miss3: 0,
+				ft: 0,
+				missFt: 0,
+				orb: 0,
+				tov: 0,
+				pf: 0,
+			};
 			lines.set(pid, found);
 		}
 		return found;
@@ -128,14 +185,14 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 	const scored: Scored[] = [];
 	let period = 0;
 	let last: { t: number; side: 0 | 1 } | undefined;
-	let leadChanges = 0;
-	let ahead: 0 | 1 | undefined;
-	let biggestLead: LiveGameFacts["biggestLead"];
+	// When the next score comes, which isn't up yet.
+	let nextAt = Infinity;
 	for (let i = 0; i + 2 < scoring.length; i += 3) {
 		const t = scoring[i]!;
 		const side = scoring[i + 1] === 1 ? 1 : 0;
 		const worth = scoring[i + 2]!;
 		if (pts[side] + worth > score.pts[side]) {
+			nextAt = t;
 			break;
 		}
 		pts[side] += worth;
@@ -147,16 +204,6 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 		byPeriod[side][period]! += worth;
 		scored.push({ side, pts: worth });
 		last = { t, side };
-		const by = pts[side] - pts[side === 0 ? 1 : 0];
-		if (by > 0) {
-			if (ahead !== undefined && ahead !== side) {
-				leadChanges += 1;
-			}
-			ahead = side;
-			if (by > (biggestLead?.by ?? 0)) {
-				biggestLead = { side, by };
-			}
-		}
 		const scorer = scorers[i / 3];
 		if (scorer !== undefined && scorer >= 0) {
 			line(Math.floor(scorer / 2)).pts += worth;
@@ -164,7 +211,9 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 	}
 
 	const at = playedAt(book, score);
-	const played = at?.played ?? last?.t ?? 0;
+	// (A league mate's clock and score can be a step apart: everything up to
+	// the last score that's up has happened, and nothing from the next one on.)
+	const played = Math.max(last?.t ?? 0, Math.min(at?.played ?? 0, nextAt - 1));
 	if (at) {
 		while (period < at.period) {
 			period += 1;
@@ -178,49 +227,92 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 		if (boxLog[i]! > played) {
 			continue;
 		}
-		const code = boxLog[i + 1]!;
-		const stat = BOX_LOG[code % BOX_KINDS];
+		const { pid, stat } = readBoxLogCode(boxLog[i + 1]!);
 		if (stat) {
-			const man = line(Math.floor(code / BOX_KINDS));
-			man[stat] = (man[stat] ?? 0) + 1;
+			line(pid)[stat] += 1;
+		}
+	}
+	return { byPeriod, lines, scored, last, at, played };
+};
+type ReadTo = ReturnType<typeof readTo>;
+
+// The spread from here. Undefined with no clock to go by.
+const spreadNow = (
+	book: LiveBook,
+	score: LiveScore,
+	{ at, last }: ReadTo,
+): number | undefined => {
+	if (!at) {
+		return undefined;
+	}
+	const { periodEnds } = book;
+	const overtime = at.period >= book.numPeriods;
+	const regS = periodEnds[book.numPeriods - 1] ?? periodEnds.at(-1)!;
+	const start = periodEnds[at.period - 1] ?? 0;
+	const ball =
+		last && last.t >= start ? ballAfterScore(at.played - last.t) : 0.5;
+	const expected = liveSpread({
+		margin: score.pts[0] - score.pts[1],
+		secs: Math.max(0, (overtime ? periodEnds[at.period]! : regS) - at.played),
+		overtime,
+		spread: book.spread ?? 0,
+		regS,
+		// (The team scored on has the ball.)
+		ball: last?.side === 1 ? ball : 1 - ball,
+	});
+	// (To the half point, as a line is.)
+	return Math.round(expected * 2) / 2;
+};
+
+// The game as it stands at this score.
+export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
+	const now = readTo(book, score);
+	const { byPeriod, lines, scored } = now;
+
+	const pts: [number, number] = [0, 0];
+	let leadChanges = 0;
+	let ahead: 0 | 1 | undefined;
+	let biggestLead: LiveGameFacts["biggestLead"];
+	for (const { side, pts: worth } of scored) {
+		pts[side] += worth;
+		const by = pts[side] - pts[side === 0 ? 1 : 0];
+		if (by > 0) {
+			if (ahead !== undefined && ahead !== side) {
+				leadChanges += 1;
+			}
+			ahead = side;
+			if (by > (biggestLead?.by ?? 0)) {
+				biggestLead = { side, by };
+			}
 		}
 	}
 
 	const leaders: LiveGameFacts["leaders"] = [[], []];
-	const rest = (man: LiveGameLeader) =>
-		(man.trb ?? 0) + (man.ast ?? 0) + (man.stl ?? 0) + (man.blk ?? 0);
+	const rest = (man: Line) => man.trb + man.ast + man.stl + man.blk;
 	const best = [...lines.values()].sort(
 		(a, b) => b.pts - a.pts || rest(b) - rest(a) || a.pid - b.pid,
 	);
-	for (const man of best) {
-		const side = book.men.get(man.pid)?.side;
-		if (side !== undefined && leaders[side].length < LEADERS && man.pts > 0) {
-			leaders[side].push(
-				book.boxLog ? { ...man, trb: man.trb ?? 0, ast: man.ast ?? 0 } : man,
-			);
+	for (const { pid, pts, trb, ast, stl, blk, tp } of best) {
+		const man = book.men.get(pid);
+		if (man && leaders[man.side].length < LEADERS && pts > 0) {
+			leaders[man.side].push({
+				pid,
+				name: man.name,
+				pts,
+				...(book.boxLog
+					? {
+							trb,
+							ast,
+							...(stl > 0 ? { stl } : {}),
+							...(blk > 0 ? { blk } : {}),
+							...(tp > 0 ? { tp } : {}),
+						}
+					: {}),
+			});
 		}
 	}
 
-	let spread: number | undefined;
-	if (at) {
-		const overtime = at.period >= book.numPeriods;
-		const regS = periodEnds[book.numPeriods - 1] ?? periodEnds.at(-1)!;
-		const start = periodEnds[at.period - 1] ?? 0;
-		const ball =
-			last && last.t >= start ? ballAfterScore(played - last.t) : 0.5;
-		const expected = liveSpread({
-			margin: score.pts[0] - score.pts[1],
-			secs: Math.max(0, (overtime ? periodEnds[at.period]! : regS) - played),
-			overtime,
-			spread: book.spread ?? 0,
-			regS,
-			// (The team scored on has the ball.)
-			ball: last?.side === 1 ? ball : 1 - ball,
-		});
-		// (To the half point, as a line is.)
-		spread = Math.round(expected * 2) / 2;
-	}
-
+	const spread = spreadNow(book, score, now);
 	const run = currentRun(scored);
 	return {
 		byPeriod,
@@ -229,5 +321,65 @@ export const liveFacts = (book: LiveBook, score: LiveScore): LiveGameFacts => {
 		...(biggestLead ? { biggestLead } : {}),
 		...(spread !== undefined ? { spread } : {}),
 		...(run ? { run } : {}),
+	};
+};
+
+// THE BOX SCORE AT THIS SCORE: every man who has been on the floor, home's
+// then away's, as a played game's row has him.
+export const liveBox = (book: LiveBook, score: LiveScore): LiveBox => {
+	const now = readTo(book, score);
+	const teams: LiveBox["teams"] = [[], []];
+	const spans = new Map(book.stints.map((stint) => [stint.pid, stint.spans]));
+	for (const [pid, { side, name, pos }] of book.men) {
+		const on = (spans.get(pid) ?? []).filter(([from]) => from <= now.played);
+		const line = now.lines.get(pid);
+		if (on.length === 0 && !line) {
+			continue;
+		}
+		const secs = on.reduce(
+			(sum, [from, to]) => sum + Math.min(to, now.played) - from,
+			0,
+		);
+		const {
+			pts = 0,
+			trb = 0,
+			ast = 0,
+			stl = 0,
+			blk = 0,
+			tp = 0,
+			fg2 = 0,
+			miss2 = 0,
+			miss3 = 0,
+			ft = 0,
+			missFt = 0,
+			orb = 0,
+			tov = 0,
+			pf = 0,
+		} = line ?? {};
+		teams[side].push({
+			pid,
+			name,
+			pos,
+			min: secs / 60,
+			pts,
+			fg: fg2 + tp,
+			fga: fg2 + tp + miss2 + miss3,
+			tp,
+			tpa: tp + miss3,
+			ft,
+			fta: ft + missFt,
+			orb,
+			drb: trb - orb,
+			ast,
+			stl,
+			blk,
+			tov,
+			pf,
+		});
+	}
+	return {
+		byPeriod: now.byPeriod,
+		kept: book.fullBox ? "all" : book.boxLog ? "some" : "pts",
+		teams,
 	};
 };

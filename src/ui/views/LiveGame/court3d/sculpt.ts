@@ -1852,6 +1852,8 @@ const REACH = new Set<string>([
 	"boardHigh",
 	"boardOne",
 	"rebound",
+	"lobLayup",
+	"lobLayupTwo",
 ]);
 const REACH_UP = 0.3;
 // AN OFFICIAL'S HANDS, as the signal has them: the whistle a fist straight
@@ -1995,6 +1997,8 @@ const IN_PLAY = new Set<string>([
 	"layup",
 	"layupClutch",
 	"layupHop",
+	"lobLayup",
+	"lobLayupTwo",
 	"pass",
 	"passBehind",
 	"passBounce",

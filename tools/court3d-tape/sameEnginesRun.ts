@@ -52,6 +52,9 @@ export const bundleSameEngines = async (out: string) => {
 		file: script,
 		format: "es",
 		inlineDynamicImports: true,
+		// (As the game ships - see tools/lib/rolldownConfig.ts: it is there
+		// that a Math.pow becomes each engine's own **.)
+		minify: true,
 	});
 	await bundle.close();
 	return script;
