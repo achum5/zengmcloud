@@ -91,7 +91,7 @@ export const FinalScore = ({ game }: { game: GameCardGame }) => {
 		>
 			<Teams game={game} pts={[home.pts, away.pts]} />
 			<span className="live-score-status live-score-status-quiet">
-				<span>Final</span>
+				<span className="live-score-final">Final</span>
 				{ot ? <span>{ot}</span> : null}
 			</span>
 		</a>

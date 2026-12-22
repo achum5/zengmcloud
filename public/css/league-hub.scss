@@ -694,6 +694,26 @@
 		margin-bottom: 0;
 	}
 }
+// (Live, over and to come, each under its own name.)
+.hub-group + .hub-group {
+	margin-top: 1.25rem;
+}
+.hub-group .lh-section-title {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+	small {
+		font-size: 0.8em;
+		font-weight: 600;
+		color: var(--bs-secondary-color);
+	}
+}
+.hub-live-dot {
+	width: 0.6rem;
+	height: 0.6rem;
+	border-radius: 50%;
+	background: var(--bs-danger);
+}
 .lh-gc {
 	container: lh-gc / inline-size;
 }
@@ -1379,6 +1399,13 @@
 	&:empty {
 		display: none;
 	}
+}
+.lh-gc-live .lh-gc-mid {
+	background: var(--bs-danger);
+}
+// (The flame on the red.)
+:is(.lh-gc-live .lh-gc-mid, .hub-live-mid) .excitement svg {
+	color: #fff;
 }
 .lh-gc-clock {
 	display: flex;
@@ -2381,6 +2408,18 @@ td.fp-ladder-who {
 	color: var(--bs-secondary-color);
 	font-variant-numeric: tabular-nums;
 }
+// (Over: the page's own colors turned round. Live is red, LiveCard and
+// LiveNow. To come is plain.)
+.hub-game-over,
+a.hub-game-over:hover {
+	background: var(--bs-body-color);
+	color: var(--bs-body-bg);
+	small,
+	.hub-game-line {
+		color: inherit;
+		opacity: 0.75;
+	}
+}
 .hub-game-tip {
 	flex-direction: column;
 	gap: 0.05rem;
@@ -2793,8 +2832,8 @@ a.hub-game-mid:hover {
 	padding: 0.35rem 0.7rem 0.4rem;
 	transform: translateX(-50%);
 	border-radius: 0 0 0.5rem 0.5rem;
-	background: var(--bs-body-bg);
-	color: var(--bs-body-color);
+	background: var(--bs-danger);
+	color: #fff;
 	font-size: 1.05rem;
 	font-weight: 800;
 	line-height: 1.2;

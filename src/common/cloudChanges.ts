@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1813,
+		n: 1814,
 		date: "2026-12-22",
 		text: "On a computer, the live 3D games on today's Daily Schedule can now be a quad box: up to four games, all the same size, instead of one big one with the others under it. The two small buttons under the picture switch between the two. In the quad box, tap a game to hear that one, and full size shows all of them.",
+	},
+	{
+		n: 1813,
+		date: "2026-12-22",
+		text: "The Daily Schedule tells you at a glance what's live, what's over and what's still to come: games are grouped under Live, Final and Coming up, and live games are marked in red.",
 	},
 	{
 		n: 1812,
