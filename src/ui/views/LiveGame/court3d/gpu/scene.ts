@@ -184,6 +184,9 @@ import {
 	menTint,
 	MEN_ROWS,
 	menRows,
+	BLURRED_FACES,
+	BLURRED_HEADS,
+	PHONE_FACES,
 	shareFaces,
 	menUnknown,
 	menWork,
@@ -1234,6 +1237,7 @@ export const prepGpu = (
 	const baskets =
 		shown && penned && (!f.venue || f.venue.court) && cut !== "props";
 	const built = baskets ? propsReady(gl) : undefined;
+	const propsView = { w: W, h: H, blurred: f.blurred };
 	// Their rims' nets, built in Blender too (see net.ts): the rims with the
 	// baskets, the nets' knots moved as the game has them (see netShape.ts).
 	const nets = built ? netReady(gl) : undefined;
@@ -1567,9 +1571,10 @@ export const prepGpu = (
 					man.cast.set(castOf(cam, man.st, man.ground, lean, run), k * 2);
 				}
 			}
-			if (coarseHere()) {
-				shareFaces(men);
-			}
+			shareFaces(
+				men,
+				f.blurred ? BLURRED_FACES : coarseHere() ? PHONE_FACES : Infinity,
+			);
 			const batches = menRows(gl, g, men, cut !== "rows");
 			lap("under", "rows");
 			menCamera(gl, g, m);
@@ -1790,6 +1795,7 @@ export const prepGpu = (
 				],
 				m,
 				false,
+				propsView,
 			);
 			if (tabled || seated) {
 				lap("props");
@@ -1850,7 +1856,7 @@ export const prepGpu = (
 				drew = true;
 			}
 			if (built && builtLook) {
-				propsDraw(gl, built, m, builtLook, false);
+				propsDraw(gl, built, m, builtLook, false, propsView);
 				drew = true;
 			}
 			if (drew) {
@@ -2008,7 +2014,7 @@ export const prepGpu = (
 									pose: man.face?.pose ?? man.head,
 									see: man.see,
 									skin: css(man.look.skin),
-									r: man.headR,
+									r: man.headR * (f.blurred ? BLURRED_HEADS : 1),
 									heat: man.heat,
 									...(man.face && { face: man.face.face }),
 								},
@@ -2103,7 +2109,7 @@ export const prepGpu = (
 		}
 		// Their glass, over whoever is behind it.
 		if (built && builtLook) {
-			propsDraw(gl, built, m, builtLook, true);
+			propsDraw(gl, built, m, builtLook, true, propsView);
 			if (sc.men) {
 				menUnknown(sc.men, true);
 			}

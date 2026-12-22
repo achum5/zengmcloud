@@ -292,7 +292,7 @@ const topGameScore = (players: any[] | undefined): PhonePlayer | undefined => {
 };
 
 // A team's two best lines of the night, best first.
-const bestTwo = (players: any[] | undefined): any[] => {
+const bestTwo = (players: any[] | undefined): { p: any }[] => {
 	if (!players) {
 		return [];
 	}
@@ -302,10 +302,18 @@ const bestTwo = (players: any[] | undefined): any[] => {
 	}
 	const rest = players.filter((p) => p !== first.p);
 	const second = getBestPlayerBoxScore(rest);
-	return second ? [first.p, second.p] : [first.p];
+	return second ? [{ p: first.p }, { p: second.p }] : [{ p: first.p }];
 };
 
-const Leader = ({ p, season }: { p: any; season: number }) => {
+const Leader = ({
+	p,
+	cols = statColumns(p),
+	season,
+}: {
+	p: any;
+	cols?: [string, string][];
+	season: number;
+}) => {
 	const name: string = p.name ?? "";
 	const space = name.indexOf(" ");
 	const first = space > 0 ? name.slice(0, space) : "";
@@ -321,7 +329,7 @@ const Leader = ({ p, season }: { p: any; season: number }) => {
 				</span>
 			</a>
 			<div className="lh-gc-stats">
-				{statColumns(p).map(([value, label]) => (
+				{cols.map(([value, label]) => (
 					<div
 						key={label}
 						className={clsx("lh-gc-stat", { frac: value.includes("/") })}
@@ -335,9 +343,18 @@ const Leader = ({ p, season }: { p: any; season: number }) => {
 	);
 };
 
-const TeamLeaders = ({ t, season }: { t: GameCardTeam; season: number }) => {
+// A team's best, beside its card: each with his line (`cols`, if not a box
+// score's).
+export const TeamLeaders = ({
+	t,
+	players,
+	season,
+}: {
+	t: Pick<GameCardTeam, "tid" | "branding">;
+	players: { p: any; cols?: [string, string][] }[];
+	season: number;
+}) => {
 	const brand = useBrand(t);
-	const players = bestTwo(t.players);
 	if (players.length === 0) {
 		return null;
 	}
@@ -347,8 +364,8 @@ const TeamLeaders = ({ t, season }: { t: GameCardTeam; season: number }) => {
 				<Logo url={brand.smallLogo} size={18} />
 			</span>
 			<div className="lh-gc-team-players">
-				{players.map((p) => (
-					<Leader key={p.pid} p={p} season={season} />
+				{players.map(({ p, cols }) => (
+					<Leader key={p.pid} p={p} cols={cols} season={season} />
 				))}
 			</div>
 		</div>
@@ -393,12 +410,14 @@ export const Side = ({
 	);
 };
 
-const TeamWords = ({
+// Its city, name, score and record; the one that lost (or trails) dimmed.
+export const TeamWords = ({
 	t,
 	side,
 	lost,
 }: {
-	t: GameCardTeam;
+	// (No score: a live game this device has no word of yet.)
+	t: Omit<GameCardTeam, "players" | "pts"> & { pts?: number };
 	side: "away" | "home";
 	lost: boolean;
 }) => {
@@ -430,7 +449,9 @@ const TeamWords = ({
 				{brand.name}
 			</div>
 			<div className="lh-gc-scoreline">
-				<div className="lh-gc-score">{t.pts}</div>
+				{t.pts !== undefined ? (
+					<div className="lh-gc-score">{t.pts}</div>
+				) : null}
 				{record ? <div className="lh-gc-record">{record}</div> : null}
 			</div>
 		</div>
@@ -583,8 +604,16 @@ export const GameCard = ({
 					{children}
 				</div>
 				<div className="lh-gc-leaders">
-					<TeamLeaders t={away} season={season} />
-					<TeamLeaders t={home} season={season} />
+					<TeamLeaders
+						t={away}
+						players={bestTwo(away.players)}
+						season={season}
+					/>
+					<TeamLeaders
+						t={home}
+						players={bestTwo(home.players)}
+						season={season}
+					/>
 				</div>
 			</div>
 		</div>

@@ -57,6 +57,7 @@ import {
 	TopPerformers,
 } from "../components/LeagueHub/HubRail.tsx";
 import { LiveGameStatus, watchLiveGame } from "../components/LiveGames.tsx";
+import { LiveCard } from "../components/LeagueHub/LiveCard.tsx";
 import {
 	HubTeamsContext,
 	type HubTeams,
@@ -564,6 +565,10 @@ const DailySchedule = ({
 										ties,
 									});
 
+									// (On the hub's cards, but for the All-Star Game.)
+									const card =
+										hubOn && game.teams[0].tid >= 0 && game.teams[1].tid >= 0;
+
 									let playersUpcoming: [any, any] | undefined;
 									if (topPlayers.type === "byGid") {
 										playersUpcoming = topPlayers.playersByGid[game.gid];
@@ -590,10 +595,14 @@ const DailySchedule = ({
 														}
 											}
 										>
-											{hubOn &&
-											!live &&
-											game.teams[0].tid >= 0 &&
-											game.teams[1].tid >= 0 ? (
+											{card && live ? (
+												<LiveCard
+													game={game}
+													players={playersUpcoming}
+													action={liveAction(game.gid)}
+													own={isOwnGame(game)}
+												/>
+											) : card ? (
 												<UpcomingCard
 													game={game}
 													players={playersUpcoming}
@@ -625,7 +634,9 @@ const DailySchedule = ({
 												/>
 											)}
 											{live ? (
-												<LiveGameStatus className="mt-1" gid={game.gid} />
+												card ? null : (
+													<LiveGameStatus className="mt-1" gid={game.gid} />
+												)
 											) : college ? null : (
 												<ForceWin allowTie={allowTie} game={game} />
 											)}

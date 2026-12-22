@@ -1343,6 +1343,10 @@ const playDays = async (
 		// The night each game was played, on a calendar schedule, and its tip.
 		const rowByGid = new Map(schedule.map((game) => [game.gid, game]));
 		for (const result of results) {
+			// (Played live, on every device in the room.)
+			if (dayStep.clock || (gidOneGame === result.gid && playByPlay === true)) {
+				result.shownLive = true;
+			}
 			const row = rowByGid.get(result.gid);
 			if (row?.date !== undefined) {
 				result.date = row.date;

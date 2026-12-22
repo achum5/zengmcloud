@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { memo, type ReactNode } from "react";
-import { useLiveGame } from "../../hooks/useLiveGames.ts";
+import { useLiveGame, useLiveGoingIn } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
 import { useSimTimes } from "../../util/simTimes.ts";
 import { helpers } from "../../util/helpers.ts";
@@ -15,13 +15,14 @@ import {
 import { formatGameDate, weekdayOf } from "../../../common/calendarDates.ts";
 import type { LocalStateUI } from "../../../common/types.ts";
 import { RankTag } from "../SchoolRank.tsx";
+import { bannerColors, brandVars } from "../TeamBanner.tsx";
 
 // ONE DAY OF THE SCORES BAR on the NBA calendar: the strip is the team's
 // calendar laid out in a single row, every day, bye days too. Each game is a
 // scoreboard cell like the networks': the day and where the game stands on
 // top ("SAT 11/15", the quarter and clock while it's live, the network on a
 // national game), then both teams on their own rows, away over home, logo,
-// abbreviation, score. A game played is green if the team won it, red if it
+// abbreviation, score. A game being played live has each in its colors. One played is green if the team won it, red if it
 // lost; one still to come plain; today outlined red.
 
 type BarGame = LocalStateUI["games"][number];
@@ -57,6 +58,7 @@ export const TopBarDay = memo(
 		const live = useLiveGame(
 			game?.teams[0].pts === undefined ? game?.gid : undefined,
 		);
+		const liveColors = useLiveGoingIn(live?.gid)?.colors;
 		// When auto play sims the day, on this device's clock.
 		const simTimes = useSimTimes();
 
@@ -190,6 +192,7 @@ export const TopBarDay = memo(
 					<div
 						key={i}
 						className={clsx("tbd-row", trailing && "tbd-row-trailing")}
+						style={livePts ? brandVars(liveColors?.[i]) : undefined}
 					>
 						<a
 							className="tbd-team"
@@ -204,6 +207,7 @@ export const TopBarDay = memo(
 								imgURL={branding.imgURL}
 								imgURLSmall={branding.imgURLSmall}
 								includePlaceholderIfNoLogo
+								on={livePts ? bannerColors(liveColors?.[i]).bg : undefined}
 								size={16}
 								className="tbd-logo"
 							/>

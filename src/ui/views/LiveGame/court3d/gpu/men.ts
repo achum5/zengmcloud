@@ -1124,12 +1124,17 @@ const lodFor = (tall: number, was: number) => {
 // them, and past it a step coarser for whoever has the most of them to each
 // of his pixels, till they are within it: the near ones finest still, the
 // ones behind them the first to go - none of them to the coarsest.
-const PHONE_FACES = 44_000;
+export const PHONE_FACES = 44_000;
+// (And so many on any device between those only ever seen through a blur -
+// everything but the man in close up, see focus.ts: nothing finer shows.)
+export const BLURRED_FACES = 18_000;
+// (And their heads made as coarsely as heads this share of their size.)
+export const BLURRED_HEADS = 0.35;
 const FINEST = 16_000;
 const facesAt = (lod: number) => (lod === 0 ? FINEST : COARSER[lod - 1]!);
 // (One that had been a step coarser stays the one: not two turn about.)
 const SHARE_HOLD = 1.2;
-export const shareFaces = (men: ManReady[], most = PHONE_FACES) => {
+export const shareFaces = (men: ManReady[], most: number) => {
 	let all = 0;
 	const was = men.map((man) => man.lod);
 	for (const man of men) {

@@ -5,6 +5,7 @@ import type { CourtTimeline, Move, Track } from "./director.ts";
 import { kinFace, realFace, type Kid, type RealKin } from "./draftKin.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
 import { dist, type Pt, type Pt3 } from "./geometry.ts";
+import { breathOf, loopPhase } from "./loopTime.ts";
 import {
 	ANIMS,
 	EMBRACE,
@@ -896,10 +897,6 @@ const turn = (a: number, b: number, u: number) => {
 	}
 	return a + d * smooth(u);
 };
-const loopPhase = (anim: AnimName, t: number, seed: number) => {
-	const a = ANIMS[anim];
-	return a.kind === "loop" ? (t / 1000) * (a.fps / a.n) + seed : t / 1000;
-};
 // One of them at t: stood (or sat) somewhere doing something, walking from
 // one spot to the next, eased from what he was doing before.
 export type Beat = {
@@ -959,6 +956,7 @@ export const castState = (
 		anim,
 		phase,
 		moving: walking,
+		breath: breathOf(pid, t),
 	};
 	const [look0, look1] = [prev?.look ?? b.look ?? 0, b.look ?? 0];
 	if (look0 !== 0 || look1 !== 0) {
