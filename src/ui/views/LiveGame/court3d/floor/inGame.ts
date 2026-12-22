@@ -3278,6 +3278,7 @@ export const spliceFloor = (
 				...(far && bb.r !== win.shooter ? { ways: waysR() } : {}),
 				was: runSpotOf(trR, bb.top),
 				others,
+				shooter: win.shooter,
 				seed: hash01(win.shooter * 61 + 17, Math.round(R)),
 			});
 			if (pick) {
