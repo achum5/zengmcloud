@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1822,
+		date: "2026-12-22",
+		text: "3D games are spaced like today's NBA: men without the ball spread out around the three-point line instead of drifting into the lane, big men who can shoot stand outside, and everybody stands a step deeper behind the arc. Where a man shoots from now depends on who he is: some live in the corners, guards who make their own threes pull up above the break and deeper. Shot charts show it too. Results and stats are unchanged.",
+	},
+	{
 		n: 1821,
 		date: "2026-12-22",
 		text: "The Nightly Recap button is up in the Daily Schedule's calendar bar, next to the date, so the games start higher on the page. On a phone it's just the icon.",

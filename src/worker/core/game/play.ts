@@ -776,16 +776,6 @@ const playDays = async (
 		dayOver: boolean,
 		simmedDay: number | undefined,
 	) => {
-		// Where every shot was taken from, on its line, before anything is
-		// saved, uploaded or shown (see shotSpots.ts).
-		if (__SPORT === "basketball") {
-			for (const result of results) {
-				if (result.playByPlay !== undefined) {
-					pickShotSpots(result.playByPlay, result.gid);
-				}
-			}
-		}
-
 		// Each man's 3D ratings at tip-off, kept with the game's replay and
 		// recap plays - read before its injuries are written (see
 		// courtRatings.ts's ratingsAtTipOff).
@@ -802,9 +792,21 @@ const playDays = async (
 							),
 						})),
 					g.get("season"),
+					g.get("threePointTendencyFactor"),
 				);
 			} catch (error) {
 				console.error("Failed to read the 3D ratings at tip-off", error);
+			}
+
+			// Where every shot was taken from, on its line, by who takes it,
+			// before anything is saved, uploaded or shown (see shotSpots.ts).
+			for (const result of results) {
+				if (result.playByPlay !== undefined) {
+					pickShotSpots(result.playByPlay, result.gid, {
+						ratings: tipOff.get(result.gid),
+						era: g.get("threePointTendencyFactor"),
+					});
+				}
 			}
 		}
 

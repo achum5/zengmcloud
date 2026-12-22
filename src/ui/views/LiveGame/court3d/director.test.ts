@@ -309,7 +309,10 @@ describe("3D director", () => {
 				const next = k >= 0 ? tl.beats[k + 1] : undefined;
 				return (
 					next !== undefined &&
-					!["timeout", "sub", "endOfPeriod", "gameOver"].includes(next.type) &&
+					// (The next period next: this one is over already.)
+					!["timeout", "sub", "endOfPeriod", "period", "gameOver"].includes(
+						next.type,
+					) &&
 					!/AndOne$/.test(tl.beats[k]!.type)
 				);
 			};

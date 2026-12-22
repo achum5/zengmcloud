@@ -5689,6 +5689,8 @@ export const withFloor = (
 	nets?: Nets,
 	// (The game's, for how its lines are worded - see finishOf.)
 	gid: number | undefined = seed,
+	// (How much its league shoots threes: learned/spacing.ts.)
+	era?: number,
 ): { played: [number, number][]; tried: number } => {
 	const played: [number, number][] = [];
 	const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -5742,6 +5744,7 @@ export const withFloor = (
 							h,
 							// (By the line it leads to: the same in whichever part.)
 							seed * 1009 + tl.beats[first.beat]!.i,
+							era,
 						)
 					: undefined;
 			if (frames) {

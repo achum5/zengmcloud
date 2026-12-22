@@ -22,11 +22,18 @@ export const courtSwitchesHere = (): CourtSwitches => ({
 });
 
 // A game's own switches, if it kept them (see the live game's box score,
-// worker/views/liveGame.ts).
-export const switchesOf = (boxScore: unknown): CourtSwitches | undefined => {
-	const s = (boxScore as { courtSwitches?: unknown } | undefined)
-		?.courtSwitches as Partial<CourtSwitches> | undefined;
+// worker/views/liveGame.ts) - and its league's three-point era, if not
+// today's.
+export const switchesOf = (
+	boxScore: unknown,
+): (Partial<CourtSwitches> & { era?: number }) | undefined => {
+	const of = boxScore as
+		| { courtSwitches?: unknown; courtEra?: unknown }
+		| undefined;
+	const s = of?.courtSwitches as Partial<CourtSwitches> | undefined;
+	const era =
+		typeof of?.courtEra === "number" ? { era: of.courtEra } : undefined;
 	return s && typeof s.possession === "boolean" && typeof s.step === "boolean"
-		? { possession: s.possession, step: s.step }
-		: undefined;
+		? { possession: s.possession, step: s.step, ...era }
+		: era;
 };

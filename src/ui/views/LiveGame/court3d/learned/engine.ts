@@ -266,6 +266,13 @@ import {
 	USE_ROOM_W,
 	wayAfter,
 } from "./screenUse.ts";
+import {
+	cellPlaces,
+	FORM_PLACE,
+	outPull,
+	PLACE_OUT,
+	stepBack,
+} from "./spacing.ts";
 import { type TeamSystems, tiltAtLevel } from "./systems.ts";
 import { HAND_FT, handAt } from "./handoff.ts";
 import {
@@ -743,6 +750,11 @@ export type LearnedStart = {
 	// The offense's and the defense's systems of play, where the planner has
 	// them (settings.sets) and the teams are known: systems.ts.
 	sys?: TeamSystems;
+	// How much more each man stands out at the arc than the nets have him (log
+	// odds), and how much farther back the men out there stand (ft), where not
+	// as in 2015-16: spacing.ts.
+	out?: number[];
+	back?: number;
 };
 
 export type LearnedResult = {
@@ -3733,7 +3745,11 @@ export const playLearned = (
 			});
 			return cand[pickFrom(lw, r)]!;
 		};
-		const [lx, ly] = kept(rng, first);
+		// (Out at the arc as far back as men stand there today: spacing.ts. The
+		// shooter's own by where he shoots it from.)
+		const today = (at: [number, number]): [number, number] =>
+			j === shooter ? at : stepBack(at[0], at[1], st.back ?? 0);
+		const [lx, ly] = today(kept(rng, first));
 		// (Thrown to where he is to catch it: there no sooner than that far
 		// a pass can be.)
 		const dAt = Math.hypot(lx - xy[2 * holder]!, ly - xy[2 * holder + 1]!);
@@ -3749,7 +3765,7 @@ export const playLearned = (
 				by: t + (isEarly ? eLo + early!.length - 1 : late[k]!),
 				early: isEarly,
 				odds,
-				again: (r: Rng) => kept(r, draw(r)),
+				again: (r: Rng) => today(kept(r, draw(r))),
 			},
 		};
 	};
@@ -5782,15 +5798,26 @@ export const playLearned = (
 					lg[cell] = lg[cell]! + row(cx * ux + cy * uy - at);
 				}
 			}
+			// (Each place on the floor as often as NBA men are in it by then:
+			// FORM_PLACE, spacing.ts.)
+			// (And today's men, who shoot more threes, out at the arc more.)
+			if (q > 0) {
+				const FP = (cfg.formPlace ?? FORM_PLACE)[pre === 0 ? 1 : 0]!;
+				const more = st.out ? outPull(st.out[slots[q]!]!) : 0;
+				const at = cellPlaces(lg.length, ny, gw);
+				for (let cell = 0; cell < lg.length; cell++) {
+					const p = at[cell]!;
+					lg[cell] = lg[cell]! + FP[p]! + (PLACE_OUT[p] ? more : 0);
+				}
+			}
 			const cell = pickFrom(lg, rng);
-			endk[2 * q] = Math.min(
-				46.5,
-				Math.max(0.5, (Math.floor(cell / ny) + rng.next()) * gw),
+			const [kx, ky] = stepBack(
+				(Math.floor(cell / ny) + rng.next()) * gw,
+				((cell % ny) + rng.next()) * gw,
+				st.back ?? 0,
 			);
-			endk[2 * q + 1] = Math.min(
-				49.5,
-				Math.max(0.5, ((cell % ny) + rng.next()) * gw),
-			);
+			endk[2 * q] = Math.min(46.5, Math.max(0.5, kx));
+			endk[2 * q + 1] = Math.min(49.5, Math.max(0.5, ky));
 			placed[q] = 1;
 		}
 		return { slots, endk };

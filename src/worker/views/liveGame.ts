@@ -285,6 +285,10 @@ export const boxScoreToLiveSim = async ({
 			if (frozen?.switches) {
 				initialBoxScore.courtSwitches = frozen.switches;
 			}
+			// (And how much its league shot threes.)
+			if (frozen?.era !== undefined) {
+				initialBoxScore.courtEra = frozen.era;
+			}
 			const rated = frozen
 				? thawRatings(frozen)
 				: await courtRatingsFor(

@@ -772,6 +772,10 @@ export type FrozenRatings = {
 	keys: string[];
 	of: Record<number, number[]>;
 	switches?: CourtSwitches;
+	// (How much its league shot threes, where not as today's do: the league's
+	// threePointTendencyFactor - where the men stand, see spacing.ts in
+	// court3d/learned.)
+	era?: number;
 };
 
 // The simming device's own 3D switches (Global Settings "3D Game Sim", the

@@ -309,6 +309,7 @@ import {
 	finishOf,
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
+import { pickSetUp, type SetUp, SPOT_ORDERS } from "./setUps.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
 import { keepBodiesSolid } from "./solid.ts";
@@ -3583,14 +3584,9 @@ const ARC_EDGE = 1.62;
 const DRIVE_ROOM = 7;
 const DRIVE_LANE = 3.5;
 // Where a man who has passed out of the lane gets back out to.
-// The ways round the five may take the motion set's spots (see fitSpots):
-// the point his own; the two wings either way; the two bigs either way.
-const SPOT_ORDERS = [
-	[0, 1, 2, 3, 4],
-	[0, 2, 1, 3, 4],
-	[0, 1, 2, 4, 3],
-	[0, 2, 1, 4, 3],
-];
+// A trip's set-up (see fitSpots) stands this long (ms) for the team it was
+// drawn for, unless the other has set up since.
+const SET_UP_MS = 12_000;
 // Every way of putting n men with n others.
 const permsOf = (n: number): number[][] => {
 	const out: number[][] = [];
@@ -3728,6 +3724,9 @@ const RESPACE_SPOTS = [
 	"R_slot",
 	"top",
 ];
+// Farther from the rim than this (ft) as his team gets its own miss, he was on
+// his way back on defense: he comes back up to the arc (see spreadOut).
+const SPREAD_BACK = 29;
 // And a big in close, round the rim.
 const BIG_SPOTS = [
 	"L_dunker",
@@ -4282,7 +4281,14 @@ class Director {
 	// trip - mirrored side to side or not, and which wing and which of the
 	// two spots for the bigs each takes (`order`: the slot whose part each
 	// plays) - fitted to where they are when it starts (see fitSpots).
-	private spotFit?: { team: Side; flip: boolean; order: number[] };
+	// The set-up they come into, this trip's, and when it was drawn (ms).
+	private spotFit?: {
+		team: Side;
+		flip: boolean;
+		order: number[];
+		spots: SetUp;
+		drawn: number;
+	};
 	private lastClock: number | undefined;
 	// THE SIM'S OWN TIME (see onTime). The clock on screen as the last line
 	// that carried it left it: what the sim had there, how far ahead of that
@@ -4497,6 +4503,9 @@ class Director {
 	// ... moved by his own body, the new possession sim's way (see
 	// possession/follow.ts).
 	private readonly possession: boolean;
+	// How much its league shoots threes (threePointTendencyFactor), today's 1:
+	// see learned/spacing.ts.
+	private readonly era: number;
 
 	constructor(
 		events: RawEvent[],
@@ -4507,7 +4516,9 @@ class Director {
 		stakes?: Stakes,
 		step = false,
 		possession = false,
+		era = 1,
 	) {
+		this.era = era;
 		this.step = step;
 		this.possession = possession;
 		this.events = events;
@@ -10148,23 +10159,46 @@ class Director {
 	// ---- formations -----------------------------------------------------------
 
 	private setSpots(team: Side, motion: number): Pt[] {
-		const phase =
-			MOTION_OFFENSE_SPOTS[Math.min(MOTION_OFFENSE_SPOTS.length - 1, motion)]!;
 		const fit = this.spotFit?.team === team ? this.spotFit : undefined;
+		const phase =
+			motion === 0 && fit
+				? fit.spots
+				: MOTION_OFFENSE_SPOTS[
+						Math.min(MOTION_OFFENSE_SPOTS.length - 1, motion)
+					]!;
 		return phase.map((_, j) => {
 			const s = phase[fit?.order[j] ?? j] ?? phase[j]!;
 			return spot(team, s.depth, fit?.flip ? COURT_H - s.across : s.across);
 		});
 	}
 
-	// THE SIDE HE IS ON. Coming up the floor into the set, a man takes the
+	// WHERE THEY SET UP, AND THE SIDE HE IS ON. Coming up the floor the five
+	// come into a set-up of the trip's own (see setUps.ts) - and a man takes the
 	// spot on the side he is already on: the set is run to whichever side
 	// fits the five as they are, and the two wings - and the two bigs - take
 	// whichever of their two spots is nearer. Nobody runs the width of the
 	// floor across his teammates to get to his.
 	private fitSpots(team: Side) {
 		const men = this.slots(team);
-		const phase = MOTION_OFFENSE_SPOTS[0]!;
+		// (Looked at again on their way up: the same one.)
+		const was = this.spotFit;
+		const same =
+			was?.team === team &&
+			this.T >= was.drawn &&
+			this.T - was.drawn < SET_UP_MS;
+		const drawn = same ? was.drawn : this.T;
+		const phase = same
+			? was.spots
+			: men.length === 5
+				? pickSetUp(
+						men.map((pid) => ({
+							across: this.posOf(pid).y,
+							ratings: this.rated.get(pid),
+						})),
+						(k) => hash01(k * 61 + men[0]!, Math.round(drawn)),
+						this.era,
+					)
+				: MOTION_OFFENSE_SPOTS[0]!;
 		let best: { flip: boolean; order: number[]; cost: number } | undefined;
 		for (const flip of [false, true]) {
 			for (const order of SPOT_ORDERS) {
@@ -10182,7 +10216,13 @@ class Director {
 			}
 		}
 		if (best) {
-			this.spotFit = { team, flip: best.flip, order: best.order };
+			this.spotFit = {
+				team,
+				flip: best.flip,
+				order: best.order,
+				spots: phase,
+				drawn,
+			};
 		}
 	}
 
@@ -17309,6 +17349,9 @@ class Director {
 	// men go with them - see findMen.)
 	// (So too the man who gets the next shot in there - the dump-off, a
 	// post-up: he stays in, not out to the arc and straight back in for it.)
+	// Whoever was on his way back on defense as it went up is needed up here
+	// again: he comes back up to an open spot on the arc, not stood out past
+	// it where the board found him.
 	private spreadOut(team: Side, rebounder: number, t: number, inside?: number) {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const ball = this.posOf(rebounder);
@@ -17319,7 +17362,8 @@ class Director {
 		men.forEach((pid, j) => {
 			const P = this.posOf(pid);
 			const big = (this.rank.get(pid) ?? 4) >= 6 || pid === inside;
-			if (big ? dist(P, ball) > 8 : dist(P, rim) > 17) {
+			const back = dist(P, rim) > SPREAD_BACK;
+			if (!back && (big ? dist(P, ball) > 8 : dist(P, rim) > 17)) {
 				return;
 			}
 			const others = this.slots(team)
@@ -17331,13 +17375,13 @@ class Director {
 			// block - not out in the short corner.)
 			for (const name of pid === inside
 				? ["L_dunker", "R_dunker", "L_block", "R_block"]
-				: big
+				: big && !back
 					? ["L_dunker", "R_dunker", "L_short_corner", "R_short_corner"]
 					: RESPACE_SPOTS) {
 				const S = this.spotFor(team, 1, name);
 				const room = Math.min(...others.map((m) => dist(m, S)));
 				const sc = Math.min(room, 16) - dist(P, S) * 0.8;
-				if (room >= (big ? 7 : 10) && sc > score) {
+				if (room >= (big && !back ? 7 : 10) && sc > score) {
 					score = sc;
 					best = S;
 				}
@@ -40549,6 +40593,9 @@ export type CourtInput = {
 	// ... or each shot's half-court possession by the engine learned from NBA
 	// tracking (see learned/), the weights in (see learned/load.ts).
 	learned?: boolean;
+	// How much its league shoots threes, if not as today's does (see
+	// FrozenRatings).
+	era?: number;
 	// Each team at the one end all game, the baskets never switched at
 	// halftime - as the whole game staged in one piece has it (tests: the
 	// parts put together against it).
@@ -40798,6 +40845,7 @@ const goingKey = (input: CourtInput): string =>
 		input.step ?? null,
 		input.possession ?? null,
 		input.oneEnd ?? null,
+		input.era ?? null,
 		input.players,
 		input.events.length,
 		input.events[0] ?? null,
@@ -40827,8 +40875,19 @@ const newDirector = ({
 	stakes,
 	step,
 	possession,
+	era,
 }: CourtInput) =>
-	new Director(events, players, gid, gender, intro, stakes, step, possession);
+	new Director(
+		events,
+		players,
+		gid,
+		gender,
+		intro,
+		stakes,
+		step,
+		possession,
+		era,
+	);
 // THE LINES GONE THROUGH, up to a piece's last one: the director as he
 // stands there, all he put down for it on him yet to be finished.
 type Through = {
@@ -41159,14 +41218,14 @@ const laidHere = <R>(
 // (The rest of its plays: the learned floor's laid in it, and whose hands
 // the ball is in, where, after that.)
 const playedOut = (
-	{ events, players, gid, step, possession, floor }: CourtInput,
+	{ events, players, gid, step, possession, floor, era }: CourtInput,
 	laid: Laid,
 ): Laid =>
 	withBaskets(laid.tl.switchedFrom !== undefined, () => {
 		const { tl, from, laneSets, learned } = laid;
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			withFloor(tl, events, players, gid ?? 0, nets, gid);
+			withFloor(tl, events, players, gid ?? 0, nets, gid, era);
 		}
 		if (nets) {
 			const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -41252,6 +41311,7 @@ export const stagedTakingBack = (
 		stakes,
 		step,
 		possession,
+		era,
 	}: CourtInput,
 	every = 1,
 ): { tl: CourtTimeline; bad: number[] } =>
@@ -41267,6 +41327,7 @@ export const stagedTakingBack = (
 					stakes,
 					step,
 					possession,
+					era,
 				);
 				const bad: number[] = [];
 				let n = 0;
