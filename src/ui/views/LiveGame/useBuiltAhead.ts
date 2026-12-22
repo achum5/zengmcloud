@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { isBuiltAhead, onBuiltAhead } from "./court3d/aheadAsk.ts";
 import { buildFirstHere } from "./court3d/buildFirst.ts";
 
-// WHETHER A GAME'S 3D PICTURE MAY COME UP, on the Live Games page (`asked`):
+// WHETHER A GAME'S 3D PICTURE MAY COME UP, on today's page (`asked`):
 // at once on a computer, which plays while it builds; on a phone - which
 // builds the whole of it before there's a picture - once it's built, which
 // goes on meanwhile as on any page with no 3D up (court3d/ahead.ts).

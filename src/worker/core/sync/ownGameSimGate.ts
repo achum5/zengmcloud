@@ -14,6 +14,7 @@
 // games, so the hazard was never live-sim-specific.
 
 import {
+	autoSimsOwnGamesAt,
 	decideOwnGameSim,
 	DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS,
 	type OwnGameSimDecision,
@@ -25,7 +26,7 @@ import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import { g, local } from "../../util/index.ts";
 import { getGlobalSettings } from "../../util/getGlobalSettings.ts";
 import { getSyncEngine } from "./engineHolder.ts";
-import { getRoomAutoPlayNextRunAt } from "./roomAutoPlayClock.ts";
+import { getRoomAutoPlay } from "./roomAutoPlayClock.ts";
 
 const OWN_GAME_ACTIONS = new Set(["simGame", "liveGame"]);
 
@@ -76,7 +77,7 @@ export const decideOwnGameSimCall = async (
 
 	const engine = getSyncEngine();
 	const settings = await getGlobalSettings();
-	const nextRunAt = getRoomAutoPlayNextRunAt();
+	const nextRunAt = autoSimsOwnGamesAt(getRoomAutoPlay());
 
 	return decideOwnGameSim({
 		isOwnGame: await gidIsOwnGame(gid),

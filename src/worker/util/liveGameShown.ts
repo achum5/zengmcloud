@@ -27,7 +27,7 @@ import {
 	getLiveGate,
 	liveEventCutoffs,
 	recordDeltas,
-	unplaySeries,
+	unplayPlayoffSeries,
 	type LiveGate,
 	type RecordDelta,
 } from "./liveGameGate.ts";
@@ -435,7 +435,11 @@ export const buildLiveShown = ({
 		}
 		const record = recordByTid.get(ts.tid);
 		const home = homeByTid.get(ts.tid);
-		const roundsWon = roundsWonByTid.get(ts.tid);
+		// (In the playoffs or not isn't known till the season's last games are
+		// over.)
+		const seasonOn =
+			phase !== undefined && phase < PHASE.PLAYOFFS && !isSchoolTid(ts.tid);
+		const roundsWon = seasonOn ? -1 : roundsWonByTid.get(ts.tid);
 		if (!record && !home && roundsWon === undefined) {
 			return ts;
 		}
@@ -473,6 +477,10 @@ export const buildLiveShown = ({
 		}
 		if (roundsWon !== undefined && typeof out.playoffRoundsWon === "number") {
 			out.playoffRoundsWon = Math.min(out.playoffRoundsWon, roundsWon);
+		}
+		if (seasonOn) {
+			// (Set as the season ends, from the minutes played in it.)
+			delete out.avgAge;
 		}
 		return out as typeof ts;
 	};
@@ -748,12 +756,6 @@ export const buildLiveShown = ({
 		return out ?? row;
 	};
 
-	const series: LiveShown["series"] = (rows) =>
-		unplaySeries(
-			rows,
-			games.filter((game) => game.playoffs),
-		);
-
 	// Who was hurt in one of these games, and how.
 	const injuredHere = new Map<number, string>();
 	for (const [pid, sides] of playerSides) {
@@ -768,6 +770,8 @@ export const buildLiveShown = ({
 		games: new Map(games.map((game) => [game.gid, game])),
 		phase,
 	};
+	const playoffSeriesShown: LiveShown["playoffSeries"] = (row) =>
+		unplayPlayoffSeries(row, gate);
 	const events: LiveShown["events"] = (list) => {
 		// The newest story of each injury picked up in one (its text names it;
 		// an older one of the same kind is from before).
@@ -814,7 +818,7 @@ export const buildLiveShown = ({
 		teamSeason,
 		teamStats,
 		headToHead,
-		series,
+		playoffSeries: playoffSeriesShown,
 		events,
 		hides,
 		seasonEnd: seasonEnded,

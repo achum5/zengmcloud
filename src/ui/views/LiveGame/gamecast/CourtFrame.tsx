@@ -29,7 +29,6 @@ export const CourtFrame = ({
 	onBig,
 	startBig,
 	over,
-	under,
 }: {
 	court: ReactNode;
 	controls: ReactNode;
@@ -45,8 +44,6 @@ export const CourtFrame = ({
 	startBig?: boolean;
 	// Laid over it full size.
 	over?: ReactNode;
-	// Under it on the page.
-	under?: ReactNode;
 }) => {
 	const outerRef = useRef<HTMLDivElement | null>(null);
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -71,50 +68,47 @@ export const CourtFrame = ({
 		open();
 	};
 	return (
-		<>
-			<div
-				ref={outerRef}
-				className="gamecast-court"
-				style={big && room !== undefined ? { height: room } : undefined}
-			>
-				<div ref={onRoot} style={big ? FULL_SIZE : undefined}>
-					<div
-						className={
-							big
-								? "gamecast-court-picture gamecast-court-big"
-								: "gamecast-court-picture"
-						}
-						style={big ? { width } : undefined}
-						onPointerMove={shown.wake}
-						onPointerDown={shown.wake}
-					>
-						<ModalContainer.Provider value={big ? root : null}>
-							{court}
-							{big ? over : null}
-							{fullSize && openOnTap && !big ? (
-								<button
-									type="button"
-									className="gamecast-court-open"
-									aria-label="Full size"
-									title="Full size"
-									onClick={openBig}
-								/>
+		<div
+			ref={outerRef}
+			className="gamecast-court"
+			style={big && room !== undefined ? { height: room } : undefined}
+		>
+			<div ref={onRoot} style={big ? FULL_SIZE : undefined}>
+				<div
+					className={
+						big
+							? "gamecast-court-picture gamecast-court-big"
+							: "gamecast-court-picture"
+					}
+					style={big ? { width } : undefined}
+					onPointerMove={shown.wake}
+					onPointerDown={shown.wake}
+				>
+					<ModalContainer.Provider value={big ? root : null}>
+						{court}
+						{big ? over : null}
+						{fullSize && openOnTap && !big ? (
+							<button
+								type="button"
+								className="gamecast-court-open"
+								aria-label="Full size"
+								title="Full size"
+								onClick={openBig}
+							/>
+						) : null}
+						<div
+							{...shown.controls}
+							className="gamecast-controls d-flex align-items-center gap-1"
+							style={shown.hidden}
+						>
+							{controls}
+							{fullSize ? (
+								<FullSizeButton big={big} open={openBig} close={close} />
 							) : null}
-							<div
-								{...shown.controls}
-								className="gamecast-controls d-flex align-items-center gap-1"
-								style={shown.hidden}
-							>
-								{controls}
-								{fullSize ? (
-									<FullSizeButton big={big} open={openBig} close={close} />
-								) : null}
-							</div>
-						</ModalContainer.Provider>
-					</div>
+						</div>
+					</ModalContainer.Provider>
 				</div>
 			</div>
-			{under}
-		</>
+		</div>
 	);
 };

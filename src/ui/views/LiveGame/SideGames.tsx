@@ -7,7 +7,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { createPortal } from "react-dom";
 import { clockGame } from "../../../common/clockGame.ts";
 import { heatOf } from "../../../common/liveDirector.ts";
 import { LiveScoreButton } from "../../components/LiveGames.tsx";
@@ -24,8 +23,8 @@ import { whichSides } from "./whichSides.ts";
 
 const Court3D = lazy(() => import("./court3d/Court3D.tsx"));
 
-// THE OTHER GAMES IN 3D AT THE SAME TIME, beside the one being watched on the
-// Live Games page (the owner, 2026-12-22): as many as the device may have up
+// THE OTHER GAMES IN 3D AT THE SAME TIME, under the one being watched on
+// today's page (the owner, 2026-12-22): as many as the device may have up
 // (court3d/severalGames.ts), each where the league's clock has it, no sound.
 // Tap one to go to it.
 //
@@ -44,9 +43,6 @@ export type SideGames = {
 	held: boolean;
 	// One that can't be shown.
 	setGone: (gid: number) => void;
-	// Where they are drawn, kept from one game watched to the next: the page
-	// of each has a place for it (SidePlace).
-	host: HTMLElement;
 };
 
 const LOOK_MS = 2000;
@@ -62,7 +58,6 @@ export const useSideGames = (
 	const [gids, setGids] = useState(NONE);
 	const [up, setUp] = useState(false);
 	const [held, setHeld] = useState(false);
-	const [host] = useState(() => document.createElement("div"));
 	const now = useRef({
 		gids: NONE,
 		on,
@@ -117,8 +112,8 @@ export const useSideGames = (
 		[look],
 	);
 	return useMemo(
-		() => ({ gids, up, setUp, held, setHeld, setGone, host }),
-		[gids, up, held, setGone, host],
+		() => ({ gids, up, setUp, held, setHeld, setGone }),
+		[gids, up, held, setGone],
 	);
 };
 
@@ -303,9 +298,6 @@ const SideGame = ({
 	const [live, setLive] = useState(false);
 	const shows = !!feed && up && built;
 	const game = useLiveGame(gid);
-	if (!up) {
-		return null;
-	}
 	return (
 		<div className="live-side">
 			{shows ? (
@@ -344,6 +336,7 @@ const SideGame = ({
 	);
 };
 
+// (In their places from the first, the scores in them till they are up.)
 export const SideGames = ({
 	side,
 	onPick,
@@ -351,21 +344,10 @@ export const SideGames = ({
 	side: SideGames;
 	onPick: (gid: number) => void;
 }) =>
-	createPortal(
-		side.gids.length > 0 ? (
-			<div className="live-sides">
-				{side.gids.map((gid) => (
-					<SideGame key={gid} gid={gid} side={side} onPick={onPick} />
-				))}
-			</div>
-		) : null,
-		side.host,
-	);
-
-export const SidePlace = ({ side }: { side: SideGames }) => (
-	<div
-		ref={(el) => {
-			el?.append(side.host);
-		}}
-	/>
-);
+	side.gids.length > 0 ? (
+		<div className="live-sides">
+			{side.gids.map((gid) => (
+				<SideGame key={gid} gid={gid} side={side} onPick={onPick} />
+			))}
+		</div>
+	) : null;

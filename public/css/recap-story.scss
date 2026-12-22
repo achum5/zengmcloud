@@ -82,13 +82,15 @@
 	text-align: center;
 }
 
-// (Tonight's, its finals on the page right under it.)
-@include media-breakpoint-down(lg) {
-	.rs-cover-slim {
-		.rs-cover-finals,
-		.rs-cover-more {
-			display: none;
-		}
+// (Its finals are on the page right under it.)
+.rs-cover-slim {
+	padding: 0.55rem 0.75rem;
+	.rs-cover-when {
+		font-size: 1.05rem;
+	}
+	.rs-cover-finals,
+	.rs-cover-more {
+		display: none;
 	}
 }
 

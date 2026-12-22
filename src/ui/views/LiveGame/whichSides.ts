@@ -1,4 +1,4 @@
-// WHICH GAMES PLAY BESIDE THE ONE BEING WATCHED, on the Live Games page (see
+// WHICH GAMES PLAY BESIDE THE ONE BEING WATCHED, on today's page (see
 // SideGames.tsx): the most exciting of the rest. Once up, each keeps its
 // place - a picture isn't taken away for one a little better - till its game
 // is over, or it is gone to (the one left takes its place), or, now and then,

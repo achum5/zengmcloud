@@ -34,12 +34,14 @@ export const TIMER_OVERDUE_GRACE_MS = 60_000;
 // Whether the room's auto play ends the days, on its real clock: a day whose
 // last game is played early stays open till the clock's midnight. Not one
 // that's stopped answering, long past its time - the day ends with its last
-// game then, as ever.
+// game then, as ever. (A playoff night goes on past its time, as long as it
+// takes: its last game may be the one it waited for.)
 export const roomClockEndsDay = (now: number = roomNow()) =>
 	!!roomAutoPlay?.enabled &&
 	roomAutoPlay.clock !== undefined &&
 	roomAutoPlay.nextRunAt !== undefined &&
-	now < roomAutoPlay.nextRunAt + TIMER_OVERDUE_GRACE_MS;
+	(roomAutoPlay.waitsFor !== undefined ||
+		now < roomAutoPlay.nextRunAt + TIMER_OVERDUE_GRACE_MS);
 
 // When the room's auto play is next due to fire.
 export const getRoomAutoPlayNextRunAt = () =>

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { PHASE } from "../../common/constants.ts";
 import {
 	COURT3D_SPEEDS,
 	parseCourt3DSpeed,
 } from "../../common/court3dSpeeds.ts";
 import { roomNow } from "../../common/roomClock.ts";
+import { pastDeadline } from "../../common/scheduleTime.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import {
@@ -16,9 +16,11 @@ import { useLocal } from "../util/local.ts";
 import {
 	formatClock,
 	nextDayFrom,
+	nightWaitsFor,
 	type LeagueClock,
 } from "../../common/leagueClock.ts";
 import { useClockNow } from "../hooks/useClockNow.ts";
+import { waitingForText } from "../util/autoPlayCountdownVisible.ts";
 import {
 	autoPlayScheduler,
 	clockSpeed,
@@ -292,14 +294,21 @@ const RuleForm = ({
 const AutoPlaySchedule = () => {
 	useTitleBar({ title: "Auto Play Scheduler" });
 
-	const { lid, mpSyncActive, mpSyncIsHost, mpSyncHostName, mpAutoPlay } =
-		useLocal([
-			"lid",
-			"mpSyncActive",
-			"mpSyncIsHost",
-			"mpSyncHostName",
-			"mpAutoPlay",
-		]);
+	const {
+		lid,
+		mpSyncActive,
+		mpSyncIsHost,
+		mpSyncHostName,
+		mpAutoPlay,
+		teamInfoCache,
+	} = useLocal([
+		"lid",
+		"mpSyncActive",
+		"mpSyncIsHost",
+		"mpSyncHostName",
+		"mpAutoPlay",
+		"teamInfoCache",
+	]);
 
 	// Auto play advances the shared league, so only the device in charge of
 	// simming can run it.
@@ -340,6 +349,11 @@ const AutoPlaySchedule = () => {
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
 	const realClock = isRealClock(rules);
 	const clock = following ? mpAutoPlay?.clock : state.clock;
+	// (A playoff night at its end, its users' own games still to play.)
+	const waitingFor = on
+		? nightWaitsFor(following ? (mpAutoPlay ?? {}) : state, now)
+		: undefined;
+	const waiting = waitingFor !== undefined;
 
 	// The days left, asked again whenever the league moves on.
 	const leagueRefresh = useLeagueRefresh();
@@ -376,7 +390,7 @@ const AutoPlaySchedule = () => {
 	const minute = Math.floor(now / 60_000);
 	const rulesKey = JSON.stringify(rules);
 	const schedule = useMemo(() => {
-		if (!preview) {
+		if (!preview || waiting) {
 			return undefined;
 		}
 		return projectScheduleRows({
@@ -385,10 +399,10 @@ const AutoPlaySchedule = () => {
 			max: MAX_SIMS,
 			upcomingDays: preview.upcomingDays,
 			amountDays: preview.amountDays,
-			afterDeadline: preview.phase === PHASE.AFTER_TRADE_DEADLINE,
+			afterDeadline: pastDeadline(preview.phase),
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [preview, rulesKey, clock?.opensAt, minute]);
+	}, [preview, rulesKey, clock?.opensAt, minute, waiting]);
 
 	const setRules = (next: ScheduleRule[]) =>
 		autoPlayScheduler.setRules(next.map(simpleRule));
@@ -397,7 +411,14 @@ const AutoPlaySchedule = () => {
 
 	const today = preview?.upcomingDays[0];
 	let status;
-	if (on && nextRunAt !== undefined && clock) {
+	if (waitingFor) {
+		status = (
+			<>
+				<b>{waitingForText(waitingFor, teamInfoCache)}</b>
+				{today ? ` · ${leagueDayName(today)}` : null}
+			</>
+		);
+	} else if (on && nextRunAt !== undefined && clock) {
 		status = (
 			<ClockStatus
 				clock={clock}

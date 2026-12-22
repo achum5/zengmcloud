@@ -41,7 +41,11 @@ import {
 	describeRebuild,
 	rebuildSeasonAggregates,
 } from "./rebuildSeasonAggregates.ts";
-import type { Phase, UpdateEvents } from "../../../common/types.ts";
+import type {
+	Phase,
+	PlayoffSeries,
+	UpdateEvents,
+} from "../../../common/types.ts";
 import { isCollegeGid } from "../../../common/college.ts";
 
 // A college game's row in the games store (common/college.ts): the pro
@@ -509,55 +513,115 @@ export const isDeviceLocal = (store: Store, id: number | string) =>
 // without inventing anything. Only attempted when the rows describe the same
 // bracket state (season, round, matchups); anything else falls back to plain
 // last-write-wins.
+//
+// The play-in is the same, one game a matchup, and its winners go into the
+// first round as they are known (playoffBracket.ts placePlayInWinner): each
+// row has only the ones its own device knew of, so a spot one of them has
+// filled is filled.
+type MergedMatchup = PlayoffSeries["series"][number][number];
+
+const matchupGames = ({ home, away }: MergedMatchup) =>
+	home.won + (away?.won ?? 0);
+
+const sameTeams = (a: MergedMatchup, b: MergedMatchup) =>
+	a.home?.tid === b.home?.tid && a.away?.tid === b.away?.tid;
+
+const fillPlayInSpots = (
+	matchup: MergedMatchup,
+	other: MergedMatchup,
+): MergedMatchup => {
+	let filled = matchup;
+	for (const side of ["home", "away"] as const) {
+		const team = other[side];
+		if (matchup[side]?.pendingPlayIn && team && !team.pendingPlayIn) {
+			filled = { ...filled, [side]: team };
+		}
+	}
+	return filled;
+};
+
+// One round (or one play-in tournament, whose last game is only there once the
+// others are played: the longer one has it). Undefined: not the same one.
+const mergeMatchups = <T extends MergedMatchup>(
+	local: readonly T[],
+	incoming: readonly T[],
+	canGrow = false,
+): T[] | undefined => {
+	if (
+		!Array.isArray(local) ||
+		!Array.isArray(incoming) ||
+		(!canGrow && local.length !== incoming.length)
+	) {
+		return undefined;
+	}
+	const merged: T[] = [];
+	for (let i = 0; i < Math.max(local.length, incoming.length); i++) {
+		if (!local[i] || !incoming[i]) {
+			merged.push(incoming[i] ?? local[i]!);
+			continue;
+		}
+		const mine = fillPlayInSpots(local[i]!, incoming[i]!) as T;
+		const theirs = fillPlayInSpots(incoming[i]!, local[i]!) as T;
+		if (!sameTeams(mine, theirs)) {
+			return undefined;
+		}
+		merged.push(matchupGames(mine) > matchupGames(theirs) ? mine : theirs);
+	}
+	return merged;
+};
+
 export const mergePlayoffSeries = (
-	local: any,
-	incoming: any,
-): { merged: any; altered: boolean } => {
+	local: PlayoffSeries | undefined,
+	incoming: PlayoffSeries,
+): { merged: PlayoffSeries; altered: boolean } => {
+	const asIs = { merged: incoming, altered: false };
 	if (
 		!local ||
 		local.season !== incoming.season ||
 		local.currentRound !== incoming.currentRound ||
 		!Array.isArray(local.series) ||
 		!Array.isArray(incoming.series) ||
-		local.series.length !== incoming.series.length
+		local.series.length !== incoming.series.length ||
+		(local.playIns?.length ?? 0) !== (incoming.playIns?.length ?? 0)
 	) {
-		return { merged: incoming, altered: false };
-	}
-
-	const sameMatchup = (a: any, b: any) =>
-		a?.home?.tid === b?.home?.tid && a?.away?.tid === b?.away?.tid;
-	const numGames = (s: any) => (s.home?.won ?? 0) + (s.away?.won ?? 0);
-
-	for (const [i, localRound] of local.series.entries()) {
-		const incomingRound = incoming.series[i];
-		if (
-			!Array.isArray(localRound) ||
-			!Array.isArray(incomingRound) ||
-			localRound.length !== incomingRound.length ||
-			!localRound.every((slot: any, j: number) =>
-				sameMatchup(slot, incomingRound[j]),
-			)
-		) {
-			return { merged: incoming, altered: false };
-		}
+		return asIs;
 	}
 
 	let altered = false;
-	const mergedSeries = incoming.series.map((incomingRound: any[], i: number) =>
-		incomingRound.map((incomingSlot: any, j: number) => {
-			const localSlot = local.series[i][j];
-			if (numGames(localSlot) > numGames(incomingSlot)) {
-				altered = true;
-				return helpers.deepCopy(localSlot);
+	const mergeAll = <T extends MergedMatchup[]>(
+		mine: readonly T[],
+		theirs: readonly T[],
+		canGrow: boolean,
+	): T[] | undefined => {
+		const out: T[] = [];
+		for (const [i, round] of theirs.entries()) {
+			const merged = mergeMatchups(mine[i]!, round, canGrow);
+			if (merged === undefined) {
+				return undefined;
 			}
-			return incomingSlot;
-		}),
-	);
-
-	return {
-		merged: altered ? { ...incoming, series: mergedSeries } : incoming,
-		altered,
+			const same =
+				merged.length === round.length &&
+				merged.every((matchup, j) => matchup === round[j]);
+			altered ||= !same;
+			out.push(same ? round : (helpers.deepCopy(merged) as T));
+		}
+		return out;
 	};
+
+	const series = mergeAll(local.series, incoming.series, false);
+	const playIns =
+		local.playIns && incoming.playIns
+			? mergeAll(local.playIns, incoming.playIns, true)
+			: incoming.playIns;
+	if (series === undefined || (incoming.playIns && playIns === undefined)) {
+		return asIs;
+	}
+	return altered
+		? {
+				merged: { ...incoming, series, ...(playIns ? { playIns } : {}) },
+				altered,
+			}
+		: asIs;
 };
 
 // Apply gameAttributes LAST, keeping relative order otherwise (records are

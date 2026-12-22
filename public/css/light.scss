@@ -2737,6 +2737,13 @@ tr.table-warning:hover > td {
 	align-items: center;
 	gap: 0.1875rem 0.3125rem;
 }
+// (A game to come has no score.)
+.live-score-teams:has(.live-score-pts:empty) {
+	grid-template-columns: repeat(3, auto);
+	.live-score-pts {
+		display: none;
+	}
+}
 .live-score-team {
 	display: contents;
 }
@@ -2832,6 +2839,9 @@ tr.table-warning:hover > td {
 	}
 }
 .live-all-games {
+	a {
+		text-decoration: none;
+	}
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
 	border-top: 1px solid var(--bs-border-color);
@@ -2854,23 +2864,13 @@ tr.table-warning:hover > td {
 	font-size: 0.75rem;
 }
 // (The other games in 3D at the same time: LiveGame/SideGames.tsx. Under the
-// picture: across it on a wide screen, each as wide as it on any other.)
+// picture: across it on a wide screen, as wide as it on any other.)
 .live-sides {
 	display: grid;
 	gap: 0.5rem;
 	margin-top: 0.5rem;
-	&:empty {
-		display: none;
-	}
 	@include media-breakpoint-up(lg) {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
-// (Both pictures on a phone's screen at once: no line of the last play
-// between them.)
-@include media-breakpoint-down(lg) {
-	.gamecast:has(.live-side) .gamecast-latest {
-		display: none;
 	}
 }
 .live-side {

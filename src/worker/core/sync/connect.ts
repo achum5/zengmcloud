@@ -60,6 +60,7 @@ import {
 	getRoomAutoPlay,
 	setRoomAutoPlay,
 } from "./roomAutoPlayClock.ts";
+import { setLiveHoldHook, type LiveHold } from "./liveBroadcastHook.ts";
 import {
 	setLiveResultNotice,
 	setLiveWatchGate,
@@ -950,10 +951,14 @@ setLiveResultNotice((gid, liveAt) => {
 // The apply layer asks this before repainting: remote data landing while this
 // device is watching a broadcast - or holding a league-mate's live result for
 // one - must not spoil the game mid-playback.
+// (Not one on today's page: the rest of the night goes on around it, its
+// finals coming in - and the game itself is still to come on that page till
+// it has been played out here, see liveSpoilerGids.)
 setLiveWatchGate(
 	() =>
-		(followedBroadcast !== undefined && !followedBroadcast.over) ||
-		followerHold.isHeld() ||
+		(!allLiveOpen &&
+			((followedBroadcast !== undefined && !followedBroadcast.over) ||
+				followerHold.isHeld())) ||
 		liveResultWait.pending(),
 );
 
@@ -2000,33 +2005,51 @@ export const liveBoxAt = ({
 // live anywhere in the room: the next day's games are what give a series away
 // (and in the regular season, a day simmed past a live game just shows its
 // final to whoever isn't watching it). Undefined: nothing in the way.
-export const liveGameHoldingDay = (): string | undefined => {
+const liveDayHold = (): (LiveHold & { label: string }) | undefined => {
 	// (Only ever a hold on what is shown: on any trouble here the league goes
 	// on rather than wait on nothing.)
 	try {
 		const now = Date.now();
 		const wokeAt = wakeClock.wokeAt();
-		return liveGameHold({
-			inPlayoffs: g.get("phase") === PHASE.PLAYOFFS,
+		const inPlayoffs = g.get("phase") === PHASE.PLAYOFFS;
+		const inRoom = [...roomLiveGames.values()].filter((game) =>
+			roomGameLive(game, now, wokeAt),
+		);
+		const label = liveGameHold({
+			inPlayoffs,
 			own: activeBroadcast,
 			liveSimGid: local.liveSimGid,
 			now,
-			games: [
-				...[...roomLiveGames.values()].filter((game) =>
-					roomGameLive(game, now, wokeAt),
-				),
-				...liveClockGames().map((game) => ({
-					label: clockGameLabel(game),
-					playoffs: game.playoffs,
-				})),
-			],
+			games: inRoom,
 			isLive: () => true,
 		});
+		if (label !== undefined) {
+			return {
+				label,
+				byHand: [
+					...inRoom.map(({ gid }) => gid),
+					...(local.liveSimGid !== undefined ? [local.liveSimGid] : []),
+				],
+			};
+		}
+		const onClock = liveClockGames().filter(
+			(game) => inPlayoffs || game.playoffs,
+		);
+		if (onClock.length === 0) {
+			return undefined;
+		}
+		const name = clockGameLabel(onClock[0]!);
+		return {
+			label: name ? `${name} (live)` : "A live game",
+			till: Math.max(...onClock.map(({ endsAt }) => endsAt)),
+		};
 	} catch (error) {
 		console.error("Live game hold check failed", error);
 		return undefined;
 	}
 };
+export const liveGameHoldingDay = () => liveDayHold()?.label;
+setLiveHoldHook(liveDayHold);
 
 // The follower's live game page is gone - the Leave button, or any other way
 // off the page. Remembered against THIS broadcast so the next cursor heartbeat
@@ -2153,10 +2176,10 @@ const leaveOtherFollow = (startedAt: number) => {
 	followedBroadcastPayload = undefined;
 };
 
-// THE LIVE GAMES PAGE (ui LiveGame/AllLive.tsx), up on this device: a game
-// joined there opens there, whichever way it was gone to. And one still being
-// fetched as the page is left isn't opened after all: it goes from game to
-// game by itself, and nobody asked to be taken back.
+// WATCHING ON TODAY'S PAGE (ui LiveGame/AllLive.tsx), on this device: a game
+// joined there plays there, whichever way it was gone to. And one still being
+// fetched as it is stopped isn't opened after all: it goes from game to game
+// by itself, and nobody asked to be taken back.
 let allLiveOpen = false;
 // The tab it is up in: no other is taken from game to game.
 let allLiveTab: Conditions = {};
@@ -2169,36 +2192,32 @@ export const setAllLiveOpen = (open: boolean, tab: Conditions = {}) => {
 	allLiveTab = open ? tab : {};
 };
 
-// Onto the live game page, in the game this device is following. False: the
-// Live Games page it was for is gone, so it isn't followed either.
+// Onto the live game page, in the game this device is following - or into the
+// picture on today's page. False: the picture it was for is gone, so it isn't
+// followed either.
 const openFollowedGame = async ({
 	gid,
 	playByPlay,
 	boxScore,
 }: NonNullable<typeof followedBroadcastPayload>) => {
 	followerHold.take();
-	const raw = {
-		gidOneGame: gid,
-		playByPlay,
-		boxScore,
-		fromAction: true,
-		mpFollower: true,
-	};
 	if (!allLiveOpen) {
 		await toUI("openWatchedGame", [
 			helpers.leagueUrl(["live_game"]),
-			raw,
-			false,
+			{
+				gidOneGame: gid,
+				playByPlay,
+				boxScore,
+				fromAction: true,
+				mpFollower: true,
+			},
 		]);
 		return true;
 	}
 	let opened;
 	try {
-		opened = await toUI(
-			"openWatchedGame",
-			[helpers.leagueUrl(["live_game", "all"]), raw, true],
-			allLiveTab,
-		);
+		// (It fetches the game itself: followedLiveGame.)
+		opened = await toUI("showWatchedGame", [gid], allLiveTab);
 	} catch (error) {
 		// (Its tab was closed.)
 		ignoreHostClosedError(error);

@@ -113,20 +113,8 @@ import {
 	teamsInDisplayOrder,
 } from "../../util/boxScoreDisplayOrder.ts";
 import { broadcastRole } from "./broadcastRole.ts";
-import { useIsWide } from "./gamecast/BoxScorePhone.tsx";
-import {
-	AllLiveGames,
-	AllLiveScore,
-	NoneLive,
-	useAllLive,
-	type AllLive,
-} from "./AllLive.tsx";
-import {
-	SideGames,
-	SidePlace,
-	useSideGames,
-	type SideGames as Sides,
-} from "./SideGames.tsx";
+import { AllLiveScore, type AllLive } from "./AllLive.tsx";
+import { CourtFrame } from "./gamecast/CourtFrame.tsx";
 import { useBuiltAhead } from "./useBuiltAhead.ts";
 
 // The court, the field and everything that stages them work in DISPLAY order:
@@ -447,12 +435,11 @@ const getNavigateWarning = (
 };
 
 export const LiveGame = (
-	// (`allLive`: on the Live Games page - see AllLive.tsx. `sides`: the games
-	// in 3D beside this one there - see SideGames.tsx.)
-	props: View<"liveGame"> & { allLive?: AllLive; sides?: Sides },
+	// (`allLive`: on today's page - see AllLive.tsx.)
+	props: View<"liveGame"> & { allLive?: AllLive },
 ) => {
-	const { allLive, sides } = props;
-	const wide = useIsWide();
+	const { allLive } = props;
+	const sides = allLive?.sides;
 	// (Its render timed for the 3D court's frame rate meter - see
 	// court3d/renderTime.ts.)
 	const timed = useRef(false);
@@ -2431,10 +2418,14 @@ export const LiveGame = (
 			return;
 		}
 		const interval = setInterval(() => {
-			void realtimeUpdate(
-				["mpLiveBroadcast"],
-				helpers.leagueUrl(allLive ? ["live_game", "all"] : ["live_game"]),
-			);
+			if (allLive) {
+				void allLive.reload();
+			} else {
+				void realtimeUpdate(
+					["mpLiveBroadcast"],
+					helpers.leagueUrl(["live_game"]),
+				);
+			}
 		}, 1500);
 		return () => {
 			clearInterval(interval);
@@ -3622,21 +3613,73 @@ export const LiveGame = (
 	// setDirty first: this button IS the confirmation, and the blocker's
 	// warning ("play-by-play results will not be available") is not even true
 	// for a viewer, who can rejoin. Every OTHER way off the page still asks.
-	const leaveButton = isFollower ? (
-		<button
-			className={
-				gamecast ? "btn btn-sm btn-light-bordered" : "btn btn-sm btn-light"
-			}
-			type="button"
-			title="Stop watching"
-			onClick={() => {
-				setDirty(false);
-				void realtimeUpdate([], helpers.leagueUrl(["daily_schedule"]));
-			}}
-		>
-			Leave
-		</button>
-	) : null;
+	// (On today's page, that's under the picture.)
+	const leaveButton =
+		isFollower && !allLive ? (
+			<button
+				className={
+					gamecast ? "btn btn-sm btn-light-bordered" : "btn btn-sm btn-light"
+				}
+				type="button"
+				title="Stop watching"
+				onClick={() => {
+					setDirty(false);
+					void realtimeUpdate([], helpers.leagueUrl(["daily_schedule"]));
+				}}
+			>
+				Leave
+			</button>
+		) : null;
+
+	const pictureControls = !has3d ? (
+		locked ? (
+			leaveButton
+		) : (
+			<div className="d-flex align-items-center gap-1">
+				<PlayPauseNext
+					disabled={boxScore.current.gameOver}
+					fastForwardAlignRight
+					fastForwards={fastForwardMenuItems}
+					rewinds={canRewind ? rewindMenuItems : undefined}
+					onPlay={handlePlay}
+					onPause={handlePause}
+					onNext={handleNextPlay}
+					paused={paused}
+					titlePlay="Resume Simulation"
+					titlePause="Pause Simulation"
+					titleNext="Show Next Play"
+				/>
+				{speedSlider}
+			</div>
+		)
+	) : locked ? (
+		// (A league-mate's game: theirs to play, and at their
+		// speed - the sound and the camera this device's.)
+		<CourtControls lead={leaveButton} menu={{ fixedSpeed: true, followable }} />
+	) : (
+		courtControls(true)
+	);
+
+	// On today's page: the picture alone.
+	if (allLive) {
+		return (
+			<>
+				{confetti.display ? <Confetti colors={confetti.colors} /> : null}
+				<CourtFrame
+					court={courtNode}
+					controls={pictureControls}
+					paused={paused}
+					fullSize
+					startBig={allLive.big.current}
+					onBig={(big) => {
+						allLive.big.current = big;
+						sides?.setHeld(big);
+					}}
+					over={court3d ? null : <AllLiveScore gid={propsGid} />}
+				/>
+			</>
+		);
+	}
 
 	// Needs to return actual div, not fragment, for AutoAffix!!!
 	return (
@@ -3685,31 +3728,7 @@ export const LiveGame = (
 						entries={playByPlayEntries.current}
 						court={courtNode}
 						paused={paused}
-						fullSize={has3d || !!allLive}
-						games={
-							allLive ? (
-								<>
-									{sides && !wide ? <SidePlace side={sides} /> : null}
-									<AllLiveGames all={allLive} />
-								</>
-							) : undefined
-						}
-						frame={
-							allLive
-								? {
-										startBig: allLive.big.current,
-										onBig: (big) => {
-											allLive.big.current = big;
-											sides?.setHeld(big);
-										},
-										under:
-											sides && wide ? <SidePlace side={sides} /> : undefined,
-										over: court3d ? null : (
-											<AllLiveScore gid={props.initialBoxScore?.gid} />
-										),
-									}
-								: undefined
-						}
+						fullSize={has3d}
 						shots={shots}
 						cursor={initialEventCount.current - (events.current?.length ?? 0)}
 						clipGame={
@@ -3729,39 +3748,7 @@ export const LiveGame = (
 									}
 								: undefined
 						}
-						controls={
-							!has3d ? (
-								locked ? (
-									leaveButton
-								) : (
-									<div className="d-flex align-items-center gap-1">
-										<PlayPauseNext
-											disabled={boxScore.current.gameOver}
-											fastForwardAlignRight
-											fastForwards={fastForwardMenuItems}
-											rewinds={canRewind ? rewindMenuItems : undefined}
-											onPlay={handlePlay}
-											onPause={handlePause}
-											onNext={handleNextPlay}
-											paused={paused}
-											titlePlay="Resume Simulation"
-											titlePause="Pause Simulation"
-											titleNext="Show Next Play"
-										/>
-										{speedSlider}
-									</div>
-								)
-							) : locked ? (
-								// (A league-mate's game: theirs to play, and at their
-								// speed - the sound and the camera this device's.)
-								<CourtControls
-									lead={leaveButton}
-									menu={{ fixedSpeed: true, followable }}
-								/>
-							) : (
-								courtControls(true)
-							)
-						}
+						controls={pictureControls}
 						header={
 							boxScore.current.replay && !matchupLine ? (
 								<div className="text-center small text-body-secondary mb-1">
@@ -3968,21 +3955,9 @@ const hasMatchupLine = (boxScore: any) =>
 	Array.isArray(boxScore?.teams) &&
 	boxScore.teams.length === 2;
 
-const LiveGameWrapper = (props: View<"liveGame">) => {
-	const sides = useSideGames(!!props.all, props.initialBoxScore?.gid);
-	const allLive = useAllLive(!!props.all, sides.gids);
-	const matchup = hasMatchupLine(props.initialBoxScore);
-	const [home, away] = matchup ? props.initialBoxScore.teams : [];
-	useTitleBar({
-		title: matchup
-			? `${away.abbrev} @ ${home.abbrev}`
-			: allLive
-				? "Live Games"
-				: "Live Game Simulation",
-		hideNewWindow: true,
-	});
-	useHideTitleBar(matchup);
-
+// A page following broadcasts starts over for each new one, once its game is
+// here to start.
+const useRemountKey = (initialBoxScore: any) => {
 	// When following a broadcast, remount LiveGame for each NEW live sim (so a
 	// follower still parked on the previous game's final box score gets a fresh
 	// replay). The counter only ever advances on a new broadcast and never reverts
@@ -3996,12 +3971,10 @@ const LiveGameWrapper = (props: View<"liveGame">) => {
 	const remountKey = useRef(0);
 	const lastFollowedStartedAt = useRef<number | undefined>(undefined);
 	const lastGid = useRef<number | undefined>(undefined);
-	const propsGid = props.initialBoxScore?.gid;
+	const propsGid = initialBoxScore?.gid;
 	let remount = false;
-	const followed = broadcastRole(
-		mpLiveBroadcast,
-		!!props.initialBoxScore?.replay,
-	).isFollower
+	const followed = broadcastRole(mpLiveBroadcast, !!initialBoxScore?.replay)
+		.isFollower
 		? mpLiveBroadcast
 		: undefined;
 	if (
@@ -4030,25 +4003,40 @@ const LiveGameWrapper = (props: View<"liveGame">) => {
 		remountKey.current += 1;
 	}
 
-	if (allLive && propsGid === undefined) {
-		return (
-			<>
-				<NoneLive />
-				<AllLiveGames all={allLive} />
-			</>
-		);
-	}
+	return remountKey.current;
+};
+
+const LiveGameWrapper = (props: View<"liveGame">) => {
+	const matchup = hasMatchupLine(props.initialBoxScore);
+	const [home, away] = matchup ? props.initialBoxScore.teams : [];
+	useTitleBar({
+		title: matchup ? `${away.abbrev} @ ${home.abbrev}` : "Live Game Simulation",
+		hideNewWindow: true,
+	});
+	useHideTitleBar(matchup);
+	const remountKey = useRemountKey(props.initialBoxScore);
 
 	// (Its faces in the jerseys of the game's season - see PortraitSeason.)
 	return (
 		<PortraitSeason.Provider value={props.initialBoxScore?.season}>
-			<LiveGame
-				key={remountKey.current}
-				{...props}
-				allLive={allLive}
-				sides={allLive ? sides : undefined}
-			/>
-			{allLive ? <SideGames side={sides} onPick={allLive.pick} /> : null}
+			<LiveGame key={remountKey} {...props} />
+		</PortraitSeason.Provider>
+	);
+};
+
+// The picture on today's page, on whichever live game it has gone to
+// (AllLive.tsx).
+export const LivePicture = ({
+	all,
+	game,
+}: {
+	all: AllLive;
+	game: View<"liveGame">;
+}) => {
+	const remountKey = useRemountKey(game.initialBoxScore);
+	return (
+		<PortraitSeason.Provider value={game.initialBoxScore?.season}>
+			<LiveGame key={remountKey} {...game} allLive={all} />
 		</PortraitSeason.Provider>
 	);
 };

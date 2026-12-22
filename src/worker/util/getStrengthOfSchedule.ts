@@ -3,6 +3,7 @@ import { g, helpers } from "./index.ts";
 import { getLiveGate } from "./liveGameGate.ts";
 import { getLiveShown } from "./liveGameShown.ts";
 import { isCollegeGid } from "../../common/college.ts";
+import { PHASE } from "../../common/constants.ts";
 
 // How hard is the rest of the year?
 //
@@ -60,7 +61,10 @@ export const getStrengthOfSchedule = async (
 
 	// A game still being played live is still to come here, and not in
 	// anyone's record yet (liveGameShown.ts).
-	const schedule: { homeTid: number; awayTid: number }[] = [...scheduleLeft];
+	// (The regular season's: what is on the schedule in the playoffs is a series,
+	// and with the season's last games still live, one not known of yet.)
+	const schedule: { homeTid: number; awayTid: number }[] =
+		!college && g.get("phase") >= PHASE.PLAYOFFS ? [] : [...scheduleLeft];
 	for (const game of gate.games.values()) {
 		if (!game.playoffs && isCollegeGid(game.gid) === !!college) {
 			schedule.push({

@@ -6,7 +6,11 @@ import {
 } from "./autoPlayPreview.ts";
 import { nextDayFrom, type LeagueClock } from "./leagueClock.ts";
 import { roomNow } from "./roomClock.ts";
-import { prevFireForRule, type ScheduleRule } from "./scheduleTime.ts";
+import {
+	pastDeadline,
+	prevFireForRule,
+	type ScheduleRule,
+} from "./scheduleTime.ts";
 
 // WHEN EACH LEAGUE DAY IS ON, IN REAL TIME, under the room's auto play
 // schedule: from the sim before it to the sim that plays it. "1:15 – 1:30 PM"
@@ -47,10 +51,11 @@ export const prevFire = (
 };
 
 // The parts of the season whose days the timer plays: auto play stops at the
-// playoffs.
+// playoffs, but for the real clock.
 export const SIM_TIME_PHASES: ReadonlySet<number> = new Set<number>([
 	PHASE.REGULAR_SEASON,
 	PHASE.AFTER_TRADE_DEADLINE,
+	PHASE.PLAYOFFS,
 ]);
 
 // Far enough for a whole regular season at one sim a night.
@@ -90,7 +95,7 @@ export const dayWindows = ({
 		return out;
 	}
 
-	const afterDeadline = preview.phase === PHASE.AFTER_TRADE_DEADLINE;
+	const afterDeadline = pastDeadline(preview.phase);
 	let fires = projectSchedule({
 		rules,
 		from: new Date(nextDayFrom(clock, now.getTime())),
