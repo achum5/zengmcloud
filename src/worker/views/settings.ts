@@ -120,6 +120,7 @@ const gameAttributeKeys = [
 	"spectator",
 	"elam",
 	"rotationPlans",
+	"smartLateGame",
 	"elamASG",
 	"elamMinutes",
 	"elamOvertime",

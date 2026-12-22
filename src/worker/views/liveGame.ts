@@ -270,13 +270,15 @@ export const boxScoreToLiveSim = async ({
 			// (As they were at tip-off, where the game kept them: the same men
 			// on every device and every time - see courtRatings.ts.)
 			// (A league-mate's live game being followed: its broadcast brings
-			// them - see startLiveBroadcast.)
+			// them - see startLiveBroadcast. An exhibition game brings its own
+			// too, played outside any league.)
 			const sent: FrozenRatings | undefined = initialBoxScore.frozenRatings;
 			delete initialBoxScore.frozenRatings;
 			const frozen =
-				__SPORT === "basketball" && typeof initialBoxScore.gid === "number"
-					? (sent ?? (await frozenRatingsOf(initialBoxScore.gid)))
-					: undefined;
+				sent ??
+				(__SPORT === "basketball" && typeof initialBoxScore.gid === "number"
+					? await frozenRatingsOf(initialBoxScore.gid)
+					: undefined);
 			// (How the device that simmed it stages a game: every device the
 			// same way - see CourtSwitches.)
 			if (frozen?.switches) {

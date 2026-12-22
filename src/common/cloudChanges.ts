@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1808,
+		date: "2026-12-22",
+		text: "There's a new league setting, Smart Late Game, that has teams play the end of a quarter and a close game the way NBA teams do. They hold for the last shot, go two for one, foul when they have to, shoot more threes when they're behind, and go to their best player. It starts off, so nothing changes unless your league turns it on.",
+	},
+	{
 		n: 1807,
 		date: "2026-12-22",
 		text: "In 3D games, the signs inside Boston's, Cleveland's and Charlotte's arenas show the arena's real name when the league has real team info. Boston's scoreboard also has its name sign on top now, as the real one does.",
