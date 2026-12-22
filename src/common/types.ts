@@ -5028,20 +5028,25 @@ export type ScoreBugPiece = {
 	// TV does, that side's end of the bar sliding out, its logo and
 	// abbreviation with it.
 	bonusShift?: number;
+	// The same, down (up, below 0).
+	bonusDrop?: number;
 	// Whose bonus moves it, for a piece not named for a side (a box).
 	side?: "away" | "home";
 	// Shown only till either side is in the bonus ("noBonus" - the records,
 	// say), or only once one is ("bonus" - the timeouts in their place), or
 	// once that side is ("awayBonus", "homeBonus" - its fouls), or once both
 	// are ("bothBonus" - BONUS where the fouls were) or till then
-	// ("notBothBonus").
+	// ("notBothBonus"). Or only while the shot clock's on ("shotClock"), or
+	// off ("noShotClock" - the period moved into its place).
 	when?:
 		| "noBonus"
 		| "bonus"
 		| "awayBonus"
 		| "homeBonus"
 		| "bothBonus"
-		| "notBothBonus";
+		| "notBothBonus"
+		| "shotClock"
+		| "noShotClock";
 	// For "image": a URL, or "pic:<id>" - and how it fills its box
 	// ("contain", the default; "cover"; "fill").
 	image?: string;

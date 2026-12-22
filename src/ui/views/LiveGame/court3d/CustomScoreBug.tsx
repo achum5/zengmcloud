@@ -11,6 +11,7 @@ import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { backdropOfPiece } from "../../../util/logoOnColor.ts";
 import type { ScoreBugPiece, ScoreBugStyle } from "../../../../common/types.ts";
 import {
+	BUG_STATE,
 	dayText,
 	leadText,
 	ordinalSuffix,
@@ -621,6 +622,11 @@ export const CustomScoreBug = ({
 			: p.show.startsWith("home")
 				? "home"
 				: undefined;
+		// (Over and down, while its side's BONUS mark shows.)
+		const bonusMove =
+			p.bonusShift === undefined && p.bonusDrop === undefined
+				? undefined
+				: `${u(p.bonusShift ?? 0)} ${u(p.bonusDrop ?? 0)}`;
 		const t = side ? team(side) : undefined;
 		const k = side === "away" ? 0 : 1;
 		let fit = false;
@@ -787,9 +793,7 @@ export const CustomScoreBug = ({
 						style={shadeText}
 						data-fmt={p.text}
 						data-limit={p.limit}
-						data-bonus-shift={
-							p.bonusShift === undefined ? undefined : u(p.bonusShift)
-						}
+						data-bonus-shift={bonusMove}
 					/>
 				);
 				break;
@@ -1088,7 +1092,7 @@ export const CustomScoreBug = ({
 		// makes room for its side's BONUS mark, moved over by the frame loop
 		// while it shows - the fouls' own words moved, not their piece.)
 		const shiftSide =
-			p.bonusShift === undefined || p.show.endsWith("Fouls")
+			bonusMove === undefined || p.show.endsWith("Fouls")
 				? undefined
 				: (p.side ?? side);
 		return (
@@ -1099,12 +1103,10 @@ export const CustomScoreBug = ({
 					p.when === undefined && STEADY_LETTERS.has(p.show) ? "" : undefined
 				}
 				data-when={p.when}
-				data-shift={shiftSide && u(p.bonusShift!)}
+				data-shift={shiftSide && bonusMove}
 				data-side={shiftSide}
 				style={
-					whenShows(p.when, false, false)
-						? box
-						: { ...box, visibility: "hidden" }
+					whenShows(p.when, BUG_STATE) ? box : { ...box, visibility: "hidden" }
 				}
 			>
 				{p.hug === undefined ? (

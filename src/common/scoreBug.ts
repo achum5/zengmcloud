@@ -52,6 +52,7 @@ const PIECE_NUMBERS = new Set([
 	"rotate",
 	"zoom",
 	"bonusShift",
+	"bonusDrop",
 	"sub",
 	"subWeight",
 	"subRaise",
@@ -84,25 +85,28 @@ const PIECE_BOOLEANS = new Set([
 ]);
 const FITS = new Set(["contain", "cover", "fill"]);
 const ORDINALS = new Set(["plain", "sup", "small"]);
-// Whether a piece shows (its `when`), by who's in the bonus.
+// Whether a piece shows (its `when`), by who's in the bonus and whether the
+// shot clock's on.
+export type BugState = { away: boolean; home: boolean; shot: boolean };
 const WHENS: Record<
 	NonNullable<ScoreBugPiece["when"]>,
-	(away: boolean, home: boolean) => boolean
+	(now: BugState) => boolean
 > = {
-	noBonus: (away, home) => !away && !home,
-	bonus: (away, home) => away || home,
-	awayBonus: (away) => away,
-	homeBonus: (away, home) => home,
-	bothBonus: (away, home) => away && home,
-	notBothBonus: (away, home) => !away || !home,
+	noBonus: (now) => !now.away && !now.home,
+	bonus: (now) => now.away || now.home,
+	awayBonus: (now) => now.away,
+	homeBonus: (now) => now.home,
+	bothBonus: (now) => now.away && now.home,
+	notBothBonus: (now) => !now.away || !now.home,
+	shotClock: (now) => now.shot,
+	noShotClock: (now) => !now.shot,
 };
 const isWhen = (v: unknown): v is keyof typeof WHENS =>
 	typeof v === "string" && Object.hasOwn(WHENS, v);
-export const whenShows = (
-	when: string | undefined,
-	away: boolean,
-	home: boolean,
-) => !isWhen(when) || WHENS[when](away, home);
+export const whenShows = (when: string | undefined, now: BugState) =>
+	!isWhen(when) || WHENS[when](now);
+// (As a game starts.)
+export const BUG_STATE: BugState = { away: false, home: false, shot: true };
 
 const MAX_PIECES = 80;
 const MAX_FONTS = 6;

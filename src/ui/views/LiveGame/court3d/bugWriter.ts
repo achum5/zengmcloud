@@ -186,19 +186,18 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 			const fouls = refs.fouls[i].current;
 			const shift = fouls?.dataset.bonusShift;
 			if (fouls && shift !== undefined) {
-				fouls.style.transform = on ? `translateX(${shift})` : "";
+				fouls.style.translate = on ? shift : "";
 			}
 		}
 	});
 	const bugEl = refs.bug?.current;
 	const bonus = [now.bonus?.[0] === true, now.bonus?.[1] === true];
-	const when = bonus.map((b) => (b ? 1 : 0)).join("");
+	const state = { away: bonus[0]!, home: bonus[1]!, shot: now.shot !== "" };
+	const when = JSON.stringify(state);
 	if (bugEl && when !== shown.when) {
 		shown.when = when;
 		for (const el of bugEl.querySelectorAll<HTMLElement>("[data-when]")) {
-			el.style.visibility = whenShows(el.dataset.when, bonus[0]!, bonus[1]!)
-				? ""
-				: "hidden";
+			el.style.visibility = whenShows(el.dataset.when, state) ? "" : "hidden";
 		}
 		// Pieces moved over while their side's BONUS mark shows (data-shift,
 		// data-side) - every piece looked at, so none is left moved that a
