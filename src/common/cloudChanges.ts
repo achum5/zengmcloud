@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1832,
+		date: "2026-12-22",
+		text: "On the Real clock, the card on the league clock at the top now always counts down to the end of the day, with the time till the next tip on its own line. Before, the big number was the time till the next tip, so it looked like the day was about to end.",
+	},
+	{
 		n: 1831,
 		date: "2026-12-22",
 		text: "The News Feed is all new: a day at a time, each story told once, the biggest first. The best games, stars hurt or back from a long absence, trades and signings, streaks, award races, clinches, awards and the draft, with your own team's news counting for more. One row of buttons picks a kind of news. The Dashboard's League Headlines are the same stories, and college has all of it too.",
