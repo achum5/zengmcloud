@@ -2755,19 +2755,24 @@ export const throughJumpers = (
 		const run = reception ? undefined : moves[a - 1];
 		let merged: Move | undefined;
 		let mergeFrom = a - 1;
-		// A split before or during braking can leave too little distance to
-		// fit the plant. Retry the continuous stride before dropping it.
-		if (!pullUp && !hop && drib && b < k - 1 && recentDrive && run &&
-			staged && !staged.v1 && staged.t0 >= off - DRIFT_BACK &&
-			entry && entry.t0 < Math.min(f.t0 - 600, ball[b + 1]!.t0) &&
-			(staged.t0 < f.t0 - 600 || staged.t1 <= off)) {
-			// A waypoint inside braking may already have a combined entry.
-			// Retry from its actual start, keeping the whole route provisional.
-			let full = straightDribble(tr, entry, staged);
+		// Whether a route has waypoints or not, retry the same drive
+		// when a late launch leaves no room to brake through pickup.
+		if (!pullUp && !hop && !reception && drib && b < k - 1 && recentDrive &&
+			staged && !staged.v1) {
+			const pickup = ball[b + 1]!.t0;
+			const start = Math.min(f.t0 - 600, pickup);
+			const direct = staged.anim === "dribble" && !staged.steady &&
+				staged.face === undefined && !staged.v0 && staged.t0 < start &&
+				pickup < staged.t1 && canRefitEntry(staged, pickup);
+			let index = direct ? a : entryIndex;
+			let full: Move | undefined;
+			if (direct) {
+				full = staged;
+			} else if (staged.t0 >= off - DRIFT_BACK && entry && entry.t0 < start &&
+				(staged.t0 < f.t0 - 600 || staged.t1 <= off)) {
+				full = straightDribble(tr, entry, staged);
+			}
 			if (full) {
-				// Several same-pace waypoints can crowd the start of braking.
-				// Budget the whole straight stride before scaling the samples.
-				let index = entryIndex;
 				while (index > 0 && full.t0 >= off - DRIFT_BACK &&
 					moves[index]!.v0 === moves[index]!.v1) {
 					const prior = moves[index - 1]!;
@@ -2786,11 +2791,14 @@ export const throughJumpers = (
 				// dribble window as a direct drive before dropping the plant.
 				const earliest = driveStart(tr, index, full, dribbleStart(ball, b));
 				const retry = Math.max(earliest, f.t0 - 600 - runMs(len(full), TOP_RUN));
-				const launches = retry < full.t0 ? [full.t0, retry] : [full.t0];
+				const launches = direct ? [] : [full.t0];
+				if (retry < full.t0) {
+					launches.push(retry);
+				}
 				fit: for (const t0 of launches) {
 					const stride = { ...full, t0 };
 					for (const speed of driftSpeeds(vd)) {
-						pullUp = planPullUp(undefined, stride, recentDrive, ball[b + 1]!.t0, f.t0, off, speed, full.t0);
+						pullUp = planPullUp(undefined, stride, recentDrive, pickup, f.t0, off, speed, full.t0);
 						if (pullUp) {
 							merged = stride;
 							mergeFrom = index;
@@ -3145,7 +3153,7 @@ export const throughJumpers = (
 		}
 		const before = kept.filter((o) => o.t0 < from);
 		const after = kept.filter((o) => o.t0 >= from);
-		if (merged && run) {
+		if (merged) {
 			Object.assign(moves[approachIndex]!, merged);
 		}
 		const replaceFrom = approachIndex + 1;

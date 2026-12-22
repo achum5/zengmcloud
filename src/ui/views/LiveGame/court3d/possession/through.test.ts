@@ -1138,6 +1138,17 @@ describe("on through the catch", () => {
 			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const drive = shooter.moves[0]!;
+			if (launch > 0 && pickup < arrival) {
+				const direct = track(
+					[
+						{ ...run(launch, arrival, 38, 22), anim: "dribble" },
+						stand(arrival, 4000, 22),
+					],
+					structuredClone(shooter.acts),
+				);
+				assert.strictEqual(throughJumpers(new Map([[1, direct]]), ball), 1);
+				assert.deepEqual(direct.moves, shooter.moves);
+			}
 			if (launch > 0) {
 				assert.isBelow(drive.t0, launch);
 				const needed = runMs(drive.from.x - drive.to.x, 18, 0, 1, drive.v1);
