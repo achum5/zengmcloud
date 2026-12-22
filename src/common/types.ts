@@ -5032,8 +5032,16 @@ export type ScoreBugPiece = {
 	side?: "away" | "home";
 	// Shown only till either side is in the bonus ("noBonus" - the records,
 	// say), or only once one is ("bonus" - the timeouts in their place), or
-	// once that side is ("awayBonus", "homeBonus" - its fouls).
-	when?: "noBonus" | "bonus" | "awayBonus" | "homeBonus";
+	// once that side is ("awayBonus", "homeBonus" - its fouls), or once both
+	// are ("bothBonus" - BONUS where the fouls were) or till then
+	// ("notBothBonus").
+	when?:
+		| "noBonus"
+		| "bonus"
+		| "awayBonus"
+		| "homeBonus"
+		| "bothBonus"
+		| "notBothBonus";
 	// For "image": a URL, or "pic:<id>" - and how it fills its box
 	// ("contain", the default; "cover"; "fill").
 	image?: string;

@@ -1,4 +1,5 @@
 import { createRef, useState } from "react";
+import { whenShows } from "../../../../common/scoreBug.ts";
 import type { BugRefs } from "./ScoreBug.tsx";
 import { SHOT_LOW_INK } from "./scoreBug.ts";
 import { fitWritten } from "./fitText.ts";
@@ -71,19 +72,6 @@ export const bugShown = (): BugShown => ({
 	ball: -1,
 	down: "",
 });
-
-// A piece shown only before or after the bonus (data-when): whether it
-// shows now.
-export const whenShows = (when: string | undefined, bonus: boolean[]) =>
-	when === "noBonus"
-		? !bonus[0] && !bonus[1]
-		: when === "bonus"
-			? !!bonus[0] || !!bonus[1]
-			: when === "awayBonus"
-				? !!bonus[0]
-				: when === "homeBonus"
-					? !!bonus[1]
-					: true;
 
 // A league's own bug's way with the clocks (data-colon): under a minute,
 // ":09.2" - and the shot clock ":24".
@@ -192,7 +180,8 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 		const on = now.bonus?.[i] === true;
 		if (el && on !== shown.bonus[i]) {
 			shown.bonus[i] = on;
-			el.style.visibility = on ? "visible" : "hidden";
+			// (Its piece's own `when` still hides it.)
+			el.style.visibility = on ? "" : "hidden";
 			// (Its fouls moved over to make room, where the bug says.)
 			const fouls = refs.fouls[i].current;
 			const shift = fouls?.dataset.bonusShift;
@@ -207,7 +196,9 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 	if (bugEl && when !== shown.when) {
 		shown.when = when;
 		for (const el of bugEl.querySelectorAll<HTMLElement>("[data-when]")) {
-			el.style.visibility = whenShows(el.dataset.when, bonus) ? "" : "hidden";
+			el.style.visibility = whenShows(el.dataset.when, bonus[0]!, bonus[1]!)
+				? ""
+				: "hidden";
 		}
 		// Pieces moved over while their side's BONUS mark shows (data-shift,
 		// data-side) - every piece looked at, so none is left moved that a

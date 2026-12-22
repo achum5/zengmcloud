@@ -84,7 +84,26 @@ const PIECE_BOOLEANS = new Set([
 ]);
 const FITS = new Set(["contain", "cover", "fill"]);
 const ORDINALS = new Set(["plain", "sup", "small"]);
-const WHENS = new Set(["noBonus", "bonus", "awayBonus", "homeBonus"]);
+// Whether a piece shows (its `when`), by who's in the bonus.
+const WHENS: Record<
+	NonNullable<ScoreBugPiece["when"]>,
+	(away: boolean, home: boolean) => boolean
+> = {
+	noBonus: (away, home) => !away && !home,
+	bonus: (away, home) => away || home,
+	awayBonus: (away) => away,
+	homeBonus: (away, home) => home,
+	bothBonus: (away, home) => away && home,
+	notBothBonus: (away, home) => !away || !home,
+};
+const isWhen = (v: unknown): v is keyof typeof WHENS =>
+	typeof v === "string" && Object.hasOwn(WHENS, v);
+export const whenShows = (
+	when: string | undefined,
+	away: boolean,
+	home: boolean,
+) => !isWhen(when) || WHENS[when](away, home);
+
 const MAX_PIECES = 80;
 const MAX_FONTS = 6;
 // (Enough for every school a college file has - 365 in D1.)
@@ -257,8 +276,8 @@ export const parseScoreBug = (raw: unknown): ScoreBugStyle | string => {
 					return `${at}: "ordinal" should be "plain", "sup" or "small".`;
 				}
 			} else if (k === "when") {
-				if (typeof v !== "string" || !WHENS.has(v)) {
-					return `${at}: "when" should be one of ${[...WHENS].join(", ")}.`;
+				if (!isWhen(v)) {
+					return `${at}: "when" should be one of ${Object.keys(WHENS).join(", ")}.`;
 				}
 			} else if (k === "hug") {
 				if (!Array.isArray(v) || v.length !== 2 || !v.every(isNumber)) {
