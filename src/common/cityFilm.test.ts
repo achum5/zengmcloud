@@ -1,7 +1,11 @@
-import { existsSync } from "node:fs";
 import { assert, describe, test } from "vitest";
 import { cityFilmOf } from "./cityFilm.ts";
 import teamInfos from "./teamInfos.ts";
+
+// (Node's own, asked for so the page's types don't look for them.)
+const importNode = (name: string) => import(/* @vite-ignore */ name);
+const { existsSync }: { existsSync: (path: string) => boolean } =
+	await importNode("node:fs");
 
 const at = (...args: Parameters<typeof cityFilmOf>) =>
 	new Date(cityFilmOf(...args)!.at).toISOString();
