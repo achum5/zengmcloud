@@ -37,6 +37,14 @@ export const STREET_GARB = {
 	jeans: 49,
 	shorts: 50,
 } as const;
+// (And those made as one cloth with what is worn under them - the T-shirt a
+// jean jacket hangs open over, a vest's long sleeves: where a point's paint
+// number is under `at`, it is that, not the jacket - street.py inner_mark,
+// how far in from the jacket's edge it is.)
+export const STREET_INNER = {
+	garbs: [STREET_GARB.denim, STREET_GARB.vest] as readonly number[],
+	at: -0.1,
+};
 export const STREET_TOP_GARB = [32, 48] as const;
 // (Of those, the jackets - painted as jackets are: see sculptGl.ts
 // streetJacket.)
