@@ -55,6 +55,20 @@ export const normalCdf = (z: number): number => {
 			Math.exp(-x * x);
 	return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
 };
+// (... and the draw that is at share u of them, 0.1-99.9%.)
+export const normalAt = (u: number): number => {
+	let lo = -3.1;
+	let hi = 3.1;
+	for (let k = 0; k < 20; k++) {
+		const z = (lo + hi) / 2;
+		if (normalCdf(z) < u) {
+			lo = z;
+		} else {
+			hi = z;
+		}
+	}
+	return (lo + hi) / 2;
+};
 
 // CLOSE_TAB[c][k - 1][g][v][q]: a shot of kind c (closeClass), k tenths
 // before the release (1..17), the man 2g ft from the shooter (g 0..11),

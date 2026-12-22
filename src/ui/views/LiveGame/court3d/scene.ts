@@ -24,6 +24,7 @@ import {
 	FLOOR_EDGE,
 	END_WALL,
 	COURTSIDE_NEAR,
+	type CourtsidePaint,
 	drawCourtside,
 	drawPhotoBoxes,
 	photoTape,
@@ -206,6 +207,8 @@ const WRAPS = new Set<AnimName>([
 	"embraceUp",
 	"embraceMan",
 	"embraceManUp",
+	"embraceGrin",
+	"embraceManGrin",
 ]);
 // (Held: as near as this, feet apart - and an arm only once it is this far
 // round them.)
@@ -3199,25 +3202,42 @@ export const floorScreens = (
 	}
 };
 
+// Whether the home side's fans courtside, or the visitors', are giving a
+// hand: for a couple of seconds after a basket by their team.
+const handAt = (tl: CourtTimeline, t: number, home: boolean) => {
+	const c = recentFx(tl, t, ["cheer"], 2200);
+	return c?.team !== undefined && (c.team === 1) === home;
+};
+// WHAT THE PEOPLE COURTSIDE GO BY, those on the card (see
+// gpu/courtsidePeople.ts PeopleNow).
+export const courtsideNow = (f: Frame) => ({
+	now: f.now ?? f.moment.t,
+	lag: f.crowdLag ?? crowdLagOf(f.crowd, sceneLag),
+	hands: [
+		handAt(f.tl, f.moment.t, false),
+		handAt(f.tl, f.moment.t, true),
+	] as const,
+	look: f.moment.ball ?? undefined,
+});
+
 // WHAT IS ON THE FLOOR ROUND THE COURT, before anyone stands on it (see
 // painter.ts: told the same to the page and to the graphics card - see
 // gpu/floor.ts): the photographers' boxes, the lit boards' shine in the
 // floor, the scorer's table and the rows behind it, the seats on the floor,
 // the benches. `atTable`: the four of the game's own at the table, drawn
-// where they go (behind its top and its front). `built`: the table itself
-// built in Blender and drawn by the card (see gpu/props.ts) - only the
-// people at it and behind it here, kept behind it by how far off it is.
+// where they go (behind its top and its front). `built`: the table, and
+// those at it, made in Blender and drawn by the card (see gpu/props.ts,
+// gpu/courtsidePeople.ts).
 export const dressFloor = (
 	f: Frame,
 	p: Painter,
 	screen: BoardScreen,
 	atTable: () => void,
 	built = false,
-	// (The seats on the floor built too: only the people in them left.)
+	// (The seats on the floor too, and those in them.)
 	seated = false,
-	// (The people in them painted there and then if they are not yet - or
-	// nobody till they are: see arena.ts drawCourtside.)
-	paintNow = true,
+	// (Whether the people in them are painted: see arena.ts.)
+	paint: CourtsidePaint = "now",
 ) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
@@ -3235,12 +3255,12 @@ export const dressFloor = (
 	const wall = shineOf(LED_WALL, arena.boards.wall[screen]);
 	p.plane(wall.plane, wall.img, 24, 1, BOARD_SHINE, true);
 	// Behind the scorer's table: its curtain, its second row.
-	if (arena.table) {
-		drawTableBack(p, cam, arena.table, built);
+	if (arena.table && !built) {
+		drawTableBack(p, cam, arena.table);
 	}
 	// The seats on the floor behind the baskets and in the far corners,
 	// stood on it in front of the boards.
-	if (arena.courtside) {
+	if (arena.courtside && !seated) {
 		const standOf = (end: Side | undefined) => {
 			const own = end === undefined ? undefined : f.crowd.ends?.[end];
 			return own && own.up > f.crowd.up ? own : f.crowd;
@@ -3252,20 +3272,15 @@ export const dressFloor = (
 			(end) => standOf(end).up,
 			(end) => standOf(end).wave,
 			f.now ?? t,
-			(home) => {
-				// (For a couple of seconds after a basket by their team.)
-				const c = recentFx(tl, t, ["cheer"], 2200);
-				return c?.team !== undefined && (c.team === 1) === home;
-			},
+			(home) => handAt(tl, t, home),
 			(end) => !!standOf(end).still,
-			seated,
-			paintNow,
+			paint,
 			f.crowdLag,
 		);
 	}
 	// The scorer's table, the people behind it hidden from the waist down,
 	// their monitors and laptops on it.
-	if (arena.table) {
+	if (arena.table && !built) {
 		drawTableRow(p, cam, arena.table);
 	}
 	atTable();

@@ -93,25 +93,26 @@ describe("the men's shaders, made to read all the men's numbers at once", () => 
 		const plain = menVert("plain");
 		const old = menVert("old");
 		// (His own shade: on him alone.)
-		expect(body).toContain("occluded(p,");
-		expect(old).toContain("occluded(p,");
+		expect(body).toMatch(/occluded\(\s*p \+ moved,/);
+		expect(old).toMatch(/occluded\(\s*p \+ moved,/);
 		expect(shine).not.toContain("occluded(");
 		expect(plain).not.toContain("occluded(");
 		// (What he is painted with: not his edge or shadows.)
 		expect(plain).not.toMatch(/out vec3 vP;/);
 		expect(plain).toMatch(/flat out vec3 vMan;/);
 		// (Him and his reflection read what is his alone from his block, not
-		// for each point from his row.)
+		// for each point from his row: only his pieces - and his cloth's, for
+		// its own points: how much of each way, and the ways - are.)
 		for (const src of [body, shine]) {
 			expect(src).toContain("layout(std140) uniform Own {");
 			expect(src).toContain("return uMe[j];");
 			expect(src).toContain("return uCaps[k * 2 + e];");
-			expect(src.match(/texelFetch\(/g)).toHaveLength(1);
+			expect(src.match(/texelFetch\(/g)).toHaveLength(3);
 		}
 		// (The batched ways, and the old: from his row.)
 		for (const src of [plain, old]) {
 			expect(src).not.toContain("uniform Own");
-			expect(src.match(/texelFetch\(/g)).toHaveLength(3);
+			expect(src.match(/texelFetch\(/g)).toHaveLength(5);
 		}
 	});
 

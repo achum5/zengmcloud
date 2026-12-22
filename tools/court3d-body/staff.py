@@ -279,6 +279,23 @@ def sleeve(X, side, R_at, a_to, upper_only):
 	return F
 
 
+def sleeved(F, X, side, R_at, a_to):
+	"""A top's trunk with a long sleeve on it: sewn into it round the armhole
+	(rounded in: SEWN heights), and down from there no part of it - a sleeve
+	hangs an inch off his hip, and blended in all the way down the two were
+	webbed together by the wrist, a strand of it left hanging off the cuff.
+	(The trunk drawn back off the sleeve there, to leave the two apart.)"""
+	S = sleeve(X, side, R_at, a_to, False)
+	a, _ = along(X, "shoulder" + side, "elbow" + side)
+	off = smooth01(0.45, 0.75, a) * (X[:, 1] * (-1 if side == "R" else 1) > 0)
+	F = np.maximum(F, SLEEVE_OFF - S - (1 - off))
+	return np.where(off >= 1, np.minimum(F, S), smin(F, S, np.maximum(1e-4, SEWN * (1 - off))))
+
+
+SEWN = 0.02
+SLEEVE_OFF = 0.004
+
+
 def sleeve_cut(V, side, R_at, a_to):
 	"""How far up a sleeve from its hem each of V is (heights; below 0, past
 	it) - only round the arm: his side under it is no part of it."""
@@ -356,7 +373,7 @@ def jacket():
 	print("jacket grid", shape, len(X), flush=True)
 	F = trunk_solid(X, JK_EASE, JK_TAPER, JK_HEM, seat=JK_SEAT)
 	for side in "RL":
-		F = smin(F, sleeve(X, side, jk_sleeve_r, JK_SLEEVE_TO, False), 0.02)
+		F = sleeved(F, X, side, jk_sleeve_r, JK_SLEEVE_TO)
 
 	def cut_f(V):
 		f = np.minimum(neck_cut(V, cut.SW * 0.46, 0.0, HF * 0.006), V[:, 2] - JK_HEM)
@@ -429,7 +446,7 @@ def quarter_zip():
 	# (Banded in at the hem.)
 	F = F + QZ_BAND[1] * smooth01(QZ_HEM + QZ_BAND[0], QZ_HEM, X[:, 2])
 	for side in "RL":
-		F = smin(F, sleeve(X, side, qz_sleeve_r, QZ_SLEEVE_TO, False), 0.02)
+		F = sleeved(F, X, side, qz_sleeve_r, QZ_SLEEVE_TO)
 	# (Its collar: a ring up his neck.)
 	nb, nh = J["chest"], J["head"]
 	ax = (nh - nb) / np.linalg.norm(nh - nb)

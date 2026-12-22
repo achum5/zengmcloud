@@ -55,11 +55,11 @@ export const COVER_TRADE = 10;
 // early, the drive goes at the man dropping and he has it. So the odds of a
 // call are such that what is PLAYED, as the labeller tells it, is each NBA
 // team's own mix: this on the planner's, per coverage, and a team's system
-// this much stronger. Fitted on 900 ball screens here - which call was played
+// this much stronger. Fitted on 2,800 ball screens here - which call was played
 // as what - to the 30 teams' mixes, 631 games: switch, trap, show, drop and
 // level on 16, 5, 11, 60 and 8 in 100, drops on 45 to 77 by team.)
-export const COVER_CALL = [0.1, 1.2, -0.55, 0.95, -1.7];
-export const COVER_LEAN = 2.4;
+export const COVER_CALL = [-0.15, 1.4, -0.5, 1.3, -2.05];
+export const COVER_LEAN = 2.7;
 // (The knots, tenths from the trigger.)
 export const COVER_AT = [-8, -4, 0, 3, 6, 9, 13, 18, 25];
 // prettier-ignore

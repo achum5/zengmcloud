@@ -13,6 +13,10 @@
 # gpu/bodyLods.test.ts):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
+#
+# (Then his jersey and shorts as cloth that moves, learned again on the new
+# ones: sh tools/court3d-body/cloth/build.sh. Till then they go with his
+# bones as baked, and clothMoves.test.ts fails.)
 set -e
 WORK=${1:-/tmp/court3d-body}
 mkdir -p "$WORK/out"
