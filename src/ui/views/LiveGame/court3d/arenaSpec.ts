@@ -93,7 +93,7 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	// building's own: see bowlData.ts).
 	"CLE|Cleveland": {
 		stands: {
-			seat: "#7a1c30",
+			seat: "#5e0c1f",
 			seatDark: "#1b1c1f",
 			seatShell: "#1b1c1f",
 			trim: "#861c2e",
