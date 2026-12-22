@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1728,
+		date: "2026-12-22",
+		text: "The game no longer crashes after being left open for a long time, like on the device in charge of simming. Every saved replay and college box score stayed in the device's memory until the page was loaded again. Now they leave it as soon as they're saved.",
+	},
+	{
 		n: 1727,
 		date: "2026-12-22",
 		text: "Live game cards no longer show each team's chance to win. The spread on them is live instead: it starts at the pregame line and moves with the score and the clock.",
