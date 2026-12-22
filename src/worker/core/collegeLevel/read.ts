@@ -33,12 +33,15 @@ import { team } from "../index.ts";
 // over it (idb.merged).
 
 // The last college season whose national title game has been played.
-export const lastCompleteCollegeSeason = async () => {
+// (liveShown: not while it's still being played live.)
+export const lastCompleteCollegeSeason = async (liveShown?: LiveShown) => {
 	const season = g.get("season");
 	const national = (await idb.merged.playoffSeries.getCollege(season)).find(
 		(row) => row.college.kind === "ncaa",
 	);
-	return national?.college.champion !== undefined ? season : season - 1;
+	const shown =
+		national && liveShown ? liveShown.playoffSeries(national) : national;
+	return shown?.college.champion !== undefined ? season : season - 1;
 };
 
 // The season being played's tournaments, as rows of the pros' playoffSeries

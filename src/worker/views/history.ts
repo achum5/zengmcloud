@@ -21,6 +21,7 @@ import { isCurrentSeasonComplete } from "../../common/seasons.ts";
 import { player, team } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import { PHASE } from "../../common/constants.ts";
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { lastCompleteCollegeSeason } from "../core/collegeLevel/read.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 import { collegeCareers } from "../core/collegeLevel/career.ts";
@@ -76,7 +77,10 @@ export default defineView({
 			inputs.season === g.get("season") &&
 			(await getPhaseShown()) <= PHASE.PLAYOFFS;
 		const season = college
-			? Math.min(inputs.season, await lastCompleteCollegeSeason())
+			? Math.min(
+					inputs.season,
+					await lastCompleteCollegeSeason(await getLiveShown()),
+				)
 			: held
 				? inputs.season - 1
 				: inputs.season;
@@ -219,8 +223,7 @@ export default defineView({
 			const individualAwardsPlayoffs: typeof individualAwards = [];
 			const teamAwards: (Omit<AwardInfoTeam, "winner"> & {
 				winner: (
-					| Awaited<ReturnType<typeof augmentPlayer>>
-					| { pos?: string }
+					Awaited<ReturnType<typeof augmentPlayer>> | { pos?: string }
 				)[][];
 			})[] = [];
 

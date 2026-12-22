@@ -9,6 +9,7 @@ import { defineView } from "../util/defineView.ts";
 import { team } from "../core/index.ts";
 import { getPhaseShown } from "../util/liveGameGate.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { lastCompleteCollegeSeason } from "../core/collegeLevel/read.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../util/schoolRoundsWon.ts";
 
@@ -146,7 +147,7 @@ export default defineView({
 			// being played live - see util/liveGameGate.ts.)
 			// (College: once its national title game has been played.)
 			const maxSeason = college
-				? await lastCompleteCollegeSeason()
+				? await lastCompleteCollegeSeason(await getLiveShown())
 				: (await getPhaseShown()) > PHASE.PLAYOFFS
 					? g.get("season")
 					: g.get("season") - 1;

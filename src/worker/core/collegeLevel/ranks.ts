@@ -1,11 +1,19 @@
 import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
 import { pollRanks } from "../../../common/collegeTypes.ts";
+import type { LiveShown } from "../../../common/types.ts";
 import g from "../../util/g.ts";
+
+// The season's Top 25 polls. (liveShown, for pages: the ones out before a game
+// still being played live.)
+export const schoolPollsShown = (liveShown?: LiveShown) => {
+	const polls = g.get("schoolPolls");
+	return liveShown ? liveShown.schoolPolls(polls) : polls;
+};
 
 // Top 25 ranks beside school names (common/collegeTypes.ts pollRanks): now,
 // by sid.
-export const schoolRanksNow = () =>
-	pollRanks(g.get("schoolPolls"), g.get("season"));
+export const schoolRanksNow = (liveShown?: LiveShown) =>
+	pollRanks(schoolPollsShown(liveShown), g.get("season"));
 
 // A side's rank going into a game: kept on the game (collegeLevel/sim.ts),
 // or for one played before ranks were kept, the poll out before its day.

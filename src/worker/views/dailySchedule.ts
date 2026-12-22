@@ -357,7 +357,7 @@ export default defineView({
 						liveShown ? liveShown.teamSeason(ss) : ss,
 					)
 				: [];
-			const ranks = schoolRanks(inputs.season, schoolSeasons);
+			const ranks = schoolRanks(inputs.season, schoolSeasons, liveShown);
 			// Each conference's schools in standings order (orderTeams).
 			const confOrders = college
 				? await orderSchoolsByConf(inputs.season, { liveShown })
@@ -697,8 +697,7 @@ export default defineView({
 				}
 
 				let cidFilter:
-					| ((teams: [{ tid: number }, { tid: number }]) => boolean)
-					| undefined;
+					((teams: [{ tid: number }, { tid: number }]) => boolean) | undefined;
 				if (cid !== undefined) {
 					const tids = new Set(
 						college
