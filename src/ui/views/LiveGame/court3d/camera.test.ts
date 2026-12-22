@@ -15,7 +15,14 @@ import {
 import { benchX, COURT_H, COURT_W, HUDDLE_Y, type Side } from "./geometry.ts";
 import { evalBall } from "./evaluate.ts";
 import { bodyOf } from "./poses.ts";
-import { aimFor, arenaAim, arenaKindAt, boardAt, momentAt } from "./scene.ts";
+import {
+	aimFor,
+	arenaAim,
+	arenaKindAt,
+	boardAt,
+	floorBoardAt,
+	momentAt,
+} from "./scene.ts";
 import { compile } from "./testGame.ts";
 
 // The games staged for these tests, staged once.
@@ -511,6 +518,24 @@ describe("3D boards", () => {
 			}
 			assert.isAbove(looked, 20);
 		}
+	}, 60_000);
+});
+
+describe("the scorer's table", () => {
+	// (As at a real game: the building's chants are for the boards up over
+	// the crowd.)
+	test("the sponsors and the team by turns, but for a big play or a win", () => {
+		const { tl } = game("a");
+		const seen = new Set<string>();
+		for (let t = 0; t < tl.beats.at(-1)!.end; t += 500) {
+			const screen = floorBoardAt(tl, t);
+			seen.add(screen);
+			if (!/^(ad\d|name)$/.test(screen)) {
+				assert.include(["three", "dunk", "andOne", "block", "win"], screen);
+				assert.strictEqual(boardAt(tl, t), screen);
+			}
+		}
+		assert.includeMembers([...seen], ["ad0", "ad1", "ad2", "ad3", "name"]);
 	}, 60_000);
 });
 
