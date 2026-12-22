@@ -1121,6 +1121,26 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 				yaw: toeAt(from, "stand", foot),
 			});
 		}
+		// Down on both with the ball, the first of his two steps with it - and
+		// off again on the other, as he may be off any he gathers it on (see HE
+		// GATHERS IT ON HIS STEPS): not stopped on a pivot foot he is gone from
+		// before it leaves his hands.
+		const on = x.set ? modeAt(from) : "stand";
+		if (on !== "stand") {
+			const { beat } = beatOf(on, paceAt(from));
+			for (let k = 0; k < held.length; k++) {
+				const h = held[k]!;
+				if (
+					h.length === 5 &&
+					h[3] >= GATHER_LANDS &&
+					lands[k] === 1 &&
+					goesFrom(k, from, beat)
+				) {
+					goes[k] = true;
+					setAt[k] = h[1];
+				}
+			}
+		}
 	} else {
 		// Under way as it starts: mid-stride - his right foot come down a
 		// moment ago, his left a step before that (where he was then, going
