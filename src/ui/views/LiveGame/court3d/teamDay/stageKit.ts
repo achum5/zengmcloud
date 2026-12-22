@@ -408,7 +408,8 @@ export const assemble = ({
 	seats?: Staged["seats"];
 }): Staged => {
 	// How high each man sits: his hips at the seat's, the same whatever he
-	// does in it (from what he does most).
+	// does in it (from what he does most) - his feet on the floor under it,
+	// a tall man's knees up higher (see poses.ts onFloorSat).
 	const lifts = new Map<number, number>();
 	const liftOf = (s: Placed, body: Body) => {
 		if (s.hips === undefined) {
@@ -418,7 +419,7 @@ export const assemble = ({
 		if (z === undefined) {
 			const pelvis = skeleton(body, poseAt(s.anim, 0)).pelvis.u;
 			z = Math.max(
-				-0.2,
+				-0.45,
 				s.high ? s.hips - pelvis : Math.min(0.35, s.hips - pelvis),
 			);
 			lifts.set(s.pid, z);

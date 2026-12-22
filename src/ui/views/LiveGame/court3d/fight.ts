@@ -20,7 +20,7 @@
 // gets it either way.
 
 import { COURT_H, COURT_W, type Pt } from "./geometry.ts";
-import { releaseAt } from "./poses.ts";
+import { releaseAt, stoodHeights } from "./poses.ts";
 import { hash01 } from "./stepper.ts";
 
 type Pt3 = { x: number; y: number; z: number };
@@ -194,7 +194,7 @@ export type Knocker = {
 };
 // (The middle of his head, over his feet as he comes down; the ball by it
 // with an inch between them.)
-const HEAD_UP = 5.45;
+const HEAD_UP = stoodHeights().head;
 const HEAD_CLEAR = 0.85 * 0.85;
 const HEAD_STEP = 0.03;
 const HEAD_COST = 12;

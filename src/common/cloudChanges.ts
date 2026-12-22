@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1802,
+		n: 1805,
 		date: "2026-12-22",
 		text: "After a 3D game, everybody on both benches comes out onto the court to greet the other team, then heads off. After an ordinary game it's relaxed: a stroll, a quick hand, a hug here and there. After a game winner, the whole bench runs out and mobs the man who hit it first.",
+	},
+	{
+		n: 1804,
+		date: "2026-12-22",
+		text: "Every game on the Daily Schedule is now a card the same size, in one grid: the big story at the top is gone, and finals sit with the games still to come. The Nightly Recap is a small button over the games.",
+	},
+	{
+		n: 1803,
+		date: "2026-12-22",
+		text: "Charlotte's home games in 3D are now in its own arena, built from the real building, with its big four-sided scoreboard. In every arena, the fans in the stands now have legs and feet, so the rows no longer look empty from the side or from above.",
+	},
+	{
+		n: 1802,
+		date: "2026-12-22",
+		text: "Players in 3D games are as tall as they're listed. They had been drawn 3 to 6 inches short, guards most of all, which made everybody look small next to the 10-foot rim. Coaches, referees and everyone else in the 3D scenes got the same fix.",
 	},
 	{
 		n: 1801,

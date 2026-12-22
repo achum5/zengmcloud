@@ -2611,9 +2611,9 @@ const MISS_Z: readonly (readonly [number, number])[] = [
 	[1, 0],
 ];
 // Kept out of the glass, round his head, and round a hand or an elbow up
-// there with it (feet).
-const HEAD_R = 0.45;
-const LIMB_R = 0.25;
+// there with it (feet, so much of a typical man's build - see bodyOf).
+const HEAD_R = 0.0693 * bodyOf().H;
+const LIMB_R = 0.0385 * bodyOf().H;
 // (His build looked at every DUNK_STEP of his move, where he goes every
 // DUNK_LOOK_MS of it, and how fast he can go on found to within a
 // 2^-DUNK_SEARCH share of it.)

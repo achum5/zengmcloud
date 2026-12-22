@@ -29,7 +29,8 @@
 #   python runbpy.py tools/court3d-arena/scoreboard.py -- <out dir>
 #     STYLE=cube (or tower, halo, ring, wide; corners: one building's
 #       four boards over the bowl's corners - see build_corners; lean:
-#       another's, four leaning screens - see build_lean; or clocks:
+#       another's, four leaning screens - see build_lean; comb: another's, eight-
+#       sided ones and honeycombs - see build_comb; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -81,6 +82,10 @@ MATS = [
     ("grille", "#121316", 0.9),
     ("cabinet", "#1c1d21", 0.6),
     ("screen", "#000000", 0.25),
+    # (Charlotte's wings: the honeycomb's gold, the arms' plate.)
+    ("gold", "#bcb39a", 0.4),
+    ("plate", "#a7a69f", 0.5),
+    ("back", "#5c6066", 0.6),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 SCREEN = MAT["screen"]
@@ -93,6 +98,8 @@ PX = {"main": 20, "bar": 30, "lower": 18, "belly": 10, "top": 18, "clock": 56, "
 if STYLE == "lean":
     # (Its screens are far bigger: as many pixels in all as the others'.)
     PX.update(main=15, bar=22, lower=15)
+if STYLE == "comb":
+    PX.update(main=16, bar=21, lower=20, belly=12, name=20)
 
 
 def hexrgb(h, a=1.0):
@@ -839,6 +846,251 @@ def build_lean():
     return None, sz0
 
 
+# Charlotte's own (STYLE=comb): four big screens facing the four ways, their
+# corners cut - the picture, a trapezoid of stats over it, one with the score
+# under it - the two along the court lower and closer in than the two at its
+# ends (pictures 42.8 x 25.2 and 31.3 x 18 ft, the team's own figures; where
+# they hang fitted to a game photo whose camera is solved from the court's
+# lines, 2026-12-22); a sign over each. From each end of the long ones out to
+# the back of the end ones a wing: a plate arm sloping up, a line of light
+# along its foot, open honeycomb under it. Under it all two screens tipped down
+# to the floor seats, a cluster of lit hexagons between them. One more in each
+# corner of the roof, a hexagon either side of it.
+COMB = {
+    # Half its width; how far out its face is at the top of the picture, at its
+    # foot; the picture's foot and top; then the board's own foot and top.
+    "side": (21.4, 15.5, 13.4, 41.1, 66.3, 37.8, 69.8),
+    "end": (15.65, 31.2, 28.8, 49.6, 67.6, 46.6, 70.8),
+}
+# The wings: how far out from the middle line; the arm's foot and top (out
+# along the court, z, at two points of each); the honeycomb's foot, its outer
+# end there and how much further out a foot up.
+COMB_WING = {"y": 11.6, "foot": ((21.0, 58.5), (28.6, 63.3)), "top": ((20.0, 62.0), (28.6, 66.7)), "z": 51.6, "x": 25.9, "lean": 0.16, "in": 13.0}
+COMB_THICK = 1.3
+# The trapezoids' half widths, as shares of the picture's: against it, at
+# their far edge.
+COMB_TOP = (0.77, 0.65)
+COMB_BAR = (0.76, 0.62)
+# The two underneath: half their width, their inner top edge and outer foot
+# (out from the middle, z).
+COMB_LOW = (8.25, (4.3, 42.0), (11.9, 35.8))
+# The corner ones: where (out from the middle along, across), the way they face
+# (degrees from along the court), the picture's half width, foot and top.
+COMB_CORNER = (174.5, 134.4, 36.4, 19.6, 107.2, 128.6)
+
+
+def comb_screen(pts, reg, out, rect):
+    """A screen with these corners, its picture the region's: rect (its left
+    top corner, along its top, down its side)."""
+    o, a, d = (np.array(v, float) for v in rect)
+    uvs = [(float(np.dot(np.array(p) - o, a) / np.dot(a, a)), float(np.dot(np.array(p) - o, d) / np.dot(d, d))) for p in pts]
+    SIDES.append((face(pts, "screen", out, uvs=uvs), reg))
+
+
+def comb_slab(front, back, mat, out):
+    """A plate: its face, its back, its edges."""
+    face(front, mat, out)
+    face(back, mat, tuple(-v for v in out))
+    mid = np.mean(front, axis=0)
+    for i in range(len(front)):
+        j = (i + 1) % len(front)
+        e = (np.array(front[i]) + np.array(front[j])) / 2 - mid
+        face([front[i], front[j], back[j], back[i]], "trim", tuple(e))
+
+
+def comb_panel(way):
+    """One of the four (0: near, 1: right, 2: far, 3: left)."""
+    side = way % 2 == 0
+    h, o1, o0, zp0, zp1, z0, z1 = COMB["side" if side else "end"]
+    k = "Long" if side else "End"
+
+    def P(u, off, z):
+        d = o0 + (o1 - o0) * (z - z0) / (zp1 - z0) - off
+        return [(CX + u, CY + d, z), (CX + d, CY - u, z), (CX - u, CY - d, z), (CX - d, CY + u, z)][way]
+
+    out = [(0, 1, 0), (1, 0, 0), (0, -1, 0), (-1, 0, 0)][way]
+    ta, tb = (h * v for v in COMB_TOP)
+    ba, bb = (h * v for v in COMB_BAR)
+    ring = lambda g: [
+        (-tb - g, z1 + g), (tb + g, z1 + g), (ta + g, zp1 + g), (h + g, zp1 + g), (h + g, zp0 - g), (ba + g, zp0 - g),
+        (bb + g, z0 - g), (-bb - g, z0 - g), (-ba - g, zp0 - g), (-h - g, zp0 - g), (-h - g, zp1 + g), (-ta - g, zp1 + g),
+    ]
+    edge = ring(0.45)
+    comb_slab([P(u, 0.0, z) for u, z in edge], [P(u, COMB_THICK, z) for u, z in edge], "bezel", out)
+    f = -0.05
+    for reg, pts in (
+        ("main" + k, [(-h, zp1), (h, zp1), (h, zp0), (-h, zp0)]),
+        ("lower", [(-tb, z1), (tb, z1), (ta, zp1 + 0.25), (-ta, zp1 + 0.25)]),
+        ("bar" + k, [(-ba, zp0 - 0.25), (ba, zp0 - 0.25), (bb, z0), (-bb, z0)]),
+    ):
+        # (A trapezoid's picture is on the part of it that is full height, its
+        # slanted ends the color the picture ends in: no letter cut off.)
+        w = min(abs(u) for u, _ in pts)
+        zt, zb = pts[0][1], pts[2][1]
+        a, b, c = P(-w, f, zt), P(w, f, zt), P(-w, f, zb)
+        comb_screen([a, b, P(w, f, zb), c], reg, out, (a, np.subtract(b, a), np.subtract(c, a)))
+        for s in (-1, 1):
+            u = 0.5 + s * 0.494
+            tip = max((q for q in pts if q[0] * s > 0), key=lambda q: abs(q[0]))
+            if abs(tip[0]) > w + 0.01:
+                at = [(s * w, zt), (s * w, zb), tip]
+                SIDES.append((face([P(x, f, z) for x, z in at], "screen", out, uvs=[(u, (zt - z) / (zt - zb) * 0.9 + 0.05) for _, z in at]), reg))
+        if side or reg != "lower":
+            region(reg, 2 * w, zt - zb, "main" if reg.startswith("main") else "bar" if reg.startswith("bar") else "lower")
+    # Behind it: ribs, a rail across.
+    n = 5 if side else 4
+    for i in range(n + 1):
+        u = h * (-0.9 + 1.8 * i / n)
+        rod(P(u, COMB_THICK + 0.4, zp0), P(u, COMB_THICK + 0.4, zp1), 0.25, "deck", 4)
+    for z in (zp0 + 1.0, zp1 - 1.0):
+        rod(P(-h * 0.95, COMB_THICK + 0.8, z), P(h * 0.95, COMB_THICK + 0.8, z), 0.22, "deck", 4)
+    # The sign over it, on its black head.
+    nw, nh = (14.2, 3.2) if side else (10.65, 2.4)
+    zn = z1 + 0.7
+    for off, way_out in ((0.3, out), (1.5, tuple(-v for v in out))):
+        face([P(-nw - 0.6, off, zn + nh + 0.4), P(nw + 0.6, off, zn + nh + 0.4), P(nw + 0.6, off, z1 + 0.4), P(-nw - 0.6, off, z1 + 0.4)], "housing", way_out)
+    pts = [P(-nw, 0.22, zn + nh), P(nw, 0.22, zn + nh), P(nw, 0.22, zn), P(-nw, 0.22, zn)]
+    comb_screen(pts, "name", out, (pts[0], np.subtract(pts[1], pts[0]), np.subtract(pts[3], pts[0])))
+    if side:
+        region("name", 2 * nw, nh, "name")
+
+
+def clip_run(p, q, poly):
+    """The part of p-q inside a convex polygon (counter-clockwise), or None."""
+    lo, hi = 0.0, 1.0
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        nx, ny = a[1] - b[1], b[0] - a[0]
+        d0 = nx * (p[0] - a[0]) + ny * (p[1] - a[1])
+        d1 = nx * (q[0] - a[0]) + ny * (q[1] - a[1])
+        if d0 < 0 and d1 < 0:
+            return None
+        if d0 * d1 < 0:
+            t = d0 / (d0 - d1)
+            lo, hi = (max(lo, t), hi) if d0 < 0 else (lo, min(hi, t))
+    if hi - lo < 0.04:
+        return None
+    return tuple((p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t) for t in (lo, hi))
+
+
+def comb_wing(sx, sy):
+    """One of the four wings (see COMB_WING)."""
+    w = COMB_WING
+    P = lambda t, z, o=0.0: (CX + sx * t, CY + sy * (w["y"] + o), z)
+    on = lambda ln, t: ln[0][1] + (ln[1][1] - ln[0][1]) * (t - ln[0][0]) / (ln[1][0] - ln[0][0])
+    out = (0, sy, 0)
+    t0, z0 = w["in"], w["z"]
+    t1 = lambda z: w["x"] + w["lean"] * (z - z0)
+    # Where its foot meets the outer rail.
+    te = t1(on(w["foot"], w["x"] + 1.8))
+    # The arm: plate either side, its edges.
+    tb = w["foot"][1][0]
+    arm = [(t0, on(w["foot"], t0)), (tb, on(w["foot"], tb)), (tb, on(w["top"], tb)), (t0, on(w["top"], t0))]
+    comb_slab([P(t, z, 0.8) for t, z in arm], [P(t, z, -0.8) for t, z in arm], "plate", out)
+    # The light along its foot, both sides.
+    for o, d in ((0.86, out), (-0.86, (0, -sy, 0))):
+        pts = [P(t, on(w["foot"], t) + dz, o) for t, dz in ((t0, 0.95), (tb, 0.95), (tb, 0.55), (t0, 0.55))]
+        SIDES.append((face(pts, "screen", d, uvs=[(0.1, 0.1)] * 4), "belly"))
+    # The honeycomb, cut off where its frame is.
+    poly = [(t0, z0), (t1(z0), z0), (te, on(w["foot"], te)), (t0, on(w["foot"], t0))]
+    a, seen = 2.35, set()
+    dx, dz = a * math.sqrt(3), a * 1.5
+    for j in range(-1, 9):
+        for i in range(-1, 6):
+            c = (t1(z0) - 2.1 - i * dx - (dx / 2 if j % 2 else 0.0), z0 - 0.2 + j * dz)
+            v = [(c[0] + a * math.sin(math.pi * k / 3), c[1] + a * math.cos(math.pi * k / 3)) for k in range(6)]
+            for p, q in zip(v, v[1:] + v[:1]):
+                key = tuple(sorted(((round(p[0], 1), round(p[1], 1)), (round(q[0], 1), round(q[1], 1)))))
+                run = None if key in seen else clip_run(p, q, poly)
+                seen.add(key)
+                if run:
+                    rod(P(*run[0]), P(*run[1]), 0.34, "gold", 4)
+    rod(P(t0, z0), P(t1(z0) + 0.3, z0), 0.42, "gold", 4)
+    rod(P(t1(z0), z0 - 0.3), P(te, on(w["foot"], te)), 0.42, "gold", 4)
+    # The end screen's back, a grey plate, seen past the wing from the side.
+    if sy > 0:
+        eh, eo1, eo0, ep0, ep1, ez0, ez1 = COMB["end"]
+        lean = lambda z, back: eo0 + (eo1 - eo0) * (z - ez0) / (ep1 - ez0) - back
+        q = lambda y, z, b: (CX + sx * lean(z, b), CY + y, z)
+        fr = [(-eh, ep0 - 0.4), (eh, ep0 - 0.4), (eh, ep1 + 0.4), (-eh, ep1 + 0.4)]
+        comb_slab([q(y * 0.985, z, 2.1) for y, z in fr], [q(y, z, 1.2) for y, z in fr], "back", (-sx, 0, 0))
+        for y in (-eh * 0.97, -eh * 0.5, 0, eh * 0.5, eh * 0.97):
+            rod(q(y, ep0, 2.2), q(y, ep1, 2.2), 0.2, "steel", 4)
+
+
+def build_comb():
+    for way in range(4):
+        comb_panel(way)
+    sh, so1, so0, sp0, sp1, sz0, sz1 = COMB["side"]
+    eh, eo1, eo0, ep0, ep1, ez0, ez1 = COMB["end"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            comb_wing(sx, sy)
+    # The body it all hangs from: a black deck over the middle, its rails, the
+    # cables up.
+    level(box_foot(2 * sh - 8, 2 * so0 - 5), box_foot(2 * sh - 8, 2 * so0 - 5), sp1 - 1.0, sz1 + 0.6, [None] * 4, lip=0.0, other="housing")
+    for sx in (-1, 1):
+        box((CX + sx * (sh - 4) - (0 if sx > 0 else eo0 - sh + 2.4), CY - 3.0, sp1 - 0.6), (CX + sx * (sh - 4) + (eo0 - sh + 2.4 if sx > 0 else 0), CY + 3.0, sz1 - 0.4), "housing")
+    # The two tipped down at the floor seats, on their arms.
+    hw, (oi, zi), (oo, zo) = COMB_LOW
+    for sy in (-1, 1):
+        q = lambda u, t, off=0.0: (CX + u, CY + sy * (oi + (oo - oi) * t + off * 0.58), zi + (zo - zi) * t + off * 0.81)
+        down = (0, -sy * 0.58, -0.81)
+        fr = [q(-hw - 0.4, -0.04), q(hw + 0.4, -0.04), q(hw + 0.4, 1.04), q(-hw - 0.4, 1.04)]
+        bk = [q(-hw - 0.4, -0.04, 1.0), q(hw + 0.4, -0.04, 1.0), q(hw + 0.4, 1.04, 1.0), q(-hw - 0.4, 1.04, 1.0)]
+        comb_slab(fr, bk, "bezel", down)
+        # (Read by the seats across from it: its top the inner edge, its left
+        # theirs.)
+        s = 1 if sy > 0 else -1
+        pts = [q(-s * hw * -1, 0.0, -0.06), q(-s * hw, 0.0, -0.06), q(-s * hw, 1.0, -0.06), q(s * hw, 1.0, -0.06)]
+        comb_screen(pts, "mainEnd", down, (pts[0], np.subtract(pts[1], pts[0]), np.subtract(pts[3], pts[0])))
+        for u in (-hw * 0.8, hw * 0.8):
+            rod(q(u, 0.1, 1.0), (CX + u, CY + sy * (oi + 1.0), sp1 - 1.0), 0.25, "steel", 4)
+            rod(q(u, 0.9, 1.0), (CX + u, CY + sy * (so0 - 2.2), sp0 + 3.0), 0.25, "steel", 4)
+    # The lit hexagons between them (the home team's color).
+    a = 1.75
+    for j, n in ((-2, 3), (-1, 4), (0, 5), (1, 4), (2, 3)):
+        for i in range(n):
+            x, y = CX + (i - (n - 1) / 2) * a * 1.86, CY + j * a * 1.62
+            z = 45.0 - 0.8 * (2 - abs(j)) + 0.35 * abs(i - (n - 1) / 2)
+            hexa = lambda r, zz: [(x + r * math.sin(math.pi * q / 3), y + r * math.cos(math.pi * q / 3), zz) for q in range(6)]
+            comb_slab(hexa(a, z), hexa(a, z + 0.6), "trim", (0, 0, -1))
+            pts = hexa(a * 0.82, z - 0.04)
+            SIDES.append((face(pts, "screen", (0, 0, -1), uvs=[(0.06 + 0.05 * (p[0] - x) / a, 0.06 + 0.05 * (p[1] - y) / a) for p in pts]), "belly"))
+    for x in (-7.0, 7.0):
+        for y in (-4.0, 4.0):
+            rod((CX + x * 0.7, CY + y, 45.4), (CX + x, CY + y, sp1 - 1.0), 0.12, "steel", 4)
+    for x in (-13.0, 13.0):
+        for y in (-7.0, 7.0):
+            box((CX + x - 0.7, CY + y - 0.5, sz1 + 0.6), (CX + x + 0.7, CY + y + 0.5, sz1 + 1.8), "cabinet")
+            for o in (-0.3, 0.3):
+                rod((CX + x + o, CY + y, sz1 + 1.8), (CX + x + o * 3, CY + y, CZ + 2), 0.07, "cable", 5)
+    # One in each corner of the roof, on a black plate, a hexagon each side.
+    cx, cy, ang, chw, z0, z1 = COMB_CORNER
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            n = np.array((-sx * math.cos(math.radians(ang)), -sy * math.sin(math.radians(ang))))
+            r = np.array((n[1], -n[0]))
+            # (Its left from in front.)
+            r = r if n[0] * r[1] - n[1] * r[0] < 0 else -r
+            c = np.array((CX + sx * cx, CY + sy * cy))
+            q = lambda u, z, o=0.0: (*(c + r * u + n * o), z)
+            zc, hh, hx = (z0 + z1) / 2, (z1 - z0) / 2 + 1.0, chw + 11.0
+            pl = [(-hx - 7.5, zc + hh * 0.55), (-hx - 3.0, zc + hh), (hx + 3.0, zc + hh), (hx + 7.5, zc + hh * 0.55), (hx + 7.5, zc - hh * 0.55), (hx + 3.0, zc - hh), (-hx - 3.0, zc - hh), (-hx - 7.5, zc - hh * 0.55)]
+            out = (*n, 0)
+            comb_slab([q(u, z) for u, z in pl], [q(u, z, -1.6) for u, z in pl], "bezel", out)
+            pts = [q(-chw, z1, 0.08), q(chw, z1, 0.08), q(chw, z0, 0.08), q(-chw, z0, 0.08)]
+            comb_screen(pts, "mainEnd", out, (pts[0], np.subtract(pts[1], pts[0]), np.subtract(pts[3], pts[0])))
+            for u0 in (-hx, hx):
+                pts = [q(u0 + 6.3 * math.sin(math.pi * i / 3), zc + 6.3 * math.cos(math.pi * i / 3), 0.08) for i in range(6)]
+                a, b, d = q(u0 - 6.3, zc + 6.3, 0.08), q(u0 + 6.3, zc + 6.3, 0.08), q(u0 - 6.3, zc - 6.3, 0.08)
+                comb_screen(pts, "belly", out, (a, np.subtract(b, a), np.subtract(d, a)))
+            for u in (-chw, chw):
+                rod(q(u, zc + hh, -0.8), q(u, zc + hh + 9, -0.8), 0.1, "cable", 4)
+    region("belly", 12.6, 12.6, "belly")
+    return None, COMB_LOW[2][1]
+
+
+
 # ---- THE CLOCKS ON THE BACKS OF THE STANCHIONS (STYLE=clocks): one over
 # each stanchion's post, where its arm leaves it (as props.py's POST and
 # ELBOW have them), on a short stem - the round face with the game clock
@@ -917,7 +1169,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "comb": build_comb, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
