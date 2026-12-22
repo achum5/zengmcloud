@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1767,
+		date: "2026-12-22",
+		text: "3D players' feet and arms now bend where real ones do. Shoes flex at the toes when a player pushes off, runs or kneels, soles sit flat on the floor instead of tipping onto their edge, and a turned palm turns the whole forearm, not just the wrist.",
+	},
+	{
 		n: 1766,
 		date: "2026-12-22",
 		text: "In 3D games the horn now goes right as the clock hits 0.0, not up to a second after. Clips, recaps and games opened partway through show every player exactly where the full game has him.",
