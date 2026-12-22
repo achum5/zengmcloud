@@ -1832,7 +1832,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			...(bench ? { bench } : {}),
 			crew: [...working.states, ...(scene?.cast ?? [])].flatMap((st) => {
 				const c = cr.crewLooks.get(st.pid);
-				return c
+				return c && !c.waiting
 					? [
 							{
 								st,

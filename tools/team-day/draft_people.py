@@ -4,8 +4,9 @@
 # stands - each a long strip, fronts and backs - and those at the far tables,
 # each sat and clapping, from in front and from behind. Made of the people
 # in the seats on the arena's floor, real 3D people rendered in Blender
-# (tools/court3d-arena/fans.py: public/img/arena/courtside-0 .. -2.png, and
-# where each is in them in courtsideFanSheet.ts), dressed for the night -
+# (tools/court3d-arena/fans.py SET=courtside: draft-people/courtside-0 ..
+# -2.png, and where each is in them in courtsideFanSheet.ts), dressed for the
+# night -
 # done here once, not on a phone each time.
 #
 #   python3 tools/team-day/draft_people.py   (numpy, pillow)
@@ -22,14 +23,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
 C3D = os.path.join(ROOT, "src", "ui", "views", "LiveGame", "court3d")
 
-src = open(os.path.join(C3D, "courtsideFanSheet.ts")).read()
+src = open(os.path.join(HERE, "draft-people", "courtsideFanSheet.ts")).read()
 GAP = int(re.search(r"gap: (\d+)", src).group(1))
 SHADE = float(re.search(r"shadeMax: ([\d.]+)", src).group(1))
 CELLS = {}
 for m in re.finditer(r'cell: "(\w+)",\s*x: (\d+),\s*top: (\d+),\s*wPx: (\d+),\s*hPx: (\d+),\s*cols: (\d+)', src):
     CELLS[m.group(1)] = tuple(int(v) for v in m.groups()[1:])
 MODELS = re.findall(r'\{ build: "(\w+)", outfit: "(\w+)", hair: "(\w+)", cap: (\w+) \}', open(os.path.join(C3D, "bowlFanModels.ts")).read())
-L = [np.asarray(Image.open(os.path.join(ROOT, "public", "img", "arena", f"courtside-{k}.png")).convert("RGB"), dtype=np.float32) for k in range(3)]
+L = [np.asarray(Image.open(os.path.join(HERE, "draft-people", f"courtside-{k}.png")).convert("RGB"), dtype=np.float32) for k in range(3)]
 
 
 def lin(h):

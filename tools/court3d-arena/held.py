@@ -6,7 +6,7 @@
 # "held" set): each in his hand as his hand has it (see benchHeld.ts). And
 # what a man holds up in both hands to look at (see inHands.ts): his phone,
 # his hand of cards. And the coach's board, on his knee in the huddle, a play
-# half drawn on it.
+# half drawn on it. And the cap a draft pick is handed.
 #
 # They move with the men, so no light is baked into a picture as the arena's
 # props' is: each point keeps only how much of the light from all round it
@@ -23,6 +23,8 @@
 #       COURT3D_TORSO_OUT=torso.json) - needed
 #     PREVIEW=1: Cycles pictures of each piece
 #     EXPORT=public/img/arena/held.bin: the game's
+#     ONLY=cap,capBack KEEP=public/img/arena/held.bin: only these pieces built, the
+#       rest of them kept as that file has them
 #
 # Feet. Each piece in its own frame: x forward, y to its left, z up. The
 # bottle's origin is where his hand closes round it, its spout up the z axis;
@@ -45,7 +47,11 @@ os.makedirs(OUT, exist_ok=True)
 EXPORT = os.environ.get("EXPORT")
 PREVIEW = os.environ.get("PREVIEW")
 TORSO = os.environ.get("TORSO")
-if not TORSO:
+ONLY = [x for x in os.environ.get("ONLY", "").split(",") if x]
+KEEP = os.environ.get("KEEP")
+if ONLY and EXPORT and not KEEP:
+    sys.exit("KEEP=held.bin is needed with ONLY: the rest of the pieces")
+if not TORSO and (not ONLY or "worn" in ONLY):
     sys.exit("TORSO=torso.json is needed (see benchWorn.tool.test.ts)")
 SAMPLES = int(os.environ.get("BAKE_SAMPLES", "256"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -345,6 +351,10 @@ def worn():
     ob.evaluated_get(dg).to_mesh_clear()
     bpy.data.objects.remove(ob)
     bpy.data.objects.remove(body)
+    # (The cloth can burst - another Blender's solver, a torso written out
+    # differently: never exported so.)
+    reach = max(e.calc_length() for e in t.edges)
+    assert reach < 0.5, f"the towel came apart: an edge of it {reach:.1f} ft"
     # (As thick as a folded towel.)
     bmesh.ops.recalc_face_normals(t, faces=t.faces)
     ret = bmesh.ops.solidify(t, geom=t.faces[:], thickness=WORN_THICK)
@@ -509,21 +519,112 @@ def board():
     return pc
 
 
+# THE DRAFT CAP, in his hands before it is on his head (on it, it is his
+# head's own: see capGeo.ts): a structured crown - its front in the team's
+# color, stood up over the brow, its panels behind in its other (a piece of
+# their own: each piece has the one color), a button on top - and a long
+# peak curved down at its sides. As big as the heads are. Its frame: x out along its peak, y to its left, z up; its origin the
+# middle of its band.
+CAP_R = (0.46, 0.4)
+CAP_H = 0.45
+CAP_ROUND, CAP_RINGS = 20, 5
+PEAK_L, PEAK_ROUND, PEAK_T = 0.36, 1.18, 0.018
+
+
+def cap(back=False):
+    pc = Piece("capBack" if back else "cap")
+    bm = pc.bm
+
+    def crown(a, v, inset=0.0):
+        # (Up its side, steep at first - the front standing a little prouder
+        # than the back - then over to the top.)
+        out = math.cos(v * math.pi / 2) ** 0.62 - inset
+        lift = CAP_H * math.sin(v * math.pi / 2) ** 0.9
+        front = 0.5 + 0.5 * math.cos(a)
+        return ((CAP_R[0] * (1 + 0.05 * v * front)) * math.cos(a) * out, CAP_R[1] * math.sin(a) * out, lift * (0.93 + 0.07 * front))
+
+    rings = []
+    for j in range(CAP_RINGS):
+        v = j / CAP_RINGS
+        rings.append([bm.verts.new(crown(2 * math.pi * k / CAP_ROUND, v)) for k in range(CAP_ROUND)])
+    top = bm.verts.new((0, 0, CAP_H * 0.965))
+
+    def front(k):
+        a = 2 * math.pi * (k + 0.5) / CAP_ROUND
+        return math.cos(a) > -0.05
+
+    def face(vs, mat):
+        f = bm.faces.new(vs)
+        f.material_index = MAT[mat]
+        f.smooth = True
+
+    for j in range(CAP_RINGS - 1):
+        for k in range(CAP_ROUND):
+            n = (k + 1) % CAP_ROUND
+            if front(k) != back:
+                face((rings[j][k], rings[j][n], rings[j + 1][n], rings[j + 1][k]), "own")
+    for k in range(CAP_ROUND):
+        if front(k) != back:
+            face((rings[-1][k], rings[-1][(k + 1) % CAP_ROUND], top), "own")
+    if back:
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+        return pc
+    # (Its button.)
+    b = bmesh.new()
+    bmesh.ops.create_uvsphere(b, u_segments=8, v_segments=4, radius=0.026)
+    pc.take(b, "own", Matrix.Translation((0, 0, CAP_H * 0.965)) @ Matrix.Diagonal((1, 1, 0.55, 1)), smooth=True)
+    # The peak: out from the band round its front, curved down at its sides,
+    # its top and its underside.
+    N, M = 12, 3
+    for z, flip in ((0.0, False), (-PEAK_T, True)):
+        grid = []
+        for i in range(N + 1):
+            t = i / N * 2 - 1
+            a = t * PEAK_ROUND
+            x0, y0 = CAP_R[0] * math.cos(a) * 0.985, CAP_R[1] * math.sin(a) * 0.985
+            long = PEAK_L * math.cos(t * math.pi / 2) ** 0.7 if abs(t) < 1 else 0.0
+            row = []
+            for m in range(M + 1):
+                w = m / M
+                row.append(bm.verts.new((x0 + long * w, y0 * (1 + 0.03 * w), 0.012 + z - (0.05 * w * w + 0.11 * (y0 / CAP_R[1]) ** 2 * w) * long / PEAK_L)))
+            grid.append(row)
+        for i in range(N):
+            for m in range(M):
+                q = (grid[i][m], grid[i][m + 1], grid[i + 1][m + 1], grid[i + 1][m])
+                if (grid[i][m].co - grid[i][m + 1].co).length < 1e-5 and (grid[i + 1][m].co - grid[i + 1][m + 1].co).length < 1e-5:
+                    continue
+                face(q[::-1] if flip else q, "own")
+        if z == 0.0:
+            rim = [g[M] for g in grid]
+        else:
+            for i in range(N):
+                face((rim[i], grid[i][M], grid[i + 1][M], rim[i + 1]), "own")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-5, edges=bm.edges[:])
+    return pc
+
+
 # Each piece: where his right hand holds it, where it stands on the floor
 # (its foot), and its business end (the spout's tip) - its own frame.
 PIECES = [
-    (bottle(), (0, 0, 0), (0, 0, BOTTLE_FOOT), (0, 0, BOTTLE_TIP)),
-    (towel(), (0, 0, 0), (0, 0, -TOWEL_L), (0, 0, 0)),
-    (worn(), (0, 0, 0), (0, 0, -1.0), (0, 0, 0)),
-    (phone(), (0, 0, 0), (-PHONE_L / 2, 0, 0), (PHONE_L / 2, 0, 0)),
-    (cards(), (0, 0, 0), (FAN_AT, 0, 0), (FAN_AT + CARD_L, 0, 0)),
-    (board(), (0, 0, 0), (-BOARD_L / 2, 0, 0), (BOARD_L / 2, 0, 0)),
+    ("bottle", bottle, (0, 0, 0), (0, 0, BOTTLE_FOOT), (0, 0, BOTTLE_TIP)),
+    ("towel", towel, (0, 0, 0), (0, 0, -TOWEL_L), (0, 0, 0)),
+    ("worn", worn, (0, 0, 0), (0, 0, -1.0), (0, 0, 0)),
+    ("phone", phone, (0, 0, 0), (-PHONE_L / 2, 0, 0), (PHONE_L / 2, 0, 0)),
+    ("cards", cards, (0, 0, 0), (FAN_AT, 0, 0), (FAN_AT + CARD_L, 0, 0)),
+    ("board", board, (0, 0, 0), (-BOARD_L / 2, 0, 0), (BOARD_L / 2, 0, 0)),
+    ("cap", cap, (0, 0, 0), (-CAP_R[0], 0, 0), (CAP_R[0] + PEAK_L, 0, 0)),
+    ("capBack", lambda: cap(back=True), (0, 0, 0), (-CAP_R[0], 0, 0), (0, 0, 0)),
 ]
 
 
 def objects():
     out = []
-    for i, (pc, grip, foot, tip) in enumerate(PIECES):
+    for i, (name, make, grip, foot, tip) in enumerate(PIECES):
+        if ONLY and name not in ONLY:
+            continue
+        pc = make()
         pc.bm.normal_update()
         me = bpy.data.meshes.new(pc.name)
         pc.bm.to_mesh(me)
@@ -625,7 +726,32 @@ def bake_ao(ob):
     return vals.reshape(-1, 4)[:, 0]
 
 
+def kept(path):
+    """The pieces of a file as it has them, but those built again: name,
+    where it is held and stands, its points and its faces' corners in them."""
+    d = open(path, "rb").read()
+    _, _, n, points, indices, unit = struct.unpack_from("<4sIIIIf", d, 0)
+    assert unit == 1 / 1024
+    at = 24
+    rows = []
+    for _ in range(n):
+        rows.append(struct.unpack_from("<16sIIII9f", d, at))
+        at += 68
+    pts = [d[at + 12 * i : at + 12 * i + 12] for i in range(points)]
+    idx = np.frombuffer(d, "<u2", indices, at + 12 * points)
+    out = []
+    for name, first, count, _, fcount, *v in rows:
+        assert fcount == 0
+        name = name.rstrip(b"\0").decode()
+        if name in ONLY:
+            continue
+        own, corners = np.unique(idx[first : first + count], return_inverse=True)
+        out.append((name, v, [pts[i] for i in own], corners))
+    return out
+
+
 def export(path):
+    old = kept(KEEP) if ONLY else []
     scene.cycles.samples = SAMPLES
     POS = 1024.0
     pts, idx, table = [], [], []
@@ -651,11 +777,22 @@ def export(path):
         count = len(idx) - first
         table.append((ob.name, first, count, len(idx), 0, grip, foot, tip))
         print(ob.name, "tris", count // 3)
+    # (Those kept go first, as they were.)
+    before = b"".join(b"".join(q) for _, _, q, _ in old)
+    held, corners, n0 = [], [], 0
+    for name, v, q, c in old:
+        held.append((name, len(corners), len(c), v))
+        corners += [int(x) + n0 for x in c]
+        n0 += len(q)
+    idx = corners + [i + n0 for i in idx]
+    table = [(name, first, count, len(idx), 0, v[:3], v[3:6], v[6:]) for name, first, count, v in held] + [
+        (name, first + len(corners), count, len(idx), 0, grip, foot, tip) for name, first, count, _, _, grip, foot, tip in table
+    ]
     p = np.array([q[:3] for q in pts]) * POS
     assert np.abs(p).max() < 32767, "too big for its units"
-    assert len(pts) < 65536
+    assert n0 + len(pts) < 65536
     with open(path, "wb") as f:
-        f.write(struct.pack("<4sIIIIf", b"GEAR", 1, len(table), len(pts), len(idx), 1 / POS))
+        f.write(struct.pack("<4sIIIIf", b"GEAR", 1, len(table), n0 + len(pts), len(idx), 1 / POS))
         for name, first, count, ffirst, fcount, grip, foot, tip in table:
             f.write(struct.pack("<16sIIII9f", name.encode()[:16], first, count, ffirst, fcount, *grip, *foot, *tip))
         rec = np.zeros(len(pts), dtype=[("p", "<i2", 3), ("m", "u1"), ("a", "u1"), ("n", "i1", 3), ("pad", "i1")])
@@ -663,12 +800,13 @@ def export(path):
         rec["m"] = [q[3] for q in pts]
         rec["a"] = [q[4] for q in pts]
         rec["n"] = np.clip(np.round(np.array([q[5:8] for q in pts]) * 127), -127, 127)
+        f.write(before)
         f.write(rec.tobytes())
         ia = np.array(idx, dtype="<u2")
         f.write(ia.tobytes())
         if ia.nbytes % 4:
             f.write(b"\0\0")
-    print("wrote", path, "points", len(pts), "tris", len(idx) // 3, "bytes", os.path.getsize(path))
+    print("wrote", path, "points", n0 + len(pts), "tris", len(idx) // 3, "bytes", os.path.getsize(path))
 
 
 if EXPORT:

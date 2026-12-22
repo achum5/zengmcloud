@@ -1,0 +1,152 @@
+import { assert, describe, test } from "vitest";
+import { outFrom, torsoShape } from "./bodyShape.ts";
+import { holdOn } from "./embrace.ts";
+import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
+import {
+	type AnimName,
+	type Body,
+	bodyOf,
+	EMBRACE,
+	skeleton,
+} from "./poses.ts";
+
+const SIZES: Record<number, [number, number]> = {
+	1: [80, 215],
+	2: [65, 140],
+	3: [74, 215],
+	4: [88, 260],
+};
+const bodies = new Map<number, Body>(
+	Object.entries(SIZES).map(([pid, [h, w]]) => [Number(pid), bodyOf(h, w)]),
+);
+const bodyFor = (pid: number) => bodies.get(pid)!;
+const at = (
+	pid: number,
+	x: number,
+	y: number,
+	yaw: number,
+	anim: AnimName,
+	phase: number,
+): PlayerState => ({
+	pid,
+	team: 1,
+	shown: true,
+	x,
+	y,
+	z: 0,
+	yaw,
+	anim,
+	phase,
+	moving: false,
+});
+const bones = (st: PlayerState) => skeleton(bodyFor(st.pid), poseOf(st));
+const pair = (a: number, b: number, phase: number) => {
+	const man = b !== 2;
+	return holdOn(
+		[
+			at(a, 0, 0, 0, man ? "embraceMan" : "embrace", phase),
+			at(
+				b,
+				man ? EMBRACE.manApart : EMBRACE.apart,
+				man ? -EMBRACE.manSide : 0,
+				Math.PI,
+				man ? "embraceManUp" : "embraceUp",
+				phase,
+			),
+		],
+		bodyFor,
+	);
+};
+// How far off the other's body as drawn a man's hands are, over how thick
+// he is (1 on him, under it in him).
+const handsOn = (me: PlayerState, him: PlayerState) => {
+	const k = bones(him);
+	const flat = (l: typeof k.pelvis, r: typeof k.pelvis): [number, number] => {
+		const L = bodyPoint(him, l);
+		const R = bodyPoint(him, r);
+		const n = Math.hypot(L.x - R.x, L.y - R.y);
+		return [(L.x - R.x) / n, (L.y - R.y) / n];
+	};
+	const T = torsoShape(
+		bodyPoint(him, k.pelvis),
+		bodyPoint(him, k.chest),
+		flat(k.legL.root, k.legR.root),
+		flat(k.armL.root, k.armR.root),
+		{ x: 99, y: 99, z: 99 },
+		bodyFor(him.pid),
+		0.1,
+	);
+	const m = bones(me);
+	return [m.armR, m.armL].map((arm) => {
+		const p = bodyPoint(me, arm.end);
+		return outFrom(T, p.x, p.y, p.z);
+	});
+};
+
+describe("two people with hold of each other", () => {
+	for (const [a, b] of [
+		[1, 2],
+		[1, 3],
+		[4, 2],
+		[4, 1],
+	] as const) {
+		test(`${SIZES[a]![0]} in and ${SIZES[b]![0]} in: chests together, hands on each other's back`, () => {
+			const [p, q] = pair(a, b, 0.25) as [PlayerState, PlayerState];
+			const P = bodyPoint(p, bones(p).chest);
+			const Q = bodyPoint(q, bones(q).chest);
+			const touch = (bodyFor(a).depth + bodyFor(b).depth) / 2;
+			const n = Math.hypot(q.x - p.x, q.y - p.y);
+			const gap = ((Q.x - P.x) * (q.x - p.x) + (Q.y - P.y) * (q.y - p.y)) / n;
+			assert.closeTo(gap, touch, 0.15);
+			for (const off of [...handsOn(p, q), ...handsOn(q, p)]) {
+				assert.isAbove(off, 0.85);
+				assert.isBelow(off, 1.35);
+			}
+		});
+	}
+	test("let go of smoothly: nobody's hand jumps from one frame to the next", () => {
+		for (const [a, b] of [
+			[1, 2],
+			[1, 3],
+		] as const) {
+			let was: ReturnType<typeof bones>[] | undefined;
+			for (let ph = 0; ph <= 1; ph += 1 / 228) {
+				const now = pair(a, b, Math.min(1, ph)).map(bones);
+				for (const [i, k] of now.entries()) {
+					for (const arm of ["armR", "armL"] as const) {
+						const w = was?.[i]?.[arm].end;
+						const e = k[arm].end;
+						if (w) {
+							assert.isBelow(
+								Math.hypot(e.f - w.f, e.s - w.s, e.u - w.u),
+								0.25,
+								`${i} ${arm} at ${ph}`,
+							);
+						}
+					}
+				}
+				was = now;
+			}
+		}
+	});
+	test("a handshake: hand in hand", () => {
+		const [p, q] = holdOn(
+			[
+				at(1, 0, 0, 0, "shakeHeld", 0),
+				at(3, 2.35, -0.35, Math.PI, "shakeHeld", 0),
+			],
+			bodyFor,
+		) as [PlayerState, PlayerState];
+		const A = bodyPoint(p, bones(p).armR.end);
+		const B = bodyPoint(q, bones(q).armR.end);
+		assert.isBelow(Math.hypot(A.x - B.x, A.y - B.y, A.z - B.z), 0.62);
+	});
+	test("nobody else is touched", () => {
+		const all = [
+			at(1, 0, 0, 0, "embrace", 0.3),
+			at(2, 9, 0, Math.PI, "embraceUp", 0.3),
+			at(3, 1, 1, 0, "easy", 0.3),
+		];
+		assert.strictEqual(holdOn(all, bodyFor), all);
+	});
+});

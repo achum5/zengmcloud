@@ -194,6 +194,46 @@ const put = <P extends string>(
 	return piece;
 };
 
+// A CAP IN HIS HANDS (see PlayerState.cap): by its band in his right hand,
+// out past his fingers; between the two, its peak out in front of him; and
+// up over his head with it, down onto it, where his own will be (see
+// capGeo.ts). In two pieces, its front and peak and its panels, each its
+// own color (`colors`, `outs`).
+const CAP_BY = 0.38;
+const CAP_LIFT = 0.04;
+const CAP_ON = { f: 0.03, u: 0.85, over: 0.3 };
+export const CAP_PIECES = ["cap", "capBack"] as const;
+export const capBy = (
+	st: Pick<PlayerState, "x" | "y" | "z" | "yaw" | "cap">,
+	sk: Skeleton,
+	body: Body,
+	colors: readonly (readonly [number, number, number])[],
+	outs: readonly Float32Array[],
+): void => {
+	const c = st.cap!;
+	const R = gripIn(sk.armR);
+	const L = gripIn(sk.armL);
+	const { end, tip = end } = sk.armR;
+	const way = norm({ f: tip.f - end.f, s: tip.s - end.s, u: tip.u - end.u });
+	const mix = (a: number, b: number, w: number) => a + (b - a) * w;
+	const inHand = (k: "f" | "s" | "u") =>
+		mix(R[k] + way[k] * CAP_BY, (R[k] + L[k]) / 2, c.both);
+	const o = {
+		f: mix(inHand("f"), sk.head.f + CAP_ON.f, c.head),
+		s: mix(inHand("s"), sk.head.s, c.head),
+		u: mix(
+			inHand("u") + CAP_LIFT,
+			sk.head.u + body.headR * CAP_ON.u + CAP_ON.over * (1 - c.head),
+			c.head,
+		),
+	};
+	const X = { f: 1, s: 0, u: 0 };
+	const Z = { f: 0, s: 0, u: 1 };
+	for (const [i, piece] of CAP_PIECES.entries()) {
+		put(st, o, X, Z, colors[i]!, outs[i]!, 0, piece);
+	}
+};
+
 // HIS CHEST'S FRAME, as his body is carried in it (see meshBody.ts
 // poseBones): from the middle of his shoulders, up his spine from his hips,
 // out to his left square to that, and forward - his own frame.
