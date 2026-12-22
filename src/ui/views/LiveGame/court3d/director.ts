@@ -521,6 +521,10 @@ export type Act = {
 	// hands then) - his hands out in front for it till it comes, and in
 	// with it into the finish (see caughtArms).
 	caught?: number;
+	// A layup off a lob: caught up in the air (ms: the ball in his hands
+	// then) and laid in from up there - the same act, at the same moments:
+	// only the picture of it differs (see ARMS_LOBBED).
+	lobbed?: number;
 };
 // Something he says with an arm while the rest of him goes on with whatever
 // it is doing - running, sliding, dribbling: a point (at the man he has, or
