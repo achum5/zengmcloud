@@ -1995,6 +1995,13 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
+// HELD BACK: the rest of a game built beside its picture. On the machine that
+// deploys it, the phone's memory test (tools/court3d-memory/budget.ts gate)
+// had the tab at 1,611 to 2,058 MB at most over nine runs of it - its line
+// 1,780 - and 1,437 to 1,570 with the game built whole first; clearing up as
+// they go (clearUp.ts) took 300 MB off here and nothing there. So whole
+// first, behind the lead-in, till it holds less there too. 2026-12-22.
+const BUILDS_BESIDE: boolean = false;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
 const useBuiltFirst = (
@@ -2029,7 +2036,7 @@ const useBuiltFirst = (
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
 		// (Its picture can start on this one. The last there is, on a phone
 		// with no room to build beside it.)
-		const through = buildsBesideHere() ? at : parts.length - 1;
+		const through = BUILDS_BESIDE && buildsBesideHere() ? at : parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
