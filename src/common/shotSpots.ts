@@ -16,7 +16,15 @@
 // and the clock (the chart puts them where they would be - see chartShots).
 
 import { isCollegeGid } from "./college.ts";
-import { COLLEGE_MARKS, cornerLength } from "./courtMarks.ts";
+import { COLLEGE_MARKS, cornerLength, PRO_MARKS } from "./courtMarks.ts";
+import {
+	shootersOf,
+	shooterSpot,
+	streamOf,
+	type HowMade,
+	type Shooters,
+} from "./shooterSpots.ts";
+import type { FrozenRatings } from "./types.ts";
 
 export type ShotSpotPair = [depth: number, across: number];
 
@@ -49,78 +57,72 @@ const isHeave = (e: any): boolean =>
 	typeof e.clock === "number" &&
 	e.clock <= HEAVE_SECONDS;
 
-// A seeded stream, so a game's spots are the same however often they are
-// drawn (mulberry32).
-const streamOf = (seed: number) => {
-	let a = seed >>> 0;
-	return () => {
-		a = (a + 0x6d2b79f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-	};
-};
-
 const tenth = (v: number) => Math.round(v * 10) / 10;
 
-// A college game's threes, behind the college line (see courtMarks.ts): the
-// arc 22 ft 1.75 in, the corners 21 ft 7.875 in from the basket - out past it
-// by as much as a pro three is past the pro line, the corner ones in the
-// shorter straight part along the sideline (under 10 ft from the baseline).
+// Behind the college line (see courtMarks.ts), the arc 22 ft 1.75 in and the
+// corners 21 ft 7.875 in from the basket: a shade fewer of a college game's
+// threes come from its shorter corners (under 10 ft up the sideline), and the
+// ones round the arc from closer to the line - as spread as the pros', by
+// range and by who takes them, over the first few feet of it.
 const COLLEGE_CORNER_DEPTH = cornerLength(COLLEGE_MARKS, RIM_DEPTH) - 1;
 const COLLEGE_CORNER_ACROSS = COURT_H / 2 - COLLEGE_MARKS.corner;
-const collegeThree = (rng: () => number): ShotSpotPair => {
-	const rand = (lo: number, hi: number) => lo + rng() * (hi - lo);
-	if (rng() < 0.22) {
-		const off = rand(0.75, 1.55);
-		const across = COLLEGE_CORNER_ACROSS - off;
-		return [
-			tenth(rand(2.5, COLLEGE_CORNER_DEPTH)),
-			tenth(rng() < 0.5 ? across : COURT_H - across),
-		];
-	}
-	const r = rand(COLLEGE_MARKS.arc + 1.2, COLLEGE_MARKS.arc + 3);
-	const th = (rand(30, 150) * Math.PI) / 180;
+const COLLEGE_CORNER_MORE = -0.22;
+const collegeOut = (past: number) =>
+	1.2 + 1.8 * (1 - Math.exp(-(past - 1.2) / 1.7));
+
+const atPlace = (r: number, round: number, side: -1 | 1): ShotSpotPair => {
+	const th = (round * Math.PI) / 180;
 	return [
-		tenth(Math.min(44, Math.max(1.5, RIM_DEPTH + r * Math.sin(th)))),
-		tenth(Math.min(47, Math.max(3, COURT_H / 2 + r * Math.cos(th)))),
+		tenth(Math.min(44, Math.max(1.5, RIM_DEPTH + r * Math.cos(th)))),
+		tenth(Math.min(47, Math.max(3, COURT_H / 2 + side * r * Math.sin(th)))),
 	];
 };
 
-// A place in the zone, drawn as the 3D court has always drawn one (see its
-// director's shotSpot): round the rim, out to the zone's distance - a three
-// from the corner a little over a quarter of the time. A college game's
-// threes from behind the college line.
+// A place in the zone: at the rim, a step off it on any side; further out,
+// where a man like him takes it from (see shooterSpots.ts), his feet on the
+// zone's side of the line - behind it for a three, inside it for a two.
 const drawSpot = (
 	zone: Zone,
 	rng: () => number,
-	college = false,
+	college: boolean,
+	pid: number,
+	how: HowMade,
+	shooters: Shooters,
 ): ShotSpotPair => {
 	const rand = (lo: number, hi: number) => lo + rng() * (hi - lo);
-	if (zone === "three" && college) {
-		return collegeThree(rng);
+	if (zone === "atRim") {
+		return atPlace(rand(2.4, 4.6), rand(0, 60), rng() < 0.5 ? -1 : 1);
 	}
-	if (zone === "three" && rng() < 0.28) {
+	const m = college ? COLLEGE_MARKS : PRO_MARKS;
+	const { corner, round, out, side } = shooterSpot(
+		zone,
+		pid,
+		how,
+		shooters,
+		rng,
+		college ? COLLEGE_CORNER_MORE : 0,
+	);
+	if (zone !== "three") {
+		// (The line runs closest to the rim along the sidelines.)
+		const most = Math.min(
+			m.arc - 1.2,
+			(m.corner - 1.2) / Math.sin((round * Math.PI) / 180),
+		);
+		return atPlace(Math.min(out, most), round, side);
+	}
+	if (corner !== undefined) {
+		const across = college
+			? COLLEGE_CORNER_ACROSS - rand(0.75, 1.55)
+			: rand(1.6, 2.1);
 		return [
-			tenth(rand(2.5, 9)),
-			tenth(rng() < 0.5 ? rand(1.6, 2.1) : rand(47.9, 48.4)),
+			tenth(college ? Math.min(corner, COLLEGE_CORNER_DEPTH) : corner),
+			tenth(side < 0 ? across : COURT_H - across),
 		];
 	}
-	const [r0, r1, th0, th1] =
-		zone === "atRim"
-			? [2.4, 4.6, 30, 150]
-			: zone === "lowPost"
-				? [4.5, 9.5, 30, 150]
-				: zone === "midRange"
-					? [11, 19, 20, 160]
-					: [25.4, 27.2, 32, 148];
-	const r = rand(r0, r1);
-	const th = (rand(th0, th1) * Math.PI) / 180;
-	return [
-		tenth(Math.min(44, Math.max(1.5, RIM_DEPTH + r * Math.sin(th)))),
-		tenth(Math.min(47, Math.max(3, COURT_H / 2 + r * Math.cos(th)))),
-	];
+	const r = m.arc + (college ? collegeOut(out) : out);
+	// (Not off the floor: as far round as there is room behind the line.)
+	const widest = (Math.asin(Math.min(1, 22.6 / r)) * 180) / Math.PI;
+	return atPlace(r, Math.min(round, widest), side);
 };
 
 export const spotOf = (e: any): ShotSpotPair | undefined => {
@@ -135,22 +137,63 @@ export const spotOf = (e: any): ShotSpotPair | undefined => {
 		: undefined;
 };
 
-// Straight after the sim: a spot on every shot that gets one, in place.
-export const pickShotSpots = (events: unknown, gid: number): void => {
+// Lines that are not a play's own (see the court's isLineItem).
+const NOT_A_LINE = new Set(["stat", "timeouts", "init"]);
+// A shot's result: the next line of play after it.
+const resultAt = (list: any[], i: number): number => {
+	let j = i + 1;
+	while (
+		j < list.length &&
+		(!list[j] ||
+			typeof list[j].type !== "string" ||
+			NOT_A_LINE.has(list[j].type) ||
+			(list[j].type === "sub" && list[j].silent))
+	) {
+		j += 1;
+	}
+	return j;
+};
+const isMake = (result: any): boolean =>
+	typeof result?.type === "string" && /^(fg|tp)/.test(result.type);
+
+// Straight after the sim: a spot on every shot that gets one, in place - by
+// who takes it, given the men's ratings (as they stood at tip-off) and the
+// league's three-point tendency.
+export const pickShotSpots = (
+	events: unknown,
+	gid: number,
+	{ ratings, era }: { ratings?: FrozenRatings; era?: number } = {},
+): void => {
 	if (!Array.isArray(events)) {
 		return;
 	}
 	const rng = streamOf(Math.imul(gid + 1, 2654435761) ^ 0x5bd1e995);
 	const college = isCollegeGid(gid);
-	for (const e of events) {
+	const shooters = shootersOf(
+		events.flatMap((e) =>
+			SPOT_ZONE[e?.type] !== undefined && typeof e.pid === "number"
+				? [e.pid]
+				: [],
+		),
+		ratings,
+		college ? 1 : era,
+	);
+	for (let i = 0; i < events.length; i++) {
+		const e = events[i];
 		if (!e || typeof e !== "object") {
 			continue;
 		}
-		const zone = SPOT_ZONE[(e as any).type];
+		const zone = SPOT_ZONE[e.type];
 		if (zone === undefined || isHeave(e) || spotOf(e)) {
 			continue;
 		}
-		(e as any).spot = drawSpot(zone, rng, college);
+		const result = events[resultAt(events, i)];
+		const how: HowMade = !isMake(result)
+			? "missed"
+			: typeof result.pidAst === "number"
+				? "assisted"
+				: "own";
+		e.spot = drawSpot(zone, rng, college, e.pid, how, shooters);
 	}
 };
 
@@ -197,9 +240,6 @@ export type ChartShot = {
 	three: boolean;
 };
 
-// Lines that are not a play's own (see the court's isLineItem).
-const NOT_A_LINE = new Set(["stat", "timeouts", "init"]);
-
 // THE SHOT CHART, off a game's lines: each shot where it was taken from, its
 // result the next line. Putbacks and tip-ins at the rim, heaves out by how
 // long was left, each from a stream of the shot's own - the same on every
@@ -220,16 +260,7 @@ export const chartShots = (events: unknown): ChartShot[] | undefined => {
 		) {
 			continue;
 		}
-		let j = i + 1;
-		while (
-			j < list.length &&
-			(!list[j] ||
-				typeof list[j].type !== "string" ||
-				NOT_A_LINE.has(list[j].type) ||
-				(list[j].type === "sub" && list[j].silent))
-		) {
-			j += 1;
-		}
+		const j = resultAt(list, i);
 		const result = list[j];
 		if (!result) {
 			continue;
@@ -263,7 +294,7 @@ export const chartShots = (events: unknown): ChartShot[] | undefined => {
 			side,
 			x: tenth(side === 0 ? at[0] : COURT_W - at[0]),
 			y: tenth(side === 0 ? at[1] : COURT_H - at[1]),
-			made: typeof result.type === "string" && /^(fg|tp)/.test(result.type),
+			made: isMake(result),
 			three: e.type === "fgaTp" || e.type === "fgaTpFake",
 		});
 	}

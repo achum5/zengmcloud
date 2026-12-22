@@ -50,6 +50,7 @@ import { makeScratch, makeSpriteCache, releaseSprites } from "./sprite.ts";
 import {
 	finalStretchAt,
 	formatGameClock,
+	adTurnAt,
 	gameClockAt,
 	periodAt,
 	shotClockAt,
@@ -553,7 +554,8 @@ export type Painted = {
 	courtside: ArenaPaint["courtside"];
 	scorersTable: ArenaPaint["table"];
 	stanchion: ArenaPaint["stanchion"];
-	stanchionAds: ArenaPaint["stanchionAds"];
+	basketPrint: ArenaPaint["basketPrint"];
+	adPlan: ArenaPaint["adPlan"];
 	boards: ArenaPaint["boards"];
 	jumbotron: ArenaPaint["jumbotron"];
 	rafters: ArenaPaint["rafters"];
@@ -2161,6 +2163,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			shotClock: shotText,
 			score: staging && !resting ? undefined : pc.score,
 			clock: clockText,
+			adTurn: p.clocks && adTurnAt(p.clocks, s.t),
 			period,
 			arena: {
 				court: lk.floor,
@@ -2169,7 +2172,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				courtside: pt.courtside,
 				table: pt.scorersTable,
 				stanchion: pt.stanchion,
-				stanchionAds: pt.stanchionAds,
+				basketPrint: pt.basketPrint,
+				adPlan: pt.adPlan,
 				boards: pt.boards,
 				jumbotron: pt.jumbotron,
 				rafters: pt.rafters,

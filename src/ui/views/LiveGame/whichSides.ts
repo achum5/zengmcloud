@@ -54,27 +54,98 @@ export const whichSides = ({
 				: undefined,
 		);
 	}
+	return filled({ slots, many, games, ok: (gid) => free(gid, slots), swap });
+};
+
+// The empty places filled with the most exciting there are - and, if it may
+// be (`swap`), the least exciting of them changed for one with far more in it.
+const filled = ({
+	slots,
+	many,
+	games,
+	ok,
+	keep,
+	swap,
+}: {
+	slots: (number | undefined)[];
+	many: number;
+	games: readonly SideGame[];
+	ok: (gid: number) => boolean;
+	// Not that one.
+	keep?: number;
+	swap: boolean;
+}): number[] => {
 	const rest = games
-		.filter(({ gid }) => free(gid, slots))
+		.filter(({ gid }) => ok(gid))
 		.toSorted((a, b) => b.heat - a.heat);
 	for (let i = 0; i < many; i++) {
 		slots[i] ??= rest.shift()?.gid;
 	}
 	const best = rest[0];
 	if (swap && best) {
-		let least = 0;
-		const heatAt = (i: number) => heats.get(slots[i]!) ?? 0;
-		for (let i = 1; i < many; i++) {
-			if (heatAt(i) < heatAt(least)) {
-				least = i;
-			}
-		}
-		if (
-			best.heat > FAR_MORE * heatAt(least) &&
-			best.heat > heatAt(least) + FAR_MORE_BY
-		) {
+		const least = leastOf(slots, games, keep);
+		const heat = heatIn(games, slots[least]);
+		if (best.heat > FAR_MORE * heat && best.heat > heat + FAR_MORE_BY) {
 			slots[least] = best.gid;
 		}
 	}
 	return slots.filter((gid) => gid !== undefined);
+};
+
+const heatIn = (games: readonly SideGame[], gid: number | undefined) =>
+	games.find((game) => game.gid === gid)?.heat ?? 0;
+
+// Where the least exciting of them is.
+const leastOf = (
+	slots: readonly (number | undefined)[],
+	games: readonly SideGame[],
+	keep?: number,
+) => {
+	let least = keep !== undefined && slots[0] === keep ? 1 : 0;
+	for (let i = least + 1; i < slots.length; i++) {
+		if (
+			slots[i] !== keep &&
+			heatIn(games, slots[i]) < heatIn(games, slots[least])
+		) {
+			least = i;
+		}
+	}
+	return least;
+};
+
+// THE QUAD BOX's: the one chosen (`on`) and the most exciting of the rest, all
+// of a size. Choosing one that is in it moves nothing; one that isn't takes an
+// empty place, or the least exciting one's, and is never changed for another.
+export const whichInQuad = ({
+	was,
+	on,
+	games,
+	many,
+	swap = false,
+}: {
+	was: readonly number[];
+	on: number | undefined;
+	games: readonly SideGame[];
+	many: number;
+	swap?: boolean;
+}): number[] => {
+	const here = (gid: number) => games.some((game) => game.gid === gid);
+	const slots: (number | undefined)[] = was
+		.slice(0, many)
+		.map((gid) => (here(gid) ? gid : undefined));
+	while (slots.length < many) {
+		slots.push(undefined);
+	}
+	if (on !== undefined && here(on) && !slots.includes(on)) {
+		const empty = slots.indexOf(undefined);
+		slots[empty < 0 ? leastOf(slots, games) : empty] = on;
+	}
+	return filled({
+		slots,
+		many,
+		games,
+		ok: (gid) => !slots.includes(gid),
+		keep: on,
+		swap,
+	});
 };

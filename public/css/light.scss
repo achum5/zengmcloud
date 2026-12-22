@@ -2780,6 +2780,13 @@ tr.table-warning:hover > td {
 .live-score-status-quiet {
 	color: var(--bs-secondary-color);
 }
+// (Among live ones and ones to come: League Hub's DayScores.)
+.live-score-final {
+	padding: 0.125rem 0.3125rem;
+	border-radius: 0.1875rem;
+	background: var(--bs-body-color);
+	color: var(--bs-body-bg);
+}
 .live-score-label {
 	font-weight: 600;
 }
@@ -2872,6 +2879,25 @@ tr.table-warning:hover > td {
 	@include media-breakpoint-up(lg) {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
+}
+// (All of a size: the quad box, each as big as quadCell.ts says, the last of
+// three in the middle.)
+.live-quad {
+	position: relative;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 4px;
+	margin: 0 auto;
+}
+.live-side-on::after {
+	content: "";
+	position: absolute;
+	z-index: 2;
+	inset: 0;
+	border: 3px solid var(--bs-danger);
+	border-radius: inherit;
+	pointer-events: none;
 }
 .live-side {
 	position: relative;

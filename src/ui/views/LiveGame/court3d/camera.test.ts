@@ -524,18 +524,33 @@ describe("3D boards", () => {
 describe("the scorer's table", () => {
 	// (As at a real game: the building's chants are for the boards up over
 	// the crowd.)
-	test("the sponsors and the team by turns, but for a big play or a win", () => {
+	test("the sponsor whose turn it is, but for a big play or a win", () => {
 		const { tl } = game("a");
-		const seen = new Set<string>();
+		let sponsors = 0;
 		for (let t = 0; t < tl.beats.at(-1)!.end; t += 500) {
-			const screen = floorBoardAt(tl, t);
-			seen.add(screen);
-			if (!/^(ad\d|name)$/.test(screen)) {
+			const screen = floorBoardAt(tl, t, "ad12");
+			if (screen === "ad12") {
+				sponsors += 1;
+			} else {
 				assert.include(["three", "dunk", "andOne", "block", "win"], screen);
 				assert.strictEqual(boardAt(tl, t), screen);
 			}
 		}
-		assert.includeMembers([...seen], ["ad0", "ad1", "ad2", "ad3", "name"]);
+		assert.isAbove(sponsors, 100);
+	}, 60_000);
+
+	test("the boards over the crowd: a sponsor with the home team on the ball", () => {
+		const { tl } = game("a");
+		const seen = new Set<string>();
+		for (let t = 0; t < tl.beats.at(-1)!.end; t += 500) {
+			const screen = boardAt(tl, t, "ad3", true);
+			seen.add(screen);
+			// (Whatever else is on them is there without a sponsor too.)
+			if (screen !== "ad3") {
+				assert.strictEqual(boardAt(tl, t, "ad3"), screen);
+			}
+		}
+		assert.includeMembers([...seen], ["ad3", "defense"]);
 	}, 60_000);
 });
 

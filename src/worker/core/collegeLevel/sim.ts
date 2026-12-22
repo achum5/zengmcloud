@@ -426,8 +426,8 @@ export const simCollegeGames = async (
 
 	// The games with every play kept (the watched one, the recap video's,
 	// Auto-Save Replays'):
-	// where every shot was taken from, on its line, and each man's 3D
-	// ratings at tip-off (before his injuries are written), as for a pro
+	// each man's 3D ratings at tip-off (before his injuries are written) and,
+	// by them, where every shot was taken from, on its line - as for a pro
 	// game's (play.ts cbSaveResults).
 	const liveResult = live === undefined ? undefined : played.get(live);
 	const withPlays = schedule.flatMap((game) => {
@@ -436,9 +436,6 @@ export const simCollegeGames = async (
 			? [{ game, result }]
 			: [];
 	});
-	for (const { result } of withPlays) {
-		pickShotSpots(result.playByPlay!, result.gid);
-	}
 	let tipOffs = new Map<number, FrozenRatings>();
 	if (withPlays.length > 0) {
 		try {
@@ -452,6 +449,11 @@ export const simCollegeGames = async (
 		} catch (error) {
 			console.error("Failed to read the 3D ratings at tip-off", error);
 		}
+	}
+	for (const { result } of withPlays) {
+		pickShotSpots(result.playByPlay!, result.gid, {
+			ratings: tipOffs.get(result.gid),
+		});
 	}
 
 	// The night's recap video's games: cut to their recap plays now, while

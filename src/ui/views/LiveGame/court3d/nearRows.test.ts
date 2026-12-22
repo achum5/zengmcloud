@@ -19,7 +19,13 @@ const load = async (file: string) => {
 const at = (y: number, z: number) => ({ pos: { x: 47, y, z } }) as Camera;
 // (The TV camera's stand: see cameraView.ts SPOT_STANDS.)
 const TV = at(145, 36);
-const BUILDINGS = ["bowl", "bowl-garden", "bowl-cleveland", "bowl-college2"];
+const BUILDINGS = [
+	"bowl",
+	"bowl-garden",
+	"bowl-cleveland",
+	"bowl-charlotte",
+	"bowl-college2",
+];
 
 describe("the near side's front rows", () => {
 	test("in every building, one behind and over another, from the front of the stands", async () => {

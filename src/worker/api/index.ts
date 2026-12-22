@@ -1,7 +1,7 @@
 import { gameStoryOf } from "../views/dailyScheduleHub.ts";
 import { gamesLikeliestWatched } from "../util/courtGamesAhead.ts";
 import { clockGamesWritten, liveClockGame } from "../util/clockGames.ts";
-import { replayBannerStyle, replayTeamBugs } from "../util/replayRealLooks.ts";
+import { replayBuilding, replayTeamBugs } from "../util/replayRealLooks.ts";
 import { coarseRules, collegeLine } from "../util/proCollege.ts";
 import { placeCollegePlayer } from "../core/collegeLevel/players.ts";
 import { playThroughCalendar } from "../core/game/classicDays.ts";
@@ -8734,12 +8734,7 @@ const playbackOf = async (gid: number, playByPlay: any[]) => {
 			boxScore.season,
 			boxScore.site,
 			__SPORT === "basketball"
-				? {
-						bannerStyle: await replayBannerStyle(
-							boxScore.teams[0].tid,
-							boxScore.season,
-						),
-					}
+				? await replayBuilding(boxScore.teams[0].tid, boxScore.season)
 				: {},
 		));
 	// A college game's: one of the college networks', what kind of game it

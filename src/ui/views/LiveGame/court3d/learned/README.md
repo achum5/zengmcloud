@@ -179,6 +179,17 @@ nothing else to do is kept to the smoothest way to his key (`KEY_W`,
 is going (`FORM_WAY`), and laid again as he sets off in behind the help
 (`keyIn` in `engine.ts`).
 
+**Where the five stand** (`spacing.ts`, `../setUps.ts`). Laid again at every
+catch, each pick a shade in, the five ended a step nearer the rim than NBA
+ones; each place counts for what brings ours to theirs at the next catch and
+at the shot (`FORM_PLACE`, fitted a round at a time on plays played on from
+NBA starts). A trip comes up into one of 160 NBA set-ups (`pickSetUp`), the one
+its men suit. The nets are of 2015-16: a man stands out at the arc as much more
+than then as his league's sim has him shoot more threes than a man of his
+ratings did (`outMore`), and the men out there as much farther back
+(`deeper`), by the league's own three-point tendency. `settings.formPlace`
+all 0 turns the first off.
+
 **Where a pass is caught** (`catchWhere.ts`, `placeOdds` in `engine.ts`). The
 planner has men who won't shoot it catch the next pass in by the rim twice as
 often as NBA ones, and its places spread past where a man can be by then. Each
@@ -296,6 +307,17 @@ the way there asks (`paceToGo`). And on a trip with no pass credited, a mate
 far from the shooter is given it less, the less time there is to the shooter's
 own touch (`ownWay` in `ownTouch.ts`, `settings.ownWay`). Fitted on 2,102 trips
 of 21 SportVU games, checked by playing the same trips on from the same starts.
+
+**Ball screens are set out top.** One in four was set inside 18 ft of the rim
+(NBA 4 in 100), where nobody rolls. A man to hold the ball a while is laid out
+where NBA men threw it from (`throwFrom.ts`, `settings.throwFrom`); with a
+screen on its way he goes in no faster than they did (`comeIn.ts`,
+`settings.comeInW`); and as he goes in without it, it stays
+on only as often as one is set for a man that far in; else it is called off
+(`screenOff.ts`, `settings.screenOff`). Whether one comes in the first second
+after a catch, whose and when, is settled as the pass is thrown, so its
+screener is on his way by then (`passScreen.ts`, `settings.passScreen`). Fitted
+on 48 SportVU games, checked against 21 others (`throwFrom.ts` on the 21).
 
 **A pass is let go as NBA ones were.** Due to throw it, a man waits for the way
 to open by how open NBA ways were from there: by the rim they are tight, and

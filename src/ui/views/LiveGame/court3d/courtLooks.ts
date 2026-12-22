@@ -15,14 +15,14 @@ import {
 	paintBench,
 	paintBoards,
 	paintRafters,
-	paintStanchionAd,
+	paintBasketPrint,
 	paintChairCrest,
 	paintStanchionPanel,
 	paintStands,
 	paintTable,
 	teamColor,
 } from "./arena.ts";
-import { type ArenaAd, adsFor } from "./arenaAds.ts";
+import { type AdPlan, adPlanFor } from "./arenaAds.ts";
 import { type BoardFace, boardFacesIn } from "./boardArt.ts";
 import { facesOnBoards } from "./boardScreens.ts";
 import { arenaSpecFor } from "./arenaSpec.ts";
@@ -169,6 +169,9 @@ export type LooksOf = {
 	playoffs: boolean;
 	ball: RealBall | undefined;
 	practiceGym: unknown;
+	// The sponsors on its boards that night, if not the home team's own (a
+	// national network's game: see NationalBroadcast.arenaAds).
+	boardAds: CourtStyle["arenaAds"] | undefined;
 	ownScene: boolean;
 	roster: RosterPlayer[];
 	starters: [number[], number[]];
@@ -190,6 +193,7 @@ export const sameLooks = (a: LooksOf | undefined, b: LooksOf): boolean =>
 	a.playoffs === b.playoffs &&
 	a.ball === b.ball &&
 	a.practiceGym === b.practiceGym &&
+	a.boardAds === b.boardAds &&
 	a.ownScene === b.ownScene &&
 	a.roster === b.roster &&
 	sameList(a.starters[0], b.starters[0]) &&
@@ -205,6 +209,7 @@ const NO_LOOKS: LooksOf = {
 	playoffs: false,
 	ball: undefined,
 	practiceGym: undefined,
+	boardAds: undefined,
 	ownScene: false,
 	roster: [],
 	starters: [[], []],
@@ -237,6 +242,9 @@ const boardsWhenSeen = (
 		get table() {
 			return of().table;
 		},
+		get basket() {
+			return of().basket;
+		},
 	};
 };
 
@@ -257,9 +265,18 @@ type BuildingPaint = Omit<
 	Painted,
 	"rafters" | "banners" | "jumbotron" | "bowl" | keyof SignsPaint
 >;
+// How big a building's sign is kept (about as many px as it is shown in).
+const SIGN_PX = 600;
+// (The sponsors' pictures, no longer than this: as fine as the boards show
+// them.)
+const AD_PICTURE_PX = 256;
+
 // Its boards' share of it: painted again as the logo, the sponsors'
 // pictures and the lettering come in.
-type SignsPaint = Pick<Painted, "boards" | "stanchion" | "stanchionAds">;
+type SignsPaint = Pick<
+	Painted,
+	"boards" | "stanchion" | "basketPrint" | "adPlan"
+>;
 
 // None of it, in a room of its own (see noArenaIn).
 const buildingNone = (): BuildingPaint => {
@@ -475,6 +492,8 @@ export const makeCourtLooks = ({
 	let arts: [KitArt?, KitArt?] = [];
 	let crests: [PicCanvas?, PicCanvas?] = [];
 	let adPictures = new Map<string, PicCanvas>();
+	// (The building's name as its own signs have it: see VenueName.)
+	let signPicture: PicCanvas | undefined;
 	let facesIn = "";
 	let fans: CrowdFace[] | undefined;
 	let bannerLogos = new Map<string, PicCanvas>();
@@ -608,7 +627,7 @@ export const makeCourtLooks = ({
 			readonly [ReturnType<typeof dressKit>, ReturnType<typeof dressKit>]
 		>();
 	const paintOf = memoCell<BuildingPaint>();
-	const adsOf = memoCell<ArenaAd[]>();
+	const adsOf = memoCell<AdPlan>();
 	const signsOf = memoCell<SignsPaint>();
 	const raftersOf = memoCell<Painted["rafters"]>();
 	const bannersOf = memoCell<Painted["banners"]>();
@@ -630,6 +649,7 @@ export const makeCourtLooks = ({
 	const onArts = effectCell();
 	const onCrests = effectCell();
 	const onAds = effectCell();
+	const onSign = effectCell();
 	const onBoardFaces = effectCell();
 	const onFans = effectCell();
 	const onBannerLogos = effectCell();
@@ -644,6 +664,7 @@ export const makeCourtLooks = ({
 		onArts,
 		onCrests,
 		onAds,
+		onSign,
 		onBoardFaces,
 		onFans,
 		onBannerLogos,
@@ -898,7 +919,7 @@ export const makeCourtLooks = ({
 		// The team's own pictures for its arena ads, once loaded (see adsFor).
 		const ownAds: CourtStyle["arenaAds"] = host
 			? undefined
-			: home?.court?.arenaAds;
+			: (of.boardAds ?? home?.court?.arenaAds);
 		adURLs = (ownAds ?? [])
 			.map((a) => a.imageURL)
 			.filter((u): u is string => !!u)
@@ -920,15 +941,22 @@ export const makeCourtLooks = ({
 			bare ? buildingNone() : paintBuilding(away, home, night, gid, fans, host),
 		);
 		// The building's sponsors (see adsFor), and what is on its boards.
-		const ads = adsOf([gid, adPictures], () =>
-			adsFor(
+		const plan = adsOf([gid, adPictures], () =>
+			adPlanFor(
 				host ? `site|${host.region}` : (home?.abbrev ?? home?.name ?? ""),
 				(host ?? home)?.colors,
 				ownAds,
 				(url) => adPictures.get(url),
 			),
 		);
-		boardFaces = bare ? "" : facesOnBoards(host ?? home, ads).join(" ");
+		const { ads } = plan;
+		boardFaces = bare
+			? ""
+			: facesOnBoards(host ?? home, [
+					...ads,
+					...plan.plates,
+					...[plan.arm, plan.pad].filter((ad) => ad !== undefined),
+				]).join(" ");
 		const signs = signsOf(
 			[gid, ads, crests[1], facesIn, bare],
 			(): SignsPaint => {
@@ -936,7 +964,8 @@ export const makeCourtLooks = ({
 					return {
 						boards: arenaNone().boards,
 						stanchion: undefined,
-						stanchionAds: undefined,
+						basketPrint: undefined,
+						adPlan: undefined,
 					};
 				}
 				const b = host ?? {
@@ -945,13 +974,16 @@ export const makeCourtLooks = ({
 					region: home?.region,
 					colors: home?.colors,
 				};
+				const stanchion = paintStanchionPanel(b, b.colors?.[0] ?? "#8c1d40");
 				return {
-					stanchion: paintStanchionPanel(b, b.colors?.[0] ?? "#8c1d40"),
-					stanchionAds: ads.map((ad) => paintStanchionAd(ad)),
+					stanchion,
+					basketPrint: paintBasketPrint(stanchion, plan.pad, plan.arm),
+					adPlan: plan,
 					boards: boardsWhenSeen(() =>
 						paintBoards({
 							home: b,
 							ads,
+							plates: plan.plates,
 							...(crests[1] && !host ? { logo: crests[1] } : {}),
 						}),
 					),
@@ -1022,7 +1054,7 @@ export const makeCourtLooks = ({
 		// The board over center court, its screens painted as they come up -
 		// again once the logos are in. (Or, a building with its own boards,
 		// those - see bowlData.ts COLLEGE_BOWLS.)
-		const boardKey = [gid, crests, ads, facesIn, bowlKey, indoors];
+		const boardKey = [gid, crests, ads, facesIn, bowlKey, indoors, signPicture];
 		const jumbotron = jumbotronOf(boardKey, () => {
 			if (indoors) {
 				return undefined;
@@ -1034,6 +1066,7 @@ export const makeCourtLooks = ({
 				name: home?.name,
 				region: home?.region,
 				colors: home?.colors,
+				...(of.arena?.named ? { arena: of.arena.named.name } : {}),
 			};
 			const a = {
 				abbrev: away?.abbrev,
@@ -1056,6 +1089,7 @@ export const makeCourtLooks = ({
 					...(host ? { host } : {}),
 					logos: crests,
 					ads,
+					...(signPicture ? { sign: signPicture } : {}),
 				},
 				board,
 			);
@@ -1495,9 +1529,26 @@ export const makeCourtLooks = ({
 				return;
 			}
 			let alive = true;
-			void picturesOf(urls).then((got) => {
+			void picturesOf(urls, AD_PICTURE_PX).then((got) => {
 				if (alive) {
 					adPictures = got;
+					touch();
+				}
+			});
+			return () => {
+				alive = false;
+			};
+		});
+		const sign = of.arena?.site ? undefined : of.arena?.named?.sign;
+		onSign.run([sign], () => {
+			if (!sign) {
+				signPicture = undefined;
+				return;
+			}
+			let alive = true;
+			void picturesOf([sign], SIGN_PX).then((got) => {
+				if (alive) {
+					signPicture = got.get(sign);
 					touch();
 				}
 			});

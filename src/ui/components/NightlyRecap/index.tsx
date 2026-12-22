@@ -463,7 +463,7 @@ const NightlyRecap = ({
 	version,
 	open,
 	onOpened,
-	slim,
+	button,
 	toCome,
 	onGames,
 	onBusy,
@@ -480,8 +480,8 @@ const NightlyRecap = ({
 	// Asked for from elsewhere on the page: the story, on this game.
 	open?: { gid: number };
 	onOpened?: () => void;
-	// Its cover's head alone on a phone (StoryCover).
-	slim?: boolean;
+	// Its cover only a button (StoryCover).
+	button?: boolean;
 	// The night's games still to come, for its story's last word.
 	toCome?: UpcomingCardGame[];
 	// Told which games it has a story of.
@@ -887,7 +887,7 @@ const NightlyRecap = ({
 					/>
 				</VideoPop>
 			) : null}
-			<StoryCover night={night} slim={slim} onOpen={() => setStory({})} />
+			<StoryCover night={night} button={button} onOpen={() => setStory({})} />
 		</>
 	);
 };

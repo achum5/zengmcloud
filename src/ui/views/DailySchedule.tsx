@@ -27,7 +27,7 @@ import {
 	getDailyScheduleScroll,
 	setDailyScheduleScroll,
 } from "../util/dailyScheduleUiState.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
@@ -38,10 +38,9 @@ import {
 	WholeNight,
 	Wire,
 } from "../components/LeagueHub/FrontPage.tsx";
-import { arrangeFront } from "../components/LeagueHub/arrangeFront.ts";
-import { HeadlineList, Lead } from "../components/LeagueHub/HubTop.tsx";
+import { HeadlineList } from "../components/LeagueHub/HeadlineList.tsx";
+import { headlinesOf } from "../components/LeagueHub/headlinesOf.ts";
 import {
-	GameFoot,
 	HubFinalGame,
 	HubUpcomingGame,
 	underHeadline,
@@ -484,7 +483,7 @@ const DailySchedule = ({
 			</div>
 		) : null;
 
-	let noGamesMessage;
+	let noGamesMessage: ReactNode;
 	if (days.length === 0) {
 		noGamesMessage = (
 			<NoGamesMessage warnAboutDelete={season < currentSeason} />
@@ -692,31 +691,25 @@ const DailySchedule = ({
 		);
 	};
 
-	// THE FRONT (HubTop.tsx): the night's stories and the league's news, dealt
-	// out to a lead and a list of headlines.
+	// The league's news (HeadlineList.tsx).
 	const noGames = completed.length + upcoming.length + planned.length === 0;
-	const laidOut = useMemo(
+	const headlines = useMemo(
 		() =>
-			arrangeFront({
+			headlinesOf({
 				stories: front?.stories ?? [],
 				// (One gone live since is no longer to come.)
 				previews: previews.filter((preview) =>
 					playable.some((game) => game.gid === preview.gid),
 				),
 				news: front?.news ?? [],
-				noGames,
 			}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[front, previews, noGames, playable.length],
+		[front, previews, playable.length],
 	);
-	// Its leading game is on the page once: up there. So are the live ones
-	// the page's own picture and list have (LiveNow.tsx).
-	const onCards = <T extends { gid: number }>(games: T[]) =>
-		hubOn ? games.filter((game) => game.gid !== laidOut.leadGid) : games;
+	// (The live ones the page's own picture and list have: LiveNow.tsx.)
 	const cardsLive = tonight
 		? liveNow.filter((game) => !whosLive.has(game.gid) || game.teams[0].tid < 0)
 		: liveNow;
-	const cardsCompleted = onCards(completed);
 
 	// (Each side's best going in, home first, for a live game's picture.)
 	const liveMenOf = (gid: number): [any, any] => {
@@ -729,26 +722,109 @@ const DailySchedule = ({
 			: [undefined, undefined];
 	};
 
-	// (As many across as fit, whatever the night: all of it in sight.)
-	const gamesClass = "lh-games lh-finals lh-two";
-	// The night's games by where they stand, each group under its name once
-	// there's more than one. (The buttons that sim are at the bottom of the
-	// page, out of the way of a stray tap.)
-	const groups = [
-		cardsLive.length > 0 ? "Live" : undefined,
-		playable.length > 0 ? "Coming up" : undefined,
-		cardsCompleted.length > 0 ? "Final" : undefined,
-	].filter((name) => name !== undefined);
-	const groupHead = (name: (typeof groups)[number]) => (
-		<div className="lh-group-head">
-			<h2
-				className={clsx("lh-section-title", { "lh-lone": groups.length === 1 })}
+	const finalGame = (game: (typeof completed)[number]) => {
+		const liveHere = game.gid === liveBroadcastGid || whosLive.has(game.gid);
+		// In the hub, a played game as NBA.com's scoreboard
+		// shows one.
+		const card =
+			hubOn &&
+			!liveHere &&
+			!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
+		const note = game.note ? (
+			<GameNote
+				gid={game.gid}
+				note={
+					card
+						? underHeadline(game.note, storyOf.get(game.gid)?.headline)
+						: game.note
+				}
+				links={buildRecapLinksForGame(game, teamInfoOf, teamInfoCache)}
+			/>
+		) : null;
+		return (
+			<div
+				className={hubOn ? "lh-game" : "flex-grow-1"}
+				key={game.gid}
+				style={hubOn ? undefined : { maxWidth: 510 }}
 			>
-				{groups.length > 1 ? name : name === "Final" ? "Scores" : "Games"}
-			</h2>
-			{hubOn && name === groups[0] ? simToDay : null}
-		</div>
-	);
+				<div className={game.note ? "daily-game-with-note" : "daily-game"}>
+					{card ? (
+						<HubFinalGame
+							game={game}
+							note={game.note}
+							story={storyOf.get(game.gid)}
+							onStory={
+								storyGids.has(game.gid)
+									? () => setStoryOpen({ gid: game.gid })
+									: undefined
+							}
+						>
+							{note}
+						</HubFinalGame>
+					) : (
+						<ScoreBox className={hubOn ? "lh-box" : undefined} game={game} />
+					)}
+					{liveHere ? (
+						<div className="mt-1 d-flex align-items-center gap-2">
+							<LiveGameStatus gid={game.gid} />
+							<button
+								className="btn btn-sm btn-link p-0 border-0"
+								type="button"
+								onClick={() => {
+									liveActionHere(game.gid).onClick();
+								}}
+							>
+								Watch
+							</button>
+						</div>
+					) : null}
+					{card ? null : note}
+				</div>
+			</div>
+		);
+	};
+
+	// (A night of the round still to be drawn up: its games as they're planned.)
+	const plannedGame = (game: (typeof planned)[number]) => {
+		const x0 =
+			topPlayers.type === "byTid"
+				? topPlayers.playersByTid[game.teams[0].tid]
+				: undefined;
+		const x1 =
+			topPlayers.type === "byTid"
+				? topPlayers.playersByTid[game.teams[1].tid]
+				: undefined;
+		return (
+			<div className="lh-game" key={game.gid}>
+				<HubUpcomingGame
+					game={game}
+					players={x0 && x1 ? [x0[0], x1[0]] : undefined}
+					preview={undefined}
+					when={date ? formatGameDate(date, "monthDay") : ""}
+				/>
+			</div>
+		);
+	};
+
+	// EVERY GAME A CARD THE SAME SIZE, as many across as fit (Alex), under what
+	// it is: live, over or still to come (your own of those first).
+	const toCome = [
+		...[
+			...playable.filter(isOwnGame),
+			...playable.filter((game) => !isOwnGame(game)),
+		].map(upcomingGame),
+		...planned.map(plannedGame),
+	];
+	const groups = hubOn
+		? [
+				{ title: "Live", live: true, cards: cardsLive.map(upcomingGame) },
+				{ title: "Final", cards: completed.map(finalGame) },
+				{ title: "Coming up", cards: toCome },
+			].filter(({ cards }) => cards.length > 0)
+		: [];
+	// (A day all of one kind needs no telling apart.)
+	const grouped =
+		groups.length > 1 || (groups.length === 1 && liveNow.length > 0);
 
 	const scores = (
 		<>
@@ -767,24 +843,24 @@ const DailySchedule = ({
 						</p>
 					) : null}
 
-					{hubOn ? (
-						<>
-							{cardsLive.length > 0 ? (
-								<div className="lh-group">
-									{groupHead("Live")}
-									<div className={gamesClass} {...LIVE_LIST}>
-										{cardsLive.map(upcomingGame)}
+					{groups.length > 0 ? (
+						groups.map(({ title, live, cards }, i) => (
+							<section className="hub-group" key={title}>
+								{grouped ? (
+									<div className="lh-group-head">
+										<h2 className="lh-section-title">
+											{live ? <span className="hub-live-dot" /> : null}
+											{title} <small>{cards.length}</small>
+										</h2>
+										{i === 0 ? simToDay : null}
 									</div>
+								) : null}
+								<div className="lh-games lh-finals lh-two" {...LIVE_LIST}>
+									{cards}
 								</div>
-							) : null}
-							{playable.length > 0 ? (
-								<div className="lh-group">
-									{groupHead("Coming up")}
-									<div className={gamesClass}>{playable.map(upcomingGame)}</div>
-								</div>
-							) : null}
-						</>
-					) : upcoming.length > 0 ? (
+							</section>
+						))
+					) : !hubOn && upcoming.length > 0 ? (
 						<>
 							{upcomingAndCompleted ? <h2>Upcoming Games</h2> : null}
 							<div className="d-flex flex-wrap" style={{ gap: "1rem 2rem" }}>
@@ -793,124 +869,15 @@ const DailySchedule = ({
 						</>
 					) : null}
 
-					{/* A night of the round still to be drawn up: its games as
-					    they're planned. */}
-					{hubOn && planned.length > 0 ? (
-						<div className={gamesClass}>
-							{planned.map((game) => {
-								const x0 =
-									topPlayers.type === "byTid"
-										? topPlayers.playersByTid[game.teams[0].tid]
-										: undefined;
-								const x1 =
-									topPlayers.type === "byTid"
-										? topPlayers.playersByTid[game.teams[1].tid]
-										: undefined;
-								return (
-									<div className="lh-game" key={game.gid}>
-										<HubUpcomingGame
-											game={game}
-											players={x0 && x1 ? [x0[0], x1[0]] : undefined}
-											preview={undefined}
-											when={date ? formatGameDate(date, "monthDay") : ""}
-										/>
-									</div>
-								);
-							})}
-						</div>
-					) : null}
-
-					{cardsCompleted.length > 0 ? (
-						<div className={hubOn ? "lh-group" : undefined}>
-							{hubOn ? (
-								groupHead("Final")
-							) : upcomingAndCompleted ? (
+					{!hubOn && completed.length > 0 ? (
+						<>
+							{upcomingAndCompleted ? (
 								<h2 className="mt-3">Completed Games</h2>
 							) : null}
-
-							{/* (A night that's over too: its scores on the same cards
-							    as tonight's, Alex 12-15.) */}
-							<div
-								className={hubOn ? gamesClass : "d-flex flex-wrap"}
-								style={hubOn ? undefined : { gap: "1rem 2rem" }}
-							>
-								{cardsCompleted.map((game) => {
-									const liveHere =
-										game.gid === liveBroadcastGid || whosLive.has(game.gid);
-									// In the hub, a played game as NBA.com's scoreboard
-									// shows one.
-									const card =
-										hubOn &&
-										!liveHere &&
-										!isAllStarGame(game.teams[0].tid, game.teams[1].tid);
-									const note = game.note ? (
-										<GameNote
-											gid={game.gid}
-											note={
-												card
-													? underHeadline(
-															game.note,
-															storyOf.get(game.gid)?.headline,
-														)
-													: game.note
-											}
-											links={buildRecapLinksForGame(
-												game,
-												teamInfoOf,
-												teamInfoCache,
-											)}
-										/>
-									) : null;
-									return (
-										<div
-											className={hubOn ? "lh-game" : "flex-grow-1"}
-											key={game.gid}
-											style={hubOn ? undefined : { maxWidth: 510 }}
-										>
-											<div
-												className={
-													game.note ? "daily-game-with-note" : "daily-game"
-												}
-											>
-												{card ? (
-													<HubFinalGame
-														game={game}
-														story={storyOf.get(game.gid)}
-														onStory={
-															storyGids.has(game.gid)
-																? () => setStoryOpen({ gid: game.gid })
-																: undefined
-														}
-													>
-														{note}
-													</HubFinalGame>
-												) : (
-													<ScoreBox
-														className={hubOn ? "lh-box" : undefined}
-														game={game}
-													/>
-												)}
-												{liveHere ? (
-													<div className="mt-1 d-flex align-items-center gap-2">
-														<LiveGameStatus gid={game.gid} />
-														<button
-															className="btn btn-sm btn-link p-0 border-0"
-															type="button"
-															onClick={() => {
-																liveActionHere(game.gid).onClick();
-															}}
-														>
-															Watch
-														</button>
-													</div>
-												) : null}
-												{card ? null : note}
-											</div>
-										</div>
-									);
-								})}
+							<div className="d-flex flex-wrap" style={{ gap: "1rem 2rem" }}>
+								{completed.map(finalGame)}
 							</div>
-						</div>
+						</>
 					) : null}
 				</>
 			)}
@@ -920,20 +887,17 @@ const DailySchedule = ({
 	const { performers } = hub;
 
 	// (What a headline has told, no list under it tells again.)
-	const told = new Set([laidOut.lead, ...laidOut.headlines].map((x) => x?.key));
+	const told = new Set(headlines.map((x) => x.key));
 	const wire = (front?.wire ?? []).filter(
 		(e) => !told.has(`trade${e.eid}`) && !told.has(`signing${e.eid}`),
 	);
 	const injuries = hub.injuries.filter((x) => !told.has(`injury${x.pid}`));
 
-	// On a phone, the hub in tabs: the night's games with the one that leads
-	// them, the league's news, races and moves, and the standings (in the
-	// playoffs, the round).
-	const leadTab: HubTabId = laidOut.leadGid === undefined ? "league" : "games";
+	// On a phone, the hub in tabs: the night's games, the league's news, races
+	// and moves, and the standings (in the playoffs, the round).
 	const hubTabs: HubTabId[] = ["games"];
 	if (
-		(laidOut.lead && leadTab === "league") ||
-		laidOut.headlines.length > 0 ||
+		headlines.length > 0 ||
 		performers.length > 0 ||
 		wire.length > 0 ||
 		injuries.length > 0 ||
@@ -962,20 +926,6 @@ const DailySchedule = ({
 		});
 	};
 
-	// The leading game's line, and what there is to do about it.
-	const leadFinal = completed.find((game) => game.gid === laidOut.leadGid);
-	const leadFoot = leadFinal ? (
-		<GameFoot
-			game={leadFinal}
-			onStory={
-				storyGids.has(leadFinal.gid)
-					? () => setStoryOpen({ gid: leadFinal.gid })
-					: undefined
-			}
-			played
-			season={season}
-		/>
-	) : null;
 	const pane = (id: HubTabId, order: number, extra?: string) =>
 		clsx(PANE_ORDER[order], "lh-pane", extra, {
 			"lh-pane-shown": id === hubTab,
@@ -1033,17 +983,49 @@ const DailySchedule = ({
 		</AllLiveGames>
 	) : null;
 
-	const headlines =
-		laidOut.headlines.length > 0 ? (
+	const headlineList =
+		headlines.length > 0 ? (
 			<div className={pane("league", 4)}>
-				<HeadlineList items={laidOut.headlines} season={season} />
+				<HeadlineList items={headlines} season={season} />
 			</div>
 		) : null;
-	// (Without one, a night to come opens with its games.)
+	// The night's story. (Fetched again when a game played live goes final.)
+	const recap =
+		completed.length > 0 ? (
+			<NightlyRecap
+				version={completed.length}
+				season={season}
+				day={day}
+				college={college}
+				open={storyOpen}
+				onOpened={() => setStoryOpen(undefined)}
+				button
+				toCome={toComeHere}
+				onGames={(gids) => setStoryGids(new Set(gids))}
+			/>
+		) : null;
+	const long = completed.length + upcoming.length > LONG_NIGHT;
+	// The night's article, under its games (over a long night's, not a page and
+	// a half down).
+	const wholeNight =
+		dayNote && upcoming.length === 0 ? (
+			<WholeNight>
+				<LeadStory
+					day={day}
+					links={recapLinks}
+					note={dayNote}
+					season={season}
+					sentenceGames={sentenceGames}
+				/>
+			</WholeNight>
+		) : null;
+	// A game live, or watched: its picture over the rest. (Without one, a day
+	// opens with its games.)
 	const hasTop =
-		!!laidOut.lead ||
-		completed.length > 0 ||
-		(wide && !!livePicture && liveNow.length > 0);
+		wide &&
+		!!livePicture &&
+		allLive.gid !== undefined &&
+		(watch || liveNow.length > 0);
 
 	return (
 		<HubTeamsContext.Provider value={hubTeams}>
@@ -1072,6 +1054,7 @@ const DailySchedule = ({
 						date={date}
 						day={day}
 						nights={nights}
+						recap={recap}
 						season={season}
 						todayDate={collegeView?.todayDate}
 						todayDay={todayDay}
@@ -1092,74 +1075,33 @@ const DailySchedule = ({
 					<div
 						className={clsx("lh-grid hub", {
 							"lh-tabbed": hubTabs.length > 1,
-							"hub-long": completed.length + upcoming.length > LONG_NIGHT,
+							"hub-long": long,
 						})}
 						ref={gridRef}
 					>
 						{hasTop ? (
 							<div className="hub-top">
-								<div className="hub-front">
-									{wide ? livePicture : null}
-									{laidOut.lead ? (
-										<div
-											className={pane(leadTab, 2, "hub-lead-pane")}
-											id={
-												laidOut.leadGid === undefined
-													? undefined
-													: gameCardId(laidOut.leadGid)
-											}
-										>
-											<Lead
-												foot={leadFoot}
-												item={laidOut.lead}
-												note={leadFinal?.note}
-												season={season}
-											/>
-										</div>
-									) : null}
-									{dayNote && upcoming.length === 0 ? (
-										<div className={pane("games", 6)}>
-											<WholeNight>
-												<LeadStory
-													day={day}
-													links={recapLinks}
-													note={dayNote}
-													season={season}
-													sentenceGames={sentenceGames}
-												/>
-											</WholeNight>
-										</div>
-									) : null}
-								</div>
+								<div className="hub-front">{livePicture}</div>
 								<div className="hub-side">
-									{wide ? liveList : null}
-									{/* (Fetched again when a game played live goes final.) */}
-									{completed.length > 0 ? (
-										<div className={pane("games", 1, "lh-video")}>
-											<NightlyRecap
-												version={completed.length}
-												season={season}
-												day={day}
-												college={college}
-												open={storyOpen}
-												onOpened={() => setStoryOpen(undefined)}
-												slim
-												toCome={playable.filter((game) =>
-													game.teams.every((t) => t.tid >= 0),
-												)}
-												onGames={(gids) => setStoryGids(new Set(gids))}
-											/>
-										</div>
-									) : null}
-									{headlines}
+									{liveList}
+									{headlineList}
 								</div>
 							</div>
 						) : null}
 						<div className={pane("games", 4, "lh-scores")}>
-							{groups.length === 0 ? (
-								<h2 className="lh-section-title lh-lone">Games</h2>
-							) : null}
+							{grouped ? null : (
+								<div className="lh-group-head">
+									<h2 className="lh-section-title lh-lone">
+										{upcoming.length === 0 && completed.length > 0
+											? "Scores"
+											: "Games"}
+									</h2>
+									{simToDay}
+								</div>
+							)}
+							{long ? wholeNight : null}
 							{scores}
+							{long ? null : wholeNight}
 						</div>
 						{/* The league around them: the tables, the races and the night's
 						    best, its moves and who's hurt. */}
@@ -1206,7 +1148,7 @@ const DailySchedule = ({
 								) : null}
 							</div>
 							<div className="hub-col">
-								{hasTop ? null : headlines}
+								{hasTop ? null : headlineList}
 								{wire.length > 0 ? (
 									<div className={pane("league", 5)}>
 										<Wire wire={wire} />

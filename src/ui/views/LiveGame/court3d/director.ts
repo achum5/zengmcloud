@@ -85,7 +85,19 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
-import { mobPlaces } from "./mob.ts";
+import { mobPlaces, mobRows, mobSpot } from "./mob.ts";
+import {
+	comeAcross,
+	greetingOf,
+	havingMet,
+	LEAVE_PACE,
+	MEET_SPOTS,
+	type Mingler,
+	nextPair,
+	PACES,
+	stoodTo,
+	wantsOf,
+} from "./mingle.ts";
 import type { Beat } from "./timeline.ts";
 import type { PackedRuns, StrideCols } from "./runs.ts";
 import {
@@ -97,6 +109,7 @@ import {
 	lineOrder,
 	lineThrough,
 	meetFor,
+	wayOff,
 } from "./handshake.ts";
 import {
 	type ChairAt,
@@ -296,6 +309,7 @@ import {
 	finishOf,
 	type Finish,
 } from "../../../util/liveGameWording.basketball.ts";
+import { pickSetUp, type SetUp, SPOT_ORDERS } from "./setUps.ts";
 import { stagedEarly, stagingBeat } from "./stagingTick.ts";
 import { passHands } from "./passHands.ts";
 import { keepBodiesSolid } from "./solid.ts";
@@ -2317,20 +2331,23 @@ const DAP_BY = 3;
 // (Holding his line - see keepOff - from this long before he gets to where
 // they meet, ms.)
 const DAP_HOLD = 600;
-// How many of the other team each man daps up (the last of them, not
-// every man); and where two meet - spots round the middle of the floor,
-// rows of them staggered, eight feet or so apart, each kept for the two
-// there till they are through with each other.
-const DAP_ROUNDS = 3;
-// Neither of a pair walks nearer the other's spot than this (feet) on his
-// way to his own.
-const DAP_CLEAR = 1.4;
-const DAP_SPOTS: Pt[] = [-7.5, 0, 7.5].flatMap((dy) =>
-	[-16, -8, 0, 8, 16].map((dx) => ({
-		x: COURT_W / 2 + dx + (dy === 0 ? 0 : 4),
-		y: COURT_H / 2 + dy,
-	})),
-);
+// First there, he has his hand out for the other's this long before it (ms).
+const WAIT_FIVE = 600;
+// Back in his chair this long at least (ms) before he is up out of it again.
+const RISE_AFTER = 700;
+// THE BENCH OF A SIDE THAT HAS JUST WON IT AT THE BUZZER, or a series: up and
+// out from this long after the horn, the last of them this much later (ms),
+// this quick (feet a second).
+const STORM_FROM = 150;
+const STORM_SPREAD = 500;
+const STORM_PACE = 20;
+// The man who won it no nearer the edge of the floor than this (feet), with
+// all of them round him.
+const HERO_IN: Pt = { x: 10, y: 11 };
+// The champions, the hands shaken, together this far from the middle of the
+// floor (feet), for as long as the picture is on them (ms).
+const PARTY_ASIDE = 31;
+const PARTY_MS = 90_000;
 // The game's opening tip: the picture stays with the man who has won it this
 // long (ms) before it goes to the game's own camera.
 const TIP_WON_MS = 900;
@@ -3567,14 +3584,9 @@ const ARC_EDGE = 1.62;
 const DRIVE_ROOM = 7;
 const DRIVE_LANE = 3.5;
 // Where a man who has passed out of the lane gets back out to.
-// The ways round the five may take the motion set's spots (see fitSpots):
-// the point his own; the two wings either way; the two bigs either way.
-const SPOT_ORDERS = [
-	[0, 1, 2, 3, 4],
-	[0, 2, 1, 3, 4],
-	[0, 1, 2, 4, 3],
-	[0, 2, 1, 4, 3],
-];
+// A trip's set-up (see fitSpots) stands this long (ms) for the team it was
+// drawn for, unless the other has set up since.
+const SET_UP_MS = 12_000;
 // Every way of putting n men with n others.
 const permsOf = (n: number): number[][] => {
 	const out: number[][] = [];
@@ -3602,6 +3614,12 @@ const PERMS5 = permsOf(5);
 const MATCH_RANK = 7;
 // ... and on a break, matched up on the fly.
 const BREAK_MATCH_RANK = 2;
+// The man who gets the board off the trip's shot on the man who takes it: in
+// feet of running, as well (see matchUp). The one out on the shot with his
+// hand up is the last of the five to be in for the board - NBA defensive
+// rebounders off a jumper were on the shooter 8% of the time (1,058 of them,
+// 21 SportVU games); ours, matched up with no thought of it, 20%.
+const MATCH_BOARD = 12;
 // What every foot a man has to go to get to his part in a set costs, against
 // how badly he fits it (see castPlay): thirty feet, about a guard's part
 // played by a forward.
@@ -3706,6 +3724,9 @@ const RESPACE_SPOTS = [
 	"R_slot",
 	"top",
 ];
+// Farther from the rim than this (ft) as his team gets its own miss, he was on
+// his way back on defense: he comes back up to the arc (see spreadOut).
+const SPREAD_BACK = 29;
 // And a big in close, round the rim.
 const BIG_SPOTS = [
 	"L_dunker",
@@ -4105,6 +4126,8 @@ class Director {
 	// ends it) - a man on a run lets it out.
 	private readonly makesInARow = new Map<number, number>();
 	private readonly team = new Map<number, Side>();
+	// Those out hurt, in street clothes on the bench.
+	private readonly out = new Set<number>();
 	private readonly rank = new Map<number, number>();
 	private readonly skills = new Map<number, string[]>();
 	// Each man's ratings, where the game has them (see ratings.ts).
@@ -4258,7 +4281,14 @@ class Director {
 	// trip - mirrored side to side or not, and which wing and which of the
 	// two spots for the bigs each takes (`order`: the slot whose part each
 	// plays) - fitted to where they are when it starts (see fitSpots).
-	private spotFit?: { team: Side; flip: boolean; order: number[] };
+	// The set-up they come into, this trip's, and when it was drawn (ms).
+	private spotFit?: {
+		team: Side;
+		flip: boolean;
+		order: number[];
+		spots: SetUp;
+		drawn: number;
+	};
 	private lastClock: number | undefined;
 	// THE SIM'S OWN TIME (see onTime). The clock on screen as the last line
 	// that carried it left it: what the sim had there, how far ahead of that
@@ -4377,6 +4407,9 @@ class Director {
 	// Who is guarding whom this possession, once a switch has changed it from
 	// position against position.
 	private readonly guarding = new Map<number, number>();
+	// Who shoots at the end of the trip being staged, and who of theirs gets
+	// the board off it, if it is missed (see matchUp).
+	private boardOff: { shooter: number; by: number } | undefined;
 	// The runs that take a defender to where his man has him be, and whose man
 	// that is: in the end (see mark) he follows his man every step of the way.
 	private readonly marking = new Map<Move, number>();
@@ -4470,6 +4503,9 @@ class Director {
 	// ... moved by his own body, the new possession sim's way (see
 	// possession/follow.ts).
 	private readonly possession: boolean;
+	// How much its league shoots threes (threePointTendencyFactor), today's 1:
+	// see learned/spacing.ts.
+	private readonly era: number;
 
 	constructor(
 		events: RawEvent[],
@@ -4480,7 +4516,9 @@ class Director {
 		stakes?: Stakes,
 		step = false,
 		possession = false,
+		era = 1,
 	) {
+		this.era = era;
 		this.step = step;
 		this.possession = possession;
 		this.events = events;
@@ -4497,6 +4535,9 @@ class Director {
 		this.rng = makeCourtRng(`court|${gid ?? 0}`);
 		for (const p of players) {
 			this.team.set(p.pid, p.team);
+			if (p.out) {
+				this.out.add(p.pid);
+			}
 			this.rank.set(p.pid, POS_RANK[p.pos ?? ""] ?? 4);
 			if (p.skills) {
 				this.skills.set(p.pid, p.skills);
@@ -10118,23 +10159,46 @@ class Director {
 	// ---- formations -----------------------------------------------------------
 
 	private setSpots(team: Side, motion: number): Pt[] {
-		const phase =
-			MOTION_OFFENSE_SPOTS[Math.min(MOTION_OFFENSE_SPOTS.length - 1, motion)]!;
 		const fit = this.spotFit?.team === team ? this.spotFit : undefined;
+		const phase =
+			motion === 0 && fit
+				? fit.spots
+				: MOTION_OFFENSE_SPOTS[
+						Math.min(MOTION_OFFENSE_SPOTS.length - 1, motion)
+					]!;
 		return phase.map((_, j) => {
 			const s = phase[fit?.order[j] ?? j] ?? phase[j]!;
 			return spot(team, s.depth, fit?.flip ? COURT_H - s.across : s.across);
 		});
 	}
 
-	// THE SIDE HE IS ON. Coming up the floor into the set, a man takes the
+	// WHERE THEY SET UP, AND THE SIDE HE IS ON. Coming up the floor the five
+	// come into a set-up of the trip's own (see setUps.ts) - and a man takes the
 	// spot on the side he is already on: the set is run to whichever side
 	// fits the five as they are, and the two wings - and the two bigs - take
 	// whichever of their two spots is nearer. Nobody runs the width of the
 	// floor across his teammates to get to his.
 	private fitSpots(team: Side) {
 		const men = this.slots(team);
-		const phase = MOTION_OFFENSE_SPOTS[0]!;
+		// (Looked at again on their way up: the same one.)
+		const was = this.spotFit;
+		const same =
+			was?.team === team &&
+			this.T >= was.drawn &&
+			this.T - was.drawn < SET_UP_MS;
+		const drawn = same ? was.drawn : this.T;
+		const phase = same
+			? was.spots
+			: men.length === 5
+				? pickSetUp(
+						men.map((pid) => ({
+							across: this.posOf(pid).y,
+							ratings: this.rated.get(pid),
+						})),
+						(k) => hash01(k * 61 + men[0]!, Math.round(drawn)),
+						this.era,
+					)
+				: MOTION_OFFENSE_SPOTS[0]!;
 		let best: { flip: boolean; order: number[]; cost: number } | undefined;
 		for (const flip of [false, true]) {
 			for (const order of SPOT_ORDERS) {
@@ -10152,7 +10216,13 @@ class Director {
 			}
 		}
 		if (best) {
-			this.spotFit = { team, flip: best.flip, order: best.order };
+			this.spotFit = {
+				team,
+				flip: best.flip,
+				order: best.order,
+				spots: phase,
+				drawn,
+			};
 		}
 	}
 
@@ -10178,6 +10248,9 @@ class Director {
 					Math.abs(D.x - S.x) * 0.3 +
 					Math.abs((this.rank.get(d) ?? 4) - (this.rank.get(men[j]!) ?? 4)) *
 						rankCost;
+				if (this.boardOff?.by === d && this.boardOff.shooter === men[j]) {
+					cost += MATCH_BOARD;
+				}
 			}
 			if (!best || cost < best.cost - 0.01) {
 				best = { perm, cost };
@@ -17276,6 +17349,9 @@ class Director {
 	// men go with them - see findMen.)
 	// (So too the man who gets the next shot in there - the dump-off, a
 	// post-up: he stays in, not out to the arc and straight back in for it.)
+	// Whoever was on his way back on defense as it went up is needed up here
+	// again: he comes back up to an open spot on the arc, not stood out past
+	// it where the board found him.
 	private spreadOut(team: Side, rebounder: number, t: number, inside?: number) {
 		const rim = { x: rimX(team), y: COURT_H / 2 };
 		const ball = this.posOf(rebounder);
@@ -17286,7 +17362,8 @@ class Director {
 		men.forEach((pid, j) => {
 			const P = this.posOf(pid);
 			const big = (this.rank.get(pid) ?? 4) >= 6 || pid === inside;
-			if (big ? dist(P, ball) > 8 : dist(P, rim) > 17) {
+			const back = dist(P, rim) > SPREAD_BACK;
+			if (!back && (big ? dist(P, ball) > 8 : dist(P, rim) > 17)) {
 				return;
 			}
 			const others = this.slots(team)
@@ -17298,13 +17375,13 @@ class Director {
 			// block - not out in the short corner.)
 			for (const name of pid === inside
 				? ["L_dunker", "R_dunker", "L_block", "R_block"]
-				: big
+				: big && !back
 					? ["L_dunker", "R_dunker", "L_short_corner", "R_short_corner"]
 					: RESPACE_SPOTS) {
 				const S = this.spotFor(team, 1, name);
 				const room = Math.min(...others.map((m) => dist(m, S)));
 				const sc = Math.min(room, 16) - dist(P, S) * 0.8;
-				if (room >= (big ? 7 : 10) && sc > score) {
+				if (room >= (big && !back ? 7 : 10) && sc > score) {
 					score = sc;
 					best = S;
 				}
@@ -18492,6 +18569,12 @@ class Director {
 		} else if (!putback || this.holder !== shooter) {
 			let run: Running | undefined;
 			if (!putback) {
+				this.boardOff =
+					plan.kind === "miss" &&
+					plan.rebounder !== undefined &&
+					this.teamOf(plan.rebounder) !== team
+						? { shooter, by: plan.rebounder }
+						: undefined;
 				// (Where it is to be taken from known already, a set whose own
 				// shot is from near there - see callForShot.)
 				const dev = this.develop(
@@ -18524,6 +18607,7 @@ class Director {
 							? false
 							: undefined,
 				);
+				this.boardOff = undefined;
 				t = dev.t;
 				run = dev.run;
 				// (Pushed, he has run out to where he shoots it from - see
@@ -24984,8 +25068,16 @@ class Director {
 						: mob
 							? (this.topScorer(W0, i) ?? W0[0])
 							: undefined;
+				// (The hero off with it, out onto the floor from the edge of it:
+				// room there for all of them round him.)
+				const won = core === undefined ? middle : this.posOf(core);
 				const heart =
-					core !== undefined && core === hero ? this.posOf(core) : middle;
+					core !== undefined && core === hero
+						? {
+								x: Math.min(COURT_W - HERO_IN.x, Math.max(HERO_IN.x, won.x)),
+								y: Math.min(COURT_H - 5, Math.max(HERO_IN.y, won.y)),
+							}
+						: middle;
 				let coreUp: number | undefined;
 				// (Each to the place on his own side of it: nobody through the
 				// middle of it, or round it, to the far one.)
@@ -24994,14 +25086,20 @@ class Director {
 					heart,
 					mates.map((pid) => this.posOf(pid)),
 				);
+				const mobbed = title ? 4200 : 3000;
+				const stormed =
+					core !== undefined
+						? this.benchStorms(winner, heart, T, mobbed)
+						: undefined;
 				this.slots(winner).forEach((pid, j) => {
 					const from = Math.max(T + 150 + j * 80, this.free.get(pid) ?? 0);
 					if (pid === core) {
 						if (mob) {
 							coreUp = this.go(pid, heart, from, SPRINT, "run");
 						} else {
-							this.react(pid, "flex", from, 900, crowd);
-							coreUp = from + 900;
+							const out = this.go(pid, heart, from, JOG, "run");
+							this.react(pid, "flex", out, 900, crowd);
+							coreUp = out + 900;
 						}
 						done = Math.max(done, coreUp + 1800);
 					} else if (core !== undefined) {
@@ -25012,9 +25110,8 @@ class Director {
 							SPRINT,
 							"run",
 						);
-						const long = clinch ? (title ? 4200 : 2600) : 1800;
-						this.react(pid, "celebrate", there, long, heart);
-						done = Math.max(done, there + long);
+						this.react(pid, "celebrate", there, mobbed, heart);
+						done = Math.max(done, there + mobbed);
 					} else if (margin <= (stakes ? 14 : 6)) {
 						// (Any playoff win but a rout.)
 						this.react(pid, "celebrate", from, 1700, crowd);
@@ -25022,6 +25119,17 @@ class Director {
 						this.react(pid, "clap", from, 1200, crowd);
 					}
 				});
+				// (All of them at it for as long as the last of the bench there.)
+				if (stormed) {
+					done = Math.max(done, ...stormed.values());
+					for (const pid of [...mates, ...stormed.keys()]) {
+						const at = this.track(pid)?.acts.at(-1);
+						if (at?.anim === "celebrate") {
+							at.t1 = done;
+							this.free.set(pid, done);
+						}
+					}
+				}
 				// (He, as long as they are.)
 				if (core !== undefined && coreUp !== undefined) {
 					this.react(core, "celebrate", coreUp, done - coreUp, crowd);
@@ -25088,261 +25196,23 @@ class Director {
 						}
 					}
 				});
-				// Then the dap-ups - no line, the NBA's way: out on the floor each
-				// man finds one of the other team after another and daps him up
-				// (see dap, dapPat, dapHug) - the man he had first, most often
-				// pulled into a hug - and then off the floor, each side to its
-				// own end of the benches.
-				// A college game: the handshake line instead (see handshake.ts).
-				let t1: number;
-				let talked: { t0: number; t1: number } | undefined;
-				if (this.floorLines.college) {
-					({ t1, talked } = this.handshakeLine(winner, done + 300, i, title));
-				} else {
-					const cx = COURT_W / 2;
-					const W = this.slots(winner);
-					const L = this.slots(loser);
-					const ready = new Map<number, number>();
-					for (const pid of [...W, ...L]) {
-						ready.set(pid, Math.max(done + 300, this.free.get(pid) ?? 0));
-					}
-					const n = Math.min(W.length, L.length);
-					const busy: number[] = [];
-					// When each spot has two at it, and on his way across the floor
-					// any he would go through, he goes round.
-					const occ: [number, number][][] = DAP_SPOTS.map(() => []);
-					const walkTo = (
-						p: number,
-						t0: number,
-						to: Pt,
-						own: number,
-						pace: number,
-					): number => {
-						const P = this.posAt(p, t0);
-						const L = dist(P, to);
-						const t1 = t0 + (L / pace) * 1000;
-						let via: Pt | undefined;
-						if (L > 1) {
-							const ux = (to.x - P.x) / L;
-							const uy = (to.y - P.y) / L;
-							DAP_SPOTS.forEach((S, q) => {
-								if (
-									via ||
-									q === own ||
-									!occ[q]!.some(([a, b]) => a < t1 && b > t0)
-								) {
-									return;
-								}
-								const along = (S.x - P.x) * ux + (S.y - P.y) * uy;
-								const side = (S.x - P.x) * -uy + (S.y - P.y) * ux;
-								if (along > 0 && along < L && Math.abs(side) < DAP_BY) {
-									const sg = side >= 0 ? -DAP_BY : DAP_BY;
-									via = { x: S.x - uy * sg, y: S.y + ux * sg };
-								}
-							});
-						}
-						const go = via ? this.go(p, via, t0, pace, "walk") : t0;
-						return this.go(p, to, go, pace, "walk");
-					};
-					const seed = (W[0] ?? 0) * 31 + (L[0] ?? 0);
-					const shift =
-						1 +
-						Math.floor(
-							hash01(seed, this.score[0] * 7 + this.score[1]) * (n - 1),
-						);
-					for (let round = 0; round < DAP_ROUNDS && n > 0; round++) {
-						if (round > 0 && (round * shift) % n === 0) {
-							break;
-						}
-						for (let j = 0; j < n; j++) {
-							const w = W[j]!;
-							const l = L[(j + round * shift) % n]!;
-							const h = hash01(w * 13 + l, 7121 + round);
-							if (round === DAP_ROUNDS - 1 && h < 0.35) {
-								continue;
-							}
-							const style: AnimName =
-								round === 0
-									? h < 0.7
-										? "dapHug"
-										: "dapPat"
-									: h < 0.3
-										? "dapHug"
-										: h < 0.6
-											? "dapPat"
-											: "dap";
-							const hug = style === "dapHug";
-							const apart = hug ? HUG_APART : DAP_APART;
-							const aside = hug ? HUG_SIDE : DAP_SIDE;
-							const tw = ready.get(w)!;
-							const tl = ready.get(l)!;
-							const Pw = this.posAt(w, tw);
-							const Pl = this.posAt(l, tl);
-							// Where they meet: the spot free by then nearest between them
-							// (not where the ball has come to rest).
-							const half = { x: (Pw.x + Pl.x) / 2, y: (Pw.y + Pl.y) / 2 };
-							// (Free by the time the first of them sets off for it - or,
-							// none of them is, the first one to be, and neither sets off
-							// till it is.)
-							const first = Math.min(tw, tl);
-							let k = -1;
-							let late = -1;
-							DAP_SPOTS.forEach((S, q) => {
-								if (dist(S, this.ballAt) <= 4) {
-									return;
-								}
-								if ((busy[q] ?? 0) <= first) {
-									if (k < 0 || dist(S, half) < dist(DAP_SPOTS[k]!, half)) {
-										k = q;
-									}
-								} else if (late < 0 || busy[q]! < busy[late]!) {
-									late = q;
-								}
-							});
-							if (k < 0) {
-								k = Math.max(0, late);
-							}
-							const M = DAP_SPOTS[k]!;
-							const free = busy[k] ?? 0;
-							const d = dist(Pw, Pl);
-							const u0 =
-								d > 0.5
-									? { x: (Pl.x - Pw.x) / d, y: (Pl.y - Pw.y) / d }
-									: { x: winner === 0 ? 1 : -1, y: 0 };
-							// Which way round they stand to each other: as they are to
-							// each other - or, that having one of them walk through the
-							// other to his side of it (both coming at it the same way),
-							// across that, or the other way round - the shortest walks
-							// with neither through the other.
-							const pair = (v: Pt) => {
-								// (His right, facing v - see bodyPoint.)
-								const q = { x: -v.y, y: v.x };
-								return [
-									{
-										x: M.x - (v.x * apart) / 2 - (q.x * aside) / 2,
-										y: M.y - (v.y * apart) / 2 - (q.y * aside) / 2,
-									},
-									{
-										x: M.x + (v.x * apart) / 2 + (q.x * aside) / 2,
-										y: M.y + (v.y * apart) / 2 + (q.y * aside) / 2,
-									},
-								] as const;
-							};
-							const through = (a: Pt, b: Pt, at: Pt) => {
-								const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
-								const f =
-									L2 > 1e-6
-										? Math.max(
-												0,
-												Math.min(
-													1,
-													((at.x - a.x) * (b.x - a.x) +
-														(at.y - a.y) * (b.y - a.y)) /
-														L2,
-												),
-											)
-										: 0;
-								return (
-									dist(at, {
-										x: a.x + (b.x - a.x) * f,
-										y: a.y + (b.y - a.y) * f,
-									}) < DAP_CLEAR
-								);
-							};
-							let u = u0;
-							let best = Infinity;
-							for (const v of [
-								u0,
-								{ x: -u0.y, y: u0.x },
-								{ x: u0.y, y: -u0.x },
-								{ x: -u0.x, y: -u0.y },
-							]) {
-								const [a, b] = pair(v);
-								const cost =
-									dist(Pw, a) +
-									dist(Pl, b) +
-									(through(Pw, a, b) || through(Pl, b, a) ? 100 : 0);
-								if (cost < best - 1e-6) {
-									best = cost;
-									u = v;
-								}
-							}
-							const [A, B] = pair(u);
-							const aw = walkTo(w, Math.max(tw, free), A, k, WALK * 1.4);
-							const al = walkTo(l, Math.max(tl, free), B, k, WALK * 1.4);
-							const met = Math.max(aw, al) + 60;
-							const long = hug ? HUG_MS : DAP_MS;
-							const key = `${Math.min(w, l)}|${Math.max(w, l)}`;
-							this.meets.set(key, [
-								...(this.meets.get(key) ?? []),
-								[Math.min(aw, al) - DAP_HOLD, met + long],
-							]);
-							for (const [p, there] of [
-								[w, aw],
-								[l, al],
-							] as const) {
-								this.meeting.set(p, [
-									...(this.meeting.get(p) ?? []),
-									[there - DAP_HOLD, met + long],
-								]);
-							}
-							for (const [p, a, me, them, way] of [
-								[w, aw, A, B, 1],
-								[l, al, B, A, -1],
-							] as const) {
-								if (met - a > 200) {
-									this.act(p, "waitFive", a, met, { look: them });
-								}
-								// (Facing the way they stand to each other - not at him: he
-								// is a little over to his right.)
-								this.act(p, style, met, met + long, {
-									look: { x: me.x + way * u.x * 8, y: me.y + way * u.y * 8 },
-								});
-								ready.set(p, met + long + 100 + hash01(p, met) * 400);
-							}
-							busy[k] = met + long + 300;
-							occ[k]!.push([Math.min(aw, al) - DAP_HOLD, met + long + 300]);
-						}
-					}
-					// Off the floor, once they are all through: each side to the far
-					// end of its own bench (not one man off while the rest are still
-					// at it).
-					t1 = done + 300;
-					for (const pid of [...W, ...L]) {
-						t1 = Math.max(t1, ready.get(pid)!);
-					}
-					// But the winners' top scorer: over to the sideline reporter
-					// first, for his interview (see interviewStar).
-					const star = this.topScorer(W, i);
-					// (The rest off as the picture goes in close on him, not before.)
-					talked =
-						star === undefined
-							? undefined
-							: this.interviewStar(star, ready.get(star)!);
-					const off = talked ? Math.max(t1, talked.t0) : t1;
-					for (const [side, team] of [
-						[winner, W],
-						[loser, L],
-					] as const) {
-						team.forEach((pid, k) => {
-							const x =
-								benchX(side) < cx ? 2.5 + k * 1.6 : COURT_W - 2.5 - k * 1.6;
-							walkTo(
-								pid,
-								pid === star && talked !== undefined
-									? talked.t1 + 200
-									: off + k * 150,
-								{ x, y: -2.4 - (k % 2) * 1.4 },
-								-1,
-								WALK,
-							);
+				// Then the two teams together, every man of them, bench and all (see
+				// mingle.ts), each off the floor in his own time. A college game:
+				// the handshake line instead (see handshake.ts).
+				const { t1, talked } = this.floorLines.college
+					? this.handshakeLine(winner, done + 300, i, title)
+					: this.mingle(winner, T, done, i, {
+							big: core !== undefined || (!!stakes && margin <= 14),
+							title,
 						});
-					}
-					if (talked !== undefined) {
-						t1 = Math.max(t1, talked.t1 - (title ? 5000 : 400) + 200);
-					}
-				}
-				this.effect("cheer", T, { team: winner });
+				// (One worth jumping up and down for, or not: a win like any
+				// other, the bench gets up for it and that is all.)
+				this.effect("cheer", T, {
+					team: winner,
+					...(stakes || margin <= 6 || hero !== undefined ? { big: true } : {}),
+					// (Where they are all over the man who won it, if they are.)
+					...(core !== undefined ? { at: heart } : {}),
+				});
 				if (stakes) {
 					// The bench and the building up for it.
 					this.effect("roar", T, { team: winner });
@@ -29197,8 +29067,318 @@ class Director {
 		this.beat(i, e.type, toss + 520, toss + 1300);
 	}
 
-	// Of these, the one with the most points so far (to event i), if he has
-	// any worth talking about.
+	// UP OFF THE BENCH, at t: shown on the floor from then on, out of his chair
+	// (stood up out of it over the moment before - see scene.ts risingState).
+	// Those who can be: in a chair, not hurt tonight.
+	private benchMen(team: Side): number[] {
+		const floor = this.slotsOf(team);
+		const hurt = new Set<unknown>();
+		for (const e of this.events) {
+			if (e.type === "injury") {
+				hurt.add(e.pid);
+			}
+		}
+		return [...this.team]
+			.filter(
+				([pid, side]) =>
+					side === team &&
+					!floor.includes(pid) &&
+					this.chair.has(pid) &&
+					!hurt.has(pid),
+			)
+			.map(([pid]) => pid);
+	}
+	private offBench(
+		pid: number,
+		t: number,
+		to: Pt,
+		pace: number,
+		anim: AnimName,
+	): number {
+		const seat = this.seatOf(pid);
+		const t0 = Math.max(t, (this.free.get(pid) ?? 0) + RISE_AFTER);
+		const tr = this.track(pid);
+		if (tr) {
+			tr.shown = tr.shown.filter(([ts, on]) => on || ts <= t0);
+		}
+		this.pos.set(pid, seat);
+		this.free.set(pid, t0);
+		this.show(pid, t0, true);
+		let at = t0;
+		const way = [
+			...benchWay(seat, to, this.teamOf(pid)).reverse().slice(1),
+			to,
+		];
+		for (const [n, P] of way.entries()) {
+			at = this.go(pid, P, at, pace, anim, undefined, {
+				...(n < way.length - 1 ? { onto: pace } : {}),
+			});
+		}
+		return at;
+	}
+
+	// The bench of a side that has just won it like that, out onto the floor
+	// and all over the man who did, in behind the four who were out there with
+	// him (see mob.ts): till when each of them is at it. (Not the men in street
+	// clothes: out after, for the greetings.)
+	private benchStorms(
+		team: Side,
+		heart: Pt,
+		T: number,
+		long: number,
+	): Map<number, number> {
+		const men = this.benchMen(team).filter((pid) => !this.out.has(pid));
+		const spots = mobRows(
+			heart,
+			men.map((pid) => this.seatOf(pid)),
+		);
+		const there = new Map<number, number>();
+		for (const [k, pid] of men.entries()) {
+			const at = this.offBench(
+				pid,
+				T + STORM_FROM + hash01(pid, 4241) * STORM_SPREAD,
+				clampPt(spots[k]!),
+				STORM_PACE,
+				"run",
+			);
+			this.react(pid, "celebrate", at, long, heart);
+			there.set(pid, this.free.get(pid)!);
+		}
+		return there;
+	}
+
+	// THE TWO TEAMS TOGETHER AFTER THE GAME (see mingle.ts), the horn at T and
+	// the celebrating done at `done`: every man of both, those on the bench up
+	// off it and out in their own time, meets a few of the other team out on
+	// the floor and goes off to the locker room. The winners' top scorer goes
+	// over to the sideline reporter instead, once he is through (see
+	// interviewStar). Returns when it is over, as far as the picture goes (and
+	// the interview, from when to when).
+	private mingle(
+		winner: Side,
+		T: number,
+		done: number,
+		i: number,
+		{ big, title }: { big: boolean; title: boolean },
+	): { t1: number; talked?: { t0: number; t1: number } } {
+		const { up, spread, walk } = PACES[big ? "big" : "easy"];
+		const seed = this.score[0] * 131 + this.score[1] + (this.gid ?? 0);
+		const men: Mingler[] = [];
+		// (Whoever has not got up off the bench yet.)
+		const sat = new Set<number>();
+		// (One won like that, theirs sit there with it till it is over.)
+		const from = big ? done - 1500 : T;
+		for (const team of [0, 1] as const) {
+			const floor = this.slots(team);
+			for (const pid of [...floor, ...this.benchMen(team)]) {
+				const on = this.track(pid)?.shown.at(-1)?.[1] === true;
+				if (!on) {
+					sat.add(pid);
+				}
+				men.push({
+					pid,
+					team,
+					ready: Math.max(
+						on
+							? done +
+									300 +
+									(floor.includes(pid) ? 0 : hash01(pid, seed) * 1200)
+							: from + up + hash01(pid, seed) * spread,
+						this.free.get(pid) ?? 0,
+					),
+					at: on ? this.posOf(pid) : this.seatOf(pid),
+					left: wantsOf(pid, seed, floor.includes(pid)),
+					met: new Set(),
+				});
+			}
+		}
+		// (The winners' top scorer sees two of them, first thing: he is wanted
+		// over at the sideline.)
+		const star = this.topScorer(
+			men.filter((m) => m.team === winner).map((m) => m.pid),
+			i,
+		);
+		for (const m of men) {
+			if (m.pid === star) {
+				m.left = Math.min(m.left, 2);
+			}
+		}
+		const busy: number[] = [];
+		// When each spot has two at it, and on his way across the floor any he
+		// would go through, he goes round.
+		const occ: [number, number][][] = MEET_SPOTS.map(() => []);
+		const walkTo = (p: number, t0: number, to: Pt, own: number): number => {
+			if (sat.delete(p)) {
+				return this.offBench(p, t0, to, walk, "walk");
+			}
+			const P = this.posAt(p, t0);
+			const L = dist(P, to);
+			const t1 = t0 + (L / walk) * 1000;
+			let via: Pt | undefined;
+			if (L > 1) {
+				const ux = (to.x - P.x) / L;
+				const uy = (to.y - P.y) / L;
+				MEET_SPOTS.forEach((S, q) => {
+					if (via || q === own || !occ[q]!.some(([a, b]) => a < t1 && b > t0)) {
+						return;
+					}
+					const along = (S.x - P.x) * ux + (S.y - P.y) * uy;
+					const side = (S.x - P.x) * -uy + (S.y - P.y) * ux;
+					if (along > 0 && along < L && Math.abs(side) < DAP_BY) {
+						const sg = side >= 0 ? -DAP_BY : DAP_BY;
+						via = { x: S.x - uy * sg, y: S.y + ux * sg };
+					}
+				});
+			}
+			const go = via
+				? this.go(p, via, t0, walk, "walk", undefined, { onto: walk })
+				: t0;
+			return this.go(p, to, go, walk, "walk");
+		};
+		for (;;) {
+			const pair = nextPair(men, walk, seed);
+			if (!pair) {
+				break;
+			}
+			const [a, b] = pair;
+			const { style, word } = greetingOf(a, b, seed);
+			const hug = style === "dapHug";
+			// Where they meet: the spot free by then nearest where they would come
+			// across each other (not where the ball has come to rest) - free by the time the first of
+			// them sets off for it, or, none of them is, the first one to be,
+			// and neither sets off till it is.
+			const half = comeAcross(a, b, walk);
+			const first = Math.min(a.ready, b.ready);
+			let k = -1;
+			let late = -1;
+			MEET_SPOTS.forEach((S, q) => {
+				if (dist(S, this.ballAt) <= 4) {
+					return;
+				}
+				if ((busy[q] ?? 0) <= first) {
+					if (k < 0 || dist(S, half) < dist(MEET_SPOTS[k]!, half)) {
+						k = q;
+					}
+				} else if (late < 0 || busy[q]! < busy[late]!) {
+					late = q;
+				}
+			});
+			if (k < 0) {
+				k = Math.max(0, late);
+			}
+			const M = MEET_SPOTS[k]!;
+			const free = busy[k] ?? 0;
+			const { A, B, u } = stoodTo(
+				a.at,
+				b.at,
+				M,
+				hug ? HUG_APART : DAP_APART,
+				hug ? HUG_SIDE : DAP_SIDE,
+			);
+			const ta = walkTo(a.pid, Math.max(a.ready, free), A, k);
+			const tb = walkTo(b.pid, Math.max(b.ready, free), B, k);
+			const met = Math.max(ta, tb) + 60;
+			const shook = met + (hug ? HUG_MS : DAP_MS);
+			const over = shook + word;
+			const key = `${Math.min(a.pid, b.pid)}|${Math.max(a.pid, b.pid)}`;
+			this.meets.set(key, [
+				...(this.meets.get(key) ?? []),
+				[Math.min(ta, tb) - DAP_HOLD, over],
+			]);
+			for (const [m, there, me, them, way] of [
+				[a, ta, A, B, 1],
+				[b, tb, B, A, -1],
+			] as const) {
+				this.meeting.set(m.pid, [
+					...(this.meeting.get(m.pid) ?? []),
+					[there - DAP_HOLD, over],
+				]);
+				// (There first: stood waiting on him, then a hand out for his.)
+				const out = Math.max(there, met - WAIT_FIVE);
+				if (out - there > 200) {
+					this.act(m.pid, "easy", there, out, { look: them });
+				}
+				if (met - out > 200) {
+					this.act(m.pid, "waitFive", out, met, { look: them });
+				}
+				// (Facing the way they stand to each other - not at him: he is a
+				// little over to his right.)
+				this.act(m.pid, style, met, shook, {
+					look: { x: me.x + way * u.x * 8, y: me.y + way * u.y * 8 },
+				});
+				if (word > 0) {
+					this.act(m.pid, "talk", shook, over, { look: them });
+				}
+			}
+			havingMet(
+				a,
+				b,
+				[
+					over + 100 + hash01(a.pid, met) * 400,
+					over + 100 + hash01(b.pid, met) * 400,
+				],
+				[A, B],
+			);
+			busy[k] = over + 300;
+			occ[k]!.push([Math.min(ta, tb) - DAP_HOLD, over + 300]);
+		}
+		// The winners' top scorer: over to the sideline reporter.
+		const free = new Map(men.map((m) => [m.pid, m.ready]));
+		const talked =
+			star === undefined
+				? undefined
+				: this.interviewStar(star, free.get(star)!);
+		if (star !== undefined && talked) {
+			free.set(star, talked.t1 + 200);
+		}
+		const t1 = talked
+			? talked.t1 - (title ? 5000 : 400) + 200
+			: Math.max(done + 300, ...free.values());
+		// And off the floor, each as he is through - but the champions: they
+		// have it to themselves, out there together till the picture is done.
+		const party = title
+			? men
+					.filter((m) => m.team === winner && !this.out.has(m.pid))
+					.map((m) => m.pid)
+			: [];
+		const aside = {
+			x: COURT_W / 2 + (winner === 0 ? -PARTY_ASIDE : PARTY_ASIDE),
+			y: COURT_H / 2,
+		};
+		const round = [
+			...[0, 1, 2, 3].map((n) => mobSpot(aside, 0, n)),
+			...mobRows(
+				aside,
+				party.slice(5).map((pid) => this.posOf(pid)),
+			),
+		];
+		for (const m of men) {
+			const n = party.indexOf(m.pid);
+			const t = free.get(m.pid)!;
+			if (n >= 0) {
+				const at = walkTo(m.pid, t, n === 0 ? aside : round[n - 1]!, -1);
+				this.react(
+					m.pid,
+					n % 3 === 2 ? "clap" : "celebrate",
+					at,
+					PARTY_MS,
+					n === 0 ? { x: aside.x, y: COURT_H + 20 } : aside,
+				);
+				continue;
+			}
+			const [corner, gone] = wayOff(m.team);
+			const over = sat.delete(m.pid)
+				? this.offBench(m.pid, t, corner, LEAVE_PACE, "walk")
+				: this.go(m.pid, corner, t, LEAVE_PACE, "walk", undefined, {
+						onto: LEAVE_PACE,
+					});
+			const off = this.go(m.pid, gone, over, LEAVE_PACE, "walk");
+			this.show(m.pid, off, false);
+			this.sitIn(m.pid, undefined, off);
+		}
+		return { t1, ...(talked ? { talked } : {}) };
+	}
+
 	// THE HANDSHAKE LINE after a college game (see handshake.ts), from t0:
 	// both teams in a line along the sideline in front of the table - the
 	// five on the floor and every man on the bench, the coaches at the back
@@ -29231,11 +29411,16 @@ class Director {
 				if (side !== team || floor.includes(pid) || !this.chair.has(pid)) {
 					continue;
 				}
+				// (Out there already, all over the man who won it: from there.)
+				const on = this.track(pid)?.shown.at(-1)?.[1] === true;
 				all.push({
 					pid,
 					team,
-					from: this.seatOf(pid),
-					set: t0 + 500 + b * 170 + hash01(pid, t0) * 300,
+					from: on ? this.posAt(pid, t0) : this.seatOf(pid),
+					set: Math.max(
+						t0 + (on ? 0 : 500) + b * 170 + hash01(pid, t0) * 300,
+						on ? (this.free.get(pid) ?? 0) : 0,
+					),
 				});
 				b += 1;
 			}
@@ -29271,6 +29456,8 @@ class Director {
 		return { t1: end, ...(talked ? { talked } : {}) };
 	}
 
+	// Of these, the one with the most points so far (to event i), if he has
+	// any worth talking about.
 	private topScorer(men: number[], i: number): number | undefined {
 		// (As the box score has them: see trackScore.)
 		const pts = new Map<number, number>();
@@ -40406,6 +40593,9 @@ export type CourtInput = {
 	// ... or each shot's half-court possession by the engine learned from NBA
 	// tracking (see learned/), the weights in (see learned/load.ts).
 	learned?: boolean;
+	// How much its league shoots threes, if not as today's does (see
+	// FrozenRatings).
+	era?: number;
 	// Each team at the one end all game, the baskets never switched at
 	// halftime - as the whole game staged in one piece has it (tests: the
 	// parts put together against it).
@@ -40655,6 +40845,7 @@ const goingKey = (input: CourtInput): string =>
 		input.step ?? null,
 		input.possession ?? null,
 		input.oneEnd ?? null,
+		input.era ?? null,
 		input.players,
 		input.events.length,
 		input.events[0] ?? null,
@@ -40684,8 +40875,19 @@ const newDirector = ({
 	stakes,
 	step,
 	possession,
+	era,
 }: CourtInput) =>
-	new Director(events, players, gid, gender, intro, stakes, step, possession);
+	new Director(
+		events,
+		players,
+		gid,
+		gender,
+		intro,
+		stakes,
+		step,
+		possession,
+		era,
+	);
 // THE LINES GONE THROUGH, up to a piece's last one: the director as he
 // stands there, all he put down for it on him yet to be finished.
 type Through = {
@@ -41016,14 +41218,14 @@ const laidHere = <R>(
 // (The rest of its plays: the learned floor's laid in it, and whose hands
 // the ball is in, where, after that.)
 const playedOut = (
-	{ events, players, gid, step, possession, floor }: CourtInput,
+	{ events, players, gid, step, possession, floor, era }: CourtInput,
 	laid: Laid,
 ): Laid =>
 	withBaskets(laid.tl.switchedFrom !== undefined, () => {
 		const { tl, from, laneSets, learned } = laid;
 		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
-			withFloor(tl, events, players, gid ?? 0, nets, gid);
+			withFloor(tl, events, players, gid ?? 0, nets, gid, era);
 		}
 		if (nets) {
 			const rated = new Map(players.map((p) => [p.pid, p.ratings]));
@@ -41109,6 +41311,7 @@ export const stagedTakingBack = (
 		stakes,
 		step,
 		possession,
+		era,
 	}: CourtInput,
 	every = 1,
 ): { tl: CourtTimeline; bad: number[] } =>
@@ -41124,6 +41327,7 @@ export const stagedTakingBack = (
 					stakes,
 					step,
 					possession,
+					era,
 				);
 				const bad: number[] = [];
 				let n = 0;

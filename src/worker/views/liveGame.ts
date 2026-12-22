@@ -2,6 +2,7 @@ import {
 	allStarSideLook,
 	homeCourtForGame,
 	localBroadcastsOfGame,
+	resolveArenaAds,
 	resolveCourt,
 	resolveLeadInBars,
 	resolveScoreBug,
@@ -53,7 +54,7 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { courtOf, stockCourt } from "../../common/stockCourts.ts";
 import { realLooksThen } from "../util/realLooksThen.ts";
 import {
-	replayBannerStyle,
+	replayBuilding,
 	replayTeamBugs,
 	withRealLooks,
 } from "../util/replayRealLooks.ts";
@@ -270,17 +271,23 @@ export const boxScoreToLiveSim = async ({
 			// (As they were at tip-off, where the game kept them: the same men
 			// on every device and every time - see courtRatings.ts.)
 			// (A league-mate's live game being followed: its broadcast brings
-			// them - see startLiveBroadcast.)
+			// them - see startLiveBroadcast. An exhibition game brings its own
+			// too, played outside any league.)
 			const sent: FrozenRatings | undefined = initialBoxScore.frozenRatings;
 			delete initialBoxScore.frozenRatings;
 			const frozen =
-				__SPORT === "basketball" && typeof initialBoxScore.gid === "number"
-					? (sent ?? (await frozenRatingsOf(initialBoxScore.gid)))
-					: undefined;
+				sent ??
+				(__SPORT === "basketball" && typeof initialBoxScore.gid === "number"
+					? await frozenRatingsOf(initialBoxScore.gid)
+					: undefined);
 			// (How the device that simmed it stages a game: every device the
 			// same way - see CourtSwitches.)
 			if (frozen?.switches) {
 				initialBoxScore.courtSwitches = frozen.switches;
+			}
+			// (And how much its league shot threes.)
+			if (frozen?.era !== undefined) {
+				initialBoxScore.courtEra = frozen.era;
 			}
 			const rated = frozen
 				? thawRatings(frozen)
@@ -784,6 +791,16 @@ const loadLiveGame = async ({
 		try {
 			(out.initialBoxScore as any).national = await nationalTag(national);
 		} catch {}
+		// And what the boards round the floor show on its games.
+		if (national.arenaAds) {
+			try {
+				(out.initialBoxScore as any).boardAds = await resolveArenaAds(
+					national.arenaAds,
+				);
+			} catch (error) {
+				console.error(error);
+			}
+		}
 	}
 
 	// A rewatch of a saved game: flag it and build a small "2026 Playoffs" /
@@ -826,15 +843,10 @@ const loadLiveGame = async ({
 			boxScore.teams[0].tid,
 			boxScore.season,
 			boxScore.site,
-			// (A replay that kept none: its banners in its season's
-			// style, as Apply Team Info has it.)
+			// (A replay that kept none: its name and its banners' style its
+			// season's, as Apply Team Info has them.)
 			replay && __SPORT === "basketball"
-				? {
-						bannerStyle: await replayBannerStyle(
-							boxScore.teams[0].tid,
-							boxScore.season,
-						),
-					}
+				? await replayBuilding(boxScore.teams[0].tid, boxScore.season)
 				: {},
 		));
 

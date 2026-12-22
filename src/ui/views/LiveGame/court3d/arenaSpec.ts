@@ -1,7 +1,7 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
-import { shade } from "./figure.ts";
-import type { BoardStyle } from "./gpu/scoreboard.ts";
+import { lightness, rgbOf, shade } from "./figure.ts";
+import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
 // THE BUILDING ROUND THE FLOOR, AS DATA. What one arena does differently
@@ -73,7 +73,7 @@ export type ArenaSpec = {
 	// or a tower of screens, a halo or an oval right round, a wide one.
 	jumbotron: {
 		style: JumboStyle;
-		board: BoardStyle;
+		board: BoardStyle | BuildingBoard;
 	};
 };
 
@@ -82,11 +82,11 @@ const DEFAULT_MAIN = "#8c1d40";
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there.
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
-	// TD Garden: all-black seats since 2019; the four-sided Hub Vision
-	// board over center court.
+	// TD Garden: all-black seats since 2019; the four-sided board over
+	// center court, the building's name on it.
 	"BOS|Boston": {
 		stands: { seat: "#17181b", signShare: 0.03, tunnelEvery: 2 },
-		jumbotron: { style: "cube", board: "cube" },
+		jumbotron: { style: "cube", board: "garden" },
 	},
 	// Cleveland's (as rebuilt in 2019): wine seats in black shells, black
 	// chairs on the floor and in the suites, its walls' wine (its board is the
@@ -97,6 +97,18 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 			seatDark: "#1b1c1f",
 			seatShell: "#1b1c1f",
 			trim: "#861c2e",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "wide" },
+	},
+	// Charlotte's (as rebuilt for 2025-26): black seats all through, the wall
+	// over its open end in blue.
+	"CHA|Charlotte": {
+		stands: {
+			seat: "#191a1e",
+			seatDark: "#191a1e",
+			trim: "#3d8397",
 			signShare: 0.03,
 			tunnelEvery: 2,
 		},
@@ -116,10 +128,21 @@ const SCHOOL_NEUTRAL = {
 	chair: "#16171b",
 };
 
+// The color a team's seats are a shade of: its first that is one - whites and
+// silvers left over, that a stand of seats would be a sheet of white in -
+// or none.
+const PALE = 0.6;
+const seatsOf = (colors: readonly string[] | undefined) =>
+	(colors?.length ? colors : [DEFAULT_MAIN]).find((c) => {
+		const rgb = rgbOf(c);
+		return lightness(c) < PALE || Math.max(...rgb) - Math.min(...rgb) > 90;
+	});
+
 // (Decided by the building - the same seats every game in it.)
 export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
 	const main = home?.colors?.[0] || DEFAULT_MAIN;
+	const seats = seatsOf(home?.colors);
 	const spec: ArenaSpec = {
 		courtside: {
 			endRows: 2,
@@ -130,7 +153,7 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			jerseyShare: 0.35,
 		},
 		stands: {
-			seat: r() < 0.55 ? shade(main, -0.28) : "#4b505b",
+			seat: r() < 0.55 && seats ? shade(seats, -0.28) : "#4b505b",
 			signShare: 0.03,
 			tunnelEvery: 2,
 		},

@@ -1505,6 +1505,7 @@ const CourtHere = ({
 		playoffs: !!boxScore?.playoffs,
 		ball: boxScore?.ball,
 		practiceGym,
+		boardAds: boxScore?.boardAds,
 		ownScene,
 		roster,
 		starters: gameNow.starters,

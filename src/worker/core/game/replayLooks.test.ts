@@ -88,6 +88,26 @@ describe("the arena's banners", () => {
 		assert.strictEqual(looks.hype, 0.312);
 	});
 
+	test("called what Team Info calls it, or as told for a past season - else nothing", async () => {
+		await setup();
+		assert.isUndefined((await takeArenaLooks(0, 2030))!.named);
+		const t = (await idb.cache.teams.get(0))!;
+		t.venue = {
+			name: "Old Barn",
+			sign: "https://example.com/barn.png",
+			city: "Foo",
+		};
+		await idb.cache.teams.put(t);
+		assert.deepStrictEqual((await takeArenaLooks(0, 2030))!.named, {
+			name: "Old Barn",
+			sign: "https://example.com/barn.png",
+		});
+		const then = await takeArenaLooks(0, 2030, undefined, {
+			venue: { name: "Older Barn" },
+		});
+		assert.deepStrictEqual(then!.named, { name: "Older Barn" });
+	});
+
 	test("a retired number in the colors of the jersey it is shown in", async () => {
 		await setup();
 		const looks = (await takeArenaLooks(0, 2030))!;

@@ -5,6 +5,7 @@ import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
 import type {
+	ArenaAdStyle,
 	CourtImageAdjust,
 	CourtPair,
 	CourtVersionName,
@@ -476,23 +477,18 @@ const EditTeamStadium = ({
 	// off the end of the list.
 	const setAd = (
 		i: number,
-		patch: Partial<NonNullable<StadiumLook["arenaAds"]>[number]>,
+		patch: { [K in keyof ArenaAdStyle]?: ArenaAdStyle[K] | undefined },
 	) => {
 		setStadium((s) => {
 			const ads = [...(s.arenaAds ?? [])];
 			while (ads.length <= i) {
 				ads.push({});
 			}
-			const next: Record<string, string | undefined> = {
-				...ads[i],
-				...patch,
-			};
-			for (const k of Object.keys(next)) {
-				if (next[k] === undefined || next[k] === "") {
-					delete next[k];
-				}
-			}
-			ads[i] = next;
+			ads[i] = Object.fromEntries(
+				Object.entries({ ...ads[i], ...patch }).filter(
+					([, v]) => v !== undefined && v !== "",
+				),
+			) as ArenaAdStyle;
 			while (ads.length > 0 && Object.keys(ads.at(-1)!).length === 0) {
 				ads.pop();
 			}

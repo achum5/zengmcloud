@@ -37,7 +37,7 @@ import {
 	nearShown,
 	paintBowlOn,
 } from "../bowlGl.ts";
-import { nearRowsInView } from "../nearRows.ts";
+import { nearRowsInView, rowsLight } from "../nearRows.ts";
 import { onFloor, WHOLE_QUAD } from "./onFloor.ts";
 import { shareAt, takenAt } from "../bowlFans.ts";
 import {
@@ -64,8 +64,7 @@ import {
 } from "../benchHeld.ts";
 import {
 	benchStates,
-	boardAt,
-	floorBoardAt,
+	boardsNow,
 	bowlLookOf,
 	drawStands,
 	courtsideNow,
@@ -1403,8 +1402,7 @@ export const prepGpu = (
 	const pen = sc.pen;
 	const shown = !!fl && cut !== "sheet";
 	const penned = cut !== "oldSheet" && sc.on.penGl !== null;
-	const screen = boardAt(f.tl, f.moment.t);
-	const low = floorBoardAt(f.tl, f.moment.t);
+	const { main, ribbon: screen, table: low, basket } = boardsNow(f);
 	// The baskets built in Blender, once they are in (see props.ts): drawn
 	// by the card among the men - the rims and nets, the clocks' faces left
 	// to the pen. (Not somewhere else on the floor, nor under test without
@@ -1421,7 +1419,7 @@ export const prepGpu = (
 	const tinted = f.venue?.tint;
 	const builtLook = built
 		? {
-				...propsLookOf(f, low),
+				...propsLookOf(f, basket),
 				rimPx: RIM_MIN_CSS * (f.cssPx ?? 1),
 				...(tinted
 					? { light: ((tinted[0] + tinted[1] + tinted[2]) / 3) ** 2.5 }
@@ -1474,7 +1472,7 @@ export const prepGpu = (
 		};
 		const alt = boardAlt(f.moment.t);
 		sc.boardSent += boardPaint(gl, board, {
-			pic: (name) => boardPicture(jb, name, screen, alt, live),
+			pic: (name) => boardPicture(jb, name, main, alt, live, screen),
 			owner: jb,
 		});
 	}
@@ -1533,13 +1531,13 @@ export const prepGpu = (
 	const under = shown
 		? // (The furthest first: what is see-through over what is behind it.)
 			[
-				...hoopsAndBalls(f, low, !!built, !!nets),
+				...hoopsAndBalls(f, basket, !!built, !!nets),
 				...(venue?.among ?? []),
 			].toSorted((a, b) => b.depth - a.depth)
 		: [];
 	const hoops = itemsPut(sheet, cam, penned ? penPut(pen, cam, under) : under);
 	const penUnder = pen.ops.length;
-	const above = shown ? overlays(f, screen, !!board) : [];
+	const above = shown ? overlays(f, main, !!board) : [];
 	const over = itemsPut(sheet, cam, penned ? penPut(pen, cam, above) : above);
 	lap("pen");
 	// (A man whose head is a shape with depth - see heads3d.ts - has none
@@ -1975,6 +1973,7 @@ export const prepGpu = (
 						rows > 0
 							? takenAt(stands!.crowd, shareAt(stands!.crowd, look!.full))
 							: 0,
+					lit: rows > 0 ? rowsLight(stands!.data.rows, rows).rows : undefined,
 				});
 				if (sc.on.men) {
 					menUnknown(sc.on.men, true);

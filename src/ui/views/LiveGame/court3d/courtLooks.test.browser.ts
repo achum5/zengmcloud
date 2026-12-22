@@ -40,6 +40,7 @@ const looksOf = (o: Partial<LooksOf> = {}): LooksOf => ({
 	playoffs: false,
 	ball: undefined,
 	practiceGym: undefined,
+	boardAds: undefined,
 	ownScene: false,
 	roster,
 	starters: [

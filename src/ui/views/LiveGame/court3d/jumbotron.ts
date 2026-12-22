@@ -1,6 +1,6 @@
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
-import { type ArenaAd, paintAd } from "./arenaAds.ts";
+import { adOf, type ArenaAd, paintAd } from "./arenaAds.ts";
 import {
 	type BoardFace,
 	digitsFace,
@@ -617,6 +617,8 @@ export type JumboTeams = {
 	// [road, home], once loaded.
 	logos: [PicCanvas?, PicCanvas?];
 	ads: ArenaAd[];
+	// The building's name as its own signs have it, once loaded.
+	sign?: PicCanvas;
 };
 
 // THE SCORE ROUND THE RING: each side's name in its colors with its logo,
@@ -871,9 +873,8 @@ export const paintMainOn = (
 	const logo = teams.logos[1];
 	const name = (teams.home?.name || teams.home?.abbrev || "").toUpperCase();
 	const region = (teams.home?.region || "").toUpperCase();
-	const ad = /^ad(\d)$/.exec(screen);
-	if (ad) {
-		const a = teams.ads[Number(ad[1])];
+	if (screen.startsWith("ad")) {
+		const a = adOf(teams.ads, screen);
 		if (a) {
 			paintAd(ctx, 0, 0, w, h, a);
 			return;
@@ -1334,6 +1335,11 @@ const picture = (
 	}
 };
 
+// What a building's own signs say: its name, if Team Info has it, else its
+// town's.
+export const arenaSign = (at: ArenaTeam | undefined): string =>
+	(at?.arena ?? `${at?.region ?? ""} Arena`).trim().toUpperCase();
+
 // THE PICTURES ON THE BOARD BUILT IN BLENDER (see gpu/scoreboard.ts): what
 // each of its atlas's regions shows now (by name: tools/court3d-arena/
 // scoreboard.py) - a key (the same as last time, nothing to paint again)
@@ -1358,6 +1364,8 @@ export const boardPicture = (
 	screen: BoardScreen,
 	alt: boolean,
 	live: JumboLive | undefined,
+	// What the ribbon boards show, if not the same.
+	round: BoardScreen = screen,
 ): BoardPic => {
 	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
 	const logo = j.teams.host ? undefined : j.teams.logos[1];
@@ -1417,6 +1425,28 @@ export const boardPicture = (
 						logo,
 					),
 			};
+		case "name": {
+			// The sign over it: the building's name, in white on its black head.
+			const sign = arenaSign(j.teams.host ?? j.teams.home);
+			const own = j.teams.sign;
+			return {
+				key: `sign|${sign}|${!!own}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#000";
+					ctx.fillRect(0, 0, w, h);
+					if (own) {
+						const k = Math.min((w * 0.95) / own.width, (h * 0.94) / own.height);
+						const [sw, sh] = [own.width * k, own.height * k];
+						ctx.imageSmoothingQuality = "high";
+						ctx.drawImage(own, (w - sw) / 2, (h - sh) / 2, sw, sh);
+						return;
+					}
+					fitText(ctx, sign, w / 2, h / 2, h * 1.3, w * 0.96, "#f4f6f8", {
+						face: home.face,
+					});
+				},
+			};
+		}
 		case "topSide":
 			return {
 				key: `top|${!!logo}`,
@@ -1426,9 +1456,9 @@ export const boardPicture = (
 		case "lower":
 			// What the ribbon boards show, laid out to the ring's own length.
 			return {
-				key: `lower|${screen}|${!!logo}`,
+				key: `lower|${round}|${!!logo}`,
 				paint: (ctx, w, h) =>
-					paintStrip(ctx, w, h, screen, {
+					paintStrip(ctx, w, h, round, {
 						home: j.teams.host ?? j.teams.home,
 						logo,
 						ads: j.teams.ads,

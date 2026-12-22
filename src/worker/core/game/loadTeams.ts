@@ -235,6 +235,9 @@ export const processTeam = async (
 		// A school's (collegeLevel): whether its coach has handed it to the
 		// computer.
 		recruiting?: { auto?: boolean };
+		// An exhibition game's: outside any league, so no calendar to count an
+		// injury's days by.
+		exhibition?: boolean;
 	},
 	teamSeason: {
 		won: number;
@@ -297,7 +300,9 @@ export const processTeam = async (
 	const actualPlayThroughInjuries = getActualPlayThroughInjuries(teamInput);
 	// On the NBA calendar, the user's setting in days - the days the slider
 	// shows: who plays by the days he has left, and how well prorated by them.
-	const byDays = await playThroughDaysTonight(teamInput, playoffs);
+	const byDays = teamInput.exhibition
+		? undefined
+		: await playThroughDaysTonight(teamInput, playoffs);
 	// A CPU team's own call, player by player (smart CPU).
 	const limits = getPlayThroughLimits(teamInput, playoffs);
 

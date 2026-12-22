@@ -29,10 +29,22 @@ const OPEN_MS = 1300;
 // than that between two of them (ms).
 const LOOK_LEAST = 1600;
 const LOOK_MOST = 3300;
+// (But the whole of a side all over the man who won it, the bench coming in
+// on it as well: that long.)
+const MOB_MOST = 5600;
 const WIDE_LEAST = 1500;
 // The winners have been seen at it by then, up close where the picture goes
 // there: when a play that won it is shown again (see playback.ts).
-export const JOY_OVER = OPEN_MS + LOOK_MOST;
+export const joyOver = (tl: CourtTimeline): number =>
+	OPEN_MS +
+	(tl.fx.some(
+		(f) =>
+			f.kind === "cheer" &&
+			f.at !== undefined &&
+			f.t >= (tl.beats.at(-1)?.actionStart ?? Infinity) - 1,
+	)
+		? MOB_MOST
+		: LOOK_MOST);
 // A hug: from a little before they meet - the two of them coming together -
 // to a little after.
 const HUG_LEAD = 800;
@@ -42,6 +54,14 @@ const HUGS = 2;
 // The man the picture is on stood no nearer another it is not on than this,
 // to be the one looked at (feet).
 const ALONE = 3;
+// Somebody in the way of it from everywhere there is to look from - the floor
+// full of both teams - it is let go (see lens.ts: what a camera costs).
+const BLOCKED = 1.6;
+
+// How near the man they are all over they are, to be of it (feet).
+const MOB_WIDE = 10;
+// How many times through a look who is in the way of it is asked.
+const LOOK_STEPS = 5;
 
 // How wide a slice across where they stand is in the picture (feet), how
 // high it looks, how far off its camera is and how high up: a long lens from
@@ -52,6 +72,8 @@ const FRAMES = {
 	low: { width: 8.5, z: 2.5, back: 19, high: 6 },
 	two: { width: 9.5, z: 4.5, back: 21, high: 9 },
 	mob: { width: 17, z: 4.2, back: 30, high: 12 },
+	// (The bench and all.)
+	all: { width: 22, z: 3.9, back: 34, high: 14 },
 };
 type Look = {
 	t0: number;
@@ -63,6 +85,7 @@ type Look = {
 	// Which way it is best seen from (unit vectors: any of them), if any.
 	faces: Pt[];
 	frame: Lens;
+	most?: number;
 	// How much it is wanted.
 	want: number;
 };
@@ -105,6 +128,14 @@ const facing = (
 	return undefined;
 };
 
+// Everybody on the floor at some time from a to b.
+const outThere = (tl: CourtTimeline, a: number, b: number): Track[] =>
+	[...tl.tracks.values()].filter(
+		(tr) =>
+			shownAt(tl, tr.pid, a) ||
+			tr.shown.some(([t, on]) => on && t > a && t < b),
+	);
+
 // All there is to look at between the horn and the interview.
 const looksOf = (
 	tl: CourtTimeline,
@@ -113,7 +144,8 @@ const looksOf = (
 	end: number,
 ): Look[] => {
 	const looks: Look[] = [];
-	const on = [...tl.tracks.values()].filter((tr) => shownAt(tl, tr.pid, horn));
+	// (Out there at the horn, and everybody who comes out after it.)
+	const on = outThere(tl, horn, end);
 	const after = (tr: Track, anim: Act["anim"]) =>
 		tr.acts.find((a) => a.anim === anim && a.t0 >= horn && a.t0 < end);
 	const star = tl.interview?.pid;
@@ -135,7 +167,7 @@ const looksOf = (
 				gap(
 					whereIs(tl, j.tr.pid, j.a.t0 + 100),
 					whereIs(tl, lead.tr.pid, lead.a.t1 - 100),
-				) < 6,
+				) < MOB_WIDE,
 		);
 		if (with_.length >= 3) {
 			const pids = with_.map((j) => j.tr.pid);
@@ -143,19 +175,27 @@ const looksOf = (
 			looks.push({
 				// (On the hero from the start of it, as they get to him.)
 				t0: hero ? hero.t0 : with_.map((j) => j.a.t0).sort((a, b) => a - b)[1]!,
-				t1: hero ? lead.a.t1 : Math.min(...with_.map((j) => j.a.t1)),
+				t1: Math.max(lead.a.t1, after(lead.tr, "celebrate")?.t1 ?? lead.a.t1),
 				what: "joy",
 				pids,
 				at: () => whereIs(tl, lead.tr.pid, lead.a.t1 - 100),
 				faces: [{ x: 0, y: 1 }],
-				frame: FRAMES.mob,
+				frame: with_.length > 6 ? FRAMES.all : FRAMES.mob,
+				most: MOB_MOST,
 				want: 10,
 			});
 		} else {
 			const f = facing(tl, lead.tr, lead.a, lead.a.t0);
 			looks.push({
 				t0: lead.a.t0,
-				t1: Math.max(lead.a.t1, lead.a.t0 + 2400),
+				// (Till he is off to somebody.)
+				t1: Math.max(
+					lead.a.t1,
+					Math.min(
+						lead.a.t0 + 2400,
+						lead.tr.moves.find((m) => m.t0 >= lead.a.t1 - 1)?.t0 ?? Infinity,
+					),
+				),
 				what: "joy",
 				pids: [lead.tr.pid],
 				at: (t) => whereIs(tl, lead.tr.pid, t),
@@ -182,7 +222,7 @@ const looksOf = (
 		looks.push({
 			// (Once the winners have been seen: the play that won it shown again
 			// goes in between.)
-			t0: Math.max(a.t0 + 300, horn + JOY_OVER),
+			t0: Math.max(a.t0 + 300, horn + joyOver(tl)),
 			t1: a.t1,
 			what: "beaten",
 			pids: [tr.pid],
@@ -250,8 +290,9 @@ export const cutsAfter = (
 	if (end === undefined) {
 		return [];
 	}
-	const on = [...tl.tracks.values()].filter((tr) => shownAt(tl, tr.pid, horn));
-	const cuts: Cut[] = [];
+	const on = outThere(tl, horn, end);
+	// (`until`: how long what it is of goes on.)
+	const cuts: (Cut & { until: number })[] = [];
 	let hugs = 0;
 	for (const look of looksOf(tl, horn, winner, end).sort(
 		(a, b) => b.want - a.want,
@@ -279,7 +320,7 @@ export const cutsAfter = (
 		const [t0, until] = left.reduce((x, y) =>
 			y[1] - y[0] > x[1] - x[0] ? y : x,
 		);
-		const t1 = Math.min(until, t0 + LOOK_MOST);
+		const t1 = Math.min(until, t0 + (look.most ?? LOOK_MOST));
 		if (t1 - t0 < LOOK_LEAST) {
 			continue;
 		}
@@ -288,10 +329,16 @@ export const cutsAfter = (
 		// of theirs has his back to it - see mob.ts.)
 		const best = cameraFor(
 			tl,
-			{ ...at, care: look.what === "joy" ? 7 : 2.4 },
-			on.map((tr) => tr.pid).filter((pid) => !look.pids.includes(pid)),
+			{ ...at, care: look.what === "joy" ? 7 : 2.4, steps: LOOK_STEPS },
+			on
+				.map((tr) => tr.pid)
+				.filter(
+					(pid) =>
+						!look.pids.includes(pid) &&
+						(shownAt(tl, pid, t0) || shownAt(tl, pid, t1)),
+				),
 		);
-		if (!best) {
+		if (!best || (look.what !== "joy" && best.blocked >= BLOCKED)) {
 			continue;
 		}
 		if (look.what === "hug") {
@@ -306,15 +353,23 @@ export const cutsAfter = (
 			cam: best.cam,
 			aim: { ...aim, z: look.frame.z },
 			width: look.frame.width,
+			until: look.t1,
 		});
 	}
 	cuts.sort((a, b) => a.t0 - b.t0);
-	// (No blink of the high camera between two of them: the first held on.)
+	// (No blink of the high camera between two of them: the first held on, as
+	// long as what it is of goes on - or, he is up and away by then, let go
+	// sooner.)
 	for (const [i, c] of cuts.entries()) {
 		const next = cuts[i + 1];
-		if (next && next.t0 - c.t1 < WIDE_LEAST) {
-			c.t1 = next.t0;
+		if (!next || next.t0 - c.t1 >= WIDE_LEAST) {
+			continue;
 		}
+		const sooner = next.t0 - WIDE_LEAST;
+		c.t1 =
+			c.until < next.t0 && c.t1 < next.t0 && sooner - c.t0 >= LOOK_LEAST
+				? sooner
+				: next.t0;
 	}
-	return cuts;
+	return cuts.map(({ until: _, ...c }) => c);
 };

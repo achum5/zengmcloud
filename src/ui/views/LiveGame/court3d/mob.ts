@@ -8,10 +8,9 @@ const ROWS = [
 	{ r: 2.6, n: 4, step: 47 },
 	{ r: 4.9, n: 5, step: 42 },
 	{ r: 6.9, n: 6, step: 34 },
+	{ r: 8.9, n: 8, step: 25 },
 ] as const;
-// (How many in the bench's first row of it, the row behind it full.)
-export const MOB_FIRST = ROWS[1].n;
-export const mobSpot = (heart: Pt, row: 0 | 1 | 2, k: number): Pt => {
+export const mobSpot = (heart: Pt, row: 0 | 1 | 2 | 3, k: number): Pt => {
 	const { r, n, step } = ROWS[row];
 	const a = ((-90 + (k - (n - 1) / 2) * step) * Math.PI) / 180;
 	return { x: heart.x + Math.cos(a) * r, y: heart.y + Math.sin(a) * r };
@@ -46,4 +45,27 @@ export const mobPlaces = (heart: Pt, from: readonly Pt[]): Pt[] => {
 	};
 	go(0);
 	return best;
+};
+
+// The bench's, coming out from `from`: in the rows behind those five, the
+// nearest of them to it in the nearest row, each row from one side round to
+// the other as they come - so nobody crosses in front of anybody.
+export const mobRows = (heart: Pt, from: readonly Pt[]): Pt[] => {
+	const near = from
+		.map((p, i) => ({ p, i, d: Math.hypot(p.x - heart.x, p.y - heart.y) }))
+		.sort((a, b) => a.d - b.d || a.i - b.i);
+	const out: Pt[] = [];
+	let k = 0;
+	for (const row of [1, 2, 3] as const) {
+		const n = ROWS[row].n;
+		const men = near.slice(k, row === 3 ? undefined : k + n);
+		k += men.length;
+		men.sort((a, b) => a.p.x - b.p.x || a.i - b.i);
+		// (Not a whole row of them: in the middle of it.)
+		const lead = Math.floor(Math.max(0, n - men.length) / 2);
+		for (const [j, m] of men.entries()) {
+			out[m.i] = mobSpot(heart, row, lead + j);
+		}
+	}
+	return out;
 };

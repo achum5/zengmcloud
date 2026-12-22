@@ -1,0 +1,27 @@
+import { assert, describe, test } from "vitest";
+import teamInfos from "../../../../common/teamInfos.ts";
+import { arenaSpecFor } from "./arenaSpec.ts";
+import { linear } from "./bowlGl.ts";
+
+describe("arenaSpecFor", () => {
+	// (A color the card could not read came out as solid white seats, all
+	// round the building, for every team whose seats are a shade of its own.)
+	test("every team's seats and chairs are colors the card can read", () => {
+		const kinds = new Set<string>();
+		for (const [abbrev, t] of Object.entries(teamInfos)) {
+			const { stands, courtside } = arenaSpecFor({ abbrev, ...t });
+			for (const color of [stands.seat, courtside.chair]) {
+				kinds.add(color.slice(0, 1));
+				for (const v of linear(color)) {
+					assert.isTrue(v >= 0 && v <= 1, `${abbrev} ${color}`);
+				}
+			}
+			// (And none a sheet of white all round the building.)
+			assert.isBelow(Math.min(...linear(stands.seat)), 0.25, abbrev);
+		}
+		// (Both ways a color is written are among them.)
+		assert.deepEqual([...kinds].sort(), ["#", "r"]);
+		assert.deepEqual(linear("rgb(21, 48, 134)"), linear("#153086"));
+		assert.isAbove(linear("rgb(21, 48, 134)")[2], 0.2);
+	});
+});

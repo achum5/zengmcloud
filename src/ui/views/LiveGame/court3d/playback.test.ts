@@ -1038,7 +1038,7 @@ describe("plays shown again", () => {
 		assert.isFalse(replayed(makes[0]!));
 		// (The game over with it: once the winners have been seen at it.)
 		assert.isTrue(
-			shownAgain(tl, events.length, makes[1]!.t, undefined, 16_000),
+			shownAgain(tl, events.length, makes[1]!.t, undefined, 18_500),
 		);
 	}, 60_000);
 });

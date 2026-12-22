@@ -294,11 +294,12 @@ const escapeRegex = (s: string): string =>
 // protectLinks swaps it for. Missing those fused every such pair of sentences
 // into one "sentence" naming two games, which then fell to the clause path and
 // got chopped at its stat commas. Digits ("76ers ...") count as openers too.
+// A name's own full stop ("St. Louis", "J.J. Redick") ends nothing.
 export const splitSentences = (
 	text: string,
 ): { text: string; boundary: boolean }[] => {
 	const parts = text.split(
-		/(\s*·\s*|(?<=[!.?])(?<!\bNo\.)\s+(?=[\d"'(*A-Z[_\uE000]))/,
+		/(\s*·\s*|(?<=[!.?])(?<!\b(?:No|St|Mt|[A-Z])\.)\s+(?=[\d"'(*A-Z[_\uE000]))/,
 	);
 	const out: { text: string; boundary: boolean }[] = [];
 	for (const [i, part] of parts.entries()) {

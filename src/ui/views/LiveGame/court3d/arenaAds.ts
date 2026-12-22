@@ -10,13 +10,15 @@ import {
 } from "./boardArt.ts";
 import type { PicPen, PicSource } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
+import type { ArenaAdSpot, ArenaAdStyle } from "../../../../common/types.ts";
 import { makeCourtRng } from "../courtRng.ts";
 
 // THE ADS ROUND THE FLOOR: on the scorer's table, the boards along the
 // stands and behind the baskets, the board over center court - in turn with
 // the team's own screens (see boardAt). Each building has its sponsors, the
 // same every game in it: made-up ones picked for it (see adsFor), or the
-// team's own, set on its court (CourtStyle.arenaAds).
+// team's own, set on its court (CourtStyle.arenaAds) - which board has
+// which, and when, in adPlanFor.
 
 // A sponsor's mark beside its name, drawn: a ring, a bolt, a star...
 export type AdMark =
@@ -264,18 +266,8 @@ const SPONSORS: ArenaAd[] = [
 	},
 ];
 
-// How many sponsors a building has up (see BOARD_SCREENS' ad screens).
+// How many sponsors a building has up at the least.
 export const ADS_SHOWN = 4;
-
-// A team's own ad, as set on its court: words, colors, a picture - any of
-// them left out filled in from the team's colors.
-export type ArenaAdStyle = {
-	text?: string;
-	sub?: string;
-	bg?: string;
-	fg?: string;
-	imageURL?: string;
-};
 
 const HEX = /^#[\da-f]{6}$/i;
 const lighten = (c: string, k: number) => {
@@ -287,11 +279,8 @@ const lighten = (c: string, k: number) => {
 		.join("")}`;
 };
 
-// The building's ads: the team's own first, as many as it set (to
-// ADS_SHOWN), the rest made-up sponsors picked for the building - the same
-// every game in it.
-export const adsFor = (
-	key: string,
+// The team's own, in its colors where it gave none.
+const adsOwn = (
 	colors: [string, string, string] | undefined,
 	own: ArenaAdStyle[] | undefined,
 	pictures?: (url: string) => ArenaAd["picture"],
@@ -300,9 +289,6 @@ export const adsFor = (
 	const c1 = colors?.[1] && HEX.test(colors[1]) ? colors[1] : "#ffffff";
 	const out: ArenaAd[] = [];
 	for (const a of own ?? []) {
-		if (out.length >= ADS_SHOWN) {
-			break;
-		}
 		const text = (a.text ?? "").trim();
 		const picture = a.imageURL ? pictures?.(a.imageURL) : undefined;
 		if (!text && !a.imageURL) {
@@ -320,12 +306,113 @@ export const adsFor = (
 			...(picture ? { picture } : {}),
 		});
 	}
+	return out;
+};
+// The building's ads: the team's own first, all it set, and if they are
+// fewer than ADS_SHOWN the rest made-up sponsors picked for the building -
+// the same every game in it.
+export const adsFor = (
+	key: string,
+	colors: [string, string, string] | undefined,
+	own: ArenaAdStyle[] | undefined,
+	pictures?: (url: string) => ArenaAd["picture"],
+): ArenaAd[] => {
+	const out = adsOwn(colors, own, pictures);
 	const r = makeCourtRng(`ads|${key}`);
 	const pool = SPONSORS.slice();
 	while (out.length < ADS_SHOWN && pool.length > 0) {
 		out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]!);
 	}
 	return out;
+};
+
+// WHICH BOARD HAS WHICH SPONSOR, AND WHEN. As in the real buildings
+// (watched on film, 2026-27 games): each board one sponsor at a time, for
+// AD_SECONDS of the game's own clock - changed over at :30 and :00, stood
+// still while the clock is (see clock.ts adTurnAt). A building's baskets
+// show what its table does; where they have sponsors of their own, they run
+// their own list, half as fast. The team's own screen comes round once in
+// a list. And some places are one sponsor's all night: the ends of the
+// table, the arm by the glass, the pads.
+export type AdBoard = "table" | "basket" | "ribbon";
+export type AdPlan = {
+	// Every sponsor that takes turns on a board (as its screen's number has
+	// them: "ad0"...).
+	ads: ArenaAd[];
+	// Each board's turns: a sponsor's number, or the team's own screen.
+	turns: Record<AdBoard, readonly (number | "name")[]>;
+	// How many of the clock's turns each stays up.
+	each: Record<AdBoard, number>;
+	plates: ArenaAd[];
+	arm?: ArenaAd;
+	pad?: ArenaAd;
+};
+const TURNING: AdBoard[] = ["table", "basket", "ribbon"];
+export const adPlanFor = (
+	key: string,
+	colors: [string, string, string] | undefined,
+	own: ArenaAdStyle[] | undefined,
+	pictures?: (url: string) => ArenaAd["picture"],
+): AdPlan => {
+	const shown = (own ?? []).filter((a) => !!a.text?.trim() || !!a.imageURL);
+	const on = (a: ArenaAdStyle, spot: ArenaAdSpot) =>
+		a.on ? a.on.includes(spot) : (TURNING as ArenaAdSpot[]).includes(spot);
+	const at = (spot: ArenaAdSpot) =>
+		adsOwn(
+			colors,
+			shown.filter((a) => on(a, spot)),
+			pictures,
+		);
+	const turning = shown.filter((a) => TURNING.some((spot) => on(a, spot)));
+	const ads = adsFor(key, colors, turning, pictures);
+	const turns = {} as Record<AdBoard, (number | "name")[]>;
+	for (const spot of TURNING) {
+		// (Its own sponsors - and with too few of them to go round, the
+		// building's others after.)
+		const its = ads
+			.map((_, i) => i)
+			.filter((i) => {
+				const a = turning[i];
+				return !a || on(a, spot);
+			});
+		const rest = ads.map((_, i) => i).filter((i) => !its.includes(i));
+		turns[spot] = [
+			...its,
+			...rest.slice(0, Math.max(0, ADS_SHOWN - its.length)),
+			"name",
+		];
+	}
+	const [arm] = at("arm");
+	const [pad] = at("pad");
+	return {
+		ads,
+		turns,
+		each: {
+			table: 1,
+			basket: turning.some((a) => on(a, "basket") && !on(a, "table")) ? 2 : 1,
+			ribbon: 1,
+		},
+		plates: at("plate").slice(0, 2),
+		...(arm ? { arm } : {}),
+		...(pad ? { pad } : {}),
+	};
+};
+// What a board shows on a turn of the clock (see AdPlan).
+export type AdScreen = "name" | `ad${number}`;
+export const adOn = (
+	plan: Pick<AdPlan, "turns" | "each">,
+	board: AdBoard,
+	turn: number,
+): AdScreen => {
+	const list = plan.turns[board];
+	const it =
+		list[Math.floor(Math.max(0, turn) / plan.each[board]) % list.length];
+	return it === undefined || it === "name" ? "name" : `ad${it}`;
+};
+// The sponsor a screen is, if it is one.
+export const adOf = (ads: ArenaAd[] | undefined, screen: string) => {
+	const ad = /^ad(\d+)$/.exec(screen);
+	return ad ? ads?.[Number(ad[1])] : undefined;
 };
 
 // One sponsor's mark in a square `s` px across centred at (x, y).
@@ -488,8 +575,10 @@ const drawMark = (
 // own words, in that.)
 const AD_FACE: BoardFace = "condensed";
 const SUB_FACE: BoardFace = "narrow";
-export const adFaces = (ad: ArenaAd): BoardFace[] =>
-	ad.picture ? [] : [ad.face ?? AD_FACE, ...(ad.sub ? [SUB_FACE] : [])];
+export const adFaces = (ad: ArenaAd): BoardFace[] => [
+	...(ad.picture ? [] : [ad.face ?? AD_FACE]),
+	...(ad.sub ? [SUB_FACE] : []),
+];
 const LONG = 5;
 const SQUARE = 2.2;
 export const paintAd = (
@@ -513,7 +602,16 @@ export const paintAd = (
 		const long = w > h * LONG;
 		const { picture } = ad;
 		if (picture && picture.width > 0 && picture.height > 0) {
-			along(w, h * 0.8, picturePiece(ctx, picture, mid, h * 0.84, w * 0.92));
+			// (Its logo a little in from the edges of a long board, as the real
+			// ones have it, what it says between.)
+			along(
+				w,
+				h * 0.8,
+				picturePiece(ctx, picture, mid, h * (long ? 0.7 : 0.84), w * 0.92),
+				long && ad.sub
+					? wordsPiece(ctx, ad.sub, mid, h * 0.3, { face: SUB_FACE }, ad.accent)
+					: undefined,
+			);
 			ctx.restore();
 			return;
 		}

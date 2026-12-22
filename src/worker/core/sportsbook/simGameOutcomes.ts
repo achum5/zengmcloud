@@ -126,6 +126,7 @@ const SIM_SETTINGS = [
 	"overtimeLength",
 	"overtimeLengthPlayoffs",
 	"rotationPlans",
+	"smartLateGame",
 	"gender",
 	"phase",
 	"season",

@@ -1,5 +1,5 @@
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
-import { adFaces, type ArenaAd, paintAd } from "./arenaAds.ts";
+import { adFaces, adOf, type ArenaAd, paintAd } from "./arenaAds.ts";
 import {
 	type BoardFace,
 	along,
@@ -32,6 +32,9 @@ export type BoardsOf = {
 	home: ArenaTeam | undefined;
 	logo?: PicCanvas;
 	ads?: ArenaAd[];
+	// The sponsors with a plate at an end of the scorer's table: the left,
+	// the right.
+	plates?: ArenaAd[];
 };
 
 // The faces its boards are lettered in: to be in before they are painted.
@@ -60,14 +63,14 @@ export const paintStrip = (
 	asked: BoardScreen,
 	{ home, logo, ads }: BoardsOf,
 ) => {
-	const ad = /^ad(\d)$/.exec(asked);
-	const sponsor = ad ? ads?.[Number(ad[1])] : undefined;
+	const sponsor = adOf(ads, asked);
 	if (sponsor) {
 		paintAd(ctx, 0, 0, w, h, sponsor);
 		return;
 	}
 	// (A neutral floor's boards: the event and its city, whatever the cue.)
-	const screen: BoardScreen = ad || home?.neutral ? "name" : asked;
+	const screen: BoardScreen =
+		asked.startsWith("ad") || home?.neutral ? "name" : asked;
 	// (Their colors as a board's lamps give them off: see screenLight.ts.)
 	const c0 = ledColor(home?.colors?.[0] || "#8c1d40");
 	const c1 = ledColor(home?.colors?.[1] || "#f2c14e");

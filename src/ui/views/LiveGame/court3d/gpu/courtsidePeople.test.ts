@@ -57,8 +57,9 @@ describe("the people courtside's files", () => {
 		}
 	});
 
-	test("the faces of their legs last of each level, none of a head's", () => {
+	test("what of them is under them in their seats last of each level, none of a head's", () => {
 		const legs = [COLORS.indexOf("pants"), COLORS.indexOf("shoes")];
+		const sat = FRAMES.indexOf("sat");
 		for (const f of [base, fine]) {
 			for (const [k, m] of f.models.entries()) {
 				for (const l of m.levels) {
@@ -70,9 +71,15 @@ describe("the people courtside's files", () => {
 					assert.isAbove(l.legs, l.n / 5);
 					assert.isBelow(l.legs, l.n * 0.7);
 					for (let i = l.first; i < l.first + l.n; i += 3) {
-						const his = [0, 1, 2].every((j) =>
-							legs.includes(f.aux[f.index[i + j]! * 4]! & 15),
-						);
+						const face = [0, 1, 2].map((j) => f.index[i + j]!);
+						const his =
+							face.some((v) => legs.includes(f.aux[v * 4]! & 15)) ||
+							face.every(
+								(v) =>
+									f.at[(m.start + sat * m.n + v - m.first) * 4 + 2]! *
+										f.meta.unit <
+									1.25,
+							);
 						assert.strictEqual(his, i >= upper);
 					}
 				}

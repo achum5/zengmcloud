@@ -46,6 +46,9 @@ $border-color: $gray-200;
 // Otherwise, it complains about contrast for buttons
 $min-contrast-ratio: 3;
 
+// The close button's cross is drawn in $black, already white in this theme: Bootstrap's filter for dark backgrounds (.btn-close-white, data-bs-theme="dark") would turn it black again
+$btn-close-white-filter: none;
+
 $small-scrollbar-thumb-color: darken($gray-500, 10%);
 $small-scrollbar-thumb-hover-color: $gray-600;
 

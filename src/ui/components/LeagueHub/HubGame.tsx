@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { schoolConfRecord } from "../../../common/collegeTypes.ts";
 import getWinner from "../../../common/getWinner.ts";
 import { showTeamOvr } from "../../../common/teamRatings.ts";
@@ -30,6 +30,7 @@ import {
 } from "./GameCard.tsx";
 import { seriesLine } from "./seriesLine.ts";
 import { spreadLine } from "./spreadLine.ts";
+import { shortStory } from "./storyParts.ts";
 import {
 	PlayIcon,
 	recordOf,
@@ -42,12 +43,9 @@ import {
 
 // ONE OF THE NIGHT'S GAMES, ALL OF IT ON ONE CARD: each side's best man on
 // his team's color with its record (or its points) by him, when it tips or
-// that it's over, then its headline, the two men's numbers, and its line with
-// what there is to do about it: watch it, sim it, or go through its story.
-// The hub's front has the night's biggest the same way, only bigger
-// (HubTop.tsx's Lead), and never both.
-
-// --- What the card and the lead share ----------------------------------------
+// that it's over, its line and its story, then its headline, the two men's
+// numbers, and to watch it or sim it.
+// Every game's is the same size (Alex).
 
 type Team = UpcomingCardTeam & { pts?: number };
 type AnyGame = Pick<
@@ -97,78 +95,73 @@ const useSeries = (
 	return line ? { number: line[0], text: line[1], href } : undefined;
 };
 
-// Its line, and what there is to do about it.
-export const GameFoot = ({
-	actions,
-	game,
-	onStory,
-	played = false,
-	season,
-}: {
-	actions?: UpcomingCardActions;
-	game: AnyGame;
-	onStory?: () => void;
-	played?: boolean;
-	season: number;
-}) => {
+// Its line, under when it tips or by its Final: up in its teams' colors.
+const Line = ({ game, played }: { game: AnyGame; played: boolean }) => {
 	const [home, away] = game.teams;
-	const series = useSeries(game, season, played);
 	const line = spreadLine(
 		game.spread,
 		useBrand(home).abbrev,
 		useBrand(away).abbrev,
 	);
-	const buttons = onStory ? (
-		<button type="button" onClick={onStory}>
-			<StoryIcon />
-			Story
-		</button>
-	) : actions ? (
-		<>
-			<button
-				type="button"
-				disabled={actions.disabled}
-				onClick={actions.onWatch}
-			>
-				<PlayIcon />
-				Watch
-			</button>
-			<button type="button" disabled={actions.disabled} onClick={actions.onSim}>
-				<SimIcon />
-				Sim
-			</button>
-		</>
-	) : null;
-	if (!series?.text && !line && game.total === undefined && !buttons) {
+	if (!line && game.total === undefined) {
 		return null;
 	}
 	return (
+		<span className="hub-game-line">
+			{line ? (
+				<span title={played ? "Pregame spread" : "Spread"}>
+					{line}
+					{game.winProb !== undefined && line !== "PK"
+						? ` (${game.winProb}%)`
+						: null}
+				</span>
+			) : null}
+			{game.total !== undefined ? (
+				<span title="Over/under">O/U {game.total}</span>
+			) : null}
+		</span>
+	);
+};
+
+// The card's last row, if it needs one: how its series stands, and to watch it
+// or sim it (down here, clear of everything else there is to tap).
+const Foot = ({
+	actions,
+	series,
+}: {
+	actions?: UpcomingCardActions;
+	series: ReturnType<typeof useSeries>;
+}) =>
+	series?.text || actions ? (
 		<div className="hub-foot">
-			<span className="hub-foot-lines">
+			<span>
 				{series?.text ? <a href={series.href}>{series.text}</a> : null}
-				{line ? (
-					<span title={played ? "Pregame spread" : "Spread"}>
-						{line}
-						{game.winProb !== undefined && line !== "PK"
-							? ` (${game.winProb}%)`
-							: null}
-					</span>
-				) : null}
-				{game.total !== undefined ? (
-					<span title="Over/under">O/U {game.total}</span>
-				) : null}
 			</span>
-			{buttons ? (
+			{actions ? (
 				<span
-					className={clsx("hub-foot-acts", { "hub-foot-own": actions?.own })}
-					title={actions?.title}
+					className={clsx("hub-foot-acts", { "hub-foot-own": actions.own })}
+					title={actions.title}
 				>
-					{buttons}
+					<button
+						type="button"
+						disabled={actions.disabled}
+						onClick={actions.onWatch}
+					>
+						<PlayIcon />
+						Watch
+					</button>
+					<button
+						type="button"
+						disabled={actions.disabled}
+						onClick={actions.onSim}
+					>
+						<SimIcon />
+						Sim
+					</button>
 				</span>
 			) : null}
 		</div>
-	);
-};
+	) : null;
 
 // --- The card ----------------------------------------------------------------
 
@@ -274,7 +267,7 @@ const Card = ({
 	headline: ReactNode;
 	// Home's first.
 	men: [CardMan | undefined, CardMan | undefined];
-	// Over the seam: when it is, or that it's over.
+	// Over the seam: when it is or that it's over, its line, its story.
 	mid: ReactNode;
 	season: number;
 }) => {
@@ -356,7 +349,7 @@ export const HubUpcomingGame = ({
 	const said = [preview?.man, preview?.other];
 	return (
 		<Card
-			foot={<GameFoot actions={actions} game={game} season={season} />}
+			foot={<Foot actions={actions} series={series} />}
 			game={game}
 			headline={
 				preview && !preview.plain ? (
@@ -378,12 +371,15 @@ export const HubUpcomingGame = ({
 				pickMan(away.tid, said, players?.[1]),
 			]}
 			mid={
-				<span className="hub-game-mid">
-					{series?.number ? <small>{series.number}</small> : null}
-					<span>
-						{game.tip === undefined ? when : `${formatTip(game.tip)} ET`}
+				<span className="hub-game-mid hub-game-tip">
+					<span className="hub-game-when">
+						{series?.number ? <small>{series.number}</small> : null}
+						<span>
+							{game.tip === undefined ? when : `${formatTip(game.tip)} ET`}
+						</span>
+						{game.national ? <NationalTag tag={game.national} /> : null}
 					</span>
-					{game.national ? <NationalTag tag={game.national} /> : null}
+					<Line game={game} played={false} />
 				</span>
 			}
 			season={season}
@@ -394,12 +390,15 @@ export const HubUpcomingGame = ({
 export const HubFinalGame = ({
 	children,
 	game,
+	note,
 	onStory,
 	story,
 }: {
 	// Its recap, under its headline.
 	children?: ReactNode;
 	game: GameCardGame;
+	// The recap's own words.
+	note?: string;
 	onStory?: () => void;
 	story: HubStory | undefined;
 }) => {
@@ -409,6 +408,7 @@ export const HubFinalGame = ({
 	const homeAbbrev = useBrand(home).abbrev;
 	const series = useSeries(game, season, true);
 	const ot = helpers.overtimeText(game.overtimes, game.numPeriods);
+	const short = useMemo(() => shortStory(note ?? ""), [note]);
 	const manOf = (t: (typeof game.teams)[number]): CardMan | undefined => {
 		if (story?.man?.tid === t.tid) {
 			const p = story.man;
@@ -425,22 +425,36 @@ export const HubFinalGame = ({
 	};
 	return (
 		<Card
-			foot={<GameFoot game={game} onStory={onStory} played season={season} />}
+			foot={<Foot series={series} />}
 			game={game}
 			headline={
-				children ??
-				(story ? <h3 className="hub-game-head">{story.headline}</h3> : null)
+				<div>
+					{children ??
+						(story ? (
+							<h3 className="hub-game-head">{story.headline}</h3>
+						) : null)}
+					{short ? <div className="hub-game-more">{short}</div> : null}
+				</div>
 			}
 			men={[manOf(home), manOf(away)]}
 			mid={
-				<a
-					className="hub-game-mid"
-					href={boxUrl(homeAbbrev, home.tid, season, game.gid)}
-					title="Box score"
-				>
-					{series?.number ? <small>{series.number}</small> : null}
-					<span>Final{ot ? `/${ot}` : ""}</span>
-				</a>
+				<>
+					<a
+						className="hub-game-mid hub-game-over"
+						href={boxUrl(homeAbbrev, home.tid, season, game.gid)}
+						title="Box score"
+					>
+						{series?.number ? <small>{series.number}</small> : null}
+						<span>Final{ot ? `/${ot}` : ""}</span>
+						<Line game={game} played />
+					</a>
+					{onStory ? (
+						<button type="button" className="hub-game-story" onClick={onStory}>
+							<StoryIcon />
+							Story
+						</button>
+					) : null}
+				</>
 			}
 			season={season}
 		/>

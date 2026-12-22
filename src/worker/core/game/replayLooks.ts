@@ -8,6 +8,7 @@ import type {
 	ReplayLooks,
 	Team,
 	TeamSeason,
+	VenueName,
 } from "../../../common/types.ts";
 import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
 import {
@@ -182,17 +183,27 @@ const honorsOf = async (
 	return out;
 };
 
+// (Of a team's or school's venue: what its signs say.)
+export const venueName = ({ name, sign }: VenueName): VenueName => ({
+	name,
+	...(sign ? { sign } : {}),
+});
+
 // The home team's building for a game in `season` (see ArenaLooks): its
 // capacity and the team's hype that season, the titles it won before it, and
 // the numbers it had retired by then. Cosmetic, like the rest: undefined when there's no real
 // home team (an All-Star side), or nothing can be read.
 // (`bannerStyle`: its banners' style that season, as Apply Team Info has it
-// - null, none; left out, the team's own today.)
+// - null, none; left out, the team's own today. `venue`: what the building
+// was called, the same way.)
 export const takeArenaLooks = async (
 	tid: number,
 	season: number,
 	site?: GameSite,
-	{ bannerStyle }: { bannerStyle?: BannerSet | null } = {},
+	{
+		bannerStyle,
+		venue,
+	}: { bannerStyle?: BannerSet | null; venue?: VenueName | null } = {},
 ): Promise<ArenaLooks | undefined> => {
 	if (tid < 0) {
 		return undefined;
@@ -212,12 +223,21 @@ export const takeArenaLooks = async (
 		const looks: ArenaLooks = { titles: [], retired: [] };
 		const teamSeasons = await idb.merged.teamSeasons.getAll({ tid });
 		const t = await idb.cache.teams.get(tid);
-		// A school's own building, from School Info.
+		// A school's own building, from School Info - and what a building is
+		// called.
+		let named: VenueName | undefined = t?.venue;
 		if (isSchoolTid(tid)) {
-			const own = (await idb.cache.schools.get(sidOfTid(tid)))?.arena;
-			if (own) {
-				looks.own = own;
+			const school = await idb.cache.schools.get(sidOfTid(tid));
+			if (school?.arena) {
+				looks.own = school.arena;
 			}
+			named = school?.venue;
+		}
+		if (venue !== undefined) {
+			named = venue ?? undefined;
+		}
+		if (named) {
+			looks.named = venueName(named);
 		}
 		// Each title's banner as the team was that season (see the team
 		// history page's).

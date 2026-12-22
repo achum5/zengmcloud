@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import { withWire } from "../../../worker/util/recapWire.ts";
-import { byTeam, parseStory } from "./storyParts.ts";
+import { byTeam, parseStory, shortStory } from "./storyParts.ts";
 
 // A game's story as the recap writes it (its closing parts by recapWire's
 // own assembly), in its parts.
@@ -59,4 +59,16 @@ test("a note written in by hand: the story, no parts", () => {
 	assert.deepEqual(story.parts, []);
 	assert.deepEqual(byTeam(undefined, ["Heat"]), [undefined]);
 	assert.isUndefined(parseStory("  "));
+});
+
+test("its short version: whole sentences from its closing parts", () => {
+	assert.strictEqual(
+		shortStory(note),
+		"Boston leads the East by 3 games. Antetokounmpo has four double-doubles in a row.",
+	);
+	assert.strictEqual(
+		shortStory("# A big night\n\nBOSTON — What a [game](/l/1/game). Yes."),
+		"What a game. Yes.",
+	);
+	assert.strictEqual(shortStory("A big night"), "");
 });

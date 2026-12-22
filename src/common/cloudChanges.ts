@@ -16,6 +16,106 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1822,
+		date: "2026-12-22",
+		text: "3D games are spaced like today's NBA: men without the ball spread out around the three-point line instead of drifting into the lane, big men who can shoot stand outside, and everybody stands a step deeper behind the arc. Where a man shoots from now depends on who he is: some live in the corners, guards who make their own threes pull up above the break and deeper. Shot charts show it too. Results and stats are unchanged.",
+	},
+	{
+		n: 1821,
+		date: "2026-12-22",
+		text: "The Nightly Recap button is up in the Daily Schedule's calendar bar, next to the date, so the games start higher on the page. On a phone it's just the icon.",
+	},
+	{
+		n: 1820,
+		date: "2026-12-22",
+		text: "Smart Late Game (League Settings, off unless your league turns it on) goes further: with minutes left, teams behind hurry and teams ahead run the clock, more and more as time runs out. Coaches call timeouts late the way NBA coaches do, teams crash the boards for a last chance, miss a free throw on purpose when that's all that's left, and starters sit sooner once a game is decided.",
+	},
+	{
+		n: 1819,
+		date: "2026-12-22",
+		text: "The X that closes the Nightly Recap, its video and a few other pop-ups shows up white again in the dark theme, instead of black on black.",
+	},
+	{
+		n: 1818,
+		date: "2026-12-22",
+		text: "Daily Schedule: the Final tab on a card stays readable when your mouse is on it.",
+	},
+	{
+		n: 1817,
+		date: "2026-12-22",
+		text: "No more crab walk in 3D games: after the final buzzer, and whenever play is stopped, players turn and walk where they're going instead of shuffling off sideways with their knees bent.",
+	},
+	{
+		n: 1816,
+		date: "2026-12-22",
+		text: "Every final on the Daily Schedule has a couple of lines on how it was won and what it means. Tap its headline for the whole recap.",
+	},
+	{
+		n: 1815,
+		date: "2026-12-22",
+		text: "The ads in 3D arenas now run the way they do at real games: the boards round the floor show one sponsor at a time and change every 30 seconds of the game clock, and the arm by the glass, the padding under it and the ends of the scorer's table keep the same one all night. With Team Info, NBA arenas (all but Brooklyn and Detroit so far) have the sponsors their boards really show this season, and national TV games have the NBA's own partners. Leagues get them with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1814,
+		date: "2026-12-22",
+		text: "On a computer, the live 3D games on today's Daily Schedule can now be a quad box: up to four games, all the same size, instead of one big one with the others under it. The two small buttons under the picture switch between the two. In the quad box, tap a game to hear that one, and full size shows all of them.",
+	},
+	{
+		n: 1813,
+		date: "2026-12-22",
+		text: "The Daily Schedule tells you at a glance what's live, what's over and what's still to come: games are grouped under Live, Final and Coming up, and live games are marked in red.",
+	},
+	{
+		n: 1812,
+		date: "2026-12-22",
+		text: "The seats in 3D arenas are in the team's color again: for about half the teams they had come out solid white, most of all behind the fans at the bottom of the picture. Those last rows now fall into the dark, the way they do on a real broadcast.",
+	},
+	{
+		n: 1811,
+		date: "2026-12-22",
+		text: "Daily Schedule cards are shorter: the spread is up by the game's time or Final, and a final's Story button is on the team colors with the score. Tap a final's headline to read its recap.",
+	},
+	{
+		n: 1810,
+		date: "2026-12-22",
+		text: "Exhibition games work again: they were getting stuck on Simming.",
+	},
+	{
+		n: 1809,
+		date: "2026-12-22",
+		text: "There's a new league setting, Smart Late Game, that has teams play the end of a quarter and a close game the way NBA teams do. They hold for the last shot, go two for one, foul when they have to, shoot more threes when they're behind, and go to their best player. It starts off, so nothing changes unless your league turns it on.",
+	},
+	{
+		n: 1808,
+		date: "2026-12-22",
+		text: "Screens in 3D games look more like the NBA's. More ball screens are set out top instead of close to the basket, big men set more of them, some come right after a pass, and a man running off a screen gets the ball more often.",
+	},
+	{
+		n: 1807,
+		date: "2026-12-22",
+		text: "In 3D games, the signs inside Boston's, Cleveland's and Charlotte's arenas show the arena's real name when the league has real team info. Boston's scoreboard also has its name sign on top now, as the real one does.",
+	},
+	{
+		n: 1806,
+		date: "2026-12-22",
+		text: "In 3D games, a player who grabs a rebound keeps moving: he comes down going the way he was going and drifts away from the men around him, instead of landing and standing there. If he dribbles it out himself he gets up the floor sooner. Defenders who go on to get the rebound also start closer to the rim, as NBA ones do.",
+	},
+	{
+		n: 1805,
+		date: "2026-12-22",
+		text: "After a 3D game, everybody on both benches comes out onto the court to greet the other team, then heads off. After an ordinary game it's relaxed: a stroll, a quick hand, a hug here and there. After a game winner, the whole bench runs out and mobs the man who hit it first.",
+	},
+	{
+		n: 1804,
+		date: "2026-12-22",
+		text: "Every game on the Daily Schedule is now a card the same size, in one grid: the big story at the top is gone, and finals sit with the games still to come. The Nightly Recap is a small button over the games.",
+	},
+	{
+		n: 1803,
+		date: "2026-12-22",
+		text: "Charlotte's home games in 3D are now in its own arena, built from the real building, with its big four-sided scoreboard. In every arena, the fans in the stands now have legs and feet, so the rows no longer look empty from the side or from above.",
+	},
+	{
 		n: 1802,
 		date: "2026-12-22",
 		text: "Players in 3D games are as tall as they're listed. They had been drawn 3 to 6 inches short, guards most of all, which made everybody look small next to the 10-foot rim. Coaches, referees and everyone else in the 3D scenes got the same fix.",

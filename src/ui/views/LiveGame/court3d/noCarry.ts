@@ -375,24 +375,40 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 				}
 				// Or stopped on them: the first planted where he stays over it
 				// all the time he has it - or till he stands, to set off again.
+				// (Down on both out of the air with it, that is where he landed.)
 				const j1 = counted(GATHER_FIRST, E);
 				const at = P[counted(GATHER_FIRST + PLANT_AHEAD, E)]!;
+				const down1 = caught && lands0 > s.t0 ? idx(lands0) : undefined;
+				const over = (to: number, from: number) => {
+					const L = P[from]!;
+					for (let j = from + 1; j <= to; j++) {
+						if (
+							Math.hypot(P[j]!.x - L.x, P[j]!.y - L.y) >
+							(PLANT_MOST * legs) / REACH_INCHES
+						) {
+							return false;
+						}
+					}
+					return true;
+				};
 				const holds = (to: number) =>
 					to <= j1 ||
-					holdsOver(
-						plantOver(
-							PX,
-							PY,
-							j1,
-							to,
-							at,
-							rises && to === E,
-							legs / REACH_INCHES,
-						),
-						PLANT_REACH,
-						rises && to === E,
-						legs / REACH_INCHES,
-					);
+					(down1 !== undefined
+						? over(to, down1)
+						: holdsOver(
+								plantOver(
+									PX,
+									PY,
+									j1,
+									to,
+									at,
+									rises && to === E,
+									legs / REACH_INCHES,
+								),
+								PLANT_REACH,
+								rises && to === E,
+								legs / REACH_INCHES,
+							));
 				if (holds(E)) {
 					return { set: set < 0 ? counted(lands, E) : set, lands };
 				}

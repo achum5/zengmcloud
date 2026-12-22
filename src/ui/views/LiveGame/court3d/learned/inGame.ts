@@ -23,6 +23,7 @@ import { hash01 } from "../stepper.ts";
 import { inchesOf, stepsPerSecond } from "../possession/gait.ts";
 import type { Nets } from "./nets.ts";
 import { ratedInputs } from "../rated/inputs.ts";
+import { deeper, outMore } from "./spacing.ts";
 import { systemsOf } from "./systems.ts";
 
 // Tries at it (another draw each) before the director keeps his.
@@ -598,6 +599,7 @@ export const learnedFrames = (
 	ten: Map<number, { team: Side; at: Pt }>,
 	holderPid: number,
 	seed: number,
+	era?: number,
 ): TapeFrame[] | undefined => {
 	const ta = learnedTa(win);
 	const n = Math.round((win.release - ta) / FRAME);
@@ -670,6 +672,9 @@ export const learnedFrames = (
 					sys: systemsOf(sets, tidOf(win.team), tidOf(win.team === 0 ? 1 : 0)),
 				}
 			: {}),
+		// (Where today's men stand, not 2015-16's: spacing.ts.)
+		out: men.map((m) => (m.off ? outMore(rated.get(m.pid), era) : 0)),
+		back: deeper(era),
 		...(held !== undefined && held < 20 ? { held } : {}),
 		...(win.chinned ? { board: true } : {}),
 		// (The sim's own shot clock at the shot, where its lines carry one, and

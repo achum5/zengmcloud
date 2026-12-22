@@ -34,7 +34,8 @@ import { useSideGames, type SideGames } from "./SideGames.tsx";
 // to whichever is worth watching (common/liveDirector.ts). Each one gone to is
 // joined just as a tap on its score joins it, so it is where every other device
 // has it, and only ever one is on. Not watching, nothing is joined: only which
-// one the picture would be on.
+// one the picture would be on. Nor in the quad box (SideGames.tsx), whose games
+// all go by the league's clock: there, it's the one with the sound.
 
 export type AllLive = {
 	// The one the picture is on, or would be.
@@ -82,9 +83,23 @@ export const useAllLive = ({
 	const [game, setGame] = useState<View<"liveGame"> | undefined>();
 	const gameRef = useRef(game);
 	gameRef.current = game;
-	const sides = useSideGames(watching, game?.initialBoxScore?.gid);
+	const sides = useSideGames({
+		open: watching,
+		on: game?.initialBoxScore?.gid ?? gid,
+		chosen: gid,
+	});
 	const sidesRef = useRef(sides);
 	sidesRef.current = sides;
+	const { quad } = sides;
+	// (Out of the game it was on, into the quad box: joined again out of it.)
+	useEffect(() => {
+		if (quad) {
+			setGame(undefined);
+			tried.current = undefined;
+		}
+	}, [quad]);
+	// (The teams in the last one it was on.)
+	const teams = useRef<{ gid: number; tid: number }>(undefined);
 	// (Tapped before the picture was up.)
 	const wanted = useRef<number | undefined>(undefined);
 	const tried = useRef<number | undefined>(undefined);
@@ -193,6 +208,11 @@ export const useAllLive = ({
 			if (watching && mpLiveBroadcast?.active) {
 				cut(mpLiveBroadcast.gid);
 			}
+			const tid = mpLiveGames.find((game) => game.gid === shownRef.current)
+				?.tids?.[0];
+			if (tid !== undefined) {
+				teams.current = { gid: shownRef.current!, tid };
+			}
 			const games = mpLiveGames.map((game) => ({
 				gid: game.gid,
 				heat: heatOf(game),
@@ -209,9 +229,10 @@ export const useAllLive = ({
 				}
 				return;
 			}
+			const inQuad = sidesRef.current.quadNow();
 			// The one on, those beside it, then the likeliest to be gone to:
 			// built in 3D in that order, whenever there is no 3D picture up.
-			const on = mpLiveBroadcast?.gid;
+			const on = inQuad ? shownRef.current : mpLiveBroadcast?.gid;
 			const beside = sidesRef.current.gids;
 			const rank = (gid: number) =>
 				gid === on ? 0 : beside.includes(gid) ? 1 : 2;
@@ -223,6 +244,34 @@ export const useAllLive = ({
 						.toSorted((a, b) => rank(a.gid) - rank(b.gid) || b.heat - a.heat)
 						.map(({ gid }) => gid),
 				);
+			}
+			if (inQuad) {
+				// (Joined on the way in, or from elsewhere on the page: it's there,
+				// or will be, without that.)
+				if (mpLiveBroadcast?.active) {
+					if (mpLiveBroadcast.byName !== undefined) {
+						// (A league mate's own: by itself, a moment from now.)
+						return;
+					}
+					setGame(undefined);
+					void toWorker("main", "leaveLiveBroadcast", mpLiveBroadcast.gid);
+				}
+				if (wanted.current !== undefined) {
+					setAuto(false);
+					cut(wanted.current);
+					wanted.current = undefined;
+					return;
+				}
+				// (By itself, the sound goes to the best of those in it.)
+				const inIt = games.filter(({ gid }) => beside.includes(gid));
+				const next = director.next(inIt.length > 0 ? inIt : games, now, {
+					stay: !autoRef.current,
+				});
+				if (next !== undefined) {
+					setAuto(true);
+					cut(next);
+				}
+				return;
 			}
 			// The one tapped, or the one shown when Watch was.
 			// (Once: it may not be there to be had.)
@@ -266,11 +315,13 @@ export const useAllLive = ({
 				return;
 			}
 			setAuto(false);
-			if (local.getState().mpLiveBroadcast?.gid !== to) {
+			if (sidesRef.current.quadNow()) {
+				cut(to);
+			} else if (local.getState().mpLiveBroadcast?.gid !== to) {
 				void go(to, false);
 			}
 		},
-		[go],
+		[cut, go],
 	);
 	const show = useCallback(
 		(to: number) => {
@@ -287,21 +338,28 @@ export const useAllLive = ({
 		// (Out of it here before into it there: this picture going is this
 		// device leaving the game.)
 		going.current = true;
+		const { show } = watchedHere;
 		watchedHere.show = undefined;
 		const boxScore = gameRef.current?.initialBoxScore;
+		const over =
+			boxScore?.gid === to
+				? { tid: boxScore.teams[0].tid, season: boxScore.season }
+				: teams.current?.gid === to
+					? { tid: teams.current.tid, season: local.getState().season }
+					: undefined;
 		setGame(undefined);
 		window.requestAnimationFrame(async () => {
 			await toWorker("main", "setAllLiveOpen", false);
 			await toWorker("main", "leaveLiveBroadcast", to);
-			const there =
-				local.getState().mpLiveGames.some((game) => game.gid === to) &&
-				(await toWorker("main", "watchLiveBroadcast", to));
-			// (Over by now: its box score.)
-			if (!there && boxScore?.gid === to) {
-				await realtimeUpdate(
-					[],
-					boxUrl(undefined, boxScore.teams[0].tid, boxScore.season, to),
-				);
+			if (local.getState().mpLiveGames.some((game) => game.gid === to)) {
+				if (!(await toWorker("main", "watchLiveBroadcast", to))) {
+					// (It couldn't be joined: still here.)
+					watchedHere.show = show;
+					await toWorker("main", "setAllLiveOpen", true);
+				}
+			} else if (over) {
+				// (Over by now: its box score.)
+				await realtimeUpdate([], boxUrl(undefined, over.tid, over.season, to));
 			}
 			going.current = false;
 		});
