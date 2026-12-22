@@ -793,21 +793,22 @@ export const templateSeen = (): Uint8Array => {
 // (RGBA, ART_W x ART_H, `scale` times). A picture is painted for the
 // template's jersey and shorts, cut where the template cuts them - and what
 // he wears is cut where it is cut (as cloth, see meshBody.ts; painted, see
-// sculpt.ts: neither the template's to the pixel). So nothing the picture
-// has in the trim along its neck and armholes, nor past it, nor within a
-// pixel of them, is laid on him: what is painted beside it goes on there
-// (see fillPast), and his trim is the game's, drawn along his jersey's own
+// sculpt.ts: neither the template's to the pixel). So a trim the picture has
+// along its neck and armholes is not laid on him, nor anything past it that
+// is not his uniform: what is painted beside it goes on there (see
+// fillPast), and his trim is the game's, drawn along his jersey's own
 // edges (see sculptGl.ts torsoAt) - its bands as the trim swatch has them,
 // or the picture's own trim's, with that swatch left clear.
 const laidBy = (art: KitArt, fill: typeof fillPast): Uint8ClampedArray => {
 	const s = art.scale;
 	const data = art.data.slice(0, ART_W * s * ART_H * s * 4);
 	const seen = templateSeen();
-	if (art.fit?.trim === "picture" && !art.trim) {
+	const own = art.fit?.trim === "picture";
+	if (own && !art.trim) {
 		trimFromPicture(data, s, seen);
 	}
 	for (const band of [ART_JERSEY, ART_SHORTS]) {
-		fill(data, s, band, seen);
+		fill(data, s, band, seen, own);
 	}
 	return data;
 };
@@ -842,29 +843,35 @@ export const laidPremultiplied = (art: KitArt): Uint8Array => {
 };
 // ... and for a portrait of him, which tells the marks by his neck from
 // what of them is laid past it (see portraitJersey.ts marksOff).
-export const laidNear = once((...on) => fillNear(...on));
+export const laidNear = once((data, s, band, seen) =>
+	fillNear(data, s, band, seen),
+);
 
 // WHAT OF A BAND (of `data`, `s` times the template) IS NOT LAID ON HIM, what
-// is painted there run on from what is. Two kinds of it:
+// is painted there run on from what is. Most pictures are painted right on
+// through all of it - across their panels down his sides, where the template
+// narrows to his waist and his uniform as cloth does not; under his trim, so
+// that a collar cut higher than the template's shows no torn edge - and are
+// laid as they are there: each piece of it by itself, unless most of what is
+// painted there is nothing like what shows level with it, or up or down from
+// it.
 //
-// Down his sides, where the template narrows to his waist, his uniform as
-// cloth does not: a picture that carries on there - all across its panels -
-// is laid as it is. (One that does not has something else there: the
-// template's guides, a plain color.)
-//
-// The rest - its trim and past it, his neck, his arms - is each pixel what
-// is painted level with it or straight up or down from it, whichever runs
-// on the evener where it is: a pinstripe goes on up to his armhole, a hoop
-// on round to it. (Till 2026-12-22 all of both was the nearest that shows,
-// whichever way that was, and a pinstripe that ended there a solid patch.)
+// Where one is not - a collar of its own drawn there, the template's guides,
+// a plain color - each pixel is what is painted level with it or straight up
+// or down from it, whichever runs on the evener where it is: a pinstripe goes
+// on up to his armhole, a hoop on round to it. (Till 2026-12-22 all of it was
+// the nearest that shows, whichever way that was, and a pinstripe that ended
+// there a solid patch.)
 const RUNS = 24;
-const CARRIES_ON = 0.7;
+const CARRIES_ON = 0.4;
 const NEAR_COLOR = 40;
 const fillPast = (
 	data: Uint8ClampedArray,
 	s: number,
 	band: ArtBand,
 	seen: Uint8Array,
+	// (A trim of its own painted there: none of that is laid on him.)
+	own: boolean,
 ) => {
 	const W = ART_W * s;
 	const end = band.y + band.h;
@@ -906,31 +913,45 @@ const fillPast = (
 	const there = (x: number, y: number, way: number, d: number) =>
 		at((x + STEPS[way]![0] * d + ART_W * 4) % ART_W, y + STEPS[way]![1] * d);
 
-	// Down his sides: under all of its trim.
-	const under = Math.max(
-		band.y,
-		Math.floor(seen.lastIndexOf(2, end * ART_W - 1) / ART_W) + 1,
-	);
-	let all = 0;
-	let same = 0;
-	for (let y = under; y < end; y++) {
-		for (let x = 0; x < ART_W; x++) {
-			if (good[y * ART_W + x]) {
+	// Each piece of it that hangs together: his trim's first, then - next to
+	// what of that is laid as it is - the rest.
+	const had = good.slice();
+	for (const kind of own ? [0] : [2, 0]) {
+		const pieces: number[][] = [];
+		for (let i = band.y * ART_W; i < end * ART_W; i++) {
+			if (had[i] || seen[i] !== kind) {
 				continue;
 			}
-			all += 1;
-			if (
-				STEPS.some((_, way) => {
+			had[i] = 1;
+			const piece = [i];
+			for (const j of piece) {
+				const x = j % ART_W;
+				const y = (j - x) / ART_W;
+				for (const [dx, dy] of STEPS) {
+					const yy = y + dy;
+					const k = yy * ART_W + ((x + dx + ART_W) % ART_W);
+					if (yy >= band.y && yy < end && !had[k] && seen[k] === kind) {
+						had[k] = 1;
+						piece.push(k);
+					}
+				}
+			}
+			pieces.push(piece);
+		}
+		const laid = pieces.filter((piece) => {
+			const same = piece.filter((i) => {
+				const x = i % ART_W;
+				const y = (i - x) / ART_W;
+				return STEPS.some((_, way) => {
 					const d = far(x, y, way);
 					return d > 0 && apart(at(x, y), there(x, y, way, d)) < NEAR_COLOR;
-				})
-			) {
-				same += 1;
-			}
+				});
+			});
+			return same.length > piece.length * CARRIES_ON;
+		});
+		for (const i of laid.flat()) {
+			good[i] = 1;
 		}
-	}
-	if (same > all * CARRIES_ON) {
-		good.fill(1, under * ART_W, end * ART_W);
 	}
 
 	// (Nor what is next to a pixel not laid on him.)

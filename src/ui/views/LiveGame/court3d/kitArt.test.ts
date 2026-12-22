@@ -498,6 +498,29 @@ describe("uniforms drawn from a picture", () => {
 		}
 	});
 
+	test("laid on him: what is painted right on under his trim is there as painted, a mark half under it whole", () => {
+		const data = new Uint8ClampedArray(ART_W * ART_H * 4);
+		for (let i = 0; i < ART_W * ART_H; i++) {
+			const x = i % ART_W;
+			const y = Math.floor(i / ART_W);
+			// (Pinstripes, and a mark across the point of his collar.)
+			const mark = Math.abs(x - 80) < 5 && y >= 36 && y < 48;
+			data.set(
+				mark
+					? [200, 20, 40, 255]
+					: x % 8 === 4
+						? [20, 40, 160, 255]
+						: [250, 250, 250, 255],
+				i * 4,
+			);
+		}
+		const end = ART_JERSEY.h * ART_W * 4;
+		assert.deepStrictEqual(
+			laidPixels({ id: "x", data, scale: 1 }).slice(0, end),
+			data.slice(0, end),
+		);
+	});
+
 	test("a picture's own trim, its swatch left clear: its trim's colors, from the jersey's edge in", () => {
 		const seen = templateSeen();
 		const data = new Uint8ClampedArray(ART_W * ART_H * 4);
