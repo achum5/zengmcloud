@@ -114,6 +114,7 @@ import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
 import { detailNow } from "../detail.ts";
+import { coarseHere } from "../here.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
 // as the court has it (see meshBody.ts), sent to the card once - each point,
@@ -3282,13 +3283,20 @@ export const menWork = (
 // from a quarter of it across down (SHEET_COARSE sizes in), the very
 // pixels the card made of it, and all of it only while a man is big
 // enough on the picture to be read finer than that - and let go of again
-// once none has been for a while (FINE_KEPT draws). (Alex's iPhone,
+// once none has been for a while (sheetKept draws). (Alex's iPhone,
 // 2026-12-05: forty-odd sheets, all of each kept, 50 to 60 MB on the
 // card - and the page's memory cleared through all of it, ten times every
 // ten seconds, once that and the game staged was more than the phone
 // would let it keep.)
 export const SHEET_COARSE = 2;
 const SHEET_FINE_KEPT = 3600;
+// (On a phone, only as long as his head's close-up parts are - see
+// heads3d.ts CLOSE_KEPT: ten seconds. A scene off the court goes round its
+// shots in a minute, and kept a minute every man it is ever in close on had
+// all of his there for good, 9 MB of them on the bus.)
+const SHEET_FINE_KEPT_PHONE = 600;
+export const sheetKept = () =>
+	coarseHere() ? SHEET_FINE_KEPT_PHONE : SHEET_FINE_KEPT;
 // (Whether a man read `lod` times shrunk is read from all of his sheet -
 // at a lower step of detail, only a man nearer still: see detail.ts.)
 const sheetWhole = (lod: number) =>
@@ -3403,8 +3411,9 @@ const sheetTex = (on: SheetOnCard | undefined, lod: number) =>
 // coarse part only. (`all`: every one, now - see menFineLetGo.)
 const sheetsLetGo = (gl: WebGL2RenderingContext, g: MenGl, all = false) => {
 	let n = 0;
+	const kept = all ? 0 : sheetKept();
 	for (const on of g.fineSheets) {
-		if (on.fine && (all || g.sheetFrame - on.fine.seen > SHEET_FINE_KEPT)) {
+		if (on.fine && (all || g.sheetFrame - on.fine.seen > kept)) {
 			gl.deleteTexture(on.fine.tex);
 			const gone = on.fine.tex;
 			g.bound = g.bound.map((b) => (b === gone ? null : b));
