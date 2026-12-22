@@ -213,6 +213,12 @@ export type Settings = {
 	offW?: number;
 	offToW?: number;
 	offWpW?: number;
+	// (The man setting it to NBA screeners' pace on it, the man it is on to
+	// his place by it, and a man off the ball slowing as a mate's man is run
+	// into him: STAND_W, MAN_W, MEET_W if unsaid.)
+	standW?: number;
+	offManW?: number;
+	meetW?: number;
 	// (A man coming off a screen off the ball looked to as NBA ones were -
 	// offLook.ts: 0 off; and what the action plan's screens off the ball are
 	// weighed by, by who each is for.)
