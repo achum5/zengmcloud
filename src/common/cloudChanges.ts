@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1796,
+		date: "2026-12-22",
+		text: "Players in 3D games now really lean on each other: bodies meet on screens and box-outs instead of leaving air between them, hands and forearms go on the man, and a big man posting up turns his back to the basket and backs into his defender. The ball and the hands on it also stay out of teammates standing close by.",
+	},
+	{
 		n: 1795,
 		date: "2026-12-22",
 		text: "The game winner in the Nightly Recap plays out properly in 3D: the shot, the team celebrating at the horn, then the whole slow-motion replay, instead of freezing halfway into it. The score is also right from the clip's first frame.",
