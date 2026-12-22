@@ -1,6 +1,13 @@
 import { isCollegeGid } from "../../../../common/college.ts";
+import type { ClockGame } from "../../../../common/clockGame.ts";
 import type { Authored } from "./authored.ts";
 import { buildClocks } from "./clock.ts";
+import {
+	clockSegments,
+	planClockReel,
+	type ClockReel,
+	type ClockSegment,
+} from "./clockReel.ts";
 import { planCondensed } from "./condensed.ts";
 import type { RosterPlayer } from "./courtInput.ts";
 import { followCursor, type Heard } from "./courtEnd.ts";
@@ -99,6 +106,8 @@ export type GameOf = {
 	// (see leadIn.ts startersClear).
 	clear: [number, number];
 	build: string;
+	// On the league's clock (see clockReel.ts): what it plays by.
+	clock: ClockGame | undefined;
 };
 
 const sameList = (a: readonly unknown[], b: readonly unknown[]) =>
@@ -127,7 +136,8 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	a.clipFirst === b.clipFirst &&
 	a.calls === b.calls &&
 	sameList(a.clear, b.clear) &&
-	a.build === b.build;
+	a.build === b.build &&
+	a.clock === b.clock;
 
 // How the game looks (see courtLooks.ts): the home floor's colors and
 // lines, the warm-up tops, the teams' colors, and the practice gym it is
@@ -171,6 +181,8 @@ export type CourtLive = {
 	preview: boolean;
 	authored: Authored | undefined;
 	gym: Venue | undefined;
+	// The reel of a game on the league's clock (none: any other game).
+	clock: ClockSegment[] | undefined;
 };
 
 // The lead-in's headshots (see courtFrames.ts shootHeads): each side's five
@@ -278,6 +290,7 @@ const NO_GAME: GameOf = {
 	calls: false,
 	clear: [0.5, 0.5],
 	build: "?",
+	clock: undefined,
 };
 
 // What the page is told of the show (see CourtSays show).
@@ -338,6 +351,8 @@ export const makeCourtGame = ({
 	const pregameOf = memoCell<Warmup | undefined>();
 	const clocksOf = memoCell<ReturnType<typeof buildClocks> | undefined>();
 	const keyPlanOf = memoCell<KeySegment[] | undefined>();
+	const clockPlanOf = memoCell<ClockReel | undefined>();
+	const clockOf = memoCell<ClockSegment[] | undefined>();
 	const partsOfGame = memoCell<ReturnType<typeof partsOf>>();
 	const fpOf = memoCell<string | undefined>();
 	const stagedOf = memoCell<{ from: number; to: number } | undefined>();
@@ -378,6 +393,7 @@ export const makeCourtGame = ({
 			preview: false,
 			authored: undefined,
 			gym: undefined,
+			clock: undefined,
 		},
 		roster: [],
 		stake: [0, 0],
@@ -422,6 +438,7 @@ export const makeCourtGame = ({
 			dirty = true;
 		},
 		hearGame: (m) => {
+			heard.clocked = !!m.clock;
 			// THE PREGAME SHOW (see pregameShow.ts), in place of the warm-ups
 			// while the game is staged: for a game watched from its start - not
 			// a clip, not a look at the court or a scene of its own, not a
@@ -433,6 +450,7 @@ export const makeCourtGame = ({
 				showWanted =
 					!m.preview &&
 					!m.scene &&
+					!m.clock &&
 					!m.gym &&
 					m.until === undefined &&
 					!c.along &&
@@ -626,8 +644,27 @@ export const makeCourtGame = ({
 		);
 		// Key plays only: the stretches of the game shown.
 		const numPeriods = game.numPeriods ?? 4;
-		const { spread, neutralSite } = game;
+		const { spread, neutralSite, clock } = game;
 		const { keyPlays, condensed, rate } = c;
+		// (On the league's clock: the plays there is time for, and when each
+		// is on - all of them picked at once, and more of them on the timeline
+		// as more of it is staged.)
+		const clockPlan = clockPlanOf(
+			[clock, events, numPeriods, spread, gid],
+			() =>
+				clock && events
+					? planClockReel(clock, events, {
+							numPeriods,
+							...(spread === undefined ? {} : { spread }),
+							...(gid === undefined ? {} : { gid }),
+						})
+					: undefined,
+		);
+		const reel = clockOf([clockPlan, timeline], () =>
+			clockPlan && events
+				? clockSegments(clockPlan, timeline, events.length)
+				: undefined,
+		);
 		keyPlan = keyPlanOf(
 			[
 				timeline,
@@ -639,23 +676,26 @@ export const makeCourtGame = ({
 				numPeriods,
 				spread,
 				neutralSite,
+				reel,
 			],
 			(): KeySegment[] | undefined =>
-				timeline && events && picks
-					? planPicks(timeline, events, picks)
-					: timeline && events && condensed
-						? planCondensed(timeline, events)
-						: timeline && events && keyPlays?.settings.on
-							? planKeyPlays(timeline, events, keyPlays.settings, {
-									rate,
-									numPeriods,
-									mine: keyPlays.mine,
-									// (Who was expected to win, by how much - see
-									// winProb.ts. No home team on a neutral floor.)
-									...(typeof spread === "number" ? { spread } : {}),
-									...(neutralSite ? { edge: 0 } : {}),
-								})
-							: undefined,
+				reel
+					? reel.filter((x) => !x.rest)
+					: timeline && events && picks
+						? planPicks(timeline, events, picks)
+						: timeline && events && condensed
+							? planCondensed(timeline, events)
+							: timeline && events && keyPlays?.settings.on
+								? planKeyPlays(timeline, events, keyPlays.settings, {
+										rate,
+										numPeriods,
+										mine: keyPlays.mine,
+										// (Who was expected to win, by how much - see
+										// winProb.ts. No home team on a neutral floor.)
+										...(typeof spread === "number" ? { spread } : {}),
+										...(neutralSite ? { edge: 0 } : {}),
+									})
+								: undefined,
 		);
 		// The reel goes on in a part still to come (see show.ts keyMore): a
 		// game staged only so far - a recap's, if its last play isn't in yet.
@@ -689,8 +729,9 @@ export const makeCourtGame = ({
 		);
 		const p = g.live;
 		p.keyPlan = keyPlan;
-		p.keyMore = keyMore;
-		p.keyQuick = condensed;
+		p.keyMore = keyMore && !reel;
+		p.keyQuick = condensed || !!reel;
+		p.clock = reel;
 		p.fp = saidAs(fp, c.whole);
 		p.staged = staged;
 		p.whole = c.whole;

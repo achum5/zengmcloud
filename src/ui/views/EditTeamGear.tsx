@@ -1,10 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { DEFAULT_TEAM_COLORS } from "../../common/constants.ts";
-import type {
-	GearColor,
-	TeamGear,
-	TeamGearSet,
-} from "../../common/playerGear.ts";
+import type { TeamGear, TeamGearSet } from "../../common/playerGear.ts";
 import type { View } from "../../common/types.ts";
 import { useGearPreviewSize } from "../hooks/useGearPreviewSize.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
@@ -18,20 +14,17 @@ import { toWorker } from "../util/toWorker.ts";
 import {
 	ColorPick,
 	GEAR_POSES,
+	GEAR_UNIFORMS,
 	GEAR_VIEWS,
+	GearLayout,
 	Row,
+	ShoeColors,
 	SockStripesPick,
 	Toggle,
 } from "./CustomizePlayer/GearForm.tsx";
 import type { GearPose, GearView } from "./LiveGame/court3d/GearPreview.tsx";
 
 const GearPreview = lazy(() => import("./LiveGame/court3d/GearPreview.tsx"));
-
-const SHOE_PARTS = [
-	["color", "Upper"],
-	["sole", "Sole"],
-	["stripe", "Stripe"],
-] as const;
 
 // What everybody wears with one of the team's uniforms: the color of their
 // gear, their socks, their shoes - each the players' own (Auto) unless
@@ -63,8 +56,12 @@ const SetForm = ({
 	};
 	return (
 		<>
-			<h3>{title}</h3>
-			<Row id={`${id}-gear`} label="Sleeves, tights and bands">
+			<h3 className="mb-1">{title}</h3>
+			<Row
+				picked={set.gear !== undefined}
+				id={`${id}-gear`}
+				label="Sleeves, tights, bands"
+			>
 				<ColorPick
 					id={`${id}-gear`}
 					auto
@@ -76,7 +73,7 @@ const SetForm = ({
 					}}
 				/>
 			</Row>
-			<Row id={`${id}-socks`} label="Socks">
+			<Row picked={set.sock !== undefined} id={`${id}-socks`} label="Socks">
 				<ColorPick
 					id={`${id}-socks`}
 					auto
@@ -88,7 +85,11 @@ const SetForm = ({
 					}}
 				/>
 			</Row>
-			<Row id={`${id}-sock-stripes`} label="Sock stripes">
+			<Row
+				picked={set.sockStripes !== undefined}
+				id={`${id}-sock-stripes`}
+				label="Sock stripes"
+			>
 				<SockStripesPick
 					id={`${id}-sock-stripes`}
 					value={set.sockStripes}
@@ -98,11 +99,10 @@ const SetForm = ({
 					}}
 				/>
 			</Row>
-			<Row id={`${id}-shoes`} label="Shoes">
+			<Row picked={set.shoe !== undefined} id={`${id}-shoes`} label="Shoes">
 				<select
 					id={`${id}-shoes`}
 					className="form-select form-select-sm"
-					style={{ width: "auto" }}
 					value={set.shoe ? "team" : "own"}
 					onChange={(event) => {
 						put(
@@ -118,21 +118,14 @@ const SetForm = ({
 				</select>
 			</Row>
 			{set.shoe ? (
-				<div className="d-flex flex-wrap gap-3 mb-2">
-					{SHOE_PARTS.map(([part, text]) => (
-						<span key={part} className="d-inline-flex align-items-center gap-1">
-							<span className="text-body-secondary small">{text}</span>
-							<ColorPick
-								value={set.shoe![part]}
-								colors={colors}
-								label={`${title} shoes ${text.toLowerCase()} color`}
-								onChange={(c: GearColor | undefined) => {
-									put("shoe", { ...set.shoe!, [part]: c ?? set.shoe![part] });
-								}}
-							/>
-						</span>
-					))}
-				</div>
+				<ShoeColors
+					value={set.shoe}
+					colors={colors}
+					label={`${title} shoes`}
+					onChange={(shoe) => {
+						put("shoe", shoe);
+					}}
+				/>
 			) : null}
 		</>
 	);
@@ -226,8 +219,8 @@ const EditTeamGear = ({
 			<h2>
 				{region} {name} ({abbrev})
 			</h2>
-			<div className="d-flex flex-wrap gap-3 mb-3">
-				<div className="d-flex flex-column gap-2" style={{ width: size.width }}>
+			<GearLayout
+				preview={
 					<Suspense fallback={<div style={size} />}>
 						<GearPreview
 							pid={shown?.pid ?? 0}
@@ -251,69 +244,68 @@ const EditTeamGear = ({
 							height={size.height}
 						/>
 					</Suspense>
-					<Toggle
-						label="Uniform"
-						options={[
-							["home", "Home"],
-							["away", "Road"],
-						]}
-						value={side}
-						onChange={setSide}
-					/>
-					<Toggle
-						label="View"
-						options={GEAR_VIEWS}
-						value={view}
-						onChange={setView}
-					/>
-					<Toggle
-						label="Pose"
-						options={GEAR_POSES}
-						value={pose}
-						onChange={setPose}
-					/>
-					{players.length > 0 ? (
-						<select
-							className="form-select form-select-sm"
-							aria-label="Player shown"
-							value={shown?.pid}
-							onChange={(event) => {
-								setPid(Number(event.target.value));
-							}}
-						>
-							{players.map((p) => (
-								<option key={p.pid} value={p.pid}>
-									{p.name}
-									{picked.has(p.pid) ? " (own gear)" : ""}
-								</option>
-							))}
-						</select>
-					) : null}
-				</div>
-
-				<div style={{ flex: "1 1 240px", minWidth: 0 }}>
-					<SetForm
-						id="team-gear-home"
-						title="Home"
-						set={gear.home ?? {}}
-						colors={colors}
-						onChange={(set) => {
-							put("home", set);
-							setSide("home");
-						}}
-					/>
-					<SetForm
-						id="team-gear-road"
-						title="Road"
-						set={gear.road ?? {}}
-						colors={colors}
-						onChange={(set) => {
-							put("road", set);
-							setSide("away");
-						}}
-					/>
-				</div>
-			</div>
+				}
+				controls={
+					<>
+						<Toggle
+							label="Uniform"
+							options={GEAR_UNIFORMS}
+							value={side}
+							onChange={setSide}
+						/>
+						<Toggle
+							label="View"
+							options={GEAR_VIEWS}
+							value={view}
+							onChange={setView}
+						/>
+						<Toggle
+							label="Pose"
+							options={GEAR_POSES}
+							value={pose}
+							onChange={setPose}
+						/>
+						{players.length > 0 ? (
+							<select
+								className="form-select form-select-sm"
+								aria-label="Player shown"
+								value={shown?.pid}
+								onChange={(event) => {
+									setPid(Number(event.target.value));
+								}}
+							>
+								{players.map((p) => (
+									<option key={p.pid} value={p.pid}>
+										{p.name}
+										{picked.has(p.pid) ? " (own gear)" : ""}
+									</option>
+								))}
+							</select>
+						) : null}
+					</>
+				}
+			>
+				<SetForm
+					id="team-gear-home"
+					title="Home"
+					set={gear.home ?? {}}
+					colors={colors}
+					onChange={(set) => {
+						put("home", set);
+						setSide("home");
+					}}
+				/>
+				<SetForm
+					id="team-gear-road"
+					title="Road"
+					set={gear.road ?? {}}
+					colors={colors}
+					onChange={(set) => {
+						put("road", set);
+						setSide("away");
+					}}
+				/>
+			</GearLayout>
 
 			<div className="d-flex gap-2">
 				<button

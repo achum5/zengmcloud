@@ -69,6 +69,11 @@ GROUP = bm.faces.layers.int.new("group")
 # piece that is, if it is laid out by hand: see `laid`.)
 LAID = bm.loops.layers.float_vector.new("laid")
 _pieces_laid = [0]
+# (A face that lends its light to what lies on it, by number; and which one
+# a face has its light of: see `lends`.)
+HOST = bm.faces.layers.int.new("host")
+LENT = bm.faces.layers.int.new("lent")
+_hosts = [0]
 
 
 class group:
@@ -127,6 +132,23 @@ def laid(f, piece, at):
     for loop in f.loops:
         u, v = at[min(at, key=lambda co: (Vector(co) - loop.vert.co).length_squared)]
         loop[LAID] = (u, v, piece)
+
+
+def lends(f):
+    """THIN THINGS ON A FLAT ONE - a stripe on a floor, a line of molding, a
+    picture on a wall - have less than a texel of the lightmap to themselves
+    and leave the dark they lie on in the face under them. So the face lends
+    them its own light: they are not in the bake at all, and take what falls
+    on the face where they are. Gives its number, for `on`."""
+    _hosts[0] += 1
+    f[HOST] = _hosts[0]
+    return _hosts[0]
+
+
+def on(host, *faces):
+    """Faces lying on that one, lit as it is there."""
+    for f in faces:
+        f[LENT] = host
 
 
 def set_uvs(f, by_vert):
@@ -454,12 +476,20 @@ def P(x, gy, z):
     return (x, -gy, z)
 
 
-def beam(a, b, w, mat, h=None):
-    """A square bar w across (h high, if not) from a to b."""
+def beam(a, b, w, mat, h=None, ends=True):
+    """A square bar w across (h high, if not) from a to b, its ends closed
+    or - where they are in what it is joined to - not."""
     A, B = Vector(a), Vector(b)
     d = B - A
     rot = d.to_track_quat("X", "Z").to_matrix()
-    box(tuple((A + B) / 2), (d.length, w, h or w), mat, rot=rot)
+    if ends:
+        box(tuple((A + B) / 2), (d.length, w, h or w), mat, rot=rot)
+        return
+    y, z = rot @ Vector((0, w / 2, 0)), rot @ Vector((0, 0, (h or w) / 2))
+    c = [y + z, z - y, -y - z, y - z]
+    for i in range(4):
+        p, q = c[i], c[(i + 1) % 4]
+        face([tuple(A + p), tuple(B + p), tuple(B + q), tuple(A + q)], mat, normal=tuple(p + q))
 
 
 class Run:
@@ -528,6 +558,64 @@ def bottle(c, h=0.62, r=0.105):
     cylinder(tuple(C + Vector((0, 0, h * 0.96))), r * 0.45, h * 0.08, "bottleCap", n=8)
 
 
+def water_bottle(c, label="label", h=0.66, r=0.105, turn=0.0):
+    """A half-litre bottle of water stood at c: its foot, waist and rounded
+    shoulder, a paper label round the middle of it, its cap on."""
+    prof = [(0.8, 0), (1, 0.03), (0.98, 0.29), (0.955, 0.32), (0.955, 0.6), (1, 0.65), (0.94, 0.76), (0.68, 0.86), (0.35, 0.93)]
+    mats = ["bottle"] * (len(prof) - 1)
+    mats[3] = label
+    lathe(c, [(r * a, h * z) for a, z in prof], "bottle", n=12, mats=mats)
+    lathe(tuple(Vector(c) + Vector((0, 0, h * 0.925))), [(r * 0.42, 0), (r * 0.4, h * 0.07)], "bottleCap", n=10)
+
+
+def table_mic(c, toward, neck=0.42):
+    """A hand microphone in a clip on a table stand at c, tipped up toward a
+    point (the chin of whoever is at it): the stand's weighted foot, the
+    team's flag round the microphone under its ball of mesh."""
+    C = Vector(c)
+    lathe(c, [(0.225, 0), (0.22, 0.03), (0.17, 0.055), (0.03, 0.1)], "mic", n=18)
+    top = C + Vector((0, 0, neck))
+    d = (Vector(toward) - top).normalized()
+    side = d.cross(Vector((0, 0, 1))).normalized()
+    up = side.cross(d).normalized()
+    tube([tuple(C + Vector((0, 0, 0.08))), tuple(top - Vector((0, 0, 0.06)))], 0.02, "steel", n=6)
+    # The clip it sits in, and the microphone itself, from its tail.
+    box(tuple(top - up * 0.03), (0.16, 0.11, 0.1), "mic", rot=Matrix((d, side, up)).transposed(), bevel=0.02, segments=1)
+    tail = top - d * 0.16 + up * 0.03
+    lathe(tuple(tail), [(0.03, 0), (0.042, 0.02), (0.045, 0.2), (0.062, 0.53)], "mic", n=10, axis=tuple(d))
+    lathe(tuple(tail + d * 0.53), [(0.066, 0), (0.088, 0.045), (0.09, 0.09), (0.07, 0.147), (0.035, 0.176)], "grilleMic", n=12, axis=tuple(d))
+    # Its flag: square on to the microphone, the logo on its four faces.
+    fc = tail + d * 0.36
+    W, L = 0.2, 0.2
+    R = Matrix((d, side, up)).transposed()
+    box(tuple(fc), (L, W, W), "micFlag", rot=R, bevel=0.018, segments=1)
+    for n in (up, -up):
+        panel(tuple(fc + n * (W / 2 + 0.002)), tuple(n), tuple(d), 0.17, 0.17, "micFlag", None, logo=True)
+    for n in (side, -side):
+        panel(tuple(fc + n * (W / 2 + 0.002)), tuple(n), tuple(d), 0.17, 0.17, "micFlag", None, logo=True)
+
+
+def left_recording(at, rng, spread, n):
+    """The reporters' phones and recorders, left on a table recording: `n`
+    of them round `at` (its top), `spread` either way."""
+    kept = []
+    for _ in range(n * 12):
+        if len(kept) == n:
+            break
+        x, y = rng.uniform(-spread[0], spread[0]), rng.uniform(-spread[1], spread[1])
+        if any(abs(x - a) < 0.34 and abs(y - b) < 0.5 for a, b in kept):
+            continue
+        kept.append((x, y))
+        R = Matrix.Rotation(math.pi / 2 + rng.uniform(-0.6, 0.6), 3, "Z")
+        c = Vector(at) + Vector((x, y, 0))
+        if rng.random() < 0.3:
+            box(tuple(c + Vector((0, 0, 0.03))), (0.36, 0.13, 0.06), "recorder", rot=R, bevel=0.015, segments=1)
+            box(tuple(c + R @ Vector((0.05, 0, 0.061))), (0.13, 0.09, 0.004), "phoneGlass", rot=R)
+        else:
+            box(tuple(c + Vector((0, 0, 0.014))), (0.49, 0.24, 0.028), "phone", rot=R, bevel=0.01, segments=1)
+            box(tuple(c + Vector((0, 0, 0.0285))), (0.455, 0.21, 0.004), "phoneGlass", rot=R)
+
+
 def cup(c, lid=True):
     C = Vector(c)
     cylinder(tuple(C + Vector((0, 0, 0.21))), 0.115, 0.42, "cup", n=10, r2=0.15)
@@ -567,6 +655,32 @@ def exec_chair(x, gy, yaw, rng, spots, seat_z=1.6, z0=0.0, kind="chair"):
     return c, R
 
 
+def folding_chair(c, yaw, seat_z=1.6, corner=4, n=6):
+    """A padded folding chair (its seat over c, facing along yaw): a frame of
+    two hoops crossed, its seat and its back vinyl, stuffed. (`corner`, `n`:
+    how round its pads' corners and its pipes are - less where there are rows
+    of them, seen from further off; no corner, plain blocks.)"""
+    C = Vector(c)
+    R = Matrix.Rotation(yaw, 3, "Z")
+    P = lambda x, y, z: tuple(C + R @ Vector((x, y, z + seat_z - 1.6)))
+    G = lambda x, y, z: tuple(C + R @ Vector((x, y, z)))
+    # (The back's hoop, down to the front feet; the seat's, down to the
+    # back ones; a bar across each at the floor.)
+    for y in (-0.7, 0.7):
+        tube([G(0.82, y, 0.03), P(-0.52, y, 1.62), P(-0.72, y, 2.3), P(-0.86, y, 2.86), P(-0.89, y * 0.84, 3.05)], 0.045, "chairFrame", n=n)
+        tube([G(-0.88, y * 0.88, 0.03), P(0.5, y * 0.88, 1.42)], 0.045, "chairFrame", n=n)
+    tube([P(-0.89, -0.59, 3.05), P(-0.89, 0.59, 3.05)], 0.045, "chairFrame", n=n)
+    tube([G(0.72, -0.7, 0.15), G(0.72, 0.7, 0.15)], 0.03, "chairFrame", n=min(n, 5))
+    tube([G(-0.76, -0.62, 0.15), G(-0.76, 0.62, 0.15)], 0.03, "chairFrame", n=min(n, 5))
+    up = R @ Vector((-0.24, 0, 1))
+    if not corner:
+        box(P(0.02, 0, 1.49), (1.42, 1.3, 0.17), "chair", rot=R, bevel=0.05, segments=1)
+        box(P(-0.72, 0, 2.55), (1.36, 0.92, 0.15), "chair", rot=facing(R @ Vector((1, 0, 0.24)), up), bevel=0.05, segments=1)
+        return
+    pad(P(0.02, 0, 1.49), (1.42, 1.3, 0.17), "chair", rot=R, r=0.2, puff=0.04 if corner > 3 else 0.03, corner=corner)
+    pad(P(-0.72, 0, 2.55), (1.36, 0.92, 0.15), "chair", rot=facing(R @ Vector((1, 0, 0.24)), up), r=0.16, puff=0.05 if corner > 3 else 0.03, corner=corner, back=corner > 3)
+
+
 def finish(name):
     """The mesh, made one object: its pieces' points where they meet made
     one, so the lightmap's islands are whole walls, not each face alone."""
@@ -590,6 +704,32 @@ def finish(name):
     np.add.at(of, loops, ways.reshape(-1, 3))
     of /= np.maximum(np.linalg.norm(of, axis=1), 1e-9)[:, None]
     me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), dtype=bool))
+    # (Blender keeps one way for all of a point's corners but where a sharp
+    # edge parts them: every edge the two faces at it don't agree along is
+    # one, or a floor is lit as half a wall.)
+    n = len(me.loops)
+    edge, vert = np.zeros(n, dtype=np.int32), np.zeros(n, dtype=np.int32)
+    me.loops.foreach_get("edge_index", edge)
+    me.loops.foreach_get("vertex_index", vert)
+    after = np.arange(1, n + 1)
+    starts = np.zeros(len(me.polygons), dtype=np.int32)
+    totals = np.zeros(len(me.polygons), dtype=np.int32)
+    me.polygons.foreach_get("loop_start", starts)
+    me.polygons.foreach_get("loop_total", totals)
+    after[starts + totals - 1] = starts
+    # (Each edge's way at its lower end and its higher, from each face.)
+    low = np.where((vert < vert[after])[:, None], of, of[after])
+    high = np.where((vert < vert[after])[:, None], of[after], of)
+    by = np.argsort(edge, kind="stable")
+    e = edge[by]
+    first = np.flatnonzero(np.r_[True, e[1:] != e[:-1]])
+    count = np.diff(np.r_[first, n])
+    sharp = np.ones(len(me.edges), dtype=bool)
+    two = first[count == 2]
+    p, q = by[two], by[two + 1]
+    alike = np.minimum((low[p] * low[q]).sum(axis=1), (high[p] * high[q]).sum(axis=1)) > 0.9998
+    sharp[e[two]] = ~alike
+    me.edges.foreach_set("use_edge_sharp", sharp)
     me.normals_split_custom_set(of.tolist())
     obj = bpy.data.objects.new(name, me)
     scene.collection.objects.link(obj)
@@ -798,9 +938,9 @@ def denoise(me, layers, R=5):
     return out
 
 
-def laid_down(me):
+def laid_down(me, which):
     """Each triangle's corners, the way it faces at each, and where each is
-    on the lightmap (in texels, its rows down)."""
+    on the lightmap (in texels, its rows down) - of the faces said."""
     me.calc_loop_triangles()
     n = len(me.loop_triangles)
     corners, points = np.empty(n * 3, dtype=np.int64), np.empty(n * 3, dtype=np.int64)
@@ -812,7 +952,10 @@ def laid_down(me):
     co, lm = co.reshape(-1, 3), lm.reshape(-1, 2)
     ways = roomfile.corner_ways(np.round(co * 4096).astype(np.int64), points.reshape(-1, 3))
     at = np.stack([lm[:, 0], 1 - lm[:, 1]], 1) * LM - 0.5
-    return co[points].reshape(n, 3, 3), ways, at[corners].reshape(n, 3, 2)
+    of = np.empty(n, dtype=np.int64)
+    me.loop_triangles.foreach_get("polygon_index", of)
+    keep = which[of]
+    return co[points].reshape(n, 3, 3)[keep], ways[keep], at[corners].reshape(n, 3, 2)[keep]
 
 
 def webp(path, rgb, quality=90):
@@ -846,6 +989,7 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
     """`ghost_from`: the groups from that one on (what is in a stall the
     game may leave empty - see `group`) cast no shadow in the bake and stop
     no light, so nothing of them is left on the wall when they are hidden.
+    What lies on a face that lends it its light (`lends`) is a ghost too.
     `fine`: how many times as fine as the rest the light is kept on a piece
     of it, by its middle (Blender's): a hall's far stands less than what the
     cameras come up to."""
@@ -854,6 +998,10 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
     me.uv_layers.active = lm
     bpy.context.view_layer.objects.active = obj
     obj.select_set(True)
+    lent = np.zeros(len(me.polygons), dtype=np.int32)
+    me.attributes["lent"].data.foreach_get("value", lent)
+    # (Out of sight of the unwrap: they have no place of their own on it.)
+    me.polygons.foreach_set("hide", lent > 0)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     t0 = time.time()
@@ -866,11 +1014,12 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         me.attributes["laid"].data.foreach_get("vector", own)
         uvs, own = uvs.reshape(-1, 2), own.reshape(-1, 3)
         flat = 0.0
-        for p in me.polygons:
+        shown = [p for p in me.polygons if not lent[p.index]]
+        for p in shown:
             q = uvs[list(p.loop_indices)]
             r = np.roll(q, -1, axis=0)
             flat += abs((q[:, 0] * r[:, 1] - r[:, 0] * q[:, 1]).sum()) / 2
-        foot = math.sqrt(flat / sum(p.area for p in me.polygons))
+        foot = math.sqrt(flat / sum(p.area for p in shown))
         on = own[:, 2] > 0
         # (Each a good way off from the next, or they are one.)
         uvs[on] = (own[on, :2] + own[on, 2:] * (100, 0)) * foot
@@ -881,6 +1030,8 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         uv = me.uv_layers.active.data
         for isl in mesh_utils.mesh_linked_uv_islands(me):
             polys = [me.polygons[i] for i in isl]
+            if lent[polys[0].index]:
+                continue
             area = sum(p.area for p in polys) or 1e-9
             k = fine(sum((p.center * p.area for p in polys), Vector()) / area)
             if k == 1:
@@ -897,6 +1048,15 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
     bpy.ops.object.mode_set(mode="OBJECT")
     # (Asked for again: the edit just now made the mesh's layers afresh.)
     lm = me.uv_layers["lm"]
+    me.polygons.foreach_set("hide", np.zeros(len(me.polygons), dtype=bool))
+    is_lent = np.zeros(len(me.loops), dtype=bool)
+    for i in np.flatnonzero(lent):
+        is_lent[list(me.polygons[i].loop_indices)] = True
+    if lent.any():
+        uvs = np.zeros(len(me.loops) * 2, dtype=np.float32)
+        lm.data.foreach_get("uv", uvs)
+        uvs.reshape(-1, 2)[is_lent] = -5.0
+        lm.data.foreach_set("uv", uvs)
     print("unwrapped", round(time.time() - t0, 1), "s")
 
     imgs = {k: bpy.data.images.new(k, LM, LM, alpha=False, float_buffer=True) for k in ("base", "cove")}
@@ -930,6 +1090,8 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         got(me.loops, "vertex_index", 1, np.int32)
         got(me.polygons, "loop_total", 1, np.int32)
         got(me.polygons, "material_index", 1, np.int32)
+        if lent.any():
+            h.update(lent.tobytes())
         said = [repr(MATS), LM, SAMPLES, ghost_from, round(fill, 6), tuple(round(c, 5) for c in scene.world.node_tree.nodes["Background"].inputs["Color"].default_value)]
         for o in sorted(lights, key=lambda o: o.name):
             d = o.data
@@ -954,10 +1116,10 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         # (A ghost: there for the camera - for the bake of its own faces -
         # and for no other ray.)
         was, ghost = [], {}
-        if ghost_from:
+        if ghost_from or lent.any():
             group_of = me.attributes["group"].data
             for p in me.polygons:
-                if group_of[p.index].value < ghost_from:
+                if not lent[p.index] and not (ghost_from and group_of[p.index].value >= ghost_from):
                     continue
                 was.append((p.index, p.material_index))
                 if p.material_index not in ghost:
@@ -1015,18 +1177,38 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         seen.append(np.sqrt(np.clip(cove.mean(axis=2, keepdims=True).repeat(3, axis=2) / cmax, 0, 1)))
     else:
         cmax = 0.0
-    seen = onelight.one(*laid_down(me), seen)
+    seen = onelight.one(*laid_down(me, lent == 0), seen)
     pic = np.clip(np.round(255 * np.concatenate(seen, axis=1)), 0, 255).astype(np.uint8)
     stem = path[: -len(".bin.gz")] if path.endswith(".bin.gz") else path[: -len(".bin")]
     light_path = stem + "-light.webp"
     webp(light_path, pic)
+    if lent.any():
+        # (What lies on a face: where on the light it is, by how the face
+        # itself is laid there.)
+        hosts = np.zeros(len(me.polygons), dtype=np.int32)
+        me.attributes["host"].data.foreach_get("value", hosts)
+        where = lambda p: np.array([me.vertices[v].co[:] for v in p.vertices])
+        way = {}
+        for i in np.flatnonzero(hosts):
+            p = me.polygons[i]
+            q = where(p)
+            u = np.array([lm.data[k].uv[:] for k in p.loop_indices])
+            way[hosts[i]] = (q.mean(axis=0), u.mean(axis=0), np.linalg.lstsq(q - q.mean(axis=0), u - u.mean(axis=0), rcond=1e-4)[0])
+        for i in np.flatnonzero(lent):
+            p = me.polygons[i]
+            q0, u0, M = way[lent[i]]
+            for k, u in zip(p.loop_indices, (where(p) - q0) @ M + u0):
+                lm.data[k].uv = u
+        print("lent their light", int((lent > 0).sum()), "faces, by", len(way))
 
     me.calc_loop_triangles()
     uvl = me.uv_layers["uv"].data
     lml = me.uv_layers["lm"].data
     index, pos, uvs, lms, mats, groups, idx = {}, [], [], [], [], [], []
     group_of = me.attributes["group"].data
-    for tri in me.loop_triangles:
+    # (What lies on a face before the face, the topmost first: what is under
+    # it is then not worked out, only to be drawn over.)
+    for tri in sorted(me.loop_triangles, key=lambda t: -t.polygon_index if lent[t.polygon_index] else 1):
         mid = me.polygons[tri.polygon_index].material_index
         grp = max(0, group_of[tri.polygon_index].value)
         ids = []

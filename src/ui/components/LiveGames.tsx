@@ -114,7 +114,8 @@ const LiveScoreTeam = memo(
 
 // In the header: every game being played live, as a scoreboard row like the
 // networks' (each game a small cell: both teams with logo, record and score,
-// what period and how long left), tap one to watch. A college game's the
+// what period and how long left), tap one to watch, hold it (or hover) for its
+// box score so far (see util/linkPreview.ts). A college game's the
 // same, its schools by their own logos and abbrevs. There only while
 // something is live: in the top bar on a wide screen if they're few, and
 // otherwise in a row of its own under it (see NavBar).
@@ -162,9 +163,12 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 							game.watching && "live-score-watching",
 						)}
 						title={title}
-						disabled={ownLiveSim}
+						data-preview-game={game.gid}
+						aria-disabled={ownLiveSim}
 						onClick={() => {
-							watchLiveGame(game.gid);
+							if (!ownLiveSim) {
+								watchLiveGame(game.gid);
+							}
 						}}
 					>
 						{tids ? (

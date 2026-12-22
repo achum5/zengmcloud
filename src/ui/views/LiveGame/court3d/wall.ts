@@ -65,6 +65,9 @@ export type Controls = {
 	whole: boolean;
 	// (The screen's pixels to each of the page's - see here.ts.)
 	dpr: number;
+	// (How far out this device's clock is from the room's, ms: for a game on
+	// the league's clock - see common/roomClock.ts.)
+	clockOff: number;
 };
 
 // WHAT ONLY THE PAGE CAN HAVE, asked of it by the court (see courtLooks.ts):
@@ -159,6 +162,10 @@ export type CourtSays =
 	| { k: "headshot"; n: number; pid: number; blob: Blob }
 	| { k: "staging"; on: boolean }
 	| { k: "showable"; on: boolean }
+	// A game on the league's clock (see clockReel.ts): the picture up and on
+	// the moment the clock is at - or nothing of that staged yet, the page's
+	// 2D court in its place.
+	| { k: "live"; on: boolean }
 	// A SCENE OF ITS OWN (see authored.ts): where its clock is, and its end
 	// got to - for the page's graphics over it.
 	| { k: "sceneAt"; t: number }

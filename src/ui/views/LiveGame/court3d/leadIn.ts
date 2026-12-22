@@ -504,6 +504,10 @@ const floorWays = (): Way[] => {
 // Up on a riser in a corner by the road side's basket, over the
 // photographers, on a long lens across its men shooting at it - the rim, the
 // glass, the stands behind.
+// (Its men high in the picture: a story card over the foot of it - see
+// graphicAt - its top so far down.)
+const CORNER_SIT = 0.28;
+const CARD_TOP = 0.5;
 const cornerWays = (): Way[] => {
 	const end = rimX(0);
 	const dir = end > MID ? 1 : -1;
@@ -715,7 +719,12 @@ const askAt = (
 		case "corner":
 			return {
 				key: kind,
-				ask: { cuts: cutsTo(cast, shot), on: { side: 0 }, ways: CORNER_WAYS },
+				ask: {
+					cuts: cutsTo(cast, shot),
+					on: { side: 0 },
+					ways: CORNER_WAYS,
+					clear: { to: CARD_TOP, sit: CORNER_SIT },
+				},
 			};
 		case "starters0":
 		case "starters1": {
@@ -835,7 +844,7 @@ export const leadInAim = (
 						at: plus(view.at, handheld(t, 0.15, 2)),
 						width: narrow ? view.width * 0.83 : view.width,
 					},
-					0.4,
+					CORNER_SIT,
 				);
 			}
 			case "starters0":

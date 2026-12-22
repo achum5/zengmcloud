@@ -4249,6 +4249,8 @@ const SHOOTING = new Set([
 	"fingerRoll",
 	"layupClutch",
 	"layupHop",
+	"lobLayup",
+	"lobLayupTwo",
 	"floater",
 	"floaterKick",
 	"powerLayup",

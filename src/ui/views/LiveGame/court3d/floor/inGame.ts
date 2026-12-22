@@ -31,7 +31,6 @@ import {
 	SNATCH_MS,
 } from "../board.ts";
 import {
-	BACKSPIN,
 	BALL_R,
 	DOWN,
 	floorSpotOf,
@@ -40,6 +39,7 @@ import {
 	GRAVITY,
 	runSpotOf,
 	runSpotTo,
+	BACKSPIN,
 } from "../evaluate.ts";
 import {
 	attacks,
@@ -110,10 +110,12 @@ import {
 	LOB_HELD,
 	LOB_PACE_MS,
 	LOB_WIND,
-	lobAir,
+	laidGo,
+	laidOff,
 	lobCatchOf,
 	lobDraw,
 	lobOdds,
+	lobUpAt,
 } from "../learned/lobs.ts";
 import {
 	BOUNCE_AT,
@@ -2374,6 +2376,118 @@ const intoHisFlight = (
 	}
 };
 
+// UP FOR A LOB HE LAYS IN (see LAID in learned/lobs.ts). A layup off a mate's
+// late pass, as often as NBA ones are: up for it sooner and higher than for
+// one he takes in himself, his hands up over his head to meet it there - so
+// it is settled here, before his way in and his flight are laid out for it,
+// and the pass is thrown as a lob where the ball is laid (see THE
+// ALLEY-OOP). When he lets it go then, and (`undo`) his layup as it was.
+const upForALob = (
+	tl: CourtTimeline,
+	win: ShotWindow,
+	inWin: TapeFrame[],
+	at: (f: TapeFrame) => number,
+): { go: number; undo: () => void } | undefined => {
+	if (win.lose || win.cut) {
+		return undefined;
+	}
+	const R = win.release;
+	const tr = tl.tracks.get(win.shooter);
+	const act = tr?.acts.find(
+		(a) => a.t0 < R && a.t1 > R && REPICKED.has(a.anim) && a.jump !== undefined,
+	);
+	if (!tr || !act) {
+		return undefined;
+	}
+	const k = inWin[0]!.p.findIndex((q) => q[0] === win.shooter);
+	// (In his hands since when, off whose pass, and that man's since when.)
+	let i = inWin.length - 1;
+	while (
+		i >= 0 &&
+		inWin[i]!.b[3] === win.shooter &&
+		inWin[i]!.p[k]?.[4] !== "dribble"
+	) {
+		i--;
+	}
+	const got = i + 1;
+	while (i >= 0 && inWin[i]!.b[3] < 0) {
+		i--;
+	}
+	const by = i >= 0 ? inWin[i]!.b[3] : -1;
+	const thrown = i + 1;
+	while (i >= 0 && inWin[i]!.b[3] === by) {
+		i--;
+	}
+	const kp = inWin[0]!.p.findIndex((q) => q[0] === by);
+	if (
+		k < 0 ||
+		kp < 0 ||
+		got >= inWin.length ||
+		thrown >= got ||
+		by === win.shooter ||
+		tl.tracks.get(by)?.team !== tr.team ||
+		R - at(inWin[got]!) > LOB_CHANCE_MS
+	) {
+		return undefined;
+	}
+	// (His shot, and the play at the rim it goes into.)
+	const j = tl.ball.findIndex(
+		(s) =>
+			s.kind === "fly" &&
+			Math.abs(s.t0 - R) < 1 &&
+			"pid" in s.from &&
+			s.from.pid === win.shooter,
+	);
+	const shot = tl.ball[j];
+	const play = tl.ball[j + 1];
+	if (shot?.kind !== "fly") {
+		return undefined;
+	}
+	const go = laidGo(
+		R,
+		play?.kind === "path"
+			? { t: play.t0, z: play.pts[2]!, vz: play.v0.z }
+			: undefined,
+	);
+	const up = laidOff(win.shooter, by, R, go);
+	if (
+		!up ||
+		// (Had it long enough to get it up over his head.)
+		lobUpAt(
+			up.lobbed,
+			floorAt(inWin, k, at, up.lobbed),
+			(t) => floorAt(inWin, kp, at, t),
+			at(inWin[thrown]!),
+		) -
+			at(inWin[i + 1]!) <
+			LOB_HELD
+	) {
+		return undefined;
+	}
+	const { t0, t1, jump } = act;
+	const inOrder = () => tr.acts.sort((a, b) => a.t0 - b.t0);
+	Object.assign(act, up);
+	inOrder();
+	// (Spinning as long as it is in the air.)
+	const was = shot.t0;
+	const roll0 = play?.kind === "path" ? play.roll0 : 0;
+	shot.t0 = go;
+	if (play?.kind === "path") {
+		play.roll0 = (-Math.PI * 2 * BACKSPIN * (play.t0 - go)) / 1000;
+	}
+	const undo = () => {
+		Object.assign(act, { t0, t1, jump });
+		shot.t0 = was;
+		if (play?.kind === "path") {
+			play.roll0 = roll0;
+		}
+		delete act.lobbed;
+		delete act.reach;
+		inOrder();
+	};
+	return { go, undo };
+};
+
 // UP INTO HIS JUMPER OFF HIS RUN, HE BRAKES OVER HIS LAST STEPS AND FLIES
 // ON. The floor brings a jump shooter in as fast as it has him coming, on
 // to the spot it is let go from (see intoHisSpot) - at a run through his
@@ -2637,6 +2751,7 @@ export const spliceFloor = (
 	}
 	ontoHisSide(tl, win, inWin, at);
 	intoHisSpot(win, inWin, at);
+	const laid = upForALob(tl, win, inWin, at);
 	intoHisFlight(tl, win, inWin, at);
 	intoHisJump(tl, win, inWin, at);
 	const pids = inWin[0]!.p.map((q) => q[0]);
@@ -4800,7 +4915,9 @@ export const spliceFloor = (
 				// (Or a step or two before it.)
 				const act =
 					h === win.shooter && !win.lose && R - t1 <= LOB_CHANCE_MS
-						? catcher.acts.find((a) => a.zKeys && a.t0 < R && a.t1 > R)
+						? catcher.acts.find(
+								(a) => lobCatchOf(a) !== undefined && a.t0 < R && a.t1 > R,
+							)
 						: undefined;
 				if (act) {
 					fin = {
@@ -4822,6 +4939,9 @@ export const spliceFloor = (
 	}
 	// THE ALLEY-OOP (see learned/lobs.ts): that pass a lob instead, as often
 	// as NBA ones are thrown so - meeting him up in his jump.
+	let lobbed = false;
+	// (Let go when: a layup up for one, later than it was - see laidGo.)
+	let gone = R;
 	if (fin && fin.passer && !win.lose && !win.cut) {
 		const { act, passer, thrown, go, caught: hisCatch } = fin;
 		const fly = segs[fin.fly]!;
@@ -4831,7 +4951,7 @@ export const spliceFloor = (
 		if (
 			fly.kind === "fly" &&
 			Tc !== undefined &&
-			Tc < R &&
+			Tc < (laid?.go ?? R) &&
 			Tc > fly.t1 &&
 			kp >= 0 &&
 			ks >= 0 &&
@@ -4845,11 +4965,7 @@ export const spliceFloor = (
 		) {
 			const rim = { x: rimX(win.team), y: COURT_H / 2 };
 			const S = floorOf(ks, Tc);
-			let T0 = fly.t0;
-			for (let k = 0; k < 2; k++) {
-				const P = floorOf(kp, T0);
-				T0 = Tc - lobAir(Math.hypot(S.x - P.x, S.y - P.y));
-			}
+			const T0 = lobUpAt(Tc, S, (t) => floorOf(kp, t), fly.t0);
 			const P = floorOf(kp, T0);
 			const S0 = floorOf(ks, T0);
 			const S1 = floorOf(ks, T0 - LOB_PACE_MS);
@@ -4876,13 +4992,17 @@ export const spliceFloor = (
 				T0 - had >= LOB_HELD &&
 				(Math.hypot(P.x - steps.x, P.y - steps.y) <= OFF_STEPS ||
 					(on?.kind === "hold" && on.style !== "hold")) &&
-				lobDraw(win.shooter, passer.pid, R) <
-					lobOdds(
-						Math.hypot(S0.x - rim.x, S0.y - rim.y),
-						Math.hypot(P.x - rim.x, P.y - rim.y),
-						(Math.hypot(S0.x - S1.x, S0.y - S1.y) * 1000) / LOB_PACE_MS,
-					)
+				// (A layup's drawn as he goes up for it: see upForALob.)
+				(act.lobbed !== undefined ||
+					lobDraw(win.shooter, passer.pid, R) <
+						lobOdds(
+							Math.hypot(S0.x - rim.x, S0.y - rim.y),
+							Math.hypot(P.x - rim.x, P.y - rim.y),
+							(Math.hypot(S0.x - S1.x, S0.y - S1.y) * 1000) / LOB_PACE_MS,
+						))
 			) {
+				lobbed = true;
+				gone = laid?.go ?? R;
 				// In his hands, not on his dribble, as his arms go up.
 				const arms = T0 - LOB_WIND;
 				const up = his.filter((s) => s.t0 < arms);
@@ -4924,6 +5044,10 @@ export const spliceFloor = (
 				}
 			}
 		}
+	}
+	// (Not one the passer could get off, as it turned out: his plain layup.)
+	if (!lobbed) {
+		laid?.undo();
 	}
 	// The throw that loses it - a pass picked off, one thrown away - off his
 	// dribble: in his hands as the director's throw of it begins (his arms
@@ -5018,7 +5142,7 @@ export const spliceFloor = (
 	const keepAfter = tl.ball.filter((s) => s.t0 >= R);
 	tl.ball = [
 		...keepBefore,
-		...segs.filter((s) => s.t0 > A && s.t0 < R),
+		...segs.filter((s) => s.t0 > A && s.t0 < gone),
 		...keepAfter,
 	];
 	if (segs[0]?.t0 === A) {

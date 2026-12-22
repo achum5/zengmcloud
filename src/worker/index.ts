@@ -129,6 +129,10 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// so during any catch-up the guard answered undefined, the caller
 	// dereferenced it, and the popover opened blank and never recovered.
 	"ratingsStatsPopoverInfo",
+	// A link's quick look, and a live game's box score as it stands, asked
+	// again every second while one is up: pure reads too.
+	"linkPreview",
+	"liveBoxAt",
 	// Live game chat: a cloud write and a UI push, no league mutation. It must
 	// also stay available WHILE catching up - chat during a live sim is exactly
 	// when a device is busiest applying the sim it is watching.

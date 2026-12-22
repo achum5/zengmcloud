@@ -8,8 +8,9 @@ import type { LinkPreviewTarget } from "../../common/linkPreview.ts";
 // behind it (components/LinkPreview). One listener for the whole page reads
 // the link's own address against the route table, so any link to a kind of
 // page that has a card gets one, wherever it is; nothing is wired link by
-// link. A link whose address isn't the thing itself (a game still to come
-// opens the schedule) names it in data-preview-game.
+// link. What opens a game with no address of its own (a game still to come's
+// link opens the schedule; a live score is a button) names it in
+// data-preview-game.
 //
 // A held touch opens nothing, and the browser's own long-press menu and link
 // preview are off on the game's links (see link-preview.scss).
@@ -147,9 +148,11 @@ export const linkPreviewOfPath = (
 // The link under an event's target and what it points at, if it has a card.
 export const linkPreviewOf = (
 	target: EventTarget | null,
-): { link: HTMLAnchorElement; target: LinkPreviewTarget } | undefined => {
+): { link: HTMLElement; target: LinkPreviewTarget } | undefined => {
 	const link =
-		target instanceof Element ? target.closest<HTMLAnchorElement>("a") : null;
+		target instanceof Element
+			? target.closest<HTMLElement>("a, [data-preview-game]")
+			: null;
 	if (!link || link.closest(NO_PREVIEW)) {
 		return;
 	}
@@ -177,7 +180,9 @@ export const linkPreviewOf = (
 // THE CARD SHOWING NOW, for components/LinkPreview.
 export type LinkPreviewShown = {
 	target: LinkPreviewTarget;
-	href: string;
+	// Its address, or for what has none, opening it.
+	href?: string;
+	open: () => void;
 	// Where the link is on screen.
 	rect: { left: number; top: number; right: number; bottom: number };
 	// Opened by a held touch: the card can be tapped, and goes over the
@@ -192,11 +197,7 @@ export const useLinkPreviewStore = create<{
 	shown: LinkPreviewShown | undefined;
 }>(() => ({ shown: undefined }));
 
-const show = (
-	link: HTMLAnchorElement,
-	target: LinkPreviewTarget,
-	touch: boolean,
-) => {
+const show = (link: HTMLElement, target: LinkPreviewTarget, touch: boolean) => {
 	if (!link.isConnected) {
 		return;
 	}
@@ -204,7 +205,10 @@ const show = (
 	useLinkPreviewStore.setState({
 		shown: {
 			target,
-			href: link.href,
+			href: link instanceof HTMLAnchorElement ? link.href : undefined,
+			open: () => {
+				link.click();
+			},
 			rect: { left, top, right, bottom },
 			touch,
 			simTime:
@@ -226,7 +230,7 @@ const inCard = (target: EventTarget | null) =>
 // A link with a card has no browser tooltip too (its title, over the card):
 // the title is taken off what the pointer is on, up through the link and
 // round it, and kept as the link's label for a screen reader.
-const dropTitles = (target: EventTarget | null, link: HTMLAnchorElement) => {
+const dropTitles = (target: EventTarget | null, link: HTMLElement) => {
 	let el = target instanceof Element ? target : null;
 	while (el && el !== document.body) {
 		const title = el.getAttribute("title");
@@ -249,7 +253,7 @@ export const installLinkPreviews = () => {
 	installed = true;
 
 	// HOVER, with a mouse (not the mouse events a tap makes).
-	let hovered: HTMLAnchorElement | undefined;
+	let hovered: HTMLElement | undefined;
 	let hoverTimer: number | undefined;
 	document.addEventListener(
 		"pointerover",
@@ -311,7 +315,7 @@ export const installLinkPreviews = () => {
 				x: number;
 				y: number;
 				timer: number;
-				link: HTMLAnchorElement;
+				link: HTMLElement;
 				target: LinkPreviewTarget;
 		  }
 		| undefined;

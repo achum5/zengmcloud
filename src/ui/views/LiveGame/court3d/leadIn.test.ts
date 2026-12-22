@@ -98,8 +98,9 @@ describe("the broadcast's lead-in", () => {
 		assert.isDefined(man);
 		assert.isBelow(Math.hypot(aim.shot.x - man!.x, aim.shot.y - man!.y), 0.01);
 		const at = aim.rig.at!;
-		// (On a long lens: a good way off.)
-		assert.isBelow(Math.hypot(at.x - man!.x, at.y - man!.y), 30);
+		// (On a long lens: a good way off - 27 ft at the most from the middle of
+		// where he goes in it, and him a few feet either way of that.)
+		assert.isBelow(Math.hypot(at.x - man!.x, at.y - man!.y), 32);
 		assert.strictEqual(aim.focus, man!.pid);
 	});
 

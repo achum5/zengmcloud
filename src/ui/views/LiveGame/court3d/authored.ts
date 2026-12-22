@@ -13,6 +13,19 @@ import type { Body } from "./poses.ts";
 import type { Moment, Venue } from "./scene.ts";
 import type { Sat } from "./seated.ts";
 
+// WHO IS OUT THERE that those in a scene face - the reporters in their rows,
+// the photographers in front of a stage -, in the picture or not: where whoever
+// stands for a picture looks at t (the lens they are all asked to look into),
+// and the faces somebody talking to a room full of people looks round at, one
+// of them having asked him at t (`asks`: which).
+export type House = {
+	// (Who of them faces them, if not all.)
+	faces?: (pid: number) => boolean;
+	lens?: (t: number) => Pt3;
+	crowd?: readonly Pt3[];
+	asks?: (t: number) => number | undefined;
+};
+
 // A SCENE WITH NO GAME, AUTHORED - a draft pick called up onto the stage
 // (see draftStage.ts): played by the court in place of the warm-ups, in the
 // same building, from its own little timeline, its own camera and the clothes
@@ -61,6 +74,8 @@ export type Authored = {
 	// their clothes - pids below any of theirs), and where each is at t.
 	cast?: CrewMember[];
 	castAt?: (t: number) => PlayerState[];
+	// Those out in front of them, seen or not (see acting.ts).
+	house?: House;
 	// The chair, if any, anybody sat at a spot is on: he is sat up on it, his
 	// hands on its table (see seated.ts).
 	seats?: (x: number, y: number) => Sat | undefined;

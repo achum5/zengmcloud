@@ -1797,6 +1797,15 @@ const CustomizePlayer = (props: View<"customizePlayer">) => {
 									age={gearSeason - Number(p.born?.year)}
 									realShoeList={props.realShoeList}
 									copyFrom={props.gearFrom}
+									footer={
+										<button
+											type="submit"
+											className="btn btn-primary mt-2"
+											disabled={saving}
+										>
+											{creating ? title : "Save"}
+										</button>
+									}
 									onChange={(gear) => {
 										setState((prevState) => {
 											const next = { ...prevState.p };

@@ -1,4 +1,4 @@
-import type { Authored } from "./authored.ts";
+import type { Authored, House } from "./authored.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
 import { holdOn } from "./embrace.ts";
@@ -83,7 +83,7 @@ const AT_EASE =
 const AT_WORK =
 	/^(hold|tip|wipe|hurt|kneelShoot$|shootStand$|benchHurt|sitFloor)/;
 // (Stood for a picture, what he holds up held still: looking at the lens.)
-const POSED = /^(holdJersey|jersey|execBall|capOn|shakeHeld|shakeOff)/;
+const POSED = /^(holdJersey|jersey|execBall|photo|capOn|shakeHeld|shakeOff)/;
 const ASLEEP = new Set<AnimName>(["planeSleep"]);
 
 type Way = {
@@ -145,7 +145,7 @@ const wayOf = (anim: AnimName): Way => {
 // (His hands on something: down on his knees, clasped.)
 // (The shoulders of a man sat on a stool: so high - ft.)
 const SHOULDER_UP = 4.4;
-const HANDS_ON = /^(exec|crouch|coach|tend|legsOut|reachToes)/;
+const HANDS_ON = /^(exec|crouch|coach|sitMic|tend|legsOut|reachToes)/;
 const SAT = /^(legsOut|reachToes|sit|bench(?!Up)|plane|table|chair(?!Up))/;
 
 // ---- what he looks at ------------------------------------------------------
@@ -173,6 +173,11 @@ const DRAW = {
 	// What is in his hands: his phone, his cards.
 	hands: 2.2,
 	posed: 9,
+	// Out at those in front of them (see authored.ts House): talking to all
+	// of them, whoever asked him of all of them; listening to a man who is.
+	house: 5.5,
+	asker: 0.45,
+	hears: 0.8,
 	away: 0.28,
 	thinking: 0.65,
 } as const;
@@ -197,6 +202,7 @@ const LONG = {
 	// (What he is showing them, before he looks up at one of them again.)
 	shown: [900, 2300],
 	posed: [2500, 7000],
+	house: [1300, 3900],
 } as const;
 // Somebody showing them something: his eyes on that so much of the time -
 // the man who shows it looking at it himself, or up at them -, so long at
@@ -218,6 +224,9 @@ const BOWED = 0.8;
 // are (with his hands free, a little further); there over so long (a spring
 // just short of ringing, per second).
 const HEAD = { near: 0.45, far: 0.85, from: 6, over: 24 } as const;
+// (Looking into a lens, all but all of the way: his face is what they are
+// taking.)
+const HEAD_LENS = 0.88;
 const HEAD_MOST = 34;
 const HEAD_FREE = 66;
 const HEAD_RATE = 7.5;
@@ -239,6 +248,7 @@ const PHRASE_MS = 2700;
 // them, in and out of it over so long (ms).
 const LISTENS: Partial<Record<AnimName, AnimName>> = {
 	sitTalk: "sitListen",
+	sitMicTalk: "sitMicListen",
 	talk: "easy",
 };
 const HUSH_MS = 550;
@@ -401,7 +411,15 @@ const ticAt = (pid: number, t: number, f: Felt): Tic => {
 
 // ---- one of them -----------------------------------------------------------
 
-type Kind = "man" | "voice" | "ball" | "ahead" | "front" | "away" | "hands";
+type Kind =
+	| "man"
+	| "voice"
+	| "ball"
+	| "ahead"
+	| "front"
+	| "away"
+	| "hands"
+	| "house";
 type Actor = {
 	pid: number;
 	n: number;
@@ -412,6 +430,10 @@ type Actor = {
 	from: number;
 	until: number;
 	who: number | undefined;
+	// (Out in front of them: which of those there.)
+	one: number;
+	// (Which of the balls out is his to look at.)
+	ball: number;
 	on: Pt3;
 	across: number;
 	above: number;
@@ -515,21 +537,23 @@ const NOD_DEG = 5.5;
 
 export type Actors = {
 	// Everybody there at t, as the scene has them - and as they are.
-	// (`ball`: one they have out, if there is one. `eased`: false, back at
+	// (`balls`: any they have out: each looks at the one nearest him. `eased`: false, back at
 	// play: each as he is staged, his head back round to there first.)
 	act: (
 		t: number,
 		all: readonly PlayerState[],
-		ball?: Pt3,
+		balls?: readonly Pt3[],
 		eased?: boolean,
 		// How each of them feels (see mood.ts): nothing said, as any day.
 		feels?: (st: PlayerState) => Mood | undefined,
+		// Those out in front of them (see authored.ts).
+		house?: House,
 	) => PlayerState[];
 	// Whether anybody is in it still (see act).
 	any: () => boolean;
 	// A scene at t (see authored.ts): its men, and those of its cast.
 	scene: (
-		a: Pick<Authored, "moment" | "castAt" | "mood" | "seats">,
+		a: Pick<Authored, "moment" | "castAt" | "mood" | "seats" | "house">,
 		t: number,
 		bodyFor: (pid: number) => Body,
 	) => { moment: Moment; cast: PlayerState[] };
@@ -543,8 +567,27 @@ export const makeActors = (): Actors => {
 	const dts: number[] = [];
 	const next = (a: Actor) => hash01(a.pid, 1000 + a.n++);
 
+	// The ball nearest him, his from here on.
+	const nearest = (a: Actor, balls: readonly Pt3[]): Pt3 | undefined => {
+		let least = Infinity;
+		for (const [i, b] of balls.entries()) {
+			const d = away(a, b.x, b.y);
+			if (d < least) {
+				least = d;
+				a.ball = i;
+			}
+		}
+		return balls[a.ball];
+	};
+
 	// Whom he looks at next.
-	const pick = (a: Actor, here: readonly Actor[], t: number, ball?: Pt3) => {
+	const pick = (
+		a: Actor,
+		here: readonly Actor[],
+		t: number,
+		balls?: readonly Pt3[],
+		house?: House,
+	) => {
 		const { st, way, felt } = a;
 		const given = st.look ?? 0;
 		const talking = a.voice > 0;
@@ -576,6 +619,16 @@ export const makeActors = (): Actors => {
 			);
 		}
 		const few = way.kind === "posed" ? 0.05 : way.kind === "walk" ? 0.4 : 1;
+		const crowd =
+			way.kind === "ease" && (house?.faces?.(a.pid) ?? true)
+				? house?.crowd?.length
+				: undefined;
+		if (crowd) {
+			add(
+				talking ? DRAW.house : a.heard === undefined ? 1 : DRAW.hears,
+				"house",
+			);
+		}
 		for (const o of here) {
 			if (o === a) {
 				continue;
@@ -600,7 +653,8 @@ export const makeActors = (): Actors => {
 					(0.45 + 0.75 * hash01(a.pid, 81)) *
 					(d < TALK_FT ? 1 : d < 30 ? 0.6 : 0.3);
 			} else if (talking && d < 14) {
-				w *= 4;
+				// (Talking to all of a room, not to the man beside him.)
+				w *= crowd ? 1 : 4;
 			} else if (a.heard !== undefined) {
 				w *= DRAW.hearing;
 			}
@@ -619,6 +673,7 @@ export const makeActors = (): Actors => {
 				(1 - 0.9 * smooth((far - round[0]) / (round[1] - round[0])));
 			add(w, voice ? "voice" : "man", o);
 		}
+		const ball = balls && nearest(a, balls);
 		if (ball) {
 			if (
 				Math.abs(toward(a, ball.x, ball.y)) < ROUND[1] &&
@@ -676,6 +731,13 @@ export const makeActors = (): Actors => {
 			const wide = way.kind === "posed" ? 5 : 11;
 			a.across = (next(a) * 2 - 1) * wide;
 			a.above = way.kind === "posed" ? 0 : -5 + 7 * next(a) - 0.7 * lower;
+		} else if (bestKind === "house") {
+			// (Whoever asked him, and round the rest of them.)
+			const asked = house!.asks?.(t);
+			a.one =
+				asked !== undefined && next(a) < DRAW.asker
+					? asked
+					: Math.floor(next(a) * crowd!) % crowd!;
 		} else if (bestKind === "front") {
 			a.across = -given + (next(a) * 2 - 1) * 12;
 			a.above = -9 + 10 * next(a) - 0.7 * lower;
@@ -794,7 +856,8 @@ export const makeActors = (): Actors => {
 		here: readonly Actor[],
 		t: number,
 		dt: number,
-		ball?: Pt3,
+		balls?: readonly Pt3[],
+		house?: House,
 	) => {
 		const { st, way, act } = a;
 		const given = st.look ?? 0;
@@ -840,11 +903,13 @@ export const makeActors = (): Actors => {
 		const before = dt < 0 ? 0 : toward(a, on.x, on.y);
 		let who = byPid(here, a.who);
 		if (t >= a.until || (a.who !== undefined && !who)) {
-			pick(a, here, t, ball);
+			pick(a, here, t, balls, house);
 			who = byPid(here, a.who);
 		}
 
 		// What his eyes are on.
+		const lens =
+			way.kind === "posed" && a.kind === "ahead" && house?.lens !== undefined;
 		const me = eyesOf(a, mine);
 		const shown =
 			who?.way.shows &&
@@ -871,7 +936,8 @@ export const makeActors = (): Actors => {
 			on.x = e.x - Math.sin(who.st.yaw) * s;
 			on.y = e.y + Math.cos(who.st.yaw) * s;
 			on.z = e.z - (hash01(a.pid, k + 3000) < 0.25 ? 0.2 : 0);
-		} else if (a.kind === "ball" && ball) {
+		} else if (a.kind === "ball" && balls?.[a.ball]) {
+			const ball = balls[a.ball]!;
 			on.x = ball.x;
 			on.y = ball.y;
 			on.z = ball.z;
@@ -881,6 +947,17 @@ export const makeActors = (): Actors => {
 			on.x = me.x + Math.cos(st.yaw) * 1.1 - Math.sin(st.yaw) * s;
 			on.y = me.y + Math.sin(st.yaw) * 1.1 + Math.cos(st.yaw) * s;
 			on.z = me.z - 1.25;
+		} else if (a.kind === "house" && house?.crowd?.[a.one]) {
+			const p = house.crowd[a.one]!;
+			on.x = p.x;
+			on.y = p.y;
+			on.z = p.z;
+		} else if (lens) {
+			// (Each of them round to it in his own time.)
+			const p = house!.lens!(t - between(SOON, hash01(a.pid, 95)));
+			on.x = p.x;
+			on.y = p.y;
+			on.z = p.z;
 		} else {
 			const w = st.yaw + (given + a.across) * DEG;
 			on.x = me.x + Math.cos(w) * FAR;
@@ -894,9 +971,10 @@ export const makeActors = (): Actors => {
 		const far = Math.abs(rel);
 		let want = 0;
 		if ((a.kind !== "hands" || way.shows) && way.kind !== "act") {
-			const share =
-				HEAD.near +
-				(HEAD.far - HEAD.near) * smooth((far - HEAD.from) / HEAD.over);
+			const share = lens
+				? HEAD_LENS
+				: HEAD.near +
+					(HEAD.far - HEAD.near) * smooth((far - HEAD.from) / HEAD.over);
 			want = rel * share * (a.kind === "away" ? 0.65 : 1);
 			const most = Math.max(way.free ? HEAD_FREE : HEAD_MOST, Math.abs(given));
 			want = Math.max(-most, Math.min(most, given + want)) - given;
@@ -1022,9 +1100,10 @@ export const makeActors = (): Actors => {
 	const act = (
 		t: number,
 		all: readonly PlayerState[],
-		ball?: Pt3,
+		balls?: readonly Pt3[],
 		eased = true,
 		feels?: (st: PlayerState) => Mood | undefined,
+		house?: House,
 	): PlayerState[] => {
 		if (!eased && actors.size === 0) {
 			return [...all];
@@ -1070,6 +1149,8 @@ export const makeActors = (): Actors => {
 					// time, not all of them as one.)
 					until: t + 2200 * hash01(st.pid, 91),
 					who: undefined,
+					one: 0,
+					ball: 0,
 					on: { x: st.x, y: st.y, z: st.z },
 					across: 0,
 					above: 0,
@@ -1186,7 +1267,7 @@ export const makeActors = (): Actors => {
 				return st;
 			}
 			const dt = dts[i]!;
-			step(a, here, t, dt, ball);
+			step(a, here, t, dt, balls, house);
 			// (Up from what he shows them, telling one of them; or listening.)
 			const { shows } = a.way;
 			const quiet = (shows ? a.kind !== "hands" : a.way.talks && a.voice === 0)
@@ -1234,9 +1315,10 @@ export const makeActors = (): Actors => {
 			const on = act(
 				moment.t,
 				[...moment.players, ...cast],
-				moment.ball,
+				moment.balls ? [moment.ball, ...moment.balls] : [moment.ball],
 				true,
 				a.mood && ((st) => a.mood!(st.pid, moment.t)),
+				a.house,
 			);
 			const all = seats
 				? handsOn(holdOn(seatOn(on, bodyFor, seats), bodyFor), bodyFor, seats)

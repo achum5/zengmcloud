@@ -76,6 +76,7 @@ import {
 	CATCH_SHOWN,
 	handsSpot,
 	overheadHeights,
+	lobbedShown,
 } from "./poses.ts";
 
 export const BODY_MIN = 1.1;
@@ -419,7 +420,9 @@ export const keepBodiesSolid = (
 					? CATCH_SHOWN[a.catchAt]
 					: a.anim === "pass" && a.outlet
 						? "passOutlet"
-						: a.anim;
+						: a.lobbed === undefined
+							? a.anim
+							: lobbedShown(a.anim);
 		const h =
 			a === undefined || anim === undefined
 				? handsSpot(build[i]!, "catch", HANDS_PLAIN)

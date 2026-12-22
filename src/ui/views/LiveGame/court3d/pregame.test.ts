@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import type { CourtPlayer } from "./director.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
 import { bodyOf } from "./poses.ts";
+import { evalPlayer } from "./evaluate.ts";
 import { stageWarmup, WARMUP_MS, warmupMoment } from "./pregame.ts";
 
 const POS = [
@@ -94,5 +95,45 @@ describe("the warm-ups", () => {
 		const at = (w: typeof a) =>
 			warmupMoment(w, 9000, () => body).players.map((p) => [p.x, p.y]);
 		assert.deepEqual(at(a), at(b));
+	});
+
+	test("whoever is without the ball stands at his ease - his hands up for it as it comes to him", () => {
+		const w = stageWarmup(rosters(13), 5);
+		let easy = 0;
+		let up = 0;
+		let n = 0;
+		for (const part of w.parts) {
+			for (const s of part.ball) {
+				if (s.kind !== "fly" || !("pid" in s.to)) {
+					continue;
+				}
+				const { pid } = s.to;
+				const anim = evalPlayer(part, pid, s.t0 - 200).anim;
+				n += 1;
+				up += Number(anim !== "easy" && anim !== "hips");
+				const before = evalPlayer(part, pid, s.t0 - 1300).anim;
+				easy += Number(
+					/^(easy|hips|crouch|stretch|shake|shorts|sole)/.test(before),
+				);
+			}
+		}
+		assert.strictEqual(up, n);
+		assert.isAbove(easy / n, 0.3);
+	});
+
+	test("a starter gets his shots up: the rebounding is for the bench", () => {
+		const men = rosters(13);
+		const w = stageWarmup(men, 5);
+		for (const team of [0, 1] as const) {
+			const fit = men.filter((p) => p.team === team && !p.injury);
+			for (const p of fit.slice(0, 5)) {
+				const part = w.parts.find((o) => o.tracks.has(p.pid))!;
+				assert.isTrue(
+					part.ball.some(
+						(s) => s.kind === "hold" && s.style !== "hold" && s.pid === p.pid,
+					) || part.tracks.get(p.pid)!.acts.some((a) => a.anim === "shoot"),
+				);
+			}
+		}
 	});
 });
