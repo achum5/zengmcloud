@@ -115,6 +115,7 @@ const gameOf = (g: Partial<GameOf>): GameOf => ({
 	keys: [undefined, undefined],
 	seen: false,
 	calls: false,
+	clear: [0.5, 0.5],
 	build: "2026.12.14.0400",
 	...g,
 });
