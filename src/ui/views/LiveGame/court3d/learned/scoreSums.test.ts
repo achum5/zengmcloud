@@ -50,10 +50,9 @@ test("two at a time, the scoring's sums are the plain ones to the bit", () => {
 	const same = (what: string) => {
 		for (const row of ["l", "pairs", "near2", "ballNear2"] as const) {
 			for (let k = 0; k < K; k++) {
-				assert(
-					Object.is(a[row][k], b[row][k]),
-					`${what}: ${row}[${k}] ${a[row][k]} ${b[row][k]}`,
-				);
+				if (!Object.is(a[row][k], b[row][k])) {
+					assert.fail(`${what}: ${row}[${k}] ${a[row][k]} ${b[row][k]}`);
+				}
 			}
 		}
 	};
