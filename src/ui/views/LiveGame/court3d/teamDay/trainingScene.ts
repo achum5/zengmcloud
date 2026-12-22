@@ -1,16 +1,24 @@
-import { canvasHere, type PicCanvas, makeCanvas, pen2d } from "../canvases.ts";
+import {
+	canvasHere,
+	type PicCanvas,
+	type PicPen,
+	makeCanvas,
+	pen2d,
+} from "../canvases.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
 import { lightness, shade, type Look } from "../figure.ts";
 import type { AnimName } from "../poses.ts";
+import { FONT, paintName } from "./gymScene.ts";
 import { paintScreen } from "./lockerScene.ts";
-import type { Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
+import type { PicSlot, Room, RoomLook, RoomSpot, RoomStyle } from "./room.ts";
 import {
 	across,
 	assemble,
 	byDark,
 	hex,
+	logoSquare,
 	loopBeats,
 	muted,
 	type Placed,
@@ -36,20 +44,26 @@ export const TRAINING_STYLE: RoomStyle = {
 	albedo: {
 		floor: "#45474c",
 		floorStrip: "#7c7f85",
-		wall: "#8b8e92",
+		wall: "#b4b6b6",
+		accent: "#33363c",
 		base: "#3a3c40",
 		ceiling: "#e2e1dd",
 		grid: "#c9cacc",
 		lightStrip: "#ffffff",
 		mullion: "#c4c7cb",
 		sill: "#3a3c40",
-		wood: "#7e4426",
-		woodPale: "#a8804f",
+		wood: "#b27a45",
+		woodPale: "#bd8a55",
+		woodIn: "#4a321e",
 		counter: "#36383c",
 		pad: "#232428",
+		padLogo: "#232428",
+		piping: "#16171a",
+		mural: "#33363c",
 		padGray: "#4a4d52",
 		hole: "#0b0b0c",
 		frame: "#1c1d20",
+		handle: "#1a1b1e",
 		chrome: "#d3d5d8",
 		steel: "#8e9399",
 		water: "#4d7482",
@@ -71,10 +85,25 @@ export const TRAINING_STYLE: RoomStyle = {
 		deviceScreen: "#000000",
 		sleeve: "#2c4f86",
 		bin: "#2a2b2e",
+		fridgeIn: "#e9ecee",
 		fridgeGlow: "#ffffff",
 		bottle: "#e8701e",
 		bottleB: "#2a9fd8",
-		tape: "#efe9d6",
+		tape: "#f2f0e8",
+		tapeB: "#1c1d20",
+		tapeC: "#c98f63",
+		ball: "#2c5c9a",
+		ballB: "#8f959c",
+		cooler: "#e4571c",
+		coolerLid: "#f1f1ee",
+		cup: "#f4f4f0",
+		bag: "#1b1d22",
+		strap: "#2f3239",
+		zip: "#9a9da2",
+		shoe: "#e9e9e6",
+		shoeB: "#1d1e22",
+		soleWhite: "#f3f3f0",
+		soleDark: "#121316",
 		paper: "#f3f2ee",
 		court: "#c4955c",
 		courtLine: "#f2f1ec",
@@ -93,11 +122,18 @@ export const TRAINING_STYLE: RoomStyle = {
 		exitSign: ["#ff3b2f", 2.2],
 		digits: ["#ff2a1a", 2],
 		deviceScreen: ["#59c2d8", 1.3],
-		fridgeGlow: ["#f4f8ff", 1.1],
+		fridgeGlow: ["#f4f8ff", 2.2],
+		fridgeIn: ["#eef4f8", 0.6],
 		scoreGlow: ["#ffb43a", 1.6],
 	},
 	lamps: ["lightStrip"],
 	screen: ["tv"],
+	pic: ["mural"],
+	logo: ["padLogo"],
+	// (Its tables' stuffed pads: vinyl, wiped down all day.)
+	surface: { pad: "vinyl" },
+
+	inside: ([x0, x1, y0, y1, h]) => [x0!, x1!, y0!, y1!, 0, h!],
 	exposure: -0.5,
 };
 
@@ -135,7 +171,19 @@ export type TrainingTeam = {
 };
 export type TrainingPlayer = { pid: number; hurt?: boolean };
 
-// The team's colors on the mat, and on the practice court through the
+// On the wall over the taping bench: its name, what the room is under it.
+const WALL_INK = "#f1f1ed";
+const paintWall = (g: PicPen, s: PicSlot, team: TrainingTeam) => {
+	paintName(g, { ...s, h: s.h * 0.66 }, team, undefined, undefined, WALL_INK);
+	g.font = `600 ${Math.round(s.h * 0.2)}px ${FONT}`;
+	g.textAlign = "center";
+	g.textBaseline = "middle";
+	g.fillStyle = "rgba(241, 241, 237, 0.72)";
+	g.fillText("S P O R T S   M E D I C I N E", s.x + s.w / 2, s.y + s.h * 0.82);
+};
+
+// The team's colors on its pads and the wall behind its taping bench, on
+// the mat, and on the practice court through the
 // window - the paint of its key, its pads; its logo up on the TV.
 export const trainingLook = ({
 	room,
@@ -157,10 +205,23 @@ export const trainingLook = ({
 	}
 	const vivid = vividOf(team.colors);
 	const paint = lightness(vivid) > 0.7 ? pad : hex(muted(vivid, 0.15));
+	const wall = hex(shade(pad, -0.12));
 	const look: RoomLook = {
-		colors: { mat: hex(shade(pad, -0.08)), courtPaint: paint, gymPad: pad },
+		colors: {
+			mat: hex(shade(pad, -0.08)),
+			courtPaint: paint,
+			gymPad: pad,
+			pad,
+			padLogo: pad,
+			accent: wall,
+			mural: wall,
+		},
 		cove: "#000000",
 	};
+	const square = logoSquare(logo, 256, 0.96);
+	if (square) {
+		look.logo = square;
+	}
 	if (!canvasHere()) {
 		return look;
 	}
@@ -173,6 +234,8 @@ export const trainingLook = ({
 	for (const s of room.slots) {
 		if (s.kind === "screen") {
 			paintScreen(g, s, logo, dark[0]!);
+		} else if (s.kind === "mural") {
+			paintWall(g, s, team);
 		}
 	}
 	look.pic = pic;

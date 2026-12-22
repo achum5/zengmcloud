@@ -16,9 +16,34 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1706,
+		n: 1711,
 		date: "2026-12-22",
 		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
+		n: 1710,
+		date: "2026-12-22",
+		text: "Numbers on 3D jerseys are the size they are in game photos, front and back, on every NBA and college team. They no longer run down to the waistband or over the words around them, and the Knicks', Celtics' and Thunder's back numbers are no longer small.",
+	},
+	{
+		n: 1709,
+		date: "2026-12-22",
+		text: "The rooms in the 3D cutscenes look like the real places: the training room has its taping bench, padded tables and stocked fridge, the locker rooms have proper chairs, bags, shoes and clothes in the stalls, and the team bus and plane have real seats. On a computer, leather, wood and steel now shine like the real thing.",
+	},
+	{
+		n: 1708,
+		date: "2026-12-22",
+		text: "A 3D highlight comes up on a phone in about half the time from the tap, with every player's face in from its first picture.",
+	},
+	{
+		n: 1707,
+		date: "2026-12-22",
+		text: "Players and coaches in 3D scenes show how they feel, in their faces and how they carry themselves: glad or beaten after a game by how close it was and what was riding on it, worked up in a tight fourth quarter, quiet on the flight home after a loss, and nervous, stunned or in tears on draft night. No two take it quite alike.",
+	},
+	{
+		n: 1706,
+		date: "2026-12-22",
+		text: "3D dribbling holds up from close by: a player's hand pushes the ball down, the ball falls and bounces back up as a real one does, and his hand meets it low and rides it up with his fingers on it, on every dribble, crossover, between the legs and behind the back. The ball no longer goes through his shoes, legs or shorts.",
 	},
 	{
 		n: 1705,

@@ -41,6 +41,9 @@ export type Staged = Pick<
 	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt"
 > & {
 	seated: number[];
+	// Not the team's own there (the press, a hotel's clerk): how its last game
+	// went is nothing to them (see mood.ts dayMood).
+	strangers?: (pid: number) => boolean;
 	// In a cold tub: no shirt on, and the water over him (see water.ts).
 	bare?: number[];
 	water?: Pool[];

@@ -1,5 +1,6 @@
 import type { BallSeg, CourtTimeline, Track } from "./director.ts";
-import { DOWN, MOVE_BALL, type DribbleMove, type Hand } from "./poses.ts";
+import { DOWN, inHandOf, topOf, type InHand } from "./bounce.ts";
+import { MOVE_BALL, type DribbleMove, type Hand } from "./poses.ts";
 
 type Timeline = Pick<CourtTimeline, "tracks" | "ball" | "end">;
 
@@ -39,6 +40,11 @@ type Bounce = {
 	to: Hand;
 	// The first bounce out of his hands, from holding it.
 	first: boolean;
+	// When it is on the floor, and at the top again.
+	floor: number;
+	next: number;
+	// While his hand has it (see bounce.ts).
+	inHand: InHand;
 	// Where in the ball's path his dribble starts, and when.
 	start: number;
 	origin: number;
@@ -145,45 +151,21 @@ export const beatTime = (
 	start: number,
 	n: number,
 ): number => tAt(beatPieces(ball, start), n);
-// HOW HIGH EACH BOUNCE COMES UP, by how long it takes, floor to floor: the
-// ball has to go down to the floor and back up in that time, so a quick
-// bounce is a low one and a slow one comes up round his waist - eased from
-// the top he is on to the next as his hand goes down and back up. (NBA
-// tracking, SportVU 2015-16 at 25 Hz, 6 games, 6,500 bounces of the man
-// with the ball in live play: the top by how long the bounce took, his room
-// and pace the same (6 ft, 8 ft a second) - 2.37 ft at 0.35 s, 3.10 at 0.5,
-// 3.43 at 0.6, 3.65 at 0.7, 3.88 at 0.8, 4.12 at 0.95, 4.26 at 1.2 and
-// longer; on our men, 0.85 of a real one to the shoulder, BEAT_TOPS. His
-// beat sets how long each bounce is - his room and his pace, each bounce
-// its own length round it: see dribbleBeat and beatOnFloor in stepper.ts -
-// and his room and pace then raise it a little more on top, as his stance
-// has them: see DRIBBLE_OPEN_UP and DRIBBLE_TOP_AHEAD in poses.ts. Theirs
-// stayed level whatever his beat - 2.5 ft on a bounce of 0.4 s, 2.9 at 0.9,
-// the NBA's 2.0 and 3.5 on our men - only a bounce long or short of the
-// ones round it a little higher or lower.)
-const BEAT_GAPS = [0.35, 0.5, 0.6, 0.7, 0.8, 0.95, 1.2] as const;
-const BEAT_TOPS = [2.01, 2.63, 2.91, 3.1, 3.3, 3.51, 3.62] as const;
 // (His stance's own top - DRIBBLE_TOP and the rest - is a bounce this long's,
 // s: each higher or lower than that by the length of it.)
 const BEAT_AT = 0.5;
-const topOf = (gap: number): number => {
-	if (gap <= BEAT_GAPS[0]) {
-		return BEAT_TOPS[0];
-	}
-	for (let i = 1; i < BEAT_GAPS.length; i++) {
-		if (gap < BEAT_GAPS[i]!) {
-			const u = (gap - BEAT_GAPS[i - 1]!) / (BEAT_GAPS[i]! - BEAT_GAPS[i - 1]!);
-			return BEAT_TOPS[i - 1]! + (BEAT_TOPS[i]! - BEAT_TOPS[i - 1]!) * u;
-		}
-	}
-	return BEAT_TOPS.at(-1)!;
-};
 const longBy = (beat: BeatPiece[], n: number): number =>
 	topOf(1 / pieceAt(beat, "n", n + 1e-6).r) - topOf(BEAT_AT);
 
 // The phase and its inverse use the same piece boundaries. Lift belongs
 // to the top of a bounce, so work it out once for each top.
-type Anchor = { top: number; hand: Hand | undefined; lift: number };
+type Anchor = {
+	top: number;
+	floor: number;
+	hand: Hand | undefined;
+	lift: number;
+	inHand?: InHand;
+};
 type Run = { start: number; pieces: BeatPiece[]; anchors: Map<number, Anchor> };
 const runs = new WeakMap<readonly BallSeg[], Map<number, Run>>();
 const runOf = (ball: readonly BallSeg[], i: number): Run => {
@@ -239,7 +221,7 @@ const anchorAt = (
 		crossing(seg) || (k === 0 && crossing(ball[run.start - 1]))
 			? 0
 			: longBy(run.pieces, k);
-	const anchor = { top, hand, lift };
+	const anchor: Anchor = { top, floor: tAt(run.pieces, k + DOWN), hand, lift };
 	run.anchors.set(k, anchor);
 	return anchor;
 };
@@ -254,6 +236,10 @@ export const bounceOf = (tl: Timeline, i: number, t: number): Bounce => {
 	const k = Math.floor(b);
 	const current = anchorAt(run, k, tl.ball, pid);
 	const next = anchorAt(run, k + 1, tl.ball, pid);
+	const inHand = (current.inHand ??= inHandOf(
+		(current.floor - current.top) / 1000,
+		(next.top - current.floor) / 1000,
+	));
 	const from =
 		current.hand ??
 		anchorAt(run, k - 1, tl.ball, pid).hand ??
@@ -268,6 +254,9 @@ export const bounceOf = (tl: Timeline, i: number, t: number): Bounce => {
 		hand: ph < DOWN ? from : to,
 		lift: h + (next.lift - h) * ph * ph * (3 - 2 * ph),
 		top: current.top,
+		floor: current.floor,
+		next: next.top,
+		inHand,
 		from,
 		to,
 		start: j,
@@ -423,6 +412,9 @@ export const crossSample = (
 		...cycle,
 		ph: down ? u / quick : own + (u - cycle.down) / quick,
 		ms: long * quick,
+		top: seg.t0 + k * long,
+		next: seg.t0 + (k + 1) * long,
+		inHand: MOVE_BALL[cycle.move].inHand,
 		hand: down ? cycle.from : cycle.to,
 	};
 };

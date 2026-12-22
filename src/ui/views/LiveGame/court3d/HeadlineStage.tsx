@@ -15,7 +15,7 @@ import {
 } from "./DraftBroadcast.tsx";
 import { ASK_AGAIN_MS } from "./draftClock.ts";
 import { withGuests } from "./draftGuests.ts";
-import { stageDraftNight } from "./draftStage.ts";
+import { stageDraftNight, surpriseOf, takeOf } from "./draftStage.ts";
 import { draftLook } from "./draftDress.ts";
 import type { Look } from "./figure.ts";
 import { logoPicture } from "./logoPicture.ts";
@@ -151,6 +151,10 @@ const HeadlineStage = ({
 	const race = made?.player.race;
 	const likeness = made?.likeness;
 	const season = made?.season;
+	const surprise =
+		made?.draftNight.rank === undefined
+			? 0
+			: surpriseOf(made.draftNight.rank, made.draftNight.overall);
 	const staged = useMemo(() => {
 		if (pid === undefined) {
 			return undefined;
@@ -159,7 +163,7 @@ const HeadlineStage = ({
 		const night = stageDraftNight(
 			pid,
 			{ ...likeness, race },
-			undefined,
+			takeOf(pid, surprise),
 			capOf(colors),
 		);
 		// (The room round him in the flesh - the same people at the same
@@ -169,7 +173,7 @@ const HeadlineStage = ({
 			focus: night.focus,
 			heedFrom: night.heedFrom,
 		});
-	}, [pid, race, likeness, season, colors]);
+	}, [pid, race, likeness, season, colors, surprise]);
 	const info = useMemo(
 		() =>
 			made

@@ -1,0 +1,276 @@
+# A TOOL, not part of the game: a room's file (see roomkit.py export_room,
+# which writes it, and src/ui/views/LiveGame/court3d/teamDay/room.ts, which
+# reads it) made ready for what its surfaces shine with and what they are
+# made of: every point given the way its surface faces there, and which
+# piece of the room it is of - a plank, a cushion, a door - and which way
+# that piece is long.
+#
+#   python tools/team-day/roomfile.py public/img/team-day/*.bin
+#     (every room's file as it was exported before this; one that is ready
+#     is left as it is. A room exported now is written ready.)
+#
+# THAT GOES WHERE A PICTURE'S PLACE IS KEPT (uv), which nothing but what has
+# a picture on it - a nameplate, a logo, a screen - uses: no byte more a
+# point. For the rest: u, 10 bits of the way it faces and 6 of its piece's
+# number; v, 10 bits more of the way it faces, 2 for which way its piece is
+# long (x, y, z), 4 more of its number. (The way: an octahedron unfolded.)
+# Which of the materials are pictures is at the file's end: a byte each.
+#
+# IN LOTS: its triangles are sorted into lots of what is near each other (at
+# most LOT of them), what is around each at the very end, so the game draws
+# only those in the picture. What is big - a wall, a floor - is in the last:
+# drawn after what is in front of it, most of it never worked out.
+#
+# ROUND EDGES: two faces that meet at less than SMOOTH are one surface
+# there, and a point's way is the ways of the faces round it, the bigger
+# the more it counts - so a box with its edges cut (box(bevel=...)) by one
+# narrow face shades as a flat one with a round edge.
+import gzip
+import math
+import struct
+import sys
+
+import numpy as np
+
+SMOOTH = math.cos(math.radians(50))
+VERSION = 3
+LOT = 1800
+BIG = 7.0  # feet
+
+
+def opened(path):
+    with open(path, "rb") as f:
+        b = f.read()
+    return gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b
+
+
+def kept(path, b):
+    with gzip.GzipFile(path, "wb", compresslevel=9, mtime=0) as f:
+        f.write(b)
+
+
+def corner_ways(P, tris):
+    """Each triangle's corners' ways: (n, 3, 3)."""
+    # (Points in one place are one: a room's file has a point for each piece
+    # of the lightmap it is on.)
+    at = np.unique(P, axis=0, return_inverse=True)[1].reshape(-1)
+    T = P[tris].astype(np.float64)
+    c = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    area = np.linalg.norm(c, axis=1)
+    N = c / np.maximum(area, 1e-12)[:, None]
+    corner = at[tris].reshape(-1)
+    face = np.repeat(np.arange(len(tris)), 3)
+    order = np.argsort(corner, kind="stable")
+    corner, face = corner[order], face[order]
+    starts = np.flatnonzero(np.r_[True, corner[1:] != corner[:-1]])
+    ends = np.r_[starts[1:], len(corner)]
+    out = np.zeros((len(tris) * 3, 3))
+    for a, b in zip(starts, ends):
+        f = face[a:b]
+        n = N[f]
+        near = (n @ n.T) > SMOOTH
+        out[order[a:b]] = near @ (n * area[f][:, None])
+    flat = np.repeat(N, 3, axis=0)
+    ln = np.linalg.norm(out, axis=1)
+    out = np.where((ln > 1e-9)[:, None], out / np.maximum(ln, 1e-9)[:, None], flat)
+    return out.reshape(-1, 3, 3)
+
+
+def pieces(P, tris, mat):
+    """Which piece each triangle is of (what is joined to it, of the same
+    material), and which way each piece is long."""
+    at = np.unique(P, axis=0, return_inverse=True)[1].reshape(-1)
+    # (Joined up, by the least number each point has been seen with.)
+    pts = at[tris].astype(np.int64) * 256 + mat[:, None]
+    uniq, t = np.unique(pts, return_inverse=True)
+    t = t.reshape(-1, 3)
+    lab = np.arange(len(uniq))
+    while True:
+        least = lab[t].min(axis=1)
+        new = lab.copy()
+        for k in range(3):
+            np.minimum.at(new, t[:, k], least)
+        new = new[new]
+        if (new == lab).all():
+            break
+        lab = new
+    _, piece = np.unique(lab[t[:, 0]], return_inverse=True)
+    n = piece.max() + 1
+    lo = np.full((n, 3), np.inf)
+    hi = np.full((n, 3), -np.inf)
+    for k in range(3):
+        np.minimum.at(lo, piece, P[tris[:, k]])
+        np.maximum.at(hi, piece, P[tris[:, k]])
+    return piece, (hi - lo).argmax(axis=1), n
+
+
+def unfolded(n):
+    """The way n on an octahedron laid flat: two numbers, 0 to 1."""
+    p = n[:, :2] / np.abs(n).sum(axis=1)[:, None]
+    under = (1 - np.abs(p[:, ::-1])) * np.where(p >= 0, 1, -1)
+    p = np.where((n[:, 2] < 0)[:, None], under, p)
+    return p * 0.5 + 0.5
+
+
+def lots(P, tris, big):
+    """The triangles' order, lot after lot, and how many are in each."""
+    T = P[tris]
+    lo, hi = T.min(axis=1), T.max(axis=1)
+    mid = (lo + hi) / 2
+    large = (hi - lo).max(axis=1) > big
+    order, sizes = [], []
+
+    def cut(of):
+        if len(of) == 0:
+            return
+        if len(of) <= LOT:
+            order.append(of)
+            sizes.append(len(of))
+            return
+        m = mid[of]
+        by = np.argsort(m[:, (m.max(axis=0) - m.min(axis=0)).argmax()], kind="stable")
+        half = len(of) // 2
+        for part in (by[:half], by[half:]):
+            cut(of[np.sort(part)])
+
+    cut(np.flatnonzero(~large))
+    small = len(order)
+    cut(np.flatnonzero(large))
+    print(f"lots {small} + {len(order) - small} big")
+    return np.concatenate(order), sizes
+
+
+def ready(b):
+    """A room's file made ready (or as it is, if it is)."""
+    magic, version, nv, ni, ns = struct.unpack_from("<4sIIII", b, 0)
+    assert magic == b"ROOM"
+    if version >= VERSION:
+        return b
+    head = bytearray(b[:60])
+    index_bytes, _, n_anchors, n_mats, n_slots = struct.unpack_from("<5I", b, 32)
+    at = 60 + n_anchors * 4
+    names = 0
+    while names < n_mats:
+        if b[at] == 0:
+            names += 1
+        at += 1
+    at = -(-at // 4) * 4
+    before = bytes(b[60:at])
+    pos = np.frombuffer(b, "u1", nv * 8, at).reshape(nv, 8)
+    at += nv * 8
+    uv = np.frombuffer(b, "<u2", nv * 2, at).reshape(nv, 2)
+    at += nv * 4
+    lm = np.frombuffer(b, "<u2", nv * 2, at).reshape(nv, 2)
+    at += nv * 4
+    idx = np.frombuffer(b, "<u4" if index_bytes == 4 else "<u2", ni, at).astype(np.int64).reshape(-1, 3)
+    at += -(-(ni * index_bytes) // 4) * 4
+    after = bytes(b[at:])
+
+    P = pos[:, :6].copy().view("<i2").reshape(nv, 3).astype(np.int64)
+    # (Nothing of it: a sliver laid flat by how fine a place is kept.)
+    T = P[idx]
+    real = np.abs(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])).max(axis=1) > 0
+    idx = idx[real]
+    unit = struct.unpack_from("<f", b, 20)[0]
+    order, sizes = lots(P, idx, BIG / unit)
+    idx = idx[order]
+    mat = pos[idx[:, 0], 6].astype(np.int64)
+    # (A point with no picture had none of one: 0 down the picture is its
+    # top, 65535 kept.)
+    has = ~((uv == [0, 65535]).all(axis=1) | (uv == 0).all(axis=1))
+    pictured = np.zeros(n_mats, dtype=np.uint8)
+    pictured[np.unique(pos[has, 6])] = 1
+
+    ways = corner_ways(P, idx)
+    piece, long_way, n_pieces = pieces(P, idx, mat)
+    corner = idx.reshape(-1)
+    o = unfolded(ways.reshape(-1, 3))
+    q = np.round(o * 1023).astype(np.uint32)
+    # (A number of its own, as far from its neighbors' as they go.)
+    num = ((piece.astype(np.uint64) * 2654435761) >> np.uint64(7)) & np.uint64(1023)
+    num = np.repeat(num.astype(np.uint32), 3)
+    lw = np.repeat(long_way[piece].astype(np.uint32), 3)
+    u = (q[:, 0] << 6) | (num & 63)
+    v = (q[:, 1] << 6) | (lw << 4) | (num >> 6)
+    pic = pictured[pos[corner, 6]].astype(bool)
+    u = np.where(pic, uv[corner, 0], u).astype("<u2")
+    v = np.where(pic, uv[corner, 1], v).astype("<u2")
+    rows = np.zeros((len(corner), 16), dtype="u1")
+    rows[:, :8] = pos[corner]
+    rows[:, 8:12] = np.stack([u, v], 1).astype("<u2").view("u1").reshape(-1, 4)
+    rows[:, 12:] = lm[corner].astype("<u2").copy().view("u1").reshape(-1, 4)
+    # (In the order they are first drawn.)
+    _, first, inv = np.unique(rows.view("V16").reshape(-1), return_index=True, return_inverse=True)
+    rank = np.argsort(np.argsort(first))
+    new = rank[inv.reshape(-1)]
+    pts = rows[np.sort(first)]
+    n = len(pts)
+    wide = n > 65535
+    struct.pack_into("<I", head, 4, VERSION)
+    struct.pack_into("<II", head, 8, n, len(new))
+    struct.pack_into("<I", head, 32, 4 if wide else 2)
+    out = bytes(head) + before
+    # KEPT SMALL: each of a point's eight numbers down all the points, as
+    # how far it is on from the point's before - its low bytes, then its
+    # high ones; each corner's point as how far back it is from the furthest
+    # yet, in three bytes the same way. (Gzip makes far less of that than of
+    # points whole: a room comes down the line quicker than one with nothing
+    # of its surfaces in it did.)
+    cols = pts.copy().view("<u2").reshape(n, 8).astype(np.int32)
+    for k in range(8):
+        d = np.diff(cols[:, k], prepend=0).astype("<i2")
+        z = ((d << 1) ^ (d >> 15)).astype("<u2")
+        out += (z & 255).astype("u1").tobytes() + (z >> 8).astype("u1").tobytes()
+    most = np.maximum.accumulate(new)
+    most = np.r_[-1, most[:-1]]
+    back = (most + 1 - new).astype(np.uint32)
+    for k in range(3):
+        out += ((back >> (8 * k)) & 255).astype("u1").tobytes()
+    out += b"\0" * (-len(out) % 4)
+    out += after + pictured.tobytes() + b"\0" * (-n_mats % 4)
+    out += struct.pack("<I", len(sizes))
+    first = 0
+    for size in sizes:
+        at = P[idx[first : first + size]].reshape(-1, 3)
+        out += struct.pack("<II6h", first * 3, size * 3, *at.min(axis=0), *at.max(axis=0))
+        first += size
+    print(f"points {nv} -> {n}, triangles {ni // 3} -> {len(new) // 3}, pieces {n_pieces}, pictures {int(pictured.sum())}")
+    return out
+
+
+def shape_of(b):
+    """A ready file's points (whole units), its triangles, where each point
+    is on its light (0 to 1, down), feet a unit."""
+    magic, version, nv, ni, _ = struct.unpack_from("<4sIIII", b, 0)
+    assert magic == b"ROOM" and version == VERSION
+    n_anchors, n_mats = struct.unpack_from("<2I", b, 40)
+    at = 60 + n_anchors * 4
+    for _ in range(n_mats):
+        at = b.index(0, at) + 1
+    at = -(-at // 4) * 4
+    cols = []
+    for _ in range(8):
+        low, high = (np.frombuffer(b, "u1", nv, at + nv * k).astype(np.int32) for k in (0, 1))
+        z = low | (high << 8)
+        cols.append(np.cumsum((z >> 1) ^ -(z & 1)) & 65535)
+        at += nv * 2
+    low, mid, high = (np.frombuffer(b, "u1", ni, at + ni * k).astype(np.int64) for k in range(3))
+    back = low | (mid << 8) | (high << 16)
+    idx = np.empty(ni, dtype=np.int64)
+    most = 0
+    for i, d in enumerate(back.tolist()):
+        idx[i] = most - d
+        most = max(most, idx[i] + 1)
+    P = np.stack(cols[:3], 1).astype("<u2").view("<i2").astype(np.int64)
+    return P, idx.reshape(-1, 3), np.stack(cols[6:], 1) / 65535, struct.unpack_from("<f", b, 20)[0]
+
+
+if __name__ == "__main__":
+    for path in sys.argv[1:]:
+        b = opened(path)
+        r = ready(b)
+        if r is b:
+            print(path, "is ready")
+            continue
+        print(path)
+        kept(path, r)

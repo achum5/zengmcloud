@@ -9,7 +9,11 @@
 # over it; the practice court through a long window; the trainers' machines
 # on their carts; steel tubs of cold water, a rack of white towels; two
 # recliners by a cart of compression boots; a mat and foam rollers to
-# stretch on; wood doors, the exit sign, a red clock.
+# stretch on; wood doors, the exit sign, a red clock. Its taping bench and
+# its tables are as the ones teams buy are (Hausmann's ProTeam: the
+# project's team-day/refs/training-room): a row of oak cabinets, a stuffed
+# seat on every other one, its back on the wall with the team's logo on it,
+# drawers of tape between; tables on oak bases.
 #
 # Built in Blender, its light baked by Cycles into a picture of the light
 # alone (see roomkit.py): the team's colors go on when the game draws it.
@@ -36,20 +40,26 @@ MATS = [
     # name, albedo, roughness, emission (color, strength) for the pictures
     ("floor", "#45474c", 0.3, None),
     ("floorStrip", "#7c7f85", 0.35, None),
-    ("wall", "#8b8e92", 0.85, None),
+    ("wall", "#b4b6b6", 0.85, None),
+    ("accent", "#33363c", 0.7, None),
     ("base", "#3a3c40", 0.6, None),
     ("ceiling", "#e2e1dd", 0.9, None),
     ("grid", "#c9cacc", 0.5, None),
     ("lightStrip", "#ffffff", 0.5, ("#f6f8ff", 10.0)),
     ("mullion", "#c4c7cb", 0.4, None),
     ("sill", "#3a3c40", 0.5, None),
-    ("wood", "#7e4426", 0.5, None),
-    ("woodPale", "#a8804f", 0.55, None),
+    ("wood", "#b27a45", 0.5, None),
+    ("woodPale", "#bd8a55", 0.55, None),
+    ("woodIn", "#4a321e", 0.7, None),
     ("counter", "#36383c", 0.35, None),
     ("pad", "#232428", 0.45, None),
+    ("padLogo", "#232428", 0.45, None),
+    ("piping", "#16171a", 0.5, None),
+    ("mural", "#33363c", 0.7, None),
     ("padGray", "#4a4d52", 0.55, None),
     ("hole", "#0b0b0c", 0.6, None),
     ("frame", "#1c1d20", 0.4, None),
+    ("handle", "#1a1b1e", 0.4, None),
     ("chrome", "#d3d5d8", 0.2, None),
     ("steel", "#8e9399", 0.35, None),
     ("water", "#4d7482", 0.2, None),
@@ -71,10 +81,25 @@ MATS = [
     ("deviceScreen", "#ffffff", 0.3, ("#59c2d8", 2.5)),
     ("sleeve", "#2c4f86", 0.6, None),
     ("bin", "#2a2b2e", 0.6, None),
+    ("fridgeIn", "#e9ecee", 0.4, None),
     ("fridgeGlow", "#ffffff", 0.4, ("#f4f8ff", 2.0)),
     ("bottle", "#e8701e", 0.3, None),
     ("bottleB", "#2a9fd8", 0.3, None),
-    ("tape", "#efe9d6", 0.6, None),
+    ("tape", "#f2f0e8", 0.8, None),
+    ("tapeB", "#1c1d20", 0.8, None),
+    ("tapeC", "#c98f63", 0.8, None),
+    ("ball", "#2c5c9a", 0.4, None),
+    ("ballB", "#8f959c", 0.4, None),
+    ("cooler", "#e4571c", 0.4, None),
+    ("coolerLid", "#f1f1ee", 0.4, None),
+    ("cup", "#f4f4f0", 0.6, None),
+    ("bag", "#1b1d22", 0.8, None),
+    ("strap", "#2f3239", 0.7, None),
+    ("zip", "#9a9da2", 0.4, None),
+    ("shoe", "#e9e9e6", 0.5, None),
+    ("shoeB", "#1d1e22", 0.5, None),
+    ("soleWhite", "#f3f3f0", 0.5, None),
+    ("soleDark", "#121316", 0.6, None),
     ("paper", "#f3f2ee", 0.7, None),
     # The practice court, through the window.
     ("court", "#c4955c", 0.35, None),
@@ -90,6 +115,7 @@ MATS = [
     ("scoreGlow", "#ffffff", 0.5, ("#ffb43a", 3.0)),
 ]
 set_materials(MATS)
+ATLAS[:] = [1024, 512]
 
 # THE ROOM (x; the game's y; feet): its walls, its ceiling, the window's
 # sill and head.
@@ -247,39 +273,98 @@ for v, w in ((-24.6, 2.2), (-19.4, 2.2), (-22.0, 1.4)):
 for v in (26.0, 29.4):
     END.quad(0.02, v - 1.6, v + 1.6, 0.0, 7.4, "door")
 
-# THE RIGHT WALL: wood cabinets along it under a dark counter, a sink in it,
-# cupboards over; on the counter, tape and a box of paper.
-CAB_D = 2.1
-c0, c1 = -12.5, 4.5
-box(RIGHT.at(CAB_D / 2, (c0 + c1) / 2, 0.2), (CAB_D - 0.2, c1 - c0, 0.4), "base", rot=RIGHT.R)
-n = 8
-for k in range(n):
-    v = c0 + (c1 - c0) * (k + 0.5) / n
-    w = (c1 - c0) / n
-    box(RIGHT.at(CAB_D / 2, v, 1.75), (CAB_D, w - 0.04, 2.7), "wood", rot=RIGHT.R, bevel=0.02, segments=1)
-    box(RIGHT.at(CAB_D + 0.03, v + w * 0.3, 2.6), (0.06, 0.08, 0.5), "chrome", rot=RIGHT.R)
-box(RIGHT.at(CAB_D / 2 + 0.05, (c0 + c1) / 2, 3.15), (CAB_D + 0.15, c1 - c0 + 0.1, 0.12), "counter", rot=RIGHT.R, bevel=0.02, segments=1)
-# (The sink: a steel basin let into it, a tap.)
-SV = -2.5
-box(RIGHT.at(1.0, SV, 3.17), (1.3, 1.9, 0.04), "steel", rot=RIGHT.R)
-box(RIGHT.at(1.0, SV, 3.0), (1.1, 1.7, 0.3), "steel", rot=RIGHT.R)
-tube([RIGHT.at(0.25, SV, 3.2), RIGHT.at(0.25, SV, 4.0), RIGHT.at(0.7, SV, 4.0), RIGHT.at(0.75, SV, 3.8)], 0.05, "chrome", n=8)
-# (The cupboards over it.)
-for k in range(n):
-    v = c0 + (c1 - c0) * (k + 0.5) / n
-    w = (c1 - c0) / n
-    box(RIGHT.at(0.65, v, 6.4), (1.2, w - 0.04, 2.4), "wood", rot=RIGHT.R, bevel=0.02, segments=1)
-    box(RIGHT.at(1.27, v - w * 0.3, 5.45), (0.06, 0.08, 0.4), "chrome", rot=RIGHT.R)
-# (On the counter: rolls of tape, a box of paper, a stack of towels, a
-# monitor at its end.)
+# THE RIGHT WALL: by the window, a counter with a sink in it, cupboards over
+# it; then the taping bench - a stuffed seat on each oak cabinet, its back on
+# the wall behind it with the team's logo, drawers between, what they tape
+# with on top of those; behind them the wall in the team's color, its name
+# along it.
+CAB_D = 2.4
+OUT_R = tuple(RIGHT.N)
+ALONG_R = tuple(RIGHT.R @ Vector((0, 1, 0)))
+
+
+def cabinet(v0, v1, top, drawers=0, d=CAB_D, wood="wood"):
+    """One of the bench's: its kick, its sides, two doors or drawers down it
+    with a hair of dark between, a bent bar on each."""
+    v, w = (v0 + v1) / 2, v1 - v0
+    box(RIGHT.at((d - 0.22) / 2, v, 0.17), (d - 0.22, w, 0.34), "base", rot=RIGHT.R)
+    box(RIGHT.at((d - 0.06) / 2, v, (0.34 + top) / 2), (d - 0.06, w, top - 0.34), "woodIn", rot=RIGHT.R, mats={"side": "wood"})
+    # (Its front, a hair behind the doors: dark.)
+    RIGHT.quad(d - 0.055, v0 + 0.03, v1 - 0.03, 0.36, top - 0.02, "woodIn")
+    if drawers:
+        h = (top - 0.36) / drawers
+        for k in range(drawers):
+            z = 0.36 + h * (k + 0.5)
+            box(RIGHT.at(d - 0.02, v, z), (0.08, w - 0.05, h - 0.04), wood, rot=RIGHT.R, bevel=0.012, segments=1)
+            pull(RIGHT.at(d + 0.02, v, z + h * 0.18), OUT_R, ALONG_R, "handle")
+    else:
+        for s in (-1, 1):
+            box(RIGHT.at(d - 0.02, v + s * w / 4, (0.36 + top) / 2), (0.08, w / 2 - 0.05, top - 0.4), wood, rot=RIGHT.R, bevel=0.012, segments=1)
+            pull(RIGHT.at(d + 0.02, v + s * 0.13, top - 0.6), OUT_R, (0, 0, 1), "handle")
+
+
+# (The counter by the window, its sink, the cupboards over it.)
+S0, S1 = -12.6, -8.6
+for k in range(2):
+    cabinet(S0 + 2.0 * k, S0 + 2.0 * (k + 1), 2.98)
+box(RIGHT.at(CAB_D / 2 + 0.03, (S0 + S1) / 2, 3.06), (CAB_D + 0.12, S1 - S0 + 0.06, 0.14), "counter", rot=RIGHT.R, bevel=0.025, segments=1)
+box(RIGHT.at(0.04, (S0 + S1) / 2, 3.3), (0.08, S1 - S0, 0.36), "counter", rot=RIGHT.R)
+SV = -11.5
+box(RIGHT.at(1.25, SV, 3.135), (1.5, 1.7, 0.03), "steel", rot=RIGHT.R)
+box(RIGHT.at(1.25, SV, 3.155), (1.25, 1.45, 0.02), "hole", rot=RIGHT.R)
+tube([RIGHT.at(0.3, SV, 3.1)] + [RIGHT.at(0.3 + 0.32 * (1 - math.cos(t)), SV, 3.95 + 0.32 * math.sin(t)) for t in (math.pi * k / 6 for k in range(7))] + [RIGHT.at(0.94, SV, 3.72)], 0.045, "chrome", n=8)
+for k in range(2):
+    v = S0 + 2.0 * k + 1.0
+    box(RIGHT.at(0.6, v, 6.4), (1.1, 1.98, 2.4), "woodIn", rot=RIGHT.R, mats={"side": "wood", "bottom": "wood"})
+    for s in (-1, 1):
+        box(RIGHT.at(1.17, v + s * 0.5, 6.4), (0.07, 0.95, 2.36), "wood", rot=RIGHT.R, bevel=0.012, segments=1)
+        pull(RIGHT.at(1.2, v + s * 0.12, 5.6), OUT_R, (0, 0, 1), "handle")
+# (On it: the drinks' cooler with its cups, towels folded, the hot packs'
+# steel box.)
+lathe(RIGHT.at(1.2, -9.3, 3.13), [(0.5, 0), (0.54, 0.08), (0.58, 1.1), (0.6, 1.16)], "cooler", n=20)
+lathe(RIGHT.at(1.2, -9.3, 4.29), [(0.63, 0), (0.63, 0.14), (0.52, 0.22), (0.2, 0.24)], "coolerLid", n=20)
+box(RIGHT.at(1.83, -9.3, 3.42), (0.16, 0.16, 0.16), "coolerLid", rot=RIGHT.R)
 for k in range(5):
-    v = c0 + 1.5 + 0.35 * k
-    cylinder(RIGHT.at(1.2, v, 3.3), 0.17, 0.12, "tape", n=10, axis=tuple(RIGHT.D))
-box(RIGHT.at(1.0, -7.5, 3.45), (0.9, 1.3, 0.5), "paper", rot=RIGHT.R)
+    lathe(RIGHT.at(1.5, -10.25, 3.13 + 0.09 * k), [(0.12, 0), (0.16, 0.34)], "cup", n=10, caps=(True, False))
+
+# (The wall behind the bench.)
+B0, B1 = -8.6, 4.6
+RIGHT.quad(0.02, B0, B1, 0.35, H, "accent")
+MURAL = slot("mural", 0, 1000, 150)
+RIGHT.pic(0.05, (B0 + B1) / 2, 7.35, 12.0, 1.8, "mural", MURAL)
+SEAT_W, DRAW_W = 2.6, 1.8
+SEAT_TOP = 3.12
+TILT = math.radians(12)
+v = B0
 for k in range(3):
-    box(RIGHT.at(1.0, 1.0, 3.3 + 0.17 * k), (1.0, 0.8, 0.16), "towel", rot=RIGHT.R, bevel=0.05, segments=1)
-box(RIGHT.at(0.6, 3.6, 4.05), (0.12, 1.4, 0.9), "clock", rot=RIGHT.R)
-box(RIGHT.at(0.5, 3.6, 3.4), (0.3, 0.3, 0.35), "clock", rot=RIGHT.R)
+    # The seat's cabinet, its seat; its back.
+    cabinet(v, v + SEAT_W, SEAT_TOP - 0.32)
+    m = v + SEAT_W / 2
+    pad(RIGHT.at(CAB_D / 2 + 0.1, m, SEAT_TOP - 0.17), (CAB_D + 0.2, SEAT_W + 0.06, 0.3), "pad", rot=RIGHT.R, r=0.13, puff=0.07, corner=4, piping="piping")
+    up = Vector(RIGHT.N) * -math.sin(TILT) + Vector((0, 0, math.cos(TILT)))
+    n_ = Vector(RIGHT.N) * math.cos(TILT) + Vector((0, 0, math.sin(TILT)))
+    M = facing(n_, up)
+    c = Vector(RIGHT.at(0.42, m, SEAT_TOP + 1.27))
+    pad(tuple(c), (SEAT_W - 0.06, 2.35, 0.26), "pad", rot=M, r=0.13, puff=0.05, corner=4, piping="piping", flat=0.54)
+    pad_face(tuple(c + n_ * 0.187), (1.1, 1.1), "padLogo", rot=M)
+    v += SEAT_W
+    # The drawers by it; what is on them.
+    w = DRAW_W
+    cabinet(v, v + w, 2.52, drawers=4)
+    box(RIGHT.at(CAB_D / 2 + 0.02, v + w / 2, 2.57), (CAB_D + 0.08, w, 0.1), "wood", rot=RIGHT.R, bevel=0.02, segments=1)
+    for j in range(rng.randrange(9, 14)):
+        u, a = rng.uniform(0.6, CAB_D - 0.25), v + rng.uniform(0.25, w - 0.25)
+        if j < 4:
+            # (Stood up in two stacks.)
+            u, a = 1.6 + 0.04 * j, v + (0.35 if j % 2 else 0.72)
+            for z in range(rng.randrange(2, 5)):
+                tape_roll(RIGHT.at(u - 0.34 * (j // 2), a, 2.62 + 0.13 * z), "tape")
+        elif j < 9:
+            tape_roll(RIGHT.at(u, a, 2.62), rng.choice(("tape", "tape", "tapeB", "tapeC")), r=rng.choice((0.13, 0.13, 0.17)), h=rng.choice((0.13, 0.2)))
+        elif j < 11:
+            lathe(RIGHT.at(0.45, v + 0.3 + 0.4 * (j - 9), 2.62), [(0.1, 0), (0.1, 0.5), (0.05, 0.56), (0.05, 0.66), (0.0, 0.67)], rng.choice(("unit", "bottleB")), n=10)
+    folded(RIGHT.at(0.75, v + w - 0.55, 2.62 + 0.14), (0.75, 0.8, 0.28), "towel", rot=RIGHT.R, folds=2)
+    v += w
 place(X1 - CAB_D - 1.0, -5.0, 0.0, 0.0, "counter")
 place(X1 - CAB_D - 1.0, 0.5, 0.0, 0.0, "counter")
 
@@ -338,15 +423,24 @@ for z in (0.6, 2.0, 3.4, 4.8, 6.0):
     if z < 6.0:
         for k in range(3):
             if rng.random() < 0.85:
-                for j in range(rng.randrange(2, 5)):
-                    box(L(0.9, RG - 0.75 + 0.75 * k, z + 0.11 + 0.17 * j), (1.1, 0.65, 0.16), "towel", rot=LEFT.R, bevel=0.06, segments=2)
-# The fridge of drinks.
+                folded(L(0.9, RG - 0.75 + 0.75 * k, z + 0.03 + 0.17 * 1.5), (1.25, 0.66, 0.5), "towel", rot=LEFT.R, folds=rng.randrange(2, 5))
+# The fridge of drinks: its shelves lit from its back, a glass door's frame.
 FG = 12.0
-box(L(1.2, FG, 3.3), (2.3, 2.4, 6.6), "base", rot=LEFT.R, bevel=0.03, segments=1)
-LEFT.quad(2.36, -FG - 1.0, -FG + 1.0, 0.8, 6.1, "fridgeGlow")
-for z in (1.5, 2.8, 4.1, 5.3):
-    for k in range(5):
-        cylinder(L(1.85, FG - 0.8 + 0.4 * k, z + 0.35), 0.12, 0.7, "bottle" if (k + int(z)) % 2 else "bottleB", n=8)
+box(L(0.12, FG, 3.3), (0.24, 2.4, 6.6), "base", rot=LEFT.R)
+for s in (-1, 1):
+    box(L(1.2, FG + s * 1.14, 3.3), (2.2, 0.12, 6.6), "base", rot=LEFT.R)
+box(L(1.2, FG, 6.35), (2.3, 2.4, 0.6), "base", rot=LEFT.R, bevel=0.02, segments=1)
+box(L(1.2, FG, 0.35), (2.3, 2.4, 0.7), "base", rot=LEFT.R)
+LEFT.quad(0.26, -FG - 1.06, -FG + 1.06, 0.7, 6.05, "fridgeIn")
+for s in (-1, 1):
+    box(L(2.1, FG + s * 1.02, 3.38), (0.06, 0.1, 5.3), "fridgeGlow", rot=LEFT.R)
+    box(L(2.34, FG + s * 1.1, 3.38), (0.1, 0.18, 5.4), "frame", rot=LEFT.R)
+for z in (1.1, 2.4, 3.7, 5.0):
+    box(L(1.2, FG, z), (1.9, 2.1, 0.05), "rack", rot=LEFT.R)
+    for k in range(6):
+        for u in (1.75, 1.2):
+            m = "bottle" if (k + int(z)) % 3 else "bottleB"
+            lathe(L(u, FG - 0.85 + 0.34 * k, z + 0.03), [(0.12, 0), (0.13, 0.08), (0.11, 0.3), (0.13, 0.48), (0.055, 0.66), (0.055, 0.74)], m, n=8)
 
 # THE TABLES: two rows of three (each long along y, its head toward the
 # window), a steel lift's and a wood frame's by turns, a rolling stool by
@@ -357,14 +451,19 @@ TABLES = [(x, gy) for gy in (-5.5, 2.5) for x in (-8.0, -1.0, 6.0)]
 
 
 def stool(x, gy):
-    """A rolling stool: a round black seat on a post, five legs on casters."""
-    cylinder(P(x, gy, 1.95), 0.65, 0.22, "pad", n=16)
-    cylinder(P(x, gy, 1.2), 0.07, 1.4, "chrome", n=8)
+    """A rolling stool: a round black seat on a chrome band and a post, a
+    ring for his feet, five legs on casters."""
+    lathe(P(x, gy, 1.83), [(0.5, 0), (0.62, 0.03), (0.66, 0.1), (0.62, 0.19), (0.42, 0.24)], "pad", n=20)
+    lathe(P(x, gy, 1.76), [(0.52, 0), (0.6, 0.02), (0.6, 0.08), (0.5, 0.09)], "chrome", n=20)
+    cylinder(P(x, gy, 1.2), 0.055, 1.2, "chrome", n=10)
+    cylinder(P(x, gy, 0.62), 0.09, 0.6, "frame", n=10)
+    torus(P(x, gy, 0.86), 0.56, 0.04, "chrome", n=20, m=5)
     for k in range(5):
         a = 2 * math.pi * k / 5 + 0.3
         e = (x + math.cos(a) * 0.95, gy + math.sin(a) * 0.95)
-        beam(P(x, gy, 0.35), P(e[0], e[1], 0.2), 0.08, "chrome")
-        cylinder(P(e[0], e[1], 0.1), 0.09, 0.08, "frame", n=8, axis=(1, 0, 0))
+        beam(P(x, gy, 0.38), P(e[0], e[1], 0.24), 0.09, "chrome")
+        beam(P(x, gy, 0.86), P(x + math.cos(a) * 0.55, gy + math.sin(a) * 0.55, 0.86), 0.04, "chrome")
+        cylinder(P(e[0], e[1], 0.1), 0.1, 0.08, "frame", n=10, axis=(math.sin(a), math.cos(a), 0))
 
 
 def lift_table(x, gy):
@@ -381,23 +480,42 @@ def lift_table(x, gy):
         beam(P(x + s * 0.62, gy + 1.6, 0.4), P(x + s * 0.62, gy - 1.6, TOP - 0.5), 0.14, "frame")
     box(P(x, gy, 0.55), (0.9, 0.5, 0.3), "frame")
     box(P(x, gy + 0.3, TOP - 0.42), (1.9, TL - 1.2, 0.16), "frame")
-    box(P(x, gy + 0.85, TOP - 0.17), (TW, TL - 1.8, 0.34), "pad", bevel=0.08, segments=3)
-    box(P(x, gy - TL / 2 + 0.82, TOP - 0.17), (TW - 0.1, 1.55, 0.34), "pad", bevel=0.08, segments=3)
-    ring(P(x, gy - TL / 2 + 0.75, TOP + 0.005), 0.0, 0.26, "hole", n=12, normal=(0, 0, 1))
+    pad(P(x, gy + 0.85, TOP - 0.19), (TW, TL - 1.8, 0.3), "pad", r=0.13, puff=0.04, corner=4, piping="piping")
+    pad(P(x, gy - TL / 2 + 0.82, TOP - 0.19), (TW - 0.1, 1.55, 0.3), "pad", r=0.13, puff=0.03, corner=4, piping="piping")
+    ring(P(x, gy - TL / 2 + 0.75, TOP + 0.012), 0.0, 0.26, "hole", n=16, normal=(0, 0, 1))
 
 
 def wood_table(x, gy, wood):
-    """A taping table: its pad on a wood frame, a shelf under it, its legs
-    black."""
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            box(P(x + sx * (TW / 2 - 0.12), gy + sy * (TL / 2 - 0.12), (TOP - 0.3) / 2), (0.2, 0.2, TOP - 0.3), "frame")
-    box(P(x, gy, TOP - 0.6), (TW, TL, 0.6), wood, bevel=0.02, segments=1)
-    box(P(x, gy, 0.55), (TW - 0.15, TL - 0.15, 0.1), wood)
-    box(P(x, gy, TOP - 0.15), (TW + 0.1, TL + 0.1, 0.3), "pad", bevel=0.08, segments=3)
-    if rng.random() < 0.7:
-        for j in range(rng.randrange(1, 4)):
-            box(P(x + rng.uniform(-0.2, 0.2), gy + rng.uniform(-1.5, 1.5), 0.68 + 0.16 * j), (1.1, 0.8, 0.16), "towel", bevel=0.05, segments=1)
+    """A treatment table on an oak base: drawers and doors down its sides,
+    two legs at its foot, a shelf between; its pad over it all."""
+    zt = TOP - 0.34
+    # (Its cabinet, under the head two thirds of it.)
+    c0_, c1_ = gy - TL / 2 + 0.25, gy + 0.9
+    m, l = (c0_ + c1_) / 2, c1_ - c0_
+    box(P(x, m, 0.15), (TW - 0.5, l - 0.2, 0.3), "base")
+    box(P(x, m, (0.3 + zt) / 2), (TW - 0.24, l, zt - 0.3), "woodIn", mats={"side": wood})
+    for s in (-1, 1):
+        fx = x + s * (TW / 2 - 0.1)
+        for j in range(3):
+            y0 = c0_ + l * j / 3
+            w = l / 3
+            if j == 1:
+                h = (zt - 0.36) / 3
+                for q in range(3):
+                    z = 0.34 + h * (q + 0.5)
+                    box(P(fx, y0 + w / 2, z), (0.06, w - 0.05, h - 0.04), wood, bevel=0.01, segments=1)
+                    pull(P(fx + s * 0.03, y0 + w / 2, z + 0.1), (s, 0, 0), (0, 1, 0), "handle", long=0.36)
+            else:
+                box(P(fx, y0 + w / 2, (0.34 + zt) / 2), (0.06, w - 0.05, zt - 0.4), wood, bevel=0.01, segments=1)
+                pull(P(fx + s * 0.03, y0 + (0.2 if j else w - 0.2), zt - 0.5), (s, 0, 0), (0, 0, 1), "handle", long=0.36)
+    for s in (-1, 1):
+        box(P(x + s * (TW / 2 - 0.24), gy + TL / 2 - 0.3, zt / 2), (0.24, 0.24, zt), wood, bevel=0.02, segments=1)
+        box(P(x + s * (TW / 2 - 0.24), (c1_ + gy + TL / 2) / 2, zt - 0.2), (0.12, gy + TL / 2 - c1_, 0.4), wood)
+    box(P(x, gy + TL / 2 - 0.3, zt - 0.2), (TW - 0.6, 0.12, 0.4), wood)
+    box(P(x, (c1_ + gy + TL / 2 - 0.2) / 2, 0.6), (TW - 0.5, gy + TL / 2 - c1_ - 0.2, 0.08), wood)
+    if rng.random() < 0.8:
+        folded(P(x, gy + TL / 2 - 1.1, 0.64 + 0.24), (1.1, 0.8, 0.48), "towel", folds=3)
+    pad(P(x, gy, TOP - 0.19), (TW + 0.06, TL + 0.06, 0.3), "pad", r=0.13, puff=0.04, corner=4, piping="piping")
 
 
 for k, (x, gy) in enumerate(TABLES):
@@ -407,7 +525,7 @@ for k, (x, gy) in enumerate(TABLES):
         wood_table(x, gy, "woodPale" if k % 4 == 1 else "wood")
     # (A towel folded at its head, now and then.)
     if rng.random() < 0.5:
-        box(P(x, gy - TL / 2 + 1.9, TOP + 0.06), (1.4, 0.9, 0.12), "towel", bevel=0.05, segments=2)
+        folded(P(x + 0.1, gy - TL / 2 + 2.0, TOP + 0.11), (1.3, 0.8, 0.2), "towel", rot=Matrix.Rotation(0.12, 3, "Z"), folds=2)
     # His place on it: sat on its near end, facing the cameras.
     place(x, gy + TL / 2 - 0.55, TOP, math.pi / 2, "table")
     # A trainer's: at its side.
@@ -462,11 +580,21 @@ def recliner(x, gy, yaw):
         # (u forward, the way he faces; v across.)
         return tuple(c + R @ Vector((u, -v, z)))
 
-    box(at(0.0, 0.0, 0.7), (2.6, 2.7, 1.2), "padGray", rot=R, bevel=0.18, segments=3)
-    box(at(-1.2, 0.0, 2.6), (0.7, 2.7, 2.8), "padGray", rot=R @ Matrix.Rotation(math.radians(-14), 3, "Y"), bevel=0.2, segments=3)
+    B = R @ Matrix.Rotation(math.radians(-14), 3, "Y")
+    upright = lambda t: facing(R @ Matrix.Rotation(math.radians(-14), 3, "Y") @ Vector((1, 0, 0)), B @ Vector((0, 0, 1)))
+    box(at(-0.05, 0.0, 0.62), (2.3, 2.3, 0.8), "padGray", rot=R, bevel=0.1, segments=2)
+    pad(at(0.12, 0.0, 1.24), (2.3, 2.1, 0.62), "padGray", rot=R, r=0.22, puff=0.09, corner=4)
+    # (Its back in three rolls, the top one the head's; behind them its shell.)
+    base = Vector(at(-1.0, 0.0, 1.3))
+    box(tuple(base + B @ Vector((-0.22, 0, 1.35))), (0.3, 2.4, 2.9), "padGray", rot=B, bevel=0.12, segments=2)
+    for z, h in ((0.55, 1.0), (1.5, 0.95), (2.42, 0.95)):
+        pad(tuple(base + B @ Vector((0.08, 0, z))), (2.2, h, 0.42), "padGray", rot=upright(z), r=0.2, puff=0.14, corner=4)
     for s in (-1, 1):
-        box(at(-0.1, s * 1.45, 1.6), (2.6, 0.55, 1.1), "padGray", rot=R, bevel=0.15, segments=3)
-    box(at(0.0, 0.0, 0.08), (2.4, 2.4, 0.16), "frame", rot=R)
+        box(at(-0.05, s * 1.32, 1.0), (2.5, 0.42, 1.5), "padGray", rot=R, bevel=0.1, segments=2)
+        pad(at(-0.02, s * 1.32, 1.86), (2.6, 0.62, 0.3), "padGray", rot=R, r=0.15, puff=0.05, corner=4)
+    # (Its footrest, folded in under its front.)
+    pad(at(1.24, 0.0, 0.72), (2.0, 0.8, 0.2), "padGray", rot=facing(R @ Vector((1, 0, 0))), r=0.1, puff=0.04)
+    box(at(0.0, 0.0, 0.1), (2.2, 2.2, 0.2), "frame", rot=R)
     place(x, gy, 1.55, yaw, "recliner")
 
 
@@ -485,20 +613,33 @@ for s in (-0.3, 0.3):
     tube([P(BX - 0.3, BY + s, 2.7), P(BX - 0.6, BY + s * 1.4, 2.0), P(BX - 0.7, BY + s * 1.6, 1.0)], 0.18, "sleeve", n=10)
 place(BX - 1.4, BY, 0.0, 0.0, "cart")
 
-# THE MAT to stretch on, foam rollers by it.
+# THE MAT to stretch on, foam rollers by it, the big balls in the corner, a
+# bag and shoes somebody left by it.
 MX, MY = -13.5, 10.0
-box(P(MX, MY, 0.08), (7.0, 4.2, 0.16), "mat", bevel=0.05, segments=1)
+for s in (-1, 1):
+    box(P(MX + s * 1.76, MY, 0.08), (3.48, 4.2, 0.16), "mat", bevel=0.04, segments=2)
 for k in range(3):
-    cylinder(P(MX - 4.3, MY - 1.2 + 1.2 * k, 0.3), 0.3, 1.9, "roller", n=14, axis=(1, 0, 0))
+    lathe(P(MX - 5.25, MY - 1.2 + 1.2 * k, 0.3), [(0.12, 0), (0.29, 0), (0.3, 0.03), (0.3, 1.87), (0.29, 1.9), (0.12, 1.9)], "roller" if k else "ball", n=16, axis=(1, 0, 0))
 place(MX, MY, 0.16, math.pi / 2, "mat")
 
+
+def ball(c, r, mat):
+    lathe(c, [(r * math.sin(t), -r * math.cos(t)) for t in (math.pi * k / 9 for k in range(10))], mat, n=20)
+
+
+ball(P(-5.6, 12.9, 1.05), 1.05, "ball")
+ball(P(-3.3, 13.0, 0.9), 0.9, "ballB")
+duffel(P(-9.7, 12.7, 0.0), 0.15, "bag", "strap")
+shoes(P(-10.2, 11.2, 0.0), -0.5, "shoe", accent="ball")
+shoes(P(14.9, 5.2, 0.0), 2.7, "shoeB")
+
 # The bins.
-cylinder(P(X1 - 3.0, -13.0, 1.2), 0.75, 2.4, "bin", n=14)
-cylinder(P(-8.5, 12.8, 1.2), 0.75, 2.4, "bin", n=14)
+for bx, by in ((X1 - 3.4, -13.1), (-1.4, 13.1)):
+    lathe(P(bx, by, 0.0), [(0.62, 0), (0.74, 2.35), (0.8, 2.38), (0.8, 2.48), (0.7, 2.48), (0.6, 0.9)], "bin", n=16, caps=(True, True))
 
 # ---- the light ---------------------------------------------------------------
 room = finish("training")
-TEAM = {"mat": "#7a1f2b", "courtPaint": "#7a1f2b", "gymPad": "#1f2a52"}
+TEAM = {"mat": "#12633a", "courtPaint": "#12633a", "gymPad": "#0f4a2c", "pad": "#0f5a33", "accent": "#0f4a2c", "mural": "#0f4a2c", "padLogo": "#0f5a33"}
 materials(room, TEAM)
 # The lights in the ceiling, as they are.
 for i, (x, gy) in enumerate(LIGHTS):
@@ -514,6 +655,7 @@ CAMS = {
     "tables": (P(-1, 12.5, 5.8), P(-1, -8, 3.2), 62),
     "tubs": (P(-6, 2, 6.0), P(-18, -9, 2.8), 60),
     "boots": (P(4, 9, 5.5), P(18, 9, 2.4), 58),
+    "bench": (P(8, -1, 5.4), P(20, -4, 3.6), 60),
     "window": (P(6, 4, 5.6), P(-2, -30, 5.0), 55),
 }
 previews(CAMS, "training")
@@ -522,4 +664,5 @@ previews(CAMS, "training")
 # ceiling, the window's sill and head and ends, the tables' top.
 ANCHORS = [X0, X1, GY0, GY1, H, SILL, HEAD, W0, W1, TOP]
 if EXPORT:
-    export_room(room, EXPORT, SPOTS, SPOT_KINDS, ANCHORS)
+    # (The court through the window: seen from afar, its light kept coarser.)
+    export_room(room, EXPORT, SPOTS, SPOT_KINDS, ANCHORS, fine=lambda c: 0.3 if -c.y < GY0 - THICK - 0.1 else 1)

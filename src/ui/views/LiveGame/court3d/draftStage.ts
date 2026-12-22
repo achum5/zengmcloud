@@ -8,6 +8,15 @@ import type { Cap } from "./cap.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
 import { dist, type Pt, type Pt3 } from "./geometry.ts";
 import { breathOf, loopPhase } from "./loopTime.ts";
+import {
+	HOST,
+	KIN_PICKED,
+	KIN_WAITING,
+	MADE_IT,
+	PICKED,
+	ROOM_GLAD,
+	WAITING,
+} from "./mood.ts";
 import { ANIMS, bodyOf, EMBRACE, type AnimName } from "./poses.ts";
 
 // DRAFT NIGHT ON THE FLOOR (see draftHall.ts for the room itself, and
@@ -143,16 +152,24 @@ export type DraftTake = {
 // most of them composed - a smile, a nod, the jacket done up; plenty
 // overcome, bent over in tears; some beside themselves, or fired up, or
 // thanking God; some stunned, some just relieved it is over. (So many in
-// twenty.)
-const MOODS: [DraftMood, number][] = [
-	["composed", 5],
-	["overcome", 4],
-	["overjoyed", 3],
-	["firedUp", 2],
-	["faith", 2],
-	["stunned", 2],
-	["relieved", 2],
+// twenty; and how many times as many as he goes well ahead of where they had
+// him, so many fewer as he falls that far: a man called early can't believe
+// it, one who sat there all night has it over with, or something to prove.)
+const MOODS: [DraftMood, number, number][] = [
+	["composed", 5, 0.9],
+	["overcome", 4, 1],
+	["overjoyed", 3, 1.9],
+	["firedUp", 2, 0.45],
+	["faith", 2, 1],
+	["stunned", 2, 2.6],
+	["relieved", 2, 0.3],
 ];
+// How far ahead of where they had him a pick went, or how far he fell (-1 to
+// 1): as a share of where they had him, for the top of it is close.
+export const surpriseOf = (rank: number, overall: number): number => {
+	const u = (rank - overall) / (3 + 0.35 * Math.min(rank, overall));
+	return Math.max(-1, Math.min(1, u / 2));
+};
 // What he does with it in his chair...
 export const SITS: Record<DraftMood, AnimName[]> = {
 	composed: ["sitSmile", "sitStunned", "sitHeart"],
@@ -243,15 +260,21 @@ const unit = (n: number): number => {
 	h ^= h >>> 12;
 	return (h >>> 0) / 4294967296;
 };
-export const takeOf = (pid: number): DraftTake => {
+export const takeOf = (
+	pid: number,
+	// How much of a surprise it is he goes there (see surpriseOf).
+	surprise = 0,
+): DraftTake => {
 	const r = (k: number) => unit(Math.imul(pid + 7, 2654435761) ^ (k * 40503));
 	const of = <T>(a: readonly T[], k: number): T =>
 		a[Math.min(a.length - 1, Math.floor(r(k) * a.length))]!;
 	const [hugger, other] = of(FAMILIES, 3);
-	const mood = of(
-		MOODS.flatMap(([m, n]) => Array<DraftMood>(n).fill(m)),
-		4,
-	);
+	const mood = (() => {
+		const odds = MOODS.map(([, n, k]) => n * k ** surprise);
+		let u = r(4) * odds.reduce((a, b) => a + b, 0);
+		const i = odds.findIndex((n) => (u -= n) < 0);
+		return MOODS[i === -1 ? MOODS.length - 1 : i]![0];
+	})();
 	return {
 		side: of([1, -1] as const, 1),
 		row: of([-1, 0, 0, 1] as const, 2),
@@ -1387,6 +1410,7 @@ export const stageDraftNight = (
 	| "leads"
 	| "cast"
 	| "castAt"
+	| "mood"
 > & {
 	take: DraftTake;
 	night: DraftNight;
@@ -1926,6 +1950,27 @@ export const stageDraftNight = (
 			...press.map((p) => castState(p.pid, p.beats, t, groundAt)),
 			...pit.map((p) => castState(p.pid, p.beats, t, groundAt)),
 		],
+		// Him, waiting on it, then as it hits him, then up there with it; his
+		// family with him; those whose night it isn't glad for him.
+		mood: (who, t) => {
+			if (who === pid) {
+				return t < N.call
+					? WAITING
+					: t < N.arrive
+						? PICKED[take.mood]
+						: MADE_IT;
+			}
+			if (who === kinPid || who === otherPid) {
+				return t < N.call ? KIN_WAITING : KIN_PICKED;
+			}
+			return who === COMMISSIONER || who === STAFFER
+				? HOST
+				: press.some((p) => p.pid === who) || pit.some((p) => p.pid === who)
+					? undefined
+					: t < N.call
+						? KIN_WAITING
+						: ROOM_GLAD;
+		},
 		take,
 		night: N,
 		places: g,
