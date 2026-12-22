@@ -271,8 +271,22 @@ export const workerReport = (): WorkerHeld => {
 export type WorkerRole = "builder" | "heads" | "court";
 type Up = { role: WorkerRole; said?: WorkerHeld };
 const workersUp = new Map<object, Up>();
+// (Told as one goes up or down.)
+const onWorkers = new Set<() => void>();
+export const onWorkersUp = (f: () => void): (() => void) => {
+	onWorkers.add(f);
+	return () => {
+		onWorkers.delete(f);
+	};
+};
+const sayWorkers = () => {
+	for (const f of onWorkers) {
+		f();
+	}
+};
 export const workerUp = (w: object, role: WorkerRole) => {
 	workersUp.set(w, { role });
+	sayWorkers();
 };
 export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 	const up = workersUp.get(w);
@@ -281,7 +295,9 @@ export const workerSaid = (w: object, said: WorkerHeld | undefined) => {
 	}
 };
 export const workerDown = (w: object) => {
-	workersUp.delete(w);
+	if (workersUp.delete(w)) {
+		sayWorkers();
+	}
 };
 // (How many are up now for this.)
 export const workersUpAs = (role: WorkerRole): number => {

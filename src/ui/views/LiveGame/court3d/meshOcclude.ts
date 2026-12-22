@@ -1,5 +1,7 @@
 import {
 	boneIndex,
+	GARB,
+	garbOf,
 	type Mesh,
 	MESH_BONES,
 	MESH_KINDS,
@@ -147,16 +149,33 @@ const heldOf = (m: Mesh) => {
 	}
 	return held;
 };
+// (Which leg of his shorts a point of their seat is over: his right or his
+// left, where he is at rest.)
+const seatOf = (m: Mesh, i: number) => {
+	let s = 0;
+	for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+		const R = restOf(m.bone[j]!);
+		s +=
+			m.weight[j]! *
+			(R.h.s +
+				R.a.s * m.local[j * 3]! +
+				R.f.s * m.local[j * 3 + 1]! +
+				R.s.s * m.local[j * 3 + 2]!);
+	}
+	return 1 << PART[s > 0 ? "shortsL" : "shortsR"]!;
+};
 // The parts point `i` of the mesh is of, as a corner of a face of kind
 // `kind` (see MESH_KINDS): of his shorts only as a point of theirs - his
 // bare thigh under their hem is not, and is shaded by them.
 export const partsOf = (m: Mesh, i: number, kind: number): number => {
 	const held = heldOf(m)[i]!;
-	if (!SHORTS_KIND[kind]) {
-		return held;
+	if (SHORTS_KIND[kind]) {
+		const side = MESH_KINDS[kind]!.endsWith("L") ? "L" : "R";
+		return held | (1 << PART[`shorts${side}`]!);
 	}
-	const side = MESH_KINDS[kind]!.endsWith("L") ? "L" : "R";
-	return held | (1 << PART[`shorts${side}`]!);
+	// (Their seat is of the leg of them it is over: shaded by it, it was
+	// darker all along where the two are joined.)
+	return garbOf(m, i) === GARB.shorts ? held | seatOf(m, i) : held;
 };
 // The parts a face of him is (face `t` of `faces`): a face of his shorts,
 // his shorts'; any other, the parts of the piece that holds most of most

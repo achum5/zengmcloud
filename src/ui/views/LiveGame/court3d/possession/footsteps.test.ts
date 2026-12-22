@@ -493,4 +493,50 @@ describe("3D possession sim: where his feet come down", () => {
 		const steps = footsteps({ ...inOf(at, 4000, yaw), held: [[1600, 3800]] });
 		assert.strictEqual(after(steps).size, 1);
 	});
+
+	// Taking the ball in on the run, whatever part of his stride he is in:
+	// two steps with it, thrown; one, put down on his dribble (NBA rule 10,
+	// section XIII).
+	test("caught on the run: thrown in two steps, on his dribble before the second", () => {
+		const at = pathOf({ x: 20, y: 25 }, 4000, () => [14, 0]);
+		const yaw = () => 0;
+		// (Held longer than so many steps of his own take: one more down in
+		// that time, his feet not timed to it.)
+		const own = footsteps(inOf(at, 4000, yaw)).filter((s) => s.t0 > 1500);
+		const beat = own[1]!.t0 - own[0]!.t0;
+		for (let has = 1500; has < 2200; has += 40) {
+			for (const [on, beats] of [
+				[2, 2.5],
+				[1, 1.5],
+			] as const) {
+				const gone = has + beats * beat;
+				const steps = footsteps({
+					...inOf(at, 4000, yaw),
+					held: [[Infinity, gone, has, 2, on]],
+				});
+				const down = steps.filter((s) => s.t0 > has && s.t0 < gone);
+				assert.isAtMost(down.length, on, `caught at ${has}, ${on}`);
+			}
+		}
+	});
+
+	// Or stopping on them: the foot his first step comes down on is his
+	// pivot foot (or the one he was on as he had it, if he stays on that),
+	// there till the ball leaves his hands.
+	test("caught on the go and pulling up: his first step is his pivot foot", () => {
+		const stop = (t: number) => Math.min(1, Math.max(0, (t - 1700) / 600));
+		const at = pathOf({ x: 40, y: 25 }, 5000, (t) => [7 * (1 - stop(t)), 0]);
+		const yaw = (t: number) => 1.6 * Math.min(1, Math.max(0, (t - 2600) / 800));
+		for (let has = 1800; has < 2100; has += 40) {
+			const steps = footsteps({
+				...inOf(at, 5000, yaw),
+				held: [[2400, 4000, has, 2, 2]],
+			});
+			const first = steps.find((s) => s.t0 > has)!;
+			assert.isDefined(
+				steps.find((s) => s.t0 <= first.t0 && s.t1 >= 4000),
+				`caught at ${has}`,
+			);
+		}
+	});
 });

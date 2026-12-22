@@ -161,6 +161,7 @@ import {
 	type JumperAnim,
 	type JumperStyle,
 } from "./jumpers.ts";
+import { caromFrom, caromOf, downCost, farCost } from "./carom.ts";
 import {
 	BOARD_BACK,
 	BOARD_HALF,
@@ -2322,10 +2323,10 @@ const CAROM_LEAST = 350;
 // even pace no faster than this, as NBA rebounders are (ft/s).
 const CAROM_FALL = 0.45;
 const CAROM_PACE = 7;
-// (Taken as soon as one is this good: one that comes down within a few feet
-// of him, nobody of theirs nearer - and the defense in this much nearer the
-// rim than it was as the shot went up.)
-const CAROM_BASE = 0.6;
+// (Taken as soon as one is this good: one that comes down where it was drawn
+// to, within a few feet of him, nobody of theirs nearer - and the defense in
+// this much nearer the rim than it was as the shot went up.)
+const CAROM_BASE = 0.2;
 // (Not down below a man's reach - this high, ft - more than this long
 // before the sim has it come down with (ms): each this long more as costly
 // as a man of theirs nearer it.)
@@ -19720,17 +19721,30 @@ class Director {
 			...(miss ? { miss } : {}),
 			...(plan.rebounder === undefined
 				? { inPlay: true }
-				: { rate: this.caromFor(plan.rebounder, team, plan.reboundGap) }),
+				: {
+						rate: this.caromFor(
+							plan.rebounder,
+							team,
+							shooter,
+							dist(P, rim),
+							release,
+							plan.reboundGap,
+						),
+					}),
 		});
 	}
 
 	// How well a miss comes off for the man who gets the rebound (see
-	// physics.ts ShotWant.rate): down near him - and to him first, not past
-	// a man of theirs nearer it, nor so far he has to sprint (see board.ts:
-	// the same, for the floor's men).
+	// physics.ts ShotWant.rate): as far out and as long after it gets to the
+	// rim as is drawn for it (see carom.ts) - and of those, down near him,
+	// and to him first, not past a man of theirs nearer it, nor so far he
+	// has to sprint (see board.ts: the same, for the floor's men).
 	private caromFor(
 		r: number,
 		team: Side,
+		shooter: number,
+		shot: number,
+		release: number,
 		// (See ShotPlan.reboundGap: not down out of reach before then, the
 		// ball left on the floor.)
 		gap?: number,
@@ -19746,7 +19760,10 @@ class Director {
 			const k = this.teamOf(p) === d ? CAROM_CRASH : 1;
 			return { x: rim.x + (Q.x - rim.x) * k, y: rim.y + (Q.y - rim.y) * k };
 		});
+		const his = dist(R, rim) * (this.teamOf(r) === d ? CAROM_CRASH : 1);
+		const drawn = caromFrom(shooter, release, shot, his);
 		return (f, down) => {
+			const is = caromOf(f.play, rim);
 			const me = dist(R, down);
 			let them = Infinity;
 			for (const Q of theirs) {
@@ -19767,6 +19784,8 @@ class Director {
 			return (
 				late +
 				CAROM_BASE +
+				farCost(is, drawn) +
+				downCost(is, drawn) +
 				Math.min(2.5, me / 8) +
 				Math.max(0, me - them - 1) / 2 +
 				Math.max(0, me / span - CAROM_PACE) / 3
@@ -39412,6 +39431,20 @@ export type StagedPlays = {
 	// (A piece the game goes on from: see bodiesOf.)
 	goesOn: boolean;
 };
+// (Sealed, for its way from one builder to the other: one block of bytes -
+// see handOn.ts - that the page passes on as it is.)
+export type SealedPlays = { sealed: ArrayBuffer; handOn?: HandOn };
+export const sealedPlays = ({
+	handOn,
+	...plays
+}: StagedPlays): SealedPlays => ({
+	sealed: handOnOf(plays, new Set(), []),
+	...(handOn ? { handOn } : {}),
+});
+export const openedPlays = ({ sealed, handOn }: SealedPlays): StagedPlays => ({
+	...(takenUp(sealed, []) as Omit<StagedPlays, "handOn">),
+	...(handOn ? { handOn } : {}),
+});
 // How the first half is taken off the director that made it, before he is
 // put back where he goes on from (`goesOn`: he does): handed over as it
 // stands, or a copy of its own (`itself`).

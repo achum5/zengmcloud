@@ -16,6 +16,111 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1731,
+		date: "2026-12-22",
+		text: "3D games: players no longer keep running one way and turning straight back. Defenders do it about a third less than before, close to how often NBA defenders do, and teammates away from the ball half as often.",
+	},
+	{
+		n: 1730,
+		date: "2026-12-22",
+		text: "The game no longer crashes after being left open for a long time, like on the device in charge of simming. Every saved replay and college box score stayed in the device's memory until the page was loaded again. Now they leave it as soon as they're saved.",
+	},
+	{
+		n: 1729,
+		date: "2026-12-22",
+		text: "3D games: the stripes along the bottom of the shorts now go all the way around each leg. They used to fade out toward the outside. It fixes every team at once, college and pro, in every era's shorts.",
+	},
+	{
+		n: 1728,
+		date: "2026-12-22",
+		text: "3D games on phones are drawn much more plainly: flat drawn faces instead of 3D heads, and no reflections of the players in the floor. A game holds about a third less memory while you watch, so it should run smoother and close less. Computers look the same as before.",
+	},
+	{
+		n: 1727,
+		date: "2026-12-22",
+		text: "Live game cards no longer show each team's chance to win. The spread on them is live instead: it starts at the pregame line and moves with the score and the clock.",
+	},
+	{
+		n: 1726,
+		date: "2026-12-22",
+		text: "The bus, hotel, training room, war room, shootaround and gym scenes have more life in them. Players walk into the hotel, pick up a key and wait for the elevator, a hurt player gets his ankle taped, teammates talk across the bus aisle, and the general manager walks over to the board. The cameras in every scene now look for faces nobody and nothing is in front of.",
+	},
+	{
+		n: 1725,
+		date: "2026-12-22",
+		text: "3D games on phones: getting a game ready takes less memory again, done in a way that can't leave it standing still.",
+	},
+	{
+		n: 1724,
+		date: "2026-12-22",
+		text: "3D games on phones come up much sooner. A phone used to build the whole game before showing any of it. Now the picture comes up once the first part is built, and the rest is built while you watch.",
+	},
+	{
+		n: 1723,
+		date: "2026-12-22",
+		text: "The boards in 3D arenas look like a real arena's. The scorer's table, the ribbons, the scoreboard and the panels on the baskets show whole logos and names in bold display lettering, with nothing cut off at the ends. Each sponsor has its own lettering, and the table stays on sponsors and the home team during play instead of flashing DEFENSE.",
+	},
+	{
+		n: 1722,
+		date: "2026-12-22",
+		text: "3D players travel far less: a man catching it on the move gathers it in two steps, keeps his pivot foot down, puts his dribble down before the second step, and steps or hops into his shot the way NBA players do. In three whole games, moments that looked like a travel went from about 11% of the times a man had the ball to about 2%.",
+	},
+	{
+		n: 1721,
+		date: "2026-12-22",
+		text: "In 3D games, the flat heads you see while the 3D heads load no longer have a black line round them, and they're lit by the arena like the players' bodies.",
+	},
+	{
+		n: 1720,
+		date: "2026-12-22",
+		text: "The live scores at the top are small again: just both teams with their records, the score and the time left. Tap a game to watch it.",
+	},
+	{
+		n: 1719,
+		date: "2026-12-22",
+		text: "3D games on phones: watching a game takes less of the phone's memory.",
+	},
+	{
+		n: 1718,
+		date: "2026-12-22",
+		text: "3D games: screens away from the ball look like real ones. The man setting the screen gets to his spot, plants his feet and lets his teammate run his defender into him, where he used to keep sliding along with the defender. Players also slow down as a teammate's defender runs up on them, instead of jogging through him.",
+	},
+	{
+		n: 1717,
+		date: "2026-12-22",
+		text: "3D games on phones: fixed getting a game ready standing still for 40 seconds.",
+	},
+	{
+		n: 1716,
+		date: "2026-12-22",
+		text: "The 3D draft room while a team is on the clock is brought to life. The best players still on the board sit with their families and wait: hands locked, on the phone with an agent, laughing at a story, a parent's hand on a shoulder. The cameras stay on them, close up, and something else is going on each time they come back. Everybody sits at the right height with hands on the table, and the picture no longer goes black and starts over every minute.",
+	},
+	{
+		n: 1715,
+		date: "2026-12-22",
+		text: "On phones, a 3D game's pregame graphics stay up until the arena is ready and fade straight into it, instead of a few seconds of black once the game is built.",
+	},
+	{
+		n: 1714,
+		date: "2026-12-22",
+		text: "3D games: missed shots come off the rim more like the NBA's. More of them hang up by the rim or drop right under it, instead of nearly all popping out flat and long, so the ball is up for grabs a little longer. Also fixed a man who had just grabbed a rebound sometimes jumping a few feet to the spot he shoots from.",
+	},
+	{
+		n: 1713,
+		date: "2026-12-22",
+		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
+		n: 1712,
+		date: "2026-12-22",
+		text: "3D uniforms wear their real pattern all the way round. Pinstripes, side panels and bands run clean from the shoulders to the hem instead of smearing at the sides, and stay put as a player moves. Collars are trimmed all the way round the neck, and a V-neck no longer runs into the team's name.",
+	},
+	{
+		n: 1711,
+		date: "2026-12-22",
+		text: "3D games: when a defender leaves his man to help on a drive, that man cuts in behind him to the rim, the way NBA players do, instead of standing or backing out. Teammates also crash the glass after shots at the rim, not only after jumpers.",
+	},
+	{
 		n: 1710,
 		date: "2026-12-22",
 		text: "Numbers on 3D jerseys are the size they are in game photos, front and back, on every NBA and college team. They no longer run down to the waistband or over the words around them, and the Knicks', Celtics' and Thunder's back numbers are no longer small.",

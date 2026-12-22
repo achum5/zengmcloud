@@ -5,6 +5,7 @@ import { dress, faceFor, inCloth, type CrewMember } from "./crew.ts";
 import type { CourtTimeline, Move, Track } from "./director.ts";
 import { kinFace, realFace, type Kid, type RealKin } from "./draftKin.ts";
 import type { Cap } from "./cap.ts";
+import type { Tended } from "./embrace.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
 import { dist, type Pt, type Pt3 } from "./geometry.ts";
 import { breathOf, loopPhase } from "./loopTime.ts";
@@ -18,6 +19,7 @@ import {
 	WAITING,
 } from "./mood.ts";
 import { ANIMS, bodyOf, EMBRACE, type AnimName } from "./poses.ts";
+import type { Sat } from "./seated.ts";
 
 // DRAFT NIGHT ON THE FLOOR (see draftHall.ts for the room itself, and
 // DraftBroadcast.tsx for the graphics over it): the building dressed for the
@@ -52,6 +54,13 @@ export const PODIUM = { x: 36, y: -4.6, w: 3.2, d: 2, h: 4.1 };
 export const TABLE_R = 2.5;
 export const TABLE_H = 2.5;
 export const SEAT_R = 3.3;
+// What stands in the middle of each (see tools/team-day/draft.py table): a
+// ball on a block - so far out from the middle, so high.
+const CENTER = { r: 0.42, z: TABLE_H + 1.14 };
+export const centerpiece = (table: Pt): readonly [Pt3, Pt3] => [
+	{ x: table.x - CENTER.r, y: table.y - CENTER.r, z: 0 },
+	{ x: table.x + CENTER.r, y: table.y + CENTER.r, z: CENTER.z },
+];
 export const AISLE_X = (STEPS.x0 + STEPS.x1) / 2;
 const ROWS = [12, 20, 28, 36, 44];
 const COLS = [4, 13, 22, 31, 40, 54, 63, 72, 81, 90];
@@ -65,6 +74,18 @@ export const seatAt = (table: Pt, a: number): Pt & { yaw: number } => ({
 	// (Facing in, toward the middle of the table.)
 	yaw: a + Math.PI,
 });
+// The chair somebody sat at a spot is on: round one of the tables, or none.
+const CHAIR_UP = 1.52;
+const CHAIR_REACH = 0.4;
+export const satAt = (x: number, y: number): Sat | undefined => {
+	for (const c of TABLES) {
+		const d = Math.hypot(x - c.x, y - c.y);
+		if (Math.abs(d - SEAT_R) < CHAIR_REACH) {
+			return { up: CHAIR_UP, table: { ...c, r: TABLE_R, z: TABLE_H } };
+		}
+	}
+	return undefined;
+};
 // A family's table, and who is sat round it besides those who get up with
 // him (see DraftRoom) - nobody at the near side, where the camera on him
 // looks in across the table.
@@ -357,7 +378,7 @@ const HIM_AT = (-50 * Math.PI) / 180;
 const KIN_AT = (-100 * Math.PI) / 180;
 const OTHER_AT = (-150 * Math.PI) / 180;
 const GUESTS_AT = [(160 * Math.PI) / 180];
-const turnedFor = (side: DraftTake["side"], a: number) =>
+export const turnedFor = (side: DraftTake["side"], a: number) =>
 	side === 1 ? -a : Math.PI + a;
 // The chairs round a table (as SEATS): at one on the aisle a pick's family
 // can be at, set as they are for his - all night, whoever is at it (the same
@@ -941,7 +962,13 @@ export type Beat = {
 	look?: number;
 	// How long he takes to turn to it (ms; TURN_IN_MS if not said).
 	turn?: number;
+	// His hands at work on somebody (see embrace.ts), once round so many ms.
+	tends?: Omit<Tended, "w" | "phase"> & { ms: number };
+	// Done with his other hand.
+	mirror?: true;
 };
+// (How long his hands take to him, and off him: ms.)
+const TEND_MS = 700;
 // (How long his head takes to turn: ms.)
 const LOOK_MS = 420;
 const TURN_IN_MS = 350;
@@ -991,9 +1018,23 @@ export const castState = (
 		moving: walking,
 		breath: breathOf(pid, t),
 	};
+	if (b.mirror) {
+		st.mirror = true;
+	}
 	const [look0, look1] = [prev?.look ?? b.look ?? 0, b.look ?? 0];
 	if (look0 !== 0 || look1 !== 0) {
 		st.look = look0 + (look1 - look0) * smooth(since / LOOK_MS);
+	}
+	if (b.tends) {
+		const { ms, ...on } = b.tends;
+		const same = (o: Beat | undefined) =>
+			o?.tends?.pid === on.pid && o.tends.part === on.part;
+		// (Round the loop: the last beat's neighbor is the first.)
+		const to = same(prev ?? beats.at(-1)) ? 1 : smooth(since / TEND_MS);
+		const off = same(beats[i + 1] ?? beats[0])
+			? 1
+			: smooth((b.t1 - t) / TEND_MS);
+		st.tends = { ...on, w: Math.min(to, off), phase: t / ms };
 	}
 	// (Out of what he was doing, over a moment: an act at its end.)
 	if (prev && since < 250) {
@@ -1408,6 +1449,7 @@ export const stageDraftNight = (
 	| "crew"
 	| "flashes"
 	| "leads"
+	| "seats"
 	| "cast"
 	| "castAt"
 	| "mood"
@@ -1908,6 +1950,7 @@ export const stageDraftNight = (
 	return {
 		show: { tl, parts: [tl] },
 		ms: N.ms,
+		seats: satAt,
 		moment: (t, bodyFor) => {
 			body = bodyFor(pid);
 			return {

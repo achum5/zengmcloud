@@ -2,6 +2,7 @@ import type { Authored } from "./authored.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
 import { holdOn } from "./embrace.ts";
+import { handsOn, seatOn } from "./seated.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Pt3 } from "./geometry.ts";
 import { isEasyLoop, loopPhase } from "./loopTime.ts";
@@ -76,7 +77,7 @@ export type Acting = {
 // Loops with a beat of their own (see loopTime.ts) he is at his ease in all
 // the same.
 const AT_EASE =
-	/^(clap|tableClap|ready|cheer|celebrate|dance|sit|up|shakeOut|shortsTug|soleWipe|waitFive|mic|crouch|coach)/;
+	/^(clap|tableClap|ready|cheer|celebrate|dance|sit|up|shakeOut|shortsTug|soleWipe|waitFive|mic|crouch|coach|tend|legsOut|reachToes)/;
 // Not, though he goes from one of its frames to the next in his own time:
 // on the ball, at work, hurt, his eye at a camera.
 const AT_WORK =
@@ -102,6 +103,8 @@ type Way = {
 // (The coach's board on his knee: see poses.ts coachBoard.)
 const SHOWS: Partial<Record<AnimName, NonNullable<Way["shows"]>>> = {
 	coachBoard: { out: 1.7, up: 2, tells: "coachTell" },
+	// (His hands on a man: where they are on him - a shoulder's higher.)
+	tend: { out: 1.8, up: 3.1, tells: "tendTell" },
 };
 // (On the bench, a way of sitting or standing; not something he does there,
 // his drink or his towel up at his face.)
@@ -140,8 +143,10 @@ const wayOf = (anim: AnimName): Way => {
 	return w;
 };
 // (His hands on something: down on his knees, clasped.)
-const HANDS_ON = /^(exec|crouch|coach)/;
-const SAT = /^(sit|bench(?!Up)|plane|table|chair(?!Up))/;
+// (The shoulders of a man sat on a stool: so high - ft.)
+const SHOULDER_UP = 4.4;
+const HANDS_ON = /^(exec|crouch|coach|tend|legsOut|reachToes)/;
+const SAT = /^(legsOut|reachToes|sit|bench(?!Up)|plane|table|chair(?!Up))/;
 
 // ---- what he looks at ------------------------------------------------------
 
@@ -524,7 +529,7 @@ export type Actors = {
 	any: () => boolean;
 	// A scene at t (see authored.ts): its men, and those of its cast.
 	scene: (
-		a: Pick<Authored, "moment" | "castAt" | "mood">,
+		a: Pick<Authored, "moment" | "castAt" | "mood" | "seats">,
 		t: number,
 		bodyFor: (pid: number) => Body,
 	) => { moment: Moment; cast: PlayerState[] };
@@ -850,7 +855,11 @@ export const makeActors = (): Actors => {
 					? a
 					: undefined;
 		if (shown) {
-			const { out, up } = shown.way.shows!;
+			const { out } = shown.way.shows!;
+			const up =
+				shown.st.tends?.part === "shoulders"
+					? SHOULDER_UP
+					: shown.way.shows!.up;
 			on.x = shown.st.x + Math.cos(shown.st.yaw) * out;
 			on.y = shown.st.y + Math.sin(shown.st.yaw) * out;
 			on.z = shown.st.z + up;
@@ -1221,16 +1230,17 @@ export const makeActors = (): Actors => {
 			const moment = a.moment(t, bodyFor);
 			const cast = a.castAt?.(moment.t) ?? [];
 			const n = moment.players.length;
-			const all = holdOn(
-				act(
-					moment.t,
-					[...moment.players, ...cast],
-					moment.ball,
-					true,
-					a.mood && ((st) => a.mood!(st.pid, moment.t)),
-				),
-				bodyFor,
+			const { seats } = a;
+			const on = act(
+				moment.t,
+				[...moment.players, ...cast],
+				moment.ball,
+				true,
+				a.mood && ((st) => a.mood!(st.pid, moment.t)),
 			);
+			const all = seats
+				? handsOn(holdOn(seatOn(on, bodyFor, seats), bodyFor), bodyFor, seats)
+				: holdOn(on, bodyFor);
 			return {
 				moment: { ...moment, players: all.slice(0, n) },
 				cast: all.slice(n),

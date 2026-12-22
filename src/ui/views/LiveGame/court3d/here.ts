@@ -20,12 +20,31 @@ export const tellHere = (here: Partial<Here>) => {
 	told = { ...(told ?? hereNow()), ...here };
 };
 
+// (Whether it is pointed at by a finger: asked of the page once, and told if
+// it changes - not asked again each time, several times a frame, the page
+// working it out anew.)
+let finger:
+	| { of: typeof matchMedia; query: MediaQueryList; is: boolean }
+	| undefined;
+const fingerNow = (): boolean => {
+	if (typeof matchMedia === "undefined") {
+		return false;
+	}
+	if (finger?.of !== matchMedia) {
+		const query = matchMedia("(pointer: coarse)");
+		const now = { of: matchMedia, query, is: query.matches };
+		query.addEventListener?.("change", () => {
+			now.is = query.matches;
+		});
+		finger = now;
+	}
+	return finger.is;
+};
+
 // Read off the page.
 const hereNow = (): Here => ({
 	dpr: typeof devicePixelRatio === "number" ? devicePixelRatio : 1,
-	coarse:
-		typeof matchMedia !== "undefined" &&
-		matchMedia("(pointer: coarse)").matches,
+	coarse: fingerNow(),
 	build: (globalThis as { bbgmVersion?: string }).bbgmVersion ?? "?",
 });
 
@@ -41,11 +60,7 @@ export const dprHere = (): number => {
 };
 
 // Pointed at by a finger (a phone, a tablet).
-export const coarseHere = (): boolean =>
-	told
-		? told.coarse
-		: typeof matchMedia !== "undefined" &&
-			matchMedia("(pointer: coarse)").matches;
+export const coarseHere = (): boolean => (told ? told.coarse : fingerNow());
 
 // This build (see tools/build/generateVersionNumber.ts).
 export const buildHere = (): string =>

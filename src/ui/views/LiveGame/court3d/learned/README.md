@@ -116,12 +116,29 @@ or he is under it. `settings.screenSideW` 0 turns it off.
 **A screen off the ball run off** (`offScreen.ts`, `offWhere` in
 `engine.ts`). A pin-down, flare or back screen the plan has is set on the way
 of the man it is for, drawn where NBA ones were (1.5 s before it starts), and
-shifted as it comes into the way of the man it is on; the screener is stood
-there from a drawn while before it starts to a drawn while after. The man it
-is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
+stays there: the screener comes to it as NBA screeners came to theirs by how
+long was left and how far off it he is, and goes no more ground from then than
+they did, and the defender it is on is brought by it where theirs came. The
+man it is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
 his own draw among NBA men then, and comes by beside the screener as they did.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
-labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
+labeller's), 21 more held out. `settings.offScreen` 0 turns it off. And any
+man off the ball slows as a running mate's defender comes near him, as NBA men
+did (`meetGo`, 60 of those games): most of the screens nobody planned are that
+one. `settings.meetW` 0 turns it off.
+
+**In behind the help** (`behindHelp.ts`, `IN BEHIND THE HELP` in
+`engine.ts`). A mate off the ball whose man has gone to the man with it, or
+who sees the ball driven in, is as much nearer the spot beside the rim on his
+side 0.4 s on as NBA mates in his place were: by how far his man is from the
+ball, how far in the drive is, how far out he is and how fast he is going in,
+at his own draw among them - and keeps the room off the ball they kept
+(`inRoom`; `mateRoom.ts` is every mate's, and keeps him out). He looks
+again the moment it happens, and once his man has left him goes in over where
+the plan had him. Not the man the ball is going to, one with a screen to set
+or a run to make, or the shooter near his shot. Fitted on 75 SportVU games.
+`settings.behindW` 0 turns it off. After the shot, `../glass.ts` (jumpers)
+and `../glassClose.ts` (shots let go inside 10 ft) take over.
 
 **One way at a time** (`oneWay.ts`; `keysFrom`, `placesNow` in `engine.ts`). A
 man in an action has a place to be 1.5 s after it starts and a key by the next
@@ -131,6 +148,15 @@ from where he is and how he is going then, and goes with his catch or shot if
 he has one; he is due there by the smoothest way from how he is going. A
 screener off the ball sets it only where he can be by then, and stays the less
 the farther he goes after. `settings.oneWay` 0 turns it off.
+
+**He goes on the way he is going** (`goOn.ts`). What the men are told says where
+to be 0.4 s on, most of it whichever way they are running now, and that turned
+them harder than NBA men ever turn. Every man ends each 0.4 s no farther from
+where going on as he was would have had him than his own draw among NBA men at
+his pace (on the ball or off it, on offense or defense); due at a catch or a
+shot, his own or his man's, no farther than any of them.
+Quantile tables from 21 SportVU games. `settings.goOnW` 0 turns it off. Anything
+new a man is told goes on top of this: it need not know how he is moving.
 
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the

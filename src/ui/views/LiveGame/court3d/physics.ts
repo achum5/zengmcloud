@@ -40,8 +40,11 @@ const RING = RIM_R + BAR;
 const TOUCH = BALL_R + BAR;
 // How much of its speed into the rim (or the glass) it keeps coming off it.
 // (Coming in slower than SETTLE, it doesn't bounce at all: it stays on the
-// iron and rolls along it - no hopping on the spot.)
-const RIM_BOUNCE = 0.55;
+// iron and rolls along it - no hopping on the spot. The rim's as NBA misses
+// come off it: thrown with an NBA shooter's spread, down through 8.5 ft
+// again 0.8 s after they got there, 1 s or more for a tenth of them, as
+// far out as theirs (SportVU 2015-16, 21 games) - at 0.55, hardly any.)
+const RIM_BOUNCE = 0.66;
 const BOARD_BOUNCE = 0.62;
 const SETTLE = 1.2;
 // The grip of the leather on the iron (and, smoother, the glass): it drags

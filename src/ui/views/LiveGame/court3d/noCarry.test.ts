@@ -243,6 +243,40 @@ describe("no walking with it", () => {
 		assert.isAtMost(h[0], 3200);
 	});
 
+	// Staged a stretch at a time, or picked up only to go straight back down
+	// on it: the one time he has it, the one dribble - never a second.
+	test("held in pieces, or taken up in the middle of his dribble: the once", () => {
+		const still = () => [
+			track(1, 0, [[0, 1, { x: 60, y: 25 }, { x: 60, y: 25 }]]),
+			track(2, 0, [[0, 1, { x: 70, y: 20 }, { x: 70, y: 20 }]]),
+		];
+		const pass: BallSeg[] = [
+			{
+				kind: "fly",
+				t0: 4000,
+				t1: 4500,
+				from: { pid: 1 },
+				to: { pid: 2 },
+			} as BallSeg,
+			{ kind: "hold", t0: 4500, pid: 2, style: "hold" },
+		];
+		const pieces = timeline(still(), [
+			{ kind: "hold", t0: 2000, pid: 1, style: "hold" },
+			{ kind: "hold", t0: 3000, pid: 1, style: "hold" },
+			...pass,
+		]);
+		noCarry(pieces);
+		assert.deepStrictEqual(holds(pieces, 1), [[2000, 4000]]);
+		const twice = timeline(still(), [
+			{ kind: "hold", t0: 1000, pid: 1, style: "dribble", hand: "R", rate: 2 },
+			{ kind: "hold", t0: 2000, pid: 1, style: "hold" },
+			{ kind: "hold", t0: 2500, pid: 1, style: "dribble", hand: "R", rate: 2 },
+			...pass,
+		]);
+		noCarry(twice);
+		assert.isEmpty(holds(twice, 1));
+	});
+
 	// The ball dead - walked to the line, handed to the man taking it out -
 	// is anybody's to carry.
 	test("a dead ball is carried", () => {

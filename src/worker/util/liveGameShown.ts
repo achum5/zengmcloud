@@ -33,6 +33,7 @@ import {
 } from "./liveGameGate.ts";
 import { processPlayerStats } from "./processPlayerStats.ts";
 import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
+import { lastCollegeGameDay } from "../core/collegeLevel/read.ts";
 import { liveEventMark } from "./liveSpoilers.ts";
 import { shownAdvStats, withShownAdvStats } from "./liveAdvStats.ts";
 import playerStatsInfo from "../core/player/stats.ts";
@@ -258,6 +259,7 @@ export const buildLiveShown = ({
 	divByTid,
 	confByTid,
 	seasonGames,
+	lastCollegeDay,
 	playoffSeries,
 	phase,
 	eventCutoffs,
@@ -268,9 +270,12 @@ export const buildLiveShown = ({
 	otlSetting: boolean;
 	divByTid: ReadonlyMap<number, number>;
 	confByTid: ReadonlyMap<number, number>;
-	// Every game of the season (read only if a page needs a streak, last ten
-	// or season high worked out again).
+	// Every game of the season - of the schools', the ones their teams played
+	// (read only if a page needs a streak, last ten or season high worked out
+	// again).
 	seasonGames: () => readonly Game[];
+	// The last night the schools have played, when one of theirs is hidden.
+	lastCollegeDay?: number;
 	playoffSeries: Pick<PlayoffSeries, "series" | "playIns"> | undefined;
 	// The phase one of them tipped off in, when its tip-off moved the league's
 	// on (LiveGate's): the season's end is not to be seen yet.
@@ -511,7 +516,7 @@ export const buildLiveShown = ({
 	const lastDays = new Map<boolean, number>();
 	const getLastDay = (college: boolean) =>
 		lastDays.getOrInsertComputed(college, () => {
-			let lastDay = -Infinity;
+			let lastDay = (college ? lastCollegeDay : undefined) ?? -Infinity;
 			for (const game of getSeasonGames(college)) {
 				if (typeof game.day === "number" && game.day > lastDay) {
 					lastDay = game.day;
@@ -854,13 +859,23 @@ const readLiveShown = async (
 		];
 		// (The cache holds this season's games, and hands back its own rows:
 		// only ever read here.)
-		// (The schools' are kept apart: read only for one of theirs.)
+		// (The schools' are on disk: read only for one of theirs, the two
+		// schools' own.)
 		const seasonGames: Game[] = [...(await idb.cache.games.getAll())];
-		if ([...gate.games.keys()].some((gid) => isCollegeGid(gid))) {
-			for (const game of Object.values(await idb.cache.collegeGamesByKey())) {
-				seasonGames.push(game);
+		const theirs = new Map<number, Game>();
+		for (const { gid, teams: sides } of gate.games.values()) {
+			if (isCollegeGid(gid)) {
+				for (const { tid } of sides) {
+					for (const game of await idb.merged.games.getAll({
+						schoolTid: tid,
+						season,
+					})) {
+						theirs.set(game.gid, game);
+					}
+				}
 			}
 		}
+		seasonGames.push(...theirs.values());
 		const base = buildLiveShown({
 			games: [...gate.games.values()],
 			season,
@@ -868,6 +883,8 @@ const readLiveShown = async (
 			divByTid: new Map(teams.map((t) => [t.tid, t.did])),
 			confByTid: new Map(teams.map((t) => [t.tid, t.cid])),
 			seasonGames: () => seasonGames,
+			lastCollegeDay:
+				theirs.size > 0 ? await lastCollegeGameDay(season) : undefined,
 			playoffSeries: [...gate.games.values()].some((game) => game.playoffs)
 				? await idb.cache.playoffSeries.get(season)
 				: undefined,

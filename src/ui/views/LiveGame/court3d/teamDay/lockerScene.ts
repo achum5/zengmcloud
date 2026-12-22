@@ -10,7 +10,6 @@ import type { TeamDayMood } from "../../../../../common/teamDay.ts";
 import type { Race } from "../../../../../common/types.ts";
 import { makeCourtRng } from "../../courtRng.ts";
 import { dress as crewDress } from "../crew.ts";
-import type { Beat } from "../draftStage.ts";
 import { type Kit, kitsFor, lightness, shade, type Look } from "../figure.ts";
 import { HUG_APART, HUG_SIDE, type AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
@@ -20,10 +19,11 @@ import {
 	assemble,
 	byDark,
 	coachesOf,
-	DAY_LOOP,
 	glowOf,
 	hex,
 	leatherOf,
+	type Leg,
+	legsOf,
 	logoSquare,
 	loopBeats,
 	muted,
@@ -32,6 +32,7 @@ import {
 	type Take,
 	type Staged,
 	vividOf,
+	walkBeats,
 } from "./stageKit.ts";
 import { paintJersey } from "./stallJersey.ts";
 
@@ -962,55 +963,10 @@ const off = (
 
 // A WALK ACROSS THE ROOM: this far in from the walls is open floor (the
 // chairs are nearer them); the logo in the middle of it is walked round,
-// this far from the middle; at a stroll.
+// this far from the middle.
 type Pt = { x: number; y: number };
 const LANE = 7;
 const LOGO_CLEAR = 4.8;
-const STROLL = 3.6;
-type Leg = { from: Pt; to?: Pt; s: number; anim: AnimName; yaw: number };
-// (Its corners cut, and cut again: he turns through them, not at them.)
-const rounded = (path: Pt[], times = 3): Pt[] => {
-	let pts = path;
-	for (let k = 0; k < times; k++) {
-		const next: Pt[] = [pts[0]!];
-		for (let i = 0; i + 1 < pts.length; i++) {
-			const a = pts[i]!;
-			const b = pts[i + 1]!;
-			if (i > 0) {
-				next.push({ x: a.x + (b.x - a.x) * 0.25, y: a.y + (b.y - a.y) * 0.25 });
-			}
-			if (i + 2 < pts.length) {
-				next.push({ x: a.x + (b.x - a.x) * 0.75, y: a.y + (b.y - a.y) * 0.75 });
-			}
-		}
-		next.push(pts.at(-1)!);
-		pts = next;
-	}
-	return pts;
-};
-// Along a path: turned to face down it first (a moment, stood), then each
-// piece of it walked.
-const legsOf = (path: Pt[], idle: AnimName): Leg[] => {
-	const pts = rounded(path);
-	return [
-		{
-			from: pts[0]!,
-			s: 0.5,
-			anim: idle,
-			yaw: Math.atan2(pts[1]!.y - pts[0]!.y, pts[1]!.x - pts[0]!.x),
-		},
-		...pts.slice(1).map((to, k): Leg => {
-			const from = pts[k]!;
-			return {
-				from,
-				to,
-				s: Math.hypot(to.x - from.x, to.y - from.y) / STROLL,
-				anim: "walk",
-				yaw: 0,
-			};
-		}),
-	];
-};
 // From a to b, round the middle of the room if the straight way is over it.
 const roundMiddle = (a: Pt, b: Pt): Pt[] => {
 	const d = { x: b.x - a.x, y: b.y - a.y };
@@ -1583,21 +1539,7 @@ export const stageLocker = ({
 		];
 		const used = legs.reduce((a, l) => a + l.s, 0);
 		legs.at(-1)!.s = Math.max(1, 60 - used);
-		const total = legs.reduce((a, l) => a + l.s, 0);
-		let t = 0;
-		const beats: Beat[] = legs.map((l) => {
-			const ms = (l.s / total) * DAY_LOOP;
-			const b: Beat = {
-				t0: t,
-				t1: t + ms,
-				at: l.from,
-				...(l.to ? { to: l.to } : {}),
-				yaw: l.yaw,
-				anim: l.anim,
-			};
-			t += ms;
-			return b;
-		});
+		const beats = walkBeats(legs);
 		placed.push({ pid: walker.pid, beats, anim: "easy", ...towel(walker) });
 	}
 

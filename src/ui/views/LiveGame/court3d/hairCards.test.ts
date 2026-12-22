@@ -72,7 +72,7 @@ const scalpOf = (grows: (x: number, y: number, z: number) => number) => {
 };
 
 describe("hair cards", () => {
-	test("a set for a head a few pixels across, past the groomed: half the coarsest's cards, evenly over his scalp, each twice as wide, a long one's rows root to tip every other where no span goes far round his skull", async () => {
+	test("a set for a head a few pixels across, past the groomed: half the coarsest's cards, evenly over his scalp, each twice as wide, its rows root to tip every other where no span goes far round his skull", async () => {
 		const short = await kitOf("short");
 		const hang = await kitOf("female1");
 		for (const kit of [short, hang]) {
@@ -102,7 +102,7 @@ describe("hair cards", () => {
 			expect(wider).toBeGreaterThan(1.7);
 			expect(wider).toBeLessThan(2.2);
 		}
-		expect(short.lods.at(-1)!.rows).toBe(short.lods.at(-2)!.rows);
+		expect(short.lods.at(-1)!.rows).toBe(2);
 		expect(hang.lods.at(-1)!.rows).toBeLessThan(hang.lods.at(-2)!.rows);
 	});
 	test("halved evenly over his scalp: no part of it left bare that the coarsest covered", async () => {

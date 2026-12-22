@@ -315,202 +315,419 @@ describe("3D staging: the worker's side of a rehearsal", () => {
 	});
 });
 
-// TWO SHARING A GAME OUT BETWEEN THEM (see stager.ts's HALVES).
+// TWO SHARING A GAME OUT BETWEEN THEM (see stager.ts's HALVES): both sides
+// of it as they are, only each worker here - what is said to it and by it
+// copied and a moment on its way, as between a page and a worker.
 describe("3D staging: a piece shared out between two workers", () => {
+	type Piece = { name: string; game?: string; size?: number };
+	// (What each did, `0` the first started.)
+	let did: string[] = [];
+	let up: Two[] = [];
+	// (Started from now on: never heard from, as a phone's was; or what it
+	// has done kept till let go.)
+	let deaf = (_n: number) => false;
+	let holding = false;
+	let coming = false;
+	let readyFor: ((n: number) => Promise<unknown> | undefined) | undefined;
 	class Two {
-		static up: Two[] = [];
-		got: any[] = [];
-		port?: MessagePort;
+		n = up.length;
 		down = false;
+		deaf = deaf(this.n);
+		kept: any[] = [];
 		onmessage: ((event: { data: any }) => void) | null = null;
 		onerror: ((event: any) => void) | null = null;
+		private side: { onmessage?: (event: { data: any }) => void };
 		constructor() {
-			Two.up.push(this);
-			setTimeout(() => this.say({ ready: true }), 0);
+			up.push(this);
+			const { n } = this;
+			const self = {
+				onmessage: undefined,
+				postMessage: (m: any) => {
+					if (holding && m.plays !== undefined) {
+						this.kept.push(m);
+					} else {
+						this.say(m);
+					}
+				},
+			};
+			this.side = self;
+			vi.stubGlobal("self", self);
+			const doing = (what: string) => {
+				did.push(`${n} ${what}`);
+			};
+			serveStaging<Piece, never, number, { lines: string }, { plays: string }>(
+				({ name }) => {
+					doing(`all of ${name}`);
+					return name;
+				},
+				() => {},
+				(tl) => {
+					doing(`after ${tl}`);
+					return `after ${tl}`;
+				},
+				undefined,
+				async (many) =>
+					Array.from({ length: many }, (_, k) => ({ name: `piece ${k}` })),
+				{
+					ready: () => readyFor?.(n),
+					lines: ({ name }) => {
+						doing(`lines of ${name}`);
+						return name === "whole" ? undefined : { lines: name };
+					},
+					heard: (told: Piece) => told,
+					plays: ({ name, game }, { lines }, send) => {
+						doing(`plays of ${lines}${game ? ` (${game})` : ""}`);
+						assert.strictEqual(name, lines);
+						if (name === "bad") {
+							throw new Error("no such play");
+						}
+						send({ plays: name });
+					},
+					bodies: ({ plays }) => {
+						doing(`bodies of ${plays}`);
+						return plays;
+					},
+					handed: { lines: () => [], plays: () => [] },
+				},
+			);
 		}
-		say(data: any) {
-			if (!this.down) {
-				this.onmessage?.({ data });
+		say(m: any) {
+			const data = structuredClone(m);
+			setTimeout(() => {
+				if (!this.down && !this.deaf) {
+					this.onmessage?.({ data });
+				}
+			}, 1);
+		}
+		// (All it has kept let go, or the first of it.)
+		letGo(many = Infinity) {
+			for (const m of this.kept.splice(0, many)) {
+				this.say(m);
 			}
 		}
-		postMessage(msg: any) {
-			if ("mate" in msg) {
-				this.port = msg.mate;
-				return;
-			}
-			this.got.push(msg.input.name);
-			this.left.push([msg.id, msg.input.name]);
-		}
-		// (The next it has not answered yet, staged, and what comes after it.)
-		left: [number, string][] = [];
-		answer() {
-			const [id, timeline] = this.left.shift()!;
-			this.say({ id, timeline, later: true });
-			this.say({ id, after: `after ${timeline}` });
+		postMessage(m: any) {
+			const data = structuredClone(m);
+			setTimeout(() => {
+				if (!this.down && !this.deaf) {
+					this.side.onmessage?.({ data });
+				}
+			}, 1);
 		}
 		terminate() {
 			this.down = true;
-			this.port?.close();
 		}
 	}
+	const said: string[] = [];
+	const lost: number[] = [];
 	const poolOf = (
-		paired: () => boolean,
+		paired: () => boolean = () => true,
 		memory: Partial<Parameters<typeof makeStagerPool>[3]> = {},
-		lost?: (n: number) => void,
 	) =>
-		makeStagerPool<{ name: string }, string>(
+		makeStagerPool<Piece, string>(
 			{
-				compile: (job) => job.name,
+				compile: ({ name }) => name,
 				later: (tl) => `after ${tl}`,
 				spawn: () => new Two() as unknown as Worker,
 				what: "test",
 				idleMs: () => 50,
+				coming: () => coming,
 				paired,
+				shared: {
+					needs: () => true,
+					told: ({ game, ...rest }, had) =>
+						game !== undefined && had?.game === game ? rest : { ...rest, game },
+					size: ({ size }) => size ?? 0,
+					said: (what) => said.push(what),
+				},
 			},
 			() => (paired() ? 2 : 1),
-			lost,
+			(n) => lost.push(n),
 			{ short: () => false, eased: () => {}, ...memory },
 		);
-	const states = () => Two.up.map((w) => [w.got, w.down]);
+	const go = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+	const downs = () => up.map((w) => w.down);
+	const by = (n: number, what: string) =>
+		did.filter((d) => d.startsWith(`${n} ${what}`)).length;
 	beforeEach(() => {
-		Two.up = [];
+		did = [];
+		up = [];
+		said.length = 0;
+		lost.length = 0;
+		deaf = () => false;
+		holding = false;
+		coming = false;
+		readyFor = undefined;
+		vi.useFakeTimers();
 		vi.stubGlobal("Worker", Two);
 	});
 	afterEach(() => {
-		for (const w of Two.up) {
-			w.terminate();
-		}
+		vi.useRealTimers();
 		vi.unstubAllGlobals();
 	});
 
-	test("asked of the one of them, a few at a time, and both put down with nothing left", async () => {
-		const pool = poolOf(() => true);
+	test("each its own share, a few asked for at a time, and both put down with nothing left", async () => {
+		const pool = poolOf();
 		const names = ["a", "b", "c", "d", "e", "f", "g"];
-		const all = names.map((name) => pool({ name }));
-		await wait(10);
+		const after: unknown[] = [];
+		holding = true;
+		const all = names.map((name) =>
+			pool({ name, game: "G" }, (more) => after.push(more)),
+		);
+		await go(20);
 		assert.strictEqual(pool.most(), 5);
 		assert.strictEqual(pool.busy(), 7);
-		assert.deepEqual(states(), [
-			[["a", "b", "c", "d", "e"], false],
-			[[], false],
-		]);
-		assert.isOk(Two.up[0]!.port);
-		assert.isOk(Two.up[1]!.port);
-		// (Whichever is done first.)
-		Two.up[0]!.left.reverse();
-		Two.up[0]!.answer();
-		assert.strictEqual(await all[4], "e");
-		await wait(10);
-		assert.deepEqual(Two.up[0]!.got, names.slice(0, 6));
-		for (let i = 0; i < 6; i++) {
-			Two.up[0]!.answer();
-			await wait(5);
-		}
+		assert.strictEqual(up.length, 2);
+		assert.strictEqual(by(0, "lines"), 5);
+		holding = false;
+		up[1]!.letGo();
+		await go(40);
 		assert.deepEqual(await Promise.all(all), names);
-		await wait(100);
-		assert.isTrue(Two.up.every((w) => w.down));
-		assert.strictEqual(Two.up.length, 2);
+		assert.sameMembers(
+			after,
+			names.map((name) => `after ${name}`),
+		);
+		for (const name of names) {
+			assert.deepEqual(
+				did.filter(
+					(d) => d.split(" ")[3] === name || d.endsWith(`after ${name}`),
+				),
+				[
+					`0 lines of ${name}`,
+					// (The game told once.)
+					`1 plays of ${name}${name === "a" ? " (G)" : ""}`,
+					`0 bodies of ${name}`,
+					`0 after ${name}`,
+				],
+			);
+		}
+		assert.deepEqual(said, ["ready"]);
+		await go(100);
+		assert.deepEqual(downs(), [true, true]);
 	});
 
-	test("one of them died: the games handed back, one worker at a time from then", async () => {
-		const lost: number[] = [];
-		const pool = poolOf(
-			() => true,
-			{},
-			(n) => lost.push(n),
+	test("of those there, the biggest played first; one not to share all done by the first", async () => {
+		const pool = poolOf();
+		holding = true;
+		const all = [3, 1, 4, 9].map((size) => pool({ name: `n${size}`, size }));
+		all.push(pool({ name: "whole" }));
+		await go(20);
+		const first = did.find((d) => d.startsWith("1 plays"))!;
+		holding = false;
+		up[0]!.letGo();
+		up[1]!.letGo();
+		await go(40);
+		assert.deepEqual(await Promise.all(all), ["n3", "n1", "n4", "n9", "whole"]);
+		assert.deepEqual(
+			did.filter((d) => d.startsWith("1 ")),
+			[
+				first,
+				...[
+					"1 plays of n9",
+					"1 plays of n4",
+					"1 plays of n3",
+					"1 plays of n1",
+				].filter((d) => d !== first),
+			],
 		);
+		assert.strictEqual(by(0, "all of whole"), 1);
+	});
+
+	// (Alex's iPhone, 2026-12-22: the game stood still for 40 s, and all of it
+	// gone through was gone through again.)
+	test("the second never heard from: seen in seconds, its share done by the first, nothing gone through twice", async () => {
+		deaf = (n) => n === 1;
+		const pool = poolOf();
+		const names = ["a", "b", "c", "d", "e", "f"];
+		const all = names.map((name) => pool({ name, game: "G" }));
+		await go(4900);
+		assert.strictEqual(by(0, "lines"), 5);
+		assert.strictEqual(by(0, "plays"), 0);
+		await go(200);
+		assert.deepEqual(await Promise.all(all), names);
+		assert.deepEqual(said, ["late"]);
+		assert.isTrue(up[1]!.down);
+		assert.strictEqual(up.length, 2);
+		for (const name of names.slice(0, 5)) {
+			assert.deepEqual(
+				did.filter((d) => d.includes(` of ${name}`)),
+				[`0 lines of ${name}`, `0 plays of ${name} (G)`, `0 bodies of ${name}`],
+			);
+		}
+		assert.strictEqual(by(0, "all of f"), 1);
+		assert.deepEqual(lost, []);
+		// (Late for that game's; two again for the next.)
+		deaf = () => false;
+		const next = pool({ name: "g" });
+		await go(100);
+		assert.strictEqual(await next, "g");
+		assert.strictEqual(did.at(-3), `${up.length - 1} plays of g`);
+	});
+
+	test("the second gone quiet at its work, or put down: the same, and one at a time from then", async () => {
+		for (const how of ["quiet", "down"]) {
+			did = [];
+			up = [];
+			said.length = 0;
+			const pool = poolOf();
+			const names = ["a", "b", "c"];
+			const all = names.map((name) => pool({ name }));
+			holding = true;
+			await go(20);
+			assert.strictEqual(by(1, "plays"), 1);
+			holding = false;
+			if (how === "quiet") {
+				up[1]!.deaf = true;
+				await go(11_000);
+				assert.strictEqual(by(0, "plays"), 0);
+				await go(2000);
+			} else {
+				up[1]!.onerror!({ preventDefault: () => {} });
+				await go(20);
+			}
+			assert.deepEqual(await Promise.all(all), names);
+			assert.deepEqual(said, ["ready", how]);
+			assert.strictEqual(by(0, "lines"), 3);
+			assert.strictEqual(by(0, "plays"), 3);
+			const next = [pool({ name: "d" }), pool({ name: "e" })];
+			await go(200);
+			assert.deepEqual(await Promise.all(next), ["d", "e"]);
+			assert.strictEqual(pool.most(), 1);
+			assert.strictEqual(did.filter((d) => d.includes(" all of ")).length, 2);
+		}
+	});
+
+	test("a word every second is not quiet, however long it takes - nor the first, with nothing of its own to do", async () => {
+		const pool = poolOf();
+		holding = true;
 		const a = pool({ name: "a" });
-		await wait(10);
-		Two.up[1]!.onerror!({ preventDefault: () => {} });
-		const died = await a.then(
+		await go(20);
+		for (let k = 0; k < 60; k++) {
+			up[1]!.say({ id: 0, alive: true });
+			await go(1000);
+		}
+		assert.deepEqual(said, ["ready"]);
+		assert.deepEqual(downs(), [false, false]);
+		holding = false;
+		up[1]!.letGo();
+		await go(20);
+		assert.strictEqual(await a, "a");
+	});
+
+	test("the first gone quiet: the game handed back in seconds, one at a time from then", async () => {
+		const pool = poolOf();
+		holding = true;
+		const a = pool({ name: "a" });
+		const died = a.then(
 			() => "",
 			(error: Error) => error.message,
 		);
-		assert.include(died, "worker died");
-		assert.isTrue(Two.up.every((w) => w.down));
+		await go(20);
+		up[0]!.deaf = true;
+		up[1]!.letGo();
+		await go(13_000);
+		assert.include(await died, "worker died");
+		assert.deepEqual(downs(), [true, true]);
 		assert.deepEqual(lost, [1]);
-		const again = [pool({ name: "a" }), pool({ name: "b" })];
-		await wait(10);
 		assert.strictEqual(pool.most(), 1);
-		assert.deepEqual(states().slice(2), [[["a"], false]]);
-		Two.up[2]!.answer();
-		assert.strictEqual(await again[0], "a");
+	});
+
+	test("what the second needs first: waited for; not to be had, the first tries for itself", async () => {
+		const slowly = new Promise((resolve) => setTimeout(resolve, 9000));
+		readyFor = (n) => (n === 1 ? slowly : undefined);
+		const slow = poolOf();
+		const a = slow({ name: "a" });
+		await go(8900);
+		assert.deepEqual(said, []);
+		await go(200);
+		assert.strictEqual(await a, "a");
+		assert.strictEqual(by(1, "plays"), 1);
+		readyFor = () => Promise.reject(new Error("not to be had"));
+		const none = poolOf();
+		const failed = none({ name: "b" }).then(
+			() => "",
+			(error: Error) => error.message,
+		);
+		await go(50);
+		assert.include(await failed, "not to be had");
+		assert.deepEqual(said, ["ready", "late"]);
+	});
+
+	test("one that will not play handed back on its own", async () => {
+		const pool = poolOf();
+		const all = ["a", "bad", "c"].map((name) =>
+			pool({ name }).catch((error: Error) => error.message.split("\n")[0]),
+		);
+		await go(50);
+		assert.deepEqual(await Promise.all(all), ["a", "Error: no such play", "c"]);
+		assert.deepEqual(said, ["ready"]);
 	});
 
 	test("no longer two: once what they share is done, the one goes on alone", async () => {
 		let two = true;
 		const pool = poolOf(() => two);
+		holding = true;
 		const all = ["a", "b", "c"].map((name) => pool({ name }));
-		await wait(10);
+		await go(20);
 		two = false;
 		const d = pool({ name: "d" });
-		Two.up[0]!.answer();
-		Two.up[0]!.answer();
-		await wait(10);
-		assert.deepEqual(states(), [
-			[["a", "b", "c"], false],
-			[[], false],
-		]);
-		Two.up[0]!.answer();
+		await go(20);
+		assert.deepEqual(downs(), [false, false]);
+		assert.isFalse(did.some((x) => x.endsWith(" d")));
+		holding = false;
+		up[1]!.letGo();
+		await go(40);
 		await Promise.all(all);
-		await wait(10);
-		assert.deepEqual(states(), [
-			[["a", "b", "c", "d"], false],
-			[[], true],
-		]);
-		assert.isUndefined(Two.up[0]!.port);
-		Two.up[0]!.answer();
 		assert.strictEqual(await d, "d");
+		assert.deepEqual(downs(), [false, true]);
+		assert.strictEqual(by(0, "all of d"), 1);
 	});
 
 	test("put off for a page's own start: both put down, each staged after it", async () => {
 		let starting = false;
 		const pool = poolOf(() => true, { starting: () => starting });
+		holding = true;
 		const all = ["a", "b", "c"].map((name) => pool({ name }));
-		await wait(10);
-		// (The first in, its strides under way: that one gone on with.)
-		Two.up[0]!.say({ id: 0, timeline: "a", later: true });
-		await all[0];
+		await go(20);
 		starting = true;
 		pool.again();
-		await wait(10);
-		assert.isFalse(Two.up[0]!.down);
-		Two.up[0]!.say({ id: 0, after: "after a" });
-		await wait(10);
-		assert.isTrue(Two.up.every((w) => w.down));
-		assert.strictEqual(Two.up.length, 2);
+		await go(20);
+		assert.deepEqual(downs(), [true, true]);
+		holding = false;
+		await go(200);
+		assert.strictEqual(up.length, 2);
 		starting = false;
 		pool.again();
-		await wait(250);
-		assert.deepEqual(states().slice(2), [
-			[["b", "c"], false],
-			[[], false],
-		]);
+		await go(300);
+		assert.deepEqual(await Promise.all(all), ["a", "b", "c"]);
+		assert.strictEqual(by(3, "plays"), 3);
 	});
 
 	test("let go of: gone on with while any of them is wanted, both put down with none", async () => {
-		const pool = poolOf(() => true);
+		const pool = poolOf();
+		holding = true;
 		const all = ["a", "b", "c"].map((name) => pool({ name }));
 		for (const p of all) {
 			p.catch(() => {});
 		}
-		await wait(10);
+		await go(20);
 		pool.abandon(all[0]!);
 		pool.abandon(all[1]!);
-		await wait(10);
-		assert.isFalse(Two.up.some((w) => w.down));
+		await go(20);
+		assert.deepEqual(downs(), [false, false]);
 		pool.abandon(all[2]!);
-		assert.isTrue(Two.up.every((w) => w.down));
+		assert.deepEqual(downs(), [true, true]);
 		// (Or once the last wanted is in.)
 		const more = ["d", "e"].map((name) => pool({ name }));
-		more[1]!.catch(() => {});
-		await wait(10);
-		pool.abandon(more[1]!);
-		assert.isFalse(Two.up[2]!.down);
-		Two.up[2]!.answer();
-		assert.strictEqual(await more[0], "d");
-		assert.isTrue(Two.up.every((w) => w.down));
-		assert.strictEqual(Two.up.length, 4);
+		more[0]!.catch(() => {});
+		await go(20);
+		pool.abandon(more[0]!);
+		assert.isFalse(up[2]!.down);
+		holding = false;
+		up[3]!.letGo();
+		await go(100);
+		assert.strictEqual(await more[1], "e");
+		assert.isTrue(downs().every(Boolean));
+		assert.strictEqual(up.length, 4);
 	});
 
 	test("short of memory: both put down there and then, what is left done one at a time by one", async () => {
@@ -520,152 +737,42 @@ describe("3D staging: a piece shared out between two workers", () => {
 			short: () => short,
 			putOff: (w) => why.push(w),
 		});
+		holding = true;
 		const all = ["a", "b", "c"].map((name) => pool({ name }));
-		await wait(10);
-		Two.up[0]!.answer();
-		await all[0];
+		await go(20);
 		short = true;
 		pool.again();
-		await wait(10);
-		assert.deepEqual(why, ["short", "short"]);
-		assert.isTrue(Two.up.slice(0, 2).every((w) => w.down));
-		await wait(250);
+		await go(20);
+		assert.deepEqual(why, ["short", "short", "short"]);
+		assert.deepEqual(downs().slice(0, 2), [true, true]);
+		holding = false;
+		await go(400);
+		assert.deepEqual(await Promise.all(all), ["a", "b", "c"]);
+		assert.strictEqual(did.filter((d) => d.includes(" all of ")).length, 3);
 		// (Two again only once those are in, short no longer.)
 		short = false;
-		pool.again();
-		await wait(10);
-		assert.deepEqual(states().slice(2), [[["b"], false]]);
-		Two.up[2]!.answer();
-		await wait(10);
-		assert.deepEqual(states().slice(2), [[["b", "c"], false]]);
-		Two.up[2]!.answer();
-		assert.deepEqual(await Promise.all(all), ["a", "b", "c"]);
-		await wait(10);
 		const next = pool({ name: "d" });
-		await wait(10);
-		assert.strictEqual(Two.up.length, 4);
-		Two.up[2]!.answer();
+		await go(100);
 		assert.strictEqual(await next, "d");
+		assert.strictEqual(by(up.length - 1, "plays"), 1);
 	});
 
-	// The workers' side: the lines and the bodies here, the plays there.
-	const twoServing = (did: string[], said: any[]) => {
-		const self = {
-			postMessage: (m: any) => {
-				said.push(m);
-			},
-			onmessage: undefined as ((e: { data: any }) => void) | undefined,
-		};
-		vi.stubGlobal("self", self);
-		const { port1, port2 } = new MessageChannel();
-		return [port1, port2].map((port, i) => {
-			serveStaging<string, never, number, string, string>(
-				(name) => {
-					did.push(`${i} all of ${name}`);
-					return name;
-				},
-				() => {},
-				(tl) => {
-					did.push(`${i} after ${tl}`);
-					return `after ${tl}`;
-				},
-				undefined,
-				async (n) => Array.from({ length: n }, (_, k) => `piece ${k}`),
-				{
-					lines: (name, first) => {
-						did.push(`${i} lines of ${name}`);
-						assert.strictEqual(first, did.length === 1);
-						return name === "whole" ? undefined : `lines of ${name}`;
-					},
-					got: (lines) => lines,
-					size: (lines) => lines.length,
-					handed: { lines: () => [], plays: () => [] },
-					plays: (lines, send) => {
-						did.push(`${i} plays from ${lines}`);
-						if (lines === "lines of bad") {
-							throw new Error("no such play");
-						}
-						send(`plays from ${lines}`);
-					},
-					bodies: (plays) => {
-						did.push(`${i} bodies of ${plays}`);
-						return `bodies of ${plays}`;
-					},
-				},
-			);
-			const on = self.onmessage!;
-			on({ data: { mate: port } });
-			return on;
-		});
-	};
-
-	test("each its own share of it, the page sent the whole by the one it asked", async () => {
-		const did: string[] = [];
-		const said: any[] = [];
-		const [lead] = twoServing(did, said);
-		lead!({ data: { id: 0, input: "a" } });
-		lead!({ data: { id: 1, input: "bad" } });
-		lead!({ data: { id: 2, input: "whole" } });
-		await vi.waitFor(() => {
-			assert.isOk(said.find((m) => m.id === 0 && "after" in m));
-			assert.isOk(said.find((m) => m.error));
-		});
-		const from = (name: string) => did.filter((d) => d.endsWith(name));
-		assert.deepEqual(from(" a"), [
-			"0 lines of a",
-			"1 plays from lines of a",
-			"0 bodies of plays from lines of a",
-			"0 after bodies of plays from lines of a",
-		]);
-		assert.deepEqual(from(" whole"), [
-			"0 lines of whole",
-			"0 all of whole",
-			"0 after whole",
-		]);
-		assert.strictEqual(
-			said.find((m) => m.id === 0 && m.timeline)?.timeline,
-			"bodies of plays from lines of a",
-		);
-		assert.include(said.find((m) => m.id === 1)?.error, "no such play");
-		assert.strictEqual(said.find((m) => m.id === 2)?.timeline, "whole");
-	});
-
-	test("of those there, the biggest played first", async () => {
-		const did: string[] = [];
-		const [lead] = twoServing(did, []);
-		for (const [id, input] of ["one", "a", "four", "seven", "ab"].entries()) {
-			lead!({ data: { id, input } });
-		}
-		await vi.waitFor(() => {
-			assert.strictEqual(did.filter((d) => d.includes(" after ")).length, 5);
-		});
-		const played = did.filter((d) => d.startsWith("1 plays"));
-		assert.deepEqual(played.slice(-4), [
-			...(played[0] === "1 plays from lines of seven"
-				? ["1 plays from lines of four", "1 plays from lines of one"]
-				: ["1 plays from lines of seven", "1 plays from lines of four"]),
-			"1 plays from lines of ab",
-			"1 plays from lines of a",
-		]);
-	});
-
-	test("a rehearsal shared out too, two pieces on the way at most", async () => {
-		const did: string[] = [];
-		const said: any[] = [];
-		const [lead] = twoServing(did, said);
-		lead!({ data: { rehearse: 1000 } });
-		await vi.waitFor(() => {
-			assert.isAbove(said.filter((m) => m.rehearsed !== undefined).length, 2);
-		});
-		lead!({ data: { id: 0, input: "game" } });
-		const lines = did.filter((d) => d.startsWith("0 lines")).length - 1;
-		await vi.waitFor(() => {
-			assert.isOk(said.find((m) => m.id === 0 && m.timeline));
-		});
-		const done = said.filter((m) => m.rehearsed !== undefined).length;
-		assert.isAtMost(lines - done, 2);
-		assert.isBelow(lines, 1000);
+	test("a rehearsal shared out too, two pieces on the way at most, dropped as the game is asked for", async () => {
+		const pool = poolOf();
+		coming = true;
+		pool.getReady(1000, 1);
+		await go(1700);
+		const pieces = by(0, "bodies of piece");
+		assert.isAbove(pieces, 3);
+		assert.isAtMost(by(0, "lines of piece") - pieces, 2);
+		assert.isBelow(by(0, "lines"), 1000);
+		assert.strictEqual(by(1, "bodies"), 0);
+		const game = pool({ name: "game" });
+		await go(100);
+		assert.strictEqual(await game, "game");
+		assert.strictEqual(by(1, "plays of game"), 1);
 		assert.isFalse(did.some((d) => d.includes("all of")));
-		assert.isUndefined(said.find((m) => m.id === undefined && m.timeline));
+		assert.isBelow(by(0, "lines"), 1000);
+		assert.strictEqual(up.length, 2);
 	});
 });

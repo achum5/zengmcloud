@@ -73,9 +73,13 @@ import {
 	type Wants,
 } from "./stageCourt.ts";
 import { courtUp } from "./aheadAsk.ts";
-import { buildFirstHere, watchPageGone } from "./buildFirst.ts";
+import {
+	buildFirstHere,
+	buildsBesideHere,
+	watchPageGone,
+} from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
-import { partsOf, type Staged } from "./parts.ts";
+import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
@@ -1950,13 +1954,13 @@ const CourtHere = ({
 	);
 };
 
-// A GAME BUILT WHOLE BEFORE ITS 3D COMES UP, on a phone found to have no
-// room for the picture and the builder at once (see buildFirst.ts): from
-// the part the page is on to the end, nothing of the 3D made meanwhile -
-// the picture's room kept, and how far the game is built in it - then the
-// court up, the game read back with no builder beside it. A live game's
-// only (not a clip's, a preview's or a scene's). How far it is built, 0 to
-// 1, while it is: undefined, the court up.
+// ENOUGH OF A GAME BUILT BEFORE ITS 3D COMES UP, on a phone (see
+// buildFirst.ts): from the part the page is on through the one its picture
+// can start on, nothing of the 3D made meanwhile - the picture's room kept,
+// and how far that is built in it - then the court up, the rest of the game
+// built beside it. A live game's only (not a clip's, a preview's or a
+// scene's). How far it is built, 0 to 1, while it is: undefined, the court
+// up.
 const firstWanted = (p: Props) =>
 	!!p.events &&
 	p.events.length > 0 &&
@@ -1964,6 +1968,7 @@ const firstWanted = (p: Props) =>
 	p.until === undefined &&
 	!p.preview &&
 	!p.authored;
+const HAND_OVER_MS = 20_000;
 const useBuiltFirst = (p: Props): number | undefined => {
 	const { gender } = useLocal(["gender"]);
 	const gid: number | undefined = p.boxScore?.gid;
@@ -1983,9 +1988,23 @@ const useBuiltFirst = (p: Props): number | undefined => {
 		const parts = partsOf(p.events);
 		const k = parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
+		// (The part its picture can start on: this one, or - Key Plays - the
+		// last of those its reel is picked from first. The last there is, on a
+		// phone with no room to build beside it.)
+		const through = buildsBesideHere()
+			? Math.max(
+					at,
+					readyPartOf(
+						parts,
+						readyLineOf(p.events, {
+							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
+						}),
+					) ?? 0,
+				)
+			: parts.length - 1;
 		const t0 = performance.now();
 		logLine(
-			`game ${gid} built whole before its 3D comes up, from part ${at + 1}/${parts.length}, nothing of the 3D on the page meanwhile (${why})`,
+			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
 		);
 		// (How near the page is to the end of its memory meanwhile: its
 		// builders as many as it has room for - see stageCourt.ts SIDE BY
@@ -2000,6 +2019,7 @@ const useBuiltFirst = (p: Props): number | undefined => {
 				}
 			},
 			ac.signal,
+			through,
 		).then((how) => {
 			if (ac.signal.aborted) {
 				return;
@@ -2008,13 +2028,15 @@ const useBuiltFirst = (p: Props): number | undefined => {
 				how === "saved"
 					? `game ${gid} built already, read back from this device`
 					: how === "staged"
-						? `game ${gid} built in ${((performance.now() - t0) / 1000).toFixed(1)} s, the builder put down`
+						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
 						: `game ${gid} not built first: staged beside the picture after all`,
 			);
 			setSt({ gid });
 			up();
 			unwatch();
-			ac.abort();
+			// (Nothing more of it begun till the court asks for it, its own
+			// start first: see stageCourt.ts START ORDER.)
+			setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
 		});
 		return () => {
 			ac.abort();
@@ -2032,6 +2054,9 @@ const cityWanted = (p: Props) =>
 	!p.along &&
 	p.cursor === 0 &&
 	p.boxScore?.cityFilm !== undefined;
+
+// (How long the lead-in shown while it was built takes to give way, ms.)
+const SHOW_GOES_MS = 300;
 
 // THE 3D COURT, made again from the start on the page's own thread if the
 // one of its own it was drawing on gave up (see courtHost.ts) - the game
@@ -2060,30 +2085,74 @@ const Court3D = (props: Props) => {
 				}}
 			/>
 		) : undefined;
-	if (building !== undefined || (city && buildFirstHere())) {
-		return (
-			<BuildShow
-				boxScore={props.boxScore}
-				at={building}
-				cover={city}
-				flush={props.flush}
-				scoreBug={props.scoreBug}
-				onSeen={() => {
-					setSeenFor(gid);
-				}}
-			/>
-		);
-	}
+	const waiting = building !== undefined || (!!city && buildFirstHere());
+	// ITS LEAD-IN ON OVER THE COURT TILL ITS PICTURE IS UP: the court's own,
+	// going on from a look at the building, has nothing to go over before that
+	// - seconds of black on a phone between the game built and its first
+	// picture - so the one on the page goes on, and gives way to it.
+	const [upFor, setUpFor] = useState<number | undefined>(undefined);
+	const [goneFor, setGoneFor] = useState<number | undefined>(undefined);
+	const seen = gid !== undefined && seenFor === gid;
+	const over = !waiting && seen && goneFor !== gid;
+	const going = over && upFor === gid;
+	useEffect(() => {
+		if (!going) {
+			return;
+		}
+		const t = setTimeout(() => {
+			setGoneFor(gid);
+		}, SHOW_GOES_MS);
+		return () => {
+			clearTimeout(t);
+		};
+	}, [going, gid]);
 	return (
-		<CourtHere
-			key={made}
-			{...props}
-			leadInSeen={gid !== undefined && seenFor === gid}
-			cover={city}
-			onThreadBroke={() => {
-				setMade((n) => n + 1);
-			}}
-		/>
+		<>
+			{waiting || over ? (
+				<div
+					// (Over the court: no room of its own, its picture on the
+					// court's, which comes next on the page.)
+					style={
+						over
+							? {
+									position: "relative",
+									zIndex: 1,
+									height: 0,
+									opacity: going ? 0 : 1,
+									transition: `opacity ${SHOW_GOES_MS}ms linear`,
+									pointerEvents: "none",
+								}
+							: undefined
+					}
+				>
+					<BuildShow
+						boxScore={props.boxScore}
+						at={building}
+						cover={city}
+						flush={props.flush}
+						scoreBug={props.scoreBug}
+						onSeen={() => {
+							setSeenFor(gid);
+						}}
+					/>
+				</div>
+			) : null}
+			{waiting ? null : (
+				<CourtHere
+					key={made}
+					{...props}
+					leadInSeen={seen}
+					cover={city}
+					onShown={() => {
+						setUpFor(gid);
+						props.onShown?.();
+					}}
+					onThreadBroke={() => {
+						setMade((n) => n + 1);
+					}}
+				/>
+			)}
+		</>
 	);
 };
 

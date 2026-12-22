@@ -55,6 +55,7 @@ import {
 	type JumperAnim,
 } from "./jumpers.ts";
 import { type OnFloor, plantedAt as heldFeet } from "./moves/plant.ts";
+import type { FingerGrip } from "./handRig.ts";
 import type { Moved } from "./moves/read.ts";
 import { carriedOn } from "./moves/retarget.ts";
 
@@ -469,6 +470,15 @@ const SAT_DOWN = pose({
 	wide: 0.5,
 	plant: 0,
 });
+// The same on something hard and flat, both heels on it - a table to be
+// treated on, a mat: his knees hardly up off it.
+const LEGS_FLAT: Pose = {
+	...SAT_DOWN,
+	hipN: 93,
+	kneeN: 8,
+	hipF: 95,
+	kneeF: 13,
+};
 // The dance team's eight counts (see dance). A hand on the hip: the arm
 // down and back, bent, the elbow out.
 const DANCE: Pose[] = [
@@ -4095,6 +4105,16 @@ const SAT = pose({
 });
 const sat = (o: Partial<Pose>): Pose => ({ ...SAT, ...o });
 const stood = (o: Partial<Pose>): Pose => ({ ...P.easy, ...o });
+// (His hands in front of his belt, busy: a man at work with them, before
+// they are put on what it is.)
+const atWaist = (i: number): Partial<Pose> => ({
+	shN: [30, 34, 31, 35][i % 4]!,
+	elN: 62,
+	abN: 6,
+	shF: [33, 30, 34, 31][i % 4]!,
+	elF: 60,
+	abF: 6,
+});
 // His hands on the edges of a podium in front of him (see pressStage.ts).
 const ON_PODIUM: Partial<Pose> = {
 	claspOut: 0.62,
@@ -12592,6 +12612,59 @@ export const ANIMS = {
 				claspApart: i ? 0 : 0.45,
 			}),
 	},
+	// Waiting on his name: his elbows on the table, his hands locked in front
+	// of his mouth, his head down to them and up again.
+	tableClasp: {
+		kind: "loop",
+		n: 4,
+		fps: 0.5,
+		pose: (i) =>
+			sat({
+				lean: [15, 16, 14, 17][i]!,
+				nod: [5, 11, 1, 8][i]!,
+				clasp: 1,
+				claspOut: 0.86,
+				claspUp: [0.06, 0.14, -0.02, 0.1][i]!,
+				claspApart: 0.05,
+			}),
+	},
+	// A hand out to the shoulder of the one beside him (see embrace.ts, which
+	// lays it there: how much of the way it is, hugN), a pat or two, left
+	// there a while, and back.
+	sitComfort: {
+		kind: "act",
+		n: 16,
+		keys: [
+			[0, SAT],
+			[0.09, sat({ lean: 5, hugN: 0.35, hugF: 0.35 })],
+			[0.2, sat({ lean: 9, hugN: 1, hugF: 1 })],
+			[0.5, sat({ lean: 11, nod: 4, hugN: 1, hugF: 1 })],
+			[0.8, sat({ lean: 9, nod: -2, hugN: 1, hugF: 1, grin: 0.5 })],
+			[0.91, sat({ lean: 6, hugN: 0.35, hugF: 0.35, grin: 0.5 })],
+			[1, sat({ grin: 0.3 })],
+		],
+	},
+	// His phone out of his jacket and up to his ear (see embrace.ts, his hand;
+	// benchHeld.ts, his phone), listening, a nod, saying a word or two - and
+	// put away again.
+	sitCall: {
+		kind: "act",
+		n: 24,
+		keys: [
+			[0, SAT],
+			[0.05, sat({ lean: 8, nod: 12, heartN: 1 })],
+			[0.09, sat({ lean: 9, nod: 10, heartN: 0.5, hugN: 0.3 })],
+			[0.15, sat({ lean: 10, nod: 4, hugN: 1 })],
+			[0.32, sat({ lean: 13, nod: 9, hugN: 1 })],
+			[0.4, sat({ lean: 12, nod: 2, hugN: 1 })],
+			[0.46, sat({ lean: 12, nod: 11, hugN: 1 })],
+			[0.62, sat({ lean: 9, nod: 1, hugN: 1, grin: 0.4 })],
+			[0.82, sat({ lean: 12, nod: 7, hugN: 1, grin: 0.5 })],
+			[0.9, sat({ lean: 9, nod: 10, heartN: 0.5, hugN: 0.3, grin: 0.4 })],
+			[0.95, sat({ lean: 8, nod: 10, heartN: 1, grin: 0.4 })],
+			[1, sat({ grin: 0.4 })],
+		],
+	},
 	// Up out of his chair - and the same, grinning.
 	tableUp: { kind: "act", n: 8, keys: TABLE_UP },
 	tableUpGrin: { kind: "act", n: 8, keys: grinning(TABLE_UP) },
@@ -13715,6 +13788,68 @@ export const ANIMS = {
 				claspOut: 1.0,
 				claspUp: [-0.85, -0.83, -0.86, -0.82][i]!,
 			}),
+	},
+
+	// ---- the training room (see teamDay/trainingScene.ts) ----
+	// Bent a little over a man on a table, his hands on him (where they go is
+	// worked out from the two of them: see embrace.ts), his eyes on them...
+	tend: {
+		kind: "loop",
+		n: 4,
+		fps: 0.9,
+		pose: (i) =>
+			stood({
+				lean: [11, 13, 12, 14][i]!,
+				nod: [20, 22, 19, 22][i]!,
+				...atWaist(i),
+			}),
+	},
+	// ...and up at his face, a word to him, the hands still on him.
+	tendTell: {
+		kind: "loop",
+		n: 4,
+		fps: 1.1,
+		pose: (i) =>
+			stood({
+				lean: [8, 9, 7, 9][i]!,
+				nod: [-2, 3, -4, 1][i]!,
+				...atWaist(i),
+			}),
+	},
+	// Sat on the floor (or up on a table) with his legs out along it, back on
+	// his hands...
+	legsOut: {
+		kind: "loop",
+		n: 2,
+		fps: 0.3,
+		pose: (i) => ({
+			...LEGS_FLAT,
+			lean: -20 + i,
+			nod: 8,
+			shN: -10,
+			shF: -13,
+			abN: 13,
+			abF: 13,
+			wide: 0.28,
+		}),
+	},
+	// ...and reaching down them for his toes, a little further each breath.
+	reachToes: {
+		kind: "loop",
+		n: 4,
+		fps: 0.7,
+		pose: (i) => ({
+			...LEGS_FLAT,
+			lean: [36, 40, 43, 39][i]!,
+			nod: 14,
+			shN: [70, 73, 75, 72][i]!,
+			shF: [68, 71, 73, 70][i]!,
+			elN: 10,
+			elF: 12,
+			abN: -6,
+			abF: -6,
+			wide: 0.12,
+		}),
 	},
 
 	// ---- the huddle at a break ----
@@ -18317,6 +18452,9 @@ export type HandOn = {
 	elbow: V3;
 	// How much of the arm it is (0 to 1).
 	w: number;
+	// His fingers round something in it (as his own pose has them, if not
+	// said).
+	grip?: FingerGrip;
 };
 export type HoldOn = {
 	// And how much further he leans, bends his knees and bows his head to

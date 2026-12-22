@@ -237,6 +237,9 @@ const linear = (hex: string): [number, number, number] => {
 const M = BOWL_MATERIALS.length;
 const WALL = BOWL_MATERIALS.indexOf("wall");
 const RIBBON = BOWL_MATERIALS.indexOf("ribbon");
+// How much of the ribbon its picture is (see arena.ts RIBBON), over and over
+// round the building.
+const RIBBON_PIC_FT = 174;
 
 // THE AIR IN IT: between the camera and the far stands, the floor's light on
 // what hangs in the air - so black a hundred feet off is never black, and
@@ -267,6 +270,7 @@ in vec2 aLmUv;
 uniform mat4 uM;
 uniform float uUnit;
 uniform float uBright;
+uniform float uRound;
 out vec2 vUv;
 out vec3 vLight;
 out vec2 vLm;
@@ -280,6 +284,10 @@ void main() {
 	// (On none of the lightmap: 65535.)
 	vLm = aLmUv.x > 0.99999 ? vec2(-1.0) : aLmUv;
 	vMat = int(aLM.a * 255.0 + 0.5);
+	// (The ribbon's picture over and over, by the feet round it.)
+	if (vMat == ${RIBBON}) {
+		vUv.x *= uRound;
+	}
 }`;
 const SHELL_FRAG = `#version 300 es
 precision highp float;
@@ -859,6 +867,8 @@ type Slot = {
 	canvas?: PicCanvas;
 	tex: WebGLTexture;
 	kept?: Map<PicCanvas, WebGLTexture>;
+	// Its pictures over and over, end to end.
+	round?: boolean;
 };
 const KEPT_MOST = 16;
 type Card = {
@@ -1096,6 +1106,9 @@ const upload = (
 		}
 		slot.tex = texture2d(gl);
 		slot.kept.set(canvas, slot.tex);
+		if (slot.round) {
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+		}
 	}
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, maxLevel);
 	gl.texParameteri(
@@ -1455,7 +1468,7 @@ const onto = (
 		fanBuf,
 		slots: {
 			wall: { tex: texture2d(gl), kept: new Map() },
-			ribbon: { tex: texture2d(gl), kept: new Map() },
+			ribbon: { tex: texture2d(gl), kept: new Map(), round: true },
 			atlas: { tex: texture2d(gl) },
 			score: { tex: texture2d(gl) },
 			banners: { tex: texture2d(gl) },
@@ -2438,6 +2451,10 @@ const paint = (
 	gl.uniformMatrix4fv(c.shell.u("uM"), false, m);
 	gl.uniform1f(c.shell.u("uUnit"), bowl.unit);
 	gl.uniform1f(c.shell.u("uBright"), bowl.brightest);
+	gl.uniform1f(
+		c.shell.u("uRound"),
+		bowl.anchors.ribbonRound ? bowl.anchors.ribbonRound / RIBBON_PIC_FT : 1,
+	);
 	gl.uniform1i(c.shell.u("uClear"), 0);
 	gl.uniform3fv(
 		c.shell.u(`uAlbedo[${TRIM}]`),

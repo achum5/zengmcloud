@@ -100,7 +100,18 @@ describe("what a live game's card says", () => {
 				}
 			}
 			const margin = result.team[0].stat.pts - result.team[1].stat.pts;
-			assert.strictEqual(facts.homeChance, margin > 0 ? 99 : 1);
+			assert.strictEqual(facts.spread, margin);
+		}
+	});
+
+	test("the live spread starts at the pregame one", () => {
+		for (const { row } of games) {
+			const facts = liveFacts(liveBook(row)!, {
+				pts: [0, 0],
+				q: "Q1",
+				clock: "12:00",
+			});
+			assert.strictEqual(facts.spread, row.spread);
 		}
 	});
 

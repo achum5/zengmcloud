@@ -141,6 +141,63 @@ describe("two people with hold of each other", () => {
 		const B = bodyPoint(q, bones(q).armR.end);
 		assert.isBelow(Math.hypot(A.x - B.x, A.y - B.y, A.z - B.z), 0.62);
 	});
+	test("a hand on the shoulder of the one beside her - him she is turned to, not the one on her other side - and nothing jumps on the way there and back", () => {
+		let was: ReturnType<typeof bones> | undefined;
+		for (let ph = 0; ph <= 1; ph += 1 / 240) {
+			const all = [
+				{ ...at(3, 0, 0, 0, "sitComfort", ph), look: 40 },
+				at(1, 0.6, 2.6, -0.4, "tableSit", 0),
+				at(2, 0.6, -2.6, 0.4, "tableSit", 0),
+			];
+			const [me, him] = holdOn(all, bodyFor) as [PlayerState, PlayerState];
+			const k = bones(me);
+			if (Math.abs(ph - 0.5) < 1e-3) {
+				const S = bodyPoint(him, bones(him).armL.root);
+				const near = [k.armR, k.armL].map((arm) => {
+					const p = bodyPoint(me, arm.end);
+					return Math.hypot(p.x - S.x, p.y - S.y, p.z - S.z);
+				});
+				assert.isBelow(Math.min(...near), 0.6);
+			}
+			for (const arm of ["armR", "armL"] as const) {
+				const e = k[arm].end;
+				const w = was?.[arm].end;
+				if (w) {
+					assert.isBelow(
+						Math.hypot(e.f - w.f, e.s - w.s, e.u - w.u),
+						0.2,
+						`${arm} at ${ph}`,
+					);
+				}
+			}
+			was = k;
+		}
+	});
+	test("on the phone: at his ear, whichever hand it is in", () => {
+		for (const mirror of [false, true]) {
+			const [me] = holdOn(
+				[
+					{
+						...at(1, 0, 0, 0, "sitCall", 0.5),
+						...(mirror ? { mirror: true as const } : {}),
+					},
+				],
+				bodyFor,
+			) as [PlayerState];
+			const k = bones(me);
+			const { tip } = mirror ? k.armL : k.armR;
+			const R = bodyFor(1).headR;
+			const side = (mirror ? 1 : -1) * R;
+			assert.isBelow(
+				Math.hypot(
+					tip!.f - k.head.f,
+					tip!.s - (k.head.s + side),
+					tip!.u - k.head.u,
+				),
+				0.55,
+			);
+		}
+	});
 	test("nobody else is touched", () => {
 		const all = [
 			at(1, 0, 0, 0, "embrace", 0.3),
@@ -148,5 +205,87 @@ describe("two people with hold of each other", () => {
 			at(3, 1, 1, 0, "easy", 0.3),
 		];
 		assert.strictEqual(holdOn(all, bodyFor), all);
+	});
+});
+
+// Somebody at work on somebody else: his hands on the part of him the scene
+// says, whoever the two of them are.
+describe("a man looked after", () => {
+	const SEAT = 2.6;
+	const spotOf = (him: PlayerState, part: "ankleL" | "shoulders") => {
+		const k = bones(him);
+		return part === "ankleL"
+			? bodyPoint(him, k.legL.end)
+			: bodyPoint(him, k.chest);
+	};
+	const tending = (
+		trainer: number,
+		player: number,
+		part: "ankleL" | "shoulders",
+		phase: number,
+		w = 1,
+	) => {
+		const him = {
+			...at(player, 0, 0, 0, part === "ankleL" ? "legsOut" : "sitListen", 0),
+			z: part === "ankleL" ? SEAT : 0,
+		};
+		const on = spotOf(him, part);
+		// (By his ankle on his left; behind his shoulders.)
+		const me =
+			part === "ankleL"
+				? at(trainer, on.x, on.y - 1.7, Math.PI / 2, "tend", 0)
+				: at(trainer, on.x - 1.35, on.y, 0, "tend", 0);
+		return holdOn(
+			[him, { ...me, tends: { pid: player, part, how: "work", w, phase } }],
+			bodyFor,
+		) as [PlayerState, PlayerState];
+	};
+	for (const [trainer, player] of [
+		[1, 3],
+		[3, 4],
+		[2, 1],
+	] as const) {
+		test(`${SIZES[trainer]![0]} in on ${SIZES[player]![0]} in: both hands on his ankle, on his shoulders`, () => {
+			for (const phase of [0, 0.25, 0.5, 0.75]) {
+				for (const [part, most] of [
+					["ankleL", 0.75],
+					["shoulders", 1.1],
+				] as const) {
+					const [him, me] = tending(trainer, player, part, phase);
+					const spot = spotOf(him, part);
+					for (const arm of [bones(me).armR, bones(me).armL]) {
+						const hand = bodyPoint(me, arm.end);
+						assert.isBelow(
+							Math.hypot(hand.x - spot.x, hand.y - spot.y, hand.z - spot.z),
+							most,
+							`${part} at ${phase}`,
+						);
+					}
+				}
+			}
+		});
+	}
+	test("the man himself is not moved by it", () => {
+		const [him] = tending(1, 3, "ankleL", 0.3);
+		assert.isUndefined(him.hold);
+	});
+	test("his hands come to it smoothly", () => {
+		let was: ReturnType<typeof bones>["chest"][] | undefined;
+		for (let w = 0; w <= 1.0001; w += 0.05) {
+			const [, me] = tending(1, 3, "ankleL", 0.3, Math.min(1, w));
+			const k = bones(me);
+			const now = [k.armR.end, k.armL.end];
+			for (const [i, e] of now.entries()) {
+				const o = was?.[i];
+				if (o && w > 0.06) {
+					assert.isBelow(
+						Math.hypot(e.f - o.f, e.s - o.s, e.u - o.u),
+						0.45,
+						`${i} at ${w}`,
+					);
+				}
+			}
+			was = now;
+		}
 	});
 });

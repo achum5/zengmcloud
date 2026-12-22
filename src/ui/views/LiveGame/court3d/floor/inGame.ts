@@ -82,6 +82,7 @@ import {
 	type GlassSide,
 	glassDraws,
 	glassFrom,
+	glassRow,
 	glassWay,
 } from "../glass.ts";
 import { pairsOf, pairWay } from "../glassPair.ts";
@@ -104,12 +105,15 @@ import {
 import type { Nets } from "../learned/nets.ts";
 import { stagingBeat } from "../stagingTick.ts";
 import {
+	LOB_CHANCE_MS,
 	LOB_FOLLOW,
 	LOB_HELD,
+	LOB_PACE_MS,
 	LOB_WIND,
 	lobAir,
-	lobbed,
 	lobCatchOf,
+	lobDraw,
+	lobOdds,
 } from "../learned/lobs.ts";
 import {
 	BOUNCE_AT,
@@ -3143,11 +3147,11 @@ export const spliceFloor = (
 			},
 		};
 	};
-	// (A jumper: the nine to the glass, see below - and where the table has
-	// each, the ball at the rim at A.)
-	const far =
-		shotA !== undefined &&
-		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) >= GLASS_FROM;
+	// (Up at the rim: the nine to the glass, see below - and where the table
+	// has each, the ball at the rim at A. A jumper: theirs on their men, see
+	// glassPair.ts; a shot from in close, each by his own place.)
+	const shotFar = Math.hypot(win.at.x - rim.x, win.at.y - rim.y);
+	const far = shotA !== undefined && shotFar >= GLASS_FROM;
 	const sideOf = (tr: Track, p: Pt): GlassSide =>
 		tr.team === win.team
 			? 0
@@ -3175,7 +3179,8 @@ export const spliceFloor = (
 			return pairWay(man, rim, p, v, R, A2, u, w, reb);
 		}
 		const from = glassFrom(p, v, rim);
-		return glassWay(side, p, v, rim, glassDraws(side, from, u, w, reb), R, A2);
+		const row = glassRow(side, shotFar);
+		return glassWay(row, p, v, rim, glassDraws(row, from, u, w, reb), R, A2);
 	};
 	// (The shooter's men first, so each of theirs has his to go on: his own
 	// man, as they were matched as it went up.)
@@ -3231,7 +3236,7 @@ export const spliceFloor = (
 				}
 				const man = manOf(pid);
 				const at =
-					far && pid !== win.shooter
+					pid !== win.shooter
 						? glassOf(
 								pid,
 								k,
@@ -3275,9 +3280,10 @@ export const spliceFloor = (
 				team: trR.team,
 				P: p,
 				go,
-				...(far && bb.r !== win.shooter ? { ways: waysR() } : {}),
+				...(bb.r !== win.shooter ? { ways: waysR() } : {}),
 				was: runSpotOf(trR, bb.top),
 				others,
+				shooter: win.shooter,
 				seed: hash01(win.shooter * 61 + 17, Math.round(R)),
 			});
 			if (pick) {
@@ -3394,7 +3400,7 @@ export const spliceFloor = (
 					r: bb.r,
 					pick,
 					go: Math.min(pick.go, bb.top - LEAVE_LEAST),
-					glass: far && bb.r !== win.shooter,
+					glass: bb.r !== win.shooter,
 					top: bb.top,
 					...(rival ? { rival } : {}),
 					goers,
@@ -3405,8 +3411,7 @@ export const spliceFloor = (
 	// (THE BOARD's man off after it by t: not still on the glass.)
 	const goneFor = (t: number) => !board?.glass || t > board.go;
 	const glassTill =
-		shotA === undefined ||
-		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) < GLASS_FROM
+		shotA === undefined
 			? undefined
 			: win.made
 				? shotA + GLASS_LAST
@@ -3582,10 +3587,10 @@ export const spliceFloor = (
 			}
 		}
 		// THE BOARD's man: to the glass as the rest go, on his man, till he
-		// has to go for it (see board.ts pickBoard; a shot from in close, or
-		// his own, on as he was going), then up for it on the run (see board.ts
-		// upTo), held to that exactly (see the chase, below) - and once he is
-		// down with it, eased back onto where the director has him.
+		// has to go for it (see board.ts pickBoard; his own shot, on as he was
+		// going), then up for it on the run (see board.ts upTo), held to that
+		// exactly (see the chase, below) - and once he is down with it, eased
+		// back onto where the director has him.
 		let leave: Chaser["leave"];
 		if (board && pid === board.r) {
 			const { spot } = board.pick;
@@ -4546,8 +4551,9 @@ export const spliceFloor = (
 	takeHits(tl, hits);
 	// The ball: as the floor has it from the window's start till the shot.
 	const segs: BallSeg[] = [];
-	// (The last pass, caught on his way up into his finish - and the throw;
-	// `fly` its first leg, of `legs` - two off the floor.)
+	// (The last pass, caught on his way into his finish - and the throw;
+	// `fly` its first leg, of `legs` - two off the floor; `caught` his catch
+	// of it, where he had time for one before he went up.)
 	let fin:
 		| {
 				fly: number;
@@ -4555,6 +4561,9 @@ export const spliceFloor = (
 				act: Act;
 				passer: Track | undefined;
 				thrown: Act;
+				// (When the engine has him let it go.)
+				go: number;
+				caught?: Act;
 		  }
 		| undefined;
 	let holder = inWin[0]!.b[3];
@@ -4763,12 +4772,20 @@ export const spliceFloor = (
 								t1 <= catchedBy(a) + 1,
 						)
 					: undefined;
+			const legs = bounced ? 2 : 1;
+			fin = undefined;
 			if (into) {
 				into.caught = t1;
-				const legs = bounced ? 2 : 1;
-				fin = { fly: segs.length - legs, legs, act: into, passer, thrown };
-			} else {
-				catcher?.acts.push({
+				fin = {
+					fly: segs.length - legs,
+					legs,
+					act: into,
+					passer,
+					thrown,
+					go: flyFrom.t,
+				};
+			} else if (catcher) {
+				const caught: Act = {
 					t0: t1 - CATCH[0],
 					t1: t1 + CATCH[1],
 					anim: "catch",
@@ -4778,7 +4795,24 @@ export const spliceFloor = (
 						: bounced
 							? { catchAt: "low" as const }
 							: {}),
-				});
+				};
+				catcher.acts.push(caught);
+				// (Or a step or two before it.)
+				const act =
+					h === win.shooter && !win.lose && R - t1 <= LOB_CHANCE_MS
+						? catcher.acts.find((a) => a.zKeys && a.t0 < R && a.t1 > R)
+						: undefined;
+				if (act) {
+					fin = {
+						fly: segs.length - legs,
+						legs,
+						act,
+						passer,
+						thrown,
+						go: flyFrom.t,
+						caught,
+					};
+				}
 			}
 			holder = h;
 			style = "hold";
@@ -4789,7 +4823,7 @@ export const spliceFloor = (
 	// THE ALLEY-OOP (see learned/lobs.ts): that pass a lob instead, as often
 	// as NBA ones are thrown so - meeting him up in his jump.
 	if (fin && fin.passer && !win.lose && !win.cut) {
-		const { act, passer, thrown } = fin;
+		const { act, passer, thrown, go, caught: hisCatch } = fin;
 		const fly = segs[fin.fly]!;
 		const Tc = lobCatchOf(act);
 		const kp = pids.indexOf(passer.pid);
@@ -4800,7 +4834,14 @@ export const spliceFloor = (
 			Tc < R &&
 			Tc > fly.t1 &&
 			kp >= 0 &&
-			ks >= 0
+			ks >= 0 &&
+			// (Not a dribble since.)
+			segs
+				.slice(fin.fly + fin.legs)
+				.every(
+					(s) =>
+						s.kind === "hold" && s.pid === win.shooter && s.style === "hold",
+				)
 		) {
 			const rim = { x: rimX(win.team), y: COURT_H / 2 };
 			const S = floorOf(ks, Tc);
@@ -4811,6 +4852,7 @@ export const spliceFloor = (
 			}
 			const P = floorOf(kp, T0);
 			const S0 = floorOf(ks, T0);
+			const S1 = floorOf(ks, T0 - LOB_PACE_MS);
 			// (His since he last got it, by then: up over his head with it.)
 			let j = fin.fly;
 			while (j > 0) {
@@ -4821,22 +4863,33 @@ export const spliceFloor = (
 				j--;
 			}
 			const had = j < fin.fly ? segs[j]!.t0 : Infinity;
+			// (Off his dribble, he keeps it going till he takes it up for the
+			// lob. Holding it, he goes no farther with it than his two steps.)
+			const his = segs.slice(j, fin.fly);
+			const off = heldUp(passer.pid, go - 1)?.t0;
+			if (his.length > 1 && his.at(-1)!.t0 === off) {
+				his.pop();
+			}
+			const on = his.at(-1);
+			const steps = floorOf(kp, go);
 			if (
 				T0 - had >= LOB_HELD &&
-				lobbed(
-					Math.hypot(S0.x - rim.x, S0.y - rim.y),
-					Math.hypot(P.x - rim.x, P.y - rim.y),
-					hash01(win.shooter * 67 + passer.pid, Math.round(R)),
-				)
+				(Math.hypot(P.x - steps.x, P.y - steps.y) <= OFF_STEPS ||
+					(on?.kind === "hold" && on.style !== "hold")) &&
+				lobDraw(win.shooter, passer.pid, R) <
+					lobOdds(
+						Math.hypot(S0.x - rim.x, S0.y - rim.y),
+						Math.hypot(P.x - rim.x, P.y - rim.y),
+						(Math.hypot(S0.x - S1.x, S0.y - S1.y) * 1000) / LOB_PACE_MS,
+					)
 			) {
 				// In his hands, not on his dribble, as his arms go up.
 				const arms = T0 - LOB_WIND;
-				const his = segs.slice(j, fin.fly).filter((s) => s.t0 < arms);
-				const last = his.at(-1);
-				if (last?.kind === "hold" && last.style !== "hold") {
-					his.push({
+				const up = his.filter((s) => s.t0 < arms);
+				if (on?.kind === "hold" && on.style !== "hold") {
+					up.push({
 						kind: "hold",
-						t0: Math.max(last.t0 + 1, heldUp(passer.pid, arms)?.t0 ?? arms),
+						t0: Math.max(on.t0 + 1, arms),
 						pid: passer.pid,
 						style: "hold",
 					});
@@ -4858,13 +4911,17 @@ export const spliceFloor = (
 				fly.t0 = T0;
 				fly.t1 = Tc;
 				fly.to = { pid: win.shooter };
-				segs.splice(j, k - j, ...his, fly);
+				segs.splice(j, k - j, ...up, fly);
 				thrown.anim = "passOverhead";
 				thrown.t0 = T0 - LOB_WIND;
 				thrown.t1 = T0 + LOB_FOLLOW;
 				thrown.look = { ...rim };
 				setAfter(sets, passer, had, thrown);
 				delete act.caught;
+				if (hisCatch) {
+					const { acts } = tl.tracks.get(win.shooter)!;
+					acts.splice(acts.indexOf(hisCatch), 1);
+				}
 			}
 		}
 	}

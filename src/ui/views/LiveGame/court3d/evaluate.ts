@@ -1,4 +1,5 @@
 import type { Acting } from "./acting.ts";
+import type { Tended } from "./embrace.ts";
 import {
 	bounceOf,
 	crossHand,
@@ -192,6 +193,7 @@ import {
 	type FootPlanner,
 	type FootStep,
 	footPlanner,
+	GATHER_LANDS,
 	type HeldSpan,
 	SLIDE_OFF,
 	SLIDE_UNDER,
@@ -398,6 +400,8 @@ export type PlayerState = {
 	// His arms round another man, his hand in his: where they go on him, and
 	// how far he bends to him for it (see embrace.ts).
 	hold?: HoldOn;
+	// Whom his hands are at work on, and where on him (see embrace.ts).
+	tends?: Tended;
 	// A hand of his that would be inside another man's body drawn back off
 	// it, toward his shoulder: by this much (in his own frame, in steps of
 	// HANDS_OFF_STEP feet - see handsOff.ts).
@@ -9985,7 +9989,14 @@ const pivotHolds = (
 				out.push(
 					s.steps === undefined
 						? [s.set!, t1]
-						: [s.set ?? Infinity, t1, s.t0, s.steps],
+						: [
+								s.set ?? Infinity,
+								t1,
+								s.t0,
+								s.steps,
+								// (On his dribble: down before his second step.)
+								n.kind === "hold" && n.pid === pid ? 1 : GATHER_LANDS,
+							],
 				);
 			}
 		}

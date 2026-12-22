@@ -43,13 +43,14 @@ test("the smoothest way to a place gets there, from any way he is going", () => 
 test("fewer men on the run are brought to a stop or turned about", () => {
 	// (Of the offense's tenths at 6 ft/s or more, those where 0.4 s on he is
 	// going under 1 ft/s that way: what every run out and straight back begins
-	// with, and there are enough of them here to count.)
+	// with, and there are enough of them here to count. Without goOn.ts, which
+	// keeps most of them from it either way.)
 	const stopped = (oneWay: number) => {
 		let count = 0;
 		let all = 0;
-		const nets = { ...N, settings: { ...N.settings, oneWay } };
+		const nets = { ...N, settings: { ...N.settings, oneWay, goOnW: 0 } };
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 6; seed++) {
+			for (let seed = 1; seed <= 12; seed++) {
 				const { frames } = playLearned(nets, c.start, c.result, q * 37 + seed);
 				const step = (f: number, k: number) =>
 					frames[f]!.xy[k]! - frames[f - 1]!.xy[k]!;
