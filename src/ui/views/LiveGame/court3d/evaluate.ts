@@ -21,6 +21,7 @@ import type {
 	Fx,
 	CourtTimeline,
 	Gesture,
+	Huddle,
 	KeptSteps,
 	Move,
 	Sep,
@@ -28,6 +29,7 @@ import type {
 } from "./director.ts";
 import { leanFromSamples, TIP_HS } from "./bodyLean.ts";
 import { dunkHeight } from "./dunkFlight.ts";
+import { type HuddleWay, huddleSitting, huddleWays } from "./benchLife.ts";
 import { bankBy } from "./bank.ts";
 import { BeatGrid } from "./beatGrid.ts";
 export { bankFrom } from "./bank.ts";
@@ -453,6 +455,9 @@ export type PlayerState = {
 	// On the bench just off the floor, a white towel of his own: round his
 	// neck, or in his hand (see benchLife.ts benchWorn, benchHeld.ts).
 	towel?: boolean;
+	// A coach with his board: on his knee in the huddle, in his hand there
+	// and back (see crew.ts huddleWalk, benchHeld.ts).
+	board?: boolean;
 };
 // His legs on a stride - its gait and how far through it - for so much of
 // them (0 to 1) under whatever his arms are doing.
@@ -2390,6 +2395,41 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 									stoppageAt(tl, act.t0) !== undefined)
 							? act.anim
 							: ownWay(act.anim, pid, act.t0);
+
+// Sat on his chair in the huddle, his own way of listening (see
+// benchLife.ts huddleWays) - all five's worked out once a huddle.
+const huddlesSat = new WeakMap<Huddle, Map<number, HuddleWay>>();
+const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
+	const h = tl.huddles?.find(
+		(x) =>
+			x.called <= act.t0 &&
+			x.t1 >= act.t1 &&
+			x.seats.some((s) => s.pid === pid),
+	);
+	if (!h) {
+		return { anim: act.anim, phase: loopPhase(t, 0.25, pid) };
+	}
+	let ways = huddlesSat.get(h);
+	if (!ways) {
+		ways = huddleWays(
+			h.seats.flatMap(({ pid }) => {
+				const sat = tl.tracks
+					.get(pid)
+					?.acts.find(
+						(a) => a.anim === act.anim && a.t0 >= h.called && a.t1 <= h.t1,
+					);
+				return sat ? [{ pid, t0: sat.t0, t1: sat.t1 }] : [];
+			}),
+			Math.round(h.called) + h.team,
+		);
+		huddlesSat.set(h, ways);
+	}
+	return huddleSitting(
+		ways.get(pid) ?? { anim: "benchLean" },
+		{ pid, t0: act.t0, t1: act.t1 },
+		t,
+	);
+};
 
 // A FINISH AT THE RIM FROM FILM (see moves/finish.ts): a filmed one that
 // goes its way, laid over his move - off the floor, the ball let go (thrown
@@ -6787,6 +6827,9 @@ const doingNow = (
 						? loopPhase(t, a.fps / a.n, pid)
 						: (t - act.t0) / 1000;
 		keys = filmedKeys(tl, tr, act, anim)?.keys;
+		if (anim === "chairSit") {
+			({ anim, phase } = huddleSat(tl, pid, act, t));
+		}
 		// (Filmed, its keys are laid over his move as the act goes through
 		// it: see moves/finish.ts.)
 		if (keys) {
