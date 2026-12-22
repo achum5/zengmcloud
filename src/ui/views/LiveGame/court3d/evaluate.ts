@@ -3383,8 +3383,9 @@ const watchYaw = (
 	fallback: number,
 ): number => {
 	const li = lastFirst(tr.looks, t);
-	if (li >= 0 && (!mv || tr.looks[li]![0] >= mv.t0)) {
-		return angleTo(here, tr.looks[li]![1], fallback);
+	const told = li >= 0 ? tr.looks[li]! : undefined;
+	if (told?.[1] && (!mv || told[0] >= mv.t0)) {
+		return angleTo(here, told[1], fallback);
 	}
 	const ball = ballNear(tl, t);
 	const seg = ballSegAt(tl, t);

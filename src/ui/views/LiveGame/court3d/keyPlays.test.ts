@@ -609,10 +609,8 @@ describe("3D key plays", () => {
 				}),
 			],
 		]);
-		vi.stubGlobal("window", {
-			localStorage: {
-				getItem: (k: string) => saved.get(k) ?? null,
-			},
+		vi.stubGlobal("localStorage", {
+			getItem: (k: string) => saved.get(k) ?? null,
 		});
 		try {
 			const s = getKeyPlays();

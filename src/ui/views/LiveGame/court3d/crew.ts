@@ -3293,9 +3293,13 @@ const photoState = (
 	const at = m.spot!;
 	const goal = { x: m.team === 0 ? 12 : COURT_W - 12, y: COURT_H / 2 };
 	const depth = m.team === 0 ? ball.x : COURT_W - ball.x;
-	const up = arenaShotAt(tl, t)
-		? 0
-		: smooth01((PHOTO_AT + PHOTO_BAND / 2 - depth) / PHOTO_BAND);
+	// (Down through a look round the building, nothing on - not the opening
+	// tip's: the ball is in play before that one is over.)
+	const look = arenaShotAt(tl, t);
+	const up =
+		look && look.kind !== "tip"
+			? 0
+			: smooth01((PHOTO_AT + PHOTO_BAND / 2 - depth) / PHOTO_BAND);
 	const anim: AnimName = up > 0 ? "kneelShoot" : "kneelLap";
 	return {
 		pid: m.pid,

@@ -634,7 +634,13 @@ export const runFrom = (tr: Track, c: number): number => {
 // A MAN'S RUNS IN THE GAME SO FAR AND IN THE PART PUT ON THE END OF IT (see
 // parts.ts's mergeCourt): those of the game so far begun before `c`, then
 // the part's from `c` on - nothing copied, each a stretch of its part's.
-export const joinedRuns = (a: Track, b: Track, c: number): PackedRuns => {
+// (`put`: a run of neither's between them - see parts.ts's putAt.)
+export const joinedRuns = (
+	a: Track,
+	b: Track,
+	c: number,
+	put?: Move,
+): PackedRuns => {
 	const pieces: RunPiece[] = [];
 	let n = 0;
 	const add = (runs: PackedRuns, from: number, to: number) => {
@@ -653,6 +659,10 @@ export const joinedRuns = (a: Track, b: Track, c: number): PackedRuns => {
 		}
 	};
 	add(a.runs!, 0, runFrom(a, c));
+	const cols = put && packRuns([put]);
+	if (cols) {
+		add(piecesOf(cols), 0, cols.n);
+	}
 	add(b.runs!, runFrom(b, c), b.runs!.n);
 	return { n, pieces, hint: 0 };
 };

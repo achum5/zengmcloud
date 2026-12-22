@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1766,
+		date: "2026-12-22",
+		text: "In 3D games the horn now goes right as the clock hits 0.0, not up to a second after. Clips, recaps and games opened partway through show every player exactly where the full game has him.",
+	},
+	{
 		n: 1765,
 		date: "2026-12-22",
 		text: "Full 3D games on phones are built about a fifth faster before they come up. The players' footwork is now worked out while you watch instead of all of it up front.",
