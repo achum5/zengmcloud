@@ -470,6 +470,22 @@ describe("a pick made on draft night", () => {
 		}
 	}, 60_000);
 
+	test("he and the commissioner meet with his face to the camera, over the commissioner's shoulder", () => {
+		for (const { take, scene } of scenes) {
+			const t = scene.night.meet + 300;
+			const him = scene.moment(t, bodyFor).players[0]!;
+			const comm = scene.castAt!(t).find((s) => s.pid === COMMISSIONER)!;
+			const { shot, rig } = scene.aim(t, false, scene.moment(t, bodyFor));
+			const { pos } = makeCamera(shot, 640, 360, rig);
+			const facing = (st: typeof him) =>
+				Math.cos(Math.atan2(pos.y - st.y, pos.x - st.x) - st.yaw);
+			assert.isAbove(facing(him), 0.8, name(take));
+			assert.isBelow(facing(comm), 0, name(take));
+			// (The camera up on the stage with them, not in its wall.)
+			assert.isAbove(pos.y, STAGE.y0 + 0.3);
+		}
+	});
+
 	test("nobody working a game is on the floor, and there is no ball to be seen", () => {
 		const { scene } = scenes[0]!;
 		const roles: CrewRole[] = [

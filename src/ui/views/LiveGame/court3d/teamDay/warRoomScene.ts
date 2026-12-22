@@ -1414,7 +1414,7 @@ export const stageWarRoom = ({
 	} else if (close.length > 2) {
 		shots.push({ ms: 7000, cam: close.slice(2) });
 	}
-	return assemble({ placed, cast, shots });
+	return assemble({ placed, cast, shots, walls: room });
 };
 
 // (The draft night's moment, where it is round the minute: for the tests.)

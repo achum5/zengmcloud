@@ -421,7 +421,7 @@ export const stageHotel = ({
 			),
 		);
 	}
-	return assemble({ placed, cast, shots });
+	return assemble({ placed, cast, shots, walls: room });
 };
 
 // (Its lobby, for the tests: the elevators' hall.)
