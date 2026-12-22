@@ -42,6 +42,7 @@ describe("street clothes sat down", () => {
 		const s = m.street!;
 		const body = bodyOf();
 		const H = body.H;
+		const hip = body.hipH / H;
 		const cam = makeCamera({ x: 47, width: 30, y: 24 }, 640, 360, MAIN_RIG);
 		const look: Look = {
 			kit: kitsFor(undefined, undefined)[0]!,
@@ -248,7 +249,12 @@ describe("street clothes sat down", () => {
 				const up = ways(standing, BT);
 				const under = pointsOf(bottom).filter((q) => {
 					const u = standing[q * 3 + 2]! / H;
-					return u > 0.38 && u < 0.52 && met(standing, TT, q, up) < 0.08 * H;
+					// (From under his seat to his waist, as high as his legs have it.)
+					return (
+						u > 0.93 * hip &&
+						u < 0.07 + hip &&
+						met(standing, TT, q, up) < 0.08 * H
+					);
 				});
 				for (const P of sat) {
 					const out = ways(P, BT);
