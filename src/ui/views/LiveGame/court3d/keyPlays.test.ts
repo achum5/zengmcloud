@@ -1,6 +1,7 @@
 import { assert, describe, test, vi } from "vitest";
 import { compile, fakeGame, gidOf } from "./testGame.ts";
 import {
+	FINISH_MS,
 	getKeyPlays,
 	KEY_PLAY_DEFAULTS,
 	LAST_SHOT_S,
@@ -308,7 +309,9 @@ describe("3D key plays", () => {
 
 	// The length spread through the game: every quarter its share, not most
 	// of it on the fourth (however good its plays, and decided or not). (The
-	// game's last seconds and the final, always in it, aside.)
+	// game's last seconds and the final, always in it, aside: the time set
+	// aside for them, not all of the last stretch - a play of the fourth's
+	// own can run on into it.)
 	test("every quarter gets its share of the length", () => {
 		const { tl: game, events: lines } = four;
 		// Where each quarter starts on the timeline.
@@ -325,11 +328,12 @@ describe("3D key plays", () => {
 				{ rate: 1, numPeriods: 4 },
 			);
 			const per = [0, 0, 0, 0];
-			for (const s of plan.slice(0, -1)) {
+			for (const s of plan) {
 				for (let t = s.t0; t < s.t1; t += 50) {
 					per[quarterAt(t)]! += Math.min(50, s.t1 - t) / fastAt(game, t);
 				}
 			}
+			per[3]! -= FINISH_MS;
 			const all = per.reduce((a, b) => a + b, 0);
 			per.forEach((ms, q) => {
 				assert.isAbove(ms / all, 0.15, `${minutes} min, Q${q + 1}`);
