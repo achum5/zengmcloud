@@ -2500,7 +2500,7 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 							// later in it than his own way's snap allows for - and
 							// one handed on with the ball dead is no time for it.)
 							(act.anim === "pass" || act.anim === "passBounce") &&
-							  (act.t1 - act.t0 > PASS_OWN_MS ||
+							  ((!act.clock && act.t1 - act.t0 > PASS_OWN_MS) ||
 									stoppageAt(tl, act.t0) !== undefined)
 							? act.anim
 							: act.lobbed === undefined
@@ -7128,11 +7128,9 @@ const doingAt = (
 const BACK_MS = 240;
 // How far through his move he is, his act that far through its time (see
 // Act.clock): as far as its time, unless it says otherwise.
-const actClock = (act: Act, u: number): number => {
-	const k = act.clock;
-	if (!k || k.length === 0) {
-		return u;
-	}
+const actClock = (act: Act, u: number): number =>
+	act.clock && act.clock.length > 0 ? atClock(act.clock, u) : u;
+export const atClock = (k: NonNullable<Act["clock"]>, u: number): number => {
 	if (u <= k[0]![0]) {
 		return k[0]![1];
 	}

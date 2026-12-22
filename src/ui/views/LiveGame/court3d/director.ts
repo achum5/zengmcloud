@@ -354,16 +354,15 @@ import { upFloorPace } from "./upFloor.ts";
 import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
 import { OUTLET_CATCH_PACE, outletMeet, outletRelease } from "./outletCatch.ts";
 import {
-	OVER_CLEAR,
+	OVER_ROOM,
 	OVER_ENDS,
-	loftAirFor,
-	loftOver,
 	offAt,
 	overAirFor,
 	passSide,
 	passWay,
 } from "./learned/overTop.ts";
 import { lobAir } from "./learned/lobs.ts";
+import { passAirMs, passRoll } from "./learned/passAir.ts";
 import { type LaneSet, setOnTheLane } from "./laneSet.ts";
 
 // How far a point is from the segment a-b (feet).
@@ -1264,11 +1263,6 @@ const INTRO_RUN = 17;
 const WALK = 6;
 // Not a pace but a jab: one quick lunge of a step (see liven).
 const JAB = 0;
-// A pass: this fast (feet a second) on top of a moment for it to get going.
-// Hand to hand that is 29-37 ft/s over 13-30 feet - 9-11 m/s, a good
-// player's chest pass, not a lob of one.
-const PASS_FTPS = 46;
-const PASS_BASE_MS = 100;
 // An official gives a man the ball off a bounce from closer than this
 // (feet), and throws it to him from further.
 const OFFICIAL_BOUNCE = 26;
@@ -2839,8 +2833,9 @@ const lastFirst = (
 	return ans;
 };
 
-const passMs = (d: number) =>
-	Math.min(1500, Math.max(220, PASS_BASE_MS + (d * 1000) / PASS_FTPS));
+// (How long a pass between two men this far apart is in the air, as a middling
+// one is thrown: see learned/passAir.ts.)
+const passMs = (d: number) => passAirMs("straight", d, 0.5);
 
 type PassStyle = "chest" | "bounce" | "overhead" | "lob";
 
@@ -3233,26 +3228,33 @@ const ROOM_MISSED_3 = [0.02, 0.12, 0.38, 0.48] as const;
 // man drawn all alone left so only if his man is off helping.)
 const ROOM_MADE_3_LIVE = [0.01, 0.06, 0.53, 0.4] as const;
 const ROOM_MISSED_3_LIVE = [0.02, 0.1, 0.58, 0.3] as const;
+// (And one from in the post, in or out: his man is on him as he backs him
+// down - 384 NBA shots from 4 to 11 ft by a man who had had it a while, 10
+// SportVU games: 2.6 ft off in the middle, one in 25 left alone.)
+const ROOM_POST = [0.54, 0.3, 0.12, 0.04] as const;
 // How much room a jumper gets (an index into ROOM_FT): the same draw for the
 // shot wherever it is asked for.
 const roomFor = (
 	shooter: number,
 	release: number,
-	three: boolean,
+	zone: string,
 	made: boolean,
 	live: boolean,
 ): number => {
-	const odds = three
-		? made
-			? live
-				? ROOM_MADE_3_LIVE
-				: ROOM_MADE_3
-			: live
-				? ROOM_MISSED_3_LIVE
-				: ROOM_MISSED_3
-		: made
-			? ROOM_MADE
-			: ROOM_MISSED;
+	const odds =
+		zone === "three"
+			? made
+				? live
+					? ROOM_MADE_3_LIVE
+					: ROOM_MADE_3
+				: live
+					? ROOM_MISSED_3_LIVE
+					: ROOM_MISSED_3
+			: zone === "lowPost"
+				? ROOM_POST
+				: made
+					? ROOM_MADE
+					: ROOM_MISSED;
 	let room = 0;
 	for (let x = hash01(shooter * 5 + 2, release); room < 3; room++) {
 		x -= odds[room]!;
@@ -10460,16 +10462,29 @@ class Director {
 				: goes === "over"
 					? "overhead"
 					: (style ?? (goes === "bounce" ? "bounce" : "chest"));
-		// (A good passer puts zip on it; a poor one floats it.)
-		const zip = this.byPassing(from, 1, 1.15, 0.9);
 		// A lob goes up and comes down to him over his man - in the air as
 		// long as an NBA lob that long (see lobAir in learned/lobs.ts), or,
 		// longer than any of those, as an NBA pass that long: not floated
 		// most of twice as long as a pass, up 20 ft and more from half court.
+		// (Any other, thrown as hard as NBA passes that far apart are, up over
+		// the top as well: on a line, not floated - and the better a passer,
+		// the more zip on it. See learned/passAir.ts.)
 		let flight =
-			(kind === "lob"
-				? Math.max(lobAir(d), passMs(d))
-				: passMs(d) * (kind === "bounce" ? 1.15 : 1)) * zip;
+			kind === "lob"
+				? Math.max(lobAir(d), passMs(d)) * this.byPassing(from, 1, 1.15, 0.9)
+				: passAirMs(
+						kind === "overhead"
+							? "over"
+							: kind === "bounce"
+								? "bounce"
+								: "straight",
+						d,
+						passRoll(
+							hash01(from * 97 + to, Math.round(t)),
+							this.level(from, "pss"),
+						),
+						near,
+					);
 		// Over the top, in the air long enough to go up over the top of each
 		// of theirs under its way, as tall as he is - let go from as high as
 		// the passer's arms take it, to as high as the catcher's reach: not
@@ -10478,21 +10493,6 @@ class Director {
 		if (over && d > 0) {
 			const let0 = overheadHeights(this.builtOf(from)).let;
 			const caught = overheadHeights(this.builtOf(to)).caught;
-			// (And lofted over them as high as NBA ones went: see loftOver.)
-			if (kind === "overhead") {
-				flight = Math.max(
-					flight,
-					Math.min(
-						OVER_AIR_MOST,
-						loftAirFor(
-							overheadHeights().crown +
-								loftOver(hash01(from * 97 + to, Math.round(t)), d, near),
-							let0,
-							caught,
-						),
-					),
-				);
-			}
 			for (const pid of this.lineup[(1 - this.teamOf(from)) as Side]) {
 				const P = this.posOf(pid);
 				const u = ((P.x - a.x) * (b.x - a.x) + (P.y - a.y) * (b.y - a.y)) / d;
@@ -10506,7 +10506,7 @@ class Director {
 							overAirFor(
 								overheadHeights(this.builtOf(pid)).crown +
 									BALL_R +
-									OVER_CLEAR -
+									OVER_ROOM -
 									(let0 + ((caught - let0) * u) / d),
 								u / d,
 							),
@@ -18051,8 +18051,16 @@ class Director {
 			(style === "chest" || style === "bounce" ? 0 : OVERHEAD_WIND);
 		const flight = (d: number) =>
 			style === "lob"
-				? Math.max(750, passMs(d) * 1.7)
-				: passMs(d) * (style === "chest" || style === "overhead" ? 1 : 1.15);
+				? Math.max(lobAir(d), passMs(d))
+				: passAirMs(
+						style === "chest"
+							? "straight"
+							: style === "bounce"
+								? "bounce"
+								: "over",
+						d,
+						0.5,
+					);
 		// Thrown now, it would find him stood there.
 		const now = Math.max(t, this.free.get(passer) ?? 0);
 		if (
@@ -19655,7 +19663,7 @@ class Director {
 					? roomFor(
 							shooter,
 							gather + dur * J.release,
-							zone === "three",
+							zone,
 							plan.kind === "make",
 							this.possession,
 						)
@@ -20148,7 +20156,7 @@ class Director {
 				let room = roomFor(
 					shooter,
 					release,
-					zone === "three",
+					zone,
 					plan.kind === "make",
 					this.possession,
 				);
@@ -20206,6 +20214,7 @@ class Director {
 						close ? 0 : CLOSE_LATE[room]!,
 						undefined,
 						close ? (drift ?? this.posOf(shooter)) : lands,
+						zone === "lowPost",
 					);
 				}
 				// (Anybody else of theirs right there goes up with him - see
@@ -20834,6 +20843,9 @@ class Director {
 		outAt?: number,
 		// Where the shooter comes down, if not where he goes up from.
 		down?: Pt,
+		// Or, on a man backing him down in the post, no shot he has to read
+		// first: on his way in time to be there on him, wherever he was.
+		onHis = false,
 	) {
 		const P = this.posOf(shooter);
 		// A sharp defender is out on him in time and right up on him; a poor
@@ -20896,6 +20908,13 @@ class Director {
 			(thrown === undefined
 				? gather - 200
 				: Math.min(gather - 200, thrown + this.read(d))) + late;
+		if (onHis) {
+			const since = pass?.kind === "fly" ? pass.t0 + this.read(d) : -Infinity;
+			for (let n = 0; n < 3; n++) {
+				const need = runMs(dist(this.posAt(d, sees), C), CLOSE_RUN, 0, BURST);
+				sees = Math.min(sees, Math.max(since, release - 60 - need));
+			}
+		}
 		// Up at a fake and on by him: after him as soon as he is down.
 		const flew = this.flyBy.get(d);
 		this.flyBy.delete(d);

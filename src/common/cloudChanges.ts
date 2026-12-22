@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1860,
+		date: "2026-12-22",
+		text: "3D games: passes are thrown like NBA passes now, hard and on a line instead of floated. How fast each one goes comes from more than 4,000 real NBA passes, by distance, and better passers put more on it. Players also load the ball at the hip before they let it go.",
+	},
+	{
 		n: 1859,
 		date: "2026-12-22",
 		text: "3D games: players move on their feet like real NBA players, with and without the ball. No more tapping their toes: steps are longer and slower, the foot folds up behind them as they run, and going sideways they push off, glide and close instead of pattering. Every step's length, speed and foot lift is matched to real game film.",

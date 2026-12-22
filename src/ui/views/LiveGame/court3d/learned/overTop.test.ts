@@ -1,9 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { GRAVITY } from "../evaluate.ts";
 import {
 	bounceOdds,
-	loftAirFor,
-	loftOver,
 	overOdds,
 	offAt,
 	passSide,
@@ -71,28 +68,5 @@ describe("the way a pass goes", () => {
 		// (Off it by all of that as he lets it go, none as it is caught.)
 		expect(offAt(SIDE_OUT, 1, 16)).toBe(SIDE_OUT);
 		expect(offAt(SIDE_OUT, 16, 16)).toBe(0);
-	});
-	test("lofted over them as high as NBA ones, higher over a man under it", () => {
-		const median = (len: number, near: number) => loftOver(0.5, len, near);
-		expect(median(18, 0.5)).toBeGreaterThan(3);
-		expect(median(18, 0.5)).toBeLessThan(3.6);
-		expect(median(18, 0.5)).toBeGreaterThan(median(18, 1.5));
-		expect(median(18, 1.5)).toBeGreaterThan(median(18, 3));
-		expect(median(18, 3)).toBeGreaterThan(median(18, Infinity));
-		expect(median(45, 3)).toBeGreaterThan(median(18, 3) * 1.5);
-		// (Never down at his hair, whatever the roll.)
-		for (let k = 0; k <= 20; k++) {
-			for (const near of [0.5, 1.5, 3, 5, Infinity]) {
-				expect(loftOver(k / 20, 12, near)).toBeGreaterThan(0.6);
-				expect(loftOver(k / 20, 12, near)).toBeLessThan(7.2);
-			}
-		}
-	});
-	test("in the air as long as it takes to go up there and come down", () => {
-		// (Up 2 ft and down 2 ft, under gravity.)
-		const T = loftAirFor(8, 6, 6) / 1000;
-		expect((GRAVITY * T * T) / 8).toBeCloseTo(2, 6);
-		expect(loftAirFor(8, 6, 4)).toBeGreaterThan(loftAirFor(8, 6, 6));
-		expect(loftAirFor(5, 6, 6)).toBe(0);
 	});
 });

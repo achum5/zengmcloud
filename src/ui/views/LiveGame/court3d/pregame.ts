@@ -31,6 +31,7 @@ import {
 	touchHeard,
 	turnsOf,
 } from "./physics.ts";
+import { quickPass } from "./passHands.ts";
 import { JUMPER, releaseAt, type Body } from "./poses.ts";
 import type { CourtFit, Shot } from "./camera.ts";
 import type { Moment } from "./scene.ts";
@@ -193,6 +194,7 @@ class Part {
 			t0: start,
 			t1: start + RELEASE_MS + 180,
 			anim: "pass",
+			clock: quickPass(),
 			look: { ...B },
 		});
 		const release = start + RELEASE_MS;

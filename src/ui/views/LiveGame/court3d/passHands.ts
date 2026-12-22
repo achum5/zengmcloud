@@ -2,7 +2,7 @@ import type { Act, BallSeg, CourtTimeline, Track } from "./director.ts";
 import { floorSpotTo, yawTarget } from "./evaluate.ts";
 import type { Pt } from "./geometry.ts";
 import { AROUND_ROOM, OVER_ENDS } from "./learned/overTop.ts";
-import type { AnimName } from "./poses.ts";
+import { type AnimName, PASS_LOADED } from "./poses.ts";
 
 // WHICH HAND A PASS LEAVES, AND FROM WHERE. A pass not up over the top goes
 // on a line from the ball as he lets it go to the other man's hands - and
@@ -91,15 +91,20 @@ const AS_IS = 0.15;
 const REACH_MOST = 3;
 // Looked at every this far on its way (ft).
 const LOOK = 0.7;
-// The ball out to his side before he lets it go there: as long as this,
-// where he has had it in his hands for it (ms) - let go this far through it.
-const TAKE_OUT = 200;
+// The ball drawn back beside his hip, or out to his side, before he lets it
+// go: as long as this, where he has had it in his hands for it (ms: film of
+// NBA passers, 0.2 to 0.25 s) - let go this far through it.
+const TAKE_OUT = 240;
 const LET = 0.4;
+// With less time than this for it (ms) it goes from where he holds it.
+const LOAD_LEAST = 130;
 
 // (Down at the floor, ft: not tipped on off a man's hand up there.)
 const FLOOR = 1;
 
 const FLAT = new Set<AnimName>(SIDES.keys());
+// (Handed over, tossed back, thrown away: a flick from where he holds it.)
+const PLAIN = new Set<AnimName>(["pass", "passBounce"]);
 
 export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
 	const ball = tl.ball;
@@ -143,6 +148,35 @@ export const passHands = (tl: CourtTimeline, from = -Infinity): void => {
 		}
 		pick(tl, men, passer, catcher, act, i, seg.t0, on.t1, at);
 	}
+	for (const tr of men) {
+		for (const act of tr.acts) {
+			if (act.t1 > from && !act.clock && PLAIN.has(act.anim)) {
+				loaded(act, act.t0 + LET * (act.t1 - act.t0));
+			}
+		}
+	}
+};
+
+// A quick flick's clock, no load to it (see loaded).
+export const quickPass = (): NonNullable<Act["clock"]> => [
+	[0, PASS_LOADED],
+	[LET, LET],
+	[1, 1],
+];
+
+// His act's clock, the ball let go at t0: all of the load where there is
+// time for it, straight out from it where there is none.
+const loaded = (act: Act, t0: number): void => {
+	const wind = t0 - act.t0;
+	const late = Math.min(
+		1,
+		Math.max(0, (TAKE_OUT - wind) / (TAKE_OUT - LOAD_LEAST)),
+	);
+	act.clock = [
+		[0, PASS_LOADED * late],
+		[wind / (act.t1 - act.t0), LET],
+		[1, 1],
+	];
 };
 
 const pick = (
@@ -288,18 +322,18 @@ const pick = (
 			taking!.mirror = true;
 		}
 	}
-	if ((left ? -let_.s : let_.s) === now) {
-		return;
+	if ((left ? -let_.s : let_.s) !== now) {
+		act.anim = bounce ? let_.bounce : let_.straight;
+		if (left) {
+			act.mirror = true;
+		} else {
+			delete act.mirror;
+		}
 	}
-	act.anim = bounce ? let_.bounce : let_.straight;
-	if (left) {
-		act.mirror = true;
-	} else {
-		delete act.mirror;
-	}
-	// The ball taken out there first, as long as he has had it in his hands
-	// and nothing else of his is in the way of it - let go just when it was.
-	if (let_.s > 0 && held.kind === "hold" && held.style === "hold") {
+	// The ball taken back, or out there, first, as long as he has had it in
+	// his hands and nothing else of his is in the way of it - let go just when
+	// it was.
+	if (held.kind === "hold" && held.style === "hold") {
 		const start = passer.acts.reduce(
 			(m, a) => (a !== act && a.t0 < act.t0 && a.t1 > m ? a.t1 : m),
 			Math.max(held.t0, t0 - TAKE_OUT),
@@ -309,9 +343,5 @@ const pick = (
 			passer.acts.sort((a, b) => a.t0 - b.t0);
 		}
 	}
-	act.clock = [
-		[0, 0],
-		[(t0 - act.t0) / (act.t1 - act.t0), LET],
-		[1, 1],
-	];
+	loaded(act, t0);
 };

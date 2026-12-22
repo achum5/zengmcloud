@@ -36,10 +36,13 @@ describe("3D finishes at the rim", () => {
 		"a long offensive board gets a dribble before the putback",
 		{ timeout: 60_000 },
 		() => {
-			const { tl, events } = compile("c", 50);
-			const putters = events
-				.filter((e) => e.type === "fgPutBack")
-				.map((e) => tl.tracks.get(e.pid as number)!);
+			// (Which boards come long differs by game: one in three to a half.)
+			const putters = ["b", "c", "d"].flatMap((seed) => {
+				const { tl, events } = compile(seed, 50);
+				return events
+					.filter((e) => e.type === "fgPutBack")
+					.map((e) => tl.tracks.get(e.pid as number)!);
+			});
 			const radius = (p: { x: number; y: number }) =>
 				dist(
 					{ x: Math.min(p.x, COURT_W - p.x), y: p.y },
