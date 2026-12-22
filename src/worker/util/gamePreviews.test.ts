@@ -70,6 +70,24 @@ describe("a game to come's headline", () => {
 		assert.notMatch(at(0.5).headline, /catch/);
 	});
 
+	test("a standings race is one conference's, never two", () => {
+		// (Told in any of its ways, headline or under it.)
+		const told = (awayTid: number) =>
+			Array.from({ length: 12 }, (_, gid) =>
+				previewOf(
+					game(
+						side(0, "Rivers", { rank: 2, gb: 1, won: 30, lost: 15 }),
+						side(awayTid, "Bankers", { rank: 3, gb: 2, won: 29, lost: 16 }),
+						{ gid },
+					),
+				),
+			)
+				.flatMap((p) => [p.headline, ...(p.also ?? [])])
+				.join("\n");
+		assert.match(told(2), /in the East/);
+		assert.notMatch(told(3), /in the (East|West)|apart|jockey/);
+	});
+
 	test("the season's first games: no records or averages made much of", () => {
 		const p = previewOf(
 			game(
