@@ -493,7 +493,7 @@ describe("3D: a game staged a period at a time", () => {
 			0,
 			(done) => told.push(done),
 			new AbortController().signal,
-			0,
+			() => 0,
 		);
 		assert.strictEqual(how, "staged");
 		assert.strictEqual(told.at(-1), 1);

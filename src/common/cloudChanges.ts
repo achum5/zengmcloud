@@ -16,9 +16,49 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1744,
+		n: 1752,
 		date: "2026-12-22",
 		text: "3D games: a player's arms no longer go through the man next to him. Shoulder to shoulder on a box-out, a screen or a drive, his arm folds in front of him or rests along the other player, the way it does in a real game.",
+	},
+	{
+		n: 1751,
+		date: "2026-12-22",
+		text: "The lead-in before a 3D game lists each team's starters the way TV does: guards first, the center last.",
+	},
+	{
+		n: 1750,
+		date: "2026-12-22",
+		text: "In 3D games, big men now set most of the ball screens instead of guards, and they roll to the rim more often: 36 in 100 screens, up from 30 (the NBA does 50). A man who starts a roll goes all the way instead of stopping short.",
+	},
+	{
+		n: 1749,
+		date: "2026-12-22",
+		text: "3D heads look human from every side, not ape-like. Skulls, jaws, necks, noses, mouths and chins are now laid out to real human measurements, and players still look like their drawn faces.",
+	},
+	{
+		n: 1748,
+		date: "2026-12-22",
+		text: "Fast breaks are really fast now: after a steal or a defensive rebound, teams sometimes shoot within a few seconds, about as often as NBA teams do, mostly at the rim or from three. Scoring, pace and everybody's stats stay where they were. In the box score, lineups no longer lose some of their minutes and points after a substitution in the middle of a possession.",
+	},
+	{
+		n: 1747,
+		date: "2026-12-22",
+		text: "3D games on phones are ready much sooner. Skip shows up once the first part of the game is built, not the whole game, and the rest is built behind the lead-in or while you watch.",
+	},
+	{
+		n: 1746,
+		date: "2026-12-22",
+		text: "3D games come on like a TV broadcast, in one go: the city from the air, the matchup, the story cards, the title, then two team-color doors that open on the arena. Phones get their game ready behind it, and computers get the same lead-in. Skip shows up as soon as the game is ready and goes straight to the tip.",
+	},
+	{
+		n: 1745,
+		date: "2026-12-22",
+		text: "3D games: teams throw it in close to the basket early in a play, only to pass it back out, about a third less often. Players also catch passes where they've had time to get to, and aren't sent off to set a screen just as the ball is coming to them.",
+	},
+	{
+		n: 1744,
+		date: "2026-12-22",
+		text: "3D games: ball handlers bring the ball up the floor in the lanes NBA guards use, up either side as well as the middle, instead of straight up the middle every time. Guards come back for the throw-in, turn, and are on their way up the floor as they catch it.",
 	},
 	{
 		n: 1743,

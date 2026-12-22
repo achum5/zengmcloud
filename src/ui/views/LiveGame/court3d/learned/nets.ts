@@ -195,6 +195,14 @@ export type Settings = {
 	// and 1: off.)
 	earlyTouch?: number;
 	lastPassW?: number;
+	// (A man not to shoot it caught as far out as NBA ones were, where the
+	// planner has him in closer - catchWhere.ts; on if unsaid, 0 off.)
+	catchWhere?: number;
+	// (And where he can be by then, as he is going; the same.)
+	catchReach?: number;
+	// (An action still to start let go, all in it with it, when the ball is
+	// to move without it - engine.ts dropNext; on if unsaid, 0 off.)
+	dropPlans?: number;
 	// (A pass picked as likely as the planner's timing for it fits the time
 	// it may be caught in - engine.ts samplePlan; on if unsaid, 0 off.)
 	planFit?: number;
@@ -276,6 +284,11 @@ export type Settings = {
 	handoffs?: number;
 	// (What the offense runs, how often: engine.ts ACT_ODDS if unsaid.)
 	actOdds?: number[];
+	// (Who sets the ball screens, by how many of his mates are taller, and how
+	// hard he is kept to his place after it: engine.ts SCR_WHO and SCR_OFF_W if
+	// unsaid.)
+	scrWho?: number[];
+	scrOffW?: number;
 	// (A look halfway through a man's move, nothing new since he chose it,
 	// leans to where he is going - engine.ts CONT_SIG: how near a move's
 	// start goes to his way to count, ft; 0 off, every look draws afresh.)

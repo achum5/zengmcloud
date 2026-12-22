@@ -21,6 +21,7 @@ import {
 	stagedFully,
 } from "./follow.ts";
 import { type KeySegment, planKeyPlays } from "./keyPlays.ts";
+import { startersAt } from "./leadIn.ts";
 import { fullsSeen } from "./memory.ts";
 import {
 	readyLineOf,
@@ -66,6 +67,8 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // longer than this - see start.)
 const START_SAY_MS = 2000;
 const START_SAY_MOST_MS = 60_000;
+// (The lead-in's headshots taken this long, ms, before their graphic is up.)
+const HEADS_BEFORE = 800;
 // (The middle of a man's face, a share of his height up him, stood.)
 const FACE_UP = 0.905;
 
@@ -94,14 +97,16 @@ export type GameOf = {
 	starters: [number[], number[]];
 	keys: [number | undefined, number | undefined];
 	stake: readonly [number, number];
-	// The lead-in's graphics already up while it was built (see
-	// BuildShow.tsx): its own from the look over the building.
-	seen: boolean;
+	// Skipped to its tip already, before the court was on the page (see
+	// Court3D.tsx): no pregame show.
+	straight: boolean;
 	// A clip built before anything of its picture is drawn (see
 	// stageCourt.ts A CLIP FIRST).
 	clipFirst: boolean;
-	// Its starters called out one by one (see leadIn.ts LeadInPace).
+	// Its lead-in's running order: its starters called out one by one, a
+	// brief one (see leadIn.ts LeadInPace).
 	calls: boolean;
+	brief: boolean;
 	// Where across the picture each side's starters' graphic leaves it clear
 	// (see leadIn.ts startersClear).
 	clear: [number, number];
@@ -132,9 +137,10 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	sameList(a.starters[1], b.starters[1]) &&
 	sameList(a.keys, b.keys) &&
 	sameList(a.stake, b.stake) &&
-	a.seen === b.seen &&
+	a.straight === b.straight &&
 	a.clipFirst === b.clipFirst &&
 	a.calls === b.calls &&
+	a.brief === b.brief &&
 	sameList(a.clear, b.clear) &&
 	a.build === b.build &&
 	a.clock === b.clock;
@@ -193,6 +199,8 @@ export type HeadsPlan = {
 	sides: [number[], number[]];
 	done: [boolean, boolean];
 	at: number;
+	// (None taken from so far into the lead-in: their graphic's turn next.)
+	until: number;
 };
 
 // WHAT THE FRAMES GO BY OF THE GAME, and what they tell it.
@@ -201,11 +209,10 @@ export type CourtGame = {
 	live: CourtLive;
 	roster: RosterPlayer[];
 	stake: readonly [number, number];
-	// The pregame show on, its lead-in's open first, the lead-in's own
-	// time, the men it is in close on, and the picture up out of black yet;
-	// the lead-in's headshots to take.
+	// The pregame show on, its lead-in's own time, the men it is in close
+	// on, and the picture up out of black yet; the lead-in's headshots to
+	// take.
 	showOn: boolean;
-	leadInOpen: boolean;
 	leadInAt: number;
 	closeOn: readonly number[];
 	pictureUp: boolean;
@@ -285,9 +292,10 @@ const NO_GAME: GameOf = {
 	starters: [[], []],
 	keys: [undefined, undefined],
 	stake: [0, 0],
-	seen: false,
+	straight: false,
 	clipFirst: false,
 	calls: false,
+	brief: false,
 	clear: [0.5, 0.5],
 	build: "?",
 	clock: undefined,
@@ -398,7 +406,6 @@ export const makeCourtGame = ({
 		roster: [],
 		stake: [0, 0],
 		showOn: false,
-		leadInOpen: false,
 		leadInAt: Infinity,
 		closeOn: [],
 		pictureUp: false,
@@ -452,6 +459,7 @@ export const makeCourtGame = ({
 					!m.scene &&
 					!m.clock &&
 					!m.gym &&
+					!m.straight &&
 					m.until === undefined &&
 					!c.along &&
 					m.gid !== undefined &&
@@ -595,7 +603,7 @@ export const makeCourtGame = ({
 						readyAt = t;
 					}
 					showAhead(plan, t, readyAt);
-					const lt = leadInTime(plan, t, g.pictureUp, heard.controls.covered);
+					const lt = leadInTime(plan, t, g.pictureUp, !!heard.controls.cover);
 					g.leadInAt = lt;
 					say({ k: "leadIn", t: lt });
 				},
@@ -781,6 +789,7 @@ export const makeCourtGame = ({
 				showWanted,
 				hasEvents,
 				game.calls,
+				game.brief,
 				...game.clear,
 			])
 		) {
@@ -788,7 +797,6 @@ export const makeCourtGame = ({
 			showOver = false;
 			planned += 1;
 			g.headsPlan = undefined;
-			g.leadInOpen = false;
 			dirty = true;
 			// (Only what would stage: a game whose play-by-play is this
 			// roster's.)
@@ -801,23 +809,22 @@ export const makeCourtGame = ({
 						plan = planShow(roster, gid ?? 0, {
 							starters: [game.starters[0], game.starters[1]],
 							keys: [game.keys[0], game.keys[1]],
-							seen: game.seen,
-							calls: game.calls,
+							order: { calls: game.calls, brief: game.brief },
 							clear: [game.clear[0], game.clear[1]],
 						});
 					} catch (error) {
 						console.error("3D pregame show failed to stage", error);
 					}
 				}
-				g.leadInOpen = !!plan?.leadIn;
 				if (plan) {
 					showPlan = plan;
-					// (Its starters' headshots, taken under the open.)
+					// (Its starters' headshots, taken before their graphic is up.)
 					g.headsPlan = {
 						n: planned,
 						sides: [game.starters[0], game.starters[1]],
 						done: [false, false],
 						at: 0,
+						until: startersAt(plan.leadIn?.order) - HEADS_BEFORE,
 					};
 					g.leadInAt = 0;
 				} else {

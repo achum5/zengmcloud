@@ -47,7 +47,7 @@ test("how far off his way a man may be goes with his draw and his pace", () => {
 
 test("defenders and offense on the run are stopped far less often", () => {
 	// (Of the tenths at 6 ft/s or more, those where 0.4 s on he is going under
-	// 1 ft/s that way.)
+	// 1 ft/s that way. Many tries at each: the offense is few such tenths.)
 	const stopped = (goOnW: number | undefined) => {
 		const count = [0, 0];
 		const all = [0, 0];

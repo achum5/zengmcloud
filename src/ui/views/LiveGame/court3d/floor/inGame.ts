@@ -1138,6 +1138,10 @@ const CUT_ON = 2.5;
 const KEEP_UP = 1;
 // (Going along that, his pace brought round to it this quickly, 1/s.)
 const CUT_KV = 4;
+// The man with the ball does not cut across to where he takes it: the way he
+// takes it is the play - out to his lane, up it, round a man. Back onto it as
+// soon as he gets there going this much (ft/s) quicker than it goes.
+const CARRY_ON = 4;
 // HIS OWN RUN across to it - not after the ball, not on the director's
 // moves: with his own body (possession/body.ts, his speed and quickness),
 // as hard as the pace across to it asks of him (see movement.ts effortFor),
@@ -3279,6 +3283,8 @@ export const spliceFloor = (
 		// The steps (from the shot) he has to be there by: the ball picked
 		// up, caught, thrown.
 		meets: number[];
+		// (And while he has the ball, from which step to which.)
+		carries: [number, number][];
 		// The step whose spot he is cutting across to (see CUT_ACROSS): set
 		// off for it, he gets there - not after a spot that keeps on ahead
 		// of him.
@@ -3832,6 +3838,8 @@ export const spliceFloor = (
 			const down = top + (hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS);
 			dirTo(down);
 			const G = leg(down);
+			const offX = G.x - dirX;
+			const offY = G.y - dirY;
 			// (Off up the floor with it himself, on his own run from as he sets
 			// off, the same as the rest.)
 			const off =
@@ -3839,7 +3847,7 @@ export const spliceFloor = (
 			const ms = Math.min(
 				SETTLE_MOST,
 				Math.max(1, off - down),
-				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
+				Math.max(SETTLE, Math.hypot(offX, offY) * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
 				if (way && t <= go) {
@@ -3849,9 +3857,12 @@ export const spliceFloor = (
 				if (t <= down) {
 					return q;
 				}
+				// (On his way up the floor as the director has him going, from where
+				// he came down with it - what he is off that by given back as he
+				// goes, not stood under the rim till he is let go of it.)
 				dirTo(t);
-				const w = ease(Math.min(1, (t - down) / ms));
-				return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
+				const k = 1 - ease(Math.min(1, (t - down) / ms));
+				return { x: dirX + offX * k, y: dirY + offY * k };
 			};
 			if (way) {
 				leave = (p2, v2, t) => {
@@ -3939,9 +3950,25 @@ export const spliceFloor = (
 			path.push(q);
 		}
 		const meets: number[] = [];
+		// (And while he has it - one hold of it however many ways he dribbles
+		// it: his own way with it, from the first step to the last.)
+		const carries: [number, number][] = [];
+		let had = false;
 		for (const s of tl.ball) {
 			if (s.t0 > end + CUT_AHEAD) {
 				break;
+			}
+			const last = carries.at(-1);
+			if (last && had) {
+				last[1] = Math.round((s.t0 - R) / STEP);
+			}
+			const on = had;
+			had = s.kind === "hold" && s.pid === pid;
+			if (had && on) {
+				continue;
+			}
+			if (had) {
+				carries.push([Math.round((s.t0 - R) / STEP), Infinity]);
 			}
 			const touch =
 				s.kind === "hold"
@@ -4037,6 +4064,7 @@ export const spliceFloor = (
 			path,
 			len,
 			meets,
+			carries,
 			react,
 			a0,
 			air,
@@ -4123,9 +4151,21 @@ export const spliceFloor = (
 							j < c.hold ? c.hold : Infinity,
 						);
 						let least = Infinity;
+						// (The ball his: back onto the way he takes it - see
+						// CARRY_ON.)
+						const his = c.carries.some(([a, b]) => j >= a && j < b);
 						for (let w = j + 1; w <= most; w++) {
 							const q = c.path[w]!;
 							const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+							if (his) {
+								const b = c.path[w - 1]!;
+								const pace = Math.hypot(q.x - b.x, q.y - b.y) / dt;
+								if (d <= Math.min(CUT_ACROSS, pace + CARRY_ON) * (w - j) * dt) {
+									u = w;
+									break;
+								}
+								continue;
+							}
 							if (d > (CUT_ACROSS * (w - j) * STEP) / 1000) {
 								continue;
 							}

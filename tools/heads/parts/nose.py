@@ -57,9 +57,10 @@ IDS = {
     "small": dict(wide=24.5, out=24, foot=10, lobe=8.5, bridge=6.5, up=0.15),
 }
 # WHAT THEY COME TO ON A MAN (mm, the least to the most drawn): half as wide
-# at its wings (real men's 16 - 24.5), its tip out from his cheek.
+# at its wings (real men's 16 - 24.5), its tip out from his cheek (a man's 17
+# or more past the foot of it - flatter, turned up, is an ape's).
 WIDE = ((15.5, 16.2), (37, 24.5))
-OUT = ((21, 17.0), (42, 24.5), (54, 28.5))
+OUT = ((21, 18.8), (42, 24.5), (54, 28.5))
 # THE SCULPT'S OWN (mm): its wings, its tip out, its root and foot down him.
 OWN = {"wide": 19.6, "out": 20.8, "root": 99.0, "foot": 157.0, "tip": 143.0}
 
@@ -113,7 +114,8 @@ def build(id, tr):
     hole = smooth(hole / 0.45) * smooth((shade - 0.2) / 0.12)
     shade = np.maximum(shade, 0.74 * np.maximum(deep, hole))
     # (Turned up, or down: as far as it is out.)
-    y = y - d["up"] * 11 * smooth(h / 24) * low
+    # (No man's further round than to 115 degrees off his lip.)
+    y = y - d["up"] * 6.5 * smooth(h / 24) * low
     U = cut.UNIT
     Y = AT[1] + d["foot"] + (y - OWN["foot"]) * U
     v = np.c_[AT[0] + x * U, Y, h * U]

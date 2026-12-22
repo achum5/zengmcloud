@@ -29,7 +29,7 @@ import {
 // game to build meanwhile. Its shadows are worked out once a shot (the sun
 // stands still for one). Everything is let go of with `drop`.
 
-// How much of it a device is given (see CityFilm.tsx).
+// How much of it a device is given (see cityPlay.ts).
 export type CityDetail = {
 	// The picture's most pixels across.
 	most: number;
@@ -48,11 +48,16 @@ type List = { vao: WebGLVertexArrayObject; n: number };
 const PLACE: [number, number, number, number] = [0.25, 0.1, -300, 0];
 
 export type CityGl = {
-	draw: (t: number, w: number, h: number, look: CityLook) => void;
+	// The shot `shot`, so far along it (0 to 1), `secs` since it came on.
+	draw: (
+		at: { shot: number; u: number; secs: number },
+		w: number,
+		h: number,
+		look: CityLook,
+	) => void;
 	drop: () => void;
 	lost: () => boolean;
-	// Ms all its shots take.
-	ms: number;
+	shots: number;
 	// How many draws a frame, how many bytes on the card (for the log).
 	bytes: number;
 };
@@ -168,20 +173,6 @@ const backOf = (eye: V3, v: ReturnType<typeof viewOf>, lens: Float32Array) => {
 		eye[2] + f[2],
 		1,
 	]);
-};
-
-export const shotAt = (
-	shots: CityShot[],
-	t: number,
-): [CityShot, number, number] => {
-	let left = t;
-	for (const [i, s] of shots.entries()) {
-		if (left < s.ms || i === shots.length - 1) {
-			return [s, Math.min(1, Math.max(0, left / s.ms)), i];
-		}
-		left -= s.ms;
-	}
-	return [shots[0]!, 0, 0];
 };
 
 export const cityOnto = (
@@ -656,7 +647,7 @@ export const cityOnto = (
 		gl.disable(gl.POLYGON_OFFSET_FILL);
 	};
 
-	const draw: CityGl["draw"] = (t, w0, h0, look) => {
+	const draw: CityGl["draw"] = ({ shot: index, u, secs }, w0, h0, look) => {
 		if (lost || w0 < 2 || h0 < 2) {
 			return;
 		}
@@ -668,7 +659,7 @@ export const cityOnto = (
 			canvas.height = h;
 		}
 		const rm = roomFor(w, h);
-		const [shot, u, index] = shotAt(city.head.shots, t);
+		const shot = city.head.shots[index]!;
 		const light = lightOf(look.sunDir, look.weather, city.head.sky.clear);
 		const shaded = light.sun[0] > 0.1;
 		if (shaded && shadeFor !== index) {
@@ -679,7 +670,6 @@ export const cityOnto = (
 		const lens = lensOf(shot.fov, w / h);
 		const view = viewOf(eye, aim);
 		const cam = mul(lens, view.m);
-		const secs = t / 1000;
 		const wx = look.weather;
 
 		const scene = (p: Prog, c: Float32Array, e: V3) => {
@@ -842,7 +832,7 @@ export const cityOnto = (
 		gl.uniform1i(P.post.u("uPic"), 0);
 		gl.uniform1i(P.post.u("uBloom"), 1);
 		gl.uniform4f(P.post.u("uFall"), wx.rain, wx.snow, secs, w / h);
-		gl.uniform2f(P.post.u("uFade"), look.fade, (t * 0.37) % 97);
+		gl.uniform2f(P.post.u("uFade"), look.fade, (secs * 370) % 97);
 		gl.bindTexture(gl.TEXTURE_2D, rm.pic);
 		gl.activeTexture(gl.TEXTURE1);
 		gl.bindTexture(gl.TEXTURE_2D, rm.blur[1]![1]);
@@ -868,7 +858,7 @@ export const cityOnto = (
 		draw,
 		drop: () => freeCard(gl),
 		lost: () => lost,
-		ms: city.head.shots.reduce((n, s) => n + s.ms, 0),
+		shots: city.head.shots.length,
 		bytes,
 	};
 };
