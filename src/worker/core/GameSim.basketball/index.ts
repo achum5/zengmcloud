@@ -3096,6 +3096,15 @@ class GameSim extends GameSimBase {
 			const teamStat = this.team[t].stat;
 			teamStat[s] += amt; // Record quarter-by-quarter scoring too
 			this.shiftLog.addStat(t, s, amt);
+			const at =
+				this.possessionStart === undefined
+					? this.elapsed
+					: this.possessionStart +
+						this.possessionInbound +
+						this.possessionLength;
+			if (p) {
+				this.timelineLog.addStat(p.id, s, at);
+			}
 
 			if (s === "pts") {
 				teamStat.ptsQtrs[teamStat.ptsQtrs.length - 1] += amt;
@@ -3104,11 +3113,7 @@ class GameSim extends GameSimBase {
 				this.timelineLog.addPoints(
 					t,
 					amt,
-					this.possessionStart === undefined
-						? this.elapsed
-						: this.possessionStart +
-								this.possessionInbound +
-								this.possessionLength,
+					at,
 					p?.id,
 					this.flowKind !== undefined && this.flowKind !== "ft",
 				);

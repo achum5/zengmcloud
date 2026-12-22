@@ -695,6 +695,10 @@ export type Game = {
 	// droughts: pid * 2, plus 1 for a basket (vs free throws only), -1 for
 	// nobody known. Absent on games from before it was kept.
 	scorers?: number[];
+	// Each rebound, assist, steal, block and three, for the leaders of a game
+	// while it's live: `t, pid and which` - see common/liveFacts.ts. Only on
+	// games simmed to be shown live.
+	boxLog?: number[];
 	periodEnds?: number[];
 	shiftSecs?: number[];
 	// What the box score did while each player was on the floor, his team's
@@ -2356,6 +2360,42 @@ export type LiveScore = {
 	clock: string;
 };
 
+// A man leading his team in a live game, his line so far.
+export type LiveGameLeader = {
+	pid: number;
+	name: string;
+	pts: number;
+	// (Only where the game keeps them - Game.boxLog.)
+	trb?: number;
+	ast?: number;
+	stl?: number;
+	blk?: number;
+	tp?: number;
+};
+
+// What else there is to say of a live game, as of the score on screen (see
+// common/liveFacts.ts). Pairs are home then away; a side is 0 for home.
+export type LiveGameFacts = {
+	// The score by period, so far.
+	byPeriod: [number[], number[]];
+	// Each team's top scorers, best first.
+	leaders: [LiveGameLeader[], LiveGameLeader[]];
+	// The chance home wins, in percent.
+	homeChance?: number;
+	// A team's run, its points and the other's.
+	run?: { side: 0 | 1; pts: [number, number] };
+	biggestLead?: { side: 0 | 1; by: number };
+	leadChanges: number;
+};
+
+// What a live game went in with, for the header's live scores: each team's
+// record (or seed) and colors, its network.
+export type LiveGameGoingIn = {
+	colors?: [string[] | undefined, string[] | undefined];
+	records?: [string, string];
+	national?: NationalTag;
+};
+
 // A game being played live right now, by a league mate or by the league's
 // clock (clockGame.ts): the header's live scores, and LIVE wherever the game is
 // listed.
@@ -2377,6 +2417,7 @@ export type MpLiveGame = {
 	stalled?: boolean;
 	// This device is in it right now.
 	watching: boolean;
+	facts?: LiveGameFacts;
 };
 
 // Where the 3D court of the device in charge of simming is, so a device
@@ -2624,6 +2665,8 @@ export type LocalStateUI = {
 	// and then the ones on the league's clock (this device's own live game is
 	// not among them).
 	mpLiveGames: MpLiveGame[];
+	// By gid.
+	mpLiveGamesGoingIn: Record<number, LiveGameGoingIn>;
 	mpLiveOffer:
 		| {
 				gid: number;

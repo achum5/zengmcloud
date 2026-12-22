@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1677,
+		date: "2026-12-22",
+		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
+	},
+	{
 		n: 1676,
 		date: "2026-12-22",
 		text: "People in the 3D scenes away from the game (press conferences, draft night, the locker room, the plane, the hotel and the rest) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
