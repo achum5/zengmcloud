@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1683,
+		date: "2026-12-22",
+		text: "Passes over the top of the defense in 3D games go up as high as NBA ones, about 2 feet over a close defender's head instead of skimming it, and players throw them on short passes too. The passer gets the ball up over his head before he lets it go, and a man who throws it in from out of bounds walks onto the floor instead of popping onto it.",
+	},
+	{
 		n: 1682,
 		date: "2026-12-22",
 		text: "The city flyovers at the start of 3D games now match when the game is played. The sunset glows where the sun went down, trees turn red and gold in the fall and are bare in winter where it gets cold, snow stays on the ground for days and shows up at night, and offices empty out as it gets late. Leagues without the Real Calendar get the right time of year too.",
