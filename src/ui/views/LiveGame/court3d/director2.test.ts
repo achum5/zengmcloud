@@ -270,7 +270,8 @@ describe("3D director", () => {
 		for (const seed of ["a", "b", "c", "d"]) {
 			const { tl } = compile(seed, 140);
 			// (Over once the game is: walking over to shake hands is no run for
-			// a spot - nor is a sub's walk on from the table, off the floor.)
+			// a spot - nor is a sub's walk on from the table, off the floor, nor
+			// a man's run out to where he throws it in from.)
 			const over =
 				tl.beats.findLast((b) => b.type === "gameOver")?.actionStart ??
 				Infinity;
@@ -282,6 +283,12 @@ describe("3D director", () => {
 						m.t0 < over &&
 						m.from.y >= 0 &&
 						m.from.y <= COURT_H &&
+						!tr.moves.some(
+							(n) =>
+								n.t0 >= m.t0 &&
+								n.t0 < m.t1 + 1000 &&
+								(n.to.y < 0 || n.to.y > COURT_H),
+						) &&
 						Math.abs(Math.abs(x1) - 3.5) < 0.05 &&
 						Math.abs(x0) >= 3 &&
 						Math.sign(x0) === Math.sign(x1) &&
@@ -1305,7 +1312,9 @@ describe("3D director", () => {
 		assert.isBelow(flips, 15);
 	}, 480_000);
 
-	test("a rebounder chins it before he goes anywhere with it", () => {
+	// (Off a defensive board he is off up the floor as soon as he is down with
+	// it, as NBA men are - see downWithIt: in both hands from there till he is.)
+	test("a rebounder comes down with it in both hands before he goes anywhere with it", () => {
 		for (const seed of ["a", "b"]) {
 			const { tl } = compile(seed);
 			let boards = 0;
@@ -1316,7 +1325,8 @@ describe("3D director", () => {
 					}
 					boards += 1;
 					// Down with it in both hands, not yet dribbling or passing.
-					for (const t of [a.t1 - 300, a.t1 - 20]) {
+					const down = a.t0 + a.jump![1] * (a.t1 - a.t0);
+					for (const t of [Math.max(a.t1 - 300, down + 10), a.t1 - 20]) {
 						const st = evalPlayer(tl, pid, t);
 						assert.include(
 							["board", "boardOne"],

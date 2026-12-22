@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useEffect, type RefObject } from "react";
 import { TABLE_PADDING_VAR } from "../../hooks/useFitTablePadding.ts";
+import { headerHeight } from "../../hooks/useHeaderHeight.ts";
 
 // This mess is needed rather than `position: sticky` because https://github.com/w3c/csswg-drafts/issues/8286
 // See useManualSticky for a simpler version of this
@@ -25,9 +26,6 @@ export const useStickyTableHeader = ({
 		if (!container || !table) {
 			return;
 		}
-
-		// 52px minus 1
-		const NAVBAR_HEIGHT = 51;
 
 		// Create fixed-position clone. In theory we could do without cloning and just move the actual header like in useManualSticky, but it was actually easier to get this working.
 		const clone = document.createElement("table");
@@ -80,13 +78,15 @@ export const useStickyTableHeader = ({
 
 		const syncPosition = () => {
 			const rect = container.getBoundingClientRect();
-			const top = Math.max(NAVBAR_HEIGHT, rect.top);
+			// (Tucked a pixel under it.)
+			const navbarHeight = headerHeight() - 1;
+			const top = Math.max(navbarHeight, rect.top);
 			clone.style.left = `${rect.left}px`;
 			clone.style.top = `${top}px`;
 			clone.style.width = `${table.offsetWidth}px`;
 
-			// "bottom > NAVBAR_HEIGHT" means "we haven't scrolled past the table yet", and "top <= NAVBAR_HEIGHT" means "header needs to be sticky now, because we have scrolled it under the navbar". These are the situations where we actually want to show the cloned sticky header.
-			const visible = rect.bottom > NAVBAR_HEIGHT && rect.top <= NAVBAR_HEIGHT;
+			// "bottom > navbarHeight" means "we haven't scrolled past the table yet", and "top <= navbarHeight" means "header needs to be sticky now, because we have scrolled it under the navbar". These are the situations where we actually want to show the cloned sticky header.
+			const visible = rect.bottom > navbarHeight && rect.top <= navbarHeight;
 			clone.style.display = visible ? "" : "none";
 		};
 

@@ -43,6 +43,7 @@ import {
 	summarizeChangesetForRefresh,
 	type Changeset,
 } from "../changeset.ts";
+import { createLateNotices } from "../lateNotices.ts";
 import type { MemberSchool, SyncNotification } from "../notifications.ts";
 import type {
 	Authority,
@@ -64,6 +65,7 @@ import {
 } from "./applyVersion.ts";
 import { catchUpPlan, REPLAY_THROUGH_KEY } from "./protocol.ts";
 import { CATCH_UP_BEATS_KEPT, versionBeat } from "./catchUpBeats.ts";
+import { roomNow } from "../../../../common/roomClock.ts";
 import type { MpCatchUp, MpCatchUpBeat } from "../../../../common/types.ts";
 import { isTimelineAdvanceLabel } from "../actionLabels.ts";
 import type { AdvanceClaimDoc } from "../advanceClaimPolicy.ts";
@@ -1021,6 +1023,7 @@ export class SyncEngineV2 {
 
 	stop() {
 		this.stopped = true;
+		this.lateNotices.stop();
 		this.clearCatchUpProgress();
 		this.clearCatchupRetryTimer();
 		if (this.authorityRestartTimer !== undefined) {
@@ -1367,9 +1370,25 @@ export class SyncEngineV2 {
 	}
 
 	// False: one with the same onceId was already sent (see SyncNotification).
+	// One that waits for a game to be over is sent then (lateNotices.ts).
 	async publishNotification(
 		notification: SyncNotification,
 	): Promise<boolean | undefined> {
+		const { notBefore, ...message } = notification;
+		if (notBefore !== undefined && notBefore > roomNow()) {
+			await this.lateNotices.hold({ ...message, notBefore });
+			return undefined;
+		}
+		return await this.sendNotification(message);
+	}
+
+	readonly lateNotices = createLateNotices({
+		// (Read as it's asked: there's none yet as this is made.)
+		transport: () => this.transport,
+		send: (notification) => this.sendNotification(notification),
+	});
+
+	private async sendNotification(notification: SyncNotification) {
 		return await this.transport.publishNotification?.({
 			...notification,
 			authorId: this.transport.clientId,

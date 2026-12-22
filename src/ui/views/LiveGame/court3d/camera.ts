@@ -101,6 +101,8 @@ export type Shot = {
 // squarer picture, which would otherwise be mostly crowd. (Each sport frames
 // its own: see field3d/camera.ts.)
 export type Framing = { narrow: number; wide: number };
+// (From this many times as wide as it is high, a wide one.)
+export const WIDE_FROM = 1.5;
 const COURT_FRAMING: Framing = { narrow: 0.47, wide: 0.56 };
 
 // A camera stood at `pos`, looking at `shot` - any sport's, from anywhere.
@@ -138,7 +140,8 @@ export const cameraAt = (
 		cx: viewW / 2,
 		cy:
 			viewH *
-				(shot.sit ?? (viewW / viewH < 1.5 ? framing.narrow : framing.wide)) +
+				(shot.sit ??
+					(viewW / viewH < WIDE_FROM ? framing.narrow : framing.wide)) +
 			(upright ? (lift * f) / depth : 0),
 		viewW,
 		viewH,
@@ -244,6 +247,36 @@ export const depthAt = (
 	const { pos, fwd } = cam;
 	const dz = cam.upright ? -pos.z : pz - pos.z;
 	return (px - pos.x) * fwd.x + (py - pos.y) * fwd.y + dz * fwd.z;
+};
+
+// THE TOP OF WHAT IS STOOD UP, HOW FAR OFF. A picture stood up in the world,
+// its foot `foot` from the camera (see depthOf) and drawn `h` px tall from
+// `y` down: where the line of sight through its top meets it, stood upright
+// as a man is. From above his head is nearer than his feet, from below
+// further - not as far off as his feet, which leans him back flat to the
+// lens and puts his head through the wall behind him. One over it goes
+// evenly up the picture, so a card given the two ends has it all between.
+// (From straight over him no line of sight meets him: his head no nearer
+// than he is tall, and no further.) Upright, all of him is where his feet are (see
+// project).
+export const topDepth = (
+	cam: Camera,
+	foot: number,
+	y: number,
+	h: number,
+): number => {
+	if (cam.upright) {
+		return foot;
+	}
+	const { fwd, up } = cam;
+	const flat = Math.hypot(fwd.x, fwd.y);
+	const lean = flat > 0 ? (up.x * fwd.x + up.y * fwd.y) / flat : 0;
+	const head = flat + ((cam.cy - y) / cam.f) * lean;
+	const feet = flat + ((cam.cy - y - h) / cam.f) * lean;
+	const tall = (foot * h) / cam.f;
+	const top =
+		head > 0 && feet > 0 ? (foot * feet) / head : fwd.z < 0 ? 0 : Infinity;
+	return Math.max(0.5, Math.min(foot + tall, Math.max(foot - tall, top)));
 };
 
 // THE WHOLE FLOOR IN THE PICTURE.

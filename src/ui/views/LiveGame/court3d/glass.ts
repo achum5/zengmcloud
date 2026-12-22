@@ -565,6 +565,20 @@ export const glassWay = (
 // of `ds` (theirs) against the man of `os` (the shooter's) he is on, from
 // `from` till `till`, looked at every `step` ms - and, one at a time, the
 // man he is on fighting him for it.
+// (A man at P between the rim and one of the shooter's at Q, on him.)
+export const boxesOut = (
+	P: { x: number; y: number },
+	Q: { x: number; y: number },
+	rim: { x: number; y: number },
+	near = BOX_NEAR,
+): boolean => {
+	const q = Math.hypot(Q.x - rim.x, Q.y - rim.y);
+	return (
+		Math.hypot(P.x - Q.x, P.y - Q.y) < near &&
+		q < BOX_IN &&
+		Math.hypot(P.x - rim.x, P.y - rim.y) < q
+	);
+};
 export const boxOutsOf = (
 	ds: readonly number[],
 	os: readonly number[],
@@ -577,8 +591,6 @@ export const boxOutsOf = (
 	boxes: { pid: number; on: number; t0: number; t1: number }[];
 	fights: { pid: number; t0: number; t1: number }[];
 } => {
-	const far = (P: { x: number; y: number }) =>
-		Math.hypot(P.x - rim.x, P.y - rim.y);
 	const boxes: { pid: number; on: number; t0: number; t1: number }[] = [];
 	for (const d of ds) {
 		let run: { on: number; t0: number } | undefined;
@@ -589,9 +601,8 @@ export const boxOutsOf = (
 				let near = BOX_NEAR;
 				for (const o of os) {
 					const Q = at(o, t);
-					const g = Math.hypot(P.x - Q.x, P.y - Q.y);
-					if (g < near && far(P) < far(Q) && far(Q) < BOX_IN) {
-						near = g;
+					if (boxesOut(P, Q, rim, near)) {
+						near = Math.hypot(P.x - Q.x, P.y - Q.y);
 						best = o;
 					}
 				}

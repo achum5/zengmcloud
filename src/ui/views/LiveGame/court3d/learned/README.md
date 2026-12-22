@@ -140,6 +140,17 @@ way: the screener's moves have to leave him able to be on the man he screens
 screens last (drawn from them). Made or missed is seen only for how long the
 shooter has it (below), never by the nets.
 
+**Room for the man with it** (`mateRoom.ts`). A mate off the ball ends each
+0.4 s no nearer the man with it than NBA mates did from where they stood
+(`ROOM_MOVE`: by how the two of them stand - he is still, moving, coming in;
+the mate is the next to have it, or just threw it - his distance from the rim
+and the mate's from him), turned no harder than they turned for it
+(`ROOM_TURN`). While a pass is in the air it is the man it goes to they make
+room for. The five are laid at the next catch or shot with NBA room round him
+as well (`FORM_ROOM`), and as mates no longer drift into his man, the ball
+screens are called for (`ACT_ODDS` in `engine.ts`). Fitted on 98 SportVU
+games, 19 held out. `settings.mateW` 0 turns the rule off.
+
 **The shooter's own touch** (`ownTouch.ts`). A shot the box score credits no
 pass with - a basket a man made himself, or a miss - the shooter has the ball
 for as long as NBA shooters had it for that word, as long a trip (21 SportVU

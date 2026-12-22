@@ -1,7 +1,7 @@
 import { type PicCanvas, type PicPen } from "./canvases.ts";
 import { project, type Camera } from "./camera.ts";
 import type { Pt3 } from "./geometry.ts";
-import { drawable } from "./letGo.ts";
+import { drawable, drawableNow } from "./letGo.ts";
 import { drawTexturedPlane, type TexturedPlane } from "./planes.ts";
 
 // WHAT IS LAID ROUND THE COURT, SAID ONCE FOR BOTH WAYS OF DRAWING IT: the
@@ -52,6 +52,9 @@ export type Painter = {
 // The page's: each straight onto it.
 export const ctxPainter = (ctx: PicPen, cam: Camera): Painter => ({
 	plane: (plane, img, cols, rows, alpha = 1, add = false) => {
+		if (!drawableNow(img)) {
+			return;
+		}
 		if (add) {
 			ctx.globalCompositeOperation = "lighter";
 		}

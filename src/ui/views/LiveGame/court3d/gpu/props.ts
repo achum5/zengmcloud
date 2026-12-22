@@ -13,7 +13,13 @@ import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { eyeOf, SHINE_GLSL, shineCopy, shineReady } from "./shine.ts";
 import { leanNow } from "../detail.ts";
-import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
+import {
+	drawableNow,
+	KEEP_MS,
+	letGoOf,
+	sentToCard,
+	unusedFor,
+} from "../letGo.ts";
 
 // THE THINGS STANDING ON THE ARENA'S FLOOR, BUILT IN BLENDER (see
 // tools/court3d-arena/props.py) - the baskets (the stanchion, its steel arm
@@ -321,6 +327,10 @@ export type PropsLook = {
 	// RIM_MIN_CSS): in sight from far away. None: as built, however far.
 	rimPx?: number;
 };
+// The picture they are drawn into (px; none: the whole canvas's), and
+// whether all of it is to be made soft after (see focus.ts): no finer than
+// shows then.
+type PropsView = { w: number; h: number; blurred?: boolean };
 
 // The rims' bar, from far away, at least this thick on the screen (CSS px:
 // about as much to the eye on a phone as on a desktop) - up close, as thick
@@ -430,13 +440,13 @@ uniform vec3 uRing[2];
 // picture this big (px).
 uniform float uRimPx;
 uniform vec2 uView;
+uniform float uNear;
 // The other of a pair, the mirror of the one kept (1 - see Props.pair); or a
 // thing there are many of (2), drawn everywhere one is.
 uniform int uAs;
 uniform vec3 uEye;
 out vec2 vUv;
 out vec2 vLm;
-out float vDepth;
 out vec3 vN;
 out vec3 vV;
 flat out float vLit;
@@ -501,7 +511,14 @@ void main() {
 		w.z += r.x * s - r.z * b;
 	}
 	gl_Position = uM * vec4(w, 1.0);
-	vDepth = gl_Position.w;
+	// (None of it at the camera: a corner nearer than that put behind the
+	// front of what the card draws, which cuts it off there. Not pixel by
+	// pixel in the paint below: a program that may leave a pixel out has a
+	// phone's card paint every one of them, those hidden behind others too -
+	// see men.ts menFrag.)
+	if (gl_Position.w < uNear) {
+		gl_Position.z = -2.0 * max(gl_Position.w, 1e-3);
+	}
 	vLm = aLm;
 	vN = n;
 	vV = uEye - w;
@@ -510,7 +527,6 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec2 vLm;
-in float vDepth;
 in vec3 vN;
 in vec3 vV;
 flat in float vLit;
@@ -531,7 +547,6 @@ uniform vec3 uTeam[2];
 uniform float uBright;
 uniform float uHalf;
 uniform float uOut;
-uniform float uNear;
 uniform int uClear;
 out vec4 o;
 ${SHINE_GLSL}
@@ -540,9 +555,6 @@ vec3 tone(vec3 c) {
 	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
 }
 void main() {
-	if (vDepth < uNear) {
-		discard;
-	}
 	vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
 	vec3 light = b * b * uBright * vLit;
 	if (uClear == 1) {
@@ -810,6 +822,7 @@ const picSent = (gl: WebGL2RenderingContext, pic: PicCanvas): WebGLTexture => {
 	const pics = sharedOf(gl).pics;
 	let t = pics.get(pic);
 	if (!t) {
+		drawableNow(pic);
 		t = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -831,6 +844,7 @@ const picSent = (gl: WebGL2RenderingContext, pic: PicCanvas): WebGLTexture => {
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		pics.set(pic, t);
+		sentToCard(pic);
 	}
 	return t;
 };
@@ -996,6 +1010,8 @@ const surfaces = new Float32Array(
 // is next to each other in the indices, drawn at once: `runs`, each its
 // first index and how many. How many runs; nothing made for it.
 const OFF_PX = 0.75;
+// (And in a picture made soft once it is drawn, this much.)
+const OFF_PX_BLURRED = 3;
 const levelOf = (
 	off: readonly number[],
 	m: Float32Array,
@@ -1102,6 +1118,7 @@ export const propsDrawn = (
 	sets: readonly (readonly [PropsGl, PropsLook])[],
 	m: Float32Array,
 	glass: boolean,
+	view?: PropsView,
 ) => {
 	if (!sets.some(([p]) => !glass || p.props.clear > 0)) {
 		return;
@@ -1120,6 +1137,9 @@ export const propsDrawn = (
 		gl.disable(gl.BLEND);
 		gl.depthMask(true);
 	}
+	const viewW = view?.w ?? gl.drawingBufferWidth;
+	const viewH = view?.h ?? gl.drawingBufferHeight;
+	const fineH = view?.blurred ? (viewH * OFF_PX) / OFF_PX_BLURRED : viewH;
 	let prog: Prog | undefined;
 	// (What is on each texture unit, as far as is known in here.)
 	const bound: (WebGLTexture | undefined)[] = [];
@@ -1163,13 +1183,10 @@ export const propsDrawn = (
 		tell(gl, prog, t, "uNear", look.near ?? 0);
 		tell(gl, prog, t, "uClear", glass ? 1 : 0, true);
 		tell(gl, prog, t, "uRimPx", look.rimPx ?? 0);
-		if (
-			t.viewW !== gl.drawingBufferWidth ||
-			t.viewH !== gl.drawingBufferHeight
-		) {
-			t.viewW = gl.drawingBufferWidth;
-			t.viewH = gl.drawingBufferHeight;
-			gl.uniform2f(prog.u("uView"), t.viewW, t.viewH);
+		if (t.viewW !== viewW || t.viewH !== viewH) {
+			t.viewW = viewW;
+			t.viewH = viewH;
+			gl.uniform2f(prog.u("uView"), viewW, viewH);
 		}
 		for (const [i, r] of look.rings.entries()) {
 			ringsNow[i * 3] = r.shake;
@@ -1226,13 +1243,12 @@ export const propsDrawn = (
 		const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
 		const size = wide ? 4 : 2;
 		gl.bindVertexArray(p.vao);
-		const viewH = gl.drawingBufferHeight;
 		for (let as = 0; as < (props.pair ? 2 : 1); as++) {
 			// (Its glass with its board: not where none of it is in sight.)
 			const many = piecesInSight(
 				props.pieces,
 				as === 1 ? mirrored(m) : m,
-				viewH,
+				fineH,
 			);
 			if (many === 0) {
 				continue;
@@ -1256,7 +1272,7 @@ export const propsDrawn = (
 		}
 		let on = false;
 		for (const thing of props.things) {
-			const many = lotsInSight(thing, props.pieces.off, m, viewH);
+			const many = lotsInSight(thing, props.pieces.off, m, fineH);
 			for (let k = 0; k < many; k++) {
 				if (!on) {
 					on = true;
@@ -1289,4 +1305,5 @@ export const propsDraw = (
 	m: Float32Array,
 	look: PropsLook,
 	glass: boolean,
-) => propsDrawn(gl, [[p, look]], m, glass);
+	view?: PropsView,
+) => propsDrawn(gl, [[p, look]], m, glass, view);

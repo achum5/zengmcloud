@@ -12,10 +12,12 @@ import {
 	type GlancePictureWhat,
 } from "../../../common/glancePictures.ts";
 import { dayWindows, SIM_TIME_PHASES } from "../../../common/simWindows.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 import type {
 	ByConf,
 	DraftLotteryResult,
 	Game,
+	LiveShown,
 	Player,
 	PlayoffSeries,
 	ScheduleGame,
@@ -24,6 +26,8 @@ import type {
 import { idb } from "../../db/index.ts";
 import { g, helpers, lock, local, sim, toUI } from "../../util/index.ts";
 import { getTeamInfoBySeason } from "../../util/getTeamInfoBySeason.ts";
+import { getLiveGate } from "../../util/liveGameGate.ts";
+import { getLiveShown } from "../../util/liveGameShown.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
 	ORDER_TEAMS_STATS,
@@ -33,6 +37,7 @@ import { getMaxPlayoffSeed } from "../../views/standings.ts";
 import { draft, league, player, season, team } from "../index.ts";
 import { getDraftLotteryProbs } from "../draft/draftLottery.ts";
 import { getNumToPick, NotEnoughTeamsError } from "../draft/genOrder.ts";
+import { getClinchedPlayoffsBeforeLive } from "../team/updateClinchedPlayoffs.ts";
 import getNumPlayoffTeams from "../season/getNumPlayoffTeams.ts";
 import { getContractSummary } from "../contract/index.ts";
 import { getAutoPlayPreview } from "./autoPlayDays.ts";
@@ -415,7 +420,7 @@ const glanceDays = async (
 	const windows =
 		next !== undefined && rules.length > 0 && SIM_TIME_PHASES.has(preview.phase)
 			? dayWindows({
-					now: new Date(),
+					now: new Date(roomNow()),
 					preview,
 					rules,
 					stops: roomAutoPlay!,
@@ -481,7 +486,16 @@ const glancePlayedGame = (game: Game, i: 0 | 1): GlanceGame => {
 	};
 };
 
-const glanceUpcomingGame = (game: ScheduleGame, tid: number): GlanceGame => {
+type GlanceScheduleGame = Pick<
+	ScheduleGame,
+	"gid" | "homeTid" | "awayTid" | "day" | "date"
+> & { site?: unknown };
+
+const glanceUpcomingGame = (
+	game: GlanceScheduleGame,
+	tid: number,
+	phase: number,
+): GlanceGame => {
 	const home = game.homeTid === tid;
 	return {
 		gid: game.gid,
@@ -489,7 +503,7 @@ const glanceUpcomingGame = (game: ScheduleGame, tid: number): GlanceGame => {
 		home: home && !game.site,
 		day: game.day,
 		...(game.date ? { date: game.date } : {}),
-		...(g.get("phase") === PHASE.PLAYOFFS ? { playoffs: true as const } : {}),
+		...(phase === PHASE.PLAYOFFS ? { playoffs: true as const } : {}),
 	};
 };
 
@@ -545,6 +559,7 @@ const glanceSeries = async (
 	phase: number,
 	playoffsByConf: ByConf,
 	numPlayoffRounds: number,
+	liveShown: LiveShown | undefined,
 ) => {
 	const byTid = new Map<number, GlanceSeries>();
 	if (phase < PHASE.PLAYOFFS) {
@@ -593,16 +608,15 @@ const glanceSeries = async (
 	// matchup; a team that loses its first can be in a second - the later
 	// one stands).
 	const current = playoffSeries.currentRound;
+	const shown = liveShown
+		? liveShown.series(playoffSeries.series)
+		: playoffSeries.series;
 	for (
 		let round = Math.min(current, playoffSeries.series.length - 1);
 		round >= 0;
 		round--
 	) {
-		add(
-			round,
-			playoffSeries.series[round] ?? [],
-			Math.ceil((numGames[round] ?? 1) / 2),
-		);
+		add(round, shown[round] ?? [], Math.ceil((numGames[round] ?? 1) / 2));
 	}
 	for (const matchups of [...(playoffSeries.playIns ?? [])].reverse()) {
 		add(-1, [...matchups].reverse(), 1);
@@ -908,11 +922,14 @@ const glanceReady = (phase: number): GlanceReady | undefined => {
 };
 
 // The league as it stands, from the same records, order and seeds the
-// Standings page shows (pro teams; the college level has its own pages).
+// Standings page shows (pro teams; the college level has its own pages). A
+// game still being played live is one still to come, as on every page: it's
+// not in anything here till it's over (liveGameGate.ts).
 export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 	const currentSeason = g.get("season");
-	const phase = g.get("phase");
-	const position = await getLeaguePosition();
+	const gate = await getLiveGate();
+	const liveShown = await getLiveShown();
+	const phase = gate.phase ?? g.get("phase");
 
 	const teams = await team.getFormattedAll({
 		attrs: ["tid", "colors"],
@@ -931,7 +948,14 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 		stats: ORDER_TEAMS_STATS,
 		season: currentSeason,
 		showNoStats: true,
+		liveShown,
 	});
+	const marks = await getClinchedPlayoffsBeforeLive(teams, gate.games.values());
+	if (marks) {
+		for (const [i, t] of teams.entries()) {
+			t.seasonAttrs.clinchedPlayoffs = marks[i];
+		}
+	}
 
 	const playoffsByConf = await season.getPlayoffsByConf(currentSeason);
 	const { maxPlayoffSeed, maxPlayoffSeedNoPlayIn } = await getMaxPlayoffSeed(
@@ -953,6 +977,7 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 	for (const group of groups) {
 		const ordered = await orderTeams(group, teams, {
 			season: currentSeason,
+			liveShown,
 		});
 		const gb = helpers.gbFromBest(ordered.map((t) => t.seasonAttrs));
 		for (const [i, t] of ordered.entries()) {
@@ -964,7 +989,10 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 	}
 
 	// The season's played games, newest first.
-	const games = (await idb.cache.games.getAll())
+	const over = (await idb.cache.games.getAll()).filter(
+		(game) => !gate.hidden.has(game.gid),
+	);
+	const games = over
 		.filter(
 			(game) =>
 				game.season === currentSeason &&
@@ -990,15 +1018,28 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 		}
 	}
 
-	const schedule = (await season.getSchedule()).filter((game) =>
-		isGlanceProGame(game.homeTid, game.awayTid),
-	);
+	const { dayCutoff } = gate;
+	const schedule = [
+		...[...gate.games.values()].map((game): GlanceScheduleGame => ({
+			gid: game.gid,
+			homeTid: game.teams[0].tid,
+			awayTid: game.teams[1].tid,
+			day: game.day ?? 0,
+			date: game.date,
+			site: game.neutralSite,
+		})),
+		...(await season.getSchedule()).filter(
+			({ day }) => dayCutoff === undefined || day <= dayCutoff,
+		),
+	]
+		.filter((game) => isGlanceProGame(game.homeTid, game.awayTid))
+		.sort((a, b) => a.day - b.day);
 	const nextByTid = new Map<number, GlanceGame[]>();
 	for (const game of schedule) {
 		for (const tid of [game.homeTid, game.awayTid]) {
 			const list = nextByTid.get(tid) ?? [];
 			if (list.length < GLANCE_NEXT_GAMES) {
-				list.push(glanceUpcomingGame(game, tid));
+				list.push(glanceUpcomingGame(game, tid, phase));
 				nextByTid.set(tid, list);
 			}
 		}
@@ -1012,6 +1053,7 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 		phase,
 		playoffsByConf,
 		numPlayoffRounds,
+		liveShown,
 	);
 	const prevByTid = new Map(
 		(
@@ -1041,7 +1083,7 @@ export const buildGlance = async (): Promise<Omit<Glance, "at">> => {
 		season: currentSeason,
 		phase,
 		phaseText: PHASE_TEXT[phase],
-		day: position.day,
+		day: Math.max(0, ...over.map((game) => game.day ?? 0)),
 		...(date ? { date } : {}),
 		byConf: playoffsByConf !== false,
 		confs: confs.map((conf) => ({ cid: conf.cid, name: conf.name })),
@@ -1127,6 +1169,17 @@ export const glancePos = ({
 // count down.)
 const GLANCE_STEP_BASE = 1000;
 
+// A game day moves on as each of its games is over, too, by the thousandth:
+// the device that wrote the day down may be gone by the time its last ones,
+// played live, are out.
+const finalsOf = async (day: number) => {
+	const { hidden } = await getLiveGate();
+	const over = (await idb.cache.games.getAll()).filter(
+		(game) => game.day === day && !hidden.has(game.gid),
+	);
+	return Math.min(over.length, 999) / 1000;
+};
+
 export const glanceStep = async ({ phase, day }: LeaguePosition) => {
 	if (phase === PHASE.DRAFT) {
 		return GLANCE_STEP_BASE - (await draft.getOrder()).length;
@@ -1134,7 +1187,7 @@ export const glanceStep = async ({ phase, day }: LeaguePosition) => {
 	if (phase === PHASE.FREE_AGENCY) {
 		return GLANCE_STEP_BASE - g.get("daysLeft");
 	}
-	return day;
+	return day + (await finalsOf(day));
 };
 
 export const glancePosNow = async () => {

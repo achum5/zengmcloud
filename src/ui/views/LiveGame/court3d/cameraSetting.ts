@@ -21,6 +21,7 @@ import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 // (his pid), in close on him wherever he goes.
 export const CAMERA_SPOTS = [
 	"broadcast",
+	"tv",
 	"high",
 	"courtside",
 	"baseline",
@@ -51,10 +52,11 @@ export const CAMERA_ZOOM = { min: 1, max: 2.5, step: 0.05 } as const;
 // How far in or out any but the broadcast's camera goes.
 export const CAMERA_LENS = { min: 0.5, max: 3, step: 0.05 } as const;
 // How far each may be moved (feet, degrees): from down at courtside to up
-// over the stands, from out over the floor to the front of the upper deck,
-// all the way round.
+// over the stands, from out over the floor to a broadcast's own camera (on
+// any side but the near one, to the front of the upper deck: see
+// cameraView.ts backMost), all the way round.
 export const CAMERA_HEIGHT = { min: 4, max: 90, step: 1 } as const;
-export const CAMERA_BACK = { min: -30, max: 70, step: 1 } as const;
+export const CAMERA_BACK = { min: -30, max: 110, step: 1 } as const;
 export const CAMERA_AROUND = { min: -180, max: 180, step: 5 } as const;
 
 const KEY = "court3dCamera";

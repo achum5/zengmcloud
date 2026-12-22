@@ -294,6 +294,10 @@ export const crossMs = (seg: { rate?: number }) =>
 
 export type CrossSegment = Extract<BallSeg, { kind: "hold" }>;
 type Moving = (tr: Track, t: number) => boolean;
+// His feet at t, in the way he faces (feet): how far his left is out in
+// front of his right, and the middle of the two of them.
+export type FeetApart = { apart: number; f: number; s: number };
+type FeetOf = (tr: Track, t: number) => FeetApart | undefined;
 const probes = [0.02, 0.25, 0.5, 0.75, 0.95];
 type CrossCycle = {
 	still: boolean;
@@ -301,16 +305,56 @@ type CrossCycle = {
 	from: Hand;
 	to: Hand;
 	impact: number;
+	// How far through this bounce the ball is on the floor, and where, if
+	// between his feet as they are then (feet, his frame).
+	down: number;
+	gap?: { f: number; s: number };
 };
 const cycles = new WeakMap<
 	Timeline,
 	WeakMap<CrossSegment, Map<number, CrossCycle>>
 >();
+// BETWEEN HIS LEGS ON THE MOVE, IN STEP. A handler going through his legs
+// on the move puts it down as his stride opens - the foot on the side it is
+// going to out in front, the other back behind him - and pushes it down a
+// little sooner or later to have it there: his step has the beat, not the
+// ball. So the bounce hits the floor when, of what a push can do
+// (STEP_DOWN, how far through the bounce), his feet are the furthest apart
+// that way - less STEP_OFF for each tenth of the bounce off its own time -
+// and only if there is room for the ball between them then (feet, from
+// ankle to ankle): shod, a foot long, and the ball most of one.
+const STEP_DOWN: [number, number] = [0.32, 0.56];
+const STEP_LOOK = 0.03;
+const STEP_OFF = 0.25;
+const STEP_ROOM = 1.4;
+const inStride = (
+	tr: Track,
+	t0: number,
+	ms: number,
+	from: Hand,
+	feet: FeetOf,
+) => {
+	const own = MOVE_BALL.legs.down;
+	let best: { down: number; f: number; s: number; is: number } | undefined;
+	for (let d = STEP_DOWN[0]; d <= STEP_DOWN[1] + 1e-9; d += STEP_LOOK) {
+		const at = feet(tr, t0 + d * ms);
+		const apart = at ? (from === "R" ? at.apart : -at.apart) : 0;
+		if (!at || apart < STEP_ROOM) {
+			continue;
+		}
+		const is = apart - STEP_OFF * 10 * Math.abs(d - own);
+		if (!best || is > best.is) {
+			best = { down: d, f: at.f, s: at.s, is };
+		}
+	}
+	return best;
+};
 const cycleAt = (
 	tl: Timeline,
 	seg: CrossSegment,
 	k: number,
 	moving: Moving,
+	feet?: FeetOf,
 ): CrossCycle => {
 	let bySegment = cycles.get(tl);
 	if (!bySegment) {
@@ -328,28 +372,68 @@ const cycleAt = (
 	}
 	const tr = tl.tracks.get(seg.pid);
 	const ms = crossMs(seg);
-	const still = !tr || probes.every((u) => !moving(tr, seg.t0 + (k + u) * ms));
-	const move = still ? (seg.move ?? "front") : "front";
+	const t0 = seg.t0 + k * ms;
+	const still = !tr || probes.every((u) => !moving(tr, t0 + u * ms));
 	const from = k % 2 ? otherHand(seg.hand ?? "R") : (seg.hand ?? "R");
-	const impact = seg.t0 + (k + MOVE_BALL[move].down) * ms;
-	const cycle = { from, to: otherHand(from), move, still, impact };
+	let move = seg.move ?? "front";
+	let down = MOVE_BALL[move].down;
+	let gap: CrossCycle["gap"];
+	if (move === "legs" && !still) {
+		// (No room between them all that while: in front of him.)
+		const step = feet && inStride(tr!, t0, ms, from, feet);
+		if (step) {
+			down = step.down;
+			gap = { f: step.f, s: step.s };
+		} else {
+			move = "front";
+			down = MOVE_BALL.front.down;
+		}
+	}
+	const cycle: CrossCycle = {
+		from,
+		to: otherHand(from),
+		move,
+		still,
+		down,
+		impact: t0 + down * ms,
+		...(gap ? { gap } : {}),
+	};
 	byBeat.set(k, cycle);
 	return cycle;
 };
+// (How far through the move he is, `ph`: his own keys' time, the ball on the
+// floor at MOVE_BALL's down whenever this bounce has it there - and how long
+// a whole bounce at the pace of that part of it would be, `ms`.)
 export const crossSample = (
 	tl: Timeline,
 	seg: CrossSegment,
 	t: number,
 	moving: Moving,
+	feet?: FeetOf,
 ) => {
-	const b = (t - seg.t0) / crossMs(seg);
+	const long = crossMs(seg);
+	const b = (t - seg.t0) / long;
 	const k = Math.floor(b);
-	const cycle = cycleAt(tl, seg, k, moving);
+	const cycle = cycleAt(tl, seg, k, moving, feet);
+	const own = MOVE_BALL[cycle.move].down;
+	const down = t < cycle.impact;
+	const quick = down ? cycle.down / own : (1 - cycle.down) / (1 - own);
+	const u = b - k;
 	return {
 		...cycle,
-		ph: b - k,
-		hand: t < cycle.impact ? cycle.from : cycle.to,
+		ph: down ? u / quick : own + (u - cycle.down) / quick,
+		ms: long * quick,
+		hand: down ? cycle.from : cycle.to,
 	};
+};
+// The hand it is in, by the move's own time: before how he steps through it
+// is known (the way he turns, which his steps go by - see sideNow in
+// evaluate.ts).
+export const crossHand = (seg: CrossSegment, t: number): Hand => {
+	const b = (t - seg.t0) / crossMs(seg);
+	const k = Math.floor(b);
+	const over = b - k < MOVE_BALL[seg.move ?? "front"].down ? 0 : 1;
+	return (k + over) % 2 ? otherHand(seg.hand ?? "R") : (seg.hand ?? "R");
 };
 export type ContactSink = (
 	pid: number,
@@ -362,6 +446,7 @@ export const eachContact = (
 	tl: Timeline,
 	moving: Moving,
 	emit: ContactSink,
+	feet?: FeetOf,
 ) => {
 	const ball = tl.ball;
 	for (let i = 0; i < ball.length; i++) {
@@ -383,7 +468,7 @@ export const eachContact = (
 			}
 			const t = run
 				? tAt(run.pieces, k + DOWN)
-				: cycleAt(tl, seg, k, moving).impact;
+				: cycleAt(tl, seg, k, moving, feet).impact;
 			if (!(t < end)) {
 				break;
 			}

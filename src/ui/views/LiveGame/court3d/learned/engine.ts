@@ -52,11 +52,17 @@ import {
 	onBallScr,
 } from "./onBall.ts";
 import {
+	FORM_ROOM,
+	formClass,
+	formRoom,
+	MATE_CAP,
+	MATE_REACH,
 	MATE_RIM,
-	MATE_RIM_MAX,
 	MATE_W,
 	mateClass,
-	mateFloor,
+	roomFloor,
+	roomTurn,
+	roomWho,
 } from "./mateRoom.ts";
 import {
 	HELP_BAND,
@@ -238,6 +244,20 @@ const FORM_OUT = {
 		-0.5, -0.467, -0.398, -0.367, -0.367, 0.0,
 	],
 };
+// WHAT THE OFFENSE RUNS, as often as NBA teams ran it: added to the action
+// planner's odds, logits, by action (1 ball screen, 2 handoff, 3 screen off
+// the ball, 4 post-up, 5 isolation, 6 drive, 7 cut). It called fewer ball
+// screens than they ran (40 per 100 of our plays); a third of ours just
+// happened, a mate drifting onto the man on the ball and standing there.
+// Kept off him as NBA mates keep off him (mateRoom.ts), those went (ball
+// screens 52 -> 40 per 100 trips, NBA 71), so they are called now instead,
+// as are the screens off the ball, in place of some of the cuts (68, NBA
+// 58).
+const ACT_ODDS = [0, 0.9, 0, 0.3, 0, 0, 0, -0.2];
+// (Which action the planner's option y > 0 is: the man with it's own, then
+// each mate's with him or alone, then each two mates'.)
+const actTy = (y: number): number =>
+	y <= 3 ? [6, 4, 5][y - 1]! : y <= 15 ? [1, 2, 7][(y - 4) % 3]! : 3;
 // (A pass is caught at least this far inside the lines, ft.)
 const CATCH_IN = 1;
 // He lets it go when the way to the man is open. NBA passers (21 SportVU
@@ -3692,6 +3712,11 @@ export const playLearned = (
 				logit[4 + 3 * k + 1] = -Infinity;
 			}
 		}
+		// (What is run as often as NBA teams ran it: ACT_ODDS.)
+		const AO = cfg.actOdds ?? ACT_ODDS;
+		for (let y = 1; y < logit.length; y++) {
+			logit[y] = logit[y]! + AO[actTy(y)]!;
+		}
 		// (Started before the ball moves on - and with no man in it who is
 		// still in the play of a screen he has set till that play is over.
 		// Its start head says when each would start: each option weighed by
@@ -3756,23 +3781,20 @@ export const playLearned = (
 			return;
 		}
 		// (Who: the offense's main man and his partner.)
-		let ty: number;
+		const ty = actTy(y);
 		let m0: number;
 		let m1 = -1;
 		if (y <= 3) {
-			ty = [6, 4, 5][y - 1]!;
 			m0 = holder;
 		} else if (y <= 15) {
 			const k = Math.floor((y - 4) / 3);
 			const o = (y - 4) % 3;
-			ty = [1, 2, 7][o]!;
 			m0 = o === 2 ? mates[k]! : holder;
 			m1 = o === 2 ? -1 : mates[k]!;
 		} else {
 			const k = Math.floor((y - 16) / 3);
 			let j = (y - 16) % 3;
 			j = j >= k ? j + 1 : j;
-			ty = 3;
 			m0 = mates[j]!;
 			m1 = mates[k]!;
 		}
@@ -4424,6 +4446,31 @@ export const playLearned = (
 				q,
 				pre,
 			);
+			// (Off the man it is for, the man throwing it, the shooter, by where
+			// he has it: FORM_ROOM, mateRoom.ts.)
+			const FR = cfg.formRoom ?? FORM_ROOM;
+			for (let o = 0; o < 5; o++) {
+				if (!placed[o] || (q === 0 && o === pre)) {
+					continue;
+				}
+				const kind =
+					o === pre ? (pre === 0 ? 2 : 0) : q === 0 || o === 0 ? 1 : -1;
+				if (kind < 0) {
+					continue;
+				}
+				const [rx, ry] =
+					kind === 1
+						? [pos0[0]!, pos0[1]!]
+						: [endk[2 * pre]!, endk[2 * pre + 1]!];
+				const row = FR[kind]![formClass(Math.hypot(rx - RIM_X, ry - RIM_Y))]!;
+				const ox = endk[2 * o]!;
+				const oy = endk[2 * o + 1]!;
+				for (let cell = 0; cell < lg.length; cell++) {
+					const cx = (Math.floor(cell / ny) + 0.5) * gw;
+					const cy = ((cell % ny) + 0.5) * gw;
+					lg[cell] = lg[cell]! + formRoom(row, Math.hypot(cx - ox, cy - oy));
+				}
+			}
 			// (Out at the arc, not laid on top of a mate who will be off the
 			// ball then too.)
 			const FO = cfg.formOut ?? FORM_OUT;
@@ -6102,43 +6149,77 @@ export const playLearned = (
 				}
 			}
 			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
-			// nearer him 0.4 s on than his own share of NBA mates were - not
-			// one with somewhere to be (a screen to set, a pass coming, his
-			// shot).
+			// nearer him - or the man a pass is flying to - 0.4 s on than his
+			// own share of NBA mates who stood as far from him were. Not one in
+			// a screen; one with a catch or his shot to get to still gets there.
 			const mtW = cfg.mateW ?? MATE_W;
-			if (
-				cH === 0 &&
-				mtW > 0 &&
-				off[i] &&
-				holder >= 0 &&
-				i !== holder &&
-				!goal &&
-				!(scrNext && scrNext.s === i) &&
-				!(scrHeld && scrHeld.s === i) &&
-				!(setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!)
-			) {
-				const hx = gen[(t * 10 + holder) * 2]!;
-				const hy = gen[(t * 10 + holder) * 2 + 1]!;
+			const mx = holder >= 0 ? holder : flight ? flight.to : -1;
+			const scr =
+				(scrNext && scrNext.s === i) ||
+				(scrHeld && scrHeld.s === i) ||
+				(setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!);
+			if (cH === 0 && mtW > 0 && off[i] && mx >= 0 && i !== mx && !scr) {
+				const hx = gen[(t * 10 + mx) * 2]!;
+				const hy = gen[(t * 10 + mx) * 2 + 1]!;
 				const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
-				if (hr >= MATE_RIM[0]! && hr < MATE_RIM_MAX) {
+				if (hr >= MATE_RIM[0]! && hr < MATE_RIM.at(-1)!) {
 					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 					mateU[i] =
 						keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
-					// (No nearer than he is now, though, when the play has
-					// carried him inside it - see mateRoom.ts.)
-					const fl = Math.min(
-						(cfg.mateScale ?? 1) *
-							mateFloor(mateClass(hr), normalCdf(mateU[i]!)),
-						Math.hypot(x0 - hx, y0 - hy),
+					const b = Math.max(0, t - 2) * 10 + mx;
+					const hx2 = gen[b * 2]!;
+					const hy2 = gen[b * 2 + 1]!;
+					let toThrow = Infinity;
+					if (plan && i === plan.j && !flight) {
+						const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
+						toThrow = Math.max(
+							0,
+							plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t,
+						);
+					}
+					const d0 = Math.hypot(x0 - hx, y0 - hy);
+					cX = wayAt(mx, t + AHEAD, 0);
+					cY = wayAt(mx, t + AHEAD, 1);
+					let fl = Math.min(
+						MATE_CAP[mateClass(hr)]!,
+						roomFloor(
+							roomWho(
+								helpPace(
+									(Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2,
+									Math.hypot(hx - hx2, hy - hy2) / 0.2,
+								),
+								toThrow,
+								holder < 0,
+								flight?.from === i,
+							),
+							mateClass(hr),
+							d0,
+							normalCdf(mateU[i]!),
+						),
 					);
+					// (No quicker about than NBA mates went: ROOM_TURN.)
+					const w = Math.max(0, t - 2) * 10 + i;
+					fl = Math.min(
+						fl,
+						d0 +
+							roomTurn(
+								(d0 - Math.hypot(gen[w * 2]! - hx2, gen[w * 2 + 1]! - hy2)) /
+									0.2,
+							),
+					);
+					if (goal) {
+						fl = Math.min(
+							fl,
+							Math.hypot(goal[0] - cX, goal[1] - cY) +
+								(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+						);
+					}
 					// (Only if he could be inside it by then.)
-					if (Math.hypot(x0 - hx, y0 - hy) < fl + cfg.vmax * 0.4) {
+					if (d0 < fl + cfg.vmax * 0.4) {
 						cH = AHEAD;
 						cW = mtW;
 						cA = fl;
 						cB = Infinity;
-						cX = wayAt(holder, t + cH, 0);
-						cY = wayAt(holder, t + cH, 1);
 					}
 				}
 			}
