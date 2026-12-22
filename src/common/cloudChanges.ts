@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1755,
+		date: "2026-12-22",
+		text: "The 3D opening tip looks like it does on TV: one shot from the floor at the near sideline, with everybody round the circle, up with the ball and over to whoever wins it, then the game camera and the score bug.",
+	},
+	{
 		n: 1754,
 		date: "2026-12-22",
 		text: "Live games on the league's clock play in 3D. Tap one and you get its biggest plays, each right as the clock gets to it, with more of them when it's close at the end, warm-ups at halftime, and the real finish. Everybody watching sees the same plays at the same time, and you can jump to another live game from the scores at the top. The 2D court shows until the 3D is ready.",
