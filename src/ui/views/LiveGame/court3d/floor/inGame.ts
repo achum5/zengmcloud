@@ -1555,6 +1555,26 @@ const screenMet = (
 	}
 	return best;
 };
+// The least of a screen held worth his planting himself for it, in ms.
+const SET_LEAST = 200;
+
+// The screen a passer goes on to set once it has left his hands (`left`, by
+// the floor's frames): his arms are the pass's till it is thrown and followed
+// through (`thrown`), and he plants himself for the screen after that. The
+// pass can go later than the floor had it, or his arms be up before it, and
+// neither is done out of a screener's stance.
+const setAfter = (sets: Act[], tr: Track, left: number, thrown: Act): void => {
+	for (const set of sets) {
+		if (set.t0 < left - 1 || set.t0 >= thrown.t1 || !tr.acts.includes(set)) {
+			continue;
+		}
+		set.t0 = thrown.t1;
+		if (set.t1 - set.t0 < SET_LEAST) {
+			tr.acts.splice(tr.acts.indexOf(set), 1);
+		}
+	}
+};
+
 const takeHits = (tl: CourtTimeline, hits: ScreenHit[]): void => {
 	for (const h of hits) {
 		const tr = tl.tracks.get(h.pid);
@@ -4245,6 +4265,7 @@ export const spliceFloor = (
 	}
 	const touched: Track[] = [];
 	const hits: ScreenHit[] = [];
+	const sets: Act[] = [];
 	for (const [k, pid] of pids.entries()) {
 		const tr = tl.tracks.get(pid);
 		if (!tr) {
@@ -4489,14 +4510,16 @@ export const spliceFloor = (
 				setJ = j;
 			}
 			if ((q[4] !== "screen" || j === inWin.length - 1) && set !== undefined) {
-				if (t - set >= 200) {
+				if (t - set >= SET_LEAST) {
 					const met = screenMet(tl, tr.team, inWin, k, setJ, j);
-					tr.acts.push({
+					const act: Act = {
 						t0: set,
 						t1: t,
 						anim: "screen",
 						...(met ? { look: { x: met.x, y: met.y } } : {}),
-					});
+					};
+					tr.acts.push(act);
+					sets.push(act);
 					if (met) {
 						hits.push({ ...met, t: A + met.t });
 					}
@@ -4697,6 +4720,9 @@ export const spliceFloor = (
 			} else if (bounced) {
 				thrown.anim = "passBounce";
 			}
+			if (passer) {
+				setAfter(sets, passer, flyFrom.t, thrown);
+			}
 			// (Caught on his last strides into his finish - the cut, the
 			// dump-off: his hands out for it in the finish, not a catch
 			// stood up in the middle of it. See Act.caught.)
@@ -4810,6 +4836,7 @@ export const spliceFloor = (
 				thrown.t0 = T0 - LOB_WIND;
 				thrown.t1 = T0 + LOB_FOLLOW;
 				thrown.look = { ...rim };
+				setAfter(sets, passer, had, thrown);
 				delete act.caught;
 			}
 		}
