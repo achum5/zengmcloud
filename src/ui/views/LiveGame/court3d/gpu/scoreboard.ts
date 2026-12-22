@@ -36,10 +36,10 @@ import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 
 export const BOARD_STYLES = ["cube", "tower", "halo", "ring", "wide"] as const;
 export type BoardStyle = (typeof BOARD_STYLES)[number];
-// One building's own, not hung over center court (see bowlData.ts
-// COLLEGE_BOWLS): Chaifetz Arena's four boards over the bowl's corners
-// (scoreboard.py's build_corners).
-export const BUILDING_BOARDS = ["corners"] as const;
+// One building's own (see bowlData.ts buildingBoard): Chaifetz Arena's four
+// boards over the bowl's corners (scoreboard.py's build_corners); Cleveland's
+// four big screens leaning in, in an open frame (its build_lean).
+export const BUILDING_BOARDS = ["corners", "lean"] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -160,6 +160,7 @@ const FILES: Record<BoardFile, number> = {
 	ring: 1,
 	wide: 1,
 	corners: 1,
+	lean: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

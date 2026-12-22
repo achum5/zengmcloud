@@ -356,6 +356,13 @@ TUNNELS = [u_of_x_far(8), u_of_x_far(86), u_of_x_near(8), u_of_x_near(86), u_of_
 # (LOWER False - Cameron Indoor's: no bowl of rows round the floor - its
 # stands on the floor are built on their own, see GYM below.)
 LOWER = SPEC.get("LOWER", True)
+# DECKS (Cleveland's, and any building's whose sides and ends aren't alike):
+# its rows, suites, ribbon boards and walls each laid where its plan has them
+# - see decks.py. None of the bowl, the suites and the upper deck below.
+DECKS = SPEC.get("DECKS")
+if DECKS:
+    LOWER = False
+    UPPER_AISLES = []
 if SPEC.get("TUNNELS") is False or not LOWER:
     TUNNELS = []
 # (TUNNEL_X - the Pan American Center's: one at center court on each side,
@@ -401,6 +408,9 @@ ZW = Z[-1] + SPEC.get("WALK_UP", 1.4)  # the walkway round the top of it
 T_ROW0, T_ROW1 = SPEC.get("TUNNEL_ROWS", (8, 13))  # a tunnel comes up through these rows
 # THE SUITES: two levels, each a ribbon board along the slab over it.
 DB = SPEC.get("DB", D[LR] + 5.0)  # the front of the balconies
+if DECKS:
+    # (Where the first ribbon board is.)
+    DB = DECKS["at"]["ribbon"] - _SB
 # (UPPER_FRONT - Mackey's: no suites, no ribbon; the walkway round the top
 # of the lower bowl the cross aisle itself, `walk` ft across, the upper
 # deck's first row `wall` ft over it behind a dark wall, a rail on it.)
@@ -424,7 +434,7 @@ def suite_level(zb):
 # none the upper deck rises from just behind the walkway round the top of
 # the lower bowl - CROSS ft over it, a ribbon board along the face between
 # - one bowl with a cross aisle.)
-SUITES = SPEC.get("SUITES", 2)
+SUITES = 0 if DECKS else SPEC.get("SUITES", 2)
 SL1 = suite_level(ZW)
 SL2 = suite_level(SL1["zc"] + 4.2)
 SLS = [SL1, SL2][:SUITES]
@@ -458,7 +468,7 @@ if T2:
         DBU = TD[TR] + T2.get("over", 0.0)
         T2_ZC = ZU = T2_ZW
 # THE UPPER DECK.
-UR = SPEC.get("UR", 18)
+UR = 0 if DECKS else SPEC.get("UR", 18)
 URD = SPEC.get("URD", 2.75)
 URISE = SPEC.get("URISE", (1.75, 0.02))
 # (A walkway across the front of it, behind the rail: the way along to the
@@ -470,6 +480,10 @@ UD = [DBU + UFRONT + r * URD for r in range(UR + 1)]
 UZ = [ZU + (UF["wall"] if UF else SPEC.get("UZ0", 1.0))]
 for r in range(1, UR):
     UZ.append(UZ[-1] + URISE[0] + URISE[1] * r)
+if DECKS:
+    # (The upper deck's front, its walkway, its top row: (D, z) each.)
+    DBU, ZU = DECKS["at"]["upper"][0] - _SB, DECKS["at"]["upper"][1]
+    UD, UZ = [DECKS["at"]["top"][0] - _SB], [DECKS["at"]["top"][1]]
 # (ROOF_MIN: a smaller building's roof no lower than this - the catwalk,
 # and the board hung from it, are where they are in every building.)
 ZROOF = max(UZ[-1] + SPEC.get("ROOF_GAP", 36.0), SPEC.get("ROOF_MIN", 0.0))
@@ -681,6 +695,8 @@ MATS = {
     # (For the pictures only - the game colors the seats itself: a
     # building's black sections, see DARK_X.)
     "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
+    # (Cleveland's: the gold walls of its ways in.)
+    "gold": mat_diffuse("gold", hexrgb(SPEC.get("GOLD", "#c08a1c"))),
     # (Cameron Indoor's: its oak - the parapets, the wall under them, the
     # student bleachers and the floor round the court - its plastered walls
     # and the cream of its roof's steel.)
@@ -1591,7 +1607,9 @@ if not SLS and CW:
             strip("concrete", _run, s0, s0 + w - 1.5, dp - 0.06, z0 + 1.5, dp - 0.06, z1 - 1.5)
         band("fascia", run, dp, z1, dp, z1 + 1.0)
         band("black", run, dp, z1 + 1.0, dp + 30, ZROOF)
-if not SLS and PA:
+if DECKS:
+    pass  # (All of it in decks.py.)
+elif not SLS and PA:
     # (PARAPET - Redbird Arena's: behind the walkway a white parapet, `h`
     # high, a gap `gap` ft across at each aisle - its steps on up through
     # it - and a tan column at the middle of each section; behind it the
@@ -1713,6 +1731,8 @@ if not SLS and not RIBBON:
     # (None: the game puts no score on it - see bowlGl.ts scoreCorners.)
     RIBBONS = [(ZW + 0.4, ZW + 0.4)]
 RIBBONS = (RIBBONS * 2)[:2]
+if DECKS:
+    RIBBONS = DECKS["at"]["ribbons"]
 if UF:
     # (None: the game puts no score on one - see bowlGl.ts scoreCorners.)
     RIBBONS = [(ZW, ZW), (ZW, ZW)]
@@ -1803,7 +1823,7 @@ if _VA:
         VOM_SEATS.append((((lo + hi) / 2) % L, (hi - lo) / 2))
 # (VOMS False - a real building whose upper deck has no tunnels at its
 # front: the way in is the concourse behind its top row.)
-if SPEC.get("VOMS") is False:
+if SPEC.get("VOMS") is False or DECKS:
     VOMS, VOM_SEATS = [], []
 # (VOM_AT "lower" - Chaifetz Arena's: its upper deck's ways in at the head
 # of each of the lower bowl's aisles, not halfway along its own sections.)
@@ -1817,7 +1837,7 @@ if SPEC.get("VOM_AT") == "lower":
 VOMS = [v for v in VOMS if not in_upper_hole(v[0], VW)]
 VOM_SEATS = [v for v in VOM_SEATS if not in_upper_hole(v[0], VW)]
 vom_cut = wrapped(VOMS)
-UPPER = cut(ALL, UPPER_HOLES) if UPPER_HOLES else [ALL]
+UPPER = [] if DECKS else cut(ALL, UPPER_HOLES) if UPPER_HOLES else [ALL]
 BAL = SPEC.get("BALCONY")
 BAL_PILASTERS = []  # (u): a wood pilaster up the face (made with the steel)
 BAL_DOORS = []  # (u, half width ft): a door in the wall under the face
@@ -1875,7 +1895,7 @@ if BAL:
     for u, hw in BAL_DOORS:
         us = arc_us(u, hw, DBU)
         band("black", us, DBU - 0.06, 0.0, DBU - 0.06, BAL.get("doorH", 8.0))
-for run in cut(ALL, (vom_cut if not V0 else []) + UPPER_HOLES):
+for run in [] if DECKS else cut(ALL, (vom_cut if not V0 else []) + UPPER_HOLES):
     band("fascia" if UF else "riser", run, UD[0], ZU, UD[0], UZ[0])
     if UF:
         pipe_rail(run, UD[0] + 0.3, UZ[0], 2.6)
@@ -1895,9 +1915,9 @@ for c, hw in SIDE_HOLES:
     for e in (c - hw, c + hw):
         for r in range(UR_S, UR):
             side_poly("concrete", e, [(UD[r], UZ[UR_S - 1]), (UD[r + 1], UZ[UR_S - 1]), (UD[r + 1], UZ[r]), (UD[r], UZ[r])])
-UDT1 = UD[U_T1]
+UDT1 = UD[min(U_T1, len(UD) - 1)]
 UDBACK = UDT1 + 12.0
-UZCEIL = UZ[U_T1] - 0.5
+UZCEIL = UZ[min(U_T1, len(UZ) - 1)] - 0.5
 PORTAL_LAMPS = []  # (where, what it lights, size, kind)
 VOM_RAILS = []  # (from, to, radius): made with the rest of the steel
 for v, hu in VOMS:
@@ -1946,7 +1966,9 @@ DTOP = UD[UR]
 ZP = UZ[-1]
 RAFTER_SEATS = []  # (how far out, the tread's height) of each row up there
 RAFTER_POSTS = []  # (TOP rafters) the u of each post along its front
-if SPEC.get("TOP") == "rafters":
+if DECKS:
+    ZCOVE = None
+elif SPEC.get("TOP") == "rafters":
     # TOP "rafters" (TD Garden's Level 9, as Alex's photos have it): behind
     # the last row a step up to a bar along a rail (stools along it), the
     # dark back wall behind it with a tan pilaster at each aisle. Over it,
@@ -2523,6 +2545,17 @@ if GYM:
             dw = st.get("door", 3.0)
             face("black", [(47 - dw / 2, sy0 - 0.05, sz0), (47 + dw / 2, sy0 - 0.05, sz0), (47 + dw / 2, sy0 - 0.05, sz0 + 7.0), (47 - dw / 2, sy0 - 0.05, sz0 + 7.0)], (0, -1, 0))
 
+DECK_SEATS = []  # as SEATS
+if DECKS:
+    from decks import build as build_decks  # noqa: E402
+
+    SEAT_W = 1.75
+    _dk = build_decks(globals(), DECKS)
+    DECK_SEATS = _dk["seats"]
+    EXITS += _dk["exits"]
+    SUITE_LAMPS += _dk["lamps"]
+    PORTAL_LAMPS += _dk["portal_lamps"]
+
 # A handrail up the middle of each of the upper deck's aisles (it is
 # steep): in runs of five rows a row apart, a post at each end of a run and
 # in its middle.
@@ -2912,6 +2945,22 @@ elif not SHELL:
     for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
         for y in np.arange(BY0 + 16, BY1 - 10, 24):
             beam("steel", (xa + 0.7, y, TOP - 1.2), (xb - 0.7, y, TOP - 1.2), 0.5, 1.0, step=PANEL)
+    # (TRUSS_GRID - Cleveland's: trusses the other way too, along the court,
+    # as deep - a space frame of steel, not ribs.)
+    if SPEC.get("TRUSS_GRID"):
+        for y in [25.0 + 42.0 * j for j in range(-4, 5)]:
+            if not BY0 + 12 < y < BY1 - 12:
+                continue
+            for z in (TOP, BOT):
+                beam("steel", (TRUSS_X[0], y, z), (TRUSS_X[-1], y, z), 0.9, 0.9, step=17.0)
+            for xa, xb in zip(TRUSS_X, TRUSS_X[1:]):
+                xm = (xa + xb) / 2
+                beam("steel", (xa, y, BOT), (xm, y, TOP), 0.6, 0.6)
+                beam("steel", (xm, y, TOP), (xb, y, BOT), 0.6, 0.6)
+                beam("steel", (xm, y, BOT), (xm, y, TOP), 0.5, 0.5)
+                # (Across the bay's foot, corner to corner.)
+                if y + 42.0 < BY1 - 12:
+                    beam("steel", (xa, y, BOT), (xb, y + 42.0, BOT), 0.4, 0.4)
     # CEILING "vaults": the roof's underside in grey vaults between the
     # trusses, VAULTS a bay, each from under the top chords up to the deck -
     # in pieces 10 ft along, so its light is baked down each.
@@ -3333,7 +3382,7 @@ for d, z in RAFTER_SEATS:
 for d, z, (a, b) in END_SUITE_SEATS:
     # (Along the boxes only - everywhere else a hole - none at their walls.)
     row_seats(d, z, [(a + (b - a) * j / 6, 1.0) for j in range(7)], "bal", [(((a + b) / 2 + L / 2) % L, (L - (b - a)) / 2)])
-SEATS += FLOOR_SEATS + GYM_SEATS
+SEATS += FLOOR_SEATS + GYM_SEATS + DECK_SEATS
 # (DARK_X - Chaifetz Arena's: the lower bowl's sections along each side
 # between these x black chairs, "dark" - the game's second seat color;
 # BENCH_END: the lower bowl across the right end (1) or left (-1) bench
@@ -3420,6 +3469,7 @@ for sl in SLS:
                 FANS.append((x, y, sl["zb2"] + 2.3, rng.randrange(CELL["n"])))
         u += SUITE_W
 print("fans", len(FANS))
+print("shell triangles", sum(len(f) - 2 for k_, a in ACC.items() if k_ not in ("seat", "seatm") and not k_.startswith("_") for f in a.f), sorted(((sum(len(f) - 2 for f in a.f), k_) for k_, a in ACC.items() if k_ not in ("seat", "seatm")), reverse=True)[:14])
 
 # LIGHT_STEPS (Mackey's): its treads, risers and walkways light concrete,
 # not the dark of the others'.
@@ -3670,7 +3720,7 @@ GAME_MATS = [
     "exitSign", "ceiling", "boxFront", "column", "green", "pilaster",
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
     "slab", "treadL", "riserL", "concreteL",
-    "wood", "woodDark", "woodLight", "plaster", "cream",
+    "wood", "woodDark", "woodLight", "plaster", "cream", "gold",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5}

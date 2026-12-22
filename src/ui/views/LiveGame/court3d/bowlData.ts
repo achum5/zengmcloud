@@ -100,6 +100,8 @@ export const BOWL_MATERIALS = [
 	"woodLight",
 	"plaster",
 	"cream",
+	// (Cleveland's: the gold walls of its ways in.)
+	"gold",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -293,10 +295,34 @@ export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
 type ArenaBowl = {
 	v: number;
 	homes: { abbrev: string; region: string; from: number }[];
+	// What in it is another color than the same thing is in the rest (as
+	// arenas.py has them for its bake: see bowlGl.ts ALBEDO).
+	colors?: Partial<Record<BowlMaterial, string>>;
+	// The board over its court, where it has its own.
+	board?: BuildingBoard;
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
 	garden: { v: 5, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	// Cleveland's, as rebuilt for 2019-20.
+	cleveland: {
+		v: 1,
+		homes: [{ abbrev: "CLE", region: "Cleveland", from: 2020 }],
+		colors: {
+			plaster: "#8d8169",
+			cream: "#9a8f7a",
+			brick: "#5a3b2e",
+			panel: "#c3c9c6",
+			wood: "#6e4728",
+			woodLight: "#8a5c34",
+			woodDark: "#2a211d",
+			// (Its decks of light concrete.)
+			slab: "#7c7a74",
+			riserL: "#938f86",
+			concreteL: "#aaa59b",
+		},
+		board: "lean",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 
@@ -381,6 +407,11 @@ export const ownBowlKey = (own: SchoolArena): string | undefined => {
 	OWN_FILES.set(key, { bin: own.bin, light: own.light });
 	return key;
 };
+// The board a building has of its own, whoever plays there.
+export const buildingBoard = (
+	key: string,
+): BoardStyle | BuildingBoard | undefined =>
+	ARENA_BOWLS[key]?.board ?? collegeBuilding(key)?.board;
 // The college building a key is (a school's own copy of one, that one).
 export const collegeBuilding = (key: string) =>
 	COLLEGE_BOWLS[key.split("|")[0]!];

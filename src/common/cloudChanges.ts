@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1771,
+		date: "2026-12-22",
+		text: "Cleveland has its own arena in 3D games. The real building's stands, suites and floor seats are there, along with its big scoreboard of four leaning screens. Cleveland's home games from the 2020 season on are played in it.",
+	},
+	{
 		n: 1770,
 		date: "2026-12-22",
 		text: "3D players on a fast break now float it or hook it up in the lane instead of stopping for a plain jumper. A tipped rebound no longer goes through the head of the man who tipped it, and a defender running back late runs to the shooter instead of jumping to him.",

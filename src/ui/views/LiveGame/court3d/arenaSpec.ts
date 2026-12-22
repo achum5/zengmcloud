@@ -37,6 +37,9 @@ export type ArenaSpec = {
 		// A building's second seat color, where some sections have their own
 		// (Chaifetz's black chairs at center court - bowl.py DARK_X).
 		seatDark?: string;
+		// Its seats' shells, where they aren't the color of what is sat on
+		// (Cleveland's: wine cushions in black shells).
+		seatShell?: string;
 		// Its benches' color, where it has benches (bowl.py kind 4): left
 		// out, the seats'.
 		bench?: string;
@@ -84,6 +87,20 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"BOS|Boston": {
 		stands: { seat: "#17181b", signShare: 0.03, tunnelEvery: 2 },
 		jumbotron: { style: "cube", board: "cube" },
+	},
+	// Cleveland's (as rebuilt in 2019): wine seats in black shells, black
+	// chairs on the floor and in the suites, its walls' wine (its board is the
+	// building's own: see bowlData.ts).
+	"CLE|Cleveland": {
+		stands: {
+			seat: "#5e0c1f",
+			seatDark: "#1b1c1f",
+			seatShell: "#1b1c1f",
+			trim: "#861c2e",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "wide" },
 	},
 };
 
