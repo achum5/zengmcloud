@@ -382,7 +382,7 @@ tris[place] = ids[T2]
 # are where each new one's corners, the middles of its sides and its own are.
 # Hidden under something - his jersey, a collar - only where all of it is.)
 TRY = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3, 1 / 3, 1 / 3]]) * 0.96 + 0.04 / 3
-a, b, c = (U_OLD[B.tris[SLOTS][:, i]] for i in range(3))
+OLD_A, OLD_B, OLD_C = (U_OLD[B.tris[SLOTS][:, i]] for i in range(3))
 at_new = np.einsum("tk,fkx->ftx", TRY, U2[T2])
 
 
@@ -390,10 +390,15 @@ def cross2(p, q):
 	return p[..., 0] * q[..., 1] - p[..., 1] * q[..., 0]
 
 
-size = cross2(b - a, c - a)
-of_a = cross2(b - at_new[:, :, None], c - at_new[:, :, None]) / size
-of_b = cross2(c - at_new[:, :, None], a - at_new[:, :, None]) / size
-over_old = SLOTS[np.minimum(np.minimum(of_a, of_b), 1 - of_a - of_b).argmax(-1)]
+SIZE = cross2(OLD_B - OLD_A, OLD_C - OLD_A)
+of_a = cross2(OLD_B - at_new[:, :, None], OLD_C - at_new[:, :, None]) / SIZE
+of_b = cross2(OLD_C - at_new[:, :, None], OLD_A - at_new[:, :, None]) / SIZE
+among = np.minimum(np.minimum(of_a, of_b), 1 - of_a - of_b).argmax(-1)
+over_old = SLOTS[among]
+
+
+# (garments.py's: so far in under his jersey, 1 / 100000 of his height.)
+UNDER_IN = 1000
 
 
 def under_all(bits):
@@ -489,9 +494,6 @@ write("bone", np.array(bone, np.uint8))
 write("weight", np.array(weight, np.uint8))
 write("local", np.array(local, np.int16))
 write("tris", tris.astype(np.uint16))
-wear = field("wear", np.uint8)
-wear[place] = under_all((wear == 1).astype(np.uint8))
-write("wear", wear)
 kind = field("kind", np.uint8)
 kind[place] = kind[over_old[:, -1]]
 write("kind", kind)
@@ -499,7 +501,29 @@ write("kind", kind)
 like = OLD[cKDTree(U_OLD[OLD]).query(U2[n:])[1]]
 for name, dtype, width in (("arm", np.uint8, 1), ("face", np.int16, 4)):
 	a = field(name, dtype, width)
-	a[ids[n:]] = a[like].copy()
+	was_so = a.copy()
+	a[ids[n:]] = was_so[like]
+	if name == "face":
+		# (How far in under his jersey each is - garments.py cover - as his old
+		# skin was there: a face hidden under it is one all of whose corners
+		# are so far in, and that alone.)
+		for i, u in zip(ids[n:], U2[n:]):
+			x, y = cross2(OLD_B - u, OLD_C - u) / SIZE, cross2(OLD_C - u, OLD_A - u) / SIZE
+			k = np.minimum(np.minimum(x, y), 1 - x - y).argmax()
+			t = np.clip([x[k], y[k], 1 - x[k] - y[k]], 0, 1)
+			a[i, 2] = np.round(was_so[B.tris[SLOTS[k]], 2] @ (t / t.sum()))
+		wear = field("wear", np.uint8)
+		hides = under_all((wear == 1).astype(np.uint8)) == 1
+		while True:
+			corners = a[tris[place], 2]
+			odd = np.nonzero(~hides & (corners.min(1) >= UNDER_IN))[0]
+			if len(odd) == 0:
+				break
+			# (Of its corners, one that is this neck's own.)
+			own = np.isin(tris[place[odd[0]]], ids[n:])
+			a[tris[place[odd[0]], np.where(own, corners[odd[0]], 1 << 15).argmin()], 2] = UNDER_IN - 1
+		wear[place] = hides & (corners.min(1) >= UNDER_IN)
+		write("wear", wear)
 	write(name, a)
 if re.search(r"\bshade:", data):
 	a = field("shade", np.uint8, 2)
