@@ -39,7 +39,7 @@ import {
 	Wire,
 } from "../components/LeagueHub/FrontPage.tsx";
 import { arrangeFront } from "../components/LeagueHub/arrangeFront.ts";
-import { HeadlineList, Lead, Second } from "../components/LeagueHub/HubTop.tsx";
+import { HeadlineList, Lead } from "../components/LeagueHub/HubTop.tsx";
 import {
 	GameFoot,
 	HubFinalGame,
@@ -413,7 +413,7 @@ const DailySchedule = ({
 		showSimCpu && !tradeDeadline ? (
 			<button
 				type="button"
-				className={clsx("btn btn-primary btn-sm", { "mt-3": !tonight })}
+				className="btn btn-primary btn-sm mt-3"
 				disabled={gameSimInProgress || simAuthorityLocked || simmingCpu}
 				title={
 					simAuthorityLocked
@@ -693,7 +693,8 @@ const DailySchedule = ({
 	};
 
 	// THE FRONT (HubTop.tsx): the night's stories and the league's news, dealt
-	// out to a lead, three under it and a list of headlines.
+	// out to a lead and a list of headlines.
+	const noGames = completed.length + upcoming.length + planned.length === 0;
 	const laidOut = useMemo(
 		() =>
 			arrangeFront({
@@ -703,11 +704,10 @@ const DailySchedule = ({
 					playable.some((game) => game.gid === preview.gid),
 				),
 				news: front?.news ?? [],
-				last: front?.last?.stories,
-				live: tonight && liveNow.length > 0,
+				noGames,
 			}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[front, previews, tonight, liveNow.length, playable.length],
+		[front, previews, noGames, playable.length],
 	);
 	// Its leading game is on the page once: up there. So are the live ones
 	// the page's own picture and list have (LiveNow.tsx).
@@ -732,9 +732,8 @@ const DailySchedule = ({
 	// (As many across as fit, whatever the night: all of it in sight.)
 	const gamesClass = "lh-games lh-finals lh-two";
 	// The night's games by where they stand, each group under its name once
-	// there's more than one - tonight's first with the button to sim the CPU
-	// games. (Sim here is at the bottom of the page, out of the way of a stray
-	// tap.)
+	// there's more than one. (The buttons that sim are at the bottom of the
+	// page, out of the way of a stray tap.)
 	const groups = [
 		cardsLive.length > 0 ? "Live" : undefined,
 		playable.length > 0 ? "Coming up" : undefined,
@@ -748,7 +747,6 @@ const DailySchedule = ({
 				{groups.length > 1 ? name : name === "Final" ? "Scores" : "Games"}
 			</h2>
 			{hubOn && name === groups[0] ? simToDay : null}
-			{tonight && name === groups[0] ? simCpuButton : null}
 		</div>
 	);
 
@@ -919,15 +917,10 @@ const DailySchedule = ({
 		</>
 	);
 
-	const performers =
-		hub.performers.length > 0
-			? hub.performers
-			: (front?.last?.performers ?? []);
+	const { performers } = hub;
 
 	// (What a headline has told, no list under it tells again.)
-	const told = new Set(
-		[laidOut.lead, ...laidOut.seconds, ...laidOut.headlines].map((x) => x?.key),
-	);
+	const told = new Set([laidOut.lead, ...laidOut.headlines].map((x) => x?.key));
 	const wire = (front?.wire ?? []).filter(
 		(e) => !told.has(`trade${e.eid}`) && !told.has(`signing${e.eid}`),
 	);
@@ -940,7 +933,6 @@ const DailySchedule = ({
 	const hubTabs: HubTabId[] = ["games"];
 	if (
 		(laidOut.lead && leadTab === "league") ||
-		laidOut.seconds.length > 0 ||
 		laidOut.headlines.length > 0 ||
 		performers.length > 0 ||
 		wire.length > 0 ||
@@ -948,7 +940,7 @@ const DailySchedule = ({
 		(front && front.ladders.length > 0)
 	) {
 		// (No games: the news first.)
-		if (completed.length + upcoming.length + planned.length === 0) {
+		if (noGames) {
 			hubTabs.unshift("league");
 		} else {
 			hubTabs.push("league");
@@ -1050,7 +1042,6 @@ const DailySchedule = ({
 	// (Without one, a night to come opens with its games.)
 	const hasTop =
 		!!laidOut.lead ||
-		laidOut.seconds.length > 0 ||
 		completed.length > 0 ||
 		(wide && !!livePicture && liveNow.length > 0);
 
@@ -1124,13 +1115,6 @@ const DailySchedule = ({
 												note={leadFinal?.note}
 												season={season}
 											/>
-										</div>
-									) : null}
-									{laidOut.seconds.length > 0 ? (
-										<div className={pane("league", 3, "hub-seconds")}>
-											{laidOut.seconds.map((item) => (
-												<Second key={item.key} item={item} season={season} />
-											))}
 										</div>
 									) : null}
 									{dayNote && upcoming.length === 0 ? (
@@ -1211,11 +1195,7 @@ const DailySchedule = ({
 										<TopPerformers
 											performers={performers}
 											season={season}
-											title={
-												hub.performers.length > 0
-													? "Top performers"
-													: "Last night's best"
-											}
+											title="Top performers"
 										/>
 									</div>
 								) : null}
@@ -1267,10 +1247,9 @@ const DailySchedule = ({
 			    component renders nothing at all when this device already holds
 			    sim authority - an empty wrapper would leave a gap. */}
 			{/* (One or the other: Sim CPU games on the device in charge of
-			    simming, Sim here on the rest.) */}
-			{/* (Tonight's hub has the first over its games. Sim here is always down
-			    here, where it isn't tapped by accident - Alex.) */}
-			{tonight ? null : simCpuButton}
+			    simming, Sim here on the rest - down here, where neither is tapped
+			    by accident: Alex.) */}
+			{simCpuButton}
 			<SimHereButton className="btn btn-primary btn-sm mt-3" />
 		</HubTeamsContext.Provider>
 	);

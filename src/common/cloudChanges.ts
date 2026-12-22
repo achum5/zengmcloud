@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1796,
+		date: "2026-12-22",
+		text: "The Daily Schedule's current day now shows only that day's games: last night's scores and stories are off it and stay on last night's own page. Before the first final, the day opens with its games. Sim CPU games moved to the bottom of the page, where Sim here is on the other devices.",
+	},
+	{
 		n: 1795,
 		date: "2026-12-22",
 		text: "The game winner in the Nightly Recap plays out properly in 3D: the shot, the team celebrating at the horn, then the whole slow-motion replay, instead of freezing halfway into it. The score is also right from the clip's first frame.",

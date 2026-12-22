@@ -19,9 +19,8 @@ import { RailCard } from "./HubRail.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 
 // THE TOP OF THE LEAGUE HUB, as a sports page's front: one story leading in
-// its team's colors, up to three more with their pictures under it, and the rest
-// of the league's news in a list of headlines beside them (the night's other
-// games have theirs on their cards: HubGame.tsx). Every kind of item (a final, a
+// its team's colors, and the league's news in a list of headlines beside it (the
+// night's other games have theirs on their cards: HubGame.tsx). Every kind of item (a final, a
 // trade, an injury) is told by the same three parts, whichever
 // it lands in: its game or what it is, its headline, its man.
 
@@ -53,13 +52,7 @@ const Side = ({
 	);
 };
 
-const FinalLine = ({
-	lastNight,
-	story,
-}: {
-	lastNight?: boolean;
-	story: HubStory;
-}) => {
+const FinalLine = ({ story }: { story: HubStory }) => {
 	const ot =
 		story.overtimes === 0
 			? ""
@@ -74,7 +67,6 @@ const FinalLine = ({
 				</Side>
 			))}
 			{ot ? <span className="fp-score-ot">{ot}</span> : null}
-			{lastNight ? <span>Last night</span> : null}
 		</div>
 	);
 };
@@ -106,7 +98,7 @@ const NewsLine = ({ news }: { news: HubNews }) => {
 
 const GameLine = ({ item }: { item: FrontItem }) =>
 	item.type === "story" ? (
-		<FinalLine story={item.story} lastNight={item.lastNight} />
+		<FinalLine story={item.story} />
 	) : (
 		<NewsLine news={item.news} />
 	);
@@ -222,7 +214,7 @@ const ItemPicture = ({ item, season }: { item: FrontItem; season: number }) => {
 	);
 };
 
-// --- The three places an item can land ---------------------------------------
+// --- The two places an item can land ---------------------------------------
 
 // The first paragraph of a game's recap, plain.
 export const firstParagraph = (note: string | undefined) =>
@@ -249,8 +241,7 @@ export const Lead = ({
 	season: number;
 }) => {
 	const colorsOf = useColorsOf();
-	const text =
-		item.type === "story" ? firstParagraph(note ?? item.story.note) : undefined;
+	const text = item.type === "story" ? firstParagraph(note) : undefined;
 	return (
 		<article
 			className="hub-lead"
@@ -271,27 +262,6 @@ export const Lead = ({
 		</article>
 	);
 };
-
-export const Second = ({
-	item,
-	season,
-}: {
-	item: FrontItem;
-	season: number;
-}) => (
-	<article className="hub-second">
-		<ItemPicture item={item} season={season} />
-		<div className="hub-second-text">
-			<GameLine item={item} />
-			<h3 className="hub-second-head">
-				<HeadlineLink className="fp-stretch" item={item} season={season} />
-			</h3>
-			<div className="hub-second-man">
-				<ManLine item={item} />
-			</div>
-		</div>
-	</article>
-);
 
 // What a headline in the list has after it: its score, its tip, its date.
 const Aside = ({ item }: { item: FrontItem }) => {

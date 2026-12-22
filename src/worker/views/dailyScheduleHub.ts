@@ -1,4 +1,3 @@
-import { maxBy } from "../../common/utils.ts";
 import type {
 	RecapDayStandings,
 	RecapGame,
@@ -261,8 +260,6 @@ export type HubStory = {
 	ended?: number;
 	lSkid?: number;
 	firstIn?: string;
-	// Last night's best has its recap with it: it may lead the page.
-	note?: string;
 };
 
 // THE RACE: each team's place in its conference after each night of games
@@ -342,8 +339,6 @@ export type HubFront = {
 	stories: HubStory[];
 	// What's going on off the floor and in the tables (leagueNews.ts).
 	news: HubNews[];
-	// Before tonight's first final: the night before's stories and best lines.
-	last?: { day: number; stories: HubStory[]; performers: HubPerformer[] };
 	// In the playoffs: the round.
 	series?: HubSeries;
 	ladders: {
@@ -558,22 +553,11 @@ const raceOf = async (
 const NUM_WIRE = 6;
 const LADDER_ROWS = 5;
 
-// The night's recap headlines, one a game, best first.
 type CollegeGames = Map<
 	number,
 	{ note?: string; head?: string; ranks: (number | undefined)[] }
 >;
-const withBestNote = (
-	stories: HubStory[],
-	noteOf: (gid: number) => string | undefined,
-): HubStory[] => {
-	const best = maxBy(stories, (story) => story.weight);
-	const note = best && noteOf(best.gid);
-	return note
-		? stories.map((story) => (story === best ? { ...story, note } : story))
-		: stories;
-};
-
+// The night's recap headlines, one a game, best first.
 const storiesOf = (
 	games: RecapGame[],
 	{
@@ -872,7 +856,6 @@ export const buildFront = async ({
 	liveShown,
 	isToday,
 	injuries,
-	lastNight,
 	playoffTids,
 }: {
 	games: RecapGame[];
@@ -880,13 +863,6 @@ export const buildFront = async ({
 	isToday: boolean;
 	// Who's hurt, as the hub lists them (buildHub).
 	injuries: HubInjury[];
-	// The night before's games, while tonight has no final.
-	lastNight?: {
-		day: number;
-		games: RecapGame[];
-		notes?: Record<number, string>;
-		collegeGames?: CollegeGames;
-	};
 	// A playoff night's teams.
 	playoffTids?: ReadonlySet<number>;
 	// The last night the season's races take in: the night before, tonight's
@@ -1002,21 +978,6 @@ export const buildFront = async ({
 		? undefined
 		: await raceOf(season, through, standings, hidden);
 
-	const last = lastNight
-		? {
-				day: lastNight.day,
-				stories: withBestNote(
-					storiesOf(lastNight.games, {
-						collegeGames: lastNight.collegeGames,
-						watchPids,
-					}),
-					(gid) =>
-						lastNight.notes?.[gid] ?? lastNight.collegeGames?.get(gid)?.note,
-				),
-				performers: buildHub({ games: lastNight.games, pids: watchPids })
-					.performers,
-			}
-		: undefined;
 	const news = college
 		? []
 		: await newsOf({
@@ -1036,7 +997,6 @@ export const buildFront = async ({
 	return {
 		stories,
 		news,
-		...(last ? { last } : {}),
 		...(series ? { series } : {}),
 		ladders,
 		...(race ? { race } : {}),

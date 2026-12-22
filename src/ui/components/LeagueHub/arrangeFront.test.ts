@@ -2,12 +2,7 @@ import { assert, describe, test } from "vitest";
 import type { HubPreview } from "../../../worker/util/gamePreviews.ts";
 import type { HubNews } from "../../../worker/util/leagueNews.ts";
 import type { HubStory } from "../../../worker/views/dailyScheduleHub.ts";
-import {
-	arrangeFront,
-	NUM_HEADLINES,
-	NUM_SECONDS,
-	type FrontItem,
-} from "./arrangeFront.ts";
+import { arrangeFront, NUM_HEADLINES, type FrontItem } from "./arrangeFront.ts";
 
 const story = (gid: number, weight: number): HubStory => ({
 	gid,
@@ -57,86 +52,29 @@ describe("ui/components/LeagueHub/arrangeFront", () => {
 	});
 
 	test("the night's other games are left to their cards", () => {
-		const { seconds, headlines } = arrangeFront({
+		const { headlines } = arrangeFront({
 			stories: range(1, 5).map((gid) => story(gid, gid)),
 			previews: range(6, 5).map((gid) => preview(gid, gid)),
 			news: [],
 		});
-		assert.deepStrictEqual([...seconds, ...headlines], []);
+		assert.deepStrictEqual(headlines, []);
 	});
 
-	test("before the first final, last night's lead", () => {
-		const { lead, leadGid, seconds, headlines } = arrangeFront({
-			stories: [],
-			previews: [preview(1, 50), preview(2, 40)],
-			news: [],
-			last: range(5, 5).map((gid) => story(gid, 100 - gid)),
-		});
-		assert.strictEqual(lead?.key, "last5");
-		assert.isUndefined(leadGid);
-		assert.deepStrictEqual(keys(seconds), ["last6", "last7", "last8"]);
-		assert.deepStrictEqual(keys(headlines), ["last9"]);
-	});
-
-	test("under a live game, last night's are the smaller ones", () => {
-		const { lead, seconds } = arrangeFront({
-			stories: [],
-			previews: [preview(1, 50)],
-			news: [],
-			last: range(5, 5).map((gid) => story(gid, 100 - gid)),
-			live: true,
-		});
-		assert.isUndefined(lead);
-		assert.deepStrictEqual(keys(seconds), ["last5", "last6", "last7"]);
-	});
-
-	test("a game to come is only on its card", () => {
-		const { lead, seconds, headlines } = arrangeFront({
+	test("before the first final nothing leads, however big the news", () => {
+		const { lead, headlines } = arrangeFront({
 			stories: [],
 			previews: [preview(1, 90), preview(2, 40)],
-			news: [news("small", 10)],
+			news: [
+				news("small", 10),
+				news("big", 80, { man: { pid: 1, name: "A B", tid: 900 } }),
+			],
 		});
 		assert.isUndefined(lead);
-		assert.deepStrictEqual(seconds, []);
-		assert.deepStrictEqual(keys(headlines), ["small"]);
-	});
-
-	test("a last night's game that leads is no card's", () => {
-		const { lead, leadGid } = arrangeFront({
-			stories: [],
-			previews: [],
-			news: [],
-			last: [story(5, 60)],
-		});
-		assert.strictEqual(lead?.key, "last5");
-		assert.isUndefined(leadGid);
-	});
-
-	test("big news takes a picture before last night's games", () => {
-		const man = { pid: 1, name: "A B", tid: 900 };
-		const { seconds, headlines } = arrangeFront({
-			stories: [],
-			previews: [preview(1, 50)],
-			news: [
-				news("big", 60, { man }),
-				news("small", 10, { man }),
-				news("noMan", 70),
-			],
-			last: range(5, 4).map((gid) => story(gid, 30 - gid)),
-			live: true,
-		});
-		assert.strictEqual(seconds.length, NUM_SECONDS);
-		assert.deepStrictEqual(keys(seconds), ["big", "last5", "last6"]);
-		assert.deepStrictEqual(keys(headlines), [
-			"noMan",
-			"last7",
-			"last8",
-			"small",
-		]);
+		assert.deepStrictEqual(keys(headlines), ["big", "small"]);
 	});
 
 	test("nothing is told twice", () => {
-		const { lead, seconds, headlines } = arrangeFront({
+		const { lead, headlines } = arrangeFront({
 			stories: range(1, 4).map((gid) => story(gid, gid)),
 			previews: range(5, 6).map((gid) => preview(gid, gid)),
 			news: [
@@ -145,7 +83,7 @@ describe("ui/components/LeagueHub/arrangeFront", () => {
 				...range(1, 15).map((i) => news(`n${i}`, i)),
 			],
 		});
-		const all = keys([lead, ...seconds, ...headlines]);
+		const all = keys([lead, ...headlines]);
 		assert.strictEqual(new Set(all).size, all.length);
 		assert.notInclude(all, "streakIn");
 		assert.include(all, "streakOut");
@@ -157,6 +95,7 @@ describe("ui/components/LeagueHub/arrangeFront", () => {
 			stories: [],
 			previews: [],
 			news: [news("a", 5), news("b", 9)],
+			noGames: true,
 		});
 		assert.strictEqual(lead?.key, "b");
 		assert.isUndefined(leadGid);
