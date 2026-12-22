@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1735,
+		n: 1738,
 		date: "2026-12-22",
 		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Players show up with their real 3D faces from the start, and the scenes are lighter on phones than before.",
+	},
+	{
+		n: 1737,
+		date: "2026-12-22",
+		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",
+	},
+	{
+		n: 1736,
+		date: "2026-12-22",
+		text: "Live games on the Daily Schedule, a team's schedule and a playoff series page: press and hold one (or hover over it on a computer) for its box score so far, the same card as holding a live score at the top.",
+	},
+	{
+		n: 1735,
+		date: "2026-12-22",
+		text: "The 3D hotel lobby and practice gym look like the real places. The lobby has wood walls, a polished striped floor, brass elevators, a front desk and loaded bell carts. The gym has a weight room and offices behind glass, baskets along the walls, and real folding chairs and coolers.",
 	},
 	{
 		n: 1734,

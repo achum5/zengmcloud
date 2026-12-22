@@ -331,10 +331,13 @@ export const LiveCard = ({
 						)}
 						style={colorwayVars(awayColors, homeColors)}
 					>
-						{/* The whole card watches it; the tab at its foot says so. */}
+						{/* The whole card watches it; the tab at its foot says so.
+						Held (or hovered), its box score so far (util/linkPreview.ts),
+						as a played card's link has its. */}
 						<button
 							type="button"
 							className="lh-gc-cover"
+							data-preview-game={gid}
 							title={action.title}
 							aria-hidden
 							tabIndex={-1}
@@ -385,6 +388,7 @@ export const LiveCard = ({
 						<div className={clsx("lh-gc-acts", own && "lh-gc-acts-own")}>
 							<button
 								type="button"
+								data-preview-game={gid}
 								title={action.title}
 								onClick={action.onClick}
 							>

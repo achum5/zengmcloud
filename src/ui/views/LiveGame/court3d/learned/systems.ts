@@ -18,7 +18,44 @@
 // of them, the same on every device and every night: which, its team id
 // says. A man the game knows no team for: none (the league's run of play, as
 // before).
-export type Systems = { o: number[][]; d: number[][] };
+//
+// (And the offense's own way in the rest: `f` where its men are laid, `p`
+// who the ball goes to next, when and where, `m` how its men move - each a
+// few numbers a team, beside what those nets see (nets.ts: rows `.wt`), every
+// other weight as it was. Without them the action called was a team's own,
+// but the floor it was played from the league's, and all that nobody had
+// called: over the same plays the 30 systems' ball screens differed 55% as
+// much as the teams', their handoffs 5%, their spacing not at all. `f` and
+// `p` are fitted as the tilts were, over everybody's states pooled: an NBA
+// team's men are on their way to its spots already as a play begins, and so
+// numbers fitted to each state as it is carry a tenth of it; ours begin where
+// any team's do.)
+export type Systems = {
+	o: number[][];
+	d: number[][];
+	f?: number[][];
+	p?: number[][];
+	m?: number[][];
+};
+export type TeamSystems = {
+	o: readonly number[];
+	d: readonly number[];
+	f?: readonly number[];
+	p?: readonly number[];
+	m?: readonly number[];
+};
+
+// How strongly each of them pulls. What is called is not all played, and
+// what nobody called is played too, so the pull is such that what is PLAYED
+// differs from team to team as much as the NBA teams' own play does (the 30
+// systems over the same 221 half-court plays, against 631 games): per kind of
+// action in `o`'s order, and one each for `f`, `p`, `m`.
+export const SYS_LEAN = {
+	o: [1, 2, 2, 2, 1.45, 1.7, 1.5, 1.9],
+	f: 2.1,
+	p: 2.2,
+	m: 4,
+};
 
 // (A team id to one of the systems: ids next to one another - a league's
 // teams - to systems all their own, as far as there are systems; integer
@@ -38,13 +75,22 @@ export const systemsOf = (
 	S: Systems,
 	offTid: number | undefined,
 	defTid: number | undefined,
-): { o: readonly number[]; d: readonly number[] } => ({
-	o:
-		offTid === undefined
-			? new Array<number>(S.o[0]!.length).fill(0)
-			: S.o[systemIndexOf(offTid, S.o.length)]!,
-	d:
-		defTid === undefined
-			? new Array<number>(S.d[0]!.length).fill(0)
-			: S.d[systemIndexOf(defTid, S.d.length)]!,
-});
+): TeamSystems => {
+	const own = (
+		rows: number[][],
+		tid: number | undefined,
+		lean: number | readonly number[] = 1,
+	): number[] =>
+		tid === undefined
+			? new Array<number>(rows[0]!.length).fill(0)
+			: rows[systemIndexOf(tid, rows.length)]!.map(
+					(x, k) => x * (typeof lean === "number" ? lean : lean[k]!),
+				);
+	return {
+		o: own(S.o, offTid, SYS_LEAN.o),
+		d: own(S.d, defTid),
+		...(S.f ? { f: own(S.f, offTid, SYS_LEAN.f) } : {}),
+		...(S.p ? { p: own(S.p, offTid, SYS_LEAN.p) } : {}),
+		...(S.m ? { m: own(S.m, offTid, SYS_LEAN.m) } : {}),
+	};
+};

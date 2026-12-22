@@ -53,7 +53,7 @@ test("defenders and offense on the run are stopped far less often", () => {
 		const all = [0, 0];
 		const nets = { ...N, settings: { ...N.settings, goOnW } };
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 4; seed++) {
+			for (let seed = 1; seed <= 12; seed++) {
 				const { frames } = playLearned(nets, c.start, c.result, q * 37 + seed);
 				const step = (f: number, k: number) =>
 					frames[f]!.xy[k]! - frames[f - 1]!.xy[k]!;
