@@ -16,13 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1833,
+		date: "2026-12-22",
+		text: "All 104 built-in teams have new home courts, redone to look like NBA floors: real-looking maple, parquet and herringbone, solid and two-tone keys, colored borders and lines, the name on the baselines and the city on the sideline. Each has something of its own, like the city's skyline or palm trees stained into the wood. Customize Court has it all too.",
+	},
+	{
 		n: 1832,
 		date: "2026-12-22",
-<<<<<<< HEAD
 		text: "On the Real clock, the card on the league clock at the top now always counts down to the end of the day, with the time till the next tip on its own line. Before, the big number was the time till the next tip, so it looked like the day was about to end.",
-=======
-		text: "All 104 built-in teams have new home courts, redone to look like NBA floors: real-looking maple, parquet and herringbone, solid and two-tone keys, colored borders and lines, the name on the baselines and the city on the sideline. Each has something of its own, like the city's skyline or palm trees stained into the wood. Customize Court has it all too.",
->>>>>>> 5ef3873221 (Built-in teams' courts redone the way NBA floors look [deploy-now])
 	},
 	{
 		n: 1831,
