@@ -10,7 +10,9 @@ import {
 	ART_H_LETTERED,
 	ART_W,
 	artScaleOf,
+	chestSizeOf,
 	clearGuides,
+	COURT_FIT,
 	DEFAULT_FIT,
 	type KitFit,
 	kitArtOf,
@@ -22,6 +24,12 @@ const KitPreview = lazy(() => import("../LiveGame/court3d/KitPreview.tsx"));
 const FieldKitPreview = lazy(
 	() => import("../LiveGame/field3d/FieldKitPreview.tsx"),
 );
+
+// The lettering of a jersey with no settings of its own.
+const PLAIN_FIT: KitFit = __SPORT === "football" ? DEFAULT_FIT : COURT_FIT;
+// How big its chest number is on a man.
+const sizeOf = (fit: KitFit) =>
+	__SPORT === "football" ? fit.numberSize : chestSizeOf(fit);
 
 type Side = keyof JerseySkinIds;
 
@@ -83,7 +91,7 @@ export const toSkinURL = async (file: File | string): Promise<string> => {
 
 // A picture's lettering settings.
 const fitOf = async (url: string): Promise<KitFit> =>
-	kitArtOf(await loadKitPicture(url), "")?.fit ?? DEFAULT_FIT;
+	kitArtOf(await loadKitPicture(url), "")?.fit ?? PLAIN_FIT;
 
 // A picture with these lettering settings written into it (made lettered,
 // if it wasn't).
@@ -135,9 +143,16 @@ const FitControls = ({
 					min={min}
 					max={max}
 					step={step}
-					value={fit[key] as number}
+					value={key === "numberSize" ? sizeOf(fit) : (fit[key] as number)}
 					onChange={(event) => {
-						onChange({ ...fit, [key]: Number(event.target.value) });
+						onChange({
+							...fit,
+							// (Set by eye from here on.)
+							...(key === "numberSize" || key === "numberAcross"
+								? { numberSize: sizeOf(fit), drawn: undefined }
+								: {}),
+							[key]: Number(event.target.value),
+						});
 					}}
 				/>
 			</label>
@@ -159,7 +174,7 @@ const FitControls = ({
 		<button
 			className="btn btn-sm btn-light-bordered mt-1"
 			onClick={() => {
-				onChange(DEFAULT_FIT);
+				onChange(PLAIN_FIT);
 			}}
 		>
 			Reset
@@ -223,9 +238,7 @@ const JerseySkins = ({
 	const fitFor = (side: Side) => {
 		const id = ids[side];
 		return (
-			drafts[side] ??
-			(id === undefined ? undefined : fitsById[id]) ??
-			DEFAULT_FIT
+			drafts[side] ?? (id === undefined ? undefined : fitsById[id]) ?? PLAIN_FIT
 		);
 	};
 

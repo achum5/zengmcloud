@@ -17,7 +17,8 @@ import {
 	artColor,
 	artWrap,
 	type ArtWrap,
-	DEFAULT_FIT,
+	chestSizeOf,
+	COURT_FIT,
 	type KitArt,
 	laidPixels,
 } from "./kitArt.ts";
@@ -325,6 +326,16 @@ export const LETTERING = {
 	backNumber: { u: 0.47, size: 0.14, maxW: 1.25 },
 	name: { u: 0.85, size: 0.036, maxW: 1.25 },
 } as const;
+// THE JERSEY IT IS PRINTED ON sets how big all of that is, not the man in
+// it: these sizes are for one this long (in his heights, the tops of his
+// shoulders to his waistband); on one cut longer or shorter, all of it as
+// much bigger or smaller as keeps its share of the cloth - its length and
+// its width together, for letters can't be squashed one way as a picture is.
+// (His legs drawn longer on 2026-12-22, his jersey came out a tenth shorter
+// under numbers as tall as ever: down to his waistband, on every team.)
+const JERSEY_LONG = 0.2416;
+export const printedOf = (body: Body) =>
+	Math.sqrt((shouldersOf(body) - tuckOf(body)) / (body.H * JERSEY_LONG));
 // The team's logo on the front of a warm-up top: its middle up his torso,
 // and the most it may stand tall (in heights) and wide (in half-widths).
 const CREST = { u: 0.64, size: 0.11, maxW: 1.15 };
@@ -413,12 +424,14 @@ export const sheetUploaded = (big: PicCanvas) => {
 	}
 };
 // How much bigger a picture's own name and number are on his back than it
-// sets them: a real number (some 8.5 inches) stands 0.4 of the back's
-// length from collar to waistband (Brunson, 6'2", in game photos), its name
-// 0.3 as tall; at 1.38 his stood 0.47 of it, "goofy big" (Alex 2026-12-02),
-// and before that 0.34, too small. (His back is wider for its length than a
-// real one's: sized by its length, they fill less of its width.)
-const ON_BACK = { number: 1.17, name: 1.19 } as const;
+// sets them. In a dozen game photos taken from straight behind, NBA and
+// college (2026-12-22), a real number stands 0.35 of the back's length from
+// collar to waistband (0.25 to 0.47) and 0.52 of its width under the arms
+// (0.45 to 0.63), its name a third as tall as it is. His back is wider for
+// its length than a real one's, so his goes between the two: 0.45 of each.
+// (At 1.38 it was "goofy big", Alex 2026-12-02; at 1.17 still over half his
+// back's length.)
+const ON_BACK = { number: 1.05, name: 1.19 } as const;
 // The widest a number is set across his back (in the sheet's radius, as
 // maxW): a real two-digit number is no taller than one digit, but it is set
 // narrower and fills under two thirds of the back, where at ON_BACK's size
@@ -660,10 +673,10 @@ const NAME_NARROWED = 0.9;
 const WORD_GAP = 0.2;
 // How far under the team's name painted on a picture's front its number's
 // top is, in the number's heights (Florida's, Duke's, 2026-27 photos); and
-// the least size a picture sets its chest number at that is not one inside
-// a logo.
+// the least room it has over and under it, wherever something is painted
+// there (Tennessee's, between its two words).
 const CHEST_GAP = 0.15;
-const NUMBER_IN_LOGO = 0.75;
+const CHEST_ROOM = 0.1;
 const NAME_WIDE = 0.57;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -842,7 +855,7 @@ const letterSheet = (
 	const kit = look.kit;
 	const art = look.kitArt;
 	// (A warm-up top is lettered the usual way.)
-	const fit = (!warmup && art?.fit) || DEFAULT_FIT;
+	const fit = (!warmup && art?.fit) || COURT_FIT;
 	const glyphs = warmup ? undefined : art?.glyphs;
 	const glyphPic = glyphs && art ? glyphPicture(art) : undefined;
 	g.imageSmoothingEnabled = true;
@@ -1267,73 +1280,113 @@ const letterSheet = (
 		g.restore();
 		return s;
 	};
-	// How low on his jersey (in feet up it) its picture has something painted
-	// across a panel - its back, unless said - between `top` and `bottom`
-	// (feet up it): a word where the names would go (Air Force's FALCONS), the
-	// team's name on its front. Rows with a run of the panel's middle third
-	// unlike its own color.
-	const paintedLow = (
-		top: number,
-		bottom: number,
-		panel: { x: number; w: number } = ART_PANELS.back,
-	) => {
+	// Where up his jersey (feet) a row of its picture is, and the other way.
+	const wrap = wrapsFor(body).jersey;
+	const span = wrap.top - wrap.bottom;
+	const rowAt = (U: number) =>
+		ART_JERSEY.y +
+		Math.max(0, Math.min(1, (wrap.top - U) / span)) * (ART_JERSEY.h - 1);
+	const upAt = (row: number) =>
+		wrap.top - ((row - ART_JERSEY.y) / (ART_JERSEY.h - 1)) * span;
+	// Which rows of a panel of its picture have something painted across the
+	// middle third of it - a word, a logo: a run unlike the color most of
+	// that third is.
+	const paintedRows = (panel: { x: number; w: number }): boolean[] => {
+		const { data, scale } = art!;
+		const W = ART_W * scale;
+		const from = Math.ceil(panel.x + panel.w / 3);
+		const to = Math.floor(panel.x + (2 * panel.w) / 3);
+		const at = (x: number, y: number) =>
+			(Math.floor((y + 0.5) * scale) * W + Math.floor((x + 0.5) * scale)) * 4;
+		// (Clear is the plain color too: see kitArt.ts.)
+		const seen = new Map<number, { n: number; o: number }>();
+		for (let y = 0; y < ART_JERSEY.h; y += 2) {
+			for (let x = from; x < to; x += 2) {
+				const o = at(x, ART_JERSEY.y + y);
+				if (data[o + 3]! <= 200) {
+					continue;
+				}
+				const key =
+					((data[o]! >> 4) << 8) |
+					((data[o + 1]! >> 4) << 4) |
+					(data[o + 2]! >> 4);
+				const had = seen.get(key);
+				if (had) {
+					had.n += 1;
+				} else {
+					seen.set(key, { n: 1, o });
+				}
+			}
+		}
+		let plain: { n: number; o: number } | undefined;
+		for (const color of seen.values()) {
+			if (!plain || color.n > plain.n) {
+				plain = color;
+			}
+		}
+		return Array.from({ length: ART_JERSEY.h }, (_, y) => {
+			let n = 0;
+			for (let x = from; x < to; x++) {
+				const o = at(x, ART_JERSEY.y + y);
+				if (
+					data[o + 3]! > 200 &&
+					Math.abs(data[o]! - data[plain!.o]!) +
+						Math.abs(data[o + 1]! - data[plain!.o + 1]!) +
+						Math.abs(data[o + 2]! - data[plain!.o + 2]!) >
+						90
+				) {
+					n += 1;
+				}
+			}
+			return n >= panel.w / 12;
+		});
+	};
+	// How low on his back (in feet up it) its picture has something painted
+	// across it between `top` and `bottom` (feet up it): a word where the
+	// names would go (Air Force's FALCONS).
+	const paintedLow = (top: number, bottom: number) => {
 		if (!art || warmup) {
 			return undefined;
 		}
-		const wrap = wrapsFor(body).jersey;
-		const span = wrap.top - wrap.bottom;
-		const rowAt = (U: number) =>
-			ART_JERSEY.y +
-			Math.max(0, Math.min(1, (wrap.top - U) / span)) * (ART_JERSEY.h - 1);
-		const W = ART_W * art.scale;
-		const at = (x: number, y: number) =>
-			(Math.floor((y + 0.5) * art.scale) * W +
-				Math.floor((x + 0.5) * art.scale)) *
-			4;
-		const { x: x0, w: pw } = panel;
-		// (The back's own color: what most of a row low on it is.)
-		const plain = at(x0 + pw / 2, ART_JERSEY.y + ART_JERSEY.h * 0.8);
-		const unlike = (o: number) =>
-			art.data[o + 3]! > 200 &&
-			Math.abs(art.data[o]! - art.data[plain]!) +
-				Math.abs(art.data[o + 1]! - art.data[plain + 1]!) +
-				Math.abs(art.data[o + 2]! - art.data[plain + 2]!) >
-				90;
-		let low: number | undefined;
-		for (let y = Math.floor(rowAt(top)); y <= Math.ceil(rowAt(bottom)); y++) {
-			let n = 0;
-			for (let x = x0 + pw / 3; x < x0 + (2 * pw) / 3; x++) {
-				if (unlike(at(x, y))) {
-					n++;
-				}
-			}
-			if (n >= pw / 12) {
-				low = y;
-			}
-		}
-		return low === undefined
+		const low = paintedRows(ART_PANELS.back).lastIndexOf(
+			true,
+			Math.ceil(rowAt(bottom)) - ART_JERSEY.y,
+		);
+		return low < Math.floor(rowAt(top)) - ART_JERSEY.y || low < 0
 			? undefined
-			: wrap.top - ((low + 1 - ART_JERSEY.y) / (ART_JERSEY.h - 1)) * span;
+			: upAt(ART_JERSEY.y + low + 1);
 	};
 	// The chest: the team's name over the number - unless his uniform is a
 	// picture, which has its own. A warm-up top: the team's logo alone, or
 	// failing that its name.
 	const L = LETTERING;
+	const printed = body.H * printedOf(body);
 	const crest = warmup ? look.crest : undefined;
 	// (None, on a jersey with none there - see KitFit.noChestNumber.)
 	if (!warmup && !fit.noChestNumber) {
 		// (Across his front as the picture is: flat, so round him by asin.)
-		const across = (fit.numberAcross * wrapsFor(body).jersey.frontS) / aS;
-		const size = body.H * L.number.size * fit.numberSize;
+		const across = (fit.numberAcross * wrap.frontS) / aS;
+		let size = printed * L.number.size * fit.numberSize;
 		let u = T * (L.number.u + fit.numberUp);
-		// (Under the team's name over it - painted on his picture, if he has
-		// one - as close as a real one's; never lower than set. Not one on his
-		// left chest or inside a logo.)
-		const half = (size * CAP) / 2;
-		const name = !look.kitArt
-			? T * L.wordmark.u - (body.H * L.wordmark.size * CAP) / 2
-			: Math.abs(fit.numberAcross) < 0.2 && fit.numberSize >= NUMBER_IN_LOGO
-				? paintedLow(
+		// The room it has: from whatever is painted over it on his picture
+		// (under his collar), or the team's name the game letters there, down
+		// to whatever is painted under it. (None said, if it is on something
+		// painted - inside a logo, on a stripe - or on his side of his chest:
+		// there it is as set.)
+		let over: number | undefined;
+		let under: number | undefined;
+		let free = true;
+		if (!look.kitArt) {
+			over = T * L.wordmark.u - (printed * L.wordmark.size * CAP) / 2;
+		} else if (Math.abs(fit.numberAcross) >= 0.2) {
+			free = false;
+		} else {
+			const painted = paintedRows(ART_PANELS.front);
+			const middle = Math.round(rowAt(u)) - ART_JERSEY.y;
+			free = !painted[middle];
+			if (free) {
+				const collar =
+					rowAt(
 						shouldersOf(body) -
 							body.H *
 								((fit.neck
@@ -1341,12 +1394,50 @@ const letterSheet = (
 									: NECK_V.depth) +
 									TRIM * fit.trimWidth +
 									UNDER_TRIM),
-						u + half,
-						ART_PANELS.front,
-					)
-				: undefined;
-		if (name !== undefined) {
-			u = Math.max(u, name - half - size * CAP * CHEST_GAP);
+					) - ART_JERSEY.y;
+				const above = painted.lastIndexOf(true, middle);
+				if (above >= collar) {
+					over = upAt(ART_JERSEY.y + above + 1);
+				}
+				const below = painted.indexOf(true, middle);
+				if (below >= 0) {
+					under = upAt(ART_JERSEY.y + below);
+				}
+			}
+		}
+		if (free) {
+			if (fit.drawn) {
+				// (Its top where the drawing has it.)
+				const top = u + (size * CAP) / 2;
+				size = printed * L.number.size * chestSizeOf(fit);
+				u = top - (size * CAP) / 2;
+			}
+			if (over !== undefined && under !== undefined) {
+				size = Math.min(size, (over - under) / (1 + 2 * CHEST_ROOM) / CAP);
+			}
+			const tall = size * CAP;
+			// (As close under the team's name as a real one's, or midway to
+			// whatever is close under it; never lower than set.)
+			if (over !== undefined && !fit.drawn) {
+				u = Math.max(
+					u,
+					over -
+						Math.max(
+							tall * (0.5 + CHEST_GAP),
+							under !== undefined && over - under < 2 * tall
+								? (over - under) / 2
+								: 0,
+						),
+				);
+			}
+			// (And clear of both.)
+			const clear = tall * (0.5 + CHEST_ROOM);
+			if (under !== undefined) {
+				u = Math.max(u, under + clear);
+			}
+			if (over !== undefined) {
+				u = Math.min(u, over - clear);
+			}
 		}
 		text(
 			look.jerseyNumber,
@@ -1360,7 +1451,7 @@ const letterSheet = (
 	if (crest && crest.width > 0 && crest.height > 0) {
 		const k = Math.min(
 			(aS * CREST.maxW * ppf) / crest.width,
-			(body.H * CREST.size * ppf) / crest.height,
+			(printed * CREST.size * ppf) / crest.height,
 		);
 		const cw = crest.width * k;
 		const ch = crest.height * k;
@@ -1376,7 +1467,7 @@ const letterSheet = (
 			look.wordmark.toUpperCase(),
 			w / 2,
 			T * L.wordmark.u,
-			body.H * L.wordmark.size,
+			printed * L.wordmark.size,
 			false,
 			aS * L.wordmark.maxW,
 			kit.chest,
@@ -1391,11 +1482,6 @@ const letterSheet = (
 		if (!art || warmup) {
 			return undefined;
 		}
-		const wrap = wrapsFor(body).jersey;
-		const span = wrap.top - wrap.bottom;
-		const rowAt = (U: number) =>
-			ART_JERSEY.y +
-			Math.max(0, Math.min(1, (wrap.top - U) / span)) * (ART_JERSEY.h - 1);
 		const W = ART_W * art.scale;
 		const mid = ART_PANELS.back.x + ART_PANELS.back.w / 2;
 		const at = (x: number, y: number) =>
@@ -1441,9 +1527,7 @@ const letterSheet = (
 				run = undefined;
 			}
 		}
-		return end === undefined
-			? undefined
-			: wrap.top - ((end + 1 - ART_JERSEY.y) / (ART_JERSEY.h - 1)) * span;
+		return end === undefined ? undefined : upAt(end + 1);
 	};
 	// The back, across the ends of the sheet: his name over a bigger number
 	// (on a warm-up top, plain, in the color its front is lettered in).
@@ -1453,10 +1537,10 @@ const letterSheet = (
 	// taller than most a little smaller for him, on a small one bigger - his
 	// height against the usual, as bodyOf draws him.)
 	const ofHim = (DEFAULT_HGT / 12 / body.H) ** 0.8;
-	const nameSize = body.H * L.name.size * fit.nameSize * onBack.name * ofHim;
+	const nameSize = printed * L.name.size * fit.nameSize * onBack.name * ofHim;
 	const nameColor = warmup ? kit.chest : kit.name;
 	let numberSize =
-		body.H * L.backNumber.size * fit.backSize * onBack.number * ofHim;
+		printed * L.backNumber.size * fit.backSize * onBack.number * ofHim;
 	let numberU = T * (L.backNumber.u + fit.backUp);
 	let numberW =
 		aS * L.backNumber.maxW * Math.max(1, fit.backSize * onBack.number);
