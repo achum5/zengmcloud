@@ -126,8 +126,8 @@ export type View = { at: Pt3; look: Pt3; width: number };
 export type Way = (u: number, on: Pt) => View;
 
 export type TakeAsk = {
-	// Whose faces it is there for: one man's, or a side's.
-	on: number | { side: Side };
+	// Whose faces it is there for: one man's, a side's, or these men's.
+	on: number | { side: Side } | { pids: readonly number[] };
 	// How long it is on (ms), each time it has been cut to, this one last:
 	// not the same moment twice.
 	cuts: readonly number[];
@@ -192,7 +192,11 @@ const looksFrom = (
 ): number => {
 	const one = typeof on === "number" ? on : undefined;
 	const mine = (m: Man) =>
-		typeof on === "number" ? m.pid === on : m.team === on.side;
+		typeof on === "number"
+			? m.pid === on
+			: "side" in on
+				? m.team === on.side
+				: on.pids.includes(m.pid);
 	const him = one === undefined ? undefined : men.find((m) => m.pid === one);
 	let score = 0;
 	for (let i = 0; i < N; i++) {
@@ -219,7 +223,13 @@ const looksFrom = (
 				score -= 3;
 				continue;
 			}
-			if (!mine(m) || Math.abs(a) > d * half * 0.86) {
+			// (Cut off by the side of the picture, nearer than who it is of:
+			// a shoulder, half a head - the bigger, the nearer.)
+			const cut = Math.abs(a) > d * half * 0.86;
+			if (cut && d < len * 0.8) {
+				score -= Math.min(2, (0.5 * len) / d);
+			}
+			if (!mine(m) || cut) {
 				continue;
 			}
 			// How far his face is turned to it (1: square to it) - and how big
@@ -390,18 +400,20 @@ export const takeOf = (
 	}
 	return mine.get(id);
 };
-// The take for the shot after this one, worked on while this one is up: no
-// more than `ms` of it a frame, so that it is there by the cut.
+// The take for a shot after this one, worked on while this one is up: no
+// more than `ms` of it a frame, so that it is there by the cut. Whether it
+// is there already.
 export const takeAhead = (
 	warm: Warmup,
 	key: string,
 	ask: TakeAsk,
 	ms: number,
-) => {
+): boolean => {
 	if (takesOf(warm).has(idOf(key, ask))) {
-		return;
+		return true;
 	}
 	const job = jobFor(warm, key, ask);
 	const until = performance.now() + ms;
 	while (!job.next().done && performance.now() < until) {}
+	return false;
 };

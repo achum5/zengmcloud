@@ -297,6 +297,14 @@ import { isLefty, withHands } from "./lefty.ts";
 import { netsNow } from "./learned/load.ts";
 import { type TripWord, type UpMan, upPick } from "./upWith.ts";
 import {
+	bringPace,
+	offWithIt,
+	RUN_OUT_TOP,
+	runnerPace,
+	upPace,
+} from "./runOut.ts";
+import { OUTLET_CATCH_PACE, outletMeet, outletRelease } from "./outletCatch.ts";
+import {
 	OVER_CLEAR,
 	OVER_ENDS,
 	loftAirFor,
@@ -4213,6 +4221,12 @@ class Director {
 	// was a break.
 	private noBreak = false;
 	private broke = false;
+	// The ball won live this trip - a board, a steal - in their own end: when
+	// (ms), how soon its shot comes (s), if it ends in one, and where between
+	// the slowest and the quickest up the floor the trip is (see runOut.ts).
+	private runOut:
+		| { team: Side; won: number; gap?: number; u: number }
+		| undefined = undefined;
 	private postUps = 0;
 	// The man the ball just went in to off an inbound with no time for
 	// anything but his shot (see develop).
@@ -5033,10 +5047,33 @@ class Director {
 		by: number,
 		// Across the floor, where the ball comes up: nobody runs his lane.
 		ballY?: number,
-	) {
+	): number {
 		const dir = attackDir(team);
 		const rim = rimPt(team);
 		const taken: number[] = [];
+		// (Off a board or a steal, each at his own pace from as it is won, not
+		// one with the others: see runOut.ts. Returns when the last is there.)
+		const out = this.outOn(team, t0);
+		let last = t0;
+		const ownWay = (pid: number, way: Pt[]) => {
+			const up = runnerPace(
+				out!.gap,
+				out!.u,
+				hash01(pid * 19 + 11, Math.round(out!.won)),
+			);
+			let t = t0;
+			const k = this.paceK;
+			this.paceK = 1;
+			const top = RUN_OUT_TOP / this.quick(pid);
+			way.forEach((P, i) => {
+				const pace = Math.min(top, upPace(this.posOf(pid), P, up));
+				t = this.go(pid, P, t, pace, "run", undefined, {
+					onto: i < way.length - 1 ? pace : 0,
+				});
+			});
+			this.paceK = k;
+			last = Math.max(last, t);
+		};
 		// The lane he would run, or - that one gone, or the ball's - the
 		// nearest one free, his side of the ball for choice.
 		const laneFor = (want: number, side: number) => {
@@ -5088,21 +5125,108 @@ class Director {
 			const endX = m.fill === undefined ? m.to.x : rim.x - dir * m.fill;
 			if ((endX - from.x) * dir < 24) {
 				const end = m.fill === undefined ? m.to : fillAt(m.fill, from.y);
+				if (out) {
+					ownWay(m.pid, [end]);
+					continue;
+				}
 				this.goBy(m.pid, end, t0 + m.j * 90 + lag, at, "run");
 				continue;
 			}
 			const laneY = laneFor(COURT_H / 2 + m.side * (m.big ? 3.5 : 19), m.side);
 			const start = Math.max(t0 + m.j * 90, this.free.get(m.pid) ?? 0) + lag;
 			if (m.fill !== undefined) {
+				if (out) {
+					ownWay(m.pid, [fillAt(m.fill, laneY)]);
+					continue;
+				}
 				this.goBy(m.pid, fillAt(m.fill, laneY), start, at, "run");
 				continue;
 			}
 			const W = clampPt({ x: from.x + (m.to.x - from.x) * 0.55, y: laneY });
+			if (out) {
+				ownWay(m.pid, [W, m.to]);
+				continue;
+			}
 			const d1 = dist(from, W);
 			const d2 = dist(W, m.to);
 			const mid = start + (at - start) * (d1 / Math.max(1, d1 + d2));
 			this.goBy(m.pid, W, start, mid, "run");
 			this.goBy(m.pid, m.to, mid, at, "run");
+		}
+		return out ? last : by;
+	}
+
+	// The run out this trip that a way up the floor from `t` is part of, if it
+	// started with the ball won live in their own end (see runOut).
+	private outOn(team: Side, t: number) {
+		const out = this.runOut;
+		return out?.team === team && t - out.won < RUN_OUT_MOST ? out : undefined;
+	}
+
+	// From when those without the ball are off up the floor: from as it was
+	// won, on a trip that starts now with it won live - else from now.
+	private outFrom(team: Side, t: number): number {
+		const out = this.outOn(team, t);
+		return out && t - out.won < RUN_OUT_STARTS ? Math.min(t, out.won) : t;
+	}
+
+	// How long (ms) after he won it, at t, he is off with it (see runOut.ts).
+	private offAt(pid: number, how: "board" | "steal", t: number): number {
+		return offWithIt(how, hash01(pid * 37 + 11, Math.round(t)));
+	}
+
+	// Come down with a defensive board he has at T: when he is off with it,
+	// or has it to give up. As soon after it as NBA men are, once his feet are
+	// on the floor - what is left of his way down (the ball chinned, his
+	// elbows out) no longer than that.
+	private downWithIt(pid: number, T: number): number {
+		const off = T + this.offAt(pid, "board", T);
+		const a = this.track(pid)?.acts.findLast(
+			(x) => x.anim === "board" && x.t0 < T + 60 && x.t1 > T,
+		);
+		if (!a?.jump || (this.free.get(pid) ?? 0) > a.t1 + 1) {
+			return Math.max(off, (this.free.get(pid) ?? 0) + 60);
+		}
+		const long = a.t1 - a.t0;
+		const down = a.t0 + a.jump[1] * long + DOWN_MS;
+		const to = Math.max(off, down);
+		if (to < a.t1) {
+			// (The move as it was, as far as he gets in it.)
+			const k = (to - a.t0) / long;
+			a.t1 = to;
+			a.jump = [a.jump[0] / k, a.jump[1] / k, a.jump[2]];
+			a.clock = [
+				[0, 0],
+				[1, k],
+			];
+			this.free.set(pid, to);
+		}
+		return to;
+	}
+
+	// THE BALL WON LIVE in their own end (see runOut.ts): the four without it
+	// are off as it is - whatever each was at (on his way to the glass, in the
+	// fight for it) over as he sees whose it is - not once the man who won it
+	// has come down and looked up the floor.
+	private runningOut(team: Side, t: number, gap: number | undefined) {
+		const won = Math.max(
+			t - RUN_OUT_STARTS + 1,
+			t - this.sinceChange(team, t) * 1000,
+		);
+		const h = this.holder!;
+		this.runOut = {
+			team,
+			won,
+			...(gap === undefined ? {} : { gap }),
+			u: hash01(h * 43 + 17, Math.round(won)),
+		};
+		for (const pid of this.slots(team)) {
+			if (pid === h) {
+				continue;
+			}
+			const at = won + this.turnLag(pid, won, "oiq");
+			this.dropFrom(pid, at);
+			this.free.set(pid, Math.max(at, this.free.get(pid) ?? 0));
 		}
 	}
 
@@ -10342,24 +10466,110 @@ class Director {
 		// with it - and the men running their lanes - to get to the other.
 		const side = this.posOf(to).y < h.y ? -1 : 1;
 		const R = this.posOf(to);
-		const meet =
-			near &&
-			dist(R, h) >= OUT_NEAR[0] &&
-			(R.x - h.x) * attackDir(team) >= -OUT_NEAR[1]
-				? clampPt({ x: R.x + attackDir(team) * OUT_NEAR[2], y: R.y })
-				: clampPt({
-						x: h.x + attackDir(team) * ahead,
-						y: Math.min(44, Math.max(6, h.y + side * 8)),
-					});
-		const there = this.go(to, meet, t, speed, "run");
-		// Thrown to meet him as he gets there - out of his hands a beat after
-		// he lets it go, in the air as long as a pass that long is - not once
-		// he is all but there, him then stood waiting on it. (NBA tracking,
-		// 21 games: off a defensive board to the outlet thrown, 0.6 s at the
-		// quickest quarter, 1.1 the middle; ours 1.4 and 1.55, thrown 450 ms
-		// short of his getting there.)
-		const pass = Math.max(t + 150, there - RELEASE_MS - passMs(dist(h, meet)));
+		const dir = attackDir(team);
 		const still = Math.max(t, this.free.get(from) ?? 0);
+		// (Since he has had it: the board come down with, the ball picked up.)
+		const had =
+			this.ball.findLast(
+				(s) => s.kind === "hold" && s.pid === from && s.t0 <= still,
+			)?.t0 ?? still;
+		const quickOut =
+			near && dist(R, h) >= OUT_NEAR[0] && (R.x - h.x) * dir >= -OUT_NEAR[1];
+		let meet: Pt;
+		let there: number;
+		let pass: number;
+		if (quickOut) {
+			// No time for anything else: out to him where he is, a few strides
+			// on - thrown to meet him as he gets there.
+			meet = clampPt({ x: R.x + dir * OUT_NEAR[2], y: R.y });
+			there = this.go(to, meet, t, speed, "run");
+			pass = Math.max(still + 150, there - RELEASE_MS - passMs(dist(h, meet)));
+		} else if (near) {
+			meet = clampPt({
+				x: h.x + dir * ahead,
+				y: Math.min(44, Math.max(6, h.y + side * 8)),
+			});
+			there = this.go(to, meet, t, speed, "run");
+			pass = Math.max(still + 150, there - RELEASE_MS - passMs(dist(h, meet)));
+		} else {
+			// Out up the floor and out toward his side, and it is thrown ahead
+			// to him there, caught in stride - as NBA outlets are (see
+			// outletCatch.ts): not come back for and stood waiting on. Let go
+			// as long after he has it as theirs are, at his own draw - or once
+			// the man can be there, if he can't be by then.
+			const m = outletMeet(
+				h,
+				R,
+				dir,
+				hash01(to * 29 + 3, Math.round(had)),
+				hash01(to * 31 + 5, Math.round(had)),
+			);
+			meet = clampPt({ x: h.x + dir * m.up, y: h.y + m.side * m.out });
+			meet.y = Math.min(COURT_H - 3, Math.max(3, meet.y));
+			// (Never on the line: short of half court for it - or, the man
+			// with it up by there or over it already, over it.)
+			const short = (COURT_W / 2 - h.x) * dir;
+			const past = (meet.x - COURT_W / 2) * dir;
+			if (short > 2 * OUTLET_SHY_HALF) {
+				if (past > -OUTLET_SHY_HALF) {
+					meet.x = COURT_W / 2 - dir * OUTLET_SHY_HALF;
+				}
+			} else if (past < OUTLET_SHY_HALF) {
+				meet.x = COURT_W / 2 + dir * OUTLET_SHY_HALF;
+			}
+			const flight = passMs(dist(h, meet));
+			const want = Math.max(
+				still,
+				had + outletRelease(hash01(from * 23 + 1, Math.round(had))),
+			);
+			const start = Math.max(t, this.free.get(to) ?? 0);
+			const onto = OUTLET_CATCH_PACE;
+			const L = dist(R, meet);
+			// (As go has it: the quicker man quicker there.)
+			const own = (v: number) => (v >= QUICK_FROM ? v * this.quick(to) : v);
+			const durAt = (v: number, at: number) =>
+				Math.max(
+					240,
+					runMs(
+						L,
+						own(v),
+						this.carried(to, meet, at, own(v)),
+						1,
+						Math.min(onto, own(v)),
+					),
+				);
+			const k = this.paceK;
+			this.paceK = 1;
+			let arrive = want + RELEASE_MS + flight;
+			if (start + durAt(speed, start) >= arrive) {
+				// Can't be there that soon: as soon as he can, the ball let go
+				// to meet him.
+				there = this.go(to, meet, start, speed, "run", undefined, { onto });
+				pass = Math.max(t + 150, there - RELEASE_MS - flight);
+			} else {
+				// At a pace to be there as it is, no slower than a jog - and
+				// at a jog, off a beat later.
+				let lo = JOG;
+				let hi = speed;
+				if (start + durAt(lo, start) <= arrive) {
+					hi = lo;
+				} else {
+					for (let n = 0; n < 16; n++) {
+						const v = (lo + hi) / 2;
+						if (start + durAt(v, start) > arrive) {
+							lo = v;
+						} else {
+							hi = v;
+						}
+					}
+				}
+				const off = Math.max(start, arrive - durAt(hi, start));
+				there = this.go(to, meet, off, hi, "run", undefined, { onto });
+				arrive = there;
+				pass = Math.max(t + 150, arrive - RELEASE_MS - flight);
+			}
+			this.paceK = k;
+		}
 		const look = Math.min(pass, still + 800);
 		const seg = this.ball.findLast((s) => s.t0 <= still);
 		const onDribble =
@@ -10630,12 +10840,12 @@ class Director {
 		const pg = by ?? this.upMan(team);
 		// (The rest on their way up from now - not stood round the man with
 		// it till he has got it out.)
-		const t0 = t;
+		const t0 = this.outFrom(team, t);
 		if (this.holder !== pg && this.holder !== undefined) {
 			// Get it to the point guard first.
 			t = near
-				? this.outlet(this.holder, pg, t, SPRINT, 10, true)
-				: this.outlet(this.holder, pg, t, RUN, 9);
+				? this.outlet(this.holder, pg, t0, SPRINT, 10, true)
+				: this.outlet(this.holder, pg, t0, RUN, 9);
 		}
 		this.fitSpots(team);
 		if (this.guarding.size === 0) {
@@ -10673,9 +10883,25 @@ class Director {
 		let t = Math.max(t0, this.free.get(pid) ?? 0);
 		let P = this.posOf(pid);
 		let back = backOf(P, t);
+		// (Off a board or a steal, all of them hard at it to get back, he goes
+		// quicker than he does off a basket, at them set: see runOut.ts.)
+		const out = this.outOn(team, t0);
+		const paceAt = (n: number) =>
+			out
+				? Math.min(
+						RUN_OUT_TOP / this.quick(pid),
+						upPace(this.posOf(pid), to, bringPace(n, out.gap, out.u)),
+					)
+				: UP_PACE[n]!;
+		// (And at that pace, time in hand or not - it is what they go at with
+		// that long to the shot: what is left over is the half court's.)
+		const k = this.paceK;
+		if (out) {
+			this.paceK = Math.max(1, k);
+		}
 		// (At most one leg for each of them to change sides, then on in.)
 		for (let leg = 0; leg < def.length; leg++) {
-			const pace = UP_PACE[back]!;
+			const pace = paceAt(back);
 			const L = dist(P, to);
 			const u = unitVec(P, to);
 			let at: Pt | undefined;
@@ -10693,12 +10919,14 @@ class Director {
 				break;
 			}
 			t = this.go(pid, at, t, pace, "dribble", face, {
-				onto: UP_PACE[next],
+				onto: paceAt(next),
 			});
 			P = at;
 			back = next;
 		}
-		return this.go(pid, to, t, UP_PACE[back]!, "dribble", face);
+		t = this.go(pid, to, t, paceAt(back), "dribble", face);
+		this.paceK = k;
+		return t;
 	}
 
 	// A fast break: outlet if a big has it, the ball handler pushes, the wings
@@ -10725,13 +10953,13 @@ class Director {
 			: (drawn ?? this.handlerOf(team));
 		let handler = first;
 		// (The rest are off up the floor from now, as he gets it out.)
-		const t0 = t;
+		const t0 = this.outFrom(team, t);
 		if (
 			fast || drawn !== undefined
 				? pg !== handler
 				: !this.handles(handler) && pg !== handler
 		) {
-			t = this.outlet(handler, pg, t, SPRINT, 10, fast !== undefined);
+			t = this.outlet(handler, pg, t0, SPRINT, 10, fast !== undefined);
 			handler = pg;
 		}
 		// The lanes, filled by whoever is on that side already - the break
@@ -10825,24 +11053,27 @@ class Director {
 			? runOut.there - flight(pushTo)
 			: (fast?.up ?? -Infinity);
 		const begin = Math.max(t, this.free.get(handler) ?? 0);
-		let arrive = this.go(
-			handler,
-			pushTo,
-			t,
-			fast
-				? Math.max(
-						PUSH_PACES[0],
-						paceFor(
-							dist(from0, pushTo),
-							Math.max(250, pushBy - begin),
-							this.carried(handler, pushTo, begin, PUSH_PACES[1]),
-							PUSH_PACES[1],
-						),
-					)
-				: SPRINT - 3,
-			"dribble",
-			attackDir(team),
-		);
+		let arrive =
+			fast === undefined && this.outOn(team, t)
+				? this.upTheFloor(handler, pushTo, t, attackDir(team))
+				: this.go(
+						handler,
+						pushTo,
+						t,
+						fast
+							? Math.max(
+									PUSH_PACES[0],
+									paceFor(
+										dist(from0, pushTo),
+										Math.max(250, pushBy - begin),
+										this.carried(handler, pushTo, begin, PUSH_PACES[1]),
+										PUSH_PACES[1],
+									),
+								)
+							: SPRINT - 3,
+						"dribble",
+						attackDir(team),
+					);
 		if (runOut && arrive > pushBy + FEED_LATE) {
 			// Not that far up by the time it has to go: thrown ahead from
 			// where he is then - once he has brought it a few strides.
@@ -11113,6 +11344,7 @@ class Director {
 		}
 		this.setOffense(t, team);
 		this.quickIn = undefined;
+		this.runOut = undefined;
 		let transition = false;
 		let run: Running | undefined;
 
@@ -11196,6 +11428,9 @@ class Director {
 					transition,
 					b?.type === "drb" ? this.missedAt() : undefined,
 				);
+				if (this.inBackcourt(team, handler)) {
+					this.runningOut(team, t, shot ? simGap : undefined);
+				}
 			}
 			// No break on: he turns and brings it up (fast, below).
 		} else {
@@ -11300,7 +11535,11 @@ class Director {
 				gap !== undefined &&
 				gap < RUSH_GAP);
 		if (this.possession) {
-			this.turns.push({ t: from, def: other(team), men: this.menOf(team) });
+			this.turns.push({
+				t: this.outFrom(team, from),
+				def: other(team),
+				men: this.menOf(team),
+			});
 		}
 		const until = heave ? undefined : this.tempo?.until;
 		if (until !== undefined) {
@@ -12470,6 +12709,8 @@ class Director {
 		const had = this.holder;
 		let ready = t + 600;
 		let rest = ready;
+		// (Won live, the rest off as it was.)
+		const t0 = this.outFrom(team, t);
 		// (Up the floor with it at the pace the defense asks - see
 		// upTheFloor: NBA teams have it over half court 4.0 s after the
 		// inbound is caught, at the median, walked up at 10 ft a second.)
@@ -12575,7 +12816,7 @@ class Director {
 				const n0 = this.track(pid)?.moves.length ?? 0;
 				rest = Math.max(
 					rest,
-					this.go(pid, S, t + r * 40, far ? RUN * 0.85 : JOG, "run"),
+					this.go(pid, S, t0 + r * 40, far ? RUN * 0.85 : JOG, "run"),
 				);
 				this.spaced(pid, n0);
 			}
@@ -12589,14 +12830,16 @@ class Director {
 					),
 				);
 			const ballMan = up ?? had ?? bh;
-			this.fillLanes(
-				team,
-				lanes,
-				t,
-				by,
-				(this.posOf(ballMan).y + spotOf[f.ball]!.y) / 2,
+			rest = Math.max(
+				rest,
+				this.fillLanes(
+					team,
+					lanes,
+					t0,
+					by,
+					(this.posOf(ballMan).y + spotOf[f.ball]!.y) / 2,
+				),
 			);
-			rest = Math.max(rest, by);
 		}
 		if (had !== undefined && had !== bh) {
 			// (Where the man coming for it was: if the set has no place of
@@ -12607,7 +12850,7 @@ class Director {
 			let from = had;
 			let at = t + 150;
 			if (up !== undefined && up !== had) {
-				at = this.outlet(had, up, t, RUN, 9);
+				at = this.outlet(had, up, t0, RUN, 9);
 				from = up;
 				ready = Math.max(ready, at);
 			}
@@ -12787,9 +13030,9 @@ class Director {
 		const bh = run.roles[run.play.ball]!;
 		// (The rest are off up the floor from now - not stood round the man
 		// who has it till he has got it out.)
-		const t0 = t;
+		const t0 = this.outFrom(run.team, t);
 		if (this.holder !== undefined && this.holder !== bh) {
-			t = this.outlet(this.holder, bh, t, SPRINT, 10);
+			t = this.outlet(this.holder, bh, t0, SPRINT, 10);
 		}
 		this.hold(bh, t, "dribble");
 		const f = this.formation(run);
@@ -22799,11 +23042,25 @@ class Director {
 		// nearer by a good deal.)
 		const worth = (o: number, as: Tempo) =>
 			cost(o) + (as.plain || as.fast !== undefined ? PLAIN_COSTS : 0);
-		type Tried = { as: Tempo; off: number; paced: number; broke: boolean };
+		type Tried = {
+			as: Tempo;
+			off: number;
+			paced: number;
+			broke: boolean;
+			// (Run out off a live ball, at its own pace: see runOut.ts.)
+			ran: boolean;
+		};
+		const ran = () => this.runOut !== undefined;
 		// (How long the part of it that goes at the trip's pace took.)
 		const paced = () =>
 			this.pacedMs ?? (this.beats.at(-1)?.actionStart ?? T0) - T0;
-		let best: Tried = { as: now, off, paced: paced(), broke: this.broke };
+		let best: Tried = {
+			as: now,
+			off,
+			paced: paced(),
+			broke: this.broke,
+			ran: ran(),
+		};
 		// (The nearest of the ways that came out early: time in hand, to be
 		// taken up.)
 		let early: Tried | undefined = off < soonest ? best : undefined;
@@ -22815,7 +23072,13 @@ class Director {
 			now = as;
 			off = stage(as);
 			if (off !== undefined) {
-				const tried = { as, off, paced: paced(), broke: this.broke };
+				const tried = {
+					as,
+					off,
+					paced: paced(),
+					broke: this.broke,
+					ran: ran(),
+				};
 				if (worth(off, as) < worth(best.off, best.as)) {
 					best = tried;
 				}
@@ -22911,6 +23174,7 @@ class Director {
 			`${as.gap}/${as.plain}/${as.fast}/${as.up}/${as.simple}/${as.brisk}/${as.first}`;
 		const fill = (from: Tried) => {
 			let { as, off: o, paced: ms }: Tried = from;
+			const { ran } = from;
 			if (as.until !== undefined || filled.has(kindOf(as))) {
 				return;
 			}
@@ -22918,13 +23182,13 @@ class Director {
 			// (Or - late, not by much - brought up quicker, as far as real
 			// teams go: see PACE_MOST. Not walked, a set got into briskly or
 			// no set at all: the time in hand is the ball's, moved round the
-			// floor - see develop.)
+			// floor - see develop. Nor a run-out, off a board or a steal.)
 			const late = o > latest;
 			for (
 				let k = 0;
 				k < PACE_TRIES &&
 				as.fast === undefined &&
-				(late ? o > latest : o < soonest && !as.brisk && !as.plain) &&
+				(late ? o > latest : o < soonest && !as.brisk && !as.plain && !ran) &&
 				ms > 0;
 				k++
 			) {
@@ -23017,7 +23281,13 @@ class Director {
 		if (!fits()) {
 			const o = again({ wait: 0, plain: true });
 			if (o !== undefined && !fitsAt(o)) {
-				fill({ as: now, off: o, paced: paced(), broke: this.broke });
+				fill({
+					as: now,
+					off: o,
+					paced: paced(),
+					broke: this.broke,
+					ran: ran(),
+				});
 			}
 		}
 		// Still longer, and a shot: pushed - no play at all, the ball up the
@@ -23035,7 +23305,13 @@ class Director {
 				// it was got back in, say: nothing to have him there later by.
 				// The time in hand is the ball's before he goes up with it.)
 				if (o !== undefined && o < soonest && this.upAt === undefined) {
-					fill({ as: now, off: o, paced: paced(), broke: this.broke });
+					fill({
+						as: now,
+						off: o,
+						paced: paced(),
+						broke: this.broke,
+						ran: ran(),
+					});
 					break;
 				}
 				for (let k = 0; k < FAST_TRIES && o !== undefined && o < soonest; k++) {
@@ -23494,10 +23770,14 @@ class Director {
 					const tArr = this.pickUp(pid, T, RUN);
 					this.beat(i, type, tArr + 150, tArr + 600);
 				} else {
-					// Not before he has it chinned - unless the sim has the
-					// next thing happen sooner than that (it knocked out of
-					// his hands, a whistle: see onTime).
-					const chinned = Math.max(T + 650, (this.free.get(pid) ?? 0) + 60);
+					// Not before he has it chinned - off a defensive board, not
+					// before he is down with it and off (see downWithIt) -
+					// unless the sim has the next thing happen sooner than that
+					// (it knocked out of his hands, a whistle: see onTime).
+					const chinned =
+						type === "drb"
+							? this.downWithIt(pid, T)
+							: Math.max(T + 650, (this.free.get(pid) ?? 0) + 60);
 					const soon = this.soonNext(i, e);
 					this.beat(
 						i,
@@ -26138,7 +26418,12 @@ class Director {
 				this.hold(thief, hit + 160 + GATHER_MS, "dribble");
 				this.setOffense(hit, other(team));
 				this.phase = "loose";
-				this.beat(i, e.type, hit, hit + 650);
+				this.beat(
+					i,
+					e.type,
+					hit,
+					hit + 160 + Math.max(GATHER_MS, this.offAt(thief, "steal", hit)),
+				);
 			}
 			return;
 		}
@@ -26973,7 +27258,12 @@ class Director {
 					this.hold(thief, tI + GATHER_MS, "dribble");
 					this.setOffense(tI, other(team));
 					this.phase = "loose";
-					this.beat(i, e.type, tI, tI + 650);
+					this.beat(
+						i,
+						e.type,
+						tI,
+						tI + Math.max(GATHER_MS, this.offAt(thief, "steal", tI)),
+					);
 					return true;
 				}
 				// Got a hand on it - and on it goes, off the hands of the man
@@ -38839,6 +39129,14 @@ const FAST_TRIES = 4;
 // from the man with it and no further back down the floor than this - a
 // few strides on, this far.)
 const OUT_NEAR = [8, 6, 6] as const;
+// (An outlet is caught at least this far (feet) short of half court.)
+const OUTLET_SHY_HALF = 4;
+// The ball won live: a trip that starts this soon (ms) after it is off from
+// as it was won, and its way up the floor is a run out for this long (ms).
+const RUN_OUT_STARTS = 1500;
+const RUN_OUT_MOST = 10_000;
+// Come down with a board, his knees take it this long (ms) before he goes.
+const DOWN_MS = 60;
 // (Thrown ahead from no nearer the man it goes to than this (feet), no
 // sooner than this (ms) after the man pushing it sets off with it - and
 // from where he is, short of where he was going, if he would be this much
