@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1676,
+		date: "2026-12-22",
+		text: "3D ball handlers switch hands about as often as NBA players do, all the way up the floor and right up to the shot or the pass. Before, a man bringing the ball up kept it in one hand nearly the whole way.",
+	},
+	{
 		n: 1675,
 		date: "2026-12-22",
 		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",
