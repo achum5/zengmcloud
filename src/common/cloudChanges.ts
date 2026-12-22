@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1754,
+		date: "2026-12-22",
+		text: "Live games on the league's clock play in 3D. Tap one and you get its biggest plays, each right as the clock gets to it, with more of them when it's close at the end, warm-ups at halftime, and the real finish. Everybody watching sees the same plays at the same time, and you can jump to another live game from the scores at the top. The 2D court shows until the 3D is ready.",
+	},
+	{
+		n: 1753,
+		date: "2026-12-22",
+		text: "Drawn faces in a TV lead-in's starting lineups stand on their name plates now, instead of floating over them.",
+	},
+	{
+		n: 1752,
+		date: "2026-12-22",
+		text: "3D games: a player's arms no longer go through the man next to him. Shoulder to shoulder on a box-out, a screen or a drive, his arm folds in front of him or rests along the other player, the way it does in a real game.",
+	},
+	{
+		n: 1751,
+		date: "2026-12-22",
+		text: "The lead-in before a 3D game lists each team's starters the way TV does: guards first, the center last.",
+	},
+	{
 		n: 1750,
 		date: "2026-12-22",
 		text: "In 3D games, big men now set most of the ball screens instead of guards, and they roll to the rim more often: 36 in 100 screens, up from 30 (the NBA does 50). A man who starts a roll goes all the way instead of stopping short.",
@@ -34,6 +54,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 1747,
 		date: "2026-12-22",
 		text: "3D games on phones are ready much sooner. Skip shows up once the first part of the game is built, not the whole game, and the rest is built behind the lead-in or while you watch.",
+		quiet: true,
 	},
 	{
 		n: 1746,

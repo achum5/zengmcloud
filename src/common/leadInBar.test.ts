@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { parseLeadInBars } from "./leadInBar.ts";
+import { parseLeadInBars, placeWord } from "./leadInBar.ts";
 import { parseNationalBroadcasts } from "./nationalBroadcasts.ts";
 
 // A network's lead-in bars as a file gives them: the matchup bar with a
@@ -120,6 +120,27 @@ describe("parseLeadInBars", () => {
 		};
 		const bars = { startersAway: card, startersHome: bar };
 		assert.deepStrictEqual(parseLeadInBars(bars) as unknown, bars);
+	});
+
+	test("a starter's place on the floor, in full", () => {
+		assert.deepStrictEqual(
+			["PG", "SG", "G", "GF", "SF", "PF", "F", "FC", "C", "QB", undefined].map(
+				placeWord,
+			),
+			[
+				"Guard",
+				"Guard",
+				"Guard",
+				"Guard",
+				"Forward",
+				"Forward",
+				"Forward",
+				"Forward",
+				"Center",
+				"",
+				"",
+			],
+		);
 	});
 
 	test("says what's wrong", () => {
