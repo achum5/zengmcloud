@@ -233,11 +233,16 @@ def bay(xa, xb, side, window=True):
         (rounded_rect(cx, cz, 0.88, 1.28, 0.36, n=N), 0.27),
         (rounded_rect(cx, cz, 0.76, 1.08, 0.31, n=N), 0.44),
     ]
-    for (ra, da), (rb, db) in zip(rings, rings[1:]):
+    # (Its light on one piece, laid out as it is seen from the cabin, drawn
+    # in toward the middle a little further than it is.)
+    whole = new_laid()
+    flat = [rounded_rect(0, 0, w, h, r, n=N) for w, h, r in ((1.2, 1.74, 0.46), (0.96, 1.46, 0.39), (0.68, 1.12, 0.29), (0.4, 0.78, 0.18))]
+    for ring, ((ra, da), (rb, db)) in enumerate(zip(rings, rings[1:])):
         ya, yb = side * (WALL_Y + da), side * (WALL_Y + db)
         for i in range(m):
             j = (i + 1) % m
-            face([(ra[i][0], ya, ra[i][1]), (ra[j][0], ya, ra[j][1]), (rb[j][0], yb, rb[j][1]), (rb[i][0], yb, rb[i][1])], "bezel", toward=(cx, 0.0, cz))
+            pts = [(ra[i][0], ya, ra[i][1]), (ra[j][0], ya, ra[j][1]), (rb[j][0], yb, rb[j][1]), (rb[i][0], yb, rb[i][1])]
+            laid(face(pts, "bezel", toward=(cx, 0.0, cz)), whole, dict(zip(pts, (flat[ring][i], flat[ring][j], flat[ring + 1][j], flat[ring + 1][i]))))
     pane, depth = rings[-1]
     yp = side * (WALL_Y + depth)
     # The glass, and the shade down over it as far as it is.
@@ -253,7 +258,8 @@ def bay(xa, xb, side, window=True):
             if len(g) >= 3:
                 face([(x, yp, z) for x, z in g], mat, toward=(cx, 0.0, cz))
     if down > 0:
-        shade = clip_above(pane, zc, True)
+        # (As wide as the bezel is where it hangs, and a little into it.)
+        shade = clip_above(rounded_rect(cx, cz, 0.8, 1.135, 0.325, n=N), zc, True)
         ys = side * (WALL_Y + depth - 0.03)
         if len(shade) >= 3:
             face([(x, ys, z) for x, z in shade], "shade", toward=(cx, 0.0, cz))
@@ -787,5 +793,5 @@ SEAT_KINDS = ["row", "club", "pillow", "bag"]
 ANCHORS = [FRONT, PART, END, WALL_Y, 2.86, 6.3]
 if EXPORT:
     spots = [{"x": st["x"], "y": st["y"], "z": st["z"], "angle": 0.0 if st["facing"] > 0 else math.pi, "kind": st["kind"]} for st in SEATS]
-    # (The windows' bezels finer: their round is in a hand's width of light.)
+    # (The windows' bezels finer: their round is in a hand's width.)
     export_room(cabin, EXPORT, spots, SEAT_KINDS, ANCHORS, ghost_from=11, fine=lambda c: 2.5 if abs(c.y) > WALL_Y + 0.02 and abs(c.z - WIN_C) < 1 else 1)
