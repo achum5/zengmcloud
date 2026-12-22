@@ -3921,6 +3921,10 @@ const driveStrideClear = (
 	return true;
 };
 
+const plantedJoin = (before: Move, after: Move) =>
+	(before.v1 === 0 || after.v0 === 0) && !before.v1 && !after.v0 &&
+	before.to.x === after.from.x && before.to.y === after.from.y;
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -3931,6 +3935,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 		}
 		const rim = { x: rimX(tr.team), y: COURT_H / 2 };
 		const moves = tr.moves;
+		let restart = -1;
 		for (let i = 0; i < moves.length; i++) {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
@@ -3948,7 +3953,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				m.face !== undefined ||
 				// A receiver who explicitly plants can size up before going.
 				// Keep ambiguous arrivals and ongoing dribbles on their clock.
-				(prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
+				(i !== restart && prev && prev.t1 > m.t0 - 1 && len(prev) >= STOOD &&
 					!(prev.t1 === m.t0 && (carry || prev.v1 === (m.v0 ?? 0)) && prev.anim === "run" &&
 						prev.to.x === m.from.x && prev.to.y === m.from.y))
 			) {
@@ -3968,6 +3973,12 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					o.face !== undefined ||
 					o.t0 > leg.t1 + 1
 				) {
+					break;
+				}
+				// The running entry pins this approach, but a complete stop
+				// gives the next drive its own launch window and defender read.
+				if ((m.v0 || carry) && leg.t1 === o.t0 && plantedJoin(leg, o)) {
+					restart = k + 1;
 					break;
 				}
 				// Matching speeds still need a shared clock. A slow setup
@@ -4159,9 +4170,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				// wait back through the stop and change when he gets there.
 				if (delayStart && q > i && entry === 0) {
 					const before = moves[q - 1]!;
-					if ((before.v1 === 0 || o.v0 === 0) &&
-						!before.v1 && !o.v0 &&
-						before.to.x === o.from.x && before.to.y === o.from.y) {
+					if (plantedJoin(before, o)) {
 						if (shift > 0) {
 							waits.add(q - i);
 						}

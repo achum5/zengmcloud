@@ -4252,3 +4252,33 @@ test("a planted restart can beat a late trap without moving the plant or pickup"
 	}
 	assert.strictEqual(throughDrives(tracks), 0);
 });
+
+test("a moving catch fixes the approach clock only until the first explicit plant", () => {
+	for (const mark of ["arrival", "departure"]) {
+		const handler = track([
+			{ ...run(0, 1000, 58, 54), v1: 5.6 },
+			{ ...run(1000, 2800, 54, 48), anim: "dribble", v0: 5.6,
+				v1: mark === "arrival" ? 0 : undefined },
+			{ ...run(2800, 7400, 48, 22), anim: "dribble",
+				v0: mark === "departure" ? 0 : undefined, v1: 4.8 },
+		], [act(800, 1000, "catch")]);
+		const approach = structuredClone(handler.moves.slice(0, 2));
+		const defender = track([{
+			...run(4700, 5900, 48, 48),
+			from: { x: 48, y: 14 }, to: { x: 48, y: 26 }, anim: "shuffle",
+		}]);
+		defender.pid = 2;
+		defender.team = 1;
+		const tracks = new Map([[1, handler], [2, defender]]);
+		assert.strictEqual(throughDrives(tracks), 1);
+		assert.deepEqual(handler.moves.slice(0, 2), approach);
+		const restart = handler.moves[2]!;
+		assert.isAbove(restart.t0, 2800);
+		assert.strictEqual(restart.t1, 7400);
+		const shape = runShape(26, (7400 - restart.t0) / 1000, restart.v0, restart.v1);
+		assert.closeTo(shape.vc, 11, 1e-6);
+		assert.strictEqual(shape.v1, 4.8);
+		assert.isAbove(48 - spotAt(handler, 5300).x, 1.5);
+		assert.strictEqual(throughDrives(tracks), 0);
+	}
+});
