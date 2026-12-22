@@ -57,8 +57,17 @@ const RUNS = new Set(["run", "jog", "sprint", "walk"]);
 type P = { x: number; y: number };
 
 // Where a run has him u of the way through its time: getting going and
-// pulling up as the evaluator has him (see motion.ts).
-const shapes = new WeakMap<Move, ReturnType<typeof runShape>>();
+// pulling up as the evaluator has him (see motion.ts). (Worked out once a
+// run, again if its time, its paces or its length change: a director puts
+// back what he laid - see its joinAfter.)
+type Shape = {
+	T: number;
+	v0: number;
+	v1: number;
+	L: number;
+	r: ReturnType<typeof runShape>;
+};
+const shapes = new WeakMap<Move, Shape>();
 const onMove = (m: Move, t: number): P => {
 	const L = Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y);
 	if (L < 1e-6 || m.t1 <= m.t0) {
@@ -77,12 +86,16 @@ const onMoveTo = (m: Move, t: number, out: P): void => {
 		out.y = m.to.y;
 		return;
 	}
-	let r = shapes.get(m);
-	if (!r) {
-		r = runShape(L, (m.t1 - m.t0) / 1000, m.v0 ?? 0, m.v1 ?? 0);
-		shapes.set(m, r);
+	const T = m.t1 - m.t0;
+	const v0 = m.v0 ?? 0;
+	const v1 = m.v1 ?? 0;
+	let got = shapes.get(m);
+	if (!got || got.T !== T || got.v0 !== v0 || got.v1 !== v1 || got.L !== L) {
+		got = { T, v0, v1, L, r: runShape(L, T / 1000, v0, v1) };
+		shapes.set(m, got);
 	}
-	const u = Math.min(1, Math.max(0, (t - m.t0) / (m.t1 - m.t0)));
+	const { r } = got;
+	const u = Math.min(1, Math.max(0, (t - m.t0) / T));
 	const s = alongShape(r, u * r.T) / L;
 	out.x = m.from.x + (m.to.x - m.from.x) * s;
 	out.y = m.from.y + (m.to.y - m.from.y) * s;

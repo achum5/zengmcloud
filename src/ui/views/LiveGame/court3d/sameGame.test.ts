@@ -10,6 +10,7 @@ import { parseNets } from "./learned/nets.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { switchedAt, withBaskets } from "./geometry.ts";
 import {
+	joinsLive,
 	mergeCourt,
 	partsOf,
 	startsPeriod,
@@ -577,22 +578,23 @@ describe("3D: the same game staged on every device", () => {
 			learned: true,
 			moves: false,
 		};
-		// (Its first, gone on from, and the next as if it were the last: with
-		// nothing after it.)
+		// (Its first two, gone on from, and the next as if it were the last:
+		// with nothing after it.)
 		const asked = partsOf(game.events)
-			.slice(0, 2)
-			.map((part, k) => ({ ...game, part, last: k === 1, handOn: true }));
+			.slice(0, 3)
+			.map((part, k) => ({ ...game, part, last: k === 2, handOn: true }));
 		const own = ({ handOn: _handOn, goneOn: _goneOn, ...piece }: Staged) =>
 			piece;
 		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
 		const fresh = async (nets: boolean) => {
 			vi.resetModules();
-			const [D, S, ST, L, N] = await Promise.all([
+			const [D, S, ST, L, N, T] = await Promise.all([
 				import("./director.ts"),
 				import("./shotSpots.ts"),
 				import("./starts.ts"),
 				import("./learned/load.ts"),
 				import("./learned/nets.ts"),
+				import("./stagingTick.ts"),
 			]);
 			if (nets) {
 				L.setNets(
@@ -604,7 +606,7 @@ describe("3D: the same game staged on every device", () => {
 					),
 				);
 			}
-			return { ...D, ...S, ...ST };
+			return { ...D, ...S, ...ST, ...T };
 		};
 		stopGoing();
 		const alone = asked.map((input) => {
@@ -613,10 +615,18 @@ describe("3D: the same game staged on every device", () => {
 		});
 		const lead = await fresh(false);
 		const mate = await fresh(true);
+		let joined = 0;
 		for (const [k, input] of asked.entries()) {
+			// (Its director told as its lines are gone through.)
+			let told = false;
+			lead.setStagedEarly(() => {
+				told = true;
+			});
 			const followed = structuredClone(
 				lead.compileLines(structuredClone(input)),
 			);
+			lead.setStagedEarly(undefined);
+			assert.strictEqual(told, k < 2);
 			assert.isOk(followed);
 			const plays = mate.compilePlays(
 				{ ...structuredClone(input), followed },
@@ -626,7 +636,7 @@ describe("3D: the same game staged on every device", () => {
 				lead.compileBodies(lead.openedPlays(structuredClone(plays))),
 			);
 			const starts = lead.startsOf(tl);
-			assert.strictEqual(tl.handOn !== undefined, k === 0);
+			joined += tl.live ? 1 : 0;
 			assert.strictEqual(
 				firstDiff(alone[k]!.piece, own(tl)),
 				undefined,
@@ -638,6 +648,13 @@ describe("3D: the same game staged on every device", () => {
 				`strides ${k}`,
 			);
 		}
+		assert.isAbove(joined, 0);
+		// (And the last of them by a builder come to it from the tip, where the
+		// one before changes over to it worked out by itself.)
+		stopGoing();
+		const late = withSpots(compileStaged(asked[2]!));
+		startsOf(late);
+		assert.strictEqual(firstDiff(alone[2]!.piece, own(late)), undefined);
 		stopGoing();
 	}, 240_000);
 
@@ -705,8 +722,8 @@ describe("3D: the same game staged on every device", () => {
 		assert.isBelow(looked, 0.01);
 	}, 240_000);
 
-	// AND THE OPENING PERIOD'S TWO PARTS, CUT BETWEEN TWO FREE THROWS (see
-	// partsOf): the second put on the end of the first goes on from it with
+	// AND TWO PARTS OF A PERIOD, CUT BETWEEN TWO FREE THROWS (see partsOf) OR
+	// JOINED LIVE (see parts.ts, A LIVE JOIN): the second put on the end of the first goes on from it with
 	// nobody hopping across the cut - each man on from the game so far's
 	// walk to his spot on the lane, or the part's, where the two meet (see
 	// parts.ts's runsJoinAt: joined where the part takes over, a lane man
@@ -715,7 +732,7 @@ describe("3D: the same game staged on every device", () => {
 	// of a foot a frame either side of the cut - and, once every man has
 	// set off on the part's next run of his, the part on its own (a clip of
 	// it) is the game played on into it.
-	test("the opening period's two parts go on into each other, nobody hopping at the cut", async () => {
+	test("the parts of a period go on into each other, nobody hopping at the cut", async () => {
 		const real = await realGame();
 		const gid = 4242;
 		const events = structuredClone(real.events);
@@ -732,34 +749,50 @@ describe("3D: the same game staged on every device", () => {
 			moves: false,
 		};
 		const parts = partsOf(game.events);
-		assert.strictEqual(periodStarts(game.events, parts)[1], 2);
 		const own = new Map<string, number>();
 		const staged = (k: number) =>
 			stage({ ...game, part: parts[k]!, last: false }, own);
-		const first = staged(0);
-		const alone = staged(1);
-		const into = mergeCourt(first, structuredClone(alone));
-		const at = alone.from!;
-		let hop = 0;
-		let far = 0;
-		for (const pid of alone.tracks.keys()) {
-			for (let t = at - 3000; t < at + 3000; t += 20) {
-				const a = evalPlayer(into, pid, t);
-				const b = evalPlayer(into, pid, t + 20);
-				if (a.shown && b.shown) {
-					hop = Math.max(hop, Math.hypot(b.x - a.x, b.y - a.y));
+		// (The first of each kind.)
+		const kinds = parts.map((part, k) =>
+			k === 0 || startsPeriod(game.events, part.from)
+				? ""
+				: joinsLive(game.events, part.from - 1)
+					? "live"
+					: "line",
+		);
+		// (Joined live, as long either side of it as it has anybody on his way
+		// to it: the ball in play, men sprint soon after.)
+		for (const [kind, most, near] of [
+			["line", 0.4, 3000],
+			["live", 0.5, 1500],
+		] as const) {
+			const k = kinds.indexOf(kind);
+			assert.isAbove(k, 0, kind);
+			const first = staged(k - 1);
+			const alone = staged(k);
+			const into = mergeCourt(first, structuredClone(alone));
+			const at = alone.from!;
+			let hop = 0;
+			let far = 0;
+			for (const pid of alone.tracks.keys()) {
+				for (let t = at - near; t < at + near; t += 20) {
+					const a = evalPlayer(into, pid, t);
+					const b = evalPlayer(into, pid, t + 20);
+					if (a.shown && b.shown) {
+						hop = Math.max(hop, Math.hypot(b.x - a.x, b.y - a.y));
+					}
+				}
+				for (let t = at + 6000; t < at + 40_000; t += 100) {
+					const a = evalPlayer(alone, pid, t);
+					const b = evalPlayer(into, pid, t);
+					if (a.shown) {
+						far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
+					}
 				}
 			}
-			for (let t = at + 6000; t < at + 60_000; t += 100) {
-				const a = evalPlayer(alone, pid, t);
-				const b = evalPlayer(into, pid, t);
-				if (a.shown) {
-					far = Math.max(far, Math.hypot(a.x - b.x, a.y - b.y));
-				}
-			}
+			assert.isBelow(hop, most, kind);
+			assert.isBelow(far, 0.01, kind);
 		}
-		assert.isBelow(hop, 0.4);
-		assert.isBelow(far, 0.01);
 	}, 240_000);
 
 	// A recap's plays from two periods with none between them (see

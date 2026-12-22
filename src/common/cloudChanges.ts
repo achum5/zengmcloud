@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1758,
+		date: "2026-12-22",
+		text: "3D games are built in much shorter pieces, so the first one is ready two to three times sooner and the game comes up faster, most of all on phones. Highlight clips, recaps, jumping ahead and joining a live 3D game late wait less too.",
+	},
+	{
 		n: 1757,
 		date: "2026-12-22",
 		text: "3D passes across the court are shorter, closer to the NBA's: a man about to throw one moves toward his teammate first instead of heaving it from where he caught it, and a teammate far from the shooter is no longer handed the ball with a second left for him to get it there. Half-court passes of 28 to 40 feet went from about 34 a game to 28 (NBA teams throw 19).",
