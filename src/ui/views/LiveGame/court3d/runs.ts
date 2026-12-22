@@ -374,7 +374,25 @@ export type RunSeen = {
 	got: RunKept | undefined;
 };
 export const SEEN_RUNS = 4;
+// (A man looked at while nobody's runs change - see evaluate.ts's
+// whileStill: which such while, the last of his runs found in it (which run
+// each is, -1 none), and where he was at the last moments asked - each in the
+// slot its moment falls in, NaN none. Only so many of either: nothing let go
+// of is kept long for this.)
+export const STILL_RUNS = 32;
+export const STILL_PLACES = 128;
+export type StillSeen = {
+	of: number;
+	ks: Int32Array;
+	runs: (RunKept["run"] | undefined)[];
+	at: Float64Array;
+	x: Float64Array;
+	y: Float64Array;
+	on: (RunKept["run"] | undefined)[];
+};
 type Seen = {
+	// What is found of him while nobody moves (none yet).
+	still: StillSeen | undefined;
 	// The last found by runBefore (-1: none yet).
 	run: number;
 	// The last SEEN_RUNS of runOf's, by his run.
@@ -384,6 +402,7 @@ export const seenOn = (tr: Track): Seen => {
 	let seen = (tr as { [SEEN]?: Seen })[SEEN];
 	if (seen === undefined) {
 		seen = {
+			still: undefined,
 			run: -1,
 			runs: Array.from({ length: SEEN_RUNS }, () => ({
 				k: -1,
