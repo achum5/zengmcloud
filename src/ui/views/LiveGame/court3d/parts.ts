@@ -341,6 +341,7 @@ export const KEPT = new Set([
 	"free",
 	"makesInARow",
 	"team",
+	"out",
 	"rank",
 	"skills",
 	"rated",

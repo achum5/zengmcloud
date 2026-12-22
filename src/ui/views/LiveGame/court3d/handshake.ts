@@ -98,6 +98,13 @@ export const fileY = (team: Side): number =>
 const offAt = (team: Side, p: Pt): Pt =>
 	team === 1 ? p : { x: COURT_W - p.x, y: p.y };
 
+// The way off the floor after a game that has no line (see mingle.ts), each
+// team round its own end of the benches: the corner, and out.
+export const wayOff = (team: Side): readonly [Pt, Pt] => [
+	offAt(other(team), OFF_CORNER),
+	offAt(other(team), OFF_OUT),
+];
+
 // His place in his line at t (ms): where it has walked to by then.
 const spotAt = (meet: number, team: Side, k: number, t: number): Pt => ({
 	x: MID + dirOf(team) * ((LINE_PACE * (t - meet)) / 1000 - k * LINE_GAP),
