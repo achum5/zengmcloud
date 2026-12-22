@@ -221,6 +221,9 @@ export type Settings = {
 	meetW?: number;
 	// (Each man told one way at a time - oneWay.ts; on if unsaid, 0 off.)
 	oneWay?: number;
+	// (How hard each man is held to going on the way he is going as NBA men did
+	// - goOn.ts; GO_ON_W if unsaid, 0 off.)
+	goOnW?: number;
 	// (A man coming off a screen off the ball looked to as NBA ones were -
 	// offLook.ts: 0 off; and what the action plan's screens off the ball are
 	// weighed by, by who each is for.)

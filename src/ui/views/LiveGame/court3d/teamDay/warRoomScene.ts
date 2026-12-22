@@ -20,6 +20,8 @@ import {
 	colorsOf,
 	DAY_LOOP,
 	hex,
+	holds,
+	legsOf,
 	logoSquare,
 	loopBeats,
 	muted,
@@ -28,6 +30,7 @@ import {
 	type Placed,
 	type Staged,
 	type Take,
+	walkBeats,
 } from "./stageKit.ts";
 
 // THE FRONT OFFICE IN ITS WAR ROOM (see warroom.py for the room,
@@ -1058,6 +1061,14 @@ const SIT_LOOPS: [AnimName, number][][] = [
 		["tableSit", 18_000],
 	],
 ];
+// One of them has another team on the phone: it to his ear, then to the table
+// with what they said.
+const ON_THE_PHONE: [AnimName, number][] = [
+	["sitCall", 24_000],
+	["sitTalk", 8000],
+	["sitListen", 12_000],
+	["planePhone", 16_000],
+];
 // THE PICK IS IN, on draft night: the room clapping it, from this far round
 // the minute to that.
 const CLAP_FROM = 37_500;
@@ -1093,6 +1104,11 @@ const withClap = (
 	}
 	return out;
 };
+
+// THE GENERAL MANAGER'S MINUTE (seconds): on the phone this long before he
+// goes to the board, and this long at it.
+const GM_GOES = 11;
+const GM_THERE = 17;
 
 export const stageWarRoom = ({
 	room,
@@ -1171,13 +1187,40 @@ export const stageWarRoom = ({
 	} else {
 		const at = sp.stand;
 		gmStood = at;
-		stand(gm.pid, at, at.angle - 0.3, [
-			["standPhone", 16_000],
-			["talk", 9000],
-			["standPhone", 14_000],
-			["hips", 6000],
-			["standPhone", 15_000],
-		]);
+		const yaw = at.angle - 0.3;
+		const by = sp.board[1];
+		if (by) {
+			// (Off the phone, down behind the chairs to the board to hear it
+			// said there, and back on the phone.)
+			const here: Pt = { x: at.x, y: at.y };
+			const there = { x: by.x + 1.6, y: by.y - 1.4 };
+			const way = [here, { x: -hx + 5, y: at.y }, there];
+			const go = legsOf(way, "easy");
+			const back = legsOf(way.toReversed(), "easy");
+			const off = [...go, ...back].reduce((s, l) => s + l.s, 0);
+			const left = DAY_LOOP / 1000 - GM_GOES - GM_THERE - off;
+			const beats = walkBeats([
+				...holds(here, yaw, GM_GOES, [["standPhone", 1]]),
+				...go,
+				...holds(there, Math.PI - 0.5, GM_THERE, [
+					["crossed", 4],
+					["talk", 4],
+					["hips", 6],
+					["talk", 3],
+				]),
+				...back,
+				...holds(here, yaw, left, [["standPhone", 1]]),
+			]);
+			placed.push({ pid: gm.pid, beats, anim: "standPhone" });
+		} else {
+			stand(gm.pid, at, yaw, [
+				["standPhone", 16_000],
+				["talk", 9000],
+				["standPhone", 14_000],
+				["hips", 6000],
+				["standPhone", 15_000],
+			]);
+		}
 	}
 
 	// ONE AT THE BOARD: turned to it, moving the names, and round to the
@@ -1260,7 +1303,8 @@ export const stageWarRoom = ({
 			}
 			continue;
 		}
-		sit(m.pid, i, SIT_LOOPS[Math.floor(rng() * SIT_LOOPS.length)]!);
+		const steps = SIT_LOOPS[Math.floor(rng() * SIT_LOOPS.length)]!;
+		sit(m.pid, i, m === sitters[0] ? ON_THE_PHONE : steps);
 	}
 
 	// THE CAMERAS round the minute: the room from a corner; in at the board

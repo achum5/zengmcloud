@@ -175,6 +175,15 @@ he has one; he is due there by the smoothest way from how he is going. A
 screener off the ball sets it only where he can be by then, and stays the less
 the farther he goes after. `settings.oneWay` 0 turns it off.
 
+**He goes on the way he is going** (`goOn.ts`). What the men are told says where
+to be 0.4 s on, most of it whichever way they are running now, and that turned
+them harder than NBA men ever turn. Every man ends each 0.4 s no farther from
+where going on as he was would have had him than his own draw among NBA men at
+his pace (on the ball or off it, on offense or defense); due at a catch or a
+shot, his own or his man's, no farther than any of them.
+Quantile tables from 21 SportVU games. `settings.goOnW` 0 turns it off. Anything
+new a man is told goes on top of this: it need not know how he is moving.
+
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the
 ball it is asked again, once a touch for each: the odds he is the next to have

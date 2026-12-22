@@ -73,9 +73,13 @@ import {
 	type Wants,
 } from "./stageCourt.ts";
 import { courtUp } from "./aheadAsk.ts";
-import { buildFirstHere, watchPageGone } from "./buildFirst.ts";
+import {
+	buildFirstHere,
+	buildsBesideHere,
+	watchPageGone,
+} from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
-import { partsOf, type Staged } from "./parts.ts";
+import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
@@ -1950,13 +1954,13 @@ const CourtHere = ({
 	);
 };
 
-// A GAME BUILT WHOLE BEFORE ITS 3D COMES UP, on a phone found to have no
-// room for the picture and the builder at once (see buildFirst.ts): from
-// the part the page is on to the end, nothing of the 3D made meanwhile -
-// the picture's room kept, and how far the game is built in it - then the
-// court up, the game read back with no builder beside it. A live game's
-// only (not a clip's, a preview's or a scene's). How far it is built, 0 to
-// 1, while it is: undefined, the court up.
+// ENOUGH OF A GAME BUILT BEFORE ITS 3D COMES UP, on a phone (see
+// buildFirst.ts): from the part the page is on through the one its picture
+// can start on, nothing of the 3D made meanwhile - the picture's room kept,
+// and how far that is built in it - then the court up, the rest of the game
+// built beside it. A live game's only (not a clip's, a preview's or a
+// scene's). How far it is built, 0 to 1, while it is: undefined, the court
+// up.
 const firstWanted = (p: Props) =>
 	!!p.events &&
 	p.events.length > 0 &&
@@ -1983,9 +1987,23 @@ const useBuiltFirst = (p: Props): number | undefined => {
 		const parts = partsOf(p.events);
 		const k = parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
+		// (The part its picture can start on: this one, or - Key Plays - the
+		// last of those its reel is picked from first. The last there is, on a
+		// phone with no room to build beside it.)
+		const through = buildsBesideHere()
+			? Math.max(
+					at,
+					readyPartOf(
+						parts,
+						readyLineOf(p.events, {
+							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
+						}),
+					) ?? 0,
+				)
+			: parts.length - 1;
 		const t0 = performance.now();
 		logLine(
-			`game ${gid} built whole before its 3D comes up, from part ${at + 1}/${parts.length}, nothing of the 3D on the page meanwhile (${why})`,
+			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
 		);
 		// (How near the page is to the end of its memory meanwhile: its
 		// builders as many as it has room for - see stageCourt.ts SIDE BY
@@ -2000,6 +2018,7 @@ const useBuiltFirst = (p: Props): number | undefined => {
 				}
 			},
 			ac.signal,
+			through,
 		).then((how) => {
 			if (ac.signal.aborted) {
 				return;
@@ -2008,7 +2027,7 @@ const useBuiltFirst = (p: Props): number | undefined => {
 				how === "saved"
 					? `game ${gid} built already, read back from this device`
 					: how === "staged"
-						? `game ${gid} built in ${((performance.now() - t0) / 1000).toFixed(1)} s, the builder put down`
+						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
 						: `game ${gid} not built first: staged beside the picture after all`,
 			);
 			setSt({ gid });

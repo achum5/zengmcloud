@@ -31,6 +31,7 @@ import {
 import { schoolLogo } from "../../common/collegeLogo.ts";
 import {
 	getCollegeGameDays,
+	lastCollegeGameDay,
 	getSchoolGames,
 	getSchools,
 	getSchoolSeasons,
@@ -445,20 +446,22 @@ export default defineView({
 						liveDay = undefined;
 					}
 					if (liveDay !== undefined) {
-						let playedPast = false;
-						for (const game of college
-							? Object.values(await idb.cache.collegeGamesByKey())
-							: await idb.cache.games.getAll()) {
-							if (
-								game.season === inputs.season &&
-								game.day !== undefined &&
-								(college ? shown(game.day) : game.day) > liveDay
-							) {
-								playedPast = true;
-								break;
+						let lastDay: number | undefined;
+						if (college) {
+							const night = await lastCollegeGameDay(inputs.season);
+							lastDay = night === undefined ? undefined : shown(night);
+						} else {
+							for (const { season, day } of await idb.cache.games.getAll()) {
+								if (
+									season === inputs.season &&
+									day !== undefined &&
+									(lastDay === undefined || day > lastDay)
+								) {
+									lastDay = day;
+								}
 							}
 						}
-						if (playedPast) {
+						if (lastDay !== undefined && lastDay > liveDay) {
 							liveDay = undefined;
 						}
 					}

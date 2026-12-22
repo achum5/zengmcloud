@@ -1,3 +1,13 @@
+import {
+	along,
+	centered,
+	type BoardFace,
+	type Letters,
+	type Piece,
+	picturePiece,
+	sideBySide,
+	wordsPiece,
+} from "./boardArt.ts";
 import type { PicPen, PicSource } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import { makeCourtRng } from "../courtRng.ts";
@@ -37,6 +47,8 @@ export type ArenaAd = {
 	accent: string;
 	mark: AdMark;
 	italic?: boolean;
+	// The brand's own lettering (its name as it writes it: `text`).
+	face?: BoardFace;
 	// The team's own picture for it, once loaded: drawn in place of the
 	// name and mark, fitted to the board.
 	picture?: PicSource;
@@ -45,7 +57,8 @@ export type ArenaAd = {
 // Sponsors nobody has heard of - none a real company.
 const SPONSORS: ArenaAd[] = [
 	{
-		text: "ZESTORA",
+		text: "Zestora",
+		face: "serif",
 		sub: "COLA",
 		bg: "#b3121b",
 		bg2: "#e3232c",
@@ -55,7 +68,8 @@ const SPONSORS: ArenaAd[] = [
 		italic: true,
 	},
 	{
-		text: "BRIGHTWELL",
+		text: "Brightwell",
+		face: "slab",
 		sub: "BANK",
 		bg: "#0f3b2e",
 		bg2: "#1d6b4f",
@@ -65,6 +79,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "ORBITRON",
+		face: "wide",
 		sub: "AIRLINES",
 		bg: "#0b1f4d",
 		bg2: "#1e5fbf",
@@ -73,7 +88,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "ring",
 	},
 	{
-		text: "HARBORLY",
+		text: "Harborly",
+		face: "round",
 		sub: "HEALTH",
 		bg: "#0a6e78",
 		bg2: "#14a3a8",
@@ -83,6 +99,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "VELOCADE",
+		face: "wide",
 		sub: "FITNESS",
 		bg: "#0c0d10",
 		bg2: "#1b1e24",
@@ -92,7 +109,8 @@ const SPONSORS: ArenaAd[] = [
 		italic: true,
 	},
 	{
-		text: "PIXELPOP",
+		text: "pixelpop",
+		face: "round",
 		sub: "GAMES",
 		bg: "#5a138f",
 		bg2: "#d12a8c",
@@ -102,6 +120,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "FROSTBYTE",
+		face: "condensed",
 		sub: "SPORTS DRINK",
 		bg: "#0d4fa3",
 		bg2: "#3aa6f2",
@@ -112,6 +131,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "IRONVALE",
+		face: "grotesque",
 		sub: "TRUCKS",
 		bg: "#2a2c30",
 		bg2: "#45484f",
@@ -120,7 +140,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "shield",
 	},
 	{
-		text: "GLIMMERBOX",
+		text: "glimmerbox",
+		face: "round",
 		sub: "STREAMING",
 		bg: "#08080a",
 		bg2: "#24180a",
@@ -129,7 +150,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "play",
 	},
 	{
-		text: "COPPER HOLLOW",
+		text: "Copper Hollow",
+		face: "slab",
 		sub: "BREWING CO.",
 		bg: "#5c2d12",
 		bg2: "#a4552a",
@@ -139,6 +161,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "AUROWAY",
+		face: "wide",
 		sub: "MOTORS",
 		bg: "#101820",
 		bg2: "#16424d",
@@ -149,6 +172,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "QUIKRUN",
+		face: "condensed",
 		sub: "DELIVERY",
 		bg: "#e0560f",
 		bg2: "#f78a1d",
@@ -158,7 +182,8 @@ const SPONSORS: ArenaAd[] = [
 		italic: true,
 	},
 	{
-		text: "STARLIO'S",
+		text: "Starlio's",
+		face: "serif",
 		sub: "PIZZA",
 		bg: "#b51717",
 		bg2: "#d8341c",
@@ -168,6 +193,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "KESTRELLE",
+		face: "serif",
 		sub: "WATCHES",
 		bg: "#121316",
 		bg2: "#2b2e34",
@@ -176,7 +202,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "ring",
 	},
 	{
-		text: "BLUEPINE",
+		text: "Bluepine",
+		face: "grotesque",
 		sub: "CREDIT UNION",
 		bg: "#123c7a",
 		bg2: "#1f63b5",
@@ -185,7 +212,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "peak",
 	},
 	{
-		text: "SUNHARBOR",
+		text: "SunHarbor",
+		face: "grotesque",
 		sub: "SOLAR",
 		bg: "#f2a20c",
 		bg2: "#ffd23c",
@@ -194,7 +222,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "star",
 	},
 	{
-		text: "NORTHLAKE",
+		text: "Northlake",
+		face: "slab",
 		sub: "INSURANCE",
 		bg: "#1d2b45",
 		bg2: "#2f4a78",
@@ -203,7 +232,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "shield",
 	},
 	{
-		text: "WAVELINK",
+		text: "wavelink",
+		face: "round",
 		sub: "WIRELESS",
 		bg: "#6b0fb3",
 		bg2: "#2e3bd6",
@@ -212,7 +242,8 @@ const SPONSORS: ArenaAd[] = [
 		mark: "wave",
 	},
 	{
-		text: "GREENLEAF",
+		text: "Greenleaf",
+		face: "serif",
 		sub: "GROCERS",
 		bg: "#1f7a2e",
 		bg2: "#3fae3b",
@@ -222,6 +253,7 @@ const SPONSORS: ArenaAd[] = [
 	},
 	{
 		text: "TOPSPIN",
+		face: "condensed",
 		sub: "SPORTSBOOK",
 		bg: "#07120b",
 		bg2: "#0e3b1d",
@@ -448,9 +480,18 @@ const drawMark = (
 	ctx.restore();
 };
 
-// One ad across the board from (x, y), `w` x `h` px: its colors, its mark
-// and name (and the line under it) - or the team's picture for it, fitted
-// in - with the board's sheen along its top.
+// One ad across the board from (x, y), `w` x `h` px: a sponsor's mark and
+// name on its color, or the team's picture for it. Along a long board (the
+// table, a wall, a ribbon) as many times as it fits whole, what the sponsor
+// is between them; on a squarer one once, as big as it goes.
+// (What a sponsor is, in this; its name, in its own - or, one of the team's
+// own words, in that.)
+const AD_FACE: BoardFace = "condensed";
+const SUB_FACE: BoardFace = "narrow";
+export const adFaces = (ad: ArenaAd): BoardFace[] =>
+	ad.picture ? [] : [ad.face ?? AD_FACE, ...(ad.sub ? [SUB_FACE] : [])];
+const LONG = 5;
+const SQUARE = 2.2;
 export const paintAd = (
 	ctx: PicPen,
 	x: number,
@@ -460,74 +501,72 @@ export const paintAd = (
 	ad: ArenaAd,
 ) => {
 	cutPaint(ctx, { x, y, w, h }, (ctx) => {
-		const g = ctx.createLinearGradient(x, 0, x + w, 0);
-		g.addColorStop(0, ad.bg);
-		g.addColorStop(1, ad.bg2);
+		ctx.save();
+		ctx.translate(x, y);
+		// (Its color, a little deeper toward its foot.)
+		const g = ctx.createLinearGradient(0, 0, 0, h);
+		g.addColorStop(0, ad.bg2);
+		g.addColorStop(0.7, ad.bg);
 		ctx.fillStyle = g;
-		ctx.fillRect(x, y, w, h);
-		if (ad.picture && ad.picture.width > 0 && ad.picture.height > 0) {
-			const k = Math.min(
-				(w * 0.92) / ad.picture.width,
-				(h * 0.84) / ad.picture.height,
+		ctx.fillRect(0, 0, w, h);
+		const mid = h / 2;
+		const long = w > h * LONG;
+		const { picture } = ad;
+		if (picture && picture.width > 0 && picture.height > 0) {
+			along(w, h * 0.8, picturePiece(ctx, picture, mid, h * 0.84, w * 0.92));
+			ctx.restore();
+			return;
+		}
+		const name: Letters = {
+			face: ad.face ?? AD_FACE,
+			italic: ad.italic,
+		};
+		const small: Letters = { face: SUB_FACE };
+		const markOf = (s: number, at = mid): Piece[] =>
+			ad.mark === "none"
+				? []
+				: [
+						{
+							wide: s,
+							draw: (px) => {
+								drawMark(ctx, ad.mark, px + s / 2, at, s, ad.accent);
+							},
+						},
+					];
+		const nameOf = (caps: number, at = mid) =>
+			wordsPiece(ctx, ad.text, at, caps, name, ad.fg);
+		const subOf = (caps: number, at = mid) =>
+			wordsPiece(ctx, ad.sub ?? "", at, caps, small, ad.accent);
+		// (As big as `most`, or as the room across lets it be.)
+		const fit = (most: number, room: number, wide: (caps: number) => number) =>
+			Math.min(most, (most * room) / Math.max(1, wide(most)));
+		const lockup = (caps: number, at = mid) =>
+			sideBySide(caps * 0.42, [...markOf(caps * 1.45, at), nameOf(caps, at)]);
+		if (long) {
+			const caps = fit(h * 0.5, w * 0.9, (c) => lockup(c).wide);
+			along(w, h * 0.8, lockup(caps), ad.sub ? subOf(h * 0.3) : undefined);
+		} else if (w > h * SQUARE || ad.mark === "none") {
+			const caps = fit(
+				h * (ad.sub ? 0.34 : 0.42),
+				w * 0.88,
+				(c) => lockup(c).wide,
 			);
-			const pw = ad.picture.width * k;
-			const ph = ad.picture.height * k;
-			ctx.drawImage(ad.picture, x + (w - pw) / 2, y + (h - ph) / 2, pw, ph);
-		} else {
-			// (A long low board - the table, a strip along the stands - has
-			// the line beside the name, the name as big as the board lets it be;
-			// a squarer one, under it.)
-			const wide = w > h * 5;
-			const markS = ad.mark === "none" ? 0 : h * (wide ? 0.66 : 0.62);
-			const font = (px: number, weight: number) =>
-				`${ad.italic ? "italic " : ""}${weight} ${Math.max(5, Math.round(px))}px Arial, sans-serif`;
-			let big = h * (ad.sub && !wide ? 0.44 : 0.6);
-			let small = h * (wide ? 0.27 : 0.2);
-			const measure = () => {
-				ctx.font = font(big, 900);
-				const tw = ctx.measureText(ad.text).width;
-				ctx.font = font(small, 700);
-				const sw = ad.sub ? ctx.measureText(ad.sub).width : 0;
-				return { tw, sw };
-			};
-			let { tw, sw } = measure();
-			const gap = markS > 0 ? markS * 0.3 : 0;
-			const sgap = wide && ad.sub ? big * 0.35 : 0;
-			const across = () =>
-				markS + gap + (wide ? tw + sgap + sw : Math.max(tw, sw));
-			const room = w * 0.88;
-			if (across() > room) {
-				const k = (room - markS - gap) / (across() - markS - gap);
-				big *= k;
-				small *= k;
-				({ tw, sw } = measure());
-			}
-			const left = x + (w - across()) / 2;
-			const mid = y + h / 2;
-			if (markS > 0) {
-				drawMark(ctx, ad.mark, left + markS / 2, mid, markS, ad.accent);
-			}
-			ctx.textAlign = "left";
-			ctx.textBaseline = "middle";
-			ctx.fillStyle = ad.fg;
-			ctx.font = font(big, 900);
-			const tx = left + markS + gap;
-			ctx.fillText(ad.text, tx, ad.sub && !wide ? mid - h * 0.1 : mid);
+			centered(w, lockup(caps, ad.sub ? h * 0.4 : mid));
 			if (ad.sub) {
-				ctx.font = font(small, 700);
-				ctx.fillStyle = ad.accent;
-				if (wide) {
-					ctx.fillText(ad.sub, tx + tw + sgap, mid + big * 0.08);
-				} else {
-					ctx.fillText(ad.sub, tx, mid + h * 0.26);
-				}
+				const sub = fit(h * 0.16, w * 0.8, (c) => subOf(c).wide);
+				centered(w, subOf(sub, h * 0.76));
+			}
+		} else {
+			// The mark over the name, what it is under it.
+			const s = h * 0.36;
+			drawMark(ctx, ad.mark, w / 2, h * 0.28, s, ad.accent);
+			const caps = fit(h * 0.2, w * 0.84, (c) => nameOf(c).wide);
+			centered(w, nameOf(caps, h * 0.63));
+			if (ad.sub) {
+				const sub = fit(h * 0.075, w * 0.8, (c) => subOf(c).wide);
+				centered(w, subOf(sub, h * 0.83));
 			}
 		}
-		// The board's sheen, top to middle.
-		const sheen = ctx.createLinearGradient(0, y, 0, y + h * 0.5);
-		sheen.addColorStop(0, "rgba(255,255,255,0.16)");
-		sheen.addColorStop(1, "rgba(255,255,255,0)");
-		ctx.fillStyle = sheen;
-		ctx.fillRect(x, y, w, h * 0.5);
+		ctx.restore();
 	});
 };

@@ -1,10 +1,4 @@
-import {
-	fontsHere,
-	type PicCanvas,
-	type PicPen,
-	makeCanvas,
-	pen2d,
-} from "./canvases.ts";
+import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import {
 	BANNER_FONTS,
@@ -19,7 +13,9 @@ import {
 	type BannerStyle,
 } from "../../../../common/realBanners.ts";
 import type { ArenaLooks, BannerHonor } from "../../../../common/types.ts";
-import { inkOn, luminance, teamColor, type ArenaTeam } from "./arena.ts";
+import { teamColor, type ArenaTeam } from "./arena.ts";
+import { inkOn, luminance } from "./boardArt.ts";
+import { pictureFontsIn } from "./pictureFonts.ts";
 
 // A TEAM'S BANNERS IN ITS OWN STYLE (see common/realBanners.ts), painted:
 // each of them - its shape, and how to paint its face, `px` px to a unit,
@@ -139,7 +135,6 @@ const fill = (
 
 // ---- the fonts ---------------------------------------------------------------
 
-const fontsLoading = new Map<BannerFont, Promise<void>>();
 const fontsOf = (rows: BannerRow[], out: Set<BannerFont>) => {
 	for (const r of rows) {
 		if ((r.t === "text" || r.t === "names") && r.font) {
@@ -161,35 +156,14 @@ export const bannersWantTrophy = (set: BannerSet | undefined) =>
 // The fonts a style letters in, loaded (a font that won't load: the next
 // one the browser has).
 export const loadBannerFonts = async (set: BannerSet | undefined) => {
-	const fonts = fontsHere();
-	if (!set || !fonts) {
+	if (!set) {
 		return;
 	}
 	const want = new Set<BannerFont>();
 	for (const kind of bannerOrder(set)) {
 		fontsOf(set[kind]!.rows, want);
 	}
-	await Promise.all(
-		[...want].map((f) => {
-			const font = BANNER_FONTS[f];
-			if (!("src" in font)) {
-				return;
-			}
-			let p = fontsLoading.get(f);
-			if (!p) {
-				p = (async () => {
-					try {
-						const face = new FontFace(font.family, `url(${font.src})`, {
-							weight: font.weight,
-						});
-						fonts.add(await face.load());
-					} catch {}
-				})();
-				fontsLoading.set(f, p);
-			}
-			return p;
-		}),
-	);
+	await pictureFontsIn([...want].map((f) => BANNER_FONTS[f]));
 };
 
 // The logos a set of banners shows.

@@ -2,6 +2,7 @@ import { afterEach, assert, beforeEach, describe, test } from "vitest";
 import {
 	CALM_MS,
 	clipLean,
+	COMPUTER_STEPS,
 	headsHeldNow,
 	detailAt,
 	detailCardReading,
@@ -120,6 +121,11 @@ describe("3D: step of detail", () => {
 			memoryTest.full(at);
 		}
 		assert.strictEqual(detailAt().at, 1);
+	});
+
+	test("a phone's game drawn plainly at every step, a computer's at none", () => {
+		assert.isTrue(PHONE_STEPS.every((s) => s.plain));
+		assert.isFalse(COMPUTER_STEPS.some((s) => s.plain));
 	});
 
 	test("a clip: the lean step from its first frame to its last, on any device", () => {

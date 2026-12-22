@@ -1,6 +1,18 @@
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
 import { type ArenaAd, paintAd } from "./arenaAds.ts";
+import {
+	type BoardFace,
+	digitsFace,
+	houseFace,
+	inkOn,
+	letter,
+	type Letters,
+	lettersWide,
+	luminance,
+	onBlack,
+} from "./boardArt.ts";
+import { paintStrip } from "./boardScreens.ts";
 import type { ArenaTeam, BoardScreen } from "./arena.ts";
 import { depthOf, project, type Camera } from "./camera.ts";
 import { shade } from "./figure.ts";
@@ -459,22 +471,16 @@ const shapeOf = (style: JumboStyle): JumboShape => {
 const MAIN_PX = 11;
 const BAR_PX = 15;
 
-const luminance = (c: string): number => {
-	const m = /^#?([\da-f]{6})$/i.exec(c.trim());
-	if (!m) {
-		return 0.5;
-	}
-	const n = Number.parseInt(m[1]!, 16);
-	return (
-		(0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) /
-		255
-	);
-};
-const inkOn = (bg: string) => (luminance(bg) > 0.62 ? "#111216" : "#ffffff");
-
 // (`vivid`: the color that shows up on a dark screen - the first, unless it
 // is near black itself.)
-type Colors = { main: string; trim: string; accent: string; vivid: string };
+type Colors = {
+	main: string;
+	trim: string;
+	accent: string;
+	vivid: string;
+	// The building's lettering (see boardArt.ts).
+	face: BoardFace;
+};
 const colorsOf = (team: ArenaTeam | undefined, fallback: string): Colors => {
 	const main = team?.colors?.[0] || fallback;
 	const trim = team?.colors?.[1] || "#f2c14e";
@@ -495,7 +501,7 @@ const colorsOf = (team: ArenaTeam | undefined, fallback: string): Colors => {
 				: third && luminance(third) >= 0.12
 					? third
 					: "#d9dce1";
-	return { main, trim, accent, vivid };
+	return { main, trim, accent, vivid, face: houseFace(team) };
 };
 
 const canvasOf = (w: number, h: number) => {
@@ -505,10 +511,10 @@ const canvasOf = (w: number, h: number) => {
 	return c;
 };
 
-// Board lettering: heavy and a little narrow, as a scoreboard's is - as big
-// as `size` px, made smaller to fit `maxW`.
-const FACE = "Arial, 'Helvetica Neue', sans-serif";
-const SQUEEZE = 0.86;
+// Board lettering, in the building's own face - `size` px high as a line of
+// type is, its capitals seven tenths of that, made smaller to fit `maxW` -
+// the middle of its capitals at `y`.
+const LETTER_CAPS = 0.7;
 export const fitText = (
 	ctx: PicPen,
 	text: string,
@@ -517,28 +523,18 @@ export const fitText = (
 	size: number,
 	maxW: number,
 	color: string,
-	opts: { italic?: boolean; align?: "left" | "center" | "right" } = {},
+	letters: Letters,
 ) => {
 	if (!text) {
 		return;
 	}
-	let s = size;
-	const font = () =>
-		`${opts.italic ? "italic " : ""}900 ${Math.max(4, Math.round(s))}px ${FACE}`;
-	ctx.font = font();
-	const w = ctx.measureText(text).width * SQUEEZE;
+	let caps = size * LETTER_CAPS;
+	let w = lettersWide(ctx, text, caps, letters);
 	if (w > maxW && w > 0) {
-		s *= maxW / w;
-		ctx.font = font();
+		caps *= maxW / w;
+		w = lettersWide(ctx, text, caps, letters);
 	}
-	ctx.save();
-	ctx.fillStyle = color;
-	ctx.textAlign = opts.align ?? "center";
-	ctx.textBaseline = "middle";
-	ctx.translate(x, y);
-	ctx.scale(SQUEEZE, 1);
-	ctx.fillText(text, 0, 0);
-	ctx.restore();
+	letter(ctx, text, x - w / 2, y, caps, letters, color);
 };
 
 // A logo fitted into a box, centered.
@@ -630,9 +626,10 @@ export const paintScoreBar = (
 	ctx: PicPen,
 	w: number,
 	h: number,
-	teams: Pick<JumboTeams, "home" | "away" | "logos">,
+	teams: Pick<JumboTeams, "home" | "away" | "logos" | "host">,
 	live: JumboLive | undefined,
 ) => {
+	const { face } = colorsOf(teams.host ?? teams.home, "#8c1d40");
 	ctx.fillStyle = "#050608";
 	ctx.fillRect(0, 0, w, h);
 	const home = colorsOf(teams.home, "#8c1d40");
@@ -662,20 +659,22 @@ export const paintScoreBar = (
 				ctx,
 				name,
 				tx + (room - inner * 1.25) / 2,
-				h / 2 + h * 0.03,
+				h / 2,
 				inner * 0.78,
-				(room - inner * 1.25) * 0.88,
+				(room - inner * 1.25) * 0.8,
 				inkOn(c.main),
+				{ face },
 			);
 		} else {
 			fitText(
 				ctx,
 				name,
 				(i === 0 ? x : x + stripe) + room / 2,
-				h / 2 + h * 0.03,
+				h / 2,
 				inner * 0.78,
 				room * 0.86,
 				inkOn(c.main),
+				{ face },
 			);
 		}
 		// The score, on black.
@@ -687,13 +686,14 @@ export const paintScoreBar = (
 			ctx,
 			pts === undefined ? "" : String(pts),
 			sx + score / 2,
-			h / 2 + h * 0.04,
+			h / 2,
 			inner * 0.98,
 			score * 0.9,
 			"#ffffff",
+			{ face: digitsFace(face) },
 		);
 	});
-	paintScoreBarClock(ctx, w, h, live);
+	paintScoreBarClock(ctx, w, h, live, face);
 	// The ring's lit edges, in the home team's trim.
 	ctx.fillStyle = home.accent;
 	ctx.fillRect(0, 0, w, Math.max(1, pad * 0.6));
@@ -726,6 +726,7 @@ export const paintScoreBarClock = (
 	w: number,
 	h: number,
 	live: JumboLive | undefined,
+	face: BoardFace,
 ) => {
 	const { mid, score, side, pad, inner } = scoreBarParts(w, h);
 	const [bx, by, bw, bh] = scoreBarClockBox(w, h);
@@ -745,6 +746,7 @@ export const paintScoreBarClock = (
 				inner * 0.38,
 				mid * 0.8,
 				"#ffc531",
+				{ face: digitsFace(face) },
 			);
 			fitText(
 				ctx,
@@ -754,16 +756,18 @@ export const paintScoreBarClock = (
 				inner * 0.62,
 				mid * 0.86,
 				"#ffffff",
+				{ face: digitsFace(face) },
 			);
 		} else {
 			fitText(
 				ctx,
 				clock,
 				mx + mid / 2,
-				h / 2 + h * 0.03,
+				h / 2,
 				inner * 0.62,
 				mid * 0.86,
 				"#ffc531",
+				{ face: digitsFace(face) },
 			);
 		}
 	});
@@ -831,6 +835,7 @@ const paintCornerMainOn = (
 			Math.min(step * 0.86, w * 0.92),
 			w * 0.84,
 			home.accent,
+			{ face: home.face },
 		);
 	});
 };
@@ -881,7 +886,9 @@ export const paintMainOn = (
 		streaks(ctx, w, h, c, 3);
 		const city = (teams.host.region || "").toUpperCase();
 		if (city) {
-			fitText(ctx, city, w / 2, h * 0.3, h * 0.17, w * 0.66, c.accent);
+			fitText(ctx, city, w / 2, h * 0.3, h * 0.17, w * 0.66, c.accent, {
+				face: c.face,
+			});
 		}
 		// (Kept in from the edges: a long name, and boards whose screens
 		// wrap round a corner.)
@@ -893,6 +900,7 @@ export const paintMainOn = (
 			h * 0.24,
 			w * 0.66,
 			inkOn(c.main),
+			{ face: c.face },
 		);
 		return;
 	}
@@ -910,6 +918,7 @@ export const paintMainOn = (
 						h * 0.15,
 						w * 0.8,
 						inkOn(home.main),
+						{ face: home.face },
 					);
 				} else {
 					if (region) {
@@ -921,6 +930,7 @@ export const paintMainOn = (
 							h * 0.17,
 							w * 0.8,
 							home.accent,
+							{ face: home.face },
 						);
 					}
 					fitText(
@@ -931,6 +941,7 @@ export const paintMainOn = (
 						h * 0.32,
 						w * 0.88,
 						inkOn(home.main),
+						{ face: home.face },
 					);
 				}
 				break;
@@ -951,7 +962,7 @@ export const paintMainOn = (
 				h * 0.2,
 				w * 0.8,
 				home.accent,
-				{ italic: true },
+				{ face: home.face, italic: true },
 			);
 			fitText(
 				ctx,
@@ -961,7 +972,7 @@ export const paintMainOn = (
 				h * 0.28,
 				w * 0.9,
 				inkOn(home.main),
-				{ italic: true },
+				{ face: home.face, italic: true },
 			);
 			break;
 		}
@@ -978,7 +989,7 @@ export const paintMainOn = (
 				h * (logo ? 0.24 : 0.34),
 				w * 0.9,
 				inkOn(home.main),
-				{ italic: true },
+				{ face: home.face, italic: true },
 			);
 			break;
 		}
@@ -1001,12 +1012,14 @@ export const paintMainOn = (
 					);
 				}
 			}
-			ctx.fillStyle = "rgba(0,0,0,0.45)";
+			ctx.fillStyle = "rgba(0,0,0,0.65)";
 			ctx.fillRect(0, h * 0.14, w, h * 0.5);
 			fitText(ctx, "MAKE SOME", w / 2, h * 0.27, h * 0.17, w * 0.8, "#ffffff", {
+				face: home.face,
 				italic: true,
 			});
 			fitText(ctx, "NOISE!", w / 2, h * 0.5, h * 0.3, w * 0.86, home.accent, {
+				face: home.face,
 				italic: true,
 			});
 			break;
@@ -1018,7 +1031,8 @@ export const paintMainOn = (
 			ctx.fillStyle = bg;
 			ctx.fillRect(0, 0, w, h);
 			// The fence along the bottom.
-			ctx.fillStyle = lit ? inkOn(home.vivid) : home.accent;
+			const ink = lit ? inkOn(home.vivid) : onBlack(home.accent, home.vivid);
+			ctx.fillStyle = ink;
 			const posts = 11;
 			const pw = w / posts;
 			for (let i = 0; i < posts; i++) {
@@ -1033,16 +1047,10 @@ export const paintMainOn = (
 			}
 			ctx.fillRect(0, h * 0.78, w, h * 0.04);
 			ctx.fillRect(0, h * 0.88, w, h * 0.04);
-			fitText(
-				ctx,
-				"DEFENSE",
-				w / 2,
-				h * 0.36,
-				h * 0.42,
-				w * 0.92,
-				lit ? inkOn(home.vivid) : home.vivid,
-				{ italic: true },
-			);
+			fitText(ctx, "DEFENSE", w / 2, h * 0.36, h * 0.42, w * 0.92, ink, {
+				face: home.face,
+				italic: true,
+			});
 			break;
 		}
 		case "three":
@@ -1064,9 +1072,10 @@ export const paintMainOn = (
 				h * 0.4,
 				w * 0.92,
 				"rgba(0,0,0,0.55)",
-				{ italic: true },
+				{ face: home.face, italic: true },
 			);
 			fitText(ctx, word, w / 2, h * 0.5, h * 0.4, w * 0.92, "#ffffff", {
+				face: home.face,
 				italic: true,
 			});
 			break;
@@ -1134,6 +1143,7 @@ const paintScoreboard = (
 				h * 0.24,
 				w * 0.3,
 				inkOn(c.main),
+				{ face: home.face },
 			);
 		}
 		const pts = live.score?.[i];
@@ -1145,10 +1155,11 @@ const paintScoreboard = (
 			h * 0.44,
 			w * 0.32,
 			"#ffffff",
+			{ face: home.face },
 		);
 	});
 	// The clock, between.
-	paintScoreboardClock(ctx, w, h, live);
+	paintScoreboardClock(ctx, w, h, live, home.face);
 };
 // (Its box, in whole pixels: painted again by itself while only the clock
 // changes - see gpu/scoreboard.ts boardPaint.)
@@ -1162,6 +1173,7 @@ export const paintScoreboardClock = (
 	w: number,
 	h: number,
 	live: JumboLive,
+	face: BoardFace,
 ) => {
 	const [bx, by, bw, bh] = scoreboardClockBox(w, h);
 	cutPaint(ctx, { x: bx, y: by, w: bw, h: bh }, (ctx) => {
@@ -1169,10 +1181,16 @@ export const paintScoreboardClock = (
 		ctx.fillStyle = "#000000";
 		ctx.fillRect(bx, by, bw, bh);
 		if (live.period && !word) {
-			fitText(ctx, live.period, w / 2, h * 0.4, h * 0.12, w * 0.14, "#ffc531");
-			fitText(ctx, live.clock, w / 2, h * 0.58, h * 0.17, w * 0.15, "#ffffff");
+			fitText(ctx, live.period, w / 2, h * 0.4, h * 0.12, w * 0.14, "#ffc531", {
+				face: digitsFace(face),
+			});
+			fitText(ctx, live.clock, w / 2, h * 0.58, h * 0.17, w * 0.15, "#ffffff", {
+				face: digitsFace(face),
+			});
 		} else {
-			fitText(ctx, live.clock, w / 2, h * 0.51, h * 0.15, w * 0.15, "#ffc531");
+			fitText(ctx, live.clock, w / 2, h * 0.51, h * 0.15, w * 0.15, "#ffc531", {
+				face: digitsFace(face),
+			});
 		}
 	});
 };
@@ -1337,12 +1355,9 @@ export const boardAlt = (t: number) => Math.floor(t / 8000) % 8 >= 4;
 export const boardPicture = (
 	j: Jumbotron,
 	name: string,
-	// Its length in feet (a ring's picture: as much of the ribbon's).
-	ft: number,
 	screen: BoardScreen,
 	alt: boolean,
 	live: JumboLive | undefined,
-	ribbon: PicCanvas | undefined,
 ): BoardPic => {
 	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
 	const logo = j.teams.host ? undefined : j.teams.logos[1];
@@ -1360,7 +1375,8 @@ export const boardPicture = (
 							clock: {
 								still: `main|${screen}|${alt}|${live.score?.join("-") ?? ""}`,
 								box: scoreboardClockBox,
-								paint: (ctx, w, h) => paintScoreboardClock(ctx, w, h, live),
+								paint: (ctx, w, h) =>
+									paintScoreboardClock(ctx, w, h, live, home.face),
 							},
 						}
 					: {}),
@@ -1377,7 +1393,8 @@ export const boardPicture = (
 							clock: {
 								still: `bar|${live.score?.join("-") ?? ""}`,
 								box: scoreBarClockBox,
-								paint: (ctx, w, h) => paintScoreBarClock(ctx, w, h, live),
+								paint: (ctx, w, h) =>
+									paintScoreBarClock(ctx, w, h, live, home.face),
 							},
 						}
 					: {}),
@@ -1407,17 +1424,15 @@ export const boardPicture = (
 					paintMainOn(ctx, w, h, "name", true, j.teams, undefined),
 			};
 		case "lower":
-			// What the ribbon boards show, as much of it as the ring is long.
+			// What the ribbon boards show, laid out to the ring's own length.
 			return {
-				key: `lower|${screen}|${!!ribbon}`,
-				paint: (ctx, w, h) => {
-					ctx.fillStyle = "#050608";
-					ctx.fillRect(0, 0, w, h);
-					if (ribbon) {
-						const sw = Math.min(1, ft / RIBBON_FT) * ribbon.width;
-						ctx.drawImage(ribbon, 0, 0, sw, ribbon.height, 0, 0, w, h);
-					}
-				},
+				key: `lower|${screen}|${!!logo}`,
+				paint: (ctx, w, h) =>
+					paintStrip(ctx, w, h, screen, {
+						home: j.teams.host ?? j.teams.home,
+						logo,
+						ads: j.teams.ads,
+					}),
 			};
 		default:
 			// Underneath: the home team's logo on its colors.
@@ -1447,6 +1462,7 @@ export const boardPicture = (
 							h * 0.5,
 							w * 0.8,
 							home.accent,
+							{ face: home.face },
 						);
 					}
 				},
