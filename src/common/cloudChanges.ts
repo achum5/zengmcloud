@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1749,
+		n: 1750,
 		date: "2026-12-22",
 		text: "In 3D games, big men now set most of the ball screens instead of guards, and they roll to the rim more often: 36 in 100 screens, up from 30 (the NBA does 50). A man who starts a roll goes all the way instead of stopping short.",
+	},
+	{
+		n: 1749,
+		date: "2026-12-22",
+		text: "3D heads look human from every side, not ape-like. Skulls, jaws, necks, noses, mouths and chins are now laid out to real human measurements, and players still look like their drawn faces.",
 	},
 	{
 		n: 1748,

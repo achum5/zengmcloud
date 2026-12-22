@@ -20,7 +20,8 @@
 # the header (padded to 4), then its grids as it lists them. Units: mm - x
 # out from his middle, y down from his crown, z forward of his ear canal.
 # Rows a mm apart; across, `n` points from his middle to his edge, at
-# x = edge * sin(pi/2 * i/(n-1)): closer as he turns away.
+# x = edge * sin(pi/2 * i/(n-1)): closer as he turns away. The back of him
+# the same way (`back`), a row every so many mm, fewer points across.
 import json
 import os
 import struct
@@ -38,6 +39,8 @@ URL = f"https://download.blender.org/demo/asset-bundles/human-base-meshes/{BASE}
 CANAL = 49.0
 CHIN = 230
 N = 91
+# The back of him: a row each so many mm, so many points across half of it.
+BACK = {"step": 2, "n": 46}
 
 # WHERE HE HAS EACH THING (mm, as read off him).
 MARKS = {
@@ -325,6 +328,12 @@ def grid(v, t, eyes):
     X = edge[:, None] * s[None]
     nose = inside(NOSE, X, np.broadcast_to(ys[:, None], X.shape).astype(float))
     face = filled(np.where(nose, 0, G), nose)
+    # HIS MOUTH SET BACK: this man's lips stand 8 mm out past the line from the
+    # foot of his nose to his chin, further than most men's (3.5 upper, 2.2
+    # lower, Legan and Burstone's; up to 6 in Black men's norms, Flynn) - on
+    # every head, under many a smaller nose than his, that was a muzzle. The
+    # arch of his teeth so far back, all of it, easing out to his cheeks.
+    face = face - SET_BACK * np.exp(-(((ys[:, None] - 183) / 15.0) ** 4)) * np.exp(-((s[None] / 0.6) ** 4))
     # HIS LIPS: laid straight - the line between them a level one, for the
     # game to lay along his own (see manHead.ts) - and how much of each
     # point is lip.
@@ -340,6 +349,43 @@ def grid(v, t, eyes):
     return dict(whole=G, face=face, edge=edge, side=side, nose=nose, X=X, lip=lip)
 
 
+# HIS NECK IS HIS BODY'S (see meshBody.ts), up into his head: the back of him
+# here his own down to so far (mm down him) - his skull, in under it to the
+# nape of his neck, the cords of his neck behind his jaw - and from there in
+# under the neck's, forward to his throat and along under his jaw to his
+# chin's foot: so much of the way back from his jaw's edge to his nape.
+NAPE = ([0, 155, 170, 180, 187, 195, 203, 212, 222, 228, 230], [1, 1, 0.96, 0.89, 0.81, 0.69, 0.52, 0.35, 0.17, 0.07, 0.04])
+
+
+def behind(v, t, g):
+    """The back of him, over the same rows and as far across as his front:
+    how far forward he is there (mm, under 0 behind his ear canal)."""
+    from scipy.ndimage import gaussian_filter
+
+    W, H = 110 * PX, (CHIN + 6) * PX
+    t = t[~ear_faces(v, t)]
+    a, b = (raster(np.c_[v[:, 0] * s * PX, v[:, 1] * PX, -v[:, 2]], t, W, H) for s in (1, -1))
+    z = -np.where(np.isfinite(a) & np.isfinite(b), (a + b) / 2, np.maximum(a, b))
+    n = BACK["n"]
+    s = np.sin(np.pi / 2 * np.arange(n) / (n - 1))
+    out = np.empty((CHIN + 1, n))
+    for y in range(CHIN + 1):
+        side = g["side"][y]
+        x = g["edge"][y] * s
+        r = z[y * PX + PX // 2]
+        r = r[np.clip((x * PX).astype(int), 0, W - 1)]
+        # (Where it is read: not past him, not through where his ear was.)
+        ok = np.isfinite(r) & (r < side - 4) & (s < 0.94)
+        ok[0] = True
+        r = np.where(np.isfinite(r), r, side)
+        out[y] = np.interp(np.arange(n), np.r_[np.where(ok)[0], n - 1], np.r_[r[ok], side])
+    out = gaussian_filter(out, (2.5, 0.8), mode="nearest")
+    f = np.interp(np.arange(CHIN + 1), *NAPE)[:, None]
+    side = g["side"][:, None]
+    return side + (np.minimum(out, side) - side) * f
+
+
+SET_BACK = 3.5
 # HIS LIPS' edges and the line between them, out from his middle (x, y: mm).
 LIPS = {
     "top": ([0, 2.5, 6.1, 10, 15.5, 22, 28.9], [175.0, 174.0, 172.6, 173.4, 175.6, 178.9, 182.6]),
@@ -424,12 +470,13 @@ def write(path, g, shade):
         "z": face.tobytes(),
         "shade": np.round(np.clip(shade, 0, 1) * 255).astype("u1").tobytes(),
         "lip": np.round(np.clip(g["lip"], 0, 1) * 255).astype("u1").tobytes(),
+        "back": np.round(g["back"][:: BACK["step"]] * 64).astype("<i2").tobytes(),
     }
     at, off = {}, 0
     for k, b in blobs.items():
         at[k] = off
         off += len(b) + (-len(b)) % 4
-    head = json.dumps({"q": 64, "n": N, "rows": CHIN + 1, "at": at, "marks": MARKS}, separators=(",", ":")).encode()
+    head = json.dumps({"q": 64, "n": N, "rows": CHIN + 1, "at": at, "marks": MARKS, "back": BACK}, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     with open(path, "wb") as f:
         f.write(b"HMN1" + struct.pack("<I", len(head)) + head)
@@ -488,6 +535,7 @@ def main():
     shade = np.where(under, shade[near[0], near[1]] * (1 - smooth((deep - 1) / 3)), shade)
     shade = gaussian_filter(shade, (0.8, 0.8))
     g["shade"] = shade
+    g["back"] = behind(v, t, g)
     np.savez(os.path.join(CACHE, "grid.npz"), **g)
     write(OUT, g, shade)
 
