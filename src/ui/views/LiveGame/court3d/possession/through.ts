@@ -2397,6 +2397,8 @@ const pastArc = (team: number, p: { x: number; y: number }): number => {
 // a second acceleration. Work back from takeoff along the original drive.
 // SportVU, 17 games (possession/README.md, 8a): median pull-up pace
 // 5.7 ft/s at -600 ms and 4.8 at -400. Keep the individual drift draw.
+const pullUpPlantTime = (release: number) => release - 400;
+
 const planPullUp = (
 	previous: Move | undefined,
 	gather: Move,
@@ -2408,7 +2410,7 @@ const planPullUp = (
 	originalStart?: number,
 ): (() => Move[]) | undefined => {
 	const sample = release - 600;
-	const plant = release - 400;
+	const plant = pullUpPlantTime(release);
 	// carryThrough can run out of braking time even before the plant.
 	// A staged stop at or just before the sample can still be part
 	// of the drive. Require motion in the existing approach window
@@ -2761,9 +2763,12 @@ export const throughJumpers = (
 			staged && !staged.v1) {
 			const pickup = ball[b + 1]!.t0;
 			const start = Math.min(f.t0 - 600, pickup);
+			// Pickup at or after the plant leaves no separate pre-plant gather.
+			// The final dribble can end exactly there or continue through it.
 			const direct = staged.anim === "dribble" && !staged.steady &&
 				staged.face === undefined && !staged.v0 && staged.t0 < start &&
-				pickup < staged.t1 && canRefitEntry(staged, pickup);
+				(pickup < staged.t1 || (pickup === staged.t1 && pickup >= pullUpPlantTime(f.t0))) &&
+				canRefitEntry(staged, pickup);
 			let index = direct ? a : entryIndex;
 			let full: Move | undefined;
 			if (direct) {

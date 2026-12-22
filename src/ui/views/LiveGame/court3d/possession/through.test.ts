@@ -442,12 +442,20 @@ describe("on through the catch", () => {
 			if (pickup === 1800) {
 				const free = structuredClone(shooter);
 				assert.strictEqual(throughJumpers(new Map([[5, free]]), ball), 1);
-				const [drive, air] = free.moves;
+				console.log("tie",distance,free.moves.map(m=>[m.t0,m.t1,m.v0,m.v1]));
+				// With free dribble time the drive can brake before takeoff.
+				const [drive, brake, plant, air] = free.moves;
 				assert.isBelow(drive!.t0, start);
-				assert.strictEqual(drive!.t1, 1830);
-				assert.strictEqual(air!.v0, drive!.v1);
+				assert.strictEqual(drive!.t1, 1500);
+				assert.strictEqual(drive!.v1, 5.7);
+				assert.strictEqual(brake!.v0, drive!.v1);
+				assert.strictEqual(brake!.v1, 4.8);
+				assert.strictEqual(plant!.t0, 1700);
+				assert.strictEqual(plant!.v0, brake!.v1);
+				assert.strictEqual(plant!.t1, 1830);
+				assert.strictEqual(air!.v0, plant!.v1);
 				const duration = (drive!.t1 - drive!.t0) / 1000;
-				assert.isAtMost(runShape(distance, duration, 0, drive!.v1).vc, 18);
+				assert.isAtMost(runShape(Math.abs(drive!.to.x - drive!.from.x), duration, 0, drive!.v1).vc, 18);
 				// Repeating the dribble marker must not erase time already
 				// spent controlling the ball before this hard drive.
 				const repeated = structuredClone(shooter);
@@ -1138,7 +1146,7 @@ describe("on through the catch", () => {
 			}
 			assert.strictEqual(throughJumpers(tracks, ball), 1);
 			const drive = shooter.moves[0]!;
-			if (launch > 0 && pickup < arrival) {
+			if (launch > 0 && pickup <= arrival) {
 				const direct = track(
 					[
 						{ ...run(launch, arrival, 38, 22), anim: "dribble" },
