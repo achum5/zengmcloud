@@ -4084,14 +4084,27 @@ test("drive bursts respect when a defender crosses the lane after launch", () =>
 		}]);
 		defender.pid = 2;
 		defender.team = 1;
-		const before = structuredClone(handler.moves);
 		assert.isAbove(x - spotAt(handler, 2600).x, 1.5);
-		const changes = throughDrives(new Map([[1, handler], [2, defender]]));
+		const tracks = new Map([[1, handler], [2, defender]]);
+		assert.strictEqual(throughDrives(tracks), 1);
 		if (start === 2000) {
-			assert.isAbove(x - spotAt(handler, 2600).x, 1.5);
-			assert.deepEqual(handler.moves, before);
+			const ahead = spotAt(handler, 2600).x;
+			assert.isAbove(x - ahead, 1.5);
+			// A second defender covering the earlier burst vetoes both.
+			const help = structuredClone(defender);
+			help.pid = 3;
+			help.start.x = ahead;
+			help.moves[0]!.from.x = ahead;
+			help.moves[0]!.to.x = ahead;
+			const blocked = create();
+			const before = structuredClone(blocked.moves);
+			tracks.set(1, blocked);
+			tracks.set(3, help);
+			assert.strictEqual(throughDrives(tracks), 0);
+			assert.deepEqual(blocked.moves, before);
+		} else {
+			assert.deepEqual(handler.moves, free.moves);
 		}
-		assert.strictEqual(changes, start === 0 ? 1 : 0);
 	}
 });
 
@@ -4133,6 +4146,33 @@ test("leave before a late trap when a hard drive still fits the pickup clock", (
 	assert.strictEqual(drive.t1, 4600);
 	assert.isAtLeast(runShape(26, (4600 - drive.t0) / 1000).vc, 11);
 	for (let t = 1700; t <= 2900; t += 5) {
+		const a = spotAt(handler, t);
+		const b = spotAt(defender, t);
+		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
+});
+
+test("launch before help crosses the first step without moving pickup", () => {
+	const create = () => track([{ ...run(0, 4600, 48, 22), anim: "dribble" }]);
+	const free = create();
+	assert.strictEqual(throughDrives(new Map([[1, free]])), 1);
+	const x = spotAt(free, 2800).x;
+	assert.isAbove(48 - x, 1.5);
+	const handler = create();
+	const defender = track([{
+		...run(2200, 3400, x, x),
+		from: { x, y: 14 }, to: { x, y: 26 }, anim: "shuffle",
+	}]);
+	defender.pid = 2;
+	defender.team = 1;
+	const tracks = new Map([[1, handler], [2, defender]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const move = handler.moves[0]!;
+	assert.isBelow(move.t0, free.moves[0]!.t0);
+	assert.strictEqual(move.t1, 4600);
+	assert.isAtLeast(runShape(26, (4600 - move.t0) / 1000).vc, 11);
+	for (let t = 2200; t <= 3400; t += 5) {
 		const a = spotAt(handler, t);
 		const b = spotAt(defender, t);
 		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);

@@ -4170,36 +4170,33 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 				}
 			}
-			// A late trap can close the size-up before the fastest launch.
-			// On a straight drive try leaving earlier within the same tracked
-			// speed band. Keep the pickup fixed and check the whole stride below.
-			if (clear && shift > 0 && !driveWaitClear(tracks, tr, m, m.t0 + shift)) {
+			// Check the wait and the moving lane as one launch decision.
+			const launchClear = () => (shift <= 0 || driveWaitClear(tracks, tr, m, starts[0]!)) &&
+				!legs.some((leg, q) => {
+					const t0 = starts[q]!;
+					const t1 = ends[q]!;
+					const v0 = speeds[q] || leg.v0;
+					const v1 = q + 1 < legs.length && speeds[q + 1] ? speeds[q + 1] : leg.v1;
+					if (t0 === leg.t0 && t1 === leg.t1 && v0 === leg.v0 && v1 === leg.v1) {
+						return false;
+					}
+					return !driveStrideClear(tracks, tr, { ...leg, t0, t1, v0, v1 });
+				});
+			if (clear && !launchClear()) {
 				clear = false;
+				// A trap or rotating help can cut off the fastest launch.
+				// Try the earlier end of the fast band on the same pickup clock.
 				if (delayStart && legs.length === 1 && !m.v1) {
 					const duration = runMs(len(m), FAST_DRIVE);
 					const earlier = m.t1 - duration;
 					if (earlier > m.t0 + DRIVE_SLACK && earlier < starts[0]! &&
-						runShape(len(m), duration / 1000).vc >= FAST_DRIVE - 1e-6 &&
-						driveWaitClear(tracks, tr, m, earlier)) {
+						runShape(len(m), duration / 1000).vc >= FAST_DRIVE - 1e-6) {
 						starts[0] = earlier;
-						clear = true;
+						clear = launchClear();
 					}
 				}
 			}
 			if (!clear) {
-				i = j;
-				continue;
-			}
-			if (legs.some((leg, q) => {
-				const t0 = starts[q]!;
-				const t1 = ends[q]!;
-				const v0 = speeds[q] || leg.v0;
-				const v1 = q + 1 < legs.length && speeds[q + 1] ? speeds[q + 1] : leg.v1;
-				if (t0 === leg.t0 && t1 === leg.t1 && v0 === leg.v0 && v1 === leg.v1) {
-					return false;
-				}
-				return !driveStrideClear(tracks, tr, { ...leg, t0, t1, v0, v1 });
-			})) {
 				i = j;
 				continue;
 			}
