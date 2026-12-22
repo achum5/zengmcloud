@@ -41,6 +41,7 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
+import { loopPhase } from "./loopTime.ts";
 import { playAt } from "./physics.ts";
 import { callAt, coachSpot } from "./intro.ts";
 import {
@@ -1143,12 +1144,6 @@ const nextFx = (
 		}
 	}
 	return undefined;
-};
-
-// A loop played on the clock.
-const loopPhase = (anim: AnimName, t: number, seed: number) => {
-	const a = ANIMS[anim];
-	return a.kind === "loop" ? (t / 1000) * (a.fps / a.n) + seed : t / 1000;
 };
 
 // Facing a point on the floor.

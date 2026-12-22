@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1679,
+		date: "2026-12-21",
+		text: "In 3D games, players who come off a screen away from the ball now get the pass much more often, like in the NBA: the man with the ball looks to them as they come open, and screens are set on the defender who is actually guarding them.",
+	},
+	{
+		n: 1678,
+		date: "2026-12-22",
+		text: "Every city in the game now has its own flyover at the start of 3D games: 40 more around the world, with the Eiffel Tower, Tower Bridge, the Colosseum, the pyramids, Christ the Redeemer, the Sydney Opera House, Marina Bay, Tokyo Tower with Mount Fuji behind it and so on, down to McMurdo Station under Mount Erebus. A made-up team near one of the cities gets that city's.",
+	},
+	{
+		n: 1677,
+		date: "2026-12-22",
+		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
+	},
+	{
+		n: 1676,
+		date: "2026-12-22",
+		text: "People in the 3D scenes (press conferences, draft night, the locker room, the plane, the hotel and the floor after the final horn) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
+	},
+	{
 		n: 1675,
 		date: "2026-12-22",
 		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",

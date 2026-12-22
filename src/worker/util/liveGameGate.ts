@@ -522,6 +522,7 @@ export const liveScheduleRow = (game: Game) => {
 		forceWin: undefined,
 		gid: game.gid,
 		live: true as const,
+		numGamesToWinSeries: game.numGamesToWinSeries,
 		season: game.season,
 		spread: game.spread,
 		teams: [team(0), team(1)] as [

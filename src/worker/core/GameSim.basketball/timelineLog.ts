@@ -8,6 +8,7 @@
 // a possession's time goes to whoever is on the floor when it ends - so a
 // man's stints add up to his minutes.
 
+import type { BoxLogStat } from "../../../common/liveFacts.ts";
 import type { TeamNum } from "../../../common/types.ts";
 
 export type GameTimelineRaw = {
@@ -23,6 +24,18 @@ export type GameTimelineRaw = {
 		pid?: number;
 		fg?: boolean;
 	}[];
+	// Each rebound, assist, steal, block and three, and whose: a box score at
+	// any moment of a game shown live (see common/liveFacts.ts).
+	box: { t: number; pid: number; stat: BoxLogStat }[];
+};
+
+const BOX_STATS: Partial<Record<string, BoxLogStat>> = {
+	orb: "trb",
+	drb: "trb",
+	ast: "ast",
+	stl: "stl",
+	blk: "blk",
+	tp: "tp",
 };
 
 export class TimelineLog {
@@ -31,6 +44,7 @@ export class TimelineLog {
 	private spans = new Map<number, [number, number][]>();
 	private scoring: GameTimelineRaw["scoring"] = [];
 	private periodEnds: number[] = [];
+	private box: GameTimelineRaw["box"] = [];
 
 	private close(pid: number, t0: number, t1: number) {
 		let spans = this.spans.get(pid);
@@ -85,6 +99,13 @@ export class TimelineLog {
 		}
 	}
 
+	addStat(pid: number, s: string, t: number) {
+		const stat = BOX_STATS[s];
+		if (stat) {
+			this.box.push({ t, pid, stat });
+		}
+	}
+
 	endPeriod(now: number) {
 		if (this.periodEnds.at(-1) !== now) {
 			this.periodEnds.push(now);
@@ -101,6 +122,7 @@ export class TimelineLog {
 			periodEnds: this.periodEnds,
 			stints: [...this.spans].map(([pid, spans]) => ({ pid, spans })),
 			scoring: this.scoring,
+			box: this.box,
 		};
 	}
 }
