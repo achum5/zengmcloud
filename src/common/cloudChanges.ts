@@ -16,6 +16,26 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1672,
+		date: "2026-12-22",
+		text: "3D teams run the floor after a rebound or a steal: everybody takes off as the ball is won, each at his own speed, the outlet pass hits the guard on the move, and a rebounder who brings it up himself goes as soon as he lands.",
+	},
+	{
+		n: 1671,
+		date: "2026-12-22",
+		text: "3D games open the way TV does: before the tip the camera walks in through the men around the circle to the two jumpers, nose to nose, with the official holding the ball between them. In the starting lineups the camera goes in close on each player as his name is called, or sits low by the basket when all five are shown at once.",
+	},
+	{
+		n: 1670,
+		date: "2026-12-21",
+		text: "3D games: the name under the player with the ball is now lettered like a TV broadcast, in place of the old pixel letters.",
+	},
+	{
+		n: 1669,
+		date: "2026-12-22",
+		text: "3D games have a new camera: TV. It sits up at midcourt like a real broadcast's, turns and zooms with the play, and shows the players bigger. Pick it under the gear > Camera > Spot. The stands also take less work to draw with every camera.",
+	},
+	{
 		n: 1668,
 		date: "2026-12-21",
 		text: "3D ball handlers use real dribble moves. They keep the ball in the hand away from their defender and switch hands more often, now between the legs and behind the back on the move, not only in front. With a defender on them they size him up with jabs, in-and-outs and hesitations, and better ball handlers do more of it.",

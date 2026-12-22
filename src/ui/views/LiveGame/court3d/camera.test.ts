@@ -442,10 +442,10 @@ describe("3D looks round the building", () => {
 			const { tl, players } = game(seed);
 			for (const s of tl.shots) {
 				const t = (s.t0 + s.t1) / 2;
-				const view = arenaAim(tl, t, false)!;
-				if (view.rig === MAIN_RIG || s.kind !== "wide") {
+				if (arenaKindAt(tl, t) !== "huddle") {
 					continue;
 				}
+				const view = arenaAim(tl, t, false)!;
 				const m = momentAt(tl, t, players, () => body);
 				const cam = makeCamera(view.shot, w, h, view.rig);
 				const at = `${seed} @${Math.round(t)}`;
