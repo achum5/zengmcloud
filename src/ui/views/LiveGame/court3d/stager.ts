@@ -265,7 +265,7 @@ export const makeStager = <I, T>({
 	let on: number | undefined;
 	let had: I | undefined;
 	const nextInTurn = () => {
-		if (on !== undefined) {
+		if (on !== undefined || waiting.size === 0) {
 			return;
 		}
 		let bare: number | undefined;
@@ -785,7 +785,8 @@ export const makeStager = <I, T>({
 			waiting.set(id, entry);
 			ids.set(entry.promise!, id);
 			restIdle();
-			nextInTurn();
+			// (Any more given with it first.)
+			queueMicrotask(nextInTurn);
 			return;
 		}
 		const w = workerFor();
@@ -807,6 +808,18 @@ export const makeStager = <I, T>({
 		if (entry.promise) {
 			ids.set(entry.promise, id);
 		}
+		// (Laid out already: only to be played out.)
+		if (entry.laid !== undefined) {
+			if (mate) {
+				toMate();
+				if (mate && !mate.quiet) {
+					listenToMate();
+				}
+			} else {
+				allBy(id, entry);
+			}
+			return;
+		}
 		try {
 			w.postMessage({
 				id,
@@ -824,6 +837,7 @@ export const makeStager = <I, T>({
 		after?: (more: unknown) => void,
 		early?: (value: unknown) => void,
 		inTurn?: boolean,
+		laid?: unknown,
 	): Promise<T> => {
 		let entry: Waiting<I, T> | undefined;
 		const promise = new Promise<T>((resolve, reject) => {
@@ -834,6 +848,7 @@ export const makeStager = <I, T>({
 				...(after ? { after } : {}),
 				...(early ? { early } : {}),
 				...(inTurn && shared ? { inTurn: true as const } : {}),
+				...(laid !== undefined ? { laid } : {}),
 			};
 		});
 		entry!.promise = promise;
@@ -850,13 +865,14 @@ export const makeStager = <I, T>({
 		const id = ids.get(promise);
 		const entry = id === undefined ? undefined : waiting.get(id);
 		if (id === undefined || !entry) {
-			return;
+			return undefined;
 		}
+		const { laid } = entry;
 		// (One still queued behind another is just not answered: putting the
 		// worker down would lose the one it is on.)
 		const onIt = waiting.keys().next().value === id;
 		// (In neither's hands: nothing of it to go through.)
-		const between = entry.laid !== undefined && mate?.on !== id;
+		const between = laid !== undefined && mate?.on !== id;
 		waiting.delete(id);
 		entry.reject(new Error(`3D ${what} staging abandoned`));
 		tell(entry, undefined);
@@ -869,7 +885,7 @@ export const makeStager = <I, T>({
 				setTimeout(nextInTurn, 0);
 			}
 			restIdle();
-			return;
+			return laid;
 		}
 		// (Two sharing them, those behind it well under way too: gone on with,
 		// and the two put down once there is none but those let go of.)
@@ -891,6 +907,7 @@ export const makeStager = <I, T>({
 			}
 		}
 		restIdle();
+		return laid;
 	};
 
 	// No worker to be had: staged here, on the page's own thread.
@@ -944,13 +961,16 @@ export const makeStager = <I, T>({
 // (`early`: told what the worker can tell of it before it is in - see
 // stagingTick.ts's stagedEarly.)
 // (`inTurn`: one worker does its two shares, in turn - see TURN_FIRST.)
+// (`laid`: laid out already, before it was let go of - which is what
+// `abandon` gives back of it, if it was.)
 export type Stager<I, T> = ((
 	input: I,
 	after?: (more: unknown) => void,
 	early?: (value: unknown) => void,
 	inTurn?: boolean,
+	laid?: unknown,
 ) => Promise<T>) & {
-	abandon: (promise: Promise<T>) => void;
+	abandon: (promise: Promise<T>) => unknown;
 	onPage: () => boolean;
 	putDown: () => boolean;
 	rehearse: (as: unknown, wait?: number) => void;
@@ -1342,7 +1362,7 @@ export type StagingMemory = {
 	// stageCourt.ts pagePlaying): nothing for later staged beside it - not
 	// begun, and one under way put off (see makeStagerPool's PUT OFF).
 	playing?: () => boolean;
-	// (Told each time one under way is put off, and what for: that, a page's
+	// (Told each time any under way are put off, and what for: that, a page's
 	// start, or the memory short with two workers at it.)
 	putOff?: (why: PutOff) => void;
 };
@@ -1355,7 +1375,7 @@ export type PoolStager<I, T> = Stager<I, T> & {
 		alone?: boolean,
 		sticky?: string,
 		early?: (value: unknown) => void,
-		inTurn?: boolean,
+		inTurn?: () => boolean,
 	): Promise<T>;
 	// (`many` workers got ready for a game on its way: see REHEARSED.)
 	getReady: (as: unknown, many: number) => void;
@@ -1371,13 +1391,19 @@ export const makeStagerPool = <I, T>(
 	memory?: StagingMemory,
 ): PoolStager<I, T> => {
 	type Entry = {
+		// (Which was asked for first.)
+		n: number;
 		input: I;
 		rank?: () => number;
 		alone?: true;
 		sticky?: string;
-		// (Its two shares done in turn by the one worker: any number of them
-		// given to it at once, and nothing else with them - see TURN_FIRST.)
-		inTurn?: true;
+		// (Whether its two shares are done in turn by the one worker, as it is
+		// given to one - `turns`, it was: any number of them at once, and nothing
+		// else with them - see TURN_FIRST.)
+		inTurn?: () => boolean;
+		turns?: true;
+		// (Laid out already, before it was put off.)
+		laid?: unknown;
 		after?: (more: unknown) => void;
 		early?: (value: unknown) => void;
 		resolve: (tl: T) => void;
@@ -1431,9 +1457,10 @@ export const makeStagerPool = <I, T>(
 	const busy: Entry[][] = [[]];
 	const free = (k: number, entry: Entry) => {
 		const those = (busy[k] ??= []);
-		return those.some((b) => b.inTurn)
-			? entry.inTurn === true
-			: those.length < (entry.inTurn ? 1 : room());
+		const turns = entry.inTurn?.() === true;
+		return those.some((b) => b.turns)
+			? turns
+			: those.length < (turns ? 1 : room());
 	};
 	// SENT BACK TO THE WORKER THAT HAD IT LAST (`sticky`): a game's next
 	// piece goes to the worker whose director staged the one before it - it
@@ -1441,6 +1468,7 @@ export const makeStagerPool = <I, T>(
 	// any other would go through the game from the tip to get there.
 	const had: (string | undefined)[] = [];
 	const queue: Entry[] = [];
+	let asked = 0;
 	const entries = new WeakMap<Promise<T>, Entry>();
 	let soon: ReturnType<typeof setTimeout> | undefined;
 	let soonNow = false;
@@ -1479,6 +1507,7 @@ export const makeStagerPool = <I, T>(
 	// (`start`, `short`: whatever it is staged for - a page's own start under
 	// way, see StagingMemory's `starting`, or SHORT AT TWO, below.)
 	const putOff = (why: PutOff) => {
+		let any = false;
 		for (const b of busy.flat()) {
 			if (
 				!b.in &&
@@ -1488,9 +1517,12 @@ export const makeStagerPool = <I, T>(
 				b.inner
 			) {
 				b.off = true;
-				memory?.putOff?.(why);
-				subs[b.on]!.abandon(b.inner);
+				any = true;
+				b.laid = subs[b.on]!.abandon(b.inner);
 			}
+		}
+		if (any) {
+			memory?.putOff?.(why);
 		}
 	};
 	// (Nor any rehearsing on beside either: see REHEARSED.)
@@ -1510,7 +1542,7 @@ export const makeStagerPool = <I, T>(
 		} else if (
 			short &&
 			!single &&
-			busy.some((b) => b.length > 1 && !b[0]!.inTurn)
+			busy.some((b) => b.length > 1 && !b[0]!.turns)
 		) {
 			single = true;
 			putOff("short");
@@ -1544,7 +1576,7 @@ export const makeStagerPool = <I, T>(
 		// (Nor the many given to one to do in turn waited for, no longer wanted
 		// now themselves - the page they were for gone - by one that is.)
 		if (
-			busy.flat().some((b) => b.inTurn && (b.rank?.() ?? 0) > 0) &&
+			busy.flat().some((b) => b.turns && (b.rank?.() ?? 0) > 0) &&
 			queue.some((b) => (b.rank?.() ?? 0) <= 0)
 		) {
 			putOff("now");
@@ -1607,6 +1639,8 @@ export const makeStagerPool = <I, T>(
 			if (short && subs[i]!.putDown()) {
 				memory!.down?.();
 			}
+			const turns = entry.inTurn?.() === true;
+			entry.turns = turns || undefined;
 			busy[i]!.push(entry);
 			entry.on = i;
 			let freed = false;
@@ -1616,7 +1650,7 @@ export const makeStagerPool = <I, T>(
 				if (!freed) {
 					freed = true;
 					busy[i] = busy[i]!.filter((b) => b !== entry);
-					others = busy.flat().filter((b) => !b.inTurn).length;
+					others = busy.flat().filter((b) => !b.turns).length;
 					// (Not this moment: a worker put down for the one it was on
 					// is told before it is put down.)
 					pumpSoon(true);
@@ -1637,7 +1671,8 @@ export const makeStagerPool = <I, T>(
 							}
 						}
 					: undefined,
-				entry.inTurn,
+				turns,
+				entry.laid,
 			);
 			entry.inner = inner;
 			inner.then(
@@ -1653,6 +1688,7 @@ export const makeStagerPool = <I, T>(
 						entry.inner = undefined;
 						if (!entry.dropped) {
 							queue.push(entry);
+							queue.sort((a, b) => a.n - b.n);
 							pumpSoon(false);
 							return;
 						}
@@ -1678,11 +1714,12 @@ export const makeStagerPool = <I, T>(
 		alone?: boolean,
 		sticky?: string,
 		early?: (value: unknown) => void,
-		inTurn?: boolean,
+		inTurn?: () => boolean,
 	): Promise<T> => {
 		let entry!: Entry;
 		const promise = new Promise<T>((resolve, reject) => {
 			entry = {
+				n: asked++,
 				input,
 				resolve,
 				reject,
@@ -1691,7 +1728,7 @@ export const makeStagerPool = <I, T>(
 				...(rank ? { rank } : {}),
 				...(alone ? { alone: true as const } : {}),
 				...(sticky !== undefined ? { sticky } : {}),
-				...(inTurn ? { inTurn: true as const } : {}),
+				...(inTurn ? { inTurn } : {}),
 			};
 		});
 		entry.promise = promise;

@@ -969,7 +969,7 @@ const run = async (
 								sideBySide();
 							}
 						},
-				inTurn(),
+				inTurn,
 			);
 		};
 		let tl: Staged | undefined;
@@ -1140,6 +1140,8 @@ const run = async (
 		const p = one(part, `${k + 1}/${parts.length}`, k);
 		p.catch(() => undefined);
 		early.set(k, p);
+		// (And the one after it, if that waits on nothing: a period's first.)
+		sideBySide();
 	}
 	// A clip's parts all asked for at once: staged side by side, as many as
 	// there are workers for (see makeStagerPool), each put on the end of the
@@ -1747,6 +1749,19 @@ export const stageFirst = async (
 };
 // (How many games are building first now: see PHONE_TAB_MB's buildingFirst.)
 let buildingFirst = 0;
+// ... and on till the court itself is on the page, though enough of it is in:
+// its lead-in up over nothing of the 3D meanwhile. The call that comes back,
+// once it is.
+export const nothingUpYet = (): (() => void) => {
+	let up = false;
+	buildingFirst += 1;
+	return () => {
+		if (!up) {
+			up = true;
+			buildingFirst -= 1;
+		}
+	};
+};
 const builtFirst = async (
 	full: CourtInput,
 	key: string,
