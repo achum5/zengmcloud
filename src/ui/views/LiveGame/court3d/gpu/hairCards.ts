@@ -8,7 +8,6 @@ import {
 	type HairCards,
 } from "../hairCards.ts";
 import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
-import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { compileSoon, type Prog } from "./gl.ts";
 import {
 	ownBind,
@@ -29,7 +28,6 @@ import type { HeadDrawn } from "./heads3d.ts";
 // lit as hair is: along each hair (Kajiya-Kay, two lobes - Marschner
 // 2003), the way its strands run in the picture, dark down among it.
 
-const f = (v: number) => v.toFixed(4);
 export const CARD_LOCS = ["aPos", "aAlong", "aAcross", "aOut", "aUvD"] as const;
 const VERT = `#version 300 es
 precision highp float;
@@ -158,11 +156,7 @@ void main() {
 	if (uReal == 1) {
 		c = realLit(alb * 255.0, n, v, uSee[0], vec3(0.0, 0.0, 1.0), ${REAL_CLOTH}, vec2(ao, mix(1.0, ao, 0.7))) / 255.0;
 		vec3 up = vec3(0.0, 0.0, 1.0);
-		vec3 hv = v - up * dot(v, up);
-		float hl = length(hv);
-		hv = hl > 1e-4 ? hv / hl : vec3(0.0);
-		vec3 side = normalize(uSee[0] - up * dot(uSee[0], up));
-		vec3 K = normalize(up + hv * ${f(KEY_TOWARD)} - side * ${f(KEY_LEFT)});
+		vec3 K = lampWay(uLamps[0].xyz, v, uSee[0], up);
 		vec3 hh = normalize(K + v);
 		T = T - n * dot(T, n);
 		float tl = length(T);
@@ -172,7 +166,7 @@ void main() {
 			float t2 = dot(normalize(T - n * 0.2), hh);
 			float s1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 90.0);
 			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 30.0);
-			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
+			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao * uLamps[2].w;
 			// (Coiled hair: its sheen in little glints, not one band.)
 			float glint = mix(1.0, 0.55, uCoil) * (1.0 - 0.5 * uMass);
 			// (On the near side of each curl, as lit in its picture.)
@@ -204,6 +198,7 @@ const CARD_OWN = [
 	"uTurn",
 	"uShift",
 	"uSee",
+	"uLamps",
 	"uHair",
 	"uCoil",
 	"uThin",
@@ -363,6 +358,7 @@ export const cardsDraw = (
 		ownPut(own, k, "uMid", pose.subarray(0, 3), 3);
 		ownPut(own, k, "uTurn", pose.subarray(3, 12), 3);
 		ownPut(own, k, "uSee", see, 3);
+		ownPut(own, k, "uLamps", d.head.lit);
 		ownPut(
 			own,
 			k,

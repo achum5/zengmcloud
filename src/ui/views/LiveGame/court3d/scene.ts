@@ -44,6 +44,7 @@ import {
 	jumbotronShown,
 	ribbonScore,
 } from "./jumbotron.ts";
+import type { Lamps } from "./lamps.ts";
 import type { CourtPicture } from "./courtTexture.ts";
 import {
 	type FloorAround,
@@ -997,6 +998,9 @@ export type Venue = {
 	// so much of it - on the graphics card): a cabin at night's, dim and
 	// warm.
 	tint?: readonly [number, number, number];
+	// The lamps it has, the people in it lit by them, where they are (see
+	// lamps.ts) - none: as under the building's.
+	lamps?: Lamps;
 	// How much more of everybody shows in its floor than in the arena's (a
 	// gym's, polished and looked along from low down).
 	shine?: number;
@@ -2620,19 +2624,22 @@ export const benchStates = (
 	);
 	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
-	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
-		for (const pid of chairs.men[team]) {
-			if (
-				chairs.at(pid, a) === k &&
-				chairs.at(pid, b) === k &&
-				!chairs.moved(pid, a, b) &&
-				benchFree(tl, greets, pid, team, a, b)
-			) {
-				return pid;
-			}
-		}
-		return undefined;
-	});
+	const satIn = ([0, 1] as const).map(
+		(team): BenchSeat =>
+			(k, a, b) => {
+				for (const pid of chairs.men[team]) {
+					if (
+						chairs.at(pid, a) === k &&
+						chairs.at(pid, b) === k &&
+						!chairs.moved(pid, a, b) &&
+						benchFree(tl, greets, pid, team, a, b)
+					) {
+						return pid;
+					}
+				}
+				return undefined;
+			},
+	);
 	// (Out onto the floor for a series won, those sat on the bench: in the
 	// order they are sat along it.)
 	const stormers =

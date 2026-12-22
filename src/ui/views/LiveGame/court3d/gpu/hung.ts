@@ -2,6 +2,7 @@ import type { Camera } from "../camera.ts";
 import { bowlMatrix } from "../bowlData.ts";
 import type { PicCanvas } from "../canvases.ts";
 import type { Pt3 } from "../geometry.ts";
+import { type Lamps, LIT_FLOATS, litBy } from "../lamps.ts";
 import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
 import { sendPicture } from "./cardSize.ts";
 import { buffer, compileSoon, type Prog } from "./gl.ts";
@@ -141,6 +142,7 @@ void main() {
 	) / 255.0;
 	oCol = vec4(clamp(c, 0.0, 1.0) * uTint, 1.0);
 }`;
+const LIT = new Float32Array(LIT_FLOATS);
 const LOCS = ["aPos", "aUv", "aNor", "aLight"];
 
 type Card = {
@@ -196,12 +198,13 @@ const rgb01 = (hex: string): [number, number, number] => {
 const FINE_ACROSS = 13;
 
 // DRAWN into the picture W x H, `tint` the room's light on the men (see
-// scene.ts Venue.tint). False if it can't be yet.
+// scene.ts Venue.tint) and that room's `lamps`. False if it can't be yet.
 export const hungDraw = (
 	gl: WebGL2RenderingContext,
 	cam: Camera,
 	ones: readonly HungOne[],
 	tint: readonly number[],
+	lamps?: Lamps,
 ): boolean => {
 	let c = cards.get(gl);
 	if (!c) {
@@ -240,8 +243,10 @@ export const hungDraw = (
 	gl.uniform3f(u("uTint"), tint[0] ?? 1, tint[1] ?? 1, tint[2] ?? 1);
 	gl.uniform3f(u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
 	const level = Math.hypot(cam.fwd.x, cam.fwd.y) || 1;
-	gl.uniform3f(u("uToward"), -cam.fwd.x / level, -cam.fwd.y / level, 0);
-	gl.uniform3f(u("uRight"), cam.right.x, cam.right.y, cam.right.z);
+	const toward = [-cam.fwd.x / level, -cam.fwd.y / level, 0] as const;
+	const right = [cam.right.x, cam.right.y, cam.right.z] as const;
+	gl.uniform3f(u("uToward"), ...toward);
+	gl.uniform3f(u("uRight"), ...right);
 	gl.activeTexture(gl.TEXTURE0);
 	gl.uniform1i(u("uPic"), 0);
 	gl.bindVertexArray(c.vao);
@@ -262,6 +267,7 @@ export const hungDraw = (
 			z: (one.r.z + one.l.z) / 2 + 0.035,
 		};
 		gl.uniform3f(u("uO"), O.x, O.y, O.z);
+		gl.uniform4fv(u("uLamps"), litBy(lamps, O, toward, right, LIT));
 		gl.uniform3f(u("uX"), ...X);
 		gl.uniform3f(u("uY"), ...Y);
 		gl.uniform3f(u("uZ"), 0, 0, 1);

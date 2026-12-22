@@ -16,6 +16,7 @@ import { PEOPLE, type HallPictures } from "./draftPictures.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import { coarseHere } from "./here.ts";
 import { drawTexturedPlane } from "./planes.ts";
+import type { Lamps } from "./lamps.ts";
 import type { Venue } from "./scene.ts";
 import { glowOf } from "./teamDay/stageKit.ts";
 import {
@@ -95,6 +96,56 @@ export const HALL_STYLE: RoomStyle = {
 };
 // The stage's light on whoever is in it (see Venue.tint).
 const HALL_LIGHT = [1, 0.97, 0.93] as const;
+// Its lamps, where draft.py hangs them (see lamps.ts): the front light on
+// the stage, from out over the room, more of it from one side; the back
+// truss's on their shoulders; over the tables, the trusses' own, and the
+// stands' cool light all round.
+const STAGE_AT = { to: [47, -4, 11], within: [22, 34] } as const;
+const HALL_LAMPS: Lamps = {
+	lamps: [
+		{
+			at: [12, 26, 34],
+			color: [0.62, 0.593, 0.55],
+			reach: 46,
+			size: 2,
+			aim: STAGE_AT,
+		},
+		{
+			at: [60, 26, 40],
+			color: [0.1, 0.1, 0.1],
+			reach: 46,
+			size: 2,
+			aim: STAGE_AT,
+		},
+		{
+			at: [47, -9.2, 38.5],
+			color: [0.62, 0.67, 0.75],
+			reach: 28,
+			size: 1,
+			aim: STAGE_AT,
+		},
+		{
+			at: [8, 30, 45],
+			to: [86, 30, 45],
+			color: [0.78, 0.74, 0.67],
+			reach: 39,
+			size: 2,
+			aim: { to: [47, 44, 6], within: [40, 52] },
+		},
+		{
+			at: [22, -9, 14],
+			to: [72, -9, 14],
+			color: [0.22, 0.24, 0.29],
+			reach: 16,
+			size: 10,
+		},
+		{ at: [-10, 24, 40], color: [0.17, 0.2, 0.26], reach: 60, size: 14 },
+		{ at: [104, 24, 40], color: [0.17, 0.2, 0.26], reach: 60, size: 14 },
+	],
+	front: [0.21, 0.2, 0.19],
+	roof: [0.06, 0.065, 0.08],
+	floor: [0.045, 0.045, 0.05],
+};
 
 // How big its pictures are painted, of the size draft.py has them: sharp on
 // a big screen, a camera up on the stage; on a phone's small one, not half
@@ -160,10 +211,13 @@ const rigRow = (
 	z: number,
 	aim: Pt3,
 ) =>
-	Array.from({ length: n }, (_, i): RigLight => ({
-		at: { x: x0 + ((x1 - x0) * i) / (n - 1), y, z },
-		aim: unit3({ ...aim, x: aim.x + ((i % 3) - 1) * 0.32 }),
-	}));
+	Array.from(
+		{ length: n },
+		(_, i): RigLight => ({
+			at: { x: x0 + ((x1 - x0) * i) / (n - 1), y, z },
+			aim: unit3({ ...aim, x: aim.x + ((i % 3) - 1) * 0.32 }),
+		}),
+	);
 // (Out over the front of the stage, and higher over the back of it: a row
 // of lamps each in draft.py, just here.)
 const RIG: RigLight[][] = [
@@ -563,5 +617,6 @@ export const draftHall = (
 				H,
 			),
 		tint: HALL_LIGHT,
+		lamps: HALL_LAMPS,
 	};
 };
