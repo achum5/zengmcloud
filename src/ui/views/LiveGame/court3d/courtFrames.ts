@@ -502,6 +502,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	ended: false,
 	// The last two minutes or overtime (see finalStretchAt).
 	late: false,
+	// The opening tip, not won yet (see tipOff.ts).
+	tip: false,
 	// The crowd a moment ago, and before that: each fan at his own pace
 	// (see crowdLagAt).
 	crowdLag: newCrowdLag(),
@@ -1637,6 +1639,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (closeView?.from !== s.closeOn) {
 			s.closeOn = closeView?.from;
 			s.snapCam = true;
+		}
+		// (The tip won, onto the game's own camera: a straight cut too, and
+		// the score bug in.)
+		const tip = shotName === "tip";
+		if (tip !== s.tip) {
+			s.tip = tip;
+			s.snapCam = true;
+			say({ k: "tip", on: tip });
 		}
 		// (A scene of its own moves its cameras itself, and cuts between
 		// them: straight there, every frame.)
