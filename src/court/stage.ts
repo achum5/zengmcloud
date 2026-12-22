@@ -23,7 +23,6 @@ import {
 	startsForPage,
 	startsOf,
 } from "../ui/views/LiveGame/court3d/starts.ts";
-import { tidyAsItGoes } from "../ui/views/LiveGame/court3d/stagingTick.ts";
 import { packedForPage } from "../ui/views/LiveGame/court3d/runs.ts";
 import {
 	type Rehearse,
@@ -50,10 +49,7 @@ const heard = (told: Told): StageInput => {
 export const serve = () => {
 	serveStaging(
 		withNetsAsked(
-			withMovesAsked((input: StageInput) => {
-				tidyAsItGoes(input.tidy === true);
-				return withSpots(compileStaged(input));
-			}),
+			withMovesAsked((input: StageInput) => withSpots(compileStaged(input))),
 		),
 		farmHand((msg, transfer) => {
 			self.postMessage(msg, { transfer });

@@ -2006,9 +2006,10 @@ const HAND_OVER_MS = 20_000;
 // HELD BACK: the rest of a game built beside its picture. On the machine that
 // deploys it, the phone's memory test (tools/court3d-memory/budget.ts gate)
 // had the tab at 1,611 to 2,058 MB at most over nine runs of it - its line
-// 1,780 - and 1,437 to 1,570 with the game built whole first; clearing up as
-// they go (clearUp.ts) took 300 MB off here and nothing there. So whole
-// first, behind the lead-in, till it holds less there too. 2026-12-22.
+// 1,780 - and 1,437 to 1,570 with the game built whole first. (Safari made to
+// clear up as they go took 300 MB off here and nothing there: a builder holds
+// some 220 MB of its own cleared up in full.) So whole first, behind the
+// lead-in, till it holds less there too. 2026-12-22.
 const BUILDS_BESIDE: boolean = false;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)

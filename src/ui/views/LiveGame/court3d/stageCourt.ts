@@ -1,5 +1,4 @@
-import { clearUp } from "./clearUp.ts";
-import { coarseHere, safariHere, workerScript } from "./here.ts";
+import { coarseHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import {
 	compileStaged,
@@ -275,18 +274,6 @@ const playingNow = new Set<object>();
 // way: a game's parts staged side by side even where there are only two
 // builders - see SIDE BY SIDE.)
 const sideBySideNow = () => playingNow.size === 0 && startingNow.size === 0;
-// (A builder beside one, on an iPhone: what they are done with cleared up as
-// they go, the builder's and the page's own - see clearUp.ts.)
-const tidyNow = () => startFirstHere() && !sideBySideNow() && safariHere();
-const TIDY_MS = 15_000;
-let tidiedAt = -Infinity;
-const tidyPage = () => {
-	const now = performance.now();
-	if (tidyNow() && now - tidiedAt >= TIDY_MS) {
-		tidiedAt = now;
-		clearUp();
-	}
-};
 export const pagePlaying = (): (() => void) => {
 	if (!startFirstHere()) {
 		return () => {};
@@ -842,7 +829,6 @@ const run = async (
 					last,
 					...(only || onPage ? {} : { handOn: true }),
 					...(goOn ? { goOn } : {}),
-					...(tidyNow() ? { tidy: true } : {}),
 				},
 				(s) => {
 					told(s as Starts | undefined);
@@ -1204,7 +1190,6 @@ const run = async (
 		}
 		if (told) {
 			tellMore(st, sofar);
-			tidyPage();
 		} else {
 			told = true;
 			firstIn(sofar);

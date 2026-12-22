@@ -1,5 +1,3 @@
-import { clearUp } from "./clearUp.ts";
-
 // A WORKER STAGING A GAME SAYS, EVERY SECOND OR SO, THAT IT IS STILL AT IT
 // (see stager.ts) - so the page waiting on it can tell a phone slowly
 // working through a whole game from a worker the phone has put down for
@@ -33,19 +31,7 @@ export const stagingBeat = () => {
 	if (now - last >= EVERY_MS) {
 		last = now;
 		hook();
-		if (tidy) {
-			clearUp();
-		}
 	}
-};
-
-// A builder beside a picture clears up as it goes (see clearUp.ts): each
-// second or so, between the longer pieces of the work, where most of what the
-// last one used is done with. (One with no picture beside it has the room, and
-// goes on a few percent quicker without.)
-let tidy = false;
-export const tidyAsItGoes = (on: boolean) => {
-	tidy = on;
 };
 
 // WHAT A WORKER STAGING A PIECE OF A GAME CAN TELL BEFORE IT IS DONE: the

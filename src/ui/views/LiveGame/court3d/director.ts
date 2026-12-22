@@ -40208,8 +40208,6 @@ export type StageInput = CourtInput & {
 	last?: boolean;
 	goOn?: HandOn;
 	handOn?: boolean;
-	// (Its builder has a picture beside it: see clearUp.ts.)
-	tidy?: boolean;
 };
 // (Everything worked out for its men by the beat kept while it is: see
 // beatGrid.ts.)
