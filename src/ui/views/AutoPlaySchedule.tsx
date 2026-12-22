@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { PHASE } from "../../common/constants.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
+import {
+	COURT3D_SPEEDS,
+	parseCourt3DSpeed,
+} from "../../common/court3dSpeeds.ts";
 import { roomNow } from "../../common/roomClock.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
@@ -18,6 +22,7 @@ import {
 import { useClockNow } from "../hooks/useClockNow.ts";
 import {
 	autoPlayScheduler,
+	clockSpeed,
 	isRealClock,
 	newRule,
 	simpleRule,
@@ -501,6 +506,33 @@ const AutoPlaySchedule = () => {
 				/>
 			) : null}
 
+			{realClock ? (
+				<div className="d-flex align-items-center gap-2 mb-3">
+					<label className="form-label mb-0" htmlFor="ap-3d-speed">
+						3D speed
+					</label>
+					<select
+						id="ap-3d-speed"
+						className="form-select"
+						style={{ width: "auto" }}
+						title="Faster shows more plays, from the next tip on"
+						disabled={following}
+						value={clockSpeed(rules)}
+						onChange={(event) =>
+							autoPlayScheduler.setClockSpeed(
+								parseCourt3DSpeed(event.target.value),
+							)
+						}
+					>
+						{COURT3D_SPEEDS.map((speed) => (
+							<option key={speed} value={speed}>
+								{speed}x
+							</option>
+						))}
+					</select>
+				</div>
+			) : null}
+
 			{rules.map((rule, i) => (
 				<div
 					key={rule.id}
@@ -537,7 +569,11 @@ const AutoPlaySchedule = () => {
 					onClick={() =>
 						setRules([
 							...rules,
-							{ ...newRule(), mode: realClock ? "clock" : "every" },
+							{
+								...newRule(),
+								mode: realClock ? "clock" : "every",
+								...(realClock ? { speed3d: clockSpeed(rules) } : {}),
+							},
 						])
 					}
 				>

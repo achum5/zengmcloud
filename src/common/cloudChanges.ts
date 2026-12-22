@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1776,
+		n: 1777,
 		date: "2026-12-22",
 		text: "Today's Daily Schedule is laid out like past days. Top stories cover the games already played and the big ones still to come, then the games are grouped as live, coming up and final, two across on a computer. Every finished game has a Story button that opens the Nightly Recap at that game, so you no longer wait for the whole night to end. It works for college too.",
+	},
+	{
+		n: 1776,
+		date: "2026-12-22",
+		text: "Real clock auto play has a 3D speed: 1x, 1.25x, 1.5x, 1.75x or 2x, picked in the Auto Play Scheduler. Live games play in 3D at that speed for everybody, and the faster it is, the more plays you see. On a 20-minute day, 2x shows about 60% more plays than 1x.",
 	},
 	{
 		n: 1775,
