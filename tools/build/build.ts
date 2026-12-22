@@ -7,6 +7,7 @@ import { copyFiles } from "./copyFiles.ts";
 import { buildIndexHtml } from "./buildIndexHtml.ts";
 import { reset } from "./reset.ts";
 import { createJsonSchemaFile } from "./createJsonSchemaFile.ts";
+import { keepBodyLods } from "../court3d-body/lods.ts";
 import type { Sport } from "../lib/getSport.ts";
 
 export const build = async (sport: Sport, versionNumber: string) => {
@@ -15,6 +16,18 @@ export const build = async (sport: Sport, versionNumber: string) => {
 	await reset();
 	await copyFiles(sport);
 	await createJsonSchemaFile(sport);
+
+	// (The 3D players' coarser bodies those of the players as they are now:
+	// not to be had, the game makes them itself, only later.)
+	if (sport === "basketball") {
+		try {
+			if (await keepBodyLods()) {
+				console.log("3D players' coarser bodies made again");
+			}
+		} catch (error) {
+			console.warn("3D players' coarser bodies not looked at:", error);
+		}
+	}
 
 	const { uiPaths, workerPaths } = await buildJs(sport, versionNumber);
 	await checkSyntax();
