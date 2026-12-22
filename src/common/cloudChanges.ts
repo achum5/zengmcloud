@@ -93,7 +93,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1665,
 		date: "2026-12-22",
-		text: "3D games take less of a phone's memory, while they are being built and the longer they go on.",
+		text: "3D games take less of a phone's memory while you watch, and the longer they go on.",
 	},
 	{
 		n: 1664,
