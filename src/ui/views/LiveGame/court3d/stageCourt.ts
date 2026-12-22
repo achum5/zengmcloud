@@ -80,7 +80,12 @@ const stagersHere = (): number => {
 // each with half the code to compile and hold, the two of them well under
 // what two doing all of it took of the tab at its fullest - the game as it
 // is built - and the game in no later.
-const pairedHere = () => coarseHere() && stagersHere() >= 2;
+// OFF FOR NOW: on a real iPhone the second of the two never said a word once
+// it was given its share (Alex's, 2026-12-22: 40 s till it was taken for
+// put down, and all it had staged again). Each does whole parts till it is
+// known why.
+const SHARE_PARTS: boolean = false;
+const pairedHere = () => SHARE_PARTS && coarseHere() && stagersHere() >= 2;
 
 const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
