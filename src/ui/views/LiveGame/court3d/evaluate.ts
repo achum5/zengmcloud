@@ -17250,7 +17250,8 @@ export const ballFaceAt = (tl: CourtTimeline, t: number): number => {
 // round. For each piece of its timeline, the way it faces as the piece
 // takes it, and - in a man's hands - how far round from the way he faces
 // it is; worked out as far as asked, and kept as long as the pieces stand.
-type Faces = { segs: BallSeg[]; inn: number[]; off: number[] };
+// (`warm`: as far as warmFaces has looked.)
+type Faces = { segs: BallSeg[]; inn: number[]; off: number[]; warm: number };
 const facesMemo = new WeakMap<CourtTimeline, Faces>();
 // Before anybody has had it.
 const FIRST_FACE = 0.6;
@@ -17263,12 +17264,16 @@ const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
 	const tr = tl.tracks.get(pid);
 	return tr ? (spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t)) : 0;
 };
-const facesTo = (tl: CourtTimeline, i: number): Faces => {
+const facesOf = (tl: CourtTimeline): Faces => {
 	let f = facesMemo.get(tl);
 	if (!f) {
-		f = { segs: [], inn: [], off: [] };
+		f = { segs: [], inn: [], off: [], warm: 0 };
 		facesMemo.set(tl, f);
 	}
+	return f;
+};
+const facesTo = (tl: CourtTimeline, i: number): Faces => {
+	const f = facesOf(tl);
 	// (Pieces changed since - the game staged further on: worked out again
 	// from the first of them.)
 	let had = f.segs.length;
@@ -17287,11 +17292,11 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 	// from that, from a few pieces back, as if it had just been tipped (see
 	// fromCut).
 	// (Or kept with the piece as the part of the game it is in was staged:
-	// from that alone - see stageStarts.)
+	// from that alone - see stageStarts - or on from the last one that is.)
 	const keptAt = (j: number) => (staging ? undefined : tl.ball[j]!.faces);
 	let from = i;
 	while (
-		keptAt(i) === undefined &&
+		keptAt(from) === undefined &&
 		from > 0 &&
 		f.segs[from - 1] === undefined
 	) {
@@ -17323,6 +17328,8 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 // out, for about `ms` - so a jump far on (onto the next of the key plays)
 // finds them worked out already, not all of them since the last in one
 // frame.
+// (None of those kept with the game since it was staged: found as they are
+// asked for, from themselves alone.)
 const WARM_FACES = 4;
 export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 	const until = performance.now() + ms;
@@ -17330,10 +17337,16 @@ export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 	const n = tl.keptSteps
 		? tl.ball.findLastIndex((seg) => seg.faces !== undefined) + 1
 		: tl.ball.length;
-	let i = facesMemo.get(tl)?.segs.length ?? 0;
-	while (i < n && performance.now() < until) {
-		i = Math.min(n, i + WARM_FACES);
-		facesTo(tl, i - 1);
+	const f = facesOf(tl);
+	while (f.warm < n) {
+		if (tl.ball[f.warm]!.faces !== undefined) {
+			f.warm += 1;
+		} else if (performance.now() < until) {
+			f.warm = Math.min(n, f.warm + WARM_FACES);
+			facesTo(tl, f.warm - 1);
+		} else {
+			return;
+		}
 	}
 };
 
@@ -17445,6 +17458,7 @@ export const carryFaces = (
 		segs: f.segs.slice(0, n),
 		inn: f.inn.slice(0, n),
 		off: f.off.slice(0, n),
+		warm: n,
 	});
 };
 

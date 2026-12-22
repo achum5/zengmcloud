@@ -3071,9 +3071,9 @@ const HEAD_KEPT = 120;
 // every frame.)
 const HEAD_EVERY = 3;
 const HEAD_REDRAWS = 8;
-// (A crowd's heads - see headsPut - no more than so long's drawing a frame,
-// a little off or far off, each as long as it took the last time, or this -
-// ms.)
+// (No more than so long's drawing of heads a little off their pictures a
+// frame - see headsPut - and of a crowd's far off, each as long as it took
+// the last time, or this - ms.)
 const HEAD_MS = 2.5;
 const HEAD_FAR_MS = 5;
 // (The biggest a head of theirs is drawn - its radius, px - see headsPut.
@@ -3226,13 +3226,16 @@ const headsPut = (
 	// its neck a costly one to draw, a dozen of them every frame on a phone:
 	// no more than so long's worth of drawing their heads a frame, the one
 	// kept waiting longest first, the rest the next - any with no picture
-	// of him as he is now, whatever.)
+	// of him as he is now, whatever. And nobody's only a little off its
+	// picture past that: eight at once every third frame, all through a
+	// game's first seconds till the heads with depth are in, made each third
+	// frame late.)
 	let spent = 0;
 	for (const [n, c] of (go ? due : []).entries()) {
 		if (n >= most && c.off <= HEAD_FAR) {
 			break;
 		}
-		if (extras.has(c.man) && c.off !== Infinity) {
+		if (c.off <= HEAD_FAR || (extras.has(c.man) && c.off !== Infinity)) {
 			const cost = sc.headCost.get(c.man.st.pid) ?? HEAD_COST;
 			if (
 				spent > 0 &&

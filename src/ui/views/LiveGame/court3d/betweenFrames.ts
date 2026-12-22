@@ -57,7 +57,16 @@ export const screenFrame = (now: number) => {
 	screenAt = now;
 	if (d > 2 && d < 50) {
 		screenGap += (d - screenGap) * 0.2;
+		lately[latelyAt++ % lately.length] = d;
 	}
+};
+// (How often it refreshes, as told in the log - see frameLine.ts: of its
+// last frames, one of the soonest, as a page that is busy misses some.)
+const lately = new Float64Array(64);
+let latelyAt = 0;
+export const screenHz = (): number => {
+	const got = lately.slice(0, latelyAt).sort();
+	return got.length > 0 ? Math.round(1000 / got[got.length >> 2]!) : 0;
 };
 // (Kept back of the time before the next frame for the page's own: a
 // timer's lateness, what the browser does round a frame.)
