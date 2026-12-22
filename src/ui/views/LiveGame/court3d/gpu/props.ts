@@ -436,13 +436,13 @@ uniform vec3 uRing[2];
 // picture this big (px).
 uniform float uRimPx;
 uniform vec2 uView;
+uniform float uNear;
 // The other of a pair, the mirror of the one kept (1 - see Props.pair); or a
 // thing there are many of (2), drawn everywhere one is.
 uniform int uAs;
 uniform vec3 uEye;
 out vec2 vUv;
 out vec2 vLm;
-out float vDepth;
 out vec3 vN;
 out vec3 vV;
 flat out float vLit;
@@ -507,7 +507,14 @@ void main() {
 		w.z += r.x * s - r.z * b;
 	}
 	gl_Position = uM * vec4(w, 1.0);
-	vDepth = gl_Position.w;
+	// (None of it at the camera: a corner nearer than that put behind the
+	// front of what the card draws, which cuts it off there. Not pixel by
+	// pixel in the paint below: a program that may leave a pixel out has a
+	// phone's card paint every one of them, those hidden behind others too -
+	// see men.ts menFrag.)
+	if (gl_Position.w < uNear) {
+		gl_Position.z = -2.0 * max(gl_Position.w, 1e-3);
+	}
 	vLm = aLm;
 	vN = n;
 	vV = uEye - w;
@@ -516,7 +523,6 @@ const FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec2 vLm;
-in float vDepth;
 in vec3 vN;
 in vec3 vV;
 flat in float vLit;
@@ -537,7 +543,6 @@ uniform vec3 uTeam[2];
 uniform float uBright;
 uniform float uHalf;
 uniform float uOut;
-uniform float uNear;
 uniform int uClear;
 out vec4 o;
 ${SHINE_GLSL}
@@ -546,9 +551,6 @@ vec3 tone(vec3 c) {
 	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
 }
 void main() {
-	if (vDepth < uNear) {
-		discard;
-	}
 	vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
 	vec3 light = b * b * uBright * vLit;
 	if (uClear == 1) {

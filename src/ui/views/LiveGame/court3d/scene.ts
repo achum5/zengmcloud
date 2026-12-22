@@ -4238,7 +4238,8 @@ export const aimFor = (
 	// than the whole floor, with nothing going on out by the sidelines (see
 	// courtFit).
 	const beat = beatAt(tl, m.t);
-	if (beat && (beat.type === "ft" || beat.type === "missFt")) {
+	const dead = deadBallAt(tl, m.t);
+	if (dead === "line") {
 		const left = ball.x < COURT_W / 2;
 		const width = fit
 			? Math.max(FT_MIN_W, fit.min * FT_SHARE)
@@ -4254,7 +4255,7 @@ export const aimFor = (
 	// The tip: in close on the circle - the two of them going up for it and
 	// the men round it - till the ball has been tipped (and the picture eases
 	// back out with the play).
-	if (beat?.type === "jumpBall" && m.t < beat.actionStart + TIP_HOLD_MS) {
+	if (dead === "tip") {
 		const width = fit
 			? Math.max(TIP_MIN_W, fit.min * TIP_SHARE)
 			: narrow
@@ -4417,6 +4418,20 @@ const onBall = (t: number, beat: Beat | undefined): number => {
 	}
 	const u = Math.min(1, Math.max(0, (t - beat.actionStart) / DEAD_MS));
 	return 1 - u * u * (3 - 2 * u);
+};
+
+// A free throw being shot, or the ball about to be tipped, at t: what the
+// cameras go in closer on.
+export const deadBallAt = (
+	tl: CourtTimeline,
+	t: number,
+): "line" | "tip" | undefined => {
+	const beat = beatAt(tl, t);
+	return beat?.type === "ft" || beat?.type === "missFt"
+		? "line"
+		: beat?.type === "jumpBall" && t < beat.actionStart + TIP_HOLD_MS
+			? "tip"
+			: undefined;
 };
 
 // How much the main camera is on the ball at t (see onBall): none once the

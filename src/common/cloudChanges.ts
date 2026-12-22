@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1669,
+		date: "2026-12-22",
+		text: "3D games have a new camera: TV. It sits up at midcourt like a real broadcast's, turns and zooms with the play, and shows the players bigger. Pick it under the gear > Camera > Spot. The stands also take less work to draw with every camera.",
+	},
+	{
 		n: 1668,
 		date: "2026-12-21",
 		text: "3D ball handlers use real dribble moves. They keep the ball in the hand away from their defender and switch hands more often, now between the legs and behind the back on the move, not only in front. With a defender on them they size him up with jabs, in-and-outs and hesitations, and better ball handlers do more of it.",

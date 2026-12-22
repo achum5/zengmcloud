@@ -168,6 +168,7 @@ import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
+import { tvPlayAt, tvShot } from "./tvCamera.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -271,8 +272,9 @@ export const doingText = () =>
 const ownCameraAt = (
 	moment: Moment,
 	tl: CourtTimeline,
-	s: { ownEnd: number },
+	s: { ownEnd: number; covers: Cover[] },
 	settings: CameraSettings,
+	aspect: number,
 ) => {
 	const stand = standOf(settings);
 	if (!stand && settings.follow === undefined) {
@@ -308,10 +310,20 @@ const ownCameraAt = (
 		// (The broadcast's camera in close on him: a little wider than the
 		// others, from that far up.)
 		shot: stand
-			? ownShot(f, stand, lens)
+			? stand.tv && !him
+				? tvShot(
+						tvPlayAt(moment, tl, span),
+						stand,
+						s.ownEnd,
+						lens,
+						aspect,
+						s.covers[0],
+					)
+				: ownShot(f, stand, lens)
 			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
 		rates: him ? FOLLOW_RATES.him : FOLLOW_RATES.play,
 		hold: !him,
+		him,
 	};
 };
 
@@ -1455,7 +1467,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const own =
 			replay || view || staging
 				? undefined
-				: ownCameraAt(moment, tl, s, heard.camera);
+				: ownCameraAt(moment, tl, s, heard.camera, fw / fh);
 		if (own?.key !== s.ownKey) {
 			// (Onto another camera in the game itself, or back onto the
 			// broadcast's: a cut.)
@@ -1525,18 +1537,21 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// left behind the score bug: the camera eased over off him.
 		let dodge = 0;
 		const block = s.covers[0];
-		if (fit && !staging && block) {
+		const framed = own?.stand?.tv && !own.him ? own.stand : undefined;
+		if ((fit || framed) && !staging && block) {
 			const { ball } = moment;
 			const who =
 				(ball.holder === undefined
 					? undefined
 					: moment.players.find((pl) => pl.pid === ball.holder)) ?? ball;
-			const plain = makeCamera(
-				{ x: s.camX, width: s.camW, y: fit.y(s.camW) },
-				fw,
-				fh,
-				MAIN_RIG,
-			);
+			const plain = fit
+				? makeCamera(
+						{ x: s.camX, width: s.camW, y: fit.y(s.camW) },
+						fw,
+						fh,
+						MAIN_RIG,
+					)
+				: standCamera(framed!, s, s.ownEnd, fw, fh);
 			[dodge, s.dodgeSide] = dodgeFor(plain, who, block, s.dodgeSide);
 			// (The game over, the ball is no longer what it keeps in sight.)
 			dodge *= ballWatchedAt(tl, s.t);
@@ -1556,7 +1571,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		s.dodgeAim = dodge;
 		const cam = (soundCam = own?.stand
-			? standCamera(own.stand, s, s.ownEnd, fw, fh)
+			? standCamera(
+					own.stand,
+					{
+						camX: s.camX + s.dodge,
+						camY: s.camY,
+						camZ: s.camZ,
+						camW: s.camW,
+					},
+					s.ownEnd,
+					fw,
+					fh,
+				)
 			: makeCamera(
 					{
 						x: s.camX + s.dodge,

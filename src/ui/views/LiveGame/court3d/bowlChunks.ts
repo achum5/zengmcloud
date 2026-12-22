@@ -6,6 +6,11 @@ import { COURT_H, COURT_W } from "../courtSpots.ts";
 // lower bowl, the suites, the upper deck, the roof) - each piece with the box
 // round all of it. The near side's still last of each (see Bowl near), in
 // pieces of its own. Nothing in it changed but its order.
+//
+// Within a piece, the front row first and back from there: nearest the floor
+// is nearest any camera looking out at the stands, so what a row covers of
+// the ones behind it is there already when they are drawn, and the card
+// never works out the color of what nobody sees.
 
 // Wedges round the building, bands up it (feet: the tops of the lower
 // bowl, the suites, the upper deck - the roof over that).
@@ -23,6 +28,10 @@ export type BowlChunk = {
 	seat: readonly [number, number];
 	// The near side's (see Bowl near).
 	near: boolean;
+	// The way its seats face (radians: 0 to the right along the floor, a
+	// quarter turn toward the near side), and how far off it any of them is.
+	faces: number;
+	spread: number;
 };
 
 const keyOf = (x: number, y: number, z: number) => {
@@ -52,6 +61,12 @@ type Chunkable = {
 // the near side's.
 export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 	const { unit: u, pos } = bowl;
+	// (How far from center court the last asked of was.)
+	let out = 0;
+	const keyAt = (x: number, y: number, z: number) => {
+		out = Math.hypot(x - COURT_W / 2, y - COURT_H / 2);
+		return keyOf(x, y, z);
+	};
 	const triKey = (t: number) => {
 		let x = 0;
 		let y = 0;
@@ -62,36 +77,46 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 			y += pos[p + 1]!;
 			z += pos[p + 2]!;
 		}
-		return keyOf((x * u) / 3, (y * u) / 3, (z * u) / 3);
+		return keyAt((x * u) / 3, (y * u) / 3, (z * u) / 3);
 	};
 	const seatKey = (s: number) =>
-		keyOf(
+		keyAt(
 			bowl.seat[s * 4]! * u,
 			bowl.seat[s * 4 + 1]! * u,
 			bowl.seat[s * 4 + 2]! * u,
 		);
 	const tris = bowl.opaque / 3;
 	const nearTris = bowl.near.opaque / 3;
-	const triKeys = Int32Array.from({ length: tris }, (_, t) => triKey(t));
-	const seatKeys = Int32Array.from({ length: bowl.seats }, (_, s) =>
-		seatKey(s),
-	);
-	// (Each side's in order of its pieces, as they were within each.)
-	const orderOf = (keys: Int32Array, from: number, to: number) => {
+	const keysOf = (n: number, keyOfOne: (i: number) => number) => {
+		const keys = new Int32Array(n);
+		const outs = new Float32Array(n);
+		for (let i = 0; i < n; i++) {
+			keys[i] = keyOfOne(i);
+			outs[i] = out;
+		}
+		return { keys, outs };
+	};
+	const triAt = keysOf(tris, triKey);
+	const seatAt = keysOf(bowl.seats, seatKey);
+	const triKeys = triAt.keys;
+	const seatKeys = seatAt.keys;
+	// (Each side's in order of its pieces, front to back within each.)
+	const orderOf = (at: typeof triAt, from: number, to: number) => {
+		const { keys, outs } = at;
 		const order = Array.from({ length: to - from }, (_, i) => from + i);
-		order.sort((a, b) => keys[a]! - keys[b]! || a - b);
+		order.sort((a, b) => keys[a]! - keys[b]! || outs[a]! - outs[b]! || a - b);
 		return order;
 	};
 	const sides = [
 		{
 			near: false,
-			tris: orderOf(triKeys, 0, tris - nearTris),
-			seats: orderOf(seatKeys, 0, bowl.seats - bowl.near.seats),
+			tris: orderOf(triAt, 0, tris - nearTris),
+			seats: orderOf(seatAt, 0, bowl.seats - bowl.near.seats),
 		},
 		{
 			near: true,
-			tris: orderOf(triKeys, tris - nearTris, tris),
-			seats: orderOf(seatKeys, bowl.seats - bowl.near.seats, bowl.seats),
+			tris: orderOf(triAt, tris - nearTris, tris),
+			seats: orderOf(seatAt, bowl.seats - bowl.near.seats, bowl.seats),
 		},
 	];
 	const index = bowl.index.slice(0, bowl.opaque);
@@ -151,6 +176,22 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 				take(pos[p]! * u, pos[p + 1]! * u, pos[p + 2]! * u);
 			}
 			const sFrom = s0 + sAt[k]!;
+			const angle = (s: number) => (bowl.seat[s * 4 + 3]! / 32767) * Math.PI;
+			let fx = 0;
+			let fy = 0;
+			for (let s = sFrom; s < sFrom + ns; s++) {
+				fx += Math.cos(angle(s));
+				fy += Math.sin(angle(s));
+			}
+			const faces = Math.atan2(fy, fx);
+			let spread = 0;
+			for (let s = sFrom; s < sFrom + ns; s++) {
+				const d = angle(s) - faces;
+				spread = Math.max(
+					spread,
+					Math.abs(Math.atan2(Math.sin(d), Math.cos(d))),
+				);
+			}
 			for (let s = sFrom; s < sFrom + ns; s++) {
 				take(
 					bowl.seat[s * 4]! * u,
@@ -165,6 +206,8 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 				tri: [tFrom * 3, nt * 3],
 				seat: [sFrom, ns],
 				near: side.near,
+				faces,
+				spread,
 			});
 		}
 		t0 += side.tris.length;
