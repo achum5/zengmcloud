@@ -149,6 +149,9 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	podiumTalk: { talk: 0.4 },
 	interview: { talk: 0.4, brow: 0.1 },
 	callPlay: { talk: 0.6, brow: 0.2 },
+	coachKneel: { talk: 0.6, brow: 0.2, frown: 0.15 },
+	coachBoard: { talk: 0.45, frown: 0.2 },
+	coachTell: { talk: 0.6, brow: 0.2, frown: 0.1 },
 	direct: { talk: 0.6, brow: 0.2, frown: 0.2 },
 	callBall: { talk: 0.6, brow: 0.3 },
 	clapCall: { talk: 0.6, brow: 0.2 },
@@ -718,7 +721,7 @@ export const faceFrame = (
 	const f = faceNow(tl, st, t, heat, pose, deep.rig?.mouth.grin ?? 0, moves);
 	const eye = eyeMiddle(deep.eyes);
 	const act = st.act;
-	const on = act ? act.on : eyesOn(tl, st, t, ball, men);
+	const on = act?.on ?? eyesOn(tl, st, t, ball, men);
 	// (What his eyes are on, in his frame.)
 	const to = on ? onAt : undefined;
 	if (on) {
@@ -734,7 +737,7 @@ export const faceFrame = (
 	let want = 0;
 	if (to) {
 		anglesTo(head, eye, to, angles);
-		const w = act ? HEAD_WITH_ACT : HEAD_WITH_EYES;
+		const w = act?.on ? HEAD_WITH_ACT : HEAD_WITH_EYES;
 		want = Math.max(-w.down, Math.min(w.up, angles[1] * w.share));
 	}
 	want = (want * Math.PI) / 180;

@@ -159,6 +159,7 @@ import {
 	deepDrawable,
 	headsFineLetGo,
 	headsOnto,
+	PHONE_HEADS,
 	headsCloseIn,
 	type HeadDrawn,
 	type HeadsGl,
@@ -191,6 +192,7 @@ import {
 	shareFaces,
 	menUnknown,
 	menWork,
+	headTurned,
 	readyMan,
 } from "./men.ts";
 
@@ -1035,19 +1037,20 @@ export const prepGpu = (
 					plays: true,
 				};
 			}),
-			...(f.venue && !f.venue.bench ? [] : benchStates(f, onFloor)).map(
-				({ st, warm }) => {
-					const look = f.lookFor(st.pid);
-					return {
-						st,
-						body: f.bodyFor(st.pid),
-						look: warm ? warmupLook(look, f.warmups[st.team]) : look,
-						table: false,
-						slow: true,
-						plays: true,
-					};
-				},
-			),
+			...(f.venue && !f.venue.bench
+				? []
+				: (f.bench ?? benchStates(f, onFloor))
+			).map(({ st, warm }) => {
+				const look = f.lookFor(st.pid);
+				return {
+					st,
+					body: f.bodyFor(st.pid),
+					look: warm ? warmupLook(look, f.warmups[st.team]) : look,
+					table: false,
+					slow: true,
+					plays: true,
+				};
+			}),
 			...(f.crew ?? []).map((c) => ({
 				...c,
 				look: gearGl ? heldOff(c.look) : c.look,
@@ -2034,6 +2037,7 @@ export const prepGpu = (
 							f.venue?.tint ?? WHITE,
 							LOOK.light,
 							LOOK.shade && !g.unshaded ? g.bones : null,
+							coarseHere() ? PHONE_HEADS : Infinity,
 						);
 						// Their hair, for those whose heads were built bald for
 						// it (see hair3d.ts).
@@ -2416,6 +2420,8 @@ const readied = (
 				(sc.frame + Math.abs(st.pid)) % every === 0));
 	if (!due) {
 		k.seen = sc.frame;
+		// (His head on round with his eyes all the same - see acting.ts.)
+		headTurned(k.r, st);
 		k.r.shift = shiftOf(cam, k.r.st, k.r.body, k.at);
 		return k.r;
 	}

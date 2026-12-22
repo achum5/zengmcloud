@@ -44,18 +44,18 @@ const BOARD_ON = 0.14;
 const BOARD_OFF = 0.05;
 const BOARD_TIP = (8 * Math.PI) / 180;
 const BOARD_HUNG: V3 = { f: 0, s: 0.06, u: -0.34 };
+// (Drawing on it, or up from it telling them: on his knee either way.)
+const AT_BOARD: ReadonlySet<string> = new Set(["coachBoard", "coachTell"]);
 const boardAt = (
 	st: Pick<PlayerState, "anim" | "from">,
 	sk: Skeleton,
 	body: Body,
 ) => {
 	// (How far down on his knee it is: as his body is.)
+	const off = st.from?.w ?? 0;
 	const w =
-		st.anim === "coachBoard"
-			? 1 - (st.from?.w ?? 0)
-			: st.from?.anim === "coachBoard"
-				? st.from.w
-				: 0;
+		(AT_BOARD.has(st.anim) ? 1 - off : 0) +
+		(st.from && AT_BOARD.has(st.from.anim) ? off : 0);
 	const { mid } = sk.legL;
 	const hand = gripIn(sk.armL);
 	const mix = (a: number, b: number) => a + (b - a) * w;
@@ -295,7 +295,7 @@ export const benchGrip = (
 		return "fist";
 	}
 	// (The coach's pen in his right, the edge of his board in his left.)
-	if (st.anim === "coachBoard") {
+	if (AT_BOARD.has(st.anim)) {
 		return own ? "point" : "relaxed";
 	}
 	if (FISTS.has(st.anim)) {

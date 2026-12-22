@@ -1777,6 +1777,7 @@ export const stageLocker = ({
 	return assemble({
 		placed,
 		cast,
+		walls: room,
 		shots: seen
 			? shots.map((s) => {
 					if (!Array.isArray(s.cam)) {

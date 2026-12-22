@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { FACE_LIFT } from "../sculpt.ts";
-import { headLod, headPose } from "./heads3d.ts";
+import { headLod, headPose, shareHeads } from "./heads3d.ts";
 
 const v = (f: number, s: number, u: number) => ({ f, s, u });
 // (His neck straight up, him facing forward: along it, forward, his left.)
@@ -120,5 +120,43 @@ describe("which of a head's meshes, by how big it is on the picture", () => {
 		expect(headLod(13, 4)).toBe(2);
 		expect(headLod(20, 4)).toBe(1);
 		expect(headLod(45, 4)).toBe(0);
+	});
+});
+
+describe("a phone's faces shared out among heads", () => {
+	// (Meshes with their hair's cards, the finest first.)
+	const FACES = [30_000, 7000, 3000, 900];
+	const faces = (_i: number, lod: number) => FACES[lod]!;
+	const share = (r: number[], was?: number[], most = 70_000) => {
+		const own = r.map((v) => headLod(v, 4));
+		return shareHeads(
+			own,
+			was ?? own,
+			r,
+			r.map(() => 2),
+			faces,
+			most,
+		);
+	};
+	const total = (lods: number[]) => lods.reduce((a, l) => a + FACES[l]!, 0);
+
+	test("the whole floor from up high as it was", () => {
+		const r = Array.from({ length: 45 }, (_, i) => 5 + (i % 4));
+		expect(share(r)).toEqual(r.map((v) => headLod(v, 4)));
+	});
+	test("a huddle up close within what there is, the nearest the finest, none the coarsest", () => {
+		const r = [52, 45, ...Array.from({ length: 16 }, (_, i) => 36 - i)];
+		const lods = share(r);
+		expect(total(r.map((v) => headLod(v, 4)))).toBeGreaterThan(140_000);
+		expect(total(lods)).toBeLessThanOrEqual(70_000);
+		expect(Math.max(...lods)).toBe(2);
+		for (let i = 1; i < r.length; i++) {
+			expect(lods[i]!).toBeGreaterThanOrEqual(lods[i - 1]!);
+		}
+		// The same again the frame after.
+		expect(share(r, lods)).toEqual(lods);
+	});
+	test("one close on his own, his finest", () => {
+		expect(share([120, 12, 12])).toEqual([0, 2, 2]);
 	});
 });

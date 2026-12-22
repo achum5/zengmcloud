@@ -17,6 +17,7 @@ import type { BallSeg, Move, Track } from "../director.ts";
 import { COURT_H, COURT_W, type Pt, rimX } from "../geometry.ts";
 import type { AnimName } from "../poses.ts";
 import type { Sample, Spans, WantTo } from "../stepper.ts";
+import { StepRows } from "../stepRows.ts";
 import {
 	BACK_PUSH,
 	BACK_PUSH_MS,
@@ -96,11 +97,11 @@ export type Together<M extends Man> = {
 		tr: M,
 		want: Wanted["want"],
 		seeAt: Wanted["seeAt"],
-		samples: Sample[],
+		samples: StepRows,
 		lo?: number,
 		hi?: number,
 		heldBy?: Spans,
-	) => Sample[];
+	) => StepRows;
 	laid: ReadonlyMap<
 		number,
 		{ from: number; at: (t: number) => Pt | undefined }
@@ -308,26 +309,30 @@ const lastAtOrBefore = <X>(
 };
 // (Each list's key, made once: not a function made each time a list is
 // looked in - a man's place, a ball's, many times a step.)
-const sampleT = (q: { t: number }) => q.t;
-// (Which of a man's samples was found last: see sampleAt.)
-const SAMPLE_SEEN = Symbol("sample seen");
-type SeenSamples = Sample[] & { [SAMPLE_SEEN]?: number };
 const ballT0 = (q: { t0: number }) => q.t0;
 const moveT0 = (q: { t0: number }) => q.t0;
 const guardT0 = (q: { t0: number }) => q.t0;
 const firstOf = (q: readonly [number, ...unknown[]]) => q[0];
 const itself = (q: number) => q;
 
+// What a man did as he decided it himself, a step at a time: when, and what
+// - in two rows, not a pair made for every man's every step.
+type OwnAnims = { t: number[]; anim: AnimName[] };
+const did = (own: OwnAnims, t: number, anim: AnimName) => {
+	own.t.push(t);
+	own.anim.push(anim);
+};
+
 export const defendTogether = <M extends Man>(x: Together<M>) => {
-	const samples = new Map<number, Sample[]>();
-	const own = new Map<number, [number, AnimName][]>();
+	const samples = new Map<number, StepRows>();
+	const own = new Map<number, OwnAnims>();
 	// (When each man with the ball dribbled it his own way, from when till
 	// when.)
 	const dribbled = new Map<number, [number, number][]>();
 	const teamOf = new Map<number, 0 | 1>();
 	for (const tr of x.men) {
-		samples.set(tr.pid, []);
-		own.set(tr.pid, []);
+		samples.set(tr.pid, new StepRows());
+		own.set(tr.pid, { t: [], anim: [] });
 		teamOf.set(tr.pid, tr.team);
 	}
 	// (His body: the same on either side of the ball.)
@@ -335,93 +340,73 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	// (Which of his samples a man is at at t, as stepped so far - written to
 	// atS, atI, and atU: how far on from it to the next, NaN if just that
 	// one. False: none.)
-	let atS: Sample[] = [];
+	let atS = new StepRows();
 	let atI = 0;
 	let atU = 0;
 	const sampleAt = (pid: number, t: number): boolean => {
 		const s = samples.get(pid);
-		if (!s || s.length === 0) {
+		if (!s || s.n === 0) {
 			return false;
 		}
 		// (The one found the time before looked at first - that one, or the
 		// next, if it is the one found by halves, as in his samples in time
 		// order it is the only one it can be: asked of every man many times
 		// a step, each a little after the last.)
-		const n = s.length;
-		const was = (s as SeenSamples)[SAMPLE_SEEN];
-		const h = was ?? -1;
+		const n = s.n;
+		const h = s.seen;
 		let i: number;
-		if (h >= 0 && h < n && s[h]!.t <= t && (h + 1 === n || s[h + 1]!.t > t)) {
+		if (h >= 0 && h < n && s.t(h) <= t && (h + 1 === n || s.t(h + 1) > t)) {
 			i = h;
 		} else {
 			i =
-				h + 1 < n && s[h + 1]!.t <= t && (h + 2 === n || s[h + 2]!.t > t)
+				h + 1 < n && s.t(h + 1) <= t && (h + 2 === n || s.t(h + 2) > t)
 					? h + 1
-					: lastAtOrBefore(s, t, sampleT);
-			if (was === undefined) {
-				// (Kept on them out of sight: not copied with them.)
-				Object.defineProperty(s, SAMPLE_SEEN, { value: i, writable: true });
-			} else {
-				(s as SeenSamples)[SAMPLE_SEEN] = i;
-			}
+					: s.at(t);
+			s.seen = i;
 		}
 		if (i < 0) {
 			return false;
 		}
-		const a = s[i]!;
-		const b = s[i + 1];
+		const at = s.t(i);
 		atS = s;
 		atI = i;
 		atU = Number.NaN;
-		if (!b) {
-			return t - a.t <= 2 * STEP_MS;
+		if (i + 1 >= n) {
+			return t - at <= 2 * STEP_MS;
 		}
-		if (b.t - a.t > STEP_MS + 1) {
-			return t - a.t <= STEP_MS;
+		const next = s.t(i + 1);
+		if (next - at > STEP_MS + 1) {
+			return t - at <= STEP_MS;
 		}
-		atU = (t - a.t) / (b.t - a.t);
+		atU = (t - at) / (next - at);
 		return true;
 	};
-	// Where a man is at t, as stepped so far.
-	const at = (pid: number, t: number): Sample | undefined => {
-		if (!sampleAt(pid, t)) {
-			return undefined;
-		}
-		const a = atS[atI]!;
-		if (Number.isNaN(atU)) {
-			return a;
-		}
-		const b = atS[atI + 1]!;
+	// (Where that has him, at the t asked, into `out`.)
+	const nextOne: Sample = { t: 0, x: 0, y: 0, vx: 0, vy: 0 };
+	const readSeen = (t: number, out: Sample): Sample => {
+		atS.read(atI, out);
 		const u = atU;
-		return {
-			t,
-			x: a.x + (b.x - a.x) * u,
-			y: a.y + (b.y - a.y) * u,
-			vx: a.vx + (b.vx - a.vx) * u,
-			vy: a.vy + (b.vy - a.vy) * u,
-		};
+		if (!Number.isNaN(u)) {
+			const b = atS.read(atI + 1, nextOne);
+			out.t = t;
+			out.x += (b.x - out.x) * u;
+			out.y += (b.y - out.y) * u;
+			out.vx += (b.vx - out.vx) * u;
+			out.vy += (b.vy - out.vy) * u;
+		}
+		return out;
 	};
+	// Where a man is at t, as stepped so far.
+	const at = (pid: number, t: number): Sample | undefined =>
+		sampleAt(pid, t)
+			? readSeen(t, { t: 0, x: 0, y: 0, vx: 0, vy: 0 })
+			: undefined;
 	// (The same, written into `out`: nothing made.)
 	const atInto = (pid: number, t: number, out: Sample): boolean => {
 		if (!sampleAt(pid, t)) {
 			return false;
 		}
-		const a = atS[atI]!;
-		if (Number.isNaN(atU)) {
-			out.t = a.t;
-			out.x = a.x;
-			out.y = a.y;
-			out.vx = a.vx;
-			out.vy = a.vy;
-			return true;
-		}
-		const b = atS[atI + 1]!;
-		const u = atU;
-		out.t = t;
-		out.x = a.x + (b.x - a.x) * u;
-		out.y = a.y + (b.y - a.y) * u;
-		out.vx = a.vx + (b.vx - a.vx) * u;
-		out.vy = a.vy + (b.vy - a.vy) * u;
+		readSeen(t, out);
 		return true;
 	};
 	// (Where a man off the ball sees his mates and his own man, a step: see
@@ -464,9 +449,9 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		from: number,
 		held: Spans,
 	): Wanted["want"] => {
-		const q = samples.get(pid)!.at(-1);
-		const mine = own.get(pid)!.at(-1);
-		if (!q || !mine || mine[0] !== q.t || from - q.t > STEP_MS + 1) {
+		const q = samples.get(pid)!.last;
+		const mine = own.get(pid)!.t.at(-1);
+		if (!q || mine === undefined || mine !== q.t || from - q.t > STEP_MS + 1) {
 			return want;
 		}
 		return mergedFrom(want, q, bodyOf(pid).top, held.next(q.t + 1));
@@ -1093,7 +1078,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				lastT = Math.max(lastT, runs.at(-1)!.b);
 			}
 		}
-		const tick = (w: Who, r: Run, t: number, mine: Wanted, S: Sample[]) => {
+		const tick = (w: Who, r: Run, t: number, mine: Wanted, S: StepRows) => {
 			const pid = w.tr.pid;
 			const me = x.defending.defender(pid);
 			// (His man - or, on his way to something of his with nobody to
@@ -1113,7 +1098,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			// (On from where he is: the last step he took himself, or where
 			// the play's left him.)
 			let m: Mover | undefined;
-			const last = S.at(-1);
+			const last = S.last;
 			if (w.m && w.mt === t - STEP_MS) {
 				m = w.m;
 			} else if (last && t - last.t <= STEP_MS + 1) {
@@ -1237,10 +1222,10 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			w.m = n;
 			w.mt = t;
 			S.push({ t, x: n.x, y: n.y, vx: n.vx, vy: n.vy });
-			own.get(pid)!.push([t, anim]);
+			did(own.get(pid)!, t, anim);
 		};
 		// The man with the ball working his man himself, a step.
-		const tickHand = (w: Who, r: Run, t: number, mine: Wanted, S: Sample[]) => {
+		const tickHand = (w: Who, r: Run, t: number, mine: Wanted, S: StepRows) => {
 			const pid = w.tr.pid;
 			const me = x.attacking!.attacker(pid);
 			const see = t - me.react;
@@ -1251,7 +1236,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				w.hand = { ...handMindOf(), n: w.hand!.n };
 			}
 			let m: Mover | undefined;
-			const last = S.at(-1);
+			const last = S.last;
 			if (w.m && w.mt === t - STEP_MS) {
 				m = w.m;
 			} else if (last && t - last.t <= STEP_MS + 1) {
@@ -1407,10 +1392,10 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 				dribbled.set(pid, list);
 			}
 			S.push({ t, x: n.x, y: n.y, vx: n.vx, vy: n.vy });
-			own.get(pid)!.push([t, anim]);
+			did(own.get(pid)!, t, anim);
 		};
 		// A man on offense working his spot himself, a step.
-		const tickOff = (w: Who, r: Run, t: number, mine: Wanted, S: Sample[]) => {
+		const tickOff = (w: Who, r: Run, t: number, mine: Wanted, S: StepRows) => {
 			const pid = w.tr.pid;
 			if (x.holderAt(t) === pid) {
 				tickHand(w, r, t, mine, S);
@@ -1422,7 +1407,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			// (On from where he is: the last step he took himself, or where
 			// the play's left him.)
 			let m: Mover | undefined;
-			const last = S.at(-1);
+			const last = S.last;
 			if (!(w.m && w.mt === t - STEP_MS) || w.ballT === t - STEP_MS) {
 				// (A new stretch of his own: what he was about the last time is
 				// over - but not his draws, nor the pass he answered.)
@@ -1584,7 +1569,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 			w.m = n;
 			w.mt = t;
 			S.push({ t, x: n.x, y: n.y, vx: n.vx, vy: n.vy });
-			own.get(pid)!.push([t, anim]);
+			did(own.get(pid)!, t, anim);
 		};
 		// The five as one: whether the ball is on its way to the rim, and
 		// who steps up into its way (the same man till it stops or goes).
@@ -1719,15 +1704,15 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	// the jolt of a screen he went round: not done.
 	for (const tr of x.men) {
 		const list = own.get(tr.pid)!;
-		if (list.length === 0) {
+		if (list.t.length === 0) {
 			continue;
 		}
 		tr.acts = tr.acts.filter((a) => {
 			if (!LOOSE.has(a.anim)) {
 				return true;
 			}
-			const i = lastAtOrBefore(list, a.t1, firstOf);
-			if (i < 0 || list[i]![0] < a.t0 - STEP_MS) {
+			const i = lastAtOrBefore(list.t, a.t1, itself);
+			if (i < 0 || list.t[i]! < a.t0 - STEP_MS) {
 				return true;
 			}
 			const P = at(tr.pid, a.t0);
@@ -1756,9 +1741,10 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	>();
 	for (const [pid, list] of own) {
 		anims.set(pid, (t) => {
-			const i = lastAtOrBefore(list, t, firstOf);
-			const q = list[i];
-			return q && t - q[0] <= STEP_MS ? { anim: q[1] } : undefined;
+			const i = lastAtOrBefore(list.t, t, itself);
+			return i >= 0 && t - list.t[i]! <= STEP_MS
+				? { anim: list.anim[i]! }
+				: undefined;
 		});
 	}
 	return { samples, anims, dribbled };
