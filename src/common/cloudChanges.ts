@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1857,
+		date: "2026-12-22",
+		text: "Daily Schedule: on a computer, the best live game now plays in 3D by itself when you open today's page. Stop watching turns that off for the day. On phones, one slim row with the score and Start 3D takes the place of the big picture. The header and the ticker keep going while you watch there.",
+	},
+	{
 		n: 1856,
 		date: "2026-12-22",
 		text: "3D bodies move like real ones: backs bend and round instead of staying stiff as a board, shoulders rise and reach with the arms, and chests and waists are as deep as a real athlete's.",
