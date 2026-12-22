@@ -4,7 +4,7 @@ import { onFeetAt } from "../evaluate.ts";
 import { stunnedAt, timeoutRoarAt } from "../scene.ts";
 import { COURT3D_SPEEDS } from "../setting.ts";
 import type { Slot, SoundEra } from "./bank.ts";
-import { cuesOf, firstCueAt, squeaksIn, type Cue } from "./cues.ts";
+import { ballIn, cuesOf, firstCueAt, squeaksIn, type Cue } from "./cues.ts";
 import { crowdOf, levelAt, type CrowdNight, type Reaction } from "./crowd.ts";
 import {
 	CROWD_BUS,
@@ -192,7 +192,7 @@ export class SoundScorer {
 	// each is heard from.)
 	private readonly score: SoundScore;
 	private readonly place: Place = { gain: 1, pan: 0, echo: ECHO_NEAR, tone: 0 };
-	private readonly squeaks: Cue[] = [];
+	private readonly fine: Cue[] = [];
 	private cam: Camera | undefined;
 	private cueT = 0;
 	private cueRate = 1;
@@ -311,11 +311,13 @@ export class SoundScorer {
 				this.cueOut(c);
 			}
 		}
-		// (The sneakers, only at a pace they are heard at - worked out only
-		// then.)
+		// (The ball and the sneakers, only at a pace they are heard at -
+		// worked out only then.)
 		if (rate <= FINE_MOST) {
-			for (const c of squeaksIn(tl, from, to, this.squeaks)) {
-				this.cueOut(c);
+			for (const heard of [ballIn, squeaksIn]) {
+				for (const c of heard(tl, from, to, this.fine)) {
+					this.cueOut(c);
+				}
 			}
 		}
 		const reactions: Reaction[] = crowdOf(tl).reactions;

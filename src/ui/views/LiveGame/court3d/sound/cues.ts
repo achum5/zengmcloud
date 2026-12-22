@@ -1,5 +1,6 @@
 import type { BallSeg, Beat, CourtTimeline, Fx } from "../director.ts";
 import { BALL_R, dribbleContacts, floorSpotOf } from "../evaluate.ts";
+import { lastT0 } from "../dribbleClock.ts";
 import { floorTouches } from "../floorRoll.ts";
 import { COURT_H, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
@@ -57,32 +58,66 @@ export type Cue = {
 	lasts?: number;
 };
 
-const dribbleCues = (tl: CourtTimeline, out: Cue[]) => {
-	dribbleContacts(tl, (pid, t, style) => {
-		const tr = tl.tracks.get(pid);
-		const p = tr ? spotAt(tr, t) : undefined;
-		out.push({
-			t,
-			kind: "dribble",
-			hard: style === "cross" ? 0.45 : 0.55,
-			x: p?.x,
-			y: p?.y,
-			z: 0,
-			fine: true,
-		});
-	});
+// THE BALL'S OWN SOUNDS - its dribble, its hops, into a man's hands - are
+// worked out as the game gets there, only what comes next (see ballIn): when
+// each dribble hits the floor goes by the man's own feet, and all of a
+// game's at once was every step of it planned from the tip in one frame -
+// two seconds and more of a phone's thread at the opening tip, and again
+// each time more of the game was staged (Alex's iPhone and Ben's,
+// 2026-12-22).
+const dribbleCues = (
+	tl: CourtTimeline,
+	from: number,
+	to: number,
+	out: Cue[],
+) => {
+	dribbleContacts(
+		tl,
+		(pid, t, style) => {
+			const tr = tl.tracks.get(pid);
+			const p = tr ? spotAt(tr, t) : undefined;
+			out.push({
+				t,
+				kind: "dribble",
+				hard: style === "cross" ? 0.45 : 0.55,
+				x: p?.x,
+				y: p?.y,
+				z: 0,
+				fine: true,
+			});
+		},
+		from,
+		to,
+	);
 };
+// The piece of the ball's timeline to read on from for what is heard from
+// `from`: the one before the one it is in then (one ending just then is
+// heard then).
+const pieceBefore = (tl: CourtTimeline, from: number) =>
+	Math.max(0, lastT0(tl.ball, from) - 1);
 
 // The loose ball's hops (see evaluate's bounce, and floorRoll for one with
 // nobody after it): each time it comes down, as hard as it came down.
 const G = 32.2;
 const fall = (h: number) => Math.sqrt((2 * Math.max(0.01, h)) / G);
 const hardOf = (up: number) => Math.min(1, Math.max(0.1, up / 22));
-const bounceCues = (tl: CourtTimeline, out: Cue[]) => {
-	for (const s of tl.ball) {
+const bounceCues = (
+	tl: CourtTimeline,
+	from: number,
+	to: number,
+	out: Cue[],
+) => {
+	const ball = tl.ball;
+	for (let k = pieceBefore(tl, from); k < ball.length; k++) {
+		const s = ball[k]!;
+		if (s.t0 >= to) {
+			break;
+		}
 		if (s.kind !== "bounce" || !(s.t1 > s.t0)) {
 			continue;
 		}
+		// (Off the floor by then in somebody's hands: not heard after that.)
+		const last = Math.min(s.t1, ball[k + 1]?.t0 ?? s.t1);
 		const xAt = (t: number) =>
 			s.from.x + (s.to.x - s.from.x) * ((t - s.t0) / (s.t1 - s.t0));
 		const yAt = (t: number) =>
@@ -90,7 +125,7 @@ const bounceCues = (tl: CourtTimeline, out: Cue[]) => {
 		if (s.free) {
 			for (const { s: sec, up } of floorTouches(s.free)) {
 				const t = s.t0 + sec * 1000;
-				if (t <= s.t1) {
+				if (t <= last && t >= from && t < to) {
 					out.push({
 						t,
 						kind: "floor",
@@ -131,7 +166,7 @@ const bounceCues = (tl: CourtTimeline, out: Cue[]) => {
 		for (const hop of hops) {
 			at += hop.d;
 			const t = s.t0 + (at * 1000) / speed;
-			if (t <= s.t1) {
+			if (t <= last && t >= from && t < to) {
 				out.push({
 					t,
 					kind: "floor",
@@ -150,7 +185,7 @@ const bounceCues = (tl: CourtTimeline, out: Cue[]) => {
 // soft, a two-hand chest pass in a smack) - and a bounce pass off the floor
 // on its way.
 const PASS_HARD = 45;
-const catchCues = (tl: CourtTimeline, out: Cue[]) => {
+const catchCues = (tl: CourtTimeline, from: number, to: number, out: Cue[]) => {
 	const ball = tl.ball;
 	const spot = (end: BallSeg, t: number) => {
 		if (end.kind !== "fly") {
@@ -163,9 +198,12 @@ const catchCues = (tl: CourtTimeline, out: Cue[]) => {
 		const tr = tl.tracks.get(e.pid);
 		return tr ? floorSpotOf(tr, t) : undefined;
 	};
-	for (let i = 0; i < ball.length; i++) {
+	for (let i = pieceBefore(tl, from); i < ball.length; i++) {
 		const s = ball[i]!;
-		if (s.kind !== "fly" || !(s.t1 > s.t0)) {
+		if (s.t0 >= to) {
+			break;
+		}
+		if (s.kind !== "fly" || !(s.t1 > s.t0) || s.t1 < from || s.t1 >= to) {
 			continue;
 		}
 		const next = ball[i + 1];
@@ -562,15 +600,28 @@ export const squeaksIn = (
 	return out;
 };
 
-// (Worked out once a timeline.)
+// The ball's own from `from` up to `to` (timeline ms), in order - into
+// `out` (see squeaksIn).
+export const ballIn = (
+	tl: CourtTimeline,
+	from: number,
+	to: number,
+	out: Cue[] = [],
+): Cue[] => {
+	out.length = 0;
+	dribbleCues(tl, from, to, out);
+	bounceCues(tl, from, to, out);
+	catchCues(tl, from, to, out);
+	return out.sort((a, b) => a.t - b.t);
+};
+
+// The rest - at the rim, the whistles, the horn: all of the game's, in
+// order. (Worked out once a timeline.)
 const made = new WeakMap<CourtTimeline, Cue[]>();
 export const cuesOf = (tl: CourtTimeline): Cue[] => {
 	let cues = made.get(tl);
 	if (!cues) {
 		cues = [];
-		dribbleCues(tl, cues);
-		bounceCues(tl, cues);
-		catchCues(tl, cues);
 		fxCues(tl, cues);
 		cues.sort((a, b) => a.t - b.t);
 		made.set(tl, cues);

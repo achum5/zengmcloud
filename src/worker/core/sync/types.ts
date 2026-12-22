@@ -75,6 +75,9 @@ export type ChangesetEntry = {
 	// sync/v2/payloadParts.ts): never thrown away as a stale advance - the
 	// pieces before it are the room's already. This device's queue only.
 	continues?: boolean;
+	// Its size was looked at when it was queued: cut then, if it needed it.
+	// This device's queue only; absent on entries from older builds.
+	cut?: boolean;
 	// The copy of the sync engine that queued it (one per start of the game
 	// on this device). A later copy finds entries an earlier one left behind
 	// and can't take their data for granted (v2/engine.ts settleEarlierRuns).
@@ -418,15 +421,8 @@ export interface SyncTransport {
 		onChange: (state: V2StateDoc) => void,
 		onError?: (error: unknown) => void,
 	): () => void;
-	// Write version N's delta payload chunks. Chunk docs are IMMUTABLE (their
-	// ids embed the version), and chunk 0 carries the chunkCount, so a reader
-	// never needs out-of-band metadata.
-	publishV2Delta?(
-		meta: { version: number; authorId: string; action: string; at: number },
-		serialized: string,
-	): Promise<number>;
-	// Compare-and-set the pointer from expectedVersion to next.version. False
-	// means someone else won; the caller must catch up, never overwrite.
+	// Compare-and-set the pointer from expectedVersion to next.version, for the
+	// version that brings a room into being and has no payload (0).
 	commitV2Version?(
 		next: {
 			version: number;
@@ -438,10 +434,11 @@ export interface SyncTransport {
 		},
 		expectedVersion: number,
 	): Promise<boolean>;
-	// Both of the above, as ONE transaction. Only usable for a payload small
-	// enough to be a single chunk; a big one still has to write its chunks
-	// before the pointer can point at them. Same contract as commitV2Version -
-	// false means someone else won the slot and nothing was written.
+	// Write version N's delta payload chunks and move the pointer to it, as ONE
+	// transaction: all of it is in the room or none is. Chunk docs are IMMUTABLE
+	// (their ids embed the version), and chunk 0 carries the chunkCount, so a
+	// reader never needs out-of-band metadata. False means someone else won the
+	// slot and nothing was written; the caller must catch up, never overwrite.
 	publishAndCommitV2Version?(
 		next: {
 			version: number;

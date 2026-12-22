@@ -244,11 +244,12 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 				(await tA.fetchV2DeltaDirect(1))?.serialized,
 				"payload-1",
 			);
-			// A big one: chunks first, then the pointer.
+			// A big one, several chunks and the pointer: all in one go too.
 			const at2 = Date.now();
 			const meta2 = { version: 2, authorId: b.uid, action: "sim", at: at2 };
-			assert.isAbove(await tB.publishV2Delta(meta2, BIG), 1);
-			assert.isTrue(await tB.commitV2Version({ ...meta2, byName: "B" }, 1));
+			assert.isTrue(
+				await tB.publishAndCommitV2Version({ ...meta2, byName: "B" }, BIG, 1),
+			);
 			assert.strictEqual((await tA.fetchV2Delta(2))?.serialized, BIG);
 			// A stale writer loses the CAS and is told so - not a permission error.
 			assert.isFalse(
@@ -264,16 +265,7 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 					1,
 				),
 			);
-			let slotTaken = false;
-			try {
-				await tA.publishV2Delta(
-					{ version: 2, authorId: a.uid, action: "edit", at: Date.now() },
-					"stale",
-				);
-			} catch (error) {
-				slotTaken = (error as Error).message === "v2-slot-taken";
-			}
-			assert.isTrue(slotTaken, "a taken slot aborts, it doesn't overwrite");
+			assert.strictEqual((await tA.fetchV2Delta(2))?.serialized, BIG);
 
 			// ---- Checkpoints ----
 			const generation = "g1";

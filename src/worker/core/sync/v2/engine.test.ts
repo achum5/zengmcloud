@@ -3631,7 +3631,7 @@ describe("SyncEngineV2", () => {
 			);
 		});
 
-		test("parts too big to ride the pointer go up in two steps", async () => {
+		test("parts too big to ride the pointer go up in one step each", async () => {
 			const room = new Room();
 			initRoom(room);
 			const changes = Array.from({ length: 8 }, (_, i) => bulky(i + 1, 8000));
@@ -3650,7 +3650,7 @@ describe("SyncEngineV2", () => {
 			);
 			assert.strictEqual(outcome, "confirmed");
 			assert.ok(room.state!.version > 1);
-			assert.ok(transport.roundTrips.twoPhase > 0);
+			assert.strictEqual(transport.roundTrips.singleShot, room.state!.version);
 			const published = [];
 			for (let v = 1; v <= room.state!.version; v++) {
 				published.push(
@@ -3686,7 +3686,7 @@ describe("SyncEngineV2", () => {
 			const engine = new SyncEngineV2(transport, {
 				code: "PIECES",
 				partLimit: LIMIT,
-				pieceRaw: 2000,
+				pieceLimits: { results: 2000, keepsakes: 2000 },
 			});
 			engine.start();
 			await engine.claimAuthority();
@@ -3757,7 +3757,7 @@ describe("SyncEngineV2", () => {
 			const engine = new SyncEngineV2(transport, {
 				code: "PIECES_FIRST",
 				partLimit: LIMIT,
-				pieceRaw: 2000,
+				pieceLimits: { results: 2000, keepsakes: 2000 },
 			});
 			engine.start();
 			await engine.claimAuthority();
@@ -3825,6 +3825,237 @@ describe("SyncEngineV2", () => {
 				changes,
 				"nothing that went up goes up again",
 			);
+			engine.stop();
+		});
+	});
+
+	// 12-22, a night with 71 college games: four fifths of what went up was
+	// saved replays, and the last of the night's results reached the others
+	// behind most of them.
+	describe("a night's results go up first, its replays right behind", () => {
+		const bulk = (length: number) =>
+			Array.from({ length }, () => Math.random().toString(36).slice(2)).join(
+				"",
+			);
+		const replay = (gid: number) => ({
+			store: "liveGamePlayByPlay" as any,
+			id: gid,
+			type: "put" as const,
+			value: { gid, events: bulk(40) },
+		});
+		const NIGHT = [
+			replay(1),
+			tradePut(1, 5),
+			replay(2),
+			{
+				store: "gameAttributes" as any,
+				id: "season",
+				type: "put" as const,
+				value: { key: "season", value: 2026 },
+			},
+			tradePut(2, 6),
+			replay(3),
+		];
+		const [replay1, trade1, replay2, setting, trade2, replay3] = NIGHT as [
+			any,
+			any,
+			any,
+			any,
+			any,
+			any,
+		];
+		const pieceLimits = { results: 600, keepsakes: 600 };
+		const setUp = async (options: Record<string, unknown> = {}) => {
+			const room = new Room();
+			initRoom(room);
+			(idb as any).league = makeLeagueDb({
+				players: [
+					{ pid: 1, tid: 0 },
+					{ pid: 2, tid: 0 },
+				],
+				gameAttributes: [{ key: APPLIED_VERSION_KEY, value: 0 }],
+				liveGamePlayByPlay: [],
+			});
+			const transport = new V2Transport("A", room);
+			const code = `NIGHT-${Math.random()}`;
+			const engine = new SyncEngineV2(transport, {
+				code,
+				pieceLimits,
+				...options,
+			});
+			engine.start();
+			await engine.claimAuthority();
+			return { room, transport, code, engine };
+		};
+		const changesOf = async (room: Room, version: number) =>
+			deserializeChangeset(
+				await decompressSerialized(room.deltas.get(version)!.serialized),
+			).changes;
+
+		test("the results are all in the first version, and announced then", async () => {
+			const { room, transport, engine } = await setUp();
+			const announced: number[] = [];
+			const real = transport.publishAndCommitV2Version.bind(transport);
+			transport.publishAndCommitV2Version = async (...args) => {
+				announced.push(transport.notifications.length);
+				return real(...args);
+			};
+			assert.strictEqual(
+				await engine.onLocalChangeset(changesetOf(...NIGHT), "playMenu.day", [
+					{ title: "Final", body: "..." } as any,
+				]),
+				"confirmed",
+			);
+			assert.strictEqual(room.state!.version, 4);
+			assert.deepStrictEqual(await changesOf(room, 1), [
+				trade1,
+				trade2,
+				setting,
+			]);
+			assert.deepStrictEqual(await changesOf(room, 2), [replay1]);
+			assert.deepStrictEqual(await changesOf(room, 3), [replay2]);
+			assert.deepStrictEqual(await changesOf(room, 4), [replay3]);
+			assert.deepStrictEqual(announced, [0, 1, 1, 1]);
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			engine.stop();
+		});
+
+		test("each piece is read back once, and never written back, to go up", async () => {
+			const { room, engine } = await setUp();
+			await engine.drainOutbox();
+			const update = vi.spyOn(outbox, "update");
+			const get = vi.spyOn(outbox, "get");
+			await engine.onLocalChangeset(changesetOf(...NIGHT), "playMenu.day");
+			assert.strictEqual(room.state!.version, 4);
+			assert.strictEqual(update.mock.calls.length, 0);
+			assert.strictEqual(get.mock.calls.length, 4);
+			vi.restoreAllMocks();
+			engine.stop();
+		});
+
+		test("a league mate's change in between goes under the replays, which still go up", async () => {
+			const { room, transport, engine } = await setUp();
+			const other = new V2Transport("B", room);
+			const real = transport.publishAndCommitV2Version.bind(transport);
+			let calls = 0;
+			transport.publishAndCommitV2Version = async (...args) => {
+				calls += 1;
+				if (calls === 2) {
+					await other.publishAndCommitV2Version(
+						{
+							version: 2,
+							authorId: "B",
+							byName: "B",
+							at: 5,
+							action: "main.updatePlayer",
+						},
+						serializeChangeset(changesetOf(tradePut(2, 9))),
+						1,
+					);
+				}
+				return real(...args);
+			};
+			assert.strictEqual(
+				await engine.onLocalChangeset(changesetOf(...NIGHT), "playMenu.day"),
+				"confirmed",
+			);
+			assert.strictEqual(room.state!.version, 5);
+			assert.deepStrictEqual(await changesOf(room, 3), [replay1]);
+			assert.deepStrictEqual(await changesOf(room, 5), [replay3]);
+			const players = await (idb as any).league.getAll("players");
+			assert.strictEqual(players.find((p: any) => p.pid === 2).tid, 9);
+			assert.strictEqual(await readAppliedVersion(), 5);
+			engine.stop();
+		});
+
+		test("a replay version whose answer was lost goes up once", async () => {
+			const { room, transport, engine } = await setUp();
+			const real = transport.publishAndCommitV2Version.bind(transport);
+			let calls = 0;
+			transport.publishAndCommitV2Version = async (...args) => {
+				calls += 1;
+				const won = await real(...args);
+				if (calls === 2) {
+					throw new Error("network went away");
+				}
+				return won;
+			};
+			assert.strictEqual(
+				await engine.onLocalChangeset(changesetOf(...NIGHT), "playMenu.day"),
+				"queued",
+			);
+			assert.strictEqual(room.state!.version, 2);
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			assert.strictEqual(room.state!.version, 4, "each once");
+			assert.deepStrictEqual(await changesOf(room, 3), [replay2]);
+			assert.deepStrictEqual(await changesOf(room, 4), [replay3]);
+			engine.stop();
+		});
+
+		test("the app closed after the results: the replays go up on the next start", async () => {
+			const { room, transport, code, engine } = await setUp();
+			const real = transport.publishAndCommitV2Version.bind(transport);
+			let calls = 0;
+			transport.publishAndCommitV2Version = async (...args) => {
+				calls += 1;
+				if (calls > 1) {
+					throw new Error("app closed");
+				}
+				return real(...args);
+			};
+			assert.strictEqual(
+				await engine.onLocalChangeset(changesetOf(...NIGHT), "playMenu.day"),
+				"queued",
+			);
+			engine.stop();
+			assert.strictEqual(await engine.pendingUploadCount(), 3);
+
+			const later = await outbox.pending(code);
+			assert.deepStrictEqual(
+				later.map((entry) => entry.changeset.changes),
+				[[replay1], [replay2], [replay3]],
+			);
+			assert.strictEqual(later[0]!.sent?.version, 2, "the try is on record");
+			const next = new SyncEngineV2(new V2Transport("A", room), {
+				code,
+				pieceLimits,
+			});
+			next.start();
+			await next.claimAuthority();
+			assert.ok(await next.drainOutbox());
+			assert.strictEqual(room.state!.version, 4);
+			assert.deepStrictEqual(await changesOf(room, 4), [replay3]);
+			next.stop();
+		});
+
+		test("a night the room will never have takes its replays with it", async () => {
+			const { room, engine } = await setUp({
+				beforePublish: async () => "drop",
+			});
+			await engine.onLocalChangeset(changesetOf(...NIGHT), "playMenu.day");
+			assert.strictEqual(await engine.pendingUploadCount(), 0);
+			assert.strictEqual(room.state!.version, 0, "nothing of it went up");
+			engine.stop();
+		});
+
+		test("a night an older build queued whole is cut the same way", async () => {
+			const { room, code, engine } = await setUp();
+			await outbox.addAll(code, [
+				{
+					id: "night",
+					authorId: "A",
+					action: "playMenu.day",
+					changeset: changesetOf(...NIGHT),
+				},
+			]);
+			assert.ok(await engine.drainOutbox());
+			assert.strictEqual(room.state!.version, 4);
+			assert.deepStrictEqual(await changesOf(room, 1), [
+				trade1,
+				trade2,
+				setting,
+			]);
 			engine.stop();
 		});
 	});

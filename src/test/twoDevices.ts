@@ -59,7 +59,7 @@ export const copyInto = async (from: any, to: any) => {
 
 // What goes up for a changeset (engine.ts publish + payloadParts.ts).
 const payloadsOf = async (changes: SyncChange[]) => {
-	const pieces = queuePieces(changes) ?? [changes];
+	const pieces = queuePieces(changes).map((piece) => piece.changes);
 	const payloads: string[] = [];
 	for (const piece of pieces) {
 		let rest = piece;
