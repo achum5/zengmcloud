@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { autoPlayScheduler } from "../../util/autoPlayScheduler.ts";
 import type { AutoPlayPreviewData } from "../../../common/autoPlayPreview.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 import { useLeagueRefresh } from "../../util/leagueRefresh.ts";
 import { useLocal } from "../../util/local.ts";
 import type { ScheduleRule } from "../../../common/scheduleTime.ts";
@@ -120,13 +121,13 @@ const SimTimesWatcher = () => {
 
 	// Once a minute, so a sim that came and went moves every day along, and
 	// "Tomorrow" turns into today at midnight.
-	const [minute, setMinute] = useState(() => Math.floor(Date.now() / 60_000));
+	const [minute, setMinute] = useState(() => Math.floor(roomNow() / 60_000));
 	useEffect(() => {
 		if (!on) {
 			return;
 		}
 		const id = window.setInterval(() => {
-			setMinute(Math.floor(Date.now() / 60_000));
+			setMinute(Math.floor(roomNow() / 60_000));
 		}, 15_000);
 		return () => {
 			window.clearInterval(id);

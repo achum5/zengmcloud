@@ -4,6 +4,7 @@ import type { LocalStateUI, GameAttributesLeague } from "../../common/types.ts";
 import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 import { gameAttributesSyncedToUi } from "../../common/gameAttributesSyncedToUi.ts";
+import { setRoomClockOffset } from "../../common/roomClock.ts";
 
 // These are variables that are needed to display parts of the UI not driven explicitly by worker/views/*.js files. Like
 // the top navbar, the multi team menu, etc. They come from gameAttributes, the account system, and elsewhere.
@@ -107,6 +108,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		mpSyncReady: false,
 		mpSyncReconnecting: false,
 		mpAutoPlay: undefined,
+		mpClockOffset: 0,
 		mpSyncUpload: undefined,
 		mpSyncUploadOk: 0,
 		mpPendingUploads: 0,
@@ -223,6 +225,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 
 			// Reset any values specific to a league. statusText and phaseText will be set later, no need to override here and cause UI flicker
 			resetLeague() {
+				setRoomClockOffset(0);
 				set({
 					alwaysShowCountry: false,
 					challengeNoRatings: false,
@@ -262,6 +265,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					mpSyncReady: false,
 					mpSyncReconnecting: false,
 					mpAutoPlay: undefined,
+					mpClockOffset: 0,
 					mpSyncUpload: undefined,
 					mpSyncUploadOk: 0,
 					mpPendingUploads: 0,
@@ -327,6 +331,11 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 			update(obj: Partial<LocalStateUI>) {
 				if (Object.hasOwn(obj, "units") && obj.units === undefined) {
 					obj.units = defaultUnits;
+				}
+
+				// (Before anything reads the time by it.)
+				if (obj.mpClockOffset !== undefined) {
+					setRoomClockOffset(obj.mpClockOffset);
 				}
 
 				const email = obj.email;

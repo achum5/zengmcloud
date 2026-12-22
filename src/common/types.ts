@@ -571,6 +571,9 @@ export type EventBBGMWithoutKey = (
 	// calendar then (util/eventDate.ts). Undefined between seasons, on
 	// classic numbered days, and for anything older.
 	date?: string;
+	// Written with games live by the league's clock (common/clockGame.ts):
+	// when the last of them is over (ms), as it may be news they made.
+	liveTill?: number;
 };
 
 export type EventBBGM = EventBBGMWithoutKey & {
@@ -1998,6 +2001,9 @@ export type League = {
 	syncCode?: string;
 	syncIsHost?: boolean;
 	syncClientId?: string;
+	// How far out this device's clock is (ms), as the room's server last had
+	// it (worker/core/sync/roomClock.ts).
+	syncClockOffset?: number;
 	// The room-binding fingerprint: a stable id shared by the room registry doc
 	// and every league file legitimately connected to that room. An automatic
 	// reconnect is only allowed when they match, so a stale stored session (e.g.
@@ -2317,8 +2323,9 @@ export type MpLiveWatcher = {
 export type MpLiveBroadcast = {
 	active: boolean;
 	gid: number;
-	// Display name of whoever is simming (for the follower banner).
-	byName: string;
+	// Display name of whoever is simming (for the follower banner). None for a
+	// game on the league's clock, which nobody's screen is playing.
+	byName?: string;
 	isBroadcaster: boolean;
 	// Which broadcast this is (the simmer's clock, ms). Changes for each new live
 	// sim, so a follower can remount for a fresh replay even if it was still
@@ -2349,11 +2356,13 @@ export type LiveScore = {
 	clock: string;
 };
 
-// A game a league mate is playing live right now: the header's live scores,
-// and LIVE wherever the game is listed.
+// A game being played live right now, by a league mate or by the league's
+// clock (clockGame.ts): the header's live scores, and LIVE wherever the game is
+// listed.
 export type MpLiveGame = {
 	gid: number;
-	byName: string;
+	// The league mate playing it; none for one on the league's clock.
+	byName?: string;
 	// "PHO @ DAL".
 	label: string;
 	startedAt: number;
@@ -2571,6 +2580,9 @@ export type LocalStateUI = {
 	// room so all users see the same schedule + countdown. Undefined if nobody is
 	// auto-playing.
 	mpAutoPlay: SyncedAutoPlay | undefined;
+	// How far out this device's clock is (ms) - what roomNow (roomClock.ts)
+	// puts right.
+	mpClockOffset: number;
 	// Live progress while this device is uploading a change to the cloud (chunks
 	// done / total). Undefined when idle. Drives the "keep the app open" indicator.
 	mpSyncUpload: { done: number; total: number } | undefined;
@@ -2608,8 +2620,9 @@ export type LocalStateUI = {
 		| undefined;
 	// A league-mate's live sim just started: "Watch PHO @ DAL live?", its
 	// result held back until answered. Undefined when not asking.
-	// Every game league mates are playing live right now, newest first (this
-	// device's own live game is not among them).
+	// Every game being played live right now: league mates' own, newest first,
+	// and then the ones on the league's clock (this device's own live game is
+	// not among them).
 	mpLiveGames: MpLiveGame[];
 	mpLiveOffer:
 		| {

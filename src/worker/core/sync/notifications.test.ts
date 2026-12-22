@@ -1,5 +1,6 @@
 import { assert, beforeEach, describe, test } from "vitest";
 import { resetCache, resetG } from "../../../test/helpers.ts";
+import { clockGame } from "../../../common/clockGame.ts";
 import { PHASE } from "../../../common/constants.ts";
 import { g } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
@@ -260,6 +261,62 @@ describe("buildNotifications", () => {
 		assert.strictEqual(rest.length, 0);
 		assert.strictEqual(n!.title, "Day 34 - Lakers 110 vs. Celtics 86");
 		assert.include(n!.body, "Star Guy: 30 PTS");
+	});
+
+	test("news of a game still live by the clock says when it's over", async () => {
+		const now = Date.now();
+		const game = (gameWithBoxScore() as { value: any }).value;
+		// (Tipped two hours before the other, and over.)
+		const rows = [
+			{
+				...game,
+				day: 34,
+				onClock: { tipAt: now - 200_000, msPerMinute: 1000 },
+			},
+			{
+				...(gamePut(9, { tid: 2, pts: 90 }, { tid: 3, pts: 99 }, 34) as any)
+					.value,
+				onClock: { tipAt: now - 1000, msPerMinute: 1000 },
+			},
+		];
+		for (const row of rows) {
+			await idb.cache.games.put(row);
+		}
+		const end: Changeset = {
+			changes: [
+				{
+					store: "gameAttributes",
+					id: "lastDailyCountdownDay",
+					type: "put",
+					value: {
+						key: "lastDailyCountdownDay",
+						value: { season: 2026, phase: PHASE.REGULAR_SEASON, day: 34 },
+					},
+				},
+			],
+		};
+		const { endsAt } = clockGame(rows[1])!;
+		const until = async (userTids: number[]) => {
+			g.setWithoutSavingToDB("userTids", userTids);
+			const out = await buildNotifications("playMenu.sim", end, opts);
+			return out.map(({ targetTids, notBefore }) => [targetTids, notBefore]);
+		};
+		// Its own game over: told now. The late one's teams, and a team with
+		// the night off, whose news is all of them: when that's over.
+		assert.deepEqual(await until([0, 2, 4]), [
+			[[0], undefined],
+			[[2], endsAt],
+			[[4], endsAt],
+		]);
+		// The regular season's last night, the playoffs still kept quiet.
+		g.setWithoutSavingToDB("phase", PHASE.PLAYOFFS);
+		const [start] = await buildNotifications(
+			"playMenu.sim",
+			{ changes: [phasePut(PHASE.PLAYOFFS)] },
+			opts,
+		);
+		assert.include(start!.title, "Playoffs are here");
+		assert.strictEqual(start!.notBefore, endsAt);
 	});
 
 	test("single-game headline shows each team's record in parentheses", async () => {

@@ -208,7 +208,7 @@ const DailySchedule = ({
 		isOwnGame,
 		liveAction,
 		liveBroadcastGid,
-		liveGameByGid,
+		whosLive,
 		ownGameSim,
 		simAuthorityLocked,
 		simAuthorityReason,
@@ -461,7 +461,6 @@ const DailySchedule = ({
 							>
 								{upcoming.map((game) => {
 									const live = isLive(game);
-									const liveGame = liveGameByGid.get(game.gid);
 									const collegeActions = collegeNight
 										? collegeCardActions(game)
 										: undefined;
@@ -619,7 +618,7 @@ const DailySchedule = ({
 														spread: game.spread,
 														teams: game.teams,
 													}}
-													livePts={live ? liveGame?.score?.pts : undefined}
+													live={live}
 													playersUpcoming={playersUpcoming}
 													actions={actions}
 													nationalRoom={nationalRoom}
@@ -677,8 +676,7 @@ const DailySchedule = ({
 							>
 								{completed.map((game) => {
 									const liveHere =
-										game.gid === liveBroadcastGid ||
-										liveGameByGid.has(game.gid);
+										game.gid === liveBroadcastGid || whosLive.has(game.gid);
 									// In the hub, a played game as NBA.com's scoreboard
 									// shows one.
 									const card =
