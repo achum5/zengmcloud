@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1825,
+		date: "2026-12-22",
+		text: "In 3D games, the name tag under the man with the ball is bigger and easy to read. It grows with the picture, so it's as readable full size as it is on a phone or in one of the small games.",
+	},
+	{
 		n: 1824,
 		date: "2026-12-22",
 		text: "Players in 3D games move like real ones when they run, cut, slide, stop and backpedal. How they lean, bend their knees, turn their shoulders and carry their arms was learned from film of real NBA games instead of made by hand, and each player goes about it a little in his own way.",
