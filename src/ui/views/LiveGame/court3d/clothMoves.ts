@@ -88,6 +88,22 @@ const smooth = (a: number, b: number, x: number) => {
 	return t * t * (3 - 2 * t);
 };
 
+// (Math.tanh to one part in 10,000, and cheaper: near a hundred of them a
+// man, each frame.)
+const tanh = (x: number) => {
+	if (x > 4.97) {
+		return 1;
+	}
+	if (x < -4.97) {
+		return -1;
+	}
+	const q = x * x;
+	return (
+		(x * (135135 + q * (17325 + q * (378 + q)))) /
+		(135135 + q * (62370 + q * (3150 + q * 28)))
+	);
+};
+
 // WHAT IT WAS LEARNED ON: his jersey's and his shorts' points as baked, all
 // that holds each of them, garment by garment (FNV-1a, two bytes a number).
 export type HeldPoints = {
@@ -277,6 +293,8 @@ export const clothOn = (
 	kept.t = t ?? Number.NaN;
 	const c = Math.cos(at.yaw);
 	const s = Math.sin(at.yaw);
+	const f0 = still ? 1 : 1 - Math.exp(-gone / 1000 / SINCE[0]);
+	const f1 = still ? 1 : 1 - Math.exp(-gone / 1000 / SINCE[1]);
 	const E = kept.since;
 	let e = 0;
 	for (const name of TRACKED) {
@@ -284,8 +302,8 @@ export const clothOn = (
 		const wx = (at.x + h.f * c + h.s * s) / H;
 		const wy = (at.y + h.f * s - h.s * c) / H;
 		const wz = (at.z + h.u) / H;
-		for (const tau of SINCE) {
-			const f = still ? 1 : 1 - Math.exp(-gone / 1000 / tau);
+		for (let q = 0; q < SINCE.length; q++) {
+			const f = q === 0 ? f0 : f1;
 			E[e] = E[e]! + (wx - E[e]!) * f;
 			E[e + 1] = E[e + 1]! + (wy - E[e + 1]!) * f;
 			E[e + 2] = E[e + 2]! + (wz - E[e + 2]!) * f;
@@ -321,24 +339,39 @@ export const clothOn = (
 		x[i] = (v - data.mid[i]!) / data.wide[i]!;
 	}
 	const last = data.layers.length - 1;
-	for (const [l, [a, b]] of data.layers.entries()) {
+	for (let l = 0; l <= last; l++) {
+		const a = data.layers[l]![0];
+		const b = data.layers[l]![1];
 		const W = fit.weights[l]!;
 		const out = (layer[l] ??= new Float32Array(b));
 		for (let i = 0; i < b; i++) {
 			let v = W[i * (a + 1)]!;
 			const w = i * (a + 1) + 1;
-			for (let j = 0; j < a; j++) {
+			// (Four sums side by side: one alone waits on each of its adds.)
+			let v1 = 0;
+			let v2 = 0;
+			let v3 = 0;
+			let j = 0;
+			for (; j + 3 < a; j += 4) {
+				v += W[w + j]! * from[j]!;
+				v1 += W[w + j + 1]! * from[j + 1]!;
+				v2 += W[w + j + 2]! * from[j + 2]!;
+				v3 += W[w + j + 3]! * from[j + 3]!;
+			}
+			for (; j < a; j++) {
 				v += W[w + j]! * from[j]!;
 			}
-			out[i] = l === last ? v : Math.tanh(v);
+			v += v1 + v2 + v3;
+			out[i] = l === last ? v : tanh(v);
 		}
 		from = out;
 	}
 	let i = 0;
 	let o = 0;
-	for (const [of, g] of fit.garments.entries()) {
-		const all = of === 1 ? much * loose : much;
-		for (let w = 0; w < g.ways; w++, o++) {
+	for (let g = 0; g < fit.garments.length; g++) {
+		const { ways } = fit.garments[g]!;
+		const all = g === 1 ? much * loose : much;
+		for (let w = 0; w < ways; w++, o++) {
 			// (The first way of each always all in.)
 			const v =
 				w === 0
