@@ -3305,7 +3305,7 @@ const SHEET_FINE_KEPT = 3600;
 // shots in a minute, and kept a minute every man it is ever in close on had
 // all of his there for good, 9 MB of them on the bus.)
 const SHEET_FINE_KEPT_PHONE = 600;
-export const sheetKept = () =>
+const sheetKept = () =>
 	coarseHere() ? SHEET_FINE_KEPT_PHONE : SHEET_FINE_KEPT;
 // (Whether a man read `lod` times shrunk is read from all of his sheet -
 // at a lower step of detail, only a man nearer still: see detail.ts.)
