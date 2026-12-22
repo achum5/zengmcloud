@@ -273,7 +273,17 @@ describe("the people rendered in Blender", () => {
 		const n = FAN_SHEET.models.length;
 		assert.deepEqual(
 			FAN_SHEET.cells.map((c) => c.cell),
-			[...FAN_POSES, "upTowel", "waveTowel", "satPhone"],
+			[
+				...FAN_POSES,
+				"upTowel",
+				"waveTowel",
+				"satPhone",
+				"sat45",
+				"sat90",
+				"clap45",
+				"satPhone45",
+				"satPhone90",
+			],
 		);
 		const boxes = FAN_SHEET.cells.map((c) => {
 			const rows = Math.ceil(n / c.cols);
@@ -283,6 +293,9 @@ describe("the people rendered in Blender", () => {
 			assert.isBelow(c.left, 0);
 			assert.isAbove(c.left + c.w, 0);
 			assert.isAbove(c.h, 4);
+			// (Sat, his picture down to his feet: his legs fill the room
+			// between his row and the next.)
+			assert.strictEqual(c.under > 1.45, /^(?:sat|clap)/.test(c.cell));
 			return [
 				c.x,
 				c.top,
@@ -331,31 +344,37 @@ describe("the people rendered in Blender", () => {
 	});
 
 	test("put together once a game: a block for each way he is, his every picture in it fitting his cell, none over another", () => {
-		const n = 192;
+		const n = 114;
 		const lay = bakeLayout(n);
-		assert.strictEqual(lay.blocks.length, FAN_POSES.length);
-		const ways: Record<string, string[]> = {
-			sat: ["sat", "satPhone"],
-			up: ["up", "upTowel"],
-			wave: ["wave", "waveTowel"],
-			clap: ["clap"],
-			still: ["still"],
-		};
+		// (Each way in FAN_POSES' order, then sat from half way round to his
+		// side and off it: every cell in one of them.)
+		assert.deepEqual(
+			lay.blocks.map((b) => b.cells.map((c) => c.cell)),
+			[
+				["sat", "satPhone"],
+				["up", "upTowel"],
+				["wave", "waveTowel"],
+				["clap"],
+				["still"],
+				["sat45", "satPhone45"],
+				["sat90", "satPhone90"],
+				["clap45"],
+			],
+		);
 		let below = 0;
-		lay.blocks.forEach((b, i) => {
+		for (const b of lay.blocks) {
 			assert.isAtLeast(b.y, below);
 			const rows = Math.ceil(n / b.cols);
 			assert.isAtMost(b.cols * b.bw + (b.cols - 1) * 4, lay.w);
 			below = b.y + rows * (b.bh + 4);
-			for (const name of ways[FAN_POSES[i]!]!) {
-				const c = FAN_SHEET.cells.find((cell) => cell.cell === name)!;
-				assert.isAtMost(c.wPx * 0.75, b.bw);
-				assert.isAtMost(c.hPx * 0.75, b.bh);
+			for (const c of b.cells) {
+				assert.isAtMost(c.wPx * b.scale, b.bw);
+				assert.isAtMost(c.hPx * b.scale, b.bh);
 			}
-		});
+		}
 		assert.isAtMost(below, lay.h);
 		// (Not much more than the painted crowd's picture.)
-		assert.isBelow(lay.w * lay.h, 2048 * 2048);
+		assert.isBelow(lay.h, 1600);
 	});
 
 	test("his colors in his row, then which of them he is and what he holds", () => {

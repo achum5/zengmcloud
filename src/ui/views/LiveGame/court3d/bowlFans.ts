@@ -47,7 +47,7 @@ import {
 export const FAN_CELL = { w: 5, h: 6.6, seat: 0.3, px: 10 } as const;
 // How many fans (a few times the faces there are to give them: see
 // crowdFaces).
-const POOL = 192;
+const POOL = 114;
 // The ways each is painted, in this order down the picture.
 export const FAN_POSES = ["sat", "up", "wave", "clap", "still"] as const;
 // The picture: this many fans across it.

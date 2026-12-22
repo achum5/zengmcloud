@@ -1417,6 +1417,21 @@ export const boardPicture = (
 						logo,
 					),
 			};
+		case "name": {
+			// The sign over it: the building's name, in white on its black head.
+			const at = j.teams.host ?? j.teams.home;
+			const sign = `${at?.region ?? ""} Arena`.trim().toUpperCase();
+			return {
+				key: `sign|${sign}`,
+				paint: (ctx, w, h) => {
+					ctx.fillStyle = "#000";
+					ctx.fillRect(0, 0, w, h);
+					fitText(ctx, sign, w / 2, h / 2, h * 1.3, w * 0.98, "#f4f6f8", {
+						face: home.face,
+					});
+				},
+			};
+		}
 		case "topSide":
 			return {
 				key: `top|${!!logo}`,

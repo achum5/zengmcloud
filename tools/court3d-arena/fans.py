@@ -60,6 +60,11 @@ SAMPLES = int(os.environ.get("SAMPLES", "96"))
 # The pictures' px to a foot (rendered at twice it, and brought down).
 PX = int(os.environ.get("PX", "12" if os.environ.get("SET") == "courtside" else "16"))
 
+# (And laid out at this many: as big as the game ever draws them - bowlGl.ts
+# bakeLayout. No bigger: a phone holds all three pictures while it puts its
+# crowd together.)
+LAY_PX = int(os.environ.get("LAY_PX", "12"))
+
 D = json.load(open(SRC))
 TRIS = np.array(D["tris"], dtype=np.int64).reshape(-1, 3)
 KIND = np.array(D["kind"], dtype=np.int64)
@@ -789,15 +794,39 @@ CELLS = [
     ("satPhone", ["satPhone"]),
 ]
 SAT = {"sat", "satLean", "satFist", "satHead", "clap", "clapOpen", "satPhone"}
+# SAT, HE IS SEEN FROM MORE THAN IN FRONT: his thighs and shins are out in
+# front of him, over the step - that is what fills the room between two rows
+# - and a picture from in front, down to his lap, has none of it. So his sat
+# pictures go down to his feet, and are rendered from three ways round him:
+# in front, half way to his side ("...45") and off it ("...90": the stands
+# behind a basket from the side of the floor) - seen the other way round for
+# his other side (bowlGl.ts turns to the one the camera is nearest).
+TURNS = {"45": 45, "90": 84}
+CELLS += [
+    ("sat45", dict(CELLS)["sat"]),
+    ("sat90", dict(CELLS)["sat"]),
+    ("clap45", ["clap", "clapOpen"]),
+    ("satPhone45", ["satPhone"]),
+    ("satPhone90", ["satPhone"]),
+]
+
+
+def turn_of(cell):
+    return TURNS.get(cell[-2:], 0)
+
+
 # The picture's bottom so far under his seat's pan (bowlFans.ts FAN_CELL);
 # his seat's pan so high off the step he stands on (bowl.py's seats).
 UNDER = 0.3
+# (Sat: to under his feet, seen from over them.)
+UNDER_SAT = 1.925
 PAN = 1.45
 # Rendered over this much (feet across, up from UNDER under the pan), then
 # cut down to what any of them takes up.
-FRAME_W, FRAME_H = 6.0, 6.6
+FRAME_W, FRAME_H = 6.0, 8.25
 # Seen from a little above (the cameras are mostly up over the floor).
 ELEV = math.radians(8)
+ELEV_SAT = math.radians(16)
 # THE PEOPLE IN THE SEATS ON THE FLOOR (SET=courtside: arena.ts
 # courtsideFor): the same people in the same ways, the picture down to the
 # floor (its bottom so far under his chair's seat: arena.ts BUILT_SEAT) and
@@ -809,16 +838,24 @@ if SET == "courtside":
     UNDER = 1.45
     FRAME_H = 7.2
     ELEV = math.radians(18)
+    CELLS = [(cell, names) for cell, names in CELLS if not turn_of(cell)]
     CELLS = CELLS + [(cell + "Back", names) for cell, names in CELLS]
     # (And the scorer's table's - sat with a headset on, or without, his
     # hands down at his work: scorersTable.ts.)
     CELLS = CELLS + [("satHeadset", ["sat", "satLean", "sat"]), ("satTable", ["sat", "satLean", "sat"])]
+    UNDER_SAT = UNDER
+    ELEV_SAT = ELEV
 ELEV_BACK = math.radians(28)
+
+
+def under_of(cell):
+    """How far under his seat's pan a cell's picture starts."""
+    return UNDER_SAT if cell.startswith(("sat", "clap")) else UNDER
 
 
 def person(model, pose, cell, seed):
     build, outfit, hair, cap = model
-    cell = cell.removesuffix("Back")
+    cell = cell.removesuffix("Back").removesuffix("45").removesuffix("90")
     rng = random.Random(seed)
     body_object("body", pose, outfit)
     hh = pose["H"] * (0.168 if build == "kid" else 0.142) * (1 + 0.04 * (rng.random() - 0.5))
@@ -889,14 +926,17 @@ def scene_setup():
     return sc
 
 
-def camera(sc, pan, back=False):
+def camera(sc, pan, cell):
+    back = cell.endswith("Back")
     c = bpy.data.cameras.new("cam")
     c.type = "ORTHO"
     c.ortho_scale = max(FRAME_W, FRAME_H)
     o = bpy.data.objects.new("cam", c)
-    mid = Vector((0, 0, pan - UNDER + FRAME_H / 2))
-    e = ELEV_BACK if back else ELEV
-    d = Vector((0, (1 if back else -1) * math.cos(e), math.sin(e)))
+    # (The frame from as far down as any cell's picture goes.)
+    mid = Vector((0, 0, pan - UNDER_SAT + FRAME_H / 2))
+    e = ELEV_BACK if back else ELEV_SAT if cell.startswith(("sat", "clap")) else ELEV
+    a = math.radians(turn_of(cell))
+    d = Vector((math.sin(a) * math.cos(e), (1 if back else -1) * math.cos(a) * math.cos(e), math.sin(e)))
     # (The building's lights on the side he is seen from.)
     for lo in sc.objects:
         if lo.type == "LIGHT":
@@ -954,6 +994,18 @@ def down2(a):
     h, w = a.shape[0] // 2 * 2, a.shape[1] // 2 * 2
     a = a[:h, :w]
     return (a[0::2, 0::2] + a[1::2, 0::2] + a[0::2, 1::2] + a[1::2, 1::2]) / 4
+
+
+def smaller(a, k):
+    """A picture at k (under 1) of its size: each pixel all it covers."""
+    for axis in (0, 1):
+        n = a.shape[axis]
+        to = round(n * k)
+        edge = np.arange(to + 1) * n / to
+        at = np.arange(n)
+        w = np.clip(np.minimum(edge[1:, None], at + 1) - np.maximum(edge[:-1, None], at), 0, None) * to / n
+        a = np.moveaxis(np.tensordot(w.astype(np.float32), a, (1, axis)), 0, axis)
+    return a
 
 
 def png(path, rgb):
@@ -1020,7 +1072,7 @@ if PREVIEW:
         names = dict(CELLS)[cell]
         pose = POSES[(model[0], names[i % len(names)])]
         pan = person(model, pose, cell, i)
-        camera(sc, pan)
+        camera(sc, pan, cell)
         set_pass("look", look)
         sc.render.filepath = os.path.join(OUT, f"look{m if os.environ.get('LOOKMODELS') else i}.png")
         bpy.ops.render.render(write_still=True)
@@ -1029,13 +1081,18 @@ if PREVIEW:
 if EXPORT:
     # Every model in every cell, rendered over the whole frame (kept in
     # OUT/got.npz: KEPT=1 lays them out again without rendering them).
+    # (PART=0/4 .. 3/4: a share of them each, four at a time - then KEPT=1
+    # puts them together.)
     kept = os.path.join(OUT, "got.npz")
+    PART = [int(v) for v in os.environ["PART"].split("/")] if os.environ.get("PART") else None
     got = {}
     # (REDO=sat,still: those cells rendered again, the rest as kept.)
     redo = [c for c, (cell, _) in enumerate(CELLS) if cell in os.environ.get("REDO", "").split(",")]
     if os.environ.get("KEPT") == "1" or redo:
-        z = np.load(kept)
-        got = {tuple(int(v) for v in k.split("_")): z[k] for k in z.files}
+        for f in [kept] + [os.path.join(OUT, f"got-{k}.npz") for k in range(16)]:
+            if os.path.exists(f):
+                z = np.load(f)
+                got.update({tuple(int(v) for v in k.split("_")): z[k] for k in z.files})
     if os.environ.get("KEPT") != "1":
         sc = scene_setup()
         res = PX * 2
@@ -1043,13 +1100,21 @@ if EXPORT:
             if redo and c not in redo:
                 continue
             for m, model in enumerate(MODELS):
+                if PART and (c * len(MODELS) + m) % PART[1] != PART[0]:
+                    continue
                 clear_people()
                 pose = POSES[(model[0], names[m % len(names)])]
                 pan = person(model, pose, cell, m * 31 + c)
-                camera(sc, pan, cell.endswith("Back"))
+                camera(sc, pan, cell)
                 got[(c, m)] = down2(passes(sc, res))
                 print("cell", cell, "model", m, flush=True)
+        if PART:
+            np.savez(os.path.join(OUT, f"got-{PART[0]}.npz"), **{f"{c}_{m}": g for (c, m), g in got.items()})
+            sys.exit(0)
         np.savez(kept, **{f"{c}_{m}": g for (c, m), g in got.items()})
+    if LAY_PX < PX:
+        got = {k: smaller(g, LAY_PX / PX) for k, g in got.items()}
+        PX = LAY_PX
     # The light: its brightest (but for the odd highlight) at 1.
     every = np.concatenate([g[..., 1:].sum(-1)[g[..., 0] > 0.9] / g[..., 0][g[..., 0] > 0.9] for g in got.values()])
     norm = 1.0 / float(np.percentile(every, 97))
@@ -1074,7 +1139,9 @@ if EXPORT:
             cover |= got[(c, m)][..., 0] > 0.004
         ys, xs = np.nonzero(cover)
         half = min(W0 // 2, int(max(W0 / 2 - xs.min(), xs.max() + 1 - W0 / 2)) + 2)
-        if xs.min() == 0 or xs.max() == W0 - 1 or ys.min() == 0:
+        # (Its foot: the frame's, or as far over it as his picture starts.)
+        foot = H0 - round((UNDER_SAT - under_of(cell)) * PX)
+        if xs.min() == 0 or xs.max() == W0 - 1 or ys.min() == 0 or (foot == H0 and ys.max() == H0 - 1):
             print("WARNING: cell", cell, "touches the frame's edge", flush=True)
         top = max(0, ys.min() - 2)
         x0 = int(W0 / 2 - half)
@@ -1083,15 +1150,20 @@ if EXPORT:
             # outside it, said.)
             o = SAME[cell]
             x0 = int(round(W0 / 2 + o["left"] * PX))
-            top = H0 - o["hPx"]
+            top = foot - o["hPx"]
             half = o["wPx"] // 2
             out = cover.copy()
-            out[top:, x0 : x0 + o["wPx"]] = False
+            out[top:foot, x0 : x0 + o["wPx"]] = False
             if out.any():
                 print("WARNING: cell", cell, "has", int(out.sum()), "px outside its kept size", flush=True)
             blocks.append({"cell": cell, "x0": x0, "y0": top, "w": o["wPx"], "h": o["hPx"]})
             continue
-        blocks.append({"cell": cell, "x0": x0, "y0": top, "w": 2 * half, "h": H0 - top})
+        wide = 2 * half
+        if turn_of(cell):
+            # (Off to one side of his middle: his knees out in front.)
+            x0 = max(0, int(xs.min()) - 2)
+            wide = min(W0, int(xs.max()) + 3) - x0
+        blocks.append({"cell": cell, "x0": x0, "y0": top, "w": wide, "h": foot - top})
     # Laid out a cell at a time - its models in a block, so many rows of
     # them - and the blocks in shelves across the picture: as short a
     # picture as it comes to, of a few thousand ways to cut them.
@@ -1137,7 +1209,7 @@ if EXPORT:
         b = blocks[c]
         px_ = b["x"] + (m % b["cols"]) * (b["w"] + GAP)
         py_ = b["at"] + (m // b["cols"]) * (b["h"] + GAP)
-        piece = g[b["y0"] :, b["x0"] : b["x0"] + b["w"]].copy()
+        piece = g[b["y0"] : b["y0"] + b["h"], b["x0"] : b["x0"] + b["w"]].copy()
         piece[..., 1:] *= norm / SHADE_MAX
         sheet[py_ : py_ + b["h"], px_ : px_ + b["w"]] = piece
     q = np.clip(np.round(sheet * 255), 0, 255).astype(np.uint8)
@@ -1152,7 +1224,7 @@ if EXPORT:
     # UNDER under his seat's pan); and who each model is.
     cells = ",\n".join(
         f'\t\t{{ cell: "{b["cell"]}", x: {b["x"]}, top: {b["at"]}, wPx: {b["w"]}, hPx: {b["h"]}, cols: {b["cols"]}, '
-        f'left: {(b["x0"] - W0 / 2) / PX:.4f}, w: {b["w"] / PX:.4f}, h: {b["h"] / PX:.4f} }}'
+        f'left: {(b["x0"] - W0 / 2) / PX:.4f}, w: {b["w"] / PX:.4f}, h: {b["h"] / PX:.4f}, under: {under_of(b["cell"])} }}'
         for b in blocks
     )
     models = ",\n".join(
@@ -1162,7 +1234,8 @@ if EXPORT:
 //
 // The crowd's pictures (public/img/arena/fans-0.png .. fans-2.png): real 3D
 // people, rendered in Blender, a cell for each way a fan is (bowlFans.ts
-// FAN_POSES, then up with a towel, waving one, sat with his phone), a
+// FAN_POSES, then up with a towel, waving one, sat with his phone; sat, from
+// half way round to his side and off it: ...45, ...90), a
 // picture of each model in each. Three numbers a pixel in each picture:
 // how much of the pixel is him, then for each part of him (FAN_PARTS) its
 // share of the pixel times the light on it there (over shadeMax).
@@ -1190,7 +1263,6 @@ export const FAN_SHEET = {{
 \tversion: "{ver}",
 \tgap: {GAP},
 \tpx: {PX},
-\tunder: {UNDER},
 \tshadeMax: {SHADE_MAX},
 \tcells: [
 {cells},

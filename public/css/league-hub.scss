@@ -1763,7 +1763,14 @@
 	}
 }
 .fp-full {
-	margin-top: 0.75rem;
+	margin: 0.75rem 0;
+	&:first-child,
+	.lh-group-head + & {
+		margin-top: 0;
+	}
+	&:last-child {
+		margin-bottom: 0;
+	}
 	.lh-lead {
 		margin-top: 0.75rem;
 	}
