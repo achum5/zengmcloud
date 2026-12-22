@@ -73,19 +73,29 @@ describe("when the shot goes up", () => {
 	});
 
 	test("later the further ahead", () => {
-		const taken = [-8, -5, 0, 5, 8].map((lead) =>
-			median(shots(90, lead, true)),
-		);
+		const taken = [-8, -4, 0, 5].map((lead) => median(shots(90, lead, true)));
 		assert.deepStrictEqual(
 			taken,
 			[...taken].sort((a, b) => b - a),
 		);
-		assert.isAbove(taken[0]! - taken[4]!, 5);
+		assert.isAbove(taken[0]! - taken[3]!, 5);
 	});
 
+	test("sooner behind and later ahead with minutes to go, more as they run out", () => {
+		const usual = 12.6;
+		const taken = (t: number, lead: number) => t - median(shots(t, lead, true));
+		assert.isBelow(taken(90, -8), usual - 2);
+		assert.isAbove(taken(90, 8), usual + 2);
+		assert.isAbove(taken(240, 8), usual + 1);
+		assert.isBelow(taken(90, -8), taken(240, -8));
+		// A basket behind there is no hurry yet
+		assert.isAbove(taken(240, -2), usual - 0.5);
+	});
+
+	// NBA teams don't plan for a three for two
 	test("as ever, with the end of the period far off", () => {
-		assert.strictEqual(shots(301, -5, true).length, 0);
-		assert.strictEqual(shots(100, 0, false).length, 0);
+		assert.strictEqual(shots(721, -5, true).length, 0);
+		assert.strictEqual(shots(60, 0, false).length, 0);
 	});
 });
 
@@ -119,6 +129,31 @@ test("threes when the score needs them", () => {
 	assert.isAbove(situation.three(30, -8), 1.6);
 	assert.strictEqual(situation.three(5, 0), 1);
 	assert.isBelow(situation.three(200, 5), 1.1);
+});
+
+test("timeouts late in close games", () => {
+	// NBA: 29% with half a minute left, down a basket
+	assert.approximately(situation.timeout(35, -2, false), 0.3, 0.12);
+	assert.isAbove(
+		situation.timeout(35, -2, false),
+		situation.timeout(35, -2, true),
+	);
+	assert.isBelow(situation.timeout(240, -2, false), 0.05);
+	assert.isBelow(situation.timeout(30, 15, false), 0.02);
+	assert.isBelow(situation.timeout(30, -20, false), 0.02);
+});
+
+test("a free throw missed on purpose only with no time to get it back", () => {
+	assert.isAbove(situation.missOnPurpose(3, -2), 0.5);
+	assert.strictEqual(situation.missOnPurpose(3, -1), 0);
+	assert.strictEqual(situation.missOnPurpose(3, -4), 0);
+	assert.strictEqual(situation.missOnPurpose(20, -2), 0);
+});
+
+test("more of their own misses back as a close game runs out", () => {
+	assert.isAbove(situation.crash(5, -2), 1.5);
+	assert.isBelow(situation.crash(240, -2), 1.01);
+	assert.isBelow(situation.crash(5, -20), 1.01);
 });
 
 test("the best man in close games", () => {

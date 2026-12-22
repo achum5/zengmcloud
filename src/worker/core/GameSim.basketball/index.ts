@@ -68,9 +68,13 @@ const BREAK_SOONEST = 1.2; // [seconds]
 const SET_MEAN = 8.6; // [seconds]
 // (Teams that hold for the last shot and work the clock late have a possession
 // fewer now and then, so the rest are a touch quicker: as many points a game.)
-const SMART_SET_MEAN = 8.5; // [seconds]
+const SMART_SET_MEAN = 8; // [seconds]
 const BRING_UP_MEAN = 4; // [seconds]
 const FRONTCOURT_MEAN = 6.25; // [seconds] - possessions that start there
+const AFTER_TIMEOUT_MEAN = 9.6; // [seconds] - the same, after a timeout
+// (No set is over in under 2 seconds, so they last this much longer than their
+// mean, near enough.)
+const SET_OVER = 0.6; // [seconds]
 
 const TIP_IN_ONLY_LIMIT = 0.2; // [seconds] - only tip-ins from an inbound with less than this much time
 
@@ -463,13 +467,15 @@ class GameSim extends GameSimBase {
 		// Sanity check for very small values - things behave weirdly below this
 		this.paceFactor = Math.max(this.paceFactor, 0.1);
 
+		const smart = g.get("smartLateGame");
+
 		// sdPerSqrtTime was measured in simulated games with default settings, and more possessions mean the margin changes more. sdNoTime is higher than measured, so coaches don't empty the bench at the end of games that were competitive until late. With these values, starters begin to rest with about a 24 point lead and 9 minutes left, 19 and 4, or 15 and 30 seconds, and they fully rest with about a 35 point lead and 12 minutes left or 24 and 3. A 15 point lead with 6 minutes left is not garbage time at all.
 		this.garbageTime = new GarbageTime(
 			{
-				sdPerSqrtTime: 2.1 * Math.sqrt(this.paceFactor),
-				sdNoTime: 4.5,
-				zStart: 3.15,
-				zFull: 4.1,
+				sdPerSqrtTime: (smart ? 2.8 : 2.1) * Math.sqrt(this.paceFactor),
+				sdNoTime: smart ? 3.5 : 4.5,
+				zStart: smart ? 2.25 : 3.15,
+				zFull: smart ? 5.2 : 4.1,
 			},
 			teams,
 		);
@@ -1795,6 +1801,7 @@ class GameSim extends GameSimBase {
 			}
 		}
 
+		const read = this.readSituation();
 		const timeoutAdvancesBall = this.timeoutAdvancesBall();
 		const possessionStartsInFrontcourt =
 			this.prevPossessionOutcome === "orb" ||
@@ -1810,7 +1817,16 @@ class GameSim extends GameSimBase {
 			const pointDifferential =
 				this.team[this.o].stat.pts - this.team[this.d].stat.pts;
 			let takeTimeout = false;
-			if (pointDifferential === 0) {
+			if (read) {
+				const live = this.prevPossessionOutcome;
+				takeTimeout =
+					Math.random() <
+					read.situation.timeout(
+						this.t,
+						read.lead,
+						live === "drb" || live === "stl",
+					);
+			} else if (pointDifferential === 0) {
 				if (this.t <= 10) {
 					takeTimeout = true;
 				}
@@ -1864,12 +1880,28 @@ class GameSim extends GameSimBase {
 			}
 		}
 
+		// With the horn in mind, who takes the shot and when is settled first: they
+		// can lose the ball any time until then.
+		const plan = read
+			? this.planShot(
+					read,
+					clockFactor,
+					possessionStartsInFrontcourt,
+					!tipInFromOutOfBounds && !lateGamePutBack,
+				)
+			: undefined;
+
 		// Simulate backcourt events, only if necessary
 		if (!possessionStartsInFrontcourt) {
 			// Turnover in backcourt? Actually for possessions starting in backcourt, currently this simulates
 			if (this.t > 0.2 && Math.random() < this.probTov()) {
 				let dt;
-				if (this.t < 8 || clockFactor === "intentionalFoul") {
+				if (plan?.seconds !== undefined && clockFactor !== "intentionalFoul") {
+					dt = Math.max(
+						Math.min(1, this.t / 2),
+						plan.seconds * Math.sqrt(Math.random()),
+					);
+				} else if (this.t < 8 || clockFactor === "intentionalFoul") {
 					dt = uniform(0.1, Math.min(this.t, 5));
 				} else {
 					dt = uniform(1, 8);
@@ -1884,12 +1916,7 @@ class GameSim extends GameSimBase {
 			}
 		}
 
-		const read = this.readSituation();
-		const shooter = this.pickPlayer(
-			"usage",
-			this.o,
-			1.25 + (read?.last ? read.situation.stars(this.t, read.lead) : 0),
-		);
+		const shooter = plan?.shooter ?? this.pickPlayer("usage", this.o, 1.25);
 
 		// Non-shooting foul?
 		if (
@@ -1949,28 +1976,11 @@ class GameSim extends GameSimBase {
 		}
 
 		// Run back at them before they are set?
-		let fastBreak = this.fastBreak(shooter, clockFactor);
-
-		// When should the shot go up, with the horn in mind?
-		let shotAt: number | undefined;
-		if (read && !tipInFromOutOfBounds && !lateGamePutBack) {
-			const seconds = read.situation.shotTime({
-				t: this.t,
-				lead: read.lead,
-				last: read.last,
-				soonest: possessionStartsInFrontcourt ? 1 : 3,
-				latest: Math.min(this.shotClock - 1, this.t - 0.1),
-				mean: possessionStartsInFrontcourt
-					? FRONTCOURT_MEAN
-					: BRING_UP_MEAN + SMART_SET_MEAN,
-				sd: 5,
-				fastBreak: fastBreak?.dt,
-			});
-			if (seconds !== undefined && seconds !== fastBreak?.dt) {
-				fastBreak = undefined;
-				shotAt = this.t - seconds;
-			}
-		}
+		const fastBreak = plan
+			? plan.fastBreak
+			: this.fastBreak(shooter, clockFactor);
+		const shotAt =
+			plan?.seconds === undefined ? undefined : this.t - plan.seconds;
 
 		// Time to advance ball to frontcourt
 		if (!possessionStartsInFrontcourt && !fastBreak?.dt) {
@@ -1997,6 +2007,47 @@ class GameSim extends GameSimBase {
 			fastBreak,
 			shotAt,
 		);
+	}
+
+	// Who takes the shot, and - if the end of the period has a say in it - how
+	// many seconds from now (see situation.ts)
+	planShot(
+		read: NonNullable<ReturnType<GameSim["readSituation"]>>,
+		clockFactor: ClockFactor,
+		possessionStartsInFrontcourt: boolean,
+		timed: boolean,
+	) {
+		const shooter = this.pickPlayer(
+			"usage",
+			this.o,
+			1.25 + (read.last ? read.situation.stars(this.t, read.lead) : 0),
+		);
+		const fastBreak = this.fastBreak(shooter, clockFactor);
+
+		const mean =
+			SET_OVER +
+			(!possessionStartsInFrontcourt
+				? BRING_UP_MEAN + SMART_SET_MEAN
+				: this.prevPossessionOutcome === "timeout"
+					? AFTER_TIMEOUT_MEAN
+					: FRONTCOURT_MEAN);
+		const seconds = timed
+			? read.situation.shotTime({
+					t: this.t,
+					lead: read.lead,
+					last: read.last,
+					soonest: possessionStartsInFrontcourt ? 1 : 3,
+					latest: Math.min(this.shotClock - 1, this.t - 0.1),
+					mean,
+					sd: 5,
+					fastBreak: fastBreak?.dt,
+				})
+			: undefined;
+		if (seconds === undefined || seconds === fastBreak?.dt) {
+			return { shooter, fastBreak };
+		}
+
+		return { shooter, seconds };
 	}
 
 	// The ball won live, with time to run: the shot he is going for, and - on a
@@ -2999,7 +3050,12 @@ class GameSim extends GameSimBase {
 		for (let i = 0; i < amount; i++) {
 			this.recordStat(this.o, p, "fta");
 
-			if (Math.random() < ftp) {
+			const read = i === amount - 1 ? this.readSituation() : undefined;
+			const onPurpose =
+				read?.last === true &&
+				Math.random() < read.situation.missOnPurpose(this.t, read.lead);
+
+			if (!onPurpose && Math.random() < ftp) {
 				// Between 60% and 90%
 				this.recordStat(this.o, p, "ft");
 				this.flowKind = "ft";
@@ -3032,7 +3088,7 @@ class GameSim extends GameSimBase {
 			this.isClockRunning = false;
 		} else {
 			this.isClockRunning = true;
-			outcome = this.doReb();
+			outcome = this.doReb(true);
 		}
 
 		return outcome;
@@ -3107,7 +3163,7 @@ class GameSim extends GameSimBase {
 		}
 	}
 
-	doReb() {
+	doReb(afterFt?: boolean) {
 		let p;
 
 		if (this.t === 0) {
@@ -3124,12 +3180,15 @@ class GameSim extends GameSimBase {
 			return this.doOutOfBounds(0.1);
 		}
 
-		if (
+		let probDrb =
 			(0.75 * (2 + this.team[this.d].compositeRating.rebounding)) /
-				(g.get("orbFactor") *
-					(2 + this.team[this.o].compositeRating.rebounding)) >
-			Math.random()
-		) {
+			(g.get("orbFactor") * (2 + this.team[this.o].compositeRating.rebounding));
+		const read = afterFt ? undefined : this.readSituation();
+		if (read?.last) {
+			probDrb = 1 - (1 - probDrb) * read.situation.crash(this.t, read.lead);
+		}
+
+		if (probDrb > Math.random()) {
 			p = this.pickPlayer("rebounding", this.d, 3);
 			this.recordStat(this.d, p, "drb");
 			this.playByPlay.logEvent({

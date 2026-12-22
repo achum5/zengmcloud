@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1820,
+		date: "2026-12-22",
+		text: "Smart Late Game (League Settings, off unless your league turns it on) goes further: with minutes left, teams behind hurry and teams ahead run the clock, more and more as time runs out. Coaches call timeouts late the way NBA coaches do, teams crash the boards for a last chance, miss a free throw on purpose when that's all that's left, and starters sit sooner once a game is decided.",
+	},
+	{
 		n: 1819,
 		date: "2026-12-22",
 		text: "The X that closes the Nightly Recap, its video and a few other pop-ups shows up white again in the dark theme, instead of black on black.",

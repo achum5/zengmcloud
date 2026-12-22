@@ -3401,7 +3401,7 @@ export const settings: Setting[] = (
 						name: "Smart Late Game",
 						type: "bool",
 						description:
-							"Teams hold for the last shot, go two for one, foul and shoot threes when they need to, and lean on their best player in close games.",
+							"Teams hold for the last shot, go two for one, hurry when they're behind and run the clock when they're ahead, foul and shoot threes when they need to, and lean on their best player in close games.",
 					},
 				] as Setting[])
 			: []),

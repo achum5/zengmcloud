@@ -5,13 +5,16 @@
 // whether to foul, how much to lean on the best man - so holding for the last
 // shot, going two for one, running time off the clock, hurrying, and fouling to
 // get the ball back all come out of the same numbers. None has a rule of its own.
+// What those numbers can't say (a timeout has no worth in them, nor does getting
+// back on defense) is told by how often real teams do it, by score and clock.
 //
 // In the last period (and overtime) the worth is the chance of winning; before
 // that it is the points still to be won in the period.
 //
 // Fit to 2,460 real games (NBA play-by-play, 2022-24): how much less a shot is
 // worth as the horn nears, and how far teams go with what a choice is worth
-// (SHOT_TIME, NEED_THREE, FOUL, PATIENCE and STARS below). By score and seconds
+// (SHOT_TIME, NEED_THREE, FOUL, PATIENCE and STARS below), and how often they
+// call time and get their own miss back (TIMEOUT, CRASH). By score and seconds
 // left it fouls about as often as they do, shoots about as soon, and goes for as
 // many threes.
 //
@@ -64,18 +67,28 @@ const NO_CHANCE = 1e-5;
 const AS_GOOD_AS_WON = 2e-3;
 
 // The end of the period has a say in when the shot goes up from here
-// [seconds]: in the last period, and before it.
-const LOOKS_AHEAD = { last: 300, other: 60 };
+// [seconds]: all through the last period, and before it from just before two for
+// one (NBA teams that win the ball sooner than that shoot as they always do: a
+// three for two is worth next to nothing, as the trips in between take the time
+// they take).
+const LOOKS_AHEAD = { last: MAX_SECONDS, other: 48 };
 
 // How far a choice goes with what it is worth (0 = not at all): log odds of
 // winning, or points in a period that isn't the last.
-const SHOT_TIME = { last: 8, other: 15 };
+const SHOT_TIME = { last: 6.5, other: 15 };
 const NEED_THREE = 1.6;
 const FOUL = 1 / 3;
 
-// Late in the last period every team works longer for its shot [seconds], and
-// longer still by how much a point is worth (next to EARLY_STAKES).
-const PATIENCE = { always: 1.6, stakes: 20 };
+// How much longer than usual a team works for its shot in the last period
+// [seconds], beyond what waiting is worth: every team a little, more as the end
+// nears (fading over `fades` seconds left) and by how much a point is worth (next
+// to EARLY_STAKES). Ahead, the clock is its friend, and it runs it; behind, it
+// hurries.
+const PATIENCE = {
+	always: { most: 1.44, fades: 1125 },
+	lead: { most: 4, fades: 114 },
+	stakes: 17.6,
+};
 
 // Now and then the shot is simply there, whatever the clock says
 const TAKES_WHAT_COMES = 0.1;
@@ -86,6 +99,27 @@ const STARS = 16;
 
 // What a point is worth as the last period begins (chance of winning)
 const EARLY_STAKES = 0.045;
+
+// How often the team with the ball takes a timeout as it wins it, to set
+// something up from the front court (log odds): seldom with minutes left and
+// more as they run out, most a basket down, hardly ever once the game is out of
+// reach either way - which takes less of a lead the less time there is - and
+// less off a rebound or a steal, with the other team not set.
+const TIMEOUT = {
+	most: 0.8,
+	perMinute: -1.97,
+	lead: { atHorn: -1.2, perMinute: -1.9 },
+	inReach: { atHorn: 2.9, perMinute: 8.6 },
+	live: -1.1,
+};
+
+// Down two or three with a free throw left and no time to get the ball back,
+// he misses it on purpose
+const MISS_ON_PURPOSE = { seconds: 6, share: 0.85 };
+
+// How much likelier the offense is to get to a miss as time runs out on a game
+// within a basket or two: there is no getting back to do.
+const CRASH = { most: 0.9, fades: 40, lead: -1.5, inReach: 5 };
 
 const clamp = (x: number, min: number, max: number) =>
 	x < min ? min : x > max ? max : x;
@@ -266,6 +300,9 @@ export class Situation {
 			return;
 		}
 
+		// (On a bell curve, this much a second is a shot that much later)
+		const patience = last ? this.patience(t, lead) / sd ** 2 : 0;
+
 		const worth = (seconds: number) => {
 			const left = Math.max(0, t - seconds);
 			if (!last) {
@@ -273,18 +310,15 @@ export class Situation {
 			}
 			const two = this.chanceFrom(left, lead, false);
 			return (
+				patience * seconds +
 				SHOT_TIME.last *
-				odds(
-					this.rules.threePointers
-						? Math.max(two, this.chanceFrom(left, lead, true))
-						: two,
-				)
+					odds(
+						this.rules.threePointers
+							? Math.max(two, this.chanceFrom(left, lead, true))
+							: two,
+					)
 			);
 		};
-
-		const usually =
-			mean +
-			(last ? PATIENCE.always + PATIENCE.stakes * this.stakes(t, lead) : 0);
 
 		// (Next to the first, so that nothing overflows)
 		const base = worth(soonest);
@@ -292,7 +326,7 @@ export class Situation {
 		let usual = 0;
 		let total = 0;
 		for (let seconds = soonest; seconds <= latest; seconds++) {
-			const prior = Math.exp(-(((seconds - usually) / sd) ** 2) / 2);
+			const prior = Math.exp(-(((seconds - mean) / sd) ** 2) / 2);
 			const weight = prior * Math.exp(worth(seconds) - base);
 			usual += prior;
 			total += weight;
@@ -344,6 +378,50 @@ export class Situation {
 		const point =
 			(this.at(this.win, t, lead + 1) - this.at(this.win, t, lead - 1)) / 2;
 		return Math.max(0, point - EARLY_STAKES);
+	}
+
+	// Seconds longer than usual it works for its shot
+	private patience(t: number, lead: number) {
+		const { always, lead: ahead, stakes } = PATIENCE;
+		return (
+			always.most * Math.exp(-t / always.fades) +
+			Math.tanh(lead / 1.2) * ahead.most * Math.exp(-t / ahead.fades) +
+			stakes * this.stakes(t, lead)
+		);
+	}
+
+	// How often the team that has just won the ball calls time (`live`: off a
+	// rebound or a steal)
+	timeout(t: number, lead: number, live: boolean) {
+		const minutes = t / 60;
+		const { lead: best, inReach } = TIMEOUT;
+		const away =
+			(lead - best.atHorn - best.perMinute * minutes) /
+			(inReach.atHorn + inReach.perMinute * minutes);
+		const x =
+			TIMEOUT.most +
+			TIMEOUT.perMinute * minutes -
+			away ** 2 +
+			(live ? TIMEOUT.live : 0);
+		return 1 / (1 + Math.exp(-x));
+	}
+
+	// How often the last free throw is missed on purpose
+	missOnPurpose(t: number, lead: number) {
+		return t < MISS_ON_PURPOSE.seconds && (lead === -2 || lead === -3)
+			? MISS_ON_PURPOSE.share
+			: 0;
+	}
+
+	// How many offensive rebounds there are, next to any other time
+	crash(t: number, lead: number) {
+		return (
+			1 +
+			CRASH.most *
+				Math.exp(
+					-t / CRASH.fades - ((lead - CRASH.lead) / CRASH.inReach) ** 2 / 2,
+				)
+		);
 	}
 
 	// Added to how much the ball finds the best man, by what a point is worth
