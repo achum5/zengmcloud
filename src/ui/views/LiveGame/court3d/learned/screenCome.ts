@@ -167,3 +167,15 @@ export const walkBy = (ts: number, d: number, u: number): number => {
 		e > 0 ? cell(ii, j) * (1 - e) + cell(ii, j + 1) * e : cell(ii, j);
 	return a > 0 ? row(i) * (1 - a) + row(i + 1) * a : row(i);
 };
+
+// A SCREEN NO SOONER THAN ITS SCREENER COULD BE THERE: the fewest tenths one
+// NBA screener in ten had left till a ball screen from DUE_FT ft off its spot
+// (60 SportVU games). Ours were often planned nearer than that: 46 in 100
+// planned were never set, the time come and the screener still on his way.
+const DUE_FT = [2.5, 4, 6, 8.5, 12, 16, 22, 28];
+const DUE_IN = [1, 3, 5, 8, 11, 14, 18, 22];
+export const dueIn = (ft: number): number => {
+	const [b, a] = between(DUE_FT, ft);
+	const lo = DUE_IN[b]!;
+	return Math.round(a > 0 ? lo + (DUE_IN[b + 1]! - lo) * a : lo);
+};

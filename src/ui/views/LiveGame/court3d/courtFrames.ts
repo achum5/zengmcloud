@@ -164,7 +164,7 @@ import {
 	SHOT_LOW,
 	shotClockText,
 } from "./scoreBug.ts";
-import { makeActors } from "./acting.ts";
+import { easedAt, makeActors } from "./acting.ts";
 import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
@@ -175,6 +175,8 @@ import {
 	arenaAim,
 	arenaKindAt,
 	ballWatchedAt,
+	type BenchMan,
+	benchStates,
 	closeUpAim,
 	crowdAt,
 	crowdLagAt,
@@ -1421,27 +1423,35 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// (For the frame rate meter: the moment worked out.)
 		const evalMs = performance.now() - evalFrom;
-		// Those working the game. The final horn gone, all of them and the
-		// players at their ease with each other, as in a scene.
+		// Those working the game. The final horn gone, or a break on, all of
+		// them, the players and the bench are at their ease with each other, as
+		// in a scene (see acting.ts) - back at play, each out of it.
 		const works = crewAt(
 			tl,
 			staged.t,
 			p.authored?.crew ? lk.sceneCrew : lk.crew,
 		);
-		const over = !staging && isFinal(tl, staged.t);
-		const eased = over
-			? s.actors.act(
-					staged.t,
-					[...staged.players, ...works.states],
-					staged.ball,
-				)
-			: undefined;
-		const moment = eased
-			? { ...staged, players: eased.slice(0, staged.players.length) }
-			: staged;
-		const working = eased
-			? { ...works, states: eased.slice(staged.players.length) }
-			: works;
+		let moment = staged;
+		let working = works;
+		let bench: BenchMan[] | undefined;
+		const atEase = !staging && easedAt(tl, staged.t);
+		if (!staging && (atEase || s.actors.any())) {
+			const sat = benchStates(
+				{ tl, roster: game.roster, now, moment: staged },
+				new Set(staged.players.map((q) => q.pid)),
+			);
+			const n = staged.players.length;
+			const m = n + works.states.length;
+			const all = s.actors.act(
+				staged.t,
+				[...staged.players, ...works.states, ...sat.map((q) => q.st)],
+				staged.ball,
+				atEase,
+			);
+			moment = { ...staged, players: all.slice(0, n) };
+			working = { ...works, states: all.slice(n, m) };
+			bench = sat.map((q, i) => ({ ...q, st: all[m + i]! }));
+		}
 		if (!staging && !replay && !pc.paused) {
 			// (Not into a frame still worked out as just cut to: see
 			// fromCut.)
@@ -1837,6 +1847,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
 				: {}),
+			...(bench ? { bench } : {}),
 			crew: [...working.states, ...(scene?.cast ?? [])].flatMap((st) => {
 				const c = cr.crewLooks.get(st.pid);
 				return c

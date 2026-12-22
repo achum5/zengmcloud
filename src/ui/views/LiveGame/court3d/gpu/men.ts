@@ -2382,6 +2382,8 @@ export type ManReady = {
 	// radius, px; 0: his head as the page draws it).
 	head: Float32Array;
 	headR: number;
+	// (His neck as posed: his head turned on it between - see headTurned.)
+	neck?: Parameters<typeof headPose>[0];
 	// His parts as rods, as posed, and the way to the key light (his frame):
 	// his own shade on him worked out from them (see meshOcclude.ts) - so
 	// much of it (see SHADE_TALL).
@@ -2537,25 +2539,50 @@ export const readyMan = (
 	keyWay([tw.f, tw.s, tw.u], [rt.f, rt.s, rt.u], [0, 0, 1], r.key, r.lit);
 	// (His face has one only where they are wanted: see look.ts `head3d`.)
 	r.headR = 0;
-	const neck = rig.posed[HEAD_BONE];
 	// (In a cap, only if his head with depth has it on - see capGeo.ts.)
 	const deep = look.head?.deep;
-	if (deep && neck && headWithDepth(look)) {
-		headPose(
-			neck.fr,
-			neckLook(st),
-			bowOf(b.q, body),
-			headOf(st, body, b.q),
-			body.headR,
-			r.head,
-			deep.size,
-		);
+	r.neck = rig.posed[HEAD_BONE]?.fr;
+	if (deep && r.neck && headWithDepth(look)) {
+		headOnNeck(r, st, deep.size);
 		r.headR = body.headR * b.k * (deep.size?.k ?? 1);
 	}
 	// His pieces as posed, a row of numbers (see BONE): `bones`, on the card
 	// with the rest of the men's (see menRows).
 	rowOf(r, meshTurns(rig.posed, body.H), rig.posed);
 	return r;
+};
+// His head on his neck, turned as `st` has it.
+const headOnNeck = (
+	r: ManReady,
+	st: PlayerState,
+	size: Parameters<typeof headPose>[6],
+) => {
+	const { b, body, neck } = r;
+	if (!neck) {
+		return;
+	}
+	headPose(
+		neck,
+		neckLook(st),
+		bowOf(b.q, body),
+		headOf(st, body, b.q),
+		body.headR,
+		r.head,
+		size,
+	);
+};
+// Not made ready again this frame (see scene.ts readied), but looking round:
+// his head only, on the body he has.
+const HEAD_LEAST = 0.15;
+export const headTurned = (r: ManReady, st: PlayerState): void => {
+	const deep = r.look.head?.deep;
+	if (
+		deep &&
+		r.headR > 0 &&
+		Math.abs((st.look ?? 0) - (r.st.look ?? 0)) > HEAD_LEAST
+	) {
+		headOnNeck(r, st, deep.size);
+	}
 };
 // (Each man's row, filled as he is made ready: see menRows.)
 const rowsOf = new WeakMap<ManReady, Float32Array>();
@@ -2714,7 +2741,7 @@ export const menRows = (
 		gl.bindTexture(gl.TEXTURE_2D_ARRAY, g.tables);
 		massed.sort((a, b) => a - b);
 		// (Each run of them in one go.)
-		for (let i = 0; i < massed.length; ) {
+		for (let i = 0; i < massed.length;) {
 			let j = i + 1;
 			while (j < massed.length && massed[j] === massed[j - 1]! + 1) {
 				j += 1;

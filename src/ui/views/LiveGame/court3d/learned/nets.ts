@@ -281,6 +281,9 @@ export type Settings = {
 	// his draw he may be, PLACE_BAND if unsaid.)
 	placeW?: number;
 	placeBand?: number;
+	// (How hard the man on the one a pass goes to next is kept to leaving
+	// him before it as NBA men did - nextOff.ts; NEXT_W if unsaid, 0 off.)
+	nextW?: number;
 	// (How hard the man on the one a pass goes to next is kept to going back
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)

@@ -897,6 +897,10 @@ export type Frame = {
 	// Its men stood for their pictures (see studio.ts): their faces at
 	// rest, their eyes to the lens - no blink, nothing to look at.
 	posed?: true;
+	// Those on the bench, if worked out already - at a break, as they are
+	// with the men in the huddle (see acting.ts); else as they sit watching
+	// (see benchStates).
+	bench?: BenchMan[];
 	// The officials, the coaches and the photographers (see crew.ts), and
 	// any of their cameras going off. (`extra`: one of a scene's crowd of
 	// its own - see CrewMember.)
@@ -2607,11 +2611,12 @@ const sitDownState = (
 export type BenchFrame = Pick<Frame, "tl" | "roster" | "now"> & {
 	moment: { t: number };
 };
+export type BenchMan = { st: PlayerState; warm: boolean };
 export const benchStates = (
 	f: BenchFrame,
 	onFloor: Set<number>,
-): { st: PlayerState; warm: boolean }[] => {
-	const out: { st: PlayerState; warm: boolean }[] = [];
+): BenchMan[] => {
+	const out: BenchMan[] = [];
 	const t = f.moment.t;
 	const now = f.now ?? t;
 	const tl = f.tl;
@@ -3841,7 +3846,7 @@ export const drawFrame = (f: Frame) => {
 	ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
 	const onFloor = new Set(players.map((p) => p.pid));
-	const bench = benchStates(f, onFloor);
+	const bench = f.bench ?? benchStates(f, onFloor);
 	// Everybody drawn as a sprite, in what he wears - his new pictures made
 	// before anything is drawn, the men in the game first, nearest first
 	// (see prepareSprites).
