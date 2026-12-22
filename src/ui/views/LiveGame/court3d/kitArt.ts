@@ -115,6 +115,10 @@ export type KitFit = {
 	trim: "game" | "picture";
 	trimWidth: number;
 	neckTrim: boolean;
+	// Its chest number's size measured down a flat drawing of the jersey (a
+	// strip from before the wider range), not set to look right on a man:
+	// see chestSizeOf.
+	drawn?: boolean;
 	// No names on its back (most college jerseys): his number only.
 	noName?: boolean;
 	// No number on his chest (lettering down the front in its place, as on
@@ -155,6 +159,25 @@ export const DEFAULT_FIT: KitFit = {
 	trimWidth: 1,
 	neckTrim: false,
 };
+
+// HOW BIG A REAL CHEST NUMBER IS on the court, whatever a picture was drawn
+// from: in 27 game photos taken from straight ahead, ten of them NBA
+// (2026-12-22), it stands 0.28 of the way from the bottom of the collar to
+// the waistband and 0.35 of the chest's width under the arms; between the two
+// on him (see ON_BACK in sculpt.ts), this much of LETTERING's size. What a
+// jersey with none set has.
+export const CHEST_USUAL = 0.72;
+export const COURT_FIT: KitFit = { ...DEFAULT_FIT, numberSize: CHEST_USUAL };
+// One measured down a flat drawing (KitFit.drawn) would come out small on
+// him, his jersey being wide for its length, and drawings differ more than
+// jerseys do: the usual one there measures CHEST_DRAWN, and one bigger or
+// smaller is that much (a power) nearer to the usual.
+const CHEST_DRAWN = 0.6;
+const CHEST_GIVE = 0.5;
+export const chestSizeOf = (fit: KitFit) =>
+	fit.drawn
+		? CHEST_USUAL * (fit.numberSize / CHEST_DRAWN) ** CHEST_GIVE
+		: fit.numberSize;
 
 export const ART_GUIDE = "#ff00ff";
 const isGuide = (r: number, g: number, b: number) =>
@@ -424,17 +447,16 @@ export const writeFit = (
 	fit: KitFit,
 ) => {
 	const S = ART_SETTINGS.size * scale;
-	// (No neck said: none left from before.)
-	if (!fit.neck) {
-		const x0 = (ART_SETTINGS.x + FIT_SQUARES * ART_SETTINGS.size) * scale;
+	const clear = (from: number, n: number) => {
+		const x0 = (ART_SETTINGS.x + from * ART_SETTINGS.size) * scale;
 		const y0 = ART_SETTINGS.y * scale;
 		for (let y = y0; y < y0 + S; y++) {
-			data.fill(
-				0,
-				(y * width + x0) * 4,
-				(y * width + x0 + NECK_SQUARES * S) * 4,
-			);
+			data.fill(0, (y * width + x0) * 4, (y * width + x0 + n * S) * 4);
 		}
+	};
+	// (No neck said: none left from before.)
+	if (!fit.neck) {
+		clear(FIT_SQUARES, NECK_SQUARES);
 	}
 	fitBytes(fit).forEach((b, i) => {
 		const x0 = (ART_SETTINGS.x + i * ART_SETTINGS.size) * scale;
@@ -449,6 +471,11 @@ export const writeFit = (
 			}
 		}
 	});
+	// (Its size still the drawing's: no square of the wider range, which says
+	// it was set on a man.)
+	if (fit.drawn) {
+		clear(FIT_KEYS.length + 2, 2);
+	}
 };
 
 // The KitFit in a lettered picture's pixels, if it has one.
@@ -512,6 +539,8 @@ export const readFit = (
 	if (across !== undefined && wideSize !== undefined) {
 		fit.numberAcross = clampTo((across - 128) / 127, -1, 1);
 		fit.numberSize = clampTo((wideSize * 2) / 255, NUMBER_SIZE_MIN, 2);
+	} else {
+		fit.drawn = true;
 	}
 	const wide = [4, 5, 6].map((i) => byteAt(FIT_KEYS.length + i));
 	if (wide.every((b) => b !== undefined)) {

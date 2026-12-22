@@ -17,6 +17,8 @@ import {
 	artAt,
 	artColor,
 	artScaleOf,
+	CHEST_USUAL,
+	chestSizeOf,
 	DEFAULT_FIT,
 	dressKit,
 	type KitFit,
@@ -31,7 +33,7 @@ import {
 	writeFit,
 } from "./kitArt.ts";
 import { bodyOf } from "./poses.ts";
-import { wrapsFor } from "./sculpt.ts";
+import { printedOf, wrapsFor } from "./sculpt.ts";
 
 const at = (
 	wrap: ReturnType<typeof wrapsFor>["jersey"],
@@ -238,6 +240,27 @@ describe("uniforms drawn from a picture", () => {
 		const old = readFit(data, W, scale)!;
 		assert.strictEqual(old.numberAcross, 0);
 		assert.closeTo(old.numberSize, 0.5, 0.01);
+
+		// Measured down a drawing, not set on a man: nearer the size a real one
+		// is, and still a drawing's with its other settings written again.
+		assert.strictEqual(read.drawn, undefined);
+		assert.strictEqual(old.drawn, true);
+		assert.isAbove(chestSizeOf(old), old.numberSize);
+		assert.isBelow(chestSizeOf(old), CHEST_USUAL);
+		writeFit(data, W, scale, { ...old, trimWidth: 1.5 });
+		const again = readFit(data, W, scale)!;
+		assert.strictEqual(again.drawn, true);
+		assert.closeTo(again.numberSize, old.numberSize, 0.01);
+		// Set on him, it is that size.
+		writeFit(data, W, scale, { ...old, numberSize: 0.9, drawn: undefined });
+		assert.closeTo(chestSizeOf(readFit(data, W, scale)!), 0.9, 0.01);
+	});
+
+	test("lettering goes by the jersey, not by how tall he is", () => {
+		const usual = printedOf(bodyOf());
+		assert.closeTo(printedOf(bodyOf(88)), usual, 0.03);
+		assert.isBelow(usual, 1.05);
+		assert.isAbove(usual, 0.9);
 	});
 
 	test("the number up top with the name under it, a real arch; an older strip keeps the narrow ones", () => {

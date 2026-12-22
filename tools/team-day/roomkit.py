@@ -8,7 +8,7 @@
 # picture of the light alone - the lightmap: no colors in it, so the team's
 # colors go on when the game draws it. Its own lights in the left half, the
 # team-colored ones (a cove, an LED strip - "cove" lights) in the right,
-# white.
+# white - or, in a room with none, no right half.
 #
 # Feet, Blender's frame: x, y along the floor, z up. The game's y is this
 # turned round (its frame is left-handed).
@@ -24,6 +24,10 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import onelight  # noqa: E402
+import roomfile  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 OUT = argv[0] if argv else "/tmp/team-day-room"
@@ -197,6 +201,195 @@ def rounded_rect(cx, cz, w, h, r, n=6):
     return pts
 
 
+def facing(n, up=(0, 0, 1)):
+    """The turn that puts z along n and y up it (as near as it can be)."""
+    z = Vector(n).normalized()
+    x = Vector(up).cross(z).normalized()
+    return Matrix((x, z.cross(x), z)).transposed()
+
+
+# THINGS THAT ARE NOT BOXES: a skin over a row of rings, a shape turned round
+# an axis, a stuffed pad, a cloth hung over something, and what a team
+# leaves lying about - its shoes, its bags, its tape.
+def loft(rings, mat, caps=(True, True), closed=True, mats=None, mat_of=None):
+    """A skin over `rings` (each as many points, one after the next in the
+    same order), its ends closed or not; `mats`: a material for each band;
+    `mat_of(k, i)`: for each face of it, the i-th round band k."""
+    vs = [[bm.verts.new(tuple(p)) for p in r] for r in rings]
+    n = len(vs[0])
+    made = []
+    for k, (a, b) in enumerate(zip(vs, vs[1:])):
+        for i in range(n if closed else n - 1):
+            j = (i + 1) % n
+            f = bm.faces.new((a[i], a[j], b[j], b[i]))
+            f.material_index = MAT_ID[mat_of(k, i) if mat_of else mats[k] if mats else mat]
+            made.append(f)
+    for ring_, on in ((vs[0], caps[0]), (vs[-1], caps[1])):
+        if on:
+            f = bm.faces.new(ring_)
+            f.material_index = MAT_ID[mat]
+            made.append(f)
+    if closed and all(caps):
+        bmesh.ops.recalc_face_normals(bm, faces=made)
+    return made
+
+
+def lathe(c, profile, mat, n=16, axis=(0, 0, 1), mats=None, caps=(True, True)):
+    """A shape turned round an axis through c: `profile`, (how far out, how
+    far up) from its foot to its top; `mats`, each band's own."""
+    A = Vector(axis).normalized()
+    a = A.orthogonal().normalized()
+    b = A.cross(a)
+    C = Vector(c)
+    rings = [[C + A * z + (a * math.cos(t) + b * math.sin(t)) * max(r, 1e-3) for t in (2 * math.pi * i / n for i in range(n))] for r, z in profile]
+    return loft(rings, mat, caps=caps, mats=mats)
+
+
+def torus(c, r0, r1, mat, n=24, m=6, normal=(0, 0, 1)):
+    """A ring r0 across to its middle, r1 thick."""
+    return lathe(c, [(r0 + r1 * math.cos(t), r1 * math.sin(t)) for t in (2 * math.pi * k / m for k in range(m + 1))], mat, n=n, axis=normal, caps=(False, False))
+
+
+def pad(c, size, mat, rot=None, r=0.12, puff=0.08, corner=3, piping=None, back=False, flat=0.12):
+    """A stuffed pad: a box of `size` with round edges (`r`), its top drawn
+    up by `puff` in the middle (its back too: `back`), as much of it as
+    `flat` level there; a bead round its seam."""
+    w, d, h = size
+    M = rot or Matrix.Identity(3)
+    C = Vector(c)
+    r = min(r, w / 2.1, d / 2.1)
+    e = min(r, h / 2) * 0.96
+
+    def edge(inset, z):
+        # (Over its edge, rounder the further in: no crease to its corners.)
+        rr = max(r - inset, 0.004) if inset <= e else min(min(w, d) / 2 - inset, r + inset * 0.9) * 0.98
+        return [C + M @ Vector((x, y, z)) for x, y in rounded_rect(0, 0, w - 2 * inset, d - 2 * inset, rr, n=corner)]
+
+    m = min(w, d) / 2
+    top = [(0.0, h / 2 - e), (e * 0.3, h / 2 - e * 0.3), (e, h / 2)]
+    top += [(e + (m - e) * (1 - flat) * k, h / 2 + puff * math.sin(math.pi / 2 * k)) for k in ((0.35, 0.7, 1) if puff > 0.03 else (0.6,))]
+    low = [(i, -z) for i, z in (top if back else top[:3])]
+    made = loft([edge(i, z) for i, z in reversed(low)] + [edge(i, z) for i, z in top], mat)
+    if piping:
+        pts = edge(-0.01, h / 2 - e)
+        tube([tuple(p) for p in pts + pts[:1]], 0.022, piping, n=5)
+    return made
+
+
+def pad_face(c, size, mat, rot=None, r=None):
+    """A flat picture of the logo on a pad's top, over its middle."""
+    M = rot or Matrix.Identity(3)
+    C = Vector(c)
+    return panel(tuple(C), tuple(M @ Vector((0, 0, 1))), tuple(M @ Vector((0, 1, 0))), size[0], size[1], mat, r, logo=r is None)
+
+
+def seat_back(at, W, rows, front, mat, mat_of=None):
+    """A seat's back, stuffed: `front`, its face from one side to the other
+    (how far across, of its half width W; how far out), laid row over row -
+    `rows`, (how high, how far out, how wide, how thick, how deep its shape
+    is there) - and closed behind. `at(u, v, z)`: its own frame (out of its
+    face, across, up). mat_of(k, i): between rows k and k + 1, the i-th
+    strip across, the last four its back."""
+    return loft([[at(u + d * deep, v * W * wide, z) for v, d in front] + [at(u - thick, W * wide * 0.86, z), at(u - thick - 0.03, 0, z), at(u - thick, -W * wide * 0.86, z)] for z, u, wide, thick, deep in rows], mat, mat_of=mat_of)
+
+
+def seat_pan(at, W, rows, top, mat, mat_of=None):
+    """Its cushion: `top`, its shape across; `rows` from its back to its
+    front, (how far forward, how high, how far down it goes)."""
+    return loft([[at(u, v * W, z0 + z) for v, z in top] + [at(u, W * 0.9, z0 + low), at(u, -W * 0.9, z0 + low)] for u, z0, low in rows], mat, mat_of=mat_of)
+
+
+def folded(c, size, mat, rot=None, folds=2):
+    """A towel or a shirt folded: a soft slab, its fold round at the front."""
+    w, d, h = size
+    M = rot or Matrix.Identity(3)
+    C = Vector(c)
+    each = h / folds
+    for k in range(folds):
+        z = -h / 2 + each * (k + 0.5)
+        prof = [(-d / 2, -each * 0.46), (d * 0.42, -each * 0.48), (d / 2, -each * 0.22), (d / 2, each * 0.22), (d * 0.42, each * 0.48), (-d / 2, each * 0.46)]
+        loft([[C + M @ Vector((x, y * k_, z + zz)) for y, zz in prof] for x, k_ in ((-w / 2, 0.97), (w / 2, 0.97))], mat)
+
+
+def tape_roll(c, mat, r=0.13, h=0.13, axis=(0, 0, 1), n=12):
+    """A roll of athletic tape: its hole, its wound side."""
+    lathe(c, [(r * 0.5, 0), (r, 0), (r, h), (r * 0.5, h), (r * 0.5, 0)], mat, n=n, axis=axis, caps=(False, False))
+
+
+def shoe(c, yaw, mat, sole="soleWhite", size=1.0, accent=None, left=False):
+    """A basketball shoe (its toe along yaw, its heel at c): the sole, the
+    upper drawn in from the toe to its collar, its tongue."""
+    R = Matrix.Rotation(yaw, 3, "Z") @ Matrix.Scale(size, 3)
+    C = Vector(c)
+    side = -1 if left else 1
+    # (Along it: how far, how wide each side of its line, how high, the
+    # line's own bend.)
+    shape = [(-0.02, 0.10, 0.36), (0.08, 0.145, 0.47), (0.26, 0.15, 0.44), (0.42, 0.155, 0.33), (0.6, 0.175, 0.245), (0.8, 0.18, 0.19), (0.94, 0.15, 0.15), (1.02, 0.07, 0.10)]
+
+    def cut(x, w, z0, z1, top):
+        bend = 0.05 * side * math.sin(min(1, max(0, x)) * math.pi * 0.9)
+        prof = [(-1, 0), (-1.02, 0.3), (-0.86, 0.72), (-top, 1), (top, 1), (0.86, 0.72), (1.02, 0.3), (1, 0)]
+        return [C + R @ Vector((x, bend + w * a, z0 + (z1 - z0) * b)) for a, b in prof]
+
+    loft([cut(x * 1.0, w * 1.06, 0.0, 0.1, 0.98) for x, w, _ in shape], sole)
+    top = [0.45, 0.42, 0.4, 0.42, 0.5, 0.5, 0.45, 0.4]
+    ms = [mat] * 7
+    if accent:
+        ms[0] = ms[4] = accent
+    loft([cut(x, w, 0.09, h, t) for (x, w, h), t in zip(shape, top)], mat, mats=ms)
+    # (The hole for his foot, dark, and the tongue up out of it.)
+    face([tuple(C + R @ Vector(p)) for p in ((0.03, -0.055, 0.46), (0.3, -0.06, 0.44), (0.3, 0.06, 0.44), (0.03, 0.055, 0.46))], "soleDark", normal=(0, 0, 1))
+    loft([[C + R @ Vector((x, y, z)) for y in (-0.055, 0.055)] + [C + R @ Vector((x + 0.03, y, z)) for y in (0.055, -0.055)] for x, z in ((0.44, 0.33), (0.31, 0.47), (0.27, 0.55))], mat)
+
+
+def shoes(c, yaw, mat, gap=0.36, **how):
+    """A pair, side by side, one a little ahead of the other."""
+    R = Matrix.Rotation(yaw, 3, "Z")
+    C = Vector(c)
+    for s in (-1, 1):
+        shoe(tuple(C + R @ Vector((0.05 * s, s * gap / 2, 0))), yaw + 0.09 * s, mat, left=s > 0, **how)
+
+
+def duffel(c, yaw, mat, strap, size=(2.0, 1.0, 0.95), end=None):
+    """A soft bag lying full, its straps over it, a zip along its top."""
+    R = Matrix.Rotation(yaw, 3, "Z")
+    C = Vector(c)
+    l, w, h = size
+    n = 12
+
+    def ring_(x, k):
+        out = []
+        for i in range(n):
+            t = 2 * math.pi * (i + 0.5) / n
+            y, z = math.cos(t), math.sin(t)
+            # (Square under, round over: it lies on the floor.)
+            y = math.copysign(abs(y) ** 0.75, y)
+            z = math.copysign(abs(z) ** (0.45 if z < 0 else 0.85), z)
+            out.append(C + R @ Vector((x, y * w / 2 * k, h / 2 + z * h / 2 * (k if z > 0 else 1.0))))
+        return out
+
+    loft([ring_(x * l / 2, k) for x, k in ((-1.0, 0.8), (-0.93, 0.95), (-0.5, 1.03), (0, 0.97), (0.5, 1.03), (0.93, 0.95), (1.0, 0.8))], mat, mats=[end or mat] + [mat] * 4 + [end or mat])
+    for x in (-0.24, 0.24):
+        pts = []
+        for i in range(9):
+            t = math.pi * (0.02 + 0.96 * i / 8)
+            pts.append(tuple(C + R @ Vector((x * l, math.cos(t) * w * 0.52, h * (0.5 + 0.53 * math.sin(t))))))
+        for a, b in zip(pts, pts[1:]):
+            A, B = Vector(a), Vector(b)
+            X = R @ Vector((0.06, 0, 0))
+            face([tuple(A - X), tuple(A + X), tuple(B + X), tuple(B - X)], strap, toward=tuple(2 * (A + B) / 2 - C))
+    loop_ = [tuple(C + R @ Vector((-0.24 * l + 0.48 * l * i / 6, 0.16 * w, h + 0.03 + 0.3 * math.sin(math.pi * i / 6)))) for i in range(7)]
+    tube(loop_, 0.03, strap, n=5)
+    tube([tuple(C + R @ Vector((x * l, 0, h * 1.0))) for x in (-0.42, 0.42)], 0.018, "zip", n=4)
+
+
+def pull(c, out, along, mat, long=0.42, reach=0.09, r=0.022):
+    """A bent bar to pull a door or a drawer by: off the face along `out`,
+    its length along `along`."""
+    C, O, A = Vector(c), Vector(out).normalized() * reach, Vector(along).normalized() * long / 2
+    tube([tuple(C - A), tuple(C - A + O), tuple(C + A + O), tuple(C + A)], r, mat, n=5)
+
+
 # THE PICTURES IN IT, painted by the game when it draws it: a nameplate, a
 # jersey on its hanger, a board on the wall - each a slot of the room's
 # atlas (ATLAS px), its kind and which one of them it is. A face of the
@@ -362,6 +555,22 @@ def finish(name):
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
+    # (Smooth where the game draws it smooth: the light baked on it would
+    # show its faces otherwise. See roomfile.py corner_ways.)
+    me.calc_loop_triangles()
+    lt = me.loop_triangles
+    tris = np.zeros(len(lt) * 3, dtype=np.int32)
+    lt.foreach_get("vertices", tris)
+    loops = np.zeros(len(lt) * 3, dtype=np.int32)
+    lt.foreach_get("loops", loops)
+    co = np.zeros(len(me.vertices) * 3, dtype=np.float32)
+    me.vertices.foreach_get("co", co)
+    ways = roomfile.corner_ways(np.round(co.reshape(-1, 3) * 4096).astype(np.int64), tris.reshape(-1, 3))
+    of = np.zeros((len(me.loops), 3))
+    np.add.at(of, loops, ways.reshape(-1, 3))
+    of /= np.maximum(np.linalg.norm(of, axis=1), 1e-9)[:, None]
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), dtype=bool))
+    me.normals_split_custom_set(of.tolist())
     obj = bpy.data.objects.new(name, me)
     scene.collection.objects.link(obj)
     print(name, len(me.vertices), "verts", sum(len(p.vertices) - 2 for p in me.polygons), "tris")
@@ -569,6 +778,23 @@ def denoise(me, layers, R=5):
     return out
 
 
+def laid_down(me):
+    """Each triangle's corners, the way it faces at each, and where each is
+    on the lightmap (in texels, its rows down)."""
+    me.calc_loop_triangles()
+    n = len(me.loop_triangles)
+    corners, points = np.empty(n * 3, dtype=np.int64), np.empty(n * 3, dtype=np.int64)
+    me.loop_triangles.foreach_get("loops", corners)
+    me.loop_triangles.foreach_get("vertices", points)
+    co, lm = np.empty(len(me.vertices) * 3), np.empty(len(me.loops) * 2)
+    me.vertices.foreach_get("co", co)
+    me.uv_layers["lm"].data.foreach_get("uv", lm)
+    co, lm = co.reshape(-1, 3), lm.reshape(-1, 2)
+    ways = roomfile.corner_ways(np.round(co * 4096).astype(np.int64), points.reshape(-1, 3))
+    at = np.stack([lm[:, 0], 1 - lm[:, 1]], 1) * LM - 0.5
+    return co[points].reshape(n, 3, 3), ways, at[corners].reshape(n, 3, 2)
+
+
 def webp(path, rgb, quality=90):
     """The lightmap as a picture the game fetches (lossy: light is smooth)."""
     from PIL import Image
@@ -653,9 +879,9 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
     keys = ("base", "cove") if COVE else ("base",)
 
     # THE LIGHT KEPT from the last run (in OUT), if nothing it was baked
-    # from has changed - the mesh, where each face is in the lightmap, the
-    # materials, the lights: a spot moved or a picture's slot changed is
-    # written out again without the ten minutes of baking.
+    # from has changed - the mesh, the materials, the lights: a spot moved or
+    # a picture's slot changed is written out again without the ten minutes
+    # of baking.
     def stamp():
         h = hashlib.sha256()
 
@@ -668,7 +894,6 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         got(me.loops, "vertex_index", 1, np.int32)
         got(me.polygons, "loop_total", 1, np.int32)
         got(me.polygons, "material_index", 1, np.int32)
-        got(lm.data, "uv", 2, np.float32)
         said = [repr(MATS), LM, SAMPLES, ghost_from, round(fill, 6), tuple(round(c, 5) for c in scene.world.node_tree.nodes["Background"].inputs["Color"].default_value)]
         for o in sorted(lights, key=lambda o: o.name):
             d = o.data
@@ -682,7 +907,10 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
     if os.path.exists(kept_path) and not os.environ.get("REBAKE"):
         with np.load(kept_path) as z:
             if str(z["stamp"]) == key_now:
+                # (And where each face was on it: it isn't laid out the same
+                # way twice.)
                 kept = (z["base"], z["cove"])
+                lm.data.foreach_set("uv", z["lm"])
     if kept is not None:
         base, cove = kept
         print("light kept from the last run")
@@ -740,14 +968,19 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         t0 = time.time()
         base, cove = denoise(me, [base, cove])
         print("denoised", round(time.time() - t0, 1), "s")
-        np.savez_compressed(kept_path, stamp=key_now, base=base.astype(np.float16), cove=cove.astype(np.float16))
+        laid = np.empty(len(me.loops) * 2, dtype=np.float32)
+        lm.data.foreach_get("uv", laid)
+        np.savez_compressed(kept_path, stamp=key_now, lm=laid, base=base.astype(np.float16), cove=cove.astype(np.float16))
         base, cove = base.astype(np.float16).astype(np.float32), cove.astype(np.float16).astype(np.float32)
     bmax = float(np.percentile(base.max(axis=2), 99.7) * 1.15) or 1.0
     cmax = float(np.percentile(cove.mean(axis=2), 99.7) * 1.15) or 1.0
-    enc = lambda v, top: np.clip(np.round(255 * np.sqrt(np.clip(v / top, 0, 1))), 0, 255).astype(np.uint8)
-    pic = np.zeros((LM, 2 * LM, 3), dtype=np.uint8)
-    pic[:, :LM] = enc(base, bmax)
-    pic[:, LM:] = enc(cove.mean(axis=2, keepdims=True).repeat(3, axis=2), cmax)
+    seen = [np.sqrt(np.clip(base / bmax, 0, 1))]
+    if COVE:
+        seen.append(np.sqrt(np.clip(cove.mean(axis=2, keepdims=True).repeat(3, axis=2) / cmax, 0, 1)))
+    else:
+        cmax = 0.0
+    seen = onelight.one(*laid_down(me), seen)
+    pic = np.clip(np.round(255 * np.concatenate(seen, axis=1)), 0, 255).astype(np.uint8)
     stem = path[: -len(".bin.gz")] if path.endswith(".bin.gz") else path[: -len(".bin")]
     light_path = stem + "-light.webp"
     webp(light_path, pic)
@@ -813,6 +1046,6 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
         out += sk.tobytes()
     for s in SLOTS:
         out += struct.pack("<BBHHHHH", PIC_KINDS.index(s["kind"]), s["index"], 0, s["x"], s["y"], s["w"], s["h"])
-    with gzip.open(path, "wb", compresslevel=9) as f:
-        f.write(bytes(out))
+    out = roomfile.ready(bytes(out))
+    roomfile.kept(path, out)
     print("wrote", path, "points", nv, "tris", len(idx) // 3, "bytes", len(out), "gzipped", os.path.getsize(path), "light", light_path, os.path.getsize(light_path), "bmax", round(bmax, 4), "cmax", round(cmax, 4))

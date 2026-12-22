@@ -119,8 +119,19 @@ const pieceOf =
 				}
 			});
 		});
-const writeTurn = pieceOf(betweenFrames());
-const inTurn = pieceOf(betweenFrames());
+// (First, while a picture is kept under black till they are in - `held`, as
+// its court says: the men of a clip staged already, say. Come up without
+// them, theirs were put on a play or two later, seen.)
+const picturesHeld = new Set<() => boolean>();
+export const pictureHeldOnHeads = (held: () => boolean): (() => void) => {
+	picturesHeld.add(held);
+	return () => {
+		picturesHeld.delete(held);
+	};
+};
+const pictureHeld = () => [...picturesHeld].some((held) => held());
+const writeTurn = pieceOf(betweenFrames(undefined, pictureHeld));
+const inTurn = pieceOf(betweenFrames(undefined, pictureHeld));
 const tileTurn = pieceOf(betweenFrames());
 
 // And as a picture: written in its turn, then painted in its own - from

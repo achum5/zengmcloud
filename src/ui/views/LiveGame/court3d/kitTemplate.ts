@@ -23,13 +23,15 @@ import {
 	ART_W,
 	artAt,
 	type ArtWrap,
+	CHEST_USUAL,
+	COURT_FIT,
 	DEFAULT_FIT,
 	type KitArt,
 	templateSeen,
 	writeFit,
 } from "./kitArt.ts";
 import { bodyOf, type Body } from "./poses.ts";
-import { LETTERING, sculpt, wrapsFor } from "./sculpt.ts";
+import { LETTERING, printedOf, sculpt, wrapsFor } from "./sculpt.ts";
 
 // THE TEMPLATE A TEAM'S UNIFORM IS PAINTED ON (see kitArt.ts): the jersey's
 // and the shorts' panels, clear wherever they show on a player, magenta
@@ -170,16 +172,23 @@ export const kitTemplate = async (): Promise<PicCanvas> => {
 	const seen = templateSeen();
 	// His number on his chest; his name and number on his back.
 	const { jersey } = wrapsFor(bodyOf());
+	const printed = printedOf(bodyOf());
 	return templateOf(
 		seen,
 		(
 			[
-				[LETTERING.number, true],
+				[
+					{ ...LETTERING.number, size: LETTERING.number.size * CHEST_USUAL },
+					true,
+				],
 				[LETTERING.name, false],
 				[LETTERING.backNumber, false],
 			] as const
-		).map(([at, front]) => letteringBox(jersey, at, front)),
+		).map(([at, front]) =>
+			letteringBox(jersey, { ...at, size: at.size * printed }, front),
+		),
 		"SHORTS",
+		COURT_FIT,
 	);
 };
 
@@ -189,6 +198,7 @@ export const templateOf = (
 	seen: Uint8Array,
 	boxes: { x: number; y: number; w: number; h: number }[],
 	lower: string,
+	fit = DEFAULT_FIT,
 ): PicCanvas => {
 	const cv = makeCanvas();
 	cv.width = ART_W;
@@ -212,7 +222,7 @@ export const templateOf = (
 			}
 		}
 	}
-	writeFit(d, ART_W, 1, DEFAULT_FIT);
+	writeFit(d, ART_W, 1, fit);
 	g.putImageData(img, 0, 0);
 	g.fillStyle = ART_GUIDE;
 	g.strokeStyle = ART_GUIDE;
