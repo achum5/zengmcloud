@@ -337,25 +337,30 @@ export const getCollegeGameDays = async (season: number) => {
 		}
 		set.add(gid);
 	};
-	await collegeDayKeysOnDisk(season, "next", add);
+	// (The cache's first: heldTillSaved in db/Cache.ts.)
 	for (const game of await unflushedCollegeGames(season)) {
 		add(game.day, game.gid);
 	}
+	await collegeDayKeysOnDisk(season, "next", add);
 	return new Map([...gidsByDay].map(([day, gids]) => [day, gids.size]));
 };
 
 // The last day of a season with played games.
 export const lastCollegeGameDay = async (season: number) => {
 	let last: number | undefined;
+	const add = (day: number) => {
+		if (last === undefined || day > last) {
+			last = day;
+		}
+	};
+	// (The cache's first: heldTillSaved in db/Cache.ts.)
+	for (const game of await unflushedCollegeGames(season)) {
+		add(game.day);
+	}
 	await collegeDayKeysOnDisk(season, "prev", (day) => {
-		last = day;
+		add(day);
 		return true;
 	});
-	for (const game of await unflushedCollegeGames(season)) {
-		if (last === undefined || game.day > last) {
-			last = game.day;
-		}
-	}
 	return last;
 };
 

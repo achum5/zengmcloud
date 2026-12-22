@@ -1913,7 +1913,7 @@ const handleLiveGames = async (
 let lastLiveGamesPushed = "";
 let lastGoingInPushed: Record<number, LiveGameGoingIn> | undefined;
 const liveRows = createLiveRows({
-	getRow: (gid) => idb.cache.games.get(gid),
+	getRow: (gid) => idb.merged.games.get(gid),
 	getGoingIn: gamesGoingIn,
 	onLoaded: () => {
 		pushLiveGames();
@@ -2192,7 +2192,7 @@ const watchClockGame = async (game: LiveClockGame): Promise<boolean> => {
 	try {
 		if (followedBroadcastPayload?.startedAt !== startedAt) {
 			const boxScore = await idb.merged.games.get(gid);
-			const saved = await idb.cache.liveGamePlayByPlay.get(gid);
+			const saved = await idb.merged.liveGamePlayByPlay.get(gid);
 			const plays = saved
 				? {
 						playByPlay: saved.playByPlay as any[],
