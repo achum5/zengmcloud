@@ -1,5 +1,4 @@
 import { detailNow, onDetailChange } from "./detail.ts";
-import { coarseHere } from "./here.ts";
 import {
 	isCollegeGid,
 	isSchoolTid,
@@ -720,8 +719,9 @@ export const makeCourtLooks = ({
 							// (His face painted on a head of the mesh's own, if it
 							// has one: the court's drawn head on him otherwise.)
 							MESH_HEAD,
-							// (His head with depth: a trial - see gpu/look.ts.)
-							LOOK.head3d,
+							// (His head with depth - see gpu/look.ts - where games
+							// are drawn with them: see detail.ts `plain`.)
+							LOOK.head3d && (!!sc || !detailNow().plain),
 							// (A starter's first, with the officials': the men on
 							// the floor - then the benches.)
 							of.starters[team === 0 ? 0 : 1].includes(pid) ? 0 : 1,
@@ -1729,9 +1729,8 @@ export const makeCourtLooks = ({
 				leads
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
-			// (On a phone, a game's others round the floor with their drawn
-			// heads: none made with depth for them.)
-			const drawn = !sc && coarseHere();
+			// (With depth, or his drawing: as the players' - see above.)
+			const deep = LOOK.head3d && (!!sc || !detailNow().plain);
 			const rest = headSet("the crew round the floor", () => touch());
 			// (And the people at the back of a scene of its own - see crew.ts
 			// CrewMember `extra`.)
@@ -1756,7 +1755,7 @@ export const makeCourtLooks = ({
 							team?.colors,
 							false,
 							false,
-							LOOK.head3d && (withMen(m) || !drawn),
+							deep,
 							// (The officials on the floor with the starters - and
 							// those a scene is about -, the coaches with the
 							// benches; the rest of the crew after them.)
