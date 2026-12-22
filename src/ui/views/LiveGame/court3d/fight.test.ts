@@ -36,14 +36,18 @@ describe("3D game: misses fought for", () => {
 
 	test("off a hand, it goes as a tapped ball does: under gravity, no faster than a hand knocks one, to where he can be", () => {
 		const at = { x: 80, y: 27, z: 8.6 };
+		// (Whoever knocked it, up under it on the side away from the rim: the
+		// men it goes to behind him.)
+		const by = { spot: { x: 79.4, y: 27 }, peak: 2 };
 		let seen = 0;
+		let past = 0;
 		for (let s = LEG_LEAST; s <= 1.5; s += 0.05) {
 			for (const P of [
 				{ x: 78, y: 28 },
 				{ x: 74, y: 22 },
 				{ x: 66, y: 30 },
 			]) {
-				const to = looseTo(at, s, P, TAP);
+				const to = looseTo(at, s, P, TAP, by);
 				if (!to) {
 					continue;
 				}
@@ -61,9 +65,24 @@ describe("3D game: misses fought for", () => {
 				);
 				const vz = (end.z - at.z) / over + (GRAVITY * over) / 2;
 				assert.isTrue(vz >= -9 - 1e-6 && vz <= 13 + 1e-6, `${vz}`);
+				// (By his head as he comes down, not through it.)
+				let near = Infinity;
+				for (let u = 0.03; u < over; u += 0.03) {
+					const fell = (GRAVITY * u * u) / 2;
+					near = Math.min(
+						near,
+						Math.hypot(
+							at.x + ((end.x - at.x) * u) / over - by.spot.x,
+							at.y + ((end.y - at.y) * u) / over - by.spot.y,
+							at.z + vz * u - fell - Math.max(0, by.peak - fell) - 5.45,
+						),
+					);
+				}
+				past += near >= 0.8 ? 1 : 0;
 			}
 		}
 		assert.isAtLeast(seen, 40);
+		assert.isAtLeast(past / seen, 0.75);
 	});
 
 	test("the man the game gives the rebound to has it off the last of the hands on it", () => {

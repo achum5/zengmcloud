@@ -22111,6 +22111,7 @@ class Director {
 			s,
 			this.posAt(r, t),
 			tapOf(r, t, this.teamOf(h) === this.teamOf(r) ? "mate" : "other"),
+			{ spot: this.posAt(h, t), peak: Math.max(0, B.z - TIP_AT.u) },
 		);
 		if (!to) {
 			return undefined;

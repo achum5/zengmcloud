@@ -184,13 +184,42 @@ export type Loose = {
 	cost: number;
 };
 
-// (`P` where he is as it is knocked loose; `ways` how he may take it, any of
-// them if unsaid.)
+// NOT THROUGH THE MAN WHO KNOCKED IT. Whoever he is, he hangs right there
+// under it, an arm's length off, and comes down beside it: how near his head
+// it comes on its way at `v` for its first s seconds (squared, ft).
+export type Knocker = {
+	// Where he went up for it from, and how high he is as he gets to it.
+	spot: Pt;
+	peak: number;
+};
+// (The middle of his head, over his feet as he comes down; the ball by it
+// with an inch between them.)
+const HEAD_UP = 5.45;
+const HEAD_CLEAR = 0.85 * 0.85;
+const HEAD_STEP = 0.03;
+const HEAD_COST = 12;
+const byHisHead = (at: Pt3, v: Pt3, s: number, by: Knocker): number => {
+	const ax = at.x - by.spot.x;
+	const ay = at.y - by.spot.y;
+	let least = Infinity;
+	for (let u = HEAD_STEP; u < s; u += HEAD_STEP) {
+		const fell = (FALL * u * u) / 2;
+		const x = ax + v.x * u;
+		const y = ay + v.y * u;
+		const z = at.z + v.z * u - fell - Math.max(0, by.peak - fell) - HEAD_UP;
+		least = Math.min(least, x * x + y * y + z * z);
+	}
+	return least;
+};
+
+// (`P` where he is as it is knocked loose; `by` the man whose hand it comes
+// off; `ways` how he may take it, any of them if unsaid.)
 export const looseTo = (
 	at: Pt3,
 	s: number,
 	P: Pt,
 	tap: Tap,
+	by: Knocker,
 	ways?: readonly Taking[],
 ): Loose | undefined => {
 	const dx = P.x - at.x;
@@ -234,10 +263,17 @@ export const looseTo = (
 			return;
 		}
 		const goes = Math.abs(d - far - f) / s;
-		const cost =
+		let cost =
 			Math.abs(vz - tap.up) / UP_OFF +
 			Math.abs(v - tap.across) / ACROSS_OFF +
 			Math.max(0, goes - GOES) / GOES_OFF;
+		if (best && cost >= best.cost) {
+			return;
+		}
+		const out = { x: ux * v, y: uy * v, z: vz };
+		if (byHisHead(at, out, hop ? hop.fall : s, by) < HEAD_CLEAR) {
+			cost += HEAD_COST;
+		}
 		if (!best || cost < best.cost) {
 			best = {
 				how,

@@ -882,17 +882,18 @@ const tipFor = (
 	// Off the last hand on it (the first, or one after it) into his: from
 	// where he is as he goes, his way to it.
 	const last = (a: First, tips: BoardTip[], cost: number) => {
-		const { at, t } = tips.at(-1)!;
+		const by = tips.at(-1)!;
+		const { at, t } = by;
 		const s = (top - t) / 1000;
 		const tap = tapAt(tips.length - 1);
 		const leave = leaveFor(
 			ask,
-			(q) => looseTo(at, s, q, tap)?.spot ?? q,
+			(q) => looseTo(at, s, q, tap, by)?.spot ?? q,
 			a.A,
 			boxing(a.A),
 			false,
 		);
-		const to = looseTo(at, s, leave.P, tap);
+		const to = looseTo(at, s, leave.P, tap, by);
 		if (
 			!to ||
 			leave.pace > PACE_MOST ||
@@ -930,7 +931,14 @@ const tipFor = (
 					) {
 						continue;
 					}
-					const to = looseTo(a.tip.at, ms / 1000, q, tapAt(0), SECOND_WAYS);
+					const to = looseTo(
+						a.tip.at,
+						ms / 1000,
+						q,
+						tapAt(0),
+						a.tip,
+						SECOND_WAYS,
+					);
 					if (!to || Math.hypot(to.spot.x - q.x, to.spot.y - q.y) > TIP_NEAR) {
 						continue;
 					}

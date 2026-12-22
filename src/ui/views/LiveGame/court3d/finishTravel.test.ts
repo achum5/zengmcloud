@@ -54,7 +54,7 @@ test(
 );
 
 test(
-	"a dunk he does not hang on flies in, is slowed by the hit on the rim, and pulls up on the floor",
+	"a dunk he does not hang on flies in, is slowed by the hit on the rim, and eases off on the floor",
 	{ timeout: 60_000 },
 	async () => {
 		const { compile } = await import("./testGame.ts");
@@ -83,8 +83,12 @@ test(
 		// The hit on the rim takes some of it; nothing more does in the air.
 		assert.isBelow(fall, rise);
 		assert.closeTo(speed(0.69, 0.79), fall, Math.max(0.05, fall * 0.1));
-		// His feet back on the floor slow him.
-		assert.isBelow(speed(0.85, 0.95), fall * 0.7);
+		// Back on the floor he runs on out of it, easing off as NBA dunkers do
+		// (see director.ts EASE_OFF): slower at once, and half that and less
+		// some six tenths of a second after he is down.
+		const down = speed(0.85, 0.95);
+		assert.isBelow(down, fall);
+		assert.isBelow(speed(1.1, 1.2), fall * 0.5);
 	},
 );
 
