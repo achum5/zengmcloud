@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1781,
+		date: "2026-12-22",
+		text: "On the Real clock, each day now starts 30 minutes before its first game instead of always at 5 PM ET. Most nights that means less waiting for the first tip, and live games that play out a little slower.",
+	},
+	{
 		n: 1780,
 		date: "2026-12-22",
 		text: "The sideline reporter in 3D games no longer stands in front of the home bench talking into the mic while the game is on. The reporter sits courtside next to the bench, watches the game, and gets up for the interview after it. The suit is a real one now, and reporters, photographers and table crew have bodies that fit their faces.",

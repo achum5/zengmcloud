@@ -9,8 +9,8 @@ import { formatTip } from "./tipTimes.ts";
 
 // THE LEAGUE'S CLOCK, under auto play's "Real clock" (ScheduleRule mode
 // "clock"). A league day takes one of the schedule's stretches of real time -
-// 20 minutes, say - and its clock runs over it from 5 PM ET, or the day's
-// first tip if that's earlier, to midnight ET. Each game is simmed as the
+// 20 minutes, say - and its clock runs over it from half an hour before the
+// day's first tip to midnight ET. Each game is simmed as the
 // clock gets to its tip (tipTimes.ts), and the day ends at midnight
 // (game/dayClose.ts).
 //
@@ -18,6 +18,9 @@ import { formatTip } from "./tipTimes.ts";
 // three numbers the device in charge of simming shares with the room
 // (LeagueClock), so every device reads the same one.
 
+// How long before its first tip a day starts, and when one with no games to
+// tip does (a night only college plays, the trade deadline).
+export const CLOCK_LEAD = 30;
 export const CLOCK_OPENS = 17 * 60;
 export const CLOCK_CLOSES = 24 * 60;
 
@@ -26,8 +29,10 @@ export const CLOCK_CLOSES = 24 * 60;
 export type LeagueClock = ClockBlock & { fromEt: number };
 
 // Where a day's clock starts, from its games' tips.
-export const clockFrom = (tips: Iterable<number>) =>
-	Math.min(CLOCK_OPENS, ...tips);
+export const clockFrom = (tips: Iterable<number>) => {
+	const first = Math.min(...tips);
+	return first === Infinity ? CLOCK_OPENS : first - CLOCK_LEAD;
+};
 
 // Real milliseconds in one minute of the clock.
 export const msPerClockMinute = ({ opensAt, closesAt, fromEt }: LeagueClock) =>
@@ -110,8 +115,13 @@ export type ClockDay = {
 
 // The day the clock is on, and its stretch of real time. done: it ended
 // before its time was up (somebody simmed the day), and the next one starts
-// with the next stretch.
-export type ClockTurn = ClockBlock & { key: string; done: boolean };
+// with the next stretch. fromEt: where its clock started, which stays put
+// whatever becomes of its games since (missing on one kept from before this).
+export type ClockTurn = ClockBlock & {
+	key: string;
+	done: boolean;
+	fromEt?: number;
+};
 
 export type ClockStep =
 	// Nothing to do till then (undefined: till something changes).
@@ -172,14 +182,14 @@ export const planClock = ({
 				clock: {
 					opensAt: turn.opensAt,
 					closesAt: turn.closesAt,
-					fromEt: day.fromEt,
+					fromEt: turn.fromEt ?? day.fromEt,
 				},
 			};
 		}
 	}
 
 	if (turn === undefined && running && !day.atStop) {
-		turn = { ...block, key: day.key, done: false };
+		turn = { ...block, key: day.key, done: false, fromEt: day.fromEt };
 	}
 
 	if (turn === undefined || turn.done) {
@@ -206,7 +216,7 @@ export const planClock = ({
 	const clock: LeagueClock = {
 		opensAt: turn.opensAt,
 		closesAt: turn.closesAt,
-		fromEt: day.fromEt,
+		fromEt: turn.fromEt ?? day.fromEt,
 	};
 	let through: number | undefined;
 	let until = clock.closesAt;

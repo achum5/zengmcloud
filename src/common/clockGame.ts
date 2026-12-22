@@ -78,8 +78,9 @@ export const clockGame = (row: ClockRow): ClockGame | undefined => {
 // takes that much less.)
 //
 // The line between them is where the reel would begin to be slower than life:
-// a day of three hours, at 1x. (On shorter ones than that the whole game gets
-// further and further behind the clock: by minutes, at two hours.)
+// a day of two and a quarter hours or so, at 1x. (On shorter ones than that
+// the whole game gets further and further behind the clock: by minutes, at an
+// hour and a half.)
 const COURT_3D_MS_PER_MINUTE = 25_000;
 export const CLOCK_REEL_VIEW = "reel";
 export const clockGameView = ({
