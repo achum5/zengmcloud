@@ -1,4 +1,4 @@
-import type { V3 } from "../poses.ts";
+import type { Neck } from "../neck.ts";
 import type { HeadCast } from "../headCast.ts";
 import {
 	CAP,
@@ -53,6 +53,7 @@ import {
 	type CardsDrawn,
 	type CardsGl,
 	cardsDraw,
+	cardsReady,
 	cardsOnto,
 	cardsVao,
 } from "./hairCards.ts";
@@ -98,90 +99,23 @@ import { RIG, RIG_GLSL, RIG_MOUTH_GLSL, rigAtRest } from "../faceRig.ts";
 // (see meshGl.ts realLit). In place of his head's picture stood up on a
 // card (see scene.ts headsDraw), for a man whose face has one.
 
-// How much of the way to level his head is held whatever his neck does
-// (his eyes on the play, not on the floor as he leans into his stance -
-// not turned up to the camera: his eyes lead it to what he looks at, see
-// faceLife.ts HEAD_WITH_EYES); and how far it is tipped down, bowed right
-// over (degrees - see figure.ts bowOf).
-const HEAD_LEVEL = 0.8;
-const HEAD_BOW = 42;
 // (His face's drawing: crown to chin, 400 of its units, this many of his
 // head's radius - see figure.ts drawHead.)
 const FACE_TALL = 2.45;
-
-const unit3 = (v: V3, or: V3): V3 => {
-	const l = Math.hypot(v.f, v.s, v.u);
-	return l > 1e-9 ? { f: v.f / l, s: v.s / l, u: v.u / l } : or;
-};
-const mix3 = (a: V3, b: V3, t: number): V3 => ({
-	f: a.f + (b.f - a.f) * t,
-	s: a.s + (b.s - a.s) * t,
-	u: a.u + (b.u - a.u) * t,
-});
-const dot3 = (a: V3, b: V3) => a.f * b.f + a.s * b.s + a.u * b.u;
-// (`a` with none of `d` left in it.)
-const off3 = (a: V3, d: V3): V3 => {
-	const k = dot3(a, d);
-	return { f: a.f - d.f * k, s: a.s - d.s * k, u: a.u - d.u * k };
-};
 
 // WHERE HIS HEAD IS AND HOW IT IS TURNED, in his own frame (forward, his
 // side, up - feet): the middle of his face, and where a step across his
 // face's drawing, down it and out of it toward whoever looks at it each
 // take a point of his head (a faces.js unit each) - twelve numbers, into
-// `out`. `neck`: his neck as posed - along it, forward, his left (see
-// meshBody.ts poseBones); `look`: how far his head is turned on it
-// (degrees); `bow`: his head bowed (to 1)
-// or tipped back (to -1); `mid`: the middle of his head; `size`: his head
-// so much smaller than his drawing's, round the foot of its neck (see
-// HeadDeep `size`).
+// `out`. His skull as it is on his neck, and the middle of his head (see
+// neck.ts); `size`: his head so much smaller than his drawing's, round the
+// foot of its neck (see HeadDeep `size`).
 export const headPose = (
-	neck: { a: V3; f: V3; s: V3 },
-	look: number,
-	bow: number,
-	mid: V3,
+	{ skull: { a, f, s: l }, middle: mid }: Pick<Neck, "skull" | "middle">,
 	headR: number,
 	out: Float32Array,
 	size?: { k: number; y: number; z: number },
 ) => {
-	const th = (look * Math.PI) / 180;
-	const c = Math.cos(th);
-	const sn = Math.sin(th);
-	// (Turned the way the court's own head is - see figure.ts drawHead: to
-	// his right, as the degrees go up.)
-	const f0 = {
-		f: neck.f.f * c - neck.s.f * sn,
-		s: neck.f.s * c - neck.s.s * sn,
-		u: neck.f.u * c - neck.s.u * sn,
-	};
-	const fh = unit3({ f: f0.f, s: f0.s, u: 0 }, { f: 1, s: 0, u: 0 });
-	const want = { f: 0, s: 0, u: 1 };
-	let a = unit3(mix3(neck.a, want, HEAD_LEVEL), want);
-	let f = unit3(off3(f0, a), fh);
-	// (Bowed: the crown of his head forward, his face down.)
-	const tip = (Math.max(-1, Math.min(1, bow)) * HEAD_BOW * Math.PI) / 180;
-	if (tip !== 0) {
-		const ct = Math.cos(tip);
-		const st = Math.sin(tip);
-		const a1 = {
-			f: a.f * ct + f.f * st,
-			s: a.s * ct + f.s * st,
-			u: a.u * ct + f.u * st,
-		};
-		f = {
-			f: f.f * ct - a.f * st,
-			s: f.s * ct - a.s * st,
-			u: f.u * ct - a.u * st,
-		};
-		a = a1;
-	}
-	// (His left: as his neck has it, square to the other two.)
-	const l0 = {
-		f: neck.s.f * c + neck.f.f * sn,
-		s: neck.s.s * c + neck.f.s * sn,
-		u: neck.s.u * c + neck.f.u * sn,
-	};
-	const l = unit3(off3(off3(l0, a), f), { f: 0, s: 1, u: 0 });
 	const S0 = (FACE_TALL * headR) / 400;
 	const k = size?.k ?? 1;
 	const S = S0 * k;
@@ -2140,7 +2074,16 @@ export const headsDeepDraw = (
 			head.r > CAST_R * CAST_ASK || held(h, deep)
 				? nearOf(h, deep).deep
 				: undefined;
-		if (near && head.r > CAST_R) {
+		// (His cast till his hair's picture is in too: without it he went from
+		// his cast's cornrows to none, then to his own.)
+		const hair = near?.grown?.id;
+		if (
+			near &&
+			head.r > CAST_R &&
+			(hair === undefined ||
+				!Object.hasOwn(CARD_FILES, hair) ||
+				cardsReady(gl, h.cards, hair, near.first !== undefined))
+		) {
 			heads.push({ ...head, deep: near });
 		} else {
 			small.push({ cast: deep.cast, head });

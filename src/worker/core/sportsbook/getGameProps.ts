@@ -238,12 +238,19 @@ export type GamePropsBoard = {
 // available".
 export const getGameProps = async (
 	gid: number,
-): Promise<GamePropsBoard | undefined> => {
+): Promise<GamePropsBoard | undefined> => (await playedOut(gid))?.board;
+
+// The board, with the simulated games it was read off (parlayLinks.ts reads
+// how its picks go together off the same ones).
+type PlayedOut = { board: GamePropsBoard; simmed: SimmedGame };
+export const playedOut = async (
+	gid: number,
+): Promise<PlayedOut | undefined> => {
 	if (__SPORT !== "basketball") {
 		return undefined;
 	}
 	if (isCollegeGid(gid)) {
-		return getCollegeGameProps(gid);
+		return collegePlayedOut(gid);
 	}
 
 	const season = g.get("season");
@@ -332,7 +339,7 @@ export const getGameProps = async (
 		teamProps: teamPropRows(simTeam),
 	});
 
-	return {
+	const board: GamePropsBoard = {
 		gid,
 		home: side(home, homeSim),
 		away: side(away, awaySim),
@@ -347,14 +354,15 @@ export const getGameProps = async (
 				}
 			: undefined,
 	};
+	return { board, simmed };
 };
 
 // A college game's props (the college book, collegeLines.ts): its lines
 // from the efficiency ratings, the game played out under the college rules
 // with the schools as they'll tip off.
-const getCollegeGameProps = async (
+const collegePlayedOut = async (
 	gid: number,
-): Promise<GamePropsBoard | undefined> => {
+): Promise<PlayedOut | undefined> => {
 	const season = g.get("season");
 	const game = (await idb.cache.collegeSchedule()).find(
 		(row) => row.gid === gid,
@@ -413,7 +421,7 @@ const getCollegeGameProps = async (
 			teamProps: teamPropRows(simTeam),
 		};
 	};
-	return {
+	const board: GamePropsBoard = {
 		gid,
 		home: await side(game.homeTid, homeSim),
 		away: await side(game.awayTid, awaySim),
@@ -426,4 +434,5 @@ const getCollegeGameProps = async (
 				}
 			: undefined,
 	};
+	return { board, simmed };
 };

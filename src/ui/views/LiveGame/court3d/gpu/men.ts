@@ -9,13 +9,7 @@ import {
 } from "../clothMoves.ts";
 import { neckLook, type PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
-import {
-	bowOf,
-	headOf,
-	headRadius,
-	headWithDepth,
-	type Look,
-} from "../figure.ts";
+import { bowOf, headRadius, headWithDepth, type Look } from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
 import { printRound, sidesEndOf } from "../clothPrint.ts";
 import { ART_PANELS, ART_W, type KitArt } from "../kitArt.ts";
@@ -45,6 +39,7 @@ import {
 	meshRaised,
 	meshTrunkOf,
 	meshTurns,
+	turnNeck,
 	OVER_KIT_WEAR,
 	SHOE_PANEL,
 	SHOE_PART,
@@ -139,7 +134,9 @@ import { detailNow } from "../detail.ts";
 // sleeves and bands), and lit the same.
 
 const B = MESH_BONES.length;
-// (His head's piece: his neck, as posed - see meshBody.ts poseBones.)
+// (His skull's piece, the last of his neck's three - see meshBody.ts
+// turnNeck.)
+const NECK_FROM = MESH_BONES.indexOf("neck1");
 const HEAD_BONE = MESH_BONES.indexOf("head");
 // His reflection in the floor, lit as a render has him: all of it from the
 // floor to this far up him (of his height), none from this far - about as
@@ -172,8 +169,22 @@ const CREASE_KEY = 0.6;
 // its foot to all of it from so far up him (heights, at rest): his head
 // over it wherever the two come close, as what he wears is over his skin -
 // his jaw's own edge, smooth, the line between them.
-const NECK_UNDER = { most: 0.006, from: 0.745, to: 0.775 } as const;
+const NECK_UNDER = { most: 0.01, from: 0.75, to: 0.79 } as const;
 const NECK_K = MESH_KINDS.indexOf("neck");
+// HIS JERSEY'S TOP EDGE UNDER HIS NECK: in front that edge is painted his
+// skin (see tools/court3d-body/collar.py) and lies all but on his neck, the
+// two in and out of each other there. So the last of it, from `down` under
+// the edge up (heights; its level all but the same all round in front of
+// him, up by `per` for each so much further back), is drawn as if so much
+// further off - his own skin over it, and the line between the two where
+// they lie alike. (None of it behind `back`, where the edge is cloth.)
+const RIM_UNDER = {
+	most: 0.004,
+	down: 0.006,
+	at: 0.7447,
+	per: 0.137,
+	back: [-0.012, 0.002],
+} as const;
 // (How much thinner than his legs his thighs in his shorts are made -
 // heights: tools/court3d-body/clothes.py THIGH_IN, and what the corners they
 // are cut in leave: thinner still up in them than they are ever bare.)
@@ -797,6 +808,12 @@ ${out(
 		under = max(under, ${CLOTH_UNDER.trunk} * max(
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
 			1.0 - smoothstep(${CLOTH_UNDER.waist[0]} * H, ${CLOTH_UNDER.waist[1]} * H, y.z)));
+	}
+	if (abs(face.x - ${GARB.jersey}.0) < 0.5 && face.y < 0.5) {
+		under = max(under, ${RIM_UNDER.most} *
+			smoothstep(${RIM_UNDER.back[0]} * H, ${RIM_UNDER.back[1]} * H, y.x) *
+			smoothstep(${RIM_UNDER.at - RIM_UNDER.down} * H, ${RIM_UNDER.at} * H,
+				y.z + ${RIM_UNDER.per} * y.x));
 	}
 	if (wears > ${OVER_KIT_WEAR - 0.5} && wears < ${WEARS - 0.5} &&
 		face.y < 0.5 && abs(face.x - ${GARB.shorts}.0) < 0.5) {
@@ -2009,6 +2026,11 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 		nrm[i * 3 + 1]! /= l;
 		nrm[i * 3 + 2]! /= l;
 	}
+	for (let k = 0; k < (m.lies?.at.length ?? 0); k++) {
+		for (let c = 0; c < 3; c++) {
+			nrm[m.lies!.at[k]! * 3 + c] = m.lies!.nrm[k * 3 + c]! / 127;
+		}
+	}
 	// What he wears (see meshBody.ts WEAR): out of his uniform, and in it -
 	// each its faces, then each coarser body's (see lod.ts): the same
 	// points, each face's as the kind it is.
@@ -2822,8 +2844,6 @@ export type ManReady = {
 	// radius, px; 0: his head as the page draws it).
 	head: Float32Array;
 	headR: number;
-	// (His neck as posed: his head turned on it between - see headTurned.)
-	neck?: Parameters<typeof headPose>[0];
 	// His parts as rods, as posed, and the way to the key light (his frame):
 	// his own shade on him worked out from them (see meshOcclude.ts) - so
 	// much of it (see SHADE_TALL).
@@ -2840,8 +2860,10 @@ export type ManReady = {
 	// clothMoves.ts).
 	cloth?: ClothKept;
 	// His face this frame, and his head as his eyes tip it (see
-	// faceLife.ts faceFrame): set each frame he is drawn.
+	// faceLife.ts faceFrame): set each frame he is drawn - and as his neck
+	// went with it when he was last made ready (radians).
 	face?: FaceKept;
+	tilt: number;
 };
 export const readyMan = (
 	cam: Camera,
@@ -2861,7 +2883,8 @@ export const readyMan = (
 	const hem = hemOf(look);
 	// (Into his own rig as last made: nothing of it thrown away.)
 	const kept = into?.rig ?? rigKept();
-	const rig = meshRig(b, st, body, hem, kept, headRadius(body, look));
+	const tilt = into?.face?.up ?? 0;
+	const rig = meshRig(b, st, body, hem, kept, headRadius(body, look), tilt);
 	const mk = meshPaintOf(rig);
 	const t = massTable(b, true);
 	const p = paintParams(
@@ -2909,8 +2932,10 @@ export const readyMan = (
 		trousers: false,
 		heat: 0,
 		rig: kept,
+		tilt: 0,
 	};
 	r.st = st;
+	r.tilt = tilt;
 	r.body = body;
 	r.look = look;
 	r.b = b;
@@ -2986,9 +3011,8 @@ export const readyMan = (
 	r.headR = 0;
 	// (In a cap, only if his head with depth has it on - see capGeo.ts.)
 	const deep = look.head?.deep;
-	r.neck = rig.posed[HEAD_BONE]?.fr;
-	if (deep && r.neck && headWithDepth(look)) {
-		headOnNeck(r, st, deep.size);
+	if (deep && headWithDepth(look)) {
+		headPose(kept.bones.neck, body.headR, r.head, deep.size);
 		r.headR = body.headR * b.k * (deep.size?.k ?? 1);
 	}
 	const fit = meshData()?.cloth;
@@ -3009,41 +3033,56 @@ export const readyMan = (
 	rowOf(r, meshTurns(rig.posed, body.H), rig.posed);
 	return r;
 };
-// His head on his neck, turned as `st` has it.
-const headOnNeck = (
+// Not made ready again this frame (see scene.ts readied), but looking round:
+// his head and his neck under it only, on the body he has.
+const HEAD_LEAST = 0.15;
+const TILT_LEAST = 0.015;
+// (Whether it was - and his numbers as kept, if any, with it.)
+export const headTurned = (
 	r: ManReady,
 	st: PlayerState,
-	size: Parameters<typeof headPose>[6],
-) => {
-	const { b, body, neck } = r;
-	if (!neck) {
-		return;
+	next?: ManNumbers,
+): boolean => {
+	const { look, body, b, rig } = r;
+	const deep = look.head?.deep;
+	const tilt = r.face?.up ?? 0;
+	if (
+		!deep ||
+		r.headR <= 0 ||
+		(Math.abs((st.look ?? 0) - (r.st.look ?? 0)) <= HEAD_LEAST &&
+			Math.abs(tilt - r.tilt) <= TILT_LEAST)
+	) {
+		return false;
 	}
+	const { bones } = rig;
 	headPose(
-		neck,
-		neckLook(st),
-		bowOf(b.q, body),
-		headOf(st, body, b.q),
+		turnNeck(
+			bones,
+			b.sk,
+			body.H,
+			body.headR,
+			neckLook(st),
+			bowOf(b.q, body),
+			tilt,
+		),
 		body.headR,
 		r.head,
-		size,
+		deep.size,
 	);
-};
-// Not made ready again this frame (see scene.ts readied), but looking round:
-// his head only, on the body he has.
-const HEAD_LEAST = 0.15;
-// (Whether it was.)
-export const headTurned = (r: ManReady, st: PlayerState): boolean => {
-	const deep = r.look.head?.deep;
-	if (
-		deep &&
-		r.headR > 0 &&
-		Math.abs((st.look ?? 0) - (r.st.look ?? 0)) > HEAD_LEAST
-	) {
-		headOnNeck(r, st, deep.size);
-		return true;
+	const { posed } = bones;
+	rowOf(
+		r,
+		meshTurns(posed, body.H, NECK_FROM, HEAD_BONE + 1),
+		posed,
+		NECK_FROM,
+		HEAD_BONE + 1,
+	);
+	if (next) {
+		next.head.set(r.head);
+		const a = NECK_FROM * BONE * 4;
+		next.bones.set(rowsOf.get(r)!.subarray(a, (HEAD_BONE + 1) * BONE * 4), a);
 	}
-	return false;
+	return true;
 };
 // (Each man's row, filled as he is made ready: see menRows.)
 const rowsOf = new WeakMap<ManReady, Float32Array>();
@@ -3051,13 +3090,16 @@ const rowOf = (
 	r: ManReady,
 	dq: Float64Array,
 	posed: ReturnType<typeof meshRig>["posed"],
+	// (These of his pieces only.)
+	from = 0,
+	to = B,
 ) => {
 	let o = rowsOf.get(r);
 	if (!o) {
 		o = new Float32Array(B * BONE * 4);
 		rowsOf.set(r, o);
 	}
-	for (let i = 0; i < B; i++) {
+	for (let i = from; i < to; i++) {
 		const t = i * BONE * 4;
 		for (let k = 0; k < 8; k++) {
 			o[t + k] = dq[i * 8 + k]!;

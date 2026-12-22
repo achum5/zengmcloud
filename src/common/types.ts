@@ -141,7 +141,10 @@ export type View<Name extends ViewsKeys> = Exclude<
 >;
 
 export type AchievementWhen =
-	"afterAwards" | "afterFired" | "afterPlayoffs" | "afterRegularSeason";
+	| "afterAwards"
+	| "afterFired"
+	| "afterPlayoffs"
+	| "afterRegularSeason";
 
 export type Achievement = {
 	slug: string;
@@ -1982,7 +1985,8 @@ export type GameAttributesLeagueWithHistory = Omit<
 };
 
 export type GameAttributes =
-	GameAttributesNonLeague | GameAttributesLeagueWithHistory;
+	| GameAttributesNonLeague
+	| GameAttributesLeagueWithHistory;
 
 export type GameAttributeKey = keyof GameAttributesLeague;
 
@@ -2966,8 +2970,7 @@ export type DailyProgYear = {
 	season: number;
 	age: number;
 	coachingLevel: number;
-	// Steps of the year done: 0 at preseason, YEAR_STEPS at the end of the
-	// playoffs.
+	// Steps of the year done: 0 at preseason, YEAR_STEPS at its end.
 	step: number;
 	// The ratings the year started from, in dailyProgs.ts DAILY_KEYS order.
 	// An edit to the row during the year (an injury's loss, God Mode) moves
@@ -2990,6 +2993,10 @@ export type DailyProgYear = {
 	// The dice's variance at preseason (dailyProgs.ts START_DICE_VARIANCE).
 	// Absent on years begun before 2026-12-18, which go on as they began.
 	startVariance?: number;
+	// When the year ends: with the regular season (dailyProgsLeague.ts THE
+	// YEAR'S CLOCK). Absent on years begun before 2026-12-22, which go on to
+	// the end of the playoffs as they began.
+	ends?: "regularSeason";
 };
 
 // A season's ratings day by day, with daily progs (common/ratingsLog.ts):
@@ -3350,7 +3357,10 @@ export type PlayerSalaryRow = {
 
 // Rating keys from all sports, like RATINGS
 export type PlayerRatingKey =
-	RatingKeyBaseball | RatingKeyBasketball | RatingKeyFootball | RatingKeyHockey;
+	| RatingKeyBaseball
+	| RatingKeyBasketball
+	| RatingKeyFootball
+	| RatingKeyHockey;
 
 type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	abbrev: string;
@@ -4433,11 +4443,14 @@ export type SportsbookBet = {
 	// used to settle - the legs are.
 	market: SportsbookMarket;
 	// A parlay: two or more legs combined into one ticket. All legs must win for
-	// the bet to win, and the payout compounds (top-level decimalOdds is the
-	// product of the legs'). A leg that pushes or voids drops out and the payout
-	// is recomputed from the surviving legs at settlement. Absent/empty for an
-	// ordinary single (straight) bet.
+	// the bet to win (top-level decimalOdds is what they pay together). A leg
+	// that pushes or voids drops out and the payout is recomputed from the
+	// surviving legs at settlement. Absent/empty for an ordinary single
+	// (straight) bet.
 	legs?: SportsbookBetLeg[];
+	// How legs from the same game go together, as it was priced (ParlayLinks in
+	// sameGameParlay.ts). Absent with every leg from a different game.
+	links?: number[][];
 	// Filled in at settlement. "void" is an administrative refund (stake back,
 	// no win/loss either way) for a market that can no longer be resolved at
 	// all - e.g. its game's box score was deleted before settlement, or a
@@ -4615,7 +4628,12 @@ export type CourtImageSlot =
 // end, the next the right), the arm of each basket by the glass, the
 // baskets' pads.
 export type ArenaAdSpot =
-	"table" | "basket" | "ribbon" | "plate" | "arm" | "pad";
+	| "table"
+	| "basket"
+	| "ribbon"
+	| "plate"
+	| "arm"
+	| "pad";
 export type ArenaAdStyle = {
 	text?: string;
 	sub?: string;
@@ -4636,7 +4654,12 @@ export type CourtStyle = {
 	floorLines?: "picture";
 	floor?: string; // hardwood tone (hex)
 	floorPattern?:
-		"hardwood" | "parquet" | "herringbone" | "diagonal" | "chevron" | "solid";
+		| "hardwood"
+		| "parquet"
+		| "herringbone"
+		| "diagonal"
+		| "chevron"
+		| "solid";
 	lines?: string; // court line color (hex)
 	// Lines a color of their own (hex) - see courtInks.ts.
 	lineColors?: Partial<Record<CourtLineName, string>>;
@@ -4972,7 +4995,10 @@ export type NationalBroadcast = {
 // THE NBA CALENDAR'S SPECIAL NIGHTS for national TV: opening night, Christmas,
 // MLK Day and Rivals Week (the Tuesday to Saturday after MLK Day).
 export type NationalSlate =
-	"openingNight" | "christmas" | "mlkDay" | "rivalsWeek";
+	| "openingNight"
+	| "christmas"
+	| "mlkDay"
+	| "rivalsWeek";
 // A game's national network as its preview shows it: the name, and the
 // logos ready to show (if it has them).
 export type NationalTag = { network: string; logo?: string; logoDark?: string };
@@ -6051,7 +6077,8 @@ export type RealDraftRatings = (typeof REAL_DRAFT_RATINGS)[number];
 
 // Either one mode, or a weighted mixture of several
 export type RealDraftRatingsSetting =
-	RealDraftRatings | Record<RealDraftRatings, number>;
+	| RealDraftRatings
+	| Record<RealDraftRatings, number>;
 
 export type GetLeagueOptionsReal = {
 	type: "real";

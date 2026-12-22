@@ -987,8 +987,8 @@ export const collegePreseason = async () => {
 		row.fuzz = scoutedFuzz(row.fuzz, 1);
 		if (!signee && !committed) {
 			if (dailyProgsOn()) {
-				// This year's progs a little every day to the end of the pro
-				// playoffs, College Real Player Determinism (realProgs.ts) part
+				// This year's progs a little every day to the end of the college
+				// regular season, College Real Player Determinism (realProgs.ts) part
 				// of the year's formula.
 				const pull = await realProgsPull(p, season);
 				await startDailyYear(

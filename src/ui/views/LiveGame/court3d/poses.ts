@@ -16148,8 +16148,8 @@ export const CARTOON: Proportions = {
 export const ATHLETE: Proportions = {
 	...CARTOON,
 	// (His neck a little longer under the smaller head. His neck's thickness,
-	// his long hair's fall and his shade follow this head - see meshBody.ts
-	// neckGirth, tools/hair/groom_long.py.)
+	// his long hair's fall and his shade follow this head - see
+	// neck.ts neckPieces, tools/hair/groom_long.py.)
 	neck: 0.056,
 	head: 0.072,
 	// (LONG IN THE LEG AND THE ARM, as pros are, his head and his shoulders
@@ -16596,9 +16596,11 @@ const TYPICAL = bodyOf();
 // from them.)
 const REACH = 0.94;
 // How much of his trunk's lean forward his neck takes back, up to how far
-// (degrees).
-const NECK_BACK = 0.65;
-const NECK_BACK_MOST = 25;
+// (degrees): off a hundred NBA men in a game's film, at every pace - 4 of
+// every 10, his neck going out in front of him with the rest. (The head on the
+// end of it held up level is the top of his neck's: see neck.ts.)
+const NECK_BACK = 0.35;
+const NECK_BACK_MOST = 16;
 // (Over this much lean - degrees, from one to the other - or sat down this
 // far at the hips, less and less of it: none at all past them.)
 const NECK_BENT = [34, 48] as const;

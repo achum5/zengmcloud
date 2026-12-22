@@ -9,26 +9,9 @@ import {
 	type WorkerHeld,
 } from "./held.ts";
 import { logLine } from "./runLog.ts";
-import {
-	headField,
-	headMeshes,
-	HEAD_SMALL,
-	type HeadDeep,
-	type HeadTone,
-} from "./headGeo.ts";
-import { loadSculpt, sculptDeep } from "./headSculpt.ts";
-import { loadParts } from "./faceParts.ts";
-import { loadMan } from "./manHead.ts";
-import { loadCards } from "./hairCards.ts";
-import { castHead, loadLocks } from "./headCast.ts";
-import {
-	headPlan,
-	layersFrom,
-	SMALL_TILE,
-	TILE,
-	type HeadAsk,
-	type HeadPlan,
-} from "./faceLayers.ts";
+import type { HeadDeep, HeadTone } from "./headGeo.ts";
+import { headPlan, type HeadAsk, type HeadPlan } from "./faceLayers.ts";
+import { makeHead, type Tiles } from "./headMake.ts";
 
 // HIS HEAD WITH DEPTH MADE OFF THE PAGE'S THREAD: his face's drawings
 // written (see faceLayers.ts headPlan - faces.js's drawing, without the
@@ -41,9 +24,6 @@ import {
 // where that worker cannot be had (its script would not load, no workers
 // at all - a test).
 
-// (His face's drawings, then his head from their pictures - RGBA, each
-// TILE in size; none for a drawing with nothing in it.)
-type Tiles = (Uint8ClampedArray | undefined)[];
 type Ask =
 	| { n: number; plan: HeadAsk }
 	| { n: number; tiles: Tiles; tone: HeadTone };
@@ -67,41 +47,6 @@ const buffersIn = (o: object, into = new Set<ArrayBuffer>()) => {
 		}
 	}
 	return into;
-};
-
-// (Sculpted, if it is to be and can be - see headSculpt.ts; else his
-// drawing blown up.)
-const build = async (tiles: Tiles, tone: HeadTone) => {
-	const layers = layersFrom(tiles, tone.small ? SMALL_TILE : TILE);
-	if (tone.sculpt) {
-		const base = await loadSculpt();
-		let deep: HeadDeep | undefined;
-		try {
-			deep = base ? sculptDeep(base, layers, tone) : undefined;
-		} catch {
-			deep = undefined;
-		}
-		if (deep) {
-			return deep;
-		}
-	}
-	// (A drawn head's parts objects of their own - see faceParts.ts.)
-	const kits =
-		tone.drawn && tone.parts ? await loadParts(tone.parts) : undefined;
-	// (His cut's cards, if it is groomed in them - see hairCards.ts.)
-	const cards = await loadCards(tone.grow?.id);
-	// (A real man's face under his drawing - see manHead.ts.)
-	const man = tone.drawn ? await loadMan() : undefined;
-	const field = headField(layers, tone, kits, man);
-	if (!field) {
-		return;
-	}
-	if (!tone.small) {
-		return headMeshes(field, undefined, cards);
-	}
-	const deep = headMeshes(field, HEAD_SMALL.cells, cards, HEAD_SMALL.first);
-	deep.cast = castHead(deep, await loadLocks());
-	return deep;
 };
 
 // THE WORKER'S SIDE (see src/heads): each head built as it is asked for, and
@@ -137,7 +82,7 @@ export const serveHeads = (end: HeadsEnd = self as unknown as HeadsEnd) => {
 		}
 		let deep: HeadDeep | undefined;
 		try {
-			deep = await build(ask.tiles, ask.tone);
+			deep = await makeHead(ask.tiles, ask.tone);
 		} catch {
 			deep = undefined;
 		}
@@ -343,7 +288,7 @@ export const buildHeadDeep = (
 	tone: HeadTone,
 ): Promise<HeadDeep | undefined> =>
 	asked<{ deep?: HeadDeep }>({ n: next++, tiles, tone }, async () => ({
-		deep: await build(tiles, tone).catch(() => undefined),
+		deep: await makeHead(tiles, tone).catch(() => undefined),
 	})).then((told) => {
 		// (Counted while the page holds it - till it is on the card, as a
 		// rule, and its page copy let go of: see held.ts, gpu/heads3d.ts

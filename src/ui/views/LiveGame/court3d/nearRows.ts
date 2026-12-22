@@ -110,15 +110,24 @@ export const rowFinder = (
 	};
 };
 
-// HOW MANY OF THEM ARE DRAWN for a camera up in the stands: from the front
-// back, till the heads of one would be further up over the floor than those
-// sat courtside are already (or a step more: OVER, feet) - the front row's,
-// this far off the sideline - or it is up beside the camera.
+// HOW MANY OF THEM ARE DRAWN for a camera up in the stands. From the front
+// back, no further than the heads of one would be further up over the floor
+// than those sat courtside are already (or a step more: OVER, feet) - the
+// front row's, this far off the sideline - or it is up beside the camera.
 const HEAD = 2.85;
 const FRONT_ROW = { back: 6, head: SEAT + HEAD };
 const OVER = 2.4;
 const BY_CAMERA = 4;
-export const nearRowsInView = (cam: Camera, bowl: Bowl): number => {
+// And of those, no more than it takes: each hides the one in front of it from
+// the laps down, so once one's own seats are out of the picture's foot (`foot`
+// past the sideline: see tvCamera.ts tvFoot) nobody behind it is missed. Up
+// steep stands their seats all come down about as far: then as many as get
+// within this much of the most of any (feet).
+const AS_FAR = 0.8;
+export const nearRowsInView = (
+	cam: Camera,
+	bowl: Pick<Bowl, "rows" | "anchors">,
+): number => {
 	const { y, z } = cam.pos;
 	// (Where along the floor the line from him over a head comes down.)
 	const reach = (at: number, head: number) => y - ((y - at) * z) / (z - head);
@@ -127,26 +136,30 @@ export const nearRowsInView = (cam: Camera, bowl: Bowl): number => {
 		return 0;
 	}
 	const most = reach(front, FRONT_ROW.head) - OVER;
-	let n = 0;
+	const seats: number[] = [];
 	for (const r of bowl.rows) {
 		const at = bowl.anchors.y1 + r.back;
 		const head = r.z + HEAD;
 		if (at > y - BY_CAMERA || head >= z || reach(at, head) < most) {
 			break;
 		}
-		n += 1;
+		seats.push(reach(at, r.z));
 	}
-	return n;
+	const enough = Math.min(
+		COURT_H + (cam.foot ?? Infinity),
+		Math.max(...seats) - AS_FAR,
+	);
+	return seats.findIndex((s) => s >= enough) + 1;
 };
 
 // THE LIGHT ON THEM: the floor's, that the ones in front have, going down
-// over the last few of those drawn to next to none - as a broadcast's own
-// near rows are, dark against the floor - so that where they stop, with
-// nobody behind them, is in the dark. How far back it starts to go, and is
-// gone (feet from the front of the stands).
-const GOES_OVER = 3;
+// from the front of the stands to the last of them drawn (and gone so far
+// down this many feet past it) - as a broadcast's own near rows are: darker
+// than the floor and those sat on it, each of them still plain to see. (Down
+// to next to none over the last few, they were a black wall along the foot of
+// the picture.)
 const GONE_PAST = 3;
-export const ROW_DARK = 0.08;
+export const ROW_DARK = 0.42;
 export type RowsLight = { from: number; to: number; rows: number[] };
 const lights = new WeakMap<readonly NearRow[], RowsLight[]>();
 export const rowsLight = (rows: readonly NearRow[], n: number): RowsLight => {
@@ -157,7 +170,7 @@ export const rowsLight = (rows: readonly NearRow[], n: number): RowsLight => {
 	}
 	return (of[n] ??= (() => {
 		const last = rows[Math.min(n, rows.length) - 1]!.back;
-		const from = rows[Math.max(0, n - 1 - GOES_OVER)]!.back;
+		const from = rows[0]!.back;
 		const to = last + GONE_PAST;
 		return {
 			from,

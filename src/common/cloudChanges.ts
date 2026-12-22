@@ -16,6 +16,46 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1855,
+		date: "2026-12-22",
+		text: "3D games: jerseys sit down on players' shoulders again, with no gap under the straps, and shorts stay closer to the leg as they run.",
+	},
+	{
+		n: 1854,
+		date: "2026-12-22",
+		text: "Daily Progs now finish on the last day of the regular season instead of running through the Finals, so teams that miss the playoffs get all of their players' progs too, and nobody progs during the playoffs. College players finish before their conference tournaments. It starts next preseason: a season already under way finishes as it began.",
+	},
+	{
+		n: 1853,
+		date: "2026-12-22",
+		text: "Los Angeles has its own arena in 3D: Crypto.com Arena, built from photos of the real one, with its round scoreboard, the two big screens over one end, three rings of lights along the suites and the gold-framed lounge. The Lakers play in it, and the Clippers through 2024. With the real Team Info file the scoreboard has the arena's real sign.",
+	},
+	{
+		n: 1852,
+		date: "2026-12-22",
+		text: "3D games: the TV camera is now where a real broadcast's is, higher up and a little wider, and it holds its zoom during a possession instead of drifting in and out. The fans along the bottom of the screen are cleaned up too: no more blocky bodies, pointy arms or black wall. If you moved or zoomed the camera yourself, press Reset TV under the gear, Camera, to see the new view.",
+	},
+	{
+		n: 1851,
+		date: "2026-12-22",
+		text: "3D players have real necks: shaped like a man's, with the muscles running up behind the ears, and they now bend and turn with the head the way a spine does, at every angle.",
+	},
+	{
+		n: 1850,
+		date: "2026-12-22",
+		text: "Same game parlays in the Sportsbook. Put as many picks from one game as you like in a parlay, and mix them with picks from other games, live games too. Picks from the same game are priced together, so ones that tend to happen together pay less than they would multiplied. Only picks that can't all win are turned down, and if a player sits out, his pick comes off and the rest is priced again.",
+	},
+	{
+		n: 1849,
+		date: "2026-12-22",
+		text: "3D games on computers are sharp again at full size. Slow frames while a game was still being built could leave the picture blurry for days.",
+	},
+	{
+		n: 1848,
+		date: "2026-12-22",
+		text: "On computers, players in 3D games get their real 3D heads within seconds instead of staying flat while the game builds. They're lighter from the normal camera, with the full detailed head when the camera is close, and heads your device has already made are kept from one update to the next.",
+	},
+	{
 		n: 1847,
 		date: "2026-12-22",
 		text: "Bet on games while they're being played, pro and college. The spread, moneyline, total and every player and team prop move with the score, the clock and what each player has so far, and each player's count is right beside his line. Tap the money icon on a live game in the Daily Schedule to get to them. The spread and total close with two minutes left, and bets pay out once the game is over on your screen.",

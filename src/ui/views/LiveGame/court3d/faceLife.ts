@@ -608,14 +608,14 @@ export const GAZE = { yaw: 35, up: 25, down: 30, lidDown: 0.35, lidUp: 0.15 };
 // HIS HEAD WITH THEM: tipped up or down so much of the way his eyes are
 // to what they are on (to so far at the most, degrees: up, down), catching
 // up with them over so long (ms) - his eyes there first, his head after.
-// His head turns on his neck round a point (faces.js units in his head -
-// see headGeo.ts HEAD_MID: down, back) at the top of his neck.
+// His head rocks on his neck round where his skull sits on it (faces.js units
+// in his head - see headGeo.ts HEAD_MID: down, back - as neck.ts has it).
 export const HEAD_WITH_EYES = {
 	share: 0.35,
 	up: 15,
 	down: 12,
 	ms: 160,
-	pivot: [0, 150, -80],
+	pivot: [0, 60, -14],
 } as const;
 // (With somebody, not at play: his head comes up off his knees to him.)
 const HEAD_WITH_ACT = { share: 0.6, up: 26, down: 16 } as const;
@@ -739,11 +739,12 @@ const eyeMiddle = (
 // HIS FACE THIS FRAME, kept with him (see gpu/men.ts ManReady): for the
 // card, his face now (see faceRig.ts rigNow - the way his eyes look in it)
 // and his head's place and turn as his eyes tip it (see HEAD_WITH_EYES);
-// how far his head was tipped, when.
+// how far his head was tipped, when (`up`: all of it, and what he acts).
 export type FaceKept = {
 	face: Float32Array;
 	pose: Float32Array;
 	tilt: number;
+	up: number;
 	t: number;
 };
 const moves: FaceMoves = { ...FACE_AT_REST };
@@ -769,6 +770,7 @@ export const faceFrame = (
 		face: new Float32Array(RIG_VEC4 * 4),
 		pose: new Float32Array(12),
 		tilt: Number.NaN,
+		up: 0,
 		t,
 	};
 	const f = faceNow(tl, st, t, heat, pose, deep.rig?.mouth.grin ?? 0, moves);
@@ -801,12 +803,8 @@ export const faceFrame = (
 			? want
 			: k.tilt + (want - k.tilt) * (1 - Math.exp(-dt / HEAD_WITH_EYES.ms));
 	k.t = t;
-	headTilt(
-		head,
-		k.tilt + ((act?.up ?? 0) * Math.PI) / 180,
-		k.pose,
-		((act?.roll ?? 0) * Math.PI) / 180,
-	);
+	k.up = k.tilt + ((act?.up ?? 0) * Math.PI) / 180;
+	headTilt(head, k.up, k.pose, ((act?.roll ?? 0) * Math.PI) / 180);
 	if (act) {
 		eyesAt(act, k.pose, eye, at);
 		act.face =

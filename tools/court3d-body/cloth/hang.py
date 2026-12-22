@@ -4,7 +4,8 @@
 # his skin, the ones sewn or tucked where they are held). Its pattern is the
 # uniform as baked, the shorts' legs wider and a little longer, the jersey
 # fuller and longer than from his shoulders to his waistband, so it blouses
-# over it. As it goes (opts, Wearer): how far each gives (aE stretched, aC
+# over it - and it is cut for him as the game makes him (`torso`, below), not
+# as baked. As it goes (opts, Wearer): how far each gives (aE stretched, aC
 # pressed together, aB, aBs bent - none, stiff), how it rubs on him (mu), the
 # air (drag).
 import os
@@ -150,7 +151,7 @@ def step(x, v, im, E, L, aE, aC, B, BL, aB, pin, pw, pt0, pt1, P0, P1, N1, ci, c
 
 class Wearer:
 	def __init__(s, H, opts=None):
-		o = dict(shorts_r=1.15, shorts_len=0.0, seat=1.0, jersey_r=1.05, blouse=0.018, aE=2e-7, aB=4e-2, sub=14, drag=1.2, mu=0.1, strap=0.3, cap=0.0, lap=0.05, laps=0.15, shelf=0.004, rim=0.4, rim2=0.1, aBs=3e-3, aC=1e-1, aCs=3e-3, side=0.0, part=0.02)
+		o = dict(shorts_r=1.15, shorts_len=0.0, seat=1.0, jersey_r=1.05, blouse=0.018, aE=2e-7, aB=4e-2, sub=14, drag=1.2, mu=0.1, strap=0.3, cap=0.0, lap=0.05, laps=0.15, shelf=0.004, rim=0.4, rim2=0.1, aBs=3e-3, aC=1e-1, aCs=3e-3, side=0.0, part=0.02, torso=1.0)
 		o.update(opts or {}); s.o = o
 		m = s.m = Man(); s.H = H
 		raw = B64(m.B, "paint")
@@ -182,7 +183,10 @@ class Wearer:
 			V[:, :2] *= (1 + (s.o["jersey_r"] - 1) * w)[:, None]
 			# (Longer than from his shoulders to his waistband: it blouses over it.)
 			t = np.clip((BAND + 0.07 - V[:, 2]) / 0.07, 0, 1)
-			V[:, 2] -= s.o["blouse"] * t
+			# (And as long as his trunk is in the game, `torso` of what it was
+			# baked: cut for the baked one it was two inches too long for him,
+			# and stood on his waistband with its straps up off his shoulders.)
+			V[:, 2] = hu + (V[:, 2] - hu) * s.o["torso"] - s.o["blouse"] * t
 			return V
 		s.g = {"jersey": Garment(m, 16, jersey_pat, H), "shorts": Garment(m, 17, shorts_pat, H)}
 		bare = np.isin(m.wear, (0, 1, 5)) & (m.garb[m.tris[:, 0]] < 0)
@@ -249,7 +253,7 @@ class Wearer:
 			pn_ = normals(G.pat, G.T); G.lh = np.array([((G.pat[x].mean(0) - G.pat[i]) @ pn_[i]) if x else 0.0 for i, x in enumerate(nb)])
 			# (His jersey's blouse rests on the waistband, no lower.)
 			G.shelf = np.full(G.n, -1e4)
-			if k == "jersey" and s.o["shelf"] is not None: G.shelf[G.made[:, 2] > BAND + 0.001] = (BAND - hu + s.o["shelf"]) * H
+			if k == "jersey" and s.o["shelf"] is not None: G.shelf[G.made[:, 2] > BAND + 0.001] = ((BAND - hu) * s.o["torso"] + s.o["shelf"]) * H
 		for G in s.g.values():
 			assert min(len(c) for c in G.cand) >= 3
 			G.cs = np.concatenate([[0], np.cumsum([len(c) for c in G.cand])]); G.cand = np.concatenate(G.cand)

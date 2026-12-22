@@ -48,7 +48,11 @@ BODIES = [
 ]
 # The faces kept at each distance (gpu/courtsidePeople.ts draws the coarsest
 # that is no more than a part of a pixel off).
-BODY_FACES = (2600, 950, 340, 120)
+BODY_FACES = (2600, 950, 340, 140)
+# What no light gets to in any of his poses (the lit side of him being about
+# 1) is under his clothes or his hair: left out of him. Kept, and him made of
+# a few hundred faces, it came through them - black, for want of any light.
+HIDDEN = 0.06
 HEAD_FACES = (1600, 480, 160, 60)
 # Feet a meter of the sculpted head's, on somebody `H` feet tall.
 HEAD_UP = 0.134 / 0.226
@@ -1033,10 +1037,21 @@ BODY_PX = 512
 HEAD_PX = 256
 
 
-def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=()):
+def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=(), shaped=()):
     """The points, faces at each distance, picture and light of him: `P`
     [poses, points, 3], `L` his light on them, `draw(p, n, what, tri, w)` what
-    is on him there."""
+    is on him there. `others`: the poses he is to look like himself in however
+    few his faces; `shaped`: those his limbs are to keep their girth in."""
+    dark = L.max(0) < HIDDEN
+    seen = dark[F].sum(1) < 2
+    print("  under his clothes", int((~seen).sum()), "of", len(F), "faces", flush=True)
+    F, what = F[seen], what[seen]
+    # (And the last of what is left going in under there, lit as what it is
+    # the edge of.)
+    e = edges(F)
+    A = sparse.csr_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(L.shape[1],) * 2)
+    lit = (~dark).astype(float)
+    L = np.where(dark, (A @ (L * lit).T).T / np.maximum(A @ lit, 1), L)
     n = P.shape[1]
     big = (P[up].max(0) - P[up].min(0)).max()
     W = np.zeros(n, int)
@@ -1068,6 +1083,10 @@ def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=()):
     # (Without the picture: one skin of points, each face its own thing.)
     same = weld(T0, X[up], *([X[others[0]]] if len(others) else []))
     G = whole(same[T0])
+    # (And the way each point faces: without it an arm's few faces were best
+    # spent on its length, all of it drawn out to a point - a spike, held up.)
+    e3 = [np.concatenate([X[o] for o in others[:4]], 1)] if len(others) else e2
+    faces = np.concatenate([normals(X[o], G) for o in (up, *shaped)], 1) * 0.6
     kinds = np.eye(10)[W[V0]] * 0.5
     T = [T0, T1]
     w0 = W[V0]
@@ -1079,7 +1098,7 @@ def finish(P, F, what, L, sizes, px, draw, front=None, up=0, others=()):
     has[same, w0] = 1
     fN = N
     for k in (1, 2, 3):
-        G = simplify(G, X[up], e2 + [np.concatenate([lm, kinds, marks[V0] * [0.3, 1, 1]], 1)], sizes[k], k == 3)
+        G = simplify(G, X[up], e3 + [np.concatenate([lm, kinds, marks[V0] * [0.3, 1, 1], faces], 1)], sizes[k], k == 3)
         # What each face is: what he is at its middle.
         g = np.cross(X[up][G[:, 1]] - X[up][G[:, 0]], X[up][G[:, 2]] - X[up][G[:, 0]])
         g /= np.linalg.norm(g, axis=1)[:, None] + 1e-12
@@ -1240,7 +1259,7 @@ def body(at, work, k):
         return drawn(b, S, p, n, w, c, e)
 
     others = [S.names.index(x) for x in ("sat", "cheer", "satClap", "rise1", "satPhone", "towel")]
-    d = finish(P, F, what, L, BODY_FACES, BODY_PX, draw, up=up, others=others)
+    d = finish(P, F, what, L, BODY_FACES, BODY_PX, draw, up=up, others=others, shaped=others[1:2])
     O, u, f, s = head_at(S)
     np.savez_compressed(f"{work}/body{k}.npz", H=S.H, head=np.stack([O, u, f, s], 1), names=S.names, **{x: v for x, v in d.items() if x != "T"}, **{f"T{i}": t for i, t in enumerate(d["T"])})
 
@@ -1395,6 +1414,10 @@ def off_by(X, T0, T, every):
     return max(float(np.percentile(d, 97)) - every * 0.8, 0.0)
 
 
+def names_of(d):
+    return [str(x) for x in d["names"]]
+
+
 def put_together(at, frames_of, feet, art=None):
     """One body's or head's points and faces, whole numbers."""
     d = dict(np.load(at))
@@ -1407,9 +1430,10 @@ def put_together(at, frames_of, feet, art=None):
     li, far = (np.clip(np.round(np.sqrt(np.clip(d[x], 0, None)) * LIGHT), 0, 255).astype(int) for x in ("light", "light_far"))
     base = max(int(t.max()) for t in T[2:]) + 1
     every = 0.03 if frames_of == "body" else 0.001
-    up = 12 if frames_of == "body" else 0
-    # (Feet off, on somebody six feet tall.)
-    off = [0.0] + [off_by(X[up], T[0], t, every) * (1 if frames_of == "body" else 6) for t in T[1:]]
+    # (Feet off, on somebody six feet tall - in whichever is worst: sat, on
+    # his feet, his arms up.)
+    held = [names_of(d).index(x) for x in ("sat", "up", "cheer")] if frames_of == "body" else [0]
+    off = [0.0] + [max(off_by(X[p], T[0], t, every) for p in held) * (1 if frames_of == "body" else 6) for t in T[1:]]
     # (What is drawn small on him - a ball, a cord, the whites of his eyes -
     # is no more than a smear on faces this few: left off him, but for a
     # jersey's sleeves, a tie, his soles.)

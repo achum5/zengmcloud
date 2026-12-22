@@ -6,11 +6,12 @@
 # cloth, and how far his shorts stand off his thighs - and the shade of his
 # creases, his jersey's collar; then the officials' and the coaches'
 # clothes on him, a file of their own, his hands, made to go over the end
-# of his forearm, a player's street clothes, a file of their own, and his
+# of his forearm, a player's street clothes, a file of their own; then his
+# neck made a man's own - and what is worn round it let out to it - and his
 # coarser bodies for far off (see human.py, weights.py, bake.py, shoe.py,
 # shoes.py, clothes.py, garments.py, drape.py, shade.py, collar.py,
 # staff.py, staffwear.py, hand.py, street.py, streetwear.py, seen.py,
-# lods.ts):
+# neck.py, lods.ts):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
 #
@@ -40,5 +41,6 @@ python3 "$HERE/hand.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 npx oxfmt src/ui/views/LiveGame/court3d/handMesh.data.ts src/ui/views/LiveGame/court3d/handMesh.meta.ts
 blender -b --factory-startup --python "$HERE/street.py" -- src/ui/views/LiveGame/court3d/bodyMesh.data.ts "$WORK/out"
 blender -b --factory-startup --python "$HERE/streetwear.py" -- "$WORK/out/street.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts src/ui/views/LiveGame/court3d/streetMesh.data.ts
+python3 "$HERE/neck.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 node tools/court3d-body/lods.ts
 npx oxfmt src/ui/views/LiveGame/court3d/bodyMesh.data.ts src/ui/views/LiveGame/court3d/bodyMesh.meta.ts src/ui/views/LiveGame/court3d/staffMesh.data.ts src/ui/views/LiveGame/court3d/streetMesh.data.ts src/ui/views/LiveGame/court3d/bodyLods.data.ts

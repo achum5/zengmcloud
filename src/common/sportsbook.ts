@@ -12,6 +12,7 @@ export const SPORTSBOOK_TABS = [
 export type SportsbookTab = (typeof SPORTSBOOK_TABS)[number];
 
 import type { SportsbookMarket } from "./types.ts";
+import { picksConflict } from "./sameGameParlay.ts";
 
 // Shared play-money sportsbook helpers, used by the worker odds engine and the
 // UI. This is a purely-for-fun side feature with its own virtual "$" currency,
@@ -122,7 +123,7 @@ export const americanToDecimal = (american: number): number => {
 };
 
 // Decimal multiplier → American odds, rounded book-like to the nearest 5. Used
-// to show a parlay's combined price (the product of its legs' decimal odds).
+// to show a parlay's price.
 export const decimalToAmerican = (decimal: number): number => {
 	if (decimal <= 1) {
 		return 0;
@@ -134,11 +135,6 @@ export const decimalToAmerican = (decimal: number): number => {
 	}
 	return rounded;
 };
-
-// A parlay's combined decimal multiplier is the product of its legs'. All legs
-// must win; the payout compounds.
-export const combinedDecimalOdds = (americanOddsList: number[]): number =>
-	americanOddsList.reduce((d, a) => d * americanToDecimal(a), 1);
 
 // American odds → the true(ish) implied probability, i.e. WITHOUT stripping the
 // vig back out. Handy for display ("implied 62%").
@@ -174,23 +170,14 @@ export const marketGid = (market: SportsbookMarket): number | undefined => {
 	}
 };
 
-// Which team a market picks to win the game, if it's a game-outcome market.
-// Used to catch a parlay that bets on both teams of the same game.
-const marketGamePickTid = (market: SportsbookMarket): number | undefined =>
-	market.type === "gameMoneyline" || market.type === "gameSpread"
-		? market.pickTid
-		: undefined;
-
 // Reject parlays whose legs contradict each other (you'd be guaranteed to lose
-// at least one leg no matter what happens, so it's never a real parlay) - or
-// lean on each other. A parlay is paid at the product of its legs' prices,
-// which is only fair for legs that have nothing to do with each other, so as
-// at a real book a ticket takes one leg per game, one futures leg per team
-// and one award leg per player. (Same-game legs were allowed: an underdog's
-// moneyline and its spread is one bet paid twice - the moneyline winning
-// wins the spread - and a player's points over with his points + rebounds +
-// assists over paid about 1.5 for 1.) Returns a user-facing reason for the
-// first conflict found, or undefined if the legs are a fair parlay.
+// at least one leg no matter what happens, so it's never a real parlay). Picks
+// from one game are otherwise welcome together: they're priced as linked (see
+// sameGameParlay.ts). Futures and awards that lean on each other still aren't,
+// as at a real book: a team's title and its conference, a player's MVP and his
+// All-League spot, are paid at the product of their prices, which is only fair
+// for legs that have nothing to do with each other. Returns a user-facing
+// reason for the first conflict found, or undefined if the legs are a parlay.
 export const parlayConflict = (
 	markets: SportsbookMarket[],
 	opts?: {
@@ -200,6 +187,8 @@ export const parlayConflict = (
 		allStarRosterSize?: number;
 		// Players on the All-Rookie team(s) - 5 a team. Omitted: one team.
 		allRookieSpots?: number;
+		// What each pick is called, to say which ones conflict.
+		names?: string[];
 	},
 ): string | undefined => {
 	// Exact duplicate legs.
@@ -371,79 +360,15 @@ export const parlayConflict = (
 	}
 
 	// Everything else only conflicts within a single game.
-	const byGid = new Map<number, SportsbookMarket[]>();
-	for (const m of markets) {
-		const gid = marketGid(m);
-		if (gid === undefined) {
-			continue;
+	const conflict = picksConflict(markets);
+	if (conflict) {
+		const names = conflict.map((i) => opts?.names?.[i] ?? "");
+		if (names.includes("")) {
+			return "Those picks can't all win.";
 		}
-		const arr = byGid.get(gid);
-		if (arr) {
-			arr.push(m);
-		} else {
-			byGid.set(gid, [m]);
-		}
-	}
-
-	for (const legs of byGid.values()) {
-		// Betting the game outcome for two different teams (e.g. underdog
-		// moneyline + the other team's spread) can never both hit.
-		const pickTids = new Set<number>();
-		for (const m of legs) {
-			const tid = marketGamePickTid(m);
-			if (tid !== undefined) {
-				pickTids.add(tid);
-			}
-		}
-		if (pickTids.size > 1) {
-			return "A parlay can't bet on both teams to win the same game.";
-		}
-
-		// Over and under of the same game total.
-		const totalSides = new Set(
-			legs
-				.filter((m) => m.type === "gameTotal")
-				.map((m) => (m as { side: string }).side),
-		);
-		if (totalSides.size > 1) {
-			return "A parlay can't take both over and under on the same total.";
-		}
-
-		// Over and under of the same player prop (same player + stat).
-		const playerSides = new Map<string, Set<string>>();
-		for (const m of legs) {
-			if (m.type === "playerProp") {
-				const k = `${m.pid}:${m.stat}`;
-				const set = playerSides.get(k) ?? new Set();
-				set.add(m.side);
-				playerSides.set(k, set);
-			}
-		}
-		for (const set of playerSides.values()) {
-			if (set.size > 1) {
-				return "A parlay can't take both over and under on the same player prop.";
-			}
-		}
-
-		// Over and under of the same team prop (same team + stat).
-		const teamSides = new Map<string, Set<string>>();
-		for (const m of legs) {
-			if (m.type === "teamGameProp") {
-				const k = `${m.tid}:${m.stat}`;
-				const set = teamSides.get(k) ?? new Set();
-				set.add(m.side);
-				teamSides.set(k, set);
-			}
-		}
-		for (const set of teamSides.values()) {
-			if (set.size > 1) {
-				return "A parlay can't take both over and under on the same team prop.";
-			}
-		}
-
-		if (legs.length > 1) {
-			return "A parlay can only have one pick per game.";
-		}
+		return `${names.slice(0, -1).join(", ")} and ${names.at(-1)} can't ${
+			names.length === 2 ? "both" : "all"
+		} win.`;
 	}
 
 	return undefined;

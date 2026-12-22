@@ -11,8 +11,8 @@ import {
 } from "./developSeason.basketball.ts";
 import { pulledRating } from "./developSeason.ts";
 
-// DAILY PROGS (basketball). A player's year of progs, from one preseason to
-// the end of the playoffs, a little every sim day instead of all at once at
+// DAILY PROGS (basketball). A player's year of progs, from preseason to the
+// end of the regular season, a little every sim day instead of all at once at
 // preseason - with exactly the same odds for the year as BBGM's own prog.
 //
 // BBGM's yearly prog is a fixed formula of a few dice (developSeason.
@@ -36,9 +36,9 @@ import { pulledRating } from "./developSeason.ts";
 // moves only when the true value is HYSTERESIS past the shown one, so it
 // ticks every few weeks, not every day.
 //
-// The year has YEAR_STEPS steps; the season's own progress (games played,
-// then playoff rounds - dailyProgsLeague.ts) says which step today is, and
-// the end of the playoffs is the last.
+// The year has YEAR_STEPS steps; the season's own progress (games played -
+// dailyProgsLeague.ts) says which step today is, and the end of the regular
+// season is the last.
 //
 // Measured in the 12-18 study (daily-progs/ in the project files): one year
 // matches the yearly prog at every age 19-38 (KS, 20,000 players an age);
@@ -464,6 +464,7 @@ export const beginYear = ({
 		dice: "",
 		seed: Math.floor(random() * 2 ** 31),
 		startVariance: START_DICE_VARIANCE,
+		ends: "regularSeason",
 	};
 	if (pulls && pulls.length > 0) {
 		year.pulls = pulls;
@@ -569,7 +570,7 @@ const expectedAt = (paths: Paths, kept: Int32Array, d: number, n: number) =>
 const expectedEnd = expectedAt;
 
 // Draws of where the year ends, from where it is now: each call puts one
-// draw of the ratings at the end of the playoffs in `out` (YEAR_KEYS order),
+// draw of the ratings at the end of the year in `out` (YEAR_KEYS order),
 // for pot's estimates (develop.ts monteCarloPot, ~20 a player).
 export const yearEndSampler = (year: DailyProgYear, ratings: Ratings) => {
 	const kept = diceOf(year);

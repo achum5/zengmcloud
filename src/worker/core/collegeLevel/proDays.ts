@@ -494,6 +494,25 @@ export const collegeClock = async ({ save }: { save?: boolean } = {}) => {
 	return { proToday, playedThrough, tonightThrough, collegeOnly };
 };
 
+// HOW MUCH OF THE COLLEGE REGULAR SEASON IS DONE, during the pros': its
+// nights played with the pro days before the next one, of those through its
+// last regular season night (daily progs' clock for school players). Before
+// the season has its map (the schools arriving with the pros' under way), by
+// how far the pros are (`proShare`), as the map would place the nights.
+export const collegeSeasonShare = async (proShare: number) => {
+	const season = g.get("season");
+	const { lastRegularDay } = collegeCalendar(season);
+	const map = collegeDayMap(season);
+	let nights;
+	if (map) {
+		const next = (await seasonCore.getSchedule())[0]?.day ?? Infinity;
+		nights = map.days.filter((proDay) => proDay < next).length;
+	} else {
+		nights = proShare * PRO_SEASON_CALENDAR_DAYS;
+	}
+	return Math.min(1, nights / lastRegularDay);
+};
+
 // Whether the college season is on the clock now (the pros' regular season,
 // the college level on).
 const onTheClock = () =>

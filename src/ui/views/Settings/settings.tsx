@@ -2369,7 +2369,7 @@ export const settings: Setting[] = (
 			name: "Daily Progs",
 			type: "bool",
 			description:
-				"Ratings change a little every day of the season instead of all at once in the preseason. Starts next preseason.",
+				"Ratings change a little every day of the regular season instead of all at once in the preseason. Starts next preseason.",
 		},
 		{
 			category: "Players",
