@@ -167,8 +167,8 @@ export const rodClear = (
 // where it is, his upper arm and forearm each its own length, his elbow
 // bent as it must be for his wrist to get there - out the same side it was
 // bent before - and his hand turned as it was. (An arm the court has
-// stretched past its own length - see meshBody.ts ownArm - keeps its
-// stretch: his elbow goes half the way his hand does.)
+// stretched past its own length - see meshBody.ts ownArm - or that this
+// takes past it is straight, stretched evenly along it.)
 // (How much, feet - see armMoved.)
 const POLE = 0.03;
 export const armMoved = (l: Limb, by: V3): Limb => {
@@ -186,16 +186,15 @@ export const armMoved = (l: Limb, by: V3): Limb => {
 	const rs = end.s - l.root.s;
 	const ru = end.u - l.root.u;
 	const d = Math.hypot(rf, rs, ru);
-	const was = Math.hypot(
-		l.end.f - l.root.f,
-		l.end.s - l.root.s,
-		l.end.u - l.root.u,
-	);
-	if (d < 1e-6 || d >= A + B - 1e-6 || was >= A + B - 1e-6) {
+	if (d < 1e-6) {
+		return { ...l, end, ...(tip ? { tip } : {}) };
+	}
+	if (d >= A + B - 1e-6) {
+		const k = A / (A + B);
 		const mid = {
-			f: l.mid.f + by.f * 0.5,
-			s: l.mid.s + by.s * 0.5,
-			u: l.mid.u + by.u * 0.5,
+			f: l.root.f + rf * k,
+			s: l.root.s + rs * k,
+			u: l.root.u + ru * k,
 		};
 		return tip ? { root: l.root, mid, end, tip } : { root: l.root, mid, end };
 	}

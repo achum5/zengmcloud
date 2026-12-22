@@ -1,3 +1,4 @@
+import type { Acting } from "./acting.ts";
 import type { CourtTimeline, Fx } from "./director.ts";
 import type { BallState, PlayerState } from "./evaluate.ts";
 import { yellOf } from "./figure.ts";
@@ -176,6 +177,8 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	shush: { frown: 0.2, squint: 0.3 },
 	waveOff: { frown: 0.3, squint: 0.3 },
 };
+// Whether he talks, doing that.
+export const talksIn = (anim: AnimName): boolean => !!EXPRESS[anim]?.talk;
 // A shooter's (from his gather to the ball leaving his hand and after):
 // on the rim, still.
 const FOCUSED = new Set<AnimName>([
@@ -311,7 +314,7 @@ export const BLINK = {
 	gap: 120,
 } as const;
 const BLINK_MS = BLINK.shut + BLINK.held + BLINK.open;
-const blinkShape = (dt: number) => {
+export const blinkShape = (dt: number) => {
 	if (dt < 0 || dt >= BLINK_MS) {
 		return 0;
 	}
@@ -352,7 +355,9 @@ const OWN_SMILE = 0.12;
 
 // HIS FACE AT t, by what he is doing (`st`, its pose's face - see poses.ts
 // `yell`, `grin`), what has just happened to him (`tl`), how worked up he
-// is (`heat`) and his own grin (0 - 1). `into` filled, and handed back.
+// is (`heat`) and his own grin (0 - 1) - and, in a scene, how he is with
+// those round him (see acting.ts): his smile coming and going, his words in
+// phrases, while he has the floor. `into` filled, and handed back.
 export const faceNow = (
 	tl: CourtTimeline | undefined,
 	st: PlayerState,
@@ -368,11 +373,16 @@ export const faceNow = (
 	// His mouth: as his act has it open (see yellOf - a loop's each time
 	// round), his pose's, his words.
 	const yell = Math.max(yellOf(st), pose?.yell ?? 0);
-	const talk = x?.talk ? talking(st.pid, t, x.talk) * k : 0;
+	const act = st.act;
+	const talk = x?.talk ? talking(st.pid, t, x.talk) * k * (act?.voice ?? 1) : 0;
 	into.jaw = Math.max((x?.jaw ?? 0) * k, x?.talk ? talk : yell);
-	into.smile = Math.max((x?.smile ?? 0) * k, pose?.grin ?? 0);
-	into.brow = (x?.brow ?? 0) * k;
-	into.frown = (x?.frown ?? 0) * k;
+	into.smile = Math.max(
+		(x?.smile ?? 0) * k,
+		(pose?.grin ?? 0) * (act?.grin ?? 1),
+		act?.smile ?? 0,
+	);
+	into.brow = Math.max((x?.brow ?? 0) * k, act?.brow ?? 0);
+	into.frown = Math.max((x?.frown ?? 0) * k, act?.frown ?? 0);
 	into.lower = Math.max((x?.squint ?? 0) * k, 0.35 * into.smile);
 	// (A shout on his pose - the bench up for a play - his brows up with it.)
 	if (yell > 0 && !x?.talk) {
@@ -402,7 +412,11 @@ export const faceNow = (
 		into.lower = Math.max(into.lower, FOCUS.squint!);
 		into.frown = Math.max(into.frown, FOCUS.frown!);
 	}
-	into.lid = Math.max(still ? 0 : blinkAt(st.pid, t), 0.3 * into.lower);
+	into.lid = Math.max(
+		still ? 0 : blinkAt(st.pid, t),
+		0.3 * into.lower,
+		act?.lid ?? 0,
+	);
 	return into;
 };
 
@@ -547,25 +561,33 @@ export const HEAD_WITH_EYES = {
 	ms: 160,
 	pivot: [0, 150, -80],
 } as const;
+// (With somebody, not at play: his head comes up off his knees to him.)
+const HEAD_WITH_ACT = { share: 0.6, up: 26, down: 16 } as const;
 
-// HIS HEAD TIPPED UP (radians: down under 0) on his neck, `pose` (see
-// gpu/heads3d.ts headPose: the middle of his face, then the way across,
-// down and out of his face) into `out`.
+// HIS HEAD TIPPED on his neck, `pose` (see gpu/heads3d.ts headPose: the
+// middle of his face, then the way across, down and out of his face) into
+// `out`: up (radians: down under 0), and over to his left.
 export const headTilt = (
 	pose: Float32Array,
 	up: number,
 	out: Float32Array,
+	over = 0,
 ): Float32Array => {
 	out.set(pose);
-	if (up === 0) {
-		return out;
+	// (Round his left, his face going up; round the way it looks.)
+	tipped(out, 3, -up);
+	tipped(out, 9, over);
+	return out;
+};
+// (Turned so far round one of its own ways, about the top of his neck.)
+const tipped = (out: Float32Array, way: 3 | 9, a: number) => {
+	if (a === 0) {
+		return;
 	}
-	// (His left: the way across his face.)
-	const L = Math.hypot(pose[3]!, pose[4]!, pose[5]!) || 1;
-	const k = [pose[3]! / L, pose[4]! / L, pose[5]! / L] as const;
-	// (Round his left, his face going up.)
-	const c = Math.cos(-up);
-	const sn = Math.sin(-up);
+	const L = Math.hypot(out[way]!, out[way + 1]!, out[way + 2]!) || 1;
+	const k = [out[way]! / L, out[way + 1]! / L, out[way + 2]! / L] as const;
+	const c = Math.cos(a);
+	const sn = Math.sin(a);
 	const turn = (v: readonly number[], o: number) => {
 		const kv = k[0] * v[0]! + k[1] * v[1]! + k[2] * v[2]!;
 		const x = [
@@ -579,19 +601,18 @@ export const headTilt = (
 	};
 	const [, py, pz] = HEAD_WITH_EYES.pivot;
 	const piv = [0, 1, 2].map(
-		(i) => pose[i]! + pose[6 + i]! * py + pose[9 + i]! * pz,
+		(i) => out[i]! + out[6 + i]! * py + out[9 + i]! * pz,
 	);
 	turn(
-		[0, 1, 2].map((i) => pose[i]! - piv[i]!),
+		[0, 1, 2].map((i) => out[i]! - piv[i]!),
 		0,
 	);
 	for (let i = 0; i < 3; i++) {
 		out[i] = out[i]! + piv[i]!;
 	}
 	for (const o of [3, 6, 9]) {
-		turn([pose[o]!, pose[o + 1]!, pose[o + 2]!], o);
+		turn([out[o]!, out[o + 1]!, out[o + 2]!], o);
 	}
-	return out;
 };
 
 // The way to a point (his frame: forward, his left, up - see
@@ -621,6 +642,29 @@ const anglesTo = (
 		(Math.atan2(x, z) * 180) / Math.PI,
 		(Math.atan2(-y, Math.hypot(x, z)) * 180) / Math.PI,
 	];
+};
+
+// Where his eyes are, on the floor - for those who look at him (see
+// acting.ts).
+const eyesAt = (
+	act: Acting,
+	pose: Float32Array,
+	eye: readonly [number, number, number],
+	at: readonly number[],
+) => {
+	const [f, l, u] = [0, 1, 2].map(
+		(i) =>
+			pose[i]! +
+			pose[3 + i]! * eye[0] +
+			pose[6 + i]! * eye[1] +
+			pose[9 + i]! * eye[2],
+	) as [number, number, number];
+	const c = Math.cos(at[3]!);
+	const s = Math.sin(at[3]!);
+	act.eyes ??= { x: 0, y: 0, z: 0 };
+	act.eyes.x = at[0]! + f * c + l * s;
+	act.eyes.y = at[1]! + f * s - l * c;
+	act.eyes.z = at[2]! + u;
 };
 
 // HIS FACE THIS FRAME, kept with him (see gpu/men.ts ManReady): for the
@@ -666,7 +710,8 @@ export const faceFrame = (
 					es.reduce((a, e) => a + e.z, 0) / es.length,
 				]
 			: [0, 0, 0];
-	const on = eyesOn(tl, st, t, ball, men);
+	const act = st.act;
+	const on = act ? act.on : eyesOn(tl, st, t, ball, men);
 	// (What his eyes are on, in his frame.)
 	let to: [number, number, number] | undefined;
 	if (on) {
@@ -680,10 +725,8 @@ export const faceFrame = (
 	let want = 0;
 	if (to) {
 		const [, up] = anglesTo(head, eye, ...to);
-		want = Math.max(
-			-HEAD_WITH_EYES.down,
-			Math.min(HEAD_WITH_EYES.up, up * HEAD_WITH_EYES.share),
-		);
+		const w = act ? HEAD_WITH_ACT : HEAD_WITH_EYES;
+		want = Math.max(-w.down, Math.min(w.up, up * w.share));
 	}
 	want = (want * Math.PI) / 180;
 	const dt = t - k.t;
@@ -693,7 +736,17 @@ export const faceFrame = (
 			? want
 			: k.tilt + (want - k.tilt) * (1 - Math.exp(-dt / HEAD_WITH_EYES.ms));
 	k.t = t;
-	headTilt(head, k.tilt, k.pose);
+	headTilt(
+		head,
+		k.tilt + ((act?.up ?? 0) * Math.PI) / 180,
+		k.pose,
+		((act?.roll ?? 0) * Math.PI) / 180,
+	);
+	if (act) {
+		eyesAt(act, k.pose, eye, at);
+		act.face =
+			(Math.atan2(head[11]!, Math.hypot(head[9]!, head[10]!)) * 180) / Math.PI;
+	}
 	// His eyes.
 	let [yaw, up] = to ? anglesTo(k.pose, eye, ...to) : wanderAt(st.pid, t);
 	yaw = Math.max(-GAZE.yaw, Math.min(GAZE.yaw, yaw));

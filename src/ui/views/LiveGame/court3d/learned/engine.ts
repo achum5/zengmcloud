@@ -78,6 +78,15 @@ import {
 	helpRank,
 	helpWho,
 } from "./helpRoom.ts";
+import {
+	PLACE_BAND,
+	PLACE_KEEP,
+	PLACE_NEXT,
+	PLACE_W,
+	placeBack,
+	placeOut,
+	placeRow,
+} from "./place.ts";
 import { REC_FROM, recBy, recKind } from "./recover.ts";
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
@@ -1320,6 +1329,11 @@ type Scoring = {
 	hfY: number;
 	hfR: number;
 	hpW: number;
+	plOn: boolean;
+	plX: number;
+	plY: number;
+	plR: number;
+	plW: number;
 	gVar2: number;
 	x0: number;
 	y0: number;
@@ -1518,6 +1532,20 @@ const scoreHelpOff = (m: Scoring): void => {
 			hfR - Math.hypot(x0 + mx * c - my * s - hfX, y0 + mx * s + my * c - hfY);
 		if (miss > 0) {
 			l[k] = l[k]! - (hpW * miss * miss) / gVar2;
+		}
+	}
+};
+const scorePlace = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, plX, plY, plR, plW } = m;
+	for (let k = 0; k < K; k++) {
+		// (And no farther out of his place off the ball than his share of
+		// NBA defenders.)
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const miss =
+			Math.hypot(x0 + mx * c - my * s - plX, y0 + mx * s + my * c - plY) - plR;
+		if (miss > 0) {
+			l[k] = l[k]! - (plW * miss * miss) / gVar2;
 		}
 	}
 };
@@ -2118,6 +2146,9 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.hfOn) {
 		scoreHelpOff(m);
 	}
+	if (m.plOn) {
+		scorePlace(m);
+	}
 	if (m.lineOn) {
 		scoreLine(m);
 	}
@@ -2228,6 +2259,10 @@ export const playLearned = (
 	// (And each one's for taking the man the help left: rotate.ts.)
 	const rotRng = rngOf((seed ^ 0x2f6b1d93) >>> 0);
 	const rotU = Array.from({ length: 10 }, () => rotRng.normal());
+	// (And each one's for how far out of his place off the ball he is:
+	// place.ts.)
+	const outRng = rngOf((seed ^ 0x4cf5ad43) >>> 0);
+	const outU = Array.from({ length: 10 }, () => outRng.normal());
 	// (How far one man is from another, and from the rim, then, ft.)
 	const manApart = (t: number, a: number, b: number) =>
 		Math.hypot(
@@ -2652,6 +2687,18 @@ export const playLearned = (
 	const hd = new Int8Array(n).fill(-1);
 	const flightFrames = (d: number) =>
 		d < 6 ? 0 : Math.round((cfg.flightA + cfg.flightB * d) * 10);
+	// (How long till it is thrown to man j, tenths, from t - Infinity if he is
+	// not whom the plan has it going to next.)
+	const throwTo = (j: number, t: number): number => {
+		if (!plan || plan.j !== j || holder < 0 || j === holder || flight) {
+			return Infinity;
+		}
+		const dP = Math.hypot(
+			plan.lx - gen[(t * 10 + holder) * 2]!,
+			plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
+		);
+		return Math.max(0, plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t);
+	};
 
 	const velAt = (t: number) => {
 		const v = new Float32Array(20);
@@ -5946,8 +5993,8 @@ export const playLearned = (
 					cA = d0 + onBallAir(spotC, flight.c - t, d0, u - band);
 					cB = d0 + onBallAir(spotC, flight.c - t, d0, u + band);
 				} else {
-					cA = d0 + onBallBy(rc, had, d0, vc, u - band);
-					cB = d0 + onBallBy(rc, had, d0, vc, u + band);
+					cA = d0 + onBallBy(spotC, had, d0, vc, u - band);
+					cB = d0 + onBallBy(spotC, had, d0, vc, u + band);
 				}
 				// (And at his own place among NBA men on the ball, as he has
 				// been: kept out to it from nearer, or in to it from farther,
@@ -5975,12 +6022,12 @@ export const playLearned = (
 					if (cB < pA) {
 						cA = cB = Math.max(
 							cB,
-							Math.min(pA, d0 + onBallBy(rc, had, d0, vc, ON_BALL_PACE)),
+							Math.min(pA, d0 + onBallBy(spotC, had, d0, vc, ON_BALL_PACE)),
 						);
 					} else if (cA > pB) {
 						cA = cB = Math.min(
 							cA,
-							Math.max(pB, d0 + onBallBy(rc, had, d0, vc, 1 - ON_BALL_PACE)),
+							Math.max(pB, d0 + onBallBy(spotC, had, d0, vc, 1 - ON_BALL_PACE)),
 						);
 					} else {
 						cA = Math.max(cA, pA);
@@ -6339,15 +6386,7 @@ export const playLearned = (
 					);
 					// (By who the ball goes to next: his own man, and when it
 					// is to be thrown him.)
-					let toThrow = Infinity;
-					if (plan && plan.j === m && plan.j !== holder && !flight) {
-						const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
-						toThrow = Math.max(
-							0,
-							plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t,
-						);
-					}
-					const w = helpWho(toThrow);
+					const w = helpWho(throwTo(m, t));
 					const u = normalCdf(helpU[i]!);
 					const band = cfg.helpBand ?? HELP_BAND;
 					const cls = helpClass(hr);
@@ -6400,6 +6439,62 @@ export const playLearned = (
 							cA = Math.max(cA, fl);
 						}
 					}
+				}
+			}
+			// HIS PLACE OFF THE BALL (place.ts): a defender on a man without it
+			// no farther out of his place between his man, the ball and the rim
+			// 0.4 s on than his own share of NBA defenders were - not one with
+			// another man to go to (a shot, the open man of a rotation), nor
+			// one going back to his own for the pass to him.
+			const plW = cfg.placeW ?? PLACE_W;
+			let plOn = false;
+			let plX = 0;
+			let plY = 0;
+			let plR = 0;
+			if (
+				plW > 0 &&
+				!off[i] &&
+				holder >= 0 &&
+				!shotOn &&
+				!rotating &&
+				i !== S.MU[t * 10 + holder]
+			) {
+				const own = S.MU[t * 10 + i]!;
+				if (own >= 0 && own !== holder) {
+					outU[i] =
+						PLACE_KEEP * outU[i]! +
+						Math.sqrt(1 - PLACE_KEEP * PLACE_KEEP) * outRng.normal();
+					const px = gen[(t * 10 + own) * 2]! - RIM_X;
+					const py = gen[(t * 10 + own) * 2 + 1]! - RIM_Y;
+					const bx = gen[(t * 10 + holder) * 2]! - RIM_X;
+					const by = gen[(t * 10 + holder) * 2 + 1]! - RIM_Y;
+					const row = placeRow(px, py, bx, by);
+					const a = row[0]! / 100;
+					const b = row[1]! / 100;
+					const now = Math.hypot(
+						x0 - RIM_X - a * px - b * bx,
+						y0 - RIM_Y - a * py - b * by,
+					);
+					plOn = true;
+					plX =
+						(1 - a - b) * RIM_X +
+						a * wayAt(own, t + AHEAD, 0) +
+						b * wayAt(holder, t + AHEAD, 0);
+					plY =
+						(1 - a - b) * RIM_Y +
+						a * wayAt(own, t + AHEAD, 1) +
+						b * wayAt(holder, t + AHEAD, 1);
+					// (Farther out of it when his man is the one it goes to next:
+					// the ball went where the help had come from.)
+					const next = helpWho(throwTo(own, t)) === 0;
+					plR = Math.max(
+						(next ? PLACE_NEXT : 1) *
+							placeOut(
+								row,
+								normalCdf(outU[i]!) + (cfg.placeBand ?? PLACE_BAND),
+							),
+						placeBack(now),
+					);
 				}
 			}
 			// THE DRIVE AND THE KICK (driveLate.ts): the man with it who is
@@ -6796,6 +6891,11 @@ export const playLearned = (
 				hfY,
 				hfR,
 				hpW,
+				plOn,
+				plX,
+				plY,
+				plR,
+				plW,
 				gVar2,
 				x0,
 				y0,

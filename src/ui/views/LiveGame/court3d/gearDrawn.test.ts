@@ -197,17 +197,24 @@ describe("gear picked in Customize Player, drawn on him", () => {
 			drawn({ sleeve: { arms: "R", color: GREEN, elbow: false, upper: true } }),
 		);
 		assert.strictEqual(full.top, upper.top);
-		assert.isBelow(upper.bottom, fore.top + 2);
+		// (The two halves meet at the elbow: all of it between them, no part of
+		// it in both.)
+		assert.isBelow(upper.top, fore.top);
+		assert.strictEqual(upper.n + fore.n, full.n);
 		assert.isAtMost(Math.abs(full.bottom - fore.bottom), 1);
 	});
 
 	test("a sleeve worn up under his jersey: none of his shoulder between", () => {
 		const d = drawn(on("sleeve", "RL"));
 		const { top } = green(d);
-		// (His skin, lit however it is - his neck above, out of the count.)
+		// (His skin, lit however it is - his neck, down the middle of him, out
+		// of the count.)
 		let skin = 0;
-		for (let y = top + 6; y < top + 20; y++) {
+		for (let y = top; y < top + 20; y++) {
 			for (let x = 0; x < W; x++) {
+				if (Math.abs(x - mid) < 9) {
+					continue;
+				}
 				const i = (y * W + x) * 4;
 				const [r, g, b, a] = [d[i]!, d[i + 1]!, d[i + 2]!, d[i + 3]!];
 				if (a > 0 && r > g && g > b && r > 40 && r - b > 30) {

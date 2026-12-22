@@ -164,6 +164,7 @@ import {
 	SHOT_LOW,
 	shotClockText,
 } from "./scoreBug.ts";
+import { makeActors } from "./acting.ts";
 import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
@@ -492,6 +493,7 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	// whether it has got to its end.
 	authoredRun: undefined as number | undefined,
 	authoredOver: false,
+	actors: makeActors(),
 	// No period on: the final horn gone, or between two (see isFinal,
 	// isBreak).
 	ended: false,
@@ -1377,19 +1379,24 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		const cold = s.cutLeft > 0;
 		const evalFrom = performance.now();
-		const moment =
+		// (A scene of its own: everybody in it, as they are with each other -
+		// see acting.ts.)
+		const scene =
 			staging && p.authored
-				? p.authored.moment(s.t, bodyOfPid)
-				: staging && p.pregame
-					? warmupMoment(p.pregame, s.t, bodyOfPid)
-					: momentAt(
-							tl,
-							at,
-							game.roster,
-							bodyOfPid,
-							replay ? undefined : { rate, wall: now },
-							cold,
-						);
+				? s.actors.scene(p.authored, s.t, bodyOfPid)
+				: undefined;
+		const moment = scene
+			? scene.moment
+			: staging && p.pregame
+				? warmupMoment(p.pregame, s.t, bodyOfPid)
+				: momentAt(
+						tl,
+						at,
+						game.roster,
+						bodyOfPid,
+						replay ? undefined : { rate, wall: now },
+						cold,
+					);
 		if (!staging) {
 			s.evalAt = at;
 			s.cutLeft = Math.max(0, s.cutLeft - 1);
@@ -1796,10 +1803,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
 				: {}),
-			crew: [
-				...working.states,
-				...(staging && p.authored?.castAt ? p.authored.castAt(moment.t) : []),
-			].flatMap((st) => {
+			crew: [...working.states, ...(scene?.cast ?? [])].flatMap((st) => {
 				const c = cr.crewLooks.get(st.pid);
 				return c
 					? [
