@@ -106,7 +106,9 @@ test("a team whose system is ball screens sets more of them", () => {
 	const planned = (i: number) => {
 		let bs = 0;
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 4; seed++) {
+			// (Enough of them that the count isn't the dice: 1.9 times as many
+			// over 28 seeds, anything from 1.4 over 4.)
+			for (let seed = 1; seed <= 12; seed++) {
 				const g = playLearned(
 					N,
 					{ ...c.start, sys: { o: S.o[i]!, d: S.d[i]! } },

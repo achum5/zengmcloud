@@ -174,6 +174,8 @@ import {
 	lookWhen,
 	OFF_LEAN,
 } from "./offLook.ts";
+import { OFF_ROOM_FAR, OFF_ROOM_W, offRoom } from "./offRoom.ts";
+import { wayPull } from "./offWays.ts";
 import {
 	MAN_W,
 	MEET,
@@ -2323,6 +2325,9 @@ export const playLearned = (
 	// stream, so the rest play as they did.)
 	const mateRng = rngOf((seed ^ 0x27d4eb2f) >>> 0);
 	const mateU = Array.from({ length: 10 }, () => mateRng.normal());
+	const roomRng = rngOf((seed ^ 0x9159015a) >>> 0);
+	const roomU = Array.from({ length: 100 }, () => roomRng.normal());
+	const roomAt = new Int32Array(100).fill(-1);
 	// (And each helper's for his from it: helpRoom.ts.)
 	const helpRng = rngOf((seed ^ 0x165667b1) >>> 0);
 	const helpU = Array.from({ length: 10 }, () => helpRng.normal());
@@ -4451,8 +4456,26 @@ export const playLearned = (
 		}
 		// (A screen off the ball weighed by who it is for - offLook.ts.)
 		const lean = { ...OFF_LEAN, ...cfg.offLean };
+		// (And by whether the two are on ways that make one - offWays.ts.)
+		const ways = cfg.offWays ?? 1;
+		const on = keysAt * 20;
 		for (let y = 16; y < logit.length; y++) {
 			const [u, s] = actionMen(y, mates);
+			if (ways > 0 && keysAt > t) {
+				logit[y] =
+					logit[y]! +
+					ways *
+						wayPull(
+							xy[2 * u!]!,
+							xy[2 * u! + 1]!,
+							S.KXY[on + 2 * u!]!,
+							S.KXY[on + 2 * u! + 1]!,
+							xy[2 * s!]!,
+							xy[2 * s! + 1]!,
+							S.KXY[on + 2 * s!]!,
+							S.KXY[on + 2 * s! + 1]!,
+						);
+			}
 			logit[y] =
 				logit[y]! +
 				(!plan
@@ -7608,6 +7631,81 @@ export const playLearned = (
 					}
 				}
 			}
+			// ROOM OFF THE BALL (offRoom.ts): no nearer a mate who hasn't it
+			// either than the draw for the two of them among NBA pairs - not in
+			// a screen together, called or on; of them all, the one he would
+			// otherwise come farthest inside.
+			const orW = cfg.offRoomW ?? OFF_ROOM_W;
+			let roomOn = false;
+			if (
+				!hfOn &&
+				orW > 0 &&
+				off[i] &&
+				mx >= 0 &&
+				i !== mx &&
+				inNow[i]! < 0 &&
+				!scr &&
+				t >= 2
+			) {
+				const at = t * 20;
+				const was = at - 40;
+				const gx = x0 + (x0 - gen[was + 2 * i]!) * (AHEAD / 2);
+				const gy = y0 + (y0 - gen[was + 2 * i + 1]!) * (AHEAD / 2);
+				let most = 0;
+				for (let j = 0; j < 10; j++) {
+					if (
+						!off[j] ||
+						j === i ||
+						j === mx ||
+						inNow[j]! >= 0 ||
+						offOf[i]?.sc.s === j ||
+						offOf[j]?.sc.s === i
+					) {
+						continue;
+					}
+					const d = Math.hypot(
+						x0 - gen[at + 2 * j]!,
+						y0 - gen[at + 2 * j + 1]!,
+					);
+					if (d >= OFF_ROOM_FAR) {
+						continue;
+					}
+					const pair = Math.min(i, j) * 10 + Math.max(i, j);
+					if (roomAt[pair] !== t) {
+						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+						roomU[pair] =
+							keepU * roomU[pair]! +
+							Math.sqrt(1 - keepU * keepU) * roomRng.normal();
+						roomAt[pair] = t;
+					}
+					const opens =
+						(d -
+							Math.hypot(
+								gen[was + 2 * i]! - gen[was + 2 * j]!,
+								gen[was + 2 * i + 1]! - gen[was + 2 * j + 1]!,
+							)) /
+						0.2;
+					const jx = wayAt(j, t + AHEAD, 0);
+					const jy = wayAt(j, t + AHEAD, 1);
+					let fl = offRoom(d, opens, normalCdf(roomU[pair]!));
+					if (goal) {
+						fl = Math.min(
+							fl,
+							Math.hypot(goal[0] - jx, goal[1] - jy) +
+								(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+						);
+					}
+					const inside = fl - Math.hypot(gx - jx, gy - jy);
+					if (inside > most) {
+						most = inside;
+						roomOn = true;
+						hfOn = true;
+						hfX = jx;
+						hfY = jy;
+						hfR = fl;
+					}
+				}
+			}
 			// THE ROTATION BEHIND THE HELP (rotate.ts): a man whose own
 			// defender has gone to help is taken by the nearest other one
 			// (not his, not the man on the ball) as NBA defenders in his
@@ -8484,7 +8582,7 @@ export const playLearned = (
 				hfX,
 				hfY,
 				hfR,
-				hpW: off[i] ? inW : hpW,
+				hpW: off[i] ? (roomOn ? orW : inW) : hpW,
 				plOn,
 				plX,
 				plY,

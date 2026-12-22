@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1762,
+		date: "2026-12-22",
+		text: "3D games: a player who comes off a screen away from the ball gets the pass about a third more often, closer to how often it happens in the NBA. Those screens are set for the player the ball is going to next, and teammates no longer wander into each other's space.",
+	},
+	{
 		n: 1761,
 		date: "2026-12-22",
 		text: "3D players' ankles and wrists only bend as far as real ones do. Toes point up on a player with his legs out, and heels come up when he kneels or pushes off. Before, feet could lie flat in line with the shin or fold right back on it.",

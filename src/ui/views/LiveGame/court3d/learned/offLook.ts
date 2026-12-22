@@ -132,12 +132,19 @@ export const lookWhen = (
 // its log odds) so ours come out as theirs: for the man who has it next, set
 // by him, neither, and with no pass to come - the ball to move (or the shot
 // to go up) sooner than LEAN_SOON tenths on, and later. (81 games, 40,393
-// plans; ours 865 stretches of 4 games. Fitted once: played again with them,
-// each came out within 0.3 of theirs.)
+// plans; ours 879 stretches of 4 games, on top of offWays.ts: all but the
+// first come out within 0.3 of theirs called.)
+//
+// For the man who has it next it is what is played that counts, not what is
+// called. Many of ours come to nothing (he has it before he is by the
+// screener, one of the two is late, the ball moves on before it starts), and
+// called as often as theirs, 20 in 100 trips had one for him where NBA ones
+// had 29 - every other kind was as many (8 whole games against 21). So those
+// are called more than theirs were, till as many are played.
 export const OFF_LEAN = {
-	next: [1.09, 0.78],
-	screener: 0.44,
-	other: 0.23,
-	kept: [-0.69, -0.1],
+	next: [1.7, 2.7],
+	screener: 0.95,
+	other: 0.33,
+	kept: [-0.49, 0.23],
 };
 export const LEAN_SOON = { next: 20, kept: 30 };
