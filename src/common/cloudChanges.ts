@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1683,
+		n: 1684,
 		date: "2026-12-22",
 		text: "3D games: a player who catches the ball on his way out to the arc, or passes while still moving, no longer backpedals with it. He stays turned to the side while his steps carry him, then squares up to the basket as he stops.",
+	},
+	{
+		n: 1683,
+		date: "2026-12-22",
+		text: "Passes over the top of the defense in 3D games go up as high as NBA ones, about 2 feet over a close defender's head instead of skimming it, and players throw them on short passes too. The passer gets the ball up over his head before he lets it go, and a man who throws it in from out of bounds walks onto the floor instead of popping onto it.",
 	},
 	{
 		n: 1682,
