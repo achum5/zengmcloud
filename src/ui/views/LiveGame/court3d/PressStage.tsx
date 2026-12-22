@@ -31,6 +31,7 @@ import {
 	pressLook,
 } from "./pressVenue.ts";
 import type { Venue } from "./scene.ts";
+import { PRESS_LAMPS } from "./teamDay/roomLamps.ts";
 import {
 	loadRoom,
 	paintRoomOn,
@@ -294,8 +295,15 @@ const PressStage = ({
 			// men, whose hands are in front of them.)
 			room: (gl, cam, W, H, _floor, t) =>
 				paintRoomOn(gl, cam, room, PRESS_STYLE, lookAt(t), W, H) &&
-				hungDraw(gl, cam, heldUpAt(jerseys, staged.seen, t), PRESS_LIGHT),
+				hungDraw(
+					gl,
+					cam,
+					heldUpAt(jerseys, staged.seen, t),
+					PRESS_LIGHT,
+					PRESS_LAMPS,
+				),
 			tint: PRESS_LIGHT,
+			lamps: PRESS_LAMPS,
 		};
 	}, [made, staged, room, look, jerseys]);
 

@@ -10,7 +10,6 @@ import {
 } from "../hairGrown.ts";
 import { type HairMass, MASS_POINT } from "../hairMass.ts";
 import { REAL_HAIR, REAL_LIT } from "../meshGl.ts";
-import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { compileSoon, type Prog } from "./gl.ts";
 import type { HeadDrawn } from "./heads3d.ts";
 
@@ -325,11 +324,7 @@ void main() {
 		// Its sheen along each hair (Kajiya-Kay, two of it - Marschner
 		// 2003), broken up hair by hair; coils catch it here and there.
 		vec3 up = vec3(0.0, 0.0, 1.0);
-		vec3 hv = v - up * dot(v, up);
-		float hl = length(hv);
-		hv = hl > 1e-4 ? hv / hl : vec3(0.0);
-		vec3 side = normalize(uSee[0] - up * dot(uSee[0], up));
-		vec3 K = normalize(up + hv * ${f(KEY_TOWARD)} - side * ${f(KEY_LEFT)});
+		vec3 K = lampWay(uLamps[0].xyz, v, uSee[0], up);
 		vec3 hh = normalize(K + v);
 		vec3 T = vT - n * dot(vT, n);
 		float tl = length(T);
@@ -340,7 +335,7 @@ void main() {
 			float t2 = dot(normalize(T - n * (0.2 - jig)), hh);
 			float s1 = pow(sqrt(max(0.0, 1.0 - t1 * t1)), 80.0);
 			float s2 = pow(sqrt(max(0.0, 1.0 - t2 * t2)), 20.0);
-			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
+			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao * uLamps[2].w;
 			float glint = mix(1.0, smoothstep(0.55, 0.85, g) * 0.6, uCoil);
 			c += (vec3(s1) * 0.12 + sqrt(uHair) * s2 * 0.14) * lit * glint;
 		}
@@ -402,6 +397,7 @@ export const hairsDraw = (
 		gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
 		gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 		gl.uniformMatrix3fv(u("uSee"), false, see);
+		gl.uniform4fv(u("uLamps"), hd.head.lit);
 		const c = hd.grown.color;
 		gl.uniform3f(u("uHair"), c[0] / 255, c[1] / 255, c[2] / 255);
 		gl.uniform1f(u("uLen"), fuzzOf(cut));

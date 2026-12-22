@@ -1,3 +1,4 @@
+import { BUILDING_LIT } from "../lamps.ts";
 import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
 import { compileSoon, type Prog } from "./gl.ts";
 
@@ -275,6 +276,7 @@ export const netDraw = (
 	gl.uniform1f(u("uMinPx"), Math.max(0.9, minPx));
 	gl.uniform3f(u("uToward"), toward[0], toward[1], toward[2]);
 	gl.uniform3f(u("uRight"), right[0], right[1], right[2]);
+	gl.uniform4fv(u("uLamps"), BUILDING_LIT);
 	gl.uniform3f(u("uTint"), tint[0]!, tint[1]!, tint[2]!);
 	gl.enable(gl.DEPTH_TEST);
 	gl.depthFunc(gl.LEQUAL);

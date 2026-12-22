@@ -2971,7 +2971,8 @@ const huddleWalk = (
 		home = coachState(tl, done, m, ball, true);
 		back = [K, ...[...round].reverse(), home];
 	}
-	const base = { pid: m.pid, team, shown: true, z: 0 };
+	// (His board with him, there and back.)
+	const base = { pid: m.pid, team, shown: true, z: 0, board: true };
 	// Facing the way he goes - a step and a half on along it, so he comes
 	// round each corner of it, not spun round there in a frame.
 	const heading = (ps: Pt[], d: number): number => {
@@ -3004,7 +3005,7 @@ const huddleWalk = (
 			...(blend && blend.w > 0 ? { from: blend } : {}),
 		};
 	};
-	const kneelPhase = loopPhase("coachKneel", t, team * 0.5);
+	const kneelPhase = loopPhase("coachBoard", t, team * 0.5);
 	const toK = heading(to, pathLength(to) - TURN_AHEAD);
 	if (t < there) {
 		// (Out of all of how he was: still easing out of something as he
@@ -3035,14 +3036,14 @@ const huddleWalk = (
 			x: K.x,
 			y: K.y,
 			yaw,
-			anim: kneeling ? "coachKneel" : "ready",
+			anim: kneeling ? "coachBoard" : "ready",
 			phase: kneeling ? kneelPhase : 0,
 			moving: false,
 			...(w > 0
 				? {
 						from: kneeling
 							? { anim: "walk", phase: stride(to, set), w }
-							: { anim: "coachKneel", phase: kneelPhase, w },
+							: { anim: "coachBoard", phase: kneelPhase, w },
 					}
 				: {}),
 		};

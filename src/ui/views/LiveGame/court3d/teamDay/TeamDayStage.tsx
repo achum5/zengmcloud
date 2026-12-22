@@ -58,6 +58,7 @@ import {
 	stagePlane,
 	tablesHidden,
 } from "./planeScene.ts";
+import { lampsIn } from "./roomLamps.ts";
 import {
 	loadRoom,
 	paintRoomOn,
@@ -118,6 +119,8 @@ type RoomParts = {
 	// (Or the day's own.)
 	tintOf?: (day: TeamDayOf) => readonly [number, number, number] | undefined;
 	styleOf?: (day: TeamDayOf) => RoomStyle | undefined;
+	// (Its lamps by night, where it has a night: see roomLamps.ts.)
+	night?: (day: TeamDayOf) => boolean;
 	// What shows in the water of its tubs, if it has any (see water.ts).
 	water?: PoolRoom;
 	look: (a: {
@@ -165,6 +168,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 			tint: [1, 0.96, 0.9],
 			styleOf: (day) =>
 				planeByDay(day.game?.gid) ? PLANE_DAY_STYLE : undefined,
+			night: (day) => !planeByDay(day.game?.gid),
 			look: ({ made, logo, day, seed }) =>
 				planeLook(
 					made.team.colors,
@@ -406,6 +410,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 			style: WAR_STYLE,
 			styleOf: (day) =>
 				warNight(warDayOf(day.kind)) ? WAR_NIGHT_STYLE : undefined,
+			night: (day) => warNight(warDayOf(day.kind)),
 			// (Office light: flat, a little cool by day; after dark, the
 			// room's own lamps alone, warmer.)
 			tint: [0.97, 0.98, 1],
@@ -638,8 +643,9 @@ const TeamDayStage = ({
 					}
 				: {}),
 			tint: its.tintOf?.(day) ?? its.tint,
+			lamps: lampsIn(scene, its.night?.(day) ?? false),
 		};
-	}, [parts, room, look, day, staged]);
+	}, [parts, scene, room, look, day, staged]);
 
 	const authored = useMemo((): Authored | undefined => {
 		if (!staged || !made || (parts.room && !venue)) {
