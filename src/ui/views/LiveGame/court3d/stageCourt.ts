@@ -1,4 +1,5 @@
-import { coarseHere, workerScript } from "./here.ts";
+import { clearUp } from "./clearUp.ts";
+import { coarseHere, safariHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import {
 	compileStaged,
@@ -273,6 +274,18 @@ const playingNow = new Set<object>();
 // way: a game's parts staged side by side even where there are only two
 // builders - see SIDE BY SIDE.)
 const sideBySideNow = () => playingNow.size === 0 && startingNow.size === 0;
+// (A builder beside one, on an iPhone: what they are done with cleared up as
+// they go, the builder's and the page's own - see clearUp.ts.)
+const tidyNow = () => startFirstHere() && !sideBySideNow() && safariHere();
+const TIDY_MS = 15_000;
+let tidiedAt = -Infinity;
+const tidyPage = () => {
+	const now = performance.now();
+	if (tidyNow() && now - tidiedAt >= TIDY_MS) {
+		tidiedAt = now;
+		clearUp();
+	}
+};
 export const pagePlaying = (): (() => void) => {
 	if (!startFirstHere()) {
 		return () => {};
@@ -823,6 +836,7 @@ const run = async (
 					last,
 					...(only || onPage ? {} : { handOn: true }),
 					...(goOn ? { goOn } : {}),
+					...(tidyNow() ? { tidy: true } : {}),
 				},
 				(s) => {
 					told(s as Starts | undefined);
@@ -1183,6 +1197,7 @@ const run = async (
 		}
 		if (told) {
 			tellMore(st, sofar);
+			tidyPage();
 		} else {
 			told = true;
 			firstIn(sofar);
@@ -1561,7 +1576,8 @@ export const stageCourt = (
 // lets go of this, or the page's court asks for the game: held while the
 // picture starts (see START ORDER), then by one builder beside it, each part
 // in long before the game gets to it - a phone builds a game some fifty times
-// as fast as it plays. (Built whole first, as it was from
+// as fast as it plays. (`through` looked at again at every word that more is
+// wanted: a lead-in still up over no court at all, it goes on meanwhile.) (Built whole first, as it was from
 // 2026-12-20: half a minute and more looking at a lead-in.) All of it, or
 // already saved on this device: no builder left at all. `told`: how far it
 // is, 0 to 1, as each part comes in. Undefined: let go of first (`signal`),
@@ -1571,7 +1587,7 @@ export const stageFirst = async (
 	at: number,
 	told: (done: number) => void,
 	signal: AbortSignal,
-	through = Infinity,
+	through: () => number = () => Infinity,
 ): Promise<"saved" | "staged" | undefined> => {
 	const full = fullOf(input);
 	const key = keyOf(full);
@@ -1582,7 +1598,7 @@ export const stageFirst = async (
 		return "saved";
 	}
 	const from = parts[at]?.from ?? 0;
-	const to = (parts[through] ?? parts.at(-1)!).to + 1;
+	const to = (parts[through()] ?? parts.at(-1)!).to + 1;
 	const lines = Math.max(1, to - from);
 	buildingFirst += 1;
 	try {
@@ -1608,7 +1624,7 @@ const builtFirst = async (
 	full: CourtInput,
 	key: string,
 	at: number,
-	through: number,
+	through: () => number,
 	from: number,
 	to: number,
 	lines: number,
@@ -1643,7 +1659,7 @@ const builtFirst = async (
 					);
 				},
 				signal,
-				wants: () => ({ at, through }),
+				wants: () => ({ at, through: through() }),
 			}),
 			letGo,
 		]);

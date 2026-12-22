@@ -1705,6 +1705,14 @@ const NECK_OWN = 0.533;
 const NECK_PER_HEAD = 7.94;
 export const neckGirth = (headOfH: number) =>
 	NECK_OWN + NECK_PER_HEAD * headOfH;
+// (And wider yet up it, out to the back and the sides of his skull - as wide
+// there as his jaw, as deep as from his nape to his throat, as a man's is:
+// a neck the same all the way up had his head hung out over it.)
+const NECK_UP = [
+	["neck1", 1.08],
+	["neck2", 1.2],
+	["head", 1.26],
+] as const;
 // THE PIECES OF A MAN, POSED, KEPT (see poseBones): each body piece's own
 // frame and stretch, all of them in the mesh's order (his fingers' too, as
 // last posed - see handRig.ts poseFingers), and the frames worked out on
@@ -1855,9 +1863,9 @@ export const poseBones = (
 	torso("spine4", chestG);
 	torso("chest", chestG);
 	between(fr.neck1!.fr, carried(kept.neckOn, REST.neck!, sk.chest), neck, 0.5);
-	for (const name of ["neck1", "neck2", "head"]) {
+	for (const [name, wider] of NECK_UP) {
 		fr[name]!.ax = neckAx;
-		fr[name]!.rad = neckG;
+		fr[name]!.rad = neckG * wider;
 	}
 	const limb = (
 		l: Limb,
@@ -2560,11 +2568,14 @@ const localFor = (
 	const h = Math.round(hem * 100) / 100;
 	// (His uniform's, as loose as his season's: see shortsFlareFor.)
 	const garbFlare = Math.round(flare * 100) / 100;
-	const fl = trousers
+	// (His clothes made as cloth: he is under them as he is in shorts, one
+	// and the same body - held once, on the card too: see gpu/men.ts.)
+	const hangs = trousers && !cloth;
+	const fl = hangs
 		? SHORTS_TIGHTEST
 		: Math.round(Math.max(SHORTS_TIGHTEST, flare * SHORTS_FIT) * 100) / 100;
 	const cut = shoe !== "mid" ? m.shoeCuts?.[shoe] : undefined;
-	const key = `${h} ${fl} ${garbFlare}${trousers ? " trousers" : ""}${cut ? ` ${shoe}` : ""}${cloth ? " cloth" : ""}`;
+	const key = `${h} ${fl} ${garbFlare}${hangs ? " trousers" : ""}${cut ? ` ${shoe}` : ""}`;
 	const had = locals.get(key);
 	if (had) {
 		return had;
@@ -2839,7 +2850,7 @@ const localFor = (
 		}
 		hang();
 	}
-	if (trousers && !cloth) {
+	if (hangs) {
 		hangTrousers(m, local);
 	}
 	if (cut) {

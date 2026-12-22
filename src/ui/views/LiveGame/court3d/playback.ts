@@ -249,6 +249,9 @@ export const stepPlay = (
 	);
 	return { dt, rate, cut: nearestCut(show.cuts, ran) };
 };
+// (The cut nearest `t`, for a picture stepped some other way.)
+export const cutNear = (tl: CourtTimeline, t: number) =>
+	nearestCut(courtShow(tl).cuts, t);
 
 // The wipe this frame (after the clock's step - see stepPlay). Played at
 // `base` times real time, the game going `rate` times as fast.

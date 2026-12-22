@@ -91,6 +91,22 @@ export const SOCK_TOP = {
 	long: 0.21,
 	high: 0.24,
 } as const;
+// The height to pick nearest how high a man's come (a crew sock's, if it is
+// not said).
+export const nearestSock = (
+	top: number = SOCK_TOP.crew,
+): keyof typeof SOCK_TOP => {
+	let best: keyof typeof SOCK_TOP = "crew";
+	for (const [height, at] of Object.entries(SOCK_TOP) as [
+		keyof typeof SOCK_TOP,
+		number,
+	][]) {
+		if (Math.abs(at - top) < Math.abs(SOCK_TOP[best] - top)) {
+			best = height;
+		}
+	}
+	return best;
+};
 // The season's own height, everybody's - the tube socks of 1968-82 to under
 // the knee, mid-calf through the eighties, pushed down low in the nineties,
 // a crew sock since.

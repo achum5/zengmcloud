@@ -9,6 +9,7 @@ import type { Pt3 } from "./geometry.ts";
 import type { HeadSprite } from "./faces.ts";
 import { headColors, loadHead, profileOf } from "./faces.ts";
 import {
+	type Gear,
 	gearFor,
 	hemFor,
 	kitsFor,
@@ -45,6 +46,9 @@ import {
 // What part of him is shown: all of him, or closer in on his top half, his
 // legs or his shoes.
 export type GearView = "full" | "upper" | "lower" | "feet";
+
+// What he has on, his own and picked together, and how long his shorts are.
+export type Worn = { gear: Gear; hem: number };
 
 // FRAMED ON HIS POSE. A view shows points of him (each with the room round
 // it, feet: a head, a hand, a shoe), and keeps them in the picture whichever
@@ -265,6 +269,7 @@ const GearPreview = ({
 	pose = "stand",
 	width = 180,
 	height = 270,
+	onWorn,
 }: {
 	pid: number;
 	face: FaceConfig | undefined;
@@ -290,6 +295,8 @@ const GearPreview = ({
 	pose?: GearPose;
 	width?: number;
 	height?: number;
+	// Told what he has on, each time it changes.
+	onWorn?: (worn: Worn) => void;
 }) => {
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const lefty = leftyOf(pid, picks?.hand ?? real?.hand);
@@ -453,6 +460,13 @@ const GearPreview = ({
 		shoeArts,
 		kitArt,
 	]);
+
+	const { gear, hem } = look;
+	useEffect(() => {
+		if (gear && hem !== undefined) {
+			onWorn?.({ gear, hem });
+		}
+	}, [gear, hem, onWorn]);
 
 	const body = useMemo(
 		() => bodyOf(hgt, weight, mesh === "ok" ? MESH_BUILD : undefined),

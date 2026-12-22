@@ -52,6 +52,10 @@ export type Heard = {
 	input: PlayInput;
 	report: { current: Shown | undefined };
 	seen: Seen;
+	// A game on the league's clock (see clockReel.ts): the picture goes by
+	// that, never by the page's cursor.
+	clocked: boolean;
+	liveSaid: boolean;
 };
 
 const NO_CONTROLS: Controls = {
@@ -71,11 +75,12 @@ const NO_CONTROLS: Controls = {
 	narrow: false,
 	held: false,
 	noCardWait: false,
-	covered: false,
+	cover: undefined,
 	keyPlays: undefined,
 	condensed: false,
 	whole: false,
 	dpr: 1,
+	clockOff: 0,
 };
 
 export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
@@ -103,6 +108,8 @@ export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
 	},
 	report: { current: undefined },
 	seen: { onScreen: true, hidden: false },
+	clocked: false,
+	liveSaid: false,
 });
 
 // (On to a line: said to the page - see Heard.input.)
@@ -172,6 +179,9 @@ export const followCursor = (
 		logLine(
 			`${m.paused ? "paused" : "on again"} at ${(play.current.t / 1000).toFixed(0)} s`,
 		);
+	}
+	if (h.clocked) {
+		return;
 	}
 	if (tl) {
 		const s = play.current;
@@ -260,7 +270,7 @@ export const courtHears =
 				// shows - not on a court following another device's, which
 				// shows what that one does.
 				const tl = game.live.timeline;
-				if (!tl || (h.controls.follower && !h.controls.along)) {
+				if (!tl || h.clocked || (h.controls.follower && !h.controls.along)) {
 					return;
 				}
 				const r = askedReplay(tl, m.cursor);

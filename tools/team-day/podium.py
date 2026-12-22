@@ -60,7 +60,9 @@ MATS = [
     ("micFlag", "#1d2a3d", 0.6, None),
     ("bottle", "#cfe2ec", 0.15, None),
     ("bottleCap", "#f1f1ee", 0.5, None),
+    ("label", "#1d2a3d", 0.6, None),
     ("phone", "#141518", 0.4, None),
+    ("phoneGlass", "#0b0c0f", 0.15, None),
     ("recorder", "#9da0a5", 0.4, None),
     ("lectern", "#1d2a3d", 0.5, None),
     ("lecternLogo", "#1d2a3d", 0.5, None),
@@ -224,6 +226,9 @@ for x in (-BW / 2 + 0.6, 0.0, BW / 2 - 0.6):
 # skirt down its front.
 box(P(0, TGY, TZ - 0.05), (2 * TX, TD, 0.1), "cloth")
 FRONT_GY = TGY + TD / 2
+# (The cloth's edges, over the table's: round, not cut.)
+for a, b in (((-TX, TGY - TD / 2), (TX, TGY - TD / 2)), ((-TX, FRONT_GY), (TX, FRONT_GY)), ((-TX, TGY - TD / 2), (-TX, FRONT_GY)), ((TX, TGY - TD / 2), (TX, FRONT_GY))):
+    tube([P(*a, TZ - 0.035), P(*b, TZ - 0.035)], 0.035, "cloth", n=8)
 panel(P(0, FRONT_GY + 0.02, (RZ + 0.04 + TZ - 0.03) / 2), (0, -1, 0), (0, 0, 1), 2 * TX, TZ - 0.03 - RZ - 0.04, "skirt", SKIRT)
 for s in (-1, 1):
     face([P(s * TX, TGY - TD / 2, RZ), P(s * TX, FRONT_GY, RZ), P(s * TX, FRONT_GY, TZ - 0.1), P(s * TX, TGY - TD / 2, TZ - 0.1)], "cloth", normal=(s, 0, 0))
@@ -234,46 +239,16 @@ face([P(-TX, FRONT_GY + 0.01, RZ), P(TX, FRONT_GY + 0.01, RZ), P(TX, FRONT_GY + 
 SEATS = (-1.45, 1.45)
 
 
-def mic(x, gy, z, toward):
-    """A microphone on a short stand, its neck bent up to whoever sits at
-    it (toward: a point at his chin - it is under his mouth, not in front
-    of his face), the team's flag round it."""
-    base = Vector(P(x, gy, z))
-    cylinder(tuple(base + Vector((0, 0, 0.03))), 0.24, 0.06, "mic", n=14)
-    top = base + Vector((0, 0, 0.3))
-    tube([tuple(base + Vector((0, 0, 0.05))), tuple(top)], 0.035, "steel", n=8)
-    to = Vector(toward)
-    d = (to - top).normalized()
-    mid = top + Vector((0, 0, 0.1)) + d * 0.1
-    head0 = mid + d * 0.3
-    tube([tuple(top), tuple(mid), tuple(head0)], 0.028, "mic", n=6)
-    cylinder(tuple(head0 + d * 0.2), 0.065, 0.4, "mic", n=10, axis=tuple(d), r2=0.075)
-    cylinder(tuple(head0 + d * 0.5), 0.09, 0.22, "grilleMic", n=12, axis=tuple(d))
-    # The flag: a box round its neck, the logo on its front and back.
-    fc = mid + Vector((0, 0, 0.02))
-    box(tuple(fc), (0.3, 0.3, 0.26), "micFlag", bevel=0.02, segments=1)
-    for n in ((0, -1, 0), (0, 1, 0)):
-        panel(tuple(fc + Vector(n) * 0.156), n, (0, 0, 1), 0.25, 0.21, "micFlag", None, logo=True)
-    return base
-
-
 for k, x in enumerate(SEATS):
     exec_chair(x, TGY - TD / 2 - 1.0, -math.pi / 2 + rng.uniform(-0.05, 0.05), rng, SPOTS, 1.6, RZ, "seat")
-    chin = P(x, TGY - TD / 2 - 0.85, TZ + 0.9)
-    mic(x, TGY - TD / 2 + 0.7, TZ, chin)
-    # His water, a little way along.
-    bottle(P(x + 0.95 * (1 if k else -1), TGY - TD / 2 + 0.55, TZ))
+    # (Out past his hands, folded on the table's edge - see seated.ts.)
+    table_mic(P(x, TGY - TD / 2 + 1.28, TZ), P(x, TGY - TD / 2 - 0.45, TZ + 1.25))
+    # His water, a little way along, clear of his elbows.
+    water_bottle(P(x + 1.32 * (1 if k else -1), TGY - TD / 2 + 1.0, TZ))
     # The phones, face up, recording - and a recorder or two.
-    for j in range(rng.choice((3, 4, 5))):
-        a = rng.uniform(-0.75, 0.75)
-        b = rng.uniform(1.15, 1.85)
-        turn = math.pi / 2 + rng.uniform(-0.7, 0.7)
-        R_ = Matrix.Rotation(turn, 3, "Z")
-        rec = rng.random() < 0.25
-        box(P(x + a, TGY - TD / 2 + b, TZ + 0.025), (0.22, 0.5, 0.05) if rec else (0.26, 0.52, 0.03), "recorder" if rec else "phone", rot=R_, bevel=0.01, segments=1)
-# A bottle or two more, and a folded towel at the end.
-bottle(P(3.2, TGY - 0.2, TZ))
-bottle(P(-3.3, TGY + 0.1, TZ))
+    left_recording(P(x, TGY - TD / 2 + 1.85, TZ), rng, (0.95, 0.3), rng.choice((4, 5, 6)))
+# A bottle more at the end.
+water_bottle(P(3.3, TGY - 0.1, TZ))
 
 # THE LECTERN at the left end of the stage: the team's, its logo on its
 # front; a microphone on its top.
@@ -298,7 +273,7 @@ for k in range(8):
 # the table.
 SOFT = []
 for s in (-1, 1):
-    foot = Vector(P(s * 8.6, -HY + 9.6, 0))
+    foot = Vector(P(s * 10.4, -HY + 9.6, 0))
     aim = Vector(P(s * 1.0, TGY - 1.4, 4.6))
     hub = foot + Vector((0, 0, 1.5))
     for k in range(3):
@@ -444,6 +419,7 @@ CAMS = {
     "stage": (P(0.9, 9.2, 5.6), P(1.45, -HY + 3.3, 4.6), 14),
     "reverse": (P(-8.2, -HY + 6.6, 5.8), P(1.5, 8.0, 3.6), 70),
     "front": (P(0, -4.0, 4.9), P(0, -HY + 3.0, 4.2), 58),
+    "table": (P(2.6, TGY + 5.0, 5.2), P(1.45, TGY, TZ + 0.35), 34),
     "top": (P(0, 2, 10.2), P(0, -6, 0.5), 88),
 }
 previews(CAMS, "podium")

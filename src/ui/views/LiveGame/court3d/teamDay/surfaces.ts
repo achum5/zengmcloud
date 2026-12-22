@@ -108,7 +108,7 @@ export const MADE_OF: Readonly<Record<string, SurfaceName>> =
 		),
 		...listed(
 			"gloss",
-			"tileWall tileCap tv plate screen glassBoard board lens camLens takeout tablet deli bowl globe",
+			"tileWall tileCap tv plate screen glassBoard board lens camLens phoneGlass takeout tablet deli bowl globe",
 		),
 		...listed("glass", "frosted glass water bottle ice mirror window"),
 		...listed("steel", "steel rack galley duct steelDark seam"),

@@ -198,6 +198,41 @@ describe("two people with hold of each other", () => {
 			);
 		}
 	});
+	test("an arm round behind the man beside him for a picture: his hand flat on his back, the arm on that side", () => {
+		for (const [a, b] of [
+			[1, 4],
+			[3, 1],
+			[2, 1],
+		] as const) {
+			for (const side of [1, -1]) {
+				// (Both facing down the floor, one either side of the other.)
+				const [me, him] = holdOn(
+					[
+						at(a, 0, 0, Math.PI / 2, "photoArm", 0.3),
+						at(b, 2.2 * side, 0.3, Math.PI / 2, "easy", 0.3),
+					],
+					bodyFor,
+				) as [PlayerState, PlayerState];
+				const hold = me.hold!;
+				const arm = hold.L ? "armL" : "armR";
+				assert.notStrictEqual(!!hold.L, !!hold.R);
+				const other = arm === "armL" ? "armR" : "armL";
+				const root = bodyPoint(me, bones(me)[arm].root);
+				assert.isAbove(
+					root.x * side,
+					bodyPoint(me, bones(me)[other].root).x * side,
+				);
+				const hand = bodyPoint(me, bones(me)[arm].tip!);
+				const chest = bodyPoint(him, bones(him).chest);
+				const what = `${a} behind ${b}, ${side}`;
+				// (Behind him, by the middle of it.)
+				assert.isBelow(hand.y, chest.y, what);
+				assert.isAbove(hand.y, chest.y - 1, what);
+				assert.isBelow(Math.abs(hand.x - chest.x), 0.75, what);
+			}
+		}
+	});
+
 	test("nobody else is touched", () => {
 		const all = [
 			at(1, 0, 0, 0, "embrace", 0.3),

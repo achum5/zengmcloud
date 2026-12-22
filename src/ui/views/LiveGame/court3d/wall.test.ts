@@ -42,6 +42,7 @@ const clock = (): PlayClock & { covers: never[] } => ({
 
 const controlsOf = (c: Partial<Controls>): Controls => ({
 	dpr: 1,
+	clockOff: 0,
 	cursor: 0,
 	lines: 0,
 	paused: false,
@@ -58,7 +59,7 @@ const controlsOf = (c: Partial<Controls>): Controls => ({
 	narrow: false,
 	held: false,
 	noCardWait: false,
-	covered: false,
+	cover: undefined,
 	keyPlays: undefined,
 	condensed: false,
 	whole: false,

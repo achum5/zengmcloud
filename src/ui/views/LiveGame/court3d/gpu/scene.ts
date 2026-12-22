@@ -2341,6 +2341,9 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	"sitTalk",
 	"sitListen",
 	"standPhone",
+	// (At the table, and stood in a row, at a press conference.)
+	"sitMicListen",
+	"sitMicBack",
 ]);
 // Sat down - on the bench, in a chair at a table: not seen in the floor.
 const SAT_ANIMS: ReadonlySet<string> = new Set([
@@ -2352,6 +2355,9 @@ const SAT_ANIMS: ReadonlySet<string> = new Set([
 	"tableClasp",
 	"sitTalk",
 	"sitListen",
+	"sitMicTalk",
+	"sitMicListen",
+	"sitMicBack",
 	"sitCall",
 	"sitComfort",
 ]);

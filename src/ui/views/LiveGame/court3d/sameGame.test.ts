@@ -60,10 +60,14 @@ const NOT_STAGING = [/\/moves\//, /\/stagingTick\.ts$/];
 const ALLOWED: [RegExp, RegExp][] = [
 	[/\/evaluate\.ts$/, /performance\.now\(\)/],
 	[/\/courtRng\.ts$/, /Math\.random\(\)/],
+	// (The one place a power is asked for: the shared one while staging.)
+	[/\/sameMath\.ts$/, /depth > 0 \? samePow\(x, y\) : Math\.pow\(x, y\)/],
 ];
-// The browser's own in each, not the shared math's.
+// The browser's own in each, not the shared math's. (Math.pow with them: the
+// build writes it as **, and nothing stands in for that - see sameMath.ts's
+// pow.)
 const NOT_SHARED =
-	/\bMath\.(?:cbrt|sinh|cosh|log10|log1p|atanh|asinh|acosh|random)\b|\bDate\.now\b|\bperformance\.now\b|\bnew Date\b/;
+	/\bMath\.(?:pow|cbrt|sinh|cosh|log10|log1p|atanh|asinh|acosh|random)\b|\bDate\.now\b|\bperformance\.now\b|\bnew Date\b/;
 
 const stagingFiles = () => {
 	const seen = new Set<string>();
@@ -112,8 +116,8 @@ describe("3D: the same game staged on every device", () => {
 				.forEach((line, i) => {
 					const at = `${where}:${i + 1}: ${line.trim()}`;
 					// (A power other than a square, or two to a whole number: the
-					// browser's own - through Math.pow instead, the shared one
-					// while staging.)
+					// browser's own - through sameMath.ts's pow instead, the
+					// shared one while staging.)
 					for (const [, base, exp] of line.matchAll(
 						/([\w!).\]]+)\s*\*\*\s*(\(?[\w.-]+)/g,
 					)) {
@@ -188,6 +192,38 @@ describe("3D: the same game staged on every device", () => {
 			performance.now = now;
 			Date.now = dateNow;
 		}
+	};
+
+	// Another browser: its own sines, logs, powers and the rest each a bit
+	// or two off node's.
+	const anotherBrowser = () => {
+		const was = new Map<string, unknown>();
+		for (const name of [
+			"sin",
+			"cos",
+			"tan",
+			"atan",
+			"atan2",
+			"asin",
+			"acos",
+			"exp",
+			"expm1",
+			"tanh",
+			"log",
+			"log2",
+			"pow",
+			"hypot",
+			...OWN.slice(1),
+		] as const) {
+			const f = Math[name] as (...a: number[]) => number;
+			was.set(name, f);
+			(Math as any)[name] = (...a: number[]) => f(...a) * (1 + 2 ** -50);
+		}
+		return () => {
+			for (const [name, f] of was) {
+				(Math as any)[name] = f;
+			}
+		};
 	};
 
 	// Where the two first part ways, number by number to the bit (Maps in
@@ -447,6 +483,77 @@ describe("3D: the same game staged on every device", () => {
 				D.stopGoing();
 			}
 			assert.deepEqual(Object.fromEntries(own0), {});
+		},
+		240_000,
+	);
+
+	// IN ANOTHER BROWSER, whose own sums are a bit off this one's - from the
+	// moment its scripts load (what they work out as they do is staged with
+	// too), and with a part of the game drawn there before the next is staged
+	// (what drawing leaves kept is not staged with).
+	test.each([
+		{ possession: false, what: "the plays" },
+		{ possession: true, what: "the possession sim" },
+	])(
+		"a part is the same part staged in another browser ($what)",
+		async ({ possession }) => {
+			const seed = `browser-${possession}`;
+			const game = {
+				...fakeGame(seed, 40),
+				gid: gidOf(seed),
+				step: true,
+				possession,
+				learned: true,
+			};
+			const asked = partsOf(game.events)
+				.slice(0, 2)
+				.map((part) => ({ ...game, part, last: false }));
+			const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
+			const staged = async (draw: boolean) => {
+				vi.resetModules();
+				const [D, S, ST, L, N, E] = await Promise.all([
+					import("./director.ts"),
+					import("./shotSpots.ts"),
+					import("./starts.ts"),
+					import("./learned/load.ts"),
+					import("./learned/nets.ts"),
+					import("./evaluate.ts"),
+				]);
+				L.setNets(
+					N.parseNets(
+						buf.buffer.slice(
+							buf.byteOffset,
+							buf.byteOffset + buf.byteLength,
+						) as ArrayBuffer,
+					),
+				);
+				return asked.map((input) => {
+					const tl = S.withSpots(D.compileStaged(structuredClone(input)));
+					ST.startsOf(tl);
+					const piece = structuredClone(tl);
+					if (draw) {
+						const t0 = tl.beats[0]!.t;
+						for (let t = t0; t < t0 + 20_000; t += 50) {
+							for (const pid of tl.tracks.keys()) {
+								E.evalPlayer(tl, pid, t);
+							}
+						}
+					}
+					return piece;
+				});
+			};
+			const here = await staged(false);
+			const back = anotherBrowser();
+			let there: Staged[];
+			try {
+				there = await staged(true);
+			} finally {
+				back();
+			}
+			for (const [k, piece] of here.entries()) {
+				assert.isAbove(piece.beats.length, 5);
+				assert.strictEqual(firstDiff(piece, there[k]!), undefined, `part ${k}`);
+			}
 		},
 		240_000,
 	);

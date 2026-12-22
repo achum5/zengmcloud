@@ -14,21 +14,20 @@ import {
 } from "./leadInTakes.ts";
 import type { Moment } from "./scene.ts";
 
-// THE BROADCAST'S LEAD-IN, in place of the matchup board while the game is
-// staged (see pregameShow.ts), laid out off a real network's lead-in to a
-// college game (Alex's clips, 2026-12-06) - a pro game's too: the network's
-// open over black, the two teams' logos up; then from high in a corner, the
-// whole building, the matchup bar coming up under it; down on the floor
-// among the warm-ups, panning along them up to the stands; each side's key
-// man warming up, waist up on a long lens, the building behind him out of
-// focus, his line under him - and between the two, the fans behind a
-// basket, from up over the photographers; then each side's starters across
-// the bottom of the picture, from up behind its bench. Then the game - or, still staging, more looks round
-// the building, the matchup bar back up over the wide one, till it is.
+// THE BROADCAST'S LEAD-IN IN THE ARENA, in place of the matchup board while
+// the game is staged (see pregameShow.ts), laid out off real networks'
+// lead-ins (Alex's clips, 2026-12-06 and 12-21): on from the teams' doors
+// opening on it (see leadInFront.ts, all that comes before) - from high in a
+// corner, the whole building, the matchup bar under it if it has not been up
+// yet; down on the floor among the warm-ups, panning along them up to the
+// stands; each side's key man warming up, waist up on a long lens, the
+// building behind him out of focus, his line under him - and between the
+// two, the men behind a basket, from up over the photographers; then each
+// side's starters. Then the game - or, still staging, more looks round the
+// building, the matchup bar back up over the wide one, till it is.
 // The graphics themselves: LeadIn.tsx. Its own clock: the show's.
 
 export type LeadInKind =
-	| "open"
 	| "wide"
 	| "floor"
 	| "corner"
@@ -44,7 +43,16 @@ export type LeadInSeg = { kind: LeadInKind; t0: number; t1: number };
 // building's announcer does - his own look on its graphic while he is (see
 // LeadInBarPiece's `called`), a side's turn long enough for all five. And
 // how many story cards it has to put up (see common/leadInCards.ts).
-export type LeadInPace = { joined?: boolean; calls?: boolean; cards?: number };
+// `brief`: a long time coming, on a device slow to build the game - straight
+// from the building to the stars and the starters. `upYet`: what was up
+// already before the arena (see leadInFront.ts) - the matchup, how many of
+// the cards: not again.
+export type LeadInPace = LeadInOrder & {
+	joined?: boolean;
+	cards?: number;
+	upYet?: { matchup: boolean; cards: number };
+};
+export type LeadInOrder = { calls?: boolean; brief?: boolean };
 
 // Whether its starters are called out one by one (see leadIn.ts
 // LeadInPace): any of its starters' graphics giving the man called a look of
@@ -107,20 +115,21 @@ const CALL_OUT = 300;
 const CALLS_MS = CALL_IN + 5 * CALL_MS + CALL_OUT;
 
 // (ms)
-const coreOf = (calls: boolean): [LeadInKind, number][] => [
-	["open", 5600],
-	["wide", 4800],
-	["floor", 5000],
+const coreOf = ({ calls, brief }: LeadInOrder): [LeadInKind, number][] => [
+	["wide", 4500],
+	...(brief ? [] : ([["floor", 5000]] as [LeadInKind, number][])),
 	["close0", 4200],
-	// (Long enough to read the first story card over.)
-	["corner", 6500],
+	// (Long enough to read a story card over.)
+	...(brief ? [] : ([["corner", 6500]] as [LeadInKind, number][])),
 	["close1", 4200],
 	["starters0", calls ? CALLS_MS : 5600],
 	["starters1", calls ? CALLS_MS : 5600],
 ];
-const CORE = coreOf(false);
-const CORE_CALLS = coreOf(true);
-const coreFor = (calls = false) => (calls ? CORE_CALLS : CORE);
+const CORES = [false, true].map((calls) =>
+	[false, true].map((brief) => coreOf({ calls, brief })),
+);
+const coreFor = ({ calls = false, brief = false }: LeadInOrder = {}) =>
+	CORES[Number(calls)]![Number(brief)]!;
 const LOOP: [LeadInKind, number][] = [
 	["wide", 5500],
 	["floor", 5000],
@@ -128,27 +137,27 @@ const LOOP: [LeadInKind, number][] = [
 	["corner", 4000],
 	["close1", 4200],
 ];
-// The open held this far in (its logos up) while the picture is still
-// coming up out of black (see pregameShow.ts leadInTime).
-export const OPEN_HOLD = 3400;
 const sum = (parts: readonly (readonly [unknown, number])[]) =>
 	parts.reduce((n, [, ms]) => n + ms, 0);
-export const coreMs = (calls = false) => sum(coreFor(calls));
+export const coreMs = (order?: LeadInOrder) => sum(coreFor(order));
 export const CORE_MS = coreMs();
 // When the first of the starters' bars comes on.
-export const STARTERS_AT = sum(
-	CORE.slice(
-		0,
-		CORE.findIndex(([kind]) => kind === "starters0"),
-	),
-);
+export const startersAt = (order?: LeadInOrder) => {
+	const core = coreFor(order);
+	return sum(
+		core.slice(
+			0,
+			core.findIndex(([kind]) => kind === "starters0"),
+		),
+	);
+};
 export const LOOP_MS = sum(LOOP);
 
 // The shot on at t (its own time).
-export const segAt = (t: number, calls = false): LeadInSeg => {
+export const segAt = (t: number, order?: LeadInOrder): LeadInSeg => {
 	let t0 = 0;
-	const core = coreFor(calls);
-	const end = coreMs(calls);
+	const core = coreFor(order);
+	const end = sum(core);
 	if (t < end) {
 		for (const [kind, ms] of core) {
 			if (t < t0 + ms) {
@@ -170,26 +179,16 @@ export const segAt = (t: number, calls = false): LeadInSeg => {
 };
 
 // When it is over: never, till the game is staged - `readyAt`, the show's
-// time when it was - and never before the whole of it has been on. (Its
-// graphics already up while the game was built - see BuildShow.tsx,
-// `seen`: from the look over the building, the matchup bar up over it,
-// begun at seenFrom, and over after that one look.)
-export const seenFrom = (calls = false) => coreMs(calls);
-export const SEEN_FROM = seenFrom();
+// time when it was - and never before the whole of it has been on.
 export const leadInEndsAt = (
 	readyAt: number | undefined,
-	seen = false,
-	calls = false,
+	order?: LeadInOrder,
 ): number =>
-	readyAt === undefined
-		? Infinity
-		: Math.max(seen ? seenFrom(calls) + LOOP[0]![1] : coreMs(calls), readyAt);
+	readyAt === undefined ? Infinity : Math.max(coreMs(order), readyAt);
 
-// What is up over the picture at t: the open, the matchup bar, a side's key
-// man's line (over the look in close on him), a side's starters. (Each up a
+// What is up over the picture at t: the matchup bar, a side's key man's line (over the look in close on him), a side's starters. (Each up a
 // moment after its shot comes on, and down a moment before it goes.)
 export type LeadInGraphic =
-	| "open"
 	| "matchup"
 	| "key0"
 	| "key1"
@@ -204,20 +203,23 @@ export const cardOf = (g: LeadInGraphic | undefined): number | undefined =>
 // (`joined`: both sides' starters on one graphic - see LeadInBars'
 // lineups - up from the first side's coming in to the second's going, not
 // down and back up between them.)
-const MATCHUP_FROM = CORE[0]![1] + 700;
-const MATCHUP_TO = sum(CORE.slice(0, 3)) - 400;
+const MATCHUP_FROM = 700;
 export const graphicAt = (
 	t: number,
 	pace: LeadInPace = {},
 ): LeadInGraphic | undefined => {
 	const joined = !!pace.joined;
-	const seg = segAt(t, pace.calls);
-	const core = coreMs(pace.calls);
-	if (seg.kind === "open") {
-		return "open";
-	}
+	const seg = segAt(t, pace);
+	const core = coreMs(pace);
 	if (t < core) {
-		if (t >= MATCHUP_FROM && t < MATCHUP_TO) {
+		// (Up over the first look, and on over the one down on the floor.)
+		const last = seg.kind === "floor" || (seg.kind === "wide" && pace.brief);
+		if (
+			!pace.upYet?.matchup &&
+			(seg.kind === "wide" || seg.kind === "floor") &&
+			t >= MATCHUP_FROM &&
+			(!last || t < seg.t1 - 400)
+		) {
 			return "matchup";
 		}
 	} else if (seg.kind === "wide" && t >= seg.t0 + 700 && t < seg.t1 - 400) {
@@ -238,10 +240,12 @@ export const graphicAt = (
 	) {
 		return seg.kind === "close0" ? "key0" : "key1";
 	}
-	// The story cards: the first over the look from the corner, then - the
-	// game still staging - one over each look down on the floor and from the
-	// corner, each in turn.
+	// The story cards, on from those up already: the next of them over the
+	// look from the corner (none left: nothing), then - the game still staging
+	// - one over each look down on the floor and from the corner, each in
+	// turn.
 	const cards = pace.cards ?? 0;
+	const yet = pace.upYet?.cards ?? 0;
 	if (
 		cards > 0 &&
 		(seg.kind === "corner" || (t >= core && seg.kind === "floor")) &&
@@ -249,10 +253,10 @@ export const graphicAt = (
 		t < seg.t1 - 400
 	) {
 		if (t < core) {
-			return cardUp(0);
+			return yet < cards ? cardUp(yet) : undefined;
 		}
 		const n = Math.floor((seg.t0 - core) / LOOP_MS);
-		return cardUp((1 + 2 * n + (seg.kind === "corner" ? 1 : 0)) % cards);
+		return cardUp((yet + 1 + 2 * n + (seg.kind === "corner" ? 1 : 0)) % cards);
 	}
 	return undefined;
 };
@@ -275,117 +279,9 @@ export const calledAt = (
 	if (!pace.calls) {
 		return undefined;
 	}
-	const seg = segAt(t, true);
+	const seg = segAt(t, pace);
 	return seg.kind === "starters0" || seg.kind === "starters1"
 		? callIn(seg.kind === "starters0" ? 0 : 1, t - seg.t0, seg.t1 - seg.t0)
-		: undefined;
-};
-
-// THE SAME GRAPHICS WITH NO PICTURE UNDER THEM, while a phone builds the
-// game before its 3D comes up (see BuildShow.tsx): the open, then each of
-// them up in turn, round and round till the game is built - the matchup,
-// each side's key man's line, each side's starters (`has`: whether there
-// is one to put up - a side with no key man going in skipped).
-// ("card": the next story card - see common/leadInCards.ts - in turn, one
-// round after another.)
-type WaitTurn = LeadInGraphic | "card";
-const CARD_MS = 8500;
-const waitOf = (calls: boolean): [WaitTurn, number][] => [
-	["matchup", 9000],
-	["card", CARD_MS],
-	["key0", 6000],
-	["key1", 6000],
-	["card", CARD_MS],
-	["starters0", calls ? CALLS_MS : 6500],
-	["starters1", calls ? CALLS_MS : 6500],
-	["card", CARD_MS],
-];
-const WAIT = waitOf(false);
-const WAIT_CALLS = waitOf(true);
-// (Each up this long after its turn begins, and down this long before it
-// ends.)
-const WAIT_IN = 450;
-const WAIT_OUT = 350;
-export const OPEN_MS = CORE[0]![1];
-// Whose turn it is at t, how far into it, and how long it is.
-const waitTurnAt = (
-	t: number,
-	has: (g: LeadInGraphic) => boolean,
-	calls: boolean,
-	cards: number,
-):
-	| {
-			g: LeadInGraphic;
-			at: number;
-			ms: number;
-			last?: WaitTurn;
-			next?: WaitTurn;
-	  }
-	| undefined => {
-	// (No more card turns than cards: none shown twice in a round.)
-	let slots = 0;
-	const turns = (calls ? WAIT_CALLS : WAIT).filter(([g]) =>
-		g === "card" ? slots++ < cards : has(g),
-	);
-	const round = sum(turns);
-	if (round <= 0 || t < OPEN_MS) {
-		return undefined;
-	}
-	const n = Math.floor((t - OPEN_MS) / round);
-	const perRound = turns.filter(([g]) => g === "card").length;
-	let at = (t - OPEN_MS) % round;
-	let k = 0;
-	for (const [i, [g, ms]] of turns.entries()) {
-		if (at < ms) {
-			return {
-				g: g === "card" ? cardUp((n * perRound + k) % cards) : g,
-				at,
-				ms,
-				last: turns[i - 1]?.[0],
-				next: turns[i + 1]?.[0],
-			};
-		}
-		if (g === "card") {
-			k += 1;
-		}
-		at -= ms;
-	}
-	return undefined;
-};
-export const waitGraphicAt = (
-	t: number,
-	has: (g: LeadInGraphic) => boolean,
-	pace: LeadInPace = {},
-): LeadInGraphic | undefined => {
-	if (t < OPEN_MS) {
-		return "open";
-	}
-	const turn = waitTurnAt(t, has, !!pace.calls, pace.cards ?? 0);
-	if (!turn) {
-		return undefined;
-	}
-	const { g, at, ms } = turn;
-	const joined = !!pace.joined;
-	const fromLast = joined && g === "starters1" && turn.last === "starters0";
-	const toNext = joined && g === "starters0" && turn.next === "starters1";
-	// (A side's starters called out in turn: up and down as over the 3D.)
-	const inMs = pace.calls && g.startsWith("starters") ? CALL_IN : WAIT_IN;
-	const outMs = pace.calls && g.startsWith("starters") ? CALL_OUT : WAIT_OUT;
-	return (at >= inMs || fromLast) && (at < ms - outMs || toNext)
-		? g
-		: undefined;
-};
-export const waitCalledAt = (
-	t: number,
-	has: (g: LeadInGraphic) => boolean,
-	pace: LeadInPace = {},
-): LeadInCall | undefined => {
-	if (!pace.calls) {
-		return undefined;
-	}
-	const turn = waitTurnAt(t, has, true, pace.cards ?? 0);
-	return turn && (turn.g === "starters0" || turn.g === "starters1")
-		? callIn(turn.g === "starters0" ? 0 : 1, turn.at, turn.ms)
 		: undefined;
 };
 
@@ -452,9 +348,9 @@ const steadied = (warm: Warmup, pid: number, t: number): Pt3 | undefined => {
 // pregameShow.ts).
 export type LeadInCast = {
 	closeOn: [number | undefined, number | undefined];
-	// Its starters called out one by one (see LeadInPace): their turns as
-	// long as that takes.
-	calls?: boolean;
+	// Its running order (see LeadInPace): its starters called out one by one,
+	// their turns as long as that takes; a brief one.
+	order?: LeadInOrder;
 	// Each side's starters, as they are called - and where across the picture
 	// their graphic leaves it clear (see startersClear).
 	starters?: [readonly number[], readonly number[]];
@@ -634,14 +530,14 @@ type LeadInShot = LeadInSeg & {
 const outIn = (warm: Warmup, pid: number | undefined): pid is number =>
 	pid !== undefined && warm.tl.tracks.has(pid);
 const shotAt = (warm: Warmup, cast: LeadInCast, t: number): LeadInShot => {
-	const seg = segAt(t, cast.calls);
+	const seg = segAt(t, cast.order);
 	const { kind, t0, t1 } = seg;
 	const side: Side = kind === "close1" || kind === "starters1" ? 1 : 0;
 	if (kind === "close0" || kind === "close1") {
 		const on = cast.closeOn[side];
 		return outIn(warm, on) ? { ...seg, side, on } : { ...seg, side };
 	}
-	if (cast.calls && (kind === "starters0" || kind === "starters1")) {
+	if (cast.order?.calls && (kind === "starters0" || kind === "starters1")) {
 		const { slot } = callIn(side, t - t0, t1 - t0);
 		const on = cast.starters?.[side][slot];
 		if (outIn(warm, on)) {
@@ -665,22 +561,22 @@ const callMsOf = (slot: number) =>
 	CALL_MS + (slot === 0 ? CALL_IN : 0) + (slot === 4 ? CALL_OUT : 0);
 const cutsTo = (cast: LeadInCast, shot: LeadInShot): number[] => {
 	const { on } = shot;
-	const core = coreMs(cast.calls);
+	const core = coreMs(cast.order);
 	const ms = shot.t1 - shot.t0;
 	const before: number[] = [];
 	if (on !== undefined) {
 		const keyed = cast.closeOn.indexOf(on);
-		const called = cast.calls
+		const called = cast.order?.calls
 			? (cast.starters?.[shot.side].indexOf(on) ?? -1)
 			: -1;
 		if (keyed >= 0 && (shot.slot !== undefined || shot.t0 >= core)) {
-			before.push(coreFor(cast.calls).find(([k]) => k === "close0")![1]);
+			before.push(coreFor(cast.order).find(([k]) => k === "close0")![1]);
 		}
 		if (called >= 0 && shot.t0 >= core) {
 			before.push(callMsOf(called));
 		}
 	} else if (shot.t0 >= core) {
-		const first = coreFor(cast.calls).find(([k]) => k === shot.kind);
+		const first = coreFor(cast.order).find(([k]) => k === shot.kind);
 		if (first) {
 			before.push(first[1]);
 		}
@@ -690,7 +586,7 @@ const cutsTo = (cast: LeadInCast, shot: LeadInShot): number[] => {
 	return [...before, ...Array.from({ length: rounds }, () => ms)];
 };
 // The take that is on: its moment, and its camera's way - none over the
-// open and the looks over the whole building, nor in close on a man not out
+// looks over the whole building, nor in close on a man not out
 // warming up.
 const askAt = (
 	cast: LeadInCast,

@@ -81,7 +81,7 @@ export const catchedBy = (shot: {
 	return off === undefined ? shot.t0 : shot.t0 + off * (shot.t1 - shot.t0);
 };
 
-// Where he plays, as the tracking had it (0 a guard, 2 a center).
+// Where he plays, by the game's position for him (0 a guard, 2 a center).
 const poscOf = (pos: string | undefined): number => {
 	switch (pos) {
 		case "PG":
@@ -100,6 +100,33 @@ const poscOf = (pos: string | undefined): number => {
 			return 1;
 	}
 };
+
+// ...and as the tracking had it, which is what the nets learned from: the
+// NBA's own listings, where 85 in 100 fives had a big man (F-C or C) and the
+// tallest man was one. The game's positions go by ratings, and only 59 in 100
+// of its fives had one - the nets saw no big to screen and roll. So each man's
+// position is read as the NBA's for a man as tall among his five, at the same
+// place among them (by how many are taller; 21 SportVU games of 2015-16).
+const AS_LISTED: Record<number, number>[] = [
+	{ 0: 1, 0.5: 1, 1: 1, 1.25: 1.5, 1.5: 2, 2: 2 },
+	{ 0: 0, 0.5: 1, 1: 1, 1.25: 1.5, 1.5: 1.5, 2: 2 },
+	{ 0: 0, 0.5: 0.5, 1: 1, 1.25: 1, 1.5: 1.5, 2: 2 },
+	{ 0: 0, 0.5: 0, 1: 1, 1.25: 1, 1.5: 1.5, 2: 2 },
+	{ 0: 0, 0.5: 0, 1: 0, 1.25: 1, 1.5: 1, 2: 1.5 },
+];
+export const asListed = (
+	five: readonly { pos: string | undefined; hgt: number | undefined }[],
+): number[] =>
+	five.map((man) => {
+		const posc = poscOf(man.pos);
+		if (man.hgt === undefined) {
+			return posc;
+		}
+		const taller = five.filter(
+			(mate) => mate.hgt !== undefined && mate.hgt > man.hgt!,
+		).length;
+		return AS_LISTED[taller]?.[posc] ?? posc;
+	});
 
 // The engine plays toward the rim at x 5.25: the far end turned round.
 const framer = (team: Side) => {
@@ -585,10 +612,20 @@ export const learnedFrames = (
 	if (holder === undefined || shooter === undefined) {
 		return undefined;
 	}
+	const listed = new Map<number, number>();
+	for (const team of [0, 1]) {
+		const five = pids.filter((pid) => ten.get(pid)!.team === team);
+		const posc = asListed(
+			five.map((pid) => ({ pos: pos.get(pid), hgt: rated.get(pid)?.hgt })),
+		);
+		for (const [k, pid] of five.entries()) {
+			listed.set(pid, posc[k]!);
+		}
+	}
 	const men: LearnedStart["men"] = pids.map((pid) => ({
 		pid,
 		off: ten.get(pid)!.team === win.team,
-		posc: poscOf(pos.get(pid)),
+		posc: listed.get(pid)!,
 		...(rt ? { rt: ratedInputs(rated.get(pid), rt.keys, rt.mu, rt.sd) } : {}),
 	}));
 	if (!men[holder]!.off || !men[shooter]!.off) {

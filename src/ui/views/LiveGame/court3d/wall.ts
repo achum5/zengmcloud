@@ -6,6 +6,7 @@ import type { LooksOf } from "./courtLooks.ts";
 import type { CourtPicture } from "./courtTexture.ts";
 import type { FollowReport, Shown } from "./follow.ts";
 import type { KeyPlaySettings } from "./keyPlays.ts";
+import type { FrontCover } from "./leadInFront.ts";
 import type { Staged } from "./parts.ts";
 import type { SoundEra } from "./sound/bank.ts";
 import type { CrowdNight } from "./sound/crowd.ts";
@@ -57,14 +58,18 @@ export type Controls = {
 	narrow: boolean;
 	held: boolean;
 	noCardWait: boolean;
-	// (The city it is in still on over it - see city/CityFilm.tsx: its show
-	// not begun, nothing of it drawn.)
-	covered: boolean;
+	// (The lead-in still on over it - see leadInFront.ts coverOf: its own not
+	// begun, and nothing of it drawn while that moves; made ready behind its
+	// doors once they are shut.)
+	cover: FrontCover | undefined;
 	keyPlays: { settings: KeyPlaySettings; mine?: 0 | 1 } | undefined;
 	condensed: boolean;
 	whole: boolean;
 	// (The screen's pixels to each of the page's - see here.ts.)
 	dpr: number;
+	// (How far out this device's clock is from the room's, ms: for a game on
+	// the league's clock - see common/roomClock.ts.)
+	clockOff: number;
 };
 
 // WHAT ONLY THE PAGE CAN HAVE, asked of it by the court (see courtLooks.ts):
@@ -159,6 +164,10 @@ export type CourtSays =
 	| { k: "headshot"; n: number; pid: number; blob: Blob }
 	| { k: "staging"; on: boolean }
 	| { k: "showable"; on: boolean }
+	// A game on the league's clock (see clockReel.ts): the picture up and on
+	// the moment the clock is at - or nothing of that staged yet, the page's
+	// 2D court in its place.
+	| { k: "live"; on: boolean }
 	// A SCENE OF ITS OWN (see authored.ts): where its clock is, and its end
 	// got to - for the page's graphics over it.
 	| { k: "sceneAt"; t: number }

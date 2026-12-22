@@ -85,6 +85,7 @@ import LiveCourt, {
 } from "./LiveCourt.tsx";
 import LiveField, { type FieldScene } from "./LiveField.tsx";
 import { getLiveGameView, parseLiveGameView } from "./court3d/setting.ts";
+import { clockGame, CLOCK_REEL_VIEW } from "../../../common/clockGame.ts";
 import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
 import { getKeyPlays, parseKeyPlays } from "./court3d/keyPlays.ts";
 import type { FollowReport, Shown } from "./court3d/follow.ts";
@@ -420,6 +421,9 @@ const getNavigateWarning = (
 		? "If you navigate away from this page, you won't be able to see this box score again."
 		: "If you navigate away from this page, you won't be able to see these play-by-play results again. The results of this game are already final, though.";
 };
+
+// (Games on the league's clock as their biggest plays in 3D: not out yet.)
+const CLOCK_REEL: boolean = false;
 
 export const LiveGame = (props: View<"liveGame">) => {
 	// (Its render timed for the 3D court's frame rate meter - see
@@ -1660,14 +1664,38 @@ export const LiveGame = (props: View<"liveGame">) => {
 	if (isFollower) {
 		followView3dRef.current = parseLiveGameView(mpLiveBroadcast?.view) === "3d";
 	}
-	const court3d =
-		(__SPORT === "basketball" || __SPORT === "football") &&
-		!court3dLost &&
-		(isFollower
-			? parseLiveGameView(mpLiveBroadcast?.view) === "3d"
-			: followEnded && followView3dRef.current !== undefined
-				? followView3dRef.current
-				: ownView === "3d");
+	// A game on the league's clock, too quick to be played out in 3D: its
+	// biggest plays instead, each as the clock gets to it (see
+	// court3d/clockReel.ts) - and on to the end of it, once it is over. The
+	// 2D court steps through it till the 3D one is up and on the moment the
+	// clock is at, and takes the page along with it from there.
+	const onClockRef = useRef(false);
+	if (CLOCK_REEL && isFollower && mpLiveBroadcast?.gid === shownGid) {
+		onClockRef.current = mpLiveBroadcast?.view === CLOCK_REEL_VIEW;
+	}
+	const onClock =
+		__SPORT === "basketball" &&
+		(isFollower || followEnded) &&
+		onClockRef.current;
+	const clock = useMemo(
+		() =>
+			onClock && !court3dLost && props.initialBoxScore
+				? clockGame(props.initialBoxScore)
+				: undefined,
+		[onClock, court3dLost, props.initialBoxScore],
+	);
+	const [clockUp, setClockUp] = useState(false);
+	// (The 3D picture there, and what is shown.)
+	const has3d =
+		!!clock ||
+		((__SPORT === "basketball" || __SPORT === "football") &&
+			!court3dLost &&
+			(isFollower
+				? parseLiveGameView(mpLiveBroadcast?.view) === "3d"
+				: followEnded && followView3dRef.current !== undefined
+					? followView3dRef.current
+					: ownView === "3d"));
+	const court3d = has3d && (!clock || clockUp);
 	court3dRef.current = court3d;
 	// Its page up, its game still to come (being simmed, or on its way here):
 	// what the 3D court will be staged by made ready for it meanwhile (see
@@ -1805,8 +1833,15 @@ export const LiveGame = (props: View<"liveGame">) => {
 				: undefined,
 		[sync3d, followCursor, followPaused, followRecv, alongLost, courtStaged],
 	);
-	const playAlongRef = useRef(!!along);
-	playAlongRef.current = !!along;
+	const playAlong = !!along || (!!clock && clockUp);
+	const playAlongRef = useRef(playAlong);
+	playAlongRef.current = playAlong;
+	// (At once, not with the next render: its first ask of the page comes
+	// right behind it.)
+	const onClockUp = useCallback((up: boolean) => {
+		playAlongRef.current = up;
+		setClockUp(up);
+	}, []);
 	const alongKeys = sync3d?.keys ?? "";
 	const alongMine = sync3d?.mine;
 	// (Or the condensed game: see court3d/condensed.ts.)
@@ -2326,7 +2361,6 @@ export const LiveGame = (props: View<"liveGame">) => {
 	// when we first join mid-game). Pure catch-up - it never runs ahead of the
 	// simmer, so we always show exactly what they've shown.
 	const followerCursor = isFollower ? (mpLiveBroadcast?.cursor ?? 0) : 0;
-	const playAlong = !!along;
 	useEffect(() => {
 		// (Playing along, the court asks for its own lines.)
 		if (!isFollower || playAlong || !started || !events.current) {
@@ -2553,6 +2587,10 @@ export const LiveGame = (props: View<"liveGame">) => {
 	// any other - not left waiting for a court that will never ask for the
 	// next line.
 	const onCourt3DFail = useCallback(() => {
+		if (onClockRef.current) {
+			setCourt3dLost(true);
+			return;
+		}
 		if (!court3dRef.current) {
 			return;
 		}
@@ -3262,6 +3300,15 @@ export const LiveGame = (props: View<"liveGame">) => {
 	const gamecast =
 		__SPORT === "basketball" && (gamecastLayout || refreshedLook);
 
+	const flatCourt = () => (
+		<LiveCourt
+			scene={courtScene.current}
+			teams={displayTeams(boxScore.current.teams)}
+			finals={!!boxScore.current.finals}
+			season={boxScore.current.season}
+			sceneMs={speedToMs(speedRef.current)}
+		/>
+	);
 	const courtNode =
 		boxScore.current.gid >= 0 ? (
 			<>
@@ -3276,7 +3323,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 						/>
 					</div>
 				) : null}
-				{court3d ? (
+				{has3d ? (
 					<Suspense
 						fallback={
 							<div
@@ -3316,6 +3363,40 @@ export const LiveGame = (props: View<"liveGame">) => {
 								onFail={onCourt3DFail}
 								onLost={onCourt3DLost}
 							/>
+						) : clock ? (
+							<div className="position-relative">
+								<Court3D
+									events={props.events}
+									cursor={
+										initialEventCount.current - (events.current?.length ?? 0)
+									}
+									boxScore={boxScore.current}
+									scoreBug={pickedBug}
+									caption={
+										gamecast ? undefined : playByPlayEntries.current[0]?.text
+									}
+									captionT={
+										gamecast ? undefined : playByPlayEntries.current[0]?.t
+									}
+									paused={false}
+									rate={1}
+									follower={false}
+									clock={clock}
+									onLive={onClockUp}
+									onReady={onCourt3DReady}
+									onJump={onCourt3DJump}
+									onFail={onCourt3DFail}
+									onShots={onShots}
+								/>
+								{clockUp ? null : (
+									<div
+										className="position-absolute top-0 start-0 end-0 z-1 mb-3 d-flex align-items-center rounded"
+										style={{ bottom: 0, background: "#040406" }}
+									>
+										<div className="w-100">{flatCourt()}</div>
+									</div>
+								)}
+							</div>
 						) : (
 							<Court3D
 								events={props.events}
@@ -3353,17 +3434,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 						)}
 					</Suspense>
 				) : null}
-				{__SPORT === "basketball" && !court3d ? (
-					<div>
-						<LiveCourt
-							scene={courtScene.current}
-							teams={displayTeams(boxScore.current.teams)}
-							finals={!!boxScore.current.finals}
-							season={boxScore.current.season}
-							sceneMs={speedToMs(speedRef.current)}
-						/>
-					</div>
-				) : null}
+				{__SPORT === "basketball" && !has3d ? <div>{flatCourt()}</div> : null}
 			</>
 		) : null;
 
@@ -3526,7 +3597,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 						entries={playByPlayEntries.current}
 						court={courtNode}
 						paused={paused}
-						fullSize={court3d}
+						fullSize={has3d}
 						shots={shots}
 						cursor={initialEventCount.current - (events.current?.length ?? 0)}
 						clipGame={
@@ -3540,14 +3611,14 @@ export const LiveGame = (props: View<"liveGame">) => {
 								: undefined
 						}
 						onReplay={
-							court3d && !(isFollower && !along)
+							court3d && !clock && !(isFollower && !along)
 								? (cursor: number) => {
 										setReplayAsk((r) => ({ n: (r?.n ?? 0) + 1, cursor }));
 									}
 								: undefined
 						}
 						controls={
-							!court3d ? (
+							!has3d ? (
 								locked ? (
 									leaveButton
 								) : (
@@ -3642,7 +3713,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 											{boxScore.current.replayLabel}
 										</div>
 									) : null}
-									{court3d ? null : (
+									{has3d ? null : (
 										// (The 3D court carries its own score bug.)
 										<HeadlineScoreLive
 											boxScore={boxScore.current}
@@ -3651,7 +3722,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 									)}
 									{!locked ? (
 										<div className="d-flex flex-wrap row-gap-2 align-items-center gap-1 d-md-none pt-2">
-											{court3d ? (
+											{has3d ? (
 												// (Two of them rendered: the keyboard's on the
 												// other.)
 												courtControls(false)
@@ -3743,7 +3814,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 						<div className="live-game-affix">
 							{!locked ? (
 								<div className="d-none d-md-flex flex-wrap row-gap-2 align-items-center gap-1 mb-3 pt-md-2">
-									{court3d ? (
+									{has3d ? (
 										courtControls(true)
 									) : (
 										<>
