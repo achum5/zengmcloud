@@ -956,8 +956,8 @@ for name, ob in built.items():
 	if SIM:
 		V, made[name] = ck.settled(V, made[name], T)
 		ob.data.vertices.foreach_set("co", np.asarray(ck.to_b(V), np.float32).ravel())
-	bf, bc = ck.bound(B, V, ck.kinds_mask(B, HELD_BY[name]))
 	kind = kind_of(name, made[name], T)
+	bf, bc = ck.bound_round(B, V, T, kind, HELD_BY[name], KIND)
 	if name in BOTTOMS:
 		dist = ck.edge_dist(V, T, lambda p: p[2] < HIP_U)
 	else:

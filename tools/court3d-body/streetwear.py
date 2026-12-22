@@ -400,9 +400,16 @@ T_staff = np.array(T_out, np.int64)
 # than none, out from under it): the point of the cloth nearest it, how far
 # that is from the cloth's open edges, less how far along the cloth the
 # point is from it (garments.py cover). A face of him all of it this far
-# under, hidden in it.
-UNDER_IN = 0.01
+# under, hidden in it. (So far in that none of it is bared as he leans or
+# reaches and the cloth's edge slides over him: at 0.01, a seated man's neck
+# ended in teeth inside his collar. In at the collar, so much farther: his
+# neck and his shoulders go their own ways under it as he leans.)
+UNDER_IN = 0.02
+COLLAR_IN = 0.02
 KIT_UNDER_IN = 0.05
+# (Farther off the cloth than any hangs off him: not under it, wherever it
+# is - his neck was under the top of his waistband, right below it.)
+OFF_HIM = 0.08
 LEGS = {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"}
 ARMS = {"torso", "upperR", "upperL", "foreR", "foreL"}
 UNDER = {
@@ -534,6 +541,9 @@ for gi, name in enumerate(GARMENTS):
 		continue
 	V, T, d = Z[name + "_V"], Z[name + "_T"], Z[name + "_dist"]
 	A, Bq, C = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]
+	if name in TOPS:
+		neck = max(loops_of(T), key=lambda sg: V[sg.ravel(), 2].mean())
+		d = np.minimum(d, seg_dist(V, V[neck[:, 0]], V[neck[:, 1]]) - COLLAR_IN)
 	nrm = np.cross(Bq - A, C - A)
 	nrm /= np.maximum(np.linalg.norm(nrm, axis=1), 1e-12)[:, None]
 	kit = (KIT_SHORTS | KIT_JERSEY) if name in KIT_TOPS else np.zeros(len(B.tris), bool)
@@ -555,6 +565,8 @@ for gi, name in enumerate(GARMENTS):
 		q = w[:, :1] * A + w[:, 1:2] * Bq + w[:, 2:] * C
 		gap = np.linalg.norm(pt - q, axis=1)
 		f = int(gap.argmin())
+		if gap[f] > OFF_HIM:
+			continue
 		off = pt - q[f]
 		along = math.sqrt(max(0.0, float(off @ off) - float(off @ nrm[f]) ** 2))
 		cover[i] = float(w[f] @ d[T[f]]) - along

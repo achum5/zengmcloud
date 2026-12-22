@@ -587,6 +587,38 @@ def settled(V, made, T, n=10):
 	return made + fell, made
 
 
+# WHAT EACH PART OF A GARMENT GOES ROUND: a sleeve his arm in it, a leg of
+# his trousers that leg, the rest his trunk (or either leg) - never the
+# nearest of him whatever it is. Hung at rest, the inside of a sleeve is as
+# near his ribs as his arm and a shirt's side as near his arm as his ribs:
+# held by those, a sleeve's hem was pulled out into teeth as he reached and a
+# shirt's side went off with his arm (2026-12-22).
+ROUND = {
+	**{f"{a}{s}": {f"upper{s}", f"fore{s}"} for a in ("upper", "fore") for s in "RL"},
+	**{f"{l}{s}": {"torso", f"shorts{s}", f"thigh{s}", f"shin{s}"} for l in ("thigh", "shin") for s in "RL"},
+	"torso": {"torso", "neck", "head", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"},
+}
+
+
+def bound_round(B, V, T, kind, names, kinds):
+	"""As bound, each point by what its own part of the garment goes round
+	(kind: which of `kinds` each face is) - one between two parts, by the
+	nearest of either."""
+	parts = [set() for _ in V]
+	for t, k in zip(T, kind):
+		for v in t:
+			parts[int(v)].add(kinds[k])
+	groups = {}
+	for v, ks in enumerate(parts):
+		by = frozenset().union(*(ROUND[k] for k in ks)) if ks else frozenset(names)
+		groups.setdefault(by & frozenset(names), []).append(v)
+	bf = np.zeros(len(V), np.int64)
+	bc = np.zeros((len(V), 3))
+	for by, vs in groups.items():
+		bf[vs], bc[vs] = bound(B, V[vs], kinds_mask(B, by))
+	return bf, bc
+
+
 def bound(B, V, mask):
 	"""The face of him (of those in mask) under each point, and where on it
 	(barycentric)."""
