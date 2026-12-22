@@ -209,6 +209,56 @@ export const headLod = (r: number, meshes: number) => {
 	}
 	return Math.min(meshes - 1, i);
 };
+// A PHONE'S FACES SHARED OUT AMONG THEIR HEADS, as among their bodies (see
+// men.ts shareFaces): a dozen and a half men in close - round the coach at a
+// timeout - each head big enough for a mesh of thousands and his hair's
+// cards on it, were over half of all the picture's faces (measured
+// 2026-12-22: 150,000 of 271,000, a whole game from up high 180,000). So many
+// between them, heads and hair's cards, and past it the next coarser for
+// whoever has the most of them to each of his pixels, till they are within
+// it - never the coarsest, which is for a few pixels. From up high they come
+// nowhere near it.
+export const PHONE_HEADS = 70_000;
+// (One that had been a step coarser stays the one: not two turn about.)
+const SHARE_HOLD = 1.2;
+// Which mesh each is to be drawn with: `own`, by his size alone; `was`, the
+// one he was last drawn with; `r`, his size; `last`, the coarsest he may be
+// made; `faces`, what the `i`th costs with one.
+export const shareHeads = (
+	own: readonly number[],
+	was: readonly number[],
+	r: readonly number[],
+	last: readonly number[],
+	faces: (i: number, lod: number) => number,
+	most: number,
+): number[] => {
+	const lods = own.slice();
+	let all = 0;
+	for (const [i, lod] of lods.entries()) {
+		all += faces(i, lod);
+	}
+	while (all > most) {
+		let next = -1;
+		let top = 0;
+		for (const [i, lod] of lods.entries()) {
+			if (lod >= last[i]!) {
+				continue;
+			}
+			const d =
+				(faces(i, lod) / (r[i]! * r[i]!)) * (was[i]! > lod ? SHARE_HOLD : 1);
+			if (d > top) {
+				top = d;
+				next = i;
+			}
+		}
+		if (next < 0) {
+			break;
+		}
+		all += faces(next, lods[next]! + 1) - faces(next, lods[next]!);
+		lods[next]! += 1;
+	}
+	return lods;
+};
 // (His coarsest meshes - so many - on the card all the time, each with its
 // cards: the finer ones only while he is close - see Tier.)
 const ALWAYS_ON = 2;
@@ -967,6 +1017,10 @@ type Made = {
 	// (How big his head was drawn when last it was - the biggest first,
 	// his close-up parts come in: see headsCloseIn.)
 	r?: number;
+	// (Which of his meshes he was last to be drawn with, and the faces of
+	// each of them with its hair's cards: see shareHeads.)
+	lod?: number;
+	faces: number[];
 };
 export type HeadsGl = {
 	prog: Prog;
@@ -1014,6 +1068,8 @@ type Fine = {
 	got?: { vao: WebGLVertexArrayObject; n: number; bufs: WebGLBuffer[] };
 	seen: number;
 };
+// (So many times the faces of the next finest, about.)
+const FINE_CARDS = 3;
 // (Let go of after so many draws without them - a minute or so.)
 const FINE_KEPT = 7200;
 // The finest mesh of each cut's file, while any man's are wanted: the
@@ -1825,6 +1881,14 @@ const make = (
 		lods,
 		cards,
 		tiers,
+		faces: meshes.map((mm, li) => {
+			const c = src[Math.min(li, src.length - 1)]?.idx.length ?? 0;
+			return (
+				(mm.order.length +
+					(c > 0 || li > 0 ? c : FINE_CARDS * (src[1]?.idx.length ?? 0))) /
+				3
+			);
+		}),
 		seen: h.frame,
 		...(full && { full }),
 		...(far && { far }),
@@ -1898,6 +1962,23 @@ export type HeadDrawn = {
 	// His face now (see faceRig.ts rigNow) - none: at rest.
 	face?: Float32Array;
 };
+// Which of his meshes each of them is to be drawn with, no more than `most`
+// faces between them (see shareHeads).
+const wantsOf = (h: HeadsGl, heads: readonly HeadDrawn[], most: number) => {
+	const own = heads.map((head) => headLod(head.r, head.deep.meshes.length));
+	if (most === Infinity) {
+		return own;
+	}
+	const made = heads.map((head) => h.made.get(head.deep));
+	return shareHeads(
+		own,
+		made.map((m, i) => m?.lod ?? own[i]!),
+		heads.map((head) => head.r),
+		heads.map((head) => head.deep.meshes.length - 2),
+		(i, lod) => made[i]?.faces[lod] ?? 0,
+		most,
+	);
+};
 export const headsDeepDraw = (
 	gl: WebGL2RenderingContext,
 	h: HeadsGl,
@@ -1908,6 +1989,8 @@ export const headsDeepDraw = (
 	// The men's numbers (see men.ts MenGl bones) - none: no shade of his own
 	// on his head.
 	bones: WebGLTexture | null,
+	// (So many faces between them at most: see shareHeads.)
+	most = Infinity,
 ) => {
 	h.frame += 1;
 	if (heads.length === 0) {
@@ -1933,24 +2016,33 @@ export const headsDeepDraw = (
 	// (His close-up parts, those he is close enough for, asked for - see
 	// Tier - and put on the card as they come in, once the frame is drawn:
 	// see headsCloseIn.)
-	for (const head of heads) {
+	const wants = wantsOf(h, heads, most);
+	for (const [i, head] of heads.entries()) {
 		const m = h.made.get(head.deep);
 		if (!m) {
 			continue;
 		}
 		m.r = head.r;
+		m.lod = wants[i]!;
 		for (const t of m.tiers) {
-			if (head.r >= t.ask) {
+			// (Nor a mesh finer than the one he is to have of those shared
+			// out: his picture, with the last of them, by his size alone.)
+			const near =
+				head.r >= t.ask &&
+				(t.tex === true ||
+					t.li >= wants[i]! ||
+					wants[i] === headLod(head.r, m.lods.length));
+			if (near) {
 				t.near = h.frame;
 			}
-			if (held(h, head.deep) || head.r >= t.ask) {
+			if (held(h, head.deep) || near) {
 				askFor(m, t);
 			}
 		}
 	}
 	// (The mesh each is drawn with: the finest wanted on the card, or the
 	// next finest that is.)
-	const drawn = heads.map((head) => headLod(head.r, head.deep.meshes.length));
+	const drawn = wants.slice();
 	// (What is each one's own, into his block - see ownBlock.ts: the `k`th
 	// of those drawn.)
 	const { own } = h;
@@ -1975,7 +2067,7 @@ export const headsDeepDraw = (
 			gl.useProgram(h.prog.p);
 		}
 		m.seen = h.frame;
-		const want = headLod(head.r, m.lods.length);
+		const want = wants[i]!;
 		let li = want;
 		while (li < m.lods.length - 1 && !m.lods[li]!.vao) {
 			li += 1;

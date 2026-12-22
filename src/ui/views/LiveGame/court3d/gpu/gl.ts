@@ -163,6 +163,10 @@ export const attrib = (
 	size: number,
 	stride: number,
 	offset: number,
+	// (Not floats: what they are - and whether each is a share of the most
+	// it can be.)
+	type: number = gl.FLOAT,
+	share = false,
 ) => {
 	const loc = gl.getAttribLocation(prog.p, name);
 	if (loc < 0) {
@@ -170,7 +174,7 @@ export const attrib = (
 	}
 	gl.bindBuffer(gl.ARRAY_BUFFER, buf);
 	gl.enableVertexAttribArray(loc);
-	gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
+	gl.vertexAttribPointer(loc, size, type, share, stride, offset);
 };
 
 // A color as the shaders take it (0 - 1 each): "#rrggbb" or "#rgb".

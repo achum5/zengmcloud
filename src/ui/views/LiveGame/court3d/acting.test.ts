@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { type Acting, makeActors } from "./acting.ts";
+import { type Acting, easedAt, makeActors } from "./acting.ts";
 import type { PlayerState } from "./evaluate.ts";
 import type { AnimName } from "./poses.ts";
 
@@ -38,7 +38,7 @@ const play = (
 };
 // How far off his eyes' way to a point is (degrees).
 const off = (st: PlayerState, x: number, y: number) => {
-	const on = st.act!.on;
+	const on = st.act!.on!;
 	const a = Math.atan2(on.y - st.y, on.x - st.x);
 	const b = Math.atan2(y - st.y, x - st.x);
 	return Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * DEG;
@@ -133,5 +133,87 @@ describe("people in a scene with each other", () => {
 		const st = man(1, 0, 0, 0, "dribbleIdle", { look: 12 });
 		const [one] = makeActors().act(0, [st, man(2, 3, 0, Math.PI, "talk")]);
 		assert.strictEqual(one, st);
+	});
+});
+
+describe("a timeout's huddle", () => {
+	// (The coach knelt with his board, five sat round him, two stood behind.)
+	const huddle = () => [
+		man(-1, 0, 0, 0, "coachBoard"),
+		man(1, 4, -5, 2.3, "benchLean"),
+		man(2, 5, -2, 2.8, "benchKnees"),
+		man(3, 5.4, 0.4, Math.PI, "benchChin"),
+		man(4, 5, 3, -2.7, "benchLean"),
+		man(5, 4, 6, -2.2, "benchFold"),
+		man(6, 8, 2, Math.PI, "hips"),
+		man(7, 8, -2, Math.PI, "easy"),
+	];
+
+	test("the coach draws on his board and looks up from it to tell them, some of each", () => {
+		let drew = 0;
+		let told = 0;
+		let n = 0;
+		let talked = 0;
+		play(huddle, 40_000, (all) => {
+			const coach = all[0]!;
+			n++;
+			assert.include(["coachBoard", "coachTell"], coach.anim);
+			drew += coach.anim === "coachBoard" ? 1 : 0;
+			told += coach.anim === "coachTell" ? 1 : 0;
+			talked += coach.act!.voice > 0 ? 1 : 0;
+		});
+		assert.isAbove(drew / n, 0.2);
+		assert.isAbove(told / n, 0.2);
+		assert.isAbove(talked / n, 0.5);
+	});
+
+	test("the men round him have their eyes on him or his board most of the time, and not all on the same thing at once", () => {
+		let on = 0;
+		let n = 0;
+		let apart = 0;
+		let frames = 0;
+		play(huddle, 40_000, (all) => {
+			const at = all.slice(1).map((st) => off(st, 0, 0) < 18);
+			on += at.filter(Boolean).length;
+			n += at.length;
+			frames++;
+			apart += at.every(Boolean) ? 0 : 1;
+		});
+		assert.isAbove(on / n, 0.5);
+		assert.isAbove(apart / frames, 0.2);
+	});
+
+	test("back at play: each head round to where it is staged with no jump, and nobody in it any more", () => {
+		const actors = makeActors();
+		const ms = 1000 / 30;
+		let last: number[] | undefined;
+		let done = -1;
+		for (let t = 0; t < 12_000; t += ms) {
+			const all = huddle();
+			const now = actors.act(t, all, undefined, t < 8000);
+			const look = now.map((st) => st.look ?? 0);
+			last?.forEach((a, i) => {
+				assert.isBelow(Math.abs(look[i]! - a) * 30, 420);
+			});
+			last = look;
+			if (t > 8000 && done < 0 && !actors.any()) {
+				done = t;
+				// (As they came.)
+				assert.deepEqual(actors.act(t + ms, all, undefined, false), all);
+			}
+		}
+		assert.isAbove(done, 0);
+		assert.isBelow(done, 10_000);
+	});
+
+	test("on from the whistle till they are up out of it", () => {
+		const tl = {
+			beats: [],
+			huddles: [{ team: 0, called: 1000, t0: 5000, t1: 12_000 }],
+		} as unknown as Parameters<typeof easedAt>[0];
+		assert.isFalse(easedAt(tl, 900));
+		assert.isTrue(easedAt(tl, 2000));
+		assert.isTrue(easedAt(tl, 11_000));
+		assert.isFalse(easedAt(tl, 11_900));
 	});
 });

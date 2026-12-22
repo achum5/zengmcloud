@@ -1,15 +1,18 @@
 import type { Authored } from "./authored.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
+import { holdOn } from "./embrace.ts";
+import type { CourtTimeline } from "./director.ts";
 import type { Pt3 } from "./geometry.ts";
 import { isEasyLoop, loopPhase } from "./loopTime.ts";
 import { ANIMS, type AnimName, type Body, poseAt } from "./poses.ts";
 import type { Moment } from "./scene.ts";
+import { isFinal } from "./scoreBug.ts";
 import { hash01 } from "./stepper.ts";
 
 // HOW PEOPLE ARE WITH EACH OTHER (every scene with no game played in it: a
 // draft night, a press conference, the team's day - and the floor once the
-// final horn has gone: see courtFrames.ts).
+// final horn has gone, or over a break: see easedAt).
 //
 // A scene stages who stands where, and what he does there (see draftStage.ts
 // Beat). What a man does with that on his own, nobody stages: he looks at
@@ -28,8 +31,9 @@ import { hash01 } from "./stepper.ts";
 
 // What his face and his head have of it (see faceLife.ts faceFrame):
 export type Acting = {
-	// What his eyes are on.
-	on: Pt3;
+	// What his eyes are on (none: his own business, back at play - see
+	// faceLife.ts eyesOn).
+	on?: Pt3;
 	// His head, besides after his eyes: tipped up, and over to his left
 	// (degrees).
 	up: number;
@@ -56,13 +60,13 @@ export type Acting = {
 // Loops with a beat of their own (see loopTime.ts) he is at his ease in all
 // the same.
 const AT_EASE =
-	/^(clap|tableClap|ready|cheer|celebrate|dance|sit|up|bench|shakeOut|shortsTug|soleWipe|waitFive|mic)/;
+	/^(clap|tableClap|ready|cheer|celebrate|dance|sit|up|shakeOut|shortsTug|soleWipe|waitFive|mic|crouch|coach)/;
 // Not, though he goes from one of its frames to the next in his own time:
 // on the ball, at work, hurt, his eye at a camera.
 const AT_WORK =
-	/^(hold|tip|wipe|hurt|kneelShoot$|shootStand$|benchHurt|sitFloor|crouch|coachKneel)/;
+	/^(hold|tip|wipe|hurt|kneelShoot$|shootStand$|benchHurt|sitFloor)/;
 // (Stood for a picture, what he holds up held still: looking at the lens.)
-const POSED = /^(holdJersey|jersey|execBall|capOn)/;
+const POSED = /^(holdJersey|jersey|execBall|capOn|shakeHeld|shakeOff)/;
 const ASLEEP = new Set<AnimName>(["planeSleep"]);
 
 type Way = {
@@ -70,12 +74,22 @@ type Way = {
 	// Looking down at what is in his hands (his phone, his cards).
 	hands: boolean;
 	talks: boolean;
+	// Something in front of him he shows those he talks to: so far out from
+	// him, up off the floor (ft) - and what he does looking up from it.
+	shows?: { out: number; up: number; tells: AnimName };
 	// Sat down; the smile his pose has.
 	sat: boolean;
 	grin: number;
 	// His hands free to go with his shoulders (see evaluate.ts lookTwist).
 	free: boolean;
 };
+// (The coach's board on his knee: see poses.ts coachBoard.)
+const SHOWS: Partial<Record<AnimName, NonNullable<Way["shows"]>>> = {
+	coachBoard: { out: 1.7, up: 2, tells: "coachTell" },
+};
+// (On the bench, a way of sitting or standing; not something he does there,
+// his drink or his towel up at his face.)
+const ON_BENCH = /^bench/;
 const ways = new Map<AnimName, Way>();
 const wayOf = (anim: AnimName): Way => {
 	let w = ways.get(anim);
@@ -91,21 +105,26 @@ const wayOf = (anim: AnimName): Way => {
 						? "none"
 						: anim === "walk"
 							? "walk"
-							: AT_EASE.test(anim) || isEasyLoop(anim)
+							: AT_EASE.test(anim) ||
+								  isEasyLoop(anim) ||
+								  (loop && ON_BENCH.test(anim))
 								? "ease"
 								: loop
 									? "none"
 									: "act",
 			hands: !!p.inHands,
 			talks: talksIn(anim),
+			...(SHOWS[anim] && { shows: SHOWS[anim] }),
 			sat: SAT.test(anim),
 			grin: p.grin ?? 0,
-			free: !POSED.test(anim) && !p.inHands && !/^exec/.test(anim),
+			free: !POSED.test(anim) && !p.inHands && !HANDS_ON.test(anim),
 		};
 		ways.set(anim, w);
 	}
 	return w;
 };
+// (His hands on something: down on his knees, clasped.)
+const HANDS_ON = /^(exec|crouch|coach)/;
 const SAT = /^(sit|bench(?!Up)|plane|table|chair(?!Up))/;
 
 // ---- what he looks at ------------------------------------------------------
@@ -114,6 +133,8 @@ const SAT = /^(sit|bench(?!Up)|plane|table|chair(?!Up))/;
 // one who has just started on something, straight ahead - where the scene
 // has him look -, off at nothing.
 const DRAW = {
+	// (A man near him, while somebody is talking to them all: so much of it.)
+	hearing: 0.5,
 	near: [
 		[7, 0.5],
 		[14, 0.2],
@@ -152,8 +173,14 @@ const LONG = {
 	front: [900, 2600],
 	away: [500, 1400],
 	hands: [2600, 7500],
+	// (What he is showing them, before he looks up at one of them again.)
+	shown: [900, 2300],
 	posed: [2500, 7000],
 } as const;
+// Somebody showing them something: his eyes on that so much of the time -
+// the man who shows it looking at it himself, or up at them -, so long at
+// a time (ms).
+const SHOWN = { down: 0.6, up: 0.15, ms: 1300 } as const;
 // How soon he looks round at a new voice, at news (ms).
 const SOON = [160, 750] as const;
 const NEWS_MS = 1300;
@@ -173,6 +200,8 @@ const HEAD = { near: 0.45, far: 0.85, from: 6, over: 24 } as const;
 const HEAD_MOST = 34;
 const HEAD_FREE = 66;
 const HEAD_RATE = 7.5;
+// (Its tilt gone, back at play, over so long: ms.)
+const LET_GO_MS = 160;
 
 // ---- voices ----------------------------------------------------------------
 
@@ -228,6 +257,7 @@ type Actor = {
 	from: number;
 	until: number;
 	who: number | undefined;
+	on: Pt3;
 	across: number;
 	above: number;
 	// The voice he last took in.
@@ -322,8 +352,16 @@ const NOD_DEG = 5.5;
 
 export type Actors = {
 	// Everybody there at t, as the scene has them - and as they are.
-	// (`ball`: one they have out, if there is one.)
-	act: (t: number, all: readonly PlayerState[], ball?: Pt3) => PlayerState[];
+	// (`ball`: one they have out, if there is one. `eased`: false, back at
+	// play: each as he is staged, his head back round to there first.)
+	act: (
+		t: number,
+		all: readonly PlayerState[],
+		ball?: Pt3,
+		eased?: boolean,
+	) => PlayerState[];
+	// Whether anybody is in it still (see act).
+	any: () => boolean;
 	// A scene at t (see authored.ts): its men, and those of its cast.
 	scene: (
 		a: Pick<Authored, "moment" | "castAt">,
@@ -354,8 +392,11 @@ export const makeActors = (): Actors => {
 				roll.push([w, kind, who]);
 			}
 		};
-		if (way.hands) {
-			add(DRAW.hands, "hands");
+		if (way.hands || way.shows) {
+			add(
+				DRAW.hands * (way.shows && a.kind === "hands" ? DRAW.again : 1),
+				"hands",
+			);
 		}
 		const few = way.kind === "posed" ? 0.05 : way.kind === "walk" ? 0.4 : 1;
 		for (const o of here) {
@@ -383,6 +424,8 @@ export const makeActors = (): Actors => {
 					(d < TALK_FT ? 1 : d < 30 ? 0.6 : 0.3);
 			} else if (talking && d < 14) {
 				w *= 4;
+			} else if (a.heard !== undefined) {
+				w *= DRAW.hearing;
 			}
 			if (o.since > 0 && t - o.since < NEWS_MS && d < 40 && !o.way.hands) {
 				w += DRAW.news;
@@ -432,7 +475,9 @@ export const makeActors = (): Actors => {
 				? LONG.posed
 				: talking && bestKind === "man"
 					? LONG.told
-					: LONG[bestKind];
+					: bestKind === "hands" && way.shows
+						? LONG.shown
+						: LONG[bestKind];
 		a.kind = bestKind;
 		a.who = best?.pid;
 		a.from = t;
@@ -480,6 +525,29 @@ export const makeActors = (): Actors => {
 		a.off = Math.max(-most, Math.min(most, given + a.off)) - given;
 	};
 
+	// Done looking about him, his eyes his own again: his head back round to
+	// where the scene has it, and off its tilt, the smile off his face.
+	// Whether there is any of it left.
+	const letGo = (a: Actor, dt: number): boolean => {
+		headTo(a, 0, dt);
+		const { act } = a;
+		const k = dt < 0 ? 0 : Math.exp(-dt / LET_GO_MS);
+		act.on = undefined;
+		act.up *= k;
+		act.roll *= k;
+		act.smile *= k;
+		act.brow *= k;
+		act.frown *= k;
+		act.lid *= k;
+		act.grin = 1;
+		act.voice = 1;
+		a.smile = act.smile;
+		a.roll = act.roll;
+		return (
+			Math.max(Math.abs(a.off), Math.abs(act.up), Math.abs(act.roll)) > 0.5
+		);
+	};
+
 	const step = (
 		a: Actor,
 		here: readonly Actor[],
@@ -496,10 +564,11 @@ export const makeActors = (): Actors => {
 			act.roll = 2.5 * drift(a.pid, 505, t / 3);
 			act.grin = 0;
 			act.smile = act.brow = act.frown = act.voice = 0;
-			eyesOf(a, act.on);
-			act.on.x += Math.cos(st.yaw) * FAR;
-			act.on.y += Math.sin(st.yaw) * FAR;
-			act.on.z -= 4;
+			eyesOf(a, a.on);
+			a.on.x += Math.cos(st.yaw) * FAR;
+			a.on.y += Math.sin(st.yaw) * FAR;
+			a.on.z -= 4;
+			act.on = a.on;
 			return;
 		}
 		// Somebody new talking, somebody up to something: round to him soon.
@@ -522,7 +591,8 @@ export const makeActors = (): Actors => {
 				a.until = Math.min(a.until, t + between(SOON, next(a)));
 			}
 		}
-		const { on } = act;
+		const { on } = a;
+		act.on = on;
 		const before = dt < 0 ? 0 : toward(a, on.x, on.y);
 		let who = byPid(here, a.who);
 		if (t >= a.until || (a.who !== undefined && !who)) {
@@ -532,7 +602,20 @@ export const makeActors = (): Actors => {
 
 		// What his eyes are on.
 		const me = eyesOf(a, mine);
-		if (who) {
+		const shown =
+			who?.way.shows &&
+			hash01(a.pid, Math.floor((t - a.from) / SHOWN.ms) + 4000) <
+				(who.kind === "hands" ? SHOWN.down : SHOWN.up)
+				? who
+				: a.kind === "hands" && way.shows
+					? a
+					: undefined;
+		if (shown) {
+			const { out, up } = shown.way.shows!;
+			on.x = shown.st.x + Math.cos(shown.st.yaw) * out;
+			on.y = shown.st.y + Math.sin(shown.st.yaw) * out;
+			on.z = shown.st.z + up;
+		} else if (who) {
 			// (From one of his eyes to the other, his mouth.)
 			const e = eyesOf(who, theirs);
 			const k = Math.floor((t - a.from) / (450 + 500 * hash01(a.pid, 21)));
@@ -562,7 +645,7 @@ export const makeActors = (): Actors => {
 		const rel = wrap180(at - given);
 		const far = Math.abs(rel);
 		let want = 0;
-		if (a.kind !== "hands" && way.kind !== "act") {
+		if ((a.kind !== "hands" || way.shows) && way.kind !== "act") {
 			const share =
 				HEAD.near +
 				(HEAD.far - HEAD.near) * smooth((far - HEAD.from) / HEAD.over);
@@ -637,7 +720,11 @@ export const makeActors = (): Actors => {
 		t: number,
 		all: readonly PlayerState[],
 		ball?: Pt3,
+		eased = true,
 	): PlayerState[] => {
+		if (!eased && actors.size === 0) {
+			return [...all];
+		}
 		frame++;
 		here.length = dts.length = 0;
 		for (const st of all) {
@@ -679,6 +766,7 @@ export const makeActors = (): Actors => {
 					// time, not all of them as one.)
 					until: t + 2200 * hash01(st.pid, 91),
 					who: undefined,
+					on: { x: st.x, y: st.y, z: st.z },
 					across: 0,
 					above: 0,
 					heard: undefined,
@@ -698,7 +786,6 @@ export const makeActors = (): Actors => {
 					lean: 0,
 					hush: 0,
 					act: {
-						on: { x: st.x, y: st.y, z: st.z },
 						up: 0,
 						roll: 0,
 						grin: 1,
@@ -757,18 +844,26 @@ export const makeActors = (): Actors => {
 		return here.map((a, i) => {
 			// (At work on something: his eyes his own - see faceLife.ts
 			// eyesOn -, his head back round from what he looked at.)
-			if (a.way.kind === "none") {
-				headTo(a, 0, dts[i]!);
-				if (Math.abs(a.off) < 0.5) {
+			if (!eased || a.way.kind === "none") {
+				if (!letGo(a, dts[i]!)) {
+					// (Back at play, that is him done with.)
+					if (!eased) {
+						actors.delete(a.pid);
+					}
 					return a.st;
 				}
-				const st = { ...a.st, look: (a.st.look ?? 0) + a.off };
+				const st: PlayerState = { ...a.st, act: a.act };
+				st.look = (a.st.look ?? 0) + a.off;
 				samePose(a.st, st);
 				return st;
 			}
 			const dt = dts[i]!;
 			step(a, here, t, dt, ball);
-			const quiet = a.way.talks && a.voice === 0 ? 1 : 0;
+			// (Up from what he shows them, telling one of them; or listening.)
+			const { shows } = a.way;
+			const quiet = (shows ? a.kind !== "hands" : a.way.talks && a.voice === 0)
+				? 1
+				: 0;
 			a.hush =
 				dt < 0
 					? quiet
@@ -783,7 +878,7 @@ export const makeActors = (): Actors => {
 				(a.st.look ?? 0) +
 				a.off +
 				(a.way.kind === "ease" ? 0.6 * drift(a.pid, 541, t) : 0);
-			const rest = LISTENS[a.st.anim];
+			const rest = shows?.tells ?? LISTENS[a.st.anim];
 			if (rest && a.hush > 0 && !a.st.from) {
 				const phase = loopPhase(rest, t, a.pid * 0.37);
 				if (a.hush >= 1) {
@@ -801,11 +896,15 @@ export const makeActors = (): Actors => {
 	};
 	return {
 		act,
+		any: () => actors.size > 0,
 		scene: (a, t, bodyFor) => {
 			const moment = a.moment(t, bodyFor);
 			const cast = a.castAt?.(moment.t) ?? [];
 			const n = moment.players.length;
-			const all = act(moment.t, [...moment.players, ...cast], moment.ball);
+			const all = holdOn(
+				act(moment.t, [...moment.players, ...cast], moment.ball),
+				bodyFor,
+			);
 			return {
 				moment: { ...moment, players: all.slice(0, n) },
 				cast: all.slice(n),
@@ -813,3 +912,17 @@ export const makeActors = (): Actors => {
 		},
 	};
 };
+
+// WHETHER THEY ARE AT THEIR EASE WITH EACH OTHER on the floor at t, nobody
+// playing: the final horn gone, or a break on - from the whistle, off to
+// the huddles, till they are up out of them.
+const WHISTLE_MS = 250;
+// (Up off their chairs so long before those are cleared away, ms.)
+const UP_MS = 700;
+export const easedAt = (
+	tl: Pick<CourtTimeline, "beats" | "huddles">,
+	t: number,
+): boolean =>
+	(tl.huddles ?? []).some(
+		(h) => t >= h.called + WHISTLE_MS && t < h.t1 - UP_MS,
+	) || isFinal(tl, t);

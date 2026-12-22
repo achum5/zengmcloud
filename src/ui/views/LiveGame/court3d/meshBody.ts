@@ -1,6 +1,7 @@
 import { BODY_META } from "./bodyMesh.meta.ts";
 import type { Look } from "./figure.ts";
 import type { BODY_LODS } from "./bodyLods.data.ts";
+import { type ClothFit, clothFitOf, clothKey } from "./clothMoves.ts";
 import type { ShoeCut } from "./gearEra.ts";
 import { HAND_META } from "./handMesh.meta.ts";
 import { type FingersOn, fingersAtRest, poseFingers } from "./handRig.ts";
@@ -122,6 +123,12 @@ export type Mesh = {
 	// gpu/men.ts coarserWith, bodyLods.data.ts): not made again on each
 	// device.
 	lods: typeof BODY_LODS;
+	// How his jersey and his shorts go as cloth as he moves (see
+	// clothMoves.ts), and which point of them each point of the mesh is
+	// (from nBare on; from 1, 0 none) - none if the body was baked again
+	// without it learned again.
+	cloth?: ClothFit;
+	clothPoint: Uint16Array;
 };
 // (The mesh itself is fetched only when a man is to be drawn as one - see
 // loadMesh: most never need it.)
@@ -135,8 +142,10 @@ export const loadMesh = (): Promise<void> =>
 		import("./handMesh.data.ts"),
 		import("./streetMesh.data.ts"),
 		import("./bodyLods.data.ts"),
+		import("./clothMoves.data.ts"),
 	]).then(async (got) => {
-		const [{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }, SD, L] = got;
+		const [{ BODY_DATA: D }, { STAFF_DATA }, { HAND_DATA: HD }, SD, L, CM] =
+			got;
 		// (Made in a few pieces, the page's thread let go between them: on a
 		// phone, all of it at once is a long moment of the page held up.)
 		const breath = () =>
@@ -200,6 +209,25 @@ export const loadMesh = (): Promise<void> =>
 		}
 		const bodyFace = unpack(D.face, (b) => new Int16Array(b));
 		await breath();
+		// (Which cloth it was learned on: his points as baked.)
+		const worked: number[][] = CM.CLOTH_DATA.garments.map(() => []);
+		for (let i = 0; i < bodyCounts.length; i++) {
+			const garb = garbOf({ face: bodyFace }, i);
+			worked[CM.CLOTH_DATA.garments.findIndex((g) => g.garb === garb)]?.push(i);
+		}
+		const cloth = clothFitOf(
+			CM.CLOTH_DATA,
+			clothKey(
+				{
+					counts: bodyCounts,
+					bone: bodyBone,
+					weight: bodyWq,
+					local: bodyLq,
+				},
+				worked,
+			),
+			MESH_BONES,
+		);
 		// His hands put on him at his wrists (see withHands): his body's own
 		// points, then his right hand's and his left's, then his uniform's,
 		// then their clothes'.
@@ -321,6 +349,18 @@ export const loadMesh = (): Promise<void> =>
 				}
 			}
 		}
+		// (His points as cloth, numbered: his body's before them, his hands
+		// put in after those.)
+		const clothPoint = new Uint16Array(staffFrom - nBare);
+		if (cloth) {
+			let at = 0;
+			for (const points of worked) {
+				for (const i of points) {
+					at += 1;
+					clothPoint[i + hands.added - nBare] = at;
+				}
+			}
+		}
 		mesh = {
 			n,
 			nBare,
@@ -353,6 +393,8 @@ export const loadMesh = (): Promise<void> =>
 			street: st,
 			streetWorn: new Map(),
 			lods: L.BODY_LODS,
+			cloth,
+			clothPoint,
 		};
 		edgesApart(mesh);
 	}));

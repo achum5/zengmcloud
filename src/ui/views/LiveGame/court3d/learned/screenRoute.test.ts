@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { underOdds } from "./screenRoute.ts";
+import { sideNext, underOdds } from "./screenRoute.ts";
 import { screensOf } from "./inGame.ts";
 
 describe("over the screen or under it", () => {
@@ -31,6 +31,24 @@ describe("over the screen or under it", () => {
 		}
 		// (Past him by 2 ft as it is set: nearly always under.)
 		expect(underOdds(60, 25, 2.5, 0)).toBeGreaterThan(0.9);
+	});
+	test("gone his way, he is deeper going under it than over it", () => {
+		for (let tau = -6; tau <= 8; tau++) {
+			for (const g of [-3, -1, 0, 1]) {
+				for (const u of [0.2, 0.5, 0.8]) {
+					expect(sideNext(true, tau, g, u)).toBeGreaterThan(
+						sideNext(false, tau, g, u),
+					);
+				}
+				// (No farther from where he is than a man can go in 0.4 s; the
+				// more his draw, the deeper.)
+				for (const under of [true, false]) {
+					const m = sideNext(under, tau, g, 0.5);
+					expect(Math.abs(m - g)).toBeLessThan(5);
+					expect(sideNext(under, tau, g, 0.9)).toBeGreaterThan(m);
+				}
+			}
+		}
 	});
 });
 

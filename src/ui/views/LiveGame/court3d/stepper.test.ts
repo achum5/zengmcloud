@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { evalPlayer, fastAt, floorSpotOf } from "./evaluate.ts";
 import { rimX } from "./geometry.ts";
 import { compileCourt } from "./director.ts";
-import { follow, wantFrom } from "./stepper.ts";
+import { follow, toMoves, wantFrom } from "./stepper.ts";
 import { fakeGame, gidOf } from "./testGame.ts";
 
 describe("3D: a man stepped", () => {
@@ -31,6 +31,27 @@ describe("3D: a man stepped", () => {
 		const end = s.at(-1)!;
 		assert.isBelow(Math.abs(end.x - 40), 0.5);
 		assert.isAbove(end.vy, 12);
+	});
+
+	test("a man sat an hour is laid out in one go, not from every step of it", () => {
+		const s = Array.from({ length: 5000 }, (_, i) => ({
+			t: i * 50,
+			x: 40,
+			y: 10,
+			vx: 0,
+			vy: 0,
+		}));
+		let asked = 0;
+		const pinned = {
+			hit: () => {
+				asked += 1;
+				return false;
+			},
+			next: () => Infinity,
+			last: () => -Infinity,
+		};
+		toMoves(s, () => undefined, pinned, true);
+		assert.isBelow(asked, 3 * s.length);
 	});
 });
 

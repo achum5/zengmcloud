@@ -94,6 +94,14 @@ export type SeatedCrowd = {
 const WANT_MAX = 2;
 const KEEP = 65535;
 
+// WHAT THEY WEAR, off the footage: most of a team's own fans came in what
+// they had on, so many of them in its colors (a school's, nearly all). Of
+// everybody in his own clothes, so many in a jacket, a few of those a suit's.
+const IN_COLORS = 0.4;
+const IN_COLORS_SCHOOL = 0.8;
+const IN_JACKET = 0.4;
+const IN_SUIT = 0.06;
+
 export type FanLook = {
 	color: string;
 	homeFan: boolean;
@@ -152,6 +160,10 @@ export const fanLooks = (
 	// who he is as one of the people rendered in Blender.)
 	const outRng = makeCourtRng(`bowl-fans-out|${seed}`);
 	const realRng = makeCourtRng(`bowl-fans-real|${seed}`);
+	// (And who is his team's all the same, but not in its colors.)
+	const wearRng = makeCourtRng(`bowl-fans-wear|${seed}`);
+	const inColors =
+		home?.sid === undefined && !neutral ? IN_COLORS : IN_COLORS_SCHOOL;
 	const out: FanLook[] = [];
 	for (let i = 0; i < n; i++) {
 		const r = rng();
@@ -177,10 +189,10 @@ export const fanLooks = (
 									? awayC[0]!
 									: clothes(rng());
 		const inShirt = !!shirts && outRng() < COLOR_OUT_SHARE;
-		const color = inShirt ? shirts[i < n / 2 ? 0 : 1]! : picked;
+		const side = inShirt ? shirts[i < n / 2 ? 0 : 1]! : picked;
 		const homeFan = neutral
 			? third === 0
-			: inShirt || color === homeC[0] || color === homeC[1];
+			: inShirt || side === homeC[0] || side === homeC[1];
 		const awayFan = neutral && third === 1;
 		const kid = rng() < 0.05;
 		const face =
@@ -190,10 +202,21 @@ export const fanLooks = (
 		const own = SKINS[Math.floor(rng() * SKINS.length)]!;
 		const jersey = (homeFan || awayFan) && rng() < JERSEY_SHARE;
 		const number = Math.floor(rng() * 40);
-		const jacket =
+		const sideJacket =
 			!jersey && rng() < 0.16 && !playoffs
 				? JACKETS[Math.floor(rng() * JACKETS.length)]!
 				: undefined;
+		// (In his own clothes: his side's, but for its colors - or nobody's.)
+		const ofSide = homeFan || awayFan || side === awayC[0];
+		const [w0, w1, w2, w3] = [wearRng(), wearRng(), wearRng(), wearRng()];
+		const ownClothes = !inShirt && !jersey && (!ofSide || w0 >= inColors);
+		const color = ownClothes && ofSide ? clothes(w1) : side;
+		const suit = ownClothes && !kid && w2 < IN_SUIT;
+		const jacket =
+			sideJacket ??
+			(ownClothes && w2 < IN_JACKET
+				? JACKETS[Math.floor(w3 * JACKETS.length)]!
+				: undefined);
 		const cap =
 			rng() < 0.09
 				? rng() < 0.5 || playoffs
@@ -218,7 +241,7 @@ export const fanLooks = (
 			{
 				kid,
 				female,
-				outfit: jersey ? "jersey" : coat ? "zip" : "tee",
+				outfit: jersey ? "jersey" : coat ? (suit ? "suit" : "zip") : "tee",
 				cap: !!cap,
 			},
 			realRng(),
@@ -227,20 +250,20 @@ export const fanLooks = (
 		const shoes = FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!;
 		// (A jersey's trim in the team's other color; anybody else's white.)
 		const trim = awayFan
-			? color === awayC[0]
+			? side === awayC[0]
 				? awayC[1]!
 				: awayC[0]!
-			: color === homeC[0]
+			: side === homeC[0]
 				? homeC[1]!
-				: color === homeC[1]
+				: side === homeC[1]
 					? homeC[0]!
-					: color === awayC[0]
+					: side === awayC[0]
 						? awayC[1]!
 						: "#f2f2f2";
 		out.push({
 			color,
 			homeFan,
-			...(awayFan || (!neutral && !homeFan && !inShirt && color === awayC[0])
+			...(awayFan || (!neutral && !homeFan && !inShirt && side === awayC[0])
 				? { roadFan: true }
 				: {}),
 			...(third === 2 ? { neutralFan: true } : {}),
@@ -291,6 +314,22 @@ const rgbOf = (c: string): [number, number, number] => {
 		number,
 	];
 };
+// (No two shirts the same: washed out, in his own folds - each fan's clothes
+// so much darker or lighter than the color as it is, and none of them black
+// as ink is: cloth gives this much back.)
+const WORN = [0.72, 1.06] as const;
+const CLOTH_BLACK = 20;
+const worn = (c: string, i: number, k: number): string => {
+	const at = ((i * 73 + k * 151) % 192) / 191;
+	const by = WORN[0] + (WORN[1] - WORN[0]) * at;
+	return `#${rgbOf(c)
+		.map((v) =>
+			Math.min(255, Math.round(CLOTH_BLACK + v * by * (1 - CLOTH_BLACK / 255)))
+				.toString(16)
+				.padStart(2, "0"),
+		)
+		.join("")}`;
+};
 export const fanPalette = (looks: FanLook[]): Uint8Array => {
 	const W = FAN_PALETTE_W;
 	const out = new Uint8Array(looks.length * W * 4);
@@ -310,9 +349,9 @@ export const fanPalette = (looks: FanLook[]): Uint8Array => {
 		const extra = l.towel ?? (l.phone ? "#141518" : "#f4f4f4");
 		const parts: Record<(typeof FAN_PARTS)[number], string> = {
 			skin: l.fan.skin,
-			top,
-			top2,
-			pants: l.fan.pants,
+			top: worn(top, i, 0),
+			top2: worn(top2, i, 1),
+			pants: worn(l.fan.pants, i, 2),
 			hair: l.hair,
 			shoes: l.shoes,
 			cap: l.fan.cap ?? l.color,
@@ -374,6 +413,8 @@ const paintAtlas = (looks: FanLook[]): PicCanvas => {
 				const fpx = px * (l.kid ? 0.84 : 1.08);
 				const fan: Fan = {
 					...l.fan,
+					color: worn(l.fan.color, i, 0),
+					pants: worn(l.fan.pants, i, 2),
 					bodyW: l.fan.bodyW * px,
 					x: x0 + cw / 2,
 					yb: y0 + ch - seat * px,
