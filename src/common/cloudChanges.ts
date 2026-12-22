@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1736,
+		date: "2026-12-22",
+		text: "The gear editor (Customize Player and Team Gear) is much quicker to use. The player stays on screen while you change his gear, the pieces are split into Top, Legs and Feet, and picking one zooms in on it. Auto now says what he's wearing, colors are picked from swatches, and there's a Save button right there.",
+	},
+	{
 		n: 1735,
 		date: "2026-12-22",
 		text: "The 3D hotel lobby and practice gym look like the real places. The lobby has wood walls, a polished striped floor, brass elevators, a front desk and loaded bell carts. The gym has a weight room and offices behind glass, baskets along the walls, and real folding chairs and coolers.",
