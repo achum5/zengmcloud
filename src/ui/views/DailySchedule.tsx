@@ -47,6 +47,7 @@ import {
 	type UpcomingCardActions,
 } from "../components/LeagueHub/UpcomingCard.tsx";
 import { useGameActions } from "../components/LeagueHub/useGameActions.ts";
+import { inLiveOrder, LIVE_LIST, useLiveOrder } from "../hooks/useLiveGames.ts";
 import {
 	HubTabs,
 	useHubTab,
@@ -217,9 +218,13 @@ const DailySchedule = ({
 		simAuthorityLocked,
 		simAuthorityReason,
 	} = useGameActions(ownGameSimCutoffSeconds);
+	const liveOrder = useLiveOrder();
 
 	const playable = upcoming.filter((game) => !isLive(game));
-	const liveNow = upcoming.filter((game) => isLive(game));
+	const liveNow = inLiveOrder(
+		upcoming.filter((game) => isLive(game)),
+		liveOrder,
+	);
 
 	// TONIGHT (basketball): a page of stories like a night that's over - what
 	// has been played, what's still to come - over its games.
@@ -679,7 +684,9 @@ const DailySchedule = ({
 							{liveNow.length > 0 ? (
 								<div className="lh-group">
 									{groupHead("Live")}
-									<div className={gamesClass}>{liveNow.map(upcomingGame)}</div>
+									<div className={gamesClass} {...LIVE_LIST}>
+										{liveNow.map(upcomingGame)}
+									</div>
 								</div>
 							) : null}
 							{playable.length > 0 ? (

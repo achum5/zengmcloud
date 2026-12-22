@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1782,
+		date: "2026-12-22",
+		text: "Live games are listed from most to least exciting, in the scores at the top, on Live Games and on the Daily Schedule. Two good teams in a close game now score a little higher than two bad ones. Auto switch on Live Games goes by the same number you see: it stays on the most exciting game, and only leaves when another is clearly ahead or its game is on a break or over.",
+	},
+	{
 		n: 1780,
 		date: "2026-12-22",
 		text: "The sideline reporter in 3D games no longer stands in front of the home bench talking into the mic while the game is on. The reporter sits courtside next to the bench, watches the game, and gets up for the interview after it. The suit is a real one now, and reporters, photographers and table crew have bodies that fit their faces.",

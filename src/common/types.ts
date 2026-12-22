@@ -2432,6 +2432,7 @@ export type LiveBox = {
 export type LiveGameGoingIn = {
 	colors?: [string[] | undefined, string[] | undefined];
 	records?: [string, string];
+	quality?: MpLiveGame["quality"];
 	national?: NationalTag;
 };
 
@@ -2457,6 +2458,9 @@ export type MpLiveGame = {
 	// This device is in it right now.
 	watching: boolean;
 	facts?: LiveGameFacts;
+	// How good its two teams are, 0 to 1, 0.5 the middle: their records going
+	// in (see worker/util/gamesGoingIn.ts).
+	quality?: number;
 };
 
 // Where the 3D court of the device in charge of simming is, so a device

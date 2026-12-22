@@ -97,6 +97,10 @@ const watchScreen = async (from: number, to: number) => {
 			.map((row) => [row.gid, liveBook(row)!]),
 	);
 	const wentIn = await gamesGoingIn(rows.filter(({ gid }) => live.has(gid)));
+	// (How good its teams are goes with it, never past all or nothing.)
+	for (const { quality } of wentIn.values()) {
+		assert(quality !== undefined && quality > 0 && quality < 1);
+	}
 	for (let at = from; at < to; at += 1000) {
 		setTime(at);
 		const games: MpLiveGame[] = clockGamesShown(
