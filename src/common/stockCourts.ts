@@ -167,7 +167,7 @@ const DESIGNS: Record<string, Design> = {
 		logo: 0.68,
 		lettering: "round",
 		art: [
-			["skyline", "stain", 0.6],
+			["sprinkles", "stain", 0.55, "outside"],
 			["sprinkles", 2, 0.9, "lane", 0.7],
 		],
 	},
@@ -184,7 +184,7 @@ const DESIGNS: Record<string, Design> = {
 		wings: 0.72,
 		lettering: "didone",
 		art: [
-			["skyline", "stain", 0.5],
+			["facets", "stain", 0.4, "outside"],
 			["azulejo", "pale", 0.5, "lane", 0.6],
 		],
 	},
@@ -228,10 +228,7 @@ const DESIGNS: Record<string, Design> = {
 		logo: 0.72,
 		wings: 0.72,
 		lettering: "square",
-		art: [
-			["scope", "stain", 0.55],
-			["skyline", "stain", 0.5],
-		],
+		art: [["scope", "stain", 0.6]],
 	},
 	DEN: {
 		wood: "clean",
@@ -299,11 +296,10 @@ const DESIGNS: Record<string, Design> = {
 		text: 1,
 		border: 1,
 		logo: 0.66,
-		wings: 0.7,
 		lettering: "ultra",
 		art: [
+			["drips", "stain", 0.55],
 			["flames", 1, 0.85, "lane", 0.7],
-			["skyline", "stain", 0.55],
 		],
 	},
 	LA: {
@@ -453,7 +449,6 @@ const DESIGNS: Record<string, Design> = {
 		text: "white",
 		side: true,
 		logo: 0.68,
-		wings: 0.7,
 		lettering: "didone",
 		art: [
 			["skyline", "stain", 0.65],
@@ -515,7 +510,7 @@ const DESIGNS: Record<string, Design> = {
 		wings: 0.68,
 		lettering: "round",
 		art: [
-			["skyline", "stain", 0.6],
+			["rays", "stain", 0.28, "outside"],
 			["sprinkles", 1, 0.9, "lane", 0.8],
 		],
 	},
@@ -672,7 +667,7 @@ const DESIGNS: Record<string, Design> = {
 		logo: 0.66,
 		lettering: "roman",
 		art: [
-			["skyline", "stain", 0.6],
+			["stars", "stain", 0.5, "outside", 1.6],
 			["stars", 1, 0.8, "lane", 0.7],
 		],
 	},
@@ -686,10 +681,7 @@ const DESIGNS: Record<string, Design> = {
 		lines: 0,
 		logo: 0.68,
 		lettering: "slab",
-		art: [
-			["scales", "stain", 0.3, "inside", 0.8],
-			["skyline", "stain", 0.5],
-		],
+		art: [["scales", "stain", 0.4, "inside", 0.8]],
 	},
 	BUF: {
 		wood: "pale",
@@ -792,7 +784,6 @@ const DESIGNS: Record<string, Design> = {
 		side: true,
 		lines: 2,
 		logo: 0.68,
-		wings: 0.7,
 		lettering: "wide",
 		art: [
 			["skyline", "stain", 0.6],
@@ -900,7 +891,6 @@ const DESIGNS: Record<string, Design> = {
 		side: true,
 		lines: 1,
 		logo: 0.72,
-		wings: 0.68,
 		lettering: "sign",
 		art: [
 			["skyline", "stain", 0.65],
@@ -996,10 +986,7 @@ const DESIGNS: Record<string, Design> = {
 		logo: 0.68,
 		wings: 0.68,
 		lettering: "didone",
-		art: [
-			["skyline", "stain", 0.6],
-			["deco", 2, 0.4, "lane"],
-		],
+		art: [["deco", 2, 0.4, "lane"]],
 	},
 	RIO: {
 		wood: "maple",
@@ -1154,10 +1141,7 @@ const DESIGNS: Record<string, Design> = {
 		logo: 0.68,
 		wings: 0.64,
 		lettering: "ultra",
-		art: [
-			["skyline", "stain", 0.55],
-			["bars", "white", 0.85, "lane"],
-		],
+		art: [["bars", "white", 0.85, "lane"]],
 	},
 	MAD: {
 		wood: "plank",
@@ -1218,7 +1202,7 @@ const DESIGNS: Record<string, Design> = {
 		wings: 0.7,
 		lettering: "wide",
 		art: [
-			["skyline", "stain", 0.6],
+			["scales", "stain", 0.35, "outside"],
 			["seigaiha", 2, 0.5, "lane", 0.6],
 		],
 	},
@@ -1294,7 +1278,7 @@ const DESIGNS: Record<string, Design> = {
 		wings: 0.7,
 		lettering: "didone",
 		art: [
-			["skyline", "stain", 0.6],
+			["girih", "stain", 0.4, "outside"],
 			["girih", 2, 0.45, "lane", 0.6],
 		],
 	},
@@ -1428,7 +1412,6 @@ const DESIGNS: Record<string, Design> = {
 		border: 0,
 		text: 2,
 		logo: 0.64,
-		wings: 0.7,
 		lettering: "deco",
 		art: [
 			["skyline", "#2a1508", 0.5],
@@ -1677,7 +1660,7 @@ const DESIGNS: Record<string, Design> = {
 		logo: 0.64,
 		lettering: "didone",
 		art: [
-			["skyline", "stain", 0.55],
+			["lattice", "stain", 0.4, "outside"],
 			["girih", "white", 0.35, "lane", 0.6],
 		],
 	},

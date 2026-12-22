@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1834,
+		date: "2026-12-22",
+		text: "Fewer city skylines on the built-in teams' courts: only New York, Chicago, St. Louis, Toronto and Taipei keep theirs. Dallas and the other eleven have something of their own team's instead.",
+	},
+	{
 		n: 1833,
 		date: "2026-12-22",
 		text: "All 104 built-in teams have new home courts, redone to look like NBA floors: real-looking maple, parquet and herringbone, solid and two-tone keys, colored borders and lines, the name on the baselines and the city on the sideline. Each has something of its own, like the city's skyline or palm trees stained into the wood. Customize Court has it all too.",
