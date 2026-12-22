@@ -65,7 +65,7 @@ const SET_MS = 520;
 const SHOT_MS = 1000;
 const SHOT_PEAK = 1.35;
 
-// Bigs feed, guards handle it, everybody else shoots.
+// Bigs off the bench feed, guards handle it, everybody else shoots.
 const BIG: Record<string, number> = { C: 0, FC: 1, PF: 2, F: 3 };
 const GUARD: Record<string, number> = { PG: 0, G: 1, SG: 2 };
 const rank = (table: Record<string, number>, pos: string | undefined) =>
@@ -356,6 +356,7 @@ class Part {
 			shots: [],
 			tension: [],
 			fast: [],
+			warmup: true,
 			end,
 		};
 	}
@@ -515,18 +516,28 @@ export const stageDrills = (drills: Drill[], seed: number): Warmup => {
 	};
 };
 
+// How much of the crowd is in its seats by then, of all who come.
+const HOUSE_IN = 0.6;
+
 // Both teams warming up: `players` the whole of both rosters, `seed` the
 // game's own (the same warm-up every time it is shown).
-export const stageWarmup = (players: CourtPlayer[], seed: number): Warmup =>
-	stageDrills(
+export const stageWarmup = (players: CourtPlayer[], seed: number): Warmup => {
+	const warm = stageDrills(
 		([0, 1] as const).map((team) => {
 			const mine = players
 				.filter(
 					(p) => p.team === team && !p.out && !(p.injury && p.injury.games > 0),
 				)
 				.slice(0, 9);
+			// (The rebounding is for the bench: a starter gets his shots up. The
+			// rosters are in the order they play, starters first.)
+			const starts = (p: CourtPlayer) => mine.indexOf(p) < 5;
 			const bigs = [...mine]
-				.sort((a, b) => rank(BIG, a.pos) - rank(BIG, b.pos))
+				.sort(
+					(a, b) =>
+						Number(starts(a)) - Number(starts(b)) ||
+						rank(BIG, a.pos) - rank(BIG, b.pos),
+				)
 				.slice(0, mine.length >= 4 ? 2 : 1);
 			const rest = mine.filter((p) => !bigs.includes(p));
 			const guards =
@@ -544,6 +555,9 @@ export const stageWarmup = (players: CourtPlayer[], seed: number): Warmup =>
 		}),
 		seed,
 	);
+	// (The house still filling up: see evaluate.ts seatsAt.)
+	return { ...warm, tl: { ...warm.tl, seats: [[0, HOUSE_IN]] } };
+};
 
 // The warm-ups at t: everyone in them, and every ball.
 export const warmupAt = (

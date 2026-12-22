@@ -4997,6 +4997,28 @@ const stoppageAt = (tl: CourtTimeline, t: number): Stoppage | undefined => {
 	const s = list[lastFirst(list, t)];
 	return s && t >= s[0] + DEAD_LAG && t < s[1] - s[2] ? s : undefined;
 };
+// The same for one man: through a stoppage - or warming up (see pregame.ts),
+// nobody on him, all the time the ball is somebody else's, till it is about
+// to come to him: his knees bent, his hands up for it, so long before it is
+// thrown (ms).
+const WARM_READY = 650;
+const NO_BALL: Stoppage = [0, Infinity, 0];
+const easeAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): Stoppage | undefined => {
+	if (!tl.warmup) {
+		return stoppageAt(tl, t);
+	}
+	for (let i = Math.max(0, ballIndexAt(tl, t)); i < tl.ball.length; i++) {
+		const s = tl.ball[i]!;
+		if (s.kind === "fly" && "pid" in s.to && s.to.pid === pid) {
+			return t < s.t0 - WARM_READY ? [0, s.t0, WARM_READY] : undefined;
+		}
+	}
+	return NO_BALL;
+};
 // How worn down he is (0 fresh, 1 run ragged): the trips up and down the
 // floor - changes of possession - since he came on, or since the break
 // between periods, from this many on to this many; a timeout gives him back
@@ -6972,13 +6994,13 @@ const doingNow = (
 				? crossMoveAt(tl, seg, t)
 				: undefined;
 		const jump = jumpBallAt(tl, t);
-		const stop = jump ? undefined : stoppageAt(tl, t);
+		const stop = jump ? undefined : easeAt(tl, pid, t);
 		if (move) {
 			anim = moveWith(moveAnim(move.move, move.from), pid);
 		} else if (seg && seg.kind === "hold" && seg.pid === pid) {
 			anim =
 				seg.style === "hold"
-					? heldStance(tl, tr, t, here, stop !== undefined || !!jump)
+					? heldStance(tl, tr, t, here, (!!stop && !tl.warmup) || !!jump)
 					: "dribbleIdle";
 		} else if (stop) {
 			anim = stoppedLife(tl, tr, t, stop) ?? "easy";
@@ -7399,7 +7421,7 @@ const PASS_ARMS_MS = 100;
 // hands, a second from then at the most.)
 const LET_GO_LOOK = 1000;
 const letGoIn = (tl: CourtTimeline, pid: number, t: number): number => {
-	for (let i = ballIndexAt(tl, t); i < tl.ball.length; i++) {
+	for (let i = Math.max(0, ballIndexAt(tl, t)); i < tl.ball.length; i++) {
 		const s = tl.ball[i]!;
 		if (s.t0 > t + LET_GO_LOOK) {
 			break;
@@ -7417,7 +7439,7 @@ const letGoIn = (tl: CourtTimeline, pid: number, t: number): number => {
 };
 // (And how long from `t` until it is in his hands.)
 const comesIn = (tl: CourtTimeline, pid: number, t: number): number => {
-	for (let i = ballIndexAt(tl, t); i < tl.ball.length; i++) {
+	for (let i = Math.max(0, ballIndexAt(tl, t)); i < tl.ball.length; i++) {
 		const s = tl.ball[i]!;
 		if (s.t0 > t + LET_GO_LOOK) {
 			break;
@@ -8749,7 +8771,7 @@ const walkHips = (
 	) {
 		return undefined;
 	}
-	const stop = stoppageAt(tl, t);
+	const stop = easeAt(tl, tr.pid, t);
 	return stop &&
 		hash01(tr.pid + 6.5, stop[0] / 1000) <
 			WALK_HIPS + WALK_HIPS_TIRED * tirednessAt(tl, tr, t)
