@@ -9,6 +9,7 @@ import type {
 } from "../../../common/collegeTypes.ts";
 import type {
 	CollegePlayoffInfo,
+	LiveShown,
 	PlayoffSeries,
 	PlayoffSeriesTeam,
 } from "../../../common/types.ts";
@@ -508,31 +509,49 @@ export const powerRatings = (games: readonly PowerRatingGame[]) => {
 };
 
 // A season's results (just the scores, not the box scores).
-const seasonGames = async (season: number) =>
-	idb.merged.games.getAll(
-		{ collegeSeason: season },
-		{
-			map: (game): PowerRatingGame => ({
-				neutralSite: game.neutralSite,
-				teams: [
-					{ tid: game.teams[0].tid, pts: game.teams[0].pts },
-					{ tid: game.teams[1].tid, pts: game.teams[1].pts },
-				],
-			}),
-		},
+const seasonGames = async (season: number, liveShown?: LiveShown) =>
+	(
+		await idb.merged.games.getAll(
+			{ collegeSeason: season },
+			{
+				map: (game): PowerRatingGame & { gid: number } => ({
+					gid: game.gid,
+					neutralSite: game.neutralSite,
+					teams: [
+						{ tid: game.teams[0].tid, pts: game.teams[0].pts },
+						{ tid: game.teams[1].tid, pts: game.teams[1].pts },
+					],
+				}),
+			},
+		)
+	).filter((game) => !liveShown?.hides(game.gid));
+
+// (liveShown: pages only, a game still being played live isn't in them yet -
+// util/liveGameShown.ts. Here and in the projections below.)
+const schoolSeasonsBySid = async (season: number, liveShown?: LiveShown) =>
+	new Map(
+		(await schoolSeasonsNow(season)).map((ss) => [
+			sidOfTid(ss.tid),
+			liveShown ? liveShown.teamSeason(ss) : ss,
+		]),
 	);
 
-const schoolSeasonsBySid = async (season: number) =>
-	new Map((await schoolSeasonsNow(season)).map((ss) => [sidOfTid(ss.tid), ss]));
+// The season's tournaments, as a page projecting the rest has them.
+const tournamentsShown = async (season: number, liveShown?: LiveShown) => {
+	const rows = await getCollegeSeasonTournaments(season);
+	return liveShown
+		? rows.flatMap((row) => liveShown.playoffSeries(row) ?? [])
+		: rows;
+};
 
 const winPct = (won: number, lost: number) =>
 	won + lost > 0 ? won / (won + lost) : 0.5;
 
 // How the selection committee sees a team: power rating plus record.
-const selectionScores = async (season: number) => {
-	const ratings = powerRatings(await seasonGames(season));
+const selectionScores = async (season: number, liveShown?: LiveShown) => {
+	const ratings = powerRatings(await seasonGames(season, liveShown));
 	const scores = new Map<number, number>();
-	for (const [sid, ss] of await schoolSeasonsBySid(season)) {
+	for (const [sid, ss] of await schoolSeasonsBySid(season, liveShown)) {
 		scores.set(
 			sid,
 			(ratings.get(sid) ?? -20) + 12 * (winPct(ss.won, ss.lost) - 0.5),
@@ -650,8 +669,9 @@ const makeConfTourney = async (
 // own nights. None once the national tournament is made.
 export const projectedConfTourneys = async (
 	season: number,
+	liveShown?: LiveShown,
 ): Promise<CollegePlayoffSeries[]> => {
-	const rows = await getCollegeSeasonTournaments(season);
+	const rows = await tournamentsShown(season, liveShown);
 	if (rows.some((row) => row.college.kind === "ncaa")) {
 		return [];
 	}
@@ -671,8 +691,8 @@ export const projectedConfTourneys = async (
 		return [];
 	}
 	const afterDay = (await lastCollegeGameDay(season)) ?? 0;
-	const seasons = await schoolSeasonsBySid(season);
-	const ordered = await orderSchoolsByConf(season, { seeds: false });
+	const seasons = await schoolSeasonsBySid(season, liveShown);
+	const ordered = await orderSchoolsByConf(season, { seeds: false, liveShown });
 	const out: CollegePlayoffSeries[] = [];
 	for (const conf of confs) {
 		const bracket = await makeConfTourney(
@@ -1104,8 +1124,9 @@ const makeNational = async (
 // selection score), and the at-large teams by selection score.
 export const projectedNational = async (
 	season: number,
+	liveShown?: LiveShown,
 ): Promise<CollegePlayoffSeries | undefined> => {
-	const inputs = await projectionInputs(season);
+	const inputs = await projectionInputs(season, undefined, liveShown);
 	if (!inputs) {
 		return undefined;
 	}
@@ -1130,17 +1151,20 @@ export const projectedNational = async (
 export const projectionInputs = async (
 	season: number,
 	preseasonScores?: Map<number, number>,
+	liveShown?: LiveShown,
 ) => {
-	const rows = await getCollegeSeasonTournaments(season);
+	const rows = await tournamentsShown(season, liveShown);
 	if (rows.some((row) => row.college.kind === "ncaa")) {
 		return undefined;
 	}
-	const seasons = await schoolSeasonsBySid(season);
+	const seasons = await schoolSeasonsBySid(season, liveShown);
 	const played = [...seasons.values()].some((ss) => ss.won + ss.lost > 0);
 	if (!played && !preseasonScores) {
 		return undefined;
 	}
-	const scores = played ? await selectionScores(season) : preseasonScores!;
+	const scores = played
+		? await selectionScores(season, liveShown)
+		: preseasonScores!;
 	const cidBySid = new Map(
 		(await idb.cache.schools.getAll()).map((s) => [s.sid, s.cid]),
 	);

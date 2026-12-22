@@ -1,4 +1,5 @@
 import g from "../../util/g.ts";
+import type { GamesOut } from "../../../common/types.ts";
 import type { CollegeSimTuning } from "../GameSim.basketball/index.ts";
 
 // ONE COLLEGE GAME, PLAYED: the same code on the game's own worker and on
@@ -29,6 +30,9 @@ export type PlayedCollegePlayer = {
 	injury: {
 		type: string;
 		gamesRemaining: number;
+		// The days he's out and the games they take in, as shown.
+		daysRemaining?: number;
+		gamesOut?: GamesOut;
 		newThisGame?: boolean;
 		// Played hurt (BBGM's Play Through Injuries): the box score says so,
 		// and a new injury keeps the old one's (writePlayerStats).
@@ -157,6 +161,10 @@ export const playCollegeGame = (
 				injury: {
 					type: p.injury.type,
 					gamesRemaining: p.injury.gamesRemaining,
+					...(p.injury.daysRemaining !== undefined
+						? { daysRemaining: p.injury.daysRemaining }
+						: {}),
+					...(p.injury.gamesOut ? { gamesOut: p.injury.gamesOut } : {}),
 					...(p.injury.playingThrough ? { playingThrough: true } : {}),
 				},
 				...(p.injuryAtStart ? { injuryAtStart: p.injuryAtStart } : {}),

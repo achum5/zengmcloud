@@ -20,6 +20,7 @@ import { idb } from "../db/index.ts";
 import { feedAbout } from "../util/socialFeed.ts";
 import { g, helpers } from "../util/index.ts";
 import type {
+	LiveShown,
 	Player,
 	PlayoffSeries,
 	PlayoffSeriesTeamAugmented,
@@ -564,12 +565,14 @@ const withConfRecords = async <
 	},
 >(
 	series: S,
+	liveShown: LiveShown | undefined,
 ): Promise<S> => {
 	const withRecord = async (team: PlayoffSeriesTeamAugmented) => {
-		const ts = await idb.cache.teamSeasons.indexGet("teamSeasonsBySeasonTid", [
-			g.get("season"),
-			team.tid,
-		]);
+		const stored = await idb.cache.teamSeasons.indexGet(
+			"teamSeasonsBySeasonTid",
+			[g.get("season"), team.tid],
+		);
+		const ts = stored && liveShown ? liveShown.teamSeason(stored) : stored;
 		return ts
 			? { ...team, confRecord: { won: ts.wonConf, lost: ts.lostConf } }
 			: team;
@@ -666,7 +669,10 @@ const updatePlayoffs = async (
 									seriesPage = collegeTourneyPageOfRow(row);
 									numGamesToWinSeries = 1;
 									if (row.college.kind === "confTourney") {
-										foundSeries = await withConfRecords(roundSeries[i]!);
+										foundSeries = await withConfRecords(
+											roundSeries[i]!,
+											liveShown,
+										);
 									}
 								} else {
 									seriesTitle = helpers.upperCaseFirstLetter(
