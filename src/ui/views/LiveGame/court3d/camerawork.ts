@@ -130,13 +130,19 @@ const across = (from: number, to: number, edge0: number, edge1: number) => {
 	const c = Math.min(1, Math.max(0, inIt));
 	return { inIt: c, cut: 4 * c * (1 - c) };
 };
-const badly = (cam: Cam, men: Seen[], pic: Pic): number => {
+const badly = (
+	cam: Cam,
+	men: Seen[],
+	pic: Pic,
+	// (How much of each man's face something hides from it: see hidden.)
+	hides: number[],
+): number => {
 	const { far, f, r, u } = axes(cam);
 	let bad = 0;
 	let mainly = 0;
 	let eyes = 0;
 	let main = 0;
-	for (const m of men) {
+	for (const [i, m] of men.entries()) {
 		const x = m.head.x - cam.at.x;
 		const y = m.head.y - cam.at.y;
 		const z = m.head.z - cam.at.z;
@@ -175,6 +181,15 @@ const badly = (cam: Cam, men: Seen[], pic: Pic): number => {
 		// (Turned to it: a face; away from it, and big: the back of a head.)
 		const flat = Math.hypot(x, y) || 1;
 		const turned = -(m.fx * x + m.fy * y) / flat;
+		// (Not a face it can see: worse than nobody there, half of him behind
+		// somebody.)
+		const hid = hides[i]!;
+		if (hid > 0) {
+			bad += COVERED * big * hid * (0.4 + m.worth);
+			if (hid > 0.5) {
+				continue;
+			}
+		}
 		if (turned > 0) {
 			bad -= 0.3 * big * turned;
 			// (Room ahead of him, the way he looks - not his nose to the side.)
@@ -199,6 +214,51 @@ const badly = (cam: Cam, men: Seen[], pic: Pic): number => {
 	return bad + main * (off < 1 ? off * off * 0.25 : off * 0.5 - 0.25);
 };
 const EMPTY = 1.5;
+const COVERED = 0.7;
+
+// HOW MUCH OF EACH MAN'S FACE IS HIDDEN from a camera (0 to 1): behind the
+// head or the shoulders of somebody nearer it - or, all of it, behind
+// something of the room's (`shut`: a seat's back, a column). The same however
+// the shot is panned or closed in, so worked out once for each place.
+const hidden = (
+	at: Pt3,
+	men: Seen[],
+	shut?: (m: Seen) => boolean,
+): number[] => {
+	const far = men.map((m) =>
+		Math.hypot(m.head.x - at.x, m.head.y - at.y, m.head.z - at.z),
+	);
+	return men.map((m, i) => {
+		if (shut?.(m)) {
+			return 1;
+		}
+		let most = 0;
+		const d = far[i]!;
+		for (const [j, o] of men.entries()) {
+			const near = far[j]!;
+			if (near > d - 0.5 || near < 0.6) {
+				continue;
+			}
+			// (Where the line to his face goes by the other's head.)
+			const k = near / d;
+			const x = at.x + (m.head.x - at.x) * k - o.head.x;
+			const y = at.y + (m.head.y - at.y) * k - o.head.y;
+			const up = at.z + (m.head.z - at.z) * k - o.head.z;
+			const side = Math.hypot(x, y);
+			const his = m.r * 0.72 * k;
+			// (His head; under it, his shoulders.)
+			const wide = up < -o.r ? o.r * SHOULDERS : o.r * 0.72;
+			if (up - m.r * k > o.r) {
+				continue;
+			}
+			most = Math.max(
+				most,
+				Math.min(1, Math.max(0, (wide + his - side) / (2 * his))),
+			);
+		}
+		return most;
+	});
+};
 const HEADLESS = 1.6;
 const strays = ({ pan, tip, zoom }: Trim) =>
 	0.35 * (pan / 0.2) ** 2 +
@@ -311,6 +371,61 @@ const throughBox = (
 	}
 	return from <= to;
 };
+// A room's triangles by so many at a time (three numbers each), and the box
+// round each lot: most of a room is nowhere near a line through it. Worked
+// out once for each room.
+const CLUSTER = 3 * 32;
+const CLUSTERS = new WeakMap<Walls["index"], Int16Array>();
+const clustersOf = (pos: Walls["pos"], index: Walls["index"]) => {
+	const had = CLUSTERS.get(index);
+	if (had) {
+		return had;
+	}
+	const out = new Int16Array(Math.ceil(index.length / CLUSTER) * 6);
+	for (let c = 0, i = 0; i < index.length; c += 6, i += CLUSTER) {
+		for (let k = 0; k < 3; k++) {
+			let low = 32_767;
+			let high = -32_768;
+			const end = Math.min(index.length, i + CLUSTER);
+			for (let j = i; j < end; j++) {
+				const v = pos[index[j]! * 4 + k]!;
+				low = v < low ? v : low;
+				high = v > high ? v : high;
+			}
+			out[c + k] = low;
+			out[c + k + 3] = high;
+		}
+	}
+	CLUSTERS.set(index, out);
+	return out;
+};
+// Whether a line goes through a cluster's box.
+const passes = (
+	box: Int16Array,
+	c: number,
+	ox: number,
+	oy: number,
+	oz: number,
+	dx: number,
+	dy: number,
+	dz: number,
+) => {
+	let from = 0;
+	let to = 1;
+	for (let k = 0; k < 3; k++) {
+		const o = k === 0 ? ox : k === 1 ? oy : oz;
+		const d = k === 0 ? dx : k === 1 ? dy : dz;
+		// (Either way in, along it; level with it, the caller has been.)
+		if (d === 0) {
+			continue;
+		}
+		const u = (box[c + k]! - o) / d;
+		const v = (box[c + k + 3]! - o) / d;
+		from = Math.max(from, u < v ? u : v);
+		to = Math.min(to, u < v ? v : u);
+	}
+	return from <= to;
+};
 export const between = (
 	{ pos, index, unit, boxes }: Walls,
 	a: Pt3,
@@ -325,7 +440,30 @@ export const between = (
 	const dx = b.x / unit - ox;
 	const dy = b.y / unit - oy;
 	const dz = b.z / unit - oz;
+	const clusters = clustersOf(pos, index);
+	// (Its way's own box, to leave out a cluster nowhere near it.)
+	const lx = Math.min(ox, ox + dx);
+	const ly = Math.min(oy, oy + dy);
+	const lz = Math.min(oz, oz + dz);
+	const gx = Math.max(ox, ox + dx);
+	const gy = Math.max(oy, oy + dy);
+	const gz = Math.max(oz, oz + dz);
 	for (let i = 0; i < index.length; i += 3) {
+		if (i % CLUSTER === 0) {
+			const c = (i / CLUSTER) * 6;
+			if (
+				clusters[c]! > gx ||
+				clusters[c + 1]! > gy ||
+				clusters[c + 2]! > gz ||
+				clusters[c + 3]! < lx ||
+				clusters[c + 4]! < ly ||
+				clusters[c + 5]! < lz ||
+				!passes(clusters, c, ox, oy, oz, dx, dy, dz)
+			) {
+				i += CLUSTER - 3;
+				continue;
+			}
+		}
 		const p = index[i]! * 4;
 		const q = index[i + 1]! * 4;
 		const s = index[i + 2]! * 4;
@@ -513,6 +651,11 @@ const FIRST = 0.56;
 // In close: so much of him, crown down (the picture's height, feet); from
 // this far off to this (feet).
 const CLOSE = { high: 2.95, near: 5, far: 48 };
+// And from about his own height, this much over or under him for each foot
+// off: any camera but one up in the stands (over this high) comes down to
+// him, so what is behind him is the room and not its floor.
+const LEVEL = 0.05;
+const COMES_DOWN = 20;
 
 type Shot = { cam: (u: number) => Cam; k: number };
 // Where a camera goes on him: his head over the shot, steadied (a curve by
@@ -546,6 +689,39 @@ type Asked = {
 	stay: boolean;
 	on: number | undefined;
 	i: number;
+};
+
+// The faces a shot is of: those turned to it and in it, the nearest first.
+const FACES = 6;
+const facing = (cam: Cam, men: Seen[]): Seen[] => {
+	const { f, far } = axes(cam);
+	return men
+		.flatMap((m) => {
+			const x = m.head.x - cam.at.x;
+			const y = m.head.y - cam.at.y;
+			const depth = x * f.x + y * f.y + (m.head.z - cam.at.z) * f.z;
+			const side = Math.abs(x * f.y - y * f.x);
+			return depth > 0.6 &&
+				m.worth > 0 &&
+				m.fx * x + m.fy * y < 0 &&
+				side < (cam.width * 0.6 * depth) / far
+				? [{ m, depth }]
+				: [];
+		})
+		.toSorted((a, b) => a.depth - b.depth)
+		.slice(0, FACES)
+		.map(({ m }) => m);
+};
+// Whether something of the room's is between a camera and a man's face (all
+// but the last of the way: not his own chair).
+const seenThrough = (walls: Walls, at: Pt3, m: Seen) => {
+	const d = Math.hypot(m.head.x - at.x, m.head.y - at.y, m.head.z - at.z);
+	const k = 1 - (m.r * 1.6) / d;
+	return between(walls, at, {
+		x: at.x + (m.head.x - at.x) * k,
+		y: at.y + (m.head.y - at.y) * k,
+		z: at.z + (m.head.z - at.z) * k,
+	});
 };
 
 // How far his face is turned from a place: not at all within so much of
@@ -612,6 +788,22 @@ function* framing(
 		if (best && way > best.cost + 1.5) {
 			continue;
 		}
+		// (Behind something of the room's, half way through it: only if there is
+		// another place to take it from.)
+		const behind = new Set<number>();
+		if (walls && cams.length > 1) {
+			const j = (WAY_LOOKS - 1) / 2;
+			const from = views[j]!;
+			for (const m of facing(from, men[j]!)) {
+				if (seenThrough(walls, from.at, m)) {
+					behind.add(m.pid);
+				}
+				yield;
+			}
+		}
+		const hides = Array.from({ length: LOOKS }, (_, j) =>
+			hidden(views[j * every]!.at, men[j * every]!, (m) => behind.has(m.pid)),
+		);
 		const costOf = (trim: Trim) => {
 			let bad = 0;
 			for (let j = 0; j < LOOKS; j++) {
@@ -619,6 +811,7 @@ function* framing(
 					trimmed(views[j * every]!, trim, pic),
 					men[j * every]!,
 					pic,
+					hides[j]!,
 				);
 			}
 			return way + bad / LOOKS + strays(trim);
@@ -696,8 +889,16 @@ function* cutIn(
 		if (gone > 3) {
 			continue;
 		}
-		for (const at of spots) {
-			const off = Math.hypot(at.x - m.head.x, at.y - m.head.y);
+		for (const from of spots) {
+			const off = Math.hypot(from.x - m.head.x, from.y - m.head.y);
+			const at = {
+				...from,
+				z:
+					from.z > COMES_DOWN
+						? from.z
+						: m.head.z +
+							Math.max(-LEVEL * off, Math.min(LEVEL * off, from.z - m.head.z)),
+			};
 			const up = Math.abs(at.z - m.head.z) / off;
 			if (off < CLOSE.near || off > CLOSE.far || up > 0.24) {
 				continue;

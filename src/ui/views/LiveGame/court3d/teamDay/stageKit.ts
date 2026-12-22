@@ -14,7 +14,7 @@ import {
 } from "../draftStage.ts";
 import { withBody, type PlayerState } from "../evaluate.ts";
 import { lightness, shade, type Outfit } from "../figure.ts";
-import type { Pt3 } from "../geometry.ts";
+import type { Pt, Pt3 } from "../geometry.ts";
 import {
 	bodyOf,
 	poseAt,
@@ -175,13 +175,112 @@ export const loopBeats = (
 	at: { x: number; y: number },
 	yaw: number,
 	steps: [AnimName, number][],
+	// (With his hands on somebody all the while: see Beat.)
+	tends?: Beat["tends"],
 ): Beat[] => {
 	const total = steps.reduce((s, [, ms]) => s + ms, 0);
 	const k = DAY_LOOP / total;
 	let t = 0;
 	return steps.map(([anim, ms]) => {
-		const b: Beat = { t0: t, t1: t + ms * k, at, yaw, anim };
+		const b: Beat = {
+			t0: t,
+			t1: t + ms * k,
+			at,
+			yaw,
+			anim,
+			...(tends ? { tends } : {}),
+		};
 		t += ms * k;
+		return b;
+	});
+};
+
+// ---- on his way across a room ------------------------------------------------
+
+// At a stroll (feet a second).
+export const STROLL = 3.6;
+// A piece of it: from there - to there, walked - so many seconds.
+export type Leg = {
+	from: Pt;
+	to?: Pt;
+	s: number;
+	anim: AnimName;
+	yaw: number;
+};
+// (Its corners cut, and cut again: he turns through them, not at them.)
+const rounded = (path: Pt[], times = 3): Pt[] => {
+	let pts = path;
+	for (let k = 0; k < times; k++) {
+		const next: Pt[] = [pts[0]!];
+		for (let i = 0; i + 1 < pts.length; i++) {
+			const a = pts[i]!;
+			const b = pts[i + 1]!;
+			if (i > 0) {
+				next.push({ x: a.x + (b.x - a.x) * 0.25, y: a.y + (b.y - a.y) * 0.25 });
+			}
+			if (i + 2 < pts.length) {
+				next.push({ x: a.x + (b.x - a.x) * 0.75, y: a.y + (b.y - a.y) * 0.75 });
+			}
+		}
+		next.push(pts.at(-1)!);
+		pts = next;
+	}
+	return pts;
+};
+// Along a path: turned to face down it first (a moment, stood), then each
+// piece of it walked.
+export const legsOf = (path: Pt[], idle: AnimName): Leg[] => {
+	const pts = rounded(path);
+	return [
+		{
+			from: pts[0]!,
+			s: 0.5,
+			anim: idle,
+			yaw: Math.atan2(pts[1]!.y - pts[0]!.y, pts[1]!.x - pts[0]!.x),
+		},
+		...pts.slice(1).map((to, k): Leg => {
+			const from = pts[k]!;
+			return {
+				from,
+				to,
+				s: Math.hypot(to.x - from.x, to.y - from.y) / STROLL,
+				anim: "walk",
+				yaw: 0,
+			};
+		}),
+	];
+};
+// Between walks: stood in one place this many seconds, doing these by turns
+// (each as long as its share).
+export const holds = (
+	at: Pt,
+	yaw: number,
+	seconds: number,
+	steps: [AnimName, number][],
+): Leg[] => {
+	const all = steps.reduce((a, [, k]) => a + k, 0);
+	return steps.map(([anim, k]) => ({
+		from: at,
+		s: (Math.max(1, seconds) * k) / all,
+		anim,
+		yaw,
+	}));
+};
+// His beats once round the loop, all of it filled.
+export const walkBeats = (legs: Leg[]): Beat[] => {
+	const total = legs.reduce((a, l) => a + l.s, 0);
+	let t = 0;
+	return legs.map((l) => {
+		const ms = (l.s / total) * DAY_LOOP;
+		const b: Beat = {
+			t0: t,
+			t1: t + ms,
+			at: l.from,
+			...(l.to ? { to: l.to } : {}),
+			yaw: l.yaw,
+			anim: l.anim,
+		};
+		t += ms;
 		return b;
 	});
 };

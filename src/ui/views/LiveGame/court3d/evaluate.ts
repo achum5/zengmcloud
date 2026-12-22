@@ -1,4 +1,5 @@
 import type { Acting } from "./acting.ts";
+import type { Tended } from "./embrace.ts";
 import {
 	bounceOf,
 	crossHand,
@@ -385,6 +386,8 @@ export type PlayerState = {
 	// His arms round another man, his hand in his: where they go on him, and
 	// how far he bends to him for it (see embrace.ts).
 	hold?: HoldOn;
+	// Whom his hands are at work on, and where on him (see embrace.ts).
+	tends?: Tended;
 	// A hand of his that would be inside another man's body drawn back off
 	// it, toward his shoulder: by this much (in his own frame, in steps of
 	// HANDS_OFF_STEP feet - see handsOff.ts).
