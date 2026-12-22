@@ -77,6 +77,7 @@ import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS } from "../resolution.ts";
 import { type Lamps, LIT_FACE } from "../lamps.ts";
 import { keyWay } from "../meshOcclude.ts";
+import { BufRing } from "./bufRing.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
 import {
@@ -425,7 +426,7 @@ type Scene = {
 	// once (see headsDraw): a few of those taken in turn, so as not to
 	// write over one the card may still be drawing from.
 	headAtlas?: { tex: WebGLTexture; a: Atlas; clear: Uint8Array };
-	headBufs: { buf: WebGLBuffer; bytes: number }[];
+	headBufs: BufRing;
 	headData: Float32Array;
 	// How long each man's head took the page to draw, the last time (ms).
 	headCost: Map<number, number>;
@@ -657,7 +658,7 @@ export const gpuScene = (
 		shade: gl.createTexture(),
 		sheet: sheetOnto(gl),
 		headPics: new Map(),
-		headBufs: [],
+		headBufs: new BufRing(HEAD_BUFS),
 		headData: new Float32Array(0),
 		headCost: new Map(),
 		frame: 0,
@@ -703,9 +704,7 @@ const ownOff = (sc: Scene) => {
 	}
 	gl.deleteVertexArray(sc.fanVao);
 	gl.deleteBuffer(sc.fanBuf);
-	for (const { buf } of sc.headBufs) {
-		gl.deleteBuffer(buf);
-	}
+	sc.headBufs.drop(gl);
 	gl.deleteFramebuffer(sheet.fbo);
 	if (soft) {
 		gl.deleteFramebuffer(soft.fb);
@@ -3486,19 +3485,11 @@ const headsDraw = (
 	const bytes =
 		Math.floor((n - 1) / HEADS_AT_ONCE) * sc.on.headStep +
 		HEADS_AT_ONCE * per * 4;
-	const turn = sc.frame % HEAD_BUFS;
-	let into = sc.headBufs[turn];
-	if (!into || into.bytes < bytes) {
-		if (into) {
-			gl.deleteBuffer(into.buf);
-		}
-		into = { buf: gl.createBuffer(), bytes: Math.max(bytes, sc.on.headStep) };
-		gl.bindBuffer(gl.UNIFORM_BUFFER, into.buf);
-		gl.bufferData(gl.UNIFORM_BUFFER, into.bytes, gl.DYNAMIC_DRAW);
-		sc.headBufs[turn] = into;
-	} else {
-		gl.bindBuffer(gl.UNIFORM_BUFFER, into.buf);
-	}
+	const into = sc.headBufs.next(
+		gl,
+		gl.UNIFORM_BUFFER,
+		Math.max(bytes, sc.on.headStep),
+	);
 	const used =
 		Math.floor((n - 1) / HEADS_AT_ONCE) * (sc.on.headStep / 4) +
 		(((n - 1) % HEADS_AT_ONCE) + 1) * per;
@@ -3530,7 +3521,7 @@ const headsDraw = (
 			gl.bindBufferRange(
 				gl.UNIFORM_BUFFER,
 				HEADS_BINDING,
-				into.buf,
+				into,
 				s * sc.on.headStep,
 				HEADS_AT_ONCE * per * 4,
 			);

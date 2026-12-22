@@ -623,10 +623,7 @@ const updatePlayoffs = async (
 		for (const playoffSeriesStored of rowsStored) {
 			const playoffSeries =
 				playoffSeriesStored && liveShown
-					? {
-							...playoffSeriesStored,
-							series: liveShown.series(playoffSeriesStored.series),
-						}
+					? liveShown.playoffSeries(playoffSeriesStored)
 					: playoffSeriesStored;
 
 			if (playoffSeries !== undefined && playoffSeries.series.length > 0) {

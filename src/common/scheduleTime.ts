@@ -2,6 +2,7 @@
 // of any worker/DOM imports so it can be unit-tested in isolation (the scheduler
 // itself pulls in toWorker, which instantiates a real Worker).
 
+import { PHASE } from "./constants.ts";
 import type { Court3DSpeed } from "./court3dSpeeds.ts";
 
 // "days" carries its own count in `numDays`, so a rule can sim any number of
@@ -27,7 +28,7 @@ export type ScheduleRule = {
 	end: string; // "HH:MM"
 	everyMinutes: number;
 	// Part of the season the rule runs in: "before" the trade deadline, "after"
-	// it (PHASE.AFTER_TRADE_DEADLINE), or absent for the whole season.
+	// it (pastDeadline), or absent for the whole season.
 	season?: "before" | "after";
 	// mode "clock": how fast its games' 3D plays (see clockGame.ts). Absent: 1x.
 	speed3d?: Court3DSpeed;
@@ -143,6 +144,11 @@ const atOffset = (
 
 const dayMatches = (days: number[], dow: number): boolean =>
 	days.length === 0 || days.includes(dow);
+
+// Past the trade deadline, as rules kept to one side of it go: the playoffs
+// are too.
+export const pastDeadline = (phase: number) =>
+	phase === PHASE.AFTER_TRADE_DEADLINE || phase === PHASE.PLAYOFFS;
 
 // Whether a rule runs now: enabled, and in its part of the season.
 export const ruleRuns = (

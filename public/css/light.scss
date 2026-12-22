@@ -2737,6 +2737,13 @@ tr.table-warning:hover > td {
 	align-items: center;
 	gap: 0.1875rem 0.3125rem;
 }
+// (A game to come has no score.)
+.live-score-teams:has(.live-score-pts:empty) {
+	grid-template-columns: repeat(3, auto);
+	.live-score-pts {
+		display: none;
+	}
+}
 .live-score-team {
 	display: contents;
 }
@@ -2832,6 +2839,9 @@ tr.table-warning:hover > td {
 	}
 }
 .live-all-games {
+	a {
+		text-decoration: none;
+	}
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
 	border-top: 1px solid var(--bs-border-color);

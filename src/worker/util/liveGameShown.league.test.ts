@@ -277,7 +277,7 @@ test("a playoff day held back: rounds won, playoff rows, the series", async () =
 			await idb.cache.headToHeads.get(g.get("season")),
 		);
 		const after = await idb.cache.playoffSeries.get(g.get("season"));
-		const unplayed = shown.series(after!.series);
+		const unplayed = shown.playoffSeries(after!)!.series;
 		for (const [r, round] of series.entries()) {
 			for (const [j, matchup] of round.entries()) {
 				if (matchup.home && unplayed[r]?.[j]) {

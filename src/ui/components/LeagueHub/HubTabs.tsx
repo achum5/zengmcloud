@@ -2,19 +2,18 @@ import clsx from "clsx";
 import { useRef, useState, type RefObject } from "react";
 import { headerHeight } from "../../hooks/useHeaderHeight.ts";
 
-// THE HUB ON A PHONE, IN TABS: the night's scores, its recap (tonight: the
-// season's races, moves and injuries, its stories over its games) and the
-// standings, each about a screen, picked in a row pinned under the navbar.
+// THE HUB ON A PHONE, IN TABS: the night's games, the league's news, races
+// and moves, and the standings (in the playoffs, the round), picked in a row
+// pinned under the navbar.
 // (On a wider screen the hub is one page and there are no tabs.)
 
-export type HubTabId = "recap" | "scores" | "tonight" | "league" | "standings";
+export type HubTabId = "games" | "standings" | "round" | "league";
 
 const LABELS: Record<HubTabId, string> = {
-	recap: "Recap",
-	scores: "Scores",
-	tonight: "Games",
-	league: "League",
+	games: "Games",
 	standings: "Standings",
+	round: "Playoffs",
+	league: "League",
 };
 
 // (The tab picked, kept from night to night while the game is open.)
@@ -26,7 +25,7 @@ export const useHubTab = (tabs: HubTabId[]) => {
 	const tab =
 		choice !== undefined && tabs.includes(choice)
 			? choice
-			: (tabs[0] ?? "scores");
+			: (tabs[0] ?? "games");
 	const choose = (id: HubTabId) => {
 		picked = id;
 		setChoice(id);
@@ -37,14 +36,11 @@ export const useHubTab = (tabs: HubTabId[]) => {
 export const HubTabs = ({
 	contentRef,
 	onPick,
-	stories,
 	tab,
 	tabs,
 }: {
 	contentRef: RefObject<HTMLElement | null>;
 	onPick: (id: HubTabId) => void;
-	// (A night that's over, on its front page: its recap tab is its stories.)
-	stories?: boolean;
 	tab: HubTabId;
 	tabs: HubTabId[];
 }) => {
@@ -86,7 +82,7 @@ export const HubTabs = ({
 						}
 					}}
 				>
-					{id === "recap" && stories ? "Stories" : LABELS[id]}
+					{LABELS[id]}
 				</button>
 			))}
 		</div>

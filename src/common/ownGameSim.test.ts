@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { decideOwnGameSim } from "./ownGameSim.ts";
+import { autoSimsOwnGamesAt, decideOwnGameSim } from "./ownGameSim.ts";
 
 // The policy for simming your own game on a device not in charge of simming.
 // The fence (simDayClaimPolicy) is the safety; this is only about avoiding
@@ -72,5 +72,15 @@ describe("decideOwnGameSim", () => {
 			}),
 			{ allow: true },
 		);
+	});
+});
+
+describe("autoSimsOwnGamesAt", () => {
+	test("the next sim takes everyone's games, except on a playoff night that waits for them", () => {
+		assert.strictEqual(autoSimsOwnGamesAt({ nextRunAt: 5000 }), 5000);
+		assert.isUndefined(autoSimsOwnGamesAt({ nextRunAt: 5000, waitsFor: [3] }));
+		// (Everyone's played: it takes no user's game either.)
+		assert.isUndefined(autoSimsOwnGamesAt({ nextRunAt: 5000, waitsFor: [] }));
+		assert.isUndefined(autoSimsOwnGamesAt(undefined));
 	});
 });
