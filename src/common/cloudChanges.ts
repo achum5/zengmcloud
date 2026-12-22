@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1790,
+		date: "2026-12-22",
+		text: "The Sim here button on today's Daily Schedule is now at the bottom of the page, so it's harder to hit by accident.",
+	},
+	{
 		n: 1789,
 		date: "2026-12-22",
 		text: "Hover over the auto play timer or the league clock at the top (hold it down on a phone) for a card with the time left till the next sim or tip, the games still to tip and how long each has, the next few days of the schedule and who's in charge of simming.",
