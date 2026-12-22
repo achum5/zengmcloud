@@ -77,10 +77,14 @@ describe("over his feet", () => {
 		assert.isBelow(stopLean / stops, -0.1);
 	}, 240_000);
 
+	// (His ankle this near the floor, ft: that foot down, or just coming.)
+	const DOWN = 0.3;
 	// However he leans, his feet are where they would have been.
 	test("his feet stay where they were, however he leans", () => {
 		let n = 0;
+		let down = 0;
 		let most = 0;
+		const up: number[] = [];
 		for (const tr of men) {
 			for (let t = 30_000; t < 600_000; t += 330) {
 				const st = evalPlayer(tl, tr.pid, t);
@@ -91,17 +95,30 @@ describe("over his feet", () => {
 				const a = drawn(tr.pid, t).feet;
 				const b = plainly(() => drawn(tr.pid, t).feet);
 				for (let k = 0; k < 2; k++) {
-					most = Math.max(
-						most,
-						Math.hypot(a[k]!.x - b[k]!.x, a[k]!.y - b[k]!.y, a[k]!.z - b[k]!.z),
+					const off = Math.hypot(
+						a[k]!.x - b[k]!.x,
+						a[k]!.y - b[k]!.y,
+						a[k]!.z - b[k]!.z,
 					);
+					if (b[k]!.z < DOWN) {
+						down++;
+						most = Math.max(most, off);
+					} else {
+						up.push(off);
+					}
 				}
 			}
 		}
 		assert.isAbove(n, 200);
-		// (Out of reach of a long lean, a foot is drawn along after him a
-		// touch.)
-		assert.isBelow(most, 0.35);
+		assert.isAbove(down, 200);
+		assert.isAbove(up.length, 200);
+		// On the floor, or all but: there.
+		assert.isBelow(most, 0.2);
+		// (Up behind him, out of reach of a long lean, a foot is drawn along
+		// after him a touch - hardly ever more than an inch.)
+		up.sort((a, b) => a - b);
+		assert.isBelow(up[Math.floor(up.length * 0.99)]!, 0.12);
+		assert.isBelow(up.filter((x) => x > 0.2).length / up.length, 0.003);
 	}, 240_000);
 
 	// Two of them coming together hard rock back off each other - each the

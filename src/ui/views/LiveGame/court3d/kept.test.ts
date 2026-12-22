@@ -1,5 +1,11 @@
 import { assert, describe, test } from "vitest";
-import { evalPlayer, KEPT_MOST, keptFor, poseOf } from "./evaluate.ts";
+import {
+	evalPlayer,
+	KEPT_MOST,
+	keptFor,
+	poseOf,
+	stageStarts,
+} from "./evaluate.ts";
 import { compile } from "./testGame.ts";
 
 // WATCHED TO THE END, NO HEAVIER THAN AT THE START. What the court works out
@@ -8,7 +14,10 @@ import { compile } from "./testGame.ts";
 // the fourth quarter was hundreds of megabytes and a phone crawling.
 describe("3D: memory through a game", () => {
 	test("played through, each man keeps only what is round now", () => {
-		const { tl } = compile("kept", 40);
+		// (Its strides kept with its runs, as every staged game has them: see
+		// stageStarts. Without them each leg is only as old as what was shown.)
+		const staged = () => stageStarts(compile("kept", 40).tl);
+		const tl = staged();
 		const pids = [...tl.tracks.keys()].filter((pid) => pid >= 0);
 		let most = 0;
 		for (let t = 0; t < tl.end; t += 100) {
@@ -26,7 +35,7 @@ describe("3D: memory through a game", () => {
 		assert.isAbove(most, pids.length * 20);
 		assert.isAtMost(most, pids.length * KEPT_MOST);
 		// (Played back again from the start, all of it the same.)
-		const again = compile("kept", 40).tl;
+		const again = staged();
 		for (let t = 0; t < tl.end; t += 2500) {
 			for (const pid of pids) {
 				const a = poseOf(evalPlayer(tl, pid, t));

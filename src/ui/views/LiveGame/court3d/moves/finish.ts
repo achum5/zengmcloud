@@ -40,7 +40,7 @@ import {
 import { J, type Move, unpack } from "./library.ts";
 import { trunkOf } from "./retarget.ts";
 
-export const FINISHES_URL = "/img/moves/finishes.bin?v=2";
+export const FINISHES_URL = "/img/moves/finishes.bin?v=3";
 // (A filmed dunk's kind - see library.ts Move; a layup's is "finish".)
 export const DUNK = "dunk";
 

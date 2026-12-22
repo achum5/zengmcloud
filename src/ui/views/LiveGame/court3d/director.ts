@@ -1194,7 +1194,7 @@ const hurtFor = (pid: number, t: number): { anim: AnimName; down: boolean } => {
 };
 
 // Positions in the order a lineup fills its slots: guards out top, bigs low.
-const POS_RANK: Record<string, number> = {
+export const POS_RANK: Record<string, number> = {
 	PG: 0,
 	G: 1,
 	SG: 2,
@@ -18744,6 +18744,12 @@ class Director {
 					}
 				}
 			}
+		}
+		// In the lane with nothing called for him there - run out ahead for it
+		// on a break, or hit cutting in - he goes up his own way
+		// from in there, a floater or a hook, not a jumper (see laneFinish).
+		if (zone === "lowPost" && style === "plain") {
+			style = this.laneFinish(shooter, t);
 		}
 		const dunkFinish =
 			plan.kind !== "foul" &&

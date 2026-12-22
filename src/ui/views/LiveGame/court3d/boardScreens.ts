@@ -19,6 +19,7 @@ import {
 	wordsPiece,
 } from "./boardArt.ts";
 import type { PicCanvas, PicPen } from "./canvases.ts";
+import { cutPaint } from "./cut.ts";
 import { ledColor } from "./screenLight.ts";
 
 // WHAT EACH LONG BOARD SHOWS - the table, the walls round the floor, the
@@ -172,12 +173,9 @@ export const paintRibbon = (
 		[side, score],
 		[side + score, side],
 	] as const) {
-		ctx.save();
-		ctx.beginPath();
-		ctx.rect(x, 0, wide, h);
-		ctx.clip();
-		ctx.translate(x, 0);
-		paintStrip(ctx, wide, h, screen, of);
-		ctx.restore();
+		cutPaint(ctx, { x, y: 0, w: wide, h }, (g) => {
+			g.translate(x, 0);
+			paintStrip(g, wide, h, screen, of);
+		});
 	}
 };
