@@ -6,7 +6,6 @@ import {
 	type PicCanvas,
 	type PicPen,
 } from "../canvases.ts";
-import type { Cam } from "../draftStage.ts";
 import { lightness, shade, type Look } from "../figure.ts";
 import type { AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
@@ -18,8 +17,8 @@ import {
 	coachesOf,
 	hex,
 	loopBeats,
-	type Shot,
 	type Staged,
+	type Take,
 } from "./stageKit.ts";
 
 // THE TEAM ON ITS BUS, IN THE DAY (see bus.py for the coach, TeamDayStage.tsx
@@ -311,6 +310,11 @@ const ROW_ANIMS: [AnimName, number][] = [
 	["planeSleep", 0.18],
 ];
 
+// Turned from his seat to the aisle (radians), a word across it; and a man
+// up in it stood so far behind a row (feet).
+const TO_AISLE = 0.62;
+const UP_BEHIND = 1.7;
+
 type Sat = {
 	pid: number;
 	seat: BusSeat;
@@ -318,6 +322,8 @@ type Sat = {
 	anim: AnimName;
 	coach?: boolean;
 	talk?: boolean;
+	// Up out of it, in the aisle.
+	stood?: boolean;
 };
 
 export const stageBus = ({
@@ -432,13 +438,48 @@ export const stageBus = ({
 		)
 		.map(([r]) => r)
 		.toSorted((a, b) => a - b)[0];
-	const talkers =
+	const talkers: typeof placed =
 		talkRow === undefined
 			? []
 			: [
 					byRow.get(talkRow)!.find((m) => m.seat.y > 0)!,
 					byRow.get(talkRow)!.find((m) => m.seat.y < 0)!,
 				];
+
+	// (Over in their aisle seats for it, unless somebody's things are on one:
+	// their knees out in the aisle, not up against the seat in front.)
+	const sitting = new Set([
+		...sat.map((s) => s.seat),
+		...placed.map((m) => m.seat),
+	]);
+	for (const m of talkers) {
+		const over = seats.find(
+			(s) =>
+				rowOf(s) === talkRow &&
+				s.y * m.seat.y > 0 &&
+				!atWindow(s) &&
+				s.kind === "row" &&
+				!sitting.has(s),
+		);
+		if (over) {
+			m.seat = over;
+		}
+	}
+	// One of the assistants up out of his seat with them, stood in the aisle
+	// by the row behind, over the two of them.
+	const up = talkers.length === 2 ? sat.find((s) => s.pid === -62) : undefined;
+	if (up) {
+		const x = talkers[0]!.seat.x + UP_BEHIND;
+		up.stood = true;
+		up.anim = "talk";
+		up.beats = loopBeats({ x, y: 0 }, talkers[0]!.seat.angle, [
+			["easy", 7000],
+			["talk", 5000],
+			["easy", 6000],
+			["crossed", 9000],
+			["talk", 4000],
+		]);
+	}
 
 	for (const m of placed) {
 		const { p, seat, anim } = m;
@@ -448,7 +489,7 @@ export const stageBus = ({
 		if (talking >= 0) {
 			// (Turned a little to the aisle, the one talking while the other
 			// listens, then the other way round, a laugh.)
-			yaw += Math.sign(seat.y) * 0.45;
+			yaw += Math.sign(seat.y) * TO_AISLE;
 			steps =
 				talking === 0
 					? [
@@ -490,40 +531,73 @@ export const stageBus = ({
 	}
 
 	// THE CAMERAS, round the loop.
-	const shots: Shot[] = [];
-	const add = (ms: number, cam: (u: number) => Cam) => {
+	const shots: Take[] = [];
+	const add = (ms: number, cam: Take["cam"]) => {
 		shots.push({ ms, cam });
 	};
 	const players0 = sat.filter((s) => !s.coach);
-	const lastRow = Math.max(0, ...players0.map((s) => rowOf(s.seat)));
-	// From up front, behind the screen, back down the aisle: their faces.
+	// Across the aisle at the two talking, from the row in front.
+	if (talkers.length === 2) {
+		const x = talkers[0]!.seat.x;
+		add(
+			12_000,
+			across(
+				{ x: x - 6.8, y: 0.3, z: 5.4 },
+				{ x: x - 6.3, y: -0.3, z: 5.3 },
+				{ x: x + 0.3, y: 0, z: 4.6 },
+				8.2,
+				7.4,
+			),
+		);
+	}
+	// Down the aisle over the seats, from close up under the roof: a face is
+	// seen over the seat ahead of it only from a couple of rows off, so from
+	// whichever row the most of them can be.
 	add(
-		13_000,
-		across(
-			{ x: FRONT + 5.2, y: 0.25, z: 5.9 },
-			{ x: FRONT + 5.7, y: -0.2, z: 5.8 },
-			{ x: FIRST_ROW + PITCH * Math.min(lastRow, 6), y: 0, z: 3.3 },
-			11.5,
-			10.5,
+		8500,
+		[0, 1, 2, 3, 4, 5].flatMap((r) =>
+			[-0.35, 0.35].map((y) =>
+				across(
+					{ x: FIRST_ROW + PITCH * (r - 0.5), y, z: 6.45 },
+					{ x: FIRST_ROW + PITCH * (r - 0.2), y: -y * 0.4, z: 6.4 },
+					{ x: FIRST_ROW + PITCH * (r + 1.7), y: 0, z: 4.7 },
+					6.4,
+					5.8,
+				),
+			),
 		),
 	);
-	// In on a man at his window, from across his pair of seats.
-	const near =
-		players0.find(
+	// In on a man at his window, then on one across the aisle from him, from
+	// across each one's pair of seats.
+	const atGlass = (side?: number) => {
+		const men = players0.filter(
 			(s) =>
 				!s.talk &&
 				atWindow(s.seat) &&
-				rowOf(s.seat) >= 2 &&
-				rowOf(s.seat) <= 6 &&
-				s.anim !== "planeSleep",
-		) ?? players0.find((s) => !s.talk && atWindow(s.seat));
-	if (near) {
-		const s = near.seat;
+				(side === undefined || Math.sign(s.seat.y) === side),
+		);
+		return (
+			men.find(
+				(s) =>
+					rowOf(s.seat) >= 2 && rowOf(s.seat) <= 6 && s.anim !== "planeSleep",
+			) ?? men[0]
+		);
+	};
+	const near = atGlass();
+	const other = near && atGlass(-Math.sign(near.seat.y));
+	for (const [man, ms] of [
+		[near, 11_000],
+		[other, 8500],
+	] as const) {
+		if (!man) {
+			continue;
+		}
+		const s = man.seat;
 		const side = Math.sign(s.y);
 		// (From the aisle between his row and the one ahead: over his own
 		// row's aisle seat, clear of the back of the one ahead.)
 		add(
-			11_000,
+			ms,
 			across(
 				{ x: s.x - 1.7, y: side * 0.05, z: 5.0 },
 				{ x: s.x - 1.5, y: side * 0.2, z: 4.9 },
@@ -533,32 +607,6 @@ export const stageBus = ({
 			),
 		);
 	}
-	// Across the aisle at the two talking, from the row in front.
-	if (talkers.length === 2) {
-		const x = talkers[0]!.seat.x;
-		add(
-			12_000,
-			across(
-				{ x: x - 2.2, y: 0.35, z: 5.0 },
-				{ x: x - 2.0, y: -0.35, z: 4.9 },
-				{ x: x + 0.1, y: 0, z: 3.7 },
-				8.2,
-				7.4,
-			),
-		);
-	}
-	// From the back, up the coach to the front: the backs of their seats,
-	// heads over them, the windshield bright at the end.
-	add(
-		11_000,
-		across(
-			{ x: FIRST_ROW + PITCH * 10 + 1.0, y: -0.3, z: 6.0 },
-			{ x: FIRST_ROW + PITCH * 9 + 1.6, y: 0.2, z: 5.9 },
-			{ x: FRONT + 2, y: 0, z: 3.6 },
-			12,
-			11,
-		),
-	);
 	// The coaches up front, from in front of their row across the aisle
 	// (behind the screen, back from the partition): their faces.
 	const coach0 = sat.find((s) => s.coach);
@@ -581,7 +629,7 @@ export const stageBus = ({
 			pid: m.pid,
 			beats: m.beats,
 			anim: m.anim,
-			hips: HIPS_UP,
+			...(m.stood ? {} : { hips: HIPS_UP }),
 		})),
 		cast,
 		shots,

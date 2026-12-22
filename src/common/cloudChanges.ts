@@ -16,6 +16,101 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1735,
+		date: "2026-12-22",
+		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Players show up with their real 3D faces from the start, and the scenes are lighter on phones than before.",
+	},
+	{
+		n: 1734,
+		date: "2026-12-22",
+		text: "3D pregame looks closer to TV. Players warming up stand at ease between shots, look around and watch the ball instead of standing stiff. The star in a close-up keeps his face to the camera to the end, and players aren't cut off by the injury report. The stands are still filling up, and the loose thread on sleeves and the torn-looking shirt hems are gone.",
+	},
+	{
+		n: 1733,
+		date: "2026-12-22",
+		text: "Press and hold a live score at the top of the page (or hover over it on a computer) for that game's box score so far: the score by quarter, shooting, turnovers and rebounding, and each team's best players, updating as the game goes on. A tap still opens the game.",
+	},
+	{
+		n: 1732,
+		date: "2026-12-22",
+		text: "3D players carry their weight more like real ones: they lean into their first steps, come up as they get going, and sit back upright to stop instead of staying bent over. Walking or running, their weight goes over the foot they're standing on.",
+	},
+	{
+		n: 1731,
+		date: "2026-12-22",
+		text: "3D games: players no longer keep running one way and turning straight back. Defenders do it about a third less than before, close to how often NBA defenders do, and teammates away from the ball half as often.",
+	},
+	{
+		n: 1730,
+		date: "2026-12-22",
+		text: "The game no longer crashes after being left open for a long time, like on the device in charge of simming. Every saved replay and college box score stayed in the device's memory until the page was loaded again. Now they leave it as soon as they're saved.",
+	},
+	{
+		n: 1729,
+		date: "2026-12-22",
+		text: "3D games: the stripes along the bottom of the shorts now go all the way around each leg. They used to fade out toward the outside. It fixes every team at once, college and pro, in every era's shorts.",
+	},
+	{
+		n: 1728,
+		date: "2026-12-22",
+		text: "3D games on phones are drawn much more plainly: flat drawn faces instead of 3D heads, and no reflections of the players in the floor. A game holds about a third less memory while you watch, so it should run smoother and close less. Computers look the same as before.",
+	},
+	{
+		n: 1727,
+		date: "2026-12-22",
+		text: "Live game cards no longer show each team's chance to win. The spread on them is live instead: it starts at the pregame line and moves with the score and the clock.",
+	},
+	{
+		n: 1726,
+		date: "2026-12-22",
+		text: "The bus, hotel, training room, war room, shootaround and gym scenes have more life in them. Players walk into the hotel, pick up a key and wait for the elevator, a hurt player gets his ankle taped, teammates talk across the bus aisle, and the general manager walks over to the board. The cameras in every scene now look for faces nobody and nothing is in front of.",
+	},
+	{
+		n: 1725,
+		date: "2026-12-22",
+		text: "3D games on phones: getting a game ready takes less memory again, done in a way that can't leave it standing still.",
+	},
+	{
+		n: 1724,
+		date: "2026-12-22",
+		text: "3D games on phones come up much sooner. A phone used to build the whole game before showing any of it. Now the picture comes up once the first part is built, and the rest is built while you watch.",
+	},
+	{
+		n: 1723,
+		date: "2026-12-22",
+		text: "The boards in 3D arenas look like a real arena's. The scorer's table, the ribbons, the scoreboard and the panels on the baskets show whole logos and names in bold display lettering, with nothing cut off at the ends. Each sponsor has its own lettering, and the table stays on sponsors and the home team during play instead of flashing DEFENSE.",
+	},
+	{
+		n: 1722,
+		date: "2026-12-22",
+		text: "3D players travel far less: a man catching it on the move gathers it in two steps, keeps his pivot foot down, puts his dribble down before the second step, and steps or hops into his shot the way NBA players do. In three whole games, moments that looked like a travel went from about 11% of the times a man had the ball to about 2%.",
+	},
+	{
+		n: 1721,
+		date: "2026-12-22",
+		text: "In 3D games, the flat heads you see while the 3D heads load no longer have a black line round them, and they're lit by the arena like the players' bodies.",
+	},
+	{
+		n: 1720,
+		date: "2026-12-22",
+		text: "The live scores at the top are small again: just both teams with their records, the score and the time left. Tap a game to watch it.",
+	},
+	{
+		n: 1719,
+		date: "2026-12-22",
+		text: "3D games on phones: watching a game takes less of the phone's memory.",
+	},
+	{
+		n: 1718,
+		date: "2026-12-22",
+		text: "3D games: screens away from the ball look like real ones. The man setting the screen gets to his spot, plants his feet and lets his teammate run his defender into him, where he used to keep sliding along with the defender. Players also slow down as a teammate's defender runs up on them, instead of jogging through him.",
+	},
+	{
+		n: 1717,
+		date: "2026-12-22",
+		text: "3D games on phones: fixed getting a game ready standing still for 40 seconds.",
+	},
+	{
 		n: 1716,
 		date: "2026-12-22",
 		text: "The 3D draft room while a team is on the clock is brought to life. The best players still on the board sit with their families and wait: hands locked, on the phone with an agent, laughing at a story, a parent's hand on a shoulder. The cameras stay on them, close up, and something else is going on each time they come back. Everybody sits at the right height with hands on the table, and the picture no longer goes black and starts over every minute.",

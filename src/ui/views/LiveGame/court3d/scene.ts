@@ -924,6 +924,10 @@ export type Frame = {
 	// any of their cameras going off. (`extra`: one of a scene's crowd of
 	// its own - see CrewMember.)
 	crew?: { st: PlayerState; body: Body; look: Look; extra?: true }[];
+	// And all there are of them, out now or not (the dance team, the
+	// moppers): their heads on the card ahead, not kept on the page till
+	// they are first seen (see gpu/heads3d.ts headsAhead).
+	crewAll?: ReadonlyMap<number, { look: Look }>;
 	flashes?: Pt3[];
 	// Each side's colors [road, home] (main, trim), for the lights swept over
 	// the floor at the starting lineups.
@@ -3909,6 +3913,7 @@ export const drawFrame = (f: Frame) => {
 
 	// The boards round the building - showing what the moment calls for.
 	const screen = boardAt(tl, t);
+	const low = floorBoardAt(tl, t);
 	// THE BOWL, if it is built (see bowlGl.ts) - in place of all of the
 	// stands' pictures below. (Not for somewhere else on the floor: draft
 	// night has its own building.)
@@ -3964,7 +3969,7 @@ export const drawFrame = (f: Frame) => {
 		// them.
 		floorStrips(ctx, cam, floorShade(FLOOR_EDGE, corner)?.strips ?? [], corner);
 		const painter = ctxPainter(ctx, cam);
-		dressFloor(f, painter, screen, () => {
+		dressFloor(f, painter, low, () => {
 			for (const c of crewAll) {
 				if (atTable(c.st.pid)) {
 					drawSprite(ctx, f.scratch, cam, c.st, c.body, c.look, 1, f.sprites);
@@ -4109,7 +4114,7 @@ export const drawFrame = (f: Frame) => {
 		}
 	}
 	// The baskets, and the ball where nobody has it (see hoopsAndBalls).
-	for (const it of hoopsAndBalls(f, screen)) {
+	for (const it of hoopsAndBalls(f, low)) {
 		items.push({ depth: it.depth, draw: () => it.draw(ctx) });
 	}
 	// Arms round someone nearer the camera than he is (see poses.ts HOLD):
@@ -4800,6 +4805,26 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 		return Math.floor(t / 2600) % 2 ? "letsGo" : "noise";
 	}
 	return AMBIENT[Math.floor(t / 8000) % AMBIENT.length]!;
+};
+
+// WHAT THE BOARDS DOWN AT THE FLOOR SHOW - the scorer's table, the lit
+// panels on the baskets. As on every broadcast, the building's sponsors and
+// the team in turn, the ball in play or not: the chants and DEFENSE are for
+// the boards up over the crowd. Only the home side's big play is on them
+// too, and a win.
+const FLOOR_TURNS: BoardScreen[] = ["ad0", "name", "ad1", "ad2", "name", "ad3"];
+const EVERYWHERE = new Set<BoardScreen>([
+	"three",
+	"dunk",
+	"andOne",
+	"block",
+	"win",
+]);
+export const floorBoardAt = (tl: CourtTimeline, t: number): BoardScreen => {
+	const screen = boardAt(tl, t);
+	return EVERYWHERE.has(screen)
+		? screen
+		: FLOOR_TURNS[Math.floor(Math.max(0, t) / 8000) % FLOOR_TURNS.length]!;
 };
 
 // THE LOOK ROUND THE BUILDING over a break (see ArenaShot): the whole arena

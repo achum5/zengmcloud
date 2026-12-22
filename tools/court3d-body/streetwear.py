@@ -220,6 +220,15 @@ for name in TOPS:
 # top is (LEG_TO): a knee brought up lifts its hem as it does their leg,
 # and they never come through it.
 KIT_HOLD = (0.008, 0.02)
+# (A HEM IS ONE CLOTH ALL THE WAY ROUND: where it hangs clear of them - across
+# the gap between their two legs - it goes as the cloth either side of it
+# does, some of the one leg's and some of the other's, not as his back; and
+# from the one leg's to the other's over so much of it, not from one point to
+# the next: evened out so many times, those that lie on them held to theirs,
+# then so many with none held. Gone straight from one to the other it stood
+# torn up a leg, the middle of it left hanging: 2026-12-22.)
+KIT_EVEN = (400, 24)
+KIT_BAND = 0.03
 
 
 def kit_hold(V):
@@ -242,6 +251,27 @@ def kit_hold(V):
 		rows[v] /= max(rows[v].sum(), 1e-12)
 		much[v] = smooth((KIT_HOLD[1] - d) / (KIT_HOLD[1] - KIT_HOLD[0]))
 	return rows, much
+
+
+def hem_even(V, T, W, much):
+	"""A top's hold W with all of it under his waistband evened out (see
+	KIT_EVEN)."""
+	low = smooth((BAND_U - V[:, 2]) / KIT_BAND)
+	held = np.maximum(much, 1 - low)
+	near = neighbors_of(V, T)
+	n = np.array([len(x) for x in near])
+	at = np.repeat(np.arange(len(V)), n)
+	to = np.concatenate([np.asarray(list(x)) for x in near])
+	kept = W.copy()
+	for k in range(sum(KIT_EVEN)):
+		mean = np.zeros_like(W)
+		np.add.at(mean, at, W[to])
+		mean /= n[:, None]
+		if k < KIT_EVEN[0]:
+			W = held[:, None] * kept + (1 - held)[:, None] * mean
+		else:
+			W = W + 0.5 * low[:, None] * (mean - W)
+	return W
 
 
 def bary_of(p, a, b, c):
@@ -280,6 +310,7 @@ for name in GARMENTS:
 	if name in KIT_TOPS:
 		rows, much = kit_hold(V)
 		W = much[:, None] * rows + (1 - much)[:, None] * W
+		W = hem_even(V, T, W, much)
 		print(f"{name} held as his uniform's shorts: {(much > 0.5).sum()} of {len(V)} points", file=sys.stderr)
 	even = smooth((dist - EDGE_SKIN[0]) / (EDGE_SKIN[1] - EDGE_SKIN[0])) if name not in BOTTOMS else np.ones(len(V))
 	nb = neighbors_of(V, T)

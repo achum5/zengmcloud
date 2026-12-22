@@ -9,6 +9,7 @@ import {
 import { toWorker } from "../../util/toWorker.ts";
 import { useLeagueRefresh } from "../../util/leagueRefresh.ts";
 import { useLocal } from "../../util/local.ts";
+import { useWhosLive } from "../../hooks/useLiveGames.ts";
 import {
 	linkPreviewKey,
 	type LinkPreview,
@@ -125,11 +126,13 @@ const Card = ({
 		preview.kind === "rivalry";
 
 	// (A game still to come: its two fives and the matchup between them.)
-	const widest = preview.kind === "game" && preview.status !== "final";
+	const widest =
+		preview.kind === "game" && preview.status !== "final" && !preview.liveBox;
 
 	// A held card is tapped to open what it shows; a hovered one is only a look.
+	const Tag = shown.href === undefined ? "div" : "a";
 	return shown.touch ? (
-		<a
+		<Tag
 			ref={ref}
 			className={clsx("link-preview link-preview-touch", {
 				"link-preview-wide": wide,
@@ -137,10 +140,12 @@ const Card = ({
 				"link-preview-widest": widest,
 			})}
 			href={shown.href}
+			onClick={shown.href === undefined ? shown.open : undefined}
+			role={shown.href === undefined ? "button" : undefined}
 			style={style}
 		>
 			{body}
-		</a>
+		</Tag>
 	) : (
 		<div
 			ref={ref}
@@ -165,10 +170,14 @@ export const LinkPreviews = () => {
 	const shown = useLinkPreviewStore((state) => state.shown);
 	const refresh = useLeagueRefresh();
 	const { lid } = useLocal(["lid"]);
+	const gid = shown?.target.kind === "game" ? shown.target.gid : undefined;
+	// (A game over is asked for again: its final.)
+	const live = useWhosLive().has(gid ?? -1);
 	const key = shown
-		? `${lid}:${refresh}:${linkPreviewKey(shown.target)}`
+		? `${lid}:${refresh}:${live ? "live:" : ""}${linkPreviewKey(shown.target)}`
 		: undefined;
 	const [loaded, setLoaded] = useState<{
+		shown: LinkPreviewShown;
 		key: string;
 		preview: LinkPreview | null;
 	}>();
@@ -179,16 +188,19 @@ export const LinkPreviews = () => {
 		}
 		const have = kept.get(key);
 		if (have !== undefined) {
-			setLoaded({ key, preview: have });
+			setLoaded({ shown, key, preview: have });
 			return;
 		}
 		let cancelled = false;
 		(async () => {
 			const preview =
 				(await toWorker("main", "linkPreview", shown.target)) ?? null;
-			keep(key, preview);
+			// (A live game's is only good for now.)
+			if (!(preview?.kind === "game" && preview.status === "live")) {
+				keep(key, preview);
+			}
 			if (!cancelled) {
-				setLoaded({ key, preview });
+				setLoaded({ shown, key, preview });
 			}
 		})();
 		return () => {
@@ -196,7 +208,13 @@ export const LinkPreviews = () => {
 		};
 	}, [shown, key]);
 
-	if (!shown || !loaded || loaded.key !== key || !loaded.preview) {
+	// (Up already and asked for again, the league having moved on: as it was
+	// till the answer's in.)
+	if (
+		!shown ||
+		!loaded?.preview ||
+		(loaded.key !== key && loaded.shown !== shown)
+	) {
 		return null;
 	}
 	return createPortal(

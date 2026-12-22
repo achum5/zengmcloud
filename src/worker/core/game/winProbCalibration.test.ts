@@ -50,7 +50,11 @@ import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { getGameSpread } from "../../../common/getGameSpread.ts";
 import { pregameLineupSynergy } from "../GameSim.basketball/synergy.ts";
 import { decodeScoring, encodeTimeline } from "../../util/gameTimeline.ts";
-import { flowChance, momentsOf } from "../../../ui/views/LiveGame/winProb.ts";
+import {
+	flowChance,
+	liveSpread,
+	momentsOf,
+} from "../../../ui/views/LiveGame/winProb.ts";
 
 const nodeEnv: Record<string, string | undefined> =
 	(globalThis as any).process?.env ?? {};
@@ -326,6 +330,9 @@ test.skipIf(!OUT || __SPORT !== "basketball")(
 		};
 		// Down 2 with 5 to 15 seconds left in regulation, as the chart has it.
 		const down2 = { n: 0, p: 0, won: 0 };
+		// The live spread, every two seconds, by the minutes left and the margin:
+		// how far the final margin landed from it (a side's own way up).
+		const line = new Map<string, { n: number; off: number }>();
 		const finish = new Finish();
 		const dumped: number[] = [];
 		const dumpFile = DUMP ? path.join(OUT!, "possessions.f32") : undefined;
@@ -414,6 +421,20 @@ test.skipIf(!OUT || __SPORT !== "basketball")(
 					rel.chartOT.add(p, y);
 				}
 				const margin = scores[i]![1] - scores[i]![2];
+				if (t < regEnd && margin !== 0) {
+					const secs = regEnd - t;
+					const from = [1800, 1080, 360, 60, 24, 0].find((s) => secs > s)!;
+					const by = Math.min(20, 5 * Math.floor(Math.abs(margin) / 5));
+					const key = `over ${from} s left, up ${by}+`;
+					const cell = line.get(key) ?? { n: 0, off: 0 };
+					cell.n += 1;
+					cell.off +=
+						Math.sign(margin) *
+						(pts[0] -
+							pts[1] -
+							liveSpread({ margin, secs, spread, regS: regEnd }));
+					line.set(key, cell);
+				}
 				if (Math.abs(margin) === 2 && regEnd - t >= 5 && regEnd - t <= 15) {
 					down2.n += 1;
 					down2.p += margin < 0 ? p : 1 - p;
@@ -491,6 +512,17 @@ test.skipIf(!OUT || __SPORT !== "basketball")(
 		rel.momentsLate.print("Key plays, last 2 min of regulation and overtime");
 		console.log(
 			`Down 2 with 5-15 s left (chart): predicted ${((100 * down2.p) / down2.n).toFixed(1)}%, won ${((100 * down2.won) / down2.n).toFixed(1)}% (n ${down2.n})`,
+		);
+
+		console.log(
+			[
+				"Live spread: final margin less it, on average",
+				...[...line]
+					.map(
+						([key, { n, off }]) => `  ${key}: ${(off / n).toFixed(2)} (n ${n})`,
+					)
+					.sort(),
+			].join("\n"),
 		);
 
 		const { table, slopes } = finish.fit();

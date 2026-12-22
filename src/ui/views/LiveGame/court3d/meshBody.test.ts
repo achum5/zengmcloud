@@ -27,6 +27,7 @@ import {
 } from "./meshBody.ts";
 import { BODY_META } from "./bodyMesh.meta.ts";
 import { HAND_META } from "./handMesh.meta.ts";
+import { HEM_TODAY } from "./shortsEra.ts";
 import { STAFF_GARB, STAFF_WEAR } from "./staffWear.ts";
 import {
 	STREET_BOTTOMS,
@@ -642,12 +643,26 @@ describe("mesh bodies", () => {
 
 	// What is sewn on his uniform's shorts is painted where each point of
 	// them is as he stands (see meshTrunkOf): where it was as made, carried
-	// by his hips alone - marked so, for the card. The rest of his uniform
-	// and of him by his trunk as before.
+	// by his hips alone - marked so, for the card - and as far down him as it
+	// is down the leg of them: their hems level all the way round, however
+	// long they are, so what a picture has along its foot goes all the way
+	// round. The rest of his uniform and of him by his trunk as before.
 	test("his uniform's shorts: each point carried as made by his hips alone", () => {
 		const m = meshData()!;
 		const pelvis = boneIndex("pelvis");
 		const P = restOf(pelvis);
+		// (How far down his thigh a point of them is as made: hip 0, knee 1.)
+		const downLeg = (at: V3, made: Float32Array, i: number) => {
+			const side = at.s + made[i * 3 + 1]! <= 0 ? "R" : "L";
+			const hip = BODY_META.joints[`hip${side}`];
+			const knee = BODY_META.joints[`knee${side}`];
+			const ax = hip.map((v, k) => knee[k]! - v);
+			const p = [at.f, at.s, at.u].map((v, k) => v + made[i * 3 + k]!);
+			return (
+				ax.reduce((sum, v, k) => sum + v * (p[k]! - hip[k]!), 0) /
+				ax.reduce((sum, v) => sum + v * v, 0)
+			);
+		};
 		for (const [hem, flare] of [
 			[undefined, undefined],
 			[0.42, 0.82],
@@ -656,6 +671,9 @@ describe("mesh bodies", () => {
 			const made = meshMadeOf(local);
 			const trunk = meshTrunkOf(local);
 			let n = 0;
+			// (How far up him each point round a hem is: the last hundredth of
+			// the way down his thigh.)
+			const hems: number[] = [];
 			for (let i = 0; i < m.n; i++) {
 				const shorts = i >= m.nBare && garbOf(m, i) === GARB.shorts;
 				// (Where its locals have it at rest, and as made.)
@@ -683,12 +701,27 @@ describe("mesh bodies", () => {
 							P.a[c] * trunk.local[j * 3]! +
 							P.f[c] * trunk.local[j * 3 + 1]! +
 							P.s[c] * trunk.local[j * 3 + 2]!;
+						if (c === "u") {
+							// (No more off straight down than his legs apart make it.)
+							expect(Math.abs(carried - at[c] - made[i * 3 + k]!)).toBeLessThan(
+								0.025,
+							);
+							if (
+								j === m.start[i]! &&
+								downLeg(at, made, i) > (hem ?? HEM_TODAY) - 0.002
+							) {
+								hems.push(carried);
+							}
+							continue;
+						}
 						expect(carried).toBeCloseTo(at[c] + made[i * 3 + k]!, 5);
 					}
 				}
 				n += shorts ? 1 : 0;
 			}
 			expect(n).toBeGreaterThan(500);
+			expect(hems.length).toBeGreaterThan(40);
+			expect(Math.max(...hems) - Math.min(...hems)).toBeLessThan(0.0006);
 		}
 		expect(CARRIED_MADE).toBeGreaterThan(BODY_BONES.length);
 	});

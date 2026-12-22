@@ -1418,10 +1418,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			staging && p.authored
 				? s.actors.scene(p.authored, s.t, bodyOfPid)
 				: undefined;
+		const warmUp =
+			staging && !scene && p.pregame
+				? warmupMoment(p.pregame, s.t, bodyOfPid)
+				: undefined;
 		const staged = scene
 			? scene.moment
-			: staging && p.pregame
-				? warmupMoment(p.pregame, s.t, bodyOfPid)
+			: warmUp
+				? warmUp
 				: momentAt(
 						tl,
 						at,
@@ -1448,7 +1452,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		let working = works;
 		let bench: BenchMan[] | undefined;
 		const atEase = !staging && easedAt(tl, staged.t);
-		if (!staging && (atEase || s.actors.any())) {
+		if (warmUp) {
+			// (Warming up: whoever has no ball, at his ease among the rest.)
+			moment = {
+				...warmUp,
+				players: s.actors.act(warmUp.t, warmUp.players, [
+					warmUp.ball,
+					...(warmUp.balls ?? []),
+				]),
+			};
+		} else if (!staging && (atEase || s.actors.any())) {
 			const sat = benchStates(
 				{ tl, roster: game.roster, now, moment: staged },
 				new Set(staged.players.map((q) => q.pid)),
@@ -1458,7 +1471,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const all = s.actors.act(
 				staged.t,
 				[...staged.players, ...works.states, ...sat.map((q) => q.st)],
-				staged.ball,
+				[staged.ball],
 				atEase,
 				s.floorMoods(tl, staged.t, game.stake),
 			);
@@ -1875,6 +1888,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						]
 					: [];
 			}),
+			crewAll: cr.crewLooks,
 			...(staging && p.authored?.venue
 				? { venue: p.authored.venue }
 				: card && p.gym

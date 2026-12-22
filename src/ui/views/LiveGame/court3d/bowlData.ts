@@ -127,6 +127,9 @@ const ANCHORS = [
 	"upperBack",
 	"roof",
 	"catwalk",
+	// How many feet round a ribbon its u goes from 0 to 1 over (0: a bowl
+	// from before it was by the feet, its u already the picture's).
+	"ribbonRound",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -275,7 +278,7 @@ export const parseBowl = (buf: ArrayBuffer): Bowl => {
 
 // Fetched once a visit (bump the v when bowl.py's export is run again: the
 // browser keeps the old one otherwise).
-const URL = "/img/arena/bowl.bin?v=6";
+const URL = "/img/arena/bowl.bin?v=7";
 export const TONE_URL = "/img/arena/bowl-tone.png?v=1";
 // The light of the stands and the suites as a picture (the square root of
 // its share of the brightest, as the points'), sharper than the points'.
@@ -293,7 +296,7 @@ type ArenaBowl = {
 };
 export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// TD Garden (opened for 1995-96).
-	garden: { v: 4, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
+	garden: { v: 5, homes: [{ abbrev: "BOS", region: "Boston", from: 1996 }] },
 };
 export const DEFAULT_ARENA = "garden";
 
@@ -319,10 +322,10 @@ export const COLLEGE_BOWLS: Record<
 	// Rupp's (Alex's photos, arenas/college/1-mega): baked with dark seats
 	// (its seats' color is the game's, arenaSpec.ts); the four-sided board
 	// over center court.
-	college1: { v: 1, tier: 1, board: "cube" },
+	college1: { v: 2, tier: 1, board: "cube" },
 	// The Kohl Center's (Alex's seat views, arenas/college/2-big-kohl); the
 	// four-sided board over center court.
-	college2: { v: 3, tier: 2, board: "cube" },
+	college2: { v: 4, tier: 2, board: "cube" },
 	// Mackey Arena's (Alex's seat views, arenas/college/3-large-mackey):
 	// round, under a ribbed dome; benches in the lower bowl, chairs on one
 	// side of it and on the floor, the four-sided board over center court.
@@ -331,23 +334,23 @@ export const COLLEGE_BOWLS: Record<
 	// maravich): round, under a concrete dome, a round light ceiling hung
 	// under it; the board with long screens along the sides over center
 	// court.
-	"college3-dome": { v: 1, tier: 3, board: "wide" },
+	"college3-dome": { v: 2, tier: 3, board: "wide" },
 	// The Pan American Center's (Alex's photos, arenas/college/4-bowl-pan-am):
 	// its corners cut across, the floor's pulled-out stands; the four-sided
 	// board over center court.
-	college4: { v: 2, tier: 4, board: "cube" },
-	college5: { v: 1, tier: 5 },
+	college4: { v: 3, tier: 4, board: "cube" },
+	college5: { v: 2, tier: 5 },
 	// Cameron Indoor's (Alex's seat views, arenas/college/5-mid-cameron): a
 	// gym, its bleachers on the floor; grey seats. (Its twin's own copy, in
 	// its blue, is in the custom college file - bbgmhistoric college/arenas.)
 	cameron: { v: 1, tier: 5, board: "cube" },
 	// Chaifetz Arena's (Alex's photos, arenas/college/4-bowl-chaifetz): its
 	// four boards over the corners, none over center court.
-	chaifetz: { v: 1, tier: 4, board: "corners" },
+	chaifetz: { v: 2, tier: 4, board: "corners" },
 	// Redbird Arena's (Alex's photos and chart, arenas/college/5-mid-redbird):
 	// a fabric dome on cables over a two-deck bowl; the four-sided board over
 	// center court.
-	redbird: { v: 1, tier: 5, board: "cube" },
+	redbird: { v: 2, tier: 5, board: "cube" },
 };
 export const collegeBowlKey = (
 	seats: number | undefined,

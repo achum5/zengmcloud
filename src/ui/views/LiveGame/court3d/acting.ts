@@ -77,7 +77,7 @@ export type Acting = {
 // Loops with a beat of their own (see loopTime.ts) he is at his ease in all
 // the same.
 const AT_EASE =
-	/^(clap|tableClap|ready|cheer|celebrate|dance|sit|up|shakeOut|shortsTug|soleWipe|waitFive|mic|crouch|coach)/;
+	/^(clap|tableClap|ready|cheer|celebrate|dance|sit|up|shakeOut|shortsTug|soleWipe|waitFive|mic|crouch|coach|tend|legsOut|reachToes)/;
 // Not, though he goes from one of its frames to the next in his own time:
 // on the ball, at work, hurt, his eye at a camera.
 const AT_WORK =
@@ -103,6 +103,8 @@ type Way = {
 // (The coach's board on his knee: see poses.ts coachBoard.)
 const SHOWS: Partial<Record<AnimName, NonNullable<Way["shows"]>>> = {
 	coachBoard: { out: 1.7, up: 2, tells: "coachTell" },
+	// (His hands on a man: where they are on him - a shoulder's higher.)
+	tend: { out: 1.8, up: 3.1, tells: "tendTell" },
 };
 // (On the bench, a way of sitting or standing; not something he does there,
 // his drink or his towel up at his face.)
@@ -141,8 +143,10 @@ const wayOf = (anim: AnimName): Way => {
 	return w;
 };
 // (His hands on something: down on his knees, clasped.)
-const HANDS_ON = /^(exec|crouch|coach)/;
-const SAT = /^(sit|bench(?!Up)|plane|table|chair(?!Up))/;
+// (The shoulders of a man sat on a stool: so high - ft.)
+const SHOULDER_UP = 4.4;
+const HANDS_ON = /^(exec|crouch|coach|tend|legsOut|reachToes)/;
+const SAT = /^(legsOut|reachToes|sit|bench(?!Up)|plane|table|chair(?!Up))/;
 
 // ---- what he looks at ------------------------------------------------------
 
@@ -408,6 +412,8 @@ type Actor = {
 	from: number;
 	until: number;
 	who: number | undefined;
+	// (Which of the balls out is his to look at.)
+	ball: number;
 	on: Pt3;
 	across: number;
 	above: number;
@@ -511,12 +517,12 @@ const NOD_DEG = 5.5;
 
 export type Actors = {
 	// Everybody there at t, as the scene has them - and as they are.
-	// (`ball`: one they have out, if there is one. `eased`: false, back at
+	// (`balls`: any they have out: each looks at the one nearest him. `eased`: false, back at
 	// play: each as he is staged, his head back round to there first.)
 	act: (
 		t: number,
 		all: readonly PlayerState[],
-		ball?: Pt3,
+		balls?: readonly Pt3[],
 		eased?: boolean,
 		// How each of them feels (see mood.ts): nothing said, as any day.
 		feels?: (st: PlayerState) => Mood | undefined,
@@ -539,8 +545,26 @@ export const makeActors = (): Actors => {
 	const dts: number[] = [];
 	const next = (a: Actor) => hash01(a.pid, 1000 + a.n++);
 
+	// The ball nearest him, his from here on.
+	const nearest = (a: Actor, balls: readonly Pt3[]): Pt3 | undefined => {
+		let least = Infinity;
+		for (const [i, b] of balls.entries()) {
+			const d = away(a, b.x, b.y);
+			if (d < least) {
+				least = d;
+				a.ball = i;
+			}
+		}
+		return balls[a.ball];
+	};
+
 	// Whom he looks at next.
-	const pick = (a: Actor, here: readonly Actor[], t: number, ball?: Pt3) => {
+	const pick = (
+		a: Actor,
+		here: readonly Actor[],
+		t: number,
+		balls?: readonly Pt3[],
+	) => {
 		const { st, way, felt } = a;
 		const given = st.look ?? 0;
 		const talking = a.voice > 0;
@@ -615,6 +639,7 @@ export const makeActors = (): Actors => {
 				(1 - 0.9 * smooth((far - round[0]) / (round[1] - round[0])));
 			add(w, voice ? "voice" : "man", o);
 		}
+		const ball = balls && nearest(a, balls);
 		if (ball) {
 			if (
 				Math.abs(toward(a, ball.x, ball.y)) < ROUND[1] &&
@@ -790,7 +815,7 @@ export const makeActors = (): Actors => {
 		here: readonly Actor[],
 		t: number,
 		dt: number,
-		ball?: Pt3,
+		balls?: readonly Pt3[],
 	) => {
 		const { st, way, act } = a;
 		const given = st.look ?? 0;
@@ -836,7 +861,7 @@ export const makeActors = (): Actors => {
 		const before = dt < 0 ? 0 : toward(a, on.x, on.y);
 		let who = byPid(here, a.who);
 		if (t >= a.until || (a.who !== undefined && !who)) {
-			pick(a, here, t, ball);
+			pick(a, here, t, balls);
 			who = byPid(here, a.who);
 		}
 
@@ -851,7 +876,11 @@ export const makeActors = (): Actors => {
 					? a
 					: undefined;
 		if (shown) {
-			const { out, up } = shown.way.shows!;
+			const { out } = shown.way.shows!;
+			const up =
+				shown.st.tends?.part === "shoulders"
+					? SHOULDER_UP
+					: shown.way.shows!.up;
 			on.x = shown.st.x + Math.cos(shown.st.yaw) * out;
 			on.y = shown.st.y + Math.sin(shown.st.yaw) * out;
 			on.z = shown.st.z + up;
@@ -863,7 +892,8 @@ export const makeActors = (): Actors => {
 			on.x = e.x - Math.sin(who.st.yaw) * s;
 			on.y = e.y + Math.cos(who.st.yaw) * s;
 			on.z = e.z - (hash01(a.pid, k + 3000) < 0.25 ? 0.2 : 0);
-		} else if (a.kind === "ball" && ball) {
+		} else if (a.kind === "ball" && balls?.[a.ball]) {
+			const ball = balls[a.ball]!;
 			on.x = ball.x;
 			on.y = ball.y;
 			on.z = ball.z;
@@ -1014,7 +1044,7 @@ export const makeActors = (): Actors => {
 	const act = (
 		t: number,
 		all: readonly PlayerState[],
-		ball?: Pt3,
+		balls?: readonly Pt3[],
 		eased = true,
 		feels?: (st: PlayerState) => Mood | undefined,
 	): PlayerState[] => {
@@ -1062,6 +1092,7 @@ export const makeActors = (): Actors => {
 					// time, not all of them as one.)
 					until: t + 2200 * hash01(st.pid, 91),
 					who: undefined,
+					ball: 0,
 					on: { x: st.x, y: st.y, z: st.z },
 					across: 0,
 					above: 0,
@@ -1178,7 +1209,7 @@ export const makeActors = (): Actors => {
 				return st;
 			}
 			const dt = dts[i]!;
-			step(a, here, t, dt, ball);
+			step(a, here, t, dt, balls);
 			// (Up from what he shows them, telling one of them; or listening.)
 			const { shows } = a.way;
 			const quiet = (shows ? a.kind !== "hands" : a.way.talks && a.voice === 0)
@@ -1226,7 +1257,7 @@ export const makeActors = (): Actors => {
 			const on = act(
 				moment.t,
 				[...moment.players, ...cast],
-				moment.ball,
+				moment.balls ? [moment.ball, ...moment.balls] : [moment.ball],
 				true,
 				a.mood && ((st) => a.mood!(st.pid, moment.t)),
 			);

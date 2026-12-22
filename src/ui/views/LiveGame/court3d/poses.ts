@@ -470,6 +470,15 @@ const SAT_DOWN = pose({
 	wide: 0.5,
 	plant: 0,
 });
+// The same on something hard and flat, both heels on it - a table to be
+// treated on, a mat: his knees hardly up off it.
+const LEGS_FLAT: Pose = {
+	...SAT_DOWN,
+	hipN: 93,
+	kneeN: 8,
+	hipF: 95,
+	kneeF: 13,
+};
 // The dance team's eight counts (see dance). A hand on the hip: the arm
 // down and back, bent, the elbow out.
 const DANCE: Pose[] = [
@@ -4096,6 +4105,16 @@ const SAT = pose({
 });
 const sat = (o: Partial<Pose>): Pose => ({ ...SAT, ...o });
 const stood = (o: Partial<Pose>): Pose => ({ ...P.easy, ...o });
+// (His hands in front of his belt, busy: a man at work with them, before
+// they are put on what it is.)
+const atWaist = (i: number): Partial<Pose> => ({
+	shN: [30, 34, 31, 35][i % 4]!,
+	elN: 62,
+	abN: 6,
+	shF: [33, 30, 34, 31][i % 4]!,
+	elF: 60,
+	abF: 6,
+});
 // His hands on the edges of a podium in front of him (see pressStage.ts).
 const ON_PODIUM: Partial<Pose> = {
 	claspOut: 0.62,
@@ -13769,6 +13788,68 @@ export const ANIMS = {
 				claspOut: 1.24,
 				claspUp: [-0.78, -0.76, -0.79, -0.75][i]!,
 			}),
+	},
+
+	// ---- the training room (see teamDay/trainingScene.ts) ----
+	// Bent a little over a man on a table, his hands on him (where they go is
+	// worked out from the two of them: see embrace.ts), his eyes on them...
+	tend: {
+		kind: "loop",
+		n: 4,
+		fps: 0.9,
+		pose: (i) =>
+			stood({
+				lean: [11, 13, 12, 14][i]!,
+				nod: [20, 22, 19, 22][i]!,
+				...atWaist(i),
+			}),
+	},
+	// ...and up at his face, a word to him, the hands still on him.
+	tendTell: {
+		kind: "loop",
+		n: 4,
+		fps: 1.1,
+		pose: (i) =>
+			stood({
+				lean: [8, 9, 7, 9][i]!,
+				nod: [-2, 3, -4, 1][i]!,
+				...atWaist(i),
+			}),
+	},
+	// Sat on the floor (or up on a table) with his legs out along it, back on
+	// his hands...
+	legsOut: {
+		kind: "loop",
+		n: 2,
+		fps: 0.3,
+		pose: (i) => ({
+			...LEGS_FLAT,
+			lean: -20 + i,
+			nod: 8,
+			shN: -10,
+			shF: -13,
+			abN: 13,
+			abF: 13,
+			wide: 0.28,
+		}),
+	},
+	// ...and reaching down them for his toes, a little further each breath.
+	reachToes: {
+		kind: "loop",
+		n: 4,
+		fps: 0.7,
+		pose: (i) => ({
+			...LEGS_FLAT,
+			lean: [36, 40, 43, 39][i]!,
+			nod: 14,
+			shN: [70, 73, 75, 72][i]!,
+			shF: [68, 71, 73, 70][i]!,
+			elN: 10,
+			elF: 12,
+			abN: -6,
+			abF: -6,
+			wide: 0.12,
+		}),
 	},
 
 	// ---- the huddle at a break ----

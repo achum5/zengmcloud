@@ -5,6 +5,7 @@ import { dress, faceFor, inCloth, type CrewMember } from "./crew.ts";
 import type { CourtTimeline, Move, Track } from "./director.ts";
 import { kinFace, realFace, type Kid, type RealKin } from "./draftKin.ts";
 import type { Cap } from "./cap.ts";
+import type { Tended } from "./embrace.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
 import { dist, type Pt, type Pt3 } from "./geometry.ts";
 import { breathOf, loopPhase } from "./loopTime.ts";
@@ -961,9 +962,13 @@ export type Beat = {
 	look?: number;
 	// How long he takes to turn to it (ms; TURN_IN_MS if not said).
 	turn?: number;
+	// His hands at work on somebody (see embrace.ts), once round so many ms.
+	tends?: Omit<Tended, "w" | "phase"> & { ms: number };
 	// Done with his other hand.
 	mirror?: true;
 };
+// (How long his hands take to him, and off him: ms.)
+const TEND_MS = 700;
 // (How long his head takes to turn: ms.)
 const LOOK_MS = 420;
 const TURN_IN_MS = 350;
@@ -1019,6 +1024,17 @@ export const castState = (
 	const [look0, look1] = [prev?.look ?? b.look ?? 0, b.look ?? 0];
 	if (look0 !== 0 || look1 !== 0) {
 		st.look = look0 + (look1 - look0) * smooth(since / LOOK_MS);
+	}
+	if (b.tends) {
+		const { ms, ...on } = b.tends;
+		const same = (o: Beat | undefined) =>
+			o?.tends?.pid === on.pid && o.tends.part === on.part;
+		// (Round the loop: the last beat's neighbor is the first.)
+		const to = same(prev ?? beats.at(-1)) ? 1 : smooth(since / TEND_MS);
+		const off = same(beats[i + 1] ?? beats[0])
+			? 1
+			: smooth((b.t1 - t) / TEND_MS);
+		st.tends = { ...on, w: Math.min(to, off), phase: t / ms };
 	}
 	// (Out of what he was doing, over a moment: an act at its end.)
 	if (prev && since < 250) {

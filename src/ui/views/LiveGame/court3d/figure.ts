@@ -280,9 +280,7 @@ const nearHead = (x: number, y: number, r: number): Near => ({
 // a cartoon shows it.
 const FACE_LIFT = 0.15;
 
-// His head is inked round, the cartoon way - the back of it like the line
-// round his face - this thick (feet, at his size on screen), in this.
-const OUTLINE = 0.05;
+// What is dark on his face, in this.
 const INK = "#17120f";
 
 const lerp2 = (a: P2, b: P2, f: number): P2 => ({
@@ -402,7 +400,6 @@ export const drawHeadAt = (
 		front,
 		at,
 		head,
-		OUTLINE * headC.k,
 		turned,
 		Math.max(yellOf(st), q.yell),
 		whistleOf(st),
@@ -625,7 +622,7 @@ const fillHair = (
 
 // The rest of his hair, over what fillHair has done: the partings between
 // rows of it (cornrows) - `rows` drawn in them, inside `hair` - and a bun
-// (centered at `bun`, `br` across), inked like the rest of him.
+// (centered at `bun`).
 const hairExtras = (
 	ctx: PicPen,
 	near: Near,
@@ -636,7 +633,6 @@ const hairExtras = (
 	r: number,
 	rows: (p: Path2D) => void,
 	bun: P2,
-	ink: number,
 ) => {
 	if (style?.rows) {
 		const p = new Path2D();
@@ -651,11 +647,6 @@ const hairExtras = (
 	if (style?.bun) {
 		const p = new Path2D();
 		p.ellipse(bun.x, bun.y, r * 0.34, r * 0.3, 0, 0, Math.PI * 2);
-		if (ink > 0) {
-			ctx.strokeStyle = INK;
-			ctx.lineWidth = ink * 2;
-			ctx.stroke(p);
-		}
 		ctx.fillStyle = look.hair;
 		ctx.fill(p);
 	}
@@ -676,7 +667,6 @@ const profileHead = (
 	r: number,
 	turn: 1 | -1,
 	look: Look,
-	ink: number,
 	// His mouth open (0 to 1): a yell, slamming it home, swatting it away,
 	// flexing after (see yellOf).
 	yell = 0,
@@ -810,20 +800,6 @@ const profileHead = (
 	} else {
 		hair.addPath(grown);
 	}
-	// Inked round like the rest of him: the lines first, the colors over
-	// their inner half.
-	if (ink > 0) {
-		ctx.strokeStyle = INK;
-		ctx.lineWidth = ink * 2;
-		ctx.lineJoin = "round";
-		ctx.stroke(head);
-		ctx.lineWidth = ink * 1.4;
-		ctx.stroke(ear);
-		ctx.lineWidth = ink * 2;
-		if (hairy && !style?.thin && !style?.crown) {
-			cutTo(ctx, [above], near, (g) => g.stroke(hair));
-		}
-	}
 	ctx.fillStyle = look.skin;
 	ctx.fill(head);
 	const shadow = shade(look.skin, -0.18);
@@ -927,7 +903,6 @@ const profileHead = (
 				}
 			},
 			P(-0.46, -1.1 - (style?.height ?? 0)),
-			ink,
 		);
 	}
 	if (pro.band) {
@@ -1156,9 +1131,7 @@ const drawHead = (
 	front: number,
 	at: (v: V3) => Projected,
 	head: V3,
-	// How thick the ink round the back of his head (px).
-	ink = 0,
-	// And how far it is turned from the way the rest of him faces (radians,
+	// How far it is turned from the way the rest of him faces (radians,
 	// the way his yaw turns: his left is his body's -s).
 	turned = 0,
 	// His mouth open (see yellOf).
@@ -1296,20 +1269,6 @@ const drawHead = (
 				Math.PI * 2,
 			);
 		}
-		// Inked round like the rest of him: the line first, the colors over
-		// its inner half.
-		if (ink > 0) {
-			ctx.strokeStyle = INK;
-			ctx.lineWidth = ink * 2;
-			ctx.lineJoin = "round";
-			ctx.stroke(skull);
-			for (const e of ears) {
-				ctx.stroke(e.outer);
-			}
-			if (hairy && !style?.thin && !style?.crown) {
-				cutTo(ctx, [cap], near, (g) => g.stroke(hair));
-			}
-		}
 		ctx.fillStyle = look.skin;
 		ctx.fill(skull);
 		for (const e of ears) {
@@ -1348,7 +1307,6 @@ const drawHead = (
 					}
 				},
 				{ x, y: top - tall * (1 + (style?.height ?? 0)) },
-				ink,
 			);
 		}
 		// Round, not flat: the light from above on the crown of his head,
@@ -1438,7 +1396,7 @@ const drawHead = (
 			});
 		}
 		if (look.cap) {
-			capBack(ctx, x, c.y, r, look.cap, ink, side, turn);
+			capBack(ctx, x, c.y, r, look.cap, side, turn);
 		}
 	};
 	// Facing away: the back of his head. Side on: his head in profile - not
@@ -1449,9 +1407,9 @@ const drawHead = (
 		return;
 	}
 	if (front < FACE_FROM) {
-		profileHead(ctx, c, r, turn as 1 | -1, look, ink, yell, whistle);
+		profileHead(ctx, c, r, turn as 1 | -1, look, yell, whistle);
 		if (look.cap) {
-			capSide(ctx, c, r, turn as 1 | -1, look.cap, ink);
+			capSide(ctx, c, r, turn as 1 | -1, look.cap);
 		}
 	}
 	const vis = sprite && front >= FACE_FROM ? 1 : 0;

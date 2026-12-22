@@ -2397,6 +2397,30 @@ export const CARRIED_MADE = 64;
 const hipJ = BODY_META.joints.hipL;
 const kneeJ = BODY_META.joints.kneeL;
 export const THIGH_OUT = (kneeJ[1] - hipJ[1]) / (hipJ[2] - kneeJ[2]);
+// HOW FAR DOWN HIS SHORTS a point of them is, down the leg it is on - not
+// straight down: his legs stand apart, and each hem is cut square across its
+// leg, so it is higher up him at his side than between his legs. Told apart
+// by height alone, what a picture has along its foot (see kitArt.ts) ran off
+// the hem toward the outside of each leg, a thin stripe there gone (till
+// 2026-12-22). From straight down at the top of the leg, more and more down
+// along it, to the hem all the way round.
+const downTheLeg = (points: V3[]) => {
+	const legs = (["R", "L"] as const).map((side) => {
+		const hip = jt(`hip${side}`);
+		return { hip, ax: unit(sub(jt(`knee${side}`), hip), v3(0, 0, -1)) };
+	});
+	const legOf = (p: V3) => legs[p.s <= 0 ? 0 : 1]!;
+	const down = points.map((p) => {
+		const { hip, ax } = legOf(p);
+		return dot(sub(p, hip), ax);
+	});
+	const hem = Math.max(...down);
+	for (const [k, p] of points.entries()) {
+		const t = Math.max(0, down[k]! / hem);
+		const along = legOf(p).hip.u - down[k]!;
+		p.u += (along - p.u) * t * t * (3 - 2 * t);
+	}
+};
 // (And where his trunk alone carries each point - see skinned: for each of
 // the pieces that hold it, the piece whose frame carries it - its own, a
 // piece of his trunk; his chest, any other - and where in that frame.)
@@ -2419,19 +2443,27 @@ export const meshTrunkOf = (LOCAL: Float32Array) => {
 	// stripe down their side - see sculptGl.ts sideStripe) is painted there,
 	// their seat as his trunk is (see meshGl.ts massAt), and what his thighs
 	// hold of a point is none of his chest's. Marked (see CARRIED_MADE): the
-	// card adds nothing to it for where it was made.
+	// card adds nothing to it for where it was made. And how far down him it
+	// is, down the leg of them (see downTheLeg).
 	const P0 = REST_OF[PELVIS]!;
-	const made = meshMadeOf(LOCAL);
+	const shorts: number[] = [];
 	for (let i = m.nBare; i < m.n; i++) {
-		if (garbOf(m, i) !== GARB.shorts) {
-			continue;
+		if (garbOf(m, i) === GARB.shorts) {
+			shorts.push(i);
 		}
+	}
+	const made = meshMadeOf(LOCAL);
+	const ats = shorts.map((i) => {
 		const at = restAt(m, LOCAL, i);
-		const d = v3(
-			at.f + made[i * 3]! - P0.h.f,
-			at.s + made[i * 3 + 1]! - P0.h.s,
-			at.u + made[i * 3 + 2]! - P0.h.u,
+		return v3(
+			at.f + made[i * 3]!,
+			at.s + made[i * 3 + 1]!,
+			at.u + made[i * 3 + 2]!,
 		);
+	});
+	downTheLeg(ats);
+	for (const [k, i] of shorts.entries()) {
+		const d = sub(ats[k]!, P0.h);
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 			bone[j] = PELVIS + CARRIED_MADE;
 			local[j * 3] = dot(d, P0.a);
