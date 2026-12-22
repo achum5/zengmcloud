@@ -1044,12 +1044,14 @@ CHARLOTTE = {
             *_cha_side("fl", [(36.5, C(41.3)), (73.3, C(18.7))], 37.3, 73.3, 5.6, 13.0),
         ],
         "blocks": [
-            # Two rows of chairs along each side (behind the table and the
-            # benches on the far one), two behind each basket.
+            # Rows of chairs over all of the floor, as a photo of a full house
+            # has it (its seat views show fewer): two along each side (the far
+            # one's behind the benches and the table), seven behind each
+            # basket, back to the first of the stands.
             {"at": (51.0, 65.0), "face": 270, "w": 124.0, "rows": 2, "pitch": 3.1, "aisles": (-32.5, -9.5, 1.0, 22.5, 53.0), "aisleW": 2.6},
-            *({"at": (x, -15.1), "face": 90, "w": w, "rows": 2, "pitch": 3.1} for x, w in ((-11.0, 7.0), (4.5, 21.0), (24.0, 13.0), (33.5, 3.0), (66.5, 3.0), (76.0, 13.0), (95.5, 21.0), (113.5, 7.0))),
-            {"at": (-18.6, 24.7), "face": 0, "w": 57.0, "rows": 2, "pitch": 2.9, "aisles": (0.0,), "aisleW": 6.0},
-            {"at": (121.4, 24.7), "face": 180, "w": 57.0, "rows": 2, "pitch": 2.9, "aisles": (0.0,), "aisleW": 6.0},
+            *({"at": (x, -15.1), "face": 90, "w": w, "rows": 2, "pitch": 3.1} for x, w in ((-11.0, 7.0), (4.5, 21.0), (24.0, 13.0), (41.0, 17.0), (59.0, 17.0), (76.0, 13.0), (95.5, 21.0), (113.5, 7.0))),
+            {"at": (-14.6, 24.7), "face": 0, "w": 57.0, "rows": 7, "pitch": 3.0, "aisles": (0.0,), "aisleW": 6.0},
+            {"at": (108.6, 24.7), "face": 180, "w": 57.0, "rows": 7, "pitch": 3.0, "aisles": (0.0,), "aisleW": 6.0},
         ],
     },
 }
