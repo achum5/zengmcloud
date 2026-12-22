@@ -524,3 +524,20 @@ describe("nightShown", () => {
 		);
 	});
 });
+
+test("a college tournament's MVP story waits for its final", () => {
+	const gid = 2026_00001;
+	const story = { eid: 12, type: "award", season: 2026 };
+	const gives = (playoffs: boolean) =>
+		eventAfterLiveTipOff(
+			story,
+			{
+				games: new Map([
+					[gid, { gid, season: 2026, playoffs, teams: [{}, {}] } as any],
+				]),
+			},
+			new Map([[gid, 10]]),
+		);
+	assert.isTrue(gives(true));
+	assert.isFalse(gives(false));
+});

@@ -1,3 +1,4 @@
+import { getLiveShown } from "../../util/liveGameShown.ts";
 import { gameRank, schoolRanksNow } from "./ranks.ts";
 import { shownSchoolSid } from "./shownSchool.ts";
 import {
@@ -70,7 +71,7 @@ export const schoolNextBarGame = async (
 		return;
 	}
 	const brand = branding ?? (await brandingOf());
-	const ranks = schoolRanksNow();
+	const ranks = schoolRanksNow(await getLiveShown());
 	// (On a league with dates: its night's date, for the calendar bar.)
 	const season = g.get("season");
 	// A tournament game's seeds, in the ranks' place.
