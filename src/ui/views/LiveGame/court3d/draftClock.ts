@@ -27,6 +27,7 @@ import {
 	type DraftTable,
 	type DraftTake,
 } from "./draftStage.ts";
+import { WAITING } from "./mood.ts";
 import { bodyOf, type Body } from "./poses.ts";
 
 // THE ROOM BETWEEN PICKS (see draftStage.ts for the room, ClockStage.tsx for
@@ -107,7 +108,7 @@ export const stageOnTheClock = (
 	prospects: ClockProspect[],
 ): Pick<
 	Authored,
-	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt"
+	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt" | "mood"
 > & {
 	room: DraftRoom;
 	seated: number[];
@@ -244,6 +245,7 @@ export const stageOnTheClock = (
 					? []
 					: [sitting(kinPid(s.k, 1), s.g.otherSeat, t)]),
 			]),
+		mood: () => WAITING,
 		room: {
 			families: seated.map((s) => familyOf(s.g, s.pid, s.kid, s.table.guests)),
 			upAt: () => false,

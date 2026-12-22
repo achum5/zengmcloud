@@ -164,6 +164,7 @@ const PressStage = ({
 						eid: made.eid,
 						season: made.season,
 						team: made.team,
+						kind: made.kind,
 						players: made.players,
 					})
 				: undefined,

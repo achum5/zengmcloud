@@ -1,3 +1,4 @@
+import { SCREEN_GLSL } from "./screenLight.ts";
 import { TONE_N, toneTexture } from "./toneTable.ts";
 import {
 	cardCanvas,
@@ -147,8 +148,6 @@ const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 // The glass: mostly see-through, a little of the room's light on it.
 const GLASS: Partial<Record<BowlMaterial, number>> = { glass: 0.12, rail: 0.2 };
 const GLASS_COLOR = [0.6, 0.7, 0.75];
-// The boards: their pictures given off this bright.
-const BOARD_GLOW = 2.2;
 const EXPOSURE = 2 ** -0.3;
 // The table of colors: 33 a side, each color in stops from 2^LO to 2^HI.
 const TONE_LO = -12.47393;
@@ -300,6 +299,7 @@ uniform int uClear;
 in vec3 vAir;
 out vec4 o;
 ${TONE}
+${SCREEN_GLSL}
 void main() {
 	vec3 c;
 	float a = 1.0;
@@ -314,13 +314,13 @@ void main() {
 		float far = clamp(max(big.x, big.y) * ${(1 / LM_FADE).toFixed(4)} - 1.0, 0.0, 1.0);
 		lit = mix(t * t * uBright, vLight, far);
 	}
-	if (vMat == ${WALL}) {
-		c = texture(uWall, vUv).rgb * ${BOARD_GLOW.toFixed(2)};
-	} else if (vMat == ${RIBBON}) {
-		c = texture(uRibbon, vUv).rgb * ${BOARD_GLOW.toFixed(2)};
-	} else {
-		c = uAlbedo[vMat] * lit + uEmit[vMat];
+	if (vMat == ${WALL} || vMat == ${RIBBON}) {
+		// (The boards: their own light - see screenLight.ts.)
+		c = vMat == ${WALL} ? texture(uWall, vUv).rgb : texture(uRibbon, vUv).rgb;
+		o = vec4(screenLit(c + vAir), 1.0);
+		return;
 	}
+	c = uAlbedo[vMat] * lit + uEmit[vMat];
 	if (uClear == 1) {
 		// (Glass: a little light on it, and what is behind through it.)
 		a = uGlass[vMat];
@@ -725,15 +725,14 @@ const CARD_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 uniform sampler2D uPic;
-uniform float uGain;
 out vec4 o;
-${TONE}
+${SCREEN_GLSL}
 void main() {
 	vec4 t = texture(uPic, vUv);
 	if (t.a < 0.5) {
 		discard;
 	}
-	o = vec4(tone(t.rgb / t.a * uGain), 1.0);
+	o = vec4(screenLit(t.rgb / t.a), 1.0);
 }`;
 
 // The banners' cloth, each placed (aAt: where its pole's middle is, and
@@ -1821,7 +1820,6 @@ const quad = (
 	corners: [number, number, number][],
 	pic: PicCanvas | (() => PicCanvas),
 	slot: Slot,
-	gain: number,
 ) => {
 	const { gl } = c;
 	// (Out of sight: nothing sent to the card for it.)
@@ -1840,7 +1838,6 @@ const quad = (
 	gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
 	gl.activeTexture(gl.TEXTURE4);
 	upload(gl, slot, typeof pic === "function" ? pic() : pic);
-	gl.uniform1f(c.card.u("uGain"), gain);
 	gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
 };
 
@@ -2472,7 +2469,7 @@ const paint = (
 	gl.uniformMatrix4fv(c.card.u("uM"), false, m);
 	gl.bindVertexArray(c.cardVao);
 	if (look.score && scoreAt) {
-		quad(c, m, scoreAt, look.score.pic, c.slots.score, BOARD_GLOW);
+		quad(c, m, scoreAt, look.score.pic, c.slots.score);
 	}
 	// The banners, built in Blender, hung in the rafters.
 	if (look.banners) {
