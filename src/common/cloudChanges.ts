@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1744,
+		date: "2026-12-22",
+		text: "3D players' ankles and wrists only bend as far as real ones do. Toes point up on a player with his legs out, and heels come up when he kneels or pushes off. Before, feet could lie flat in line with the shin or fold right back on it.",
+	},
+	{
 		n: 1743,
 		date: "2026-12-22",
 		text: "3D games play out exactly the same on every device. Before, an iPhone and a computer could show the same game with players in slightly different places, now and then a different-looking play.",

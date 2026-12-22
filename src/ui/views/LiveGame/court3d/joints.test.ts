@@ -109,6 +109,19 @@ test("his joints go where a man's go", () => {
 				bones(sk.armL, body.upper, body.fore, true);
 				bones(sk.legR, body.thigh, body.shin, false);
 				bones(sk.legL, body.thigh, body.shin, false);
+				// (Nor an ankle past what an ankle does, however his foot is
+				// planned: see JOINT_MOST. Under nought, folded up.)
+				for (const { mid, end, tip } of [sk.legR, sk.legL] as Limb[]) {
+					const along =
+						((end.f - mid.f) * (tip!.f - end.f) +
+							(end.s - mid.s) * (tip!.s - end.s) +
+							(end.u - mid.u) * (tip!.u - end.u)) /
+						(len(mid, end) * len(end, tip!));
+					const opens = Math.asin(along) * (180 / Math.PI);
+					if (opens > 61 || opens < -40) {
+						note("ankle past an ankle's", `${at} ${opens.toFixed(0)}`);
+					}
+				}
 			}
 		}
 	}

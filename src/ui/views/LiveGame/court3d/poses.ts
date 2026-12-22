@@ -3071,7 +3071,7 @@ export const MOVE_BALL: Record<
 	{ inHand: InHand; down: number; f: number; s: number }
 > = {
 	front: { inHand: [0.27, 0.6], down: 0.42, f: 0.18, s: 0 },
-	legs: { inHand: [0.27, 0.6], down: 0.42, f: 0.08, s: 0.064 },
+	legs: { inHand: [0.27, 0.6], down: 0.42, f: 0.11, s: 0.064 },
 	back: { inHand: [0.36, 0.66], down: 0.5, f: -0.143, s: 0.08 },
 };
 const ON_THE_MOVE_F = 0.22;
@@ -17463,7 +17463,7 @@ export const headOf = (b: Body, q: Posed): V3 => {
 	const flex0 = b.H === TYPICAL.H ? flex : flexOf(q, TYPICAL);
 	const downR = skeletonLeg(b, q, q.hipN + flex, q.kneeN, -1, q.hipN + flex0);
 	const downL = skeletonLeg(b, q, q.hipF + flex, q.kneeF, 1, q.hipF + flex0);
-	const off = b.ankleH - Math.min(downR.end.u, downL.end.u);
+	const off = ontoFloor(b, q, downR, downL);
 	const sink = 0;
 	const { pelvis, head } = trunkOf(b, q, b.hipH + off - sink);
 	const turned =
@@ -17485,11 +17485,320 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	if (was && was.b === b) {
 		return was.sk;
 	}
-	const sk0 = skeletonOf(b, q0);
+	const sk0 = withinJoints(b, skeletonOf(b, q0));
 	const sk = q0.holdOn ? holding(b, sk0, q0.holdOn) : sk0;
 	skeletons.set(q0, { b, sk });
 	return sk;
 };
+// NO JOINT PAST WHAT A MAN'S GOES: whatever a pose, a planned foot or a
+// film's move asks of him, his skeleton as made goes over once more - the
+// last thing done to it, so nothing that draws him or takes hold of him can
+// have him any other way. "We can use genuine human biology" (Alex, 12-22).
+//
+// As measured on people: an ankle folds up toward its shin by 33 to 48
+// degrees with his weight on it (the lunge test's norms); a wrist bends by
+// 75 to 80 either way. The rest - ankles pointed (see ankleGives), knees,
+// hips, elbows, necks, waists - the poses keep inside of (joints.test.ts
+// goes over every one of them).
+export const JOINT_MOST = {
+	ankleFolds: 45,
+	ankleOpens: 60,
+	wrist: 82,
+} as const;
+// (An ankle over its foot's sole, the foot's top sloping down from it to its
+// toes: that slope.)
+const footSlope = (b: Body) => Math.atan2(b.ankleH * 0.55, b.foot * 0.72);
+
+// HIS HEEL COMES UP when his ankle can fold no further: down on one knee,
+// driving off a foot well behind him, sat deep in a crouch - up onto the
+// ball of that foot, which stays just where it was, his knee going with it
+// between his hip and his ankle. A foot up in the air drops its toes instead
+// till they'd be on the floor.
+const HEEL_STEPS = 8;
+// (Down on the floor, his toes, so much of the way they went being down.)
+const HEEL_OVER = 0.6;
+const HEEL_MORE = 10 * (Math.PI / 180);
+// (His knee nearly straight, which way its front is comes off his foot, this
+// much of it.)
+const SHIN_FRONT = 0.1;
+const TOES_BY = 0.2;
+const ankleWithin = (b: Body, l: Limb): Limb => {
+	const tip = l.tip!;
+	const e = l.end;
+	const m = l.mid;
+	const hF = tip.f - e.f;
+	const hS = tip.s - e.s;
+	const hU = tip.u - e.u;
+	const foot = Math.hypot(hF, hS, hU);
+	const shin = Math.hypot(e.f - m.f, e.s - m.s, e.u - m.u);
+	const dF = (e.f - m.f) / shin;
+	const dS = (e.s - m.s) / shin;
+	const dU = (e.u - m.u) / shin;
+	const hd = hF * dF + hS * dS + hU * dU;
+	const folds = Math.PI / 2 + JOINT_MOST.ankleFolds * RAD - footSlope(b);
+	// The front of his shin: the way his thigh comes down to his knee, square
+	// to it. An ankle folds and opens in that plane, and only its way - so a
+	// foot folded clean back along his shin comes down round its front.
+	const tF = m.f - l.root.f;
+	const tS = m.s - l.root.s;
+	const tU = m.u - l.root.u;
+	const thigh = Math.hypot(tF, tS, tU);
+	const td = (tF * dF + tS * dS + tU * dU) / thigh;
+	const q = SHIN_FRONT / foot;
+	let nF = tF / thigh - dF * td + (hF - dF * hd) * q;
+	let nS = tS / thigh - dS * td + (hS - dS * hd) * q;
+	let nU = tU / thigh - dU * td + (hU - dU * hd) * q;
+	if (
+		hd >= Math.cos(folds) * foot &&
+		hd <= Math.sin(JOINT_MOST.ankleOpens * RAD) * foot &&
+		hF * nF + hS * nS + hU * nU >= 0
+	) {
+		return l;
+	}
+	const nl = Math.hypot(nF, nS, nU);
+	if (nl < 1e-6) {
+		return l;
+	}
+	nF /= nl;
+	nS /= nl;
+	nU /= nl;
+	if (hd > 0) {
+		// Opened too far, his foot come down out in front of him: his toes up,
+		// down on his heel. (Clean in line with his shin, up by its front.)
+		const pF = hF / foot - (dF * hd) / foot;
+		const pS = hS / foot - (dS * hd) / foot;
+		const pU = hU / foot - (dU * hd) / foot;
+		const w = Math.max(0, TOES_BY - Math.hypot(pF, pS, pU));
+		const pl = Math.hypot(pF + nF * w, pS + nS * w, pU + nU * w) || 1;
+		const out = (Math.cos(JOINT_MOST.ankleOpens * RAD) * foot) / pl;
+		const along = Math.sin(JOINT_MOST.ankleOpens * RAD) * foot;
+		return {
+			root: l.root,
+			mid: m,
+			end: e,
+			tip: v3(
+				e.f + dF * along + (pF + nF * w) * out,
+				e.s + dS * along + (pS + nS * w) * out,
+				e.u + dU * along + (pU + nU * w) * out,
+			),
+		};
+	}
+	const hn = hF * nF + hS * nS + hU * nU;
+	const floor = Math.min(tip.u, b.ankleR);
+	const down = (by: number): Limb => {
+		const c = Math.cos(by);
+		const sn = Math.sin(by);
+		const n1 = hn * c + -hd * sn - hn;
+		const d1 = hd * c + hn * sn - hd;
+		const t = v3(
+			tip.f + nF * n1 + dF * d1,
+			tip.s + nS * n1 + dS * d1,
+			tip.u + nU * n1 + dU * d1,
+		);
+		// (What the floor has them back up by, his heel comes up by - his foot
+		// back over where its toes were, down on the floor.)
+		const up = Math.max(0, floor - t.u);
+		if (up === 0) {
+			return { root: l.root, mid: m, end: e, tip: t };
+		}
+		const wF = tip.f - t.f;
+		const wS = tip.s - t.s;
+		const wU = tip.u - t.u;
+		const back = Math.min(1, up / (Math.hypot(wF, wS, wU) * HEEL_OVER));
+		const end = v3(e.f + wF * back, e.s + wS * back, e.u + up);
+		return {
+			root: l.root,
+			mid: kneeFor(l, end, thigh, shin),
+			end,
+			tip: v3(t.f + wF * back, t.s + wS * back, t.u + up),
+		};
+	};
+	// How far past what it folds he has it there.
+	const over = (at: Limb) => {
+		const aF = at.tip!.f - at.end.f;
+		const aS = at.tip!.s - at.end.s;
+		const aU = at.tip!.u - at.end.u;
+		const c =
+			(aF * (at.end.f - at.mid.f) +
+				aS * (at.end.s - at.mid.s) +
+				aU * (at.end.u - at.mid.u)) /
+			(foot * shin);
+		const round = Math.acos(Math.max(-1, Math.min(1, c)));
+		return (
+			(aF * nF + aS * nS + aU * nU < 0 ? 2 * Math.PI - round : round) - folds
+		);
+	};
+	// Down till it folds no further than that: about a degree for each - but
+	// on the floor less at first, his shin coming round with it. So closed in
+	// on from either side.
+	let lo = 0;
+	let loBy = over(l);
+	let hi = loBy + HEEL_MORE;
+	let at = down(hi);
+	let hiBy = over(at);
+	if (hiBy > 0) {
+		lo = hi;
+		loBy = hiBy;
+		hi = 2 * hi;
+		at = down(hi);
+		hiBy = over(at);
+	}
+	for (let i = 0; i < HEEL_STEPS && hiBy < -1e-3; i++) {
+		const by = lo + ((hi - lo) * loBy) / (loBy - hiBy);
+		const tried = down(by);
+		const left = over(tried);
+		if (Math.abs(left) < 1e-3) {
+			return tried;
+		}
+		if (left > 0) {
+			lo = by;
+			loBy = left;
+			// (In from this side: the far one's pull on it halved.)
+			hiBy /= 2;
+		} else {
+			hi = by;
+			hiBy = left;
+			loBy /= 2;
+			at = tried;
+		}
+	}
+	return at;
+};
+// His knee for his ankle there: both bones as long, out the way it was.
+const kneeFor = (l: Limb, end: V3, thigh: number, shin: number): V3 => {
+	const r = l.root;
+	const kF = end.f - r.f;
+	const kS = end.s - r.s;
+	const kU = end.u - r.u;
+	const d = Math.max(1e-6, Math.hypot(kF, kS, kU));
+	const along = (thigh * thigh - shin * shin + d * d) / (2 * d);
+	const out = Math.sqrt(Math.max(0, thigh * thigh - along * along));
+	const mF = l.mid.f - r.f;
+	const mS = l.mid.s - r.s;
+	const mU = l.mid.u - r.u;
+	const on = (mF * kF + mS * kS + mU * kU) / (d * d);
+	const pF = mF - kF * on;
+	const pS = mS - kS * on;
+	const pU = mU - kU * on;
+	const p = Math.max(1e-6, Math.hypot(pF, pS, pU));
+	return v3(
+		r.f + (kF * along) / d + (pF * out) / p,
+		r.s + (kS * along) / d + (pS * out) / p,
+		r.u + (kU * along) / d + (pU * out) / p,
+	);
+};
+// His hand no further round from his forearm than a wrist bends.
+const wristWithin = (l: Limb): Limb => {
+	const tip = l.tip;
+	if (!tip) {
+		return l;
+	}
+	const aF = l.end.f - l.mid.f;
+	const aS = l.end.s - l.mid.s;
+	const aU = l.end.u - l.mid.u;
+	const hF = tip.f - l.end.f;
+	const hS = tip.s - l.end.s;
+	const hU = tip.u - l.end.u;
+	const a = Math.hypot(aF, aS, aU);
+	const h = Math.hypot(hF, hS, hU);
+	const c = (aF * hF + aS * hS + aU * hU) / (a * h || 1);
+	const most = Math.cos(JOINT_MOST.wrist * RAD);
+	if (c >= most) {
+		return l;
+	}
+	// (Round toward it, the same way bent.)
+	const pF = hF / h - (aF / a) * c;
+	const pS = hS / h - (aS / a) * c;
+	const pU = hU / h - (aU / a) * c;
+	const p = Math.hypot(pF, pS, pU);
+	if (p < 1e-6) {
+		return l;
+	}
+	const along = (most * h) / a;
+	const out = (Math.sqrt(1 - most * most) * h) / p;
+	return {
+		...l,
+		tip: v3(
+			l.end.f + aF * along + pF * out,
+			l.end.s + aS * along + pS * out,
+			l.end.u + aU * along + pU * out,
+		),
+	};
+};
+const withinJoints = (b: Body, sk: Skeleton): Skeleton => {
+	const legR = sk.legR.tip ? ankleWithin(b, sk.legR) : sk.legR;
+	const legL = sk.legL.tip ? ankleWithin(b, sk.legL) : sk.legL;
+	const armR = wristWithin(sk.armR);
+	const armL = wristWithin(sk.armL);
+	return legR === sk.legR &&
+		legL === sk.legL &&
+		armR === sk.armR &&
+		armL === sk.armL
+		? sk
+		: { ...sk, legR, legL, armR, armL };
+};
+// HOW FAR AN ANKLE GIVES. A foot is set level (or pointed so far down from
+// level: see skeletonOf) whichever way the shin comes down to it - right
+// stood on it, but an ankle opens only so far from square: ANKLE_OPENS, as
+// far as a foot points. With his shin out in front of him past that, the
+// foot comes up off its sole onto its heel; and lying along the floor, a
+// table, a bench, nothing under his toes to push them down, it hangs near
+// square with his shin (ANKLE_RESTS), his toes up and a little out. (Flat on
+// the table in line with his shins, 12-22: "Ankles do not bend like that",
+// Alex.)
+const ANKLE_OPENS = POINT * (Math.PI / 180);
+const ANKLE_RESTS = 16 * (Math.PI / 180);
+// (His shin so far out from straight down as his foot starts to come to
+// rest so, and as it is there; and how far out his toes fall then.)
+const SHIN_OUT = [50 * (Math.PI / 180), 80 * (Math.PI / 180)] as const;
+const TOES_OUT = 14 * (Math.PI / 180);
+const shinOut = (l: Limb) => Math.atan2(l.end.f - l.mid.f, l.mid.u - l.end.u);
+const restsBy = (out: number) =>
+	smoothIn((out - SHIN_OUT[0]) / (SHIN_OUT[1] - SHIN_OUT[0]));
+// (How far the foot, pointed `point` down from level, is brought up.)
+const comesUp = (out: number, point: number) =>
+	Math.max(
+		0,
+		out + point - (ANKLE_OPENS + (ANKLE_RESTS - ANKLE_OPENS) * restsBy(out)),
+	);
+const ankleGives = (l: Limb, point: number, side: 1 | -1) => {
+	const out = shinOut(l);
+	const up = comesUp(out, point);
+	if (up === 0) {
+		return;
+	}
+	const tip = l.tip!;
+	const f = tip.f - l.end.f;
+	const u = tip.u - l.end.u;
+	const c = Math.cos(up);
+	const sn = Math.sin(up);
+	const along = f * c - u * sn;
+	const high = f * sn + u * c;
+	const fall = TOES_OUT * restsBy(out);
+	tip.f = l.end.f + along;
+	tip.s += side * high * Math.sin(fall);
+	tip.u = l.end.u + high * Math.cos(fall);
+};
+// How high his ankle is with that foot down: on its sole, his ankle's
+// height - or, up off it, on the round of its heel, so far behind his ankle
+// (HEEL_BACK of his foot, his shoe's).
+const HEEL_BACK = 0.3;
+const ankleOver = (b: Body, l: Limb, toe: number) => {
+	const point = Math.min(1, toe) * POINT * (Math.PI / 180);
+	const up = comesUp(shinOut(l), point) - point;
+	return up <= 0
+		? b.ankleH
+		: Math.max(
+				b.ankleH,
+				b.ankleH * Math.cos(up) + b.foot * HEEL_BACK * Math.sin(up),
+			);
+};
+// Down onto the floor: so far up or down for the lower foot to be on it.
+const ontoFloor = (b: Body, q: Posed, r: Limb, l: Limb) =>
+	Math.max(
+		ankleOver(b, r, q.toe + q.toeN) - r.end.u,
+		ankleOver(b, l, q.toe + q.toeF) - l.end.u,
+	);
 const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	if (q.moved) {
 		return movedSkeleton(b, q, q.moved);
@@ -17502,7 +17811,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 	// Down onto the floor: the lower ankle sits at ankle height. (Stepping
 	// on his own feet, his hips ride as his stride has them, as much as it
 	// does: see strideHips.)
-	const lower = b.ankleH - Math.min(downR.end.u, downL.end.u);
+	const lower = ontoFloor(b, q, downR, downL);
 	const ride = q.feetAt ? q.hips : undefined;
 	const off = ride
 		? lower +
@@ -17550,6 +17859,7 @@ const skeletonOf = (b: Body, q: Posed): Skeleton => {
 			l.end.s,
 			flat + (l.end.u - toe - flat) * Math.sin(point),
 		);
+		ankleGives(l as Limb, point, side === 0 ? -1 : 1);
 	}
 	// His legs turned under him, round his hips - each with its own turn on
 	// top.
