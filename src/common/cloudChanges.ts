@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1819,
+		date: "2026-12-22",
+		text: "The X that closes the Nightly Recap, its video and a few other pop-ups shows up white again in the dark theme, instead of black on black.",
+	},
+	{
 		n: 1818,
 		date: "2026-12-22",
 		text: "Daily Schedule: the Final tab on a card stays readable when your mouse is on it.",

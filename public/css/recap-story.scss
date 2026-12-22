@@ -121,6 +121,13 @@
 	}
 }
 
+// The cross, as bright as the button beside it.
+.rs-story .sr-head .btn-close,
+.rs-pop-head .btn-close {
+	--bs-btn-close-opacity: 0.8;
+	--bs-btn-close-hover-opacity: 1;
+}
+
 // The whole recap video, popped out over the page.
 .rs-pop {
 	position: fixed;
