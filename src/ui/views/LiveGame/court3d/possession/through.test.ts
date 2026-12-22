@@ -687,12 +687,16 @@ describe("on through the catch", () => {
 					// Idle dribbling before the first step can fund the entire chain.
 					const delayed = structuredClone(chain);
 					delayed.moves[0]!.t0 = 300;
-					for (const boundary of ["catch", "possession", "move"]) {
+					for (const boundary of ["catch", "possession", "move", "quiet", "flash"]) {
 						const busy = structuredClone(delayed);
 						const sequence = structuredClone(ball);
 						const initial = busy.moves[0]!;
 						if (boundary === "catch") {
 							busy.acts.unshift(act(0, 300, "catch"));
+						} else if (boundary === "quiet" || boundary === "flash") {
+							busy.acts.unshift(act(0, 500, "catch", {
+								[boundary]: true, jump: [0.1, 0.6, 1.4],
+							}));
 						} else if (boundary === "possession") {
 							sequence[0]!.t0 = 300;
 						} else {

@@ -3547,6 +3547,15 @@ const driveTurn = (a: Move, b: Move) => {
 const driveTurnLimit = (dot: number) =>
 	dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
 
+// Quiet and flash actions release the feet at touchdown. Only their
+// grounded recovery may be borrowed to accelerate into a pull-up.
+const driveFreeAt = (act: Act) => {
+	if (!act.flash && !act.quiet) {
+		return act.t1;
+	}
+	return act.jump ? jumpLanding(act) : -Infinity;
+};
+
 // A drive starting from rest may use idle time on the same spot, but
 // never time belonging to a prior move, another possession or an action.
 const driveStart = (tr: Track, index: number, move: Move, start: number) => {
@@ -3557,8 +3566,8 @@ const driveStart = (tr: Track, index: number, move: Move, start: number) => {
 	}
 	let earliest = Math.max(start, prev?.t1 ?? 0);
 	for (const act of tr.acts) {
-		if (!act.flash && !act.quiet && act.t0 < move.t0) {
-			earliest = Math.max(earliest, act.t1);
+		if (act.t0 < move.t0) {
+			earliest = Math.max(earliest, driveFreeAt(act));
 		}
 	}
 	return Math.min(earliest, move.t0);
@@ -3576,8 +3585,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			turn === undefined || move.anim !== "dribble" || move.steady ||
 			move.face !== undefined || move.v1 !== next.v0 ||
 			next.v0 > driveTurnLimit(turn) || move.t0 < start ||
-			tr.acts.some((act) => !act.flash && !act.quiet &&
-				act.t0 < move.t1 && act.t1 > move.t0)
+			tr.acts.some((act) => act.t0 < move.t1 && driveFreeAt(act) > move.t0)
 		) {
 			break;
 		}
@@ -3831,7 +3839,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				Math.hypot(e.to.x - rim.x, e.to.y - rim.y) > DRIVE_NEAR ||
 				cos < DRIVE_AT ||
 				// (Nothing of his on meanwhile that the run is laid round.)
-				tr.acts.some((a) => !a.flash && !a.quiet && a.t0 < t1 && a.t1 > m.t0)
+				tr.acts.some((a) => a.t0 < t1 && driveFreeAt(a) > m.t0)
 			) {
 				i = j;
 				continue;
