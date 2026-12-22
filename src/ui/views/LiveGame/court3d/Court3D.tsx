@@ -1994,18 +1994,18 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
-// HELD BACK: the rest of a game built beside its picture. The phone's memory
-// test (tools/court3d-memory/budget.ts gate) had the tab at 1,611 to 1,833 MB
-// at most over seven runs of it, whether one part or five were in first - its
-// line 1,780 - and 1,437 to 1,570 with the game built whole first. So whole
-// first, till a builder and the page beside it hold less. 2026-12-22.
-const BUILDS_BESIDE: boolean = false;
-// (And `handOver`: told once the court is on the page.)
+// (And `handOver`: told once the court is on the page - `goOn`, that it isn't
+// yet, though there is enough of the game for it.)
 const useBuiltFirst = (
 	p: Props,
 	join: ClockJoin | undefined,
-): { building: number | undefined; handOver: () => void } => {
+): {
+	building: number | undefined;
+	handOver: () => void;
+	goOn: () => void;
+} => {
 	const theCourtsNow = useRef<(() => void) | undefined>(undefined);
+	const goesOn = useRef<(() => void) | undefined>(undefined);
 	const { gender } = useLocal(["gender"]);
 	const gid: number | undefined = p.boxScore?.gid;
 	const wanted = () => (firstWanted(p) ? buildFirstHere() : undefined);
@@ -2028,20 +2028,18 @@ const useBuiltFirst = (
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
 		// (The part its picture can start on: this one, or - Key Plays - the
 		// last of those its reel is picked from first. The last there is, on a
-		// phone with no room to build beside it: every one, for now - see
-		// BUILDS_BESIDE.)
-		const through =
-			BUILDS_BESIDE && buildsBesideHere()
-				? Math.max(
-						at,
-						readyPartOf(
-							parts,
-							readyLineOf(p.events, {
-								keyReel: !p.condensed && !!p.keyPlays?.settings.on,
-							}),
-						) ?? 0,
-					)
-				: parts.length - 1;
+		// phone with no room to build beside it.)
+		const through = buildsBesideHere()
+			? Math.max(
+					at,
+					readyPartOf(
+						parts,
+						readyLineOf(p.events, {
+							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
+						}),
+					) ?? 0,
+				)
+			: parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
@@ -2050,6 +2048,7 @@ const useBuiltFirst = (
 		// builders as many as it has room for - see stageCourt.ts SIDE BY
 		// SIDE.)
 		const unwatch = watchMemory();
+		let far = through;
 		void stageFirst(
 			courtInputOf(p.events, p.boxScore, gender),
 			at,
@@ -2059,7 +2058,7 @@ const useBuiltFirst = (
 				}
 			},
 			ac.signal,
-			through,
+			() => far,
 		).then((how) => {
 			if (ac.signal.aborted) {
 				return;
@@ -2071,10 +2070,16 @@ const useBuiltFirst = (
 						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
 						: `game ${gid} not built first: staged beside the picture after all`,
 			);
-			// (Kept for the court till it is on the page - its lead-in may have a
-			// way to go. And nothing more of it begun till the court asks for
-			// it, its own start first: see stageCourt.ts START ORDER.)
+			// (Kept for the court till it is on the page: its lead-in may have a
+			// way to go, and the game goes on being built under it, nothing of the
+			// 3D there yet. Then no more of it begun till the court asks for it,
+			// its own start first: see stageCourt.ts START ORDER.)
+			goesOn.current = () => {
+				far = Infinity;
+				stagingWantsMore();
+			};
 			theCourtsNow.current = () => {
+				far = through;
 				up();
 				unwatch();
 				setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
@@ -2083,6 +2088,7 @@ const useBuiltFirst = (
 		});
 		return () => {
 			theCourtsNow.current = undefined;
+			goesOn.current = undefined;
 			ac.abort();
 			up();
 			unwatch();
@@ -2092,10 +2098,15 @@ const useBuiltFirst = (
 	const handOver = useCallback(() => {
 		theCourtsNow.current?.();
 		theCourtsNow.current = undefined;
+		goesOn.current = undefined;
+	}, []);
+	const goOn = useCallback(() => {
+		goesOn.current?.();
 	}, []);
 	return {
 		building: st.gid === gid ? st.at : wanted() ? 0 : undefined,
 		handOver,
+		goOn,
 	};
 };
 
@@ -2153,7 +2164,7 @@ const Court3D = (props: Props) => {
 		() => (clock && events ? makeClockJoin(clock, events) : undefined),
 		[clock, events],
 	);
-	const { building, handOver } = useBuiltFirst(props, join);
+	const { building, handOver, goOn } = useBuiltFirst(props, join);
 	const gid: number | undefined = props.boxScore?.gid;
 	// (On the league's clock: how long it took to come up - its first part in
 	// and its picture up. See clockJoin.ts.)
@@ -2191,8 +2202,10 @@ const Court3D = (props: Props) => {
 	useEffect(() => {
 		if (courtOn) {
 			handOver();
+		} else if (building === undefined) {
+			goOn();
 		}
-	}, [courtOn, handOver, gid]);
+	}, [courtOn, building, handOver, goOn, gid]);
 	const whole = front.kind === "whole";
 	const ready = front.alone ? building === undefined : front.ready;
 	const skip = () => {

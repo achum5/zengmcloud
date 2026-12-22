@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1747,
+		date: "2026-12-22",
+		text: "3D games on phones are ready much sooner. Skip shows up once the first part of the game is built, not the whole game, and the rest is built behind the lead-in or while you watch.",
+	},
+	{
 		n: 1746,
 		date: "2026-12-22",
 		text: "3D games come on like a TV broadcast, in one go: the city from the air, the matchup, the story cards, the title, then two team-color doors that open on the arena. Phones get their game ready behind it, and computers get the same lead-in. Skip shows up as soon as the game is ready and goes straight to the tip.",
