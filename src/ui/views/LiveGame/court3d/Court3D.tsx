@@ -89,7 +89,7 @@ import {
 	watchPageGone,
 } from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
-import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
+import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
@@ -1430,6 +1430,7 @@ const CourtHere = ({
 		until,
 		picks,
 		numPeriods: boxScore?.numPeriods,
+		gender,
 		foulsUntilBonus: boxScore?.foulsUntilBonus,
 		spread: typeof spread === "number" ? spread : undefined,
 		neutralSite,
@@ -2026,20 +2027,9 @@ const useBuiltFirst = (
 			? join(roomNow(), undefined, joinTakes(joinUsual()))
 			: parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
-		// (The part its picture can start on: this one, or - Key Plays - the
-		// last of those its reel is picked from first. The last there is, on a
-		// phone with no room to build beside it.)
-		const through = buildsBesideHere()
-			? Math.max(
-					at,
-					readyPartOf(
-						parts,
-						readyLineOf(p.events, {
-							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
-						}),
-					) ?? 0,
-				)
-			: parts.length - 1;
+		// (Its picture can start on this one. The last there is, on a phone
+		// with no room to build beside it.)
+		const through = buildsBesideHere() ? at : parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
