@@ -272,6 +272,9 @@ export type PlayerState = {
 	pid: number;
 	team: Side;
 	shown: boolean;
+	// Between two moments worked out (see poseBeat.ts): the one he is on his
+	// way to - what his body is posed as.
+	next?: PlayerState;
 	// Where his feet are, as planned step by step (the new possession sim's
 	// men - see footsteps): on the floor, how far up, which way each points,
 	// how far up onto its toes. His legs reach for them (see poses.ts

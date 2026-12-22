@@ -12,6 +12,7 @@ import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import type { BoardPic } from "../jumbotron.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
+import { PerGame, putOn } from "./turns.ts";
 
 // THE BOARD OVER CENTER COURT, BUILT IN BLENDER (see
 // tools/court3d-arena/scoreboard.py) - its housing, the bezels round its
@@ -302,6 +303,11 @@ export type BoardGl = {
 	vao: WebGLVertexArrayObject;
 	data: BoardData;
 	light: WebGLTexture;
+	// What each game on the card has on its screens.
+	screens: PerGame<Screens>;
+	lost: boolean;
+};
+type Screens = {
 	atlas: WebGLTexture;
 	regions: Region[];
 	// The page's picture each region is painted on before it is sent up.
@@ -311,7 +317,6 @@ export type BoardGl = {
 	// Mipmaps to be made again (something sent up since).
 	stale: boolean;
 	owner?: object;
-	lost: boolean;
 };
 
 type Shared = {
@@ -391,9 +396,23 @@ const start = (
 		gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
 		gl.BROWSER_DEFAULT_WEBGL,
 	);
+	const b: BoardGl = {
+		prog,
+		vao,
+		data,
+		light,
+		screens: new PerGame(),
+		lost: false,
+	};
+	gl.canvas.addEventListener?.("webglcontextlost", () => {
+		b.lost = true;
+	});
+	return b;
+};
 
-	// The atlas: room on the card for all its pictures at once, black till
-	// each is painted (its colors read back as light: sRGB).
+// The atlas: room on the card for all its pictures at once, black till
+// each is painted (its colors read back as light: sRGB).
+const screensOnto = (gl: WebGL2RenderingContext, data: BoardData): Screens => {
 	const [aw, ah] = data.atlas;
 	const atlas = gl.createTexture();
 	gl.bindTexture(gl.TEXTURE_2D, atlas);
@@ -406,11 +425,8 @@ const start = (
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-	const b: BoardGl = {
-		prog,
-		vao,
-		data,
-		light,
+	putOn(gl, () => gl.deleteTexture(atlas));
+	return {
 		atlas,
 		// (The score's first: what is seen to be behind soonest.)
 		regions: Object.entries(data.regions)
@@ -419,13 +435,10 @@ const start = (
 		scratch: new Map(),
 		boxes: new Map(),
 		stale: false,
-		lost: false,
 	};
-	gl.canvas.addEventListener?.("webglcontextlost", () => {
-		b.lost = true;
-	});
-	return b;
 };
+const screensOf = (gl: WebGL2RenderingContext, b: BoardGl): Screens =>
+	b.screens.get(gl) ?? b.screens.set(gl, screensOnto(gl, b.data));
 
 const cards = new WeakMap<
 	WebGL2RenderingContext,
@@ -514,7 +527,7 @@ export const boardInSight = (m: Float32Array, b: BoardGl): boolean => {
 const SENT_MOST = 2;
 const sendUp = (
 	gl: WebGL2RenderingContext,
-	b: BoardGl,
+	b: Screens,
 	ctx: PicPen,
 	x: number,
 	y: number,
@@ -535,16 +548,17 @@ const sendUp = (
 		new Uint8Array(px.buffer, px.byteOffset, px.byteLength),
 	);
 };
-const boardMips = (gl: WebGL2RenderingContext, b: BoardGl) => {
+const boardMips = (gl: WebGL2RenderingContext, b: Screens) => {
 	gl.bindTexture(gl.TEXTURE_2D, b.atlas);
 	gl.generateMipmap(gl.TEXTURE_2D);
 	b.stale = false;
 };
 export const boardPaint = (
 	gl: WebGL2RenderingContext,
-	b: BoardGl,
+	board: BoardGl,
 	look: BoardLook,
 ): number => {
+	const b = screensOf(gl, board);
 	let sent = 0;
 	if (b.owner !== look.owner) {
 		b.owner = look.owner;
@@ -636,8 +650,9 @@ export const boardDraw = (
 	cam: Camera,
 ) => {
 	const { data, prog } = b;
-	if (b.stale) {
-		boardMips(gl, b);
+	const screens = screensOf(gl, b);
+	if (screens.stale) {
+		boardMips(gl, screens);
 	}
 	gl.enable(gl.DEPTH_TEST);
 	gl.depthFunc(gl.LEQUAL);
@@ -659,7 +674,7 @@ export const boardDraw = (
 	gl.bindTexture(gl.TEXTURE_2D, b.light);
 	gl.uniform1i(prog.u("uLight"), 1);
 	gl.activeTexture(gl.TEXTURE2);
-	gl.bindTexture(gl.TEXTURE_2D, b.atlas);
+	gl.bindTexture(gl.TEXTURE_2D, screens.atlas);
 	gl.uniform1i(prog.u("uAtlas"), 2);
 	gl.bindVertexArray(b.vao);
 	gl.drawElements(

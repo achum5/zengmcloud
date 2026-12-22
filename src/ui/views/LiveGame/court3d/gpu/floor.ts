@@ -21,6 +21,7 @@ import type { Painter } from "../painter.ts";
 import type { FrameItem } from "../scene.ts";
 import { attrib, buffer, compile, css, readFrom, type Prog } from "./gl.ts";
 import { sendPicture } from "./cardSize.ts";
+import { ByMaker } from "./turns.ts";
 
 // THE FLOOR ROUND THE COURT ON THE GRAPHICS CARD (see scene.ts dressFloor,
 // told the same as the page's drawing is - painter.ts): each piece, as it
@@ -86,7 +87,7 @@ export type FloorGl = {
 	data: Float32Array;
 	n: number;
 	runs: Run[];
-	pics: WeakMap<PicCanvas, WebGLTexture>;
+	pics: ByMaker<PicCanvas, WebGLTexture>;
 	white: WebGLTexture;
 	// A pool of shadow (see floorPools), made the first time.
 	pool?: WebGLTexture;
@@ -136,7 +137,7 @@ export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 		data: new Float32Array(room * STRIDE),
 		n: 0,
 		runs: [],
-		pics: new WeakMap(),
+		pics: new ByMaker(),
 		white,
 		most: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
 		lines: linesOnto(gl, prog),
@@ -197,7 +198,7 @@ const picOf = (
 	img: PicCanvas,
 	planed: boolean,
 ): WebGLTexture | undefined => {
-	let t = fl.pics.get(img);
+	let t = fl.pics.get(gl, img);
 	if (!t) {
 		if (!drawableNow(img)) {
 			return undefined;
@@ -232,15 +233,10 @@ const picOf = (
 			},
 			{ mips: planed },
 		);
-		fl.pics.set(img, t);
-		// (Let go of here too once the page is done with it - see letGo.ts.)
 		const made = t;
-		onCard(gl, img, () => {
-			if (fl.pics.get(img) === made) {
-				fl.pics.delete(img);
-				gl.deleteTexture(made);
-			}
-		});
+		fl.pics.put(gl, img, t, () => gl.deleteTexture(made));
+		// (Let go of here too once the page is done with it - see letGo.ts.)
+		onCard(gl, img, () => fl.pics.drop(img));
 		sentToCard(img);
 	}
 	return t;

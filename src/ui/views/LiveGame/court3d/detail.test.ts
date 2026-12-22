@@ -387,11 +387,14 @@ describe("3D: step of detail", () => {
 		// made for the lean step - nothing of the Blender crowd asked for.)
 		assert.strictEqual(detailAt().at, 0);
 		assert.isFalse(detailNow().crowd);
-		// (Two courts up, one gone: the other's step as it was.)
+		// (Several courts up: no step climbed while they are, all of them at
+		// the plainest. One of them gone, the last climbs as any game does.)
 		const a = detailFromBottom();
 		const b = detailFromBottom();
 		climb(performance.now(), 2);
+		assert.strictEqual(detailAt().at, 0);
 		a();
+		climb(performance.now(), 2);
 		assert.strictEqual(detailAt().at, 2);
 		b();
 		assert.strictEqual(detailAt().at, 0);

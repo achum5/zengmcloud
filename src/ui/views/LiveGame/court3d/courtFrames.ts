@@ -38,9 +38,11 @@ import {
 	makeFine,
 	makeResolution,
 	sizeCanvas,
+	layAt,
 	sizeCard,
 } from "./resolution.ts";
 import { FAST, makePace } from "./pace.ts";
+import { joinPoseBeat, makeShown } from "./poseBeat.ts";
 import { makeScreenBeat, USUAL_BEAT_MS } from "./screenBeat.ts";
 import { makeFarm } from "./farm.ts";
 import { makeScratch, makeSpriteCache, releaseSprites } from "./sprite.ts";
@@ -58,6 +60,9 @@ import { crowdFacesComing } from "./crowdFaces.ts";
 import { pictureHeldOnHeads } from "./faces.ts";
 import {
 	dropGpu,
+	gameShown,
+	gameSized,
+	shownDirect,
 	fineLetGo,
 	type GpuScene,
 	gpuScene,
@@ -97,7 +102,7 @@ import {
 } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
-import { countCardBy } from "./held.ts";
+import { countCard } from "./held.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import {
 	menAhead,
@@ -890,14 +895,61 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	const glCount = meter && gpu ? glCounted(gpu.gl) : undefined;
 	// (What it keeps on the card, for the count of what the 3D holds - see
 	// held.ts.)
-	const cardCount = glCount ? () => glCount.held : undefined;
-	if (cardCount) {
-		countCardBy(cardCount);
-	}
+	const uncounted = glCount && countCard(glCount.held);
 	if (gpu && meter) {
 		gpu.fences = true;
 	}
+	// (Its picture's size there, and the canvas it is shown on, how big it is
+	// laid on the page - see showOn.)
+	const sheet = { width: 0, height: 0 };
 	const gpuLaid = { w: 0, h: 0 };
+	let shownOn: { canvas: PicCanvas; w: number; h: number } | undefined;
+	// THE CANVAS THE GAME IS SHOWN ON, drawn on the card: the card's own, or -
+	// others drawn on it too - today's, its picture copied there each frame
+	// (see gpu/scene.ts shownDirect). Made ready as its frame is drawn:
+	// another game may have come up on the card, or left it, since that was
+	// worked out.
+	const showOn = (
+		card: GpuScene,
+		canvas: PicCanvas,
+		size: { w: number; h: number },
+		fw: number,
+		fh: number,
+	): PicCanvas | undefined => {
+		const gpuCanvas = gpuRef.current;
+		const direct = shownDirect(card, gpuCanvas);
+		gameSized(card, fw, fh);
+		if (heard.cardSaid !== direct) {
+			heard.cardSaid = direct;
+			say({ k: "card", on: direct });
+		}
+		const on = direct ? gpuCanvas! : canvas;
+		if (
+			shownOn?.canvas !== on ||
+			shownOn.w !== size.w ||
+			shownOn.h !== size.h
+		) {
+			shownOn = { canvas: on, w: size.w, h: size.h };
+			layAt(on, size.w, size.h, direct ? layCard : layToday);
+			smoothly(canvas, !direct);
+			if (direct) {
+				// (Out of sight under it: none of its pixels kept.)
+				canvas.width = 1;
+				canvas.height = 1;
+			}
+			// (Laid afresh, if today's drawing is wanted again.)
+			laid.w = 0;
+			laid.h = 0;
+		}
+		if (direct) {
+			return undefined;
+		}
+		if (canvas.width !== fw || canvas.height !== fh) {
+			canvas.width = fw;
+			canvas.height = fh;
+		}
+		return canvas;
+	};
 	// Hands off the page's own thread to make new pictures on, where the
 	// device has them (see farm.ts).
 	const farm =
@@ -930,6 +982,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let wholeSeen = -Infinity;
 	// (When the last frame was shown, paused or not.)
 	let lastShownAt: number | undefined;
+	const smoothly = (canvas: PicCanvas, on: boolean) => {
+		if ("style" in canvas) {
+			canvas.style.imageRendering = on ? "auto" : "pixelated";
+		}
+	};
+	// How often everybody in it is worked out, and shown between (see
+	// poseBeat.ts).
+	const poses = joinPoseBeat(touch);
+	const shown = makeShown<ReturnType<typeof crewAt>>();
+	let shownTl: CourtTimeline | undefined;
 	// How often it is drawn (see pace.ts) - and whether this frame says
 	// anything about how fast the device draws (not held back, paused).
 	const pacing = makePace(performance.now() + 1500, touch);
@@ -1530,17 +1592,19 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			warm.from ??= now;
 			s.keyHold = now;
 		}
-		const gpuCanvas = gpuRef.current;
-		if (gpuCanvas && heard.cardSaid !== !!card) {
-			heard.cardSaid = !!card;
-			say({ k: "card", on: !!card });
+		if (!card && gpuRef.current && heard.cardSaid !== false) {
+			heard.cardSaid = false;
+			say({ k: "card", on: false });
+		}
+		if (!card && shownOn) {
+			shownOn = undefined;
+			smoothly(canvas, false);
 		}
 		// The picture: fine (see resolution.ts), each of its pixels a whole
 		// number of the screen's - on the card, as fine as the screen.
-		const { art, dpr, fw, fh } =
-			card && gpuCanvas
-				? sizeCard(gpuCanvas, pc.size, cardRes, gpuLaid, touch, layCard)
-				: sizeCanvas(canvas, pc.size, res, laid, layToday);
+		const { art, dpr, fw, fh } = card
+			? sizeCard(sheet, pc.size, cardRes, gpuLaid, touch)
+			: sizeCanvas(canvas, pc.size, res, laid, layToday);
 
 		const replay = s.replay;
 		// Cut to (on to the next key play, back into a replay, on past
@@ -1566,62 +1630,96 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			staging && !scene && p.pregame
 				? warmupMoment(p.pregame, s.t, bodyOfPid)
 				: undefined;
-		const staged = scene
-			? scene.moment
-			: warmUp
-				? warmUp
-				: momentAt(
-						tl,
-						at,
-						game.roster,
-						bodyOfPid,
-						replay ? undefined : { rate, wall: now },
-						cold,
-					);
-		if (!staging) {
-			s.evalAt = at;
-			s.cutLeft = Math.max(0, s.cutLeft - 1);
-		}
-		// (For the frame rate meter: the moment worked out.)
-		const evalMs = performance.now() - evalFrom;
-		// Those working the game. The final horn gone, or a break on, all of
-		// them, the players and the bench are at their ease with each other, as
-		// in a scene (see acting.ts) - back at play, each out of it.
-		const works = crewAt(
-			tl,
-			staged.t,
-			p.authored?.crew ? lk.sceneCrew : lk.crew,
-		);
-		let moment = staged;
-		let working = works;
-		let bench: BenchMan[] | undefined;
-		const atEase = !staging && easedAt(tl, staged.t);
-		if (warmUp) {
-			// (Warming up: whoever has no ball, at his ease among the rest.)
-			moment = {
-				...warmUp,
-				players: s.actors.act(warmUp.t, warmUp.players, [
-					warmUp.ball,
-					...(warmUp.balls ?? []),
-				]),
-			};
-		} else if (!staging && (atEase || s.actors.any())) {
+		// Those working the game.
+		const workersAt = (t: number) =>
+			crewAt(tl, t, p.authored?.crew ? lk.sceneCrew : lk.crew);
+		// THE GAME AT A MOMENT: everybody on the floor, those working it, the
+		// bench. The final horn gone, or a break on, all of them are at their
+		// ease with each other, as in a scene (see acting.ts) - back at play,
+		// each out of it.
+		let evalMs = 0;
+		const gameAt = (t: number, wall: number, all: boolean) => {
+			const from = performance.now();
+			const staged = momentAt(
+				tl,
+				t,
+				game.roster,
+				bodyOfPid,
+				replay ? undefined : { rate, wall },
+				cold,
+			);
+			// (For the frame rate meter: the moment worked out.)
+			evalMs += performance.now() - from;
+			const works = workersAt(staged.t);
+			const atEase = easedAt(tl, staged.t);
+			const eased = atEase || s.actors.any();
+			if (!eased && !all) {
+				return { moment: staged, works, crew: works.states };
+			}
 			const sat = benchStates(
-				{ tl, roster: game.roster, now, moment: staged },
+				{ tl, roster: game.roster, now: wall, moment: staged },
 				new Set(staged.players.map((q) => q.pid)),
 			);
+			if (!eased) {
+				return { moment: staged, works, crew: works.states, bench: sat };
+			}
 			const n = staged.players.length;
 			const m = n + works.states.length;
-			const all = s.actors.act(
+			const acted = s.actors.act(
 				staged.t,
 				[...staged.players, ...works.states, ...sat.map((q) => q.st)],
 				[staged.ball],
 				atEase,
 				s.floorMoods(tl, staged.t, game.stake),
 			);
-			moment = { ...staged, players: all.slice(0, n) };
-			working = { ...works, states: all.slice(n, m) };
-			bench = sat.map((q, i) => ({ ...q, st: all[m + i]! }));
+			return {
+				moment: { ...staged, players: acted.slice(0, n) },
+				works,
+				crew: acted.slice(n, m),
+				bench: sat.map((q, i) => ({ ...q, st: acted[m + i]! })),
+			};
+		};
+		let moment: Moment;
+		let working: ReturnType<typeof crewAt>;
+		let bench: BenchMan[] | undefined;
+		// (Shown between two of them: which it is on its way to, how far.)
+		let way: Frame["way"];
+		if (staging) {
+			const staged = scene?.moment ?? warmUp!;
+			evalMs = performance.now() - evalFrom;
+			working = workersAt(staged.t);
+			moment = warmUp
+				? {
+						// (Warming up: whoever has no ball, at his ease among the
+						// rest.)
+						...warmUp,
+						players: s.actors.act(warmUp.t, warmUp.players, [
+							warmUp.ball,
+							...(warmUp.balls ?? []),
+						]),
+					}
+				: staged;
+			shown.forget();
+		} else {
+			// (With several games up, worked out every other frame, a frame
+			// ahead - and shown between: see poseBeat.ts.)
+			const how = poses.at(now);
+			if (shownTl !== tl || !card) {
+				shownTl = tl;
+				shown.forget();
+			}
+			const several = how.every > 1 && !still && !!card;
+			const between = shown.show(
+				at,
+				still ? 0 : at - s.evalAt,
+				{ ...how, every: several ? how.every : 1, cold },
+				(t) => gameAt(t, t === at ? now : now + FRAME_MS, several),
+			);
+			({ moment, bench } = between);
+			working = { ...between.works, states: between.crew };
+			way = several ? { n: between.n, part: between.part } : undefined;
+			s.evalAt = at;
+			s.cutLeft = Math.max(0, s.cutLeft - 1);
 		}
 		if (!staging && !replay && !pc.paused) {
 			// (Not into a frame still worked out as just cut to: see
@@ -2075,6 +2173,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				? { soft: CLOSE_SOFT }
 				: {}),
 			...(bench ? { bench } : {}),
+			...(way ? { way } : {}),
 			crew: [...working.states, ...(scene?.cast ?? [])].flatMap((st) => {
 				const c = cr.crewLooks.get(st.pid);
 				return c && !c.waiting
@@ -2167,7 +2266,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			let drawnOn = false;
 			if (card) {
 				try {
+					const copied = showOn(card, canvas, pc.size, fw, fh);
 					drawnOn = !!go?.();
+					if (copied && drawnOn) {
+						gameShown(card, ctx, fw, fh);
+					}
 				} catch (error) {
 					failed = true;
 					logLine(
@@ -2188,7 +2291,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			// the card short of its own way of drawing what is laid over
 			// the men (see gpu/pen.ts): what that leaves to today's drawing
 			// is the page's too.)
-			if (cardOnly && (!gpu || (card && card.penGl === null))) {
+			if (cardOnly && (!gpu || (card && card.on.penGl === null))) {
 				handBack(gpu ? "no pen on the card" : "card lost");
 				return;
 			}
@@ -2273,6 +2376,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const done = performance.now();
 			// (The page's work in the frame itself.)
 			const work = done - (early ? from : began) - (card?.waited ?? 0);
+			const others = poses.others();
+			poses.worked(work + (early ? prepped - began : 0));
 			// On the card: its picture a size coarser if the card is what
 			// keeps frames apart, finer if there is time (see adjustCard).
 			// (And now and then, the card's own time on a whole frame: how
@@ -2327,8 +2432,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// before - see aheadHeld. Without that, frames 19 ms apart
 				// with the page on them 15 of it read as the card's, and
 				// the picture went coarser for nothing: Alex's phone,
-				// 2026-12-02.)
-				const all = work + (early ? prepped - began + aheadHeld : 0);
+				// 2026-12-02. And the other games' on the page with it.)
+				const all =
+					work +
+					(early ? prepped - began + Math.max(aheadHeld, others) : others);
 				const was = cardRes.level;
 				const notPixelsWas = cardRes.notPixels;
 				if (
@@ -2621,18 +2728,22 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		headsLet();
 		stop();
 		detailDone();
+		poses.leave();
 		releaseSprites(sprites);
 		farm?.stop();
-		if (cardCount) {
-			countCardBy(undefined, cardCount);
-		}
+		uncounted?.();
 		if (gpuMade) {
 			// (How much, as near as the meter's count can tell - see
 			// glCount.ts.)
-			const held = glCount?.held;
+			const held = () =>
+				glCount ? glCount.held.pics + glCount.held.points : 0;
+			const had = held();
+			const { on } = gpuMade;
 			const n = dropGpu(gpuMade);
+			// (Other games still on it: only what was this one's own.)
+			const left = on.games.size > 0 ? held() : 0;
 			logLine(
-				`the card let go of ${n} things${held ? ` (${Math.round((held.pics + held.points) / 1e6)} MB)` : ""}`,
+				`the card let go of ${n} things${glCount ? ` (${Math.round((had - left) / 1e6)} MB)` : ""}`,
 			);
 		}
 	};

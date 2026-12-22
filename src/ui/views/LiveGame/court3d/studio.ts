@@ -8,6 +8,7 @@ import type { HeadDeep } from "./headGeo.ts";
 import { css } from "./gpu/gl.ts";
 import {
 	dropGpu,
+	gpuLost,
 	type GpuScene,
 	gpuScene,
 	headsReady,
@@ -110,7 +111,7 @@ export const studioOn = (canvas: HTMLCanvasElement): Studio | undefined => {
 	if (!gpuHere()) {
 		return undefined;
 	}
-	const sc = gpuScene(canvas);
+	const sc = gpuScene(canvas, true);
 	return sc ? { sc, room: studioRoom([0, 0, 0]), bg: "" } : undefined;
 };
 // Let go of: all it had on the card, now (see gpu/scene.ts dropGpu).
@@ -118,7 +119,7 @@ export const studioDrop = (s: Studio) => {
 	dropGpu(s.sc);
 };
 // Its card lost (the page's own drawing from then).
-export const studioLost = (s: Studio) => s.sc.lost || s.sc.gl.isContextLost();
+export const studioLost = (s: Studio) => gpuLost(s.sc);
 
 // THEM DRAWN, over `bg` (a CSS color), the canvas's own size: whether all of
 // it is drawn as it is to be - each head with depth all there, its close-up
