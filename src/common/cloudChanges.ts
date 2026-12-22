@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1751,
+		date: "2026-12-22",
+		text: "The lead-in before a 3D game lists each team's starters the way TV does: guards first, the center last.",
+	},
+	{
 		n: 1750,
 		date: "2026-12-22",
 		text: "In 3D games, big men now set most of the ball screens instead of guards, and they roll to the rim more often: 36 in 100 screens, up from 30 (the NBA does 50). A man who starts a roll goes all the way instead of stopping short.",
