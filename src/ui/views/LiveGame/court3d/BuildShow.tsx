@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	type ReactNode,
+} from "react";
 import { isSchoolTid } from "../../../../common/college.ts";
 import type { ScoreBugStyle } from "../../../../common/types.ts";
 import { PictureSpace } from "../../../components/pictureControls.tsx";
@@ -107,13 +114,17 @@ export const WaitSet = ({ teams }: { teams: [LeadInTeam?, LeadInTeam?] }) => (
 export const BuildShow = ({
 	boxScore,
 	at,
+	cover,
 	flush,
 	scoreBug,
 	onSeen,
 }: {
 	boxScore: any;
-	// How far the game is built, 0 to 1.
-	at: number;
+	// How far the game is built, 0 to 1 (built already: undefined).
+	at: number | undefined;
+	// What is on over it before its open: the city the game is in (see
+	// city/CityFilm.tsx).
+	cover?: ReactNode;
 	flush?: boolean;
 	// The broadcast picked to watch it on (see Court3D's Props).
 	scoreBug?: ScoreBugStyle | null;
@@ -215,7 +226,12 @@ export const BuildShow = ({
 	const tick = useRef<((t: number) => void) | undefined>(undefined);
 	const onSeenRef = useRef(onSeen);
 	onSeenRef.current = onSeen;
+	const covered = !!cover;
 	useEffect(() => {
+		// (Not begun while the city is on over it.)
+		if (covered) {
+			return;
+		}
 		const t0 = performance.now();
 		let seen = false;
 		let raf = 0;
@@ -232,7 +248,7 @@ export const BuildShow = ({
 		return () => {
 			cancelAnimationFrame(raf);
 		};
-	}, [gid]);
+	}, [gid, covered]);
 
 	return (
 		<PictureSpace flush={flush}>
@@ -254,30 +270,36 @@ export const BuildShow = ({
 				}}
 			>
 				<WaitSet teams={info.teams} />
-				<LeadIn info={info} tickRef={tick} at={wait} callAt={waitCall} flat />
-				<div
-					style={{
-						position: "absolute",
-						left: 0,
-						bottom: 0,
-						height: 2,
-						width: `${Math.round(at * 100)}%`,
-						background: "rgba(255,255,255,0.55)",
-						transition: "width 0.4s linear",
-					}}
-				/>
-				<span
-					className="small"
-					style={{
-						position: "absolute",
-						left: "2cqw",
-						top: "1.6cqw",
-						color: "rgba(233,237,242,0.8)",
-						textShadow: "0 1px 3px rgba(0,0,0,0.7)",
-					}}
-				>
-					Building the game {Math.round(at * 100)}%
-				</span>
+				{cover ?? (
+					<LeadIn info={info} tickRef={tick} at={wait} callAt={waitCall} flat />
+				)}
+				{at === undefined ? null : (
+					<>
+						<div
+							style={{
+								position: "absolute",
+								left: 0,
+								bottom: 0,
+								height: 2,
+								width: `${Math.round(at * 100)}%`,
+								background: "rgba(255,255,255,0.55)",
+								transition: "width 0.4s linear",
+							}}
+						/>
+						<span
+							className="small"
+							style={{
+								position: "absolute",
+								left: "2cqw",
+								top: "1.6cqw",
+								color: "rgba(233,237,242,0.8)",
+								textShadow: "0 1px 3px rgba(0,0,0,0.7)",
+							}}
+						>
+							Building the game {Math.round(at * 100)}%
+						</span>
+					</>
+				)}
 			</div>
 		</PictureSpace>
 	);

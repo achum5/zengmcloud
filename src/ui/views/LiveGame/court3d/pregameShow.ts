@@ -4,6 +4,8 @@ import { COURT_H, COURT_W, type Pt3, type Side } from "./geometry.ts";
 import {
 	leadInAim,
 	leadInEndsAt,
+	leadInAhead,
+	leadInWarmAt,
 	type LeadInAim,
 	type LeadInCast,
 	OPEN_HOLD,
@@ -103,6 +105,35 @@ export const planShow = (
 // The warm-ups at the show's t: round again from the top if the game takes
 // longer than they were worked out for.
 export const warmAt = (t: number): number => t % WARMUP_MS;
+// The same for the show as planned: a lead-in's shot, the moment of them
+// picked for it (see leadIn.ts leadInWarmAt).
+export const showWarmAt = (plan: ShowPlan, t: number): number =>
+	plan.leadIn
+		? leadInWarmAt(
+				plan.warm,
+				plan.leadIn,
+				Math.max(0, t - plan.leadIn.from),
+				warmAt(t),
+			)
+		: warmAt(t);
+
+// The show at t (`readyAt`: see showEndsAt), a little of what its next shot
+// needs worked out while this one is up.
+export const showAhead = (
+	plan: ShowPlan,
+	t: number,
+	readyAt: number | undefined,
+) => {
+	if (plan.leadIn) {
+		const { from } = plan.leadIn;
+		leadInAhead(
+			plan.warm,
+			plan.leadIn,
+			Math.max(0, t - from),
+			showEndsAt(readyAt, plan) - from,
+		);
+	}
+};
 
 // The board up at least this long (ms), the game staged or not.
 export const BOARD_MS = 10_000;
@@ -140,14 +171,21 @@ const from = (at: Pt3, look: Pt3, width: number): Aim => ({
 // The lead-in's own time at the show's t - its open held, the schools'
 // logos up, till the picture is up out of black (`up`): never begun with
 // the building still black under it. (Each frame, in order.) Seen already:
-// held at its first look, the building's.
-export const leadInTime = (plan: ShowPlan, t: number, up: boolean): number => {
+// held at its first look, the building's. And not begun at all while the
+// city is on over it (`covered` - see city/CityFilm.tsx).
+export const leadInTime = (
+	plan: ShowPlan,
+	t: number,
+	up: boolean,
+	covered = false,
+): number => {
 	const li = plan.leadIn;
 	if (!li) {
 		return t;
 	}
-	const hold = li.seen ? seenFrom(li.calls) : OPEN_HOLD;
-	if (!up && t - li.from > hold) {
+	const start = li.seen ? seenFrom(li.calls) : 0;
+	const hold = covered ? start : li.seen ? start : OPEN_HOLD;
+	if ((covered || !up) && t - li.from > hold) {
 		li.from = t - hold;
 	}
 	return Math.max(0, t - li.from);

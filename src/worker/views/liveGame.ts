@@ -25,6 +25,7 @@ import { gamecastInfo, putCollegeLine } from "./liveGameInfo.ts";
 import { nationalBroadcastOf, nationalTag } from "./nationalBroadcast.ts";
 import { leagueBalls } from "../util/realBall.ts";
 import { realBallOf } from "../../common/realBall.ts";
+import { cityFilmOf } from "../../common/cityFilm.ts";
 import type {
 	AllStars,
 	ArenaLooks,
@@ -760,8 +761,12 @@ export default defineView({
 					if (national?.leadIn) {
 						ib.leadInBars = await resolveLeadInBars(national.leadIn);
 					}
-					const venue = (await idb.cache.teams.get(boxScore.teams[0].tid))
-						?.venue;
+					const homeTeam = await idb.cache.teams.get(boxScore.teams[0].tid);
+					const venue = homeTeam?.venue;
+					// (And the city it is in, from the air: see CityFilm.tsx.)
+					if (homeTeam && !boxScore.neutralSite) {
+						ib.cityFilm = cityFilmOf(homeTeam, venue?.city, boxScore);
+					}
 					if (venue) {
 						ib.leadIn = {
 							site: {

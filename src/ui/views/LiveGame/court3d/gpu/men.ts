@@ -95,7 +95,7 @@ import { ONE_SKIN_GLSL } from "../skin.ts";
 import { OUTLINE, SHINE_BANDS } from "../sprite.ts";
 import { ballMapOn } from "./ballMap.ts";
 import { facesInOrderSteps } from "./faceOrder.ts";
-import { attrib, buffer, compileSoon, type Prog } from "./gl.ts";
+import { attrib, buffer, compileSoon, readFrom, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
@@ -120,6 +120,17 @@ const HEAD_BONE = MESH_BONES.indexOf("head");
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
 const SHINE_FADE = [0.04, 0.74] as const;
+// And how much of the floor under it his reflection hides, of how strong it
+// is: what is in a floor's polish is light laid over the floor's own, not
+// paint - a white jersey bright in it, a black one hardly there at all (it
+// only keeps the building's light off the floor there).
+const SHINE_HIDES = 0.4;
+// HIS SHADOW IS DARKEST AT HIS FEET, AND GONE BY SO FAR UP HIM (of his
+// height): the lights over a floor are rows of lamps, not one - what is
+// near the floor keeps all of them off it, what is further up only some of
+// them, further apart. So much darker at his feet than CAST_ALPHA.
+const CAST_NEAR = 2.2;
+const CAST_TOP = 0.62;
 // (The kinds of face that are his legs, hip to ankle: his trousers, when he
 // is in them.)
 const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>
@@ -498,6 +509,7 @@ ${
 	if (uMode == 2) {
 		// (So far across the floor and toward the camera for each foot up.)
 		vec4 cs = own(2);
+		vAway = max(0.0, w.z - ground) / H;
 		w = vec3(w.xy + (which == 0 ? cs.xy : cs.zw) * (w.z - ground), ground + 0.01);
 	} else if (uMode == 3) {
 		w.z = 2.0 * ground - w.z;
@@ -572,7 +584,9 @@ void main() {
 		oCol = vec4(uInk.rgb, 1.0);
 		return;
 	}
-	oCol = vec4(0.0, 0.0, 0.0, vMan.y);
+	// (His shadow: see CAST_NEAR.)
+	float near = max(0.0, 1.0 - vAway * ${(1 / CAST_TOP).toFixed(4)});
+	oCol = vec4(0.0, 0.0, 0.0, vMan.y * ${CAST_NEAR.toFixed(2)} * near * near);
 }`;
 // Him (`shine` false), and his reflection (true): two programs, so the one
 // that draws him has no pixel it may leave out - a phone's card (Apple's)
@@ -696,7 +710,7 @@ ${
 	} else {
 		col = meshLit(normalize(vN) * uSee);
 	}
-	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
+	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, ${shine ? `uReal == 1 ? a * ${SHINE_HIDES.toFixed(2)} : a` : "a"});
 }`;
 const FRAG = menFrag(false);
 const SHINE_FRAG = menFrag(true);
@@ -1094,6 +1108,49 @@ const lodFor = (tall: number, was: number) => {
 	return now < was
 		? Math.min(was, levelAt(tall / LOD_HOLD))
 		: Math.max(was, levelAt(tall * LOD_HOLD));
+};
+// A PHONE'S FACES SHARED OUT AMONG THEM: up close - a man interviewed, all
+// of them over the one who won it - every one of them is tall enough for his
+// finest, a dozen of them six times the faces of the whole floor from up
+// high (measured 2026-12-21: 190,000 to 31,000, and the frame twice as
+// long), and up close is no time for a phone to be slower. So many between
+// them, and past it a step coarser for whoever has the most of them to each
+// of his pixels, till they are within it: the near ones finest still, the
+// ones behind them the first to go - none of them to the coarsest.
+const PHONE_FACES = 44_000;
+const FINEST = 16_000;
+const facesAt = (lod: number) => (lod === 0 ? FINEST : COARSER[lod - 1]!);
+// (One that had been a step coarser stays the one: not two turn about.)
+const SHARE_HOLD = 1.2;
+export const shareFaces = (men: ManReady[], most = PHONE_FACES) => {
+	let all = 0;
+	const was = men.map((man) => man.lod);
+	for (const man of men) {
+		man.lod = man.own;
+		all += facesAt(man.lod);
+	}
+	while (all > most) {
+		let next: ManReady | undefined;
+		let top = 0;
+		for (const [i, man] of men.entries()) {
+			if (man.lod >= LOD_TALL.length - 1) {
+				continue;
+			}
+			const tall = man.b.k * man.body.H;
+			const d =
+				(facesAt(man.lod) / (tall * tall)) *
+				(was[i]! > man.lod ? SHARE_HOLD : 1);
+			if (d > top) {
+				top = d;
+				next = man;
+			}
+		}
+		if (!next) {
+			return;
+		}
+		all -= facesAt(next.lod) - facesAt(next.lod + 1);
+		next.lod += 1;
+	}
 };
 // His own shade on him is worked out as he is posed (see meshOcclude.ts)
 // for a man this many pixels tall or more: all of it from the second on,
@@ -2239,6 +2296,9 @@ export type ManReady = {
 	// what (see meshBody.ts WEAR: 1 his uniform, 0 not).
 	lod: number;
 	wear: number;
+	// How coarse by how tall he is alone (`lod` coarser yet, a phone's faces
+	// shared out: see shareFaces).
+	own: number;
 	// His two shadows: so far across the floor and toward the camera for
 	// each foot up, each (see scene.ts castOf); how dark (0: none).
 	cast: Float32Array;
@@ -2313,6 +2373,7 @@ export const readyMan = (
 		depth: 0,
 		row: -1,
 		lod: -1,
+		own: -1,
 		wear: 0,
 		cast: new Float32Array(4),
 		castA: 0,
@@ -2371,7 +2432,8 @@ export const readyMan = (
 		r.box = { x0: 0, y0: 0, x1: -1, y1: -1 };
 	}
 	r.depth = b.headDepth;
-	r.lod = lodFor(b.k * body.H, r.lod);
+	r.own = lodFor(b.k * body.H, r.own);
+	r.lod = r.own;
 	r.shade = shadeAt(b.k * body.H);
 	if (r.shade > 0) {
 		placeCapsules(
@@ -2830,36 +2892,33 @@ const sheetCoarse = (
 		gl.LINEAR_MIPMAP_LINEAR,
 	);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-	const was = gl.getParameter(
-		gl.READ_FRAMEBUFFER_BINDING,
-	) as WebGLFramebuffer | null;
 	const fb = gl.createFramebuffer();
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb);
-	for (let l = SHEET_COARSE; ; l++) {
-		const lw = Math.max(1, w >> l);
-		const lh = Math.max(1, h >> l);
-		gl.framebufferTexture2D(
-			gl.READ_FRAMEBUFFER,
-			gl.COLOR_ATTACHMENT0,
-			gl.TEXTURE_2D,
-			full,
-			l,
-		);
-		gl.copyTexImage2D(
-			gl.TEXTURE_2D,
-			l - SHEET_COARSE,
-			gl.RGBA,
-			0,
-			0,
-			lw,
-			lh,
-			0,
-		);
-		if (lw === 1 && lh === 1) {
-			break;
+	readFrom(gl, fb, () => {
+		for (let l = SHEET_COARSE; ; l++) {
+			const lw = Math.max(1, w >> l);
+			const lh = Math.max(1, h >> l);
+			gl.framebufferTexture2D(
+				gl.READ_FRAMEBUFFER,
+				gl.COLOR_ATTACHMENT0,
+				gl.TEXTURE_2D,
+				full,
+				l,
+			);
+			gl.copyTexImage2D(
+				gl.TEXTURE_2D,
+				l - SHEET_COARSE,
+				gl.RGBA,
+				0,
+				0,
+				lw,
+				lh,
+				0,
+			);
+			if (lw === 1 && lh === 1) {
+				break;
+			}
 		}
-	}
-	gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was);
+	});
 	gl.deleteFramebuffer(fb);
 	return t;
 };

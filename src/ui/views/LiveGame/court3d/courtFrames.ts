@@ -30,6 +30,7 @@ import {
 	CARD_KEEP_MS,
 	CARD_SCALES,
 	cardAway,
+	cardBeat,
 	cardHeld,
 	cardLooking,
 	fineNow,
@@ -40,6 +41,7 @@ import {
 	sizeCard,
 } from "./resolution.ts";
 import { FAST, makePace } from "./pace.ts";
+import { makeScreenBeat, USUAL_BEAT_MS } from "./screenBeat.ts";
 import { makeFarm } from "./farm.ts";
 import { makeScratch, makeSpriteCache, releaseSprites } from "./sprite.ts";
 import {
@@ -166,6 +168,7 @@ import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
 import { LINE_Y, lineSpan } from "./handshake.ts";
+import { tvPlayAt, tvShot } from "./tvCamera.ts";
 import {
 	aimFor,
 	arenaAim,
@@ -184,6 +187,7 @@ import {
 	playAhead,
 	replayAim,
 	replayRig,
+	shooterLook,
 	type ArenaPaint,
 } from "./scene.ts";
 import type { Follow } from "./follow.ts";
@@ -268,8 +272,9 @@ export const doingText = () =>
 const ownCameraAt = (
 	moment: Moment,
 	tl: CourtTimeline,
-	s: { ownEnd: number },
+	s: { ownEnd: number; covers: Cover[] },
 	settings: CameraSettings,
+	aspect: number,
 ) => {
 	const stand = standOf(settings);
 	if (!stand && settings.follow === undefined) {
@@ -305,10 +310,20 @@ const ownCameraAt = (
 		// (The broadcast's camera in close on him: a little wider than the
 		// others, from that far up.)
 		shot: stand
-			? ownShot(f, stand, lens)
+			? stand.tv && !him
+				? tvShot(
+						tvPlayAt(moment, tl, span),
+						stand,
+						s.ownEnd,
+						lens,
+						aspect,
+						s.covers[0],
+					)
+				: ownShot(f, stand, lens)
 			: { ...ownShot(f, stand, lens), width: (ON_HIM_WIDTH * 1.3) / lens },
 		rates: him ? FOLLOW_RATES.him : FOLLOW_RATES.play,
 		hold: !him,
+		him,
 	};
 };
 
@@ -372,6 +387,9 @@ const WARM_ARENA_MS = 3000;
 // still to make, the game's staging begun that very moment beside them, and
 // the page let go of by the phone a second later.
 const SETTLED_ON_TIME = 3;
+// (The players' heads with depth, all in, wait no longer than this for a cut
+// to be put on at - see courtLooks.ts headsTurn.)
+const HEADS_TURN_MOST_MS = 15_000;
 
 // The picture's place in the frame of the court's clock (see playback.ts
 // PlayClock) and the camera's: all of it the court's own, kept from frame
@@ -468,8 +486,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	introCall: -1,
 	introOn: false,
 	introTitle: false,
-	// In close on a man (see closeUpAim).
-	closeOn: false,
+	// In close on a man, since when (see closeUpAim).
+	closeOn: undefined as number | undefined,
 	// A scene of its own (see authored.ts): the run of it showing, and
 	// whether it has got to its end.
 	authoredRun: undefined as number | undefined,
@@ -503,6 +521,7 @@ export type Painted = {
 	bench0: PicCanvas;
 	bench1: PicCanvas;
 	benchColors: ArenaPaint["benchColors"];
+	chairCrest?: ArenaPaint["chairCrest"];
 	bowl: ArenaPaint["bowl"];
 };
 
@@ -817,6 +836,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	let upAt = 0;
 	let settledAt: number | undefined;
 	let settledOnTime = 0;
+	// (Since when the players' heads with depth have waited for a cut.)
+	let headsDueAt: number | undefined;
 	// What is still being made for the picture - a program, the men (their
 	// first frame on the card each, a few at a time under black: see
 	// gpu/scene.ts), their heads, their faces still to come in - if
@@ -877,6 +898,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// How often it is drawn (see pace.ts) - and whether this frame says
 	// anything about how fast the device draws (not held back, paused).
 	const pacing = makePace(performance.now() + 1500, touch);
+	const beat = makeScreenBeat();
 	// (Drawn on the card, a test: at 60 whatever, for the readout to say
 	// whether it keeps up.)
 	pacing.fixed = gpu !== undefined;
@@ -1223,7 +1245,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				k: "sound",
 				score: heard.scorer.frame(
 					tl,
-					s.t,
+					// (A scene of its own keeps its own clock.)
+					(staging && p.authored?.clock?.(s.t)) || s.t,
 					rate,
 					!pc.paused && !s.replay,
 					soundCam,
@@ -1444,7 +1467,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const own =
 			replay || view || staging
 				? undefined
-				: ownCameraAt(moment, tl, s, heard.camera);
+				: ownCameraAt(moment, tl, s, heard.camera, fw / fh);
 		if (own?.key !== s.ownKey) {
 			// (Onto another camera in the game itself, or back onto the
 			// broadcast's: a cut.)
@@ -1456,8 +1479,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// Following the play, the whole floor stays in the picture.
 		const fit = replay || view || own ? undefined : courtFit(fw / fh);
 		const focus = broadcastFocus(moment);
+		const shooter =
+			replay && tl ? shooterLook(tl, moment, replay, pc.narrow) : undefined;
 		const aim = replay
-			? replayAim(moment, replay, fw / fh)
+			? (shooter?.shot ?? replayAim(moment, replay, fw / fh))
 			: (view?.shot ??
 				own?.shot ??
 				(staging
@@ -1471,7 +1496,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 							rimX(offenseAt(tl, s.t)),
 							focus,
 						)));
-		const rigNow = replay ? replayRig(replay) : undefined;
+		const rigNow = replay ? (shooter?.rig ?? replayRig(replay)) : undefined;
 		if (rigNow !== s.replayRig) {
 			if (replay && s.replayRig) {
 				s.snapCam = true;
@@ -1480,9 +1505,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			}
 			s.replayRig = rigNow;
 		}
-		// (In close on a man and back out: straight there, a cut.)
-		if (!!closeView !== s.closeOn) {
-			s.closeOn = !!closeView;
+		// (In close on a man, onto the next, and back out: straight there, a
+		// cut.)
+		if (closeView?.from !== s.closeOn) {
+			s.closeOn = closeView?.from;
 			s.snapCam = true;
 		}
 		// (A scene of its own moves its cameras itself, and cuts between
@@ -1511,18 +1537,21 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// left behind the score bug: the camera eased over off him.
 		let dodge = 0;
 		const block = s.covers[0];
-		if (fit && !staging && block) {
+		const framed = own?.stand?.tv && !own.him ? own.stand : undefined;
+		if ((fit || framed) && !staging && block) {
 			const { ball } = moment;
 			const who =
 				(ball.holder === undefined
 					? undefined
 					: moment.players.find((pl) => pl.pid === ball.holder)) ?? ball;
-			const plain = makeCamera(
-				{ x: s.camX, width: s.camW, y: fit.y(s.camW) },
-				fw,
-				fh,
-				MAIN_RIG,
-			);
+			const plain = fit
+				? makeCamera(
+						{ x: s.camX, width: s.camW, y: fit.y(s.camW) },
+						fw,
+						fh,
+						MAIN_RIG,
+					)
+				: standCamera(framed!, s, s.ownEnd, fw, fh);
 			[dodge, s.dodgeSide] = dodgeFor(plain, who, block, s.dodgeSide);
 			// (The game over, the ball is no longer what it keeps in sight.)
 			dodge *= ballWatchedAt(tl, s.t);
@@ -1542,17 +1571,29 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		s.dodgeAim = dodge;
 		const cam = (soundCam = own?.stand
-			? standCamera(own.stand, s, s.ownEnd, fw, fh)
+			? standCamera(
+					own.stand,
+					{
+						camX: s.camX + s.dodge,
+						camY: s.camY,
+						camZ: s.camZ,
+						camW: s.camW,
+					},
+					s.ownEnd,
+					fw,
+					fh,
+				)
 			: makeCamera(
 					{
 						x: s.camX + s.dodge,
 						width: s.camW,
 						y: s.camY,
 						z: s.camZ,
+						sit: view?.shot.sit,
 					},
 					fw,
 					fh,
-					replay ? replayRig(replay) : (view?.rig ?? MAIN_RIG),
+					rigNow ?? view?.rig ?? MAIN_RIG,
 				));
 
 		// While the picture is as good as black - dipped at a cut, into a
@@ -1681,6 +1722,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			p.authored?.crew ? cr.sceneCrew : cr.crew,
 		);
 		const drawStart = performance.now();
+		const black = o >= 0.999 || flash >= 0.999 || s.wipe.hold === now;
+		// (The players' heads with depth, all in: put on while nothing of the
+		// men is seen, or none of them is at play - or once no cut has come
+		// this long.)
+		if (lk.headsTurn) {
+			headsDueAt ??= now;
+			if (black || warm || staging || now - headsDueAt > HEADS_TURN_MOST_MS) {
+				lk.headsTurn();
+				lk.headsTurn = undefined;
+				headsDueAt = undefined;
+			}
+		}
 		const frame: Frame = {
 			ctx,
 			scratch,
@@ -1726,6 +1779,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				tableFront: pt.tableFront,
 				bench: [pt.bench0, pt.bench1],
 				benchColors: pt.benchColors,
+				chairCrest: pt.chairCrest,
 				...(pt.bowl ? { bowl: pt.bowl } : {}),
 			},
 			crowd,
@@ -1737,7 +1791,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			cssPx: dpr / art,
 			tagClear: s.covers,
 			away: !!view || !!replay,
-			...(closeView || (view as { close?: boolean } | undefined)?.close
+			...(closeView ||
+			shooter ||
+			(view as { close?: boolean } | undefined)?.close
 				? { soft: CLOSE_SOFT }
 				: {}),
 			crew: [
@@ -1765,8 +1821,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				? [...working.flashes, ...p.authored.flashes(moment.t)]
 				: working.flashes,
 			teamColors: p.teamColors,
-			black: o >= 0.999 || flash >= 0.999 || s.wipe.hold === now,
-			...(warm ? { warm: true } : {}),
+			black,
+			// (Its first frames, under black: see warming. And after them, held
+			// black on - a clip's court till its play is staged -, the men not
+			// made ready yet made ready all the same: left till the picture came
+			// up they were not only a freeze as it did, the start was never over
+			// - see SETTLED_ON_TIME - and a phone's staging waited out all of
+			// START_HELD_MOST_MS on them, 15 s of a recap's card.)
+			...(warm || (black && !!gpu && gpu.behind > 0) ? { warm: true } : {}),
 		};
 		// The step of detail (see detail.ts): a step up only at a quiet
 		// moment - black, the pregame, a break, a dead ball (the game clock
@@ -1968,6 +2030,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				!still &&
 				!warm &&
 				cardShownAt !== undefined &&
+				// (Nor in close on a man, more of him to paint: how the game is
+				// drawn from then on not decided on a few seconds of that.)
+				!closeView &&
+				!shooter &&
 				!benchStep()
 			) {
 				// (The page's: its work on the frame, worked out ahead or
@@ -1979,7 +2045,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				const all = work + (early ? prepped - began + aheadHeld : 0);
 				const was = cardRes.level;
 				const notPixelsWas = cardRes.notPixels;
-				if (adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole)) {
+				if (
+					adjustCard(cardRes, shownAt - cardShownAt, all, shownAt, whole, beat)
+				) {
 					logLine(
 						`picture ${cardRes.level > was ? "coarser" : "finer"}: ${Math.round(CARD_SCALES[cardRes.level]! * 100)}% of the screen's pixels across (${cardRes.why})`,
 					);
@@ -2044,7 +2112,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						: { game, draw: done - drawStart },
 					{
 						gpu: !drawn || (gpu && !card) ? undefined : !!card,
-						fps: pacing.fps,
+						// (No more than the screen asks for: see screenBeat.ts.)
+						fps: Math.min(pacing.fps, Math.round(1000 / beat.ms)),
 						w: fw,
 						h: fh,
 						sheet: card?.sheet,
@@ -2156,6 +2225,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		seen: heard.seen,
 		pacing,
 		held: () => heard.controls.held,
+		beat,
+		beatIs: (ms, now) => {
+			cardBeat(cardRes, now);
+			logLine(
+				ms > USUAL_BEAT_MS
+					? `the phone or browser holds the screen to ${Math.round(1000 / ms)} frames a second, whatever is drawn, as Low Power Mode does: the picture's size kept`
+					: "the screen back to 60 frames a second",
+			);
+		},
 		// (The time held not a frame late: neither for the log nor for
 		// the picture's size.)
 		resumed: (now) => {

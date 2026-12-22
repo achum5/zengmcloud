@@ -6,13 +6,17 @@
 #
 # Pushes mostly deploy nothing (Alex 2026-12-21: threads push to master all
 # day, one deploy a push was ~40-60 a day). Instead:
+# - A push to master when bbgmcloud's last deploy began an hour ago or more:
+#   bbgmcloud production, with everything pushed since. Pushes come all day,
+#   so this is the hourly deploy; GitHub's own timer can't be: it ran this
+#   repo's daily job 5 to 15 hours late for weeks, and the hourly one not once
+#   in its first two hours (2026-12-21).
 # - A push to master with [deploy-now] in a commit message: bbgmcloud
 #   production right away (and fbgmcloud too if one also has [fbgm]). For
 #   changes Alex shouldn't wait an hour for (auto play, league, sync); 3D and
 #   the rest wait for the hour.
-# - bbgmcloud: production once an hour (at :17), only when master has moved
-#   since its last production deploy, so every push of that hour goes out
-#   together and a quiet hour deploys nothing.
+# - The timer (:17 each hour, whenever GitHub gets round to it): the same
+#   check, for the last pushes before a quiet spell.
 # - fbgmcloud: production once a day (10:23 UTC), only when master has moved
 #   since its last one, or at the hourly run when a commit since then has
 #   [fbgm] in its message.
@@ -20,7 +24,7 @@
 #   production right away; from another branch, a preview. "hourly" runs the
 #   hourly check now.
 # "Last deploy" is the newest finished GitHub deployment of the job's
-# environment (bbgmcloud-production, fbgmcloud-production), so a commit that
+# environment (bbgmcloud-production, fbgmcloud-production), or the one on its way, so a commit that
 # went out, or failed the phone 3D line, isn't tried again; a cancelled one is.
 #
 # Needs the repository secret VERCEL_TOKEN, a Vercel token for the team below.
@@ -30,7 +34,7 @@ on:
   push:
     branches: [master]
   schedule:
-    - cron: "17 * * * *" # hourly
+    - cron: "17 * * * *" # hourly, a backstop (see above)
     - cron: "23 10 * * *" # fbgmcloud's daily deploy
   workflow_dispatch:
     inputs:
@@ -42,13 +46,13 @@ on:
 permissions:
   contents: read
 
-# One run at a time, so a run never stacks on one still deploying and always
-# sees what the one before it put out. A newer waiting run replaces an older
-# waiting one; it deploys master as it is by then. A push without
-# [deploy-now] deploys nothing, so it keeps out of the line (its own group)
-# and can't push a waiting deploy out of it.
+# Pushes in a line of their own, one at a time: a newer waiting one replaces
+# an older one and loses nothing by it, as what goes out is worked out from
+# every commit since the last deploy, not from the push that started the run
+# - and never replaces a timer's run or one started by hand. (Deploys of a
+# site wait for one another: see the deploy job.)
 concurrency:
-  group: ${{ (github.event_name != 'push' || contains(join(github.event.commits.*.message, ' '), '[deploy-now]')) && format('deploy-{0}', github.ref) || format('push-{0}', github.run_id) }}
+  group: deploy-${{ github.ref }}${{ github.event_name == 'push' && '-push' || '' }}
   cancel-in-progress: false
 
 env:
@@ -71,23 +75,38 @@ jobs:
           REF: ${{ github.ref }}
           PICKED: ${{ inputs.project }}
           CRON: ${{ github.event.schedule }}
-          MESSAGES: ${{ join(github.event.commits.*.message, ' ') }}
         run: |
           set -euo pipefail
           prod=false
           [ "$REF" = refs/heads/master ] && prod=true
           head=$GITHUB_SHA
-          # The commit a site's production last went out for (or failed the
-          # phone 3D line on): its newest deployment that finished.
-          last_sha() {
-            local list id sha state
+          # A site's newest production deployment that went out, failed the
+          # phone 3D line or is on its way now (one cancelled is none): its
+          # commit, and when it began.
+          last_deploy() {
+            local list id sha at state
             list=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$1-production&per_page=20" \
-              --jq '.[] | "\(.id) \(.sha)"')
-            while read -r id sha; do
+              --jq '.[] | "\(.id) \(.sha) \(.created_at)"')
+            while read -r id sha at; do
               [ -n "$id" ] || continue
               state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state // ""')
-              case "$state" in success | failure) echo "$sha"; return ;; esac
+              case "$state" in success | failure | in_progress | queued | pending) echo "$sha $at"; return ;; esac
             done <<< "$list"
+          }
+          last_sha() { local last; last=$(last_deploy "$1"); echo "${last%% *}"; }
+          # What every commit since a site's last deploy says.
+          said_since() {
+            local last
+            last=$(last_sha "$1")
+            if [ -n "$last" ] && [ "$last" != "$head" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/compare/$last...$head" --jq '.commits[].commit.message' || true
+            fi
+          }
+          # An hour since bbgmcloud's last deploy began (a minute's grace).
+          hour_up() {
+            local last
+            last=$(last_deploy bbgmcloud)
+            [ -z "$last" ] || [ $(($(date +%s) - $(date -d "${last#* }" +%s))) -ge 3540 ]
           }
           sites=()
           moved() {
@@ -105,20 +124,20 @@ jobs:
               exit 1
             fi
             if moved bbgmcloud; then sites+=(bbgmcloud); fi
-            local last messages=""
-            last=$(last_sha fbgmcloud)
-            if [ -n "$last" ] && [ "$last" != "$head" ]; then
-              messages=$(gh api "repos/$GITHUB_REPOSITORY/compare/$last...$head" --jq '.commits[].commit.message' || true)
-            fi
+            local messages
+            messages=$(said_since fbgmcloud)
             if [[ "$messages" == *"[fbgm]"* ]]; then sites+=(fbgmcloud); fi
           }
           case "$EVENT" in
             push)
-              if [[ "$MESSAGES" == *"[deploy-now]"* ]]; then
+              messages=$(said_since bbgmcloud)
+              if hour_up; then
+                hourly
+              elif [[ "$messages" == *"[deploy-now]"* ]]; then
                 sites+=(bbgmcloud)
-                if [[ "$MESSAGES" == *"[fbgm]"* ]]; then sites+=(fbgmcloud); fi
+                if [[ "$messages" == *"[fbgm]"* ]]; then sites+=(fbgmcloud); fi
               else
-                echo "::notice title=No deploy::no [deploy-now] in this push, so it goes out at the hourly run"
+                echo "::notice title=No deploy::less than an hour since the last one, so this goes out with the first push after that"
               fi
               ;;
             schedule)
@@ -147,6 +166,9 @@ jobs:
     name: deploy ${{ matrix.site.project }} ${{ matrix.site.prod && 'production' || 'preview' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    concurrency:
+      group: site-${{ matrix.site.project }}-${{ matrix.site.prod && 'production' || github.ref }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:

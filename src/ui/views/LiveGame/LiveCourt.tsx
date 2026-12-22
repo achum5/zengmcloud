@@ -1940,7 +1940,7 @@ const LiveCourt = ({
 		return (
 			<>
 				<rect x={x0} y={y0} width={w} height={y1 - y0} fill={fill} />
-				{bands}
+				<g data-boards={tag === "hw" ? "along" : undefined}>{bands}</g>
 				<rect
 					x={x0}
 					y={y0}
@@ -2427,6 +2427,7 @@ const LiveCourt = ({
 							width={COURT_W}
 							height={COURT_H}
 							fill={`url(#${sheenId})`}
+							data-lit="1"
 						/>
 					</>
 				)}
@@ -2733,6 +2734,7 @@ const LiveCourt = ({
 						height={COURT_H}
 						fill={`url(#${vignetteId})`}
 						pointerEvents="none"
+						data-lit="1"
 					/>
 				)}
 			</>

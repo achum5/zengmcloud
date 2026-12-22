@@ -1,15 +1,19 @@
 import clsx from "clsx";
+import { useState } from "react";
 import { teamInfoByTid } from "../../common/college.ts";
 import { statusLines } from "../../common/liveGameStatus.ts";
 import type { MpLiveGame } from "../../common/types.ts";
+import { useLiveGame } from "../hooks/useLiveGames.ts";
+import { useWheelScrollsSideways } from "../hooks/useWheelScrollsSideways.ts";
 import { helpers } from "../util/helpers.ts";
 import { local, useLocal } from "../util/local.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
 
-// Games being played live in a shared league, as every page shows them: LIVE,
-// the score and the clock as they stand on the screen playing it, and a way in.
+// Games being played live, as every page shows them: LIVE, the score and the
+// clock as they stand on the screen playing it (or, for one on the league's
+// clock, by that), and a way in.
 
 // Into a game being played live, at the moment it's at. A league mate's goes
 // through the room; this device's own is already on its live game page.
@@ -19,11 +23,6 @@ export const watchLiveGame = (gid: number) => {
 	} else {
 		void realtimeUpdate([], helpers.leagueUrl(["live_game"]));
 	}
-};
-
-export const useLiveGame = (gid: number): MpLiveGame | undefined => {
-	const { mpLiveGames } = useLocal(["mpLiveGames"]);
-	return mpLiveGames.find((game) => game.gid === gid);
 };
 
 const clockText = (game: MpLiveGame | undefined) => {
@@ -79,13 +78,12 @@ export const watchLiveAction = (gid: number, byName?: string) => ({
 	},
 });
 
-// In the header: every league mate's game being played live, as a scoreboard
+// In the header: every game being played live, as a scoreboard
 // row like the networks' (each game a cell: both teams with logo and score,
 // what period and how long left), tap one to watch. A college game's the
 // same, its schools by their own logos and abbrevs. There only while
-// something is live: in the top bar on a wide screen, its own row under it on
-// anything narrower (where the bar has no room, and the sidebar isn't docked
-// below it).
+// something is live: in the top bar on a wide screen if they're few, and
+// otherwise in a row of its own under it (see NavBar).
 export const LiveScoresStrip = ({ className }: { className?: string }) => {
 	const { mpLiveGames, ownLiveSim, schoolInfoCache, teamInfoCache } = useLocal([
 		"mpLiveGames",
@@ -93,13 +91,15 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 		"schoolInfoCache",
 		"teamInfoCache",
 	]);
+	const [strip, setStrip] = useState<HTMLDivElement | null>(null);
+	useWheelScrollsSideways(strip);
 
 	if (mpLiveGames.length === 0) {
 		return null;
 	}
 
 	return (
-		<div className={clsx("live-scores-strip", className)}>
+		<div className={clsx("live-scores-strip", className)} ref={setStrip}>
 			{mpLiveGames.map((game) => {
 				const tids = game.tids;
 				const pts = game.score?.pts ?? [0, 0];
@@ -107,9 +107,11 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 				// (Not while playing your own live: leaving it would end it.)
 				const title = ownLiveSim
 					? "Finish your game first"
-					: `${game.byName} is simming ${
-							game.label || "this game"
-						} live${game.stalled ? " (not heard from)" : game.paused ? " (paused)" : ""}`;
+					: game.byName === undefined
+						? `Watch ${game.label || "this game"} live`
+						: `${game.byName} is simming ${
+								game.label || "this game"
+							} live${game.stalled ? " (not heard from)" : game.paused ? " (paused)" : ""}`;
 				return (
 					<button
 						key={game.gid}

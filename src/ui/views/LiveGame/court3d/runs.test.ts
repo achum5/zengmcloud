@@ -5,6 +5,7 @@ import {
 	legsIn,
 	packedForPage,
 	packRuns,
+	packStrides,
 	piecesOf,
 	runBefore,
 	runCount,
@@ -13,6 +14,7 @@ import {
 	runsKept,
 	runT0,
 	runT1,
+	stridesInto,
 	STRIDES_PER_RUN,
 	sweepRuns,
 } from "./runs.ts";
@@ -136,7 +138,7 @@ describe("3D: a man's runs packed", () => {
 		assert.deepEqual(value.tracks.get(1)!.moves, []);
 		assert.isUndefined(value.tracks.get(2)!.runs);
 		assert.strictEqual(value.tracks.get(2)!.moves.length, 2);
-		assert.strictEqual(transfer.length, 3);
+		assert.strictEqual(transfer.length, 5);
 		// (The game itself as it was: what comes after it is worked out from
 		// that.)
 		assert.strictEqual(tl.tracks.get(1)!.moves.length, 10);
@@ -147,14 +149,76 @@ describe("3D: a man's runs packed", () => {
 		const cols = packRuns(moves)!;
 		const tr = { ...track([]), runs: piecesOf(cols) };
 		const early = runMove(tr, 3);
-		const legs = new Float64Array(200 * STRIDES_PER_RUN).fill(Number.NaN);
-		legs.fill(0.5, 3 * STRIDES_PER_RUN, 4 * STRIDES_PER_RUN);
-		legs.fill(0.25, 150 * STRIDES_PER_RUN, 151 * STRIDES_PER_RUN);
+		const strides = [0.25, 0.5, 0.75, 0.5, -1];
+		const legs = packStrides(
+			moves.map((mv, k) =>
+				k === 3 || k === 150 ? { ...mv, strides } : { ...mv },
+			),
+		);
 		legsIn(cols, legs);
 		assert.strictEqual(early.legs, legs);
-		assert.strictEqual(early.leg, 3 * STRIDES_PER_RUN);
-		assert.strictEqual(runMove(tr, 150).leg, 150 * STRIDES_PER_RUN);
+		assert.strictEqual(early.leg, 3);
+		assert.strictEqual(runMove(tr, 150).leg, 150);
 		assert.isUndefined(runMove(tr, 151).legs);
+	});
+
+	test("his strides packed: read back to the bit, whatever a run's say", () => {
+		const { NaN: no } = Number;
+		const plain = [
+			undefined,
+			[0.1, 0.9, 0.8],
+			[1.1, 0.9, 0.8, 0.9, -1, no, no],
+			[2.1, 0.7, 0.6, no, no, 0.6, -1],
+			[-0, 0.7, 0.6, 0.7, -1, 0.6, -1],
+			[3.1, 1, 1, no, -1, no, -1],
+		];
+		// (A foot up through its swing on another stride: kept in full.)
+		const other = [...plain, [3.1, 0.7, 0.6, 0.4, 0.2, no, no]];
+		for (const list of [plain, other]) {
+			const cols = packStrides(
+				list.map((strides, k) => ({
+					...run(k * 100),
+					...(strides ? { strides } : {}),
+				})),
+			);
+			assert.strictEqual(cols.up !== undefined, list === plain);
+			const out = new Float64Array(STRIDES_PER_RUN);
+			list.forEach((strides, k) => {
+				stridesInto(cols, k, out);
+				for (let j = 0; j < STRIDES_PER_RUN; j++) {
+					assert.isTrue(
+						Object.is(out[j], strides?.[j] ?? no),
+						`run ${k}, ${j}`,
+					);
+				}
+			});
+		}
+	});
+
+	test("a run's beginning held once: off the end of the one before", () => {
+		const moves = runsOf(300);
+		moves.forEach((mv, k) => {
+			mv.t1 = mv.t0 + 100;
+			mv.v1 = k / 3;
+			mv.v0 = k > 0 ? moves[k - 1]!.v1! : 0;
+		});
+		// (Set off from somewhere else, later, or slower than he was going.)
+		moves[50]!.from = { x: 1, y: 2 };
+		moves[60]!.t0 += 5;
+		moves[70]!.v0 = 9;
+		// (How fast not said.)
+		delete moves[80]!.v0;
+		const cols = packRuns(moves)!;
+		const from = moves.filter(
+			(mv, k) => k === 0 || mv.from !== moves[k - 1]!.to,
+		).length;
+		assert.strictEqual(cols.odd.length, from + 2);
+		assert.strictEqual(cols.begins.length, cols.odd.length * 4);
+		assert.strictEqual(cols.ends.length, moves.length * 4);
+		const tr = { ...track([]), runs: piecesOf(cols) };
+		moves.forEach((mv, k) => {
+			assert.strictEqual(sameRun(runMove(tr, k), mv), undefined, `run ${k}`);
+		});
 	});
 
 	test("not looked at a while: let go of, and made again the same", () => {
@@ -251,7 +315,7 @@ describe("3D: a staged game handed to the page", () => {
 				// (Worked out from the game as the director left it.)
 				after = {
 					pids: [4],
-					legs: [new Float64Array(tl.tracks.get(4)!.moves.length)],
+					legs: [packStrides(tl.tracks.get(4)!.moves)],
 					steps: [undefined],
 					faces: new Float64Array(2),
 				};
@@ -268,8 +332,8 @@ describe("3D: a staged game handed to the page", () => {
 		assert.deepEqual(tr.moves, []);
 		assert.strictEqual(runCount(tr), 30);
 		assert.strictEqual(sameRun(runMove(tr, 29), laid[29]!), undefined);
-		assert.strictEqual(first!.transfer.length, 3);
+		assert.strictEqual(first!.transfer.length, 5);
 		assert.strictEqual(second!.msg.after, after);
-		assert.strictEqual(second!.transfer.length, 2);
+		assert.strictEqual(second!.transfer.length, 3);
 	});
 });

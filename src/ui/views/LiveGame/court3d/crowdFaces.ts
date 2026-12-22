@@ -12,7 +12,7 @@ export type CrowdFace = {
 	img: PicCanvas;
 	// His skin, for his arms when he is up out of his seat.
 	skin: string;
-	// A woman's (dressed for a night out as one - see draftVenue).
+	// A woman's.
 	female?: boolean;
 };
 

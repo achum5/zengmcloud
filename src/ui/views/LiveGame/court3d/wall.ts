@@ -57,6 +57,9 @@ export type Controls = {
 	narrow: boolean;
 	held: boolean;
 	noCardWait: boolean;
+	// (The city it is in still on over it - see city/CityFilm.tsx: its show
+	// not begun, nothing of it drawn.)
+	covered: boolean;
 	keyPlays: { settings: KeyPlaySettings; mine?: 0 | 1 } | undefined;
 	condensed: boolean;
 	whole: boolean;

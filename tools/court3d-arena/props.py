@@ -45,15 +45,17 @@
 # (the left basket's d is x; the right's, 94 - x).
 import math
 import os
-import struct
 import sys
 import time
-import zlib
 
 import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from propbake import drop_unseen, export_props, png, the_rest
+from propfile import PAIR, read_props
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 OUT = argv[0] if argv else "/tmp/court3d-props"
@@ -96,10 +98,14 @@ MATS = [
     ("towel", "#f2f2ef", 0.9),
     ("cooler", "#f07c1c", 0.35),
     ("tape", "#111216", 0.7),
+    # What the things there are many of are made of where each has its own
+    # (propfile.py ANY), and the home team's logo on a chair's back.
+    ("any", "#1d2a44", 0.45),
+    ("crest", "#111216", 0.45),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 # How far out a picture or a screen is laid on what it is on (feet): a hair,
-# but more than a few of the file's units (see export_props POS), so the
+# but more than a few of the file's units (see propfile.py POS), so the
 # card never takes the two for one.
 PROUD = 0.03
 SEE_THROUGH = {"glass"}
@@ -118,6 +124,12 @@ def hexrgb(h, a=1.0):
 bm = bmesh.new()
 UV = bm.loops.layers.uv.new("uv")
 PART = bm.faces.layers.int.new("part")
+# The things there are many of (a chair): the mesh has the first of each, its
+# faces told which (from 1; 0, of none), and where the rest are is only
+# written down (see propbake.py) - kept once, drawn everywhere it stands.
+KIND = bm.faces.layers.int.new("kind")
+KIND_NOW = 0
+COPIES = []
 
 # What a face is part of: nothing that moves (0), or a basket's (1 + 16 x
 # its side + how it goes when the basket shakes after a dunk: STILL not at
@@ -145,6 +157,7 @@ def add(tmp, mat, part, W, closed=True):
         nf = bm.faces.new([vmap[v] for v in f.verts])
         nf.material_index = MAT[mat]
         nf[PART] = part
+        nf[KIND] = KIND_NOW
         new.append(nf)
     tmp.free()
     if closed:
@@ -171,30 +184,6 @@ def frustum(foot, top, mat, part, W, bevel=0.0, segs=3):
     for d0, d1, y0, y1, z in (foot, top):
         for d, y in ((d0, y0), (d1, y0), (d1, y1), (d0, y1)):
             vs.append(t.verts.new((d, y, z)))
-    for i in range(4):
-        j = (i + 1) % 4
-        t.faces.new((vs[i], vs[j], vs[4 + j], vs[4 + i]))
-    t.faces.new(vs[3::-1])
-    t.faces.new(vs[4:8])
-    t.normal_update()
-    bmesh.ops.recalc_face_normals(t, faces=t.faces)
-    if bevel > 0:
-        bmesh.ops.bevel(t, geom=list(t.edges), offset=bevel, segments=segs, affect="EDGES", profile=0.5)
-    return add(t, mat, part, W)
-
-
-def beam(a, b, wa, ha, wb, hb, mat, part, W, bevel=0.0, segs=2):
-    """A box from a to b (along d), wa x ha across at a, wb x hb at b."""
-    a, b = Vector(a), Vector(b)
-    ax = (b - a).normalized()
-    up = Vector((0, 0, 1))
-    side = ax.cross(up).normalized()
-    top = side.cross(ax).normalized()
-    t = bmesh.new()
-    vs = []
-    for p, w, h in ((a, wa, ha), (b, wb, hb)):
-        for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-            vs.append(t.verts.new(p + side * (sx * w / 2) + top * (sz * h / 2)))
     for i in range(4):
         j = (i + 1) % 4
         t.faces.new((vs[i], vs[j], vs[4 + j], vs[4 + i]))
@@ -319,6 +308,7 @@ def quad(pts, mat, part, W, facing, uvs=None):
     f = bm.faces.new(vs)
     f.material_index = MAT[mat]
     f[PART] = part
+    f[KIND] = KIND_NOW
     f.normal_update()
     want = W(facing) - W((0, 0, 0))
     if f.normal.dot(want) < 0:
@@ -353,26 +343,33 @@ def panel(corners, part, W, facing, flip):
 
 
 # ---- A BASKET ----
-# Laid out off real NBA baskets (the project's arena-3d/real-refs: Houston's
-# and the Clippers' from the side, OKC's and Orlando's from the front) on
-# the court's own measures (see stanchion.py): the base, padded, its face
-# toward the court leaning back, behind the baseline; the padded column up
-# off the front of it to about 9 ft; behind it the bare steel post, the arm
-# angled up off its top and the boom out level to the board, a brace from
-# the post up under it; the lit box on the boom, the boom's padding where it
-# meets the board; the board as arena.ts drawHoop has it - the glass's face
-# 4 ft in from the baseline, 6 ft across, 3.5 ft up from 9.5 ft - and the
-# round clock on top of it.
-BASE = (-11.6, -5.0, 22.3, 27.7, 3.0)
-BASE_LEAN = 0.55
-COL_FOOT = (-7.95, -5.75, 23.45, 26.55, 2.95)
-COL_TOP = (-7.8, -5.95, 23.6, 26.4, 9.0)
-POST = (-9.0, -7.95, 24.45, 25.55)
-BOOM_Z = 12.2
-ELBOW = ((-8.45, 10.2), (-6.05, BOOM_Z))
-BOOM_D = (-6.6, -0.1)
-ADBOX = (-4.3, -0.5, 24.56, 25.44, BOOM_Z + 0.52, BOOM_Z + 1.72)
-BOOM_PAD = (-0.1, 3.62, 24.38, 25.62, BOOM_Z - 0.68, BOOM_Z + 0.62)
+# Laid out off real NBA baskets (the project's arena-3d/real-refs: the
+# Clippers', Houston's and Iowa's from the side, OKC's and Orlando's from
+# the front, Chicago's from above) on the court's own measures: the base,
+# its padding in panels, narrower at its top than its foot, a hole at the
+# foot of its face for its wheels; the padded column flared out onto it,
+# its top open down the middle where the arm comes through; the arm one
+# piece of painted steel, up behind the column, bent over it and out level
+# to the board AT THE HEIGHT OF THE RIM, thinner as it goes, slots cut in
+# it, the cables run along it; the lit box and a camera stood on it, its
+# padding where it meets the board; the board as arena.ts drawHoop has it -
+# the glass's face 4 ft in from the baseline, 6 ft across, 3.5 ft up from
+# 9.5 ft - in its aluminum frame, held at its corners by braces off the
+# arm, padded along its foot and round its corners; the round clock over it
+# on a mast of its own off the arm.
+#
+# ONE BASKET ONLY, the left one: the right one is its mirror (drawn a
+# second time turned round - see gpu/props.ts), so what each holds of the
+# file and of the light is the other's too.
+BASE_FOOT = (-11.6, -5.0, 2.7, 0.14)
+BASE_TOP = (-11.45, -5.75, 2.02, 3.0)
+# The column, its foot to where it opens: its back, its front, half as wide
+# as it is, how high.
+COLUMN = ((-8.25, -5.5, 1.82, 2.9), (-8.12, -5.68, 1.64, 3.35), (-8.0, -5.84, 1.5, 4.0), (-7.92, -5.92, 1.44, 5.0), (-7.85, -5.98, 1.4, 7.4))
+COL_TOP_Z, NOTCH = 9.0, 0.58
+ARM_Z = 10.35
+ADBOX = (-5.3, -1.5, 24.66, 25.34, 10.98, 12.18)
+BOOM_PAD = (-0.3, 3.62, 0.6)
 GLASS = (3.958, 4.0, 22.0, 28.0, 9.5, 13.0)
 # The rim: its middle this far out from the baseline, this high (geometry.ts
 # RIM_Z), its bar's middle this far round (RIM_R), the bar this thick.
@@ -384,6 +381,8 @@ HORN_W = 0.05
 # maker's name and the game clock's little panel on the front of that.
 CLOCK_D, CLOCK_T, CLOCK_R, CLOCK_Z = 3.8, 0.42, 1.45, 15.95
 CBOX = (3.6, 4.0, 1.02, 13.32, 14.78)
+# The clock on the stanchion's back (scoreboard.py's CLOCK_UD) stands here.
+BACK_CLOCK = (-8.7, 10.66)
 
 
 def print_on(corners, part, W, facing, flip):
@@ -394,131 +393,306 @@ def print_on(corners, part, W, facing, flip):
     quad([tuple(tl), tuple(tr), tuple(br), tuple(bl)], "print", part, W, facing, uvs=[(u0, 1), (u1, 1), (u1, 0), (u0, 0)])
 
 
-def basket(side):
-    W = placer(side)
-    flip = side == 1
-    P = lambda kind: part_of(side, kind)
-    # THE BASE: padded all round, its edges rounded, its face toward the
-    # court leaning back, a black kick strip round its foot - the picture
-    # printed on that face and on each side, as wide as it reads.
-    d0, d1, y0, y1, h = BASE
-    frustum((d0, d1, y0, y1, 0.16), (d0, d1 - BASE_LEAN, y0, y1, h), "pad", P(STILL), W, bevel=0.3, segs=4)
-    box((d0 + 0.08, y0 + 0.08, 0.0), (d1 - 0.08, y1 - 0.08, 0.26), "black", P(STILL), W, bevel=0.04, segs=1)
-    pz0, pz1 = 0.75, 2.25
-    lean = lambda z: d1 - BASE_LEAN * (z - 0.16) / (h - 0.16) + PROUD
+def rounded(a0, a1, b0, b1, r, k=3, seams=()):
+    """A rectangle's outline, its corners rounded (k points each), round it
+    from (a1, b0): (a, b) pairs. `seams`: where its padding is sewn, (which
+    side - "b0", "b1", "a1" -, how far along it) - a groove there."""
+    pts = []
+    r = min(r, (a1 - a0) * 0.49, (b1 - b0) * 0.49)
+    g, deep = 0.035, 0.05
+
+    def corner(ca, cb, an0):
+        for i in range(k):
+            an = an0 + math.pi / 2 * i / (k - 1)
+            pts.append((ca + r * math.cos(an), cb + r * math.sin(an)))
+
+    def groove(side):
+        at = sorted((s for w, s in seams if w == side), reverse=side in ("b1",))
+        for s in at:
+            if side == "a1":
+                pts.extend([(a1, s - g), (a1 - deep, s), (a1, s + g)])
+            elif side == "b1":
+                pts.extend([(s + g, b1), (s, b1 - deep), (s - g, b1)])
+            else:
+                pts.extend([(s - g, b0), (s, b0 + deep), (s + g, b0)])
+
+    corner(a1 - r, b0 + r, -math.pi / 2)
+    groove("a1")
+    corner(a1 - r, b1 - r, 0)
+    groove("b1")
+    corner(a0 + r, b1 - r, math.pi / 2)
+    corner(a0 + r, b0 + r, math.pi)
+    groove("b0")
+    return pts
+
+
+def loft(rings, mat, part, W, cap0=True, cap1=True):
+    """A skin over a run of rings (each as many (d, y, z) points)."""
+    t = bmesh.new()
+    vs = [[t.verts.new(p) for p in ring] for ring in rings]
+    n = len(vs[0])
+    for A, B in zip(vs, vs[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            t.faces.new((A[i], A[j], B[j], B[i]))
+    if cap0:
+        t.faces.new(vs[0][::-1])
+    if cap1:
+        t.faces.new(vs[-1])
+    return add(t, mat, part, W)
+
+
+def sweep(path, across, section, mat, part, W, cap=True):
+    """A section run along a flat path: `across` square to the path's
+    plane; section(i, share along it) its outline, (across, out) pairs."""
+    path = [Vector(p) for p in path]
+    across = Vector(across).normalized()
+    ln = [0.0]
+    for a, b in zip(path, path[1:]):
+        ln.append(ln[-1] + (b - a).length)
+    rings = []
+    for i, p in enumerate(path):
+        a, b = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        out = across.cross((b - a).normalized()).normalized()
+        rings.append([tuple(p + across * u + out * v) for u, v in section(i, ln[i] / ln[-1])])
+    return loft(rings, mat, part, W, cap, cap)
+
+
+def cable(pts, r, mat, part, W, n=4, k=4):
+    """A cable through some points, round its bends (k steps a stretch)."""
+    P = [Vector(p) for p in pts]
+    path = []
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = P[max(0, i - 1)], P[i], P[i + 1], P[min(len(P) - 1, i + 2)]
+        for s in range(k):
+            t = s / k
+            path.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    path.append(P[-1])
+    rings, u = [], None
+    for i, p in enumerate(path):
+        ax = (path[min(len(path) - 1, i + 1)] - path[max(0, i - 1)]).normalized()
+        u = (u or ax.orthogonal())
+        u = (u - ax * u.dot(ax)).normalized()
+        v = ax.cross(u)
+        rings.append([tuple(p + (u * math.cos(2 * math.pi * j / n) + v * math.sin(2 * math.pi * j / n)) * r) for j in range(n)])
+    return loft(rings, mat, part, W, False, False)
+
+
+def slot(cd, cz, ln, w, an, part, W):
+    """A slot cut in the arm, dark, on both its sides (laid on it)."""
+    for s in (-1, 1):
+        pts = []
+        for j in range(12):
+            a = 2 * math.pi * j / 12
+            x, z = w * math.cos(a) + (ln / 2 if math.cos(a) > 0 else -ln / 2), w * math.sin(a)
+            pts.append((cd + x * math.cos(an) - z * math.sin(an), 25 + s * (arm_half(cd) + 0.012), cz + x * math.sin(an) + z * math.cos(an)))
+        quad(pts, "black", part, W, (0, s, 0))
+
+
+def arm_half(d):
+    """Half the arm's width, where along it."""
+    return 0.5 - 0.12 * max(0.0, min(1.0, (d + 6.0) / 9.6))
+
+
+def at_height(rings, z):
+    """A padded piece's back, front and half width at a height."""
+    for a, b in zip(rings, rings[1:]):
+        if z <= b[3]:
+            t = max(0.0, (z - a[3]) / (b[3] - a[3]))
+            return tuple(p + (q - p) * t for p, q in zip(a[:3], b[:3]))
+    return rings[-1][:3]
+
+
+def basket():
+    W = placer(0)
+    flip = False
+    P = lambda kind: part_of(0, kind)
+    # THE BASE: padded in panels, sewn where they meet, its edges rounded, a
+    # black kick strip round its foot - the picture printed on its face and
+    # on each side, as wide as it reads.
+    base = (BASE_FOOT, BASE_TOP)
+    f0, f1, fh, fz = BASE_FOOT
+    t0, t1, th, tz = BASE_TOP
+    rings = []
+    for z, inset in ((fz, 0.1), (fz + 0.06, 0.0), (1.4, -0.03), (tz - 0.22, 0.0), (tz - 0.09, 0.05), (tz - 0.015, 0.17), (tz, 0.32)):
+        d0, d1, hw = at_height(base, z)
+        seams = (("b0", -9.3), ("b0", -6.9), ("b1", -9.3), ("b1", -6.9))
+        rings.append([(a, b, z) for a, b in rounded(d0 + inset, d1 - inset, 25 - hw + inset, 25 + hw - inset, 0.24, 3, seams)])
+    loft(rings, "pad", P(STILL), W)
+    box((f0 + 0.1, 25 - fh + 0.1, 0.0), (f1 - 0.1, 25 + fh - 0.1, 0.3), "black", P(STILL), W)
+    face = lambda z: at_height(base, z)[1] + 0.03 + PROUD
+    pz0, pz1 = 0.95, 2.2
     w = (pz1 - pz0) * 3.08
-    # (Read from the court, a face toward it runs the other way along y.)
-    print_on([(lean(pz1), 25 - w / 2, pz1), (lean(pz1), 25 + w / 2, pz1), (lean(pz0), 25 - w / 2, pz0)], P(STILL), W, (1, 0, BASE_LEAN / h), not flip)
-    sz0, sz1 = 0.6, 2.4
+    way = (tz - fz, 0, f1 - t1)
+    print_on([(face(pz1), 25 - w / 2, pz1), (face(pz1), 25 + w / 2, pz1), (face(pz0), 25 - w / 2, pz0)], P(STILL), W, way, not flip)
+    sz0, sz1 = 0.7, 2.25
     sw = (sz1 - sz0) * 3.08
-    sm = (d0 + d1 - BASE_LEAN) / 2
-    print_on([(sm - sw / 2, y1 + PROUD, sz1), (sm + sw / 2, y1 + PROUD, sz1), (sm - sw / 2, y1 + PROUD, sz0)], P(STILL), W, (0, 1, 0), flip)
-    print_on([(sm + sw / 2, y0 - PROUD, sz1), (sm - sw / 2, y0 - PROUD, sz1), (sm + sw / 2, y0 - PROUD, sz0)], P(STILL), W, (0, -1, 0), flip)
-    # THE COLUMN padded up off the base's front, and the picture across the
-    # top of its front and its sides.
-    frustum(COL_FOOT, COL_TOP, "pad", P(STILL), W, bevel=0.22, segs=4)
-    cz0, cz1 = 7.55, 8.2
-    front = lambda z: COL_FOOT[1] + (COL_TOP[1] - COL_FOOT[1]) * (z - COL_FOOT[4]) / (COL_TOP[4] - COL_FOOT[4]) + PROUD
+    sm = (f0 + t1) / 2 - 0.1
+    side = lambda z: at_height(base, z)[2] + 0.03 + PROUD
+    print_on([(sm - sw / 2, 25 + side(sz1), sz1), (sm + sw / 2, 25 + side(sz1), sz1), (sm - sw / 2, 25 + side(sz0), sz0)], P(STILL), W, (0, 1, 0), flip)
+    print_on([(sm + sw / 2, 25 - side(sz1), sz1), (sm - sw / 2, 25 - side(sz1), sz1), (sm + sw / 2, 25 - side(sz0), sz0)], P(STILL), W, (0, -1, 0), flip)
+    # (The hole its wheels show through.)
+    hz0, hz1 = 0.17, 0.72
+    quad([(face(hz1), 24.5, hz1), (face(hz1), 25.5, hz1), (face(hz0), 25.5, hz0), (face(hz0), 24.5, hz0)], "black", P(STILL), W, way)
+    for y in (24.76, 25.24):
+        rod((face(0.32) - 0.02, y, 0.33), (face(0.32) + 0.05, y, 0.33), 0.15, "metal", P(STILL), W, n=10)
+    # THE COLUMN, flared out onto the base, open down the middle of its top
+    # (a pad up either side of the arm); the picture across its front and on
+    # its sides.
+    rings = []
+    for k, (d0, d1, hw, z) in enumerate(COLUMN):
+        rings.append([(a, b, z) for a, b in rounded(d0, d1, 25 - hw, 25 + hw, 0.18, 3, (("b0", d1 - 0.62), ("b1", d1 - 0.62)))])
+    loft(rings, "pad", P(STILL), W, cap0=False)
+    d0, d1, hw, z0 = COLUMN[-1]
+    for s in (-1, 1):
+        ya, yb = sorted((25 + s * NOTCH, 25 + s * hw))
+        rings = [[(a, b, z) for a, b in rounded(d0 + i, d1 - i, ya + i, yb - i, 0.12, 3)] for z, i in ((z0 - 0.02, 0.03), (z0 + 0.05, 0.0), (COL_TOP_Z - 0.12, 0.0), (COL_TOP_Z - 0.03, 0.05), (COL_TOP_Z, 0.14))]
+        loft(rings, "pad", P(STILL), W)
+    cz0, cz1 = 6.2, 6.95
+    front = lambda z: at_height(COLUMN, z)[1] + PROUD
     cw = (cz1 - cz0) * 3.08
     print_on([(front(cz1), 25 - cw / 2, cz1), (front(cz1), 25 + cw / 2, cz1), (front(cz0), 25 - cw / 2, cz0)], P(STILL), W, (1, 0, 0), not flip)
-    cm, sdw = (COL_TOP[0] + COL_TOP[1]) / 2, min(cw, COL_TOP[1] - COL_TOP[0] - 0.4)
+    cm, sdw = (d0 + d1) / 2 - 0.05, d1 - d0 - 0.42
     sdh = sdw / 3.08
-    for yy, way, a, b in ((COL_TOP[3] + PROUD, 1, -1, 1), (COL_TOP[2] - PROUD, -1, 1, -1)):
-        zt, zb = 8.4, 8.4 - sdh
-        print_on([(cm + a * sdw / 2, yy, zt), (cm + b * sdw / 2, yy, zt), (cm + a * sdw / 2, yy, zb)], P(STILL), W, (0, way, 0), flip)
-    # THE STEEL: the post up behind the column, the arm angled up off its
-    # top, the boom out level to the board, the brace under it.
-    p0, p1, py0, py1 = POST
-    box((p0, py0, 2.9), (p1, py1, ELBOW[0][1] + 0.5), "arm", P(STILL), W, bevel=0.06, segs=2)
-    (ed0, ez0), (ed1, ez1) = ELBOW
-    beam((ed0, 25, ez0), (ed1, 25, ez1), 1.0, 0.92, 0.95, 0.86, "arm", P(STILL), W, bevel=0.05)
-    beam((BOOM_D[0], 25, BOOM_Z), (BOOM_D[1], 25, BOOM_Z), 0.95, 0.86, 0.7, 0.62, "arm", P(ALONG), W, bevel=0.05)
-    rod((p1 - 0.1, 24.7, 6.4), (-4.4, 24.7, BOOM_Z - 0.35), 0.09, "arm", P(STILL), W)
-    rod((p1 - 0.1, 25.3, 6.4), (-4.4, 25.3, BOOM_Z - 0.35), 0.09, "arm", P(STILL), W)
-    # The lit box along the top of the boom, its screens either side.
+    for s in (1, -1):
+        zt, yy = 8.55, 25 + s * (hw + PROUD)
+        print_on([(cm - s * sdw / 2, yy, zt), (cm + s * sdw / 2, yy, zt), (cm - s * sdw / 2, yy, zt - sdh)], P(STILL), W, (0, s, 0), flip)
+    # THE ARM: up behind the column, bent over it and out level to the
+    # board, thinner as it goes (it rings with the board, the more the
+    # nearer it).
+    path = [(-8.55, 25, 2.7), (-8.55, 25, 8.0)]
+    a, b, c = Vector((-8.55, 25, 8.0)), Vector((-8.5, 25, 10.2)), Vector((-5.7, 25, ARM_Z))
+    for k in range(1, 8):
+        t = k / 7
+        path.append(tuple(a * (1 - t) ** 2 + b * 2 * t * (1 - t) + c * t * t))
+    path += [(-3.4, 25, ARM_Z), (-0.6, 25, ARM_Z), (3.64, 25, ARM_Z)]
+    high = lambda d, z: 0.52 if z < 8.5 else 0.6 if d < -5.7 else 0.6 - 0.3 * min(1.0, (d + 5.7) / 5.1)
+
+    def section(i, s):
+        d, _, z = path[i]
+        h, hw = high(d, z), arm_half(d)
+        return [(u, v) for u, v in rounded(-hw, hw, -h, h, 0.1, 2)]
+
+    sweep(path, (0, 1, 0), section, "arm", P(ALONG), W)
+    # What the clock on its back stands on.
+    bd, bz = BACK_CLOCK
+    box((bd - 0.2, 24.8, 8.9), (bd + 0.2, 25.2, bz - 0.06), "arm", P(STILL), W)
+    box((bd - 0.42, 24.58, bz - 0.08), (bd + 0.42, 25.42, bz), "metal", P(STILL), W)
+    slot(-7.75, 9.42, 0.62, 0.13, math.radians(52), P(ALONG), W)
+    slot(-5.2, ARM_Z, 0.55, 0.12, 0, P(ALONG), W)
+    slot(-3.4, ARM_Z, 0.5, 0.1, 0, P(ALONG), W)
+    # (The cables: off the clock's mast and the camera, along the arm, down
+    # the back of it to the base.)
+    for y, up, sag, r in ((25.3, 0.03, 0.1, 0.045), (24.8, 0.02, 0.16, 0.035), (25.08, 0.05, 0.05, 0.03)):
+        cable(
+            [(2.7, y, 10.78), (0.9, y + 0.05, 10.72 + up), (-1.2, y - 0.04, 10.78 + up), (-3.4, y, 10.86 + up), (-5.6, y + 0.03, 11.0 + up), (-7.2, y, 10.72 + up), (-8.4, y - 0.02, 9.75 + up), (-9.12, y, 8.4), (-9.16 - sag, y + 0.05, 6.2), (-9.13, y, 4.2), (-9.3, y, 3.0)],
+            r, "black", P(ALONG), W, k=3,
+        )
+    # A camera stood on it behind the glass, its lens to the court.
+    box((-0.95, 24.86, 10.72), (-0.3, 25.14, 10.94), "metal", P(ALONG), W)
+    box((-1.15, 24.76, 10.94), (0.0, 25.24, 11.42), "black", P(ALONG), W, bevel=0.04, segs=1)
+    box((-1.4, 24.84, 11.02), (-1.15, 25.16, 11.34), "metal", P(ALONG), W)
+    rod((0.0, 25, 11.18), (0.38, 25, 11.18), 0.17, "black", P(ALONG), W, n=12)
+    rod((0.38, 25, 11.18), (0.42, 25, 11.18), 0.13, "screenOff", P(ALONG), W, n=12)
+    # The lit box stood along the arm, its screens either side.
     a0, a1, ay0, ay1, az0, az1 = ADBOX
-    box((a0 + 0.3, 24.85, BOOM_Z + 0.2), (a1 - 0.3, 25.15, az0 + 0.02), "metal", P(ALONG), W, bevel=0.02, segs=1)
-    box((a0, ay0, az0), (a1, ay1, az1), "black", P(ALONG), W, bevel=0.06, segs=2)
-    bt, bb = az1 - 0.1, az0 + 0.1
-    panel([(a0 + 0.1, ay1 + PROUD, bt), (a1 - 0.1, ay1 + PROUD, bt), (a0 + 0.1, ay1 + PROUD, bb)], P(ALONG), W, (0, 1, 0), flip)
-    panel([(a1 - 0.1, ay0 - PROUD, bt), (a0 + 0.1, ay0 - PROUD, bt), (a1 - 0.1, ay0 - PROUD, bb)], P(ALONG), W, (0, -1, 0), flip)
-    # The boom's padding where it meets the board, printed both sides.
-    b0, b1, by0, by1, bz0, bz1 = BOOM_PAD
-    box((b0, by0, bz0), (b1, by1, bz1), "pad", P(ALONG), W, bevel=0.14, segs=3)
-    bh = (bz1 - bz0) - 0.5
-    bw = min(bh * 3.08, b1 - b0 - 0.4)
-    bm_ = (b0 + b1) / 2
-    for yy, way, a, b in ((by1 + PROUD, 1, -1, 1), (by0 - PROUD, -1, 1, -1)):
-        print_on([(bm_ + a * bw / 2, yy, bz1 - 0.25), (bm_ + b * bw / 2, yy, bz1 - 0.25), (bm_ + a * bw / 2, yy, bz1 - 0.25 - bw / 3.08)], P(ALONG), W, (0, way, 0), flip)
-    # The mount behind the glass, up to the boom.
-    box((3.66, 24.45, 10.05), (3.94, 25.55, BOOM_Z + 0.3), "metal", P(BOARD), W, bevel=0.03, segs=1)
-    for zz in (10.4, 12.55):
-        box((3.7, 22.3, zz - 0.06), (3.9, 27.7, zz + 0.06), "metal", P(BOARD), W, bevel=0.015, segs=1)
-    # THE BOARD: the glass, its frame round it, the lights round the inside
-    # of the frame, its painted border and the shooter's square - on its
-    # face and, seen through it, its back.
+    for dd in (a0 + 0.7, a1 - 0.7):
+        box((dd - 0.12, 24.8, ARM_Z + 0.3), (dd + 0.12, 25.2, az0 + 0.02), "metal", P(ALONG), W)
+    box((a0, ay0, az0), (a1, ay1, az1), "black", P(ALONG), W, bevel=0.05, segs=2)
+    bt, bb = az1 - 0.08, az0 + 0.08
+    panel([(a0 + 0.08, ay1 + PROUD, bt), (a1 - 0.08, ay1 + PROUD, bt), (a0 + 0.08, ay1 + PROUD, bb)], P(ALONG), W, (0, 1, 0), flip)
+    panel([(a1 - 0.08, ay0 - PROUD, bt), (a0 + 0.08, ay0 - PROUD, bt), (a1 - 0.08, ay0 - PROUD, bb)], P(ALONG), W, (0, -1, 0), flip)
+    # The arm's padding where it meets the board, a sleeve cut on the slant,
+    # printed both sides.
+    b0, b1, bw2 = BOOM_PAD
+    rings = []
+    for d, h, i in ((b0, 0.4, 0.06), (b0 + 0.06, 0.46, 0.0), (1.6, 0.51, 0.0), (b1 - 0.08, 0.56, 0.0), (b1, 0.54, 0.05)):
+        cut = 0.32 * max(0.0, 1 - (d - b0) / 1.2)
+        rings.append([(d + cut * (z - ARM_Z) / 0.5, y, z) for y, z in rounded(25 - bw2 + i, 25 + bw2 - i, ARM_Z - h, ARM_Z + h, 0.14, 3)])
+    loft(rings, "pad", P(ALONG), W)
+    bh = 0.8
+    bw = min(bh * 3.08, b1 - b0 - 0.8)
+    bm_ = (b0 + b1) / 2 + 0.15
+    for s in (1, -1):
+        yy, zt = 25 + s * (bw2 + PROUD), ARM_Z + bw / 3.08 / 2
+        print_on([(bm_ - s * bw / 2, yy, zt), (bm_ + s * bw / 2, yy, zt), (bm_ - s * bw / 2, yy, zt - bw / 3.08)], P(ALONG), W, (0, s, 0), flip)
+    # What it holds the board by: a plate behind the glass, and braces off
+    # it to the frame's corners.
     g0, g1, gy0, gy1, gz0, gz1 = GLASS
+    box((3.66, 24.56, 9.84), (3.94, 25.44, 10.74), "metal", P(BOARD), W, bevel=0.03, segs=1)
+    for s in (-1, 1):
+        for a, b in (((0.6, 25 + s * 0.34, 10.62), (3.88, 25 + s * 2.92, 12.86)), ((2.2, 25 + s * 0.45, 10.2), (3.88, 25 + s * 2.92, 9.72))):
+            rod(a, b, 0.05, "frame", P(BOARD), W, n=8, caps=False)
+    # THE BOARD: the glass, its aluminum frame round it, the lights round
+    # the inside of the frame, its painted border and the shooter's square -
+    # on its face and, seen through it, its back.
     box((g0, gy0 + FRAME_W * 0.5, gz0 + FRAME_W * 0.5), (g1, gy1 - FRAME_W * 0.5, gz1 - FRAME_W * 0.5), "glass", P(BOARD), W)
-    fd0, fd1 = g0 - 0.07, g1 + 0.035
+    fd0, fd1 = g0 - 0.12, g1 + 0.035
     for lo, hi in (
         ((fd0, gy0, gz1 - FRAME_W), (fd1, gy1, gz1)),
         ((fd0, gy0, gz0), (fd1, gy1, gz0 + FRAME_W)),
         ((fd0, gy0, gz0 + FRAME_W), (fd1, gy0 + FRAME_W, gz1 - FRAME_W)),
         ((fd0, gy1 - FRAME_W, gz0 + FRAME_W), (fd1, gy1, gz1 - FRAME_W)),
     ):
-        box(lo, hi, "frame", P(BOARD), W, bevel=0.012, segs=1)
+        box(lo, hi, "steel", P(BOARD), W, bevel=0.015, segs=1)
     iy0, iy1, iz0, iz1 = gy0 + FRAME_W, gy1 - FRAME_W, gz0 + FRAME_W, gz1 - FRAME_W
     for d, way in ((g1 + 0.004, 1), (g0 - 0.004, -1)):
         frame_lines(d, iy0, iy1, iz0, iz1, HORN_W, "horn", P(BOARD), W, (way, 0, 0))
         frame_lines(d, iy0 + HORN_W + 0.03, iy1 - HORN_W - 0.03, iz0 + HORN_W + 0.03, iz1 - HORN_W - 0.03, BORDER, "paint", P(BOARD), W, (way, 0, 0))
         frame_lines(d, 24.0, 26.0, 9.97, 11.5, BORDER, "paint", P(BOARD), W, (way, 0, 0))
-    # Its padding along the bottom, wrapped round the glass's edge, and up
-    # each side a little.
-    box((g0 - 0.1, gy0 - 0.06, gz0 - 0.2), (g1 + 0.09, gy1 + 0.06, gz0 + 0.07), "black", P(BOARD), W, bevel=0.06, segs=2)
-    for ya, yb in ((gy0 - 0.06, gy0 + 0.05), (gy1 - 0.05, gy1 + 0.06)):
-        box((g0 - 0.1, ya, gz0), (g1 + 0.09, yb, gz0 + 1.25), "black", P(BOARD), W, bevel=0.04, segs=2)
-    # The rim's bracket: the plate on the glass and the box out to the rim;
-    # the rim (bending down with its front and ringing as the game has it -
-    # see weights); its net the game's (see net.py).
-    box((g1, 24.62, 9.42), (g1 + 0.06, 25.38, 10.06), "bracket", P(BOARD), W, bevel=0.02, segs=1)
-    frustum((g1 + 0.06, 4.5, 24.72, 25.28, 9.72), (g1 + 0.06, 4.5, 24.8, 25.2, 9.98), "bracket", P(RIM), W, bevel=0.015, segs=1)
-    torus(RIM_D, 25.0, RIM_Z, RIM_R, RIM_T, "bracket", P(RIM), W)
-    # THE SHOT CLOCK on top: a neck up off the frame, the box with the
-    # maker's name and the little game clock on its faces, the round drum on
-    # that (its faces the game's: the clocks), the struts from the drum's
-    # sides down to the board's top corners, the rim camera on top.
-    box((3.68, 24.7, gz1 - 0.04), (3.92, 25.3, CBOX[3] + 0.02), "clock", P(BOARD), W, bevel=0.02, segs=1)
+    # Its padding along its foot, round both corners and up each side.
+    r, up = 0.16, 1.2
+    pts = [(4 - 0.025, gy0, gz0 + up), (4 - 0.025, gy0, gz0 + r)]
+    pts += [(4 - 0.025, gy0 + r - r * math.cos(math.pi / 2 * k / 4), gz0 + r - r * math.sin(math.pi / 2 * k / 4)) for k in range(1, 5)]
+    pts += [(p[0], 50 - p[1], p[2]) for p in pts[::-1]]
+    ends = len(pts) - 1
+
+    def lip(i, s):
+        k = 0.7 if i in (0, ends) else 1.0
+        return rounded(-0.15 * k, 0.12 * k, -0.17 * k, 0.07, 0.055, 2)
+
+    # (Drawn in a little at its ends.)
+    pts.insert(1, (pts[0][0], pts[0][1], pts[0][2] - 0.05))
+    pts.insert(-1, (pts[-1][0], pts[-1][1], pts[-1][2] - 0.05))
+    ends = len(pts) - 1
+    sweep(pts, (1, 0, 0), lip, "pad", P(BOARD), W)
+    # THE RIM: the plate on the glass, the housing of its spring out from
+    # it, a wing either side of that to the bar; the bar (bending down with
+    # its front and ringing as the game has it - see weights); its net the
+    # game's (see net.py).
+    box((g1, 24.66, 9.4), (g1 + 0.05, 25.34, 10.05), "bracket", P(BOARD), W, bevel=0.02, segs=1)
+    frustum((g1 + 0.05, 4.4, 24.74, 25.26, 9.62), (g1 + 0.05, 4.52, 24.78, 25.22, 9.985), "bracket", P(RIM), W, bevel=0.02, segs=2)
+    for s in (-1, 1):
+        an = [math.radians(180 - s * x) for x in (14, 30, 46, 58)]
+        ring = [(RIM_D + RIM_R * math.cos(x), 25 + RIM_R * math.sin(x)) for x in an]
+        outline = [(g1 + 0.04, 25 + s * 0.2), (g1 + 0.04, 25 + s * 0.3)] + ring[::-1]
+        t = bmesh.new()
+        lo = [t.verts.new((d, y, RIM_Z - 0.022)) for d, y in outline]
+        hi = [t.verts.new((d, y, RIM_Z + 0.004)) for d, y in outline]
+        n = len(outline)
+        t.faces.new(lo)
+        t.faces.new(hi[::-1])
+        for i in range(n):
+            t.faces.new((lo[i], lo[(i + 1) % n], hi[(i + 1) % n], hi[i]))
+        add(t, "bracket", P(RIM), W)
+    torus(RIM_D, 25.0, RIM_Z, RIM_R, RIM_T, "bracket", P(RIM), W, nu=44, nv=8)
+    for y in (24.73, 25.27):
+        for z in (9.47, 9.98):
+            rod((g1 + 0.05, y, z), (g1 + 0.075, y, z), 0.032, "steel", P(BOARD), W, n=6)
+    # THE SHOT CLOCK over it, on a mast up off the arm behind the glass: the
+    # box with the maker's name and the little game clock on its faces, the
+    # round drum on that (its faces the game's: the clocks), the rim camera
+    # on top.
+    box((2.66, 24.88, ARM_Z + 0.4), (2.9, 25.12, 14.3), "frame", P(BOARD), W, bevel=0.03, segs=1)
+    box((2.62, 24.8, 13.75), (3.62, 25.2, 14.3), "frame", P(BOARD), W, bevel=0.03, segs=1)
     c0, c1, ch, cz0, cz1 = CBOX
     box((c0, 25 - ch, cz0), (c1, 25 + ch, cz1), "clock", P(BOARD), W, bevel=0.06, segs=2)
     for d, way in ((c1 + PROUD, 1), (c0 - PROUD, -1)):
         quad([(d, 25 - ch + 0.14, cz0 + 0.62), (d, 25 + ch - 0.14, cz0 + 0.62), (d, 25 + ch - 0.14, cz0 + 0.14), (d, 25 - ch + 0.14, cz0 + 0.14)], "screenOff", P(BOARD), W, (way, 0, 0))
-    for s in (-1, 1):
-        rod((CLOCK_D, 25 + s * 1.11, CLOCK_Z - 0.93), (3.86, 25 + s * 2.15, gz1 + 0.02), 0.035, "steel", P(BOARD), W)
-    drum(CLOCK_D, 25.0, CLOCK_Z, CLOCK_R, CLOCK_T, "clock", P(BOARD), W)
-    box((3.72, 24.9, CLOCK_Z + CLOCK_R - 0.05), (3.88, 25.1, CLOCK_Z + CLOCK_R + 0.12), "clock", P(BOARD), W, bevel=0.015, segs=1)
-    box((3.52, 24.74, CLOCK_Z + CLOCK_R + 0.12), (4.12, 25.26, CLOCK_Z + CLOCK_R + 0.5), "black", P(BOARD), W, bevel=0.04, segs=2)
-    rod((4.12, 25.0, CLOCK_Z + CLOCK_R + 0.31), (4.2, 25.0, CLOCK_Z + CLOCK_R + 0.31), 0.11, "black", P(BOARD), W, n=14)
-
-
-def plate(o, u, v, t, mat, part, W, bevel=0.0):
-    """A thin slab: its corner o, its two edges u and v, t thick (out of
-    u x v)."""
-    o, u, v = Vector(o), Vector(u), Vector(v)
-    n = u.cross(v).normalized() * t
-    tmp = bmesh.new()
-    cs = [o, o + u, o + u + v, o + v]
-    lo = [tmp.verts.new(c) for c in cs]
-    hi = [tmp.verts.new(c + n) for c in cs]
-    for i in range(4):
-        j = (i + 1) % 4
-        tmp.faces.new((lo[i], lo[j], hi[j], hi[i]))
-    tmp.faces.new(lo[::-1])
-    tmp.faces.new(hi)
-    tmp.normal_update()
-    bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
-    if bevel > 0:
-        bmesh.ops.bevel(tmp, geom=list(tmp.edges), offset=bevel, segments=1, affect="EDGES", profile=0.5)
-    return add(tmp, mat, part, W)
+    drum(CLOCK_D, 25.0, CLOCK_Z, CLOCK_R, CLOCK_T, "clock", P(BOARD), W, n=36)
+    box((3.72, 24.9, CLOCK_Z + CLOCK_R - 0.05), (3.88, 25.1, CLOCK_Z + CLOCK_R + 0.12), "clock", P(BOARD), W)
+    box((3.52, 24.74, CLOCK_Z + CLOCK_R + 0.12), (4.12, 25.26, CLOCK_Z + CLOCK_R + 0.5), "black", P(BOARD), W, bevel=0.04, segs=1)
+    rod((4.12, 25.0, CLOCK_Z + CLOCK_R + 0.31), (4.2, 25.0, CLOCK_Z + CLOCK_R + 0.31), 0.11, "black", P(BOARD), W, n=12)
 
 
 # ---- THE SCORER'S TABLE ----
@@ -596,12 +770,10 @@ def scorers_table():
 
 # ---- THE BENCHES: each team's row of chairs ----
 # Off the real ones (arena-3d/real-refs: the Thunder's and the Knicks'):
-# the courtside folding chair - its padded seat, its padded back rounded at
-# the top, a patch of the team's color on its face (where the logo is),
-# black steel legs crossed under the seat, bars between them. (The towels
-# over the backs of some are extras.py's.) One a seat, where the game sits each man (geometry.ts
-# seatSpot): along the far sideline from a few seats short of the table out
-# past the baseline, facing the court.
+# the courtside folding chair, the home team's logo on its back. (The towels
+# over the backs of some are extras.py's.) One a seat, where the game sits
+# each man (geometry.ts seatSpot): along the far sideline from a few seats
+# short of the table out past the baseline, facing the court.
 BENCH_SEATS, SEAT_GAP, BENCH_END, BENCH_Y = 15, 2.0, 26.4, -8.6
 BENCH_LEN = BENCH_SEATS * SEAT_GAP + 0.6
 SEAT_Z = 1.45
@@ -611,67 +783,129 @@ def bench_start(t):
     return BENCH_END - BENCH_LEN if t == 0 else COURT_W - BENCH_END
 
 
-def prism(outline, y0, y1, mat, part, W, bevel=0.0, segs=2):
-    """A flat shape (x, z round its edge, convex, counterclockwise from the
-    front) stood up from y0 to y1, its edges rounded off by bevel."""
-    tmp = bmesh.new()
-    a = [tmp.verts.new((x, y0, z)) for x, z in outline]
-    b = [tmp.verts.new((x, y1, z)) for x, z in outline]
-    n = len(outline)
-    for i in range(n):
-        j = (i + 1) % n
-        tmp.faces.new((a[i], a[j], b[j], b[i]))
-    tmp.faces.new(a[::-1])
-    tmp.faces.new(b)
-    tmp.normal_update()
-    bmesh.ops.recalc_face_normals(tmp, faces=tmp.faces)
-    if bevel > 0:
-        caps = [e for e in tmp.edges if abs(e.verts[0].co.y - e.verts[1].co.y) < 1e-6]
-        bmesh.ops.bevel(tmp, geom=caps, offset=bevel, segments=segs, affect="EDGES", profile=0.5)
-    return add(tmp, mat, part, W)
+def facing(at, f):
+    """A thing's own frame (across it, out its front, up) -> Blender's."""
+    rx, ry = f[1], -f[0]
+    return lambda p: game((at[0] + p[0] * rx + p[1] * f[0], at[1] + p[0] * ry + p[1] * f[1], at[2] + p[2]))
 
 
-def back_outline(cx, z0, z1, hw, n=12):
-    """The chair back's face: straight across its foot and up its sides,
-    rounded over its top as the real one's."""
-    zs = z0 + (z1 - z0) * 0.45
-    pts = [(cx - hw, z0), (cx + hw, z0), (cx + hw, zs)]
-    for k in range(1, n):
-        an = math.pi * k / n
-        pts.append((cx + hw * math.cos(an), zs + (z1 - zs) * math.sin(an)))
-    pts.append((cx - hw, zs))
+def many_of(make, places):
+    """A thing there are many of: made at the first of its places."""
+    global KIND_NOW
+    COPIES.append(places)
+    KIND_NOW = len(COPIES)
+    make(facing(*places[0][:2]))
+    KIND_NOW = 0
+
+
+# THE CHAIR, off the real ones (arena-3d/real-refs: the Thunder's and the
+# Knicks'), round the middle of its seat: the seat's cushion, dished, its
+# front rounded over, on a steel pan; its back a pad cut like a lens, arched
+# over and bowed under, round it the tube it hangs in - which runs on down
+# past the seat to the front feet; the back legs crossed with that, up to
+# the seat's front; a bar across the front legs, two across the back's, a
+# plate in each front corner; its feet shod. `best`: the benches', in front
+# of every camera; otherwise as few faces as show the same shape (the
+# seats' on the floor, two hundred of them, someone in nearly every one).
+CHAIR_HW, CHAIR_YF, CHAIR_YB = 0.74, 0.72, -0.66
+CHAIR_B0, CHAIR_B1 = SEAT_Z + 0.74, SEAT_Z + 1.86
+# (Its back's faces, how far each side of upright.)
+CHAIR_BACK = (-0.98, -0.82)
+
+
+def chair_back(hw, grow, n):
+    """The back pad's outline (x, z), n steps over its top and half as many
+    along its foot, `grow` out from it."""
+    side = CHAIR_B0 + 0.34
+    pts = []
+    for i in range(n + 1):
+        a = math.pi * i / n
+        pts.append(((hw + grow) * math.cos(a), side + (CHAIR_B1 - side + grow) * math.sin(a)))
+    m = n // 2
+    for i in range(1, m):
+        a = math.pi + math.pi * i / m
+        pts.append(((hw + grow) * math.cos(a), side + (side - CHAIR_B0 + grow) * math.sin(a)))
     return pts
 
 
-def chair(cx, t):
-    W = game
-    P = part_of(t, STILL)
-    yb, yf = BENCH_Y + 0.3, BENCH_Y + 1.7
-    # The seat, padded, on its pan.
-    box((cx - 0.72, yb + 0.06, SEAT_Z - 0.2), (cx + 0.72, yf, SEAT_Z), "black", P, W, bevel=0.08, segs=2)
-    box((cx - 0.7, yb + 0.1, SEAT_Z - 0.27), (cx + 0.7, yf - 0.05, SEAT_Z - 0.2), "frame", P, W)
-    # The back: padded, rounded, leant back a little; the team's patch on
-    # its face (and on its back, for the cameras behind).
-    lean = 0.12
-    b0, b1 = SEAT_Z + 0.8, SEAT_Z + 1.92
-    prism(back_outline(cx, b0, b1, 0.76), yb - 0.2 - lean, yb - lean, "black", P, W, bevel=0.07)
-    for y, way in ((yb - lean + PROUD, 1), (yb - 0.2 - lean - PROUD, -1)):
-        quad([(cx - 0.3, y, b1 - 0.3), (cx + 0.3, y, b1 - 0.3), (cx + 0.3, y, b1 - 0.62), (cx - 0.3, y, b1 - 0.62)], "trim", P, W, (0, way, 0))
-    # The legs: the uprights from the back feet up the back, the front legs
-    # crossed with the back's under the seat, the bars between them.
-    for s_ in (-1, 1):
-        x = cx + s_ * 0.7
-        rod((x, yb - 0.02, 0.0), (x, yb - lean - 0.1, b0 + (b1 - b0) * 0.5), 0.032, "frame", P, W, n=6)
-        rod((x, yf + 0.05, 0.0), (x, yb + 0.15, SEAT_Z - 0.24), 0.03, "frame", P, W, n=6)
-        rod((x, yb + 0.1, 0.0), (x, yf - 0.1, SEAT_Z - 0.24), 0.03, "frame", P, W, n=6)
-    for y, z in ((yf - 0.12, 0.42), (yb + 0.2, 0.3), (yb + 0.75, 0.75)):
-        rod((cx - 0.7, y, z), (cx + 0.7, y, z), 0.026, "frame", P, W, n=6)
+def chair(best, cushion):
+
+    def make(W):
+        P = 0
+        z1 = SEAT_Z
+        # THE CUSHION: rings up its side and in over its top, its middle
+        # let down, its front rounded over.
+        k = 3 if best else 2
+        ring = lambda grow, r: [(x, y) for x, y in rounded(CHAIR_YB - grow, CHAIR_YF + grow, -CHAIR_HW - grow, CHAIR_HW + grow, r, k)]
+        at = lambda pts, z: [(x, y, z(x, y)) for y, x in pts]
+        dish = lambda x, y: z1 - 0.055 + 0.05 * (x / CHAIR_HW) ** 2 - (0.05 if y > 0.55 else 0.0)
+        low = lambda x, y: z1 - 0.21
+        if best:
+            rings = [at(ring(-0.02, 0.14), low), at(ring(0.0, 0.15), lambda x, y: z1 - 0.17), at(ring(0.0, 0.15), lambda x, y: z1 - (0.1 if y > 0.55 else 0.06)), at(ring(-0.045, 0.14), lambda x, y: z1 - (0.045 if y > 0.55 else 0.012)), at(ring(-0.13, 0.12), lambda x, y: z1 - (0.012 if y > 0.45 else 0.0) - 0.03 * (1 - min(1, abs(x) / 0.6))), at(ring(-0.36, 0.12), dish)]
+        else:
+            rings = [at(ring(-0.01, 0.12), lambda x, y: z1 - 0.28), at(ring(0.0, 0.12), lambda x, y: z1 - 0.05), at(ring(-0.07, 0.1), lambda x, y: z1 - 0.005)]
+        loft(rings, cushion, P, W, cap0=False, cap1=True)
+        # (Its pan.)
+        if best:
+            rs = [at(ring(-0.05, 0.12), lambda x, y: z1 - 0.29), at(ring(-0.02, 0.12), lambda x, y: z1 - 0.21)]
+            loft(rs, "frame", P, W, cap0=True, cap1=False)
+        # THE BACK, leant back from its foot to its top.
+        lean = lambda z: -0.13 * (z - CHAIR_B0)
+        d0, d1 = CHAIR_BACK
+        bow = lambda x: 0.05 * (x / CHAIR_HW) ** 2
+        lay = lambda grow, d, n: [(x, d + lean(z) + bow(x), z) for x, z in chair_back(CHAIR_HW - 0.05, grow, n)]
+        if best:
+            n = 12
+            loft([lay(-0.06, d0, n), lay(0.0, d0 + 0.05, n), lay(0.0, d1 - 0.05, n), lay(-0.05, d1 - 0.008, n), lay(-0.24, d1 + 0.015, n)], cushion, P, W)
+        else:
+            n = 6
+            loft([lay(0.0, d0 + 0.02, n), lay(0.0, d1 - 0.03, n), lay(-0.05, d1, n)], cushion, P, W)
+        if best:
+            # (The logo, on its face and its back.)
+            zc, h = CHAIR_B0 + 0.62, 0.23
+            for y, way in ((d1 + 0.015 + 0.02, 1), (d0 - 0.02, -1)):
+                w = 0.31
+                quad([(sx * w, y + lean(z) + (0.0 if way > 0 else 0.0), z) for sx, z in ((-way, zc + h), (way, zc + h), (way, zc - h), (-way, zc - h))], "crest", P, W, (0, way, 0), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)])
+        # THE FRAME: the tube from each front foot up past the seat and over
+        # the back; the back legs, up to the seat's front.
+        sides = 5 if best else 3
+        x = CHAIR_HW + 0.03
+        mid = (d0 + d1) / 2
+        hip = (x, -0.52, z1 - 0.05)
+        shoulder = CHAIR_B0 + 0.34
+        for s_ in (-1, 1):
+            rod((s_ * x, CHAIR_YF + 0.1, 0.0), (s_ * hip[0], hip[1], hip[2]), 0.034, "frame", P, W, n=sides, caps=False)
+            rod((s_ * hip[0], hip[1], hip[2]), (s_ * (CHAIR_HW - 0.02), mid + lean(shoulder) + 0.05, shoulder), 0.034, "frame", P, W, n=sides, caps=False)
+            rod((s_ * (x - 0.07), CHAIR_YB - 0.3, 0.0), (s_ * (x - 0.07), CHAIR_YF - 0.2, z1 - 0.26), 0.03, "frame", P, W, n=sides, caps=False)
+        # (The front legs' bar.)
+        front = lambda z: CHAIR_YF + 0.1 + (hip[1] - CHAIR_YF - 0.1) * z / hip[2]
+        if best:
+            box((-x, front(0.86) - 0.02, 0.8), (x, front(0.86) + 0.02, 0.92), "frame", P, W)
+        else:
+            quad([(-x, front(0.92), 0.92), (x, front(0.92), 0.92), (x, front(0.8), 0.8), (-x, front(0.8), 0.8)], "frame", P, W, (0, 1, 0))
+        if best:
+            arch = [(px, mid + lean(pz) + bow(px), pz) for px, pz in chair_back(CHAIR_HW - 0.05, 0.022, 12)[:13]]
+            cable(arch, 0.034, "frame", P, W, n=4, k=1)
+            rear = lambda z: CHAIR_YB - 0.3 + (CHAIR_YF - 0.2 - CHAIR_YB + 0.3) * z / (z1 - 0.26)
+            for z in (0.4, 0.68):
+                rod((-x + 0.07, rear(z), z), (x - 0.07, rear(z), z), 0.028, "frame", P, W, n=4, caps=False)
+            for s_ in (-1, 1):
+                # (The plates in the front corners; the feet's shoes.)
+                pts = [(s_ * (x - 0.01), front(0.8) + 0.005, 0.8), (s_ * (x - 0.3), front(0.8) + 0.005, 0.8), (s_ * (x - 0.01), front(0.24) + 0.005, 0.24)]
+                quad(pts, "frame", P, W, (0, 1, 0))
+                box((s_ * x - 0.05, CHAIR_YF + 0.03, 0.0), (s_ * x + 0.05, CHAIR_YF + 0.16, 0.1), "black", P, W)
+                box((s_ * (x - 0.07) - 0.045, CHAIR_YB - 0.36, 0.0), (s_ * (x - 0.07) + 0.045, CHAIR_YB - 0.25, 0.1), "black", P, W)
+
+    return make
 
 
 def benches():
-    for t in (0, 1):
-        for i in range(BENCH_SEATS):
-            chair(bench_start(t) + 0.78 + i * SEAT_GAP, t)
+    # (Their middles: the seats' - from 0.3 ft to 1.7 in from the bench's
+    # line.)
+    at = [(bench_start(t) + 0.78 + i * SEAT_GAP, t) for t in (0, 1) for i in range(BENCH_SEATS)]
+    mid = at[BENCH_SEATS // 2]
+    at.remove(mid)
+    many_of(chair(True, "black"), [((x, BENCH_Y + 1.0, 0.0), (0.0, 1.0), t + 1, MAT["black"]) for x, t in [mid, *at]])
 
 
 # ---- THE SEATS ON THE FLOOR (as arena.ts courtsideSeats has them): rows of
@@ -750,29 +984,6 @@ def courtside_seats():
     return seats, steps
 
 
-def facing(at, f):
-    """A seat's own frame (across it, out its front, up) -> Blender's."""
-    rx, ry = f[1], -f[0]
-    return lambda p: game((at[0] + p[0] * rx + p[1] * f[0], at[1] + p[0] * ry + p[1] * f[1], at[2] + p[2]))
-
-
-def seat_chair(at, f, staff):
-    W = facing(at, f)
-    P = 0 if staff is None else part_of(staff, STILL)
-    mat = "pad" if staff is None else "trim"
-    yf, yb = 0.7, -0.64
-    box((-0.72, yb, SEAT_Z - 0.24), (0.72, yf, SEAT_Z), mat, P, W, bevel=0.06, segs=1)
-    lean = 0.12
-    b0, b1 = SEAT_Z + 0.8, SEAT_Z + 1.92
-    prism(back_outline(0.0, b0, b1, 0.76, n=8), yb - 0.26 - lean, yb - 0.06 - lean, mat, P, W)
-    for s_ in (-1, 1):
-        x = s_ * 0.7
-        rod((x, yb - 0.08, 0.0), (x, yb - 0.16 - lean, b0 + (b1 - b0) * 0.5), 0.032, "frame", P, W, n=3, caps=False)
-        rod((x, yf + 0.05, 0.0), (x, yb + 0.15, SEAT_Z - 0.24), 0.03, "frame", P, W, n=3, caps=False)
-        rod((x, yb + 0.1, 0.0), (x, yf - 0.1, SEAT_Z - 0.24), 0.03, "frame", P, W, n=3, caps=False)
-    rod((-0.7, yf - 0.12, 0.42), (0.7, yf - 0.12, 0.42), 0.026, "frame", P, W, n=3, caps=False)
-
-
 def step_box(x0, x1, y0, y1, z, cut=None):
     """A step the back row is up on: a box on the floor, its top carpeted
     black, a lip of steel along its front edge (`cut`: a stretch of y it
@@ -808,8 +1019,9 @@ def courtside():
         # (Behind a basket, its base comes back through where the step is.)
         end = y1 - y0 > COURT_H
         step_box(x0, x1, y0, y1, z, (25 - STANCHION_HALF - 0.1, 25 + STANCHION_HALF + 0.1) if end else None)
-    for at, f, staff in seats:
-        seat_chair(at, f, staff)
+    # (The one kept: one of the front row's, in the middle of its row.)
+    mid = seats.index(min((c for c in seats if c[0][1] > COURT_H), key=lambda c: abs(c[0][0] - 33) + c[0][1]))
+    many_of(chair(False, "any"), [(at, f, 0 if staff is None else staff + 1, MAT["pad" if staff is None else "trim"]) for at, f, staff in [seats[mid], *seats[:mid], *seats[mid + 1 :]]])
 
 
 if SET == "courtside":
@@ -818,10 +1030,10 @@ elif SET == "sideline":
     scorers_table()
     benches()
 else:
-    basket(0)
-    basket(1)
+    basket()
 
 bm.normal_update()
+drop_unseen(bm, COPIES)
 me = bpy.data.meshes.new("props")
 bm.to_mesh(me)
 bm.free()
@@ -847,31 +1059,16 @@ for name, alb, rough in MATS:
 # ---- The other sets, as the game has them (CASTERS): read out of their own
 # files, there to shade this one and be lit round it ----
 def caster(path):
-    with open(path, "rb") as f:
-        data = f.read()
-    magic, ver, nv, nsolid, nclear, unit, bmax, ib, lmsize = struct.unpack_from("<4sIIIIffII", data, 0)
-    assert magic == b"PROP", path
-    at = 36
-    pos = np.frombuffer(data, dtype="<i2", count=nv * 4, offset=at).reshape(nv, 4)[:, :3].astype(np.float64) * unit
-    at += nv * 16
-    mats = np.frombuffer(data, dtype=np.uint8, count=nv * 4, offset=at).reshape(nv, 4)
-    at += nv * 4
-    # (Cut into pieces - see propsPieces.mjs: each at its finest alone, those
-    # first.)
-    tail = at + (((nsolid + nclear) * ib + 3) & ~3)
-    if data[tail : tail + 4] == b"PCES":
-        npieces, levels = struct.unpack_from("<II", data, tail + 4)
-        nsolid = sum(struct.unpack_from(f"<{npieces}I", data, tail + 16 + levels * 4 + npieces * 24))
-    idx = np.frombuffer(data, dtype="<u4" if ib == 4 else "<u2", count=nsolid, offset=at).reshape(-1, 3)
+    P, mats = read_props(path)
+    P = P.reshape(-1, 3) * [1, -1, 1]
     cm = bpy.data.meshes.new(os.path.basename(path))
-    cm.from_pydata([(p[0], -p[1], p[2]) for p in pos], [], [tuple(int(i) for i in tri) for tri in idx])
+    cm.from_pydata([tuple(p) for p in P], [], [(i, i + 1, i + 2) for i in range(0, len(P), 3)])
     for m in me.materials:
         cm.materials.append(m)
-    for poly, tri in zip(cm.polygons, idx):
-        poly.material_index = int(mats[tri[0], 0])
+    cm.polygons.foreach_set("material_index", mats.astype(np.int32))
     ob = bpy.data.objects.new(os.path.basename(path), cm)
     scene.collection.objects.link(ob)
-    print("caster", path, len(idx), "tris")
+    print("caster", path, len(P) // 3, "tris")
     return ob
 
 
@@ -988,19 +1185,25 @@ scene.view_settings.exposure = float(os.environ.get("EXPOSURE", "-0.3"))
 
 # THE PICTURES (PREVIEW), to put by the 2K shots: game frame, at -> looking at.
 CAMS = {
-    # Out on the court by the free throw line, up at the right basket.
-    "court": ((70, 38, 9), (90, 25, 9), 50),
+    # Out on the court by the free throw line, up at the basket.
+    "court": ((24, 38, 9), (4, 25, 9), 50),
     # Along the baseline from the near corner.
-    "side": ((92, 58, 7), (97, 25, 7), 55),
+    "side": ((2, 58, 7), (-3, 25, 7), 40),
     # From behind, up the lane (a dunk's replay).
-    "behind": ((106, 33, 14), (88, 25, 9), 55),
+    "behind": ((-20, 36, 13), (-2, 25, 9), 50),
     # The main camera's way, high over the near side.
-    "main": ((84, 120, 62), (84, 25, 0), 30),
+    "main": ((10, 120, 62), (10, 25, 0), 30),
+    # The rim, up close; the foot of it from under the basket.
+    "rim": ((13, 32, 11.5), (4.8, 25, 10.3), 35),
+    "foot": ((12, 31, 5), (-7, 25, 4.5), 45),
     # The scorer's table from out on the court, and the main camera's way.
     "table": ((47, 22, 6), (47, -7, 3), 55),
     "tableMain": ((47, 120, 62), (47, -6, 2), 22),
     # A bench from out on the floor.
     "bench": ((20, 4, 4.5), (10, -8, 2), 50),
+    "chair": ((16.5, -3.2, 3.2), (13.2, -7.9, 1.8), 50),
+    "chairBack": ((15.5, -14.5, 5.0), (12.6, -8, 2.0), 50),
+    "seat": ((36, 50.8, 3.6), (32.5, 56, 1.8), 50),
     # The seats behind the left basket from out on the floor; the corner
     # between a bench and the table, the staff row and its coolers.
     "end": ((18, 40, 8), (-10, 20, 2), 55),
@@ -1023,6 +1226,7 @@ def camera(name):
 
 
 if PREVIEW:
+    the_rest(me, COPIES)
     scene.cycles.samples = int(os.environ.get("SAMPLES", "48"))
     scene.cycles.use_denoising = True
     scene.render.resolution_x = int(os.environ.get("RES_X", "960"))
@@ -1035,121 +1239,8 @@ if PREVIEW:
 
 
 # THE GAME'S (EXPORT): the light baked into a picture - the light alone, no
-# colors - and the props with where each point of them is in it.
-#
-# The file (see propsData.ts), little-endian:
-#   header: "PROP", version, points, opaque indices, see-through indices
-#     (u32 each); feet a unit of position, the brightest light (f32 each);
-#     bytes an index, the lightmap's size (u32 each)
-#   points: x, y, z (i16 each, in units) and a pad; u, v (u16 each: a
-#     panel's picture); its place in the lightmap (u16 each); its material,
-#     which basket's it is (0 none, 1 the left, 2 the right), how much it
-#     goes when that basket shakes and how much it goes down with its rim
-#     (u8 each, 0-255)
-#   indices: the opaque triangles, then the see-through, padded to 4
-
-
-def png(path, rgb):
-    """An RGB picture as a PNG, each row filtered whichever way leaves the
-    least to store (as an optimizer would: the light is smooth, and
-    unfiltered it took half as much again)."""
-    h, w, _ = rgb.shape
-    a = rgb.astype(np.int32).reshape(h, w * 3)
-    left = np.zeros_like(a)
-    left[:, 3:] = a[:, :-3]
-    up = np.zeros_like(a)
-    up[1:] = a[:-1]
-    ul = np.zeros_like(a)
-    ul[1:, 3:] = a[:-1, :-3]
-    g = left + up - ul
-    pa, pb, pc = np.abs(g - left), np.abs(g - up), np.abs(g - ul)
-    paeth = np.where((pa <= pb) & (pa <= pc), left, np.where(pb <= pc, up, ul))
-    ways = [((a - b) % 256).astype(np.uint8) for b in (0, left, up, (left + up) // 2, paeth)]
-    cost = np.stack([np.abs(f.astype(np.int8).astype(np.int32)).sum(axis=1) for f in ways])
-    best = cost.argmin(axis=0)
-    raw = b"".join(bytes([int(best[y])]) + ways[best[y]][y].tobytes() for y in range(h))
-
-    def chunk(t, d):
-        c = struct.pack(">I", len(d)) + t + d
-        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
-
-    with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n")
-        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)))
-        f.write(chunk(b"IDAT", zlib.compress(raw, 9)))
-        f.write(chunk(b"IEND", b""))
-
-
-def guides(me):
-    """Where each texel of the lightmap is on the props, which way it faces
-    there, and whether it is on them at all (as plane.py's)."""
-    pos = np.zeros((LM, LM, 3), dtype=np.float32)
-    nrm = np.zeros((LM, LM, 3), dtype=np.float32)
-    cov = np.zeros((LM, LM), dtype=bool)
-    me.calc_loop_triangles()
-    lml = me.uv_layers["lm"].data
-    for tri in me.loop_triangles:
-        P = np.array([me.vertices[me.loops[li].vertex_index].co for li in tri.loops], dtype=np.float64)
-        T = np.array([(lml[li].uv[0] * LM - 0.5, (1 - lml[li].uv[1]) * LM - 0.5) for li in tri.loops])
-        x0, y0 = np.floor(T.min(axis=0)).astype(int)
-        x1, y1 = np.ceil(T.max(axis=0)).astype(int)
-        x0, y0 = max(x0, 0), max(y0, 0)
-        x1, y1 = min(x1, LM - 1), min(y1, LM - 1)
-        if x1 < x0 or y1 < y0:
-            continue
-        xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
-        (ax, ay), (bx, by), (cx, cy) = T
-        d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
-        if abs(d) < 1e-12:
-            continue
-        l0 = ((by - cy) * (xs - cx) + (cx - bx) * (ys - cy)) / d
-        l1 = ((cy - ay) * (xs - cx) + (ax - cx) * (ys - cy)) / d
-        l2 = 1 - l0 - l1
-        inside = (l0 >= -1e-4) & (l1 >= -1e-4) & (l2 >= -1e-4)
-        if not inside.any():
-            continue
-        w = np.stack([l0[inside], l1[inside], l2[inside]], axis=1)
-        yy, xx = ys[inside], xs[inside]
-        pos[yy, xx] = w @ P
-        nrm[yy, xx] = tuple(tri.normal)
-        cov[yy, xx] = True
-    return pos, nrm, cov
-
-
-def denoise(me, layer, R=4):
-    """The bake's grain smoothed out: each texel the mean of those round it
-    on the lightmap near it on the props and facing the same way."""
-    pos, nrm, cov = guides(me)
-    area3 = sum(p.area for p in me.polygons)
-    texel = math.sqrt(area3 / max(1, cov.sum()))
-    sp, ss = 2.5 * texel, R / 2.0
-    pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
-    P, Nn, C, L = pad(pos), pad(nrm), pad(cov.astype(np.float32)), pad(layer)
-    acc = np.zeros_like(layer)
-    wsum = np.zeros((LM, LM), dtype=np.float32)
-    for dy in range(-R, R + 1):
-        for dx in range(-R, R + 1):
-            if dx * dx + dy * dy > R * R:
-                continue
-            sl = (slice(R + dy, R + dy + LM), slice(R + dx, R + dx + LM))
-            d2 = ((P[sl] - pos) ** 2).sum(axis=2)
-            nn = np.clip((Nn[sl] * nrm).sum(axis=2), 0, 1) ** 16
-            w = np.exp(-(dx * dx + dy * dy) / (2 * ss * ss)) * np.exp(-d2 / (2 * sp * sp)) * nn * C[sl]
-            wsum += w
-            acc += w[..., None] * L[sl]
-    o = np.where(cov[..., None], acc / np.maximum(wsum, 1e-6)[..., None], 0)
-    have = cov.copy()
-    for _ in range(6):
-        s = np.zeros_like(o)
-        n = np.zeros((LM, LM), dtype=np.float32)
-        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-            s += np.roll(np.roll(o * have[..., None], dy, axis=0), dx, axis=1)
-            n += np.roll(np.roll(have, dy, axis=0), dx, axis=1)
-        grow = (~have) & (n > 0)
-        o[grow] = s[grow] / n[grow][..., None]
-        have |= grow
-    print("texel", round(texel, 4), "ft; covered", int(cov.sum()))
-    return o.astype(np.float32)
+# colors - and the props with where each point of them is in it: propbake.py,
+# the file propfile.py.
 
 
 def weights(part, x):
@@ -1168,89 +1259,6 @@ def weights(part, x):
     else:
         w, bend = 0.5, 1.0
     return side + 1, round(255 * w), round(255 * bend)
-
-
-def export_props(path):
-    lm = me.uv_layers.new(name="lm")
-    me.uv_layers.active = lm
-    bpy.context.view_layer.objects.active = props
-    props.select_set(True)
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    t0 = time.time()
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
-    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=3.0 / LM, shape_method="CONCAVE")
-    bpy.ops.object.mode_set(mode="OBJECT")
-    print("unwrapped", round(time.time() - t0, 1), "s")
-
-    img = bpy.data.images.new("light", LM, LM, alpha=False, float_buffer=True)
-    for m in me.materials:
-        n = m.node_tree.nodes.new("ShaderNodeTexImage")
-        n.image = img
-        m.node_tree.nodes.active = n
-    scene.cycles.samples = SAMPLES
-    scene.render.bake.margin = 3
-    scene.render.bake.target = "IMAGE_TEXTURES"
-    t0 = time.time()
-    for o in scene.objects:
-        o.select_set(o is props)
-    with bpy.context.temp_override(selected_objects=[props], selected_editable_objects=[props], active_object=props, object=props):
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="IMAGE_TEXTURES", margin=3)
-    print("baked", round(time.time() - t0, 1), "s")
-    a = np.zeros(LM * LM * 4, dtype=np.float32)
-    img.pixels.foreach_get(a)
-    light = a.reshape(LM, LM, 4)[::-1, :, :3]
-    t0 = time.time()
-    light = denoise(me, light)
-    print("denoised", round(time.time() - t0, 1), "s")
-    bmax = float(np.percentile(light.max(axis=2), 99.7) * 1.15) or 1.0
-    enc = np.clip(np.round(255 * np.sqrt(np.clip(light / bmax, 0, 1))), 0, 255).astype(np.uint8)
-    light_path = path[: -len(".bin")] + "-light.png"
-    png(light_path, enc)
-
-    me.calc_loop_triangles()
-    uvl = me.uv_layers["uv"].data
-    lml = me.uv_layers["lm"].data
-    parts = me.attributes["part"].data
-    index, pos, uvs, lms, mats, solid, clear = {}, [], [], [], [], [], []
-    see = {MAT[n] for n in SEE_THROUGH}
-    for tri in me.loop_triangles:
-        poly = me.polygons[tri.polygon_index]
-        mid = poly.material_index
-        pt = parts[tri.polygon_index].value
-        ids = []
-        for li in tri.loops:
-            vi = me.loops[li].vertex_index
-            uv = tuple(round(c, 5) for c in uvl[li].uv)
-            luv = tuple(round(c, 6) for c in lml[li].uv)
-            k = (vi, uv, luv, mid, pt)
-            if k not in index:
-                index[k] = len(pos)
-                co = me.vertices[vi].co
-                pos.append((co.x, -co.y, co.z))
-                uvs.append((uv[0], 1 - uv[1]))
-                lms.append((luv[0], 1 - luv[1]))
-                mats.append((mid, *weights(pt, co.x)))
-            ids.append(index[k])
-        (clear if mid in see else solid).extend(reversed(ids))
-    nv = len(pos)
-    wide = nv > 65535
-    POS = 256.0
-    p = np.array(pos) * POS
-    assert np.abs(p).max() < 32767, "too big for its units"
-    with open(path, "wb") as f:
-        f.write(struct.pack("<4sIIIIffII", b"PROP", 1, nv, len(solid), len(clear), 1 / POS, bmax, 4 if wide else 2, LM))
-        pts = np.zeros((nv, 4), dtype="<i2")
-        pts[:, :3] = p.round()
-        f.write(pts.tobytes())
-        f.write((np.clip(np.array(uvs), 0, 1) * 65535).round().astype("<u2").tobytes())
-        f.write((np.clip(np.array(lms), 0, 1) * 65535).round().astype("<u2").tobytes())
-        f.write(np.array(mats, dtype=np.uint8).tobytes())
-        ia = np.array(solid + clear, dtype="<u4" if wide else "<u2")
-        f.write(ia.tobytes())
-        if ia.nbytes % 4:
-            f.write(b"\0\0")
-    print("wrote", path, "points", nv, "tris", (len(solid) + len(clear)) // 3, "bytes", os.path.getsize(path), "light", light_path, os.path.getsize(light_path), "bmax", round(bmax, 4))
 
 
 # ---- THE FLOOR'S LIGHT (FLOOR_LIGHT=<path>.webp): the light on the floor
@@ -1328,4 +1336,4 @@ def bake_floor(path):
 if FLOOR_LIGHT:
     bake_floor(FLOOR_LIGHT)
 elif EXPORT:
-    export_props(EXPORT)
+    export_props(props, EXPORT, LM, SAMPLES, weights, {MAT[n] for n in SEE_THROUGH}, PAIR if SET == "baskets" else 0, COPIES)

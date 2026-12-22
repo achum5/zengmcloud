@@ -381,9 +381,9 @@ let heldShort = false;
 // at 1.6 MB a head - his close-up parts parked, see gpu/heads3d.ts Tier -
 // nearly all of the share, a college game's assistants past it.)
 const HEAD_BYTES = 2 * 2 ** 20;
-// AND NONE MADE WHILE THEY WAIT (see detail.ts headsHeldNow): a clip up, a
-// game being built beside a phone's page - those asked for wait, and are
-// made once it is over.
+// AND NONE MADE WHILE THEY WAIT (see detail.ts headsHeldNow), on a phone: a
+// clip up, a game being built beside the page - those asked for wait, and
+// are made once it is over.
 // (Looked at again as the step changes, and now and then meanwhile.)
 let heldHeard = false;
 let heldLook: ReturnType<typeof setTimeout> | undefined;
@@ -599,7 +599,9 @@ export const loadHeadDeep = (
 // crew round the floor another (see courtLooks.ts) - each head in held on
 // his sprite as made, not drawn (see HeadSprite made), and all of them put
 // on at once once the set's last is in. Once it has been, any asked for
-// after (a face that changed) goes on as it comes in.
+// after (a face that changed) goes on as it comes in. (`later`: when they
+// are put on, the last of them in - handed what puts them on: at the next
+// cut, not in the middle of a play - see courtLooks.ts headsTurn.)
 export type HeadSet = {
 	// His head with depth, as it comes in: held, then drawn with the rest.
 	hold: (sprite: HeadSprite, deep: Promise<HeadDeep | undefined>) => void;
@@ -609,16 +611,28 @@ export type HeadSet = {
 	// Drawn with depth (all its heads in).
 	readonly shown: boolean;
 };
-export const headSet = (name: string, onShown?: () => void): HeadSet => {
+export const headSet = (
+	name: string,
+	onShown?: () => void,
+	// (The people at the back: see HeadDeep `far`.)
+	far = false,
+	// (When they are put on: see above.)
+	later: (show: () => void) => void = (show) => show(),
+): HeadSet => {
 	const from = performance.now();
 	let waiting = 0;
 	let all = false;
+	let due = false;
 	let shown = false;
 	const held: HeadSprite[] = [];
 	const look = () => {
-		if (shown || !all || waiting > 0) {
+		if (due || shown || !all || waiting > 0) {
 			return;
 		}
+		due = true;
+		later(show);
+	};
+	const show = () => {
 		shown = true;
 		let n = 0;
 		for (const sprite of held) {
@@ -642,6 +656,9 @@ export const headSet = (name: string, onShown?: () => void): HeadSet => {
 					(d) => {
 						if (!d) {
 							return;
+						}
+						if (far) {
+							d.far = true;
 						}
 						if (shown) {
 							sprite.deep = d;

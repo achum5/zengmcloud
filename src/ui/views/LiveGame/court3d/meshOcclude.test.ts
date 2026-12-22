@@ -283,7 +283,7 @@ describe("his own shade on him", () => {
 		// his waist under it (which his forearm hangs clear of).
 		const ribs = (i: number, _p: number[], n: number[]) =>
 			heldBy(i, /^(spine\d|chest)$/) > 0.7 &&
-			heldBy(i, /^(spine[34]|chest)$/) > 0.5 &&
+			heldBy(i, /^(spine[34]|chest)$/) > 0.35 &&
 			heldBy(i, /^(shoulder|upper)/) < 0.1 &&
 			n[1]! > 0.7;
 		const down = kept(m, "easy", 0, ribs);

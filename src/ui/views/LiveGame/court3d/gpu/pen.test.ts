@@ -152,7 +152,7 @@ describe("the pen", () => {
 		const t = 9000;
 		const f = {
 			cam,
-			tl: { fx: [{ kind: "confetti", t: 0, team: 1 }] },
+			tl: { fx: [{ kind: "confetti", t: 0, team: 1 }], ball: [] },
 			arena: {},
 			moment: { t, players: [], ball: { x: 0, y: 0, z: 0 } },
 		} as unknown as Frame;

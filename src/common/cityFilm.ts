@@ -1,0 +1,118 @@
+import {
+	findCity,
+	teamLocation,
+	teamTimeZone,
+	type HomeCity,
+} from "./teamLocation.ts";
+import { offsetFromEt } from "./tipTimes.ts";
+
+// THE LOOK OVER THE CITY a 3D game's broadcast begins with (see
+// court3d/city/CityFilm.tsx): which city's file it is (public/img/cities,
+// made by tools/court3d-city), and the moment it is shot at - the game's own
+// tip, so the sun is where it is over that city then.
+
+// (`v`: up one when a city's file is made again, so nobody is left with the
+// one they had.)
+const FILES: Record<string, { key: string; v: number }> = {
+	Albuquerque: { key: "abq", v: 1 },
+	Anchorage: { key: "anc", v: 1 },
+	Atlanta: { key: "atl", v: 2 },
+	Austin: { key: "aus", v: 1 },
+	Baltimore: { key: "bal", v: 1 },
+	Boise: { key: "boi", v: 1 },
+	Boston: { key: "bos", v: 2 },
+	Brooklyn: { key: "bkn", v: 2 },
+	Buffalo: { key: "buf", v: 1 },
+	Calgary: { key: "cgy", v: 1 },
+	Charlotte: { key: "cha", v: 2 },
+	Chicago: { key: "chi", v: 2 },
+	Cincinnati: { key: "cin", v: 1 },
+	Cleveland: { key: "cle", v: 2 },
+	Columbus: { key: "cbus", v: 1 },
+	Dallas: { key: "dal", v: 2 },
+	Denver: { key: "den", v: 3 },
+	Detroit: { key: "det", v: 2 },
+	Edmonton: { key: "edm", v: 1 },
+	Honolulu: { key: "hnl", v: 1 },
+	Houston: { key: "hou", v: 2 },
+	Indianapolis: { key: "ind", v: 2 },
+	Jacksonville: { key: "jax", v: 1 },
+	"Kansas City": { key: "kc", v: 1 },
+	"Las Vegas": { key: "lv", v: 1 },
+	"Los Angeles": { key: "la", v: 2 },
+	Louisville: { key: "lou", v: 1 },
+	Memphis: { key: "mem", v: 2 },
+	Miami: { key: "mia", v: 2 },
+	Milwaukee: { key: "mil", v: 2 },
+	Minneapolis: { key: "min", v: 2 },
+	Montreal: { key: "mtl", v: 1 },
+	Nashville: { key: "nash", v: 1 },
+	"New Orleans": { key: "nola", v: 2 },
+	"New York": { key: "nyc", v: 3 },
+	Newark: { key: "nwk", v: 1 },
+	Oakland: { key: "oak", v: 1 },
+	"Oklahoma City": { key: "okc", v: 2 },
+	Omaha: { key: "oma", v: 1 },
+	Orlando: { key: "orl", v: 2 },
+	Ottawa: { key: "ott", v: 1 },
+	Philadelphia: { key: "phi", v: 2 },
+	Phoenix: { key: "phx", v: 2 },
+	Pittsburgh: { key: "pit", v: 1 },
+	Portland: { key: "pdx", v: 2 },
+	Providence: { key: "prov", v: 1 },
+	"Quebec City": { key: "que", v: 1 },
+	Raleigh: { key: "ral", v: 1 },
+	Sacramento: { key: "sac", v: 2 },
+	"Salt Lake City": { key: "slc", v: 2 },
+	"San Antonio": { key: "sat", v: 2 },
+	"San Diego": { key: "sd", v: 1 },
+	"San Francisco": { key: "sf", v: 3 },
+	"San Jose": { key: "sj", v: 1 },
+	Seattle: { key: "sea", v: 1 },
+	"St. Louis": { key: "stl", v: 1 },
+	Tampa: { key: "tam", v: 1 },
+	Toronto: { key: "tor", v: 2 },
+	Vancouver: { key: "van", v: 1 },
+	"Virginia Beach": { key: "vb", v: 1 },
+	Washington: { key: "was", v: 2 },
+	Winnipeg: { key: "wpg", v: 1 },
+};
+
+export type CityFilmOf = {
+	key: string;
+	v: number;
+	// The game's tip (UTC ms).
+	at: number;
+};
+
+// (With no tip time kept: 7:30 in the evening there.)
+const EVENING = 19 * 60 + 30;
+
+export const cityFilmOf = (
+	team: { region?: string; homeCity?: HomeCity },
+	// The town the building is in, if it is known (Team Info's venue).
+	town: string | undefined,
+	game: { season: number; date?: string; tip?: number },
+): CityFilmOf | undefined => {
+	// (Brooklyn has its own, though it is New York on the map.)
+	const own =
+		team.homeCity?.region === team.region ? team.homeCity?.city : team.region;
+	const file =
+		FILES[town ?? ""] ??
+		FILES[findCity(town) ?? ""] ??
+		FILES[own ?? ""] ??
+		FILES[teamLocation(team)?.city ?? ""];
+	if (!file) {
+		return undefined;
+	}
+	const date = game.date ?? `${game.season}-01-15`;
+	const midnight = Date.parse(`${date}T00:00:00Z`);
+	if (Number.isNaN(midnight)) {
+		return undefined;
+	}
+	const tipEt = game.tip ?? EVENING - offsetFromEt(teamTimeZone(team), date);
+	return {
+		...file,
+		at: midnight + (tipEt + offsetFromEt("UTC", date)) * 60_000,
+	};
+};

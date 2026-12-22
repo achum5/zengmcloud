@@ -502,7 +502,7 @@ export const wearOf = (look: Look): number => {
 		return streetWearOf(fit);
 	}
 	const cloth = look.outfit?.cloth;
-	return cloth && mesh?.staff && !look.street ? STAFF_WEAR[cloth] : 0;
+	return cloth && mesh?.staff ? STAFF_WEAR[cloth] : 0;
 };
 // ... and his faces in it.
 export const facesIn = (
@@ -1666,6 +1666,17 @@ export const bonesKept = (): BonesKept => {
 		to: v3(0, 0, 0),
 	};
 };
+// HIS BUILD ON THE MESH. How much of what bodyOf makes of his middle for his
+// chest (see poses.ts `belly`) his waist takes, and how much more or less
+// chest his muscle gives him than his weight does, most to least.
+const TRUNK_BUILD = { waist: 0.7, chest: 0.08 } as const;
+// A heavy man's forearms and calves are not as much thicker than a light
+// man's as his chest and thighs are - bone and tendon, by the wrist and the
+// ankle - so theirs go up by this power of it.
+const LOWER_BUILD = 0.65;
+// (Nor his hips and thighs quite: his weight is in his chest and shoulders
+// first.)
+const HIP_BUILD = 0.8;
 export const poseBones = (
 	sk: Skeleton,
 	body: Body,
@@ -1712,11 +1723,18 @@ export const poseBones = (
 		sk.armL.root.u - sk.armR.root.u,
 	);
 	const torsoAx = apart(sk.chest, sk.pelvis) / (TORSO_REST * H);
-	const torso = (name: string) => {
+	const torso = (name: string, rad: number) => {
 		const p = fr[name]!;
 		p.ax = torsoAx;
-		p.rad = girth;
+		p.rad = rad;
 	};
+	// (Not one width all the way up: his hips as wide as his are, his waist
+	// as thick as his middle is for his chest, his chest what the muscle on
+	// him makes it - see TRUNK_BUILD.)
+	const build = (body.muscle ?? 0.5) - 0.5;
+	const hipG = Math.pow(limbG(body.hipW, typical.hipW), HIP_BUILD);
+	const waistG = girth * (1 + ((body.belly ?? 1) - 1) * TRUNK_BUILD.waist);
+	const chestG = girth * (1 + TRUNK_BUILD.chest * build);
 	// (Carried round with his chest, not swung onto anything of its own.)
 	const carried = (out: F3, rest: F3, h: V3): F3 => {
 		const c = (o: V3, v: V3) => {
@@ -1749,16 +1767,16 @@ export const poseBones = (
 		(apart(sk.head, sk.chest) - body.headR * NECK_UNDER) / (NECK_REST * H),
 	);
 	const neckG = girth * neckGirth(headR / H);
-	torso("pelvis");
+	torso("pelvis", hipG);
 	between(fr.spine1!.fr, pelvis, chest, 0.25);
-	torso("spine1");
+	torso("spine1", (hipG + waistG) / 2);
 	between(fr.spine2!.fr, pelvis, chest, 0.5);
-	torso("spine2");
+	torso("spine2", waistG);
 	between(fr.spine3!.fr, pelvis, chest, 0.7);
-	torso("spine3");
+	torso("spine3", (waistG + chestG) / 2);
 	between(fr.spine4!.fr, pelvis, chest, 0.85);
-	torso("spine4");
-	torso("chest");
+	torso("spine4", chestG);
+	torso("chest", chestG);
 	between(fr.neck1!.fr, carried(kept.neckOn, REST.neck!, sk.chest), neck, 0.5);
 	for (const name of ["neck1", "neck2", "head"]) {
 		fr[name]!.ax = neckAx;
@@ -1832,16 +1850,17 @@ export const poseBones = (
 				s === "L",
 			);
 			sh.ax = (1 + p1.ax) / 2;
-			sh.rad = (girth + rads[0]) / 2;
+			sh.rad = (chestG + rads[0]) / 2;
 		}
 	};
 	// Accentuate the taper above knees and elbows for stronger builds.
 	// Only the mesh changes. Keep joint positions, reach and hand size.
-	const build = (body.muscle ?? 0.5) - 0.5;
-	const thighG = limbG(body.thighR, typical.thighR) * (1 + 0.06 * build);
-	const calfG = limbG(body.calfR, typical.calfR);
+	const thighG =
+		Math.pow(limbG(body.thighR, typical.thighR), HIP_BUILD) *
+		(1 + 0.06 * build);
+	const calfG = Math.pow(limbG(body.calfR, typical.calfR), LOWER_BUILD);
 	const upperG = limbG(body.upperR, typical.upperR) * (1 + 0.1 * build);
-	const foreG = limbG(body.foreR, typical.foreR);
+	const foreG = Math.pow(limbG(body.foreR, typical.foreR), LOWER_BUILD);
 	limb(sk.legR, "R", ["thigh", "shin", "foot"], pelvis, REST.pelvis!, [
 		thighG,
 		calfG,
@@ -2376,6 +2395,9 @@ export const meshRaised = (bones: readonly Posed[]): [number, number] => {
 // (From his hip down, how much of his shorts is never moved: where they
 // meet his hips.)
 const HEM_FIXED = 0.2;
+// (And over how much of the rest from there they are let out over his thigh
+// where it needs it: see slide.)
+const SLID_FROM = 0.2;
 // (How loose round his thigh his painted shorts' legs are, of his season's
 // flare - never tighter than the shortest's, which his thigh fills. Painted
 // on him as made, they are only ever let out: see localFor.)
@@ -2386,9 +2408,13 @@ const SHORTS_TIGHTEST = 0.82;
 // the nearest of them is 1.08 of it.)
 const CLOTH_OVER = 1.07;
 // (His thigh under them: how round each way down it, of its round at his
-// hip - as it is made, clothes.py thigh_r.)
+// hip.)
 const thighRound = (a: number) =>
 	0.98 - 0.24 * Math.min(1, Math.max(0, a)) ** 1.3;
+// (And as he is round it: a thigh is no pipe - the front of it stands out
+// further than its inside. So many ways round, as many as it is made with:
+// clothes.py THIGH_ROUND.)
+const THIGH_WAYS = 18;
 // (Which of his own points are painted as his shorts: on a face of them.)
 const shortsPointsOf = new WeakMap<Mesh, Uint8Array>();
 const shortsPoints = (m: Mesh): Uint8Array => {
@@ -2467,7 +2493,17 @@ const localFor = (
 		// thigh begins: slid with his shorts to end past his season's -
 		// his own is drawn up or let down to there - and as round each
 		// way down it as a thigh is there.)
-		const under: [number, number][] = [];
+		const under: [number, number][][] = Array.from(
+			{ length: THIGH_WAYS },
+			() => [],
+		);
+		const front = unit(ortho(v3(1, 0, 0), ax), v3(1, 0, 0));
+		const beside = crossV(ax, front);
+		// (Which way round his thigh `o` is, in ways from its front: 0 to
+		// THIGH_WAYS.)
+		const wayOf = (o: V3) =>
+			((Math.atan2(dot(o, beside), dot(o, front)) / (2 * Math.PI) + 1) % 1) *
+			THIGH_WAYS;
 		const slid = h !== HEM_TODAY || garbFlare !== 1;
 		for (let i = m.nBare; slid && i < m.n; i++) {
 			const p = v3(rest[i * 3]!, rest[i * 3 + 1]!, rest[i * 3 + 2]!);
@@ -2483,42 +2519,80 @@ const localFor = (
 					k = thighRound(to) / thighRound(a);
 					putAt(m, local, i, addV(addV(hip, scale(ax, to * L)), scale(o, k)));
 				}
-				under.push([to, len(o) * k]);
+				under[Math.round(wayOf(o)) % THIGH_WAYS]!.push([to, len(o) * k]);
 			}
 		}
-		under.sort((a, b) => a[0] - b[0]);
-		const underAt = (a: number): number => {
+		for (const way of under) {
+			way.sort((a, b) => a[0] - b[0]);
+		}
+		const underWay = (a: number, way: number): number => {
+			const at = under[way]!;
 			let lo = 0;
-			let hi = under.length - 1;
+			let hi = at.length - 1;
 			if (hi < 0) {
 				return 0;
 			}
 			while (hi - lo > 1) {
 				const mid = (lo + hi) >> 1;
-				if (under[mid]![0] < a) {
+				if (at[mid]![0] < a) {
 					lo = mid;
 				} else {
 					hi = mid;
 				}
 			}
-			const [a0, r0] = under[lo]!;
-			const [a1, r1] = under[hi]!;
+			const [a0, r0] = at[lo]!;
+			const [a1, r1] = at[hi]!;
 			const t = a1 > a0 ? Math.min(1, Math.max(0, (a - a0) / (a1 - a0))) : 0;
 			// (Or his own thigh there, drawn up to the new hem: the top of
 			// it is thicker than the one made for under his shorts.)
 			const bin = Math.round(a / OWN_STEP);
 			return Math.max(
 				r0 + (r1 - r0) * t,
-				own[bin - 1] ?? 0,
-				own[bin] ?? 0,
-				own[bin + 1] ?? 0,
+				own[way]![bin - 1] ?? 0,
+				own[way]![bin] ?? 0,
+				own[way]![bin + 1] ?? 0,
 			);
 		};
-		const own: number[] = [];
+		// (Read off a grid of them evened out, down his thigh and round it:
+		// cloth goes over the step up onto his own thigh, never folded at it.)
+		let grid: Float64Array[] | undefined;
+		const underGrid = () => {
+			let g = Array.from({ length: THIGH_WAYS }, (_, w) =>
+				Float64Array.from({ length: OWN_BINS }, (_v, b) =>
+					underWay(b * OWN_STEP, w),
+				),
+			);
+			for (let pass = 0; pass < 2; pass++) {
+				g = g.map((row, w) => {
+					const a = g[(w + 1) % THIGH_WAYS]!;
+					const z = g[(w + THIGH_WAYS - 1) % THIGH_WAYS]!;
+					return row.map((r, b) => {
+						const up = row[Math.max(0, b - 1)]!;
+						const down = row[Math.min(OWN_BINS - 1, b + 1)]!;
+						return Math.max(r, (2 * r + up + down + a[b]! + z[b]!) / 6);
+					});
+				});
+			}
+			return g;
+		};
+		const underAt = (a: number, o: V3): number => {
+			grid ??= underGrid();
+			const way = wayOf(o);
+			const w = Math.floor(way) % THIGH_WAYS;
+			const t = way - Math.floor(way);
+			const x = Math.min(OWN_BINS - 1.001, Math.max(0, a / OWN_STEP));
+			const b = Math.floor(x);
+			const down = (row: Float64Array) =>
+				row[b]! + (row[b + 1]! - row[b]!) * (x - b);
+			return down(grid[w]!) * (1 - t) + down(grid[(w + 1) % THIGH_WAYS]!) * t;
+		};
+		const own: number[][] = Array.from({ length: THIGH_WAYS }, () => []);
 		const OWN_STEP = 0.02;
-		// A point of his uniform's shorts, slid: `over` his thigh, where
-		// it hangs.
-		const slide = (p: V3, over: boolean): V3 => {
+		const OWN_BINS = 56;
+		// A point of his uniform's shorts, slid: `over` his thigh so far at
+		// least, where it hangs - and as much further as is taken in of it
+		// as he sits (see DRAPE), or it would go down into his thigh.
+		const slide = (p: V3, over: number | undefined): V3 => {
 			const d = sub(p, hip);
 			const a = dot(d, ax) / L;
 			if (a <= HEM_FIXED) {
@@ -2528,10 +2602,13 @@ const localFor = (
 			const to = HEM_FIXED + q * (h - HEM_FIXED);
 			const o = ortho(d, ax);
 			const r = len(o);
-			const k = Math.max(
-				1 + (garbFlare - 1) * q,
-				over && r > 0 ? (underAt(to) * CLOTH_OVER) / r : 0,
-			);
+			let k = 1 + (garbFlare - 1) * q;
+			if (over !== undefined && r > 0) {
+				const under = underAt(to, o);
+				const least = Math.max(under * CLOTH_OVER, under + over) / r;
+				// (More and more of it from where they are never moved.)
+				k += Math.max(0, least - k) * Math.min(1, q / SLID_FROM);
+			}
 			return addV(addV(hip, scale(ax, to * L)), scale(o, k));
 		};
 		// Each point of this leg (held by its thigh): how far down it
@@ -2544,14 +2621,18 @@ const localFor = (
 				const p = v3(rest[i * 3]!, rest[i * 3 + 1]!, rest[i * 3 + 2]!);
 				// (And where it was as made, slid as it is: what is
 				// printed on it painted there - see Mesh.paint.)
-				const at = slide(p, true);
+				const clear = m.face[i * 4 + 3]! / 100_000;
+				const at = slide(
+					p,
+					Math.max(0, clear * DRAPE.keep - DRAPE.gap) + DRAPE.gap,
+				);
 				const made = slide(
 					v3(
 						p.f + m.paint[i * 3]!,
 						p.s + m.paint[i * 3 + 1]!,
 						p.u + m.paint[i * 3 + 2]!,
 					),
-					false,
+					undefined,
 				);
 				if (at !== p) {
 					putAt(m, local, i, at);
@@ -2635,7 +2716,8 @@ const localFor = (
 			// (His own thigh, drawn in his uniform too: see underAt.)
 			if (p.a > g0 && p.r < 0.25) {
 				const bin = Math.round(a / OWN_STEP);
-				own[bin] = Math.max(own[bin] ?? 0, len(p.o) * k);
+				const way = own[Math.round(wayOf(p.o)) % THIGH_WAYS]!;
+				way[bin] = Math.max(way[bin] ?? 0, len(p.o) * k);
 			}
 			const at = addV(addV(hip, scale(ax, a * L)), scale(p.o, k));
 			for (let j = m.start[p.i]!; j < m.start[p.i + 1]!; j++) {

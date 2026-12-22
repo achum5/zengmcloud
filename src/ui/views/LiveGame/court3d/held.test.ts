@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, test } from "vitest";
 import {
 	canvasBytes,
@@ -52,6 +54,25 @@ describe("held", () => {
 		expect((heldNow().canvases?.bytes ?? 0) - before).toBe(20_000);
 		c.width = 0;
 		expect((heldNow().canvases?.bytes ?? 0) - before).toBe(0);
+	});
+
+	test("counting a thing never keeps it, even sized by a function that holds it", async () => {
+		setFlagsFromString("--expose-gc");
+		const gc = runInNewContext("gc") as () => void;
+		const make = () => {
+			const it = { sounds: new Float32Array(1000) };
+			holdSize("sound", it, () => it.sounds.byteLength);
+			return new WeakRef(it);
+		};
+		const before = heldNow().sound?.bytes ?? 0;
+		const ref = make();
+		expect((heldNow().sound?.bytes ?? 0) - before).toBe(4000);
+		await new Promise((resolve) => {
+			setTimeout(resolve, 0);
+		});
+		gc();
+		expect(ref.deref()).toBe(undefined);
+		expect((heldNow().sound?.bytes ?? 0) - before).toBeLessThanOrEqual(0);
 	});
 
 	test("a size carried out of sight", () => {

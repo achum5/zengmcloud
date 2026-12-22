@@ -36,7 +36,12 @@ import {
 	sheetIn,
 	sheetPixelSteps,
 } from "./fanPictures.ts";
-import { cardOnlyOnceSent, drawable, letGoOfCards } from "./letGo.ts";
+import {
+	cardOnlyOnceSent,
+	drawable,
+	letGoOfCards,
+	paintedAgain,
+} from "./letGo.ts";
 import { sliced } from "./slices.ts";
 import {
 	CROWD_LAG_N,
@@ -2889,8 +2894,9 @@ const paintScreen = (
 	ads?: ArenaAd[],
 	// How long (feet) an ad runs before it starts again along the board.
 	adFt = 24,
+	// (Onto this one, else one of its own.)
+	canvas = makeCanvas(),
 ): PicCanvas => {
-	const canvas = makeCanvas();
 	canvas.width = w;
 	canvas.height = h;
 	const ctx = pen2d(canvas)!;
@@ -3021,16 +3027,31 @@ const paintScreen = (
 // for the game, switched between as it goes. (All fourteen of each painted
 // at once till 2026-12-17: 56 pictures, 11 MB of a phone's page all game,
 // most of them never shown.)
+//
+// `onCard`: only the card's copy of it kept once it is there, not the
+// page's too (see letGo.ts paintedAgain). Not the ribbon round the upper
+// deck: the board over center court is painted from it.
 export type BoardSet = "wall" | "ribbon" | "end" | "table";
 const whenShown = (
-	paint: (screen: BoardScreen) => PicCanvas,
+	paint: (screen: BoardScreen, into: PicCanvas) => void,
+	onCard = false,
 ): Record<BoardScreen, PicCanvas> => {
 	const out = {} as Record<BoardScreen, PicCanvas>;
 	for (const screen of BOARD_SCREENS) {
 		let made: PicCanvas | undefined;
 		Object.defineProperty(out, screen, {
 			enumerable: true,
-			get: () => (made ??= paint(screen)),
+			get: () => {
+				if (!made) {
+					const c = makeCanvas();
+					paint(screen, c);
+					if (onCard) {
+						paintedAgain(c, () => paint(screen, c));
+					}
+					made = c;
+				}
+				return made;
+			},
 		});
 	}
 	return out;
@@ -3040,7 +3061,7 @@ export const paintBoards = (
 	away?: ArenaTeam,
 	ads?: ArenaAd[],
 ): Record<BoardSet, Record<BoardScreen, PicCanvas>> => ({
-	end: whenShown((screen) =>
+	end: whenShown((screen, into) => {
 		paintScreen(
 			END_WALL[0].w,
 			END_WALL[0].h,
@@ -3048,9 +3069,11 @@ export const paintBoards = (
 			screen,
 			home,
 			ads,
-		),
-	),
-	table: whenShown((screen) => {
+			undefined,
+			into,
+		);
+	}),
+	table: whenShown((screen, into) => {
 		// The scorer's table is one long LED board too.
 		// (An ad the length of the table, as one is on a real one.)
 		const table = paintScreen(
@@ -3061,6 +3084,7 @@ export const paintBoards = (
 			home,
 			ads,
 			TABLE_X1 - TABLE_X0,
+			into,
 		);
 		// The screen fills its face, a black lip along the top of it (the
 		// table top's edge, catching the light) and a black base at its foot.
@@ -3071,9 +3095,8 @@ export const paintBoards = (
 		tctx.fillRect(0, table.height - edge, table.width, edge);
 		tctx.fillStyle = "#3a3c43";
 		tctx.fillRect(0, 0, table.width, Math.max(1, Math.round(edge * 0.25)));
-		return table;
-	}),
-	wall: whenShown((screen) =>
+	}, true),
+	wall: whenShown((screen, into) => {
 		paintScreen(
 			LED_WALL.w,
 			LED_WALL.h,
@@ -3081,11 +3104,22 @@ export const paintBoards = (
 			screen,
 			home,
 			ads,
-		),
-	),
-	ribbon: whenShown((screen) =>
-		paintScreen(RIBBON.w, RIBBON.h, RIBBON.w / (X1 - X0), screen, home, ads),
-	),
+			undefined,
+			into,
+		);
+	}, true),
+	ribbon: whenShown((screen, into) => {
+		paintScreen(
+			RIBBON.w,
+			RIBBON.h,
+			RIBBON.w / (X1 - X0),
+			screen,
+			home,
+			ads,
+			undefined,
+			into,
+		);
+	}),
 });
 
 // ---- the rafters -------------------------------------------------------------
@@ -4137,6 +4171,42 @@ export const paintStanchionPanel = (
 	return canvas;
 };
 
+// What is on the backs of the benches' chairs: the home team's logo on
+// their black vinyl - or its letters, for a team with none; nobody's, just
+// the vinyl.
+export const paintChairCrest = (
+	home: ArenaTeam | undefined,
+	logo: PicCanvas | undefined,
+): PicCanvas => {
+	const canvas = makeCanvas();
+	canvas.width = 128;
+	canvas.height = 96;
+	const ctx = pen2d(canvas)!;
+	const { width: w, height: h } = canvas;
+	ctx.fillStyle = CHAIR_VINYL;
+	ctx.fillRect(0, 0, w, h);
+	if (home && logo) {
+		const k = Math.min((w - 8) / logo.width, (h - 4) / logo.height);
+		ctx.imageSmoothingQuality = "high";
+		ctx.drawImage(
+			logo,
+			(w - logo.width * k) / 2,
+			(h - logo.height * k) / 2,
+			logo.width * k,
+			logo.height * k,
+		);
+	} else if (home?.abbrev) {
+		ctx.fillStyle = "#e8e8e6";
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		ctx.font = "900 46px sans-serif";
+		ctx.fillText(home.abbrev, w / 2, h / 2 + 2, w - 12);
+	}
+	return canvas;
+};
+// (As dark as gpu/props.ts has what they are made of.)
+const CHAIR_VINYL = "#111216";
+
 // The same panel with one of the building's sponsors on it, as its boards
 // show that sponsor (see boardAt).
 export const paintStanchionAd = (ad: ArenaAd): PicCanvas => {
@@ -4721,6 +4791,16 @@ export const drawBall = (
 const LIGHT_Y = RAFTERS.origin.y;
 // (The lights hang just under the truss's lower chord - see paintRafters.)
 const LIGHT_Z = RAFTERS.origin.z - 2.2 - 2 / 8;
+// (And as the card's floor has them in it - see gpu/floorLit.ts: that row,
+// the one over the near stands - the building the same all round - how high,
+// and one lamp to the next.)
+export const FLOOR_LIGHTS = {
+	far: LIGHT_Y,
+	near: 50 - LIGHT_Y,
+	z: LIGHT_Z,
+	x0: X0 + LIGHT_FIRST,
+	gap: LIGHT_GAP,
+} as const;
 const GLINT_R = 1.6;
 const GLINT_DRAWN = 2.8;
 const GLINT_ALPHA = 0.42;

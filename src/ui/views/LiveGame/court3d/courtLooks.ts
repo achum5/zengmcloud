@@ -16,6 +16,7 @@ import {
 	paintBoards,
 	paintRafters,
 	paintStanchionAd,
+	paintChairCrest,
 	paintStanchionPanel,
 	paintStands,
 	paintTable,
@@ -235,6 +236,14 @@ const boardsWhenSeen = (
 	};
 };
 
+// The rafters, painted when first drawn (see ArenaPaint's).
+const raftersWhenDrawn = (
+	...of: Parameters<typeof paintRafters>
+): Painted["rafters"] => {
+	let made: PicCanvas | undefined;
+	return () => (made ??= paintRafters(...of));
+};
+
 // The home building that night (see LooksOf).
 type Night = Pick<LooksOf, "arena" | "att" | "playoffs">;
 
@@ -422,6 +431,9 @@ export type CourtLooks = {
 	headsDue: number;
 	facesDue: number;
 	headsIn: number;
+	// The players' heads with depth all in, to be put on at the game's next
+	// cut (see faces.ts HeadSet, courtFrames.ts): what puts them on.
+	headsTurn: (() => void) | undefined;
 	// Nothing drawn till the players' body is here (see meshBody.ts).
 	meshWait: boolean;
 	// How the game looks, for the game (see courtGame.ts CourtLook).
@@ -497,10 +509,24 @@ export const makeCourtLooks = ({
 	// asked for, and the officials' and coaches' (see the crew's, below:
 	// how many of them still to be asked for). The rest of the crew a set
 	// of their own, each time the crew is.
-	const menSet: HeadSet = headSet("the players, officials and coaches", () => {
-		touch();
-		scene.current?.onHeads?.();
-	});
+	// (Put on at the game's next cut: every man on the floor changed at once
+	// in the middle of a play was seen. A scene's own there and then: it is
+	// shown once they are on.)
+	const menSet: HeadSet = headSet(
+		"the players, officials and coaches",
+		() => {
+			touch();
+			scene.current?.onHeads?.();
+		},
+		false,
+		(show) => {
+			if (scene.current) {
+				show();
+			} else {
+				l.headsTurn = show;
+			}
+		},
+	);
 	let officialsLeft = Infinity;
 	const menAsked = () => {
 		if (
@@ -578,6 +604,7 @@ export const makeCourtLooks = ({
 	const bannersOf = memoCell<Painted["banners"]>();
 	const jumbotronOf = memoCell<Painted["jumbotron"]>();
 	const bowlOf = memoCell<Painted["bowl"]>();
+	const chairCrestOf = memoCell<Painted["chairCrest"]>();
 	const paintedOf = memoCell<Painted>();
 	const appearanceOf = memoCell<{
 		looks: Map<number, Look>;
@@ -630,6 +657,7 @@ export const makeCourtLooks = ({
 		headsDue: 0,
 		facesDue: 0,
 		headsIn: 0,
+		headsTurn: undefined,
 		meshWait: mesh === "loading",
 		look: { current: undefined as never },
 		turn: () => {
@@ -877,7 +905,7 @@ export const makeCourtLooks = ({
 		const rafters = raftersOf([gid, bannerLogos, indoors], () =>
 			indoors
 				? arenaNone().rafters
-				: paintRafters(
+				: raftersWhenDrawn(
 						{
 							abbrev: home?.abbrev,
 							name: home?.name,
@@ -1048,13 +1076,22 @@ export const makeCourtLooks = ({
 		});
 		// (The finals trophy is on the floor, at center court, on every
 		// court - see LiveCourt.)
-		l.paint = paintedOf([paint, rafters, banners, jumbotron, bowl], () => ({
-			...paint,
-			rafters,
-			banners,
-			jumbotron,
-			bowl,
-		}));
+		// (The benches' chairs have the building's team on their backs - on
+		// a neutral floor, nobody.)
+		const chairCrest = chairCrestOf([gid, crests[1], host], () =>
+			paintChairCrest(host ? undefined : home, crests[1]),
+		);
+		l.paint = paintedOf(
+			[paint, rafters, banners, jumbotron, bowl, chairCrest],
+			() => ({
+				...paint,
+				rafters,
+				banners,
+				jumbotron,
+				bowl,
+				chairCrest,
+			}),
+		);
 		l.faced = !!fans || indoors;
 
 		// The players drawn from the body built in Blender (see
@@ -1608,12 +1645,26 @@ export const makeCourtLooks = ({
 			const there = asked
 				? crew.filter((m) => cast.has(m.pid) || asked(m.role))
 				: crew;
-			// (Those a scene is about first - see authored.ts leads.)
+			// (Those a scene is about first - see authored.ts leads; in a game,
+			// those the picture goes in close on: the officials, the coaches,
+			// the sideline reporter - then the rest of them, each lot's faces on
+			// once it is in, not all of them blank till the last photographer's
+			// is.)
 			const leads = sc?.leads;
 			const lead = (m: CrewMember) => !!leads?.(m.pid);
-			const wanted = leads
-				? [...there.filter(lead), ...there.filter((m) => !lead(m))]
-				: there;
+			const turn = (m: CrewMember) =>
+				sc
+					? leads && !lead(m)
+						? 1
+						: 0
+					: m.role === "ref"
+						? 0
+						: m.role === "coach"
+							? 1
+							: m.role === "staff"
+								? 2
+								: 3;
+			const wanted = there.toSorted((a, b) => turn(a) - turn(b));
 			const signal = life.signal;
 			const sides = [away, home];
 			// (The officials and the coaches drawn with the players - see
@@ -1623,10 +1674,15 @@ export const makeCourtLooks = ({
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
 			const rest = headSet("the crew round the floor", () => touch());
+			// (And the people at the back of a scene of its own - see crew.ts
+			// CrewMember `extra`.)
+			const back = headSet("the people at the back", () => touch(), true);
+			const setOf = (m: CrewMember) =>
+				withMen(m) ? menSet : m.extra ? back : rest;
 			officialsLeft = wanted.filter(withMen).length;
 			menAsked();
 			void (async () => {
-				for (const m of wanted) {
+				for (const [k, m] of wanted.entries()) {
 					if (!alive) {
 						return;
 					}
@@ -1647,7 +1703,7 @@ export const makeCourtLooks = ({
 							// benches; the rest of the crew after them.)
 							m.role === "ref" || lead(m) ? 0 : withMen(m) ? 1 : 2,
 							signal,
-							withMen(m) ? menSet : rest,
+							setOf(m),
 						),
 					);
 					if (withMen(m)) {
@@ -1657,7 +1713,7 @@ export const makeCourtLooks = ({
 					// (A scene of its own: each face on as soon as it is drawn -
 					// the commissioner at the podium first, not a blank head till
 					// the last photographer's is in.)
-					if (sc && alive) {
+					if (alive && (sc || turn(wanted[k + 1] ?? m) > turn(m))) {
 						crewVersion += 1;
 						touch();
 					}
@@ -1665,6 +1721,7 @@ export const makeCourtLooks = ({
 				}
 				if (alive) {
 					rest.asked();
+					back.asked();
 					crewVersion += 1;
 					touch();
 					sc?.onCast?.();

@@ -15,6 +15,7 @@ import type {
 	Track,
 } from "../director.ts";
 import {
+	BOARD_COAST,
 	BOARD_STRIDE_MS,
 	BOARD_UP_MS,
 	type BoardMan,
@@ -22,8 +23,10 @@ import {
 	boardBall,
 	boardOnBall,
 	evenRun,
+	LEAVE_LEAST,
 	lineOf,
 	pickBoard,
+	upTo,
 	BOARD_JUMP_MS,
 	SNATCH_MS,
 } from "../board.ts";
@@ -69,17 +72,18 @@ import {
 } from "../stepper.ts";
 import {
 	BOX_FROM,
+	BOX_LEAST,
 	boxOutsOf,
 	GLASS_FROM,
 	GLASS_LAST,
 	GLASS_LATEST,
 	GLASS_ON,
 	type GlassSide,
-	glassAt,
 	glassDraws,
 	glassFrom,
-	glassSpot,
+	glassWay,
 } from "../glass.ts";
+import { pairsOf, pairWay } from "../glassPair.ts";
 import { levelOf, type RatingKey } from "../ratings.ts";
 import { type Body, bodyAt } from "../possession/body.ts";
 import {
@@ -1192,6 +1196,8 @@ const SETTLE_MOST = 3000;
 const HELD_LEAST = 600;
 const HELD_EASE = 900;
 const SETTLE = 300;
+// (No quicker back than this, ms a foot: CUT_EASE at the middle of it.)
+const SETTLE_RUN = 1500 / 13.9;
 // THE BOARD (see board.ts): only a rebound come down with this soon after
 // the release (ms). He can be off after it this long after the release at
 // the soonest (NBA men: half of them off within 0.1 s - see REACT_S), on
@@ -1202,7 +1208,6 @@ const SETTLE = 300;
 // (ms), to this far off it (ft) - and up a beat after him (ms), this long.
 const BOARD_MOST = 3500;
 const BOARD_READ = 150;
-const BOARD_COAST = 0.35;
 const BOARD_AFTER = 300;
 const BOARD_RIVAL = 6;
 const BOARD_RIVAL_MS = 900;
@@ -2551,6 +2556,35 @@ export const braked = (
 	return { x: ax * k + want * ux, y: ay * k + want * uy };
 };
 
+// (The ways to the glass he may as well have taken: the table's draws, how
+// deep and how far across, a third of the way apart.)
+const BOARD_DRAWS: (readonly [number, number])[] = [
+	1 / 2,
+	1 / 6,
+	5 / 6,
+].flatMap((u) => [1 / 2, 1 / 6, 5 / 6].map((w) => [u, w] as const));
+
+// THE BOARD's man after one off the floor: from p, going v (ft/s) at t0, on
+// as he was going a beat, easing off it, and from `go` at an even run to
+// `spot`, there by `by`.
+const runTo = (
+	p: Pt,
+	v: Pt,
+	t0: number,
+	go: number,
+	by: number,
+	spot: Pt,
+): ((t: number) => Pt) => {
+	return (t) => {
+		const s = BOARD_COAST * (1 - Math.exp(-(t - t0) / 1000 / BOARD_COAST));
+		const q = { x: p.x + v.x * s, y: p.y + v.y * s };
+		const w = evenRun(
+			Math.max(0, Math.min(1, (t - go) / Math.max(1, by - go))),
+		);
+		return { x: q.x + (spot.x - q.x) * w, y: q.y + (spot.y - q.y) * w };
+	};
+};
+
 export const spliceFloor = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -3036,6 +3070,9 @@ export const spliceFloor = (
 		// was, speeding up or turning by this (ft/s, a second) as it went.
 		react: number;
 		a0: Pt;
+		// (THE BOARD's man off after it, from where he is then, going as he is.)
+		leave?: (p: Pt, v: Pt, t: number) => void;
+		left: boolean;
 		// The shooter up in his shot till then: going on through the air
 		// exactly as he left the floor.
 		air: number;
@@ -3083,20 +3120,53 @@ export const spliceFloor = (
 			: Math.hypot(p.x - win.at.x, p.y - win.at.y) < GLASS_ON
 				? 2
 				: 1;
-	const glassOf = (pid: number, k: number, tr: Track, A2: number) => {
+	const drawsOf = (pid: number): readonly [number, number] => [
+		hash01(pid * 53 + 29, Math.round(R)),
+		hash01(pid * 59 + 31, Math.round(R)),
+	];
+	// (A man of theirs off the shooter on his own man, where he has him going
+	// - `man`: see glassPair.ts.)
+	const glassOf = (
+		pid: number,
+		k: number,
+		tr: Track,
+		A2: number,
+		man: ((t: number) => Pt) | undefined,
+		[u, w] = drawsOf(pid),
+	): ((t: number) => Pt) => {
 		const { p, v } = startOf(k, tr);
 		const side = sideOf(tr, p);
+		const reb = levels?.(pid, "reb");
+		if (side === 1 && man) {
+			return pairWay(man, rim, p, v, R, A2, u, w, reb);
+		}
 		const from = glassFrom(p, v, rim);
-		const us = glassDraws(
-			side,
-			from,
-			hash01(pid * 53 + 29, Math.round(R)),
-			hash01(pid * 59 + 31, Math.round(R)),
-			levels?.(pid, "reb"),
-		);
-		return (t: number) =>
-			glassSpot(p, rim, glassAt(side, from.d0, us, R, A2, t));
+		return glassWay(side, p, v, rim, glassDraws(side, from, u, w, reb), R, A2);
 	};
+	// (The shooter's men first, so each of theirs has his to go on: his own
+	// man, as they were matched as it went up.)
+	const order = [...pids.entries()].sort(
+		([, a], [, b]) =>
+			Number(tl.tracks.get(b)?.team === win.team) -
+			Number(tl.tracks.get(a)?.team === win.team),
+	);
+	const manOf = (() => {
+		const os: { pid: number; p: Pt }[] = [];
+		const ds: { pid: number; p: Pt }[] = [];
+		if (far) {
+			for (const [k, pid] of order) {
+				const tr = tl.tracks.get(pid);
+				if (tr) {
+					(tr.team === win.team ? os : ds).push({ pid, p: startOf(k, tr).p });
+				}
+			}
+		}
+		const pairs = pairsOf(os, ds);
+		return (pid: number): number | undefined => {
+			const m = pairs.get(pid);
+			return m === win.shooter ? undefined : m;
+		};
+	})();
 	// THE BOARD (see board.ts): a miss come down with in the air, played
 	// again off the rim from where the floor has all ten - to the man who
 	// gets it, from where he is, not from where the director had him.
@@ -3105,6 +3175,8 @@ export const spliceFloor = (
 				r: number;
 				pick: BoardPick;
 				go: number;
+				// (On the glass with the rest till then.)
+				glass: boolean;
 				top: number;
 				rival?: { pid: number; to: Pt };
 				goers: { pid: number; to: Pt; from: number; key: number }[];
@@ -3117,21 +3189,37 @@ export const spliceFloor = (
 		if (bb && kr >= 0 && trR && bb.top - R <= BOARD_MOST) {
 			const A0 = shotA;
 			const others: BoardMan[] = [];
-			for (const [k, pid] of pids.entries()) {
+			const ways = new Map<number, (t: number) => Pt>();
+			for (const [k, pid] of order) {
 				const tr = tl.tracks.get(pid);
-				if (!tr || pid === bb.r) {
+				if (!tr) {
 					continue;
 				}
-				others.push({
-					pid,
-					team: tr.team,
-					at:
-						far && pid !== win.shooter
-							? glassOf(pid, k, tr, A0)
-							: (t: number) => runSpotOf(tr, t),
-				});
+				const man = manOf(pid);
+				const at =
+					far && pid !== win.shooter
+						? glassOf(
+								pid,
+								k,
+								tr,
+								A0,
+								man === undefined ? undefined : ways.get(man),
+							)
+						: (t: number) => runSpotOf(tr, t);
+				ways.set(pid, at);
+				if (pid !== bb.r) {
+					others.push({ pid, team: tr.team, at });
+				}
 			}
 			const { p } = startOf(kr, trR);
+			const waysR = () => {
+				const man = manOf(bb.r);
+				const his = man === undefined ? undefined : ways.get(man);
+				return [
+					ways.get(bb.r)!,
+					...BOARD_DRAWS.map((uw) => glassOf(bb.r, kr, trR, A0, his, uw)),
+				];
+			};
 			// (Up at the time - at the shot, say: after it once he is down.)
 			let go = R + BOARD_READ;
 			for (const a of trR.acts) {
@@ -3153,6 +3241,7 @@ export const spliceFloor = (
 				team: trR.team,
 				P: p,
 				go,
+				...(far && bb.r !== win.shooter ? { ways: waysR() } : {}),
 				was: runSpotOf(trR, bb.top),
 				others,
 				seed: hash01(win.shooter * 61 + 17, Math.round(R)),
@@ -3270,7 +3359,8 @@ export const spliceFloor = (
 				board = {
 					r: bb.r,
 					pick,
-					go,
+					go: Math.min(pick.go, bb.top - LEAVE_LEAST),
+					glass: far && bb.r !== win.shooter,
 					top: bb.top,
 					...(rival ? { rival } : {}),
 					goers,
@@ -3278,6 +3368,8 @@ export const spliceFloor = (
 			}
 		}
 	}
+	// (THE BOARD's man off after it by t: not still on the glass.)
+	const goneFor = (t: number) => !board?.glass || t > board.go;
 	const glassTill =
 		shotA === undefined ||
 		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) < GLASS_FROM
@@ -3294,7 +3386,7 @@ export const spliceFloor = (
 					);
 	const glassed = new Map<number, { till: number; side: GlassSide }>();
 	const chasers = new Map<number, Chaser>();
-	for (const [k, pid] of pids.entries()) {
+	for (const [k, pid] of order) {
 		const tr = tl.tracks.get(pid);
 		if (!tr) {
 			continue;
@@ -3372,47 +3464,63 @@ export const spliceFloor = (
 		// the box-out and fighting it (see below).
 		let spotAt = dirAt;
 		let glassEnd = -Infinity;
-		const side: GlassSide =
-			tr.team === win.team
-				? 0
-				: Math.hypot(p.x - win.at.x, p.y - win.at.y) < GLASS_ON
-					? 2
-					: 1;
+		const side = sideOf(tr, p);
+		const man = manOf(pid);
+		const glassWayOf =
+			glassTill !== undefined && shotA !== undefined && pid !== win.shooter
+				? glassOf(
+						pid,
+						k,
+						tr,
+						shotA,
+						man === undefined ? undefined : chasers.get(man)?.spotAt,
+						// (THE BOARD's man on the way that had him going to it.)
+						board?.glass && pid === board.r && board.pick.way > 0
+							? BOARD_DRAWS[board.pick.way - 1]
+							: undefined,
+					)
+				: undefined;
 		if (
 			glassTill !== undefined &&
 			shotA !== undefined &&
 			pid !== win.shooter &&
 			heldTill === undefined
 		) {
-			const from = glassFrom(p, v, rim);
-			const us = glassDraws(
-				side,
-				from,
-				hash01(pid * 53 + 29, Math.round(R)),
-				hash01(pid * 59 + 31, Math.round(R)),
-				levels?.(pid, "reb"),
-			);
 			// (On as the table has him after it is had too, as he is eased
 			// back onto where the director has him: not pulled up to it.)
-			const there = (t: number) =>
-				glassSpot(p, rim, glassAt(side, from.d0, us, R, shotA, t));
+			const there = glassWayOf!;
 			const G = there(glassTill);
+			// (The next thing the director has him doing - the ball his, or
+			// something about it: on the glass if there is time after it to be
+			// there for that, back there no slower than he has to be.)
+			let next = Infinity;
+			for (const t of touches) {
+				next = Math.min(next, t - REACT_SPARE);
+			}
+			for (const a of tr.acts) {
+				if (
+					a.t0 > R &&
+					a.t0 < cutNext &&
+					a.anim !== "boxOut" &&
+					a.anim !== "fight"
+				) {
+					next = Math.min(next, a.t0);
+				}
+			}
 			dirTo(glassTill);
-			const ms = Math.min(
+			let ms = Math.min(
 				SETTLE_MOST,
 				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
 			);
-			if (
-				touches.some((t) => t <= glassTill + ms + REACT_SPARE) ||
-				tr.acts.some(
-					(a) =>
-						a.t0 > R &&
-						a.t0 <= glassTill + ms &&
-						a.t0 < cutNext &&
-						a.anim !== "boxOut" &&
-						a.anim !== "fight",
-				)
-			) {
+			let busy = false;
+			if (next - glassTill < ms) {
+				ms = next - glassTill;
+				dirTo(Math.max(next, glassTill));
+				busy =
+					ms <
+					Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_RUN);
+			}
+			if (busy) {
 				// (Busy with it: as the director has him.)
 			} else {
 				glassEnd = glassTill + ms;
@@ -3439,43 +3547,71 @@ export const spliceFloor = (
 				);
 			}
 		}
-		// THE BOARD's man: on as he was going, then straight to the spot he
-		// goes up from at an even run - there a stride before he does, and
-		// held to it exactly (see the chase, below) - and once he is down
-		// with it, eased back onto where the director has him.
+		// THE BOARD's man: to the glass as the rest go, on his man, till he
+		// has to go for it (see board.ts pickBoard; a shot from in close, or
+		// his own, on as he was going), then up for it on the run (see board.ts
+		// upTo), held to that exactly (see the chase, below) - and once he is
+		// down with it, eased back onto where the director has him.
+		let leave: Chaser["leave"];
 		if (board && pid === board.r) {
 			const { spot } = board.pick;
-			// (On as he was going a beat, easing off it as he sets off.)
-			const base = (t: number): Pt => {
-				const s2 = BOARD_COAST * (1 - Math.exp(-(t - R) / 1000 / BOARD_COAST));
-				return { x: p.x + v.x * s2, y: p.y + v.y * s2 };
+			const { go, top } = board;
+			const hop = !!board.pick.hop;
+			// (Off the floor, on the hop: stopped over it. In the air: up for it
+			// on the run.)
+			const legFrom = (p: Pt, v: Pt, t0: number, go: number) => {
+				const run = runTo(
+					p,
+					v,
+					t0,
+					hop ? go : Infinity,
+					top - BOARD_STRIDE_MS,
+					spot,
+				);
+				if (hop) {
+					return run;
+				}
+				// (On as he was going till he goes.)
+				const on = Math.exp(-(go - t0) / 1000 / BOARD_COAST);
+				const up = upTo(run(go), { x: v.x * on, y: v.y * on }, go, top, spot);
+				return (t: number) => (t <= go ? run(t) : up.at(t));
 			};
-			const by = board.top - BOARD_STRIDE_MS;
-			const go = Math.min(board.go, by - 150);
-			const down =
-				board.top +
-				(board.pick.hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS);
+			const way = board.glass ? glassWayOf : undefined;
+			let leg = way
+				? legFrom(
+						way(go),
+						{
+							x: (way(go).x - way(go - 50).x) / 0.05,
+							y: (way(go).y - way(go - 50).y) / 0.05,
+						},
+						go,
+						go,
+					)
+				: legFrom(p, v, R, go);
+			const down = top + (hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS);
 			dirTo(down);
+			const G = leg(down);
 			const ms = Math.min(
 				SETTLE_MOST,
-				Math.max(SETTLE, Math.hypot(spot.x - dirX, spot.y - dirY) * SETTLE_FT),
+				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
-				if (t <= by) {
-					const q = base(t);
-					const w = evenRun(Math.max(0, Math.min(1, (t - go) / (by - go))));
-					return { x: q.x + (spot.x - q.x) * w, y: q.y + (spot.y - q.y) * w };
+				if (way && t <= go) {
+					return way(t);
 				}
+				const q = leg(t);
 				if (t <= down) {
-					return spot;
+					return q;
 				}
 				dirTo(t);
 				const w = ease(Math.min(1, (t - down) / ms));
-				return {
-					x: spot.x + (dirX - spot.x) * w,
-					y: spot.y + (dirY - spot.y) * w,
-				};
+				return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
 			};
+			if (way) {
+				leave = (p2, v2, t) => {
+					leg = legFrom(p2, v2, t, t);
+				};
+			}
 			glassEnd = down + ms;
 		}
 		// (And the nearest of theirs at it with him, see above: back on his
@@ -3612,9 +3748,14 @@ export const spliceFloor = (
 			push: { ...a0 },
 			hold:
 				glassEnd > -Infinity && glassTill !== undefined
-					? Math.round((glassTill - R) / STEP)
+					? Math.round(
+							((board?.glass && pid === board.r ? board.go : glassTill) - R) /
+								STEP,
+						)
 					: -1,
 			glass: glassEnd,
+			leave,
+			left: false,
 			v,
 			spotAt,
 			movedBy,
@@ -3881,8 +4022,13 @@ export const spliceFloor = (
 					c.v = { x: (c.v.x * top) / vl, y: (c.v.y * top) / vl };
 				}
 				c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
-				// (THE BOARD's man on his way exactly, not chasing it.)
-				if (c.tr.pid === board?.r && t <= c.glass) {
+				// (THE BOARD's man on his way exactly, not chasing it, once he
+				// goes for it: off the glass, from where he is then.)
+				if (board && c.tr.pid === board.r && goneFor(t) && t <= c.glass) {
+					if (!c.left) {
+						c.left = true;
+						c.leave?.(c.p, c.v, t);
+					}
 					const q = c.spotAt(t);
 					c.v = {
 						x: (q.x - c.p.x + c.v.x * dt) / dt,
@@ -3924,7 +4070,7 @@ export const spliceFloor = (
 				P.w =
 					c.done ||
 					(pid === win.shooter && t < R + CHASE_UP) ||
-					(pid === board?.r && t <= c.glass)
+					(pid === board?.r && goneFor(t) && t <= c.glass)
 						? 0
 						: 1;
 			}
@@ -3996,9 +4142,14 @@ export const spliceFloor = (
 			const c = chasers.get(pid)!;
 			return c.at[Math.round((t - R) / STEP)] ?? c.spotAt(t);
 		};
+		// (The man who gets it too, till he goes for it.)
+		const boards =
+			board?.glass && chasers.get(board.r)!.tr.team !== win.team
+				? [board.r]
+				: [];
 		const theirs = [...glassed].filter(([, g]) => g.side !== 0);
 		const { boxes, fights } = boxOutsOf(
-			theirs.map(([pid]) => pid),
+			[...theirs.map(([pid]) => pid), ...boards],
 			[...chasers.keys()].filter(
 				(pid) => chasers.get(pid)!.tr.team === win.team,
 			),
@@ -4018,26 +4169,28 @@ export const spliceFloor = (
 					STEP,
 			STEP,
 		);
+		const boxAct = (
+			pid: number,
+			t0: number,
+			t1: number,
+			anim: "boxOut" | "fight",
+		) => {
+			const mine = board?.glass && pid === board.r;
+			if (!mine && !glassed.has(pid)) {
+				return;
+			}
+			const till = mine ? Math.min(t1, board!.go) : t1;
+			if (till - t0 >= (mine ? BOX_LEAST : 0)) {
+				const { tr } = chasers.get(pid)!;
+				tr.acts.push({ t0, t1: till, anim, look: { ...rim } });
+				tr.acts.sort((x, y) => x.t0 - y.t0);
+			}
+		};
 		for (const b of boxes) {
-			chasers.get(b.pid)!.tr.acts.push({
-				t0: b.t0,
-				t1: b.t1,
-				anim: "boxOut",
-				look: { ...rim },
-			});
+			boxAct(b.pid, b.t0, b.t1, "boxOut");
 		}
 		for (const f of fights) {
-			if (glassed.has(f.pid)) {
-				chasers.get(f.pid)!.tr.acts.push({
-					t0: f.t0,
-					t1: f.t1,
-					anim: "fight",
-					look: { ...rim },
-				});
-			}
-		}
-		for (const pid of glassed.keys()) {
-			chasers.get(pid)!.tr.acts.sort((x, y) => x.t0 - y.t0);
+			boxAct(f.pid, f.t0, f.t1, "fight");
 		}
 	}
 	// THE BOARD's man of theirs at it with him: up with him, a hand at it -

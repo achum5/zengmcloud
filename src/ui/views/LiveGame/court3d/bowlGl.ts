@@ -18,7 +18,8 @@ import {
 	bowlMatrix,
 	LIGHT_URL,
 } from "./bowlData.ts";
-import { boxInSight } from "./bowlChunks.ts";
+import { type BowlChunk, boxInSight } from "./bowlChunks.ts";
+import { seatDrawn, seatParts, type SeatParts } from "./bowlSeats.ts";
 import { CROWD_BLOCKS, CROWD_LAG_N, FAN_PACE } from "./crowdLag.ts";
 import { FAN_PARTS, FAN_SHEET } from "./bowlFanModels.ts";
 import {
@@ -54,7 +55,14 @@ import {
 	hangBanners,
 } from "./bannerData.ts";
 import { glForced } from "./sculptGl.ts";
-import { KEEP_MS, unusedFor } from "./letGo.ts";
+import {
+	canPaintAgain,
+	drawableNow,
+	KEEP_MS,
+	onCard,
+	sentToCard,
+	unusedFor,
+} from "./letGo.ts";
 
 // THE BOWL ON THE GRAPHICS CARD (see bowlData.ts): drawn each frame into a
 // picture of its own the size of the game's, and that laid down first, under
@@ -153,7 +161,11 @@ const LM_FADE = 1.5;
 const FAN_LIGHT = 0.8;
 // (The people rendered in Blender: their light as it is on them there, its
 // brightest 1 - see fans.py.)
-const FAN3D_LIGHT = 1.1;
+const FAN3D_LIGHT = 0.95;
+// (Their clothes as a camera set for the floor sees them, up in the dimmer
+// light over the stands: so much of their color - as they are put together,
+// once a game.)
+const FAN3D_COLOR = 0.8;
 // Where the crowd's pictures are (see bowlFanModels.ts).
 const FAN_SHEET_URLS = [0, 1, 2].map(
 	(k) => `/img/arena/fans-${k}.png?v=${FAN_SHEET.version}`,
@@ -221,6 +233,20 @@ const M = BOWL_MATERIALS.length;
 const WALL = BOWL_MATERIALS.indexOf("wall");
 const RIBBON = BOWL_MATERIALS.indexOf("ribbon");
 
+// THE AIR IN IT: between the camera and the far stands, the floor's light on
+// what hangs in the air - so black a hundred feet off is never black, and
+// each row further back is a little paler and bluer than the one in front
+// of it (how far off a crowd is, is mostly told by that). As a corner is
+// drawn, not a pixel. The color it comes to in the end, given off; how far
+// off (feet) most of the way to it.
+const AIR = [0.0145, 0.017, 0.0215];
+const AIR_FT = 170;
+const AIR_AT = `
+out vec3 vAir;
+void airTo(float ft) {
+	vAir = vec3(${AIR.join(", ")}) * (1.0 - exp(-max(ft, 0.0) * ${(1 / AIR_FT).toFixed(6)}));
+}`;
+
 const TONE = `
 uniform highp sampler3D uTone;
 vec3 tone(vec3 c) {
@@ -240,8 +266,10 @@ out vec2 vUv;
 out vec3 vLight;
 out vec2 vLm;
 flat out int vMat;
+${AIR_AT}
 void main() {
 	gl_Position = uM * vec4(aPos * uUnit, 1.0);
+	airTo(gl_Position.w);
 	vUv = aUv;
 	vLight = aLM.rgb * aLM.rgb * uBright;
 	// (On none of the lightmap: 65535.)
@@ -263,6 +291,7 @@ uniform sampler2D uLight;
 uniform float uLmOn;
 uniform float uBright;
 uniform int uClear;
+in vec3 vAir;
 out vec4 o;
 ${TONE}
 void main() {
@@ -293,7 +322,7 @@ void main() {
 		o = vec4(tone(c), a);
 		return;
 	}
-	o = vec4(tone(c), 1.0);
+	o = vec4(tone(c + vAir), 1.0);
 }`;
 
 // A seat: its back and its pan, in feet along the row, out from its back
@@ -314,6 +343,7 @@ uniform vec3 uSeatDark;
 uniform vec3 uBench;
 out vec3 vLight;
 out vec3 vColor;
+${AIR_AT}
 void main() {
 	float an = aSeat.w / 32767.0 * 3.14159265;
 	vec2 f = vec2(cos(an), sin(an));
@@ -327,6 +357,7 @@ void main() {
 	vec3 p = aSeat.xyz * uUnit + vec3(r * l.x + f * l.y, l.z);
 	// (5: a place on a bleacher's bench, built with it - no chair.)
 	gl_Position = kind == 5 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(p, 1.0);
+	airTo(gl_Position.w);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * 2.0;
 	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
 }`;
@@ -334,10 +365,11 @@ const SEAT_FRAG = `#version 300 es
 precision highp float;
 in vec3 vLight;
 in vec3 vColor;
+in vec3 vAir;
 out vec4 o;
 ${TONE}
 void main() {
-	o = vec4(tone(vColor * vLight), 1.0);
+	o = vec4(tone(vColor * vLight + vAir), 1.0);
 }`;
 
 // EACH FAN HIS OWN PERSON (see scene.ts crowdLagAt): from his seat, how
@@ -424,6 +456,7 @@ uniform float uPool;
 uniform vec2 uGrid;
 out vec2 vUv;
 out vec3 vLight;
+${AIR_AT}
 ${FAN_POSE}
 void main() {
 	if (aFan.y > uTaken) {
@@ -444,6 +477,7 @@ void main() {
 	vec4 base = uM * vec4(at, 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
 	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
+	airTo(clip.w);
 	float c = aFan.x + pose * uPool;
 	float col = mod(c, uGrid.x);
 	float row = floor(c / uGrid.x);
@@ -456,6 +490,7 @@ const FAN_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec3 vLight;
+in vec3 vAir;
 uniform sampler2D uAtlas;
 out vec4 o;
 ${TONE}
@@ -464,7 +499,7 @@ void main() {
 	if (t.a < 0.5) {
 		discard;
 	}
-	o = vec4(tone(t.rgb / t.a * vLight), 1.0);
+	o = vec4(tone(t.rgb / t.a * vLight + vAir), 1.0);
 }`;
 
 // A fan as one of the people rendered in Blender (see bowlFanModels.ts):
@@ -565,6 +600,7 @@ void main() {
 	// stands are, not from the one side Blender lit him from.)
 	float k = ${FAN_SHEET.shadeMax.toFixed(2)} / a.x;
 	float l = max((a.y + a.z + b.x + b.y + b.z + d.x + d.y + d.z) * k, 1e-4);
+	c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${FAN3D_COLOR.toFixed(2)});
 	vec3 lit = c * k * (pow(l, ${FAN_SOFT.toFixed(2)}) / l);
 	o = vec4(min(lit / ${BAKE_RANGE.toFixed(1)}, vec3(1.0)) * a.x, a.x);
 }`;
@@ -593,6 +629,7 @@ uniform float uBlockCols[${FAN3D_POSES}];
 uniform vec2 uBaked;
 out vec2 vUv;
 out vec3 vLight;
+${AIR_AT}
 ${FAN3D_CELL}
 ${FAN_POSE}
 void main() {
@@ -615,6 +652,7 @@ void main() {
 	vec4 base = uM * vec4(at, 1.0);
 	vec4 clip = uM * vec4(p, 1.0);
 	gl_Position = vec4(clip.xy, base.z / base.w * clip.w, clip.w);
+	airTo(clip.w);
 	vUv = bakedAt(fan, pose, uCellPx[cell], aCorner) / uBaked;
 	// (Down at his seat, in the shadow of the row in front.)
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * ${FAN3D_LIGHT.toFixed(2)} *
@@ -624,6 +662,7 @@ const FAN3D_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec3 vLight;
+in vec3 vAir;
 uniform sampler2D uBakedFans;
 out vec4 o;
 ${TONE}
@@ -632,7 +671,7 @@ void main() {
 	if (t.a < 0.5) {
 		discard;
 	}
-	o = vec4(tone(t.rgb / t.a * ${BAKE_RANGE.toFixed(1)} * vLight), 1.0);
+	o = vec4(tone(t.rgb / t.a * ${BAKE_RANGE.toFixed(1)} * vLight + vAir), 1.0);
 }`;
 
 // A picture laid flat in the building (the score on the ribbon): given
@@ -808,6 +847,8 @@ type Card = {
 	fan3dVao?: WebGLVertexArrayObject;
 	// What each of those reads a seat at a time (see pointFrom).
 	seatInst: Inst[];
+	// A seat's triangles as they are drawn (see bowlSeats.ts).
+	seatParts: SeatParts;
 	fanInst: Inst[];
 	fan3dInst: Inst[];
 	// Their pictures, while they are wanted (see sheetsOf); each fan's
@@ -826,6 +867,8 @@ type Card = {
 	// The lightmap, once it is in (see lightOf).
 	light?: WebGLTexture;
 	slots: Record<"wall" | "ribbon" | "atlas" | "score" | "banners", Slot>;
+	// The painted crowd its picture is of (see fansPainted).
+	painted?: SeatedCrowd["pool"];
 	// The banners, once they are in (see bannersOn).
 	banners?: BannersOn | null;
 	// Whose bowl and crowd are on it.
@@ -1030,6 +1073,7 @@ const upload = (
 		gl.TEXTURE_MAG_FILTER,
 		sharp ? gl.NEAREST : gl.LINEAR,
 	);
+	drawableNow(canvas);
 	const sendIt = (pic: CardPic) => {
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 		gl.texImage2D(
@@ -1051,6 +1095,36 @@ const upload = (
 	} else {
 		sendPicture(gl, slot.tex, canvas, sendIt, { mips: true });
 	}
+	// (Of the boards' own only the card's kept: see letGo.ts paintedAgain.)
+	if (slot.kept && canPaintAgain(canvas)) {
+		const made = slot.tex;
+		onCard(gl, canvas, () => {
+			if (slot.kept!.get(canvas) === made) {
+				slot.kept!.delete(canvas);
+				gl.deleteTexture(made);
+				if (slot.canvas === canvas) {
+					slot.canvas = undefined;
+				}
+			}
+		});
+		sentToCard(canvas);
+	}
+};
+// THE PAINTED CROWD'S PICTURE (see bowlFans.ts paintFanPool), bound: sent
+// to the card once, the page's own let go of then - 12 MB of a phone's page
+// it was, the biggest picture it painted, kept twice over for as long as the
+// painted crowd was in the seats: all game, on a phone at its plainest. Wanted
+// again (another card, the crowd put together let go of), it is painted
+// again.
+const fansPainted = (c: Card, pool: SeatedCrowd["pool"]) => {
+	const { gl, slots } = c;
+	if (c.painted === pool) {
+		gl.bindTexture(gl.TEXTURE_2D, slots.atlas.tex);
+		return;
+	}
+	upload(gl, slots.atlas, pool.atlas, 3);
+	c.painted = pool;
+	pool.letGoOfAtlas();
 };
 
 const start = (bowl: Bowl): Card | null => {
@@ -1188,7 +1262,8 @@ const onto = (
 	);
 	attrib(gl, seats, "aSeat", seatBuf, 4, gl.SHORT, false, 8, 0, 1);
 	attrib(gl, seats, "aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4, 0, 1);
-	buffer(gl, model.index, gl.ELEMENT_ARRAY_BUFFER);
+	const parts = seatParts(model);
+	buffer(gl, parts.index, gl.ELEMENT_ARRAY_BUFFER);
 	const seatInst = instOf(gl, seats, [
 		["aSeat", seatBuf, 4, gl.SHORT, false, 8],
 		["aSeatL", seatLBuf, 4, gl.UNSIGNED_BYTE, true, 4],
@@ -1337,6 +1412,7 @@ const onto = (
 		seatVao,
 		fanVao,
 		seatInst,
+		seatParts: parts,
 		fanInst: fanInstOf(fans),
 		fan3dInst: [],
 		cardVao,
@@ -2131,11 +2207,18 @@ export const nearShown = (cam: Camera, bowl: Bowl) =>
 	cam.pos.y < bowl.anchors.y1 + 0.5 || cam.fwd.y > -0.25;
 
 // What of the bowl to draw, in runs (where from, how many): of its opaque
-// indices, of its seats (and the fans in them) - the pieces of it in sight,
+// indices, of the fans in its seats, of the seats (each run of them with as
+// many of a seat's corners as `corners` says) - the pieces of it in sight,
 // the near side's left out if `away` (see nearShown).
-const runsOf = (bowl: Bowl, m: Float32Array, away: boolean) => {
+const runsOf = (
+	bowl: Bowl,
+	m: Float32Array,
+	away: boolean,
+	corners: (ch: BowlChunk) => number,
+) => {
 	const tris: number[] = [];
-	const seats: number[] = [];
+	const fans: number[] = [];
+	const seats: { at: number; n: number; corners: number }[] = [];
 	const add = (runs: number[], at: number, n: number) => {
 		const k = runs.length;
 		if (n === 0) {
@@ -2152,9 +2235,19 @@ const runsOf = (bowl: Bowl, m: Float32Array, away: boolean) => {
 			continue;
 		}
 		add(tris, ...ch.tri);
-		add(seats, ...ch.seat);
+		add(fans, ...ch.seat);
+		const [at, n] = ch.seat;
+		if (n > 0) {
+			const last = seats.at(-1);
+			const much = corners(ch);
+			if (last?.corners === much && last.at + last.n === at) {
+				last.n += n;
+			} else {
+				seats.push({ at, n, corners: much });
+			}
+		}
 	}
-	return { tris, seats };
+	return { tris, fans, seats };
 };
 
 const paint = (
@@ -2218,8 +2311,92 @@ const paint = (
 	const away = !nearShown(cam, bowl);
 	const clear = bowl.clear - (away ? bowl.near.clear : 0);
 	// (And of that, only the pieces of it in sight - see bowlChunks.ts: so
-	// many runs of them, of its triangles, of its seats.)
-	const { tris, seats } = runsOf(bowl, m, away);
+	// many runs of them, of its triangles, of its fans, of its seats - and how
+	// much of each seat, see bowlSeats.ts.)
+	const { tris, fans, seats } = runsOf(bowl, m, away, (ch) =>
+		seatDrawn(c.seatParts, ch, cam, W),
+	);
+
+	const wide = bowl.index instanceof Uint32Array;
+	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
+
+	// WHAT IS IN FRONT FIRST: the fans, the seats they are in, then the
+	// building round them - each from the front row back (see bowlChunks.ts) -
+	// so most of what they cover is never worked out at all. A camera down at
+	// a broadcast's height has the stands for half its picture, five deep.
+
+	// The fans in them: the people rendered in Blender, once their
+	// pictures are in - painted till then.
+	const crowd = look.crowd;
+	if (c.crowd !== crowd) {
+		c.crowd = crowd;
+		gl.bindBuffer(gl.ARRAY_BUFFER, c.fanBuf);
+		gl.bufferSubData(gl.ARRAY_BUFFER, 0, crowd.seat);
+	}
+	const fp = baked && c.fans3d ? c.fans3d : c.fans;
+	gl.useProgram(fp.p);
+	if (baked) {
+		// (Their painted picture, sent over till they were put together,
+		// let go of on the card - a phone's card kept it all game, never
+		// drawn: sent over again if it is ever wanted again.)
+		const painted = c.slots.atlas;
+		if (painted.canvas) {
+			gl.activeTexture(gl.TEXTURE3);
+			gl.deleteTexture(painted.tex);
+			painted.tex = texture2d(gl);
+			painted.canvas = undefined;
+			c.painted = undefined;
+		}
+		// (And the page's own, painted till then, let go of too.)
+		crowd.pool.letGoOfAtlas();
+		gl.activeTexture(gl.TEXTURE6);
+		gl.bindTexture(gl.TEXTURE_2D, baked);
+		gl.activeTexture(gl.TEXTURE7);
+		gl.bindTexture(gl.TEXTURE_2D, c.pal);
+	} else {
+		gl.activeTexture(gl.TEXTURE3);
+		fansPainted(c, crowd.pool);
+		gl.uniform1f(fp.u("uPool"), crowd.pool.n);
+		gl.uniform2f(fp.u("uGrid"), crowd.pool.cols, crowd.pool.rows);
+	}
+	gl.uniformMatrix4fv(fp.u("uM"), false, m);
+	gl.uniform1f(fp.u("uUnit"), bowl.unit);
+	gl.uniform1f(fp.u("uBright"), bowl.brightest);
+	const rl = Math.hypot(cam.right.x, cam.right.y) || 1;
+	gl.uniform3f(fp.u("uRight"), cam.right.x / rl, cam.right.y / rl, 0);
+	gl.uniform3f(fp.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
+	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
+	gl.uniform4fv(fp.u("uStand"), look.lag);
+	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
+	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
+	const inst = fp === c.fans ? c.fanInst : c.fan3dInst;
+	for (let i = 0; i < fans.length; i += 2) {
+		pointFrom(gl, inst, fans[i]!);
+		gl.drawElementsInstanced(
+			gl.TRIANGLES,
+			6,
+			gl.UNSIGNED_SHORT,
+			0,
+			fans[i + 1]!,
+		);
+	}
+
+	// The seats.
+	gl.useProgram(c.seats.p);
+	gl.uniformMatrix4fv(c.seats.u("uM"), false, m);
+	gl.uniform1f(c.seats.u("uUnit"), bowl.unit);
+	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
+	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
+	gl.uniform3fv(
+		c.seats.u("uSeatDark"),
+		linear(look.seatDark ?? look.seatColor),
+	);
+	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
+	gl.bindVertexArray(c.seatVao);
+	for (const { at, n, corners } of seats) {
+		pointFrom(gl, c.seatInst, at);
+		gl.drawElementsInstanced(gl.TRIANGLES, corners, gl.UNSIGNED_SHORT, 0, n);
+	}
 
 	// The shell.
 	gl.useProgram(c.shell.p);
@@ -2243,92 +2420,12 @@ const paint = (
 	gl.bindTexture(gl.TEXTURE_2D, light ?? c.slots.score.tex);
 	gl.uniform1f(c.shell.u("uLmOn"), light ? 1 : 0);
 	gl.bindVertexArray(c.shellVao);
-	const wide = bowl.index instanceof Uint32Array;
-	const type = wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT;
 	for (let i = 0; i < tris.length; i += 2) {
 		gl.drawElements(
 			gl.TRIANGLES,
 			tris[i + 1]!,
 			type,
 			tris[i]! * (wide ? 4 : 2),
-		);
-	}
-
-	// The seats.
-	gl.useProgram(c.seats.p);
-	gl.uniformMatrix4fv(c.seats.u("uM"), false, m);
-	gl.uniform1f(c.seats.u("uUnit"), bowl.unit);
-	gl.uniform1f(c.seats.u("uBright"), bowl.brightest);
-	gl.uniform3fv(c.seats.u("uSeat"), linear(look.seatColor));
-	gl.uniform3fv(
-		c.seats.u("uSeatDark"),
-		linear(look.seatDark ?? look.seatColor),
-	);
-	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
-	gl.bindVertexArray(c.seatVao);
-	for (let i = 0; i < seats.length; i += 2) {
-		pointFrom(gl, c.seatInst, seats[i]!);
-		gl.drawElementsInstanced(
-			gl.TRIANGLES,
-			bowl.seatModel?.index.length ?? 12,
-			gl.UNSIGNED_SHORT,
-			0,
-			seats[i + 1]!,
-		);
-	}
-
-	// The fans in them: the people rendered in Blender, once their
-	// pictures are in - painted till then.
-	const crowd = look.crowd;
-	if (c.crowd !== crowd) {
-		c.crowd = crowd;
-		gl.bindBuffer(gl.ARRAY_BUFFER, c.fanBuf);
-		gl.bufferSubData(gl.ARRAY_BUFFER, 0, crowd.seat);
-	}
-	const fp = baked && c.fans3d ? c.fans3d : c.fans;
-	gl.useProgram(fp.p);
-	if (baked) {
-		// (Their painted picture, sent over till they were put together,
-		// let go of on the card - a phone's card kept it all game, never
-		// drawn: sent over again if it is ever wanted again.)
-		const painted = c.slots.atlas;
-		if (painted.canvas) {
-			gl.activeTexture(gl.TEXTURE3);
-			gl.deleteTexture(painted.tex);
-			painted.tex = texture2d(gl);
-			painted.canvas = undefined;
-		}
-		// (And the page's own, painted till then, let go of too.)
-		crowd.pool.letGoOfAtlas();
-		gl.activeTexture(gl.TEXTURE6);
-		gl.bindTexture(gl.TEXTURE_2D, baked);
-		gl.activeTexture(gl.TEXTURE7);
-		gl.bindTexture(gl.TEXTURE_2D, c.pal);
-	} else {
-		gl.activeTexture(gl.TEXTURE3);
-		upload(gl, c.slots.atlas, crowd.pool.atlas, 3);
-		gl.uniform1f(fp.u("uPool"), crowd.pool.n);
-		gl.uniform2f(fp.u("uGrid"), crowd.pool.cols, crowd.pool.rows);
-	}
-	gl.uniformMatrix4fv(fp.u("uM"), false, m);
-	gl.uniform1f(fp.u("uUnit"), bowl.unit);
-	gl.uniform1f(fp.u("uBright"), bowl.brightest);
-	const rl = Math.hypot(cam.right.x, cam.right.y) || 1;
-	gl.uniform3f(fp.u("uRight"), cam.right.x / rl, cam.right.y / rl, 0);
-	gl.uniform3f(fp.u("uUp"), cam.up.x, cam.up.y, cam.up.z);
-	gl.uniform1f(fp.u("uTaken"), takenAt(crowd, shareAt(crowd, look.full)));
-	gl.uniform4fv(fp.u("uStand"), look.lag);
-	gl.uniform1f(fp.u("uNow"), (look.now / 1000) % 3600);
-	gl.bindVertexArray(fp === c.fans ? c.fanVao : c.fan3dVao!);
-	const inst = fp === c.fans ? c.fanInst : c.fan3dInst;
-	for (let i = 0; i < seats.length; i += 2) {
-		pointFrom(gl, inst, seats[i]!);
-		gl.drawElementsInstanced(
-			gl.TRIANGLES,
-			6,
-			gl.UNSIGNED_SHORT,
-			0,
-			seats[i + 1]!,
 		);
 	}
 

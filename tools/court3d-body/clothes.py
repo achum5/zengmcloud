@@ -135,10 +135,6 @@ def smin(a, b, k):
 	return np.minimum(a, b) - h * h * k / 4
 
 
-def smax(a, b, k):
-	return -smin(-a, -b, k)
-
-
 def grid(lo, hi):
 	lo = np.array(lo, float)
 	hi = np.array(hi, float)
@@ -362,6 +358,15 @@ def tidy(ob, faces, smooth=2):
 	bpy.ops.mesh.select_all(action="SELECT")
 	bpy.ops.mesh.quads_convert_to_tris(quad_method="BEAUTY", ngon_method="BEAUTY")
 	bpy.ops.object.mode_set(mode="OBJECT")
+	# (Its slivers - what is brought down leaves some, a few of them turned
+	# over on their neighbors - turned the better way across: hung, one of
+	# them was a fold tucked into his shorts.)
+	bm = bmesh.new()
+	bm.from_mesh(ob.data)
+	for _ in range(3):
+		bmesh.ops.beautify_fill(bm, faces=bm.faces[:], edges=[e for e in bm.edges if e.is_manifold], method="AREA")
+	bm.to_mesh(ob.data)
+	bm.free()
 
 
 def mesh_of(ob):
@@ -372,61 +377,16 @@ def mesh_of(ob):
 
 
 # ---- his jersey --------------------------------------------------------------------
-# (Let out from his skin; hanging from his chest and his shoulder blades -
-# round him as they are, across the hollows between them - and drawn in
-# from there to his waistband (see clothkit.tucked), a little fuller just
-# over it as it hangs (J_BLOUSE: see hang); tucked in under the top of it
-# this far - no further: what of it is down inside his shorts is held
-# another way than they are, and comes out through them as he bends.)
+# (Let out from his skin and hung off his chest (see clothkit.chest_round),
+# from HANG_TOP down drawn in to his waistband (see clothkit.tucked), a
+# little fuller just over it as it hangs (J_BLOUSE: see hang); tucked in
+# under the top of it this far - no further: what of it is down inside his
+# shorts is held another way than they are, and comes out through them as he
+# bends.)
 J_EASE = 0.0032
-J_CHEST = (0.585, 0.665)
-J_HANG_TOP = 0.635
 J_BLOUSE = BAND_U + 0.024
 J_TUCK = 0.007
 J_FACES = int(os.environ.get("J_FACES", "2000"))
-
-
-def hull2(P):
-	"""The convex hull of points in a plane, counterclockwise."""
-	P = sorted(map(tuple, P))
-
-	def half(pts):
-		h = []
-		for p in pts:
-			while len(h) >= 2 and (h[-1][0] - h[-2][0]) * (p[1] - h[-2][1]) - (h[-1][1] - h[-2][1]) * (p[0] - h[-2][0]) <= 0:
-				h.pop()
-			h.append(p)
-		return h
-
-	lo, hi = half(P), half(P[::-1])
-	return np.array(lo[:-1] + hi[:-1])
-
-
-def hull_round(H2, th):
-	"""How far from his spine the hull is, each way th."""
-	d = np.stack([np.cos(th), np.sin(th)], axis=1)
-	best = np.full(len(th), 0.0)
-	for k in range(len(H2)):
-		a, b = H2[k], H2[(k + 1) % len(H2)]
-		e = b - a
-		# a + e s = d t: solve for t, s.
-		den = d[:, 0] * (-e[1]) - d[:, 1] * (-e[0])
-		ok = np.abs(den) > 1e-12
-		den = np.where(ok, den, 1)
-		t = (a[0] * (-e[1]) - a[1] * (-e[0])) / den
-		s = (d[:, 0] * a[1] - d[:, 1] * a[0]) / den
-		hit = ok & (s >= -1e-9) & (s <= 1 + 1e-9) & (t > 0)
-		best = np.where(hit, np.maximum(best, t), best)
-	return best
-
-
-def ring(lo_u, hi_u):
-	"""His trunk (not his arms) between these heights, as a hull round his spine."""
-	on = kinds_mask({"torso"})
-	pts = np.unique(B.tris[on])
-	P = B.P[pts]
-	keep = (B.arm[pts] < 128) & (P[:, 2] >= lo_u) & (P[:, 2] <= hi_u)
-	return hull2(P[keep][:, :2])
 
 
 def smooth01(a, b, x):
@@ -436,8 +396,6 @@ def smooth01(a, b, x):
 
 def jersey():
 	tree, _ = tree_of(kinds_mask({"torso", "neck"}))
-	chest = ring(*J_CHEST)
-	waist = ring(BAND_U - 0.01, BAND_U + 0.01)
 	hem = BAND_U - J_TUCK
 	lo, shape, X = grid((-0.16, -0.19, hem - 0.03), (0.16, 0.19, cut.CUT["top"] / HF + PELVIS_U + 0.03))
 	print("jersey grid", shape, len(X), flush=True)
@@ -446,11 +404,10 @@ def jersey():
 	r = np.hypot(X[:, 0], X[:, 1])
 	th = np.arctan2(X[:, 1], X[:, 0])
 	u = X[:, 2]
-	ths = np.linspace(-np.pi, np.pi, 721)
-	Rc = np.interp(th, ths, hull_round(chest, ths)) + J_EASE
-	Rw = np.interp(th, ths, hull_round(waist, ths)) + J_EASE
-	R = ck.tucked(Rc, Rw, u, J_HANG_TOP, BAND_U - 0.004)
-	hang = smax(r - R, u - J_HANG_TOP, 0.012)
+	Rc = ck.chest_round(B, u, th) + J_EASE
+	Rw = np.interp(th, ck.THS, ck.ring_at(B, BAND_U)) + J_EASE
+	R = np.where(u < ck.HANG_TOP, ck.tucked(Rc, Rw, u, ck.HANG_TOP, BAND_U - 0.004), Rc)
+	hang = ck.hung(r, R, u)
 	F = smin(body, hang, 0.006).reshape(shape)
 	V, Q = nets(F.astype(np.float32), lo, shape)
 	T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
@@ -464,18 +421,27 @@ def jersey():
 
 
 # ---- his shorts -------------------------------------------------------------------
-# (His hips let out; a leg round each thigh, from his hip down to the hem -
-# today's, of the way to his knee (shortsEra.ts HEM_TODAY) - as loose at
-# its top and at its hem as these, of his thigh's radius. Their waistband
-# stands this much prouder of him: his jersey goes in under it.)
+# (Hung from his waistband off his hips and his seat and
+# round both his thighs; a leg round each thigh, from his hip down to the
+# hem - today's, of the way to his knee (shortsEra.ts HEM_TODAY) - as loose
+# at its top and at its hem as these, of his thigh's radius, and straight
+# down from his hip on its outside: at its hem this much further in than
+# his thigh goes, of its length. Their waistband stands this much prouder of
+# him: his jersey goes in under it. A skirt, flared from his hips, a ledge
+# round him where its legs began, till 2026-12-21.)
 S_EASE = 0.0045
 S_BAND = 0.0035
 HEM = 0.84
-LEG_R = (1.08, 1.25)
-S_FACES = int(os.environ.get("S_FACES", "1800"))
-S_CROTCH = 0.03
+LEG_R = (1.0, 1.16)
+LEG_IN = 0.045
+S_OFF = 0.03
+LEG_TOP = 0.16
+S_FACES = int(os.environ.get("S_FACES", "1550"))
+S_CROTCH = 0.042
+# (Stiffer hung than his jersey: a heavier knit, two layers of it - as limp,
+# their legs crumpled in on themselves, a fold tucked under another.)
+S_BEND = float(os.environ.get("S_BEND", "6.0"))
 LEG_FROM = 0.02
-S_SEAT = 1.4
 
 
 def legs_axis(side):
@@ -485,9 +451,38 @@ def legs_axis(side):
 	return hip, ax / L, L
 
 
-def circle_pts(c, r, n=48):
-	t = np.linspace(0, 2 * np.pi, n, endpoint=False)
-	return np.stack([c[0] + r * np.cos(t), c[1] + r * np.sin(t)], axis=1)
+def thigh_rings(side, x, y, at):
+	"""How far out his thigh is round its middle line at each of `at` (of
+	its length), each way (ck.THS, from x toward y)."""
+	hip, ax, L = legs_axis(side)
+	T = B.tris[kinds_mask(("shorts" + side, "thigh" + side, "shin" + side))]
+	rows = []
+	for t in at:
+		p = ck.crossing(B.P, T, (B.P - hip) @ ax - t * L) - hip
+		rows.append(ck.hull_round(ck.hull2(np.stack([p @ x, p @ y], axis=1)), ck.THS))
+	return np.stack(rows)
+
+
+def leg_of(side, X):
+	"""How far out of a leg of his shorts each of X is: hung round his thigh
+	off what stands out of it higher up - straight down from there, but on
+	its inside, where it goes with his thigh - LEG_R of that, and in at its
+	outside (LEG_IN); from under his seat (LEG_TOP), not off it."""
+	hip, ax, L = legs_axis(side)
+	into = np.array([0.0, 1.0 if side == "R" else -1.0, 0.0])
+	into -= ax * into.dot(ax)
+	into /= np.linalg.norm(into)
+	fwd = np.cross(ax, into)
+	ts = np.arange(0.0, HEM + 0.12, 0.02)
+	R = thigh_rings(side, into, fwd, ts)
+	out = smooth01(0.7, -0.3, np.cos(ck.THS))
+	R = ck.evenly(R + (np.maximum.accumulate(R) - R) * out, 4)
+	R = R * (LEG_R[0] + (LEG_R[1] - LEG_R[0]) * np.clip(ts / HEM, 0, 1))[:, None] + S_EASE
+	R -= S_OFF * smooth01(LEG_TOP, 0, ts)[:, None]
+	dd = X - hip
+	a = dd @ ax / L
+	x, y = dd @ into - np.clip(a / HEM, 0, 1) * LEG_IN * L, dd @ fwd
+	return np.maximum(np.hypot(x, y) - ck.table(ts, R, a, np.arctan2(y, x)), np.maximum(-a, a - HEM - 0.08) * L)
 
 
 def shorts():
@@ -499,26 +494,17 @@ def shorts():
 	r = np.hypot(X[:, 0], X[:, 1])
 	th = np.arctan2(X[:, 1], X[:, 0])
 	u = X[:, 2]
-	# His seat: from round both his legs at his crotch up to his waistband,
-	# snug round him there.
-	ths = np.linspace(-np.pi, np.pi, 721)
+	# His seat: from his waistband, snug round him, down over his hips and
+	# round both his legs to his crotch.
 	crotch_u = hip_u - S_CROTCH
-	legs = np.concatenate([circle_pts(J["hip" + sd][:2], THIGH_R * LEG_R[0]) for sd in "RL"])
-	Rc = np.interp(th, ths, hull_round(hull2(legs), ths))
-	Rw = np.interp(th, ths, hull_round(ring(BAND_U - 0.008, BAND_U + 0.008), ths)) + S_EASE
-	t = smooth01(crotch_u, BAND_U + 0.01, u) ** S_SEAT
+	us = np.arange(crotch_u - 0.04, BAND_U + 0.024, 0.004)
+	him = np.stack([ck.ring_at(B, max(x, crotch_u), ("torso", "shortsR", "shortsL")) for x in us])
+	him = ck.evenly(ck.over(us, him), 6)
 	proud = S_BAND * smooth01(BAND_U - 0.03, BAND_U - 0.014, u)
-	F = np.maximum(r - (Rc + (Rw - Rc) * t + proud), crotch_u - 0.02 - u)
+	off = S_OFF * smooth01(crotch_u + 0.01, crotch_u - 0.03, u)
+	F = np.maximum(r - (ck.table(us, him, u, th) + S_EASE + proud - off), crotch_u - 0.03 - u)
 	for side in "RL":
-		hip, ax, L = legs_axis(side)
-		dd = X - hip
-		a = dd @ ax / L
-		o = dd - np.outer(dd @ ax, ax)
-		rr = np.linalg.norm(o, axis=1)
-		t = np.clip(a / HEM, 0, 1)
-		R = THIGH_R * (LEG_R[0] + (LEG_R[1] - LEG_R[0]) * t)
-		leg = np.maximum(rr - R, np.maximum(-0.1 - a, a - HEM - 0.08) * L)
-		F = smin(F, leg, 0.02)
+		F = smin(F, leg_of(side, X), 0.008)
 	F = F.reshape(shape)
 	V, Q = nets(F.astype(np.float32), lo, shape)
 	T = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]])
@@ -536,23 +522,20 @@ def shorts():
 
 
 # ---- his thighs under them ---------------------------------------------------------
-# The body is made in shorts - his thighs under them never made: in these,
-# a thigh round each, from his hip down to a little past where his own
-# begins (today's hem: his own is drawn whatever he wears), as round as a
-# thigh is (thicker up toward his hip).
+# In these a thigh of each, from his hip down to a little past where his own
+# is drawn too (today's hem: his own is drawn whatever he wears): his own
+# as he was sculpted, in rings (a round tube stood in for it, jutting out of
+# the skin under it at the hem, till 2026-12-21).
 THIGH_RINGS = 14
 THIGH_ROUND = 18
 THIGH_A = (0.0, 0.9)
 
 
-# (Down where his own thigh is drawn too - from today's hem: thinner than
-# it, in under it.)
-THIGH_IN = (0.83, 0.89, 0.1)
-
-
-def thigh_r(a):
-	a = np.clip(a, 0, 1)
-	return THIGH_R * (0.98 - 0.24 * a**1.3 - THIGH_IN[2] * smooth01(THIGH_IN[0], THIGH_IN[1], a))
+# (So much thinner than his own all the way down: never seen but up the leg
+# of his shorts, and as thick as it, bent, it came out through them - at
+# its top, through the crease at his hip, most of all.)
+THIGH_IN = 0.005
+THIGH_TOP = (0.4, 0.1, 0.005)
 
 
 def thighs():
@@ -564,11 +547,14 @@ def thighs():
 		f /= np.linalg.norm(f)
 		s_ = np.cross(ax, f)
 		first = len(V)
-		for i in range(THIGH_RINGS):
-			a = THIGH_A[0] + (THIGH_A[1] - THIGH_A[0]) * i / (THIGH_RINGS - 1)
+		ring_a = np.linspace(*THIGH_A, THIGH_RINGS)
+		R = thigh_rings(side, f, s_, ring_a)
+		for i, a in enumerate(ring_a):
 			for k in range(THIGH_ROUND):
 				t = 2 * np.pi * k / THIGH_ROUND
-				V.append(hip + ax * a * L + (f * np.cos(t) + s_ * np.sin(t)) * thigh_r(a))
+				r = np.interp(t if t <= np.pi else t - 2 * np.pi, ck.THS, R[i])
+				r -= THIGH_IN + THIGH_TOP[2] * smooth01(THIGH_TOP[0], THIGH_TOP[1], a)
+				V.append(hip + ax * a * L + (f * np.cos(t) + s_ * np.sin(t)) * r)
 		for i in range(THIGH_RINGS - 1):
 			for k in range(THIGH_ROUND):
 				a = first + i * THIGH_ROUND + k
@@ -679,12 +665,13 @@ if SIM:
 	jc = hang(
 		jer,
 		lambda p: max(smooth01(TOP_U - 0.03, TOP_U - 0.012, p[2]), 1 - smooth01(BAND_U - 0.004, BAND_U + 0.004, p[2])),
-		lambda p: smooth01(J_HANG_TOP, J_BLOUSE, p[2]) * smooth01(BAND_U, J_BLOUSE, p[2]),
+		lambda p: smooth01(ck.HANG_TOP, J_BLOUSE, p[2]) * smooth01(BAND_U, J_BLOUSE, p[2]),
 	)
 	sc = hang(
 		sho,
 		lambda p: smooth01(BAND_U - 0.02, BAND_U - 0.008, p[2]),
 		lambda p: 0.0,
+		bend=S_BEND,
 	)
 	scene = bpy.context.scene
 	scene.frame_start = 1

@@ -1,7 +1,13 @@
 import type { Race } from "../../../../common/types.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { Authored } from "./authored.ts";
-import { coachDress, crewBody, faceFor, type CrewMember } from "./crew.ts";
+import {
+	coachDress,
+	crewBody,
+	faceFor,
+	inCloth,
+	type CrewMember,
+} from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
 import {
 	castState,
@@ -289,13 +295,6 @@ export type PressTeam = {
 const keyOf = (team: PressTeam) =>
 	`${team.region ?? ""}|${team.name ?? team.abbrev ?? ""}`;
 
-// A suit made as cloth (see meshBody.ts STAFF_WEAR): what a man has on, its
-// jacket and trousers made as a suit's.
-const suited = (worn: CrewMember["dress"]): CrewMember["dress"] =>
-	worn.outfit?.shirt
-		? { ...worn, outfit: { ...worn.outfit, cloth: "suit" } }
-		: worn;
-
 const OWNER_SUITS = ["#1b2436", "#24262c", "#141416", "#2e3340", "#3a3f4a"];
 const OWNER_TIES = ["#6b1f2a", "#1e2c52", "#9aa0a8", "#2f5d4a", "#141416"];
 
@@ -311,7 +310,7 @@ export const execOf = (
 	const key = keyOf(team);
 	if (kind === "gm") {
 		const gm = frontOffice(team, 1)[0]!;
-		return { ...gm, pid: EXEC_PID.gm, dress: suited(gm.dress) };
+		return { ...gm, pid: EXEC_PID.gm, dress: inCloth(gm.dress) };
 	}
 	if (kind === "coach") {
 		const r = makeCourtRng(`coach|${key}`);
@@ -337,7 +336,7 @@ export const execOf = (
 		hgt: female ? 63 + r() * 6 : 67 + r() * 6,
 		weight: female ? 125 + r() * 40 : 165 + r() * 60,
 		face: faceFor(seed, female),
-		dress: suited({
+		dress: inCloth({
 			kit: {
 				jersey: suit,
 				trim: suit,

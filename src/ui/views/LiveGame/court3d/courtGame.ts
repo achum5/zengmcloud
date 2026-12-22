@@ -29,7 +29,8 @@ import {
 	planShow,
 	showAim,
 	showEndsAt,
-	warmAt,
+	showAhead,
+	showWarmAt,
 	type ShowPlan,
 } from "./pregameShow.ts";
 import { planPicks, type RecapPick } from "./recapPlays.ts";
@@ -58,6 +59,8 @@ import type { CourtSays, End, PageSays } from "./wall.ts";
 // longer than this - see start.)
 const START_SAY_MS = 2000;
 const START_SAY_MOST_MS = 60_000;
+// (The middle of a man's face, a share of his height up him, stood.)
+const FACE_UP = 0.905;
 
 // THE GAME, as the page has it: its box score's gid, its play-by-play and
 // who is dressed (both fixed for the game), and how it is watched - a look
@@ -541,13 +544,20 @@ export const makeCourtGame = ({
 					return showEndsAt(readyAt, plan);
 				},
 				// (In their warm-up tops.)
-				moment: (t, bodyFor) => warmupMoment(plan.warm, warmAt(t), bodyFor),
+				moment: (t, bodyFor) => {
+					if (plan.leadIn) {
+						plan.leadIn.faceZ = (pid) => bodyFor(pid).H * FACE_UP;
+					}
+					return warmupMoment(plan.warm, showWarmAt(plan, t), bodyFor);
+				},
+				clock: (t) => showWarmAt(plan, t),
 				aim: (t, narrow, m) => showAim(plan, t, narrow, m),
 				onTick: (t) => {
 					if (readyAt === undefined && ready) {
 						readyAt = t;
 					}
-					const lt = leadInTime(plan, t, g.pictureUp);
+					showAhead(plan, t, readyAt);
+					const lt = leadInTime(plan, t, g.pictureUp, heard.controls.covered);
 					g.leadInAt = lt;
 					say({ k: "leadIn", t: lt });
 				},

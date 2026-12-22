@@ -2,7 +2,9 @@ import { assert, describe, test } from "vitest";
 import { COURT_H, COURT_W } from "../../courtSpots.ts";
 import { courtsideSeats, TABLE_Y } from "../arena.ts";
 import { arenaSpecFor } from "../arenaSpec.ts";
+import { eyeOf, parseShine, SHINE_ROUGH, shineCopy } from "./shine.ts";
 import {
+	lotsInSight,
 	parseProps,
 	piecesInSight,
 	PROP_MATERIALS,
@@ -20,6 +22,70 @@ const load = async (name = "props"): Promise<Props> => {
 		) as ArrayBuffer,
 	);
 };
+
+// Every point drawn of a set, where it is in the arena: what there is one
+// of, and each of the things there are many of (a chair, a bottle) wherever
+// one stands - its material, whose it is, how much it rings with a basket.
+const drawn = (p: Props) => {
+	const out: { x: number; y: number; z: number; m: number; g: number }[] = [];
+	const at = (i: number) =>
+		[0, 1, 2].map((k) => p.pos[i * 4 + k]! * p.unit) as [
+			number,
+			number,
+			number,
+		];
+	const only = (from: number, n: number) => [
+		...new Set(p.index.subarray(from, from + n)),
+	];
+	const add = (i: number) => {
+		const [x, y, z] = at(i);
+		out.push({ x, y, z, m: p.mat[i * 4]!, g: p.mat[i * 4 + 1]! });
+	};
+	only(0, p.solid).forEach(add);
+	only(p.solid, p.clear).forEach(add);
+	const any = PROP_MATERIALS.indexOf("any");
+	const dv = new DataView(p.copies.buffer);
+	for (const { levels, lots } of p.things) {
+		const points = only(levels[0]!.first, levels[0]!.n);
+		for (const { from, many, box } of lots) {
+			for (let c = from; c < from + many; c++) {
+				const o = c * 12;
+				const [x0, y0, z0] = [0, 2, 4].map(
+					(b) => dv.getInt16(o + b, true) * p.unit,
+				) as [number, number, number];
+				const fx = dv.getInt8(o + 6) / 127;
+				const fy = dv.getInt8(o + 7) / 127;
+				assert.closeTo(Math.hypot(fx, fy), 1, 0.02);
+				assert.isAbove(dv.getUint8(o + 10), 0);
+				for (const i of points) {
+					const [px, py, pz] = at(i);
+					const m = p.mat[i * 4]!;
+					const x = x0 + px * fy + py * fx;
+					const y = y0 + py * fy - px * fx;
+					const z = z0 + pz;
+					// (In the box of its lot: drawn wherever it is in sight.)
+					for (const [k, v] of [x, y, z].entries()) {
+						if (v < box[k]! - 0.01 || v > box[k + 3]! + 0.01) {
+							assert.fail(`out of its lot's box: ${x}, ${y}, ${z}`);
+						}
+					}
+					out.push({
+						x,
+						y,
+						z,
+						m: m === any ? dv.getUint8(o + 9) : m,
+						g: dv.getUint8(o + 8),
+					});
+				}
+			}
+		}
+	}
+	return out;
+};
+
+// How many there are of each of the things there are many of.
+const standing = (p: Props) =>
+	p.things.map(({ lots }) => lots.reduce((sum, lot) => sum + lot.many, 0));
 
 describe("the baskets built in Blender", () => {
 	test("read as the card draws them", async () => {
@@ -42,30 +108,50 @@ describe("the baskets built in Blender", () => {
 		}
 	});
 
-	test("one at each end, the glass's face 4 ft in from the baseline", async () => {
+	test("the left one, its glass's face 4 ft in from the baseline, the right its mirror", async () => {
 		const p = await load();
-		const count = [0, 0];
-		for (let i = 0; i < p.points; i++) {
-			const x = p.pos[i * 4]! * p.unit;
-			const side = p.mat[i * 4 + 1]! - 1;
-			assert.include([0, 1], side);
-			assert.strictEqual(side, x < COURT_W / 2 ? 0 : 1);
-			count[side]! += 1;
-		}
-		// (Mirrors of each other, but for where their light is cut apart.)
-		assert.closeTo(count[0]!, count[1]!, count[1]! * 0.02);
+		assert.isTrue(p.pair);
+		assert.strictEqual(p.things.length, 0);
 		const glass = PROP_MATERIALS.indexOf("glass");
 		let faces = 0;
-		for (let i = 0; i < p.points; i++) {
-			if (p.mat[i * 4] === glass) {
-				const x = p.pos[i * 4]! * p.unit;
-				const d = x < COURT_W / 2 ? x : COURT_W - x;
-				assert.isAtLeast(d, 3.9);
-				assert.isAtMost(d, 4.05);
+		for (const { x, m, g } of drawn(p)) {
+			assert.strictEqual(g, 1);
+			assert.isBelow(x, 7);
+			if (m === glass) {
+				assert.isAtLeast(x, 3.9);
+				assert.isAtMost(x, 4.05);
 				faces += 1;
 			}
 		}
 		assert.isAbove(faces, 0);
+	});
+
+	test("each point facing out into the world", async () => {
+		const p = await load();
+		// (The front of the glass faces the court - the way each faces is
+		// folded onto a square in the point's fourth number.)
+		const front = [];
+		for (let i = 0; i < p.points; i++) {
+			if (
+				p.mat[i * 4] === PROP_MATERIALS.indexOf("glass") &&
+				p.pos[i * 4]! * p.unit > 3.99
+			) {
+				front.push((p.pos[i * 4 + 3]! << 24) >> 24);
+			}
+		}
+		assert.include(front, 127);
+	});
+});
+
+describe("how much of the card the things on the floor take", () => {
+	test("a chair, a bottle, a laptop kept once, however many there are", async () => {
+		let points = 0;
+		for (const name of ["props", "sideline", "courtside", "extras"]) {
+			points += (await load(name)).points;
+		}
+		assert.isBelow(points, 20_000);
+		const seats = await load("courtside");
+		assert.isAbove(standing(seats)[0]!, 150);
 	});
 });
 
@@ -75,32 +161,22 @@ describe("the scorer's table and the benches built in Blender", () => {
 		assert.isAbove(p.solid, 0);
 		assert.strictEqual(p.clear, 0);
 		const screen = PROP_MATERIALS.indexOf("screen");
-		const trim = PROP_MATERIALS.indexOf("trim");
 		let face = 0;
-		for (let i = 0; i < p.points; i++) {
-			const x = p.pos[i * 4]! * p.unit;
-			const y = p.pos[i * 4 + 1]! * p.unit;
-			const z = p.pos[i * 4 + 2]! * p.unit;
-			// (Nothing of it rings with a basket: the chairs say only whose
-			// bench they are, for its color.)
-			const g = p.mat[i * 4 + 1]!;
+		for (const { x, y, z, m, g } of drawn(p)) {
 			assert.include([0, x < COURT_W / 2 ? 1 : 2], g);
-			assert.strictEqual(p.mat[i * 4 + 2], 0);
-			assert.strictEqual(p.mat[i * 4 + 3], 0);
-			if (p.mat[i * 4] === trim) {
-				assert.isAbove(g, 0);
-			}
 			assert.isAtLeast(x, -6);
 			assert.isAtMost(x, COURT_W + 6);
 			assert.isAtMost(y, TABLE_Y + 0.1);
 			// (The ends of the chairs' slanted legs just into the floor.)
 			assert.isAtLeast(z, -0.03);
-			if (p.mat[i * 4] === screen) {
+			if (m === screen) {
 				// (Its lit face just proud of the table's front.)
 				assert.closeTo(y, TABLE_Y, 0.05);
 				face += 1;
 			}
 		}
+		// (A chair at each seat of both benches.)
+		assert.deepEqual(standing(p), [30]);
 		assert.strictEqual(face, 4);
 	});
 });
@@ -112,22 +188,14 @@ describe("the seats on the floor built in Blender", () => {
 		assert.strictEqual(p.clear, 0);
 		const pad = PROP_MATERIALS.indexOf("pad");
 		const trim = PROP_MATERIALS.indexOf("trim");
-		const at = (i: number) => ({
-			x: p.pos[i * 4]! * p.unit,
-			y: p.pos[i * 4 + 1]! * p.unit,
-			z: p.pos[i * 4 + 2]! * p.unit,
-		});
 		const tops: { x: number; y: number; z: number; mat: number }[] = [];
-		for (let i = 0; i < p.points; i++) {
-			const q = at(i);
-			const m = p.mat[i * 4]!;
+		for (const q of drawn(p)) {
+			const { m, g } = q;
 			// (The staff's chairs say whose they are, for their color; the
 			// others are nobody's.)
 			if (m === trim || m === pad) {
-				assert.strictEqual(p.mat[i * 4 + 1]! > 0, m === trim, `point ${i}`);
+				assert.strictEqual(g > 0, m === trim);
 			}
-			assert.strictEqual(p.mat[i * 4 + 2], 0);
-			assert.strictEqual(p.mat[i * 4 + 3], 0);
 			assert.isAtLeast(q.x, -13);
 			assert.isAtMost(q.x, COURT_W + 13);
 			assert.isAtLeast(q.y, -12);
@@ -199,7 +267,7 @@ describe("the seats on the floor built in Blender", () => {
 describe("what is on the table and round the benches built in Blender", () => {
 	test("behind the table's face and the benches, still, each bench's own in its team's color", async () => {
 		const p = await load("extras");
-		assert.isAbove(p.solid, 0);
+		assert.isAbove(p.things.length, 0);
 		assert.strictEqual(p.clear, 0);
 		const trim = PROP_MATERIALS.indexOf("trim");
 		const cooler = PROP_MATERIALS.indexOf("cooler");
@@ -209,24 +277,16 @@ describe("what is on the table and round the benches built in Blender", () => {
 		for (const i of p.index) {
 			assert.isBelow(i, p.points);
 		}
-		for (let i = 0; i < p.points; i++) {
-			const x = p.pos[i * 4]! * p.unit;
-			const y = p.pos[i * 4 + 1]! * p.unit;
-			const z = p.pos[i * 4 + 2]! * p.unit;
-			const m = p.mat[i * 4]!;
-			const g = p.mat[i * 4 + 1]!;
+		for (const { x, y, z, m, g } of drawn(p)) {
 			assert.isBelow(m, PROP_MATERIALS.length);
-			// (Nothing of it rings with a basket: a bench's say only whose
-			// they are, for its color.)
-			assert.include([0, x < COURT_W / 2 ? 1 : 2], g, `point ${i}`);
-			assert.strictEqual(p.mat[i * 4 + 2], 0);
-			assert.strictEqual(p.mat[i * 4 + 3], 0);
+			// (A bench's say whose they are, for its color.)
+			assert.include([0, x < COURT_W / 2 ? 1 : 2], g);
 			if (m === trim) {
-				assert.isAbove(g, 0, `point ${i}`);
+				assert.isAbove(g, 0);
 			}
 			// (All of it off the court: behind the table's face, at the
 			// benches or past their ends, inside the boards round the floor.)
-			assert.isAtMost(y, TABLE_Y + 0.05, `point ${i}`);
+			assert.isAtMost(y, TABLE_Y + 0.05);
 			assert.isAtLeast(y, -12);
 			assert.isAtLeast(x, -12);
 			assert.isAtMost(x, COURT_W + 12);
@@ -247,6 +307,49 @@ describe("what is on the table and round the benches built in Blender", () => {
 	});
 });
 
+describe("what the shiny things shine with", () => {
+	test("a copy of the building for each roughness, each half the last", async () => {
+		const fs = await import(/* @vite-ignore */ "node:fs" as string);
+		const buf: Uint8Array = fs.readFileSync("public/img/arena/shine.bin");
+		const shine = parseShine(
+			buf.buffer.slice(
+				buf.byteOffset,
+				buf.byteOffset + buf.byteLength,
+			) as ArrayBuffer,
+		);
+		assert.strictEqual(shine.copies.length, SHINE_ROUGH.length);
+		for (const [k, px] of shine.copies.entries()) {
+			assert.strictEqual(px.length, (shine.across >> k) ** 2 * 2);
+		}
+		assert.isAbove(shine.brightest, 0);
+		assert.strictEqual(shineCopy(0), 0);
+		assert.closeTo(shineCopy(SHINE_ROUGH[2]!), 2, 1e-9);
+		assert.strictEqual(shineCopy(1), SHINE_ROUGH.length - 1);
+	});
+
+	test("the camera's own place read back out of what it sees by", () => {
+		// (Looking down +y from (10, -20, 6), a plain perspective, columns
+		// first.)
+		const [ex, ey, ez] = [10, -20, 6];
+		const m = new Float32Array(16);
+		const row = (r: number, a: number, b: number, c: number, d: number) => {
+			m[r] = a;
+			m[4 + r] = b;
+			m[8 + r] = c;
+			m[12 + r] = d;
+		};
+		row(0, 1.5, 0, 0, -1.5 * ex);
+		row(1, 0, 0, 2, -2 * ez);
+		row(2, 0, 1.01, 0, -1.01 * ey - 1);
+		row(3, 0, 1, 0, -ey);
+		const eye = new Float32Array(3);
+		eyeOf(m, eye);
+		assert.closeTo(eye[0]!, ex, 1e-3);
+		assert.closeTo(eye[1]!, ey, 1e-3);
+		assert.closeTo(eye[2]!, ez, 1e-3);
+	});
+});
+
 // A camera `far` over the floor's middle looking down on it, `H` px tall: a
 // matrix, column by column, as the card has it (its clip z left at 0).
 const downFrom = (x: number, y: number, far: number) =>
@@ -262,8 +365,8 @@ describe("each set cut into pieces", () => {
 	for (const name of ["props", "sideline", "courtside", "extras"]) {
 		test(`${name}: every face in one piece, fewer each level, in its box`, async () => {
 			const p = await load(name);
-			const { n, off, boxes, at } = p.pieces!;
-			assert.isAbove(n, 1);
+			const { n, off, boxes, at } = p.pieces;
+			assert.isAbove(n, 0);
 			assert.strictEqual(off[0], 0);
 			assert.strictEqual(at.at(-1), p.solid);
 			let last = Infinity;
@@ -285,10 +388,10 @@ describe("each set cut into pieces", () => {
 		});
 		test(`${name}: from up close as built, from far off fewer, looking away none`, async () => {
 			const p = await load(name);
-			const { n, at } = p.pieces!;
+			const { n, at } = p.pieces;
 			const drawn = (m: Float32Array, H = 700) => {
 				const out: number[] = [];
-				const runs = piecesInSight(p.pieces!, m, H, out);
+				const runs = piecesInSight(p.pieces, m, H, out);
 				let sum = 0;
 				for (let k = 0; k < runs; k++) {
 					sum += out[k * 2 + 1]!;
@@ -300,6 +403,31 @@ describe("each set cut into pieces", () => {
 			assert.strictEqual(drawn(over), at[3 * n]! - at[2 * n]!);
 			assert.strictEqual(drawn(over, 1e5), at[n]!);
 			assert.strictEqual(drawn(downFrom(5000, 0, 100)), 0);
+		});
+		test(`${name}: what there are many of the same, a lot at a time`, async () => {
+			const p = await load(name);
+			for (const [i, thing] of p.things.entries()) {
+				const seen = (m: Float32Array, H = 700) => {
+					const out: number[] = [];
+					const runs = lotsInSight(thing, p.pieces.off, m, H, out);
+					let many = 0;
+					const levels = new Set<number>();
+					for (let k = 0; k < runs; k++) {
+						many += out[k * 3 + 1]!;
+						levels.add(out[k * 3 + 2]!);
+					}
+					return { runs, many, levels: [...levels] };
+				};
+				const { levels } = thing;
+				assert.isAtMost(levels[1]!.n, levels[0]!.n);
+				assert.isAtMost(levels[2]!.n, levels[1]!.n);
+				const over = downFrom(COURT_W / 2, COURT_H / 2, 1000);
+				// (All of them, at once.)
+				const all = { runs: 1, many: standing(p)[i]! };
+				assert.deepEqual(seen(over), { ...all, levels: [2] });
+				assert.deepEqual(seen(over, 1e5), { ...all, levels: [0] });
+				assert.strictEqual(seen(downFrom(5000, 0, 100)).runs, 0);
+			}
 		});
 	}
 });

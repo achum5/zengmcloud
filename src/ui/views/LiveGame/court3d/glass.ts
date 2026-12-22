@@ -221,7 +221,7 @@ export const GLASS_REB: readonly (readonly [number, number])[] = [
 ];
 
 // (Along a row of the table, at draw u, 0..1.)
-const atDraw = (row: readonly number[], u: number): number => {
+export const atDraw = (row: readonly number[], u: number): number => {
 	const x = Math.min(row.length - 1, Math.max(0, u * row.length - 0.5));
 	const i = Math.min(row.length - 2, Math.floor(x));
 	return row[i]! + (row[i + 1]! - row[i]!) * (x - i);
@@ -237,7 +237,7 @@ const between = (d0: number, at: (g: number) => number): number => {
 
 // (Where v falls among a row of quantiles, 0..1 - straight on past the
 // ends to the 0th and 100th.)
-const drawOf = (row: readonly number[], v: number): number => {
+export const drawOf = (row: readonly number[], v: number): number => {
 	const n = row.length;
 	if (v <= row[0]!) {
 		return 0.5 / n;
@@ -255,7 +255,7 @@ const drawOf = (row: readonly number[], v: number): number => {
 
 // (The normal score of a draw, 0..1: Acklam's rational approximation, to
 // 1.2e-9.)
-const scoreOf = (u: number): number => {
+export const scoreOf = (u: number): number => {
 	const p = Math.min(1 - 1e-9, Math.max(1e-9, u));
 	const a = [
 		-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269,
@@ -296,7 +296,7 @@ const scoreOf = (u: number): number => {
 // How far round the rim a man at P is (radians) - from straight out from it
 // toward half court, either way, as the table has it - with the rim's middle
 // at H, and which way round is out from the middle (1 or -1).
-const roundOf = (
+export const roundOf = (
 	P: { x: number; y: number },
 	H: { x: number; y: number },
 ): number => Math.atan2(P.y - H.y, Math.abs(P.x - H.x));
@@ -441,8 +441,8 @@ export const glassAt = (
 
 // (No nearer the rim's middle than this, feet - under it - and no nearer
 // the lines than this.)
-const GLASS_NEAREST = 1.5;
-const GLASS_IN = 0.5;
+export const GLASS_NEAREST = 1.5;
+export const GLASS_IN = 0.5;
 
 // Where that has him: from where he was (P), the rim's middle at H, on the
 // floor.
@@ -468,10 +468,117 @@ export const glassSpot = (
 	};
 };
 
+// The moments of the table for a shot let go at R, at the rim at A (ms), and
+// its column at each: where he is at R (-1), 0.5 s on (if that is before it
+// gets there), then as it does and GLASS_AFTER on from it.
+export const glassMoments = (
+	R: number,
+	A: number,
+): { ts: number[]; ks: number[] } => {
+	const ts = [R];
+	const ks = [-1];
+	if (R + GLASS_LEAD < A - 100) {
+		ts.push(R + GLASS_LEAD);
+		ks.push(0);
+	}
+	for (let j = 0; j < GLASS_AFTER.length; j++) {
+		ts.push(A + GLASS_AFTER[j]!);
+		ks.push(j + 1);
+	}
+	return { ts, ks };
+};
+
+// A man's way through those spots (`at`) at those moments (`ts`, ms), going
+// V (ft/s) at the first: curved through each at the pace between the ones
+// either side of it, not straight from one to the next with a corner at
+// each; stood at the last from then on.
+export const smoothWay = (
+	ts: readonly number[],
+	at: readonly { x: number; y: number }[],
+	V: { x: number; y: number },
+): ((t: number) => { x: number; y: number }) => {
+	const n = ts.length;
+	const v = at.map((q, j) => {
+		if (j === 0) {
+			return { x: V.x / 1000, y: V.y / 1000 };
+		}
+		const h0 = Math.max(1, ts[j]! - ts[j - 1]!);
+		const s0 = { x: (q.x - at[j - 1]!.x) / h0, y: (q.y - at[j - 1]!.y) / h0 };
+		if (j === n - 1) {
+			return { x: 0, y: 0 };
+		}
+		const h1 = Math.max(1, ts[j + 1]! - ts[j]!);
+		const s1 = { x: (at[j + 1]!.x - q.x) / h1, y: (at[j + 1]!.y - q.y) / h1 };
+		return {
+			x: (s0.x * h1 + s1.x * h0) / (h0 + h1),
+			y: (s0.y * h1 + s1.y * h0) / (h0 + h1),
+		};
+	});
+	return (t) => {
+		if (t <= ts[0]!) {
+			return { ...at[0]! };
+		}
+		for (let j = 1; j < n; j++) {
+			if (t <= ts[j]!) {
+				const h = Math.max(1, ts[j]! - ts[j - 1]!);
+				const f = (t - ts[j - 1]!) / h;
+				const f2 = f * f;
+				const f3 = f2 * f;
+				const a = at[j - 1]!;
+				const b = at[j]!;
+				const k0 = (f3 - 2 * f2 + f) * h;
+				const k1 = (f3 - f2) * h;
+				const w = 3 * f2 - 2 * f3;
+				return {
+					x: a.x + (b.x - a.x) * w + v[j - 1]!.x * k0 + v[j]!.x * k1,
+					y: a.y + (b.y - a.y) * w + v[j - 1]!.y * k0 + v[j]!.y * k1,
+				};
+			}
+		}
+		return { ...at[n - 1]! };
+	};
+};
+
+// A man's way to the glass by the table, from P, going V (ft/s), as the shot
+// is let go at R, the ball at the rim (its middle at H) at A.
+export const glassWay = (
+	side: GlassSide,
+	P: { x: number; y: number },
+	V: { x: number; y: number },
+	H: { x: number; y: number },
+	us: GlassDraws,
+	R: number,
+	A: number,
+): ((t: number) => { x: number; y: number }) => {
+	const d0 = Math.hypot(P.x - H.x, P.y - H.y);
+	const { ts } = glassMoments(R, A);
+	return smoothWay(
+		ts,
+		ts.map((t, j) =>
+			j === 0 ? P : glassSpot(P, H, glassAt(side, d0, us, R, A, t)),
+		),
+		V,
+	);
+};
+
 // The box-outs on the glass, read off where they are (see BOX_NEAR): each
 // of `ds` (theirs) against the man of `os` (the shooter's) he is on, from
 // `from` till `till`, looked at every `step` ms - and, one at a time, the
 // man he is on fighting him for it.
+// (A man at P between the rim and one of the shooter's at Q, on him.)
+export const boxesOut = (
+	P: { x: number; y: number },
+	Q: { x: number; y: number },
+	rim: { x: number; y: number },
+	near = BOX_NEAR,
+): boolean => {
+	const q = Math.hypot(Q.x - rim.x, Q.y - rim.y);
+	return (
+		Math.hypot(P.x - Q.x, P.y - Q.y) < near &&
+		q < BOX_IN &&
+		Math.hypot(P.x - rim.x, P.y - rim.y) < q
+	);
+};
 export const boxOutsOf = (
 	ds: readonly number[],
 	os: readonly number[],
@@ -484,8 +591,6 @@ export const boxOutsOf = (
 	boxes: { pid: number; on: number; t0: number; t1: number }[];
 	fights: { pid: number; t0: number; t1: number }[];
 } => {
-	const far = (P: { x: number; y: number }) =>
-		Math.hypot(P.x - rim.x, P.y - rim.y);
 	const boxes: { pid: number; on: number; t0: number; t1: number }[] = [];
 	for (const d of ds) {
 		let run: { on: number; t0: number } | undefined;
@@ -496,9 +601,8 @@ export const boxOutsOf = (
 				let near = BOX_NEAR;
 				for (const o of os) {
 					const Q = at(o, t);
-					const g = Math.hypot(P.x - Q.x, P.y - Q.y);
-					if (g < near && far(P) < far(Q) && far(Q) < BOX_IN) {
-						near = g;
+					if (boxesOut(P, Q, rim, near)) {
+						near = Math.hypot(P.x - Q.x, P.y - Q.y);
 						best = o;
 					}
 				}

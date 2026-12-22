@@ -1,15 +1,10 @@
 import { keepingAll } from "./beatGrid.ts";
 import { withBaskets } from "./geometry.ts";
 import type { KeptSteps } from "./director.ts";
-import {
-	forgetTurns,
-	keptStepsOf,
-	STRIDES_PER_RUN,
-	stageStarts,
-} from "./evaluate.ts";
+import { forgetTurns, keptStepsOf, stageStarts } from "./evaluate.ts";
 import type { Staged } from "./parts.ts";
 import { sameEverywhere } from "./sameMath.ts";
-import { legsIn } from "./runs.ts";
+import { legsIn, legsOn, packStrides, type StrideCols } from "./runs.ts";
 
 // EACH MAN'S STRIDES AND THE BALL'S PRINT AS EACH RUN AND PIECE BEGINS - AND
 // A POSSESSION-SIM MAN'S EVERY STEP (see evaluate.ts's stageStarts): worked
@@ -25,16 +20,15 @@ import { legsIn } from "./runs.ts";
 // sums these are, and comes out the same; and from the run they are in on,
 // every man goes from them. (A clip waits for them: see stageCourt.ts.)
 //
-// Sent as numbers: each man's strides, a run at a time (see Move's strides:
-// NaN for none, a run begun afresh); his steps, as kept (see KeptSteps); and
+// Sent as numbers: each man's strides, a run at a time (see runs.ts's
+// packStrides - a run begun afresh has none); his steps, as kept (see KeptSteps); and
 // each piece of the ball's print.
 export type Starts = {
 	pids: number[];
-	legs: Float64Array[];
+	legs: StrideCols[];
 	steps: (Float64Array | undefined)[];
 	faces: Float64Array;
 };
-const PER_RUN = STRIDES_PER_RUN;
 
 // In the worker, the part just staged and sent.
 export const startsOf = (tl: Staged): Starts => {
@@ -49,18 +43,12 @@ export const startsOf = (tl: Staged): Starts => {
 	// moment of it, say: the page works him out in its own - see withSpots.)
 	forgetTurns(tl.tracks.values());
 	const pids: number[] = [];
-	const legs: Float64Array[] = [];
+	const legs: StrideCols[] = [];
 	const steps: (Float64Array | undefined)[] = [];
 	const kept = tl.keptSteps?.[0];
 	for (const [pid, tr] of tl.tracks) {
-		const a = new Float64Array(tr.moves.length * PER_RUN).fill(Number.NaN);
-		tr.moves.forEach((mv, k) => {
-			if (mv.strides) {
-				a.set(mv.strides, k * PER_RUN);
-			}
-		});
 		pids.push(pid);
-		legs.push(a);
+		legs.push(packStrides(tr.moves));
 		steps.push(kept?.get(pid)?.a);
 	}
 	const faces = new Float64Array(tl.ball.length).fill(Number.NaN);
@@ -76,7 +64,11 @@ export const startsForPage = (
 	s: Starts,
 ): { value: Starts; transfer: ArrayBuffer[] } => {
 	const buffers = new Set<ArrayBuffer>();
-	for (const a of [...s.legs, ...s.steps, s.faces]) {
+	for (const a of [
+		...s.legs.flatMap((l) => [l.nums, l.up]),
+		...s.steps,
+		s.faces,
+	]) {
 		if (a) {
 			buffers.add(a.buffer as ArrayBuffer);
 		}
@@ -106,23 +98,18 @@ export const withStarts = (tl: Staged, s: Starts): void => {
 		const cols =
 			tr?.runs?.pieces.length === 1 ? tr.runs.pieces[0]!.cols : undefined;
 		if (cols) {
-			if (cols.n * PER_RUN === a.length) {
+			if (cols.n === a.n) {
 				legsIn(cols, a);
 			}
 			return;
 		}
 		const moves = tr?.moves;
-		if (!moves || moves.length * PER_RUN !== a.length) {
+		if (!moves || moves.length !== a.n) {
 			return;
 		}
 		// (Kept as they came, each run reading its own: see Move's legs.)
 		moves.forEach((mv, k) => {
-			const o = k * PER_RUN;
-			if (Number.isNaN(a[o]!)) {
-				return;
-			}
-			mv.legs = a;
-			mv.leg = o;
+			legsOn(mv, a, k);
 		});
 	});
 	if (s.faces.length === tl.ball.length) {

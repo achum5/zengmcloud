@@ -501,6 +501,6 @@ export const loadBank = async (
 		}
 	}
 	// (Counted while it is held: see held.ts.)
-	holdSize("sound", bank, (b) => bankBytes(b as Bank));
+	holdSize("sound", bank, bankBytes(bank));
 	return bank;
 };

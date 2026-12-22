@@ -132,8 +132,9 @@ describe("mesh bodies", () => {
 					toward: { f: 1, s: 0, u: 0 },
 					w: W,
 					h: Hh,
-					paint: () => {
-						ink.r = 200;
+					// (His hands told apart: see below.)
+					paint: (kind) => {
+						ink.r = MESH_KINDS[kind]!.startsWith("hand") ? 100 : 200;
 						ink.g = 200;
 						ink.b = 200;
 						return 0;
@@ -149,9 +150,11 @@ describe("mesh bodies", () => {
 				d,
 				z,
 			);
-			// (A pixel left out between two of him either side of it.)
+			// (A pixel left out between two of him either side of it - but by
+			// his hands, where it is the light between his fingers.)
 			let gaps = 0;
-			const solid = (x: number, y: number) => d[(y * W + x) * 4 + 3]! >= 200;
+			const solid = (x: number, y: number) =>
+				d[(y * W + x) * 4 + 3]! >= 200 && d[(y * W + x) * 4]! > 190;
 			for (let y = 1; y < Hh - 1; y++) {
 				for (let x = 1; x < W - 1; x++) {
 					if (
@@ -505,7 +508,8 @@ describe("mesh bodies", () => {
 		}
 		// Most of his trunk; a ring of faces at its edges; his shoulders and
 		// the top of his chest out of it.
-		expect(hid).toBeGreaterThan(900);
+		const trunk = m.kind.reduce((n, k) => n + (k === torso ? 1 : 0), 0);
+		expect(hid).toBeGreaterThan(trunk * 0.6);
 		expect(part).toBeGreaterThan(40);
 		expect(part).toBeLessThan(260);
 		expect(out).toBeGreaterThan(40);
@@ -566,16 +570,16 @@ describe("mesh bodies", () => {
 				};
 				const L = Math.hypot(ax.f, ax.s, ax.u);
 				// How far down his thigh a point is, and how far out from it.
-				const down = (p: V3): [number, number] => {
+				// (And which way round it.)
+				const down = (p: V3): [number, number, number] => {
 					const d = { f: p.f - hip.f, s: p.s - hip.s, u: p.u - hip.u };
 					const a = (d.f * ax.f + d.s * ax.s + d.u * ax.u) / (L * L);
-					return [
-						a,
-						Math.hypot(d.f - a * ax.f, d.s - a * ax.s, d.u - a * ax.u),
-					];
+					const f = d.f - a * ax.f;
+					const s = d.s - a * ax.s;
+					return [a, Math.hypot(f, s, d.u - a * ax.u), Math.atan2(s, f)];
 				};
 				const mine = (p: V3) => (side === "R" ? p.s < 0 : p.s > 0);
-				const thigh: [number, number][] = [];
+				const thigh: [number, number, number][] = [];
 				for (let i = m.nBare; i < m.n; i++) {
 					const p = at(local, i);
 					if (garbOf(m, i) === GARB.thigh && mine(p)) {
@@ -589,15 +593,23 @@ describe("mesh bodies", () => {
 					if (garbOf(m, i) !== GARB.shorts || !mine(p)) {
 						continue;
 					}
-					const [a, r] = down(p);
+					const [a, r, way] = down(p);
 					if (a < 0.25) {
 						continue;
 					}
 					n++;
-					// (His thigh there: the ring of it nearest.)
+					// (His thigh there: the point of it nearest, down it and
+					// round it - it is no round post.)
+					const off = (t: readonly [number, number, number]) => {
+						const turn = Math.abs(t[2] - way) % (2 * Math.PI);
+						return Math.hypot(
+							(t[0] - a) * L,
+							Math.min(turn, 2 * Math.PI - turn) * r,
+						);
+					};
 					let near = thigh[0]!;
 					for (const t of thigh) {
-						if (Math.abs(t[0] - a) < Math.abs(near[0] - a)) {
+						if (off(t) < off(near)) {
 							near = t;
 						}
 					}
@@ -936,10 +948,10 @@ describe("mesh bodies", () => {
 			expect(bareTorso, what).toBeLessThan(120);
 			expect(bareThigh, what)[
 				bottom === "shorts" ? "toBeGreaterThan" : "toBeLessThan"
-			](60);
+			](70);
 			expect(bareUpper, what)[
 				top === "tee" ? "toBeGreaterThan" : "toBeLessThan"
-			](60);
+			](70);
 			expect(bareHands, what).toBe(hands);
 		}
 		// Each top made to be worn over his uniform (figure.ts Outfit.over):

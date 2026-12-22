@@ -10,6 +10,8 @@
 // room's watch-party (everyone navigated in); anyone else live-simming their
 // own game broadcasts opt-in (a header pill others may click).
 
+import type { FrozenRatings } from "../../../common/types.ts";
+
 type LiveBroadcastStartFn = (gid: number, playByPlay: any[]) => void;
 
 let startHook: LiveBroadcastStartFn | undefined;
@@ -20,4 +22,26 @@ export const setLiveBroadcastStartHook = (fn: LiveBroadcastStartFn) => {
 
 export const runLiveBroadcastStart = (gid: number, playByPlay: any[]) => {
 	startHook?.(gid, playByPlay);
+};
+
+// The same for the games simmed at their tips on the league's clock
+// (clockLive.ts): their play-by-play, for whoever wants to watch one - on this
+// device, or any other in the room.
+export type ClockGameSimmed = {
+	gid: number;
+	playByPlay: any[];
+	frozenRatings?: FrozenRatings;
+};
+type ClockGamesSimmedFn = (games: ClockGameSimmed[]) => Promise<void>;
+
+let clockHook: ClockGamesSimmedFn | undefined;
+
+export const setClockGamesSimmedHook = (fn: ClockGamesSimmedFn) => {
+	clockHook = fn;
+};
+
+export const runClockGamesSimmed = async (games: ClockGameSimmed[]) => {
+	if (games.length > 0) {
+		await clockHook?.(games);
+	}
 };

@@ -3,7 +3,7 @@
 // (weights.py), his shoes put on by shoes.py (shoe.py), his uniform by
 // garments.py (clothes.py), its collar by collar.py. Do not edit: bake it again.
 export const BODY_META = {
-	points: 11680,
+	points: 11021,
 	bones: [
 		"pelvis",
 		"spine1",
@@ -48,7 +48,7 @@ export const BODY_META = {
 	joints: {
 		pelvis: [0.0, 0.0, 0.43972],
 		chest: [0.0, 0.0, 0.70972],
-		head: [0.01008, 0.0, 0.84972],
+		head: [0.00864, 0.0, 0.83772],
 		hipR: [0.0, -0.05448, 0.43972],
 		kneeR: [0.0, -0.10063, 0.22974],
 		ankleR: [0.0, -0.14679, 0.03],
@@ -68,6 +68,6 @@ export const BODY_META = {
 		handTipL: [0.01911, 0.33821, 0.45275],
 		palmL: [0.0123, 0.27514, 0.5012],
 	},
-	localStep: 1.0471880435943603e-5,
-	shoe: { from: 2751, count: 3922 },
+	localStep: 1.0431665927171706e-5,
+	shoe: { from: 2399, count: 3922 },
 } as const;

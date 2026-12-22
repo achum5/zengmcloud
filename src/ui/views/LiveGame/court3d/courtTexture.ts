@@ -136,7 +136,13 @@ export type CourtPicture = {
 	// graphics card (a picture drawn on it that its host would not let be
 	// read back).
 	missing?: string;
+	// How much of its boards the card's floor adds to it, each a shade of its
+	// own (see gpu/floorLit.ts), 0 to 1: a floor drawn plain (see LiveCourt
+	// plankField), all of them; a team's own picture of its floor, that has
+	// its own, a few of them; any laid another way (parquet, a chevron): none.
+	boards?: number;
 };
+const PICTURE_BOARDS = 0.35;
 
 // (Never further out than a wide floor picture goes, however a team has
 // sized its floor picture up.)
@@ -228,6 +234,19 @@ export const courtTexture = async (
 	const clone = svg.cloneNode(true) as SVGSVGElement;
 	for (const g of clone.querySelectorAll('g[stroke-width="0.25"]')) {
 		g.remove();
+	}
+	// (Its boards laid along the court: the broad bands that stand for them on
+	// the page's court not painted here, the card's floor having each board -
+	// see gpu/floorLit.ts.)
+	const bands = clone.querySelectorAll('g[data-boards="along"]');
+	for (const g of bands) {
+		g.remove();
+	}
+	// (Nor the light painted on the page's court - its bright middle, its dark
+	// edges: the 3D floor is lit by the building's own, as bright at its
+	// sidelines as at its middle, as a real one is on TV.)
+	for (const lit of clone.querySelectorAll("[data-lit]")) {
+		lit.remove();
 	}
 	for (const img of clone.querySelectorAll("image")) {
 		img.remove();
@@ -325,6 +344,11 @@ export const courtTexture = async (
 		y: y0,
 		w: x1 - x0,
 		h: y1 - y0,
+		boards: pics.some((pic) => pic.floor)
+			? PICTURE_BOARDS
+			: bands.length > 0
+				? 1
+				: 0,
 		...(missing.length > 0 ? { missing: missing.join(", ") } : {}),
 	};
 };

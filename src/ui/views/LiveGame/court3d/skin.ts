@@ -53,6 +53,11 @@ export const LIGHTS = {
 	over: [0.86, 0.84, 0.8],
 	gain: 1.12,
 	wrap: 0.3,
+	// (Round cloth: a jersey under rows of lamps is lit nearly as much down
+	// its side as on its shoulder - it is a clay one that is not. And its
+	// shine: next to none, it is knit.)
+	clothWrap: 0.5,
+	clothShine: 0.012,
 	warm: [0.12, 0.035, 0.02],
 	scatter: [1.1, 0.95, 0.86],
 	knee: 0.75,

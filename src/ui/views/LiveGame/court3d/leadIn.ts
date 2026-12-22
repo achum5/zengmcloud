@@ -10,6 +10,14 @@ import {
 	type Side,
 } from "./geometry.ts";
 import type { Warmup } from "./pregame.ts";
+import {
+	type Take,
+	type TakeAsk,
+	takeAhead,
+	takeOf,
+	type View,
+	type Way,
+} from "./leadInTakes.ts";
 import type { Moment } from "./scene.ts";
 
 // THE BROADCAST'S LEAD-IN, in place of the matchup board while the game is
@@ -96,7 +104,7 @@ export const STARTERS_AT = sum(
 		CORE.findIndex(([kind]) => kind === "starters0"),
 	),
 );
-const LOOP_MS = sum(LOOP);
+export const LOOP_MS = sum(LOOP);
 
 // The shot on at t (its own time).
 export const segAt = (t: number, calls = false): LeadInSeg => {
@@ -343,7 +351,11 @@ export const waitCalledAt = (
 		: undefined;
 };
 
-// THE CAMERAS.
+// THE CAMERAS. Each of the shots of the warm-ups a take picked from all of
+// them - the moment and the camera's place that look best (see
+// leadInTakes.ts) - and every one framed for what goes up over it: whoever
+// it is on in the clear part of the picture, over the broadcast's bar or
+// card along the foot of it, not behind it.
 const ease = (u: number) => {
 	const c = Math.min(1, Math.max(0, u));
 	return c * c * (3 - 2 * c);
@@ -360,14 +372,17 @@ export type LeadInAim = {
 	close?: boolean;
 	focus?: number;
 };
-const from = (
-	at: Pt3,
-	look: Pt3,
-	width: number,
-	focus?: number,
-): LeadInAim => ({
-	shot: { x: look.x, y: look.y, z: look.z, width },
-	rig: { back: 0, high: 0, slide: 0, upright: false, at },
+// (`sit`: how far down the picture what it looks at is - see camera.ts
+// Shot.)
+const from = (view: View, sit: number, focus?: number): LeadInAim => ({
+	shot: {
+		x: view.look.x,
+		y: view.look.y,
+		z: view.look.z,
+		width: view.width,
+		sit,
+	},
+	rig: { back: 0, high: 0, slide: 0, upright: false, at: view.at },
 	...(focus !== undefined ? { close: true, focus } : {}),
 });
 
@@ -383,151 +398,28 @@ const handheld = (t: number, amp: number, k: number): Pt3 => {
 		z: amp * 0.7 * (0.6 * w(0.29, 3.1) + 0.4 * w(0.71, 0.7)),
 	};
 };
-const plus = (a: Pt3, b: Pt3, k = 1): Pt3 => ({
-	x: a.x + b.x * k,
-	y: a.y + b.y * k,
-	z: a.z + b.z * k,
+const plus = (a: Pt3, b: Pt3): Pt3 => ({
+	x: a.x + b.x,
+	y: a.y + b.y,
+	z: a.z + b.z,
 });
 
-// Where a man is and which way he faces, steadied: the camera following
-// him a beat behind, as one on a long lens does, not jerked about with
-// each step or turn.
-const steadied = (
-	warm: Warmup,
-	pid: number,
-	t: number,
-): { x: number; y: number; z: number; fx: number; fy: number } | undefined => {
+// Where a man is, steadied: the camera following him a beat behind, as one
+// on a long lens does, not jerked about with each step.
+const steadied = (warm: Warmup, pid: number, t: number): Pt3 | undefined => {
 	const part = warm.parts.find((p) => p.tracks.has(pid));
 	if (!part) {
 		return undefined;
 	}
-	let x = 0;
-	let y = 0;
-	let z = 0;
-	let fx = 0;
-	let fy = 0;
+	const at = { x: 0, y: 0, z: 0 };
 	const BACK = 6;
 	for (let k = 0; k < BACK; k++) {
 		const st = evalPlayer(part, pid, Math.max(0, t - k * 120));
-		x += st.x / BACK;
-		y += st.y / BACK;
-		z += st.z / BACK;
-		fx += Math.cos(st.yaw);
-		fy += Math.sin(st.yaw);
+		at.x += st.x / BACK;
+		at.y += st.y / BACK;
+		at.z += st.z / BACK;
 	}
-	const n = Math.hypot(fx, fy) || 1;
-	return { x, y, z, fx: fx / n, fy: fy / n };
-};
-
-// IN CLOSE ON A MAN, on a long lens: where the camera stands for the whole
-// of the shot (`t0` the warm-ups' time it begins, `ms` how long it is on)
-// - off his front (where he mostly faces over it), on the floor or just
-// off it, and where nobody comes between him and it, nor too near it. The
-// same on every device; worked out once a shot.
-// (Feet: how far off, the height of the lens, the height on him it looks
-// at.)
-const CLOSE_OFF = [21, 26];
-const CLOSE_LENS_Z = 5.3;
-const CLOSE_LOOK_Z = 4.9;
-const closeKept = new WeakMap<Warmup, Map<string, Pt3>>();
-const closeCamera = (
-	warm: Warmup,
-	pid: number,
-	t0: number,
-	ms: number,
-	m: Moment,
-): Pt3 => {
-	let kept = closeKept.get(warm);
-	if (!kept) {
-		kept = new Map();
-		closeKept.set(warm, kept);
-	}
-	// (Its start to the nearest half second: steady over the shot, however
-	// the frames fall.)
-	const key = `${pid}:${Math.round(t0 / 500)}`;
-	const was = kept.get(key);
-	if (was) {
-		return was;
-	}
-	const N = 8;
-	const at: { x: number; y: number; fx: number; fy: number }[] = [];
-	const others: { x: number; y: number }[][] = [];
-	for (let k = 0; k < N; k++) {
-		const tk = Math.max(0, t0 + (k * ms) / (N - 1));
-		const him = steadied(warm, pid, tk);
-		if (!him) {
-			continue;
-		}
-		at.push(him);
-		others.push(
-			warm.parts.flatMap((part) =>
-				[...part.tracks.keys()]
-					.filter((o) => o !== pid)
-					.map((o) => {
-						const st = evalPlayer(part, o, tk);
-						return { x: st.x, y: st.y };
-					}),
-			),
-		);
-	}
-	const fallback = m.players.find((p) => p.pid === pid);
-	if (at.length === 0) {
-		return { x: (fallback?.x ?? MID) + 20, y: COURT_H + 4, z: CLOSE_LENS_Z };
-	}
-	const cx = at.reduce((n, p) => n + p.x, 0) / at.length;
-	const cy = at.reduce((n, p) => n + p.y, 0) / at.length;
-	const face = Math.atan2(
-		at.reduce((n, p) => n + p.fy, 0),
-		at.reduce((n, p) => n + p.fx, 0),
-	);
-	let best: Pt3 | undefined;
-	let bestScore = Infinity;
-	for (const off of CLOSE_OFF) {
-		for (const deg of [-60, -42, -25, -10, 10, 25, 42, 60]) {
-			const a = face + (deg * Math.PI) / 180;
-			const c = { x: cx + Math.cos(a) * off, y: cy + Math.sin(a) * off };
-			// (On the floor or just off it: not up in the seats.)
-			const outX = Math.max(0, -2 - c.x, c.x - (COURT_W + 2));
-			const outY = Math.max(0, -1 - c.y, c.y - (COURT_H + 3));
-			let score = (outX + outY) * 40 + Math.abs(deg) * 0.05 + off * 0.1;
-			at.forEach((him, k) => {
-				// (His face to it, or not.)
-				const to = Math.atan2(c.y - him.y, c.x - him.x);
-				const turn = Math.abs(
-					Math.atan2(
-						Math.sin(to - Math.atan2(him.fy, him.fx)),
-						Math.cos(to - Math.atan2(him.fy, him.fx)),
-					),
-				);
-				score += turn * turn * 3 + (turn > 1.6 ? 8 : 0);
-				const dx = him.x - c.x;
-				const dy = him.y - c.y;
-				const len = Math.hypot(dx, dy) || 1;
-				for (const o of others[k]!) {
-					// Nobody in the way (along the line to him, short of him),
-					// nor stood at the lens.
-					const along = ((o.x - c.x) * dx + (o.y - c.y) * dy) / len;
-					const across = Math.abs((o.x - c.x) * dy - (o.y - c.y) * dx) / len;
-					if (along > -1 && along < len - 1.5 && across < 2.2) {
-						score += 10;
-					}
-					if (Math.hypot(o.x - c.x, o.y - c.y) < 4) {
-						score += 10;
-					}
-				}
-			});
-			if (score < bestScore) {
-				bestScore = score;
-				best = { x: c.x, y: c.y, z: CLOSE_LENS_Z };
-			}
-		}
-	}
-	const chosen = best!;
-	if (kept.size > 40) {
-		kept.clear();
-	}
-	kept.set(key, chosen);
-	return chosen;
+	return at;
 };
 
 // Who the lead-in is on: each side's key man, in close (see
@@ -537,78 +429,197 @@ export type LeadInCast = {
 	// Its starters called out one by one (see LeadInPace): their turns as
 	// long as that takes.
 	calls?: boolean;
+	// How high a man's face is, stood (feet): his own height's.
+	faceZ?: (pid: number) => number;
 };
+// (A typical man's.)
+const FACE_Z = 5.9;
 
-// A CAMERA WITH NOBODY IN FRONT OF IT. Of the ways a shot can go (`ways`:
-// where the lens is and what it looks at, `u` along the shot), the one
-// with the fewest men passing close in front of the lens over it - nobody's
-// head filling a corner of the picture, nobody walking through it. Worked
-// out once a shot (from the warm-ups' time it begins, `t0`, and how long it
-// is on), the same on every device. (The first of the ways, all else even.)
-type Way = (u: number) => { at: Pt3; look: Pt3; width: number };
-const clearKept = new WeakMap<Warmup, Map<string, number>>();
-const clearWay = (
-	warm: Warmup,
-	key: string,
-	ways: Way[],
-	t0: number,
-	ms: number,
-): number => {
-	let kept = clearKept.get(warm);
-	if (!kept) {
-		kept = new Map();
-		clearKept.set(warm, kept);
-	}
-	const k = `${key}:${Math.round(t0 / 500)}`;
-	const was = kept.get(k);
-	if (was !== undefined) {
-		return was;
-	}
-	const N = 10;
-	const men: { x: number; y: number }[][] = [];
-	for (let i = 0; i < N; i++) {
-		const ti = Math.max(0, t0 + (i * ms) / (N - 1));
-		men.push(
-			warm.parts.flatMap((part) =>
-				[...part.tracks.keys()].map((o) => {
-					const st = evalPlayer(part, o, ti);
-					return { x: st.x, y: st.y };
-				}),
-			),
-		);
-	}
-	// (Feet: how near in front of the lens a man is in the way - farther
-	// off, he is small in the picture, one of the warm-ups.)
-	const NEAR = 20;
-	let best = 0;
-	let bestScore = Infinity;
-	ways.forEach((way, w) => {
-		let score = w * 0.5;
-		for (let i = 0; i < N; i++) {
-			const { at, look, width } = way(i / (N - 1));
-			const dx = look.x - at.x;
-			const dy = look.y - at.y;
-			const len = Math.hypot(dx, dy) || 1;
-			// (Half the picture's width, a share of the way out.)
-			const half = width / 2 / len;
-			for (const o of men[i]!) {
-				const along = ((o.x - at.x) * dx + (o.y - at.y) * dy) / len;
-				const across = Math.abs((o.x - at.x) * dy - (o.y - at.y) * dx) / len;
-				if (along > -1 && along < NEAR && across < along * half + 2) {
-					score += NEAR - Math.max(0, along);
+// THE WAYS EACH SHOT CAN GO (see leadInTakes.ts Way) - whichever of them
+// has the most to see, at whichever moment.
+
+// Down on the floor behind the home side's baseline, just in from the
+// photographers, a steadicam at a man's waist drifting along it: out at its
+// men shooting at that basket, their faces to it, the whole building going
+// up behind them.
+const floorWays = (): Way[] => {
+	const end = rimX(1);
+	const dir = end > MID ? 1 : -1;
+	const base = dir > 0 ? COURT_W : 0;
+	const ways: Way[] = [];
+	for (const side of [1, -1]) {
+		for (const off of [11, 15, 19]) {
+			for (const drift of [3, -3]) {
+				for (const over of [2, 8]) {
+					ways.push((u) => ({
+						at: {
+							x: base - dir * 0.8,
+							y: COURT_H / 2 + side * (off + drift * (u - 0.5)),
+							z: 3.6,
+						},
+						look: {
+							x: base - dir * 21,
+							y: COURT_H / 2 + side * (off - over - 3),
+							z: 4.4,
+						},
+						width: 27,
+					}));
 				}
 			}
 		}
-		if (score < bestScore) {
-			bestScore = score;
-			best = w;
-		}
-	});
-	if (kept.size > 40) {
-		kept.clear();
 	}
-	kept.set(k, best);
-	return best;
+	return ways;
+};
+
+// Up on a riser in a corner by the road side's basket, over the
+// photographers, on a long lens across its men shooting at it - the rim, the
+// glass, the stands behind.
+const cornerWays = (): Way[] => {
+	const end = rimX(0);
+	const dir = end > MID ? 1 : -1;
+	return [
+		[2.5, COURT_H + 4],
+		[2.5, -4],
+		[2.5, COURT_H + 9],
+		[2.5, -9],
+		[-4, COURT_H + 5],
+		[-4, -5],
+	].map(([x, y]) => {
+		const sy = y! > COURT_H / 2 ? 1 : -1;
+		return (u) => ({
+			at: { x: end + dir * x!, y: y!, z: 13 },
+			look: {
+				x: end - dir * lerp(5, 8, u),
+				y: COURT_H / 2 - sy * lerp(-1, 3, u),
+				z: 5,
+			},
+			width: 36,
+		});
+	});
+};
+
+// In close on a man, on a long lens on the floor off his front, held there,
+// panning with him and easing in: waist up, the building behind him soft.
+const closeWays = (c: { x: number; y: number }, facing: number): Way[] => {
+	const ways: Way[] = [];
+	for (const off of [22, 27]) {
+		for (const deg of [-18, 18, -30, 30, -8, 8, -44, 44]) {
+			const a = facing + (deg * Math.PI) / 180;
+			const at = {
+				x: c.x + Math.cos(a) * off,
+				y: c.y + Math.sin(a) * off,
+				z: 4.2,
+			};
+			// (On the floor or just off it: not in among the photographers, nor
+			// up in the seats.)
+			if (at.x > -1 && at.x < COURT_W + 1 && at.y > 0 && at.y < COURT_H + 2) {
+				ways.push((u, on) => ({
+					at,
+					look: { ...on, z: 0 },
+					width: lerp(9.2, 8.2, u),
+				}));
+			}
+		}
+	}
+	return ways;
+};
+
+// From up in the stands behind a side's bench, over it, down onto its end
+// of the floor - its men warming up under the bar.
+const startersWays = (side: Side): Way[] => {
+	const bx = benchX(side);
+	const toMid = bx < MID ? 1 : -1;
+	return [
+		(u) => ({
+			at: { x: bx - toMid * lerp(8, 4, u), y: -36, z: 27 },
+			look: { x: bx + toMid * lerp(2, 5, u), y: 15, z: 2 },
+			width: 66,
+		}),
+	];
+};
+
+const FLOOR_WAYS = floorWays();
+const CORNER_WAYS = cornerWays();
+const STARTERS_WAYS = [startersWays(0), startersWays(1)] as const;
+
+// (How long each cut to a shot was, up to and with this one: see
+// leadInTakes.ts TakeAsk.)
+const cutsTo = (seg: LeadInSeg, calls = false): number[] => {
+	const first = coreFor(calls).find(([kind]) => kind === seg.kind);
+	const core = coreMs(calls);
+	if (seg.t0 < core) {
+		return [seg.t1 - seg.t0];
+	}
+	const rounds = Math.floor((seg.t0 - core) / LOOP_MS) + 1;
+	return [
+		...(first ? [first[1]] : []),
+		...Array.from({ length: rounds }, () => seg.t1 - seg.t0),
+	];
+};
+// The take that is on: its moment, and its camera's way - none over the
+// open and the looks over the whole building, nor in close on a man not out
+// warming up.
+const askAt = (cast: LeadInCast, seg: LeadInSeg): TakeAsk | undefined => {
+	const cuts = cutsTo(seg, cast.calls);
+	switch (seg.kind) {
+		case "open":
+		case "wide":
+			return undefined;
+		case "floor":
+			return { cuts, on: { side: 1 }, ways: FLOOR_WAYS };
+		case "corner":
+			return { cuts, on: { side: 0 }, ways: CORNER_WAYS };
+		case "close0":
+		case "close1": {
+			const pid = cast.closeOn[seg.kind === "close0" ? 0 : 1];
+			return pid === undefined ? undefined : { cuts, on: pid, ways: closeWays };
+		}
+		case "starters0":
+		case "starters1": {
+			const side: Side = seg.kind === "starters0" ? 0 : 1;
+			return { cuts, on: { side }, ways: STARTERS_WAYS[side] };
+		}
+	}
+};
+const takeAt = (
+	warm: Warmup,
+	cast: LeadInCast,
+	seg: LeadInSeg,
+): Take | undefined => {
+	const ask = askAt(cast, seg);
+	return ask && takeOf(warm, seg.kind, ask);
+};
+// The next shot's, worked on over this one a little a frame (see
+// leadInTakes.ts takeAhead): the lead-in at t, over by `end`.
+const AHEAD_MS = 1;
+export const leadInAhead = (
+	warm: Warmup,
+	cast: LeadInCast,
+	t: number,
+	end: number,
+) => {
+	const { t1 } = segAt(t, cast.calls);
+	if (t1 >= end) {
+		return;
+	}
+	const next = segAt(t1, cast.calls);
+	const ask = askAt(cast, next);
+	if (ask) {
+		takeAhead(warm, next.kind, ask, AHEAD_MS);
+	}
+};
+
+// The warm-ups' time shown at the lead-in's t: its take's own - or
+// `otherwise`, as they go.
+export const leadInWarmAt = (
+	warm: Warmup,
+	cast: LeadInCast,
+	t: number,
+	otherwise: number,
+): number => {
+	const seg = segAt(t, cast.calls);
+	const take = takeAt(warm, cast, seg);
+	return take ? take.from + (t - seg.t0) : otherwise;
 };
 
 export const leadInAim = (
@@ -619,128 +630,86 @@ export const leadInAim = (
 	m: Moment,
 ): LeadInAim => {
 	const seg = segAt(t, cast.calls);
-	const u = ease((t - seg.t0) / (seg.t1 - seg.t0));
-	// (Straight along: a camera on a dolly, a pan.)
+	const take = takeAt(warm, cast, seg);
+	// (Straight along: a camera on a dolly, a pan - or, `u`, eased.)
 	const v = Math.min(1, Math.max(0, (t - seg.t0) / (seg.t1 - seg.t0)));
-	switch (seg.kind) {
-		case "open":
-		case "wide":
-			// Up in the corner behind the home end, the whole building in
-			// front of it, drifting round - under the scoreboard, not into it.
-			return from(
-				{ x: COURT_W + 28, y: lerp(-20, -10, u), z: 32 },
-				{ x: lerp(MID + 6, MID - 2, u), y: COURT_H / 2 + 2, z: 3 },
-				narrow ? 120 : 150,
-			);
+	const u = ease(v);
+	const MIDDLE = { x: MID, y: COURT_H / 2 };
+	switch (take ? seg.kind : "wide") {
 		case "floor": {
-			// Down on the floor at a sideline, a steadicam at a man's chest,
-			// moving along, on the home side warming up at its basket - the
-			// whole of each man in the picture, the stands behind them. From
-			// wherever along the sideline nobody walks across in front of it.
-			const end = rimX(1);
-			const dir = end > MID ? 1 : -1;
-			const ways: Way[] = [];
-			for (const [y, sy] of [
-				[COURT_H - 1.5, 1],
-				[COURT_H - 5, 1],
-				[1.5, -1],
-				[5, -1],
-			] as const) {
-				for (const x0 of [4, 0, 8, 12, -4]) {
-					ways.push((w) => {
-						const wu = ease(w);
-						return {
-							at: { x: MID + dir * (x0 + 6 * w), y, z: 4.4 },
-							look: {
-								x: end - dir * lerp(9, 4, wu),
-								y: COURT_H / 2 + sy * lerp(4, -2, wu),
-								z: 6,
-							},
-							width: narrow ? lerp(46, 40, wu) : lerp(56, 48, wu),
-						};
-					});
-				}
-			}
-			const way =
-				ways[
-					clearWay(warm, "floor", ways, m.t - (t - seg.t0), seg.t1 - seg.t0)
-				]!(v);
-			return from(plus(way.at, handheld(t, 0.35, 1)), way.look, way.width);
+			const view = take!.way(v, MIDDLE);
+			return from(
+				{
+					...view,
+					at: plus(view.at, handheld(t, 0.35, 1)),
+					width: narrow ? view.width * 0.9 : view.width,
+				},
+				0.45,
+			);
 		}
 		case "corner": {
-			// Up on a riser in a corner by the road side's basket, over the
-			// photographers, on a long lens across its men shooting at it -
-			// the rim, the glass, the stands behind. (From whichever corner
-			// nobody is stood in front of.)
-			const end = rimX(0);
-			const dir = end > MID ? 1 : -1;
-			const ways: Way[] = [
-				[2.5, COURT_H + 4],
-				[2.5, -4],
-				[2.5, COURT_H + 9],
-				[2.5, -9],
-				[-4, COURT_H + 5],
-				[-4, -5],
-			].map(([x, y]) => (w) => {
-				const sy = y! > COURT_H / 2 ? 1 : -1;
-				return {
-					at: { x: end + dir * x!, y: y!, z: 13 },
-					look: {
-						x: end - dir * lerp(5, 8, w),
-						y: COURT_H / 2 - sy * lerp(-1, 3, w),
-						z: 6.5,
-					},
-					width: narrow ? 30 : 36,
-				};
-			});
-			const way =
-				ways[
-					clearWay(warm, "corner", ways, m.t - (t - seg.t0), seg.t1 - seg.t0)
-				]!(u);
-			return from(plus(way.at, handheld(t, 0.15, 2)), way.look, way.width);
+			const view = take!.way(u, MIDDLE);
+			return from(
+				{
+					...view,
+					at: plus(view.at, handheld(t, 0.15, 2)),
+					width: narrow ? view.width * 0.83 : view.width,
+				},
+				0.4,
+			);
 		}
 		case "close0":
 		case "close1": {
 			const side: Side = seg.kind === "close0" ? 0 : 1;
-			const pid = cast.closeOn[side];
-			const st =
-				pid === undefined ? undefined : m.players.find((p) => p.pid === pid);
+			const pid = cast.closeOn[side]!;
 			// (Where he is on the show's own clock: the moment's.)
-			const him =
-				st && pid !== undefined ? steadied(warm, pid, m.t) : undefined;
-			if (!st || !him || pid === undefined) {
-				return leadInAim(warm, cast, seg.t0 - 1, narrow, m);
+			const st = m.players.find((p) => p.pid === pid);
+			const him = steadied(warm, pid, m.t);
+			if (!st || !him) {
+				break;
 			}
-			// From where nobody comes between him and the lens (see
-			// closeCamera), held there, panning with him: waist up, his head
-			// high in the picture, the building behind him soft. (Not his
-			// head alone.)
-			const at = plus(
-				closeCamera(warm, pid, m.t - (t - seg.t0), seg.t1 - seg.t0, m),
-				handheld(t, 0.12, 4 + side),
-			);
+			const view = take!.way(v, st);
 			// (Tilting up with him when he goes up for a shot, and easing out
 			// a touch - his head kept in the picture.)
 			const up = Math.max(0, st.z);
 			return from(
-				at,
-				{ x: st.x, y: st.y, z: up * 0.8 + him.z * 0.2 + CLOSE_LOOK_Z },
-				(narrow ? 7.6 : 9.5) + up * 1.5,
+				{
+					at: plus(view.at, handheld(t, 0.12, 4 + side)),
+					look: {
+						x: view.look.x,
+						y: view.look.y,
+						z: up * 0.8 + him.z * 0.2 + (cast.faceZ?.(pid) ?? FACE_Z),
+					},
+					width: (narrow ? view.width * 0.8 : view.width) + up * 1.5,
+				},
+				0.3,
 				pid,
 			);
 		}
 		case "starters0":
 		case "starters1": {
-			// From up in the stands behind its bench, over it, down onto its
-			// end of the floor - its men warming up under the bar.
-			const side: Side = seg.kind === "starters0" ? 0 : 1;
-			const bx = benchX(side);
-			const toMid = bx < MID ? 1 : -1;
+			const view = take!.way(u, MIDDLE);
 			return from(
-				{ x: bx - toMid * lerp(8, 4, u), y: -36, z: 27 },
-				{ x: bx + toMid * lerp(2, 5, u), y: 15, z: 2 },
-				narrow ? 56 : 66,
+				{ ...view, width: narrow ? view.width * 0.85 : view.width },
+				0.56,
 			);
 		}
 	}
+	// From high in the corner behind the home end, craning down and in: the
+	// whole building - the scoreboard, the ribbons, the floor lit in the
+	// middle of it, clear over the bar along the foot. (On a phone, higher
+	// and looking further down: less of the building to draw.)
+	const [z0, z1] = narrow ? [51, 44] : [38, 31];
+	return from(
+		{
+			at: {
+				x: lerp(COURT_W + 32, COURT_W + 28, u),
+				y: lerp(-24, -14, u),
+				z: lerp(z0!, z1!, u),
+			},
+			look: { x: lerp(MID + 4, MID, u), y: COURT_H / 2 + 2, z: 3 },
+			width: narrow ? lerp(155, 146, u) : lerp(220, 206, u),
+		},
+		narrow ? 0.47 : 0.42,
+	);
 };
