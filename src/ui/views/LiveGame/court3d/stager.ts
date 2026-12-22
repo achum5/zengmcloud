@@ -90,12 +90,16 @@ const PAIR_QUIET_MS = 12_000;
 // TURN_PER for each of those, for each turn costs a fresh worker its code to
 // compile. With none left it is that one next, whatever else there is and
 // whichever the turn - a game gone on past what is staged of it, say, stands
-// still till it is in.
+// still till it is in: all of it by one fresh worker, not two of them one
+// after the other. (WHOLE_MOST such and no more: 207 MB at its most for one
+// piece, 245 for two, where a turn of twelve laid out is 272 - bun, one game.)
 const TURN_PER = 4;
+const WHOLE_MOST = 2;
 // (The next on its way as the last is laid out - being looked for on this
 // device first, say: waited for this long before they are played out.)
 const TURN_WAIT_MS = 1000;
 type Turn = "laid" | "played";
+type Doing = Turn | "whole";
 let backAt = -Infinity;
 let watching = false;
 const watchAway = () => {
@@ -270,7 +274,7 @@ export const makeStager = <I, T>({
 	let turnFrom = 0;
 	// (Waiting for the next: see TURN_WAIT_MS - or waited for already.)
 	let turnWait: ReturnType<typeof setTimeout> | true | undefined;
-	let at: Turn | undefined;
+	let at: Doing | undefined;
 	let on: number | undefined;
 	let had: I | undefined;
 	const nextInTurn = () => {
@@ -333,7 +337,12 @@ export const makeStager = <I, T>({
 			}
 			turnFrom = Date.now();
 		}
-		if (worker && at !== turn) {
+		const doing: Doing =
+			turn === "laid" && soonest <= 0 && at !== "laid" ? "whole" : turn;
+		if (
+			worker &&
+			(at !== doing || (doing === "whole" && served >= WHOLE_MOST))
+		) {
 			hush();
 			clearTimeout(idle);
 			idle = undefined;
@@ -351,15 +360,15 @@ export const makeStager = <I, T>({
 			return;
 		}
 		if (at === undefined) {
-			at = turn;
+			at = doing;
 			turnFrom = Date.now();
 		}
 		on = next[turn].id;
 		const { input, laid: piece } = waiting.get(on)!;
 		w.postMessage(
-			turn === "laid"
-				? { id: on, input, share: true }
-				: { id: on, input: shared!.told(input, had), laid: piece },
+			doing === "played"
+				? { id: on, input: shared!.told(input, had), laid: piece }
+				: { id: on, input, ...(doing === "laid" ? { share: true } : {}) },
 		);
 		had = input;
 		listen(QUIET_FIRST_MS);
@@ -921,7 +930,7 @@ export const makeStager = <I, T>({
 		// fresh worker started and its code compiled anew. Nothing in its place,
 		// put down as ever: see IDLE_MS.)
 		if (entry.inTurn) {
-			if (on === id && at === "played") {
+			if (on === id && at !== "laid") {
 				hush();
 				down();
 				setTimeout(nextInTurn, 0);

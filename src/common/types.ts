@@ -5957,7 +5957,9 @@ export const realSchoolInfoSchema = z.object({
 					seasons: z
 						.record(z.string(), collegeNationalSitesSchema)
 						.exactOptional(),
-					pool: collegeNationalSitesSchema.exactOptional(),
+					pool: collegeNationalSitesSchema
+						.extend({ finals: z.array(collegeSiteSchema).exactOptional() })
+						.exactOptional(),
 				})
 				.exactOptional(),
 		})

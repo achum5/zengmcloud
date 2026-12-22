@@ -1,3 +1,4 @@
+import { JOY_OVER } from "./afterHorn.ts";
 import type { CourtTimeline, Fx } from "./director.ts";
 import { cameraCuts, fastAt } from "./evaluate.ts";
 import type { Follow } from "./follow.ts";
@@ -18,6 +19,7 @@ import {
 	type Replay as ShowReplay,
 	nearestCut,
 	type Show,
+	STING_IN,
 	type Wipe,
 } from "./show.ts";
 
@@ -171,6 +173,32 @@ export const askedReplay = (
 // again - their replays from REPLAY_AFTER past each, slowed right down, the
 // wipe in never back over the play itself.
 const REPLAYS = { replaySpeed: REPLAY_SPEED, stingMost: REPLAY_AFTER - 400 };
+// A PLAY IN A GAME'S LAST MOMENTS - the shot that won it - is not shown again
+// with what is left on the clock still to play, nor over the winners going up
+// all over the man who made it: once they have been seen at it, up close (see
+// afterHorn.ts), the way every broadcast goes back to one. The horn gone no
+// more than this long after it (ms).
+const AT_THE_HORN = 3500;
+const hornOf = (tl: CourtTimeline): number | undefined => {
+	const over = tl.beats.at(-1);
+	return over?.type === "gameOver" && !over.cut ? over.actionStart : undefined;
+};
+const replaysOf = (tl: CourtTimeline): { f: Fx; cue: number }[] => {
+	const horn = hornOf(tl);
+	const out: { f: Fx; cue: number }[] = [];
+	for (const f of tl.fx) {
+		if (!replayed(f)) {
+			continue;
+		}
+		let cue = f.t + REPLAY_AFTER;
+		if (horn !== undefined && horn >= f.t && horn - f.t <= AT_THE_HORN) {
+			// (Two of them that late: one straight after the other.)
+			cue = Math.max(horn + JOY_OVER, (out.at(-1)?.cue ?? 0) + 1);
+		}
+		out.push({ f, cue });
+	}
+	return out;
+};
 const shows = new WeakMap<CourtTimeline, Show<Replay>>();
 export const courtShow = (tl: CourtTimeline): Show<Replay> => {
 	let show = shows.get(tl);
@@ -180,8 +208,8 @@ export const courtShow = (tl: CourtTimeline): Show<Replay> => {
 			fastAt: (t) => fastAt(tl, t),
 			cuts: cameraCuts(tl),
 			...(tl.gaps ? { gaps: tl.gaps } : {}),
-			replays: tl.fx.filter(replayed).map((f) => ({
-				cue: f.t + REPLAY_AFTER,
+			replays: replaysOf(tl).map(({ f, cue }) => ({
+				cue,
 				replay: () => replayOf(tl, f),
 			})),
 		};
@@ -190,21 +218,47 @@ export const courtShow = (tl: CourtTimeline): Show<Replay> => {
 	return show;
 };
 
+// (The replay that cuts in at `cue`: see PlayClock's replayDue.)
+export const replayDueAt = (
+	tl: CourtTimeline,
+	cue: number,
+): Replay | undefined =>
+	courtShow(tl)
+		.replays.find((r) => r.cue === cue)
+		?.replay();
+
 export type PlayClock = ShowClock<Replay>;
 
 // A CLIP'S END (a highlight played on its own - see Court3D's `until`): a
-// moment past the end of the last line before `cursor` - and if it is a dunk
-// shown again, past that.
+// moment past the end of the last line before `cursor`, short of the next
+// one's - and if it is a play shown again, past that. One that runs out the
+// game goes on through the horn, for as long as the winners are seen at it.
 const CLIP_TAIL = 1800;
+// (And on past a play shown again: till the wipe back is off the picture -
+// and, the game over, for a look at what it left behind.)
+const REPLAY_TAIL = STING_IN + 120;
+const HORN_TAIL = 1700;
 export const clipStopAt = (tl: CourtTimeline, cursor: number): number => {
-	const beat = tl.beats.findLast((b) => b.i < cursor);
+	const k = tl.beats.findLastIndex((b) => b.i < cursor);
+	const beat = tl.beats[k];
 	if (!beat) {
 		return tl.end;
 	}
-	let stop = beat.end + CLIP_TAIL;
-	for (const f of tl.fx) {
-		if (replayed(f) && f.t >= beat.preStart && f.t <= beat.end + 300) {
-			stop = Math.max(stop, f.t + REPLAY_AFTER + 100);
+	const horn = hornOf(tl);
+	const toHorn = horn !== undefined && horn - beat.actionStart <= AT_THE_HORN;
+	let stop = toHorn
+		? horn + JOY_OVER
+		: Math.min(
+				beat.end + CLIP_TAIL,
+				Math.max(beat.end, tl.beats[k + 1]?.actionStart ?? Infinity),
+			);
+	// (Its last play - or, through the horn, the one before that.)
+	for (const { f, cue } of replaysOf(tl)) {
+		if (
+			f.t >= Math.min(beat.preStart, (horn ?? Infinity) - AT_THE_HORN) &&
+			f.t <= beat.end + 300
+		) {
+			stop = Math.max(stop, cue + (toHorn ? HORN_TAIL : REPLAY_TAIL));
 		}
 	}
 	return Math.min(tl.end, stop);
