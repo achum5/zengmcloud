@@ -40,7 +40,7 @@ export const SURFACES = {
 		grain: "leather",
 		fine: 2.4,
 		color: 0.07,
-		deep: 0.0008,
+		deep: 0.0004,
 		vary: 0.05,
 	},
 	vinyl: { rough: 0.38, grain: "worn", fine: 0.7, color: 0.06 },
