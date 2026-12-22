@@ -167,7 +167,7 @@ export const rodClear = (
 // where it is, his upper arm and forearm each its own length, his elbow
 // bent as it must be for his wrist to get there - out the same side it was
 // bent before - and his hand turned as it was. (An arm the court has
-// stretched past its own length - see meshBody.ts ownArm - or that this
+// stretched past its own length - see trunk.ts armOnBlade - or that this
 // takes past it is straight, stretched evenly along it.)
 // (How much, feet - see armMoved.)
 const POLE = 0.03;

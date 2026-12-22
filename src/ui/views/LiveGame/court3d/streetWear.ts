@@ -50,6 +50,12 @@ export const STREET_TOP_GARB = [32, 48] as const;
 // streetJacket.)
 export const STREET_JACKET_GARB = [35, 41] as const;
 export const STREET_BOTTOM_GARB = [48, 56] as const;
+// HIS BOTTOM UNDER HIS TOP: sat down, his back rounded over his lap, the two
+// meet in the crease of his hips - so his bottom is drawn as if so much
+// further from the camera than it is (heights), from none so far up him to all
+// of it from so far, where his top hangs over it (heights, at rest): under it,
+// as his skin is under his jersey (see gpu/men.ts CLOTH_UNDER).
+export const LAP_UNDER = { most: 0.012, from: 0.39, to: 0.42 } as const;
 export type {
 	StreetBottom,
 	StreetBottomStyle,

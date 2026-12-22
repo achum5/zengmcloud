@@ -66,10 +66,10 @@ import {
 	ToComeScore,
 } from "../components/LeagueHub/DayScores.tsx";
 import { LiveNow } from "../components/LeagueHub/LiveNow.tsx";
-import { watchedHere, watchHereUrl } from "../util/watchedHere.ts";
+import { watchedHere } from "../util/watchedHere.ts";
+import { usePlaysHere } from "../components/LeagueHub/usePlaysHere.ts";
 import { AllLiveGames, useAllLive } from "./LiveGame/AllLive.tsx";
 import { useIsWide } from "./LiveGame/gamecast/BoxScorePhone.tsx";
-import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { LiveCard } from "../components/LeagueHub/LiveCard.tsx";
 import {
 	HubTeamsContext,
@@ -244,12 +244,19 @@ const DailySchedule = ({
 	// TONIGHT (basketball): a page of stories like a night that's over - what
 	// has been played, what's still to come - over its games.
 	const tonight = hubOn && isToday;
-	// Its live games over it, one of them playing if asked for (LiveNow.tsx).
-	const allLive = useAllLive({ here: tonight, watching: tonight && watch });
+	// Its live games over it, one of them playing (LiveNow.tsx) - by itself, or
+	// asked for.
+	const {
+		plays: livePlays,
+		opens: liveOpen,
+		start: startLive,
+		stop: stopLive,
+	} = usePlaysHere({ college, day, season, tonight, watch });
+	const allLive = useAllLive({ here: tonight, watching: livePlays });
 	const watchHere = (gid: number) => {
 		allLive.pick(gid);
-		if (!watch) {
-			void realtimeUpdate([], watchHereUrl(true, college));
+		if (!livePlays) {
+			startLive();
 		}
 	};
 	// (From the scores in the header, too.)
@@ -711,17 +718,6 @@ const DailySchedule = ({
 		? liveNow.filter((game) => !whosLive.has(game.gid) || game.teams[0].tid < 0)
 		: liveNow;
 
-	// (Each side's best going in, home first, for a live game's picture.)
-	const liveMenOf = (gid: number): [any, any] => {
-		const game = liveNow.find((game) => game.gid === gid);
-		return topPlayers.type === "byTid" && game
-			? [
-					topPlayers.playersByTid[game.teams[0].tid]?.[0],
-					topPlayers.playersByTid[game.teams[1].tid]?.[0],
-				]
-			: [undefined, undefined];
-	};
-
 	const finalGame = (game: (typeof completed)[number]) => {
 		const liveHere = game.gid === liveBroadcastGid || whosLive.has(game.gid);
 		// In the hub, a played game as NBA.com's scoreboard
@@ -949,10 +945,9 @@ const DailySchedule = ({
 	const livePicture = tonight ? (
 		<LiveNow
 			all={allLive}
-			college={college}
-			playersOf={liveMenOf}
-			season={season}
-			watching={watch}
+			onStart={startLive}
+			onStop={stopLive}
+			watching={liveOpen}
 		/>
 	) : null;
 	// The whole night beside it, the live ones first. (Not a college night of a
@@ -1025,7 +1020,7 @@ const DailySchedule = ({
 		wide &&
 		!!livePicture &&
 		allLive.gid !== undefined &&
-		(watch || liveNow.length > 0);
+		(liveOpen || liveNow.length > 0);
 
 	return (
 		<HubTeamsContext.Provider value={hubTeams}>
@@ -1060,7 +1055,7 @@ const DailySchedule = ({
 						todayDay={todayDay}
 					/>
 					{/* (On a phone over the tabs: playing, whichever is open.) */}
-					{!wide && (watch || hubTab === "games") ? (
+					{!wide && (liveOpen || hubTab === "games") ? (
 						<>
 							{livePicture}
 							{liveList}
@@ -1081,9 +1076,14 @@ const DailySchedule = ({
 					>
 						{hasTop ? (
 							<div className="hub-top">
-								<div className="hub-front">{livePicture}</div>
+								<div
+									className={clsx("hub-front", !liveOpen && "hub-front-list")}
+								>
+									{livePicture}
+									{liveOpen ? null : liveList}
+								</div>
 								<div className="hub-side">
-									{liveList}
+									{liveOpen ? liveList : null}
 									{headlineList}
 								</div>
 							</div>

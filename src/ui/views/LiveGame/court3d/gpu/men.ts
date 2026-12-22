@@ -9,7 +9,13 @@ import {
 } from "../clothMoves.ts";
 import { neckLook, type PlayerState } from "../evaluate.ts";
 import type { FaceTex } from "../faces.ts";
-import { bowOf, headRadius, headWithDepth, type Look } from "../figure.ts";
+import {
+	bowOf,
+	headRadius,
+	headWithDepth,
+	type Look,
+	underJaw,
+} from "../figure.ts";
 import { ballChannel, ballLeather, type PrintLevel } from "../gameBall.ts";
 import { printRound, sidesEndOf } from "../clothPrint.ts";
 import { ART_PANELS, ART_W, type KitArt } from "../kitArt.ts";
@@ -76,8 +82,9 @@ import {
 import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
-import { STAFF_GARB, staffOpt } from "../staffWear.ts";
+import { STAFF_GARB, STAFF_WEAR, staffOpt } from "../staffWear.ts";
 import {
+	LAP_UNDER,
 	STREET_BOTTOM_GARB,
 	STREET_GARB,
 	STREET_INNER,
@@ -157,6 +164,10 @@ const CAST_TOP = 0.62;
 // is in them.)
 const LEG_KINDS = MESH_KINDS.flatMap((k, i) =>
 	/^(shorts|thigh|shin)[LR]$/.test(k) ? [i] : [],
+);
+// (And those a sleeve is on.)
+const SLEEVE_KINDS = MESH_KINDS.flatMap((k, i) =>
+	/^upper[LR]$/.test(k) ? [i] : [],
 );
 // How much of what a crease takes of the light from all round it (see
 // meshBody.ts shade) it takes of the lights over him too.
@@ -809,6 +820,12 @@ ${out(
 			smoothstep(0.0, ${CLOTH_UNDER.in} * 100.0, face.z),
 			1.0 - smoothstep(${CLOTH_UNDER.waist[0]} * H, ${CLOTH_UNDER.waist[1]} * H, y.z)));
 	}
+	if (wears > 1.5 && (face.y > 0.5 || face.x < ${GARB.jersey}.0) &&
+		(${SLEEVE_KINDS.map((k) => `int(aMisc.x + 0.5) == ${k}`).join(" || ")})) {
+		// (His shoulders and his arms down the sleeves of whatever else he
+		// wears, or of a T-shirt under his jersey.)
+		under = max(under, ${CLOTH_UNDER.trunk});
+	}
 	if (abs(face.x - ${GARB.jersey}.0) < 0.5 && face.y < 0.5) {
 		under = max(under, ${RIM_UNDER.most} *
 			smoothstep(${RIM_UNDER.back[0]} * H, ${RIM_UNDER.back[1]} * H, y.x) *
@@ -819,6 +836,17 @@ ${out(
 		face.y < 0.5 && abs(face.x - ${GARB.shorts}.0) < 0.5) {
 		under = ${CLOTH_UNDER.kit} *
 			smoothstep(${CLOTH_UNDER.hem[0]} * H, ${CLOTH_UNDER.hem[1]} * H, y.z);
+	} else if (face.y < 0.5 && face.x > ${STREET_BOTTOM_GARB[0] - 0.5} &&
+		face.x < ${STREET_BOTTOM_GARB[1] - 0.5}) {
+		under = ${LAP_UNDER.most} *
+			smoothstep(${LAP_UNDER.from} * H, ${LAP_UNDER.to} * H, y.z);
+	} else if (face.y < 0.5 && abs(face.x - ${STAFF_GARB.trousers}.0) < 0.5 &&
+		abs(wears - ${STAFF_WEAR.ref}.0) > 0.5) {
+		// (A coach's under his jacket the same, but in front, where it is open
+		// over the shirt that is in them - as an official's is all round.)
+		under = ${LAP_UNDER.most} *
+			smoothstep(${LAP_UNDER.from} * H, ${LAP_UNDER.to} * H, y.z) *
+			(1.0 - smoothstep(0.01 * H, 0.03 * H, y.x));
 	}
 	if (under > 0.0${modes ? " && uMode <= 1" : ""}) {
 		under *= H;
@@ -2884,7 +2912,7 @@ export const readyMan = (
 	// (Into his own rig as last made: nothing of it thrown away.)
 	const kept = into?.rig ?? rigKept();
 	const tilt = into?.face?.up ?? 0;
-	const rig = meshRig(b, st, body, hem, kept, headRadius(body, look), tilt);
+	const rig = meshRig(b, st, body, hem, kept, underJaw(look), tilt);
 	const mk = meshPaintOf(rig);
 	const t = massTable(b, true);
 	const p = paintParams(

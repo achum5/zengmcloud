@@ -317,7 +317,10 @@ const LeagueTickerBar = memo(() => {
 
 	const mayUpdate = tickerMayUpdate({
 		liveGameInProgress,
-		watchingBroadcast: !!mpLiveBroadcast?.active,
+		// (One on the league's clock, played by nobody: nothing of it comes in
+		// here before it's over - worker/util/updateTickerItems.ts.)
+		watchingBroadcast:
+			!!mpLiveBroadcast?.active && mpLiveBroadcast.byName !== undefined,
 	});
 
 	const items = useMemo(() => {

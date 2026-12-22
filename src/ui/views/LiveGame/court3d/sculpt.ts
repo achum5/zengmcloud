@@ -36,8 +36,8 @@ import {
 	bowOf,
 	CAMERA_BODY,
 	CAMERA_LENS,
-	headRadius,
 	type Look,
+	underJaw,
 } from "./figure.ts";
 import {
 	KNEE_STYLES,
@@ -4988,9 +4988,9 @@ export const meshRig = (
 	body: Body,
 	hem = HEM_TODAY,
 	kept: RigKept = rigKept(),
-	// The radius of the head he is drawn with (see figure.ts headRadius); his
-	// face up with his eyes (radians: see faceLife.ts headTilt).
-	headR = body.headR,
+	// How much of his neck goes on in under his jaw (see figure.ts underJaw);
+	// his face up with his eyes (radians: see faceLife.ts headTilt).
+	jaw = 1,
 	tilt = 0,
 ): MeshRig => {
 	const sk = b.sk;
@@ -5107,7 +5107,7 @@ export const meshRig = (
 		TYPICAL_BODY,
 		b,
 		kept.bones,
-		headR,
+		jaw,
 		neckLook(st),
 		bowOf(b.q, body),
 		tilt,
@@ -6023,7 +6023,7 @@ export const sculpt = (
 			body,
 			shortsHem,
 			undefined,
-			headRadius(body, look),
+			underJaw(look),
 		);
 		const headKind = MESH_KINDS.indexOf("head");
 		const torsoMass = mk[MESH_KINDS.indexOf("torso")] ?? mk[0]!;

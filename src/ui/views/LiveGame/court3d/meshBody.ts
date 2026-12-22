@@ -33,6 +33,15 @@ import {
 	type StreetMesh,
 	streetOf,
 } from "./streetWear.ts";
+import {
+	armOnBlade,
+	newArm,
+	newTrunk,
+	type Piece,
+	SPINE,
+	type Trunk,
+	trunkOf,
+} from "./trunk.ts";
 
 // HIS BODY AS ONE SKIN - a mesh of him (the court's own player built in
 // Blender: see tools/court3d-body), not masses laid along his bones.
@@ -441,6 +450,7 @@ export const loadMesh = (): Promise<void> =>
 			clothPoint,
 		};
 		edgesApart(mesh);
+		deepened(mesh);
 	}));
 // (Two runs of numbers as one - or more, those there are.)
 const joined = <T extends Uint8Array | Int16Array | Uint16Array>(
@@ -822,7 +832,7 @@ const edgesApart = (m: Mesh) => {
 	}
 	// Each point at rest, and his neck's the loop nearest his middle (across
 	// him: the second).
-	const local = meshLocals();
+	const local = m.local;
 	const R = MESH_REST;
 	const rest = new Float64Array(m.n * 3);
 	for (const i of next.keys()) {
@@ -1370,8 +1380,49 @@ const TOES_FROM = [BALL - 0.17, BALL + 0.17] as const;
 // (And from his elbow to his wrist, and his shoulder to his elbow.)
 const FORE_TURNS = [0.1, 1] as const;
 const UPPER_TURNS = [0.1, 0.85] as const;
+// (And what hangs at his hips and below them, a shirt's hem, is his pelvis's,
+// not his back's bending over them: none of it from here up his trunk, all of
+// it from there down - see trunk.ts SACRUM.)
+const BACK_FROM = [0.17, 0] as const;
 // (No more pieces to a point than the card has room for: see gpu/men.ts.)
 const HELD_BY = 4;
+// AS DEEP AS A MAN. Across, and round his arms and legs, the sculpted man is
+// as tall, lean men measure; front to back his trunk is flat - 8.7% of his
+// height through the waist and 10.9 through the chest, where 23 men over 6'3"
+// and lean as players are came to 11.3 and 12.7 (of the 4,082 measured for the
+// US Army's 2012 survey, ANSUR II; players' waists are trimmer still). So his
+// trunk, and all he wears on it, is this much deeper than it was made, by how
+// far up it is from his hips (0) to the foot of his neck (1).
+const DEEPER = [
+	[0, 1],
+	[0.1, 1.04],
+	[0.24, 1.16],
+	[0.42, 1.18],
+	[0.72, 1.14],
+	[0.88, 1.07],
+	[1, 1],
+] as const;
+// (What is printed on it painted where it was before: see Mesh.paint.)
+const deepened = ({ n, start, bone, weight, local, paint }: Mesh) => {
+	for (let i = 0; i < n; i++) {
+		for (let j = start[i]!; j < start[i + 1]!; j++) {
+			const t = local[j * 3]! / TORSO_REST;
+			if (!TRUNK[bone[j]!] || t <= 0 || t >= 1) {
+				continue;
+			}
+			let k = 1;
+			while (DEEPER[k]![0] < t) {
+				k += 1;
+			}
+			const [t0, d0] = DEEPER[k - 1]!;
+			const [t1, d1] = DEEPER[k]!;
+			const more = d0 + ((d1 - d0) * (t - t0)) / (t1 - t0) - 1;
+			const f = local[j * 3 + 1]! * more;
+			local[j * 3 + 1]! += f;
+			paint[i * 3]! -= weight[j]! * f;
+		}
+	}
+};
 const jointed = (m: {
 	counts: Uint8Array;
 	start: Uint32Array;
@@ -1382,6 +1433,15 @@ const jointed = (m: {
 	const n = m.counts.length;
 	const over = MESH_BONES.map((name, b) => {
 		const to = PIECE_OF.findIndex((piece, i) => piece === b && i !== b);
+		if (name.startsWith("spine")) {
+			return {
+				to: MESH_BONES.indexOf("pelvis"),
+				at: 0,
+				span: BACK_FROM,
+				long: TORSO_REST,
+				smooth: true,
+			};
+		}
 		if (to < 0) {
 			return undefined;
 		}
@@ -1402,6 +1462,14 @@ const jointed = (m: {
 	});
 	// (How much of each of a point's pieces goes over to its own next one.)
 	const goes = new Float32Array(m.bone.length);
+	const holds = (i: number, b: number) => {
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			if (m.bone[j] === b) {
+				return true;
+			}
+		}
+		return false;
+	};
 	const counts = m.counts.slice();
 	for (let i = 0; i < n; i++) {
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
@@ -1416,12 +1484,13 @@ const jointed = (m: {
 			// (Hardly any of it, or all but all: one piece's.)
 			w = w < 0.02 ? 0 : w > 0.98 ? 1 : w;
 			// (Held by as many as it can be: one or the other.)
-			if (w > 0 && w < 1 && counts[i]! >= HELD_BY) {
+			const had = holds(i, o.to);
+			if (w > 0 && w < 1 && !had && counts[i]! >= HELD_BY) {
 				w = w < 0.5 ? 0 : 1;
 			}
 			goes[j] = w;
-			if (w > 0 && w < 1) {
-				counts[i]!++;
+			if (had ? w === 1 : w > 0 && w < 1) {
+				counts[i]! += had ? -1 : 1;
 			}
 		}
 	}
@@ -1434,6 +1503,16 @@ const jointed = (m: {
 	const local = new Float32Array(start[n]! * 3);
 	let k = 0;
 	for (let i = 0; i < n; i++) {
+		// (Over to one that holds it too: more of it that one's.)
+		let more = 0;
+		let onto = -1;
+		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
+			const to = goes[j]! > 0 ? over[m.bone[j]!]!.to : -1;
+			if (to >= 0 && holds(i, to)) {
+				onto = to;
+				more += m.weight[j]! * goes[j]!;
+			}
+		}
 		for (let j = m.start[i]!; j < m.start[i + 1]!; j++) {
 			const b = m.bone[j]!;
 			const w = goes[j]!;
@@ -1442,13 +1521,13 @@ const jointed = (m: {
 			const l2 = m.local[j * 3 + 2]!;
 			if (w < 1) {
 				bone[k] = b;
-				weight[k] = m.weight[j]! * (1 - w);
+				weight[k] = m.weight[j]! * (1 - w) + (b === onto ? more : 0);
 				local[k * 3] = l0;
 				local[k * 3 + 1] = l1;
 				local[k * 3 + 2] = l2;
 				k += 1;
 			}
-			if (w > 0) {
+			if (w > 0 && over[b]!.to !== onto) {
 				// (Where it is at rest in that one's frame: the same, but from
 				// where that one starts.)
 				const o = over[b]!;
@@ -1707,26 +1786,6 @@ const swungFrom = (
 	swungBy(out.s, carryOn(rest.s, parentRest, parentPosed), xf, xs, xu, c, sn);
 	return out;
 };
-// A frame square to `a` with its left as near `left` as can be.
-const squareFrame = (
-	out: F3,
-	h: V3,
-	a: V3,
-	lf: number,
-	ls: number,
-	lu: number,
-): F3 => {
-	const d = lf * a.f + ls * a.s + lu * a.u;
-	const s = out.s;
-	if (!unitInto(s, lf - a.f * d, ls - a.s * d, lu - a.u * d)) {
-		setV(s, 0, 1, 0);
-	}
-	copyV(out.h, h);
-	copyV(out.a, a);
-	crossInto(out.f, s, out.a);
-	return out;
-};
-
 // `from` with its way along (a) and its "forward" (f) turned by `by`
 // radians from the one toward the other, into `out` - his toes, up off his
 // foot.
@@ -1887,43 +1946,10 @@ const between = (out: F3, a: F3, b: F3, w: number): F3 => {
 
 // EACH PIECE OF HIM, POSED (the pieces Blender weights his skeleton
 // to): its frame, and how far it is stretched along it and round it - for
-// his skeleton and his build. His spine turns a little at a time from his
-// hips to his shoulders, his neck the same up to his head; his shoulders go
-// half with his chest and half with his arms.
+// his skeleton and his build. His spine bends and turns from his hips to his
+// shoulders as a man's does (see trunk.ts), his neck up to his head (see
+// neck.ts); his shoulders go half with his chest and half with his arms.
 export type Posed = { fr: F3; ax: number; rad: number };
-// An arm the court has stretched past its own length - thrown up over his
-// head, or a jumper's up under the ball (see stretchOf in poses.ts) - is
-// drawn near enough its own length, his shoulder come up toward his hand
-// instead, as a man's does reaching up (his shoulder blade turned up under
-// it): the hand where the court has it, the arm not drawn out long and
-// thin. (This share of the stretch taken up at the shoulder.)
-const SHOULDER_TAKES = 0.75;
-export const ownArm = (l: Limb, upper: number, fore: number): Limb => {
-	const a = apart(l.mid, l.root);
-	const b = apart(l.end, l.mid);
-	const over = (a + b - (upper + fore)) * SHOULDER_TAKES;
-	if (over <= 1e-3) {
-		return l;
-	}
-	const reach = sub(l.end, l.root);
-	const d = len(reach);
-	if (d < 1e-6) {
-		return l;
-	}
-	const k = a / (a + b);
-	const u = scale(reach, 1 / d);
-	const root = addV(l.root, scale(u, over));
-	// (The elbow where the arm, now that long, bends to: on the side it
-	// bent to before.)
-	const A = a - over * k;
-	const B = b - over * (1 - k);
-	const D = Math.max(Math.abs(A - B) + 1e-6, Math.min(A + B, d - over));
-	const along = (A * A - B * B + D * D) / (2 * D);
-	const h = Math.sqrt(Math.max(0, A * A - along * along));
-	const side = unit(ortho(sub(l.mid, root), u), ortho(v3(0, 0, 1), u));
-	const mid = addV(root, addV(scale(u, along), scale(side, h)));
-	return { ...l, root, mid };
-};
 // HIS SHOULDER BLADE: a real shoulder's moves with his arm only as far as
 // his arm is from hanging - below shoulder height the arm swings on its
 // socket and the blade stays on his ribs; past that, up overhead, the blade
@@ -1987,6 +2013,9 @@ export type BonesKept = {
 	// (His neck and his skull, as posed; how thick his neck is, 1 as made.)
 	neck: Neck;
 	girth: number;
+	// (His back, and his arms on his shoulder blades: see trunk.ts.)
+	trunk: Trunk;
+	arms: [Limb, Limb];
 	// (On the way: each shoulder's, the hung arm and the two halves of his
 	// shoulder blade.)
 	carry: F3;
@@ -1994,7 +2023,6 @@ export type BonesKept = {
 	swung: F3;
 	half1: F3;
 	half2: F3;
-	up: V3;
 	n: V3;
 	to: V3;
 };
@@ -2010,12 +2038,13 @@ export const bonesKept = (): BonesKept => {
 		bone,
 		neck: newNeck(),
 		girth: 1,
+		trunk: newTrunk(),
+		arms: [newArm(), newArm()],
 		carry: newF3(),
 		hung: newF3(),
 		swung: newF3(),
 		half1: newF3(),
 		half2: newF3(),
-		up: v3(0, 0, 0),
 		n: v3(0, 0, 0),
 		to: v3(0, 0, 0),
 	};
@@ -2043,9 +2072,10 @@ export const turnNeck = (
 	look: number,
 	bow: number,
 	tilt = 0,
+	jaw = 1,
 ): Neck => {
 	const { neck, bone, girth } = kept;
-	neckOf(sk, H, headR, look, bow, neck);
+	neckOf(sk, H, headR, look, bow, neck, kept.trunk);
 	neckPieces(
 		neck,
 		H,
@@ -2056,6 +2086,7 @@ export const turnNeck = (
 		bone.neck1!,
 		bone.neck2!,
 		bone.head!,
+		jaw,
 	);
 	return neck;
 };
@@ -2069,9 +2100,8 @@ export const poseBones = (
 	hands?: { hd: [V3, V3]; pn: [V3, V3]; fingers?: [FingersOn, FingersOn] },
 	// Kept for him, to pose him into (made new, if not: see bonesKept).
 	kept: BonesKept = bonesKept(),
-	// The radius of the head he is drawn with, his neck under it (see
-	// figure.ts headRadius): his own, if not said.
-	headR = body.headR,
+	// How much of his neck goes on in under his jaw (see figure.ts underJaw).
+	jaw = 1,
 	// His head on it (see neck.ts neckOf): turned so far (degrees), bowed or
 	// tipped back, his face up so much more with his eyes (radians).
 	look = 0,
@@ -2082,34 +2112,27 @@ export const poseBones = (
 	const H = body.H;
 	const girth = body.shoulderW / (typical.shoulderW * (body.H / typical.H));
 	const limbG = (r: number, rT: number) => r / (rT * (body.H / typical.H));
-	const upAx = kept.up;
-	if (
-		!unitInto(
-			upAx,
-			sk.chest.f - sk.pelvis.f,
-			sk.chest.s - sk.pelvis.s,
-			sk.chest.u - sk.pelvis.u,
-		)
-	) {
-		setV(upAx, 0, 0, 1);
-	}
-	const pelvis = squareFrame(
-		fr.pelvis!.fr,
-		sk.pelvis,
-		upAx,
-		sk.legL.root.f - sk.legR.root.f,
-		sk.legL.root.s - sk.legR.root.s,
-		sk.legL.root.u - sk.legR.root.u,
-	);
-	const chest = squareFrame(
-		fr.chest!.fr,
-		sk.pelvis,
-		upAx,
-		sk.armL.root.f - sk.armR.root.f,
-		sk.armL.root.s - sk.armR.root.s,
-		sk.armL.root.u - sk.armR.root.u,
-	);
-	const torsoAx = apart(sk.chest, sk.pelvis) / (TORSO_REST * H);
+	// His back bent, turned and over to a side as a man's is, from his pelvis
+	// up (see trunk.ts).
+	const long = TORSO_REST * H;
+	const trunk = trunkOf(sk, long, kept.trunk);
+	const torsoAx = trunk.long;
+	const spined = (out: F3, p: Piece, at: number): F3 => {
+		copyV(out.a, p.a);
+		copyV(out.f, p.f);
+		copyV(out.s, p.s);
+		// (Each made off his hips: see REST_OF.)
+		const down = -at * long * torsoAx;
+		setV(
+			out.h,
+			p.h.f + p.a.f * down,
+			p.h.s + p.a.s * down,
+			p.h.u + p.a.u * down,
+		);
+		return out;
+	};
+	const pelvis = spined(fr.pelvis!.fr, trunk.pelvis, 0);
+	const chest = spined(fr.chest!.fr, trunk.chest, 1);
 	const torso = (name: string, rad: number) => {
 		const p = fr[name]!;
 		p.ax = torsoAx;
@@ -2135,17 +2158,17 @@ export const poseBones = (
 		return out;
 	};
 	torso("pelvis", hipG);
-	between(fr.spine1!.fr, pelvis, chest, 0.25);
+	for (let i = 0; i < SPINE.length; i++) {
+		const { piece, at } = SPINE[i]!;
+		spined(fr[piece]!.fr, trunk.spine[i]!, at);
+	}
 	torso("spine1", (hipG + waistG) / 2);
-	between(fr.spine2!.fr, pelvis, chest, 0.5);
 	torso("spine2", waistG);
-	between(fr.spine3!.fr, pelvis, chest, 0.7);
 	torso("spine3", (waistG + chestG) / 2);
-	between(fr.spine4!.fr, pelvis, chest, 0.85);
 	torso("spine4", chestG);
 	torso("chest", chestG);
 	kept.girth = girth;
-	turnNeck(kept, sk, H, headR, look, bow, tilt);
+	turnNeck(kept, sk, H, body.headR, look, bow, tilt, jaw);
 	const limb = (
 		l: Limb,
 		s: "R" | "L",
@@ -2309,8 +2332,10 @@ export const poseBones = (
 		calfG,
 		1,
 	]);
-	const armR = ownArm(sk.armR, body.upper, body.fore);
-	const armL = ownArm(sk.armL, body.upper, body.fore);
+	const { upper, fore } = body;
+	const [R, L] = kept.arms;
+	const armR = armOnBlade(sk.armR, trunk, sk.chest, -1, H, upper, fore, R);
+	const armL = armOnBlade(sk.armL, trunk, sk.chest, 1, H, upper, fore, L);
 	limb(armR, "R", ["upper", "fore", undefined], chest, REST.chest!, [
 		upperG,
 		foreG,

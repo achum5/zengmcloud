@@ -30,12 +30,18 @@ const man = (trunk = 0, neck = trunk + RESTS, side = 0) => {
 	const chest = v(t.f * 1.6, t.s * 1.6, 3 + t.u * 1.6);
 	const arm = (s: number) =>
 		({ root: v(chest.f, chest.s + s, chest.u) }) as never;
+	// (His thighs in line with his back: it is his neck looked at here, off
+	// a back that isn't bent - see trunk.ts.)
+	const leg = (s: number) =>
+		({ root: v(0, s, 3), mid: v(-t.f, s - t.s, 3 - t.u) }) as never;
 	return {
 		pelvis: v(0, 0, 3),
 		chest,
 		head: v(chest.f + n.f * LONG, chest.s + n.s * LONG, chest.u + n.u * LONG),
 		armL: arm(0.6),
 		armR: arm(-0.6),
+		legL: leg(0.35),
+		legR: leg(-0.35),
 	};
 };
 // How far his face is turned round him (his right +), and tipped down.
