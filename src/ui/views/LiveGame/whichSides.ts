@@ -35,6 +35,9 @@ export const whichSides = ({
 	// Whether one with far more in it can have another's place now.
 	swap?: boolean;
 }): number[] => {
+	if (many < 1) {
+		return [];
+	}
 	const heats = new Map(games.map(({ gid, heat }) => [gid, heat]));
 	const free = (gid: number | undefined, taken: readonly unknown[]) =>
 		gid !== undefined &&

@@ -14,6 +14,11 @@ describe("ui/views/LiveGame/whichSides", () => {
 		assert.deepEqual(whichSides({ was: [], on: 1, games, many: 3 }), [2, 3, 4]);
 		assert.deepEqual(whichSides({ was: [], on: 3, games, many: 1 }), [1]);
 		assert.deepEqual(whichSides({ was: [], on: 1, games, many: 0 }), []);
+		// (Room for one picture only: none, whenever it's asked.)
+		assert.deepEqual(
+			whichSides({ was: [], on: 1, games, many: 0, swap: true }),
+			[],
+		);
 	});
 
 	test("each keeps its place", () => {
