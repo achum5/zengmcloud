@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1701,
+		date: "2026-12-22",
+		text: "3D games: passes go around, over or under a defender instead of straight past his chest. The passer reaches the ball out to the open side and throws it from there with one hand, the teammate takes it on the side away from his man, and when neither side is open the ball goes up over the top. Overhead passes thrown on the run now always leave from above the passer's head.",
+	},
+	{
 		n: 1700,
 		date: "2026-12-22",
 		text: "Some 3D games took about half as long again to get ready, all because of one player who sat down for the rest of the game. They now get ready about a third sooner, and play out just the same.",

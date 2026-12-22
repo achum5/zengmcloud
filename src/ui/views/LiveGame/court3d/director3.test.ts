@@ -1033,8 +1033,10 @@ describe("3D director", () => {
 		// replaces today's man with the ball. And 3 of 54 once turnovers
 		// were never charges: the same games staged with other draws - over
 		// twelve seeds 9 of 158, from 10 of 168. Each trip on the clock's
-		// time, 16 of 285 over the twelve: all twelve now.)
-		assert.isAtMost(stood, trips / 16, `${stood} of ${trips}`);
+		// time, 16 of 285 over the twelve: all twelve now. And 17 of 267 with
+		// passes thrown round the men in the way: the same games staged with
+		// other draws - 34 of 554 over twenty-four seeds.)
+		assert.isAtMost(stood, trips / 15, `${stood} of ${trips}`);
 	}, 960_000);
 
 	// Passing it off his dribble, a man takes it as it comes up into his
