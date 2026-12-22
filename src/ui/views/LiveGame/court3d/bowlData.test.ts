@@ -385,6 +385,13 @@ describe("the real buildings", () => {
 				key,
 			);
 		}
+		for (const [abbrev, region, season, key] of [
+			["GSW", "Golden State", 2020, "goldenstate"],
+			["GSW", "Golden State", 2019, DEFAULT_ARENA],
+			["SF", "San Francisco", 2026, "goldenstate"],
+		] as const) {
+			assert.strictEqual(arenaBowlKey({ abbrev, region }, season), key);
+		}
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "SEA", region: "Seattle" }, 2026),
 			DEFAULT_ARENA,
