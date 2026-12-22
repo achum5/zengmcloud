@@ -16,6 +16,36 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1707,
+		date: "2026-12-22",
+		text: "Players and coaches in 3D scenes show how they feel, in their faces and how they carry themselves: glad or beaten after a game by how close it was and what was riding on it, worked up in a tight fourth quarter, quiet on the flight home after a loss, and nervous, stunned or in tears on draft night. No two take it quite alike.",
+	},
+	{
+		n: 1706,
+		date: "2026-12-22",
+		text: "3D dribbling holds up from close by: a player's hand pushes the ball down, the ball falls and bounces back up as a real one does, and his hand meets it low and rides it up with his fingers on it, on every dribble, crossover, between the legs and behind the back. The ball no longer goes through his shoes, legs or shorts.",
+	},
+	{
+		n: 1705,
+		date: "2026-12-22",
+		text: "3D games on phones: getting a game ready takes about 150 MB less memory at its fullest, so the page is less likely to reload before tip-off, and the game is ready a little sooner. Every game looks exactly the same.",
+	},
+	{
+		n: 1704,
+		date: "2026-12-22",
+		text: "3D games: passes go around, over or under a defender instead of straight past his chest. The passer reaches the ball out to the open side and throws it from there with one hand, the teammate takes it on the side away from his man, and when neither side is open the ball goes up over the top.",
+	},
+	{
+		n: 1703,
+		date: "2026-12-22",
+		text: "The LED boards in 3D arenas look lit up like on TV. The scorer's table, the ribbons and the scoreboard show their real colors instead of washed-out ones, and the table's board shines in the floor in front of it. Players' reflections are fainter on bare wood and still show in dark paint, as on a broadcast.",
+	},
+	{
+		n: 1702,
+		date: "2026-12-22",
+		text: "3D players' knees go round each other instead of through, and their hands no longer jump from one place to another: a shooter's off hand comes down as he lands, a dribbler's arm stays with the ball on the run, and arms go up for a rebound or a contest only as fast as an arm can.",
+	},
+	{
 		n: 1701,
 		date: "2026-12-22",
 		text: "3D comes up sooner again: every phone was working out the players' far-away bodies for itself before its first 3D picture, a second or two of waiting each time.",

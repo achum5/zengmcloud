@@ -114,6 +114,7 @@ const gameOf = (g: Partial<GameOf>): GameOf => ({
 		roster.filter((p) => p.team === 1).map((p) => p.pid),
 	].map((ps) => ps.slice(0, 5)) as [number[], number[]],
 	keys: [undefined, undefined],
+	stake: [0, 0],
 	seen: false,
 	calls: false,
 	clear: [0.5, 0.5],

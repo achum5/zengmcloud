@@ -118,6 +118,7 @@ import { leadInCalls, startersClear } from "./leadIn.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
+import { stakesFelt } from "./mood.ts";
 import { watchHeld } from "./held.ts";
 
 // THE 3D COURT: the game as a broadcast - the home team's own floor, the
@@ -1379,6 +1380,7 @@ const CourtHere = ({
 		neutralSite,
 		starters: [startersOf(away), startersOf(home)],
 		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
+		stake: stakesFelt(stakes),
 		seen: leadInSeen,
 		clipFirst: clip && startFirstHere(),
 		calls: leadInCalls(leadInBarsOf(boxScore, scoreBug)),

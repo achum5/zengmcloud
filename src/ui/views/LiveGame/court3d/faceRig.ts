@@ -15,8 +15,12 @@
 // - HIS SMILE: the corners of his mouth up, out and back, his cheeks up
 //   under his eyes (and his lower lids up with them - see faceLife.ts) -
 //   so much more for a man drawn grinning, his own smile (see `grin`).
+// - THE CORNERS OF HIS MOUTH DOWN and in a little, his lower lip's ends with
+//   them: beaten, holding it in.
 // - HIS BROWS up (his forehead with them, his upper lids' skin stretched)
-//   or drawn down and in between his eyes (a frown).
+//   or drawn down and in between his eyes (a frown) - or their inner ends
+//   up and together (sorrow: his, or tears close by), their outer ends
+//   where they were.
 // - HIS LIDS: his upper lid down over his eyeball (a blink, looking down,
 //   a squint) and his lower up a little, each riding on his eyeball - his
 //   upper all the way down to his lower, shut.
@@ -79,18 +83,23 @@ export const RIG = {
 	hinge: { up: 28 * MM, back: 82 * MM },
 	// His smile (at all of it, of half his mouth's width): the corners of
 	// his mouth - round them so far across and up and down - out, up and
-	// back so far; his cheeks over them (so far out and up from his mouth's
+	// back so far, from so far under them (his lips drawn thinner there, not
+	// thicker); his cheeks over them (so far out and up from his mouth's
 	// corners, so far round) out, up and forward so far. His own grin (see
 	// FaceRig `grin`): all of it, smiling, so much more of it.
 	smile: {
-		corner: { round: [0.72, 0.55], move: [0.16, 0.26, -0.06] },
+		corner: { round: [0.7, 0.75], under: 0.38, move: [0.32, 0.6, -0.12] },
 		cheek: {
 			at: [0.3, -0.9],
 			round: [0.7, 0.5],
-			move: [0.04, 0.14, 0.07],
+			move: [0.06, 0.2, 0.1],
 		},
 		own: 0.6,
 	},
+	// The corners of his mouth down (at all of it, as his smile has them -
+	// under them more than over them): so far round, out, down and out of
+	// him.
+	down: { round: [0.6, 0.6], under: 0.18, move: [0.02, 0.2, 0.01] },
 	// His brows (units): up at the most so far, his forehead over them going
 	// up with them so far up it, his lids' skin under them so far down; over
 	// so much of each brow's half-width across. Drawn down in a frown: the
@@ -102,6 +111,8 @@ export const RIG = {
 		under: 14,
 		across: 1.35,
 		frown: { at: 0.55, round: 0.7, move: [5, 9, 2] },
+		// (Their inner ends up in sorrow, as a frown has them down.)
+		sorrow: { at: 0.62, round: 0.75, move: [2.5, -8, 1] },
 	},
 	// His lids: his lower up so far at the most (of his eye's opening
 	// there, from its edge), lifted off his eyeball so much for each unit
@@ -151,7 +162,8 @@ export const rigAtRest = (rig: FaceRig | undefined): Float32Array => {
 // HIS FACE NOW (see faceLife.ts FaceNow): his jaw open (0 - 1), his smile
 // (his own, more of it as drawn grinning), his brows up (down, under 0) and
 // drawn together, his upper lids down (a blink, 1: up, under 0) and his
-// lower lids up; into the numbers made by rigShape, his own - and the way
+// lower lids up, his brows' inner ends up in sorrow, the corners of his
+// mouth down; into the numbers made by rigShape, his own - and the way
 // his eyes look (in his head, see RIG_GLSL: none, ahead of him).
 export type FaceMoves = {
 	jaw: number;
@@ -160,6 +172,8 @@ export type FaceMoves = {
 	frown: number;
 	lid: number;
 	lower: number;
+	sorrow: number;
+	down: number;
 };
 export const FACE_AT_REST: FaceMoves = {
 	jaw: 0,
@@ -168,6 +182,8 @@ export const FACE_AT_REST: FaceMoves = {
 	frown: 0,
 	lid: 0,
 	lower: 0,
+	sorrow: 0,
+	down: 0,
 };
 export const rigNow = (
 	shape: Float32Array,
@@ -184,6 +200,8 @@ export const rigNow = (
 	out[11] = Math.max(0, Math.min(1, f.frown));
 	out[12] = Math.max(-0.25, Math.min(1, f.lid));
 	out[13] = Math.max(0, Math.min(1, f.lower));
+	out[59] = Math.max(0, Math.min(1, f.sorrow));
+	out[63] = Math.max(0, Math.min(1, f.down));
 	if (gaze) {
 		out[64] = gaze[0];
 		out[65] = gaze[1];
@@ -205,7 +223,8 @@ const v3 = (a: readonly number[]) => `vec3(${a.map(g).join(", ")})`;
 // jaw open (radians), his smile, his brows up, his frown; 3 his lids (upper
 // down, lower up), his picture across and down a unit; 4-5 each eye's
 // corners; 6-13 each eye's lids' edges (upper, lower: LID_SAMPLES each);
-// 14-15 each brow's middle and half-width; 16 (the heads' own) the way his
+// 14-15 each brow's middle and half-width (and beside them: his brows'
+// inner ends up, his mouth's corners down); 16 (the heads' own) the way his
 // eyes look, in his head.
 export const RIG_GLSL = `
 uniform vec4 uRig[${RIG_VEC4}];
@@ -250,8 +269,9 @@ float rigFront(vec3 q) {
 }
 vec3 rigSmile(vec3 q) {
 	float k = uRig[2].y;
+	float low = uRig[15].w;
 	vec4 m = uRig[0];
-	if (k <= 0.0 || m.z <= 0.0) {
+	if ((k <= 0.0 && low <= 0.0) || m.z <= 0.0) {
 		return vec3(0.0);
 	}
 	vec3 d = vec3(0.0);
@@ -259,7 +279,7 @@ vec3 rigSmile(vec3 q) {
 		float sg = i == 0 ? -1.0 : 1.0;
 		float cx = m.x + sg * m.z;
 		vec2 c = vec2(cx, rigSlit(cx));
-		vec2 a = (q.xy - c) / (m.z * vec2(${g(RIG.smile.corner.round[0])}, ${g(RIG.smile.corner.round[1])}));
+		vec2 a = (q.xy - c - vec2(0.0, ${g(RIG.smile.corner.under)} * m.z)) / (m.z * vec2(${g(RIG.smile.corner.round[0])}, ${g(RIG.smile.corner.round[1])}));
 		vec3 mv = ${v3(RIG.smile.corner.move)};
 		d += exp(-dot(a, a)) * vec3(sg * mv.x, -mv.y, mv.z);
 		vec2 b = (q.xy - c - m.z * vec2(sg * ${g(RIG.smile.cheek.at[0])}, ${g(RIG.smile.cheek.at[1])})) /
@@ -267,12 +287,23 @@ vec3 rigSmile(vec3 q) {
 		vec3 mc = ${v3(RIG.smile.cheek.move)};
 		d += exp(-dot(b, b)) * vec3(sg * mc.x, -mc.y, mc.z);
 	}
-	return d * k * m.z * rigFront(q);
+	d *= k;
+	if (low > 0.0) {
+		for (int i = 0; i < 2; i++) {
+			float sg = i == 0 ? -1.0 : 1.0;
+			float cx = m.x + sg * m.z;
+			vec2 c = vec2(cx, rigSlit(cx) + ${g(RIG.down.under)} * m.z);
+			vec2 a = (q.xy - c) / (m.z * vec2(${g(RIG.down.round[0])}, ${g(RIG.down.round[1])}));
+			d += low * exp(-dot(a, a)) * ${v3(RIG.down.move)} * vec3(sg, 1.0, 1.0);
+		}
+	}
+	return d * m.z * rigFront(q);
 }
 vec3 rigBrows(vec3 q) {
 	float up = uRig[2].z;
 	float frown = uRig[2].w;
-	if (up == 0.0 && frown <= 0.0) {
+	float sorrow = uRig[14].w;
+	if (up == 0.0 && frown <= 0.0 && sorrow <= 0.0) {
 		return vec3(0.0);
 	}
 	vec3 d = vec3(0.0);
@@ -291,6 +322,10 @@ vec3 rigBrows(vec3 q) {
 		vec2 f = (q.xy - vec2(b.x - sg * ${g(RIG.brow.frown.at)} * b.z, b.y)) / (${g(RIG.brow.frown.round)} * b.z);
 		vec3 mv = ${v3(RIG.brow.frown.move)};
 		d += frown * exp(-dot(f, f)) * vec3(-sg * mv.x, mv.y, mv.z);
+		if (sorrow > 0.0) {
+			vec2 h = (q.xy - vec2(b.x - sg * ${g(RIG.brow.sorrow.at)} * b.z, b.y)) / (${g(RIG.brow.sorrow.round)} * b.z);
+			d += sorrow * exp(-dot(h, h)) * ${v3(RIG.brow.sorrow.move)} * vec3(-sg, 1.0, 1.0);
+		}
 	}
 	return d * rigFront(q);
 }

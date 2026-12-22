@@ -388,6 +388,8 @@ export type FingersOn = {
 	ball?: V3;
 	ballR?: number;
 	near?: boolean;
+	// (Coming onto it or off it: that much on it, 0 to 1 - all, not given.)
+	on?: number;
 };
 const RIGHT = HAND_META.bones.length;
 // (Every man's fingers, every frame: worked out in these, made once.)
@@ -493,6 +495,7 @@ export const poseFingers = (
 		ballR = on.ballR / H;
 	}
 	const near = on?.near === true;
+	const laid = on?.on ?? 1;
 	const rb = HAND_META.restBend;
 	const ends = HAND_META.ends;
 	for (let c = 0; c < 5; c++) {
@@ -552,6 +555,7 @@ export const poseFingers = (
 					continue;
 				}
 				ontoFar = c === 0 || k === 0;
+				const loose = bend;
 				bend = onto(
 					h,
 					T1,
@@ -572,6 +576,9 @@ export const poseFingers = (
 					continue;
 				}
 				bend = Math.max(lim[0], bend - EASED[k]!);
+				if (laid < 1) {
+					bend = loose + (bend - loose) * laid;
+				}
 			}
 			mulTo(T1, bentTo(bend, BENT), m);
 		}
