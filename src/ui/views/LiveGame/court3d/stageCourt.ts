@@ -156,6 +156,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 				);
 			},
 		},
+		moreInTurn: () => partsToAsk(),
 		turned: (n, ms) => {
 			logLine(
 				`staging: ${n} part${n === 1 ? "" : "s"} laid out in ${(ms / 1000).toFixed(1)} s, played out by a fresh builder now`,
@@ -868,6 +869,8 @@ const run = async (
 	// soon as the director is told, however many are.
 	const inTurn = () =>
 		paced && coarseHere() && buildingFirst === 0 && st.watching.size > 0;
+	// (Parts being looked for on this device: about to be asked for.)
+	let reading = 0;
 	// A part staged (`n`: which, for the log) - and its strides, once they
 	// are in.
 	// (`k`, a game's part: put down if the page jumps past it - see nextPart.)
@@ -883,7 +886,9 @@ const run = async (
 		// SAVED ON THIS DEVICE (see savedParts.ts): read back, no worker.
 		if (saved && step === full.step) {
 			const from = performance.now();
+			reading += 1;
 			const had = await savedPart(saved, part);
+			reading -= 1;
 			// (A clip waits for its strides: not without them.)
 			if (had && !st.off && (had.starts || !only)) {
 				const tl = had.tl as Staged;
@@ -1116,7 +1121,7 @@ const run = async (
 	// (Whether it waits for its page to want more of it: see nextPart.)
 	let waiting = false;
 	if (paced) {
-		st.toCome = () => !waiting && askedUpTo < parts.length - 1;
+		st.toCome = () => !waiting && (reading > 0 || askedUpTo < parts.length - 1);
 	}
 	function sideBySide() {
 		if (!paced || st.off) {
@@ -1356,9 +1361,9 @@ const running = new Map<
 // goes to. (Alex's iPhone, 2026-12-21: a builder free 2.4 s before a game's
 // fifth part of twelve was put down as done with, and that part took a fresh
 // one 13.7 s: twice the time a line of the parts round it.)
-const partsToCome = (): boolean =>
-	sideBySideNow() &&
+const partsToAsk = (): boolean =>
 	[...running.values()].some(({ st }) => !st.off && st.toCome?.() === true);
+const partsToCome = (): boolean => sideBySideNow() && partsToAsk();
 
 // (`after`: not begun till then.)
 const begin = (

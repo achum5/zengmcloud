@@ -607,8 +607,13 @@ const movingAt = (tr: Track, t: number) => spotAt(tr, t).moving;
 const crossMoveAt = (tl: CourtTimeline, seg: CrossSegment, t: number) =>
 	crossSample(tl, seg, t, movingAt, (tr, at) => feetApart(tl, tr, at));
 
-export const dribbleContacts = (tl: CourtTimeline, emit: ContactSink) =>
-	eachContact(tl, movingAt, emit, (tr, at) => feetApart(tl, tr, at));
+export const dribbleContacts = (
+	tl: CourtTimeline,
+	emit: ContactSink,
+	from?: number,
+	to?: number,
+) =>
+	eachContact(tl, movingAt, emit, (tr, at) => feetApart(tl, tr, at), from, to);
 
 // (How a bounce of a dribble goes: see bounce.ts.)
 export { DOWN };

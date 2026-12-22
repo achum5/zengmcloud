@@ -31,6 +31,7 @@ import {
 	uploadedCourt,
 	uploadedSkins,
 } from "../../util/replayRealLooks.ts";
+import { realTeamThen } from "../realRosters/realTeamLineage.ts";
 import { getTeamInfoCache } from "../team/getTeamInfoCache.ts";
 import setGameAttributes from "./setGameAttributes.ts";
 import updateMeta from "./updateMeta.ts";
@@ -99,10 +100,12 @@ const nameThen = (
 };
 
 // WHICH OF TEAM INFO'S TEAMS A TEAM WAS IN A PAST SEASON, by the
-// abbreviation the league had for it then: its own - or the one it was
-// before a move (a Seattle season of today's Oklahoma City is Team Info's
-// Seattle, not Oklahoma City named back over it). A team the league renamed
-// is its own, if Team Info has it as itself by then; otherwise nothing.
+// abbreviation the league had for it then, the game's own or Team Info's: the
+// real team its franchise was that season (a Seattle season of today's
+// Oklahoma City is Team Info's Seattle, not Oklahoma City named back over
+// it, and a Washington one of 1980 the Bullets) - or its own, or another Team
+// Info lists under it. A team the league renamed is its own, if Team Info has
+// it as itself by then; otherwise nothing.
 export const srIDThen = (
 	info: RealTeamInfo,
 	srID: string,
@@ -119,7 +122,18 @@ export const srIDThen = (
 		}
 		return abbrevs.get(key);
 	};
-	if (abbrev === undefined || abbrevOf(srID) === abbrev) {
+	if (abbrev === undefined) {
+		return srID;
+	}
+	const real = realTeamThen(srID, season);
+	if (
+		real &&
+		info[real.srID] &&
+		(real.abbrev === abbrev || abbrevOf(real.srID) === abbrev)
+	) {
+		return real.srID;
+	}
+	if (abbrevOf(srID) === abbrev) {
 		return srID;
 	}
 	for (const id of Object.keys(info)) {

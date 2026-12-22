@@ -24,6 +24,10 @@ import {
 	attacks,
 	endX,
 	benchX,
+	CHECK_IN_FRONT,
+	CHECK_IN_Y,
+	pathAt as alongPath,
+	REPORTER_SEAT,
 	BREAK_OFFICIALS,
 	COURT_H,
 	COURT_W,
@@ -143,6 +147,22 @@ export const faceFor = (
 	} finally {
 		Math.random = real;
 	}
+};
+
+// WHO ONE OF THEM IS: a woman or a man (`women`: how many of them are), and
+// the height (inches), weight and face that go together - one roll for all
+// of it, not a man's face on a build picked apart from it.
+const somebody = (
+	seed: string,
+	r: () => number,
+	women: number,
+): Pick<CrewMember, "hgt" | "weight" | "face"> => {
+	const female = r() < women;
+	return {
+		hgt: (female ? 63 : 68) + r() * 7,
+		weight: (female ? 122 : 162) + r() * 45,
+		face: faceFor(seed, female),
+	};
 };
 
 // Clothes, not a uniform: a top, trousers (tights under shorts of the same
@@ -413,9 +433,7 @@ export const crewFor = (
 					x: end === 0 ? -3 - r() * 0.3 : COURT_W + 3 + r() * 0.3,
 					y: y + (r() - 0.5) * 0.5,
 				},
-				hgt: 66 + r() * 8,
-				weight: 150 + r() * 70,
-				face: faceFor(seed, r() < 0.3),
+				...somebody(seed, r, 0.3),
 				dress: dress(
 					PHOTO_TOPS[Math.floor(r() * PHOTO_TOPS.length)]!,
 					PHOTO_PANTS[Math.floor(r() * PHOTO_PANTS.length)]!,
@@ -437,9 +455,7 @@ export const crewFor = (
 			role: "table",
 			team: 0,
 			spot: { x: x + (tr() - 0.5) * 0.4, y: TABLE_SEAT_Y },
-			hgt: 64 + r() * 10,
-			weight: 140 + r() * 80,
-			face: faceFor(seed, r() < 0.35),
+			...somebody(seed, r, 0.35),
 			dress: dress(
 				TABLE_TOPS[Math.floor(r() * TABLE_TOPS.length)]!,
 				"#1c1c20",
@@ -462,9 +478,7 @@ export const crewFor = (
 			role: "media",
 			team: 0,
 			spot: m.at,
-			hgt: 66 + r() * 10,
-			weight: 150 + r() * 60,
-			face: faceFor(seed, r() < 0.4),
+			...somebody(seed, r, 0.4),
 			dress:
 				m.anim === "shootStand"
 					? dress(
@@ -490,9 +504,7 @@ export const crewFor = (
 			role: "mop",
 			team: end,
 			spot: MOP_HOME[end],
-			hgt: 64 + r() * 10,
-			weight: 130 + r() * 50,
-			face: faceFor(seed, r() < 0.4),
+			...somebody(seed, r, 0.4),
 			dress: dress(
 				home?.colors?.[0] ?? "#8c1d40",
 				"#1c1c20",
@@ -511,9 +523,7 @@ export const crewFor = (
 			pid: -97 - t,
 			role: "trainer",
 			team: t,
-			hgt: 66 + r() * 8,
-			weight: 160 + r() * 50,
-			face: faceFor(seed, r() < 0.3),
+			...somebody(seed, r, 0.3),
 			dress: dress(
 				tm?.colors?.[0] ?? "#2a2c31",
 				r() < 0.6 ? "#b9a98a" : "#2b2e35",
@@ -544,45 +554,63 @@ export const crewFor = (
 			),
 		});
 	});
-	// Stood about the floor all game: the sideline reporter by the corner
-	// past the home bench (out of the way of the team going off at the
-	// end), microphone in hand; security at the two far corners, arms
-	// folded; and a camera at each near corner (see staffState).
-	STAFF.forEach((st, n) => {
-		const seed = `staff|${teamKey(home)}|${n}`;
+	// The broadcast's sideline reporter, in her seat next to the home bench,
+	// microphone in hand (see reporterState).
+	{
+		const seed = `reporter|${teamKey(home)}`;
 		const r = makeCourtRng(seed);
 		const suit = SUITS[Math.floor(r() * SUITS.length)]!;
 		out.push({
-			pid: -71 - n,
+			pid: REPORTER_PID,
+			role: "staff",
+			team: 0,
+			spot: REPORTER_SEAT,
+			...somebody(seed, r, 0.75),
+			dress: inCloth(
+				dress(suit, suit, {
+					sleeves: "long",
+					shirt: r() < 0.6 ? "#f2f2ee" : "#e7d6c9",
+					trousers: true,
+					mic: true,
+				}),
+			),
+		});
+	}
+	// Stood about the floor all game: security at the two far corners, arms
+	// folded; and a camera at each near corner (see staffState).
+	STAFF.forEach((st, n) => {
+		const seed = `staff|${teamKey(home)}|${n + 1}`;
+		const r = makeCourtRng(seed);
+		const guard = st.anim === "crossed";
+		out.push({
+			pid: REPORTER_PID - 1 - n,
 			role: "staff",
 			team: 0,
 			spot: st.at,
-			hgt: st.anim === "mic" ? 64 + r() * 6 : 70 + r() * 6,
-			weight: st.anim === "mic" ? 125 + r() * 30 : 200 + r() * 50,
-			face: faceFor(seed, st.anim === "mic" ? r() < 0.75 : r() < 0.15),
-			dress:
-				st.anim === "mic"
-					? dress(suit, suit, {
-							sleeves: "long",
-							shirt: r() < 0.6 ? "#f2f2ee" : "#e7d6c9",
-							mic: true,
-						})
-					: st.anim === "shootStand"
-						? dress(
-								PHOTO_TOPS[Math.floor(r() * PHOTO_TOPS.length)]!,
-								PHOTO_PANTS[Math.floor(r() * PHOTO_PANTS.length)]!,
-								{ sleeves: "short", camera: true },
-							)
-						: dress("#141519", "#141519", { sleeves: "long", plain: true }),
+			...(guard
+				? {
+						hgt: 70 + r() * 6,
+						weight: 200 + r() * 50,
+						face: faceFor(seed, r() < 0.15),
+					}
+				: somebody(seed, r, 0.15)),
+			dress: guard
+				? dress("#141519", "#141519", { sleeves: "long", plain: true })
+				: dress(
+						PHOTO_TOPS[Math.floor(r() * PHOTO_TOPS.length)]!,
+						PHOTO_PANTS[Math.floor(r() * PHOTO_PANTS.length)]!,
+						{ sleeves: "short", camera: true },
+					),
 		});
 	});
 	return out;
 };
 
+// (The sideline reporter's number, the rest of the staff's on down from it.)
+const REPORTER_PID = -71;
 // STAFF ABOUT THE FLOOR, stood where they stand all game, facing the play
 // side of the floor.
 const STAFF: { at: Pt; anim: AnimName }[] = [
-	{ at: { x: COURT_W + 0.8, y: -4.8 }, anim: "mic" },
 	{ at: { x: -6.8, y: -5.2 }, anim: "crossed" },
 	{ at: { x: COURT_W + 6.8, y: -5.2 }, anim: "crossed" },
 	// (The broadcast's own, a camera on his shoulder, at each near corner
@@ -590,19 +618,9 @@ const STAFF: { at: Pt; anim: AnimName }[] = [
 	{ at: { x: -3.6, y: COURT_H - 2.2 }, anim: "shootStand" },
 	{ at: { x: COURT_W + 3.6, y: COURT_H - 2.2 }, anim: "shootStand" },
 ];
-const staffState = (
-	tl: CourtTimeline,
-	t: number,
-	m: CrewMember,
-): PlayerState => {
-	const k = -71 - m.pid;
+const staffState = (m: CrewMember, t: number): PlayerState => {
 	const at = m.spot!;
-	const anim = STAFF[k]!.anim;
-	// (The reporter, out for the interview after the game.)
-	const out = anim === "mic" ? reporterAt(tl, t, m, at) : undefined;
-	if (out) {
-		return out;
-	}
+	const anim = STAFF[REPORTER_PID - 1 - m.pid]!.anim;
 	return {
 		pid: m.pid,
 		team: m.team,
@@ -880,42 +898,94 @@ const danceState = (
 		: st;
 };
 
-// THE SIDELINE REPORTER after the game (see the director's interviewStar):
-// out from her corner across the floor to beside him as he comes over, the
-// microphone out to him through it, and back. (Walking, feet a second.)
+// THE SIDELINE REPORTER: sat in her seat next to the home bench through the
+// game, the microphone down in her lap, watching the ball. After it (see the
+// director's interviewStar) up out of it and across the floor to beside him
+// as he comes over, the microphone out to him through it, and back.
+// (Walking, feet a second; up out of the chair to in front of it, how far -
+// feet - and how long, ms; her head no further round than this, degrees.)
 const REPORTER_PACE = 5.5;
-const reporterAt = (
+const REPORTER_RISE = 1.8;
+const REPORTER_UP = 900;
+const REPORTER_LOOK = 55;
+const REPORTER_SAT: AnimName = "benchLean";
+const reporterState = (
 	tl: CourtTimeline,
 	t: number,
 	m: CrewMember,
-	from: Pt,
-): PlayerState | undefined => {
+	ball: Pt,
+): PlayerState => {
+	const seat = m.spot!;
+	const base = { pid: m.pid, team: m.team, shown: true, z: 0, moving: false };
+	const sat = loopPhase(REPORTER_SAT, t, 0.37);
+	const seated: PlayerState = {
+		...base,
+		x: seat.x,
+		y: seat.y,
+		yaw: Math.PI / 2,
+		anim: REPORTER_SAT,
+		phase: sat,
+		look: clamp(
+			((yawTo(seat, ball) - Math.PI / 2) * 180) / Math.PI,
+			-REPORTER_LOOK,
+			REPORTER_LOOK,
+		),
+	};
 	const iv = tl.interview;
 	if (!iv) {
-		return undefined;
+		return seated;
 	}
 	const spot = { x: iv.at.x + 2.4, y: iv.at.y + 0.5 };
-	const walk = (dist(from, spot) / REPORTER_PACE) * 1000;
-	const in0 = iv.t0 - walk - 600;
-	if (t < in0 || t >= iv.t1 + walk) {
-		return undefined;
-	}
-	const base = { pid: m.pid, team: m.team, shown: true, z: 0 };
-	if (t < in0 + walk || t >= iv.t1) {
-		const back = t >= iv.t1;
-		const [A, B] = back ? [spot, from] : [from, spot];
-		const u = Math.min(1, Math.max(0, (t - (back ? iv.t1 : in0)) / walk));
+	const front = { x: seat.x, y: seat.y + REPORTER_RISE };
+	// (Out past the end of the scorer's table before she turns across.)
+	const way = [front, { x: seat.x, y: CHECK_IN_Y + CHECK_IN_FRONT }, spot];
+	const walk =
+		((dist(way[0]!, way[1]!) + dist(way[1]!, way[2]!)) / REPORTER_PACE) * 1000;
+	const off = iv.t0 - 600 - walk;
+	const home = iv.t1 + walk;
+	const step = (t / 1000) * 0.9;
+	// Up out of her chair, and back down into it.
+	if (t < off || t >= home) {
+		const up =
+			t < off
+				? (t - (off - REPORTER_UP)) / REPORTER_UP
+				: 1 - (t - home) / REPORTER_UP;
+		if (up <= 0) {
+			return seated;
+		}
+		const w = smooth01(up);
+		const back = yawTo(front, seat);
 		return {
-			...base,
-			x: A.x + (B.x - A.x) * u,
-			y: A.y + (B.y - A.y) * u,
-			yaw: yawTo(A, B),
-			anim: "walk",
-			phase: (t / 1000) * 0.9,
-			moving: true,
+			...seated,
+			y: seat.y + REPORTER_RISE * w,
+			yaw: t < off ? Math.PI / 2 : turnToward(Math.PI / 2, back, w),
+			look: seated.look! * (1 - w),
+			from: { anim: "walk", phase: step, w },
 		};
 	}
-	const w = 1 - smooth01((t - in0 - walk) / 300);
+	const walking = (path: Pt[], u: number): PlayerState => {
+		const p = alongPath(path, u);
+		// (Turning into each stretch of it as she comes to it.)
+		const from = alongPath(path, u - 0.02);
+		const to = alongPath(path, u + 0.02);
+		return {
+			...base,
+			x: p.x,
+			y: p.y,
+			yaw: yawTo(from, to),
+			anim: "walk",
+			phase: step,
+			moving: true,
+		};
+	};
+	const there = off + walk;
+	if (t < there) {
+		return walking(way, (t - off) / walk);
+	}
+	if (t >= iv.t1) {
+		return walking(way.toReversed(), (t - iv.t1) / walk);
+	}
+	const w = 1 - smooth01((t - there) / 300);
 	return {
 		...base,
 		x: spot.x,
@@ -924,7 +994,6 @@ const reporterAt = (
 		yaw: yawTo(spot, { x: iv.at.x - 1, y: iv.at.y + 3 }),
 		anim: t < iv.t0 ? "ready" : "micOut",
 		phase: loopPhase("micOut", t, 0.2),
-		moving: false,
 		...(w > 0 ? { from: { anim: "walk", phase: 0, w } } : {}),
 	};
 };
@@ -3548,7 +3617,11 @@ export const crewAt = (
 		} else if (m.role === "mop") {
 			states.push(mopState(tl, t, m));
 		} else if (m.role === "staff") {
-			states.push(staffState(tl, t, m));
+			states.push(
+				m.pid === REPORTER_PID
+					? reporterState(tl, t, m, ball)
+					: staffState(m, t),
+			);
 		} else if (m.role === "trainer") {
 			const st = trainerState(tl, t, m);
 			if (st) {

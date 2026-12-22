@@ -90,6 +90,9 @@ const PAIR_QUIET_MS = 12_000;
 // a fresh worker its code to compile.
 const TURN_FIRST = 3;
 const TURN_GROWS = 4;
+// (The next on its way as the last is laid out - being looked for on this
+// device first, say: waited for this long before they are played out.)
+const TURN_WAIT_MS = 1000;
 type Turn = "laid" | "played";
 let backAt = -Infinity;
 let watching = false;
@@ -189,6 +192,7 @@ export const makeStager = <I, T>({
 	rehearsed,
 	paired,
 	shared,
+	moreInTurn,
 	turned,
 }: {
 	compile: (input: I) => T | Promise<T>;
@@ -216,6 +220,8 @@ export const makeStager = <I, T>({
 	// HALVES. Read as each is sent.)
 	paired?: () => boolean;
 	shared?: Shared<I>;
+	// (Whether more are about to be asked for to do in turn.)
+	moreInTurn?: () => boolean;
 	// (Told as pieces laid out by one worker are given to a fresh one to play
 	// out: how many, after how long - see TURN_FIRST.)
 	turned?: (n: number, ms: number) => void;
@@ -261,6 +267,8 @@ export const makeStager = <I, T>({
 	let turn: Turn = "laid";
 	let turnMost = TURN_FIRST;
 	let turnFrom = 0;
+	// (Waiting for the next: see TURN_WAIT_MS - or waited for already.)
+	let turnWait: ReturnType<typeof setTimeout> | true | undefined;
 	let at: Turn | undefined;
 	let on: number | undefined;
 	let had: I | undefined;
@@ -268,6 +276,9 @@ export const makeStager = <I, T>({
 		if (on !== undefined || waiting.size === 0) {
 			return;
 		}
+		const waited = turnWait === true;
+		clearTimeout(turnWait === true ? undefined : turnWait);
+		turnWait = undefined;
 		let bare: number | undefined;
 		let laid: number | undefined;
 		let many = 0;
@@ -288,6 +299,19 @@ export const makeStager = <I, T>({
 			return;
 		}
 		if (
+			turn === "laid" &&
+			bare === undefined &&
+			many < turnMost &&
+			!waited &&
+			moreInTurn?.()
+		) {
+			turnWait = setTimeout(() => {
+				turnWait = true;
+				nextInTurn();
+			}, TURN_WAIT_MS);
+			return;
+		}
+		if (
 			turn === "played"
 				? laid === undefined
 				: bare === undefined || many >= turnMost
@@ -297,7 +321,7 @@ export const makeStager = <I, T>({
 				turnMost *= TURN_GROWS;
 			} else {
 				turn = "played";
-				turned?.(many, Date.now() - turnFrom);
+				turned?.(many, at === undefined ? 0 : Date.now() - turnFrom);
 			}
 			turnFrom = Date.now();
 		}

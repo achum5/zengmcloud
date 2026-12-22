@@ -8,7 +8,7 @@ import {
 import { cutPaint } from "../cut.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { depthOf, project, topDepth, type Camera } from "../camera.ts";
-import { courtLineOutlines } from "../courtLines.ts";
+import { courtLineOutlines, LINE_W } from "../courtLines.ts";
 import type { Pt3 } from "../geometry.ts";
 import {
 	drawable,
@@ -49,15 +49,61 @@ precision highp float;
 in vec4 vCol;
 in vec2 vUv;
 uniform sampler2D uPic;
-// (All of it in a color, as strong as it is: the court's lines.)
-uniform vec4 uTint;
 out vec4 o;
 void main() {
-	vec4 c = vCol * uTint * texture(uPic, vUv);
+	vec4 c = vCol * texture(uPic, vUv);
 	if (c.a < 0.004) {
 		discard;
 	}
 	o = c;
+}`;
+
+// THE COURT'S LINES, each point of the picture covered by as much of the
+// paint as lies over it: how far it is from the line's middle (feet), and
+// how far one pixel is there, across the line as the picture has it - so an
+// edge is as smooth at any slant, and never the few steps the card's own
+// smoothing has for it (four: a long line lying nearly along the picture's
+// rows went down them in stairs). No thinner than a pixel, far off and
+// nearly edge-on. Its strip laid that much wider than the paint for the
+// edge to fall off in.
+const f = (x: number) => x.toFixed(6);
+// (Pixels past the paint's edge, and never more feet than this.)
+const LINE_ROOM = 1.5;
+const LINE_ROOM_FT = 2;
+const LINE_VERT = `#version 300 es
+// (Its middle there, from it to the edge of the paint, which edge.)
+in vec2 aMid;
+in vec2 aOut;
+in float aSide;
+uniform mat4 uM;
+// (Half the picture, pixels.)
+uniform vec2 uHalf;
+out float vOff;
+vec2 across(vec4 at, vec2 d) {
+	vec4 q = uM * vec4(d, 0.0, 0.0);
+	return (q.xy * at.w - at.xy * q.w) / (at.w * at.w) * uHalf;
+}
+void main() {
+	vec4 at = uM * vec4(aMid + aOut, 0.0, 1.0);
+	float room = 0.1;
+	if (at.w > 0.5) {
+		vec2 n = normalize(aOut);
+		vec2 a = across(at, n);
+		vec2 t = across(at, vec2(-n.y, n.x));
+		float px = abs(a.x * t.y - a.y * t.x) / max(length(t), 1e-6);
+		room = min(${f(LINE_ROOM)} / max(px, 1e-6), ${f(LINE_ROOM_FT)});
+	}
+	vOff = aSide * (${f(LINE_W / 2)} + room);
+	gl_Position = uM * vec4(aMid + aOut * (1.0 + room * ${f(2 / LINE_W)}), 0.0, 1.0);
+}`;
+const LINE_FRAG = `#version 300 es
+precision highp float;
+in float vOff;
+uniform vec4 uTint;
+out vec4 o;
+void main() {
+	float px = max(length(vec2(dFdx(vOff), dFdy(vOff))), 1e-6);
+	o = uTint * clamp((max(${f(LINE_W / 2)}, 0.5 * px) - abs(vOff)) / px + 0.5, 0.0, 1.0);
 }`;
 
 // Each point: where (3), its color (4, as strong as it is), where on its
@@ -92,16 +138,18 @@ export type FloorGl = {
 	pool?: WebGLTexture;
 	// The widest and tallest picture the card takes.
 	most: number;
-	// The court's lines: so many points of paint, then of their middles - a
-	// pro floor's, and a college floor's the first time one is drawn.
+	// The court's lines - a pro floor's, and a college floor's the first
+	// time one is drawn - and the program that draws them.
+	lineProg: Prog;
 	lines: FloorLines;
 	collegeLines?: FloorLines;
 };
-type FloorLines = { vao: WebGLVertexArrayObject; paint: number; all: number };
+type FloorLines = { vao: WebGLVertexArrayObject; n: number };
 
 export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 	const prog = compile(gl, VERT, FRAG);
-	if (!prog) {
+	const lineProg = compile(gl, LINE_VERT, LINE_FRAG);
+	if (!prog || !lineProg) {
 		return undefined;
 	}
 	gl.bindVertexArray(null);
@@ -139,52 +187,46 @@ export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 		pics: new WeakMap(),
 		white,
 		most: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
-		lines: linesOnto(gl, prog),
+		lineProg,
+		lines: linesOnto(gl, lineProg),
 	};
 };
 
-// THE COURT'S LINES (see courtLines.ts): each strip of paint in pieces, a
-// piece from each point to the next - then each line's middle, a hair wide,
-// so one far off and nearly edge-on is still there.
+// The lines (see courtLines.ts): each strip of paint in pieces, a piece from
+// each point to the next.
+const LINE_STRIDE = 5;
 const linesOnto = (
 	gl: WebGL2RenderingContext,
 	prog: Prog,
 	college = false,
 ): FloorLines => {
 	const pts: number[] = [];
-	const at = (p: { x: number; y: number }) =>
-		pts.push(p.x, p.y, 0, 1, 1, 1, 1, 0, 0);
 	for (const { strip, left, right } of courtLineOutlines(college)) {
 		const n = left.length;
+		const at = (i: number, side: 1 | -1) => {
+			const mid = strip.pts[i]!;
+			const edge = (side === 1 ? left : right)[i]!;
+			pts.push(mid.x, mid.y, edge.x - mid.x, edge.y - mid.y, side);
+		};
 		for (let i = 0; i < (strip.closed ? n : n - 1); i++) {
 			const j = (i + 1) % n;
-			for (const p of [left[i]!, left[j]!, right[j]!]) {
-				at(p);
-			}
-			for (const p of [left[i]!, right[j]!, right[i]!]) {
-				at(p);
-			}
-		}
-	}
-	const paint = pts.length / STRIDE;
-	// (Each middle in separate pieces: the end of one line never joined to
-	// the next.)
-	for (const { strip } of courtLineOutlines(college)) {
-		const n = strip.pts.length;
-		for (let i = 0; i < (strip.closed ? n : n - 1); i++) {
-			at(strip.pts[i]!);
-			at(strip.pts[(i + 1) % n]!);
+			at(i, 1);
+			at(j, 1);
+			at(j, -1);
+			at(i, 1);
+			at(j, -1);
+			at(i, -1);
 		}
 	}
 	gl.bindVertexArray(null);
 	const vao = gl.createVertexArray();
 	gl.bindVertexArray(vao);
 	const buf = buffer(gl, new Float32Array(pts));
-	attrib(gl, prog, "aPos", buf, 3, STRIDE * 4, 0);
-	attrib(gl, prog, "aCol", buf, 4, STRIDE * 4, 12);
-	attrib(gl, prog, "aUv", buf, 2, STRIDE * 4, 28);
+	attrib(gl, prog, "aMid", buf, 2, LINE_STRIDE * 4, 0);
+	attrib(gl, prog, "aOut", buf, 2, LINE_STRIDE * 4, 8);
+	attrib(gl, prog, "aSide", buf, 1, LINE_STRIDE * 4, 16);
 	gl.bindVertexArray(null);
-	return { vao, paint, all: pts.length / STRIDE };
+	return { vao, n: pts.length / LINE_STRIDE };
 };
 
 // A picture on the card - once, the first time it is wanted (fine down to
@@ -491,7 +533,6 @@ export const floorDraw = (
 	gl.useProgram(prog.p);
 	gl.uniformMatrix4fv(prog.u("uM"), false, m);
 	gl.uniform1i(prog.u("uPic"), 0);
-	gl.uniform4f(prog.u("uTint"), 1, 1, 1, 1);
 	gl.bindVertexArray(fl.vao);
 	gl.bindBuffer(gl.ARRAY_BUFFER, fl.buf);
 	if (fl.n > fl.room) {
@@ -531,15 +572,18 @@ export const floorDraw = (
 	fl.runs = [];
 };
 
-// The court's lines (see courtLines.ts drawCourtLines), in their color.
+// The court's lines (see courtLines.ts drawCourtLines), in their color
+// - `tested`: behind what stands on the floor nearer the camera, already
+// drawn (the people courtside, the chairs), not over it.
 export const linesDraw = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
 	m: Float32Array,
 	color: string,
 	college = false,
+	tested = false,
 ) => {
-	const { prog } = fl;
+	const prog = fl.lineProg;
 	const lines = college
 		? (fl.collegeLines ??= linesOnto(gl, prog, true))
 		: fl.lines;
@@ -548,18 +592,18 @@ export const linesDraw = (
 	const a = 0.92;
 	gl.useProgram(prog.p);
 	gl.uniformMatrix4fv(prog.u("uM"), false, m);
-	gl.uniform1i(prog.u("uPic"), 0);
-	gl.uniform1f(prog.u("uOn"), 0);
-	gl.activeTexture(gl.TEXTURE0);
-	gl.bindTexture(gl.TEXTURE_2D, fl.white);
+	gl.uniform2f(
+		prog.u("uHalf"),
+		gl.drawingBufferWidth / 2,
+		gl.drawingBufferHeight / 2,
+	);
 	gl.bindVertexArray(lines.vao);
 	gl.uniform4f(prog.u("uTint"), r * a, g * a, b * a, a);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-	gl.depthFunc(gl.ALWAYS);
+	gl.depthFunc(tested ? gl.LEQUAL : gl.ALWAYS);
 	gl.depthMask(false);
-	gl.drawArrays(gl.TRIANGLES, 0, lines.paint);
-	gl.drawArrays(gl.LINES, lines.paint, lines.all - lines.paint);
+	gl.drawArrays(gl.TRIANGLES, 0, lines.n);
 	gl.depthMask(true);
 	gl.depthFunc(gl.LEQUAL);
 	gl.disable(gl.BLEND);

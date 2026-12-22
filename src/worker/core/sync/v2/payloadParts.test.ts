@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import { decompressSerialized, deserializeChangeset } from "../serialize.ts";
-import { firstPart, queuePieces } from "./payloadParts.ts";
+import { firstPart, packPiece, queuePieces } from "./payloadParts.ts";
 import type { SyncChange } from "../changeset.ts";
 
 const record = (pid: number, length: number) => ({
@@ -18,7 +18,7 @@ const record = (pid: number, length: number) => ({
 const unpack = async (serialized: string) =>
 	deserializeChangeset(await decompressSerialized(serialized)).changes;
 
-test("a change that fits goes up whole, as it is", async () => {
+test("a change that fits goes up whole, settings last", async () => {
 	const changes = [
 		{
 			store: "gameAttributes" as any,
@@ -29,9 +29,9 @@ test("a change that fits goes up whole, as it is", async () => {
 		record(1, 5),
 	];
 	const part = await firstPart(changes, 100_000);
-	assert.deepStrictEqual(part.changes, changes);
+	assert.deepStrictEqual(part.changes, [changes[1]!, changes[0]!]);
 	assert.deepStrictEqual(part.rest, []);
-	assert.deepStrictEqual(await unpack(part.serialized), changes);
+	assert.deepStrictEqual(await unpack(part.serialized), part.changes);
 });
 
 test("one record bigger than the limit goes up alone", async () => {
@@ -60,22 +60,73 @@ test("parts stay under the limit and cover every record once", async () => {
 	assert.ok(parts > 1);
 });
 
-test("a change much bigger than a piece is cut into pieces, settings last", () => {
-	const setting = {
-		store: "gameAttributes" as any,
-		id: "season",
-		type: "put" as const,
-		value: { key: "season", value: 2025 },
-	};
+const setting = {
+	store: "gameAttributes" as any,
+	id: "season",
+	type: "put" as const,
+	value: { key: "season", value: 2025 },
+};
+
+test("a change bigger than a piece is cut into pieces, settings last", async () => {
 	const changes = [
 		setting,
 		...Array.from({ length: 30 }, (_, i) => record(i, 20)),
 	];
-	assert.isUndefined(queuePieces(changes, 100_000));
-	const pieces = queuePieces(changes, 1000)!;
+	assert.deepStrictEqual(
+		queuePieces(changes).map((piece) => piece.changes),
+		[changes],
+	);
+	const pieces = queuePieces(changes, { results: 1000, keepsakes: 1000 });
 	assert.ok(pieces.length > 2);
 	for (const piece of pieces.slice(0, -1)) {
-		assert.ok(JSON.stringify(piece).length <= 1000 + 2 * piece.length);
+		assert.ok(JSON.stringify(piece.changes).length <= 1100);
 	}
-	assert.deepStrictEqual(pieces.flat(), [...changes.slice(1), setting]);
+	assert.deepStrictEqual(
+		pieces.flatMap((piece) => piece.changes),
+		[...changes.slice(1), setting],
+	);
+	for (const piece of pieces) {
+		assert.deepStrictEqual(
+			await unpack((await packPiece(piece))!),
+			piece.changes,
+		);
+	}
+	assert.isUndefined(await packPiece(pieces[0]!, 100));
+});
+
+test("a night's results go before its replays, a game still being shown live with its result", () => {
+	const replay = (gid: number, liveAt?: number) => ({
+		store: "liveGamePlayByPlay" as any,
+		id: gid,
+		type: "put" as const,
+		value: { ...record(gid, 20).value, gid, ...(liveAt ? { liveAt } : {}) },
+	});
+	const game = (gid: number) => ({ ...record(gid, 5), store: "games" as any });
+	const changes = [
+		replay(1),
+		game(1),
+		setting,
+		replay(2, 1000),
+		game(2),
+		replay(3),
+		game(3),
+	];
+	const [results, ...keepsakes] = queuePieces(changes, {
+		results: 900,
+		keepsakes: 300,
+	});
+	assert.deepStrictEqual(results!.changes, [
+		changes[1]!,
+		changes[3]!,
+		changes[4]!,
+		changes[6]!,
+		setting,
+	]);
+	assert.deepStrictEqual(
+		keepsakes.map((piece) => [piece.keepsakes, piece.changes]),
+		[
+			[true, [changes[0]!]],
+			[true, [changes[5]!]],
+		],
+	);
 });

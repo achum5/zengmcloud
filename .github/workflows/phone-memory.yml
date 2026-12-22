@@ -24,7 +24,7 @@ jobs:
       matrix:
         run: [1, 2, 3]
         os: [ubuntu-latest]
-        v: [beside-usual, beside-phone, whole-usual]
+        v: [beside-usual, beside-phone]
     env:
       SPORT: basketball
     steps:

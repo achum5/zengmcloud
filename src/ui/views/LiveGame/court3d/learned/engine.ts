@@ -10,6 +10,7 @@
 // All in the engine's own frame: attacking the rim at (5.25, 25), ft, a
 // frame every tenth of a second.
 
+import { apart } from "../apart.ts";
 import {
 	CLOSE_BAND,
 	CLOSE_GONE_BY,
@@ -6670,73 +6671,75 @@ export const playLearned = (
 			let sHip = false;
 			let sHx = 0;
 			let sHy = 0;
-			for (const sc of [scrNext, scrHeld]) {
-				if (sc && sc.s === i && sc.g >= 0 && t < sc.end) {
-					// (Getting there by when it starts, or holding it once
-					// it is set - and if it is due and not set yet, the man
-					// it is on not come to it, still going with him, not
-					// stood waiting: NBA screeners were still coming at 3.5
-					// ft/s as it was set, and gone 0.2 s after; ours, planted
-					// on the spot from when it was due, 0.5 ft/s and 0.6 s.)
-					if (sc.spot) {
-						sgx = sc.spot[0];
-						sgy = sc.spot[1];
-						if (t < sc.at) {
-							// (On his way to it as NBA screeners came to theirs; on
-							// it, their pace: below.)
-							sdi = Math.min(AHEAD, sc.at - t);
-							sStill = sdi;
-							const d = Math.hypot(sgx - x0, sgy - y0);
-							const u = standNext(i);
-							const b = cfg.walkBand ?? WALK_BAND;
-							const by = (v: number) => offCome(sc.at - t, d, v);
-							wkA = d - by(Math.min(1, u + b));
-							wkB = Math.max(0.5, d - by(Math.max(0, u - b)));
-							wkOn = true;
+			apart(() => {
+				for (const sc of [scrNext, scrHeld]) {
+					if (sc && sc.s === i && sc.g >= 0 && t < sc.end) {
+						// (Getting there by when it starts, or holding it once
+						// it is set - and if it is due and not set yet, the man
+						// it is on not come to it, still going with him, not
+						// stood waiting: NBA screeners were still coming at 3.5
+						// ft/s as it was set, and gone 0.2 s after; ours, planted
+						// on the spot from when it was due, 0.5 ft/s and 0.6 s.)
+						if (sc.spot) {
+							sgx = sc.spot[0];
+							sgy = sc.spot[1];
+							if (t < sc.at) {
+								// (On his way to it as NBA screeners came to theirs; on
+								// it, their pace: below.)
+								sdi = Math.min(AHEAD, sc.at - t);
+								sStill = sdi;
+								const d = Math.hypot(sgx - x0, sgy - y0);
+								const u = standNext(i);
+								const b = cfg.walkBand ?? WALK_BAND;
+								const by = (v: number) => offCome(sc.at - t, d, v);
+								wkA = d - by(Math.min(1, u + b));
+								wkB = Math.max(0.5, d - by(Math.max(0, u - b)));
+								wkOn = true;
+							}
+							break;
+						}
+						const set = setFrom[i]! >= sc.at && setFrom[i]! <= t;
+						const due = t >= sc.at && !set;
+						sdi = Math.max(
+							1,
+							Math.min(AHEAD, t < sc.at ? sc.at - t : sc.end - t),
+						);
+						sLeft = t < sc.at ? (sc.at - t - sdi) / 10 : 0;
+						sPace = sc.pace ?? cfg.vmax;
+						sStill = due ? sdi : Math.min(AHEAD, sc.end - t);
+						if (set) {
+							sSet = true;
+							sgx = gen[(setFrom[i]! * 10 + i) * 2]!;
+							sgy = gen[(setFrom[i]! * 10 + i) * 2 + 1]!;
+						} else {
+							// (On the defender's rim side, toward the man it is
+							// for: SCREEN_SPOT.)
+							hipOf(sc.g, sc.u, t + sdi);
+							sgx = hipX;
+							sgy = hipY;
+							sOff = SCREEN_SPOT.r;
+							if (wkW > 0 && sc.u === holder) {
+								// (THE SCREENER GETS THERE, screenCome.ts: as much
+								// nearer it as his draw among NBA men with as long
+								// left and as far to go. Due and not there yet, he
+								// is still coming.)
+								hipOf(sc.g, sc.u, t);
+								const d = Math.hypot(hipX - x0, hipY - y0);
+								walkU[i] =
+									USE_KEEP * walkU[i]! +
+									Math.sqrt(1 - USE_KEEP * USE_KEEP) * walkRng.normal();
+								const u = normalCdf(walkU[i]!);
+								const b = cfg.walkBand ?? WALK_BAND;
+								const ts = due ? AHEAD : sc.at - t;
+								wkA = d - walkBy(ts, d, Math.min(1, u + b));
+								wkB = Math.max(0.5, d - walkBy(ts, d, Math.max(0, u - b)));
+								wkOn = true;
+							}
 						}
 						break;
 					}
-					const set = setFrom[i]! >= sc.at && setFrom[i]! <= t;
-					const due = t >= sc.at && !set;
-					sdi = Math.max(
-						1,
-						Math.min(AHEAD, t < sc.at ? sc.at - t : sc.end - t),
-					);
-					sLeft = t < sc.at ? (sc.at - t - sdi) / 10 : 0;
-					sPace = sc.pace ?? cfg.vmax;
-					sStill = due ? sdi : Math.min(AHEAD, sc.end - t);
-					if (set) {
-						sSet = true;
-						sgx = gen[(setFrom[i]! * 10 + i) * 2]!;
-						sgy = gen[(setFrom[i]! * 10 + i) * 2 + 1]!;
-					} else {
-						// (On the defender's rim side, toward the man it is
-						// for: SCREEN_SPOT.)
-						hipOf(sc.g, sc.u, t + sdi);
-						sgx = hipX;
-						sgy = hipY;
-						sOff = SCREEN_SPOT.r;
-						if (wkW > 0 && sc.u === holder) {
-							// (THE SCREENER GETS THERE, screenCome.ts: as much
-							// nearer it as his draw among NBA men with as long
-							// left and as far to go. Due and not there yet, he
-							// is still coming.)
-							hipOf(sc.g, sc.u, t);
-							const d = Math.hypot(hipX - x0, hipY - y0);
-							walkU[i] =
-								USE_KEEP * walkU[i]! +
-								Math.sqrt(1 - USE_KEEP * USE_KEEP) * walkRng.normal();
-							const u = normalCdf(walkU[i]!);
-							const b = cfg.walkBand ?? WALK_BAND;
-							const ts = due ? AHEAD : sc.at - t;
-							wkA = d - walkBy(ts, d, Math.min(1, u + b));
-							wkB = Math.max(0.5, d - walkBy(ts, d, Math.max(0, u - b)));
-							wkOn = true;
-						}
-					}
-					break;
 				}
-			}
+			});
 			// (A screen set and no plan's: on it as long as it holds.)
 			if (sdi === 0 && setFrom[i]! <= t && t < setEnd[i]!) {
 				sdi = Math.max(1, Math.min(AHEAD, setEnd[i]! - t));
@@ -7001,185 +7004,192 @@ export const playLearned = (
 			let cY = 0;
 			// (A shot coming, and he is to be out on the man who takes it.)
 			let shotOn = false;
-			if (
-				closeW > 0 &&
-				!off[i] &&
-				toRel >= 1 &&
-				((i === S.MU[t * 10 + shooter] && toRel <= CLOSE_TAB[0]!.length) ||
-					(i === onShooter && toRel <= ON_FROM))
-			) {
-				cH = Math.min(AHEAD, toRel);
-				shotOn = true;
-				// (On the shooter - or, the man in on it, on whom he has to be.)
-				const to = i === onShooter ? onTo : shooter;
-				const spot = i === onShooter ? onAt : undefined;
-				const apart = (f: number) =>
-					Math.hypot(
-						gen[(f * 10 + i) * 2]! - (spot?.[0] ?? gen[(f * 10 + to) * 2]!),
-						gen[(f * 10 + i) * 2 + 1]! -
-							(spot?.[1] ?? gen[(f * 10 + to) * 2 + 1]!),
-					);
-				const d0 = apart(t);
-				const vc = (apart(t - 2) - d0) / 0.2;
-				const band = cfg.closeBand ?? CLOSE_BAND;
-				// (His draw wanders, as theirs did: kept CLOSE_KEEP of itself
-				// each decision.)
-				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-				hustle[i] =
-					keepU * hustle[i]! +
-					Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
-				const u = normalCdf(hustle[i]!);
-				const cls = closeClass(
-					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y),
-				);
-				// (At the rim, a man gone by - behind him on his way in -
-				// by how far behind: NBA ones dropped back as they chased.)
-				const g =
-					cls === 1
-						? inWay(
-								gen[(t * 10 + shooter) * 2]!,
-								gen[(t * 10 + shooter) * 2 + 1]!,
-								gen[(t * 10 + i) * 2]!,
-								gen[(t * 10 + i) * 2 + 1]!,
-							)
-						: 0;
-				const tab = g < 0 ? CLOSE_GONE_BY : cls;
-				const col = g < 0 ? g : vc;
-				if (i === onShooter) {
-					// (On to a spot, he may get right on it.)
-					cA = spot ? 0 : ON_CLOSE;
-					cB = Math.max(
-						cA,
-						Math.min(d0 + 1, ON_GOAL + (ON_RUN * (toRel - cH)) / 10),
-					);
-				} else if (
-					holder < 0 &&
-					flight &&
-					flight.to === to &&
-					(cfg.onBallAir ?? 1) > 0
-				) {
-					// (The pass still in the air to him: as the man on any
-					// catcher, by when it lands - no NBA man knew yet that
-					// he would shoot it: onBall.ts ON_BALL_AIR.)
-					const tx = gen[(t * 10 + to) * 2]!;
-					const ty = gen[(t * 10 + to) * 2 + 1]!;
-					const sp = onBallSpot(
-						Math.hypot(tx - RIM_X, ty - RIM_Y),
-						cornerThree(tx, ty, RIM_X, RIM_Y),
-					);
-					cA = d0 + onBallAir(sp, flight.c - t, d0, u - band);
-					cB = d0 + onBallAir(sp, flight.c - t, d0, u + band);
-				} else {
-					cA = d0 + closeBy(toRel, d0, col, u - band, tab);
-					cB = d0 + closeBy(toRel, d0, col, u + band, tab);
-				}
-				cX = spot ? spot[0] : wayAt(to, t + cH, 0);
-				cY = spot ? spot[1] : wayAt(to, t + cH, 1);
-			}
-			let cW = closeW;
-			// THE ROTATION (xOut.ts): a three about to go up with the man on
-			// the shooter still far off him, the next nearest comes out at him
-			// as NBA help did.
-			const xoW = cfg.xOutW ?? closeW;
-			if (
-				cH === 0 &&
-				xoW > 0 &&
-				!off[i] &&
-				toRel >= 1 &&
-				toRel <= CLOSE_TAB[0]!.length &&
-				i !== onShooter &&
-				closeClass(Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y)) === 0
-			) {
-				const m = S.MU[t * 10 + shooter]!;
-				const sx = gen[(t * 10 + shooter) * 2]!;
-				const sy = gen[(t * 10 + shooter) * 2 + 1]!;
-				const from = (j: number, f = t) =>
-					Math.hypot(
-						gen[(f * 10 + j) * 2]! - gen[(f * 10 + shooter) * 2]!,
-						gen[(f * 10 + j) * 2 + 1]! - gen[(f * 10 + shooter) * 2 + 1]!,
-					);
-				let near = -1;
-				for (let j = 0; j < 10; j++) {
-					if (!off[j] && j !== m && (near < 0 || from(j) < from(near))) {
-						near = j;
-					}
-				}
+			apart(() => {
 				if (
-					i !== m &&
-					near === i &&
-					Math.hypot(
-						gen[(t * 10 + m) * 2]! - sx,
-						gen[(t * 10 + m) * 2 + 1]! - sy,
-					) >= XOUT_MU
+					closeW > 0 &&
+					!off[i] &&
+					toRel >= 1 &&
+					((i === S.MU[t * 10 + shooter] && toRel <= CLOSE_TAB[0]!.length) ||
+						(i === onShooter && toRel <= ON_FROM))
 				) {
 					cH = Math.min(AHEAD, toRel);
-					cW = xoW;
 					shotOn = true;
-					const d0 = from(i);
+					// (On the shooter - or, the man in on it, on whom he has to be.)
+					const to = i === onShooter ? onTo : shooter;
+					const spot = i === onShooter ? onAt : undefined;
+					const apart = (f: number) =>
+						Math.hypot(
+							gen[(f * 10 + i) * 2]! - (spot?.[0] ?? gen[(f * 10 + to) * 2]!),
+							gen[(f * 10 + i) * 2 + 1]! -
+								(spot?.[1] ?? gen[(f * 10 + to) * 2 + 1]!),
+						);
+					const d0 = apart(t);
+					const vc = (apart(t - 2) - d0) / 0.2;
+					const band = cfg.closeBand ?? CLOSE_BAND;
+					// (His draw wanders, as theirs did: kept CLOSE_KEEP of itself
+					// each decision.)
 					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
 					hustle[i] =
 						keepU * hustle[i]! +
 						Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
 					const u = normalCdf(hustle[i]!);
-					const band = cfg.closeBand ?? CLOSE_BAND;
-					cA = d0 + xOutBy(toRel, d0, u - band, cH);
-					cB = d0 + xOutBy(toRel, d0, u + band, cH);
-					cX = wayAt(shooter, t + cH, 0);
-					cY = wayAt(shooter, t + cH, 1);
+					const cls = closeClass(
+						Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y),
+					);
+					// (At the rim, a man gone by - behind him on his way in -
+					// by how far behind: NBA ones dropped back as they chased.)
+					const g =
+						cls === 1
+							? inWay(
+									gen[(t * 10 + shooter) * 2]!,
+									gen[(t * 10 + shooter) * 2 + 1]!,
+									gen[(t * 10 + i) * 2]!,
+									gen[(t * 10 + i) * 2 + 1]!,
+								)
+							: 0;
+					const tab = g < 0 ? CLOSE_GONE_BY : cls;
+					const col = g < 0 ? g : vc;
+					if (i === onShooter) {
+						// (On to a spot, he may get right on it.)
+						cA = spot ? 0 : ON_CLOSE;
+						cB = Math.max(
+							cA,
+							Math.min(d0 + 1, ON_GOAL + (ON_RUN * (toRel - cH)) / 10),
+						);
+					} else if (
+						holder < 0 &&
+						flight &&
+						flight.to === to &&
+						(cfg.onBallAir ?? 1) > 0
+					) {
+						// (The pass still in the air to him: as the man on any
+						// catcher, by when it lands - no NBA man knew yet that
+						// he would shoot it: onBall.ts ON_BALL_AIR.)
+						const tx = gen[(t * 10 + to) * 2]!;
+						const ty = gen[(t * 10 + to) * 2 + 1]!;
+						const sp = onBallSpot(
+							Math.hypot(tx - RIM_X, ty - RIM_Y),
+							cornerThree(tx, ty, RIM_X, RIM_Y),
+						);
+						cA = d0 + onBallAir(sp, flight.c - t, d0, u - band);
+						cB = d0 + onBallAir(sp, flight.c - t, d0, u + band);
+					} else {
+						cA = d0 + closeBy(toRel, d0, col, u - band, tab);
+						cB = d0 + closeBy(toRel, d0, col, u + band, tab);
+					}
+					cX = spot ? spot[0] : wayAt(to, t + cH, 0);
+					cY = spot ? spot[1] : wayAt(to, t + cH, 1);
 				}
-			}
+			});
+			let cW = closeW;
+			// THE ROTATION (xOut.ts): a three about to go up with the man on
+			// the shooter still far off him, the next nearest comes out at him
+			// as NBA help did.
+			const xoW = cfg.xOutW ?? closeW;
+			apart(() => {
+				if (
+					cH === 0 &&
+					xoW > 0 &&
+					!off[i] &&
+					toRel >= 1 &&
+					toRel <= CLOSE_TAB[0]!.length &&
+					i !== onShooter &&
+					closeClass(Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y)) === 0
+				) {
+					const m = S.MU[t * 10 + shooter]!;
+					const sx = gen[(t * 10 + shooter) * 2]!;
+					const sy = gen[(t * 10 + shooter) * 2 + 1]!;
+					const from = (j: number, f = t) =>
+						Math.hypot(
+							gen[(f * 10 + j) * 2]! - gen[(f * 10 + shooter) * 2]!,
+							gen[(f * 10 + j) * 2 + 1]! - gen[(f * 10 + shooter) * 2 + 1]!,
+						);
+					let near = -1;
+					for (let j = 0; j < 10; j++) {
+						if (!off[j] && j !== m && (near < 0 || from(j) < from(near))) {
+							near = j;
+						}
+					}
+					if (
+						i !== m &&
+						near === i &&
+						Math.hypot(
+							gen[(t * 10 + m) * 2]! - sx,
+							gen[(t * 10 + m) * 2 + 1]! - sy,
+						) >= XOUT_MU
+					) {
+						cH = Math.min(AHEAD, toRel);
+						cW = xoW;
+						shotOn = true;
+						const d0 = from(i);
+						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+						hustle[i] =
+							keepU * hustle[i]! +
+							Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+						const u = normalCdf(hustle[i]!);
+						const band = cfg.closeBand ?? CLOSE_BAND;
+						cA = d0 + xOutBy(toRel, d0, u - band, cH);
+						cB = d0 + xOutBy(toRel, d0, u + band, cH);
+						cX = wayAt(shooter, t + cH, 0);
+						cY = wayAt(shooter, t + cH, 1);
+					}
+				}
+			});
 			// BACK TO HIS MAN BEFORE THE THROW (recover.ts): the man on the
 			// one it goes to next, in the last 0.4 s before it is thrown, as
 			// NBA men went back at theirs (or, one about to shoot a three off
 			// it, came off him).
 			const rcW = cfg.recoverW ?? closeW;
-			if (
-				rcW > 0 &&
-				!off[i] &&
-				i !== onShooter &&
-				!flight &&
-				holder >= 0 &&
-				plan &&
-				plan.j !== holder &&
-				i === S.MU[t * 10 + plan.j]
-			) {
-				const hx = gen[(t * 10 + holder) * 2]!;
-				const hy = gen[(t * 10 + holder) * 2 + 1]!;
-				const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
-				const toThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t;
-				const shoots = plan.j === shooter && rel - plan.c <= 10;
-				// (One who goes up with it nearer in: closeouts.ts has him.)
+			apart(() => {
 				if (
-					toThrow <= REC_FROM &&
-					(!shoots ||
-						closeClass(Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y)) === 0)
+					rcW > 0 &&
+					!off[i] &&
+					i !== onShooter &&
+					!flight &&
+					holder >= 0 &&
+					plan &&
+					plan.j !== holder &&
+					i === S.MU[t * 10 + plan.j]
 				) {
-					const tx = gen[(t * 10 + plan.j) * 2]!;
-					const ty = gen[(t * 10 + plan.j) * 2 + 1]!;
-					const d0 = Math.hypot(x0 - tx, y0 - ty);
-					if (!shotOn) {
-						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-						hustle[i] =
-							keepU * hustle[i]! +
-							Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+					const hx = gen[(t * 10 + holder) * 2]!;
+					const hy = gen[(t * 10 + holder) * 2 + 1]!;
+					const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
+					const toThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t;
+					const shoots = plan.j === shooter && rel - plan.c <= 10;
+					// (One who goes up with it nearer in: closeouts.ts has him.)
+					if (
+						toThrow <= REC_FROM &&
+						(!shoots ||
+							closeClass(Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y)) ===
+								0)
+					) {
+						const tx = gen[(t * 10 + plan.j) * 2]!;
+						const ty = gen[(t * 10 + plan.j) * 2 + 1]!;
+						const d0 = Math.hypot(x0 - tx, y0 - ty);
+						if (!shotOn) {
+							const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+							hustle[i] =
+								keepU * hustle[i]! +
+								Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+						}
+						const u = normalCdf(hustle[i]!);
+						const band = cfg.closeBand ?? CLOSE_BAND;
+						const cls = recKind(
+							shoots,
+							Math.hypot(tx - RIM_X, ty - RIM_Y),
+							Math.hypot(hx - RIM_X, hy - RIM_Y),
+						);
+						// (Something new to him: not on with the move he was in.)
+						shotOn = true;
+						cH = AHEAD;
+						cW = rcW;
+						cA = Math.max(0, d0 + recBy(cls, toThrow, d0, u - band, cH));
+						cB = Math.max(cA, d0 + recBy(cls, toThrow, d0, u + band, cH));
+						cX = wayAt(plan.j, t + cH, 0);
+						cY = wayAt(plan.j, t + cH, 1);
 					}
-					const u = normalCdf(hustle[i]!);
-					const band = cfg.closeBand ?? CLOSE_BAND;
-					const cls = recKind(
-						shoots,
-						Math.hypot(tx - RIM_X, ty - RIM_Y),
-						Math.hypot(hx - RIM_X, hy - RIM_Y),
-					);
-					// (Something new to him: not on with the move he was in.)
-					shotOn = true;
-					cH = AHEAD;
-					cW = rcW;
-					cA = Math.max(0, d0 + recBy(cls, toThrow, d0, u - band, cH));
-					cB = Math.max(cA, d0 + recBy(cls, toThrow, d0, u + band, cH));
-					cX = wayAt(plan.j, t + cH, 0);
-					cY = wayAt(plan.j, t + cH, 1);
 				}
-			}
+			});
 			// THE COVERAGE CALLED, PLAYED (coverage.ts): the screener's man in
 			// his place in it - and, on a switch or a trap, the man who was on
 			// the ball in his.
@@ -7200,50 +7210,54 @@ export const playLearned = (
 					}
 				}
 			}
-			if (cvK >= 0) {
-				const c = covers[cvK]!;
-				const role = c.sd === i ? 0 : 1;
-				for (let q = 2 * role; q < 2 * role + 2; q++) {
-					c.z[q] =
-						COVER_KEEP * c.z[q]! +
-						Math.sqrt(1 - COVER_KEEP * COVER_KEEP) * coverRng.normal();
+			apart(() => {
+				if (cvK >= 0) {
+					const c = covers[cvK]!;
+					const role = c.sd === i ? 0 : 1;
+					for (let q = 2 * role; q < 2 * role + 2; q++) {
+						c.z[q] =
+							COVER_KEEP * c.z[q]! +
+							Math.sqrt(1 - COVER_KEEP * COVER_KEEP) * coverRng.normal();
+					}
+					const f = t + AHEAD;
+					const pace = (m: number, a: 0 | 1) =>
+						(wayAt(m, f, a) - wayAt(m, f - 2, a)) / 0.2;
+					const own = cfg.coverOwn ?? COVER_OWN;
+					coverPlace(
+						coverXY,
+						c.cov + 5 * role,
+						c.set ? f - c.at : Math.min(AHEAD, f - c.at),
+						wayAt(holder, f, 0),
+						wayAt(holder, f, 1),
+						pace(holder, 0),
+						pace(holder, 1),
+						wayAt(cvK, f, 0),
+						wayAt(cvK, f, 1),
+						pace(cvK, 0),
+						pace(cvK, 1),
+						RIM_X,
+						RIM_Y,
+						c.side,
+						own * c.z[2 * role]!,
+						own * c.z[2 * role + 1]!,
+					);
+					// (No faster there than nearly all of them went.)
+					const dx = coverXY[0]! - x0;
+					const dy = coverXY[1]! - y0;
+					const go = Math.min(
+						1,
+						(COVER_PACE[role]! * AHEAD) /
+							10 /
+							Math.max(1e-6, Math.hypot(dx, dy)),
+					);
+					cH = AHEAD;
+					cW = coverW;
+					cX = x0 + dx * go;
+					cY = y0 + dy * go;
+					cA = 0;
+					cB = COVER_NEAR;
 				}
-				const f = t + AHEAD;
-				const pace = (m: number, a: 0 | 1) =>
-					(wayAt(m, f, a) - wayAt(m, f - 2, a)) / 0.2;
-				const own = cfg.coverOwn ?? COVER_OWN;
-				coverPlace(
-					coverXY,
-					c.cov + 5 * role,
-					c.set ? f - c.at : Math.min(AHEAD, f - c.at),
-					wayAt(holder, f, 0),
-					wayAt(holder, f, 1),
-					pace(holder, 0),
-					pace(holder, 1),
-					wayAt(cvK, f, 0),
-					wayAt(cvK, f, 1),
-					pace(cvK, 0),
-					pace(cvK, 1),
-					RIM_X,
-					RIM_Y,
-					c.side,
-					own * c.z[2 * role]!,
-					own * c.z[2 * role + 1]!,
-				);
-				// (No faster there than nearly all of them went.)
-				const dx = coverXY[0]! - x0;
-				const dy = coverXY[1]! - y0;
-				const go = Math.min(
-					1,
-					(COVER_PACE[role]! * AHEAD) / 10 / Math.max(1e-6, Math.hypot(dx, dy)),
-				);
-				cH = AHEAD;
-				cW = coverW;
-				cX = x0 + dx * go;
-				cY = y0 + dy * go;
-				cA = 0;
-				cB = COVER_NEAR;
-			}
+			});
 			// THE MAN ON THE BALL (onBall.ts): not closing out on a shot, the
 			// man on the one with it - or on the one it is flying to - as far
 			// from him 0.4 s on as NBA men in his place were.
@@ -7263,277 +7277,284 @@ export const playLearned = (
 			let sdA = 0;
 			let sdB = 0;
 			const ob = holder >= 0 ? holder : flight ? flight.to : -1;
-			if (
-				cH === 0 &&
-				obW > 0 &&
-				!off[i] &&
-				ob >= 0 &&
-				i === S.MU[t * 10 + ob]
-			) {
-				cH = AHEAD;
-				cW = obW;
-				const apart = (f: number) =>
-					Math.hypot(
-						gen[(f * 10 + i) * 2]! - gen[(f * 10 + ob) * 2]!,
-						gen[(f * 10 + i) * 2 + 1]! - gen[(f * 10 + ob) * 2 + 1]!,
+			apart(() => {
+				if (
+					cH === 0 &&
+					obW > 0 &&
+					!off[i] &&
+					ob >= 0 &&
+					i === S.MU[t * 10 + ob]
+				) {
+					cH = AHEAD;
+					cW = obW;
+					const apart = (f: number) =>
+						Math.hypot(
+							gen[(f * 10 + i) * 2]! - gen[(f * 10 + ob) * 2]!,
+							gen[(f * 10 + i) * 2 + 1]! - gen[(f * 10 + ob) * 2 + 1]!,
+						);
+					const d0 = apart(t);
+					const vc = (apart(Math.max(0, t - 2)) - d0) / 0.2;
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					hustle[i] =
+						keepU * hustle[i]! +
+						Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+					const u = normalCdf(hustle[i]!);
+					const band = cfg.onBallBand ?? cfg.closeBand ?? CLOSE_BAND;
+					const obX = gen[(t * 10 + ob) * 2]!;
+					const obY = gen[(t * 10 + ob) * 2 + 1]!;
+					const rc = onBallClass(Math.hypot(obX - RIM_X, obY - RIM_Y));
+					// (And for the tables that tell it: the corner.)
+					const spotC = onBallSpot(
+						Math.hypot(obX - RIM_X, obY - RIM_Y),
+						cornerThree(obX, obY, RIM_X, RIM_Y),
 					);
-				const d0 = apart(t);
-				const vc = (apart(Math.max(0, t - 2)) - d0) / 0.2;
-				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-				hustle[i] =
-					keepU * hustle[i]! +
-					Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
-				const u = normalCdf(hustle[i]!);
-				const band = cfg.onBallBand ?? cfg.closeBand ?? CLOSE_BAND;
-				const obX = gen[(t * 10 + ob) * 2]!;
-				const obY = gen[(t * 10 + ob) * 2 + 1]!;
-				const rc = onBallClass(Math.hypot(obX - RIM_X, obY - RIM_Y));
-				// (And for the tables that tell it: the corner.)
-				const spotC = onBallSpot(
-					Math.hypot(obX - RIM_X, obY - RIM_Y),
-					cornerThree(obX, obY, RIM_X, RIM_Y),
-				);
-				const had = t - caughtAt < ON_BALL_HAD ? 0 : 1;
-				if (holder < 0 && flight && (cfg.onBallAir ?? 1) > 0) {
-					// (In the air to him: by when it lands, not his pace.)
-					cA = d0 + onBallAir(spotC, flight.c - t, d0, u - band);
-					cB = d0 + onBallAir(spotC, flight.c - t, d0, u + band);
-				} else {
-					cA = d0 + onBallBy(spotC, had, d0, vc, u - band);
-					cB = d0 + onBallBy(spotC, had, d0, vc, u + band);
-				}
-				// (And at his own place among NBA men on the ball, as he has
-				// been: kept out to it from nearer, or in to it from farther,
-				// no quicker than they backed off or closed.)
-				const pb = cfg.onBallPlace ?? ON_BALL_PLACE_BAND;
-				if (holder >= 0 && pb > 0) {
-					placeU[i] =
-						ON_BALL_KEEP * placeU[i]! +
-						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * placeRng.normal();
-					const v = normalCdf(placeU[i]!);
-					// (Nobody nearer the man with it: he is the one on him.)
-					let on = (cfg.onBallOn ?? 1) > 0;
-					for (let k = 0; on && k < 10; k++) {
-						on =
-							off[k]! ||
-							k === i ||
-							Math.hypot(
-								gen[(t * 10 + k) * 2]! - obX,
-								gen[(t * 10 + k) * 2 + 1]! - obY,
-							) >= d0;
-					}
-					const held = t - caughtAt;
-					const pA = onBallAt(spotC, held, Math.max(0, v - pb), on);
-					const pB = onBallAt(spotC, held, Math.min(1, v + pb), on);
-					if (cB < pA) {
-						cA = cB = Math.max(
-							cB,
-							Math.min(pA, d0 + onBallBy(spotC, had, d0, vc, ON_BALL_PACE)),
-						);
-					} else if (cA > pB) {
-						cA = cB = Math.min(
-							cA,
-							Math.max(pB, d0 + onBallBy(spotC, had, d0, vc, 1 - ON_BALL_PACE)),
-						);
+					const had = t - caughtAt < ON_BALL_HAD ? 0 : 1;
+					if (holder < 0 && flight && (cfg.onBallAir ?? 1) > 0) {
+						// (In the air to him: by when it lands, not his pace.)
+						cA = d0 + onBallAir(spotC, flight.c - t, d0, u - band);
+						cB = d0 + onBallAir(spotC, flight.c - t, d0, u + band);
 					} else {
-						cA = Math.max(cA, pA);
-						cB = Math.min(cB, pB);
+						cA = d0 + onBallBy(spotC, had, d0, vc, u - band);
+						cB = d0 + onBallBy(spotC, had, d0, vc, u + band);
 					}
-				}
-				cX = wayAt(ob, t + cH, 0);
-				cY = wayAt(ob, t + cH, 1);
-				// (Round him: no further than his own draw among NBA men on
-				// the ball, by how fast the man with it is going in - not
-				// the man on a driver to the rim, whom beat.ts has.)
-				// (A screen set on him in play: since when, at the tenth scored.)
-				let scrTau = 0;
-				let scrK = -1;
-				if (holder >= 0) {
-					for (let k = 0; k < 10; k++) {
-						const tau = t + cH - setFrom[k]!;
-						if (
-							setFrom[k]! >= 0 &&
-							setFor[k] === holder &&
-							setOn[k] === i &&
-							t < setTo[k]! &&
-							tau > 0 &&
-							tau <= ON_BALL_SCR_TAU.at(-1)! &&
-							(scrTau === 0 || tau < scrTau)
-						) {
-							scrTau = tau;
-							scrK = k;
+					// (And at his own place among NBA men on the ball, as he has
+					// been: kept out to it from nearer, or in to it from farther,
+					// no quicker than they backed off or closed.)
+					const pb = cfg.onBallPlace ?? ON_BALL_PLACE_BAND;
+					if (holder >= 0 && pb > 0) {
+						placeU[i] =
+							ON_BALL_KEEP * placeU[i]! +
+							Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * placeRng.normal();
+						const v = normalCdf(placeU[i]!);
+						// (Nobody nearer the man with it: he is the one on him.)
+						let on = (cfg.onBallOn ?? 1) > 0;
+						for (let k = 0; on && k < 10; k++) {
+							on =
+								off[k]! ||
+								k === i ||
+								Math.hypot(
+									gen[(t * 10 + k) * 2]! - obX,
+									gen[(t * 10 + k) * 2 + 1]! - obY,
+								) >= d0;
+						}
+						const held = t - caughtAt;
+						const pA = onBallAt(spotC, held, Math.max(0, v - pb), on);
+						const pB = onBallAt(spotC, held, Math.min(1, v + pb), on);
+						if (cB < pA) {
+							cA = cB = Math.max(
+								cB,
+								Math.min(pA, d0 + onBallBy(spotC, had, d0, vc, ON_BALL_PACE)),
+							);
+						} else if (cA > pB) {
+							cA = cB = Math.min(
+								cA,
+								Math.max(
+									pB,
+									d0 + onBallBy(spotC, had, d0, vc, 1 - ON_BALL_PACE),
+								),
+							);
+						} else {
+							cA = Math.max(cA, pA);
+							cB = Math.min(cB, pB);
 						}
 					}
+					cX = wayAt(ob, t + cH, 0);
+					cY = wayAt(ob, t + cH, 1);
+					// (Round him: no further than his own draw among NBA men on
+					// the ball, by how fast the man with it is going in - not
+					// the man on a driver to the rim, whom beat.ts has.)
+					// (A screen set on him in play: since when, at the tenth scored.)
+					let scrTau = 0;
+					let scrK = -1;
+					if (holder >= 0) {
+						for (let k = 0; k < 10; k++) {
+							const tau = t + cH - setFrom[k]!;
+							if (
+								setFrom[k]! >= 0 &&
+								setFor[k] === holder &&
+								setOn[k] === i &&
+								t < setTo[k]! &&
+								tau > 0 &&
+								tau <= ON_BALL_SCR_TAU.at(-1)! &&
+								(scrTau === 0 || tau < scrTau)
+							) {
+								scrTau = tau;
+								scrK = k;
+							}
+						}
+					}
+					if (
+						holder >= 0 &&
+						rnW > 0 &&
+						!(beatM >= 0 && i === beatM) &&
+						scrTau > 0
+					) {
+						// (The screen on him: round him between his draw less and
+						// more ON_BALL_SCR_BAND among NBA men it was set on.)
+						roundU[i] =
+							ON_BALL_KEEP * roundU[i]! +
+							Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * roundRng.normal();
+						const u = normalCdf(roundU[i]!);
+						const b = cfg.onBallScrBand ?? ON_BALL_SCR_BAND;
+						const toRad = (deg: number) =>
+							(Math.min(180, Math.max(0, deg)) * Math.PI) / 180;
+						const und = setUnder[scrK] === 1;
+						const hi = toRad(onBallScr(scrTau, d0, Math.min(1, u + b), und));
+						const lo = toRad(onBallScr(scrTau, d0, Math.max(0, u - b), und));
+						rnOn = true;
+						rnX = cX;
+						rnY = cY;
+						rnCos = Math.cos(hi);
+						rnSin = Math.sin(hi);
+						flOn = true;
+						flCos = Math.cos(lo);
+						flSin = Math.sin(lo);
+					} else if (holder >= 0 && rnW > 0 && !(beatM >= 0 && i === beatM)) {
+						roundU[i] =
+							ON_BALL_KEEP * roundU[i]! +
+							Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * roundRng.normal();
+						const from = cfg.onBallRoundFrom ?? ON_BALL_ROUND_FROM;
+						// (How fast he is going in over the last 0.2 s up to where
+						// the man is scored, as the table was read.)
+						const ft = Math.max(0, t + cH - 2);
+						const vin =
+							t + cH - ft < 1
+								? 0
+								: (Math.hypot(
+										wayAt(ob, ft, 0) - RIM_X,
+										wayAt(ob, ft, 1) - RIM_Y,
+									) -
+										Math.hypot(cX - RIM_X, cY - RIM_Y)) /
+									((t + cH - ft) / 10);
+						const deg = onBallRound(
+							rc,
+							vin,
+							d0,
+							from + (1 - from) * normalCdf(roundU[i]!),
+						);
+						const a = (Math.min(180, Math.max(0, deg)) * Math.PI) / 180;
+						rnOn = true;
+						rnX = cX;
+						rnY = cY;
+						rnCos = Math.cos(a);
+						rnSin = Math.sin(a);
+					}
 				}
-				if (
-					holder >= 0 &&
-					rnW > 0 &&
-					!(beatM >= 0 && i === beatM) &&
-					scrTau > 0
-				) {
-					// (The screen on him: round him between his draw less and
-					// more ON_BALL_SCR_BAND among NBA men it was set on.)
-					roundU[i] =
-						ON_BALL_KEEP * roundU[i]! +
-						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * roundRng.normal();
-					const u = normalCdf(roundU[i]!);
-					const b = cfg.onBallScrBand ?? ON_BALL_SCR_BAND;
-					const toRad = (deg: number) =>
-						(Math.min(180, Math.max(0, deg)) * Math.PI) / 180;
-					const und = setUnder[scrK] === 1;
-					const hi = toRad(onBallScr(scrTau, d0, Math.min(1, u + b), und));
-					const lo = toRad(onBallScr(scrTau, d0, Math.max(0, u - b), und));
-					rnOn = true;
-					rnX = cX;
-					rnY = cY;
-					rnCos = Math.cos(hi);
-					rnSin = Math.sin(hi);
-					flOn = true;
-					flCos = Math.cos(lo);
-					flSin = Math.sin(lo);
-				} else if (holder >= 0 && rnW > 0 && !(beatM >= 0 && i === beatM)) {
-					roundU[i] =
-						ON_BALL_KEEP * roundU[i]! +
-						Math.sqrt(1 - ON_BALL_KEEP * ON_BALL_KEEP) * roundRng.normal();
-					const from = cfg.onBallRoundFrom ?? ON_BALL_ROUND_FROM;
-					// (How fast he is going in over the last 0.2 s up to where
-					// the man is scored, as the table was read.)
-					const ft = Math.max(0, t + cH - 2);
-					const vin =
-						t + cH - ft < 1
-							? 0
-							: (Math.hypot(
-									wayAt(ob, ft, 0) - RIM_X,
-									wayAt(ob, ft, 1) - RIM_Y,
-								) -
-									Math.hypot(cX - RIM_X, cY - RIM_Y)) /
-								((t + cH - ft) / 10);
-					const deg = onBallRound(
-						rc,
-						vin,
-						d0,
-						from + (1 - from) * normalCdf(roundU[i]!),
-					);
-					const a = (Math.min(180, Math.max(0, deg)) * Math.PI) / 180;
-					rnOn = true;
-					rnX = cX;
-					rnY = cY;
-					rnCos = Math.cos(a);
-					rnSin = Math.sin(a);
-				}
-			}
+			});
 			// OVER IT OR UNDER IT (screenRoute.ts): the man a ball screen is
 			// set on - or is coming for, from SCREEN_SIDE.lead tenths before it
 			// is to be set - kept to his side of the screener while near him.
 			const sdW = cfg.screenSideW ?? SCREEN_SIDE.w;
-			if (!off[i] && holder >= 0 && sdW > 0 && cvK < 0) {
-				let sk = -1;
-				let und = false;
-				let tau = 0;
-				for (let k = 0; k < 10; k++) {
-					if (
-						setFrom[k]! >= 0 &&
-						setFrom[k]! <= t &&
-						t < setTo[k]! &&
-						setFor[k] === holder &&
-						setOn[k] === i
-					) {
-						sk = k;
-						und = setUnder[k] === 1;
-						tau = t - setFrom[k]!;
-					}
-				}
-				for (const sc of [scrNext, scrHeld]) {
-					if (
-						sk < 0 &&
-						sc &&
-						sc.u === holder &&
-						sc.g === i &&
-						t >= sc.at - SCREEN_SIDE.lead &&
-						t < sc.end
-					) {
-						sk = sc.s;
-						tau = t - sc.at;
-						if (sc.under === undefined && sc.routeU !== undefined) {
-							sc.under = routeOf(sc.routeU, holder, i, sk, t, tau);
-						}
-						und = sc.under === true;
-					}
-				}
-				// (Or not planned: a mate off the ball coming up on him near the
-				// man with it - over it or under it drawn as he comes, the
-				// screen as far off in time as he is in feet, NBA defenders
-				// meeting the screener about a foot a tenth, 5.5 ft off him 0.6
-				// s before.)
-				if (sk < 0) {
-					const hx = gen[(t * 10 + holder) * 2]!;
-					const hy = gen[(t * 10 + holder) * 2 + 1]!;
-					let kd = SCREEN_SIDE.near;
+			apart(() => {
+				if (!off[i] && holder >= 0 && sdW > 0 && cvK < 0) {
+					let sk = -1;
+					let und = false;
+					let tau = 0;
 					for (let k = 0; k < 10; k++) {
-						if (!off[k] || k === holder) {
-							continue;
-						}
-						const kx = gen[(t * 10 + k) * 2]!;
-						const ky = gen[(t * 10 + k) * 2 + 1]!;
-						const d = Math.hypot(kx - x0, ky - y0);
-						if (d < kd && Math.hypot(kx - hx, ky - hy) < SCR_ON.near) {
-							kd = d;
+						if (
+							setFrom[k]! >= 0 &&
+							setFrom[k]! <= t &&
+							t < setTo[k]! &&
+							setFor[k] === holder &&
+							setOn[k] === i
+						) {
 							sk = k;
+							und = setUnder[k] === 1;
+							tau = t - setFrom[k]!;
 						}
 					}
-					if (sk >= 0) {
-						tau = -Math.round(kd);
-						if (comeT[sk]! < t - SCREEN_SIDE.lead || comeFor[sk] !== holder) {
-							comeU[sk] = routeOf(routeRng.next(), holder, i, sk, t, tau)
-								? 1
-								: 0;
-							comeFor[sk] = holder;
+					for (const sc of [scrNext, scrHeld]) {
+						if (
+							sk < 0 &&
+							sc &&
+							sc.u === holder &&
+							sc.g === i &&
+							t >= sc.at - SCREEN_SIDE.lead &&
+							t < sc.end
+						) {
+							sk = sc.s;
+							tau = t - sc.at;
+							if (sc.under === undefined && sc.routeU !== undefined) {
+								sc.under = routeOf(sc.routeU, holder, i, sk, t, tau);
+							}
+							und = sc.under === true;
 						}
-						comeT[sk] = t;
-						und = comeU[sk] === 1;
 					}
-				}
-				// (Gone under it already, he is done with it: the round of the
-				// man with it has him - ON_BALL_SCR_UNDER.)
-				let done = false;
-				for (let f = Math.max(t0, t - tau - 3); und && f <= t; f++) {
-					const kx = gen[(f * 10 + sk) * 2]!;
-					const ky = gen[(f * 10 + sk) * 2 + 1]!;
-					const gx = gen[(f * 10 + i) * 2]!;
-					const gy = gen[(f * 10 + i) * 2 + 1]!;
-					done ||=
-						Math.hypot(kx - gx, ky - gy) < SCREEN_SIDE.near &&
-						Math.hypot(RIM_X - kx, RIM_Y - ky) -
-							Math.hypot(RIM_X - gx, RIM_Y - gy) >
-							SCREEN_SIDE.under;
-				}
-				if (sk >= 0 && !done && tau <= SIDE_LAST) {
-					const kx = gen[(t * 10 + sk) * 2]!;
-					const ky = gen[(t * 10 + sk) * 2 + 1]!;
-					const nx = wayAt(sk, t + AHEAD, 0);
-					const ny = wayAt(sk, t + AHEAD, 1);
-					if (
-						Math.min(
-							Math.hypot(kx - x0, ky - y0),
-							Math.hypot(nx - x0, ny - y0),
-						) < SCREEN_SIDE.near
-					) {
-						sideU[i] =
-							SCREEN_SIDE.keep * sideU[i]! +
-							Math.sqrt(1 - SCREEN_SIDE.keep * SCREEN_SIDE.keep) *
-								sideRng.normal();
-						const u = normalCdf(sideU[i]!);
-						const b = SCREEN_SIDE.band;
-						const d0 =
+					// (Or not planned: a mate off the ball coming up on him near the
+					// man with it - over it or under it drawn as he comes, the
+					// screen as far off in time as he is in feet, NBA defenders
+					// meeting the screener about a foot a tenth, 5.5 ft off him 0.6
+					// s before.)
+					if (sk < 0) {
+						const hx = gen[(t * 10 + holder) * 2]!;
+						const hy = gen[(t * 10 + holder) * 2 + 1]!;
+						let kd = SCREEN_SIDE.near;
+						for (let k = 0; k < 10; k++) {
+							if (!off[k] || k === holder) {
+								continue;
+							}
+							const kx = gen[(t * 10 + k) * 2]!;
+							const ky = gen[(t * 10 + k) * 2 + 1]!;
+							const d = Math.hypot(kx - x0, ky - y0);
+							if (d < kd && Math.hypot(kx - hx, ky - hy) < SCR_ON.near) {
+								kd = d;
+								sk = k;
+							}
+						}
+						if (sk >= 0) {
+							tau = -Math.round(kd);
+							if (comeT[sk]! < t - SCREEN_SIDE.lead || comeFor[sk] !== holder) {
+								comeU[sk] = routeOf(routeRng.next(), holder, i, sk, t, tau)
+									? 1
+									: 0;
+								comeFor[sk] = holder;
+							}
+							comeT[sk] = t;
+							und = comeU[sk] === 1;
+						}
+					}
+					// (Gone under it already, he is done with it: the round of the
+					// man with it has him - ON_BALL_SCR_UNDER.)
+					let done = false;
+					for (let f = Math.max(t0, t - tau - 3); und && f <= t; f++) {
+						const kx = gen[(f * 10 + sk) * 2]!;
+						const ky = gen[(f * 10 + sk) * 2 + 1]!;
+						const gx = gen[(f * 10 + i) * 2]!;
+						const gy = gen[(f * 10 + i) * 2 + 1]!;
+						done ||=
+							Math.hypot(kx - gx, ky - gy) < SCREEN_SIDE.near &&
 							Math.hypot(RIM_X - kx, RIM_Y - ky) -
-							Math.hypot(RIM_X - x0, RIM_Y - y0);
-						sdOn = true;
-						sdR = Math.hypot(RIM_X - nx, RIM_Y - ny);
-						sdA = sideNext(und, tau, d0, Math.max(0, u - b));
-						sdB = sideNext(und, tau, d0, Math.min(1, u + b));
+								Math.hypot(RIM_X - gx, RIM_Y - gy) >
+								SCREEN_SIDE.under;
+					}
+					if (sk >= 0 && !done && tau <= SIDE_LAST) {
+						const kx = gen[(t * 10 + sk) * 2]!;
+						const ky = gen[(t * 10 + sk) * 2 + 1]!;
+						const nx = wayAt(sk, t + AHEAD, 0);
+						const ny = wayAt(sk, t + AHEAD, 1);
+						if (
+							Math.min(
+								Math.hypot(kx - x0, ky - y0),
+								Math.hypot(nx - x0, ny - y0),
+							) < SCREEN_SIDE.near
+						) {
+							sideU[i] =
+								SCREEN_SIDE.keep * sideU[i]! +
+								Math.sqrt(1 - SCREEN_SIDE.keep * SCREEN_SIDE.keep) *
+									sideRng.normal();
+							const u = normalCdf(sideU[i]!);
+							const b = SCREEN_SIDE.band;
+							const d0 =
+								Math.hypot(RIM_X - kx, RIM_Y - ky) -
+								Math.hypot(RIM_X - x0, RIM_Y - y0);
+							sdOn = true;
+							sdR = Math.hypot(RIM_X - nx, RIM_Y - ny);
+							sdA = sideNext(und, tau, d0, Math.max(0, u - b));
+							sdB = sideNext(und, tau, d0, Math.min(1, u + b));
+						}
 					}
 				}
-			}
+			});
 			const scr =
 				(scrNext && scrNext.s === i) ||
 				(scrHeld && scrHeld.s === i) ||
@@ -7551,364 +7572,379 @@ export const playLearned = (
 			const helped = inNow[i]! >= 0 && inHelp(inNow[i]!) < IN_HELP.length;
 			const planned = WPA[i]! <= t && t < WPD[i]!;
 			let wayOff = false;
-			if (
-				cH === 0 &&
-				inW > 0 &&
-				inNow[i]! >= 0 &&
-				!goal &&
-				sdi === 0 &&
-				!(offOf[i] && offRuns) &&
-				(!planned || helped) &&
-				!scr
-			) {
-				wayOff = planned;
-				const row = inNow[i]!;
-				behindU[i] =
-					IN_KEEP * behindU[i]! +
-					Math.sqrt(1 - IN_KEEP * IN_KEEP) * behindRng.normal();
-				const u = normalCdf(behindU[i]!);
-				// (To the spot beside the rim, on the side he is on.)
-				cX = RIM_X + IN_X;
-				cY = RIM_Y + (y0 >= RIM_Y ? IN_Y : -IN_Y);
-				const r = Math.hypot(x0 - cX, y0 - cY);
-				cH = AHEAD;
-				cW = inW;
-				// (How fast he is going in at it already.)
-				const was = Math.max(0, t - 2) * 10 + i;
-				const v =
-					(Math.hypot(gen[was * 2]! - cX, gen[was * 2 + 1]! - cY) - r) / 0.2;
-				cA = r + inBy(row, r, v, u - IN_BAND);
-				cB = r + inBy(row, r, v, u + IN_BAND);
-				// (And he keeps the room off the man with it that NBA mates cutting
-				// in did, letting him come: inRoom.)
-				const d = Math.hypot(
-					x0 - gen[(t * 10 + holder) * 2]!,
-					y0 - gen[(t * 10 + holder) * 2 + 1]!,
-				);
-				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-				mateU[i] =
-					keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
-				hfOn = true;
-				hfX = wayAt(holder, t + AHEAD, 0);
-				hfY = wayAt(holder, t + AHEAD, 1);
-				hfR = Math.min(
-					IN_CAP,
-					Math.max(0, d + inRoom(row, rimFrom(t, i), d, normalCdf(mateU[i]!))),
-				);
-			}
+			apart(() => {
+				if (
+					cH === 0 &&
+					inW > 0 &&
+					inNow[i]! >= 0 &&
+					!goal &&
+					sdi === 0 &&
+					!(offOf[i] && offRuns) &&
+					(!planned || helped) &&
+					!scr
+				) {
+					wayOff = planned;
+					const row = inNow[i]!;
+					behindU[i] =
+						IN_KEEP * behindU[i]! +
+						Math.sqrt(1 - IN_KEEP * IN_KEEP) * behindRng.normal();
+					const u = normalCdf(behindU[i]!);
+					// (To the spot beside the rim, on the side he is on.)
+					cX = RIM_X + IN_X;
+					cY = RIM_Y + (y0 >= RIM_Y ? IN_Y : -IN_Y);
+					const r = Math.hypot(x0 - cX, y0 - cY);
+					cH = AHEAD;
+					cW = inW;
+					// (How fast he is going in at it already.)
+					const was = Math.max(0, t - 2) * 10 + i;
+					const v =
+						(Math.hypot(gen[was * 2]! - cX, gen[was * 2 + 1]! - cY) - r) / 0.2;
+					cA = r + inBy(row, r, v, u - IN_BAND);
+					cB = r + inBy(row, r, v, u + IN_BAND);
+					// (And he keeps the room off the man with it that NBA mates cutting
+					// in did, letting him come: inRoom.)
+					const d = Math.hypot(
+						x0 - gen[(t * 10 + holder) * 2]!,
+						y0 - gen[(t * 10 + holder) * 2 + 1]!,
+					);
+					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+					mateU[i] =
+						keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
+					hfOn = true;
+					hfX = wayAt(holder, t + AHEAD, 0);
+					hfY = wayAt(holder, t + AHEAD, 1);
+					hfR = Math.min(
+						IN_CAP,
+						Math.max(
+							0,
+							d + inRoom(row, rimFrom(t, i), d, normalCdf(mateU[i]!)),
+						),
+					);
+				}
+			});
 			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
 			// nearer him - or the man a pass is flying to - 0.4 s on than his
 			// own share of NBA mates who stood as far from him were. Not one in
 			// a screen; one with a catch or his shot to get to still gets there.
 			const mtW = cfg.mateW ?? MATE_W;
 			const mx = holder >= 0 ? holder : flight ? flight.to : -1;
-			if (cH === 0 && mtW > 0 && off[i] && mx >= 0 && i !== mx && !scr) {
-				const hx = gen[(t * 10 + mx) * 2]!;
-				const hy = gen[(t * 10 + mx) * 2 + 1]!;
-				const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
-				if (hr >= MATE_RIM[0]! && hr < MATE_RIM.at(-1)!) {
-					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-					mateU[i] =
-						keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
-					const b = Math.max(0, t - 2) * 10 + mx;
-					const hx2 = gen[b * 2]!;
-					const hy2 = gen[b * 2 + 1]!;
-					let toThrow = Infinity;
-					if (plan && i === plan.j && !flight) {
-						const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
-						toThrow = Math.max(
-							0,
-							plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t,
-						);
-					}
-					const d0 = Math.hypot(x0 - hx, y0 - hy);
-					cX = wayAt(mx, t + AHEAD, 0);
-					cY = wayAt(mx, t + AHEAD, 1);
-					let fl = Math.min(
-						MATE_CAP[mateClass(hr)]!,
-						roomFloor(
-							roomWho(
-								helpPace(
-									(Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2,
-									Math.hypot(hx - hx2, hy - hy2) / 0.2,
+			apart(() => {
+				if (cH === 0 && mtW > 0 && off[i] && mx >= 0 && i !== mx && !scr) {
+					const hx = gen[(t * 10 + mx) * 2]!;
+					const hy = gen[(t * 10 + mx) * 2 + 1]!;
+					const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
+					if (hr >= MATE_RIM[0]! && hr < MATE_RIM.at(-1)!) {
+						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+						mateU[i] =
+							keepU * mateU[i]! +
+							Math.sqrt(1 - keepU * keepU) * mateRng.normal();
+						const b = Math.max(0, t - 2) * 10 + mx;
+						const hx2 = gen[b * 2]!;
+						const hy2 = gen[b * 2 + 1]!;
+						let toThrow = Infinity;
+						if (plan && i === plan.j && !flight) {
+							const dP = Math.hypot(plan.lx - hx, plan.ly - hy);
+							toThrow = Math.max(
+								0,
+								plan.c - Math.max(flightFrames(dP), airLeast(dP)) - t,
+							);
+						}
+						const d0 = Math.hypot(x0 - hx, y0 - hy);
+						cX = wayAt(mx, t + AHEAD, 0);
+						cY = wayAt(mx, t + AHEAD, 1);
+						let fl = Math.min(
+							MATE_CAP[mateClass(hr)]!,
+							roomFloor(
+								roomWho(
+									helpPace(
+										(Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2,
+										Math.hypot(hx - hx2, hy - hy2) / 0.2,
+									),
+									toThrow,
+									holder < 0,
+									flight?.from === i,
 								),
-								toThrow,
-								holder < 0,
-								flight?.from === i,
+								mateClass(hr),
+								d0,
+								normalCdf(mateU[i]!),
 							),
-							mateClass(hr),
-							d0,
-							normalCdf(mateU[i]!),
-						),
-					);
-					// (No quicker about than NBA mates went: ROOM_TURN.)
-					const w = Math.max(0, t - 2) * 10 + i;
-					fl = Math.min(
-						fl,
-						d0 +
-							roomTurn(
-								(d0 - Math.hypot(gen[w * 2]! - hx2, gen[w * 2 + 1]! - hy2)) /
-									0.2,
-							),
-					);
-					if (goal) {
+						);
+						// (No quicker about than NBA mates went: ROOM_TURN.)
+						const w = Math.max(0, t - 2) * 10 + i;
 						fl = Math.min(
 							fl,
-							Math.hypot(goal[0] - cX, goal[1] - cY) +
-								(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+							d0 +
+								roomTurn(
+									(d0 - Math.hypot(gen[w * 2]! - hx2, gen[w * 2 + 1]! - hy2)) /
+										0.2,
+								),
 						);
-					}
-					// (Only if he could be inside it by then.)
-					if (d0 < fl + cfg.vmax * 0.4) {
-						cH = AHEAD;
-						cW = mtW;
-						cA = fl;
-						cB = Infinity;
+						if (goal) {
+							fl = Math.min(
+								fl,
+								Math.hypot(goal[0] - cX, goal[1] - cY) +
+									(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+							);
+						}
+						// (Only if he could be inside it by then.)
+						if (d0 < fl + cfg.vmax * 0.4) {
+							cH = AHEAD;
+							cW = mtW;
+							cA = fl;
+							cB = Infinity;
+						}
 					}
 				}
-			}
+			});
 			// ROOM OFF THE BALL (offRoom.ts): no nearer a mate who hasn't it
 			// either than the draw for the two of them among NBA pairs - not in
 			// a screen together, called or on; of them all, the one he would
 			// otherwise come farthest inside.
 			const orW = cfg.offRoomW ?? OFF_ROOM_W;
 			let roomOn = false;
-			if (
-				!hfOn &&
-				orW > 0 &&
-				off[i] &&
-				mx >= 0 &&
-				i !== mx &&
-				inNow[i]! < 0 &&
-				!scr &&
-				t >= 2
-			) {
-				const at = t * 20;
-				const was = at - 40;
-				const gx = x0 + (x0 - gen[was + 2 * i]!) * (AHEAD / 2);
-				const gy = y0 + (y0 - gen[was + 2 * i + 1]!) * (AHEAD / 2);
-				let most = 0;
-				for (let j = 0; j < 10; j++) {
-					if (
-						!off[j] ||
-						j === i ||
-						j === mx ||
-						inNow[j]! >= 0 ||
-						offOf[i]?.sc.s === j ||
-						offOf[j]?.sc.s === i
-					) {
-						continue;
-					}
-					const d = Math.hypot(
-						x0 - gen[at + 2 * j]!,
-						y0 - gen[at + 2 * j + 1]!,
-					);
-					if (d >= OFF_ROOM_FAR) {
-						continue;
-					}
-					const pair = Math.min(i, j) * 10 + Math.max(i, j);
-					if (roomAt[pair] !== t) {
-						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-						roomU[pair] =
-							keepU * roomU[pair]! +
-							Math.sqrt(1 - keepU * keepU) * roomRng.normal();
-						roomAt[pair] = t;
-					}
-					const opens =
-						(d -
-							Math.hypot(
-								gen[was + 2 * i]! - gen[was + 2 * j]!,
-								gen[was + 2 * i + 1]! - gen[was + 2 * j + 1]!,
-							)) /
-						0.2;
-					const jx = wayAt(j, t + AHEAD, 0);
-					const jy = wayAt(j, t + AHEAD, 1);
-					let fl = offRoom(d, opens, normalCdf(roomU[pair]!));
-					if (goal) {
-						fl = Math.min(
-							fl,
-							Math.hypot(goal[0] - jx, goal[1] - jy) +
-								(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+			apart(() => {
+				if (
+					!hfOn &&
+					orW > 0 &&
+					off[i] &&
+					mx >= 0 &&
+					i !== mx &&
+					inNow[i]! < 0 &&
+					!scr &&
+					t >= 2
+				) {
+					const at = t * 20;
+					const was = at - 40;
+					const gx = x0 + (x0 - gen[was + 2 * i]!) * (AHEAD / 2);
+					const gy = y0 + (y0 - gen[was + 2 * i + 1]!) * (AHEAD / 2);
+					let most = 0;
+					for (let j = 0; j < 10; j++) {
+						if (
+							!off[j] ||
+							j === i ||
+							j === mx ||
+							inNow[j]! >= 0 ||
+							offOf[i]?.sc.s === j ||
+							offOf[j]?.sc.s === i
+						) {
+							continue;
+						}
+						const d = Math.hypot(
+							x0 - gen[at + 2 * j]!,
+							y0 - gen[at + 2 * j + 1]!,
 						);
-					}
-					const inside = fl - Math.hypot(gx - jx, gy - jy);
-					if (inside > most) {
-						most = inside;
-						roomOn = true;
-						hfOn = true;
-						hfX = jx;
-						hfY = jy;
-						hfR = fl;
+						if (d >= OFF_ROOM_FAR) {
+							continue;
+						}
+						const pair = Math.min(i, j) * 10 + Math.max(i, j);
+						if (roomAt[pair] !== t) {
+							const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+							roomU[pair] =
+								keepU * roomU[pair]! +
+								Math.sqrt(1 - keepU * keepU) * roomRng.normal();
+							roomAt[pair] = t;
+						}
+						const opens =
+							(d -
+								Math.hypot(
+									gen[was + 2 * i]! - gen[was + 2 * j]!,
+									gen[was + 2 * i + 1]! - gen[was + 2 * j + 1]!,
+								)) /
+							0.2;
+						const jx = wayAt(j, t + AHEAD, 0);
+						const jy = wayAt(j, t + AHEAD, 1);
+						let fl = offRoom(d, opens, normalCdf(roomU[pair]!));
+						if (goal) {
+							fl = Math.min(
+								fl,
+								Math.hypot(goal[0] - jx, goal[1] - jy) +
+									(MATE_REACH * Math.max(0, dueAt - t - AHEAD)) / 10,
+							);
+						}
+						const inside = fl - Math.hypot(gx - jx, gy - jy);
+						if (inside > most) {
+							most = inside;
+							roomOn = true;
+							hfOn = true;
+							hfX = jx;
+							hfY = jy;
+							hfR = fl;
+						}
 					}
 				}
-			}
+			});
 			// THE ROTATION BEHIND THE HELP (rotate.ts): a man whose own
 			// defender has gone to help is taken by the nearest other one
 			// (not his, not the man on the ball) as NBA defenders in his
 			// place took him.
 			const rtW = cfg.rotateW ?? HELP_W;
 			let rotating = false;
-			if (cH === 0 && rtW > 0 && !off[i] && holder >= 0 && !flight) {
-				const onB = S.MU[t * 10 + holder]!;
-				let open = -1;
-				let openD = Infinity;
-				if (i !== onB && rimFrom(t, holder) < HELP_RIM.at(-1)!) {
-					for (let o = 0; o < 10; o++) {
-						if (!off[o] || o === holder) {
-							continue;
-						}
-						const m = S.MU[t * 10 + o]!;
-						if (
-							m === i ||
-							m === onB ||
-							manApart(t, m, holder) >= ROT_HELP ||
-							manApart(t, m, o) < ROT_OPEN
-						) {
-							continue;
-						}
-						// (He is the nearest of the rest to him.)
-						const d = manApart(t, i, o);
-						let nearest = true;
-						for (let j = 0; j < 10; j++) {
+			apart(() => {
+				if (cH === 0 && rtW > 0 && !off[i] && holder >= 0 && !flight) {
+					const onB = S.MU[t * 10 + holder]!;
+					let open = -1;
+					let openD = Infinity;
+					if (i !== onB && rimFrom(t, holder) < HELP_RIM.at(-1)!) {
+						for (let o = 0; o < 10; o++) {
+							if (!off[o] || o === holder) {
+								continue;
+							}
+							const m = S.MU[t * 10 + o]!;
 							if (
-								!off[j] &&
-								j !== i &&
-								j !== m &&
-								j !== onB &&
-								manApart(t, j, o) < d
+								m === i ||
+								m === onB ||
+								manApart(t, m, holder) >= ROT_HELP ||
+								manApart(t, m, o) < ROT_OPEN
 							) {
-								nearest = false;
-								break;
+								continue;
+							}
+							// (He is the nearest of the rest to him.)
+							const d = manApart(t, i, o);
+							let nearest = true;
+							for (let j = 0; j < 10; j++) {
+								if (
+									!off[j] &&
+									j !== i &&
+									j !== m &&
+									j !== onB &&
+									manApart(t, j, o) < d
+								) {
+									nearest = false;
+									break;
+								}
+							}
+							if (nearest && d < openD) {
+								open = o;
+								openD = d;
 							}
 						}
-						if (nearest && d < openD) {
-							open = o;
-							openD = d;
+					}
+					if (open >= 0) {
+						rotU[i] =
+							ROT_KEEP * rotU[i]! +
+							Math.sqrt(1 - ROT_KEEP * ROT_KEEP) * rotRng.normal();
+						const u = normalCdf(rotU[i]!);
+						const band = cfg.helpBand ?? HELP_BAND;
+						// (His own man: whom the matchup has him on.)
+						let own = -1;
+						for (let o = 0; o < 10; o++) {
+							if (off[o] && S.MU[t * 10 + o] === i) {
+								own = o;
+							}
 						}
+						const oFt = own >= 0 ? manApart(t, i, own) : Infinity;
+						const rFt = rimFrom(t, open);
+						cH = AHEAD;
+						cW = rtW;
+						cA = Math.max(
+							0,
+							openD + rotBy(oFt, rFt, openD, Math.max(0, u - band), cH),
+						);
+						cB = Math.max(
+							cA,
+							openD + rotBy(oFt, rFt, openD, Math.min(1, u + band), cH),
+						);
+						cX = wayAt(open, t + cH, 0);
+						cY = wayAt(open, t + cH, 1);
+						rotating = true;
 					}
 				}
-				if (open >= 0) {
-					rotU[i] =
-						ROT_KEEP * rotU[i]! +
-						Math.sqrt(1 - ROT_KEEP * ROT_KEEP) * rotRng.normal();
-					const u = normalCdf(rotU[i]!);
-					const band = cfg.helpBand ?? HELP_BAND;
-					// (His own man: whom the matchup has him on.)
-					let own = -1;
-					for (let o = 0; o < 10; o++) {
-						if (off[o] && S.MU[t * 10 + o] === i) {
-							own = o;
-						}
-					}
-					const oFt = own >= 0 ? manApart(t, i, own) : Infinity;
-					const rFt = rimFrom(t, open);
-					cH = AHEAD;
-					cW = rtW;
-					cA = Math.max(
-						0,
-						openD + rotBy(oFt, rFt, openD, Math.max(0, u - band), cH),
-					);
-					cB = Math.max(
-						cA,
-						openD + rotBy(oFt, rFt, openD, Math.min(1, u + band), cH),
-					);
-					cX = wayAt(open, t + cH, 0);
-					cY = wayAt(open, t + cH, 1);
-					rotating = true;
-				}
-			}
+			});
 			// HELP STAYS HOME (helpRoom.ts): a defender off the ball no nearer
 			// the man with it 0.4 s on than his own share of NBA help were,
 			// for how far his own man is from him and whether the man with it
 			// is still, on the move or coming in - till he goes up in close.
 			// (One rotating too: at the man left open, that far off the ball.)
 			const hpW = cfg.helpW ?? HELP_W;
-			if (
-				(cH === 0 || rotating) &&
-				hpW > 0 &&
-				!off[i] &&
-				holder >= 0 &&
-				i !== S.MU[t * 10 + holder] &&
-				!(
-					holder === shooter &&
-					toRel <= HELP_SHOT &&
-					Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y) < HELP_SHOT_R
-				)
-			) {
-				const hx = gen[(t * 10 + holder) * 2]!;
-				const hy = gen[(t * 10 + holder) * 2 + 1]!;
-				const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
-				if (hr >= HELP_RIM[0]! && hr < HELP_RIM.at(-1)!) {
-					const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-					helpU[i] =
-						keepU * helpU[i]! + Math.sqrt(1 - keepU * keepU) * helpRng.normal();
-					const m = S.MU[t * 10 + i]!;
-					const hx2 = gen[(Math.max(0, t - 2) * 10 + holder) * 2]!;
-					const hy2 = gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]!;
-					const vin = (Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2;
-					// (Still, on the move or coming in at the rim.)
-					const pace = helpPace(vin, Math.hypot(hx - hx2, hy - hy2) / 0.2);
-					const mFrom = Math.hypot(
-						gen[(t * 10 + m) * 2]! - hx,
-						gen[(t * 10 + m) * 2 + 1]! - hy,
-					);
-					// (By who the ball goes to next: his own man, and when it
-					// is to be thrown him.)
-					const w = helpWho(throwTo(m, t));
-					const u = normalCdf(helpU[i]!);
-					const band = cfg.helpBand ?? HELP_BAND;
-					const cls = helpClass(hr);
-					const bx = wayAt(holder, t + AHEAD, 0);
-					const by = wayAt(holder, t + AHEAD, 1);
-					// (From where he is (helpMove): as far from where the man
-					// with it will be as he would be if he stood, and how fast
-					// he has been going off him - coming in, less than 0.)
-					const stand = Math.hypot(x0 - bx, y0 - by);
-					const t2 = Math.max(0, t - 2);
-					const goOut =
-						t - t2 < 1
-							? 0
-							: (Math.hypot(x0 - hx, y0 - hy) -
-									Math.hypot(
-										gen[(t2 * 10 + i) * 2]! - hx,
-										gen[(t2 * 10 + i) * 2 + 1]! - hy,
-									)) /
-								((t - t2) / 10);
-					const z = helpRank(w, cls, pace, mFrom, stand);
-					// (No nearer him than his own place among NBA help in his
-					// place - and from nearer, back out to it no faster than
-					// NBA help so placed backed off.)
-					const fl = helpAt(w, cls, pace, mFrom, Math.max(0, u - band));
-					const back = Math.min(
-						fl,
-						stand + helpMove(w, cls, pace, z, goOut, HELP_PACE),
-					);
-					if (rotating) {
-						hfOn = true;
-						hfX = bx;
-						hfY = by;
-						hfR = back;
-					} else {
-						cH = AHEAD;
-						cW = hpW;
-						cX = bx;
-						cY = by;
-						cA = Math.max(
-							0,
-							stand + helpMove(w, cls, pace, z, goOut, Math.max(0, u - band)),
+			apart(() => {
+				if (
+					(cH === 0 || rotating) &&
+					hpW > 0 &&
+					!off[i] &&
+					holder >= 0 &&
+					i !== S.MU[t * 10 + holder] &&
+					!(
+						holder === shooter &&
+						toRel <= HELP_SHOT &&
+						Math.hypot(S.spot[0] - RIM_X, S.spot[1] - RIM_Y) < HELP_SHOT_R
+					)
+				) {
+					const hx = gen[(t * 10 + holder) * 2]!;
+					const hy = gen[(t * 10 + holder) * 2 + 1]!;
+					const hr = Math.hypot(hx - RIM_X, hy - RIM_Y);
+					if (hr >= HELP_RIM[0]! && hr < HELP_RIM.at(-1)!) {
+						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+						helpU[i] =
+							keepU * helpU[i]! +
+							Math.sqrt(1 - keepU * keepU) * helpRng.normal();
+						const m = S.MU[t * 10 + i]!;
+						const hx2 = gen[(Math.max(0, t - 2) * 10 + holder) * 2]!;
+						const hy2 = gen[(Math.max(0, t - 2) * 10 + holder) * 2 + 1]!;
+						const vin = (Math.hypot(hx2 - RIM_X, hy2 - RIM_Y) - hr) / 0.2;
+						// (Still, on the move or coming in at the rim.)
+						const pace = helpPace(vin, Math.hypot(hx - hx2, hy - hy2) / 0.2);
+						const mFrom = Math.hypot(
+							gen[(t * 10 + m) * 2]! - hx,
+							gen[(t * 10 + m) * 2 + 1]! - hy,
 						);
-						cB = Math.max(
-							cA,
-							stand + helpMove(w, cls, pace, z, goOut, Math.min(1, u + band)),
+						// (By who the ball goes to next: his own man, and when it
+						// is to be thrown him.)
+						const w = helpWho(throwTo(m, t));
+						const u = normalCdf(helpU[i]!);
+						const band = cfg.helpBand ?? HELP_BAND;
+						const cls = helpClass(hr);
+						const bx = wayAt(holder, t + AHEAD, 0);
+						const by = wayAt(holder, t + AHEAD, 1);
+						// (From where he is (helpMove): as far from where the man
+						// with it will be as he would be if he stood, and how fast
+						// he has been going off him - coming in, less than 0.)
+						const stand = Math.hypot(x0 - bx, y0 - by);
+						const t2 = Math.max(0, t - 2);
+						const goOut =
+							t - t2 < 1
+								? 0
+								: (Math.hypot(x0 - hx, y0 - hy) -
+										Math.hypot(
+											gen[(t2 * 10 + i) * 2]! - hx,
+											gen[(t2 * 10 + i) * 2 + 1]! - hy,
+										)) /
+									((t - t2) / 10);
+						const z = helpRank(w, cls, pace, mFrom, stand);
+						// (No nearer him than his own place among NBA help in his
+						// place - and from nearer, back out to it no faster than
+						// NBA help so placed backed off.)
+						const fl = helpAt(w, cls, pace, mFrom, Math.max(0, u - band));
+						const back = Math.min(
+							fl,
+							stand + helpMove(w, cls, pace, z, goOut, HELP_PACE),
 						);
-						if (cB < fl) {
-							cA = cB = Math.max(cB, back);
+						if (rotating) {
+							hfOn = true;
+							hfX = bx;
+							hfY = by;
+							hfR = back;
 						} else {
-							cA = Math.max(cA, fl);
+							cH = AHEAD;
+							cW = hpW;
+							cX = bx;
+							cY = by;
+							cA = Math.max(
+								0,
+								stand + helpMove(w, cls, pace, z, goOut, Math.max(0, u - band)),
+							);
+							cB = Math.max(
+								cA,
+								stand + helpMove(w, cls, pace, z, goOut, Math.min(1, u + band)),
+							);
+							if (cB < fl) {
+								cA = cB = Math.max(cB, back);
+							} else {
+								cA = Math.max(cA, fl);
+							}
 						}
 					}
 				}
-			}
+			});
 			// HIS PLACE OFF THE BALL (place.ts): a defender on a man without it
 			// no farther out of his place between his man, the ball and the rim
 			// 0.4 s on than his own share of NBA defenders were - not one with
@@ -7920,55 +7956,57 @@ export const playLearned = (
 			let plX = 0;
 			let plY = 0;
 			let plR = 0;
-			if (
-				plW > 0 &&
-				!off[i] &&
-				holder >= 0 &&
-				!shotOn &&
-				!rotating &&
-				cvK < 0 &&
-				i !== S.MU[t * 10 + holder]
-			) {
-				const own = S.MU[t * 10 + i]!;
-				if (own >= 0 && own !== holder) {
-					outU[i] =
-						PLACE_KEEP * outU[i]! +
-						Math.sqrt(1 - PLACE_KEEP * PLACE_KEEP) * outRng.normal();
-					const px = gen[(t * 10 + own) * 2]! - RIM_X;
-					const py = gen[(t * 10 + own) * 2 + 1]! - RIM_Y;
-					const bx = gen[(t * 10 + holder) * 2]! - RIM_X;
-					const by = gen[(t * 10 + holder) * 2 + 1]! - RIM_Y;
-					const row = placeRow(px, py, bx, by);
-					const a = row[0]! / 100;
-					const b = row[1]! / 100;
-					const now = Math.hypot(
-						x0 - RIM_X - a * px - b * bx,
-						y0 - RIM_Y - a * py - b * by,
-					);
-					plOn = true;
-					plX =
-						(1 - a - b) * RIM_X +
-						a * wayAt(own, t + AHEAD, 0) +
-						b * wayAt(holder, t + AHEAD, 0);
-					plY =
-						(1 - a - b) * RIM_Y +
-						a * wayAt(own, t + AHEAD, 1) +
-						b * wayAt(holder, t + AHEAD, 1);
-					// (Farther out of it when his man is the one it goes to next:
-					// the ball went where the help had come from.)
-					plR = Math.max(
-						nextPlace(
-							own === shooter && !!plan && rel - plan.c <= 10,
-							throwTo(own, t),
-						) *
-							placeOut(
-								row,
-								normalCdf(outU[i]!) + (cfg.placeBand ?? PLACE_BAND),
-							),
-						placeBack(now),
-					);
+			apart(() => {
+				if (
+					plW > 0 &&
+					!off[i] &&
+					holder >= 0 &&
+					!shotOn &&
+					!rotating &&
+					cvK < 0 &&
+					i !== S.MU[t * 10 + holder]
+				) {
+					const own = S.MU[t * 10 + i]!;
+					if (own >= 0 && own !== holder) {
+						outU[i] =
+							PLACE_KEEP * outU[i]! +
+							Math.sqrt(1 - PLACE_KEEP * PLACE_KEEP) * outRng.normal();
+						const px = gen[(t * 10 + own) * 2]! - RIM_X;
+						const py = gen[(t * 10 + own) * 2 + 1]! - RIM_Y;
+						const bx = gen[(t * 10 + holder) * 2]! - RIM_X;
+						const by = gen[(t * 10 + holder) * 2 + 1]! - RIM_Y;
+						const row = placeRow(px, py, bx, by);
+						const a = row[0]! / 100;
+						const b = row[1]! / 100;
+						const now = Math.hypot(
+							x0 - RIM_X - a * px - b * bx,
+							y0 - RIM_Y - a * py - b * by,
+						);
+						plOn = true;
+						plX =
+							(1 - a - b) * RIM_X +
+							a * wayAt(own, t + AHEAD, 0) +
+							b * wayAt(holder, t + AHEAD, 0);
+						plY =
+							(1 - a - b) * RIM_Y +
+							a * wayAt(own, t + AHEAD, 1) +
+							b * wayAt(holder, t + AHEAD, 1);
+						// (Farther out of it when his man is the one it goes to next:
+						// the ball went where the help had come from.)
+						plR = Math.max(
+							nextPlace(
+								own === shooter && !!plan && rel - plan.c <= 10,
+								throwTo(own, t),
+							) *
+								placeOut(
+									row,
+									normalCdf(outU[i]!) + (cfg.placeBand ?? PLACE_BAND),
+								),
+							placeBack(now),
+						);
+					}
 				}
-			}
+			});
 			// OFF THE MAN IT GOES TO NEXT (nextOff.ts): in the 3 s before the
 			// throw his man leaves him as NBA men did - till he goes back at
 			// him for it (recover.ts), above.
@@ -7978,61 +8016,63 @@ export const playLearned = (
 			let nxY = 0;
 			let nxA = 0;
 			let nxB = 0;
-			if (
-				nxW > 0 &&
-				!off[i] &&
-				!shotOn &&
-				!rotating &&
-				holder >= 0 &&
-				plan &&
-				plan.j !== holder &&
-				i === S.MU[t * 10 + plan.j]! &&
-				i !== S.MU[t * 10 + holder]
-			) {
-				const to = throwTo(plan.j, t);
-				if (to <= NEXT_TO.at(-1)!) {
-					nextU[i] =
-						NEXT_KEEP * nextU[i]! +
-						Math.sqrt(1 - NEXT_KEEP * NEXT_KEEP) * nextRng.normal();
-					const u = normalCdf(nextU[i]!);
-					const shoots = plan.j === shooter && rel - plan.c <= 10;
-					const cx = shoots ? S.spot[0]! : plan.lx;
-					const cy = shoots ? S.spot[1]! : plan.ly;
-					const kd = nextKind(
-						shoots,
-						Math.hypot(cx - RIM_X, cy - RIM_Y),
-						cornerThree(cx, cy, RIM_X, RIM_Y),
-					);
-					const d0 = manApart(t, i, plan.j);
-					nxOn = true;
-					nxX = wayAt(plan.j, t + AHEAD, 0);
-					nxY = wayAt(plan.j, t + AHEAD, 1);
-					nxA = Math.max(0, d0 + nextBy(kd, to, d0, u - NEXT_BAND));
-					nxB = Math.max(nxA, d0 + nextBy(kd, to, d0, u + NEXT_BAND));
-					// (And at his own place among them by then, however many steps
-					// it took: out to it from nearer, in from farther.)
-					const at = normalCdf(outU[i]!);
-					const pA = nextAt(kd, to, at - NEXT_BAND);
-					const pB = nextAt(kd, to, at + NEXT_BAND);
-					if (nxB < pA) {
-						nxA = nxB = Math.max(
-							nxB,
-							Math.min(pA, d0 + nextBy(kd, to, d0, NEXT_PACE)),
+			apart(() => {
+				if (
+					nxW > 0 &&
+					!off[i] &&
+					!shotOn &&
+					!rotating &&
+					holder >= 0 &&
+					plan &&
+					plan.j !== holder &&
+					i === S.MU[t * 10 + plan.j]! &&
+					i !== S.MU[t * 10 + holder]
+				) {
+					const to = throwTo(plan.j, t);
+					if (to <= NEXT_TO.at(-1)!) {
+						nextU[i] =
+							NEXT_KEEP * nextU[i]! +
+							Math.sqrt(1 - NEXT_KEEP * NEXT_KEEP) * nextRng.normal();
+						const u = normalCdf(nextU[i]!);
+						const shoots = plan.j === shooter && rel - plan.c <= 10;
+						const cx = shoots ? S.spot[0]! : plan.lx;
+						const cy = shoots ? S.spot[1]! : plan.ly;
+						const kd = nextKind(
+							shoots,
+							Math.hypot(cx - RIM_X, cy - RIM_Y),
+							cornerThree(cx, cy, RIM_X, RIM_Y),
 						);
-					} else if (nxA > pB) {
-						nxA = nxB = Math.max(
-							0,
-							Math.min(
-								nxA,
-								Math.max(pB, d0 + nextBy(kd, to, d0, 1 - NEXT_PACE)),
-							),
-						);
-					} else {
-						nxA = Math.max(nxA, pA);
-						nxB = Math.min(nxB, pB);
+						const d0 = manApart(t, i, plan.j);
+						nxOn = true;
+						nxX = wayAt(plan.j, t + AHEAD, 0);
+						nxY = wayAt(plan.j, t + AHEAD, 1);
+						nxA = Math.max(0, d0 + nextBy(kd, to, d0, u - NEXT_BAND));
+						nxB = Math.max(nxA, d0 + nextBy(kd, to, d0, u + NEXT_BAND));
+						// (And at his own place among them by then, however many steps
+						// it took: out to it from nearer, in from farther.)
+						const at = normalCdf(outU[i]!);
+						const pA = nextAt(kd, to, at - NEXT_BAND);
+						const pB = nextAt(kd, to, at + NEXT_BAND);
+						if (nxB < pA) {
+							nxA = nxB = Math.max(
+								nxB,
+								Math.min(pA, d0 + nextBy(kd, to, d0, NEXT_PACE)),
+							);
+						} else if (nxA > pB) {
+							nxA = nxB = Math.max(
+								0,
+								Math.min(
+									nxA,
+									Math.max(pB, d0 + nextBy(kd, to, d0, 1 - NEXT_PACE)),
+								),
+							);
+						} else {
+							nxA = Math.max(nxA, pA);
+							nxB = Math.min(nxB, pB);
+						}
 					}
 				}
-			}
+			});
 			// THE DRIVE AND THE KICK (driveLate.ts): the man with it who is
 			// to pass it, his move done, as far in from his catch as his own
 			// share of NBA passers of his kind were that long before the
@@ -8041,86 +8081,90 @@ export const playLearned = (
 			// second of it) gone in as far as theirs, no further; any other no
 			// further in. Never pushed back out from where he is.
 			const dlW = cfg.driveLateW ?? DRIVE_LATE_W;
-			if (
-				cH === 0 &&
-				dlW > 0 &&
-				off[i] &&
-				i === holder &&
-				plan &&
-				plan.j !== i &&
-				!flight &&
-				!(t < offAt[i]!) &&
-				Number.isFinite(caughtAt)
-			) {
-				const dP = Math.hypot(
-					plan.lx - gen[(t * 10 + i) * 2]!,
-					plan.ly - gen[(t * 10 + i) * 2 + 1]!,
-				);
-				const tThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP));
-				const inNow =
-					caughtR -
-					Math.hypot(
-						gen[(t * 10 + i) * 2]! - RIM_X,
-						gen[(t * 10 + i) * 2 + 1]! - RIM_Y,
+			apart(() => {
+				if (
+					cH === 0 &&
+					dlW > 0 &&
+					off[i] &&
+					i === holder &&
+					plan &&
+					plan.j !== i &&
+					!flight &&
+					!(t < offAt[i]!) &&
+					Number.isFinite(caughtAt)
+				) {
+					const dP = Math.hypot(
+						plan.lx - gen[(t * 10 + i) * 2]!,
+						plan.ly - gen[(t * 10 + i) * 2 + 1]!,
 					);
-				const tau = Math.max(0, tThrow - t - AHEAD);
-				const held = t + AHEAD - caughtAt;
-				const u = normalCdf(lateU[i]!);
-				if (plan.j === shooter && jumper && rel - plan.c <= 10) {
-					const b = cfg.driveKickBand ?? DRIVE_KICK_BAND;
-					cA =
+					const tThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP));
+					const inNow =
 						caughtR -
-						Math.max(
-							inNow,
-							driveKick(0, caughtR, tau, held, Math.min(1, u + b)),
+						Math.hypot(
+							gen[(t * 10 + i) * 2]! - RIM_X,
+							gen[(t * 10 + i) * 2 + 1]! - RIM_Y,
 						);
-					cB = caughtR - driveKick(0, caughtR, tau, held, Math.max(0, u - b));
-				} else {
-					cA = caughtR - Math.max(inNow, driveKick(1, caughtR, tau, held, u));
-					cB = Infinity;
+					const tau = Math.max(0, tThrow - t - AHEAD);
+					const held = t + AHEAD - caughtAt;
+					const u = normalCdf(lateU[i]!);
+					if (plan.j === shooter && jumper && rel - plan.c <= 10) {
+						const b = cfg.driveKickBand ?? DRIVE_KICK_BAND;
+						cA =
+							caughtR -
+							Math.max(
+								inNow,
+								driveKick(0, caughtR, tau, held, Math.min(1, u + b)),
+							);
+						cB = caughtR - driveKick(0, caughtR, tau, held, Math.max(0, u - b));
+					} else {
+						cA = caughtR - Math.max(inNow, driveKick(1, caughtR, tau, held, u));
+						cB = Infinity;
+					}
+					cH = AHEAD;
+					cW = dlW;
+					cX = RIM_X;
+					cY = RIM_Y;
 				}
-				cH = AHEAD;
-				cW = dlW;
-				cX = RIM_X;
-				cY = RIM_Y;
-			}
+			});
 			// THE WAY TO THE SHOOTER (OPEN_LANE): the man with it and the
 			// shooter it is to go to, as the throw comes, each keeping the way
 			// between them clear of the defenders as they are going.
 			const OL = OL0;
 			let olD = 0;
 			let olO = -1;
-			if (
-				OL.w > 0 &&
-				plan &&
-				plan.j === shooter &&
-				holder >= 0 &&
-				holder !== shooter &&
-				!flight &&
-				(i === holder || i === shooter)
-			) {
-				const dP = Math.hypot(
-					plan.lx - gen[(t * 10 + holder) * 2]!,
-					plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
-				);
-				const tThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP));
-				if (tThrow - t <= OL.lead) {
-					olD = Math.max(1, Math.min(AHEAD, tThrow - t));
-					olO = i === holder ? shooter : holder;
-					const f = t + olD;
-					olAx = wayAt(olO, f, 0);
-					olAy = wayAt(olO, f, 1);
-					let q = 0;
-					for (let m = 0; m < 10; m++) {
-						if (!off[m]) {
-							olDx[q] = wayAt(m, f, 0);
-							olDy[q] = wayAt(m, f, 1);
-							q++;
+			apart(() => {
+				if (
+					OL.w > 0 &&
+					plan &&
+					plan.j === shooter &&
+					holder >= 0 &&
+					holder !== shooter &&
+					!flight &&
+					(i === holder || i === shooter)
+				) {
+					const dP = Math.hypot(
+						plan.lx - gen[(t * 10 + holder) * 2]!,
+						plan.ly - gen[(t * 10 + holder) * 2 + 1]!,
+					);
+					const tThrow = plan.c - Math.max(flightFrames(dP), airLeast(dP));
+					if (tThrow - t <= OL.lead) {
+						olD = Math.max(1, Math.min(AHEAD, tThrow - t));
+						olO = i === holder ? shooter : holder;
+						const f = t + olD;
+						olAx = wayAt(olO, f, 0);
+						olAy = wayAt(olO, f, 1);
+						let q = 0;
+						for (let m = 0; m < 10; m++) {
+							if (!off[m]) {
+								olDx[q] = wayAt(m, f, 0);
+								olDy[q] = wayAt(m, f, 1);
+								q++;
+							}
 						}
+						olN = q;
 					}
-					olN = q;
 				}
-			}
+			});
 			// THE LINE (onBall.ts): the defender nearest the way from the man
 			// with it to the rim as far off it 0.4 s on as the nearest NBA man
 			// to it was.
@@ -8130,54 +8174,56 @@ export const playLearned = (
 			let lB = 0;
 			let lX = 0;
 			let lY = 0;
-			if (lnW > 0 && !off[i] && holder >= 0 && cvK < 0) {
-				const hx = gen[(t * 10 + holder) * 2]!;
-				const hy = gen[(t * 10 + holder) * 2 + 1]!;
-				const r = Math.hypot(hx - RIM_X, hy - RIM_Y);
-				if (r >= LINE_FROM && r <= LINE_TO) {
-					// (The nearest to it at tenth f, and who.)
-					let who = -1;
-					const coverAt = (f: number) => {
-						const ax = gen[(f * 10 + holder) * 2]!;
-						const ay = gen[(f * 10 + holder) * 2 + 1]!;
-						let best = Infinity;
-						for (let j = 0; j < 10; j++) {
-							if (!off[j]) {
-								const e = offLine(
-									gen[(f * 10 + j) * 2]!,
-									gen[(f * 10 + j) * 2 + 1]!,
-									ax,
-									ay,
-									RIM_X,
-									RIM_Y,
-								);
-								if (e < best) {
-									best = e;
-									who = j;
+			apart(() => {
+				if (lnW > 0 && !off[i] && holder >= 0 && cvK < 0) {
+					const hx = gen[(t * 10 + holder) * 2]!;
+					const hy = gen[(t * 10 + holder) * 2 + 1]!;
+					const r = Math.hypot(hx - RIM_X, hy - RIM_Y);
+					if (r >= LINE_FROM && r <= LINE_TO) {
+						// (The nearest to it at tenth f, and who.)
+						let who = -1;
+						const coverAt = (f: number) => {
+							const ax = gen[(f * 10 + holder) * 2]!;
+							const ay = gen[(f * 10 + holder) * 2 + 1]!;
+							let best = Infinity;
+							for (let j = 0; j < 10; j++) {
+								if (!off[j]) {
+									const e = offLine(
+										gen[(f * 10 + j) * 2]!,
+										gen[(f * 10 + j) * 2 + 1]!,
+										ax,
+										ay,
+										RIM_X,
+										RIM_Y,
+									);
+									if (e < best) {
+										best = e;
+										who = j;
+									}
 								}
 							}
+							return best;
+						};
+						const c0 = coverAt(t);
+						if (who === i && Number.isFinite(c0)) {
+							const c2 = coverAt(Math.max(0, t - 2));
+							const vc = Number.isFinite(c2) ? (c2 - c0) / 0.2 : 0;
+							const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+							lineU[i] =
+								keepU * lineU[i]! +
+								Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
+							const u = normalCdf(lineU[i]!);
+							const band = cfg.lineBand ?? cfg.closeBand ?? CLOSE_BAND;
+							const rc = lineClass(r);
+							lA = c0 + lineBy(rc, c0, vc, u - band);
+							lB = c0 + lineBy(rc, c0, vc, u + band);
+							lX = wayAt(holder, t + AHEAD, 0);
+							lY = wayAt(holder, t + AHEAD, 1);
+							lineOn = true;
 						}
-						return best;
-					};
-					const c0 = coverAt(t);
-					if (who === i && Number.isFinite(c0)) {
-						const c2 = coverAt(Math.max(0, t - 2));
-						const vc = Number.isFinite(c2) ? (c2 - c0) / 0.2 : 0;
-						const keepU = cfg.closeKeep ?? CLOSE_KEEP;
-						lineU[i] =
-							keepU * lineU[i]! +
-							Math.sqrt(1 - keepU * keepU) * hustleRng.normal();
-						const u = normalCdf(lineU[i]!);
-						const band = cfg.lineBand ?? cfg.closeBand ?? CLOSE_BAND;
-						const rc = lineClass(r);
-						lA = c0 + lineBy(rc, c0, vc, u - band);
-						lB = c0 + lineBy(rc, c0, vc, u + band);
-						lX = wayAt(holder, t + AHEAD, 0);
-						lY = wayAt(holder, t + AHEAD, 1);
-						lineOn = true;
 					}
 				}
-			}
+			});
 			// THE SCREEN USED (screenUse.ts): the man with it, a screen for
 			// him coming or set and in play, covering as much ground in the
 			// next 0.4 s as his own draw among NBA men at that point of one -
@@ -8206,148 +8252,154 @@ export const playLearned = (
 			let uiY = 0;
 			let uiA = 0;
 			let uiB = 0;
-			if (
-				usW > 0 &&
-				off[i] &&
-				i === holder &&
-				(i !== shooter || rel - t > USE_SHOT_LAST) &&
-				!flight
-			) {
-				let tau = -1;
-				// (And whose it is.)
-				let usK = -1;
-				for (let k = 0; k < 10; k++) {
-					const f = t - scrLast[k]!;
-					if (scrFor[k] === i && f < USE_AFTER.length && (tau < 0 || f < tau)) {
-						tau = f;
-						usK = k;
-					}
-				}
-				let kg = Infinity;
-				// (And how long till the one planned for him.)
-				let ts = 0;
+			apart(() => {
 				if (
-					tau < 0 &&
-					scrNext &&
-					scrNext.u === i &&
-					t < scrNext.at &&
-					scrNext.g >= 0
+					usW > 0 &&
+					off[i] &&
+					i === holder &&
+					(i !== shooter || rel - t > USE_SHOT_LAST) &&
+					!flight
 				) {
-					kg = Math.hypot(
-						gen[(t * 10 + scrNext.s) * 2]! - gen[(t * 10 + scrNext.g) * 2]!,
-						gen[(t * 10 + scrNext.s) * 2 + 1]! -
-							gen[(t * 10 + scrNext.g) * 2 + 1]!,
-					);
-					usK = scrNext.s;
-					ts = scrNext.at - t;
-				}
-				// (None planned for him: the mate nearest the defender nearest
-				// him, if closing on that defender.)
-				let come = false;
-				if (tau < 0 && kg === Infinity) {
-					const ix = gen[(t * 10 + i) * 2]!;
-					const iy = gen[(t * 10 + i) * 2 + 1]!;
-					let g = -1;
-					let gd = Infinity;
-					for (let d = 0; d < 10; d++) {
-						if (!off[d]) {
-							const e = Math.hypot(
-								gen[(t * 10 + d) * 2]! - ix,
-								gen[(t * 10 + d) * 2 + 1]! - iy,
-							);
-							if (e < gd) {
-								gd = e;
-								g = d;
-							}
-						}
-					}
-					const gap = (f: number, k: number) =>
-						Math.hypot(
-							gen[(f * 10 + k) * 2]! - gen[(f * 10 + g) * 2]!,
-							gen[(f * 10 + k) * 2 + 1]! - gen[(f * 10 + g) * 2 + 1]!,
-						);
-					let kb = Infinity;
-					let was = Infinity;
-					let kn = -1;
+					let tau = -1;
+					// (And whose it is.)
+					let usK = -1;
 					for (let k = 0; k < 10; k++) {
-						if (off[k] && k !== i) {
-							const e = gap(t, k);
-							if (e < kb) {
-								kb = e;
-								was = gap(t - 2, k);
-								kn = k;
+						const f = t - scrLast[k]!;
+						if (
+							scrFor[k] === i &&
+							f < USE_AFTER.length &&
+							(tau < 0 || f < tau)
+						) {
+							tau = f;
+							usK = k;
+						}
+					}
+					let kg = Infinity;
+					// (And how long till the one planned for him.)
+					let ts = 0;
+					if (
+						tau < 0 &&
+						scrNext &&
+						scrNext.u === i &&
+						t < scrNext.at &&
+						scrNext.g >= 0
+					) {
+						kg = Math.hypot(
+							gen[(t * 10 + scrNext.s) * 2]! - gen[(t * 10 + scrNext.g) * 2]!,
+							gen[(t * 10 + scrNext.s) * 2 + 1]! -
+								gen[(t * 10 + scrNext.g) * 2 + 1]!,
+						);
+						usK = scrNext.s;
+						ts = scrNext.at - t;
+					}
+					// (None planned for him: the mate nearest the defender nearest
+					// him, if closing on that defender.)
+					let come = false;
+					if (tau < 0 && kg === Infinity) {
+						const ix = gen[(t * 10 + i) * 2]!;
+						const iy = gen[(t * 10 + i) * 2 + 1]!;
+						let g = -1;
+						let gd = Infinity;
+						for (let d = 0; d < 10; d++) {
+							if (!off[d]) {
+								const e = Math.hypot(
+									gen[(t * 10 + d) * 2]! - ix,
+									gen[(t * 10 + d) * 2 + 1]! - iy,
+								);
+								if (e < gd) {
+									gd = e;
+									g = d;
+								}
 							}
 						}
-					}
-					if (kb < USE_KG_MAX && was - kb >= USE_CLOSE) {
-						kg = kb;
-						come = true;
-						usK = kn;
-					}
-				}
-				// (And how far he is from the screener: NBA men waited till
-				// it was near, in time and in feet, then went.)
-				const hk =
-					usK >= 0
-						? Math.hypot(
-								gen[(t * 10 + usK) * 2]! - gen[(t * 10 + i) * 2]!,
-								gen[(t * 10 + usK) * 2 + 1]! - gen[(t * 10 + i) * 2 + 1]!,
-							)
-						: 0;
-				if (tau >= 0 || kg < USE_KG_MAX) {
-					const by = (v: number) =>
-						((tau >= 0
-							? paceAfter(tau, v)
-							: come
-								? paceCome(kg, hk, v)
-								: pacePlan(ts, hk, v)) *
-							AHEAD) /
-						4;
-					// (He begins at the pace he is going at: oneWay.ts.)
-					if (oneWay && contScr[i] === 0) {
-						const now = Math.hypot(tx, ty) * AHEAD;
-						let v = 0.05;
-						while (v < 0.95 && by(v) < now) {
-							v += 0.05;
+						const gap = (f: number, k: number) =>
+							Math.hypot(
+								gen[(f * 10 + k) * 2]! - gen[(f * 10 + g) * 2]!,
+								gen[(f * 10 + k) * 2 + 1]! - gen[(f * 10 + g) * 2 + 1]!,
+							);
+						let kb = Infinity;
+						let was = Infinity;
+						let kn = -1;
+						for (let k = 0; k < 10; k++) {
+							if (off[k] && k !== i) {
+								const e = gap(t, k);
+								if (e < kb) {
+									kb = e;
+									was = gap(t - 2, k);
+									kn = k;
+								}
+							}
 						}
-						useU[i] = normalAt(v);
+						if (kb < USE_KG_MAX && was - kb >= USE_CLOSE) {
+							kg = kb;
+							come = true;
+							usK = kn;
+						}
 					}
-					useU[i] =
-						USE_KEEP * useU[i]! +
-						Math.sqrt(1 - USE_KEEP * USE_KEEP) * useRng.normal();
-					const u = normalCdf(useU[i]!);
-					const b = cfg.useBand ?? USE_BAND;
-					usA = by(Math.max(0, u - b));
-					usB = by(Math.min(1, u + b));
-					usOn = true;
-					const inW = cfg.useInW ?? USE_IN_W;
-					if (tau >= 0 && inW > 0) {
-						inU[i] =
-							USE_IN_KEEP * inU[i]! +
-							Math.sqrt(1 - USE_IN_KEEP * USE_IN_KEEP) * inRng.normal();
-						const v = normalCdf(inU[i]!);
-						const bi = cfg.useInBand ?? USE_IN_BAND;
-						uiA = wayAfter(tau, u, Math.max(0, v - bi));
-						uiB = wayAfter(tau, u, Math.min(1, v + bi));
-						const rx = RIM_X - x0;
-						const ry = RIM_Y - y0;
-						const rl = Math.max(1e-6, Math.hypot(rx, ry));
-						uiX = (rx * c + ry * s) / rl;
-						uiY = (-rx * s + ry * c) / rl;
-						uiW = inW;
-					}
-					usKey = 1 + usK + (tau >= 0 ? 20 : come ? 10 : 0);
-					if (ts > 0) {
-						// (And no farther from the man coming to screen for him.)
-						ofOn = true;
-						ofD = Math.min(AHEAD, ts);
-						ofW = USE_ROOM_W;
-						ofX = wayAt(usK, t + ofD, 0);
-						ofY = wayAt(usK, t + ofD, 1);
-						ofR = hk + roomTo(ts, hk);
+					// (And how far he is from the screener: NBA men waited till
+					// it was near, in time and in feet, then went.)
+					const hk =
+						usK >= 0
+							? Math.hypot(
+									gen[(t * 10 + usK) * 2]! - gen[(t * 10 + i) * 2]!,
+									gen[(t * 10 + usK) * 2 + 1]! - gen[(t * 10 + i) * 2 + 1]!,
+								)
+							: 0;
+					if (tau >= 0 || kg < USE_KG_MAX) {
+						const by = (v: number) =>
+							((tau >= 0
+								? paceAfter(tau, v)
+								: come
+									? paceCome(kg, hk, v)
+									: pacePlan(ts, hk, v)) *
+								AHEAD) /
+							4;
+						// (He begins at the pace he is going at: oneWay.ts.)
+						if (oneWay && contScr[i] === 0) {
+							const now = Math.hypot(tx, ty) * AHEAD;
+							let v = 0.05;
+							while (v < 0.95 && by(v) < now) {
+								v += 0.05;
+							}
+							useU[i] = normalAt(v);
+						}
+						useU[i] =
+							USE_KEEP * useU[i]! +
+							Math.sqrt(1 - USE_KEEP * USE_KEEP) * useRng.normal();
+						const u = normalCdf(useU[i]!);
+						const b = cfg.useBand ?? USE_BAND;
+						usA = by(Math.max(0, u - b));
+						usB = by(Math.min(1, u + b));
+						usOn = true;
+						const inW = cfg.useInW ?? USE_IN_W;
+						if (tau >= 0 && inW > 0) {
+							inU[i] =
+								USE_IN_KEEP * inU[i]! +
+								Math.sqrt(1 - USE_IN_KEEP * USE_IN_KEEP) * inRng.normal();
+							const v = normalCdf(inU[i]!);
+							const bi = cfg.useInBand ?? USE_IN_BAND;
+							uiA = wayAfter(tau, u, Math.max(0, v - bi));
+							uiB = wayAfter(tau, u, Math.min(1, v + bi));
+							const rx = RIM_X - x0;
+							const ry = RIM_Y - y0;
+							const rl = Math.max(1e-6, Math.hypot(rx, ry));
+							uiX = (rx * c + ry * s) / rl;
+							uiY = (-rx * s + ry * c) / rl;
+							uiW = inW;
+						}
+						usKey = 1 + usK + (tau >= 0 ? 20 : come ? 10 : 0);
+						if (ts > 0) {
+							// (And no farther from the man coming to screen for him.)
+							ofOn = true;
+							ofD = Math.min(AHEAD, ts);
+							ofW = USE_ROOM_W;
+							ofX = wayAt(usK, t + ofD, 0);
+							ofY = wayAt(usK, t + ofD, 1);
+							ofR = hk + roomTo(ts, hk);
+						}
 					}
 				}
-			}
+			});
 			// THE SCREEN OFF THE BALL, RUN OFF (offScreen.ts): the man one is
 			// planned for, from 1.5 s before it starts to 1.5 s after, covering
 			// as much ground in the next 0.4 s as his own draw among NBA men
@@ -8356,142 +8408,149 @@ export const playLearned = (
 			// ball; nor the shooter in the last of his way to his shot, as on
 			// the ball.)
 			const run = offOf[i];
-			if (
-				run?.sc.spot &&
-				i !== holder &&
-				t < run.at + OFF_LAST &&
-				(i !== shooter || rel - t > USE_SHOT_LAST)
-			) {
-				const tau = t - run.at;
-				const [sx, sy] = run.sc.spot!;
-				if (run.far < 0) {
-					run.far = Math.hypot(run.x - sx, run.y - sy);
+			apart(() => {
+				if (
+					run?.sc.spot &&
+					i !== holder &&
+					t < run.at + OFF_LAST &&
+					(i !== shooter || rel - t > USE_SHOT_LAST)
+				) {
+					const tau = t - run.at;
+					const [sx, sy] = run.sc.spot!;
+					if (run.far < 0) {
+						run.far = Math.hypot(run.x - sx, run.y - sy);
+					}
+					offU[i] =
+						USE_KEEP * offU[i]! +
+						Math.sqrt(1 - USE_KEEP * USE_KEEP) * offRng.normal();
+					const u = normalCdf(offU[i]!);
+					usA = (offGo(run.far, tau, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
+					usB = (offGo(run.far, tau, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
+					usOn = true;
+					usW = cfg.offW ?? OFF_W;
+					if (tau < 0) {
+						// (Where he starts it from: past the spot it is set on, on his
+						// way off it, his own man on the other side of him.)
+						const f = Math.min(t + AHEAD, run.at);
+						const r = Math.max(1e-3, run.far);
+						const ex = (run.x - sx) / r;
+						const ey = (run.y - sy) / r;
+						const [al, ac] = offPlace(run.far, run.along, run.across);
+						ofOn = true;
+						ofX = sx + al * ex - run.side * ac * ey;
+						ofY = sy + al * ey + run.side * ac * ex;
+						ofD = Math.max(1, Math.min(AHEAD, run.at - t));
+						ofR = offTo(f - run.at, Math.min(1, u + OFF_BAND));
+					}
 				}
-				offU[i] =
-					USE_KEEP * offU[i]! +
-					Math.sqrt(1 - USE_KEEP * USE_KEEP) * offRng.normal();
-				const u = normalCdf(offU[i]!);
-				usA = (offGo(run.far, tau, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
-				usB = (offGo(run.far, tau, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
-				usOn = true;
-				usW = cfg.offW ?? OFF_W;
-				if (tau < 0) {
-					// (Where he starts it from: past the spot it is set on, on his
-					// way off it, his own man on the other side of him.)
-					const f = Math.min(t + AHEAD, run.at);
-					const r = Math.max(1e-3, run.far);
-					const ex = (run.x - sx) / r;
-					const ey = (run.y - sy) / r;
-					const [al, ac] = offPlace(run.far, run.along, run.across);
-					ofOn = true;
-					ofX = sx + al * ex - run.side * ac * ey;
-					ofY = sy + al * ey + run.side * ac * ex;
-					ofD = Math.max(1, Math.min(AHEAD, run.at - t));
-					ofR = offTo(f - run.at, Math.min(1, u + OFF_BAND));
-				}
-			}
+			});
 			// (And the two others in it: the man setting it, from when it
 			// starts, covering as much ground as his draw among NBA
 			// screeners; and the man it is on, while he is with his man, till
 			// then as near his place by the screener as his among theirs.)
-			for (let k = 0; k < 10 && !usOn && i !== holder; k++) {
-				const o = offOf[k];
-				if (!o?.sc.spot || k === i || k === holder) {
-					continue;
+			apart(() => {
+				for (let k = 0; k < 10 && !usOn && i !== holder; k++) {
+					const o = offOf[k];
+					if (!o?.sc.spot || k === i || k === holder) {
+						continue;
+					}
+					const tau = t - o.at;
+					if (
+						o.sc.s === i &&
+						tau >= 0 &&
+						tau < STAND_LAST &&
+						(i !== shooter || rel - t > USE_SHOT_LAST)
+					) {
+						const u = standNext(i);
+						usA = (offStand(tau, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
+						usB = (offStand(tau, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
+						usOn = true;
+						usW = cfg.standW ?? STAND_W;
+					} else if (
+						o.sc.g === i &&
+						o.side !== 0 &&
+						tau < 0 &&
+						tau >= -OFF_LEAD &&
+						Math.hypot(
+							x0 - gen[(t * 10 + k) * 2]!,
+							y0 - gen[(t * 10 + k) * 2 + 1]!,
+						) < MEET.his
+					) {
+						const [sx, sy] = o.sc.spot;
+						const r = Math.max(1e-3, Math.hypot(o.x - sx, o.y - sy));
+						const ex = (o.x - sx) / r;
+						const ey = (o.y - sy) / r;
+						const [al, ac] = offManPlace(r, o.manAlong, o.manAcross);
+						const f = Math.min(t + AHEAD, o.at);
+						ofOn = true;
+						ofX = sx + al * ex - o.side * ac * ey;
+						ofY = sy + al * ey + o.side * ac * ex;
+						ofR = offManTo(f - o.at, Math.min(1, standNext(i) + OFF_BAND));
+						ofD = Math.max(1, f - t);
+						ofW = cfg.offManW ?? MAN_W;
+					}
 				}
-				const tau = t - o.at;
-				if (
-					o.sc.s === i &&
-					tau >= 0 &&
-					tau < STAND_LAST &&
-					(i !== shooter || rel - t > USE_SHOT_LAST)
-				) {
-					const u = standNext(i);
-					usA = (offStand(tau, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
-					usB = (offStand(tau, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
-					usOn = true;
-					usW = cfg.standW ?? STAND_W;
-				} else if (
-					o.sc.g === i &&
-					o.side !== 0 &&
-					tau < 0 &&
-					tau >= -OFF_LEAD &&
-					Math.hypot(
-						x0 - gen[(t * 10 + k) * 2]!,
-						y0 - gen[(t * 10 + k) * 2 + 1]!,
-					) < MEET.his
-				) {
-					const [sx, sy] = o.sc.spot;
-					const r = Math.max(1e-3, Math.hypot(o.x - sx, o.y - sy));
-					const ex = (o.x - sx) / r;
-					const ey = (o.y - sy) / r;
-					const [al, ac] = offManPlace(r, o.manAlong, o.manAcross);
-					const f = Math.min(t + AHEAD, o.at);
-					ofOn = true;
-					ofX = sx + al * ex - o.side * ac * ey;
-					ofY = sy + al * ey + o.side * ac * ex;
-					ofR = offManTo(f - o.at, Math.min(1, standNext(i) + OFF_BAND));
-					ofD = Math.max(1, f - t);
-					ofW = cfg.offManW ?? MAN_W;
-				}
-			}
+			});
 			// (A MATE'S MAN RUN INTO HIM, offScreen.ts: off the ball and no
 			// screen's yet, he slows for it as NBA men did - but his own man
 			// gone to help, he goes in behind him: behindHelp.ts.)
-			if (
-				off[i] &&
-				!helped &&
-				!usOn &&
-				sdi === 0 &&
-				holder >= 0 &&
-				i !== holder &&
-				!flight &&
-				t >= t0 + 2 &&
-				(i !== shooter || rel - t > USE_SHOT_LAST) &&
-				!(plan && plan.j === i && plan.c - t < MEET.soon)
-			) {
-				const px = (m: number, f: number) => gen[(f * 10 + m) * 2]!;
-				const py = (m: number, f: number) => gen[(f * 10 + m) * 2 + 1]!;
-				let near = MEET.near;
-				let at = 0;
-				for (let k = 0; k < 10; k++) {
-					if (!off[k] || k === i || k === holder) {
-						continue;
+			apart(() => {
+				if (
+					off[i] &&
+					!helped &&
+					!usOn &&
+					sdi === 0 &&
+					holder >= 0 &&
+					i !== holder &&
+					!flight &&
+					t >= t0 + 2 &&
+					(i !== shooter || rel - t > USE_SHOT_LAST) &&
+					!(plan && plan.j === i && plan.c - t < MEET.soon)
+				) {
+					const px = (m: number, f: number) => gen[(f * 10 + m) * 2]!;
+					const py = (m: number, f: number) => gen[(f * 10 + m) * 2 + 1]!;
+					let near = MEET.near;
+					let at = 0;
+					for (let k = 0; k < 10; k++) {
+						if (!off[k] || k === i || k === holder) {
+							continue;
+						}
+						const kx = px(k, t);
+						const ky = py(k, t);
+						const g = S.MU[t * 10 + k]!;
+						const gx = px(g, t);
+						const gy = py(g, t);
+						const d = Math.hypot(x0 - gx, y0 - gy);
+						if (
+							d < near &&
+							Math.hypot(kx - px(k, t - 2), ky - py(k, t - 2)) * 5 >=
+								MEET.pace &&
+							Math.hypot(gx - kx, gy - ky) < MEET.his &&
+							Math.hypot(x0 - kx, y0 - ky) < MEET.mate &&
+							Math.hypot(kx - RIM_X, ky - RIM_Y) < MEET.rim
+						) {
+							near = d;
+							at =
+								(5 *
+									((x0 - gx) * (gx - px(g, t - 2)) +
+										(y0 - gy) * (gy - py(g, t - 2)))) /
+								Math.max(0.1, d);
+						}
 					}
-					const kx = px(k, t);
-					const ky = py(k, t);
-					const g = S.MU[t * 10 + k]!;
-					const gx = px(g, t);
-					const gy = py(g, t);
-					const d = Math.hypot(x0 - gx, y0 - gy);
-					if (
-						d < near &&
-						Math.hypot(kx - px(k, t - 2), ky - py(k, t - 2)) * 5 >= MEET.pace &&
-						Math.hypot(gx - kx, gy - ky) < MEET.his &&
-						Math.hypot(x0 - kx, y0 - ky) < MEET.mate &&
-						Math.hypot(kx - RIM_X, ky - RIM_Y) < MEET.rim
-					) {
-						near = d;
-						at =
-							(5 *
-								((x0 - gx) * (gx - px(g, t - 2)) +
-									(y0 - gy) * (gy - py(g, t - 2)))) /
-							Math.max(0.1, d);
+					if (near < MEET.near) {
+						if (t - meetT[i]! > MEET.again) {
+							const was = Math.hypot(x0 - px(i, t - 2), y0 - py(i, t - 2)) * 5;
+							meetU[i] = Math.min(meetRank(near, at, was), offRng.next());
+						}
+						meetT[i] = t;
+						const u = meetU[i]!;
+						usA = (meetGo(near, at, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
+						usB = (meetGo(near, at, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
+						usOn = true;
+						usW = cfg.meetW ?? MEET_W;
 					}
 				}
-				if (near < MEET.near) {
-					if (t - meetT[i]! > MEET.again) {
-						const was = Math.hypot(x0 - px(i, t - 2), y0 - py(i, t - 2)) * 5;
-						meetU[i] = Math.min(meetRank(near, at, was), offRng.next());
-					}
-					meetT[i] = t;
-					const u = meetU[i]!;
-					usA = (meetGo(near, at, Math.max(0, u - OFF_BAND)) * AHEAD) / 4;
-					usB = (meetGo(near, at, Math.min(1, u + OFF_BAND)) * AHEAD) / 4;
-					usOn = true;
-					usW = cfg.meetW ?? MEET_W;
-				}
-			}
+			});
 			// (A coverage new to him: not on with the move he was in.)
 			if (cvK >= 0) {
 				usKey = 40 + 2 * cvK + (covers[cvK]!.set ? 1 : 0);
@@ -8508,35 +8567,37 @@ export const playLearned = (
 			let kpX = 0;
 			let kpY = 0;
 			let kpR = 0;
-			if (
-				oneWay &&
-				keyW > 0 &&
-				off[i] &&
-				i !== holder &&
-				!goal &&
-				!scr &&
-				sdi === 0 &&
-				S.TE[t]! > 0 &&
-				!(WPA[i]! <= t && t < WPD[i]!) &&
-				!(holder < 0 && i === lastPasser)
-			) {
-				kpN = Math.min(AHEAD, S.TE[t]!);
-				const T = S.TE[t]! / 10;
-				const h = kpN / 10;
-				const at = ((t + S.TE[t]!) * 10 + i) * 2;
-				const g = smoothOn(T, h);
-				kpX = tx * 10 * h + (S.KXY[at]! - x0 - tx * 10 * T) * g;
-				kpY = ty * 10 * h + (S.KXY[at + 1]! - y0 - ty * 10 * T) * g;
-				// (No farther than he can go.)
-				const cap = Math.min(1, (cfg.vmax * h) / Math.hypot(kpX, kpY, 1e-6));
-				kpX = x0 + kpX * cap;
-				kpY = y0 + kpY * cap;
-				kpR = KEY_NEAR * g;
-				// (Not out of where he is going in to behind the help: that goes.)
-				if (hfOn && Math.hypot(kpX - cX, kpY - cY) - kpR > cB) {
-					kpN = 0;
+			apart(() => {
+				if (
+					oneWay &&
+					keyW > 0 &&
+					off[i] &&
+					i !== holder &&
+					!goal &&
+					!scr &&
+					sdi === 0 &&
+					S.TE[t]! > 0 &&
+					!(WPA[i]! <= t && t < WPD[i]!) &&
+					!(holder < 0 && i === lastPasser)
+				) {
+					kpN = Math.min(AHEAD, S.TE[t]!);
+					const T = S.TE[t]! / 10;
+					const h = kpN / 10;
+					const at = ((t + S.TE[t]!) * 10 + i) * 2;
+					const g = smoothOn(T, h);
+					kpX = tx * 10 * h + (S.KXY[at]! - x0 - tx * 10 * T) * g;
+					kpY = ty * 10 * h + (S.KXY[at + 1]! - y0 - ty * 10 * T) * g;
+					// (No farther than he can go.)
+					const cap = Math.min(1, (cfg.vmax * h) / Math.hypot(kpX, kpY, 1e-6));
+					kpX = x0 + kpX * cap;
+					kpY = y0 + kpY * cap;
+					kpR = KEY_NEAR * g;
+					// (Not out of where he is going in to behind the help: that goes.)
+					if (hfOn && Math.hypot(kpX - cX, kpY - cY) - kpR > cB) {
+						kpN = 0;
+					}
 				}
-			}
+			});
 			// (What the scoring below divides by - the same for every move:
 			// worked out once, as it was each time.)
 			const accelFree2 = accelFree * accelFree;
@@ -8586,43 +8647,45 @@ export const playLearned = (
 						? GO_ON_BALL_W
 						: (cfg.goOnW ?? GO_ON_W);
 			let goR = 0;
-			if (goW > 0) {
-				const on = off[i] ? i === ob : ob >= 0 && i === S.MU[t * 10 + ob];
-				const keep2 = off[i] && i !== holder ? GO_ON_KEEP ** 2 : GO_ON_KEEP;
-				goU[i] =
-					keep2 * goU[i]! + Math.sqrt(1 - keep2 * keep2) * goRng.normal();
-				goR = goOnFar(
-					goOnWho(!!off[i], on),
-					10 * Math.hypot(tx, ty),
-					normalCdf(goU[i]!),
-					off[i]
-						? (has ? line : olO >= 0) ||
-								(goal !== undefined &&
-									dueAt - t <= (has ? GO_ON_BALL_DUE : GO_ON_DUE))
-						: shotOn || i === beatM || (on && holder < 0),
-				);
-				if (has && usOn) {
-					// (What his screen asks of him, as he can do it from here: no
-					// farther from its man than he can be, turned to him as he
-					// may; and no more ground, nor less, than that way has or
-					// any he can go.)
-					let [least, most] = goOnGround(4 * Math.hypot(tx, ty), goR);
-					if (ofOn && ofD === AHEAD) {
-						const ex = ofX - x0 - 4 * tx;
-						const ey = ofY - y0 - 4 * ty;
-						const d = Math.hypot(ex, ey);
-						ofR = Math.max(ofR, d - goR);
-						if (d > ofR) {
-							const by = (d - ofR) / d;
-							const to = Math.hypot(4 * tx + ex * by, 4 * ty + ey * by);
-							least = Math.max(least, to);
-							most = Math.min(most, to);
+			apart(() => {
+				if (goW > 0) {
+					const on = off[i] ? i === ob : ob >= 0 && i === S.MU[t * 10 + ob];
+					const keep2 = off[i] && i !== holder ? GO_ON_KEEP ** 2 : GO_ON_KEEP;
+					goU[i] =
+						keep2 * goU[i]! + Math.sqrt(1 - keep2 * keep2) * goRng.normal();
+					goR = goOnFar(
+						goOnWho(!!off[i], on),
+						10 * Math.hypot(tx, ty),
+						normalCdf(goU[i]!),
+						off[i]
+							? (has ? line : olO >= 0) ||
+									(goal !== undefined &&
+										dueAt - t <= (has ? GO_ON_BALL_DUE : GO_ON_DUE))
+							: shotOn || i === beatM || (on && holder < 0),
+					);
+					if (has && usOn) {
+						// (What his screen asks of him, as he can do it from here: no
+						// farther from its man than he can be, turned to him as he
+						// may; and no more ground, nor less, than that way has or
+						// any he can go.)
+						let [least, most] = goOnGround(4 * Math.hypot(tx, ty), goR);
+						if (ofOn && ofD === AHEAD) {
+							const ex = ofX - x0 - 4 * tx;
+							const ey = ofY - y0 - 4 * ty;
+							const d = Math.hypot(ex, ey);
+							ofR = Math.max(ofR, d - goR);
+							if (d > ofR) {
+								const by = (d - ofR) / d;
+								const to = Math.hypot(4 * tx + ex * by, 4 * ty + ey * by);
+								least = Math.max(least, to);
+								most = Math.min(most, to);
+							}
 						}
+						usA = Math.min(usA, most);
+						usB = Math.max(usB, least);
 					}
-					usA = Math.min(usA, most);
-					usB = Math.max(usB, least);
 				}
-			}
+			});
 			scoreMoves({
 				sums,
 				K,

@@ -97,6 +97,10 @@ const watchScreen = async (from: number, to: number) => {
 			.map((row) => [row.gid, liveBook(row)!]),
 	);
 	const wentIn = await gamesGoingIn(rows.filter(({ gid }) => live.has(gid)));
+	// (How good its teams are goes with it, never past all or nothing.)
+	for (const { quality } of wentIn.values()) {
+		assert(quality !== undefined && quality > 0 && quality < 1);
+	}
 	for (let at = from; at < to; at += 1000) {
 		setTime(at);
 		const games: MpLiveGame[] = clockGamesShown(
@@ -116,6 +120,45 @@ const watchScreen = async (from: number, to: number) => {
 	}
 	return out;
 };
+
+// Reads the pages: the league's, and those of a team and one of its men.
+const reader = async (tid: number) => {
+	const { abbrev } = g.get("teamInfoCache")[tid]!;
+	const [man] = await idb.cache.players.indexGetAll("playersByTid", tid);
+	const params = {
+		team: `${abbrev}_${tid}`,
+		pid: String(man!.pid),
+		season: String(g.get("season")),
+	};
+	const pages: Record<string, LivePage> = Object.fromEntries([
+		...PAGES.map((id) => [id, { id, params: {} }]),
+		...PICKED_PAGES.map((id) => [id, { id, params }]),
+	]);
+	// (Links have each device's own number for the league.)
+	return async (): ReturnType<typeof readPages> => {
+		// (And the league at a glance, which the phones' widgets read.)
+		const glance: Partial<Awaited<ReturnType<typeof buildGlance>>> =
+			await buildGlance();
+		delete glance.league;
+		// (The days still to come, which the day's end moves on.)
+		delete glance.days;
+		delete glance.date;
+		return JSON.parse(
+			JSON.stringify({ ...(await readPages(pages)), glance }).replaceAll(
+				/\/l\/\d+\//g,
+				"/l/0/",
+			),
+		);
+	};
+};
+
+type Pages = Awaited<ReturnType<typeof readPages>>;
+const leaksIn = (before: Pages, now: Pages) =>
+	pageLeaks(before, now, {
+		// (A player's teammates, listed by their trade value.)
+		// (Injuries heal by the day, once it has ended.)
+		allowed: [/\.customMenu\./, /injury\.\w+Remaining$/, /^injuries.*\.days$/],
+	});
 
 beforeAll(async () => {
 	await importNode("fake-indexeddb/auto");
@@ -168,44 +211,9 @@ test("every device has the same games live, second by second, and nothing gives 
 	}
 
 	const { homeTid, day } = today[0]!;
-	const { abbrev } = g.get("teamInfoCache")[homeTid]!;
-	const [man] = await idb.cache.players.indexGetAll("playersByTid", homeTid);
-	const params = {
-		team: `${abbrev}_${homeTid}`,
-		pid: String(man!.pid),
-		season: String(g.get("season")),
-	};
-	const pages: Record<string, LivePage> = Object.fromEntries([
-		...PAGES.map((id) => [id, { id, params: {} }]),
-		...PICKED_PAGES.map((id) => [id, { id, params }]),
-	]);
-	// (Links have each device's own number for the league.)
-	const read = async (): ReturnType<typeof readPages> => {
-		// (And the league at a glance, which the phones' widgets read.)
-		const glance: Partial<Awaited<ReturnType<typeof buildGlance>>> =
-			await buildGlance();
-		delete glance.league;
-		// (The days still to come, which the day's end moves on.)
-		delete glance.days;
-		delete glance.date;
-		return JSON.parse(
-			JSON.stringify({ ...(await readPages(pages)), glance }).replaceAll(
-				/\/l\/\d+\//g,
-				"/l/0/",
-			),
-		);
-	};
+	const read = await reader(homeTid);
 	const before = await read();
-	const leaks = async () =>
-		pageLeaks(before, await read(), {
-			// (A player's teammates, listed by their trade value.)
-			// (Injuries heal by the day, once it has ended.)
-			allowed: [
-				/\.customMenu\./,
-				/injury\.\w+Remaining$/,
-				/^injuries.*\.days$/,
-			],
-		});
+	const leaks = async () => leaksIn(before, await read());
 
 	// The one in charge: each tip as it comes, and the day's end with games on.
 	const start = (await getClockDay())!;
@@ -328,4 +336,65 @@ test("every device has the same games live, second by second, and nothing gives 
 	}
 	setTime(over);
 	assert.deepEqual(pageLeaks(after, await read()), []);
+}, 600_000);
+
+// A day starts half an hour before its first tip, so a night's late games are
+// often still on when the next one's first go up.
+test("the next day's first games tip with the last of the night before's still on: neither is given away", async () => {
+	await device(LEADER, 0, START + 3 * DAY_MS);
+	assert.lengthOf(liveClockGames(), 0);
+	// To a night whose games are all still on when the last of them tips.
+	const { play } = (await import("../game/index.ts")).default;
+	let today = await season.getSchedule(true);
+	const span = () => {
+		const tips = today.map(({ tip }) => tip!);
+		return Math.max(...tips) - Math.min(...tips);
+	};
+	while (today.length < 4 || span() > 90) {
+		await play(1, conditions);
+		today = await season.getSchedule(true);
+	}
+	// (Plenty hurt, for their injuries to stay out of sight.)
+	await league.setGameAttributes({ injuryRate: g.get("injuryRate") * 15 });
+	const read = await reader(today[0]!.homeTid);
+
+	const night = (await getClockDay())!;
+	const clock: LeagueClock = {
+		opensAt: roomNow(),
+		closesAt: roomNow() + DAY_MS,
+		fromEt: night.fromEt,
+	};
+	const last = Math.max(...night.tips);
+	setTime(Math.ceil(clockReaches(clock, last)));
+	await simTips({ key: night.key, through: last, clock }, conditions);
+	setTime(roomNow() + 1000);
+	await closeClockDay(night.key, conditions);
+	const late = new Set(liveClockGids());
+	assert.isNotEmpty([...late]);
+	const hurt = (await idb.cache.games.getAll())
+		.filter(({ gid }) => late.has(gid))
+		.flatMap(({ teams }) => teams.flatMap(({ players }) => players))
+		.filter((p) => p.injury?.newThisGame);
+	assert.isNotEmpty(hurt);
+	// (With the day ended: so many hurt, some are healed by it.)
+	const ended = await read();
+
+	const next = (await getClockDay())!;
+	assert.notEqual(next.key, night.key);
+	const nextClock: LeagueClock = {
+		opensAt: roomNow(),
+		// (A short day, to have every one of them still on at its first tip.)
+		closesAt: roomNow() + DAY_MS / 4,
+		fromEt: next.fromEt,
+	};
+	const first = Math.min(...next.tips);
+	setTime(Math.ceil(clockReaches(nextClock, first)));
+	await simTips(
+		{ key: next.key, through: first, clock: nextClock },
+		conditions,
+	);
+	const live = liveClockGids();
+	assert.isAbove(live.size, late.size);
+	assert.isTrue([...late].every((gid) => live.has(gid)));
+	assert.deepEqual(leaksIn(ended, await read()), []);
 }, 600_000);

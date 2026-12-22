@@ -427,6 +427,7 @@ describe("3D staging: a piece shared out between two workers", () => {
 				what: "test",
 				idleMs: () => 50,
 				coming: () => coming,
+				moreInTurn: () => coming,
 				paired,
 				shared: {
 					needs: () => true,
@@ -837,6 +838,23 @@ describe("3D staging: a piece shared out between two workers", () => {
 		// (The game told once to each.)
 		assert.strictEqual(did.filter((d) => d.endsWith("(G)")).length, 3);
 		assert.isTrue(up.every((w) => w.down));
+	});
+
+	test("in turn: the next on its way waited for a moment, not for good", async () => {
+		const pool = poolOf(() => false);
+		coming = true;
+		const all = inTurn(pool, ["a", "b"]);
+		await go(500);
+		all.push(...inTurn(pool, ["c"]));
+		await go(100);
+		assert.strictEqual(by(0, "laid"), 3);
+		assert.deepEqual(await Promise.all(all), ["a", "b", "c"]);
+		assert.strictEqual(up.length, 2);
+		const last = inTurn(pool, ["d"]);
+		await go(500);
+		assert.strictEqual(by(2, "laid"), 1);
+		await go(600);
+		assert.deepEqual(await Promise.all(last), ["d"]);
 	});
 
 	test("in turn: one a builder dies at handed back, the rest gone on with, two at once still to be had", async () => {

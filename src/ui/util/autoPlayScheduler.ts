@@ -59,7 +59,8 @@ export type {
 // after the tab sleeps or the clock jumps (DST, etc.).
 //
 // On the REAL CLOCK (every rule's mode "clock") each fire's stretch of time is
-// one league day's, 5 PM to midnight ET (common/leagueClock.ts): the day's
+// one league day's, from half an hour before its first tip to midnight ET
+// (common/leagueClock.ts): the day's
 // games are simmed as the clock gets to their tips, and the fire is the day's
 // end. The league's day and the clock decide what is due (planClock), every
 // time it's looked at, so a tab that slept catches up on what it missed.

@@ -356,7 +356,8 @@ const StoryTile = ({ season, story }: { season: number; story: HubStory }) => {
 };
 
 // A game still to come, told the same way: each side's record and when it
-// tips, what there is to it, and the man it's about with his averages. A tap
+// tips, what there is to it (and what else), and the man it's about with his
+// averages. A tap
 // goes to its card among the night's games.
 const PreviewTile = ({
 	preview,
@@ -415,6 +416,14 @@ const PreviewTile = ({
 				>
 					{preview.headline}
 				</button>
+				{preview.also ? (
+					<div className="fp-story-more">
+						{preview.also
+							.slice(0, 2)
+							.map((says) => `${says}.`)
+							.join(" ")}
+					</div>
+				) : null}
 				{p && p.pts > 0 ? (
 					<div className="fp-story-sub">
 						{lastName(p.name)} {p.pts.toFixed(1)} PTS, {p.reb.toFixed(1)} REB,{" "}

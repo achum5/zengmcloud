@@ -1,13 +1,14 @@
 import { assert, describe, test } from "vitest";
 import { compile } from "../testGame.ts";
-import { cuesOf, firstCueAt, squeaksIn } from "./cues.ts";
+import { ballIn, cuesOf, firstCueAt, squeaksIn } from "./cues.ts";
 import { crowdOf, HOME, levelAt } from "./crowd.ts";
 import { crowdLevelAt } from "./score.ts";
 import { riffsOf } from "./music.ts";
 
 describe("game sound: what is heard, and when", () => {
 	const { tl } = compile("sound", 140);
-	const cues = cuesOf(tl);
+	const ball = ballIn(tl, 0, Infinity);
+	const cues = [...cuesOf(tl), ...ball].sort((a, b) => a.t - b.t);
 
 	test("in order, all inside the game", () => {
 		for (let k = 1; k < cues.length; k++) {
@@ -88,6 +89,15 @@ describe("game sound: what is heard, and when", () => {
 		const caught = cues.filter((c) => c.kind === "catch");
 		assert.isAbove(caught.length, passes * 0.5);
 		assert.isTrue(caught.every((c) => c.fine && c.x !== undefined));
+	});
+
+	test("the ball's own, asked for a frame at a time: the very ones asked for all at once", () => {
+		assert.isAbove(ball.length, 200);
+		const parts: typeof ball = [];
+		for (let t = 0; t < tl.end + 137; t += 137) {
+			parts.push(...ballIn(tl, t, t + 137).map((c) => ({ ...c })));
+		}
+		assert.deepEqual(parts, ball);
 	});
 
 	test("sneakers squeak about as often as on a real floor, however it is asked", () => {
