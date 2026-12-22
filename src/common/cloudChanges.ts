@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1664,
+		date: "2026-12-21",
+		text: "3D games: the man who gets a rebound boxes out first. He holds his man off until the miss gets to the rim, then goes up for the ball on the run instead of standing under it waiting.",
+	},
+	{
 		n: 1663,
 		date: "2026-12-21",
 		text: "33 more cities have their own flyover at the start of 3D games, so every city in the US and Canada now does: the Gateway Arch, the Space Needle with Mount Rainier behind it, the Las Vegas Strip, Pittsburgh's three rivers, Diamond Head, the Château Frontenac and so on. The NBA cities' own are better too, with more of their real domes, towers and antennas.",
