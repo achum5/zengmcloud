@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1742,
+		date: "2026-12-22",
+		text: "3D teammates without the ball get to their spot and settle there. Before, many ran on past where they were going and had to come back, or were still well off it when the ball was caught.",
+	},
+	{
+		n: 1741,
+		date: "2026-12-22",
+		text: "3D games: both teams take off after a rebound or steal the way NBA teams do. The first players down the floor run wide to the corners or straight to the rim, big men trail the play, outlet passes come out sooner and are caught on the run, and defenders sprint back instead of jogging.",
+	},
+	{
+		n: 1740,
+		date: "2026-12-22",
+		text: "3D press conferences look closer to real ones. Whoever is talking leans in with his arms on the table, uses his hands and looks around the room at the reporters, who watch whoever is speaking. For the photo, everyone lines up close and smiles at the cameras. The microphones, water bottles and tables are new, and the wall behind them is softly out of focus.",
+	},
+	{
+		n: 1739,
+		date: "2026-12-22",
+		text: "3D games have alley-oops that are laid in, not only dunked: the man goes up with both hands over his head, catches the lob up by the rim and lays it in with one hand before he comes down. Expect one about every two games.",
+	},
+	{
+		n: 1738,
+		date: "2026-12-22",
+		text: "The gear editor (Customize Player and Team Gear) is much quicker to use. The player stays on screen while you change his gear, the pieces are split into Top, Legs and Feet, and picking one zooms in on it. Auto now says what he's wearing, colors are picked from swatches, and there's a Save button right there.",
+	},
+	{
 		n: 1737,
 		date: "2026-12-22",
 		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",

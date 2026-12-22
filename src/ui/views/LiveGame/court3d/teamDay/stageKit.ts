@@ -22,6 +22,7 @@ import {
 	type AnimName,
 	type Body,
 } from "../poses.ts";
+import { upOnSeat } from "../seated.ts";
 import type { Pool } from "./water.ts";
 
 // WHAT EVERY SCENE OF THE TEAM'S DAY IS MADE OF (see planeScene.ts,
@@ -38,7 +39,15 @@ export const DAY_MS = 6 * 60 * 60 * 1000;
 
 export type Staged = Pick<
 	Authored,
-	"show" | "ms" | "moment" | "aim" | "crew" | "cast" | "castAt"
+	| "show"
+	| "ms"
+	| "moment"
+	| "aim"
+	| "crew"
+	| "cast"
+	| "castAt"
+	| "seats"
+	| "house"
 > & {
 	seated: number[];
 	// Not the team's own there (the press, a hotel's clerk): how its last game
@@ -297,6 +306,9 @@ export type Placed = {
 	// Sat up high - on a table, his legs hanging: his hips lifted as high
 	// as `hips` has them.
 	high?: true;
+	// The floor his chair is on, for one the scene says the height of (see
+	// assemble's `seats`): in place of `hips`.
+	floor?: number;
 };
 
 // THE COACHES: the head coach (his own face, as at his games - see crewFor)
@@ -384,6 +396,7 @@ export const assemble = ({
 	cast,
 	shots,
 	walls,
+	seats,
 }: {
 	placed: Placed[];
 	cast: CrewMember[];
@@ -391,13 +404,15 @@ export const assemble = ({
 	// The room they are in: nothing of it in front of a man a camera is in
 	// close on (see camerawork.ts).
 	walls?: Walls;
+	// Its chairs, and the tables they are up to (see seated.ts).
+	seats?: Staged["seats"];
 }): Staged => {
 	// How high each man sits: his hips at the seat's, the same whatever he
 	// does in it (from what he does most).
 	const lifts = new Map<number, number>();
 	const liftOf = (s: Placed, body: Body) => {
 		if (s.hips === undefined) {
-			return 0;
+			return s.floor ?? 0;
 		}
 		let z = lifts.get(s.pid);
 		if (z === undefined) {
@@ -427,7 +442,13 @@ export const assemble = ({
 		(t) =>
 			placed.map((s) => {
 				const body = castBody.get(s.pid) ?? bodies.get(s.pid) ?? usual;
-				return seenOf(stateOf(s, t, body), body, worth(s.pid));
+				const st = stateOf(s, t, body);
+				const sat = seats?.(st.x, st.y);
+				return seenOf(
+					sat ? { ...st, z: st.z + upOnSeat(st, body, sat) } : st,
+					body,
+					worth(s.pid),
+				);
 			}),
 		walls,
 	);
@@ -453,5 +474,6 @@ export const assemble = ({
 		castAt: (time) =>
 			crewPlaced.map((s) => stateOf(s, time, castBody.get(s.pid)!)),
 		seated: men.map((s) => s.pid),
+		...(seats ? { seats } : {}),
 	};
 };

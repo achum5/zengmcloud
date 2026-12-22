@@ -125,15 +125,6 @@ export const clockGamesShown = (
 		}));
 };
 
-// THE PICTURE TO WATCH ONE IN. The 3D court plays a game out in about the
-// time a real one takes to play, and can hurry some: on a league day squeezed
-// into an hour it would never keep up, and the classic court can.
-const COURT_3D_MS_PER_MINUTE = 15_000;
-export const clockGameView = ({
-	msPerMinute,
-}: Pick<ClockGame, "msPerMinute">) =>
-	msPerMinute >= COURT_3D_MS_PER_MINUTE ? "3d" : "classic";
-
 // THE PLAY-BY-PLAY OF EACH, for whoever watches: all a device needs besides
 // the game's row, which it has. The device that simmed a game keeps it, and
 // puts it up in the room till the game is over - tried again while it's live,

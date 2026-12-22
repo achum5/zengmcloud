@@ -1282,7 +1282,7 @@ describe("the exit interviews", () => {
 					...s.castAt!(t).filter((p) => p.pid === -11 || p.pid === -61),
 				]) {
 					if (inChair(p) >= 0) {
-						assert.strictEqual(p.anim, "sitListen", `${p.pid} at ${t}`);
+						assert.match(p.anim, /^sitMic(Listen|Back)$/, `${p.pid} at ${t}`);
 					}
 				}
 			}

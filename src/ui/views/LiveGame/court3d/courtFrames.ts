@@ -120,6 +120,7 @@ import { spawnCourtWorker } from "./stageCourt.ts";
 import { goesOn, stagedSpan } from "./parts.ts";
 import { WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
 import {
+	cutNear,
 	lastHolder,
 	makeWipe,
 	onCursor,
@@ -132,6 +133,7 @@ import { keyOutAt, type KeySegment, segmentAt } from "./keyPlays.ts";
 import type { CourtGame, HeadsPlan } from "./courtGame.ts";
 import type { CourtLooks } from "./courtLooks.ts";
 import { CONDENSED_IN_MS, CONDENSED_OUT_MS } from "./condensed.ts";
+import { clockReelAt, stepClock, type ClockSegment } from "./clockReel.ts";
 import { bodyOf } from "./poses.ts";
 import { glReport } from "./sculptGl.ts";
 import type { CameraSettings } from "./cameraSetting.ts";
@@ -445,6 +447,10 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	keyDip: -Infinity,
 	keyHold: -Infinity,
 	keyWaitFrom: undefined as number | undefined,
+	// On the league's clock (see clockReel.ts): the stretch of its reel the
+	// picture is on, and the last of the game itself it was on (timeline ms).
+	clockAt: undefined as number | undefined,
+	gameT: undefined as number | undefined,
 	// When the picture last went as good as black (a dip at a cut, into
 	// or out of a replay, onto the next key play), and the moment drawn
 	// last frame (timeline ms) - for how slowly poses come round.
@@ -1016,6 +1022,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			});
 		}
 	};
+	// The room's time as of a frame (see common/roomClock.ts): this device's
+	// frames are on a steadier clock than the time of day, so that kept as far
+	// from this one as it was found to be, till it is out by more than this.
+	const ROOM_OFF_MOST_MS = 300;
+	let roomOff: number | undefined;
+	const roomAt = (now: number) => {
+		const off = Date.now() + heard.controls.clockOff - now;
+		if (roomOff === undefined || Math.abs(off - roomOff) > ROOM_OFF_MOST_MS) {
+			roomOff = off;
+		}
+		return now + roomOff;
+	};
 	// Whether the key play at `t` is worked out ahead to be cut to - or the
 	// reel held for it long enough (see show.ts cutWait).
 	heard.input.cutReady = (t: number) => {
@@ -1116,8 +1134,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			return;
 		}
 		// (Still being staged: the building in the meantime - see pregame.)
-		const staging = !p.timeline;
-		const tl = p.timeline ?? p.pregame?.tl;
+		// (On the league's clock, a long break: the two teams out warming up
+		// again - see clockReel.ts.)
+		const reel = p.clock;
+		const room = reel ? roomAt(now) : 0;
+		const onClock = reel && clockReelAt(reel, room);
+		const resting = !!onClock?.seg.rest && !!p.pregame;
+		const staging = !p.timeline || resting;
+		const tl = resting ? p.pregame?.tl : (p.timeline ?? p.pregame?.tl);
 		if (!tl) {
 			heldBack(now, "nothing staged to show");
 			return;
@@ -1145,9 +1169,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			!staging &&
 			p.timeline &&
 			goesOn(p.timeline, more) &&
-			(s.t >= (seam?.since ?? p.timeline.end - 1) ||
-				pc.cursor > (p.timeline.upTo ?? Infinity) ||
-				reelDone)
+			// (On the league's clock: at the next cut, or nothing on.)
+			(reel
+				? onClock?.seg.startsAt !== s.clockAt || !onClock
+				: s.t >= (seam?.since ?? p.timeline.end - 1) ||
+					pc.cursor > (p.timeline.upTo ?? Infinity) ||
+					reelDone)
 		) {
 			const swapFrom = performance.now();
 			game.nextTl = undefined;
@@ -1155,12 +1182,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			s.prevCursor = Math.min(s.prevCursor, p.timeline.upTo ?? Infinity);
 			p.timeline = more;
 			p.staged = stagedSpan(more);
-			onCursor(s, more, {
-				cursor: pc.cursor,
-				paused: pc.paused,
-				skips: s.prevSkips,
-				follower: pc.follower,
-			});
+			if (!reel) {
+				onCursor(s, more, {
+					cursor: pc.cursor,
+					paused: pc.paused,
+					skips: s.prevSkips,
+					follower: pc.follower,
+				});
+			}
 			// The next few frames worked out as just cut to (see fromCut):
 			// nothing each man did is worked out yet on the new picture of
 			// the game, and carried on from where it was, every man's strides
@@ -1232,16 +1261,50 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		) {
 			s.last = now;
 		}
-		const { dt, rate, cut } = stepPlay(
-			s,
-			playInput(court, heard, p.timeline, p),
-			alongWith.current,
-			tl,
-			staging,
-			now,
-			Date.now(),
-			p.authored ? Infinity : undefined,
-		);
+		const said = playInput(court, heard, p.timeline, p);
+		let clockSeg: ClockSegment | undefined;
+		const stepOnClock = (list: ClockSegment[]) => {
+			const step = stepClock(
+				s,
+				said,
+				list,
+				staging ? undefined : tl,
+				now,
+				room,
+			);
+			clockSeg = step.seg;
+			if (!staging) {
+				s.gameT = s.t;
+			}
+			return { ...step, cut: staging ? undefined : cutNear(tl, s.t) };
+		};
+		const { dt, rate, cut } = reel
+			? stepOnClock(reel)
+			: stepPlay(
+					s,
+					said,
+					alongWith.current,
+					tl,
+					staging,
+					now,
+					Date.now(),
+					p.authored ? Infinity : undefined,
+				);
+		// (The picture up and on what the clock is at - or not: the page's 2D
+		// court in its place.)
+		const live = !!clockSeg && !warming;
+		if (live !== heard.liveSaid) {
+			heard.liveSaid = live;
+			if (live) {
+				s.keyDip = now;
+			}
+			logLine(
+				live
+					? `on the league's clock: up${resting ? ", the teams warming up" : ` at ${(s.t / 1000).toFixed(0)} s`}`
+					: "on the league's clock: nothing staged to show now",
+			);
+			say({ k: "live", on: live });
+		}
 		// (Where this court is, for anyone watching along - see follow.ts.)
 		const shownHere = heard.report.current;
 		if (shownHere) {
@@ -1258,7 +1321,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					// (A scene of its own keeps its own clock.)
 					(staging && p.authored?.clock?.(s.t)) || s.t,
 					rate,
-					!pc.paused && !s.replay,
+					!pc.paused && !s.replay && (!reel || live),
 					soundCam,
 				),
 			});
@@ -1469,6 +1532,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			}
 			if (p.keyPlan) {
 				cutSoon(tl, p.keyPlan, s.t, s.pace);
+			}
+		}
+		// (And out of a long break, onto the first play after it.)
+		if (resting && p.timeline && clockSeg && p.keyPlan) {
+			const { endsAt } = clockSeg;
+			const next = p.keyPlan.find(
+				(x) => (x as ClockSegment).startsAt >= endsAt - 1,
+			);
+			if (next && endsAt - room < CUT_AHEAD_MS) {
+				cutSoon(p.timeline, p.keyPlan, next.t0 - 1, 1);
 			}
 		}
 		// Over a break, a look round the building; in close on a man at the
@@ -1695,8 +1768,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			near: cut === undefined ? Infinity : Math.abs(s.t - cut),
 			keyDip: Math.max(s.keyDip, s.keyHold),
 			now,
-			keyOut:
-				p.keyPlan && !pc.follower && !pc.paused
+			keyOut: clockSeg
+				? clockSeg.over
+					? 0
+					: Math.min(
+							1,
+							Math.max(0, 1 - (clockSeg.endsAt - room) / CONDENSED_OUT_MS),
+						)
+				: p.keyPlan && !reel && !pc.follower && !pc.paused
 					? keyOutAt(
 							p.keyPlan,
 							s.t,
@@ -1742,7 +1821,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// (Over: FINAL where the clock was, and no period; between two,
 		// END Q1 - or HALF.)
 		const final = !staging && isFinal(tl, s.t);
-		const between = !staging && !final && isBreak(tl, s.t);
+		const between = resting || (!staging && !final && isBreak(tl, s.t));
 		const ended = final || between;
 		if (ended !== s.ended) {
 			s.ended = ended;
@@ -1820,7 +1899,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			apron: p.apron,
 			warmups: p.warmups,
 			shotClock: shotText,
-			score: staging ? undefined : pc.score,
+			score: staging && !resting ? undefined : pc.score,
 			clock: clockText,
 			period: pc.period,
 			arena: {
@@ -2251,7 +2330,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 
 		// Each side's fouls this period - or BONUS - in the bug's order,
 		// visitors first (the marks are in box score order, home first).
-		const f = p.fouls ? foulsAt(p.fouls, s.t) : undefined;
+		const gameT = resting ? s.gameT : s.t;
+		const f =
+			p.fouls && gameT !== undefined ? foulsAt(p.fouls, gameT) : undefined;
 		say({
 			k: "bug",
 			now: {

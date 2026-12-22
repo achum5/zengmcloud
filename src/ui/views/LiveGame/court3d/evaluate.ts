@@ -114,6 +114,7 @@ import {
 	ANIMS,
 	blockContact,
 	LAYUPS,
+	lobbedShown,
 	baseOf,
 	armReaching,
 	mixArm,
@@ -2433,7 +2434,9 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 							  (act.t1 - act.t0 > PASS_OWN_MS ||
 									stoppageAt(tl, act.t0) !== undefined)
 							? act.anim
-							: ownWay(act.anim, pid, act.t0);
+							: act.lobbed === undefined
+								? ownWay(act.anim, pid, act.t0)
+								: lobbedShown(act.anim);
 
 // Sat on his chair in the huddle, his own way of listening (see
 // benchLife.ts huddleWays) - all five's worked out once a huddle.
@@ -2479,10 +2482,13 @@ const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
 // dunk, as its heights do (see Act.zKeys). Worked out once an act (again as
 // more come in).
 const filmed = new WeakMap<Act, { v: number; film: Film | undefined }>();
-// (Whether an act is a finish at the rim film can play: a layup, or a dunk
+// (Whether an act is a finish at the rim film can play: a layup - not one
+// off a lob, there is none of those - or a dunk
 // - up at the rim, the heights of it its own.)
 const filmable = (act: Act): boolean =>
-	(act.jump !== undefined && LAYUPS.has(act.anim)) ||
+	(act.jump !== undefined &&
+		act.lobbed === undefined &&
+		LAYUPS.has(act.anim)) ||
 	(act.rim !== undefined && act.zKeys !== undefined);
 const filmedKeys = (
 	tl: CourtTimeline,

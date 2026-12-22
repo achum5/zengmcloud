@@ -1,0 +1,443 @@
+import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
+import {
+	clockGame,
+	clockGameWhen,
+	type ClockGame,
+} from "../../../../common/clockGame.ts";
+import {
+	haveOf,
+	joinTakes,
+	joinTook,
+	makeClockJoin,
+	type Have,
+} from "./clockJoin.ts";
+import {
+	clockReelAt,
+	clockSegments,
+	planClockReel,
+	stepClock,
+	type ClockSegment,
+	type ClockTimeline,
+} from "./clockReel.ts";
+import { partsOf } from "./parts.ts";
+
+// A game on the league's clock in 3D: its biggest plays, each as the clock
+// gets to it, the same ones at the same moments on every device.
+
+const TIP = 1_000_000;
+
+// A trip every 15 seconds: threes and twos in and out, a trip to the
+// line, a turnover now and then. `run`: the home side scores each of its trips from there on (0 to 1
+// through the game), the visitors none.
+const gameOf = (run = 2, periods = 4) => {
+	const events: any[] = [{ type: "init", boxScore: {} }];
+	const scoring: number[] = [];
+	const periodEnds: number[] = [];
+	const TYPES = ["fgAtRim", "missTp", "tp", "tov", "ft", "missAtRim"];
+	let n = 0;
+	for (let period = 0; period < periods; period++) {
+		if (period > 0) {
+			events.push({ type: "period", period: period + 1, clock: 720 });
+		}
+		for (let clock = 720; clock >= 0; clock -= 15) {
+			const t = (n % 2) as 0 | 1;
+			const pid = 1 + t * 10 + (n % 5);
+			if (clock === 720) {
+				if (period === 0) {
+					events.push({ type: "jumpBall", t, pid, pid2: 30, clock });
+				}
+				continue;
+			}
+			const far = (period * 720 + 720 - clock) / (periods * 720) >= run;
+			const type = far
+				? t === 0
+					? "fgAtRim"
+					: "missTp"
+				: TYPES[Math.floor(n / 2) % TYPES.length]!;
+			const pts =
+				type === "tp" ? 3 : type.startsWith("fg") ? 2 : type === "ft" ? 1 : 0;
+			// (A trip to the line: both of them in.)
+			for (let k = 0; k < (type === "ft" ? 2 : 1); k++) {
+				events.push({ type, t, pid, clock });
+				if (pts) {
+					events.push({ type: "stat", t, pid, s: "pts", amt: pts });
+					scoring.push(period * 720 + 720 - clock, t, pts);
+				}
+			}
+			if (type.startsWith("miss")) {
+				events.push({ type: "drb", t: 1 - t, pid: 30, clock });
+			}
+			n += 1;
+		}
+		events.push({ type: "endOfPeriod", clock: 0 });
+		periodEnds.push((period + 1) * 720);
+	}
+	events.push({ type: "gameOver" });
+	return { events, scoring, periodEnds };
+};
+const clockOf = (
+	g: ReturnType<typeof gameOf>,
+	msPerMinute: number,
+): ClockGame =>
+	clockGame({
+		onClock: { tipAt: TIP, msPerMinute },
+		periodEnds: g.periodEnds,
+		scoring: g.scoring,
+		numPeriods: 4,
+	} as any)!;
+
+// Staged: a second of the clock a second of the game, a break sixteen, most
+// of it run through fast.
+const BREAK = 16_000;
+const staged = (events: any[], from = 0, upTo = Infinity): ClockTimeline => {
+	const beats: ClockTimeline["beats"] = [];
+	const fast: [number, number][] = [];
+	let at = 0;
+	let before = 720;
+	let end = 0;
+	let first: number | undefined;
+	for (const [i, e] of events.entries()) {
+		if (e.type === "stat" || e.type === "init") {
+			continue;
+		}
+		if (e.type === "period") {
+			fast.push([at + 1000, at + BREAK - 1000]);
+			at += BREAK;
+			before = 720;
+		}
+		at += Math.max(0, before - (e.clock ?? before)) * 1000 + 50;
+		before = e.clock ?? before;
+		if (i < upTo) {
+			end = at + 1000;
+			beats.push({
+				i,
+				type: e.type,
+				preStart: at - 1000,
+				actionStart: at,
+				end: at + 1000,
+			});
+			if (i >= from) {
+				first ??= at - 1000;
+			}
+		}
+	}
+	return {
+		beats,
+		end,
+		fast,
+		...(from > 0 ? { from: first } : {}),
+		...(upTo < events.length ? { upTo } : {}),
+	};
+};
+
+// A league day of twenty minutes.
+const PER_MINUTE = 2857;
+
+describe("the plays picked", () => {
+	const g = gameOf();
+	const game = clockOf(g, PER_MINUTE);
+	const { plays, rests } = planClockReel(game, g.events);
+
+	test("each as the clock gets to it, no two at once, tip and end among them", () => {
+		assert.isAbove(plays.length, 30);
+		for (const [n, play] of plays.entries()) {
+			const e = g.events[play.k];
+			if (typeof e.clock === "number") {
+				const period = g.events
+					.slice(0, play.k)
+					.filter((x) => x.type === "period").length;
+				assert.closeTo(
+					play.at,
+					clockGameWhen(game, { period, at: period * 720 + 720 - e.clock }),
+					1,
+				);
+			}
+			const next = plays[n + 1];
+			if (next) {
+				assert.isAtMost(play.at + play.tail, next.at - next.lead + 1e-6);
+			}
+		}
+		assert.strictEqual(g.events[plays[0]!.k].type, "jumpBall");
+		assert.strictEqual(g.events[plays.at(-1)!.k].type, "gameOver");
+		assert.closeTo(plays.at(-1)!.at, game.endsAt, 1);
+	});
+
+	test("the same ones each time", () => {
+		assert.deepStrictEqual(planClockReel(game, gameOf().events), {
+			plays,
+			rests,
+		});
+	});
+
+	test("a slower day has time for more of them", () => {
+		const slow = planClockReel(clockOf(g, 3 * PER_MINUTE), g.events);
+		assert.isAbove(slow.plays.length, 1.5 * plays.length);
+	});
+
+	test("a close finish gets more of its plays than one long decided", () => {
+		const late = (run?: number) => {
+			const h = gameOf(run);
+			const c = clockOf(h, PER_MINUTE);
+			const from = clockGameWhen(c, { period: 3, at: 4 * 720 - 180 });
+			return planClockReel(c, h.events).plays.filter((x) => x.at >= from)
+				.length;
+		};
+		assert.isAbove(late(), late(0.3));
+	});
+
+	test("halftime, longer than there is of it to watch: out warming up", () => {
+		assert.strictEqual(rests.length, 1);
+		const { from, to } = rests[0]!;
+		assert.isAbove(from, game.periods[1]!.endsAt);
+		assert.isAbove(to - from, 20_000);
+		assert.isTrue(plays.every((x) => x.at <= from || x.at - x.lead >= to));
+	});
+});
+
+describe("on the timeline", () => {
+	const g = gameOf();
+	const game = clockOf(g, PER_MINUTE);
+	const plan = planClockReel(game, g.events);
+	const tl = staged(g.events);
+	const list = clockSegments(plan, tl, g.events.length);
+	const beat = (k: number) => tl.beats.find((b) => b.i === k)!;
+
+	test("each play's shot goes down the moment the clock gets to it", () => {
+		for (const play of plan.plays) {
+			const on = clockReelAt(list, play.at)!;
+			assert.closeTo(on.t, beat(play.k).actionStart, 30);
+		}
+	});
+
+	test("one stretch after another, the game going forward all the while", () => {
+		for (const [n, seg] of list.entries()) {
+			const next = list[n + 1];
+			if (next) {
+				assert.closeTo(seg.endsAt, next.startsAt, 1);
+			}
+			for (const [i, m] of seg.marks.entries()) {
+				const was = seg.marks[i - 1];
+				assert.isTrue(!was || (m.at > was.at && m.t >= was.t));
+			}
+		}
+		const game3d = list.filter((x) => !x.rest);
+		for (const [n, seg] of game3d.entries()) {
+			assert.isTrue(n === 0 || seg.t0 >= game3d[n - 1]!.t1);
+		}
+	});
+
+	test("never slower than life, but in a break", () => {
+		for (const seg of list) {
+			for (const [i, m] of seg.marks.entries()) {
+				const was = seg.marks[i - 1];
+				const inBreak = tl.beats.some(
+					(b) =>
+						b.type === "endOfPeriod" &&
+						m.t >= b.actionStart - 1000 &&
+						m.t <= b.actionStart + BREAK + 1000,
+				);
+				if (was && m.at - was.at > 100 && !inBreak && !seg.rest) {
+					assert.isAbove((m.t - was.t) / (m.at - was.at), 0.9);
+				}
+			}
+		}
+	});
+
+	test("a device that has only some of the game staged shows the same of it", () => {
+		const parts = partsOf(g.events);
+		const [a, b] = [parts[2]!, parts[3]!];
+		const some = staged(g.events, a.from, b.to + 1);
+		const mine = clockSegments(plan, some, g.events.length);
+		let same = 0;
+		for (let now = TIP; now < game.endsAt; now += 137) {
+			const here = clockReelAt(mine, now);
+			const there = clockReelAt(list, now)!;
+			if (here && !here.seg.rest) {
+				assert.closeTo(here.t, there.t, 1500);
+				same += Math.abs(here.t - there.t) < 1 ? 1 : 0;
+			} else if (here) {
+				assert.isTrue(there.seg.rest);
+			}
+		}
+		assert.isAbove(same, 100);
+		// (Nothing else of it is made out to be there.)
+		assert.isTrue(
+			mine.every((x) => x.rest || (x.t0 >= some.from! && x.t1 <= some.end)),
+		);
+	});
+
+	test("nothing staged yet: only the long break", () => {
+		const none = clockSegments(plan, undefined, g.events.length);
+		assert.isTrue(none.length === 1 && none[0]!.rest);
+	});
+});
+
+describe("the picture's clock", () => {
+	const g = gameOf();
+	const game = clockOf(g, PER_MINUTE);
+	const plan = planClockReel(game, g.events);
+	const tl = staged(g.events);
+	const list = clockSegments(plan, tl, g.events.length);
+
+	const device = (cursor: number, on: ClockSegment[] = list) => {
+		const s = {
+			t: 0,
+			last: undefined as number | undefined,
+			pace: 1,
+			paceAt: -1,
+			snapCam: false,
+			keyDip: -Infinity,
+			keyHold: -Infinity,
+			jumpTo: -1,
+			readyFor: -1,
+			clockAt: undefined as number | undefined,
+		};
+		const page = { cursor, jumps: 0 };
+		return {
+			s,
+			page,
+			frame: (now: number, room: number) =>
+				stepClock(
+					s,
+					{
+						cursor: page.cursor,
+						eventsLength: g.events.length,
+						// (On through the next line, as the page goes.)
+						onReady: () => {
+							page.cursor = tl.beats.find((b) => b.i >= page.cursor)!.i + 1;
+						},
+						onJump: (to) => {
+							page.cursor = to;
+							page.jumps += 1;
+						},
+					},
+					on,
+					tl,
+					now,
+					room,
+				),
+		};
+	};
+
+	test("two devices, one come in late, drawing at their own pace: one picture", () => {
+		const a = device(0);
+		const b = device(0);
+		for (let n = 0; n <= 3600; n++) {
+			const ms = (n * 1000) / 60;
+			a.frame(ms, TIP + 60_000 + ms);
+			if (n >= 2400 && n % 3 === 0) {
+				b.frame(9e6 + ms, TIP + 60_000 + ms);
+			}
+		}
+		assert.closeTo(a.s.t, b.s.t, 1);
+	});
+
+	test("the page is taken along: every line, none before its time", () => {
+		const d = device(0);
+		for (let ms = 0; ms < game.endsAt - TIP + 5000; ms += 50) {
+			const { seg } = d.frame(ms, TIP + ms);
+			const shown = tl.beats.findLast((b) => b.i < d.page.cursor);
+			if (seg && !seg.rest && shown) {
+				assert.isAtMost(shown.actionStart, d.s.t + 1);
+			}
+		}
+		assert.strictEqual(d.page.cursor, g.events.length);
+		assert.isAbove(d.page.jumps, 10);
+	});
+
+	test("nothing on: black, and ready where it comes up next", () => {
+		const parts = partsOf(g.events);
+		const some = staged(g.events, parts[4]!.from);
+		const mine = clockSegments(plan, some, g.events.length);
+		const d = device(0, mine);
+		const first = mine.find((x) => !x.rest)!;
+		const { seg } = d.frame(5, TIP + 1000);
+		assert.isUndefined(seg);
+		assert.strictEqual(d.s.keyHold, 5);
+		assert.strictEqual(d.s.t, first.t0);
+		assert.strictEqual(d.frame(21, first.startsAt + 1).seg, first);
+	});
+});
+
+describe("coming in on it", () => {
+	const g = gameOf();
+	const game = clockOf(g, PER_MINUTE);
+	const parts = partsOf(g.events);
+	// When the clock gets into a part, and through it.
+	const into = (k: number) => {
+		const e = g.events
+			.slice(parts[k]!.from)
+			.find((x) => typeof x.clock === "number" && x.type !== "period");
+		const period = g.events
+			.slice(0, g.events.indexOf(e))
+			.filter((x) => x.type === "period").length;
+		return clockGameWhen(game, { period, at: period * 720 + 720 - e.clock });
+	};
+
+	test("the part that is on once it is built, kept to while it is", () => {
+		const join = makeClockJoin(game, g.events);
+		const now = into(2) + 500;
+		const takes = into(4) + 500 - now;
+		assert.strictEqual(join(now, undefined, takes), 4);
+		assert.strictEqual(join(now + takes / 2, undefined, takes), 4);
+		// (In: from there on, one after another.)
+		const have = (from: number, to: number): Have => ({
+			line: parts[from]!.from,
+			upTo: parts[to]!.to + 1,
+		});
+		assert.strictEqual(join(now + takes / 2, have(4, 4), takes), 4);
+		assert.strictEqual(join(into(5) + 500, have(4, 4), takes), 5);
+		assert.strictEqual(join(into(5) + 500, have(4, 6), takes), 5);
+	});
+
+	test("behind the clock: ahead of it again, once", () => {
+		const join = makeClockJoin(game, g.events);
+		const now = into(2) + 500;
+		const takes = into(4) + 500 - now;
+		join(now, undefined, takes);
+		const later = into(5) + 500;
+		const again = join(later, undefined, takes);
+		assert.isAbove(again, 5);
+		assert.strictEqual(join(later + 1000, undefined, takes), again);
+	});
+
+	test("one staged already from before is gone on with", () => {
+		const join = makeClockJoin(game, g.events);
+		const now = into(3) + 500;
+		join(now, undefined, 60_000);
+		assert.strictEqual(
+			join(now, { line: 0, upTo: parts[5]!.to + 1 }, 60_000),
+			3,
+		);
+	});
+
+	test("what is staged, off the timeline", () => {
+		assert.isUndefined(haveOf(undefined));
+		const [a, b] = [parts[3]!, parts[4]!];
+		const have = haveOf(staged(g.events, a.from, b.to + 1) as any)!;
+		assert.isTrue(have.line >= a.from && have.line <= a.to);
+		assert.strictEqual(have.upTo, b.to + 1);
+		assert.strictEqual(haveOf(staged(g.events) as any)!.upTo, Infinity);
+	});
+
+	describe("how long it takes, this device's own", () => {
+		const kept = new Map<string, string>();
+		beforeEach(() => {
+			kept.clear();
+			vi.stubGlobal("localStorage", {
+				getItem: (k: string) => kept.get(k) ?? null,
+				setItem: (k: string, v: string) => kept.set(k, v),
+			});
+		});
+		afterEach(() => {
+			vi.unstubAllGlobals();
+		});
+		test("slower at once, quicker half of the way", () => {
+			assert.strictEqual(joinTakes(20_000), 20_000);
+			joinTook(26_000, 20_000);
+			assert.strictEqual(joinTakes(20_000), 26_000);
+			joinTook(2000, 20_000);
+			assert.strictEqual(joinTakes(20_000), 14_000);
+		});
+	});
+});

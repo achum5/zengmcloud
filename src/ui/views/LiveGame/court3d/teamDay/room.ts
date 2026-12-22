@@ -116,8 +116,9 @@ export type Room = {
 	lots: Lot[];
 };
 // Some of its triangles, near each other: which of the indices, and what is
-// round them (feet).
-export type Lot = { first: number; count: number; box: Cut };
+// round them (feet); the group they are all of, if they are of one (see
+// RoomLook.hide).
+export type Lot = { first: number; count: number; box: Cut; group?: number };
 
 // (Eight numbers a point: x, y, z, its material and group, u, v, and its
 // place in the lightmap.)
@@ -235,9 +236,19 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 	for (let i = 0; i < nLots; i++) {
 		const o = at + 4 + i * 20;
 		const c = (k: number) => dv.getInt16(o + 8 + k * 2, true) * unit;
+		const first = dv.getUint32(o, true);
+		const count = dv.getUint32(o + 4, true);
+		const groupAt = (k: number) => (pos[index[k]! * 4 + 3]! >> 8) & 255;
+		let group = groupAt(first);
+		for (let k = first; group && k < first + count; k += 3) {
+			if (groupAt(k) !== group) {
+				group = 0;
+			}
+		}
 		lots.push({
-			first: dv.getUint32(o, true),
-			count: dv.getUint32(o + 4, true),
+			first,
+			count,
+			...(group ? { group } : {}),
 			box: [c(0), c(3), c(1), c(4), c(2), c(5)],
 		});
 	}
@@ -263,10 +274,18 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 
 // WHAT OF IT IS IN THE PICTURE: which runs of its indices to draw (the lots
 // next to each other in one), by the picture's matrix - a lot is left out
-// when all round it is past one side of the picture, or behind the camera.
-export const lotsIn = (lots: readonly Lot[], m: ArrayLike<number>) => {
+// when all round it is past one side of the picture, or behind the camera -
+// or all of it is of a group left out (`hide`: see RoomLook).
+export const lotsIn = (
+	lots: readonly Lot[],
+	m: ArrayLike<number>,
+	hide = 0,
+) => {
 	const runs: [first: number, count: number][] = [];
-	for (const { first, count, box } of lots) {
+	for (const { first, count, box, group } of lots) {
+		if (group && (hide >>> (group - 1)) & 1) {
+			continue;
+		}
 		let out = 31;
 		for (let k = 0; k < 8 && out; k++) {
 			const x = box[k & 1]!;
@@ -300,7 +319,7 @@ export const lotsIn = (lots: readonly Lot[], m: ArrayLike<number>) => {
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: PicSource };
-const ROOM_V = 12;
+const ROOM_V = 13;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
@@ -354,6 +373,9 @@ export type RoomStyle = {
 	fleck?: readonly string[];
 	strip?: readonly string[];
 	pic?: readonly string[];
+	// Its pictures are behind (or in front of) whoever its cameras are on: as
+	// much out of focus as a fast lens would have them (see SOFT_FRAG).
+	soft?: true;
 	screen?: readonly string[];
 	// Laid in small square tiles (a wall, a floor): how big each is (feet),
 	// the color of the grout between them.
@@ -647,6 +669,64 @@ vec4 floorShows(vec3 P) {
 }
 `;
 
+// A PICTURE OUT OF FOCUS, as a lens in close has whatever is behind the man
+// it is on - a press conference's backdrop: each point of it spread over a
+// spot that grows with how far it is from the plane he is in, read off the
+// sizes of it the card keeps (so it costs no more than sharp, near enough),
+// four reads about the spot so none of their steps show - one, on a phone's.
+// The lens a photographer's (FULL_FRAME feet across its film, open to F_STOP):
+// one so long as fills its picture with him from that far off.
+const FULL_FRAME = 0.118;
+const F_STOP = 1.4;
+const SOFT_FRAG = (plain: boolean) => `
+// (Straight out from the camera, how far: a plane.)
+uniform vec4 uOut;
+// (How far off what it is on is; how wide a spot gets, in pixels, far
+// behind him.)
+uniform vec2 uFocus;
+vec4 softPic() {
+	vec2 dx = dFdx(vUv);
+	vec2 dy = dFdy(vUv);
+	float d = max(0.1, dot(uOut.xyz, vW) + uOut.w);
+	float b = uFocus.y * abs(d - uFocus.x) / d;
+	${
+		plain
+			? `float k = max(1.0, 0.7 * b);
+	return textureGrad(uPic, vUv, dx * k, dy * k);`
+			: `float k = max(1.0, 0.5 * b);
+	vec2 p = dx * b * 0.25;
+	vec2 q = dy * b * 0.25;
+	return 0.25 * (textureGrad(uPic, vUv + p + q, dx * k, dy * k) +
+		textureGrad(uPic, vUv + p - q, dx * k, dy * k) +
+		textureGrad(uPic, vUv - p + q, dx * k, dy * k) +
+		textureGrad(uPic, vUv - p - q, dx * k, dy * k));`
+	}
+}
+`;
+// What it takes for a camera, its picture so many pixels wide.
+const tellSoft = (
+	gl: WebGL2RenderingContext,
+	prog: Prog,
+	cam: Camera,
+	W: number,
+) => {
+	const { fwd, pos } = cam;
+	const long = (FULL_FRAME * cam.f) / cam.viewW;
+	const to = cam.to ?? 0;
+	gl.uniform4f(
+		prog.u("uOut"),
+		fwd.x,
+		fwd.y,
+		fwd.z,
+		-(fwd.x * pos.x + fwd.y * pos.y + fwd.z * pos.z),
+	);
+	gl.uniform2f(
+		prog.u("uFocus"),
+		to,
+		to > 0 ? ((long / F_STOP) * cam.f * W) / cam.viewW / to : 0,
+	);
+};
+
 const fragOf = (
 	n: number,
 	exposure: number,
@@ -655,6 +735,7 @@ const fragOf = (
 	cut: boolean,
 	cove: boolean,
 	plain: boolean,
+	soft: boolean,
 ) => `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -697,6 +778,7 @@ float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 ${floor ? FLOOR_FRAG : ""}
+${soft ? SOFT_FRAG(plain) : ""}
 void main() {
 	${
 		cut
@@ -748,7 +830,7 @@ void main() {
 		float slow = texture(uGrain, q * ${FLECK_MID.toFixed(3)}).r;
 		alb *= 0.74 + 0.34 * smoothstep(0.3, 0.85, fine) + 0.18 * slow;
 	} else if (role == ${ROLE_PIC}) {
-		vec4 l = texture(uPic, vUv);
+		vec4 l = ${soft ? "softPic()" : "texture(uPic, vUv)"};
 		alb = mix(alb, lin(l.rgb), l.a);
 	} else if (role == ${ROLE_SCREEN}) {
 		vec4 l = texture(uPic, vUv);
@@ -888,6 +970,7 @@ const progSoon = (
 			!!style.cut,
 			data.room.coveMax > 0,
 			plain,
+			!!style.soft,
 		),
 	);
 // (Rooms drawn plainly or not whatever the step: for a test, a look at both.)
@@ -1333,6 +1416,9 @@ export const paintRoomOn = (
 	}
 	gl.bindTexture(gl.TEXTURE_2D, c.pic);
 	gl.uniform1i(c.prog.u("uPic"), 3);
+	if (style.soft) {
+		tellSoft(gl, c.prog, cam, W);
+	}
 	const floor = style.floor;
 	if (floor && c.hall && part !== undefined && part !== "rest") {
 		const { court, around, apron } = part.floor;
@@ -1404,7 +1490,7 @@ export const paintRoomOn = (
 	const wide = room.index instanceof Uint32Array;
 	const all = (m: Float32Array) => {
 		gl.uniformMatrix4fv(c.prog.u("uM"), false, m);
-		for (const [first, count] of lotsIn(room.lots, m)) {
+		for (const [first, count] of lotsIn(room.lots, m, look.hide)) {
 			gl.drawElements(
 				gl.TRIANGLES,
 				count,
