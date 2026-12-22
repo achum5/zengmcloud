@@ -1079,7 +1079,7 @@ export const makeCourtLooks = ({
 				region: away?.region,
 				colors: away?.colors,
 			};
-			const spec = arenaSpecFor(host ?? h).jumbotron;
+			const spec = arenaSpecFor(host ?? h, bowlKey).jumbotron;
 			const board = buildingBoard(bowlKey) ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
@@ -1147,7 +1147,7 @@ export const makeCourtLooks = ({
 				undefined,
 				!!host,
 			);
-			const spec = arenaSpecFor(host ?? h);
+			const spec = arenaSpecFor(host ?? h, bowlKey);
 			const crowd = seatCrowd(
 				bowlData,
 				looks,

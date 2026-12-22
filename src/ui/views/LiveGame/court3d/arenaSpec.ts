@@ -1,6 +1,7 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { lightness, rgbOf, shade } from "./figure.ts";
+import { isHomeOf } from "./bowlData.ts";
 import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
@@ -90,6 +91,21 @@ const NEW_YORK: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "cube" },
 };
 
+// Los Angeles's: purple seats in the second deck's sides and up top, black
+// ones in all the rest, its walls in the color of whoever is home.
+const losAngeles = (
+	trim?: string,
+): Partial<Pick<ArenaSpec, "stands" | "jumbotron">> => ({
+	stands: {
+		seat: "#2b2152",
+		seatDark: "#17181b",
+		...(trim ? { trim } : {}),
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "ring" },
+});
+
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there.
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
@@ -128,6 +144,10 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	// New York's: seats of the darkest blue all through.
 	"NYK|New York": NEW_YORK,
 	"NYC|New York": NEW_YORK,
+	"LAL|Los Angeles": losAngeles("#c98a1e"),
+	"LAC|Los Angeles": losAngeles("#a5152a"),
+	"LA|Los Angeles": losAngeles(),
+	"LAE|Los Angeles": losAngeles(),
 };
 
 // A school in a college building's neutral copy (see bowlData.ts
@@ -153,7 +173,12 @@ const seatsOf = (colors: readonly string[] | undefined) =>
 	});
 
 // (Decided by the building - the same seats every game in it.)
-export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
+export const arenaSpecFor = (
+	home: ArenaTeam | undefined,
+	// The building it is that season (see bowlData.ts arenaBowlKey), where it's
+	// known: in one that isn't its own, not its own building's seats.
+	building?: string,
+): ArenaSpec => {
 	const r = makeCourtRng(`arena|${home?.abbrev ?? home?.name ?? ""}`);
 	const main = home?.colors?.[0] || DEFAULT_MAIN;
 	const seats = seatsOf(home?.colors);
@@ -190,7 +215,8 @@ export const arenaSpecFor = (home: ArenaTeam | undefined): ArenaSpec => {
 			JUMBO_STYLES[Math.floor(r() * JUMBO_STYLES.length)]!,
 			r(),
 		),
-		...(home?.sid === undefined
+		...(home?.sid === undefined &&
+		(building === undefined || isHomeOf(building, home))
 			? REAL[`${home?.abbrev}|${home?.region}`]
 			: undefined),
 	};

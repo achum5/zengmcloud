@@ -1313,3 +1313,260 @@ def arena_spec(key):
     if key not in ARENAS:
         raise SystemExit(f"no arena {key!r} (arenas.py has {', '.join(sorted(ARENAS))})")
     return ARENAS[key]
+
+# CRYPTO.COM ARENA, Los Angeles (its boards of 2022 and 2024), measured
+# (2026-12-22) off its seat views, whose places are known exactly, and checked
+# for size against five real game photos solved together and the makers' own
+# figures for its boards. 101-103 are the scorer's table's side (the far one
+# here), 208-210 the right end, 215-217 under the lounge the left one.
+#   A stadium's shape: two sides 115 ft long and a half circle at each end,
+# every row and ring round the same two points. One lower bowl of 17 rows, the
+# ends' starting over a wall, a way out to the floor cut deep into three of its
+# corners (108's is whole); behind a walk 9 more rows, purple along the sides
+# and round to the corners, black at the ends; three rings of suites open in
+# front, a ribbon board under each of the upper two and one over them; a lounge
+# in place of the first ring round the left end, its front in gold branches;
+# the 300s, 14 rows on the far side, 11 on the near one, stepping down to 6 at
+# the ends, their front rows cut away for terraces; a pale wall behind, concrete
+# columns, the dark over it.
+#   (Its stations round an end: degrees from the way the end faces, as all
+# C's; an aisle every 18.)
+_LAX_UP = {"front": 116.05, "rd": 2.72, "z0": 70.98, "rise": 2.0}
+_LAX_LOUNGE = C(39)
+_LAX_SUITES = ("from", "fl", _LAX_LOUNGE, "nl", _LAX_LOUNGE)
+
+
+def _lax_z(rows):
+    return _LAX_UP["z0"] + rows * _LAX_UP["rise"]
+
+
+def _lax_back(rows):
+    return _LAX_UP["front"] + rows * _LAX_UP["rd"]
+
+
+# How many rows the 300s have, round it, and how high the wall behind them is.
+_LAX_300 = [
+    (("side", C(64), "far"), 14, 107.0),
+    (("side", C(64), "near"), 11, 101.0),
+    (("corner", C(51.4), C(64)), 11, 101.0),
+    (("corner", C(39), C(51.4)), 9, 97.5),
+    (("corner", C(26), C(39)), 7, 93.5),
+    (("end", C(26)), 6, 93.5),
+]
+# The way out to the floor in each corner that has one: from, to.
+_LAX_WAYS = {"fl": (51.5, 61.5), "fr": (52.5, 63.0), "nl": (38.6, 50.0)}
+
+
+def _lax_frame(at, w, top):
+    """One of the lounge's branches of lit gold: from station C(at) on for w
+    degrees, no higher than top."""
+    z = lambda t: min(top, 40.8 + 12.0 * t)
+    bars = [
+        # (from, to: across it; each one's foot and top at its two ends) - a
+        # bar along the top bent down into a crossbar on three pointed legs.
+        ((0.0, 0.5), ((0.91, 0.97), (0.89, 1.0))),
+        ((0.5, 0.55), ((0.89, 1.0), (0.8, 0.99))),
+        ((0.55, 0.61), ((0.8, 0.99), (0.64, 0.77))),
+        ((0.61, 0.68), ((0.42, 0.77), (0.41, 0.58))),
+        ((0.68, 0.84), ((0.41, 0.58), (0.46, 0.58))),
+        ((0.84, 0.89), ((0.46, 0.58), (0.36, 0.58))),
+        ((0.89, 1.0), ((0.36, 0.58), (0.07, 0.12))),
+        ((0.23, 0.61), ((0.41, 0.47), (0.42, 0.48))),
+        ((0.53, 0.585), ((0.38, 0.42), (0.04, 0.42))),
+        ((0.585, 0.61), ((0.04, 0.42), (0.05, 0.42))),
+        ((0.61, 0.68), ((0.05, 0.42), (0.38, 0.42))),
+        ((0.03, 0.08), ((0.7, 0.73), (0.52, 0.735))),
+        ((0.08, 0.13), ((0.52, 0.735), (0.28, 0.49))),
+        ((0.13, 0.17), ((0.28, 0.49), (0.06, 0.47))),
+        ((0.17, 0.19), ((0.06, 0.47), (0.07, 0.46))),
+        ((0.19, 0.23), ((0.07, 0.46), (0.38, 0.46))),
+    ]
+    return [
+        {"from": (C(at + w * a), 107.6), "to": (C(at + w * b), 107.6), "z": ((z(f0), z(t0)), (z(f1), z(t1))), "mat": "glowGold", "only": ("fl", "nl")}
+        for (a, b), ((f0, t0), (f1, t1)) in bars
+    ]
+
+
+_LAX_AISLES = [S(20), C(90), C(72), C(54), C(36), C(18), C(0)]
+LOS_ANGELES = {
+    "SIDE_BACK": 21.1,
+    "END_BACK": 56.5,
+    "RC": 46.0,
+    "WALL": "plain",
+    # (The 300s' and the sides' second deck; all the rest is black.)
+    "SEAT": "#2b2152",
+    "PLASTER": "#77757a",
+    "PANEL": "#c9c6bf",
+    "TRIM": "#c98a1e",
+    "COLUMN": "#8d8a84",
+    "SUITE_WALL": "#5a4a3c",
+    "SLAB": "#4c4a4c",
+    "RISER_L": "#3c3b3d",
+    "STEPS": "#8a8782",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 60.0,
+    "TRUSS_PANEL": 18.0,
+    "ROOF_Z": 152.0,
+    "FLOOR_RING": True,
+    # (Banners: between the two end boards.)
+    "BANNERS_BACK": 112.0,
+    "BANNERS_END": 207.0,
+    "BANNERS_LONG": 130.0,
+    "DECKS": {
+        "at": {"ribbon": 108.5, "ribbons": [(50.2, 52.8), (60.5, 63.1)], "upper": (111.2, 70.5), "top": (154.1, 97.0)},
+        "aisleW": 4.0,
+        "decks": [
+            # The lower bowl's sides, round to the ways out (and to the near
+            # right corner's own rows).
+            *(
+                {
+                    "span": span, "front": 21.1, "rows": 17, "rd": 2.75, "z0": 1.5, "rises": [(1, 0.72), (6, 0.8), (9, 0.95), (13, 1.1)], "rise": (1.1, 0.0), "seatW": 1.9, "kind": "dark",
+                    "mats": ("slab", "riserL", "concreteL"), "wall": "plaster", "aisles": [S(20), C(90), {"at": C(72), "only": ("fl", "fr", "nl")}, {"at": C(54), "only": ("fl", "fr", "nl"), "rows": (11, 17)}],
+                    "cuts": cuts,
+                }
+                for span, cuts in (
+                    (("from", "fl", C(51.5), "fr", C(52.5)), [{"q": "fl", "rows": (0, 11), "a": [(21.1, C(51.5))], "b": [(21.1, C(61.5))]}, {"q": "fr", "rows": (0, 11), "a": [(21.1, C(63))], "b": [(21.1, C(52.5))]}]),
+                    (("from", "nr", C(72), "nl", C(38.6)), [{"q": "nl", "rows": (0, 11), "a": [(21.1, C(50))], "b": [(21.1, C(38.6))]}]),
+                )
+            ),
+            # Its ends, over a wall.
+            *(
+                {
+                    "span": span, "front": 23.7, "rows": 15, "rd": 2.9, "z0": 5.8, "rises": [(1, 0.55), (9, 0.75), (13, 0.9)], "rise": (0.9, 0.0), "seatW": 1.9, "kind": "dark",
+                    "mats": ("slab", "riserL", "concreteL"), "wall": "black", "lip": 0.3, "cap": "slab",
+                    "aisles": [{"at": C(54), "only": ("nr",), "rows": (10, 15)}, {"at": C(36)}, {"at": C(18), "rows": (10, 15)}, C(0)],
+                }
+                for span in (("from", "fr", C(52.5), "nr", C(72)), ("from", "nl", C(38.6), "fl", C(51.5)))
+            ),
+            # The row of tables behind it.
+            {
+                "span": ("ring",), "front": 71.2, "rows": 1, "rd": 3.4, "z0": 17.0, "rise": (0.0, 0.0), "kind": "dark", "seatW": 2.3, "foot": 16.9, "wall": None,
+                "mats": ("slab", "riserL", "concreteL"), "handrails": False, "aisles": _LAX_AISLES,
+            },
+            # The second deck: purple along the sides and round to the
+            # corners, black at the ends.
+            {
+                "span": ("ring",), "front": 78.07, "rows": 9, "rd": 2.83, "z0": 21.28, "rise": (1.13, 0.0), "kind": "upper", "seatW": 1.95,
+                "kinds": [(("end", C(49.5)), 0, 8, "dark")],
+                "foot": 16.9, "wall": "trim", "lip": 1.5, "cap": "slab", "mats": ("slab", "riserL", "concreteL"), "accent": "plaster",
+                "aisles": [*({"at": s, "rows": (6, 9)} for s in _LAX_AISLES), C(62), C(49.5)],
+                "ways": [
+                    {"at": [S(20), C(72), C(36), C(18)], "w": 9.0, "rows": (0, 6), "foot": 16.9, "door": 8.0, "h0": 1.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 2.8},
+                    {"at": [C(90), C(54)], "w": 5.0, "rows": (0, 6), "foot": 16.9, "door": 8.0, "h0": 1.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 2.8},
+                    {"at": [C(0)], "w": 15.5, "rows": (0, 6), "foot": 16.9, "door": 8.0, "h0": 1.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 2.8},
+                ],
+            },
+            # The 300s.
+            {
+                "span": ("ring",), "front": _LAX_UP["front"], "rows": 14, "rd": _LAX_UP["rd"], "z0": _LAX_UP["z0"], "rise": (_LAX_UP["rise"], 0.0), "kind": "upper", "seatW": 1.95,
+                "foot": 69.0, "wall": "slab", "mats": ("slab", "riserL", "concreteL"), "accent": "plaster",
+                "short": [(sp, n) for sp, n, _ in _LAX_300 if n < 14],
+                "aisles": [
+                    *({"at": S(v), "only": q} for v, q in ((22, ("fl", "fr")), (30, ("nl", "nr")))),
+                    C(88.5), C(76.5), C(61.5), C(50), C(37), C(26.5), C(12.8), C(0),
+                ],
+                "ways": [
+                    {"at": [C(50), C(37)], "w": 5.0, "rows": (1, 5), "door": 7.6, "h0": 1.2, "h1": 1.2, "stairs": (-1, 1), "stairW": 2.8},
+                    {"at": [C(0)], "w": 9.0, "rows": (1, 5), "door": 7.6, "h0": 1.2, "h1": 1.2, "stairs": (-1, 1), "stairW": 2.8},
+                ],
+                "pens": [
+                    {"from": S(25), "to": S(57), "rows": (0, 4), "only": ("fl", "fr"), "wall": "plaster", "lip": 1.0},
+                    {"from": S(27.5), "to": S(-27.5), "rows": (0, 5), "only": ("nl",), "wall": "plaster", "lip": 1.0},
+                    {"from": C(74.5), "to": C(63), "rows": (0, 4), "wall": "plaster", "lip": 1.0},
+                    {"from": C(48), "to": C(39), "rows": (0, 4), "only": ("nl", "nr"), "wall": "plaster", "lip": 1.0},
+                    {"from": C(25), "to": C(14), "rows": (0, 4), "wall": "plaster", "lip": 1.0},
+                ],
+            },
+        ],
+        "rooms": [
+            # The suites, three rings of them (the first not at the lounge).
+            *(
+                {"span": sp, "D": (109.0, 126.0), "z": z, "every": 18.0, "rows": 2, "step": 0.5, "mats": ("fascia", "suiteWall", "column"), "ceil": "fascia", "lights": 3, "lit": 0.8}
+                for sp, z in ((_LAX_SUITES, (40.0, 49.7)), (("ring",), (50.6, 60.0)), (("ring",), (60.9, 69.6)))
+            ),
+            # The lounge.
+            {"span": ("end", _LAX_LOUNGE, "left"), "D": (109.0, 134.0), "z": (40.0, 50.0), "every": 30.0, "rows": 0, "mats": ("fascia", "suiteWall", "column"), "ceil": "fascia", "lights": 4, "lit": 0.8},
+        ],
+        "strips": [
+            # The walk behind the lower bowl.
+            {"span": ("ring",), "mat": "slab", "pts": [(67.85, 16.9), (71.2, 16.9)]},
+            {"span": ("from", "fl", C(51.5), "fr", C(52.5)), "mat": "riserL", "pts": [(67.85, 15.7), (67.85, 16.9)]},
+            {"span": ("from", "nr", C(72), "nl", C(38.6)), "mat": "riserL", "pts": [(67.85, 15.7), (67.85, 16.9)]},
+            *({"span": sp, "mat": "riserL", "pts": [(67.2, 14.9), (67.2, 16.9), (67.85, 16.9)]} for sp in (("from", "fr", C(52.5), "nr", C(72)), ("from", "nl", C(38.6), "fl", C(51.5)))),
+            {"span": ("ring",), "mat": "slab", "pts": [(74.6, 16.9), (78.07, 16.9)]},
+            # The tables: a pale front, a dark top.
+            *({"span": ("ring",), "mat": m, "pts": p, "gaps": [("at", s, 4.6) for s in _LAX_AISLES]} for m, p in (("plaster", [(70.4, 16.9), (70.4, 19.5)]), ("woodDark", [(70.4, 19.5), (72.0, 19.5)]), ("black", [(72.0, 19.5), (72.0, 19.2)]))),
+            # Behind the second deck: a dark wall, and over it the front of
+            # what is above, gold at the ends.
+            {"span": ("ring",), "mat": "fascia", "pts": [(103.54, 30.3), (103.54, 35.6), (107.6, 35.6)]},
+            {"span": ("end", C(42)), "mat": "trim", "pts": [(107.6, 35.6), (107.6, 40.6)]},
+            {"span": ("side", C(42)), "mat": "fascia", "pts": [(107.6, 35.6), (107.6, 40.6)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(107.6, 40.6), (109.0, 40.6), (109.0, 39.0)]},
+            # The ribbon boards, a slab behind each.
+            *(
+                {"span": sp, "mat": m, "pts": p}
+                for sp, D, z in ((_LAX_SUITES, 108.5, 50.2), (("ring",), 108.5, 60.5), (("ring",), 111.2, 70.5))
+                for m, p in (("fascia", [(114.0, z - 0.6), (D, z - 0.6), (D, z)]), ("ribbon", [(D, z), (D, z + 2.6)]), ("fascia", [(D, z + 2.6), (D, z + 2.9), (D + 0.6, z + 2.9), (D + 0.6, z)]))
+            ),
+            # (Over the lounge: where the first board isn't.)
+            {"span": ("end", _LAX_LOUNGE, "left"), "mat": "fascia", "pts": [(114.0, 49.6), (108.5, 49.6), (108.5, 52.8), (109.1, 52.8), (109.1, 50.2)]},
+            # The walk along the front of the 300s.
+            {"span": ("ring",), "mat": "slab", "pts": [(111.8, 70.9), (116.05, 70.9)]},
+            # Behind them: a pale wall, a ledge, the dark.
+            *(
+                {"span": sp, "mat": m, "pts": p, "n": k}
+                for sp, n, top in _LAX_300
+                for m, p, k in (("plaster", [(_lax_back(n), _lax_z(n - 1)), (_lax_back(n), top), (_lax_back(n) + 0.8, top)], 2), ("black", [(_lax_back(n) + 0.8, top), (_lax_back(n) + 7.0, top), (_lax_back(n) + 7.0, 152.0)], 2))
+            ),
+            # The ways out: the floor on in, a lit way under the rows behind.
+            *(
+                {"span": ("corner", C(a), C(b), q), "mat": m, "pts": p}
+                for q, (a, b) in _LAX_WAYS.items()
+                for m, p in (("tunnelFloor", [(21.1, 0.02), (62.0, 0.02)]), ("suiteCeil", [(51.35, 8.4), (62.0, 8.4)]), ("concourse", [(62.0, 0.0), (62.0, 8.4)]), ("fascia", [(51.35, 8.4), (51.35, 11.0)]))
+            ),
+        ],
+        "walls": [
+            # The sides of the ways out, up over the rows beside them.
+            *(
+                {"at": C(v), "only": (q,), "mat": "plaster", "pts": [(D0, 0.0), (62.0, 0.0), (62.0, 8.4), (51.35, z1), (D0, z0)]}
+                for q, side, end in (("fl", 61.5, 51.5), ("fr", 63.0, 52.5), ("nl", 50.0, 38.6))
+                for v, D0, z0, z1 in ((side, 21.1, 3.0, 11.4), (end, 23.7, 7.4, 12.6))
+            ),
+            # Where the near right corner's rows start over their wall.
+            {"at": C(72), "only": ("nr",), "mat": "slab", "pts": [(21.1, 0.0), (23.7, 0.0), (23.7, 6.2), (46.9, 10.9), (67.2, 15.0), (67.2, 13.0), (21.1, 1.0)]},
+            # Where the 300s step down in rows.
+            *(
+                {"at": C(v), "only": q, "mat": "plaster", "pts": [(_lax_back(n0), _lax_z(n0 - 1)), (_lax_back(n1), _lax_z(n1 - 1)), (_lax_back(n1), top), (_lax_back(n0), top)]}
+                for v, n0, n1, top, q in ((64, 11, 14, 107.0, ("fl", "fr")), (51.4, 9, 11, 101.0, ("fl", "fr", "nl", "nr")), (39, 7, 9, 97.5, ("fl", "fr", "nl", "nr")), (26, 6, 7, 93.5, ("fl", "fr", "nl", "nr")))
+            ),
+        ],
+        "slants": [
+            *(b for at, top in ((14.8, 53.0), (22.8, 53.0), (30.8, 53.0), (38.8, 49.6)) for b in _lax_frame(at, 7.4, top)),
+        ],
+        "posts": [
+            # The columns in the dark over the wall.
+            *(
+                {"at": at, "D": _lax_back(n) + 5.5, "z": (top, 150.0), "half": (1.3, 1.0), "mat": "column", "only": q}
+                for at, n, top, q in (
+                    ([S(12), S(36)], 14, 107.0, ("fl", "fr")),
+                    ([S(12), S(36)], 11, 101.0, ("nl", "nr")),
+                    ([C(89), C(76)], 14, 107.0, ("fl", "fr")),
+                    ([C(89), C(76)], 11, 101.0, ("nl", "nr")),
+                    ([C(63), C(53)], 11, 101.0, ("fl", "fr", "nl", "nr")),
+                    ([C(42.5)], 9, 97.5, ("fl", "fr", "nl", "nr")),
+                    ([C(33)], 7, 93.5, ("fl", "fr", "nl", "nr")),
+                    ([C(24), C(14.5), C(5)], 6, 93.5, ("fl", "fr", "nl", "nr")),
+                )
+            ),
+        ],
+        "blocks": [
+            # Chairs on the floor: two rows along each side, twelve behind each
+            # basket, back to the ends' wall.
+            {"at": (47.0, 64.6), "face": 270, "w": 114.0, "rows": 2, "pitch": 3.0, "z0": 0.35, "rise": 0.35, "aisles": (-20.0, 20.0), "aisleW": 3.6},
+            {"at": (47.0, -14.6), "face": 90, "w": 114.0, "rows": 2, "pitch": 3.0, "z0": 0.35, "rise": 0.35, "aisles": (-20.0, 20.0), "aisleW": 3.6},
+            {"at": (112.5, 24.5), "face": 180, "w": 71.0, "rows": 13, "pitch": 3.0, "rise": 0.3, "aisles": (-21.5, -1.0, 20.5), "aisleW": 3.6, "within": 22.4, "side": "slab"},
+            {"at": (-18.5, 24.5), "face": 0, "w": 71.0, "rows": 13, "pitch": 3.0, "rise": 0.3, "aisles": (-20.5, 1.0, 21.5), "aisleW": 3.6, "within": 22.4, "side": "slab"},
+        ],
+    },
+}
+ARENAS["losangeles"] = LOS_ANGELES

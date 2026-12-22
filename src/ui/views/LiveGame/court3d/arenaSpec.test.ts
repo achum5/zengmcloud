@@ -1,6 +1,7 @@
 import { assert, describe, test } from "vitest";
 import teamInfos from "../../../../common/teamInfos.ts";
 import { arenaSpecFor } from "./arenaSpec.ts";
+import { arenaBowlKey } from "./bowlData.ts";
 import { linear } from "./bowlGl.ts";
 
 describe("arenaSpecFor", () => {
@@ -23,5 +24,13 @@ describe("arenaSpecFor", () => {
 		assert.deepEqual([...kinds].sort(), ["#", "r"]);
 		assert.deepEqual(linear("rgb(21, 48, 134)"), linear("#153086"));
 		assert.isAbove(linear("rgb(21, 48, 134)")[2], 0.2);
+	});
+
+	test("a building's own seats only for the seasons its team is in it", () => {
+		const clippers = { abbrev: "LAC", region: "Los Angeles" };
+		const at = (season: number) =>
+			arenaSpecFor(clippers, arenaBowlKey(clippers, season)).stands.seat;
+		assert.strictEqual(at(2024), arenaSpecFor(clippers).stands.seat);
+		assert.notStrictEqual(at(2025), at(2024));
 	});
 });

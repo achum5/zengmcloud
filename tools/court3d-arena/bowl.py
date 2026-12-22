@@ -587,6 +587,13 @@ ROOF_ANCHOR = None
 # `plain`: [(feet out, how high), ...]. The court's light comes from the
 # boxes; a black drum in its middle, down to `hub`; the banners hang from it, `banners` how high, `bannersBack` behind the stands' front.)
 FAN = SPEC.get("FAN")
+# (BANNERS_BACK: how far behind the stands' front the banners hang, where that
+# is not over the upper deck's front rows.)
+BANNERS_BACK = FAN["bannersBack"] if FAN else SPEC.get("BANNERS_BACK", 0.0)
+# (BANNERS_END: they hang over the right end instead, their pipe across it at
+# this x, BANNERS_LONG of it.)
+BANNERS_END = SPEC.get("BANNERS_END", 0.0)
+BANNERS_LONG = SPEC.get("BANNERS_LONG", 120.0)
 
 
 def fan_z(x, y):
@@ -793,6 +800,8 @@ MATS = {
     # (Madison Square Garden's: the bars of colored light between its suites.)
     "glowWarm": mat_emit("glowWarm", (1.0, 0.27, 0.05, 1), 3.0),
     "glowCool": mat_emit("glowCool", (0.05, 0.2, 1.0, 1), 3.0),
+    # (Crypto.com Arena's: the lit branches round its lounge.)
+    "glowGold": mat_emit("glowGold", (1.0, 0.47, 0.07, 1), 2.4),
     # (Cameron Indoor's: its oak - the parapets, the wall under them, the
     # student bleachers and the floor round the court - its plastered walls
     # and the cream of its roof's steel.)
@@ -3018,7 +3027,7 @@ elif FAN:
             x, y, z = _at(rr, a, -0.05)
             face("stepLight", [(x + 0.45 * i, y + 0.45 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
     # The banners' pipe.
-    BAN_Y = Y0 - FAN["bannersBack"]
+    BAN_Y = Y0 - BANNERS_BACK
     BATTEN_Z = FAN["banners"]
     ROOF_ANCHOR = BATTEN_Z + 15.8
     pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
@@ -3227,12 +3236,18 @@ elif not SHELL:
         speaker(x + fx * 0.3, y + fy * 0.3, SPEAKER_TOP, fx, fy)
     # The banners' pipe (see bannerData.ts: the banners hang from it over the
     # far side's upper deck), clamped under the bottom chords it crosses.
-    BAN_Y = Y0 - DBU - 18
+    BAN_Y = Y0 - (BANNERS_BACK or DBU + 18)
     BATTEN_Z = ZROOF - 15.8
-    pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
-    for x in TRUSS_X:
-        if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
-            pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
+    if BANNERS_END:
+        y0, y1 = (Y0 + Y1 - BANNERS_LONG) / 2 - 1, (Y0 + Y1 + BANNERS_LONG) / 2 + 1
+        pipe("steel", (BANNERS_END, y0, BATTEN_Z), (BANNERS_END, y1, BATTEN_Z), 0.2, 8, step=12)
+        for y in np.linspace(y0 + 1, y1 - 1, 7):
+            pipe("steel", (BANNERS_END, y, BATTEN_Z), (BANNERS_END, y, BOT - 0.7), 0.06, 4)
+    else:
+        pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
+        for x in TRUSS_X:
+            if COURT_W / 2 - 76 < x < COURT_W / 2 + 76:
+                pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, BOT - 0.7), 0.06, 4)
 
 
 if SHELL:
@@ -3899,7 +3914,7 @@ GAME_MATS = [
     "exitSign", "ceiling", "boxFront", "column", "green", "pilaster",
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
     "slab", "treadL", "riserL", "concreteL",
-    "wood", "woodDark", "woodLight", "plaster", "cream", "gold", "glowWarm", "glowCool",
+    "wood", "woodDark", "woodLight", "plaster", "cream", "gold", "glowWarm", "glowCool", "glowGold",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5}
@@ -4362,7 +4377,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, FAN["bannersBack"] if FAN else 0.0]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, BANNERS_BACK, BANNERS_END, BANNERS_LONG if BANNERS_END else 0.0]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

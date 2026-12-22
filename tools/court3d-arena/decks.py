@@ -52,7 +52,8 @@
 #     of its walls is in the deck's accent (+1 the far one along the path, -1
 #     the near one, 0 both), stairs: (-1, 1) which sides have steps up beside
 #     it; h0, h1: how far its walls
-#     stand over the rows beside it, at its mouth and at its back.
+#     stand over the rows beside it, at its mouth and at its back; foot: its
+#     floor, where that is lower than the deck's first row.
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall.
 #   strips: a section laid along a span: mat, pts [(D, z), ...]; period: a
 #     ribbon board.
@@ -214,6 +215,10 @@ def build(k, spec):
             return ["ring"]
         if span[0] == "corner":
             return list(span[3:] or QUARTERS)
+        if span[0] == "from":
+            # (Any of the quarters may be in it: what is out past its ends
+            # is left out by where it is.)
+            return ["ring"]
         if len(span) > 2:
             return [span[2]]
         return ["far", "near"] if span[0] == "side" else ["left", "right"]
@@ -345,7 +350,7 @@ def build(k, spec):
             uniq = []
             for w in ways:
                 if not any(near(w[0], v[0]) < 0.5 for v in uniq) and not any(near(w[0], c) < h for c, h in always):
-                    if not edge or any(s0 - 1 <= w[0] + j * L <= s1 + 1 for j in (-1, 0, 1)):
+                    if not (edge or dk["span"][0] == "from") or any(s0 - 1 <= w[0] + j * L <= s1 + 1 for j in (-1, 0, 1)):
                         uniq.append(w)
             ways = uniq
             pens = []
@@ -357,6 +362,8 @@ def build(k, spec):
                         a, b = b, a
                     a, b = between(a, b)
                     if any(near((a + b) / 2, c) < h for c, h in always):
+                        continue
+                    if dk["span"][0] == "from" and not any(s0 - 1 <= (a + b) / 2 + j * L <= s1 + 1 for j in (-1, 0, 1)):
                         continue
                     pens.append(((a + b) / 2, (b - a) / 2, p))
 
@@ -638,8 +645,10 @@ def build(k, spec):
         # them, a wall each side standing over the rows beside it - the
         # accent's color inside - on in under the row behind to the lit
         # concourse; over its mouth a band of the accent, a dark sign panel.
+        # (foot: how high the walk it comes in from is, where that is lower
+        # than the deck's first row.)
         r0, r1 = w["rows"]
-        zf = Z[r0 - 1] if r0 else dk["z0"]
+        zf = w["foot"] if "foot" in w else Z[r0 - 1] if r0 else dk["z0"]
         deep = w.get("deep", 9.0)
         d0, d1, d2 = d_(D[r0]), d_(D[r1]), d_(D[r1] + deep)
         if FLATS:
