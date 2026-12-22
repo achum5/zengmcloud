@@ -48,10 +48,10 @@ const sat = (st: PlayerState, [h, w]: (typeof SIZES)[number]) => {
 describe("sat at a table", () => {
 	test("up on the chair, tall or short: hips over its seat, head clear of the table", () => {
 		for (const size of SIZES) {
-			const { me, sk } = sat(man("tableSit", 0), size);
+			const { me, body, sk } = sat(man("tableSit", 0), size);
 			const hips = bodyPoint(me, sk.legR.root).z;
 			assert.isAbove(hips, 1.65);
-			assert.isBelow(hips, 2);
+			assert.isBelow(hips, 1.7 + 0.1 * body.hipH);
 			assert.isAbove(bodyPoint(me, sk.head).z, TABLE_H + 1);
 		}
 	});

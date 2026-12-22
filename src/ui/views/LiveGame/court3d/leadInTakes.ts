@@ -9,6 +9,7 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
+import { stoodHeights } from "./poses.ts";
 import { WARMUP_MS, type Warmup } from "./pregame.ts";
 
 // THE LEAD-IN'S TAKES: WHICH MOMENT OF THE WARM-UPS EACH SHOT SHOWS, AND
@@ -163,8 +164,9 @@ const WIDE = 1.5;
 // for him to be seen in it, feet: his chest - his head up over the edge of
 // it on its own is worse than nothing of him. A TV's picture, across to
 // down.)
-const CHEST = 3.9;
-const HEAD_TOP = 6.4;
+const STOOD = stoodHeights();
+const CHEST = 0.86 * STOOD.shoulders;
+const HEAD_TOP = STOOD.crown;
 const TV = 16 / 9;
 // (In close on a man: the least his face is turned to the lens, any time in
 // it, counts for this much, up to so far round.)

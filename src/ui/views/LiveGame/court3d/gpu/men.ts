@@ -1338,7 +1338,7 @@ const COARSER = [6000, 3000, 1500, 750, 300];
 // its picture's pixels are three to a point of its screen - see heads3d.ts
 // FINEST_PHONE. The backs of a press conference's reporters, twenty of them
 // close by in a picture 140 points across, were 300,000 faces a frame.)
-const LOD_TALL = [coarseHere() ? 800 : 300, 210, 130, 95];
+const LOD_TALL = [coarseHere() ? 860 : 322, 225, 140, 102];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
 const levelAt = (tall: number) => {
@@ -1409,7 +1409,7 @@ export const shareFaces = (men: ManReady[], most: number) => {
 // for a man this many pixels tall or more: all of it from the second on,
 // less and less of it down to the first (no step in it as he comes nearer),
 // and under that his creases' shade only - a man small on the picture.
-const SHADE_TALL = [65, 100] as const;
+const SHADE_TALL = [70, 107] as const;
 const shadeAt = (tall: number) =>
 	Math.min(
 		1,

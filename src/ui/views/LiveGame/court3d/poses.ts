@@ -4073,8 +4073,8 @@ const embraceKeys = (
 // they face) and this far over to each one's right of the other - right
 // shoulder to right shoulder, the gripped hands between their chests, heads
 // past each other's; and it lasts this long (ms).
-export const HUG_APART = 1.0;
-export const HUG_SIDE = 1.15;
+export const HUG_APART = 1.07;
+export const HUG_SIDE = 1.23;
 export const HUG_MS = 1700;
 
 // A poke at the ball, as the hand gets to it and on through it: each man's
@@ -16078,8 +16078,8 @@ export const girthOf = (hgt: number, weight: number): number => {
 	return Math.min(1.28, Math.max(0.84, samePow(bmi / DEFAULT_BMI, 0.9)));
 };
 
-// HOW HE IS PROPORTIONED: each part as a share of his height (the widths
-// and thicknesses of them times his girth too).
+// HOW HE IS PROPORTIONED: each part as a share of `H`, his height near enough
+// (see standsOf; the widths and thicknesses of them times his girth too).
 export type Proportions = {
 	ankle: number;
 	thigh: number;
@@ -16147,9 +16147,7 @@ export const CARTOON: Proportions = {
 // bigger than headR: crown to chin is 2.45 headR.)
 export const ATHLETE: Proportions = {
 	...CARTOON,
-	// (His neck a little longer under the smaller head - and he stands some
-	// inches under his listed height for it, his chin where it was and his
-	// crown lower. His neck's thickness,
+	// (His neck a little longer under the smaller head. His neck's thickness,
 	// his long hair's fall and his shade follow this head - see meshBody.ts
 	// neckGirth, tools/hair/groom_long.py.)
 	neck: 0.056,
@@ -16195,13 +16193,31 @@ export type Physique = {
 };
 const half = (x: number | undefined) =>
 	Math.min(1, Math.max(0, x ?? 0.5)) - 0.5;
+//
+// HOW TALL HE STANDS. As tall as he is listed, in his shoes: stood up
+// straight, the top of his head (his skull's - his hair is over that) is his
+// listed height and his soles off the floor, however he is proportioned -
+// the parts of him are shares of `H`, and added up from the floor to his
+// crown they come to standsOf(p) of it. So a 6'6" man's head is 3 ft 5 under
+// the rim, and a head or a leg made longer or shorter is taken up by the
+// rest of him, never by how tall he is. (Every man was 78 inches to a power
+// of 1.25 before - the short ones shorter than life, the tall ones taller -
+// and 5% under even that since his head was made smaller.)
+//
+// (Inches a basketball shoe's sole has him up off the floor.)
+const SOLES = 1.25;
+// (His face is drawn bigger than headR: its crown this many headR over his
+// head's middle.)
+const CROWN_OVER = 1.375;
+export const standsOf = (p: Proportions): number =>
+	p.ankle + p.shin + p.thigh + p.torso + p.neck + p.head * (1 + CROWN_OVER);
 export const bodyOf = (
 	hgt = DEFAULT_HGT,
 	weight = DEFAULT_WEIGHT,
 	p: Proportions = ATHLETE,
 	ph?: Physique,
 ): Body => {
-	const H = (DEFAULT_HGT * samePow(hgt / DEFAULT_HGT, 1.25)) / 12;
+	const H = (hgt + SOLES) / 12 / standsOf(p);
 	const g = girthOf(hgt, weight);
 	const m = half(ph?.strength);
 	const a = half(ph?.athletic);
@@ -16248,9 +16264,7 @@ const typicalBody = (): Body => (typical ??= bodyOf());
 // AN OVERHEAD PASS, HOW HIGH. How high the ball is in the hands of a man
 // of his build (`b`) - between them - as he lets one go up over the top,
 // and as he takes one up high (CATCH_HIT of the way through his catch),
-// and how high the top of his head is stood up (his face is drawn bigger
-// than headR: CROWN_OVER headR over his head's middle), feet.
-const CROWN_OVER = 1.375;
+// and how high the top of his head is stood up (see CROWN_OVER), feet.
 const handsUp = (b: Body, q: Pose): number => {
 	const sk = skeleton(b, q);
 	return (sk.armR.end.u + sk.armL.end.u) / 2;
@@ -16277,6 +16291,19 @@ export const handsSpot = (b: Body, anim: AnimName, phase: number): V3 => {
 		m.set(key, h);
 	}
 	return h;
+};
+// How high things are on a man of build `b` stood up straight, feet: the top
+// of his head, the middle of it, his shoulders.
+export const stoodHeights = (
+	b: Body = typicalBody(),
+): { crown: number; head: number; shoulders: number } => {
+	const up = b.hipH + b.torso;
+	const head = up + b.neck + b.headR;
+	return {
+		crown: head + CROWN_OVER * b.headR,
+		head,
+		shoulders: up - b.shoulderDrop,
+	};
 };
 const overheads = new WeakMap<
 	Body,
@@ -16634,7 +16661,9 @@ export type Posed = Pose & {
 	// (And his own arms on it - dribbling, his hand on the beat of the ball -
 	// or the one arm saying something, as far into it as it is.)
 	moved?: Moved & OnFloor & { arms?: boolean; arm?: { hand: Hand; w: number } };
-	// (How far the floor is below him, up in the air, feet.)
+	// (How far the floor is below him, up in the air, feet - or, less than
+	// none, how much higher it is than his feet would be, sat down in a chair
+	// lower than his legs are long.)
 	up?: number;
 };
 // (Sunk at the hips no further than this, feet, to reach a foot planned
@@ -18045,11 +18074,56 @@ const wristWithin = (l: Limb): Limb => {
 		),
 	};
 };
+// SAT LOWER THAN HIS LEGS ARE LONG: a chair is as high as it is, and a tall
+// man in it has his hips nearer the floor than his shins would have them
+// (see Posed.up, less than none). His feet stay on the floor all the same: his
+// ankle no lower than it stands on it, his knee up and over that much more.
+const onFloorSat = (b: Body, l: Limb, floor: number): Limb => {
+	const rise = floor + b.ankleH - l.end.u;
+	if (floor <= 0 || rise <= 0) {
+		return l;
+	}
+	const { root, mid, tip } = l;
+	const end = v3(l.end.f, l.end.s, l.end.u + rise);
+	const dF = end.f - root.f;
+	const dS = end.s - root.s;
+	const dU = end.u - root.u;
+	const d2 = dF * dF + dS * dS + dU * dU;
+	if (d2 < 1e-6) {
+		return l;
+	}
+	// (His knee out from the line of his hip to his ankle the way it was.)
+	const kF = mid.f - root.f;
+	const kS = mid.s - root.s;
+	const kU = mid.u - root.u;
+	const was = (kF * dF + kS * dS + kU * dU) / d2;
+	const oF = kF - dF * was;
+	const oS = kS - dS * was;
+	const oU = kU - dU * was;
+	const o = Math.hypot(oF, oS, oU);
+	if (o < 1e-6) {
+		return l;
+	}
+	const along = (d2 + b.thigh * b.thigh - b.shin * b.shin) / (2 * d2);
+	const out =
+		Math.sqrt(Math.max(0, b.thigh * b.thigh - along * along * d2)) / o;
+	return {
+		...l,
+		mid: v3(
+			root.f + dF * along + oF * out,
+			root.s + dS * along + oS * out,
+			root.u + dU * along + oU * out,
+		),
+		end,
+		...(tip ? { tip: v3(tip.f, tip.s, tip.u + rise) } : {}),
+	};
+};
 const withinJoints = (b: Body, q: Posed, sk: Skeleton): Skeleton => {
 	// (How high the floor is, in his own frame.)
 	const floor = -(q.up ?? 0);
-	const leg = (l: Limb, step: FootAt | undefined) =>
-		l.tip
+	const leg = (l0: Limb, step: FootAt | undefined) => {
+		const l = onFloorSat(b, l0, floor);
+		return l.tip
 			? footLaid(
 					b,
 					ankleWithin(b, offSole(b, l, floor), floor, step),
@@ -18057,6 +18131,7 @@ const withinJoints = (b: Body, q: Posed, sk: Skeleton): Skeleton => {
 					step,
 				)
 			: l;
+	};
 	const legR = leg(sk.legR, q.feetAt?.[0]);
 	const legL = leg(sk.legL, q.feetAt?.[1]);
 	const armR = wristWithin(sk.armR);

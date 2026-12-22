@@ -14744,9 +14744,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const p = borne(p0, st, lookTwist(st), st.breath ?? 0);
 	const q: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	// (How far below him the floor is - see poses.ts footLies.)
-	const up = st.z > 0 ? { up: st.z } : {};
+	const up = st.z === 0 ? {} : { up: st.z };
 	if (!st.feet) {
-		return headKept(st.z > 0 ? { ...q, ...up } : q, st.room, st.roomSide);
+		return headKept(st.z === 0 ? q : { ...q, ...up }, st.room, st.roomSide);
 	}
 	// (His planned feet, in his own frame - see reachFeet.)
 	const feetAt = st.feet.map((p): FootAt => {

@@ -186,7 +186,7 @@ test("the bench never pops from one thing to the next", () => {
 					);
 					assert.isBelow(
 						d,
-						0.8,
+						0.124 * body.H,
 						`${pid}'s hand @${Math.round(t)} ${was.anim}>${st.anim}`,
 					);
 				}
