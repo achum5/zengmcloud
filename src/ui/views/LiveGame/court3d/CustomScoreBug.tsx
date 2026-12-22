@@ -1102,7 +1102,9 @@ export const CustomScoreBug = ({
 				data-letters={
 					p.when === undefined && STEADY_LETTERS.has(p.show) ? "" : undefined
 				}
-				data-when={p.when}
+				// (The shot clock itself is never there with what's shown without
+				// it: neither gives way to the other.)
+				data-when={p.when ?? (p.show === "shotClock" ? p.show : undefined)}
 				data-shift={shiftSide && bonusMove}
 				data-side={shiftSide}
 				style={
