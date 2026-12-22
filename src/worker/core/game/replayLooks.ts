@@ -187,12 +187,16 @@ const honorsOf = async (
 // the numbers it had retired by then. Cosmetic, like the rest: undefined when there's no real
 // home team (an All-Star side), or nothing can be read.
 // (`bannerStyle`: its banners' style that season, as Apply Team Info has it
-// - null, none; left out, the team's own today.)
+// - null, none; left out, the team's own today. `venue`: what the building
+// was called, the same way.)
 export const takeArenaLooks = async (
 	tid: number,
 	season: number,
 	site?: GameSite,
-	{ bannerStyle }: { bannerStyle?: BannerSet | null } = {},
+	{
+		bannerStyle,
+		venue,
+	}: { bannerStyle?: BannerSet | null; venue?: string | null } = {},
 ): Promise<ArenaLooks | undefined> => {
 	if (tid < 0) {
 		return undefined;
@@ -212,12 +216,21 @@ export const takeArenaLooks = async (
 		const looks: ArenaLooks = { titles: [], retired: [] };
 		const teamSeasons = await idb.merged.teamSeasons.getAll({ tid });
 		const t = await idb.cache.teams.get(tid);
-		// A school's own building, from School Info.
+		// A school's own building, from School Info - and what a building is
+		// called.
+		let named = t?.venue?.name;
 		if (isSchoolTid(tid)) {
-			const own = (await idb.cache.schools.get(sidOfTid(tid)))?.arena;
-			if (own) {
-				looks.own = own;
+			const school = await idb.cache.schools.get(sidOfTid(tid));
+			if (school?.arena) {
+				looks.own = school.arena;
 			}
+			named = school?.venue?.name;
+		}
+		if (venue !== undefined) {
+			named = venue ?? undefined;
+		}
+		if (named) {
+			looks.name = named;
 		}
 		// Each title's banner as the team was that season (see the team
 		// history page's).

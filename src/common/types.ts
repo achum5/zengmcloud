@@ -948,6 +948,10 @@ export type ArenaLooks = {
 	site?: GameSite;
 	// A school's own building (School Info), if it has one.
 	own?: SchoolArena;
+	// What the building is called, for the signs in it: only what Team Info
+	// (or School Info) names it (see Team.venue) - left out, they say the
+	// home team's town.
+	name?: string;
 	// The home team's hype that night (0 to 1): how full the seats are and
 	// how loud the crowd is in the 3D game (see court3d/houseNight.ts).
 	// Missing on replays saved before it was kept: a full house, as then.
@@ -5573,6 +5577,8 @@ export type TeamSeasonWithoutKey = {
 		jerseySkins?: JerseySkinIds;
 		scoreBug?: ScoreBugStyle;
 		banners?: BannerSet;
+		// What its building was called (see Team.venue).
+		venue?: string;
 		teamInfo?: true;
 	};
 

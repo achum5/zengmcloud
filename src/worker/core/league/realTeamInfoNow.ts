@@ -148,7 +148,8 @@ export const srIDThen = (
 };
 
 // The floor, uniforms, team score bug and banners' style Team Info has
-// `srID` in `season` (see realLooks), their pictures kept.
+// `srID` in `season` (see realLooks), their pictures kept - and what its
+// building was called.
 const realLooksThen = async (
 	info: RealTeamInfo,
 	srID: string,
@@ -158,6 +159,11 @@ const realLooksThen = async (
 	const looks = realTeamLooks(info, srID, season);
 	if (looks) {
 		await putRealLooks(out, looks);
+	}
+	const named: Pick<Team, "venue"> = {};
+	applyRealTeamInfo(named, info, season, { srIDOverride: srID });
+	if (named.venue) {
+		out.venue = named.venue.name;
 	}
 	out.teamInfo = true;
 	return out;

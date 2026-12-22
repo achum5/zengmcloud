@@ -53,7 +53,7 @@ import type { RouteParams } from "../../ui/router/types.ts";
 import { courtOf, stockCourt } from "../../common/stockCourts.ts";
 import { realLooksThen } from "../util/realLooksThen.ts";
 import {
-	replayBannerStyle,
+	replayBuilding,
 	replayTeamBugs,
 	withRealLooks,
 } from "../util/replayRealLooks.ts";
@@ -826,15 +826,10 @@ const loadLiveGame = async ({
 			boxScore.teams[0].tid,
 			boxScore.season,
 			boxScore.site,
-			// (A replay that kept none: its banners in its season's
-			// style, as Apply Team Info has it.)
+			// (A replay that kept none: its name and its banners' style its
+			// season's, as Apply Team Info has them.)
 			replay && __SPORT === "basketball"
-				? {
-						bannerStyle: await replayBannerStyle(
-							boxScore.teams[0].tid,
-							boxScore.season,
-						),
-					}
+				? await replayBuilding(boxScore.teams[0].tid, boxScore.season)
 				: {},
 		));
 

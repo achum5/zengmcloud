@@ -57,6 +57,7 @@ export type NeutralHost = {
 	region: string;
 	colors: [string, string, string];
 	court: CourtStyle;
+	arena?: string;
 	neutral: true;
 };
 export const neutralHost = (tid: number, site: GameSite): NeutralHost => ({
@@ -65,6 +66,7 @@ export const neutralHost = (tid: number, site: GameSite): NeutralHost => ({
 	region: site.city,
 	colors: NEUTRAL_COLORS,
 	court: neutralFloor(site),
+	...(site.arena ? { arena: site.arena } : {}),
 	neutral: true,
 });
 

@@ -99,6 +99,8 @@ export type ArenaTeam = {
 	name?: string;
 	region?: string;
 	colors?: [string, string, string];
+	// What its building is called, if Team Info names it (see ArenaLooks).
+	arena?: string;
 	// A neutral floor's building (see neutralSite.ts): the event's, in its
 	// city - its boards never cheer for either side.
 	neutral?: true;
