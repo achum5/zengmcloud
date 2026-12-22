@@ -644,7 +644,7 @@ const newPhasePreseason = async (
 			// Update ratings
 			player.addRatingsRow(p, scoutingLevel);
 			if (dailyProgsOn()) {
-				// This year's progs from now to the end of the playoffs, a little
+				// This year's progs from now to the end of the regular season, a little
 				// every day.
 				await startDailyYear(p, coachingLevels[p.tid]);
 			} else {

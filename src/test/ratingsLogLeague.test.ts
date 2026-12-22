@@ -47,9 +47,16 @@ const inYears = async () =>
 		(p) => p.dailyProgs?.season === g.get("season") && !last(p.ratings).locked,
 	);
 
-// Every player in a year: his log ends on his row as it is now.
+// Every player whose log is being written (through the playoffs, past the
+// end of his year): it ends on his row as it is now.
 const assertLogsOnRows = async (when: string) => {
-	const players = await inYears();
+	const players = (await idb.cache.players.getAllWithSchools()).filter((p) => {
+		const log = p.ratingsLog?.[g.get("season")];
+		return (
+			!last(p.ratings).locked &&
+			(p.dailyProgs !== undefined || (log && log.end === undefined))
+		);
+	});
 	assert.isAbove(players.length, 100, when);
 	for (const p of players) {
 		const log = p.ratingsLog?.[g.get("season")];

@@ -95,7 +95,7 @@ const changeRatings = async (
 
 	if (type === "reroll") {
 		if (year) {
-			await restartDailyYear(p, year.step, year.coachingLevel);
+			await restartDailyYear(p, year);
 		} else {
 			await develop(p, 1, false, coachingLevel);
 		}

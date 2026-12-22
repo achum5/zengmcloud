@@ -331,8 +331,8 @@ const newPhaseBeforeDraft = async (
 	// In case some weird situation results in games still in the schedule, clear them
 	await idb.cache.schedule.clear();
 
-	// The year of daily progs ends with the playoffs, before anything in the
-	// offseason reads ratings.
+	// The season's ratings logs end with the playoffs (and any year of daily
+	// progs still going), before anything in the offseason reads ratings.
 	await closeDailyProgs();
 
 	await collegeMigrate();

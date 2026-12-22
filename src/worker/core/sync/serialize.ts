@@ -154,7 +154,10 @@ const GZIP_PREFIX = "GZ1:";
 //   8: where each of a season's later ratings rows (a long injury's) began in
 //      its log (p.ratingsLog rows). A build before that sims without writing
 //      it, so those days' injuries show out of place in the ratings table.
-export const SYNC_FORMAT = 8;
+//   9: a year of daily progs ends with the regular season
+//      (p.dailyProgs.ends). A build before that runs it on to the end of the
+//      playoffs, so a league mate simming on one would slow everyone's down.
+export const SYNC_FORMAT = 9;
 
 const FORMAT_PREFIX = /^(GZ|PJ)(\d+):/;
 

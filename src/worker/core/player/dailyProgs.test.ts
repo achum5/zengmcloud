@@ -485,7 +485,7 @@ describe("a year of daily steps", () => {
 			[0, 27],
 			[0, 31],
 			[0, 35],
-			// The playoffs' start.
+			// Three quarters of the way.
 			[124, 20],
 			[124, 35],
 		];

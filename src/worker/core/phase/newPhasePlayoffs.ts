@@ -1,4 +1,5 @@
 import { finishCollegeRegularSeason } from "../collegeLevel/index.ts";
+import { endRegularSeasonYears } from "../player/dailyProgsLeague.ts";
 import { finances, player, realRosters, season, team } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { achievement, g, helpers, local, logEvent } from "../../util/index.ts";
@@ -14,6 +15,9 @@ const newPhasePlayoffs = async (
 	conditions: Conditions,
 	liveGameSim: boolean = false,
 ): Promise<PhaseReturn> => {
+	// Daily progs are done with the regular season.
+	await endRegularSeasonYears();
+
 	await achievement.check("afterRegularSeason", conditions);
 
 	// In case this was somehow set already

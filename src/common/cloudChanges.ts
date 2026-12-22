@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1854,
+		date: "2026-12-22",
+		text: "Daily Progs now finish on the last day of the regular season instead of running through the Finals, so teams that miss the playoffs get all of their players' progs too, and nobody progs during the playoffs. College players finish before their conference tournaments. It starts next preseason: a season already under way finishes as it began.",
+	},
+	{
 		n: 1853,
 		date: "2026-12-22",
 		text: "Los Angeles has its own arena in 3D: Crypto.com Arena, built from photos of the real one, with its round scoreboard, the two big screens over one end, three rings of lights along the suites and the gold-framed lounge. The Lakers play in it, and the Clippers through 2024. With the real Team Info file the scoreboard has the arena's real sign.",
