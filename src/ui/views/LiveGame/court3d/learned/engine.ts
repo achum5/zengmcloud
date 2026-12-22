@@ -197,12 +197,18 @@ import {
 	CATCH_MISS,
 	CATCH_PACE,
 	goingOn,
+	FORM_WAY,
+	formWay,
 	holdFor,
 	KEY_AFTER,
+	KEY_NEAR,
+	KEY_W,
 	leftOf,
 	PLACE_DRAWS,
 	PLACE_NEAR,
 	PLACE_ON,
+	RUN_FROM,
+	smoothOn,
 } from "./oneWay.ts";
 import {
 	USE_AFTER,
@@ -1597,6 +1603,11 @@ type Scoring = {
 	wpPace: number;
 	wpX: number;
 	wpY: number;
+	kpN: number;
+	kpX: number;
+	kpY: number;
+	kpR: number;
+	keyW: number;
 	cfg: Nets["settings"];
 	goal: [number, number] | undefined;
 	edge: boolean;
@@ -2224,6 +2235,9 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.wpN > 0) {
 		scoreDueSpot(m);
 	}
+	if (m.kpN > 0) {
+		m.sums.band(m.kpN, m, m.kpX, m.kpY, -Infinity, m.kpR, m.keyW, m.gVar2);
+	}
 	if (goal && m.brake) {
 		scoreBrake(m);
 	}
@@ -2357,6 +2371,8 @@ export const playLearned = (
 	const meetT = new Int32Array(10).fill(-1000);
 	// (Each man told one way at a time: oneWay.ts.)
 	const oneWay = (cfg.oneWay ?? 1) !== 0;
+	// (And how hard he is kept to his way to his key.)
+	const keyW = cfg.keyW ?? KEY_W;
 	// (And the man with it for how far in he may go before his throw:
 	// driveLate.ts.)
 	const lateRng = rngOf((seed ^ 0x85ebca6b) >>> 0);
@@ -5138,6 +5154,19 @@ export const playLearned = (
 					}
 				}
 			}
+			// (On from the way he is going: FORM_WAY, oneWay.ts.)
+			const pace = Math.hypot(vel0[2 * q]!, vel0[2 * q + 1]!);
+			if (oneWay && keyW > 0 && q > 0 && q !== pre && pace >= RUN_FROM) {
+				const ux = vel0[2 * q]! / pace;
+				const uy = vel0[2 * q + 1]! / pace;
+				const at = pos0[2 * q]! * ux + pos0[2 * q + 1]! * uy;
+				const row = formWay(cfg.formWay ?? FORM_WAY, dt, pace);
+				for (let cell = 0; cell < lg.length; cell++) {
+					const cx = (Math.floor(cell / ny) + 0.5) * gw;
+					const cy = ((cell % ny) + 0.5) * gw;
+					lg[cell] = lg[cell]! + row(cx * ux + cy * uy - at);
+				}
+			}
 			const cell = pickFrom(lg, rng);
 			endk[2 * q] = Math.min(
 				46.5,
@@ -5204,6 +5233,36 @@ export const playLearned = (
 			S.KXY[(kt * 10 + i) * 2 + 1] = ky;
 		}
 	};
+	// (And a mate who sets off in behind the help - behindHelp.ts - his laid
+	// again from there, once a touch: it was laid before anyone knew he would,
+	// most often back where he came from. When that touch began, by man.)
+	const inLaid: number[] = Array.from({ length: 10 }, () => -Infinity);
+	const keyIn = (t: number, i: number): void => {
+		if (
+			!oneWay ||
+			keyW <= 0 ||
+			keysAt - t < KEY_AFTER ||
+			inLaid[i] === touchAt ||
+			(plan && i === plan.j) ||
+			(WPA[i]! >= 0 && t < WPD[i]!)
+		) {
+			return;
+		}
+		// (How fast he is going in at the spot beside the rim, ft/s.)
+		const py = RIM_Y + (gen[(t * 10 + i) * 2 + 1]! >= RIM_Y ? IN_Y : -IN_Y);
+		const from = (f: number): number =>
+			Math.hypot(
+				gen[(f * 10 + i) * 2]! - RIM_X - IN_X,
+				gen[(f * 10 + i) * 2 + 1]! - py,
+			);
+		if ((from(Math.max(0, t - 2)) - from(t)) / 0.2 < RUN_FROM) {
+			return;
+		}
+		inLaid[i] = touchAt;
+		const [kx, ky] = keyLaid(i, t, gen.subarray(t * 20, t * 20 + 20), velAt(t));
+		S.KXY[(keysAt * 10 + i) * 2] = kx;
+		S.KXY[(keysAt * 10 + i) * 2 + 1] = ky;
+	};
 	// (Man i's key laid for him alone from when he is at his place, going there
 	// from x, y at `from`: the ten as they would be by then, each mate on his
 	// way to his own key, each defender with the man nearest him now.)
@@ -5255,6 +5314,16 @@ export const playLearned = (
 			}
 			go(m, ...way(who));
 		}
+		return keyLaid(i, by, xy, v);
+	};
+	// (Man i's key for him alone from tenth `by`, the ten then at xy going v.)
+	const keyLaid = (
+		i: number,
+		by: number,
+		xy: Float32Array,
+		v: Float32Array,
+	): [number, number] => {
+		const kt = keysAt;
 		const pf = planFeats(
 			xy,
 			v,
@@ -6136,6 +6205,9 @@ export const playLearned = (
 		const due: number[] = [];
 		for (let i = 0; i < 10; i++) {
 			inNow[i] = off[i] ? inRowOf(t, i) : -1;
+			if (inNow[i]! >= 0 && (cfg.behindW ?? IN_W) > 0) {
+				keyIn(t, i);
+			}
 			const per =
 				(i === holder || toSet(i, t)) && cfg.hper
 					? cfg.hper
@@ -7988,6 +8060,43 @@ export const playLearned = (
 			// move's first tenth is off going on as he was.)
 			const ux = tx * c + ty * s;
 			const uy = -tx * s + ty * c;
+			// ON HIS WAY (oneWay.ts): a mate with nothing else to do goes to his
+			// key by the smoothest way there from how he is going, the nearer it
+			// the sooner he is due. (Not the man who has just thrown it, till it
+			// is caught: what he does then goes by where it went.)
+			let kpN = 0;
+			let kpX = 0;
+			let kpY = 0;
+			let kpR = 0;
+			if (
+				oneWay &&
+				keyW > 0 &&
+				off[i] &&
+				i !== holder &&
+				!goal &&
+				!scr &&
+				sdi === 0 &&
+				S.TE[t]! > 0 &&
+				!(WPA[i]! <= t && t < WPD[i]!) &&
+				!(holder < 0 && i === lastPasser)
+			) {
+				kpN = Math.min(AHEAD, S.TE[t]!);
+				const T = S.TE[t]! / 10;
+				const h = kpN / 10;
+				const at = ((t + S.TE[t]!) * 10 + i) * 2;
+				const g = smoothOn(T, h);
+				kpX = tx * 10 * h + (S.KXY[at]! - x0 - tx * 10 * T) * g;
+				kpY = ty * 10 * h + (S.KXY[at + 1]! - y0 - ty * 10 * T) * g;
+				// (No farther than he can go.)
+				const cap = Math.min(1, (cfg.vmax * h) / Math.hypot(kpX, kpY, 1e-6));
+				kpX = x0 + kpX * cap;
+				kpY = y0 + kpY * cap;
+				kpR = KEY_NEAR * g;
+				// (Not out of where he is going in to behind the help: that goes.)
+				if (hfOn && Math.hypot(kpX - cX, kpY - cY) - kpR > cB) {
+					kpN = 0;
+				}
+			}
 			// (What the scoring below divides by - the same for every move:
 			// worked out once, as it was each time.)
 			const accelFree2 = accelFree * accelFree;
@@ -8173,6 +8282,11 @@ export const playLearned = (
 				wpPace,
 				wpX: WPX[i]!,
 				wpY: WPY[i]!,
+				kpN,
+				kpX,
+				kpY,
+				kpR,
+				keyW,
 				cfg,
 				goal,
 				edge,

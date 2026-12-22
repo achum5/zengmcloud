@@ -90,7 +90,7 @@ import {
 	turnsOf,
 } from "./physics.ts";
 import { floorRollAt } from "./floorRoll.ts";
-import { sameExp, sameLog } from "./sameMath.ts";
+import { pow, sameExp, sameHypot, sameLog } from "./sameMath.ts";
 import {
 	LEG_SHARE,
 	type OwnGait,
@@ -4592,7 +4592,7 @@ const spinYawAt = (
 // off the plant - half way round in under a third of it - then slowing as
 // he comes out of it going (CMU 78, trials 13, 14 and 17), not eased in and
 // out evenly either side of the middle.
-const spinTurned = (u: number) => 1 - Math.pow(1 - Math.pow(u, 1.15), 2.5);
+const spinTurned = (u: number) => 1 - pow(1 - pow(u, 1.15), 2.5);
 
 // OFF THE BALL.
 //
@@ -15647,7 +15647,7 @@ export const swipeOnto = (
 	let z = 0;
 	let c = 0;
 	for (const m of marks) {
-		const k = m.k * Math.pow(m.c, SWIPE_SHARP);
+		const k = m.k * pow(m.c, SWIPE_SHARP);
 		sum += k;
 		x += m.p.x * k;
 		y += m.p.y * k;
@@ -16017,7 +16017,7 @@ const limbsOf = (st0: PlayerState, body: Body, whole: boolean) => {
 // it the ball has to be, `by` past it the other way across: round it, and
 // off along a slope either side, ROUND_SLOPE.)
 const ROUND_SLOPE = 1.5;
-const ROUND_OFF = ROUND_SLOPE / Math.hypot(1, ROUND_SLOPE);
+const ROUND_OFF = ROUND_SLOPE / sameHypot(1, ROUND_SLOPE);
 const roundLimb = (need: number, by: number): number => {
 	const x = Math.abs(by);
 	const off = need * ROUND_OFF;
@@ -17587,7 +17587,7 @@ const ballOn = (
 		const dropT = drop > 0.005 ? fall(drop) : 0;
 		let hopsT = 0;
 		for (let i = 0; i < seg.hops; i++) {
-			hopsT += 2 * fall(seg.h0 * Math.pow(0.42, i));
+			hopsT += 2 * fall(seg.h0 * pow(0.42, i));
 		}
 		const room = span - dropT;
 		const low =
@@ -17600,7 +17600,7 @@ const ballOn = (
 		const hops = drop > 0.005 ? [dropT] : [];
 		const first = hops.length;
 		for (let i = 0; i < seg.hops; i++) {
-			hops.push(2 * fall(h0 * Math.pow(0.42, i)));
+			hops.push(2 * fall(h0 * pow(0.42, i)));
 		}
 		const real = hops.reduce((s, h) => s + h, 0);
 		let w = (u * (seg.t1 - seg.t0) * Math.max(1, real / span)) / 1000;
@@ -17611,12 +17611,12 @@ const ballOn = (
 				z =
 					i < first
 						? drop * (1 - v * v)
-						: 4 * h0 * Math.pow(0.42, i - first) * v * (1 - v);
+						: 4 * h0 * pow(0.42, i - first) * v * (1 - v);
 				break;
 			}
 			w -= hops[i]!;
 		}
-		const roll = 1 - Math.pow(1 - Math.min(1, u / 0.85), 1.5);
+		const roll = 1 - pow(1 - Math.min(1, u / 0.85), 1.5);
 		const along = Math.hypot(seg.to.x - from.x, seg.to.y - from.y) * roll;
 		return {
 			x: from.x + (seg.to.x - from.x) * roll,

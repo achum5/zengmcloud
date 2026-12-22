@@ -1,7 +1,7 @@
 import { keepingAll } from "./beatGrid.ts";
 import { finishTravel } from "./finishTravel.ts";
 import { levelOf, type CourtRatings, type RatingKey } from "./ratings.ts";
-import { isCollegeGid } from "../../../../common/college.ts";
+import { isCollegeGid } from "../../../../common/collegeGid.ts";
 import {
 	type CourtMarks,
 	courtMarksFor,
@@ -258,7 +258,7 @@ import {
 	throughReaches,
 	throughStands,
 } from "./possession/through.ts";
-import { sameEverywhere } from "./sameMath.ts";
+import { pow, sameEverywhere } from "./sameMath.ts";
 import {
 	floorRoll,
 	floorRollSpan,
@@ -1416,7 +1416,7 @@ const IN_PLACE_MIN = 400;
 // shot, not one from under the rim.
 const POST_FINISH_OUT = 3.4;
 // How far out in front of his feet a man bent to the floor has his hands.
-const PICKUP_REACH = releaseAt("pickup", 0.65).f;
+const PICKUP_REACH = sameEverywhere(() => releaseAt("pickup", 0.65)).f;
 // A ball on the floor comes up into his hands only from this near him
 // (feet): his reach down to it (see pickUpWhereItIs).
 const PICK_UP_FROM = 2.5;
@@ -2165,7 +2165,7 @@ const SETTLE_MS = 160;
 // A loose ball on the hop is taken out of the air about where a man reaching
 // for it has his hands (see the snatch in poses.ts) - from a little under
 // them to a little over (feet) - this far out in front of him.
-const SNATCH_AT = releaseAt("snatch", 0.36);
+const SNATCH_AT = sameEverywhere(() => releaseAt("snatch", 0.36));
 const SNATCH_LOW = SNATCH_AT.u - 0.6;
 const SNATCH_HIGH = SNATCH_AT.u + 0.8;
 const SNATCH_OUT = SNATCH_AT.f;
@@ -2189,26 +2189,30 @@ const OUTLET_PRESS = 3;
 const OUTLET_PIVOT_TURN = 1.6;
 const OUTLET_PIVOT_MS = 450;
 const OUTLET_PIVOT_LEAST = 700;
-const BOARD_AT = releaseAt("board", BOARD_TOP / REBOUND_MS);
+const BOARD_AT = sameEverywhere(() =>
+	releaseAt("board", BOARD_TOP / REBOUND_MS),
+);
 const BOARD_HANDS = BOARD_AT.u;
 const BOARD_OUT = BOARD_AT.f;
 // Up for one he only gets a hand to - knocked away, not taken in: the same
 // jump, the arms up through it.
-const TIP_AT = releaseAt("rebound", BOARD_TOP / REBOUND_MS);
+const TIP_AT = sameEverywhere(() =>
+	releaseAt("rebound", BOARD_TOP / REBOUND_MS),
+);
 // Two men slapping a low five stand this far apart (feet, middle to
 // middle): each one's hand out in front of him at the hip, meeting.
-const LOW_FIVE_APART = (() => {
+const LOW_FIVE_APART = sameEverywhere(() => {
 	const sk = skeleton(bodyOf(), poseAt("lowFive", 0.5));
 	return 2 * sk.armR.end.f + 0.3;
-})();
+});
 // After the game, dapping a man up (see gameOver): the two stand this far
 // apart (feet, middle to middle, the way they face) and this far over to
 // each one's right of the other - each one's right hand where the other's
 // is, gripped.
-const [DAP_APART, DAP_SIDE] = (() => {
+const [DAP_APART, DAP_SIDE] = sameEverywhere(() => {
 	const sk = skeleton(bodyOf(), poseAt("dap", 0.5));
 	return [2 * sk.armR.end.f, -2 * sk.armR.end.s];
-})();
+});
 // (Pulled into a hug, nearer - see HUG_APART.)
 const DAP_MS = 800;
 // The interview after the game (see interviewStar): of a man with this many
@@ -2255,7 +2259,7 @@ const DAP_SPOTS: Pt[] = [-7.5, 0, 7.5].flatMap((dy) =>
 const TIP_CIRCLE_MS = 1800;
 const TIP_WIDE_LEAST = 1200;
 // The ball held in front of him, both hands on it, at the line.
-const FT_HOLD = releaseAt("hold", 0);
+const FT_HOLD = sameEverywhere(() => releaseAt("hold", 0));
 // Lost with no set run: how far off him (feet) the man he means the pass
 // for most likely is (see loseItOwn).
 const PASS_MEANT = 18;
@@ -2374,15 +2378,15 @@ const POKE_HIT = 0.42;
 // to his side and up - and how far through the reach that is.
 const REACH_MS = 400;
 const REACH_HIT = 0.45;
-const REACH_AT = (() => {
+const REACH_AT = sameEverywhere(() => {
 	const sk = skeleton(bodyOf(), poseAt("reach", REACH_HIT));
 	return { f: sk.armR.end.f, s: sk.armR.end.s, u: sk.armR.end.u };
-})();
+});
 // A catch, from hands up to it taken in: where the ball meets his hands, a
 // typical player's, and how far through the catch that is.
 const CATCH_MS = 200;
 const CATCH_HIT = 0.45;
-const CATCH_AT = releaseAt("catch", CATCH_HIT);
+const CATCH_AT = sameEverywhere(() => releaseAt("catch", CATCH_HIT));
 // Moves only for show, and the least of one (ms) worth putting on the
 // screen (see flashes).
 const FOR_SHOW = new Set<AnimName>([
@@ -22169,7 +22173,7 @@ class Director {
 						Math.max(0, (dist(at, this.outPoint(at, way)) - 1.6) / far),
 					)
 				: 1;
-		return t + 0.85 * (1 - Math.pow(1 - frac, 2 / 3)) * span;
+		return t + 0.85 * (1 - pow(1 - frac, 2 / 3)) * span;
 	}
 
 	// Where a loose ball going from `p` along `u` comes to rest: on over the
@@ -22285,7 +22289,7 @@ class Director {
 	): number {
 		let s = drop > 0.005 ? Math.sqrt((2 * drop) / GRAVITY) : 0;
 		for (let k = 0; k < hops; k++) {
-			s += 2 * Math.sqrt((2 * h0 * Math.pow(0.42, k)) / GRAVITY);
+			s += 2 * Math.sqrt((2 * h0 * pow(0.42, k)) / GRAVITY);
 		}
 		return Math.max(least, (s / 0.85) * 1000);
 	}
@@ -35932,7 +35936,7 @@ class Director {
 				handedFrom.set(k, from);
 			}
 			const u = Math.min(1, Math.max(0, (t - seg.t0) / (seg.t1 - seg.t0)));
-			const roll = 1 - Math.pow(1 - Math.min(1, u / 0.85), 1.5);
+			const roll = 1 - pow(1 - Math.min(1, u / 0.85), 1.5);
 			return {
 				x: from.x + (seg.to.x - from.x) * roll,
 				y: from.y + (seg.to.y - from.y) * roll,

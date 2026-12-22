@@ -46,6 +46,7 @@ import { RIM_INSET } from "../courtSpots.ts";
 import { alongShape, pushFrom, runShape } from "./motion.ts";
 import { stagingBeat, stagingTick } from "./stagingTick.ts";
 import { StepRows } from "./stepRows.ts";
+import { sameCos } from "./sameMath.ts";
 import {
 	type Attacking,
 	type Defending,
@@ -1017,7 +1018,7 @@ const heldStance = (moves: Move[], short: "low" | "up"): void => {
 // it went: run together with that one - one run that pulls up at the end of
 // it, his strides shortening into the stop over it (not short all at once
 // where the second began: see shortSteps in evaluate.ts).
-const PULL_UP_TURN = Math.cos((25 * Math.PI) / 180);
+const PULL_UP_TURN = sameCos((25 * Math.PI) / 180);
 const PULL_UP_LONGEST = 4;
 const pullUpsIn = (moves: Move[], pinned: Spans): Move[] => {
 	const out: Move[] = [];

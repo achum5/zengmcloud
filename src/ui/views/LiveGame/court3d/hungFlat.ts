@@ -12,10 +12,6 @@ export const FLAT = {
 	neck: 0.062,
 	pit: 0.36,
 } as const;
-// How far apart its corners are in his hands (feet): a player's jersey, some
-// 8% bigger than it was sewn (it is drawn as big as his hands have it).
-export const HUNG_APART = 1.17;
-
 // Its edges (across and down it, 0 to 1): the back of its neck from one
 // strap to the other; an armhole from the outside of its right strap down
 // to its side (the left the same, the other way round).
