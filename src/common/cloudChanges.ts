@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1802,
+		date: "2026-12-22",
+		text: "Screens in 3D games look more like the NBA's. More ball screens are set out top instead of close to the basket, big men set more of them, some come right after a pass, and a man running off a screen gets the ball more often.",
+	},
+	{
 		n: 1801,
 		date: "2026-12-22",
 		text: "On a computer, today's Daily Schedule plays up to four live games in 3D at the same time: the one you're watching big, and the next best three under it. Tap one of them to go to it.",

@@ -266,7 +266,7 @@ import {
 	USE_ROOM_W,
 	wayAfter,
 } from "./screenUse.ts";
-import type { TeamSystems } from "./systems.ts";
+import { type TeamSystems, tiltAtLevel } from "./systems.ts";
 import { HAND_FT, handAt } from "./handoff.ts";
 import {
 	type Nets,
@@ -4564,6 +4564,8 @@ export const playLearned = (
 			is.push(mate);
 			lg.push(
 				Math.log(passScr) +
+					// (Its system: one more ball screen.)
+					(sysO ? sysO[4]! : 0) +
 					passScreenOdds(mate, out, Math.abs(p.y - RIM_Y), taller[p.to]!),
 			);
 		}
@@ -4679,6 +4681,31 @@ export const playLearned = (
 		const who = cfg.scrWho ?? SCR_WHO;
 		for (const [k, j] of mates.entries()) {
 			logit[4 + 3 * k] = logit[4 + 3 * k]! + who[taller[j]!]!;
+		}
+		// (A team's own way with ball screens is so many times the league's: its
+		// tilt, fitted on the net's own odds, says how many times, and that holds
+		// at ACT_ODDS too, where a tilt of the odds themselves is all but lost.)
+		if (sysO && !gone) {
+			let bs = 0;
+			let rest = 0;
+			let top = -Infinity;
+			for (const l of logit) {
+				top = Math.max(top, l);
+			}
+			for (let y = 0; y < logit.length; y++) {
+				const w = Math.exp(logit[y]! - top);
+				if (actTy(y) === 1) {
+					bs += w;
+				} else {
+					rest += w;
+				}
+			}
+			const add = tiltAtLevel(bs, rest, sysO[4]!, AO[1]! * rate);
+			for (let y = 0; y < logit.length; y++) {
+				if (actTy(y) === 1) {
+					logit[y] = logit[y]! + add;
+				}
+			}
 		}
 		// (A screen off the ball weighed by who it is for - offLook.ts.)
 		const lean = { ...OFF_LEAN, ...cfg.offLean };

@@ -94,3 +94,27 @@ export const systemsOf = (
 		...(S.m ? { m: own(S.m, offTid, SYS_LEAN.m) } : {}),
 	};
 };
+
+// A TILT KEPT AT ANOTHER LEVEL. A team's tilt is of the odds the net gives,
+// and says how many times as often as the league it runs a kind of action.
+// Where that kind's odds are raised by `level` (engine.ts ACT_ODDS) for all
+// teams, most of them near sure to run it, the same tilt of the odds is worth
+// far less. So: what to add to its odds, tilt and level already in them, for
+// it to be run as many times as often as the league as the net has it.
+// `mine` and `rest`: the weights of its options and of all the others.
+const SURE = 0.97;
+export const tiltAtLevel = (
+	mine: number,
+	rest: number,
+	tilt: number,
+	level: number,
+): number => {
+	if (tilt === 0 || !(mine > 0) || !(rest > 0)) {
+		return 0;
+	}
+	const p = (w: number) => w / (w + rest);
+	const times = p(mine * Math.exp(-level)) / p(mine * Math.exp(-level - tilt));
+	const now = p(mine);
+	const want = Math.min(SURE, p(mine * Math.exp(-tilt)) * times);
+	return Math.log(want / (1 - want)) - Math.log(now / (1 - now));
+};
