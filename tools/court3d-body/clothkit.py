@@ -485,6 +485,32 @@ def collider(name, V, T, thick=0.003, friction=5.0):
 	return ob
 
 
+# HIS LEGS AS HE HAS THEM, in all he wears on them: hung on tubes as round
+# as a leg is made (cut.py), whatever he wears there went into the front of
+# his thighs, which are thicker - out through his shorts as he sat, the
+# shorts in rags round them (2026-12-22).
+LEGS = {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"}
+# (Never nearer them than this as made - heights - and how round it goes
+# from there to where it hangs clear of them.)
+LEG_CLEAR = (0.005, 0.006)
+
+
+def over_legs(B, F, X, hem_u, band_u):
+	"""A solid for his legs (F, at X) let out wherever he is thicker, from
+	its hem up to right under its waistband."""
+	near = np.nonzero((np.abs(F) < 0.03) & (X[:, 2] < band_u - 0.03) & (X[:, 2] > hem_u))[0]
+	him = np.full(len(X), 1.0)
+	him[near] = signed(tree_of(B, kinds_mask(B, LEGS)), X[near]) - LEG_CLEAR[0]
+	return smin(F, him, LEG_CLEAR[1])
+
+
+def body_colliders(B, band_u):
+	"""Him, for cloth to hang on: his own skin, but what of his trunk a
+	waistband goes over."""
+	low = (B.P[B.tris][:, :, 2].max(axis=1) < band_u - 0.01) & kinds_mask(B, {"torso"})
+	collider("body", B.P, B.tris[np.isin(B.wear, BODY_WEAR) & ~low])
+
+
 def shell_of(ob, name, inset=0.005, below=None):
 	"""A collider of a garment as hung (for what goes over it), a little in
 	from it - all of it, or only what is above `below` (heights)."""

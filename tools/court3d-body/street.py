@@ -161,46 +161,6 @@ def solid(name, F, lo, shape, cut_f, faces, smooth=2, longest=None):
 	return ob
 
 
-# ---- the body, for the cloth to hang on ------------------------------------------
-# (As he is in them: the body's own shorts off - his thighs under them, as
-# round as a thigh is, in their place - as staff.py has him.)
-THIGH_RINGS = 14
-THIGH_ROUND = 18
-
-
-def thigh_r(a):
-	a = np.clip(a, 0, 1)
-	return THIGH_R * (0.98 - 0.24 * a**1.3 - 0.1 * smooth01(0.83, 0.89, a))
-
-
-def thigh_tubes():
-	V, T = [], []
-	for side in "RL":
-		hip, ax, L = axis("hip" + side, "knee" + side)
-		f = np.array([1.0, 0, 0]) - ax * ax[0]
-		f /= np.linalg.norm(f)
-		s_ = np.cross(ax, f)
-		first = len(V)
-		for i in range(THIGH_RINGS):
-			a = 0.9 * i / (THIGH_RINGS - 1)
-			for k in range(THIGH_ROUND):
-				t = 2 * np.pi * k / THIGH_ROUND
-				V.append(hip + ax * a * L + (f * np.cos(t) + s_ * np.sin(t)) * thigh_r(a))
-		for i in range(THIGH_RINGS - 1):
-			for k in range(THIGH_ROUND):
-				a = first + i * THIGH_ROUND + k
-				b = first + i * THIGH_ROUND + (k + 1) % THIGH_ROUND
-				T += [(a, b, b + THIGH_ROUND), (a, b + THIGH_ROUND, a + THIGH_ROUND)]
-	return np.array(V), np.array(T)
-
-
-def body_colliders():
-	low = (B.P[B.tris][:, :, 2].max(axis=1) < BAND_U - 0.01) & kinds("torso")
-	keep = np.isin(B.wear, ck.BODY_WEAR) & ~kinds("shortsR", "shortsL") & ~low
-	ck.collider("body", B.P, B.tris[keep])
-	ck.collider("thighs", *thigh_tubes())
-
-
 # ---- what he wears on his legs --------------------------------------------------------
 # (From the top of the waistband round his waist, this much off him, the
 # band this much prouder; a seat from round both his thighs at his crotch
@@ -240,6 +200,7 @@ def bottom(name):
 		R = np.interp(a, *leg)
 		lg = np.maximum(rr - R, np.maximum(-0.1 - a, a - (hem + 0.12)) * L)
 		F = smin(F, lg, 0.02)
+	F = ck.over_legs(B, F, X, hem_u, BAND_U)
 
 	def cut_f(V):
 		f = (BAND_U - V[:, 2]) * HF
@@ -842,7 +803,7 @@ def hood_held(p):
 made = {}
 built = {}
 bpy.ops.wm.read_factory_settings(use_empty=True)
-body_colliders()
+ck.body_colliders(B, BAND_U)
 
 
 def want(name):

@@ -25,6 +25,7 @@ import {
 	DRAPE_BONES,
 	facesIn,
 	GARB,
+	garbOf,
 	inKitWear,
 	inOwnCloth,
 	inStaffWear,
@@ -76,7 +77,7 @@ import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
 import { STAFF_GARB, staffOpt } from "../staffWear.ts";
-import { STREET_BOTTOM_GARB, streetOpt } from "../streetWear.ts";
+import { STREET_BOTTOM_GARB, STREET_GARB, streetOpt } from "../streetWear.ts";
 import {
 	build,
 	type Built,
@@ -1736,7 +1737,12 @@ const vertexOn = (
 // of its points so near an open edge of them (heights) is drawn from outside
 // alone, as his skin is. (All of a shirt drawn from both sides was half again what
 // everybody's bodies cost in a room of men in shirts.)
-const INSIDE_SEEN = 0.045;
+// (On a phone's picture, less of it: as far in as is more than a pixel or
+// two there.)
+const INSIDE_SEEN = coarseHere() ? 0.02 : 0.045;
+// (But a leg of his shorts, wide open round his thigh as he sits: all the
+// way up it, as his uniform's are.)
+const LEG_SEEN = 0.13;
 // (`coarse`: a body for further off, from INSIDE_LOD on, where the inside of
 // a collar is a pixel or two: none of them.)
 const INSIDE_LOD = 2;
@@ -1752,14 +1758,28 @@ const bothSides = (
 	if (coarse) {
 		return false;
 	}
+	const seen =
+		(garbOf(m, tris[t * 3]!) === STREET_GARB.shorts ? LEG_SEEN : INSIDE_SEEN) *
+		1e5;
 	for (let c = 0; c < 3; c++) {
 		// (How far each point is from one: see tools/court3d-body
 		// streetwear.py and staffwear.py, faces4.)
-		if (m.face[tris[t * 3 + c]! * 4 + 2]! < INSIDE_SEEN * 1e5) {
+		if (m.face[tris[t * 3 + c]! * 4 + 2]! < seen) {
 			return true;
 		}
 	}
 	return false;
+};
+// A list of faces (as keyed: see listedSteps) in two: those of the street's,
+// the officials' and the coaches' clothes, then the rest of him.
+const overThenUnder = (keys: number[], from: number): number[][] => {
+	const over: number[] = [];
+	const under: number[] = [];
+	for (let i = 0; i < keys.length; i += 3) {
+		const to = keys[i]! >= from * K_ALL ? over : under;
+		to.push(keys[i]!, keys[i + 1]!, keys[i + 2]!);
+	}
+	return [over, under];
 };
 // (A list of faces onto the end of them all: his body's, then what he
 // wears made as cloth.)
@@ -1807,8 +1827,16 @@ function* listedSteps(
 	yield;
 	const lists: [number[], number[]] = [[], []];
 	for (const k of [0, 1] as const) {
-		const keys = ordered ? yield* facesInOrderSteps(keyed[k]) : keyed[k];
-		yield;
+		// (What he wears over his skin, then his skin: what of him is under it
+		// is behind what is painted already, and not worked out.)
+		const keys: number[] = [];
+		for (const part of overThenUnder(keyed[k], m.staffFrom)) {
+			const own = ordered ? yield* facesInOrderSteps(part) : part;
+			for (const key of own) {
+				keys.push(key);
+			}
+			yield;
+		}
 		const list = lists[k];
 		for (let i = 0; i < keys.length; i++) {
 			if (i % LISTED_STEP === LISTED_STEP - 1) {
