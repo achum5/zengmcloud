@@ -778,7 +778,7 @@ export default defineView({
 					}
 					const homeTeam = await idb.cache.teams.get(boxScore.teams[0].tid);
 					const venue = homeTeam?.venue;
-					// (And the city it is in, from the air: see CityFilm.tsx.)
+					// (And the city it is in, from the air: see cityPlay.ts.)
 					if (homeTeam && !boxScore.neutralSite) {
 						ib.cityFilm = cityFilmOf(homeTeam, venue?.city, boxScore, {
 							numGames: g.get("numGames", boxScore.season),

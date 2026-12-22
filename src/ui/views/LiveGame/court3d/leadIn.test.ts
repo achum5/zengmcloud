@@ -5,12 +5,8 @@ import {
 	CORE_MS,
 	coreMs,
 	graphicAt,
-	OPEN_HOLD,
-	OPEN_MS,
-	SEEN_FROM,
 	segAt,
-	waitCalledAt,
-	waitGraphicAt,
+	startersAt,
 } from "./leadIn.ts";
 import { warmupMoment } from "./pregame.ts";
 import {
@@ -45,16 +41,16 @@ const keyed = (seed: string) => {
 };
 
 describe("the broadcast's lead-in", () => {
-	test("the open, the matchup bar, each side's key man, then each side's starters", () => {
-		assert.strictEqual(graphicAt(0), "open");
-		assert.strictEqual(segAt(0).kind, "open");
+	test("the building, the matchup bar, each side's key man, then each side's starters", () => {
+		assert.isUndefined(graphicAt(0));
+		assert.strictEqual(segAt(0).kind, "wide");
 		const seen = new Set<string | undefined>();
 		for (let t = 0; t < CORE_MS; t += 100) {
 			seen.add(graphicAt(t));
 		}
 		assert.deepEqual(
 			[...seen],
-			["open", undefined, "matchup", "key0", "key1", "starters0", "starters1"],
+			[undefined, "matchup", "key0", "key1", "starters0", "starters1"],
 		);
 		// Still staging: more looks round the building, the bar back up.
 		assert.strictEqual(segAt(CORE_MS).kind, "wide");
@@ -68,13 +64,74 @@ describe("the broadcast's lead-in", () => {
 		assert.strictEqual(showEndsAt(CORE_MS + 5000, plan), CORE_MS + 5000);
 	});
 
-	test("its open held while the picture is still black, then on from there", () => {
+	test("not begun while the picture is still black, or what is before it still on over it", () => {
 		const plan = leadIn("lead-b");
-		assert.strictEqual(leadInTime(plan, 2000, false), 2000);
-		assert.strictEqual(leadInTime(plan, 9000, false), OPEN_HOLD);
-		assert.strictEqual(leadInTime(plan, 10_000, true), OPEN_HOLD + 1000);
+		assert.strictEqual(leadInTime(plan, 2000, false), 0);
+		assert.strictEqual(leadInTime(plan, 9000, true, true), 0);
+		assert.strictEqual(leadInTime(plan, 10_000, true), 1000);
 		// (And its end with it.)
-		assert.strictEqual(showEndsAt(0, plan), 9000 - OPEN_HOLD + CORE_MS);
+		assert.strictEqual(showEndsAt(0, plan), 9000 + CORE_MS);
+	});
+
+	test("what was up before the arena not up again: the matchup, the cards so far", () => {
+		const ups = (upYet?: { matchup: boolean; cards: number }) => {
+			const order: string[] = [];
+			for (let t = 0; t < CORE_MS; t += 50) {
+				const g = graphicAt(t, { cards: 3, ...(upYet ? { upYet } : {}) });
+				if (g !== undefined && order.at(-1) !== g) {
+					order.push(g);
+				}
+			}
+			return order;
+		};
+		assert.deepEqual(ups(), [
+			"matchup",
+			"key0",
+			"card0",
+			"key1",
+			"starters0",
+			"starters1",
+		]);
+		assert.deepEqual(ups({ matchup: true, cards: 2 }), [
+			"key0",
+			"card2",
+			"key1",
+			"starters0",
+			"starters1",
+		]);
+		assert.notInclude(ups({ matchup: true, cards: 3 }).join(), "card");
+	});
+
+	test("a brief one: the same looks in the same order, less the two down among the warm-ups", () => {
+		for (const calls of [false, true]) {
+			const kinds = (brief: boolean) => {
+				const order: string[] = [];
+				for (let t = 0; t < coreMs({ calls, brief }); t += 50) {
+					const { kind } = segAt(t, { calls, brief });
+					if (order.at(-1) !== kind) {
+						order.push(kind);
+					}
+				}
+				return order;
+			};
+			assert.deepEqual(
+				kinds(true),
+				kinds(false).filter((k) => k !== "floor" && k !== "corner"),
+			);
+			const at = startersAt({ calls, brief: true });
+			assert.strictEqual(segAt(at, { calls, brief: true }).kind, "starters0");
+			assert.notStrictEqual(
+				segAt(at - 1, { calls, brief: true }).kind,
+				"starters0",
+			);
+			// (The matchup down before the first close-up.)
+			assert.isUndefined(
+				graphicAt(segAt(0, { calls, brief: true }).t1 - 1, {
+					calls,
+					brief: true,
+				}),
+			);
+		}
 	});
 
 	test("a starter of each school warming up, in close, the same on every device", () => {
@@ -115,46 +172,8 @@ describe("the broadcast's lead-in", () => {
 	});
 });
 
-describe("the lead-in while a phone builds the game", () => {
-	const all = () => true;
-	test("the open, then each graphic in turn, round and round", () => {
-		assert.strictEqual(waitGraphicAt(0, all), "open");
-		const order: string[] = [];
-		for (let t = OPEN_MS; t < OPEN_MS + 2 * 34_000; t += 50) {
-			const g = waitGraphicAt(t, all);
-			if (g !== undefined && order.at(-1) !== g) {
-				order.push(g);
-			}
-		}
-		assert.deepEqual(order, [
-			"matchup",
-			"key0",
-			"key1",
-			"starters0",
-			"starters1",
-			"matchup",
-			"key0",
-			"key1",
-			"starters0",
-			"starters1",
-		]);
-	});
-
+describe("its graphics", () => {
 	test("both sides' fives on one graphic: up from the first side's turn to the end of the second's, not down between", () => {
-		const up = (joined: boolean) => {
-			const spans: [string | undefined, number][] = [];
-			for (let t = OPEN_MS; t < OPEN_MS + 34_000; t += 25) {
-				const g = waitGraphicAt(t, all, { joined });
-				const isStarters = g === "starters0" || g === "starters1";
-				if (spans.at(-1)?.[0] !== (isStarters ? "s" : g)) {
-					spans.push([isStarters ? "s" : g, t]);
-				}
-			}
-			return spans.filter(([g]) => g === "s").length;
-		};
-		assert.strictEqual(up(false), 2);
-		assert.strictEqual(up(true), 1);
-		// (And over the 3D's own starters' shots.)
 		const s0 = segAt(CORE_MS - 5600 - 1);
 		assert.strictEqual(s0.kind, "starters0");
 		assert.isUndefined(graphicAt(s0.t1 - 1));
@@ -162,52 +181,7 @@ describe("the lead-in while a phone builds the game", () => {
 		assert.strictEqual(graphicAt(s0.t1 + 1, { joined: true }), "starters1");
 	});
 
-	test("story cards: each in turn between the others, a fresh one each time round, none without cards", () => {
-		const order: string[] = [];
-		for (let t = OPEN_MS; t < OPEN_MS + 3 * 70_000; t += 50) {
-			const g = waitGraphicAt(t, all, { cards: 5 });
-			if (g !== undefined && order.at(-1) !== g) {
-				order.push(g);
-			}
-		}
-		const cards = order.filter((g) => g.startsWith("card"));
-		assert.deepEqual(cards.slice(0, 7), [
-			"card0",
-			"card1",
-			"card2",
-			"card3",
-			"card4",
-			"card0",
-			"card1",
-		]);
-		assert.deepEqual(order.slice(0, 9), [
-			"matchup",
-			"card0",
-			"key0",
-			"key1",
-			"card1",
-			"starters0",
-			"starters1",
-			"card2",
-			"matchup",
-		]);
-		// (One card: up once a round, not three times.)
-		const one: string[] = [];
-		// (A round: 9 + 8.5 + 6 + 6 + 6.5 + 6.5 s.)
-		for (let t = OPEN_MS; t < OPEN_MS + 42_000; t += 50) {
-			const g = waitGraphicAt(t, all, { cards: 1 });
-			if (g !== undefined && one.at(-1) !== g) {
-				one.push(g);
-			}
-		}
-		assert.strictEqual(one.filter((g) => g === "card0").length, 1);
-		for (let t = 0; t < 120_000; t += 100) {
-			assert.isFalse(!!waitGraphicAt(t, all)?.startsWith("card"));
-			assert.isFalse(!!graphicAt(t)?.startsWith("card"));
-		}
-	});
-
-	test("over the 3D: the first card over the look from the corner, then the rest over the looks round the building", () => {
+	test("the first card over the look from the corner, then the rest over the looks round the building", () => {
 		const core: string[] = [];
 		for (let t = 0; t < CORE_MS; t += 50) {
 			const g = graphicAt(t, { cards: 3 });
@@ -224,44 +198,13 @@ describe("the lead-in while a phone builds the game", () => {
 			}
 		}
 		assert.deepEqual(later.slice(0, 4), ["card1", "card2", "card0", "card1"]);
-	});
-
-	test("a side with no key man going in: his turn left out, no gap for it", () => {
-		const seen = new Set<string | undefined>();
-		for (let t = OPEN_MS; t < OPEN_MS + 60_000; t += 50) {
-			seen.add(waitGraphicAt(t, (g) => g !== "key1"));
+		for (let t = 0; t < 120_000; t += 100) {
+			assert.isFalse(!!graphicAt(t)?.startsWith("card"));
 		}
-		assert.isFalse(seen.has("key1"));
-		assert.isTrue(seen.has("key0"));
-	});
-
-	test("seen while it was built: the 3D's own from the look over the building, the matchup bar on it, then the game", () => {
-		const { players } = fakeGame("lead-seen", 30);
-		const starters = ([0, 1] as const).map((side) =>
-			players
-				.filter((p) => p.team === side)
-				.slice(0, 5)
-				.map((p) => p.pid),
-		) as [number[], number[]];
-		const plan = planShow(players, gidOf("lead-seen"), {
-			starters,
-			seen: true,
-		});
-		// Held at the look over the building while the picture is black.
-		assert.strictEqual(leadInTime(plan, 3000, false), SEEN_FROM);
-		assert.strictEqual(segAt(SEEN_FROM).kind, "wide");
-		assert.strictEqual(graphicAt(leadInTime(plan, 5000, true)), "matchup");
-		// No open, no starters again; over after the one look, the game in.
-		for (let t = 3000; t < showEndsAt(0, plan); t += 100) {
-			const g = graphicAt(leadInTime(plan, t, true));
-			assert.isTrue(g === undefined || g === "matchup", `${t}: ${g}`);
-		}
-		assert.isBelow(showEndsAt(0, plan) - 3000, 6000);
 	});
 });
 
 describe("starters called out one by one", () => {
-	const all = () => true;
 	// Who is called, in order, as t goes (side:slot), and for how long each.
 	const calls = (
 		at: (t: number) => { side: number; slot: number } | undefined,
@@ -293,14 +236,14 @@ describe("starters called out one by one", () => {
 	];
 
 	test("over the 3D: each side's turn long enough for five calls, each man in turn", () => {
-		assert.isAbove(coreMs(true), CORE_MS);
-		const s0 = segAt(coreMs(true) - 1, true);
+		assert.isAbove(coreMs({ calls: true }), CORE_MS);
+		const s0 = segAt(coreMs({ calls: true }) - 1, { calls: true });
 		assert.strictEqual(s0.kind, "starters1");
 		assert.isAtLeast(s0.t1 - s0.t0, 5 * CALL_MS);
 		const order = calls(
 			(t) => calledAt(t, { calls: true }),
 			0,
-			coreMs(true) + 2000,
+			coreMs({ calls: true }) + 2000,
 		);
 		assert.deepEqual(
 			order.map(([k]) => k).filter((k) => k !== "-"),
@@ -315,26 +258,13 @@ describe("starters called out one by one", () => {
 		assert.isUndefined(calledAt(s0.t0 + 1000));
 		assert.strictEqual(segAt(CORE_MS - 1).kind, "starters1");
 		// Each side's graphic up over its own five's calls.
-		for (let t = 0; t < coreMs(true); t += 50) {
+		for (let t = 0; t < coreMs({ calls: true }); t += 50) {
 			const c = calledAt(t, { calls: true });
 			const g = graphicAt(t, { calls: true });
 			if (c && g) {
 				assert.strictEqual(g, c.side === 0 ? "starters0" : "starters1");
 			}
 		}
-	});
-
-	test("while a phone builds the game: the same five calls each side's turn", () => {
-		const order = calls(
-			(t) => waitCalledAt(t, all, { calls: true }),
-			OPEN_MS,
-			OPEN_MS + 9000 + 12_000 + 2 * (5 * CALL_MS + 800),
-		);
-		assert.deepEqual(
-			order.map(([k]) => k).filter((k) => k !== "-"),
-			FIVES,
-		);
-		assert.isUndefined(waitCalledAt(OPEN_MS + 30_000, all));
 	});
 
 	test("the cameras' starters shots as long as the calls", () => {
@@ -347,14 +277,14 @@ describe("starters called out one by one", () => {
 		) as [number[], number[]];
 		const plan = planShow(players, gidOf("lead-calls"), {
 			starters,
-			calls: true,
+			order: { calls: true },
 		});
-		assert.strictEqual(showEndsAt(0, plan), coreMs(true));
+		assert.strictEqual(showEndsAt(0, plan), coreMs({ calls: true }));
 		const m = warmupMoment(
 			plan.warm,
-			warmAt(coreMs(true) - 100),
+			warmAt(coreMs({ calls: true }) - 100),
 			() => ({}) as any,
 		);
-		assert.isOk(showAim(plan, coreMs(true) - 100, false, m));
+		assert.isOk(showAim(plan, coreMs({ calls: true }) - 100, false, m));
 	});
 });

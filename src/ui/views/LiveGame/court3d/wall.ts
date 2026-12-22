@@ -6,6 +6,7 @@ import type { LooksOf } from "./courtLooks.ts";
 import type { CourtPicture } from "./courtTexture.ts";
 import type { FollowReport, Shown } from "./follow.ts";
 import type { KeyPlaySettings } from "./keyPlays.ts";
+import type { FrontCover } from "./leadInFront.ts";
 import type { Staged } from "./parts.ts";
 import type { SoundEra } from "./sound/bank.ts";
 import type { CrowdNight } from "./sound/crowd.ts";
@@ -57,9 +58,10 @@ export type Controls = {
 	narrow: boolean;
 	held: boolean;
 	noCardWait: boolean;
-	// (The city it is in still on over it - see city/CityFilm.tsx: its show
-	// not begun, nothing of it drawn.)
-	covered: boolean;
+	// (The lead-in still on over it - see leadInFront.ts coverOf: its own not
+	// begun, and nothing of it drawn while that moves; made ready behind its
+	// doors once they are shut.)
+	cover: FrontCover | undefined;
 	keyPlays: { settings: KeyPlaySettings; mine?: 0 | 1 } | undefined;
 	condensed: boolean;
 	whole: boolean;
