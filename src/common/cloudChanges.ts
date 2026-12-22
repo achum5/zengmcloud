@@ -16,9 +16,74 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1710,
+		n: 1723,
 		date: "2026-12-22",
 		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",
+	},
+	{
+		n: 1722,
+		date: "2026-12-22",
+		text: "3D players travel far less: a man catching it on the move gathers it in two steps, keeps his pivot foot down, puts his dribble down before the second step, and steps or hops into his shot the way NBA players do. In three whole games, moments that looked like a travel went from about 11% of the times a man had the ball to about 2%.",
+	},
+	{
+		n: 1721,
+		date: "2026-12-22",
+		text: "In 3D games, the flat heads you see while the 3D heads load no longer have a black line round them, and they're lit by the arena like the players' bodies.",
+	},
+	{
+		n: 1720,
+		date: "2026-12-22",
+		text: "The live scores at the top are small again: just both teams with their records, the score and the time left. Tap a game to watch it.",
+	},
+	{
+		n: 1719,
+		date: "2026-12-22",
+		text: "3D games on phones: watching a game takes less of the phone's memory.",
+	},
+	{
+		n: 1718,
+		date: "2026-12-22",
+		text: "3D games: screens away from the ball look like real ones. The man setting the screen gets to his spot, plants his feet and lets his teammate run his defender into him, where he used to keep sliding along with the defender. Players also slow down as a teammate's defender runs up on them, instead of jogging through him.",
+	},
+	{
+		n: 1717,
+		date: "2026-12-22",
+		text: "3D games on phones: fixed getting a game ready standing still for 40 seconds.",
+	},
+	{
+		n: 1716,
+		date: "2026-12-22",
+		text: "The 3D draft room while a team is on the clock is brought to life. The best players still on the board sit with their families and wait: hands locked, on the phone with an agent, laughing at a story, a parent's hand on a shoulder. The cameras stay on them, close up, and something else is going on each time they come back. Everybody sits at the right height with hands on the table, and the picture no longer goes black and starts over every minute.",
+	},
+	{
+		n: 1715,
+		date: "2026-12-22",
+		text: "On phones, a 3D game's pregame graphics stay up until the arena is ready and fade straight into it, instead of a few seconds of black once the game is built.",
+	},
+	{
+		n: 1714,
+		date: "2026-12-22",
+		text: "3D games: missed shots come off the rim more like the NBA's. More of them hang up by the rim or drop right under it, instead of nearly all popping out flat and long, so the ball is up for grabs a little longer. Also fixed a man who had just grabbed a rebound sometimes jumping a few feet to the spot he shoots from.",
+	},
+	{
+		n: 1713,
+		date: "2026-12-22",
+		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
+		n: 1712,
+		date: "2026-12-22",
+		text: "3D uniforms wear their real pattern all the way round. Pinstripes, side panels and bands run clean from the shoulders to the hem instead of smearing at the sides, and stay put as a player moves. Collars are trimmed all the way round the neck, and a V-neck no longer runs into the team's name.",
+	},
+	{
+		n: 1711,
+		date: "2026-12-22",
+		text: "3D games: when a defender leaves his man to help on a drive, that man cuts in behind him to the rim, the way NBA players do, instead of standing or backing out. Teammates also crash the glass after shots at the rim, not only after jumpers.",
+	},
+	{
+		n: 1710,
+		date: "2026-12-22",
+		text: "Numbers on 3D jerseys are the size they are in game photos, front and back, on every NBA and college team. They no longer run down to the waistband or over the words around them, and the Knicks', Celtics' and Thunder's back numbers are no longer small.",
 	},
 	{
 		n: 1709,

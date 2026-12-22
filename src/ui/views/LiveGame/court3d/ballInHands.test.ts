@@ -104,19 +104,31 @@ describe("the ball in his hands", () => {
 		// (Two games: one this short may not have one in it.)
 		for (const tl of ["b", "c"].map((seed) => compile(seed, 90).tl)) {
 			for (const [i, seg] of tl.ball.entries()) {
-				const prev = tl.ball[i - 1];
-				if (
-					seg.kind === "hold" &&
-					seg.style === "hold" &&
-					prev?.kind === "hold" &&
-					prev.style === "hold" &&
-					prev.pid === seg.pid &&
-					evalPlayer(tl, seg.pid, seg.t0 - 0.01).anim === "shotFake"
-				) {
-					const before = drawn(tl, seg.t0 - 0.01);
-					const after = drawn(tl, seg.t0 + 0.01);
-					assert.isBelow(gap(before.at, after.at), 0.01);
-					transitions++;
+				if (seg.kind !== "hold" || seg.style !== "hold") {
+					continue;
+				}
+				// (However many pieces he holds it for: as his fake ends, or the
+				// one gives way to the next.)
+				const at = [
+					seg.t0,
+					...(tl.tracks.get(seg.pid)?.acts ?? [])
+						.filter((a) => a.anim === "shotFake")
+						.map((a) => a.t1),
+				];
+				const end = tl.ball[i + 1]?.t0 ?? tl.end;
+				for (const t of at) {
+					const before = drawn(tl, t - 0.01);
+					const after = drawn(tl, t + 0.01);
+					if (
+						t >= seg.t0 &&
+						t < end - 0.01 &&
+						before.holder === seg.pid &&
+						after.holder === seg.pid &&
+						evalPlayer(tl, seg.pid, t - 0.01).anim === "shotFake"
+					) {
+						assert.isBelow(gap(before.at, after.at), 0.01);
+						transitions++;
+					}
 				}
 			}
 		}

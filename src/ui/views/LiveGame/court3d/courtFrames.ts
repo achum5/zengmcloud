@@ -1285,8 +1285,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (p.authored && staging && p.authored.onTick) {
 			game.sceneAt(p.authored, s.t);
 		}
-		// A look at the court: the warm-ups over, round again from the top.
-		if (p.preview && staging && s.t >= WARMUP_MS) {
+		// A look at the court: the warm-ups over, round again from the top. (A
+		// scene of its own runs as long as it says it does.)
+		if (p.preview && staging && !p.authored && s.t >= WARMUP_MS) {
 			s.t = 0;
 			s.snapCam = true;
 			s.keyDip = now;
@@ -1856,6 +1857,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 						]
 					: [];
 			}),
+			crewAll: cr.crewLooks,
 			...(staging && p.authored?.venue
 				? { venue: p.authored.venue }
 				: card && p.gym

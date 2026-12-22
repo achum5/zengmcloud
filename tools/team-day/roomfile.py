@@ -32,10 +32,19 @@ import sys
 
 import numpy as np
 
+# WHOLE: where a long edge runs along several short ones - a wall over a row
+# of windows - each has its own points, and a line of dots of what is behind
+# shows between them as they are drawn. The long one is given the short
+# ones' points.
+#
+#   python tools/team-day/roomfile.py --again public/img/team-day/*.bin
+#     (a ready room's file taken apart and made ready anew: after a change
+#     here.)
 SMOOTH = math.cos(math.radians(50))
 VERSION = 3
 LOT = 1800
 BIG = 7.0  # feet
+ON = 0.004  # feet: as near an edge as this is on it
 
 
 def opened(path):
@@ -140,6 +149,92 @@ def lots(P, tris, big):
     return np.concatenate(order), sizes
 
 
+def whole(P, tris, on):
+    """The triangles with every edge that has other edges' points on it cut
+    at them: the triangles (n, 3), numbers from len(P) on being new points,
+    and the new points: where each is, between which two, how far along."""
+    at = np.unique(P, axis=0, return_inverse=True)[1].reshape(-1)
+    n = len(tris)
+    a = np.concatenate([tris[:, k] for k in range(3)])
+    b = np.concatenate([tris[:, (k + 1) % 3] for k in range(3)])
+    key = np.minimum(at[a], at[b]).astype(np.int64) * len(P) + np.maximum(at[a], at[b])
+    _, inv, count = np.unique(key, return_inverse=True, return_counts=True)
+    # (Only what is open: an edge that two triangles have is whole.)
+    open_ = np.flatnonzero(count[inv.reshape(-1)] == 1)
+    ends = np.unique(np.concatenate([at[a[open_]], at[b[open_]]]))
+    first = np.empty(at.max() + 1, dtype=np.int64)
+    first[at] = np.arange(len(P))
+    Q = P[first[ends]].astype(np.float64)
+    order = np.argsort(Q[:, 0], kind="stable")
+    ends, Q = ends[order], Q[order]
+    cuts = {}
+    for e in open_.tolist():
+        A, B = P[a[e]].astype(np.float64), P[b[e]].astype(np.float64)
+        i, j = np.searchsorted(Q[:, 0], [min(A[0], B[0]) - on, max(A[0], B[0]) + on])
+        q, d = Q[i:j], B - A
+        t = (q - A) @ d / (d @ d)
+        off = ((q - A - t[:, None] * d) ** 2).sum(axis=1)
+        edge = on / math.sqrt(d @ d)
+        here = np.flatnonzero((off < on * on) & (t > edge) & (t < 1 - edge))
+        if len(here):
+            here = here[np.argsort(t[here])]
+            cuts.setdefault(e % n, {})[e // n] = [(first[ends[i + h]], t[h]) for h in here]
+    out, of, new = [], [], []
+    for k, sides in cuts.items():
+        # (Round it: its corners and the points between them.)
+        corner = tris[k].tolist()
+        rows = []
+        for side in range(3):
+            row = [corner[side]]
+            for v, t in sides.get(side, ()):
+                row.append(len(P) + len(new))
+                new.append((v, corner[side], corner[(side + 1) % 3], t))
+            rows.append(row + [corner[(side + 1) % 3]])
+        # (Cut in two at the middle of what is on a side, till none is.)
+        todo = [rows]
+        while todo:
+            r = todo.pop()
+            side = max(range(3), key=lambda i: len(r[i]))
+            if len(r[side]) == 2:
+                out.append([r[0][0], r[1][0], r[2][0]])
+                of.append(k)
+                continue
+            x, y, z = r[side], r[(side + 1) % 3], r[(side + 2) % 3]
+            m = len(x) // 2
+            todo.append([x[: m + 1], [x[m], z[0]], z])
+            todo.append([x[m:], y, [z[0], x[m]]])
+    keep = np.ones(n, dtype=bool)
+    keep[list(cuts)] = False
+    if out:
+        # (Each where the one it is of was: the file is smaller for it.)
+        order = np.argsort(np.concatenate([np.flatnonzero(keep), of]), kind="stable")
+        tris = np.concatenate([tris[keep], np.array(out, dtype=np.int64)])[order]
+    return tris, new
+
+
+def apart(b):
+    """A ready file as it was before it was made ready."""
+    P, idx, _, _ = shape_of(b)
+    nv, ni, ns = struct.unpack_from("<3I", b, 8)
+    n_anchors, n_mats, n_slots = struct.unpack_from("<3I", b, 40)
+    at = 60 + n_anchors * 4
+    for _ in range(n_mats):
+        at = b.index(0, at) + 1
+    at = -(-at // 4) * 4
+    head = bytearray(b[:at])
+    cols = columns(b, nv, at)
+    at = -(-(at + nv * 16 + ni * 3) // 4) * 4
+    after = b[at : at + ns * 12 + n_slots * 12]
+    pictured = np.frombuffer(b, "u1", n_mats, at + len(after)).astype(bool)
+    rows = np.stack(cols, 1).astype("<u2")
+    mat = rows[:, 3] & 255
+    rows[~pictured[mat], 4:6] = (0, 65535)
+    struct.pack_into("<I", head, 4, VERSION - 1)
+    struct.pack_into("<I", head, 32, 4)
+    out = bytes(head) + rows[:, :4].tobytes() + rows[:, 4:6].tobytes() + rows[:, 6:].tobytes()
+    return out + idx.astype("<u4").tobytes() + after
+
+
 def ready(b):
     """A room's file made ready (or as it is, if it is)."""
     magic, version, nv, ni, ns = struct.unpack_from("<4sIIII", b, 0)
@@ -172,6 +267,17 @@ def ready(b):
     real = np.abs(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])).max(axis=1) > 0
     idx = idx[real]
     unit = struct.unpack_from("<f", b, 20)[0]
+    was = len(idx)
+    idx, new = whole(P, idx, ON / unit)
+    if new:
+        v, i, j, t = (np.array(x) for x in zip(*new))
+        more = pos[i].copy()
+        more[:, :6] = pos[v, :6]
+        pos = np.concatenate([pos, more])
+        P = np.concatenate([P, P[v]])
+        between = lambda c: np.concatenate([c, np.round(c[i] + (c[j].astype(np.float64) - c[i]) * t[:, None]).astype("<u2")])
+        uv, lm = between(uv), between(lm)
+    print(f"edges made whole: {len(new)} points, triangles {was} -> {len(idx)}")
     order, sizes = lots(P, idx, BIG / unit)
     idx = idx[order]
     mat = pos[idx[:, 0], 6].astype(np.int64)
@@ -238,6 +344,17 @@ def ready(b):
     return out
 
 
+def columns(b, nv, at):
+    """A ready file's points: their eight numbers, one after another."""
+    cols = []
+    for _ in range(8):
+        low, high = (np.frombuffer(b, "u1", nv, at + nv * k).astype(np.int32) for k in (0, 1))
+        z = low | (high << 8)
+        cols.append(np.cumsum((z >> 1) ^ -(z & 1)) & 65535)
+        at += nv * 2
+    return cols
+
+
 def shape_of(b):
     """A ready file's points (whole units), its triangles, where each point
     is on its light (0 to 1, down), feet a unit."""
@@ -248,12 +365,8 @@ def shape_of(b):
     for _ in range(n_mats):
         at = b.index(0, at) + 1
     at = -(-at // 4) * 4
-    cols = []
-    for _ in range(8):
-        low, high = (np.frombuffer(b, "u1", nv, at + nv * k).astype(np.int32) for k in (0, 1))
-        z = low | (high << 8)
-        cols.append(np.cumsum((z >> 1) ^ -(z & 1)) & 65535)
-        at += nv * 2
+    cols = columns(b, nv, at)
+    at += nv * 16
     low, mid, high = (np.frombuffer(b, "u1", ni, at + ni * k).astype(np.int64) for k in range(3))
     back = low | (mid << 8) | (high << 16)
     idx = np.empty(ni, dtype=np.int64)
@@ -266,8 +379,11 @@ def shape_of(b):
 
 
 if __name__ == "__main__":
-    for path in sys.argv[1:]:
+    again = "--again" in sys.argv
+    for path in [a for a in sys.argv[1:] if a != "--again"]:
         b = opened(path)
+        if again:
+            b = apart(b)
         r = ready(b)
         if r is b:
             print(path, "is ready")

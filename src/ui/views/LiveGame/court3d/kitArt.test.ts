@@ -17,6 +17,8 @@ import {
 	artAt,
 	artColor,
 	artScaleOf,
+	CHEST_USUAL,
+	chestSizeOf,
 	DEFAULT_FIT,
 	dressKit,
 	type KitFit,
@@ -31,7 +33,7 @@ import {
 	writeFit,
 } from "./kitArt.ts";
 import { bodyOf } from "./poses.ts";
-import { wrapsFor } from "./sculpt.ts";
+import { printedOf, wrapsFor } from "./sculpt.ts";
 
 const at = (
 	wrap: ReturnType<typeof wrapsFor>["jersey"],
@@ -238,6 +240,27 @@ describe("uniforms drawn from a picture", () => {
 		const old = readFit(data, W, scale)!;
 		assert.strictEqual(old.numberAcross, 0);
 		assert.closeTo(old.numberSize, 0.5, 0.01);
+
+		// Measured down a drawing, not set on a man: nearer the size a real one
+		// is, and still a drawing's with its other settings written again.
+		assert.strictEqual(read.drawn, undefined);
+		assert.strictEqual(old.drawn, true);
+		assert.isAbove(chestSizeOf(old), old.numberSize);
+		assert.isBelow(chestSizeOf(old), CHEST_USUAL);
+		writeFit(data, W, scale, { ...old, trimWidth: 1.5 });
+		const again = readFit(data, W, scale)!;
+		assert.strictEqual(again.drawn, true);
+		assert.closeTo(again.numberSize, old.numberSize, 0.01);
+		// Set on him, it is that size.
+		writeFit(data, W, scale, { ...old, numberSize: 0.9, drawn: undefined });
+		assert.closeTo(chestSizeOf(readFit(data, W, scale)!), 0.9, 0.01);
+	});
+
+	test("lettering goes by the jersey, not by how tall he is", () => {
+		const usual = printedOf(bodyOf());
+		assert.closeTo(printedOf(bodyOf(88)), usual, 0.03);
+		assert.isBelow(usual, 1.05);
+		assert.isAbove(usual, 0.9);
 	});
 
 	test("the number up top with the name under it, a real arch; an older strip keeps the narrow ones", () => {
@@ -426,6 +449,75 @@ describe("uniforms drawn from a picture", () => {
 		assert.isAbove(
 			count(ART_SHORTS.y, ART_SHORTS.h, 1),
 			ART_W * ART_SHORTS.h * 0.95,
+		);
+	});
+
+	test("laid on him: stripes and hoops run on to his armholes and his neck, and down his sides as painted", () => {
+		const seen = templateSeen();
+		const WHITE = [250, 250, 250, 255];
+		const BLUE = [20, 40, 160, 255];
+		// Painted all across its panels, but black in the trim and past it.
+		const laidOf = (blue: (x: number, y: number) => boolean) => {
+			const data = new Uint8ClampedArray(ART_W * ART_H * 4);
+			for (let y = 0; y < ART_H; y++) {
+				for (let x = 0; x < ART_W; x++) {
+					data.set(
+						seen[y * ART_W + x] !== 1 && y < 60
+							? [0, 0, 0, 255]
+							: blue(x, y)
+								? BLUE
+								: WHITE,
+						(y * ART_W + x) * 4,
+					);
+				}
+			}
+			return laidPixels({ id: "x", data, scale: 1 });
+		};
+		for (const blue of [
+			(x: number) => x % 8 === 4,
+			(_x: number, y: number) => y % 32 > 20,
+		]) {
+			const px = laidOf(blue);
+			let wrong = 0;
+			let all = 0;
+			for (const band of [ART_JERSEY, ART_SHORTS]) {
+				for (let y = band.y; y < band.y + band.h; y++) {
+					for (let x = 0; x < ART_W; x++) {
+						// (Over the tops of his shoulders nothing is painted level
+						// with it: a hoop has nowhere to go on from.)
+						if (y < 12 && blue.length > 1) {
+							continue;
+						}
+						all += 1;
+						const o = (y * ART_W + x) * 4;
+						wrong += px[o] === (blue(x, y) ? BLUE : WHITE)[0] ? 0 : 1;
+					}
+				}
+			}
+			assert.isBelow(wrong, all * 0.01);
+		}
+	});
+
+	test("laid on him: what is painted right on under his trim is there as painted, a mark half under it whole", () => {
+		const data = new Uint8ClampedArray(ART_W * ART_H * 4);
+		for (let i = 0; i < ART_W * ART_H; i++) {
+			const x = i % ART_W;
+			const y = Math.floor(i / ART_W);
+			// (Pinstripes, and a mark across the point of his collar.)
+			const mark = Math.abs(x - 80) < 5 && y >= 36 && y < 48;
+			data.set(
+				mark
+					? [200, 20, 40, 255]
+					: x % 8 === 4
+						? [20, 40, 160, 255]
+						: [250, 250, 250, 255],
+				i * 4,
+			);
+		}
+		const end = ART_JERSEY.h * ART_W * 4;
+		assert.deepStrictEqual(
+			laidPixels({ id: "x", data, scale: 1 }).slice(0, end),
+			data.slice(0, end),
 		);
 	});
 

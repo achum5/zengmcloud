@@ -40,6 +40,18 @@ const atTable = (room: DraftRoom, x: number, y: number) =>
 		(t) => Math.abs(Math.hypot(x - t.x, y - t.y) - SEAT_R) < 1e-6,
 	);
 
+// (Sat at a table, waiting on it.)
+const WAITING = new Set<string>([
+	"tableSit",
+	"tableClasp",
+	"sitTalk",
+	"sitListen",
+	"sitSmile",
+	"sitLaugh",
+	"sitComfort",
+	"planePhone",
+]);
+
 describe("the room round him in the flesh", () => {
 	test("the tables the cameras come in close on, a few of them, none his own; everybody at them in a chair", () => {
 		for (let pid = 1; pid < 300; pid += 23) {
@@ -81,7 +93,7 @@ describe("the room round him in the flesh", () => {
 			const at = (t: number) => new Map(s.castAt!(t).map((c) => [c.pid, c]));
 			const before = at(N.podium);
 			for (const g of guests) {
-				assert.strictEqual(before.get(g.pid)!.anim, "tableSit");
+				assert.isTrue(WAITING.has(before.get(g.pid)!.anim));
 			}
 			const after = at(N.call + 2000);
 			const his = guests[0]!;
@@ -115,7 +127,7 @@ describe("the room round him in the flesh", () => {
 			guestsOf(b).map((m) => m.face),
 		);
 		for (const c of a.castAt!(CLOCK_LOOP * 3 + 1234)) {
-			assert.isTrue(["tableSit", "chairSit"].includes(c.anim), c.anim);
+			assert.isTrue(WAITING.has(c.anim), c.anim);
 		}
 	});
 

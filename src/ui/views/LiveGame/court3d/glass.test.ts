@@ -10,7 +10,9 @@ import {
 	glassAt,
 	glassDraws,
 	glassFrom,
+	glassRow,
 	glassSpot,
+	glassWay,
 } from "./glass.ts";
 import { setNets } from "./learned/load.ts";
 import { type Nets, parseNets } from "./learned/nets.ts";
@@ -68,6 +70,38 @@ describe("3D game: the glass after a jumper, as NBA men played it", () => {
 			glassDraws(1, { d0: 12, vr: 0, vt: -6 }, 0.5, 0.5, undefined).round[0]!,
 			0.2,
 		);
+	});
+
+	test("a shot let go at the rim: the shooter's men by it go in, in at once off a dunk", () => {
+		const half = { out: Array(7).fill(0.5), round: Array(7).fill(0.5) };
+		assert.deepEqual(
+			[3, 6, 15].map((far) => glassRow(1, far)),
+			[4, 7, 1],
+		);
+		// (0.9 s after it gets there, a man 8 ft out: NBA ones a median 4 ft
+		// nearer it off a shot from 4-10 ft, 2 ft off one from under it.)
+		const at = (far: number, R: number, t: number) =>
+			glassAt(glassRow(0, far), 8, half, R, 600, 600 + t).out;
+		assert.isBelow(at(7, 0, 900), -3);
+		assert.isBelow(at(2, 500, 900), -1.5);
+		assert.isBelow(at(7, 0, 900), at(2, 500, 900));
+		// (Up and in at once: no jump to where he would be as it gets there.)
+		const H = { x: 5.25, y: COURT_H / 2 };
+		const P = { x: H.x + 8, y: H.y };
+		const way = glassWay(
+			glassRow(0, 1),
+			P,
+			{ x: 0, y: 0 },
+			H,
+			{ out: Array(7).fill(0.05), round: Array(7).fill(0.5) },
+			590,
+			600,
+		);
+		for (let t = 590; t < 2100; t += 50) {
+			const a = way(t);
+			const b = way(t + 50);
+			assert.isBelow(Math.hypot(b.x - a.x, b.y - a.y) / 0.05, 25);
+		}
 	});
 
 	test("how fast he goes in and round, read as the table reads it", () => {

@@ -284,6 +284,8 @@ export type Doing = {
 	halves: Int32Array;
 	// (His own pace and ways: see seatUnits, four each.)
 	own: Float32Array;
+	// (When each was last worked out: those out of sight are not.)
+	at: Float64Array;
 	now: number;
 };
 export const doingFor = (
@@ -303,6 +305,7 @@ export const doingFor = (
 	flows: new Uint8Array(n),
 	halves: new Int32Array(n),
 	own: Float32Array.from(people.flatMap((p) => seatUnits(p.cell))),
+	at: new Float64Array(n).fill(Number.NaN),
 	now: Number.NaN,
 });
 
@@ -481,13 +484,18 @@ export const peopleDo = (
 	lag: ArrayLike<number>,
 	hands: readonly [road: boolean, home: boolean],
 	look: Pt3 | undefined,
+	// (Only so many of them, which: those in sight. One back in it after a
+	// while out of it is there at once, as after a jump of the clock.)
+	n = people.length,
+	which?: ArrayLike<number>,
 ) => {
-	const gone = now - d.now;
-	const jumped = !(gone >= 0 && gone < JUMP_MS);
 	d.now = now;
-	const near = jumped ? 1 : 1 - Math.exp(-gone / TURN_MS);
-	for (let i = 0; i < people.length; i++) {
+	for (let k = 0; k < n; k++) {
+		const i = which ? which[k]! : k;
 		const p = people[i]!;
+		const gone = now - d.at[i]!;
+		const jumped = !(gone >= 0 && gone < JUMP_MS);
+		d.at[i] = now;
 		const quick = d.own[i * 4]!;
 		const u = d.own[i * 4 + 1]!;
 		const when = d.own[i * 4 + 2]!;
@@ -605,9 +613,11 @@ export const peopleDo = (
 			turn = Math.min(TURN_MOST, Math.max(-TURN_MOST, turn));
 			nod = Math.min(0.45, Math.max(-0.3, nod));
 		}
-		const k = jumped ? 1 : near * (0.6 + 0.4 * quick);
-		d.turn[i]! += (turn - d.turn[i]!) * k;
-		d.nod[i]! += (nod - d.nod[i]!) * k;
+		const by = jumped
+			? 1
+			: (1 - Math.exp(-gone / TURN_MS)) * (0.6 + 0.4 * quick);
+		d.turn[i]! += (turn - d.turn[i]!) * by;
+		d.nod[i]! += (nod - d.nod[i]!) * by;
 	}
 	return d;
 };

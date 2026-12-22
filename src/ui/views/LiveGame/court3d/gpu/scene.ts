@@ -73,8 +73,8 @@ import {
 } from "../scene.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import { CARD_LOOK_MS } from "../resolution.ts";
-import { BUILDING_LIT, type Lamps, LIT_FACE } from "../lamps.ts";
-import { REAL_CLOTH, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
+import { type Lamps, LIT_FACE } from "../lamps.ts";
+import { keyWay } from "../meshOcclude.ts";
 import { glForced } from "../sculptGl.ts";
 import { CAST_ALPHA, CASTS, OUTLINE, SOLID } from "../sprite.ts";
 import {
@@ -227,17 +227,21 @@ void main() {
 // to its edge (so his own arm up in front of his face is in front of it).
 // (All of them drawn at once, each from what is sent for it - see
 // headsDraw: HEAD_VECS a head, so many at most a draw.)
-const HEAD_VECS = 5;
+const HEAD_VECS = 4;
 const HEADS_AT_ONCE = 192;
 const HEADS_BINDING = 1;
 const HEAD_BUFS = 3;
+// How much darker the picture of his head goes as it turns from the lights
+// over him: 1 as it faces the camera, as it is painted.
+const HEAD_TURN = 0.34;
 const HEAD_VERT = `#version 300 es
 in vec2 aCorner;
 // Each head's: where it is on the picture (px), and on its texture (0 - 1);
 // his head's middle on the picture and its radius (px), how near the camera
-// its middle is; how near its front is, which way up is from where the
-// camera sees him (see HEAD_FRAG); the color of his skin. The picture's
-// size; where this draw's heads begin.
+// its middle is; how near its front is, and the way to the light on him from
+// where the camera sees him (its right, down, toward it), as long as it is
+// light there (see headsDraw). The picture's size; where this draw's heads
+// begin.
 layout(std140) uniform Heads {
 	vec4 uH[${HEADS_AT_ONCE * HEAD_VECS}];
 };
@@ -247,9 +251,10 @@ out vec2 vUv;
 out vec2 vPx;
 flat out vec3 vC;
 flat out vec2 vZ;
-flat out vec3 vUp;
-flat out vec3 vSkin;
-flat out float vLit;
+// The light on him: so much by which way a point of him faces, and so much
+// all round - worked out here once for all of him, next to nothing a pixel.
+uniform float uTurn;
+flat out vec4 vLit;
 void main() {
 	int i = (uFirst + gl_InstanceID) * ${HEAD_VECS};
 	vec4 box = uH[i];
@@ -260,9 +265,8 @@ void main() {
 	vUv = mix(uv.xy, uv.zw, aCorner);
 	vC = c.xyz;
 	vZ = vec2(c.w, e.x);
-	vUp = e.yzw;
-	vSkin = uH[i + 4].xyz;
-	vLit = uH[i + 4].w;
+	vec3 key = e.yzw * uTurn;
+	vLit = vec4(key, length(e.yzw) - key.z);
 	gl_Position = vec4(
 		vPx.x / uSize.x * 2.0 - 1.0,
 		1.0 - vPx.y / uSize.y * 2.0,
@@ -273,8 +277,6 @@ void main() {
 // (His head taken to be a ball this many times his head's radius, lit - see
 // HEAD_FRAG.)
 const HEAD_BALL = 1.25;
-// (A point of his picture within this of his skin's color is his skin.)
-const HEAD_SKIN_NEAR = 0.22;
 const HEAD_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -286,16 +288,9 @@ flat in vec2 vZ;
 uniform vec3 uTint;
 // The dark rim round him, or none (see look.ts).
 uniform float uRim;
-// Lit as the building's lights light the rest of him (see look.ts,
-// meshGl.ts realLit); which way up is from where the camera sees him (its
-// right, down, toward it); and the color of his skin - what is not his
-// skin (his hair, a headband, a cap) shines no more than cloth.
-uniform int uReal;
-flat in vec3 vUp;
-flat in vec3 vSkin;
-flat in float vLit;
+// The light on him (see HEAD_VERT).
+flat in vec4 vLit;
 out vec4 o;
-${REAL_LIT}
 const float SOLID = ${SOLID / 255};
 const vec3 RIM = vec3(${OUTLINE.map((c) => (c / 255).toFixed(4)).join(", ")});
 void main() {
@@ -319,30 +314,12 @@ void main() {
 	if (o.a < 0.004) {
 		discard;
 	}
-	if (uReal == 1) {
-		// (His head a ball - a little bigger than his skull, his hair and his
-		// jaw on it, round the middle of his face: each point of his picture
-		// lit as that point of the ball is.)
-		vec2 q = (d + vec2(0.0, ${FACE_LIFT})) / ${HEAD_BALL};
-		float q2 = dot(q, q);
-		if (q2 > 1.0) {
-			q /= sqrt(q2);
-			q2 = 1.0;
-		}
-		vec3 n = vec3(q, sqrt(1.0 - q2));
-		vec3 c = o.rgb / o.a;
-		vec3 lit = realLit(
-			c * 255.0,
-			n,
-			vec3(0.0, 0.0, 1.0),
-			vec3(1.0, 0.0, 0.0),
-			vUp,
-			distance(c, vSkin) < ${HEAD_SKIN_NEAR} ? ${REAL_SKIN} : ${REAL_CLOTH},
-			vec2(1.0)
-		);
-		o.rgb = lit / 255.0 * o.a;
-	}
-	o.rgb *= uTint * vLit;
+	// (His head a ball - a little bigger than his skull, his hair and his jaw
+	// on it, round the middle of his face: each point of his picture as light
+	// as that point of the ball is, next to its middle.)
+	vec2 q = (d + vec2(0.0, ${FACE_LIFT})) / ${HEAD_BALL};
+	float lit = vLit.w + dot(vLit.xyz, vec3(q, sqrt(max(0.0, 1.0 - dot(q, q)))));
+	o.rgb = min(o.rgb * lit, o.a) * uTint;
 	// (Below the middle of his face - his jaw, his chin - as near as the
 	// front of his face is that far across, round only side to side: not
 	// on round under him as far back as the middle of his head, behind his
@@ -1058,6 +1035,12 @@ export const prepGpu = (
 				plays: false,
 			})),
 		];
+		for (const { look } of f.crewAll?.values() ?? []) {
+			const head = look.head?.deep ?? look.head?.made;
+			if (head) {
+				deeps.add(head);
+			}
+		}
 		// (Under test - see bench.ts: every man every frame; or none of them
 		// once he is made ready.)
 		const every = cut === "every" ? 1 : SLOW_EVERY;
@@ -1069,6 +1052,8 @@ export const prepGpu = (
 		// the first time, much of the page's work on the frame; all of them
 		// at once, on a phone, a second or more of its thread.)
 		const menFrom = performance.now();
+		// (Nothing of anybody in the floor of a room of its own.)
+		const carpet = !!f.venue?.room && !f.venue.court;
 		let fresh = 0;
 		let behind = 0;
 		for (const one of all) {
@@ -1079,7 +1064,7 @@ export const prepGpu = (
 			if (ahead) {
 				deeps.add(ahead);
 			}
-			if (!inSight(cam, one.st, one.body)) {
+			if (!inSight(cam, one.st, one.body, carpet)) {
 				continue;
 			}
 			sc.menCount.seen += 1;
@@ -2319,6 +2304,7 @@ const SLOW_ANIMS: ReadonlySet<string> = new Set([
 	// draftGuests.ts.)
 	"tableSit",
 	"tableClap",
+	"tableClasp",
 	"chairSit",
 	"kneel",
 	"kneelLap",
@@ -2347,6 +2333,11 @@ const SAT_ANIMS: ReadonlySet<string> = new Set([
 	"chairSit",
 	"tableSit",
 	"tableClap",
+	"tableClasp",
+	"sitTalk",
+	"sitListen",
+	"sitCall",
+	"sitComfort",
 ]);
 // (So far on the floor, ft, or round, radians, since: made ready again.)
 const SLOW_MOVE = 0.05;
@@ -2478,9 +2469,38 @@ const AT0: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT1: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT2: Projected = { x: 0, y: 0, depth: 0, k: 0 };
 const AT3: Projected = { x: 0, y: 0, depth: 0, k: 0 };
-const inSight = (cam: Camera, st: PlayerState, body: Body): boolean => {
+// (`carpet`: a floor nothing of him shows in - himself alone, no wider than
+// his arms reach, and no taller, sat, than he sits. A camera in among tables
+// of people had half of those just out of its picture drawn, all of them.)
+const REACH_FT = 3.4;
+const SAT_TALL = 0.78;
+const inSight = (
+	cam: Camera,
+	st: PlayerState,
+	body: Body,
+	carpet: boolean,
+): boolean => {
 	if (depthAt(cam, st.x, st.y, 0) < 3) {
 		return false;
+	}
+	if (carpet) {
+		const z = Math.max(0, st.z);
+		const sat = SAT_ANIMS.has(st.anim) && !st.from;
+		const foot = projectTo(cam, st.x, st.y, z - 0.5, AT0);
+		const top = projectTo(
+			cam,
+			st.x,
+			st.y,
+			z + body.H * (sat ? SAT_TALL : 1) + (sat ? 0.4 : 1),
+			AT1,
+		);
+		const half = REACH_FT * Math.max(foot.k, top.k);
+		return (
+			Math.max(foot.x, top.x) + half > 0 &&
+			Math.min(foot.x, top.x) - half < cam.viewW &&
+			foot.y > 0 &&
+			top.y < cam.viewH
+		);
 	}
 	const foot = projectTo(cam, st.x, st.y, 0, AT0);
 	const top = projectTo(cam, st.x, st.y, Math.max(0, st.z) + body.H + 1, AT1);
@@ -3037,6 +3057,11 @@ const headsKept = (sc: Scene, hd: HeadsPut) => {
 		}
 	}
 };
+// (Its ways, as each head's are worked out: see keyWay.)
+const HEAD_TOWARD = [0, 0, 1] as const;
+const HEAD_RIGHT = [1, 0, 0] as const;
+const HEAD_UP: [number, number, number] = [0, 0, 0];
+const HEAD_KEY = [0, 0, 0];
 const headsDraw = (
 	sc: Scene,
 	f: Frame,
@@ -3086,10 +3111,16 @@ const headsDraw = (
 		const k = c.r / pic.r;
 		const x0 = c.x + pic.dx * k;
 		const y0 = c.y + pic.dy * k;
-		// (Up, from where the camera sees him: as his body is lit - see
-		// men.ts readyMan `see`.)
-		const { see } = c.man;
-		const skin = css(c.man.look.skin);
+		// (The way to the lamps over him, as his body is lit (see lamps.ts
+		// litBy), from where the camera sees him - up as men.ts readyMan's
+		// `see` has it - and as long as they are light on his face: in a room
+		// of its own, as light or dark as its lamps have it.)
+		const { see, lit } = c.man;
+		HEAD_UP[0] = see[2]!;
+		HEAD_UP[1] = see[5]!;
+		HEAD_UP[2] = see[8]!;
+		keyWay(HEAD_TOWARD, HEAD_RIGHT, HEAD_UP, HEAD_KEY, lit);
+		const light = Math.min(1.04, lit[LIT_FACE]! ** (1 / 2.2));
 		// (Each so many heads from a whole step on in what is sent - see
 		// headStep.)
 		const at =
@@ -3108,15 +3139,9 @@ const headsDraw = (
 		d[at + 10] = c.r;
 		d[at + 11] = zc;
 		d[at + 12] = zf;
-		d[at + 13] = see[2]!;
-		d[at + 14] = see[5]!;
-		d[at + 15] = see[8]!;
-		d[at + 16] = skin[0];
-		d[at + 17] = skin[1];
-		d[at + 18] = skin[2];
-		// (In a room of its own, as light or dark as its lamps have his
-		// face: see lamps.ts litBy.)
-		d[at + 19] = Math.min(1.04, c.man.lit[LIT_FACE]! ** (1 / 2.2));
+		d[at + 13] = HEAD_KEY[0]! * light;
+		d[at + 14] = HEAD_KEY[1]! * light;
+		d[at + 15] = HEAD_KEY[2]! * light;
 		const last = runs.at(-1);
 		if (
 			last &&
@@ -3162,8 +3187,7 @@ const headsDraw = (
 	const tint = f.venue?.tint ?? WHITE;
 	gl.uniform3f(head.u("uTint"), tint[0], tint[1], tint[2]);
 	gl.uniform1f(head.u("uRim"), LOOK.edge ? 1 : 0);
-	gl.uniform1i(head.u("uReal"), LOOK.light && LOOK.head ? 1 : 0);
-	gl.uniform4fv(head.u("uLamps"), BUILDING_LIT);
+	gl.uniform1f(head.u("uTurn"), LOOK.light && LOOK.head ? HEAD_TURN : 0);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthMask(false);

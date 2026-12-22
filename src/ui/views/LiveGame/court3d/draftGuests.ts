@@ -43,7 +43,7 @@ import { bodyOf, type AnimName } from "./poses.ts";
 export const GUEST_PID = -400;
 // Tables in the flesh, at most (five to a table), on a phone and on a bigger
 // screen - at the rest, pictures.
-const nearMost = () => (coarseHere() ? 6 : 9);
+const NEAR_MOST = { phone: 6, screen: 9 };
 // What counts as close: somebody sat at it a good part of the picture's
 // height (the painted ones' height, ft, over the picture's), for long
 // enough (ms, of either shape of picture).
@@ -62,6 +62,7 @@ export const closeTables = (
 	aimAt: (t: number, narrow: boolean) => ReturnType<Authored["aim"]>,
 	span: number,
 	skip: readonly Pt[],
+	most = NEAR_MOST,
 ): Pt[] => {
 	const step = Math.max(250, span / 240);
 	const tables = TABLES.filter(
@@ -96,7 +97,7 @@ export const closeTables = (
 		.map((table, i) => ({ table, ms: score[i]! }))
 		.filter((c) => c.ms >= CLOSE_MS)
 		.sort((a, b) => b.ms - a.ms)
-		.slice(0, nearMost())
+		.slice(0, coarseHere() ? most.phone : most.screen)
 		.map((c) => c.table);
 };
 
@@ -278,7 +279,7 @@ const wrap = (a: number) => {
 const yawTo = (from: Pt, to: Pt) => Math.atan2(to.y - from.y, to.x - from.x);
 // (Turned this far on their necks at most, degrees.)
 const LOOK_MOST = 70;
-const lookOf = (seat: Pt, yaw: number, to: Pt) =>
+export const lookOf = (seat: Pt, yaw: number, to: Pt) =>
 	Math.max(
 		-LOOK_MOST,
 		Math.min(LOOK_MOST, (wrap(yawTo(seat, to) - yaw) * 180) / Math.PI),
@@ -304,6 +305,59 @@ const glanceAt = (g: Guest, t: number): number => {
 	};
 	const u = smooth((at - k * span) / 500);
 	return one(k - 1) * (1 - u) + one(k) * u;
+};
+
+// A LONG NIGHT OF WAITING, and nobody sits through it with his hands in his
+// lap: each of them talks to the table a while (whoever has the floor: see
+// acting.ts), listens, has a look at a phone, sits back - so many seconds at
+// each, in an order of their own. The young man a table is there for has his
+// hands locked in front of him as often as not. (Each: how much of the time.)
+const LIFE: [AnimName, number][] = [
+	["sitTalk", 0.36],
+	["tableSit", 0.36],
+	["planePhone", 0.14],
+	["sitListen", 0.14],
+];
+const HIS_LIFE: [AnimName, number][] = [
+	["tableClasp", 0.4],
+	["sitTalk", 0.2],
+	["tableSit", 0.2],
+	["planePhone", 0.2],
+];
+// (So long at each: ms, and as much again by who it is.)
+const LIFE_MS = 5200;
+const lifeAnim = (g: Guest, k: number): AnimName => {
+	const all = g.who.as === "him" ? HIS_LIFE : LIFE;
+	let u = unit(g.pid * 29 + k * 11 + 5);
+	for (const [anim, w] of all) {
+		u -= w;
+		if (u < 0) {
+			return anim;
+		}
+	}
+	return "tableSit";
+};
+// What they are at at t, and were just before: as beats (the same two till
+// they are on to the next). Only what is over by `till` begun.
+type Life = { k: number; beats: Beat[] };
+const lifeAt = (g: Guest, was: Life | undefined, t: number, till: number) => {
+	const span = LIFE_MS * (1 + g.glance);
+	const off = g.rise * span;
+	const k = Math.floor((t + off) / span);
+	if (was?.k === k) {
+		return was;
+	}
+	const one = (n: number): Beat => {
+		const t1 = (n + 1) * span - off;
+		return {
+			t0: n * span - off,
+			t1,
+			at: g.seat,
+			yaw: g.seat.yaw,
+			anim: t1 > till ? "tableSit" : lifeAnim(g, n),
+		};
+	};
+	return { k, beats: [one(k - 1), one(k), one(k + 1)] };
 };
 
 // When the room claps (see DraftRoom.clapAt), as so many stretches of it.
@@ -413,6 +467,8 @@ export const withGuests = <S extends Staged>(
 		seed: string;
 		// How long to go through its shots for (if not all of it).
 		span?: number;
+		// Tables in the flesh at most, if not as many as usual.
+		most?: { phone: number; screen: number };
 		// Where the room's eyes are, from when (see stageDraftNight focus).
 		focus?: (t: number) => Pt;
 		heedFrom?: number;
@@ -429,6 +485,7 @@ export const withGuests = <S extends Staged>(
 			),
 		span,
 		s.room.families.map((f) => f.table),
+		o.most,
 	);
 	const guests: Guest[] = [];
 	const add = (
@@ -521,17 +578,34 @@ export const withGuests = <S extends Staged>(
 
 	const claps = stretches(s.room.clapAt, s.ms);
 	const upFrom = stretches(s.room.upAt, s.ms)[0]?.[0];
-	const all = guests.map((g) => ({
+	const all = guests.map((g): { g: Guest; beats: Beat[]; life?: Life } => ({
 		g,
 		beats: beatsOf(g, claps, upFrom, o.focus, standing.has(g.pid)),
 	}));
+	// (Everybody sat still from here on: the podium, or the first of the
+	// clapping.)
+	const quiet = Math.min(
+		o.heedFrom ?? Infinity,
+		upFrom ?? Infinity,
+		claps[0]?.[0] ?? Infinity,
+	);
 	const cast = guests.map(guestOf);
 	const heedFrom = o.heedFrom ?? Infinity;
 	const castAt = (t: number): PlayerState[] => {
 		const focus = o.focus && t >= heedFrom ? o.focus(t) : undefined;
 		const out = s.castAt?.(t) ?? [];
-		for (const { g, beats } of all) {
-			const st = castState(g.pid, beats, t, groundAt);
+		for (const one of all) {
+			const { g } = one;
+			// (Waiting, till something happens in the room.)
+			if (t < quiet) {
+				one.life = lifeAt(g, one.life, t, quiet);
+			}
+			const st = castState(
+				g.pid,
+				t < quiet ? one.life!.beats : one.beats,
+				t,
+				groundAt,
+			);
 			// Their heads: round the room, waiting; on the podium, and on
 			// him, once it is time (each in their own moment).
 			let look = glanceAt(g, t);

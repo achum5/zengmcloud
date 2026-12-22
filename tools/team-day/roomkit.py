@@ -65,6 +65,10 @@ def hexrgb(h, a=1.0):
 bm = bmesh.new()
 UV = bm.loops.layers.uv.new("uv")
 GROUP = bm.faces.layers.int.new("group")
+# (Where a face's corners go on the lightmap's own piece, in feet, and which
+# piece that is, if it is laid out by hand: see `laid`.)
+LAID = bm.loops.layers.float_vector.new("laid")
+_pieces_laid = [0]
 
 
 class group:
@@ -107,6 +111,22 @@ def face(pts, mat, toward=None, normal=None, uvs=None):
         for loop in f.loops:
             loop[UV].uv = by[loop.vert]
     return f
+
+
+def new_laid():
+    """A piece of the lightmap laid out by hand (see `laid`): its number."""
+    _pieces_laid[0] += 1
+    return _pieces_laid[0]
+
+
+def laid(f, piece, at):
+    """The face's place on a piece of the lightmap of its own, `at`
+    where on it, in feet, each of its corners in the room is. What is round
+    and small - a window's bezel - is cut to slivers by the unwrap, a texel
+    wide, and its light with it; laid out whole it is one."""
+    for loop in f.loops:
+        u, v = at[min(at, key=lambda co: (Vector(co) - loop.vert.co).length_squared)]
+        loop[LAID] = (u, v, piece)
 
 
 def set_uvs(f, by_vert):
@@ -838,8 +858,24 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
     bpy.ops.mesh.select_all(action="SELECT")
     t0 = time.time()
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.0, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    if _pieces_laid[0]:
+        # (As big as the rest are, a foot of it.)
+        uvs, own = np.zeros(len(me.loops) * 2, dtype=np.float32), np.zeros(len(me.loops) * 3, dtype=np.float32)
+        me.uv_layers.active.data.foreach_get("uv", uvs)
+        me.attributes["laid"].data.foreach_get("vector", own)
+        uvs, own = uvs.reshape(-1, 2), own.reshape(-1, 3)
+        flat = 0.0
+        for p in me.polygons:
+            q = uvs[list(p.loop_indices)]
+            r = np.roll(q, -1, axis=0)
+            flat += abs((q[:, 0] * r[:, 1] - r[:, 0] * q[:, 1]).sum()) / 2
+        foot = math.sqrt(flat / sum(p.area for p in me.polygons))
+        on = own[:, 2] > 0
+        # (Each a good way off from the next, or they are one.)
+        uvs[on] = (own[on, :2] + own[on, 2:] * (100, 0)) * foot
+        me.uv_layers.active.data.foreach_set("uv", uvs.reshape(-1))
     if fine:
-        bpy.ops.object.mode_set(mode="OBJECT")
         from bpy_extras import mesh_utils
 
         uv = me.uv_layers.active.data
@@ -853,8 +889,8 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
             c = sum((uv[i].uv for i in loops), Vector((0, 0))) / len(loops)
             for i in loops:
                 uv[i].uv = c + (uv[i].uv - c) * k
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
     # (Packed close - a few texels between pieces, not a few round each of
     # thousands - so the light has as many texels as it can.)
     bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=2.5 / LM, shape_method="CONCAVE")
