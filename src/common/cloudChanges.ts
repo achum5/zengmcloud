@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1710,
+		date: "2026-12-22",
+		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",
+	},
+	{
 		n: 1709,
 		date: "2026-12-22",
 		text: "The rooms in the 3D cutscenes look like the real places: the training room has its taping bench, padded tables and stocked fridge, the locker rooms have proper chairs, bags, shoes and clothes in the stalls, and the team bus and plane have real seats. On a computer, leather, wood and steel now shine like the real thing.",

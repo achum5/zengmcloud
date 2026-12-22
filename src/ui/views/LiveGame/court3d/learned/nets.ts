@@ -45,7 +45,7 @@ const ROOM_X = 0;
 const ROOM_OUT = SCRATCH * 4;
 // (The suffixes of a layer's rows for new inputs, in the order they go in -
 // see parseNets.)
-const EXTRAS = ["r", "a", "h", "s"] as const;
+const EXTRAS = ["r", "a", "h", "s", "t"] as const;
 
 export type Settings = {
 	lags: number[];
@@ -254,6 +254,9 @@ export type Settings = {
 	mateW?: number;
 	// (And how the five are laid round him - FORM_ROOM if unsaid.)
 	formRoom?: number[][][];
+	// (A handoff called is the next pass, and no other pass is one -
+	// handoff.ts; on if unsaid, 0 off.)
+	handoffs?: number;
 	// (What the offense runs, how often: engine.ts ACT_ODDS if unsaid.)
 	actOdds?: number[];
 	// (A look halfway through a man's move, nothing new since he chose it,
@@ -513,8 +516,9 @@ export const parseNets = (
 	// (A layer's rows for new inputs come apart from it, each with the row
 	// they go in at: `<layer>.wr` the men's ratings, `<layer>.wa` the action
 	// plan's, `<layer>.wh` a man's place in his five by height, `<layer>.ws`
-	// more of what has been run (engine.ts planAction) - one after the
-	// other where they go in at the same row. A page on an older
+	// more of what has been run (engine.ts planAction), `<layer>.wt` the
+	// offense's own way of playing (systems.ts) - one after the other where
+	// they go in at the same row. A page on an older
 	// version, which knows nothing of them, still finds every layer as it
 	// was fitted without them and plays as it did.)
 	const extras = (name: string) =>
@@ -809,6 +813,11 @@ const cat = (
 	}
 	return out;
 };
+// (The team's own numbers a net was fitted with beside the rest of what it
+// sees - systems.ts - as many as it takes; no team known, or none given: 0s,
+// and it plays as the league does.)
+const teamIn = (n: number, team?: ArrayLike<number>): number[] =>
+	Array.from({ length: Math.max(0, n) }, (_, k) => team?.[k] ?? 0);
 // (A layer of one score, that score.)
 const scoreOf = (x: ArrayLike<number>, m: Mat): number =>
 	lin(x, m, false, rowFor(m.nout))[0]!;
@@ -983,15 +992,17 @@ export const plannerApply = (
 	ctx: Float32Array,
 	per: Float32Array,
 	P: PlannerNet = N.planner,
+	team?: ArrayLike<number>,
 ): { pick: Float32Array; dt: Float32Array[]; m: Float32Array[] } => {
-	let c = lin(ctx, P.c1, true);
+	const tm = teamIn(P.c1.nin - ctx.length, team);
+	let c = lin(cat(ctx, tm), P.c1, true);
 	c = res(c, P.c2);
-	const F = P.m1.nin - c.length;
+	const F = P.m1.nin - c.length - tm.length;
 	const pick = new Float32Array(5);
 	const dt: Float32Array[] = [];
 	const ms: Float32Array[] = [];
 	for (let k = 0; k < 4; k++) {
-		let m = lin(cat(per.subarray(k * F, (k + 1) * F), c), P.m1, true);
+		let m = lin(cat(per.subarray(k * F, (k + 1) * F), c, tm), P.m1, true);
 		m = res(m, P.m2);
 		pick[k] = scoreOf(m, P.pick);
 		dt.push(lin(m, P.dt, false));
@@ -1173,9 +1184,11 @@ export const formLogits = (
 	placed: ArrayLike<number>,
 	j: number,
 	pre: number,
+	team?: ArrayLike<number>,
 ): Float32Array => {
 	const P = N.form;
-	let c = lin(ctx, P.c1, true);
+	const tm = teamIn(P.c1.nin - ctx.length, team);
+	let c = lin(cat(ctx, tm), P.c1, true);
 	c = res(c, P.c2);
 	const F = per.length / 4;
 	const nrmX = (x: number) => x / 47;
@@ -1214,6 +1227,7 @@ export const formLogits = (
 			((endk[2 * s + 1]! - my) / 30) * placed[s]!,
 		);
 	}
+	xin.push(...tm);
 	let x = lin(xin, P.h1, true);
 	x = res(x, P.h2);
 	x = res(x, P.h3);
