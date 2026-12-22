@@ -308,7 +308,7 @@ for s in (-1, 1):
 
 
 # ---- the green room -----------------------------------------------------------
-def ball(c, r, nu=16, nv=10):
+def ball(c, r, nu=12, nv=8):
     C = Vector(c)
     tip = Matrix.Rotation(0.5, 3, "X") @ Matrix.Rotation(0.4, 3, "Y")
 
@@ -332,26 +332,40 @@ def ball(c, r, nu=16, nv=10):
             face(pts, "ball", normal=tuple(mid - C), uvs=uvs).smooth = True
 
 
+# Its cloth hangs from the rim to the floor in soft folds, eleven or so
+# round it, no two the same: over the edge smooth, and out into them by the
+# floor (CLOTH_N points round, four to a fold - turned from one to the next,
+# not a ring of flats).
+CLOTH_N, FOLDS = 44, 11
+BLOCK_H = 0.38
+
+
 def table(x, gy, k):
     C = V(x, gy, 0)
-    n = 40
+    n = CLOTH_N
     turn = rng.uniform(0, math.pi)
-    top, bot = [], []
-    for i in range(n):
-        a = turn + 2 * math.pi * i / n
-        r0 = TABLE_R + (0.02 if i % 2 else -0.02)
-        r1 = TABLE_R + (0.2 if i % 2 else -0.1) + rng.uniform(-0.03, 0.03)
-        top.append(tuple(C + Vector((math.cos(a) * r0, math.sin(a) * r0, TABLE_H - 0.03))))
-        bot.append(tuple(C + Vector((math.cos(a) * r1, math.sin(a) * r1, 0.02))))
-    for i in range(n):
-        j = (i + 1) % n
-        a = turn + 2 * math.pi * (i + 0.5) / n
-        face([bot[i], bot[j], top[j], top[i]], "cloth", normal=(math.cos(a), math.sin(a), 0.05)).smooth = True
-    m = 20
-    rim_ = [tuple(C + Vector((math.cos(turn + 2 * math.pi * i / m) * TABLE_R, math.sin(turn + 2 * math.pi * i / m) * TABLE_R, TABLE_H))) for i in range(m)]
-    face(rim_, "cloth", normal=(0, 0, 1))
-    box(tuple(C + Vector((0, 0, TABLE_H + 0.26))), (0.86, 0.86, 0.5), "block", rot=Matrix.Rotation(rng.uniform(0, 1.5), 3, "Z"))
-    ball(tuple(C + Vector((0, 0, TABLE_H + 0.5 + 0.38))), 0.4)
+    deep = [rng.uniform(0.7, 1.25) for _ in range(FOLDS)]
+    slip = [rng.uniform(-0.35, 0.35) for _ in range(FOLDS)]
+
+    def ring(r, z, fold):
+        out = []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            f = i * FOLDS // n
+            w = math.cos(a * FOLDS + slip[f] * fold) * deep[f]
+            rr = r + fold * 0.19 * w
+            out.append(tuple(C + Vector((math.cos(a + turn) * rr, math.sin(a + turn) * rr, z))))
+        return out
+
+    rings = [ring(TABLE_R, TABLE_H, 0), ring(TABLE_R + 0.05, TABLE_H - 0.16, 0.25), ring(TABLE_R + 0.12, 0.02, 1)]
+    for A, B in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n
+            a = turn + 2 * math.pi * (i + 0.5) / n
+            face([B[i], B[j], A[j], A[i]], "cloth", normal=(math.cos(a), math.sin(a), 0.1)).smooth = True
+    face(rings[0], "cloth", normal=(0, 0, 1))
+    box(tuple(C + Vector((0, 0, TABLE_H + BLOCK_H / 2))), (0.8, 0.8, BLOCK_H), "block", rot=Matrix.Rotation(rng.uniform(0, 1.5), 3, "Z"))
+    ball(tuple(C + Vector((0, 0, TABLE_H + BLOCK_H + 0.37))), 0.38)
     for a, r in ((rng.uniform(0, 6.28), 1.5), (rng.uniform(0, 6.28), 1.7)):
         b = C + Vector((math.cos(a) * r, math.sin(a) * r, TABLE_H))
         cylinder(tuple(b + Vector((0, 0, 0.27))), 0.1, 0.54, "bottle", n=7)

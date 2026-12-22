@@ -262,14 +262,16 @@ int massAt(int k, vec3 P, float arm) {
 		mi = dot(P - mA(f), n) > 0.0 ? f : u;
 	}
 	// (His uniform's shorts, and his thighs under them, what they are:
-	// not as the one skin is painted, his thigh where it is.)
+	// not as the one skin is painted, his thigh where it is. In shorts made
+	// as cloth all of his thigh is his leg, as far up it as they leave bare.)
 	if (
-		${MESH_PAINTED} && SHELL[k] == 1 && uOpt.x < 0.5 && garb < 0
-		&& ${THIGH_R_K} >= 0 && ${THIGH_L_K} >= 0 && raw(mi, P) > 1.0
+		${MESH_PAINTED} && SHELL[k] == 1 && uOpt.x < 0.5
+		&& ${THIGH_R_K} >= 0 && ${THIGH_L_K} >= 0
+		&& (garb == ${GARB.thigh} || garb < 0 && (kitCloth || raw(mi, P) > 1.0))
 	) {
 		mi = mSide(mi) > 0.5 ? ${THIGH_L_K} : ${THIGH_R_K};
 	}
-	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5 && garb < 0) {
+	if (${MESH_PAINTED} && mKind(mi) == ${THIGH} && uOpt.x < 0.5 && garb < 0 && !kitCloth) {
 		int sh = ${SHORTS_AT} + k;
 		float r = raw(sh, P);
 		if (r <= 1.0) {

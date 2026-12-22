@@ -44,6 +44,8 @@ type Express = {
 	squint?: number;
 	talk?: number;
 	still?: boolean;
+	// His eyes shut, so far (see HUG_SHUT).
+	shut?: number;
 	span?: readonly [number, number];
 };
 // Hard at it (teeth set, eyes narrowed, brows down) - so much of it.
@@ -59,6 +61,10 @@ const SHOUT: Express = { brow: 0.1, frown: 0.8, squint: 0.75 };
 // On the ball's flight, still.
 const FOCUS: Express = { squint: 0.15, frown: 0.12, still: true };
 const SMILE = (k: number): Express => ({ smile: k, squint: 0.35 * k });
+// Held tight in a long hug (see embrace.ts), his eyes shut, from as he is
+// pulled in till he is let go of: smiling, his brows up in the middle of it.
+const HUG_SHUT = [0.17, 0.77] as const;
+const HUGGED: Express = { ...SMILE(0.5), brow: 0.3, shut: 0.94 };
 const EXPRESS: Partial<Record<AnimName, Express>> = {
 	sprint: effort(0.35),
 	boxOut: effort(0.65),
@@ -164,10 +170,17 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	dap: SMILE(0.55),
 	dapPat: SMILE(0.55),
 	dapHug: SMILE(0.6),
-	embrace: SMILE(0.5),
-	embraceUp: SMILE(0.5),
-	embraceMan: SMILE(0.5),
-	embraceManUp: SMILE(0.5),
+	embrace: HUGGED,
+	embraceUp: HUGGED,
+	embraceMan: HUGGED,
+	embraceManUp: HUGGED,
+	embraceGrin: HUGGED,
+	embraceManGrin: HUGGED,
+	shake: SMILE(0.55),
+	// (A loop, held: no easing round its ends.)
+	shakeHeld: { ...SMILE(0.6), span: [-1, 2] },
+	shakeOff: SMILE(0.6),
+	handOver: SMILE(0.45),
 	helpUp: SMILE(0.25),
 	thanks: SMILE(0.35),
 	thanksBoth: SMILE(0.35),
@@ -419,6 +432,7 @@ export const faceNow = (
 		still ? 0 : blinkAt(st.pid, t),
 		0.3 * into.lower,
 		act?.lid ?? 0,
+		x?.shut ? x.shut * ease(u, HUG_SHUT) : 0,
 	);
 	return into;
 };

@@ -16,9 +16,34 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1694,
+		n: 1699,
 		date: "2026-12-22",
 		text: "3D games: screens away from the ball look like real ones. The man setting the screen gets to his spot, plants his feet and lets his teammate run his defender into him, where he used to keep sliding along with the defender. Players also slow down as a teammate's defender runs up on them, instead of jogging through him.",
+	},
+	{
+		n: 1698,
+		date: "2026-12-22",
+		text: "3D press conferences start sooner: about 2 seconds less waiting before the picture comes up.",
+	},
+	{
+		n: 1697,
+		date: "2026-12-22",
+		text: "3D draft night: when a pick is called, his family really hug him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",
+	},
+	{
+		n: 1696,
+		date: "2026-12-22",
+		text: "3D games: the people in the courtside seats and at the scorer's table are real 3D people now, not flat pictures. They wear suits, hoodies, jerseys and team shirts, fold their arms, clap, get up for big plays and turn their heads to follow the ball. In close shots you can see their faces. Phones draw a simpler version of them.",
+	},
+	{
+		n: 1695,
+		date: "2026-12-22",
+		text: "3D games: jerseys and shorts move like real cloth. Shorts swing, ride up a bent leg and hang back down as a player runs, cuts and jumps, the jersey gives with his body, and legs and hands no longer poke through his shorts when he makes a move. Phones hold a little less in memory than before.",
+	},
+	{
+		n: 1694,
+		date: "2026-12-22",
+		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
 	},
 	{
 		n: 1693,

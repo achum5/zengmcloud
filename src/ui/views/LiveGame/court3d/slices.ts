@@ -1,6 +1,7 @@
 // LONG PAINTING ON THE PAGE, A LITTLE AT A TIME BETWEEN FRAMES - never all
-// of it in one frame of the game (the people in the seats on the floor, on
-// a phone most of a second: see arena.ts courtsideFor). Each painting a
+// of it in one frame of the game (the people in the seats on the floor: read
+// by gpu/courtsidePeople.ts peopleSteps, painted by arena.ts courtsideFor).
+// Each painting a
 // list of steps (a generator: each `yield` a place it can stop, or a
 // promise to wait on - its pictures coming in), as many of them each time
 // round as there is time for before the game's next frame (see
@@ -8,8 +9,7 @@
 // One not asked for lately is let go of, all it had made with it (it may
 // never be wanted again: what was wanted instead came first), and begun
 // again if it is - ended there and then, so what it holds till it is done
-// is let go of in its own `finally` (a sheet's reading canvas, 9 MB: see
-// fanPictures.ts sheetPixelSteps).
+// is let go of in its own `finally`.
 
 import { betweenFrames, timeLeft } from "./betweenFrames.ts";
 
