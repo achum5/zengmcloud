@@ -1,4 +1,4 @@
-import { detailNow } from "../detail.ts";
+import { detailNow, detailTop } from "../detail.ts";
 import { coarseHere } from "../here.ts";
 import {
 	type Fetched,
@@ -121,7 +121,7 @@ import {
 	penPut,
 	penSend,
 } from "./pen.ts";
-import { attrib, buffer, compile, css, type Prog } from "./gl.ts";
+import { attrib, buffer, compile, css, type Prog, readAslant } from "./gl.ts";
 import {
 	propsDraw,
 	propsDrawn,
@@ -986,6 +986,7 @@ const courtPic = (sc: Scene, pic: PicCanvas) => {
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+	readAslant(gl, detailTop().aslant);
 	// (No finer than a frame here: see cardSize.ts - in plain sight, at any
 	// step of detail.)
 	sendPicture(
@@ -1970,7 +1971,7 @@ export const prepGpu = (
 			);
 			floorDraw(gl, fl, m, tabled || seated);
 			if (f.lineColor) {
-				linesDraw(gl, fl, m, f.lineColor, f.collegeLines);
+				linesDraw(gl, fl, m, f.lineColor, f.collegeLines, true);
 			}
 		} else if (fl && roomed && f.venue?.court && f.lineColor) {
 			// (A room with the court in it - see Venue.court: its lines.)
