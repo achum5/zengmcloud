@@ -1,3 +1,4 @@
+import type { Acting } from "./acting.ts";
 import {
 	bounceOf,
 	crossHand,
@@ -20,6 +21,7 @@ import type {
 	Fx,
 	CourtTimeline,
 	Gesture,
+	Huddle,
 	KeptSteps,
 	Move,
 	Sep,
@@ -27,6 +29,7 @@ import type {
 } from "./director.ts";
 import { leanFromSamples, TIP_HS } from "./bodyLean.ts";
 import { dunkHeight } from "./dunkFlight.ts";
+import { type HuddleWay, huddleSitting, huddleWays } from "./benchLife.ts";
 import { bankBy } from "./bank.ts";
 import { BeatGrid } from "./beatGrid.ts";
 export { bankFrom } from "./bank.ts";
@@ -443,9 +446,18 @@ export type PlayerState = {
 	// Real movement on him, as staged (see moves/): a captured man's, as
 	// much of him as it says.
 	moved?: Moved;
+	// His breath, stood or sat at his ease (-1 out, 1 in - see loopTime.ts
+	// breathOf): his chest up and back with it.
+	breath?: number;
+	// How he is with those around him: what his eyes are on, his nods, his
+	// face (see acting.ts).
+	act?: Acting;
 	// On the bench just off the floor, a white towel of his own: round his
 	// neck, or in his hand (see benchLife.ts benchWorn, benchHeld.ts).
 	towel?: boolean;
+	// A coach with his board: on his knee in the huddle, in his hand there
+	// and back (see crew.ts huddleWalk, benchHeld.ts).
+	board?: boolean;
 };
 // His legs on a stride - its gait and how far through it - for so much of
 // them (0 to 1) under whatever his arms are doing.
@@ -2384,6 +2396,41 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 							? act.anim
 							: ownWay(act.anim, pid, act.t0);
 
+// Sat on his chair in the huddle, his own way of listening (see
+// benchLife.ts huddleWays) - all five's worked out once a huddle.
+const huddlesSat = new WeakMap<Huddle, Map<number, HuddleWay>>();
+const huddleSat = (tl: CourtTimeline, pid: number, act: Act, t: number) => {
+	const h = tl.huddles?.find(
+		(x) =>
+			x.called <= act.t0 &&
+			x.t1 >= act.t1 &&
+			x.seats.some((s) => s.pid === pid),
+	);
+	if (!h) {
+		return { anim: act.anim, phase: loopPhase(t, 0.25, pid) };
+	}
+	let ways = huddlesSat.get(h);
+	if (!ways) {
+		ways = huddleWays(
+			h.seats.flatMap(({ pid }) => {
+				const sat = tl.tracks
+					.get(pid)
+					?.acts.find(
+						(a) => a.anim === act.anim && a.t0 >= h.called && a.t1 <= h.t1,
+					);
+				return sat ? [{ pid, t0: sat.t0, t1: sat.t1 }] : [];
+			}),
+			Math.round(h.called) + h.team,
+		);
+		huddlesSat.set(h, ways);
+	}
+	return huddleSitting(
+		ways.get(pid) ?? { anim: "benchLean" },
+		{ pid, t0: act.t0, t1: act.t1 },
+		t,
+	);
+};
+
 // A FINISH AT THE RIM FROM FILM (see moves/finish.ts): a filmed one that
 // goes its way, laid over his move - off the floor, the ball let go (thrown
 // down), his hands off the rim after hanging on it, and down again as it
@@ -2732,7 +2779,7 @@ const DEG = Math.PI / 180;
 // TAKING IT BACK OUT. Dribbling the way he came - backing out of an attack,
 // giving ground to a man up on him, out to the arc for the next one - he
 // turns as every man on the move does (see watching): only so far off the
-// way he goes as his pace lets him (DRIBBLE_OPEN). A step back, squared up to
+// way he goes as his pace lets him (BALL_OPEN). A step back, squared up to
 // the rim; any more of it, side on to where he came from and out of there in
 // push steps, the hand he dribbles with on the way he goes and his other
 // shoulder to his man - and, stopped, square again - his head on the rim or
@@ -2741,7 +2788,14 @@ const DEG = Math.PI / 180;
 // from the rim, his feet stepping wide apart and closing; square again half a
 // second after he stops. Ours backpedaled it, square to the rim, 45 times a
 // game, as much as 2.4 seconds on end.)
-const DRIBBLE_OPEN: [number, number][] = [
+// And so with it in his hands: caught on his way out to the arc, his last
+// steps still taking him back, he opens to whoever threw it and comes round
+// to the rim as he stops - not swung square to it the moment it is his and
+// backpedaled to a stop. (NBA men with it in their hands past 20 ft go back
+// from the rim 19 seconds a game, 15 of them carried on from a catch on
+// their way out, over within a second: 21 SportVU games. He goes back; it is
+// how he is turned that a backpedal gets wrong.)
+const BALL_OPEN: [number, number][] = [
 	[1.5, Math.PI],
 	[3, 112 * DEG],
 	[8, 100 * DEG],
@@ -2760,13 +2814,14 @@ const takenBack = (
 	}
 	const i = ballIndexAt(tl, t);
 	const seg = tl.ball[i];
-	if (
-		seg?.kind !== "hold" ||
-		seg.pid !== tr.pid ||
-		(seg.style !== "dribble" && seg.style !== "cross") ||
-		actAt(tr, t) ||
-		squaringUp(tr, t)
-	) {
+	if (seg?.kind !== "hold" || seg.pid !== tr.pid || squaringUp(tr, t)) {
+		return yaw;
+	}
+	// (In a move of his own, it turns him - but for taking a pass in, or stood
+	// up to the rim with it: ways to have it, not moves.)
+	const act = actAt(tr, t);
+	const bounced = seg.style === "dribble" || seg.style === "cross";
+	if (act && (bounced || !(CATCHES.has(act.anim) || act.anim === "triple"))) {
 		return yaw;
 	}
 	const from = readFrom(tl, t, WATCH_DT);
@@ -2777,17 +2832,24 @@ const takenBack = (
 	const dx = wX - ax;
 	const dy = wY - ay;
 	const most = alongPts(
-		DRIBBLE_OPEN,
+		BALL_OPEN,
 		Math.hypot(dx, dy) / ((2 * WATCH_DT) / 1000),
 	);
 	const heading = Math.atan2(dy, dx);
-	if (Math.abs(wrapAngle(yaw - heading)) <= most) {
+	// (About to shoot it straight off a pass, he squares up for it: see
+	// squareUpAt.)
+	if (
+		Math.abs(wrapAngle(yaw - heading)) <= most ||
+		(!bounced && squareUpAt(tl, tr, t))
+	) {
 		return yaw;
 	}
 	// (Round the side the rim is on. Going straight back from it, either side
 	// as near: the side he is turned to already - or, squared up, his
-	// dribbling hand's.)
-	turnedDecides = true;
+	// dribbling hand's. With it in his hands, his feet not under a dribble,
+	// already so going less than straight back - opened to the man who threw
+	// it him, he isn't swung over to the other side, square to the rim on the
+	// way, as he goes.)
 	const toRim = angleTo(
 		spotAt(tr, t, false),
 		{ x: rimX(tr.team), y: COURT_H / 2 },
@@ -2795,11 +2857,17 @@ const takenBack = (
 	);
 	const rim = wrapAngle(toRim - heading);
 	let side = Math.sign(rim);
-	if (Math.abs(rim) > EITHER_SIDE) {
+	const either = Math.abs(rim) > (bounced ? EITHER_SIDE : HELD_SIDE);
+	if (!bounced && !either) {
+		// (Whichever way he is turned already: found once, kept.)
+		return heading + side * most;
+	}
+	turnedDecides = true;
+	if (either) {
 		const now = wrapAngle((yawNow ?? yaw) - heading);
 		side =
 			Math.abs(now) > EITHER_SIDE
-				? bouncingHand(tl, i, seg, t) === "L"
+				? bounced && bouncingHand(tl, i, seg, t) === "L"
 					? 1
 					: -1
 				: Math.sign(now);
@@ -2816,8 +2884,10 @@ const takenBack = (
 	}
 	return faces;
 };
-// (This far round from the way he goes, neither side is the nearer.)
+// (This far round from the way he goes, neither side is the nearer: on his
+// dribble, and with it held.)
 const EITHER_SIDE = 158 * DEG;
+const HELD_SIDE = 130 * DEG;
 const PAST_RIM = 140 * DEG;
 // The finishes at the rim that keep the way he faced as he left the floor.
 const FINISH_FACING = new Set<AnimName>([
@@ -2827,19 +2897,6 @@ const FINISH_FACING = new Set<AnimName>([
 	"floater",
 	"floaterKick",
 ] as AnimName[]);
-// How fast he is going at t, over the last TURN_STEP (ft a second).
-const paceNow = (
-	tl: CourtTimeline,
-	tr: Track,
-	t: number,
-	here: Spot,
-): number => {
-	const from = readFrom(tl, t, TURN_STEP);
-	const was = spotAt(tr, from, false);
-	const now =
-		from === t - TURN_STEP ? here : spotAt(tr, from + TURN_STEP, false);
-	return Math.hypot(now.x - was.x, now.y - was.y) / (TURN_STEP / 1000);
-};
 // THROWING IT: HOW HIS HIPS FACE. One facing for the whole of a pass -
 // turning to it before it goes (PASS_TURN), throwing it, on till it is done -
 // by how fast he goes as he lets it go (`t0`, the throw's start: over the
@@ -2871,18 +2928,26 @@ const passFacing = (
 	const w = smooth01(
 		(pace - PASS_SQUARE_FROM) / (PASS_SQUARE_FTPS - PASS_SQUARE_FROM),
 	);
-	// (The way he goes: now - or, stood now, as he threw it.)
+	// (The way he goes: now - or, stood now, or slow enough to square up to it,
+	// as he threw it: one way the whole of it.)
 	const way =
-		here.moving && here.hx * here.hx + here.hy * here.hy > 1e-6
+		w > 0 && here.moving && here.hx * here.hx + here.hy * here.hy > 1e-6
 			? here
 			: then.moving && then.hx * then.hx + then.hy * then.hy > 1e-6
 				? then
 				: undefined;
-	if (w <= 0 || !way) {
+	if (!way) {
 		return to;
 	}
 	const heading = Math.atan2(way.hy, way.hx);
 	const d = wrapAngle(to - heading);
+	// (Squared up to it no further off the way he goes than his pace lets
+	// him with the ball - see takenBack: thrown back past where he is going,
+	// side on to it, his shoulders and arms the rest.)
+	const most = Math.min(Math.abs(d), alongPts(BALL_OPEN, pace));
+	if (w <= 0 && most === Math.abs(d)) {
+		return to;
+	}
 	const open = wrapAngle(
 		openTo(
 			heading,
@@ -2892,7 +2957,7 @@ const passFacing = (
 		) - heading,
 	);
 	// (Squared up, round the same side he opens up to.)
-	const square = (Math.sign(open) || 1) * Math.abs(d);
+	const square = (Math.sign(open) || 1) * most;
 	return heading + square + (open - square) * w;
 };
 // SQUARED UP BEFORE HE GOES DOWN. A man who shoots a jumper straight off
@@ -3002,8 +3067,9 @@ const plannedYawOf = (
 			act.turnFrom && t < act.turnFrom.until ? act.turnFrom.look : act.look,
 			fallback,
 		);
-		// Caught on the run, he opens up to it only as far as running on lets
-		// him - not turned right round on it, carried on backward at a run.
+		// Caught on the move, he opens up to it only as far as going on at
+		// his pace lets him (see takenBack) - not turned right round on it,
+		// carried on backward.
 		// And a pass thrown on the move, his legs striding on under it (see
 		// STRIDE_ACTS): his hips stay with his legs, opened up toward it only
 		// so far - his shoulders, his arms and his eyes turn the rest (see
@@ -3014,11 +3080,18 @@ const plannedYawOf = (
 		if (
 			act.anim === "catch" &&
 			here.moving &&
-			here.hx * here.hx + here.hy * here.hy > 1e-6 &&
-			paceNow(tl, tr, t, here) >= RUSH_FTPS
+			here.hx * here.hx + here.hy * here.hy > 1e-6
 		) {
 			const heading = Math.atan2(here.hy, here.hx);
-			return openTo(heading, wrapAngle(to - heading), CATCH_OPEN_MAX, yawNow);
+			const d = wrapAngle(to - heading);
+			return Math.abs(d) <= CATCH_OPEN_MAX
+				? to
+				: openTo(
+						heading,
+						d,
+						Math.max(CATCH_OPEN_MAX, alongPts(BALL_OPEN, watchPace(tl, tr, t))),
+						yawNow,
+					);
 		}
 		return to;
 	}
@@ -3728,29 +3801,34 @@ const BEATS_KEPT = 6;
 // planned steps and how he leans with the rest: steps planned along where
 // he went before, and kept, leave his feet behind on the floor as he goes
 // on, his legs stretched out after them.)
+// (His steps and what they were worked out from: of use only while his own
+// are - see startsIn. Which way he is turned is asked of him by others too.)
+const forgetSteps = (tr: Track) => {
+	easedYaws.delete(tr);
+	sideKept.delete(tr);
+	endSteps.delete(tr);
+	steppings.delete(tr);
+	footfalls.delete(tr);
+	footsAt.delete(tr);
+	pushLeads.delete(tr);
+	doings.delete(tr);
+	footPlans.delete(tr);
+	wayReads.delete(tr);
+	beatTargets.delete(tr);
+	wayHeld.delete(tr);
+	tips.delete(tr);
+	roomSteps.delete(tr);
+	roomCurves.delete(tr);
+	bareSteps.delete(tr);
+	tuckSteps.delete(tr);
+	tuckCurves.delete(tr);
+};
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
 		beatYaws.delete(tr);
-		easedYaws.delete(tr);
-		sideKept.delete(tr);
-		endSteps.delete(tr);
-		steppings.delete(tr);
-		footfalls.delete(tr);
-		footsAt.delete(tr);
-		pushLeads.delete(tr);
-		doings.delete(tr);
-		footPlans.delete(tr);
-		wayReads.delete(tr);
-		beatTargets.delete(tr);
 		turnBits.delete(tr);
-		wayHeld.delete(tr);
-		tips.delete(tr);
-		roomSteps.delete(tr);
-		roomCurves.delete(tr);
-		bareSteps.delete(tr);
-		tuckSteps.delete(tr);
-		tuckCurves.delete(tr);
 		glances.delete(tr);
+		forgetSteps(tr);
 	}
 };
 // (Worked out from two moments back over the first TURN_BLEND after the
@@ -6749,6 +6827,9 @@ const doingNow = (
 						? loopPhase(t, a.fps / a.n, pid)
 						: (t - act.t0) / 1000;
 		keys = filmedKeys(tl, tr, act, anim)?.keys;
+		if (anim === "chairSit") {
+			({ anim, phase } = huddleSat(tl, pid, act, t));
+		}
 		// (Filmed, its keys are laid over his move as the act goes through
 		// it: see moves/finish.ts.)
 		if (keys) {
@@ -13924,6 +14005,14 @@ export const poseOf = (st: PlayerState): Posed => {
 	}
 	return q;
 };
+// (A state as another with only his head, his eyes otherwise: the pose of him
+// worked out for that one his too.)
+export const samePose = (of: PlayerState, st: PlayerState): void => {
+	const q = poses.get(of);
+	if (q && st.from === of.from && lookTwist(st) === lookTwist(of)) {
+		poses.set(st, q);
+	}
+};
 const poseOfState = (st: PlayerState): Posed => {
 	const m = st.moved;
 	if (!m) {
@@ -13991,10 +14080,19 @@ const absorbFinish = (p: Pose, st: PlayerState): Pose => {
 			: { elF: p.elF + fold, abF: p.abF + spread }),
 	};
 };
+// How far his chest comes up and back with a breath in (degrees).
+const BREATH_LEAN = 0.6;
 const ownPoseOf = (st: PlayerState): Posed => {
 	const p0 = absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st);
 	const turned = lookTwist(st);
-	const p = turned ? { ...p0, twist: p0.twist + turned } : p0;
+	const p =
+		turned || st.breath
+			? {
+					...p0,
+					twist: p0.twist + turned,
+					lean: p0.lean - BREATH_LEAN * (st.breath ?? 0),
+				}
+			: p0;
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	if (!st.feet) {
 		return headKept(q, st.room, st.roomSide);
@@ -15945,6 +16043,9 @@ const startsIn = <T extends CourtTimeline>(tl: T): T => {
 				});
 				steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
 			}
+			// (Done with him: kept till every man was, they were half of what a
+			// builder's heap grew by here - at the top of what it holds.)
+			forgetSteps(tr);
 			stagingBeat();
 		}
 		tl.keptSteps = [steps];

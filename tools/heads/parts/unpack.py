@@ -23,6 +23,8 @@ def read(path):
             idx = np.frombuffer(b, "<u2", nt * 3, at + l["idx"]).reshape(-1, 3)
             lods.append((pos, nor, sh, idx))
         items[id] = {"bbox": it["bbox"], "lods": lods}
+        if "pins" in it:
+            items[id]["more"] = {"pins": it["pins"]}
         r = it.get("relief")
         if r:
             n = r["w"] * r["h"]

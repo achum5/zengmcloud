@@ -364,6 +364,25 @@ const EYE3 = {
 	deep: { by: 14, in: 3, out: 6 },
 	margin: 8,
 };
+type EyeOn = typeof EYE3;
+// ON A REAL MAN'S FACE (see manHead.ts: his socket, his lids and the fold
+// over them are its own): only his lids' edges and his lashes, up to the
+// fold and into it - and his eyeball no further out than its.
+const EYE3_MAN: EyeOn = {
+	apexOut: 2.2,
+	deepest: 12,
+	lid: 2,
+	edge: 0.6,
+	crease: { at: 0.1, deep: 0.8, wide: 1.1, dark: 0.3 },
+	lids: { up: 0.08, low: 0.025 },
+	into: { up: 0.09, low: 0.075 },
+	foot: { up: 0.045, low: 0.045 },
+	corner: { k: 0.45, over: 0.2 },
+	off: 0.4,
+	behind: 2.6,
+	deep: { by: 12, in: 3, out: 4 },
+	margin: 7,
+};
 // HOW DARK HIS EYE IS (0 none - 1 black): his lashes along his upper lid's
 // edge, so far out from it, fewer to its corners; his lower lid's; the
 // edge of his lids between, toward his eyeball, wet and shaded; his
@@ -393,6 +412,7 @@ export type EyeSolid = {
 	r: number;
 	iris: number;
 	apex: number;
+	on: EyeOn;
 };
 // (How far ahead of his eyeball's middle the front of his cornea is - see
 // headGeo.ts corneaAhead - for an eye with no depth to it more than a
@@ -422,15 +442,19 @@ export const frameOf = (e: RealEye) => {
 export const eyeSolidOf = (
 	e: RealEye,
 	faceAt: (X: number, Y: number) => number,
+	// (On a real man's face: see EYE3_MAN.)
+	man = false,
 ): EyeSolid => {
+	const on = man ? EYE3_MAN : EYE3;
 	const { P } = frameOf(e);
 	const [X, Y] = P(e.irisAt[0], e.irisAt[1]);
-	const apex = faceAt(X, Y) + EYE3.apexOut;
+	const apex = faceAt(X, Y) + on.apexOut;
 	return {
 		c: [X - HEAD_MID.x, Y - HEAD_MID.y, apex - corneaFront(e.ball, e.iris)],
 		r: e.ball,
 		iris: e.iris,
 		apex,
+		on,
 	};
 };
 // (His eyeball's front at (X, Y) - faces.js units in its box - on his
@@ -454,7 +478,7 @@ const ballAt = (b: EyeSolid, X: number, Y: number, cornea: boolean) => {
 			z = Math.max(z, cz + Math.sqrt(rc * rc - qc));
 		}
 	}
-	return Math.max(z, b.apex - EYE3.deepest);
+	return Math.max(z, b.apex - b.on.deepest);
 };
 
 // HIS EYE'S OPENING AS A LOOP (faces.js units): his upper lid's edge inner
@@ -518,12 +542,12 @@ type EyeAt = {
 };
 // (Far out from his lids' edge, of his eye's width: so much of his upper
 // lid's, the rest his lower's; so far along his eye.)
-const outOf = (W: number, k: number, t: number) => {
-	const c = EYE3.corner;
+const outOf = (E: EyeOn, W: number, k: number, t: number) => {
+	const c = E.corner;
 	const near = mix(c.k, 1, smooth(Math.min(t, 1 - t) / c.over)) * W;
-	const lid = mix(EYE3.lids.low, EYE3.lids.up, k) * near;
-	const into = mix(EYE3.into.low, EYE3.into.up, k) * near;
-	const foot = mix(EYE3.foot.low, EYE3.foot.up, k) * near;
+	const lid = mix(E.lids.low, E.lids.up, k) * near;
+	const into = mix(E.into.low, E.into.up, k) * near;
+	const foot = mix(E.foot.low, E.foot.up, k) * near;
 	return { lid, into, foot, all: lid + into + foot, near };
 };
 // (His lid at (X, Y), so far out from its edge - so much of his upper lid's
@@ -539,34 +563,34 @@ const lidAt3 = (
 	face: number,
 	sink: number,
 ): EyeAt => {
-	const o = outOf(W, k, t);
+	const o = outOf(b.on, W, k, t);
 	const g = ballAt(b, X, Y, true);
-	let z = g + mix(0.3, EYE3.lid, smooth(s / EYE3.edge));
-	const crease = EYE3.crease.at * o.near;
+	let z = g + mix(0.3, b.on.lid, smooth(s / b.on.edge));
+	const crease = b.on.crease.at * o.near;
 	const ck =
 		k *
 		k *
-		smooth(Math.min(t, 1 - t) / EYE3.corner.over) *
-		gauss((s - crease) / (EYE3.crease.wide * 2));
-	z -= EYE3.crease.deep * ck;
+		smooth(Math.min(t, 1 - t) / b.on.corner.over) *
+		gauss((s - crease) / (b.on.crease.wide * 2));
+	z -= b.on.crease.deep * ck;
 	const into = smooth((s - o.lid) / o.into);
-	z = mix(z, face + EYE3.off, into);
+	z = mix(z, face + b.on.off, into);
 	if (s > o.lid + o.into) {
 		z =
 			face +
-			EYE3.off -
-			(EYE3.off + sink) * smooth((s - o.lid - o.into) / o.foot);
+			b.on.off -
+			(b.on.off + sink) * smooth((s - o.lid - o.into) / o.foot);
 	}
 	const ends = 0.45 + 0.55 * smooth(Math.min(t, 1 - t) / 0.2);
 	const lash = mix(EYE_DARK.lash.low, EYE_DARK.lash.up * ends, k * k);
 	const edgeDark = mix(EYE_DARK.edge.low, EYE_DARK.edge.up, k);
 	let dark = 0;
-	if (s < EYE3.edge) {
-		dark = mix(edgeDark, lash, smooth(s / EYE3.edge));
+	if (s < b.on.edge) {
+		dark = mix(edgeDark, lash, smooth(s / b.on.edge));
 	} else {
-		dark = lash * (1 - smooth((s - EYE3.edge) / EYE_DARK.lash.out));
+		dark = lash * (1 - smooth((s - b.on.edge) / EYE_DARK.lash.out));
 	}
-	dark = 1 - (1 - dark) * (1 - EYE3.crease.dark * ck);
+	dark = 1 - (1 - dark) * (1 - b.on.crease.dark * ck);
 	return { z, dark, face: into };
 };
 const gauss = (v: number) => Math.exp(-v * v);
@@ -646,7 +670,7 @@ export const eyeMesh = (
 	const rings: number[][] = [];
 	for (let k = 0; k < K; k++) {
 		const up = loop.upper[k]!;
-		const o = outOf(W, up, loop.along[k]!);
+		const o = outOf(b.on, W, up, loop.along[k]!);
 		const ring: number[] = [];
 		const last = L.rings.at(-1)!;
 		const ss = [...L.rings, ...L.out.map((f) => last + (o.all - last) * f)];
@@ -717,7 +741,7 @@ export const eyeMesh = (
 			ballPush(
 				mx + (loop.xs[k]! - mx) * f,
 				my + (loop.ys[k]! - my) * f,
-				f > 1 ? EYE3.lid * 1.5 : 0,
+				f > 1 ? b.on.lid * 1.5 : 0,
 			);
 		}
 		ballRings.push(ring);
@@ -735,6 +759,27 @@ export const eyeMesh = (
 	}
 	const points = new Float32Array(pts);
 	normalsOf(points, idx);
+	// (Where a lid has come into his face, facing as his face does there: no
+	// edge round it, whatever light falls on it.)
+	for (let i = 0; i < ball0; i++) {
+		const o = i * HEAD_POINT;
+		const k = clamp01((points[o + 9]! - 1) / LID_FACE);
+		if (k <= 0) {
+			continue;
+		}
+		const X = points[o]! + HEAD_MID.x;
+		const Y = points[o + 1]! + HEAD_MID.y;
+		const fx = (faceAt(X + 2, Y) - faceAt(X - 2, Y)) / 4;
+		const fy = (faceAt(X, Y + 2) - faceAt(X, Y - 2)) / 4;
+		const f = Math.hypot(fx, fy, 1);
+		const nx = mix(points[o + 3]!, -fx / f, k);
+		const ny = mix(points[o + 4]!, -fy / f, k);
+		const nz = mix(points[o + 5]!, 1 / f, k);
+		const l = Math.hypot(nx, ny, nz) || 1;
+		points[o + 3] = nx / l;
+		points[o + 4] = ny / l;
+		points[o + 5] = nz / l;
+	}
 	// (His eyeball's facing its own, round: no creases of its mesh in it.)
 	for (let i = ball0; i < points.length / HEAD_POINT; i++) {
 		const o = i * HEAD_POINT;
@@ -791,14 +836,14 @@ const normalsOf = (points: Float32Array, idx: number[]) => {
 
 // HOW NEAR HIS FACE'S OWN SHAPE MAY COME round his eye (faces.js units, out
 // of his face, at (X, Y) in its box): behind his eye - its opening, its
-// lids - by EYE3.behind (out in his lids, away from their edges, deeper:
+// lids - by b.on.behind (out in his lids, away from their edges, deeper:
 // his head's mesh is flat across its cells, his lids curve), then less and
-// less over EYE3.margin round them, his face as it is past that. (So the coarser mesh of his head is never
+// less over b.on.margin round them, his face as it is past that. (So the coarser mesh of his head is never
 // seen through them.) Only in its box (`x0` - `y1`); undefined: as it is.
 export const eyeUnderOf = (e: RealEye, b: EyeSolid) => {
 	const { W } = frameOf(e);
 	const loop = loopOf(e, 40);
-	const pad = outOf(W, 1, 0.5).all + EYE3.margin;
+	const pad = outOf(b.on, W, 1, 0.5).all + b.on.margin;
 	let x0 = Infinity;
 	let y0 = Infinity;
 	let x1 = -Infinity;
@@ -837,16 +882,16 @@ export const eyeUnderOf = (e: RealEye, b: EyeSolid) => {
 				bk = t < 0.5 ? j : k;
 			}
 		}
-		const D = EYE3.deep;
+		const D = b.on.deep;
 		if (inside) {
 			return (
-				ballAt(b, X, Y, false) - mix(EYE3.behind, D.by, smooth(best / D.in))
+				ballAt(b, X, Y, false) - mix(b.on.behind, D.by, smooth(best / D.in))
 			);
 		}
 		const k = loop.upper[bk]!;
 		const t = loop.along[bk]!;
-		const o = outOf(W, k, t);
-		if (best >= o.all + EYE3.margin) {
+		const o = outOf(b.on, W, k, t);
+		if (best >= o.all + b.on.margin) {
 			return;
 		}
 		if (best <= o.all) {
@@ -854,9 +899,9 @@ export const eyeUnderOf = (e: RealEye, b: EyeSolid) => {
 			const out = Math.min(D.out, o.all / 2);
 			const deep =
 				smooth(best / D.in) * (1 - smooth((best - o.all + out) / out));
-			return Math.min(face, lid.z) - mix(EYE3.behind, D.by, deep);
+			return Math.min(face, lid.z) - mix(b.on.behind, D.by, deep);
 		}
-		return face - EYE3.behind * (1 - smooth((best - o.all) / EYE3.margin));
+		return face - b.on.behind * (1 - smooth((best - o.all) / b.on.margin));
 	};
 	return { x0, y0, x1, y1, at };
 };

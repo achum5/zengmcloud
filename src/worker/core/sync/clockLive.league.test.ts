@@ -2,6 +2,7 @@ import { afterAll, assert, beforeAll, test, vi } from "vitest";
 import { PHASE, PLAYER } from "../../../common/constants.ts";
 import { clockReaches, type LeagueClock } from "../../../common/leagueClock.ts";
 import { makeSeededRandom } from "../../../common/random.ts";
+import { liveBook, liveFacts } from "../../../common/liveFacts.ts";
 import { roomNow, setRoomClockOffset } from "../../../common/roomClock.ts";
 import type { MpLiveGame } from "../../../common/types.ts";
 import { createArenaLeague } from "../../../test/arena/runLeague.ts";
@@ -25,6 +26,7 @@ import {
 	liveClockGames,
 	liveClockGids,
 } from "../../util/clockGames.ts";
+import { gamesGoingIn } from "../../util/gamesGoingIn.ts";
 import { g } from "../../util/index.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 import { closeClockDay, getClockDay, simTips } from "../game/clockDay.ts";
@@ -82,9 +84,18 @@ const device = async (lid: number, clockFastBy: number, at: number) => {
 	await loadLeague(lid);
 };
 
-// What the screen has of the live games, each second till `to`.
-const watchScreen = (from: number, to: number) => {
+// What the screen has of the live games, each second till `to`: the clocks and
+// scores, and the rest there is to say of each (what it went in with too).
+const watchScreen = async (from: number, to: number) => {
 	const out = new Map<number, string>();
+	const rows = await idb.cache.games.getAll();
+	const live = new Set(liveClockGids());
+	const books = new Map(
+		rows
+			.filter(({ gid }) => live.has(gid))
+			.map((row) => [row.gid, liveBook(row)!]),
+	);
+	const wentIn = await gamesGoingIn(rows.filter(({ gid }) => live.has(gid)));
 	for (let at = from; at < to; at += 1000) {
 		setTime(at);
 		const games: MpLiveGame[] = clockGamesShown(
@@ -97,7 +108,7 @@ const watchScreen = (from: number, to: number) => {
 			games
 				.map(
 					({ gid, label, score }) =>
-						`${gid} ${label} ${score!.pts.join("-")} ${score!.q} ${score!.clock}`,
+						`${gid} ${label} ${score!.pts.join("-")} ${score!.q} ${score!.clock} ${JSON.stringify(liveFacts(books.get(gid)!, score!))} ${JSON.stringify(wentIn.get(gid))}`,
 				)
 				.join("; "),
 		);
@@ -205,8 +216,8 @@ test("every device has the same games live, second by second, and nothing gives 
 	const steps: { at: number; payloads: string[] }[] = [];
 	const tips = tipsOf();
 	const screen = new Map<number, string>();
-	const watch = (from: number, to: number) => {
-		for (const [at, line] of watchScreen(from, to)) {
+	const watch = async (from: number, to: number) => {
+		for (const [at, line] of await watchScreen(from, to)) {
 			screen.set(at, line);
 		}
 	};
@@ -217,14 +228,17 @@ test("every device has the same games live, second by second, and nothing gives 
 			simTips({ key: start.key, through, clock }, conditions),
 		);
 		steps.push({ at, payloads });
-		watch(at, i + 1 < tips.length ? clockReaches(clock, tips[i + 1]!) : at);
+		await watch(
+			at,
+			i + 1 < tips.length ? clockReaches(clock, tips[i + 1]!) : at,
+		);
 	}
 	const allTipped = steps.at(-1)!.at;
 	setTime(allTipped);
 	assert.strictEqual(liveClockGames().length, today.length);
 	assert.deepEqual(await leaks(), []);
 	const closeAt = allTipped + 5000;
-	watch(allTipped, closeAt);
+	await watch(allTipped, closeAt);
 	setTime(closeAt);
 	const down = await captureWrites(() => closeClockDay(start.key, conditions));
 	assert.strictEqual(g.get("lastDailyCountdownDay")!.day, day);
@@ -247,7 +261,7 @@ test("every device has the same games live, second by second, and nothing gives 
 	assert.isDefined(liveClockGame(last.gid));
 
 	const over = ends.at(-1)! + 2000;
-	watch(closeAt, over);
+	await watch(closeAt, over);
 	setTime(over);
 	const after = await read();
 	assert.isNotEmpty(pageLeaks(before, after));
@@ -271,7 +285,7 @@ test("every device has the same games live, second by second, and nothing gives 
 		if (at >= allTipped) {
 			assert.deepEqual(await leaks(), []);
 		}
-		for (const [t2, line] of watchScreen(
+		for (const [t2, line] of await watchScreen(
 			// (On the leader's seconds.)
 			at + DELIVERY_MS,
 			steps[i + 1]?.at ?? over,
@@ -295,7 +309,7 @@ test("every device has the same games live, second by second, and nothing gives 
 	await loadLeague(LATECOMER);
 	assert.strictEqual(liveClockGames().length, today.length);
 	assert.deepEqual(await leaks(), []);
-	for (const [at, line] of watchScreen(closeAt, over)) {
+	for (const [at, line] of await watchScreen(closeAt, over)) {
 		assert.strictEqual(line, screen.get(at));
 	}
 	setTime(over);

@@ -29,6 +29,7 @@
 import type { CourtTimeline, Fx } from "./director.ts";
 import type { Blend } from "./evaluate.ts";
 import { switchedAt } from "./geometry.ts";
+import { loopPhase as loopTime } from "./loopTime.ts";
 import { ANIMS, type AnimName } from "./poses.ts";
 
 // HOW EACH SITS WATCHING, and how often (out of the weights' sum).
@@ -118,12 +119,13 @@ const wayAt = (pid: number, t: number) => {
 	};
 };
 
-// Where he is in a loop: at its own pace on the wall clock (see scene.ts
-// benchPhase), each man a little out of step with the next.
+// Where he is in a loop: on the wall clock (see scene.ts benchPhase, and
+// loopTime.ts for how), each man in his own time.
 export const loopPhase = (anim: AnimName, now: number, pid: number): number => {
-	const a = ANIMS[anim];
-	const perSecond = a.kind === "loop" ? a.fps / a.n : 0.25;
-	return (now / 1000) * perSecond + ((Math.abs(pid) * 0.37) % 1);
+	const seed = (Math.abs(pid) * 0.37) % 1;
+	return ANIMS[anim].kind === "loop"
+		? loopTime(anim, now, seed)
+		: (now / 1000) * 0.25 + seed;
 };
 
 // HOW HE IS WATCHING at t, nothing else on: his way of sitting, shifted
@@ -147,6 +149,60 @@ export const benchWatching = (
 			phase: loopPhase(w.was, now, pid),
 			w: e * e * (3 - 2 * e),
 		},
+	};
+};
+
+// SAT IN THE HUDDLE at a break (see director.ts toHuddles), on the bench's
+// own chairs, listening to the coach: each his own way of it - bent forward
+// on their knees, one nodding along, a hand at the chin. And the first two
+// of them there, with the time for it: one has a drink, the other wipes his
+// face with his towel - done with it as they get up.
+const HUDDLE_LISTENING: AnimName[] = [
+	"benchLean",
+	"benchNod",
+	"benchKnees",
+	"benchLean",
+	"benchChin",
+];
+const HUDDLE_DOING: [AnimName, number][] = [
+	["benchDrink", 2600],
+	["benchTowel", 2800],
+];
+export type HuddleSeat = { pid: number; t0: number; t1: number };
+export type HuddleWay = { anim: AnimName; long?: number };
+// What each of the five does (`key`: which break it is, sat from t0 to t1).
+export const huddleWays = (
+	seats: readonly HuddleSeat[],
+	key: number,
+): Map<number, HuddleWay> => {
+	const n = HUDDLE_LISTENING.length;
+	const by = Math.floor(hash(key, 31) * n);
+	const out = new Map<number, HuddleWay>(
+		seats.map(({ pid }, i) => [pid, { anim: HUDDLE_LISTENING[(by + i) % n]! }]),
+	);
+	const first = [...seats].sort((a, b) => a.t0 - b.t0);
+	const swap = hash(key, 32) < 0.5 ? 0 : 1;
+	for (const [i, s] of first.slice(0, HUDDLE_DOING.length).entries()) {
+		const [anim, long] = HUDDLE_DOING[(i + swap) % HUDDLE_DOING.length]!;
+		if (s.t1 - s.t0 >= long) {
+			out.set(s.pid, { anim, long });
+		}
+	}
+	return out;
+};
+export const huddleSitting = (
+	{ anim, long }: HuddleWay,
+	{ pid, t1 }: HuddleSeat,
+	t: number,
+): { anim: AnimName; phase: number } => {
+	// (Listening till it is time for it.)
+	const now = long !== undefined && t < t1 - long ? "benchKnees" : anim;
+	return {
+		anim: now,
+		phase:
+			long !== undefined && now === anim
+				? Math.min(1, (t - t1 + long) / long)
+				: loopPhase(now, t, pid),
 	};
 };
 

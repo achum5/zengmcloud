@@ -457,12 +457,15 @@ export const noCarry = (tl: CourtTimeline, from = -Infinity): void => {
 // t1: no later than he goes into what he does with it - up into his layup,
 // his arm back to throw it, the gather the start of it - however soon after
 // he has it that begins (a pump dunk 60 ms on: not bounced on into it, 12-20).
-// Not what he does with it in his hands before - a fake, a pivot.
+// Not what he does with it in his hands before - a fake, a pivot. (Into it
+// already as he has it - picked up as his arms go up over his head with it
+// for a pass over the top, say, as it takes them all of that to get there:
+// then, and no later.)
 const intoAt = (tr: Track, t0: number, t1: number): number => {
 	let latest = t1 - LET_GO;
 	for (const a of tr.acts) {
-		if (a.t0 > t0 && a.t0 < latest && a.t1 >= t1 - 50) {
-			latest = a.t0;
+		if (a.t0 < latest && a.t1 >= t1 - 50) {
+			latest = Math.max(a.t0, t0);
 		}
 	}
 	return latest;
