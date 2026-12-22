@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { PHASE } from "../../common/constants.ts";
 import { SeasonStrip } from "../components/SeasonStrip.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
+import { useWhosLive } from "../hooks/useLiveGames.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -44,26 +45,18 @@ const Schedule = ({
 	const {
 		gameSimInProgress,
 		godMode,
-		mpLiveGames,
 		phase,
 		season: currentSeason,
 		userTid,
-	} = useLocal([
-		"gameSimInProgress",
-		"godMode",
-		"mpLiveGames",
-		"phase",
-		"season",
-		"userTid",
-	]);
+	} = useLocal(["gameSimInProgress", "godMode", "phase", "season", "userTid"]);
 	// A past season has only its finished games.
 	const past = season !== currentSeason;
 
 	// Games being played live: LIVE, the score as it stands, Watch live. The
 	// first game that can be watched or simmed is the first one that isn't.
-	const liveGameByGid = new Map(mpLiveGames.map((game) => [game.gid, game]));
+	const whosLive = useWhosLive();
 	const isLive = (game: (typeof upcoming)[number]) =>
-		!!game.live || liveGameByGid.has(game.gid);
+		!!game.live || whosLive.has(game.gid);
 	const firstPlayable = upcoming.findIndex((game) => !isLive(game));
 	// (Room for a network's logo in every box, so they line up, if any's on one.)
 	const nationalRoom = upcoming.some((game) => game.national);
@@ -156,13 +149,12 @@ const Schedule = ({
 									game.teams[0].playoffs ||
 									(canLiveSimFirstGame && i === firstPlayable);
 								const live = isLive(game);
-								const liveGame = liveGameByGid.get(game.gid);
 
 								// (An event game whose opponent isn't decided yet has no
 								// gid of its own.)
 								const tbd = game.gid < 0;
 								const actions = live
-									? [watchLiveAction(game.gid, liveGame?.byName)]
+									? [watchLiveAction(game.gid, whosLive.get(game.gid))]
 									: (canWatch && tradeDeadline) || tbd
 										? undefined
 										: [
@@ -241,7 +233,7 @@ const Schedule = ({
 													: topPlayers.playersByGid[game.gid]
 											}
 											playersUpcomingAbbrev={topPlayers.type === "byTid"}
-											livePts={live ? liveGame?.score?.pts : undefined}
+											live={live}
 											actions={actions}
 											nationalRoom={nationalRoom}
 										/>

@@ -54,7 +54,14 @@ import {
 	hangBanners,
 } from "./bannerData.ts";
 import { glForced } from "./sculptGl.ts";
-import { KEEP_MS, unusedFor } from "./letGo.ts";
+import {
+	canPaintAgain,
+	drawableNow,
+	KEEP_MS,
+	onCard,
+	sentToCard,
+	unusedFor,
+} from "./letGo.ts";
 
 // THE BOWL ON THE GRAPHICS CARD (see bowlData.ts): drawn each frame into a
 // picture of its own the size of the game's, and that laid down first, under
@@ -1063,6 +1070,7 @@ const upload = (
 		gl.TEXTURE_MAG_FILTER,
 		sharp ? gl.NEAREST : gl.LINEAR,
 	);
+	drawableNow(canvas);
 	const sendIt = (pic: CardPic) => {
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 		gl.texImage2D(
@@ -1083,6 +1091,20 @@ const upload = (
 		gl.generateMipmap(gl.TEXTURE_2D);
 	} else {
 		sendPicture(gl, slot.tex, canvas, sendIt, { mips: true });
+	}
+	// (Of the boards' own only the card's kept: see letGo.ts paintedAgain.)
+	if (slot.kept && canPaintAgain(canvas)) {
+		const made = slot.tex;
+		onCard(gl, canvas, () => {
+			if (slot.kept!.get(canvas) === made) {
+				slot.kept!.delete(canvas);
+				gl.deleteTexture(made);
+				if (slot.canvas === canvas) {
+					slot.canvas = undefined;
+				}
+			}
+		});
+		sentToCard(canvas);
 	}
 };
 // THE PAINTED CROWD'S PICTURE (see bowlFans.ts paintFanPool), bound: sent

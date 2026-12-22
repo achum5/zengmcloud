@@ -38,6 +38,7 @@
 import { PHASE } from "../../../common/constants.ts";
 import { helpers } from "../../../common/helpers.ts";
 import { formatGameDate } from "../../../common/calendarDates.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 import { changeTracker } from "../../db/changeTracker.ts";
 import { idb } from "../../db/index.ts";
 import { g, local, lock, sim, toUI } from "../../util/index.ts";
@@ -172,7 +173,7 @@ export const stopStep = (stop: SimStopPoint): number => {
 export const timerCrossesStop = (
 	stop: SimStopPoint,
 	nextRunAt: number | undefined = getRoomAutoPlayNextRunAt(),
-	now: number = Date.now(),
+	now: number = roomNow(),
 ): boolean =>
 	stop.kind === "day" &&
 	nextRunAt !== undefined &&

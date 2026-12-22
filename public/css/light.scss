@@ -896,7 +896,7 @@ tr.table-warning:hover > td {
 	.live-game-affix {
 		position: sticky;
 		margin-top: 0;
-		top: 52px;
+		top: var(--header-height, 52px);
 	}
 	.live-game-playbyplay {
 		overflow: auto;
@@ -1568,7 +1568,7 @@ tr.table-warning:hover > td {
 @include media-breakpoint-down(lg) {
 	.gamecast-pin {
 		position: sticky;
-		top: 52px;
+		top: var(--header-height, 52px);
 		// Over the box score's frozen first column and its corner cell
 		// (z-index 10 and 12).
 		z-index: 13;
@@ -2580,7 +2580,7 @@ tr.table-warning:hover > td {
 
 .live-game-sticky {
 	position: sticky;
-	top: 52px;
+	top: var(--header-height, 52px);
 
 	// Sit above the box score's sticky (frozen) first column, which is z-index 10
 	// (see $sticky-cols) - otherwise, when you scroll the box score, that pinned
@@ -2672,11 +2672,20 @@ tr.table-warning:hover > td {
 	align-self: stretch;
 	margin: -0.5rem 0;
 }
-// (Under the bar on anything narrower: its own row, edge to edge.)
+// (Under the bar on anything narrower, and for more than a couple of games:
+// its own row, edge to edge - from past the sidebar where that's docked, 150px
+// wide from the bar's first 52px down.)
 .live-scores-row {
 	width: 100%;
 	margin-top: 0.5rem;
 	border-top: 1px solid var(--bs-border-color);
+}
+@include media-breakpoint-up(xl) {
+	.live-scores-row-beside {
+		margin-left: 150px;
+		width: calc(100% - 150px);
+		transition: margin-left 0.3s ease-in-out;
+	}
 }
 .live-score {
 	flex-shrink: 0;
@@ -6988,7 +6997,7 @@ body:has(.league-ticker) .recap-dock-wrap {
 // (see ScoreBar): no room taken until then.
 .recap-scorebar-pin {
 	position: sticky;
-	top: 52px;
+	top: var(--header-height, 52px);
 	height: 0;
 	z-index: 1016;
 }

@@ -14,6 +14,8 @@ import {
 } from "../../util/index.ts";
 import type { Conditions, Phase, PhaseReturn } from "../../../common/types.ts";
 import { getGlobalSettings } from "../../util/getGlobalSettings.ts";
+import { getPhaseShown } from "../../util/liveGameGate.ts";
+import { liveSpoilerGids } from "../../util/liveSpoilers.ts";
 import { processScheduledEvents } from "./processScheduledEvents.ts";
 import { settleBets } from "../sportsbook/bets.ts";
 import { refreshCalendarDaysNow } from "../game/refreshCalendarDays.ts";
@@ -115,7 +117,10 @@ const finalize = async (
 
 	// Redirect if no auto play and if the user wants this redirect
 	let redirectToNewURL = false;
-	if (redirect !== undefined && !local.autoPlayUntil) {
+	// (Not while the app is still showing the phase before, for a game being
+	// played live: its page would give the game away. The link waits for it.)
+	const phaseHeld = (await getPhaseShown()) !== phase;
+	if (redirect !== undefined && !local.autoPlayUntil && !phaseHeld) {
 		const globalSettings = await getGlobalSettings();
 
 		if (globalSettings.phaseChangeRedirects.includes(phase)) {
@@ -135,6 +140,7 @@ const finalize = async (
 			await logEvent({
 				type: "info",
 				text: `<a href="${redirect.url}">${redirect.text}</a>`,
+				gids: phaseHeld ? [...liveSpoilerGids()] : undefined,
 				saveToDb: false,
 			});
 		}

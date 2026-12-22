@@ -227,6 +227,7 @@ import {
 	dribbleBeat,
 	dribbleOwn,
 	ownMovesOffFloor,
+	sizesHimUp,
 	stepTimeline,
 } from "./stepper.ts";
 import { clearOfTheBall } from "./possession/clear.ts";
@@ -359,6 +360,9 @@ export type CourtPlayer = {
 	// The hand he shoots and dribbles with, where it is picked or the real
 	// man's is known (see lefty.ts withHands).
 	hand?: "L" | "R";
+	// His team's, where it is known: which system of play it runs (see
+	// learned/systems.ts).
+	tid?: number;
 };
 
 export type Move = {
@@ -39235,12 +39239,9 @@ const compileHere = (
 			// ownMovesOffFloor.)
 			if (nets && step && possession) {
 				const rated = new Map(players.map((p) => [p.pid, p.ratings]));
-				ownMovesOffFloor(
-					tl,
-					played,
-					(pid) => levelOf(rated.get(pid), ["drb"]),
-					from,
-				);
+				const handle = (pid: number) => levelOf(rated.get(pid), ["drb"]);
+				ownMovesOffFloor(tl, played, handle, from, isLefty);
+				sizesHimUp(tl, handle, from);
 			}
 		}
 		keepInBounds(tl, from);

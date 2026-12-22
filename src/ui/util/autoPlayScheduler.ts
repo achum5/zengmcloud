@@ -11,6 +11,7 @@ import {
 	type AutoPlayAmount,
 	type ScheduleRule,
 } from "../../common/scheduleTime.ts";
+import { roomNow } from "../../common/roomClock.ts";
 import {
 	hasPassedStop,
 	type AutoPlayPreviewData,
@@ -454,6 +455,14 @@ class AutoPlayScheduler {
 		}
 	}
 
+	// The time is another one now (common/roomClock.ts): the next sim is timed
+	// by it.
+	clockSet() {
+		if (this.settings.enabled && this.state.running && !this.ticking) {
+			this.armTimer();
+		}
+	}
+
 	// Auto play advances the shared league, so it's only allowed when connected to
 	// the cloud AND being in charge of simming. (The worker enforces sim authority too.)
 	private eligible(): boolean {
@@ -749,7 +758,7 @@ class AutoPlayScheduler {
 	private computeNext():
 		| { at: number; amount: AutoPlayAmount; numDays: number }
 		| undefined {
-		const now = new Date();
+		const now = new Date(roomNow());
 		const afterDeadline = this.afterDeadline();
 		let best:
 			| { at: number; amount: AutoPlayAmount; numDays: number }
@@ -837,7 +846,7 @@ class AutoPlayScheduler {
 
 		// A held fire owns the timer until it runs or the schedule overtakes it.
 		if (this.deferred !== undefined) {
-			if (deferralSuperseded(this.deferred, Date.now())) {
+			if (deferralSuperseded(this.deferred, roomNow())) {
 				// The next scheduled fire has come round, so it REPLACES the held one
 				// rather than queueing behind it - the room sims the day it is due,
 				// not two in a row catching up.
@@ -848,13 +857,13 @@ class AutoPlayScheduler {
 			} else {
 				const delay = deferralRetryDelay(
 					this.deferred,
-					Date.now(),
+					roomNow(),
 					DEFER_RETRY_MS,
 				);
 				this.nextFire = this.deferred.fire;
 				this.state.nextAmount = this.deferred.fire.amount;
 				this.state.nextNumDays = this.deferred.fire.numDays;
-				this.state.nextRunAt = Date.now() + delay;
+				this.state.nextRunAt = roomNow() + delay;
 				this.timeoutID = setTimeout(() => this.onTimer(), delay);
 				this.emit();
 				return;
@@ -883,7 +892,7 @@ class AutoPlayScheduler {
 		this.state.nextAmount = next.amount;
 		this.state.nextNumDays = next.numDays;
 		this.state.nextRunAt = next.at;
-		const delay = Math.min(Math.max(0, next.at - Date.now()), RECHECK_MS);
+		const delay = Math.min(Math.max(0, next.at - roomNow()), RECHECK_MS);
 		this.timeoutID = setTimeout(() => this.onTimer(), delay);
 		this.emit();
 	}
@@ -897,7 +906,7 @@ class AutoPlayScheduler {
 			this.armedClock = true;
 			this.timeoutID = setTimeout(
 				() => this.onTimer(),
-				Math.min(Math.max(0, until - Date.now()), RECHECK_MS),
+				Math.min(Math.max(0, until - roomNow()), RECHECK_MS),
 			);
 			this.emit();
 		};
@@ -921,7 +930,7 @@ class AutoPlayScheduler {
 			return;
 		}
 		if (failed) {
-			wait(Date.now() + DEFER_RETRY_MS);
+			wait(roomNow() + DEFER_RETRY_MS);
 			return;
 		}
 		if (!day) {
@@ -930,7 +939,7 @@ class AutoPlayScheduler {
 			return;
 		}
 
-		const now = Date.now();
+		const now = roomNow();
 		const { turn, step, clock } = planClock({
 			now,
 			day,
@@ -1002,7 +1011,7 @@ class AutoPlayScheduler {
 		if (
 			!this.armedClock &&
 			this.state.nextRunAt !== undefined &&
-			Date.now() >= this.state.nextRunAt - 250
+			roomNow() >= this.state.nextRunAt - 250
 		) {
 			await this.tick(this.nextFire, { auto: true });
 		}
@@ -1215,7 +1224,7 @@ class AutoPlayScheduler {
 			} else {
 				await toWorker("playMenu", fire.amount, undefined);
 			}
-			this.state.lastRunAt = Date.now();
+			this.state.lastRunAt = roomNow();
 			this.state.pausedReason = undefined;
 			if (onClock?.step.type === "tips") {
 				// (The day isn't over: nothing to log or to stop at yet.)
@@ -1396,7 +1405,7 @@ class AutoPlayScheduler {
 	private stopTimeReached(): boolean {
 		return (
 			typeof this.settings.stopAt === "number" &&
-			Date.now() >= this.settings.stopAt
+			roomNow() >= this.settings.stopAt
 		);
 	}
 
@@ -1433,6 +1442,9 @@ local.subscribe((state, before) => {
 		state.mpSyncIsHost !== before.mpSyncIsHost
 	) {
 		autoPlayScheduler.nowEligible();
+	}
+	if (state.mpClockOffset !== before.mpClockOffset) {
+		autoPlayScheduler.clockSet();
 	}
 });
 

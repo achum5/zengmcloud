@@ -203,9 +203,13 @@ for i, (p, g) in enumerate(zip(bp, bg)):
         if not b.is_empty: blocks.append((b, 0, 1.2, {**q, "roof_color": "#4c8a3c"}, i, H))
         continue
     def tall(q, a):
-        if q["height"]: return q["height"]
-        if q["num_floors"]: return q["num_floors"] * 3.4 + 1
-        return 4.5 if a < 60 else C.get("low", 7) + (3 if a > 400 else 0)
+        # (A height read off the air, long in decimals, is often short: its
+        # floors and `kinds` - what a city's hotels are at least - over it.)
+        h, f = q["height"], q["num_floors"]
+        least = C.get("kinds", {}).get(q.get("class"), 0) if a > 900 else 0
+        if h and abs(h - round(h, 2)) < 1e-4: return h
+        if h or f: return max(h or 0, f * 3.1 + 1 if f else 0, least)
+        return least or (4.5 if a < 60 else C.get("low", 7) + (3 if a > 400 else 0))
     H = tall(p, area)
     if mine and shapely.union_all([q[1] for q in mine]).area > area * 0.6:
         H = max(max(tall(q, 0) for q, _ in mine), 1)
@@ -213,7 +217,11 @@ for i, (p, g) in enumerate(zip(bp, bg)):
             m = {**{k: v for k, v in p.items()}, **{k: v for k, v in q.items() if v is not None}, "name": p["name"], **{k: v for k, v in C.get("as", {}).get(p["name"], {}).items() if "color" in k}}
             blocks.append((h, q["min_height"] or 0, tall(q, h.area), m, i, H))
     else:
-        blocks.append((g, p["min_height"] or 0, H, p, i, H))
+        # (Its parts not the whole of it: those that stand over it, on it.)
+        over = [(q, h) for q, h in mine if (q["height"] or 0) > H + 1.5]
+        W = max([H, *(q["height"] for q, _ in over)])
+        blocks.append((g, p["min_height"] or 0, H, p, i, W))
+        for q, h in over: blocks.append((h, max(q["min_height"] or 0, 0), q["height"], {**p, **{k: v for k, v in q.items() if v is not None}, "name": p["name"], **{k: v for k, v in C.get("as", {}).get(p["name"], {}).items() if "color" in k}}, i, W))
 cx = shapely.centroid([b[0] for b in blocks]); P2 = np.column_stack((shapely.get_x(cx), shapely.get_y(cx)))
 hs = np.array([b[2] for b in blocks]); rad = np.sqrt(shapely.area([b[0] for b in blocks]) / 2) + hs / 2
 gz = ground(P2[:, 0], P2[:, 1])
@@ -436,7 +444,7 @@ for p, g in zip(sp, sg):
         for i in range(len(m) - 1):
             solid.beam((*m[i], dz[i] - 0.8), (*m[i + 1], dz[i + 1] - 0.8), wdt, 1.6, (132, 130, 126))
             kit.cars.append((*m[i], dz[i], *m[i + 1], dz[i + 1], wdt)) if p["class"] in ("motorway", "trunk", "primary", "secondary", "tertiary") and ln_ / (len(m) - 1) >= 12 else None
-            if i and i % 2 == 0: solid.beam((*m[i], -6), (*m[i], dz[i] - 1.6), wdt * 0.8, 2.4, (146, 142, 134))
+            if i and i % 2 == 0: solid.beam((*m[i], min(float(ground(*m[i])), dz[i] - 3) - 5), (*m[i], dz[i] - 1.6), wdt * 0.8, 2.4, (146, 142, 134))
             if p["class"] in WIDE and i % 2 == 0:
                 e = np.array((-(m[i + 1] - m[i])[1], (m[i + 1] - m[i])[0])); e /= np.linalg.norm(e) or 1
                 for sd_ in (-1, 1): lamps.append((*(m[i] + e * sd_ * wdt * 0.45), dz[i] + 8))

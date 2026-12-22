@@ -16,6 +16,41 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1668,
+		date: "2026-12-21",
+		text: "3D ball handlers use real dribble moves. They keep the ball in the hand away from their defender and switch hands more often, now between the legs and behind the back on the move, not only in front. With a defender on them they size him up with jabs, in-and-outs and hesitations, and better ball handlers do more of it.",
+	},
+	{
+		n: 1667,
+		date: "2026-12-22",
+		text: "3D games: the man who gets a rebound boxes out first. He holds his man off until the miss gets to the rim, then goes up for the ball on the run instead of standing under it waiting.",
+	},
+	{
+		n: 1666,
+		date: "2026-12-22",
+		text: "Real clock auto play: every game plays live from its tip time, at the same moment on everyone's device, and its result stays hidden everywhere until it ends. The night's live scores are at the top of the page: tap one to watch. A late game still going at midnight ET keeps playing after the day ends.",
+	},
+	{
+		n: 1665,
+		date: "2026-12-22",
+		text: "3D games take less of a phone's memory, while they are being built and the longer they go on.",
+	},
+	{
+		n: 1664,
+		date: "2026-12-22",
+		text: "3D games: the media sitting in the back row at the scorer's table have their heads again in close shots. Seated people courtside now stand up straight in the picture, not leaning back into the wall behind them.",
+	},
+	{
+		n: 1663,
+		date: "2026-12-21",
+		text: "33 more cities have their own flyover at the start of 3D games, so every city in the US and Canada now does: the Gateway Arch, the Space Needle with Mount Rainier behind it, the Las Vegas Strip, Pittsburgh's three rivers, Diamond Head, the Château Frontenac and so on. The NBA cities' own are better too, with more of their real domes, towers and antennas.",
+	},
+	{
+		n: 1662,
+		date: "2026-12-21",
+		text: "Each team in 3D games now has its own style of offense, taken from tracking of the 30 NBA teams of 2015-16. Some run one ball screen after another, others run more cuts and screens away from the ball, and a team keeps its style from game to game.",
+	},
+	{
 		n: 1661,
 		date: "2026-12-21",
 		text: "The baskets in 3D games are rebuilt to match real NBA ones: a curved steel arm, thicker padding, cables, a camera behind the glass, and steel, padding and glass that shine. The benches have real courtside chairs with the home team's logo on the back. It all takes less of a phone's memory than before.",

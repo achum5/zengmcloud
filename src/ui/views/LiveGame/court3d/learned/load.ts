@@ -26,7 +26,11 @@ const fetchNets = async (): Promise<Nets> => {
 			}
 			loaded = parseNets(await r.arrayBuffer());
 			// (Counted while it is held: see held.ts.)
-			holdSize("data", loaded, sizeOf(loaded));
+			holdSize(
+				"data",
+				loaded,
+				sizeOf(loaded) + (loaded.mover.out.k?.bytes ?? 0),
+			);
 			return loaded;
 		} catch (error) {
 			last = error;

@@ -9,7 +9,7 @@ import {
 	sourceSize,
 } from "../canvases.ts";
 import { detailNow, detailTop } from "../detail.ts";
-import { letGoOf } from "../letGo.ts";
+import { canPaintAgain, letGoOf, letGoOfCards } from "../letGo.ts";
 
 // PICTURES ON THE CARD NO FINER THAN ANY FRAME IT DRAWS. A picture seen at
 // most across the whole of the frame wants no more of its pixels across
@@ -166,6 +166,10 @@ export const picturesAgain = (): number => {
 		if (src && sourceSize(src).w === e.w && sourceSize(src).h === e.h) {
 			sendAgain(tex, e, src, s);
 			n += 1;
+		} else if (src && "getContext" in src && canPaintAgain(src)) {
+			// (Painted again, and sent at the step it is at then, when it is next
+			// shown - not all of them at once now.)
+			letGoOfCards(src);
 		} else if (e.how.fetch && !e.fetching) {
 			e.fetching = true;
 			void e.how

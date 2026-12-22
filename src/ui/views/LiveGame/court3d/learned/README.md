@@ -41,6 +41,25 @@ it is set the screen plan's way, at the pace getting there asks; every man
 in it is set off, as it starts, to his place at the pace it asks, kept to it
 as a catch spot is (`gsig`).
 
+**What came before, and each team's system** (`a.c1.ws`, `a.m1.ws`,
+`settings.sets`; `systems.ts`). The action planner also sees the action
+before the last and how long since the last began, and each mate's part in
+both (main man or partner): a set's actions follow on from one another, the
+same men in them. Only these rows were fitted, on the same trips, the planner
+before them left as it was (a planner without them runs as before). On top,
+each team runs one of the 30 NBA teams' systems of 2015-16: how much more or
+less than the league it runs each kind of action, and plays each ball-screen
+coverage, fitted so that over everybody's states pooled the planner runs that
+team's own mix. A system tilts what is chosen, not how it is played: screens
+nobody planned, the formation and the mover know no team, so on the floor
+teams differ less than NBA teams do. The same 8 games with everybody on the
+Nuggets' system and on the Warriors': 62 and 44 ball screens a hundred trips
+(the real teams 92 and 48), 74 and 82 screens off the ball (77 and 116), 67
+and 74 cuts (58 and 67). The defense's coverages are planned by its system
+but hardly played by it yet: the Nets' and the Blazers' (drops on 45 and 76%
+of ball screens) plan 42 and 65% drops, and play 55 and 58%. Tools and fits:
+`/mnt/project-files/threads/team-systems`.
+
 **The screen played out** (`r.*` in `engine.bin`, `screenOut` in `nets.ts`,
 `screenSet` in `engine.ts`). Every ball screen, planned or not, is seen as
 it is set - the action labeller's test, by the tenth: a mate off the ball on

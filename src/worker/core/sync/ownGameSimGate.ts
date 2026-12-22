@@ -19,6 +19,7 @@ import {
 	type OwnGameSimDecision,
 } from "../../../common/ownGameSim.ts";
 import { isCollegeGid, schoolTid } from "../../../common/college.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 import { idb } from "../../db/index.ts";
 import { shownSchoolSid } from "../collegeLevel/shownSchool.ts";
 import { g, local } from "../../util/index.ts";
@@ -90,8 +91,7 @@ export const decideOwnGameSimCall = async (
 		// person's slow playback locked everyone else out of watching their own
 		// game until it ended.
 		simInFlight: local.liveSimGid !== undefined,
-		msUntilAutoSim:
-			nextRunAt === undefined ? undefined : nextRunAt - Date.now(),
+		msUntilAutoSim: nextRunAt === undefined ? undefined : nextRunAt - roomNow(),
 		cutoffSeconds:
 			settings.ownGameSimCutoffSeconds ?? DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS,
 	});
