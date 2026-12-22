@@ -164,8 +164,9 @@ export const savePart = (
 	}
 };
 
-// A PART READ BACK, if this device has it and what comes after it - or
-// undefined, to be staged.
+// A PART READ BACK, if this device has it - and what comes after it, if it
+// has that too (its page may still have been at it: see starts.ts's
+// startsBy) - or undefined, to be staged.
 export const savedPart = async (
 	game: SavedGame,
 	part: CourtPart,
@@ -183,7 +184,7 @@ export const savedPart = async (
 			asked(parts.get(`${id}|starts`)),
 			asked(parts.get(`${id}|goOn`)),
 		]);
-		if (!tl || !starts) {
+		if (!tl) {
 			return undefined;
 		}
 		// (Used: kept the longer - see letGoOfOld.)
@@ -192,8 +193,8 @@ export const savedPart = async (
 		return {
 			tl: tl.value,
 			bytes: tl.bytes,
-			starts: starts.value ?? undefined,
-			startsBytes: starts.bytes,
+			starts: starts?.value ?? undefined,
+			startsBytes: starts?.bytes ?? 0,
 			goOn: goOn?.value ?? undefined,
 		};
 	} catch {
@@ -216,11 +217,7 @@ export const allSaved = async (
 				d.transaction(PARTS).objectStore(PARTS).getAllKeys(rangeOf(game)),
 			)) as string[],
 		);
-		return parts.every(
-			(part) =>
-				keys.has(`${partId(game, part)}|tl`) &&
-				keys.has(`${partId(game, part)}|starts`),
-		);
+		return parts.every((part) => keys.has(`${partId(game, part)}|tl`));
 	} catch {
 		return false;
 	}

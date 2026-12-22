@@ -40190,7 +40190,10 @@ const apart = (where: Map<number, JoinSpot>): Map<number, JoinSpot> => {
 const staging = <T>(players: CourtInput["players"], f: () => T): T =>
 	sameEverywhere(() => plainly(() => withHands(players, f)));
 export const compileCourt = (input: CourtInput): CourtTimeline =>
-	bodiesOf(staging(input.players, () => playsHere(input, itself)));
+	bodiesOf(
+		staging(input.players, () => playsHere(input)),
+		input.players,
+	);
 // ONE PART OF THE GAME (see parts.ts): the lines up to its start gone
 // through as for the whole game, what they put down cut back to where things
 // stand as it starts, and only its own staged on from there.
@@ -40199,7 +40202,10 @@ export const compileCourtPart = (
 	part: CourtPart,
 	last: boolean,
 ): Staged =>
-	bodiesOf(staging(input.players, () => playsHere(input, itself, part, last)));
+	bodiesOf(
+		staging(input.players, () => playsHere(input, part, last)),
+		input.players,
+	);
 // What the staging worker is asked for: the whole game, or a part of it -
 // and, a part, the director to go on from if it has none of its own (see
 // HANDED ON), and whether to hand its own on.
@@ -40210,6 +40216,9 @@ export type StageInput = CourtInput & {
 	handOn?: boolean;
 	// (Its builder has a picture beside it: see clearUp.ts.)
 	tidy?: boolean;
+	// Its men's strides not to be worked out where it is staged, after it: the
+	// page's to do (see starts.ts's startsBy).
+	unstrided?: boolean;
 };
 // (Everything worked out for its men by the beat kept while it is: see
 // beatGrid.ts.)
@@ -40217,75 +40226,63 @@ export const compileStaged = ({ part, last, ...input }: StageInput): Staged =>
 	keepingAll(() =>
 		part ? compileCourtPart(input, part, last ?? true) : compileCourt(input),
 	);
-// THE TWO HALVES OF A STAGING. A piece's PLAYS: its lines gone through, each
-// trip played out, who goes where and when, the ball with them (the
-// director, his finish, the learned floor). Then its BODIES: every man kept
-// off every other, step by step - and, after it, his strides (see
-// starts.ts). The second half goes by nothing but what the first made: the
-// piece as it stands, and the men's hands. So the two can be two builders'
-// (see stager.ts HALVES), a piece's bodies worked out on one while the next
-// piece's plays are on the other - each with only its own half of the
-// code to compile and hold. The very same piece, whoever does which.
-export type StagedPlays = {
+// THE TWO HALVES OF A STAGING. A piece LAID OUT: its lines gone through, each
+// trip played out, every man stepped through it (the director, and his
+// finish). Then PLAYED OUT: the learned floor's plays laid in it, the ball in
+// their hands, every man kept off every other, step by step - and, after it,
+// his strides (see starts.ts). The second half goes by nothing but what the
+// first made: the piece as it stands, and the game itself. So the two can be
+// two builders' (see stager.ts HALVES), a piece played out on one while the
+// next is laid out on the other - each with only its own half of the code to
+// compile and hold, and about as much to do. The very same piece, whoever
+// does which.
+export type Laid = {
 	tl: Staged & { joins?: Joins };
-	players: CourtInput["players"];
 	from: number | undefined;
 	upTo: number | undefined;
 	goneOn?: Staged["goneOn"];
 	handOn?: HandOn;
-	// (A piece the game goes on from: see bodiesOf.)
+	// (A piece the game goes on from.)
 	goesOn: boolean;
+	// (Who lines up on the lane, and when: see setOnTheLane.)
+	laneSets: Director["laneSets"];
+	// (Whether the learned floor is to be laid in it: which hand he dribbles
+	// in left for that - see Director.finish.)
+	learned: boolean;
 };
 // (Sealed, for its way from one builder to the other: one block of bytes -
 // see handOn.ts - that the page passes on as it is.)
-export type SealedPlays = { sealed: ArrayBuffer };
-export const sealedPlays = (plays: StagedPlays): SealedPlays => ({
-	sealed: handOnOf(plays, new Set(), []),
-});
-export const openedPlays = ({ sealed }: SealedPlays): StagedPlays =>
-	takenUp(sealed, []) as StagedPlays;
+export type SealedLaid = { sealed: ArrayBuffer };
+export const compileLaid = ({ part, last, ...input }: StageInput): SealedLaid =>
+	keepingAll(() =>
+		staging(input.players, () =>
+			laidHere(
+				input,
+				input.learned === true,
+				// (The director going on told already: see goneOnFrom.)
+				({ handOn: _told, ...laid }): SealedLaid => ({
+					sealed: handOnOf(laid, new Set(), []),
+				}),
+				part,
+				last ?? true,
+			),
+		),
+	);
+export const compilePlayed = (input: StageInput, { sealed }: SealedLaid) =>
+	keepingAll(() =>
+		bodiesOf(
+			staging(input.players, () =>
+				playedOut(input, takenUp(sealed, []) as Laid),
+			),
+			input.players,
+		),
+	);
 // How the first half is taken off the director that made it, before he is
 // put back where he goes on from (`goesOn`: he does): handed over as it
 // stands, or a copy of its own (`itself`).
-export type TakeOff<R> = (plays: StagedPlays) => R;
-const itself: TakeOff<StagedPlays> = (plays) =>
-	plays.goesOn ? { ...plays, tl: copyOf(plays.tl) } : plays;
-// (The lines before the plays, gone through by the other builder - the one
-// with the bodies: its share is the smaller. What the first half then has
-// to go by, beside the game itself.)
-// (`over`: where it changes over to the next, if it does with the ball in
-// play - the director in `at` gone on into it.)
-export type Followed = Omit<Through, "g"> & {
-	at: HandOn;
-	over: Join | undefined;
-};
-export const compileLines = ({
-	part,
-	last,
-	...input
-}: StageInput): Followed | undefined =>
-	keepingAll(() =>
-		staging(input.players, () => {
-			const { g, ...rest } = linesThrough(input, part);
-			const goesOn = part !== undefined && !(last ?? true);
-			const { handOn, over, back } = goneOnFrom(g, input, part, goesOn);
-			const at = over || !handOn ? handOnOfGoing(g, input) : handOn;
-			if (back) {
-				back();
-				going = g;
-			}
-			return at && { ...rest, over, at };
-		}),
-	);
-export const compilePlays = <R>(
-	{ part, last, ...input }: StageInput & { followed: Followed },
-	takeOff: TakeOff<R>,
-): R =>
-	keepingAll(() =>
-		staging(input.players, () => playsHere(input, takeOff, part, last ?? true)),
-	);
-export const compileBodies = (plays: StagedPlays): Staged =>
-	keepingAll(() => bodiesOf(plays));
+type TakeOff<R> = (laid: Laid) => R;
+const itself: TakeOff<Laid> = (laid) =>
+	laid.goesOn ? { ...laid, tl: copyOf(laid.tl) } : laid;
 // SAVE POINTS. A game is staged a piece at a time (see parts.ts), each
 // piece's director standing exactly where the whole game's would at its
 // start - and the director that staged one piece is the one that goes on
@@ -40315,6 +40312,9 @@ type Going = {
 	// if it does with the ball in play: worked out by the piece before - see
 	// goOnInto - not again by the one it starts.)
 	join: Join | undefined;
+	// (Gone on into that piece already, that far - see goOnInto: which it is,
+	// and where it starts, the men's own of it.)
+	into: { from: number; at: number; own: Map<number, number> } | undefined;
 };
 let going: Going | undefined;
 // HANDED ON (see handOn.ts). The director going on lives in the worker that
@@ -40383,6 +40383,7 @@ const takenUpGoing = (
 		next: h.next,
 		switchedFrom: h.switchedFrom,
 		join: h.join,
+		into: undefined,
 	};
 };
 // (A game is the same game by everything it is staged from.)
@@ -40456,6 +40457,7 @@ const linesThrough = (
 		next: 0,
 		switchedFrom: undefined,
 		join: undefined,
+		into: undefined,
 	});
 	let g: Going;
 	let how: Through["how"] = "tip";
@@ -40463,7 +40465,11 @@ const linesThrough = (
 		const key = goingKey(input);
 		const was = going;
 		going = undefined;
-		const kept = was && was.key === key && was.next <= part.from;
+		const kept =
+			was &&
+			was.key === key &&
+			(was.next <= part.from ||
+				(was.into?.from === part.from && was.next <= part.to + 1));
 		const h = input.goOn;
 		const handed =
 			h &&
@@ -40484,13 +40490,16 @@ const linesThrough = (
 		g = begun();
 	}
 	const d = g.d;
-	const worked = g.next === part?.from ? g.join : undefined;
+	// (Gone on into it already, by the piece before: from there.)
+	const into = part && g.into?.from === part.from ? g.into : undefined;
+	const worked = into || g.next === part?.from ? g.join : undefined;
 	g.join = undefined;
+	g.into = undefined;
 	const to = lastLineOf(input, part);
 	const starts = part ? pieceStarts(events) : undefined;
-	let from: number | undefined;
-	let ownFrom: Map<number, number> | undefined;
-	let join: Join | undefined;
+	let from = into?.at;
+	let ownFrom = into?.own;
+	let join = into && worked;
 	// (The last line the part before goes on through: see A LIVE JOIN.)
 	const theirs =
 		part && part.from > 0 && joinsLive(events, part.from - 1)
@@ -40554,27 +40563,30 @@ const goThrough = (
 // ON INTO THE TRIP THE NEXT PART TAKES OVER IN (see parts.ts's A LIVE JOIN):
 // the part's own lines gone through, its director goes through the first of
 // the next's just as the next's own will - cut back to where that one
-// starts, so both make the very same of them - and what was cut is put back
-// after, for this part's to be finished with the trip on the end of it.
-// Said back: where the two change over.
+// starts, so both make the very same of them - and then what was cut is put
+// back (`undo`), for this part's to be finished with the trip on the end of
+// it. Where he stands before it is put back is where the next part's own
+// director stands, that far into it: he goes on from there (see Going's
+// `into`), none of it gone through again. Said back with it: where the two
+// change over.
 const goOnInto = (
-	d: Director,
+	g: Going,
 	events: CourtInput["events"],
 	part: CourtPart,
 	through: number,
-): Join => {
+): { over: Join; undo: Undo } => {
+	const { d } = g;
 	const at = d.T;
 	const undo: Undo = [];
-	trimBefore(d, at, undo);
+	const own = trimBefore(d, at, undo);
 	forgetRuns(d.tracks.values());
 	for (let i = part.to + 1; i <= through; i++) {
 		goThrough(d, events, i);
 	}
-	const join = d.joinAfter(at);
-	for (const put of undo) {
-		put();
-	}
-	return join;
+	const over = d.joinAfter(at);
+	g.into = { from: part.to + 1, at, own };
+	g.next = through + 1;
+	return { over, undo };
 };
 // (All he does from `by` on let go of.)
 const trackUpTo = (tr: Track, by: number): void => {
@@ -40599,19 +40611,6 @@ const upToJoin = (tl: Staged, part: CourtPart, t: number): void => {
 };
 const lastLineOf = ({ events }: CourtInput, part: CourtPart | undefined) =>
 	part ? Math.min(part.to, events.length - 1) : events.length - 1;
-// (Those same lines, gone through by another builder: his director written
-// out where he stands after them, taken up here only to finish the piece.)
-const throughFrom = (
-	input: CourtInput,
-	{ at, ...rest }: Followed,
-): Through | undefined => {
-	const key = goingKey(input);
-	const g =
-		at.key === keyHash(key)
-			? takenUpGoing(input, key, at, newDirector(input))
-			: undefined;
-	return g && { g, ...rest };
-};
 // WHAT IS LEFT FOR THE NEXT PIECE once this one's lines are gone through, if
 // the game goes on from it: the director as he stands, written out as he will
 // stand once this piece's finish is taken back (`back`) - the very same
@@ -40633,52 +40632,41 @@ const goneOnFrom = (
 		return { handOn: undefined, over: undefined, back: undefined };
 	}
 	const handOn = input.handOn ? handOnOfGoing(g, input) : undefined;
-	const back = g.d.savePoint();
 	const through = throughLine(input.events, part);
-	const over =
+	const on =
 		through > part.to
 			? withBaskets(g.switchedFrom !== undefined, () =>
-					goOnInto(g.d, input.events, part, through),
+					goOnInto(g, input.events, part, through),
 				)
 			: undefined;
-	g.join = over;
+	const back = g.d.savePoint();
+	for (const put of on?.undo ?? []) {
+		put();
+	}
+	g.join = on?.over;
 	if (handOn) {
-		handOn.join = over;
+		handOn.join = on?.over;
 		stagedEarly({ goOn: handOn });
 	}
-	return { handOn, over, back };
+	return { handOn, over: on?.over, back };
 };
-const playsHere = <R>(
-	input: CourtInput & {
-		goOn?: HandOn;
-		handOn?: boolean;
-		followed?: Followed;
-	},
+const laidHere = <R>(
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
+	learned: boolean,
 	takeOff: TakeOff<R>,
 	part?: CourtPart,
 	last = true,
 ): R => {
-	const { events, players, gid, step, possession, floor, learned } = input;
-	const theirs = input.followed && throughFrom(input, input.followed);
-	const {
-		g,
-		from: begun,
-		ownFrom,
-		join,
-		how,
-	} = theirs ?? linesThrough(input, part);
+	const { g, from: begun, ownFrom, join, how } = linesThrough(input, part);
 	const d = g.d;
 	return withBaskets(g.switchedFrom !== undefined, () => {
 		const goesOn = part !== undefined && !last;
-		const { handOn, over, back } = theirs
-			? { handOn: undefined, over: input.followed!.over, back: undefined }
-			: goneOnFrom(g, input, part, goesOn);
-		// (As he is taken up by another builder: see KEPT OF HIS RUNS.)
+		const { handOn, over, back } = goneOnFrom(g, input, part, goesOn);
+		// (See KEPT OF HIS RUNS.)
 		forgetRuns(d.tracks.values());
-		const nets = learned ? netsNow() : undefined;
 		const joins: Joins = { from: join, to: over };
 		const tl = d.finish(
-			nets !== undefined,
+			learned,
 			joins,
 			ownFrom && Math.min(begun!, ...ownFrom.values()),
 		);
@@ -40701,6 +40689,36 @@ const playsHere = <R>(
 		if (g.switchedFrom !== undefined) {
 			tl.switchedFrom = g.switchedFrom;
 		}
+		// (Played out by another builder, maybe: see KEPT OF HIS RUNS.)
+		forgetRuns(tl.tracks.values());
+		const own = takeOff({
+			tl,
+			from,
+			upTo: last ? undefined : lastLineOf(input, part) + 1,
+			...(input.handOn ? { goneOn: how } : {}),
+			...(handOn ? { handOn } : {}),
+			goesOn,
+			laneSets: d.laneSets,
+			learned,
+		});
+		// (The director going on gets back what the finish did to what he
+		// staged: the piece handed on is its own copy.)
+		if (back) {
+			back();
+			going = g;
+		}
+		return own;
+	});
+};
+// (The rest of its plays: the learned floor's laid in it, and whose hands
+// the ball is in, where, after that.)
+const playedOut = (
+	{ events, players, gid, step, possession, floor }: CourtInput,
+	laid: Laid,
+): Laid =>
+	withBaskets(laid.tl.switchedFrom !== undefined, () => {
+		const { tl, from, laneSets, learned } = laid;
+		const nets = learned ? netsNow() : undefined;
 		if (floor || nets) {
 			withFloor(tl, events, players, gid ?? 0, nets, gid);
 		}
@@ -40715,40 +40733,31 @@ const playsHere = <R>(
 		keepInBounds(tl, from);
 		// (Everybody in his spot on the lane before the shooter has it, however
 		// all that has left him getting there.)
-		setOnTheLane(tl, d.laneSets, from);
+		setOnTheLane(tl, laneSets, from);
 		noFarContests(tl, from);
 		meetAtJoins(tl);
 		// (The ball into his hands where he is, whatever has put him there.)
 		ballMeetsHands(tl, from);
 		// (Each pass out of the hand that has it clear of the men in its way.)
 		passHands(tl, from);
-		const own = takeOff({
-			tl,
-			players,
-			from,
-			upTo: last ? undefined : lastLineOf(input, part) + 1,
-			...(input.handOn ? { goneOn: how } : {}),
-			...(handOn ? { handOn } : {}),
-			goesOn,
-		});
-		// (The director going on gets back what the finish did to what he
-		// staged: the piece handed on is its own copy.)
-		if (back) {
-			back();
-			going = g;
-		}
-		return own;
+		return laid;
 	});
-};
-const bodiesOf = ({
-	tl,
-	players,
-	from,
-	upTo,
-	goneOn,
-	handOn,
-	goesOn,
-}: StagedPlays): Staged =>
+const playsHere = (
+	input: CourtInput & { goOn?: HandOn; handOn?: boolean },
+	part?: CourtPart,
+	last = true,
+): Laid =>
+	laidHere(
+		input,
+		input.learned === true && netsNow() !== undefined,
+		(laid) => itself(playedOut(input, laid)),
+		part,
+		last,
+	);
+const bodiesOf = (
+	{ tl, from, upTo, goneOn, handOn }: Laid,
+	players: CourtInput["players"],
+): Staged =>
 	withBaskets(tl.switchedFrom !== undefined, () =>
 		staging(players, () => {
 			// (Nobody inside anybody, nor where a pass goes by, staged by
@@ -40773,11 +40782,9 @@ const bodiesOf = ({
 			// (What was kept of its men on the way there - worked out before
 			// they were where they are now - left behind with them: what comes
 			// after it, his strides, starts from the piece alone.)
-			const own = goesOn ? copyOf(tl) : tl;
-			if (goesOn) {
-				for (const [pid, tr] of own.tracks) {
-					own.tracks.set(pid, trackOf(tr));
-				}
+			const own = copyOf(tl);
+			for (const [pid, tr] of own.tracks) {
+				own.tracks.set(pid, trackOf(tr));
 			}
 			if (handOn) {
 				own.handOn = handOn;

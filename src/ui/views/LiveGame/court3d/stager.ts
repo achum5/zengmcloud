@@ -112,9 +112,9 @@ type Waiting<I, T> = {
 	// (Told what the worker can tell of it before it is in - see
 	// stagingTick.ts's stagedEarly.)
 	early?: (value: unknown) => void;
-	// Its lines gone through, its plays not in yet: here, given to the second
-	// of two or about to be (see HALVES).
-	lines?: unknown;
+	// Laid out, not played out yet: here, given to the second of two or about
+	// to be (see HALVES).
+	laid?: unknown;
 };
 // (Told once, whatever becomes of it.)
 const tell = <I, T>(w: Waiting<I, T>, more: unknown) => {
@@ -122,6 +122,22 @@ const tell = <I, T>(w: Waiting<I, T>, more: unknown) => {
 		w.told = true;
 		w.after?.(more);
 	}
+};
+
+// What either says of one it was asked for.
+type Said<T> = {
+	id?: number;
+	alive?: true;
+	timeline?: T;
+	error?: string;
+	// (The timeline, and what comes after it still to come.)
+	later?: true;
+	after?: unknown;
+	// (What it says it holds; and what it sent, as it sized it.)
+	held?: WorkerHeld;
+	bytes?: number;
+	// (What it can tell before it is in.)
+	early?: unknown;
 };
 
 // (A worker that died while it was one of two: see `paired`.)
@@ -133,7 +149,7 @@ export type Shared<I> = {
 	// What it is to have in before it can do its share of `as`: a game to
 	// stage, or a rehearsal.
 	needs: (as: any) => unknown;
-	// What of the game goes to it with its lines, `had` the last it was given.
+	// What of the game goes to it with each, `had` the last it was given.
 	told: (input: I, had: I | undefined) => unknown;
 	size: (input: I) => number;
 	// (Told as it is up and has what it needs, after so long (ms) - or that it
@@ -161,7 +177,7 @@ export const makeStager = <I, T>({
 	shared,
 }: {
 	compile: (input: I) => T | Promise<T>;
-	later?: (out: T) => unknown;
+	later?: (out: T, input: I) => unknown;
 	spawn: () => Worker;
 	what: string;
 	// (Told each time a worker is put down with nothing to do - see IDLE_MS.)
@@ -257,11 +273,10 @@ export const makeStager = <I, T>({
 			}, idleMs?.() ?? IDLE_MS);
 		}
 	};
-	// (Whether there is any it is to be at: not one whose plays are the other
-	// one's to do.)
+	// (Whether there is any it is to be at: not one the other's to play out.)
 	const onAny = () =>
 		waiting.size > 0 &&
-		(!mate || [...waiting.values()].some((w) => w.lines === undefined));
+		(!mate || [...waiting.values()].some((w) => w.laid === undefined));
 	const listen = (longest: number) => {
 		hush();
 		if (onAny()) {
@@ -314,7 +329,7 @@ export const makeStager = <I, T>({
 			w.resolve(out);
 			if (w.after) {
 				Promise.resolve(out)
-					.then((tl) => (later ? later(tl) : undefined))
+					.then((tl) => (later ? later(tl, w.input) : undefined))
 					.then(
 						(more) => tell(w, more),
 						() => tell(w, undefined),
@@ -404,27 +419,34 @@ export const makeStager = <I, T>({
 		w.postMessage({ fit: shared!.needs(as) });
 	};
 	// THE SECOND OF THE TWO DONE WITHOUT: put down, and all of its share left
-	// done by the first, from the lines it went through itself. (Each of them
-	// kept here till its plays are in: nothing is asked for again.)
+	// done by the first, from what it laid out itself. (Each of them kept here
+	// till it is in: nothing is asked for again.)
 	const withoutMate = (why: LostMate) => {
 		const ms = Date.now() - mate!.from;
 		mateDown();
 		for (const [id, w] of waiting) {
-			if (w.lines !== undefined) {
+			if (w.laid === undefined) {
+				continue;
+			}
+			if (w.sent) {
+				// (All but what comes after it.)
+				waiting.delete(id);
+				tell(w, undefined);
+			} else {
 				allBy(id, w);
 			}
 		}
+		restIdle();
 		listen(QUIET_FIRST_MS);
 		shared!.said?.(why, ms);
 	};
 	const allBy = (id: number, w: Waiting<I, T>) => {
-		const { lines } = w;
-		w.lines = undefined;
+		const { laid } = w;
+		w.laid = undefined;
 		worker!.postMessage({
 			id,
 			input: shared!.told(w.input, undefined),
-			lines,
-			alone: true,
+			laid,
 		});
 	};
 	// (How long the second has to say something, from now: none, if there is
@@ -435,7 +457,7 @@ export const makeStager = <I, T>({
 		}
 		clearTimeout(mate.quiet);
 		mate.quiet = undefined;
-		if (![...waiting.values()].some((w) => w.lines !== undefined)) {
+		if (![...waiting.values()].some((w) => w.laid !== undefined)) {
 			return;
 		}
 		watchAway();
@@ -460,7 +482,7 @@ export const makeStager = <I, T>({
 		let next: [number, Waiting<I, T>] | undefined;
 		for (const one of waiting) {
 			if (
-				one[1].lines !== undefined &&
+				one[1].laid !== undefined &&
 				(!next || shared!.size(one[1].input) > shared!.size(next[1].input))
 			) {
 				next = one;
@@ -473,7 +495,7 @@ export const makeStager = <I, T>({
 			mate.w.postMessage({
 				id,
 				input: shared!.told(w.input, mate.had),
-				lines: w.lines,
+				laid: w.laid,
 			});
 			mate.on = id;
 			mate.had = w.input;
@@ -482,23 +504,19 @@ export const makeStager = <I, T>({
 	const mateSaid =
 		(up: Worker) =>
 		(
-			event: MessageEvent<{
-				ready?: true;
-				fit?: boolean;
-				alive?: true;
-				id?: number;
-				practice?: number;
-				plays?: unknown;
-				handed?: ArrayBuffer[];
-				error?: string;
-				held?: WorkerHeld;
-			}>,
+			event: MessageEvent<
+				Said<T> & {
+					ready?: true;
+					fit?: boolean;
+					practice?: number;
+				}
+			>,
 		) => {
 			workerSaid(up, event.data.held);
 			if (mate?.w !== up) {
 				return;
 			}
-			const { id, practice: which, plays, handed = [], error } = event.data;
+			const { id, practice: which } = event.data;
 			if (event.data.ready) {
 				cameUp.add(what);
 				mate.up = true;
@@ -513,58 +531,79 @@ export const makeStager = <I, T>({
 				shared!.said?.("ready", Date.now() - mate.from);
 				toMate();
 			} else if (which !== undefined) {
-				worker?.postMessage({ practice: which, plays }, handed);
-			} else if (id !== undefined && !event.data.alive) {
-				mate.on = undefined;
-				const w = waiting.get(id);
-				if (!w) {
-					strays.delete(id);
-				} else if (error !== undefined) {
-					waiting.delete(id);
-					w.reject(new Error(error));
-					tell(w, undefined);
-					restIdle();
-				} else {
-					w.lines = undefined;
-					worker!.postMessage({ id, plays }, handed);
-					// (The first at it again, if it had nothing to do.)
-					if (!quiet) {
-						listen(QUIET_FIRST_MS);
-					}
+				worker?.postMessage({ practice: which });
+			} else if (id !== undefined && !event.data.alive && cameIn(event.data)) {
+				if (mate) {
+					mate.on = undefined;
+					toMate();
 				}
-				toMate();
 			}
 			listenToMate();
 		};
 
+	// ONE OF THEM IN, or some of it, from whichever of them had it to the end.
+	// (Said back: whether that is all there is to come of it.)
+	const cameIn = (said: Said<T>): boolean => {
+		const { id, timeline, error, later: more } = said;
+		if (said.bytes !== undefined) {
+			sizedAs(timeline ?? said.after, said.bytes);
+		}
+		const w = waiting.get(id!);
+		if (said.early !== undefined) {
+			w?.early?.(said.early);
+			return false;
+		}
+		// (Staged, and the worker on to what comes after it: still on this one,
+		// as far as anything waiting behind it goes.)
+		if (timeline && more) {
+			if (w) {
+				w.sent = true;
+				w.resolve(timeline);
+			}
+			return false;
+		}
+		if (!w) {
+			strays.delete(id!);
+			return true;
+		}
+		waiting.delete(id!);
+		served += 1;
+		// (Nothing left but what nobody wants any more: put down, not left to
+		// go through it.)
+		if (waiting.size === 0 && strays.size > 0) {
+			hush();
+			down();
+		}
+		restIdle();
+		if (w.sent) {
+			tell(w, said.after);
+		} else if (timeline) {
+			w.resolve(timeline);
+			tell(w, undefined);
+		} else {
+			w.reject(new Error(error ?? `3D ${what} failed to stage`));
+			tell(w, undefined);
+		}
+		return true;
+	};
 	const saidBy =
 		(up: Worker) =>
 		(
-			event: MessageEvent<{
-				ready?: true;
-				alive?: true;
-				id: number;
-				timeline?: T;
-				error?: string;
-				// (The timeline, and what comes after it still to come.)
-				later?: true;
-				after?: unknown;
-				// (What it says it holds; and what it sent, as it sized it.)
-				held?: WorkerHeld;
-				bytes?: number;
-				// (What it can tell before it is in.)
-				early?: unknown;
-				// (A piece of its rehearsal over, after so long (ms) in all.)
-				rehearsed?: number;
-				// (Its lines gone through, for the second of the two to play -
-				// a game's, or a rehearsal's piece: see HALVES.)
-				practice?: number;
-				input?: unknown;
-				lines?: unknown;
-				handed?: ArrayBuffer[];
-			}>,
+			event: MessageEvent<
+				Said<T> & {
+					ready?: true;
+					// (A piece of its rehearsal over, after so long (ms) in all.)
+					rehearsed?: number;
+					// (Laid out, for the second of the two to play out - a game's, or a
+					// rehearsal's piece: see HALVES.)
+					practice?: number;
+					input?: unknown;
+					laid?: unknown;
+					handed?: ArrayBuffer[];
+				}
+			>,
 		) => {
-			const { id, timeline, error, later: more } = event.data;
+			const { id } = event.data;
 			workerSaid(up, event.data.held);
 			if (event.data.rehearsed !== undefined) {
 				if (practice) {
@@ -572,9 +611,6 @@ export const makeStager = <I, T>({
 					practice.ms = event.data.rehearsed;
 				}
 				return;
-			}
-			if (event.data.bytes !== undefined) {
-				sizedAs(timeline ?? event.data.after, event.data.bytes);
 			}
 			if (event.data.ready) {
 				cameUp.add(what);
@@ -586,8 +622,8 @@ export const makeStager = <I, T>({
 				return;
 			}
 			if (event.data.practice !== undefined) {
-				const { practice: which, input, lines, handed = [] } = event.data;
-				mate?.w.postMessage({ practice: which, input, lines }, handed);
+				const { practice: which, input, laid, handed = [] } = event.data;
+				mate?.w.postMessage({ practice: which, input, laid }, handed);
 				return;
 			}
 			if (event.data.alive) {
@@ -597,21 +633,15 @@ export const makeStager = <I, T>({
 				}
 				return;
 			}
-			const w = waiting.get(id);
-			if (!w) {
-				if (event.data.early === undefined && !more) {
-					strays.delete(id);
+			if (event.data.laid !== undefined) {
+				const w = waiting.get(id!);
+				if (!w) {
+					strays.delete(id!);
+					return;
 				}
-				return;
-			}
-			if (event.data.early !== undefined) {
-				w.early?.(event.data.early);
-				return;
-			}
-			if (event.data.lines !== undefined) {
-				w.lines = event.data.lines;
+				w.laid = event.data.laid;
 				if (!mate) {
-					allBy(id, w);
+					allBy(id!, w);
 				}
 				listen(QUIET_FIRST_MS);
 				toMate();
@@ -620,32 +650,11 @@ export const makeStager = <I, T>({
 				}
 				return;
 			}
-			// (Staged, and the worker on to what comes after it: still on this
-			// one, as far as anything waiting behind it goes.)
-			if (timeline && more) {
-				w.sent = true;
-				w.resolve(timeline);
+			const wanted = waiting.has(id!);
+			cameIn(event.data);
+			// (On to the next, if any - or to what comes after this one.)
+			if (wanted && event.data.early === undefined) {
 				listen(QUIET_FIRST_MS);
-				return;
-			}
-			waiting.delete(id);
-			served += 1;
-			// (Nothing left but what nobody wants any more: put down, not left
-			// to go through it.)
-			if (waiting.size === 0 && strays.size > 0) {
-				down();
-			}
-			// (On to the next, if any - or nothing left for it.)
-			listen(QUIET_FIRST_MS);
-			restIdle();
-			if (w.sent) {
-				tell(w, event.data.after);
-			} else if (timeline) {
-				w.resolve(timeline);
-				tell(w, undefined);
-			} else {
-				w.reject(new Error(error ?? `3D ${what} failed to stage`));
-				tell(w, undefined);
 			}
 		};
 
@@ -718,7 +727,7 @@ export const makeStager = <I, T>({
 		// worker down would lose the one it is on.)
 		const onIt = waiting.keys().next().value === id;
 		// (In neither's hands: nothing of it to go through.)
-		const between = entry.lines !== undefined && mate?.on !== id;
+		const between = entry.laid !== undefined && mate?.on !== id;
 		waiting.delete(id);
 		entry.reject(new Error(`3D ${what} staging abandoned`));
 		tell(entry, undefined);
@@ -827,14 +836,10 @@ export type Stager<I, T> = ((
 // of it twice, more than half of what a builder holds (measured 2026-12-22,
 // WebKit, a phone's clean-ups: the two of them 669 MB at most, sharing it
 // out 542 - see court3d/director.ts THE TWO HALVES OF A STAGING). The first
-// does a piece's `lines`, and its `bodies`, and what comes after it; the
-// second its `plays`, between the two. A few pieces asked for at a time, the
-// next ones' lines gone through while the second is on the plays: of those
-// there, it is given the biggest first - the last of all, once it is
-// played, is waited on for its bodies with nothing left to go on beside
-// them, so that is to be a small one (measured 2026-12-22: a game with its
-// longest piece last a tenth slower to stage in turn). So they come in as
-// they are done, not in turn.
+// lays a piece out (`laid`); the second plays it out from there (`played`),
+// what comes after it too - each about as much to do as the other, the
+// first on the next piece meanwhile. Of those laid out there, the second is
+// given the biggest first: so they come in as they are done, not in turn.
 //
 // ALL OF IT BY WAY OF THE PAGE, each asked for its share and sending it back
 // as any worker does - never one to the other by a line of their own. They
@@ -843,72 +848,67 @@ export type Stager<I, T> = ((
 // said between threads has gone missing on that phone before with no word
 // of it (12-14: see court3d/courtHost.ts), and a page asking a builder and
 // being answered never has. So the page has each
-// piece's lines in hand till its plays are in, sees at once which of the two
+// piece as laid out in hand till it is in, sees at once which of the two
 // has gone quiet, and gives the first the second's share if it must (see
 // makeStager's withoutMate). What they make goes through it as blocks of
 // bytes, handed on unread: nothing of it is the page's to unpack.
 export type ForPage = (out: any) => { value: unknown; transfer: ArrayBuffer[] };
-export type Halves<I, L, P> = {
-	// All that is needed first for the plays of `as`, if anything is still to
-	// come (see Shared's `needs`; or a game, whole).
+export type Halves<I, L> = {
+	// All that is needed first to play `as` out, if anything is still to come
+	// (see Shared's `needs`; or a game, whole).
 	ready: (as: any) => Promise<unknown> | undefined;
-	// What the plays are worked out from. (Undefined: not one to share out -
-	// all of it done here.)
-	lines: (input: I) => L | undefined;
+	// The first half of it. (Undefined: not one to share out - all of it done
+	// here.)
+	laid: (input: I) => L | undefined;
 	// (The game, as the page told it: see Shared's `told`.)
 	heard: (told: any) => I;
-	// (Given over by `send`, before anything they were worked out from goes
-	// on.)
-	plays: (input: I, lines: L, send: (plays: P) => void) => void;
-	bodies: (plays: P) => unknown;
-	// (What of each is handed over, not copied.)
-	handed: { lines: (l: L) => ArrayBuffer[]; plays: (p: P) => ArrayBuffer[] };
+	// The second.
+	played: (input: I, laid: L) => unknown;
+	// (What of the first is handed over, not copied.)
+	handed: (l: L) => ArrayBuffer[];
 };
 const SHARED = Symbol("shared");
-export const serveStaging = <I, H, R = never, L = never, P = never>(
+export const serveStaging = <I, H, R = never, L = never>(
 	compile: (input: I) => unknown,
 	hand: (job: H) => void,
-	later?: (out: any) => unknown,
+	later?: (out: any, input: I) => unknown,
 	forPage?: { timeline?: ForPage; after?: ForPage },
 	// (`shared`: with another worker, see HALVES.)
 	rehearse?: (as: R, shared: boolean) => Promise<I[]>,
-	halves?: Halves<I, L, P>,
+	halves?: Halves<I, L>,
 ) => {
 	const here = self;
-	// (Its lines gone through here, the rest the second's: whether it is one
-	// to share. `as`: which it is, for the page - a game's, or a rehearsal's
-	// piece, and all there is to it.)
+	// (Laid out here, the rest the second's: whether it is one to share.
+	// `as`: which it is, for the page - a game's, or a rehearsal's piece, and
+	// all there is to it.)
 	const sharedOut = (
 		input: I,
 		as: { id: number } | { practice: number; input: I },
 	): boolean => {
-		const lines = halves?.lines(input);
-		if (lines === undefined) {
+		const laid = halves?.laid(input);
+		if (laid === undefined) {
 			return false;
 		}
-		const handed = halves!.handed.lines(lines);
-		here.postMessage({ ...as, lines, handed }, { transfer: handed });
+		const handed = halves!.handed(laid);
+		here.postMessage({ ...as, laid, handed }, { transfer: handed });
 		return true;
 	};
-	const sendPlays =
-		(as: { id: number } | { practice: number }) => (plays: P) => {
-			const handed = halves!.handed.plays(plays);
-			here.postMessage({ ...as, plays, handed }, { transfer: handed });
-		};
 	let practice: I[] = [];
 	// (Which rehearsal is on, if one is: 0, none, or no more of it.)
 	let practising = 0;
 	let practisingShared = false;
 	let nextPractice = 1;
 	let from = 0;
-	// (A piece of it gone through, all of it that is this worker's: what
-	// comes after it too - and none of it sent.)
-	const practised = (out: any) => {
-		const after = later?.(out);
+	// (A piece of it gone through to its end: what comes after it too - and
+	// none of it sent.)
+	const gone = (out: any, input: I) => {
+		const after = later?.(out, input);
 		forPage?.timeline?.(out);
 		if (after !== undefined) {
 			forPage?.after?.(after);
 		}
+	};
+	const practised = () => {
 		here.postMessage({ rehearsed: performance.now() - from });
 	};
 	const goThrough = async (which: number) => {
@@ -917,11 +917,12 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 			return;
 		}
 		try {
-			// (Shared: on to the next as this one's plays come back.)
+			// (Shared: on to the next as this one is through.)
 			if (practisingShared && sharedOut(input, { practice: which, input })) {
 				return;
 			}
-			practised(await compile(input));
+			gone(await compile(input), input);
+			practised();
 		} catch (error) {
 			// (Only a rehearsal: the game itself is staged as ever.)
 			console.error(error);
@@ -980,7 +981,7 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 				{ transfer: packed?.transfer ?? [] },
 			);
 		};
-		const send = (timeline: unknown) => {
+		const send = (input: I, timeline: unknown) => {
 			if (!later) {
 				post({ id }, "timeline", timeline);
 				return;
@@ -988,7 +989,7 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 			post({ id, later: true }, "timeline", timeline);
 			let after: unknown;
 			try {
-				after = later(timeline);
+				after = later(timeline, input);
 			} catch (error) {
 				console.error(error);
 			}
@@ -1018,9 +1019,9 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 		};
 		return { doing, send };
 	};
-	// THE SECOND'S SHARE OF ONE (see HALVES) - or, the first doing without a
-	// second (`alone`), that and the rest of it.
-	const play = async (id: number, told: unknown, lines: L, alone: boolean) => {
+	// THE SECOND'S SHARE OF ONE (see HALVES) - the first's, doing without a
+	// second.
+	const play = async (id: number, told: unknown, laid: L) => {
 		let input: I;
 		let failed: { error: unknown } | undefined;
 		try {
@@ -1030,34 +1031,25 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 			failed = { error };
 		}
 		const { doing, send } = at(id);
-		if (failed) {
-			void doing<unknown>(
-				() => {
+		void doing<unknown>(
+			() => {
+				if (failed) {
 					throw failed.error;
-				},
-				() => undefined,
-			);
-		} else if (alone) {
-			void doing(() => {
-				let own: P | undefined;
-				halves!.plays(input, lines, (plays) => {
-					own = plays;
-				});
-				return halves!.bodies(own!);
-			}, send);
-		} else {
-			void doing(
-				() => halves!.plays(input, lines, sendPlays({ id })),
-				() => undefined,
-			);
-		}
+				}
+				return halves!.played(input, laid);
+			},
+			(out) => {
+				send(input, out);
+			},
+		);
 	};
-	const playPractice = async (which: number, told: unknown, lines: L) => {
+	const playPractice = async (which: number, told: unknown, laid: L) => {
 		try {
 			const input = halves!.heard(told);
 			await halves!.ready(input);
 			setStagingTick(() => here.postMessage({ alive: true }));
-			halves!.plays(input, lines, sendPlays({ practice: which }));
+			gone(halves!.played(input, laid), input);
+			here.postMessage({ practice: which });
 		} catch (error) {
 			console.error(error);
 		} finally {
@@ -1068,10 +1060,9 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 	here.onmessage = (
 		event: MessageEvent<
 			| { id: number; input: I; share?: true }
-			| { id: number; input: unknown; lines: L; alone?: true }
-			| { id: number; plays: P }
-			| { practice: number; input: unknown; lines: L }
-			| { practice: number; plays: P }
+			| { id: number; input: unknown; laid: L }
+			| { practice: number; input: unknown; laid: L }
+			| { practice: number }
 			| { fit: unknown }
 			| { farm?: H }
 			| { rehearse?: R; wait?: number; share?: true }
@@ -1089,28 +1080,17 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 		}
 		if ("practice" in event.data) {
 			const { practice: which } = event.data;
-			if ("lines" in event.data) {
-				void playPractice(which, event.data.input, event.data.lines);
+			if ("laid" in event.data) {
+				void playPractice(which, event.data.input, event.data.laid);
 			} else if (which === practising) {
-				try {
-					practised(halves!.bodies(event.data.plays));
-				} catch (error) {
-					console.error(error);
-					return;
-				}
+				practised();
 				setTimeout(goThrough, 0, which);
 			}
 			return;
 		}
-		if ("plays" in event.data) {
-			const { id, plays } = event.data;
-			const { doing, send } = at(id);
-			void doing(() => halves!.bodies(plays), send);
-			return;
-		}
-		if ("lines" in event.data) {
-			const { id, input, lines, alone } = event.data;
-			void play(id, input, lines, alone ?? false);
+		if ("laid" in event.data) {
+			const { id, input, laid } = event.data;
+			void play(id, input, laid);
 			return;
 		}
 		if ("rehearse" in event.data) {
@@ -1127,8 +1107,8 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 						if (practising === which) {
 							practice = pieces;
 							setTimeout(goThrough, wait ?? 0, which);
-							// (Shared, two on the way at once: the one's plays while
-							// the other's bodies.)
+							// (Shared, two on the way at once: the one played out while
+							// the other is laid out.)
 							if (share) {
 								setTimeout(goThrough, wait ?? 0, which);
 							}
@@ -1156,7 +1136,7 @@ export const serveStaging = <I, H, R = never, L = never, P = never>(
 			() => (share && sharedOut(input, { id }) ? SHARED : compile(input)),
 			(out) => {
 				if (out !== SHARED) {
-					send(out);
+					send(input, out);
 				}
 			},
 		);

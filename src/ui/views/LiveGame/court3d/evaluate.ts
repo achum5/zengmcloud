@@ -16915,7 +16915,10 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 const WARM_FACES = 4;
 export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 	const until = performance.now() + ms;
-	const n = tl.ball.length;
+	// (Not on into a part whose own are still to come: see stageStarts.)
+	const n = tl.keptSteps
+		? tl.ball.findLastIndex((seg) => seg.faces !== undefined) + 1
+		: tl.ball.length;
 	let i = facesMemo.get(tl)?.segs.length ?? 0;
 	while (i < n && performance.now() < until) {
 		i = Math.min(n, i + WARM_FACES);
@@ -16929,52 +16932,86 @@ export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 // with them - and a possession-sim man's every step. Every device then shows the same legs and the same ball from
 // them, played straight through or cut to, in a clip or the whole game (see
 // steppingOf, facesTo).
-export const stageStarts = <T extends CourtTimeline>(tl: T): T =>
-	whileStill(() => startsIn(tl));
-const startsIn = <T extends CourtTimeline>(tl: T): T => {
-	staging = true;
-	try {
-		const steps: KeptSteps = new Map();
-		for (const tr of tl.tracks.values()) {
-			steppings.delete(tr);
-			// (Where every man is, kept the while: nobody's runs change as
-			// these are worked out - see inOneFrame.)
-			for (let k = 0; k < runCount(tr); k++) {
-				inOneFrame(() => steppingOf(tl, tr, k, runOf(tr, k)));
-			}
-			// (And a possession-sim man's steps, each stretch of them planned
-			// through to its end - see stepsIn.)
-			footPlans.delete(tr);
-			const plan = footPlanOf(tl, tr);
-			if (plan) {
-				const a: number[] = [];
-				plan.spans.forEach((span, k) => {
-					const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
-					a.push(span.t0, span.t1, R.length, L.length);
-					for (const x of [...R, ...L]) {
-						a.push(x.t0, x.t1, x.x, x.y, x.yaw);
-					}
-				});
-				steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
-			}
-			// (Done with him: kept till every man was, they were half of what a
-			// builder's heap grew by here - at the top of what it holds.)
-			forgetSteps(tr);
-			stagingBeat();
-		}
-		tl.keptSteps = [steps];
-		facesMemo.delete(tl);
-		if (tl.ball.length > 0) {
-			const f = facesTo(tl, tl.ball.length - 1);
-			tl.ball.forEach((seg, j) => {
-				seg.faces = f.inn[j]!;
-			});
-		}
-	} finally {
-		staging = false;
+export const stageStarts = <T extends CourtTimeline>(tl: T): T => {
+	const by = stageStartsBy(tl);
+	while (!by(Infinity)) {
+		// (All of it at once.)
 	}
 	return tl;
 };
+// (Or a little at a time - the page's own, beside its picture: see
+// starts.ts's startsBy. Said back: that much more of it worked out, for
+// about `ms` - and whether that is all of it.)
+export const stageStartsBy = (tl: CourtTimeline): ((ms: number) => boolean) => {
+	const more = startsIn(tl);
+	return (ms) => {
+		const until = performance.now() + ms;
+		return whileStill(() => {
+			staging = true;
+			try {
+				do {
+					if (more.next().done) {
+						return true;
+					}
+				} while (performance.now() < until);
+				return false;
+			} finally {
+				staging = false;
+			}
+		});
+	};
+};
+// (A stretch of a man's steps planned this much of it (ms) at a time.)
+const PLAN_ON = 1000;
+function* startsIn(tl: CourtTimeline): Generator<undefined, void> {
+	const steps: KeptSteps = new Map();
+	for (const tr of tl.tracks.values()) {
+		steppings.delete(tr);
+		// (Where every man is, kept the while: nobody's runs change as
+		// these are worked out - see inOneFrame.)
+		for (let k = 0; k < runCount(tr); k++) {
+			inOneFrame(() => steppingOf(tl, tr, k, runOf(tr, k)));
+			yield;
+		}
+		// (And a possession-sim man's steps, each stretch of them planned
+		// through to its end - see stepsIn.)
+		footPlans.delete(tr);
+		const plan = footPlanOf(tl, tr);
+		if (plan) {
+			const a: number[] = [];
+			for (let k = 0; k < plan.spans.length; k++) {
+				const span = plan.spans[k]!;
+				for (let t = span.t0 + PLAN_ON; t < span.t1; t += PLAN_ON) {
+					inOneFrame(() => stepsIn(tl, tr, plan, k, t));
+					yield;
+				}
+				const [R, L] = inOneFrame(() => stepsIn(tl, tr, plan, k, span.t1));
+				a.push(span.t0, span.t1, R.length, L.length);
+				for (const x of [...R, ...L]) {
+					a.push(x.t0, x.t1, x.x, x.y, x.yaw);
+				}
+				yield;
+			}
+			steps.set(tr.pid, keptStepsOf(new Float64Array(a)));
+		}
+		// (Done with him: kept till every man was, they were half of what a
+		// builder's heap grew by here - at the top of what it holds.)
+		forgetSteps(tr);
+		stagingBeat();
+	}
+	tl.keptSteps = [steps];
+	facesMemo.delete(tl);
+	if (tl.ball.length > 0) {
+		for (let j = 0; j < tl.ball.length; j += WARM_FACES) {
+			facesTo(tl, j);
+			yield;
+		}
+		const f = facesTo(tl, tl.ball.length - 1);
+		tl.ball.forEach((seg, j) => {
+			seg.faces = f.inn[j]!;
+		});
+	}
+}
 
 // THE SAME GAME, FURTHER ON (see parts.ts): the way the ball faced through
 // all the two have alike - up to `until` - kept for the new picture of it,

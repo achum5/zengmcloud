@@ -19,7 +19,7 @@ import {
 } from "./parts.ts";
 import { withSpots } from "./shotSpots.ts";
 import { CLIP_LEAD_IN } from "./stageCourt.ts";
-import { startsOf, withStarts } from "./starts.ts";
+import { type Starts, startsBy, startsOf, withStarts } from "./starts.ts";
 import { packedForPage, runsKept, runsPacked } from "./runs.ts";
 import { momentAt } from "./scene.ts";
 import { bodyOf, MESH_BUILD } from "./poses.ts";
@@ -559,11 +559,13 @@ describe("3D: the same game staged on every device", () => {
 		240_000,
 	);
 
-	// SHARED OUT BETWEEN TWO BUILDERS (see stager.ts's HALVES): one goes
-	// through a piece's lines, the other plays them out, the first does its
-	// bodies and the men's strides - each begun afresh, nothing of the
-	// other's but what is sent between them - and the piece is the very one
-	// a builder staging it alone makes. On a game the real sim played.
+	// SHARED OUT BETWEEN TWO BUILDERS (see stager.ts's HALVES): one lays a
+	// piece out, the other plays it out from there - each begun afresh,
+	// nothing of the other's but what is sent between them - and the piece is
+	// the very one a builder staging it alone makes. And its men's strides,
+	// worked out on the page a moment at a time as the game is shown (see
+	// starts.ts's startsBy), the very ones worked out where it is staged all
+	// at once. On a game the real sim played.
 	test("a piece shared out between two builders is the same piece", async () => {
 		const real = await realGame();
 		const events = structuredClone(real.events);
@@ -588,10 +590,10 @@ describe("3D: the same game staged on every device", () => {
 		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
 		const fresh = async (nets: boolean) => {
 			vi.resetModules();
-			const [D, S, ST, L, N, T] = await Promise.all([
+			const [D, S, R, L, N, T] = await Promise.all([
 				import("./director.ts"),
 				import("./shotSpots.ts"),
-				import("./starts.ts"),
+				import("./runs.ts"),
 				import("./learned/load.ts"),
 				import("./learned/nets.ts"),
 				import("./stagingTick.ts"),
@@ -606,12 +608,12 @@ describe("3D: the same game staged on every device", () => {
 					),
 				);
 			}
-			return { ...D, ...S, ...ST, ...T };
+			return { ...D, ...S, ...R, ...T };
 		};
 		stopGoing();
 		const alone = asked.map((input) => {
 			const tl = withSpots(compileStaged(input));
-			return { starts: startsOf(tl), piece: own(tl) };
+			return { piece: structuredClone(own(tl)), starts: startsOf(tl) };
 		});
 		const lead = await fresh(false);
 		const mate = await fresh(true);
@@ -622,20 +624,21 @@ describe("3D: the same game staged on every device", () => {
 			lead.setStagedEarly(() => {
 				told = true;
 			});
-			const followed = structuredClone(
-				lead.compileLines(structuredClone(input)),
-			);
+			const laid = structuredClone(lead.compileLaid(structuredClone(input)));
 			lead.setStagedEarly(undefined);
 			assert.strictEqual(told, k < 2);
-			assert.isOk(followed);
-			const plays = mate.compilePlays(
-				{ ...structuredClone(input), followed },
-				(made) => mate.sealedPlays(made),
+			const tl = mate.withSpots(
+				mate.compilePlayed(structuredClone(input), laid),
 			);
-			const tl = lead.withSpots(
-				lead.compileBodies(lead.openedPlays(structuredClone(plays))),
-			);
-			const starts = lead.startsOf(tl);
+			const sent = structuredClone(mate.packedForPage(tl).value);
+			const by = startsBy(sent);
+			let starts: Starts | undefined;
+			let looks = 0;
+			while (!starts) {
+				starts = by(k);
+				looks += 1;
+			}
+			assert.isAbove(looks, 20);
 			joined += tl.live ? 1 : 0;
 			assert.strictEqual(
 				firstDiff(alone[k]!.piece, own(tl)),
@@ -653,7 +656,6 @@ describe("3D: the same game staged on every device", () => {
 		// one before changes over to it worked out by itself.)
 		stopGoing();
 		const late = withSpots(compileStaged(asked[2]!));
-		startsOf(late);
 		assert.strictEqual(firstDiff(alone[2]!.piece, own(late)), undefined);
 		stopGoing();
 	}, 240_000);

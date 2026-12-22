@@ -294,8 +294,9 @@ export type Rehearse = Pick<
 	StageInput,
 	"step" | "possession" | "floor" | "learned" | "moves"
 >;
-// Its pieces, one after another.
-export const rehearsal = (as: Rehearse): StageInput[] => {
+// Its pieces, one after another. (`shared`: a phone's, whose strides are the
+// page's to work out - see starts.ts's startsBy.)
+export const rehearsal = (as: Rehearse, shared = false): StageInput[] => {
 	const events = LINES.map((e) => ({ ...e }));
 	const men = players();
 	return ENDS.map((end, k) => ({
@@ -305,5 +306,6 @@ export const rehearsal = (as: Rehearse): StageInput[] => {
 		gid: undefined,
 		part: { from: ENDS[k - 1] ?? 0, to: end - 1 },
 		last: false,
+		unstrided: shared,
 	}));
 };

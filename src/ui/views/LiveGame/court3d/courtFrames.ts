@@ -115,7 +115,7 @@ import {
 	withBaskets,
 } from "./geometry.ts";
 import { darkAndPace, dipOf, holdReady, runFrames } from "./broadcastFrames.ts";
-import { spawnCourtWorker } from "./stageCourt.ts";
+import { spawnCourtWorker, stridesAhead, stridesIn } from "./stageCourt.ts";
 import { goesOn, stagedSpan } from "./parts.ts";
 import { WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
 import {
@@ -354,6 +354,12 @@ const CUT_FRAMES = 3;
 // the rest.)
 const CUT_AHEAD_MS = 1500;
 const CUT_HOLD_MOST_MS = 1000;
+// (Of the time left between two frames, this much at most for the strides of
+// what comes after what is shown, ms - at least this much, a turn of them -
+// and, the reel held on black for them, this much: see stridesSoon.)
+const STRIDES_MS = 3;
+const STRIDES_LEAST_MS = 0.5;
+const STRIDES_HELD_MS = 30;
 // (On into the next part of the game in the middle of play: from this long
 // before it, screen ms - see seamSoon.)
 const SEAM_AHEAD_MS = 3000;
@@ -1008,10 +1014,12 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		// to next.)
 		const { at, next } = segmentAt(plan, t);
 		const to = at ? plan[plan.indexOf(at) + 1] : next;
+		// (Everybody there from the strides he has there: once they are in.)
 		if (
 			!to ||
 			(at && (at.t1 - t) / Math.max(pace, 1e-3) > CUT_AHEAD_MS) ||
-			(cutFor?.tl === tl && cutFor.t === to.t0)
+			(cutFor?.tl === tl && cutFor.t === to.t0) ||
+			!stridesIn(tl, to.t0)
 		) {
 			return;
 		}
@@ -1027,6 +1035,35 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				wanted.left -= 1;
 			});
 		}
+	};
+	// THE STRIDES OF WHAT COMES NEXT, on a phone (see stageCourt.ts's STRIDES
+	// AHEAD): more of them in the time left after a frame, a piece asked for a
+	// frame. The reel held on black for a play whose own are not in yet: they
+	// go first.
+	const stridesHeld = () =>
+		heldNow(performance.now()) &&
+		!!game.live.timeline &&
+		!stridesIn(game.live.timeline, cutHeld!.t);
+	const strideTurns = betweenFrames(STRIDES_LEAST_MS, stridesHeld);
+	let stridesAsked = false;
+	const stridesSoon = (
+		tl: CourtTimeline,
+		t: number,
+		plan: KeySegment[] | undefined,
+	) => {
+		if (stridesAsked || !stridesAhead(tl, t, plan)) {
+			return;
+		}
+		stridesAsked = true;
+		strideTurns(() => {
+			stridesAsked = false;
+			const held = stridesHeld();
+			stridesAhead(tl, held ? cutHeld!.t : t, plan)?.on(
+				held
+					? STRIDES_HELD_MS
+					: Math.max(STRIDES_LEAST_MS, Math.min(STRIDES_MS, timeLeft())),
+			);
+		});
 	};
 	// THE NEXT PART OF THE GAME WORKED OUT AHEAD, the same way: a new picture
 	// of the game, nothing about anybody in it worked out yet, and gone on
@@ -1577,6 +1614,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			if (s.cutLeft === 0) {
 				stepSoon(tl, s.t);
 			}
+			stridesSoon(tl, s.t, p.keyPlan);
 			if (p.keyPlan) {
 				cutSoon(tl, p.keyPlan, s.t, s.pace);
 			} else if (more && seam && goesOn(tl, more)) {
