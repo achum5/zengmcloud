@@ -30,8 +30,18 @@ const MOST_ROWS = 12;
 const FLOOR_ENDS = 0.3;
 
 // How far back something is from the front of the near side's stands: a
-// straight front, rounded at the corners.
+// straight front, rounded at the corners - or an oval's (sideRound: see
+// bowl.py OVAL), a slow arc between its two ends' quicker ones.
 const backOf = (a: Bowl["anchors"], x: number, y: number) => {
+	if (a.sideRound > 0) {
+		const mid = (a.x0 + a.x1) / 2;
+		const across = Math.abs(x - mid);
+		const end = a.x1 - a.corner - mid;
+		const from = a.y1 - a.sideRound;
+		return across * (COURT_H / 2 - from) < (y - from) * end
+			? Math.hypot(across, y - from) - a.sideRound
+			: Math.hypot(across - end, y - COURT_H / 2) - a.corner;
+	}
 	const over = Math.max(a.x0 + a.corner - x, x - (a.x1 - a.corner), 0);
 	return over === 0
 		? y - a.y1
@@ -160,14 +170,23 @@ export const rowsLight = (rows: readonly NearRow[], n: number): RowsLight => {
 		};
 	})());
 };
-// The same for a point of the building: uDim the front of the stands (see
-// backOf), uDimOver how far back it goes over.
+// The same for a point of the building: uDim (and uDimSide, an oval's sides)
+// the front of the stands (see backOf), uDimOver how far back it goes over.
 export const ROW_LIGHT_GLSL = `
 uniform vec4 uDim;
+uniform float uDimSide;
 uniform vec2 uDimOver;
 float rowLight(vec3 p) {
 	float over = max(max(uDim.x - p.x, p.x - uDim.y), 0.0);
 	float back = length(vec2(over, max(p.y - uDim.z, 0.0))) - uDim.w;
+	if (uDimSide > 0.0) {
+		float across = abs(p.x - (uDim.x + uDim.y) * 0.5);
+		float end = (uDim.y - uDim.x) * 0.5;
+		float from = uDim.z + uDim.w - uDimSide;
+		back = across * (${(COURT_H / 2).toFixed(1)} - from) < (p.y - from) * end
+			? length(vec2(across, p.y - from)) - uDimSide
+			: length(vec2(across - end, p.y - ${(COURT_H / 2).toFixed(1)})) - uDim.w;
+	}
 	return mix(1.0, ${ROW_DARK.toFixed(2)}, smoothstep(uDimOver.x, uDimOver.y, back));
 }`;
 export const rowDim = (a: Bowl["anchors"]) => [

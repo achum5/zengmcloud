@@ -3516,6 +3516,7 @@ const field = (
 	const data = new Uint8ClampedArray(pw * ph * 4);
 	const known = new Uint8Array(fw * ph);
 	let todo: number[] = [];
+	let stained: number[] = [];
 	const hairy = tone.bald ? PIC_SKIN : PIC_HAIR;
 	for (let y = 0; y < ph; y++) {
 		for (let x = 0; x < fw; x++) {
@@ -3541,6 +3542,14 @@ const field = (
 									L.ear[i]! < SOLID)
 							? hairy
 							: PIC_SKIN;
+				// (Nor hair drawn see-through - see below.)
+				if (
+					bald &&
+					data[o + 3] === PIC_SKIN &&
+					[i, i - 1, i + 1, i - fw, i + fw].some((k) => L.hair[k]! > 0)
+				) {
+					stained.push(i);
+				}
 				known[i] = 1;
 			} else {
 				data[o + 3] = PIC_SKIN;
@@ -3548,6 +3557,57 @@ const field = (
 			}
 		}
 	}
+	// (HIS HAIR DRAWN SEE-THROUGH, HIS OWN GROWN OUT OF HIM: the shade of a buzz
+	// cut down his brow, the soft edge of any - a stain on his skin past where
+	// his hair grows. His skin there as it is beside it, from there in.)
+	const stain = new Uint8Array(stained.length > 0 ? fw * ph : 0);
+	for (const i of stained) {
+		stain[i] = 1;
+	}
+	while (stained.length > 0) {
+		const clean: number[] = [];
+		const left: number[] = [];
+		for (const i of stained) {
+			const sum = [0, 0, 0];
+			let n = 0;
+			for (const k of [i - 1, i + 1, i - fw, i + fw]) {
+				const o = Math.floor(k / fw) * pw * 4 + (k % fw) * 4;
+				if (
+					k >= 0 &&
+					k < fw * ph &&
+					stain[k] === 0 &&
+					known[k] === 1 &&
+					data[o + 3] === PIC_SKIN
+				) {
+					for (let e = 0; e < 3; e++) {
+						sum[e]! += data[o + e]!;
+					}
+					n += 1;
+				}
+			}
+			if (n === 0) {
+				left.push(i);
+				continue;
+			}
+			const o = Math.floor(i / fw) * pw * 4 + (i % fw) * 4;
+			for (let e = 0; e < 3; e++) {
+				data[o + e] = sum[e]! / n;
+			}
+			clean.push(i);
+		}
+		for (const i of clean) {
+			stain[i] = 0;
+		}
+		if (clean.length === 0) {
+			// (None of his skin beside it.)
+			for (const i of left) {
+				data.set(tone.skin, Math.floor(i / fw) * pw * 4 + (i % fw) * 4);
+			}
+			break;
+		}
+		stained = left;
+	}
+
 	for (let pass = 0; pass < 8 && todo.length > 0; pass++) {
 		const got: number[] = [];
 		const left: number[] = [];

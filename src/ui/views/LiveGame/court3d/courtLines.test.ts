@@ -1,11 +1,11 @@
 import { assert, describe, test } from "vitest";
-import { courtLineStrips } from "./courtLines.ts";
+import { courtStrips } from "../courtStrips.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
 import { RIM_INSET } from "../courtSpots.ts";
 
 describe("3D court lines", () => {
 	test("every line is on the floor", () => {
-		for (const strip of courtLineStrips()) {
+		for (const strip of courtStrips(false)) {
 			for (const p of strip.pts) {
 				assert.isAtLeast(p.x, -1e-9);
 				assert.isAtMost(p.x, COURT_W + 1e-9);
@@ -18,7 +18,7 @@ describe("3D court lines", () => {
 	// The line the reports were about: whole, at both ends - straight down
 	// each corner 22 feet from the basket, round the arc at 23.75.
 	test("both three-point lines, corners and arc", () => {
-		const threes = courtLineStrips().filter(
+		const threes = courtStrips(false).filter(
 			(s) =>
 				s.pts.some(
 					(p) => Math.abs(p.y - (COURT_H / 2 - 22)) < 1e-9 && p.x < 1e-9,
@@ -48,7 +48,7 @@ describe("3D court lines", () => {
 	// in, a 12 ft lane, and the coaching box line out past the benches'
 	// sideline.
 	test("a college floor's lines", () => {
-		const strips = courtLineStrips(true);
+		const strips = courtStrips(true);
 		const arc = 22 + 1.75 / 12;
 		const corner = 21 + 7.875 / 12;
 		const threes = strips.filter((s) =>
@@ -79,7 +79,7 @@ describe("3D court lines", () => {
 		}
 		// The pro floor's untouched.
 		assert.isTrue(
-			courtLineStrips().some((s) =>
+			courtStrips(false).some((s) =>
 				s.pts.some((p) => Math.abs(p.y - (COURT_H / 2 - 22)) < 1e-9),
 			),
 		);

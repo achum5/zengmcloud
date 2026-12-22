@@ -5,6 +5,7 @@ import {
 	cardsAtlas,
 	cardsCombed,
 	cardsThin,
+	CROWN,
 	type HairCards,
 } from "../hairCards.ts";
 import { REAL_CLOTH, REAL_LIT } from "../meshGl.ts";
@@ -44,6 +45,11 @@ uniform vec3 uMid;
 uniform mat3 uTurn;
 // (Across its picture so far further: the coiled half of a picture of both.)
 uniform float uShift;
+// (Short hair: the way to his crown, which it grows out from - see
+// hairCards.ts CROWN; and how much of the way its strands run is that, not
+// each card's own. None if 0.)
+uniform vec4 uCrown;
+out vec3 vFlow;
 out vec3 vUv;
 out float vDens;
 out vec3 vAlong;
@@ -53,6 +59,7 @@ out vec3 vOwn;
 void main() {
 	vec3 p = uMid + uTurn * aPos;
 	vOwn = aOut;
+	vFlow = uTurn * (aOut * dot(aOut, uCrown.xyz) - uCrown.xyz);
 	vAlong = uTurn * aAlong;
 	vAcross = uTurn * aAcross;
 	vOut = uTurn * aOut;
@@ -75,6 +82,8 @@ in vec3 vAlong;
 in vec3 vAcross;
 in vec3 vOut;
 in vec3 vOwn;
+in vec3 vFlow;
+uniform vec4 uCrown;
 uniform sampler2D uCards;
 uniform mat3 uSee;
 uniform vec3 uHair;
@@ -102,7 +111,11 @@ ${REAL_LIT}
 void main() {
 	vec4 t = texture(uCards, vUv.xy);
 	// (Its edge as sharp as a pixel, whatever the picture's size on it.)
-	float a = uShare == 1 ? smoothstep(0.12, 0.7, t.a) : clamp((t.a - 0.5) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0);
+	// (Solid all over but for that edge: a card a little see-through all over
+	// is one pixel in four of what is under it - the card spreads a pixel's
+	// share out among its neighbors on many a graphics card - and a grid of
+	// dots over his hair, 2026-12-22.)
+	float a = clamp((t.a - (uShare == 1 ? 0.4 : 0.5)) / max(fwidth(t.a), 1e-4) + 0.5, 0.0, 1.0);
 	// (Fewer of its hairs where less of it grows - down a fade: only so
 	// much of each pixel; or so many of the pixels, if each is looked at
 	// once.)
@@ -124,9 +137,25 @@ void main() {
 	// short hair, lying close to him, as he is.)
 	n = normalize(mix(n, o, max(mix(0.35, 0.75, uFlat), 0.85 * uMass)));
 	vec3 v = uSee[2];
+	// (Turned no further from who looks at it than edge on to them: a card
+	// seen from behind - the far side of long hair, the far side of a crown of
+	// spikes - was lit as an edge all over, by the light behind him, and its
+	// hair was gray whatever its color, 2026-12-22.)
+	n = normalize(n + v * max(0.0, 0.2 - dot(n, v)));
 	// The way its strands run there: across the card and along it.
 	vec2 tt = t.gb * 2.0 - 1.0;
 	vec3 T = vAcross * tt.x + vAlong * tt.y;
+	float lies = 1.0;
+	if (uCrown.w > 0.0) {
+		// (Short hair lies as his scalp grows it, out from his crown, one hair
+		// as the next: its cards laid a little every way, each its own way in
+		// the light, were patches of it with straight edges. Its strands in
+		// the picture run off that way as they do off the card's.)
+		vec3 F = normalize(vFlow + o * 1e-4);
+		T = mix(T, cross(o, F) * tt.x + F * tt.y, uCrown.w);
+		// (Round his crown it lies every way at once: no sheen one way.)
+		lies = smoothstep(0.1, 0.75, length(vFlow));
+	}
 	// Down among it, in the shade of the rest: its roots dark, its ends in
 	// the light; among its own strands as the picture has it.
 	float fair = smoothstep(0.25, 0.7, dot(uHair, vec3(0.3, 0.59, 0.11)));
@@ -171,7 +200,7 @@ void main() {
 			float glint = mix(1.0, 0.55, uCoil) * (1.0 - 0.5 * uMass);
 			// (On the near side of each curl, as lit in its picture.)
 			float on = smoothstep(0.32, 0.62, t.r) * (1.0 + 0.6 * ridge);
-			c += (vec3(s1) * 0.14 + sqrt(uHair) * s2 * 0.32) * lit * glint * on;
+			c += (vec3(s1) * 0.14 + sqrt(uHair) * s2 * 0.32) * lit * glint * on * lies;
 		}
 	} else {
 		c *= mix(0.6, 1.0, ao);
@@ -197,6 +226,7 @@ const CARD_OWN = [
 	"uMid",
 	"uTurn",
 	"uShift",
+	"uCrown",
 	"uSee",
 	"uLamps",
 	"uHair",
@@ -208,7 +238,7 @@ const CARD_OWN = [
 	"uMass",
 ] as const;
 const CARD_BINDING = 3;
-const NO_WAVES = [0, 0, 0, 0] as const;
+const NONE = [0, 0, 0, 0] as const;
 const CARD_BLOCK = ownBlock("Cards", CARD_OWN, [VERT, FRAG]);
 export const cardsOnto = (gl: WebGL2RenderingContext): CardsGl => ({
 	prog: compileSoon(gl, CARD_BLOCK.srcs[0]!, CARD_BLOCK.srcs[1]!, CARD_LOCS),
@@ -377,11 +407,12 @@ export const cardsDraw = (
 		);
 		ownOne(own, k, "uCoil", d.coil);
 		ownOne(own, k, "uShift", atlas.both && d.coil > 0.5 ? 0.5 : 0);
+		ownPut(own, k, "uCrown", atlas.both ? CROWN : NONE);
 		ownOne(own, k, "uThin", cardsThin(d.id) ? 1 : 0);
 		ownOne(own, k, "uFlat", atlas.both || combed ? 1 : 0);
 		ownOne(own, k, "uMass", CARD_FILES[d.id]?.mass ?? 0);
 		ownOne(own, k, "uCombed", combed ? 1 : 0);
-		ownPut(own, k, "uWave", CARD_FILES[d.id]?.waves ?? NO_WAVES);
+		ownPut(own, k, "uWave", CARD_FILES[d.id]?.waves ?? NONE);
 		draws.push({ tex, vao: d.vao, n: d.n });
 	}
 	ownSend(gl, own, draws.length);

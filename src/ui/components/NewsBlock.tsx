@@ -7,6 +7,7 @@ import clsx from "clsx";
 import { helpers } from "../util/helpers.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import type { View, LogEventType } from "../../common/types.ts";
+import type { processEvents, schoolTeams } from "../../worker/views/news.ts";
 import { categories, typeInfoOf } from "../../common/transactionInfo.ts";
 import { SocialThread, type TeamLike } from "../views/SocialPost.tsx";
 import type { AccountPicture } from "../../common/socialMetrics.ts";
@@ -50,10 +51,12 @@ export const NewsBlock = ({
 	teams,
 	social,
 }: {
-	event: View<"news">["events"][number];
+	event: Awaited<ReturnType<typeof processEvents>>[number];
 	season: number;
 	userTid: number;
-	teams: View<"news">["teams"];
+	teams:
+		| View<"leagueDashboard">["teams"]
+		| Awaited<ReturnType<typeof schoolTeams>>;
 	// The feed's reaction to this story, when the league has the feed on and
 	// the story is fresh enough to have one.
 	social?: {

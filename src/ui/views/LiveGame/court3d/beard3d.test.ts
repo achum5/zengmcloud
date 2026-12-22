@@ -1,6 +1,6 @@
 import { svgsIndex } from "facesjs";
 import { describe, expect, test } from "vitest";
-import { BEARD_POINT, BEARDS, hangAcross } from "./beard3d.ts";
+import { BEARD_POINT, BEARDS, chartAt, hangAcross } from "./beard3d.ts";
 import { headDeep, type HeadLayers, type HeadTone } from "./headGeo.ts";
 
 // A face drawn by hand, as faces.js would have it in layers: a head (an
@@ -128,19 +128,67 @@ describe("beards as real hair", () => {
 		expect(full.n).toBeGreaterThan(stache.n * 3);
 		expect(full.down).toBeGreaterThan(10);
 		expect(stache.down).toBe(0);
-		// (Its chart: where drawn, dense; beyond his outline under his chin,
-		// as far round as a full beard goes, still there.)
+		// (Its chart: where drawn, dense; round under his chin past his
+		// outline, still there; back at his throat, and on his brow, none.)
 		const c = full.b.chart;
-		const at = (X: number, Y: number) =>
-			c.data[
-				(Math.floor((Y - c.y0) / c.step) * c.w +
-					Math.floor((X - c.x0) / c.step)) *
-					2
-			]!;
-		expect(at(-60, 130)).toBeGreaterThan(200);
-		expect(at(0, 195 + 30)).toBeGreaterThan(100);
-		expect(at(0, 195 + 120)).toBe(0);
-		expect(at(0, -10)).toBe(0);
+		const at = (x: number, y: number, z: number) => {
+			const [X, Y] = chartAt(x, y, z);
+			const i = Math.floor((X - c.x0) / c.step);
+			const j = Math.floor((Y - c.y0) / c.step);
+			return i < 0 || j < 0 || i >= c.w || j >= c.h
+				? 0
+				: c.data[(j * c.w + i) * 2]!;
+		};
+		expect(at(-60, 130, 95)).toBeGreaterThan(200);
+		expect(at(0, 195, 90)).toBeGreaterThan(100);
+		expect(at(0, 60, -120)).toBe(0);
+		expect(at(0, -60, 120)).toBe(0);
+	});
+
+	test("one whole beard: no face of it left out where his hair is thick", () => {
+		// (Slits of skin down it from his ear, ragged blocks of it off its
+		// edge - 2026-12-22.)
+		for (const id of ["beard2", "beard1", "beard6"]) {
+			const b = headDeep(drawn("full"), tone(id))!.beard!;
+			const c = b.chart;
+			const { points: P, idx } = b.lods[0]!;
+			const thick = (v: number) => {
+				const i = Math.floor((P[v * BEARD_POINT + 6]! - c.x0) / c.step);
+				const j = Math.floor((P[v * BEARD_POINT + 7]! - c.y0) / c.step);
+				const X = Math.max(0, Math.min(c.w - 1, i));
+				const Y = Math.max(0, Math.min(c.h - 1, j));
+				return c.data[(Y * c.w + X) * 2]! / 255;
+			};
+			// (Points in one place are one.)
+			const one = new Map<string, number>();
+			const same = Array.from({ length: P.length / BEARD_POINT }, (_, v) => {
+				const k = [0, 1, 2]
+					.map((e) => Math.round(P[v * BEARD_POINT + e]! * 20))
+					.join();
+				const was = one.get(k) ?? v;
+				one.set(k, was);
+				return was;
+			});
+			const sides = new Map<string, number>();
+			for (let t = 0; t < idx.length; t += 3) {
+				for (let k = 0; k < 3; k++) {
+					const u = same[idx[t + k]!]!;
+					const v = same[idx[t + ((k + 1) % 3)]!]!;
+					if (u !== v) {
+						const key = `${Math.min(u, v)},${Math.max(u, v)}`;
+						sides.set(key, (sides.get(key) ?? 0) + 1);
+					}
+				}
+			}
+			let open = 0;
+			for (const [key, n] of sides) {
+				const [u, v] = key.split(",").map(Number);
+				if (n === 1 && Math.min(thick(u!), thick(v!)) > 0.25) {
+					open += 1;
+				}
+			}
+			expect(open, id).toBe(0);
+		}
 	});
 
 	test("braids hang off his chin with his team's beads", () => {

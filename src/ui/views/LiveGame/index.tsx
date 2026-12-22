@@ -33,13 +33,13 @@ import {
 	isCondensedKeys,
 	setCondensed,
 } from "./court3d/condensed.ts";
-import type { LocalBroadcasts } from "../../../common/scoreBug.ts";
 import useTitleBar from "../../hooks/useTitleBar.tsx";
 import { helpers } from "../../util/helpers.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { local, useLocal } from "../../util/local.ts";
+import { liveGameOver } from "../../util/liveGameOver.ts";
 import { showLive } from "../../util/showLive.ts";
 import { PortraitSeason } from "../../util/portraitJerseys.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
@@ -112,6 +112,7 @@ import {
 	TEAM_NUMS_DISPLAY_ORDER,
 	teamsInDisplayOrder,
 } from "../../util/boxScoreDisplayOrder.ts";
+import { broadcastOf, pickBroadcast } from "./broadcastPicks.ts";
 import { broadcastRole } from "./broadcastRole.ts";
 import { AllLiveScore, type AllLive } from "./AllLive.tsx";
 import { CourtFrame } from "./gamecast/CourtFrame.tsx";
@@ -126,7 +127,6 @@ const displayTeams = (teams: any): [any, any] =>
 		: [undefined, undefined];
 
 const flipT = <T,>(t: T): T => (t === 0 ? 1 : t === 1 ? 0 : t) as T;
-import { updateRecordForGameResult } from "../../../common/updateRecordForGameResult.ts";
 
 type PlayerRowProps = {
 	colAlignClasses: (string | undefined)[];
@@ -1774,35 +1774,28 @@ export const LiveGame = (
 		[keyPlays, mineIndex],
 	);
 	// A game on its teams' own broadcasts (see LocalBroadcasts): whose this
-	// device watches it on, picked under the gear - for this game only.
-	const [bugPick, setBugPick] = useState<{ gid: number; tid: number }>();
-	const localBugs: LocalBroadcasts | undefined =
-		__SPORT === "basketball" ? boxScore.current?.localBroadcasts : undefined;
-	const localGid: number | undefined = boxScore.current?.gid;
-	const bugTid =
-		bugPick && bugPick.gid === localGid ? bugPick.tid : localBugs?.tid;
-	const pickedBug =
-		localBugs && bugTid !== localBugs.tid
-			? localBugs.bugs.find((b) => b.tid === bugTid)?.scoreBug
-			: undefined;
-	const broadcastPick: BroadcastPick | undefined =
-		localBugs && localGid !== undefined && bugTid !== undefined
-			? {
-					// (Visitors first, as the bug has them.)
-					teams: [...localBugs.bugs].reverse().map(({ tid }) => {
-						const t = boxScore.current.teams?.find(
-							(bt: any) => bt?.tid === tid,
-						);
-						return {
-							tid,
-							abbrev: t?.abbrev ?? "",
-							name: t ? `${t.region} ${t.name}` : "",
-						};
-					}),
-					tid: bugTid,
-					onChange: (tid) => setBugPick({ gid: localGid, tid }),
-				}
-			: undefined;
+	// device watches it on, picked under the gear (see broadcastPicks.ts).
+	const [, setBugPicks] = useState(0);
+	const broadcast = broadcastOf(boxScore.current);
+	const pickedBug = broadcast?.scoreBug;
+	const broadcastPick: BroadcastPick | undefined = broadcast
+		? {
+				// (Visitors first, as the bug has them.)
+				teams: [...broadcast.bugs].reverse().map(({ tid }) => {
+					const t = boxScore.current.teams?.find((bt: any) => bt?.tid === tid);
+					return {
+						tid,
+						abbrev: t?.abbrev ?? "",
+						name: t ? `${t.region} ${t.name}` : "",
+					};
+				}),
+				tid: broadcast.tid,
+				onChange: (tid) => {
+					pickBroadcast(broadcast.gid, tid);
+					setBugPicks((n) => n + 1);
+				},
+			}
+		: undefined;
 	// Whom the 3D camera can follow (see WatchMenu): each side's men,
 	// visitors first - any not out hurt, or who has played.
 	const followable: FollowTeam[] | undefined =
@@ -2291,15 +2284,9 @@ export const LiveGame = (
 					}, speedToMs(speedRef.current));
 				}
 			} else {
-				boxScore.current.time = "0:00";
-				boxScore.current.gameOver = true;
-				boxScore.current.possession = undefined;
-
-				// Update team records with result of game
+				liveGameOver(boxScore.current, props.otl);
 				if (!boxScore.current.exhibition) {
 					for (const t of boxScore.current.teams) {
-						updateRecordForGameResult(t, boxScore.current, props.otl, 1);
-
 						if (
 							props.confetti &&
 							boxScore.current.playoffs &&

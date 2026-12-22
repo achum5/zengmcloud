@@ -1,4 +1,5 @@
 import {
+	createContext,
 	type CSSProperties,
 	type PointerEvent,
 	type ReactNode,
@@ -174,6 +175,9 @@ const liftOver = (el: HTMLElement) => {
 // put in its own full screen (where getting out, turning a phone round, the
 // address bar and the keys it takes over were all finicky). `rootRef` the
 // box laid over the page (see FULL_SIZE), and Esc or the button to come out.
+// (One of several games full size, and then it alone: Esc goes back to all of
+// them - the last one opened.)
+const opened: object[] = [];
 export const useFullSize = (
 	rootRef: RefObject<HTMLElement | null>,
 	startBig = false,
@@ -191,8 +195,10 @@ export const useFullSize = (
 		}
 		const root = rootRef.current;
 		const unlift = root ? liftOver(root) : undefined;
+		const me = {};
+		opened.push(me);
 		const onKey = (event: KeyboardEvent) => {
-			if (event.key === "Escape") {
+			if (event.key === "Escape" && opened.at(-1) === me) {
 				setBig(false);
 			}
 		};
@@ -201,6 +207,7 @@ export const useFullSize = (
 		document.body.style.overflow = "hidden";
 		window.addEventListener("keydown", onKey);
 		return () => {
+			opened.splice(opened.indexOf(me), 1);
 			unlift?.();
 			document.body.style.overflow = had;
 			window.removeEventListener("keydown", onKey);
@@ -208,6 +215,9 @@ export const useFullSize = (
 	}, [big, rootRef]);
 	return { big, open, close };
 };
+
+// (Whether what a picture is in, others with it, is full size.)
+export const InFullSize = createContext(false);
 
 // The box over the whole page, full size: the picture in the middle of it.
 export const FULL_SIZE: CSSProperties = {
@@ -267,10 +277,13 @@ const FullSizeIcon = ({ big }: { big: boolean }) => (
 
 export const FullSizeButton = ({
 	big,
+	label,
 	open,
 	close,
 }: {
 	big: boolean;
+	// In words too.
+	label?: string;
 	open: () => void;
 	close: () => void;
 }) => (
@@ -284,8 +297,10 @@ export const FullSizeButton = ({
 			alignSelf: "stretch",
 			display: "flex",
 			alignItems: "center",
+			gap: 6,
 		}}
 	>
 		<FullSizeIcon big={big} />
+		{label}
 	</button>
 );

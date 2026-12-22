@@ -624,7 +624,9 @@ const collegeLeadIn = async (
 
 // A game's page, from its play-by-play and its row: what it plays, and all
 // that goes with it. Undefined: an All-Star Game whose teams are gone.
-const loadLiveGame = async ({
+// (Every picture of a live game is from here, the smaller ones on today's page
+// too - see the worker api's getLiveGame - so that each has all of it.)
+export const loadLiveGame = async ({
 	gid,
 	playByPlay,
 	boxScore: sent,

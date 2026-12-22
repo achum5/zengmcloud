@@ -1,6 +1,7 @@
 import {
 	type ReactNode,
 	useCallback,
+	useContext,
 	useEffect,
 	useRef,
 	useState,
@@ -9,6 +10,7 @@ import { ModalContainer } from "../../../components/Modal.tsx";
 import {
 	FULL_SIZE,
 	FullSizeButton,
+	InFullSize,
 	useControlsUp,
 	useFullSize,
 	useFullSizeWidth,
@@ -54,6 +56,7 @@ export const CourtFrame = ({
 	}, []);
 	const { big, open, close } = useFullSize(rootRef, startBig);
 	const width = useFullSizeWidth(big);
+	const inBig = useContext(InFullSize);
 	const shown = useControlsUp(!!paused);
 	const onBigRef = useRef(onBig);
 	onBigRef.current = onBig;
@@ -86,7 +89,7 @@ export const CourtFrame = ({
 				>
 					<ModalContainer.Provider value={big ? root : null}>
 						{court}
-						{big ? over : null}
+						{big || inBig ? over : null}
 						{fullSize && openOnTap && !big ? (
 							<button
 								type="button"

@@ -1,3 +1,4 @@
+import type { CourtInk } from "../../../../common/courtInks.ts";
 import type { Person } from "./courtsidePeople.ts";
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import {
@@ -878,7 +879,7 @@ export type Frame = {
 	lookFor: (pid: number) => Look;
 	padColor: string;
 	// The home floor's line paint ("" for none: its picture has its own).
-	lineColor: string;
+	lineInk: CourtInk;
 	// A college floor's lines (see courtMarks.ts), not a pro one's.
 	collegeLines?: boolean;
 	// The floor round the court, past the lines (the court's apron color).
@@ -904,8 +905,7 @@ export type Frame = {
 	// The wall clock (ms), for what idles on its own time - the bench - rather
 	// than the game's, which races through a fast-forward and jumps at a cut.
 	now?: number;
-	// A thirteenth of a name tag's height, in picture pixels, so a
-	// name reads at the same size on every screen.
+	// How big a name tag is drawn, in picture pixels (see nameTag.ts tagScale).
 	textScale: number;
 	// How many picture pixels to a CSS pixel of the screen (about as much to
 	// the eye on a phone as on a desktop): for what must stay in sight from
@@ -3946,8 +3946,8 @@ export const drawFrame = (f: Frame) => {
 		});
 		drawFlashes(ctx, cam, tl, t);
 		// (None when the floor picture has its own - see CourtStyle.floorLines.)
-		if (f.lineColor) {
-			drawCourtLines(ctx, cam, f.lineColor, f.collegeLines);
+		if (f.lineInk.all) {
+			drawCourtLines(ctx, cam, f.lineInk, f.collegeLines, f.arena.court?.mid);
 		}
 		// The lights over the far stands, shining back off the floor.
 		drawGlints(painter, cam);
@@ -4144,7 +4144,7 @@ const tagAt = (
 	scale: number,
 	clear: { x0: number; x1: number; y0: number }[] = [],
 ): Tag | undefined => {
-	const plate = nameTag(look, 13 * scale);
+	const plate = nameTag(look, scale);
 	if (!plate) {
 		return undefined;
 	}

@@ -24,6 +24,8 @@
 #     last rows, a level of glass-fronted rooms with a row of benches out in
 #     front of them, under a canopy of SLATS with a TAN_EDGE (see bowl.py).
 
+import math
+
 # The seats of the neutral copies (see school-* below), the game's as well
 # (arenaSpec.ts NEUTRAL_SEAT).
 NEUTRAL_SEAT = "#3d4048"
@@ -1056,6 +1058,253 @@ CHARLOTTE = {
     },
 }
 ARENAS["charlotte"] = CHARLOTTE
+
+# ---- MADISON SQUARE GARDEN (the Knicks'), as rebuilt for 2013-14 ----
+# Measured in its seat viewer's pictures (each camera solved from the court's
+# own lines): a true oval, every row the same distance out from the one in
+# front; one deck of 100s all round, down to the floor along the sides and
+# over the floor's own rows behind the baskets; a ring of suites over it; the
+# 200s, tall along the sides, a few rows at the ends under the lounges (right)
+# and the 400s (left); two bridges of seats hung from the roof over the sides,
+# one run with the left end; a round ceiling of wood panels like a fan.
+# Its stations: the way out from the floor, degrees from a side's middle.
+# (Its own seat viewer draws the building a fifth wider than it is round the
+# court, and higher over the 100s: every height and depth here is from five
+# real game photos solved together - the court's lines and the board's
+# published screens the ruler - and only the plan's shape from the viewer.)
+A = lambda v: ("A", v)
+_NYK_LOW = {"front": 27.0, "rd": 2.6, "z0": 3.4, "rise": 1.124}
+_NYK_UP = {"front": 97.2, "rd": 2.5, "z0": 44.3, "rise": 1.333}
+
+
+def _nyk_z(dk, rows):
+    # The tread of a deck's row (its last's, past the last).
+    return dk["z0"] + dk["rise"] * rows
+
+
+def _nyk_bridge():
+    # The bridges' fronts: straight over each side, round the left end with
+    # its rows.
+    xa, ya, r = -3.0, 92.0, 103.7
+    t = math.asin(ya / r)
+    n = 14
+    arc = [(xa - r * math.cos(t - 2 * t * i / n), 25.0 - r * math.sin(t - 2 * t * i / n)) for i in range(n + 1)]
+    return [(141.0, 25.0 - ya), (93.0, 25.0 - ya), (45.0, 25.0 - ya), (-2.6, 25.0 - ya), *arc, (-2.6, 25.0 + ya), (45.0, 25.0 + ya), (93.0, 25.0 + ya), (141.0, 25.0 + ya)]
+
+
+# The right end's lounges, each run further in lower than the last: (from, to,
+# its front's foot, its board's top (None: no board), its white band's top).
+_NYK_LOUNGE = [
+    ((68.5, 90.0), 50.6, 53.1, 53.1, 63.4, 66.7),
+    ((54.0, 68.5), 50.6, 53.1, 56.2, 66.3, 69.6),
+    ((40.0, 54.0), 55.9, None, 59.0, 69.2, 72.4),
+    ((28.6, 40.0), 58.7, None, 61.8, 72.2, 75.5),
+]
+
+
+def _nyk_right(a, b):
+    # The same run either side of the right end's middle.
+    if b == 90.0:
+        return [("end", A(a), "right")]
+    return [("corner", A(a), A(b), "fr", "nr")]
+
+
+# How many rows the 200s have, round from each side's middle: (from, to, rows)
+# at the right end and at the left.
+_NYK_200 = {
+    "r": [(18.3, 29.0, 17), (29.0, 37.0, 3), (37.0, 48.0, 2), (48.0, 55.0, 5), (55.0, 64.0, 4), (64.0, 90.0, 1)],
+    "l": [(18.3, 22.5, 17), (22.5, 37.0, 13), (37.0, 90.0, 3)],
+}
+
+
+def _nyk_runs(side):
+    q = ("fr", "nr") if side == "r" else ("fl", "nl")
+    return [(("end", A(a), "right" if side == "r" else "left") if b == 90.0 else ("corner", A(a), A(b), *q), n, (a, b)) for a, b, n in _NYK_200[side]]
+
+
+_NYK_RUNS = _nyk_runs("r") + _nyk_runs("l")
+_nyk_back = lambda n: _NYK_UP["front"] + n * _NYK_UP["rd"]
+_NYK_4 = ("end", A(37.0), "left")
+
+NEW_YORK = {
+    "SIDE_BACK": 26.98,
+    "END_BACK": 46.39,
+    "OVAL": {"side": 178.23, "end": 41.866},
+    "WALL": "plain",
+    "SEAT": "#1b2230",
+    "SUITE_WALL": "#8f5a34",
+    "CREAM": "#cbbfa8",
+    "BRICK": "#86725f",
+    "PANEL": "#a5836f",
+    "SLAB": "#5f5851",
+    "RISER_L": "#4b4640",
+    "STEPS": "#8f785a",
+    "WOOD_LIGHT": "#bd9279",
+    "CEIL": "#82665a",
+    "CATWALK_Z": 63.5,
+    "ROOF_Z": 90.0,
+    "FAN": {
+        "n": 48,
+        "hub": 68.5,
+        "wood": [(18.0, 70.2), (33.0, 71.0), (51.0, 72.2), (63.0, 73.4), (75.0, 74.6), (90.0, 76.8), (104.0, 79.2), (115.0, 81.0), (130.0, 83.4), (134.0, 83.4)],
+        "plain": [(134.0, 81.6), (150.0, 80.2), (167.0, 79.0), (196.0, 78.0)],
+        "joints": [51.0, 75.0, 104.0],
+        "lit": (115.0, 130.0),
+        "lights": [139.0, 147.0, 157.0],
+        "banners": 73.5,
+        "bannersBack": 31.0,
+        "power": 1.2,
+    },
+    "FLOOR_RING": True,
+    "DECKS": {
+        "at": {"ribbon": 12.0, "ribbons": [(40.9, 40.9), (50.6, 53.1)], "upper": (103.1, 53.5), "top": (147.6, 70.0)},
+        "aisleW": 3.4,
+        "hung": [
+            {
+                "line": _nyk_bridge(), "side": 1,
+                # (Its underside climbs with its rows, as deep as the walk behind them.)
+                "sect": [
+                    ("panel", [(0.0, 62.7), (22.0, 67.6)]),
+                    ("panel", [(0.0, 62.7), (0.0, 66.8), (0.6, 66.8), (0.6, 63.8)]),
+                    ("tread", [(0.6, 63.8), (3.6, 63.8), (3.6, 65.3), (6.6, 65.3), (6.6, 66.8), (10.0, 66.8), (10.0, 68.3), (22.0, 68.3), (22.0, 67.6)]),
+                ],
+                "ends": ("panel", [(0.0, 62.7), (0.0, 66.8), (3.6, 66.8), (6.6, 69.6), (10.0, 71.0), (22.0, 71.0), (22.0, 67.6)]),
+                "rows": [(2.5, 63.8), (5.5, 65.3), (8.5, 66.8)], "seatW": 1.8, "rail": [(0.3, 66.8, 0.7)],
+                "hangers": {"at": (0.3, 21.6), "every": 24.0, "z": 66.8},
+            },
+        ],
+        "decks": [
+            # The 100s: along the sides from the floor, behind the baskets
+            # from over the last of the floor's own rows.
+            {
+                "span": ("ring",), "front": 27.0, "rows": 22, "rd": 2.6, "z0": 3.4, "rise": (1.124, 0.0), "seatW": 1.7,
+                "wall": "black", "lip": 0.4, "cap": "black", "mats": ("tread", "riserL", "concreteL"), "accent": "slab",
+                "late": [(("end", A(23.0)), 6), (("corner", A(14.8), A(23.0)), 2)],
+                "aisles": [
+                    {"at": [(28.8, A(5.0)), (69.2, A(3.6)), (84.2, A(3.4))], "only": ("fl", "fr")},
+                    {"at": [(28.8, A(5.0)), (69.2, A(3.6)), (84.2, A(3.4))], "only": ("nl", "nr"), "rows": (6, 22)},
+                    [(28.8, A(14.2)), (69.2, A(13.1)), (84.2, A(12.8))],
+                    {"at": A(21.8), "rows": (2, 22)},
+                    {"at": A(50.0), "rows": (6, 22)},
+                    {"at": A(75.0), "rows": (6, 22)},
+                ],
+                "ways": [
+                    {"at": [A(3.6), A(13.05), A(21.8), A(50.0), A(75.0)], "w": 3.6, "rows": (17, 20), "door": 7.2, "h0": 0.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 2.6},
+                    {"at": [A(0.0)], "w": 6.0, "rows": (1, 5), "door": 7.2, "stairs": (), "only": ("fl", "fr")},
+                    {"at": [A(16.2)], "w": 4.5, "rows": (2, 5), "door": 7.2, "stairs": (), "only": ("fr",)},
+                    {"at": [A(3.0), A(9.3)], "w": 4.5, "rows": (3, 6), "door": 7.2, "h0": 0.5, "h1": 0.9, "stairs": (-1, 1), "stairW": 2.6, "only": ("nl", "nr")},
+                    {"at": [A(12.9)], "w": 4.5, "rows": (0, 4), "door": 7.2, "stairs": (), "only": ("nl", "nr")},
+                ],
+                "pens": [
+                    {"from": A(52.0), "to": A(73.0), "rows": (20, 22), "only": ("fr", "nr"), "wall": "slab", "lip": 1.4},
+                    {"from": A(15.0), "to": A(20.0), "rows": (20, 22), "only": ("fr",), "wall": "slab", "lip": 1.4},
+                    {"from": A(7.0), "to": A(11.5), "rows": (20, 22), "only": ("fl",), "wall": "slab", "lip": 1.4},
+                ],
+            },
+            # The 200s.
+            {
+                "span": ("ring",), "front": 97.2, "rows": 20, "rd": 2.5, "z0": 44.3, "rise": (1.333, 0.0), "kind": "upper", "seatW": 1.7,
+                "foot": 43.4, "wall": "slab", "mats": ("tread", "riserL", "concreteL"), "accent": "slab",
+                "short": [(sp, n) for sp, n, _ in _NYK_RUNS],
+                "aisles": [
+                    A(3.6), [(100.4, A(11.5)), (136.7, A(10.8))], A(18.0),
+                    {"at": A(31.3), "only": ("fl", "nl")}, {"at": A(50.0), "only": ("fl", "nl")}, {"at": A(69.7), "only": ("fl", "nl")}, {"at": A(90.0), "only": ("fl",)},
+                    {"at": A(31.0), "only": ("fr", "nr")}, {"at": A(49.0), "only": ("fr", "nr")}, {"at": A(63.0), "only": ("fr", "nr")},
+                ],
+                "ways": [
+                    {"at": [A(3.6), A(11.3), A(18.0)], "w": 5.0, "rows": (3, 8), "door": 7.6, "stairs": (-1, 1), "stairW": 2.8},
+                    {"at": [A(31.3)], "w": 5.0, "rows": (3, 8), "door": 7.6, "stairs": (-1, 1), "stairW": 2.8, "only": ("fl", "nl")},
+                ],
+                "pens": [{"from": A(76.5), "to": A(83.0), "rows": (1, 3), "only": ("fl", "nl"), "wall": "slab", "lip": 1.0}],
+            },
+            # The 400s, over the left end.
+            {
+                "span": _NYK_4, "front": 104.0, "rows": 6, "rd": 2.5, "z0": 53.3, "rise": (1.333, 0.0), "kind": "upper", "seatW": 1.7,
+                "foot": 52.8, "wall": None, "mats": ("tread", "riserL", "concreteL"), "handrails": False,
+                "aisles": [A(40.0), A(56.5), A(73.5), {"at": A(90.0), "only": ("fl",)}],
+            },
+        ],
+        "rooms": [
+            # The suites, lit orange.
+            {"span": ("ring",), "D": (86.6, 95.0), "z": (31.5, 40.6), "every": 13.2, "rows": 1, "step": 0.0, "ceilD": 90.5, "mats": ("suiteWall", "suiteWall", None), "floor": "suiteFloor", "ceil": "suiteWall", "lights": 2, "lit": 0.3, "glow": ("glowWarm", "glowCool")},
+            # The lounges over the right end, each behind two rows.
+            *(
+                {"span": sp, "D": (95.6, 110.4), "z": (z0, zc), "every": 17.2, "rows": 2, "step": 0.9, "mats": ("fascia", "woodDark", "black"), "floor": "concrete", "ceil": "black", "lights": 2, "lit": 0.5, "counter": False}
+                for (a, b), f0, _, w1, g0, g1 in _NYK_LOUNGE
+                for z0, zc in ((w1 - 0.8, g0), (g1 - 0.8, min(79.5, g1 + 9.0)))
+                for sp in _nyk_right(a, b)
+            ),
+        ],
+        "strips": [
+            # The 100s' back wall, up to the suites' parapet.
+            {"span": ("ring",), "mat": "slab", "pts": [(84.1, 27.0), (86.2, 27.0)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(86.2, 27.0), (86.2, 33.8), (86.6, 33.8), (86.6, 31.5)]},
+            # Behind the baskets: the ledge under the 100s' front.
+            {"span": ("end", A(47.0)), "mat": "slab", "pts": [(36.7, 8.6), (42.6, 8.6)]},
+            {"span": ("corner", A(23.0), A(90.0)), "mat": "tunnelFloor", "pts": [(27.0, 0.02), (42.6, 0.02)]},
+            {"span": ("corner", A(31.0), A(46.0)), "mat": "black", "pts": [(42.4, 0.02), (42.4, 7.5)]},
+            # The white front over the suites (a board round the left end).
+            {"span": ("ring",), "mat": "panel", "pts": [(95.0, 40.6), (90.5, 40.6)]},
+            {"span": ("from", "nl", A(49.0), "fl", A(49.0)), "mat": "panel", "pts": [(90.5, 40.6), (90.9, 41.5), (92.0, 43.4)], "gaps": [("end", A(49.0), "left")]},
+            {"span": ("from", "fl", A(49.0), "nl", A(49.0)), "mat": "panel", "pts": [(90.5, 40.6), (90.9, 41.5), (92.0, 43.4)]},
+            {"span": ("end", A(49.0), "left"), "mat": "ribbon", "pts": [(90.5, 40.7), (91.2, 43.3)]},
+            {"span": ("ring",), "mat": "slab", "pts": [(92.0, 43.4), (97.2, 43.4)]},
+            # The 400s' front, a board along its middle; the wall under it
+            # and behind them, its three openings.
+            {"span": _NYK_4, "mat": "panel", "pts": [(103.1, 53.5), (103.1, 56.0), (103.6, 56.0), (103.6, 53.3)], "gaps": [("end", A(49.0), "left")]},
+            {"span": ("end", A(49.0), "left"), "mat": "ribbon", "pts": [(103.1, 53.5), (103.1, 56.0)]},
+            {"span": ("end", A(49.0), "left"), "mat": "fascia", "pts": [(103.1, 56.0), (103.6, 56.0), (103.6, 53.3)]},
+            {"span": _NYK_4, "mat": "black", "pts": [(103.1, 53.5), (120.4, 53.5)]},
+            {"span": _NYK_4, "mat": "brick", "pts": [(119.0, 60.3), (119.0, 77.9)], "gaps": [("corner", A(74.0), A(79.0), "fl", "nl"), ("at", A(90.0), 14.0, "fl")]},
+            *({"span": sp, "mat": m, "pts": p} for sp in (("corner", A(74.0), A(79.0), "fl", "nl"), ("at", A(90.0), 14.0, "fl")) for m, p in (("brick", [(119.0, 60.3), (119.0, 61.8)]), ("black", [(120.4, 61.8), (120.4, 66.9)]), ("brick", [(119.0, 66.9), (119.0, 77.9)]))),
+            # Behind each run of the 200s: a wall up to what is over it.
+            *(
+                {"span": sp, "mat": "slab" if n < 4 else "brick", "pts": [(_nyk_back(n), _nyk_z(_NYK_UP, n - 1)), (_nyk_back(n), 78.6 if n > 12 else 53.5 if sp[-1] in ("left",) else 50.6 if a >= 54.0 else 55.9 if a >= 40.0 else 58.7)]}
+                for sp, n, (a, b) in _NYK_RUNS
+            ),
+            {"span": ("side", A(18.3)), "mat": "brick", "pts": [(147.2, 68.2), (147.2, 79.0)]},
+            # The lounges' fronts and soffits.
+            *(
+                {"span": sp, "mat": m, "pts": p}
+                for (a, b), f0, f1, w1, g0, g1 in _NYK_LOUNGE
+                for sp in _nyk_right(a, b)
+                for m, p in (
+                    ("black", [(95.4, f0), (112.2, f0)]),
+                    *((("ribbon", [(95.4, f0), (95.4, f1)]),) if f1 else ()),
+                    *((("panel", [(95.4, f1 or f0), (95.4, w1)]),) if w1 > (f1 or f0) else ()),
+                    ("fascia", [(95.4, w1), (95.6, w1), (95.6, w1 - 2.6)]),
+                    ("black", [(95.4, g0), (110.4, g0)]),
+                    ("panel", [(95.4, g0), (95.4, g1)]),
+                    ("fascia", [(95.4, g1), (95.6, g1), (95.6, g1 - 2.6)]),
+                    ("black", [(95.4, min(79.5, g1 + 9.0)), (95.4, 81.5)]),
+                )
+            ),
+        ],
+        "posts": [
+            {"at": [A(53.0), A(64.0), A(74.5), A(85.5)], "D": 103.7, "z": (46.1, 53.5), "half": (0.8, 0.8), "mat": "cream", "only": ("fl", "nl")},
+        ],
+        "walls": [
+            # The 100s' ends over the floor's corners.
+            {"at": A(23.0), "mat": "slab", "pts": [(32.2, 0.0), (42.6, 0.0), (42.6, 10.6), (32.2, 6.8)]},
+            # Where the 200s step down in rows, and against the lounges.
+            {"at": A(18.3), "mat": "brick", "pts": [(139.7, _nyk_z(_NYK_UP, 16)), (147.2, _nyk_z(_NYK_UP, 19)), (147.2, 78.6), (139.7, 78.6)]},
+            {"at": A(22.5), "only": ("fl", "nl"), "mat": "brick", "pts": [(129.7, _nyk_z(_NYK_UP, 12)), (139.7, _nyk_z(_NYK_UP, 16)), (139.7, 78.6), (129.7, 78.6)]},
+            {"at": A(37.0), "only": ("fl", "nl"), "mat": "brick", "pts": [(104.0, 46.8), (129.7, _nyk_z(_NYK_UP, 12)), (129.7, 78.6), (119.0, 78.6), (119.0, 61.8), (103.1, 56.0), (103.1, 46.8)]},
+            {"at": A(28.8), "only": ("fr", "nr"), "mat": "brick", "pts": [(95.4, 55.7), (104.7, 47.6), (139.7, _nyk_z(_NYK_UP, 16)), (139.7, 78.6), (95.4, 81.5)]},
+            *({"at": A(v), "only": ("fr", "nr"), "mat": "panel", "pts": [(95.4, a), (110.4, a), (110.4, b), (95.4, b)]} for v, a, b in ((40.0, 55.9, 58.7), (54.0, 50.6, 55.9), (40.0, 69.2, 72.2), (54.0, 66.3, 69.2), (68.5, 63.4, 66.3))),
+        ],
+        "blocks": [
+            # The floor's own rows: along the sides (behind the benches and
+            # the first rows, the game's own) and behind the baskets, up to
+            # the 100s' front, cut to its curve.
+            {"at": (47.0, 65.0), "face": 270, "w": 106.0, "rows": 4, "pitch": 2.8, "z0": 0.45, "rise": 0.48, "aisles": (-19.0, 19.0), "aisleW": 3.2, "within": 25.0, "side": "slab"},
+            {"at": (47.0, -15.0), "face": 90, "w": 106.0, "rows": 4, "pitch": 2.8, "z0": 0.45, "rise": 0.48, "aisles": (-19.0, 19.0), "aisleW": 3.2, "within": 25.0, "side": "slab"},
+            {"at": (111.0, 24.5), "face": 180, "w": 74.5, "rows": 15, "pitch": 2.75, "rise": 0.56, "aisles": (-20.6, 0.0, 20.6), "aisleW": 3.4, "within": 36.7, "open": [((0, 2), -5.0, 5.0)], "side": "slab"},
+            {"at": (-17.0, 24.5), "face": 0, "w": 74.5, "rows": 15, "pitch": 2.75, "rise": 0.56, "aisles": (-20.6, 0.0, 20.6), "aisleW": 3.4, "within": 36.7, "open": [((0, 2), -5.0, 5.0)], "side": "slab"},
+        ],
+    },
+}
+ARENAS["newyork"] = NEW_YORK
 
 
 def arena_spec(key):

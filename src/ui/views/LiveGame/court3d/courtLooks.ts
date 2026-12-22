@@ -4,6 +4,7 @@ import {
 	isSchoolTid,
 	sidOfTid,
 } from "../../../../common/college.ts";
+import { type CourtInk, courtInkOf } from "../../../../common/courtInks.ts";
 import { schoolCourtColors } from "../../../../common/courtMarks.ts";
 import type { RealBall } from "../../../../common/realBall.ts";
 import type { ArenaLooks, CourtStyle } from "../../../../common/types.ts";
@@ -642,6 +643,7 @@ export const makeCourtLooks = ({
 	const crewOf = memoCell<CrewMember[]>();
 	const crewLooksOf = memoCell<Map<number, CrewLook>>();
 	const sceneCrewOf = memoCell<CrewMember[]>();
+	const lineInkOf = memoCell<CourtInk>();
 	const warmupsOf = memoCell<[string, string]>();
 	const teamColorsOf = memoCell<[string, string][]>();
 	const onGymRoom = effectCell();
@@ -1412,11 +1414,9 @@ export const makeCourtLooks = ({
 		// top, each side's colors [road, home] for the lights at the
 		// starting lineups, the practice gym.
 		const homePad = floorHome?.colors?.[0] ?? DEFAULT_PAD;
-		const lineColor: string =
-			floorHome?.court?.floorImageURL &&
-			floorHome.court.floorLines === "picture"
-				? ""
-				: floorHome?.court?.lines || "#f8f5f0";
+		const lineInk = lineInkOf([floorHome?.court], () =>
+			courtInkOf(floorHome?.court),
+		);
 		const collegeLines =
 			!!home?.collegeFloor ||
 			(typeof home?.tid === "number" && isSchoolTid(home.tid));
@@ -1438,7 +1438,7 @@ export const makeCourtLooks = ({
 		);
 		l.look.current = {
 			homePad,
-			lineColor,
+			lineInk,
 			collegeLines,
 			apron,
 			warmups,

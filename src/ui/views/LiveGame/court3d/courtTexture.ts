@@ -4,6 +4,7 @@ import {
 	makeCanvas,
 	pen2d,
 	type PicCanvas,
+	type PicPen,
 	type PicSource,
 	sourceSize,
 	svgSource,
@@ -24,6 +25,8 @@ import { coverCenter } from "./coverCenter.ts";
 import { pictureMostTop } from "./gpu/cardSize.ts";
 import { mirrorOf } from "./readableImage.ts";
 import { letGoOf } from "./letGo.ts";
+import { COURT_H, COURT_W } from "../courtSpots.ts";
+import { midStripsClear, type Strip } from "../courtStrips.ts";
 
 // (A picture hosted elsewhere asked for as one we may read back, where its
 // host allows that - so the floor picture stays readable; if not, as it is.)
@@ -117,6 +120,11 @@ type Pic = {
 	fill: boolean;
 	// The whole floor (see LiveCourt's floor picture): laid down first.
 	floor: boolean;
+	// On top of the lines.
+	over: boolean;
+	// A logo stained into the wood in one color (see courtArt), only inside
+	// this outline.
+	stain?: { color: string; inside: string };
 	// And, the finals, its own center logo painted out (see coverCenter):
 	// where, court units - across, up, and how far each way.
 	cover?: [number, number, number, number];
@@ -137,17 +145,62 @@ export type CourtPicture = {
 	// read back).
 	missing?: string;
 	// How much of its boards the card's floor adds to it, each a shade of its
-	// own (see gpu/floorLit.ts), 0 to 1: a floor drawn plain (see LiveCourt
-	// plankField), all of them; a team's own picture of its floor, that has
-	// its own, a few of them; any laid another way (parquet, a chevron): none.
+	// own (see gpu/floorLit.ts), 0 to 1: a floor of boards along the court,
+	// drawn or a team's own picture, has its own and a few of the card's; any
+	// laid another way (parquet, a chevron), none.
 	boards?: number;
+	// The lines through center court, less what of them the logo lies over
+	// (see midStripsClear): none, if nothing does.
+	mid?: Strip[];
 };
+// What lies over the lines, read back at so many pixels a foot, so far
+// either side of half court - a line stopping this far short of it (feet).
+const OVER_PX = 6;
+const OVER_WIDE = 7;
+const OVER_NEAR = 0.3;
 const PICTURE_BOARDS = 0.35;
 
 // (Never further out than a wide floor picture goes, however a team has
 // sized its floor picture up.)
 const OUT_X = 7;
 const OUT_Y = 5.5;
+
+// A logo as a stain in the wood: one color all over, the darker the logo is
+// there the more of it. (As the page's court has it: see courtArt.)
+const stainOf = (
+	img: PicSource,
+	w: number,
+	h: number,
+	color: string,
+): PicCanvas | undefined => {
+	const canvas = makeCanvas();
+	canvas.width = Math.max(1, Math.round(w));
+	canvas.height = Math.max(1, Math.round(h));
+	const ctx = pen2d(canvas)!;
+	ctx.fillStyle = color;
+	ctx.fillRect(0, 0, 1, 1);
+	try {
+		const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data as unknown as number[];
+		ctx.clearRect(0, 0, 1, 1);
+		ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+		const all = ctx.getImageData(0, 0, canvas.width, canvas.height);
+		const px = all.data;
+		for (let i = 0; i < px.length; i += 4) {
+			const light =
+				(0.255 * px[i]! + 0.501 * px[i + 1]! + 0.097 * px[i + 2]!) / 255;
+			px[i] = r!;
+			px[i + 1] = g!;
+			px[i + 2] = b!;
+			px[i + 3] = px[i + 3]! * (1 - light);
+		}
+		ctx.putImageData(all, 0, 0);
+		return canvas;
+	} catch {
+		// (A logo its host won't let be read back: none of it.)
+		letGoOf(canvas);
+		return undefined;
+	}
+};
 
 export const courtTexture = async (
 	svg: SVGSVGElement,
@@ -161,6 +214,7 @@ export const courtTexture = async (
 	// Where each picture sits, in the SVG's own units.
 	const root = svg.getScreenCTM();
 	const pics: Pic[] = [];
+	const lines = svg.querySelector('g[stroke-width="0.25"]');
 	if (root) {
 		const toUser = root.inverse();
 		for (const img of svg.querySelectorAll("image")) {
@@ -179,6 +233,19 @@ export const courtTexture = async (
 				opacity: Number(img.getAttribute("opacity") ?? 1),
 				fill: img.getAttribute("preserveAspectRatio") === "none",
 				floor: img.getAttribute("data-floor") === "1",
+				over:
+					!!lines &&
+					(lines.compareDocumentPosition(img) &
+						Node.DOCUMENT_POSITION_FOLLOWING) !==
+						0,
+				...(img.getAttribute("data-stain")
+					? {
+							stain: {
+								color: img.getAttribute("data-stain")!,
+								inside: img.getAttribute("data-clip") ?? "",
+							},
+						}
+					: {}),
 				...(img.getAttribute("data-cover")
 					? {
 							cover: img
@@ -235,13 +302,7 @@ export const courtTexture = async (
 	for (const g of clone.querySelectorAll('g[stroke-width="0.25"]')) {
 		g.remove();
 	}
-	// (Its boards laid along the court: the broad bands that stand for them on
-	// the page's court not painted here, the card's floor having each board -
-	// see gpu/floorLit.ts.)
-	const bands = clone.querySelectorAll('g[data-boards="along"]');
-	for (const g of bands) {
-		g.remove();
-	}
+	const along = !!clone.querySelector('[data-boards="planks"]');
 	// (Nor the light painted on the page's court - its bright middle, its dark
 	// edges: the 3D floor is lit by the building's own, as bright at its
 	// sidelines as at its middle, as a real one is on TV.)
@@ -262,6 +323,13 @@ export const courtTexture = async (
 	if (!root && svg.querySelector("image[data-floor]")) {
 		missing.push("floor picture (not laid out)");
 	}
+	// What lies over the lines, by itself (see CourtPicture mid).
+	const overCanvas = pics.some((pic) => pic.over) ? makeCanvas() : undefined;
+	if (overCanvas) {
+		overCanvas.width = 2 * OVER_WIDE * OVER_PX;
+		overCanvas.height = COURT_H * OVER_PX;
+	}
+	const over = overCanvas ? pen2d(overCanvas) : undefined;
 	// A picture of the whole floor goes down first, everything else over it.
 	const drawPic = async (pic: Pic) => {
 		let img: PicSource;
@@ -283,19 +351,34 @@ export const courtTexture = async (
 			w = nw * s;
 			h = nh * s;
 		}
-		const m = pic.m;
-		ctx.save();
-		ctx.globalAlpha = pic.opacity;
-		ctx.setTransform(
-			m.a * ppu,
-			m.b * ppu,
-			m.c * ppu,
-			m.d * ppu,
-			(m.e - x0) * ppu,
-			(m.f - y0) * ppu,
-		);
-		ctx.drawImage(img, x, y, w, h);
-		ctx.restore();
+		const put = (on: PicPen, scale: number, left: number, top: number) => {
+			const m = pic.m;
+			on.save();
+			on.globalAlpha = pic.opacity;
+			on.setTransform(
+				m.a * scale,
+				m.b * scale,
+				m.c * scale,
+				m.d * scale,
+				(m.e - left) * scale,
+				(m.f - top) * scale,
+			);
+			if (pic.stain) {
+				const stained = stainOf(img, w * scale, h * scale, pic.stain.color);
+				if (stained) {
+					on.clip(new Path2D(pic.stain.inside), "evenodd");
+					on.drawImage(stained, x, y, w, h);
+					letGoOf(stained);
+				}
+			} else {
+				on.drawImage(img, x, y, w, h);
+			}
+			on.restore();
+		};
+		put(ctx, ppu, x0, y0);
+		if (over && pic.over) {
+			put(over, OVER_PX, COURT_W / 2 - OVER_WIDE, 0);
+		}
 		// (Its pixels in the floor's now: let go of, not held till it is
 		// collected - see letGo.ts.)
 		letGoOf(img);
@@ -338,17 +421,38 @@ export const courtTexture = async (
 	} catch {
 		missing.push("unreadable");
 	}
+	let mid: Strip[] | undefined;
+	if (overCanvas && over) {
+		try {
+			const { width, height } = overCanvas;
+			const { data } = over.getImageData(0, 0, width, height);
+			const near = Math.round(OVER_NEAR * OVER_PX);
+			mid = midStripsClear((x, y) => {
+				const px = Math.round((x - COURT_W / 2 + OVER_WIDE) * OVER_PX);
+				const py = Math.round(y * OVER_PX);
+				for (let j = -near; j <= near; j++) {
+					for (let i = -near; i <= near; i++) {
+						const at = ((py + j) * width + px + i) * 4 + 3;
+						if ((data[at] ?? 0) > 100) {
+							return true;
+						}
+					}
+				}
+				return false;
+			});
+		} catch {
+			// (Unreadable: the lines whole.)
+		}
+		letGoOf(overCanvas);
+	}
 	return {
 		canvas,
+		...(mid ? { mid } : {}),
 		x: x0,
 		y: y0,
 		w: x1 - x0,
 		h: y1 - y0,
-		boards: pics.some((pic) => pic.floor)
-			? PICTURE_BOARDS
-			: bands.length > 0
-				? 1
-				: 0,
+		boards: along || pics.some((pic) => pic.floor) ? PICTURE_BOARDS : 0,
 		...(missing.length > 0 ? { missing: missing.join(", ") } : {}),
 	};
 };

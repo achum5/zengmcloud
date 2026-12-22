@@ -21,6 +21,21 @@ const SIZE = 0.92;
 const ROOM = 0.3;
 const TRIM = 0.09;
 
+// HOW BIG IT IS: a share of the picture's width, like the score bug, over
+// what it takes to be read at all (CSS pixels, its height) - so it grows with
+// the picture, and on a phone, or one of several games up at once, it takes
+// up more of it.
+const LEAST = 12;
+const SHARE = 0.01;
+// What its parts and the room round it are measured in, to its height.
+const UNITS = 13;
+
+// One of its units, in picture pixels: for a picture so many of them across,
+// so many of them to a CSS pixel. (Never fewer than it takes to letter it,
+// on a picture drawn coarse.)
+export const tagScale = (viewW: number, cssPx: number): number =>
+	Math.max(1, (LEAST * cssPx + SHARE * viewW) / UNITS);
+
 export type NameTag = {
 	pic: PicCanvas;
 	w: number;
@@ -44,12 +59,13 @@ const fontIn = (font: string, words: string): boolean => {
 	return false;
 };
 
-// His tag, so many picture pixels high; none if he has no name (or there is
+// His tag, at this scale (see tagScale); none if he has no name (or there is
 // nothing to paint on).
 export const nameTag = (
 	look: Pick<Look, "name" | "jerseyNumber" | "kit">,
-	h: number,
+	scale: number,
 ): NameTag | undefined => {
+	const h = Math.round(UNITS * scale);
 	const name = look.name.trim().toUpperCase();
 	if (name === "" || !canvasHere()) {
 		return undefined;

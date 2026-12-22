@@ -61,8 +61,9 @@ export type ClockPlay = {
 export type ClockReel = {
 	plays: ClockPlay[];
 	// The long breaks: when the teams are out warming up (ms, the room's time),
-	// and the period each is after.
-	rests: { from: number; to: number; period: number }[];
+	// the period each is after, and how many of the game's events are in by
+	// then.
+	rests: { from: number; to: number; period: number; cursor: number }[];
 	// How fast it plays, 1 at the least.
 	speed: number;
 };
@@ -246,6 +247,7 @@ export const planClockReel = (
 				from: endsAt + REST_AFTER,
 				to: on ? on.at - on.lead : next.startsAt,
 				period: n + 1,
+				cursor: lines.findLast((line) => line.period <= n)?.cursor ?? 0,
 			});
 		}
 	}
@@ -409,10 +411,10 @@ export const clockSegments = (
 	tl: ClockTimeline | undefined,
 	eventsLength: number,
 ): ClockSegment[] => {
-	const out: ClockSegment[] = rests.map(({ from, to, period }) => ({
+	const out: ClockSegment[] = rests.map(({ from, to, period, cursor }) => ({
 		t0: 0,
 		t1: to - from,
-		cursor: 0,
+		cursor,
 		close: false,
 		startsAt: from,
 		endsAt: to,
@@ -670,16 +672,21 @@ export const stepClock = (
 	}
 	s.pace = on.rate;
 	s.paceAt = -1;
-	if (seg.rest || !tl) {
-		return { dt, rate: on.rate, seg };
-	}
 	// The page along with it: the next line as the picture gets to it - or,
 	// more than one of them gone by, on past them all. (Not before the page
-	// has it up - `leads`: till then the page goes by the clock itself.)
+	// has it up - `leads`: till then the page goes by the clock itself.) On a
+	// long break, all there was before it: come in on then, it has none of
+	// them yet.
 	if (!leads) {
 		s.jumpTo = -1;
 		s.readyFor = -1;
+	} else if (seg.rest) {
+		if (s.jumpTo < 0 && p.cursor < seg.cursor && p.onJump) {
+			s.jumpTo = seg.cursor;
+			p.onJump(seg.cursor);
+		}
 	} else if (
+		tl &&
 		s.jumpTo < 0 &&
 		p.cursor < p.eventsLength &&
 		s.t >= targetForCursor(tl, p.cursor)

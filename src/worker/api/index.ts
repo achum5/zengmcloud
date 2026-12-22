@@ -17,6 +17,7 @@ import {
 	boxScoreToLiveSim,
 	followedLiveGame,
 	liveSimOf,
+	loadLiveGame,
 	looksThatNight,
 } from "../views/liveGame.ts";
 import { parseScoreBug, scoreBugPictureIds } from "../../common/scoreBug.ts";
@@ -290,6 +291,7 @@ import {
 	type PlayerWanted,
 } from "../core/trade/lookingForPlayer.ts";
 import { getPlayer } from "../views/player.ts";
+import { latestHeadlines, newsPage } from "../views/news.ts";
 import { nationalBroadcastOf } from "../views/nationalBroadcast.ts";
 import { setTips } from "../core/season/setTips.ts";
 import { nightlyRecap } from "../util/nightlyRecap.ts";
@@ -8632,23 +8634,52 @@ const getReplayFeed = async (gid: number) => {
 // it: one on now on the league's clock as it's watched live, any other as its
 // replay. `later`: on now, and its plays aren't here yet - the device that
 // simmed it is still putting them up.
-const getCourtFeed = async (gid: number) => {
-	if (liveClockGame(gid) === undefined) {
-		return getReplayFeed(gid);
-	}
+const getCourtFeed = async (gid: number) =>
+	liveClockGame(gid) === undefined
+		? getReplayFeed(gid)
+		: ofClockGame(gid, liveFeedOf);
+
+// A game on now on the league's clock, followed or not, as its own page would
+// have it: a smaller picture of it on today's page (ui LiveGame/SideGames.tsx)
+// has all that the big one does. Undefined: it isn't on.
+const getLiveGame = async (gid: number) =>
+	liveClockGame(gid) === undefined
+		? undefined
+		: ofClockGame(gid, ({ playByPlay, boxScore }) =>
+				loadLiveGame({
+					gid,
+					playByPlay,
+					// (loadLiveGame empties it to play into.)
+					boxScore: helpers.deepCopy(boxScore),
+				}),
+			);
+
+const ofClockGame = async <T>(
+	gid: number,
+	make: (
+		payload: NonNullable<Awaited<ReturnType<typeof clockGamePayload>>>,
+	) => Promise<T>,
+) => {
 	await clockGamesWritten();
 	try {
 		const payload = await clockGamePayload(gid);
-		return payload ? await liveFeedOf(payload) : ("later" as const);
+		return payload ? await make(payload) : ("later" as const);
 	} catch (error) {
 		// (The connection, as like as not.)
-		console.error("3D: a live game to stage ahead", error);
+		console.error("3D: a live game's plays", error);
 		return "later" as const;
 	}
 };
 
 // A game's story on its box score: each side's best man and the plays.
 const getGameStory = (gid: number) => gameStoryOf(gid);
+
+// The News Feed's days before the ones on the page.
+const getEarlierNews = ({
+	before,
+	...inputs
+}: Parameters<typeof newsPage>[0] & { before: number }) =>
+	newsPage(inputs, before);
 
 // A game's recap plays (see core/game/saveRecapReels.ts), to play back in 3D
 // the way a replay is. (`whole`: and the whole game, if the row kept it -
@@ -9238,8 +9269,11 @@ const api = {
 		getLiveGamePlayByPlay,
 		getReplayFeed,
 		getCourtFeed,
+		getLiveGame,
 		courtGamesAhead,
 		getRecapFeed,
+		getEarlierNews,
+		getLatestHeadlines: latestHeadlines,
 		getGameStory,
 		getNightlyRecap,
 		getPlayerAllTime,

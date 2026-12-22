@@ -272,6 +272,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// asked as a night's games come in, a sim's writes still on their way.
 	"courtGamesAhead",
 	"getCourtFeed",
+	// (And a smaller picture's game, the same way.)
+	"getLiveGame",
 	"getPlayerRecapData",
 	"getProjectedAttendance",
 	"getPlayerGraphStat",
