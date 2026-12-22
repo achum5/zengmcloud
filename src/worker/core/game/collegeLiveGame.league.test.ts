@@ -74,9 +74,9 @@ test(
 		assert.isAbove(broadcast[0]!.plays, 100);
 
 		// Saved, with its replay stamped live.
-		const box = await idb.cache.games.get(watched!.gid);
+		const box = await idb.merged.games.get(watched!.gid);
 		assert.isDefined(box);
-		const replay = await idb.cache.liveGamePlayByPlay.get(watched!.gid);
+		const replay = await idb.merged.liveGamePlayByPlay.get(watched!.gid);
 		assert.isDefined(replay?.liveAt);
 
 		// The stats popover has each man as he stood going in.
@@ -101,7 +101,7 @@ test(
 		assert.isDefined(simmed);
 		const delivered = await game.play(1, conditions, simmed!.gid);
 		assert.isFalse(delivered);
-		assert.isDefined(await idb.cache.games.get(simmed!.gid));
+		assert.isDefined(await idb.merged.games.get(simmed!.gid));
 		assert.isUndefined(local.liveSimRatingsStatsPopoverPlayers);
 		assert.isFalse(
 			(await idb.cache.collegeSchedule()).some(
@@ -154,7 +154,7 @@ test(
 				[[own.gid]],
 			);
 			assert.deepEqual(completed, [[own.gid]]);
-			const box: any = await idb.cache.games.get(own.gid);
+			const box: any = await idb.merged.games.get(own.gid);
 			assert.strictEqual(box.fenceDay, claims[0]!.day);
 			// The rest of its night is left to the day.
 			const left = await idb.cache.collegeSchedule();
@@ -179,7 +179,7 @@ test(
 		assert.isDefined(later);
 		const delivered = await game.play(1, conditions, later!.gid, true);
 		assert.isFalse(delivered);
-		assert.isUndefined(await idb.cache.games.get(later!.gid));
+		assert.isUndefined(await idb.merged.games.get(later!.gid));
 		assert.strictEqual(g.get("phase"), PHASE.REGULAR_SEASON);
 	},
 );

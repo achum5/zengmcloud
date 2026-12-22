@@ -1,0 +1,64 @@
+import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
+
+// WHETHER THE REST OF A GAME IS BUILT BESIDE ITS PICTURE (see buildFirst.ts):
+// on every phone, but for one whose page went with both up - each page here
+// a fresh one, what is kept on the device kept between them.
+describe("3D: room to build beside the picture", () => {
+	let kept: Map<string, string>;
+	const page = async () => {
+		vi.resetModules();
+		const { tellHere } = await import("./here.ts");
+		tellHere({ coarse: true, dpr: 3, build: "test" });
+		return {
+			...(await import("./buildFirst.ts")),
+			...(await import("./held.ts")),
+		};
+	};
+	beforeEach(() => {
+		kept = new Map();
+		vi.useFakeTimers({ now: 1_800_000_000_000 });
+		vi.stubGlobal("localStorage", {
+			getItem: (k: string) => kept.get(k) ?? null,
+			setItem: (k: string, v: string) => kept.set(k, v),
+			removeItem: (k: string) => kept.delete(k),
+		});
+		const heard = { addEventListener() {}, removeEventListener() {} };
+		vi.stubGlobal("document", { visibilityState: "visible", ...heard });
+		vi.stubGlobal("window", heard);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+		vi.resetModules();
+	});
+
+	test("the page gone with a builder up beside it: whole first from the next game on, for a day", async () => {
+		const first = await page();
+		assert.isTrue(first.buildsBesideHere());
+		first.watchPageGone("game 1");
+		first.workerUp({}, "builder");
+		// (Nothing told of its going: the next page finds the note.)
+		const next = await page();
+		assert.isFalse(next.buildsBesideHere());
+		// (And the one after it, the game on it played through.)
+		next.watchPageGone("game 2")();
+		assert.isFalse((await page()).buildsBesideHere());
+		vi.advanceTimersByTime(25 * 60 * 60 * 1000);
+		assert.isTrue((await page()).buildsBesideHere());
+	});
+	test("gone with the picture alone, its builder done: not the builder's doing", async () => {
+		const first = await page();
+		first.watchPageGone("game 1");
+		const builder = {};
+		first.workerUp(builder, "builder");
+		first.workerDown(builder);
+		assert.isTrue((await page()).buildsBesideHere());
+	});
+	test("a game left, a builder still up: nothing kept", async () => {
+		const first = await page();
+		const left = first.watchPageGone("game 1");
+		first.workerUp({}, "builder");
+		left();
+		assert.isTrue((await page()).buildsBesideHere());
+	});
+});

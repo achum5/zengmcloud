@@ -155,7 +155,7 @@ export const persistLiveChatToReplay = async (isBroadcaster: boolean) => {
 	}
 	const gid = currentGid;
 	try {
-		const row = await idb.cache.liveGamePlayByPlay.get(gid);
+		const row = await idb.merged.liveGamePlayByPlay.get(gid);
 		if (!row) {
 			// No saved replay for this game (replays can be off) - nothing to
 			// attach the conversation to.
