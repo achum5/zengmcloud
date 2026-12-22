@@ -343,7 +343,7 @@ const FORM_OUT = {
 // as are the screens off the ball, in place of some of the cuts (68, NBA
 // 58). (Who those off the ball are for: OFF_LEAN, offLook.ts. And a pass that
 // is no handoff caught off the man who threw it - handoff.ts - fewer still
-// just happen: 18 -> 13 per 100 plays, called instead.)
+// just happen: 19 -> 12 per 100 plays, called instead.)
 const ACT_ODDS = [0, 1.15, 0, 0.15, 0, 0, 0, -0.2];
 // (Which action the planner's option y > 0 is: the man with it's own, then
 // each mate's with him or alone, then each two mates'.)

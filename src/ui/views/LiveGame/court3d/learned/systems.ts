@@ -51,8 +51,8 @@ export type TeamSystems = {
 // systems over the same 221 half-court plays, against 631 games): per kind of
 // action in `o`'s order, and one each for `f`, `p`, `m`.
 export const SYS_LEAN = {
-	o: [1, 2, 2, 2, 1.45, 1.7, 1.5, 1.45],
-	f: 1.7,
+	o: [1, 2, 2, 2, 1.45, 1.7, 1.5, 1.9],
+	f: 2.1,
 	p: 2.2,
 	m: 4,
 };

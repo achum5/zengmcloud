@@ -64,12 +64,12 @@ on their way to its spots already as they cross half court, and ours start
 where any team's do. `SYS_LEAN` is how strongly each of it pulls, such that
 what is played differs from team to team as much as the NBA's. The same 221
 half-court plays with each of the 30 systems, how much they differ of how much
-the 30 teams do (without all this): ball screens 86% (55), screens off the ball
-101 (53), handoffs 75 (5), post-ups 86 (13), passes 81 (7); from the same
-starting spots, how far out the five stand 91 (5), how wide 58 (9), men on the
-wings 111 (0), in the corners 58 (3). What is left: as the half court begins
+the 30 teams do (without all this): ball screens 84% (49), screens off the ball
+106 (53), handoffs 86 (5), post-ups 86 (24), passes 95 (4); from the same
+starting spots, how far out the five stand 91 (3), how wide 61 (3), men on the
+wings 113 (8), in the corners 53 (9). What is left: as the half court begins
 ours all stand alike (the director's way up the floor knows no team), so the
-first 2 s differ less; drives 41 (21), as who drives is the game's. Tools and
+first 2 s differ less; drives 48 (21), as who drives is the game's. Tools and
 fits: `/mnt/project-files/threads/team-offense`.
 
 **A handoff called is the next pass** (`handoff.ts`; `byHand`, `notHands`,
@@ -81,7 +81,7 @@ passer is then are where an NBA handoff had them (631 games, by how far apart
 the two were and how long before), and the man coming for it goes to where the
 passer will be; none called, he catches it past an arm's length. (The shooter's
 never so far off his spot that he can't get to it in the time left.) Called
-ones handed over 41 -> 66 in 100, uncalled ones 18 -> 12 per 100 plays.
+ones handed over 42 -> 66 in 100, uncalled ones 19 -> 12 per 100 plays.
 `handoffs` 0 is without.
 
 **The coverage called, played** (`coverage.ts`, `covers` in `engine.ts`).
