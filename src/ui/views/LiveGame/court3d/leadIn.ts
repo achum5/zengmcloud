@@ -1,5 +1,6 @@
 import type { LeadInBars, LeadInBarStyle } from "../../../../common/types.ts";
 import type { Rig, Shot } from "./camera.ts";
+import { handheld } from "./camerawork.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, COURT_W, rimX, type Pt3, type Side } from "./geometry.ts";
 import type { Warmup } from "./pregame.ts";
@@ -423,18 +424,6 @@ const from = (view: View, sit: number, focus?: number): LeadInAim => ({
 	...(focus !== undefined ? { close: true, focus } : {}),
 });
 
-// A camera on a man's shoulder or a steadicam: never quite still - a slow
-// drift, a little breathing in it (feet, at most about `amp` each way). The
-// same at the same t on every device.
-const handheld = (t: number, amp: number, k: number): Pt3 => {
-	const s = t / 1000;
-	const w = (f: number, ph: number) => Math.sin(s * f * 2 * Math.PI + ph + k);
-	return {
-		x: amp * (0.6 * w(0.23, 0.4) + 0.4 * w(0.61, 2.1)),
-		y: amp * (0.6 * w(0.19, 1.3) + 0.4 * w(0.53, 4.2)),
-		z: amp * 0.7 * (0.6 * w(0.29, 3.1) + 0.4 * w(0.71, 0.7)),
-	};
-};
 const plus = (a: Pt3, b: Pt3): Pt3 => ({
 	x: a.x + b.x,
 	y: a.y + b.y,

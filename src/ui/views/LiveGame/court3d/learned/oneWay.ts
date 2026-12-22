@@ -1,8 +1,8 @@
 // ONE WAY AT A TIME. A man off the ball who runs one way and then straight
 // back the way he came (two runs over 6 ft/s, 6 ft and 5 ft long, 0.8 s or
-// less between them, 150 degrees or more apart) did so 13.2 times in 10
-// minutes of set offense, NBA men 5.8; the man with it 11.8 to 5.8, and the
-// defense, following them, 17.5 to 10.1 (21 SportVU games of 2015-16). The
+// less between them, 150 degrees or more apart) did so 14.4 times in 10
+// minutes of set offense, NBA men 5.8; the man with it 12.6 to 5.8, and the
+// defense, following them, 21.8 to 10.1 (21 SportVU games of 2015-16). The
 // mover alone turned men back about as often as NBA men turn (5.9): the rest
 // was what he is told told him two ways at once. In an action (a screen, a
 // cut, a drive) a man has a place to be 1.5 s after it starts, and by the
@@ -26,9 +26,9 @@
 //   (leftOf), not by a straight line at one pace from the start, which had him
 //   turn on the spot.
 //
-// The same stretches of 4 games staged again, four times, 424 min: off the
-// ball 13.2 -> 10.8 in 10 min, the man with it 11.8 -> 10.6, the defense 17.5
-// -> 15.6; screens planned off the ball that happen 65 -> 62 in 100.
+// The same stretches of 4 games staged again, three times, 318 min: off
+// the ball 14.4 -> 10.4 in 10 min, the man with it 12.6 -> 10.4, the defense
+// 21.8 -> 20.5; screens planned off the ball that happen 60 -> 59 in 100.
 // (Of what is left off the ball, two thirds are men in no action, some of it
 // from being kept off the man with it - mateRoom.ts.)
 

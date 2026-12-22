@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1693,
+		n: 1694,
 		date: "2026-12-22",
 		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
+	},
+	{
+		n: 1693,
+		date: "2026-12-22",
+		text: "3D scenes away from the games are filmed like real TV: draft night, press conferences and Team Day (locker room, plane, bus, hotel, practice, shootaround and the rest). Faces sit where a cameraman would put them and heads aren't cut off by the edge, long shots cut to a close-up of somebody in the room, and the camera moves and settles like one held by a person. On draft night you now see the player's face as he meets the commissioner.",
 	},
 	{
 		n: 1692,

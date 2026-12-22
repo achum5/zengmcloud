@@ -1,4 +1,5 @@
 import type { Authored } from "./authored.ts";
+import { held, lookFor, seenOf, settling } from "./camerawork.ts";
 import type { CrewMember } from "./crew.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Kid } from "./draftKin.ts";
@@ -26,6 +27,7 @@ import {
 	type DraftTable,
 	type DraftTake,
 } from "./draftStage.ts";
+import { bodyOf, type Body } from "./poses.ts";
 
 // THE ROOM BETWEEN PICKS (see draftStage.ts for the room, ClockStage.tsx for
 // the page): a team on the clock, its colors on the LED wall and under the
@@ -80,11 +82,6 @@ export const clockShotAt = (
 		};
 	}
 	return { shot: { kind: "room", side }, t0: 25_500, t1: CLOCK_LOOP };
-};
-
-const smooth = (u: number) => {
-	const v = Math.min(1, Math.max(0, u));
-	return v * v * (3 - 2 * v);
 };
 
 // (And what his family takes after: see draftKin.ts.)
@@ -163,10 +160,12 @@ export const stageOnTheClock = (
 			: [kinOf(s.take.other, s.pid, s.kid, kinPid(s.k, 1), s.table.other)]),
 	]);
 
+	// (Their own bodies, as the picture asks for them with them.)
+	const bodies = new Map<number, Body>();
 	const cameraAt = (t: number, narrow: boolean): Cam => {
 		const k = narrow ? 0.82 : 1;
 		const { shot, t0, t1 } = clockShotAt(t, seated.length);
-		const u = smooth(((t % CLOCK_LOOP) - t0) / (t1 - t0));
+		const u = settling(((t % CLOCK_LOOP) - t0) / (t1 - t0));
 		if (shot.kind === "board") {
 			// Up at the board from the floor, the team on the clock under it -
 			// or up at the wall, or its tower.
@@ -194,11 +193,18 @@ export const stageOnTheClock = (
 			return podiumCam(1, u, k);
 		}
 		// In on him at his table, across it - as when his name is read.
-		const { g } = seated[shot.i]!;
+		const { g, pid } = seated[shot.i]!;
+		const h = seenOf(sitting(pid, g.seat, t), bodies.get(pid) ?? bodyOf()).head;
+		const width = (7.6 - 0.9 * u) * k;
 		return {
-			at: { x: g.tableCam.x, y: g.tableCam.y, z: 5.8 },
-			look: { x: g.tableLook.x, y: g.tableLook.y, z: 3.2 },
-			width: (10.5 - 1.2 * u) * k,
+			at: { x: g.tableCam.x, y: g.tableCam.y, z: 5.2 },
+			// (Room by him, for his family.)
+			look: {
+				x: h.x + (g.table.x - h.x) * 0.2,
+				y: h.y,
+				z: lookFor(h.z, width, narrow),
+			},
+			width,
 		};
 	};
 
@@ -221,12 +227,14 @@ export const stageOnTheClock = (
 		ms: CLOCK_MS,
 		moment: (t, bodyFor) => ({
 			t,
-			players: seated.map((s) =>
-				withBody(sitting(s.pid, s.g.seat, t), bodyFor(s.pid)),
-			),
+			players: seated.map((s) => {
+				const body = bodyFor(s.pid);
+				bodies.set(s.pid, body);
+				return withBody(sitting(s.pid, s.g.seat, t), body);
+			}),
 			ball: NO_BALL,
 		}),
-		aim: (t, narrow) => shotOf(cameraAt(t, narrow)),
+		aim: (t, narrow) => shotOf(held(cameraAt(t, narrow), t)),
 		crew: () => false,
 		cast,
 		castAt: (t) =>
