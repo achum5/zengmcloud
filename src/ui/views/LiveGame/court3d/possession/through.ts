@@ -336,6 +336,7 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 	const T = (n.t1 - n.t0) / 1000;
 	const p = Math.min(
 		SET_OFF_PACE,
+		(EASE_MOST * lead) / (1000 * GO_S),
 		runShape(Ln, T, 0, n.v1 ?? 0).vc,
 		(2 * AFTER_MOST * Ln) / (lead / 1000),
 	);
@@ -354,6 +355,8 @@ const setOffInto = (tr: Track, tc: number): boolean => {
 		anim: "run",
 		v0: 0,
 		v1: p,
+		// The distance above integrates a single acceleration ramp into the catch.
+		steady: true,
 	};
 	// (Stood there no more from when he sets off.)
 	const kept: Move[] = [];

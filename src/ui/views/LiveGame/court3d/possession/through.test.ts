@@ -1732,6 +1732,8 @@ describe("on through the catch", () => {
 
 	test("a run into a catch uses only grounded time inside the play", () => {
 		for (const [tc, start, acts] of [
+			[400, 0, []],
+			[1800, 600, []],
 			[600, 0, []],
 			[1800, 1200, [act(500, 1200, "boxOut")]],
 			[1800, 1200, [act(600, 1600, "contest", { quiet: true, jump: [0.1, 0.6, 1.4] })]],
@@ -1744,6 +1746,11 @@ describe("on through the catch", () => {
 			assert.closeTo(spotAt(tr, start).x, 20, 1e-6);
 			const into = tr.moves.find((m) => m.t1 === tc)!;
 			assert.strictEqual(into.t0, start);
+			checkRamp(tr, into);
+			assert.isAtMost(into.v1! / ((tc - start) / 1000), 20 / 1.8 + 1e-9);
+			const next = tr.moves[tr.moves.indexOf(into) + 1]!;
+			assert.strictEqual(next.v0, into.v1);
+			assert.deepEqual(next.from, into.to);
 			assert.strictEqual(into.v0, 0);
 			assert.isAbove(into.v1!, 0);
 			assert.strictEqual(tr.moves.at(-1)!.t1, tc + 3600);
