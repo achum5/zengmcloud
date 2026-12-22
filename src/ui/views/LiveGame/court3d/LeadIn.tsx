@@ -25,17 +25,16 @@ import {
 	type BarState,
 	type LeadInSite,
 } from "./LeadInBar.tsx";
-import { LeadInOpen, type OpenInfo } from "./LeadInOpen.tsx";
+import type { OpenInfo } from "./LeadInDoors.tsx";
 import { cardFontsOf, cardSkinOf, LeadInStoryCard } from "./LeadInCard.tsx";
 import { addFonts } from "./CustomScoreBug.tsx";
 import type { LeadInCard as LeadInCardData } from "../../../../common/leadInCards.ts";
 import { faceBox, headBox } from "./leadInHeads.ts";
 
-// THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts): the open
-// over black (LeadInOpen.tsx - the game ball, then each team's logo on a
-// ball of its colors); the matchup bar under the look over the building;
-// each side's key man's line under him, in close; each side's starters
-// across the bottom. A college game's and a pro one's. The game's own look,
+// THE BROADCAST'S LEAD-IN, its graphics (the shots: leadIn.ts, and
+// leadInFront.ts before the arena): the matchup bar over the city, or under
+// the look over the building; the story cards; each side's key man's line
+// under him, in close; each side's starters across the bottom. A college game's and a pro one's. The game's own look,
 // nothing of a real network's (a network's own comes with the league's
 // file).
 
@@ -247,28 +246,8 @@ const Logo = ({
 	);
 };
 
-// THE OPEN, faded out as the first look comes on.
-const Open = ({
-	info,
-	leaving,
-	tRef,
-	flat,
-}: {
-	info: LeadInInfo;
-	leaving: boolean;
-	tRef: RefObject<number>;
-	flat: boolean;
-}) => {
-	const ref = useRef<HTMLDivElement | null>(null);
-	useEffect(() => {
-		if (leaving) {
-			ref.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], {
-				duration: 450,
-				easing: "ease-in",
-				fill: "both",
-			});
-		}
-	}, [leaving]);
+// What the lead-in's title and doors have to put up (see LeadInDoors.tsx).
+export const openOf = (info: LeadInInfo): OpenInfo => {
 	const teamOf = (t: LeadInTeam | undefined): OpenInfo["teams"][number] => ({
 		name: schoolName(t),
 		...(t?.rank !== undefined ? { rank: t.rank } : {}),
@@ -277,7 +256,7 @@ const Open = ({
 		...(t?.imgURL || t?.imgURLSmall ? { logo: t.imgURL ?? t.imgURLSmall } : {}),
 		...(t?.abbrev ? { abbrev: t.abbrev } : {}),
 	});
-	const open: OpenInfo = {
+	return {
 		title:
 			info.level === "college"
 				? ["College", "Basketball"]
@@ -285,11 +264,6 @@ const Open = ({
 		...(info.leagueLogo ? { leagueLogo: info.leagueLogo } : {}),
 		teams: [teamOf(info.teams[0]), teamOf(info.teams[1])],
 	};
-	return (
-		<div ref={ref} style={{ position: "absolute", inset: 0 }}>
-			<LeadInOpen info={open} tRef={tRef} flat={flat} />
-		</div>
-	);
 };
 
 // THE MATCHUP BAR, low in the picture.
@@ -790,56 +764,46 @@ export const lineupsStateOf = (up: Up): BarState =>
 export const LeadIn = ({
 	info,
 	tickRef,
+	upYet,
+	brief = false,
 	at = graphicAt,
-	callAt = calledAt,
-	opens = true,
-	flat = false,
 }: {
 	info: LeadInInfo;
 	// Told the show's time each frame (see pregameShow's onTick).
 	tickRef: RefObject<((t: number) => void) | undefined>;
+	// What was up before the arena, and a brief one or not (see leadIn.ts
+	// LeadInPace).
+	upYet?: LeadInPace["upYet"];
+	brief?: boolean;
 	// What is up at its time t: over the 3D court's shots (leadIn.ts
-	// graphicAt), or with no picture under it (waitGraphicAt) - and who is
-	// being called out then (calledAt, waitCalledAt). (`pace`: how its
-	// broadcast puts its starters up, see LeadInPace.)
+	// graphicAt), or before them (see leadInFront.ts frontGraphic). (`pace`:
+	// how its broadcast puts its starters up, see LeadInPace.)
 	at?: (t: number, pace: LeadInPace) => LeadInGraphic | undefined;
-	callAt?: (t: number, pace: LeadInPace) => LeadInCall | undefined;
-	// Begun from its open - or not, its graphics seen already (see
-	// pregameShow.ts SEEN_FROM).
-	opens?: boolean;
-	// Its open drawn on the page alone, nothing on a graphics card (see
-	// LeadInOpen.tsx).
-	flat?: boolean;
 }) => {
 	askFonts();
-	const [up, setUp] = useState<Up>(() => (opens ? { now: "open" } : {}));
+	const [up, setUp] = useState<Up>({});
 	const [call, setCall] = useState<LeadInCall | undefined>(undefined);
 	const atRef = useRef(at);
 	atRef.current = at;
-	const callAtRef = useRef(callAt);
-	callAtRef.current = callAt;
-	const paceRef = useRef<LeadInPace>({});
 	const joined = info.bars?.lineups !== undefined;
 	const calls = leadInCalls(info.bars);
 	const cards = info.cards?.length ?? 0;
-	if (
-		paceRef.current.joined !== joined ||
-		paceRef.current.calls !== calls ||
-		paceRef.current.cards !== cards
-	) {
-		paceRef.current = { joined, calls, cards };
-	}
+	const paceRef = useRef<LeadInPace>({});
+	paceRef.current = {
+		joined,
+		calls,
+		cards,
+		brief,
+		...(upYet ? { upYet } : {}),
+	};
 	const callRef = useRef(call);
 	callRef.current = call;
 	const upRef = useRef(up);
 	upRef.current = up;
-	// (The lead-in's time, for the open's own frames.)
-	const tRef = useRef(0);
 	useEffect(() => {
 		tickRef.current = (t: number) => {
-			tRef.current = t;
 			const now = atRef.current(t, paceRef.current);
-			const c = callAtRef.current(t, paceRef.current);
+			const c = calledAt(t, paceRef.current);
 			const was = callRef.current;
 			if (c?.side !== was?.side || c?.slot !== was?.slot) {
 				callRef.current = c;
@@ -889,7 +853,7 @@ export const LeadIn = ({
 			() => {
 				setUp((u) => (u.was === undefined ? u : { now: u.now }));
 			},
-			was === "open" ? 480 : own ? leadInBarOutMs(own) + 40 : 320,
+			own ? leadInBarOutMs(own) + 40 : 320,
 		);
 		return () => clearTimeout(id);
 	}, [up.was, matchupBar, lineupsBar, awayBar, homeBar]);
@@ -916,9 +880,6 @@ export const LeadIn = ({
 				fontFamily: bold,
 			}}
 		>
-			{up.now === "open" || up.was === "open" ? (
-				<Open info={info} leaving={up.now !== "open"} tRef={tRef} flat={flat} />
-			) : null}
 			{/* (A network's bar there from the first, out of sight: its fonts
 			    in and its words fitted before it goes up.) */}
 			{matchupBar ? (
@@ -953,7 +914,7 @@ export const LeadIn = ({
 				) : null,
 			)}
 			{/* (The starters there from the first, out of sight: their faces
-			    drawn under the open, not as the bar goes up.) */}
+			    drawn by the time the bar goes up.) */}
 			{lineupsBar ? (
 				<LeadInBar
 					style={lineupsBar}

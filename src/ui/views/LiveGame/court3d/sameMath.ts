@@ -1327,11 +1327,17 @@ const SAME = {
 	tanh: sameTanh,
 	log: sameLog,
 	log2: sameLog2,
-	pow: samePow,
 	hypot: sameHypot,
+	// (Powers: see pow.)
 } as const;
 type Name = keyof typeof SAME;
 let depth = 0;
+// A POWER: these sums' while a game is staged, the browser's own while the
+// picture is drawn. Asked for by name, never as Math.pow: the build writes
+// Math.pow(a, b) as a ** b, which nothing can stand in for - the game as
+// shipped was staged with each browser's own powers (till 2026-12-22).
+export const pow = (x: number, y: number): number =>
+	depth > 0 ? samePow(x, y) : Math.pow(x, y);
 const own = new Map<Name, (typeof Math)[Name]>();
 export const sameEverywhere = <T>(f: () => T): T => {
 	if (depth === 0) {
