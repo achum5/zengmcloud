@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1828,
+		date: "2026-12-22",
+		text: "In Today's Games beside a live game, what's going on in each one (\"MIA back from 20 down\") is shown in full, and every box is laid out the same way.",
+	},
+	{
 		n: 1827,
 		date: "2026-12-22",
 		text: "Hair and beards on 3D heads no longer glitch. Beards wrap the jaw in one piece with no slits or jagged chunks, short hair is smooth instead of speckled and patchy, and long hair doesn't turn gray from the side. That goes for close-ups, players far off, and the lighter heads phones use.",
