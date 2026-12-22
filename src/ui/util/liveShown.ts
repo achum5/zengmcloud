@@ -13,10 +13,13 @@ export type LiveShown = { gid: number; score: LiveScore };
 
 export const asShown = (
 	games: MpLiveGame[],
-	shown: LiveShown | undefined,
-): MpLiveGame[] =>
-	shown && games.some(({ gid }) => gid === shown.gid)
-		? games.map((game) =>
-				game.gid === shown.gid ? { ...game, score: shown.score } : game,
-			)
+	shown: readonly LiveShown[],
+): MpLiveGame[] => {
+	const scoreOf = (gid: number) => shown.find((one) => one.gid === gid)?.score;
+	return games.some(({ gid }) => scoreOf(gid))
+		? games.map((game) => {
+				const score = scoreOf(game.gid);
+				return score ? { ...game, score } : game;
+			})
 		: games;
+};

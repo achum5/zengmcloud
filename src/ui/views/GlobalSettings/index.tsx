@@ -20,7 +20,6 @@ import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, localActions } from "../../util/local.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import { copyLog, logParts } from "../LiveGame/court3d/runLog.ts";
-import { fastStart } from "../LiveGame/court3d/fastStart.ts";
 import { twoGames } from "../LiveGame/court3d/severalGames.ts";
 import { coarseHere } from "../LiveGame/court3d/here.ts";
 import {
@@ -71,11 +70,10 @@ const Court3DLog = () => {
 	);
 };
 
-// What of the 3D is on trial, on this phone: a game's faster start (see
-// fastStart.ts), two games at once (see severalGames.ts) - by the log they
-// are judged by, and on or off as they are tapped.
+// What of the 3D is on trial, on this phone: two games at once (see
+// severalGames.ts) - by the log it is judged by, and on or off as it is
+// tapped.
 const COURT_3D_TRIALS = [
-	{ id: "fastStart", label: "Faster 3D Start (Test)", trial: fastStart },
 	{ id: "twoGames", label: "Two 3D Games at Once (Test)", trial: twoGames },
 ] as const;
 const Court3DTrial = ({

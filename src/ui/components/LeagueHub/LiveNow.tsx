@@ -13,6 +13,7 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { watchHereUrl } from "../../util/watchedHere.ts";
 import type { AllLive } from "../../views/LiveGame/AllLive.tsx";
 import { LivePicture } from "../../views/LiveGame/index.tsx";
+import { SideGames } from "../../views/LiveGame/SideGames.tsx";
 import { Excitement } from "../Excitement.tsx";
 import {
 	lastName,
@@ -190,6 +191,7 @@ export const LiveNow = ({
 					season={season}
 				/>
 			)}
+			{watching ? <SideGames side={all.sides} onPick={all.pick} /> : null}
 			<div className="hub-live-under">
 				<button
 					type="button"

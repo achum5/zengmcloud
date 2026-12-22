@@ -28,11 +28,6 @@ import {
 	type CameraTweak,
 } from "./court3d/cameraSetting.ts";
 import { backMost, lensOf, SPOT_NAMES, standOf } from "./court3d/cameraView.ts";
-import {
-	fastStartOffered,
-	setFastStart,
-	useFastStart,
-} from "./court3d/fastStart.ts";
 import { setPacing, usePacing } from "./court3d/pacing.ts";
 import { COURT3D_SPEEDS } from "./court3d/setting.ts";
 import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
@@ -183,7 +178,6 @@ const WatchMenu = ({
 	// Whole possessions, or on to the last seconds before the action (see
 	// pacing.ts) - read by the court as it draws.
 	const { whole } = usePacing();
-	const fastStart = useFastStart();
 
 	const close = () => {
 		setOpen(false);
@@ -635,25 +629,6 @@ const WatchMenu = ({
 						)
 					: null}
 				{broadcast && tvTeam ? row("tv", "Broadcast", tvTeam.abbrev) : null}
-				{basketball && (keyPlays || fixedSpeed) && fastStartOffered() ? (
-					<label
-						className="watch-menu-row watch-menu-field watch-menu-split"
-						title="From the next game opened"
-					>
-						<span className="watch-menu-name">Faster start (test)</span>
-						<span className="form-switch d-flex">
-							<input
-								type="checkbox"
-								role="switch"
-								className="form-check-input m-0"
-								checked={fastStart}
-								onChange={(e) => {
-									setFastStart(e.target.checked);
-								}}
-							/>
-						</span>
-					</label>
-				) : null}
 			</>
 		);
 	}

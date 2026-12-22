@@ -2863,6 +2863,45 @@ tr.table-warning:hover > td {
 	color: var(--bs-secondary-color);
 	font-size: 0.75rem;
 }
+// (The other games in 3D at the same time: LiveGame/SideGames.tsx. Under the
+// picture: across it on a wide screen, as wide as it on any other.)
+.live-sides {
+	display: grid;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+	@include media-breakpoint-up(lg) {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+.live-side {
+	position: relative;
+	overflow: hidden;
+	aspect-ratio: 4 / 3;
+	border-radius: var(--bs-border-radius);
+	background-color: #040406;
+}
+.live-side-pick {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+.live-side-coming {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: #040406;
+	.live-score {
+		border: 0;
+		color: #fff;
+	}
+}
 // (Over the 2D court full size, which carries no score of its own.)
 .live-all-score {
 	position: absolute;

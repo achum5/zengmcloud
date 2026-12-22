@@ -28,6 +28,7 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { toWorker } from "../../util/toWorker.ts";
 import { watchedHere } from "../../util/watchedHere.ts";
 import { setWatchedNext } from "./court3d/aheadAsk.ts";
+import { useSideGames, type SideGames } from "./SideGames.tsx";
 
 // THE LIVE GAMES ON TODAY'S PAGE: every game on now, and one picture that goes
 // to whichever is worth watching (common/liveDirector.ts). Each one gone to is
@@ -53,6 +54,8 @@ export type AllLive = {
 	reload: () => Promise<void>;
 	// The picture full size: kept so from one game to the next.
 	big: { current: boolean };
+	// Those in 3D beside it.
+	sides: SideGames;
 };
 
 const TICK_MS = 1000;
@@ -79,6 +82,9 @@ export const useAllLive = ({
 	const [game, setGame] = useState<View<"liveGame"> | undefined>();
 	const gameRef = useRef(game);
 	gameRef.current = game;
+	const sides = useSideGames(watching, game?.initialBoxScore?.gid);
+	const sidesRef = useRef(sides);
+	sidesRef.current = sides;
 	// (Tapped before the picture was up.)
 	const wanted = useRef<number | undefined>(undefined);
 	const tried = useRef<number | undefined>(undefined);
@@ -203,18 +209,18 @@ export const useAllLive = ({
 				}
 				return;
 			}
-			// The one on, then the likeliest to be gone to: built in 3D in that
-			// order, whenever there is no 3D picture up.
+			// The one on, those beside it, then the likeliest to be gone to:
+			// built in 3D in that order, whenever there is no 3D picture up.
 			const on = mpLiveBroadcast?.gid;
-			const key = `${on} ${games.length}`;
+			const beside = sidesRef.current.gids;
+			const rank = (gid: number) =>
+				gid === on ? 0 : beside.includes(gid) ? 1 : 2;
+			const key = `${on} ${beside.join(",")} ${games.length}`;
 			if (key !== built) {
 				built = key;
 				setWatchedNext(
 					games
-						.toSorted(
-							(a, b) =>
-								Number(b.gid === on) - Number(a.gid === on) || b.heat - a.heat,
-						)
+						.toSorted((a, b) => rank(a.gid) - rank(b.gid) || b.heat - a.heat)
 						.map(({ gid }) => gid),
 				);
 			}
@@ -301,8 +307,19 @@ export const useAllLive = ({
 		});
 	}, []);
 	return useMemo(
-		() => ({ gid, game, auto, setAuto, pick, reload, show, toPage, big }),
-		[auto, game, gid, pick, reload, show, toPage],
+		() => ({
+			gid,
+			game,
+			auto,
+			setAuto,
+			pick,
+			reload,
+			show,
+			toPage,
+			big,
+			sides,
+		}),
+		[auto, game, gid, pick, reload, show, sides, toPage],
 	);
 };
 
