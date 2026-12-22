@@ -15575,20 +15575,25 @@ const holdAsMoved = (
 		st.grip !== undefined
 			? poseOf({ ...st, grip: undefined, holding: true })
 			: q;
-	const now = holdBall(body, pose, st.anim, false, st.mirror === true);
-	const f = st.from;
+	return heldThrough(body, pose, st, 1);
+};
+// The ball in his hands as a move has it, eased out of the way the one before
+// had it - and that out of the one before it: his legs changing part way into
+// a pass, what he is easing out of is the pass itself, his hands still on
+// their way to it from where he held it.
+const heldThrough = (
+	body: Body,
+	pose: Pose,
+	x: Pick<PlayerState, "anim" | "mirror" | "from">,
+	share: number,
+): { sk: Skeleton; ball: V3 } => {
+	const now = holdBall(body, pose, x.anim, false, x.mirror === true);
+	const f = x.from;
 	const w = f ? (f.arms ?? f.w) : 0;
-	const a = f ? gripOf(f.anim) : undefined;
-	const b = gripOf(st.anim);
-	if (
-		!f ||
-		w <= 0 ||
-		!f.held ||
-		(a === b && (f.mirror === true) === (st.mirror === true))
-	) {
+	if (!f || !f.held || share * w <= 0.005 || !gripChanges(x)) {
 		return now;
 	}
-	const was = holdBall(body, pose, f.anim, false, f.mirror === true);
+	const was = heldThrough(body, pose, f, share * w);
 	return {
 		sk: {
 			...now.sk,
@@ -15601,6 +15606,22 @@ const holdAsMoved = (
 			u: now.ball.u + (was.ball.u - now.ball.u) * w,
 		},
 	};
+};
+// Held another way, or in the other hand, in any of the moves he is still
+// easing out of.
+const gripChanges = (
+	x: Pick<PlayerState, "anim" | "mirror" | "from">,
+): boolean => {
+	const grip = gripOf(x.anim);
+	for (let f = x.from; f?.held && (f.arms ?? f.w) > 0; f = f.from) {
+		if (
+			gripOf(f.anim) !== grip ||
+			(f.mirror === true) !== (x.mirror === true)
+		) {
+			return true;
+		}
+	}
+	return false;
 };
 
 // Up for the tip, as high as his own reach needs to get his hand to the

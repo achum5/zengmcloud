@@ -1,3 +1,4 @@
+import { whenShows } from "../../../../common/scoreBug.ts";
 import type { ScoreBugPiece, ScoreBugShow } from "../../../../common/types.ts";
 
 // LETTERING FITTED TO ITS ROOM, the way a broadcast's graphics do it: a
@@ -348,16 +349,17 @@ export const priorityOf = (show: ScoreBugShow) => PRIORITY[show];
 type Neighbor = { el: HTMLElement; ink: Rect; size: number; prio: number };
 
 const pieceOf = (el: HTMLElement) => el.closest<HTMLElement>("[data-piece]");
+const STATES = [false, true].flatMap((away) =>
+	[false, true].flatMap((home) =>
+		[false, true].map((shot) => ({ away, home, shot })),
+	),
+);
 // (Two pieces never shown at once - the records, and the timeouts in their
 // place once a side is in the bonus.)
 const together = (a: HTMLElement, b: HTMLElement) => {
 	const wa = pieceOf(a)?.dataset.when;
 	const wb = pieceOf(b)?.dataset.when;
-	return (
-		wa === undefined ||
-		wb === undefined ||
-		(wa === "noBonus") === (wb === "noBonus")
-	);
+	return STATES.some((now) => whenShows(wa, now) && whenShows(wb, now));
 };
 const sizeOf = (el: HTMLElement) =>
 	Number.parseFloat(getComputedStyle(el).fontSize) || 0;
