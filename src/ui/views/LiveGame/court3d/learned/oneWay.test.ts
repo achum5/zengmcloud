@@ -60,7 +60,7 @@ test("fewer men on the run are brought to a stop or turned about", () => {
 		let all = 0;
 		const nets = { ...N, settings: { ...N.settings, oneWay, goOnW: 0 } };
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 12; seed++) {
+			for (let seed = 1; seed <= 60; seed++) {
 				const { frames } = playLearned(nets, c.start, c.result, q * 37 + seed);
 				const step = (f: number, k: number) =>
 					frames[f]!.xy[k]! - frames[f - 1]!.xy[k]!;
@@ -85,7 +85,7 @@ test("fewer men on the run are brought to a stop or turned about", () => {
 	};
 	const [before, now] = [stopped(0), stopped(1)];
 	expect(now).toBeLessThan(0.95 * before);
-}, 240_000);
+}, 600_000);
 
 test("a man on the move has his key laid on from the way he is going", () => {
 	for (const left of [1.5, 3, 5]) {

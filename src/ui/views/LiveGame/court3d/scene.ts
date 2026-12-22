@@ -4837,10 +4837,6 @@ export const floorBoardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 // but for now and then.
 const ARENA_RIG: Rig = { back: 60, high: 22, slide: 0.5, upright: false };
 const WIDE_PAN_LEAST = 3500;
-// (The tip's look from the floor: a squarer picture's narrower, and how far
-// down it the two men's faces are - over the score bug.)
-const TIP_NARROW = 0.86;
-const TIP_SIT = 0.36;
 // In a gym (a scrimmage in the team's own - see teamDay/gymGame.ts): no
 // stands to look round, and nothing past its walls - the looks from in it.
 // The whole of it from high in its corner, by its near wall and its doors,
@@ -4868,29 +4864,10 @@ export const arenaAim = (
 	// by then, and held there.)
 	const t1 = Math.min(s.t1, tl.end);
 	const u = Math.min(1, Math.max(0, (t - s.t0) / Math.max(1, t1 - s.t0)));
-	// The game's opening tip: down on the floor with the two who will jump
-	// for it (see tipOff.ts) - or, not to be had, high over the middle of the
-	// floor, in on the circle, easing out for the toss.
-	const tip = tipView(tl, t);
-	if (tip) {
-		return {
-			shot: {
-				...tip.look,
-				width: narrow ? tip.width * TIP_NARROW : tip.width,
-				sit: TIP_SIT,
-			},
-			rig: { ...REPLAY_RIG, at: tip.at },
-		};
-	}
-	if (s.kind === "circle") {
-		return {
-			shot: {
-				x: COURT_W / 2,
-				width: (narrow ? 58 : 66) + 10 * u,
-				y: COURT_H / 2 + 1,
-			},
-			rig: MAIN_RIG,
-		};
+	// The game's opening tip: down on the floor with them (see tipOff.ts).
+	if (s.kind === "tip") {
+		const { at, shot } = tipView(tl, s, t, narrow);
+		return { shot, rig: { ...REPLAY_RIG, at } };
 	}
 	const huddle = s.kind === "wide" ? huddleOf(tl, s.t0) : undefined;
 	if (huddle !== undefined) {
@@ -4949,11 +4926,8 @@ export const arenaKindAt = (
 	if (!s) {
 		return undefined;
 	}
-	if (s.kind === "circle" || tipView(tl, t)) {
-		return "tip";
-	}
 	if (s.kind !== "wide") {
-		return "crowd";
+		return s.kind;
 	}
 	return huddleOf(tl, s.t0) === undefined ? "building" : "huddle";
 };
