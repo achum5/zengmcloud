@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1701,
+		n: 1702,
 		date: "2026-12-22",
 		text: "3D games: passes go around, over or under a defender instead of straight past his chest. The passer reaches the ball out to the open side and throws it from there with one hand, the teammate takes it on the side away from his man, and when neither side is open the ball goes up over the top. Overhead passes thrown on the run now always leave from above the passer's head.",
+	},
+	{
+		n: 1701,
+		date: "2026-12-22",
+		text: "3D comes up sooner again: every phone was working out the players' far-away bodies for itself before its first 3D picture, a second or two of waiting each time.",
 	},
 	{
 		n: 1700,
