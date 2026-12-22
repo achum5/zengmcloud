@@ -35,8 +35,8 @@ import {
 import classicDaysLeft from "../game/classicDaysLeft.ts";
 import { DAILY_KEYS, projectedAt } from "../player/dailyProgs.ts";
 import {
-	PLAYOFFS_MIDDLE_STEP,
-	REGULAR_SEASON_END_STEP,
+	playoffsMiddleStep,
+	regularSeasonEndStep,
 } from "../player/dailyProgsLeague.ts";
 import getNumPlayoffTeams from "../season/getNumPlayoffTeams.ts";
 import {
@@ -453,11 +453,10 @@ const restOfSeasonLines = (year: DailyProgYear, r: MinimalPlayerRatings) => {
 	const key = `${year.step}:${year.dice}:${DAILY_KEYS.map((k) => (r as any)[k]).join(",")}:${r.pos}`;
 	let kept = restOfSeason.get(year);
 	if (kept?.key !== key) {
-		const playoffStep = Math.max(year.step, PLAYOFFS_MIDDLE_STEP);
+		const seasonEndStep = regularSeasonEndStep(year);
+		const playoffStep = Math.max(year.step, playoffsMiddleStep(year));
 		const restStep =
-			year.step < REGULAR_SEASON_END_STEP
-				? (year.step + REGULAR_SEASON_END_STEP) / 2
-				: playoffStep;
+			year.step < seasonEndStep ? (year.step + seasonEndStep) / 2 : playoffStep;
 		const lineAt = (step: number) =>
 			playerLine(projectedAt(year, r, step) as unknown as ValueRatings, r.pos);
 		kept = {

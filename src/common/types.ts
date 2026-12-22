@@ -2970,8 +2970,7 @@ export type DailyProgYear = {
 	season: number;
 	age: number;
 	coachingLevel: number;
-	// Steps of the year done: 0 at preseason, YEAR_STEPS at the end of the
-	// playoffs.
+	// Steps of the year done: 0 at preseason, YEAR_STEPS at its end.
 	step: number;
 	// The ratings the year started from, in dailyProgs.ts DAILY_KEYS order.
 	// An edit to the row during the year (an injury's loss, God Mode) moves
@@ -2994,6 +2993,10 @@ export type DailyProgYear = {
 	// The dice's variance at preseason (dailyProgs.ts START_DICE_VARIANCE).
 	// Absent on years begun before 2026-12-18, which go on as they began.
 	startVariance?: number;
+	// When the year ends: with the regular season (dailyProgsLeague.ts THE
+	// YEAR'S CLOCK). Absent on years begun before 2026-12-22, which go on to
+	// the end of the playoffs as they began.
+	ends?: "regularSeason";
 };
 
 // A season's ratings day by day, with daily progs (common/ratingsLog.ts):
