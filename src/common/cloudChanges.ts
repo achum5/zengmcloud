@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1678,
+		date: "2026-12-22",
+		text: "Every city in the game now has its own flyover at the start of 3D games: 40 more around the world, with the Eiffel Tower, Tower Bridge, the Colosseum, the pyramids, Christ the Redeemer, the Sydney Opera House, Marina Bay, Tokyo Tower with Mount Fuji behind it and so on, down to McMurdo Station under Mount Erebus. A made-up team near one of the cities gets that city's.",
+	},
+	{
 		n: 1677,
 		date: "2026-12-22",
 		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
