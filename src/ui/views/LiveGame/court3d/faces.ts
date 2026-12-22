@@ -13,6 +13,7 @@ import { memoryShort, whenMemoryEases } from "./memory.ts";
 import {
 	CAPS,
 	faceSvg,
+	noLineOf,
 	NONE,
 	overridesOf,
 	TILE,
@@ -168,7 +169,7 @@ const faceSprite = async (
 	const SCALE = spriteScale();
 	const { canvas, pen: ctx } = await facePainted(
 		face,
-		overridesOf(face, colors, capOn),
+		noLineOf(face, overridesOf(face, colors, capOn), capOn),
 		Math.round(CROP.w * SCALE),
 		Math.round(CROP.h * SCALE),
 		[CROP.x, CROP.y, CROP.w, CROP.h],

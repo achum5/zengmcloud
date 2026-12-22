@@ -260,6 +260,28 @@ const eyeOpen = (s: string, id: string) => {
 		);
 	return unlined(t);
 };
+// HOW HIS FACE IS DRAWN FLAT (see faces.ts faceSprite), till his head with
+// depth is in: as faces.js draws it, but no line round his head, his ears or
+// his hair - none round the rest of him, nor round his head with depth.
+const NO_LINE = ["head", "ear", "hair", "hairBg"] as const;
+export const noLineOf = (
+	face: FaceConfig,
+	base: Record<string, unknown>,
+	capOn: boolean,
+) => {
+	const o = { ...base };
+	for (const name of NO_LINE) {
+		const id = face[name]?.id ?? "none";
+		// (Under a cap, faces.js cuts his hair to fit by its id: his own.)
+		if (
+			id !== "none" &&
+			!(name === "hair" && capOn && CAPS.has(face.accessories?.id))
+		) {
+			o[name] = { ...(base[name] as object | undefined), id: lookId(name, id) };
+		}
+	}
+	return o;
+};
 const lookOf = (
 	face: FaceConfig,
 	base: Record<string, unknown>,

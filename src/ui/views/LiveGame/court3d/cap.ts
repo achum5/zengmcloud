@@ -23,7 +23,6 @@ export const capOf = (colors: [string, string, string] | undefined): Cap => ({
 });
 
 type P2 = { x: number; y: number };
-const INK = "#17120f";
 
 // Darker (f < 0) or lighter (f > 0).
 const tone = (c: string, f: number): string => {
@@ -67,7 +66,6 @@ export const capSide = (
 	r: number,
 	turn: 1 | -1,
 	cap: Cap,
-	ink: number,
 ) => {
 	const P = (u: number, v: number): P2 => ({
 		x: c.x + turn * u * r,
@@ -93,13 +91,6 @@ export const capSide = (
 		P(1.3, -0.44),
 		P(0.88, -0.5),
 	]);
-	if (ink > 0) {
-		ctx.strokeStyle = INK;
-		ctx.lineJoin = "round";
-		ctx.lineWidth = ink * 2;
-		ctx.stroke(crown);
-		ctx.stroke(peak);
-	}
 	ctx.fillStyle = tone(cap.crown, -0.22);
 	ctx.fill(peak);
 	ctx.fillStyle = cap.crown;
@@ -160,7 +151,6 @@ export const capBack = (
 	y: number,
 	r: number,
 	cap: Cap,
-	ink: number,
 	side = 0,
 	turn = 1,
 ) => {
@@ -179,12 +169,6 @@ export const capBack = (
 	);
 	crown.quadraticCurveTo(x, band + r * 0.16, x - r * 1.06, band);
 	crown.closePath();
-	if (ink > 0) {
-		ctx.strokeStyle = INK;
-		ctx.lineJoin = "round";
-		ctx.lineWidth = ink * 2;
-		ctx.stroke(crown);
-	}
 	ctx.fillStyle = cap.panel;
 	ctx.fill(crown);
 	cutTo(ctx, [crown], { x, y, reach: r * 2.5 }, (g) => {
