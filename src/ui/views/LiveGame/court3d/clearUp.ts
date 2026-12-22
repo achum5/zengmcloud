@@ -18,13 +18,35 @@ const setAside = (mb: number): ArrayBuffer => {
 		o: { maxByteLength: number },
 	) => ArrayBuffer)(bytes, { maxByteLength: bytes + 2 ** 16 });
 };
-export const clearUp = () => {
+// (Trials, this branch's only: which of them, set by the workflow.)
+export const TIDY_BUILDER: string = "old";
+export const TIDY_PAGE: string = "old";
+const small = (n: number) => {
+	for (let i = 0; i < n; i++) {
+		setAside(4);
+	}
+};
+const holding = () => {
+	const h = setAside(HELD_MB);
+	small(50);
+	return h.byteLength;
+};
+export const clearUp = (how: string) => {
+	if (how === "none") {
+		return;
+	}
 	// (One that can grow: room for it kept, never written to - an older
 	// Safari's others are filled with noughts.)
 	if (!("resize" in ArrayBuffer.prototype)) {
 		return;
 	}
 	try {
+		if (how === "new") {
+			if (holding() > 0) {
+				small(50);
+			}
+			return;
+		}
 		const first = setAside(HELD_MB);
 		const next = setAside(HELD_MB);
 		// (The first held till the next is had.)

@@ -22,8 +22,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [1, 2, 3, 4]
+        run: [1, 2, 3]
         os: [ubuntu-latest]
+        v: [none-none, none-old, none-new, new-new, whole-none]
     env:
       SPORT: basketball
     steps:
@@ -35,6 +36,12 @@ jobs:
         with:
           node-version: "24.x"
       - run: pnpm install
+      - run: |
+          V=${{ matrix.v }}; B=${V%-*}; P=${V#*-}
+          D=src/ui/views/LiveGame/court3d
+          if [ $B = whole ]; then sed -i 's/^const BUILDS_BESIDE: boolean = true;/const BUILDS_BESIDE: boolean = false;/' $D/Court3D.tsx; B=none; fi
+          sed -i "s/^export const TIDY_BUILDER: string = .*/export const TIDY_BUILDER: string = \"$B\";/; s/^export const TIDY_PAGE: string = .*/export const TIDY_PAGE: string = \"$P\";/" $D/clearUp.ts
+          git diff | cat
       - run: node --run build > /tmp/build.log 2>&1 || true
       - run: |
           mkdir -p /tmp/gate
@@ -47,5 +54,5 @@ jobs:
           tail -20 /tmp/gate/gate.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: gate-${{ matrix.os }}-${{ matrix.run }}
+          name: gate-${{ matrix.v }}-${{ matrix.run }}
           path: /tmp/gate

@@ -1,4 +1,4 @@
-import { clearUp } from "./clearUp.ts";
+import { clearUp, TIDY_PAGE } from "./clearUp.ts";
 import { coarseHere, safariHere, workerScript } from "./here.ts";
 import { PHONE_TAB_MB } from "./phoneBudget.ts";
 import {
@@ -283,7 +283,7 @@ const tidyPage = () => {
 	const now = performance.now();
 	if (tidyNow() && now - tidiedAt >= TIDY_MS) {
 		tidiedAt = now;
-		clearUp();
+		clearUp(TIDY_PAGE);
 	}
 };
 export const pagePlaying = (): (() => void) => {

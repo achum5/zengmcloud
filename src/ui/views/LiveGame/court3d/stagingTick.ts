@@ -1,4 +1,4 @@
-import { clearUp } from "./clearUp.ts";
+import { clearUp, TIDY_BUILDER } from "./clearUp.ts";
 
 // A WORKER STAGING A GAME SAYS, EVERY SECOND OR SO, THAT IT IS STILL AT IT
 // (see stager.ts) - so the page waiting on it can tell a phone slowly
@@ -34,7 +34,7 @@ export const stagingBeat = () => {
 		last = now;
 		hook();
 		if (tidy) {
-			clearUp();
+			clearUp(TIDY_BUILDER);
 		}
 	}
 };
