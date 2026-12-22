@@ -181,6 +181,8 @@ describe("3D: a game staged a period at a time", () => {
 	const { events, players } = fakeGame("kept-parts", 50);
 	// (The baskets kept at the one end, as the whole game staged in one
 	// piece has them: see halftime.test.ts.)
+	// (Each test's game is one of its own, by its gid: one still watched is the
+	// one asked for again - see stageCourt.ts watchedNow.)
 	const input = {
 		events,
 		players,
@@ -590,7 +592,7 @@ describe("3D: a game staged a period at a time", () => {
 		StagingWorker.fresh = true;
 		const parts = partsOf(events);
 		StagingWorker.slow = { from: parts[1]!.from, ms: 2600 };
-		const gid = 33;
+		const gid = 133;
 		const seen: Staged[] = [];
 		await stageCourt({ ...input, gid, handOn: true } as typeof input, {
 			more: (tl) => seen.push(tl),
@@ -602,6 +604,34 @@ describe("3D: a game staged a period at a time", () => {
 			parts.map((part) => part.from),
 		);
 		assert.strictEqual(new Set(StagingWorker.by).size, 2);
+	}, 60_000);
+
+	test("side by side: jumped on to a part begun already, that part gone on with, not staged again", async () => {
+		StagingWorker.fresh = true;
+		StagingWorker.finishMs = 600;
+		const parts = partsOf(events);
+		const gid = 134;
+		const want = { at: 0 };
+		const seen: Staged[] = [];
+		await stageCourt({ ...input, gid, handOn: true } as typeof input, {
+			more: (tl) => seen.push(tl),
+			wants: () => want,
+		});
+		await until(() => askedFor(gid).includes(parts[3]!.from));
+		// (The one before it still on its way.)
+		assert.strictEqual(seen.length, 1);
+		want.at = 3;
+		stagingWantsMore();
+		await until(
+			() =>
+				seen.length > 0 && seen.at(-1)!.beats.at(-1)!.i >= parts.at(-1)!.from,
+		);
+		assert.deepEqual(
+			askedFor(gid),
+			parts.map((part) => part.from),
+		);
+		// (A picture of the game of its own, from that part.)
+		assert.isDefined(seen[1]!.from);
 	}, 60_000);
 
 	// (A phone: nothing staged till its page's own start is over - see
@@ -625,7 +655,7 @@ describe("3D: a game staged a period at a time", () => {
 	// before it left out - and gone back to (a replay's rewind), the game
 	// staged afresh from there.
 	test("jumped on: the part jumped to staged first, the ones before left out", async () => {
-		const gid = 26;
+		const gid = 126;
 		const parts = partsOf(events);
 		const n = parts.length;
 		assert.isAbove(n, 2);

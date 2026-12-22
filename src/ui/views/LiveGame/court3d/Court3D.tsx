@@ -68,6 +68,7 @@ import {
 import { clipLean } from "./detail.ts";
 import {
 	pagePlaying,
+	nothingUpYet,
 	pageStarting,
 	startFirstHere,
 	stageCourt,
@@ -2064,7 +2065,12 @@ const useBuiltFirst = (
 			};
 		}
 		setSt({ gid, at: 0 });
-		const up = courtUp(gid);
+		const theCourtUp = courtUp(gid);
+		const somethingUp = nothingUpYet();
+		const up = () => {
+			theCourtUp();
+			somethingUp();
+		};
 		// (Other games on the page with it: see buildFirst.ts.)
 		const inLine = joinBuildLine(gid, ac.signal);
 		const parts = partsOf(input.events);
