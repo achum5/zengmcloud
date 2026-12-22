@@ -172,6 +172,47 @@ describe("street clothes sat down", () => {
 			}
 			return best;
 		};
+		// How far in from its open edges T is at its nearest place to point q
+		// of P (heights), looked for over each face near it.
+		const hemBy = (P: Float32Array, T: number[], q: number) => {
+			const near = (p: number) =>
+				Math.hypot(
+					P[p * 3]! - P[q * 3]!,
+					P[p * 3 + 1]! - P[q * 3 + 1]!,
+					P[p * 3 + 2]! - P[q * 3 + 2]!,
+				) <
+				0.08 * H;
+			const hem = (p: number) => s.face[(p - from) * 4 + 2]! / 1e5;
+			const N = 24;
+			let best = Infinity;
+			let at = 0;
+			for (let k = 0; k < T.length; k += 3) {
+				const [a, b, c] = [T[k]!, T[k + 1]!, T[k + 2]!];
+				if (!near(a)) {
+					continue;
+				}
+				for (let i = 0; i <= N; i++) {
+					for (let j = 0; i + j <= N; j++) {
+						const [u, v] = [i / N, j / N];
+						const w = 1 - u - v;
+						let d = 0;
+						for (let n = 0; n < 3; n++) {
+							d +=
+								(P[a * 3 + n]! * u +
+									P[b * 3 + n]! * v +
+									P[c * 3 + n]! * w -
+									P[q * 3 + n]!) **
+								2;
+						}
+						if (d < best) {
+							best = d;
+							at = hem(a) * u + hem(b) * v + hem(c) * w;
+						}
+					}
+				}
+			}
+			return at;
+		};
 		// Whether point q of P is out of the tube of T round him: a level
 		// ray from it out each of 8 ways crosses it an even number of times
 		// (none, or in and out of a fold) most ways. (The top's nearest
@@ -282,7 +323,9 @@ describe("street clothes sat down", () => {
 						}
 						// (Its nearest of the top not at its hem: the hem gone up
 						// off it is not through it.)
-						const fromHem = s.face[(at - from) * 4 + 2]! / 1e5;
+						// (Nearest on its cloth, not just of its points: far
+						// apart along a hem, the nearest one can be up in off it.)
+						const fromHem = hemBy(P, TT, q);
 						if (
 							Math.sqrt(best) < 0.03 * H &&
 							past > 0 &&
