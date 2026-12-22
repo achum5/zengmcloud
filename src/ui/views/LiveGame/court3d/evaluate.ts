@@ -30,6 +30,7 @@ import type {
 } from "./director.ts";
 import {
 	chestOn,
+	chestOut,
 	chestUp,
 	loadFromSamples,
 	pushOf,
@@ -403,10 +404,13 @@ export type PlayerState = {
 	hold?: HoldOn;
 	// Whom his hands are at work on, and where on him (see embrace.ts).
 	tends?: Tended;
-	// A hand of his that would be inside another man's body drawn back off
-	// it, toward his shoulder: by this much (in his own frame, in steps of
-	// HANDS_OFF_STEP feet - see handsOff.ts).
-	handsOff?: { R?: [number, number, number]; L?: [number, number, number] };
+	// An arm of his that would be inside another man's body kept off it: how
+	// far its elbow and its hand go (three each, in his own frame, in steps
+	// of HANDS_OFF_STEP feet - see handsOff.ts).
+	handsOff?: {
+		R?: [number, number, number, number, number, number];
+		L?: [number, number, number, number, number, number];
+	};
 	// The ball his, how far it and his hands on it go to be off the men of
 	// theirs up on him (in his own frame, in steps of KEEP_STEP feet - see
 	// keepBall.ts, keepAt).
@@ -848,6 +852,7 @@ type LenAt = {
 // staging tried and let go stayed till their turn in it came round: a few
 // megabytes more at the top of a part.)
 const MOVE_KEEP = 4096;
+const moveMemos: { forget: (k: Move) => void }[] = [];
 class MoveMemo<V> {
 	private readonly m = new WeakMap<Move, V>();
 	private readonly ring: (WeakRef<Move> | undefined)[] = [];
@@ -856,9 +861,19 @@ class MoveMemo<V> {
 	private readonly out: ((was: V) => void) | undefined;
 	constructor(out?: (was: V) => void) {
 		this.out = out;
+		moveMemos.push(this);
 	}
 	get(k: Move): V | undefined {
 		return this.m.get(k);
+	}
+	forget(k: Move): void {
+		if (this.out) {
+			const was = this.m.get(k);
+			if (was !== undefined) {
+				this.out(was);
+			}
+		}
+		this.m.delete(k);
 	}
 	set(k: Move, v: V): void {
 		const out = this.out;
@@ -1777,6 +1792,21 @@ const sepOf = (list: Sep[], t: number): boolean => {
 	catmullRom(dy, i, u);
 	offY = crAt;
 	return true;
+};
+// How far over all of these have him at t, written into `out`.
+export const asideTo = (
+	nudges: Track["nudges"],
+	sep: Sep[],
+	t: number,
+	out: Pt,
+): void => {
+	const nudged = nudgeOf(nudges, t);
+	out.x = nudged ? offX : 0;
+	out.y = nudged ? offY : 0;
+	if (sepOf(sep, t)) {
+		out.x += offX;
+		out.y += offY;
+	}
 };
 const keptOff = (list: Sep[], s: Spot, t: number): Spot => {
 	// (Its own: nudgedAt's, new for this - moved over, not copied.)
@@ -3885,6 +3915,16 @@ const forgetSteps = (tr: Track) => {
 	bareSteps.delete(tr);
 	tuckSteps.delete(tr);
 	tuckCurves.delete(tr);
+};
+// (All that is kept of each man's runs: see director.ts's KEPT OF HIS RUNS.)
+export const forgetRuns = (tracks: Iterable<Track>) => {
+	for (const tr of tracks) {
+		for (const mv of tr.moves) {
+			for (const memo of moveMemos) {
+				memo.forget(mv);
+			}
+		}
+	}
 };
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
@@ -8986,8 +9026,8 @@ const keptStates = new WeakMap<PlayerState, PlayerState>();
 // A man at a step (h, ROOM_STEP's) as the things eased through the steps
 // see him (see handsOff.ts): as he is bare at it (see bareAtStep - worked
 // out already, for his arms drawn in off the men round him), his arms drawn
-// in as they are there, the ball he has kept off the men on him - not his
-// feet worked out under him (see plainNow).
+// in as they are there, on the beat of his steps, the ball he has kept off
+// the men on him - not his feet worked out under him (see plainNow).
 export const evalStep = (
 	tl: CourtTimeline,
 	pid: number,
@@ -9000,6 +9040,32 @@ export const evalStep = (
 	let st = bareAtStep(tl, tr, h).st;
 	if (!st.shown) {
 		return st;
+	}
+	// (His arms swung in time with his own steps, his own way of carrying
+	// them - as plainNow has them: swung to where they are not, they are
+	// kept off a man they are not at.)
+	const style = ownStyleOf(tl, pid);
+	if (style) {
+		st = { ...st, style };
+	}
+	const striding = STEP_KINDS[st.anim] !== undefined;
+	if ((striding || st.from) && !feetAct(tr, h)) {
+		const beat = beatAlone(tl, tr, h);
+		if (beat !== undefined) {
+			st = {
+				...st,
+				...(striding ? { phase: beat } : {}),
+				...(st.from
+					? {
+							from: onBeat(
+								st.from,
+								beat,
+								striding ? st.mirror === true : undefined,
+							),
+						}
+					: {}),
+			};
+		}
 	}
 	const w = tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
 	if (w[0] > 0 || w[1] > 0) {
@@ -9838,13 +9904,22 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	if (plan) {
 		return plan;
 	}
-	const start = runT0(tr, 0);
-	const end = runT1(tr, runCount(tr) - 1);
+	// (No further back, or on, than a part joined live is his: see
+	// CourtTimeline's liveJoins.)
+	const start = Math.max(runT0(tr, 0), tl.liveJoins?.from ?? -Infinity);
+	const end = Math.min(
+		runT1(tr, runCount(tr) - 1),
+		tl.liveJoins?.to ?? Infinity,
+	);
 	const on: [number, number][] = [];
 	tr.shown.forEach(([w, shown], k) => {
 		const a = Math.max(start, w);
 		const b = Math.min(end, tr.shown[k + 1]?.[0] ?? end);
-		if (shown && b > a) {
+		// (On over a live join: said again there, still on the floor.)
+		const last = on.at(-1);
+		if (last && last[1] === w && tl.liveJoins?.at.includes(w) && shown) {
+			last[1] = b;
+		} else if (shown && b > a) {
 			on.push([a, b]);
 		}
 	});
@@ -10060,9 +10135,35 @@ const keptSteps = (
 		return false;
 	}
 	const span = plan.spans[k]!;
-	const key = `${span.t0}|${span.t1}`;
-	for (const part of tl.keptSteps) {
-		const his = part.get(tr.pid);
+	const feet = keptIn(tl, tr.pid, span.t0, span.t1);
+	if (!feet) {
+		return false;
+	}
+	plan.plans[k] = { steps: [], feet, through: PLANNED, done: DONE };
+	plan.from[k] = span.t0;
+	plan.upTo[k] = Infinity;
+	(plan.kept ??= [])[k] = true;
+	// (The one asked for longest ago let go of - see READ_STRETCHES.)
+	const read = (plan.read ??= []);
+	read.push(k);
+	if (read.length > READ_STRETCHES) {
+		const old = read.shift()!;
+		plan.plans[old] = undefined;
+		plan.kept[old] = false;
+	}
+	return true;
+};
+// (Kept with whichever part it is of - or, going on over a live join, with
+// the parts either side of it: each its own to there, one after the other.)
+const keptIn = (
+	tl: CourtTimeline,
+	pid: number,
+	t0: number,
+	t1: number,
+): [FootStep[], FootStep[]] | undefined => {
+	const key = `${t0}|${t1}`;
+	for (const part of tl.keptSteps!) {
+		const his = part.get(pid);
 		const i = his?.at.get(key);
 		if (his && i !== undefined) {
 			const { a } = his;
@@ -10081,22 +10182,68 @@ const keptSteps = (
 			};
 			const R = Array.from({ length: a[i + 2]! }, () => step(0));
 			const L = Array.from({ length: a[i + 3]! }, () => step(1));
-			plan.plans[k] = { steps: [], feet: [R, L], through: PLANNED, done: DONE };
-			plan.from[k] = span.t0;
-			plan.upTo[k] = Infinity;
-			(plan.kept ??= [])[k] = true;
-			// (The one asked for longest ago let go of - see READ_STRETCHES.)
-			const read = (plan.read ??= []);
-			read.push(k);
-			if (read.length > READ_STRETCHES) {
-				const old = read.shift()!;
-				plan.plans[old] = undefined;
-				plan.kept[old] = false;
-			}
-			return true;
+			return [R, L];
 		}
 	}
-	return false;
+	const at = tl.liveJoins?.at.findLast((x) => x > t0 && x < t1);
+	const before = at === undefined ? undefined : keptIn(tl, pid, t0, at);
+	const after = before && keptIn(tl, pid, at!, t1);
+	return (
+		after && [
+			onOver(before[0], after[0], at!, 0),
+			onOver(before[1], after[1], at!, ON_OVER),
+		]
+	);
+};
+// A FOOT ON OVER A LIVE JOIN. Each part has planned his steps by itself -
+// the one up to it, the other from it on, as if he began there. So down
+// where the one last put it, it comes up for the first of the other's he
+// has time to swing it through to - and, stood there, steps over to where
+// the other has it down as it begins: his right foot first, his left so
+// long (ms) after it.
+const ON_OVER = 240;
+const ON_OVER_SWING = 220;
+// (No quicker through the air than this, nor down for less.)
+const ON_OVER_LEAST = 140;
+const onOver = (
+	before: FootStep[],
+	after: FootStep[],
+	at: number,
+	wait: number,
+): FootStep[] => {
+	const out = before.filter((s) => s.t0 <= at);
+	const last = out.at(-1);
+	if (!last) {
+		return after;
+	}
+	// (The soonest it can be down again.)
+	const soonest = Math.max(
+		last.t0 + 2 * ON_OVER_LEAST,
+		Math.min(last.t1, at) + ON_OVER_LEAST,
+	);
+	const next: FootStep[] = [];
+	for (const s of after) {
+		if (next.length > 0 || s.t0 >= soonest) {
+			next.push(s);
+			continue;
+		}
+		const down = Math.max(soonest, at + ON_OVER_SWING + wait);
+		if (s.t1 - down >= ON_OVER_LEAST) {
+			next.push({ ...s, t0: down });
+		}
+	}
+	const first = next[0];
+	if (!first) {
+		return out;
+	}
+	out[out.length - 1] = {
+		...last,
+		t1: Math.min(
+			last.t1,
+			Math.max(last.t0 + ON_OVER_LEAST, first.t0 - ON_OVER_SWING),
+		),
+	};
+	return [...out, ...next];
 };
 const KEPT_STEP = 5;
 // (A man's stretches as kept - see KeptSteps - and where each is in them.)
@@ -10449,6 +10596,54 @@ const beatPast = (
 	const s9 = i >= 1 ? R[i - 1] : undefined;
 	return s0 && s9 && s0.t0 > s9.t0 ? (t - s0.t0) / (s0.t0 - s9.t0) : undefined;
 };
+// Where his stride is at t, on his right foot's steps: from it coming down
+// to the next (`phase`) - or, before it is first down in the stretch or
+// after it is last, on the beat it is on there (`after`).
+const beatOn = (R: ReturnType<typeof stepsIn>[0], t: number) => {
+	const i = lastT0(R, t);
+	const s0 = R[i];
+	const s1 = R[i + 1];
+	const phase =
+		s0 && s1 && i >= 0 ? clamp01((t - s0.t0) / (s1.t0 - s0.t0)) : undefined;
+	// (His right foot down for the last time in this stretch - stopping, or
+	// to go up off it - where his stride would be on the beat it was on:
+	// for the stride he eases out of, its arms on from where they were.)
+	const s9 = i >= 1 ? R[i - 1] : undefined;
+	// (Nor down yet in this stretch: where it is on the beat of its first two
+	// times down - his arms on that beat already as it lands, not thrown over
+	// to it from where his strides counted by how far he has gone had them.)
+	const s2 = R[i + 2];
+	const off =
+		!s0 && s1 && s2 && s2.t0 > s1.t0
+			? (t - s1.t0) / (s2.t0 - s1.t0)
+			: undefined;
+	const after =
+		phase === undefined && s0 && s9 && s0.t0 > s9.t0
+			? (t - s0.t0) / (s0.t0 - s9.t0)
+			: off === undefined
+				? undefined
+				: off - Math.floor(off);
+	return { s0, s1, phase, after };
+};
+// (That alone, his feet not worked out with it - only from steps already
+// worked out: see evalStep.)
+const beatAlone = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+): number | undefined => {
+	const plan = footPlanOf(tl, tr);
+	const k = plan ? lastT0(plan.spans, t) : -1;
+	const span = plan?.spans[k];
+	if (!plan || !span) {
+		return undefined;
+	}
+	if (t <= span.t1 && t >= plan.from[k]! && t <= plan.upTo[k]!) {
+		const b = beatOn(stepsIn(tl, tr, plan, k, t)[0], t);
+		return b.phase ?? b.after ?? beatPast(tl, tr, t);
+	}
+	return beatPast(tl, tr, t);
+};
 const feetAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -10499,30 +10694,7 @@ const feetAt = (
 	if (!r || !l) {
 		return undefined;
 	}
-	// (Where his stride is: from his right foot coming down to the next.)
-	const i = lastT0(R, t);
-	const s0 = R[i];
-	const s1 = R[i + 1];
-	const phase =
-		s0 && s1 && i >= 0 ? clamp01((t - s0.t0) / (s1.t0 - s0.t0)) : undefined;
-	// (His right foot down for the last time in this stretch - stopping, or
-	// to go up off it - where his stride would be on the beat it was on:
-	// for the stride he eases out of, its arms on from where they were.)
-	const s9 = i >= 1 ? R[i - 1] : undefined;
-	// (Nor down yet in this stretch: where it is on the beat of its first two
-	// times down - his arms on that beat already as it lands, not thrown over
-	// to it from where his strides counted by how far he has gone had them.)
-	const s2 = R[i + 2];
-	const off =
-		!s0 && s1 && s2 && s2.t0 > s1.t0
-			? (t - s1.t0) / (s2.t0 - s1.t0)
-			: undefined;
-	const after =
-		phase === undefined && s0 && s9 && s0.t0 > s9.t0
-			? (t - s0.t0) / (s0.t0 - s9.t0)
-			: off === undefined
-				? undefined
-				: off - Math.floor(off);
+	const { s0, s1, phase, after } = beatOn(R, t);
 	const w = smooth01(
 		Math.min(
 			span.into === "act" ? (t - span.t0) / FOOT_EASE_MS : 1,
@@ -14290,7 +14462,7 @@ const swayOf = (feet: PlayerState["feet"]): number => {
 // after.
 const BALL_ACTS =
 	/^(block|tip|catch|board|rebound|snatch|pickup|pass|hack|reach|poke|strip|heave|shoot|setShot|layup|dunk|hook|floater|fade|scoop|finger|reverse|euro|power|windmill|tomahawk|dap|highFive|reachFive|lowFive|waitFive|chestBump|helpUp)/;
-const BALL_EASE = 150;
+const BALL_EASE = 260;
 const ballFree = (tr: Track, t: number): number => {
 	const k = lastT0(tr.acts, t + BALL_EASE);
 	let w = 1;
@@ -14891,13 +15063,14 @@ const poseFor = (st: PlayerState): Pose => {
 		const [ahead, aside] = st.over ?? NOT_OVER;
 		const [on, by, k] = st.chest ?? NOT_OVER;
 		const sway = k > 0 ? swayOf(st.feet) * k : 0;
+		// (His chest where the load on him has it, not where `drive` and
+		// `bank` would: those his arms, his knees and his shoulders' turn.)
+		const lean = p.lean - k * driveLean(drive);
 		p = {
 			...p,
 			pitch: p.pitch + ahead,
 			roll: p.roll + aside + SWAY_HIPS * sway,
-			// (His chest where the load on him has it, not where `drive` and
-			// `bank` would: those his arms, his knees and his shoulders' turn.)
-			lean: p.lean + on - k * driveLean(drive),
+			lean: lean + chestOut(lean + p.pitch + ahead, on),
 			tilt: p.tilt + by + (SWAY - SWAY_HIPS) * sway - k * BANK_TILT * bank,
 		};
 	}
@@ -17723,13 +17896,18 @@ export const arenaShotAt = (
 };
 
 // Every moment the picture cuts: the director's cuts, and into and out of
-// each look round the building.
+// each look round the building - but not out of the opening tip's: play is
+// on by then, and goes on through it, the picture cut straight to the
+// game's own camera (see courtFrames.ts).
 const camCuts = new WeakMap<CourtTimeline, number[]>();
 export const cameraCuts = (tl: CourtTimeline): number[] => {
 	let out = camCuts.get(tl);
 	if (!out) {
 		out = [
-			...new Set([...tl.cuts, ...tl.shots.flatMap((s) => [s.t0, s.t1])]),
+			...new Set([
+				...tl.cuts,
+				...tl.shots.flatMap((s) => (s.kind === "tip" ? [s.t0] : [s.t0, s.t1])),
+			]),
 		].sort((a, b) => a - b);
 		camCuts.set(tl, out);
 	}

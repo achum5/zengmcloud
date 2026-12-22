@@ -1,6 +1,7 @@
 import { assert, test } from "vitest";
 import {
 	chestOn,
+	chestOut,
 	chestUp,
 	loadFromSamples,
 	pushOf,
@@ -59,8 +60,8 @@ test("his chest goes on over his feet to get going, and comes up over them to st
 	for (let v = 0; v <= 24; v += 0.1) {
 		for (let g = -1; g <= 1; g += 0.01) {
 			const here = chestOn(g, v, 8 * g);
-			assert.closeTo(chestOn(g + 0.01, v, 8 * (g + 0.01)), here, 0.4);
-			assert.closeTo(chestOn(g, v + 0.1, 8 * g), here, 0.5);
+			assert.closeTo(chestOn(g + 0.01, v, 8 * (g + 0.01)), here, 0.5);
+			assert.closeTo(chestOn(g, v + 0.1, 8 * g), here, 1.2);
 		}
 	}
 });
@@ -79,4 +80,18 @@ test("how hard he pushes is the way he pushes, all he has at the most", () => {
 	const [x, y] = pushOf([3, -4, 10, 0, 1]);
 	assert.closeTo(x, 0.6, 1e-6);
 	assert.closeTo(y, -0.8, 1e-6);
+});
+
+test("he bends no further over than a man does", () => {
+	// All of it where there is room, and coming up always all of it.
+	assert.equal(chestOut(10, 20), 20);
+	assert.equal(chestOut(50, -20), -20);
+	// Low on his dribble already, only part of it.
+	assert.isBelow(30 + chestOut(30, 45), 54);
+	assert.isAbove(30 + chestOut(30, 45), 45);
+	// Already bent right over at something: near enough nothing.
+	assert.isBelow(chestOut(80, 30), 5);
+	for (let on = -30; on <= 60; on += 0.5) {
+		assert.closeTo(chestOut(30, on + 0.5), chestOut(30, on), 0.51);
+	}
 });

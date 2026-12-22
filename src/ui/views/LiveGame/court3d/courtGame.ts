@@ -91,6 +91,7 @@ export type GameOf = {
 	until: number | undefined;
 	picks: RecapPick[] | undefined;
 	numPeriods: number | undefined;
+	gender: "male" | "female";
 	foulsUntilBonus: number[] | undefined;
 	spread: number | undefined;
 	neutralSite: boolean;
@@ -130,6 +131,7 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	a.until === b.until &&
 	a.picks === b.picks &&
 	a.numPeriods === b.numPeriods &&
+	a.gender === b.gender &&
 	a.foulsUntilBonus === b.foulsUntilBonus &&
 	a.spread === b.spread &&
 	a.neutralSite === b.neutralSite &&
@@ -286,6 +288,7 @@ const NO_GAME: GameOf = {
 	until: undefined,
 	picks: undefined,
 	numPeriods: undefined,
+	gender: "male",
 	foulsUntilBonus: undefined,
 	spread: undefined,
 	neutralSite: false,
@@ -550,14 +553,10 @@ export const makeCourtGame = ({
 	const render = () => {
 		const c = heard.controls;
 		const { events, gid, roster, until, picks } = game;
-		// A clip to a line, a recap's plays, key plays: not started till the
-		// game is staged through what they need (see parts.ts readyLineOf) -
-		// the pregame on till then, not a black screen.
-		const readyAt = readyLineOf(events, {
-			until,
-			picks,
-			keyReel: !c.condensed && !!c.keyPlays?.settings.on,
-		});
+		// A clip to a line, a recap's plays: not started till the game is
+		// staged through what they need (see parts.ts readyLineOf) - the
+		// pregame on till then, not a black screen.
+		const readyAt = readyLineOf({ until, picks });
 		stagedTl =
 			latest &&
 			(readyAt === undefined ||
@@ -652,17 +651,18 @@ export const makeCourtGame = ({
 		);
 		// Key plays only: the stretches of the game shown.
 		const numPeriods = game.numPeriods ?? 4;
-		const { spread, neutralSite, clock } = game;
+		const { spread, neutralSite, clock, gender } = game;
 		const { keyPlays, condensed, rate } = c;
 		// (On the league's clock: the plays there is time for, and when each
 		// is on - all of them picked at once, and more of them on the timeline
 		// as more of it is staged.)
 		const clockPlan = clockPlanOf(
-			[clock, events, numPeriods, spread, gid],
+			[clock, events, numPeriods, spread, gid, gender],
 			() =>
 				clock && events
 					? planClockReel(clock, events, {
 							numPeriods,
+							gender,
 							...(spread === undefined ? {} : { spread }),
 							...(gid === undefined ? {} : { gid }),
 						})
@@ -684,6 +684,8 @@ export const makeCourtGame = ({
 				numPeriods,
 				spread,
 				neutralSite,
+				gid,
+				gender,
 				reel,
 			],
 			(): KeySegment[] | undefined =>
@@ -697,6 +699,8 @@ export const makeCourtGame = ({
 								? planKeyPlays(timeline, events, keyPlays.settings, {
 										rate,
 										numPeriods,
+										gender,
+										...(gid === undefined ? {} : { gid }),
 										mine: keyPlays.mine,
 										// (Who was expected to win, by how much - see
 										// winProb.ts. No home team on a neutral floor.)

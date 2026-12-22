@@ -193,3 +193,27 @@ export const playedOn = (left: number): number => {
 	const b = Math.min(PLAYED_ON.length - 2, Math.floor(u));
 	return PLAYED_ON[b]! + (PLAYED_ON[b + 1]! - PLAYED_ON[b]!) * (u - b);
 };
+
+// ON HIS WAY TO HIS SHOT: a shot off no credited pass, his own touch to begin
+// `left` s after a mate's catch `apart` ft from him - how likely, of all such
+// catches, by how much of that time is over once the ball could have crossed
+// to him at WAY_V ft/s. The ball goes to a man near him, or sooner: NBA mates
+// 28 ft and more from him had it with under 1.3 s to his own touch 1.0 times
+// in 100 trips (2,102 SportVU ones), ours 4.1 - any mate would do, up to the
+// least a throw across takes, and across it went.
+const WAY_V = 40;
+const WAY_S = [-0.1, 0, 0.3, 0.6, 1.2];
+const WAY_P = [0.01, 0.05, 0.25, 0.45, 1];
+export const ownWay = (left: number, apart: number): number => {
+	const s = left - apart / WAY_V;
+	if (s <= WAY_S[0]!) {
+		return WAY_P[0]!;
+	}
+	for (let b = 1; b < WAY_S.length; b++) {
+		if (s < WAY_S[b]!) {
+			const u = (s - WAY_S[b - 1]!) / (WAY_S[b]! - WAY_S[b - 1]!);
+			return WAY_P[b - 1]! + u * (WAY_P[b]! - WAY_P[b - 1]!);
+		}
+	}
+	return 1;
+};

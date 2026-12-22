@@ -19,7 +19,7 @@ import {
 	type HandlerAt,
 } from "./learned/dribbleMoves.ts";
 import { steerAlong } from "./routeSteering.ts";
-import type { BallSeg, CourtTimeline, Move, Track } from "./director.ts";
+import type { BallSeg, CourtTimeline, Move, Sep, Track } from "./director.ts";
 import {
 	beatClock,
 	beatsAt,
@@ -30,7 +30,15 @@ import {
 	otherHand,
 	rateOf,
 } from "./dribbleClock.ts";
-import { DOWN, floorSpotOf, floorSpotTo } from "./evaluate.ts";
+import {
+	asideTo,
+	DOWN,
+	floorSpotOf,
+	floorSpotTo,
+	forgetTurns,
+	runSpotOf,
+	SEP_MS,
+} from "./evaluate.ts";
 import { bounceSpot, type DribbleMove, type Hand } from "./poses.ts";
 import {
 	COURT_H,
@@ -200,8 +208,27 @@ export type Sample = {
 type Stepped = Pick<
 	CourtTimeline,
 	"tracks" | "ball" | "poss" | "cuts" | "beats" | "end"
->;
+> & { joins?: Joins };
 
+// WHERE ONE PART OF A GAME CHANGES OVER TO THE NEXT WITH THE BALL IN PLAY
+// (see parts.ts's A LIVE JOIN): when, on the beat, and where the play has
+// each man on the floor then - the same for both parts, laid before either
+// has done anything with it. Each is stepped to be there right then: the
+// part before on his way over the last JOIN_EASE ms, no further on than
+// JOIN_ON past it; the part after from there on - laid as the play has him
+// for JOIN_LEAD ms before it, for whatever reads how he was going.
+// (`hand`: the one the play has the man dribbling it then dribble it in.)
+export type Join = {
+	t: number;
+	at: ReadonlyMap<number, JoinSpot>;
+	hand: Hand | undefined;
+};
+// (And how fast he is going, feet a second.)
+export type JoinSpot = { x: number; y: number; vx: number; vy: number };
+export type Joins = { from?: Join; to?: Join };
+export const JOIN_LEAD = 2500;
+export const JOIN_ON = 1000;
+const JOIN_EASE = 1500;
 // When something of his is going on - his acts, the picture's cuts - as
 // stretches of time.
 export type Spans = {
@@ -959,6 +986,143 @@ export const toMoves = (
 	}
 	return out;
 };
+
+// BOTH THERE RIGHT THEN. Whatever has had a man anywhere else at a join
+// (see Join) since he was stepped to it - a step aside off somebody, a spot
+// he could not get to in time from where the learned floor left him - he is
+// eased over for it, and back after: so long a foot of it (ms), and at the
+// least and the most. That, and whatever has him over aside right then,
+// laid as his own runs either side of it, a run of his ending there and the
+// next beginning, at the pace the play has him going at: so the two parts,
+// end to end, are one after the other.
+const JOIN_OVER = 450;
+const JOIN_OVER_LEAST = 500;
+const JOIN_OVER_MOST = 2500;
+// (His pace there read this long (ms) either side of it.)
+export const JOIN_LOOK = 150;
+export const meetAtJoins = (tl: Stepped): void => {
+	const { from, to } = tl.joins ?? {};
+	for (const J of [from, to]) {
+		for (const [pid, want] of J?.at ?? []) {
+			const tr = tl.tracks.get(pid);
+			const has = tr && floorSpotOf(tr, J!.t);
+			if (has) {
+				meetAt(tr, J!.t, want, has, J === from);
+			}
+		}
+	}
+};
+const sepEnd = (s: Sep) => s.t0 + (s.dx.length - 1) * SEP_MS;
+// (`after`: the part after's, from `at` on - else the one before's, up to
+// it.)
+const meetAt = (
+	tr: Track,
+	at: number,
+	want: JoinSpot,
+	has: Pt,
+	after: boolean,
+): void => {
+	const dx = want.x - has.x;
+	const dy = want.y - has.y;
+	const past = floorSpotOf(tr, at + JOIN_LOOK) ?? has;
+	const before = floorSpotOf(tr, at - JOIN_LOOK) ?? has;
+	const dvx = want.vx - ((past.x - before.x) * 1000) / (2 * JOIN_LOOK);
+	const dvy = want.vy - ((past.y - before.y) * 1000) / (2 * JOIN_LOOK);
+	const ramp = Math.min(
+		JOIN_OVER_MOST,
+		Math.max(JOIN_OVER_LEAST, Math.hypot(dx, dy) * JOIN_OVER),
+	);
+	const nudges = tr.nudges ?? [];
+	const seps = tr.sep ?? [];
+	const nudged = nudges.filter((n) => n.t0 < at && n.t1 > at);
+	const kept = seps.filter((s) => s.t0 < at && sepEnd(s) > at);
+	// From where to where his runs are laid again: from the first of all that
+	// (on to the last of it), and JOIN_ON on past it.
+	const beats = (ms: number) => Math.ceil(ms / STEP_MS) * STEP_MS;
+	const lo = after
+		? at - JOIN_ON
+		: at -
+			beats(
+				Math.max(
+					ramp,
+					...nudged.map((n) => at - n.t0),
+					...kept.map((s) => at - s.t0),
+				),
+			);
+	const hi = after
+		? at +
+			beats(
+				Math.max(
+					ramp,
+					...nudged.map((n) => n.t1 - at),
+					...kept.map((s) => sepEnd(s) - at),
+				),
+			)
+		: at + JOIN_ON;
+	const old = tr.moves;
+	const spot = (t: number): Pt => {
+		const p: Pt = { x: 0, y: 0 };
+		asideTo(nudged, kept, t, p);
+		const r = runSpotOf(tr, t);
+		// (Over, and as much quicker, by then: eased in to both - or out of.)
+		const s = (t - at) / 1000;
+		let w = 1;
+		let wv = s;
+		if (after === t > at) {
+			const u = Math.max(0, 1 - Math.abs(t - at) / ramp);
+			w = u * u * (3 - 2 * u);
+			wv = u * u * s;
+		}
+		p.x += r.x + dx * w + dvx * wv;
+		p.y += r.y + dy * w + dvy * wv;
+		return p;
+	};
+	const samples: Sample[] = [];
+	for (let t = lo; t <= hi; t += STEP_MS) {
+		const p = t === at ? want : spot(t);
+		samples.push({ t, x: p.x, y: p.y, vx: 0, vy: 0 });
+	}
+	for (const [k, q] of samples.entries()) {
+		const a = samples[Math.max(0, k - 1)]!;
+		const b = samples[Math.min(samples.length - 1, k + 1)]!;
+		q.vx = q.t === at ? want.vx : ((b.x - a.x) * 1000) / (b.t - a.t);
+		q.vy = q.t === at ? want.vy : ((b.y - a.y) * 1000) / (b.t - a.t);
+	}
+	const animAt = (t: number) => old.find((m) => m.t0 <= t && t < m.t1);
+	const k = Math.round((at - lo) / STEP_MS);
+	const laid = [samples.slice(0, k + 1), samples.slice(k)].flatMap((list) =>
+		toMoves(list, animAt, undefined, true),
+	);
+	tr.moves = [
+		...(after ? [] : cutAt(tr, lo, false)),
+		...laid,
+		...(after ? cutAt(tr, hi, true) : []),
+	];
+	tr.nudges = nudges.filter((n) => (after ? n.t0 >= at : n.t1 <= at));
+	tr.sep = seps.filter((s) => (after ? s.t0 >= at : sepEnd(s) <= at));
+	forgetTurns([tr]);
+};
+// (His runs up to `at` - or from it on: the one he is on then cut there, at
+// the pace he is going at right then.)
+const RUN_LOOK = 5;
+const cutAt = (tr: Track, at: number, after: boolean): Move[] =>
+	tr.moves.flatMap((m) => {
+		if (after ? m.t0 >= at : m.t1 <= at) {
+			return [m];
+		}
+		if (after ? m.t1 <= at : m.t0 >= at) {
+			return [];
+		}
+		const p = runSpotOf(tr, at);
+		const t0 = Math.max(m.t0, at - RUN_LOOK);
+		const t1 = Math.min(m.t1, at + RUN_LOOK);
+		const a = runSpotOf(tr, t0);
+		const b = runSpotOf(tr, t1);
+		const v = (Math.hypot(b.x - a.x, b.y - a.y) * 1000) / (t1 - t0);
+		return [
+			after ? { ...m, t0: at, from: p, v0: v } : { ...m, t1: at, to: p, v1: v },
+		];
+	});
 
 // HIS STANCE HELD (the new possession sim's men). Down in his stance for
 // less than STANCE_LEAST ms between runs up on his feet, he stays up on his
@@ -1932,6 +2096,36 @@ export const handsThroughout = (
 	from = -Infinity,
 ) => {
 	const ball = tl.ball;
+	// (Over a live join - see Join - in the hand the play has it in, from the
+	// top of the bounce he is on there: a stretch of his own that begins with
+	// it there, whatever hand the one before has it in till then.)
+	const at = new Map<BallSeg, Hand>();
+	for (const J of [tl.joins?.from, tl.joins?.to]) {
+		const k = J ? ball.findLastIndex((s) => s.t0 <= J.t) : -1;
+		const s = ball[k];
+		if (!J?.hand || s?.kind !== "hold" || s.style === "hold" || s.still) {
+			continue;
+		}
+		const clock = beatClock(ball, dribbleStart(ball, k));
+		const top = Math.max(
+			s.t0,
+			clock.timeAt(Math.floor(clock.beatsAt(J.t) + 1e-6)),
+		);
+		const whole = s.style === "cross" || top - s.t0 < 1;
+		const his: BallSeg = {
+			kind: "hold",
+			t0: whole ? s.t0 : top,
+			pid: s.pid,
+			style: "dribble",
+			hand: J.hand,
+			...(s.rate === undefined ? {} : { rate: s.rate }),
+		};
+		ball.splice(whole ? k : k + 1, whole ? 1 : 0, his);
+		at.set(his, J.hand);
+		if (J === tl.joins?.from) {
+			from = Math.min(from, his.t0);
+		}
+	}
 	const men = [...tl.tracks.values()].filter((o) => o.pid >= 0);
 	const against = ([0, 1] as const).map((team) =>
 		men.filter((o) => o.team !== team),
@@ -1987,7 +2181,8 @@ export const handsThroughout = (
 				n.kind !== "hold" ||
 				n.pid !== pid ||
 				n.style !== "dribble" ||
-				n.still
+				n.still ||
+				at.has(n)
 			) {
 				break;
 			}
@@ -2011,6 +2206,7 @@ export const handsThroughout = (
 				hand = otherHand(hand);
 			}
 		}
+		hand = at.get(s) ?? hand;
 		const after = ball[j];
 		const his = after?.kind === "hold" && after.pid === pid;
 		const must: Hand | undefined =
@@ -2034,7 +2230,8 @@ export const handsThroughout = (
 			hash01(pid * 13 + 7, Math.round(t)) < leftOdds(q, strong, had, able)
 				? "L"
 				: "R";
-		let n = 1;
+		// (None on the bounce the two parts change over in: see Join.)
+		let n = at.has(s) ? 2 : 1;
 		let first: Hand;
 		if (hand === undefined) {
 			const t = tops[1] ?? tops[0] ?? s.t0;
@@ -2057,8 +2254,38 @@ export const handsThroughout = (
 			}
 		}
 		if (must !== undefined && has !== must) {
-			// (One fewer, to have it there.)
-			cuts.pop();
+			// (One fewer, to have it there - or, none, the one it takes: the
+			// last he is free for.)
+			if (cuts.length > 0) {
+				cuts.pop();
+			} else if (hand !== undefined) {
+				for (let m = tops.length - 1; m >= (at.has(s) ? 2 : 1); m--) {
+					const t = tops[m]!;
+					const q = how(tr, t, tops[m - 1]!);
+					if (q) {
+						const u = hash01(pid * 29 + 11, Math.round(t));
+						cuts.push({ at: m, to: must, move: moveFor(q, has, able, u) });
+						break;
+					}
+				}
+				// (Nor room for one: the one that brought it over just before
+				// not made.)
+				if (
+					cuts.length === 0 &&
+					was?.kind === "hold" &&
+					was.style === "cross" &&
+					(was.hand ?? "R") === must
+				) {
+					ball[k - 1] = {
+						kind: "hold",
+						t0: was.t0,
+						pid,
+						style: "dribble",
+						hand: must,
+						...(was.rate === undefined ? {} : { rate: was.rate }),
+					};
+				}
+			}
 		}
 		// His dribble with those in it: each across in the whole of the bounce
 		// it takes the place of, as NBA handlers' were - no quicker than the
@@ -2214,6 +2441,8 @@ export const sizesHimUp = (
 	from = -Infinity,
 ) => {
 	const ball = tl.ball;
+	// (None of it over into the part the next one takes over: see Join.)
+	const till = tl.joins?.to?.t ?? Infinity;
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
 		if (s.kind !== "hold" || s.style === "hold") {
@@ -2234,7 +2463,7 @@ export const sizesHimUp = (
 		const first = k;
 		k = j - 1;
 		const a = Math.max(from, s.t0 + 200);
-		const b = (ball[j]?.t0 ?? tl.end) - 200;
+		const b = Math.min(till, ball[j]?.t0 ?? tl.end) - 200;
 		const tr = tl.tracks.get(pid);
 		const h = handle(pid) ?? 0.5;
 		const most = SIZE_MOST.find(([top]) => h < top)![1];
@@ -3411,12 +3640,42 @@ export const stepTimeline = <T extends Stepped>(
 	const men = [...tl.tracks.values()].filter(
 		(tr) => tr.pid >= 0 && tr.moves.length > 0,
 	);
+	// (Joined live to the part before, or the next: see Join.)
+	const first = tl.joins?.from;
+	const over = tl.joins?.to;
+	const joins = [first, over].filter((x) => x !== undefined);
+	// When each man is stepped from, and till.
+	const beginOf = (tr: (typeof men)[number]): number => {
+		const from = Math.max(0, tr.moves[0]!.t0 - 1000);
+		return first
+			? first.t
+			: over
+				? // (On the beat of the join.)
+					Math.floor(from / STEP_MS) * STEP_MS
+				: from;
+	};
+	const endOf = (tr: (typeof men)[number]): number => {
+		const end = tr.moves.at(-1)!.t1 + 1000;
+		return Math.min(
+			first ? Math.max(end, first.t + 1000) : end,
+			over ? over.t + JOIN_ON : Infinity,
+		);
+	};
 	// Where the play has each man, step by step.
 	const laid = new Map<number, Path>();
 	const helds = new Map<number, Spans>();
 	for (const tr of men) {
-		const from = Math.max(0, tr.moves[0]!.t0 - 1000);
-		const until = tr.moves.at(-1)!.t1 + 1000 + LOOK_MOST * 1000;
+		const from = first ? first.t - JOIN_LEAD : beginOf(tr);
+		const until = endOf(tr) + LOOK_MOST * 1000;
+		// (At a join, where it has him for it - eased over to it and back, if
+		// anything since has had him somewhere else.)
+		const eased = joins.flatMap((J) => {
+			const want = J.at.get(tr.pid);
+			const has = want && floorSpotOf(tr, J.t);
+			return has && (has.x !== want.x || has.y !== want.y)
+				? [{ t: J.t, dx: want.x - has.x, dy: want.y - has.y }]
+				: [];
+		});
 		let n = 0;
 		for (let t = from; t <= until; t += STEP_MS) {
 			n += 1;
@@ -3428,6 +3687,14 @@ export const stepTimeline = <T extends Stepped>(
 			tr.pid,
 			pathOf(from, n, (_k, out) => {
 				const on = floorSpotTo(tr, t, out);
+				for (const e of eased) {
+					const u = 1 - Math.abs(t - e.t) / JOIN_EASE;
+					if (on && u > 0) {
+						const w = u * u * (3 - 2 * u);
+						out.x += e.dx * w;
+						out.y += e.dy * w;
+					}
+				}
 				t += STEP_MS;
 				stagingTick();
 				return on;
@@ -3442,6 +3709,28 @@ export const stepTimeline = <T extends Stepped>(
 				? [[at - STEP_MS, at] as [number, number]]
 				: [],
 		);
+	// (His steps, none taken yet - but those the play has him come into a
+	// part joined live with.)
+	const rowsOf = (tr: (typeof men)[number]): StepRows => {
+		const rows = new StepRows();
+		if (first) {
+			const L = laid.get(tr.pid)!;
+			for (let t = first.t - JOIN_LEAD; t < first.t; t += STEP_MS) {
+				const a = L.at(t);
+				const b = L.at(t + STEP_MS);
+				if (a) {
+					rows.push({
+						t,
+						x: a.x,
+						y: a.y,
+						vx: b ? ((b.x - a.x) * 1000) / STEP_MS : 0,
+						vy: b ? ((b.y - a.y) * 1000) / STEP_MS : 0,
+					});
+				}
+			}
+		}
+		return rows;
+	};
 	for (const tr of men) {
 		// (His acts - and the moment he goes off the floor.)
 		helds.set(
@@ -3495,7 +3784,6 @@ export const stepTimeline = <T extends Stepped>(
 		// (What of his pins him to the play, if not all his acts.)
 		heldBy?: Spans,
 	) => {
-		const L = laid.get(tr.pid)!;
 		const held = heldBy ?? helds.get(tr.pid)!;
 		// (Nor in the post: backing in on his man, he goes when he goes -
 		// and his man, on his back, gives ground as he comes.)
@@ -3506,8 +3794,8 @@ export const stepTimeline = <T extends Stepped>(
 			}
 		}
 		const his = post.length > 0 ? spansAt([...shots, ...post]) : sharp;
-		const begin = L.from;
-		const end = tr.moves.at(-1)!.t1 + 1000;
+		const begin = beginOf(tr);
+		const end = endOf(tr);
 		tr.shown.forEach(([at, on], k) => {
 			const whole = Math.max(begin, at);
 			// (From `lo` on, on the stretch's own beat - a beat of it given as
@@ -3657,7 +3945,7 @@ export const stepTimeline = <T extends Stepped>(
 		tr: (typeof men)[number],
 		want: WantTo,
 		seeAt?: (t: number) => number,
-	) => stepInto(tr, want, seeAt, new StepRows());
+	) => stepInto(tr, want, seeAt, rowsOf(tr));
 	// When the ball is in play: in a man's hands on the floor (not taking
 	// it in from out of bounds), not at a free throw.
 	const ft = spansAt(
@@ -3830,8 +4118,21 @@ export const stepTimeline = <T extends Stepped>(
 		};
 		// (Off the floor, where it had him: the runs it laid there stay.)
 		const off = old.filter((m) => !floorSpotOf(tr, (m.t0 + m.t1) / 2));
+		// (A run of his ends, and the next begins, right at a join.)
+		const stretches: Sample[][] = [];
+		let k = 0;
+		for (const J of joins) {
+			const at = samples.findIndex((q, i) => i >= k && q.t >= J.t - 1);
+			if (at > k && Math.abs(samples[at]!.t - J.t) <= 1) {
+				stretches.push(samples.slice(k, at + 1));
+				k = at;
+			}
+		}
+		stretches.push(samples.slice(k));
 		tr.moves = [
-			...toMoves(samples, animAt, helds.get(tr.pid)!, own !== undefined),
+			...stretches.flatMap((list) =>
+				toMoves(list, animAt, helds.get(tr.pid)!, own !== undefined),
+			),
 			...off,
 		].sort((a, b) => a.t0 - b.t0);
 	};
@@ -4005,6 +4306,9 @@ export const stepTimeline = <T extends Stepped>(
 			skipAt,
 			spans: spansAt,
 			offFloor,
+			beginOf,
+			endOf,
+			rowsOf,
 		});
 		for (const tr of men) {
 			finish(tr, samples.get(tr.pid)!, anims.get(tr.pid));

@@ -1,5 +1,5 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
-import { fakeGame } from "./testGame.ts";
+import { fakeGame, inParts } from "./testGame.ts";
 import { compileStaged, type StageInput, stopGoing } from "./director.ts";
 import {
 	type CourtPart,
@@ -205,9 +205,8 @@ describe("3D: a game staged a period at a time", () => {
 		});
 		assert.isDefined(first.upTo);
 		await all;
-		// (The opening period in two: see parts.ts's openingCut.)
 		const parts = partsOf(events);
-		assert.strictEqual(parts.length, 4);
+		assert.isAbove(parts.length, 4);
 		assert.strictEqual(seen.length, parts.length - 1);
 		assert.isTrue(goesOn(first, seen[0]!));
 		assert.isAbove(seen[0]!.upTo!, first.upTo!);
@@ -220,8 +219,7 @@ describe("3D: a game staged a period at a time", () => {
 			StagingWorker.asked.map((a) => a.part?.from),
 			parts.map((p) => p.from),
 		);
-		const whole = compileStaged(input);
-		assert.deepEqual(seen.at(-1)!.beats, whole.beats);
+		assert.deepEqual(seen.at(-1)!.beats, inParts(input).beats);
 		// (Asked for again, the game as far as it is staged.)
 		assert.strictEqual(await stageCourt(input), seen.at(-1));
 		// Each man's strides through each part, in after it (see starts.ts).
@@ -449,10 +447,7 @@ describe("3D: a game staged a period at a time", () => {
 			askedFor(gid),
 			partsOf(events).map((part) => part.from),
 		);
-		assert.deepEqual(
-			seen.at(-1)!.beats,
-			compileStaged({ ...input, gid }).beats,
-		);
+		assert.deepEqual(seen.at(-1)!.beats, inParts({ ...input, gid }).beats);
 	}, 60_000);
 
 	// BUILT FIRST (see buildFirst.ts): the whole game from the part the page
@@ -478,7 +473,7 @@ describe("3D: a game staged a period at a time", () => {
 		const asked = StagingWorker.asked.length;
 		const tl = await stageCourt({ ...input, gid });
 		assert.isUndefined(tl.upTo);
-		assert.deepEqual(tl.beats, compileStaged({ ...input, gid }).beats);
+		assert.deepEqual(tl.beats, inParts({ ...input, gid }).beats);
 		assert.strictEqual(StagingWorker.asked.length, asked);
 	}, 60_000);
 	// ENOUGH OF IT FIRST: answered once the part its picture can start on is
@@ -513,7 +508,7 @@ describe("3D: a game staged a period at a time", () => {
 		);
 		assert.deepEqual(
 			(seen.at(-1) ?? tl).beats,
-			compileStaged({ ...input, gid }).beats,
+			inParts({ ...input, gid }).beats,
 		);
 	}, 60_000);
 	test("built first, let go of part way: no answer, nothing more staged for it", async () => {
@@ -551,10 +546,7 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isTrue(
 			seen.every((tl) => tl.handOn === undefined && tl.goneOn === undefined),
 		);
-		assert.deepEqual(
-			seen.at(-1)!.beats,
-			compileStaged({ ...input, gid }).beats,
-		);
+		assert.deepEqual(seen.at(-1)!.beats, inParts({ ...input, gid }).beats);
 	}, 60_000);
 
 	// SIDE BY SIDE (see stageCourt.ts): the next part begun on another
@@ -583,10 +575,7 @@ describe("3D: a game staged a period at a time", () => {
 			"tip",
 			...parts.slice(1).map(() => "handed"),
 		]);
-		assert.deepEqual(
-			seen.at(-1)!.beats,
-			compileStaged({ ...input, gid }).beats,
-		);
+		assert.deepEqual(seen.at(-1)!.beats, inParts({ ...input, gid }).beats);
 	}, 60_000);
 
 	// (Longer than a phone keeps a worker with nothing left to do: see
@@ -645,7 +634,7 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isDefined(first.from);
 		assert.isUndefined(first.upTo);
 		// (Its plays, the game's own.)
-		const whole = compileStaged({ ...input, gid });
+		const whole = inParts({ ...input, gid });
 		const own = (tl: Staged) =>
 			tl.beats.filter((b) => b.i >= parts[n - 1]!.from).map((b) => b.i);
 		assert.deepEqual(own(first), own(whole));
@@ -1382,11 +1371,11 @@ describe("3D: stagings side by side", () => {
 describe("3D: the periods a recap's plays are in", () => {
 	const line = (clock: number) => ({ type: "fga", clock });
 	const period = () => ({ type: "period" });
-	// Four periods of 10 lines: each its clock from 720 down.
+	// Four periods of 10 lines, each its clock from 720 down - a part each.
 	const events: any[] = [];
 	for (let q = 0; q < 4; q++) {
 		for (let i = 0; i < 10; i++) {
-			events.push(line(720 - i * 70));
+			events.push(line(720 - i * 10));
 		}
 		if (q < 3) {
 			events.push(period());

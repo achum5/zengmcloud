@@ -102,10 +102,7 @@ export type Together<M extends Man> = {
 		hi?: number,
 		heldBy?: Spans,
 	) => StepRows;
-	laid: ReadonlyMap<
-		number,
-		{ from: number; at: (t: number) => Pt | undefined }
-	>;
+	laid: ReadonlyMap<number, { at: (t: number) => Pt | undefined }>;
 	helds: ReadonlyMap<number, Spans>;
 	offenseAt: (t: number) => 0 | 1;
 	holderAt: (t: number) => number | undefined;
@@ -122,6 +119,11 @@ export type Together<M extends Man> = {
 	// as his acts are).
 	spans: (list: (readonly [number, number])[]) => Spans;
 	offFloor: (tr: M) => [number, number][];
+	// When a man is stepped from, and till; and his steps as he comes into
+	// that (see stepper.ts's Join).
+	beginOf: (tr: M) => number;
+	endOf: (tr: M) => number;
+	rowsOf: (tr: M) => StepRows;
 };
 
 // An act of his coming this soon (ms), he is the play's again: on to it
@@ -335,7 +337,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	const dribbled = new Map<number, [number, number][]>();
 	const teamOf = new Map<number, 0 | 1>();
 	for (const tr of x.men) {
-		samples.set(tr.pid, new StepRows());
+		samples.set(tr.pid, x.rowsOf(tr));
 		own.set(tr.pid, { t: [], anim: [] });
 		teamOf.set(tr.pid, tr.team);
 	}
@@ -952,11 +954,11 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 	// Each man's stretches on the floor from `lo` till `hi`, on his own beat
 	// (as stepper.ts steps them).
 	const ticksOf = (tr: M, lo: number, hi: number): [number, number][] => {
-		const L = x.laid.get(tr.pid)!;
-		const end = tr.moves.at(-1)!.t1 + 1000;
+		const begin = x.beginOf(tr);
+		const end = x.endOf(tr);
 		const out: [number, number][] = [];
 		tr.shown.forEach(([when, on], k) => {
-			const whole = Math.max(L.from, when);
+			const whole = Math.max(begin, when);
 			const from =
 				lo > whole
 					? whole + Math.ceil((lo - whole) / STEP_MS - 1e-6) * STEP_MS

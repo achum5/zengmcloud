@@ -75,7 +75,13 @@ const PIECE_STRINGS = new Set([
 	"lowBackground",
 	"undated",
 ]);
-const PIECE_BOOLEANS = new Set(["italic", "upper", "colon", "proportional"]);
+const PIECE_BOOLEANS = new Set([
+	"italic",
+	"upper",
+	"colon",
+	"proportional",
+	"stacked",
+]);
 const FITS = new Set(["contain", "cover", "fill"]);
 const ORDINALS = new Set(["plain", "sup", "small"]);
 const WHENS = new Set(["noBonus", "bonus", "awayBonus", "homeBonus"]);

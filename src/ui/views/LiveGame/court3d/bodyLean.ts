@@ -2,7 +2,9 @@
 // The center sample is at index TIP_HS.length.
 export const TIP_HS = [200, 300, 400] as const;
 const TIP_SHARE = 0.42;
-const TIP_MOST = 10;
+// (Film has men pushing hardest 12 to 17 degrees over their feet. Much past
+// this, though, and his legs don't reach: more feet pulled along the floor.)
+const TIP_MOST = 13;
 const TIP_STEP = 0.45;
 
 const clamp = (u: number) => Math.max(0, Math.min(1, u));
@@ -85,17 +87,17 @@ export const tipOf = (load: Load): [number, number] | undefined => {
 // HIS CHEST, GOING AND STOPPING. A man on the run throws his chest on out
 // over his feet to get going and brings it up over them to stop, a good deal
 // further than the rest of him tips: up to CHEST_GO degrees on, CHEST_STOP
-// back, most of it by a fifth of a gravity (CHEST_PUSH). At a step it goes
-// only as all of him does. (Off broadcast film, the camera solved off the
-// painted lines, at 11 feet a second and up: bent 9 to 16 degrees running
-// on, 27 to 34 getting going, 3 to 13 pulling up; at 3 to 7, 3 whatever he
-// does, give or take 5. These have the men of three games, measured the
-// same way as the film's, there.)
-const CHEST_GO = 32;
-const CHEST_STOP = 17;
-const CHEST_PUSH = 0.2;
+// back, three quarters of it by CHEST_PUSH gravities. At a step it goes only
+// as all of him does. (Off broadcast film, the camera solved off the painted
+// lines, at 11 feet a second and up: bent 8 to 18 degrees running on, 26 to
+// 40 getting going, 6 at the most pulling up; at 3 to 7, 12 at the most.
+// These have the men of three games, measured the same way, at 18, 26 to 31
+// and 2 to 11: short of film on the hardest starts, where it has a handful.)
+const CHEST_GO = 48;
+const CHEST_STOP = 21;
+const CHEST_PUSH = 0.3;
 const CHEST_FROM = 4;
-const CHEST_BY = 10;
+const CHEST_BY = 8;
 // How hard, of all it can be, the way he pushes: 0 to 1.
 export const pushOf = (load: Load): [number, number] => {
 	const [ax, ay] = load;
@@ -109,6 +111,20 @@ export const chestOn = (push: number, pace: number, tip: number): number => {
 	const w = clamp((pace - CHEST_FROM) / (CHEST_BY - CHEST_FROM));
 	return tip + ((push > 0 ? CHEST_GO : CHEST_STOP) * push - tip) * w;
 };
+// (No further over than a man bends: all of what is asked up to CHEST_BEND
+// degrees, less and less of it past that, CHEST_BEND_MOST at the very most -
+// one man in ten on film is past 48 getting going. How far on from `at` a
+// chest goes that would go `on` more.)
+const CHEST_BEND = 36;
+const CHEST_BEND_MOST = 54;
+const bent = (x: number): number => {
+	const span = CHEST_BEND_MOST - CHEST_BEND;
+	return x <= CHEST_BEND
+		? x
+		: CHEST_BEND + span * Math.tanh((x - CHEST_BEND) / span);
+};
+export const chestOut = (at: number, on: number): number =>
+	on > 0 ? bent(at + on) - bent(at) : on;
 // AND ONCE HE IS GOING, HE COMES UP. The run's pictures lean as far as men
 // do getting going (see GAITS.run); running on at a steady pace, film has
 // them CHEST_UP degrees nearer upright by CHEST_UP_BY feet a second.

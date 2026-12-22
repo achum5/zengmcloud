@@ -20,7 +20,7 @@ import {
 	isLineItem,
 	type RawEvent,
 } from "./director.ts";
-import { mergeCourt, partsOf, type Staged } from "./parts.ts";
+import { mergeCourt, partsOf, startsPeriod, type Staged } from "./parts.ts";
 import type { KeySegment } from "./keyPlays.ts";
 
 const watchMs = (tl: any, segs: { t0: number; t1: number }[]) => {
@@ -342,18 +342,19 @@ describe("3D key plays", () => {
 		}
 	}, 60_000);
 
-	// A game staged a period at a time (see parts.ts): its reel starts as
-	// soon as the first period is in, each after it planned as it comes -
+	// A game staged a part at a time (see parts.ts): its reel starts as soon
+	// as the first part is in, the plays of each after it on as it comes -
 	// and what was planned of the game so far stays as it was, never changed
 	// under the picture. Played to the end of what is in, the picture holds
 	// there, black, till the next part is: not on into the plays the reel
-	// leaves out. (The first period comes in two parts - see parts.ts's
-	// openingCut: nothing of it planned off the first alone.)
-	test("staged a period at a time: the reel so far stays, and holds black for the rest", () => {
+	// leaves out.
+	test("staged a part at a time: the reel so far stays, and holds black for the rest", () => {
 		const { events, players } = four;
 		const input = { events, players, gid: gidOf("spread") };
 		const parts = partsOf(events);
-		assert.strictEqual(parts.length, 5);
+		// (The first period's last.)
+		const q1 = parts.findIndex((p) => startsPeriod(events, p.to + 1));
+		assert.isAbove(q1, 0);
 		const settings = { ...on, minutes: 3 };
 		const opts = { rate: 2, numPeriods: 4 };
 		const staged: Staged[] = [];
@@ -367,16 +368,16 @@ describe("3D key plays", () => {
 		}
 		const whole = plans.at(-1)!;
 		assert.strictEqual(whole.at(-1)!.t1, staged.at(-1)!.end);
-		assert.deepEqual(plans[0], []);
-		for (let k = 1; k < parts.length - 1; k++) {
+		for (let k = 0; k < parts.length - 1; k++) {
 			const so = plans[k]!;
-			assert.isAbove(so.length, 1, `part ${k + 1}`);
+			assert.isAtLeast(so.length, plans[k - 1]?.length ?? 1, `part ${k + 1}`);
 			assert.deepEqual(so, whole.slice(0, so.length), `part ${k + 1}`);
 			assert.isBelow(so.at(-1)!.t1, staged[k]!.end, `part ${k + 1}`);
 		}
 		// Played on the first period alone, to the end of its reel.
-		const tl = staged[1]!;
-		const plan = plans[1]!;
+		const tl = staged[q1]!;
+		const plan = plans[q1]!;
+		assert.isAbove(plan.length, 2);
 		const s: PlayClock = {
 			t: plan.at(-1)!.t0,
 			w: 0,
@@ -428,8 +429,8 @@ describe("3D key plays", () => {
 			}
 		}
 		assert.isAbove(held, 60);
-		// Nothing planned yet - the first part alone: held black from the
-		// start, not played on through what the reel leaves out.
+		// Nothing of the reel in yet: held black from the start, not played on
+		// through what it leaves out.
 		const first = staged[0]!;
 		const s0: PlayClock = {
 			...s,
@@ -453,7 +454,7 @@ describe("3D key plays", () => {
 					rate: 1,
 					follower: false,
 					along: false,
-					keyPlan: plans[0]!,
+					keyPlan: [],
 					keyMore: true,
 					eventsLength: first.upTo!,
 					onReady: () => {},

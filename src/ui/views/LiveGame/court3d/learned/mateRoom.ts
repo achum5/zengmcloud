@@ -167,6 +167,43 @@ export const FORM_ROOM: number[][][] = [
 	],
 ];
 
+// HOW LONG A PASS THAT MAKES IT: where the man throwing it is laid, by how far
+// that is from the catch. The formation was near enough on each man and not on
+// the two together: from the same NBA catches it had 7.8% of passes thrown
+// from 28 ft and more off, theirs 5.6 (held out, 6.0 with this). In logits,
+// PASS_LEN[t][d]: every PASS_LEN_FT of that way, by how long till it is caught
+// (PASS_LEN_AT, s). Fitted to 4,000 passes of 21 SportVU games, half held out.
+// Under 8 ft all one: the nearer ones are mostly handoffs, and those are the
+// action plan's to call (handoff.ts).
+const PASS_LEN_AT = [0.5, 1.5, 2.5, 4, 7];
+const PASS_LEN_FT = 4;
+// prettier-ignore
+const PASS_LEN: number[][] = [
+	[0.2, 0.2, 0.2, -0.25, -0.39, -0.27, -0.19, -0.32, -0.41, -0.39, -0.29, -0.14],
+	[0.02, 0.02, 0.02, -0.2, -0.24, -0.11, -0.23, -0.52, -0.55, -0.47, -0.31, -0.09],
+	[0.01, 0.01, 0.01, -0.04, 0.14, 0.29, 0, -0.38, -0.5, -0.57, -0.41, -0.13],
+	[-0.34, -0.34, -0.34, 0.16, 0.42, 0.33, 0.21, -0.03, -0.3, -0.43, -0.44, -0.23],
+	[-0.15, -0.15, -0.15, 0.25, 0.38, 0.23, 0.12, -0.04, -0.34, -0.43, -0.36, -0.22],
+];
+
+// Its row for a pass caught dt s on.
+export const passLenRow = (dt: number): number[] => {
+	const at = PASS_LEN_AT;
+	let b = 0;
+	while (b < at.length - 2 && dt >= at[b + 1]!) {
+		b++;
+	}
+	const u = Math.min(1, Math.max(0, (dt - at[b]!) / (at[b + 1]! - at[b]!)));
+	return PASS_LEN[b]!.map((v, k) => v + (PASS_LEN[b + 1]![k]! - v) * u);
+};
+
+// What laying him d ft from the catch is worth, logits.
+export const passLenOf = (row: number[], d: number): number => {
+	const x = Math.min(row.length - 1 - 1e-6, d / PASS_LEN_FT);
+	const b = Math.floor(x);
+	return row[b]! + (row[b + 1]! - row[b]!) * (x - b);
+};
+
 // (The rim class of FORM_ROOM.)
 export const formClass = (r: number): number =>
 	r < 8 ? 0 : r < 15 ? 1 : r < 22 ? 2 : 3;
