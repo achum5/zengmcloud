@@ -15036,6 +15036,12 @@ const SWING_ARMS: (keyof Pose)[] = [
 // (His arms swing with his stride only when they are free: not on the ball,
 // nor held in his stance.)
 const FREE_ARMS = new Set<AnimName>(["sprint", "run", "jog", "walk"]);
+// (Dribbling on one of those strides, his hand on the ball is laid on once
+// its arms are worked out - see dribbleOver - not worked on with them: the
+// arm reaching down to the ball flung two and a half times as far from
+// where a jog's swing hangs, his hand thrown a foot and a half and back in
+// a frame.)
+export const swingsFree = (anim: AnimName): boolean => FREE_ARMS.has(anim);
 // On steps of his own, his arms work harder than his stride pictures have
 // them (fit to men in motion capture running a track, arms held in): as NBA
 // men's do on film - the upper arm through some 60 degrees a step jogging,
@@ -16079,6 +16085,92 @@ const softReach = (d: number, whole: number): number => {
 	const span = whole * (REACH_MOST - REACH_SOFT);
 	return from + span * Math.tanh((d - from) / span);
 };
+// HIS KNEES GO ROUND EACH OTHER. Each leg reaches for its own foot, its knee
+// out over the way that foot points - and going off at an angle to his hips,
+// a jog over with his chest on the ball, one foot steps across the other's
+// line and the two knees would be in one spot as they pass. His legs are
+// solid: each knee turns out round the line from its hip to its ankle (his
+// hip turning in its socket - his feet stay where they are, his legs as
+// long) just as far as leaves the two of them side by side, his right to his
+// right. The nearer level with each other fore and aft, the further apart:
+// KNEES_ROOM of a knee's thickness, level; nothing, one clear in front of
+// the other - so they come apart as they draw level and back in once past,
+// a stride going by, never thrown apart in a frame.
+const KNEES_ROOM = 1.2;
+// (Eased into over this much either side, a share of that.)
+const KNEES_SOFT = 0.3;
+// (No further round than this, radians: as a hip turns, his knee bent.)
+const KNEE_TURN_MOST = 0.9;
+const kneeSwing = (l: Limb, ns: number, nf: number) => {
+	// Its knee out from the line from his hip to his ankle: that way (p),
+	// and square to it round the line (q) - how far each takes it to his
+	// left.
+	const k = v3(l.end.f - l.root.f, l.end.s - l.root.s, l.end.u - l.root.u);
+	const kl = Math.hypot(k.f, k.s, k.u) || 1e-6;
+	const m = v3(l.mid.f - l.root.f, l.mid.s - l.root.s, l.mid.u - l.root.u);
+	const along = (m.f * k.f + m.s * k.s + m.u * k.u) / (kl * kl);
+	const p = v3(m.f - k.f * along, m.s - k.s * along, m.u - k.u * along);
+	const q = v3(
+		(k.s * p.u - k.u * p.s) / kl,
+		(k.u * p.f - k.f * p.u) / kl,
+		(k.f * p.s - k.s * p.f) / kl,
+	);
+	return { p, q, a: p.f * nf + p.s * ns, b: q.f * nf + q.s * ns };
+};
+const kneesApart = (
+	b: Body,
+	legs: readonly [Limb, Limb],
+	hips: number,
+	w: number,
+): void => {
+	const [R, L] = legs;
+	// (His left, as his hips are turned.)
+	const nf = -Math.sin(hips * RAD);
+	const ns = Math.cos(hips * RAD);
+	const df = L.mid.f - R.mid.f;
+	const ds = L.mid.s - R.mid.s;
+	const du = L.mid.u - R.mid.u;
+	const side = df * nf + ds * ns;
+	const room = 2 * b.kneeR * KNEES_ROOM;
+	const past2 = df * df + ds * ds + du * du - side * side;
+	const soft = room * KNEES_SOFT;
+	const short = room - past2 / room - side;
+	if (short <= -soft || w <= 0) {
+		return;
+	}
+	const by =
+		Math.min(1, w) *
+		(short >= soft ? short : ((short + soft) * (short + soft)) / (4 * soft));
+	// (Each its share of it: the more bent of the two, whose knee has
+	// further to go round, the more.)
+	const r = kneeSwing(R, ns, nf);
+	const l = kneeSwing(L, ns, nf);
+	const both = Math.abs(r.b) + Math.abs(l.b);
+	if (both < 1e-4) {
+		return;
+	}
+	for (let i = 0; i < 2; i++) {
+		const { p, q, a, b: c } = i === 0 ? r : l;
+		const way = i === 0 ? -1 : 1;
+		const reach = Math.hypot(a, c);
+		const to = way * by * (Math.abs(c) / both);
+		// (Round to where it is that much further to his side: `a` along p,
+		// `c` along q, turned so far.)
+		const at = Math.atan2(c, a);
+		const want = Math.max(-1, Math.min(1, (a + to) / (reach || 1)));
+		const turn0 = at - (at < 0 ? -1 : 1) * Math.acos(want);
+		const over = turn0 / KNEE_TURN_MOST;
+		const turn = turn0 / Math.sqrt(Math.sqrt(1 + over * over * over * over));
+		const cs = Math.cos(turn) - 1;
+		const sn = Math.sin(turn);
+		const m = legs[i]!.mid;
+		legs[i]!.mid = v3(
+			m.f + p.f * cs + q.f * sn,
+			m.s + p.s * cs + q.s * sn,
+			m.u + p.u * cs + q.u * sn,
+		);
+	}
+};
 // Each leg from his hip to where its foot is planned: the knee bent as much
 // as that takes, out over the way the foot points - and his hips let down,
 // if they must be, to get to a foot down on the floor (one swinging through
@@ -16464,6 +16556,7 @@ const reachFeet = (
 			l.tip = v3(E.f + vf * k, E.s + vs * k, E.u + nu);
 		}
 	});
+	kneesApart(b, legs, hips, Math.max(planned[0].w, planned[1].w));
 	return sink;
 };
 
@@ -19248,9 +19341,14 @@ const handOver = (
 	};
 };
 // Worked all the way in on an in-and-out: how much nearer the middle of him
-// (of the way), and how much further out in front (feet).
+// (of the way), and how much further out in front (feet) - out in front of
+// his legs, IN_FRONT at the least, as a crossover's is: with a man up on him
+// he bounces it by his hip, and in from there is his own leg.
 export const IN_BY = 0.72;
-export const IN_AHEAD = 0.2;
+const IN_AHEAD = 0.2;
+const IN_FRONT = 1.15;
+export const inAhead = (f: number, inward: number): number =>
+	Math.max(IN_AHEAD, IN_FRONT - f) * inward;
 // HOW A BOUNCE GOES (see evalBall in evaluate.ts): how far through one
 // bounce of a dribble the ball is (0 at the hand, 1 at the floor), for a
 // point `ph` through it - pushed down hard and falling faster all the way
@@ -19445,7 +19543,7 @@ export const dribbleArm = (
 		const spotAt = (k: "top" | "low") =>
 			unturn(
 				v3(
-					over[k].f + IN_AHEAD * inward,
+					over[k].f + inAhead(over[k].f, inward),
 					side * over[k].s * (1 - IN_BY * inward),
 					sk.pelvis.u + span[k],
 				),
@@ -19872,7 +19970,7 @@ export const posed = (
 	if (dribble !== undefined && !MOVES.has(anim)) {
 		const own = OWN_SWING.has(as);
 		const side = own && (hand ?? "R") === "L" ? "N" : "F";
-		const on = dribbleArm(
+		return dribbleOver(
 			protect(
 				attacking(
 					easy(q, as, calm, tight, flair, at, side, ready),
@@ -19888,21 +19986,65 @@ export const posed = (
 				leaves,
 				own,
 			),
-			dribble,
-			hand,
-			dribbleAhead(anim) * (1 - tight),
-			leaves,
-			dribbleIn(anim, phase, hand),
-			low,
-			dribbleUp(calm, open, flair) + lift,
-			own,
-			spot,
+			{
+				anim,
+				phase,
+				dribble,
+				dribbleHand: hand,
+				dribbleFrom: leaves,
+				tight,
+				low,
+				calm,
+				flair,
+				open,
+				bounceTo: spot,
+				lift,
+				dribbleBy: by,
+			},
 		);
-		return leaves && by && by !== "front"
-			? moveOver(on, by, leaves, dribble)
-			: on;
 	}
 	return targetHands(q, as, target);
+};
+
+// His dribbling hand on the bounce, over whatever else `q` has his arms
+// doing (see posed for what each says of it).
+export const dribbleOver = (
+	q: Pose,
+	x: {
+		anim: AnimName;
+		phase: number;
+		dribble?: number;
+		dribbleHand?: Hand;
+		dribbleFrom?: Hand;
+		tight?: number;
+		low?: number;
+		calm?: number;
+		flair?: number;
+		open?: number;
+		bounceTo?: BounceSpot;
+		lift?: number;
+		dribbleBy?: DribbleMove;
+	},
+): Pose => {
+	if (x.dribble === undefined || MOVES.has(x.anim)) {
+		return q;
+	}
+	const on = dribbleArm(
+		q,
+		x.dribble,
+		x.dribbleHand,
+		dribbleAhead(x.anim) * (1 - (x.tight ?? 0)),
+		x.dribbleFrom,
+		dribbleIn(x.anim, x.phase, x.dribbleHand),
+		x.low,
+		dribbleUp(x.calm ?? 0, x.open ?? 0, x.flair ?? 0.5) + (x.lift ?? 0),
+		// (Backing up with it, he is in his dribble walk - see posed.)
+		OWN_SWING.has(x.anim) || x.anim === "back" || x.anim === "backWalk",
+		x.bounceTo,
+	);
+	return x.dribbleFrom && x.dribbleBy && x.dribbleBy !== "front"
+		? moveOver(on, x.dribbleBy, x.dribbleFrom, x.dribble)
+		: on;
 };
 
 // His hands up for a pass on its way to him, `target` of the way (0 to 1),
