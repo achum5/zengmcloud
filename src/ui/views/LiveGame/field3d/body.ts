@@ -1,4 +1,10 @@
-import { bodyOf, CARTOON, girthOf, type Body } from "../court3d/poses.ts";
+import {
+	bodyOf,
+	CARTOON,
+	girthOf,
+	type Body,
+	type Proportions,
+} from "../court3d/poses.ts";
 
 // A FOOTBALL PLAYER'S BUILD: a grown man, not the court's cartoon athlete
 // (see court3d/poses.ts) - his height the same way, but a man's
@@ -11,15 +17,18 @@ import { bodyOf, CARTOON, girthOf, type Body } from "../court3d/poses.ts";
 // 2.45 head radii - and his helmet a little over life size round it, to be
 // made out at the broadcast's distance), on a short neck; his hips half
 // way up him; his arms hanging to the middle of his thighs.
-const ANKLE = 0.03;
-const SHIN = 0.23;
-const THIGH = 0.24;
-const TORSO = 0.3;
-const NECK = 0.042;
-const HEAD = 0.072;
-const UPPER = 0.18;
-const FORE = 0.148;
-const HAND = 0.03;
+const MAN: Proportions = {
+	...CARTOON,
+	ankle: 0.03,
+	shin: 0.23,
+	thigh: 0.24,
+	torso: 0.3,
+	neck: 0.042,
+	head: 0.072,
+	upper: 0.18,
+	fore: 0.148,
+	hand: 0.03,
+};
 
 // The league's typical build, as a body mass index.
 const FOOTBALL_BMI = 27.5;
@@ -36,21 +45,10 @@ export const footballBody = (
 	hgt = DEFAULT_FOOTBALL_HGT,
 	weight = DEFAULT_FOOTBALL_WEIGHT,
 ): Body => {
-	const b = bodyOf(hgt, weight, CARTOON);
+	const b = bodyOf(hgt, weight, MAN);
 	const k = footballGirth(hgt, weight) / girthOf(hgt, weight);
-	const { H } = b;
 	return {
 		...b,
-		hipH: H * (ANKLE + SHIN + THIGH),
-		ankleH: H * ANKLE,
-		thigh: H * THIGH,
-		shin: H * SHIN,
-		torso: H * TORSO,
-		neck: H * NECK,
-		headR: H * HEAD,
-		upper: H * UPPER,
-		fore: H * FORE,
-		handR: H * HAND,
 		// (Broad across the shoulders, and deeper through the chest - and
 		// his pads deeper still, see sculpt.ts.)
 		shoulderW: b.shoulderW * k * 1.1,

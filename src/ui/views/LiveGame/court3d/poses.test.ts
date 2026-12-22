@@ -5,7 +5,9 @@ import { physiqueOf } from "./ratings.ts";
 import { BALL_R, holdOf, poseOf, type PlayerState } from "./evaluate.ts";
 import {
 	ANIMS,
+	ATHLETE,
 	bodyOf,
+	CARTOON,
 	footUnder,
 	gripOf,
 	holdBall,
@@ -20,6 +22,7 @@ import {
 	releaseAt,
 	RUN_STYLE_MID,
 	skeleton,
+	stoodHeights,
 	type Limb,
 	styledStance,
 	underPalm,
@@ -723,5 +726,48 @@ describe("3D poses", () => {
 		const rebound = poseAt("rebound", 0.5);
 		assert.isAbove(toes(skeleton(body, rebound).legR), 10);
 		assert.isBelow(toes(skeleton(body, { ...rebound, up: 2 }).legR), 1);
+	});
+});
+
+describe("sat in a chair lower than his legs are long", () => {
+	test("his feet stay on the floor, his knee up, no bone of him any longer", () => {
+		for (const hgt of [74, 80, 87]) {
+			const b = bodyOf(hgt);
+			for (const low of [0.1, 0.25, 0.4]) {
+				for (const anim of ["sitTalk", "sitListen"] as const) {
+					const q = poseAt(anim, 0.3);
+					const was = skeleton(b, q);
+					const sk = skeleton(b, { ...q, up: -low });
+					for (const k of ["legR", "legL"] as const) {
+						const l = sk[k];
+						const at = `${anim} ${hgt} ${low}`;
+						assert.isAbove(l.end.u, low + b.ankleH - 1e-6, at);
+						assert.isAbove(l.tip!.u, low, at);
+						assert.isAtLeast(l.mid.u, was[k].mid.u, at);
+						const long = (p: V3, o: V3) =>
+							Math.hypot(p.f - o.f, p.s - o.s, p.u - o.u);
+						assert.closeTo(long(l.root, l.mid), b.thigh, 1e-6, at);
+						assert.closeTo(long(l.mid, l.end), b.shin, 1e-6, at);
+					}
+				}
+			}
+		}
+	});
+});
+
+describe("how tall a man stands", () => {
+	test("the top of his head is his listed height off the floor, in his shoes, short or tall, however he is proportioned", () => {
+		for (let hgt = 60; hgt <= 92; hgt++) {
+			for (const p of [ATHLETE, CARTOON]) {
+				const b = bodyOf(hgt, 215, p);
+				const crown = stoodHeights(b).crown * 12;
+				assert.closeTo(crown, hgt + 1.25, 1e-9, `${hgt} listed`);
+				// Stood easy on the floor, as he is in a game, all but all of it.
+				const { head } = skeleton(b, poseAt("easy", 0));
+				const eased =
+					(head.u + (stoodHeights(b).crown - stoodHeights(b).head)) * 12;
+				assert.closeTo(eased, crown, 0.75, `${hgt} listed, stood easy`);
+			}
+		}
 	});
 });

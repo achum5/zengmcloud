@@ -879,6 +879,11 @@ export type SchoolArena = {
 	trim?: string;
 };
 
+// What a building is called - and a picture of its name as its own signs have
+// it (light, on nothing: it goes on their black), if the file has one.
+export type VenueName = { name: string; sign?: string };
+export type TeamVenue = VenueName & { city?: string; state?: string };
+
 // A NEUTRAL FLOOR: where a game neither team is at home for is played (the
 // college level's tournaments and events - collegeLevel/sites.ts). Its city;
 // its building's name (a School Info file's only - the game's own name none);
@@ -948,6 +953,9 @@ export type ArenaLooks = {
 	site?: GameSite;
 	// A school's own building (School Info), if it has one.
 	own?: SchoolArena;
+	// What the building is called, for the signs in it: only what Team Info
+	// (or School Info) names it - left out, they say the home team's town.
+	named?: VenueName;
 	// The home team's hype that night (0 to 1): how full the seats are and
 	// how loud the crowd is in the 3D game (see court3d/houseNight.ts).
 	// Missing on replays saved before it was kept: a full house, as then.
@@ -4351,7 +4359,7 @@ export type Team = {
 	// Its home building as broadcasts name it, and the town they put it in
 	// ("TD Garden", "Boston", "MA"), from Team Info: a broadcast's lead-in
 	// writes it (court3d/LeadIn.tsx). Optional.
-	venue?: { name: string; city?: string; state?: string };
+	venue?: TeamVenue;
 
 	// The style of the banners in its arena's rafters, from Team Info (see
 	// common/realBanners.ts): the game's own banners if not.
@@ -5573,6 +5581,8 @@ export type TeamSeasonWithoutKey = {
 		jerseySkins?: JerseySkinIds;
 		scoreBug?: ScoreBugStyle;
 		banners?: BannerSet;
+		// What its building was called.
+		venue?: VenueName;
 		teamInfo?: true;
 	};
 
@@ -5753,6 +5763,7 @@ export const individualRealTeamInfoSchema = z.object({
 	venue: z
 		.object({
 			name: z.string(),
+			sign: z.string().exactOptional(),
 			city: z.string().exactOptional(),
 			state: z.string().exactOptional(),
 		})
@@ -5858,6 +5869,7 @@ export const realSchoolInfoSchema = z.object({
 				venue: z
 					.object({
 						name: z.string(),
+						sign: z.string().exactOptional(),
 						city: z.string().exactOptional(),
 						state: z.string().exactOptional(),
 					})

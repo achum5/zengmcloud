@@ -16,9 +16,39 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1802,
+		n: 1808,
 		date: "2026-12-22",
 		text: "Screens in 3D games look more like the NBA's. More ball screens are set out top instead of close to the basket, big men set more of them, some come right after a pass, and a man running off a screen gets the ball more often.",
+	},
+	{
+		n: 1807,
+		date: "2026-12-22",
+		text: "In 3D games, the signs inside Boston's, Cleveland's and Charlotte's arenas show the arena's real name when the league has real team info. Boston's scoreboard also has its name sign on top now, as the real one does.",
+	},
+	{
+		n: 1806,
+		date: "2026-12-22",
+		text: "In 3D games, a player who grabs a rebound keeps moving: he comes down going the way he was going and drifts away from the men around him, instead of landing and standing there. If he dribbles it out himself he gets up the floor sooner. Defenders who go on to get the rebound also start closer to the rim, as NBA ones do.",
+	},
+	{
+		n: 1805,
+		date: "2026-12-22",
+		text: "After a 3D game, everybody on both benches comes out onto the court to greet the other team, then heads off. After an ordinary game it's relaxed: a stroll, a quick hand, a hug here and there. After a game winner, the whole bench runs out and mobs the man who hit it first.",
+	},
+	{
+		n: 1804,
+		date: "2026-12-22",
+		text: "Every game on the Daily Schedule is now a card the same size, in one grid: the big story at the top is gone, and finals sit with the games still to come. The Nightly Recap is a small button over the games.",
+	},
+	{
+		n: 1803,
+		date: "2026-12-22",
+		text: "Charlotte's home games in 3D are now in its own arena, built from the real building, with its big four-sided scoreboard. In every arena, the fans in the stands now have legs and feet, so the rows no longer look empty from the side or from above.",
+	},
+	{
+		n: 1802,
+		date: "2026-12-22",
+		text: "Players in 3D games are as tall as they're listed. They had been drawn 3 to 6 inches short, guards most of all, which made everybody look small next to the 10-foot rim. Coaches, referees and everyone else in the 3D scenes got the same fix.",
 	},
 	{
 		n: 1801,

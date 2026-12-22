@@ -813,6 +813,251 @@ CLEVELAND = {
 ARENAS["cleveland"] = CLEVELAND
 
 
+# SPECTRUM CENTER, Charlotte (as its bowl was rebuilt by October 2025), all of
+# it measured (2026-12-22) the way Cleveland's was: every row, aisle, way in,
+# ribbon board and wall in feet off its own seat views, solved against the
+# court's lines, two or more to each number. 101-104 and 116-117 are to the
+# left, the scorer's table's side (104-106) the far one. Its near side is 4.7
+# ft closer to the floor than its far one: here both are at the middle of the
+# two. Colors off game photos (its seats are all black, the views' grey).
+#   No round corner anywhere: two flats to each, at 32 and 61 degrees, every
+# row and ring behind the first keeping them (FACETS). One lower deck all the
+# way round, 12 low rows then 12 steeper, its ways out to the floor cut deep
+# into it at three corners; at the left end it runs on up under the suites, 35
+# rows, elsewhere three tiers of tables stand behind it. Over them the first
+# ribbon board, a ring of suites open in front, the second board, the 200s
+# with their front rows down by the board.
+#   The right end's own: the 200s cut away between two corners, six rows
+# (216-218) down over one ribbon board, a bar on the deck behind them and a
+# tall wall at the back with its two white uprights (its signs left off).
+_CHA_UP = {"front": 144.0, "rd": 3.34, "z0": 66.9, "rise": 2.46}
+
+
+def _cha_z(rows):
+    return _CHA_UP["z0"] + rows * _CHA_UP["rise"]
+
+
+# (The gaps between the tables: aisles down through the loge.)
+_CHA_LOGE = [("at", s, 1.7) for s in (S(9.5), S(42.5), S(62), S(82.5), C(77), C(57.5), C(30), C(4))]
+_CHA_LOGE_SPAN = ("from", "fl", C(83), "nl", C(83))
+_CHA_SUITES = ("from", "nr", C(34), "fr", C(34))
+_CHA_OPEN = ("from", "fr", C(34), "nr", C(34))
+# Where its ways out to the floor run between the sections: the line down the
+# side of the end's (109/110) and the one down the corner's (107/112).
+_CHA_IN = [(22.9, E(29)), (56.2, C(5.7)), (83.0, C(4.7))]
+_CHA_OUT = [(22.9, C(74)), (35.1, C(63)), (60.3, C(57.4)), (110.0, C(57.4))]
+
+
+def _cha_side(q, line, lo, hi, z0, z1):
+    # A wall down the side of one of them, along its line, up over the rows'
+    # own height beside it.
+    pts = [p for p in line if lo < p[0] < hi]
+    at = lambda D: [(a, sa) for a, sa in line if a <= D][-1][1] if D not in [a for a, _ in line] else dict(line)[D]
+    ds = [lo, *(p[0] for p in pts), hi]
+    zt = lambda D: z0 + (z1 - z0) * (D - lo) / (hi - lo)
+    return [
+        {"from": (at(a), a), "to": (at(b), b), "z": ((0.0, zt(a)), (0.0, zt(b))), "mat": "plaster", "only": (q,), "rail": 2.6}
+        for a, b in zip(ds, ds[1:])
+    ]
+
+
+CHARLOTTE = {
+    "SIDE_BACK": 22.9,
+    "END_BACK": 37.95,
+    "RC": 6.0,
+    "FACETS": [(72.0, 47.9), (77.3, 44.6), (84.95, 30.6)],
+    "WALL": "plain",
+    "SEAT": "#17181c",
+    "TRIM": "#3d8397",
+    "SUITE_WALL": "#d6c19c",
+    "PLASTER": "#2e2e33",
+    "PANEL": "#d9dbdc",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 60.0,
+    "TRUSS_PANEL": 18.0,
+    "ROOF_GAP": 45.0,
+    "FLOOR_RING": True,
+    "DECKS": {
+        "at": {"ribbon": 123.95, "ribbons": [(44.4, 46.5), (57.8, 62.7)], "upper": (133.35, 62.7), "top": (217.5, 121.0)},
+        "aisleW": 4.0,
+        "decks": [
+            # The lower bowl, one deck all the way round.
+            {
+                "span": ("ring",), "front": 22.9, "rows": 35, "rd": 3.6, "seatW": 2.05, "z0": 0.45, "rises": [(1, 0.66), (13, 1.155)], "rise": (1.155, 0.0),
+                "foot": 0.0, "mats": ("slab", "riserL", "concreteL"), "wall": "plaster", "accent": "plaster", "wayMat": "plaster",
+                "short": [(("from", "fl", C(83), "nl", C(83)), 24), (("end", E(14), "left"), 24)],
+                "aisles": [
+                    *({"at": S(v), "only": (q,), "rows": (0, 24)} for q, v in (("fl", 60.3), ("fl", 22.3), ("fr", 29.2), ("fr", 68.0), ("nl", 64.5), ("nl", 25.8), ("nr", 24.7), ("nr", 62.7))),
+                    {"at": ("C", 79.7, 94.0), "rows": (14, 24)},
+                    {"at": ("C", 58.0, 95.0), "only": ("nl",), "rows": (9, 35)},
+                    {"at": [(35.0, C(66)), (58.3, C(60.9)), (111.5, C(58.3)), (149.0, C(58.3))], "only": ("fl",), "rows": (1, 35)},
+                    {"at": [(35.1, C(64.5)), (60.3, C(58.6)), (110.0, C(58.4))], "only": ("fr", "nr"), "rows": (4, 24)},
+                    {"at": [(22.9, E(26.9)), (43.0, C(2.7)), (70.0, C(4.1)), (126.0, C(2.7)), (149.0, C(2.7))], "only": ("nl",)},
+                    {"at": [(22.9, E(26.4)), (66.6, C(4.0)), (125.0, C(2.4)), (149.0, C(2.4))], "only": ("fl",)},
+                    {"at": [(22.9, E(25.6)), (56.0, C(3.9)), (110.0, C(2.5))], "only": ("fr", "nr"), "rows": (0, 24)},
+                    {"at": E(1), "only": ("nl", "nr"), "rows": (0, 24)},
+                ],
+                "ways": [{"at": [("C", 79.7, 112.0)], "w": 8.0, "rows": (24, 28), "door": 7.6, "stairs": (), "only": ("fl", "nl")}],
+                "cuts": [
+                    # (Right: 107 and 109 either side, 108 up behind; 110,
+                    # 111 and 112 the same.)
+                    {"q": "fr", "rows": (0, 13), "a": _CHA_OUT, "b": _CHA_IN},
+                    {"q": "fr", "rows": (13, 17), "a": [(69.0, C(10.5)), (83.0, C(5.2))], "b": _CHA_IN},
+                    {"q": "nr", "rows": (0, 13), "a": _CHA_IN, "b": _CHA_OUT},
+                    {"q": "nr", "rows": (13, 17), "a": _CHA_IN, "b": [(69.0, C(10.5)), (83.0, C(5.2))]},
+                    # (Left: only between 101 and 103, 102 on its own block.)
+                    {"q": "fl", "rows": (0, 4), "a": [(22.9, E(29.5)), (66.6, C(5.2)), (74.0, C(5.0))], "b": [(22.9, C(80)), (36.5, C(64))]},
+                    {"q": "fl", "rows": (4, 14), "a": [(22.9, E(29.5)), (66.6, C(5.2)), (74.0, C(5.0))], "b": [(36.5, C(41.3)), (74.0, C(18.5))]},
+                ],
+                "pens": [
+                    {"from": S(23.2), "to": S(-22), "rows": (21, 24), "only": ("nl",), "wall": "plaster", "lip": 1.4},
+                    {"from": S(19.6), "to": S(-26.6), "rows": (21, 24), "only": ("fl",), "wall": "plaster", "lip": 1.4},
+                    {"from": S(68), "to": S(84), "rows": (22, 24), "wall": "plaster", "lip": 1.4},
+                    {"from": C(55), "to": C(9), "rows": (22, 24), "wall": "plaster", "lip": 1.4},
+                    {"from": E(24), "to": E(-24), "rows": (22, 24), "only": ("fl", "fr"), "wall": "plaster", "lip": 1.4},
+                ],
+            },
+            # The tables' chairs, in three tiers.
+            {
+                "span": _CHA_LOGE_SPAN, "front": 113.1, "rows": 3, "rd": 6.9, "z0": 29.8, "rise": (1.65, 0.0), "kind": "dark", "seatW": 2.3,
+                "foot": 22.0, "wall": "plaster", "mats": ("slab", "riserL", "concreteL"), "handrails": False,
+                "aisles": [s[1] for s in _CHA_LOGE], "handrails": False,
+            },
+            # The 200s' front rows, down by the board.
+            {
+                "span": _CHA_SUITES, "front": 134.4, "rows": 2, "rd": 3.35, "z0": 61.0, "rise": (2.3, 0.0), "kind": "upper", "foot": 60.0, "wall": None,
+                "mats": ("slab", "riserL", "concreteL"), "handrails": False,
+                "aisles": [("S", 0, 150.0), ("S", 50, 150.0), ("S", 93.5, 150.0), ("C", 81.3, 150.0), ("C", 64, 150.0), ("C", 59, 151.0), ("C", 7.3, 151.0), ("E", 47.5, 155.0), E(0)],
+            },
+            # 216-218, over the right end's one board.
+            {
+                "span": _CHA_OPEN, "front": 122.4, "rows": 6, "rd": 2.75, "z0": 51.4, "rise": (2.0, 0.0), "kind": "upper", "foot": 51.0, "wall": None,
+                "mats": ("slab", "riserL", "concreteL"), "aisles": [("E", 27, 130.0), ("E", 62, 130.0)],
+            },
+            # The 200s: 22 rows along the sides, fewer round the corners, 12
+            # over the left end.
+            {
+                "span": ("ring",), "front": 144.0, "rd": 3.34, "z0": 66.9, "rows": 22, "seatW": 2.05, "rise": (_CHA_UP["rise"], 0.0), "kind": "upper",
+                "foot": 66.9, "mats": ("slab", "riserL", "concreteL"), "wall": None, "accent": "plaster", "wayMat": "plaster", "endMat": "tunnelLight",
+                "aisles": [("S", 0, 170.0), ("S", 50, 170.0), ("S", 93.5, 170.0), ("C", 81.3, 155.0), ("C", 64, 155.0), ("C", 59, 151.0), ("C", 7.3, 151.0), ("E", 47.5, 155.0), E(0)],
+                "gaps": [("end", C(6.2), "right")],
+                "short": [(("corner", C(60), C(83)), 18), (("corner", C(5), C(60), "fl", "nl"), 16), (("corner", C(5), C(60), "fr", "nr"), 13), (("end", C(5), "left"), 12)],
+                "ways": [
+                    {"at": [S(0)], "w": 12.0, "rows": (0, 5), "door": 9.4, "stairs": (-1, 1), "stairW": 3.4},
+                    {"at": [S(50), S(93.5), ("C", 81.3, 151.0), ("C", 64, 151.0), ("C", 59, 151.0), ("C", 7.3, 151.0)], "w": 7.6, "rows": (0, 5), "door": 9.4, "stairs": (-1, 1), "stairW": 3.4},
+                    {"at": [E(0)], "w": 11.0, "rows": (0, 5), "door": 9.4, "stairs": (-1, 1), "stairW": 3.4, "only": ("fl", "nl")},
+                    {"at": [("E", 47.5, 152.0)], "w": 7.6, "rows": (0, 5), "door": 9.4, "stairs": (-1, 1), "stairW": 3.4, "only": ("fl", "nl")},
+                ],
+                "pens": [
+                    {"from": ("S", 12, 147.0), "to": ("S", 38, 147.0), "rows": (0, 2), "wall": "plaster", "lip": 0.6},
+                    {"from": ("S", 66, 147.0), "to": ("S", 84, 147.0), "rows": (0, 2), "wall": "plaster", "lip": 0.6},
+                    {"from": ("C", 78, 147.0), "to": ("C", 70, 147.0), "rows": (0, 2), "wall": "plaster", "lip": 0.6},
+                    {"from": ("C", 54, 147.0), "to": ("C", 12, 147.0), "rows": (0, 2), "wall": "plaster", "lip": 0.6},
+                    {"from": ("E", 38, 147.0), "to": ("E", 11, 147.0), "rows": (0, 2), "wall": "plaster", "lip": 0.6, "only": ("fl", "nl")},
+                ],
+            },
+        ],
+        "rooms": [
+            {"span": _CHA_SUITES, "D": (124.5, 141.0), "ceilD": 133.3, "z": (46.6, 57.4), "every": 17.3, "rows": 2, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "lights": 3, "lit": 3.0},
+            # (The bar behind the right end's seats: its row of screens.)
+            {"span": ("end", C(8), "right"), "D": (181.0, 194.0), "z": (63.5, 75.0), "every": 17.0, "rows": 0, "mats": ("fascia", "suiteWall", None), "lights": 3, "lit": 3.0},
+        ],
+        "strips": [
+            # The walk behind the lower bowl, its lit ways out, the wall up
+            # to the tables.
+            {"span": _CHA_LOGE_SPAN, "mat": "slab", "pts": [(109.3, 22.2), (113.1, 22.2)]},
+            *({"span": ("at", s, w), "mat": "concourse", "pts": [(113.0, 22.2), (113.0, 27.2)]} for s, w in ((S(76), 7.0), (S(50), 12.0))),
+            # The tables: a dark front and top to each tier.
+            *(
+                {"span": _CHA_LOGE_SPAN, "mat": m, "pts": [(D + a, z + b) for a, b in p], "gaps": _CHA_LOGE}
+                for D, z in ((113.2, 29.8), (120.0, 31.45), (126.9, 33.1))
+                for m, p in (("fascia", [(0.0, 0.0), (0.0, 2.9)]), ("woodDark", [(0.0, 2.9), (2.0, 2.9)]), ("black", [(2.0, 2.9), (2.0, 2.6)]))
+            ),
+            # Behind them, under the board: a warm lit wall and its soffit.
+            {"span": _CHA_LOGE_SPAN, "mat": "suiteWall", "pts": [(135.3, 33.0), (135.3, 42.9)]},
+            {"span": ("ring",), "mat": "suiteCeil", "pts": [(150.0, 42.9), (124.2, 42.9)], "n": 3},
+            {"span": ("from", "nl", C(83), "fl", C(83)), "mat": "suiteWall", "pts": [(149.0, 34.0), (149.0, 42.9)], "gaps": [("end", E(14), "left")]},
+            {"span": ("end", E(14), "left"), "mat": "slab", "pts": [(109.3, 22.2), (140.0, 22.2)], "n": 2},
+            {"span": ("end", E(14), "left"), "mat": "plaster", "pts": [(140.0, 22.2), (140.0, 42.9)], "n": 2},
+            # The first ribbon board.
+            {"span": _CHA_SUITES, "mat": "ribbon", "pts": [(123.95, 44.4), (123.95, 46.5)]},
+            {"span": _CHA_SUITES, "mat": "fascia", "pts": [(124.2, 42.9), (123.95, 42.9), (123.95, 44.4)]},
+            {"span": _CHA_SUITES, "mat": "fascia", "pts": [(123.95, 46.5), (123.95, 46.8), (124.5, 46.8), (124.5, 45.4)]},
+            # The second.
+            {"span": _CHA_SUITES, "mat": "ribbon", "pts": [(133.35, 57.8), (133.35, 62.7)]},
+            {"span": _CHA_SUITES, "mat": "fascia", "pts": [(133.6, 57.4), (133.35, 57.4), (133.35, 57.8)]},
+            {"span": _CHA_SUITES, "mat": "fascia", "pts": [(133.35, 62.7), (133.35, 63.0), (134.3, 63.0), (134.3, 61.0)]},
+            # The walk along the front of the 200s, its parapet.
+            {"span": _CHA_SUITES, "mat": "plaster", "pts": [(141.1, 63.3), (141.1, 68.6), (141.6, 68.6), (141.6, 66.9)], "rail": None},
+            {"span": ("ring",), "mat": "slab", "pts": [(141.1, 66.9), (144.0, 66.9)], "gaps": [("end", C(6.2), "right")]},
+            # The right end's board, under 216-218.
+            {"span": _CHA_OPEN, "mat": "ribbon", "pts": [(120.0, 49.1), (120.0, 53.0)]},
+            {"span": _CHA_OPEN, "mat": "plaster", "pts": [(124.2, 42.9), (122.4, 44.3), (120.0, 48.9), (120.0, 49.1)]},
+            {"span": _CHA_OPEN, "mat": "fascia", "pts": [(120.0, 53.0), (120.0, 53.3), (122.4, 53.3), (122.4, 51.4)]},
+            # (Up to the walk either side of the open end.)
+            {"span": _CHA_OPEN, "mat": "plaster", "pts": [(138.9, 61.4), (138.9, 66.9), (144.0, 66.9)], "gaps": [("end", C(6.2), "right")]},
+            # The bar behind them: its floor, its counter, the lit room at the
+            # back, the wall over it in the team's blue, its white uprights.
+            {"span": ("end", C(6.2), "right"), "mat": "concrete", "pts": [(138.9, 61.4), (138.9, 63.5), (194.0, 63.5)], "n": 4},
+            {"span": ("end", C(9), "right"), "mat": "woodDark", "pts": [(180.0, 63.5), (180.0, 67.2), (183.0, 67.2)]},
+            {"span": ("end", C(6.2), "right"), "mat": "fascia", "pts": [(190.0, 74.0), (190.0, 80.0)]},
+            {"span": ("end", C(6.2), "right"), "mat": "trim", "pts": [(190.0, 80.0), (190.0, 127.0)], "n": 3},
+            # Behind the 200s: a dark wall, a soffit out over the last rows.
+            *(
+                {"span": sp, "mat": "plaster", "pts": [(_CHA_UP["front"] + n * _CHA_UP["rd"], _cha_z(n - 1)), (_CHA_UP["front"] + n * _CHA_UP["rd"], 127.2)], "n": 2}
+                for n, sp in ((22, ("side", C(83))), (18, ("corner", C(60), C(83))), (16, ("corner", C(5), C(60), "fl", "nl")), (13, ("corner", C(6.2), C(60), "fr", "nr")), (12, ("end", C(5), "left")))
+            ),
+            {"span": ("ring",), "mat": "black", "pts": [(217.6, 127.4), (178.6, 127.2), (178.6, 129.8)], "n": 3},
+            # The ways out to the floor: the floor on in, a lit way under the
+            # rows behind.
+            {"span": ("corner", C(6), C(84), "fr", "nr"), "mat": "tunnelFloor", "pts": [(22.9, 0.02), (87.0, 0.02)], "n": 4},
+            {"span": ("corner", C(5), C(84), "fl"), "mat": "tunnelFloor", "pts": [(22.9, 0.02), (76.0, 0.02)], "n": 4},
+            {"span": ("corner", C(16), C(36), "fr", "nr"), "mat": "concourse", "pts": [(69.5, 0.0), (69.5, 7.4)]},
+            {"span": ("corner", C(7), C(16), "fl"), "mat": "concourse", "pts": [(73.1, 0.0), (73.1, 7.4)]},
+        ],
+        "lamps": [
+            {"at": [("E", v, 176.0) for v in (12.0, 36.0, 60.0)], "D": 176.0, "z": 98.0, "lit": 3.0, "only": ("fr", "nr")},
+        ],
+        "posts": [
+            {"at": [("E", 26.4, 190.0), ("E", 72.0, 190.0)], "D": 189.4, "z": (63.5, 127.0), "half": (1.1, 0.9), "mat": "panel", "only": ("fr", "nr")},
+            {"at": [S(17), S(52), S(86), C(72), C(32), C(10), E(0), E(26)], "D": 126.5, "z": (36.0, 42.9), "half": (1.2, 1.2), "mat": "column", "only": ("fr", "nr")},
+            {"at": [S(17), S(52), S(86)], "D": 126.5, "z": (36.0, 42.9), "half": (1.2, 1.2), "mat": "column", "only": ("fl", "nl")},
+            {"at": [C(75), C(32), E(20)], "D": 146.0, "z": (34.0, 42.9), "half": (1.2, 1.2), "mat": "column", "only": ("fl", "nl")},
+        ],
+        "walls": [
+            # The 200s' ends over the open one, and where they step in.
+            {"at": C(6.2), "only": ("fr", "nr"), "mat": "plaster", "pts": [(138.9, 61.4), (189.8, 61.4), (189.8, 127.2), (187.4, 127.2), (187.4, _cha_z(13) + 1.0), (144.0, _cha_z(0) + 1.4), (138.9, 67.9)]},
+            {"at": C(83), "mat": "plaster", "pts": [(204.1, _cha_z(18)), (217.5, _cha_z(22)), (217.5, 127.2), (204.1, 127.2)]},
+            {"at": C(60), "only": ("fl", "nl"), "mat": "plaster", "pts": [(197.4, _cha_z(16)), (204.1, _cha_z(18)), (204.1, 127.2), (197.4, 127.2)]},
+            {"at": C(60), "only": ("fr", "nr"), "mat": "plaster", "pts": [(187.4, _cha_z(13)), (204.1, _cha_z(18)), (204.1, 127.2), (187.4, 127.2)]},
+            {"at": C(5), "only": ("fl", "nl"), "mat": "plaster", "pts": [(184.1, _cha_z(12)), (197.4, _cha_z(16)), (197.4, 127.2), (184.1, 127.2)]},
+            {"at": C(34), "only": ("fr", "nr"), "mat": "plaster", "pts": [(120.0, 44.0), (141.1, 44.0), (141.1, 63.4), (134.3, 63.4), (120.0, 53.3)]},
+        ],
+        "slants": [
+            # (The white front over the bar, an arch.)
+            *(
+                {"from": (("E", 9.0 * i, 189.6), 189.6), "to": (("E", 9.0 * (i + 1), 189.6), 189.6), "z": tuple((78.5 - 5.5 * (t / 8.0) ** 2, 86.0 - 6.0 * (t / 8.0) ** 2) for t in (i, i + 1)), "mat": "panel", "only": ("fr", "nr")}
+                for i in range(8)
+            ),
+            *(w for q in ("fr", "nr") for w in _cha_side(q, _CHA_IN, 22.9, 83.0, 1.6, 15.5) + _cha_side(q, _CHA_OUT, 30.0, 69.6, 2.4, 10.5)),
+            *_cha_side("fl", [(22.9, E(29.5)), (66.6, C(5.2)), (74.0, C(5.0))], 22.9, 73.3, 1.6, 13.0),
+            *_cha_side("fl", [(36.5, C(41.3)), (73.3, C(18.7))], 37.3, 73.3, 5.6, 13.0),
+        ],
+        "blocks": [
+            # Rows of chairs over all of the floor, as a photo of a full house
+            # has it (its seat views show fewer): two along each side (the far
+            # one's behind the benches and the table), seven behind each
+            # basket, back to the first of the stands.
+            {"at": (51.0, 65.0), "face": 270, "w": 124.0, "rows": 2, "pitch": 3.1, "aisles": (-32.5, -9.5, 1.0, 22.5, 53.0), "aisleW": 2.6},
+            *({"at": (x, -15.1), "face": 90, "w": w, "rows": 2, "pitch": 3.1} for x, w in ((-11.0, 7.0), (4.5, 21.0), (24.0, 13.0), (41.0, 17.0), (59.0, 17.0), (76.0, 13.0), (95.5, 21.0), (113.5, 7.0))),
+            {"at": (-14.6, 24.7), "face": 0, "w": 57.0, "rows": 7, "pitch": 3.0, "aisles": (0.0,), "aisleW": 6.0},
+            {"at": (108.6, 24.7), "face": 180, "w": 57.0, "rows": 7, "pitch": 3.0, "aisles": (0.0,), "aisleW": 6.0},
+        ],
+    },
+}
+ARENAS["charlotte"] = CHARLOTTE
+
+
 def arena_spec(key):
     if not key:
         return {}

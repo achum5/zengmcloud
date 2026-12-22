@@ -84,7 +84,6 @@ import { HAND_META } from "./handMesh.meta.ts";
 import type { FingersOn } from "./handRig.ts";
 import {
 	bodyOf,
-	DEFAULT_HGT,
 	gripOf,
 	JUMPER,
 	MESH_BUILD,
@@ -1540,7 +1539,7 @@ const letterSheet = (
 	// (A real jersey's lettering is the one size whoever wears it: on a man
 	// taller than most a little smaller for him, on a small one bigger - his
 	// height against the usual, as bodyOf draws him.)
-	const ofHim = (DEFAULT_HGT / 12 / body.H) ** 0.8;
+	const ofHim = (TYPICAL_BODY.H / body.H) ** 0.8;
 	const nameSize = printed * L.name.size * fit.nameSize * onBack.name * ofHim;
 	const nameColor = warmup ? kit.chest : kit.name;
 	let numberSize =

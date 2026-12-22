@@ -10,6 +10,7 @@ import type {
 } from "../../../common/types.ts";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
+import { venueName } from "../game/replayLooks.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import {
 	applyRealNational,
@@ -148,7 +149,8 @@ export const srIDThen = (
 };
 
 // The floor, uniforms, team score bug and banners' style Team Info has
-// `srID` in `season` (see realLooks), their pictures kept.
+// `srID` in `season` (see realLooks), their pictures kept - and what its
+// building was called.
 const realLooksThen = async (
 	info: RealTeamInfo,
 	srID: string,
@@ -158,6 +160,11 @@ const realLooksThen = async (
 	const looks = realTeamLooks(info, srID, season);
 	if (looks) {
 		await putRealLooks(out, looks);
+	}
+	const named: Pick<Team, "venue"> = {};
+	applyRealTeamInfo(named, info, season, { srIDOverride: srID });
+	if (named.venue) {
+		out.venue = venueName(named.venue);
 	}
 	out.teamInfo = true;
 	return out;

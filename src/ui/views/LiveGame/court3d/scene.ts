@@ -80,7 +80,6 @@ import { ctxPainter, type Painter } from "./painter.ts";
 import { drawableNow, paintedAgain, paintedSize, withPixels } from "./letGo.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { atTable } from "./crew.ts";
-import { MOB_FIRST, mobSpot } from "./mob.ts";
 import { detailNow, detailTop } from "./detail.ts";
 import { cameraFor, type Lens } from "./lens.ts";
 import { coarseHere } from "./here.ts";
@@ -147,7 +146,6 @@ import {
 	benchLaneY,
 	benchX,
 	pathAt,
-	COURT_H,
 	COURT_W,
 	huddleCoach,
 	huddleRing,
@@ -1296,7 +1294,7 @@ const stillUp = (since: number): number =>
 const finalHorn = (
 	tl: CourtTimeline,
 	t: number,
-): { since: number; winner: Side } | undefined => {
+): { since: number; winner: Side; big: boolean } | undefined => {
 	const beat = beatAt(tl, t);
 	if (beat?.type !== "gameOver" || t < beat.actionStart) {
 		return undefined;
@@ -1304,7 +1302,11 @@ const finalHorn = (
 	const cheer = recentFx(tl, t, ["cheer"], t - beat.actionStart + 1);
 	return cheer?.team === undefined
 		? undefined
-		: { since: t - beat.actionStart, winner: cheer.team };
+		: {
+				since: t - beat.actionStart,
+				winner: cheer.team,
+				big: cheer.big === true,
+			};
 };
 // At the horn, a home win brings the whole building up - arms going, then
 // on its feet applauding as the teams shake hands; a road win sits it down
@@ -1720,90 +1722,6 @@ const checkInState = (
 // up on their feet in a tight finish - or on their way to the table to
 // check in.
 const STANDING: AnimName[] = ["ready", "crossed", "ready", "crouch"];
-// A series won: the bench out onto the floor, round the men who won it where
-// they are all over each other (see mobSpot) - running there, and at it with
-// them; then, those five off to shake hands, on with it between themselves
-// in their own half.
-const STORM_SPEED = 17;
-const STORM_OFF = 10;
-const STORM_ASIDE = 31;
-const RUN = ANIMS.run;
-// (Each to a place of his own in it: the `i`th of them going.)
-const stormState = (
-	pid: number,
-	team: Side,
-	i: number,
-	seat: Pt,
-	won: Fx,
-	t: number,
-	now: number,
-): PlayerState | undefined => {
-	const start = won.t + 400 + (i % 8) * 140;
-	if (t < start) {
-		return undefined;
-	}
-	const base = { pid, team, shown: true, z: 0 };
-	const placed = (heart: Pt): Pt => {
-		const p = mobSpot(
-			heart,
-			i < MOB_FIRST ? 1 : 2,
-			i < MOB_FIRST ? i : i - MOB_FIRST,
-		);
-		return {
-			x: p.x,
-			y: Math.min(COURT_H - 1.5, Math.max(1.5, p.y)),
-		};
-	};
-	// (Going there, `pace` feet a second; or there.)
-	const going = (
-		from: Pt,
-		to: Pt,
-		since: number,
-		pace: number,
-	): PlayerState | undefined => {
-		const d = Math.hypot(to.x - from.x, to.y - from.y);
-		const gone = ((t - since) / 1000) * pace;
-		if (gone >= d) {
-			return undefined;
-		}
-		const u = gone / d;
-		return {
-			...base,
-			x: from.x + (to.x - from.x) * u,
-			y: from.y + (to.y - from.y) * u,
-			yaw: Math.atan2(to.y - from.y, to.x - from.x),
-			anim: "run",
-			phase: gone / (RUN.kind === "cycle" ? RUN.stride : 8.6),
-			moving: true,
-		} as PlayerState;
-	};
-	const heart = won.at ?? { x: COURT_W / 2, y: COURT_H / 2 };
-	const spot = placed(heart);
-	const aside = {
-		x: COURT_W / 2 + (team === 0 ? -STORM_ASIDE : STORM_ASIDE),
-		y: COURT_H / 2,
-	};
-	const off = (won.till ?? Infinity) + 300 + (i % 8) * 170;
-	const [at, round] = t < off ? [spot, heart] : [placed(aside), aside];
-	const way =
-		t < off
-			? going(seat, spot, start, STORM_SPEED)
-			: going(spot, at, off, STORM_OFF);
-	if (way) {
-		return way;
-	}
-	// (Later on, half of them only clapping.)
-	const anim = t < off || i % 2 === 0 ? "celebrate" : "clap";
-	return {
-		...base,
-		x: at.x,
-		y: at.y,
-		yaw: Math.atan2(round.y - at.y, round.x - at.x),
-		anim,
-		phase: benchPhase(anim, now, pid),
-		moving: false,
-	} as PlayerState;
-};
 // A break: the bench up and over round the five sat in the huddle, stood
 // there with them facing the coach (see huddleRing) - then back to their
 // seats as the break ends, sat down again. Up off the bench and back down
@@ -2175,6 +2093,23 @@ const ringState = (
 		}),
 	} as PlayerState;
 };
+// UP OUT OF HIS CHAIR AND OUT ONTO THE FLOOR, on his own two feet from there
+// on (the game over - see the director's offBench): stood up out of it over
+// the moment before he sets off. How far he is up out of it at t (0 to 1), if
+// he is getting up; none, he is not.
+const risingAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): number | undefined => {
+	for (const [at, on] of tl.tracks.get(pid)?.shown ?? []) {
+		if (on && at > t && at - t < BENCH_EASE) {
+			const u = 1 - (at - t) / BENCH_EASE;
+			return u * u * (3 - 2 * u);
+		}
+	}
+	return undefined;
+};
 // How a bench is at t: up cheering, on its feet, or sat.
 export type BenchMood = "up" | "stood" | "sat";
 const benchMood = (
@@ -2188,14 +2123,14 @@ const benchMood = (
 	// A big play brings the bench to its feet for a moment - a block too -
 	// and so does each of its starters called out.
 	const roar = recentFx(tl, t, ["roar", "block"], 1800);
-	// At the final horn, the winners' bench up and going, then on its feet;
-	// the losers' sat where they are.
+	// At the final horn, the winners' bench on its feet - up and going first,
+	// one worth it; the losers' sat where they are.
 	const horn = finalHorn(tl, t);
 	const won = horn?.winner === team;
 	const stood = won || (!horn && tensionAt(tl, t) >= 1);
 	return (roar?.team === team && plays) ||
 		callAt(tl.intro, t)?.team === team ||
-		(won && horn.since < HORN_WAVE_MS)
+		(won && horn.big && horn.since < HORN_WAVE_MS)
 		? "up"
 		: stood
 			? "stood"
@@ -2689,7 +2624,6 @@ export const benchStates = (
 	const moods = ([0, 1] as const).map((team) =>
 		benchMoodAt(tl, t, team, 2, false),
 	);
-	const clinch = recentFx(tl, t, ["clinch"], 10 * 60_000);
 	// Who is sat in each chair all through a span: nothing else on.
 	const satIn = ([0, 1] as const).map((team): BenchSeat => (k, a, b) => {
 		for (const pid of chairs.men[team]) {
@@ -2704,19 +2638,6 @@ export const benchStates = (
 		}
 		return undefined;
 	});
-	// (Out onto the floor for a series won, those sat on the bench: in the
-	// order they are sat along it.)
-	const stormers =
-		clinch?.team !== undefined
-			? chairs.men[clinch.team]
-					.filter(
-						(pid) =>
-							!onFloor.has(pid) &&
-							!checkInAt(tl, pid, t) &&
-							chairs.at(pid, t) !== undefined,
-					)
-					.sort((a, b) => chairs.at(a, t)! - chairs.at(b, t)!)
-			: [];
 	const line = tl.line && t >= tl.line.t0 ? tl.line : undefined;
 	for (const p of f.roster) {
 		if (onFloor.has(p.pid)) {
@@ -2754,14 +2675,6 @@ export const benchStates = (
 			continue;
 		}
 		const at = seatSpot(p.team, i);
-		const storm =
-			clinch?.team === p.team
-				? stormState(p.pid, p.team, stormers.indexOf(p.pid), at, clinch, t, now)
-				: undefined;
-		if (storm) {
-			out.push({ st: storm, warm });
-			continue;
-		}
 		// How he is sat in his chair, his own way, at t (see benchLife.ts).
 		let life: ReturnType<typeof benchLife> | undefined;
 		const rest = () =>
@@ -2821,6 +2734,8 @@ export const benchStates = (
 				(1 - talk - turned) +
 			(talk > 0 ? rest().look * talk : 0) +
 			(turned > 0 ? onFeet().look * turned : 0);
+		// (About to walk out onto the floor from it: up on his feet first.)
+		const rise = risingAt(tl, p.pid, t);
 		out.push({
 			st: {
 				pid: p.pid,
@@ -2830,7 +2745,9 @@ export const benchStates = (
 				y: at.y,
 				z: 0,
 				yaw: Math.PI / 2,
-				...pose,
+				...(rise === undefined
+					? pose
+					: underEase({ anim: "easy", phase: 0 }, { ...pose, w: 1 - rise })),
 				moving: false,
 				...(look !== 0 ? { look } : {}),
 				...(benchWorn(tl, p.pid, t) ? { towel: true } : {}),

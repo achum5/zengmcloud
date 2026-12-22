@@ -12592,8 +12592,9 @@ const wayOf = (tr: Track, yaw: number, t: number): [number, number] => {
 // so nearly straight ahead or back that which foot leads is no way to tell,
 // not at all.)
 // How far ahead a foot goes for a turn of his hip (feet a radian, a typical
-// man down in his stance - his hips turned the two ways at once).
-const SLANT_REACH = 2.15;
+// man down in his stance - his hips turned the two ways at once): so much of
+// how high his legs stand his hips.
+const SLANT_REACH = 0.735 * bodyOf().hipH;
 // (Of a step out that far: how much goes ahead or back, as the turn of his
 // hip it takes, and how much less goes across.)
 const slantOf = (way: [number, number], d: number) => {
@@ -15151,9 +15152,9 @@ const ownPoseOf = (st: PlayerState): Posed => {
 	const p = borne(p0, st, lookTwist(st), st.breath ?? 0);
 	const q: Posed = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	// (How far below him the floor is - see poses.ts footLies.)
-	const up = st.z > 0 ? { up: st.z } : {};
+	const up = st.z === 0 ? {} : { up: st.z };
 	if (!st.feet) {
-		return headKept(st.z > 0 ? { ...q, ...up } : q, st.room, st.roomSide);
+		return headKept(st.z === 0 ? q : { ...q, ...up }, st.room, st.roomSide);
 	}
 	// (His planned feet, in his own frame - see reachFeet.)
 	const feetAt = st.feet.map((p): FootAt => {

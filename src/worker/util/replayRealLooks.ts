@@ -2,12 +2,12 @@ import fastDeepEqual from "fast-deep-equal";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { COURT_PICTURE_KEYS, lookPictureIds } from "./courtPictures.ts";
-import { takeArenaLooks } from "../core/game/replayLooks.ts";
+import { takeArenaLooks, venueName } from "../core/game/replayLooks.ts";
 import {
 	allVersionPictures,
 	keepingVersions,
 } from "../../common/courtVersions.ts";
-import { isSchoolTid } from "../../common/college.ts";
+import { isSchoolTid, sidOfTid } from "../../common/college.ts";
 import { realGearFor } from "../../common/realGear.ts";
 import { realShoeFor } from "../../common/realShoes.ts";
 import { stockCourt } from "../../common/stockCourts.ts";
@@ -18,6 +18,7 @@ import type {
 	ReplayLooks,
 	ScoreBugStyle,
 	TeamSeason,
+	VenueName,
 } from "../../common/types.ts";
 
 // AN OLD REPLAY IN ITS SEASON'S REAL LOOK. A replay keeps how its teams
@@ -39,6 +40,8 @@ export type RealLookThen = {
 	jerseySkins?: JerseySkinIds;
 	scoreBug?: ScoreBugStyle | null;
 	banners?: BannerSet | null;
+	// What its building was called.
+	venue?: VenueName;
 };
 
 const isLink = (url: unknown): url is string =>
@@ -131,17 +134,21 @@ export const realLookThen = async (
 			...(real.jerseySkins ? { jerseySkins: real.jerseySkins } : {}),
 			scoreBug: real.scoreBug ?? null,
 			banners: real.banners ?? null,
+			...(real.venue ? { venue: real.venue } : {}),
 		};
 	}
 	const t = await idb.cache.teams.get(tid);
 	if (!t) {
 		return undefined;
 	}
+	const venue = (school ? await idb.cache.schools.get(sidOfTid(tid)) : t)
+		?.venue;
 	return {
 		...(linkedCourt(t.court) ? { court: t.court } : {}),
 		...(linkedSkins(t.jerseySkins) ? { jerseySkins: t.jerseySkins } : {}),
 		...(!school && linkedBug(t.scoreBug) ? { scoreBug: t.scoreBug } : {}),
 		...(!school && t.banners ? { banners: t.banners } : {}),
+		...(venue ? { venue: venueName(venue) } : {}),
 	};
 };
 
@@ -153,6 +160,7 @@ export const withRealLooks = async (
 	const { season } = game;
 	const teams: ReplayLooks["teams"] = { ...looks.teams };
 	const banners = new Map<number, BannerSet | null | undefined>();
+	const venues = new Map<number, VenueName>();
 	for (const [key, kept] of Object.entries(looks.teams)) {
 		const tid = Number(key);
 		if (!(tid >= 0)) {
@@ -164,6 +172,9 @@ export const withRealLooks = async (
 			continue;
 		}
 		banners.set(tid, real.banners);
+		if (real.venue) {
+			venues.set(tid, real.venue);
+		}
 		const ids = realPictureIds(rows);
 		const next = { ...kept };
 		if (real.court !== undefined && !uploadedCourt(kept.court, ids)) {
@@ -210,9 +221,14 @@ export const withRealLooks = async (
 		players[Number(key)] = next;
 	}
 
-	// The home building's banners in the style it had that season.
+	// The home building as it was called that season, its banners in the
+	// style it had.
 	let arena = looks.arena;
 	const homeTid = game.teams[0]?.tid;
+	const venue = homeTid === undefined ? undefined : venues.get(homeTid);
+	if (arena && !arena.site && venue !== undefined) {
+		arena = { ...arena, named: venue };
+	}
 	const style = homeTid === undefined ? undefined : banners.get(homeTid);
 	if (
 		arena &&
@@ -260,7 +276,10 @@ export const replayTeamBugs = async (
 	return out;
 };
 
-// The home team's banners' style on a replay that kept no building (see
-// takeArenaLooks): its season's from Apply Team Info, or undefined - today's.
-export const replayBannerStyle = async (tid: number, season: number) =>
-	(await realLookThen(tid, season))?.banners;
+// The home team's building on a replay that kept none (see takeArenaLooks):
+// its banners' style and its name its season's from Apply Team Info, or
+// undefined - today's.
+export const replayBuilding = async (tid: number, season: number) => {
+	const real = await realLookThen(tid, season);
+	return { bannerStyle: real?.banners, venue: real?.venue };
+};

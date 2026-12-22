@@ -1,7 +1,7 @@
 import { makeCourtRng } from "../courtRng.ts";
 import type { ArenaTeam } from "./arena.ts";
 import { shade } from "./figure.ts";
-import type { BoardStyle } from "./gpu/scoreboard.ts";
+import type { BoardStyle, BuildingBoard } from "./gpu/scoreboard.ts";
 import { JUMBO_STYLES, type JumboStyle } from "./jumbotron.ts";
 
 // THE BUILDING ROUND THE FLOOR, AS DATA. What one arena does differently
@@ -73,7 +73,7 @@ export type ArenaSpec = {
 	// or a tower of screens, a halo or an oval right round, a wide one.
 	jumbotron: {
 		style: JumboStyle;
-		board: BoardStyle;
+		board: BoardStyle | BuildingBoard;
 	};
 };
 
@@ -82,11 +82,11 @@ const DEFAULT_MAIN = "#8c1d40";
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there.
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
-	// TD Garden: all-black seats since 2019; the four-sided Hub Vision
-	// board over center court.
+	// TD Garden: all-black seats since 2019; the four-sided board over
+	// center court, the building's name on it.
 	"BOS|Boston": {
 		stands: { seat: "#17181b", signShare: 0.03, tunnelEvery: 2 },
-		jumbotron: { style: "cube", board: "cube" },
+		jumbotron: { style: "cube", board: "garden" },
 	},
 	// Cleveland's (as rebuilt in 2019): wine seats in black shells, black
 	// chairs on the floor and in the suites, its walls' wine (its board is the
@@ -97,6 +97,18 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 			seatDark: "#1b1c1f",
 			seatShell: "#1b1c1f",
 			trim: "#861c2e",
+			signShare: 0.03,
+			tunnelEvery: 2,
+		},
+		jumbotron: { style: "cube", board: "wide" },
+	},
+	// Charlotte's (as rebuilt for 2025-26): black seats all through, the wall
+	// over its open end in blue.
+	"CHA|Charlotte": {
+		stands: {
+			seat: "#191a1e",
+			seatDark: "#191a1e",
+			trim: "#3d8397",
 			signShare: 0.03,
 			tunnelEvery: 2,
 		},

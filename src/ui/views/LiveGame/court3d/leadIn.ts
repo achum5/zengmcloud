@@ -3,6 +3,7 @@ import type { Rig, Shot } from "./camera.ts";
 import { handheld } from "./camerawork.ts";
 import { evalPlayer } from "./evaluate.ts";
 import { COURT_H, COURT_W, rimX, type Pt3, type Side } from "./geometry.ts";
+import { bodyOf } from "./poses.ts";
 import type { Warmup } from "./pregame.ts";
 import {
 	type Take,
@@ -358,8 +359,8 @@ export type LeadInCast = {
 	// How high a man's face is, stood (feet): his own height's.
 	faceZ?: (pid: number) => number;
 };
-// (A typical man's.)
-const FACE_Z = 5.9;
+// (A typical man's - see courtGame.ts FACE_UP.)
+const FACE_Z = 0.905 * bodyOf().H;
 
 // THE WAYS EACH SHOT CAN GO (see leadInTakes.ts Way) - whichever of them
 // has the most to see, at whichever moment.
