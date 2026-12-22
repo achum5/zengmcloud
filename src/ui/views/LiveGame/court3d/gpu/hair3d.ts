@@ -18,7 +18,6 @@ import {
 	skullOfHead,
 } from "../hair3d.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT } from "../meshGl.ts";
-import { KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
 import { compileSoon, css, type Prog } from "./gl.ts";
 import { type HeadDrawn, headLod } from "./heads3d.ts";
 
@@ -86,7 +85,6 @@ void main() {
 		1.0
 	);
 }`;
-const f1 = (v: number) => v.toFixed(4);
 // (The noise its strands and coils are cut from: so many to a side, tiled.)
 const NOISE = 64;
 const FRAG = `#version 300 es
@@ -201,11 +199,7 @@ void main() {
 		// has - Marschner 2003: white off its outside, and its own color
 		// back out of it, nearer its root), broken up strand by strand.
 		vec3 up = vec3(0.0, 0.0, 1.0);
-		vec3 hv = v - up * dot(v, up);
-		float hl = length(hv);
-		hv = hl > 1e-4 ? hv / hl : vec3(0.0);
-		vec3 side = normalize(uSee[0] - up * dot(uSee[0], up));
-		vec3 K = normalize(up + hv * ${f1(KEY_TOWARD)} - side * ${f1(KEY_LEFT)});
+		vec3 K = lampWay(uLamps[0].xyz, v, uSee[0], up);
 		vec3 h = normalize(K + v);
 		vec3 T = vT - n * dot(vT, n);
 		float tl2 = length(T);
@@ -216,7 +210,7 @@ void main() {
 			float th2 = dot(normalize(T - n * (0.2 - jig)), h);
 			float s1 = pow(sqrt(max(0.0, 1.0 - th1 * th1)), 90.0);
 			float s2 = pow(sqrt(max(0.0, 1.0 - th2 * th2)), 24.0);
-			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao;
+			float lit = clamp(dot(n, K) * 0.7 + 0.3, 0.0, 1.0) * ao * uLamps[2].w;
 			// (Coils catch it only here and there, a glint each.)
 			float glint = uKind.x > 0.5 ? smoothstep(0.55, 0.85, g) * 0.8 : 1.0;
 			c += (vec3(s1) * 0.2 + sqrt(uHair) * s2 * 0.16) * uSheen.x * uSheen.y * lit * glint * smoothstep(0.9, 1.0, cover);
@@ -704,6 +698,7 @@ export const hairDraw = (
 			gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
 			gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 			gl.uniformMatrix3fv(u("uSee"), false, see);
+			gl.uniform4fv(u("uLamps"), head.lit);
 			gl.uniform1f(u("uSx"), wide);
 			gl.uniform3f(u("uHair"), hair[0], hair[1], hair[2]);
 			gl.uniform2f(u("uSheen"), got.data.aniso, got.data.shine);
@@ -772,6 +767,7 @@ export const hairDraw = (
 			gl.uniform3f(u("uMid"), pose[0]!, pose[1]!, pose[2]!);
 			gl.uniformMatrix3fv(u("uTurn"), false, pose.subarray(3, 12));
 			gl.uniformMatrix3fv(u("uSee"), false, see);
+			gl.uniform4fv(u("uLamps"), head.lit);
 			gl.uniform3f(u("uBand"), c[0], c[1], c[2]);
 			gl.uniform3f(u("uStripe"), st[0], st[1], st[2]);
 			gl.drawElements(gl.TRIANGLES, band.count, gl.UNSIGNED_SHORT, 0);

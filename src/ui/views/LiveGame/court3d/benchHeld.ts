@@ -36,6 +36,39 @@ const UP_IN_HANDS: Partial<Record<AnimName, "phone" | "cards">> = {
 	standPhone: "phone",
 	planeCards: "cards",
 };
+// THE COACH'S BOARD: on his knee in the huddle (see poses.ts coachBoard),
+// its middle so far on past his knee, so far up off the top of his thigh,
+// its far end tipped up so far (degrees) - and there and back, down at his
+// side in his left hand, its top edge in it.
+const BOARD_ON = 0.14;
+const BOARD_OFF = 0.05;
+const BOARD_TIP = (8 * Math.PI) / 180;
+const BOARD_HUNG: V3 = { f: 0, s: 0.06, u: -0.34 };
+// (Drawing on it, or up from it telling them: on his knee either way.)
+const AT_BOARD: ReadonlySet<string> = new Set(["coachBoard", "coachTell"]);
+const boardAt = (
+	st: Pick<PlayerState, "anim" | "from">,
+	sk: Skeleton,
+	body: Body,
+) => {
+	// (How far down on his knee it is: as his body is.)
+	const off = st.from?.w ?? 0;
+	const w =
+		(AT_BOARD.has(st.anim) ? 1 - off : 0) +
+		(st.from && AT_BOARD.has(st.from.anim) ? off : 0);
+	const { mid } = sk.legL;
+	const hand = gripIn(sk.armL);
+	const mix = (a: number, b: number) => a + (b - a) * w;
+	return {
+		at: {
+			f: mix(hand.f + BOARD_HUNG.f, mid.f + BOARD_ON),
+			s: mix(hand.s + BOARD_HUNG.s, mid.s),
+			u: mix(hand.u + BOARD_HUNG.u, mid.u + body.thighR + BOARD_OFF),
+		},
+		X: norm({ f: 1, s: 0, u: Math.sin(BOARD_TIP) * w }),
+		Z: norm({ f: -Math.sin(BOARD_TIP) * w, s: 1 - w, u: w }),
+	};
+};
 export const HOLDING: ReadonlySet<string> = new Set([
 	...Object.keys(IN_HAND),
 	...Object.keys(UP_IN_HANDS),
@@ -66,13 +99,22 @@ const norm = (v: V3): V3 => {
 	return { f: v.f / l, s: v.s / l, u: v.u / l };
 };
 
+const gripIn = ({ end: w, tip: t = w }: Skeleton["armR"]): V3 => ({
+	f: w.f + (t.f - w.f) * PALM,
+	s: w.s + (t.s - w.s) * PALM,
+	u: w.u + (t.u - w.u) * PALM,
+});
+
 // WHERE IT IS: its name (undefined: nothing in his hand now), and in `out`
 // from `o` its sixteen numbers as gear.ts draws it (see PER_ONE) - where he
 // is, its grip in his hand (his frame), its forward and its up there, and
 // its color (`color`, his team's: red, green, blue 0 to 1). `sk` his
 // skeleton as he is posed.
 export const heldBy = (
-	st: Pick<PlayerState, "x" | "y" | "z" | "yaw" | "anim" | "phase" | "mirror">,
+	st: Pick<
+		PlayerState,
+		"x" | "y" | "z" | "yaw" | "anim" | "phase" | "mirror" | "from" | "board"
+	>,
 	sk: Skeleton,
 	body: Body,
 	color: readonly [number, number, number],
@@ -84,19 +126,17 @@ export const heldBy = (
 		const fr = inHandsOf(sk);
 		return put(st, fr.o, fr.f, fr.u, color, out, o, up);
 	}
+	if (st.board) {
+		const b = boardAt(st, sk, body);
+		return put(st, b.at, b.X, b.Z, color, out, o, "board");
+	}
 	const h = IN_HAND[st.anim];
 	if (!h || st.phase < h.from || st.phase > h.to) {
 		return undefined;
 	}
 	// (The hand that does it: his right, or his left the other way round.)
 	const arm = st.mirror ? sk.armL : sk.armR;
-	const w = arm.end;
-	const t = arm.tip ?? w;
-	const grip: V3 = {
-		f: w.f + (t.f - w.f) * PALM,
-		s: w.s + (t.s - w.s) * PALM,
-		u: w.u + (t.u - w.u) * PALM,
-	};
+	const grip = gripIn(arm);
 	let Z: V3 = { f: 0, s: 0, u: 1 };
 	if (h.piece === "bottle") {
 		const m = mouthOf(body, sk.head);
@@ -253,6 +293,10 @@ export const benchGrip = (
 	const h = IN_HAND[st.anim];
 	if (h && own && st.phase >= h.from && st.phase <= h.to) {
 		return "fist";
+	}
+	// (The coach's pen in his right, the edge of his board in his left.)
+	if (AT_BOARD.has(st.anim)) {
+		return own ? "point" : "relaxed";
 	}
 	if (FISTS.has(st.anim)) {
 		return "fist";

@@ -4278,9 +4278,7 @@ const BENCH_CHIN = benched({
 	lean: 14,
 	faceN: 1,
 	faceHi: 0,
-	shF: 22,
-	elF: 64,
-	abF: 10,
+	onKneeF: 1,
 	nod: -4,
 });
 // Sat up, his hands on his knees.
@@ -4362,6 +4360,20 @@ const towelWave = (): [number, Pose][] => {
 	return keys;
 };
 
+// Down on a knee, a board on the other, his left hand on its edge.
+const atBoard = (o: Partial<Pose>): Pose =>
+	pose({
+		hipN: -4,
+		kneeN: 96,
+		hipF: 84,
+		kneeF: 86,
+		twist: 8,
+		shF: 16,
+		elF: 35,
+		abF: 5,
+		wide: 0.2,
+		...o,
+	});
 // Down on one knee (his right), the other up in front of him.
 const kneeling = (i: number): Partial<Pose> => ({
 	hipN: -4,
@@ -13742,6 +13754,40 @@ export const ANIMS = {
 				elF: 40,
 				onKneeF: 1,
 				wide: 0.2,
+			}),
+	},
+
+	// The same with his board on his knee (see benchHeld.ts): drawing the
+	// play up on it, his left hand on its edge, his eyes down on it.
+	coachBoard: {
+		kind: "loop",
+		n: 4,
+		fps: 2.4,
+		pose: (i) =>
+			atBoard({
+				lean: 20,
+				nod: [14, 16, 14, 16][i]!,
+				shN: [2, -4, -2, 8][i]!,
+				elN: [88, 88, 80, 78][i]!,
+				abN: [-25, -25, -30, -22][i]!,
+				wrN: [-20, -25, -25, -25][i]!,
+			}),
+	},
+	// And up from it to one of them, telling him: his pen hand making the
+	// point, the board still on his knee (which of the two when: see
+	// acting.ts).
+	coachTell: {
+		kind: "loop",
+		n: 4,
+		fps: 1.7,
+		pose: (i) =>
+			atBoard({
+				lean: [15, 13, 16, 14][i]!,
+				nod: [0, -4, 2, -2][i]!,
+				shN: [40, 48, 26, 44][i]!,
+				elN: [66, 52, 84, 60][i]!,
+				abN: [-10, -6, -16, 2][i]!,
+				wrN: [0, 10, -8, 4][i]!,
 			}),
 	},
 

@@ -36,7 +36,7 @@ import {
 	hoopRing,
 } from "./arena.ts";
 import { isJumperAnim } from "./jumpers.ts";
-import type { PropsLook } from "./gpu/props.ts";
+import type { PropsLook, StoodOut } from "./gpu/props.ts";
 import {
 	drawJumbotron,
 	type Jumbotron,
@@ -44,6 +44,7 @@ import {
 	jumbotronShown,
 	ribbonScore,
 } from "./jumbotron.ts";
+import type { Lamps } from "./lamps.ts";
 import type { CourtPicture } from "./courtTexture.ts";
 import {
 	type FloorAround,
@@ -82,6 +83,7 @@ import { detailNow, detailTop } from "./detail.ts";
 import { cameraFor, type Lens } from "./lens.ts";
 import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
+import { huddleTake } from "./huddleTakes.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
 import {
 	drawTableBack,
@@ -91,6 +93,7 @@ import {
 } from "./scorersTable.ts";
 import {
 	STRIP_MS,
+	type ArenaShot,
 	type Beat,
 	type CheckIn,
 	type CourtTimeline,
@@ -144,7 +147,6 @@ import {
 	pathAt,
 	COURT_H,
 	COURT_W,
-	HUDDLE_Y,
 	huddleCoach,
 	huddleRing,
 	RIM_Z,
@@ -895,6 +897,10 @@ export type Frame = {
 	// Its men stood for their pictures (see studio.ts): their faces at
 	// rest, their eyes to the lens - no blink, nothing to look at.
 	posed?: true;
+	// Those on the bench, if worked out already - at a break, as they are
+	// with the men in the huddle (see acting.ts); else as they sit watching
+	// (see benchStates).
+	bench?: BenchMan[];
 	// The officials, the coaches and the photographers (see crew.ts), and
 	// any of their cameras going off. (`extra`: one of a scene's crowd of
 	// its own - see CrewMember.)
@@ -997,6 +1003,9 @@ export type Venue = {
 	// so much of it - on the graphics card): a cabin at night's, dim and
 	// warm.
 	tint?: readonly [number, number, number];
+	// The lamps it has, the people in it lit by them, where they are (see
+	// lamps.ts) - none: as under the building's.
+	lamps?: Lamps;
 	// How much more of everybody shows in its floor than in the arena's (a
 	// gym's, polished and looked along from low down).
 	shine?: number;
@@ -2602,11 +2611,12 @@ const sitDownState = (
 export type BenchFrame = Pick<Frame, "tl" | "roster" | "now"> & {
 	moment: { t: number };
 };
+export type BenchMan = { st: PlayerState; warm: boolean };
 export const benchStates = (
 	f: BenchFrame,
 	onFloor: Set<number>,
-): { st: PlayerState; warm: boolean }[] => {
-	const out: { st: PlayerState; warm: boolean }[] = [];
+): BenchMan[] => {
+	const out: BenchMan[] = [];
 	const t = f.moment.t;
 	const now = f.now ?? t;
 	const tl = f.tl;
@@ -2845,6 +2855,41 @@ const CHAIR_LEG = "#3a3c42";
 const CHAIR_FADE = 300;
 const chairsAt = (tl: CourtTimeline, t: number) =>
 	(tl.huddles ?? []).filter((h) => t >= h.t0 && t < h.t1);
+// The same built in Blender, five of each bench's own chairs carried out
+// (see gpu/props.ts PropsLook.carried): each its middle that far in front of
+// the hips of the man in it, as on the bench. (The same ones handed back for
+// as long as they are the ones out: they go to the card once.)
+const CHAIR_AHEAD = 0.1;
+const outNow = new WeakMap<Huddle, StoodOut[]>();
+const outBoth = new WeakMap<Huddle, StoodOut[]>();
+const carriedOf = (h: Huddle): StoodOut[] => {
+	let out = outNow.get(h);
+	if (!out) {
+		out = h.seats.map(({ at }) => ({
+			x: at.x + Math.cos(at.yaw) * CHAIR_AHEAD,
+			y: at.y + Math.sin(at.yaw) * CHAIR_AHEAD,
+			yaw: at.yaw,
+			team: h.team,
+		}));
+		outNow.set(h, out);
+	}
+	return out;
+};
+const chairsOut = (
+	tl: CourtTimeline,
+	t: number,
+): readonly StoodOut[] | undefined => {
+	const [a, b] = chairsAt(tl, t);
+	if (!a || !b) {
+		return a && carriedOf(a);
+	}
+	let both = outBoth.get(a);
+	if (!both) {
+		both = [...carriedOf(a), ...carriedOf(b)];
+		outBoth.set(a, both);
+	}
+	return both;
+};
 export const seatHeight = (b: Body) => b.shin + b.ankleH - b.thighR;
 export const drawChair = (
 	ctx: PicPen,
@@ -3254,6 +3299,7 @@ export const tableLookOf = (
 				rings: [STILL_RING, STILL_RING],
 				out: false,
 				...(f.arena.benchColors ? { teams: f.arena.benchColors } : {}),
+				carried: chairsOut(f.tl, f.moment.t),
 			}
 		: undefined;
 
@@ -3800,7 +3846,7 @@ export const drawFrame = (f: Frame) => {
 	ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
 
 	const onFloor = new Set(players.map((p) => p.pid));
-	const bench = benchStates(f, onFloor);
+	const bench = f.bench ?? benchStates(f, onFloor);
 	// Everybody drawn as a sprite, in what he wears - his new pictures made
 	// before anything is drawn, the men in the game first, nearest first
 	// (see prepareSprites).
@@ -4730,11 +4776,11 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 
 // THE LOOK ROUND THE BUILDING over a break (see ArenaShot): the whole arena
 // from up high, panning slowly; or across the floor at the crowd, up over
-// the two huddles. Over a timeout, in place of the whole arena: in
-// close on the huddle of the side with the ball, drawing up what it will
-// run - from courtside, pushing slowly in.
+// the two huddles. Over a timeout, in place of the whole arena: in close on
+// the huddle of the side with the ball, drawing up what it will run (see
+// huddleTakes.ts) - and on one side's or the other's at the end of a period,
+// but for now and then.
 const ARENA_RIG: Rig = { back: 60, high: 22, slide: 0.5, upright: false };
-const HUDDLE_RIG: Rig = { back: 24, high: 14, slide: 0.92, upright: false };
 const WIDE_PAN_LEAST = 3500;
 // (The tip's look from the floor: a squarer picture's narrower, and how far
 // down it the two men's faces are - over the score bug.)
@@ -4793,16 +4839,12 @@ export const arenaAim = (
 	}
 	const huddle = s.kind === "wide" ? huddleOf(tl, s.t0) : undefined;
 	if (huddle !== undefined) {
-		const k = u * u * (3 - 2 * u);
-		return {
-			shot: {
-				x: benchX(huddle) + (huddle === 0 ? 1 : -1) * (1 - k),
-				width: (narrow ? 22 : 27) - 4 * k,
-				y: HUDDLE_Y,
-				z: 3.5,
-			},
-			rig: HUDDLE_RIG,
-		};
+		return huddleTake(
+			huddle,
+			unitHash(Math.round(s.t0), 41),
+			u,
+			narrow || !richHere(s),
+		);
 	}
 	if (s.kind === "wide") {
 		// (Across at no quicker than over WIDE_PAN_LEAST - a short one, as
@@ -4861,11 +4903,38 @@ export const arenaKindAt = (
 	return huddleOf(tl, s.t0) === undefined ? "building" : "huddle";
 };
 
+// Whether this look has the richer cameras (see huddleTakes.ts): as it is
+// when it opens, all through it.
+const richLooks = new WeakMap<ArenaShot, boolean>();
+const richHere = (s: ArenaShot): boolean => {
+	const had = richLooks.get(s);
+	if (had !== undefined) {
+		return had;
+	}
+	const rich = closeHere();
+	richLooks.set(s, rich);
+	return rich;
+};
+
 // The huddle to go in close on for a look at t0, if it is one over a
 // timeout: the side the ball goes back to (see the whistle that stopped
-// play) - as often as not the one that called it.
+// play) - as often as not the one that called it. Between periods, either
+// side's as it falls - or none (the building: BREAK_BUILDING of them).
+const BREAK_BUILDING = 0.3;
 const huddleOf = (tl: CourtTimeline, t0: number): Side | undefined => {
-	if (beatAt(tl, t0)?.type !== "timeout") {
+	const type = beatAt(tl, t0)?.type;
+	if (
+		type === "endOfPeriod" &&
+		(tl.huddles ?? []).some((h) => h.t0 <= t0 && h.t1 > t0)
+	) {
+		const r = unitHash(Math.round(t0), 43);
+		return r < BREAK_BUILDING
+			? undefined
+			: r < (1 + BREAK_BUILDING) / 2
+				? 0
+				: 1;
+	}
+	if (type !== "timeout") {
 		return undefined;
 	}
 	const stop = recentFx(tl, t0, ["whistle"], 20_000);

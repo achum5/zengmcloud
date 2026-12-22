@@ -44,7 +44,7 @@ describe("what the bench picks up, built in Blender", () => {
 		const gear = await load("gear");
 		const held = await load("held");
 		const names = held.pieces.map((p) => p.name);
-		assert.includeMembers(names, ["bottle", "towel", "towelWorn"]);
+		assert.includeMembers(names, ["bottle", "towel", "towelWorn", "board"]);
 		const all = mergeGear([gear, held]);
 		assert.strictEqual(
 			all.pieces.length,
@@ -168,5 +168,48 @@ describe("what the bench picks up, built in Blender", () => {
 		assert.isTrue(towelInHand({ anim: "benchTowel", phase: 0.5 }));
 		assert.isFalse(towelInHand({ anim: "benchTowel", phase: 0.05 }));
 		assert.isFalse(towelInHand({ anim: "benchDrink", phase: 0.5 }));
+	});
+
+	test("the coach's board: face up on his knee, down at his side once he is up", () => {
+		const body = bodyOf(undefined, undefined, MESH_BUILD);
+		const out = new Float32Array(16);
+		const base = { x: 0, y: 0, z: 0, yaw: 0, board: true } as const;
+		const knelt = { ...base, anim: "coachBoard", phase: 0 } as const;
+		const sk = skeleton(body, poseAt("coachBoard", 0));
+		assert.strictEqual(heldBy(knelt, sk, body, RED, out), "board");
+		assert.isAbove(out[14]!, 0.95);
+		assert.isBelow(
+			Math.hypot(out[4]! - sk.legL.mid.f, out[5]! - sk.legL.mid.s),
+			0.3,
+		);
+		assert.isAbove(out[6]!, sk.legL.mid.u);
+		// (The hand he draws with over it, clear of it.)
+		const tip = sk.armR.tip!;
+		assert.isBelow(Math.abs(tip.f - out[4]!), 0.62);
+		assert.isBelow(Math.abs(tip.s - out[5]!), 0.42);
+		assert.isAbove(tip.u, out[6]!);
+		// (Up from it telling them: on his knee still, and as he goes from one
+		// to the other.)
+		const tells = skeleton(body, poseAt("coachTell", 0));
+		for (const w of [0, 0.5]) {
+			const st = {
+				...base,
+				anim: "coachTell",
+				phase: 0,
+				...(w > 0 && { from: { anim: "coachBoard", phase: 0, w } }),
+			} as unknown as Parameters<typeof heldBy>[0];
+			assert.strictEqual(heldBy(st, tells, body, RED, out), "board");
+			assert.isAbove(out[14]!, 0.95);
+			assert.isBelow(
+				Math.hypot(out[4]! - tells.legL.mid.f, out[5]! - tells.legL.mid.s),
+				0.3,
+			);
+		}
+		const up = { ...base, anim: "walk", phase: 0 } as const;
+		const stood = skeleton(body, poseAt("walk", 0));
+		assert.strictEqual(heldBy(up, stood, body, RED, out), "board");
+		assert.isBelow(Math.abs(out[14]!), 0.05);
+		assert.isBelow(out[6]!, stood.armL.end.u);
+		assert.isAbove(out[6]!, 0.6);
 	});
 });
