@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1720,
+		date: "2026-12-22",
+		text: "The live scores at the top are small again: just both teams with their records, the score and the time left. Tap a game to watch it.",
+	},
+	{
 		n: 1719,
 		date: "2026-12-22",
 		text: "3D games on phones: watching a game takes less of the phone's memory.",
