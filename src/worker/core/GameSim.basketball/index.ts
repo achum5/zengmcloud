@@ -1957,15 +1957,16 @@ class GameSim extends GameSimBase {
 			// In the bonus? Checks offset by 1, because the foul counter won't increment until doPf is called below
 			const numFoulsUntilBonus = this.getNumFoulsUntilBonus();
 			const inBonus = numFoulsUntilBonus <= 1;
+			const onPurpose = clockFactor === "intentionalFoul";
 
 			if (this.t <= 0) {
 				throw new Error("Clock at 0 for non-shooting foul");
 			}
 
 			if (inBonus) {
-				this.doPf({ t: this.d, type: "pfBonus", shooter });
+				this.doPf({ t: this.d, type: "pfBonus", shooter, onPurpose });
 			} else {
-				this.doPf({ t: this.d, type: "pfNonShooting" });
+				this.doPf({ t: this.d, type: "pfNonShooting", onPurpose });
 			}
 
 			if (inBonus) {
@@ -3106,12 +3107,14 @@ class GameSim extends GameSimBase {
 					type: "pfNonShooting";
 					shooter?: undefined;
 					fouler?: PlayerGameSim;
+					onPurpose?: boolean;
 			  }
 			| {
 					t: TeamNum;
 					type: "pfBonus" | "pfFG" | "pfTP" | "pfAndOne";
 					shooter: PlayerGameSim;
 					fouler?: PlayerGameSim;
+					onPurpose?: boolean;
 			  },
 	) {
 		const t = info.t;
@@ -3124,6 +3127,7 @@ class GameSim extends GameSimBase {
 				t,
 				pid: p.id,
 				clock: this.t,
+				...(info.onPurpose ? { onPurpose: true as const } : {}),
 			};
 			if (info.type === "pfNonShooting") {
 				this.playByPlay.logEvent({

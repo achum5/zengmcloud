@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1841,
+		date: "2026-12-22",
+		text: "Late possessions in 3D games look like the NBA's. With the last shot of a quarter to play for, one man keeps the ball out top while everybody else spreads out, and they go with a few seconds left. A man about to be fouled on purpose runs away from it instead of standing there waiting. And teams push the ball up the floor when they're in a hurry and walk it up when they have time.",
+	},
+	{
 		n: 1840,
 		date: "2026-12-22",
 		text: "New random players leagues now start with the game's made-up teams. If you have Team Info in Global Settings, a Teams switch on the New League page picks Fake or Real.",

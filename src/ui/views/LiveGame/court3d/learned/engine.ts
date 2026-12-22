@@ -26,6 +26,15 @@ import { BEAT_TAB, BEAT_W, CUT_TAB, beatAt, beatRank } from "./beat.ts";
 import { PULL_TAB, PULL_W, pullClass } from "./pullUp.ts";
 import { holdLogs } from "./rimHold.ts";
 import { boardBins } from "./boardHold.ts";
+import {
+	goLeast,
+	HOLD_ABOUT,
+	HOLD_PACE,
+	HOLD_SET,
+	HOLD_STILL,
+	holdFive,
+	stepAbout,
+} from "./holds.ts";
 import { jumpHoldLogs } from "./jumpHold.ts";
 import {
 	assistFirst,
@@ -768,6 +777,10 @@ export type LearnedResult = {
 	// the last of the ten came over half court - what the odds of his own
 	// touch and of the pass for the shot read (ownTouch.ts). Unsaid, `t`.
 	trip?: number;
+	// They hold it first (holds.ts): the play begins this long before the
+	// release (s), till when the man it starts with keeps it out top. Unsaid,
+	// it begins at once.
+	go?: number;
 	spot: [number, number];
 	// The shooter's last catch no later than this before the release (s):
 	// his jump shot begins then, the game's way (see learned/inGame.ts) - so
@@ -1676,6 +1689,7 @@ type Scoring = {
 	wpN: number;
 	wpLeft: number;
 	wpPace: number;
+	wpAbout: number;
 	wpX: number;
 	wpY: number;
 	kpN: number;
@@ -2111,7 +2125,7 @@ const scorePace = (m: Scoring): void => {
 const scoreDueSpot = (m: Scoring): void => {
 	// (On his way there by then, at the pace it asks: a place he is
 	// due at, as a catch is - not left to a sprint at the end.)
-	const by = m.wpPace * m.wpLeft;
+	const by = m.wpPace * m.wpLeft + m.wpAbout;
 	m.sums.band(m.wpN, m, m.wpX, m.wpY, -Infinity, by, m.wpW, m.gVar2);
 };
 const scoreBrake = (m: Scoring): void => {
@@ -2872,7 +2886,40 @@ export const playLearned = (
 	let ownL = -1;
 	// (Where his last catch for it is: OWN_CATCH_RANK, its own stream.)
 	const ownCatchRng = rngOf((seed ^ 0x7f4a7c15) >>> 0);
-	const trip = r.trip ?? (rel - t0) / 10;
+	// (Holding it first - holds.ts: the man it starts with and his mates, the
+	// tallest first, where each stands, and when the play begins, tenths before
+	// the release: as asked, or as long as the shooter needs from there.)
+	const holdRng = rngOf((seed ^ 0x3c6ef372) >>> 0);
+	const holdOf = (go: number) => {
+		const men = [
+			holder,
+			...st.men
+				.map((_, m) => m)
+				.filter((m) => off[m] && m !== holder)
+				.sort((a, b) => taller[a]! - taller[b]! || a - b),
+		];
+		// (Those out at the arc as far back as men stand there today.)
+		const five = holdFive(
+			men.map((m) => st.hist[0]![m]!),
+			holdRng,
+		).map((at, k) => (k === 0 ? at : stepBack(at[0], at[1], st.back ?? 0)));
+		const [x, y] = five[men.indexOf(shooter)]!;
+		return {
+			men,
+			five,
+			go: Math.round(
+				10 *
+					Math.max(
+						go,
+						goLeast(Math.hypot(x - spot[0], y - spot[1]), holder === shooter),
+					),
+			),
+		};
+	};
+	// (When the play begins: the start, or once they have held it.)
+	const hold = r.go === undefined ? undefined : holdOf(r.go);
+	const goT = hold ? Math.max(t0, rel - hold.go) : t0;
+	const trip = goT > t0 ? (rel - goT) / 10 : (r.trip ?? (rel - t0) / 10);
 	// (Down with an offensive board as it starts: how far from the rim, ft;
 	// -1 not.)
 	const boardRim =
@@ -2890,7 +2937,7 @@ export const playLearned = (
 		} else {
 			// (No later than a pass to him can come - off him and back, if he
 			// has it now.)
-			const hi = rel - t0 - (first ? 2 : 1) * (HOLD_LEAST + 2);
+			const hi = rel - goT - (first ? 2 : 1) * (HOLD_LEAST + 2);
 			if (hi >= lastF) {
 				const lg = new Float64Array(hi - lastF + 1);
 				ownHoldLogs(
@@ -3044,7 +3091,7 @@ export const playLearned = (
 			rem / 10,
 			S.SC[t]!,
 			npass,
-			(t - t0) / 10,
+			(t - goT) / 10,
 		);
 		// (His own touch begun: he keeps it from here.)
 		if (holder === shooter && ownL >= 0 && rem <= ownL + OWN_SLACK) {
@@ -6024,7 +6071,7 @@ export const playLearned = (
 			(rel - t) / 10,
 			S.SC[t]!,
 			npass,
-			(t - t0) / 10,
+			(t - goT) / 10,
 		);
 		const { xy, E } = askActions(t, pf.ctx, pf.per, pf.mates, until);
 		for (const [r, i] of men.entries()) {
@@ -6241,7 +6288,7 @@ export const playLearned = (
 			(rel - t) / 10,
 			S.SC[t]!,
 			npass,
-			(t - t0) / 10,
+			(t - goT) / 10,
 		);
 		planNext(t, pf.ctx, pf.per, pf.mates, scrUntil);
 		keysFrom(t);
@@ -6455,7 +6502,39 @@ export const playLearned = (
 		return true;
 	};
 
-	newPlan(t0);
+	// HOLDING IT (holds.ts): till the play begins the man with it goes to his
+	// place out top and keeps it there, his mates to theirs, nothing run.
+	const holdTill = (t: number) => {
+		const { men, five } = hold!;
+		// (There first, and then stood there.)
+		const to = goT - t < 2 * HOLD_SET ? goT : t + HOLD_SET;
+		keysAt = to;
+		for (const [k, m] of men.entries()) {
+			const [x, y] = k === 0 ? stepAbout(five[0]!, holdRng) : five[k]!;
+			S.KXY[(to * 10 + m) * 2] = x;
+			S.KXY[(to * 10 + m) * 2 + 1] = y;
+			if (k === 0) {
+				const way = Math.hypot(
+					x - gen[(t * 10 + m) * 2]!,
+					y - gen[(t * 10 + m) * 2 + 1]!,
+				);
+				WPX[m] = x;
+				WPY[m] = y;
+				WPA[m] = t;
+				WPD[m] = Math.min(to, t + Math.ceil((10 * way) / HOLD_PACE));
+				WPP[m] = Math.min(cfg.vmax, way / Math.max(0.1, (WPD[m]! - t) / 10));
+			}
+		}
+		for (let f = t; f <= to; f++) {
+			S.TE[f] = to - f;
+		}
+		touchAt = t;
+	};
+	if (goT > t0) {
+		holdTill(t0);
+	} else {
+		newPlan(t0);
+	}
 	const lags = cfg.lags;
 	// The last frame each man's way is decided to.
 	const upto = new Int32Array(10).fill(t0);
@@ -6672,6 +6751,13 @@ export const playLearned = (
 				paceC[holder] = paceCell(caughtR, v0, next);
 				paceP[holder] = paceRng.next();
 				paceForWay(t);
+			}
+		}
+		if (t > t0 && t <= goT && t === keysAt && holder >= 0) {
+			if (t === goT) {
+				newPlan(t);
+			} else {
+				holdTill(t);
 			}
 		}
 		waitFor(t);
@@ -6950,7 +7036,12 @@ export const playLearned = (
 			let dueAt = 0;
 			let settle = 0;
 			let brake = 0;
-			if (plan && i === plan.j && t < plan.c) {
+			if (t < goT && i === holder) {
+				// (Holding it: at his place out top, and there from then on.)
+				goal = [WPX[i]!, WPY[i]!];
+				dueAt = Math.max(WPD[i]!, t + HOLD_STILL);
+				settle = cfg.stopC ?? 0;
+			} else if (plan && i === plan.j && t < plan.c) {
 				goal = [plan.lx, plan.ly];
 				dueAt = plan.c;
 				// (Not the man going up at the rim: NBA ones took it on the
@@ -9000,8 +9091,12 @@ export const playLearned = (
 				}
 			}
 			// (Due at his place by the smoothest way there: oneWay.ts.)
+			// (Holding it: straight there, and there from then on - off nobody's
+			// screen, and not away from the man coming up to him.)
+			const holding = i === holder && t < goT;
+			usOn &&= !holding;
 			let wpPace = WPP[i]!;
-			if (oneWay && WPA[i]! <= t && t < WPD[i]! - AHEAD) {
+			if (oneWay && !holding && WPA[i]! <= t && t < WPD[i]! - AHEAD) {
 				const T = (WPD[i]! - t) / 10;
 				const h = AHEAD / 10;
 				wpPace =
@@ -9034,7 +9129,7 @@ export const playLearned = (
 						10 * Math.hypot(tx, ty),
 						normalCdf(goU[i]!),
 						off[i]
-							? (has ? line : olO >= 0) ||
+							? (has ? line || holding : olO >= 0) ||
 									(goal !== undefined &&
 										dueAt - t <= (has ? GO_ON_BALL_DUE : GO_ON_DUE))
 							: shotOn || i === beatM || (on && holder < 0),
@@ -9198,6 +9293,7 @@ export const playLearned = (
 				wpLeft:
 					t < WPD[i]! ? (WPD[i]! - t - Math.min(AHEAD, WPD[i]! - t)) / 10 : 0,
 				wpPace,
+				wpAbout: holding ? HOLD_ABOUT : 0,
 				wpX: WPX[i]!,
 				wpY: WPY[i]!,
 				kpN,

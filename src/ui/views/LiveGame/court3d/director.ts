@@ -350,6 +350,7 @@ import {
 	runTo,
 	upPace,
 } from "./runOut.ts";
+import { upFloorPace } from "./upFloor.ts";
 import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
 import { OUTLET_CATCH_PACE, outletMeet, outletRelease } from "./outletCatch.ts";
 import {
@@ -1251,6 +1252,10 @@ const DRIBBLE = 19;
 // at it, and with more, near flat out. (None back - a breakaway - too few
 // in the tracking to read: as with one.)
 const UP_PACE = [18.4, 18.4, 17.2, 16.7, 15.4, 10.2] as const;
+// (Making up what he stood with it - see Director.ownPace: up to this many
+// times his own pace, with this far [ft] to half court or more.)
+const UP_MAKE_UP = 1.4;
+const UP_LEAST = 8;
 // (Stood with it longer than this, ms, waiting on the rest: he brings it up.)
 const BRING_IDLE = 400;
 const JOG = 13;
@@ -4343,6 +4348,9 @@ class Director {
 				seenAgain?: number;
 		  }
 		| undefined;
+	// The man who is to foul on purpose, as the trip that ends so is staged
+	// (see getAway).
+	private after: number | undefined;
 	// A trip after a basket, the clock running: when (ms) the sim has the
 	// ball back in play - the inbound caught (see onTime).
 	private inAt: number | undefined;
@@ -4361,6 +4369,9 @@ class Director {
 	// The sim's own time for the trip being staged (s), whatever it is staged
 	// for (see tempo).
 	private simGap: number | undefined;
+	// (When (ms) it is over, by the sim's clock, if that is running: see
+	// tripLeft.)
+	private simTill: number | undefined;
 	// A trip over only seconds in has been staged (see onlyUntil): staged
 	// again, knowing when it happens (see onTime's stage).
 	private goOn = false;
@@ -11440,6 +11451,46 @@ class Director {
 		];
 	}
 
+	// How long (s) from t the sim has the trip being staged go on yet.
+	private tripLeft(t: number): number | undefined {
+		return this.simTill === undefined
+			? this.simGap
+			: Math.max(0, (this.simTill - t) / 1000);
+	}
+
+	// The pace he brings it up at from t (upFloor.ts): over half court when NBA
+	// men with as long left were, from where and when he got it - what he has
+	// stood with it since is made up on the way.
+	private ownPace(
+		pid: number,
+		t: number,
+		u: number | undefined,
+	): number | undefined {
+		let got = t;
+		for (let k = this.ball.length - 1; k >= 0; k--) {
+			const s = this.ball[k]!;
+			if (s.kind !== "hold" || s.pid !== pid) {
+				break;
+			}
+			got = Math.min(got, s.t0);
+		}
+		const left = this.tripLeft(got);
+		if (left === undefined) {
+			return undefined;
+		}
+		const own = upFloorPace(left, u ?? hash01(pid * 31 + 7, Math.round(got)));
+		const toHalf = (P: Pt) => (COURT_W / 2 - P.x) * attackDir(this.teamOf(pid));
+		const yet = toHalf(this.posOf(pid));
+		if (yet < UP_LEAST) {
+			return own;
+		}
+		const by = (toHalf(this.posAt(pid, got)) / own) * 1000 - (t - got);
+		return Math.min(
+			own * UP_MAKE_UP,
+			Math.max(own, (yet / Math.max(1, by)) * 1000),
+		);
+	}
+
 	// UP THE FLOOR WITH IT, READING THE DEFENSE: at the pace NBA handlers go
 	// with as many of them back between him and the rim as he sees (UP_PACE)
 	// - and, each beat (TURN_READ) one more gets back in front of him (or
@@ -11458,17 +11509,25 @@ class Director {
 		// (Off a board or a steal, all of them hard at it to get back, he goes
 		// quicker than he does off a basket, at them set: see runOut.ts.)
 		const out = this.outOn(team, t0);
+		// (At the pace the trip has time for - see upFloor.ts: quicker with less
+		// of it, walked up with a lot.)
+		const own = this.ownPace(pid, t, out?.u);
 		const paceAt = (n: number, W: Pt) =>
-			out
+			own !== undefined
 				? Math.min(
 						RUN_OUT_TOP / this.quick(pid),
-						upPace(this.posOf(pid), W, bringPace(n, out.gap, out.u)),
+						upPace(this.posOf(pid), W, own),
 					)
-				: UP_PACE[n]!;
+				: out
+					? Math.min(
+							RUN_OUT_TOP / this.quick(pid),
+							upPace(this.posOf(pid), W, bringPace(n, out.gap, out.u)),
+						)
+					: UP_PACE[n]!;
 		// (And at that pace, time in hand or not - it is what they go at with
 		// that long to the shot: what is left over is the half court's.)
 		const k = this.paceK;
-		if (out) {
+		if (out || own !== undefined) {
 			this.paceK = Math.max(1, k);
 		}
 		const way = this.wayUp(pid, P, to);
@@ -12190,6 +12249,7 @@ class Director {
 				t = this.bringUp(team, t, by, atOnce, atOnce ? until : undefined);
 			}
 			t = this.onlyUntil(team, t, until, atOnce);
+			const gone = this.getAway(team, this.after, t);
 			// The man of theirs who takes it off him then, or fouls him, has
 			// been up on the ball since the trip began - not back with the
 			// rest, the length of the floor to come for it. (A ball only
@@ -12214,11 +12274,12 @@ class Director {
 					this.dropFrom(h, t + AWAY_ON);
 				}
 				const H = this.posOf(h);
-				// (At once: straight at him, from as it is seen whose ball it
-				// is - the rebound come down with, say.)
-				const u = atOnce
-					? unitVec(H, this.posOf(taker))
-					: unitVec(H, rimPt(team));
+				// (At once, or to foul him on purpose: straight at him, from as
+				// it is seen whose ball it is - the rebound come down with, say.)
+				const u =
+					atOnce || this.after !== undefined
+						? unitVec(H, this.posOf(taker))
+						: unitVec(H, rimPt(team));
 				const off = atOnce ? PRESS_ON : PRESS_OFF;
 				const P = clampPt({ x: H.x + u.x * off, y: H.y + u.y * off });
 				// (A board: from as the shot came off.)
@@ -12242,7 +12303,17 @@ class Director {
 					this.letGo(taker, go);
 					this.dropFrom(taker, go);
 					this.unshadow(taker, go);
-					this.goBy(taker, P, go, t, "run", -attackDir(team) as 1 | -1);
+					const face = -attackDir(team) as 1 | -1;
+					// (Up on him as he gets it, and after him from there.)
+					const G = gone && {
+						x: gone.from.x + u.x * off,
+						y: gone.from.y + u.y * off,
+					};
+					const met =
+						G && gone.t0 > go
+							? this.goBy(taker, G, go, gone.t0, "run", face)
+							: go;
+					this.goBy(taker, P, met, Math.max(met, t), "run", face);
 				}
 			}
 			this.hurryLive(Math.max(from + 400, up - 200), t - 1000);
@@ -23802,7 +23873,13 @@ class Director {
 		const back = this.standing();
 		type Tempo = NonNullable<Director["tempo"]>;
 		const sim = this.clockGap(e);
+		const c = this.shownClock;
+		const till =
+			c?.live === undefined || dead0 || typeof e.clock !== "number"
+				? undefined
+				: c.live + Math.max(0, c.last - e.clock - c.lead) * 1000;
 		const stage = (as: Tempo) => {
+			this.simTill = till;
 			this.upAsked = undefined;
 			this.tempo = as;
 			this.simGap = sim;
@@ -23814,6 +23891,7 @@ class Director {
 			this.paceK = 1;
 			this.tempo = undefined;
 			this.simGap = undefined;
+			this.simTill = undefined;
 			// Over only seconds in: staged again, now it is known when it
 			// happens, for the men off the ball to be stopped by it (see
 			// onlyUntil). And again if that has it happen some other time -
@@ -24645,7 +24723,9 @@ class Director {
 				// Fouled on purpose, late, to stop the clock: the man who goes
 				// to the line is the one they go after - the ball in to him.
 				const deliberate =
-					gap !== undefined && gap < 4 && this.foulingToStopClock(fouler, e);
+					e.onPurpose === true ||
+					(gap !== undefined && gap < 4 && this.foulingToStopClock(fouler, e));
+				this.after = deliberate ? fouler : undefined;
 				// Some of a set, then the whistle.
 				const dev = this.develop(
 					team,
@@ -24664,6 +24744,7 @@ class Director {
 					undefined,
 					deliberate || this.tempo?.his ? victim : undefined,
 				);
+				this.after = undefined;
 				let t = dev.t;
 				if (dev.run) {
 					const run = dev.run;
@@ -26478,6 +26559,11 @@ class Director {
 	// play otherwise is a reach on the way up, a hold off the ball - not a
 	// man jogging over to wrap up a handler stood waiting for him.)
 	private foulingToStopClock(fouler: number, e: RawEvent): boolean {
+		// (The sim says so - games simmed before it did are read from the
+		// score.)
+		if (e.onPurpose === true) {
+			return true;
+		}
 		if (!this.overtime && this.periodNo < 4) {
 			return false;
 		}
@@ -26485,6 +26571,87 @@ class Director {
 		const down = this.score[other(team)] - this.score[team];
 		const clock = typeof e.clock === "number" ? e.clock : 720;
 		return clock <= 120 && down > 0 && down <= 12;
+	}
+
+	// HE GETS AWAY FROM THEM WITH IT. Fouled on purpose, a man does not
+	// stand and wait for it: he has it and goes, to where there is the most
+	// room (NBA men fouled so in the last minute were going at 6.5 ft/s as
+	// it came, half of them, ours stood), as `fouler`, who is to foul him,
+	// comes after him. From when he has had it that long until `t`.
+	private getAway(
+		team: Side,
+		fouler: number | undefined,
+		t: number,
+	): { from: Pt; t0: number } | undefined {
+		const h = this.holder;
+		const tr = h === undefined ? undefined : this.track(h);
+		if (
+			fouler === undefined ||
+			h === undefined ||
+			!tr ||
+			this.teamOf(h) !== team
+		) {
+			return undefined;
+		}
+		const t0 =
+			AWAY_LOOK +
+			Math.max(
+				this.free.get(h) ?? 0,
+				tr.moves.at(-1)?.t1 ?? 0,
+				this.ball.at(-1)?.t0 ?? 0,
+			);
+		const long = t - t0;
+		if (long < AWAY_LEAST || tr.acts.some((a) => a.t1 > t0 && a.t0 < t)) {
+			return undefined;
+		}
+		const from = this.posOf(h);
+		const dir = attackDir(team);
+		// (Over half court already: not back over it.)
+		const over = !this.inBackcourt(team, from);
+		const way = Math.min(AWAY_MOST, (AWAY_PACE * long) / 1000);
+		// (From the rest of them, and from his own men - not so far from the
+		// one after him that he never gets there.)
+		const F = this.posAt(fouler, t0);
+		const theirs = this.slots(other(team))
+			.filter((p) => p !== fouler)
+			.map((p) => this.posAt(p, t));
+		const mates = this.slots(team)
+			.filter((p) => p !== h)
+			.map((p) => this.posAt(p, t));
+		let best: Pt | undefined;
+		let room = -Infinity;
+		for (let k = 0; k < AWAY_WAYS; k++) {
+			const a = (2 * Math.PI * k) / AWAY_WAYS;
+			const Q = {
+				x: from.x + way * Math.cos(a),
+				y: from.y + way * Math.sin(a),
+			};
+			if (
+				Q.x < AWAY_LINE ||
+				Q.x > COURT_W - AWAY_LINE ||
+				Q.y < AWAY_LINE ||
+				Q.y > COURT_H - AWAY_LINE ||
+				(over && (Q.x - COURT_W / 2) * dir < AWAY_LINE)
+			) {
+				continue;
+			}
+			const open =
+				Math.min(
+					AWAY_OPEN,
+					...theirs.map((P) => dist(P, Q)),
+					...mates.map((P) => 2 * dist(P, Q)),
+				) - Math.max(0, dist(F, Q) - dist(F, from));
+			if (open > room) {
+				room = open;
+				best = Q;
+			}
+		}
+		if (!best) {
+			return undefined;
+		}
+		this.hold(h, t0, "dribble");
+		this.go(h, best, t0, (dist(from, best) / long) * 1000, "dribble");
+		return { from, t0 };
 	}
 
 	// The man with it going to work from out there, his mates left back
@@ -26642,11 +26809,20 @@ class Director {
 		if ((deliberate || wayUp) && !offBall) {
 			// On purpose: straight at him, both arms round him. (Or on his
 			// way up: up to meet him, and a hand in on the ball.)
+			// (And him getting away from him all the while he comes.)
+			const F = this.posOf(fouler);
+			const gone =
+				deliberate &&
+				this.getAway(
+					team,
+					fouler,
+					start(fouler) + runMs(dist(this.posOf(handler), F), SPRINT),
+				);
 			const V = this.posOf(handler);
-			const u = unitVec(V, this.posOf(fouler));
+			const u = unitVec(V, F);
 			// (Up on him already - see onTime: as he gets it.)
-			const hit =
-				this.tempo?.atOnce && dist(V, this.posOf(fouler)) < BODY + PRESS_THERE
+			let hit =
+				this.tempo?.atOnce && dist(V, F) < BODY + PRESS_THERE
 					? start(fouler) + PRESS_ACTS
 					: this.go(
 							fouler,
@@ -26655,8 +26831,16 @@ class Director {
 							SPRINT,
 							"run",
 						);
-			// (Bringing it up, he is still on his way as they get to him.)
-			this.keepComing(handler, hit);
+			// (Bringing it up, he is still on his way as they get to him - and
+			// getting away, till he has him.)
+			const last = gone ? this.track(handler)?.moves.at(-1) : undefined;
+			if (last) {
+				hit = Math.max(hit, last.t1);
+				last.t1 = hit;
+				last.v1 = undefined;
+			} else {
+				this.keepComing(handler, hit);
+			}
 			return contact(handler, hit, deliberate ? "hold" : "hit");
 		}
 
@@ -40372,6 +40556,17 @@ const SWING_EVERY = 1800;
 const SWING_HOLD = 1200;
 const SWING_REST = 900;
 const PRESS_THERE = 1.6;
+// Away from a man who is to foul him on purpose (see Director.getAway): this
+// long (ms) after he has it, for no less time than this, at this pace [ft/s],
+// this far at most; the ways he looks, and how far he keeps off the lines.
+const AWAY_LOOK = 150;
+const AWAY_LEAST = 350;
+const AWAY_PACE = 11;
+const AWAY_MOST = 22;
+const AWAY_WAYS = 16;
+const AWAY_LINE = 4;
+// (No more room than this [ft] is any better.)
+const AWAY_OPEN = 15;
 // (A man grabbed away from the ball is still on his way this long (ms)
 // after.)
 const AWAY_ON = 100;

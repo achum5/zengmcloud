@@ -161,6 +161,44 @@ describe("learned engine", () => {
 		expect(share(1)).toBeLessThan(0.07);
 		expect(share(2)).toBeLessThan(0.25);
 	}, 480_000);
+	test("held for the last shot: one man keeps it out top, and then they play", () => {
+		const off: number[] = [];
+		const inside: number[] = [];
+		for (const [q, c] of cases.entries()) {
+			if (c.result.t < 7) {
+				continue;
+			}
+			for (let seed = 1; seed <= 4; seed++) {
+				const go = 4;
+				const { frames, endHolder } = playLearned(
+					N,
+					c.start,
+					{ ...c.result, go },
+					q * 37 + seed,
+				);
+				expect(endHolder).toBe(c.result.shooter);
+				// (At his place by 3.5 s on, and there till it begins, the 7.5 s
+				// before the shot at the soonest.)
+				const till = Math.round((c.result.t - 7.5) * 10);
+				const his = frames.slice(0, till);
+				for (const f of his) {
+					expect([c.start.holder, -1]).toContain(f.holder);
+				}
+				const at = his.slice(45).map((f) => {
+					const m = c.start.holder;
+					return [f.xy[2 * m]!, f.xy[2 * m + 1]!] as const;
+				});
+				for (const [x, y] of at) {
+					off.push(Math.hypot(x - at[0]![0], y - at[0]![1]));
+					inside.push(Math.hypot(x - 5.25, y - 25));
+				}
+			}
+		}
+		const mid = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+		expect(off.length).toBeGreaterThan(100);
+		expect(mid(off)).toBeLessThan(4);
+		expect(mid(inside)).toBeGreaterThan(28);
+	}, 60_000);
 	test("the same seed plays the same possession", () => {
 		const c = cases[0]!;
 		const a = playLearned(N, c.start, c.result, 7);

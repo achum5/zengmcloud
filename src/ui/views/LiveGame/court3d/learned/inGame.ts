@@ -21,6 +21,7 @@ import {
 import { firstBounceOdds } from "./firstBounce.ts";
 import { hash01 } from "../stepper.ts";
 import { inchesOf, stepsPerSecond } from "../possession/gait.ts";
+import { goAt, heldOdds } from "./holds.ts";
 import type { Nets } from "./nets.ts";
 import { ratedInputs } from "../rated/inputs.ts";
 import { deeper, outMore } from "./spacing.ts";
@@ -576,6 +577,29 @@ const plantHolds = (
 	}
 };
 
+// Whether they hold it first, and till how long before the shot (holds.ts).
+const holdOf = (
+	win: ShotWindow,
+	t: number,
+	seed: number,
+): { go: number } | undefined => {
+	if (
+		win.left === undefined ||
+		win.chinned ||
+		hash01(seed, 7919) >=
+			heldOdds({
+				trip: win.over === undefined ? t : (win.release - win.over) / 1000,
+				left: win.left,
+				last: win.last === true,
+				lead: win.lead ?? 0,
+			})
+	) {
+		return undefined;
+	}
+	const go = goAt(t, hash01(seed, 7927));
+	return go < t ? { go } : undefined;
+};
+
 // THE TURNOVERS THE ENGINE PLAYS UP TO: the man who loses it with it there
 // as the game takes it, nobody else in on it - thrown away, a travel, the
 // shot clock - so the half court before it is the engine's, as a shot's is,
@@ -729,6 +753,7 @@ export const learnedFrames = (
 			? { trip: Math.max(0.1, (win.release - win.over) / 1000) }
 			: {}),
 		spot: toE(win.at),
+		...holdOf(win, n / 10, seed),
 		...(shot ? { catchBy: (win.release - catchedBy(shot)) / 1000 } : {}),
 	};
 	let got: LearnedFrame[] | undefined;

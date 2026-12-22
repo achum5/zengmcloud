@@ -7,7 +7,7 @@ import { bodyFor } from "./directorTesting.ts";
 // to the line is the one they foul - the ball in his hands as they get to
 // him - not whoever happened to be bringing it up, a man who never goes to
 // the line chased down while somebody else shoots the free throws.
-const game = (lead: RawEvent[]) => {
+const game = (lead: RawEvent[], foul: Partial<RawEvent> = {}) => {
 	const players: CourtPlayer[] = [];
 	const POS = ["PG", "SG", "SF", "PF", "C"];
 	const events: RawEvent[] = [{ type: "init", boxScore: {} }];
@@ -28,7 +28,7 @@ const game = (lead: RawEvent[]) => {
 		...lead,
 		// Down two with under two minutes left: fouled at once - and it is
 		// the SF who goes to the line.
-		{ type: "pfBonus", t: 1, pid: 13, pidShooting: 3, clock: 102 },
+		{ type: "pfBonus", t: 1, pid: 13, pidShooting: 3, clock: 102, ...foul },
 		{ type: "ft", t: 0, pid: 3, clock: 102 },
 		{ type: "stat", t: 0, pid: 3, s: "pts", amt: 1 },
 		{ type: "ft", t: 0, pid: 3, clock: 102 },
@@ -51,6 +51,9 @@ const check = (tl: ReturnType<typeof game>) => {
 	const V = evalPlayer(tl, 3, hit);
 	const F = evalPlayer(tl, 13, hit);
 	assert.isBelow(Math.hypot(V.x - F.x, V.y - F.y), 3.5, "the fouler is on him");
+	// Getting away from him with it, not stood waiting for it.
+	const W = evalPlayer(tl, 3, hit - 600);
+	assert.isAbove(Math.hypot(V.x - W.x, V.y - W.y), 1, "he is on the move");
 };
 
 describe("fouled on purpose late", () => {
@@ -61,6 +64,29 @@ describe("fouled on purpose late", () => {
 				{ type: "missMidRange", t: 1, pid: 12, clock: 105.4 },
 				{ type: "drb", t: 0, pid: 4, clock: 104 },
 			]),
+		);
+	});
+
+	test("ahead by three, as the sim says it was on purpose", () => {
+		check(
+			game(
+				[
+					{ type: "fgaTp", t: 1, pid: 11, clock: 130, desperation: false },
+					{ type: "tp", t: 1, pid: 11, clock: 129.4 },
+					{ type: "stat", t: 1, pid: 11, s: "pts", amt: 3 },
+					{ type: "stat", t: 1, pid: 11, s: "pts", amt: 2 },
+					{
+						type: "fgaMidRange",
+						t: 1,
+						pid: 12,
+						clock: 106,
+						desperation: false,
+					},
+					{ type: "missMidRange", t: 1, pid: 12, clock: 105.4 },
+					{ type: "drb", t: 0, pid: 4, clock: 105 },
+				],
+				{ onPurpose: true },
+			),
 		);
 	});
 

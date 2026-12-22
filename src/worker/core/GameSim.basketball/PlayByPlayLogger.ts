@@ -70,7 +70,6 @@ type PlayByPlayEventInputNoScore =
 				| BlockType
 				| FgaType
 				| FgMissType
-				| "pfNonShooting"
 				| "drb"
 				| "orb"
 				| "foulOut"
@@ -110,11 +109,20 @@ type PlayByPlayEventInputNoScore =
 			period: number;
 	  }
 	| {
+			type: "pfNonShooting";
+			t: TeamNum;
+			pid: number;
+			clock: number;
+			// Fouled on purpose, to stop the clock (or before a three)
+			onPurpose?: true;
+	  }
+	| {
 			type: "pfBonus" | "pfFG" | "pfTP";
 			t: TeamNum;
 			pid: number;
 			pidShooting: number;
 			clock: number;
+			onPurpose?: true;
 	  }
 	| {
 			type: "period";
