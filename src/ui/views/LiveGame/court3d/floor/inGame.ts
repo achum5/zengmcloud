@@ -60,6 +60,7 @@ import {
 	bodyOf,
 	LAYUPS,
 	OVERHEAD_LET,
+	OVERHEAD_UP,
 	overheadHeights,
 } from "../poses.ts";
 import {
@@ -4730,6 +4731,19 @@ export const spliceFloor = (
 				thrown.anim = "passOverhead";
 				thrown.t0 = t0 - up;
 				thrown.t1 = t0 + (up * (1 - OVERHEAD_LET)) / OVERHEAD_LET;
+				// (Taken up high himself and thrown straight on: kept up there,
+				// not down to his chest with it and up again.)
+				if (
+					passer.acts.some(
+						(a) => a.catchAt === "high" && a.t0 < t0 && a.t1 > thrown.t0,
+					)
+				) {
+					thrown.clock = [
+						[0, OVERHEAD_UP],
+						[OVERHEAD_LET, OVERHEAD_LET],
+						[1, 1],
+					];
+				}
 			} else if (bounced) {
 				thrown.anim = "passBounce";
 			}

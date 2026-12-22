@@ -300,6 +300,8 @@ export const pose = (o: Partial<Pose>): Pose => ({ ...BASE, ...o });
 // spliceFloor in floor/inGame.ts, and the alley-oop's LOB_WIND and
 // LOB_FOLLOW).
 export const OVERHEAD_LET = 0.59;
+// (Up there with it from this far through it.)
+export const OVERHEAD_UP = 0.38;
 
 // The same pose the other way round: his left doing what his right did.
 const SIDES: [keyof Pose, keyof Pose][] = [
@@ -9945,7 +9947,7 @@ export const ANIMS = {
 		n: 8,
 		keys: [
 			[0, P.hold],
-			[0.38, P.overheadUp],
+			[OVERHEAD_UP, P.overheadUp],
 			[0.46, P.overheadUp],
 			[OVERHEAD_LET, P.overheadLet],
 			[0.8, P.overheadOut],

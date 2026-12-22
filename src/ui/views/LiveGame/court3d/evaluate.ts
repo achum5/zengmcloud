@@ -7735,8 +7735,10 @@ const blendInto = (
 	// in its fifth of a second, and each change held his arms out where
 	// they were for the next one. Still coming out of what they did before
 	// it, they get there as they would have: a pass by the time it goes, as
-	// into it - never quicker than PASS_ARMS_MS - anything else no quicker
-	// than they were. Not the ball out of his dribble and away, though:
+	// into it - what is left of the way never quicker than PASS_ARMS_MS has
+	// him go all of it, however often his stride changes on the way (each
+	// change starting the whole tenth over, an overhead pass on the run left
+	// his hands a foot low) - anything else no quicker than they were. Not the ball out of his dribble and away, though:
 	// that changes what his hands do, eased as any move.)
 	const legsOnly =
 		before.anim === anim &&
@@ -7818,7 +7820,12 @@ const blendInto = (
 							: PASSES.has(baseOf(anim))
 								? Math.min(
 										w,
-										ease(Math.max(PASS_ARMS_MS, letGoIn(tl, tr.pid, hi))),
+										ease(
+											Math.max(
+												PASS_ARMS_MS * armsLeft,
+												letGoIn(tl, tr.pid, hi),
+											),
+										),
 									)
 								: Math.min(w, armsLeft),
 				}
