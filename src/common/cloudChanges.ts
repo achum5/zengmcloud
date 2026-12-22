@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1779,
+		date: "2026-12-22",
+		text: "When a league applies Team Info, its past seasons now get the team the franchise really was that year: Washington before 1998 is the Bullets, Oklahoma City before 2009 is the Sonics, and so on. The real Team Info also has more in it: uniforms for the 15 teams that folded by 1955, the new Rockets, Timberwolves, Magic and Jazz looks, and the arena every team played in, season by season.",
+	},
+	{
 		n: 1778,
 		date: "2026-12-22",
 		text: "Every live game has an excitement score from 0 to 100, by the flame: on the live scores up top, the Daily Schedule, the box score you get by holding a score, and Live Games. It goes by how much the next basket matters, plus runs, comebacks, lead changes and big scoring nights.",
