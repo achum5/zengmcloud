@@ -32,7 +32,7 @@ test("alley-oops: lobs from the half court, caught up in the jump (Alex 2026-12-
 	const body = bodyOf();
 	let lobs = 0;
 	const bad: string[] = [];
-	for (const seed of [11, 66]) {
+	for (const seed of [11, 33, 55, 66]) {
 		const real = await simRealGame(seed);
 		const events = withShotsAt(real.events);
 		const tl = compileCourt({
@@ -91,8 +91,8 @@ test("alley-oops: lobs from the half court, caught up in the jump (Alex 2026-12-
 			}
 		}
 	}
-	console.log(`alley-oops: ${lobs} in 2 games (NBA 2.7 a game)`);
+	console.log(`alley-oops: ${lobs} in 4 games (NBA 2.7 a game)`);
 	expect(bad).toEqual([]);
 	expect(lobs).toBeGreaterThanOrEqual(2);
-	expect(lobs).toBeLessThanOrEqual(12);
+	expect(lobs).toBeLessThanOrEqual(24);
 }, 900_000);
