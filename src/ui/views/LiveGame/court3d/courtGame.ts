@@ -1,3 +1,4 @@
+import type { CourtInk } from "../../../../common/courtInks.ts";
 import { isCollegeGid } from "../../../../common/college.ts";
 import type { ClockGame } from "../../../../common/clockGame.ts";
 import type { Authored } from "./authored.ts";
@@ -152,7 +153,7 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 // played in, if one.
 export type CourtLook = {
 	homePad: string;
-	lineColor: string;
+	lineInk: CourtInk;
 	collegeLines: boolean;
 	apron: string;
 	warmups: [string, string];
@@ -181,7 +182,7 @@ export type CourtLive = {
 	clocks: ReturnType<typeof buildClocks> | undefined;
 	fouls: ReturnType<typeof buildFouls> | undefined;
 	homePad: string;
-	lineColor: string;
+	lineInk: CourtInk;
 	collegeLines: boolean;
 	apron: string;
 	warmups: [string, string];
@@ -397,7 +398,7 @@ export const makeCourtGame = ({
 			clocks: undefined,
 			fouls: undefined,
 			homePad: "",
-			lineColor: "",
+			lineInk: { all: "" },
 			collegeLines: false,
 			apron: "",
 			warmups: ["", ""],
@@ -431,7 +432,7 @@ export const makeCourtGame = ({
 			const lk = look.current;
 			const p = g.live;
 			p.homePad = lk.homePad;
-			p.lineColor = lk.lineColor;
+			p.lineInk = lk.lineInk;
 			p.collegeLines = lk.collegeLines;
 			p.apron = lk.apron;
 			p.warmups = lk.warmups;

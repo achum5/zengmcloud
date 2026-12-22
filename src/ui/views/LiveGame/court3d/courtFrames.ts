@@ -2157,7 +2157,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				? (pid: number) => p.authored!.lookAt!(pid, moment.t, lookOf(pid))
 				: lookOf,
 			padColor: p.homePad,
-			lineColor: p.lineColor,
+			lineInk: p.lineInk,
 			collegeLines: p.collegeLines,
 			apron: p.apron,
 			warmups: p.warmups,

@@ -39,7 +39,7 @@ const clock = (): PlayClock => ({
 
 const LOOK: CourtLook = {
 	homePad: "#8c1d40",
-	lineColor: "#f8f5f0",
+	lineInk: { all: "#f8f5f0" },
 	collegeLines: false,
 	apron: "#8c1d40",
 	warmups: ["#222222", "#333333"],
