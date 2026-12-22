@@ -1063,6 +1063,8 @@ describe("on through the catch", () => {
 
 	test("a continuous drive brakes across waypoints on either side of pickup", () => {
 		for (const [waypoint, arrival, pickup, extra, launch = 0] of [
+			[1550, 1750, 1750, false, 500], [1650, 1750, 1750, false, 300],
+			[1550, 1750, 1750, true, 500], [1650, 1750, 1750, true, 300],
 			[1485, 1750, 1750, true, 300], [1485, 1750, 1750, true, 500],
 			// The final bounce returns exactly at the route marker.
 			[1750, 1830, 1750], [1700, 1830, 1700], [1500, 1830, 1500],
@@ -1088,7 +1090,7 @@ describe("on through the catch", () => {
 			const approach: Move[] = extra ? [
 				{ ...run(launch, marker, 38, start), anim: "dribble", v1: 5.7 },
 				{ ...run(marker, waypoint, start, x), anim: "dribble", v0: 5.7, v1: 5.7 },
-			] : [{ ...run(0, waypoint, 38, x), anim: "dribble", v1: 5.7 }];
+			] : [{ ...run(launch, waypoint, 38, x), anim: "dribble", v1: 5.7 }];
 			const shooter = track(
 				[
 					...approach,

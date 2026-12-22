@@ -2740,17 +2740,19 @@ export const throughJumpers = (
 		const run = reception ? undefined : moves[a - 1];
 		let merged: Move | undefined;
 		let mergeFrom = a - 1;
-		// A split just before braking can leave too little distance to
+		// A split before or during braking can leave too little distance to
 		// fit the plant. Retry the continuous stride before dropping it.
 		if (!pullUp && !hop && drib && b < k - 1 && recentDrive && run &&
 			staged && !staged.v1 && staged.t0 >= off - DRIFT_BACK &&
-			staged.t0 < Math.min(f.t0 - 600, ball[b + 1]!.t0) &&
-			canRefitEntry(run, staged.t0)) {
-			let full = straightDribble(tr, run, staged);
+			entry && entry.t0 < Math.min(f.t0 - 600, ball[b + 1]!.t0) &&
+			(staged.t0 < f.t0 - 600 || staged.t1 <= off)) {
+			// A waypoint inside braking may already have a combined entry.
+			// Retry from its actual start, keeping the whole route provisional.
+			let full = straightDribble(tr, entry, staged);
 			if (full) {
 				// Several same-pace waypoints can crowd the start of braking.
 				// Budget the whole straight stride before scaling the samples.
-				let index = a - 1;
+				let index = entryIndex;
 				while (index > 0 && full.t0 >= off - DRIFT_BACK &&
 					moves[index]!.v0 === moves[index]!.v1) {
 					const prior = moves[index - 1]!;
@@ -3138,7 +3140,7 @@ export const throughJumpers = (
 			...laid,
 			...after,
 		);
-		if (pullUp && entry && entryIndex < a - 1) {
+		if (pullUp && !merged && entry && entryIndex < a - 1) {
 			Object.assign(moves[entryIndex]!, entry);
 			moves.splice(entryIndex + 1, a - 1 - entryIndex);
 		}
