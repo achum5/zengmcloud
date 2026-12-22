@@ -364,6 +364,175 @@ const shaken = (a: Man, b: Man): [PlayerState, PlayerState] => {
 	return [one(a, 1), one(b, -1)];
 };
 
+// HIS HANDS AT WORK ON HIM (Beat.tends): a trainer taping an ankle, loosening
+// a shoulder; a hand laid on a man's back as he is talked to. The scene says
+// whose, and which part of him; where that is, which way each hand comes to
+// it and how far he bends for it are worked out from the two of them.
+//
+// On a leg: so far down it from his knee (0 to 1), how thick it is there
+// (feet, a typical man's); his hands each side of its top (degrees round
+// it), one a little ahead of the other along it (feet).
+const SHIN = { thick: 0.17, round: 66, apart: 0.12 };
+const LEGS = {
+	ankleR: { leg: "legR", along: 0.92 },
+	ankleL: { leg: "legL", along: 0.92 },
+	calfR: { leg: "legR", along: 0.45 },
+	calfL: { leg: "legL", along: 0.45 },
+} as const;
+// On his shoulders, a hand on each: so far in from the joint to his neck,
+// so far up off it.
+const SHOULDER = { in: 0.3, thick: 0.27 };
+const isLeg = (part: Tended["part"]): part is keyof typeof LEGS =>
+	Object.hasOwn(LEGS, part);
+export type Tended = {
+	pid: number;
+	part: keyof typeof LEGS | "shoulders";
+	// What his hands do there: go round it and round it (tape), press along
+	// it (work), or lie on it - one of them, if so.
+	how: "wrap" | "work" | "rest";
+	one?: "R" | "L";
+	// How much they are on it (0 to 1: coming to it, coming off it), and how
+	// far through what they do (it goes round at each whole one).
+	w: number;
+	phase: number;
+};
+// How far he bends to it at the most (degrees), and how much of his arm's
+// reach it is to be within; how far off it his hands start and end; how far
+// round it, along it, they go at it.
+const TEND_LEAN = 34;
+const TEND_REACH = 0.86;
+const TEND_OFF = 0.4;
+const WRAP_ROUND = 34;
+const WORK_ALONG = 0.1;
+// (From his wrist to the middle of his palm and fingers, feet.)
+const HALF_HAND = 0.26;
+const cross = (a: Pt3, b: Pt3): Pt3 => ({
+	x: a.y * b.z - a.z * b.y,
+	y: a.z * b.x - a.x * b.z,
+	z: a.x * b.y - a.y * b.x,
+});
+const dot = (a: Pt3, b: Pt3) => a.x * b.x + a.y * b.y + a.z * b.z;
+const less = (a: Pt3, b: Pt3): Pt3 => ({
+	x: a.x - b.x,
+	y: a.y - b.y,
+	z: a.z - b.z,
+});
+const plus = (a: Pt3, b: Pt3, k: number): Pt3 => ({
+	x: a.x + b.x * k,
+	y: a.y + b.y * k,
+	z: a.z + b.z * k,
+});
+// (The rest of a way, square to another.)
+const square = (a: Pt3, k: Pt3) => norm(plus(a, k, -dot(a, k)));
+const tended = (me0: Man, him: Man, on: Tended): PlayerState => {
+	const his = (v: V3) => bodyPoint(him.st, v);
+	const size = him.body.headR / 0.4;
+	const middle = (m: Man) => {
+		const r = bodyPoint(m.st, m.sk.armR.root);
+		return plus(r, less(bodyPoint(m.st, m.sk.armL.root), r), 0.5);
+	};
+	const leg = isLeg(on.part) ? LEGS[on.part] : undefined;
+	const mid = leg
+		? his(him.sk[leg.leg].mid)
+		: plus(his(him.sk.chest), { x: 0, y: 0, z: 1 }, 0.2);
+	const end = leg ? his(him.sk[leg.leg].end) : mid;
+	const spot = leg ? plus(mid, less(end, mid), leg.along) : mid;
+	// Bent to it no further than it takes to reach it.
+	const reach = (me0.body.upper + me0.body.fore) * TEND_REACH;
+	let me = me0;
+	let lean = 0;
+	for (let i = 0; i < 4; i++) {
+		const d = less(middle(me), spot);
+		const past = Math.hypot(d.x, d.y, d.z) - reach;
+		if (past < 0.02 || lean >= TEND_LEAN) {
+			break;
+		}
+		lean = Math.min(TEND_LEAN, lean + past * 26);
+		me = held(me0, { ...NONE, lean: lean * on.w });
+	}
+	const right = {
+		x: -Math.sin(me.st.yaw),
+		y: Math.cos(me.st.yaw),
+		z: 0,
+	};
+	const turn = 2 * Math.PI * on.phase;
+	// Where each hand is on him: the spot, the way out of him there, and the
+	// way it works along him.
+	const lies = (side: 1 | -1): { p: Pt3; out: Pt3; k: Pt3; thick: number } => {
+		if (!leg) {
+			// (Whichever shoulder is on that side of him.)
+			const neck = his(him.sk.chest);
+			const joint = [him.sk.armR, him.sk.armL]
+				.map((arm) => his(arm.root))
+				.toSorted((a, b) => side * dot(less(b, a), right))[0]!;
+			const k = norm(less(joint, neck));
+			const p = plus(joint, less(neck, joint), SHOULDER.in);
+			const back = less(middle(me), p);
+			return {
+				p,
+				out: square(plus({ x: 0, y: 0, z: 1 }, norm(back), 0.35), k),
+				k,
+				thick: SHOULDER.thick,
+			};
+		}
+		const k = norm(less(end, mid));
+		const top = square(less(middle(me), spot), k);
+		const over = cross(k, top);
+		const rs = on.one ? 0 : side * Math.sign(dot(right, over) || 1);
+		const ra = on.one ? 0 : side * Math.sign(dot(right, k) || 1);
+		const round =
+			(rs * SHIN.round +
+				(on.how === "wrap" ? side * Math.sin(turn) * WRAP_ROUND : 0)) *
+			RAD;
+		return {
+			p: plus(spot, k, ra * SHIN.apart),
+			out: norm(
+				plus(
+					{
+						x: top.x * Math.cos(round),
+						y: top.y * Math.cos(round),
+						z: top.z * Math.cos(round),
+					},
+					over,
+					Math.sin(round),
+				),
+			),
+			k,
+			thick: SHIN.thick,
+		};
+	};
+	const hand = (side: 1 | -1): HandOn => {
+		const { p: p0, out, k, thick } = lies(side);
+		const p =
+			on.how === "work"
+				? plus(p0, k, Math.sin(turn + (side > 0 ? 0 : 1.9)) * WORK_ALONG)
+				: p0;
+		// (His fingers on over it from his wrist, away from him, his palm on
+		// it: his wrist back from the spot by half a hand.)
+		const root = bodyPoint(me.st, side > 0 ? me.sk.armR.root : me.sk.armL.root);
+		const go = square(less(p, root), out);
+		const off = thick * size + HAND_PAD * 0.5 + TEND_OFF * (1 - smooth(on.w));
+		return {
+			at: toBody(me.st, plus(plus(p, out, off), go, -HALF_HAND)),
+			fingers: wayIn(me.st, go),
+			palm: wayIn(me.st, { x: -out.x, y: -out.y, z: -out.z }),
+			elbow: wayIn(
+				me.st,
+				norm({ x: right.x * side, y: right.y * side, z: -0.8 }),
+			),
+			w: smooth(on.w),
+		};
+	};
+	return {
+		...me.st,
+		hold: {
+			...(me.st.hold ?? NONE),
+			...(on.one === "L" ? {} : { R: hand(1) }),
+			...(on.one === "R" ? {} : { L: hand(-1) }),
+		},
+	};
+};
+
 // Her hand up onto the near shoulder of the man beside her: whichever of her
 // hands is on his side.
 const comforting = (me0: Man, him: Man): PlayerState => {
@@ -452,7 +621,8 @@ const calling = (m: Man): PlayerState => {
 	};
 };
 
-// Everybody at a moment, those with hold of each other holding on.
+// Everybody at a moment, those with hold of each other holding on, and those
+// at work on somebody with their hands on him.
 export const holdOn = (
 	all: PlayerState[],
 	bodyFor: (pid: number) => Body,
@@ -490,6 +660,19 @@ export const holdOn = (
 		}
 	}
 	for (const [i, st] of all.entries()) {
+		const on = st.tends;
+		if (on && st.shown && on.w > 0) {
+			const his = (out ?? all).find((o) => o.pid === on.pid);
+			if (his?.shown) {
+				out ??= [...all];
+				out[i] = tended(
+					manOf(st, bodyFor(st.pid)),
+					manOf(his, bodyFor(his.pid)),
+					on,
+				);
+			}
+			continue;
+		}
 		if (!st.shown || (st.anim !== COMFORTS && st.anim !== CALLS)) {
 			continue;
 		}

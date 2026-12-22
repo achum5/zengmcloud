@@ -475,6 +475,40 @@ describe("3D: a game staged a period at a time", () => {
 		assert.deepEqual(tl.beats, compileStaged({ ...input, gid }).beats);
 		assert.strictEqual(StagingWorker.asked.length, asked);
 	}, 60_000);
+	// ENOUGH OF IT FIRST: answered once the part its picture can start on is
+	// in - the game then staged on to its end with nobody asking, the page
+	// asking for it given what there is and the rest as it comes, no part
+	// staged twice.
+	test("the first part built first: the rest goes on after it, none of it twice", async () => {
+		const gid = 33;
+		const parts = partsOf(events);
+		const told: number[] = [];
+		const how = await stageFirst(
+			{ ...input, gid },
+			0,
+			(done) => told.push(done),
+			new AbortController().signal,
+			0,
+		);
+		assert.strictEqual(how, "staged");
+		assert.strictEqual(told.at(-1), 1);
+		const seen: Staged[] = [];
+		const tl = await stageCourt(
+			{ ...input, gid },
+			{ more: (more) => seen.push(more), wants: () => ({ at: 0 }) },
+		);
+		assert.strictEqual(tl.from ?? 0, 0);
+		assert.isAtLeast(tl.upTo ?? events.length, parts[0]!.to + 1);
+		await until(() => (seen.at(-1) ?? tl).upTo === undefined);
+		assert.deepEqual(
+			askedFor(gid),
+			parts.map((part) => part.from),
+		);
+		assert.deepEqual(
+			(seen.at(-1) ?? tl).beats,
+			compileStaged({ ...input, gid }).beats,
+		);
+	}, 60_000);
 	test("built first, let go of part way: no answer, nothing more staged for it", async () => {
 		const gid = 32;
 		const ac = new AbortController();
