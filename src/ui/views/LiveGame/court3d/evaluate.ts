@@ -111,6 +111,8 @@ import {
 } from "./stepping.ts";
 import { DOWN, GRAVITY, heightInAir, type InHand, palmDown } from "./bounce.ts";
 import { armMoved } from "./contact.ts";
+import { type Torso, torsoShape } from "./bodyShape.ts";
+import { degreesToMeet, leanOnto, PUSH } from "./press.ts";
 import {
 	ANIMS,
 	blockContact,
@@ -318,6 +320,9 @@ export type PlayerState = {
 	// with how hard he is speeding up, pulling up and turning (see tipAt),
 	// and rocked back off a man he has just come together with (joltAt).
 	over?: [number, number];
+	// Up against a man of theirs, his weight on him (see press.ts, pressAt):
+	// the way to him across the floor, as long as how much he is (0 to 1).
+	against?: readonly [number, number];
 	// His chest on past that, on his hips (degrees, forward and to his left):
 	// out over his feet to get going, up over them to stop, on into a turn or
 	// off a man (see chestAt) - and how much of how he leans is this and his
@@ -6432,6 +6437,9 @@ const NO_FRONT: Readonly<{
 // Ours, learned plays: a man in front of him within 4.5 ft, stood, his hips
 // and his shoulders 8 to 15 degrees round from him - chest to chest.)
 const SIDE_MOST = (45 * Math.PI) / 180;
+// (His head goes back round on his man no further than this: over his
+// shoulder.)
+const SIDE_LOOK = (75 * Math.PI) / 180;
 const SIDE_FAR = 8;
 const SIDE_NEAR = 4;
 const SIDE_SLOW = 3;
@@ -6456,6 +6464,13 @@ const squaringUp = (tr: Track, t: number): boolean => {
 // How much he is side on to his man, at a moment (-1 to 1: round to his
 // right, the ball in his right hand, positive).
 const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const post = postedAt(tl, tr, t);
+	const side = sideStood(tl, tr, t);
+	return post > 0
+		? side + (postSide(tl, tr, t) * POST_ROUND - side) * post
+		: side;
+};
+const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 	const i = ballIndexAt(tl, t);
 	const seg = tl.ball[i];
 	if (
@@ -6518,6 +6533,131 @@ const sideNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 		return 0;
 	}
 	return (bouncingHand(tl, i, seg, t) === "L" ? -1 : 1) * on * slow;
+};
+// POSTED UP. Down by the basket with his man right up on him between him
+// and it, the ball his and going nowhere much, a man has his back to him:
+// round past side on (POST_ROUND times SIDE_MOST, a hip and a shoulder into
+// him), the ball out in front of him away from the man - held, or on his
+// dribble as he backs him in - and comes round to the rim to shoot it, or
+// to whoever he throws it to. Only a stay there (all POST_MS round the
+// moment, near enough): caught and gone, or gone by him, he faces up to it.
+// (Ours, 16 a game a second and more long, each of them chest to chest with
+// his man, square to the rim, 12-22: nobody was ever posted up.)
+const POST_ROUND = 3;
+const POST_IN = [3, 4.5] as const;
+const POST_OUT = [12, 15.5] as const;
+const POST_MAN = [2.5, 3.3] as const;
+const POST_PACE = [3.5, 6.5] as const;
+const POST_MS = 400;
+const POST_DT = 100;
+// (Stood with it, not in a move of his own.)
+const POST_HELD = /^(triple|catch|hold|jab|board|snatch|rebound)/;
+const falls = (x: number, [a, b]: readonly [number, number]) =>
+	1 - smooth01((x - a) / (b - a));
+const postedNow = (tl: CourtTimeline, tr: Track, t: number): number => {
+	const seg = tl.ball[ballIndexAt(tl, t)];
+	if (seg?.kind !== "hold" || seg.pid !== tr.pid || seg.t0 > t) {
+		return 0;
+	}
+	whereAt(tr, t);
+	const x = wX;
+	const y = wY;
+	const rx = rimX(tr.team) - x;
+	const ry = COURT_H / 2 - y;
+	const far = Math.hypot(rx, ry);
+	if (far <= POST_IN[0] || far >= POST_OUT[1]) {
+		return 0;
+	}
+	const act = actAt(tr, t);
+	if ((act && !POST_HELD.test(act.anim)) || squaringUp(tr, t)) {
+		return 0;
+	}
+	whereAt(tr, t - SIDE_PACE_DT);
+	const ax = wX;
+	const ay = wY;
+	whereAt(tr, t + SIDE_PACE_DT);
+	const pace = Math.hypot(wX - ax, wY - ay) / ((2 * SIDE_PACE_DT) / 1000);
+	if (pace >= POST_PACE[1]) {
+		return 0;
+	}
+	let on = 0;
+	for (const o of tl.tracks.values()) {
+		if (o.team === tr.team || o.pid < 0) {
+			continue;
+		}
+		const si = lastFirst(o.shown, t);
+		if (si < 0 || !o.shown[si]![1]) {
+			continue;
+		}
+		whereAt(o, t);
+		const dx = wX - x;
+		const dy = wY - y;
+		const d = Math.hypot(dx, dy);
+		if (d < POST_MAN[1] && d > 0.01) {
+			on = Math.max(
+				on,
+				falls(d, POST_MAN) *
+					smooth01(((dx * rx + dy * ry) / (d * far) - 0.4) / 0.4),
+			);
+		}
+	}
+	return (
+		on *
+		falls(pace, POST_PACE) *
+		falls(far, POST_OUT) *
+		(1 - falls(far, POST_IN))
+	);
+};
+const postKept = new WeakMap<Track, NumberTable>();
+// How much he is posted up at t (0 to 1).
+const postedAt = (tl: CourtTimeline, tr: Track, t: number): number => {
+	if (!tl.gaits?.has(tr.pid)) {
+		return 0;
+	}
+	// (Nowhere near it, or it is not his: none, not worked out.)
+	const seg = tl.ball[ballIndexAt(tl, t)];
+	if (seg?.kind !== "hold" || seg.pid !== tr.pid) {
+		return 0;
+	}
+	whereAt(tr, t);
+	if (Math.hypot(rimX(tr.team) - wX, COURT_H / 2 - wY) >= POST_OUT[1] + 1) {
+		return 0;
+	}
+	let kept = postKept.get(tr);
+	if (!kept || kept.size > SIDE_KEPT) {
+		kept = new NumberTable();
+		postKept.set(tr, kept);
+	}
+	const g = Math.round(t / POST_DT);
+	const n = POST_MS / POST_DT;
+	let sum = 0;
+	for (let k = g - n; k <= g + n; k++) {
+		let p = kept.get(k);
+		if (p === undefined) {
+			p = postedNow(tl, tr, k * POST_DT);
+			kept.set(k, p);
+		}
+		sum += p;
+	}
+	return smooth01((sum / (2 * n + 1) - 0.45) / 0.35);
+};
+// Which way round he has his back to him, all the time he has the ball: by
+// the hand he first puts it on the floor with (the man's side off it) - or,
+// never on the floor, his own way of it.
+const postSide = (tl: CourtTimeline, tr: Track, t: number): 1 | -1 => {
+	let i = ballIndexAt(tl, t);
+	const his = (s: BallSeg | undefined) =>
+		s?.kind === "hold" && s.pid === tr.pid;
+	while (i > 0 && his(tl.ball[i - 1])) {
+		i -= 1;
+	}
+	for (; his(tl.ball[i]); i++) {
+		const s = tl.ball[i]!;
+		if (s.kind === "hold" && s.style === "dribble") {
+			return bounceOf(tl, i, s.t0).hand === "L" ? -1 : 1;
+		}
+	}
+	return tr.pid % 3 === 0 ? -1 : 1;
 };
 // The hand he dribbles it with, this hold of it - through a bounce over to
 // his other hand, the one it goes to once it is off the floor.
@@ -9080,6 +9220,10 @@ export const evalStep = (
 	if (w[0] > 0 || w[1] > 0) {
 		st = { ...st, armsIn: [w[0], w[1]] };
 	}
+	const on = pressMean(tl, pid, h);
+	if (on) {
+		st = pressed({ ...st }, tr, on, h);
+	}
 	if (st.holding || st.dribble !== undefined) {
 		const keep = keepAt(tl, pid, h);
 		if (keep) {
@@ -11023,7 +11167,7 @@ const playerAt = (
 	const look = shown
 		? (lookAt(tl, t, here, yaw, now, from, tr) +
 				scanLook(tl, tr, t, here, yaw - side, now) -
-				(side * 180) / Math.PI) *
+				(Math.max(-SIDE_LOOK, Math.min(SIDE_LOOK, side)) * 180) / Math.PI) *
 				(1 - pl.w) +
 			pl.deg
 		: 0;
@@ -11136,7 +11280,7 @@ const playerAt = (
 	if (armsIn) {
 		out.armsIn = armsIn;
 	}
-	return out;
+	return leans && !bare ? pressed(out, tr, pressAt(tl, pid, t), t) : out;
 };
 
 // KEPT OFF THE MAN IN FRONT OF HIM. Two men face to face - a man up on the
@@ -11474,6 +11618,8 @@ type Bare = {
 	pose?: Pose;
 	sk?: Skeleton;
 	body?: { hip: Pt3; chest: Pt3; head: Pt3 };
+	// (His body, for a man up against him - see pressTorso.)
+	torso?: Torso;
 };
 const bareSteps = new WeakMap<Track, Map<number, Bare>>();
 const bareAtStep = (tl: CourtTimeline, tr: Track, t: number): Bare => {
@@ -11508,14 +11654,14 @@ const bodyAtStep = (tl: CourtTimeline, tr: Track, t: number) => {
 	}
 	return b.body;
 };
-// THE MEN ON THE MAN WITH THE BALL (see keepBall.ts): each of theirs this
-// near him (KEEP_NEAR), his hips, chest and head, and across them, as he is
+// THE MEN BY THE MAN WITH THE BALL (see keepBall.ts): each man, theirs or
+// his own side's, this near him (KEEP_NEAR), his hips, chest and head, and across them, as he is
 // drawn at that moment (a typical man's build - see TYPICAL). (Nothing that
 // works out a man at a moment asks for another man at it - only the ball
 // does - so this asks nothing back of him.)
-// (Theirs, shown, near enough across the floor - where they stand - to be
+// (Those shown, near enough across the floor - where they stand - to be
 // looked at.)
-const theirsAround = (
+const menAround = (
 	tl: CourtTimeline,
 	tr: Track,
 	t: number,
@@ -11523,7 +11669,7 @@ const theirsAround = (
 ): Track[] => {
 	const out: Track[] = [];
 	for (const o of tl.tracks.values()) {
-		if (o.team === tr.team || o.pid < 0) {
+		if (o === tr || o.pid < 0) {
 			continue;
 		}
 		const si = lastFirst(o.shown, t);
@@ -11537,8 +11683,8 @@ const theirsAround = (
 	}
 	return out;
 };
-const theirsNear = (tl: CourtTimeline, tr: Track, t: number): boolean =>
-	theirsAround(tl, tr, t, spotAt(tr, t, false)).length > 0;
+const anyNear = (tl: CourtTimeline, tr: Track, t: number): boolean =>
+	menAround(tl, tr, t, spotAt(tr, t, false)).length > 0;
 const guardsAt = (
 	tl: CourtTimeline,
 	tr: Track,
@@ -11546,9 +11692,13 @@ const guardsAt = (
 	me: { x: number; y: number },
 ): Guard[] | undefined => {
 	let out: Guard[] | undefined;
-	for (const o of theirsAround(tl, tr, t, me)) {
-		const q = evalPlain(tl, o.pid, t, false);
-		if (!q.shown || Math.hypot(q.x - me.x, q.y - me.y) > KEEP_NEAR) {
+	for (const o of menAround(tl, tr, t, me)) {
+		const q = evalStep(tl, o.pid, t);
+		if (
+			!q.shown ||
+			(o.team === tr.team && EMBRACES.has(q.anim)) ||
+			Math.hypot(q.x - me.x, q.y - me.y) > KEEP_NEAR
+		) {
 			continue;
 		}
 		const sk = skeleton(TYPICAL, poseOf(q));
@@ -11828,6 +11978,7 @@ export const nextStepAhead = (
 		inOneFrame(() => {
 			tuckStep(tl, tr, perTrack(tuckSteps, tr), h);
 			roomStep(tl, tr, perTrack(roomSteps, tr), h);
+			pressStep(tl, h);
 			keepStep(tl, tr, h);
 		});
 	};
@@ -13997,16 +14148,6 @@ const JOLT_IN = 90;
 const JOLT_OUT = 380;
 // (Looked for every JOLT_DT ms.)
 const JOLT_DT = 50;
-// LEANING ON EACH OTHER. Touching (LEAN_GAP, middle to middle), neither
-// going faster than LEAN_PACE (feet a second): a post-up, a box-out, a
-// screen fought through. Each leans into the other, LEAN_DEG degrees at
-// the most - the post man backing his man down, his man leaning on him -
-// as much of it as they have been at it over the LEAN_EASE ms either side
-// (so a brush is next to nothing, and it eases in and out).
-const LEAN_GAP = 1.6;
-const LEAN_PACE = 4;
-const LEAN_DEG = 7;
-const LEAN_EASE = 250;
 // (Found a stretch of the game at a time - JOLT_CHUNK ms - every pair of
 // them the once, and kept for the last JOLT_KEEP stretches looked at: a
 // picture goes on through the game, but a look at one man at a time over
@@ -14022,15 +14163,8 @@ type Jolt = {
 	uy: number;
 	k: number;
 };
-// (Each pair leaning on each other, sample by sample: the way from b to a
-// while they are, and 0 while not.)
-type Lean = { a: number; b: number; ux: Float32Array; uy: Float32Array };
-type Contact = { jolts: Jolt[]; leans: Lean[] };
-const contacts = new WeakMap<CourtTimeline, Map<number, Contact>>();
-// (Samples kept either side of a stretch: enough to look LEAN_EASE ms and
-// one more sample past either end of it.)
-const LEAN_PAD = Math.ceil(LEAN_EASE / JOLT_DT) + 1;
-const contactsIn = (tl: CourtTimeline, c: number): Contact => {
+const contacts = new WeakMap<CourtTimeline, Map<number, Jolt[]>>();
+const joltsIn = (tl: CourtTimeline, c: number): Jolt[] => {
 	let byC = contacts.get(tl);
 	if (!byC) {
 		byC = new Map();
@@ -14046,9 +14180,9 @@ const contactsIn = (tl: CourtTimeline, c: number): Contact => {
 	const men = [...tl.tracks.values()].filter((tr) => tr.pid >= 0);
 	const t0 = c * JOLT_CHUNK;
 	// Where each is, on the floor, every JOLT_DT ms, from a little before
-	// the stretch to a little after: sample i at t0 + (i - pad) JOLT_DT.
-	const pad = Math.max(2, LEAN_PAD);
-	const n = JOLT_CHUNK / JOLT_DT + 2 * pad;
+	// the stretch to its end: sample i at t0 + (i - pad) JOLT_DT.
+	const pad = 2;
+	const n = JOLT_CHUNK / JOLT_DT + pad - 1;
 	const at = men.map((tr) => {
 		const out: (Pt | undefined)[] = [];
 		for (let i = 0; i <= n; i++) {
@@ -14059,8 +14193,6 @@ const contactsIn = (tl: CourtTimeline, c: number): Contact => {
 		return out;
 	});
 	const jolts: Jolt[] = [];
-	const leans: Lean[] = [];
-	const own = (i: number) => i >= pad && i < pad + JOLT_CHUNK / JOLT_DT;
 	for (let i = 0; i < men.length; i++) {
 		for (let j = i + 1; j < men.length; j++) {
 			if (men[i]!.team === men[j]!.team) {
@@ -14079,7 +14211,6 @@ const contactsIn = (tl: CourtTimeline, c: number): Contact => {
 				const d1 = gap(q - 1);
 				const d2 = gap(q - 2);
 				if (
-					!own(q) ||
 					d === undefined ||
 					d1 === undefined ||
 					d2 === undefined ||
@@ -14102,69 +14233,13 @@ const contactsIn = (tl: CourtTimeline, c: number): Contact => {
 					k: Math.min(close, JOLT_FULL) / JOLT_FULL,
 				});
 			}
-			// Leaning on each other, sample by sample.
-			let ux: Float32Array | undefined;
-			let uy: Float32Array | undefined;
-			for (let q = 1; q <= n; q++) {
-				const d = gap(q);
-				const p0 = A[q - 1];
-				const p1 = A[q];
-				const r0 = B[q - 1];
-				const r1 = B[q];
-				if (
-					d === undefined ||
-					d >= LEAN_GAP ||
-					!p0 ||
-					!r0 ||
-					(Math.hypot(p1!.x - p0.x, p1!.y - p0.y) * 1000) / JOLT_DT >=
-						LEAN_PACE ||
-					(Math.hypot(r1!.x - r0.x, r1!.y - r0.y) * 1000) / JOLT_DT >= LEAN_PACE
-				) {
-					continue;
-				}
-				ux ??= new Float32Array(n + 1);
-				uy ??= new Float32Array(n + 1);
-				ux[q] = (p1!.x - r1!.x) / (d || 1);
-				uy[q] = (p1!.y - r1!.y) / (d || 1);
-			}
-			if (ux && uy) {
-				leans.push({ a: men[i]!.pid, b: men[j]!.pid, ux, uy });
-			}
 		}
 	}
-	const out = { jolts, leans };
-	byC.set(c, out);
+	byC.set(c, jolts);
 	if (byC.size > JOLT_KEEP) {
 		byC.delete(byC.keys().next().value!);
 	}
-	return out;
-};
-// How far he leans on whoever he is up against, at sample g (on the grid,
-// JOLT_DT apart): the way toward them, as much as they have been touching
-// over the samples round it.
-const leanOn = (
-	tl: CourtTimeline,
-	pid: number,
-	g: number,
-): [number, number] => {
-	const c = Math.floor((g * JOLT_DT) / JOLT_CHUNK);
-	const { leans } = contactsIn(tl, c);
-	const pad = Math.max(2, LEAN_PAD);
-	const q0 = g - (c * JOLT_CHUNK) / JOLT_DT + pad;
-	const k = Math.round(LEAN_EASE / JOLT_DT);
-	let x = 0;
-	let y = 0;
-	for (const l of leans) {
-		const s = l.a === pid ? -1 : l.b === pid ? 1 : 0;
-		if (s === 0) {
-			continue;
-		}
-		for (let q = q0 - k; q <= q0 + k; q++) {
-			x += (l.ux[q] ?? 0) * s;
-			y += (l.uy[q] ?? 0) * s;
-		}
-	}
-	return [x / (2 * k + 1), y / (2 * k + 1)];
+	return jolts;
 };
 // Normalized collision impulse only. A slow post lean or an earlier
 // possession must not register as a hit while the shooter is in the air.
@@ -14196,7 +14271,7 @@ const impactVector = (
 	const c1 = Math.floor(t / JOLT_CHUNK);
 	const c0 = Math.floor((t - JOLT_IN - JOLT_OUT) / JOLT_CHUNK);
 	for (let c = c0; c <= c1; c++) {
-		for (const j of contactsIn(tl, c).jolts) {
+		for (const j of joltsIn(tl, c)) {
 			const since = t - j.t;
 			if (
 				(j.a !== tr.pid && j.b !== tr.pid) ||
@@ -14231,20 +14306,8 @@ export const joltAt = (
 	yaw: number,
 ): [number, number] | undefined => {
 	const [jx, jy] = impactVector(tl, tr, t);
-	// (And leaning on whoever he is up against, eased between samples.)
-	const g = Math.floor(t / JOLT_DT);
-	const u = t / JOLT_DT - g;
-	const a = leanOn(tl, tr.pid, g);
-	const b = u > 0 ? leanOn(tl, tr.pid, g + 1) : a;
-	let hx = a[0] * (1 - u) + b[0] * u;
-	let hy = a[1] * (1 - u) + b[1] * u;
-	const h = Math.hypot(hx, hy);
-	if (h > 1) {
-		hx /= h;
-		hy /= h;
-	}
-	const wx = JOLT_DEG * jx + LEAN_DEG * hx;
-	const wy = JOLT_DEG * jy + LEAN_DEG * hy;
+	const wx = JOLT_DEG * jx;
+	const wy = JOLT_DEG * jy;
 	if (Math.abs(wx) < 0.05 && Math.abs(wy) < 0.05) {
 		return undefined;
 	}
@@ -14252,6 +14315,342 @@ export const joltAt = (
 	const fy = Math.sin(yaw);
 	// (Over to his left: (sin, -cos) of the way he faces - see toBody.)
 	return [wx * fx + wy * fy, wx * fy - wy * fx];
+};
+
+// UP AGAINST A MAN, HIS WEIGHT ON HIM (see press.ts): two men of the two
+// teams near enough to touch, and at it - boxing out, posting up, a screen
+// and the man run into it (PUSH); a man with the ball and the man on his
+// hip, going the same way (RIDE_PACE, one past the other, feet a second);
+// or any two stood up against each other (STOOD_PACE) - each tipped over
+// his feet onto the other till their bodies meet. Worked out every
+// ROOM_STEP from the two as they are bare at it (see bareAtStep), each step
+// the mean of it and those either side, and eased between, as his room off
+// the men round him is (see roomAt) - the weight coming on as they come
+// together, never in a frame.
+//
+// (Not up in the air, down on the floor, or with a hand at the ball: see
+// ballFree. Nor with the ball dead.)
+const PRESS_NEAR = 2.7;
+// (Two men stood up against each other, not at it as such: this near, to
+// this much further.)
+const STOOD_NEAR = 1.7;
+const STOOD_EASE = 0.4;
+const STOOD_PACE = 3;
+const POST_REACH = 0.6;
+const RIDE_PACE = 3.5;
+// (At it as such: all of it up to this much quicker one than the other,
+// feet a second, none of it by that much more again - run into, he is up
+// against him till one of them goes on by.)
+const PRESS_PACE = 7;
+// (Nobody over further than this, in between two of them, degrees.)
+const PRESS_MOST = 14;
+const PRESS_DOWN = /^(fall|takeCharge|chargeDown|sit|hurt|kneel|chair|helpUp)/;
+// (How far he is tipped, degrees, across the floor; the way to the man, as
+// long as how much he is up against him.)
+type Press = readonly [number, number, number, number];
+const NO_PRESS: Press = [0, 0, 0, 0];
+const pressSteps = new WeakMap<
+	CourtTimeline,
+	Map<number, ReadonlyMap<number, Press>>
+>();
+const NOBODY_PRESSED: ReadonlyMap<number, Press> = new Map();
+const pressBodies = new WeakMap<CourtTimeline, Map<number, Body>>();
+// (His own height: his hips and shoulders, and his weight on a man, as
+// high as they are.)
+const pressBody = (tl: CourtTimeline, pid: number): Body => {
+	const inches = tl.gaits?.get(pid)?.inches;
+	if (inches === undefined) {
+		return TYPICAL;
+	}
+	let of = pressBodies.get(tl);
+	if (!of) {
+		of = new Map();
+		pressBodies.set(tl, of);
+	}
+	let b = of.get(pid);
+	if (!b) {
+		b = bodyOf(inches);
+		of.set(pid, b);
+	}
+	return b;
+};
+// His body at a step.
+const pressTorso = (tl: CourtTimeline, tr: Track, b: Bare): Torso => {
+	if (!b.torso) {
+		// (A typical man's bones as he is posed, worked out already for his
+		// arms - see bareSkeleton - as much bigger as he is.)
+		const { st } = b;
+		const body = pressBody(tl, tr.pid);
+		const sk = bareSkeleton(b);
+		const k = body.H / TYPICAL.H;
+		const at = (p: V3) =>
+			bodyPoint(st, k === 1 ? p : { f: p.f * k, s: p.s * k, u: p.u * k });
+		const across = (l: Limb, r: Limb): [number, number] => {
+			const L = bodyPoint(st, l.root);
+			const R = bodyPoint(st, r.root);
+			const n = Math.hypot(L.x - R.x, L.y - R.y);
+			return n < 1e-6
+				? [Math.sin(st.yaw), -Math.cos(st.yaw)]
+				: [(L.x - R.x) / n, (L.y - R.y) / n];
+		};
+		b.torso = torsoShape(
+			at(sk.pelvis),
+			at(sk.chest),
+			across(sk.legL, sk.legR),
+			across(sk.armL, sk.armR),
+			at(sk.head),
+			body,
+			0,
+		);
+	}
+	return b.torso;
+};
+const pressStep = (
+	tl: CourtTimeline,
+	h: number,
+): ReadonlyMap<number, Press> => {
+	let steps = pressSteps.get(tl);
+	if (!steps) {
+		steps = new Map();
+		pressSteps.set(tl, steps);
+	}
+	let r = steps.get(h);
+	if (!r) {
+		r = pressNow(tl, h);
+		keepIn(steps, h, r, STEPS_KEPT);
+	}
+	return r;
+};
+const pressNow = (tl: CourtTimeline, h: number): ReadonlyMap<number, Press> => {
+	const men: { tr: Track; x: number; y: number }[] = [];
+	for (const tr of tl.tracks.values()) {
+		const si = tr.pid < 0 ? -1 : lastFirst(tr.shown, h);
+		if (si >= 0 && tr.shown[si]![1]) {
+			const p = spotAt(tr, h, false);
+			men.push({ tr, x: p.x, y: p.y });
+		}
+	}
+	let out: Map<number, [number, number, number, number]> | undefined;
+	let still: boolean | undefined;
+	const pace = (tr: Track): Pt => {
+		whereAt(tr, h - ROOM_STEP / 2);
+		const x = wX;
+		const y = wY;
+		whereAt(tr, h + ROOM_STEP / 2);
+		return {
+			x: ((wX - x) * 1000) / ROOM_STEP,
+			y: ((wY - y) * 1000) / ROOM_STEP,
+		};
+	};
+	const add = (pid: number, x: number, y: number, onX: number, onY: number) => {
+		out ??= new Map();
+		let p = out.get(pid);
+		if (!p) {
+			p = [0, 0, 0, 0];
+			out.set(pid, p);
+		}
+		p[0] += x;
+		p[1] += y;
+		p[2] += onX;
+		p[3] += onY;
+	};
+	for (let i = 0; i < men.length; i++) {
+		for (let j = i + 1; j < men.length; j++) {
+			const a = men[i]!;
+			const b = men[j]!;
+			const dx = b.x - a.x;
+			const dy = b.y - a.y;
+			const d2 = dx * dx + dy * dy;
+			if (
+				a.tr.team === b.tr.team ||
+				d2 >= PRESS_NEAR * PRESS_NEAR ||
+				d2 < 1e-4
+			) {
+				continue;
+			}
+			still ??= stoppageAt(tl, h) !== undefined;
+			if (still) {
+				return NOBODY_PRESSED;
+			}
+			const d = Math.sqrt(d2);
+			const va = pace(a.tr);
+			const vb = pace(b.tr);
+			const past = Math.hypot(va.x - vb.x, va.y - vb.y);
+			if (past >= PRESS_PACE * 2) {
+				continue;
+			}
+			const A = bareAtStep(tl, a.tr, h);
+			const B = bareAtStep(tl, b.tr, h);
+			if (
+				A.st.z > TUCK_AIR ||
+				B.st.z > TUCK_AIR ||
+				EMBRACES.has(A.st.anim) ||
+				EMBRACES.has(B.st.anim) ||
+				PRESS_DOWN.test(A.st.anim) ||
+				PRESS_DOWN.test(B.st.anim)
+			) {
+				continue;
+			}
+			const ka = PUSH[A.st.anim];
+			const kb = PUSH[B.st.anim];
+			// How much they are up against each other at all.
+			let w = 0;
+			if (ka !== undefined || kb !== undefined) {
+				w = 1 - smooth01(past / PRESS_PACE - 1);
+			} else {
+				const quick = Math.max(Math.hypot(va.x, va.y), Math.hypot(vb.x, vb.y));
+				const ride =
+					A.st.dribble !== undefined ||
+					A.st.holding ||
+					B.st.dribble !== undefined ||
+					B.st.holding
+						? 1 - smooth01(past / RIDE_PACE - 1)
+						: 0;
+				// (Posted up, his man has a body on him from further off.)
+				const post =
+					ride > 0 ? Math.max(postedAt(tl, a.tr, h), postedAt(tl, b.tr, h)) : 0;
+				w =
+					Math.max(ride, 1 - smooth01(quick / STOOD_PACE - 1)) *
+					(1 - smooth01((d - STOOD_NEAR - POST_REACH * post) / STOOD_EASE));
+			}
+			w *= Math.min(ballFree(a.tr, h), ballFree(b.tr, h));
+			if (w < 0.02) {
+				continue;
+			}
+			const ux = dx / d;
+			const uy = dy / d;
+			const meet = degreesToMeet(
+				pressTorso(tl, a.tr, A),
+				pressTorso(tl, b.tr, B),
+				ux,
+				uy,
+				a.tr.pid < b.tr.pid ? 1 : -1,
+			);
+			const need = meet.along;
+			const lean = leanOnto(need) * w;
+			const on = need > 0 ? lean / need : w;
+			const share = (ka ?? 0.7) / ((ka ?? 0.7) + (kb ?? 0.7));
+			const by = (meet.aside * on) / 2;
+			add(
+				a.tr.pid,
+				ux * lean * share - uy * by,
+				uy * lean * share + ux * by,
+				ux * on,
+				uy * on,
+			);
+			add(
+				b.tr.pid,
+				-ux * lean * (1 - share) + uy * by,
+				-uy * lean * (1 - share) - ux * by,
+				-ux * on,
+				-uy * on,
+			);
+		}
+	}
+	if (!out) {
+		return NOBODY_PRESSED;
+	}
+	for (const p of out.values()) {
+		const over = Math.hypot(p[0], p[1]) / PRESS_MOST;
+		if (over > 1) {
+			p[0] /= over;
+			p[1] /= over;
+		}
+		const all = Math.hypot(p[2], p[3]);
+		if (all > 1) {
+			p[2] /= all;
+			p[3] /= all;
+		}
+	}
+	return out;
+};
+// At a step: the mean of it and those either side. (None, up against
+// nobody.)
+const pressMean = (
+	tl: CourtTimeline,
+	pid: number,
+	h: number,
+): Press | undefined => {
+	const a = pressStep(tl, h - ROOM_STEP).get(pid);
+	const b = pressStep(tl, h).get(pid);
+	const c = pressStep(tl, h + ROOM_STEP).get(pid);
+	if (!a && !b && !c) {
+		return undefined;
+	}
+	const of = (i: 0 | 1 | 2 | 3) =>
+		((a ?? NO_PRESS)[i] + (b ?? NO_PRESS)[i] + (c ?? NO_PRESS)[i]) / 3;
+	return [of(0), of(1), of(2), of(3)];
+};
+const pressAt = (
+	tl: CourtTimeline,
+	pid: number,
+	t: number,
+): Press | undefined => {
+	const g = stepOf(t);
+	const a = pressMean(tl, pid, g - ROOM_STEP);
+	const b = pressMean(tl, pid, g);
+	const c = pressMean(tl, pid, g + ROOM_STEP);
+	const d = pressMean(tl, pid, g + 2 * ROOM_STEP);
+	if (!a && !b && !c && !d) {
+		return undefined;
+	}
+	const u = (t - g) / ROOM_STEP;
+	const of = (i: 0 | 1 | 2 | 3) =>
+		curveThrough(
+			(a ?? NO_PRESS)[i],
+			(b ?? NO_PRESS)[i],
+			(c ?? NO_PRESS)[i],
+			(d ?? NO_PRESS)[i],
+			u,
+		);
+	return [of(0), of(1), of(2), of(3)];
+};
+// Him, that much of his weight on the man he is up against: tipped onto
+// him over his own feet - and that much nearer him with nothing more held
+// back for it (see headKept: how far they lean has their heads apart
+// already).
+const pressed = (
+	st: PlayerState,
+	tr: Track,
+	p: Press | undefined,
+	t: number,
+): PlayerState => {
+	if (!p) {
+		return st;
+	}
+	const leap = actAt(tr, t);
+	const up =
+		(leap && (leap.jump || leap.zKeys) ? 1 - smooth01(st.z / 1.2) : 1) *
+		ballFree(tr, t);
+	const c = Math.cos(st.yaw);
+	const s = Math.sin(st.yaw);
+	const x = p[0] * up;
+	const y = p[1] * up;
+	if (Math.abs(x) > 0.05 || Math.abs(y) > 0.05) {
+		st.over = [
+			(st.over?.[0] ?? 0) + x * c + y * s,
+			(st.over?.[1] ?? 0) + x * s - y * c,
+		];
+	}
+	const ox = p[2] * up;
+	const oy = p[3] * up;
+	st.against = [ox, oy];
+	// (How far each of those takes his head: all of him gone with it, his
+	// trunk on him as it was.)
+	const reach = (TYPICAL.H * Math.PI) / 180;
+	const further = (room: number, by: number) =>
+		Math.max(0, room + 2 * by * reach);
+	if (st.room !== undefined) {
+		st.room = further(st.room, x * c + y * s);
+	}
+	if (st.roomSide) {
+		const left = x * s - y * c;
+		st.roomSide = [
+			further(st.roomSide[0], left),
+			further(st.roomSide[1], -left),
+		];
+	}
+	return st;
 };
 
 // ALL OF HIM OVER HIS FEET (see overFeet in poses.ts). Speeding up, a
@@ -15341,13 +15740,13 @@ const keepRaw = (
 	tr: Track,
 	h: number,
 ): readonly [number, number, number] => {
-	// (Only with the ball his, and one of theirs near him.)
+	// (Only with the ball his, and somebody near him.)
 	const seg = tl.ball[ballIndexAt(tl, h)];
 	if (
 		seg?.kind !== "hold" ||
 		seg.pid !== tr.pid ||
 		seg.t0 > h ||
-		!theirsNear(tl, tr, h)
+		!anyNear(tl, tr, h)
 	) {
 		return NO_KEEP;
 	}
@@ -16851,7 +17250,8 @@ export const ballFaceAt = (tl: CourtTimeline, t: number): number => {
 // round. For each piece of its timeline, the way it faces as the piece
 // takes it, and - in a man's hands - how far round from the way he faces
 // it is; worked out as far as asked, and kept as long as the pieces stand.
-type Faces = { segs: BallSeg[]; inn: number[]; off: number[] };
+// (`warm`: as far as warmFaces has looked.)
+type Faces = { segs: BallSeg[]; inn: number[]; off: number[]; warm: number };
 const facesMemo = new WeakMap<CourtTimeline, Faces>();
 // Before anybody has had it.
 const FIRST_FACE = 0.6;
@@ -16864,12 +17264,16 @@ const facingAt = (tl: CourtTimeline, pid: number, t: number): number => {
 	const tr = tl.tracks.get(pid);
 	return tr ? (spinYawAt(tl, tr, t) ?? yawAt(tl, tr, t)) : 0;
 };
-const facesTo = (tl: CourtTimeline, i: number): Faces => {
+const facesOf = (tl: CourtTimeline): Faces => {
 	let f = facesMemo.get(tl);
 	if (!f) {
-		f = { segs: [], inn: [], off: [] };
+		f = { segs: [], inn: [], off: [], warm: 0 };
 		facesMemo.set(tl, f);
 	}
+	return f;
+};
+const facesTo = (tl: CourtTimeline, i: number): Faces => {
+	const f = facesOf(tl);
 	// (Pieces changed since - the game staged further on: worked out again
 	// from the first of them.)
 	let had = f.segs.length;
@@ -16888,11 +17292,11 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 	// from that, from a few pieces back, as if it had just been tipped (see
 	// fromCut).
 	// (Or kept with the piece as the part of the game it is in was staged:
-	// from that alone - see stageStarts.)
+	// from that alone - see stageStarts - or on from the last one that is.)
 	const keptAt = (j: number) => (staging ? undefined : tl.ball[j]!.faces);
 	let from = i;
 	while (
-		keptAt(i) === undefined &&
+		keptAt(from) === undefined &&
 		from > 0 &&
 		f.segs[from - 1] === undefined
 	) {
@@ -16924,6 +17328,8 @@ const facesTo = (tl: CourtTimeline, i: number): Faces => {
 // out, for about `ms` - so a jump far on (onto the next of the key plays)
 // finds them worked out already, not all of them since the last in one
 // frame.
+// (None of those kept with the game since it was staged: found as they are
+// asked for, from themselves alone.)
 const WARM_FACES = 4;
 export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 	const until = performance.now() + ms;
@@ -16931,10 +17337,16 @@ export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 	const n = tl.keptSteps
 		? tl.ball.findLastIndex((seg) => seg.faces !== undefined) + 1
 		: tl.ball.length;
-	let i = facesMemo.get(tl)?.segs.length ?? 0;
-	while (i < n && performance.now() < until) {
-		i = Math.min(n, i + WARM_FACES);
-		facesTo(tl, i - 1);
+	const f = facesOf(tl);
+	while (f.warm < n) {
+		if (tl.ball[f.warm]!.faces !== undefined) {
+			f.warm += 1;
+		} else if (performance.now() < until) {
+			f.warm = Math.min(n, f.warm + WARM_FACES);
+			facesTo(tl, f.warm - 1);
+		} else {
+			return;
+		}
 	}
 };
 
@@ -17046,6 +17458,7 @@ export const carryFaces = (
 		segs: f.segs.slice(0, n),
 		inn: f.inn.slice(0, n),
 		off: f.off.slice(0, n),
+		warm: n,
 	});
 };
 

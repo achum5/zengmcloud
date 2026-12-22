@@ -34,6 +34,14 @@ describe("as much of each seat as can be seen", async () => {
 		);
 	});
 
+	test("from behind, all but what faces the floor", () => {
+		const { index, thin } = parts.behind;
+		assert.strictEqual(index.length, thin.length * 3);
+		assert.isBelow(index.length, model.index.length);
+		const all = new Set(triangles(model.index));
+		assert.isTrue(triangles(index).every((t) => all.has(t)));
+	});
+
 	test("across the floor its front, fewer further off; all of it from behind", () => {
 		const cam = makeCamera({ x: 47, y: 25, width: 50 }, 390, 293, MAIN_RIG);
 		const far = bowl.chunks

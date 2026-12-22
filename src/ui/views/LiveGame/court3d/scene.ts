@@ -1,3 +1,4 @@
+import type { Person } from "./courtsidePeople.ts";
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import {
 	ballAtRim,
@@ -829,6 +830,8 @@ export type ArenaPaint = {
 	bowl?: {
 		data: Bowl;
 		crowd: SeatedCrowd;
+		// Those in the near side's front rows, solid (see nearRows.ts).
+		front?: Person[];
 		seatColor: string;
 		seatDark?: string;
 		seatShell?: string;
@@ -1944,9 +1947,9 @@ const ringPlan = (
 		.map((sd) => {
 			const t0 = sd.t - RING_OFF;
 			const at: Pt[] = [];
+			// (Only where he is - nothing more of him worked out for it.)
 			for (let t = t0; t <= sd.t; t += RING_LOOK) {
-				const { x, y } = evalPlayer(f.tl, sd.pid, t);
-				at.push({ x, y });
+				at.push(whereIs(f.tl, sd.pid, t));
 			}
 			return { t0, at };
 		});
@@ -2347,7 +2350,11 @@ export const greetsFor = (
 				(h) =>
 					h.team === team &&
 					h.called < to + 1000 &&
-					(h.t1 > from - 1000 || ringDone(frame, h, chairs) > from - 1000),
+					(h.t1 > from - 1000 ||
+						// (All of them back in their chairs by RING_KEEP after it,
+						// whoever they are: only then how each went.)
+						(h.t1 + RING_KEEP > from - 1000 &&
+							ringDone(frame, h, chairs) > from - 1000)),
 			)
 		) {
 			continue;

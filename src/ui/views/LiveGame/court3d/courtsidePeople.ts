@@ -121,6 +121,10 @@ export type Person = {
 	rise: number;
 	// At the scorer's table: there to work.
 	works?: boolean;
+	// In the front rows of the near side's stands (see nearRows.ts): which of
+	// them, and how badly he wants his seat (see bowlFans.ts takenAt).
+	row?: number;
+	want?: number;
 };
 // How high the seat they were made to sit on is (feet).
 export const SEAT = 1.45;

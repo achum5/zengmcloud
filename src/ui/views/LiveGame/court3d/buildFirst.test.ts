@@ -1,9 +1,8 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 
 // WHETHER THE REST OF A GAME IS BUILT BESIDE ITS PICTURE (see buildFirst.ts):
-// on a phone on trial (see fastStart.ts), but for one whose page went with
-// both up - each page here
-// a fresh one, what is kept on the device kept between them.
+// on every phone but one whose page went with both up - each page here a
+// fresh one, what is kept on the device kept between them.
 describe("3D: room to build beside the picture", () => {
 	let kept: Map<string, string>;
 	const page = async () => {
@@ -15,8 +14,11 @@ describe("3D: room to build beside the picture", () => {
 			...(await import("./held.ts")),
 		};
 	};
+	const noRoomBeside = () => {
+		kept.set("court3dNoRoomBeside", String(Date.now()));
+	};
 	beforeEach(() => {
-		kept = new Map([["court3dFastStart", "1"]]);
+		kept = new Map();
 		vi.useFakeTimers({ now: 1_800_000_000_000 });
 		vi.stubGlobal("localStorage", {
 			getItem: (k: string) => kept.get(k) ?? null,
@@ -47,19 +49,6 @@ describe("3D: room to build beside the picture", () => {
 		vi.advanceTimersByTime(25 * 60 * 60 * 1000);
 		assert.isTrue((await page()).buildsBesideHere());
 	});
-	test("a phone that has not asked for it: every game whole first", async () => {
-		kept.delete("court3dFastStart");
-		assert.isFalse((await page()).buildsBesideHere());
-	});
-	test("asked for again after the page went: tried again", async () => {
-		kept.set("court3dNoRoomBeside", String(Date.now()));
-		assert.isFalse((await page()).buildsBesideHere());
-		const { setFastStart } = await import("./fastStart.ts");
-		setFastStart(true);
-		assert.isTrue((await page()).buildsBesideHere());
-		setFastStart(false);
-		assert.isFalse((await page()).buildsBesideHere());
-	});
 	test("gone with the picture alone, its builder done: not the builder's doing", async () => {
 		const first = await page();
 		first.watchPageGone("game 1");
@@ -75,7 +64,7 @@ describe("3D: room to build beside the picture", () => {
 		left();
 		assert.isTrue((await page()).buildsBesideHere());
 	});
-	test("gone with two games' pictures up: one at a time for a day, the builder's trial as it was", async () => {
+	test("gone with two games' pictures up: one at a time for a day, the builder beside one as it was", async () => {
 		kept.set("court3dTwoGames", "1");
 		const first = await page();
 		const { gamesAtOnce } = await import("./severalGames.ts");
@@ -110,7 +99,7 @@ describe("3D: room to build beside the picture", () => {
 	};
 	const all = () => Promise.resolve(1);
 	test("two games opened together: one built after the other, up together", async () => {
-		kept.delete("court3dFastStart");
+		noRoomBeside();
 		const { joinBuildLine } = await page();
 		const said: string[] = [];
 		const open = (gid: number) => {
@@ -136,7 +125,7 @@ describe("3D: room to build beside the picture", () => {
 		assert.sameMembers(said.slice(2), ["1 up", "2 up"]);
 	});
 	test("one let go of on the way holds nobody up", async () => {
-		kept.delete("court3dFastStart");
+		noRoomBeside();
 		const { joinBuildLine } = await page();
 		const said: string[] = [];
 		const a = new AbortController();
@@ -153,12 +142,12 @@ describe("3D: room to build beside the picture", () => {
 		await settle();
 		assert.deepEqual(said, ["2 up"]);
 	});
-	test("not beside another game's picture, but on trial", async () => {
-		for (const trial of [false, true]) {
-			if (trial) {
-				kept.set("court3dFastStart", "1");
+	test("beside another game's picture only with room for both", async () => {
+		for (const room of [false, true]) {
+			if (room) {
+				kept.delete("court3dNoRoomBeside");
 			} else {
-				kept.delete("court3dFastStart");
+				noRoomBeside();
 			}
 			const { joinBuildLine, watchPageGone } = await page();
 			const gone = watchPageGone("game 1");
@@ -168,15 +157,32 @@ describe("3D: room to build beside the picture", () => {
 				begun = true;
 			});
 			await settle();
-			assert.strictEqual(begun, trial);
+			assert.strictEqual(begun, room);
 			assert.isTrue(line.withOthers());
 			gone();
 			await settle();
 			assert.isTrue(begun);
 		}
 	});
+	test("never beside two pictures, room for one or not", async () => {
+		const { joinBuildLine, watchPageGone } = await page();
+		const gone = [watchPageGone("game 1"), watchPageGone("game 2")];
+		let on = false;
+		const line = joinBuildLine(3, new AbortController().signal);
+		void line
+			.turn(() => Promise.resolve(1))
+			.then(() => {
+				on = true;
+			});
+		await settle();
+		assert.isFalse(on);
+		gone[0]!();
+		await settle();
+		assert.isTrue(on);
+		gone[1]!();
+	});
 	test("one saved on the device waits on nobody: nothing of it to build", async () => {
-		kept.delete("court3dFastStart");
+		noRoomBeside();
 		const { joinBuildLine, watchPageGone } = await page();
 		const gone = watchPageGone("game 1");
 		let up = false;

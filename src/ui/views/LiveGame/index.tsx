@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import isEqual from "fast-deep-equal";
 import { clearCourtRng, courtRandom, seedCourtRng } from "./courtRng.ts";
 import { renderBegins, renderEnds, renderLong } from "./court3d/renderTime.ts";
 import { logLine } from "./court3d/runLog.ts";
@@ -40,7 +39,8 @@ import { helpers } from "../../util/helpers.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { local, localActions, useLocal } from "../../util/local.ts";
+import { local, useLocal } from "../../util/local.ts";
+import { showLive } from "../../util/showLive.ts";
 import { PortraitSeason } from "../../util/portraitJerseys.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
 import { LiveGamecast, Switch } from "./gamecast/Gamecast.tsx";
@@ -439,6 +439,7 @@ export const LiveGame = (
 	props: View<"liveGame"> & { allLive?: AllLive },
 ) => {
 	const { allLive } = props;
+	const sides = allLive?.sides;
 	// (Its render timed for the 3D court's frame rate meter - see
 	// court3d/renderTime.ts.)
 	const timed = useRef(false);
@@ -1696,7 +1697,17 @@ export const LiveGame = (
 		!!allLive,
 		props.events,
 		props.initialBoxScore,
+		sides?.gids,
 	);
+	const setSidesUp = sides?.setUp;
+	useEffect(() => {
+		if (setSidesUp && !flatTillBuilt) {
+			setSidesUp(true);
+			return () => {
+				setSidesUp(false);
+			};
+		}
+	}, [flatTillBuilt, setSidesUp]);
 	const clock = useMemo(
 		() =>
 			onClock && !court3dLost && !flatTillBuilt && props.initialBoxScore
@@ -1875,15 +1886,13 @@ export const LiveGame = (
 	const clockShown = !!clock && clockUp;
 	const tellLiveShown = useCallback(() => {
 		const { teams } = boxScore.current;
-		const shown =
-			clockShown && clockTime.current && teams && shownGid !== undefined
-				? {
-						gid: shownGid,
-						score: { pts: livePts(teams), ...clockTime.current },
-					}
-				: undefined;
-		if (!isEqual(shown, local.getState().mpLiveShown)) {
-			localActions.update({ mpLiveShown: shown });
+		if (shownGid !== undefined) {
+			showLive(
+				shownGid,
+				clockShown && clockTime.current && teams
+					? { pts: livePts(teams), ...clockTime.current }
+					: undefined,
+			);
 		}
 	}, [clockShown, shownGid]);
 	// (Each line of the play-by-play is a render: the score with it.)
@@ -1892,9 +1901,11 @@ export const LiveGame = (
 	}, [tellLiveShown, playIndex]);
 	useEffect(
 		() => () => {
-			localActions.update({ mpLiveShown: undefined });
+			if (shownGid !== undefined) {
+				showLive(shownGid, undefined);
+			}
 		},
-		[],
+		[shownGid],
 	);
 	const onClockTime = useCallback(
 		(q: string, time: string) => {
@@ -3662,6 +3673,7 @@ export const LiveGame = (
 					startBig={allLive.big.current}
 					onBig={(big) => {
 						allLive.big.current = big;
+						sides?.setHeld(big);
 					}}
 					over={court3d ? null : <AllLiveScore gid={propsGid} />}
 				/>

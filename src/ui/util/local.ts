@@ -124,7 +124,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		mpLiveWatchable: undefined,
 		mpLiveOffer: undefined,
 		mpLiveGames: [],
-		mpLiveShown: undefined,
+		mpLiveShown: [],
 		mpLiveGamesGoingIn: {},
 		mpLiveChat: [],
 		mpLiveWatchers: [],
@@ -284,7 +284,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					mpLiveWatchable: undefined,
 					mpLiveOffer: undefined,
 					mpLiveGames: [],
-					mpLiveShown: undefined,
+					mpLiveShown: [],
 					mpLiveGamesGoingIn: {},
 					mpLiveChat: [],
 					mpLiveWatchers: [],
@@ -410,15 +410,13 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					});
 				}
 
-				if (obj.mpLiveGames || Object.hasOwn(obj, "mpLiveShown")) {
+				if (obj.mpLiveGames || obj.mpLiveShown) {
 					liveGamesHeard = obj.mpLiveGames ?? liveGamesHeard;
 					obj = {
 						...obj,
 						mpLiveGames: asShown(
 							liveGamesHeard,
-							Object.hasOwn(obj, "mpLiveShown")
-								? obj.mpLiveShown
-								: get().mpLiveShown,
+							obj.mpLiveShown ?? get().mpLiveShown,
 						),
 					};
 				}

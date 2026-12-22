@@ -87,8 +87,9 @@ export type PeopleFile = {
 		first: number;
 		n: number;
 		start: number;
-		// Each level: where in the indices, how many, how far off (feet).
-		levels: { first: number; n: number; off: number }[];
+		// Each level: where in the indices, how many, how many of them last are
+		// his legs, how far off (feet).
+		levels: { first: number; n: number; legs: number; off: number }[];
 		tall: number;
 	}[];
 	// Where each body's head is in each pose (feet), and the turn of it.
@@ -215,7 +216,12 @@ export function* peopleSteps(
 					out.index[tris + j] = first + (b[at + j]! | (b[at + T + j]! << 8));
 				}
 				for (const [l, x] of m.levels.entries()) {
-					levels.push({ first: tris, n: x, off: m.off[l]! });
+					levels.push({
+						first: tris,
+						n: x,
+						legs: k < N_BODIES ? legsLast(out, tris, x) : 0,
+						off: m.off[l]!,
+					});
 					tris += x;
 				}
 			}
@@ -270,6 +276,25 @@ export function* peopleSteps(
 	}
 	return out;
 }
+
+// The `n` indices from `first` on, the faces of his trousers and his shoes
+// put last of them: how many those are.
+const LEGS = new Set([COLORS.indexOf("pants"), COLORS.indexOf("shoes")]);
+const legsLast = (
+	{ index, aux }: Pick<PeopleFile, "index" | "aux">,
+	first: number,
+	n: number,
+) => {
+	const rest: number[] = [];
+	const legs: number[] = [];
+	for (let i = first; i < first + n; i += 3) {
+		const face = [index[i]!, index[i + 1]!, index[i + 2]!];
+		(face.every((v) => LEGS.has(aux[v * 4]! & 15)) ? legs : rest).push(...face);
+	}
+	index.set(rest, first);
+	index.set(legs, first + rest.length);
+	return legs.length;
+};
 
 // The turn (a quaternion, at `i` of `o`) that takes ahead (x) to f and up
 // (z) to u.
@@ -761,6 +786,9 @@ const MOST_FACES_PHONE = 16_000;
 const COARSER = 1.25;
 // (Their heads the last to go: this much finer than the rest of them.)
 const HEADS_FINER = 2.5;
+// Legs left out where nobody sees them are drawn by themselves for those
+// who show theirs: worth it for no fewer faces than this.
+const LEGS_WORTH = 1500;
 // (Of the five: the finer set's two, then the first set's three.)
 const LEVELS = 5;
 const FINER = 2;
@@ -775,6 +803,8 @@ const seen = new Int32Array(MOST);
 const away = new Float32Array(MOST);
 const firsts = new Int32Array(16);
 const counts = new Int32Array(N_MODELS * LEVELS + 1);
+// (How many of each of those are drawn legs and all.)
+const whole = new Int32Array(N_MODELS * LEVELS);
 const eye = new Float32Array(3);
 const q = new Float32Array(4);
 
@@ -871,29 +901,31 @@ const put = (
 	asInt[i + 11] = who;
 };
 
-// The people in the seats and those at the table, one list: the same one
-// for the same people, so what they are doing is kept from frame to frame.
+// The people in the seats, those at the table and those in the front rows
+// of the near side's stands (see nearRowPeople.ts), one list, the stands'
+// last: the same one for the same people, so what they are doing is kept
+// from frame to frame.
 const NOBODY: readonly Person[] = [];
-const together = new WeakMap<
-	readonly Person[],
-	WeakMap<readonly Person[], readonly Person[]>
->();
-export const everybody = (
-	seated: readonly Person[] = NOBODY,
-	table: readonly Person[] = NOBODY,
-): readonly Person[] => {
-	let withThem = together.get(seated);
+type Lists = WeakMap<readonly Person[], readonly Person[]>;
+const joined = new WeakMap<readonly Person[], Lists>();
+const join = (a: readonly Person[], b: readonly Person[]) => {
+	let withThem = joined.get(a);
 	if (!withThem) {
 		withThem = new WeakMap();
-		together.set(seated, withThem);
+		joined.set(a, withThem);
 	}
-	let all = withThem.get(table);
+	let all = withThem.get(b);
 	if (!all) {
-		all = [...seated, ...table];
-		withThem.set(table, all);
+		all = [...a, ...b];
+		withThem.set(b, all);
 	}
 	return all;
 };
+export const everybody = (
+	seated: readonly Person[] = NOBODY,
+	table: readonly Person[] = NOBODY,
+	stands: readonly Person[] = NOBODY,
+): readonly Person[] => join(join(seated, table), stands);
 
 export type PeopleNow = {
 	// The wall clock (ms), the crowd now and just before (see crowdLag.ts),
@@ -913,20 +945,29 @@ export const peopleDraw = (
 	people: readonly Person[],
 	m: Float32Array,
 	what: PeopleNow,
-	view: { h: number; blurred?: boolean },
+	// (`rows`: so many of the stands' front rows, whoever wants his seat there
+	// no less than `taken` in it - see nearRows.ts, bowlFans.ts takenAt.)
+	view: { h: number; blurred?: boolean; rows?: number; taken?: number },
 ) => {
+	const { rows = 0, taken: still = 0 } = view;
 	eyeOf(m, eye);
 	const finest = pxOf(m, view.h) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
 	const low = eye[2]! < BY_LOW;
 	// Who is in sight, and how fine each and his head are.
 	let n = 0;
 	for (let i = 0; i < people.length && n < MOST; i++) {
-		const { at } = people[i]!;
+		const { at, row, want } = people[i]!;
+		if (row !== undefined && (row >= rows || want! > still)) {
+			continue;
+		}
 		const w = m[3]! * at.x + m[7]! * at.y + m[11]! * (at.z + 3) + m[15]!;
 		if (
 			w < NEAREST ||
 			(low && Math.hypot(at.x - eye[0]!, at.y - eye[1]!) < BY_CAMERA) ||
-			!nearInSight(m, at.x, at.y, at.z, 2.6, 0, 8.2)
+			// (Of one in the stands, no more than shows over the seats behind.)
+			!(row === undefined
+				? nearInSight(m, at.x, at.y, at.z, 2.6, 0, 8.2)
+				: nearInSight(m, at.x, at.y, at.z, 1.7, -2.4, 7.4))
 		) {
 			continue;
 		}
@@ -950,13 +991,16 @@ export const peopleDraw = (
 	const most = coarseHere() ? MOST_FACES_PHONE : MOST_FACES;
 	// (Each and his head as fine as so many steps coarser than the finest
 	// has them: whether that is few enough faces, or the fewest there are.)
+	// (Those in the stands without their legs: all that is ever seen of them
+	// is over the seats of the row behind.)
 	const fits = (step: number) => {
 		const px = finest / COARSER ** step;
 		counts.fill(0);
+		whole.fill(0);
 		let faces = 0;
 		let least = true;
 		for (let k = 0; k < n * 2; k++) {
-			const { who } = people[seen[k >> 1]!]!;
+			const { who, row } = people[seen[k >> 1]!]!;
 			const model = k & 1 ? N_BODIES + who.head : who.body;
 			const l = levelOf(
 				p,
@@ -966,10 +1010,13 @@ export const peopleDraw = (
 			);
 			keys[k] = l * N_MODELS + model;
 			counts[keys[k]!]! += 1;
-			faces +=
-				(l < FINER ? p.fine! : p.base).models[model]!.levels[
-					l < FINER ? l : l - FINER
-				]!.n / 3;
+			const level = (l < FINER ? p.fine! : p.base).models[model]!.levels[
+				l < FINER ? l : l - FINER
+			]!;
+			faces += level.n / 3;
+			if (row === undefined) {
+				whole[keys[k]!]! += 1;
+			}
 			least &&= l === LEVELS - 1;
 		}
 		return faces <= most || least;
@@ -1172,13 +1219,27 @@ export const peopleDraw = (
 					set.models[heads ? N_BODIES + k : k]!.levels[
 						l < FINER ? l : l - FINER
 					]!;
-				gl.drawElementsInstanced(
-					gl.TRIANGLES,
-					level.n,
-					set.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
-					level.first * (set.wide ? 4 : 2),
-					many,
-				);
+				const draw = (from: number, n: number, people: number) => {
+					if (n > 0 && people > 0) {
+						gl.drawElementsInstanced(
+							gl.TRIANGLES,
+							n,
+							set.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+							(level.first + from) * (set.wide ? 4 : 2),
+							people,
+						);
+					}
+				};
+				// (Those with legs first of them: see everybody.)
+				const legged = whole[from + k]!;
+				const spared = (level.legs / 3) * (many - legged);
+				if (spared < (legged ? LEGS_WORTH : 1)) {
+					draw(0, level.n, many);
+				} else {
+					const upper = level.n - level.legs;
+					draw(0, upper, many);
+					draw(upper, level.legs, legged);
+				}
 			}
 		}
 	}
