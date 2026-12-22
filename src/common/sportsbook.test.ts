@@ -2,7 +2,6 @@ import { assert, describe, test } from "vitest";
 import {
 	americanToDecimal,
 	americanToImpliedProb,
-	combinedDecimalOdds,
 	decimalToAmerican,
 	formatAmerican,
 	formatSportsbookMoney,
@@ -104,18 +103,6 @@ describe("parlay odds", () => {
 			);
 		}
 	});
-
-	test("combinedDecimalOdds multiplies the legs", () => {
-		const d = combinedDecimalOdds([-110, -110]);
-		assert.ok(Math.abs(d - americanToDecimal(-110) ** 2) < 1e-9);
-		assert.ok(d > 3.6 && d < 3.7);
-	});
-
-	test("underdog legs compound into a big price (+150 & +200 -> +650)", () => {
-		const d = combinedDecimalOdds([150, 200]);
-		assert.strictEqual(d, 7.5);
-		assert.strictEqual(decimalToAmerican(d), 650);
-	});
 });
 
 describe("parlayConflict", () => {
@@ -153,14 +140,27 @@ describe("parlayConflict", () => {
 		assert.strictEqual(parlayConflict([ml(1, 10), ml(2, 20)]), undefined);
 	});
 
-	// A parlay is paid at the product of its legs' prices, so legs that lean on
-	// each other aren't a fair parlay: one leg per game, as at a real book.
-	test("takes one leg per game - correlated same-game legs are refused", () => {
-		assert.ok(parlayConflict([ml(1, 10), playerProp(1, 100, "over")]));
-		assert.ok(parlayConflict([ml(1, 10), spread(1, 10)]));
+	// Priced together, not refused: sameGameParlay.ts.
+	test("takes picks from the same game, with others from other games", () => {
 		assert.strictEqual(
-			parlayConflict([ml(1, 10), playerProp(2, 100, "over")]),
+			parlayConflict([
+				ml(1, 10),
+				spread(1, 10),
+				total(1, "over"),
+				playerProp(1, 100, "over"),
+				ml(2, 20),
+				total(2, "under"),
+			]),
 			undefined,
+		);
+	});
+
+	test("says which picks can't both win", () => {
+		assert.strictEqual(
+			parlayConflict([ml(1, 20), total(1, "over"), spread(1, 10)], {
+				names: ["ATL ML", "Over 210.5", "BOS -3.5"],
+			}),
+			"ATL ML and BOS -3.5 can't both win.",
 		);
 	});
 

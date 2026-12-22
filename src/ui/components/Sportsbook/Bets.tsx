@@ -1,10 +1,18 @@
 import clsx from "clsx";
+import { Fragment } from "react";
 import {
+	decimalToAmerican,
 	formatAmerican,
 	formatSportsbookMoney,
 	formatSportsbookMoneyFull,
 	marketGid,
 } from "../../../common/sportsbook.ts";
+import {
+	groupDecimalOdds,
+	isSameGame,
+	parlayGroups,
+	parlayName,
+} from "../../../common/sameGameParlay.ts";
 import { statusLines } from "../../../common/liveGameStatus.ts";
 import type { View } from "../../../common/types.ts";
 import { useLiveGame } from "../../hooks/useLiveGames.ts";
@@ -106,6 +114,45 @@ const LegResult = ({ result }: { result: string | undefined }) =>
 		<span>{RESULTS[result as keyof typeof RESULTS]}</span>
 	);
 
+// A parlay's legs. A game's go together, at what they pay together: over them,
+// unless they're the whole ticket.
+const Legs = ({ bet, links }: { bet: Bet; links: GameLinks }) => {
+	const legs = bet.legs ?? [];
+	const priced = legs.map(({ americanOdds, market }) => ({
+		americanOdds,
+		gid: marketGid(market),
+	}));
+	const whole = isSameGame(priced);
+	return parlayGroups(priced).map((group) => (
+		<Fragment key={group[0]}>
+			{group.length > 1 && !whole ? (
+				<div className="sb-leg">
+					<b className="sb-bet-what">Same game</b>
+					<span className="sb-bet-odds">
+						{formatAmerican(
+							decimalToAmerican(groupDecimalOdds(priced, group, bet.links)),
+						)}
+					</span>
+				</div>
+			) : null}
+			{group.map((i) => {
+				const leg = legs[i]!;
+				return (
+					<div key={i} className="sb-leg">
+						<What label={leg.label} links={links} market={leg.market} />
+						<span className="sb-bet-odds">
+							{group.length > 1 ? null : formatAmerican(leg.americanOdds)}
+						</span>
+						<span className="sb-leg-result">
+							<LegResult result={leg.result} />
+						</span>
+					</div>
+				);
+			})}
+		</Fragment>
+	));
+};
+
 const BetRow = ({ bet, links }: { bet: Bet; links: GameLinks }) => {
 	const { result } = bet;
 	const pays =
@@ -118,7 +165,11 @@ const BetRow = ({ bet, links }: { bet: Bet; links: GameLinks }) => {
 		<li className="sb-bet">
 			{bet.legs?.length ? (
 				<div className="sb-bet-what">
-					<b>{bet.legs.length}-leg parlay</b>
+					<b>
+						{parlayName(
+							bet.legs.map((leg) => ({ gid: marketGid(leg.market) })),
+						)}
+					</b>
 				</div>
 			) : (
 				<What label={bet.label} links={links} market={bet.market} />
@@ -137,17 +188,7 @@ const BetRow = ({ bet, links }: { bet: Bet; links: GameLinks }) => {
 			>
 				{result === undefined ? "Open" : RESULTS[result]}
 			</b>
-			{bet.legs?.map((leg, i) => (
-				<div key={i} className="sb-leg">
-					<What label={leg.label} links={links} market={leg.market} />
-					<span className="sb-bet-odds">
-						{formatAmerican(leg.americanOdds)}
-					</span>
-					<span className="sb-leg-result">
-						<LegResult result={leg.result} />
-					</span>
-				</div>
-			))}
+			<Legs bet={bet} links={links} />
 		</li>
 	);
 };

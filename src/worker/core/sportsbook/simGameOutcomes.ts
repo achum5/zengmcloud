@@ -80,6 +80,8 @@ export type SimmedGame = {
 	// [home, away]
 	teams: [SimmedTeam, SimmedTeam];
 	overtimes: number;
+	// How many each of those games had.
+	overtimeSamples: number[];
 };
 
 // Enough runs that a coin-flip prop lands within a couple of points of its true
@@ -299,6 +301,7 @@ const simBatch = ({
 	];
 	const playersByTeam: Map<number, SimmedPlayer>[] = [new Map(), new Map()];
 	let overtimes = 0;
+	const overtimeSamples: number[] = [];
 	let numSims = 0;
 	const rng = mulberry32(seed);
 
@@ -317,6 +320,7 @@ const simBatch = ({
 		} as any).run() as any;
 		numSims += 1;
 
+		overtimeSamples.push(result.overtimes ?? 0);
 		if (result.overtimes > 0) {
 			overtimes += 1;
 		}
@@ -396,7 +400,7 @@ const simBatch = ({
 			for (const t of [0, 1] as const) {
 				teams[t].players = [...playersByTeam[t]!.values()];
 			}
-			return { numSims, teams, overtimes };
+			return { numSims, teams, overtimes, overtimeSamples };
 		},
 	};
 };

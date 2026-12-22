@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1850,
+		date: "2026-12-22",
+		text: "Same game parlays in the Sportsbook. Put as many picks from one game as you like in a parlay, and mix them with picks from other games, live games too. Picks from the same game are priced together, so ones that tend to happen together pay less than they would multiplied. Only picks that can't all win are turned down, and if a player sits out, his pick comes off and the rest is priced again.",
+	},
+	{
 		n: 1849,
 		date: "2026-12-22",
 		text: "3D games on computers are sharp again at full size. Slow frames while a game was still being built could leave the picture blurry for days.",

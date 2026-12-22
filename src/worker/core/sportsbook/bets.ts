@@ -4,7 +4,6 @@ import { g, local, lock, sim, toUI, logEvent } from "../../util/index.ts";
 import { idb } from "../../db/index.ts";
 import {
 	americanToDecimal,
-	combinedDecimalOdds,
 	decimalToAmerican,
 	formatSportsbookMoney,
 	marketGid,
@@ -14,6 +13,14 @@ import {
 import { allRookieSpots, getLines } from "./getLines.ts";
 import { getGameProps } from "./getGameProps.ts";
 import { getSyncEngine } from "../sync/engineHolder.ts";
+import {
+	linksOf,
+	parlayDecimalOdds,
+	parlayName,
+	type ParlayLinks,
+	type PricedLeg,
+} from "../../../common/sameGameParlay.ts";
+import { parlayLinksStand } from "./parlayLinks.ts";
 import type {
 	Conditions,
 	SportsbookBet,
@@ -186,12 +193,14 @@ const validateAgainstBoard = async (
 	// A school's wallet bets on the college book (collegeLines.ts), a pro
 	// team's on the pros'.
 	college = false,
+	// (See checkLiveBet.)
+	held?: Parameters<typeof checkLiveBet>[2],
 ) => {
 	if ("gid" in market && isCollegeGid(market.gid) !== college) {
 		throw new Error(LINE_GONE);
 	}
 	// A game being played live, on the lines it has now (liveGames.ts).
-	const live = await checkLiveBet(market, americanOdds);
+	const live = await checkLiveBet(market, americanOdds, held);
 	if (live === "stands") {
 		return;
 	}
@@ -377,6 +386,14 @@ const validateAgainstBoard = async (
 	}
 };
 
+const pricedLeg = ({
+	americanOdds,
+	market,
+}: Pick<SportsbookBetLeg, "americanOdds" | "market">): PricedLeg => ({
+	americanOdds,
+	gid: marketGid(market),
+});
+
 type BetPick = {
 	market: SportsbookMarket;
 	stake: number;
@@ -392,18 +409,21 @@ type BetPick = {
 //
 // Two modes:
 //   - Straight (default): each pick becomes its own bet, staked individually.
-//   - Parlay: all picks combine into ONE bet with one `stake`; the odds compound
-//     and every leg must win. Contradictory legs (both sides of a game/total/
-//     prop) are rejected.
+//   - Parlay: all picks combine into ONE bet with one `stake`; every leg must
+//     win. Picks from one game are priced together (sameGameParlay.ts, with the
+//     `links` the page got from quoteParlayLinks), and the games multiply. Legs
+//     that can't all win are rejected.
 export const placeBetSlip = async ({
 	tid,
 	picks,
 	parlay,
+	links,
 	stake,
 }: {
 	tid: number;
 	picks: BetPick[];
 	parlay?: boolean;
+	links?: ParlayLinks;
 	stake?: number;
 }) =>
 	withSportsbookLock(async () => {
@@ -421,8 +441,19 @@ export const placeBetSlip = async ({
 		// Every pick must match a market currently on the board, at odds no better
 		// than the board's. Rejects stale lines (a game that simmed since the page
 		// loaded) before any money moves.
-		for (const pick of picks) {
-			await validateAgainstBoard(pick.market, pick.americanOdds, college);
+		// (A game at a time: each is played out once.)
+		const held = new Map();
+		for (const onGame of Map.groupBy(picks, ({ market }) =>
+			marketGid(market),
+		).values()) {
+			for (const pick of onGame) {
+				await validateAgainstBoard(
+					pick.market,
+					pick.americanOdds,
+					college,
+					held,
+				);
+			}
 		}
 
 		const t = await idb.cache.teams.get(tid);
@@ -440,12 +471,15 @@ export const placeBetSlip = async ({
 			}
 			const conflict = parlayConflict(
 				picks.map((p) => p.market),
-				college
-					? { allStarRosterSize: 0, allRookieSpots: ALL_FRESHMAN_SPOTS }
-					: {
-							allStarRosterSize: g.get("allStarNum") * 2,
-							allRookieSpots: allRookieSpots(),
-						},
+				{
+					names: picks.map((p) => p.label.split(" — ")[0]!),
+					...(college
+						? { allStarRosterSize: 0, allRookieSpots: ALL_FRESHMAN_SPOTS }
+						: {
+								allStarRosterSize: g.get("allStarNum") * 2,
+								allRookieSpots: allRookieSpots(),
+							}),
+				},
 			);
 			if (conflict) {
 				throw new Error(conflict);
@@ -454,7 +488,11 @@ export const placeBetSlip = async ({
 				throw new Error("Enter a stake.");
 			}
 			totalStake = stake!;
-			const combined = combinedDecimalOdds(picks.map((p) => p.americanOdds));
+			const markets = picks.map((p) => p.market);
+			if (!(await parlayLinksStand(markets, links))) {
+				throw new Error(LINE_MOVED);
+			}
+			const combined = parlayDecimalOdds(picks.map(pricedLeg), links);
 			const legs: SportsbookBetLeg[] = picks.map((p) => ({
 				market: p.market,
 				americanOdds: p.americanOdds,
@@ -469,10 +507,11 @@ export const placeBetSlip = async ({
 					americanOdds: decimalToAmerican(combined),
 					decimalOdds: combined,
 					stake: totalStake,
-					label: `${picks.length}-leg parlay`,
+					label: parlayName(picks.map(pricedLeg)),
 					// Placeholder - a parlay settles via its legs, never this.
 					market: picks[0]!.market,
 					legs,
+					...(links?.some((row) => row.some((r) => r !== 0)) ? { links } : {}),
 				},
 			];
 		} else {
@@ -946,9 +985,10 @@ type BetResolution = {
 
 // Resolve a whole ticket. A straight bet resolves its one market. A parlay
 // resolves every leg: it stays open until all legs are decided, then loses if
-// ANY leg lost; otherwise pushed/voided legs drop out and the payout compounds
-// only the surviving winners (standard parlay "reduction"). If every leg
-// pushed/voided, the whole ticket is refunded.
+// ANY leg lost; otherwise pushed/voided legs drop out and what's left pays what
+// it would have as a parlay of its own when the bet was placed (a real book's
+// rule, same game parlays too). If every leg pushed/voided, the whole ticket is
+// refunded.
 const resolveBet = async (
 	bet: SportsbookBet,
 	localOnly = false,
@@ -981,11 +1021,17 @@ const resolveBet = async (
 		...leg,
 		result: legResults[i] as "won" | "lost" | "push" | "void",
 	}));
-	const survivors = legs.filter((leg) => leg.result === "won");
+	const survivors = legs.flatMap((leg, i) => (leg.result === "won" ? [i] : []));
 	if (survivors.length === 0) {
 		return { result: "push", payoutDecimal: 1, legs };
 	}
-	const payoutDecimal = survivors.reduce((d, leg) => d * leg.decimalOdds, 1);
+	const payoutDecimal =
+		survivors.length === legs.length
+			? bet.decimalOdds
+			: parlayDecimalOdds(
+					survivors.map((i) => pricedLeg(legs[i]!)),
+					linksOf(bet.links, survivors),
+				);
 	return { result: "won", payoutDecimal, legs };
 };
 
