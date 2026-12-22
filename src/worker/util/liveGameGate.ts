@@ -36,7 +36,13 @@ import {
 	noteLiveEventMark,
 } from "./liveSpoilers.ts";
 import getWinner from "../../common/getWinner.ts";
-import type { EventBBGM, Game, Phase } from "../../common/types.ts";
+import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
+import type {
+	EventBBGM,
+	Game,
+	Phase,
+	PlayoffSeries,
+} from "../../common/types.ts";
 
 type GameTeam = Game["teams"][number];
 
@@ -583,6 +589,8 @@ export const unplaySeries = <
 			}
 			s.gids = s.gids!.filter((gid) => gid !== game.gid);
 			if (s.gids.length === 0) {
+				// (As a series is before its first game.)
+				delete s.gids;
 				s.home.pts = undefined;
 				s.home.sPts = undefined;
 				if (s.away) {
@@ -646,7 +654,7 @@ export const unplayPlayIns = <
 				side.pts = undefined;
 				side.sPts = undefined;
 			}
-			m.gids = m.gids!.filter((gid) => gid !== game.gid);
+			delete m.gids;
 
 			// Its last game waits on both of the first two.
 			if (j < 2 && tournament.length > 2) {
@@ -684,6 +692,63 @@ export const unplayPlayIns = <
 		}
 	}
 	return { firstRound: outRound, playIns: outPlayIns };
+};
+
+// THE BRACKET AS THE SCREEN HAS IT, with the games still being played live not
+// played yet: each series as it stood going in (unplaySeries), the play-in and
+// the spots it fills (unplayPlayIns), and the round the league is in - and no
+// bracket at all while the regular season's last games, which draw it up, are
+// still on. The row itself when nothing is live. Every page that shows a
+// series, or who is in the playoffs, reads it through here (or liveShown's
+// playoffSeries, the same).
+export const unplayPlayoffSeries = <
+	S extends Pick<PlayoffSeries, "currentRound" | "playIns" | "series">,
+>(
+	row: S,
+	gate: Pick<LiveGate, "phase"> & {
+		games: ReadonlyMap<number, Pick<Game, "gid" | "teams">>;
+	},
+): S | undefined => {
+	const college = (row as Partial<CollegePlayoffSeries>).college !== undefined;
+	if (!college && gate.phase !== undefined && gate.phase < PHASE.PLAYOFFS) {
+		return;
+	}
+	if (gate.games.size === 0) {
+		return row;
+	}
+
+	let series = unplaySeries(row.series, gate.games.values());
+	const { firstRound, playIns } = unplayPlayIns(
+		series[0],
+		row.playIns,
+		gate.games.values(),
+	);
+	if (firstRound && firstRound !== series[0]) {
+		series = [firstRound, ...series.slice(1)];
+	}
+
+	let { currentRound } = row;
+	while (currentRound > 0 && (series[currentRound]?.length ?? 0) === 0) {
+		currentRound -= 1;
+	}
+	if (
+		currentRound === 0 &&
+		playIns &&
+		series[0]?.some(
+			({ home, away }) => home.pendingPlayIn || away?.pendingPlayIn,
+		)
+	) {
+		currentRound = -1;
+	}
+
+	return { ...row, series, playIns, currentRound };
+};
+
+export const getPlayoffSeriesShown = async (season: number) => {
+	const row = await idb.merged.playoffSeries.get(season);
+	return row && season === g.get("season")
+		? unplayPlayoffSeries(row, await getLiveGate())
+		: row;
 };
 
 // A news story that gives away a game still being played live: one about the

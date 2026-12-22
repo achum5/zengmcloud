@@ -29,16 +29,17 @@ describe("the live scores while a game is watched in 3D", () => {
 	const load = async () => {
 		vi.resetModules();
 		const { local, localActions } = await import("./local.ts");
+		const { showLive } = await import("./showLive.ts");
 		const scores = () =>
 			local.getState().mpLiveGames.map((g) => g.score?.clock);
-		return { local, localActions, scores };
+		return { local, localActions, scores, showLive };
 	};
 
 	test("the one watched by its picture, the others by the league's clock", async () => {
-		const { local, localActions, scores } = await load();
+		const { local, localActions, scores, showLive } = await load();
 		localActions.update({ mpLiveGames: [game(1, "57.0"), game(2, "57.0")] });
 		assert.deepEqual(scores(), ["57.0", "57.0"]);
-		localActions.update({ mpLiveShown: shown });
+		showLive(shown.gid, shown.score);
 		assert.deepEqual(scores(), ["4.0", "57.0"]);
 		assert.deepEqual(local.getState().mpLiveGames[0]!.score!.pts, [68, 81]);
 		// (The worker's next word of them: still its picture's.)
@@ -47,21 +48,31 @@ describe("the live scores while a game is watched in 3D", () => {
 	});
 
 	test("its picture gone: by the league's clock again, at once", async () => {
-		const { localActions, scores } = await load();
+		const { localActions, scores, showLive } = await load();
 		localActions.update({ mpLiveGames: [game(1, "57.0"), game(2, "57.0")] });
-		localActions.update({ mpLiveShown: shown });
-		localActions.update({ mpLiveShown: undefined });
+		showLive(shown.gid, shown.score);
+		showLive(shown.gid, undefined);
 		assert.deepEqual(scores(), ["57.0", "57.0"]);
 	});
 
-	test("over on the league's clock, or another league opened: not there", async () => {
-		const { localActions, scores } = await load();
+	test("two on the page at once: each by its own picture", async () => {
+		const { localActions, scores, showLive } = await load();
 		localActions.update({ mpLiveGames: [game(1, "57.0"), game(2, "57.0")] });
-		localActions.update({ mpLiveShown: shown });
+		showLive(1, shown.score);
+		showLive(2, { ...shown.score, clock: "30.0" });
+		assert.deepEqual(scores(), ["4.0", "30.0"]);
+		showLive(1, undefined);
+		assert.deepEqual(scores(), ["57.0", "30.0"]);
+	});
+
+	test("over on the league's clock, or another league opened: not there", async () => {
+		const { localActions, scores, showLive } = await load();
+		localActions.update({ mpLiveGames: [game(1, "57.0"), game(2, "57.0")] });
+		showLive(shown.gid, shown.score);
 		localActions.update({ mpLiveGames: [game(2, "0.0")] });
 		assert.deepEqual(scores(), ["0.0"]);
 		localActions.resetLeague();
-		localActions.update({ mpLiveShown: undefined });
+		showLive(shown.gid, undefined);
 		assert.deepEqual(scores(), []);
 	});
 });

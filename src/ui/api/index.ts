@@ -1,6 +1,5 @@
 import { stepBeat } from "../util/stepBeat.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
-import { router } from "../router/index.ts";
 import type { GlancePictureAsk } from "../../common/glancePictures.ts";
 import { loadLogWorkerLine } from "../util/loadLog.ts";
 import { noteLeagueRefresh } from "../util/leagueRefresh.ts";
@@ -27,6 +26,7 @@ import { safeLocalStorage } from "../util/safeLocalStorage.ts";
 import { pushSyncDebugEntry } from "../util/syncDebugStore.ts";
 import Bugsnag from "@bugsnag/browser";
 import { registerGlobal } from "../../common/registerGlobal.ts";
+import { watchedHere } from "../util/watchedHere.ts";
 
 const initAds = (type: "accountChecked" | "uiRendered") => {
 	ads.setLoadingDone(type);
@@ -67,20 +67,15 @@ async function realtimeUpdate2(
 	await realtimeUpdate(updateEvents, url, raw);
 }
 
-// The game this device is watching, opened on its page. False: it was for the
-// Live Games page, and that has been left (or another page asked for) since -
-// going there now would take whoever left it back.
-const openWatchedGame = async (
-	url: string,
-	raw: Record<string, unknown>,
-	allLive: boolean,
-) => {
-	if (allLive && router.location.pathname !== url) {
-		return false;
-	}
+// The game this device is watching, opened on its page.
+const openWatchedGame = async (url: string, raw: Record<string, unknown>) => {
 	await realtimeUpdate2(["gameSim"], url, raw);
-	return true;
 };
+
+// One gone to from the picture on today's page, played there. False: it's no
+// longer up.
+const showWatchedGame = async (gid: number) =>
+	(await watchedHere.show?.(gid)) ?? false;
 
 const resetLeague = () => {
 	localActions.resetLeague();
@@ -251,6 +246,7 @@ const api = {
 	mergeGames,
 	newLid,
 	openWatchedGame,
+	showWatchedGame,
 	realtimeUpdate: realtimeUpdate2,
 	requestPersistentStorage,
 	resetLeague,

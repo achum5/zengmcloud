@@ -697,6 +697,7 @@ export const getCommon = async (
 	}
 
 	if (customMenuInfo) {
+		const liveShown = await getLiveShown();
 		const children: MenuItemLink[] = orderBy(
 			customMenuInfo.players,
 			"value",
@@ -704,7 +705,10 @@ export const getCommon = async (
 		).map((p2) => {
 			// (A transfer in the portal as your school has scouted him, as on
 			// his page.)
-			const ratings = last(asScoutedBy(p2, g.get("userSid")).ratings);
+			const ratings = last(
+				asScoutedBy(liveShown ? liveShown.player(p2) : p2, g.get("userSid"))
+					.ratings,
+			);
 
 			const age = g.get("season") - p2.born.year;
 

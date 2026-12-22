@@ -236,10 +236,12 @@ export type StagingWatch = {
 // `held`: its page's own start still under way - nothing of it staged yet
 // (see START ORDER).
 // `through`: no further than that part for now (see ENOUGH OF A GAME FIRST).
+// `waits`: at the end of what is staged of it, stood still for the next part.
 export type Wants = {
 	at: number;
 	held?: boolean;
 	through?: number;
+	waits?: boolean;
 };
 
 // A GAME STAGED A PIECE AT A TIME, STRAIGHT ON. Its parts are pieces of a
@@ -389,17 +391,25 @@ const wantsOf = (
 	at: number | undefined;
 	held: boolean;
 	through: number;
+	waits: boolean;
 } => {
 	let at: number | undefined;
 	let held = false;
 	let through = 0;
+	let waits = false;
 	for (const one of st.watching) {
 		const w: Wants = one.w?.wants?.() ?? { at: 0 };
 		at = Math.min(at ?? Infinity, w.at);
 		held ||= w.held === true;
+		waits ||= w.waits === true;
 		through = Math.max(through, w.through ?? Infinity);
 	}
-	return { at, held, through: st.watching.size > 0 ? through : Infinity };
+	return {
+		at,
+		held,
+		through: st.watching.size > 0 ? through : Infinity,
+		waits,
+	};
 };
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
@@ -872,10 +882,21 @@ const run = async (
 	);
 	// BESIDE A PICTURE, on a phone, there is room for one builder, and it does
 	// a kind of the work at a time: a good many parts laid out, then a fresh
-	// one plays them out (see stager.ts's TURN_FIRST) - so each is asked for as
+	// one plays them out (see stager.ts's TURN_PER) - so each is asked for as
 	// soon as the director is told, however many are.
 	const inTurn = () =>
 		paced && coarseHere() && buildingFirst === 0 && st.watching.size > 0;
+	// The game so far: parts `first` to `last` of it (none yet: `last` below
+	// `first`) - and whether its first part is told yet.
+	let first = 0;
+	let last = -1;
+	let told = false;
+	// (How many parts the page has to go on with before it needs part `k`, the
+	// one it is on counted: none, that one not in yet - or played to its end.)
+	const inHand = (k: number): number => {
+		const { at = 0, waits } = wantsOf(st);
+		return Math.max(0, k - at - (waits && at <= last ? 1 : 0));
+	};
 	// (Parts being looked for on this device: about to be asked for.)
 	let reading = 0;
 	// A part staged (`n`: which, for the log) - and its strides, once they
@@ -981,7 +1002,7 @@ const run = async (
 								sideBySide();
 							}
 						},
-				inTurn,
+				k === undefined ? undefined : () => (inTurn() ? inHand(k) : undefined),
 			);
 		};
 		let tl: Staged | undefined;
@@ -1101,9 +1122,11 @@ const run = async (
 	};
 	// The director as he stands at the end of a part, kept - the furthest
 	// on, whichever comes in first (see SIDE BY SIDE: a part's director is
-	// told before the part before it is in).
+	// told before the part before it is in) - but not one past the part asked
+	// for next, the page gone back to before it.
 	function goneOnTo(h: HandOn) {
-		if (!st.goOn || st.goOn.next < h.next) {
+		const next = parts[askedUpTo + 1]?.from ?? Infinity;
+		if (!st.goOn || st.goOn.next < h.next || st.goOn.next > next) {
 			st.goOn = h;
 		}
 	}
@@ -1150,7 +1173,11 @@ const run = async (
 		}
 		askedUpTo = k;
 		const p = one(part, `${k + 1}/${parts.length}`, k);
-		p.catch(() => undefined);
+		p.catch(() => {
+			if (early.get(k) === p) {
+				early.delete(k);
+			}
+		});
 		early.set(k, p);
 		// (And the one after it, if that waits on nothing: a period's first.)
 		sideBySide();
@@ -1172,11 +1199,6 @@ const run = async (
 			`staging ${parts.length} parts at once, ${staged.most()} at a time`,
 		);
 	}
-	// The game so far: parts `first` to `last` of it (none yet: `last` below
-	// `first`) - and whether its first part is told yet.
-	let first = 0;
-	let last = -1;
-	let told = false;
 	for (;;) {
 		if (st.off) {
 			throw abandoned();
@@ -1234,14 +1256,15 @@ const run = async (
 		}
 		const part = parts[k]!;
 		let got: Awaited<ReturnType<typeof one>>;
-		// (A game staged afresh from where the page jumped to: the parts
-		// begun beside the last ones let go of - see SIDE BY SIDE.)
-		if (fresh) {
-			early.clear();
-		}
+		// (A game staged afresh from where the page jumped to: the parts begun
+		// already that it comes to - see SIDE BY SIDE - are its own all the same,
+		// not staged again.)
 		const begun = early.get(k);
 		early.delete(k);
 		askedUpTo = fresh ? k : Math.max(askedUpTo, k);
+		while (early.has(askedUpTo + 1)) {
+			askedUpTo += 1;
+		}
 		sideBySide();
 		// (A builder as good as up for as long as a page watches it built: held
 		// till the page's own start is over, say - see held.ts buildWaits. Not

@@ -213,6 +213,7 @@ type PageCalls = {
 	setIntro: (intro: IntroTold) => void;
 	setEnded: (on: boolean) => void;
 	setLate: (on: boolean) => void;
+	onWaits: (on: boolean) => void;
 	setTip: (on: boolean) => void;
 	setTesting: (on: boolean) => void;
 	setShow: (show: ShowTold) => void;
@@ -282,6 +283,9 @@ const pageHears = ({
 				return;
 			case "late":
 				c.setLate(m.on);
+				return;
+			case "waits":
+				c.onWaits(m.on);
 				return;
 			case "tip":
 				c.setTip(m.on);
@@ -567,6 +571,8 @@ type Props = {
 	onShowable?: () => void;
 	// In a box of its own (a dialog's): no room left under the picture.
 	flush?: boolean;
+	// Never a sound from it (one beside another: see SideGames.tsx).
+	quiet?: boolean;
 	// A game on the league's clock (see clockReel.ts): what it plays by -
 	// and whether its picture is up and on the moment the clock is at, as
 	// that changes. Its page shows something else till it is, and none of
@@ -640,6 +646,7 @@ const CourtHere = ({
 	picks,
 	onShowable,
 	flush = false,
+	quiet = false,
 	clock,
 	onLive,
 	onTime,
@@ -808,6 +815,8 @@ const CourtHere = ({
 	// WHAT OF THE GAME TO STAGE FIRST (see stageCourt.ts nextPart): worked
 	// out below, once the game's parts are known.
 	const stagingWants = useRef<() => Wants | undefined>(undefined);
+	// (The game on the screen stood still for its next part: see wall.ts.)
+	const standsStill = useRef<{ gid: number | undefined }>(undefined);
 	// THE PAGE'S OWN START OVER - its picture made ready and up, its first
 	// frames on time after it (the court says "settled": see courtFrames.ts
 	// SETTLED_ON_TIME) - and the game staged only from then, on a phone (see
@@ -951,6 +960,7 @@ const CourtHere = ({
 			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
 			: partOn,
 		held: !pageStarted.current && startFirstHere(),
+		waits: !!standsStill.current && standsStill.current.gid === gid,
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -1268,7 +1278,7 @@ const CourtHere = ({
 	// THE GAME'S SOUND, with sound on on this device (see sound/): the
 	// building's night - a playoff game, as full as the gate says - and
 	// the sounds fetched once it is on.
-	const soundOn = useSound() && !preview && !authoredProp;
+	const soundOn = useSound() && !quiet && !preview && !authoredProp;
 	const sound = useRef<GameSound | undefined>(undefined);
 	const playoffsNight = !!boxScore?.playoffs;
 	const attNight: number | undefined = boxScore?.att;
@@ -1360,6 +1370,10 @@ const CourtHere = ({
 		setIntro,
 		setEnded,
 		setLate,
+		onWaits: (on) => {
+			standsStill.current = on ? { gid } : undefined;
+			stagingWantsMore();
+		},
 		setTip,
 		setTesting,
 		setShow,

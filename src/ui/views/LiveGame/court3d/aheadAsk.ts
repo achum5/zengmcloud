@@ -95,13 +95,16 @@ export const setWatchedNext = (gids: readonly number[] | undefined) => {
 // A GAME BUILT AHEAD, all of it saved on this device: told to whoever waits
 // for it.
 const builtTold = new Set<(gid: number) => void>();
+const built = new Set<number>();
 export const onBuiltAhead = (fn: (gid: number) => void): (() => void) => {
 	builtTold.add(fn);
 	return () => {
 		builtTold.delete(fn);
 	};
 };
+export const isBuiltAhead = (gid: number) => built.has(gid);
 export const builtAhead = (gid: number) => {
+	built.add(gid);
 	for (const fn of builtTold) {
 		fn(gid);
 	}

@@ -1,5 +1,14 @@
 import { assert, describe, test } from "vitest";
-import { drawn, due, FAST, makePace, rateOf, slotOf, SLOW } from "./pace.ts";
+import {
+	drawn,
+	due,
+	FAST,
+	lateNow,
+	makePace,
+	rateOf,
+	slotOf,
+	SLOW,
+} from "./pace.ts";
 
 // Frames on a screen refreshing every `refreshMs`, for `ms`: each drawn when
 // due, taking `workMs` - the screen's next frame after one that took longer
@@ -115,6 +124,32 @@ describe("3D frame pacing", () => {
 		assert.closeTo(slotOf(0, gap - 2, gap), gap - 2, 1e-9);
 		assert.closeTo(slotOf(0, 2 * gap + 1, gap), 2 * gap + 1, 1e-9);
 		assert.strictEqual(slotOf(-Infinity, 5, gap), 5);
+	});
+
+	test("after a late frame the moment shown moves on by about the time between frames, never by two at once", () => {
+		const gap = 1000 / 60;
+		// (Every fifth frame a turn late, then all of them on time.)
+		let now = 0;
+		let at = 0;
+		let shown = 0;
+		for (let k = 1; k < 200; k++) {
+			now += k < 100 && k % 4 === 0 ? 2 * gap : gap;
+			// (Drawn now: the moment it was worked out for.)
+			const step = at - shown;
+			shown = at;
+			if (k > 1) {
+				assert.isAbove(step, 0);
+				assert.isBelow(step, gap * 1.5, `frame ${k}`);
+			}
+			const late = lateNow(now - at);
+			assert.isBelow(now - shown, 70);
+			at = now + gap - late;
+		}
+		// (And caught up again.)
+		assert.closeTo(at, now + gap, 0.01);
+		// (On time, or early: right on time next.)
+		assert.strictEqual(lateNow(0), 0);
+		assert.strictEqual(lateNow(-3), 0);
 	});
 
 	test("a long break in drawing (off the screen) is not a slow frame", () => {

@@ -1,6 +1,6 @@
 import { assert, describe, test } from "vitest";
 import { boxInSight, chunkBowl } from "./bowlChunks.ts";
-import { bowlMatrix, parseBowl } from "./bowlData.ts";
+import { type BowlAnchors, bowlMatrix, parseBowl } from "./bowlData.ts";
 import { MAIN_RIG, makeCamera, type Rig, type Shot } from "./camera.ts";
 
 // The bowl as bowl.py exports it.
@@ -95,6 +95,8 @@ describe("the bowl in pieces", () => {
 			seat: seat.slice(),
 			seatLight: seatLight.slice(),
 			near: { opaque: 3, seats: 3 },
+			rows: [],
+			anchors: {} as BowlAnchors,
 		};
 		const chunks = chunkBowl(bowl);
 		const tris = (ix: Uint32Array, from: number, to: number) =>

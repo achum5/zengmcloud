@@ -51,6 +51,18 @@ describe("neutral sites", () => {
 		assert.strictEqual(nationalSitesFor(2031, names).final, detroit);
 	});
 
+	test("the pool's domes take the title game in turn", () => {
+		const finals = ["Houston", "Detroit", "Atlanta"].map((city) => ({
+			city,
+			seats: 70000,
+		}));
+		const names = { sites: { pool: { finals } } };
+		assert.sameMembers(
+			[2040, 2041, 2042].map((s) => nationalSitesFor(s, names).final.city),
+			["Houston", "Detroit", "Atlanta"],
+		);
+	});
+
 	test("the top seeds go to the city nearest them, two groups a city", () => {
 		const sites = nationalSitesFor(2027, undefined).first;
 		const groups = Array.from({ length: 16 }, (_, k) => ({

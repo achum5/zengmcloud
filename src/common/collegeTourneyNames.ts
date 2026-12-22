@@ -53,7 +53,8 @@ export type CollegeTourneyNames = {
 	// for the seasons not listed (common/collegeSites.ts).
 	sites?: {
 		seasons?: Record<string, NationalSites>;
-		pool?: NationalSites;
+		// (Its finals: the semifinals and title game's, one a season in turn.)
+		pool?: NationalSites & { finals?: GameSite[] };
 	};
 };
 

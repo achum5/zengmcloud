@@ -125,6 +125,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// captured call it was turned away while reconnecting or catching up.)
 	"getAutoPlayPreview",
 	"getClockDay",
+	// (A push, and no league write.)
+	"notifyNightWaits",
 	// The popover's fetch was the one read of its kind NOT listed further down,
 	// so during any catch-up the guard answered undefined, the caller
 	// dereferenced it, and the popover opened blank and never recovered.
@@ -182,8 +184,10 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"updateLiveBroadcast",
 	"endLiveBroadcast",
 	"watchLiveBroadcast",
-	// The Live Games page, up or left: this device's own note.
+	// The picture on today's page, up or stopped, and its game: this device's
+	// own note, and a read.
 	"setAllLiveOpen",
+	"followedLiveGame",
 	"hopLiveGame",
 	// The answer to "Watch PHO @ DAL live?" - this device's own record, like
 	// leaving one.

@@ -264,7 +264,9 @@ export const PhonePlayers = ({
 
 // A team's top game score of the night, with his points, rebounds and
 // assists (a phone's line under the card).
-const topGameScore = (players: any[] | undefined): PhonePlayer | undefined => {
+export const topGameScore = (
+	players: any[] | undefined,
+): PhonePlayer | undefined => {
 	let best: any;
 	let bestScore = -Infinity;
 	for (const p of players ?? []) {

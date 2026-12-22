@@ -8,7 +8,7 @@ import {
 import { isOffDay } from "../../../common/specialGames.ts";
 import { bySport } from "../../../common/sportFunctions.ts";
 import { collegeOnlyDates } from "../collegeLevel/proDays.ts";
-import { dueThisSeason } from "../game/dayClose.ts";
+import { getDayDue } from "../game/dayDue.ts";
 import { season } from "../index.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
@@ -101,9 +101,7 @@ export const getAutoPlayPreview = async (): Promise<AutoPlayPreviewData> => {
 	const upcomingDays: typeof proDays = [];
 	// (A day played but not ended yet still has its own college night to come,
 	// with its end - not a date only college plays on.)
-	const due = dueThisSeason(g.get("dayCloseDue"), g.get("season"))
-		? g.get("dayCloseDue")
-		: undefined;
+	const due = await getDayDue();
 	const collegeOnly = (await collegeOnlyDates()).filter(
 		(date) => due?.date === undefined || date > due.date,
 	);

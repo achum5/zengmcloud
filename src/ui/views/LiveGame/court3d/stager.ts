@@ -85,15 +85,21 @@ const PAIR_QUIET_MS = 12_000;
 // and one doing both kinds of work holds the code of both. So it lays out a
 // good many pieces first, each kept here as laid out - a few hundred kB -
 // then is put down, all it holds with it, and a fresh one plays them out, in
-// turn. The first few soon - the game on the screen is on its way to them -
-// then more each time, for it has that many in hand by then: each turn costs
-// a fresh worker its code to compile.
-const TURN_FIRST = 3;
-const TURN_GROWS = 4;
+// turn. How many at a time goes by how many the game on the screen has to go
+// on with before the first of them is needed (each says so: `inTurn`):
+// TURN_PER for each of those, for each turn costs a fresh worker its code to
+// compile. With none left it is that one next, whatever else there is and
+// whichever the turn - a game gone on past what is staged of it, say, stands
+// still till it is in: all of it by one fresh worker, not two of them one
+// after the other. (WHOLE_MOST such and no more: 207 MB at its most for one
+// piece, 245 for two, where a turn of twelve laid out is 272 - bun, one game.)
+const TURN_PER = 4;
+const WHOLE_MOST = 2;
 // (The next on its way as the last is laid out - being looked for on this
 // device first, say: waited for this long before they are played out.)
 const TURN_WAIT_MS = 1000;
 type Turn = "laid" | "played";
+type Doing = Turn | "whole";
 let backAt = -Infinity;
 let watching = false;
 const watchAway = () => {
@@ -130,8 +136,9 @@ type Waiting<I, T> = {
 	// Laid out, not played out yet: here, given to the second of two or about
 	// to be (see HALVES).
 	laid?: unknown;
-	// (One worker's, its two shares in turn: see TURN_FIRST.)
-	inTurn?: true;
+	// (One worker's, its two shares in turn: how many more the page has to go
+	// on with before it needs this one - see TURN_PER.)
+	inTurn?: () => number | undefined;
 };
 // (Told once, whatever becomes of it.)
 const tell = <I, T>(w: Waiting<I, T>, more: unknown) => {
@@ -223,7 +230,7 @@ export const makeStager = <I, T>({
 	// (Whether more are about to be asked for to do in turn.)
 	moreInTurn?: () => boolean;
 	// (Told as pieces laid out by one worker are given to a fresh one to play
-	// out: how many, after how long - see TURN_FIRST.)
+	// out: how many, after how long - see TURN_PER.)
 	turned?: (n: number, ms: number) => void;
 }): Stager<I, T> => {
 	let worker: Worker | undefined;
@@ -260,16 +267,14 @@ export const makeStager = <I, T>({
 		at = undefined;
 		had = undefined;
 	};
-	// THE TWO SHARES IN TURN (see TURN_FIRST): which it is the turn of, how
-	// many are laid out before they are played out, and since when. And of the
-	// worker there is: which it is at, the one it is on, and the last game it
-	// was given any of.
+	// THE TWO SHARES IN TURN (see TURN_PER): which it is the turn of, and since
+	// when. And of the worker there is: which it is at, the one it is on, and
+	// the last game it was given any of.
 	let turn: Turn = "laid";
-	let turnMost = TURN_FIRST;
 	let turnFrom = 0;
 	// (Waiting for the next: see TURN_WAIT_MS - or waited for already.)
 	let turnWait: ReturnType<typeof setTimeout> | true | undefined;
-	let at: Turn | undefined;
+	let at: Doing | undefined;
 	let on: number | undefined;
 	let had: I | undefined;
 	const nextInTurn = () => {
@@ -279,29 +284,35 @@ export const makeStager = <I, T>({
 		const waited = turnWait === true;
 		clearTimeout(turnWait === true ? undefined : turnWait);
 		turnWait = undefined;
-		let bare: number | undefined;
-		let laid: number | undefined;
-		let many = 0;
+		// (Of each kind, the one needed soonest: how soon, and how many.)
+		const next = {
+			laid: { id: -1, soon: Infinity, many: 0 },
+			played: { id: -1, soon: Infinity, many: 0 },
+		};
 		for (const [id, w] of waiting) {
 			if (!w.inTurn) {
 				continue;
 			}
-			if (w.laid === undefined) {
-				bare ??= id;
-			} else {
-				laid ??= id;
-				many += 1;
+			const of = next[w.laid === undefined ? "laid" : "played"];
+			const soon = w.inTurn() ?? Infinity;
+			if (of.many === 0 || soon < of.soon) {
+				of.id = id;
+				of.soon = soon;
 			}
+			of.many += 1;
 		}
-		if (bare === undefined && laid === undefined) {
+		const soonest = Math.min(next.laid.soon, next.played.soon);
+		const { many } = next.played;
+		if (many === 0 && next.laid.many === 0) {
 			turn = "laid";
-			turnMost = TURN_FIRST;
 			return;
 		}
+		const most = Math.max(1, TURN_PER * soonest);
 		if (
 			turn === "laid" &&
-			bare === undefined &&
-			many < turnMost &&
+			next.laid.many === 0 &&
+			many < most &&
+			soonest > 0 &&
 			!waited &&
 			moreInTurn?.()
 		) {
@@ -311,21 +322,27 @@ export const makeStager = <I, T>({
 			}, TURN_WAIT_MS);
 			return;
 		}
-		if (
-			turn === "played"
-				? laid === undefined
-				: bare === undefined || many >= turnMost
+		let to = turn;
+		if (soonest <= 0) {
+			to = next.played.soon <= 0 ? "played" : "laid";
+		} else if (
+			turn === "played" ? many === 0 : next.laid.many === 0 || many >= most
 		) {
+			to = turn === "played" ? "laid" : "played";
+		}
+		if (to !== turn) {
+			turn = to;
 			if (turn === "played") {
-				turn = "laid";
-				turnMost *= TURN_GROWS;
-			} else {
-				turn = "played";
 				turned?.(many, at === undefined ? 0 : Date.now() - turnFrom);
 			}
 			turnFrom = Date.now();
 		}
-		if (worker && at !== turn) {
+		const doing: Doing =
+			turn === "laid" && soonest <= 0 && at !== "laid" ? "whole" : turn;
+		if (
+			worker &&
+			(at !== doing || (doing === "whole" && served >= WHOLE_MOST))
+		) {
 			hush();
 			clearTimeout(idle);
 			idle = undefined;
@@ -343,15 +360,15 @@ export const makeStager = <I, T>({
 			return;
 		}
 		if (at === undefined) {
-			at = turn;
+			at = doing;
 			turnFrom = Date.now();
 		}
-		on = turn === "laid" ? bare! : laid!;
+		on = next[turn].id;
 		const { input, laid: piece } = waiting.get(on)!;
 		w.postMessage(
-			turn === "laid"
-				? { id: on, input, share: true }
-				: { id: on, input: shared!.told(input, had), laid: piece },
+			doing === "played"
+				? { id: on, input: shared!.told(input, had), laid: piece }
+				: { id: on, input, ...(doing === "laid" ? { share: true } : {}) },
 		);
 		had = input;
 		listen(QUIET_FIRST_MS);
@@ -478,10 +495,12 @@ export const makeStager = <I, T>({
 		down();
 		// (In turn: only the one it was on handed back, the rest gone on with.)
 		if (ready && was !== undefined) {
-			const w = waiting.get(was)!;
+			const w = waiting.get(was);
 			waiting.delete(was);
-			w.reject(new Error(died));
-			tell(w, undefined);
+			w?.reject(new Error(died));
+			if (w) {
+				tell(w, undefined);
+			}
 			nextInTurn();
 			return;
 		}
@@ -771,6 +790,11 @@ export const makeStager = <I, T>({
 				const w = waiting.get(id!);
 				if (!w) {
 					strays.delete(id!);
+					// (Let go of as it was laid out: see abandon.)
+					if (on === id) {
+						on = undefined;
+						nextInTurn();
+					}
 					return;
 				}
 				w.laid = event.data.laid;
@@ -860,7 +884,7 @@ export const makeStager = <I, T>({
 		input: I,
 		after?: (more: unknown) => void,
 		early?: (value: unknown) => void,
-		inTurn?: boolean,
+		inTurn?: () => number | undefined,
 		laid?: unknown,
 	): Promise<T> => {
 		let entry: Waiting<I, T> | undefined;
@@ -871,7 +895,7 @@ export const makeStager = <I, T>({
 				reject,
 				...(after ? { after } : {}),
 				...(early ? { early } : {}),
-				...(inTurn && shared ? { inTurn: true as const } : {}),
+				...(inTurn && shared ? { inTurn } : {}),
 				...(laid !== undefined ? { laid } : {}),
 			};
 		});
@@ -901,9 +925,12 @@ export const makeStager = <I, T>({
 		entry.reject(new Error(`3D ${what} staging abandoned`));
 		tell(entry, undefined);
 		// (In turn: the rest gone on with, a moment from now - they may be let go
-		// of too.)
+		// of too. One being laid out is soon over, and what comes in its place is
+		// laid out first: gone through to its end, its answer dropped, not a
+		// fresh worker started and its code compiled anew. Nothing in its place,
+		// put down as ever: see IDLE_MS.)
 		if (entry.inTurn) {
-			if (on === id) {
+			if (on === id && at !== "laid") {
 				hush();
 				down();
 				setTimeout(nextInTurn, 0);
@@ -984,14 +1011,14 @@ export const makeStager = <I, T>({
 // undefined, not to be had.)
 // (`early`: told what the worker can tell of it before it is in - see
 // stagingTick.ts's stagedEarly.)
-// (`inTurn`: one worker does its two shares, in turn - see TURN_FIRST.)
+// (`inTurn`: one worker does its two shares, in turn - see TURN_PER.)
 // (`laid`: laid out already, before it was let go of - which is what
 // `abandon` gives back of it, if it was.)
 export type Stager<I, T> = ((
 	input: I,
 	after?: (more: unknown) => void,
 	early?: (value: unknown) => void,
-	inTurn?: boolean,
+	inTurn?: () => number | undefined,
 	laid?: unknown,
 ) => Promise<T>) & {
 	abandon: (promise: Promise<T>) => unknown;
@@ -1399,7 +1426,7 @@ export type PoolStager<I, T> = Stager<I, T> & {
 		alone?: boolean,
 		sticky?: string,
 		early?: (value: unknown) => void,
-		inTurn?: () => boolean,
+		inTurn?: () => number | undefined,
 	): Promise<T>;
 	// (`many` workers got ready for a game on its way: see REHEARSED.)
 	getReady: (as: unknown, many: number) => void;
@@ -1423,8 +1450,8 @@ export const makeStagerPool = <I, T>(
 		sticky?: string;
 		// (Whether its two shares are done in turn by the one worker, as it is
 		// given to one - `turns`, it was: any number of them at once, and nothing
-		// else with them - see TURN_FIRST.)
-		inTurn?: () => boolean;
+		// else with them - see TURN_PER.)
+		inTurn?: () => number | undefined;
 		turns?: true;
 		// (Laid out already, before it was put off.)
 		laid?: unknown;
@@ -1481,7 +1508,7 @@ export const makeStagerPool = <I, T>(
 	const busy: Entry[][] = [[]];
 	const free = (k: number, entry: Entry) => {
 		const those = (busy[k] ??= []);
-		const turns = entry.inTurn?.() === true;
+		const turns = entry.inTurn?.() !== undefined;
 		return those.some((b) => b.turns)
 			? turns
 			: those.length < (turns ? 1 : room());
@@ -1663,7 +1690,7 @@ export const makeStagerPool = <I, T>(
 			if (short && subs[i]!.putDown()) {
 				memory!.down?.();
 			}
-			const turns = entry.inTurn?.() === true;
+			const turns = entry.inTurn?.() !== undefined;
 			entry.turns = turns || undefined;
 			busy[i]!.push(entry);
 			entry.on = i;
@@ -1695,7 +1722,7 @@ export const makeStagerPool = <I, T>(
 							}
 						}
 					: undefined,
-				turns,
+				turns ? entry.inTurn : undefined,
 				entry.laid,
 			);
 			entry.inner = inner;
@@ -1738,7 +1765,7 @@ export const makeStagerPool = <I, T>(
 		alone?: boolean,
 		sticky?: string,
 		early?: (value: unknown) => void,
-		inTurn?: () => boolean,
+		inTurn?: () => number | undefined,
 	): Promise<T> => {
 		let entry!: Entry;
 		const promise = new Promise<T>((resolve, reject) => {

@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import type {
 	HubInjury,
 	HubPerformer,
+	HubSeries,
 } from "../../../worker/views/dailyScheduleHub.ts";
 import type { RecapDayStandings } from "../../../worker/util/getDayGamesForRecap.ts";
 import { helpers } from "../../util/helpers.ts";
@@ -177,13 +178,15 @@ export const TopPerformers = ({
 	linked = true,
 	performers,
 	season,
+	title = "Top performers",
 }: {
+	title?: string;
 	linked?: boolean;
 	performers: HubPerformer[];
 	season: number;
 }) =>
 	performers.length > 0 ? (
-		<RailCard title="Top performers">
+		<RailCard title={title}>
 			<ol className="lh-list">
 				{performers.map((p, i) => (
 					<PerformerRow
@@ -198,46 +201,61 @@ export const TopPerformers = ({
 		</RailCard>
 	) : null;
 
-// Each game's recap headline, to its box score.
-export const Headlines = ({
-	games,
+// A PLAYOFF NIGHT'S ROUND, in the standings' place: each series with its
+// wins so far, the one ahead bright, linked to its page.
+export const PlayoffRound = ({
 	season,
+	series: { round, numRounds, series, toWin },
 }: {
-	games: { gid: number; note?: string; teams: [{ tid: number }, any] }[];
 	season: number;
+	series: HubSeries;
 }) => {
 	const teamOf = useHubTeam();
-	const items = games
-		.map((game) => {
-			const first = (game.note ?? "")
-				.split("\n")
-				.find((line) => line.trim() !== "");
-			if (!first) {
-				return undefined;
-			}
-			const text = first
-				.replaceAll(/[#*_]/g, "")
-				.replaceAll(/\[([^\]]+)]\([^)]*\)/g, "$1")
-				.trim();
-			const home = game.teams[0].tid;
-			return {
-				gid: game.gid,
-				text,
-				href: boxScoreUrl(teamOf(home)?.abbrev, home, season, game.gid),
-			};
-		})
-		.filter((x) => x !== undefined);
-	if (items.length === 0) {
-		return null;
-	}
+	const left = numRounds - round;
 	return (
-		<RailCard title="Headlines" className="lh-headlines">
+		<RailCard
+			title={
+				left === 1
+					? "Finals"
+					: left === 2
+						? "Semifinals"
+						: `${helpers.ordinal(round + 1)} round`
+			}
+			more={{ href: helpers.leagueUrl(["playoffs", season]), text: "Bracket" }}
+		>
 			<ul className="lh-list">
-				{items.map((item) => (
-					<li key={item.gid} className="lh-headline-item">
-						<a href={item.href}>{item.text}</a>
-					</li>
-				))}
+				{series.map(({ teams: [a, b] }) => {
+					const [ta, tb] = [teamOf(a.tid), teamOf(b.tid)];
+					const side = (t: typeof a, opp: typeof a, info: typeof ta) => (
+						<span
+							className={clsx("hub-series-side", {
+								"hub-series-behind": t.won < opp.won,
+								"hub-series-out": opp.won >= toWin,
+							})}
+						>
+							<span className="lh-rank">{t.seed}</span>
+							<Logo tid={t.tid} size={18} />
+							<span className="hub-series-name">{info?.region}</span>
+							<b>{t.won}</b>
+						</span>
+					);
+					return (
+						<li key={`${a.tid}-${b.tid}`}>
+							<a
+								className="hub-series"
+								href={helpers.leagueUrl([
+									"playoff_series",
+									season,
+									`${ta?.abbrev}_${a.tid}`,
+									`${tb?.abbrev}_${b.tid}`,
+								])}
+							>
+								{side(a, b, ta)}
+								{side(b, a, tb)}
+							</a>
+						</li>
+					);
+				})}
 			</ul>
 		</RailCard>
 	);

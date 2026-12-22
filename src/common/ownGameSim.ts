@@ -1,3 +1,5 @@
+import type { SyncedAutoPlay } from "./types.ts";
+
 // May this device sim its OWN team's game while someone else is in charge of
 // simming?
 //
@@ -26,6 +28,12 @@
 // animation playing afterwards. So the race is "I pressed sim and the record
 // has not reached the simmer yet", which is seconds.
 export const DEFAULT_OWN_GAME_SIM_CUTOFF_SECONDS = 45;
+
+// When a scheduled sim would next play a user's own game for them, for the
+// cutoff: never on a playoff night of the real clock, which waits for it.
+export const autoSimsOwnGamesAt = (
+	autoPlay: Pick<SyncedAutoPlay, "nextRunAt" | "waitsFor"> | undefined,
+) => (autoPlay?.waitsFor === undefined ? autoPlay?.nextRunAt : undefined);
 
 export type OwnGameSimDecision =
 	| { allow: true }

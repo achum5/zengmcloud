@@ -709,12 +709,8 @@ describe("3D staging: a piece shared out between two workers", () => {
 		let starting = false;
 		const pool = poolOf(() => two, { starting: () => starting });
 		holding = true;
-		const all = inTurn(
-			pool,
-			letters.slice(0, 8),
-			undefined,
-			undefined,
-			() => !two,
+		const all = inTurn(pool, letters.slice(0, 8), undefined, undefined, () =>
+			two ? undefined : 3 / 4,
 		);
 		await go(20);
 		assert.strictEqual(by(0, "laid"), 5);
@@ -791,20 +787,23 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.strictEqual(by(up.length - 1, "played"), 1);
 	});
 
-	// (Beside a playing picture, on a phone: see stager.ts's TURN_FIRST.)
+	// (Beside a playing picture, on a phone: see stager.ts's TURN_PER - three at a
+	// time, unless said.)
 	const inTurn = (
 		pool: ReturnType<typeof poolOf>,
 		names: string[],
 		rank: () => number = () => 0,
 		after?: (more: unknown) => void,
-		turns: () => boolean = () => true,
+		soon: (i: number) => number | undefined = () => 3 / 4,
 	) =>
-		names.map((name) =>
-			pool({ name, game: "G" }, after, rank, true, undefined, undefined, turns),
+		names.map((name, i) =>
+			pool({ name, game: "G" }, after, rank, true, undefined, undefined, () =>
+				soon(i),
+			),
 		);
 	const letters = [..."abcdefghijklmnopqr"];
 
-	test("one on its own: a few laid out, played out by a fresh one, then more at a time", async () => {
+	test("one on its own: the one waited for whole, then more laid out at a time, played out by a fresh one, as there are more in hand", async () => {
 		const pool = poolOf(() => false);
 		const after: unknown[] = [];
 		const all = inTurn(
@@ -812,6 +811,8 @@ describe("3D staging: a piece shared out between two workers", () => {
 			letters,
 			() => 0,
 			(more) => after.push(more),
+			// (The page still on the one before them.)
+			(i) => i,
 		);
 		await go(400);
 		assert.deepEqual(await Promise.all(all), letters);
@@ -823,21 +824,41 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.deepEqual(
 			up.map((_, n) => [by(n, "laid"), by(n, "played"), by(n, "all")]),
 			[
-				[3, 0, 0],
-				[0, 3, 0],
-				[12, 0, 0],
-				[0, 12, 0],
-				[3, 0, 0],
-				[0, 3, 0],
+				[0, 0, 1],
+				[4, 0, 0],
+				[0, 4, 0],
+				[13, 0, 0],
+				[0, 13, 0],
 			],
 		);
 		assert.deepEqual(
 			did.filter((d) => d.includes("played")).map((d) => d.split(" ")[3]),
-			letters,
+			letters.slice(1),
 		);
 		// (The game told once to each.)
-		assert.strictEqual(did.filter((d) => d.endsWith("(G)")).length, 3);
+		assert.strictEqual(did.filter((d) => d.endsWith("(G)")).length, 2);
 		assert.isTrue(up.every((w) => w.down));
+	});
+
+	test("in turn: one after another waited for, each whole, two to a builder", async () => {
+		const pool = poolOf(() => false);
+		const all = inTurn(
+			pool,
+			letters.slice(0, 5),
+			undefined,
+			undefined,
+			() => 0,
+		);
+		await go(200);
+		assert.deepEqual(await Promise.all(all), letters.slice(0, 5));
+		assert.deepEqual(
+			up.map((_, n) => [by(n, "laid"), by(n, "played"), by(n, "all")]),
+			[
+				[0, 0, 2],
+				[0, 0, 2],
+				[0, 0, 1],
+			],
+		);
 	});
 
 	test("in turn: the next on its way waited for a moment, not for good", async () => {
@@ -897,6 +918,61 @@ describe("3D staging: a piece shared out between two workers", () => {
 		assert.include(await failed, "abandoned");
 		assert.deepEqual(await Promise.all(all.slice(1)), ["b", "c"]);
 		assert.strictEqual(by(2, "played"), 2);
+	});
+
+	// (To the end of the quarter, say, the game not staged that far.)
+	test("in turn: the page gone on past them, the one it stands still for next, whichever the turn", async () => {
+		const pool = poolOf(() => false);
+		let on = -5;
+		const all = inTurn(
+			pool,
+			letters,
+			() => 0,
+			undefined,
+			(i) => Math.max(0, i - on),
+		);
+		const gone = (n: number) => {
+			on = n;
+			for (const p of all.slice(0, n)) {
+				p.catch(() => undefined);
+				pool.abandon(p);
+			}
+		};
+		await go(1);
+		assert.isAtLeast(by(0, "laid"), 1);
+		const laid = by(0, "laid");
+		assert.isBelow(laid, 9);
+		gone(9);
+		await go(12);
+		assert.strictEqual(await all[9]!, "j");
+		// (The one being laid out gone through, then that one, by the same.)
+		assert.isAtMost(by(0, "laid"), laid + 2);
+		assert.strictEqual(
+			did.filter((d) => d.includes("played"))[0],
+			"1 played out j (G)",
+		);
+		await go(400);
+		assert.deepEqual(await Promise.all(all.slice(9)), letters.slice(9));
+		// (Each once.)
+		for (const name of letters.slice(9)) {
+			assert.strictEqual(
+				did.filter((d) => d.includes(` out ${name}`)).length,
+				2,
+			);
+		}
+	});
+
+	test("in turn: all let go of as one is laid out, its builder put down", async () => {
+		const pool = poolOf(() => false);
+		const all = inTurn(pool, ["a"]);
+		all[0]!.catch(() => undefined);
+		await go(0);
+		pool.abandon(all[0]!);
+		await go(120_000);
+		assert.isTrue(up.every((w) => w.down));
+		const next = inTurn(pool, ["b"]);
+		await go(1200);
+		assert.deepEqual(await Promise.all(next), ["b"]);
 	});
 
 	test("in turn, for later: not in the way of what is wanted now", async () => {

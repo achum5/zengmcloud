@@ -1,5 +1,6 @@
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { collegeWatchScope } from "../core/collegeLevel/watchScope.ts";
+import { getPhaseShown, getPlayoffSeriesShown } from "../util/liveGameGate.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { PHASE } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
@@ -439,6 +440,8 @@ export class GamesPlayedCache {
 	playoffsCache: Record<number, Record<number, number>>;
 	// The college level's schools instead of the teams (its leader boards).
 	private readonly college: boolean;
+	// (The season isn't over while its last games are still being played live.)
+	private phase = g.get("phase");
 
 	constructor(level: StatsLevel = "pro") {
 		this.regularSeasonCache = {};
@@ -468,11 +471,12 @@ export class GamesPlayedCache {
 			!this.college &&
 			!playoffs &&
 			season === g.get("season") &&
-			g.get("phase") >= PHASE.PLAYOFFS
+			this.phase >= PHASE.PLAYOFFS
 		);
 	}
 
 	async loadSeasons(seasons: number[], playoffs: boolean) {
+		this.phase = await getPhaseShown();
 		for (const season of seasons) {
 			if (this.straightNumGames(season, playoffs)) {
 				continue;
@@ -506,7 +510,7 @@ export class GamesPlayedCache {
 			// In the playoffs, if we're in the first round or later (not the play-in), set the number of games to the minimum number of games to win a first round series (or the number of games so far). That way you won't see someone who played like 1 game in the play-in tournament leading in points per game after the entire playoffs.
 			let minGpPlayoffs = 0;
 			if (playoffs) {
-				const playoffSeries = await idb.merged.playoffSeries.get(season);
+				const playoffSeries = await getPlayoffSeriesShown(season);
 
 				// This only matters if there is a play-in tournament
 				if (playoffSeries?.playIns) {

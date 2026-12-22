@@ -15,6 +15,19 @@ import { awardRacesNow } from "../core/awards/awardRacePulses.ts";
 import { formatEventText } from "../util/formatEventText.ts";
 import { pickRecapPlays } from "../../common/recapLength.ts";
 import type { RecapPlay, RecapPlayKind } from "../../common/recapReel.ts";
+import { gamesOutText } from "../../common/gamesOut.ts";
+import { getTeamInfoBySeason } from "../util/getTeamInfoBySeason.ts";
+import helpers from "../util/helpers.ts";
+import {
+	leagueNews,
+	timeOut,
+	type HubNews,
+	type NewsDeal,
+	type NewsDealSide,
+	type NewsInjury,
+	type NewsRace,
+	type NewsSigning,
+} from "../util/leagueNews.ts";
 
 // THE LEAGUE HUB ON THE DAILY SCHEDULE: a night's best stat lines, who got
 // hurt and where the standings stood - all read off the same recap data the
@@ -48,6 +61,8 @@ export type HubInjury = {
 	// On the NBA calendar: its days and the games they take in.
 	daysRemaining?: number;
 	gamesOut?: GamesOut;
+	// Hurt in one of the night's games (else out going in).
+	tonight?: true;
 };
 
 export type DailyScheduleHub = {
@@ -89,7 +104,7 @@ const bestOf = (game: RecapGame, pids: Set<number>) => {
 	}
 	return best;
 };
-export const NUM_INJURIES = 6;
+export const NUM_INJURIES = 8;
 
 export const buildHub = ({
 	games,
@@ -141,6 +156,7 @@ export const buildHub = ({
 						tid: t.tid,
 						type: p.injury.type,
 						gamesRemaining: p.injury.gamesRemaining,
+						tonight: true,
 						...(p.injury.daysRemaining !== undefined
 							? { daysRemaining: p.injury.daysRemaining }
 							: {}),
@@ -304,8 +320,27 @@ export type HubWireItem = {
 	pids: number[];
 };
 
+// A PLAYOFF ROUND as it stood after a night: each series' teams (the better
+// seed first) and wins.
+export type HubSeries = {
+	round: number;
+	numRounds: number;
+	toWin: number;
+	series: {
+		teams: [
+			{ tid: number; seed: number; won: number },
+			{ tid: number; seed: number; won: number },
+		];
+	}[];
+};
+
 export type HubFront = {
+	// Every game's, best first.
 	stories: HubStory[];
+	// What's going on off the floor and in the tables (leagueNews.ts).
+	news: HubNews[];
+	// In the playoffs: the round.
+	series?: HubSeries;
 	ladders: {
 		key: string;
 		name: string;
@@ -515,54 +550,26 @@ const raceOf = async (
 	return out;
 };
 
-// (The night's top five, under its recap video, Alex 12-15: every game's
-// headline is on its card on Scores.)
-const NUM_STORIES = 5;
 const NUM_WIRE = 6;
 const LADDER_ROWS = 5;
 
-export const buildFront = async ({
-	games,
-	season,
-	day,
-	date,
-	college,
-	collegeGames,
-	standings,
-	watchPids,
-	through = day,
-	hidden,
-	liveShown,
-}: {
-	games: RecapGame[];
-	// The last night the season's races take in: the night before, tonight's
-	// games all still to come.
-	through?: number;
-	// Games still being played live on this screen, and everything without
-	// them (see liveGameGate.ts, liveGameShown.ts).
-	hidden?: ReadonlySet<number>;
-	liveShown?: LiveShown;
-	// Watch List only: each story's man is the game's best flagged player.
-	watchPids?: Set<number>;
-	season: number;
-	day: number;
-	date?: string;
-	college: boolean;
-	// The night's standings (the hub's table), for the race.
-	standings?: RecapDayStandings;
-	// On a college night: each game's recap headline and its schools' Top 25
-	// ranks going in, which rank its stories (the pros' recap Story has no
-	// polls).
-	// (And its headline without the score, from the same recap, when there
-	// is one: the story's own.)
-	collegeGames?: Map<
-		number,
-		{ note?: string; head?: string; ranks: (number | undefined)[] }
-	>;
-}): Promise<HubFront> => {
+type CollegeGames = Map<
+	number,
+	{ note?: string; head?: string; ranks: (number | undefined)[] }
+>;
+// The night's recap headlines, one a game, best first.
+const storiesOf = (
+	games: RecapGame[],
+	{
+		collegeGames,
+		watchPids,
+	}: { collegeGames?: CollegeGames; watchPids?: Set<number> } = {},
+): HubStory[] => {
 	const stories: HubStory[] = [];
 	for (const game of games) {
-		if (game.allStar) {
+		// (Of a college night, the games with a recap: the rest are only scores.)
+		const cg = collegeGames?.get(game.gid);
+		if (game.allStar || (collegeGames && !cg?.note)) {
 			continue;
 		}
 		// (Without its score: the story's score line, over it, shows that.)
@@ -571,7 +578,6 @@ export const buildFront = async ({
 			rngFromSeed((game.gid + 1) * 2654435761),
 		);
 		let display = bareDisplay;
-		const cg = collegeGames?.get(game.gid);
 		if (cg) {
 			const first = (cg.note ?? "")
 				.split("\n")
@@ -635,15 +641,263 @@ export const buildFront = async ({
 		});
 	}
 	stories.sort((a, b) => b.weight - a.weight);
-	const top = stories.slice(0, NUM_STORIES);
+	return stories;
+};
+
+// THE NEWS of the days up to a night: its deals and signings, who's hurt,
+// races and conferences with a new leader, long streaks (leagueNews.ts words
+// and ranks them).
+const NEWS_DAYS = 3;
+const NUM_NEWS = 10;
+const ageOf = (date: string | undefined, now: string | undefined) =>
+	date && now
+		? Math.round((Date.parse(now) - Date.parse(date)) / 86400000)
+		: undefined;
+const lastNameOf = (name: string) => name.slice(name.indexOf(" ") + 1);
+
+const newsOf = async ({
+	season,
+	date,
+	isToday,
+	injuries,
+	ladders,
+	kept,
+	standings,
+}: {
+	season: number;
+	date?: string;
+	isToday: boolean;
+	injuries: HubInjury[];
+	ladders: HubFront["ladders"];
+	// The races as they stood after each night before this one.
+	kept: { races: Record<string, number[]> }[];
+	standings?: RecapDayStandings;
+}): Promise<HubNews[]> => {
+	const nameOf = async (tid: number) =>
+		(await getTeamInfoBySeason(tid, season))?.name ?? "";
+	const personOf = async (pid: number) => {
+		const p = await idb.merged.players.get(pid);
+		return p
+			? { pid, name: `${p.firstName} ${p.lastName}`, value: p.valueFuzz }
+			: undefined;
+	};
+
+	const deals: NewsDeal[] = [];
+	const signings: NewsSigning[] = [];
+	const numTeams = g.get("numTeams");
+	const events = (await idb.merged.events.getAll({ season })).slice().reverse();
+	for (const e of events) {
+		if (e.type !== "trade" && e.type !== "freeAgent" && e.type !== "reSigned") {
+			continue;
+		}
+		if ((e.tids ?? []).some((tid) => tid >= numTeams)) {
+			continue;
+		}
+		// (With no calendar nothing says when: the latest few, tonight only.)
+		const age =
+			ageOf(e.date, date) ??
+			(isToday && deals.length + signings.length < NUM_WIRE ? 1 : undefined);
+		if (age === undefined || age < 0 || age > NEWS_DAYS) {
+			continue;
+		}
+		if (e.type === "trade") {
+			if (!e.teams) {
+				continue;
+			}
+			const side = async (i: 0 | 1): Promise<NewsDealSide> => {
+				const players: NewsDealSide["players"] = [];
+				let picks = 0;
+				for (const asset of e.teams![i].assets) {
+					if ("pid" in asset) {
+						const p = await personOf(asset.pid);
+						players.push(p ?? { pid: asset.pid, name: asset.name, value: 0 });
+					} else {
+						picks += 1;
+					}
+				}
+				const tid = e.tids[i];
+				return { tid, team: await nameOf(tid), players, picks };
+			};
+			deals.push({
+				eid: e.eid,
+				age,
+				...(e.date ? { date: e.date } : {}),
+				sides: [await side(0), await side(1)],
+			});
+		} else {
+			const man = await personOf(e.pids[0]);
+			if (man && !e.college) {
+				signings.push({
+					eid: e.eid,
+					age,
+					...(e.date ? { date: e.date } : {}),
+					tid: e.tids[0],
+					team: await nameOf(e.tids[0]),
+					man,
+					extension: e.type === "reSigned",
+					...(e.contract
+						? {
+								contract: `${helpers.formatCurrency(e.contract.amount / 1000, "M")} a year through ${e.contract.exp}`,
+							}
+						: {}),
+				});
+			}
+		}
+	}
+
+	const hurt: NewsInjury[] = [];
+	for (const x of injuries) {
+		const p = await personOf(x.pid);
+		if (p) {
+			const games = x.gamesOut?.n ?? x.gamesRemaining;
+			hurt.push({
+				...p,
+				tid: x.tid,
+				team: await nameOf(x.tid),
+				type: x.type,
+				out:
+					x.daysRemaining === undefined
+						? gamesOutText({ n: games })
+						: timeOut(x.daysRemaining),
+				games,
+				tonight: x.tonight === true,
+			});
+		}
+	}
+
+	const races: NewsRace[] = [];
+	const before = kept.at(-1);
+	for (const l of ladders) {
+		const row = l.rows[0];
+		const was = before?.races[l.key]?.[0];
+		if (row && was !== undefined && was !== row.pid) {
+			const from = await personOf(was);
+			races.push({
+				name: SHORT_RACE[l.key] ?? l.name,
+				leader: { pid: row.pid, name: row.name, tid: row.tid },
+				...(from ? { from: lastNameOf(from.name) } : {}),
+			});
+		}
+	}
+
+	return leagueNews({
+		deals,
+		signings,
+		injuries: hurt,
+		races,
+		confs: (standings?.confs ?? []).map((c) => ({
+			name: c.name.replace(/ Conference$/, ""),
+			teams: c.teams
+				.filter((t) => t.tid !== undefined)
+				.map((t) => ({ ...t, tid: t.tid!, team: t.name })),
+		})),
+	}).slice(0, NUM_NEWS);
+};
+const SHORT_RACE: Record<string, string> = {
+	mvp: "MVP",
+	dpoy: "Defensive Player",
+	roy: "Rookie",
+};
+
+// The round a playoff night was in, its series counted from the games played
+// through that night (a game still live on this screen left out).
+const seriesOf = async (
+	season: number,
+	through: number,
+	tids: ReadonlySet<number>,
+	hidden: ReadonlySet<number> | undefined,
+): Promise<HubSeries | undefined> => {
+	const bracket = await idb.merged.playoffSeries.get(season);
+	const round = bracket?.series.findLastIndex((r) =>
+		r.some((s) => tids.has(s.home.tid) || (s.away && tids.has(s.away.tid))),
+	);
+	if (!bracket || round === undefined || round < 0) {
+		return undefined;
+	}
+	const wins = new Map<string, number>();
+	for (const game of await idb.merged.games.getAll({ season })) {
+		if (game.playoffs && (game.day ?? 0) <= through && !hidden?.has(game.gid)) {
+			const key = `${game.won.tid}-${game.lost.tid}`;
+			wins.set(key, (wins.get(key) ?? 0) + 1);
+		}
+	}
+	const series: HubSeries["series"] = [];
+	for (const { home, away } of bracket.series[round]!) {
+		if (away && !home.pendingPlayIn && !away.pendingPlayIn) {
+			const side = (t: typeof home, opp: typeof home) => ({
+				tid: t.tid,
+				seed: t.seed,
+				won: wins.get(`${t.tid}-${opp.tid}`) ?? 0,
+			});
+			series.push({ teams: [side(home, away), side(away, home)] });
+		}
+	}
+	return series.length === 0
+		? undefined
+		: {
+				round,
+				numRounds: bracket.series.length,
+				toWin: helpers.numGamesToWinRound(round),
+				series,
+			};
+};
+
+export const buildFront = async ({
+	games,
+	season,
+	day,
+	date,
+	college,
+	collegeGames,
+	standings,
+	watchPids,
+	through = day,
+	hidden,
+	liveShown,
+	isToday,
+	injuries,
+	playoffTids,
+}: {
+	games: RecapGame[];
+	// The night the league is on.
+	isToday: boolean;
+	// Who's hurt, as the hub lists them (buildHub).
+	injuries: HubInjury[];
+	// A playoff night's teams.
+	playoffTids?: ReadonlySet<number>;
+	// The last night the season's races take in: the night before, tonight's
+	// games all still to come.
+	through?: number;
+	// Games still being played live on this screen, and everything without
+	// them (see liveGameGate.ts, liveGameShown.ts).
+	hidden?: ReadonlySet<number>;
+	liveShown?: LiveShown;
+	// Watch List only: each story's man is the game's best flagged player.
+	watchPids?: Set<number>;
+	season: number;
+	day: number;
+	date?: string;
+	college: boolean;
+	// The night's standings (the hub's table), for the race.
+	standings?: RecapDayStandings;
+	// On a college night: each game's recap headline and its schools' Top 25
+	// ranks going in, which rank its stories (the pros' recap Story has no
+	// polls).
+	// (And its headline without the score, from the same recap, when there
+	// is one: the story's own.)
+	collegeGames?: CollegeGames;
+}): Promise<HubFront> => {
+	const stories = storiesOf(games, { collegeGames, watchPids });
 
 	// The races, with each man's move since a week before.
 	const ladders: HubFront["ladders"] = [];
+	let keptBefore: { races: Record<string, number[]> }[] = [];
 	if (!college) {
 		// (Through tonight: see core/awards/awardRacePulses.ts.)
 		const kept = (g.get("awardRacePulses") ?? [])
 			.filter((p) => p.season === season && p.day <= through)
 			.sort((a, b) => a.day - b.day);
+		keptBefore = kept.filter((p) => p.day < through) as typeof keptBefore;
 		// (A week before, or the oldest kept before tonight.)
 		const weekAgo =
 			kept.filter((p) => p.day <= through - 7).at(-1) ??
@@ -690,13 +944,13 @@ export const buildFront = async ({
 	const wire: HubWireItem[] = [];
 	if (!college) {
 		const events = await idb.merged.events.getAll({ season });
-		// The night's own, and the days since the night before.
+		// The week's, up to the night.
 		const from = date
-			? new Date(Date.parse(date) - 2 * 86400000).toISOString().slice(0, 10)
+			? new Date(Date.parse(date) - 7 * 86400000).toISOString().slice(0, 10)
 			: undefined;
 		const kept = events
 			.filter((e) =>
-				["trade", "freeAgent", "reSigned", "release"].includes(e.type),
+				["trade", "freeAgent", "reSigned", "release", "rumor"].includes(e.type),
 			)
 			// (The pros' own: no school in it.)
 			.filter((e) => (e.tids ?? []).every((tid) => tid < g.get("numTeams")))
@@ -724,8 +978,26 @@ export const buildFront = async ({
 		? undefined
 		: await raceOf(season, through, standings, hidden);
 
+	const news = college
+		? []
+		: await newsOf({
+				season,
+				date,
+				isToday,
+				injuries,
+				ladders,
+				kept: keptBefore,
+				standings,
+			});
+	const series =
+		playoffTids && !college
+			? await seriesOf(season, through, playoffTids, hidden)
+			: undefined;
+
 	return {
-		stories: top,
+		stories,
+		news,
+		...(series ? { series } : {}),
 		ladders,
 		...(race ? { race } : {}),
 		wire,

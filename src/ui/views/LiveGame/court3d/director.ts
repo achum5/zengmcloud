@@ -23567,7 +23567,16 @@ class Director {
 				e = Math.max(e, f.t + WHISTLE_HOLD);
 			}
 		}
-		this.beats.push({ i, type, preStart, actionStart: a, end: e });
+		this.beats.push({
+			i,
+			type,
+			preStart,
+			actionStart: a,
+			end: e,
+			...(type === "gameOver" && this.events[i]?.clipGap === true
+				? { cut: true as const }
+				: {}),
+		});
 		// (A line not to be shown again: what it marked, kept from a replay.)
 		if (this.events[i]?.replay === false) {
 			for (let k = this.fx.length - 1; k >= 0; k--) {

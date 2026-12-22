@@ -123,21 +123,22 @@ const getPlayoffs = async (
 	teamNames: Map<number, PlayoffResult["opp"]>,
 	liveShown: LiveShown | undefined,
 ) => {
-	const playoffSeries = await idb.merged.playoffSeries.get(season);
+	const stored = await idb.merged.playoffSeries.get(season);
+	const playoffSeries =
+		stored && liveShown && season === g.get("season")
+			? liveShown.playoffSeries(stored)
+			: stored;
 	if (!playoffSeries) {
 		return [];
 	}
-	const series =
-		liveShown && season === g.get("season")
-			? liveShown.series(playoffSeries.series)
-			: playoffSeries.series;
 	const numRounds = g.get("numGamesPlayoffSeries", season).length;
 	const byConf = playoffSeries.byConf ?? false;
 
 	const results: PlayoffResult[] = [];
-	for (const [round, matchups] of series.entries()) {
+	for (const [round, matchups] of playoffSeries.series.entries()) {
 		for (const { home, away } of matchups) {
-			if (!away) {
+			// (A bye, or a seed still waiting on its play-in.)
+			if (!away || away.pendingPlayIn || home.pendingPlayIn) {
 				continue;
 			}
 			const [us, them] =
