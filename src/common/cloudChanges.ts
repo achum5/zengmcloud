@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1791,
+		date: "2026-12-22",
+		text: "Players in street clothes on the 3D bench look like themselves again: hoodies, shirts and jackets sit close to the body instead of puffing out at the waist, and a jean jacket no longer has the shirt under it showing through in torn patches.",
+	},
+	{
 		n: 1790,
 		date: "2026-12-22",
 		text: "The Sim here button on today's Daily Schedule is now at the bottom of the page, so it's harder to hit by accident.",
