@@ -1063,6 +1063,7 @@ describe("on through the catch", () => {
 
 	test("a continuous drive brakes across waypoints on either side of pickup", () => {
 		for (const [waypoint, arrival, pickup, extra, launch = 0] of [
+			[1600, 1830, 1400, false, 500], [1750, 1830, 1450, true, 500],
 			[1550, 1750, 1750, false, 500], [1650, 1750, 1750, false, 300],
 			[1550, 1750, 1750, true, 500], [1650, 1750, 1750, true, 300],
 			[1485, 1750, 1750, true, 300], [1485, 1750, 1750, true, 500],
@@ -1139,6 +1140,8 @@ describe("on through the catch", () => {
 			const drive = shooter.moves[0]!;
 			if (launch > 0) {
 				assert.isBelow(drive.t0, launch);
+				const needed = runMs(drive.from.x - drive.to.x, 18, 0, 1, drive.v1);
+				assert.isAtMost(drive.t1 - drive.t0, needed + 1e-6);
 				assert.isAtLeast(drive.t0, ball[0]!.t0);
 				assert.isAtMost(runShape(drive.from.x - drive.to.x,
 					(drive.t1 - drive.t0) / 1000, drive.v0, drive.v1).vc, 18);
@@ -1148,11 +1151,11 @@ describe("on through the catch", () => {
 			assert.isTrue(plant !== undefined);
 			const shape = runShape(
 				drive.from.x - drive.to.x,
-				drive.t1 / 1000,
+				(drive.t1 - drive.t0) / 1000,
 				drive.v0,
 				drive.v1,
 			);
-			assert.closeTo(paceAlong(shape, drive.t1 / 1000), 5.7, 1e-6);
+			assert.closeTo(paceAlong(shape, (drive.t1 - drive.t0) / 1000), 5.7, 1e-6);
 			assert.strictEqual(brake.t0, 1500);
 			assert.strictEqual(brake.v0, drive.v1);
 			assert.strictEqual(drive.t1, Math.min(pickup, 1500));

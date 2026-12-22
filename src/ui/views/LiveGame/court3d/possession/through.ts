@@ -2405,6 +2405,7 @@ const planPullUp = (
 	release: number,
 	off: number,
 	drift: number,
+	originalStart?: number,
 ): (() => Move[]) | undefined => {
 	const sample = release - 600;
 	const plant = release - 400;
@@ -2531,6 +2532,19 @@ const planPullUp = (
 	if (approach.v0 !== incoming || approach.v1 !== entry || approach.vc > TOP_RUN) {
 		return;
 	}
+	// A retry reserves time for the entire drive from rest. Give back
+	// the time already covered by the coast and brake, retaining the
+	// entry speed and checking the exact shape used by playback.
+	let launch = run.t0;
+	if (originalStart !== undefined && originalStart > launch && !incoming && !run.steady) {
+		const latest = Math.min(originalStart, anchor - runMs(distance, TOP_RUN, 0, 1, entry));
+		if (latest > launch) {
+			const fit = runShape(distance, (anchor - latest) / 1000, 0, entry);
+			if (fit.v0 === 0 && fit.v1 === entry && fit.vc <= TOP_RUN) {
+				launch = latest;
+			}
+		}
+	}
 	const back = (d: number) => ({
 		x: gather.to.x - (dx * d) / L,
 		y: gather.to.y - (dy * d) / L,
@@ -2542,6 +2556,7 @@ const planPullUp = (
 		if (refit) {
 			run.steady = false;
 		}
+		run.t0 = launch;
 		run.to = back(room);
 		run.t1 = anchor;
 		run.v1 = entry;
@@ -2775,7 +2790,7 @@ export const throughJumpers = (
 				fit: for (const t0 of launches) {
 					const stride = { ...full, t0 };
 					for (const speed of driftSpeeds(vd)) {
-						pullUp = planPullUp(undefined, stride, recentDrive, ball[b + 1]!.t0, f.t0, off, speed);
+						pullUp = planPullUp(undefined, stride, recentDrive, ball[b + 1]!.t0, f.t0, off, speed, full.t0);
 						if (pullUp) {
 							merged = stride;
 							mergeFrom = index;
@@ -2924,7 +2939,8 @@ export const throughJumpers = (
 				}
 				const moving = speed === vd
 					? pullUp
-					: planPullUp(entry, A, recentDrive, pickup, f.t0, off, speed);
+					: planPullUp(entry, A, recentDrive, pickup, f.t0, off, speed,
+							merged ? moves[mergeFrom]!.t0 : undefined);
 				if (moving) {
 					finish = candidate;
 					pullUp = moving;
