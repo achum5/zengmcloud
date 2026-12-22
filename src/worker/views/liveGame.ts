@@ -129,7 +129,7 @@ import { updateRecordForGameResult } from "../../common/updateRecordForGameResul
 
 const processInputs = (params: RouteParams<"liveGame">, ctxBBGM: any) => {
 	const obj: {
-		// The Live Games page (liveGame/AllLive.tsx), on whichever game.
+		// The Live Games page's old address.
 		all: boolean;
 		fromAction: boolean;
 		gid?: number;
@@ -615,6 +615,277 @@ const collegeLeadIn = async (
 	};
 };
 
+// A game's page, from its play-by-play and its row: what it plays, and all
+// that goes with it. Undefined: an All-Star Game whose teams are gone.
+const loadLiveGame = async ({
+	gid,
+	playByPlay,
+	boxScore: sent,
+	replay,
+	startAt,
+}: {
+	gid: number;
+	playByPlay: unknown[];
+	// (See processInputs.)
+	boxScore?: any;
+	replay?: boolean;
+	startAt?: number;
+}) => {
+	// A multiplayer follower gets the game record in the broadcast payload, so
+	// it doesn't have to wait for the separate changeset sync to land the game
+	// row before it can render the live sim. Everyone else reads it from idb.
+	const boxScoreRaw = sent ?? (await idb.merged.games.get(gid));
+
+	if (!boxScoreRaw) {
+		throw new Error("Invalid gid");
+	}
+
+	// Copy because boxScoreToLiveSim modifies the box score. The broadcast
+	// payload's box score is already a copy.
+	const boxScore: Game = sent ?? helpers.deepCopy(boxScoreRaw);
+
+	const allStarGame = isAllStarTid(boxScore.teams[0].tid);
+	let allStars;
+
+	if (allStarGame) {
+		// That season's, for a rewatched old All-Star game.
+		allStars = await idb.merged.allStars.get(boxScore.season);
+
+		if (!allStars) {
+			return undefined;
+		}
+	}
+
+	const { finals, confetti } = championshipStakes(boxScore);
+
+	// The season series and the standings, for the gamecast (see
+	// liveGameInfo.ts) - read before boxScoreToLiveSim empties the box
+	// score, and cosmetic, so never in the way of the game.
+	let info;
+	if (__SPORT === "basketball" && !allStarGame) {
+		try {
+			info = await gamecastInfo(boxScore);
+		} catch {
+			// The cards just don't show.
+		}
+	}
+
+	const out = await boxScoreToLiveSim({
+		allStars,
+		boxScore,
+		confetti,
+		playByPlay,
+	});
+	(out.initialBoxScore as any).finals = finals;
+	// The league's real game ball that season, if it has one (see
+	// common/realBall.ts).
+	const ball = realBallOf(leagueBalls(), boxScore.season);
+	if (ball) {
+		(out.initialBoxScore as any).ball = ball;
+	}
+	// Football: under the lights for the title game, or two of the
+	// league's better teams; in the afternoon otherwise.
+	if (__SPORT === "football" && !allStarGame) {
+		(out.initialBoxScore as any).primeTime =
+			finals ||
+			(await primeTimeFor(boxScore.season, [
+				boxScore.teams[0].tid,
+				boxScore.teams[1].tid,
+			]));
+	}
+	if (info) {
+		(out.initialBoxScore as any).gamecast = info;
+	}
+	// The broadcast's own score bug, if it has one: a national network's
+	// (see nationalBroadcastOf), or the teams' (see scoreBugForGame).
+	// A college game: never the pro networks, but one of the college
+	// networks a School Info file lists (collegeLevel/networks.ts).
+	const collegeGame = isSchoolTid(boxScore.teams[0].tid);
+	const national = collegeGame
+		? await collegeBroadcastOf(boxScore as any)
+		: await nationalBroadcastOf(boxScore);
+	// A rewatch: how everyone looked that night, for the 3D court (see
+	// looksThatNight) - and the teams' own bugs as it shows them.
+	const then = replay ? await looksThatNight(gid, boxScore) : undefined;
+	const replayBugs =
+		replay && __SPORT === "basketball"
+			? await replayTeamBugs(boxScore, then?.looks)
+			: undefined;
+	(out.initialBoxScore as any).scoreBug = await resolveScoreBug(
+		national?.scoreBug ?? (await scoreBugOfGame(boxScore.teams, replayBugs)),
+	);
+	// A college game's bug: what kind of game it is
+	// (collegeLevel/networks.ts). (Each side's Top 25 rank going in is
+	// the game's own: teams[].rank.)
+	if (collegeGame) {
+		try {
+			const ib = out.initialBoxScore as any;
+			ib.bugLine = await collegeBugLine(boxScore as any);
+			// Its network's lead-in bars, if the file gives it any - over
+			// the matchup bar, the game's own line, if it has one.
+			if (national?.leadIn) {
+				ib.leadInBars = await resolveLeadInBars(national.leadIn);
+				ib.leadInTitle = await collegeOwnLine(boxScore as any);
+			}
+		} catch (error) {
+			console.error(error);
+		}
+		// Its line for the header, the efficiency ratings' (the one the
+		// schedule and scores bar quoted), never the pro total's math.
+		await putCollegeLine(out.initialBoxScore as any, boxScore);
+		// A tournament game's tournament, region and round (the header,
+		// the recap), each side's seed (by its name everywhere, in its
+		// Top 25 rank's place).
+		await addTourney(out.initialBoxScore as any);
+	}
+	// A pro game's broadcast's lead-in (court3d/LeadIn.tsx): a
+	// national network's own bars, if the file gives it any (a team's
+	// own broadcast's come with its bug - see ScoreBugStyle.leadIn) -
+	// and where it's played, as they write it: the home team's
+	// building and town (Team Info's venue).
+	if (!collegeGame && __SPORT === "basketball") {
+		try {
+			const ib = out.initialBoxScore as any;
+			if (national?.leadIn) {
+				ib.leadInBars = await resolveLeadInBars(national.leadIn);
+			}
+			const homeTeam = await idb.cache.teams.get(boxScore.teams[0].tid);
+			const venue = homeTeam?.venue;
+			// (And the city it is in, from the air: see cityPlay.ts.)
+			if (homeTeam && !boxScore.neutralSite) {
+				ib.cityFilm = cityFilmOf(homeTeam, venue?.city, boxScore, {
+					numGames: g.get("numGames", boxScore.season),
+					round: await playoffRoundOf(boxScore),
+				});
+			}
+			if (venue) {
+				ib.leadIn = {
+					site: {
+						arena: venue.name,
+						...(venue.city ? { city: venue.city } : {}),
+						...(venue.state ? { state: venue.state } : {}),
+					},
+				};
+			}
+		} catch (error) {
+			console.error(error);
+		}
+	}
+	// Or each team's own, for the viewer to pick from.
+	if (!national && !collegeGame && __SPORT === "basketball") {
+		(out.initialBoxScore as any).localBroadcasts = await localBroadcastsOfGame(
+			boxScore.teams,
+			replayBugs,
+		);
+	}
+	// And its logo, for the header. (Not a college game's: its score
+	// bug and lead-in carry the network.)
+	if (national && !collegeGame && __SPORT === "basketball") {
+		try {
+			(out.initialBoxScore as any).national = await nationalTag(national);
+		} catch {}
+	}
+
+	// A rewatch of a saved game: flag it and build a small "2026 Playoffs" /
+	// "2026 Regular Season" label for the header.
+	let arenaThen: ArenaLooks | undefined;
+	let looksThen: ReplayLooks | undefined;
+	if (replay) {
+		(out.initialBoxScore as any).replay = true;
+		if (startAt !== undefined) {
+			(out as any).startAt = startAt;
+		}
+		const tourney: string | undefined = (out.initialBoxScore as any).tourney;
+		const label = tourney
+			? `${boxScore.season} ${tourney}`
+			: boxScore.playoffs
+				? `${boxScore.season} Playoffs`
+				: `${boxScore.season} Regular Season`;
+		(out.initialBoxScore as any).replayLabel = label;
+		// How everyone looked that night, for the 3D court.
+		if (then) {
+			(out.initialBoxScore as any).replayLooks = then.looks;
+			arenaThen = then.looks.arena;
+			looksThen = then.looks;
+		}
+	}
+	// The hand each man shoots and dribbles with, where it is known.
+	if (__SPORT === "basketball") {
+		try {
+			await putHands(out.initialBoxScore as any, looksThen, boxScore.season);
+		} catch (error) {
+			// Cosmetic: without them, one man in ten a left-hander.
+			console.error("Failed to load hands", error);
+		}
+	}
+	// The home team's building, for the 3D court: as it was that night
+	// on a replay that kept it, otherwise as of the game's season.
+	(out.initialBoxScore as any).arena =
+		arenaThen ??
+		(await takeArenaLooks(
+			boxScore.teams[0].tid,
+			boxScore.season,
+			boxScore.site,
+			// (A replay that kept none: its banners in its season's
+			// style, as Apply Team Info has it.)
+			replay && __SPORT === "basketball"
+				? {
+						bannerStyle: await replayBannerStyle(
+							boxScore.teams[0].tid,
+							boxScore.season,
+						),
+					}
+				: {},
+		));
+
+	// A neutral floor with the two teams' logos on it (see
+	// CourtTeamSlot): this game's, painted in.
+	const arena = (out.initialBoxScore as any).arena as ArenaLooks | undefined;
+	if (arena?.site?.court?.teamSlots?.length) {
+		try {
+			const decals = await siteTeamDecals(arena.site, boxScore);
+			(out.initialBoxScore as any).arena = {
+				...arena,
+				site: { ...arena.site, court: { ...arena.site.court, decals } },
+			};
+		} catch {
+			// Cosmetic: the floor without them.
+		}
+	}
+
+	// The college broadcast's lead-in (court3d/LeadIn.tsx).
+	if (collegeGame && __SPORT === "basketball") {
+		try {
+			(out.initialBoxScore as any).leadIn = await collegeLeadIn(
+				out.initialBoxScore as any,
+				boxScore.site,
+			);
+		} catch (error) {
+			console.error("Failed to load the lead-in", error);
+		}
+	}
+
+	// A college game: the page is on the college side of the header
+	// switch (its scores bar and ticker the school's).
+	return isSchoolTid(boxScore.teams[0].tid)
+		? { ...out, college: true as const }
+		: out;
+};
+
+// The game this device is following, for the picture on today's page (ui
+// LiveGame/AllLive.tsx): as its own page would have it.
+export const followedLiveGame = async () => {
+	const payload = getFollowedBroadcastPayload();
+	return payload
+		? loadLiveGame({
+				gid: payload.gid,
+				playByPlay: payload.playByPlay,
+				// (loadLiveGame empties it to play into.)
+				boxScore: helpers.deepCopy(payload.boxScore),
+			})
+		: undefined;
+};
+
 export default defineView({
 	id: "liveGame",
 	processInputs,
@@ -622,6 +893,11 @@ export default defineView({
 		const redirectToMenu = {
 			redirectUrl: helpers.leagueUrl(["daily_schedule"]),
 		};
+
+		// (Where the Live Games page was: today's page has them now.)
+		if (inputs.all) {
+			return { redirectUrl: helpers.leagueUrl(["daily_schedule", "live"]) };
+		}
 
 		// A follower already parked on this page can miss the navigation that
 		// carries a new broadcast's payload (same-URL refreshes can be dropped by
@@ -648,7 +924,6 @@ export default defineView({
 		if (
 			updateEvents.has("firstRun") &&
 			!inputs.fromAction &&
-			!inputs.all &&
 			(playByPlay === undefined || playByPlay.length === 0)
 		) {
 			return redirectToMenu;
@@ -659,261 +934,15 @@ export default defineView({
 			playByPlay !== undefined &&
 			playByPlay.length > 0
 		) {
-			// A multiplayer follower gets the game record in the broadcast payload, so
-			// it doesn't have to wait for the separate changeset sync to land the game
-			// row before it can render the live sim. Everyone else reads it from idb.
-			const boxScoreRaw = inputBoxScore ?? (await idb.merged.games.get(gid));
-
-			if (!boxScoreRaw) {
-				throw new Error("Invalid gid");
-			}
-
-			// Copy because boxScoreToLiveSim modifies the box score. The broadcast
-			// payload's box score is already a copy.
-			const boxScore: Game = inputBoxScore ?? helpers.deepCopy(boxScoreRaw);
-
-			const allStarGame = isAllStarTid(boxScore.teams[0].tid);
-			let allStars;
-
-			if (allStarGame) {
-				// That season's, for a rewatched old All-Star game.
-				allStars = await idb.merged.allStars.get(boxScore.season);
-
-				if (!allStars) {
-					return redirectToMenu;
-				}
-			}
-
-			const { finals, confetti } = championshipStakes(boxScore);
-
-			// The season series and the standings, for the gamecast (see
-			// liveGameInfo.ts) - read before boxScoreToLiveSim empties the box
-			// score, and cosmetic, so never in the way of the game.
-			let info;
-			if (__SPORT === "basketball" && !allStarGame) {
-				try {
-					info = await gamecastInfo(boxScore);
-				} catch {
-					// The cards just don't show.
-				}
-			}
-
-			const out = await boxScoreToLiveSim({
-				allStars,
-				boxScore,
-				confetti,
-				playByPlay,
-			});
-			(out.initialBoxScore as any).finals = finals;
-			// The league's real game ball that season, if it has one (see
-			// common/realBall.ts).
-			const ball = realBallOf(leagueBalls(), boxScore.season);
-			if (ball) {
-				(out.initialBoxScore as any).ball = ball;
-			}
-			// Football: under the lights for the title game, or two of the
-			// league's better teams; in the afternoon otherwise.
-			if (__SPORT === "football" && !allStarGame) {
-				(out.initialBoxScore as any).primeTime =
-					finals ||
-					(await primeTimeFor(boxScore.season, [
-						boxScore.teams[0].tid,
-						boxScore.teams[1].tid,
-					]));
-			}
-			if (info) {
-				(out.initialBoxScore as any).gamecast = info;
-			}
-			// The broadcast's own score bug, if it has one: a national network's
-			// (see nationalBroadcastOf), or the teams' (see scoreBugForGame).
-			// A college game: never the pro networks, but one of the college
-			// networks a School Info file lists (collegeLevel/networks.ts).
-			const collegeGame = isSchoolTid(boxScore.teams[0].tid);
-			const national = collegeGame
-				? await collegeBroadcastOf(boxScore as any)
-				: await nationalBroadcastOf(boxScore);
-			// A rewatch: how everyone looked that night, for the 3D court (see
-			// looksThatNight) - and the teams' own bugs as it shows them.
-			const then = inputs.replay
-				? await looksThatNight(gid, boxScore)
-				: undefined;
-			const replayBugs =
-				inputs.replay && __SPORT === "basketball"
-					? await replayTeamBugs(boxScore, then?.looks)
-					: undefined;
-			(out.initialBoxScore as any).scoreBug = await resolveScoreBug(
-				national?.scoreBug ??
-					(await scoreBugOfGame(boxScore.teams, replayBugs)),
+			return (
+				(await loadLiveGame({
+					gid,
+					playByPlay,
+					boxScore: inputBoxScore,
+					replay: inputs.replay,
+					startAt: inputs.startAt,
+				})) ?? redirectToMenu
 			);
-			// A college game's bug: what kind of game it is
-			// (collegeLevel/networks.ts). (Each side's Top 25 rank going in is
-			// the game's own: teams[].rank.)
-			if (collegeGame) {
-				try {
-					const ib = out.initialBoxScore as any;
-					ib.bugLine = await collegeBugLine(boxScore as any);
-					// Its network's lead-in bars, if the file gives it any - over
-					// the matchup bar, the game's own line, if it has one.
-					if (national?.leadIn) {
-						ib.leadInBars = await resolveLeadInBars(national.leadIn);
-						ib.leadInTitle = await collegeOwnLine(boxScore as any);
-					}
-				} catch (error) {
-					console.error(error);
-				}
-				// Its line for the header, the efficiency ratings' (the one the
-				// schedule and scores bar quoted), never the pro total's math.
-				await putCollegeLine(out.initialBoxScore as any, boxScore);
-				// A tournament game's tournament, region and round (the header,
-				// the recap), each side's seed (by its name everywhere, in its
-				// Top 25 rank's place).
-				await addTourney(out.initialBoxScore as any);
-			}
-			// A pro game's broadcast's lead-in (court3d/LeadIn.tsx): a
-			// national network's own bars, if the file gives it any (a team's
-			// own broadcast's come with its bug - see ScoreBugStyle.leadIn) -
-			// and where it's played, as they write it: the home team's
-			// building and town (Team Info's venue).
-			if (!collegeGame && __SPORT === "basketball") {
-				try {
-					const ib = out.initialBoxScore as any;
-					if (national?.leadIn) {
-						ib.leadInBars = await resolveLeadInBars(national.leadIn);
-					}
-					const homeTeam = await idb.cache.teams.get(boxScore.teams[0].tid);
-					const venue = homeTeam?.venue;
-					// (And the city it is in, from the air: see cityPlay.ts.)
-					if (homeTeam && !boxScore.neutralSite) {
-						ib.cityFilm = cityFilmOf(homeTeam, venue?.city, boxScore, {
-							numGames: g.get("numGames", boxScore.season),
-							round: await playoffRoundOf(boxScore),
-						});
-					}
-					if (venue) {
-						ib.leadIn = {
-							site: {
-								arena: venue.name,
-								...(venue.city ? { city: venue.city } : {}),
-								...(venue.state ? { state: venue.state } : {}),
-							},
-						};
-					}
-				} catch (error) {
-					console.error(error);
-				}
-			}
-			// Or each team's own, for the viewer to pick from.
-			if (!national && !collegeGame && __SPORT === "basketball") {
-				(out.initialBoxScore as any).localBroadcasts =
-					await localBroadcastsOfGame(boxScore.teams, replayBugs);
-			}
-			// And its logo, for the header. (Not a college game's: its score
-			// bug and lead-in carry the network.)
-			if (national && !collegeGame && __SPORT === "basketball") {
-				try {
-					(out.initialBoxScore as any).national = await nationalTag(national);
-				} catch {}
-			}
-
-			// A rewatch of a saved game: flag it and build a small "2026 Playoffs" /
-			// "2026 Regular Season" label for the header.
-			let arenaThen: ArenaLooks | undefined;
-			let looksThen: ReplayLooks | undefined;
-			if (inputs.replay) {
-				(out.initialBoxScore as any).replay = true;
-				if (inputs.startAt !== undefined) {
-					(out as any).startAt = inputs.startAt;
-				}
-				const tourney: string | undefined = (out.initialBoxScore as any)
-					.tourney;
-				const label = tourney
-					? `${boxScore.season} ${tourney}`
-					: boxScore.playoffs
-						? `${boxScore.season} Playoffs`
-						: `${boxScore.season} Regular Season`;
-				(out.initialBoxScore as any).replayLabel = label;
-				// How everyone looked that night, for the 3D court.
-				if (then) {
-					(out.initialBoxScore as any).replayLooks = then.looks;
-					arenaThen = then.looks.arena;
-					looksThen = then.looks;
-				}
-			}
-			// The hand each man shoots and dribbles with, where it is known.
-			if (__SPORT === "basketball") {
-				try {
-					await putHands(
-						out.initialBoxScore as any,
-						looksThen,
-						boxScore.season,
-					);
-				} catch (error) {
-					// Cosmetic: without them, one man in ten a left-hander.
-					console.error("Failed to load hands", error);
-				}
-			}
-			// The home team's building, for the 3D court: as it was that night
-			// on a replay that kept it, otherwise as of the game's season.
-			(out.initialBoxScore as any).arena =
-				arenaThen ??
-				(await takeArenaLooks(
-					boxScore.teams[0].tid,
-					boxScore.season,
-					boxScore.site,
-					// (A replay that kept none: its banners in its season's
-					// style, as Apply Team Info has it.)
-					inputs.replay && __SPORT === "basketball"
-						? {
-								bannerStyle: await replayBannerStyle(
-									boxScore.teams[0].tid,
-									boxScore.season,
-								),
-							}
-						: {},
-				));
-
-			// A neutral floor with the two teams' logos on it (see
-			// CourtTeamSlot): this game's, painted in.
-			const arena = (out.initialBoxScore as any).arena as
-				| ArenaLooks
-				| undefined;
-			if (arena?.site?.court?.teamSlots?.length) {
-				try {
-					const decals = await siteTeamDecals(arena.site, boxScore);
-					(out.initialBoxScore as any).arena = {
-						...arena,
-						site: { ...arena.site, court: { ...arena.site.court, decals } },
-					};
-				} catch {
-					// Cosmetic: the floor without them.
-				}
-			}
-
-			// The college broadcast's lead-in (court3d/LeadIn.tsx).
-			if (collegeGame && __SPORT === "basketball") {
-				try {
-					(out.initialBoxScore as any).leadIn = await collegeLeadIn(
-						out.initialBoxScore as any,
-						boxScore.site,
-					);
-				} catch (error) {
-					console.error("Failed to load the lead-in", error);
-				}
-			}
-
-			// A college game: the page is on the college side of the header
-			// switch (its scores bar and ticker the school's).
-			const { all } = inputs;
-			return isSchoolTid(boxScore.teams[0].tid)
-				? { ...out, all, college: true as const }
-				: { ...out, all };
-		}
-
-		// (Nothing on it yet: it goes to a game by itself.)
-		if (inputs.all) {
-			return { all: true } as Awaited<ReturnType<typeof boxScoreToLiveSim>> & {
-				all: boolean;
-			};
 		}
 	},
 });

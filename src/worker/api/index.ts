@@ -15,6 +15,7 @@ import { nbaCalendarLeague } from "../core/game/calendarTicks.ts";
 import { parseCourtDecals } from "../../common/courtDecals.ts";
 import {
 	boxScoreToLiveSim,
+	followedLiveGame,
 	liveSimOf,
 	looksThatNight,
 } from "../views/liveGame.ts";
@@ -9407,7 +9408,8 @@ const api = {
 		updateLiveBroadcast,
 		endLiveBroadcast,
 		setAllLiveOpen,
-		// (The Live Games page's, going to a game by itself.)
+		followedLiveGame,
+		// (Going to a game by itself.)
 		hopLiveGame: (gid: number) => watchLiveBroadcast(gid, true),
 		watchLiveBroadcast,
 		answerLiveOffer,

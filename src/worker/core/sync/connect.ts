@@ -950,10 +950,14 @@ setLiveResultNotice((gid, liveAt) => {
 // The apply layer asks this before repainting: remote data landing while this
 // device is watching a broadcast - or holding a league-mate's live result for
 // one - must not spoil the game mid-playback.
+// (Not one on today's page: the rest of the night goes on around it, its
+// finals coming in - and the game itself is still to come on that page till
+// it has been played out here, see liveSpoilerGids.)
 setLiveWatchGate(
 	() =>
-		(followedBroadcast !== undefined && !followedBroadcast.over) ||
-		followerHold.isHeld() ||
+		(!allLiveOpen &&
+			((followedBroadcast !== undefined && !followedBroadcast.over) ||
+				followerHold.isHeld())) ||
 		liveResultWait.pending(),
 );
 
@@ -2153,10 +2157,10 @@ const leaveOtherFollow = (startedAt: number) => {
 	followedBroadcastPayload = undefined;
 };
 
-// THE LIVE GAMES PAGE (ui LiveGame/AllLive.tsx), up on this device: a game
-// joined there opens there, whichever way it was gone to. And one still being
-// fetched as the page is left isn't opened after all: it goes from game to
-// game by itself, and nobody asked to be taken back.
+// WATCHING ON TODAY'S PAGE (ui LiveGame/AllLive.tsx), on this device: a game
+// joined there plays there, whichever way it was gone to. And one still being
+// fetched as it is stopped isn't opened after all: it goes from game to game
+// by itself, and nobody asked to be taken back.
 let allLiveOpen = false;
 // The tab it is up in: no other is taken from game to game.
 let allLiveTab: Conditions = {};
@@ -2169,36 +2173,32 @@ export const setAllLiveOpen = (open: boolean, tab: Conditions = {}) => {
 	allLiveTab = open ? tab : {};
 };
 
-// Onto the live game page, in the game this device is following. False: the
-// Live Games page it was for is gone, so it isn't followed either.
+// Onto the live game page, in the game this device is following - or into the
+// picture on today's page. False: the picture it was for is gone, so it isn't
+// followed either.
 const openFollowedGame = async ({
 	gid,
 	playByPlay,
 	boxScore,
 }: NonNullable<typeof followedBroadcastPayload>) => {
 	followerHold.take();
-	const raw = {
-		gidOneGame: gid,
-		playByPlay,
-		boxScore,
-		fromAction: true,
-		mpFollower: true,
-	};
 	if (!allLiveOpen) {
 		await toUI("openWatchedGame", [
 			helpers.leagueUrl(["live_game"]),
-			raw,
-			false,
+			{
+				gidOneGame: gid,
+				playByPlay,
+				boxScore,
+				fromAction: true,
+				mpFollower: true,
+			},
 		]);
 		return true;
 	}
 	let opened;
 	try {
-		opened = await toUI(
-			"openWatchedGame",
-			[helpers.leagueUrl(["live_game", "all"]), raw, true],
-			allLiveTab,
-		);
+		// (It fetches the game itself: followedLiveGame.)
+		opened = await toUI("showWatchedGame", [gid], allLiveTab);
 	} catch (error) {
 		// (Its tab was closed.)
 		ignoreHostClosedError(error);

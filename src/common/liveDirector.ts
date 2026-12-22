@@ -166,11 +166,12 @@ export const createLiveDirector = () => {
 			}
 		},
 		// The one to go to now, of those live (`heat`: heatOf). Undefined: stay.
-		// (`stay`: the one on was picked, and is watched to its end.)
+		// (`stay`: the one on was picked, and is watched to its end. `playing`: a
+		// picture of it is up, so its final stays a moment.)
 		next: (
 			games: readonly { gid: number; heat: number; onBreak?: boolean }[],
 			now: number,
-			stay = false,
+			{ playing = true, stay = false } = {},
 		): number | undefined => {
 			const here = games.find((game) => game.gid === on?.gid);
 			const best = games
@@ -185,7 +186,7 @@ export const createLiveDirector = () => {
 			}
 			if (!here) {
 				endedAt ??= now;
-				return now - endedAt >= FINAL_MS ? best?.gid : undefined;
+				return !playing || now - endedAt >= FINAL_MS ? best?.gid : undefined;
 			}
 			endedAt = undefined;
 			atBreak = !!here.onBreak;
