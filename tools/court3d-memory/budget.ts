@@ -137,7 +137,12 @@ const heard = (line: string) => {
 	}
 };
 let rawLeft = 3_000_000;
+let hearing = false;
 const hearGcs = () => {
+	if (hearing) {
+		return;
+	}
+	hearing = true;
 	process.env.DEBUG = "pw:browser";
 	const write = process.stderr.write.bind(process.stderr);
 	let rest = "";
@@ -464,7 +469,75 @@ const parseHeld = (runAt: number, lines: string[]): Held[] => {
 };
 
 type Run3d = { at: number; head: string; lines: string[] };
-type Sample = { t: number; tab: number };
+type Sample = { t: number; tab: number; by?: Record<string, number> };
+
+// WHAT KIND OF MEMORY it is: the web process's maps, their dirty pages summed.
+const tabBy = () => {
+	let best: Record<string, number> = {};
+	let most = 0;
+	for (const pid of readdirSync("/proc").filter((p) => /^\d+$/.test(p))) {
+		try {
+			if (
+				!/WPEWebProcess|WebKitWebProcess/.test(
+					readFileSync(`/proc/${pid}/cmdline`, "utf8"),
+				)
+			) {
+				continue;
+			}
+			const by: Record<string, number> = {};
+			let all = 0;
+			let key = "";
+			let arena = 0;
+			for (const l of readFileSync(`/proc/${pid}/smaps`, "utf8").split("\n")) {
+				const m =
+					/^([\da-f]+)-([\da-f]+) (\S+) \S+ \S+ \S+\s*(.*)$/.exec(l);
+				if (m) {
+					const a = Number.parseInt(m[1]!, 16);
+					const b = Number.parseInt(m[2]!, 16);
+					const mb = (b - a) / 1048576;
+					if (m[4]) {
+						key = m[4].startsWith("/")
+							? "files"
+							: m[4].replace(/\d+/g, "#").slice(0, 24);
+					} else if (m[3]!.includes("x")) {
+						key = "jit";
+					} else if (a % 67108864 === 0 && mb <= 64) {
+						key = "arenas";
+						arena = a + 67108864;
+					} else if (a < arena) {
+						key = "arenas";
+					} else {
+						key =
+							mb > 1024
+								? "cage"
+								: mb >= 64
+									? "map64+"
+									: mb >= 8
+										? "map8-64"
+										: mb >= 1
+											? "map1-8"
+											: "map<1";
+					}
+				} else if (l.startsWith("Private_Dirty")) {
+					const d = Number(/(\d+)/.exec(l)![1]) / 1024;
+					by[key] = (by[key] ?? 0) + d;
+					all += d;
+				}
+			}
+			if (all > most) {
+				most = all;
+				best = by;
+			}
+		} catch {
+			// (Gone.)
+		}
+	}
+	return Object.fromEntries(
+		Object.entries(best)
+			.filter(([, v]) => v >= 1)
+			.map(([k, v]) => [k, Math.round(v)]),
+	);
+};
 type Kept = {
 	t0: number;
 	gameAt: number;
@@ -555,7 +628,7 @@ const run = async (): Promise<string> => {
 	let sampling = true;
 	const sampler = (async () => {
 		while (sampling) {
-			samples.push({ t: Date.now(), tab: tabMb() });
+			samples.push({ t: Date.now(), tab: tabMb(), by: tabBy() });
 			await sleep(2000);
 		}
 	})();
@@ -1056,6 +1129,9 @@ const reportPlain = (file: string): boolean => {
 // The gate: a league set up if there is none yet, a game watched (--game,
 // 150 s: built first, then its 3D - no recap), judged on the line.
 const gate = async () => {
+	// (Before Playwright is loaded at all, for the league's set-up: it reads
+	// DEBUG once.)
+	hearGcs();
 	if (!existsSync(BASE)) {
 		await setup();
 	}
