@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1780,
+		date: "2026-12-22",
+		text: "The sideline reporter in 3D games no longer stands in front of the home bench talking into the mic while the game is on. The reporter sits courtside next to the bench, watches the game, and gets up for the interview after it. The suit is a real one now, and reporters, photographers and table crew have bodies that fit their faces.",
+	},
+	{
 		n: 1779,
 		date: "2026-12-22",
 		text: "When a league applies Team Info, its past seasons now get the team the franchise really was that year: Washington before 1998 is the Bullets, Oklahoma City before 2009 is the Sonics, and so on. The real Team Info also has more in it: uniforms for the 15 teams that folded by 1955, the new Rockets, Timberwolves, Magic and Jazz looks, and the arena every team played in, season by season.",
