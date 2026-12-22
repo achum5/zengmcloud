@@ -12,7 +12,12 @@ import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { stepHere } from "./switches.ts";
 import { logLine } from "./runLog.ts";
-import { memoryShort, watchMemory, whenMemoryEases } from "./memory.ts";
+import {
+	memoryShort,
+	onMemoryShort,
+	watchMemory,
+	whenMemoryEases,
+} from "./memory.ts";
 import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
 import { loadFinishes } from "./moves/finish.ts";
@@ -71,6 +76,11 @@ const stagersHere = (): number => {
 	}
 	return (nav.hardwareConcurrency ?? 2) >= 8 ? 4 : 2;
 };
+// A PHONE'S TWO SHARE EACH PART OUT BETWEEN THEM (see stager.ts's HALVES):
+// each with half the code to compile and hold, the two of them well under
+// what two doing all of it took of the tab at its fullest - the game as it
+// is built - and the game in no later.
+const pairedHere = () => coarseHere() && stagersHere() >= 2;
 
 const SHORT_IDLE_MS = 50;
 const staged = makeStagerPool<StageInput, Staged>(
@@ -96,6 +106,7 @@ const staged = makeStagerPool<StageInput, Staged>(
 				: stagersHere() <= 2
 					? IDLE_PHONE_MS
 					: undefined,
+		paired: pairedHere,
 		// (Not between two parts of a game staged side by side: see
 		// partsToCome. Short of memory, whatever is coming.)
 		coming: () => !memoryShort() && (gamesComing.size > 0 || partsToCome()),
@@ -122,11 +133,13 @@ const staged = makeStagerPool<StageInput, Staged>(
 		nowAlone: () => stagersHere() <= 2,
 		starting: () => startingNow.size > 0,
 		playing: () => playingNow.size > 0,
-		putOff: (starting) => {
+		putOff: (why) => {
 			logLine(
-				starting
+				why === "start"
 					? "staging: put off till the page's own start is over"
-					: "staging: a game staged for later put off while the picture plays",
+					: why === "playing"
+						? "staging: a game staged for later put off while the picture plays"
+						: "staging: two builders put down, memory short - its part by one on its own",
 			);
 		},
 		held: (n) => {
@@ -135,12 +148,21 @@ const staged = makeStagerPool<StageInput, Staged>(
 	},
 );
 
+// (Looked at then and there: see makeStagerPool's SHORT AT TWO.)
+onMemoryShort(() => {
+	staged.again();
+});
+
 // Whoever is watching the game as it is staged: told of the game so far
 // each time a part goes on the end of it, or that the rest would not stage
 // - and, once `signal` goes, no longer. `wants`: what of the game it wants
 // staged first (see Wants) - none said, all of it, from the start.
 export type StagingWatch = {
 	more: (tl: Staged) => void;
+	// (Each part as it is in, on the end of the game so far yet or not - two
+	// builders sharing them have the big ones in first, see stager.ts's
+	// HALVES: all that are, from the game's start on.)
+	along?: (parts: readonly CourtPart[]) => void;
 	fail?: (error: unknown) => void;
 	signal?: AbortSignal;
 	wants?: () => Wants | undefined;
@@ -175,7 +197,7 @@ export type Wants = {
 // The part the page is in is staged first, whatever came before it: a page
 // that jumps past parts not staged yet leaves them out, and the game staged
 // from the part it jumped to - the director going through the lines before
-// it as the one that staged them did (see compileHere), so it is the very
+// it as the one that staged them did (see playsHere), so it is the very
 // same game (see sameMath.ts).
 //
 // (A phone, all the same, stages nothing till its page's own start is
@@ -194,8 +216,10 @@ export const pageStarting = (): (() => void) => {
 	const k = {};
 	startingNow.add(k);
 	// (What is under way put off now: see makeStagerPool's PAGE'S OWN
-	// START.)
+	// START - and a builder done with its work, a clip's play say, not kept
+	// a while beside it.)
 	staged.again();
+	staged.putDown();
 	return () => {
 		if (startingNow.delete(k)) {
 			staged.again();
@@ -284,6 +308,18 @@ export const gameComing = (): (() => void) => {
 // on beside it that was under way as it began - a game staged ahead that
 // is the very game the page comes up for, say: put off till it is over
 // (see makeStagerPool's PAGE'S OWN START).
+//
+// A CLIP FIRST. A clip (a highlight, a recap's plays) is one short part,
+// and nothing of it can be seen till it is built: on a phone it goes the
+// other way round - as a phone's game does (see buildFirst.ts) - its builder
+// at once, the page meanwhile at what is light (its men's bodies and heads
+// made a little at a time), nothing on the card till its play is in; the
+// page's start from then. So the builder never stands beside a whole
+// picture, and the picture is made ready once, on the play itself. (After
+// the page's start, as a game's was: made ready on warm-ups nobody saw,
+// then the builder run beside all of it - a highlight's picture up 6.5 s
+// after the tap where it is 3.5 now, phone size, 2026-12-22.)
+//
 // What the game's watchers want staged now: the part the first of them is
 // in - and whether any of their pages' own start is still under way. With
 // no watcher at all (a game staged ahead, or kept once its page is gone),
@@ -390,6 +426,12 @@ const tellMore = (st: Staging, sofar: Staged) => {
 		one.w?.more(sofar);
 	}
 };
+const tellAlong = (st: Staging, part: CourtPart) => {
+	st.partsIn.push(part);
+	for (const one of st.watching) {
+		one.w?.along?.(st.partsIn);
+	}
+};
 const tellFail = (st: Staging, error: unknown) => {
 	for (const one of st.watching) {
 		one.w?.fail?.(error);
@@ -403,6 +445,8 @@ type Staging = {
 	key: string | undefined;
 	gid: number | undefined;
 	sofar: Staged | undefined;
+	// (The parts staged, as they came in: see StagingWatch's `along`.)
+	partsIn: CourtPart[];
 	// Which of the game's parts the game so far starts at: past the first, a
 	// game staged from where its page jumped to (see A GAME STAGED A PIECE
 	// AT A TIME).
@@ -679,7 +723,7 @@ const run = async (
 	// (A game's, staged from the part its page is in - see nextPart.)
 	const paced = !only && !onPage;
 	logLine(
-		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
+		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${pairedHere() ? ", each part shared by two builders" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
 	);
 	// A part staged (`n`: which, for the log) - and its strides, once they
 	// are in.
@@ -702,6 +746,7 @@ const run = async (
 				if (had.goOn && !only) {
 					goneOnTo(had.goOn as HandOn);
 				}
+				tellAlong(st, part);
 				logLine(
 					`part ${n} (lines ${part.from}-${part.to}) read back from this device in ${((performance.now() - from) / 1000).toFixed(1)} s, ${((performance.now() - began) / 1000).toFixed(1)} s in all, ${(had.bytes / 2 ** 20).toFixed(1)} MB`,
 				);
@@ -718,16 +763,19 @@ const run = async (
 		// (Each man's strides and the ball's print through it, after it - see
 		// starts.ts.)
 		let starts: Promise<Starts | undefined> = Promise.resolve(undefined);
+		// (A game's part off the page: the director it is to be gone on from,
+		// where its builder has none of its own - the last one's, as he was
+		// told at the end of it. See director.ts's HANDED ON.)
+		let goOn: HandOn | undefined;
 		const ask = (stepped: boolean | undefined) => {
 			let told!: (s: Starts | undefined) => void;
 			starts = new Promise((resolve) => {
 				told = resolve;
 			});
-			// (A game's part off the page: its director handed on at its end,
-			// and - where this builder has none of its own - the last one's
-			// gone on from: see director.ts's HANDED ON.)
-			const goOn =
-				!only && st.goOn && st.goOn.next <= part.from ? st.goOn : undefined;
+			// (Asked for again, the game gone on past it meanwhile: the same.)
+			if (!only && st.goOn && st.goOn.next <= part.from) {
+				goOn = st.goOn;
+			}
 			return staged(
 				{
 					...full,
@@ -849,6 +897,7 @@ const run = async (
 		logLine(
 			`staged part ${n} (lines ${part.from}-${part.to}${again}) in ${((done - asked) / 1000).toFixed(1)} s, ${((done - began) / 1000).toFixed(1)} s in all${how}${packed > 0 ? `, ${packed} runs packed` : ""}${sizeCarried(tl) > 0 ? `, ${(sizeCarried(tl) / 2 ** 20).toFixed(1)} MB as sent` : ""}`,
 		);
+		tellAlong(st, part);
 		// Its strides, once they are in. A game's part played meanwhile - the
 		// game from the tip - comes out the same without them (see starts.ts);
 		// a clip, cut into its game, waits for them.
@@ -890,8 +939,10 @@ const run = async (
 	// sameGame.test.ts), the game in as soon as its slowest builder is done
 	// rather than all its parts' finishes one after another. Not where a
 	// game's parts go one at a time (a phone's builder beside a picture
-	// playing: see makeStagerPool's `alone`). Parts begun so, by number;
-	// taken up by the loop below as it comes to each.
+	// playing: see makeStagerPool's `alone`). A phone's two builders, each a
+	// share of every part (see pairedHere), are asked for the next the same
+	// way: its lines gone through while this one is played out. Parts begun
+	// so, by number; taken up by the loop below as it comes to each.
 	const early = new Map<number, ReturnType<typeof one>>();
 	// (The last part asked for, whichever way: none yet.)
 	let askedUpTo = -1;
@@ -1149,6 +1200,7 @@ const begin = (
 		key,
 		gid: full.gid,
 		sofar: undefined,
+		partsIn: [],
 		from: 0,
 		first,
 		watching: new Set(),
@@ -1495,8 +1547,14 @@ const builtFirst = async (
 	signal: AbortSignal,
 	input: CourtInput,
 ): Promise<"staged" | undefined> => {
-	const howFar = (tl: Staged) =>
-		Math.min(1, Math.max(0, ((tl.upTo ?? full.events.length) - from) / lines));
+	let far = 0;
+	const inSoFar = (n: number) => {
+		const now = Math.min(1, n / lines);
+		if (now > far) {
+			far = now;
+			told(now);
+		}
+	};
 	// (Let go of, the page's answer is never given: see answerOf.)
 	const letGo = new Promise<undefined>((resolve) => {
 		signal.addEventListener("abort", () => resolve(undefined), {
@@ -1506,8 +1564,13 @@ const builtFirst = async (
 	try {
 		const first = await Promise.race([
 			stageCourt(input, {
-				more: (tl) => {
-					told(howFar(tl));
+				more: () => {},
+				along: (parts) => {
+					inSoFar(
+						parts
+							.filter((part) => part.from >= from)
+							.reduce((n, part) => n + part.to + 1 - part.from, 0),
+					);
 				},
 				signal,
 				wants: () => ({ at }),
@@ -1517,7 +1580,7 @@ const builtFirst = async (
 		if (!first) {
 			return undefined;
 		}
-		told(howFar(first));
+		inSoFar((first.upTo ?? full.events.length) - from);
 	} catch {
 		return undefined;
 	}

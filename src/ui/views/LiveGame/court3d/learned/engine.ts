@@ -105,6 +105,7 @@ import {
 	placeRow,
 } from "./place.ts";
 import { REC_FROM, recBy, recKind } from "./recover.ts";
+import { type Frame, type MoveSums, sumsFor } from "./scoreSums.ts";
 import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
 import { SCREEN_SIDE, SIDE_LAST, sideNext, underOdds } from "./screenRoute.ts";
@@ -1419,11 +1420,11 @@ export const actionMen = (y: number, mates: number[]): number[] => {
 // this tenth, as playLearned has it. (Its own function, of the module, not
 // one made for each man each tenth: compiled once and at its quickest.)
 type Scoring = {
+	sums: MoveSums;
 	K: number;
 	l: Float64Array;
 	lg: Float32Array;
 	temp: number;
-	pairs: Float64Array;
 	C4: Float32Array;
 	accelSig: number;
 	ux: number;
@@ -1520,14 +1521,9 @@ type Scoring = {
 	pullR: number;
 	pullTab: number[][] | undefined;
 	pullW: number;
-	keep: Float64Array;
 	keepW: number;
-	near2: Float64Array;
-	gap2: number;
 	gap: number;
 	bodyVar2: number;
-	ballNear2: Float64Array;
-	ballGap2: number;
 	ballGap: number;
 	ballVar2: number;
 	sdi: number;
@@ -1620,61 +1616,24 @@ const rowsFor = (n: number): Float64Array[] => {
 // for every one of these that came up late, as each does in a new builder.
 // What the nets make of each move, and the men round him (`pairs`).
 const scoreNet = (m: Scoring): void => {
-	const { K, l, lg, temp, pairs } = m;
-	for (let k = 0; k < K; k++) {
-		l[k] = lg[k]! / temp + pairs[k]!;
-	}
+	m.sums.net(m.lg, m.temp);
 };
 const scoreAccel = (m: Scoring): void => {
-	const { K, l, C4, ux, uy, accelFree2, accelFree, accelVar2 } = m;
-	for (let k = 0; k < K; k++) {
-		// (Pace changed in the tenth, ft/s, each second: off by e
-		// ft in 0.1 s is a change of 10e ft/s, over 0.1 s.)
-		const ex = (C4[k * 8]! - ux) * 100;
-		const ey = (C4[k * 8 + 1]! - uy) * 100;
-		const e2 = ex * ex + ey * ey;
-		if (e2 > accelFree2) {
-			const over = Math.sqrt(e2) - accelFree;
-			l[k] = l[k]! - (over * over) / accelVar2;
-		}
-	}
+	// (Pace changed in the tenth, ft/s, each second: off by e
+	// ft in 0.1 s is a change of 10e ft/s, over 0.1 s.)
+	m.sums.accel(m.ux, m.uy, m.accelFree2, m.accelFree, m.accelVar2);
 };
 const scoreCushion = (m: Scoring): void => {
-	const { K, l, C4, cH, cX, cY, cA, cB, cW, gVar2, x0, y0, c, s } = m;
-	for (let k = 0; k < K; k++) {
-		const mx = C4[k * 8 + 2 * (cH - 1)]!;
-		const my = C4[k * 8 + 2 * (cH - 1) + 1]!;
-		const e = Math.hypot(x0 + mx * c - my * s - cX, y0 + mx * s + my * c - cY);
-		const miss = Math.max(0, e - cB, cA - e);
-		l[k] = l[k]! - (cW * miss * miss) / gVar2;
-	}
+	m.sums.band(m.cH, m, m.cX, m.cY, m.cA, m.cB, m.cW, m.gVar2);
 };
 const scoreHelpOff = (m: Scoring): void => {
-	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, hfX, hfY, hfR, hpW } = m;
-	for (let k = 0; k < K; k++) {
-		// (And no nearer the man with it than his share of NBA help.)
-		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
-		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
-		const miss =
-			hfR - Math.hypot(x0 + mx * c - my * s - hfX, y0 + mx * s + my * c - hfY);
-		if (miss > 0) {
-			l[k] = l[k]! - (hpW * miss * miss) / gVar2;
-		}
-	}
+	// (And no nearer the man with it than his share of NBA help.)
+	m.sums.band(m.AHEAD, m, m.hfX, m.hfY, m.hfR, Infinity, m.hpW, m.gVar2);
 };
 const scorePlace = (m: Scoring): void => {
-	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, plX, plY, plR, plW } = m;
-	for (let k = 0; k < K; k++) {
-		// (And no farther out of his place off the ball than his share of
-		// NBA defenders.)
-		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
-		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
-		const miss =
-			Math.hypot(x0 + mx * c - my * s - plX, y0 + mx * s + my * c - plY) - plR;
-		if (miss > 0) {
-			l[k] = l[k]! - (plW * miss * miss) / gVar2;
-		}
-	}
+	// (And no farther out of his place off the ball than his share of
+	// NBA defenders.)
+	m.sums.band(m.AHEAD, m, m.plX, m.plY, -Infinity, m.plR, m.plW, m.gVar2);
 };
 const scoreNext = (m: Scoring): void => {
 	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, nxX, nxY, nxA, nxB, nxW } = m;
@@ -1889,18 +1848,12 @@ const scorePull = (m: Scoring): void => {
 		}
 	}
 };
+// (A move as he sees it: from where he is, no way turned.)
+const HIS_FRAME: Frame = { x0: 0, y0: 0, c: 1, s: 0 };
 const scoreUsing = (m: Scoring): void => {
-	const { K, l, C4, gVar2, AHEAD, usA, usB, usW } = m;
-	for (let k = 0; k < K; k++) {
-		// (Covering as much ground as his draw among NBA men using a
-		// screen there did, and no more.)
-		const e = Math.hypot(
-			C4[k * 8 + 2 * (AHEAD - 1)]!,
-			C4[k * 8 + 2 * (AHEAD - 1) + 1]!,
-		);
-		const miss = Math.max(0, e - usB, usA - e);
-		l[k] = l[k]! - (usW * miss * miss) / gVar2;
-	}
+	// (Covering as much ground as his draw among NBA men using a
+	// screen there did, and no more.)
+	m.sums.band(m.AHEAD, HIS_FRAME, 0, 0, m.usA, m.usB, m.usW, m.gVar2);
 };
 // (Off a screen, going in by as much of his ground as his draw.)
 const scoreGoingIn = (m: Scoring): void => {
@@ -1915,50 +1868,14 @@ const scoreGoingIn = (m: Scoring): void => {
 	}
 };
 const scoreOffScreen = (m: Scoring): void => {
-	const { K, l, C4, gVar2, x0, y0, c, s, ofX, ofY, ofR, ofD, ofW } = m;
-	for (let k = 0; k < K; k++) {
-		// (Coming to his place beside the screener, as near it by then as
-		// his draw.)
-		const mx = C4[k * 8 + 2 * (ofD - 1)]!;
-		const my = C4[k * 8 + 2 * (ofD - 1) + 1]!;
-		const miss = Math.max(
-			0,
-			Math.hypot(x0 + mx * c - my * s - ofX, y0 + mx * s + my * c - ofY) - ofR,
-		);
-		l[k] = l[k]! - (ofW * miss * miss) / gVar2;
-	}
+	// (Coming to his place beside the screener, as near it by then as
+	// his draw.)
+	m.sums.band(m.ofD, m, m.ofX, m.ofY, -Infinity, m.ofR, m.ofW, m.gVar2);
 };
 // (As far as he is held to where he is, and out of the men and the ball's
 // way.)
 const scoreNear = (m: Scoring): void => {
-	const {
-		K,
-		l,
-		gVar2,
-		keep,
-		keepW,
-		near2,
-		gap2,
-		gap,
-		bodyVar2,
-		ballNear2,
-		ballGap2,
-		ballGap,
-		ballVar2,
-	} = m;
-	for (let k = 0; k < K; k++) {
-		if (keep[k]! > 0) {
-			l[k] = l[k]! - (keepW * keep[k]! * keep[k]!) / gVar2;
-		}
-		if (near2[k]! < gap2) {
-			const into = gap - Math.sqrt(near2[k]!);
-			l[k] = l[k]! - (into * into) / bodyVar2;
-		}
-		if (ballNear2[k]! < ballGap2) {
-			const into = ballGap - Math.sqrt(ballNear2[k]!);
-			l[k] = l[k]! - (into * into) / ballVar2;
-		}
-	}
+	m.sums.near(m.keepW, m.gVar2, m.gap, m.bodyVar2, m.ballGap, m.ballVar2);
 };
 const scoreScreenHeld = (m: Scoring): void => {
 	const {
@@ -2050,17 +1967,7 @@ const scoreScreenDue = (m: Scoring): void => {
 };
 // (Or as near its spot by then as his draw among NBA men coming to one.)
 const scoreScreenWalk = (m: Scoring): void => {
-	const { K, l, C4, gVar2, x0, y0, c, s, sdi, sgx, sgy, wkA, wkB, wkW } = m;
-	for (let k = 0; k < K; k++) {
-		const mx = C4[k * 8 + 2 * (sdi - 1)]!;
-		const my = C4[k * 8 + 2 * (sdi - 1) + 1]!;
-		const e = Math.hypot(
-			x0 + mx * c - my * s - sgx,
-			y0 + mx * s + my * c - sgy,
-		);
-		const miss = Math.max(0, e - wkB, wkA - e);
-		l[k] = l[k]! - (wkW * miss * miss) / gVar2;
-	}
+	m.sums.band(m.sdi, m, m.sgx, m.sgy, m.wkA, m.wkB, m.wkW, m.gVar2);
 };
 const scorePace = (m: Scoring): void => {
 	const { K, l, C4, gVar2, paceN, paceBy, paceW } = m;
@@ -2082,20 +1989,10 @@ const scorePace = (m: Scoring): void => {
 	}
 };
 const scoreDueSpot = (m: Scoring): void => {
-	const { K, l, C4, gVar2, x0, y0, c, s, wpN, wpLeft, wpPace, wpX, wpY, wpW } =
-		m;
-	for (let k = 0; k < K; k++) {
-		// (On his way there by then, at the pace it asks: a place he is
-		// due at, as a catch is - not left to a sprint at the end.)
-		const mx = C4[k * 8 + 2 * (wpN - 1)]!;
-		const my = C4[k * 8 + 2 * (wpN - 1) + 1]!;
-		const miss = Math.max(
-			0,
-			Math.hypot(x0 + mx * c - my * s - wpX, y0 + mx * s + my * c - wpY) -
-				wpPace * wpLeft,
-		);
-		l[k] = l[k]! - (wpW * miss * miss) / gVar2;
-	}
+	// (On his way there by then, at the pace it asks: a place he is
+	// due at, as a catch is - not left to a sprint at the end.)
+	const by = m.wpPace * m.wpLeft;
+	m.sums.band(m.wpN, m, m.wpX, m.wpY, -Infinity, by, m.wpW, m.gVar2);
 };
 const scoreBrake = (m: Scoring): void => {
 	const {
@@ -2157,31 +2054,19 @@ const scoreBrake = (m: Scoring): void => {
 	}
 };
 const scoreSettle = (m: Scoring): void => {
-	const { K, l, C4, gVar2, x0, y0, c, s, t, cfg, goal, dueD, dueAt, settle } =
-		m;
+	const { gVar2, t, cfg, goal, dueD, dueAt, settle } = m;
 	if (!goal) {
 		return;
 	}
-	for (let k = 0; k < K; k++) {
-		let miss = 0;
-		for (let d = 1; d <= dueD; d++) {
-			const gx = C4[k * 8 + 2 * (d - 1)]!;
-			const gy = C4[k * 8 + 2 * (d - 1) + 1]!;
-			const tau = (dueAt - t - d) / 10;
-			const reach =
-				tau <= cfg.vmax / settle
-					? (settle * tau * tau) / 2
-					: cfg.vmax * tau - (cfg.vmax * cfg.vmax) / (2 * settle);
-			miss = Math.max(
-				miss,
-				Math.hypot(
-					x0 + gx * c - gy * s - goal[0],
-					y0 + gx * s + gy * c - goal[1],
-				) - reach,
-			);
-		}
-		l[k] = l[k]! - (miss * miss) / gVar2;
+	const reach = rowsFor(dueD + 1)[4]!;
+	for (let d = 1; d <= dueD; d++) {
+		const tau = (dueAt - t - d) / 10;
+		reach[d] =
+			tau <= cfg.vmax / settle
+				? (settle * tau * tau) / 2
+				: cfg.vmax * tau - (cfg.vmax * cfg.vmax) / (2 * settle);
 	}
+	m.sums.within(dueD, m, goal[0], goal[1], reach, gVar2);
 };
 const scoreThere = (m: Scoring): void => {
 	const {
@@ -2210,8 +2095,8 @@ const scoreThere = (m: Scoring): void => {
 	}
 	const inBelow = inside ? tenthOf(IN!, Math.max(left, 0)) : 0;
 	const driveNear = drive ? driveAt(Math.max(left, 0)) : 0;
-	for (let k = 0; k < K; k++) {
-		// (Getting there at all, at a top pace.)
+	// (Getting there at all, at a top pace.)
+	for (let k = 0; (inside || drive) && k < K; k++) {
 		const gx = C4[k * 8 + 2 * (dueD - 1)]!;
 		const gy = C4[k * 8 + 2 * (dueD - 1) + 1]!;
 		const atX = x0 + gx * c - gy * s;
@@ -2228,16 +2113,9 @@ const scoreThere = (m: Scoring): void => {
 				l[k] = l[k]! - ((cfg.driveW ?? 1) * near * near) / gVar2;
 			}
 		}
-		const miss = Math.max(
-			0,
-			Math.hypot(
-				x0 + gx * c - gy * s - goal[0],
-				y0 + gx * s + gy * c - goal[1],
-			) -
-				cfg.vmax * Math.max(left, 0),
-		);
-		l[k] = l[k]! - (miss * miss) / gVar2;
 	}
+	const by = cfg.vmax * Math.max(left, 0);
+	m.sums.band(dueD, m, goal[0], goal[1], -Infinity, by, 1, gVar2);
 };
 // ON THE FLOOR, AND ABLE TO STAY ON IT. A move ends on the floor with ground
 // left to stop in: the least a man can stop in from the pace he ends it at
@@ -2248,22 +2126,7 @@ const scoreThere = (m: Scoring): void => {
 // replayed).
 const STOP_FT = 100 / (2 * ACCEL_FREE);
 const scoreInBounds = (m: Scoring): void => {
-	const { K, l, C4, x0, y0, c, s } = m;
-	for (let k = 0; k < K; k++) {
-		const ex = C4[k * 8 + 6]!;
-		const ey = C4[k * 8 + 7]!;
-		const vx = ex - C4[k * 8 + 4]!;
-		const vy = ey - C4[k * 8 + 5]!;
-		// (Toward the baseline, and across it, ft a tenth as the move ends:
-		// with the ground it takes him to stop from there, if he is to.)
-		const wx = Math.min(0, vx * c - vy * s);
-		const wy = vx * s + vy * c;
-		const px = x0 + ex * c - ey * s - STOP_FT * wx * wx;
-		const py = y0 + ex * s + ey * c + STOP_FT * wy * Math.abs(wy);
-		const out =
-			Math.max(0, 0.3 - Math.min(py, 50 - py)) + Math.max(0, 0.3 - px);
-		l[k] = l[k]! - (out * out) / (2 * 0.25 * 0.25);
-	}
+	m.sums.bounds(m, STOP_FT);
 };
 const scoreMoves = (m: Scoring): void => {
 	const { i, shooter, sdi, goal } = m;
@@ -2475,7 +2338,8 @@ export const playLearned = (
 	// (The farthest any move takes him from where it starts, the ground to
 	// stop in with it - and the farthest it is, a tenth at a time.)
 	let reach = 0;
-	const reachAt = new Float64Array(AHEAD);
+	const sums = sumsFor(C4, K);
+	const reachAt = sums.reachAt;
 	for (let k = 0; k < K; k++) {
 		const v2 =
 			(C4[k * 8 + 6]! - C4[k * 8 + 4]!) ** 2 +
@@ -2484,12 +2348,6 @@ export const playLearned = (
 			reach,
 			Math.hypot(C4[k * 8 + 6]!, C4[k * 8 + 7]!) + STOP_FT * v2,
 		);
-		for (let d = 0; d < AHEAD; d++) {
-			reachAt[d] = Math.max(
-				reachAt[d]!,
-				Math.hypot(C4[k * 8 + 2 * d]!, C4[k * 8 + 2 * d + 1]!),
-			);
-		}
 	}
 	const t0 = H;
 	const rel = H + Math.max(1, Math.round(r.t * 10));
@@ -5704,43 +5562,11 @@ export const playLearned = (
 		hipX = gx + SCREEN_SPOT.in * ux - side * SCREEN_SPOT.across * uy;
 		hipY = gy + SCREEN_SPOT.in * uy + side * SCREEN_SPOT.across * ux;
 	};
-	// (The moves by where each is a tenth at a time, on a 1 ft grid in the
-	// mover's frame - so the ones that come near another man are found
-	// without trying all of them.)
-	const gR: number[] = [];
-	const gN: number[] = [];
-	const gStart: Int32Array[] = [];
-	const gMoves: Int32Array[] = [];
-	for (let d = 0; d < AHEAD; d++) {
-		const R = Math.ceil(reachAt[d]!) + 1;
-		const nC = 2 * R;
-		const cellOf = (k: number) =>
-			Math.floor(C4[k * 8 + 2 * d]! + R) * nC +
-			Math.floor(C4[k * 8 + 2 * d + 1]! + R);
-		const start = new Int32Array(nC * nC + 1);
-		for (let k = 0; k < K; k++) {
-			start[cellOf(k) + 1]! += 1;
-		}
-		for (let c = 0; c < nC * nC; c++) {
-			start[c + 1]! += start[c]!;
-		}
-		const fillAt = start.slice(0, nC * nC);
-		const moves = new Int32Array(K);
-		for (let k = 0; k < K; k++) {
-			moves[fillAt[cellOf(k)]!++] = k;
-		}
-		gR.push(R);
-		gN.push(nC);
-		gStart.push(start);
-		gMoves.push(moves);
-	}
-	// (Each move's nearest to another man, squared; and its score.)
-	const near2 = new Float64Array(K);
-	// (And to the ball in the air, squared.)
-	const ballNear2 = new Float64Array(K);
+	// (Each move's score - and what the men round him make of it, its nearest to
+	// another man and to the ball in the air, squared, and how far it is out of
+	// where he is held: see scoreSums.ts.)
+	const { l, pairs, near2, ballNear2, keep } = sums;
 	const BR = { ...BALL_ROOM, ...cfg.ballRoom };
-	const keep = new Float64Array(K);
-	const pairs = new Float64Array(K);
 	// (THE WAY TO THE SHOOTER: the other end and the defenders as they are
 	// going, at the tenth looked at; how near the way from a place to that
 	// end the nearest of them is, its ends not counted - ft.)
@@ -5805,21 +5631,26 @@ export const playLearned = (
 		}
 		return (d * (ZC.side.length + 1) + b) * 2 + (b > 0 && y < RIM_Y ? 1 : 0);
 	};
-	// (How far inside his part of the floor a spot is, ft - its outer
-	// edges, the lines, not counted.)
-	const zoneIn = (x: number, y: number, z: number): number => {
-		if (zoneOf(x, y) !== z) {
-			return 0;
-		}
+	// (By how far inside part z of the floor each move ends, ft - its outer
+	// edges, the lines, not counted - up to ZC.edge, w off it.)
+	const stillIn = (z: number, f: Frame, w: number): void => {
 		const cell = z >> 1;
 		const d = Math.floor(cell / (ZC.side.length + 1));
 		const b = cell % (ZC.side.length + 1);
-		const ay = Math.abs(y - RIM_Y);
-		return Math.min(
-			d > 0 ? x - ZC.depth[d - 1]! : Infinity,
-			d < ZC.depth.length ? ZC.depth[d]! - x : Infinity,
-			b > 0 ? ay - ZC.side[b - 1]! : Infinity,
-			b < ZC.side.length ? ZC.side[b]! - ay : Infinity,
+		// (Off the middle, only the side of it he is on.)
+		const left = b > 0 && (z & 1) === 1;
+		const right = b > 0 && !left;
+		sums.zone(
+			f,
+			ZC.depth[d - 1] ?? -Infinity,
+			ZC.depth[d] ?? Infinity,
+			RIM_Y,
+			ZC.side[b - 1] ?? -Infinity,
+			ZC.side[b] ?? Infinity,
+			right ? RIM_Y : -Infinity,
+			left ? RIM_Y : Infinity,
+			ZC.edge,
+			w,
 		);
 	};
 	const zoneNow = new Int32Array(10).fill(-1);
@@ -5845,7 +5676,6 @@ export const playLearned = (
 	// (The farthest out each keeps a man, ft.)
 	const spotKeepMax = Math.max(0, ...(cfg.spotKeep?.[kind] ?? []));
 	const catchKeepMax = Math.max(0, ...(cfg.catchKeep ?? []));
-	const l = new Float64Array(K);
 	for (let t = t0; t < T; t++) {
 		// The ball.
 		if (flight && t >= flight.c) {
@@ -6367,7 +6197,6 @@ export const playLearned = (
 					if (!tab) {
 						continue;
 					}
-					const top = tab.length - 1;
 					for (let d = 0; d < AHEAD; d++) {
 						const rx = wayAt(j, t + d + 1, 0) - x0;
 						const ry = wayAt(j, t + d + 1, 1) - y0;
@@ -6376,32 +6205,8 @@ export const playLearned = (
 						}
 						const ax = rx * c + ry * s;
 						const ay = -rx * s + ry * c;
-						// (Only the moves that end up near him: found by where they
-						// are - see gStart.)
-						const R = gR[d]!;
-						const nC = gN[d]!;
-						const start = gStart[d]!;
-						const moves = gMoves[d]!;
-						const x1 = Math.max(0, Math.floor(ax - PR.max + R));
-						const x2 = Math.min(nC - 1, Math.floor(ax + PR.max + R));
-						const y1 = Math.max(0, Math.floor(ay - PR.max + R));
-						const y2 = Math.min(nC - 1, Math.floor(ay + PR.max + R));
-						for (let cx = x1; cx <= x2; cx++) {
-							const q1 = start[cx * nC + y2 + 1]!;
-							for (let q = start[cx * nC + y1]!; q < q1; q++) {
-								const k = moves[q]!;
-								const dx = C4[k * 8 + 2 * d]! - ax;
-								const dy = C4[k * 8 + 2 * d + 1]! - ay;
-								const e = Math.sqrt(dx * dx + dy * dy);
-								if (e < PR.max) {
-									const u = Math.min(top - 1e-6, e / PR.step);
-									const b = Math.floor(u);
-									pairs[k] =
-										pairs[k]! +
-										(tab[b]! + (tab[b + 1]! - tab[b]!) * (u - b)) / AHEAD;
-								}
-							}
-						}
+						// (Only the moves that end up near him.)
+						sums.pairsNear(d, ax, ay, PR.max, PR.step, tab);
 					}
 				}
 				// (Out at the arc, stood on top of a mate off the ball a while: he
@@ -6457,29 +6262,13 @@ export const playLearned = (
 						? (t + AHEAD - zoneSince[i]! - ZC.from) / 10
 						: 0;
 				if (zcOver > 0) {
-					const e = AHEAD - 1;
-					for (let k = 0; k < K; k++) {
-						const ax = C4[k * 8 + 2 * e]!;
-						const ay = C4[k * 8 + 2 * e + 1]!;
-						const inside = Math.min(
-							1,
-							zoneIn(x0 + ax * c - ay * s, y0 + ax * s + ay * c, zoneNow[i]!) /
-								ZC.edge,
-						);
-						if (inside > 0) {
-							pairs[k] = pairs[k]! - zw * zcOver * inside;
-						}
-					}
+					stillIn(zoneNow[i]!, { x0, y0, c, s }, zw * zcOver);
 				}
 			};
 			roomFrom();
 			const bodiesNear = (): void => {
 				near2.fill(Infinity);
 				for (let d = 0; d < AHEAD; d++) {
-					const R = gR[d]!;
-					const nC = gN[d]!;
-					const start = gStart[d]!;
-					const moves = gMoves[d]!;
 					for (let j = 0; gap > 0 && j < 10; j++) {
 						const rx = wayAt(j, t + d + 1, 0) - x0;
 						const ry = wayAt(j, t + d + 1, 1) - y0;
@@ -6489,25 +6278,7 @@ export const playLearned = (
 						// (Where he is in the mover's frame.)
 						const ax = rx * c + ry * s;
 						const ay = -rx * s + ry * c;
-						const x1 = Math.max(0, Math.floor(ax - gap + R));
-						const x2 = Math.min(nC - 1, Math.floor(ax + gap + R));
-						const y1 = Math.max(0, Math.floor(ay - gap + R));
-						const y2 = Math.min(nC - 1, Math.floor(ay + gap + R));
-						for (let cx = x1; cx <= x2; cx++) {
-							for (
-								let q = start[cx * nC + y1]!;
-								q < start[cx * nC + y2 + 1]!;
-								q++
-							) {
-								const k = moves[q]!;
-								const dx = C4[k * 8 + 2 * d]! - ax;
-								const dy = C4[k * 8 + 2 * d + 1]! - ay;
-								const e = dx * dx + dy * dy;
-								if (e < near2[k]!) {
-									near2[k] = e;
-								}
-							}
-						}
+						sums.bodies(d, ax, ay, gap);
 					}
 				}
 			};
@@ -7957,10 +7728,8 @@ export const playLearned = (
 			const accelFree2 = accelFree * accelFree;
 			const accelVar2 = 2 * accelSig * accelSig;
 			const gVar2 = 2 * cfg.gsig * cfg.gsig;
-			const gap2 = gap * gap;
 			const bodyVar2 = 2 * BODY_SIG * BODY_SIG;
 			const ballGap = BR.gap;
-			const ballGap2 = BR.gap * BR.gap;
 			const ballVar2 = 2 * BR.sig * BR.sig;
 			const keepW = cfg.keepW ?? 1;
 			const screenVar2 = 2 * SCREEN_SIG * SCREEN_SIG;
@@ -7988,11 +7757,11 @@ export const playLearned = (
 					leftOf(WPX[i]! - x0, WPY[i]! - y0, tx * 10, ty * 10, T, h) / (T - h);
 			}
 			scoreMoves({
+				sums,
 				K,
 				l,
 				lg,
 				temp,
-				pairs,
 				C4,
 				accelSig,
 				ux,
@@ -8083,14 +7852,9 @@ export const playLearned = (
 				pullR,
 				pullTab,
 				pullW,
-				keep,
 				keepW,
-				near2,
-				gap2,
 				gap,
 				bodyVar2,
-				ballNear2,
-				ballGap2,
 				ballGap,
 				ballVar2,
 				sdi,
@@ -8161,19 +7925,11 @@ export const playLearned = (
 						contAt[2 * h] = rx * c + ry * s;
 						contAt[2 * h + 1] = -rx * s + ry * c;
 					}
-					for (let k = 0; k < K; k++) {
-						let e2 = 0;
-						for (let h = 0; h < CONT_HALF; h++) {
-							const dx = C4[k * 8 + 2 * h]! - contAt[2 * h]!;
-							const dy = C4[k * 8 + 2 * h + 1]! - contAt[2 * h + 1]!;
-							e2 = Math.max(e2, dx * dx + dy * dy);
-						}
-						l[k] = l[k]! - e2 / contVar2;
-					}
+					sums.going(contAt, contVar2);
 				};
 				goingOn();
 			}
-			const k = pickFrom(l, rng);
+			const k = sums.pick(rng.next());
 			for (let d = 1; d <= AHEAD; d++) {
 				const mx = C4[k * 8 + 2 * (d - 1)]!;
 				const my = C4[k * 8 + 2 * (d - 1) + 1]!;

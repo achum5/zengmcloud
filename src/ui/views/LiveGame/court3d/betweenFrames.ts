@@ -62,6 +62,9 @@ export const screenFrame = (now: number) => {
 // (Kept back of the time before the next frame for the page's own: a
 // timer's lateness, what the browser does round a frame.)
 export const RESERVE_MS = 3;
+// (Work something on the screen is held on, with nothing moving there to keep
+// on time: as much of it a turn as leaves the page quick to a tap.)
+const HELD_MS = 40;
 // (The first in line kept waiting this many of the game's frames - no time
 // for it in any: it goes anyway.)
 const STARVED_FRAMES = 3;
@@ -132,9 +135,9 @@ const run = (p: Piece) => {
 // (As many of these as fit, first come first: one that does not fit yet
 // lets the next that does go ahead of it - never one of its own kind, whose
 // pieces take as long as it.)
-const fit = (these: (p: Piece) => boolean) => {
+const fit = (these: (p: Piece) => boolean, till = deadline) => {
 	for (;;) {
-		const left = timeLeft();
+		const left = till - performance.now();
 		const p = queue.find((q) => these(q) && q.kind.cost <= left);
 		if (!p) {
 			return;
@@ -159,8 +162,9 @@ const turn = (now: number) => {
 	lastTurn = now;
 	deadline = (gameOn ? nextFrameAt(slotAt) : now + 1000 / 60) - RESERVE_MS;
 	turns += 1;
-	// (The work something is held on, this turn: its first in line now,
-	// whatever the time - then as much of it as fits.)
+	// (The work something is held on, this turn: the first in line of each
+	// kind of it now, whatever the time - the men made and their heads side
+	// by side, neither waiting out the other - then as much of it as fits.)
 	const held = new Set<Kind>();
 	const looked = new Set<Kind>();
 	for (const { kind } of queue) {
@@ -172,10 +176,14 @@ const turn = (now: number) => {
 		}
 	}
 	if (held.size > 0) {
-		const first = queue.find((q) => held.has(q.kind));
-		if (first) {
-			run(first);
+		const till = performance.now() + HELD_MS;
+		for (const kind of held) {
+			const first = queue.find((q) => q.kind === kind);
+			if (first) {
+				run(first);
+			}
 		}
+		fit((q) => held.has(q.kind) && !q.kind.fills, till);
 		fit((q) => held.has(q.kind));
 	}
 	// (Then the rest: the first in line, kept waiting long enough - now,

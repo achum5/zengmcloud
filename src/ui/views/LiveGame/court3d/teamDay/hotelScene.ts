@@ -421,7 +421,10 @@ export const stageHotel = ({
 			),
 		);
 	}
-	return assemble({ placed, cast, shots, walls: room });
+	return {
+		...assemble({ placed, cast, shots, walls: room }),
+		strangers: (pid) => pid <= CLERK_PID,
+	};
 };
 
 // (Its lobby, for the tests: the elevators' hall.)

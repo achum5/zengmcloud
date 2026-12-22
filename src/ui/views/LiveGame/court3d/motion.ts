@@ -254,6 +254,49 @@ const cruiseEdge = (
 	}
 	return a;
 };
+// Whether that run plainly can't be done at `k` times the usual push: not from
+// the one pace to the other in the time, or not that far in it - the farthest
+// he gets in it is the ramp up straight into the ramp down (every cruise under
+// that pace covers less), so one a little quicker, too quick to fit, that is
+// still short of L settles it. A few sums, where finding the cruise is
+// hundreds: a run in a hurry is tried at one push after another, most of them
+// not hard enough. (Clear of the edge by far more than the sums round by: near
+// it - or up at his top pace, where the ramps go another way - not said here,
+// but found out in full.)
+const outOfReach = (
+	L: number,
+	T: number,
+	v0: number,
+	v1: number,
+	k: number,
+): boolean => {
+	let a = Math.max(v0, v1);
+	let b = TOP - 0.5;
+	if (Math.min(v0, v1) < 0 || a > b) {
+		return false;
+	}
+	if (ramp(v0, a, k) + ramp(a, v1, k) > T + 1e-6) {
+		return true;
+	}
+	for (let n = 0; n < 10; n++) {
+		const m = (a + b) / 2;
+		const ta = ramp(v0, m, k);
+		const td = ramp(m, v1, k);
+		const far = rampDist(v0, m, ta) + rampDist(m, v1, td);
+		if (ta + td > T + 1e-6) {
+			if (far < L - 1e-5) {
+				return true;
+			}
+			b = m;
+		} else {
+			if (far + m * (T - ta - td) >= L) {
+				return false;
+			}
+			a = m;
+		}
+	}
+	return false;
+};
 // The run at `k` times the usual push, if it can be done so.
 const shapeAt = (
 	L: number,
@@ -262,6 +305,9 @@ const shapeAt = (
 	v1: number,
 	k: number,
 ): RunShape | undefined => {
+	if (outOfReach(L, T, v0, v1, k)) {
+		return undefined;
+	}
 	const STEPS = 80;
 	const hi = Math.max(v0, v1, (2 * L) / T) * 1.5 + 1;
 	// The cruises that fit both ramps in: from the slowest to the fastest.

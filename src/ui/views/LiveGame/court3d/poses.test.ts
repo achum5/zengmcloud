@@ -1,12 +1,8 @@
 import { assert, describe, test } from "vitest";
+import { heightInAir } from "./bounce.ts";
+import { crossMs } from "./dribbleClock.ts";
 import { physiqueOf } from "./ratings.ts";
-import {
-	BALL_R,
-	holdOf,
-	moveBallAt,
-	poseOf,
-	type PlayerState,
-} from "./evaluate.ts";
+import { BALL_R, holdOf, poseOf, type PlayerState } from "./evaluate.ts";
 import {
 	ANIMS,
 	bodyOf,
@@ -392,15 +388,22 @@ describe("3D poses", () => {
 					const floor = { ...moveFloor(body, move, to, true), u: BALL_R };
 					for (let k = 0; k <= 50; k++) {
 						const ph = k / 50;
-						const ball = moveBallAt(
-							ph,
-							MOVE_BALL[move].letGo,
-							MOVE_BALL[move].down,
-							floor,
-							under,
-							from,
-							to,
-						);
+						const { inHand, down } = MOVE_BALL[move];
+						const flown = (x: V3, y: V3, t0: number, t1: number): V3 => {
+							const u = (ph - t0) / (t1 - t0);
+							return {
+								...mix(x, y, u),
+								u: heightInAir(x.u, y.u, ((t1 - t0) * crossMs({})) / 1000, u),
+							};
+						};
+						const ball =
+							ph <= inHand[0]
+								? under(ph, from)
+								: ph >= inHand[1]
+									? under(ph, to)
+									: ph < down
+										? flown(under(inHand[0], from), floor, inHand[0], down)
+										: flown(floor, under(inHand[1], to), down, inHand[1]);
 						const sk = skeleton(body, poseAt(anim, ph));
 						const pel = sk.pelvis;
 						// His shorts' legs, knees, shins and shoes, hips and seat - a

@@ -3,7 +3,14 @@
 // every man in them goes no faster than a man can.
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { compileCourt } from "../director.ts";
-import { evalBall, evalPlayer, floorSpotOf } from "../evaluate.ts";
+import {
+	bodyPoint,
+	evalBall,
+	evalPlayer,
+	floorSpotOf,
+	holdOf,
+	poseOf,
+} from "../evaluate.ts";
 import { shotWindows, withFloor } from "../floor/inGame.ts";
 import { fakeGame, gidOf } from "../testGame.ts";
 import { bodyOf, overheadHeights } from "../poses.ts";
@@ -291,14 +298,12 @@ test("his own step-back or hesitation into a pull-up is seen in the game", () =>
 // long enough to take it up there first - not let go the moment he has it,
 // from his chest, into the face of the man in front of him (the odd-moments
 // scan, 12-12: every pass left going through a defender was one of these).
-const UP_THERE = 1;
 // (Played this long before each throw, ms.)
 const WATCHED = 3000;
 test("each pass over the top let go from up over his head", () => {
 	let over = 0;
 	const quick: string[] = [];
 	const low: string[] = [];
-	const short: number[] = [];
 	for (const seed of ["a1", "c3"]) {
 		const { events, players } = fakeGame(seed, 120);
 		const tl = compileCourt({
@@ -341,8 +346,9 @@ test("each pass over the top let go from up over his head", () => {
 					`${seed} ${Math.round(s.t0)}: ${pid} ${Math.round(s.t0 - had.t0)} ms`,
 				);
 			}
-			// (Up there, give or take him bent into his run: not down at his
-			// chest. Read as it is watched, the frames before it played: a
+			// (Up there over his head, however low he is in his stride just then:
+			// not down at his chest.
+			// Read as it is watched, the frames before it played: a
 			// moment looked at cold has his steps begun FOOT_CUT before it -
 			// see evaluate.ts - not where the run he is in has them.)
 			for (let t = s.t0 - WATCHED; t < s.t0; t += 1000 / 60) {
@@ -350,21 +356,19 @@ test("each pass over the top let go from up over his head", () => {
 				evalBall(tl, t, bodyFor);
 			}
 			const z = evalBall(tl, s.t0, bodyFor).z;
-			const by = overheadHeights(bodyFor(pid)).let - z;
-			short.push(by);
-			if (by > UP_THERE) {
-				low.push(`${seed} ${Math.round(s.t0)}: ${pid} ${z.toFixed(2)} ft`);
+			const body = bodyFor(pid);
+			const st = evalPlayer(tl, pid, s.t0);
+			const head = bodyPoint(st, holdOf(st, body, poseOf(st)).sk.head).z;
+			const h = overheadHeights(body);
+			if (z - head < h.let - h.crown) {
+				low.push(
+					`${seed} ${Math.round(s.t0)}: ${pid} ${z.toFixed(2)} ft, his head ${head.toFixed(2)}`,
+				);
 			}
 		}
 	}
 	console.log(`over the top ${over}`);
 	expect(over).toBeGreaterThan(10);
 	expect(quick).toEqual([]);
-	// (One thrown the moment he has caught it, bent into the stop he is
-	// making, comes out near that line whatever the engine does: over 4 games,
-	// ~340 passes, two engines let half go within 0.07 and 0.08 ft of all the
-	// way up, 98 in 100 within 0.64 and 0.58, and the lowest 1.24 and 0.99 -
-	// 12-22. So a stray one past it, and none much.)
-	expect(low.length, low.join(", ")).toBeLessThanOrEqual(over * 0.02);
-	expect(Math.max(...short)).toBeLessThan(UP_THERE * 1.5);
+	expect(low).toEqual([]);
 }, 600_000);

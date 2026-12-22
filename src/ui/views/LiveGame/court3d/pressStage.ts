@@ -27,6 +27,7 @@ import {
 import { bodyPoint, poseOf, withBody, type PlayerState } from "./evaluate.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import { hungCorners } from "./hungHold.ts";
+import { GOT_HIM, SIGNED, TRADED } from "./mood.ts";
 import { bodyOf, poseAt, skeleton, type AnimName, type Body } from "./poses.ts";
 import { frontOffice } from "./teamDay/warRoomScene.ts";
 
@@ -747,6 +748,8 @@ export type PressMade = {
 	eid: number;
 	season: number;
 	team: PressTeam;
+	// Whether he picked the place, or was sent to it.
+	kind?: "signing" | "trade";
 	// (Their heights, inches: for the cameras in close on him.)
 	players: { pid: number; race?: Race; hgt?: number }[];
 };
@@ -786,7 +789,15 @@ export const stagePress = (
 	take: PressTake = takeOf(made.eid, made.team.tid),
 ): Pick<
 	Authored,
-	"show" | "ms" | "moment" | "aim" | "crew" | "flashes" | "cast" | "castAt"
+	| "show"
+	| "ms"
+	| "moment"
+	| "aim"
+	| "crew"
+	| "flashes"
+	| "cast"
+	| "castAt"
+	| "mood"
 > & {
 	take: PressTake;
 	plan: PressPlan;
@@ -1321,6 +1332,10 @@ export const stagePress = (
 		cast: execCast,
 		castAt: (t) =>
 			execs.map((k) => stateOf(EXEC_PID[k], t, castBody.get(EXEC_PID[k]))),
+		// (Him, pleased to have picked the place or getting used to it; those
+		// who got him.)
+		mood: (pid) =>
+			pid < 0 ? GOT_HIM : made.kind === "trade" ? TRADED : SIGNED,
 		take,
 		plan: P,
 		lineup: row,

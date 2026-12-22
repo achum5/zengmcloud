@@ -18,3 +18,4 @@ blender -b --factory-startup --python "$HERE/shoe.py" -- "$WORK" "$BODY"
 python3 "$HERE/shoes.py" "$WORK/shoe-mid.npz" "$BODY" "$WORK/shoe-low.npz" "$WORK/shoe-high.npz" "$WORK/shoe-canvas.npz"
 python3 "$HERE/shade.py" "$BODY"
 npx prettier --write "$BODY" src/ui/views/LiveGame/court3d/bodyMesh.meta.ts
+node tools/court3d-body/lods.ts
