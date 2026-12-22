@@ -39,10 +39,10 @@ export const onBallSpot = (r: number, corner: boolean): number =>
 // him (g 0..11), closing on him at 3v - 6 ft/s over the last 0.2 s (v
 // 0..6): how much farther from him he is 0.4 s later, tenths of a foot -
 // the 10th, 30th, 50th, 70th, 90th percentiles. Gaussian kernels of 1 ft
-// and 1.5 ft/s. The corner's own row (60 SportVU games outside the 21, 2,344
-// + 3,077 tenths...): as he caught it there, his man 9-12 ft off, NBA ones came 3.8 ft
-// nearer in 0.4 s, 2.7 on the rest of the floor that far out; ours, kept to
-// that row, 2.6.
+// and 1.5 ft/s. The corner's own row (60 SportVU games outside the 21: 13,808
+// tenths just caught, 15,372 held): as he caught it there, his man 9-12 ft
+// off, NBA ones came 3.8 ft nearer in 0.4 s, 2.7 on the rest of the floor
+// that far out; ours, kept to the rest's row, 2.6.
 // prettier-ignore
 export const ON_BALL_TAB: number[][][][][] = [
 	[
