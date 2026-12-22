@@ -52,8 +52,9 @@ PREVIEW = os.environ.get("PREVIEW") == "1"
 EXPORT = os.environ.get("EXPORT")
 MODELS_TS = os.environ.get(
     "MODELS_TS",
-    "src/ui/views/LiveGame/court3d/"
-    + ("courtsideFanSheet.ts" if os.environ.get("SET") == "courtside" else "bowlFanModels.ts"),
+    "tools/team-day/draft-people/courtsideFanSheet.ts"
+    if os.environ.get("SET") == "courtside"
+    else "src/ui/views/LiveGame/court3d/bowlFanModels.ts",
 )
 SAMPLES = int(os.environ.get("SAMPLES", "96"))
 # The pictures' px to a foot (rendered at twice it, and brought down).
@@ -1201,11 +1202,11 @@ export const FAN_SHEET = {{
         ts = f"""// MADE BY tools/court3d-arena/fans.py (SET=courtside EXPORT) - don't edit:
 // run it again.
 //
-// The people in the seats on the floor (public/img/arena/courtside-0.png ..
-// courtside-2.png): the crowd's people (bowlFanModels.ts FAN_MODELS, the
-// same numbers a pixel), each down to the floor - his chair's seat `under`
-// over the bottom of his picture - in each way he is, from in front and
-// (...Back) from behind (see arena.ts courtsideFor).
+// The people of draft night's stands and far tables (courtside-0.png ..
+// courtside-2.png beside this: see draft_people.py): the crowd's people
+// (bowlFanModels.ts FAN_MODELS, the same numbers a pixel), each down to the
+// floor - his chair's seat `under` over the bottom of his picture - in each
+// way he is, from in front and (...Back) from behind.
 export const COURTSIDE_SHEET = {{
 \tsize: [{WIDE}, {TALL}],
 \tversion: "{ver}",

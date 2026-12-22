@@ -49,12 +49,15 @@ import {
 	TOWEL_WHITE,
 	towelInHand,
 	wornBy,
+	CAP_PIECES,
+	capBy,
 } from "../benchHeld.ts";
 import {
 	benchStates,
 	boardAt,
 	bowlLookOf,
 	drawStands,
+	courtsideNow,
 	dressFloor,
 	type Frame,
 	type FrameItem,
@@ -94,7 +97,6 @@ import {
 	sheetSend,
 	sheetWay,
 	floorSent,
-	floorSentFlat,
 } from "./floor.ts";
 import {
 	type Atlas,
@@ -107,7 +109,6 @@ import {
 import { benchStep, benchTick, BUSY_MS, busyFor } from "./bench.ts";
 import { cardSpeed } from "./cardSpeed.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
-import { detailAt } from "../detail.ts";
 import { countOf, heldIn } from "./glCount.ts";
 import {
 	Pen,
@@ -126,6 +127,7 @@ import {
 	propsSend,
 	RIM_MIN_CSS,
 } from "./props.ts";
+import { everybody, peopleDraw, peopleReady } from "./courtsidePeople.ts";
 import { CORD_MIN_CSS, MAX_KNOTS, netDraw, netReady } from "./net.ts";
 import {
 	boardDraw,
@@ -398,8 +400,6 @@ type Scene = {
 	// on the card.
 	light: WebGLTexture;
 	lightIn: boolean;
-	// The step of detail at its last frame (see detail.ts).
-	detailAt?: number;
 	men?: MenGl;
 	// What is laid round the court (see floor.ts) - null if the card can't.
 	floor?: FloorGl | null;
@@ -1176,6 +1176,22 @@ export const prepGpu = (
 					at,
 				});
 			}
+			if (man.st.cap) {
+				// (The cap a draft pick is handed, in his hands.)
+				const { crown, panel } = man.st.cap;
+				const outs = CAP_PIECES.map((piece) => {
+					const at = ofOne();
+					gearOnes.push({ piece, at });
+					return at;
+				});
+				capBy(
+					man.st,
+					man.b.sk,
+					man.body,
+					[benchRgb(crown), benchRgb(panel)],
+					outs,
+				);
+			}
 			if (man.st.board || HOLDING.has(man.st.anim)) {
 				// What a man on the bench has in his hand (see benchHeld.ts):
 				// his bottle, his towel, in his team's color.
@@ -1270,19 +1286,11 @@ export const prepGpu = (
 		shown && penned && !f.venue && cut !== "props"
 			? courtsideLookOf(f)
 			: undefined;
-	// (Not till the people to sit in them are painted to go in them: under
-	// black, there and then - see arena.ts Courtside.ready.)
-	const sat = !!seatsLook && !!f.arena.courtside?.ready(true, !!f.warm);
+	// And the people in them, and at the table (see courtsidePeople.ts): the
+	// seats not till they are there to sit in them - or can't be had.
+	const people = seatsLook || tableLook ? peopleReady(gl, !!f.warm) : undefined;
 	const seatsIn = seatsLook ? propsReady(gl, "courtside") : undefined;
-	const seats = sat ? seatsIn : undefined;
-	// (A step of detail up since the last frame - see detail.ts: the
-	// people courtside drawn from painted again for it, the page having let
-	// go of its own once the card had them.)
-	const detailStep = detailAt().at;
-	if (detailStep > (sc.detailAt ?? detailStep)) {
-		f.arena.courtside?.finer(!!(seats && seatsLook));
-	}
-	sc.detailAt = detailStep;
+	const seats = people === undefined ? undefined : seatsIn;
 	// And what is on the table and round the benches: the monitors, the
 	// towels, the coolers, the bottles.
 	const thingsLook =
@@ -1333,7 +1341,7 @@ export const prepGpu = (
 				: tableLook && !table
 					? "scorer's table"
 					: seatsLook && !seats
-						? f.arena.courtside?.coming()
+						? people === undefined
 							? "courtside people"
 							: "courtside seats"
 						: thingsLook && !things
@@ -1471,19 +1479,6 @@ export const prepGpu = (
 			floorScreens(f.arena, screen, !!(table && tableLook), (img) =>
 				floorSent(gl, fl, img),
 			);
-			// The people in the seats on the floor: each of their five pictures
-			// (sat, clapping, up, waving, still) onto the card one a frame once
-			// they are the ones drawn from, not each the first time somebody
-			// does that - the page's own let go of as each goes (23 MB on a
-			// phone, kept as the game began, while a phone is shortest of
-			// memory), and not sent in the middle of a play (everybody up).
-			const unsent =
-				shown && penned && f.arena.courtside?.pics(!!(seats && seatsLook))
-					? f.arena.courtside.unsent(!!(seats && seatsLook))
-					: undefined;
-			if (unsent) {
-				floorSentFlat(gl, fl, unsent);
-			}
 		}
 		propsSend(gl, built ? builtLook : undefined);
 		propsSend(gl, table ? tableLook : undefined);
@@ -1799,13 +1794,22 @@ export const prepGpu = (
 				false,
 				propsView,
 			);
+			if (people) {
+				const here = everybody(
+					seated ? f.arena.courtside?.fans : undefined,
+					tabled ? f.arena.table?.solid : undefined,
+				);
+				peopleDraw(gl, people, here, m, courtsideNow(f), propsView);
+				if (sc.men) {
+					menUnknown(sc.men, true);
+				}
+			}
 			if (tabled || seated) {
 				lap("props");
 			}
 			const painter = floorPainter(gl, fl, cam);
-			// (The people in the seats, without them built: under black,
-			// painted there and then - unless they are to be, the people
-			// painted bare for them first, these only if they don't come.)
+			// (The people in the seats, where they are not to be the ones made
+			// in Blender: under black, painted there and then.)
 			dressFloor(
 				f,
 				painter,
@@ -1813,7 +1817,7 @@ export const prepGpu = (
 				() => {},
 				tabled,
 				seated,
-				!!f.warm && !seatsLook,
+				seatsLook ? "never" : f.warm ? "now" : "soon",
 			);
 			floorDraw(gl, fl, m, tabled || seated);
 			if (f.lineColor) {

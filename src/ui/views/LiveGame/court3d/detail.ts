@@ -89,11 +89,12 @@ export type DetailStep = {
 	// The lean step (see above): what a phone draws a game at while it needs
 	// the room, and every clip on every device.
 	lean: boolean;
-	// The crowd as the people rendered in Blender (see fanPictures.ts - the
-	// stands' put together on the card, bowlGl.ts; the courtside seats',
-	// arena.ts; the scorer's table's) and each with a face of his own (see
-	// crowdFaces.ts) - or painted, a head of skin each: nothing of the
-	// crowd's pictures fetched, put together, painted or waited for.
+	// The crowd in the stands as the people rendered in Blender (see
+	// fanPictures.ts - put together on the card, bowlGl.ts) and each with a
+	// face of his own (see crowdFaces.ts) - or painted, a head of skin each:
+	// nothing of the crowd's pictures fetched, put together, painted or
+	// waited for. (Those courtside are made in Blender at every step: see
+	// gpu/courtsidePeople.ts.)
 	crowd: boolean;
 };
 // (A picture as wide as a frame at a broadcast's shape: no finer than the

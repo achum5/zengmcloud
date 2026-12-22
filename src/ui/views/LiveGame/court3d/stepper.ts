@@ -773,10 +773,13 @@ export const toMoves = (
 		}
 	};
 	let i = 0;
+	let crept = -1;
 	while (i < s.length - 1) {
 		// (Creeping, an inch at a time: stood - see CREEP.)
 		if (calm && pace(s[i]!) < CREEP && !pinned.hit(s[i]!.t, s[i]!.t + 1)) {
-			let j = i;
+			// (On from where he was last seen to creep to: the same stretch,
+			// not gone over again from every sample of it.)
+			let j = Math.max(i, crept);
 			while (
 				j + 1 < s.length &&
 				pace(s[j + 1]!) < CREEP &&
@@ -785,6 +788,7 @@ export const toMoves = (
 			) {
 				j += 1;
 			}
+			crept = j;
 			const a = s[i]!;
 			const b = s[j]!;
 			const L = Math.hypot(b.x - a.x, b.y - a.y);

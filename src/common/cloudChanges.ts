@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1700,
+		date: "2026-12-22",
+		text: "Some 3D games took about half as long again to get ready, all because of one player who sat down for the rest of the game. They now get ready about a third sooner, and play out just the same.",
+	},
+	{
+		n: 1699,
+		date: "2026-12-22",
+		text: "3D towels are towels again: one hung round a player's neck, on the bench or in the locker room, no longer bursts into huge white spikes.",
+	},
+	{
+		n: 1698,
+		date: "2026-12-22",
+		text: "3D press conferences start sooner: about 2 seconds less waiting before the picture comes up.",
+	},
+	{
+		n: 1697,
+		date: "2026-12-22",
+		text: "3D draft night: when a pick is called, his family really hug him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",
+	},
+	{
+		n: 1696,
+		date: "2026-12-22",
+		text: "3D games: the people in the courtside seats and at the scorer's table are real 3D people now, not flat pictures. They wear suits, hoodies, jerseys and team shirts, fold their arms, clap, get up for big plays and turn their heads to follow the ball. In close shots you can see their faces. Phones draw a simpler version of them.",
+	},
+	{
 		n: 1695,
 		date: "2026-12-22",
 		text: "3D games: jerseys and shorts move like real cloth. Shorts swing, ride up a bent leg and hang back down as a player runs, cuts and jumps, the jersey gives with his body, and legs and hands no longer poke through his shorts when he makes a move. Phones hold a little less in memory than before.",
