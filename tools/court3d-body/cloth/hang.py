@@ -150,7 +150,7 @@ def step(x, v, im, E, L, aE, aC, B, BL, aB, pin, pw, pt0, pt1, P0, P1, N1, ci, c
 
 class Wearer:
 	def __init__(s, H, opts=None):
-		o = dict(shorts_r=1.15, shorts_len=0.02, seat=1.0, jersey_r=1.05, blouse=0.018, aE=2e-7, aB=4e-2, sub=14, drag=1.2, mu=0.1, strap=0.3, cap=0.0, lap=0.05, laps=0.15, shelf=0.004, rim=0.4, rim2=0.1, aBs=1e-2, aC=1e-1, aCs=3e-2)
+		o = dict(shorts_r=1.15, shorts_len=0.0, seat=1.0, jersey_r=1.05, blouse=0.018, aE=2e-7, aB=4e-2, sub=14, drag=1.2, mu=0.1, strap=0.3, cap=0.0, lap=0.05, laps=0.15, shelf=0.004, rim=0.4, rim2=0.1, aBs=3e-3, aC=1e-1, aCs=3e-3, side=0.0, part=0.02)
 		o.update(opts or {}); s.o = o
 		m = s.m = Man(); s.H = H
 		raw = B64(m.B, "paint")
@@ -215,12 +215,20 @@ class Wearer:
 		G = s.g["shorts"]
 		low = tor[m.P[tor, 2] < BAND + 0.03]
 		G.cand = []
-		for p in G.made:
+		# (Kept out of him the way it was hung on him: by skin that faces as it
+		# does there, none that faces the other way. By whichever was nearest,
+		# cloth his thigh had gone past the middle of came out behind him: his
+		# leg out through the front of his shorts.)
+		NB, NG = normals(m.P * H, s.skinT), normals(G.made * H, G.T)
+		faces = lambda c, i: c[NB[c] @ NG[i] > s.o["side"]]
+		for i, p in enumerate(G.made):
 			sd = "R" if p[1] < 0 else "L"
-			own = np.unique(np.concatenate([kin["shorts" + sd], kin["thigh" + sd], kin["shin" + sd]]))
+			# (By where his legs part, both of them: side by side, one point of
+			# it on this leg and the next on that one, it was pulled in two.)
+			own = np.unique(np.concatenate([kin[k + q] for q in ("RL" if abs(p[1]) < s.o["part"] else sd) for k in ("shorts", "thigh", "shin")]))
 			own = own[(np.linalg.norm(m.P[own] - p, axis=1) < 0.13)]
 			lw = low[np.linalg.norm(m.P[low] - p, axis=1) < 0.09]
-			G.cand.append(np.concatenate([own, lw]))
+			G.cand.append(faces(np.concatenate([own, lw]), i))
 		G.clear = np.full(G.n, 0.028)
 		# (Out over the tail of his jersey, tucked in under the band.)
 		tail = s.g["jersey"].made[:, 2].min()
