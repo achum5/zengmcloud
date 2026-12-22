@@ -73,7 +73,11 @@ import {
 	type Wants,
 } from "./stageCourt.ts";
 import { courtUp } from "./aheadAsk.ts";
-import { buildFirstHere, watchPageGone } from "./buildFirst.ts";
+import {
+	buildFirstHere,
+	buildsBesideHere,
+	watchPageGone,
+} from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
 import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
@@ -1984,16 +1988,19 @@ const useBuiltFirst = (p: Props): number | undefined => {
 		const k = parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
 		// (The part its picture can start on: this one, or - Key Plays - the
-		// last of those its reel is picked from first.)
-		const through = Math.max(
-			at,
-			readyPartOf(
-				parts,
-				readyLineOf(p.events, {
-					keyReel: !p.condensed && !!p.keyPlays?.settings.on,
-				}),
-			) ?? 0,
-		);
+		// last of those its reel is picked from first. The last there is, on a
+		// phone with no room to build beside it.)
+		const through = buildsBesideHere()
+			? Math.max(
+					at,
+					readyPartOf(
+						parts,
+						readyLineOf(p.events, {
+							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
+						}),
+					) ?? 0,
+				)
+			: parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
@@ -2020,7 +2027,7 @@ const useBuiltFirst = (p: Props): number | undefined => {
 				how === "saved"
 					? `game ${gid} built already, read back from this device`
 					: how === "staged"
-						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up, the rest built beside it`
+						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
 						: `game ${gid} not built first: staged beside the picture after all`,
 			);
 			setSt({ gid });
