@@ -40,6 +40,7 @@ export {
 	refreshSyncUIState,
 	syncNudge,
 	watchLiveBroadcast,
+	liveBoxAt,
 	pushUnsyncedDays,
 	reportUnsyncedDays,
 	resyncSharedLeague,
