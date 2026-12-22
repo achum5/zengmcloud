@@ -23,6 +23,8 @@
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import {
+	countsInRecord,
+	drawnUpAfter,
 	eventGivesAwayLiveGame,
 	getLiveGate,
 	liveEventCutoffs,
@@ -41,6 +43,8 @@ import teamStatsInfo from "../core/team/stats.ts";
 import getWinner from "../../common/getWinner.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
+import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
+import type { SchoolSeason } from "../../common/collegeTypes.ts";
 import type {
 	Game,
 	HeadToHead,
@@ -112,7 +116,7 @@ const lastTenAndStreak = (
 	const results = games
 		.filter(
 			(game) =>
-				!game.playoffs &&
+				countsInRecord(game) &&
 				!hides(game.gid) &&
 				(game.teams[0].tid === tid || game.teams[1].tid === tid),
 		)
@@ -251,6 +255,96 @@ export const beforeSeasonEnd = <P extends object>(p: P, season: number): P => {
 	return (out ?? p) as P;
 };
 
+// What a hidden game wrote on schools' season rows as their tournaments moved
+// on (postseason.ts recordWin, finishTournament) or were drawn up from it
+// (makeConfTourney, makeNational, makeSecond), taken back out of a copy. By
+// tid; `all`: every school's. Pure.
+type SchoolRow = Partial<
+	Pick<
+		SchoolSeason,
+		| "confSeed"
+		| "confTourneyRoundsWon"
+		| "confTourneyWon"
+		| "eventWon"
+		| "playoffRoundsWon"
+		| "secondRoundsWon"
+		| "secondSeed"
+		| "seed"
+		| "tourneyOpening"
+		| "tourneyRegion"
+	>
+> & { cid?: number };
+export const schoolRowGoingIn = (
+	games: readonly Game[],
+	tourneys: readonly CollegePlayoffSeries[],
+) => {
+	const byTid = new Map<number, ((row: SchoolRow) => void)[]>();
+	const all: ((row: SchoolRow) => void)[] = [];
+	const gate = { games: new Map(games.map((game) => [game.gid, game])) };
+	for (const tourney of tourneys) {
+		const { champion, cid, kind } = tourney.college;
+		if (drawnUpAfter(tourney.college, games)) {
+			all.push((row) => {
+				if (kind === "confTourney") {
+					if (row.cid === cid) {
+						delete row.confSeed;
+						delete row.confTourneyWon;
+						row.confTourneyRoundsWon = 0;
+					}
+				} else if (kind === "ncaa") {
+					delete row.seed;
+					delete row.tourneyRegion;
+					delete row.tourneyOpening;
+					row.playoffRoundsWon = -1;
+				} else {
+					delete row.secondSeed;
+					delete row.secondRoundsWon;
+				}
+			});
+			continue;
+		}
+		const add = (tid: number, undo: (row: SchoolRow) => void) => {
+			byTid.getOrInsertComputed(tid, () => []).push(undo);
+		};
+		for (const [round, matchups] of tourney.series.entries()) {
+			for (const { gids, home, away } of matchups) {
+				const game = gids?.map((gid) => gate.games.get(gid)).find(Boolean);
+				// (Not moved on yet: nothing written.)
+				if (!game || home.won + (away?.won ?? 0) === 0 || kind === "event") {
+					continue;
+				}
+				add(game.teams[getWinner(game.teams) === 0 ? 0 : 1].tid, (row) => {
+					if (kind === "ncaa" && round === 0) {
+						row.tourneyOpening = "lost";
+						return;
+					}
+					const key =
+						kind === "ncaa"
+							? "playoffRoundsWon"
+							: kind === "nit"
+								? "secondRoundsWon"
+								: "confTourneyRoundsWon";
+					row[key] = Math.max(0, (row[key] ?? 0) - 1);
+				});
+			}
+		}
+		if (
+			champion !== undefined &&
+			unplayPlayoffSeries(tourney, { ...gate, phase: undefined })?.college
+				.champion === undefined
+		) {
+			add(champion, (row) => {
+				if (kind === "confTourney") {
+					delete row.confTourneyWon;
+				} else if (kind === "event") {
+					delete row.eventWon;
+				}
+			});
+		}
+	}
+	return (tid: number) => [...all, ...(byTid.get(tid) ?? [])];
+};
+
 // Pure, for the tests: everything but the reads.
 export const buildLiveShown = ({
 	games,
@@ -262,6 +356,7 @@ export const buildLiveShown = ({
 	lastCollegeDay,
 	lastCountedDay,
 	playoffSeries,
+	collegeTourneys = [],
 	phase,
 	eventCutoffs,
 }: {
@@ -280,6 +375,8 @@ export const buildLiveShown = ({
 	// The season's last pro day whose end has run (lastDailyCountdownDay).
 	lastCountedDay?: number;
 	playoffSeries: Pick<PlayoffSeries, "series" | "playIns"> | undefined;
+	// The season's college tournaments, when one of the schools' is hidden.
+	collegeTourneys?: readonly CollegePlayoffSeries[];
 	// The phase one of them tipped off in, when its tip-off moved the league's
 	// on (LiveGate's): the season's end is not to be seen yet.
 	phase?: LiveGate["phase"];
@@ -321,7 +418,7 @@ export const buildLiveShown = ({
 				playerSides.set(box.pid, list);
 			}
 
-			if (game.playoffs) {
+			if (game.playoffs && !isCollegeGid(game.gid)) {
 				const place = playoffPlaceOf(game.gid, playoffSeries);
 				if (place !== undefined) {
 					const wonGoingIn = place === "playIn" ? -1 : place;
@@ -429,10 +526,16 @@ export const buildLiveShown = ({
 		return best;
 	};
 
+	const schoolUndo = schoolRowGoingIn(
+		games.filter((game) => isCollegeGid(game.gid)),
+		collegeTourneys,
+	);
+
 	const teamSeason: LiveShown["teamSeason"] = (ts) => {
 		if (ts.season !== season) {
 			return ts;
 		}
+		const undo = isSchoolTid(ts.tid) ? schoolUndo(ts.tid) : [];
 		const record = recordByTid.get(ts.tid);
 		const home = homeByTid.get(ts.tid);
 		// (In the playoffs or not isn't known till the season's last games are
@@ -440,10 +543,13 @@ export const buildLiveShown = ({
 		const seasonOn =
 			phase !== undefined && phase < PHASE.PLAYOFFS && !isSchoolTid(ts.tid);
 		const roundsWon = seasonOn ? -1 : roundsWonByTid.get(ts.tid);
-		if (!record && !home && roundsWon === undefined) {
+		if (!record && !home && roundsWon === undefined && undo.length === 0) {
 			return ts;
 		}
 		const out: Record<string, any> = { ...ts };
+		for (const f of undo) {
+			f(out);
+		}
 		if (record) {
 			for (const key of RECORD_KEYS) {
 				if (typeof out[key] === "number") {
@@ -903,6 +1009,10 @@ const readLiveShown = async (
 			playoffSeries: [...gate.games.values()].some((game) => game.playoffs)
 				? await idb.cache.playoffSeries.get(season)
 				: undefined,
+			collegeTourneys:
+				theirs.size > 0
+					? await idb.merged.playoffSeries.getCollege(season)
+					: undefined,
 			phase: gate.phase,
 			eventCutoffs: await liveEventCutoffs(gate),
 		});

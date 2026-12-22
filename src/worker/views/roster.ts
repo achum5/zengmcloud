@@ -160,7 +160,7 @@ const getStandingsInfo = async (
 	const confOrAllTeams = await orderTeams(
 		teams.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid),
 		teams,
-		college ? { college, season: info.season } : { liveShown },
+		college ? { college, season: info.season, liveShown } : { liveShown },
 	);
 
 	const pointsFormula = college ? "" : g.get("pointsFormula", info.season);
@@ -503,7 +503,7 @@ export default defineView({
 
 			const { gb, playoffsByConf, rank, usePts } = await getStandingsInfo(
 				inputs,
-				school ? undefined : liveShown,
+				liveShown,
 				school,
 			);
 

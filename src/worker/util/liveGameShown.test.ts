@@ -3,8 +3,10 @@ import {
 	beforeSeasonEnd,
 	buildLiveShown,
 	playoffPlaceOf,
+	schoolRowGoingIn,
 } from "./liveGameShown.ts";
 import { PLAYER } from "../../common/constants.ts";
+import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
 import type { Game } from "../../common/types.ts";
 
 const SEASON = 2025;
@@ -699,5 +701,122 @@ describe("beforeSeasonEnd", () => {
 			awards: [{ season: SEASON, type: "All-Star" }],
 		};
 		assert.strictEqual(beforeSeasonEnd(died, SEASON), died);
+	});
+});
+
+// A college tournament's game goes in its schools' records, and what it moved
+// on is in their season rows and its bracket.
+describe("college tournaments", () => {
+	const GID = 2025_00001;
+	const [A, B, C, D] = [100000, 100001, 100002, 100003] as const;
+	const side = (tid: number, won: number, pts?: number) => ({
+		tid,
+		cid: 0,
+		seed: 1,
+		won,
+		pts,
+	});
+	const semifinal = game(GID, 130, team(A, 80, []), team(B, 70, []), {
+		playoffs: true,
+		neutralSite: true,
+	});
+	const final = game(GID + 2, 131, team(A, 80, []), team(C, 70, []), {
+		playoffs: true,
+		neutralSite: true,
+	});
+	const tourney = (
+		kind: CollegePlayoffSeries["college"]["kind"] = "confTourney",
+	) =>
+		({
+			season: 1,
+			currentRound: 1,
+			series: [
+				[
+					{ home: side(A, 1, 80), away: side(B, 0, 70), gids: [GID] },
+					{ home: side(C, 1, 80), away: side(D, 0, 70), gids: [GID + 1] },
+				],
+				[{ home: side(A, 1, 80), away: side(C, 0, 70), gids: [GID + 2] }],
+			],
+			college: {
+				season: SEASON,
+				kind,
+				name: "Tournament",
+				cid: 0,
+				champion: A,
+				mvp: { pid: 1, name: "P1", tid: A },
+				nights: [
+					[130, 130],
+					[131, 131],
+				],
+			},
+		}) as unknown as CollegePlayoffSeries;
+	const shownCollege = (hidden: Game, rows: CollegePlayoffSeries[]) =>
+		buildLiveShown({
+			games: [hidden],
+			season: SEASON,
+			otlSetting: false,
+			divByTid: new Map(),
+			confByTid: new Map([
+				[A, 0],
+				[B, 0],
+				[C, 0],
+			]),
+			seasonGames: () => [semifinal, final],
+			playoffSeries: undefined,
+			collegeTourneys: rows,
+		});
+
+	test("the record without it, the conference and home records as they are", () => {
+		const out = shownCollege(final, [tourney()]).teamSeason(
+			teamSeason(A, { confTourneyRoundsWon: 2, confTourneyWon: true }),
+		) as any;
+		assert.strictEqual(out.won, 14);
+		assert.strictEqual(out.wonConf, 10);
+		assert.strictEqual(out.wonHome, 8);
+		assert.deepStrictEqual(out.lastTen, [1]);
+		assert.strictEqual(out.confTourneyRoundsWon, 1);
+		assert.isUndefined(out.confTourneyWon);
+	});
+
+	test("the final not over: no champion, no MVP", () => {
+		const row = tourney();
+		const out = shownCollege(final, [row]).playoffSeries(row)!;
+		assert.strictEqual(out.series[1]![0]!.home.won, 0);
+		assert.isUndefined(out.college.champion);
+		assert.isUndefined(out.college.mvp);
+		assert.strictEqual(row.college.champion, A);
+		assert.strictEqual(row.series[1]![0]!.home.won, 1);
+	});
+
+	test("a semifinal not over: the final not made", () => {
+		const row = tourney();
+		const out = shownCollege(semifinal, [row]).playoffSeries(row)!;
+		assert.deepStrictEqual(out.series[1], []);
+		assert.strictEqual(out.series[0]![1]!.home.won, 1);
+		assert.strictEqual(out.currentRound, 0);
+	});
+
+	test("an opening game not over: its place in the round of 64 waits again", () => {
+		const row = tourney("ncaa");
+		row.series[1] = [
+			{ home: side(D, 0), away: { ...side(A, 0), seed: 16 }, gids: [GID + 3] },
+		];
+		const out = shownCollege(semifinal, [row]).playoffSeries(row)!;
+		assert.strictEqual(out.series[1]!.length, 1);
+		assert.isTrue(out.series[1]![0]!.away!.pendingPlayIn);
+		assert.strictEqual(out.series[1]![0]!.away!.seed, 16);
+		assert.isUndefined(out.series[1]![0]!.gids);
+	});
+
+	test("a national tournament drawn up from it isn't there yet", () => {
+		const row = tourney("ncaa");
+		row.college.nights = [[148, 149]];
+		row.series = [];
+		assert.isUndefined(shownCollege(final, [row]).playoffSeries(row));
+		const school = { seed: 1, playoffRoundsWon: 0, tourneyRegion: 2 };
+		for (const undo of schoolRowGoingIn([final], [row])(D)) {
+			undo(school);
+		}
+		assert.deepStrictEqual(school as any, { playoffRoundsWon: -1 });
 	});
 });

@@ -5,6 +5,7 @@ import {
 } from "../../../common/calendarDates.ts";
 import type { CollegeDayMap } from "../../../common/types.ts";
 import { PHASE } from "../../../common/constants.ts";
+import { collegeScheduleGoingIn } from "../../util/liveGameGate.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import { league, season as seasonCore } from "../index.ts";
@@ -401,7 +402,7 @@ export const shownCollegeDay = (season: number, day: number) =>
 export const collegeScheduleShown = async () => {
 	const season = g.get("season");
 	const dated = collegeNightsDated(season);
-	return (await idb.cache.collegeSchedule())
+	return (await collegeScheduleGoingIn())
 		.sort((a, b) => a.day - b.day || a.gid - b.gid)
 		.map((game) => ({
 			...game,

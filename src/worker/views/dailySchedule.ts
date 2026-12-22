@@ -77,7 +77,11 @@ import {
 } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getCalendarIfDated } from "./calendar.ts";
-import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
+import {
+	collegeScheduleGoingIn,
+	getLiveGate,
+	liveScheduleRow,
+} from "../util/liveGameGate.ts";
 import { getDayDue } from "../core/game/dayDue.ts";
 import {
 	getPlannedPlayoffGames,
@@ -510,7 +514,7 @@ export default defineView({
 				let deadline: { day: number; gamesDay: number } | undefined;
 				if (inputs.season === currentSeason) {
 					schedule = college
-						? (await idb.cache.collegeSchedule())
+						? (await collegeScheduleGoingIn())
 								.sort((a, b) => a.day - b.day || a.gid - b.gid)
 								.map((game) => ({ ...game, day: shown(game.day) }))
 						: await season.getSchedule();

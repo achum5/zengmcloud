@@ -108,6 +108,8 @@ export const diff = (
 	if (
 		typeof a === "number" &&
 		typeof b === "number" &&
+		// (Counts - wins, games, ranks - are never a hair off.)
+		!(Number.isInteger(a) && Number.isInteger(b)) &&
 		Math.abs(a - b) <= tolerance * Math.max(1, Math.abs(a))
 	) {
 		return;
