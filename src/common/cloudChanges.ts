@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1784,
+		date: "2026-12-22",
+		text: "Game previews on the Daily Schedule are rebuilt. The headlines now draw on about 50 kinds of stories (streaks, standings races, star duels, former teams, debuts, milestones, injuries, back-to-backs, last season, playoff series) and don't repeat the same line all night, with two more facts under each one.",
+	},
+	{
 		n: 1783,
 		date: "2026-12-22",
 		text: "TV network logos no longer blow up to a huge size next to a game on the Daily Schedule. They're now the same height as the team logos beside them.",
