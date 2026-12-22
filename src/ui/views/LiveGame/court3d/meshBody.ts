@@ -14,6 +14,7 @@ import {
 	STAFF_WEAR,
 	staffOf,
 } from "./staffWear.ts";
+import { STREET_LODS, streetPair } from "./streetLods.ts";
 import {
 	STREET_BOTTOMS,
 	STREET_ON,
@@ -476,6 +477,40 @@ const streetWearOf = (fit: StreetFit) =>
 	STREET_WEAR +
 	STREET_TOPS.indexOf(fit.top) * STREET_BOTTOMS.length +
 	STREET_BOTTOMS.indexOf(fit.bottom);
+// His coarser bodies in them, if they were made once (see streetLods.ts):
+// fetched the first time a man wears them, and among the mesh's from then
+// on. (Nothing to wait for: none were, or they are here.)
+const lodsAsked = new Map<number, Promise<void>>();
+const lodsIn = new Set<number>();
+export const streetLodsIn = (wear: number): Promise<void> | undefined => {
+	const k = wear - STREET_WEAR;
+	const get =
+		inStreetWear(wear) && !overKit(wear)
+			? STREET_LODS[streetPair(k)]
+			: undefined;
+	if (!get || lodsIn.has(wear)) {
+		return undefined;
+	}
+	let p = lodsAsked.get(wear);
+	if (!p) {
+		p = Promise.all([get(), loadMesh()]).then(
+			([{ LODS }]) => {
+				mesh!.lods = [...mesh!.lods, LODS];
+				lodsIn.add(wear);
+			},
+			() => {
+				// (Not fetched: made here.)
+				lodsIn.add(wear);
+			},
+		);
+		lodsAsked.set(wear, p);
+	}
+	return p;
+};
+export const STREET_LOD_WEARS = Array.from(
+	{ length: OVER_KIT_WEAR - STREET_WEAR },
+	(_, k) => STREET_WEAR + k,
+).filter((w) => STREET_LODS[streetPair(w - STREET_WEAR)]);
 // His faces in a top and a bottom of his street clothes, and the points of
 // the mesh he is drawn with in them (see streetWear.ts streetFaces): put
 // together the first time a man wears them.

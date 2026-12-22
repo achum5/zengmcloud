@@ -126,46 +126,6 @@ def solid(name, F, lo, shape, cut_f, faces):
 	return ob
 
 
-# ---- the body, for the cloth to hang on ------------------------------------------
-# (As he is in them: the body's own shorts off - his thighs under them, as
-# round as a thigh is, in their place (see clothes.py thighs).)
-THIGH_RINGS = 14
-THIGH_ROUND = 18
-
-
-def thigh_r(a):
-	a = np.clip(a, 0, 1)
-	return THIGH_R * (0.98 - 0.24 * a**1.3 - 0.1 * smooth01(0.83, 0.89, a))
-
-
-def thigh_tubes():
-	V, T = [], []
-	for side in "RL":
-		hip, ax, L = axis("hip" + side, "knee" + side)
-		f = np.array([1.0, 0, 0]) - ax * ax[0]
-		f /= np.linalg.norm(f)
-		s_ = np.cross(ax, f)
-		first = len(V)
-		for i in range(THIGH_RINGS):
-			a = 0.9 * i / (THIGH_RINGS - 1)
-			for k in range(THIGH_ROUND):
-				t = 2 * np.pi * k / THIGH_ROUND
-				V.append(hip + ax * a * L + (f * np.cos(t) + s_ * np.sin(t)) * thigh_r(a))
-		for i in range(THIGH_RINGS - 1):
-			for k in range(THIGH_ROUND):
-				a = first + i * THIGH_ROUND + k
-				b = first + i * THIGH_ROUND + (k + 1) % THIGH_ROUND
-				T += [(a, b, b + THIGH_ROUND), (a, b + THIGH_ROUND, a + THIGH_ROUND)]
-	return np.array(V), np.array(T)
-
-
-def body_colliders():
-	low = (B.P[B.tris][:, :, 2].max(axis=1) < BAND_U - 0.01) & kinds("torso")
-	keep = np.isin(B.wear, ck.BODY_WEAR) & ~kinds("shortsR", "shortsL") & ~low
-	ck.collider("body", B.P, B.tris[keep])
-	ck.collider("thighs", *thigh_tubes())
-
-
 # ---- trousers ----------------------------------------------------------------------
 # (From the top of his waistband round his waist, this much off him, the
 # band this much prouder; a seat from round both his thighs at his crotch
@@ -203,6 +163,7 @@ def trousers():
 		R = np.interp(a, *T_LEG)
 		leg = np.maximum(rr - R, np.maximum(-0.1 - a, a - 1.05) * L)
 		F = smin(F, leg, 0.02)
+	F = ck.over_legs(B, F, X, hem_u, BAND_U)
 
 	def cut_f(V):
 		f = (BAND_U - V[:, 2]) * HF
@@ -478,7 +439,7 @@ def held_top(p):
 made = {}
 built = {}
 bpy.ops.wm.read_factory_settings(use_empty=True)
-body_colliders()
+ck.body_colliders(B, BAND_U)
 
 
 def want(name):
@@ -601,7 +562,7 @@ def kind_of(name, V, T):
 		k = np.where(arm, KIND.index("upper" + side), k)
 		a2, rr2 = along(c, "elbow" + side, "wrist" + side)
 		k = np.where((rr2 < 0.06) & (a2 > 0.0), KIND.index("fore" + side), k)
-	return k
+	return ck.of_a_piece(T, k, KIND.index("torso"))
 
 
 garments = {}
@@ -614,8 +575,8 @@ for name, ob in built.items():
 	if SIM:
 		V, made[name] = ck.settled(V, made[name], T)
 		ob.data.vertices.foreach_set("co", np.asarray(ck.to_b(V), np.float32).ravel())
-	bf, bc = ck.bound(B, V, ck.kinds_mask(B, HELD_BY[name]))
 	kind = kind_of(name, made[name], T)
+	bf, bc = ck.bound_round(B, V, T, kind, HELD_BY[name], KIND)
 	if name == "trousers":
 		dist = ck.edge_dist(V, T, lambda p: p[2] < HIP_U)
 	else:

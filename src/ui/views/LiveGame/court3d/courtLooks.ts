@@ -421,6 +421,9 @@ export type CourtLooks = {
 	faces: Map<number, PlayerFace | null>;
 	headsDue: number;
 	facesDue: number;
+	// A scene of its own whose picture waits for its heads (see authored.ts
+	// headsFirst): some of them still to come in.
+	readonly headsWait: boolean;
 	headsIn: number;
 	// The players' heads with depth all in, to be put on at the game's next
 	// cut (see faces.ts HeadSet, courtFrames.ts): what puts them on.
@@ -657,6 +660,9 @@ export const makeCourtLooks = ({
 		faces: new Map(),
 		headsDue: 0,
 		facesDue: 0,
+		get headsWait() {
+			return !!scene.current?.headsFirst && !menSet.shown;
+		},
 		headsIn: 0,
 		headsTurn: undefined,
 		meshWait: mesh === "loading",
@@ -699,6 +705,7 @@ export const makeCourtLooks = ({
 			// A photo face is drawn as a silhouette - no head to load.
 			if (face?.imgURL) {
 				l.heads.delete(pid);
+				menAsked();
 				return;
 			}
 			const team = of.roster.find((p) => p.pid === pid)?.team;

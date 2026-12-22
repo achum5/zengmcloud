@@ -11,6 +11,7 @@ import { TeamLogoInline } from "../../../components/TeamLogoInline.tsx";
 import { backdropOfPiece } from "../../../util/logoOnColor.ts";
 import type { ScoreBugPiece, ScoreBugStyle } from "../../../../common/types.ts";
 import {
+	BUG_STATE,
 	dayText,
 	leadText,
 	ordinalSuffix,
@@ -101,6 +102,21 @@ const ordinal = (period: string) => {
 	return { n: m[1]!, suffix: ordinalSuffix(Number(m[1])) };
 };
 
+// "(10th WEST)" with its letters raised, their tops level with the capitals'.
+const raised = (text: string) =>
+	text.split(/(?<=\d)(st|nd|rd|th)\b/i).map((part, i) =>
+		i % 2 === 1 ? (
+			<span
+				key={i}
+				style={{ fontSize: "0.58em", position: "relative", top: "-0.52em" }}
+			>
+				{part}
+			</span>
+		) : (
+			part
+		),
+	);
+
 // A quarter in words, a period piece's {word}.
 const PERIOD_WORDS = ["First", "Second", "Third", "Fourth"];
 
@@ -153,6 +169,7 @@ const FITTED = new Set<ScoreBugPiece["show"]>([
 	"homeLead",
 	"period",
 	"clock",
+	"break",
 	"awayFouls",
 	"homeFouls",
 ]);
@@ -621,6 +638,11 @@ export const CustomScoreBug = ({
 			: p.show.startsWith("home")
 				? "home"
 				: undefined;
+		// (Over and down, while its side's BONUS mark shows.)
+		const bonusMove =
+			p.bonusShift === undefined && p.bonusDrop === undefined
+				? undefined
+				: `${u(p.bonusShift ?? 0)} ${u(p.bonusDrop ?? 0)}`;
 		const t = side ? team(side) : undefined;
 		const k = side === "away" ? 0 : 1;
 		let fit = false;
@@ -704,15 +726,26 @@ export const CustomScoreBug = ({
 			case "homeRecord": {
 				const text = recordText(p.text, t);
 				const rec = t?.record ?? "";
-				const at = rec !== "" && p.sub !== undefined ? text.indexOf(rec) : -1;
+				const own = p.sub !== undefined || p.subFont !== undefined;
+				const at = rec !== "" && own ? text.indexOf(rec) : -1;
+				const after = text.slice(at + rec.length);
 				inner =
 					at < 0 ? (
 						text
 					) : (
 						<span>
 							{text.slice(0, at + rec.length)}
-							<span style={{ fontSize: `${p.sub! / (p.size ?? 16)}em` }}>
-								{text.slice(at + rec.length)}
+							<span
+								style={{
+									fontSize:
+										p.sub === undefined
+											? undefined
+											: `${p.sub / (p.size ?? 16)}em`,
+									fontFamily: family(p.subFont),
+									fontWeight: p.subWeight,
+								}}
+							>
+								{p.ordinal === "sup" ? raised(after) : after}
 							</span>
 						</span>
 					);
@@ -787,9 +820,7 @@ export const CustomScoreBug = ({
 						style={shadeText}
 						data-fmt={p.text}
 						data-limit={p.limit}
-						data-bonus-shift={
-							p.bonusShift === undefined ? undefined : u(p.bonusShift)
-						}
+						data-bonus-shift={bonusMove}
 					/>
 				);
 				break;
@@ -993,6 +1024,21 @@ export const CustomScoreBug = ({
 					/>
 				);
 				break;
+			case "break":
+				inner = (
+					<span
+						ref={refs.break}
+						{...fits}
+						data-written=""
+						data-two={
+							p.lines === 2
+								? `${(p.sub ?? p.size ?? 16) / (p.size ?? 16)}em`
+								: undefined
+						}
+						style={shadeText}
+					/>
+				);
+				break;
 			case "shotClock":
 				inner = (
 					<span
@@ -1088,9 +1134,15 @@ export const CustomScoreBug = ({
 		// makes room for its side's BONUS mark, moved over by the frame loop
 		// while it shows - the fouls' own words moved, not their piece.)
 		const shiftSide =
-			p.bonusShift === undefined || p.show.endsWith("Fouls")
+			bonusMove === undefined || p.show.endsWith("Fouls")
 				? undefined
 				: (p.side ?? side);
+		// (The shot clock itself is never there with what's shown without it,
+		// nor the word for a break with what's shown while a period's on:
+		// neither gives way to the other.)
+		const when =
+			p.when ??
+			(p.show === "shotClock" || p.show === "break" ? p.show : undefined);
 		return (
 			<div
 				key={`${i}-${p.show}`}
@@ -1098,13 +1150,11 @@ export const CustomScoreBug = ({
 				data-letters={
 					p.when === undefined && STEADY_LETTERS.has(p.show) ? "" : undefined
 				}
-				data-when={p.when}
-				data-shift={shiftSide && u(p.bonusShift!)}
+				data-when={when}
+				data-shift={shiftSide && bonusMove}
 				data-side={shiftSide}
 				style={
-					whenShows(p.when, false, false)
-						? box
-						: { ...box, visibility: "hidden" }
+					whenShows(when, BUG_STATE) ? box : { ...box, visibility: "hidden" }
 				}
 			>
 				{p.hug === undefined ? (

@@ -1,5 +1,5 @@
 import { createRef, useState } from "react";
-import { whenShows } from "../../../../common/scoreBug.ts";
+import { ordinalSuffix, whenShows } from "../../../../common/scoreBug.ts";
 import type { BugRefs } from "./ScoreBug.tsx";
 import { SHOT_LOW_INK } from "./scoreBug.ts";
 import { fitWritten } from "./fitText.ts";
@@ -41,6 +41,7 @@ export const useBugRefs = (down = false): BugRefs =>
 		ball: [createRef(), createRef()],
 		bonus: [createRef(), createRef()],
 		bug: createRef(),
+		break: createRef(),
 		...(down ? { down: createRef() } : {}),
 	}))[0];
 
@@ -49,6 +50,8 @@ export const useBugRefs = (down = false): BugRefs =>
 export type BugShown = {
 	into: (HTMLElement | null)[];
 	clock: string;
+	// (A "break" piece's word: "" while a period's on.)
+	break: string;
 	shot: string;
 	// The clock after the game clock's own color, kept while it shows red.
 	shotInk: string | undefined;
@@ -64,6 +67,7 @@ export type BugShown = {
 export const bugShown = (): BugShown => ({
 	into: [],
 	clock: "",
+	break: "",
 	shot: "",
 	shotInk: undefined,
 	fouls: ["", ""],
@@ -110,6 +114,34 @@ const foulsText = (
 		.replace("{tally}", "I".repeat(n));
 };
 
+// Where the clock was, no period on: HALF, "END Q1", "FINAL/OT" (see
+// finalText, breakText).
+const isBreakWord = (clock: string) => /^(END|FINAL|HALF)\b/.test(clock);
+// The word as a bug's "break" piece puts it: the quarter just ended "1ST"
+// - and, its `lines` 2 (data-two, the size of both), under END.
+const writeBreak = (el: HTMLElement, clock: string) => {
+	const text = clock.replace(
+		/^END [A-Z](\d+)$/,
+		(_, n: string) => `END ${n}${ordinalSuffix(Number(n)).toUpperCase()}`,
+	);
+	const two = el.dataset.two;
+	if (two !== undefined && text.startsWith("END ")) {
+		const lines = document.createElement("span");
+		lines.textContent = text.replace(" ", "\n");
+		Object.assign(lines.style, {
+			display: "block",
+			whiteSpace: "pre",
+			textAlign: "center",
+			lineHeight: "0.92",
+			fontSize: two,
+		});
+		el.replaceChildren(lines);
+	} else {
+		el.textContent = text;
+	}
+	fitWritten(el);
+};
+
 const BONUS_INK = "#f2c14e";
 const FLAG_BG = "#f4cb16";
 const FLAG_INK = "#141414";
@@ -127,6 +159,7 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 		refs.bonus?.[0].current ?? null,
 		refs.bonus?.[1].current ?? null,
 		refs.bug?.current ?? null,
+		refs.break?.current ?? null,
 	];
 	if (into.some((el, i) => el !== shown.into[i])) {
 		Object.assign(shown, bugShown(), { into });
@@ -137,6 +170,12 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 		clockEl.textContent = withColon(clockEl, now.clock);
 		// (A league's own bug's fitted to its room: "FINAL/2OT".)
 		fitWritten(clockEl);
+	}
+	const breakEl = refs.break?.current;
+	const word = isBreakWord(now.clock) ? now.clock : "";
+	if (breakEl && word !== shown.break) {
+		shown.break = word;
+		writeBreak(breakEl, word);
 	}
 	const shotEl = refs.shot.current;
 	if (now.shot !== shown.shot && shotEl) {
@@ -186,19 +225,23 @@ export const writeBug = (refs: BugRefs, shown: BugShown, now: BugNow) => {
 			const fouls = refs.fouls[i].current;
 			const shift = fouls?.dataset.bonusShift;
 			if (fouls && shift !== undefined) {
-				fouls.style.transform = on ? `translateX(${shift})` : "";
+				fouls.style.translate = on ? shift : "";
 			}
 		}
 	});
 	const bugEl = refs.bug?.current;
 	const bonus = [now.bonus?.[0] === true, now.bonus?.[1] === true];
-	const when = bonus.map((b) => (b ? 1 : 0)).join("");
+	const state = {
+		away: bonus[0]!,
+		home: bonus[1]!,
+		shot: now.shot !== "",
+		play: word === "",
+	};
+	const when = JSON.stringify(state);
 	if (bugEl && when !== shown.when) {
 		shown.when = when;
 		for (const el of bugEl.querySelectorAll<HTMLElement>("[data-when]")) {
-			el.style.visibility = whenShows(el.dataset.when, bonus[0]!, bonus[1]!)
-				? ""
-				: "hidden";
+			el.style.visibility = whenShows(el.dataset.when, state) ? "" : "hidden";
 		}
 		// Pieces moved over while their side's BONUS mark shows (data-shift,
 		// data-side) - every piece looked at, so none is left moved that a

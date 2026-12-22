@@ -6,8 +6,13 @@
 //   node tools/court3d-body/lods.ts
 import { expect, test } from "vitest";
 import { BODY_LODS } from "../bodyLods.data.ts";
-import { loadMesh, meshData } from "../meshBody.ts";
-import { lodsKept, lodsToKeep } from "./keptLods.ts";
+import { loadMesh, meshData, STREET_LOD_WEARS } from "../meshBody.ts";
+import {
+	lodsKept,
+	lodsToKeep,
+	streetLodsKept,
+	streetLodsOf,
+} from "./keptLods.ts";
 import { coarserMadeHere } from "./men.ts";
 
 // (Every fold of every outfit: seconds, more on a busy machine.)
@@ -42,4 +47,16 @@ test("told when they are another mesh's", async () => {
 	expect(lodsKept({ ...m, lods: m.lods.filter((l) => l.wear !== 1) })).toBe(
 		false,
 	);
+	expect(await streetLodsKept(m)).toEqual(STREET_LOD_WEARS.map(() => true));
 });
+
+// (In the street clothes most are in: a file each - see streetLods.ts.)
+test.each(STREET_LOD_WEARS)(
+	"his coarser bodies in street clothes, kept as they are made: %i",
+	{ timeout: 60_000 },
+	async (wear) => {
+		await loadMesh();
+		const [made] = lodsToKeep(meshData()!, [wear]);
+		expect((await streetLodsOf(wear)).LODS).toEqual(made);
+	},
+);

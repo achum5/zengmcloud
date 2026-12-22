@@ -46,6 +46,8 @@ export type BugRefs = {
 	// A league's own bug: its pieces shown only before or after the bonus
 	// (see ScoreBugPiece's `when`) are in it.
 	bug?: RefObject<HTMLDivElement | null>;
+	// Its own word for a break, where it isn't its clock's (see "break").
+	break?: RefObject<HTMLElement | null>;
 };
 
 const FONT = "system-ui, -apple-system, Segoe UI, Roboto, sans-serif";

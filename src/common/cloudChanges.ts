@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1760,
+		date: "2026-12-22",
+		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Their real 3D faces are in sooner, and most of the scenes are lighter on phones than before.",
+	},
+	{
+		n: 1759,
+		date: "2026-12-22",
+		text: "Rebounds in 3D games are fought for. About one miss in seven is tipped before anybody has it, as in the NBA: off a teammate's fingers, off one of theirs, or out of a man's own hands so he has to go up again, with the men around it going up too. The rebound still goes to the player in the box score.",
+	},
+	{
 		n: 1758,
 		date: "2026-12-22",
 		text: "3D games are built in much shorter pieces, so highlight clips and recaps wait less, and on computers a full game comes up sooner.",

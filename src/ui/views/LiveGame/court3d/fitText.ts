@@ -329,6 +329,7 @@ const PRIORITY: Partial<Record<ScoreBugShow, number>> = {
 	homeScore: 100,
 	clock: 90,
 	shotClock: 85,
+	break: 80,
 	period: 80,
 	awayAbbrev: 70,
 	homeAbbrev: 70,
@@ -349,16 +350,19 @@ export const priorityOf = (show: ScoreBugShow) => PRIORITY[show];
 type Neighbor = { el: HTMLElement; ink: Rect; size: number; prio: number };
 
 const pieceOf = (el: HTMLElement) => el.closest<HTMLElement>("[data-piece]");
+const STATES = [false, true].flatMap((away) =>
+	[false, true].flatMap((home) =>
+		[false, true].flatMap((shot) =>
+			[false, true].map((play) => ({ away, home, shot, play })),
+		),
+	),
+);
 // (Two pieces never shown at once - the records, and the timeouts in their
 // place once a side is in the bonus.)
 const together = (a: HTMLElement, b: HTMLElement) => {
 	const wa = pieceOf(a)?.dataset.when;
 	const wb = pieceOf(b)?.dataset.when;
-	return [false, true].some((away) =>
-		[false, true].some(
-			(home) => whenShows(wa, away, home) && whenShows(wb, away, home),
-		),
-	);
+	return STATES.some((now) => whenShows(wa, now) && whenShows(wb, now));
 };
 const sizeOf = (el: HTMLElement) =>
 	Number.parseFloat(getComputedStyle(el).fontSize) || 0;

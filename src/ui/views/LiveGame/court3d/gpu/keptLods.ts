@@ -1,4 +1,5 @@
-import type { Mesh } from "../meshBody.ts";
+import { type Mesh, STREET_LOD_WEARS, STREET_WEAR } from "../meshBody.ts";
+import { STREET_LODS, streetPair } from "../streetLods.ts";
 import { coarserMadeHere } from "./men.ts";
 
 // HIS COARSER BODIES AS THEY ARE KEPT in bodyLods.data.ts (see men.ts
@@ -15,8 +16,8 @@ const b64 = (a: ArrayBufferView) => {
 	return btoa(s);
 };
 
-export const lodsToKeep = (m: Mesh) =>
-	coarserMadeHere(m).map(({ wear, key, made: lods }) => {
+export const lodsToKeep = (m: Mesh, wears?: readonly number[]) =>
+	coarserMadeHere(m, false, wears).map(({ wear, key, made: lods }) => {
 		const faces = lods.reduce((s, l) => s + l.kind.length, 0);
 		const wide = lods.some((l) => l.tris.some((v) => v > 0xffff));
 		const tris = wide ? new Uint32Array(faces * 3) : new Uint16Array(faces * 3);
@@ -42,4 +43,23 @@ export const lodsToKeep = (m: Mesh) =>
 export const lodsKept = (m: Mesh): boolean => {
 	const kept = new Set(m.lods.map((l) => l.key));
 	return coarserMadeHere(m, true).every(({ key }) => kept.has(key));
+};
+
+// The same of those in street clothes, a file each (see streetLods.ts): the
+// pair a wear is, its file, and whether each is this mesh's.
+export const streetPairOf = (wear: number) => streetPair(wear - STREET_WEAR);
+export const streetLodsOf = (wear: number) =>
+	STREET_LODS[streetPairOf(wear)]!();
+export const streetLodsKept = async (m: Mesh): Promise<boolean[]> => {
+	const out: boolean[] = [];
+	for (const wear of STREET_LOD_WEARS) {
+		const { LODS } = await streetLodsOf(wear);
+		// (Told by all of what it was made from: the count a game goes by (see
+		// men.ts coarserWith) is the same for clothes baked again, so it is not
+		// to know whose these are.)
+		const lods = [{ ...LODS, wear: -1 }];
+		const [now] = coarserMadeHere({ ...m, lods }, true, [wear]);
+		out.push(now?.key === LODS.key);
+	}
+	return out;
 };

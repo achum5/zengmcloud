@@ -71,14 +71,10 @@ export const stageShootaround = ({
 		.map(({ p }) => p)
 		.slice(0, 2 * (SHOOTERS + HANDLERS));
 	// (An assistant under each rim, one to a side of the floor - in a
-	// T-shirt, working; the head coach as he is at practice.)
+	// T-shirt and shorts, working; the head coach as he is at practice.)
 	const cast = [
 		coachesOf(team, 0)[0]!,
-		...coachesOf(team, 4, {
-			sleeves: "short",
-			plain: true,
-			trousers: true,
-		}).slice(1),
+		...coachesOf(team, 4, { sleeves: "short", plain: true }).slice(1),
 	];
 	const drills: Drill[] = ([0, 1] as const).map((end) => {
 		const mine = fit.filter((_, i) => i % 2 === end);
@@ -295,9 +291,11 @@ export const stageShootaround = ({
 };
 
 // WHAT THEY PRACTICE IN: the team's reversible practice jersey - its dark
-// side out on some of them, its white on the rest - over a T-shirt or a
-// hooded top, the team's name and his number on it, no name on his back;
-// the team's practice shorts, or his sweats.
+// side out on some of them, its white on the rest - over a T-shirt on most
+// of them, his number on it, no name on his back, and the team's practice
+// shorts: made as his uniform is, hanging on him (see meshBody.ts wearOf).
+// Or, some of them, the team's long-sleeved shooting shirt over it, or
+// tights under his shorts.
 export const practiceDress = (
 	pid: number,
 	seed: string,
@@ -321,8 +319,9 @@ export const practiceDress = (
 	const under = ["#8e9197", "#1e2026", "#f1f1ee", "#5d6168"][
 		Math.floor(rng() * 4)
 	]!;
-	const hood = rng() < 0.3;
-	const sweats = rng() < 0.25;
+	const shirt = rng() < 0.22;
+	const tights = rng() < 0.25;
+	const tee = rng() < 0.75;
 	const shorts = lightness(color) < 0.5 ? color : "#1e2026";
 	const next: Look = {
 		...look,
@@ -332,24 +331,29 @@ export const practiceDress = (
 			trim: jersey,
 			number,
 			numberEdge: number,
+			chest: number,
 			shorts,
 			stripe: shorts,
 		},
-		outfit: {
-			sleeves: hood ? "long" : "short",
-			plain: true,
-			sleeveColor: under,
-			...(sweats ? { trousers: true } : {}),
-		},
+		...(shirt
+			? {
+					outfit: {
+						sleeves: "long",
+						plain: true,
+						over: { top: "shooter", topStyle: "printed" },
+					},
+				}
+			: {}),
 		lastName: "",
 	};
 	delete next.kitArt;
 	delete next.crest;
-	if (sweats && next.gear) {
+	if (next.gear) {
+		const { tee: _tee, tights: _tights, ...own } = next.gear;
 		next.gear = {
-			...next.gear,
-			tights: { legs: "RL", color: shorts },
-			sock: shorts,
+			...own,
+			...(tee && !shirt ? { tee: under } : {}),
+			...(tights ? { tights: { legs: "RL", color: "#17181b" } } : {}),
 		};
 	}
 	return next;

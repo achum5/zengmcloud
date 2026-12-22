@@ -9,7 +9,9 @@ import { toWorker } from "../../../../util/toWorker.ts";
 import type { getTeamDayScene } from "../../../../../worker/util/teamDay.ts";
 import type { Authored } from "../authored.ts";
 import Court3D from "../Court3D.tsx";
-import { loadHead } from "../faces.ts";
+import { type HeadSet, loadHead } from "../faces.ts";
+import { LOOK } from "../gpu/look.ts";
+import { castInTeamCloth, inTeamCloth } from "../realCloth.ts";
 import type { Look } from "../figure.ts";
 import { menAhead } from "../gpu/men.ts";
 import { logoPicture } from "../logoPicture.ts";
@@ -600,18 +602,18 @@ const TeamDayStage = ({
 		[parts, made, room, logo, day, tid, seed],
 	);
 
-	const staged = useMemo(
-		() =>
-			made && (room || !parts.room)
-				? parts.stage({
-						room: room?.room,
-						made,
-						seed: `${tid}|${seed}`,
-						day,
-					})
-				: undefined,
-		[parts, made, room, tid, seed, day],
-	);
+	const staged = useMemo(() => {
+		if (!made || (parts.room && !room)) {
+			return undefined;
+		}
+		const its = parts.stage({
+			room: room?.room,
+			made,
+			seed: `${tid}|${seed}`,
+			day,
+		});
+		return its.cast ? { ...its, cast: castInTeamCloth(its.cast) } : its;
+	}, [parts, made, room, tid, seed, day]);
 
 	const venue = useMemo((): Venue | undefined => {
 		const its = parts.room;
@@ -636,8 +638,8 @@ const TeamDayStage = ({
 						},
 					}
 				: {
-						room: (gl, cam, W, H) =>
-							paintRoomOn(gl, cam, room, style, look, W, H),
+						room: (gl, cam, W, H, _floor, t) =>
+							paintRoomOn(gl, cam, room, style, look, W, H, undefined, t),
 					}),
 			...(water && its.water
 				? {
@@ -657,6 +659,9 @@ const TeamDayStage = ({
 		}
 		const hurt = new Set(made.players.filter((p) => p.hurt).map((p) => p.pid));
 		const court = !!parts.court;
+		const crowd = new Set(
+			staged.cast?.filter((m) => m.extra).map((m) => m.pid),
+		);
 		// (How the team feels that day.)
 		const theirs = dayMood(day);
 		const hurts = hurtMood(theirs);
@@ -675,7 +680,7 @@ const TeamDayStage = ({
 					look: court ? l : bareLook(l),
 					day,
 				});
-				return staged.bare?.includes(pid) ? tubDress(worn) : worn;
+				return staged.bare?.includes(pid) ? tubDress(worn) : inTeamCloth(worn);
 			},
 			...(court
 				? {}
@@ -684,8 +689,22 @@ const TeamDayStage = ({
 							_pid: number,
 							face: FaceConfig | undefined,
 							colors: [string, string, string] | undefined,
-						) => loadHead(bareFace(face), colors),
+							how: { rank: number; signal: AbortSignal; set: HeadSet },
+						) =>
+							loadHead(
+								bareFace(face),
+								colors,
+								false,
+								false,
+								LOOK.head3d,
+								how.rank,
+								how.signal,
+								how.set,
+							),
 					}),
+			// (Everybody but a crowd in it.)
+			leads: (pid) => !crowd.has(pid),
+			headsFirst: true,
 			...(venue ? { venue } : {}),
 			// (On the graphics card, as the game is - see authored.ts.)
 			gpu: true,

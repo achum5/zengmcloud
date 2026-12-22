@@ -34,6 +34,7 @@ const SHOWS = new Set<ScoreBugShow>([
 	"period",
 	"clock",
 	"shotClock",
+	"break",
 	"down",
 	"box",
 	"text",
@@ -52,6 +53,7 @@ const PIECE_NUMBERS = new Set([
 	"rotate",
 	"zoom",
 	"bonusShift",
+	"bonusDrop",
 	"sub",
 	"subWeight",
 	"subRaise",
@@ -63,6 +65,7 @@ const PIECE_STRINGS = new Set([
 	"color",
 	"background",
 	"font",
+	"subFont",
 	"text",
 	"image",
 	"border",
@@ -84,28 +87,43 @@ const PIECE_BOOLEANS = new Set([
 ]);
 const FITS = new Set(["contain", "cover", "fill"]);
 const ORDINALS = new Set(["plain", "sup", "small"]);
-// Whether a piece shows (its `when`), by who's in the bonus.
+// Whether a piece shows (its `when`), by who's in the bonus, whether the
+// shot clock's on and whether a period is (`play`: not between them, not over).
+export type BugState = {
+	away: boolean;
+	home: boolean;
+	shot: boolean;
+	play: boolean;
+};
 const WHENS: Record<
 	NonNullable<ScoreBugPiece["when"]>,
-	(away: boolean, home: boolean) => boolean
+	(now: BugState) => boolean
 > = {
-	noBonus: (away, home) => !away && !home,
-	bonus: (away, home) => away || home,
-	awayBonus: (away) => away,
-	homeBonus: (away, home) => home,
-	bothBonus: (away, home) => away && home,
-	notBothBonus: (away, home) => !away || !home,
+	noBonus: (now) => !now.away && !now.home,
+	bonus: (now) => now.away || now.home,
+	awayBonus: (now) => now.away,
+	homeBonus: (now) => now.home,
+	bothBonus: (now) => now.away && now.home,
+	notBothBonus: (now) => !now.away || !now.home,
+	shotClock: (now) => now.shot,
+	noShotClock: (now) => !now.shot,
+	play: (now) => now.play,
+	break: (now) => !now.play,
 };
 const isWhen = (v: unknown): v is keyof typeof WHENS =>
 	typeof v === "string" && Object.hasOwn(WHENS, v);
-export const whenShows = (
-	when: string | undefined,
-	away: boolean,
-	home: boolean,
-) => !isWhen(when) || WHENS[when](away, home);
+export const whenShows = (when: string | undefined, now: BugState) =>
+	!isWhen(when) || WHENS[when](now);
+// (As a game starts.)
+export const BUG_STATE: BugState = {
+	away: false,
+	home: false,
+	shot: true,
+	play: true,
+};
 
 const MAX_PIECES = 80;
-const MAX_FONTS = 6;
+const MAX_FONTS = 8;
 // (Enough for every school a college file has - 365 in D1.)
 const MAX_TEAM_COLORS = 1000;
 
