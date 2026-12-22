@@ -2551,6 +2551,38 @@ export const recapGamesForDay = async ({
 	return games;
 };
 
+// Some of a season's completed games as recaps read them, from one context,
+// each with its written recap (the News Feed's, on several nights).
+export const recapGamesOf = async ({
+	season,
+	gids,
+	heldBack,
+}: {
+	season: number;
+	gids: ReadonlySet<number>;
+	heldBack?: readonly Game[];
+}): Promise<{ games: RecapGame[]; notes: Map<number, string> }> => {
+	const games: RecapGame[] = [];
+	const notes = new Map<number, string>();
+	if (__SPORT !== "basketball" || gids.size === 0) {
+		return { games, notes };
+	}
+	const ctx = await createAutoRecapContext(season, undefined, false, heldBack);
+	beginRecapBatch();
+	try {
+		for (const game of ctx.allGames) {
+			if (gids.has(game.gid) && game.won && game.lost) {
+				const recapGame = await ctx.buildRecapGame(game, game.day ?? 0);
+				games.push(recapGame);
+				notes.set(game.gid, getAutoRecap(recapGame, { wire: true }));
+			}
+		}
+	} finally {
+		endRecapBatch();
+	}
+	return { games, notes };
+};
+
 export const getAutoRecapsForDay = async ({
 	season,
 	day,

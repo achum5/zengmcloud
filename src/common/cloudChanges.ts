@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1831,
+		date: "2026-12-22",
+		text: "The News Feed is all new: a day at a time, each story told once, the biggest first. The best games, stars hurt or back from a long absence, trades and signings, streaks, award races, clinches, awards and the draft, with your own team's news counting for more. One row of buttons picks a kind of news. The Dashboard's League Headlines are the same stories, and college has all of it too.",
+	},
+	{
 		n: 1830,
 		date: "2026-12-22",
 		text: "The Knicks have their own 3D arena: Madison Square Garden's round bowl, with the bridges hanging over the upper seats, the ring of suites, the wood ceiling fanning out from the middle and its own scoreboard. It shows for New York home games from 2014 on. Its real name is up on the scoreboard once your league has the real Team Info.",

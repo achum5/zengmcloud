@@ -52,6 +52,7 @@ const PAGES = [
 	"injuries",
 	"leaders",
 	"leagueStats",
+	"news",
 	"newTeam",
 	"playerFeats",
 	"playerRatings",

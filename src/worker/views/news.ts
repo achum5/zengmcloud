@@ -6,13 +6,17 @@ import { defineView } from "../util/defineView.ts";
 import { TRADING_CARDS_SHOWN } from "../../common/tradingCardsShown.ts";
 import { idb } from "../db/index.ts";
 import type { FaceConfig } from "facesjs";
+import type { NewsFilter } from "../../common/newsFilters.ts";
+import type { NewsKind } from "../util/leagueNews.ts";
+import { newsFeed, type NewsStory } from "../util/newsFeed.ts";
+import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { formatEventText } from "../util/formatEventText.ts";
 import { feedAboutLeagueEvents } from "../util/socialFeed.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { validateTeam } from "../util/processInputs.ts";
 import { validateSeason } from "../util/processInputs.ts";
 import { team } from "../core/index.ts";
-import { eventGivesAwayLiveGame, getLiveGate } from "../util/liveGameGate.ts";
+import { getLiveGate } from "../util/liveGameGate.ts";
 import { pressTidsOf } from "../util/pressConference.ts";
 import {
 	isCollegeEvent,
@@ -54,24 +58,28 @@ export const schoolTeams = async () => {
 	}[];
 };
 
-const processInputs = (params: RouteParams<"news">) => {
-	const season = validateSeason(params.season);
-	let level: "all" | "normal" | "big";
-	if (params.level === "all") {
-		level = "all";
-	} else if (params.level === "big") {
-		level = "big";
-	} else {
-		level = "normal";
-	}
+// The page's one row of filters: each the kinds of story it has.
+const KINDS: Record<Exclude<NewsFilter, "all">, NewsKind[]> = {
+	games: ["game", "streak", "return", "playoffs"],
+	moves: ["trade", "signing"],
+	rumors: ["rumor"],
+	injuries: ["injury", "return"],
+	standings: ["standings", "streak", "playoffs"],
+	awards: ["award", "race", "retired"],
+	draft: ["draft"],
+	league: ["league", "team"],
+};
 
-	const order: "oldest" | "newest" =
-		params.order === "oldest" ? "oldest" : "newest";
+const processInputs = (params: RouteParams<"news">) => {
+	// (An old link's level of news, "normal" or "big", is every kind.)
+	const filter: NewsFilter =
+		params.level !== undefined && Object.hasOwn(KINDS, params.level)
+			? (params.level as NewsFilter)
+			: "all";
 
 	return {
-		level,
-		order,
-		season,
+		filter,
+		season: validateSeason(params.season),
 		team: validateTeam(
 			params.team,
 			["all", "watch", "college", "college_watch"],
@@ -272,11 +280,116 @@ export const processEvents = async (
 	return eventsWithPlayers;
 };
 
+// A story as the page has it. (Its weight is the feed's own business, and
+// moves a hair with every game its people play.)
+export type NewsItem = Omit<NewsStory, "weight">;
+const toItem = ({ weight, ...story }: NewsStory): NewsItem => story;
+
+const isCollegeNews = (team: ReturnType<typeof processInputs>["team"]) =>
+	team === "college" ||
+	team === "college_watch" ||
+	(typeof team === "number" && isSchoolTid(team));
+
+// A page of the feed (newsFeed.ts), from its newest day or on back from one
+// it has: the page's first, and each "Earlier" after it.
+export const newsPage = async (
+	{ filter, season, team }: ReturnType<typeof processInputs>,
+	before?: number,
+) => {
+	const college = isCollegeNews(team);
+	const sid = shownSchoolSid();
+	// (Nothing that gives away a game still being played live - see
+	// liveGameGate.ts - nor an injury picked up in one.)
+	const current = season === g.get("season");
+	const gate = current ? await getLiveGate() : undefined;
+	const { days, next } = await newsFeed({
+		season,
+		college,
+		tid: typeof team === "number" ? team : undefined,
+		watchPids:
+			team === "watch" || team === "college_watch"
+				? await getWatchPids()
+				: undefined,
+		userTid: college
+			? sid === undefined
+				? undefined
+				: schoolTid(sid)
+			: g.get("userTid"),
+		before,
+		gate,
+		liveShown: current ? await getLiveShown() : undefined,
+		kinds: filter === "all" ? undefined : new Set(KINDS[filter]),
+	});
+
+	// The chatter under each story, when the feed is on: what the league's
+	// accounts said about that trade, that award.
+	let social;
+	if (g.get("socialFeed") && !college) {
+		const eids = new Set(
+			days.flatMap((day) => day.stories.flatMap((s) => s.eid ?? [])),
+		);
+		const textByEid = new Map<number, string>();
+		for (const event of await idb.merged.events.getAll({ season })) {
+			if (eids.has(event.eid)) {
+				const text = await formatEventText(event);
+				textByEid.set(event.eid, text.replaceAll(/<[^>]*>/g, ""));
+			}
+		}
+		social = await feedAboutLeagueEvents({
+			textByEid,
+			season,
+			eids: [...textByEid.keys()],
+		});
+	}
+	return {
+		days: days.map((day) => ({ ...day, stories: day.stories.map(toItem) })),
+		next,
+		social,
+	};
+};
+
+// The dashboard's: the feed's newest few, the biggest of each day.
+const NUM_LATEST = 8;
+const LATEST_A_DAY = 5;
+export const latestHeadlines = async ({
+	college,
+	userTid,
+}: {
+	college: boolean;
+	userTid: number | undefined;
+}) => {
+	const out: (NewsItem & { season: number; date?: string })[] = [];
+	const now = g.get("season");
+	// (A season just under way hasn't many yet.)
+	for (const season of [now, now - 1]) {
+		const { days } = await newsFeed({
+			season,
+			college,
+			userTid,
+			nights: 2,
+			...(season === now
+				? { gate: await getLiveGate(), liveShown: await getLiveShown() }
+				: {}),
+		});
+		for (const { date, stories } of days) {
+			for (const story of stories.slice(0, LATEST_A_DAY)) {
+				if (out.length < NUM_LATEST) {
+					out.push({ ...toItem(story), season, date });
+				}
+			}
+		}
+		if (out.length >= NUM_LATEST) {
+			break;
+		}
+	}
+	return out;
+};
+
 export default defineView({
 	id: "news",
 	processInputs,
 	load: async ({ inputs, updateEvents, prevInputs }) => {
-		const { level, order, season } = inputs;
+		const { filter, season } = inputs;
 		if (
 			updateEvents.has("firstRun") ||
 			updateEvents.has("playerMovement") ||
@@ -284,39 +397,10 @@ export default defineView({
 			updateEvents.has("newPhase") ||
 			updateEvents.has("liveGames") ||
 			prevInputs?.season !== season ||
-			prevInputs?.level !== level ||
-			prevInputs?.team !== inputs.team ||
-			prevInputs?.order !== order
+			prevInputs?.filter !== filter ||
+			prevInputs?.team !== inputs.team
 		) {
-			// (Nothing that gives away a game still being played live - see
-			// liveGameGate.ts.)
-			const gate = season === g.get("season") ? await getLiveGate() : undefined;
-			const liveShown =
-				season === g.get("season") ? await getLiveShown() : undefined;
-			const eventsStored = (await idb.merged.events.getAll({ season })).filter(
-				(event) => !gate || !eventGivesAwayLiveGame(event, gate),
-			);
-			// (And an injury picked up in one.)
-			const eventsAll = liveShown
-				? liveShown.events(eventsStored)
-				: eventsStored;
-
-			if (order === "newest") {
-				eventsAll.reverse();
-			}
-
-			const college =
-				inputs.team === "college" ||
-				inputs.team === "college_watch" ||
-				(typeof inputs.team === "number" && isSchoolTid(inputs.team));
-
-			const events = await processEvents(eventsAll, {
-				college,
-				level,
-				tid: typeof inputs.team === "number" ? inputs.team : undefined,
-				watchOnly: inputs.team === "watch" || inputs.team === "college_watch",
-			});
-
+			const college = isCollegeNews(inputs.team);
 			const teams = college
 				? await schoolTeams()
 				: (
@@ -327,6 +411,7 @@ export default defineView({
 								"jersey",
 								"imgURL",
 								"imgURLSmall",
+								"name",
 								"region",
 							],
 							season,
@@ -334,31 +419,13 @@ export default defineView({
 						})
 					).map((t) => t.seasonAttrs);
 
-			// The chatter under each story, when the feed is on: what the league's
-			// accounts said about that trade, that injury, that award.
-			let social;
-			if (g.get("socialFeed") && !college) {
-				social = await feedAboutLeagueEvents({
-					textByEid: new Map(
-						events.map((event) => [
-							event.eid,
-							event.text.replaceAll(/<[^>]*>/g, ""),
-						]),
-					),
-					season,
-					eids: events.map((event) => event.eid),
-				});
-			}
-
 			return {
+				...(await newsPage(inputs)),
 				college,
-				events,
-				level,
-				order,
+				filter,
 				season,
 				team: inputs.team,
 				teams,
-				social,
 			};
 		}
 	},

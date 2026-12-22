@@ -60,13 +60,14 @@ const LeagueDashboard = ({
 	cash,
 	conf,
 	confOrAllTeams,
-	events,
+	headlines,
 	leagueLeaders,
 	lost,
 	maxPlayoffSeed,
 	maxPlayoffSeedNoPlayIn,
 	messages,
 	name,
+	newsAt,
 	numGamesToWinSeries,
 	numPlayersOnCourt,
 	otl,
@@ -335,9 +336,11 @@ const LeagueDashboard = ({
 						</div>
 					) : null}
 					<Headlines
-						events={events}
+						key={tid}
+						college={!!collegeDash}
+						headlines={headlines}
 						href={links.news}
-						season={season}
+						newsAt={newsAt}
 						teams={teams}
 						tid={tid}
 					/>
