@@ -158,6 +158,7 @@ import {
 	moveAnim,
 	moveWith,
 	moveFloor,
+	pose,
 	poseNow,
 	posed,
 	shortLift,
@@ -173,6 +174,7 @@ import {
 	shotWith,
 	styledRun,
 	styledStance,
+	styleUnit,
 	headOf,
 	skeleton,
 	SLIDE_NARROW,
@@ -213,6 +215,21 @@ import {
 import { stagingBeat } from "./stagingTick.ts";
 import { type Moved, movedAt, type Moves } from "./moves/read.ts";
 import { trunkOf } from "./moves/retarget.ts";
+import {
+	bearing,
+	bearingAWhile,
+	bearingOwn,
+	LEG,
+	OWN,
+	PATH_AT,
+	SAYS,
+	stoodAt,
+	tellFoot,
+	tellLow,
+	tellPath,
+	TOLD,
+	WHILE,
+} from "./moves/bearing.ts";
 import {
 	type Guard,
 	handOn,
@@ -285,6 +302,9 @@ export type PlayerState = {
 	// And how high his hips ride over them (a typical man's), and how much
 	// of that is so - see ridingOf.
 	ride?: readonly [number, number];
+	// How he carries himself going the way he goes, as men on film do, and
+	// how much of him that is (see bearsAt).
+	goes?: Bears;
 	// Backpedalling at a pace, how far up out of the backpedal's crouch he
 	// comes (0 to 1 - see BACK_UP).
 	upright?: number;
@@ -320,6 +340,9 @@ export type PlayerState = {
 	// with how hard he is speeding up, pulling up and turning (see tipAt),
 	// and rocked back off a man he has just come together with (joltAt).
 	over?: [number, number];
+	// (Of that, how much is for how hard he goes - see tipAt: the way men on
+	// film lean has it in it already, see `goes`.)
+	tip?: readonly [number, number];
 	// Up against a man of theirs, his weight on him (see press.ts, pressAt):
 	// the way to him across the floor, as long as how much he is (0 to 1).
 	against?: readonly [number, number];
@@ -9412,10 +9435,23 @@ const plainNow = (tl: CourtTimeline, pid: number, t: number): PlayerState => {
 		// - see feetUp - not his hips dropped to where those put them in a
 		// frame as he leaves the floor, a foot left hanging under him
 		// dropped with them; and back into it as fast, coming down.)
+		const bears = aloft || feet.up ? undefined : bearsAt(tl, tr, t, st);
+		if (bears) {
+			st = { ...st, goes: bears };
+		}
 		const ride =
 			aloft && !feet.up
 				? undefined
-				: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
+				: bears
+					? borneRide(
+							bears,
+							feet.ease ?? 0,
+							// (All of him going so: none of it a stride's.)
+							bears.w >= 1
+								? undefined
+								: ridingOf(st, feet.ease ?? 0, feet.duty, pace),
+						)
+					: ridingOf(st, feet.ease ?? 0, feet.duty, pace);
 		if (ride) {
 			st = {
 				...st,
@@ -9699,6 +9735,342 @@ const ridingOf = (
 		return undefined;
 	}
 	return [(hips + up) / w - sunk(st.over), w * ease];
+};
+// HOW HE CARRIES HIMSELF AS HE GOES, as NBA men on film do (see
+// moves/bearing.ts): on steps of his own in any of these, told his path and
+// his steps, the rest of him is what theirs was - not a picture of a walk, a
+// jog, a slide. `w`: how much of him is, easing out of something else he was
+// at, or into it.
+export type Bears = { q: Pose; hips: number; w: number };
+const BEARS = new Set<AnimName>([
+	"walk",
+	"jog",
+	"run",
+	"sprint",
+	"drift",
+	"back",
+	"backWalk",
+	"sideStep",
+	"slide",
+	"shuffle",
+	"dribble",
+	"dribbleWalk",
+]);
+// (Of those, down in his stance as he goes, LOW_DOWN below the middle of
+// men going as fast - in .3 of a foot, as all he is told of how low he is; his own way of it, LOW_OWN of how low that has him; and up
+// and down a little as he goes, LOW_WHILE. Film: men sliding .26 below it on
+// the middle, one in ten 1.2 below; backpedalling, right on it; a man's own
+// ups and downs over a stretch .25 to .35.)
+const BEARS_LOW = new Set<AnimName>(["slide", "shuffle"]);
+const LOW_DOWN = 0.6;
+const LOW_OWN = 0.45;
+const LOW_WHILE = 0.6;
+// (His arms his own to swing: no ball in them, or on its way in or out.)
+const armsFree = (x: {
+	dribble?: number;
+	holding?: boolean;
+	held?: unknown;
+	grip?: number;
+	catching?: number;
+}): boolean =>
+	x.dribble === undefined &&
+	!x.holding &&
+	!x.held &&
+	x.grip === undefined &&
+	!x.catching;
+// (With the ball: his arms his move's, the rest of him as men go.)
+const BORNE_KEYS = [
+	"legs",
+	"lean",
+	"twist",
+	"tilt",
+	"hipN",
+	"kneeN",
+	"hipF",
+	"kneeF",
+	"wide",
+	"wideN",
+	"wideF",
+	"spinN",
+	"spinF",
+	"footN",
+	"footF",
+	"toe",
+	"toeN",
+	"toeF",
+	"plant",
+] as const satisfies readonly (keyof Pose)[];
+const borneUnder = (q: Pose, borne: Pose): Pose => {
+	const out = { ...q };
+	for (const k of BORNE_KEYS) {
+		out[k] = borne[k];
+	}
+	return out;
+};
+// (His own way of it, the same all game - and what he does of his own as he
+// goes, from one while to the next: each as men on film were.)
+type OwnBearing = {
+	way: Float32Array;
+	while: number;
+	was: Float32Array;
+	next: Float32Array;
+	now: Float32Array;
+	low: [number, number, number];
+};
+const ownBearings = new Map<number, OwnBearing>();
+const awhile = (pid: number, i: number): Float32Array =>
+	bearingAWhile((k) => styleUnit(pid + 0.37 * i, 110 + k));
+const lowAwhile = (pid: number, i: number): number =>
+	LOW_WHILE *
+	(styleUnit(pid + 0.37 * i, 130) + styleUnit(pid + 0.37 * i, 131) - 1);
+const ownBearing = (pid: number, t: number): OwnBearing => {
+	const i = Math.floor(t / WHILE);
+	let own = ownBearings.get(pid);
+	if (!own) {
+		own = {
+			way: bearingOwn((k) => styleUnit(pid, 90 + k)),
+			while: i,
+			was: awhile(pid, i),
+			next: awhile(pid, i + 1),
+			now: new Float32Array(OWN),
+			low: [lowAwhile(pid, i), lowAwhile(pid, i + 1), 0],
+		};
+		ownBearings.set(pid, own);
+	} else if (own.while !== i) {
+		own.was = own.while === i - 1 ? own.next : awhile(pid, i);
+		own.next = awhile(pid, i + 1);
+		own.low[0] = lowAwhile(pid, i);
+		own.low[1] = lowAwhile(pid, i + 1);
+		own.while = i;
+	}
+	const u = t / WHILE - i;
+	const e = u * u * (3 - 2 * u);
+	for (let k = 0; k < OWN; k++) {
+		own.now[k] = own.way[k]! + own.was[k]! + (own.next[k]! - own.was[k]!) * e;
+	}
+	own.low[2] = own.low[0] + (own.low[1] - own.low[0]) * e;
+	return own;
+};
+const BEAR_TOLD = new Float64Array(TOLD);
+const BEAR_SAYS = new Float32Array(SAYS.length);
+// (Film's men's ankles, a man with legs LEG long - see bearing.ts.)
+const FILM_ANKLE = 0.3;
+// A point on the floor from where he was at `at`, forward and to his left of
+// the way he faced then.
+const fromHim = (
+	tl: CourtTimeline,
+	tr: Track,
+	at: number,
+	x: number,
+	y: number,
+): [number, number] => {
+	whereAt(tr, at);
+	const hx = wX;
+	const hy = wY;
+	const a = yawAt(tl, tr, at);
+	return offHim(x - hx, y - hy, Math.cos(a), Math.sin(a));
+};
+const offHim = (
+	dx: number,
+	dy: number,
+	c: number,
+	s: number,
+): [number, number] => [dx * c + dy * s, dx * s - dy * c];
+// Where a foot is at `t`, on its way between its steps or down on one (x, y,
+// the way it points), and how far through its round it is (see stoodAt).
+const BEAR_STEP = new Float64Array(4);
+const stepAt = (steps: readonly FootStep[], t: number): void => {
+	const i = Math.max(0, lastT0(steps, t));
+	const a = steps[i]!;
+	const b = steps[i + 1];
+	if (!b || t <= a.t1) {
+		BEAR_STEP[0] = a.x;
+		BEAR_STEP[1] = a.y;
+		BEAR_STEP[2] = a.yaw;
+		BEAR_STEP[3] = stoodAt(
+			t < a.t0 ? 9 : (t - a.t0) / 1000,
+			!b || !Number.isFinite(a.t1) ? 9 : (a.t1 - t) / 1000,
+		);
+		return;
+	}
+	const u = clamp01((t - a.t1) / Math.max(1, b.t0 - a.t1));
+	const e = u * u * (3 - 2 * u);
+	BEAR_STEP[0] = a.x + (b.x - a.x) * e;
+	BEAR_STEP[1] = a.y + (b.y - a.y) * e;
+	BEAR_STEP[2] = a.yaw + wrapAngle(b.yaw - a.yaw) * e;
+	BEAR_STEP[3] = 1 + u;
+};
+// (His path either side of now, no further than he has been on the floor and
+// not across a cut: BEAR_SPOTS spots, twice BEAR_SPOT ms apart, a stretch
+// between two of them round each of PATH_AT's moments - none told from less
+// than BEAR_LEAST ms of it.)
+const BEAR_SPOTS = PATH_AT.length + 1;
+const BEAR_SPOT = 400 / 6;
+const BEAR_LEAST = 20;
+const BEAR_PATH = new Float64Array(BEAR_SPOTS * 3);
+const bearsAt = (
+	tl: CourtTimeline,
+	tr: Track,
+	t: number,
+	st: PlayerState,
+): Bears | undefined => {
+	if (plain) {
+		return undefined;
+	}
+	let w = 0;
+	let low = 0;
+	for (const [m, share] of easedOutOf(st)) {
+		if (BEARS.has(m.anim)) {
+			w += share;
+			low += BEARS_LOW.has(m.anim) ? share : 0;
+		}
+	}
+	const under =
+		st.stride && st.stride.w > 0 && BEARS.has(st.stride.anim) ? 1 : 0;
+	if (w <= 0 && !under) {
+		return undefined;
+	}
+	const plan = footPlanOf(tl, tr);
+	const k = plan ? lastT0(plan.spans, t) : -1;
+	const own = tl.gaits?.get(tr.pid);
+	if (!plan || !own || k < 0) {
+		return undefined;
+	}
+	const body = ownBody(own.inches);
+	const size = (body.thigh + body.shin) / LEG;
+	const told = BEAR_TOLD;
+	const yaw = yawAt(tl, tr, t);
+	const c = Math.cos(yaw);
+	const s = Math.sin(yaw);
+	whereAt(tr, t);
+	const hereX = wX;
+	const hereY = wY;
+	let from = -Infinity;
+	let to = Infinity;
+	for (const x of tl.cuts) {
+		if (x <= t) {
+			from = Math.max(from, x);
+		} else {
+			to = Math.min(to, x);
+		}
+	}
+	const si = lastFirst(tr.shown, t);
+	if (si >= 0) {
+		from = Math.max(from, tr.shown[si]![0]);
+		to = Math.min(to, tr.shown[si + 1]?.[0] ?? Infinity);
+	}
+	// (His way from each spot to the next, out from now either way: past the
+	// ends of it, as it was there.)
+	for (let i = 0; i < BEAR_SPOTS; i++) {
+		const at = Math.max(
+			Math.min(from, t),
+			Math.min(Math.max(to - 1, t), t + BEAR_SPOT * (2 * i - BEAR_SPOTS + 1)),
+		);
+		whereAt(tr, at);
+		BEAR_PATH[i * 3] = at;
+		BEAR_PATH[i * 3 + 1] = wX;
+		BEAR_PATH[i * 3 + 2] = wY;
+	}
+	let vx = 0;
+	let vy = 0;
+	let nowX = 0;
+	let nowY = 0;
+	for (let n = 0; n < PATH_AT.length; n++) {
+		// (Now; then back from it; then on from it.)
+		const i = n <= 2 ? 2 - n : n;
+		if (n === 3) {
+			vx = nowX;
+			vy = nowY;
+		}
+		const ms = BEAR_PATH[i * 3 + 3]! - BEAR_PATH[i * 3]!;
+		if (ms > BEAR_LEAST) {
+			const x = ((BEAR_PATH[i * 3 + 4]! - BEAR_PATH[i * 3 + 1]!) * 1000) / ms;
+			const y = ((BEAR_PATH[i * 3 + 5]! - BEAR_PATH[i * 3 + 2]!) * 1000) / ms;
+			if (Math.hypot(x, y) < TIP_JUMP) {
+				vx = x;
+				vy = y;
+			}
+		}
+		if (n === 0) {
+			nowX = vx;
+			nowY = vy;
+		}
+		tellPath(
+			told,
+			i,
+			vx * c + vy * s,
+			vx * s - vy * c,
+			i === 2
+				? 0
+				: wrapAngle(
+						yaw -
+							yawAt(
+								tl,
+								tr,
+								Math.max(
+									Math.min(from, t),
+									Math.min(Math.max(to - 1, t), t + PATH_AT[i]!),
+								),
+							),
+					),
+			size,
+		);
+	}
+	const ago = Math.max(Math.min(from, t), t + PATH_AT[0]);
+	const on = Math.min(Math.max(to - 1, t), t + PATH_AT[4]);
+	const feet = stepsIn(tl, tr, plan, k, on);
+	for (const foot of [0, 1] as const) {
+		const mine = feet[foot];
+		if (mine.length === 0) {
+			return undefined;
+		}
+		stepAt(mine, ago);
+		const came = fromHim(tl, tr, ago, BEAR_STEP[0]!, BEAR_STEP[1]!);
+		stepAt(mine, on);
+		const goes = fromHim(tl, tr, on, BEAR_STEP[0]!, BEAR_STEP[1]!);
+		stepAt(mine, t);
+		tellFoot(
+			told,
+			foot,
+			BEAR_STEP[3]!,
+			offHim(BEAR_STEP[0]! - hereX, BEAR_STEP[1]! - hereY, c, s),
+			came,
+			goes,
+			wrapAngle(yaw - BEAR_STEP[2]!),
+			size,
+		);
+	}
+	const his = ownBearing(tr.pid, t);
+	tellLow(
+		told,
+		his.low[2] -
+			LOW_DOWN * (w > 0 ? low / w : 0) -
+			LOW_OWN * (st.style ?? RUN_STYLE_MID).low,
+	);
+	const says = BEAR_SAYS;
+	bearing(told, his.now, says);
+	const q = pose({ plant: 0 });
+	for (let i = 0; i < SAYS.length - 1; i++) {
+		q[SAYS[i] as keyof Pose] = says[i]!;
+	}
+	return {
+		q,
+		hips:
+			TYPICAL.ankleH +
+			((says[SAYS.length - 1]! - FILM_ANKLE) * (TYPICAL.thigh + TYPICAL.shin)) /
+				LEG,
+		w,
+	};
+};
+// (How high his hips ride: as men's do going so, as much as he goes as they
+// do - and as much of the rest of him as rides on a stride's.)
+const borneRide = (
+	bears: Bears,
+	ease: number,
+	ride: [number, number] | undefined,
+): [number, number] | undefined => {
+	const w = bears.w * ease;
+	return w <= 0 ? ride : [bears.hips, Math.max(w, ride?.[1] ?? 0)];
 };
 // HOW FAR DOWN IN HIS LEGS (feet, a typical man's) for all of him tipped
 // over his feet (see tipAt) - pulling up, SINK_BRAKE a degree he is tipped
@@ -11238,6 +11610,9 @@ const playerAt = (
 	}
 	if (over) {
 		out.over = over;
+	}
+	if (tip) {
+		out.tip = [tip[0] * up, tip[1] * up];
 	}
 	if (chest) {
 		const k = chest[1]! * up;
@@ -13540,18 +13915,26 @@ const STRIDE_LEGS: (keyof Pose)[] = [
 	"toeF",
 ];
 // A pose with its legs on a stride (see Stride).
-const strode = (q: Pose, s: Stride | undefined, clock?: LegClock): Pose => {
+const strode = (
+	q: Pose,
+	s: Stride | undefined,
+	clock?: LegClock,
+	bears?: Bears,
+): Pose => {
 	if (!s || s.w <= 0) {
 		return q;
 	}
-	const legs = shortSteps(
-		legsOnClock(poseNow(s.anim, s.phase), s.anim, s.phase, clock),
-		s.anim,
-		s.len,
-		s.phase,
-		0,
-		clock,
-	);
+	const legs =
+		bears && BEARS.has(s.anim)
+			? bears.q
+			: shortSteps(
+					legsOnClock(poseNow(s.anim, s.phase), s.anim, s.phase, clock),
+					s.anim,
+					s.len,
+					s.phase,
+					0,
+					clock,
+				);
 	const out = { ...q };
 	for (const k of STRIDE_LEGS) {
 		out[k] = q[k] + (legs[k] - q[k]) * s.w;
@@ -13572,7 +13955,52 @@ const blendPose = (
 	floor = false,
 	// (Each leg on its own steps - see LegClock.)
 	clock?: LegClock,
+	bears?: Bears,
 ): Pose => {
+	const own = blendOwn(f, style, ownW, pid, clock, bears);
+	const g = f.from;
+	if (!g || (g.w <= 0 && (g.arms ?? 0) <= 0)) {
+		return own;
+	}
+	// (What he eases out of, worked out once: each blend eases out of the
+	// one before, and that out of the one before it - asked for twice at
+	// each, a man going from move to move every tenth of a second worked
+	// out the ones before twice, four times, eight - tens of milliseconds
+	// in a frame.)
+	const was = blendPose(g, style, ownW, pid, floor, clock, bears);
+	const eased = easedFrom(own, was, g.w, g.arms);
+	// (Itself still settling out of a run, his feet stepping into it, as he
+	// went on into something else: from there - as he was - not from the two
+	// eased together, both feet slid over to it in a frame. A foot still
+	// waiting its turn then, where it was on the floor then - see slipped.)
+	if (
+		g.w > 0 &&
+		g.w < 1 &&
+		(g.step === true || (!g.paced && stepsOver(g.anim, f.anim))) &&
+		!(bears && BEARS.has(g.anim) && BEARS.has(f.anim))
+	) {
+		const ref = standRef(f);
+		const p = settleStep(eased, own, was, 1 - g.w, ref, floor);
+		if (!f.slip) {
+			return p;
+		}
+		const legs = settleLegs(own, was, 1 - g.w, ref, floor);
+		return slipped(p, f.slip, 1 - legs.n.on, 1 - legs.f.on, f.turns ?? [0, 0]);
+	}
+	return eased;
+};
+const blendOwn = (
+	f: Blend,
+	style: RunStyle | undefined,
+	ownW: number,
+	pid: number | undefined,
+	clock: LegClock | undefined,
+	bears: Bears | undefined,
+): Pose => {
+	const borne = bears && BEARS.has(f.anim) ? bears.q : undefined;
+	if (borne && armsFree(f)) {
+		return targetHands(borne, f.anim, f.target);
+	}
 	// (Drawn the other way round, his right leg's picture is his left.)
 	const legClock = f.mirror && clock ? ([clock[1], clock[0]] as const) : clock;
 	const posedAs0 = posed(
@@ -13605,7 +14033,7 @@ const blendPose = (
 		ownW,
 		legClock,
 	);
-	const m0 = strode(f.mirror ? mirror(short) : short, f.stride, clock);
+	const m0 = strode(f.mirror ? mirror(short) : short, f.stride, clock, bears);
 	const m1 = style ? styledRun(m0, f.anim, style) : m0;
 	const m = targetHands(
 		swingsFree(f.anim) ? dribbleOver(m1, f) : m1,
@@ -13620,35 +14048,7 @@ const blendPose = (
 	const own = style
 		? styledStance(own1, f.anim, style, f.dribble !== undefined || !!f.held)
 		: own1;
-	const g = f.from;
-	if (!g || (g.w <= 0 && (g.arms ?? 0) <= 0)) {
-		return own;
-	}
-	// (What he eases out of, worked out once: each blend eases out of the
-	// one before, and that out of the one before it - asked for twice at
-	// each, a man going from move to move every tenth of a second worked
-	// out the ones before twice, four times, eight - tens of milliseconds
-	// in a frame.)
-	const was = blendPose(g, style, ownW, pid, floor, clock);
-	const eased = easedFrom(own, was, g.w, g.arms);
-	// (Itself still settling out of a run, his feet stepping into it, as he
-	// went on into something else: from there - as he was - not from the two
-	// eased together, both feet slid over to it in a frame. A foot still
-	// waiting its turn then, where it was on the floor then - see slipped.)
-	if (
-		g.w > 0 &&
-		g.w < 1 &&
-		(g.step === true || (!g.paced && stepsOver(g.anim, f.anim)))
-	) {
-		const ref = standRef(f);
-		const p = settleStep(eased, own, was, 1 - g.w, ref, floor);
-		if (!f.slip) {
-			return p;
-		}
-		const legs = settleLegs(own, was, 1 - g.w, ref, floor);
-		return slipped(p, f.slip, 1 - legs.n.on, 1 - legs.f.on, f.turns ?? [0, 0]);
-	}
-	return eased;
+	return borne ? borneUnder(own, borne) : own;
 };
 // A pose `q` part the way back to what he was (`was`): `w` of the way - his
 // arms and shoulders, `arms` of it, if they go on their own time. Any
@@ -15178,11 +15578,15 @@ const ownPoseOf = (st: PlayerState): Posed => {
 				: {}),
 		};
 	}) as [FootAt, FootAt];
-	const h = hipsOver(
+	const h0 = hipsOver(
 		q,
 		feetAt,
 		st.ride ? (HIPS_RUN[st.anim] ?? 0) * clamp01(st.ride[1]) : 0,
 	);
+	const h =
+		st.goes && st.goes.w > 0
+			? { ...h0, legs: h0.legs + (st.goes.q.legs - h0.legs) * st.goes.w }
+			: h0;
 	return headKept(
 		{
 			...h,
@@ -15346,8 +15750,11 @@ const humane = (p: Pose): Pose =>
 				shN: softMin(p.shN, SHOULDER_BACK),
 				shF: softMin(p.shF, SHOULDER_BACK),
 			};
-const poseFor = (st: PlayerState): Pose => {
-	const style = st.style ?? runStyleOf(st.pid);
+const ownMove = (st: PlayerState, style: RunStyle, ownW: number): Pose => {
+	const borne = st.goes && BEARS.has(st.anim) ? st.goes.q : undefined;
+	if (borne && armsFree(st)) {
+		return targetHands(borne, st.anim, st.target);
+	}
 	// (Drawn the other way round, his right leg's picture is his left.)
 	const clock =
 		st.mirror && st.clock ? ([st.clock[1], st.clock[0]] as const) : st.clock;
@@ -15382,8 +15789,6 @@ const poseFor = (st: PlayerState): Pose => {
 		st.phase,
 		st.pid,
 	);
-	// (On steps of his own as far as his hips ride them - see ridingOf.)
-	const ownW = st.ride ? clamp01(st.ride[1]) : 0;
 	const short = shortSteps(
 		st.z > 0 ? own : legsKept(own, st),
 		st.anim,
@@ -15394,7 +15799,7 @@ const poseFor = (st: PlayerState): Pose => {
 	);
 	// (And his hand on the ball, dribbling on it - see dribbleOver.)
 	const m1 = styledRun(
-		strode(st.mirror ? mirror(short) : short, st.stride, st.clock),
+		strode(st.mirror ? mirror(short) : short, st.stride, st.clock, st.goes),
 		st.anim,
 		style,
 	);
@@ -15418,18 +15823,31 @@ const poseFor = (st: PlayerState): Pose => {
 		style,
 		st.dribble !== undefined || st.holding === true || st.grip !== undefined,
 	);
+	return borne ? borneUnder(q, borne) : q;
+};
+const poseFor = (st: PlayerState): Pose => {
+	const style = st.style ?? runStyleOf(st.pid);
+	// (On steps of his own as far as his hips ride them - see ridingOf.)
+	const ownW = st.ride ? clamp01(st.ride[1]) : 0;
+	const q = ownMove(st, style, ownW);
+	// (How much of him is as men on film are, going so: how he leans and
+	// turns has how hard he goes in it already.)
+	const borne = st.goes?.w ?? 0;
 	const f = st.from;
 	const qc = st.catching ? caughtArms(q, st.catching) : q;
 	// (What he eases out of, worked out once for both that ask - see
 	// blendPose.)
 	const from =
 		f && (f.w > 0 || (f.arms ?? 0) > 0)
-			? blendPose(f, style, ownW, st.pid, !st.feet, st.clock)
+			? blendPose(f, style, ownW, st.pid, !st.feet, st.clock, st.goes)
 			: undefined;
 	const blended = from ? easedFrom(qc, from, f!.w, f!.arms) : qc;
 	// (Backpedalling at a pace, up out of its crouch - see BACK_UP.)
 	const eased = st.upright
-		? { ...blended, lean: blended.lean - BACK_LEAN_OFF * st.upright * ownW }
+		? {
+				...blended,
+				lean: blended.lean - BACK_LEAN_OFF * st.upright * ownW * (1 - borne),
+			}
 		: blended;
 	const fw = f && f.w > 0 ? f.w : 0;
 	const ground = groundedAt(st.z);
@@ -15443,6 +15861,7 @@ const poseFor = (st: PlayerState): Pose => {
 		fw < 1 &&
 		ground > 0 &&
 		(f!.step === true || (!f!.paced && stepsOver(f!.anim, st.anim))) &&
+		!(st.goes && BEARS.has(f!.anim) && BEARS.has(st.anim)) &&
 		!(st.feet && (SETTLE_FROM.has(f!.anim) || (f!.stride?.w ?? 0) > 0))
 			? from
 			: undefined;
@@ -15458,7 +15877,9 @@ const poseFor = (st: PlayerState): Pose => {
 	// (Easing out of the last move, out of how hard he was going at it then
 	// too.)
 	const drive =
-		(st.drive ?? 0) + ((fw > 0 ? (f!.drive ?? 0) : 0) - (st.drive ?? 0)) * fw;
+		((st.drive ?? 0) +
+			((fw > 0 ? (f!.drive ?? 0) : 0) - (st.drive ?? 0)) * fw) *
+		(1 - borne);
 	if (drive) {
 		p = driven(
 			p,
@@ -15467,23 +15888,34 @@ const poseFor = (st: PlayerState): Pose => {
 			steps ? [steps.n.up * ground, steps.f.up * ground] : undefined,
 		);
 	}
-	const bank = blendedBank(st.bank, f);
+	const bank = blendedBank(st.bank, f) * (1 - borne);
 	if (bank) {
 		p = banked(p, bank);
 	}
 	if ((st.over || st.chest) && !plain) {
 		const [ahead, aside] = st.over ?? NOT_OVER;
 		const [on, by, k] = st.chest ?? NOT_OVER;
-		const sway = k > 0 ? swayOf(st.feet) * k : 0;
+		const sway = k > 0 ? swayOf(st.feet) * k * (1 - borne) : 0;
 		// (His chest where the load on him has it, not where `drive` and
-		// `bank` would: those his arms, his knees and his shoulders' turn.)
+		// `bank` would: those his arms, his knees and his shoulders' turn.
+		// Borne as men on film are, that has all of it: what all of him tips
+		// over his feet for it is taken off.)
 		const lean = p.lean - k * driveLean(drive);
+		const [tipOn, tipBy] = st.tip ?? NOT_OVER;
 		p = {
 			...p,
 			pitch: p.pitch + ahead,
 			roll: p.roll + aside + SWAY_HIPS * sway,
-			lean: lean + chestOut(lean + p.pitch + ahead, on),
-			tilt: p.tilt + by + (SWAY - SWAY_HIPS) * sway - k * BANK_TILT * bank,
+			lean:
+				lean +
+				chestOut(lean + p.pitch + ahead, on) * (1 - borne) -
+				tipOn * borne,
+			tilt:
+				p.tilt +
+				by * (1 - borne) -
+				tipBy * borne +
+				(SWAY - SWAY_HIPS) * sway -
+				k * BANK_TILT * bank,
 		};
 	}
 	// His legs turned under him - and turning on the spot, a leg each (see
