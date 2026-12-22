@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
+import { LID_SAMPLES } from "./faceRest.ts";
 import {
 	FACE_AT_REST,
 	type FaceRig,
-	LID_SAMPLES,
 	RIG,
 	RIG_GLSL,
 	RIG_MOUTH_GLSL,

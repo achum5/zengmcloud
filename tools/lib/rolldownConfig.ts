@@ -6,6 +6,7 @@ import { jsonUrlsDefine, type JsonHashes } from "./jsonUrls.ts";
 // @ts-expect-error
 import blacklist from "rollup-plugin-blacklist";
 import { visualizer } from "rollup-plugin-visualizer";
+import { headsMade } from "./rolldownPlugins/headsMade.ts";
 import { keepOut } from "./rolldownPlugins/keepOut.ts";
 import { loopsApart } from "./rolldownPlugins/loopsApart.ts";
 import { modulepreload } from "./rolldownPlugins/modulepreload.ts";
@@ -89,6 +90,9 @@ export const rolldownConfig = (
 	if (name === "collegeSim") {
 		plugins.push(keepOut(name, SIM_ONLY));
 	}
+	if (name === "heads") {
+		plugins.push(headsMade());
+	}
 
 	if (envOptions.nodeEnv === "development") {
 		plugins.push(
@@ -156,7 +160,7 @@ export const rolldownConfig = (
 		},
 		platform: "browser",
 		experimental: {
-			// (For loopsApart.)
+			// (For loopsApart and headsMade.)
 			nativeMagicString: true,
 		},
 		plugins,
