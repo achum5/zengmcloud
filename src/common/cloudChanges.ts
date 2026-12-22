@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1808,
+		date: "2026-12-22",
+		text: "Daily Schedule cards are shorter: the spread is up by the game's time or Final, and a final's Story button is on the team colors with the score. Tap a final's headline to read its recap.",
+	},
+	{
 		n: 1807,
 		date: "2026-12-22",
 		text: "In 3D games, the signs inside Boston's, Cleveland's and Charlotte's arenas show the arena's real name when the league has real team info. Boston's scoreboard also has its name sign on top now, as the real one does.",

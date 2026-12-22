@@ -751,6 +751,7 @@ const DailySchedule = ({
 					{card ? (
 						<HubFinalGame
 							game={game}
+							note={game.note}
 							story={storyOf.get(game.gid)}
 							onStory={
 								storyGids.has(game.gid)
