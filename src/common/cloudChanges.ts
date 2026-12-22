@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1739,
+		date: "2026-12-22",
+		text: "3D games have alley-oops that are laid in, not only dunked: the man goes up with both hands over his head, catches the lob up by the rim and lays it in with one hand before he comes down. They come about as often as in the NBA, three in every four games.",
+	},
+	{
 		n: 1738,
 		date: "2026-12-22",
 		text: "The gear editor (Customize Player and Team Gear) is much quicker to use. The player stays on screen while you change his gear, the pieces are split into Top, Legs and Feet, and picking one zooms in on it. Auto now says what he's wearing, colors are picked from swatches, and there's a Save button right there.",

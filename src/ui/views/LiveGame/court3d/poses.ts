@@ -3534,6 +3534,80 @@ const ARMS_FLOAT_KICK: FinishRow[] = [
 	],
 	...ARMS_DOWN.filter(([t]) => t >= 0.86),
 ];
+// OFF A LOB, caught up in the air and laid straight in (NBA, 40 alley-oop
+// layups in SportVU: the ball met 10.0 ft up, given with a tenth of a foot,
+// gone again 0.2 s on from as high, the middle half 9.6 to 10.6): both hands
+// thrown up over his head as he leaves the floor, up there for it as it
+// comes; it is taken in the two of them, and - never brought down to his
+// chest - the left comes off it as the right carries it on up to the glass.
+// (`free`: how far off it his left is - see holdBall.) Up longer than a
+// layup: let go at 0.65 (see laidIn in learned/lobs.ts).
+const ARMS_LOBBED: FinishRow[] = [
+	[0, { shN: 30, elN: 84, abN: 12, shF: 34, elF: 86, abF: 10 }],
+	[0.12, { shN: 58, elN: 92, abN: 12, shF: 60, elF: 94, abF: 10 }],
+	[0.24, { shN: 116, elN: 62, abN: 8, shF: 114, elF: 64, abF: 8 }],
+	[0.34, { shN: 152, elN: 26, abN: 4, wrN: 8, shF: 148, elF: 30, abF: 4 }],
+	[
+		0.46,
+		{ shN: 162, elN: 12, abN: 2, wrN: 12, shF: 158, elF: 16, abF: 2, free: 0 },
+	],
+	[
+		0.53,
+		{
+			shN: 160,
+			elN: 18,
+			abN: 0,
+			wrN: 24,
+			shF: 152,
+			elF: 26,
+			abF: 4,
+			free: 0.1,
+		},
+	],
+	[
+		0.59,
+		{
+			shN: 164,
+			elN: 12,
+			abN: -4,
+			wrN: 16,
+			shF: 138,
+			elF: 44,
+			abF: 10,
+			free: 0.55,
+			tuck: 0.4,
+		},
+	],
+	[
+		0.65,
+		{
+			shN: 168,
+			elN: 4,
+			abN: -6,
+			wrN: -8,
+			shF: 120,
+			elF: 54,
+			abF: 14,
+			free: 1,
+			tuck: 0.4,
+		},
+	],
+	[
+		0.73,
+		{
+			shN: 162,
+			elN: 8,
+			abN: -2,
+			wrN: -46,
+			shF: 88,
+			elF: 54,
+			abF: 12,
+			free: 1,
+			tuck: 0.4,
+		},
+	],
+	...ARMS_DOWN,
+];
 const rowAt = (rows: FinishRow[], u: number, k: keyof Pose): number => {
 	let prev: [number, number] | undefined;
 	for (const [t, r] of rows) {
@@ -5823,6 +5897,18 @@ export const ANIMS = {
 		kind: "act",
 		n: 10,
 		keys: finishKeys(LEGS_HOP, ARMS_OVER),
+	},
+	// Off a lob: up for it with both hands, caught up there and laid in with
+	// the one - off one foot on the run, or off both (see Act.lobbed).
+	lobLayup: {
+		kind: "act",
+		n: 10,
+		keys: finishKeys(LEGS_ONE, ARMS_LOBBED),
+	},
+	lobLayupTwo: {
+		kind: "act",
+		n: 10,
+		keys: finishKeys(LEGS_TWO, ARMS_LOBBED),
 	},
 	// The floater: up off one foot short of the big, the ball brought up in
 	// front of his face and pushed up soft and high over him with one hand -
@@ -18550,6 +18636,8 @@ const GRIPS: Partial<Record<AnimName, Grip>> = {
 	fingerRoll: "palm",
 	layupClutch: "palm",
 	layupHop: "palm",
+	lobLayup: "palm",
+	lobLayupTwo: "palm",
 	floater: "palm",
 	floaterKick: "palm",
 	scoop: "palm",
@@ -18587,6 +18675,9 @@ export const CATCH_SHOWN = {
 	low: "catchLow",
 	side: "catchSide",
 } as const satisfies Record<string, AnimName>;
+// The picture of a layup off a lob (see Act.lobbed).
+export const lobbedShown = (anim: AnimName): AnimName =>
+	anim === "powerLayup" ? "lobLayupTwo" : "lobLayup";
 // (Every finish at the rim goes up off the one hand - see LAYUPS - however
 // it is gathered: none of them is pushed up in both.)
 export const gripOf = (anim: AnimName): Grip =>
@@ -19513,8 +19604,14 @@ export const holdBall = (
 	// hand's the whole way.)
 	// Underhand finishes leave the guide hand while the ball is low.
 	// The authored hand separation can lead the normal height trigger.
+	// (Caught up over his head in both, off a lob: his other hand's till he
+	// takes it off, however high they are.)
 	const take =
-		anim === "scoop" || anim === "fingerRoll" ? Math.max(up, q.free) : up;
+		anim === "scoop" || anim === "fingerRoll"
+			? Math.max(up, q.free)
+			: anim === "lobLayup" || anim === "lobLayupTwo"
+				? q.free
+				: up;
 	const w =
 		grip === "push" || grip === "pull" || grip === "cup"
 			? 1

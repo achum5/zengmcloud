@@ -93,6 +93,8 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	tipShot: effort(0.6),
 	layup: effort(0.5, [0.2, 0.95]),
 	layupHop: effort(0.55, [0.2, 0.95]),
+	lobLayup: effort(0.55, [0.2, 0.95]),
+	lobLayupTwo: effort(0.55, [0.2, 0.95]),
 	layupClutch: effort(0.6, [0.2, 0.95]),
 	reverseLayup: effort(0.55, [0.2, 0.95]),
 	fingerRoll: effort(0.4, [0.2, 0.95]),

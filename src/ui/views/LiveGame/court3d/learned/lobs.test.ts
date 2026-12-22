@@ -5,13 +5,15 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { compileCourt } from "../director.ts";
 import { evalBall, floorSpotOf } from "../evaluate.ts";
-import { bodyOf } from "../poses.ts";
+import { bodyOf, holdBall, LAYUPS, poseAt, skeleton } from "../poses.ts";
 import { withShotsAt } from "../../../../../common/shotSpots.ts";
 import { simRealGame } from "../../../../../worker/core/GameSim.basketball/realGameForTests.ts";
 import { setNets } from "./load.ts";
 import {
 	LOB_CHANCE_MS,
 	LOB_HELD,
+	laidGo,
+	laidOff,
 	LOB_PACE_MS,
 	lobAir,
 	lobCatchOf,
@@ -54,10 +56,60 @@ test("a lob as often as the NBA's from there", () => {
 	expect(lobOdds(30, 25, 20)).toBeLessThan(0.15);
 });
 
+// NBA, 40 alley-oops laid in, in the tracking: caught 10.0 ft up, gone again
+// 0.2 s on from as high; 0.75 a game.
+test("one laid in: as often as the NBA's, and never brought down", () => {
+	let n = 0;
+	const N = 20_000;
+	for (let i = 0; i < N; i++) {
+		const up = laidOff(i % 97, i % 89, 1000 + i * 137, 1000 + i * 137);
+		if (up) {
+			n += 1;
+			const go = 1000 + i * 137;
+			const off = up.t0 + up.jump[0] * (up.t1 - up.t0);
+			const top = (off + up.t0 + up.jump[1] * (up.t1 - up.t0)) / 2;
+			// Off the floor well before it comes, let go about the top.
+			expect(up.lobbed - off).toBeGreaterThan(150);
+			expect(Math.abs(go - top)).toBeLessThan(120);
+		}
+	}
+	expect(n / N).toBeGreaterThan(0.05);
+	expect(n / N).toBeLessThan(0.07);
+	// Let go where the shot's own way to the rim comes by up there.
+	const rim = { t: 1210, z: 10.2, vz: 4.4 };
+	const go = laidGo(1000, rim);
+	expect(go).toBeGreaterThan(1050);
+	expect(go).toBeLessThanOrEqual(1160);
+	expect(laidGo(1000, undefined)).toBe(1000);
+	// Both hands on it as it comes, his right alone as it goes - up all the
+	// while.
+	const b = bodyOf();
+	for (const anim of ["lobLayup", "lobLayupTwo"] as const) {
+		const held = (u: number) => holdBall(b, poseAt(anim, u), anim);
+		const near = (u: number, arm: "armR" | "armL") => {
+			const { sk, ball } = held(u);
+			const { end } = sk[arm];
+			return Math.hypot(end.f - ball.f, end.s - ball.s, end.u - ball.u);
+		};
+		for (const u of [0.42, 0.46, 0.5]) {
+			expect(near(u, "armR")).toBeLessThan(0.75);
+			expect(near(u, "armL")).toBeLessThan(0.75);
+		}
+		expect(near(0.65, "armR")).toBeLessThan(0.75);
+		expect(near(0.65, "armL")).toBeGreaterThan(1);
+		const at = held(0.42).ball.u;
+		for (let u = 0.42; u <= 0.65; u += 0.01) {
+			expect(held(u).ball.u).toBeGreaterThan(at - 0.1);
+		}
+		expect(at).toBeGreaterThan(skeleton(b, poseAt(anim, 0.42)).chest.u + 1.5);
+	}
+});
+
 test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", async () => {
 	const body = bodyOf();
 	const GAMES = [11, 66];
 	let lobs = 0;
+	let laid = 0;
 	// The dunks off a late pass each a chance for one, and how many of them
 	// NBA passers would have lobbed.
 	let chances = 0;
@@ -84,8 +136,44 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 			const { pid } = shot.from;
 			const to = tl.tracks.get(pid);
 			const R = shot.t0;
-			const act = to?.acts.find((a) => a.zKeys && a.t0 < R && a.t1 > R);
-			const up = act && lobCatchOf(act);
+			const act = to?.acts.find(
+				(a) =>
+					(a.zKeys || LAYUPS.has(a.anim)) && a.t0 < R && a.t1 > R && !a.quiet,
+			);
+			// (A layup off one: caught up there, laid in from up there.)
+			if (to && act?.lobbed !== undefined) {
+				laid += 1;
+				const at = `game ${seed} ${(R / 1000).toFixed(1)} s, laid in`;
+				const had = act.lobbed;
+				const pass = ball.find(
+					(s) => s.kind === "fly" && Math.abs(s.t1 - had) < 1,
+				);
+				const by =
+					pass?.kind === "fly" && "pid" in pass.from
+						? tl.tracks.get(pass.from.pid)
+						: undefined;
+				const thrown = by?.acts.some(
+					(a) =>
+						a.t0 < pass!.t0 && a.t1 > pass!.t0 && a.anim === "passOverhead",
+				);
+				let low = Infinity;
+				for (let t = had; t < R; t += 20) {
+					low = Math.min(low, evalBall(tl, t, () => body).z);
+				}
+				const off = evalBall(tl, R - 1, () => body).z;
+				if (
+					!thrown ||
+					R - had < 95 ||
+					R - had > 325 ||
+					low < 8.4 ||
+					off < 9.5
+				) {
+					bad.push(
+						`${at}: ${thrown ? "a lob" : "no lob"}, held ${Math.round(R - had)} ms, ${low.toFixed(1)} ft up at the lowest, ${off.toFixed(1)} as he lets it go`,
+					);
+				}
+			}
+			const up = act?.zKeys && lobCatchOf(act);
 			if (!to || !act || up === undefined) {
 				continue;
 			}
@@ -180,7 +268,7 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 		}
 	}
 	console.log(
-		`dunks off a late pass: ${chances} in ${GAMES.length} games, ${due.toFixed(1)} of them due a lob, ${lobs} thrown`,
+		`dunks off a late pass: ${chances} in ${GAMES.length} games, ${due.toFixed(1)} of them due a lob, ${lobs} thrown - and ${laid} laid in`,
 	);
 	expect(bad).toEqual([]);
 	// As many due as in the NBA, 1.5 a game (81 games) - counted by the odds
@@ -190,4 +278,5 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 	expect(due / GAMES.length).toBeGreaterThan(0.7);
 	expect(due / GAMES.length).toBeLessThan(3.2);
 	expect(lobs).toBeLessThanOrEqual(12);
+	expect(laid).toBeLessThanOrEqual(6);
 }, 900_000);
