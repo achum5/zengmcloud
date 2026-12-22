@@ -1296,7 +1296,6 @@ const BOARD_RIVAL = 6;
 const BOARD_RIVAL_MS = 900;
 const BOARD_BESIDE = 2.6;
 const BOARD_LATE = 60;
-const BOARD_BACK_FT = 100;
 const RIVAL_MS = 700;
 const REACH_LEAD = 220;
 // (His hands up to it, not up for it: this long before and after, ms.)
@@ -3334,8 +3333,8 @@ export const spliceFloor = (
 		spotAt: (t: number) => Pt;
 		movedBy: (t: number) => number;
 		end: number;
-		// Through with it - on it, or not, its time up: still off it then.
 		done: boolean;
+		// (Done as he was on it: not the time for it up.)
 		on: boolean;
 		at: Pt[];
 		// Where the director has him (spotAt) every STEP from the shot, on
@@ -3980,16 +3979,9 @@ export const spliceFloor = (
 			const G = leg(down);
 			const offX = G.x - dirX;
 			const offY = G.y - dirY;
-			// (Off up the floor with it himself, on his own run from as he sets
-			// off, the same as the rest.)
-			const off =
-				shotA === undefined ? Infinity : offForOtherEnd(tr, shotA, rim, dirAt);
-			// (But no quicker than he can run it.)
-			const gap = Math.hypot(offX, offY);
 			const ms = Math.min(
 				SETTLE_MOST,
-				Math.max(1, off - down, gap * BOARD_BACK_FT),
-				Math.max(SETTLE, gap * SETTLE_FT),
+				Math.max(SETTLE, Math.hypot(offX, offY) * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
 				if (way && t <= go) {
@@ -4001,7 +3993,9 @@ export const spliceFloor = (
 				}
 				// (On his way up the floor as the director has him going, from where
 				// he came down with it - what he is off that by given back as he
-				// goes, not stood under the rim till he is let go of it.)
+				// goes, not stood under the rim till he is let go of it - nor all
+				// of it by the time he sets off, slid over there quicker than a man
+				// runs.)
 				dirTo(t);
 				const k = 1 - ease(Math.min(1, (t - down) / ms));
 				return { x: dirX + offX * k, y: dirY + offY * k };
@@ -4699,7 +4693,8 @@ export const spliceFloor = (
 			const f = u - i;
 			chase.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
 		}
-		// (On it: handed back. Still off it at the most: eased onto it.)
+		// (On it: handed back. Still off it, the time for it up: eased onto
+		// it.)
 		const long = !chased.on;
 		const cEnd = g0 + (chase.length - 1) * STEP;
 		const dEnd = runSpotOf(tr, cEnd);
