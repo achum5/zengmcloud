@@ -352,6 +352,16 @@ const FORM_OUT = {
 // is no handoff caught off the man who threw it - handoff.ts - fewer still
 // just happen: 19 -> 12 per 100 plays, called instead.)
 const ACT_ODDS = [0, 1.15, 0, 0.15, 0, 0, 0, -0.2];
+// WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
+// his mates on the floor are taller than the man setting it. NBA screeners
+// were the tallest of the five or the next 9 times in 10 (21 SportVU games of
+// 2015-16), the screeners it called 6 in 10: guards and wings, who seldom
+// roll off one.
+const SCR_WHO = [0.5, 0.5, -1.15, -2.3, -2.3];
+// OFF HIS SCREEN: how hard the screener is kept to getting to his place 2 s
+// after it on time. At 1, as other men in an action are, he ended 4.5 ft from
+// it (1.6 now), and a third of the rolls drawn for him stopped short.
+const SCR_OFF_W = 10;
 // (Which action the planner's option y > 0 is: the man with it's own, then
 // each mate's with him or alone, then each two mates'.)
 const actTy = (y: number): number =>
@@ -4374,6 +4384,11 @@ export const playLearned = (
 		const AO = cfg.actOdds ?? ACT_ODDS;
 		for (let y = 1; y < logit.length; y++) {
 			logit[y] = logit[y]! + AO[actTy(y)]!;
+		}
+		// (A ball screen by who sets it: SCR_WHO.)
+		const who = cfg.scrWho ?? SCR_WHO;
+		for (const [k, j] of mates.entries()) {
+			logit[4 + 3 * k] = logit[4 + 3 * k]! + who[taller[j]!]!;
 		}
 		// (A screen off the ball weighed by who it is for - offLook.ts.)
 		const lean = { ...OFF_LEAN, ...cfg.offLean };
@@ -8443,7 +8458,12 @@ export const playLearned = (
 				ofR,
 				ofD,
 				ofW,
-				wpW: run && t >= run.at && usOn ? (cfg.offWpW ?? OFF_WP_W) : 1,
+				wpW:
+					run && t >= run.at && usOn
+						? (cfg.offWpW ?? OFF_WP_W)
+						: off[i] && setFor[i]! >= 0 && t >= setEnd[i]! && t < setTo[i]!
+							? (cfg.scrOffW ?? SCR_OFF_W)
+							: 1,
 				olO,
 				olD,
 				OL,

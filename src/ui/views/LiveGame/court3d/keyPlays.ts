@@ -1,6 +1,8 @@
 import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 import { takeHighlightsAsk } from "../../../util/highlightsAsk.ts";
-import type { Beat, CourtTimeline } from "./director.ts";
+import { finishOf } from "../../../../common/liveGameWording.basketball.ts";
+import { isLine } from "../../../util/filterPlayerHighlights.ts";
+import type { CourtTimeline } from "./director.ts";
 import type { Beats } from "./timeline.ts";
 import { fastAtIn } from "./evaluate.ts";
 import { lengthsOf, momentsOf, type GameMoment } from "../winProb.ts";
@@ -17,11 +19,14 @@ import { lengthsOf, momentsOf, type GameMoment } from "../winProb.ts";
 // every kind of big play, your team's first. (Another device's, followed in
 // a multiplayer broadcast, is read just as it sent it.)
 //
-// The length is shared out over the periods, and each period's share is
-// filled from its own plays alone: a game staged a period at a time (see
-// parts.ts) starts on its reel as soon as the first is in, each period after
-// planned as it comes - and what was planned of the game so far stays just
-// as it was.
+// PICKED FROM THE PLAY-BY-PLAY ALONE (pickKeyPlays), all of it there from the
+// start, each play the time it is reckoned to take to see - so the reel is the
+// same however much of the game is staged, and starts as soon as the first
+// part of it is (see parts.ts), each play put on the timeline (planKeyPlays)
+// as its part comes in. (Picked off the staged game, as it was till
+// 2026-12-22, a period's share waited for all of the period: a phone built
+// the whole first quarter before the first play.) The length is shared out
+// over the periods, and each period's share is filled from its own plays.
 
 export type KeyPlaySettings = {
 	on: boolean;
@@ -273,200 +278,157 @@ const costOf = (tl: CourtTimeline, t0: number, t1: number): number => {
 	return ms;
 };
 
-export const planKeyPlays = (
-	// (Staged through `upTo` of the events, if not the whole game: see
-	// parts.ts.)
-	tl: CourtTimeline & { upTo?: number },
+// WHAT IS IN THE REEL: each play's line, and what it is shown for - a big
+// play or a late shot, any other line of a close finish, the tip, the end.
+type KeyPick = {
+	i: number;
+	what: "play" | "shot" | "close" | "tip" | "final" | "horn";
+};
+type KeyOpts = {
+	rate: number;
+	numPeriods: number;
+	// The raw box score team (0, 1) of the viewer's own team, if playing.
+	mine?: 0 | 1;
+	// The pregame spread, the home team's (see Game.spread) - or, failing
+	// it, home court's edge alone (points over a game; 0 on a neutral
+	// floor).
+	spread?: number;
+	edge?: number;
+	// The game's, and the league's: which makes are dunks (see finishOf).
+	gid?: number;
+	gender?: "male" | "female";
+};
+
+// How long a play takes to see, from the clock's word for when it and the
+// lines round it were (ms, at 1x): off the ball up to when it is down, about
+// so long after its line. (Measured off staged real games, clipOf's own.)
+const MADE_TAIL_MS = 1900;
+const OTHER_TAIL_MS = 2100;
+const TIP_TAKES_MS = 5000;
+
+// `introMs`: what the players called out before the tip take (see intro.ts),
+// out of the length.
+export const pickKeyPlays = (
 	events: any[],
 	settings: KeyPlaySettings,
-	{
-		rate,
-		numPeriods,
-		mine,
-		spread,
-		edge,
-	}: {
-		rate: number;
-		numPeriods: number;
-		// The raw box score team (0, 1) of the viewer's own team, if playing.
-		mine?: 0 | 1;
-		// The pregame spread, the home team's (see Game.spread) - or, failing
-		// it, home court's edge alone (points over a game; 0 on a neutral
-		// floor).
-		spread?: number;
-		edge?: number;
-	},
-): KeySegment[] => {
-	const beats = tl.beats;
-	if (beats.length === 0) {
-		return [{ t0: 0, t1: tl.end, cursor: 0, close: false }];
-	}
-	// (The game staged so far: through this many of its events.)
-	const staged = Math.min(events.length, tl.upTo ?? Infinity);
-	const typeOf = (b: Beat): string => {
-		const e = events[b.i];
-		return typeof e?.type === "string" ? e.type : b.type;
-	};
-	const ball = ballOf(tl);
-	// A play's clip: from a few seconds before it - before the shot it came of,
-	// if it is what came of one - to when the ball is down: through the net
-	// and picked up to be taken out (and not on into that), a block run down.
-	const clipOf = (k: number): { t0: number; t1: number } => {
-		const b = beats[k]!;
-		// (A putback: from the miss, the board and all.)
-		let j = k;
-		while (
-			j > 0 &&
-			k - j < 4 &&
-			beats[j]!.preStart - beats[j - 1]!.end < CHAIN_MS &&
-			LEADS_IN.test(typeOf(beats[j - 1]!)) &&
-			!isAttempt(typeOf(beats[j]!))
-		) {
-			j--;
-		}
-		const from = beats[j]!;
-		const t0 = Math.max(from.preStart, from.actionStart - LEAD_MS);
-		let t1 = b.end + TAIL_MS;
-		// (The shot that went in: off the attempt just before it - or, a
-		// putback, straight up off the board.)
-		const prev = beats[k - 1];
-		const up = ball.shotFrom(
-			prev && isAttempt(typeOf(prev)) ? prev.actionStart : b.preStart,
-		);
-		if (isMade(typeOf(b)) && up !== undefined) {
-			const down = ball.settle(up);
-			t1 = Math.max(Math.min(t1, down.t), (down.net ?? up) + NET_MS);
-		} else {
-			const down = ball.settle(b.actionStart);
-			t1 = Math.max(t1, Math.min(down.t + 400, b.end + SETTLE_MS));
-		}
-		return { t0, t1 };
-	};
+	{ rate, numPeriods, mine, spread, edge, gid, gender = "male" }: KeyOpts,
+	introMs = 0,
+): KeyPick[] => {
 	const before = momentsOf(events, {
 		numPeriods,
 		...(spread === undefined ? {} : { spread }),
 		...(edge === undefined ? {} : { edge }),
 	});
+	const lines: { i: number; type: string; at: number }[] = [];
+	const { regS, otS } = lengthsOf(events, numPeriods);
+	events.forEach((e, i) => {
+		if (isLine(e)) {
+			const { period: q, clock } = before[i]!;
+			const over =
+				Math.min(q, numPeriods) * regS + Math.max(0, q - numPeriods) * otS;
+			lines.push({ i, type: e.type, at: (over - clock) * 1000 });
+		}
+	});
+	if (lines.length === 0) {
+		return [];
+	}
 	// How it stands once the play and what it brings are done: just before
 	// the next line.
-	const after = (k: number) =>
-		before[beats[k + 1]?.i ?? staged] ?? before[beats[k]!.i]!;
+	const after = (k: number) => before[lines[k + 1]?.i ?? events.length]!;
 	const lead = (s: [number, number]) => Math.sign(s[0] - s[1]);
-
-	const closeAt = (st: GameMoment | undefined): boolean =>
-		!!st &&
+	const closeAt = (st: GameMoment): boolean =>
 		settings.closePoints > 0 &&
 		settings.closeMinutes > 0 &&
 		st.period >= numPeriods &&
 		st.clock <= settings.closeMinutes * 60 &&
 		Math.abs(st.score[0] - st.score[1]) <= settings.closePoints;
-	const close = (b: Beat): boolean => closeAt(before[b.i]);
-	const periodOf = (b: Beat) => before[b.i]?.period ?? 1;
 	const lastPeriod = before.at(-1)!.period;
-	// (`finish`: the end of the game, out of what is set aside for it.)
-	const picked: {
+	// (On the game's own clock: when each is reckoned to be shown from and to -
+	// see planKeyPlays's clipOf, which has the staged game to go by.)
+	const reckoned = (k: number): { t0: number; t1: number } => {
+		const j = leadsFrom(k, (n) => lines[n]!.type);
+		const { at, type } = lines[k]!;
+		return {
+			t0: Math.max(lines[j - 1]?.at ?? -Infinity, lines[j]!.at - LEAD_MS),
+			t1: at + (isMade(type) ? MADE_TAIL_MS : OTHER_TAIL_MS),
+		};
+	};
+
+	type Item = KeyPick & {
 		t0: number;
 		t1: number;
 		close: boolean;
 		period: number;
-		finish?: boolean;
-	}[] = [];
-	// The tip, and the end of the game (once it is in).
-	const first = beats[0]!;
-	picked.push({
-		t0: 0,
-		t1: first.end + TAIL_MS,
-		close: false,
-		period: periodOf(first),
-	});
-	const last = beats.at(-1)!;
-	const whole = staged >= events.length;
-	if (whole) {
-		picked.push({
-			t0: Math.max(last.preStart, last.actionStart - LEAD_MS),
-			t1: tl.end,
+	};
+	// The tip, and the end of the game.
+	const first = lines[0]!;
+	const last = lines.at(-1)!;
+	const picked: Item[] = [
+		{
+			i: first.i,
+			what: "tip",
+			t0: first.at,
+			t1: first.at + TIP_TAKES_MS,
 			close: false,
-			period: lastPeriod,
-			finish: true,
-		});
-	}
+			period: before[first.i]!.period,
+		},
+	];
+	const ending: KeyPick[] = [{ i: last.i, what: "final" }];
 	// And the last seconds of it before the horn, however it ends - dribbled
 	// out, or a look for a shot that never comes - not a cut from the last
 	// big play straight to the final. (The game's own horn only: a period
 	// that ends on a shot has no end-of-period line, so the last one in the
 	// play-by-play can be the third quarter's - and from there to the final
 	// is the whole fourth, every play of it, out of the length.)
-	const horn = beats.findLast((b) => typeOf(b) === "endOfPeriod");
-	if (whole && horn && periodOf(horn) === lastPeriod) {
-		picked.push({
-			t0: Math.max(horn.preStart, horn.actionStart - FINAL_MS),
-			t1: tl.end,
-			close: false,
-			period: lastPeriod,
-			finish: true,
-		});
+	const horn = lines.findLast((line) => line.type === "endOfPeriod");
+	if (horn && before[horn.i]!.period === lastPeriod) {
+		ending.push({ i: horn.i, what: "horn" });
 	}
-	// Every shot at the end of a period - any period, overtime too - got up
-	// in its last seconds: in at the horn or off the rim, from the play that
-	// gets it up till the ball is down.
-	beats.forEach((b, k) => {
-		const st = before[b.i];
-		if (!st || !isAttempt(typeOf(b)) || st.clock > LAST_SHOT_S) {
-			return;
-		}
-		const next = beats[k + 1];
-		const { t0, t1 } = clipOf(next && !isAttempt(typeOf(next)) ? k + 1 : k);
-		picked.push({ t0, t1, close: false, period: st.period });
-	});
-	// Every play of a close finish: from the end of the play before it.
-	beats.forEach((b, k) => {
-		if (close(b)) {
+	// The rest of the time, the best of the big plays - and, should there be
+	// time for more than those, the rest: the ones that matter most first.
+	const candidates: (ReelCandidate & { i: number })[] = [];
+	const rest: { i: number; k: number; w: number; t0: number; t1: number }[] =
+		[];
+	const restIn = new Map<number, number>();
+	lines.forEach(({ i, type, at }, k) => {
+		const e = events[i];
+		const st = before[i]!;
+		const { period } = st;
+		// Every shot at the end of a period - any period, overtime too - got up
+		// in its last seconds: in at the horn or off the rim, from the play that
+		// gets it up till the ball is down.
+		if (isAttempt(type) && st.clock <= LAST_SHOT_S) {
+			const next = lines[k + 1];
+			const of = next && !isAttempt(next.type) ? k + 1 : k;
 			picked.push({
-				t0: Math.min(b.preStart, beats[k - 1]?.end ?? b.preStart),
-				t1: b.end + TAIL_MS,
-				close: true,
-				period: periodOf(b),
+				i: lines[of]!.i,
+				what: "shot",
+				...reckoned(of),
+				close: false,
+				period,
 			});
 		}
-	});
-
-	// The rest of the time, the best of the big plays.
-	const fxIn = (b: Beat, kind: string) =>
-		tl.fx.find(
-			(f) => f.kind === kind && f.t >= b.preStart - 1 && f.t <= b.end + 1,
-		);
-	const candidates: {
-		k: number;
-		w: number;
-		t0: number;
-		t1: number;
-		kind: string;
-		period: number;
-	}[] = [];
-	// (And, should there be time for more than the big plays, the rest - the
-	// ones that matter most first.)
-	const rest: {
-		k: number;
-		w: number;
-		t0: number;
-		t1: number;
-		period: number;
-	}[] = [];
-	beats.forEach((b, k) => {
-		if (close(b)) {
+		// Every play of a close finish: from the end of the play before it.
+		if (closeAt(st)) {
+			picked.push({
+				i,
+				what: "close",
+				t0: lines[k - 1]?.at ?? at,
+				t1: at + TAIL_MS,
+				close: true,
+				period,
+			});
 			return;
 		}
-		const e = events[b.i];
-		const type = typeOf(b);
-		const st = before[b.i];
-		if (!st || !isPlay(type)) {
+		if (!isPlay(type)) {
 			return;
 		}
 		let w = 0;
 		const made = isMade(type);
-		const dunk = made ? fxIn(b, "dunk") : undefined;
+		const finish = made ? finishOf(e, gid, gender) : undefined;
+		const dunk = finish === "dunk" || finish === "poster";
 		if (settings.dunks && dunk) {
-			w += dunk.big ? 5 : 4;
+			w += finish === "poster" || type.endsWith("AndOne") ? 5 : 4;
 		}
 		if (settings.threes && (type === "tp" || type === "tpAndOne")) {
 			w += 3;
@@ -498,21 +460,13 @@ export const planKeyPlays = (
 		// However big a play it is otherwise, how much it changes who is
 		// likely to win - a few points early in the game, little; the shot
 		// that wins it, everything.
-		if (settings.swings) {
-			const swing = Math.abs(after(k).p0 - st.p0);
-			if (swing >= SWING_MIN) {
-				w += swing * SWING_W;
-			}
+		const swing = Math.abs(after(k).p0 - st.p0);
+		if (settings.swings && swing >= SWING_MIN) {
+			w += swing * SWING_W;
 		}
-		const { t0, t1 } = clipOf(k);
 		if (w === 0) {
-			rest.push({
-				k,
-				w: Math.abs(after(k).p0 - st.p0),
-				t0,
-				t1,
-				period: st.period,
-			});
+			restIn.set(i, period);
+			rest.push({ i, k, w: swing, ...reckoned(k) });
 			return;
 		}
 		// Closer, more. (Not later as such: the end of a game still in it
@@ -533,16 +487,14 @@ export const planKeyPlays = (
 					: type === "stl"
 						? "steal"
 						: "basket";
-		candidates.push({ k, w, t0, t1, kind, period: st.period });
+		candidates.push({ i, k, w, ...reckoned(k), kind, period });
 	});
 
 	// Each period its share of the length, as long as it is on the clock
 	// (an overtime less than a quarter) - less any close finish in it, on
 	// top of the length - filled from its own plays. What the players
-	// called out before the tip take (see intro.ts), and the end of the
-	// game, set aside first. (All of it from the play-by-play, there whole
-	// from the start: the shares the same however much is staged.)
-	const { regS, otS } = lengthsOf(events, numPeriods);
+	// called out before the tip take, and the end of the game, set aside
+	// first.
 	const onTop = new Map<number, number>();
 	if (settings.closeOnTop) {
 		before.forEach((st, k) => {
@@ -562,48 +514,153 @@ export const planKeyPlays = (
 		gameS += secsOf(q);
 	}
 	gameS = Math.max(1, gameS);
-	const introEnd = tl.intro?.t1 ?? 0;
 	const length = Math.max(
 		0,
-		settings.minutes * 60_000 * Math.max(0.25, rate) -
-			costOf(tl, 0, introEnd) -
-			FINISH_MS,
+		settings.minutes * 60_000 * Math.max(0.25, rate) - introMs - FINISH_MS,
 	);
-	const cost = (t0: number, t1: number) =>
-		t1 <= introEnd ? 0 : costOf(tl, Math.max(t0, introEnd), t1);
-	const shown: { t0: number; t1: number; close: boolean }[] = picked.filter(
-		(x) => x.finish,
-	);
-	// (In order: what one period leaves of its share, the next has - the
-	// periods before it planned already, as they were staged. A period is
-	// planned once all of it is in: its share filled from only some of its
-	// plays, the rest coming in would change what it had - see parts.ts's
-	// partsOf, a period staged in pieces.)
-	const open = whole ? Infinity : (before[staged]?.period ?? Infinity);
-	const periods = [
-		...new Set([...picked, ...candidates, ...rest].map((x) => x.period)),
-	]
-		.filter((q) => q < open)
-		.sort((a, b) => a - b);
+	const out: KeyPick[] = [...ending];
+	const costOf = (t0: number, t1: number) => t1 - t0;
+	// (What one period leaves of its share, the next has.)
 	let left = 0;
-	for (const q of periods) {
+	for (let q = 1; q <= lastPeriod; q++) {
 		const budget = (length * secsOf(q)) / gameS + left;
-		const reel = fillReel({
-			picked: picked.filter((x) => x.period === q && !x.finish),
+		const own = picked.filter((x) => x.period === q);
+		const { best, more, spent } = pickReel({
+			picked: own,
 			candidates: candidates.filter((x) => x.period === q),
-			rest: rest.filter((x) => x.period === q),
-			costOf: cost,
+			rest: rest.filter((x) => restIn.get(x.i) === q),
+			costOf,
 			budget,
 			closeOnTop: settings.closeOnTop,
 		});
-		left = budget;
-		for (const p of reel) {
-			if (!(p.close && settings.closeOnTop)) {
-				left -= cost(p.t0, p.t1);
-			}
+		left = Math.max(0, budget - spent);
+		out.push(
+			...own.map(({ i, what }) => ({ i, what })),
+			...[...best, ...more].map(({ i }) => ({ i, what: "play" as const })),
+		);
+	}
+	return out;
+};
+// (Picked once: a part of the game coming in changes none of it.)
+const pickedOf = new WeakMap<any[], { key: string; picks: KeyPick[] }>();
+const picksOf = (
+	events: any[],
+	settings: KeyPlaySettings,
+	opts: KeyOpts,
+	introMs: number,
+): KeyPick[] => {
+	const key = JSON.stringify([settings, opts, Math.round(introMs)]);
+	const had = pickedOf.get(events);
+	if (had?.key === key) {
+		return had.picks;
+	}
+	const picks = pickKeyPlays(events, settings, opts, Math.round(introMs));
+	pickedOf.set(events, { key, picks });
+	return picks;
+};
+// The line a play's clip starts on: before the shot it came of, if it is
+// what came of one - and a putback from the miss, the board and all.
+const leadsFrom = (
+	k: number,
+	typeOf: (k: number) => string,
+	straightOn: (k: number) => boolean = () => true,
+): number => {
+	let j = k;
+	while (
+		j > 0 &&
+		k - j < 4 &&
+		straightOn(j) &&
+		LEADS_IN.test(typeOf(j - 1)) &&
+		!isAttempt(typeOf(j))
+	) {
+		j--;
+	}
+	return j;
+};
+
+// The reel on the timeline: the stretches of it shown, of the game staged so
+// far.
+export const planKeyPlays = (
+	// (Staged through `upTo` of the events, if not the whole game: see
+	// parts.ts.)
+	tl: CourtTimeline & { upTo?: number },
+	events: any[],
+	settings: KeyPlaySettings,
+	opts: KeyOpts,
+): KeySegment[] => {
+	const beats = tl.beats;
+	if (beats.length === 0) {
+		return [{ t0: 0, t1: tl.end, cursor: 0, close: false }];
+	}
+	const typeOf = (k: number): string => {
+		const e = events[beats[k]!.i];
+		return typeof e?.type === "string" ? e.type : beats[k]!.type;
+	};
+	const ball = ballOf(tl);
+	// A play's clip: from a few seconds before it - before the shot it came of,
+	// if it is what came of one - to when the ball is down: through the net
+	// and picked up to be taken out (and not on into that), a block run down.
+	const clipOf = (k: number): { t0: number; t1: number } => {
+		const b = beats[k]!;
+		const from =
+			beats[
+				leadsFrom(
+					k,
+					typeOf,
+					(j) => beats[j]!.preStart - beats[j - 1]!.end < CHAIN_MS,
+				)
+			]!;
+		const t0 = Math.max(from.preStart, from.actionStart - LEAD_MS);
+		let t1 = b.end + TAIL_MS;
+		// (The shot that went in: off the attempt just before it - or, a
+		// putback, straight up off the board.)
+		const prev = beats[k - 1];
+		const up = ball.shotFrom(
+			prev && isAttempt(typeOf(k - 1)) ? prev.actionStart : b.preStart,
+		);
+		if (isMade(typeOf(k)) && up !== undefined) {
+			const down = ball.settle(up);
+			t1 = Math.max(Math.min(t1, down.t), (down.net ?? up) + NET_MS);
+		} else {
+			const down = ball.settle(b.actionStart);
+			t1 = Math.max(t1, Math.min(down.t + 400, b.end + SETTLE_MS));
 		}
-		left = Math.max(0, left);
-		shown.push(...reel);
+		return { t0, t1 };
+	};
+	const at = new Map(beats.map((b, k) => [b.i, k]));
+	const whole = events.length <= (tl.upTo ?? Infinity);
+	const shown: { t0: number; t1: number; close: boolean }[] = [];
+	for (const { i, what } of picksOf(
+		events,
+		settings,
+		opts,
+		costOf(tl, 0, tl.intro?.t1 ?? 0),
+	)) {
+		const k = at.get(i);
+		if (k === undefined) {
+			continue;
+		}
+		const b = beats[k]!;
+		if (what === "tip") {
+			shown.push({ t0: 0, t1: b.end + TAIL_MS, close: false });
+		} else if (what === "close") {
+			shown.push({
+				t0: Math.min(b.preStart, beats[k - 1]?.end ?? b.preStart),
+				t1: b.end + TAIL_MS,
+				close: true,
+			});
+		} else if (what === "play" || what === "shot") {
+			shown.push({ ...clipOf(k), close: false });
+		} else if (whole) {
+			shown.push({
+				t0: Math.max(
+					b.preStart,
+					b.actionStart - (what === "horn" ? FINAL_MS : LEAD_MS),
+				),
+				t1: tl.end,
+				close: false,
+			});
+		}
 	}
 	return reelCursors(
 		settledSoFar(
@@ -636,31 +693,34 @@ export type ReelCandidate = {
 	kind: string;
 	period: number;
 };
-export const fillReel = ({
+type ReelOf<C, R> = {
+	picked: { t0: number; t1: number; close: boolean }[];
+	candidates: C[];
+	rest: R[];
+	costOf: (t0: number, t1: number) => number;
+	budget: number;
+	// A close finish shown on top of the budget, not out of it.
+	closeOnTop: boolean;
+};
+type ReelRest = { k: number; w: number; t0: number; t1: number };
+// (Which of them: `best` of the big plays, `more` of the rest - and what of
+// the budget all of it takes.)
+export const pickReel = <C extends ReelCandidate, R extends ReelRest>({
 	picked,
 	candidates,
 	rest,
 	costOf,
 	budget,
 	closeOnTop,
-}: {
-	picked: { t0: number; t1: number; close: boolean }[];
-	candidates: ReelCandidate[];
-	rest: { k: number; w: number; t0: number; t1: number }[];
-	costOf: (t0: number, t1: number) => number;
-	budget: number;
-	// A close finish shown on top of the budget, not out of it.
-	closeOnTop: boolean;
-}): { t0: number; t1: number; close: boolean }[] => {
-	const shown = [...picked];
+}: ReelOf<C, R>): { best: C[]; more: R[]; spent: number } => {
 	let spent = 0;
-	for (const p of merge(shown)) {
+	for (const p of merge(picked)) {
 		spent += costOf(p.t0, p.t1);
 	}
 	// (On top of it, a close finish: what it takes, the rest of the game
 	// still has.)
 	if (closeOnTop) {
-		for (const p of merge(shown.filter((x) => x.close))) {
+		for (const p of merge(picked.filter((x) => x.close))) {
 			spent -= costOf(p.t0, p.t1);
 		}
 	}
@@ -672,14 +732,15 @@ export const fillReel = ({
 	// less the next of that kind counts, and the same for the plays of a
 	// period - the whole game in it, every quarter its share, not five dunks
 	// from the second quarter or half the reel from the fourth.
-	const pool = sorted.map((c) => ({ ...c, cost: costOf(c.t0, c.t1) }));
+	const pool = sorted.map((c) => ({ c, cost: costOf(c.t0, c.t1) }));
+	const best: C[] = [];
 	const kinds = new Map<string, number>();
 	const periods = new Map<number, number>();
 	for (;;) {
-		let best = -1;
+		let next = -1;
 		let value = -Infinity;
-		pool.forEach((c, i) => {
-			if (spent + c.cost > budget) {
+		pool.forEach(({ c, cost }, i) => {
+			if (spent + cost > budget) {
 				return;
 			}
 			const inPeriod = periods.get(c.period) ?? 0;
@@ -689,27 +750,37 @@ export const fillReel = ({
 				(inPeriod > 0 ? SAME_PERIOD ** inPeriod : NEW_PERIOD);
 			if (v > value) {
 				value = v;
-				best = i;
+				next = i;
 			}
 		});
-		if (best < 0) {
+		if (next < 0) {
 			break;
 		}
-		const c = pool.splice(best, 1)[0]!;
-		spent += c.cost;
-		shown.push({ t0: c.t0, t1: c.t1, close: false });
+		const { c, cost } = pool.splice(next, 1)[0]!;
+		spent += cost;
+		best.push(c);
 		kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
 		periods.set(c.period, (periods.get(c.period) ?? 0) + 1);
 	}
+	const more: R[] = [];
 	for (const c of [...rest].sort((a, b) => b.w - a.w || a.k - b.k)) {
 		const cost = costOf(c.t0, c.t1);
 		if (spent + cost > budget) {
 			continue;
 		}
 		spent += cost;
-		shown.push({ t0: c.t0, t1: c.t1, close: false });
+		more.push(c);
 	}
-	return merge(shown);
+	return { best, more, spent };
+};
+export const fillReel = (
+	of: ReelOf<ReelCandidate, ReelRest>,
+): { t0: number; t1: number; close: boolean }[] => {
+	const { best, more } = pickReel(of);
+	return merge([
+		...of.picked,
+		...[...best, ...more].map(({ t0, t1 }) => ({ t0, t1, close: false })),
+	]);
 };
 
 // The stretches shown, each with the cursor the page is caught up to as it

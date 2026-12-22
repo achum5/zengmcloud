@@ -23,8 +23,9 @@ import { fitText, fitTogether } from "./fitText.ts";
 import { useScreenPicture } from "./bugScale.ts";
 import { lightness } from "./figure.ts";
 import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
-import { faceBox, headBox } from "./leadInHeads.ts";
+import { faceStood, headBox } from "./leadInHeads.ts";
 import { stateOrProvinceName } from "../../../../common/college.ts";
+import { placeWord } from "../../../../common/leadInBar.ts";
 import { type InkAs, useInkedPicture } from "../../../util/logoInk.ts";
 
 // A team's logo, kept in sight on what it sits on (see logoOnColor.ts).
@@ -157,6 +158,7 @@ const fill = (
 		)
 		.replaceAll("{state}", ctx.site?.state ?? "")
 		.replaceAll("{first}", first)
+		.replaceAll("{initial}", first ? `${[...first][0]}.` : "")
 		.replaceAll("{last}", last)
 		.replaceAll("{number}", man?.jerseyNumber ?? "")
 		// (In capitals but for an ordinal's letters: "5th YEAR", as ESPN
@@ -168,6 +170,7 @@ const fill = (
 			}),
 		)
 		.replaceAll("{class}", cls)
+		.replaceAll("{position}", placeWord(man?.pos))
 		.replaceAll("{height}", heightOf(man?.hgt));
 	return out;
 };
@@ -433,6 +436,12 @@ export const LeadInBar = ({
 			(_, side: "away" | "home", which: string) =>
 				teamColor(side, which) ?? "transparent",
 		);
+	// (A logo's ink: none where it's a color the team hasn't, so a broadcast
+	// can put one team's in ink and leave the rest their own.)
+	const inkOf = (p: LeadInBarPiece) => {
+		const ink = color(p.ink);
+		return ink === "transparent" ? undefined : ink;
+	};
 	const justify = (p: LeadInBarPiece) =>
 		p.align === "right"
 			? "flex-end"
@@ -622,7 +631,7 @@ export const LeadInBar = ({
 		if (p.show === "logo") {
 			const t = teamOf(p);
 			const src = t?.imgURL ?? t?.imgURLSmall;
-			const ink = color(p.ink);
+			const ink = inkOf(p);
 			content = src ? (
 				ink ? (
 					<InkedPicture
@@ -644,7 +653,7 @@ export const LeadInBar = ({
 				</span>
 			);
 		} else if (p.show === "image") {
-			const ink = color(p.ink);
+			const ink = inkOf(p);
 			content = !p.image ? null : ink ? (
 				<InkedPicture
 					src={p.image}
@@ -668,12 +677,9 @@ export const LeadInBar = ({
 			const man = manOf(p);
 			// (His headshot - or his drawn face, till it is taken or with a
 			// photo - framed as the piece says: see leadInHeads.ts.)
-			const at = (man?.head ? headBox : faceBox)(
-				p.w,
-				p.h,
-				p.headSpan,
-				p.headChin,
-			);
+			const at = man?.head
+				? headBox(p.w, p.h, p.headSpan, p.headChin)
+				: faceStood(p.w, p.h, p.headSpan, p.headChin, p.clip);
 			content = !man ? null : (
 				<div style={{ position: "relative", width: "100%", height: "100%" }}>
 					{man.head ? (

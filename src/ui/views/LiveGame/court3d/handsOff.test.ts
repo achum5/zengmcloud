@@ -11,14 +11,11 @@ import {
 } from "./evaluate.ts";
 import { inside } from "./bodyShape.ts";
 import { handsKeptOff, handsOffBodies, torsoOf } from "./handsOff.ts";
-import { bodyOf, type Limb, skeleton } from "./poses.ts";
+import { bodyOf, type Limb, skeleton, type V3 } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
-// HIS HANDS NOT INSIDE ANOTHER MAN (see handsOff.ts): a hand of his that
-// would be in another man's body as they are drawn stops at it.
-
-// (Arms round one another after a play: his hands are meant to be on him.)
-const HUGS = new Set(["dapHug", "dapPat"]);
+// HIS ARMS NOT INSIDE ANOTHER MAN (see handsOff.ts): an arm of his that
+// would be in another man's body as they are drawn lies along it.
 
 describe("hands kept off other men", () => {
 	test("hardly ever is a hand drawn inside another man", () => {
@@ -29,6 +26,8 @@ describe("hands kept off other men", () => {
 		let near = 0;
 		let seen = 0;
 		const into = [0, 0];
+		// (His elbow and along his forearm as well.)
+		const armIn = [0, 0];
 		for (let t = 0; t < tl.end; t += 100) {
 			if (fast(t)) {
 				continue;
@@ -55,12 +54,7 @@ describe("hands kept off other men", () => {
 				[1, true],
 			] as const) {
 				for (const p of sts) {
-					if (
-						p.holding ||
-						p.grip !== undefined ||
-						p.dribble !== undefined ||
-						HUGS.has(p.anim)
-					) {
+					if (p.holding || p.grip !== undefined || p.dribble !== undefined) {
 						continue;
 					}
 					const sk0 = pushedOn(onRim(skeleton(body, poseOf(p)), p, body), p);
@@ -76,6 +70,12 @@ describe("hands kept off other men", () => {
 							continue;
 						}
 						const pts = (a: Limb) => [a.end, a.tip ?? a.end];
+						const fore = (a: Limb) =>
+							[0, 0.35, 0.7].map((u) => ({
+								f: a.mid.f + (a.end.f - a.mid.f) * u,
+								s: a.mid.s + (a.end.s - a.mid.s) * u,
+								u: a.mid.u + (a.end.u - a.mid.u) * u,
+							}));
 						sts.forEach((q, j) => {
 							if (q === p || Math.hypot(q.x - p.x, q.y - p.y) > 3) {
 								return;
@@ -83,13 +83,15 @@ describe("hands kept off other men", () => {
 							if (k === 0) {
 								near += 1;
 							}
-							if (
-								pts(arm).some((v) => {
-									const w = bodyPoint(p, v);
-									return inside(torsos[j]!, w.x, w.y, w.z);
-								})
-							) {
+							const isIn = (v: V3) => {
+								const w = bodyPoint(p, v);
+								return inside(torsos[j]!, w.x, w.y, w.z);
+							};
+							if (pts(arm).some(isIn)) {
 								into[k]! += 1;
+							}
+							if (fore(arm).some(isIn)) {
+								armIn[k]! += 1;
 							}
 						});
 					}
@@ -102,6 +104,9 @@ describe("hands kept off other men", () => {
 		// (As a share of every man's hands looked at, not only those with
 		// another man near: men a step apart on the lane at a free throw,
 		// say, are near enough to count but have hands nowhere near him.)
-		assert.isBelow(into[1]! / seen, 0.0015);
+		assert.isBelow(into[1]! / seen, 0.0025);
+		// (Nor his elbow or his forearm, his hand out of him.)
+		assert.isAbove(armIn[0]!, 200);
+		assert.isBelow(armIn[1]!, armIn[0]! * 0.15);
 	}, 300_000);
 });

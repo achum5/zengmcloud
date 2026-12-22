@@ -23,7 +23,8 @@ export type ManMarks = {
 // his middle to his edge, closer together toward it; mm, from his ear
 // canal: `z` how far out he is, `shade` what the rest of him keeps the
 // light off - 0 to 1 - `lip` his lips; and for each row his edge: how far
-// across, how far out there.)
+// across, how far out there. `back`: the same of the back of him, a row each
+// so many mm, fewer points across.)
 export type Man = {
 	n: number;
 	rows: number;
@@ -32,10 +33,11 @@ export type Man = {
 	lip: Float32Array;
 	edge: Float32Array;
 	side: Float32Array;
+	back: { step: number; n: number; z: Float32Array };
 	marks: ManMarks;
 };
 
-export const MAN_FILE = { v: 4 };
+export const MAN_FILE = { v: 7 };
 export const manUrl = () => `/img/heads/man.bin?v=${MAN_FILE.v}`;
 
 export const parseMan = (buf: ArrayBuffer): Man => {
@@ -50,10 +52,11 @@ export const parseMan = (buf: ArrayBuffer): Man => {
 		q: number;
 		n: number;
 		rows: number;
-		at: { rows: number; z: number; shade: number; lip: number };
+		at: { rows: number; z: number; shade: number; lip: number; back: number };
 		marks: ManMarks;
+		back: { step: number; n: number };
 	};
-	const { q, n, rows, at, marks } = meta;
+	const { q, n, rows, at, marks, back } = meta;
 	const from = 8 + long;
 	const all = n * rows;
 	const mm = new Int16Array(buf, from + at.rows, rows * 2);
@@ -67,6 +70,17 @@ export const parseMan = (buf: ArrayBuffer): Man => {
 		lip: part(at.lip),
 		edge: Float32Array.from({ length: rows }, (_, y) => mm[y * 2]! / q),
 		side: Float32Array.from({ length: rows }, (_, y) => mm[y * 2 + 1]! / q),
+		back: {
+			...back,
+			z: Float32Array.from(
+				new Int16Array(
+					buf,
+					from + at.back,
+					(Math.floor((rows - 1) / back.step) + 1) * back.n,
+				),
+				(v) => v / q,
+			),
+		},
 		marks,
 	};
 };
@@ -181,6 +195,108 @@ const through = (xs: readonly number[], ys: readonly number[]) => {
 			(3 * t2 - 2 * t3) * ys[i + 1]! +
 			(t3 - t2) * h * m[i + 1]!
 		);
+	};
+};
+
+// HIS FACE AS WIDE AND AS LONG AS A MAN'S. faces.js draws every mouth low -
+// a lip half as long again as a man's under his nose, a short chin under it -
+// and every head an egg, narrow over his brows and widest at his cheeks: an
+// ape's, on a head with a back and sides to it. So his drawing itself is
+// laid out as a man is before anything is made from it: so much of the way
+// from where his mouth is drawn to where a man's is, between the foot of his
+// nose and his chin; and so much of the way from his outline to a man's as
+// wide as he is all told - over his ears, along his jaw, at his chin.
+const AS_A_MAN = {
+	mouth: 0.85,
+	skull: 0.55,
+	jaw: 0.4,
+	chin: 0.2,
+	// (Across him: none of it nearer his middle than so much of the way.)
+	from: 0.3,
+};
+export type Laid = {
+	// Where on his drawing what is at (across from his middle, down) of him
+	// is.
+	x: (x: number, y: number) => number;
+	y: (y: number) => number;
+	// How much further out his outline is there (under 0: further in).
+	out: (y: number) => number;
+};
+export const laidOn = (
+	man: Man,
+	on: {
+		crown: number;
+		chin: number;
+		nose: number;
+		mouth: number;
+		half: (y: number) => number;
+	},
+): Laid => {
+	const M = man.marks;
+	const { crown, chin, nose, half } = on;
+	const theirs =
+		nose + ((chin - nose) * (M.mouth - M.nose)) / (M.chin - M.nose);
+	const mouth = on.mouth + (theirs - on.mouth) * AS_A_MAN.mouth;
+	const y = through(
+		[crown, nose - 40, nose, mouth, chin, chin + 40],
+		[crown, nose - 40, nose, on.mouth, chin, chin + 40],
+	);
+	const mm = (v: number) => ((v - crown) / (chin - crown)) * M.chin;
+	const edge = (v: number) => {
+		const r = Math.min(man.rows - 1, Math.max(0, mm(v)));
+		const a = Math.min(man.rows - 2, Math.floor(r));
+		return man.edge[a]! + (man.edge[a + 1]! - man.edge[a]!) * (r - a);
+	};
+	let his = 0;
+	let its = 0;
+	for (let k = 0.15; k < 0.8; k += 0.05) {
+		const v = crown + (chin - crown) * k;
+		his += half(y(v));
+		its += edge(v);
+	}
+	const wide = its > 0 ? his / its : 1;
+	const share = through(
+		[0, M.nose - 10, M.mouth, 215, M.chin],
+		[
+			AS_A_MAN.skull,
+			AS_A_MAN.skull,
+			AS_A_MAN.jaw,
+			AS_A_MAN.chin,
+			AS_A_MAN.chin,
+		],
+	);
+	// (Row by row, once: his outline as drawn, and as laid.)
+	const n = Math.max(1, Math.ceil(chin - crown));
+	const from = new Float32Array(n + 1);
+	const to = new Float32Array(n + 1);
+	for (let i = 0; i <= n; i++) {
+		const v = crown + i;
+		from[i] = Math.max(1, half(y(v)));
+		to[i] = from[i]! + (edge(v) * wide - from[i]!) * share(mm(v));
+	}
+	const row = (f: Float32Array, v: number) => {
+		const r = Math.min(n, Math.max(0, v - crown));
+		const a = Math.min(n - 1, Math.floor(r));
+		return f[a]! + (f[a + 1]! - f[a]!) * (r - a);
+	};
+	return {
+		x: (x, v) => {
+			const a = Math.abs(x);
+			const h0 = row(from, v);
+			const h1 = row(to, v);
+			const u = a / h1;
+			if (u <= AS_A_MAN.from) {
+				return x;
+			}
+			return u >= 1
+				? Math.sign(x) * (a - h1 + h0)
+				: x *
+						(1 +
+							(h0 / h1 - 1) *
+								smooth((u - AS_A_MAN.from) / (1 - AS_A_MAN.from)));
+		},
+		y,
+		out: (v) => row(to, v) - row(from, v),
 	};
 };
 
@@ -360,6 +476,23 @@ export const manOn = (man: Man, on: ManOn) => {
 			lip: of(man.lip),
 		};
 	};
+	// (The back of him, the same way.)
+	const behind = (x: number, y: number) => {
+		const { step, n: m, z } = man.back;
+		const s = Math.min(1, Math.abs(x) / on.half(y));
+		const f = (Math.asin(s) / (Math.PI / 2)) * (m - 1);
+		const r = Math.min(rows - 1, Math.max(0, down(y))) / step;
+		const c0 = Math.min(m - 2, Math.floor(f));
+		const r0 = Math.min(z.length / m - 2, Math.floor(r));
+		const tx = f - c0;
+		const ty = r - r0;
+		const i = r0 * m + c0;
+		return (
+			((z[i]! * (1 - tx) + z[i + 1]! * tx) * (1 - ty) +
+				(z[i + m]! * (1 - tx) + z[i + m + 1]! * tx) * ty) *
+			MAN_MM
+		);
+	};
 	// (Where a height of the sculpt's is on him.)
 	const upTo = (mm: number) => {
 		let a = on.crown;
@@ -376,6 +509,7 @@ export const manOn = (man: Man, on: ManOn) => {
 	};
 	return {
 		at,
+		behind,
 		// (Where his nose begins, between his brows.)
 		noseRoot: upTo(M.noseRoot),
 		side: (y: number) => rowAt(man.side, down(y)) * MAN_MM,

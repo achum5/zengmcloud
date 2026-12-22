@@ -16,6 +16,52 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1755,
+		date: "2026-12-22",
+		text: "Rebounds in 3D games are fought for. About one miss in seven is tipped before anybody has it, as in the NBA: off a teammate's fingers, off one of theirs, or out of a man's own hands so he has to go up again, with the men around it going up too. The rebound still goes to the player in the box score.",
+	},
+	{
+		n: 1754,
+		date: "2026-12-22",
+		text: "Live games on the league's clock play in 3D. Tap one and you get its biggest plays, each right as the clock gets to it, with more of them when it's close at the end, warm-ups at halftime, and the real finish. Everybody watching sees the same plays at the same time, and you can jump to another live game from the scores at the top. The 2D court shows until the 3D is ready.",
+	},
+	{
+		n: 1753,
+		date: "2026-12-22",
+		text: "Drawn faces in a TV lead-in's starting lineups stand on their name plates now, instead of floating over them.",
+	},
+	{
+		n: 1752,
+		date: "2026-12-22",
+		text: "3D games: a player's arms no longer go through the man next to him. Shoulder to shoulder on a box-out, a screen or a drive, his arm folds in front of him or rests along the other player, the way it does in a real game.",
+	},
+	{
+		n: 1751,
+		date: "2026-12-22",
+		text: "The lead-in before a 3D game lists each team's starters the way TV does: guards first, the center last.",
+	},
+	{
+		n: 1750,
+		date: "2026-12-22",
+		text: "In 3D games, big men now set most of the ball screens instead of guards, and they roll to the rim more often: 36 in 100 screens, up from 30 (the NBA does 50). A man who starts a roll goes all the way instead of stopping short.",
+	},
+	{
+		n: 1749,
+		date: "2026-12-22",
+		text: "3D heads look human from every side, not ape-like. Skulls, jaws, necks, noses, mouths and chins are now laid out to real human measurements, and players still look like their drawn faces.",
+	},
+	{
+		n: 1748,
+		date: "2026-12-22",
+		text: "Fast breaks are really fast now: after a steal or a defensive rebound, teams sometimes shoot within a few seconds, about as often as NBA teams do, mostly at the rim or from three. Scoring, pace and everybody's stats stay where they were. In the box score, lineups no longer lose some of their minutes and points after a substitution in the middle of a possession.",
+	},
+	{
+		n: 1747,
+		date: "2026-12-22",
+		text: "3D games on phones are ready much sooner. Skip shows up once the first part of the game is built, not the whole game, and the rest is built behind the lead-in or while you watch.",
+		quiet: true,
+	},
+	{
 		n: 1746,
 		date: "2026-12-22",
 		text: "3D games come on like a TV broadcast, in one go: the city from the air, the matchup, the story cards, the title, then two team-color doors that open on the arena. Phones get their game ready behind it, and computers get the same lead-in. Skip shows up as soon as the game is ready and goes straight to the tip.",

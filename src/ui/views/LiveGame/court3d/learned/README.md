@@ -249,6 +249,14 @@ as well (`FORM_ROOM`), and as mates no longer drift into his man, the ball
 screens are called for (`ACT_ODDS` in `engine.ts`). Fitted on 98 SportVU
 games, 19 held out. `settings.mateW` 0 turns the rule off.
 
+**Who a man is, and who screens.** The nets were fitted with the NBA's listed
+positions, so each man's is read as the NBA's for a man as tall among his five
+(`asListed` in `inGame.ts`): by the game's own positions 59 in 100 fives had a
+big man, NBA ones 85. The planner's ball screens are weighed by how many of
+his mates are taller than the man setting it (`SCR_WHO`), and off it he is
+kept to getting to the place drawn for him on time (`SCR_OFF_W`): before, a
+third of the rolls drawn for him stopped short.
+
 **The shooter's own touch** (`ownTouch.ts`). A shot the box score credits no
 pass with - a basket a man made himself, or a miss - the shooter has the ball
 for as long as NBA shooters had it for that word, as long a trip (21 SportVU

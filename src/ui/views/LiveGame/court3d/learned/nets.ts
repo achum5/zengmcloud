@@ -284,6 +284,11 @@ export type Settings = {
 	handoffs?: number;
 	// (What the offense runs, how often: engine.ts ACT_ODDS if unsaid.)
 	actOdds?: number[];
+	// (Who sets the ball screens, by how many of his mates are taller, and how
+	// hard he is kept to his place after it: engine.ts SCR_WHO and SCR_OFF_W if
+	// unsaid.)
+	scrWho?: number[];
+	scrOffW?: number;
 	// (A look halfway through a man's move, nothing new since he chose it,
 	// leans to where he is going - engine.ts CONT_SIG: how near a move's
 	// start goes to his way to count, ft; 0 off, every look draws afresh.)
