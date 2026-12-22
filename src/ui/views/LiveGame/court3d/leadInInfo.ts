@@ -17,8 +17,8 @@ import { bugTeamOf, standingOf } from "./Picture.tsx";
 // WHAT THE BROADCAST'S LEAD-IN PUTS UP (see LeadIn.tsx), off the game's box
 // score: the two teams, the game's own line, each side's starters and key
 // man, the league's name and logo, and the broadcast's own bars, if it has
-// any - the same over the 3D court's shots (Court3D.tsx) as over the build
-// of the game on a phone (BuildShow.tsx).
+// any - the same over the 3D court's shots (Court3D.tsx) as before there is a
+// court to show (LeadInFront.tsx).
 
 export type LeadInInputs = {
 	boxScore: any;

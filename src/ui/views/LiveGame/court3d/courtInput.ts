@@ -102,7 +102,13 @@ export const stakesOf = (bs: SeriesBox): Stakes | undefined => {
 
 // A box score team's starters (pids), for the college lead-in's starters
 // bar (see LeadIn.tsx): those who started - or, not known, the first five
-// dressed.
+// dressed - in the order a broadcast lists them, guards first, the center
+// last (the box score's own, where that doesn't say).
+const LISTED = ["PG", "G", "SG", "GF", "SF", "F", "PF", "FC", "C"];
+const listedAt = (p: any) => {
+	const i = LISTED.indexOf(p?.pos);
+	return i < 0 ? LISTED.length : i;
+};
 export const startersOf = (t: any): number[] => {
 	const ps: any[] = (t?.players ?? []).filter(
 		(p: any) => typeof p?.pid === "number",
@@ -110,5 +116,6 @@ export const startersOf = (t: any): number[] => {
 	const started = ps.filter((p) => p.gs > 0);
 	return (started.length > 0 ? started : ps.filter((p) => !outHurt(p)))
 		.slice(0, 5)
+		.sort((a, b) => listedAt(a) - listedAt(b))
 		.map((p) => p.pid);
 };

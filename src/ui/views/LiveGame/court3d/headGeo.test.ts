@@ -221,6 +221,25 @@ describe("a head with depth, from a face's drawing in layers", () => {
 			}
 			expect(edge).toBeGreaterThan(8);
 			expect(edge).toBeLessThan(n / 2);
+			// (No piece of him between three points of his edge both the front
+			// of him and the back: one on the other, its points facing any way
+			// - bright spots down his jaw.)
+			const flat = new Set<string>();
+			for (let i = 0; i < m.idx.length; i += 3) {
+				const of = [...m.idx.subarray(i, i + 3)];
+				const at = of.map((q) => q % n);
+				if (
+					at.every(
+						(q) =>
+							m.points[q * HEAD_POINT + 2] ===
+							m.points[(q + n) * HEAD_POINT + 2],
+					)
+				) {
+					const key = at.toSorted((x, y) => x - y).join(" ");
+					expect(flat.has(key)).toBe(false);
+					flat.add(key);
+				}
+			}
 			// (His ear canal halfway along his head, brow to back - a man's
 			// is 200 mm of the 232 crown to chin his 400 units are: his nose
 			// out past his brow.)
