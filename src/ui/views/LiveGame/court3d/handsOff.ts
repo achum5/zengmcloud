@@ -450,6 +450,114 @@ export const armOff = (
 		ez - E.z,
 	];
 };
+// How much an arm's elbow is out from the line of it (shoulder to wrist) the
+// same way as another's: all, about the same way; none, a quarter of the way
+// round from it and on.
+const elbowOut = (l: Limb): [number, number, number] => {
+	const f = l.end.f - l.root.f;
+	const s = l.end.s - l.root.s;
+	const u = l.end.u - l.root.u;
+	const mf = l.mid.f - l.root.f;
+	const ms = l.mid.s - l.root.s;
+	const mu = l.mid.u - l.root.u;
+	const k = (mf * f + ms * s + mu * u) / (f * f + s * s + u * u || 1e-9);
+	const x = mf - f * k;
+	const y = ms - s * k;
+	const z = mu - u * k;
+	const n = Math.hypot(x, y, z) || 1e-9;
+	return [x / n, y / n, z / n];
+};
+const sameSide = (a: Limb, b: Limb): number => {
+	const p = elbowOut(a);
+	const q = elbowOut(b);
+	return smooth01((p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / 0.7);
+};
+
+// (Drawn back a little further than the steps either side have it: his
+// arm a few frames on from a step is as often further into the man as not,
+// and what is still in him is taken out at the moment - see keptOffBy - the
+// less it moves the hand there, the better.)
+const AHEAD_MORE = 1.3;
+// A HAND ON THE MAN HE IS UP AGAINST (see press.ts). His weight on a man, a
+// hand of his by the man's body, not doing anything else, is on him - a
+// forearm in his back, a hand on his hip - not held in the air a few inches
+// off him: brought onto the nearest of him, level, as much as he is up
+// against him, all of the way from this near (feet, off his surface), none
+// of it from that much further. Between the man's hips and his shoulders
+// only: a hand up for the ball is up for the ball.
+const ONTO_ALL = 0.8;
+const ONTO_NONE = 1.6;
+const ONTO_LOW = 0.35;
+const ontoHim = (
+	st: PlayerState,
+	arm: Limb,
+	them: readonly Torso[],
+	free: number,
+): ArmOff | undefined => {
+	const on = st.against;
+	if (!on || free <= 0) {
+		return undefined;
+	}
+	const much = Math.min(1, Math.hypot(on[0], on[1]));
+	if (much < 0.05) {
+		return undefined;
+	}
+	// (Whichever of them is that way from him.)
+	let T: Torso | undefined;
+	let best = 0.5;
+	for (const q of them) {
+		const dx = q.a.x - st.x;
+		const dy = q.a.y - st.y;
+		const d = Math.hypot(dx, dy) || 1e-6;
+		const k = (dx * on[0] + dy * on[1]) / (d * much) - d * 0.1;
+		if (k > best) {
+			best = k;
+			T = q;
+		}
+	}
+	if (!T) {
+		return undefined;
+	}
+	const tip = arm.tip ?? arm.end;
+	const h = bodyPoint(st, {
+		f: (arm.end.f + tip.f) / 2,
+		s: (arm.end.s + tip.s) / 2,
+		u: (arm.end.u + tip.u) / 2,
+	});
+	const high = smooth01((T.b.z + ONTO_LOW - h.z) / ONTO_LOW);
+	const low = smooth01((h.z - T.a.z + 2 * ONTO_LOW) / ONTO_LOW);
+	if (high * low <= 0) {
+		return undefined;
+	}
+	const u = Math.max(0, Math.min(1, (h.z - T.a.z) / (T.b.z - T.a.z || 1e-9)));
+	const dx = T.a.x + (T.b.x - T.a.x) * u - h.x;
+	const dy = T.a.y + (T.b.y - T.a.y) * u - h.y;
+	const d = Math.hypot(dx, dy);
+	const out = outFrom(T, h.x, h.y, T.a.z + (T.b.z - T.a.z) * u);
+	if (out <= 1 || d < 1e-6) {
+		return undefined;
+	}
+	const gap = d * (1 - 1 / out);
+	const go =
+		gap *
+		much *
+		free *
+		high *
+		low *
+		(1 - smooth01((gap - ONTO_ALL) / (ONTO_NONE - ONTO_ALL)));
+	if (go < 1e-3) {
+		return undefined;
+	}
+	const c = Math.cos(st.yaw);
+	const sn = Math.sin(st.yaw);
+	// (Eased, it is taken AHEAD_MORE on - into him, for a hand going onto
+	// him; and his elbow goes with it, half as far.)
+	const x = ((dx / d) * go) / AHEAD_MORE;
+	const y = ((dy / d) * go) / AHEAD_MORE;
+	const f = x * c + y * sn;
+	const s = x * sn - y * c;
+	return [f / 2, s / 2, 0, f, s, 0];
+};
 const offLen = (v: ArrayLike<number>, i = 0) =>
 	Math.hypot(v[i]!, v[i + 1]!, v[i + 2]!) +
 	Math.hypot(v[i + 3]!, v[i + 4]!, v[i + 5]!);
@@ -530,15 +638,18 @@ const backsAmong = (
 		// (His arms as drawn - see sculpt.ts build.)
 		const body = bodyFor(p.pid);
 		const sk = armsDrawn(p, body);
-		const off = [sk.armR, sk.armL].map((arm, i) =>
-			armOff(
+		const off = [sk.armR, sk.armL].map((arm, i) => {
+			const free = keptShare(
 				p,
-				arm,
-				them,
-				torsoAt(p),
-				keptShare(p, i ? "L" : "R", bodyPoint(p, arm.end), body, ball),
-			),
-		);
+				i ? "L" : "R",
+				bodyPoint(p, arm.end),
+				body,
+				ball,
+			);
+			return (
+				armOff(p, arm, them, torsoAt(p), free) ?? ontoHim(p, arm, them, free)
+			);
+		});
 		if (off[0] || off[1]) {
 			out(p, [...(off[0] ?? NONE), ...(off[1] ?? NONE)]);
 		}
@@ -684,11 +795,6 @@ const curveOf = (
 	return out;
 };
 
-// (Drawn back a little further than the steps either side have it: his
-// arm a few frames on from a step is as often further into the man as not,
-// and what is still in him is taken out at the moment - see keptOffBy - the
-// less it moves the hand there, the better.)
-const AHEAD_MORE = 1.3;
 // For a moment: each man's hands kept off the rest (`handsOff` on his
 // state, in his own frame). `ball`: where it is, the floor's frame. On a
 // timeline (`on`): drawn back as far as eased through the steps either
@@ -738,17 +844,20 @@ export const handsOffBodies = (
 			}
 			const eased = offLen(by) > 1e-3;
 			// What is left in him, out of him.
-			const more = them
-				? armOff(p, eased ? armWith(arm, by) : arm, them, torsoAt(p), w)
-				: undefined;
+			const so = eased ? armWith(arm, by) : arm;
+			const more = them ? armOff(p, so, them, torsoAt(p), w) : undefined;
 			const mw = more
 				? 1 -
 					smooth01(
 						(Math.hypot(more[3], more[4], more[5]) - LEFT_ALL) / LEFT_NONE,
 					)
 				: 0;
+			// (His elbow on round the way it is going, not over to the other
+			// side of his arm: up against a man, there is as good a way out
+			// either side, and it would be the one and then the other.)
+			const ew = more && mw > 0 ? mw * sameSide(so, armWith(so, more)) : 0;
 			const v = by.map((x, k) =>
-				Math.round((x + (more ? more[k]! * mw : 0)) / q),
+				Math.round((x + (more ? more[k]! * (k < 3 ? ew : mw) : 0)) / q),
 			) as Mutable<ArmOff>;
 			if (v.some((x) => x !== 0)) {
 				off[hand] = v;

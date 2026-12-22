@@ -19,6 +19,9 @@ export type SeatParts = {
 	// of those seen from the front, thickest first - the ones after them face
 	// away.
 	thin: number[];
+	// And those seen from behind and over it, for a camera up in the stands
+	// behind it (see nearRows.ts): the same way, all but what faces the floor.
+	behind: { index: Uint16Array; thin: number[] };
 };
 
 export const seatParts = (model: {
@@ -26,7 +29,7 @@ export const seatParts = (model: {
 	index: Uint16Array;
 }): SeatParts => {
 	const { pos, index } = model;
-	const tris = [];
+	const tris: { t: number; thin: number; away: number }[] = [];
 	// (Which way round its corners go: the pan, the biggest flat one, is seen
 	// from over it.)
 	let round = 1;
@@ -69,15 +72,17 @@ export const seatParts = (model: {
 	const seen = tris
 		.filter((a) => !gone.includes(a))
 		.sort((a, b) => b.thin - a.thin || a.t - b.t);
+	const behind = tris
+		.filter((a) => rear.length === 0 || !front.includes(a))
+		.sort((a, b) => b.thin - a.thin || a.t - b.t);
+	const cornersOf = (list: typeof tris) =>
+		Uint16Array.from(
+			list.flatMap(({ t }) => [index[t]!, index[t + 1]!, index[t + 2]!]),
+		);
 	return {
-		index: Uint16Array.from(
-			[...seen, ...gone].flatMap(({ t }) => [
-				index[t]!,
-				index[t + 1]!,
-				index[t + 2]!,
-			]),
-		),
+		index: cornersOf([...seen, ...gone]),
 		thin: seen.map((a) => a.thin),
+		behind: { index: cornersOf(behind), thin: behind.map((a) => a.thin) },
 	};
 };
 
@@ -105,10 +110,25 @@ export const seatDrawn = (
 	cam: Camera,
 	W: number,
 ): number => {
-	const { box } = ch;
-	if (!inFront(ch, cam.pos)) {
-		return parts.index.length;
-	}
+	return inFront(ch, cam.pos)
+		? thickOf(parts.thin, ch.box, cam, W)
+		: parts.index.length;
+};
+
+// The same of its parts seen from behind it, of those whose box is `box`.
+export const seatBehindDrawn = (
+	parts: SeatParts,
+	box: Float32Array,
+	cam: Camera,
+	W: number,
+): number => thickOf(parts.behind.thin, box, cam, W);
+
+const thickOf = (
+	thin: readonly number[],
+	box: Float32Array,
+	cam: Camera,
+	W: number,
+) => {
 	const off = (v: number, a: number, b: number) => Math.max(a - v, 0, v - b);
 	const near = Math.max(
 		1,
@@ -120,7 +140,7 @@ export const seatDrawn = (
 	);
 	const pxFt = (cam.f * W) / cam.viewW / near;
 	let n = 0;
-	while (n < parts.thin.length && parts.thin[n]! * pxFt >= LEAST_PX) {
+	while (n < thin.length && thin[n]! * pxFt >= LEAST_PX) {
 		n += 1;
 	}
 	return Math.max(1, n) * 3;
