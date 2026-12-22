@@ -113,6 +113,8 @@ const FINISH_SPREAD = 0.026;
 const FINISH_TO = 45;
 const FINISH_FROM = 60;
 
+const SHOT_CLOCK_S = 24;
+
 // Never quite certain until it is over.
 const SURE = 0.999;
 
@@ -131,6 +133,27 @@ const phi = (z: number): number => {
 	return z >= 0 ? (1 + y) / 2 : (1 - y) / 2;
 };
 
+// How far ahead team 0 is expected to be when a stretch of the game
+// (regulation, or an overtime) ends, the ball aside - `secs` of it to play,
+// `run` seconds long all told.
+const marginAtEnd = (
+	margin: number,
+	secs: number,
+	spread: number,
+	regS: number,
+	run: number,
+): number => {
+	// (What was expected of team 0 in the stretch so far, and still to come.)
+	const soFar = (spread * Math.max(0, run - secs)) / regS;
+	const toCome = (spread * secs) / regS;
+	return (
+		margin + toCome - (1 - Math.exp((-FADE / GAME_S) * secs)) * (margin - soFar)
+	);
+};
+// (What having the ball is worth by then, points.)
+const ballWorth = (secs: number, regS: number) =>
+	BALL - BALL_EARLY * Math.min(1, secs / regS);
+
 // The curve: the chances team 0 is ahead when this stretch of the game
 // (regulation, or an overtime) ends, and that it is level - `secs` of it to
 // play, `run` seconds long all told, the ball team 0's (`ball` 1) or the
@@ -144,14 +167,8 @@ const ends = (
 	ball: 1 | -1,
 ): [number, number] => {
 	const fade = FADE / GAME_S;
-	// (What was expected of team 0 in the stretch so far, and still to come.)
-	const soFar = (spread * Math.max(0, run - secs)) / regS;
-	const toCome = (spread * secs) / regS;
 	const mean =
-		margin +
-		toCome -
-		(1 - Math.exp(-fade * secs)) * (margin - soFar) +
-		ball * (BALL - BALL_EARLY * Math.min(1, secs / regS));
+		marginAtEnd(margin, secs, spread, regS, run) + ball * ballWorth(secs, regS);
 	const sd = Math.sqrt(
 		(LUCK / GAME_S) * ((1 - Math.exp(-2 * fade * secs)) / (2 * fade)) +
 			FINISH_LUCK,
@@ -266,6 +283,23 @@ export const winProb = ({
 	}
 	return Math.min(SURE, Math.max(1 - SURE, out));
 };
+
+// THE LIVE SPREAD: how many points team 0 is expected to win by from here -
+// the pregame spread at the tip, the margin itself at the end.
+export const liveSpread = ({
+	margin,
+	secs,
+	overtime = false,
+	spread = 0,
+	regS = GAME_S,
+	otS = (regS * 5) / 48,
+	ball = 0.5,
+}: Standing): number =>
+	marginAtEnd(margin, secs, spread, regS, overtime ? otS : regS) +
+	(2 * Math.min(1, Math.max(0, ball)) - 1) *
+		ballWorth(secs, regS) *
+		// (With no time to use it, the ball is worth nothing.)
+		Math.min(1, secs / SHOT_CLOCK_S);
 
 // The plain curve, for a game this was not measured on (football's key
 // plays): the margin at the end a normal curve about the spread, as wide as

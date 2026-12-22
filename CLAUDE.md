@@ -20,18 +20,19 @@
 - Vercel doesn't build this repo any more: GitHub Actions does
   (`.github/workflows/deploy.yml`) and uploads the result with `vercel deploy
   --prebuilt`, which bills Vercel half as much (the owner, 2026-12-02).
-  Other pushes deploy nothing (the owner, 2026-12-21: fewer deployments), except
-  one with `[deploy-now]` in a commit message, which puts bbgmcloud live right
-  away: use it for changes the owner shouldn't wait an hour for (auto play
-  scheduler, league/sync/multiplayer fixes, anything blocking play), never for
-  3D or other changes that can wait (the owner, 2026-12-21). bbgmcloud
+  A push with `[deploy-now]` in a commit message puts bbgmcloud live right
+  away. Use it for anything the owner asked for directly (3D included), for
+  faster 3D game building, and for anything that genuinely needs fixing in the
+  game. Never for 3D gameplay and look improvements Claude picks up on its
+  own: those wait for the next regular deploy, so Vercel isn't swamped (the
+  owner, 2026-12-22). Without it, a push deploys nothing by itself: bbgmcloud
   goes live at most once an hour: the first push to `master` an hour or more
   after the last deploy began takes everything pushed since out with it
   (GitHub's own timer runs hours late here; it is only the backstop, the
   owner, 2026-12-21); fbgmcloud (same repo) once a day. A football fix that should go live sooner puts `[fbgm]` in its commit
   message (out at the next hourly run). Keep pushing finished work to `master`
   as soon as it's done (a cloud container's unpushed commits are lost); tell
-  the owner it's live within the hour, not live now. A deploy right away, or a
+  the owner it's live within the hour, not live now (unless `[deploy-now]`). A deploy right away, or a
   preview of a branch, is "Run workflow" on Deploy to Vercel in the Actions
   tab.
 
