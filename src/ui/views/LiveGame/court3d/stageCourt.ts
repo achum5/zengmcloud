@@ -236,10 +236,12 @@ export type StagingWatch = {
 // `held`: its page's own start still under way - nothing of it staged yet
 // (see START ORDER).
 // `through`: no further than that part for now (see ENOUGH OF A GAME FIRST).
+// `waits`: at the end of what is staged of it, stood still for the next part.
 export type Wants = {
 	at: number;
 	held?: boolean;
 	through?: number;
+	waits?: boolean;
 };
 
 // A GAME STAGED A PIECE AT A TIME, STRAIGHT ON. Its parts are pieces of a
@@ -389,17 +391,25 @@ const wantsOf = (
 	at: number | undefined;
 	held: boolean;
 	through: number;
+	waits: boolean;
 } => {
 	let at: number | undefined;
 	let held = false;
 	let through = 0;
+	let waits = false;
 	for (const one of st.watching) {
 		const w: Wants = one.w?.wants?.() ?? { at: 0 };
 		at = Math.min(at ?? Infinity, w.at);
 		held ||= w.held === true;
+		waits ||= w.waits === true;
 		through = Math.max(through, w.through ?? Infinity);
 	}
-	return { at, held, through: st.watching.size > 0 ? through : Infinity };
+	return {
+		at,
+		held,
+		through: st.watching.size > 0 ? through : Infinity,
+		waits,
+	};
 };
 // The part to stage next, of `n`, the game so far parts `first` to `last`
 // (none staged: `last` < `first`) - `fresh`, a game staged afresh from it,
@@ -881,11 +891,11 @@ const run = async (
 	let first = 0;
 	let last = -1;
 	let told = false;
-	// (How many parts the page has to go on with before it needs part `k`: none,
-	// the one after the last it has - or the very one it is on, not in yet.)
+	// (How many parts the page has to go on with before it needs part `k`, the
+	// one it is on counted: none, that one not in yet - or played to its end.)
 	const inHand = (k: number): number => {
-		const { at = 0 } = wantsOf(st);
-		return Math.max(0, k - at - (at >= first && at <= last ? 1 : 0));
+		const { at = 0, waits } = wantsOf(st);
+		return Math.max(0, k - at - (waits && at <= last ? 1 : 0));
 	};
 	// (Parts being looked for on this device: about to be asked for.)
 	let reading = 0;

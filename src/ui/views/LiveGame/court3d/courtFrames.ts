@@ -535,6 +535,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	ended: false,
 	// The last two minutes or overtime (see finalStretchAt).
 	late: false,
+	// (The game stood still for its next part: see CourtSays's `waits`.)
+	waits: false,
 	// The opening tip, not won yet (see tipOff.ts).
 	tip: false,
 	// The crowd a moment ago, and before that: each fan at his own pace
@@ -1316,6 +1318,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (reelDone && !more && s.keyWaitFrom === undefined) {
 			s.keyWaitFrom = now;
 			logLine("key plays: held for the next part");
+		}
+		const waits =
+			!staging &&
+			!more &&
+			!reel &&
+			p.timeline?.upTo !== undefined &&
+			(reelDone || s.t >= p.timeline.end - 1 || pc.cursor > p.timeline.upTo);
+		if (waits !== s.waits) {
+			s.waits = waits;
+			say({ k: "waits", on: waits });
 		}
 		if (
 			more &&
