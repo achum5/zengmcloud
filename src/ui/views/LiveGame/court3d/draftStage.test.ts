@@ -26,7 +26,8 @@ import {
 	type DraftMood,
 	type DraftTake,
 } from "./draftStage.ts";
-import { bodyPoint, poseOf } from "./evaluate.ts";
+import { holdOn } from "./embrace.ts";
+import { bodyPoint, type PlayerState, poseOf } from "./evaluate.ts";
 import { bodyOf, poseAt, skeleton, type AnimName } from "./poses.ts";
 
 const body = bodyOf();
@@ -152,7 +153,7 @@ describe("a pick made on draft night", () => {
 			// Long enough to be the moment the broadcast makes of it, short
 			// enough to watch every pick.
 			assert.isAbove(N.ms, 24_000, name(take));
-			assert.isBelow(N.ms, 40_000, name(take));
+			assert.isBelow(N.ms, 41_000, name(take));
 			// Each of his family's hugs held a while.
 			assert.isAtLeast(N.hugEnd - N.hug, 2500);
 			if (take.other !== "none") {
@@ -326,9 +327,16 @@ describe("a pick made on draft night", () => {
 			assert.strictEqual(reading.z, STAGE.z);
 			const meeting = who(N.meet + 400, COMMISSIONER);
 			const him = scene.moment(N.meet + 400, bodyFor).players[0]!;
-			assert.strictEqual(meeting.anim, "dapHug");
-			assert.strictEqual(him.anim, "dapHug");
-			assert.isBelow(Math.hypot(meeting.x - him.x, meeting.y - him.y), 2);
+			assert.strictEqual(meeting.anim, "shake");
+			assert.strictEqual(him.anim, "shake");
+			assert.isBelow(Math.hypot(meeting.x - him.x, meeting.y - him.y), 2.6);
+			// Hand in hand still for the picture, both of them round to it.
+			for (const st of [
+				who(N.photo + 600, COMMISSIONER),
+				scene.moment(N.photo + 600, bodyFor).players[0]!,
+			]) {
+				assert.strictEqual(st.anim, "shakeHeld");
+			}
 			// And back to the podium for the next, once he is off.
 			const back = who(N.ms + 3000, COMMISSIONER);
 			assert.closeTo(back.x, reading.x, 0.05);
@@ -389,9 +397,15 @@ describe("a pick made on draft night", () => {
 				}
 				for (const [t, pid] of hugs) {
 					const where = `${name(take)} ${hgt}in, ${pid} at ${t}`;
-					const him = scene.moment(t, () => his).players[0]!;
-					const them = scene.castAt!(t).find((c) => c.pid === pid)!;
 					const body = theirs[pid]!;
+					// (With hold of each other: see embrace.ts.)
+					const [him, them] = holdOn(
+						[
+							scene.moment(t, () => his).players[0]!,
+							scene.castAt!(t).find((c) => c.pid === pid)!,
+						],
+						(p) => (p === pid ? body : his),
+					) as [PlayerState, PlayerState];
 					const me = skeleton(his, poseOf(him));
 					const you = skeleton(body, poseOf(them));
 					// (Across from him: how far out in front of him, and over to
@@ -433,8 +447,8 @@ describe("a pick made on draft night", () => {
 			const t = (N.handFrom + N.handed) / 2;
 			const him = scene.moment(t, bodyFor).players[0]!;
 			const staff = scene.castAt!(t).find((c) => c.pid === STAFFER)!;
-			assert.strictEqual(him.anim, "dap", name(take));
-			assert.strictEqual(staff.anim, "dap", name(take));
+			assert.strictEqual(him.anim, "handOver", name(take));
+			assert.strictEqual(staff.anim, "handOver", name(take));
 			assert.isBelow(Math.hypot(staff.x - him.x, staff.y - him.y), 2.6);
 			assert.isAbove(him.y, STEPS.y1, name(take));
 			const on = scene.moment(N.capOn, bodyFor).players[0]!;

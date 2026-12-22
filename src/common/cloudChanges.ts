@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1692,
+		date: "2026-12-22",
+		text: "3D draft night: when a pick is called, his family and friends really hold him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",
+	},
+	{
+		n: 1691,
+		date: "2026-12-22",
+		text: "3D games: timeout huddles look alive. The coach draws on his board, looks up at one of his players and talks to him with his hands going, then goes back to the play. The five and the men stood round them look at him, at the board and at each other, nod along, and turn their heads the way people do. Close looks at a group are also lighter on phones.",
+	},
+	{
+		n: 1690,
+		date: "2026-12-22",
+		text: "3D games: the crowd in the stands looks like a real one. Most fans come in their own clothes and jackets with some in team gear, they sit unevenly instead of in perfect rows, the light on them matches a real broadcast, and they are no longer cut in two at the lap by their own seat.",
+	},
+	{
+		n: 1689,
+		date: "2026-12-22",
+		text: "3D games: before a pass, defenders get drawn off the man who is about to catch and shoot, the way it happens in the NBA, and stay closer to a man who will only move the ball on. A man in the corner is left alone with the ball less than half as often as before.",
+	},
+	{
+		n: 1688,
+		date: "2026-12-22",
+		text: "3D games: a man who catches the ball near the basket and isn't shooting it moves it on sooner instead of standing there with it. The man who ends up shooting can now have the ball earlier in the play, pass it on and get it back.",
+	},
+	{
 		n: 1687,
 		date: "2026-12-22",
 		text: "3D ball handlers switch hands about as often as NBA players do, all the way up the floor and right up to the shot or the pass. Before, a man bringing the ball up kept it in one hand nearly the whole way.",

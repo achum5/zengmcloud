@@ -572,14 +572,14 @@ const SIT_AFTER_MS = 200;
 const POSE_MS = 1700;
 // Shaking hands with the commissioner, turned to the cameras with it, and
 // letting go.
-const SHAKE_MS = 1500;
-const PHOTO_MS = 2600;
+const SHAKE_MS = 1250;
+const PHOTO_MS = 1800;
 const PART_MS = 500;
 // (And off, at a walk.)
 const OFF_PACE = 3.4;
 // The hugs at the table: held, the first longer; and the turn between them.
-const EMBRACE_MS = 3800;
-const EMBRACE2_MS = 3200;
+const EMBRACE_MS = 3500;
+const EMBRACE2_MS = 2900;
 const TURN_MS = 450;
 // (The one who hugged him first, a step or two back out of his way.)
 const ASIDE_MS = 900;

@@ -148,6 +148,8 @@ export type Settings = {
 		flightEnds: number;
 		mostShooter: number;
 		opening: number;
+		from: number;
+		look: number;
 	}>;
 	// (The catch drawn where the ball can get to him: engine.ts
 	// CATCH_LANE.)
@@ -187,6 +189,12 @@ export type Settings = {
 	// ones had it for a basket or a miss - ownTouch.ts; on if unsaid, 0
 	// off.)
 	ownTouch?: number;
+	// (The shooter may have the ball sooner, play it on and have it back, as
+	// NBA ones did - ownTouch.ts playedOn; how likely, and how much the pass
+	// for his shot counts beside it: engine.ts EARLY_W, LAST_W if unsaid. 0
+	// and 1: off.)
+	earlyTouch?: number;
+	lastPassW?: number;
 	// (A pass picked as likely as the planner's timing for it fits the time
 	// it may be caught in - engine.ts samplePlan; on if unsaid, 0 off.)
 	planFit?: number;
@@ -273,6 +281,9 @@ export type Settings = {
 	// his draw he may be, PLACE_BAND if unsaid.)
 	placeW?: number;
 	placeBand?: number;
+	// (How hard the man on the one a pass goes to next is kept to leaving
+	// him before it as NBA men did - nextOff.ts; NEXT_W if unsaid, 0 off.)
+	nextW?: number;
 	// (How hard the man on the one a pass goes to next is kept to going back
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)
