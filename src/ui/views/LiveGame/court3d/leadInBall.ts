@@ -12,13 +12,15 @@ import { BALL_GLSL } from "./sculptGl.ts";
 import { logoOnColor } from "../../../util/logoOnColor.ts";
 import { withReadableImage } from "./readableImage.ts";
 
-// THE LEAD-IN'S OPEN, ON A GRAPHICS CARD OF ITS OWN (see LeadInOpen.tsx):
-// the game ball as built in Blender (its channels and pebbles - see
-// gpu/ballMap.ts, sculptGl.ts BALL_GLSL), big in the picture, lit as a
-// studio lights it, a school's or a team's logo printed on its face and its
-// leather in that team's color; the set behind it - dark, the team's color
-// in it, beams of light down through it, a glossy floor the balls show in;
-// and the grain of a camera's picture over all of it.
+// THE LEAD-IN'S TITLE AND ITS DOORS, ON A GRAPHICS CARD OF THEIR OWN (see
+// LeadInDoors.tsx): the game ball as built in Blender (its channels and
+// pebbles - see gpu/ballMap.ts, sculptGl.ts BALL_GLSL), big in the picture,
+// lit as a studio lights it, a school's or a team's logo printed on its face
+// and its leather in that team's color; the doors, each half of a set in its
+// team's color, beams of light down through it, a glossy floor the balls
+// show in, in from either side to shut on a slanted seam; and the grain of a
+// camera's picture over them. Clear where there is nothing of it: over the
+// city (see city/cityPlay.ts), or over a dark set of its own.
 
 export type V3 = [number, number, number];
 // Which way the ball's own frame points in the picture (right, up, toward
@@ -41,14 +43,18 @@ export type OpenBall = {
 };
 
 export type OpenSet = {
-	// Each side's color (0 - 255), road and home; how much the two halves
-	// show (0: the dark set alone, 1: all theirs); where the seam between
-	// them is (a share of the way across, at the middle of the picture);
-	// where the floor is (a share of the way down); and the clock (ms) for
-	// the beams and the grain.
+	// Each door's color (0 - 255), road and home; how far each still is from
+	// shut (CSS px: 0, the seam closed between them); how hard they have just
+	// met (0 to 1: the light off the seam).
 	sides: [V3, V3];
-	split: number;
-	seam: number;
+	gap: number;
+	hit: number;
+	// What is behind them: the dark set (1) or nothing of its own (0), and
+	// how much of that is shaded down, from the left, for the title over it.
+	dark: number;
+	shade: number;
+	// Where the floor is (a share of the way down); and the clock (ms) for
+	// the beams and the grain.
 	floor: number;
 	t: number;
 };
@@ -67,8 +73,9 @@ in vec2 vUv;
 uniform vec2 uSize;
 uniform vec3 uL;
 uniform vec3 uR;
-uniform float uSplit;
-uniform float uSeam;
+uniform float uGap;
+uniform float uHit;
+uniform vec2 uBehind;
 uniform float uFloor;
 uniform float uT;
 // A ball over all of this pixel (its middle, its radius less a pixel, the
@@ -87,17 +94,25 @@ void main() {
 		discard;
 	}
 	float y = px.y / uSize.y;
-	float x = px.x / uSize.x;
-	// The seam, leaning: the road's side left of it, the home's right.
-	float seamX = uSeam * uSize.x + (px.y - uSize.y * 0.5) * 0.22;
+	// The seam, leaning: the road's door left of it, the home's right - each
+	// all it is of moved with it.
+	float seamX = 0.5 * uSize.x + (px.y - uSize.y * 0.5) * 0.22;
 	float d = px.x - seamX;
 	float side = smoothstep(-1.0, 1.0, d);
+	float door = min(1.0, 1.0 - smoothstep(-1.0, 1.0, d + uGap) + smoothstep(-1.0, 1.0, d - uGap));
+	if (door <= 0.0 && uBehind.x <= 0.0) {
+		o = vec4(0.0, 0.0, 0.0, uBehind.y * (1.0 - smoothstep(0.25, 1.05, vUv.x)));
+		return;
+	}
+	float off = d < 0.0 ? uGap : -uGap;
+	d += off * door;
+	float x = (px.x + off * door) / uSize.x;
 	vec3 team = mix(lin(uL), lin(uR), side);
 	// The set: near black, the team's color deep in it; brighter up top,
 	// where the light comes down.
 	vec3 dark = vec3(0.010, 0.012, 0.018);
 	vec3 deep = team * 0.16 + dark;
-	vec3 c = mix(dark, deep, uSplit);
+	vec3 c = mix(dark, deep, door);
 	// Beams of light down through haze, slowly turning.
 	float beams = 0.0;
 	for (int i = 0; i < 4; i++) {
@@ -107,7 +122,7 @@ void main() {
 		float lean = (x - bx) + (y - 0.0) * (0.18 - fi * 0.1);
 		beams += exp(-lean * lean / (w * w)) * (1.0 - y) * (0.6 + 0.4 * sin(uT * 0.0007 + fi * 2.3));
 	}
-	vec3 beamC = mix(vec3(0.55, 0.6, 0.7), team * 1.4 + 0.08, uSplit * 0.7);
+	vec3 beamC = mix(vec3(0.55, 0.6, 0.7), team * 1.4 + 0.08, door * 0.7);
 	c += beamC * beams * 0.075;
 	// The floor: glossy black, a line of light where it meets the back.
 	float fy = uFloor;
@@ -116,17 +131,18 @@ void main() {
 		c *= mix(0.55, 0.25, down);
 	}
 	float edge = exp(-abs(y - fy) * uSize.y / 2.5) * 0.35 + exp(-abs(y - fy) * uSize.y / 28.0) * 0.07;
-	c += mix(vec3(0.7), team * 1.6 + 0.1, uSplit) * edge * (1.0 - abs(x - 0.5) * 1.2);
+	c += mix(vec3(0.7), team * 1.6 + 0.1, door) * edge * (1.0 - abs(x - 0.5) * 1.2);
 	// The seam itself: a cut of light.
-	float line = exp(-abs(d) / 1.2) * uSplit;
-	c += vec3(0.9, 0.92, 0.95) * line * 0.6 + team * exp(-abs(d) / 14.0) * uSplit * 0.25;
+	float line = exp(-abs(d) / 1.2) * door;
+	c += vec3(0.9, 0.92, 0.95) * line * (0.6 + uHit) + (team * 0.25 + vec3(0.5, 0.52, 0.56) * uHit) * exp(-abs(d) / (14.0 + 40.0 * uHit)) * door;
 	// Darker to the corners.
 	vec2 q = vUv - 0.5;
 	c *= 1.0 - dot(q, q) * 1.1;
 	vec3 srgb = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
 	// A camera's grain.
 	srgb += (hash(px + fract(uT * 0.001) * 97.0) - 0.5) * 0.035;
-	o = vec4(srgb, 1.0);
+	float all = max(door, uBehind.x);
+	o = vec4(clamp(srgb, 0.0, 1.0) * all, all);
 }`;
 
 const BALL_VERT = `#version 300 es
@@ -241,7 +257,7 @@ export type OpenGl = {
 
 export const openGlOnto = (canvas: PicCanvas): OpenGl | undefined => {
 	const gl = gl2Of(canvas, {
-		alpha: false,
+		alpha: true,
 		antialias: false,
 		depth: false,
 		premultipliedAlpha: true,
@@ -425,13 +441,16 @@ export const openDraw = (
 	gl.disable(gl.DEPTH_TEST);
 	gl.disable(gl.BLEND);
 	gl.bindVertexArray(null);
+	gl.clearColor(0, 0, 0, 0);
+	gl.clear(gl.COLOR_BUFFER_BIT);
 	const sp = o.set;
 	gl.useProgram(sp.p);
 	gl.uniform2f(sp.u("uSize"), W, H);
 	gl.uniform3f(sp.u("uL"), ...set.sides[0]);
 	gl.uniform3f(sp.u("uR"), ...set.sides[1]);
-	gl.uniform1f(sp.u("uSplit"), set.split);
-	gl.uniform1f(sp.u("uSeam"), set.seam);
+	gl.uniform1f(sp.u("uGap"), set.gap * dpr);
+	gl.uniform1f(sp.u("uHit"), set.hit);
+	gl.uniform2f(sp.u("uBehind"), set.dark, set.shade);
 	gl.uniform1f(sp.u("uFloor"), set.floor);
 	gl.uniform1f(sp.u("uT"), set.t);
 	// (Under the biggest ball that is all there, none of the set drawn.)
@@ -531,6 +550,20 @@ export const openDraw = (
 	}
 	gl.disable(gl.SCISSOR_TEST);
 	gl.disable(gl.BLEND);
+};
+
+// ITS PICTURES ON THE CARD AHEAD OF TIME (its programs too): a frame of it
+// drawn out of sight, the logos and the ball's own picture asked for with it.
+// Whether they are all in - or never will be.
+export const openReady = (
+	o: OpenGl,
+	logos: readonly (readonly [string | undefined, V3 | undefined])[],
+): boolean => {
+	const map = ballMapOn(o.gl);
+	const all = logos.map(
+		([url, on]) => !url || !!logoTexture(o, url, on) || logoRefused(o, url, on),
+	);
+	return map.ready && all.every(Boolean);
 };
 
 // (Everything on its card let go of now - losing the context alone frees

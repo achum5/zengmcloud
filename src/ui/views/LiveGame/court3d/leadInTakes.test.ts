@@ -26,7 +26,7 @@ const planOf = (seed: string, calls = false, clear?: [number, number]) => {
 	) as [number[], number[]];
 	return planShow(players, gidOf(seed), {
 		starters,
-		...(calls ? { calls } : {}),
+		...(calls ? { order: { calls } } : {}),
 		...(clear ? { clear } : {}),
 	});
 };
@@ -132,7 +132,7 @@ describe("the lead-in's takes", () => {
 		for (const seed of SEEDS.slice(0, 3)) {
 			const plan = planOf(seed, true, [0.65, 0.5]);
 			const { starters } = plan.leadIn!;
-			const last = segAt(coreMs(true) - 1, true);
+			const last = segAt(coreMs({ calls: true }) - 1, { calls: true });
 			const turn = last.t1 - last.t0;
 			for (const side of [0, 1] as const) {
 				const t0 = last.t0 - (side === 0 ? turn : 0);

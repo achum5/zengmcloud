@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1746,
+		date: "2026-12-22",
+		text: "3D games come on like a TV broadcast, in one go: the city from the air, the matchup, the story cards, the title, then two team-color doors that open on the arena. Phones get their game ready behind it, and computers get the same lead-in. Skip shows up as soon as the game is ready and goes straight to the tip.",
+	},
+	{
+		n: 1745,
+		date: "2026-12-22",
+		text: "3D games: teams throw it in close to the basket early in a play, only to pass it back out, about a third less often. Players also catch passes where they've had time to get to, and aren't sent off to set a screen just as the ball is coming to them.",
+	},
+	{
 		n: 1744,
 		date: "2026-12-22",
 		text: "3D games: ball handlers bring the ball up the floor in the lanes NBA guards use, up either side as well as the middle, instead of straight up the middle every time. Guards come back for the throw-in, turn, and are on their way up the floor as they catch it.",
