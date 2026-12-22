@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1795,
+		date: "2026-12-22",
+		text: "The game winner in the Nightly Recap plays out properly in 3D: the shot, the team celebrating at the horn, then the whole slow-motion replay, instead of freezing halfway into it. The score is also right from the clip's first frame.",
+	},
+	{
 		n: 1794,
 		date: "2026-12-22",
 		text: "The Daily Schedule is now a real league hub: a lead story, headlines and league news up top, and one card per game with its headline, both players and the line. The Live Games page is part of it: tap a live game at the top and it plays there in 3D, with all of today's games beside it and a Full game button for the box score and plays.",

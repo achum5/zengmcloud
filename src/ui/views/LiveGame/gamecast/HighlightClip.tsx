@@ -111,6 +111,31 @@ const step = (run: Run) => {
 	run.quarters = out.quarters;
 };
 
+// All that is kept of the game between two lines - the points, the subs, the
+// timeouts left - as far as the next line's own points (told apart in a reel
+// with its stretches cut out marked, `marked`): on the board. Whether there
+// was any.
+const catchUp = (run: Run, marked: boolean): boolean => {
+	const between: any[] = [];
+	while (
+		run.queue.length > 0 &&
+		!isLine(run.queue[0]) &&
+		!(marked && run.queue[0].type === "stat" && run.queue[0].gap !== true)
+	) {
+		between.push(run.queue.shift());
+	}
+	if (between.length === 0) {
+		return false;
+	}
+	processLiveGameEventsBasketball({
+		events: between,
+		boxScore: run.box,
+		overtimes: run.overtimes,
+		quarters: run.quarters,
+	});
+	return true;
+};
+
 // (Also the Nightly Recap's court: a game's recap plays, played through
 // - with no button to see them again, `onAgain` left out - and `paused`.)
 export const ClipCourt = ({
@@ -169,22 +194,7 @@ export const ClipCourt = ({
 		// the subs since the period began: the score as it was when it
 		// starts, not as of the period's start. A reel's, as far as the
 		// stretch cut out goes: its first line's own points as it happens.)
-		const head: any[] = [];
-		while (
-			r.queue.length > 0 &&
-			!isLine(r.queue[0]) &&
-			!(marked && r.queue[0].type === "stat" && r.queue[0].gap !== true)
-		) {
-			head.push(r.queue.shift());
-		}
-		if (head.length > 0) {
-			processLiveGameEventsBasketball({
-				events: head,
-				boxScore: r.box,
-				overtimes: r.overtimes,
-				quarters: r.quarters,
-			});
-		}
+		catchUp(r, marked);
 		return r;
 	}, [events, start, total, initialBoxScore, marked]);
 	const [cursor, setCursor] = useState(() => total - run.queue.length);
@@ -220,17 +230,7 @@ export const ClipCourt = ({
 	// before it on the board.
 	const [, setCuts] = useState(0);
 	const onCut = useCallback(() => {
-		const gap: any[] = [];
-		while (run.queue.length > 0 && run.queue[0]?.gap === true) {
-			gap.push(run.queue.shift());
-		}
-		if (gap.length > 0) {
-			processLiveGameEventsBasketball({
-				events: gap,
-				boxScore: run.box,
-				overtimes: run.overtimes,
-				quarters: run.quarters,
-			});
+		if (catchUp(run, true)) {
 			setCuts((n) => n + 1);
 		}
 	}, [run]);

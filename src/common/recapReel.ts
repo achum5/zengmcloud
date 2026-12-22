@@ -120,10 +120,30 @@ const BREAK_MOST = 8;
 // it came straight off) - and after a block, who came up with the ball; after
 // a steal, the basket at the other end if it came straight off it. A basket
 // is over when it is through the net: the reel cuts to the next play there.
-export const clipLines = (events: any[], k: number): number[] => {
+// (`won`: the shot that won it - with next to nothing left on the clock and
+// the ball in play all the way to the horn, what there is of it after it too,
+// and the horn: what it was for. Not through a timeout, or free throws.)
+const HORN_MOST = 3;
+const TO_THE_HORN = new Set(["drb", "stl", "tov", "endOfPeriod", "gameOver"]);
+export const clipLines = (events: any[], k: number, won = false): number[] => {
 	const out = [k];
 	const own = events[k];
 	const clock = own?.clock;
+	if (won && typeof clock === "number" && clock <= HORN_MOST) {
+		const after: number[] = [];
+		for (let i = k + 1; i < events.length; i++) {
+			if (isLine(events[i])) {
+				after.push(i);
+			}
+		}
+		const types = after.map((i) => events[i].type as string);
+		if (
+			types.at(-1) === "gameOver" &&
+			types.every((type) => inPlay(type) || TO_THE_HORN.has(type))
+		) {
+			out.push(...after);
+		}
+	}
 	let lead = 0;
 	for (let i = k - 1; i >= 0 && lead < LEAD_MOST; i--) {
 		const e = events[i];
@@ -313,6 +333,9 @@ export const cutReel = (
 				if ((skipped || clipStart === true) && keep.has(i)) {
 					line.clipStart = true;
 					skipped = false;
+				} else if (skipped && type === "gameOver") {
+					// (The horn straight after a play that wasn't the game's last.)
+					line.clipGap = true;
 				}
 				if (fouls.length + own.length > 0) {
 					line.clipFouls = [...fouls, ...own];
@@ -703,7 +726,7 @@ export const makeRecapReel = (
 	const keep = new Set<number>();
 	const linesOf = new Map<number, number[]>();
 	for (const k of chosen) {
-		const lines = clipLines(events, k);
+		const lines = clipLines(events, k, weighed.get(k)!.winner === "won");
 		linesOf.set(k, lines);
 		for (const i of lines) {
 			keep.add(i);

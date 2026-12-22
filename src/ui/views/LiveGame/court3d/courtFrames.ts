@@ -126,11 +126,10 @@ import { goesOn, stagedSpan } from "./parts.ts";
 import { WARMUP_MS, warmupAim, warmupMoment } from "./pregame.ts";
 import {
 	cutNear,
-	lastHolder,
 	makeWipe,
 	onCursor,
 	type Replay,
-	REPLAY_AFTER,
+	replayDueAt,
 	stepPlay,
 	wipeAt,
 } from "./playback.ts";
@@ -1975,7 +1974,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			const pid = s.replay
 				? s.replay.pid
 				: s.replayDue !== undefined
-					? lastHolder(tl, s.replayDue - REPLAY_AFTER)
+					? replayDueAt(tl, s.replayDue)?.pid
 					: undefined;
 			const team =
 				pid === undefined
