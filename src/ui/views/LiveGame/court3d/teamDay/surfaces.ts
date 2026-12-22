@@ -350,22 +350,26 @@ export const faceMatrix = (
 };
 
 // The points' part: what roomfile.py put in place of a picture's place.
-export const SURFACE_VERT = `
+export const SURFACE_VERT = (plain: boolean) => `
 uniform highp uint uPictures[2];
 flat out vec3 vPiece;
-centroid out vec3 vN;
+${plain ? "" : "centroid out vec3 vN;"}
 void surface(int mat, vec2 uv) {
 	if (((uPictures[mat >> 5] >> uint(mat & 31)) & 1u) == 1u) {
-		vN = vec3(0.0);
+		${plain ? "" : "vN = vec3(0.0);"}
 		vPiece = vec3(0.0);
 		return;
 	}
 	uvec2 k = uvec2(uv * 65535.0 + 0.5);
-	vec2 o = vec2(k >> 6u) / 1023.0 * 2.0 - 1.0;
+	${
+		plain
+			? ""
+			: `vec2 o = vec2(k >> 6u) / 1023.0 * 2.0 - 1.0;
 	vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
 	float t = max(-n.z, 0.0);
 	n.xy -= t * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
-	vN = n;
+	vN = n;`
+	}
 	vPiece = vec3(vec2(k & uvec2(63u, 15u)) / vec2(63.0, 15.0), float((k.y >> 4u) & 3u));
 }
 `;
@@ -391,27 +395,27 @@ float grainAt(int kind, float fine, vec3 n) {
 	return kind == 1 ? t.r : kind == 3 ? mix(t.g, t.r, 0.25) : kind == 4 ? t.b : t.a;
 }
 `;
-// (`plain`: its color alone, its grain and its pieces in it - nothing shown
-// in it of the room, nothing stood up off it.)
-export const SURFACE_FRAG = (n: number, plain: boolean) => `
+// (`plain`: its color alone, each piece of it a little lighter or darker than
+// the next - nothing read or worked out for that at each pixel.)
+export const SURFACE_FRAG = (n: number, plain: boolean) =>
+	plain
+		? `
+flat in vec3 vPiece;
+uniform vec4 uSurf[${n}];
+uniform sampler2D uGrain;
+uniform vec3 uEye;
+vec3 surfaceColor(int m, vec3 alb) {
+	return alb * (1.0 + (vPiece.x - 0.5) * 2.0 * uSurf[m].z);
+}
+`
+		: `
 centroid in vec3 vN;
 flat in vec3 vPiece;
 uniform vec4 uSurf[${n}];
 uniform vec4 uGrainOf[${n}];
 uniform sampler2D uGrain;
 uniform vec3 uEye;
-${GRAIN_AT}
-${plain ? PLAIN_FRAG : SHOWN_FRAG}`;
-const PLAIN_FRAG = `
-vec3 surfaceColor(int m, vec3 alb) {
-	vec4 s = uSurf[m];
-	int kind = int(s.w + 0.5);
-	if (kind > 0 && dot(vN, vN) > 0.1) {
-		alb *= 1.0 + (grainAt(kind, uGrainOf[m].x, vN) - 0.5) * 2.0 * uGrainOf[m].y;
-	}
-	return alb * (1.0 + (vPiece.x - 0.5) * 2.0 * s.z);
-}
-`;
+${GRAIN_AT}${SHOWN_FRAG}`;
 const SHOWN_FRAG = `
 uniform highp samplerCube uRound;
 // The walls round it all, and where it was drawn from.

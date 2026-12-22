@@ -509,7 +509,7 @@ export const coveLight = (hex: string): [number, number, number] => {
 const TONE_LO = -12.47393;
 const TONE_HI = 4.026069;
 
-const VERT = `#version 300 es
+const vertOf = (plain: boolean) => `#version 300 es
 in vec3 aPos;
 in vec2 aUv;
 in vec2 aLm;
@@ -521,11 +521,12 @@ uniform highp uint uHide;
 uniform int uPart;
 uniform int uFloor;
 out vec2 vUv;
-// (Never from past a piece's edge: what is next to it there is another's.)
-centroid out vec2 vLm;
+// (Never from past a piece's edge: what is next to it there is another's.
+// Not when plain: worked out at each sample, all of the room costs more.)
+${plain ? "" : "centroid "}out vec2 vLm;
 out vec3 vW;
 flat out int vMat;
-${SURFACE_VERT}
+${SURFACE_VERT(plain)}
 void main() {
 	vec3 w = aPos * uUnit;
 	gl_Position = uM * vec4(w, 1.0);
@@ -657,7 +658,7 @@ const fragOf = (
 ) => `#version 300 es
 precision highp float;
 in vec2 vUv;
-centroid in vec2 vLm;
+${plain ? "" : "centroid "}in vec2 vLm;
 in vec3 vW;
 flat in int vMat;
 uniform sampler2D uLight;
@@ -878,7 +879,7 @@ const progSoon = (
 ) =>
 	compileSoon(
 		gl,
-		VERT,
+		vertOf(plain),
 		fragOf(
 			Math.max(1, data.room.materials.length),
 			style.exposure ?? 0.35,
