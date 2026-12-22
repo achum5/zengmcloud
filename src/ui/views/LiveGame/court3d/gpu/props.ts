@@ -13,6 +13,7 @@ import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { eyeOf, SHINE_GLSL, shineCopy, shineReady } from "./shine.ts";
 import { leanNow } from "../detail.ts";
+import { SCREEN_GLSL } from "../screenLight.ts";
 import {
 	drawableNow,
 	KEEP_MS,
@@ -409,9 +410,7 @@ const SURFACE: Record<
 	any: [0.42, 0, 0.7],
 	crest: [0.5, 0, 0.45],
 };
-// The lit box's picture given off this bright (as the bowl's boards are -
-// see bowlGl.ts BOARD_GLOW); the lights round the glass at the horn.
-const SCREEN_GLOW = 2.2;
+// The lights round the glass at the horn.
 const HORN_RED = [1, 0.06, 0.03].map((c) => c * 7);
 // The monitors' and laptops' screens, toward the people at them.
 const GLOW = [0.42, 0.55, 0.75];
@@ -561,6 +560,7 @@ vec3 tone(vec3 c) {
 	vec3 t = clamp((log2(max(c * ${EXPOSURE.toFixed(6)}, vec3(1e-9))) - (${TONE_LO.toFixed(5)})) / ${(TONE_HI - TONE_LO).toFixed(5)}, 0.0, 1.0);
 	return texture(uTone, t * ${((TONE_N - 1) / TONE_N).toFixed(6)} + ${(0.5 / TONE_N).toFixed(6)}).rgb;
 }
+${SCREEN_GLSL}
 void main() {
 	vec3 b = texture(uLight, clamp(vLm, uHalf, 1.0 - uHalf)).rgb;
 	vec3 light = b * b * uBright * vLit;
@@ -586,7 +586,9 @@ void main() {
 	} else if (vMat == ${id("crest")}) {
 		c = texture(uCrest, vUv).rgb * light;
 	} else if (vMat == ${id("screen")}) {
-		c = texture(uScreen, vUv).rgb * ${SCREEN_GLOW.toFixed(2)};
+		// (A board's: its own light - see screenLight.ts.)
+		o = vec4(screenLit(texture(uScreen, vUv).rgb), 1.0);
+		return;
 	} else if (vMat == ${id("trim")}) {
 		c = (vSide > 0 ? uTeam[1] : uTeam[0]) * light;
 	} else if (vMat == ${id("glow")}) {

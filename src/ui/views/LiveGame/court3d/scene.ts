@@ -375,10 +375,14 @@ const capsuleOutline = (
 // his feet, this faintly.
 const SHINE = 0.24;
 const BALL_SHINE_Z = 8;
-// And the lit boards standing on it, this strongly where they meet it -
-// fading out up the reflection, as much of them as BOARD_SHINE_SHOWN.
-const BOARD_SHINE = 0.45;
-const BOARD_SHINE_SHOWN = 0.6;
+// And a lit board standing on it, this strongly where they meet it (from
+// broadcast frames: a board's blue 0.6 as bright in a dark apron as on the
+// board), all of them showing, their tops not much fainter than their feet -
+// but softer the higher up them (feet of blur at the top): the light off a
+// board's foot has next to no way to spread in the polish, its top's has.
+const BOARD_SHINE = 0.6;
+const BOARD_SHINE_TOP = 0.6;
+const BOARD_SHINE_SOFT = 0.3;
 // A board upright on the floor, as it shows in it: upside down under it.
 export const inFloor = (p: TexturedPlane): TexturedPlane => ({
 	...p,
@@ -387,7 +391,7 @@ export const inFloor = (p: TexturedPlane): TexturedPlane => ({
 	alongY: { ...p.alongY, z: -p.alongY.z },
 });
 // A board along the court as it shows in the floor: upside down under it,
-// plain at its foot, fading away up it - and only as far along as there is
+// plain at its foot, softer and fainter up it - and only as far along as there is
 // floor in front of it (the wall along the far side runs on behind the
 // stands round the ends, and its shine showed over them). Made once a
 // picture.
@@ -415,14 +419,26 @@ export const shineOf = (
 			cv.width = w;
 			cv.height = h;
 			const g = pen2d(cv)!;
+			// (Softer up it: itself again over itself, moved so far up and
+			// down as the row is high - a few strips, each its own way.)
+			const most = (BOARD_SHINE_SOFT * k) / Math.abs(board.alongY.z);
 			withPixels(img, () => {
-				g.drawImage(img, i0, 0, w, h, 0, 0, w, h);
+				const strips = 6;
+				for (let i = 0; i < strips; i++) {
+					const y0 = Math.round((i / strips) * h);
+					const y1 = Math.round(((i + 1) / strips) * h);
+					const off = most * (1 - (i + 0.5) / strips);
+					[0, -1, 1].forEach((at, n) => {
+						const sy = Math.max(0, Math.min(h - (y1 - y0), y0 + at * off));
+						g.globalAlpha = 1 / (n + 1);
+						g.drawImage(img, i0, sy, w, y1 - y0, 0, y0, w, y1 - y0);
+					});
+				}
+				g.globalAlpha = 1;
 			});
 			g.globalCompositeOperation = "destination-in";
 			const fade = g.createLinearGradient(0, 0, 0, h);
-			fade.addColorStop(0, "rgba(0,0,0,0)");
-			fade.addColorStop(1 - BOARD_SHINE_SHOWN, "rgba(0,0,0,0)");
-			fade.addColorStop(1 - BOARD_SHINE_SHOWN * 0.45, "rgba(0,0,0,0.3)");
+			fade.addColorStop(0, `rgba(0,0,0,${BOARD_SHINE_TOP})`);
 			fade.addColorStop(1, "rgba(0,0,0,1)");
 			g.fillStyle = fade;
 			g.fillRect(0, 0, w, h);
@@ -3178,8 +3194,8 @@ const tableFrontOf = (arena: ArenaPaint, screen: BoardScreen) =>
 	arena.boards.table?.[screen] ?? arena.tableFront;
 // The pictures from the boards that dressFloor lays on the floor for a
 // screen, each given to `send` (see gpu/scene.ts: sent to the card ahead of
-// the picture): the shine of the front of the scorer's table and of the wall
-// behind the benches - and, the table not built, its front itself.
+// the picture): the shine of the front of the scorer's table - and, the
+// table not built, its front itself.
 export const floorScreens = (
 	arena: ArenaPaint,
 	screen: BoardScreen,
@@ -3188,7 +3204,6 @@ export const floorScreens = (
 ) => {
 	const front = tableFrontOf(arena, screen);
 	send(shineOf(TABLE_FRONT, front).img);
-	send(shineOf(LED_WALL, arena.boards.wall[screen]).img);
 	if (!built) {
 		send(front);
 	}
@@ -3220,15 +3235,13 @@ export const dressFloor = (
 	if (!seated) {
 		drawPhotoBoxes(p, cam, photoFloorOf(f));
 	}
-	// The lit boards along the far side - the front of the scorer's table,
-	// the wall behind the benches - shine back off the floor in front of
-	// them (under the table, the benches and everybody stood there): their
-	// light added to the floor's, so where a board is dark the floor is just
-	// the floor.
+	// The lit board along the far side - the front of the scorer's table -
+	// shines back off the floor in front of it (under everybody stood there):
+	// its light added to the floor's, so where the board is dark the floor is
+	// just the floor. (Not the wall's behind the benches: what the floor there
+	// shows is the benches and the seats in front of it.)
 	const table = shineOf(TABLE_FRONT, tableFrontOf(arena, screen));
 	p.plane(table.plane, table.img, 4, 1, BOARD_SHINE, true);
-	const wall = shineOf(LED_WALL, arena.boards.wall[screen]);
-	p.plane(wall.plane, wall.img, 24, 1, BOARD_SHINE, true);
 	// Behind the scorer's table: its curtain, its second row.
 	if (arena.table) {
 		drawTableBack(p, cam, arena.table, built);
