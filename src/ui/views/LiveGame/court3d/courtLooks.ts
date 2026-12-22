@@ -257,6 +257,9 @@ type BuildingPaint = Omit<
 	Painted,
 	"rafters" | "banners" | "jumbotron" | "bowl" | keyof SignsPaint
 >;
+// How big a building's sign is kept (about as many px as it is shown in).
+const SIGN_PX = 600;
+
 // Its boards' share of it: painted again as the logo, the sponsors'
 // pictures and the lettering come in.
 type SignsPaint = Pick<Painted, "boards" | "stanchion" | "stanchionAds">;
@@ -1518,7 +1521,7 @@ export const makeCourtLooks = ({
 				return;
 			}
 			let alive = true;
-			void picturesOf([sign]).then((got) => {
+			void picturesOf([sign], SIGN_PX).then((got) => {
 				if (alive) {
 					signPicture = got.get(sign);
 					touch();

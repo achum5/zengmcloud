@@ -1434,7 +1434,7 @@ export const boardPicture = (
 					ctx.fillStyle = "#000";
 					ctx.fillRect(0, 0, w, h);
 					if (own) {
-						const k = Math.min((w * 0.98) / own.width, (h * 0.94) / own.height);
+						const k = Math.min((w * 0.95) / own.width, (h * 0.94) / own.height);
 						const [sw, sh] = [own.width * k, own.height * k];
 						ctx.imageSmoothingQuality = "high";
 						ctx.drawImage(own, (w - sw) / 2, (h - sh) / 2, sw, sh);
