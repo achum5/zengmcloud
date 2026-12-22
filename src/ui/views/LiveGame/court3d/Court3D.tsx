@@ -1969,6 +1969,11 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
+// (The first part alone had the picture up in half the time, and nearly all
+// of the game left to build beside it: the tab 1,812 and 1,833 MB at most in
+// the phone's memory test, its line 1,780 - 1,611 to 1,755 with about five
+// of them in first. 2026-12-22.)
+const FIRST_PARTS = 5;
 const useBuiltFirst = (p: Props): number | undefined => {
 	const { gender } = useLocal(["gender"]);
 	const gid: number | undefined = p.boxScore?.gid;
@@ -1989,11 +1994,12 @@ const useBuiltFirst = (p: Props): number | undefined => {
 		const k = parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
 		// (The part its picture can start on: this one, or - Key Plays - the
-		// last of those its reel is picked from first. The last there is, on a
-		// phone with no room to build beside it.)
+		// last of those its reel is picked from first. And FIRST_PARTS of them:
+		// see there. The last there is, on a phone with no room to build beside
+		// it.)
 		const through = buildsBesideHere()
 			? Math.max(
-					at,
+					Math.min(at + FIRST_PARTS, parts.length) - 1,
 					readyPartOf(
 						parts,
 						readyLineOf(p.events, {

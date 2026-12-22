@@ -7,8 +7,9 @@ import {
 	playLearned,
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
-import { type Nets, parseNets } from "./nets.ts";
-import { systemIndexOf, systemsOf } from "./systems.ts";
+import nx from "./nets.fixture.json" with { type: "json" };
+import { formLogits, type Nets, parseNets } from "./nets.ts";
+import { SYS_LEAN, systemIndexOf, systemsOf } from "./systems.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -47,6 +48,54 @@ test("a league's teams each run a system of their own", () => {
 	expect(none.d.every((x) => x === 0)).toBe(true);
 	expect(none.o.length).toBe(8);
 	expect(none.d.length).toBe(5);
+});
+
+test("a team's own way is in where its men go and who has it next, too", () => {
+	const S = N.settings.sets!;
+	const i = systemIndexOf(4, S.o.length);
+	const own = systemsOf(S, 4, 5);
+	const none = systemsOf(S, undefined, 5);
+	for (const k of ["f", "p", "m"] as const) {
+		expect(S[k]!.length).toBe(S.o.length);
+		expect(own[k]).toEqual(S[k]![i]!.map((x) => x * SYS_LEAN[k]));
+		expect(none[k]!.every((x) => x === 0)).toBe(true);
+	}
+	// (The Knicks of 2015-16, the triangle, had 10 in 100 of the men off the
+	// ball in the corners, the Heat 24: laid from the same moments, so here.)
+	const corners = (team: number) => {
+		const [nX, nY, gw] = N.settings.formGrid;
+		let sum = 0;
+		for (const c of nx.formation) {
+			const lg = formLogits(
+				N,
+				Float32Array.from(c.ctx),
+				Float32Array.from(c.per.flat()),
+				Float32Array.from(c.pos0.flat()),
+				Float32Array.from(c.vel0.flat()),
+				c.dt,
+				Float32Array.from(c.endk.flat()),
+				c.placed,
+				c.j,
+				c.pre,
+				S.f![team]!.map((x) => x * SYS_LEAN.f),
+			);
+			const top = Math.max(...lg);
+			let all = 0;
+			let there = 0;
+			for (let a = 0; a < nX; a++) {
+				for (let b = 0; b < nY; b++) {
+					const w = Math.exp(lg[a * nY + b]! - top);
+					all += w;
+					if ((a + 0.5) * gw < 14 && Math.abs((b + 0.5) * gw - 25) > 21) {
+						there += w;
+					}
+				}
+			}
+			sum += there / all;
+		}
+		return sum / nx.formation.length;
+	};
+	expect(corners(11)).toBeGreaterThan(1.1 * corners(15));
 });
 
 test("a team whose system is ball screens sets more of them", () => {

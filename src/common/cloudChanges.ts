@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1736,
+		n: 1738,
 		date: "2026-12-22",
 		text: "The gear editor (Customize Player and Team Gear) is much quicker to use. The player stays on screen while you change his gear, the pieces are split into Top, Legs and Feet, and picking one zooms in on it. Auto now says what he's wearing, colors are picked from swatches, and there's a Save button right there.",
+	},
+	{
+		n: 1737,
+		date: "2026-12-22",
+		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",
+	},
+	{
+		n: 1736,
+		date: "2026-12-22",
+		text: "Live games on the Daily Schedule, a team's schedule and a playoff series page: press and hold one (or hover over it on a computer) for its box score so far, the same card as holding a live score at the top.",
 	},
 	{
 		n: 1735,
