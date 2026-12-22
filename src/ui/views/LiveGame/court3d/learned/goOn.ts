@@ -39,6 +39,27 @@ const GO_ON_FROM = [0.2, 0.2, 0.7, 0.2];
 // (Due somewhere within this many tenths: this share.)
 export const GO_ON_DUE = 20;
 export const GO_ON_MOST = 0.99;
+// THE MAN WITH THE BALL IS HELD TO IT HARDEST. He is told the most, most of it
+// far harder than the rest are (to a screen, off it, in at his shot), and at
+// GO_ON_W he turned as hard as they said: 2.9 ft off his way in 0.4 s one time
+// in 100 at 7 ft/s and more, NBA men 2.0, and straight back with hardly a stop
+// between (under 0.4 s) 3 times in 10 minutes, NBA 0.2. So he is held harder;
+// let go for a shot of his own only in his last steps to it, for a line only
+// as far as any NBA man, and not for opening the way of his pass (one of ours
+// goes within a foot of a defender 3.5 times in 100, an NBA one 8.5). What he
+// is told of his pace is told him as he can do it (goOnGround).
+export const GO_ON_BALL_W = 100;
+export const GO_ON_BALL_DUE = 8;
+// And where he is due, at his shot or at a catch, he is kept where he can
+// still turn to it from the way he is going, at this at the hardest, ft/s/s,
+// and so hard. (Jumpers he was to stop for at 18, and the rest had no such
+// thing: he went off at a run with 3 s left, and whipped round for his spot
+// with one. Held harder without this, 22 plays in 100 had to be staged over;
+// with it 7, as before.)
+export const SHOT_TURN = 10;
+export const SHOT_TURN_W = 16;
+export const CATCH_TURN = 12;
+export const CATCH_TURN_W = 4;
 // (How much of his draw he keeps from one decision to the next, 0.2 s on:
 // NBA men's went together 0.5 at 0.2 s, 0.2-0.3 at 0.4 s.)
 export const GO_ON_KEEP = 0.5;
@@ -127,6 +148,13 @@ export const goOnFar = (
 	const a = at(tab[g0]!);
 	return (a + (at(tab[g0 + 1]!) - a) * (g - g0)) / 100;
 };
+
+// The ground he can cover in 0.4 s, least and most, ft, no farther than `far`
+// from where going on `ground` ft has him.
+export const goOnGround = (ground: number, far: number): [number, number] => [
+	Math.max(0, ground - far),
+	ground + far,
+];
 
 // As hard as a man in a hurry stops, ft/s/s (GO_ON_TAB's top).
 export const GO_ON_STOP = 30;
