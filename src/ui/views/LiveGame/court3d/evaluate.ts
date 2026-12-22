@@ -453,6 +453,9 @@ export type PlayerState = {
 	// His breath, stood or sat at his ease (-1 out, 1 in - see loopTime.ts
 	// breathOf): his chest up and back with it.
 	breath?: number;
+	// How he holds himself for how he feels (see acting.ts): his chest over
+	// and his head down so far (degrees), and so much more of a breath.
+	bears?: readonly [number, number, number];
 	// How he is with those around him: what his eyes are on, his nods, his
 	// face (see acting.ts).
 	act?: Acting;
@@ -14024,9 +14027,37 @@ export const poseOf = (st: PlayerState): Posed => {
 export const samePose = (of: PlayerState, st: PlayerState): void => {
 	const q = poses.get(of);
 	if (q && st.from === of.from && lookTwist(st) === lookTwist(of)) {
-		poses.set(st, q);
+		poses.set(st, borne(q, st, 0, 0));
 	}
 };
+// (His pose with his shoulders round after his head so far, a breath in him,
+// and how he holds himself - see PlayerState bears. None of it, or not a
+// hair's breadth of how he holds himself: the same one.)
+const BEARS_LEAST = 0.1;
+const borne = <P extends Pose>(
+	q: P,
+	st: PlayerState,
+	turned: number,
+	breath: number,
+): P => {
+	let [lean, nod, deep] = st.bears ?? NOT_BORNE;
+	if (
+		Math.abs(lean) + Math.abs(nod) + Math.abs(deep) * BREATH_LEAN <
+		BEARS_LEAST
+	) {
+		if (!turned && !breath) {
+			return q;
+		}
+		lean = nod = deep = 0;
+	}
+	return {
+		...q,
+		twist: q.twist + turned,
+		lean: q.lean + lean - BREATH_LEAN * (breath + deep),
+		nod: q.nod + nod,
+	};
+};
+const NOT_BORNE = [0, 0, 0] as const;
 const poseOfState = (st: PlayerState): Posed => {
 	const m = st.moved;
 	if (!m) {
@@ -14113,15 +14144,7 @@ const ownPoseOf = (st: PlayerState): Posed => {
 		absorbFinish(hanging(poseFor(st), st.aloft ?? aloftAt(st.z)), st),
 		st.hold,
 	);
-	const turned = lookTwist(st);
-	const p =
-		turned || st.breath
-			? {
-					...p0,
-					twist: p0.twist + turned,
-					lean: p0.lean - BREATH_LEAN * (st.breath ?? 0),
-				}
-			: p0;
+	const p = borne(p0, st, lookTwist(st), st.breath ?? 0);
 	const q = humane(st.armsIn ? tuckedArms(p, st.armsIn) : p);
 	if (!st.feet) {
 		return headKept(q, st.room, st.roomSide);
