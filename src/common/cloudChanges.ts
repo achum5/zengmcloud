@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1693,
+		date: "2026-12-22",
+		text: "3D scenes away from the games are filmed like real TV: draft night, press conferences and Team Day (locker room, plane, bus, hotel, practice, shootaround and the rest). Faces sit where a cameraman would put them and heads aren't cut off by the edge, long shots cut to a close-up of somebody in the room, and the camera moves and settles like one held by a person. On draft night you now see the player's face as he meets the commissioner.",
+	},
+	{
 		n: 1692,
 		date: "2026-12-22",
 		text: "3D games: called ball screens now happen. The ball handler waits for the teammate coming to screen for him instead of dribbling off, so you see more of them. The defender on the ball ducks under the screen against poor three-point shooters and fights over it against good ones, much as NBA defenders do.",
