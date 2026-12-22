@@ -6,12 +6,12 @@
 #
 # Each point of a garment is held by the pieces that hold the skin under it
 # (the face of him street.py found there, its corners' weights by where on
-# it the point is) - none of his legs' for a top (its hem over his seat is
-# not pulled about by his knee coming up), his hips' alone up in a
-# bottom's waistband; a top's lower part put out over the bottoms first
-# (see GAP). On each point which garment it is and how far from
-# its open edges (see sculptGl.ts garb), what is painted on it there (see
-# MARK below), and where it was as made, before it hung as cloth.
+# it the point is) - his hips' alone up in a bottom's waistband, and a top,
+# where it lies on the bottoms, as they are held under it (see cloth_hold;
+# its lower part put out over them first: see LIES). On each point which
+# garment it is and how far from its open edges (see sculptGl.ts garb), what
+# is painted on it there (see MARK below), and where it was as made, before
+# it hung as cloth.
 #
 # And for each face of the body, which of these garments hide it (a bit
 # each, by GARMENTS' order - 32 at most): his skin this far under one,
@@ -113,40 +113,21 @@ def smooth(x):
 	return x * x * (3 - 2 * x)
 
 
-def nearest_of(P, Q):
-	"""Each of P's nearest of Q (its index), and how far."""
-	out = np.zeros(len(P), int)
-	far = np.zeros(len(P))
-	for i in range(0, len(P), 256):
-		d = ((P[i : i + 256, None, :] - Q[None]) ** 2).sum(2)
-		out[i : i + 256] = d.argmin(1)
-		far[i : i + 256] = np.sqrt(d.min(1))
-	return out, far
-
-
 # ---- each top out over the bottoms --------------------------------------------
-# (Each made on its own, a top's hem and a bottom's hips all but the same:
-# put through each other sat down, its hem ragged - the bottom's showing
-# through it in bits. Each point of a top over them - from OVER[0] down,
-# eased in over OVER[1]; not its cuffs, his hands down by his hips as made:
-# only those no farther than NEAR[0] from the bottoms, eased in over
-# NEAR[1] - put out to GAP (a jacket's: GAP_OF) over the roomiest bottom
-# under it, level, along that one's way out there (see out_of); the push
-# spread to the points round each (so many times) and evened out over the
-# top (so many). Sat down in every way a bench man sits, a bottom through
-# its top at 7 points of all 27 outfits' 6,000 under one, at most 0.002
-# deep, from 797 and 0.013 of the first 9 as made.)
-OVER = (BAND_U + 0.01, 0.02)
-NEAR = (0.09, 0.02)
-GAP = 0.015
-# (A top worn over his uniform lies on its shorts, a layer of knit off
-# them - street.py KIT_LAYER - and moves as they do, so never goes through
-# them: see kit_hold.)
-KIT_LAYER = 0.003
-# (A quilted jacket, pinched in between its rows; a jean jacket, stiff - as
-# made, not hung; a bomber gathered in at its hem.)
-GAP_OF = {"puffer": 0.021, "vest": 0.026, "denim": 0.022, "bomber": 0.02}
-SPREAD = (3, 8)
+# (Each point of a top out over what it is worn over - the round of it, his
+# uniform's shorts or the roomiest of the bottoms as they hang (street.py
+# rings_of) - by where the top lies on it (street.py `lies`: a layer of it),
+# wherever it hung in nearer, straight out from his middle; the push spread
+# to the points round each (so many times) and evened out over the top (so
+# many). No more than that layer: it moves as they do, so they never come
+# through it - see cloth_hold. (Put out from the nearest of their points
+# instead, it was pushed about by the insides of their legs, its hem out
+# half an inch more and a tab of it hanging at the front.))
+# (None over his street clothes' bottoms nearer than LIES_LEAST: sat down,
+# the corner of his hip came out through a thin shirt nearer it than that.)
+LIES_LEAST = 0.0085
+LIES = {t: max(float(Z[t + "_lies"]), 0 if t in KIT_TOPS else LIES_LEAST) for t in TOPS}
+SPREAD = (1, 4)
 
 
 def neighbors_of(V, T):
@@ -157,69 +138,40 @@ def neighbors_of(V, T):
 	return [np.array(sorted(x) or [v], int) for v, x in enumerate(nb)]
 
 
-def normals_of(V, T):
-	"""Each point's way out (its faces', by their size), pointed away from
-	his middle."""
-	N = np.zeros_like(V)
-	f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
-	for k in range(3):
-		np.add.at(N, T[:, k], f)
-	N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
-	if (N[:, :2] * V[:, :2]).sum() < 0:
-		N = -N
-	return N
-
-
-def out_of(V, T):
-	"""Each point's way out, level (a top hangs straight down over it): its
-	faces' (normals_of), or - where those face up or down, or in, as at the
-	ledge where a waistband meets what hangs below it - straight out from
-	his middle."""
-	N = normals_of(V, T)
-	N[:, 2] = 0
-	flat = V[:, :2] / np.maximum(np.hypot(V[:, 0], V[:, 1]), 1e-9)[:, None]
-	n = np.linalg.norm(N[:, :2], axis=1)
-	ok = (N[:, :2] * flat).sum(1) > 0.3 * np.maximum(n, 1e-9)
-	N[:, :2] = np.where((ok & (n > 0.3))[:, None], N[:, :2] / np.maximum(n, 1e-9)[:, None], flat)
-	return N
+def round_of(V, R, at):
+	"""How far out the rings R (each way round him, at each of these heights)
+	are at each of V (0 over the top of them)."""
+	i = np.clip((V[:, 2] - at[0]) / (at[1] - at[0]), 0, len(at) - 1.001)
+	j = (np.arctan2(V[:, 1], V[:, 0]) + np.pi) / (2 * np.pi) * (R.shape[1] - 1)
+	i0, j0 = i.astype(int), np.minimum(j.astype(int), R.shape[1] - 2)
+	a, b = i - i0, j - j0
+	r = (R[i0, j0] * (1 - b) + R[i0, j0 + 1] * b) * (1 - a) + (R[i0 + 1, j0] * (1 - b) + R[i0 + 1, j0 + 1] * b) * a
+	return np.where(R.max(axis=1)[i0 + 1] > 0, r, 0)
 
 
 for name in TOPS:
 	V = Z[name + "_V"].copy()
-	T = Z[name + "_T"]
-	need = np.zeros(len(V))
-	way = np.zeros_like(V)
-	# (Worn over his uniform: over its shorts, not the street bottoms.)
-	unders = [kit_shorts()] if name in KIT_TOPS else [(Z[b + "_V"], Z[b + "_T"]) for b in BOTTOMS]
-	for Q, QT in unders:
-		N = out_of(Q, QT)
-		at, far = nearest_of(V, Q)
-		gap = KIT_LAYER if name in KIT_TOPS else GAP_OF.get(name, GAP)
-		short = (gap - ((V - Q[at]) * N[at]).sum(1)) * smooth((NEAR[0] - far) / NEAR[1])
-		take = short > need
-		need[take] = short[take]
-		way[take] = N[at][take]
-	need *= smooth((OVER[0] - V[:, 2]) / OVER[1])
-	nb = neighbors_of(V, T)
+	r = np.hypot(V[:, 0], V[:, 1])
+	under = round_of(V, Z[name + "_under"], Z["ringsAt"])
+	need = np.where(under > 0, np.maximum(0, under + LIES[name] - r), 0)
+	nb = neighbors_of(V, Z[name + "_T"])
 	for _ in range(SPREAD[0]):
-		wider = np.array([need[x].max() for x in nb])
-		way = np.where((wider > need)[:, None], np.stack([way[x][need[x].argmax()] for x in nb]), way)
-		need = np.maximum(need, wider)
-	push = need[:, None] * way
+		need = np.maximum(need, np.array([need[x].max() for x in nb]))
 	for _ in range(SPREAD[1]):
-		push += 0.5 * (np.stack([push[x].mean(axis=0) for x in nb]) - push)
-	Z[name + "_V"] = V + push
-	pn = np.linalg.norm(push, axis=1)
-	print(f"{name} put out over the bottoms: most {pn.max():.4f}, 95% {np.percentile(pn, 95):.4f}", file=sys.stderr)
+		need += 0.5 * (np.array([need[x].mean() for x in nb]) - need)
+	V[:, :2] *= (1 + need / np.maximum(r, 1e-9))[:, None]
+	Z[name + "_V"] = V
+	print(f"{name} put out over what is under it: most {need.max():.4f}", file=sys.stderr)
 
 
-# CLOTH ON CLOTH MOVES WITH IT: a top worn over his uniform, wherever it
-# lies on its shorts (no farther off them than KIT_HOLD[0], none of it
-# from KIT_HOLD[1]), is held as the shorts under it are - his hips at
-# their waistband, his thighs down their legs - not his hips alone, as a
-# top is (LEG_TO): a knee brought up lifts its hem as it does their leg,
-# and they never come through it.
-KIT_HOLD = (0.008, 0.02)
+# CLOTH ON CLOTH MOVES WITH IT: a top, wherever it lies on what it is worn
+# over - his uniform's shorts, his street clothes' bottoms - (no farther off
+# it than a layer of the top and CLOTH_HOLD[0], none of it from
+# CLOTH_HOLD[1]), is held as that under it is - his hips at their waistband,
+# his thighs down their legs - not his hips alone, as a top's skin under it
+# would have it (LEG_TO): a knee brought up lifts its hem as it does their
+# leg, and they never come through it.
+CLOTH_HOLD = (0.005, 0.017)
 # (A HEM IS ONE CLOTH ALL THE WAY ROUND: where it hangs clear of them - across
 # the gap between their two legs - it goes as the cloth either side of it
 # does, some of the one leg's and some of the other's, not as his back; and
@@ -227,47 +179,58 @@ KIT_HOLD = (0.008, 0.02)
 # the next: evened out so many times, those that lie on them held to theirs,
 # then so many with none held. Gone straight from one to the other it stood
 # torn up a leg, the middle of it left hanging: 2026-12-22.)
-KIT_EVEN = (400, 24)
-KIT_BAND = 0.03
+HEM_EVEN = (400, 60)
+HEM_BAND = 0.03
 
 
-def kit_hold(V):
-	"""Each of V's hold from his uniform's shorts under it (rows of BONES),
-	and how much of its hold that is (0 - 1)."""
-	Q, QT = kit_shorts()
-	used = np.unique(B.tris[KIT_SHORTS])
-	tree = BVHTree.FromPolygons([tuple(p) for p in Q], [tuple(int(x) for x in t) for t in QT])
+def cloth_hold(V, unders, lies):
+	"""Each of V's hold from the nearest of the cloths under it (each its
+	points, faces and what holds each point: rows of BONES), and how much
+	of its hold that is (0 - 1)."""
+	trees = [BVHTree.FromPolygons([tuple(p) for p in Q], [tuple(int(x) for x in t) for t in QT]) for Q, QT, _ in unders]
 	rows = np.zeros((len(V), len(BONES)))
 	much = np.zeros(len(V))
+	far = lies + CLOTH_HOLD[1]
 	for v, p in enumerate(V):
-		at, _, f, d = tree.find_nearest(Vector(p))
-		if f is None or d >= KIT_HOLD[1]:
+		best = None
+		for tree, (Q, QT, H) in zip(trees, unders):
+			at, _, f, d = tree.find_nearest(Vector(p))
+			if f is not None and d < far and (best is None or d < best[0]):
+				best = (d, at, Q[QT[f]], H[QT[f]])
+		if best is None:
 			continue
-		a, b, c = (Q[int(x)] for x in QT[f])
-		w = bary_of(np.array(at), a, b, c)
-		for corner, wc in zip(QT[f], w):
-			for bi, wb in B.rows(int(used[corner])):
-				rows[v, bi] += wc * wb
+		d, at, corners, holds = best
+		rows[v] = bary_of(np.array(at), *corners) @ holds
 		rows[v] /= max(rows[v].sum(), 1e-12)
-		much[v] = smooth((KIT_HOLD[1] - d) / (KIT_HOLD[1] - KIT_HOLD[0]))
+		much[v] = smooth((far - d) / (CLOTH_HOLD[1] - CLOTH_HOLD[0]))
 	return rows, much
+
+
+def kit_under():
+	"""His uniform's shorts, and what holds each of their points."""
+	Q, QT = kit_shorts()
+	H = np.zeros((len(Q), len(BONES)))
+	for i, p in enumerate(np.unique(B.tris[KIT_SHORTS])):
+		for bi, wb in B.rows(int(p)):
+			H[i, bi] += wb
+	return [(Q, QT, H)]
 
 
 def hem_even(V, T, W, much):
 	"""A top's hold W with all of it under his waistband evened out (see
-	KIT_EVEN)."""
-	low = smooth((BAND_U - V[:, 2]) / KIT_BAND)
+	HEM_EVEN)."""
+	low = smooth((BAND_U - V[:, 2]) / HEM_BAND)
 	held = np.maximum(much, 1 - low)
 	near = neighbors_of(V, T)
 	n = np.array([len(x) for x in near])
 	at = np.repeat(np.arange(len(V)), n)
 	to = np.concatenate([np.asarray(list(x)) for x in near])
 	kept = W.copy()
-	for k in range(sum(KIT_EVEN)):
+	for k in range(sum(HEM_EVEN)):
 		mean = np.zeros_like(W)
 		np.add.at(mean, at, W[to])
 		mean /= n[:, None]
-		if k < KIT_EVEN[0]:
+		if k < HEM_EVEN[0]:
 			W = held[:, None] * kept + (1 - held)[:, None] * mean
 		else:
 			W = W + 0.5 * low[:, None] * (mean - W)
@@ -287,7 +250,8 @@ def bary_of(p, a, b, c):
 
 
 HOLD = {}
-for name in GARMENTS:
+# (The bottoms first: the tops are held by them.)
+for name in BOTTOMS + TOPS:
 	V = Z[name + "_V"]
 	T = Z[name + "_T"]
 	bface = Z[name + "_bface"]
@@ -307,11 +271,17 @@ for name in GARMENTS:
 		W = own[:, None] * mine + (1 - own)[:, None] * skin
 	else:
 		W = mine
-	if name in KIT_TOPS:
-		rows, much = kit_hold(V)
+	if name in TOPS:
+		unders = kit_under() if name in KIT_TOPS else [(Z[b + "_V"], Z[b + "_T"], HOLD[b]) for b in BOTTOMS]
+		# (None of it but what is over them: not its cuffs, by his hips.)
+		on = np.isin(Z[name + "_kind"], [B.KINDS.index("torso")])
+		trunk = np.zeros(len(V), bool)
+		trunk[T[on].ravel()] = True
+		rows, much = cloth_hold(V, unders, LIES[name])
+		much *= trunk
 		W = much[:, None] * rows + (1 - much)[:, None] * W
-		W = hem_even(V, T, W, much)
-		print(f"{name} held as his uniform's shorts: {(much > 0.5).sum()} of {len(V)} points", file=sys.stderr)
+		W = hem_even(V, T, W, np.where(trunk, much, 1.0))
+		print(f"{name} held as what is under it: {(much > 0.5).sum()} of {len(V)} points", file=sys.stderr)
 	even = smooth((dist - EDGE_SKIN[0]) / (EDGE_SKIN[1] - EDGE_SKIN[0])) if name not in BOTTOMS else np.ones(len(V))
 	nb = neighbors_of(V, T)
 	for _ in range(EVEN[0]):

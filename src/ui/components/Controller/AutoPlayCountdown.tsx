@@ -8,6 +8,11 @@ import {
 } from "../../util/autoPlayCountdownVisible.ts";
 import { clockTickMs, type LeagueClock } from "../../../common/leagueClock.ts";
 import { roomNow } from "../../../common/roomClock.ts";
+import type { ScheduleRule } from "../../../common/scheduleTime.ts";
+import { useAutoPlayTimerStore } from "../../util/autoPlayTimer.ts";
+
+// (An older build in charge of simming sends none.)
+const NO_RULES: ScheduleRule[] = [];
 
 // Live countdown to the next scheduled auto-sim, shown in the header on EVERY
 // device in the room. The simmer reads it straight from its own local scheduler
@@ -59,6 +64,7 @@ const AutoPlayCountdown = () => {
 	const [localClock, setLocalClock] = useState<LeagueClock | undefined>(
 		undefined,
 	);
+	const [localRules, setLocalRules] = useState<ScheduleRule[]>([]);
 	const [localEnabled, setLocalEnabled] = useState(false);
 	useEffect(() => {
 		if (typeof lid === "number") {
@@ -67,10 +73,12 @@ const AutoPlayCountdown = () => {
 		setLocalEnabled(autoPlayScheduler.settings.enabled);
 		setLocalNextRunAt(autoPlayScheduler.state.nextRunAt);
 		setLocalClock(autoPlayScheduler.state.clock);
+		setLocalRules(autoPlayScheduler.settings.rules);
 		return autoPlayScheduler.subscribe((s, st) => {
 			setLocalEnabled(s.enabled);
 			setLocalNextRunAt(st.nextRunAt);
 			setLocalClock(st.clock);
+			setLocalRules(s.rules);
 		});
 	}, [lid]);
 
@@ -79,6 +87,7 @@ const AutoPlayCountdown = () => {
 	const liveEnabled = isSimmer ? localEnabled : !!mpAutoPlay?.enabled;
 	const liveNextRunAt = isSimmer ? localNextRunAt : mpAutoPlay?.nextRunAt;
 	const liveClock = isSimmer ? localClock : mpAutoPlay?.clock;
+	const liveRules = isSimmer ? localRules : mpAutoPlay?.scheduleRules;
 
 	// WHILE THE ROOM IS BEING ASKED TO READY UP, THE CLOCK IS A LIE.
 	//
@@ -113,12 +122,14 @@ const AutoPlayCountdown = () => {
 		enabled: liveEnabled,
 		nextRunAt: liveNextRunAt,
 		clock: liveClock,
+		rules: liveRules,
 		gated,
 	});
 	const {
 		enabled,
 		nextRunAt,
 		clock,
+		rules,
 		gated: gatedNow,
 	} = useMemo(() => {
 		if (liveGameInProgress) {
@@ -128,10 +139,18 @@ const AutoPlayCountdown = () => {
 			enabled: liveEnabled,
 			nextRunAt: liveNextRunAt,
 			clock: liveClock,
+			rules: liveRules,
 			gated,
 		};
 		return frozen.current;
-	}, [liveEnabled, liveNextRunAt, liveClock, gated, liveGameInProgress]);
+	}, [
+		liveEnabled,
+		liveNextRunAt,
+		liveClock,
+		liveRules,
+		gated,
+		liveGameInProgress,
+	]);
 
 	const active = autoPlayCountdownVisible({
 		enabled,
@@ -149,6 +168,22 @@ const AutoPlayCountdown = () => {
 		const id = setInterval(() => setNow(roomNow()), tickMs);
 		return () => clearInterval(id);
 	}, [active, tickMs]);
+
+	// What's on screen, for the card it opens (LinkPreview/AutoPlayCard.tsx).
+	useEffect(() => {
+		useAutoPlayTimerStore.setState({
+			timer:
+				active && nextRunAt !== undefined
+					? { now, nextRunAt, clock, rules: rules ?? NO_RULES }
+					: undefined,
+		});
+	}, [active, now, nextRunAt, clock, rules]);
+	useEffect(
+		() => () => {
+			useAutoPlayTimerStore.setState({ timer: undefined });
+		},
+		[],
+	);
 
 	// The undefined check is redundant with `active` at runtime; it is here
 	// because the narrowing happens inside the helper, where TypeScript cannot
@@ -168,7 +203,9 @@ const AutoPlayCountdown = () => {
 				{text.endsWith(" ET") ? (
 					<>
 						{text.slice(0, -3)}
-						<span className="d-none d-sm-inline"> ET</span>
+						{/* (No target of its own: it comes and goes, and a finger held
+						on it would never be let go.) */}
+						<span className="d-none d-sm-inline pe-none"> ET</span>
 					</>
 				) : (
 					text

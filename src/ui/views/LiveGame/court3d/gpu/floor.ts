@@ -21,6 +21,7 @@ import type { Painter } from "../painter.ts";
 import type { FrameItem } from "../scene.ts";
 import { attrib, buffer, compile, css, readFrom, type Prog } from "./gl.ts";
 import { sendPicture } from "./cardSize.ts";
+import { ByMaker } from "./turns.ts";
 
 // THE FLOOR ROUND THE COURT ON THE GRAPHICS CARD (see scene.ts dressFloor,
 // told the same as the page's drawing is - painter.ts): each piece, as it
@@ -132,7 +133,7 @@ export type FloorGl = {
 	data: Float32Array;
 	n: number;
 	runs: Run[];
-	pics: WeakMap<PicCanvas, WebGLTexture>;
+	pics: ByMaker<PicCanvas, WebGLTexture>;
 	white: WebGLTexture;
 	// A pool of shadow (see floorPools), made the first time.
 	pool?: WebGLTexture;
@@ -184,7 +185,7 @@ export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 		data: new Float32Array(room * STRIDE),
 		n: 0,
 		runs: [],
-		pics: new WeakMap(),
+		pics: new ByMaker(),
 		white,
 		most: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
 		lineProg,
@@ -239,7 +240,7 @@ const picOf = (
 	img: PicCanvas,
 	planed: boolean,
 ): WebGLTexture | undefined => {
-	let t = fl.pics.get(img);
+	let t = fl.pics.get(gl, img);
 	if (!t) {
 		if (!drawableNow(img)) {
 			return undefined;
@@ -274,15 +275,10 @@ const picOf = (
 			},
 			{ mips: planed },
 		);
-		fl.pics.set(img, t);
-		// (Let go of here too once the page is done with it - see letGo.ts.)
 		const made = t;
-		onCard(gl, img, () => {
-			if (fl.pics.get(img) === made) {
-				fl.pics.delete(img);
-				gl.deleteTexture(made);
-			}
-		});
+		fl.pics.put(gl, img, t, () => gl.deleteTexture(made));
+		// (Let go of here too once the page is done with it - see letGo.ts.)
+		onCard(gl, img, () => fl.pics.drop(img));
 		sentToCard(img);
 	}
 	return t;
@@ -579,6 +575,9 @@ export const linesDraw = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
 	m: Float32Array,
+	// (The picture's size: the card's canvas may be another game's, too, and
+	// bigger - see scene.ts gameSized.)
+	size: { w: number; h: number },
 	color: string,
 	college = false,
 	tested = false,
@@ -592,11 +591,7 @@ export const linesDraw = (
 	const a = 0.92;
 	gl.useProgram(prog.p);
 	gl.uniformMatrix4fv(prog.u("uM"), false, m);
-	gl.uniform2f(
-		prog.u("uHalf"),
-		gl.drawingBufferWidth / 2,
-		gl.drawingBufferHeight / 2,
-	);
+	gl.uniform2f(prog.u("uHalf"), size.w / 2, size.h / 2);
 	gl.bindVertexArray(lines.vao);
 	gl.uniform4f(prog.u("uTint"), r * a, g * a, b * a, a);
 	gl.enable(gl.BLEND);

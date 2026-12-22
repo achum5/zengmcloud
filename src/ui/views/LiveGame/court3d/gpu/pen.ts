@@ -37,6 +37,7 @@ import { ballMapOn } from "./ballMap.ts";
 import { itemRect } from "./floor.ts";
 import { compile, css, type Prog } from "./gl.ts";
 import { LOOK } from "./look.ts";
+import { ByMaker } from "./turns.ts";
 
 // THE PAGE'S OWN DRAWING, DRAWN BY THE CARD: the baskets, the ball where
 // nobody has it, the photographers' flashes, the name under whoever has the
@@ -981,8 +982,8 @@ export type PenGl = {
 	buf: WebGLBuffer;
 	room: number;
 	white: WebGLTexture;
-	pics: WeakMap<PicCanvas, WebGLTexture>;
-	prints: WeakMap<PrintLevel, WebGLTexture>;
+	pics: ByMaker<PicCanvas, WebGLTexture>;
+	prints: ByMaker<PrintLevel, WebGLTexture>;
 	// (The stencil's mark for the next line drawn over each pixel once.)
 	ref: number;
 };
@@ -1030,8 +1031,8 @@ export const penOnto = (gl: WebGL2RenderingContext): PenGl | undefined => {
 		buf,
 		room,
 		white,
-		pics: new WeakMap(),
-		prints: new WeakMap(),
+		pics: new ByMaker(),
+		prints: new ByMaker(),
 		ref: 0,
 	};
 };
@@ -1042,9 +1043,10 @@ const picOf = (
 	pg: PenGl,
 	img: PicCanvas,
 ): WebGLTexture => {
-	let t = pg.pics.get(img);
+	let t = pg.pics.get(gl, img);
 	if (!t) {
-		t = gl.createTexture();
+		const made = gl.createTexture();
+		t = pg.pics.put(gl, img, made, () => gl.deleteTexture(made));
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
@@ -1058,7 +1060,6 @@ const picOf = (
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		gl.generateMipmap(gl.TEXTURE_2D);
-		pg.pics.set(img, t);
 	}
 	return t;
 };
@@ -1068,9 +1069,10 @@ const printOf = (
 	pg: PenGl,
 	print: PrintLevel,
 ): WebGLTexture => {
-	let t = pg.prints.get(print);
+	let t = pg.prints.get(gl, print);
 	if (!t) {
-		t = gl.createTexture();
+		const made = gl.createTexture();
+		t = pg.prints.put(gl, print, made, () => gl.deleteTexture(made));
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.texImage2D(
 			gl.TEXTURE_2D,
@@ -1085,7 +1087,6 @@ const printOf = (
 		);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-		pg.prints.set(print, t);
 	}
 	return t;
 };

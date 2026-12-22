@@ -14,6 +14,7 @@ import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { eyeOf, SHINE_GLSL, shineCopy, shineReady } from "./shine.ts";
 import { leanNow } from "../detail.ts";
 import { SCREEN_GLSL } from "../screenLight.ts";
+import { ByMaker, PerGame, putOn } from "./turns.ts";
 import {
 	drawableNow,
 	KEEP_MS,
@@ -615,6 +616,11 @@ void main() {
 	o = vec4(tone(c), 1.0);
 }`;
 
+type Carried = {
+	copies: WebGLBuffer;
+	of: readonly StoodOut[] | undefined;
+	thing: Thing;
+};
 export type PropsGl = {
 	prog: Prog;
 	vao: WebGLVertexArrayObject;
@@ -629,11 +635,7 @@ export type PropsGl = {
 	};
 	// Those of them carried out onto the floor (see PropsLook.carried): as
 	// they were last written for the card, so many, the box round them.
-	carried?: {
-		copies: WebGLBuffer;
-		of: readonly StoodOut[] | undefined;
-		thing: Thing;
-	};
+	carried: PerGame<Carried>;
 	props: Props;
 	light: WebGLTexture;
 	tone: WebGLTexture | undefined;
@@ -761,6 +763,7 @@ const start = (
 		prog,
 		vao,
 		many,
+		carried: new PerGame(),
 		props,
 		light,
 		tone: undefined,
@@ -782,7 +785,7 @@ type Shared = {
 	tone?: WebGLTexture;
 	sent: number;
 	// Each picture laid on them, sent over once for them all.
-	pics: WeakMap<PicCanvas, WebGLTexture>;
+	pics: ByMaker<PicCanvas, WebGLTexture>;
 };
 const shared = new WeakMap<WebGL2RenderingContext, Shared>();
 const sharedOf = (gl: WebGL2RenderingContext): Shared => {
@@ -791,7 +794,7 @@ const sharedOf = (gl: WebGL2RenderingContext): Shared => {
 		s = {
 			prog: compileSoon(gl, VERT, FRAG),
 			sent: -Infinity,
-			pics: new WeakMap(),
+			pics: new ByMaker(),
 		};
 		shared.set(gl, s);
 	}
@@ -833,10 +836,11 @@ export const propsSend = (
 };
 const picSent = (gl: WebGL2RenderingContext, pic: PicCanvas): WebGLTexture => {
 	const pics = sharedOf(gl).pics;
-	let t = pics.get(pic);
+	let t = pics.get(gl, pic);
 	if (!t) {
 		drawableNow(pic);
-		t = gl.createTexture();
+		const made = gl.createTexture();
+		t = pics.put(gl, pic, made, () => gl.deleteTexture(made));
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		gl.texImage2D(
@@ -856,7 +860,6 @@ const picSent = (gl: WebGL2RenderingContext, pic: PicCanvas): WebGLTexture => {
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-		pics.set(pic, t);
 		sentToCard(pic);
 	}
 	return t;
@@ -1129,19 +1132,24 @@ const carriedNow = (
 	gl: WebGL2RenderingContext,
 	p: PropsGl,
 	at: readonly StoodOut[] | undefined,
-): PropsGl["carried"] => {
-	if (!at || p.carried?.of === at) {
-		return at && p.carried;
+): Carried | undefined => {
+	const had = p.carried.get(gl);
+	if (!at || had?.of === at) {
+		return at && had;
 	}
 	const c = carriedOut(p.props, at);
 	if (!c) {
 		return undefined;
 	}
-	const copies = p.carried?.copies ?? gl.createBuffer();
+	let copies = had?.copies;
+	if (!copies) {
+		const made = gl.createBuffer();
+		copies = made;
+		putOn(gl, () => gl.deleteBuffer(made));
+	}
 	gl.bindBuffer(gl.ARRAY_BUFFER, copies);
 	gl.bufferData(gl.ARRAY_BUFFER, c.copies, gl.DYNAMIC_DRAW);
-	p.carried = { copies, of: at, thing: c.thing };
-	return p.carried;
+	return p.carried.set(gl, { copies, of: at, thing: c.thing });
 };
 
 // And of a thing there are many of, the lots of it in sight, each as fine as
