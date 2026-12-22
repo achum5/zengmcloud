@@ -88,6 +88,9 @@ export type GameOf = {
 	// The lead-in's graphics already up while it was built (see
 	// BuildShow.tsx): its own from the look over the building.
 	seen: boolean;
+	// A clip built before anything of its picture is drawn (see
+	// stageCourt.ts A CLIP FIRST).
+	clipFirst: boolean;
 	// Its starters called out one by one (see leadIn.ts LeadInPace).
 	calls: boolean;
 	// Where across the picture each side's starters' graphic leaves it clear
@@ -118,6 +121,7 @@ export const sameGame = (a: GameOf | undefined, b: GameOf): boolean =>
 	sameList(a.starters[1], b.starters[1]) &&
 	sameList(a.keys, b.keys) &&
 	a.seen === b.seen &&
+	a.clipFirst === b.clipFirst &&
 	a.calls === b.calls &&
 	sameList(a.clear, b.clear) &&
 	a.build === b.build;
@@ -148,6 +152,8 @@ export type CourtLive = {
 	// (`until`): shown from its play, not from the warm-ups while it is
 	// staged (see courtFrames.ts).
 	clip: boolean;
+	// (Not built yet, and nothing drawn till it is: see GameOf.clipFirst.)
+	clipToCome: boolean;
 	timeline: Staged | undefined;
 	pregame: Warmup | undefined;
 	clocks: ReturnType<typeof buildClocks> | undefined;
@@ -263,6 +269,7 @@ const NO_GAME: GameOf = {
 	starters: [[], []],
 	keys: [undefined, undefined],
 	seen: false,
+	clipFirst: false,
 	calls: false,
 	clear: [0.5, 0.5],
 	build: "?",
@@ -351,6 +358,7 @@ export const makeCourtGame = ({
 			whole: false,
 			stopAt: undefined,
 			clip: false,
+			clipToCome: false,
 			timeline: undefined,
 			pregame: undefined,
 			clocks: undefined,
@@ -681,6 +689,7 @@ export const makeCourtGame = ({
 		p.whole = c.whole;
 		p.stopAt = stopAt;
 		p.clip = until !== undefined;
+		p.clipToCome = p.clip && game.clipFirst && !timeline;
 		p.timeline = timeline;
 		p.pregame = pregame;
 		p.clocks = clocks;
