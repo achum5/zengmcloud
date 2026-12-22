@@ -2,6 +2,14 @@ import type { Race } from "../../../../common/types.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { Authored } from "./authored.ts";
 import {
+	filmed,
+	held,
+	lookFor,
+	seenOf,
+	settling,
+	steady,
+} from "./camerawork.ts";
+import {
 	coachDress,
 	crewBody,
 	faceFor,
@@ -19,7 +27,7 @@ import {
 import { bodyPoint, poseOf, withBody, type PlayerState } from "./evaluate.ts";
 import type { Pt, Pt3 } from "./geometry.ts";
 import { hungCorners } from "./hungHold.ts";
-import { poseAt, skeleton, type AnimName, type Body } from "./poses.ts";
+import { bodyOf, poseAt, skeleton, type AnimName, type Body } from "./poses.ts";
 import { frontOffice } from "./teamDay/warRoomScene.ts";
 
 // THE PRESS CONFERENCE THAT INTRODUCES HIM (see the worker's
@@ -620,13 +628,15 @@ const photoCam = (
 };
 
 // At the table: from the back of the room on all of it; across from off to
-// the side on him and the general manager; tight on him at his microphone.
+// the side on him and the general manager; tight on whoever has the
+// microphone (`on`: where his head is).
 const talkCam = (
-	shot: "table" | "two" | "him",
+	shot: TalkShot,
 	take: PressTake,
 	seats: Seats,
 	him: Placed,
 	gm: Placed | undefined,
+	on: Pt3,
 	u: number,
 	k: number,
 ): Cam => {
@@ -654,21 +664,36 @@ const talkCam = (
 			width: 6.7 * push * k,
 		};
 	}
-	return {
-		at: { x: him.x + 1.7 * s, y: 1.4, z: 5.4 },
-		look: { x: him.x + 0.12 * s, y: SEAT_Y + 0.3, z: sz - 0.32 },
-		width: 4.9 * push * k,
-	};
+	return inOn(on, s, 5.4, 4.9 * push * k, k < 1);
 };
+// Tight on a man with the floor, on a long lens from over the reporters'
+// rows: his eyes a third of the way down it, a little room on the side he
+// is seen from.
+const inOn = (
+	on: Pt3,
+	s: number,
+	z: number,
+	width: number,
+	narrow: boolean,
+): Cam => ({
+	at: { x: on.x + 1.7 * s, y: 1.4, z },
+	look: { x: on.x + 0.12 * s, y: on.y, z: lookFor(on.z, width, narrow) },
+	width,
+});
+// (Off tripods, at the back of the room: hardly any sway - see
+// camerawork.ts held.)
+const TRIPOD = 0.45;
+type TalkShot = "table" | "two" | "him";
 
 // Or at the lectern: from the back of the room on all of them; across from
 // off to the side on him at it and the general manager stood beside it;
 // tight on whoever is at it.
 const podiumCam = (
-	shot: "table" | "two" | "him",
+	shot: TalkShot,
 	take: PressTake,
 	xs: number[],
 	gm: Pt,
+	on: Pt3,
 	// How tall whoever is at it is (feet).
 	tall: number,
 	u: number,
@@ -696,16 +721,7 @@ const podiumCam = (
 			width: 7 * push * k,
 		};
 	}
-	return {
-		at: { x: AT_PODIUM.x + 1.7 * s, y: 1.4, z: sz + 0.25 },
-		look: { x: AT_PODIUM.x + 0.12 * s, y: AT_PODIUM.y + 0.2, z: sz - 0.62 },
-		width: 5.9 * push * k,
-	};
-};
-
-const smooth = (u: number) => {
-	const v = Math.min(1, Math.max(0, u));
-	return v * v * (3 - 2 * v);
+	return inOn(on, s, sz + 0.25, 5.4 * push * k, k < 1);
 };
 
 // ---- the flashes ----------------------------------------------------------------
@@ -1171,17 +1187,20 @@ export const stagePress = (
 			return { shot, t0, t1: i === n - 1 ? P.photo.t1 : t };
 		});
 	})();
-	type TalkCut = { shot: "table" | "two" | "him"; t0: number; t1: number };
+	type TalkCut = { shot: TalkShot; t0: number; t1: number };
 	const talkCuts = ((): TalkCut[] => {
 		const { t0, t1 } = P.talk;
 		const first = swap;
 		const mid = P.himTalk[0] + 1400;
+		// (All of them; in on the general manager as he speaks; and him.)
+		const gmIn = t0 + Math.round((first - t0) * 0.5);
+		const gmFirst: TalkCut[] = [
+			{ shot: "table", t0, t1: gmIn },
+			{ shot: "him", t0: gmIn, t1: first },
+		];
 		if (podium) {
-			// (All of them; in on the general manager at it; and him.)
-			const gmIn = t0 + Math.round((first - t0) * 0.5);
 			return [
-				{ shot: "table", t0, t1: gmIn },
-				{ shot: "him", t0: gmIn, t1: first },
+				...gmFirst,
 				take.twoShot
 					? { shot: "two", t0: first, t1: mid }
 					: { shot: "table", t0: first, t1: first + 1700 },
@@ -1190,14 +1209,11 @@ export const stagePress = (
 		}
 		return take.twoShot && gmSeat
 			? [
-					{ shot: "table", t0, t1: first },
+					...gmFirst,
 					{ shot: "two", t0: first, t1: mid },
 					{ shot: "him", t0: mid, t1 },
 				]
-			: [
-					{ shot: "table", t0, t1: first },
-					{ shot: "him", t0: first, t1 },
-				];
+			: [...gmFirst, { shot: "him", t0: first, t1 }];
 	})();
 	const gmTall = execOf(beside.gmKind, made.team, made.season).hgt / 12;
 	const starTall = (made.players[0]?.hgt ?? 78) / 12;
@@ -1211,43 +1227,59 @@ export const stagePress = (
 		...beside.players.map((p) => p.at.x),
 		...beside.rest.map((p) => p.at.x),
 	];
+	// Where the head of whoever has the floor is: the general manager's, and
+	// then his.
+	const first = podium ? EXEC_PID[beside.gmKind] : talker;
+	const speaking = (t: number): Pt3 => {
+		const pid = t < swap ? (first ?? star.pid) : star.pid;
+		const body = bodies.get(pid) ?? castBody.get(pid) ?? bodyOf();
+		return seenOf(stateOf(pid, t, body), body).head;
+	};
+	// The pictures of them, each framed off where all of their heads are:
+	// nobody cut in half by the side of one.
+	const photos = filmed(
+		photoCuts.map((c) => ({
+			ms: c.t1 - c.t0,
+			cam: (u: number) =>
+				photoCam(c.shot, take, row, star, u, 1, tallest, starTall),
+			stay: true as const,
+		})),
+		P.photo.t1 - P.photo.t0,
+		(t) =>
+			[...pids, ...execs.map((k) => EXEC_PID[k])].map((pid) => {
+				const body = bodies.get(pid) ?? castBody.get(pid) ?? bodyOf();
+				return seenOf(stateOf(pid, P.photo.t0 + t, body), body);
+			}),
+		undefined,
+		TRIPOD,
+	);
 	const cameraAt = (t: number, narrow: boolean): Cam => {
 		const k = k0(narrow);
 		const tt = Math.min(t, P.ms - 1);
 		if (inPhoto(tt)) {
-			const c = photoCuts.find((c) => tt < c.t1) ?? photoCuts.at(-1)!;
-			return photoCam(
-				c.shot,
-				take,
-				row,
-				star,
-				smooth((tt - c.t0) / (c.t1 - c.t0)),
-				k,
-				tallest,
-				starTall,
-			);
+			return photos(tt - P.photo.t0, narrow);
 		}
 		const c = talkCuts.find((c) => tt < c.t1) ?? talkCuts.at(-1)!;
-		if (podium) {
-			return podiumCam(
-				c.shot,
-				take,
-				standXs,
-				beside.players[0]!.at,
-				tt < swap ? gmTall : starTall,
-				smooth((tt - c.t0) / (c.t1 - c.t0)),
-				k,
-			);
-		}
-		return talkCam(
-			c.shot,
-			take,
-			seats,
-			starSeat,
-			gmSeat,
-			smooth((tt - c.t0) / (c.t1 - c.t0)),
-			k,
+		// (Nobody steadied across the cut from one of them to the other.)
+		const on = steady(
+			(t) => speaking(Math.min(c.t1 - 1, Math.max(c.t0, t))),
+			tt,
+			900,
 		);
+		const u = settling((tt - c.t0) / (c.t1 - c.t0));
+		const cam = podium
+			? podiumCam(
+					c.shot,
+					take,
+					standXs,
+					beside.players[0]!.at,
+					on,
+					tt < swap ? gmTall : starTall,
+					u,
+					k,
+				)
+			: talkCam(c.shot, take, seats, starSeat, gmSeat, on, u, k);
+		return held(cam, t, 0, TRIPOD);
 	};
 
 	// The flashes: going off all through the pictures, more once they are

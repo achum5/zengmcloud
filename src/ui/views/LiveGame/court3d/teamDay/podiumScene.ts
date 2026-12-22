@@ -871,13 +871,16 @@ export const stagePodium = ({
 		const side = Math.sign(f0.x) || 1;
 		const f = two ? { ...f0, x: f0.x + side * 0.35 } : f0;
 		const w = two ? 5.2 : 6.2;
-		return [side, -side].map((s) =>
-			across(
-				{ x: s * 0.45, y: 3.0, z: 5.3 },
-				{ x: s * 0.4, y: 2.3, z: 5.25 },
-				f,
-				w,
-				w * 0.9,
+		// (Or from up past the front row, nobody's head under it.)
+		return [3, -0.6].flatMap((y) =>
+			[side, -side].map((s) =>
+				across(
+					{ x: s * 0.45, y, z: 5.3 },
+					{ x: s * 0.4, y: y - 0.7, z: 5.25 },
+					f,
+					w,
+					w * 0.9,
+				),
 			),
 		);
 	};
@@ -927,25 +930,25 @@ export const stagePodium = ({
 		const len = turn.t1 - turn.t0;
 		if (turn.who.length > 1) {
 			shots.push(
-				{ ms: len * 0.25, cam: both },
-				{ ms: len * 0.3, cam: medium(turn.who[0]!.chair, true) },
-				{ ms: len * 0.45, cam: medium(turn.who[1]!.chair, true) },
+				{ ms: len * 0.25, cam: both, stay: true },
+				{ ms: len * 0.3, cam: medium(turn.who[0]!.chair, true), stay: true },
+				{ ms: len * 0.45, cam: medium(turn.who[1]!.chair, true), stay: true },
 			);
 		} else if (k === 0) {
 			const c = turn.who[0]!.chair;
 			shots.push(
 				{ ms: len * 0.32, cam: wide },
-				{ ms: len * 0.41, cam: medium(c) },
-				{ ms: len * 0.27, cam: sideOn(c) },
+				{ ms: len * 0.41, cam: medium(c), stay: true },
+				{ ms: len * 0.27, cam: sideOn(c), stay: true },
 			);
 		} else {
 			const c = turn.who[0]!.chair;
 			shots.push(
-				{ ms: len * 0.44, cam: medium(c) },
+				{ ms: len * 0.44, cam: medium(c), stay: true },
 				{ ms: len * 0.28, cam: reverse },
-				{ ms: len * 0.28, cam: sideOn(c) },
+				{ ms: len * 0.28, cam: sideOn(c), stay: true },
 			);
 		}
 	}
-	return assemble({ placed, cast, shots });
+	return assemble({ placed, cast, shots, walls: room });
 };

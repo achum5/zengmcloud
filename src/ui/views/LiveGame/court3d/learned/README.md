@@ -100,8 +100,18 @@ by how long till a screen planned for him and how far off the screener he is,
 by how near a mate closing on his man is with none planned, and by how long
 since it was set - and off it he goes in at the rim as straight as NBA men as
 quick as he did. The screener comes as much nearer his spot as NBA screeners
-with as long left and as far to go. Quantile tables from 60 SportVU games, 21
-more held out. `settings.useW`, `useInW` and `walkW` 0 turn them off.
+with as long left and as far to go, and the man with it stays no farther from
+him than 3 in 4 of them did (`roomTo`). A planned screen whose screener is
+farther off than NBA ones were with as little left waits for him (`waitFor` in
+`engine.ts`, `dueIn`), and the next pass with it as far as there is time; the
+shooter sets them too, till the last 1.5 s before his shot. Quantile tables
+from 60 SportVU games, 21 more held out. `settings.useW`, `useInW` and `walkW` 0 turn them off.
+
+**Over the screen or under it** (`screenRoute.ts`). The man it is set on is
+drawn over it or under it by the handler's three-point rating and where he is
+as it comes, then goes as far past the screener each 0.4 s as his own draw
+among NBA men going his way from there (`sideNext`), till 1.1 s after it is set
+or he is under it. `settings.screenSideW` 0 turns it off.
 
 **A screen off the ball run off** (`offScreen.ts`, `offWhere` in
 `engine.ts`). A pin-down, flare or back screen the plan has is set on the way
