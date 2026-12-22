@@ -5,6 +5,7 @@
 // same spot, in or out, off the same man's pass. Everything before and after
 // is the director's, joined on where the floor leaves each man.
 
+import { apart } from "../apart.ts";
 import type {
 	Act,
 	BallSeg,
@@ -3176,143 +3177,150 @@ export const spliceFloor = (
 		}
 		return t1 - from >= need - 1 ? from : undefined;
 	};
-	{
-		const body = bodyOf();
-		const wide = body.shoulderW + body.upperR + BALL_R;
-		let prev = -1;
-		let thrower = -1;
-		let out = 0;
-		let since = -Infinity;
-		let had = -Infinity;
-		// (In his hands for good - not on his dribble - from then, at the
-		// soonest: on his dribble as he lets it go, picked up off it no
-		// sooner than a beat into it, as the ball below has it.)
-		let style: "hold" | "dribble" | undefined;
-		let styleFrom = -Infinity;
-		let inHands = -Infinity;
-		for (const f of inWin) {
-			const t = at(f);
-			const h = f.b[3];
-			if (h < 0) {
-				if (prev >= 0) {
-					thrower = prev;
-					out = t;
-					had = since;
-					inHands = style === "dribble" ? styleFrom + WIND : since;
+	apart(() => {
+		{
+			const body = bodyOf();
+			const wide = body.shoulderW + body.upperR + BALL_R;
+			let prev = -1;
+			let thrower = -1;
+			let out = 0;
+			let since = -Infinity;
+			let had = -Infinity;
+			// (In his hands for good - not on his dribble - from then, at the
+			// soonest: on his dribble as he lets it go, picked up off it no
+			// sooner than a beat into it, as the ball below has it.)
+			let style: "hold" | "dribble" | undefined;
+			let styleFrom = -Infinity;
+			let inHands = -Infinity;
+			for (const f of inWin) {
+				const t = at(f);
+				const h = f.b[3];
+				if (h < 0) {
+					if (prev >= 0) {
+						thrower = prev;
+						out = t;
+						had = since;
+						inHands = style === "dribble" ? styleFrom + WIND : since;
+					}
+					prev = h;
+					continue;
+				}
+				if (h !== prev) {
+					since = t;
+					style = f === inWin[0] ? styleOf(h, f) : "hold";
+					styleFrom = t;
+				} else {
+					const s2 = styleOf(h, f);
+					if (s2 !== style && t < R - 50) {
+						style = s2;
+						styleFrom = t;
+					}
 				}
 				prev = h;
-				continue;
-			}
-			if (h !== prev) {
-				since = t;
-				style = f === inWin[0] ? styleOf(h, f) : "hold";
-				styleFrom = t;
-			} else {
-				const s2 = styleOf(h, f);
-				if (s2 !== style && t < R - 50) {
-					style = s2;
-					styleFrom = t;
+				const kf = pids.indexOf(thrower);
+				const kc = pids.indexOf(h);
+				const team = tl.tracks.get(thrower)?.team;
+				thrower = -1;
+				if (
+					kf < 0 ||
+					kc < 0 ||
+					kf === kc ||
+					team === undefined ||
+					tl.tracks.get(h)?.team !== team ||
+					(win.lose !== undefined && h === win.lose.thief)
+				) {
+					continue;
+				}
+				const way = wayNear(kf, kc, team, out, t);
+				const loft = loftAirFor(
+					overheadHeights().crown +
+						loftOver(
+							hash01(pids[kf]! * 97 + h, Math.round(out)),
+							way.len,
+							way.near,
+						),
+					overheadHeights(builtOf(pids[kf]!)).let,
+					overheadHeights(builtOf(pids[kc]!)).caught,
+				);
+				const rel = overRelease(kf, kc, team, out, t, inHands + OVER_UP, loft);
+				const goes = passWay(
+					hash01(pids[kf]! * 89 + h, Math.round(out)),
+					way.len,
+					way.near,
+					// (Round a man in front of him, let go from out to his side:
+					// which hand, once he is where he ends up - see passHands.ts.)
+					passSide(
+						(side) =>
+							(side === 0 ? way : wayNear(kf, kc, team, out, t, side)).near,
+					).near,
+					wide,
+					t - Math.max(AIR_LEAST, (way.len / BOUNCE_TOP) * 1000) >=
+						had + AIR_AFTER,
+					rel !== undefined,
+				);
+				if (goes === "over") {
+					overAt.add(out);
+					overRel.set(out, rel!);
+				} else if (goes === "bounce") {
+					bounceAt.add(out);
 				}
 			}
-			prev = h;
-			const kf = pids.indexOf(thrower);
-			const kc = pids.indexOf(h);
-			const team = tl.tracks.get(thrower)?.team;
-			thrower = -1;
-			if (
-				kf < 0 ||
-				kc < 0 ||
-				kf === kc ||
-				team === undefined ||
-				tl.tracks.get(h)?.team !== team ||
-				(win.lose !== undefined && h === win.lose.thief)
-			) {
-				continue;
-			}
-			const way = wayNear(kf, kc, team, out, t);
-			const loft = loftAirFor(
-				overheadHeights().crown +
-					loftOver(
-						hash01(pids[kf]! * 97 + h, Math.round(out)),
-						way.len,
-						way.near,
-					),
-				overheadHeights(builtOf(pids[kf]!)).let,
-				overheadHeights(builtOf(pids[kc]!)).caught,
-			);
-			const rel = overRelease(kf, kc, team, out, t, inHands + OVER_UP, loft);
-			const goes = passWay(
-				hash01(pids[kf]! * 89 + h, Math.round(out)),
-				way.len,
-				way.near,
-				// (Round a man in front of him, let go from out to his side:
-				// which hand, once he is where he ends up - see passHands.ts.)
-				passSide(
-					(side) =>
-						(side === 0 ? way : wayNear(kf, kc, team, out, t, side)).near,
-				).near,
-				wide,
-				t - Math.max(AIR_LEAST, (way.len / BOUNCE_TOP) * 1000) >=
-					had + AIR_AFTER,
-				rel !== undefined,
-			);
-			if (goes === "over") {
-				overAt.add(out);
-				overRel.set(out, rel!);
-			} else if (goes === "bounce") {
-				bounceAt.add(out);
-			}
 		}
-	}
+	});
 	// Each pass off his dribble: when he picks it up, and lets it go - as the
 	// ball below has them (his dribble begun no later than that, see there).
 	// (`plain`: when he picks it up for a pass not up over the top - the
 	// ball let go no sooner after that than after any other pick-up: see
 	// AIR_AFTER.)
 	const pickups: { pid: number; t0: number; t1: number; plain: number }[] = [];
-	{
-		let holder = inWin[0]!.b[3];
-		let style: "hold" | "dribble" | undefined;
-		let since = -Infinity;
-		for (const f of inWin) {
-			const t = at(f);
-			const h = f.b[3];
-			if (h >= 0 && h === holder) {
-				const s2 = styleOf(h, f);
-				if (s2 !== style && t < R - 50) {
-					style = s2;
+	apart(() => {
+		{
+			let holder = inWin[0]!.b[3];
+			let style: "hold" | "dribble" | undefined;
+			let since = -Infinity;
+			for (const f of inWin) {
+				const t = at(f);
+				const h = f.b[3];
+				if (h >= 0 && h === holder) {
+					const s2 = styleOf(h, f);
+					if (s2 !== style && t < R - 50) {
+						style = s2;
+						since = t;
+					}
+					continue;
+				}
+				if (h < 0 && holder >= 0) {
+					if (
+						style === "dribble" &&
+						(t - WIND > since + WIND || overAt.has(t))
+					) {
+						// (Over the top, up over his head with it: picked up that
+						// long before at the least - a beat into his dribble at the
+						// soonest, however short it is.)
+						const lead = pickedUp(holder, t, since);
+						pickups.push({
+							pid: holder,
+							t0: overAt.has(t)
+								? Math.max(
+										since + WIND,
+										Math.min(t - lead, overRel.get(t)! - OVER_UP),
+									)
+								: t - lead,
+							t1: t,
+							plain: t - lead,
+						});
+					}
+					holder = -1;
+					continue;
+				}
+				if (h >= 0 && holder < 0) {
+					holder = h;
+					style = "hold";
 					since = t;
 				}
-				continue;
-			}
-			if (h < 0 && holder >= 0) {
-				if (style === "dribble" && (t - WIND > since + WIND || overAt.has(t))) {
-					// (Over the top, up over his head with it: picked up that
-					// long before at the least - a beat into his dribble at the
-					// soonest, however short it is.)
-					const lead = pickedUp(holder, t, since);
-					pickups.push({
-						pid: holder,
-						t0: overAt.has(t)
-							? Math.max(
-									since + WIND,
-									Math.min(t - lead, overRel.get(t)! - OVER_UP),
-								)
-							: t - lead,
-						t1: t,
-						plain: t - lead,
-					});
-				}
-				holder = -1;
-				continue;
-			}
-			if (h >= 0 && holder < 0) {
-				holder = h;
-				style = "hold";
-				since = t;
 			}
 		}
-	}
+	});
 	const heldUp = (pid: number, t: number) =>
 		pickups.find((u) => u.pid === pid && t >= u.t0 && t < u.t1);
 	// After the shot, all ten go after where the director has each, at
@@ -3469,266 +3477,273 @@ export const spliceFloor = (
 				goers: BoardGoer[];
 		  }
 		| undefined;
-	if (!win.made && !win.lose && shotA !== undefined) {
-		const bb = boardBall(tl.ball, win.team, R, win.shooter);
-		const kr = bb ? pids.indexOf(bb.r) : -1;
-		const trR = bb ? tl.tracks.get(bb.r) : undefined;
-		if (bb && kr >= 0 && trR && bb.top - R <= BOARD_MOST) {
-			const A0 = shotA;
-			const others: BoardMan[] = [];
-			const ways = new Map<number, (t: number) => Pt>();
-			for (const [k, pid] of order) {
-				const tr = tl.tracks.get(pid);
-				if (!tr) {
-					continue;
-				}
-				const man = manOf(pid);
-				const at =
-					pid !== win.shooter
-						? glassOf(
-								pid,
-								k,
-								tr,
-								A0,
-								man === undefined ? undefined : ways.get(man),
-							)
-						: (t: number) => runSpotOf(tr, t);
-				ways.set(pid, at);
-				if (pid !== bb.r) {
-					others.push({ pid, team: tr.team, at });
-				}
-			}
-			const { p } = startOf(kr, trR);
-			const waysR = () => {
-				const man = manOf(bb.r);
-				const his = man === undefined ? undefined : ways.get(man);
-				return [
-					ways.get(bb.r)!,
-					...BOARD_DRAWS.map((uw) => glassOf(bb.r, kr, trR, A0, his, uw)),
-				];
-			};
-			// (Up at the time - at the shot, say: after it once he is down.)
-			let go = R + BOARD_READ;
-			for (const a of trR.acts) {
-				if (a.jump && a.t0 <= R + 100 && a.t1 > R) {
-					go = Math.max(go, a.t0 + a.jump[1] * (a.t1 - a.t0));
-				}
-			}
-			const pick = pickBoard({
-				side: win.team,
-				R,
-				from: bb.from,
-				flight: bb.flight,
-				kind: kindOf(bb.play),
-				...(finish ? { finish } : {}),
-				style: missStyleOf(win.team, bb.from, bb.play),
-				line: bb.A + lineOf(bb.play),
-				top: bb.top,
-				r: bb.r,
-				team: trR.team,
-				P: p,
-				go,
-				...(bb.r !== win.shooter ? { ways: waysR() } : {}),
-				was: runSpotOf(trR, bb.top),
-				others,
-				shooter: win.shooter,
-				seed: hash01(win.shooter * 61 + 17, Math.round(R)),
-				...(bb.fought === undefined
-					? {}
-					: { fought: foughtAs(bb.r, bb.top, bb.fought) }),
-			});
-			if (pick) {
-				boardOnBall(tl, bb, pick, attacks(win.team), -Math.PI * 2 * BACKSPIN);
-				shotA = pick.A;
-				// Up for it as high as it is, from where he is - or, off the
-				// floor, a hand down to it on the hop, or his hands up to it.
-				const by = pick.upAt ?? bb.top;
-				const was = trR.acts.find(
-					(a) => a.anim === "board" && a.t0 < bb.top && a.t1 > bb.top,
-				);
-				trR.acts = trR.acts.filter(
-					(a) =>
-						!(
-							(a.anim === "board" ||
-								a.anim === "rebound" ||
-								a.anim === "catch" ||
-								a.anim === "catchHigh" ||
-								a.anim === "snatch" ||
-								a.anim === "pickup") &&
-							a.t0 < bb.top + 100 &&
-							a.t1 > by - 100
-						),
-				);
-				const how = pick.how ?? (pick.hop ? "snatch" : "board");
-				const loose = pick.tips?.at(-1);
-				if (how !== "board") {
-					trR.acts.push({
-						t0: bb.top - (how === "snatch" ? SNATCH_MS[0] : HANDS_MS),
-						t1: bb.top + (how === "snatch" ? SNATCH_MS[1] : HANDS_MS),
-						anim: how,
-						look: { x: pick.C.x, y: pick.C.y },
-					});
-				} else {
-					const own = pick.upAt !== undefined;
-					const act: Act = {
-						...(was ?? { anim: "board", t0: 0, t1: 0, reach: true }),
-						look: loose && !own ? { x: loose.at.x, y: loose.at.y } : { ...rim },
-					};
-					if (own) {
-						trR.acts.push({
-							...act,
-							...upTill(
-								by,
-								pick.peak,
-								bb.top,
-								pick.again === undefined ? undefined : bb.top - BOARD_UP_MS,
-							),
-						});
-					}
-					if (!own || pick.again !== undefined) {
-						trR.acts.push({
-							...act,
-							...upFor(bb.top, pick.again ?? pick.peak),
-						});
-					}
-				}
-				trR.acts.sort((a, b) => a.t0 - b.t0);
-				// The director's men up with him and reaching for it where it
-				// came down for him: theirs no longer (see the rival, below).
-				for (const pid of pids) {
+	apart(() => {
+		if (!win.made && !win.lose && shotA !== undefined) {
+			const bb = boardBall(tl.ball, win.team, R, win.shooter);
+			const kr = bb ? pids.indexOf(bb.r) : -1;
+			const trR = bb ? tl.tracks.get(bb.r) : undefined;
+			if (bb && kr >= 0 && trR && bb.top - R <= BOARD_MOST) {
+				const A0 = shotA;
+				const others: BoardMan[] = [];
+				const ways = new Map<number, (t: number) => Pt>();
+				for (const [k, pid] of order) {
 					const tr = tl.tracks.get(pid);
-					if (!tr || pid === bb.r) {
+					if (!tr) {
 						continue;
 					}
-					tr.acts = tr.acts.filter(
+					const man = manOf(pid);
+					const at =
+						pid !== win.shooter
+							? glassOf(
+									pid,
+									k,
+									tr,
+									A0,
+									man === undefined ? undefined : ways.get(man),
+								)
+							: (t: number) => runSpotOf(tr, t);
+					ways.set(pid, at);
+					if (pid !== bb.r) {
+						others.push({ pid, team: tr.team, at });
+					}
+				}
+				const { p } = startOf(kr, trR);
+				const waysR = () => {
+					const man = manOf(bb.r);
+					const his = man === undefined ? undefined : ways.get(man);
+					return [
+						ways.get(bb.r)!,
+						...BOARD_DRAWS.map((uw) => glassOf(bb.r, kr, trR, A0, his, uw)),
+					];
+				};
+				// (Up at the time - at the shot, say: after it once he is down.)
+				let go = R + BOARD_READ;
+				for (const a of trR.acts) {
+					if (a.jump && a.t0 <= R + 100 && a.t1 > R) {
+						go = Math.max(go, a.t0 + a.jump[1] * (a.t1 - a.t0));
+					}
+				}
+				const pick = pickBoard({
+					side: win.team,
+					R,
+					from: bb.from,
+					flight: bb.flight,
+					kind: kindOf(bb.play),
+					...(finish ? { finish } : {}),
+					style: missStyleOf(win.team, bb.from, bb.play),
+					line: bb.A + lineOf(bb.play),
+					top: bb.top,
+					r: bb.r,
+					team: trR.team,
+					P: p,
+					go,
+					...(bb.r !== win.shooter ? { ways: waysR() } : {}),
+					was: runSpotOf(trR, bb.top),
+					others,
+					shooter: win.shooter,
+					seed: hash01(win.shooter * 61 + 17, Math.round(R)),
+					...(bb.fought === undefined
+						? {}
+						: { fought: foughtAs(bb.r, bb.top, bb.fought) }),
+				});
+				if (pick) {
+					boardOnBall(tl, bb, pick, attacks(win.team), -Math.PI * 2 * BACKSPIN);
+					shotA = pick.A;
+					// Up for it as high as it is, from where he is - or, off the
+					// floor, a hand down to it on the hop, or his hands up to it.
+					const by = pick.upAt ?? bb.top;
+					const was = trR.acts.find(
+						(a) => a.anim === "board" && a.t0 < bb.top && a.t1 > bb.top,
+					);
+					trR.acts = trR.acts.filter(
 						(a) =>
 							!(
-								(a.anim === "rebound" || a.anim === "reach") &&
-								a.t0 > R &&
-								a.t0 < bb.top + BOARD_AFTER
+								(a.anim === "board" ||
+									a.anim === "rebound" ||
+									a.anim === "catch" ||
+									a.anim === "catchHigh" ||
+									a.anim === "snatch" ||
+									a.anim === "pickup") &&
+								a.t0 < bb.top + 100 &&
+								a.t1 > by - 100
 							),
 					);
-				}
-				const goers: BoardGoer[] = [];
-				const inIt = (pid: number) => goers.some((g) => g.pid === pid);
-				// Whose hand is on it first (see fight.ts): up for it as it comes
-				// down to him, a fingertip to it at the top.
-				for (const tip of pick.tips ?? []) {
-					if (tip.pid !== bb.r && !inIt(tip.pid)) {
-						goers.push({
-							pid: tip.pid,
-							to: tip.spot,
-							key: tip.t,
-							act: {
-								...upFor(tip.t, tip.peak),
-								anim: "rebound",
-								look: { ...rim },
-								reach: true,
-							},
+					const how = pick.how ?? (pick.hop ? "snatch" : "board");
+					const loose = pick.tips?.at(-1);
+					if (how !== "board") {
+						trR.acts.push({
+							t0: bb.top - (how === "snatch" ? SNATCH_MS[0] : HANDS_MS),
+							t1: bb.top + (how === "snatch" ? SNATCH_MS[1] : HANDS_MS),
+							anim: how,
+							look: { x: pick.C.x, y: pick.C.y },
 						});
+					} else {
+						const own = pick.upAt !== undefined;
+						const act: Act = {
+							...(was ?? { anim: "board", t0: 0, t1: 0, reach: true }),
+							look:
+								loose && !own ? { x: loose.at.x, y: loose.at.y } : { ...rim },
+						};
+						if (own) {
+							trR.acts.push({
+								...act,
+								...upTill(
+									by,
+									pick.peak,
+									bb.top,
+									pick.again === undefined ? undefined : bb.top - BOARD_UP_MS,
+								),
+							});
+						}
+						if (!own || pick.again !== undefined) {
+							trR.acts.push({
+								...act,
+								...upFor(bb.top, pick.again ?? pick.peak),
+							});
+						}
 					}
-				}
-				// The nearest of theirs to where he takes it at it with him - to a
-				// stride off it on his side, up with him or a hand at it, not
-				// stood watching - and as the first hand gets to it the men
-				// right under it up at it too, his and theirs.
-				const beside = (spot: Pt, q: Pt, d: number): Pt => {
-					const k2 = Math.max(BOARD_BESIDE, d) / (d || 1);
-					return {
-						x: spot.x + (q.x - spot.x) * k2,
-						y: spot.y + (q.y - spot.y) * k2,
-					};
-				};
-				const under = (spot: Pt, t: number, most: number) =>
-					others
-						.filter((m) => m.pid !== win.shooter && !inIt(m.pid))
-						.map((m) => {
-							const q = m.at(t);
-							return { m, q, d: Math.hypot(q.x - spot.x, q.y - spot.y) };
-						})
-						.filter((x) => x.d < most)
-						.sort((a, b) => a.d - b.d);
-				const upWith = (key: number, late: number): Act => {
-					const t0 = key - BOARD_UP_MS + late;
-					return {
-						t0,
-						t1: t0 + RIVAL_MS,
-						anim: "rebound",
-						look: { ...rim },
-						jump: [0.12, 0.93, (GRAVITY * ((RIVAL_MS * 0.81) / 1000) ** 2) / 8],
-					};
-				};
-				const first = pick.tips?.[0] ?? { spot: pick.spot, t: bb.top };
-				const up = pick.hop && !pick.tips;
-				if (!pick.tips || (!pick.upAt && how !== "catchHigh")) {
-					const near = under(pick.spot, bb.top, BOARD_RIVAL).find(
-						(x) => x.m.team !== trR.team,
-					);
-					if (near) {
-						goers.push({
-							pid: near.m.pid,
-							to: beside(pick.spot, near.q, near.d),
-							key: bb.top,
-							act:
-								how === "board"
-									? upWith(bb.top, BOARD_LATE)
-									: {
-											t0: bb.top - REACH_LEAD,
-											t1: bb.top + REACH_AFTER,
-											anim: "reach",
-											look: { x: pick.C.x, y: pick.C.y },
-										},
-						});
-					}
-				}
-				if (!up) {
-					for (const [i, x] of under(first.spot, first.t, WITH_NEAR)
-						.slice(0, WITH_MOST)
-						.entries()) {
-						goers.push({
-							pid: x.m.pid,
-							to: beside(first.spot, x.q, x.d),
-							key: first.t,
-							act: upWith(first.t, BOARD_LATE + WITH_LATE * i),
-						});
-					}
-				}
-				// Down on the floor first: every man near it breaks for it at
-				// once - in to a stride or two off it - rather than stood
-				// watching it bounce (NBA: 0.7 within 15 ft under 2 ft/s while
-				// it is loose; ours were 1.1-2.2).
-				if (pick.hop) {
-					const F = pick.hop.F;
-					for (const m of others) {
-						if (inIt(m.pid)) {
+					trR.acts.sort((a, b) => a.t0 - b.t0);
+					// The director's men up with him and reaching for it where it
+					// came down for him: theirs no longer (see the rival, below).
+					for (const pid of pids) {
+						const tr = tl.tracks.get(pid);
+						if (!tr || pid === bb.r) {
 							continue;
 						}
-						const q = m.at(pick.hop.land);
-						const d = Math.hypot(q.x - F.x, q.y - F.y);
-						if (d >= BOARD_LOOSE || d <= BOARD_LOOSE_NEAR) {
-							continue;
-						}
-						const k2 = Math.max(BOARD_LOOSE_NEAR, d * BOARD_LOOSE_IN) / d;
-						goers.push({
-							pid: m.pid,
-							to: { x: F.x + (q.x - F.x) * k2, y: F.y + (q.y - F.y) * k2 },
-							from: Math.max(R, pick.hop.land - BOARD_LOOSE_READ),
-							key: bb.top,
-						});
+						tr.acts = tr.acts.filter(
+							(a) =>
+								!(
+									(a.anim === "rebound" || a.anim === "reach") &&
+									a.t0 > R &&
+									a.t0 < bb.top + BOARD_AFTER
+								),
+						);
 					}
+					const goers: BoardGoer[] = [];
+					const inIt = (pid: number) => goers.some((g) => g.pid === pid);
+					// Whose hand is on it first (see fight.ts): up for it as it comes
+					// down to him, a fingertip to it at the top.
+					for (const tip of pick.tips ?? []) {
+						if (tip.pid !== bb.r && !inIt(tip.pid)) {
+							goers.push({
+								pid: tip.pid,
+								to: tip.spot,
+								key: tip.t,
+								act: {
+									...upFor(tip.t, tip.peak),
+									anim: "rebound",
+									look: { ...rim },
+									reach: true,
+								},
+							});
+						}
+					}
+					// The nearest of theirs to where he takes it at it with him - to a
+					// stride off it on his side, up with him or a hand at it, not
+					// stood watching - and as the first hand gets to it the men
+					// right under it up at it too, his and theirs.
+					const beside = (spot: Pt, q: Pt, d: number): Pt => {
+						const k2 = Math.max(BOARD_BESIDE, d) / (d || 1);
+						return {
+							x: spot.x + (q.x - spot.x) * k2,
+							y: spot.y + (q.y - spot.y) * k2,
+						};
+					};
+					const under = (spot: Pt, t: number, most: number) =>
+						others
+							.filter((m) => m.pid !== win.shooter && !inIt(m.pid))
+							.map((m) => {
+								const q = m.at(t);
+								return { m, q, d: Math.hypot(q.x - spot.x, q.y - spot.y) };
+							})
+							.filter((x) => x.d < most)
+							.sort((a, b) => a.d - b.d);
+					const upWith = (key: number, late: number): Act => {
+						const t0 = key - BOARD_UP_MS + late;
+						return {
+							t0,
+							t1: t0 + RIVAL_MS,
+							anim: "rebound",
+							look: { ...rim },
+							jump: [
+								0.12,
+								0.93,
+								(GRAVITY * ((RIVAL_MS * 0.81) / 1000) ** 2) / 8,
+							],
+						};
+					};
+					const first = pick.tips?.[0] ?? { spot: pick.spot, t: bb.top };
+					const up = pick.hop && !pick.tips;
+					if (!pick.tips || (!pick.upAt && how !== "catchHigh")) {
+						const near = under(pick.spot, bb.top, BOARD_RIVAL).find(
+							(x) => x.m.team !== trR.team,
+						);
+						if (near) {
+							goers.push({
+								pid: near.m.pid,
+								to: beside(pick.spot, near.q, near.d),
+								key: bb.top,
+								act:
+									how === "board"
+										? upWith(bb.top, BOARD_LATE)
+										: {
+												t0: bb.top - REACH_LEAD,
+												t1: bb.top + REACH_AFTER,
+												anim: "reach",
+												look: { x: pick.C.x, y: pick.C.y },
+											},
+							});
+						}
+					}
+					if (!up) {
+						for (const [i, x] of under(first.spot, first.t, WITH_NEAR)
+							.slice(0, WITH_MOST)
+							.entries()) {
+							goers.push({
+								pid: x.m.pid,
+								to: beside(first.spot, x.q, x.d),
+								key: first.t,
+								act: upWith(first.t, BOARD_LATE + WITH_LATE * i),
+							});
+						}
+					}
+					// Down on the floor first: every man near it breaks for it at
+					// once - in to a stride or two off it - rather than stood
+					// watching it bounce (NBA: 0.7 within 15 ft under 2 ft/s while
+					// it is loose; ours were 1.1-2.2).
+					if (pick.hop) {
+						const F = pick.hop.F;
+						for (const m of others) {
+							if (inIt(m.pid)) {
+								continue;
+							}
+							const q = m.at(pick.hop.land);
+							const d = Math.hypot(q.x - F.x, q.y - F.y);
+							if (d >= BOARD_LOOSE || d <= BOARD_LOOSE_NEAR) {
+								continue;
+							}
+							const k2 = Math.max(BOARD_LOOSE_NEAR, d * BOARD_LOOSE_IN) / d;
+							goers.push({
+								pid: m.pid,
+								to: { x: F.x + (q.x - F.x) * k2, y: F.y + (q.y - F.y) * k2 },
+								from: Math.max(R, pick.hop.land - BOARD_LOOSE_READ),
+								key: bb.top,
+							});
+						}
+					}
+					board = {
+						r: bb.r,
+						pick,
+						go: Math.min(pick.go, by - LEAVE_LEAST),
+						glass: bb.r !== win.shooter,
+						top: bb.top,
+						by,
+						goers,
+					};
 				}
-				board = {
-					r: bb.r,
-					pick,
-					go: Math.min(pick.go, by - LEAVE_LEAST),
-					glass: bb.r !== win.shooter,
-					top: bb.top,
-					by,
-					goers,
-				};
 			}
 		}
-	}
+	});
 	// (THE BOARD's man off after it by t: not still on the glass.)
 	const goneFor = (t: number) => !board?.glass || t > board.go;
 	const glassTill =
@@ -3740,902 +3755,924 @@ export const spliceFloor = (
 						shotA + GLASS_LAST,
 						Math.min(
 							shotA + GLASS_LATEST,
-							tl.ball.find((b) => b.kind === "hold" && b.t0 > shotA)?.t0 ??
+							tl.ball.find((b) => b.kind === "hold" && b.t0 > shotA!)?.t0 ??
 								-Infinity,
 						),
 					);
 	const glassed = new Map<number, { till: number; side: GlassSide }>();
 	const chasers = new Map<number, Chaser>();
-	for (const [k, pid] of order) {
-		const tr = tl.tracks.get(pid);
-		if (!tr) {
-			continue;
-		}
-		// In on a turnover the ball is kept for - the man who loses it, the
-		// man in on it (see Result.lose) - he goes through what the director
-		// has for him after it (the fall, the ball scooped up) from where the
-		// floor has him, not slid back over to where the director had him as
-		// he does it: the director's path moved over to him till that is
-		// done, then eased back onto it.
-		let heldTill: number | undefined;
-		if (pid === keepTr?.pid || pid === onPid || pid === toPid) {
-			heldTill = R + HELD_LEAST;
-			for (const a of tr.acts) {
-				if (a.t0 >= R - 400 && a.t0 <= R + 2500) {
-					heldTill = Math.max(heldTill, a.t1);
+	apart(() => {
+		for (const [k, pid] of order) {
+			const tr = tl.tracks.get(pid);
+			if (!tr) {
+				continue;
+			}
+			// In on a turnover the ball is kept for - the man who loses it, the
+			// man in on it (see Result.lose) - he goes through what the director
+			// has for him after it (the fall, the ball scooped up) from where the
+			// floor has him, not slid back over to where the director had him as
+			// he does it: the director's path moved over to him till that is
+			// done, then eased back onto it.
+			let heldTill: number | undefined;
+			if (pid === keepTr?.pid || pid === onPid || pid === toPid) {
+				heldTill = R + HELD_LEAST;
+				for (const a of tr.acts) {
+					if (a.t0 >= R - 400 && a.t0 <= R + 2500) {
+						heldTill = Math.max(heldTill, a.t1);
+					}
 				}
 			}
-		}
-		const { p, v } = startOf(k, tr);
-		const f1 = floorOf(k, R - 100);
-		const o1 = offOf(tr, R - 100);
-		const gR = runSpotOf(tr, R);
-		const moved =
-			heldTill === undefined ? undefined : { x: p.x - gR.x, y: p.y - gR.y };
-		const movedBy = (t: number) =>
-			moved === undefined || heldTill === undefined
-				? 0
-				: t <= heldTill
-					? 1
-					: 1 - ease(Math.min(1, (t - heldTill) / HELD_EASE));
-		// (Written to dirX, dirY: nothing made - asked a step at a time.)
-		let dirX = 0;
-		let dirY = 0;
-		const dirP: Pt = { x: 0, y: 0 };
-		const dirTo = (t: number): void => {
-			runSpotTo(tr, t, dirP);
-			const k2 = movedBy(t);
-			if (moved && k2 > 0) {
-				dirX = dirP.x + moved.x * k2;
-				dirY = dirP.y + moved.y * k2;
-			} else {
-				dirX = dirP.x;
-				dirY = dirP.y;
-			}
-		};
-		const dirAt = (t: number): Pt => {
-			dirTo(t);
-			return { x: dirX, y: dirY };
-		};
-		// (Every time he has the ball from the shot on, to the step.)
-		const touches: number[] = [];
-		for (const s of tl.ball) {
-			if (s.t0 > R + CHASE_MOST + CUT_AHEAD + SETTLE_MOST) {
-				break;
-			}
-			const touch =
-				s.kind === "hold"
-					? s.pid === pid
-						? s.t0
-						: undefined
-					: s.kind === "fly"
-						? "pid" in s.to && s.to.pid === pid
-							? s.t1
-							: "pid" in s.from && s.from.pid === pid
-								? s.t0
-								: undefined
-						: undefined;
-			if (touch !== undefined && touch > R && touch < cutNext) {
-				touches.push(touch);
-			}
-		}
-		// To the glass: nothing of his own to do till it is had - nothing
-		// with the ball, nothing the director has him doing about it but
-		// the box-out and fighting it (see below).
-		let spotAt = dirAt;
-		let glassEnd = -Infinity;
-		let holdTill = glassTill;
-		const side = sideOf(tr, p);
-		const man = manOf(pid);
-		const glassWayOf =
-			glassTill !== undefined && shotA !== undefined && pid !== win.shooter
-				? glassOf(
-						pid,
-						k,
-						tr,
-						shotA,
-						man === undefined ? undefined : chasers.get(man)?.spotAt,
-						// (THE BOARD's man on the way that had him going to it.)
-						board?.glass && pid === board.r && board.pick.way > 0
-							? BOARD_DRAWS[board.pick.way - 1]
-							: undefined,
-					)
-				: undefined;
-		if (
-			glassTill !== undefined &&
-			shotA !== undefined &&
-			pid !== win.shooter &&
-			heldTill === undefined
-		) {
-			// (On as the table has him after it is had too, as he is eased
-			// back onto where the director has him: not pulled up to it.)
-			const there = glassWayOf!;
-			// (Off for the other end, on his own run, from as he sets off for
-			// it: not kept on the glass till somebody has it, nor eased across
-			// after that to where he is to have got to.)
-			const off = Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt));
-			const till = Math.min(glassTill, off);
-			const G = there(till);
-			// (The next thing the director has him doing - the ball his, or
-			// something about it: on the glass if there is time after it to be
-			// there for that, back there no slower than he has to be.)
-			let next = Infinity;
-			for (const t of touches) {
-				next = Math.min(next, t - REACT_SPARE);
-			}
-			for (const a of tr.acts) {
-				if (
-					a.t0 > R &&
-					a.t0 < cutNext &&
-					a.anim !== "boxOut" &&
-					a.anim !== "fight"
-				) {
-					next = Math.min(next, a.t0);
+			const { p, v } = startOf(k, tr);
+			const f1 = floorOf(k, R - 100);
+			const o1 = offOf(tr, R - 100);
+			const gR = runSpotOf(tr, R);
+			const moved =
+				heldTill === undefined ? undefined : { x: p.x - gR.x, y: p.y - gR.y };
+			const movedBy = (t: number) =>
+				moved === undefined || heldTill === undefined
+					? 0
+					: t <= heldTill
+						? 1
+						: 1 - ease(Math.min(1, (t - heldTill) / HELD_EASE));
+			// (Written to dirX, dirY: nothing made - asked a step at a time.)
+			let dirX = 0;
+			let dirY = 0;
+			const dirP: Pt = { x: 0, y: 0 };
+			const dirTo = (t: number): void => {
+				runSpotTo(tr, t, dirP);
+				const k2 = movedBy(t);
+				if (moved && k2 > 0) {
+					dirX = dirP.x + moved.x * k2;
+					dirY = dirP.y + moved.y * k2;
+				} else {
+					dirX = dirP.x;
+					dirY = dirP.y;
+				}
+			};
+			const dirAt = (t: number): Pt => {
+				dirTo(t);
+				return { x: dirX, y: dirY };
+			};
+			// (Every time he has the ball from the shot on, to the step.)
+			const touches: number[] = [];
+			for (const s of tl.ball) {
+				if (s.t0 > R + CHASE_MOST + CUT_AHEAD + SETTLE_MOST) {
+					break;
+				}
+				const touch =
+					s.kind === "hold"
+						? s.pid === pid
+							? s.t0
+							: undefined
+						: s.kind === "fly"
+							? "pid" in s.to && s.to.pid === pid
+								? s.t1
+								: "pid" in s.from && s.from.pid === pid
+									? s.t0
+									: undefined
+							: undefined;
+				if (touch !== undefined && touch > R && touch < cutNext) {
+					touches.push(touch);
 				}
 			}
-			dirTo(till);
-			let ms = Math.min(
-				SETTLE_MOST,
-				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
-			);
-			let busy = false;
-			if (off <= till + SETTLE_MOST && next > till) {
-				ms = Math.min(Math.max(1, off - till), ms);
-			} else if (next - till < ms) {
-				ms = next - till;
-				dirTo(Math.max(next, till));
-				busy =
-					ms <
-					Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_RUN);
+			// To the glass: nothing of his own to do till it is had - nothing
+			// with the ball, nothing the director has him doing about it but
+			// the box-out and fighting it (see below).
+			let spotAt = dirAt;
+			let glassEnd = -Infinity;
+			let holdTill = glassTill;
+			const side = sideOf(tr, p);
+			const man = manOf(pid);
+			const glassWayOf =
+				glassTill !== undefined && shotA !== undefined && pid !== win.shooter
+					? glassOf(
+							pid,
+							k,
+							tr,
+							shotA,
+							man === undefined ? undefined : chasers.get(man)?.spotAt,
+							// (THE BOARD's man on the way that had him going to it.)
+							board?.glass && pid === board.r && board.pick.way > 0
+								? BOARD_DRAWS[board.pick.way - 1]
+								: undefined,
+						)
+					: undefined;
+			if (
+				glassTill !== undefined &&
+				shotA !== undefined &&
+				pid !== win.shooter &&
+				heldTill === undefined
+			) {
+				// (On as the table has him after it is had too, as he is eased
+				// back onto where the director has him: not pulled up to it.)
+				const there = glassWayOf!;
+				// (Off for the other end, on his own run, from as he sets off for
+				// it: not kept on the glass till somebody has it, nor eased across
+				// after that to where he is to have got to.)
+				const off = Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt));
+				const till = Math.min(glassTill, off);
+				const G = there(till);
+				// (The next thing the director has him doing - the ball his, or
+				// something about it: on the glass if there is time after it to be
+				// there for that, back there no slower than he has to be.)
+				let next = Infinity;
+				for (const t of touches) {
+					next = Math.min(next, t - REACT_SPARE);
+				}
+				for (const a of tr.acts) {
+					if (
+						a.t0 > R &&
+						a.t0 < cutNext &&
+						a.anim !== "boxOut" &&
+						a.anim !== "fight"
+					) {
+						next = Math.min(next, a.t0);
+					}
+				}
+				dirTo(till);
+				let ms = Math.min(
+					SETTLE_MOST,
+					Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
+				);
+				let busy = false;
+				if (off <= till + SETTLE_MOST && next > till) {
+					ms = Math.min(Math.max(1, off - till), ms);
+				} else if (next - till < ms) {
+					ms = next - till;
+					dirTo(Math.max(next, till));
+					busy =
+						ms <
+						Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_RUN);
+				}
+				if (busy) {
+					// (Busy with it: as the director has him.)
+				} else {
+					const settled = till + ms;
+					glassEnd = settled;
+					holdTill = till;
+					glassed.set(pid, { till: settled, side });
+					const leads =
+						off <= till + SETTLE_MOST
+							? leadsOf(
+									till,
+									G,
+									rim.x > COURT_W / 2 ? -1 : 1,
+									Math.min(next, cutNext),
+									dirAt,
+								)
+							: undefined;
+					if (leads) {
+						glassEnd = Math.max(glassEnd, till + leads.length * STEP);
+					}
+					spotAt = (t: number): Pt => {
+						const q = there(t);
+						if (t <= till) {
+							return q;
+						}
+						dirTo(t + (leads?.[Math.floor((t - till) / STEP)] ?? 0));
+						const w = ease(Math.min(1, (t - till) / ms));
+						return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
+					};
+					// (The director's box-outs his no longer: his own, where he is -
+					// see below.)
+					tr.acts = tr.acts.filter(
+						(a) =>
+							!(
+								a.t0 > R &&
+								a.t0 <= settled &&
+								a.t0 < cutNext &&
+								(a.anim === "boxOut" || a.anim === "fight")
+							),
+					);
+				}
 			}
-			if (busy) {
-				// (Busy with it: as the director has him.)
-			} else {
-				const settled = till + ms;
-				glassEnd = settled;
-				holdTill = till;
-				glassed.set(pid, { till: settled, side });
+			// THE BOARD's man: to the glass as the rest go, on his man, till he
+			// has to go for it (see board.ts pickBoard; his own shot, on as he was
+			// going), then up for it on the run (see board.ts upTo), held to that
+			// exactly (see the chase, below) - and once he is down with it, eased
+			// back onto where the director has him.
+			let leave: Chaser["leave"];
+			if (board && pid === board.r) {
+				const { spot } = board.pick;
+				const { go, by } = board;
+				const hop = !!board.pick.hop;
+				// (Off the floor, on the hop: stopped over it. In the air: up for it
+				// on the run.)
+				const legFrom = (p: Pt, v: Pt, t0: number, go: number) => {
+					const run = runTo(
+						p,
+						v,
+						t0,
+						hop ? go : Infinity,
+						by - BOARD_STRIDE_MS,
+						spot,
+					);
+					if (hop) {
+						return run;
+					}
+					// (On as he was going till he goes.)
+					const on = Math.exp(-(go - t0) / 1000 / BOARD_COAST);
+					const up = upTo(run(go), { x: v.x * on, y: v.y * on }, go, by, spot);
+					return (t: number) => (t <= go ? run(t) : up.at(t));
+				};
+				const way = board.glass ? glassWayOf : undefined;
+				let leg = way
+					? legFrom(
+							way(go),
+							{
+								x: (way(go).x - way(go - 50).x) / 0.05,
+								y: (way(go).y - way(go - 50).y) / 0.05,
+							},
+							go,
+							go,
+						)
+					: legFrom(p, v, R, go);
+				const down = Math.max(
+					board.top,
+					by + (hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS),
+				);
+				dirTo(down);
+				const G = leg(down);
+				const offX = G.x - dirX;
+				const offY = G.y - dirY;
+				const ms = Math.min(
+					SETTLE_MOST,
+					Math.max(SETTLE, Math.hypot(offX, offY) * SETTLE_FT),
+				);
+				spotAt = (t: number): Pt => {
+					if (way && t <= go) {
+						return way(t);
+					}
+					const q = leg(t);
+					if (t <= down) {
+						return q;
+					}
+					// (On his way up the floor as the director has him going, from where
+					// he came down with it - what he is off that by given back as he
+					// goes, not stood under the rim till he is let go of it - nor all
+					// of it by the time he sets off, slid over there quicker than a man
+					// runs.)
+					dirTo(t);
+					const k = 1 - ease(Math.min(1, (t - down) / ms));
+					return { x: dirX + offX * k, y: dirY + offY * k };
+				};
+				if (way) {
+					leave = (p2, v2, t) => {
+						leg = legFrom(p2, v2, t, t);
+					};
+				}
+				glassEnd = down + ms;
+			}
+			// (And the nearest of theirs at it with him, see above: back on his
+			// way once it is had.)
+			const goer = board?.goers.find((g) => g.pid === pid);
+			if (board && goer) {
+				const was = spotAt;
+				const { to, key } = goer;
+				const at0 = was(key);
+				const gap = { x: to.x - at0.x, y: to.y - at0.y };
+				const t0 = goer.from ?? Math.max(R, key - BOARD_RIVAL_MS);
+				const t1 = Math.max(t0 + 100, key - BOARD_UP_MS);
+				const t2 = key + BOARD_AFTER;
+				const t3 = t2 + BOARD_RIVAL_MS;
+				spotAt = (t: number): Pt => {
+					const q = was(t);
+					const w =
+						t <= t0 || t >= t3
+							? 0
+							: t < t1
+								? ease((t - t0) / Math.max(1, t1 - t0))
+								: t <= t2
+									? 1
+									: 1 - ease((t - t2) / (t3 - t2));
+					return { x: q.x + gap.x * w, y: q.y + gap.y * w };
+				};
+				glassEnd = Math.max(glassEnd, t3);
+			}
+			// (Off for the other end from wherever he was, no glass to go to: on
+			// from where he is in that run too, see leadsOf.)
+			let offGoing = Infinity;
+			let leadTill = glassEnd;
+			if (glassEnd === -Infinity && heldTill === undefined) {
+				offGoing = Math.max(R, offForOtherEnd(tr, shotA ?? R, rim, dirAt));
 				const leads =
-					off <= till + SETTLE_MOST
+					offGoing < R + LEAD_FROM
 						? leadsOf(
-								till,
-								G,
+								offGoing,
+								p,
 								rim.x > COURT_W / 2 ? -1 : 1,
-								Math.min(next, cutNext),
+								Math.min(touches[0] ?? Infinity, cutNext),
 								dirAt,
 							)
 						: undefined;
 				if (leads) {
-					glassEnd = Math.max(glassEnd, till + leads.length * STEP);
+					const from = offGoing;
+					leadTill = from + leads.length * STEP;
+					spotAt = (t: number): Pt => {
+						dirTo(
+							t < from ? t : t + (leads[Math.floor((t - from) / STEP)] ?? 0),
+						);
+						return { x: dirX, y: dirY };
+					};
 				}
-				spotAt = (t: number): Pt => {
-					const q = there(t);
-					if (t <= till) {
-						return q;
-					}
-					dirTo(t + (leads?.[Math.floor((t - till) / STEP)] ?? 0));
-					const w = ease(Math.min(1, (t - till) / ms));
-					return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
-				};
-				// (The director's box-outs his no longer: his own, where he is -
-				// see below.)
-				tr.acts = tr.acts.filter(
-					(a) =>
-						!(
-							a.t0 > R &&
-							a.t0 <= settled &&
-							a.t0 < cutNext &&
-							(a.anim === "boxOut" || a.anim === "fight")
-						),
-				);
 			}
-		}
-		// THE BOARD's man: to the glass as the rest go, on his man, till he
-		// has to go for it (see board.ts pickBoard; his own shot, on as he was
-		// going), then up for it on the run (see board.ts upTo), held to that
-		// exactly (see the chase, below) - and once he is down with it, eased
-		// back onto where the director has him.
-		let leave: Chaser["leave"];
-		if (board && pid === board.r) {
-			const { spot } = board.pick;
-			const { go, by } = board;
-			const hop = !!board.pick.hop;
-			// (Off the floor, on the hop: stopped over it. In the air: up for it
-			// on the run.)
-			const legFrom = (p: Pt, v: Pt, t0: number, go: number) => {
-				const run = runTo(
-					p,
-					v,
-					t0,
-					hop ? go : Infinity,
-					by - BOARD_STRIDE_MS,
-					spot,
+			// (None on past the picture's next cut, nor looking ahead past it.)
+			const longest = Math.max(
+				heldTill === undefined
+					? R + CHASE_MOST
+					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
+				leadTill + 500,
+			);
+			// (And where the next part takes over, there by then: see
+			// stepper.ts's Join.)
+			const over = (tl as { joins?: Joins }).joins?.to?.t ?? Infinity;
+			const end = Math.min(
+				cutNext - 1,
+				over > R && over < longest + SETTLE_MOST ? over : longest,
+			);
+			const path: Pt[] = [];
+			const len: number[] = [];
+			const pathEnd = Math.min(end + CUT_AHEAD + STEP, cutNext - 1);
+			for (let t = R; t <= pathEnd; t += STEP) {
+				const q = spotAt(t);
+				const b = path.at(-1);
+				len.push(
+					(len.at(-1) ?? 0) + (b ? Math.hypot(q.x - b.x, q.y - b.y) : 0),
 				);
-				if (hop) {
-					return run;
-				}
-				// (On as he was going till he goes.)
-				const on = Math.exp(-(go - t0) / 1000 / BOARD_COAST);
-				const up = upTo(run(go), { x: v.x * on, y: v.y * on }, go, by, spot);
-				return (t: number) => (t <= go ? run(t) : up.at(t));
-			};
-			const way = board.glass ? glassWayOf : undefined;
-			let leg = way
-				? legFrom(
-						way(go),
-						{
-							x: (way(go).x - way(go - 50).x) / 0.05,
-							y: (way(go).y - way(go - 50).y) / 0.05,
-						},
-						go,
-						go,
-					)
-				: legFrom(p, v, R, go);
-			const down = Math.max(
-				board.top,
-				by + (hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS),
-			);
-			dirTo(down);
-			const G = leg(down);
-			const offX = G.x - dirX;
-			const offY = G.y - dirY;
-			const ms = Math.min(
-				SETTLE_MOST,
-				Math.max(SETTLE, Math.hypot(offX, offY) * SETTLE_FT),
-			);
-			spotAt = (t: number): Pt => {
-				if (way && t <= go) {
-					return way(t);
-				}
-				const q = leg(t);
-				if (t <= down) {
-					return q;
-				}
-				// (On his way up the floor as the director has him going, from where
-				// he came down with it - what he is off that by given back as he
-				// goes, not stood under the rim till he is let go of it - nor all
-				// of it by the time he sets off, slid over there quicker than a man
-				// runs.)
-				dirTo(t);
-				const k = 1 - ease(Math.min(1, (t - down) / ms));
-				return { x: dirX + offX * k, y: dirY + offY * k };
-			};
-			if (way) {
-				leave = (p2, v2, t) => {
-					leg = legFrom(p2, v2, t, t);
-				};
+				path.push(q);
 			}
-			glassEnd = down + ms;
-		}
-		// (And the nearest of theirs at it with him, see above: back on his
-		// way once it is had.)
-		const goer = board?.goers.find((g) => g.pid === pid);
-		if (board && goer) {
-			const was = spotAt;
-			const { to, key } = goer;
-			const at0 = was(key);
-			const gap = { x: to.x - at0.x, y: to.y - at0.y };
-			const t0 = goer.from ?? Math.max(R, key - BOARD_RIVAL_MS);
-			const t1 = Math.max(t0 + 100, key - BOARD_UP_MS);
-			const t2 = key + BOARD_AFTER;
-			const t3 = t2 + BOARD_RIVAL_MS;
-			spotAt = (t: number): Pt => {
-				const q = was(t);
-				const w =
-					t <= t0 || t >= t3
-						? 0
-						: t < t1
-							? ease((t - t0) / Math.max(1, t1 - t0))
-							: t <= t2
-								? 1
-								: 1 - ease((t - t2) / (t3 - t2));
-				return { x: q.x + gap.x * w, y: q.y + gap.y * w };
+			const meets: number[] = [];
+			// (And while he has it - one hold of it however many ways he dribbles
+			// it: his own way with it, from the first step to the last.)
+			const carries: [number, number][] = [];
+			let had = false;
+			for (const s of tl.ball) {
+				if (s.t0 > end + CUT_AHEAD) {
+					break;
+				}
+				const last = carries.at(-1);
+				if (last && had) {
+					last[1] = Math.round((s.t0 - R) / STEP);
+				}
+				const on = had;
+				had = s.kind === "hold" && s.pid === pid;
+				if (had && on) {
+					continue;
+				}
+				if (had) {
+					carries.push([Math.round((s.t0 - R) / STEP), Infinity]);
+				}
+				const touch =
+					s.kind === "hold"
+						? s.pid === pid
+							? s.t0
+							: undefined
+						: s.kind === "fly"
+							? "pid" in s.to && s.to.pid === pid
+								? s.t1
+								: "pid" in s.from && s.from.pid === pid
+									? s.t0
+									: undefined
+							: undefined;
+				if (touch !== undefined && touch > R && touch < cutNext) {
+					meets.push(Math.round((touch - R) / STEP));
+				}
+			}
+			if (over === end) {
+				meets.push(Math.round((over - R) / STEP));
+			}
+			meets.sort((a, b) => a - b);
+			const f2 = floorOf(k, R - 200);
+			const o2 = offOf(tr, R - 200);
+			const a0 = {
+				x: (v.x - (f1.x - o1.x - (f2.x - o2.x)) / 0.1) / 0.1,
+				y: (v.y - (f1.y - o1.y - (f2.y - o2.y)) / 0.1) / 0.1,
 			};
-			glassEnd = Math.max(glassEnd, t3);
-		}
-		// (Off for the other end from wherever he was, no glass to go to: on
-		// from where he is in that run too, see leadsOf.)
-		let offGoing = Infinity;
-		let leadTill = glassEnd;
-		if (glassEnd === -Infinity && heldTill === undefined) {
-			offGoing = Math.max(R, offForOtherEnd(tr, shotA ?? R, rim, dirAt));
-			const leads =
-				offGoing < R + LEAD_FROM
-					? leadsOf(
-							offGoing,
-							p,
-							rim.x > COURT_W / 2 ? -1 : 1,
-							Math.min(touches[0] ?? Infinity, cutNext),
-							dirAt,
+			// (Each his own beat: not a man in on a turnover - see heldTill -
+			// and none so late he is not there for his next part in it. The
+			// shooter too, from when he is down: up in his jumper, layup or hook
+			// he goes on through the air as he went up - nobody stops in mid-air
+			// - and down, on as he landed, not pulled up dead where the director
+			// has him come down and stood there till his next run. NBA, half-court
+			// shots, the tenths after the release: of the shooters inside 8 ft
+			// 5-15% stood, 8 to 20 ft 3-8%, threes 46% falling to 18% by 0.7 s;
+			// ours 21-53%, 44-61% and 51-57% till 0.6 s. A dunk he hangs on the
+			// rim for, the director's: he is on the rim.)
+			let react = R;
+			let air = R;
+			const up =
+				pid === win.shooter
+					? tr.acts.find(
+							(a) =>
+								a.jump !== undefined &&
+								!a.rim &&
+								!a.zKeys &&
+								a.t0 <= R &&
+								a.t1 >= R,
 						)
 					: undefined;
-			if (leads) {
-				const from = offGoing;
-				leadTill = from + leads.length * STEP;
-				spotAt = (t: number): Pt => {
-					dirTo(t < from ? t : t + (leads[Math.floor((t - from) / STEP)] ?? 0));
-					return { x: dirX, y: dirY };
-				};
+			if (up?.jump) {
+				air = Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0));
 			}
-		}
-		// (None on past the picture's next cut, nor looking ahead past it.)
-		const longest = Math.max(
-			heldTill === undefined
-				? R + CHASE_MOST
-				: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
-			leadTill + 500,
-		);
-		// (And where the next part takes over, there by then: see
-		// stepper.ts's Join.)
-		const over = (tl as { joins?: Joins }).joins?.to?.t ?? Infinity;
-		const end = Math.min(
-			cutNext - 1,
-			over > R && over < longest + SETTLE_MOST ? over : longest,
-		);
-		const path: Pt[] = [];
-		const len: number[] = [];
-		const pathEnd = Math.min(end + CUT_AHEAD + STEP, cutNext - 1);
-		for (let t = R; t <= pathEnd; t += STEP) {
-			const q = spotAt(t);
-			const b = path.at(-1);
-			len.push((len.at(-1) ?? 0) + (b ? Math.hypot(q.x - b.x, q.y - b.y) : 0));
-			path.push(q);
-		}
-		const meets: number[] = [];
-		// (And while he has it - one hold of it however many ways he dribbles
-		// it: his own way with it, from the first step to the last.)
-		const carries: [number, number][] = [];
-		let had = false;
-		for (const s of tl.ball) {
-			if (s.t0 > end + CUT_AHEAD) {
-				break;
-			}
-			const last = carries.at(-1);
-			if (last && had) {
-				last[1] = Math.round((s.t0 - R) / STEP);
-			}
-			const on = had;
-			had = s.kind === "hold" && s.pid === pid;
-			if (had && on) {
-				continue;
-			}
-			if (had) {
-				carries.push([Math.round((s.t0 - R) / STEP), Infinity]);
-			}
-			const touch =
-				s.kind === "hold"
-					? s.pid === pid
-						? s.t0
-						: undefined
-					: s.kind === "fly"
-						? "pid" in s.to && s.to.pid === pid
-							? s.t1
-							: "pid" in s.from && s.from.pid === pid
-								? s.t0
-								: undefined
-						: undefined;
-			if (touch !== undefined && touch > R && touch < cutNext) {
-				meets.push(Math.round((touch - R) / STEP));
-			}
-		}
-		if (over === end) {
-			meets.push(Math.round((over - R) / STEP));
-		}
-		meets.sort((a, b) => a - b);
-		const f2 = floorOf(k, R - 200);
-		const o2 = offOf(tr, R - 200);
-		const a0 = {
-			x: (v.x - (f1.x - o1.x - (f2.x - o2.x)) / 0.1) / 0.1,
-			y: (v.y - (f1.y - o1.y - (f2.y - o2.y)) / 0.1) / 0.1,
-		};
-		// (Each his own beat: not a man in on a turnover - see heldTill -
-		// and none so late he is not there for his next part in it. The
-		// shooter too, from when he is down: up in his jumper, layup or hook
-		// he goes on through the air as he went up - nobody stops in mid-air
-		// - and down, on as he landed, not pulled up dead where the director
-		// has him come down and stood there till his next run. NBA, half-court
-		// shots, the tenths after the release: of the shooters inside 8 ft
-		// 5-15% stood, 8 to 20 ft 3-8%, threes 46% falling to 18% by 0.7 s;
-		// ours 21-53%, 44-61% and 51-57% till 0.6 s. A dunk he hangs on the
-		// rim for, the director's: he is on the rim.)
-		let react = R;
-		let air = R;
-		const up =
-			pid === win.shooter
-				? tr.acts.find(
-						(a) =>
-							a.jump !== undefined &&
-							!a.rim &&
-							!a.zKeys &&
-							a.t0 <= R &&
-							a.t1 >= R,
-					)
-				: undefined;
-		if (up?.jump) {
-			air = Math.max(R, up.t0 + up.jump[1] * (up.t1 - up.t0));
-		}
-		if ((pid !== win.shooter || up) && heldTill === undefined) {
-			const lateBy = (t: number, q: Pt) =>
-				t - (Math.hypot(q.x - p.x, q.y - p.y) / CUT_EASE) * 1000 - REACT_SPARE;
-			let by = R + reactAfter(pid, R);
-			const m0 = meets[0];
-			if (m0 !== undefined) {
-				by = Math.min(by, lateBy(R + m0 * STEP, path[m0] ?? gR));
-			}
-			for (const a of tr.acts) {
-				if (a.t0 > R && a.t0 < by + 6000 && a.t0 < cutNext) {
-					by = Math.min(by, lateBy(a.t0, spotAt(a.t0)));
+			if ((pid !== win.shooter || up) && heldTill === undefined) {
+				const lateBy = (t: number, q: Pt) =>
+					t -
+					(Math.hypot(q.x - p.x, q.y - p.y) / CUT_EASE) * 1000 -
+					REACT_SPARE;
+				let by = R + reactAfter(pid, R);
+				const m0 = meets[0];
+				if (m0 !== undefined) {
+					by = Math.min(by, lateBy(R + m0 * STEP, path[m0] ?? gR));
 				}
-			}
-			// (Nor any later than he is off for the other end.)
-			react = Math.max(air, Math.min(by, offGoing));
-		}
-		// (To the glass: off as NBA men went, from the shot - the table has
-		// how they went on as they were in it, see glassDraws.)
-		if (glassEnd > -Infinity) {
-			react = R;
-		}
-		chasers.set(pid, {
-			tr,
-			p,
-			body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
-			push: { ...a0 },
-			hold:
-				glassEnd > -Infinity && holdTill !== undefined
-					? Math.round(
-							((board?.glass && pid === board.r ? board.go : holdTill) - R) /
-								STEP,
-						)
-					: -1,
-			glass: leadTill,
-			leave,
-			left: false,
-			v,
-			spotAt,
-			movedBy,
-			end,
-			done: false,
-			on: false,
-			at: [p],
-			path,
-			len,
-			meets,
-			carries,
-			react,
-			a0,
-			air,
-		});
-	}
-	{
-		const all = [...chasers.entries()];
-		// (Where each is drawn, a step: written over the next.)
-		const drawn = all.map(([pid, c]) => ({
-			pid,
-			c,
-			x: 0,
-			y: 0,
-			dx: 0,
-			dy: 0,
-			w: 0,
-		}));
-		const last = Math.max(...all.map(([, c]) => c.end));
-		const dt = STEP / 1000;
-		const kp = CHASE_W * CHASE_W;
-		const kd = 2 * CHASE_W;
-		// (Where a man pulling up is, as pushOf reads him: written afresh
-		// each time, never kept.)
-		const pushing: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
-		for (
-			let t = R + STEP;
-			t <= last && all.some(([, c]) => !c.done);
-			t += STEP
-		) {
-			for (const [, c] of all) {
-				if (c.done) {
-					continue;
-				}
-				if (t > c.end) {
-					c.done = true;
-					continue;
-				}
-				// (Where he is is a step back from t: matched against where the
-				// director has him then, going on as the director has him going
-				// from there - not against the spot a step on, which kept him a
-				// step ahead of it all the way and set him back a step, stood,
-				// as he was handed back to it.)
-				const j = Math.round((t - R) / STEP) - 1;
-				const g = c.path[j]!;
-				const gf = c.path[j + 1]!;
-				const gvx = (gf.x - g.x) / dt;
-				const gvy = (gf.y - g.y) / dt;
-				const ex = g.x - c.p.x;
-				const ey = g.y - c.p.y;
-				const evx = gvx - c.v.x;
-				const evy = gvy - c.v.y;
-				if (
-					t > c.react &&
-					t > c.glass &&
-					c.movedBy(t) === 0 &&
-					Math.hypot(ex, ey) < ON_IT[0] &&
-					Math.hypot(evx, evy) < ON_IT[1]
-				) {
-					c.done = true;
-					c.on = true;
-					continue;
-				}
-				let a = { x: kp * ex + kd * evx, y: kp * ey + kd * evy };
-				// (On his own run across to it, see HIS OWN RUN: this fast.)
-				let across: number | undefined;
-				// (A long way off it: across to where he meets it, see CUT_ACROSS.)
-				if (c.movedBy(t) === 0) {
-					let meet: number | undefined;
-					for (const m of c.meets) {
-						if (m > j) {
-							meet = m;
-							break;
-						}
+				for (const a of tr.acts) {
+					if (a.t0 > R && a.t0 < by + 6000 && a.t0 < cutNext) {
+						by = Math.min(by, lateBy(a.t0, spotAt(a.t0)));
 					}
-					let u = -1;
-					if (c.cut !== undefined && c.cut > j) {
-						u = c.cut;
-					} else {
-						c.cut = undefined;
-						// (Not on past the glass, to the glass.)
-						const most = Math.min(
-							c.path.length - 1,
+				}
+				// (Nor any later than he is off for the other end.)
+				react = Math.max(air, Math.min(by, offGoing));
+			}
+			// (To the glass: off as NBA men went, from the shot - the table has
+			// how they went on as they were in it, see glassDraws.)
+			if (glassEnd > -Infinity) {
+				react = R;
+			}
+			chasers.set(pid, {
+				tr,
+				p,
+				body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
+				push: { ...a0 },
+				hold:
+					glassEnd > -Infinity && holdTill !== undefined
+						? Math.round(
+								((board?.glass && pid === board.r ? board.go : holdTill) - R) /
+									STEP,
+							)
+						: -1,
+				glass: leadTill,
+				leave,
+				left: false,
+				v,
+				spotAt,
+				movedBy,
+				end,
+				done: false,
+				on: false,
+				at: [p],
+				path,
+				len,
+				meets,
+				carries,
+				react,
+				a0,
+				air,
+			});
+		}
+	});
+	apart(() => {
+		{
+			const all = [...chasers.entries()];
+			// (Where each is drawn, a step: written over the next.)
+			const drawn = all.map(([pid, c]) => ({
+				pid,
+				c,
+				x: 0,
+				y: 0,
+				dx: 0,
+				dy: 0,
+				w: 0,
+			}));
+			const last = Math.max(...all.map(([, c]) => c.end));
+			const dt = STEP / 1000;
+			const kp = CHASE_W * CHASE_W;
+			const kd = 2 * CHASE_W;
+			// (Where a man pulling up is, as pushOf reads him: written afresh
+			// each time, never kept.)
+			const pushing: Mover = { x: 0, y: 0, vx: 0, vy: 0, ax: 0, ay: 0, yaw: 0 };
+			for (
+				let t = R + STEP;
+				t <= last && all.some(([, c]) => !c.done);
+				t += STEP
+			) {
+				for (const [, c] of all) {
+					if (c.done) {
+						continue;
+					}
+					if (t > c.end) {
+						c.done = true;
+						continue;
+					}
+					// (Where he is is a step back from t: matched against where the
+					// director has him then, going on as the director has him going
+					// from there - not against the spot a step on, which kept him a
+					// step ahead of it all the way and set him back a step, stood,
+					// as he was handed back to it.)
+					const j = Math.round((t - R) / STEP) - 1;
+					const g = c.path[j]!;
+					const gf = c.path[j + 1]!;
+					const gvx = (gf.x - g.x) / dt;
+					const gvy = (gf.y - g.y) / dt;
+					const ex = g.x - c.p.x;
+					const ey = g.y - c.p.y;
+					const evx = gvx - c.v.x;
+					const evy = gvy - c.v.y;
+					if (
+						t > c.react &&
+						t > c.glass &&
+						c.movedBy(t) === 0 &&
+						Math.hypot(ex, ey) < ON_IT[0] &&
+						Math.hypot(evx, evy) < ON_IT[1]
+					) {
+						c.done = true;
+						c.on = true;
+						continue;
+					}
+					let a = { x: kp * ex + kd * evx, y: kp * ey + kd * evy };
+					// (On his own run across to it, see HIS OWN RUN: this fast.)
+					let across: number | undefined;
+					// (A long way off it: across to where he meets it, see CUT_ACROSS.)
+					if (c.movedBy(t) === 0) {
+						let meet: number | undefined;
+						for (const m of c.meets) {
+							if (m > j) {
+								meet = m;
+								break;
+							}
+						}
+						let u = -1;
+						if (c.cut !== undefined && c.cut > j) {
+							u = c.cut;
+						} else {
+							c.cut = undefined;
+							// (Not on past the glass, to the glass.)
+							const most = Math.min(
+								c.path.length - 1,
+								j + CUT_AHEAD / STEP,
+								meet ?? Infinity,
+								j < c.hold ? c.hold : Infinity,
+							);
+							let least = Infinity;
+							// (The ball his: back onto the way he takes it - see
+							// CARRY_ON.)
+							const his = c.carries.some(([a, b]) => j >= a && j < b);
+							for (let w = j + 1; w <= most; w++) {
+								const q = c.path[w]!;
+								const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+								if (his) {
+									const b = c.path[w - 1]!;
+									const pace = Math.hypot(q.x - b.x, q.y - b.y) / dt;
+									if (
+										d <=
+										Math.min(CUT_ACROSS, pace + CARRY_ON) * (w - j) * dt
+									) {
+										u = w;
+										break;
+									}
+									continue;
+								}
+								if (d > (CUT_ACROSS * (w - j) * STEP) / 1000) {
+									continue;
+								}
+								const run = d + c.len[most]! - c.len[w]!;
+								if (run < least - CUT_TIE) {
+									least = run;
+									u = w;
+								}
+							}
+							if (u < 0) {
+								u = most;
+							} else {
+								// (Still there a while: no quicker than CUT_EASE.)
+								const q = c.path[u]!;
+								const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+								while (
+									u < most &&
+									d / ((u - j) * dt) > CUT_EASE &&
+									Math.hypot(c.path[u + 1]!.x - q.x, c.path[u + 1]!.y - q.y) <
+										CUT_TIE
+								) {
+									u += 1;
+								}
+							}
+						}
+						// (Nor stood there before it is: a spot he gets to going
+						// slower than CUT_ON, the play still going through it faster
+						// than that, he would be at and waiting on - he goes on
+						// along it to where he is onto it at that pace at least.)
+						const upTo = Math.min(
+							c.path.length - 2,
 							j + CUT_AHEAD / STEP,
 							meet ?? Infinity,
 							j < c.hold ? c.hold : Infinity,
 						);
-						let least = Infinity;
-						// (The ball his: back onto the way he takes it - see
-						// CARRY_ON.)
-						const his = c.carries.some(([a, b]) => j >= a && j < b);
-						for (let w = j + 1; w <= most; w++) {
-							const q = c.path[w]!;
-							const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
-							if (his) {
-								const b = c.path[w - 1]!;
-								const pace = Math.hypot(q.x - b.x, q.y - b.y) / dt;
-								if (d <= Math.min(CUT_ACROSS, pace + CARRY_ON) * (w - j) * dt) {
-									u = w;
-									break;
-								}
-								continue;
-							}
-							if (d > (CUT_ACROSS * (w - j) * STEP) / 1000) {
-								continue;
-							}
-							const run = d + c.len[most]! - c.len[w]!;
-							if (run < least - CUT_TIE) {
-								least = run;
-								u = w;
+						const was = u;
+						while (
+							u < upTo &&
+							Math.hypot(
+								c.path[u + 1]!.x - c.path[u]!.x,
+								c.path[u + 1]!.y - c.path[u]!.y,
+							) /
+								dt >
+								CUT_ON &&
+							Math.hypot(c.path[u]!.x - c.p.x, c.path[u]!.y - c.p.y) /
+								((u - j) * dt) <
+								CUT_ON
+						) {
+							u += 1;
+						}
+						if (u !== was && c.cut !== undefined) {
+							c.cut = u;
+						}
+						const q = c.path[u]!;
+						const T = (u - j) * dt;
+						if (
+							u === c.cut ||
+							T * 1000 >= CUT_FROM ||
+							(meet !== undefined && u === meet && u - j >= 2)
+						) {
+							// (Set off for it, once he is off after it at all: there
+							// by the time it is - not looking as far on again each
+							// step, so always as long off it, and trailing it at a
+							// jog, a man running back down the floor six or eight
+							// feet behind where his own head has him.)
+							c.cut = t > c.react && t > c.air ? u : undefined;
+							const D = Math.hypot(q.x - c.p.x, q.y - c.p.y);
+							// (Onto it going as it goes there: no quicker than he can
+							// pull up from, most of as hard as he can, to the pace the
+							// director has him going where he gets onto it - not run
+							// on past it, the ball his there, and back.)
+							const q1 = c.path[Math.min(u + 1, c.path.length - 1)]!;
+							const pace = Math.hypot(q1.x - q.x, q1.y - q.y) / dt;
+							// (And no later onto it than where the director has him
+							// gets there: going at it as fast as that is, and any
+							// way he is further off it than that made up over a
+							// second (KEEP_UP) - not an even jog there just as he
+							// looks his furthest on, behind his spot all the way
+							// to it.)
+							const nowOff = Math.hypot(q.x - g.x, q.y - g.y);
+							const closing =
+								(nowOff - Math.hypot(q.x - gf.x, q.y - gf.y)) / dt;
+							const fast = Math.max(D / T, closing + (D - nowOff) / KEEP_UP);
+							const k =
+								fast > 1e-9
+									? Math.min(
+											1,
+											CUT_ACROSS / fast,
+											Math.sqrt(pace * pace + 2 * CHASE_ACC * ONTO_BRAKE * D) /
+												fast,
+										)
+									: 1;
+							const vdx = ((q.x - c.p.x) / Math.max(1e-9, D)) * fast * k;
+							const vdy = ((q.y - c.p.y) / Math.max(1e-9, D)) * fast * k;
+							a = { x: CUT_KV * (vdx - c.v.x), y: CUT_KV * (vdy - c.v.y) };
+							if (u !== meet) {
+								across = Math.hypot(vdx, vdy);
 							}
 						}
-						if (u < 0) {
-							u = most;
+					}
+					// (Not off after it yet: going on as he was, easing over to it
+					// no harder than REACT_PUSH, his pace changed by no more than
+					// REACT_SLOW / REACT_GAIN. Up in his shot, just as he left the
+					// floor.)
+					let most = CHASE_ACC;
+					if (t <= c.air) {
+						a = { x: 0, y: 0 };
+					} else if (t <= c.react) {
+						const k = Math.max(0, 1 - (t - R) / REACT_EASE);
+						most = Math.min(
+							CHASE_ACC,
+							Math.max(REACT_PUSH, Math.hypot(c.a0.x, c.a0.y) * k),
+						);
+						const vl = Math.hypot(c.v.x, c.v.y);
+						if (vl > 1e-6) {
+							const ux = c.v.x / vl;
+							const uy = c.v.y / vl;
+							const along = a.x * ux + a.y * uy;
+							const kept = Math.max(-REACT_SLOW, Math.min(REACT_GAIN, along));
+							a = {
+								x: a.x + (kept - along) * ux,
+								y: a.y + (kept - along) * uy,
+							};
 						} else {
-							// (Still there a while: no quicker than CUT_EASE.)
-							const q = c.path[u]!;
-							const d = Math.hypot(q.x - c.p.x, q.y - c.p.y);
-							while (
-								u < most &&
-								d / ((u - j) * dt) > CUT_EASE &&
-								Math.hypot(c.path[u + 1]!.x - q.x, c.path[u + 1]!.y - q.y) <
-									CUT_TIE
-							) {
-								u += 1;
+							const al = Math.hypot(a.x, a.y);
+							if (al > REACT_GAIN) {
+								a = { x: (a.x * REACT_GAIN) / al, y: (a.y * REACT_GAIN) / al };
 							}
 						}
+						a = {
+							x: c.a0.x * k + a.x * (1 - k),
+							y: c.a0.y * k + a.y * (1 - k),
+						};
 					}
-					// (Nor stood there before it is: a spot he gets to going
-					// slower than CUT_ON, the play still going through it faster
-					// than that, he would be at and waiting on - he goes on
-					// along it to where he is onto it at that pace at least.)
-					const upTo = Math.min(
-						c.path.length - 2,
-						j + CUT_AHEAD / STEP,
-						meet ?? Infinity,
-						j < c.hold ? c.hold : Infinity,
-					);
-					const was = u;
-					while (
-						u < upTo &&
-						Math.hypot(
-							c.path[u + 1]!.x - c.path[u]!.x,
-							c.path[u + 1]!.y - c.path[u]!.y,
-						) /
-							dt >
-							CUT_ON &&
-						Math.hypot(c.path[u]!.x - c.p.x, c.path[u]!.y - c.p.y) /
-							((u - j) * dt) <
-							CUT_ON
-					) {
-						u += 1;
+					if (t > c.air) {
+						a = braked(c.path, j, c.p, c.v, a, dt);
 					}
-					if (u !== was && c.cut !== undefined) {
-						c.cut = u;
-					}
-					const q = c.path[u]!;
-					const T = (u - j) * dt;
-					if (
-						u === c.cut ||
-						T * 1000 >= CUT_FROM ||
-						(meet !== undefined && u === meet && u - j >= 2)
-					) {
-						// (Set off for it, once he is off after it at all: there
-						// by the time it is - not looking as far on again each
-						// step, so always as long off it, and trailing it at a
-						// jog, a man running back down the floor six or eight
-						// feet behind where his own head has him.)
-						c.cut = t > c.react && t > c.air ? u : undefined;
-						const D = Math.hypot(q.x - c.p.x, q.y - c.p.y);
-						// (Onto it going as it goes there: no quicker than he can
-						// pull up from, most of as hard as he can, to the pace the
-						// director has him going where he gets onto it - not run
-						// on past it, the ball his there, and back.)
-						const q1 = c.path[Math.min(u + 1, c.path.length - 1)]!;
-						const pace = Math.hypot(q1.x - q.x, q1.y - q.y) / dt;
-						// (And no later onto it than where the director has him
-						// gets there: going at it as fast as that is, and any
-						// way he is further off it than that made up over a
-						// second (KEEP_UP) - not an even jog there just as he
-						// looks his furthest on, behind his spot all the way
-						// to it.)
-						const nowOff = Math.hypot(q.x - g.x, q.y - g.y);
-						const closing = (nowOff - Math.hypot(q.x - gf.x, q.y - gf.y)) / dt;
-						const fast = Math.max(D / T, closing + (D - nowOff) / KEEP_UP);
-						const k =
-							fast > 1e-9
-								? Math.min(
-										1,
-										CUT_ACROSS / fast,
-										Math.sqrt(pace * pace + 2 * CHASE_ACC * ONTO_BRAKE * D) /
-											fast,
-									)
-								: 1;
-						const vdx = ((q.x - c.p.x) / Math.max(1e-9, D)) * fast * k;
-						const vdy = ((q.y - c.p.y) / Math.max(1e-9, D)) * fast * k;
-						a = { x: CUT_KV * (vdx - c.v.x), y: CUT_KV * (vdy - c.v.y) };
-						if (u !== meet) {
-							across = Math.hypot(vdx, vdy);
-						}
-					}
-				}
-				// (Not off after it yet: going on as he was, easing over to it
-				// no harder than REACT_PUSH, his pace changed by no more than
-				// REACT_SLOW / REACT_GAIN. Up in his shot, just as he left the
-				// floor.)
-				let most = CHASE_ACC;
-				if (t <= c.air) {
-					a = { x: 0, y: 0 };
-				} else if (t <= c.react) {
-					const k = Math.max(0, 1 - (t - R) / REACT_EASE);
-					most = Math.min(
-						CHASE_ACC,
-						Math.max(REACT_PUSH, Math.hypot(c.a0.x, c.a0.y) * k),
-					);
-					const vl = Math.hypot(c.v.x, c.v.y);
-					if (vl > 1e-6) {
-						const ux = c.v.x / vl;
-						const uy = c.v.y / vl;
-						const along = a.x * ux + a.y * uy;
-						const kept = Math.max(-REACT_SLOW, Math.min(REACT_GAIN, along));
-						a = { x: a.x + (kept - along) * ux, y: a.y + (kept - along) * uy };
+					if (across !== undefined && t > c.air && t > c.react) {
+						// (Pulled up - for a spot on ahead, see THE BRAKES, or onto
+						// the spot he is going across to: as hard as that takes. Not
+						// eased down at no effort at all, coasting on past it and
+						// back.)
+						const vl = Math.hypot(c.v.x, c.v.y);
+						const slowing =
+							vl < 1e-9 ? 0 : -Math.min(0, (a.x * c.v.x + a.y * c.v.y) / vl);
+						pushing.x = c.p.x;
+						pushing.y = c.p.y;
+						pushing.vx = c.v.x;
+						pushing.vy = c.v.y;
+						pushing.ax = c.push.x;
+						pushing.ay = c.push.y;
+						a = pushOf(
+							pushing,
+							a,
+							c.body,
+							Math.max(
+								effortFor(across, c.body),
+								effortToBrake(slowing, c.body),
+							),
+							dt,
+						);
 					} else {
 						const al = Math.hypot(a.x, a.y);
-						if (al > REACT_GAIN) {
-							a = { x: (a.x * REACT_GAIN) / al, y: (a.y * REACT_GAIN) / al };
+						if (al > most) {
+							a = { x: (a.x * most) / al, y: (a.y * most) / al };
 						}
 					}
-					a = {
-						x: c.a0.x * k + a.x * (1 - k),
-						y: c.a0.y * k + a.y * (1 - k),
-					};
-				}
-				if (t > c.air) {
-					a = braked(c.path, j, c.p, c.v, a, dt);
-				}
-				if (across !== undefined && t > c.air && t > c.react) {
-					// (Pulled up - for a spot on ahead, see THE BRAKES, or onto
-					// the spot he is going across to: as hard as that takes. Not
-					// eased down at no effort at all, coasting on past it and
-					// back.)
+					c.push = a;
+					c.v = { x: c.v.x + a.x * dt, y: c.v.y + a.y * dt };
 					const vl = Math.hypot(c.v.x, c.v.y);
-					const slowing =
-						vl < 1e-9 ? 0 : -Math.min(0, (a.x * c.v.x + a.y * c.v.y) / vl);
-					pushing.x = c.p.x;
-					pushing.y = c.p.y;
-					pushing.vx = c.v.x;
-					pushing.vy = c.v.y;
-					pushing.ax = c.push.x;
-					pushing.ay = c.push.y;
-					a = pushOf(
-						pushing,
-						a,
-						c.body,
-						Math.max(effortFor(across, c.body), effortToBrake(slowing, c.body)),
-						dt,
-					);
-				} else {
-					const al = Math.hypot(a.x, a.y);
-					if (al > most) {
-						a = { x: (a.x * most) / al, y: (a.y * most) / al };
+					const top = Math.min(CHASE_TOP, c.body.top);
+					if (vl > top) {
+						c.v = { x: (c.v.x * top) / vl, y: (c.v.y * top) / vl };
 					}
-				}
-				c.push = a;
-				c.v = { x: c.v.x + a.x * dt, y: c.v.y + a.y * dt };
-				const vl = Math.hypot(c.v.x, c.v.y);
-				const top = Math.min(CHASE_TOP, c.body.top);
-				if (vl > top) {
-					c.v = { x: (c.v.x * top) / vl, y: (c.v.y * top) / vl };
-				}
-				c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
-				// (THE BOARD's man on his way exactly, not chasing it, once he
-				// goes for it: off the glass, from where he is then.)
-				if (board && c.tr.pid === board.r && goneFor(t) && t <= c.glass) {
-					if (!c.left) {
-						c.left = true;
-						c.leave?.(c.p, c.v, t);
+					c.p = { x: c.p.x + c.v.x * dt, y: c.p.y + c.v.y * dt };
+					// (THE BOARD's man on his way exactly, not chasing it, once he
+					// goes for it: off the glass, from where he is then.)
+					if (board && c.tr.pid === board.r && goneFor(t) && t <= c.glass) {
+						if (!c.left) {
+							c.left = true;
+							c.leave?.(c.p, c.v, t);
+						}
+						const q = c.spotAt(t);
+						c.v = {
+							x: (q.x - c.p.x + c.v.x * dt) / dt,
+							y: (q.y - c.p.y + c.v.y * dt) / dt,
+						};
+						c.p = q;
 					}
-					const q = c.spotAt(t);
-					c.v = {
-						x: (q.x - c.p.x + c.v.x * dt) / dt,
-						y: (q.y - c.p.y + c.v.y * dt) / dt,
-					};
-					c.p = q;
-				}
-				// (Going on as he was, not on off the floor.)
-				if (t <= c.react) {
-					for (const [q, top] of [
-						["x", COURT_W],
-						["y", COURT_H],
-					] as const) {
-						const lo = REACT_IN;
-						const hi = top - REACT_IN;
-						if (c.p[q] < lo && c.v[q] < 0) {
-							c.p = { ...c.p, [q]: Math.min(lo, c.p[q] - c.v[q] * dt) };
-							c.v = { ...c.v, [q]: 0 };
-						} else if (c.p[q] > hi && c.v[q] > 0) {
-							c.p = { ...c.p, [q]: Math.max(hi, c.p[q] - c.v[q] * dt) };
-							c.v = { ...c.v, [q]: 0 };
+					// (Going on as he was, not on off the floor.)
+					if (t <= c.react) {
+						for (const [q, top] of [
+							["x", COURT_W],
+							["y", COURT_H],
+						] as const) {
+							const lo = REACT_IN;
+							const hi = top - REACT_IN;
+							if (c.p[q] < lo && c.v[q] < 0) {
+								c.p = { ...c.p, [q]: Math.min(lo, c.p[q] - c.v[q] * dt) };
+								c.v = { ...c.v, [q]: 0 };
+							} else if (c.p[q] > hi && c.v[q] > 0) {
+								c.p = { ...c.p, [q]: Math.max(hi, c.p[q] - c.v[q] * dt) };
+								c.v = { ...c.v, [q]: 0 };
+							}
 						}
 					}
 				}
-			}
-			// (Kept off each other: where they are drawn - eased aside and all
-			// - a man still going after his spot moved off one in his way; two
-			// both going after theirs, half each. One on his already, or the
-			// shooter still up, holds his ground.)
-			for (const P of drawn) {
-				const { pid, c } = P;
-				const r = c.done ? c.spotAt(t) : c.p;
-				offTo(c.tr, t);
-				const d = c.spotAt(t);
-				P.x = r.x + offX;
-				P.y = r.y + offY;
-				P.dx = d.x + offX;
-				P.dy = d.y + offY;
-				P.w =
-					c.done ||
-					(pid === win.shooter && t < R + CHASE_UP) ||
-					(pid === board?.r && goneFor(t) && t <= c.glass)
-						? 0
-						: 1;
-			}
-			for (let i = 0; i < drawn.length; i++) {
-				for (let j = i + 1; j < drawn.length; j++) {
-					const P = drawn[i]!;
-					const Q = drawn[j]!;
-					if (P.w + Q.w === 0) {
-						continue;
-					}
-					const most = Math.min(
-						CHASE_APART,
-						Math.hypot(P.dx - Q.dx, P.dy - Q.dy),
-					);
-					let ux = P.x - Q.x;
-					let uy = P.y - Q.y;
-					let d = Math.hypot(ux, uy);
-					if (d >= most) {
-						continue;
-					}
-					if (d < 1e-6) {
-						ux = P.dx - Q.dx;
-						uy = P.dy - Q.dy;
-						d = Math.hypot(ux, uy);
-						if (d < 1e-6) {
-							ux = 1;
-							uy = 0;
-							d = 1;
-						}
-						d = 0;
-					}
-					const n = Math.hypot(ux, uy);
-					const push = (most - d) / (P.w + Q.w);
-					for (const [M, sg] of [
-						[P, 1],
-						[Q, -1],
-					] as const) {
-						if (!M.w) {
+				// (Kept off each other: where they are drawn - eased aside and all
+				// - a man still going after his spot moved off one in his way; two
+				// both going after theirs, half each. One on his already, or the
+				// shooter still up, holds his ground.)
+				for (const P of drawn) {
+					const { pid, c } = P;
+					const r = c.done ? c.spotAt(t) : c.p;
+					offTo(c.tr, t);
+					const d = c.spotAt(t);
+					P.x = r.x + offX;
+					P.y = r.y + offY;
+					P.dx = d.x + offX;
+					P.dy = d.y + offY;
+					P.w =
+						c.done ||
+						(pid === win.shooter && t < R + CHASE_UP) ||
+						(pid === board?.r && goneFor(t) && t <= c.glass)
+							? 0
+							: 1;
+				}
+				for (let i = 0; i < drawn.length; i++) {
+					for (let j = i + 1; j < drawn.length; j++) {
+						const P = drawn[i]!;
+						const Q = drawn[j]!;
+						if (P.w + Q.w === 0) {
 							continue;
 						}
-						const mx = (sg * push * ux) / n;
-						const my = (sg * push * uy) / n;
-						M.x += mx;
-						M.y += my;
-						M.c.p = { x: M.c.p.x + mx, y: M.c.p.y + my };
-						M.c.v = { x: M.c.v.x + mx / dt, y: M.c.v.y + my / dt };
-						const vl = Math.hypot(M.c.v.x, M.c.v.y);
-						if (vl > CHASE_TOP) {
-							M.c.v = {
-								x: (M.c.v.x * CHASE_TOP) / vl,
-								y: (M.c.v.y * CHASE_TOP) / vl,
-							};
+						const most = Math.min(
+							CHASE_APART,
+							Math.hypot(P.dx - Q.dx, P.dy - Q.dy),
+						);
+						let ux = P.x - Q.x;
+						let uy = P.y - Q.y;
+						let d = Math.hypot(ux, uy);
+						if (d >= most) {
+							continue;
+						}
+						if (d < 1e-6) {
+							ux = P.dx - Q.dx;
+							uy = P.dy - Q.dy;
+							d = Math.hypot(ux, uy);
+							if (d < 1e-6) {
+								ux = 1;
+								uy = 0;
+								d = 1;
+							}
+							d = 0;
+						}
+						const n = Math.hypot(ux, uy);
+						const push = (most - d) / (P.w + Q.w);
+						for (const [M, sg] of [
+							[P, 1],
+							[Q, -1],
+						] as const) {
+							if (!M.w) {
+								continue;
+							}
+							const mx = (sg * push * ux) / n;
+							const my = (sg * push * uy) / n;
+							M.x += mx;
+							M.y += my;
+							M.c.p = { x: M.c.p.x + mx, y: M.c.p.y + my };
+							M.c.v = { x: M.c.v.x + mx / dt, y: M.c.v.y + my / dt };
+							const vl = Math.hypot(M.c.v.x, M.c.v.y);
+							if (vl > CHASE_TOP) {
+								M.c.v = {
+									x: (M.c.v.x * CHASE_TOP) / vl,
+									y: (M.c.v.y * CHASE_TOP) / vl,
+								};
+							}
 						}
 					}
 				}
-			}
-			for (const [, c] of all) {
-				if (!c.done) {
-					c.at.push(c.p);
+				for (const [, c] of all) {
+					if (!c.done) {
+						c.at.push(c.p);
+					}
 				}
 			}
 		}
-	}
+	});
 	// THE BOX-OUTS on the glass, where the men are, not where the director
 	// had them (see boxOutsOf): from as it comes down till it is had - and
 	// the shooter's man he is on, to the glass too, fighting him for it.
-	if (shotA !== undefined && glassTill !== undefined) {
-		const where = (pid: number, t: number): Pt => {
-			const c = chasers.get(pid)!;
-			return c.at[Math.round((t - R) / STEP)] ?? c.spotAt(t);
-		};
-		// (The man who gets it too, till he goes for it.)
-		const boards =
-			board?.glass && chasers.get(board.r)!.tr.team !== win.team
-				? [board.r]
-				: [];
-		const theirs = [...glassed].filter(([, g]) => g.side !== 0);
-		const { boxes, fights } = boxOutsOf(
-			[...theirs.map(([pid]) => pid), ...boards],
-			[...chasers.keys()].filter(
-				(pid) => chasers.get(pid)!.tr.team === win.team,
-			),
-			where,
-			rim,
-			R + Math.max(0, Math.ceil((shotA - BOX_FROM - R) / STEP)) * STEP,
-			R +
-				Math.floor(
-					(Math.min(win.made ? shotA : glassTill, cutNext - 1) - R) / STEP,
-				) *
-					STEP,
-			STEP,
-		);
-		const boxAct = (
-			pid: number,
-			t0: number,
-			t1: number,
-			anim: "boxOut" | "fight",
-		) => {
-			const mine = board?.glass && pid === board.r;
-			if (!mine && !glassed.has(pid)) {
-				return;
+	apart(() => {
+		if (shotA !== undefined && glassTill !== undefined) {
+			const where = (pid: number, t: number): Pt => {
+				const c = chasers.get(pid)!;
+				return c.at[Math.round((t - R) / STEP)] ?? c.spotAt(t);
+			};
+			// (The man who gets it too, till he goes for it.)
+			const boards =
+				board?.glass && chasers.get(board.r)!.tr.team !== win.team
+					? [board.r]
+					: [];
+			const theirs = [...glassed].filter(([, g]) => g.side !== 0);
+			const { boxes, fights } = boxOutsOf(
+				[...theirs.map(([pid]) => pid), ...boards],
+				[...chasers.keys()].filter(
+					(pid) => chasers.get(pid)!.tr.team === win.team,
+				),
+				where,
+				rim,
+				R + Math.max(0, Math.ceil((shotA - BOX_FROM - R) / STEP)) * STEP,
+				R +
+					Math.floor(
+						(Math.min(win.made ? shotA : glassTill, cutNext - 1) - R) / STEP,
+					) *
+						STEP,
+				STEP,
+			);
+			const boxAct = (
+				pid: number,
+				t0: number,
+				t1: number,
+				anim: "boxOut" | "fight",
+			) => {
+				const mine = board?.glass && pid === board.r;
+				if (!mine && !glassed.has(pid)) {
+					return;
+				}
+				const till = Math.min(t1, mine ? board!.go : glassed.get(pid)!.till);
+				if (till - t0 >= (mine ? BOX_LEAST : 0)) {
+					const { tr } = chasers.get(pid)!;
+					tr.acts.push({ t0, t1: till, anim, look: { ...rim } });
+					tr.acts.sort((x, y) => x.t0 - y.t0);
+				}
+			};
+			for (const b of boxes) {
+				boxAct(b.pid, b.t0, b.t1, "boxOut");
 			}
-			const till = Math.min(t1, mine ? board!.go : glassed.get(pid)!.till);
-			if (till - t0 >= (mine ? BOX_LEAST : 0)) {
-				const { tr } = chasers.get(pid)!;
-				tr.acts.push({ t0, t1: till, anim, look: { ...rim } });
-				tr.acts.sort((x, y) => x.t0 - y.t0);
+			for (const f of fights) {
+				boxAct(f.pid, f.t0, f.t1, "fight");
 			}
-		};
-		for (const b of boxes) {
-			boxAct(b.pid, b.t0, b.t1, "boxOut");
 		}
-		for (const f of fights) {
-			boxAct(f.pid, f.t0, f.t1, "fight");
-		}
-	}
+	});
 	// THE BOARD's men at it with him: up with him, a hand at it - out of any
 	// box-out then.
 	for (const { pid, act } of board?.goers ?? []) {
@@ -4649,268 +4686,274 @@ export const spliceFloor = (
 	const touched: Track[] = [];
 	const hits: ScreenHit[] = [];
 	const sets: Act[] = [];
-	for (const [k, pid] of pids.entries()) {
-		const tr = tl.tracks.get(pid);
-		if (!tr) {
-			continue;
-		}
-		touched.push(tr);
-		// From the director's last knot before the window (to his first after
-		// the hand-back, below).
-		const old = tr.moves;
-		let L = A;
-		for (const m of old) {
-			if (m.t0 <= A - 200) {
-				L = m.t0;
+	apart(() => {
+		for (const [k, pid] of pids.entries()) {
+			const tr = tl.tracks.get(pid);
+			if (!tr) {
+				continue;
 			}
-		}
-		// (Not from before the picture's last cut: from his first knot after
-		// it - where it puts him.)
-		const cutLast = cutBy(tl, A);
-		if (cutLast > L) {
-			L = A;
+			touched.push(tr);
+			// From the director's last knot before the window (to his first after
+			// the hand-back, below).
+			const old = tr.moves;
+			let L = A;
 			for (const m of old) {
-				if (m.t0 >= cutLast && m.t0 <= A) {
+				if (m.t0 <= A - 200) {
 					L = m.t0;
-					break;
 				}
 			}
-		}
-		// (The samples' times: every STEP from L. The first after the shot.)
-		const g0 = L + (Math.floor((R - L) / STEP) + 1) * STEP;
-		// After the shot: going after where the director has him, all ten
-		// at once (above), a sample at a time from g0.
-		const chased = chasers.get(pid)!;
-		const chase: Pt[] = [];
-		for (let t = g0; ; t += STEP) {
-			const u = (t - R) / STEP;
-			const i = Math.floor(u);
-			if (i + 1 >= chased.at.length) {
-				break;
-			}
-			const a = chased.at[i]!;
-			const b = chased.at[i + 1]!;
-			const f = u - i;
-			chase.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
-		}
-		// (On it: handed back. Still off it, the time for it up: eased onto
-		// it.)
-		const long = !chased.on;
-		const cEnd = g0 + (chase.length - 1) * STEP;
-		const dEnd = runSpotOf(tr, cEnd);
-		const left =
-			long && chase.length > 0
-				? { x: chase.at(-1)!.x - dEnd.x, y: chase.at(-1)!.y - dEnd.y }
-				: { x: 0, y: 0 };
-		const settle = Math.min(
-			SETTLE_MOST,
-			Math.max(SETTLE, Math.hypot(left.x, left.y) * SETTLE_FT),
-		);
-		let B = g0 + chase.length * STEP + (long ? settle : 0);
-		let Rt = B;
-		for (const m of old) {
-			if (m.t0 >= B) {
-				Rt = m.t0;
-				break;
-			}
-			if (m.t1 >= B) {
-				Rt = m.t1;
-				break;
-			}
-		}
-		// (Handed back no later than the picture's next cut: as the director
-		// has him from it on, wherever it puts him - not eased there.)
-		const cutOff = Rt >= cutNext;
-		if (cutOff) {
-			B = Math.min(B, cutNext);
-			Rt = cutNext;
-		}
-		// (Each sample where he is, then how fast he goes through it - from
-		// the samples either side.)
-		const samples: Sample[] = [];
-		for (let t = L; cutOff ? t < Rt : t <= Rt + 1e-6; t += STEP) {
-			let x: number;
-			let y: number;
-			if (t < A) {
-				runSpotTo(tr, t, spotNow);
-				x = spotNow.x;
-				y = spotNow.y;
-			} else if (t <= R) {
-				floorTo(k, t);
-				offTo(tr, t);
-				x = floorX - offX;
-				y = floorY - offY;
-			} else if (t < B) {
-				const j = Math.round((t - g0) / STEP);
-				runSpotTo(tr, t, spotNow);
-				const over = j - (chase.length - 1);
-				if (over > 0) {
-					// (Past the chase, still off it: going as the director has him,
-					// what is left of the gap eased away.)
-					const w = 1 - ease(Math.min(1, (over * STEP) / settle));
-					x = spotNow.x + left.x * w;
-					y = spotNow.y + left.y * w;
-				} else {
-					const c = chase[Math.max(0, j)] ?? spotNow;
-					x = c.x;
-					y = c.y;
-				}
-			} else {
-				runSpotTo(tr, t, spotNow);
-				x = spotNow.x;
-				y = spotNow.y;
-			}
-			samples.push({ t, x, y, vx: 0, vy: 0 });
-		}
-		const ns = samples.length;
-		for (let i = 0; i < ns; i++) {
-			const a = samples[Math.max(0, i - 1)]!;
-			const b = samples[Math.min(ns - 1, i + 1)]!;
-			const dt = ((Math.min(ns - 1, i + 1) - Math.max(0, i - 1)) * STEP) / 1000;
-			const sm = samples[i]!;
-			sm.vx = dt > 0 ? (b.x - a.x) / dt : 0;
-			sm.vy = dt > 0 ? (b.y - a.y) / dt : 0;
-		}
-		const team = tr.team;
-		const off = team === win.team;
-		const oldAt = (t: number) => {
-			let m: Move | undefined;
-			for (const x of old) {
-				if (x.t0 <= t) {
-					m = x;
-				} else {
-					break;
-				}
-			}
-			return m && t <= m.t1 + STEP ? m : undefined;
-		};
-		const animAt = (t: number): Pick<Move, "anim" | "face"> | undefined => {
-			// (His hop off his own move: backing off, or across, square to the
-			// rim - see ownMove.)
-			if (
-				own?.hop &&
-				pid === win.shooter &&
-				t >= own.hop.t0 &&
-				t < own.hop.t1
-			) {
-				return { anim: own.hop.anim, face: own.face };
-			}
-			// (To the glass: at his pace - the way he faces his own, eyes on
-			// it, see evaluate.ts shownSteps.)
-			const gl =
-				board?.r === pid
-					? {
-							till: board.by - (board.pick.hop ? SNATCH_MS[0] : BOARD_UP_MS),
-						}
-					: glassed.get(pid);
-			if (gl && t > R && t <= gl.till) {
-				const i = Math.min(
-					samples.length - 1,
-					Math.max(0, Math.round((t - L) / STEP)),
-				);
-				const q = samples[i]!;
-				return { anim: animOf("glass", Math.hypot(q.vx, q.vy), off) };
-			}
-			if (t < A || t > R) {
-				const m = oldAt(t);
-				return m
-					? { anim: m.anim, ...(m.face ? { face: m.face } : {}) }
-					: undefined;
-			}
-			const j = frameAt(t);
-			const j1 = Math.min(inWin.length - 1, j + 1);
-			const q = inWin[j]!.p[k]!;
-			const n = inWin[j1]!.p[k]!;
-			const v =
-				j1 > j
-					? Math.hypot(n[1] - q[1], n[2] - q[2]) /
-						((times[j1]! - times[j]!) / 1000)
-					: 0;
-			// (Picked up off his dribble for a pass: holding it, his two
-			// steps.)
-			const word = q[4] === "dribble" && heldUp(pid, t) ? "hold" : q[4];
-			const anim = animOf(word, v, off);
-			// The man with it keeps squared up to the rim he goes at as he
-			// walks it, sizes his man up, takes it back out - his eyes on his
-			// man and the rim, as an NBA handler's are - not turned to face
-			// every step of his dribble; only taking it back out at a run is
-			// he turned and run.
-			if (off && word === "dribble") {
-				const rx = rimX(win.team);
-				const hx = n[1] - q[1];
-				const hy = n[2] - q[2];
-				const tx = rx - q[1];
-				const ty = COURT_H / 2 - q[2];
-				const away =
-					v >= RUN_BACK &&
-					hx * tx + hy * ty <
-						Math.cos(AWAY) * Math.hypot(hx, hy) * Math.hypot(tx, ty);
-				return away ? { anim } : { anim, face: rx > COURT_W / 2 ? 1 : -1 };
-			}
-			return { anim };
-		};
-		const fresh = toMoves(samples, animAt, undefined, true, CURVED);
-		// (His moves before the window, the fresh ones, his moves after it:
-		// one list, no copies on the way to it.)
-		const moves: Move[] = [];
-		for (const m of old) {
-			if (m.t1 <= L + 1e-6) {
-				moves.push(m);
-			}
-		}
-		for (const m of fresh) {
-			moves.push(m);
-		}
-		for (const m of old) {
-			if (m.t0 >= Rt - 1e-6) {
-				moves.push(m);
-			}
-		}
-		tr.moves = moves.sort((a, b) => a.t0 - b.t0);
-		// His acts, gestures, looks in the window are the director's no
-		// longer - only what comes with the shot (his own shot, a hand up at
-		// it, a box-out) carries on.
-		// (A turnover's: only what comes with the ball lost - the thief's
-		// poke, his catch.)
-		const lead = win.lose ? LOSE_ACT : SHOT_ACT;
-		tr.acts = before(tr.acts, A, R - 1, lead) as Act[];
-		if (own && pid === win.shooter) {
-			const j = tr.acts.findIndex((x) => x.t0 > own.act.t0);
-			tr.acts.splice(j < 0 ? tr.acts.length : j, 0, own.act);
-		}
-		tr.arms = before(tr.arms, A, R - 1, lead) as typeof tr.arms;
-		tr.looks = tr.looks.filter(([t]) => t < A || t >= R);
-		tr.faces = tr.faces.filter(([t]) => t < A || t >= R);
-		// A screen held: planted, square to the man he screens - the man of
-		// theirs he comes nearest in it, where he is as they meet.
-		let set: number | undefined;
-		let setJ = 0;
-		for (let j = 0; j < inWin.length; j++) {
-			const q = inWin[j]!.p[k]!;
-			const t = at(inWin[j]!);
-			if (q[4] === "screen" && set === undefined) {
-				set = t;
-				setJ = j;
-			}
-			if ((q[4] !== "screen" || j === inWin.length - 1) && set !== undefined) {
-				if (t - set >= SET_LEAST) {
-					const met = screenMet(tl, tr.team, inWin, k, setJ, j);
-					const act: Act = {
-						t0: set,
-						t1: t,
-						anim: "screen",
-						...(met ? { look: { x: met.x, y: met.y } } : {}),
-					};
-					tr.acts.push(act);
-					sets.push(act);
-					if (met) {
-						hits.push({ ...met, t: A + met.t });
+			// (Not from before the picture's last cut: from his first knot after
+			// it - where it puts him.)
+			const cutLast = cutBy(tl, A);
+			if (cutLast > L) {
+				L = A;
+				for (const m of old) {
+					if (m.t0 >= cutLast && m.t0 <= A) {
+						L = m.t0;
+						break;
 					}
 				}
-				set = undefined;
+			}
+			// (The samples' times: every STEP from L. The first after the shot.)
+			const g0 = L + (Math.floor((R - L) / STEP) + 1) * STEP;
+			// After the shot: going after where the director has him, all ten
+			// at once (above), a sample at a time from g0.
+			const chased = chasers.get(pid)!;
+			const chase: Pt[] = [];
+			for (let t = g0; ; t += STEP) {
+				const u = (t - R) / STEP;
+				const i = Math.floor(u);
+				if (i + 1 >= chased.at.length) {
+					break;
+				}
+				const a = chased.at[i]!;
+				const b = chased.at[i + 1]!;
+				const f = u - i;
+				chase.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
+			}
+			// (On it: handed back. Still off it, the time for it up: eased onto
+			// it.)
+			const long = !chased.on;
+			const cEnd = g0 + (chase.length - 1) * STEP;
+			const dEnd = runSpotOf(tr, cEnd);
+			const left =
+				long && chase.length > 0
+					? { x: chase.at(-1)!.x - dEnd.x, y: chase.at(-1)!.y - dEnd.y }
+					: { x: 0, y: 0 };
+			const settle = Math.min(
+				SETTLE_MOST,
+				Math.max(SETTLE, Math.hypot(left.x, left.y) * SETTLE_FT),
+			);
+			let B = g0 + chase.length * STEP + (long ? settle : 0);
+			let Rt = B;
+			for (const m of old) {
+				if (m.t0 >= B) {
+					Rt = m.t0;
+					break;
+				}
+				if (m.t1 >= B) {
+					Rt = m.t1;
+					break;
+				}
+			}
+			// (Handed back no later than the picture's next cut: as the director
+			// has him from it on, wherever it puts him - not eased there.)
+			const cutOff = Rt >= cutNext;
+			if (cutOff) {
+				B = Math.min(B, cutNext);
+				Rt = cutNext;
+			}
+			// (Each sample where he is, then how fast he goes through it - from
+			// the samples either side.)
+			const samples: Sample[] = [];
+			for (let t = L; cutOff ? t < Rt : t <= Rt + 1e-6; t += STEP) {
+				let x: number;
+				let y: number;
+				if (t < A) {
+					runSpotTo(tr, t, spotNow);
+					x = spotNow.x;
+					y = spotNow.y;
+				} else if (t <= R) {
+					floorTo(k, t);
+					offTo(tr, t);
+					x = floorX - offX;
+					y = floorY - offY;
+				} else if (t < B) {
+					const j = Math.round((t - g0) / STEP);
+					runSpotTo(tr, t, spotNow);
+					const over = j - (chase.length - 1);
+					if (over > 0) {
+						// (Past the chase, still off it: going as the director has him,
+						// what is left of the gap eased away.)
+						const w = 1 - ease(Math.min(1, (over * STEP) / settle));
+						x = spotNow.x + left.x * w;
+						y = spotNow.y + left.y * w;
+					} else {
+						const c = chase[Math.max(0, j)] ?? spotNow;
+						x = c.x;
+						y = c.y;
+					}
+				} else {
+					runSpotTo(tr, t, spotNow);
+					x = spotNow.x;
+					y = spotNow.y;
+				}
+				samples.push({ t, x, y, vx: 0, vy: 0 });
+			}
+			const ns = samples.length;
+			for (let i = 0; i < ns; i++) {
+				const a = samples[Math.max(0, i - 1)]!;
+				const b = samples[Math.min(ns - 1, i + 1)]!;
+				const dt =
+					((Math.min(ns - 1, i + 1) - Math.max(0, i - 1)) * STEP) / 1000;
+				const sm = samples[i]!;
+				sm.vx = dt > 0 ? (b.x - a.x) / dt : 0;
+				sm.vy = dt > 0 ? (b.y - a.y) / dt : 0;
+			}
+			const team = tr.team;
+			const off = team === win.team;
+			const oldAt = (t: number) => {
+				let m: Move | undefined;
+				for (const x of old) {
+					if (x.t0 <= t) {
+						m = x;
+					} else {
+						break;
+					}
+				}
+				return m && t <= m.t1 + STEP ? m : undefined;
+			};
+			const animAt = (t: number): Pick<Move, "anim" | "face"> | undefined => {
+				// (His hop off his own move: backing off, or across, square to the
+				// rim - see ownMove.)
+				if (
+					own?.hop &&
+					pid === win.shooter &&
+					t >= own.hop.t0 &&
+					t < own.hop.t1
+				) {
+					return { anim: own.hop.anim, face: own.face };
+				}
+				// (To the glass: at his pace - the way he faces his own, eyes on
+				// it, see evaluate.ts shownSteps.)
+				const gl =
+					board?.r === pid
+						? {
+								till: board.by - (board.pick.hop ? SNATCH_MS[0] : BOARD_UP_MS),
+							}
+						: glassed.get(pid);
+				if (gl && t > R && t <= gl.till) {
+					const i = Math.min(
+						samples.length - 1,
+						Math.max(0, Math.round((t - L) / STEP)),
+					);
+					const q = samples[i]!;
+					return { anim: animOf("glass", Math.hypot(q.vx, q.vy), off) };
+				}
+				if (t < A || t > R) {
+					const m = oldAt(t);
+					return m
+						? { anim: m.anim, ...(m.face ? { face: m.face } : {}) }
+						: undefined;
+				}
+				const j = frameAt(t);
+				const j1 = Math.min(inWin.length - 1, j + 1);
+				const q = inWin[j]!.p[k]!;
+				const n = inWin[j1]!.p[k]!;
+				const v =
+					j1 > j
+						? Math.hypot(n[1] - q[1], n[2] - q[2]) /
+							((times[j1]! - times[j]!) / 1000)
+						: 0;
+				// (Picked up off his dribble for a pass: holding it, his two
+				// steps.)
+				const word = q[4] === "dribble" && heldUp(pid, t) ? "hold" : q[4];
+				const anim = animOf(word, v, off);
+				// The man with it keeps squared up to the rim he goes at as he
+				// walks it, sizes his man up, takes it back out - his eyes on his
+				// man and the rim, as an NBA handler's are - not turned to face
+				// every step of his dribble; only taking it back out at a run is
+				// he turned and run.
+				if (off && word === "dribble") {
+					const rx = rimX(win.team);
+					const hx = n[1] - q[1];
+					const hy = n[2] - q[2];
+					const tx = rx - q[1];
+					const ty = COURT_H / 2 - q[2];
+					const away =
+						v >= RUN_BACK &&
+						hx * tx + hy * ty <
+							Math.cos(AWAY) * Math.hypot(hx, hy) * Math.hypot(tx, ty);
+					return away ? { anim } : { anim, face: rx > COURT_W / 2 ? 1 : -1 };
+				}
+				return { anim };
+			};
+			const fresh = toMoves(samples, animAt, undefined, true, CURVED);
+			// (His moves before the window, the fresh ones, his moves after it:
+			// one list, no copies on the way to it.)
+			const moves: Move[] = [];
+			for (const m of old) {
+				if (m.t1 <= L + 1e-6) {
+					moves.push(m);
+				}
+			}
+			for (const m of fresh) {
+				moves.push(m);
+			}
+			for (const m of old) {
+				if (m.t0 >= Rt - 1e-6) {
+					moves.push(m);
+				}
+			}
+			tr.moves = moves.sort((a, b) => a.t0 - b.t0);
+			// His acts, gestures, looks in the window are the director's no
+			// longer - only what comes with the shot (his own shot, a hand up at
+			// it, a box-out) carries on.
+			// (A turnover's: only what comes with the ball lost - the thief's
+			// poke, his catch.)
+			const lead = win.lose ? LOSE_ACT : SHOT_ACT;
+			tr.acts = before(tr.acts, A, R - 1, lead) as Act[];
+			if (own && pid === win.shooter) {
+				const j = tr.acts.findIndex((x) => x.t0 > own.act.t0);
+				tr.acts.splice(j < 0 ? tr.acts.length : j, 0, own.act);
+			}
+			tr.arms = before(tr.arms, A, R - 1, lead) as typeof tr.arms;
+			tr.looks = tr.looks.filter(([t]) => t < A || t >= R);
+			tr.faces = tr.faces.filter(([t]) => t < A || t >= R);
+			// A screen held: planted, square to the man he screens - the man of
+			// theirs he comes nearest in it, where he is as they meet.
+			let set: number | undefined;
+			let setJ = 0;
+			for (let j = 0; j < inWin.length; j++) {
+				const q = inWin[j]!.p[k]!;
+				const t = at(inWin[j]!);
+				if (q[4] === "screen" && set === undefined) {
+					set = t;
+					setJ = j;
+				}
+				if (
+					(q[4] !== "screen" || j === inWin.length - 1) &&
+					set !== undefined
+				) {
+					if (t - set >= SET_LEAST) {
+						const met = screenMet(tl, tr.team, inWin, k, setJ, j);
+						const act: Act = {
+							t0: set,
+							t1: t,
+							anim: "screen",
+							...(met ? { look: { x: met.x, y: met.y } } : {}),
+						};
+						tr.acts.push(act);
+						sets.push(act);
+						if (met) {
+							hits.push({ ...met, t: A + met.t });
+						}
+					}
+					set = undefined;
+				}
 			}
 		}
-	}
+	});
 	// Each screen run into: the jolt of it, for the man who ran into it.
 	takeHits(tl, hits);
 	// The ball: as the floor has it from the window's start till the shot.
@@ -4942,358 +4985,365 @@ export const spliceFloor = (
 			flyFrom = { pid: h0, t: A };
 		}
 	}
-	for (const f of inWin) {
-		const t = at(f);
-		const h = f.b[3];
-		// (In his hands with no throw to him to go by: his from then.)
-		if (h >= 0 && holder < 0 && !flyFrom) {
-			segs.push({ kind: "hold", t0: t, pid: h, style: "hold" });
-			holder = h;
-			style = "hold";
-			continue;
-		}
-		if (h >= 0 && h === holder) {
-			const s2 = styleOf(h, f);
-			if (s2 !== style && t < R - 50) {
-				segs.push({ kind: "hold", t0: t, pid: h, style: s2 });
-				style = s2;
+	apart(() => {
+		for (const f of inWin) {
+			const t = at(f);
+			const h = f.b[3];
+			// (In his hands with no throw to him to go by: his from then.)
+			if (h >= 0 && holder < 0 && !flyFrom) {
+				segs.push({ kind: "hold", t0: t, pid: h, style: "hold" });
+				holder = h;
+				style = "hold";
+				continue;
 			}
-			continue;
-		}
-		if (h < 0 && holder >= 0) {
-			// (Let go - off his dribble, picked up as his pass begins: the
-			// ball in his hands as they go out with it, not let go from
-			// wherever its bounce had got to. See beatOnFloor in stepper.ts:
-			// it comes up into them then.)
-			const last = segs.at(-1);
-			if (
-				style === "dribble" &&
-				last?.kind === "hold" &&
-				last.pid === holder &&
-				(t - WIND > last.t0 + WIND || overAt.has(t))
-			) {
-				segs.push({
-					kind: "hold",
-					t0: heldUp(holder, t - 1)?.t0 ?? t - WIND,
-					pid: holder,
-					style: "hold",
-				});
-			}
-			flyFrom = { pid: holder, t, plain: heldUp(holder, t - WIND)?.plain };
-			holder = -1;
-			continue;
-		}
-		if (h >= 0 && holder < 0 && flyFrom) {
-			const t1 = t;
-			// (In the air as long as an NBA pass that far is, at the least:
-			// let go that much sooner, not flicked across in a tenth.)
-			const kf = pids.indexOf(flyFrom.pid);
-			const kc = pids.indexOf(h);
-			let t0 = flyFrom.t;
-			if (kf >= 0 && kc >= 0) {
-				const P = floorOf(kf, t0);
-				const Q = floorOf(kc, t1);
-				let need = Math.max(
-					AIR_LEAST,
-					(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
-				);
-				const lo =
-					segs.length > 0
-						? Math.max(segs.at(-1)!.t0, flyFrom.plain ?? -Infinity) + AIR_AFTER
-						: Math.max(A, t0);
-				// (Over the top: up over the men under it - let go sooner, for
-				// as long as that takes it, where it can be. Looked at again
-				// from there: the men have moved.)
-				const team = tl.tracks.get(flyFrom.pid)?.team;
-				// (Off the floor: as long as an NBA bounce pass that far.)
-				if (bounceAt.has(flyFrom.t)) {
-					need = Math.max(
-						need,
-						(Math.hypot(Q.x - P.x, Q.y - P.y) / BOUNCE_TOP) * 1000,
-					);
+			if (h >= 0 && h === holder) {
+				const s2 = styleOf(h, f);
+				if (s2 !== style && t < R - 50) {
+					segs.push({ kind: "hold", t0: t, pid: h, style: s2 });
+					style = s2;
 				}
-				const rel = overRel.get(flyFrom.t);
-				if (rel !== undefined && team !== undefined) {
-					// (Up over his head with it first, from when it is in his
-					// hands - and gone in time to get there.)
-					const inHands = segs.at(-1);
-					t0 = Math.min(
-						t1 - need,
-						Math.max(
-							rel,
-							inHands?.kind === "hold" && inHands.pid === flyFrom.pid
-								? inHands.t0 + OVER_UP
-								: -Infinity,
-						),
+				continue;
+			}
+			if (h < 0 && holder >= 0) {
+				// (Let go - off his dribble, picked up as his pass begins: the
+				// ball in his hands as they go out with it, not let go from
+				// wherever its bounce had got to. See beatOnFloor in stepper.ts:
+				// it comes up into them then.)
+				const last = segs.at(-1);
+				if (
+					style === "dribble" &&
+					last?.kind === "hold" &&
+					last.pid === holder &&
+					(t - WIND > last.t0 + WIND || overAt.has(t))
+				) {
+					segs.push({
+						kind: "hold",
+						t0: heldUp(holder, t - 1)?.t0 ?? t - WIND,
+						pid: holder,
+						style: "hold",
+					});
+				}
+				flyFrom = { pid: holder, t, plain: heldUp(holder, t - WIND)?.plain };
+				holder = -1;
+				continue;
+			}
+			if (h >= 0 && holder < 0 && flyFrom) {
+				const t1 = t;
+				// (In the air as long as an NBA pass that far is, at the least:
+				// let go that much sooner, not flicked across in a tenth.)
+				const kf = pids.indexOf(flyFrom.pid);
+				const kc = pids.indexOf(h);
+				let t0 = flyFrom.t;
+				if (kf >= 0 && kc >= 0) {
+					const P = floorOf(kf, t0);
+					const Q = floorOf(kc, t1);
+					let need = Math.max(
+						AIR_LEAST,
+						(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
+					);
+					const lo =
+						segs.length > 0
+							? Math.max(segs.at(-1)!.t0, flyFrom.plain ?? -Infinity) +
+								AIR_AFTER
+							: Math.max(A, t0);
+					// (Over the top: up over the men under it - let go sooner, for
+					// as long as that takes it, where it can be. Looked at again
+					// from there: the men have moved.)
+					const team = tl.tracks.get(flyFrom.pid)?.team;
+					// (Off the floor: as long as an NBA bounce pass that far.)
+					if (bounceAt.has(flyFrom.t)) {
+						need = Math.max(
+							need,
+							(Math.hypot(Q.x - P.x, Q.y - P.y) / BOUNCE_TOP) * 1000,
+						);
+					}
+					const rel = overRel.get(flyFrom.t);
+					if (rel !== undefined && team !== undefined) {
+						// (Up over his head with it first, from when it is in his
+						// hands - and gone in time to get there.)
+						const inHands = segs.at(-1);
+						t0 = Math.min(
+							t1 - need,
+							Math.max(
+								rel,
+								inHands?.kind === "hold" && inHands.pid === flyFrom.pid
+									? inHands.t0 + OVER_UP
+									: -Infinity,
+							),
+						);
+					} else {
+						t0 = Math.max(Math.min(t0, lo), Math.min(t0, t1 - need));
+					}
+				}
+				// (In his hands, not on his dribble, since then.)
+				const inHands = segs.at(-1);
+				const had =
+					inHands?.kind === "hold" &&
+					inHands.pid === flyFrom.pid &&
+					inHands.style === "hold"
+						? inHands.t0
+						: t0;
+				// OFF THE FLOOR (bounceAt): down to it BOUNCE_AT of the way
+				// across, and up off it into his hands.
+				const bounced =
+					bounceAt.has(flyFrom.t) && kf >= 0 && kc >= 0
+						? (() => {
+								const P = floorOf(kf, t0);
+								const Q = floorOf(kc, t1);
+								return {
+									x: P.x + (Q.x - P.x) * BOUNCE_AT,
+									y: P.y + (Q.y - P.y) * BOUNCE_AT,
+									z: BALL_R,
+								};
+							})()
+						: undefined;
+				if (bounced) {
+					const tHit = t0 + (t1 - t0) * BOUNCE_TIME;
+					segs.push(
+						{
+							kind: "fly",
+							t0,
+							t1: tHit,
+							from: { pid: flyFrom.pid },
+							to: bounced,
+						},
+						{ kind: "fly", t0: tHit, t1, from: bounced, to: { pid: h } },
 					);
 				} else {
-					t0 = Math.max(Math.min(t0, lo), Math.min(t0, t1 - need));
-				}
-			}
-			// (In his hands, not on his dribble, since then.)
-			const inHands = segs.at(-1);
-			const had =
-				inHands?.kind === "hold" &&
-				inHands.pid === flyFrom.pid &&
-				inHands.style === "hold"
-					? inHands.t0
-					: t0;
-			// OFF THE FLOOR (bounceAt): down to it BOUNCE_AT of the way
-			// across, and up off it into his hands.
-			const bounced =
-				bounceAt.has(flyFrom.t) && kf >= 0 && kc >= 0
-					? (() => {
-							const P = floorOf(kf, t0);
-							const Q = floorOf(kc, t1);
-							return {
-								x: P.x + (Q.x - P.x) * BOUNCE_AT,
-								y: P.y + (Q.y - P.y) * BOUNCE_AT,
-								z: BALL_R,
-							};
-						})()
-					: undefined;
-			if (bounced) {
-				const tHit = t0 + (t1 - t0) * BOUNCE_TIME;
-				segs.push(
-					{
+					segs.push({
 						kind: "fly",
 						t0,
-						t1: tHit,
+						t1,
 						from: { pid: flyFrom.pid },
-						to: bounced,
-					},
-					{ kind: "fly", t0: tHit, t1, from: bounced, to: { pid: h } },
-				);
-			} else {
-				segs.push({
-					kind: "fly",
-					t0,
-					t1,
-					from: { pid: flyFrom.pid },
-					to: { pid: h },
-				});
-			}
-			// (Jumped by the thief: the passer's throw, the director's catch;
-			// poked off him: the director's poke alone.)
-			const stolen = win.lose !== undefined && h === win.lose.thief;
-			const passer =
-				stolen && win.lose!.how === "strip"
-					? undefined
-					: tl.tracks.get(flyFrom.pid);
-			const catcher = stolen ? undefined : tl.tracks.get(h);
-			const pf = f.p.find((q) => q[0] === flyFrom!.pid);
-			const pc = f.p.find((q) => q[0] === h);
-			const thrown: Act = {
-				t0: t0 - WIND,
-				t1: t0 + FOLLOW,
-				anim: "pass",
-				...(pc ? { look: { x: pc[1], y: pc[2] } } : {}),
-			};
-			passer?.acts.push(thrown);
-			// OVER THE TOP (overAt): let go from up over his head, his arms up
-			// with it from as soon as it is in his hands (LOB_WIND at the
-			// most) - and taken up high where it comes, as the director's own
-			// overhead passes are (see Act.catchAt).
-			const over =
-				passer !== undefined && catcher !== undefined && overAt.has(flyFrom.t);
-			if (over) {
-				// (Let go at OVERHEAD_LET of the way through, whenever his
-				// arms went up: over and down after it the quicker for a
-				// quick one.)
-				const up = Math.max(WIND, Math.min(LOB_WIND, t0 - had));
-				thrown.anim = "passOverhead";
-				thrown.t0 = t0 - up;
-				thrown.t1 = t0 + (up * (1 - OVERHEAD_LET)) / OVERHEAD_LET;
-				// (Taken up high himself and thrown straight on: kept up there,
-				// not down to his chest with it and up again.)
-				if (
-					passer.acts.some(
-						(a) => a.catchAt === "high" && a.t0 < t0 && a.t1 > thrown.t0,
-					)
-				) {
-					thrown.clock = [
-						[0, OVERHEAD_UP],
-						[OVERHEAD_LET, OVERHEAD_LET],
-						[1, 1],
-					];
+						to: { pid: h },
+					});
 				}
-			} else if (bounced) {
-				thrown.anim = "passBounce";
-			}
-			if (passer) {
-				setAfter(sets, passer, flyFrom.t, thrown);
-			}
-			// (Caught on his last strides into his finish - the cut, the
-			// dump-off: his hands out for it in the finish, not a catch
-			// stood up in the middle of it. See Act.caught.)
-			const into =
-				h === win.shooter && !win.lose
-					? catcher?.acts.find(
-							(a) =>
-								a.t0 < t1 &&
-								a.t1 > R &&
-								a.t0 >= R - SHOT_ACT &&
-								t1 <= catchedBy(a) + 1,
+				// (Jumped by the thief: the passer's throw, the director's catch;
+				// poked off him: the director's poke alone.)
+				const stolen = win.lose !== undefined && h === win.lose.thief;
+				const passer =
+					stolen && win.lose!.how === "strip"
+						? undefined
+						: tl.tracks.get(flyFrom.pid);
+				const catcher = stolen ? undefined : tl.tracks.get(h);
+				const pf = f.p.find((q) => q[0] === flyFrom!.pid);
+				const pc = f.p.find((q) => q[0] === h);
+				const thrown: Act = {
+					t0: t0 - WIND,
+					t1: t0 + FOLLOW,
+					anim: "pass",
+					...(pc ? { look: { x: pc[1], y: pc[2] } } : {}),
+				};
+				passer?.acts.push(thrown);
+				// OVER THE TOP (overAt): let go from up over his head, his arms up
+				// with it from as soon as it is in his hands (LOB_WIND at the
+				// most) - and taken up high where it comes, as the director's own
+				// overhead passes are (see Act.catchAt).
+				const over =
+					passer !== undefined &&
+					catcher !== undefined &&
+					overAt.has(flyFrom.t);
+				if (over) {
+					// (Let go at OVERHEAD_LET of the way through, whenever his
+					// arms went up: over and down after it the quicker for a
+					// quick one.)
+					const up = Math.max(WIND, Math.min(LOB_WIND, t0 - had));
+					thrown.anim = "passOverhead";
+					thrown.t0 = t0 - up;
+					thrown.t1 = t0 + (up * (1 - OVERHEAD_LET)) / OVERHEAD_LET;
+					// (Taken up high himself and thrown straight on: kept up there,
+					// not down to his chest with it and up again.)
+					if (
+						passer.acts.some(
+							(a) => a.catchAt === "high" && a.t0 < t0 && a.t1 > thrown.t0,
 						)
-					: undefined;
-			const legs = bounced ? 2 : 1;
-			fin = undefined;
-			if (into) {
-				into.caught = t1;
-				fin = {
-					fly: segs.length - legs,
-					legs,
-					act: into,
-					passer,
-					thrown,
-					go: flyFrom.t,
-				};
-			} else if (catcher) {
-				const caught: Act = {
-					t0: t1 - CATCH[0],
-					t1: t1 + CATCH[1],
-					anim: "catch",
-					...(pf ? { look: { x: pf[1], y: pf[2] } } : {}),
-					...(over
-						? { catchAt: "high" as const }
-						: bounced
-							? { catchAt: "low" as const }
-							: {}),
-				};
-				catcher.acts.push(caught);
-				// (Or a step or two before it.)
-				const act =
-					h === win.shooter && !win.lose && R - t1 <= LOB_CHANCE_MS
-						? catcher.acts.find(
-								(a) => lobCatchOf(a) !== undefined && a.t0 < R && a.t1 > R,
+					) {
+						thrown.clock = [
+							[0, OVERHEAD_UP],
+							[OVERHEAD_LET, OVERHEAD_LET],
+							[1, 1],
+						];
+					}
+				} else if (bounced) {
+					thrown.anim = "passBounce";
+				}
+				if (passer) {
+					setAfter(sets, passer, flyFrom.t, thrown);
+				}
+				// (Caught on his last strides into his finish - the cut, the
+				// dump-off: his hands out for it in the finish, not a catch
+				// stood up in the middle of it. See Act.caught.)
+				const into =
+					h === win.shooter && !win.lose
+						? catcher?.acts.find(
+								(a) =>
+									a.t0 < t1 &&
+									a.t1 > R &&
+									a.t0 >= R - SHOT_ACT &&
+									t1 <= catchedBy(a) + 1,
 							)
 						: undefined;
-				if (act) {
+				const legs = bounced ? 2 : 1;
+				fin = undefined;
+				if (into) {
+					into.caught = t1;
 					fin = {
 						fly: segs.length - legs,
 						legs,
-						act,
+						act: into,
 						passer,
 						thrown,
 						go: flyFrom.t,
-						caught,
 					};
+				} else if (catcher) {
+					const caught: Act = {
+						t0: t1 - CATCH[0],
+						t1: t1 + CATCH[1],
+						anim: "catch",
+						...(pf ? { look: { x: pf[1], y: pf[2] } } : {}),
+						...(over
+							? { catchAt: "high" as const }
+							: bounced
+								? { catchAt: "low" as const }
+								: {}),
+					};
+					catcher.acts.push(caught);
+					// (Or a step or two before it.)
+					const act =
+						h === win.shooter && !win.lose && R - t1 <= LOB_CHANCE_MS
+							? catcher.acts.find(
+									(a) => lobCatchOf(a) !== undefined && a.t0 < R && a.t1 > R,
+								)
+							: undefined;
+					if (act) {
+						fin = {
+							fly: segs.length - legs,
+							legs,
+							act,
+							passer,
+							thrown,
+							go: flyFrom.t,
+							caught,
+						};
+					}
 				}
+				holder = h;
+				style = "hold";
+				segs.push({ kind: "hold", t0: t1, pid: h, style: "hold" });
+				flyFrom = undefined;
 			}
-			holder = h;
-			style = "hold";
-			segs.push({ kind: "hold", t0: t1, pid: h, style: "hold" });
-			flyFrom = undefined;
 		}
-	}
+	});
 	// THE ALLEY-OOP (see learned/lobs.ts): that pass a lob instead, as often
 	// as NBA ones are thrown so - meeting him up in his jump.
 	let lobbed = false;
 	// (Let go when: a layup up for one, later than it was - see laidGo.)
 	let gone = R;
-	if (fin && fin.passer && !win.lose && !win.cut) {
-		const { act, passer, thrown, go, caught: hisCatch } = fin;
-		const fly = segs[fin.fly]!;
-		const Tc = lobCatchOf(act);
-		const kp = pids.indexOf(passer.pid);
-		const ks = pids.indexOf(win.shooter);
-		if (
-			fly.kind === "fly" &&
-			Tc !== undefined &&
-			Tc < (laid?.go ?? R) &&
-			Tc > fly.t1 &&
-			kp >= 0 &&
-			ks >= 0 &&
-			// (Not a dribble since.)
-			segs
-				.slice(fin.fly + fin.legs)
-				.every(
-					(s) =>
-						s.kind === "hold" && s.pid === win.shooter && s.style === "hold",
-				)
-		) {
-			const rim = { x: rimX(win.team), y: COURT_H / 2 };
-			const S = floorOf(ks, Tc);
-			const T0 = lobUpAt(Tc, S, (t) => floorOf(kp, t), fly.t0);
-			const P = floorOf(kp, T0);
-			const S0 = floorOf(ks, T0);
-			const S1 = floorOf(ks, T0 - LOB_PACE_MS);
-			// (His since he last got it, by then: up over his head with it.)
-			let j = fin.fly;
-			while (j > 0) {
-				const s = segs[j - 1]!;
-				if (s.kind !== "hold" || s.pid !== passer.pid) {
-					break;
-				}
-				j--;
-			}
-			const had = j < fin.fly ? segs[j]!.t0 : Infinity;
-			// (Off his dribble, he keeps it going till he takes it up for the
-			// lob. Holding it, he goes no farther with it than his two steps.)
-			const his = segs.slice(j, fin.fly);
-			const off = heldUp(passer.pid, go - 1)?.t0;
-			if (his.length > 1 && his.at(-1)!.t0 === off) {
-				his.pop();
-			}
-			const on = his.at(-1);
-			const steps = floorOf(kp, go);
+	apart(() => {
+		if (fin && fin.passer && !win.lose && !win.cut) {
+			const { act, passer, thrown, go, caught: hisCatch } = fin;
+			const fly = segs[fin.fly]!;
+			const Tc = lobCatchOf(act);
+			const kp = pids.indexOf(passer.pid);
+			const ks = pids.indexOf(win.shooter);
 			if (
-				T0 - had >= LOB_HELD &&
-				(Math.hypot(P.x - steps.x, P.y - steps.y) <= OFF_STEPS ||
-					(on?.kind === "hold" && on.style !== "hold")) &&
-				// (A layup's drawn as he goes up for it: see upForALob.)
-				(act.lobbed !== undefined ||
-					lobDraw(win.shooter, passer.pid, R) <
-						lobOdds(
-							Math.hypot(S0.x - rim.x, S0.y - rim.y),
-							Math.hypot(P.x - rim.x, P.y - rim.y),
-							(Math.hypot(S0.x - S1.x, S0.y - S1.y) * 1000) / LOB_PACE_MS,
-						))
+				fly.kind === "fly" &&
+				Tc !== undefined &&
+				Tc < (laid?.go ?? R) &&
+				Tc > fly.t1 &&
+				kp >= 0 &&
+				ks >= 0 &&
+				// (Not a dribble since.)
+				segs
+					.slice(fin.fly + fin.legs)
+					.every(
+						(s) =>
+							s.kind === "hold" && s.pid === win.shooter && s.style === "hold",
+					)
 			) {
-				lobbed = true;
-				gone = laid?.go ?? R;
-				// In his hands, not on his dribble, as his arms go up.
-				const arms = T0 - LOB_WIND;
-				const up = his.filter((s) => s.t0 < arms);
-				if (on?.kind === "hold" && on.style !== "hold") {
-					up.push({
-						kind: "hold",
-						t0: Math.max(on.t0 + 1, arms),
-						pid: passer.pid,
-						style: "hold",
-					});
+				const rim = { x: rimX(win.team), y: COURT_H / 2 };
+				const S = floorOf(ks, Tc);
+				const T0 = lobUpAt(Tc, S, (t) => floorOf(kp, t), fly.t0);
+				const P = floorOf(kp, T0);
+				const S0 = floorOf(ks, T0);
+				const S1 = floorOf(ks, T0 - LOB_PACE_MS);
+				// (His since he last got it, by then: up over his head with it.)
+				let j = fin.fly;
+				while (j > 0) {
+					const s = segs[j - 1]!;
+					if (s.kind !== "hold" || s.pid !== passer.pid) {
+						break;
+					}
+					j--;
 				}
-				// Caught up there: his from then on, nothing of his before.
-				let k = fin.fly + fin.legs;
-				while (
-					k < segs.length &&
-					segs[k]!.kind === "hold" &&
-					(segs[k] as { pid: number }).pid === win.shooter &&
-					(segs[k + 1]?.t0 ?? Infinity) <= Tc
+				const had = j < fin.fly ? segs[j]!.t0 : Infinity;
+				// (Off his dribble, he keeps it going till he takes it up for the
+				// lob. Holding it, he goes no farther with it than his two steps.)
+				const his = segs.slice(j, fin.fly);
+				const off = heldUp(passer.pid, go - 1)?.t0;
+				if (his.length > 1 && his.at(-1)!.t0 === off) {
+					his.pop();
+				}
+				const on = his.at(-1);
+				const steps = floorOf(kp, go);
+				if (
+					T0 - had >= LOB_HELD &&
+					(Math.hypot(P.x - steps.x, P.y - steps.y) <= OFF_STEPS ||
+						(on?.kind === "hold" && on.style !== "hold")) &&
+					// (A layup's drawn as he goes up for it: see upForALob.)
+					(act.lobbed !== undefined ||
+						lobDraw(win.shooter, passer.pid, R) <
+							lobOdds(
+								Math.hypot(S0.x - rim.x, S0.y - rim.y),
+								Math.hypot(P.x - rim.x, P.y - rim.y),
+								(Math.hypot(S0.x - S1.x, S0.y - S1.y) * 1000) / LOB_PACE_MS,
+							))
 				) {
-					k++;
-				}
-				const caught = segs[k];
-				if (caught?.kind === "hold" && caught.pid === win.shooter) {
-					caught.t0 = Math.max(caught.t0, Tc);
-				}
-				fly.t0 = T0;
-				fly.t1 = Tc;
-				fly.to = { pid: win.shooter };
-				segs.splice(j, k - j, ...up, fly);
-				thrown.anim = "passOverhead";
-				thrown.t0 = T0 - LOB_WIND;
-				thrown.t1 = T0 + LOB_FOLLOW;
-				thrown.look = { ...rim };
-				setAfter(sets, passer, had, thrown);
-				delete act.caught;
-				if (hisCatch) {
-					const { acts } = tl.tracks.get(win.shooter)!;
-					acts.splice(acts.indexOf(hisCatch), 1);
+					lobbed = true;
+					gone = laid?.go ?? R;
+					// In his hands, not on his dribble, as his arms go up.
+					const arms = T0 - LOB_WIND;
+					const up = his.filter((s) => s.t0 < arms);
+					if (on?.kind === "hold" && on.style !== "hold") {
+						up.push({
+							kind: "hold",
+							t0: Math.max(on.t0 + 1, arms),
+							pid: passer.pid,
+							style: "hold",
+						});
+					}
+					// Caught up there: his from then on, nothing of his before.
+					let k = fin.fly + fin.legs;
+					while (
+						k < segs.length &&
+						segs[k]!.kind === "hold" &&
+						(segs[k] as { pid: number }).pid === win.shooter &&
+						(segs[k + 1]?.t0 ?? Infinity) <= Tc
+					) {
+						k++;
+					}
+					const caught = segs[k];
+					if (caught?.kind === "hold" && caught.pid === win.shooter) {
+						caught.t0 = Math.max(caught.t0, Tc);
+					}
+					fly.t0 = T0;
+					fly.t1 = Tc;
+					fly.to = { pid: win.shooter };
+					segs.splice(j, k - j, ...up, fly);
+					thrown.anim = "passOverhead";
+					thrown.t0 = T0 - LOB_WIND;
+					thrown.t1 = T0 + LOB_FOLLOW;
+					thrown.look = { ...rim };
+					setAfter(sets, passer, had, thrown);
+					delete act.caught;
+					if (hisCatch) {
+						const { acts } = tl.tracks.get(win.shooter)!;
+						acts.splice(acts.indexOf(hisCatch), 1);
+					}
 				}
 			}
 		}
-	}
+	});
 	// (Not one the passer could get off, as it turned out: his plain layup.)
 	if (!lobbed) {
 		laid?.undo();
@@ -5334,59 +5384,61 @@ export const spliceFloor = (
 	// not dribbled on under him to the release (or he goes up into the
 	// director's layup or jumper with his hands empty, the ball bouncing
 	// below them, and it goes up from the floor).
-	if (!win.lose) {
-		let gather: number | undefined;
-		for (const s of tl.ball) {
-			const g =
-				s.kind === "hold" && s.pid === win.shooter && s.style === "hold"
-					? s.t0
-					: s.kind === "fly" && "pid" in s.to && s.to.pid === win.shooter
-						? s.t1
-						: undefined;
-			if (
-				g !== undefined &&
-				g >= R - SHOT_ACT &&
-				g < R &&
-				(gather === undefined || g > gather)
-			) {
-				gather = g;
-			}
-		}
-		// (Or, sooner, as his shot itself begins - a dunk's last strides,
-		// say: the director's gather may come later than that where its
-		// trip went otherwise.)
-		for (const a of tl.tracks.get(win.shooter)?.acts ?? []) {
-			if (
-				a.t0 >= R - SHOT_ACT &&
-				a.t0 < R &&
-				a.t1 > R &&
-				(gather === undefined || a.t0 < gather)
-			) {
-				gather = a.t0;
-			}
-		}
-		// (His own move into it: in his hands from its pick-up - see ownMove.)
-		if (own) {
-			gather = Math.min(gather ?? Infinity, own.gather);
-		}
-		if (gather !== undefined) {
-			const G = gather;
-			const dribbled = (s: BallSeg | undefined) =>
-				s?.kind === "hold" && s.pid === win.shooter && s.style !== "hold";
-			let on: BallSeg | undefined;
-			for (const s of segs) {
-				if (s.t0 <= G) {
-					on = s;
+	apart(() => {
+		if (!win.lose) {
+			let gather: number | undefined;
+			for (const s of tl.ball) {
+				const g =
+					s.kind === "hold" && s.pid === win.shooter && s.style === "hold"
+						? s.t0
+						: s.kind === "fly" && "pid" in s.to && s.to.pid === win.shooter
+							? s.t1
+							: undefined;
+				if (
+					g !== undefined &&
+					g >= R - SHOT_ACT &&
+					g < R &&
+					(gather === undefined || g > gather)
+				) {
+					gather = g;
 				}
 			}
-			const kept = segs.filter((s) => !(s.t0 > G && dribbled(s)));
-			if (dribbled(on)) {
-				kept.push({ kind: "hold", t0: G, pid: win.shooter, style: "hold" });
-				kept.sort((a, b) => a.t0 - b.t0);
+			// (Or, sooner, as his shot itself begins - a dunk's last strides,
+			// say: the director's gather may come later than that where its
+			// trip went otherwise.)
+			for (const a of tl.tracks.get(win.shooter)?.acts ?? []) {
+				if (
+					a.t0 >= R - SHOT_ACT &&
+					a.t0 < R &&
+					a.t1 > R &&
+					(gather === undefined || a.t0 < gather)
+				) {
+					gather = a.t0;
+				}
 			}
-			segs.splice(0, segs.length, ...kept);
+			// (His own move into it: in his hands from its pick-up - see ownMove.)
+			if (own) {
+				gather = Math.min(gather ?? Infinity, own.gather);
+			}
+			if (gather !== undefined) {
+				const G = gather;
+				const dribbled = (s: BallSeg | undefined) =>
+					s?.kind === "hold" && s.pid === win.shooter && s.style !== "hold";
+				let on: BallSeg | undefined;
+				for (const s of segs) {
+					if (s.t0 <= G) {
+						on = s;
+					}
+				}
+				const kept = segs.filter((s) => !(s.t0 > G && dribbled(s)));
+				if (dribbled(on)) {
+					kept.push({ kind: "hold", t0: G, pid: win.shooter, style: "hold" });
+					kept.sort((a, b) => a.t0 - b.t0);
+				}
+				segs.splice(0, segs.length, ...kept);
+			}
 		}
-	}
+	});
 	const keepBefore = tl.ball.filter((s) => s.t0 <= A);
 	const keepAfter = tl.ball.filter((s) => s.t0 >= R);
 	tl.ball = [
@@ -5400,50 +5452,52 @@ export const spliceFloor = (
 	tl.ball.sort((a, b) => a.t0 - b.t0);
 	// Kept till the game takes it: the ball dropped from his hands there and
 	// then (a travel's, say) from where the floor has him, not the director.
-	if (keepTr && keptWas) {
-		const f = inWin.at(-1)!.p.find((q) => q[0] === win.shooter);
-		const g =
-			onPid === undefined
-				? undefined
-				: inWin.at(-1)!.p.find((q) => q[0] === onPid);
-		if (f) {
-			const dx = f[1] - keptWas.x;
-			const dy = f[2] - keptWas.y;
-			// (Poked loose to the man in on it, it goes to where he is: the
-			// bounces, and where it lies, moved over with him.)
-			const pick = tl.ball.find(
-				(s) => s.kind === "hold" && s.t0 > R && s.t0 < R + 2500,
-			);
-			const toOn =
-				!!g && !!onWas && pick?.kind === "hold" && pick.pid === onPid;
-			const ex = toOn ? g![1] - onWas!.x : dx;
-			const ey = toOn ? g![2] - onWas!.y : dy;
-			let first = true;
-			tl.ball = tl.ball.map((s) => {
-				if (
-					s.t0 < R - 1 ||
-					s.t0 >= (pick?.t0 ?? R + 51) ||
-					(!toOn && s.t0 > R + 50)
-				) {
+	apart(() => {
+		if (keepTr && keptWas) {
+			const f = inWin.at(-1)!.p.find((q) => q[0] === win.shooter);
+			const g =
+				onPid === undefined
+					? undefined
+					: inWin.at(-1)!.p.find((q) => q[0] === onPid);
+			if (f) {
+				const dx = f[1] - keptWas.x;
+				const dy = f[2] - keptWas.y;
+				// (Poked loose to the man in on it, it goes to where he is: the
+				// bounces, and where it lies, moved over with him.)
+				const pick = tl.ball.find(
+					(s) => s.kind === "hold" && s.t0 > R && s.t0 < R + 2500,
+				);
+				const toOn =
+					!!g && !!onWas && pick?.kind === "hold" && pick.pid === onPid;
+				const ex = toOn ? g![1] - onWas!.x : dx;
+				const ey = toOn ? g![2] - onWas!.y : dy;
+				let first = true;
+				tl.ball = tl.ball.map((s) => {
+					if (
+						s.t0 < R - 1 ||
+						s.t0 >= (pick?.t0 ?? R + 51) ||
+						(!toOn && s.t0 > R + 50)
+					) {
+						return s;
+					}
+					if (s.kind === "bounce") {
+						const fx = first ? dx : ex;
+						const fy = first ? dy : ey;
+						first = false;
+						return {
+							...s,
+							from: { ...s.from, x: s.from.x + fx, y: s.from.y + fy },
+							to: { x: s.to.x + ex, y: s.to.y + ey },
+						};
+					}
+					if (s.kind === "rest") {
+						return { ...s, at: { ...s.at, x: s.at.x + ex, y: s.at.y + ey } };
+					}
 					return s;
-				}
-				if (s.kind === "bounce") {
-					const fx = first ? dx : ex;
-					const fy = first ? dy : ey;
-					first = false;
-					return {
-						...s,
-						from: { ...s.from, x: s.from.x + fx, y: s.from.y + fy },
-						to: { x: s.to.x + ex, y: s.to.y + ey },
-					};
-				}
-				if (s.kind === "rest") {
-					return { ...s, at: { ...s.at, x: s.at.x + ex, y: s.at.y + ey } };
-				}
-				return s;
-			});
+				});
+			}
 		}
-	}
+	});
 	for (const tr of touched) {
 		tr.acts.sort((a, b) => a.t0 - b.t0);
 		tr.arms.sort((a, b) => a.t0 - b.t0);

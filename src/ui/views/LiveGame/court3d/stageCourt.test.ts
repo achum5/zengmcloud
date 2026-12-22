@@ -181,6 +181,8 @@ describe("3D: a game staged a period at a time", () => {
 	const { events, players } = fakeGame("kept-parts", 50);
 	// (The baskets kept at the one end, as the whole game staged in one
 	// piece has them: see halftime.test.ts.)
+	// (Each test's game is one of its own, by its gid: one still watched is the
+	// one asked for again - see stageCourt.ts watchedNow.)
 	const input = {
 		events,
 		players,
@@ -590,7 +592,7 @@ describe("3D: a game staged a period at a time", () => {
 		StagingWorker.fresh = true;
 		const parts = partsOf(events);
 		StagingWorker.slow = { from: parts[1]!.from, ms: 2600 };
-		const gid = 33;
+		const gid = 133;
 		const seen: Staged[] = [];
 		await stageCourt({ ...input, gid, handOn: true } as typeof input, {
 			more: (tl) => seen.push(tl),
@@ -625,7 +627,7 @@ describe("3D: a game staged a period at a time", () => {
 	// before it left out - and gone back to (a replay's rewind), the game
 	// staged afresh from there.
 	test("jumped on: the part jumped to staged first, the ones before left out", async () => {
-		const gid = 26;
+		const gid = 126;
 		const parts = partsOf(events);
 		const n = parts.length;
 		assert.isAbove(n, 2);
