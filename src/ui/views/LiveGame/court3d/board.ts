@@ -44,6 +44,7 @@ import {
 	touchHeard,
 	turnsOf,
 } from "./physics.ts";
+import { type Carom, caromFrom, caromOf, farCost } from "./carom.ts";
 import { boxesOut } from "./glass.ts";
 import { releaseAt } from "./poses.ts";
 
@@ -196,6 +197,8 @@ export type BoardAsk = {
 	// the director's way from there).
 	was: Pt;
 	others: BoardMan[];
+	// Who shot it.
+	shooter: number;
 	seed: number;
 };
 
@@ -445,6 +448,18 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		}
 		return on.includes(true) ? on : undefined;
 	};
+	// (How far out it drops, drawn: see carom.ts - he as far from the rim as
+	// his way has him as it gets there.)
+	const far = Math.hypot(ask.from.x - rim.x, ask.from.y - rim.y);
+	const his = ask.ways
+		? ask.ways[0]!(R + (ask.flight[0] + ask.flight[1]) / 2)
+		: ask.P;
+	const drawn = caromFrom(
+		ask.shooter,
+		R,
+		far,
+		Math.hypot(his.x - rim.x, his.y - rim.y),
+	);
 	let best: BoardPick | undefined;
 	const tries: FoundShot[] = [];
 	// (Tried again, half as many again a little wider, if none got there.)
@@ -538,6 +553,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		}
 		let score =
 			cost +
+			farCost(caromOf(play, rim), drawn) +
 			Math.max(0, pace - PACE_EASY) / PACE_COST +
 			Math.max(0, pace - PACE_HARD) * PACE_HARD_COST;
 		// (Off his man for it before it is there.)
@@ -599,7 +615,7 @@ export const pickBoard = (asked: BoardAsk): BoardPick | undefined => {
 		}
 	}
 	if (!best || best.score > TIP_OVER) {
-		const tip = tipFor(ask, tries, theirs.concat(mine), atOf, boxing);
+		const tip = tipFor(ask, tries, theirs.concat(mine), atOf, boxing, drawn);
 		if (tip && (!best || tip.score < best.score)) {
 			best = tip;
 		}
@@ -618,6 +634,7 @@ const tipFor = (
 	men: BoardMan[],
 	atOf: (m: BoardMan, t: number) => Pt,
 	boxing: (A: number) => boolean[] | undefined,
+	drawn: Carom,
 ): BoardPick | undefined => {
 	const { side, R, top } = ask;
 	const rim = { x: rimX(side), y: COURT_H / 2 };
@@ -690,6 +707,7 @@ const tipFor = (
 			}
 			let score =
 				TIP_COST +
+				farCost(caromOf(play, rim), drawn) +
 				Math.max(0, pace - PACE_EASY) / PACE_COST +
 				near * 0.15 +
 				Math.abs(far - 10) / 20;

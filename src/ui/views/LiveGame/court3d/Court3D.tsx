@@ -118,6 +118,7 @@ import { leadInCalls, startersClear } from "./leadIn.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
 import { renderBegins, renderEnds, renderLong } from "./renderTime.ts";
 import { watchMemory } from "./memory.ts";
+import { stakesFelt } from "./mood.ts";
 import { watchHeld } from "./held.ts";
 
 // THE 3D COURT: the game as a broadcast - the home team's own floor, the
@@ -760,7 +761,15 @@ const CourtHere = ({
 	// (And no game's staging begun meanwhile, this one's or any other's -
 	// see stageCourt.ts pageStarting: over with the page's start.)
 	const startOver = useRef<() => void>(() => {});
+	// (A clip's, on a phone: from when its play is in - see stageCourt.ts A
+	// CLIP FIRST.)
+	const [clipIn, setClipIn] = useState<number | undefined>();
+	const clipWaits = clip && startFirstHere() && clipIn !== gid;
 	useEffect(() => {
+		if (clipWaits) {
+			pageStarted.current = false;
+			return;
+		}
 		// (Come on with the city over it - a computer: the game staged under
 		// that, not left till a picture nobody sees yet is up.)
 		if (cover) {
@@ -786,7 +795,7 @@ const CourtHere = ({
 			over();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [gid]);
+	}, [gid, clipWaits]);
 	const { timeline: latestTl } = useStaged<Staged>(
 		events,
 		roster,
@@ -823,6 +832,7 @@ const CourtHere = ({
 		onFail,
 		(tl) => {
 			shotsOf(tl);
+			setClipIn(gid);
 			onStagedRef.current?.(gid);
 		},
 		shotsOf,
@@ -1370,7 +1380,9 @@ const CourtHere = ({
 		neutralSite,
 		starters: [startersOf(away), startersOf(home)],
 		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
+		stake: stakesFelt(stakes),
 		seen: leadInSeen,
+		clipFirst: clip && startFirstHere(),
 		calls: leadInCalls(leadInBarsOf(boxScore, scoreBug)),
 		clear: startersClear(leadInBarsOf(boxScore, scoreBug)),
 		build: buildHere(),
@@ -1808,7 +1820,8 @@ const CourtHere = ({
 				logos={[awayLogo, homeLogo]}
 				// (Still being staged - see stageCourt.ts: not stuck. The pregame
 				// show is what it is staged behind.)
-				staging={staging}
+				// (And a clip in, its picture still being made ready.)
+				staging={staging || (clip && !pictureUp)}
 			/>
 			{authoredProp ? (
 				authoredProp.card && intro.call >= 0 ? (
@@ -2020,6 +2033,9 @@ const cityWanted = (p: Props) =>
 	p.cursor === 0 &&
 	p.boxScore?.cityFilm !== undefined;
 
+// (How long the lead-in shown while it was built takes to give way, ms.)
+const SHOW_GOES_MS = 300;
+
 // THE 3D COURT, made again from the start on the page's own thread if the
 // one of its own it was drawing on gave up (see courtHost.ts) - the game
 // staged again, as on a page loaded again, with nothing else to be done.
@@ -2047,30 +2063,74 @@ const Court3D = (props: Props) => {
 				}}
 			/>
 		) : undefined;
-	if (building !== undefined || (city && buildFirstHere())) {
-		return (
-			<BuildShow
-				boxScore={props.boxScore}
-				at={building}
-				cover={city}
-				flush={props.flush}
-				scoreBug={props.scoreBug}
-				onSeen={() => {
-					setSeenFor(gid);
-				}}
-			/>
-		);
-	}
+	const waiting = building !== undefined || (!!city && buildFirstHere());
+	// ITS LEAD-IN ON OVER THE COURT TILL ITS PICTURE IS UP: the court's own,
+	// going on from a look at the building, has nothing to go over before that
+	// - seconds of black on a phone between the game built and its first
+	// picture - so the one on the page goes on, and gives way to it.
+	const [upFor, setUpFor] = useState<number | undefined>(undefined);
+	const [goneFor, setGoneFor] = useState<number | undefined>(undefined);
+	const seen = gid !== undefined && seenFor === gid;
+	const over = !waiting && seen && goneFor !== gid;
+	const going = over && upFor === gid;
+	useEffect(() => {
+		if (!going) {
+			return;
+		}
+		const t = setTimeout(() => {
+			setGoneFor(gid);
+		}, SHOW_GOES_MS);
+		return () => {
+			clearTimeout(t);
+		};
+	}, [going, gid]);
 	return (
-		<CourtHere
-			key={made}
-			{...props}
-			leadInSeen={gid !== undefined && seenFor === gid}
-			cover={city}
-			onThreadBroke={() => {
-				setMade((n) => n + 1);
-			}}
-		/>
+		<>
+			{waiting || over ? (
+				<div
+					// (Over the court: no room of its own, its picture on the
+					// court's, which comes next on the page.)
+					style={
+						over
+							? {
+									position: "relative",
+									zIndex: 1,
+									height: 0,
+									opacity: going ? 0 : 1,
+									transition: `opacity ${SHOW_GOES_MS}ms linear`,
+									pointerEvents: "none",
+								}
+							: undefined
+					}
+				>
+					<BuildShow
+						boxScore={props.boxScore}
+						at={building}
+						cover={city}
+						flush={props.flush}
+						scoreBug={props.scoreBug}
+						onSeen={() => {
+							setSeenFor(gid);
+						}}
+					/>
+				</div>
+			) : null}
+			{waiting ? null : (
+				<CourtHere
+					key={made}
+					{...props}
+					leadInSeen={seen}
+					cover={city}
+					onShown={() => {
+						setUpFor(gid);
+						props.onShown?.();
+					}}
+					onThreadBroke={() => {
+						setMade((n) => n + 1);
+					}}
+				/>
+			)}
+		</>
 	);
 };
 

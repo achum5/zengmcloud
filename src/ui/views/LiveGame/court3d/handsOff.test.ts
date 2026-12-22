@@ -57,11 +57,7 @@ describe("hands kept off other men", () => {
 					if (p.holding || p.grip !== undefined || p.dribble !== undefined) {
 						continue;
 					}
-					const sk0 = pushedOn(
-						onRim(skeleton(body, poseOf(p)), p, body),
-						p,
-						body,
-					);
+					const sk0 = pushedOn(onRim(skeleton(body, poseOf(p)), p, body), p);
 					const sk = kept ? handsKeptOff(sk0, p) : sk0;
 					if (!kept) {
 						seen += 1;
@@ -70,7 +66,7 @@ describe("hands kept off other men", () => {
 						["R", sk.armR],
 						["L", sk.armL],
 					] as const) {
-						if (p.push?.hand === hand) {
+						if (p.push?.[hand]) {
 							continue;
 						}
 						const pts = (a: Limb) => [a.end, a.tip ?? a.end];

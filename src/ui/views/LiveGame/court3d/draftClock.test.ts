@@ -1,11 +1,28 @@
 import { assert, describe, test } from "vitest";
 import { makeCamera, project } from "./camera.ts";
-import { CLOCK_LOOP, clockShotAt, stageOnTheClock } from "./draftClock.ts";
+import {
+	CLOCK_LOOP,
+	CLOCK_ROUNDS,
+	clockShotAt,
+	stageOnTheClock,
+} from "./draftClock.ts";
 import { placesOf, takeOf, TABLE_R, TABLES } from "./draftStage.ts";
-import { bodyOf } from "./poses.ts";
+import { type AnimName, bodyOf } from "./poses.ts";
 
 const body = bodyOf();
 const bodyFor = () => body;
+const SAT = new Set<AnimName>([
+	"tableSit",
+	"tableClasp",
+	"sitTalk",
+	"sitListen",
+	"sitSmile",
+	"sitLaugh",
+	"sitStunned",
+	"sitCall",
+	"sitComfort",
+	"planePhone",
+]);
 
 describe("the room between picks", () => {
 	test("the best left are each at their own table - the one they get up from when their name is read", () => {
@@ -22,7 +39,7 @@ describe("the room between picks", () => {
 			scene.seated.forEach((pid, i) => {
 				const st = m.players.find((p) => p.pid === pid)!;
 				const seat = placesOf(takeOf(pid)).seat;
-				assert.strictEqual(st.anim, "chairSit");
+				assert.isTrue(SAT.has(st.anim), st.anim);
 				assert.closeTo(st.x, seat.x, 1e-9);
 				assert.closeTo(st.y, seat.y, 1e-9);
 				assert.strictEqual(
@@ -32,7 +49,7 @@ describe("the room between picks", () => {
 			});
 			// Their families sat round them, nobody in a table.
 			for (const c of scene.castAt!(5000)) {
-				assert.strictEqual(c.anim, "chairSit");
+				assert.isTrue(SAT.has(c.anim), c.anim);
 				for (const tb of TABLES) {
 					assert.isAbove(Math.hypot(c.x - tb.x, c.y - tb.y), TABLE_R);
 				}
@@ -47,7 +64,7 @@ describe("the room between picks", () => {
 		const scene = stageOnTheClock([{ pid: 3 }, { pid: 4 }, { pid: 5 }]);
 		const n = scene.seated.length;
 		const kinds = new Set<string>();
-		for (let t = 0; t < CLOCK_LOOP * 2; t += 250) {
+		for (let t = 0; t < CLOCK_LOOP * CLOCK_ROUNDS; t += 250) {
 			const { shot } = clockShotAt(t, n);
 			kinds.add(shot.kind);
 			if (shot.kind !== "prospect") {
@@ -77,6 +94,31 @@ describe("the room between picks", () => {
 			"wall",
 		]);
 		// Nobody left: the podium instead.
-		assert.strictEqual(clockShotAt(14_000, 0).shot.kind, "podium");
+		assert.strictEqual(clockShotAt(9000, 0).shot.kind, "podium");
+	});
+
+	test("somebody is up to something else each time they are come back to, no two of the tables at the same", () => {
+		const scene = stageOnTheClock([{ pid: 3 }, { pid: 4 }, { pid: 5 }]);
+		const seen = scene.seated.map(() => new Set<string>());
+		for (let round = 0; round < CLOCK_ROUNDS; round++) {
+			const doing: string[] = [];
+			for (let u = 0; u < CLOCK_LOOP; u += 250) {
+				const t = round * CLOCK_LOOP + u;
+				const { shot } = clockShotAt(t, scene.seated.length);
+				if (shot.kind === "prospect") {
+					const him = scene
+						.moment(t, bodyFor)
+						.players.find((p) => p.pid === scene.seated[shot.i])!;
+					doing[shot.i] = `${doing[shot.i] ?? ""} ${him.anim}`;
+				}
+			}
+			assert.strictEqual(new Set(doing).size, doing.length);
+			for (const [i, d] of doing.entries()) {
+				seen[i]!.add(d);
+			}
+		}
+		for (const s of seen) {
+			assert.strictEqual(s.size, CLOCK_ROUNDS);
+		}
 	});
 });

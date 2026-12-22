@@ -25,7 +25,7 @@ export const other = (t: Side): Side => (t === 0 ? 1 : 0);
 // the building stay where they are.
 //
 // Staged a part at a time, every part in the second half is staged with the
-// baskets switched (see the director's compileHere), and the picture of a
+// baskets switched (see the director's playsHere), and the picture of a
 // moment on from it drawn so (see switchedAt): what is worked out from
 // which end a team attacks goes by `attacks`, the end it is.
 let switched = false;
@@ -40,7 +40,7 @@ export const withBaskets = <T>(on: boolean, f: () => T): T => {
 		switched = was;
 	}
 };
-// (For a staging switching them part way through itself: see compileHere.)
+// (For a staging switching them part way through itself: see playsHere.)
 export const setBaskets = (on: boolean) => {
 	switched = on;
 };

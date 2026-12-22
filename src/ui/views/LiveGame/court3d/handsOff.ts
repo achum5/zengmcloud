@@ -119,8 +119,8 @@ const offBall = (p: Pt3, ball: Pt3 | undefined): number =>
 			)
 		: 1;
 
-// How much a hand of his is kept off the men (0 to 1): on his dribble, or
-// pushing the ball down, not at all; holding it, or meeting it as it comes
+// How much a hand of his is kept off the men (0 to 1): on his dribble,
+// not at all; holding it, or meeting it as it comes
 // to him (see offBall), the less the nearer the ball - `ball`, where it is,
 // or else where he holds it; any other hand, all of it.
 const keptShare = (
@@ -131,9 +131,8 @@ const keptShare = (
 	ball: Pt3 | undefined,
 ): number => {
 	if (
-		(p.dribble !== undefined &&
-			(p.dribbleHand === hand || p.dribbleFrom === hand)) ||
-		(p.push !== undefined && p.push.w > 0 && p.push.hand === hand)
+		p.dribble !== undefined &&
+		(p.dribbleHand === hand || p.dribbleFrom === hand)
 	) {
 		return 0;
 	}

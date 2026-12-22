@@ -1,4 +1,4 @@
-// THE GLASS AFTER A JUMPER, as NBA men played it. From the moment it leaves
+// THE GLASS AFTER A SHOT, as NBA men played it. From the moment it leaves
 // the shooter's hand, each of the other nine is where NBA men in his place
 // were - by his side (the shooter's, theirs, or theirs on the shooter) and
 // how far out he was as it went up - in his distance from the rim and how
@@ -18,21 +18,39 @@
 // games the 3D game is measured against.
 
 import { COURT_H, COURT_W } from "./geometry.ts";
+import {
+	CLOSE_REB,
+	CLOSE_RHO,
+	CLOSE_RHOW,
+	CLOSE_ROUND,
+	CLOSE_TAB,
+	CLOSE_V,
+	CLOSE_W,
+} from "./glassClose.ts";
 import { normalCdf } from "./learned/closeouts.ts";
 
-// (From this far out (feet) a shot is a jumper, as fitted.)
+// (From this far out (feet) a shot is a jumper, as fitted; in closer, the
+// rows of glassClose.ts, let go from under this or past it.)
 export const GLASS_FROM = 10;
+const GLASS_RIM = 4;
 // (A man of theirs this near the shooter as it is let go (feet) is on him:
 // his own rows of the table - NBA men on the shooter went on out after him
 // through the contest, while the rest of theirs went in 4 to 5 ft.)
 export const GLASS_ON = 6;
 export type GlassSide = 0 | 1 | 2;
+// (The tables' row for a side: of a jumper, or of a shot let go in close,
+// `far` ft from the rim.)
+export const glassRow = (side: GlassSide, far: number): number =>
+	far >= GLASS_FROM ? side : far < GLASS_RIM ? 3 + side : 6 + side;
 // (Each table row this far apart (feet) from the rim, out to the last.)
 const GLASS_G = 2;
 // (The times of the table's columns: 0.5 s after the release; then the ball
 // at the rim, and this long (ms) on from it. A make, the last of them he
 // goes to is GLASS_LAST on; a miss, the last before it is had.)
 const GLASS_LEAD = 500;
+// (Up and in at once - a dunk: no column for as it gets to the rim, let go
+// this short of it, ms.)
+const GLASS_SOON = 100;
 const GLASS_AFTER = [0, 300, 600, 900, 1200, 1500] as const;
 export const GLASS_LAST = 600;
 export const GLASS_LATEST = 1500;
@@ -46,9 +64,9 @@ export const BOX_IN = 16;
 export const BOX_LEAST = 300;
 export const BOX_FROM = 900;
 
-// GLASS_TAB[side][g][k][q]: side 0 the shooter's men, 1 theirs off him, 2
-// theirs on him (see GLASS_ON); 2g ft from the rim as it is let go (g
-// 0..16); k: 0.5 s on, then the ball at the rim and GLASS_AFTER on from it;
+// GLASS_TAB[row][g][k][q] (see glassRow; the close ones in glassClose.ts):
+// side 0 the shooter's men, 1 theirs off him, 2 theirs on him (see
+// GLASS_ON); 2g ft from the rim as it is let go (g 0..16); k: 0.5 s on, then the ball at the rim and GLASS_AFTER on from it;
 // how much farther from the rim he is then, tenths of a foot - the 5th,
 // 15th ... 95th percentiles. Gaussian kernel of 2 ft (wider where there
 // were fewer than 150 men).
@@ -111,8 +129,9 @@ export const GLASS_TAB: number[][][][] = [
 		[[-35,-12,2,10,15,21,25,31,41,53], [-59,-23,-2,17,28,40,54,70,87,122], [-74,-30,-3,20,32,49,67,84,108,146], [-85,-30,-4,21,37,58,80,101,131,172], [-95,-34,-4,24,43,70,93,120,156,202], [-86,-28,1,29,51,85,110,140,184,233], [-86,-28,6,38,63,100,132,172,212,266]],
 		[[-35,-12,0,9,14,20,25,31,39,52], [-59,-25,-4,15,28,39,51,67,84,119], [-74,-32,-5,17,31,48,65,83,105,144], [-84,-35,-7,18,37,57,79,98,127,171], [-89,-38,-9,21,42,67,91,113,153,200], [-83,-33,-3,26,50,79,106,139,178,230], [-84,-32,0,35,61,93,126,167,202,265]],
 	],
+	...CLOSE_TAB,
 ];
-// GLASS_ROUND[side][g][k][q]: how far round the rim he has gone then,
+// GLASS_ROUND[row][g][k][q]: how far round the rim he has gone then,
 // degrees, toward the middle of the floor negative (out from it - from the
 // rim to half court - is the middle), the way the table's rows are.
 // prettier-ignore
@@ -174,8 +193,9 @@ export const GLASS_ROUND: number[][][][] = [
 		[[-10,-6,-3,-1,0,1,3,4,6,10], [-18,-10,-6,-3,-1,1,3,6,11,19], [-21,-14,-8,-4,-2,0,3,6,12,21], [-25,-17,-11,-7,-3,-1,2,6,14,22], [-31,-19,-14,-9,-5,-2,1,6,14,25], [-38,-23,-18,-12,-6,-4,1,5,15,25], [-42,-30,-21,-15,-9,-5,0,5,13,24]],
 		[[-10,-6,-3,-1,0,1,3,4,6,11], [-18,-10,-6,-3,-1,1,3,6,10,19], [-21,-14,-8,-4,-2,0,2,6,12,21], [-25,-17,-11,-7,-4,-1,2,6,14,23], [-31,-20,-14,-9,-5,-2,1,6,14,26], [-38,-24,-18,-13,-7,-4,1,5,13,25], [-42,-31,-21,-15,-10,-5,0,5,13,25]],
 	],
+	...CLOSE_ROUND,
 ];
-// GLASS_V[side][g][q]: how fast he is going in toward the rim (negative)
+// GLASS_V[row][g][q]: how fast he is going in toward the rim (negative)
 // or out from it as it is let go, ft/s in tenths - the 5th ... 95th
 // percentiles, the way the table's rows are.
 // prettier-ignore
@@ -183,16 +203,18 @@ export const GLASS_V: number[][][] = [
 	[[-77,-50,-37,-28,-18,-9,-1,10,22,45], [-68,-48,-35,-26,-14,-8,0,10,24,45], [-78,-53,-41,-30,-19,-10,-2,9,22,45], [-89,-62,-45,-33,-23,-14,-4,8,22,47], [-103,-67,-48,-35,-23,-12,-2,9,24,53], [-111,-69,-48,-32,-19,-8,2,13,30,58], [-111,-70,-46,-26,-13,-3,6,16,34,60], [-106,-68,-39,-23,-10,-1,9,23,42,67], [-100,-56,-31,-16,-5,2,15,30,49,71], [-89,-43,-25,-11,-2,6,18,31,50,70], [-62,-30,-15,-7,-2,2,11,23,41,62], [-42,-17,-9,-5,-1,1,6,14,27,52], [-29,-12,-6,-3,0,2,6,12,23,46], [-24,-10,-4,-1,1,4,8,14,23,42], [-22,-8,-3,0,3,6,10,16,24,40], [-21,-8,-2,1,3,7,11,17,27,41], [-19,-9,-2,1,4,8,14,20,28,45]],
 	[[-53,-37,-27,-18,-10,-2,4,10,17,31], [-59,-39,-27,-17,-10,-2,4,11,18,35], [-61,-40,-27,-17,-10,-2,4,11,19,38], [-61,-40,-29,-18,-11,-3,3,11,21,41], [-63,-40,-30,-20,-13,-6,0,9,20,41], [-65,-42,-32,-22,-15,-9,-2,6,18,44], [-66,-44,-33,-24,-17,-10,-3,5,17,52], [-64,-43,-32,-23,-16,-9,-2,6,18,59], [-61,-42,-30,-22,-14,-7,0,9,23,67], [-61,-42,-30,-22,-13,-6,2,10,29,72], [-62,-43,-31,-23,-14,-7,1,10,26,66], [-66,-43,-32,-25,-17,-9,-1,7,20,48], [-68,-44,-32,-24,-16,-8,-1,6,18,39], [-68,-45,-32,-23,-15,-7,-1,6,18,42], [-68,-45,-32,-23,-15,-7,-1,6,20,50], [-66,-44,-32,-23,-15,-7,-1,7,22,60], [-66,-44,-32,-23,-15,-7,-1,8,22,61]],
 	[[-75,-38,-12,2,13,22,31,40,50,78], [-75,-38,-12,1,12,22,30,39,49,76], [-75,-38,-13,1,12,20,29,37,48,72], [-74,-38,-13,1,12,19,28,37,46,65], [-71,-38,-13,-1,10,18,27,35,45,63], [-77,-42,-18,-2,10,17,26,35,45,65], [-86,-46,-23,1,13,23,32,40,50,72], [-90,-52,-23,2,16,27,37,47,59,84], [-84,-42,-7,6,18,30,41,54,72,99], [-75,-22,1,17,30,41,53,68,82,110], [-71,-7,12,26,38,48,60,72,87,117], [-71,-6,16,29,37,46,59,71,88,119], [-71,-13,6,23,35,45,56,69,87,119], [-71,-20,5,22,32,44,54,66,85,116], [-72,-23,4,20,31,42,53,66,83,115], [-72,-24,3,20,30,41,52,65,82,115], [-75,-25,1,18,29,40,50,64,81,113]],
+	...CLOSE_V,
 ];
-// GLASS_W[side][g][q]: how fast he is going round it then, toward the
+// GLASS_W[row][g][q]: how fast he is going round it then, toward the
 // middle negative, ft/s in tenths.
 // prettier-ignore
 export const GLASS_W: number[][][] = [
 	[[-46,-24,-13,-7,0,6,15,22,36,70], [-49,-24,-13,-7,-1,6,16,21,36,70], [-46,-24,-14,-7,0,6,13,22,36,67], [-45,-24,-14,-7,0,6,13,22,32,64], [-45,-24,-15,-6,0,7,13,22,32,55], [-45,-24,-16,-7,0,6,14,22,33,55], [-46,-25,-17,-9,-2,4,13,22,34,60], [-50,-29,-19,-10,-3,3,12,21,35,59], [-51,-30,-20,-10,-4,2,12,21,35,56], [-55,-33,-22,-12,-5,1,9,18,31,53], [-63,-40,-27,-19,-10,-3,4,12,24,50], [-75,-46,-35,-24,-16,-7,-1,5,17,43], [-78,-49,-38,-27,-18,-10,-3,2,13,42], [-80,-49,-38,-27,-18,-10,-3,3,14,43], [-74,-45,-35,-24,-16,-9,-2,3,16,41], [-62,-40,-30,-20,-13,-8,-2,3,15,39], [-59,-37,-26,-19,-12,-8,-2,2,8,28]],
 	[[-29,-14,-8,-3,4,10,18,27,42,67], [-32,-15,-9,-3,3,8,15,24,34,56], [-34,-17,-10,-4,1,6,11,19,31,46], [-34,-17,-9,-4,1,5,10,17,28,43], [-35,-17,-9,-4,1,5,10,16,26,43], [-36,-19,-10,-5,0,4,9,15,25,46], [-40,-22,-14,-7,-2,2,7,13,23,47], [-45,-26,-16,-9,-4,1,6,13,23,48], [-48,-29,-18,-10,-5,0,6,14,25,49], [-52,-30,-21,-12,-5,0,7,15,28,51], [-56,-32,-21,-12,-5,0,7,15,30,53], [-57,-33,-21,-12,-4,1,8,16,30,53], [-59,-30,-21,-12,-4,0,8,15,30,58], [-57,-30,-20,-11,-4,0,8,14,29,57], [-57,-30,-20,-11,-4,0,8,14,29,53], [-56,-30,-19,-11,-4,0,8,14,28,53], [-55,-29,-19,-11,-4,1,8,14,28,52]],
 	[[-49,-29,-15,-4,4,15,28,38,50,75], [-49,-28,-14,-4,4,15,28,38,50,74], [-47,-28,-14,-4,5,16,29,40,50,73], [-46,-27,-14,-4,5,17,30,41,50,73], [-46,-27,-14,-2,9,19,31,42,51,75], [-47,-27,-12,-1,9,20,31,42,53,77], [-50,-29,-13,-4,4,14,26,37,52,77], [-58,-32,-18,-7,1,10,22,32,52,79], [-63,-33,-19,-7,2,12,22,31,51,87], [-72,-42,-20,-6,3,14,22,34,50,87], [-87,-49,-24,-5,3,12,21,35,51,90], [-93,-52,-26,-7,3,12,21,38,56,93], [-93,-54,-25,-5,5,14,23,40,62,101], [-93,-53,-24,-5,5,14,25,41,62,100], [-92,-50,-23,-5,5,14,24,40,61,95], [-91,-50,-23,-5,5,14,25,41,61,95], [-82,-47,-21,-5,4,14,24,40,58,91]],
+	...CLOSE_W,
 ];
-// GLASS_RHO[side][g][k], GLASS_RHOW[side][g][k]: how much of where he is in
+// GLASS_RHO[row][g][k], GLASS_RHOW[row][g][k]: how much of where he is in
 // the table's column k (in, round) goes with how fast he was going in or
 // round as it went up (the correlation of the two's normal scores,
 // hundredths): the man already on his way in is the man nearer in - most of
@@ -202,14 +224,16 @@ export const GLASS_RHO: number[][][] = [
 	[[66,48,43,36,30,27,24], [60,40,34,26,19,16,12], [76,59,52,45,39,35,30], [83,68,62,56,51,47,44], [87,73,67,60,55,52,50], [90,76,71,64,59,56,54], [91,78,73,67,63,59,56], [91,80,74,69,65,61,58], [92,81,75,70,65,62,58], [91,79,73,68,63,59,56], [89,76,71,66,62,58,54], [86,74,69,65,61,58,54], [84,73,69,65,62,58,55], [84,72,68,64,61,57,54], [85,73,68,64,60,57,53], [87,76,72,68,65,61,57], [89,79,76,73,69,65,61]],
 	[[55,35,26,18,11,7,7], [64,40,30,21,14,10,10], [72,46,35,25,18,14,13], [77,51,40,31,24,19,17], [80,57,47,38,31,26,23], [83,62,54,46,40,35,32], [85,65,59,54,49,44,41], [87,68,63,59,55,51,47], [88,72,68,63,60,56,52], [89,75,71,67,64,60,56], [89,75,71,68,65,62,57], [89,72,68,65,62,59,55], [89,71,67,63,60,57,53], [89,70,66,63,60,57,53], [89,71,67,64,61,58,54], [89,71,67,64,61,58,54], [89,71,67,64,61,58,54]],
 	[[87,79,75,70,66,62,58], [87,78,74,70,66,61,57], [85,77,73,68,64,60,56], [84,76,71,67,63,59,55], [83,75,70,66,62,58,55], [86,78,73,69,66,62,59], [90,81,77,73,70,67,64], [91,82,78,73,70,66,61], [92,82,77,72,66,61,55], [92,81,77,72,66,60,54], [92,82,78,74,69,64,59], [92,82,79,76,72,67,63], [92,82,79,76,72,67,62], [92,82,79,75,71,66,61], [92,82,79,75,71,66,61], [92,82,79,75,71,66,61], [92,82,79,75,70,65,61]],
+	...CLOSE_RHO,
 ];
 // prettier-ignore
 export const GLASS_RHOW: number[][][] = [
 	[[63,51,45,41,35,28,24], [64,53,47,43,36,29,24], [64,48,42,37,31,26,22], [65,46,39,33,29,24,22], [67,45,37,29,25,21,18], [70,46,35,25,20,15,12], [74,50,38,26,21,14,9], [78,54,43,32,26,18,11], [79,57,46,34,26,19,13], [79,59,49,37,28,22,17], [82,64,55,46,37,29,24], [86,67,59,50,41,33,26], [88,70,62,54,45,36,29], [91,75,67,59,51,43,36], [92,78,71,64,57,50,43], [92,80,75,68,62,56,49], [91,81,78,73,67,61,55]],
 	[[47,33,27,24,23,17,13], [53,37,29,25,22,16,14], [59,40,32,27,21,16,14], [65,44,35,29,23,18,16], [69,48,39,32,25,21,18], [72,52,42,34,27,23,19], [76,56,46,37,29,25,21], [81,61,51,41,32,27,23], [85,67,57,46,36,29,23], [87,70,60,49,39,31,25], [89,71,62,52,41,33,26], [89,73,64,54,43,33,27], [89,74,65,55,44,35,29], [89,74,66,55,45,36,30], [89,73,64,54,44,35,29], [87,71,62,51,41,33,27], [86,70,60,50,40,32,27]],
 	[[81,72,66,59,48,38,29], [81,72,66,59,48,38,29], [81,73,66,59,48,38,29], [82,73,66,59,49,38,29], [83,74,67,61,50,39,31], [84,74,68,61,51,41,34], [83,72,66,58,48,39,33], [83,70,63,54,44,37,30], [84,70,63,55,45,36,30], [82,72,66,59,48,38,30], [82,74,69,64,53,42,33], [85,79,76,70,61,51,42], [87,82,78,74,66,57,49], [87,81,78,72,64,56,48], [86,80,76,71,62,54,46], [86,80,76,71,62,54,46], [85,78,74,68,59,50,43]],
+	...CLOSE_RHOW,
 ];
-// GLASS_REB[side]: his draw in moved by this much for each step of his
+// GLASS_REB[row]: his draw in moved by this much for each step of his
 // rebounding (levelOf "reb", 0..1) from the average man's (the second) -
 // NBA men's rank among the others against their 2016 ratings, 6 to 22 ft
 // out. (Nothing for a man the game has no ratings for, nor for the man on
@@ -218,6 +242,7 @@ export const GLASS_REB: readonly (readonly [number, number])[] = [
 	[-0.165, 0.501],
 	[-0.207, 0.402],
 	[0, 0.5],
+	...CLOSE_REB,
 ];
 
 // (Along a row of the table, at draw u, 0..1.)
@@ -326,27 +351,27 @@ export type GlassDraws = { out: number[]; round: number[] };
 // rebounding taken into u, see GLASS_REB) with how fast he was going in or
 // out (vr) and round (vt) as it went up, as much as NBA men's went together.
 export const glassDraws = (
-	side: GlassSide,
+	row: number,
 	from: { d0: number; vr: number; vt: number },
 	u: number,
 	w: number,
 	reb: number | undefined,
 ): GlassDraws => {
 	const { d0 } = from;
-	const [k, mid] = GLASS_REB[side]!;
+	const [k, mid] = GLASS_REB[row]!;
 	const own = scoreOf(
 		Math.min(1, Math.max(0, reb === undefined ? u : u + k * (reb - mid))),
 	);
 	const ownW = scoreOf(w);
 	const went = scoreOf(
-		between(d0, (g) => drawOf(GLASS_V[side]![g]!, from.vr * 10)),
+		between(d0, (g) => drawOf(GLASS_V[row]![g]!, from.vr * 10)),
 	);
 	const wentW = scoreOf(
-		between(d0, (g) => drawOf(GLASS_W[side]![g]!, from.vt * 10)),
+		between(d0, (g) => drawOf(GLASS_W[row]![g]!, from.vt * 10)),
 	);
 	const pair = (rho: number[][][], a: number, b: number) =>
 		GLASS_TAB[0]![0]!.map((_, j) => {
-			const r = between(d0, (g) => rho[side]![g]![j]!) / 100;
+			const r = between(d0, (g) => rho[row]![g]![j]!) / 100;
 			return normalCdf(r * a + Math.sqrt(Math.max(0, 1 - r * r)) * b);
 		});
 	return {
@@ -369,7 +394,7 @@ const glassKs = new Int8Array(2 + GLASS_AFTER.length);
 // between has it.)
 const glassCol = (
 	tab: number[][][][],
-	side: GlassSide,
+	row: number,
 	draws: number[],
 	k: number,
 	d0: number,
@@ -377,24 +402,24 @@ const glassCol = (
 	const last = GLASS_TAB[0]!.length - 1;
 	const x = Math.min(last, Math.max(0, d0 / GLASS_G));
 	const g = Math.min(last - 1, Math.floor(x));
-	const a = atDraw(tab[side]![g]![k]!, draws[k]!);
-	return a + (atDraw(tab[side]![g + 1]![k]!, draws[k]!) - a) * (x - g);
+	const a = atDraw(tab[row]![g]![k]!, draws[k]!);
+	return a + (atDraw(tab[row]![g + 1]![k]!, draws[k]!) - a) * (x - g);
 };
 // (At the jth of the moments.)
 const glassV = (
 	tab: number[][][][],
-	side: GlassSide,
+	row: number,
 	draws: number[],
 	scale: number,
 	d0: number,
 	j: number,
 ): number => {
 	const k = glassKs[j]!;
-	return k < 0 ? 0 : glassCol(tab, side, draws, k, d0) * scale;
+	return k < 0 ? 0 : glassCol(tab, row, draws, k, d0) * scale;
 };
 const glassThen = (
 	tab: number[][][][],
-	side: GlassSide,
+	row: number,
 	draws: number[],
 	scale: number,
 	d0: number,
@@ -408,14 +433,14 @@ const glassThen = (
 				(t - glassTimes[j - 1]!) /
 					Math.max(1, glassTimes[j]! - glassTimes[j - 1]!),
 			);
-			const v0 = glassV(tab, side, draws, scale, d0, j - 1);
-			return v0 + (glassV(tab, side, draws, scale, d0, j) - v0) * f;
+			const v0 = glassV(tab, row, draws, scale, d0, j - 1);
+			return v0 + (glassV(tab, row, draws, scale, d0, j) - v0) * f;
 		}
 	}
-	return glassV(tab, side, draws, scale, d0, n - 1);
+	return glassV(tab, row, draws, scale, d0, n - 1);
 };
 export const glassAt = (
-	side: GlassSide,
+	row: number,
 	d0: number,
 	us: GlassDraws,
 	R: number,
@@ -429,13 +454,13 @@ export const glassAt = (
 		glassTimes[n] = R + GLASS_LEAD;
 		glassKs[n++] = 0;
 	}
-	for (let j = 0; j < GLASS_AFTER.length; j++) {
+	for (let j = A - R < GLASS_SOON ? 1 : 0; j < GLASS_AFTER.length; j++) {
 		glassTimes[n] = A + GLASS_AFTER[j]!;
 		glassKs[n++] = j + 1;
 	}
 	return {
-		out: glassThen(GLASS_TAB, side, us.out, 0.1, d0, n, t),
-		round: glassThen(GLASS_ROUND, side, us.round, Math.PI / 180, d0, n, t),
+		out: glassThen(GLASS_TAB, row, us.out, 0.1, d0, n, t),
+		round: glassThen(GLASS_ROUND, row, us.round, Math.PI / 180, d0, n, t),
 	};
 };
 
@@ -481,7 +506,7 @@ export const glassMoments = (
 		ts.push(R + GLASS_LEAD);
 		ks.push(0);
 	}
-	for (let j = 0; j < GLASS_AFTER.length; j++) {
+	for (let j = A - R < GLASS_SOON ? 1 : 0; j < GLASS_AFTER.length; j++) {
 		ts.push(A + GLASS_AFTER[j]!);
 		ks.push(j + 1);
 	}
@@ -542,7 +567,7 @@ export const smoothWay = (
 // A man's way to the glass by the table, from P, going V (ft/s), as the shot
 // is let go at R, the ball at the rim (its middle at H) at A.
 export const glassWay = (
-	side: GlassSide,
+	row: number,
 	P: { x: number; y: number },
 	V: { x: number; y: number },
 	H: { x: number; y: number },
@@ -555,7 +580,7 @@ export const glassWay = (
 	return smoothWay(
 		ts,
 		ts.map((t, j) =>
-			j === 0 ? P : glassSpot(P, H, glassAt(side, d0, us, R, A, t)),
+			j === 0 ? P : glassSpot(P, H, glassAt(row, d0, us, R, A, t)),
 		),
 		V,
 	);

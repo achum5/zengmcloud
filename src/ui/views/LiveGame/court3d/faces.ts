@@ -119,8 +119,19 @@ const pieceOf =
 				}
 			});
 		});
-const writeTurn = pieceOf(betweenFrames());
-const inTurn = pieceOf(betweenFrames());
+// (First, while a picture is kept under black till they are in - `held`, as
+// its court says: the men of a clip staged already, say. Come up without
+// them, theirs were put on a play or two later, seen.)
+const picturesHeld = new Set<() => boolean>();
+export const pictureHeldOnHeads = (held: () => boolean): (() => void) => {
+	picturesHeld.add(held);
+	return () => {
+		picturesHeld.delete(held);
+	};
+};
+const pictureHeld = () => [...picturesHeld].some((held) => held());
+const writeTurn = pieceOf(betweenFrames(undefined, pictureHeld));
+const inTurn = pieceOf(betweenFrames(undefined, pictureHeld));
 const tileTurn = pieceOf(betweenFrames());
 
 // And as a picture: written in its turn, then painted in its own - from
@@ -273,6 +284,8 @@ type DeepJob = {
 	ask: HeadAsk;
 	plan?: Promise<HeadPlan>;
 	signal?: AbortSignal;
+	// Never seen close, or no room for what that takes: see HeadDeep `far`.
+	far: boolean;
 	// (Its scene no longer heard once it is begun: the job and its drawings
 	// not held by the scene's signal till the scene goes.)
 	unlisten?: () => void;
@@ -370,16 +383,18 @@ let heldShort = false;
 // phoneBudget.ts): the players, the officials and the coaches always (rank
 // 0 and 1: drawn as one set - see HeadSet - so one of them left out would
 // leave all of them flat; held, like everything, to the page's whole room:
-// see pacedOut); the rest of the crew's only while the heads the page holds
-// leave room for one more - past it, the next waits till the card has
-// taken some off the page (see gpu/heads3d.ts letGoOfPage). Everyone who
-// could be seen got one at once: some 120 a game on Alex's iPhone,
-// 2026-12-16, and the page closed under them. (Past it they were drawn flat
-// for good, once: the benches and the crew flat beside the men on the floor
-// with depth - Alex, 2026-12-21: never half and half. And the benches and
-// coaches past it, waiting: a game's 30 players and 5 officials and coaches
-// at 1.6 MB a head - his close-up parts parked, see gpu/heads3d.ts Tier -
-// nearly all of the share, a college game's assistants past it.)
+// see pacedOut); the rest of the crew's whole only while the heads the page
+// holds leave room for one more's close-up parts - past it, made without
+// them (see HeadDeep `far`): nothing of him left on the page once the card
+// has him, and soft if the picture ever comes in close. Everyone who could
+// be seen got one at once: some 120 a game on Alex's iPhone, 2026-12-16,
+// and the page closed under them. (Past it they were drawn flat for good,
+// once: the benches and the crew flat beside the men on the floor with
+// depth - Alex, 2026-12-21: never half and half. Then they waited for room,
+// and there was never any - a man's close-up parts are kept as long as he
+// is there: half the crew made and never drawn so, all of them flat all
+// game, their drawings painted over again each time a head turned, and the
+// phone never off its lean step - see detail.ts - 2026-12-22.)
 const HEAD_BYTES = 2 * 2 ** 20;
 // AND NONE MADE WHILE THEY WAIT (see detail.ts headsHeldNow), on a phone: a
 // clip up, a game being built beside the page - those asked for wait, and
@@ -470,9 +485,8 @@ const deepNext = () => {
 	if (!job) {
 		return;
 	}
-	if (job.rank > 1 && !roomFor("heads", HEAD_BYTES)) {
-		lookAgain();
-		return;
+	if (job.rank > 1 && !job.far && !roomFor("heads", HEAD_BYTES)) {
+		job.far = true;
 	}
 	if (memoryShort()) {
 		heldShort = true;
@@ -498,6 +512,7 @@ const deepNext = () => {
 			holdSize("heads", kept, sizeOf(kept), kept);
 			nextAt = performance.now() + READ_GAP_MS;
 			pageFree();
+			kept.far = job.far;
 			job.resolve(kept);
 			return;
 		}
@@ -543,6 +558,9 @@ const deepNext = () => {
 			if (deep && place) {
 				storeHead(place, deep, sizeOf(deep));
 			}
+			if (deep) {
+				deep.far = job.far;
+			}
 			job.resolve(deep);
 		} finally {
 			if (paced) {
@@ -567,6 +585,8 @@ export const loadHeadDeep = (
 	rank = 1,
 	// (Wanted only till this goes: see DeepJob.)
 	signal?: AbortSignal,
+	// (Never seen close: see HeadDeep `far`.)
+	far = false,
 ): Promise<HeadDeep | undefined> =>
 	new Promise<HeadDeep | undefined>((resolve, reject) => {
 		if (signal?.aborted) {
@@ -587,6 +607,7 @@ export const loadHeadDeep = (
 				sculpt: HEAD_SCULPT.on,
 			},
 			signal,
+			far,
 			resolve,
 			reject,
 		};
@@ -629,11 +650,13 @@ export type HeadSet = {
 	asked: () => void;
 	// Drawn with depth (all its heads in).
 	readonly shown: boolean;
+	// Its heads never seen close (see HeadDeep `far`).
+	readonly far: boolean;
 };
 export const headSet = (
 	name: string,
 	onShown?: () => void,
-	// (The people at the back: see HeadDeep `far`.)
+	// (Never seen close: see HeadDeep `far`.)
 	far = false,
 	// (When they are put on: see above.)
 	later: (show: () => void) => void = (show) => show(),
@@ -676,9 +699,6 @@ export const headSet = (
 						if (!d) {
 							return;
 						}
-						if (far) {
-							d.far = true;
-						}
 						if (shown) {
 							sprite.deep = d;
 						} else {
@@ -700,6 +720,7 @@ export const headSet = (
 		get shown() {
 			return shown;
 		},
+		far,
 	};
 };
 
@@ -754,7 +775,17 @@ export const loadHead = async (
 			const capped = capOn && CAPS.has(face.accessories?.id);
 			const bare = !capped && headHair.elsewhere(face);
 			const deep = withDeep
-				? loadHeadDeep(face, colors, capOn, bare, true, true, rank, signal)
+				? loadHeadDeep(
+						face,
+						colors,
+						capOn,
+						bare,
+						true,
+						true,
+						rank,
+						signal,
+						set?.far,
+					)
 				: undefined;
 			deep?.catch(() => undefined);
 			const sprite = await faceSprite(face, colors, capOn);

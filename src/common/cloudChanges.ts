@@ -16,6 +16,86 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1719,
+		date: "2026-12-22",
+		text: "3D games on phones: watching a game takes less of the phone's memory.",
+	},
+	{
+		n: 1718,
+		date: "2026-12-22",
+		text: "3D games: screens away from the ball look like real ones. The man setting the screen gets to his spot, plants his feet and lets his teammate run his defender into him, where he used to keep sliding along with the defender. Players also slow down as a teammate's defender runs up on them, instead of jogging through him.",
+	},
+	{
+		n: 1717,
+		date: "2026-12-22",
+		text: "3D games on phones: fixed getting a game ready standing still for 40 seconds.",
+	},
+	{
+		n: 1716,
+		date: "2026-12-22",
+		text: "The 3D draft room while a team is on the clock is brought to life. The best players still on the board sit with their families and wait: hands locked, on the phone with an agent, laughing at a story, a parent's hand on a shoulder. The cameras stay on them, close up, and something else is going on each time they come back. Everybody sits at the right height with hands on the table, and the picture no longer goes black and starts over every minute.",
+	},
+	{
+		n: 1715,
+		date: "2026-12-22",
+		text: "On phones, a 3D game's pregame graphics stay up until the arena is ready and fade straight into it, instead of a few seconds of black once the game is built.",
+	},
+	{
+		n: 1714,
+		date: "2026-12-22",
+		text: "3D games: missed shots come off the rim more like the NBA's. More of them hang up by the rim or drop right under it, instead of nearly all popping out flat and long, so the ball is up for grabs a little longer. Also fixed a man who had just grabbed a rebound sometimes jumping a few feet to the spot he shoots from.",
+	},
+	{
+		n: 1713,
+		date: "2026-12-22",
+		text: "3D alley-oops go up when NBA ones do: to a teammate coming in fast with the passer a good throw from the rim, much less often to a man already under the basket or with the passer right beside it. The passer also keeps his dribble going until he throws the lob.",
+	},
+	{
+		n: 1712,
+		date: "2026-12-22",
+		text: "3D uniforms wear their real pattern all the way round. Pinstripes, side panels and bands run clean from the shoulders to the hem instead of smearing at the sides, and stay put as a player moves. Collars are trimmed all the way round the neck, and a V-neck no longer runs into the team's name.",
+	},
+	{
+		n: 1711,
+		date: "2026-12-22",
+		text: "3D games: when a defender leaves his man to help on a drive, that man cuts in behind him to the rim, the way NBA players do, instead of standing or backing out. Teammates also crash the glass after shots at the rim, not only after jumpers.",
+	},
+	{
+		n: 1710,
+		date: "2026-12-22",
+		text: "Numbers on 3D jerseys are the size they are in game photos, front and back, on every NBA and college team. They no longer run down to the waistband or over the words around them, and the Knicks', Celtics' and Thunder's back numbers are no longer small.",
+	},
+	{
+		n: 1709,
+		date: "2026-12-22",
+		text: "The rooms in the 3D cutscenes look like the real places: the training room has its taping bench, padded tables and stocked fridge, the locker rooms have proper chairs, bags, shoes and clothes in the stalls, and the team bus and plane have real seats. On a computer, leather, wood and steel now shine like the real thing.",
+	},
+	{
+		n: 1708,
+		date: "2026-12-22",
+		text: "A 3D highlight comes up on a phone in about half the time from the tap, with every player's face in from its first picture.",
+	},
+	{
+		n: 1707,
+		date: "2026-12-22",
+		text: "Players and coaches in 3D scenes show how they feel, in their faces and how they carry themselves: glad or beaten after a game by how close it was and what was riding on it, worked up in a tight fourth quarter, quiet on the flight home after a loss, and nervous, stunned or in tears on draft night. No two take it quite alike.",
+	},
+	{
+		n: 1706,
+		date: "2026-12-22",
+		text: "3D dribbling holds up from close by: a player's hand pushes the ball down, the ball falls and bounces back up as a real one does, and his hand meets it low and rides it up with his fingers on it, on every dribble, crossover, between the legs and behind the back. The ball no longer goes through his shoes, legs or shorts.",
+	},
+	{
+		n: 1705,
+		date: "2026-12-22",
+		text: "3D games on phones: getting a game ready takes about 150 MB less memory at its fullest, so the page is less likely to reload before tip-off, and the game is ready a little sooner. Every game looks exactly the same.",
+	},
+	{
+		n: 1704,
+		date: "2026-12-22",
+		text: "3D games: passes go around, over or under a defender instead of straight past his chest. The passer reaches the ball out to the open side and throws it from there with one hand, the teammate takes it on the side away from his man, and when neither side is open the ball goes up over the top.",
+	},
+	{
 		n: 1703,
 		date: "2026-12-22",
 		text: "The LED boards in 3D arenas look lit up like on TV. The scorer's table, the ribbons and the scoreboard show their real colors instead of washed-out ones, and the table's board shines in the floor in front of it. Players' reflections are fainter on bare wood and still show in dark paint, as on a broadcast.",

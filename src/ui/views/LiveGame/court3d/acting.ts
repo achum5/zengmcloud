@@ -2,9 +2,11 @@ import type { Authored } from "./authored.ts";
 import { type PlayerState, samePose } from "./evaluate.ts";
 import { blinkShape, talksIn } from "./faceLife.ts";
 import { holdOn } from "./embrace.ts";
+import { handsOn, seatOn } from "./seated.ts";
 import type { CourtTimeline } from "./director.ts";
 import type { Pt3 } from "./geometry.ts";
 import { isEasyLoop, loopPhase } from "./loopTime.ts";
+import { type Mood, ownMood } from "./mood.ts";
 import { ANIMS, type AnimName, type Body, poseAt } from "./poses.ts";
 import type { Moment } from "./scene.ts";
 import { isFinal } from "./scoreBug.ts";
@@ -25,6 +27,12 @@ import { hash01 } from "./stepper.ts";
 // the rest of them listen, and nod. And a smile comes and goes, and is
 // caught.
 //
+// And how he feels (see mood.ts), as what really happened has it: his face,
+// how he holds his head and his shoulders, how long he looks at anybody and
+// how often at the floor, how much of a voice he has, a sigh, a shake of
+// his head, a laugh (see FELT). Nothing said of it, or none of it, and he is
+// as he is any day.
+//
 // All of it laid over the scene as staged (his place, what he does, a look
 // he is given - his own looks are round that one), for whoever is stood or
 // sat at his ease; nobody else is touched.
@@ -43,6 +51,15 @@ export type Acting = {
 	smile: number;
 	brow: number;
 	frown: number;
+	// What he does with a smile of its own (a hug, slapped hands): so much of
+	// that smile.
+	glad: number;
+	// His brows' inner ends up, the corners of his mouth down, his eyes
+	// narrowed, his jaw loose (see mood.ts).
+	sorrow: number;
+	down: number;
+	squint: number;
+	jaw: number;
 	// His lids down (a blink with his eyes going somewhere; asleep).
 	lid: number;
 	// How much of a voice he has (0 while another of them talks, between two
@@ -221,18 +238,23 @@ const LISTENS: Partial<Record<AnimName, AnimName>> = {
 	talk: "easy",
 };
 const HUSH_MS = 550;
+// (Low, longer for each: up to so much more of it.)
 const PAUSE = [0.12, 0.34] as const;
+const PAUSE_LOW = 0.24;
 const smooth = (u: number) => {
 	const v = u <= 0 ? 0 : u >= 1 ? 1 : u;
 	return v * v * (3 - 2 * v);
 };
 // How far into a phrase he is, how loud (0 between two) - and the words he
 // leans on (0 to 1, up and down).
-const phraseAt = (pid: number, t: number) => {
+const phraseAt = (pid: number, t: number, low = 0) => {
 	const f = t / PHRASE_MS + hash01(pid, 301) * 16;
 	const k = Math.floor(f);
 	const u = f - k;
-	const rest = PAUSE[0] + (PAUSE[1] - PAUSE[0]) * hash01(pid, k * 3 + 302);
+	const rest =
+		PAUSE[0] +
+		(PAUSE[1] - PAUSE[0]) * hash01(pid, k * 3 + 302) +
+		PAUSE_LOW * low;
 	const v = u / (1 - rest);
 	const loud = v >= 1 ? 0 : smooth(v / 0.05) * smooth((1 - v) / 0.08);
 	let lean = 0;
@@ -242,6 +264,135 @@ const phraseAt = (pid: number, t: number) => {
 		lean = Math.max(lean, 1 - Math.abs(v - at) / 0.085);
 	}
 	return { loud, lean: loud * smooth(lean) };
+};
+
+// ---- how he feels ----------------------------------------------------------
+
+// WHAT SHOWS OF IT, all of it there: `low` as he is beaten and flat, `hot`
+// beaten and worked up, `glad` as it is good, `up` good and worked up,
+// `wound` wound up, neither (each 0 to 1 - see feltOf).
+//
+// In his shoulders and his neck (degrees: his chest over, his head down);
+// in where he looks: how much less at anybody, how much more off at
+// nothing, how much lower, how much longer (of it, more: 0.5 half as long
+// again); on his face, as much of each as there is of it (see Acting).
+const FELT = {
+	lean: { low: 5.5, hot: 1.5, glad: -1, up: -1.6 },
+	nod: { low: 11, hot: 4, glad: -1.5, up: -2.5 },
+	men: { low: -0.6, hot: -0.35, glad: 0.4 },
+	away: { low: 2.4, hot: 1.4, wound: 0.8 },
+	lower: { low: 12, hot: 7, wound: 3 },
+	long: { low: 0.9, wound: -0.35, up: -0.2 },
+	smile: { glad: [0.6, 1.1] },
+	jaw: { up: 0.17 },
+	brow: { up: 0.2, hot: -0.4, wound: 0.06 },
+	sorrow: { low: 1, hot: 0.3, soft: 0.85 },
+	down: { low: 0.95, hot: 0.9, wound: 0.16 },
+	frown: { low: 0.08, hot: 1.35, wound: 0.34, soft: 0.12 },
+	squint: { hot: 0.5, wound: 0.18, soft: 0.3 },
+	lid: { low: 0.22, soft: 0.12 },
+	voice: { low: -0.3, up: 0.15 },
+	// (The words he leans on.)
+	stress: { low: -0.6, hot: 0.4, up: 0.5 },
+} as const;
+// (Sat, his back goes over so much less: it is over already.)
+const LEAN_SAT = 0.55;
+// How quickly it comes over him, and off him (ms); and his shoulders, once
+// he is through with what he was doing.
+const FEEL_MS = 900;
+const BEAR_MS = 420;
+
+// AND NOW AND THEN, nobody asking him: a sigh - low, or it is over at last;
+// a shake of his head - he can't believe it; a laugh to himself. One in
+// each stretch of so long (ms), or none; each so long. His own times.
+const TIC_EVERY = 9500;
+const TICS = { sigh: 2600, shake: 1700, laugh: 1700 } as const;
+const SHAKE_DEG = 7;
+type Tic = {
+	// His chest (see evaluate.ts breath), his head (degrees: down, round),
+	// his face.
+	breath: number;
+	nod: number;
+	look: number;
+	jaw: number;
+	smile: number;
+	lid: number;
+	squint: number;
+	down: number;
+};
+const TIC: Tic = {
+	breath: 0,
+	nod: 0,
+	look: 0,
+	jaw: 0,
+	smile: 0,
+	lid: 0,
+	squint: 0,
+	down: 0,
+};
+const hump = (u: number) => (u <= 0 || u >= 1 ? 0 : Math.sin(Math.PI * u) ** 2);
+type Felt = {
+	low: number;
+	hot: number;
+	glad: number;
+	up: number;
+	wound: number;
+	soft: number;
+};
+const feltOf = (m: Mood, out: Felt) => {
+	const d = Math.max(0, -m.joy);
+	out.glad = Math.max(0, m.joy);
+	out.low = d * (1 - 0.75 * m.fire);
+	out.hot = d * Math.min(1, 1.35 * m.fire);
+	out.up = out.glad * m.fire;
+	out.wound =
+		Math.max(0, Math.min(1, (m.fire - 0.25) / 0.6)) *
+		(1 - Math.min(1, 1.3 * Math.abs(m.joy)));
+	out.soft = m.soft;
+};
+// (Into TIC: every one there, every frame.)
+const ticAt = (pid: number, t: number, f: Felt): Tic => {
+	const o = TIC;
+	o.breath = o.nod = o.look = o.jaw = 0;
+	o.smile = o.lid = o.squint = o.down = 0;
+	const T = t / TIC_EVERY + hash01(pid, 611);
+	const n = Math.floor(T);
+	const into =
+		(T - n) * TIC_EVERY - hash01(pid, n * 5 + 612) * (TIC_EVERY - TICS.sigh);
+	if (into < 0 || into >= TICS.sigh) {
+		return o;
+	}
+	const shake = 0.9 * f.hot + 0.3 * f.low;
+	const sigh = 0.6 * f.low + 0.35 * f.wound + 0.3 * (f.glad - f.up);
+	const laugh = 0.5 * f.glad * f.glad + 0.5 * f.up;
+	let u = hash01(pid, n * 5 + 613) * Math.max(1, shake + sigh + laugh);
+	if ((u -= shake) < 0) {
+		const v = into / TICS.shake;
+		const w = hump(v);
+		o.look = SHAKE_DEG * w * Math.sin(2 * Math.PI * 2.4 * v);
+		o.nod = 3 * w;
+		o.lid = 0.25 * w;
+		o.down = 0.25 * w;
+	} else if ((u -= sigh) < 0) {
+		// (In, deep, and out through his mouth, all of him going down with
+		// it.)
+		const v = into / TICS.sigh;
+		const out = hump((v - 0.38) / 0.62);
+		o.breath = 3.2 * hump(v / 0.7) - 2 * out;
+		o.nod = 4 * out - 2 * hump(v / 0.5);
+		o.jaw = 0.16 * out;
+		o.lid = 0.55 * out;
+	} else if ((u -= laugh) < 0) {
+		const v = into / TICS.laugh;
+		const w = hump(v);
+		const ha = 0.5 - 0.5 * Math.cos((2 * Math.PI * into) / 210);
+		o.breath = 2.4 * w * (ha - 0.5);
+		o.nod = -3.5 * w;
+		o.smile = 0.75 * w;
+		o.jaw = w * (0.14 + 0.16 * ha);
+		o.squint = 0.4 * w;
+	}
+	return o;
 };
 
 // ---- one of them -----------------------------------------------------------
@@ -282,6 +433,14 @@ type Actor = {
 	voice: number;
 	lean: number;
 	hush: number;
+	// How he feels, and what shows of it; how he holds himself for it (see
+	// evaluate.ts PlayerState bears), how much of that there is now.
+	mood: Mood;
+	felt: Felt;
+	bears: [number, number, number];
+	bear: number;
+	// His head shaken: so far round (degrees).
+	tic: number;
 	act: Acting;
 	seen: number;
 };
@@ -359,16 +518,19 @@ export type Actors = {
 		all: readonly PlayerState[],
 		ball?: Pt3,
 		eased?: boolean,
+		// How each of them feels (see mood.ts): nothing said, as any day.
+		feels?: (st: PlayerState) => Mood | undefined,
 	) => PlayerState[];
 	// Whether anybody is in it still (see act).
 	any: () => boolean;
 	// A scene at t (see authored.ts): its men, and those of its cast.
 	scene: (
-		a: Pick<Authored, "moment" | "castAt">,
+		a: Pick<Authored, "moment" | "castAt" | "mood" | "seats">,
 		t: number,
 		bodyFor: (pid: number) => Body,
 	) => { moment: Moment; cast: PlayerState[] };
 };
+const OWN: Mood = { joy: 0, fire: 0, soft: 0 };
 export const makeActors = (): Actors => {
 	const actors = new Map<number, Actor>();
 	let frame = 0;
@@ -379,9 +541,20 @@ export const makeActors = (): Actors => {
 
 	// Whom he looks at next.
 	const pick = (a: Actor, here: readonly Actor[], t: number, ball?: Pt3) => {
-		const { st, way } = a;
+		const { st, way, felt } = a;
 		const given = st.look ?? 0;
 		const talking = a.voice > 0;
+		// (Low, he looks at them less, and off at nothing more.)
+		const men =
+			1 +
+			FELT.men.low * felt.low +
+			FELT.men.hot * felt.hot +
+			FELT.men.glad * felt.glad;
+		const off =
+			1 +
+			FELT.away.low * felt.low +
+			FELT.away.hot * felt.hot +
+			FELT.away.wound * felt.wound;
 		let best: Actor | undefined;
 		let bestKind: Kind = "ahead";
 		let sum = 0;
@@ -436,7 +609,10 @@ export const makeActors = (): Actors => {
 			if (o.pid === a.who && !voice) {
 				w *= DRAW.again;
 			}
-			w *= few * (1 - 0.9 * smooth((far - round[0]) / (round[1] - round[0])));
+			w *=
+				men *
+				few *
+				(1 - 0.9 * smooth((far - round[0]) / (round[1] - round[0])));
 			add(w, voice ? "voice" : "man", o);
 		}
 		if (ball) {
@@ -460,7 +636,7 @@ export const makeActors = (): Actors => {
 		if (Math.abs(given) > 15 && way.kind === "ease") {
 			add(DRAW.front, "front");
 		}
-		add(few * (talking ? DRAW.thinking : DRAW.away), "away");
+		add(few * off * (talking ? DRAW.thinking : DRAW.away), "away");
 		let u = next(a) * sum;
 		for (const [w, kind, who] of roll) {
 			u -= w;
@@ -481,19 +657,32 @@ export const makeActors = (): Actors => {
 		a.kind = bestKind;
 		a.who = best?.pid;
 		a.from = t;
-		a.until = t + between(long, next(a) ** 1.4);
+		a.until =
+			t +
+			between(long, next(a) ** 1.4) *
+				(1 +
+					FELT.long.low * felt.low +
+					FELT.long.wound * felt.wound +
+					FELT.long.up * felt.up);
+		const lower =
+			FELT.lower.low * felt.low +
+			FELT.lower.hot * felt.hot +
+			FELT.lower.wound * felt.wound;
 		if (bestKind === "ahead") {
 			const wide = way.kind === "posed" ? 5 : 11;
 			a.across = (next(a) * 2 - 1) * wide;
-			a.above = way.kind === "posed" ? 0 : -5 + 7 * next(a);
+			a.above = way.kind === "posed" ? 0 : -5 + 7 * next(a) - 0.7 * lower;
 		} else if (bestKind === "front") {
 			a.across = -given + (next(a) * 2 - 1) * 12;
-			a.above = -9 + 10 * next(a);
+			a.above = -9 + 10 * next(a) - 0.7 * lower;
 		} else if (bestKind === "away") {
 			const side = next(a) < 0.5 ? -1 : 1;
 			a.across = side * (14 + 18 * next(a));
 			// (Up for a word; down otherwise.)
-			a.above = talking && next(a) < 0.45 ? 4 + 7 * next(a) : -4 - 15 * next(a);
+			a.above =
+				talking && next(a) < 0.45
+					? 4 + 7 * next(a)
+					: -4 - 15 * next(a) - lower * next(a);
 		} else {
 			// (Their eyes met: his brows up a moment.)
 			if (best && best.kind === "man" && best.who === a.pid && next(a) < 0.45) {
@@ -525,6 +714,42 @@ export const makeActors = (): Actors => {
 		a.off = Math.max(-most, Math.min(most, given + a.off)) - given;
 	};
 
+	// How he feels, come over him (see mood.ts): his own way with it.
+	const feeling = (a: Actor, m: Mood | undefined, dt: number) => {
+		const { mood } = a;
+		const k = dt < 0 ? 1 : 1 - Math.exp(-dt / FEEL_MS);
+		if (m) {
+			ownMood(a.pid, m, OWN);
+		} else {
+			OWN.joy = OWN.fire = OWN.soft = 0;
+		}
+		mood.joy += (OWN.joy - mood.joy) * k;
+		mood.fire += (OWN.fire - mood.fire) * k;
+		mood.soft += (OWN.soft - mood.soft) * k;
+		feltOf(mood, a.felt);
+	};
+	// How he holds himself for it - `w` of it, his hands his own: his chest
+	// over, his head down (degrees).
+	const bearing = (a: Actor, w: number, dt: number, tic?: Tic) => {
+		a.bear += (w - a.bear) * (dt < 0 ? 1 : 1 - Math.exp(-dt / BEAR_MS));
+		const { felt, bears, way } = a;
+		const k = a.bear;
+		bears[0] =
+			k *
+			(way.sat ? LEAN_SAT : 1) *
+			(FELT.lean.low * felt.low +
+				FELT.lean.hot * felt.hot +
+				FELT.lean.glad * felt.glad +
+				FELT.lean.up * felt.up);
+		bears[1] =
+			k *
+			(FELT.nod.low * felt.low +
+				FELT.nod.hot * felt.hot +
+				FELT.nod.glad * felt.glad +
+				FELT.nod.up * felt.up);
+		bears[2] = k * (tic?.breath ?? 0);
+	};
+
 	// Done looking about him, his eyes his own again: his head back round to
 	// where the scene has it, and off its tilt, the smile off his face.
 	// Whether there is any of it left.
@@ -539,12 +764,24 @@ export const makeActors = (): Actors => {
 		act.brow *= k;
 		act.frown *= k;
 		act.lid *= k;
+		act.sorrow *= k;
+		act.down *= k;
+		act.squint *= k;
+		act.jaw *= k;
+		act.glad += (1 - act.glad) * (1 - k);
+		bearing(a, 0, dt);
 		act.grin = 1;
 		act.voice = 1;
 		a.smile = act.smile;
 		a.roll = act.roll;
 		return (
-			Math.max(Math.abs(a.off), Math.abs(act.up), Math.abs(act.roll)) > 0.5
+			Math.max(
+				Math.abs(a.off),
+				Math.abs(act.up),
+				Math.abs(act.roll),
+				Math.abs(a.bears[0]),
+				Math.abs(a.bears[1]),
+			) > 0.5
 		);
 	};
 
@@ -563,7 +800,10 @@ export const makeActors = (): Actors => {
 			act.up = -2 + drift(a.pid, 501, t / 3);
 			act.roll = 2.5 * drift(a.pid, 505, t / 3);
 			act.grin = 0;
+			act.glad = 1;
 			act.smile = act.brow = act.frown = act.voice = 0;
+			act.sorrow = act.down = act.squint = act.jaw = 0;
+			bearing(a, 0, dt);
 			eyesOf(a, a.on);
 			a.on.x += Math.cos(st.yaw) * FAR;
 			a.on.y += Math.sin(st.yaw) * FAR;
@@ -686,34 +926,89 @@ export const makeActors = (): Actors => {
 		a.roll +=
 			(tip - a.roll) * (dt < 0 ? 1 : 1 - Math.exp(-Math.max(0, dt) / 700));
 		const calm = calmOf(way);
-		act.up = nod - 3 * a.lean + 0.7 * calm * drift(a.pid, 511, t);
+		const { felt } = a;
+		const tic = ticAt(a.pid, posed || a.voice > 0 ? -1e9 : t, felt);
+		bearing(
+			a,
+			way.kind === "ease" || way.kind === "walk" ? (way.free ? 1 : 0.4) : 0,
+			dt,
+			tic,
+		);
+		act.up = nod - 3 * a.lean - tic.nod + 0.7 * calm * drift(a.pid, 511, t);
 		act.roll = a.roll + 1.3 * calm * drift(a.pid, 515, t);
 
 		// His face.
 		const flash = (t - a.brow) / 420;
 		act.voice = a.voice;
-		act.brow = Math.max(
-			0.5 * a.lean,
-			flash >= 0 && flash < 1 ? 0.45 * Math.sin(Math.PI * flash) : 0,
-			listening ? 0.12 * (1 + drift(a.pid, 521, t)) : 0,
-		);
-		act.frown =
+		// (What he feels is there more, and less, as he thinks of it.)
+		const bad = Math.min(1, felt.low + felt.hot);
+		const swell = 0.75 + 0.25 * drift(a.pid, 551, t / 1.4);
+		act.brow =
+			Math.max(
+				0.5 * a.lean,
+				flash >= 0 && flash < 1 ? 0.45 * Math.sin(Math.PI * flash) : 0,
+				listening ? 0.12 * (1 + drift(a.pid, 521, t)) : 0,
+				swell * (FELT.brow.up * felt.up + FELT.brow.wound * felt.wound),
+			) +
+			swell * FELT.brow.hot * felt.hot;
+		act.frown = Math.max(
 			a.kind === "hands" || listening
 				? Math.max(0, 0.16 * drift(a.pid, 525, t / 2))
-				: 0;
-		act.grin = posed
-			? 0.93 + 0.07 * drift(a.pid, 531, t)
-			: Math.max(0.2, 0.68 + 0.32 * drift(a.pid, 531, t / 1.6));
+				: 0,
+			swell *
+				(FELT.frown.low * felt.low +
+					FELT.frown.hot * felt.hot +
+					FELT.frown.wound * felt.wound +
+					FELT.frown.soft * felt.soft),
+		);
+		act.sorrow =
+			swell *
+			(FELT.sorrow.low * felt.low +
+				FELT.sorrow.hot * felt.hot +
+				FELT.sorrow.soft * felt.soft);
+		act.down =
+			swell *
+				(FELT.down.low * felt.low +
+					FELT.down.hot * felt.hot +
+					FELT.down.wound * felt.wound) +
+			tic.down;
+		act.squint =
+			swell *
+				(FELT.squint.hot * felt.hot +
+					FELT.squint.wound * felt.wound +
+					FELT.squint.soft * felt.soft) +
+			tic.squint;
+		act.jaw = Math.max(tic.jaw, swell * FELT.jaw.up * felt.up);
+		act.glad = 1 + 0.2 * felt.glad - 0.85 * bad;
+		act.grin =
+			(posed
+				? 0.93 + 0.07 * drift(a.pid, 531, t)
+				: Math.max(0.2, 0.68 + 0.32 * drift(a.pid, 531, t / 1.6))) * act.glad;
 		// (A smile caught: from somebody he looks at who has one.)
 		const his = who ? Math.max(who.way.grin * who.act.grin, who.act.smile) : 0;
-		const caught = his > 0.3 ? 0.4 * his : 0;
+		const caught = his > 0.3 ? 0.4 * his * (1 - 0.8 * bad) : 0;
 		a.smile +=
 			(caught - a.smile) *
 			(dt < 0
 				? 1
 				: 1 - Math.exp(-Math.max(0, dt) / (caught > a.smile ? 450 : 1400)));
-		act.smile = a.smile;
-		act.lid = blinkShape(t - a.blink);
+		// (His own, pleased: coming and going - less of it as he talks.)
+		const [least, most] = FELT.smile.glad;
+		act.smile = Math.max(
+			a.smile,
+			felt.glad *
+				(least +
+					(most - least) *
+						(0.5 + 0.5 * drift(a.pid, 561, t / 1.3)) *
+						(a.voice > 0 ? 0.7 : 1)),
+			tic.smile,
+		);
+		act.lid = Math.max(
+			blinkShape(t - a.blink),
+			tic.lid,
+			FELT.lid.low * felt.low + FELT.lid.soft * felt.soft,
+		);
+		a.tic = tic.look;
 	};
 
 	const act = (
@@ -721,6 +1016,7 @@ export const makeActors = (): Actors => {
 		all: readonly PlayerState[],
 		ball?: Pt3,
 		eased = true,
+		feels?: (st: PlayerState) => Mood | undefined,
 	): PlayerState[] => {
 		if (!eased && actors.size === 0) {
 			return [...all];
@@ -785,6 +1081,11 @@ export const makeActors = (): Actors => {
 					voice: 0,
 					lean: 0,
 					hush: 0,
+					mood: { joy: 0, fire: 0, soft: 0 },
+					felt: { low: 0, hot: 0, glad: 0, up: 0, wound: 0, soft: 0 },
+					bears: [0, 0, 0],
+					bear: 0,
+					tic: 0,
 					act: {
 						up: 0,
 						roll: 0,
@@ -792,6 +1093,11 @@ export const makeActors = (): Actors => {
 						smile: 0,
 						brow: 0,
 						frown: 0,
+						glad: 1,
+						sorrow: 0,
+						down: 0,
+						squint: 0,
+						jaw: 0,
 						lid: 0,
 						voice: 0,
 					},
@@ -803,6 +1109,7 @@ export const makeActors = (): Actors => {
 			a.way = way;
 			a.st = st;
 			a.seen = frame;
+			feeling(a, eased ? feels?.(st) : undefined, dt);
 			here.push(a);
 			dts.push(dt);
 		}
@@ -834,11 +1141,23 @@ export const makeActors = (): Actors => {
 				}
 			}
 			if (has) {
-				const { loud, lean } = phraseAt(a.pid, t);
+				const { felt } = a;
+				const { loud, lean } = phraseAt(a.pid, t, felt.low);
 				// (Never quite 0 with the floor his: he is only getting his
 				// breath, and they look at him still.)
-				a.voice = Math.max(0.02, loud);
-				a.lean = lean;
+				a.voice = Math.max(
+					0.02,
+					loud * (1 + FELT.voice.low * felt.low + FELT.voice.up * felt.up),
+				);
+				a.lean =
+					lean *
+					Math.max(
+						0.2,
+						1 +
+							FELT.stress.low * felt.low +
+							FELT.stress.hot * felt.hot +
+							FELT.stress.up * felt.up,
+					);
 			}
 		}
 		return here.map((a, i) => {
@@ -854,6 +1173,7 @@ export const makeActors = (): Actors => {
 				}
 				const st: PlayerState = { ...a.st, act: a.act };
 				st.look = (a.st.look ?? 0) + a.off;
+				st.bears = a.bears;
 				samePose(a.st, st);
 				return st;
 			}
@@ -870,13 +1190,14 @@ export const makeActors = (): Actors => {
 					: quiet > a.hush
 						? Math.min(1, a.hush + dt / HUSH_MS)
 						: Math.max(0, a.hush - dt / HUSH_MS);
-			const st: PlayerState = { ...a.st, act: a.act };
+			const st: PlayerState = { ...a.st, act: a.act, bears: a.bears };
 			// (Never quite still - only at his ease: on his way somewhere
 			// nobody sees it, and his shoulders, turned with his head, would
 			// have all of him worked out again.)
 			st.look =
 				(a.st.look ?? 0) +
 				a.off +
+				a.tic +
 				(a.way.kind === "ease" ? 0.6 * drift(a.pid, 541, t) : 0);
 			const rest = shows?.tells ?? LISTENS[a.st.anim];
 			if (rest && a.hush > 0 && !a.st.from) {
@@ -901,10 +1222,17 @@ export const makeActors = (): Actors => {
 			const moment = a.moment(t, bodyFor);
 			const cast = a.castAt?.(moment.t) ?? [];
 			const n = moment.players.length;
-			const all = holdOn(
-				act(moment.t, [...moment.players, ...cast], moment.ball),
-				bodyFor,
+			const { seats } = a;
+			const on = act(
+				moment.t,
+				[...moment.players, ...cast],
+				moment.ball,
+				true,
+				a.mood && ((st) => a.mood!(st.pid, moment.t)),
 			);
+			const all = seats
+				? handsOn(holdOn(seatOn(on, bodyFor, seats), bodyFor), bodyFor, seats)
+				: holdOn(on, bodyFor);
 			return {
 				moment: { ...moment, players: all.slice(0, n) },
 				cast: all.slice(n),

@@ -141,6 +141,63 @@ describe("two people with hold of each other", () => {
 		const B = bodyPoint(q, bones(q).armR.end);
 		assert.isBelow(Math.hypot(A.x - B.x, A.y - B.y, A.z - B.z), 0.62);
 	});
+	test("a hand on the shoulder of the one beside her - him she is turned to, not the one on her other side - and nothing jumps on the way there and back", () => {
+		let was: ReturnType<typeof bones> | undefined;
+		for (let ph = 0; ph <= 1; ph += 1 / 240) {
+			const all = [
+				{ ...at(3, 0, 0, 0, "sitComfort", ph), look: 40 },
+				at(1, 0.6, 2.6, -0.4, "tableSit", 0),
+				at(2, 0.6, -2.6, 0.4, "tableSit", 0),
+			];
+			const [me, him] = holdOn(all, bodyFor) as [PlayerState, PlayerState];
+			const k = bones(me);
+			if (Math.abs(ph - 0.5) < 1e-3) {
+				const S = bodyPoint(him, bones(him).armL.root);
+				const near = [k.armR, k.armL].map((arm) => {
+					const p = bodyPoint(me, arm.end);
+					return Math.hypot(p.x - S.x, p.y - S.y, p.z - S.z);
+				});
+				assert.isBelow(Math.min(...near), 0.6);
+			}
+			for (const arm of ["armR", "armL"] as const) {
+				const e = k[arm].end;
+				const w = was?.[arm].end;
+				if (w) {
+					assert.isBelow(
+						Math.hypot(e.f - w.f, e.s - w.s, e.u - w.u),
+						0.2,
+						`${arm} at ${ph}`,
+					);
+				}
+			}
+			was = k;
+		}
+	});
+	test("on the phone: at his ear, whichever hand it is in", () => {
+		for (const mirror of [false, true]) {
+			const [me] = holdOn(
+				[
+					{
+						...at(1, 0, 0, 0, "sitCall", 0.5),
+						...(mirror ? { mirror: true as const } : {}),
+					},
+				],
+				bodyFor,
+			) as [PlayerState];
+			const k = bones(me);
+			const { tip } = mirror ? k.armL : k.armR;
+			const R = bodyFor(1).headR;
+			const side = (mirror ? 1 : -1) * R;
+			assert.isBelow(
+				Math.hypot(
+					tip!.f - k.head.f,
+					tip!.s - (k.head.s + side),
+					tip!.u - k.head.u,
+				),
+				0.55,
+			);
+		}
+	});
 	test("nobody else is touched", () => {
 		const all = [
 			at(1, 0, 0, 0, "embrace", 0.3),

@@ -1,4 +1,5 @@
 import { detailNow, onDetailChange } from "./detail.ts";
+import { coarseHere } from "./here.ts";
 import {
 	isCollegeGid,
 	isSchoolTid,
@@ -1684,6 +1685,9 @@ export const makeCourtLooks = ({
 				leads
 					? lead(m)
 					: m.role === "ref" || m.role === "coach" || m.role === "assistant";
+			// (On a phone, a game's others round the floor with their drawn
+			// heads: none made with depth for them.)
+			const drawn = !sc && coarseHere();
 			const rest = headSet("the crew round the floor", () => touch());
 			// (And the people at the back of a scene of its own - see crew.ts
 			// CrewMember `extra`.)
@@ -1708,7 +1712,7 @@ export const makeCourtLooks = ({
 							team?.colors,
 							false,
 							false,
-							LOOK.head3d,
+							LOOK.head3d && (withMen(m) || !drawn),
 							// (The officials on the floor with the starters - and
 							// those a scene is about -, the coaches with the
 							// benches; the rest of the crew after them.)

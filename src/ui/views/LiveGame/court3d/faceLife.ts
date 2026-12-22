@@ -151,6 +151,8 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	benchUpProtest: { brow: 0.7, frown: 0.5, talk: 0.6 },
 	talk: { talk: 0.45 },
 	sitTalk: { talk: 0.4 },
+	sitCall: { talk: 0.35 },
+	sitComfort: { talk: 0.35 },
 	benchTalk: { talk: 0.4 },
 	podiumTalk: { talk: 0.4 },
 	interview: { talk: 0.4, brow: 0.1 },
@@ -374,6 +376,15 @@ const OWN_SMILE = 0.12;
 // is (`heat`) and his own grin (0 - 1) - and, in a scene, how he is with
 // those round him (see acting.ts): his smile coming and going, his words in
 // phrases, while he has the floor. `into` filled, and handed back.
+const TEETH = { from: 0.4, jaw: [0, 0.3] } as const;
+const teethOf = (pid: number, smile: number): number => {
+	const u = (smile - TEETH.from) / (1 - TEETH.from);
+	if (u <= 0) {
+		return 0;
+	}
+	const [least, most] = TEETH.jaw;
+	return Math.min(1, u) * (least + (most - least) * hash01(pid, 71) ** 0.6);
+};
 export const faceNow = (
 	tl: CourtTimeline | undefined,
 	st: PlayerState,
@@ -391,15 +402,31 @@ export const faceNow = (
 	const yell = Math.max(yellOf(st), pose?.yell ?? 0);
 	const act = st.act;
 	const talk = x?.talk ? talking(st.pid, t, x.talk) * k * (act?.voice ?? 1) : 0;
-	into.jaw = Math.max((x?.jaw ?? 0) * k, x?.talk ? talk : yell);
+	into.jaw = Math.max((x?.jaw ?? 0) * k, x?.talk ? talk : yell, act?.jaw ?? 0);
 	into.smile = Math.max(
-		(x?.smile ?? 0) * k,
+		(x?.smile ?? 0) * k * (act?.glad ?? 1),
 		(pose?.grin ?? 0) * (act?.grin ?? 1),
 		act?.smile ?? 0,
 	);
-	into.brow = Math.max((x?.brow ?? 0) * k, act?.brow ?? 0);
+	// (Down for how he feels, unless what he does has them somewhere.)
+	const brow = (x?.brow ?? 0) * k;
+	const own = act?.brow ?? 0;
+	into.brow = brow === 0 ? own : Math.max(brow, own);
 	into.frown = Math.max((x?.frown ?? 0) * k, act?.frown ?? 0);
-	into.lower = Math.max((x?.squint ?? 0) * k, 0.35 * into.smile);
+	into.lower = Math.max(
+		(x?.squint ?? 0) * k,
+		0.35 * into.smile,
+		act?.squint ?? 0,
+	);
+	// (Smiling wide, his lips come apart over his teeth - some men's, more
+	// than others'.)
+	into.jaw = Math.max(into.jaw, teethOf(st.pid, into.smile));
+	// (A mouth doesn't go both ways at once; nor one wide open.)
+	into.sorrow = act?.sorrow ?? 0;
+	into.down =
+		(act?.down ?? 0) *
+		(1 - Math.min(1, 1.5 * into.smile)) *
+		(1 - 0.6 * Math.min(1, into.jaw));
 	// (A shout on his pose - the bench up for a play - his brows up with it.)
 	if (yell > 0 && !x?.talk) {
 		into.brow = Math.max(into.brow, SHOUT.brow! * yell);
@@ -416,7 +443,13 @@ export const faceNow = (
 		into.lower = Math.max(into.lower, 0.4 * drive);
 	}
 	// Nothing on his face: his own grin - or worn out, his breath.
-	const busy = into.jaw + into.smile + into.frown + Math.abs(into.brow);
+	const busy =
+		into.jaw +
+		into.smile +
+		into.frown +
+		Math.abs(into.brow) +
+		into.sorrow +
+		into.down;
 	if (busy < 0.05) {
 		into.smile = OWN_SMILE * ownGrin;
 	}

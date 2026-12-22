@@ -312,6 +312,10 @@ describe("footwork", () => {
 			"passBounce",
 			"passPush",
 			"passBouncePush",
+			"passSide",
+			"passBounceSide",
+			"passWide",
+			"passBounceWide",
 			"passOverhead",
 		]);
 		const body = bodyOf();

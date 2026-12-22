@@ -79,8 +79,8 @@ export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
 // HIS HAIR A FEW PIXELS ACROSS (his head's coarsest mesh - see headGeo.ts
 // HEAD_CELLS): a set of cards coarser than any groomed - half the cards
 // of the coarsest, each twice as wide (as much of his head covered), and
-// every other row root to tip of a long one (its first and last kept) -
-// where that leaves no span of it far round his skull (see FAR_SPAN).
+// every other row root to tip of it (its first and last kept) - where that
+// leaves no span of it far round his skull (see FAR_SPAN).
 // Which half kept: as evenly over his scalp as they lie (see evenHalf) -
 // not by their order in the file, which for a cut laid row by row (his
 // cornrows, side by side) kept two and left two, stripes of his skin
@@ -121,7 +121,7 @@ const farther = (L: CardsLod): CardsLod | undefined => {
 		: [...Array(L.cards).keys()];
 	const wide = halve ? FAR_WIDE : 1;
 	const halved =
-		L.rows <= 3
+		L.rows <= 2
 			? undefined
 			: [...Array(Math.ceil(L.rows / 2)).keys()].map((k, _, a) =>
 					Math.round((k * (L.rows - 1)) / (a.length - 1)),

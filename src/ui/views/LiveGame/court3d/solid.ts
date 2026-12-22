@@ -68,10 +68,12 @@ import {
 	yawTarget,
 } from "./evaluate.ts";
 import { OVER_CLEAR, OVER_ENDS } from "./learned/overTop.ts";
+import { letSide } from "./passHands.ts";
 import {
 	type AnimName,
 	type Body,
 	bodyOf,
+	CATCH_SHOWN,
 	handsSpot,
 	overheadHeights,
 } from "./poses.ts";
@@ -414,9 +416,7 @@ export const keepBodiesSolid = (
 			a === undefined
 				? undefined
 				: a.anim === "catch" && a.catchAt
-					? a.catchAt === "high"
-						? "catchHigh"
-						: "catchLow"
+					? CATCH_SHOWN[a.catchAt]
 					: a.anim === "pass" && a.outlet
 						? "passOutlet"
 						: a.anim;
@@ -424,12 +424,16 @@ export const keepBodiesSolid = (
 			a === undefined || anim === undefined
 				? handsSpot(build[i]!, "catch", HANDS_PLAIN)
 				: handsSpot(build[i]!, anim, (t - a.t0) / Math.max(1, a.t1 - a.t0));
-		// (The ball's middle a ball's width out past his hands.)
+		// (The ball's middle a ball's width out past his hands - out of the
+		// one hand, out to that side of him: see passHands.ts.)
 		const out = h.f + BALL_R;
+		const side = letSide(a);
 		const yaw = yawTarget(tl, tr, t);
+		const c = Math.cos(yaw);
+		const s = Math.sin(yaw);
 		return {
-			x: x + Math.cos(yaw) * out,
-			y: y + Math.sin(yaw) * out,
+			x: x + c * out - s * side,
+			y: y + s * out + c * side,
 			z: h.u,
 		};
 	};

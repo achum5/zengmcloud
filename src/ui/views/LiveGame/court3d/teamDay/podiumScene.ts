@@ -10,6 +10,7 @@ import { makeCourtRng } from "../../courtRng.ts";
 import { dress, faceFor, type CrewMember } from "../crew.ts";
 import type { Beat } from "../draftStage.ts";
 import { lightness, shade, type Look } from "../figure.ts";
+import { mood, type Mood } from "../mood.ts";
 import type { AnimName } from "../poses.ts";
 import { accentOf, drawLogo, fitText, mainOf } from "../pressVenue.ts";
 import { planeDress } from "./planeScene.ts";
@@ -504,6 +505,8 @@ const answering = (
 	asks: Ask[],
 	talks: boolean,
 	r: () => number,
+	// How he feels (see mood.ts).
+	feels: Mood,
 ): Step[] => {
 	const out: Step[] = [];
 	let t = t0;
@@ -518,10 +521,20 @@ const answering = (
 			out.push({ t0: a, t1: b, anim: "sitListen" });
 			return;
 		}
-		// (A smile or a laugh in the middle of a long answer.)
+		// (Something in the middle of a long answer: a laugh or a smile - or,
+		// the season gone, he stops, and gathers himself.)
 		if (b - a > 6000 && r() < 0.7) {
 			const m = a + (b - a) * (0.35 + r() * 0.3);
-			const k: AnimName = r() < 0.5 ? "sitLaugh" : "sitSmile";
+			const light = 0.5 + 0.8 * feels.joy;
+			const roll = r();
+			const k: AnimName =
+				roll >= light
+					? feels.joy < 0
+						? "sitListen"
+						: "sitSmile"
+					: roll < 0.5 * light
+						? "sitLaugh"
+						: "sitSmile";
 			out.push(
 				{ t0: a, t1: m, anim: "sitTalk" },
 				{ t0: m, t1: m + 2200, anim: k },
@@ -623,8 +636,11 @@ export const stagePodium = ({
 	team,
 	season,
 	seed,
+	feels = mood(0, 0),
 }: {
 	room: Room;
+	// How the team feels that day (see mood.ts dayMood).
+	feels?: Mood;
 	players: { pid: number; ovr?: number }[];
 	team: PodiumTeam;
 	season?: number;
@@ -702,7 +718,7 @@ export const stagePodium = ({
 			const pr = makeCourtRng(`podium|talk|${seed}|${w.pid}|${turn.t0}`);
 			let steps: Step[];
 			if (turn.who.length === 1) {
-				steps = answering(turn.t0, turn.t1, own, true, pr);
+				steps = answering(turn.t0, turn.t1, own, true, pr, feels);
 			} else {
 				// Two of them: each talks after his question, listens to the
 				// other.
@@ -717,7 +733,7 @@ export const stagePodium = ({
 					} else {
 						const prev = own.filter((q) => q.t1 <= a).at(-1);
 						const mine = prev ? talksAt(prev) : j === 0;
-						steps.push(...answering(a, b, [], mine, pr));
+						steps.push(...answering(a, b, [], mine, pr, feels));
 					}
 				}
 			}
@@ -950,5 +966,8 @@ export const stagePodium = ({
 			);
 		}
 	}
-	return assemble({ placed, cast, shots, walls: room });
+	return {
+		...assemble({ placed, cast, shots, walls: room }),
+		strangers: (pid) => pid <= REPORTER_PID && pid > MEDIA_PID,
+	};
 };

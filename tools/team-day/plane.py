@@ -30,6 +30,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from roomkit import *  # noqa: E402,F403 (Blender started empty, the mesh, the helpers)
+from roomkit import facing as facing_  # noqa: E402 (a seat's own facing is a sign)
 
 rng = random.Random(23)
 
@@ -56,12 +57,12 @@ MATS = [
     ("shade", "#ecebe6", 0.7, None),
     ("grille", "#8b8d91", 0.7, None),
     # The club seats' dark brown leather, and their dark shells.
-    ("club", "#3b211b", 0.42, None),
+    ("club", "#43201d", 0.42, None),
     ("clubDark", "#1f1412", 0.5, None),
     # The rows' blue leather, the lighter blue-gray down the middle of each
     # back, their shells.
     ("row", "#22324c", 0.42, None),
-    ("rowPanel", "#56657c", 0.45, None),
+    ("rowPanel", "#4d5d78", 0.45, None),
     ("shell", "#2a2c31", 0.5, None),
     ("rowBack", "#1d2a40", 0.45, None),
     ("console", "#c9c5bd", 0.5, None),
@@ -232,11 +233,16 @@ def bay(xa, xb, side, window=True):
         (rounded_rect(cx, cz, 0.88, 1.28, 0.36, n=N), 0.27),
         (rounded_rect(cx, cz, 0.76, 1.08, 0.31, n=N), 0.44),
     ]
-    for (ra, da), (rb, db) in zip(rings, rings[1:]):
+    # (Its light on one piece, laid out as it is seen from the cabin, drawn
+    # in toward the middle a little further than it is.)
+    whole = new_laid()
+    flat = [rounded_rect(0, 0, w, h, r, n=N) for w, h, r in ((1.2, 1.74, 0.46), (0.96, 1.46, 0.39), (0.68, 1.12, 0.29), (0.4, 0.78, 0.18))]
+    for ring, ((ra, da), (rb, db)) in enumerate(zip(rings, rings[1:])):
         ya, yb = side * (WALL_Y + da), side * (WALL_Y + db)
         for i in range(m):
             j = (i + 1) % m
-            face([(ra[i][0], ya, ra[i][1]), (ra[j][0], ya, ra[j][1]), (rb[j][0], yb, rb[j][1]), (rb[i][0], yb, rb[i][1])], "bezel", toward=(cx, 0.0, cz))
+            pts = [(ra[i][0], ya, ra[i][1]), (ra[j][0], ya, ra[j][1]), (rb[j][0], yb, rb[j][1]), (rb[i][0], yb, rb[i][1])]
+            laid(face(pts, "bezel", toward=(cx, 0.0, cz)), whole, dict(zip(pts, (flat[ring][i], flat[ring][j], flat[ring + 1][j], flat[ring + 1][i]))))
     pane, depth = rings[-1]
     yp = side * (WALL_Y + depth)
     # The glass, and the shade down over it as far as it is.
@@ -252,7 +258,8 @@ def bay(xa, xb, side, window=True):
             if len(g) >= 3:
                 face([(x, yp, z) for x, z in g], mat, toward=(cx, 0.0, cz))
     if down > 0:
-        shade = clip_above(pane, zc, True)
+        # (As wide as the bezel is where it hangs, and a little into it.)
+        shade = clip_above(rounded_rect(cx, cz, 0.8, 1.135, 0.325, n=N), zc, True)
         ys = side * (WALL_Y + depth - 0.03)
         if len(shade) >= 3:
             face([(x, ys, z) for x, z in shade], "shade", toward=(cx, 0.0, cz))
@@ -409,55 +416,65 @@ def seat_frame(x, y, facing, recline):
     return R, P, tilt, B
 
 
+# (A pan's shape across, its sides stuffed over the middle.)
+PAN = [(-1.0, -0.2), (-0.98, -0.06), (-0.86, 0.02), (-0.68, 0.0), (-0.3, -0.01), (0.3, -0.01), (0.68, 0.0), (0.86, 0.02), (0.98, -0.06), (1.0, -0.2)]
+
+
+def arm(P, v, w, z, u0, u1, mat):
+    """An arm's pad, leather, its front rolled over."""
+    h = 0.09
+    sec = [(-1, -0.7), (-1, 0.35), (-0.62, 0.95), (0, 1.08), (0.62, 0.95), (1, 0.35), (1, -0.7), (0, -0.9)]
+    loft([[P(u, v + a * w * k, z + drop + b * h * k) for a, b in sec] for u, drop, k in ((u0, -0.03, 0.8), (u0 + 0.1, 0.0, 1.0), ((u0 + u1) / 2, 0.0, 1.0), (u1 - 0.12, 0.0, 1.0), (u1 - 0.03, -0.02, 0.92), (u1, -0.08, 0.6))], mat)
+
+
 def club_seat(x, y, facing):
-    """A club seat: a big recliner in dark brown leather, every part of it
-    stuffed full - its pan, its back in two cushions and a pillow of a
-    headrest, its arms wide and padded; its dark shell behind, a belt
-    strapped round it."""
+    """A club seat, as on the road-trip film: a big recliner in oxblood
+    leather, stuffed full - its back in three rolls between its sides, its
+    head a fat roll sewn down in ribs, its arms wide and padded; a dark
+    shell behind, a belt strapped round it."""
     R, P, tilt, B = seat_frame(x, y, facing, 15.0)
-    box(P(-0.05, 0, 0.6), (1.5, 1.5, 0.96), "clubDark", rot=R, bevel=0.06, segments=2)
-    box(P(0.12, 0, 1.33), (1.6, 1.42, 0.52), "club", rot=R, bevel=0.2, segments=4)
-    # (The pan's front roll.)
-    box(P(0.85, 0, 1.2), (0.26, 1.4, 0.5), "club", rot=R, bevel=0.12, segments=3)
-    box(B(-0.14, 0, 0.72), (0.56, 1.42, 1.28), "club", rot=tilt, bevel=0.22, segments=6)
-    box(B(-0.17, 0, 1.86), (0.5, 1.42, 1.08), "club", rot=tilt, bevel=0.22, segments=6)
-    box(B(-0.02, 0, 2.56), (0.38, 1.16, 0.52), "club", rot=tilt, bevel=0.18, segments=6)
-    box(B(-0.48, 0, 1.3), (0.16, 1.54, 2.75), "clubDark", rot=tilt, bevel=0.07, segments=2)
+    box(P(-0.05, 0, 0.6), (1.5, 1.5, 0.96), "clubDark", rot=R, bevel=0.06, segments=1)
+    W = 0.72
+    seat_pan(P, W, [(-0.68, 1.56, -0.4), (-0.3, 1.57, -0.46), (0.1, 1.6, -0.5), (0.5, 1.6, -0.5), (0.52, 1.575, -0.5), (0.72, 1.59, -0.5), (0.9, 1.55, -0.46), (0.99, 1.45, -0.36), (1.0, 1.25, -0.15)], PAN, "club")
+    front = [(-1.0, -0.2), (-0.99, 0.02), (-0.86, 0.11), (-0.68, 0.06), (-0.62, 0.0), (0.0, 0.03), (0.62, 0.0), (0.68, 0.06), (0.86, 0.11), (0.99, 0.02), (1.0, -0.2)]
+    rows = [(0.0, -0.05, 0.98, 0.34, 1), (0.25, 0.05, 1.0, 0.38, 1), (0.55, 0.05, 1.0, 0.4, 1), (0.74, -0.02, 1.0, 0.4, 1), (0.95, 0.04, 1.0, 0.4, 1), (1.22, 0.03, 1.0, 0.4, 1), (1.42, -0.04, 1.0, 0.4, 1), (1.62, 0.02, 1.0, 0.4, 1), (1.88, 0.0, 1.0, 0.4, 0.9), (2.04, -0.08, 0.99, 0.36, 0.8)]
+    seat_back(B, W, rows, front, "club")
+    head = [(-1.0, -0.12), (-0.98, 0.02), (-0.8, 0.07), (-0.62, 0.05), (-0.58, 0.02), (-0.3, 0.07), (0.0, 0.03), (0.3, 0.07), (0.58, 0.02), (0.62, 0.05), (0.8, 0.07), (0.98, 0.02), (1.0, -0.12)]
+    seat_back(B, W, [(2.02, -0.08, 0.92, 0.3, 0.5), (2.12, 0.06, 1.0, 0.42, 1), (2.36, 0.1, 1.0, 0.46, 1), (2.6, 0.07, 1.0, 0.44, 1), (2.78, -0.03, 0.95, 0.34, 0.8), (2.86, -0.14, 0.86, 0.16, 0.5)], head, "club")
+    box(B(-0.48, 0, 1.25), (0.16, 1.5, 2.6), "clubDark", rot=tilt, bevel=0.07, segments=1)
     # (The belt round its back, as on the film.)
-    box(B(-0.3, 0, 2.18), (0.62, 1.58, 0.12), "strap", rot=tilt)
+    box(B(-0.24, 0, 2.0), (0.68, 1.5, 0.11), "strap", rot=tilt)
     for v in (-0.89, 0.89):
-        box(P(-0.02, v, 1.12), (1.68, 0.3, 1.78), "club", rot=R, bevel=0.1, segments=3)
-    ring(P(0.55, 0.89, 2.015), 0.065, 0.095, "metal", normal=(0, 0, 1))
-    ring(P(0.55, 0.89, 2.02), 0.0, 0.065, "black", normal=(0, 0, 1))
+        box(P(-0.02, v, 1.03), (1.62, 0.28, 1.6), "club", rot=R, bevel=0.07, segments=1)
+        arm(P, v, 0.18, 1.91, -0.86, 0.86, "club")
+    ring(P(0.55, 0.89, 2.012), 0.065, 0.095, "metal", n=14, normal=(0, 0, 1))
+    ring(P(0.55, 0.89, 2.016), 0.0, 0.065, "black", n=12, normal=(0, 0, 1))
     box(P(-0.05, 0, 0.05), (1.4, 1.2, 0.1), "metal", rot=R)
     SEATS.append({"x": x, "y": y, "z": 1.58, "facing": facing, "kind": "club"})
 
 
 def row_seat(x, y, facing):
     """A first-class seat in the rows: blue leather, the middle of its back
-    and headrest a lighter blue-gray, its headrest's wings; arms with gray
-    sides and leather pads; its gray shell behind with a pocket in it."""
+    a lighter blue-gray sewn across in rolls, its headrest a fat roll wider
+    than its neck, its ends turned in; arms with gray sides and leather
+    pads; its gray shell behind with a pocket in it."""
     R, P, tilt, B = seat_frame(x, y, facing, 13.0)
-    box(P(-0.02, 0, 0.62), (1.5, 1.44, 0.98), "shell", rot=R, bevel=0.05, segments=2)
-    box(P(0.12, 0, 1.33), (1.52, 1.42, 0.5), "row", rot=R, bevel=0.15, segments=4)
-    box(B(-0.2, 0, 1.22), (0.44, 1.48, 2.52), "row", rot=tilt, bevel=0.15, segments=4)
-    # The lighter middle, a little proud of the back.
-    box(B(0.03, 0, 1.05), (0.06, 0.82, 1.7), "rowPanel", rot=tilt, bevel=0.025, segments=2)
-    # The headrest, its wings.
-    box(B(0.02, 0, 2.3), (0.16, 1.24, 0.6), "row", rot=tilt, bevel=0.07, segments=3)
-    box(B(0.1, 0, 2.3), (0.04, 0.72, 0.46), "rowPanel", rot=tilt, bevel=0.015, segments=1)
-    for v in (-0.6, 0.6):
-        box(B(0.1, v, 2.3), (0.16, 0.12, 0.56), "row", rot=tilt @ Matrix.Rotation(math.radians(-18 if v > 0 else 18), 3, "Z"), bevel=0.05, segments=2)
-    # Its back behind, leather too - the lighter panel down it, and the
-    # pocket low in it.
-    box(B(-0.46, 0, 1.2), (0.12, 1.54, 2.5), "rowBack", rot=tilt, bevel=0.05, segments=2)
-    box(B(-0.53, 0, 1.45), (0.03, 0.92, 1.5), "rowPanel", rot=tilt, bevel=0.012, segments=1)
-    box(B(-0.55, 0, 0.55), (0.05, 1.1, 0.6), "shell", rot=tilt, bevel=0.02, segments=1)
+    box(P(-0.02, 0, 0.62), (1.5, 1.44, 0.98), "shell", rot=R, bevel=0.05, segments=1)
+    W = 0.72
+    seat_pan(P, W, [(-0.66, 1.56, -0.4), (-0.25, 1.57, -0.46), (0.15, 1.6, -0.48), (0.46, 1.6, -0.48), (0.48, 1.575, -0.48), (0.68, 1.59, -0.48), (0.84, 1.55, -0.42), (0.92, 1.45, -0.3), (0.93, 1.3, -0.14)], PAN, "row")
+    front = [(-1.0, -0.16), (-0.98, 0.02), (-0.84, 0.09), (-0.62, 0.04), (-0.58, 0.0), (0.0, 0.0), (0.58, 0.0), (0.62, 0.04), (0.84, 0.09), (0.98, 0.02), (1.0, -0.16)]
+    rows = [(0.0, -0.04, 0.98, 0.32, 1), (0.2, 0.035, 1.0, 0.36, 1), (0.42, -0.01, 1.0, 0.38, 1), (0.65, 0.05, 1.0, 0.38, 1), (0.88, 0.0, 1.0, 0.38, 1), (1.12, 0.045, 1.0, 0.38, 1), (1.36, -0.01, 1.0, 0.38, 1), (1.6, 0.03, 0.98, 0.36, 1), (1.84, -0.03, 0.95, 0.34, 0.9), (2.0, -0.1, 0.9, 0.28, 0.7)]
+    seat_back(B, W, rows, front, "row", mat_of=lambda k, i: "rowPanel" if (4 <= i <= 5 and k < 8) or (i in (11, 12) and 1 <= k < 7) else "row" if i < 10 else "rowBack")
+    head = [(-1.0, -0.06), (-0.99, 0.13), (-0.84, 0.14), (-0.64, 0.05), (-0.6, 0.03), (0.0, 0.03), (0.6, 0.03), (0.64, 0.05), (0.84, 0.14), (0.99, 0.13), (1.0, -0.06)]
+    seat_back(B, W, [(1.95, -0.08, 0.92, 0.26, 0.5), (2.05, 0.04, 1.02, 0.36, 1), (2.3, 0.08, 1.04, 0.4, 1), (2.52, 0.05, 1.03, 0.38, 1), (2.68, -0.05, 0.97, 0.28, 0.8), (2.75, -0.15, 0.88, 0.12, 0.5)], head, "row", mat_of=lambda k, i: "rowPanel" if 4 <= i <= 5 and 1 <= k < 3 else "row")
+    # (The pocket low in its back, its table folded up over that.)
+    box(B(-0.42, 0, 0.5), (0.05, 1.08, 0.62), "shell", rot=tilt, bevel=0.02, segments=1)
+    box(B(-0.43, 0, 1.12), (0.05, 0.98, 0.5), "shell", rot=tilt, bevel=0.03, segments=1)
     for v in (-0.88, 0.88):
-        box(P(0.02, v, 1.05), (1.58, 0.26, 1.86), "console", rot=R, bevel=0.05, segments=2)
-        box(P(0.02, v, 2.03), (1.5, 0.3, 0.14), "row", rot=R, bevel=0.05, segments=2)
-    ring(P(0.55, 0.88, 2.105), 0.065, 0.095, "metal", normal=(0, 0, 1))
-    ring(P(0.55, 0.88, 2.11), 0.0, 0.065, "black", normal=(0, 0, 1))
+        box(P(0.02, v, 1.05), (1.58, 0.24, 1.86), "console", rot=R, bevel=0.05, segments=1)
+        arm(P, v, 0.155, 2.02, -0.76, 0.82, "row")
+    ring(P(0.55, 0.88, 2.122), 0.065, 0.095, "metal", n=14, normal=(0, 0, 1))
+    ring(P(0.55, 0.88, 2.126), 0.0, 0.065, "black", n=12, normal=(0, 0, 1))
     box(P(-0.02, 0, 0.05), (1.5, 1.2, 0.1), "metal", rot=R)
     SEATS.append({"x": x, "y": y, "z": 1.58, "facing": facing, "kind": "row"})
 
@@ -472,23 +489,26 @@ def table(x0, x1, y0, y1):
     box((xc, yc, 2.33), (x1 - x0 - 0.1, y1 - y0 - 0.1, 0.1), "black", bevel=0.02, segments=1)
     box((xc, yc, 1.15), (0.3, 0.3, 2.2), "metal", bevel=0.03, segments=2)
     box((xc, yc, 0.04), (1.0, 1.4, 0.08), "metal", bevel=0.02, segments=2)
-    # The cloth: over its top, down round its edges, a little out at the
-    # hem.
+    # The cloth: over its top, down round its edges, in folds, the more at
+    # its corners.
     box((xc, yc, TOP - 0.035), (x1 - x0 + 0.04, y1 - y0 + 0.04, 0.07), "cloth", bevel=0.03, segments=2)
-    drop, out = 0.62, 0.07
+    drop, out = 0.62, 0.05
+    edge = []
     a = [(x0 - 0.02, y0 - 0.02), (x1 + 0.02, y0 - 0.02), (x1 + 0.02, y1 + 0.02), (x0 - 0.02, y1 + 0.02)]
     for i in range(4):
         (ax, ay), (bx, by) = a[i], a[(i + 1) % 4]
-        nx, ny = (by - ay), -(bx - ax)
-        ln = math.hypot(nx, ny)
-        nx, ny = nx / ln, ny / ln
-        # (Facing out of the table.)
-        if nx * (ax - xc) + ny * (ay - yc) < 0:
-            nx, ny = -nx, -ny
-        z0, z1 = TOP - 0.07, TOP - 0.07 - drop
-        q = [(ax, ay, z0), (bx, by, z0), (bx + nx * out, by + ny * out, z1), (ax + nx * out, ay + ny * out, z1)]
-        face(q, "cloth", normal=(nx, ny, 0.2))
-        face(list(reversed([(p[0] - nx * 0.03, p[1] - ny * 0.03, p[2]) for p in q])), "cloth", normal=(-nx, -ny, 0))
+        ln = math.hypot(bx - ax, by - ay)
+        nx, ny = (by - ay) / ln, -(bx - ax) / ln
+        n = round(ln / 0.16)
+        for k in range(n):
+            t = k / n
+            c = abs(2 * t - 1) ** 4
+            fold = 0.035 * math.sin(k * 1.9 + i) + 0.02 * math.sin(k * 0.8 + 2 * i) + 0.12 * c
+            edge.append((ax + (bx - ax) * t, ay + (by - ay) * t, nx, ny, fold, 0.05 * math.sin(k * 0.7 + i) + 0.1 * c))
+    rings = [[(px + nx * f * k * 0.9 + nx * out * k, py + ny * f * k * 0.9 + ny * out * k, TOP - 0.05 - (drop + low) * k) for px, py, nx, ny, f, low in edge] for k in (0.0, 0.35, 0.7, 1.0)]
+    loft(rings, "cloth", caps=(False, False))
+    for f in loft([[(p[0] + (xc - p[0]) * 0.012, p[1] + (yc - p[1]) * 0.012, p[2]) for p in r_] for r_ in rings], "cloth", caps=(False, False)):
+        f.normal_flip()
 
 
 def window_end(y0, y1, side):
@@ -586,8 +606,9 @@ def coaches(x0, x1, y0, y1, side):
 def pillow(x, y, facing):
     """A white pillow left on a seat, against its back, a blanket folded on
     the pan."""
-    box((x + facing * -0.25, y, 1.86), (0.38, 1.1, 0.62), "pillow", rot=Matrix.Rotation(math.radians(-facing * 14), 3, "Y"), bevel=0.16, segments=3)
-    box((x + facing * 0.3, y + 0.1, 1.64), (0.7, 0.95, 0.12), "blanket", bevel=0.05, segments=2)
+    R = Matrix.Rotation(math.radians(-facing * 16), 3, "Y")
+    pad((x + facing * -0.27, y, 1.95), (1.15, 0.72, 0.16), "pillow", rot=facing_(R @ Vector((facing, 0, 0)), R @ Vector((0, 0, 1))), r=0.16, puff=0.13, corner=4, back=True)
+    folded((x + facing * 0.3, y + 0.1, 1.71), (0.95, 0.7, 0.22), "blanket", rot=Matrix.Rotation(math.pi / 2 if facing < 0 else -math.pi / 2, 3, "Z"), folds=2)
 
 
 def bag(x, y, facing):
@@ -772,4 +793,5 @@ SEAT_KINDS = ["row", "club", "pillow", "bag"]
 ANCHORS = [FRONT, PART, END, WALL_Y, 2.86, 6.3]
 if EXPORT:
     spots = [{"x": st["x"], "y": st["y"], "z": st["z"], "angle": 0.0 if st["facing"] > 0 else math.pi, "kind": st["kind"]} for st in SEATS]
-    export_room(cabin, EXPORT, spots, SEAT_KINDS, ANCHORS, ghost_from=11)
+    # (The windows' bezels finer: their round is in a hand's width.)
+    export_room(cabin, EXPORT, spots, SEAT_KINDS, ANCHORS, ghost_from=11, fine=lambda c: 2.5 if abs(c.y) > WALL_Y + 0.02 and abs(c.z - WIN_C) < 1 else 1)

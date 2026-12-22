@@ -213,6 +213,12 @@ export type Settings = {
 	offW?: number;
 	offToW?: number;
 	offWpW?: number;
+	// (The man setting it to NBA screeners' pace on it, the man it is on to
+	// his place by it, and a man off the ball slowing as a mate's man is run
+	// into him: STAND_W, MAN_W, MEET_W if unsaid.)
+	standW?: number;
+	offManW?: number;
+	meetW?: number;
 	// (Each man told one way at a time - oneWay.ts; on if unsaid, 0 off.)
 	oneWay?: number;
 	// (A man coming off a screen off the ball looked to as NBA ones were -
@@ -252,6 +258,9 @@ export type Settings = {
 	// (How hard a mate off the ball is kept to moving off the man with it as
 	// NBA mates did - mateRoom.ts; MATE_W if unsaid, 0 off.)
 	mateW?: number;
+	// (How hard a mate is kept to going in behind the help as NBA ones did -
+	// behindHelp.ts; IN_W if unsaid, 0 off.)
+	behindW?: number;
 	// (And how the five are laid round him - FORM_ROOM if unsaid.)
 	formRoom?: number[][][];
 	// (What the offense runs, how often: engine.ts ACT_ODDS if unsaid.)

@@ -7,9 +7,11 @@ import type { Pt3 } from "./geometry.ts";
 import type { HeadSet, HeadSprite } from "./faces.ts";
 import type { Look } from "./figure.ts";
 import type { IntroCardInfo } from "./IntroCard.tsx";
+import type { Mood } from "./mood.ts";
 import type { Warmup } from "./pregame.ts";
 import type { Body } from "./poses.ts";
 import type { Moment, Venue } from "./scene.ts";
+import type { Sat } from "./seated.ts";
 
 // A SCENE WITH NO GAME, AUTHORED - a draft pick called up onto the stage
 // (see draftStage.ts): played by the court in place of the warm-ups, in the
@@ -27,6 +29,9 @@ export type Authored = {
 	clock?: (t: number) => number;
 	// Everyone in it at t.
 	moment: (t: number, bodyFor: (pid: number) => Body) => Moment;
+	// How somebody in it feels at t, as what really happened has it (see
+	// mood.ts; acting.ts for what shows of it) - nothing said, as any day.
+	mood?: (pid: number, t: number) => Mood | undefined;
 	// Where the camera looks at t, and from where - `close`: in close on a
 	// man, the building behind him out of focus.
 	aim: (
@@ -56,6 +61,9 @@ export type Authored = {
 	// their clothes - pids below any of theirs), and where each is at t.
 	cast?: CrewMember[];
 	castAt?: (t: number) => PlayerState[];
+	// The chair, if any, anybody sat at a spot is on: he is sat up on it, his
+	// hands on its table (see seated.ts).
+	seats?: (x: number, y: number) => Sat | undefined;
 	// Who of the cast the picture is about, with its players: their heads
 	// made first, and drawn with depth all at once with the players' (see
 	// faces.ts HeadSet).
