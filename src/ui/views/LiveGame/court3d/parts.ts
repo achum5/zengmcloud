@@ -60,8 +60,75 @@ type Ev = { type?: unknown; clipGap?: unknown; clipStart?: unknown };
 // a few trips apart are one piece, not two of a trip each. Nor does one
 // start with less than PIECE_LEFT on the period's clock: the last seconds
 // of a period go with what comes before them.
-const PIECE_MIN = 90;
+const PIECE_MIN = 48;
 const PIECE_LEFT = 30;
+
+// A LIVE JOIN. A game can go minutes without a trip to the line - a first
+// quarter six and more, and nothing of it to see till all of that was
+// staged. So a part can end too with the game going on: after any line
+// whose next is this long (s) or more after it on the game clock - a trip
+// up the floor with time in it, nothing but the ball brought up and the set
+// got going for the first of it. The part before goes on past its last line
+// into that trip (see throughLine), the part after starts at the line as
+// any does, and the two change over a few seconds into the trip (see the
+// director's joinAfter), every man where the play itself has him then:
+// both are brought there (see stepper.ts's Join), whatever each has done
+// with him before or does after - neither with anything of the other's to
+// go by, so each part is still the same part whatever was staged before it.
+export const LIVE_GAP = 13;
+// (The lines the part before goes on through: the trip, and what comes of
+// it - which the trip is laid out by.)
+const LIVE_LINES = 3;
+const BREAK_LINE = /^(endOfPeriod|period|overtime|gameOver)$/;
+const NO_LINE = new Set<unknown>([undefined, "stat", "timeouts", "init"]);
+const nextLine = (events: readonly (Ev | undefined)[], i: number): number => {
+	let j = i + 1;
+	while (
+		j < events.length &&
+		(NO_LINE.has(events[j]?.type) ||
+			(events[j] as { silent?: boolean } | undefined)?.silent)
+	) {
+		j += 1;
+	}
+	return j;
+};
+export const joinsLive = (
+	events: readonly (Ev | undefined)[],
+	i: number,
+): boolean => {
+	const e = events[i];
+	const n = events[nextLine(events, i)];
+	const a = clockOf(e);
+	const b = clockOf(n);
+	return (
+		a !== undefined &&
+		b !== undefined &&
+		a - b >= LIVE_GAP &&
+		!NO_LINE.has(e?.type) &&
+		e?.type !== "jumpBall" &&
+		!BREAK_LINE.test(String(e?.type)) &&
+		!BREAK_LINE.test(String(n?.type)) &&
+		!freeThrow(n)
+	);
+};
+// The last line a part's director goes through: its own last - or, joined
+// live by the next, on into the trip they change over in.
+export const throughLine = (
+	events: readonly (Ev | undefined)[],
+	part: CourtPart,
+): number => {
+	let to = part.to;
+	if (to < events.length - 1 && joinsLive(events, to)) {
+		for (let n = 0; n < LIVE_LINES; n++) {
+			const j = nextLine(events, to);
+			if (j >= events.length || BREAK_LINE.test(String(events[j]?.type))) {
+				break;
+			}
+			to = j;
+		}
+	}
+	return to;
+};
 
 // The game's pieces: each period through the break that ends it - the line
 // that starts the next period, the huddles - the next from the line after
@@ -95,7 +162,11 @@ export const partsOf = (events: readonly (Ev | undefined)[]): CourtPart[] => {
 			return;
 		}
 		began ??= c;
-		if (began - c >= PIECE_MIN && c >= PIECE_LEFT && sameCut(events, i)) {
+		if (
+			began - c >= PIECE_MIN &&
+			c >= PIECE_LEFT &&
+			(sameCut(events, i) || joinsLive(events, i))
+		) {
 			parts.push({ from, to: i });
 			from = i + 1;
 			began = c;
@@ -379,6 +450,30 @@ const endOf = (x: unknown, span: boolean): number | undefined => {
 	}
 	return startOf(x);
 };
+// WHAT WAS CUT AWAY PUT BACK, in its place in the list it was cut from - with
+// all that has been put down, or taken off, since (see trimBefore's `undo`).
+export type Undo = (() => void)[];
+const backIn = <T>(old: readonly T[], left: readonly T[], now: T[]): T[] => {
+	const kept = new Set(left);
+	const place = new Map(old.map((x, i): [T, number] => [x, i]));
+	const out: T[] = [];
+	let i = 0;
+	for (const x of now) {
+		const at = place.get(x) ?? old.length;
+		for (; i < at; i++) {
+			if (!kept.has(old[i]!)) {
+				out.push(old[i]!);
+			}
+		}
+		out.push(x);
+	}
+	for (; i < old.length; i++) {
+		if (!kept.has(old[i]!)) {
+			out.push(old[i]!);
+		}
+	}
+	return out;
+};
 // Still going on at `at`, or after it - or the last put down before it
 // (`last`): what the director looks back at as it goes on (the beat before,
 // a man's last run, who has the ball) is there as it was. (Nothing to go
@@ -418,18 +513,33 @@ const cutEachMan = <T>(list: T[], at: number): T[] => {
 	);
 };
 
-const cutTrack = (tr: Track, at: number, where: unknown): void => {
-	tr.moves = cutList(tr.moves, at);
-	tr.acts = cutList(tr.acts, at);
-	tr.arms = cutList(tr.arms, at);
-	tr.faces = cutList(tr.faces, at);
-	tr.looks = cutList(tr.looks, at);
-	tr.shown = cutList(tr.shown, at);
-	if (tr.nudges) {
-		tr.nudges = cutList(tr.nudges, at);
-	}
-	if (tr.sep) {
-		tr.sep = cutList(tr.sep, at);
+const cutTrack = (
+	tr: Track,
+	at: number,
+	where: unknown,
+	undo: Undo | undefined,
+): void => {
+	const { start } = tr;
+	undo?.push(() => {
+		tr.start = start;
+	});
+	const cut = <K extends (typeof HIS_LISTS)[number]>(key: K) => {
+		const list = tr[key] as unknown[] | undefined;
+		if (!list) {
+			return;
+		}
+		const left = cutList(list, at);
+		undo?.push(() => {
+			tr[key] = backIn(
+				list,
+				left,
+				(tr[key] as unknown[] | undefined) ?? [],
+			) as Track[K];
+		});
+		tr[key] = left.slice() as Track[K];
+	};
+	for (const key of HIS_LISTS) {
+		cut(key);
 	}
 	// (Before the first of his runs kept, where it starts from.)
 	const first = tr.moves[0]?.from;
@@ -438,6 +548,16 @@ const cutTrack = (tr: Track, at: number, where: unknown): void => {
 		tr.start = { x: p.x, y: p.y };
 	}
 };
+const HIS_LISTS = [
+	"moves",
+	"acts",
+	"arms",
+	"faces",
+	"looks",
+	"shown",
+	"nudges",
+	"sep",
+] as const;
 
 // The fields met that neither list names (see parts.test.ts).
 export const unsorted = new Set<string>();
@@ -446,9 +566,12 @@ export const unsorted = new Set<string>();
 // moment it stood at then) cut back to what the part takes up. Said back,
 // for each man: when what it kept of his runs is over (at `at` at the
 // latest) - from when on his are the part's own (see mergeCourt).
+// (`undo`: how to put all of it back, the lines gone through since on the
+// end of it - for the part before, gone on past its end: see A LIVE JOIN.)
 export const trimBefore = (
 	director: object,
 	at: number,
+	undo?: Undo,
 ): Map<number, number> => {
 	const own = new Map<number, number>();
 	const d = director as Record<string, unknown>;
@@ -472,11 +595,14 @@ export const trimBefore = (
 		}
 		const v = d[key];
 		if (DROPPED.has(key)) {
+			undo?.push(() => {
+				d[key] ??= v;
+			});
 			d[key] = undefined;
 		} else if (key === "tracks" && v instanceof Map) {
 			const pos = d.pos instanceof Map ? d.pos : undefined;
 			for (const [pid, tr] of v as Map<number, Track>) {
-				cutTrack(tr, at, pos?.get(pid));
+				cutTrack(tr, at, pos?.get(pid), undo);
 				let over = -Infinity;
 				for (const m of tr.moves) {
 					over = Math.max(over, m.t1);
@@ -484,13 +610,21 @@ export const trimBefore = (
 				own.set(pid, Math.max(brk, Math.min(at, over)));
 			}
 		} else if (Array.isArray(v)) {
-			d[key] = EACH_MAN.has(key)
+			const left = EACH_MAN.has(key)
 				? cutEachMan(v, at)
 				: cutList(v, at, SPANS.has(key));
+			undo?.push(() => {
+				d[key] = backIn(v, left, d[key] as unknown[]);
+			});
+			d[key] = left.slice();
 		} else if (v instanceof Map) {
 			for (const [k, list] of v) {
 				if (Array.isArray(list)) {
-					v.set(k, cutList(list, at, SPANS.has(key)));
+					const left = cutList(list, at, SPANS.has(key));
+					undo?.push(() => {
+						v.set(k, backIn(list, left, (v.get(k) as unknown[]) ?? []));
+					});
+					v.set(k, left.slice());
 				}
 			}
 		}
@@ -513,6 +647,9 @@ export type Staged = CourtTimeline & {
 	// Which staging it is (see stageCourt.ts): the same, each part on, for
 	// the game so far.
 	staging?: number;
+	// A part joined live (see joinsLive): `from` a few seconds into the trip
+	// its first line starts, every man there where the play has him.
+	live?: true;
 	// A part: from when on each man's is its own (see trimBefore) - what it
 	// lays for its own first lines can go back into the break before it (a
 	// sub's walk to the table, the men up out of the huddles), what came
@@ -734,6 +871,7 @@ const joinTrack = (
 	b: Track | undefined,
 	own: number,
 	at: number,
+	live: boolean,
 ): { tr: Track; since: number } => {
 	if (!a || !b) {
 		const t = (a ?? b)!;
@@ -752,7 +890,7 @@ const joinTrack = (
 	}
 	const c = Math.min(own, at);
 	// (His runs from where they meet - see runsJoinAt.)
-	const cr = runsJoinAt(a, b, c);
+	const cr = live ? c : runsJoinAt(a, b, c);
 	// (His runs packed, as a staged game's are - or as either side has them,
 	// laid on the page: see runs.ts's bothPacked.)
 	const both = bothPacked(a, b);
@@ -775,18 +913,21 @@ const joinTrack = (
 	// and for a while - so from the first either side has still going on
 	// then, the part's. From the join on he is as the part has him, the
 	// part staged on its own (a clip of it - see stageCourt's lines) or on
-	// the end of the game so far.)
-	const aside = Math.min(
-		c,
-		...[a.nudges, b.nudges].flatMap((list) =>
-			(list ?? []).filter((n) => n.t1 > c).map((n) => n.t0),
-		),
-		...[a.sep, b.sep].flatMap((list) =>
-			(list ?? [])
-				.filter((x) => x.t0 + (x.dx.length - 1) * SEP_MS > c)
-				.map((x) => x.t0),
-		),
-	);
+	// the end of the game so far. Joined live, each ends and begins there:
+	// see stepper.ts's meetAtJoins.)
+	const aside = live
+		? c
+		: Math.min(
+				c,
+				...[a.nudges, b.nudges].flatMap((list) =>
+					(list ?? []).filter((n) => n.t1 > c).map((n) => n.t0),
+				),
+				...[a.sep, b.sep].flatMap((list) =>
+					(list ?? [])
+						.filter((x) => x.t0 + (x.dx.length - 1) * SEP_MS > c)
+						.map((x) => x.t0),
+				),
+			);
 	if (a.nudges || b.nudges) {
 		tr.nudges = joined(a.nudges, b.nudges, aside);
 	}
@@ -830,6 +971,14 @@ const joinTrack = (
 	return { tr, since };
 };
 
+// The lines: the game so far's own, then the part's - a line's lead-in
+// before the join it is the first of (see A LIVE JOIN) with the rest of it.
+const joinedBeats = (a: Beat[], b: Beat[], at: number): Beat[] => {
+	const out = before(a, at);
+	const last = out.at(-1)?.i ?? -Infinity;
+	return [...out, ...b.filter((x) => x.i > last)];
+};
+
 // Who checks in in the break before it, the part has (see ownFrom): the game
 // so far's, and any of the part's it hasn't.
 const joinedCheckIns = (
@@ -866,6 +1015,9 @@ const joinedChairs = (
 	return [...out, ...from(b, at)];
 };
 
+// (Joined live, this long (ms) before it: a foot already on its way then to
+// where the part after has it down - see evaluate.ts's onOver.)
+const LIVE_STEP = 600;
 export const mergeCourt = (a: Staged, b: Staged): Staged => {
 	const at = b.from ?? a.end;
 	const tracks = new Map<number, Track>();
@@ -876,12 +1028,13 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 			b.tracks.get(pid),
 			b.ownFrom?.get(pid) ?? at,
 			at,
+			b.live === true,
 		);
 		tracks.set(pid, j.tr);
 		since = Math.min(since, j.since);
 	}
 	const checkIns = joinedCheckIns(a.checkIns ?? [], b.checkIns ?? [], at);
-	since = Math.min(since, checkIns.since, at);
+	since = Math.min(since, checkIns.since, b.live ? at - LIVE_STEP : at);
 	const out: Staged = {
 		...a,
 		tracks,
@@ -906,7 +1059,7 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 			: {}),
 		ball: joinedBall(a.ball, b.ball, at),
 		fx: joined(a.fx, b.fx, at),
-		beats: joined(a.beats, b.beats, at),
+		beats: joinedBeats(a.beats, b.beats, at),
 		poss: joined(a.poss, b.poss, at),
 		cuts: joined(a.cuts, b.cuts, at),
 		clips: joined(a.clips, b.clips, at),
@@ -929,6 +1082,17 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 		screens: joined(a.screens, b.screens, at),
 		end: Math.max(at, b.end),
 	};
+	if (a.liveJoins || b.liveJoins) {
+		out.liveJoins = {
+			from: a.liveJoins?.from,
+			to: b.liveJoins?.to,
+			at: [
+				...(a.liveJoins?.at ?? []),
+				...(b.live ? [at] : []),
+				...(b.liveJoins?.at ?? []),
+			],
+		};
+	}
 	if (b.interview) {
 		out.interview = b.interview;
 	}

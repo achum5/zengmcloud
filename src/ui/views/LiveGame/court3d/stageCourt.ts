@@ -819,6 +819,8 @@ const run = async (
 		// where its builder has none of its own - the last one's, as he was
 		// told at the end of it. See director.ts's HANDED ON.)
 		let goOn: HandOn | undefined;
+		// (And its own, told the moment its lines are gone through.)
+		let handOn: HandOn | undefined;
 		const ask = (stepped: boolean | undefined) => {
 			let told!: (s: Starts | undefined) => void;
 			starts = new Promise((resolve) => {
@@ -856,6 +858,7 @@ const run = async (
 					: (value) => {
 							const h = (value as { goOn?: HandOn } | undefined)?.goOn;
 							if (h) {
+								handOn = h;
 								goneOnTo(h);
 								sideBySide();
 							}
@@ -918,9 +921,9 @@ const run = async (
 				stop?.();
 			}
 		}
-		// (Its director as he stands at its end, taken off it - see HANDED
-		// ON - and how its own came to it.)
-		const handOn = tl.handOn;
+		// (Its director as he stands at its end, taken off it if it came with
+		// it - see HANDED ON - and how its own came to it.)
+		handOn = tl.handOn ?? handOn;
 		const goneOn = tl.goneOn;
 		delete tl.handOn;
 		delete tl.goneOn;

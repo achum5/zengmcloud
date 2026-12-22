@@ -125,6 +125,21 @@ describe("writeBug, for a league's own bug", () => {
 		assert.strictEqual(bonus[1].style.visibility, "hidden");
 	});
 
+	test("fouls as strokes, nothing said at none", () => {
+		const fouls: [ReturnType<typeof el>, ReturnType<typeof el>] = [
+			el({ fmt: "FLS {tally}", limit: "PENALTY" }),
+			el({ fmt: "FLS {tally}", limit: "PENALTY" }),
+		];
+		const refs = refsOf({ fouls });
+		writeBug(
+			refs,
+			bugShown(),
+			now({ fouls: ["FOULS 3", "FOULS 0"], counts: [3, 0] }),
+		);
+		assert.strictEqual(fouls[0].textContent, "FLS III");
+		assert.strictEqual(fouls[1].textContent, "");
+	});
+
 	test("fouls moved over for the bonus mark, and back", () => {
 		const fouls: [ReturnType<typeof el>, ReturnType<typeof el>] = [
 			el({ fmt: "FOULS: {n}", bonusShift: "-11cqw" }),

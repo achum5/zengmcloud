@@ -89,7 +89,9 @@ export const stagedAs = (tl: CourtTimeline & { opening?: number }): string => {
 		h = Math.imul(h, 0x01000193);
 	};
 	const to = tl.opening ?? Infinity;
-	const beats = tl.beats.filter((b) => b.preStart < to);
+	// (Its own lines: the next part's first, joined live, begins before it
+	// ends - see parts.ts, A LIVE JOIN.)
+	const beats = tl.beats.filter((b) => b.preStart < to && b.end <= to + 1);
 	add(beats.length);
 	add(Math.min(tl.end, to) / 100);
 	for (const b of beats) {
@@ -108,11 +110,12 @@ export const stagedAs = (tl: CourtTimeline & { opening?: number }): string => {
 
 // AND EVERY PART OF IT, AS FAR AS IT IS STAGED - the same game from the
 // tip to the end, not only its first part: each part's plays' moments and
-// every man's runs through them (to a tenth of a foot), up to the end of
-// its last play - not on into the break after it, which the next part lays
-// too, once it is in (see parts.ts trimBefore): through the break, a part
-// said one thing while it was the last in and another once the next was on
-// the end of it, and a court a part behind the other was told it was
+// every man's runs through them (to a tenth of a foot), from its first play
+// to its last but one. Not from the last play of the part before to its
+// first, or into its own last and on to the next's: each man's run there is
+// one part's or the other's, or the two joined, as the parts were put
+// together (see parts.ts joinTrack, runsJoinAt) - and a court that has only
+// one of the two, a part behind or staged from a part on, was told it was
 // showing another game.
 // Said with what it opened with and the build that staged it: two courts
 // that differ in a part both have are not showing the same game - and if
@@ -124,9 +127,9 @@ const partAs = (tl: CourtTimeline, part: CourtPart): string => {
 		h = Math.imul(h, 0x01000193);
 	};
 	const beats = tl.beats.filter((b) => b.i >= part.from && b.i <= part.to);
-	const t0 = beats[0]?.preStart ?? 0;
-	const t1 =
-		(beats.findLast((b) => !BREAK_BEAT.test(b.type)) ?? beats.at(-1))?.end ?? 0;
+	const t0 = beats[0]?.actionStart ?? 0;
+	const plays = beats.filter((b) => !BREAK_BEAT.test(b.type));
+	const t1 = (plays.at(-2) ?? beats.at(-1))?.actionStart ?? 0;
 	add(beats.length);
 	for (const b of beats) {
 		add(b.i);

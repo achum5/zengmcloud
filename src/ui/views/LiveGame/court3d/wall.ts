@@ -90,12 +90,14 @@ export type FloorSaid = { pic: CourtPicture; apron: string; own: boolean };
 export type CourtSays =
 	// THE SCORE BUG: its clocks, each side's fouls and the ball's mark, each
 	// frame drawn (see bugWriter.ts) - and no period on (FINAL, or between
-	// two), the last two minutes, the starting lineups' man being called
-	// (his place in the order, -1 none - and who he is, of which side, on
-	// a playoff game's big night or not), each as it changes.
+	// two), the last two minutes, the opening tip not won yet, the
+	// starting lineups' man being called (his place in the order, -1 none -
+	// and who he is, of which side, on a playoff game's big night or not),
+	// each as it changes.
 	| { k: "bug"; now: BugNow }
 	| { k: "ended"; on: boolean }
 	| { k: "late"; on: boolean }
+	| { k: "tip"; on: boolean }
 	| {
 			k: "intro";
 			call: number;

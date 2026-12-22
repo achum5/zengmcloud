@@ -1461,3 +1461,28 @@ export const paceAt = (cell: number, k: number, p: number): number => {
 // e ft/s past the band, e^(-w e^2/2gsig^2).)
 export const PACE_BAND = 1;
 export const PACE_W = 1;
+
+// A CATCHER WITH SOMEWHERE TO BE: the place among them (0..1) that gets him
+// `far` ft in the `n` tenths till his own pass is caught, or `p`, his draw, if
+// that is as quick. NBA passers came 7 ft nearer a man 28-40 ft off before a
+// pass 1.5 to 3 s after their catch, ours 5: held to a place drawn knowing
+// nothing of how far he was to go, a passer made two thirds of the way to
+// where he was to throw from, and threw it that much longer.
+const TOP_PLACE = QL.at(-1)!;
+export const paceToGo = (
+	cell: number,
+	p: number,
+	n: number,
+	far: number,
+): number => {
+	for (let q = p; q < TOP_PLACE; q += 0.05) {
+		let went = 0;
+		for (let k = 1; k <= n; k++) {
+			went += paceAt(cell, k, q) / 10;
+		}
+		if (went >= far) {
+			return q;
+		}
+	}
+	return Math.max(p, TOP_PLACE);
+};

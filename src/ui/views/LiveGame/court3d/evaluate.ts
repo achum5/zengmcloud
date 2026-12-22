@@ -30,6 +30,7 @@ import type {
 } from "./director.ts";
 import {
 	chestOn,
+	chestOut,
 	chestUp,
 	loadFromSamples,
 	pushOf,
@@ -851,6 +852,7 @@ type LenAt = {
 // staging tried and let go stayed till their turn in it came round: a few
 // megabytes more at the top of a part.)
 const MOVE_KEEP = 4096;
+const moveMemos: { forget: (k: Move) => void }[] = [];
 class MoveMemo<V> {
 	private readonly m = new WeakMap<Move, V>();
 	private readonly ring: (WeakRef<Move> | undefined)[] = [];
@@ -859,9 +861,19 @@ class MoveMemo<V> {
 	private readonly out: ((was: V) => void) | undefined;
 	constructor(out?: (was: V) => void) {
 		this.out = out;
+		moveMemos.push(this);
 	}
 	get(k: Move): V | undefined {
 		return this.m.get(k);
+	}
+	forget(k: Move): void {
+		if (this.out) {
+			const was = this.m.get(k);
+			if (was !== undefined) {
+				this.out(was);
+			}
+		}
+		this.m.delete(k);
 	}
 	set(k: Move, v: V): void {
 		const out = this.out;
@@ -1780,6 +1792,21 @@ const sepOf = (list: Sep[], t: number): boolean => {
 	catmullRom(dy, i, u);
 	offY = crAt;
 	return true;
+};
+// How far over all of these have him at t, written into `out`.
+export const asideTo = (
+	nudges: Track["nudges"],
+	sep: Sep[],
+	t: number,
+	out: Pt,
+): void => {
+	const nudged = nudgeOf(nudges, t);
+	out.x = nudged ? offX : 0;
+	out.y = nudged ? offY : 0;
+	if (sepOf(sep, t)) {
+		out.x += offX;
+		out.y += offY;
+	}
 };
 const keptOff = (list: Sep[], s: Spot, t: number): Spot => {
 	// (Its own: nudgedAt's, new for this - moved over, not copied.)
@@ -3888,6 +3915,16 @@ const forgetSteps = (tr: Track) => {
 	bareSteps.delete(tr);
 	tuckSteps.delete(tr);
 	tuckCurves.delete(tr);
+};
+// (All that is kept of each man's runs: see director.ts's KEPT OF HIS RUNS.)
+export const forgetRuns = (tracks: Iterable<Track>) => {
+	for (const tr of tracks) {
+		for (const mv of tr.moves) {
+			for (const memo of moveMemos) {
+				memo.forget(mv);
+			}
+		}
+	}
 };
 export const forgetTurns = (tracks: Iterable<Track>) => {
 	for (const tr of tracks) {
@@ -9867,13 +9904,22 @@ const footPlanOf = (tl: CourtTimeline, tr: Track): FootPlan | undefined => {
 	if (plan) {
 		return plan;
 	}
-	const start = runT0(tr, 0);
-	const end = runT1(tr, runCount(tr) - 1);
+	// (No further back, or on, than a part joined live is his: see
+	// CourtTimeline's liveJoins.)
+	const start = Math.max(runT0(tr, 0), tl.liveJoins?.from ?? -Infinity);
+	const end = Math.min(
+		runT1(tr, runCount(tr) - 1),
+		tl.liveJoins?.to ?? Infinity,
+	);
 	const on: [number, number][] = [];
 	tr.shown.forEach(([w, shown], k) => {
 		const a = Math.max(start, w);
 		const b = Math.min(end, tr.shown[k + 1]?.[0] ?? end);
-		if (shown && b > a) {
+		// (On over a live join: said again there, still on the floor.)
+		const last = on.at(-1);
+		if (last && last[1] === w && tl.liveJoins?.at.includes(w) && shown) {
+			last[1] = b;
+		} else if (shown && b > a) {
 			on.push([a, b]);
 		}
 	});
@@ -10089,9 +10135,35 @@ const keptSteps = (
 		return false;
 	}
 	const span = plan.spans[k]!;
-	const key = `${span.t0}|${span.t1}`;
-	for (const part of tl.keptSteps) {
-		const his = part.get(tr.pid);
+	const feet = keptIn(tl, tr.pid, span.t0, span.t1);
+	if (!feet) {
+		return false;
+	}
+	plan.plans[k] = { steps: [], feet, through: PLANNED, done: DONE };
+	plan.from[k] = span.t0;
+	plan.upTo[k] = Infinity;
+	(plan.kept ??= [])[k] = true;
+	// (The one asked for longest ago let go of - see READ_STRETCHES.)
+	const read = (plan.read ??= []);
+	read.push(k);
+	if (read.length > READ_STRETCHES) {
+		const old = read.shift()!;
+		plan.plans[old] = undefined;
+		plan.kept[old] = false;
+	}
+	return true;
+};
+// (Kept with whichever part it is of - or, going on over a live join, with
+// the parts either side of it: each its own to there, one after the other.)
+const keptIn = (
+	tl: CourtTimeline,
+	pid: number,
+	t0: number,
+	t1: number,
+): [FootStep[], FootStep[]] | undefined => {
+	const key = `${t0}|${t1}`;
+	for (const part of tl.keptSteps!) {
+		const his = part.get(pid);
 		const i = his?.at.get(key);
 		if (his && i !== undefined) {
 			const { a } = his;
@@ -10110,22 +10182,68 @@ const keptSteps = (
 			};
 			const R = Array.from({ length: a[i + 2]! }, () => step(0));
 			const L = Array.from({ length: a[i + 3]! }, () => step(1));
-			plan.plans[k] = { steps: [], feet: [R, L], through: PLANNED, done: DONE };
-			plan.from[k] = span.t0;
-			plan.upTo[k] = Infinity;
-			(plan.kept ??= [])[k] = true;
-			// (The one asked for longest ago let go of - see READ_STRETCHES.)
-			const read = (plan.read ??= []);
-			read.push(k);
-			if (read.length > READ_STRETCHES) {
-				const old = read.shift()!;
-				plan.plans[old] = undefined;
-				plan.kept[old] = false;
-			}
-			return true;
+			return [R, L];
 		}
 	}
-	return false;
+	const at = tl.liveJoins?.at.findLast((x) => x > t0 && x < t1);
+	const before = at === undefined ? undefined : keptIn(tl, pid, t0, at);
+	const after = before && keptIn(tl, pid, at!, t1);
+	return (
+		after && [
+			onOver(before[0], after[0], at!, 0),
+			onOver(before[1], after[1], at!, ON_OVER),
+		]
+	);
+};
+// A FOOT ON OVER A LIVE JOIN. Each part has planned his steps by itself -
+// the one up to it, the other from it on, as if he began there. So down
+// where the one last put it, it comes up for the first of the other's he
+// has time to swing it through to - and, stood there, steps over to where
+// the other has it down as it begins: his right foot first, his left so
+// long (ms) after it.
+const ON_OVER = 240;
+const ON_OVER_SWING = 220;
+// (No quicker through the air than this, nor down for less.)
+const ON_OVER_LEAST = 140;
+const onOver = (
+	before: FootStep[],
+	after: FootStep[],
+	at: number,
+	wait: number,
+): FootStep[] => {
+	const out = before.filter((s) => s.t0 <= at);
+	const last = out.at(-1);
+	if (!last) {
+		return after;
+	}
+	// (The soonest it can be down again.)
+	const soonest = Math.max(
+		last.t0 + 2 * ON_OVER_LEAST,
+		Math.min(last.t1, at) + ON_OVER_LEAST,
+	);
+	const next: FootStep[] = [];
+	for (const s of after) {
+		if (next.length > 0 || s.t0 >= soonest) {
+			next.push(s);
+			continue;
+		}
+		const down = Math.max(soonest, at + ON_OVER_SWING + wait);
+		if (s.t1 - down >= ON_OVER_LEAST) {
+			next.push({ ...s, t0: down });
+		}
+	}
+	const first = next[0];
+	if (!first) {
+		return out;
+	}
+	out[out.length - 1] = {
+		...last,
+		t1: Math.min(
+			last.t1,
+			Math.max(last.t0 + ON_OVER_LEAST, first.t0 - ON_OVER_SWING),
+		),
+	};
+	return [...out, ...next];
 };
 const KEPT_STEP = 5;
 // (A man's stretches as kept - see KeptSteps - and where each is in them.)
@@ -14344,7 +14462,7 @@ const swayOf = (feet: PlayerState["feet"]): number => {
 // after.
 const BALL_ACTS =
 	/^(block|tip|catch|board|rebound|snatch|pickup|pass|hack|reach|poke|strip|heave|shoot|setShot|layup|dunk|hook|floater|fade|scoop|finger|reverse|euro|power|windmill|tomahawk|dap|highFive|reachFive|lowFive|waitFive|chestBump|helpUp)/;
-const BALL_EASE = 150;
+const BALL_EASE = 260;
 const ballFree = (tr: Track, t: number): number => {
 	const k = lastT0(tr.acts, t + BALL_EASE);
 	let w = 1;
@@ -14945,13 +15063,14 @@ const poseFor = (st: PlayerState): Pose => {
 		const [ahead, aside] = st.over ?? NOT_OVER;
 		const [on, by, k] = st.chest ?? NOT_OVER;
 		const sway = k > 0 ? swayOf(st.feet) * k : 0;
+		// (His chest where the load on him has it, not where `drive` and
+		// `bank` would: those his arms, his knees and his shoulders' turn.)
+		const lean = p.lean - k * driveLean(drive);
 		p = {
 			...p,
 			pitch: p.pitch + ahead,
 			roll: p.roll + aside + SWAY_HIPS * sway,
-			// (His chest where the load on him has it, not where `drive` and
-			// `bank` would: those his arms, his knees and his shoulders' turn.)
-			lean: p.lean + on - k * driveLean(drive),
+			lean: lean + chestOut(lean + p.pitch + ahead, on),
 			tilt: p.tilt + by + (SWAY - SWAY_HIPS) * sway - k * BANK_TILT * bank,
 		};
 	}
@@ -17777,13 +17896,18 @@ export const arenaShotAt = (
 };
 
 // Every moment the picture cuts: the director's cuts, and into and out of
-// each look round the building.
+// each look round the building - but not out of the opening tip's: play is
+// on by then, and goes on through it, the picture cut straight to the
+// game's own camera (see courtFrames.ts).
 const camCuts = new WeakMap<CourtTimeline, number[]>();
 export const cameraCuts = (tl: CourtTimeline): number[] => {
 	let out = camCuts.get(tl);
 	if (!out) {
 		out = [
-			...new Set([...tl.cuts, ...tl.shots.flatMap((s) => [s.t0, s.t1])]),
+			...new Set([
+				...tl.cuts,
+				...tl.shots.flatMap((s) => (s.kind === "tip" ? [s.t0] : [s.t0, s.t1])),
+			]),
 		].sort((a, b) => a - b);
 		camCuts.set(tl, out);
 	}

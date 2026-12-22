@@ -4967,6 +4967,7 @@ export type ScoreBugPiece = {
 	upper?: boolean;
 	// Its figures each as wide as it is (a narrow 1), not all the same width.
 	proportional?: boolean;
+	// Its corners' (for the timeouts, each mark's).
 	radius?: number;
 	opacity?: number;
 	// CSS, as given (team colors written in): its outline ("2px solid
@@ -4984,19 +4985,24 @@ export type ScoreBugPiece = {
 	// within its box (a logo bigger than its row, cut off by it).
 	rotate?: number;
 	zoom?: number;
+	// For BONUS, or a "text": its letters one under another, each upright,
+	// `spacing` between them.
+	stacked?: boolean;
 	// For "text": what it says. For a record, what it says, with {rec} the
 	// record, {rank} where the team stands in its conference ("2nd") and
 	// {conf} which ("East", {CONF} "EAST") - "{rec} ({rank} in {CONF})"; {crec}
 	// a school's conference record ("{rec}, {crec}": 26-2, 16-1); with
 	// no {rec}, nothing till the standing is known. For the fouls,
 	// what they say ("FOULS: {n}"), and `limit`, what they say once the
-	// other side is in the bonus ("FOUL LIMIT"). For the timeouts, what they
+	// other side is in the bonus ("FOUL LIMIT"); {tally}, a stroke for
+	// each ("FLS III", nothing at none). For the timeouts, what they
 	// say ("TO: {n}") in place of a mark for each; `off`, a mark's color once
 	// taken (the default dim). For "text" and "series", {DAY} is the game's
 	// weekday ("TUESDAY"; {Day}, "Tuesday") - and `undated`, what it says
 	// instead when the game has no date (the NBA calendar off). For the
 	// period, what it says of a quarter, {n} its number and {th} the ending
-	// ("{n}{th} Qtr", 2nd Qtr), overtime as it is.
+	// ("{n}{th} Qtr", 2nd Qtr), {word} the quarter in words ("{word}
+	// quarter"), overtime as it is.
 	text?: string;
 	undated?: string;
 	// For a record: the size of what follows it - where the team stands -

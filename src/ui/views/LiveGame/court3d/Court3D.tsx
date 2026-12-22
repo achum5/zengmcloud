@@ -209,6 +209,7 @@ type PageCalls = {
 	setIntro: (intro: IntroTold) => void;
 	setEnded: (on: boolean) => void;
 	setLate: (on: boolean) => void;
+	setTip: (on: boolean) => void;
 	setTesting: (on: boolean) => void;
 	setShow: (show: ShowTold) => void;
 	setHeadshots: (
@@ -277,6 +278,9 @@ const pageHears = ({
 				return;
 			case "late":
 				c.setLate(m.on);
+				return;
+			case "tip":
+				c.setTip(m.on);
 				return;
 			case "intro":
 				c.setIntro({
@@ -1229,6 +1233,8 @@ const CourtHere = ({
 	// From two minutes left in the last period: the bug's timeouts are the
 	// game's own (see finalStretchAt).
 	const [late, setLate] = useState(false);
+	// The opening tip not won yet: no bug till it is, as on TV.
+	const [tip, setTip] = useState(false);
 	// The page's cursor moved - or paused, "next play", stepped or not: the
 	// court follows it (see courtEnd.ts) - and again itself onto each new
 	// picture of the game (see courtGame.ts).
@@ -1342,6 +1348,7 @@ const CourtHere = ({
 		setIntro,
 		setEnded,
 		setLate,
+		setTip,
 		setTesting,
 		setShow,
 		setHeadshots,
@@ -1938,7 +1945,7 @@ const CourtHere = ({
 			<GameBug
 				bugRef={bugRef}
 				own={scoreBug === undefined ? boxScore?.scoreBug : scoreBug}
-				hidden={intro.on || preview || !!authoredProp || showScene}
+				hidden={intro.on || tip || preview || !!authoredProp || showScene}
 				away={bugTeamOf(
 					away,
 					awayPts,
