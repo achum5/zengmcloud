@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1798,
+		date: "2026-12-22",
+		text: "3D games run smoother, on computers most of all. They no longer freeze for a moment when the teams huddle at a timeout, they don't slow down as more of the game loads in, and a late frame no longer makes the picture jump.",
+	},
+	{
 		n: 1797,
 		date: "2026-12-22",
 		text: "In 3D games there's no longer a black strip behind the fans courtside at the bottom of the picture. The front rows of the stands are there now, full of people, in every arena.",
