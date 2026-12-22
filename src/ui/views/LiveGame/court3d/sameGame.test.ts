@@ -635,7 +635,8 @@ describe("3D: the same game staged on every device", () => {
 			let starts: Starts | undefined;
 			let looks = 0;
 			while (!starts) {
-				starts = by(k);
+				let left = k + 2;
+				starts = by(() => --left > 0);
 				looks += 1;
 			}
 			assert.isAbove(looks, 20);

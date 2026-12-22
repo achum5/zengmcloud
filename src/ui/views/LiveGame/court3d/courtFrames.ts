@@ -354,11 +354,16 @@ const CUT_FRAMES = 3;
 // the rest.)
 const CUT_AHEAD_MS = 1500;
 const CUT_HOLD_MOST_MS = 1000;
-// (Of the time left between two frames, this much at most for the strides of
-// what comes after what is shown, ms - at least this much, a turn of them -
-// and, the reel held on black for them, this much: see stridesSoon.)
+// (The strides of what comes after what is shown - see stridesSoon: this much
+// of the time left between two frames at most, ms, but at least this share of
+// the page's time, since their last turn - no longer ago than this, ms. Those
+// of what is shown, a jump into it before they were in: more. And the reel
+// held on black for them: this much.)
 const STRIDES_MS = 3;
-const STRIDES_LEAST_MS = 0.5;
+const STRIDES_SHARE = 0.025;
+const STRIDES_NOW_MS = 8;
+const STRIDES_NOW_SHARE = 0.12;
+const STRIDES_SINCE_MS = 400;
 const STRIDES_HELD_MS = 30;
 // (On into the next part of the game in the middle of play: from this long
 // before it, screen ms - see seamSoon.)
@@ -1044,8 +1049,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		heldNow(performance.now()) &&
 		!!game.live.timeline &&
 		!stridesIn(game.live.timeline, cutHeld!.t);
-	const strideTurns = betweenFrames(STRIDES_LEAST_MS, stridesHeld);
+	const strideTurns = betweenFrames(1, stridesHeld);
 	let stridesAsked = false;
+	let stridesAt = -Infinity;
 	const stridesSoon = (
 		tl: CourtTimeline,
 		t: number,
@@ -1057,11 +1063,18 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		stridesAsked = true;
 		strideTurns(() => {
 			stridesAsked = false;
+			const now = performance.now();
+			const since = Math.min(STRIDES_SINCE_MS, now - stridesAt);
+			stridesAt = now;
 			const held = stridesHeld();
+			const shown = !stridesIn(tl, t);
+			const [most, share] = shown
+				? [STRIDES_NOW_MS, STRIDES_NOW_SHARE]
+				: [STRIDES_MS, STRIDES_SHARE];
 			stridesAhead(tl, held ? cutHeld!.t : t, plan)?.on(
 				held
 					? STRIDES_HELD_MS
-					: Math.max(STRIDES_LEAST_MS, Math.min(STRIDES_MS, timeLeft())),
+					: Math.max(since * share, Math.min(most, timeLeft())),
 			);
 		});
 	};
@@ -1614,7 +1627,6 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			if (s.cutLeft === 0) {
 				stepSoon(tl, s.t);
 			}
-			stridesSoon(tl, s.t, p.keyPlan);
 			if (p.keyPlan) {
 				cutSoon(tl, p.keyPlan, s.t, s.pace);
 			} else if (more && seam && goesOn(tl, more)) {
@@ -1952,6 +1964,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (!staging) {
 			warmFaces(tl, 1);
 		}
+		stridesSoon(tl, s.t, p.keyPlan);
 		const warmMs = performance.now() - warmFrom;
 		const pt = lk.paint;
 		const cr = lk;

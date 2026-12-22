@@ -575,7 +575,8 @@ const leftAhead = (
 	const one: StridesAhead = {
 		tl,
 		on: (ms) => {
-			const s = by(ms);
+			const until = performance.now() + ms;
+			const s = by(() => performance.now() < until);
 			if (!s || !st.ahead.includes(one)) {
 				return;
 			}

@@ -54,23 +54,23 @@ export const startsOf = (tl: Staged): Starts => {
 // out as the one before it is shown, a moment of every frame (see
 // stageCourt.ts's STRIDES AHEAD) - from the part as it came, the very sums
 // the worker does, so the very same strides. Said back: that much more of it
-// done, for about `ms` - and, the last of it done, all of them.
+// done, for as long as `goOn` says to - and, the last of it done, all of
+// them.
 export const startsBy = (
 	part: Staged,
-): ((ms: number) => Starts | undefined) => {
+): ((goOn: () => boolean) => Starts | undefined) => {
 	const steps = strided(part);
-	return (ms) => {
-		const until = performance.now() + ms;
+	return (goOn) => {
 		do {
-			const { value, done } = steps.next(until);
+			const { value, done } = steps.next(goOn);
 			if (done) {
 				return value;
 			}
-		} while (performance.now() < until);
+		} while (goOn());
 		return undefined;
 	};
 };
-function* strided(part: Staged): Generator<undefined, Starts, number> {
+function* strided(part: Staged): Generator<undefined, Starts, () => boolean> {
 	// (Its men's runs laid out again, as they were staged, their strides to go
 	// on them - and all of it its own: what the page works out for its picture
 	// of them by the way, in its browser's own sums, is not to come into it.)
@@ -83,9 +83,9 @@ function* strided(part: Staged): Generator<undefined, Starts, number> {
 	}
 	const tl: Staged = { ...copyOf(rest), tracks: men };
 	const by = stageStartsBy(tl);
-	let until = yield;
-	while (!asStaged(tl, () => by(until - performance.now()))) {
-		until = yield;
+	let goOn = yield;
+	while (!asStaged(tl, () => by(goOn))) {
+		goOn = yield;
 	}
 	return told(tl);
 }

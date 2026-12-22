@@ -16933,33 +16933,30 @@ export const warmFaces = (tl: CourtTimeline, ms: number): void => {
 // them, played straight through or cut to, in a clip or the whole game (see
 // steppingOf, facesTo).
 export const stageStarts = <T extends CourtTimeline>(tl: T): T => {
-	const by = stageStartsBy(tl);
-	while (!by(Infinity)) {
-		// (All of it at once.)
-	}
+	stageStartsBy(tl)(() => true);
 	return tl;
 };
 // (Or a little at a time - the page's own, beside its picture: see
-// starts.ts's startsBy. Said back: that much more of it worked out, for
-// about `ms` - and whether that is all of it.)
-export const stageStartsBy = (tl: CourtTimeline): ((ms: number) => boolean) => {
+// starts.ts's startsBy. Said back: that much more of it worked out, for as
+// long as `goOn` says to - and whether that is all of it.)
+export const stageStartsBy = (
+	tl: CourtTimeline,
+): ((goOn: () => boolean) => boolean) => {
 	const more = startsIn(tl);
-	return (ms) => {
-		const until = performance.now() + ms;
-		return whileStill(() => {
+	return (goOn) =>
+		whileStill(() => {
 			staging = true;
 			try {
 				do {
 					if (more.next().done) {
 						return true;
 					}
-				} while (performance.now() < until);
+				} while (goOn());
 				return false;
 			} finally {
 				staging = false;
 			}
 		});
-	};
 };
 // (A stretch of a man's steps planned this much of it (ms) at a time.)
 const PLAN_ON = 1000;
