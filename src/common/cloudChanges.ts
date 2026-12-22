@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1786,
+		date: "2026-12-22",
+		text: "A simmed day reaches everybody much sooner. The scores, stats and standings now go up to the cloud first, all together, and the saved replays follow right behind them.",
+	},
+	{
 		n: 1785,
 		date: "2026-12-22",
 		text: "The floor in 3D games is crisp now. The court's lines, logos and lettering used to come out blurry and broken up when the camera looked across the floor. They now stay sharp and solid from every camera, on phones and computers. From the TV camera, the near sideline no longer runs across the fans and chairs in front of it.",
