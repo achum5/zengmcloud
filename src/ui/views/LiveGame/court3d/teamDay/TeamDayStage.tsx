@@ -193,7 +193,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 			style: BUS_STYLE,
 			// (The day through big tinted windows: bright, a little cool.)
 			tint: [0.98, 1, 1.03],
-			look: ({ made }) => busLook(made.team.colors),
+			look: ({ room, made }) => busLook(room, made.team.colors),
 		},
 		stage: ({ room, made, seed }) =>
 			stageBus({
