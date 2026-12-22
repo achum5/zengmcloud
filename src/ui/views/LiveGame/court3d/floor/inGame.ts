@@ -32,6 +32,7 @@ import {
 	BOARD_JUMP_MS,
 	SNATCH_MS,
 } from "../board.ts";
+import { offGlass, ontoWay } from "../offGlass.ts";
 import { foughtAs } from "../fight.ts";
 import {
 	BALL_R,
@@ -1450,6 +1451,17 @@ const CREEP_AFTER = 300;
 const CREEP_PACE = 8;
 const CREEP_APART = 3;
 const CREEP_HIS = 8;
+// And the man of theirs who gets it, off his man on the same spot: the
+// defensive rebounder stood a fifth nearer the rim at the release than the
+// others with a man as far out (NBA tracking, 1,058 defensive boards off
+// shots of 8 ft and more, 21 games: his man 14-20 ft out, he 9.5 ft from it
+// to their 12.1; 20-24, 11.4 to 14.2; farther, 14.7 to 17.2 - as much of the
+// way at the quarters too), a twelfth with a man in close. Ours were where
+// anybody was: 14+ ft out 42% of the time to the NBA's 23%. (That much of
+// his way in, his man this far out - ft - and in between, between.)
+const SAG_IN = [0.09, 0.19] as const;
+const SAG_MAN = [12, 16] as const;
+const SAG_LEAST = 0.4;
 const creepIn = (
 	tl: CourtTimeline,
 	win: ShotWindow,
@@ -1462,9 +1474,10 @@ const creepIn = (
 	}
 	const bb = boardBall(tl.ball, win.team, R, win.shooter);
 	const trR = bb ? tl.tracks.get(bb.r) : undefined;
-	if (!bb || !trR || trR.team !== win.team || bb.top - R > BOARD_MOST) {
+	if (!bb || !trR || bb.top - R > BOARD_MOST) {
 		return;
 	}
+	const theirs = trR.team !== win.team;
 	const last = inWin.length - 1;
 	const k = inWin[last]!.p.findIndex((q) => q[0] === bb.r);
 	if (k < 0 || times[last]! < R - 1) {
@@ -1473,8 +1486,26 @@ const creepIn = (
 	const rim = { x: rimX(win.team), y: COURT_H / 2 };
 	const P = { x: inWin[last]!.p[k]![1], y: inWin[last]!.p[k]![2] };
 	const dR = Math.hypot(P.x - rim.x, P.y - rim.y);
-	if (dR <= CREEP_FROM) {
+	if (!theirs && dR <= CREEP_FROM) {
 		return;
+	}
+	// (Whose man he is on, as it goes up: the nearest of them, and not the
+	// man who shoots it, him he is out on.)
+	let manOut = 0;
+	if (theirs) {
+		let near = Infinity;
+		let on = -1;
+		for (const q of inWin[last]!.p) {
+			const d = Math.hypot(q[1] - P.x, q[2] - P.y);
+			if (tl.tracks.get(q[0])?.team === win.team && d < near) {
+				near = d;
+				on = q[0];
+				manOut = Math.hypot(q[1] - rim.x, q[2] - rim.y);
+			}
+		}
+		if (on === win.shooter && near < GLASS_ON) {
+			return;
+		}
 	}
 	// (From when: a beat after he last had it, or last set a screen.)
 	let t0 = Math.max(times[0]!, R - CREEP_MS);
@@ -1489,11 +1520,12 @@ const creepIn = (
 		return;
 	}
 	const j0 = times.findIndex((t) => t >= t0);
+	const least = theirs ? SAG_LEAST : 2;
 	// His man: the nearest of theirs as it begins, not the man on the ball.
 	const holder0 = inWin[j0]!.b[3];
 	const hk = inWin[j0]!.p.findIndex((q) => q[0] === holder0);
 	let his = -1;
-	let hisD = CREEP_HIS;
+	let hisD = theirs ? 0 : CREEP_HIS;
 	inWin[j0]!.p.forEach((q, j) => {
 		if (j === k || tl.tracks.get(q[0])?.team === win.team) {
 			return;
@@ -1518,7 +1550,15 @@ const creepIn = (
 			his = -1;
 		}
 	}
-	const S = Math.min(CREEP_MOST, dR - CREEP_TO, (CREEP_PACE * span) / 1000);
+	const S = theirs
+		? dR *
+			(SAG_IN[0] +
+				(SAG_IN[1] - SAG_IN[0]) *
+					Math.min(
+						1,
+						Math.max(0, (manOut - SAG_MAN[0]) / (SAG_MAN[1] - SAG_MAN[0])),
+					))
+		: Math.min(CREEP_MOST, dR - CREEP_TO, (CREEP_PACE * span) / 1000);
 	const u = { x: (rim.x - P.x) / dR, y: (rim.y - P.y) / dR };
 	// (As far in as keeps him off every other man the whole way - a third
 	// less each try.)
@@ -1558,10 +1598,10 @@ const creepIn = (
 		return true;
 	};
 	let by = S;
-	while (by >= 2 && !clear(by)) {
+	while (by >= least && !clear(by)) {
 		by *= 2 / 3;
 	}
-	if (by < 2) {
+	if (by < least) {
 		return;
 	}
 	for (let j = j0; j <= last; j++) {
@@ -2832,6 +2872,64 @@ const BOARD_DRAWS: (readonly [number, number])[] = [
 	5 / 6,
 ].flatMap((u) => [1 / 2, 1 / 6, 5 / 6].map((w) => [u, w] as const));
 
+// When the director has the man down with a board at `land` off with it, or
+// off without it (ms): his first run after that at more than WITH_PACE (ft/s)
+// - or this long after, none by then.
+const WITH_PACE = 2;
+const WITH_LATEST = 3000;
+const NOT_GOING: Pt = { x: 0, y: 0 };
+const offWithIt = (tr: Track, land: number): number => {
+	for (const m of tr.moves) {
+		if (
+			m.t1 > land + STEP &&
+			Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y) * 1000 >
+				WITH_PACE * (m.t1 - m.t0)
+		) {
+			return Math.min(land + WITH_LATEST, Math.max(land, m.t0));
+		}
+	}
+	return land + WITH_LATEST;
+};
+// (What he is off the director's way then, given back over this long, ms: so
+// long at the least, and so long a foot of it, up to so long.)
+const ONTO = 1500;
+const ONTO_FT = 300;
+const ONTO_MOST = 4000;
+// Off with it off the dribble he is on the move already, where the director
+// has him set off from a stop: that far on in that run, then (ms), had over
+// so long and given back over so long after - all of it before he gives it
+// up, or is there.
+const ON_RUN = 500;
+const ON_RUN_IN = 700;
+const ON_RUN_BACK = 3500;
+// (Never any farther on in it than keeps him to this pace, ft/s, getting
+// there: NBA ones off with it, 9 in 10 topped out under 20.)
+const ON_RUN_FAST = 19;
+// (How far on in it he is at t, off at `off` with it and rid of it at `rid`.)
+const onItBy = (t: number, off: number, rid: number): number =>
+	Math.min(
+		ON_RUN *
+			(t < off + ON_RUN_IN
+				? ease(Math.max(0, t - off) / ON_RUN_IN)
+				: 1 - ease(Math.min(1, (t - off - ON_RUN_IN) / ON_RUN_BACK))),
+		Math.max(0, rid - t) * LEAD_GIVE,
+	);
+// When he gives it up, off the dribble he is down with it into (ms): never,
+// not off one.
+const ridOf = (ball: readonly BallSeg[], pid: number, top: number): number => {
+	let on = false;
+	for (const [i, s] of ball.entries()) {
+		if ((ball[i + 1]?.t0 ?? Infinity) <= top) {
+			continue;
+		}
+		if (s.kind !== "hold" || s.pid !== pid) {
+			return on ? s.t0 : -Infinity;
+		}
+		on ||= s.style !== undefined && s.style !== "hold";
+	}
+	return -Infinity;
+};
+
 // THE BOARD's man after one off the floor: from p, going v (ft/s) at t0, on
 // as he was going a beat, easing off it, and from `go` at an even run to
 // `spot`, there by `by`.
@@ -3474,6 +3572,9 @@ export const spliceFloor = (
 				// (When he is up for it: as he has it, but for his own,
 				// bobbled.)
 				by: number;
+				// (Down on the floor with it, and theirs then.)
+				land: number;
+				foes: Pt[];
 				goers: BoardGoer[];
 		  }
 		| undefined;
@@ -3738,6 +3839,13 @@ export const spliceFloor = (
 						glass: bb.r !== win.shooter,
 						top: bb.top,
 						by,
+						land: pick.hop
+							? bb.top
+							: bb.top +
+								1000 * Math.sqrt((2 * (pick.again ?? pick.peak)) / GRAVITY),
+						foes: others
+							.filter((m) => m.team !== trR.team)
+							.map((m) => m.at(bb.top)),
 						goers,
 					};
 				}
@@ -3987,41 +4095,105 @@ export const spliceFloor = (
 							go,
 						)
 					: legFrom(p, v, R, go);
-				const down = Math.max(
-					board.top,
-					by + (hop ? SNATCH_MS[1] : BOARD_JUMP_MS - BOARD_UP_MS),
-				);
-				dirTo(down);
-				const G = leg(down);
-				const offX = G.x - dirX;
-				const offY = G.y - dirY;
-				const ms = Math.min(
-					SETTLE_MOST,
-					Math.max(SETTLE, Math.hypot(offX, offY) * SETTLE_FT),
-				);
+				// Down with it he goes on as he was going, and a way of his own (see
+				// offGlass.ts) - till the director has him off with it, up the floor:
+				// onto that way then, from where he has got to and as he is going.
+				const { top, land, foes } = board;
+				const off = offWithIt(tr, land);
+				const rid = Math.min(ridOf(tl.ball, pid, top + STEP), cutNext);
+				const wayDown = () => {
+					const P = leg(top);
+					const Q = leg(top - STEP);
+					const k = 1000 / STEP;
+					const got = offGlass(
+						P,
+						hop ? NOT_GOING : { x: (P.x - Q.x) * k, y: (P.y - Q.y) * k },
+						top,
+						land,
+						foes,
+						rim,
+						[1, 2, 3, 4].map((n) =>
+							hash01(pid * 53 + n * 7, Math.round(top)),
+						) as [number, number, number, number],
+					);
+					const G = got.at(off);
+					const G0 = got.at(off - STEP);
+					dirTo(off);
+					const D = { x: dirX, y: dirY };
+					dirTo(off + STEP);
+					const ms = Math.min(
+						ONTO_MOST,
+						Math.max(ONTO, Math.hypot(G.x - D.x, G.y - D.y) * ONTO_FT),
+					);
+					const onto = ontoWay(
+						{ x: G.x - D.x, y: G.y - D.y },
+						{
+							x: (G.x - G0.x - (dirX - D.x)) * k,
+							y: (G.y - G0.y - (dirY - D.y)) * k,
+						},
+						off,
+						ms,
+					);
+					// (How far on in the director's run he is, a step at a time.)
+					const ons: number[] = [0];
+					let was = G;
+					for (
+						let t = off + STEP;
+						rid > off && t < off + ON_RUN_IN + ON_RUN_BACK;
+						t += STEP
+					) {
+						const q = onto(t);
+						const on = ons.at(-1)!;
+						const most = onItBy(t, off, rid);
+						let to = Math.min(on, most);
+						for (const u of most > on ? [1, 0.6, 0.3, 0] : [0]) {
+							to = Math.min(most, on + (most - on) * u);
+							dirTo(t + to);
+							if (
+								Math.hypot(dirX + q.x - was.x, dirY + q.y - was.y) * k <=
+								ON_RUN_FAST
+							) {
+								break;
+							}
+						}
+						was = { x: dirX + q.x, y: dirY + q.y };
+						ons.push(to);
+					}
+					const on = (t: number): number => {
+						const j = Math.max(0, (t - off) / STEP);
+						const a = ons[Math.floor(j)] ?? 0;
+						return a + ((ons[Math.floor(j) + 1] ?? 0) - a) * (j % 1);
+					};
+					return { at: got.at, ms, onto, on };
+				};
+				let after = wayDown();
 				spotAt = (t: number): Pt => {
 					if (way && t <= go) {
 						return way(t);
 					}
-					const q = leg(t);
-					if (t <= down) {
-						return q;
+					if (t <= top) {
+						return leg(t);
 					}
-					// (On his way up the floor as the director has him going, from where
-					// he came down with it - what he is off that by given back as he
-					// goes, not stood under the rim till he is let go of it - nor all
-					// of it by the time he sets off, slid over there quicker than a man
-					// runs.)
-					dirTo(t);
-					const k = 1 - ease(Math.min(1, (t - down) / ms));
-					return { x: dirX + offX * k, y: dirY + offY * k };
+					if (t <= off) {
+						return after.at(t);
+					}
+					dirTo(t + after.on(t));
+					const q = after.onto(t);
+					return { x: dirX + q.x, y: dirY + q.y };
 				};
 				if (way) {
 					leave = (p2, v2, t) => {
 						leg = legFrom(p2, v2, t, t);
+						after = wayDown();
 					};
 				}
-				glassEnd = down + ms;
+				// (Longer than that if he is farther off it than reckoned as he goes.)
+				glassEnd =
+					off +
+					Math.max(
+						Math.min(ONTO_MOST, after.ms + ONTO / 2),
+						rid > off ? ON_RUN_IN + ON_RUN_BACK : 0,
+					);
 			}
 			// (And the nearest of theirs at it with him, see above: back on his
 			// way once it is had.)

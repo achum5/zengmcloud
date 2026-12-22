@@ -3618,6 +3618,12 @@ const PERMS5 = permsOf(5);
 const MATCH_RANK = 7;
 // ... and on a break, matched up on the fly.
 const BREAK_MATCH_RANK = 2;
+// The man who gets the board off the trip's shot on the man who takes it: in
+// feet of running, as well (see matchUp). The one out on the shot with his
+// hand up is the last of the five to be in for the board - NBA defensive
+// rebounders off a jumper were on the shooter 8% of the time (1,058 of them,
+// 21 SportVU games); ours, matched up with no thought of it, 20%.
+const MATCH_BOARD = 12;
 // What every foot a man has to go to get to his part in a set costs, against
 // how badly he fits it (see castPlay): thirty feet, about a guard's part
 // played by a forward.
@@ -4395,6 +4401,9 @@ class Director {
 	// Who is guarding whom this possession, once a switch has changed it from
 	// position against position.
 	private readonly guarding = new Map<number, number>();
+	// Who shoots at the end of the trip being staged, and who of theirs gets
+	// the board off it, if it is missed (see matchUp).
+	private boardOff: { shooter: number; by: number } | undefined;
 	// The runs that take a defender to where his man has him be, and whose man
 	// that is: in the end (see mark) he follows his man every step of the way.
 	private readonly marking = new Map<Move, number>();
@@ -10199,6 +10208,9 @@ class Director {
 					Math.abs(D.x - S.x) * 0.3 +
 					Math.abs((this.rank.get(d) ?? 4) - (this.rank.get(men[j]!) ?? 4)) *
 						rankCost;
+				if (this.boardOff?.by === d && this.boardOff.shooter === men[j]) {
+					cost += MATCH_BOARD;
+				}
 			}
 			if (!best || cost < best.cost - 0.01) {
 				best = { perm, cost };
@@ -18513,6 +18525,12 @@ class Director {
 		} else if (!putback || this.holder !== shooter) {
 			let run: Running | undefined;
 			if (!putback) {
+				this.boardOff =
+					plan.kind === "miss" &&
+					plan.rebounder !== undefined &&
+					this.teamOf(plan.rebounder) !== team
+						? { shooter, by: plan.rebounder }
+						: undefined;
 				// (Where it is to be taken from known already, a set whose own
 				// shot is from near there - see callForShot.)
 				const dev = this.develop(
@@ -18545,6 +18563,7 @@ class Director {
 							? false
 							: undefined,
 				);
+				this.boardOff = undefined;
 				t = dev.t;
 				run = dev.run;
 				// (Pushed, he has run out to where he shoots it from - see
