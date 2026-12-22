@@ -1,3 +1,4 @@
+import { getPeriodName } from "../../../../common/getPeriodName.ts";
 import type { CourtTimeline, RawEvent } from "./director.ts";
 
 // TEAM FOULS, FOR THE SCORE BUG.
@@ -125,7 +126,16 @@ export const isFinal = (
 	const horn = before?.type === "endOfPeriod" ? before : tl.beats[k]!;
 	return t >= horn.actionStart;
 };
-// (The last period, as the bug carries it: "Q4", "OT", "2OT".)
+// (A period as the bug carries it: "Q4", "OT", "2OT".)
+export const periodText = (period: number, numPeriods: number): string => {
+	const over = period - numPeriods;
+	return over > 0
+		? over === 1
+			? "OT"
+			: `${over}OT`
+		: `${getPeriodName(numPeriods, true)}${period}`;
+};
+// (The last period, so carried.)
 export const finalText = (period: string): string =>
 	/OT$/.test(period) ? `FINAL/${period}` : "FINAL";
 

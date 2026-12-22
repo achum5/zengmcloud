@@ -48,6 +48,7 @@ import {
 	finalStretchAt,
 	formatGameClock,
 	gameClockAt,
+	periodAt,
 	shotClockAt,
 } from "./clock.ts";
 import { clipDipAt, type CourtTimeline } from "./director.ts";
@@ -159,6 +160,7 @@ import {
 } from "./evaluate.ts";
 import {
 	breakText,
+	periodText,
 	finalText,
 	foulsAt,
 	isBreak,
@@ -1930,6 +1932,15 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		const final = !staging && isFinal(tl, s.t);
 		const between = resting || (!staging && !final && isBreak(tl, s.t));
 		const ended = final || between;
+		// (Between two, the one the picture is after: the page can be on into
+		// the next by then.)
+		const after = resting
+			? onClock?.seg.rest?.period
+			: between && p.clocks
+				? periodAt(p.clocks, s.t)
+				: undefined;
+		const period =
+			after === undefined ? pc.period : periodText(after, p.numPeriods);
 		if (ended !== s.ended) {
 			s.ended = ended;
 			say({ k: "ended", on: ended });
@@ -1943,7 +1954,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		if (final) {
 			clockText = finalText(pc.period);
 		} else if (between) {
-			clockText = breakText(pc.period, p.numPeriods);
+			clockText = breakText(period, p.numPeriods);
 		} else if (p.clocks) {
 			const game = gameClockAt(p.clocks, s.t);
 			const shot = shotClockAt(p.clocks, s.t);
@@ -2009,7 +2020,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			shotClock: shotText,
 			score: staging && !resting ? undefined : pc.score,
 			clock: clockText,
-			period: pc.period,
+			period,
 			arena: {
 				court: lk.floor,
 				around: lk.around,

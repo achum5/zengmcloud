@@ -56,8 +56,9 @@ export type ClockPlay = {
 };
 export type ClockReel = {
 	plays: ClockPlay[];
-	// The long breaks: when the teams are out warming up (ms, the room's time).
-	rests: { from: number; to: number }[];
+	// The long breaks: when the teams are out warming up (ms, the room's time),
+	// and the period each is after.
+	rests: { from: number; to: number; period: number }[];
 };
 
 // Into a play from this long before the first of its lines happens - the
@@ -224,6 +225,7 @@ export const planClockReel = (
 			rests.push({
 				from: endsAt + REST_AFTER,
 				to: on ? on.at - on.lead : next.startsAt,
+				period: n + 1,
 			});
 		}
 	}
@@ -282,12 +284,12 @@ const LEAD_LEAST = 1000;
 
 // A stretch of it: from `t0` on the timeline at `startsAt` (ms, the room's
 // time) to `t1` at `endsAt`, along `marks`. `rest`: a long break, on the
-// warm-ups instead - their own time. `over`: the end of the game, held on.
+// warm-ups instead - their own time - and the period it's after. `over`: the end of the game, held on.
 export type ClockSegment = KeySegment & {
 	startsAt: number;
 	endsAt: number;
 	marks: { at: number; t: number }[];
-	rest?: true;
+	rest?: { period: number };
 	over?: true;
 };
 
@@ -382,7 +384,7 @@ export const clockSegments = (
 	tl: ClockTimeline | undefined,
 	eventsLength: number,
 ): ClockSegment[] => {
-	const out: ClockSegment[] = rests.map(({ from, to }) => ({
+	const out: ClockSegment[] = rests.map(({ from, to, period }) => ({
 		t0: 0,
 		t1: to - from,
 		cursor: 0,
@@ -393,7 +395,7 @@ export const clockSegments = (
 			{ at: from, t: 0 },
 			{ at: to, t: to - from },
 		],
-		rest: true as const,
+		rest: { period },
 	}));
 	if (!tl) {
 		return out;

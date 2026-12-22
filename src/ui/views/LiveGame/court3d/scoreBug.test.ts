@@ -4,6 +4,7 @@ import {
 	finalStretchAt,
 	FINAL_STRETCH,
 	gameClockAt,
+	periodAt,
 	shotClockAt,
 	type Clocks,
 } from "./clock.ts";
@@ -14,6 +15,7 @@ import {
 	foulsAt,
 	isBreak,
 	isFinal,
+	periodText,
 	SHOT_LOW,
 	shotClockText,
 } from "./scoreBug.ts";
@@ -125,7 +127,8 @@ describe("between periods on the score bug", () => {
 	// HALF at halftime - not the period just ended and 0.0; not after the
 	// last one (FINAL), and never while one is being played.
 	test("END Q1, HALF, END Q3 - from the horn to the next period", () => {
-		const { tl } = compile("a", 150);
+		const { tl, events } = compile("a", 150);
+		const clocks = buildClocks(tl, events);
 		const ends = tl.beats.filter((b) => b.type === "endOfPeriod");
 		const starts = tl.beats.filter(
 			(b) => b.type === "period" || b.type === "overtime",
@@ -142,8 +145,16 @@ describe("between periods on the score bug", () => {
 			}
 			assert.isTrue(isBreak(tl, end.actionStart), `${k}`);
 			assert.isTrue(isBreak(tl, next.actionStart - 1), `${k}`);
+			// (Named after the one just ended, all through it.)
+			for (const t of [end.actionStart, next.actionStart - 1]) {
+				assert.strictEqual(periodAt(clocks, t), k + 1);
+			}
 			assert.isFalse(isBreak(tl, next.actionStart), `${k}`);
 		}
+		assert.strictEqual(periodText(2, 4), "Q2");
+		assert.strictEqual(periodText(1, 2), "H1");
+		assert.strictEqual(periodText(5, 4), "OT");
+		assert.strictEqual(periodText(6, 4), "2OT");
 		assert.strictEqual(breakText("Q1", 4), "END Q1");
 		assert.strictEqual(breakText("Q2", 4), "HALF");
 		assert.strictEqual(breakText("Q3", 4), "END Q3");

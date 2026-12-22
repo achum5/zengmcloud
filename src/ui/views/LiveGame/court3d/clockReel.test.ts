@@ -187,7 +187,8 @@ describe("the plays picked", () => {
 
 	test("halftime, longer than there is of it to watch: out warming up", () => {
 		assert.strictEqual(rests.length, 1);
-		const { from, to } = rests[0]!;
+		const { from, to, period } = rests[0]!;
+		assert.strictEqual(period, 2);
 		assert.isAbove(from, game.periods[1]!.endsAt);
 		assert.isAbove(to - from, 20_000);
 		assert.isTrue(plays.every((x) => x.at <= from || x.at - x.lead >= to));
@@ -256,7 +257,7 @@ describe("on the timeline", () => {
 				assert.closeTo(here.t, there.t, 1500);
 				same += Math.abs(here.t - there.t) < 1 ? 1 : 0;
 			} else if (here) {
-				assert.isTrue(there.seg.rest);
+				assert.deepStrictEqual(there.seg.rest, { period: 2 });
 			}
 		}
 		assert.isAbove(same, 100);
@@ -268,7 +269,10 @@ describe("on the timeline", () => {
 
 	test("nothing staged yet: only the long break", () => {
 		const none = clockSegments(plan, undefined, g.events.length);
-		assert.isTrue(none.length === 1 && none[0]!.rest);
+		assert.deepStrictEqual(
+			none.map((x) => x.rest),
+			[{ period: 2 }],
+		);
 	});
 });
 
