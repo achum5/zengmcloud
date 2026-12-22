@@ -89,7 +89,7 @@ void main() {
 	// (Shorter at its edges, where it thins out.)
 	float len = uLen * mix(0.4, 1.0, smoothstep(0.05, 0.7, ch.r)) *
 		// (Up his sideburns, shorter and shorter into his hair.)
-		(uComb == 1 ? 1.0 : mix(0.3, 1.0, smoothstep(${TOP[0].toFixed(1)}, ${TOP[1].toFixed(1)}, aChart.y)));
+		(uComb == 1 ? 1.0 : mix(0.3, 1.0, smoothstep(${TOP[0].toFixed(1)}, ${TOP[1].toFixed(1)}, aPos.y)));
 	float hang = uComb == 1 ? 0.0 : uHang * ch.g;
 	vec3 q = rigged(aPos, -1.0) + n * (${(0.7).toFixed(2)} + h * len) + t * (h * h * len * uLean) +
 		down * (h * hang);
@@ -120,6 +120,8 @@ void main() {
 const f1 = (v: number) => v.toFixed(4);
 // (The noise its hairs are cut from: so many to a side, tiled.)
 const NOISE = 64;
+// (His beard's edge wanders in and out so far at most, faces.js units.)
+const EDGE_WOBBLE = 3;
 const FRAG = `#version 300 es
 precision highp float;
 precision highp int;
@@ -152,7 +154,10 @@ void main() {
 	// (Its edge in and out a little, as a beard's is grown - not a line
 	// drawn round it.)
 	float wob = texture(uNoise, vP / (${NOISE}.0 * 7.0) + 0.21).r;
-	d = clamp(d + (wob - 0.5) * 0.9 * d * (1.0 - d) * 2.0, 0.0, 1.0);
+	// (No further than EDGE_WOBBLE: where it thins out over more of him - up
+	// the side of his face - as much more or less of it was teeth.)
+	float thins = length(vec2(dFdx(d), dFdy(d))) / max(length(vec2(length(dFdx(vP)), length(dFdy(vP)))), 1e-4);
+	d = clamp(d + (wob - 0.5) * 2.0 * min(0.9 * d * (1.0 - d), ${f1(EDGE_WOBBLE)} * thins), 0.0, 1.0);
 	// Its hairs at this layer: those that reach out so far. Straight, each
 	// a long thin one down his face; curled, little knots.
 	vec3 at = uCoil == 1

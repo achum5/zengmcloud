@@ -2822,17 +2822,53 @@ tr.table-warning:hover > td {
 	font-weight: 700;
 	text-decoration: none;
 }
-// THE LIVE GAMES PAGE: the same cells, as many to a row as fit, each with a
-// line of what there is to say of its game.
+// THE NIGHT'S LIST BESIDE ITS LIVE GAME (LiveGame/AllLive.tsx): as many to a
+// row as fit, every one laid out alike whatever's in it - when it is and how
+// exciting (or its line) across the top, the two teams with their points at
+// the right edge, and what there is to say of it on a line of its own, in
+// full.
 .live-all {
 	margin-bottom: 1rem;
 	.live-score {
-		flex-wrap: wrap;
-		justify-content: space-between;
-		row-gap: 0.25rem;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-content: start;
+		gap: 0.3125rem 0.5rem;
 		min-width: 0;
-		padding: 0.375rem 0.5rem;
+		padding: 0.4375rem 0.5rem;
 		border-bottom: 1px solid var(--bs-border-color);
+	}
+	.live-score-status {
+		flex-direction: row;
+		align-items: center;
+		gap: 0.375rem;
+		grid-row: 1;
+		min-height: 0.875rem;
+	}
+	.live-score-status-day {
+		grid-column: 1 / -1;
+		justify-content: space-between;
+	}
+	.excitement {
+		grid-row: 1;
+		flex-direction: row;
+		gap: 0.1875rem;
+	}
+	.live-score-teams {
+		grid-column: 1 / -1;
+		grid-template-columns: auto auto minmax(0, 1fr) auto;
+	}
+	// (A game to come: no points.)
+	.live-score-teams:has(.live-score-pts:empty) {
+		grid-template-columns: auto auto minmax(0, 1fr);
+	}
+	.live-score-story {
+		grid-column: 1 / -1;
+		min-height: 1.2em;
+		color: var(--bs-secondary-color);
+		font-size: 0.75rem;
+		line-height: 1.2;
+		white-space: normal;
 	}
 }
 .live-all-head {
@@ -2853,22 +2889,6 @@ tr.table-warning:hover > td {
 	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
 	border-top: 1px solid var(--bs-border-color);
 	border-left: 1px solid var(--bs-border-color);
-	// (At the end of the line of what there is to say of it.)
-	.excitement {
-		order: 1;
-		flex-direction: row;
-		gap: 0.1875rem;
-		font-size: 0.75rem;
-	}
-}
-.live-score-story {
-	flex: 1 0 calc(100% - 3rem);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	min-height: 1.2em;
-	line-height: 1.2;
-	color: var(--bs-secondary-color);
-	font-size: 0.75rem;
 }
 // (The other games in 3D at the same time: LiveGame/SideGames.tsx. Under the
 // picture: across it on a wide screen, as wide as it on any other.)
