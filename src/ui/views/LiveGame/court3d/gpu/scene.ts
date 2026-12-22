@@ -2651,9 +2651,7 @@ const readied = (
 		if (k.st !== st) {
 			k.st = st;
 			// (His head on round with his eyes all the same - see acting.ts.)
-			if (headTurned(k.r, st)) {
-				k.next?.head.set(k.r.head);
-			}
+			headTurned(k.r, st, k.next);
 			// (As he is: no way to it.)
 			k.was = undefined;
 		}
