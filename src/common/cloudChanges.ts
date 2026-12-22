@@ -16,6 +16,41 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1795,
+		date: "2026-12-22",
+		text: "The game winner in the Nightly Recap plays out properly in 3D: the shot, the team celebrating at the horn, then the whole slow-motion replay, instead of freezing halfway into it. The score is also right from the clip's first frame.",
+	},
+	{
+		n: 1794,
+		date: "2026-12-22",
+		text: "The Daily Schedule is now a real league hub: a lead story, headlines and league news up top, and one card per game with its headline, both players and the line. The Live Games page is part of it: tap a live game at the top and it plays there in 3D, with all of today's games beside it and a Full game button for the box score and plays.",
+	},
+	{
+		n: 1793,
+		date: "2026-12-22",
+		text: "The Real clock now runs the playoffs too: every playoff game tips off at its own time and plays out live for everybody, all the way to the title. A playoff night waits for anyone who hasn't played their own game yet, however long it takes. The top of the page says who the league is waiting for, and they get a notification. With Sim my games at tip on, your game is simmed at its tip and nobody waits for you. Whoever is in charge of simming can still press One Day to move on. The Finals MVP race and a few other pages also no longer give away a playoff game that's still being played live.",
+	},
+	{
+		n: 1792,
+		date: "2026-12-22",
+		text: "Leaving a 3D game just after opening it no longer breaks the page with an error.",
+	},
+	{
+		n: 1791,
+		date: "2026-12-22",
+		text: "Players in street clothes on the 3D bench look like themselves again: hoodies, shirts and jackets sit close to the body instead of puffing out at the waist, and a jean jacket no longer has the shirt under it showing through in torn patches.",
+	},
+	{
+		n: 1790,
+		date: "2026-12-22",
+		text: "The Sim here button on today's Daily Schedule is now at the bottom of the page, so it's harder to hit by accident.",
+	},
+	{
+		n: 1789,
+		date: "2026-12-22",
+		text: "Hover over the auto play timer or the league clock at the top (hold it down on a phone) for a card with the time left till the next sim or tip, the games still to tip and how long each has, the next few days of the schedule and who's in charge of simming.",
+	},
+	{
 		n: 1788,
 		date: "2026-12-22",
 		text: "3D games now open in the TV camera, framed like a real game broadcast. The old view is still there: gear, Camera, Spot, Broadcast. A camera you picked yourself stays as you had it.",

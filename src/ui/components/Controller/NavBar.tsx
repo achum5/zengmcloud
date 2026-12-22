@@ -24,6 +24,7 @@ import {
 	useLevelSide,
 } from "./LevelSwitch.tsx";
 import AutoPlayCountdown from "./AutoPlayCountdown.tsx";
+import { useAutoPlayTimerStore } from "../../util/autoPlayTimer.ts";
 import PhaseReadyControl from "./PhaseReadyControl.tsx";
 import SyncUploadIndicator from "./SyncUploadIndicator.tsx";
 import SyncStatusDot from "./SyncStatusDot.tsx";
@@ -132,6 +133,9 @@ const PhaseStatusBlock = () => {
 	const [date, setDate] = useState(calendarDate);
 	// When auto play sims today, on this device's clock.
 	const simTime = useSimTimes().date(date);
+	const nightWaits = useAutoPlayTimerStore(
+		(state) => state.timer?.waiting !== undefined,
+	);
 	useEffect(() => {
 		if (!liveGameInProgress) {
 			setDate(calendarDate);
@@ -216,9 +220,15 @@ const PhaseStatusBlock = () => {
 						) : (
 							<span className="fw-semibold">{seasonName}</span>
 						)}
-						{/* (On a phone the phase gives way, never the time.) */}
+						{/* (On a phone the phase gives way, never the time - all the
+						way to whose games a playoff night waits for.) */}
 						<span className="d-flex">
-							<span className="text-truncate">
+							<span
+								className={clsx(
+									"text-truncate",
+									nightWaits && "d-none d-sm-inline",
+								)}
+							>
 								{liveGameInProgress
 									? "in progress"
 									: statusText === "Idle"
@@ -312,11 +322,11 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 	// (Games being played live in the room: a row of their scores under the
 	// bar, still part of the sticky header.)
 	const numLiveGames = useNumLiveGames();
-	// (Not over the Live Games page, which has them all.)
+	// (Not over today's page, which has them all beside its picture.)
 	const liveScores =
 		inLeague &&
 		numLiveGames > 0 &&
-		!(viewInfo.idLoaded === "liveGame" && viewInfo.data.all);
+		!(viewInfo.idLoaded === "dailySchedule" && viewInfo.data.isToday);
 	// (On a wide screen the bar itself has the room for one, and on a wider one
 	// for two.)
 	const liveScoresInline = liveScores

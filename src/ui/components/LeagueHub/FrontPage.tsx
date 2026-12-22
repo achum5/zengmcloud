@@ -12,7 +12,6 @@ import type {
 	HubFront,
 	HubLine,
 	HubPlay,
-	HubStory,
 } from "../../../worker/views/dailyScheduleHub.ts";
 import { subReel } from "../../../common/recapReel.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -29,16 +28,12 @@ import { PlayerPicture } from "../PlayerPicture.tsx";
 import { SafeHtml } from "../SafeHtml.tsx";
 import { bannerColors, useAllTeamColors } from "../TeamBanner.tsx";
 import { RailCard } from "./HubRail.tsx";
-import { Logo, RankTag } from "./GameCard.tsx";
-import { NationalTag } from "../NationalTag.tsx";
-import { formatTip } from "../../../common/tipTimes.ts";
-import type { HubPreview } from "../../../worker/util/gamePreviews.ts";
+import { Logo } from "./GameCard.tsx";
 import { useHubTeam } from "./hubTeams.ts";
 
-// THE NIGHT AS A FRONT PAGE, the whole league's (Alex): under the night's
-// recap video, its top stories (each its game's score, headline and man),
-// the season's races with how they moved, and the league's moves off the
-// floor. Every story is the night recap's own.
+// THE LEAGUE HUB'S PIECES under its front (HubTop.tsx): the season's races
+// with how they moved, the league's moves off the floor, and what a man's
+// picture and his night's numbers look like anywhere on it.
 
 export const teamVars = (colors: string[] | undefined) => {
 	const { bg, fg, accent } = bannerColors(colors);
@@ -56,7 +51,7 @@ export const useColorsOf = () => {
 	return (tid: number) => all?.[tid] ?? teamOf(tid)?.colors;
 };
 
-const boxUrl = (
+export const boxUrl = (
 	abbrev: string | undefined,
 	tid: number,
 	season: number,
@@ -64,10 +59,12 @@ const boxUrl = (
 ) => helpers.leagueUrl(["game_log", `${abbrev ?? tid}_${tid}`, season, gid]);
 
 export const Picture = ({
+	lazy,
 	pid,
 	season,
 	tid,
 }: {
+	lazy?: boolean;
 	pid: number;
 	season: number;
 	tid?: number;
@@ -84,6 +81,7 @@ export const Picture = ({
 			colors={face.colors}
 			jersey={face.jersey}
 			tid={tid ?? face.tid}
+			lazy={lazy}
 		/>
 	) : null;
 };
@@ -279,215 +277,6 @@ export const PlayRow = ({
 				<path d="M8 5.5v13l11-6.5z" />
 			</svg>
 		</button>
-	);
-};
-
-// A team in a story's score line: its logo, abbreviation and points (the
-// winner's in full).
-const ScoreSide = ({ t, won }: { t: HubStory["home"]; won: boolean }) => {
-	const team = useHubTeam()(t.tid);
-	return (
-		<span className={clsx("fp-score-side", { "fp-score-won": won })}>
-			<Logo url={team?.imgURLSmall ?? team?.imgURL} size={16} />
-			<span>{team?.abbrev}</span>
-			<b>{t.pts}</b>
-		</span>
-	);
-};
-
-// A story: its game's score (which game it is at a glance), the headline,
-// its man's numbers, and his whole face on his team's color with its logo
-// faint behind (the winner's logo where there's no man).
-const StoryTile = ({ season, story }: { season: number; story: HubStory }) => {
-	const teamOf = useHubTeam();
-	const colorsOf = useColorsOf();
-	const home = teamOf(story.home.tid);
-	const p = story.man;
-	const picTid = p ? p.tid : story.winnerTid;
-	const picTeam = teamOf(picTid);
-	const ot =
-		story.overtimes === 0
-			? ""
-			: story.overtimes === 1
-				? "OT"
-				: `${story.overtimes}OT`;
-	return (
-		<div className="fp-story">
-			<div className="fp-story-pic" style={teamVars(colorsOf(picTid))}>
-				{p ? (
-					<>
-						<PicLogo url={picTeam?.imgURL} />
-						<Picture pid={p.pid} season={season} tid={p.tid} />
-					</>
-				) : (
-					<Logo url={picTeam?.imgURL} size={40} />
-				)}
-			</div>
-			<div className="fp-story-text">
-				<div className="fp-story-score">
-					<ScoreSide t={story.away} won={story.winnerTid === story.away.tid} />
-					<ScoreSide t={story.home} won={story.winnerTid === story.home.tid} />
-					{ot ? <span className="fp-score-ot">{ot}</span> : null}
-				</div>
-				<a
-					className="fp-story-head fp-stretch"
-					href={boxUrl(home?.abbrev, story.home.tid, season, story.gid)}
-				>
-					{story.headline}
-				</a>
-				{p ? (
-					<div className="fp-story-sub">
-						{lastName(p.name)}{" "}
-						{p.high ? (
-							<>
-								<b>{p.high.n}</b> {p.high.unit}, career high
-							</>
-						) : (
-							bigNumbers(p)
-								.slice(0, 3)
-								.map(([n, label]) => `${n} ${label}`)
-								.join(", ")
-						)}
-					</div>
-				) : null}
-			</div>
-		</div>
-	);
-};
-
-// A game still to come, told the same way: each side's record and when it
-// tips, what there is to it (and what else), and the man it's about with his
-// averages. A tap
-// goes to its card among the night's games.
-const PreviewTile = ({
-	preview,
-	season,
-}: {
-	preview: HubPreview;
-	season: number;
-}) => {
-	const teamOf = useHubTeam();
-	const colorsOf = useColorsOf();
-	const { home, away, man: p, tip, national } = preview;
-	const picTid = p?.tid ?? home.tid;
-	const picTeam = teamOf(picTid);
-	const side = (t: HubPreview["home"]) => {
-		const team = teamOf(t.tid);
-		return (
-			<span className="fp-score-side">
-				<Logo url={team?.imgURLSmall ?? team?.imgURL} size={16} />
-				<span>
-					<RankTag rank={t.rank} />
-					{team?.abbrev}
-				</span>
-				<span>{t.record}</span>
-			</span>
-		);
-	};
-	return (
-		<div className="fp-story">
-			<div className="fp-story-pic" style={teamVars(colorsOf(picTid))}>
-				{p ? (
-					<>
-						<PicLogo url={picTeam?.imgURL} />
-						<Picture pid={p.pid} season={season} tid={p.tid} />
-					</>
-				) : (
-					<Logo url={picTeam?.imgURL} size={40} />
-				)}
-			</div>
-			<div className="fp-story-text">
-				<div className="fp-story-score">
-					{side(away)}
-					{side(home)}
-					{tip !== undefined ? (
-						<span className="fp-story-tip">{formatTip(tip)}</span>
-					) : null}
-					{national ? <NationalTag tag={national} /> : null}
-				</div>
-				<button
-					type="button"
-					className="fp-story-head fp-stretch"
-					onClick={() => {
-						document
-							.getElementById(gameCardId(preview.gid))
-							?.scrollIntoView({ behavior: "smooth", block: "center" });
-					}}
-				>
-					{preview.headline}
-				</button>
-				{preview.also ? (
-					<div className="fp-story-more">
-						{preview.also
-							.slice(0, 2)
-							.map((says) => `${says}.`)
-							.join(" ")}
-					</div>
-				) : null}
-				{p && p.pts > 0 ? (
-					<div className="fp-story-sub">
-						{lastName(p.name)} {p.pts.toFixed(1)} PTS, {p.reb.toFixed(1)} REB,{" "}
-						{p.ast.toFixed(1)} AST
-					</div>
-				) : null}
-			</div>
-		</div>
-	);
-};
-
-// (Its card on the page: see PreviewTile.)
-export const gameCardId = (gid: number) => `hub-game-${gid}`;
-
-export const StoryTiles = ({
-	season,
-	stories,
-}: {
-	season: number;
-	stories: HubStory[];
-}) =>
-	stories.length > 0 ? (
-		<section className="fp-stories">
-			{stories.map((s) => (
-				<StoryTile key={s.gid} season={season} story={s} />
-			))}
-		</section>
-	) : null;
-
-// TONIGHT'S STORIES: the user's own game first if it's still to come, then
-// the top stories of what's been played, then the best of what's left.
-const TONIGHT_TILES = 6;
-export const TonightTiles = ({
-	previews,
-	season,
-	stories,
-}: {
-	previews: HubPreview[];
-	season: number;
-	stories: HubStory[];
-}) => {
-	const own = previews.filter((p) => p.own);
-	const rest = previews.filter((p) => !p.own);
-	// (Half for each, or what the other leaves.)
-	const room = TONIGHT_TILES - own.length;
-	const told = stories.slice(
-		0,
-		Math.max(Math.ceil(room / 2), room - rest.length),
-	);
-	const left = rest.slice(0, room - told.length);
-	if (own.length + told.length + left.length === 0) {
-		return null;
-	}
-	const tile = (p: HubPreview) => (
-		<PreviewTile key={p.gid} preview={p} season={season} />
-	);
-	return (
-		<section className="fp-stories fp-tonight">
-			{own.map(tile)}
-			{told.map((s) => (
-				<StoryTile key={s.gid} season={season} story={s} />
-			))}
-			{left.map(tile)}
-		</section>
 	);
 };
 

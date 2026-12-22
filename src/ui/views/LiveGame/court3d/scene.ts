@@ -854,6 +854,10 @@ export type Frame = {
 	sprites: SpriteCache;
 	cam: Camera;
 	moment: Moment;
+	// On its way from one moment worked out to the next (see poseBeat.ts):
+	// which that is, and how far - everybody's `next` in it what he is on his
+	// way to. (Not said: worked out for this very frame.)
+	way?: { n: number; part: number };
 	tl: CourtTimeline;
 	roster: { pid: number; team: Side }[];
 	bodyFor: (pid: number) => Body;

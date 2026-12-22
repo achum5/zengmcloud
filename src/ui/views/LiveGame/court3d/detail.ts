@@ -172,7 +172,10 @@ const begunAt = (l: Ladder) => (l.needs ? 0 : l.steps.length - 1);
 const aboveLean = (l: Ladder) => (l.steps[0]!.lean ? 1 : 0);
 // (The highest step it may climb to this game: what its card and its
 // memory have held in it.)
-const topOf = (l: Ladder) => Math.min(l.cardTop, l.memTop);
+// (Several games up at once on a phone: all of them at the step they begin
+// on, the plainest - see poseBeat.ts.)
+const topOf = (l: Ladder) =>
+	l.needs && gamesUp > 1 ? begunAt(l) : Math.min(l.cardTop, l.memTop);
 // (A computer's: its lean step only ever a clip's - see CLIPS - and one
 // top step, as it always drew.)
 export const COMPUTER_STEPS: readonly DetailStep[] = [

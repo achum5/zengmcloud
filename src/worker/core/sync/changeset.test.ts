@@ -1593,12 +1593,12 @@ describe("sync changeset", () => {
 	});
 
 	test("mergePlayoffSeries falls back to last-write-wins across different bracket states", () => {
-		const local = {
+		const local: any = {
 			season: 2009,
 			currentRound: 1,
 			series: [[{ home: { tid: 1, won: 4 }, away: { tid: 2, won: 0 } }], []],
 		};
-		const incoming = {
+		const incoming: any = {
 			season: 2009,
 			currentRound: 0,
 			series: [[{ home: { tid: 1, won: 3 }, away: { tid: 2, won: 0 } }], []],
@@ -1612,6 +1612,89 @@ describe("sync changeset", () => {
 			mergePlayoffSeries(undefined, incoming).merged,
 			incoming,
 		);
+	});
+
+	// Two play-in games of one night, each played on its own device without the
+	// other's result: a user's own game, and one simmed as it tipped.
+	describe("mergePlayoffSeries on a play-in night", () => {
+		const team = (tid: number, patch: object = {}): any => ({
+			tid,
+			cid: 0,
+			seed: tid,
+			won: 0,
+			...patch,
+		});
+		// 7 v 8 for the seven seed, 9 v 10 to stay in; 1 plays 8's spot, 2 plays
+		// 7's.
+		const row = (): any => ({
+			season: 2009,
+			currentRound: -1,
+			series: [
+				[
+					{ home: team(1), away: team(8, { pendingPlayIn: true }) },
+					{ home: team(2), away: team(7, { pendingPlayIn: true }) },
+				],
+				[],
+			],
+			playIns: [
+				[
+					{ home: team(7), away: team(8) },
+					{ home: team(9), away: team(10) },
+				],
+			],
+		});
+		const played = (matchup: any, winner: "home" | "away") => {
+			matchup[winner].won = 1;
+			matchup.home.pts = 100;
+			matchup.away.pts = 101;
+		};
+		const first = () => {
+			const a = row();
+			// (8 beats 7, and has the seven seed's spot.)
+			played(a.playIns[0][0], "away");
+			a.series[0][1].away = team(8, { seed: 7, pendingPlayIn: undefined });
+			return a;
+		};
+		const second = () => {
+			const b = row();
+			played(b.playIns[0][1], "home");
+			return b;
+		};
+
+		test("both results and the spot already won are kept, whoever's comes last", () => {
+			const want = first();
+			played(want.playIns[0][1], "home");
+			for (const [local, incoming] of [
+				[first(), second()],
+				[second(), first()],
+			]) {
+				const { merged, altered } = mergePlayoffSeries(local, incoming);
+				assert.strictEqual(altered, true);
+				assert.deepEqual(merged, want);
+				// And that is where it stays.
+				assert.strictEqual(mergePlayoffSeries(merged, merged).altered, false);
+				assert.deepEqual(mergePlayoffSeries(local, merged), {
+					merged,
+					altered: false,
+				});
+			}
+		});
+
+		test("the last game of the play-in, not there yet on one of them, stays", () => {
+			const over = first();
+			played(over.playIns[0][1], "home");
+			over.playIns[0].push({ home: team(7), away: team(9) });
+			const { merged, altered } = mergePlayoffSeries(over, second());
+			assert.strictEqual(altered, true);
+			assert.deepEqual(merged, over);
+			assert.strictEqual(mergePlayoffSeries(second(), over).altered, false);
+		});
+
+		test("another play-in altogether: last write wins", () => {
+			const other = row();
+			other.playIns[0][0].home = team(12);
+			assert.strictEqual(mergePlayoffSeries(first(), other).merged, other);
+		});
 	});
 
 	test("applying a changeset does not itself get recorded", async () => {

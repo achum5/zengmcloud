@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { PHASE } from "../../common/constants.ts";
-import { formatGameDate } from "../../common/calendarDates.ts";
 import {
 	COURT3D_SPEEDS,
 	parseCourt3DSpeed,
 } from "../../common/court3dSpeeds.ts";
 import { roomNow } from "../../common/roomClock.ts";
+import { pastDeadline } from "../../common/scheduleTime.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
 import {
@@ -17,9 +16,11 @@ import { useLocal } from "../util/local.ts";
 import {
 	formatClock,
 	nextDayFrom,
+	nightWaitsFor,
 	type LeagueClock,
 } from "../../common/leagueClock.ts";
 import { useClockNow } from "../hooks/useClockNow.ts";
+import { waitingForText } from "../util/autoPlayCountdownVisible.ts";
 import {
 	autoPlayScheduler,
 	clockSpeed,
@@ -31,6 +32,11 @@ import {
 	type ScheduleRule,
 } from "../util/autoPlayScheduler.ts";
 import { SimHereButton } from "../components/SimHereButton.tsx";
+import {
+	formatWhen,
+	leagueDayName,
+	ScheduleTable,
+} from "../components/AutoPlayScheduleTable.tsx";
 
 const formatCountdown = (ms: number) => {
 	const s = Math.max(0, Math.round(ms / 1000));
@@ -45,33 +51,6 @@ const formatCountdown = (ms: number) => {
 		return `${h}h ${m}m`;
 	}
 	return `${m}:${sec.toString().padStart(2, "0")}`;
-};
-
-const startOfDay = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
-
-// "2:15 PM", or "Tue 9:00 AM" when it isn't today.
-const formatWhen = (ts: number) => {
-	const d = new Date(ts);
-	const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-	return d.toDateString() === new Date(roomNow()).toDateString()
-		? time
-		: `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
-};
-
-// The real day a sim falls on: "Today", "Tomorrow", "Wed", or "Wed 12/16"
-// beyond the coming week.
-const formatSimDay = (ts: number, now: number) => {
-	const days = Math.round((startOfDay(ts) - startOfDay(now)) / 86_400_000);
-	if (days <= 0) {
-		return "Today";
-	}
-	if (days === 1) {
-		return "Tomorrow";
-	}
-	const weekday = new Date(ts).toLocaleDateString([], { weekday: "short" });
-	return days < 7
-		? weekday
-		: `${weekday} ${new Date(ts).toLocaleDateString([], { month: "numeric", day: "numeric" })}`;
 };
 
 // Far enough for the rest of a regular season at one sim a night.
@@ -315,14 +294,21 @@ const RuleForm = ({
 const AutoPlaySchedule = () => {
 	useTitleBar({ title: "Auto Play Scheduler" });
 
-	const { lid, mpSyncActive, mpSyncIsHost, mpSyncHostName, mpAutoPlay } =
-		useLocal([
-			"lid",
-			"mpSyncActive",
-			"mpSyncIsHost",
-			"mpSyncHostName",
-			"mpAutoPlay",
-		]);
+	const {
+		lid,
+		mpSyncActive,
+		mpSyncIsHost,
+		mpSyncHostName,
+		mpAutoPlay,
+		teamInfoCache,
+	} = useLocal([
+		"lid",
+		"mpSyncActive",
+		"mpSyncIsHost",
+		"mpSyncHostName",
+		"mpAutoPlay",
+		"teamInfoCache",
+	]);
 
 	// Auto play advances the shared league, so only the device in charge of
 	// simming can run it.
@@ -363,6 +349,11 @@ const AutoPlaySchedule = () => {
 	const nextRunAt = following ? mpAutoPlay?.nextRunAt : state.nextRunAt;
 	const realClock = isRealClock(rules);
 	const clock = following ? mpAutoPlay?.clock : state.clock;
+	// (A playoff night at its end, its users' own games still to play.)
+	const waitingFor = on
+		? nightWaitsFor(following ? (mpAutoPlay ?? {}) : state, now)
+		: undefined;
+	const waiting = waitingFor !== undefined;
 
 	// The days left, asked again whenever the league moves on.
 	const leagueRefresh = useLeagueRefresh();
@@ -399,7 +390,7 @@ const AutoPlaySchedule = () => {
 	const minute = Math.floor(now / 60_000);
 	const rulesKey = JSON.stringify(rules);
 	const schedule = useMemo(() => {
-		if (!preview) {
+		if (!preview || waiting) {
 			return undefined;
 		}
 		return projectScheduleRows({
@@ -408,15 +399,10 @@ const AutoPlaySchedule = () => {
 			max: MAX_SIMS,
 			upcomingDays: preview.upcomingDays,
 			amountDays: preview.amountDays,
-			afterDeadline: preview.phase === PHASE.AFTER_TRADE_DEADLINE,
+			afterDeadline: pastDeadline(preview.phase),
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [preview, rulesKey, clock?.opensAt, minute]);
-
-	const dayName = (day: { day: number; date?: string }) =>
-		day.date !== undefined
-			? formatGameDate(day.date, "monthDay")
-			: `Day ${day.day}`;
+	}, [preview, rulesKey, clock?.opensAt, minute, waiting]);
 
 	const setRules = (next: ScheduleRule[]) =>
 		autoPlayScheduler.setRules(next.map(simpleRule));
@@ -425,9 +411,19 @@ const AutoPlaySchedule = () => {
 
 	const today = preview?.upcomingDays[0];
 	let status;
-	if (on && nextRunAt !== undefined && clock) {
+	if (waitingFor) {
 		status = (
-			<ClockStatus clock={clock} day={today ? dayName(today) : undefined} />
+			<>
+				<b>{waitingForText(waitingFor, teamInfoCache)}</b>
+				{today ? ` · ${leagueDayName(today)}` : null}
+			</>
+		);
+	} else if (on && nextRunAt !== undefined && clock) {
+		status = (
+			<ClockStatus
+				clock={clock}
+				day={today ? leagueDayName(today) : undefined}
+			/>
 		);
 	} else if (on && nextRunAt !== undefined) {
 		status = (
@@ -588,55 +584,12 @@ const AutoPlaySchedule = () => {
 						className="table-responsive table-scrollbox"
 						style={{ maxHeight: 480 }}
 					>
-						<table className="table table-sm table-striped mb-0">
-							<thead>
-								<tr>
-									<th>{realClock ? "Starts" : "Sim"}</th>
-									<th>League day</th>
-									<th className="text-end">Games</th>
-								</tr>
-							</thead>
-							<tbody>
-								{schedule.map((row, i) => {
-									if (row.type === "stop") {
-										return (
-											<tr key={i}>
-												<td colSpan={3} className="text-body-secondary">
-													Stops before {dayName(row.day)} until everyone readies
-													up
-												</td>
-											</tr>
-										);
-									}
-									const { sim } = row;
-									// (A day on the real clock is on from its start.)
-									const at = sim.opensAt ?? sim.at;
-									const time = new Date(at).toLocaleTimeString([], {
-										hour: "numeric",
-										minute: "2-digit",
-									});
-									return (
-										<tr key={i}>
-											<td className="text-nowrap">
-												{formatSimDay(at, now)} {time}
-											</td>
-											<td>
-												{sim.fromDate !== undefined
-													? formatGameDate(sim.fromDate, "monthDay")
-													: `Day ${sim.fromDay}`}
-												{sim.events.length > 0 ? (
-													<span className="text-body-secondary">
-														{" "}
-														{sim.events.join(", ")}
-													</span>
-												) : null}
-											</td>
-											<td className="text-end">{sim.numGames}</td>
-										</tr>
-									);
-								})}
-							</tbody>
-						</table>
+						<ScheduleTable
+							className="table table-sm table-striped mb-0"
+							now={now}
+							realClock={realClock}
+							rows={schedule}
+						/>
 					</div>
 				</>
 			) : null}

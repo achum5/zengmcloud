@@ -11,6 +11,7 @@ import {
 	type GlancePictureAsk,
 	type GlancePictureWhat,
 } from "../../../common/glancePictures.ts";
+import { nightWaitsFor } from "../../../common/leagueClock.ts";
 import { dayWindows, SIM_TIME_PHASES } from "../../../common/simWindows.ts";
 import { roomNow } from "../../../common/roomClock.ts";
 import type {
@@ -413,7 +414,12 @@ const glanceDays = async (
 ): Promise<Pick<Glance, "days" | "autoPlay">> => {
 	const preview = await getAutoPlayPreview();
 	const on = !!roomAutoPlay?.enabled;
-	const next = on ? roomAutoPlay.nextRunAt : undefined;
+	// (A playoff night waiting for its users' own games has no time of its own:
+	// it's the last one known of, till it ends.)
+	const next =
+		on && !nightWaitsFor(roomAutoPlay, roomNow())
+			? roomAutoPlay.nextRunAt
+			: undefined;
 	const rules = (roomAutoPlay?.scheduleRules ?? []).filter(
 		(rule) => rule.enabled,
 	);
@@ -565,7 +571,9 @@ const glanceSeries = async (
 	if (phase < PHASE.PLAYOFFS) {
 		return { byTid };
 	}
-	const playoffSeries = await idb.cache.playoffSeries.get(currentSeason);
+	const stored = await idb.cache.playoffSeries.get(currentSeason);
+	const playoffSeries =
+		stored && liveShown ? liveShown.playoffSeries(stored) : stored;
 	if (!playoffSeries) {
 		return { byTid };
 	}
@@ -608,15 +616,16 @@ const glanceSeries = async (
 	// matchup; a team that loses its first can be in a second - the later
 	// one stands).
 	const current = playoffSeries.currentRound;
-	const shown = liveShown
-		? liveShown.series(playoffSeries.series)
-		: playoffSeries.series;
 	for (
 		let round = Math.min(current, playoffSeries.series.length - 1);
 		round >= 0;
 		round--
 	) {
-		add(round, shown[round] ?? [], Math.ceil((numGames[round] ?? 1) / 2));
+		add(
+			round,
+			playoffSeries.series[round] ?? [],
+			Math.ceil((numGames[round] ?? 1) / 2),
+		);
 	}
 	for (const matchups of [...(playoffSeries.playIns ?? [])].reverse()) {
 		add(-1, [...matchups].reverse(), 1);

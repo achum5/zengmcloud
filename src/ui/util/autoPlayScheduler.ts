@@ -7,6 +7,7 @@ import { toWorker } from "./toWorker.ts";
 import {
 	newRule,
 	nextFireForRule,
+	pastDeadline,
 	summarizeRule,
 	type AutoPlayAmount,
 	type ScheduleRule,
@@ -63,7 +64,8 @@ export type {
 // (common/leagueClock.ts): the day's
 // games are simmed as the clock gets to their tips, and the fire is the day's
 // end. The league's day and the clock decide what is due (planClock), every
-// time it's looked at, so a tab that slept catches up on what it missed.
+// time it's looked at, so a tab that slept catches up on what it missed. The
+// playoffs are played on it too, each night waiting for every user's own game.
 
 // Every way auto play can be told to stop on its own. All are optional and all
 // are checked - whichever comes first wins.
@@ -120,6 +122,9 @@ export type AutoPlayState = {
 	nextRunAt: number | undefined;
 	// On the real clock: the clock of the day on now, or of the next one.
 	clock: LeagueClock | undefined;
+	// A playoff night: the teams whose users have their own game still to play
+	// (SyncedAutoPlay.waitsFor).
+	waitsFor: number[] | undefined;
 	// What the armed fire will do when it lands.
 	nextAmount: AutoPlayAmount | undefined;
 	nextNumDays: number;
@@ -176,11 +181,18 @@ const DEFAULT_SETTINGS = (): AutoPlaySettings => ({
 // feature: the regular season is a grind worth automating, the playoffs are the
 // part people actually want to be present for. Auto play therefore stops when
 // the regular season ends, and someone re-enables it if they want the rest.
+//
+// On the REAL CLOCK they are what it is for: every game is there to be watched
+// as it's played, and no night ends before each user has played their own game
+// (leagueClock.ts ClockWaits), so nobody's postseason goes by without them.
 const PLAYABLE_PHASES = new Set<number>([
 	PHASE.REGULAR_SEASON,
 	PHASE.AFTER_TRADE_DEADLINE,
 	PHASE.FREE_AGENCY,
 ]);
+const canPlay = (phase: number, rules: readonly ScheduleRule[]) =>
+	PLAYABLE_PHASES.has(phase) ||
+	(phase === PHASE.PLAYOFFS && isRealClock(rules));
 
 const phaseName = (phase: number) => {
 	switch (phase) {
@@ -235,6 +247,7 @@ class AutoPlayScheduler {
 		running: false,
 		nextRunAt: undefined,
 		clock: undefined,
+		waitsFor: undefined,
 		nextAmount: undefined,
 		nextNumDays: 1,
 		lastRunAt: undefined,
@@ -452,14 +465,16 @@ class AutoPlayScheduler {
 	}
 
 	// Connected and in charge of simming now, after not being: on with it,
-	// rather than at the next look (up to RECHECK_MS away).
+	// rather than at the next look (up to RECHECK_MS away). (With auto play off
+	// here, a day left held for another device's clock has nobody else to end
+	// it.)
 	nowEligible() {
-		if (
-			this.lid !== undefined &&
-			this.settings.enabled &&
-			!this.state.running &&
-			this.eligible()
-		) {
+		if (this.lid === undefined || !this.eligible()) {
+			return;
+		}
+		if (!this.settings.enabled) {
+			void this.endHeldDay();
+		} else if (!this.state.running) {
 			this.armTimer();
 		}
 	}
@@ -517,6 +532,7 @@ class AutoPlayScheduler {
 					enabled: true,
 					nextRunAt: this.state.nextRunAt,
 					...(this.state.clock ? { clock: this.state.clock } : {}),
+					...(this.state.waitsFor ? { waitsFor: this.state.waitsFor } : {}),
 					rules: enabledRules.map((r) => summarizeRule(r)),
 					// The rules themselves, not just their descriptions, so the
 					// devices that AREN'T simming can project the whole upcoming
@@ -630,7 +646,8 @@ class AutoPlayScheduler {
 		}
 		try {
 			const day = await this.fetchClockDay();
-			if (day?.due) {
+			// (A playoff night with a game still live ends with the next sim.)
+			if (day?.due && !day.waits?.live) {
 				await toWorker("playMenu", "closeDay", day.key);
 			}
 		} catch (error) {
@@ -672,6 +689,7 @@ class AutoPlayScheduler {
 		this.state.running = false;
 		this.state.nextRunAt = undefined;
 		this.state.clock = undefined;
+		this.state.waitsFor = undefined;
 		this.clockLook += 1;
 		// Turned off, or switching leagues: a fire held against the old schedule
 		// must not survive into the new one.
@@ -765,7 +783,7 @@ class AutoPlayScheduler {
 	// Past the deadline the rule's after-deadline interval takes over. Read
 	// off the UI's phase, which the once-a-minute re-arm keeps up with.
 	private afterDeadline() {
-		return local.getState().phase === PHASE.AFTER_TRADE_DEADLINE;
+		return pastDeadline(local.getState().phase ?? PHASE.PRESEASON);
 	}
 
 	// Compute the earliest next fire across all rules, and remember its amount.
@@ -840,6 +858,7 @@ class AutoPlayScheduler {
 			this.state.running = false;
 			this.state.nextRunAt = undefined;
 			this.state.clock = undefined;
+			this.state.waitsFor = undefined;
 			this.state.pausedReason = "Waiting for cloud connection + sim control.";
 			this.releaseWakeLock();
 			this.emit();
@@ -893,6 +912,7 @@ class AutoPlayScheduler {
 
 	private armCountdown() {
 		this.state.clock = undefined;
+		this.state.waitsFor = undefined;
 		const next = this.computeNext();
 		if (!next) {
 			this.state.nextRunAt = undefined;
@@ -961,23 +981,33 @@ class AutoPlayScheduler {
 			blockAt: (at) =>
 				clockBlockAt(this.settings.rules, at, this.afterDeadline()),
 		});
+		if (turn?.waiting && !this.turn?.waiting) {
+			// A playoff night has got to its end with users' games to play: they
+			// are told, once (nightWaitsNotify.ts).
+			this.breadcrumb("autoPlay:waitsForUsers", { tids: day.waits?.tids });
+			void toWorker("main", "notifyNightWaits", day.key);
+		}
 		this.setTurn(turn);
 		this.nextFire = { amount: "day", numDays: 1 };
 		this.state.nextAmount = "day";
 		this.state.nextNumDays = 1;
 		this.state.clock = clock;
 		this.state.nextRunAt = clock?.closesAt;
+		this.state.waitsFor = day.waits?.tids;
 
 		if (step.type === "wait") {
-			if (clock === undefined) {
+			if (clock === undefined && this.computeNext() === undefined) {
 				this.state.pausedReason = "No active schedule rules.";
 				this.breadcrumb("autoPlay:paused", { why: "no-active-rules" });
 			}
 			wait(
 				Math.min(
 					step.until ?? Infinity,
-					// (The room can ready up any moment.)
-					day.atStop ? now + DEFER_RETRY_MS : Infinity,
+					// (The room can ready up any moment; so can the last of what a
+					// playoff night waits for be over.)
+					day.atStop || (day.waits && step.until === undefined)
+						? now + DEFER_RETRY_MS
+						: Infinity,
 				),
 			);
 			return;
@@ -1142,12 +1172,12 @@ class AutoPlayScheduler {
 		// worker's own phase and that is the one the gate must trust. The worker's
 		// playMenu happily sims playoff days when asked (its cap is
 		// phase <= PLAYOFFS), so this gate is the only thing between an unattended
-		// timer and the postseason - and `state.phase` is a UI mirror that a
+		// countdown and the postseason - and `state.phase` is a UI mirror that a
 		// throttled background tab can hold stale right across the boundary. The
 		// same read doubles as the "before" side of the run log.
 		const before = await this.fetchPreview();
 		const phase = before?.phase ?? state.phase;
-		if (!PLAYABLE_PHASES.has(phase)) {
+		if (!canPlay(phase, this.settings.rules)) {
 			if (phase === PHASE.PLAYOFFS) {
 				// Stops UNCONDITIONALLY, whatever pauseAtPhaseBoundaries says -
 				// see the note on PLAYABLE_PHASES.
@@ -1361,9 +1391,9 @@ class AutoPlayScheduler {
 		// on the fire that crossed it, rather than leaving it to the next tick's
 		// gate - the next tick may be hours away, fired by a different tab, and
 		// the fire it was armed with would sim playoff days. The regular-season
-		// end stops unconditionally (see PLAYABLE_PHASES); other boundaries
-		// honour pauseAtPhaseBoundaries as the pre-fire gate does.
-		if (preview && !PLAYABLE_PHASES.has(preview.phase)) {
+		// end stops a countdown unconditionally (see PLAYABLE_PHASES); other
+		// boundaries honour pauseAtPhaseBoundaries as the pre-fire gate does.
+		if (preview && !canPlay(preview.phase, this.settings.rules)) {
 			if (preview.phase === PHASE.PLAYOFFS) {
 				this.stop("Regular season over - auto play stopped.");
 				return;

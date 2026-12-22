@@ -68,6 +68,7 @@ import {
 import { clipLean } from "./detail.ts";
 import {
 	pagePlaying,
+	nothingUpYet,
 	pageStarting,
 	startFirstHere,
 	stageCourt,
@@ -87,6 +88,7 @@ import {
 import {
 	buildFirstHere,
 	buildsBesideHere,
+	joinBuildLine,
 	watchPageGone,
 } from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
@@ -211,6 +213,7 @@ type PageCalls = {
 	setIntro: (intro: IntroTold) => void;
 	setEnded: (on: boolean) => void;
 	setLate: (on: boolean) => void;
+	onWaits: (on: boolean) => void;
 	setTip: (on: boolean) => void;
 	setTesting: (on: boolean) => void;
 	setShow: (show: ShowTold) => void;
@@ -280,6 +283,9 @@ const pageHears = ({
 				return;
 			case "late":
 				c.setLate(m.on);
+				return;
+			case "waits":
+				c.onWaits(m.on);
 				return;
 			case "tip":
 				c.setTip(m.on);
@@ -806,6 +812,8 @@ const CourtHere = ({
 	// WHAT OF THE GAME TO STAGE FIRST (see stageCourt.ts nextPart): worked
 	// out below, once the game's parts are known.
 	const stagingWants = useRef<() => Wants | undefined>(undefined);
+	// (The game on the screen stood still for its next part: see wall.ts.)
+	const standsStill = useRef<{ gid: number | undefined }>(undefined);
 	// THE PAGE'S OWN START OVER - its picture made ready and up, its first
 	// frames on time after it (the court says "settled": see courtFrames.ts
 	// SETTLED_ON_TIME) - and the game staged only from then, on a phone (see
@@ -949,6 +957,7 @@ const CourtHere = ({
 			? join(roomNow(), haveOf(latestTl), joinTakes(joinUsual()))
 			: partOn,
 		held: !pageStarted.current && startFirstHere(),
+		waits: !!standsStill.current && standsStill.current.gid === gid,
 	});
 	useEffect(() => {
 		stagingWantsMore();
@@ -1358,6 +1367,10 @@ const CourtHere = ({
 		setIntro,
 		setEnded,
 		setLate,
+		onWaits: (on) => {
+			standsStill.current = on ? { gid } : undefined;
+			stagingWantsMore();
+		},
 		setTip,
 		setTesting,
 		setShow,
@@ -2060,20 +2073,33 @@ const useBuiltFirst = (
 			};
 		}
 		setSt({ gid, at: 0 });
-		const up = courtUp(gid);
+		const theCourtUp = courtUp(gid);
+		const somethingUp = nothingUpYet();
+		const up = () => {
+			theCourtUp();
+			somethingUp();
+		};
+		// (Other games on the page with it: see buildFirst.ts.)
+		const inLine = joinBuildLine(gid, ac.signal);
 		const parts = partsOf(input.events);
+		// (The part of it the page is on.)
+		const partOn = () => {
+			const k = join
+				? join(roomNow(), undefined, joinTakes(joinUsual()))
+				: parts.findIndex((part) => p.cursor <= part.to);
+			return k < 0 ? Math.max(0, parts.length - 1) : k;
+		};
 		let unwatch = () => {};
 		const begin = (left: number) => {
 			if (ac.signal.aborted) {
 				return;
 			}
-			const k = join
-				? join(roomNow(), undefined, joinTakes(joinUsual()))
-				: parts.findIndex((part) => p.cursor <= part.to);
-			const at = k < 0 ? Math.max(0, parts.length - 1) : k;
+			const at = partOn();
 			// (Its picture can start on this one. The last there is, on a phone
 			// with no room to build beside it.)
-			const through = buildsBesideHere() ? at : parts.length - 1;
+			// (Nor beside other games' pictures: all of it, before any is up.)
+			const through =
+				buildsBesideHere() && !inLine.withOthers() ? at : parts.length - 1;
 			const t0 = performance.now();
 			logLine(
 				`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
@@ -2122,14 +2148,22 @@ const useBuiltFirst = (
 					unwatch();
 					setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
 				};
-				setSt({ gid });
+				void inLine.built().then(() => {
+					if (!ac.signal.aborted) {
+						setSt({ gid });
+					}
+				});
 			});
 		};
 		fresh.current = true;
 		if (join) {
-			void found().then(begin);
+			void found().then((left) =>
+				inLine.turn(() => Promise.resolve(left)).then(() => begin(left)),
+			);
 		} else {
-			begin(1);
+			void inLine
+				.turn(() => leftToBuild(input, partOn()).catch(() => 1))
+				.then(() => begin(1));
 		}
 		return () => {
 			theCourtsNow.current = undefined;

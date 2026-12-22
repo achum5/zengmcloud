@@ -95,7 +95,8 @@ export const showNotification = ({
 	// Don't show non-critical notification if we're viewing a live game now. The additional liveGameInProgress check handles the case when an error occurs before the live game starts (such as roster size) and that should still be displayed
 	if (
 		(hideInLiveGame || !persistent) &&
-		window.location.pathname.includes("/live_game")
+		(window.location.pathname.includes("/live_game") ||
+			window.location.pathname.includes("/daily_schedule/live"))
 	) {
 		const liveGameInProgress = local.getState().liveGameInProgress;
 		if (liveGameInProgress) {

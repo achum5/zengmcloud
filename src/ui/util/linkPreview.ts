@@ -90,6 +90,7 @@ const KINDS: Partial<
 					exact: true,
 				}
 			: undefined,
+	autoPlaySchedule: () => ({ kind: "autoPlay" }),
 	draftHistory: ({ season }) =>
 		season !== undefined && /^\d+$/.test(season)
 			? { kind: "draft", season }
@@ -255,6 +256,8 @@ export const installLinkPreviews = () => {
 	// HOVER, with a mouse (not the mouse events a tap makes).
 	let hovered: HTMLElement | undefined;
 	let hoverTimer: number | undefined;
+	// Where the mouse last clicked.
+	const clickedAt = { x: Number.NaN, y: Number.NaN };
 	document.addEventListener(
 		"pointerover",
 		(event) => {
@@ -266,6 +269,10 @@ export const installLinkPreviews = () => {
 				dropTitles(event.target, found.link);
 			}
 			if (found?.link === hovered) {
+				return;
+			}
+			// (The page moved under a mouse that didn't: nothing's pointed at.)
+			if (event.clientX === clickedAt.x && event.clientY === clickedAt.y) {
 				return;
 			}
 			window.clearTimeout(hoverTimer);
@@ -301,6 +308,8 @@ export const installLinkPreviews = () => {
 		"pointerdown",
 		(event) => {
 			if (event.pointerType === "mouse") {
+				clickedAt.x = event.clientX;
+				clickedAt.y = event.clientY;
 				window.clearTimeout(hoverTimer);
 				hovered = undefined;
 				hideLinkPreview();

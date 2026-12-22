@@ -160,8 +160,7 @@ export const routeInfos = {
 	"/l/:lid/82-0_draft": "eightyTwoZeroDraft",
 	"/l/:lid/fantasy_draft": "fantasyDraft",
 	"/l/:lid/live_game": "liveGame",
-	// (type "all": the Live Games page - every game on now, the picture going
-	// from one to another.)
+	// (type "all": where the Live Games page was - today's page now.)
 	"/l/:lid/live_game/:type": "liveGame",
 	"/l/:lid/delete_old_data": "deleteOldData",
 	"/l/:lid/speed_log": "speedLog",
