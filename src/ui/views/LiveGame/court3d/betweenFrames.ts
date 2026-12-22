@@ -74,8 +74,8 @@ export const RESERVE_MS = 3;
 // (Work something on the screen is held on, with nothing moving there to keep
 // on time: as much of it a turn as leaves the page quick to a tap.)
 const HELD_MS = 40;
-// (The first in line kept waiting this many of the game's frames - no time
-// for it in any: it goes anyway.)
+// (The first in its line kept waiting this many of the game's frames, or as
+// long with none drawn - no time for it in any: it goes anyway.)
 const STARVED_FRAMES = 3;
 
 // When the next of the game's frames is due, after one whose turn was
@@ -84,6 +84,17 @@ const STARVED_FRAMES = 3;
 export const nextFrameAt = (at: number) =>
 	at +
 	screenGap * Math.max(1, Math.ceil((gameGap - SLACK_MS) / screenGap - 1e-6));
+
+// EACH KIND OF WORK ITS OWN LINE. What there is time for goes first come,
+// first served - but the piece that goes with no time for it is the first of
+// the line longest without a turn, not the first of all there is: a kind that
+// asks for more than a busy page has time to do (every man's next step, a
+// dozen or two pieces a step - see courtFrames.ts stepSoon) kept every other
+// kind waiting behind its own, for good. And a piece nobody wants any more
+// (`wanted`: the step gone by) is let go of, no turn of its own taken to do
+// nothing: over two thousand of those stood in front of the men's heads on a
+// computer with a game being built beside it, none of the heads ever in
+// (Alex's Mac, 2026-12-22 20:51Z).
 
 // Each kind of work: how long its pieces took lately (ms, the last few) -
 // how long the next is taken to take: about the longest of most of them
@@ -96,9 +107,16 @@ type Kind = {
 	cost: number;
 	fills: boolean;
 	held?: () => boolean;
+	// (When a piece of it last went.)
+	servedAt: number;
 };
-// (And the turn it was asked for in.)
-type Piece = { go: () => void; kind: Kind; from: number };
+// (And when it was asked for; whether it is wanted still.)
+type Piece = {
+	go: () => void;
+	kind: Kind;
+	from: number;
+	wanted?: () => boolean;
+};
 const KEPT = 8;
 const costOf = (took: readonly number[]) => {
 	const s = [...took].sort((a, b) => a - b);
@@ -107,8 +125,6 @@ const costOf = (took: readonly number[]) => {
 const queue: Piece[] = [];
 let asked = false;
 let lastTurn = -Infinity;
-// (Turns so far.)
-let turns = 0;
 // Till when the last turn had to work in (performance.now() terms).
 let deadline = -Infinity;
 
@@ -121,6 +137,7 @@ export const timeLeft = () => deadline - performance.now();
 const run = (p: Piece) => {
 	queue.splice(queue.indexOf(p), 1);
 	const from = performance.now();
+	p.kind.servedAt = from;
 	try {
 		p.go();
 	} catch (error) {
@@ -154,6 +171,21 @@ const fit = (these: (p: Piece) => boolean, till = deadline) => {
 		run(p);
 	}
 };
+const starvedOf = (held: ReadonlySet<Kind>): Piece | undefined => {
+	const since = performance.now() - STARVED_FRAMES * gameGap;
+	const seen = new Set<Kind>(held);
+	let best: Piece | undefined;
+	for (const p of queue) {
+		if (seen.has(p.kind)) {
+			continue;
+		}
+		seen.add(p.kind);
+		if (p.from <= since && (!best || p.kind.servedAt < best.kind.servedAt)) {
+			best = p;
+		}
+	}
+	return best;
+};
 const turn = (now: number) => {
 	asked = false;
 	const gameOn = now - drawnAt < 2 * gameGap + 50;
@@ -170,7 +202,12 @@ const turn = (now: number) => {
 	}
 	lastTurn = now;
 	deadline = (gameOn ? nextFrameAt(slotAt) : now + 1000 / 60) - RESERVE_MS;
-	turns += 1;
+	// (Those nobody wants any more, out of the line.)
+	for (let i = queue.length - 1; i >= 0; i--) {
+		if (queue[i]!.wanted?.() === false) {
+			queue.splice(i, 1);
+		}
+	}
 	// (The work something is held on, this turn: the first in line of each
 	// kind of it now, whatever the time - the men made and their heads side
 	// by side, neither waiting out the other - then as much of it as fits.)
@@ -195,11 +232,12 @@ const turn = (now: number) => {
 		fit((q) => held.has(q.kind) && !q.kind.fills, till);
 		fit((q) => held.has(q.kind));
 	}
-	// (Then the rest: the first in line, kept waiting long enough - now,
-	// whatever the time; then as many as fit.)
-	const first = queue.find((q) => !held.has(q.kind));
-	if (first && turns - first.from - 1 >= STARVED_FRAMES) {
-		run(first);
+	// (Then the rest: of the first in each line kept waiting long enough, the
+	// one whose line has been longest without a turn - now, whatever the
+	// time; then as many as fit.)
+	const starved = starvedOf(held);
+	if (starved) {
+		run(starved);
 	}
 	fit((q) => !held.has(q.kind));
 	if (queue.length > 0) {
@@ -247,19 +285,26 @@ const failed = (error: unknown) => {
 // `go` when its turn comes and there is time for it. (`fills`: work that
 // goes on as long as there is time - see timeLeft - given its turn once
 // there is this much, ms. `held`: whether something on the screen is held
-// on it now - its turn first, every turn.)
+// on it now - its turn first, every turn.) A piece asked for with `wanted` is
+// let go of once that is false.
 export const betweenFrames = (
 	fills?: number,
 	held?: () => boolean,
-): ((go: () => void) => void) => {
+): ((go: () => void, wanted?: () => boolean) => void) => {
 	const kind: Kind = {
 		took: [],
 		cost: fills ?? 1,
 		fills: fills !== undefined,
+		servedAt: -Infinity,
 		...(held ? { held } : {}),
 	};
-	return (go) => {
-		queue.push({ go, kind, from: turns });
+	return (go, wanted) => {
+		queue.push({
+			go,
+			kind,
+			from: performance.now(),
+			...(wanted && { wanted }),
+		});
 		soon();
 	};
 };

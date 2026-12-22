@@ -340,6 +340,19 @@ export const cardsVao = (
 	return { vao, n: l.idx.length, bufs: [pts, idx] };
 };
 
+// WHETHER A CUT'S CARDS CAN BE DRAWN - its picture asked for, if not yet; or
+// never will be (not had): nothing to wait for. (Till then his head has no
+// hair on it: see heads3d.ts headsDeepDraw.)
+export const cardsReady = (
+	gl: WebGL2RenderingContext,
+	c: CardsGl,
+	id: string,
+	small: boolean,
+): boolean => {
+	const tex = texOf(gl, c, cardsAtlas(id).name, small);
+	return tex !== undefined && c.prog() !== undefined;
+};
+
 // A head's cards to draw: the head, its hair, the mesh of them for the size
 // he is.
 export type CardsDrawn = {

@@ -1,3 +1,4 @@
+import { parlayDecimalOdds } from "../../../common/sameGameParlay.ts";
 import { afterEach, assert, beforeEach, describe, test } from "vitest";
 import { mockIDBLeague, resetCache, resetG } from "../../../test/helpers.ts";
 import { g } from "../../util/index.ts";
@@ -864,6 +865,63 @@ describe("sportsbook bets", () => {
 			// Only the surviving winner's decimal (2) applies: 100*2 = 200.
 			assert.strictEqual(wallet.balance, 1000 + 200);
 			assert.strictEqual(wallet.history[0]!.decimalOdds, 2);
+		});
+
+		// (A real book's rule: priced again on what's left, as it stood when the
+		// bet was placed.)
+		test("same game legs left by a void pay what they would have together", async () => {
+			await seedGame(998, 0, 1);
+			const ml = leg(998, 0);
+			const cover = {
+				...leg(998, 0),
+				market: {
+					type: "gameSpread" as const,
+					gid: 998,
+					pickTid: 0,
+					line: 4.5,
+				},
+			};
+			// (He isn't in the box score.)
+			const dnp = {
+				...leg(998, 0),
+				market: {
+					type: "playerProp" as const,
+					gid: 998,
+					pid: 12345,
+					stat: "pts" as const,
+					side: "over" as const,
+					line: 10.5,
+				},
+			};
+			const game = (await idb.cache.games.get(998))!;
+			await idb.cache.games.put({
+				...game,
+				teams: [
+					{ tid: 0, pts: 110, players: [] },
+					{ tid: 1, pts: 100, players: [] },
+				],
+			} as any);
+			const links = [[], [0.5], [0.2, 0.3]];
+			await setWallet(0, 1000, [
+				parlayBet([ml, dnp, cover] as any, { links, decimalOdds: 5 }),
+			]);
+			await settleBets();
+			const { history } = await getWallet(0);
+			assert.strictEqual(history[0]!.result, "won");
+			assert.deepEqual(
+				history[0]!.legs!.map(({ result }) => result),
+				["won", "void", "won"],
+			);
+			const left = parlayDecimalOdds(
+				[
+					{ gid: 998, americanOdds: 100 },
+					{ gid: 998, americanOdds: 100 },
+				],
+				[[], [0.2]],
+			);
+			assert.strictEqual(history[0]!.decimalOdds, left);
+			assert.isAbove(left, 3);
+			assert.isBelow(left, 4);
 		});
 
 		test("every leg voiding refunds the whole ticket", async () => {

@@ -97,6 +97,7 @@ import { createRoomClockCheck } from "./roomClock.ts";
 import { createLiveRows } from "./liveRows.ts";
 import { liveBox, liveFacts } from "../../../common/liveFacts.ts";
 import { gamesGoingIn } from "../../util/gamesGoingIn.ts";
+import { setLiveScreen } from "../sportsbook/liveScreen.ts";
 import {
 	readLocalLeagueId,
 	resolveLeagueIdentity,
@@ -1985,6 +1986,17 @@ const pushLiveGames = () => {
 		goingInNew ? { mpLiveGames, mpLiveGamesGoingIn } : { mpLiveGames },
 	]);
 };
+
+// (What the Sportsbook makes its live lines from.)
+setLiveScreen({
+	games: () =>
+		liveGamesUp.map(({ gid, score, stalled, gameOver }) => ({
+			gid,
+			score,
+			off: stalled || gameOver,
+		})),
+	book: (gid) => liveRows.book(gid),
+});
 
 // Whether the header has this game as being played live.
 export const isLiveGameUp = (gid: number) =>

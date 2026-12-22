@@ -321,6 +321,14 @@ import {
 	settleBetsIfAuthority as sportsbookSettleCore,
 } from "../core/sportsbook/bets.ts";
 import {
+	liveLines,
+	noteLiveSeen,
+	type LiveSeen,
+} from "../core/sportsbook/liveGames.ts";
+import { liveBoard } from "../core/sportsbook/liveProps.ts";
+import { quoteParlayLinks } from "../core/sportsbook/parlayLinks.ts";
+import type { ParlayLinks } from "../../common/sameGameParlay.ts";
+import {
 	buildCustomGrid,
 	generateTriviaGrid,
 	getGridCatalog,
@@ -3334,13 +3342,19 @@ const sportsbookPlaceBetSlip = async (info: {
 		americanOdds: number;
 		label: string;
 	}[];
-	// When true, the picks combine into one parlay staked `stake` (odds compound,
-	// all legs must win). Otherwise each pick is its own straight bet.
+	// When true, the picks combine into one parlay staked `stake` (all legs must
+	// win). Otherwise each pick is its own straight bet.
 	parlay?: boolean;
+	// What sportsbookParlayLinks gave for them.
+	links?: ParlayLinks;
 	stake?: number;
 }) => {
 	return sportsbookPlaceBetSlipCore(info);
 };
+
+// How a parlay's picks from one game go together, for its price.
+const sportsbookParlayLinks = async (markets: SportsbookMarket[]) =>
+	quoteParlayLinks(markets);
 
 // Trivia games: fresh puzzle/round on demand. Pure reads - no league writes.
 const triviaNewGrid = async () => {
@@ -3525,6 +3539,30 @@ const triviaRemoteScores = async ({ game }: { game: string }) => {
 // authority's device settles instead.
 const sportsbookSettle = async () => {
 	return sportsbookSettleCore();
+};
+
+// The lines on the games being played live, as they stand on this device's
+// screen (`seen`: as far as it has shown them): every one's main lines, or
+// all there is to bet on in one.
+const sportsbookLive = ({
+	college,
+	seen,
+}: {
+	college: boolean;
+	seen?: LiveSeen;
+}) => {
+	noteLiveSeen(seen);
+	return liveLines(college);
+};
+const sportsbookLiveGame = ({
+	gid,
+	seen,
+}: {
+	gid: number;
+	seen?: LiveSeen;
+}) => {
+	noteLiveSeen(seen);
+	return liveBoard(gid);
 };
 
 const getPlayerTeamStats = async ({
@@ -9327,8 +9365,11 @@ const api = {
 		getPlayerBioInfoDefaults,
 		getPlayerSelectedStats,
 		getPlayerTeamStats,
+		sportsbookLive,
+		sportsbookLiveGame,
 		sportsbookPlaceBet,
 		sportsbookPlaceBetSlip,
+		sportsbookParlayLinks,
 		sportsbookSettle,
 		trivia82Options,
 		trivia82Simulate,

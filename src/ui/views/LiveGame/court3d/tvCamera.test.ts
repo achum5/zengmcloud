@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import { type Cover, project } from "./camera.ts";
 import { SPOT_STANDS, standCamera } from "./cameraView.ts";
 import { COURT_H, COURT_W } from "./geometry.ts";
-import { type TvPlay, tvShot } from "./tvCamera.ts";
+import { tvFoot, type TvPlay, tvShot } from "./tvCamera.ts";
 
 // THE MAN ON A BROADCAST'S GAME CAMERA (see tvCamera.ts).
 const ST = SPOT_STANDS.tv;
@@ -100,23 +100,61 @@ describe("the TV camera", () => {
 	});
 
 	test("as far in as a real broadcast's on a set, the men as big", () => {
-		// (On film: the floor under the middle of the picture 39 to 47 ft
-		// wide, 24 to 32% of its height a 6 and a half foot man.)
+		// (On film: the floor under the middle of the picture 40 to 55 ft
+		// wide, 21 to 32% of its height a 6 and a half foot man.)
 		const s = tvShot(setPlay(0), ST, 1, 1, 16 / 9, BUG);
 		assert.isAtLeast(s.width, 39);
-		assert.isAtMost(s.width, 48);
+		assert.isAtMost(s.width, 55);
 		const cam = camOf(setPlay(0), 16 / 9, BUG);
 		const p = { x: 73, y: 25 };
 		const tall = at(cam, p, 0).y - at(cam, p, 6.5).y;
-		assert.isAtLeast(tall, 0.22);
+		assert.isAtLeast(tall, 0.19);
 		assert.isAtMost(tall, 0.32);
 	});
 
-	test("a phone's picture: the near sideline over the score bug, men no smaller", () => {
+	test("the floor in the lower half of the picture, as a real broadcast's", () => {
+		// (On film: the far sideline 42 to 50% of the way down, the near one 93
+		// to 97; the board's top a sixth of the way down or so.)
+		for (const left of [false, true]) {
+			const cam = camOf(setPlay(0, left), 16 / 9, BUG);
+			const x = left ? 24 : 70;
+			assert.closeTo(at(cam, { x, y: 0 }, 0).y, 0.42, 0.05);
+			assert.closeTo(at(cam, { x, y: COURT_H }, 0).y, 0.94, 0.04);
+			const board = at(cam, { x: left ? 4 : COURT_W - 4, y: 25 }, 13);
+			assert.closeTo(board.y, 0.15, 0.07);
+		}
+	});
+
+	test("he leaves his zoom alone while they are all in it, then goes all the way once", () => {
+		const shot = (men: TvPlay["men"], was?: number) =>
+			tvShot({ ...setPlay(0), men }, ST, 1, 1, 16 / 9, BUG, was).half;
+		const { men } = setPlay(0);
+		const set = shot(men);
+		// Men a few feet in and out: no closer, no wider.
+		for (const by of [-6, -3, 3, 4]) {
+			assert.strictEqual(
+				shot(
+					men.map((m, i) => (i === 0 ? { ...m, x: m.x + by } : m)),
+					set,
+				),
+				set,
+				`${by} ft`,
+			);
+		}
+		// One of them back at the other foul line: out to have him in it - and
+		// there he stays, till it is far wider than he need be.
+		const back = men.map((m, i) => (i === 0 ? { ...m, x: 40 } : m));
+		const out = shot(back, set);
+		assert.isAbove(out, set * 1.05);
+		assert.strictEqual(shot(back, out), out);
+		assert.strictEqual(shot(men, set * 1.5), set);
+	});
+
+	test("a phone's picture: the near sideline at the score bug, men no smaller", () => {
 		const play = setPlay(0);
 		const cam = camOf(play, 4 / 3, PHONE_BUG);
 		for (const x of [60, 75, 90]) {
-			assert.isAtMost(at(cam, { x, y: COURT_H }, 0).y, PHONE_BUG.y0 + 0.04);
+			assert.isAtMost(at(cam, { x, y: COURT_H }, 0).y, PHONE_BUG.y0 + 0.1);
 		}
 		const p = { x: 73, y: 25 };
 		assert.isAtLeast(at(cam, p, 0).y - at(cam, p, 6.5).y, 0.17);
@@ -169,6 +207,28 @@ describe("the TV camera", () => {
 				assert.isAtMost(Math.abs(s.x - last), 1, `ball at ${x}`);
 			}
 			last = s.x;
+		}
+	});
+
+	test("how far out past the near sideline it ever sees: no less than it does", () => {
+		for (const [name, aspect, bug] of PICTURES) {
+			const foot = tvFoot(ST, 1, aspect, bug);
+			let most = 0;
+			for (let who = 0; who < 5; who++) {
+				for (const left of [false, true]) {
+					const cam = camOf(setPlay(who, left), aspect, bug);
+					for (const x of [0, cam.viewW]) {
+						const u = (x - cam.cx) / cam.f;
+						const v = (cam.viewH - cam.cy) / cam.f;
+						const way = (k: "y" | "z") =>
+							cam.fwd[k] + cam.right[k] * u - cam.up[k] * v;
+						const y = cam.pos.y - (cam.pos.z * way("y")) / way("z");
+						most = Math.max(most, y - COURT_H);
+					}
+				}
+			}
+			assert.isAtLeast(foot, most, name);
+			assert.isAtMost(foot, most + 8, name);
 		}
 	});
 

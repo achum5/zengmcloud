@@ -194,13 +194,83 @@ describe("betweenFrames", () => {
 		};
 		const held = await men(true);
 		const not = await men(false);
-		// (Held on: a sliver every frame. Not: in line behind the heads, one
+		// (Held on: a sliver every frame. Not: turn about with the heads, one
 		// every few.)
 		assert.isAtLeast(held.perFrame, 0.95);
-		assert.isBelow(not.perFrame, 0.3);
+		assert.isBelow(not.perFrame, 0.4);
 		// (And the heads go on meanwhile, the first in line kept waiting long
 		// enough going anyway.)
 		assert.isAtLeast(held.heads, 25);
+	});
+	test("one kind asking for more than there is time for keeps no other waiting, and what is not wanted any more takes no turn", async () => {
+		// (No time left after the game's frames: 16 of a 16.7 ms frame its own.
+		// Twenty pieces of every man's next step asked for each five frames,
+		// wanted till the next are; one head's drawing after another.)
+		let clock = 0;
+		vi.spyOn(performance, "now").mockImplementation(() => clock);
+		let waiting: ((t: number) => void)[] = [];
+		vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
+			waiting.push(cb);
+			return 0;
+		});
+		const steps = betweenFrames();
+		const heads = betweenFrames();
+		let step = 0;
+		let stale = 0;
+		let stepsDone = 0;
+		let headsDone = 0;
+		let stop = false;
+		const head = () => {
+			clock += 1;
+			headsDone += 1;
+			if (!stop) {
+				heads(head);
+			}
+		};
+		heads(head);
+		for (let n = 0; n < 300; n++) {
+			const at = (n * 1000) / 60;
+			clock = Math.max(clock, at);
+			if (n % 5 === 0) {
+				step += 1;
+				const mine = step;
+				for (let i = 0; i < 20; i++) {
+					steps(
+						() => {
+							clock += 1;
+							stepsDone += 1;
+							stale += mine === step ? 0 : 1;
+						},
+						() => mine === step,
+					);
+				}
+			}
+			screenFrame(at);
+			frameDrawn(at, 1000 / 60);
+			clock += 16;
+			const now = waiting;
+			waiting = [];
+			for (const cb of now) {
+				cb(at);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		}
+		// (A turn every few frames, all through: it was none after the first
+		// second.)
+		assert.isAtLeast(headsDone, 60);
+		assert.isAtLeast(stepsDone, 60);
+		assert.strictEqual(stale, 0);
+		stop = true;
+		step += 1;
+		for (let t = 20_000; waiting.length > 0; t += 1000) {
+			clock = t;
+			const now = waiting;
+			waiting = [];
+			for (const cb of now) {
+				cb(t);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 0));
+		}
 	});
 	test("a piece that fails stops nothing waiting behind it", async () => {
 		vi.stubGlobal("requestAnimationFrame", undefined);

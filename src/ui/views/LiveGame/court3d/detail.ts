@@ -102,14 +102,17 @@ export type DetailStep = {
 	// the floor; the photographers without their cameras. (A scene of its own
 	// - a man at a podium, filling the picture - as it was.)
 	plain: boolean;
-	// HOW THE MEN'S HEADS ARE MADE IN A GAME: each whole, as fine as a
-	// picture full of him can show; or made small, a phone's (see headGeo.ts
-	// HEAD_SMALL) - drawn as his cast (see headCast.ts), his head as made
-	// only there while he is close. Whole, they were some 60 of the 175 MB a
-	// phone's game held and a quarter of what its card drew (2026-12-22), and
-	// for some hours that day a phone's men had their faces' drawings
-	// instead; small, all of them are some 4 MB. (A scene of its own: whole.)
-	heads: "whole" | "small";
+	// HOW A MAN'S HEAD IS MADE IN A GAME FOR WHILE HE IS CLOSE: whole, as fine
+	// as a picture full of him can show; or small, a phone's (see headGeo.ts
+	// HEAD_SMALL). From any further off he is drawn as his cast, on every
+	// device (see headCast.ts): from the broadcast's camera the two look the
+	// same (a head there is under 16 px round, mostly under 9), and a cast is
+	// a thousandth of the memory, half the work for the card, and in long
+	// before a whole head. (Whole, all of them were 60 of the 175 MB a phone's
+	// game held, 77 of a computer's - Alex, 2026-12-22, for phones and then
+	// for computers: light heads, full ones up close. A scene of its own:
+	// whole.)
+	close: "whole" | "small";
 	// How many times the court's own picture may be read along the slant it
 	// is seen at, for one pixel (see gpu/gl.ts readAslant).
 	aslant: number;
@@ -128,7 +131,7 @@ export const LEAN_STEP: DetailStep = {
 	lean: true,
 	crowd: false,
 	plain: true,
-	heads: "small",
+	close: "small",
 	aslant: 4,
 };
 export const PHONE_STEPS: readonly DetailStep[] = [
@@ -140,7 +143,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: true,
-		heads: "small",
+		close: "small",
 		aslant: 4,
 	},
 	{
@@ -150,7 +153,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: true,
-		heads: "small",
+		close: "small",
 		aslant: 4,
 	},
 	{
@@ -160,7 +163,7 @@ export const PHONE_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: true,
-		heads: "small",
+		close: "small",
 		aslant: 4,
 	},
 ];
@@ -183,7 +186,7 @@ export const COMPUTER_STEPS: readonly DetailStep[] = [
 		...LEAN_STEP,
 		frame: COMPUTER_FRAME,
 		plain: false,
-		heads: "whole",
+		close: "whole",
 		aslant: 8,
 	},
 	{
@@ -193,7 +196,7 @@ export const COMPUTER_STEPS: readonly DetailStep[] = [
 		lean: false,
 		crowd: true,
 		plain: false,
-		heads: "whole",
+		close: "whole",
 		aslant: 8,
 	},
 ];

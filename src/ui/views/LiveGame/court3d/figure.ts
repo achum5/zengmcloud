@@ -12,7 +12,7 @@ import {
 import { parseUniform } from "../../../../common/uniform.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import { project, type Camera, type Projected } from "./camera.ts";
-import { bodyPoint, poseOf, type PlayerState } from "./evaluate.ts";
+import { bodyPoint, neckLook, poseOf, type PlayerState } from "./evaluate.ts";
 import type {
 	FaceTex,
 	HairCut,
@@ -44,6 +44,7 @@ import {
 import { leftyOf } from "./lefty.ts";
 import { shoeArtOf, type ShoeArt } from "./shoeArt.ts";
 import { SHORTS_HEM, shortsHemOf } from "./shortsEra.ts";
+import { neckOf } from "./neck.ts";
 import { skeleton, type Body, type Pose, type V3 } from "./poses.ts";
 import { LOOK as GL_LOOK } from "./gpu/look.ts";
 
@@ -494,12 +495,15 @@ const BOW_SQUASH = 0.32;
 const BOW_DROP = 0.3;
 const TIP_SQUASH = 0.16;
 const TIP_LIFT = 0.12;
-// Where his head is on his body, in his pose.
+// Where his head is on his body, in his pose, on his neck as it is (see
+// neck.ts): the middle of it.
 export const headOf = (
 	st: PlayerState,
 	body: Body,
 	q: PoseNow = poseOf(st),
-): V3 => skeleton(body, q).head;
+): V3 =>
+	neckOf(skeleton(body, q), body.H, body.headR, neckLook(st), bowOf(q, body))
+		.middle;
 // (His pose, as poseOf has it.)
 type PoseNow = ReturnType<typeof poseOf>;
 

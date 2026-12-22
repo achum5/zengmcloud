@@ -710,9 +710,44 @@ a.sb-bar:hover {
 		font-size: 0.8rem;
 		color: var(--bs-secondary-color);
 	}
+	.sb-pick-was {
+		color: mix($warning, $body-color, 45%);
+	}
 }
 .sb-pick-odds {
 	font-weight: 700;
+}
+// (A game's picks in a parlay: the game and their price over them.)
+.sb-same-game {
+	padding: 0.55rem 0.75rem 0.6rem;
+	.sb-pick + & {
+		border-top: 1px solid var(--bs-border-color);
+	}
+	+ .sb-pick,
+	+ .sb-same-game {
+		border-top: 1px solid var(--bs-border-color);
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+}
+.sb-same-game-head {
+	display: flex;
+	justify-content: space-between;
+	color: var(--bs-secondary-color);
+	font-size: 0.8rem;
+	b {
+		color: var(--bs-body-color);
+		font-size: 1rem;
+	}
+}
+.sb-pick-same {
+	padding: 0.35rem 0 0;
+	+ .sb-pick-same {
+		border-top: 0;
+	}
 }
 .sb-pick-closed {
 	.sb-pick-what b,

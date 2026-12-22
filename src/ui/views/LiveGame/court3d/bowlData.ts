@@ -106,6 +106,8 @@ export const BOWL_MATERIALS = [
 	// (Madison Square Garden's: the bars of colored light between its suites.)
 	"glowWarm",
 	"glowCool",
+	// (Crypto.com Arena's: the lit branches round its lounge.)
+	"glowGold",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -142,6 +144,10 @@ const ANCHORS = [
 	// How far behind the front its banners hang (0: over the upper deck's
 	// front rows).
 	"bannersBack",
+	// Where the banners hang over the right end instead (its x), and along how
+	// much of it, middle to the floor's (none: over the far side first).
+	"bannersEnd",
+	"bannersLong",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -308,7 +314,8 @@ export const LIGHT_URL = "/img/arena/bowl-light.webp?v=3";
 // won't load.
 type ArenaBowl = {
 	v: number;
-	homes: { abbrev: string; region: string; from: number }[];
+	// (to: the last season there, of a team that has moved out.)
+	homes: { abbrev: string; region: string; from: number; to?: number }[];
 	// What in it is another color than the same thing is in the rest (as
 	// arenas.py has them for its bake: see bowlGl.ts ALBEDO).
 	colors?: Partial<Record<BowlMaterial, string>>;
@@ -372,6 +379,28 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			cream: "#cbbfa8",
 		},
 		board: "drum",
+	},
+	// Crypto.com Arena (opened for 1999-2000; its ribbon boards are 2022's, its
+	// center board 2024's) - the Clippers' too, until they built their own.
+	losangeles: {
+		v: 1,
+		homes: [
+			{ abbrev: "LAL", region: "Los Angeles", from: 2000 },
+			{ abbrev: "LA", region: "Los Angeles", from: 2000 },
+			{ abbrev: "LAE", region: "Los Angeles", from: 2000 },
+			{ abbrev: "LAC", region: "Los Angeles", from: 2000, to: 2024 },
+		],
+		colors: {
+			plaster: "#77757a",
+			panel: "#c9c6bf",
+			column: "#8d8a84",
+			suiteWall: "#5a4a3c",
+			slab: "#4c4a4c",
+			riserL: "#3c3b3d",
+			concreteL: "#8a8782",
+			woodDark: "#2a211d",
+		},
+		board: "round",
 	},
 };
 export const DEFAULT_ARENA = "garden";
@@ -466,6 +495,15 @@ export const buildingBoard = (
 export const collegeBuilding = (key: string) =>
 	COLLEGE_BOWLS[key.split("|")[0]!];
 
+// Whether a building is this team's own, whatever the season.
+export const isHomeOf = (
+	key: string,
+	home: { abbrev?: string; region?: string } | undefined,
+): boolean =>
+	!!ARENA_BOWLS[key]?.homes.some(
+		(h) => h.abbrev === home?.abbrev && h.region === home.region,
+	);
+
 export const arenaBowlKey = (
 	home: { abbrev?: string; region?: string } | undefined,
 	season: number | undefined,
@@ -486,7 +524,9 @@ export const arenaBowlKey = (
 					(h) =>
 						h.abbrev === home.abbrev &&
 						h.region === home.region &&
-						(season === undefined || season >= h.from),
+						(season === undefined
+							? h.to === undefined
+							: season >= h.from && season <= (h.to ?? Infinity)),
 				)
 			) {
 				return key;

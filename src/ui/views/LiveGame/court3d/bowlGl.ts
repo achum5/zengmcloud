@@ -168,6 +168,7 @@ const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	exitSign: [1, 0.05, 0.03, 2.2],
 	glowWarm: [1, 0.24, 0.04, 1.6],
 	glowCool: [0.06, 0.2, 1, 1.6],
+	glowGold: [1, 0.4, 0.04, 0.6],
 };
 // The glass: mostly see-through, a little of the room's light on it.
 const GLASS: Partial<Record<BowlMaterial, number>> = { glass: 0.12, rail: 0.2 };
@@ -2201,7 +2202,8 @@ const bannersOn = (c: Works): BannersOn | null | undefined => {
 };
 
 // The runs the banners hang along, from the pipe under the roof's steel
-// (bowl.py's batten) over the far side's upper deck, then over the ends'
+// (bowl.py's batten) over the far side's upper deck, then over the ends' -
+// or, in a building that hangs them over an end, over that one first
 // (see hangBanners) - each facing the floor.
 const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 	const z = a.catwalk + 10;
@@ -2209,6 +2211,19 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 	const midY = (a.y0 + a.y1) / 2;
 	const along = Math.max(30, (a.y1 - a.y0) * 0.7);
 	return [
+		...(a.bannersEnd
+			? [
+					{
+						x: a.bannersEnd,
+						y: midY,
+						z,
+						dx: 0,
+						dy: 1,
+						length: a.bannersLong,
+						yaw: Math.PI / 2,
+					},
+				]
+			: []),
 		{
 			x: COURT_W / 2,
 			y: a.y0 - back,

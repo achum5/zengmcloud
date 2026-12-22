@@ -1,5 +1,9 @@
 import { PHASE } from "../../../common/constants.ts";
-import { combinedDecimalOdds, marketGid } from "../../../common/sportsbook.ts";
+import {
+	marketGid,
+	SPORTSBOOK_PRESEASON_GRANT,
+} from "../../../common/sportsbook.ts";
+import { parlayDecimalOdds } from "../../../common/sameGameParlay.ts";
 import type {
 	Game,
 	ScheduleGame,
@@ -156,7 +160,13 @@ const reopen = (bet: SportsbookBet): SportsbookBet => {
 		...open,
 		legs: bet.legs.map(({ result: _legResult, ...leg }) => leg),
 		// (A parlay that won is stored at what it paid, its pushed legs out.)
-		decimalOdds: combinedDecimalOdds(bet.legs.map((leg) => leg.americanOdds)),
+		decimalOdds: parlayDecimalOdds(
+			bet.legs.map(({ americanOdds, market }) => ({
+				americanOdds,
+				gid: marketGid(market),
+			})),
+			bet.links,
+		),
 	};
 };
 
@@ -220,3 +230,22 @@ export const walletBeforeLiveGames = <W extends Wallet>(
 		history,
 	};
 };
+
+// A team's wallet as it's shown, and as it bets: without what a game still
+// being played live paid it, and holding the standard grant if it has none yet
+// (kept the first time it bets).
+export const walletShown = (
+	sb: Partial<Wallet> | undefined,
+	gate: Pick<LiveGate, "hidden" | "phase">,
+	season: number,
+): Wallet =>
+	walletBeforeLiveGames(
+		{
+			balance: sb?.balance ?? SPORTSBOOK_PRESEASON_GRANT,
+			bets: sb?.bets ?? [],
+			history: sb?.history ?? [],
+		},
+		gate.hidden,
+		// (And without the futures its tip-off settled by ending the season.)
+		gate.phase === undefined ? undefined : { phase: gate.phase, season },
+	);

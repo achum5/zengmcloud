@@ -18,7 +18,7 @@ const Stake = ({
 	value,
 }: {
 	// What it pays, decimal.
-	odds: number;
+	odds: number | undefined;
 	onChange: (value: string) => void;
 	value: string;
 }) => {
@@ -35,16 +35,33 @@ const Stake = ({
 				onChange={(event) => onChange(event.target.value)}
 			/>
 			<span className="sb-stake-pays">
-				{stake > 0 ? `Pays ${formatSportsbookMoney(stake * odds)}` : null}
+				{stake > 0 && odds !== undefined
+					? `Pays ${formatSportsbookMoney(stake * odds)}`
+					: null}
 			</span>
 		</label>
 	);
 };
 
-const PickRow = ({ pick, slip }: { pick: SlipPick; slip: BetSlip }) => {
+const PickRow = ({
+	pick,
+	sameGame,
+	slip,
+}: {
+	pick: SlipPick;
+	// One of a game's, priced together over them.
+	sameGame?: boolean;
+	slip: BetSlip;
+}) => {
 	const { closed, offer, was } = pick;
 	return (
-		<li className={clsx("sb-pick", closed && "sb-pick-closed")}>
+		<li
+			className={clsx(
+				"sb-pick",
+				sameGame && "sb-pick-same",
+				closed && "sb-pick-closed",
+			)}
+		>
 			<div className="sb-pick-row">
 				<button
 					type="button"
@@ -62,14 +79,16 @@ const PickRow = ({ pick, slip }: { pick: SlipPick; slip: BetSlip }) => {
 				</button>
 				<div className="sb-pick-what">
 					<b>{offer.title}</b>
-					<span>{offer.sub}</span>
+					{sameGame ? null : <span>{offer.sub}</span>}
 					{closed ? (
 						<span className="text-danger">Off the board</span>
 					) : was ? (
-						<span className="text-warning-emphasis">Was {offerText(was)}</span>
+						<span className="sb-pick-was">Was {offerText(was)}</span>
 					) : null}
 				</div>
-				<span className="sb-pick-odds">{formatAmerican(offer.odds)}</span>
+				{sameGame ? null : (
+					<span className="sb-pick-odds">{formatAmerican(offer.odds)}</span>
+				)}
 			</div>
 			{closed || slip.parlay ? null : (
 				<Stake
@@ -81,6 +100,30 @@ const PickRow = ({ pick, slip }: { pick: SlipPick; slip: BetSlip }) => {
 		</li>
 	);
 };
+
+// A parlay's picks, a game's together: what they pay is theirs, not each one's.
+const ParlayPicks = ({ slip }: { slip: BetSlip }) =>
+	slip.groups.map(({ odds, picks }) => {
+		const { offer } = picks[0]!;
+		if (picks.length === 1) {
+			return <PickRow key={offer.key} pick={picks[0]!} slip={slip} />;
+		}
+		return (
+			<li key={offer.key} className="sb-same-game">
+				<div className="sb-same-game-head" title="Same game parlay">
+					<span>{offer.sub}</span>
+					{odds === undefined || slip.conflict || slip.numClosed > 0 ? null : (
+						<b>{formatAmerican(odds)}</b>
+					)}
+				</div>
+				<ul>
+					{picks.map((pick) => (
+						<PickRow key={pick.offer.key} pick={pick} sameGame slip={slip} />
+					))}
+				</ul>
+			</li>
+		);
+	});
 
 const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
 	const { conflict, numClosed, parlay, picks, receipt, risk } = slip;
@@ -118,6 +161,7 @@ const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
 	}
 	const tooMuch = risk > balance;
 	const blocked = parlay && (conflict !== undefined || numClosed > 0);
+	const unpriced = parlay && !blocked && slip.parlayOdds === undefined;
 	return (
 		<>
 			{slip.canParlay ? (
@@ -133,7 +177,7 @@ const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
 						>
 							{!on
 								? "Straight"
-								: conflict || numClosed > 0
+								: conflict || numClosed > 0 || slip.parlayOdds === undefined
 									? "Parlay"
 									: `Parlay ${formatAmerican(slip.parlayOdds)}`}
 						</button>
@@ -141,13 +185,21 @@ const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
 				</div>
 			) : null}
 			<ul className="sb-picks">
-				{picks.map((pick) => (
-					<PickRow key={pick.offer.key} pick={pick} slip={slip} />
-				))}
+				{parlay ? (
+					<ParlayPicks slip={slip} />
+				) : (
+					picks.map((pick) => (
+						<PickRow key={pick.offer.key} pick={pick} slip={slip} />
+					))
+				)}
 			</ul>
 			<div className="sb-slip-foot">
 				{parlay && conflict ? (
 					<div className="text-danger small">{conflict}</div>
+				) : unpriced && slip.noPrice ? (
+					<div className="text-danger small">
+						No price on these together right now.
+					</div>
 				) : parlay ? (
 					<Stake
 						odds={slip.parlayDecimal}
@@ -155,19 +207,26 @@ const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
 						onChange={slip.setParlayStake}
 					/>
 				) : null}
+				{slip.problem ? (
+					<div className="text-danger small" role="alert">
+						{slip.problem}
+					</div>
+				) : null}
 				<button
 					type="button"
 					className="btn btn-success w-100"
-					disabled={slip.placing || risk <= 0 || tooMuch || blocked}
+					disabled={slip.placing || risk <= 0 || tooMuch || blocked || unpriced}
 					onClick={slip.place}
 				>
 					{tooMuch
 						? `Only ${formatSportsbookMoneyFull(Math.floor(balance))} left`
 						: slip.placing
 							? "Placing..."
-							: risk > 0
+							: risk > 0 && !unpriced && !blocked
 								? `Bet ${formatSportsbookMoney(risk)} to win ${formatSportsbookMoney(slip.pays - risk)}`
-								: "Enter a stake"}
+								: unpriced && !slip.noPrice
+									? "Pricing..."
+									: "Enter a stake"}
 				</button>
 			</div>
 		</>
@@ -231,7 +290,7 @@ export const PhoneBetSlip = ({
 					<span className="ms-auto">
 						{slip.open
 							? null
-							: slip.risk > 0
+							: slip.risk > 0 && slip.pays > slip.risk
 								? `${formatSportsbookMoney(slip.risk)} to win ${formatSportsbookMoney(slip.pays - slip.risk)}`
 								: slip.picks.length === 1
 									? offerText(slip.picks[0]!.offer)

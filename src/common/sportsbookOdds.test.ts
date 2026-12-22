@@ -27,6 +27,7 @@ import {
 	coverProbs,
 	leagueAvgGameTotal,
 	marginDistribution,
+	marginOfSpread,
 	postedSpread,
 	probIgnoringPush,
 	regressedScoring,
@@ -619,6 +620,14 @@ describe("game totals before the season says much", () => {
 });
 
 describe("postedSpread", () => {
+	test("and back: the margin of a line posts that line", () => {
+		for (let margin = -25; margin <= 25; margin += 0.5) {
+			const line = postedSpread(margin);
+			assert.strictEqual(postedSpread(marginOfSpread(line)), line);
+			assert.closeTo(marginOfSpread(line), margin, 0.5);
+		}
+	});
+
 	test("each side of the posted line covers about half the time", () => {
 		for (let margin = -18; margin <= 18; margin += 0.37) {
 			const line = postedSpread(margin);

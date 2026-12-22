@@ -31,6 +31,7 @@ import { formatClock } from "../../../common/formatClock.ts";
 import PlayByPlayLogger from "./PlayByPlayLogger.ts";
 import { choice, truncGauss, uniform } from "../../../common/random.ts";
 import { getSituation, lateShot, type Situation } from "./situation.ts";
+import type { BallGot, GameSoFar } from "../../../common/liveFacts.ts";
 
 const SHOT_CLOCK = 24;
 // const NUM_TIMEOUTS_MAX_FINAL_PERIOD = 4;
@@ -208,6 +209,33 @@ type ClockFactor = ReturnType<GameSim["getClockFactor"]>;
 
 const teamNums: [TeamNum, TeamNum] = [0, 1];
 
+// A GAME PICKED UP PARTWAY (pickUp): with more than this left in the period,
+// from where the possession under way began.
+const PICK_UP_REWIND_UNTIL = 35; // [seconds]
+const PICKED_UP_STATS = [
+	"pts",
+	"fg",
+	"fga",
+	"tp",
+	"tpa",
+	"ft",
+	"fta",
+	"orb",
+	"drb",
+	"ast",
+	"stl",
+	"blk",
+	"tov",
+	"pf",
+] as const;
+const OUTCOME_OF: Record<BallGot, PossessionOutcome> = {
+	score: "fg",
+	drb: "drb",
+	orb: "orb",
+	stl: "stl",
+	tov: "tov",
+};
+
 // Return the indexes of the elements in ovrs, sorted from smallest to largest.
 // So [50, 70, 10, 20, 60] => [2, 3, 0, 4, 1]
 // Ties are handled with the later entry in ovrs coming first, like:
@@ -368,6 +396,12 @@ class GameSim extends GameSimBase {
 	// play the end of a period by it (setting smartLateGame).
 	situation: Situation | undefined;
 
+	// Picked up partway through (pickUp), not begun here: the period it was in
+	// is still to be finished before anything else.
+	pickedUp = false;
+	// Who has the first possession of the game, when that has been and gone.
+	openedWith: TeamNum | undefined;
+
 	// A player's fractional skills do not change during a game, and synergy is
 	// recomputed on every substitution, so compute each man's eight sigmoids
 	// once.
@@ -391,6 +425,7 @@ class GameSim extends GameSimBase {
 		shotClock,
 		college,
 		playoffs,
+		soFar,
 	}: {
 		gid: number;
 		day?: number;
@@ -405,6 +440,9 @@ class GameSim extends GameSimBase {
 		college?: CollegeSimTuning;
 		// Playoff rules whatever the phase (see GameSimBase).
 		playoffs?: boolean;
+		// A game already being played: where it stands, to play the rest of
+		// (see pickUp).
+		soFar?: GameSoFar;
 	}) {
 		super({
 			gid,
@@ -529,6 +567,139 @@ class GameSim extends GameSimBase {
 		this.o = 0;
 		this.d = 1;
 		this.lastOffensiveTeam = this.o;
+
+		if (soFar) {
+			this.pickUp(soFar);
+		}
+	}
+
+	// PICKS UP A GAME WHERE IT STANDS, so run() plays what's left of it: the
+	// clock, the box score, who's on the floor and how long everyone has been on
+	// or off (which is how tired they are), the fouls, and whose ball it is. What
+	// comes out is a whole game's box score, as if all of it had been played
+	// here. The teams are as they tipped off. (Live betting:
+	// core/sportsbook/simGameOutcomes.ts.)
+	pickUp(soFar: GameSoFar) {
+		const { period, byPeriod, ball } = soFar;
+
+		// The possession under way is played again from its start: it took its
+		// time to get where it is. (Not at the end of a period, where the seconds
+		// that are left are what count.)
+		const from = soFar.played + soFar.left - this.periodSeconds(period);
+		const back =
+			ball && soFar.left > PICK_UP_REWIND_UNTIL
+				? Math.min(ball.since, this.shotClock, soFar.played - from)
+				: 0;
+		const now = soFar.played - back;
+
+		this.pickedUp = true;
+		this.openedWith = soFar.openedWith;
+		this.overtimes = Math.max(0, period + 1 - this.numPeriods);
+		if (this.overtimes > 0) {
+			this.timeouts = [NUM_TIMEOUTS_OVERTIME, NUM_TIMEOUTS_OVERTIME];
+		}
+		this.t = soFar.left + back;
+		this.elapsed = now;
+		this.foulsThisQuarter = [...soFar.fouls];
+		this.foulsLastTwoMinutes = [...soFar.lateFouls];
+
+		for (const t of teamNums) {
+			const teamStat = this.team[t].stat;
+			teamStat.ptsQtrs = [...byPeriod[t]];
+			const men = new Map(soFar.teams[t].map((man) => [man.pid, man]));
+			const onFloor: PlayerGameSim[] = [];
+			for (const p of this.team[t].player) {
+				p.stat.gs = 0;
+				p.stat.gp = 0;
+				const man = men.get(p.id);
+				if (!man) {
+					continue;
+				}
+				const line = { ...man, drb: man.trb - man.orb };
+				for (const s of PICKED_UP_STATS) {
+					p.stat[s] = line[s];
+					teamStat[s] += line[s];
+				}
+				if (man.out) {
+					p.injured = true;
+					p.newInjury = true;
+				}
+				if (man.on && onFloor.length < this.numPlayersOnCourt) {
+					onFloor.push(p);
+				}
+
+				// (As updatePlayingTime has it, a stretch at a time.)
+				let at = 0;
+				for (const [on, off] of man.spans) {
+					if (on >= now && now > 0) {
+						break;
+					}
+					this.rest(p, (on - at) / 60);
+					const min = (Math.min(off, now) - on) / 60;
+					this.tire(p, min);
+					p.stat.min += min;
+					teamStat.min += min;
+					at = Math.min(off, now);
+				}
+				if (man.spans[0]) {
+					p.stat.gp = 1;
+					p.stat.gs = man.spans[0][0] === 0 ? 1 : 0;
+				}
+				const off = (now - at) / 60;
+				this.rest(p, off);
+				p.benchTime = off + uniform(-2, 2);
+				p.courtTime =
+					(at - (man.spans.findLast(([on]) => on < now)?.[0] ?? at)) / 60 +
+					uniform(-2, 2);
+			}
+
+			// (Five of them, whatever the rounding of the times makes of a
+			// substitution this second.)
+			for (const p of this.team[t].player) {
+				if (onFloor.length >= this.numPlayersOnCourt) {
+					break;
+				}
+				if (!p.injured && !onFloor.includes(p)) {
+					onFloor.push(p);
+				}
+			}
+			this.playersOnCourt[t] = onFloor;
+		}
+		this.updateSynergy();
+		this.updateGarbageTime();
+
+		if (ball) {
+			// (simPossession swaps them at the top.)
+			this.o = ball.side === 0 ? 1 : 0;
+			this.d = ball.side;
+			this.prevPossessionOutcome =
+				back > 0 || ball.since <= 1 ? OUTCOME_OF[ball.got] : undefined;
+		} else if (soFar.left > 0) {
+			const opened = this.openedWith ?? (Math.random() < 0.5 ? 0 : 1);
+			const starts =
+				this.overtimes > 0
+					? Math.random() < 0.5
+						? 0
+						: 1
+					: jumpBallWinnerStartsThisPeriodWithPossession(
+								period + 1,
+								this.numPeriods,
+						  )
+						? opened
+						: opened === 0
+							? 1
+							: 0;
+			this.o = starts === 0 ? 1 : 0;
+			this.d = starts;
+		}
+		this.lastOffensiveTeam = this.o;
+	}
+
+	periodSeconds(period: number) {
+		return (
+			60 *
+			(period < this.numPeriods ? this.quarterLength : this.getOvertimeLength())
+		);
 	}
 
 	/**
@@ -602,7 +773,14 @@ class GameSim extends GameSimBase {
 	 */
 	run() {
 		// Simulate the game up to the end of regulation
-		this.simRegulation();
+		if (this.overtimes === 0) {
+			this.simRegulation();
+		} else {
+			// (Picked up in an overtime.)
+			while (this.t > 0 && !this.elamDone) {
+				this.simPossession();
+			}
+		}
 
 		// Play overtime periods if necessary
 		while (
@@ -804,12 +982,14 @@ class GameSim extends GameSimBase {
 	}*/
 
 	simRegulation() {
-		let period = 1;
-		const wonJump = this.jumpBall();
+		let period = this.pickedUp ? this.team[0].stat.ptsQtrs.length : 1;
+		const wonJump = this.pickedUp
+			? (this.openedWith ?? (Math.random() < 0.5 ? 0 : 1))
+			: this.jumpBall();
 		// let doneSettingTimeoutsLastThreeMinutes = false;
 
 		while (!this.elamDone) {
-			if (period !== 1) {
+			if (period !== 1 && !this.pickedUp) {
 				this.doSubstitutionsIfDeadBall({
 					type: "newPeriod",
 				});
@@ -820,21 +1000,25 @@ class GameSim extends GameSimBase {
 				this.setMaxTimeouts(NUM_TIMEOUTS_MAX_FINAL_PERIOD);
 			}*/
 
-			// Team assignments are the opposite of what you'd expect, cause in simPossession it swaps possession at top
-			if (
-				jumpBallWinnerStartsThisPeriodWithPossession(period, this.numPeriods)
-			) {
-				this.o = wonJump === 0 ? 1 : 0;
-			} else {
-				this.o = wonJump === 0 ? 0 : 1;
-			}
-			this.d = this.o === 0 ? 1 : 0;
+			// (Already under way, and the ball somebody's, in a game picked up.)
+			if (!this.pickedUp) {
+				// Team assignments are the opposite of what you'd expect, cause in simPossession it swaps possession at top
+				if (
+					jumpBallWinnerStartsThisPeriodWithPossession(period, this.numPeriods)
+				) {
+					this.o = wonJump === 0 ? 1 : 0;
+				} else {
+					this.o = wonJump === 0 ? 0 : 1;
+				}
+				this.d = this.o === 0 ? 1 : 0;
 
-			// A new period starts a new possession sequence. this.o currently holds
-			// the team that will NOT have the ball, because simPossession swaps at
-			// the top, so recording it here makes the first swap read as a change of
-			// hands rather than a continuation.
-			this.lastOffensiveTeam = this.o;
+				// A new period starts a new possession sequence. this.o currently holds
+				// the team that will NOT have the ball, because simPossession swaps at
+				// the top, so recording it here makes the first swap read as a change of
+				// hands rather than a continuation.
+				this.lastOffensiveTeam = this.o;
+			}
+			this.pickedUp = false;
 
 			this.checkElamEnding(); // Before loop, in case it's at 0
 			while (this.t > 0 && !this.elamDone) {
@@ -1644,23 +1828,30 @@ class GameSim extends GameSimBase {
 					}
 
 					p.courtTime += min;
-
-					// This used to be 0.04. Increase more to lower PT
-					p.energy +=
-						-min * this.fatigueFactor * (1 - p.compositeRating.endurance);
-
-					if (p.energy < 0) {
-						p.energy = 0;
-					}
+					this.tire(p, min);
 				} else {
 					p.benchTime += min;
-					p.energy += min * 0.094;
-
-					if (p.energy > 1) {
-						p.energy = 1;
-					}
+					this.rest(p, min);
 				}
 			}
+		}
+	}
+
+	// So many minutes on the floor, and on the bench.
+	tire(p: PlayerGameSim, min: number) {
+		// This used to be 0.04. Increase more to lower PT
+		p.energy += -min * this.fatigueFactor * (1 - p.compositeRating.endurance);
+
+		if (p.energy < 0) {
+			p.energy = 0;
+		}
+	}
+
+	rest(p: PlayerGameSim, min: number) {
+		p.energy += min * 0.094;
+
+		if (p.energy > 1) {
+			p.energy = 1;
 		}
 	}
 

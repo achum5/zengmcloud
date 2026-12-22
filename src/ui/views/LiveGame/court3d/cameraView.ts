@@ -53,10 +53,12 @@ export type Stand = {
 export const SPOT_STANDS: Record<Exclude<CameraSpot, "broadcast">, Stand> = {
 	// The game's own unless another is picked (see cameraSetting.ts): a real
 	// broadcast's game camera, never moving from midcourt: between
-	// where two NBA arenas have theirs, solved from the painted lines of
-	// their floors on film (Warriors 90 ft back from the near sideline and 34
-	// up, Lakers 105 and 38; each within 2 ft of midcourt).
-	tv: { around: 0, back: 95, height: 36, slide: 0, width: 43, tv: true },
+	// where NBA arenas have theirs, solved from the painted lines of their
+	// floors on film (the Clippers 74 ft back from the near sideline and 34 up,
+	// the Warriors 90 and 34, the Lakers 105 and 38; each within a few feet of
+	// midcourt) - looking down on the floor as steeply as the highest of them,
+	// the Clippers', does: the five men a side easiest told apart.
+	tv: { around: 0, back: 95, height: 42, slide: 0, width: 50, tv: true },
 	// Up over the near side, looking down on the whole set - the way a
 	// coach's film is shot (under the scoreboard's height, not looking
 	// down through it).
@@ -456,6 +458,9 @@ export const ownShot = (
 export const FOLLOW_RATES = {
 	play: { pan: 5.6, across: 4.2 },
 	him: { pan: 8, across: 8 },
+	// (The man on the broadcast's camera, who zooms once and holds it: see
+	// tvCamera.ts.)
+	tv: { pan: 5.6, across: 4.2, zoom: 2.2 },
 } as const;
 
 // WHETHER THE NEAR SIDE OF THE BUILDING IS IN THE PICTURE (the stands

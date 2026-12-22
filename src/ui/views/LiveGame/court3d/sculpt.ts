@@ -32,7 +32,13 @@ import {
 	poseOf,
 	type PlayerState,
 } from "./evaluate.ts";
-import { CAMERA_BODY, CAMERA_LENS, headRadius, type Look } from "./figure.ts";
+import {
+	bowOf,
+	CAMERA_BODY,
+	CAMERA_LENS,
+	headRadius,
+	type Look,
+} from "./figure.ts";
 import {
 	KNEE_STYLES,
 	type KneeStyle,
@@ -52,7 +58,6 @@ import {
 } from "./gameBall.ts";
 import type { FaceTex } from "./faces.ts";
 import {
-	boneIndex,
 	CANVAS_STRIPE,
 	drawMesh,
 	EYELET,
@@ -4983,8 +4988,10 @@ export const meshRig = (
 	body: Body,
 	hem = HEM_TODAY,
 	kept: RigKept = rigKept(),
-	// The radius of the head he is drawn with (see figure.ts headRadius).
+	// The radius of the head he is drawn with (see figure.ts headRadius); his
+	// face up with his eyes (radians: see faceLife.ts headTilt).
 	headR = body.headR,
+	tilt = 0,
 ): MeshRig => {
 	const sk = b.sk;
 	// (A piece of the mesh's rig, as a mass - into his own.)
@@ -5094,36 +5101,17 @@ export const meshRig = (
 		toward.s = 0;
 		toward.u = 0;
 	}
-	const posed = poseBones(sk, body, TYPICAL_BODY, b, kept.bones, headR);
-	// His head turned on his neck to see the ball (as the court's drawn
-	// head is - see figure.ts drawHeadAt): all of it at his head, half of
-	// it up his neck - if the mesh has a head (the court's own drawn on
-	// him otherwise, turning itself).
-	if (st.look && MESH_KINDS.includes("head")) {
-		for (const [name, share] of LOOK_TURNED) {
-			const i = boneIndex(name);
-			const bone = posed[i];
-			if (i < 0 || !bone) {
-				continue;
-			}
-			const th = ((neckLook(st) * Math.PI) / 180) * share;
-			const c = Math.cos(th);
-			const sn = Math.sin(th);
-			const { f, s: l } = bone.fr;
-			const ff = f.f * c + l.f * sn;
-			const fs = f.s * c + l.s * sn;
-			const fu = f.u * c + l.u * sn;
-			const lf = l.f * c - f.f * sn;
-			const ls = l.s * c - f.s * sn;
-			const lu = l.u * c - f.u * sn;
-			f.f = ff;
-			f.s = fs;
-			f.u = fu;
-			l.f = lf;
-			l.s = ls;
-			l.u = lu;
-		}
-	}
+	const posed = poseBones(
+		sk,
+		body,
+		TYPICAL_BODY,
+		b,
+		kept.bones,
+		headR,
+		neckLook(st),
+		bowOf(b.q, body),
+		tilt,
+	);
 	// His shoes painted where each point is on the shoe - stood flat, as
 	// the mesh was made - however his foot is pointed, not by how high
 	// off the floor it is (one skin: see MESH_LAYERED). (The same for him
@@ -5151,11 +5139,6 @@ export const meshRig = (
 	out.restShoes = kept.restShoes;
 	return out;
 };
-// (His head and the top of his neck, as they turn with it.)
-const LOOK_TURNED = [
-	["head", 1],
-	["neck2", 0.5],
-] as const;
 // (A piece of his rig, as rigMass writes it.)
 type RigMass = {
 	kind: number;
