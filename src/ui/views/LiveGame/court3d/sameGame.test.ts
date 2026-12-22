@@ -430,10 +430,19 @@ describe("3D: the same game staged on every device", () => {
 			const own0 = new Map<string, number>();
 			stopGoing();
 			const straight = parts.map((_, k) => own(stage(asked(k, {}), own0)));
-			assert.strictEqual(straight[0]!.goneOn, "tip");
-			assert.isTrue(straight.slice(1).every((p) => p.goneOn === "kept"));
-			assert.isTrue(straight.slice(0, -1).every((p) => p.handOn));
-			assert.isUndefined(straight.at(-1)!.handOn);
+			// (A period's first piece begins afresh, whoever stages it.)
+			const fresh = parts.map(
+				(part, k) => k === 0 || startsPeriod(game.events, part.from),
+			);
+			assert.deepEqual(
+				straight.map((p) => p.goneOn),
+				fresh.map((is) => (is ? "tip" : "kept")),
+			);
+			// (And its last hands on nothing: nor does the game's.)
+			assert.deepEqual(
+				straight.map((p) => p.handOn !== undefined),
+				parts.map((_, k) => fresh[k + 1] === false),
+			);
 			// Each piece on a fresh builder: its own staging's modules begun
 			// afresh, and nothing of the last but what was handed on.
 			vi.resetModules();
@@ -460,7 +469,11 @@ describe("3D: the same game staged on every device", () => {
 					);
 					ST.startsOf(tl);
 					const got = own(tl);
-					assert.strictEqual(got.goneOn, "handed", `piece ${k}`);
+					assert.strictEqual(
+						got.goneOn,
+						fresh[k] ? "tip" : "handed",
+						`piece ${k}`,
+					);
 					assert.strictEqual(
 						firstDiff(straight[k]!.piece, got.piece),
 						undefined,

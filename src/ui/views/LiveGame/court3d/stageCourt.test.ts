@@ -7,6 +7,7 @@ import {
 	mergeCourt,
 	partsOf,
 	type Staged,
+	startsPeriod,
 } from "./parts.ts";
 import {
 	dropStagedCourt,
@@ -518,6 +519,13 @@ describe("3D: a game staged a period at a time", () => {
 		assert.isUndefined(await how);
 	}, 60_000);
 
+	// (How each part's director came to it: handed on, or a period's first
+	// line's own.)
+	const cameTo = (parts: CourtPart[]) =>
+		parts.map(({ from }) =>
+			from === 0 || startsPeriod(events, from) ? "tip" : "handed",
+		);
+
 	// HANDED ON (see director.ts): each part's builder hands on its director
 	// at the end of it, and the next part is asked for with it - so a fresh
 	// builder, none of its own, goes on from there and never through the
@@ -536,13 +544,14 @@ describe("3D: a game staged a period at a time", () => {
 		assert.strictEqual(asked.length, parts.length);
 		assert.isTrue(asked.every((a) => a.handOn === true));
 		assert.isUndefined(asked[0]!.goOn);
+		// (But for a period's first: that begins afresh - see parts.ts.)
 		for (const a of asked.slice(1)) {
-			assert.strictEqual(a.goOn?.next, a.part?.from);
+			assert.strictEqual(
+				a.goOn?.next,
+				startsPeriod(events, a.part!.from) ? undefined : a.part!.from,
+			);
 		}
-		assert.deepEqual(StagingWorker.goneOn, [
-			"tip",
-			...parts.slice(1).map(() => "handed"),
-		]);
+		assert.deepEqual(StagingWorker.goneOn, cameTo(parts));
 		assert.isTrue(
 			seen.every((tl) => tl.handOn === undefined && tl.goneOn === undefined),
 		);
@@ -571,10 +580,7 @@ describe("3D: a game staged a period at a time", () => {
 		// (Two at work at once: the next asked for before the one before was
 		// sent back.)
 		assert.strictEqual(StagingWorker.mostAt, 2);
-		assert.deepEqual(StagingWorker.goneOn, [
-			"tip",
-			...parts.slice(1).map(() => "handed"),
-		]);
+		assert.deepEqual(StagingWorker.goneOn, cameTo(parts));
 		assert.deepEqual(seen.at(-1)!.beats, inParts({ ...input, gid }).beats);
 	}, 60_000);
 

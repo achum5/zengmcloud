@@ -228,6 +228,68 @@ export const startsPeriod = (
 	);
 };
 
+// EACH PERIOD BEGINS AFRESH. A device that joins a game part way through had
+// every line from the tip to gone through before the first of what it came
+// for: seconds of it, late in a game, on a phone. But a period starts the same
+// way whatever came before it - both teams up out of their huddles, the ball
+// with an official by the table - and how things stand by then, the lines
+// say: the score, who is on the floor and who sat where, the fouls and the
+// minutes. So the director never goes on through a break: a period's first
+// part starts with one of its own, who has only read the lines before it (see
+// the director's beginsPeriod) - the same one whoever stages it, from the tip
+// or from there - and nobody has more to go through than the period they come
+// in on.
+//
+// Nor does he know how long the periods before it took to play: each begins at
+// a moment of its own (periodAt), a while after the one before it can be over,
+// and the picture goes straight on from the end of the one to the start of the
+// other - as it cuts back from its look round the building in the break - as
+// if there were nothing in between (see show.ts's gaps).
+//
+// (Where the period of the line at i started: its first line.)
+export const periodFrom = (
+	events: readonly (Ev | undefined)[],
+	i: number,
+): number => {
+	let k = i;
+	while (k > 0 && !startsPeriod(events, k)) {
+		k -= 1;
+	}
+	return k;
+};
+// (At the most, however it is played: the clock's time, and so long a line
+// for all it is stopped - 2 to 3 s of it is what they take - and, whatever
+// else goes on in one, the lineups called before the first, say, this much
+// more. ms.)
+const LINE_MOST = 6000;
+const PERIOD_MORE = 240_000;
+const PERIOD_STEP = 10_000;
+// When the period that starts at line `from` does (see periodFrom), ms.
+export const periodAt = (
+	events: readonly (Ev | undefined)[],
+	from: number,
+): number => {
+	let at = 0;
+	let clock = 0;
+	let lines = 0;
+	for (let i = 0; i < from; i++) {
+		const e = events[i];
+		if (startsPeriod(events, i + 1)) {
+			const most = clock * 1000 + lines * LINE_MOST + PERIOD_MORE;
+			at += Math.ceil(most / PERIOD_STEP) * PERIOD_STEP;
+			clock = 0;
+			lines = 0;
+		}
+		clock = Math.max(clock, clockOf(e) ?? 0);
+		lines += NO_LINE.has(e?.type) ? 0 : 1;
+	}
+	return at;
+};
+// (The moments before it the players are already sat in their huddles, not
+// seen: whatever starts then - a man going on up out of his chair and down to
+// the table - under way as the picture comes back to them.)
+export const PERIOD_LEAD = 8000;
+
 // Whether the part starting at line i is in the second half - or overtime,
 // which is more of it (NBA rule 4, section I): the line before it the start
 // of the period after halftime, or of one later (see geometry.ts's
@@ -321,6 +383,7 @@ export const KEPT = new Set([
 	"jostles",
 	"flyBy",
 	"events",
+	"breaksAt",
 	"gid",
 	"gender",
 	"step",
@@ -655,6 +718,9 @@ export type Staged = CourtTimeline & {
 	// sub's walk to the table, the men up out of the huddles), what came
 	// before then the game so far's.
 	ownFrom?: Map<number, number>;
+	// A period's first part (see EACH PERIOD BEGINS AFRESH): when the picture
+	// comes in on it, `from` its players already sat in their huddles.
+	enters?: number;
 	// The game so far: where each part went on (`at`), and from when what
 	// it brought differs from what was there before it (see Court3D's
 	// going on into the next part).
@@ -871,6 +937,8 @@ const joinTrack = (
 	b: Track | undefined,
 	own: number,
 	at: number,
+	// (Changed over there and nowhere else: joined live, or in the break
+	// between two periods.)
 	live: boolean,
 ): { tr: Track; since: number } => {
 	if (!a || !b) {
@@ -973,10 +1041,12 @@ const joinTrack = (
 
 // The lines: the game so far's own, then the part's - a line's lead-in
 // before the join it is the first of (see A LIVE JOIN) with the rest of it.
+// (The line that starts a period is both's: the walk off to the huddles, and
+// up out of them again - see EACH PERIOD BEGINS AFRESH.)
 const joinedBeats = (a: Beat[], b: Beat[], at: number): Beat[] => {
 	const out = before(a, at);
 	const last = out.at(-1)?.i ?? -Infinity;
-	return [...out, ...b.filter((x) => x.i > last)];
+	return [...out, ...b.filter((x) => x.i > last || x.preStart >= at)];
 };
 
 // Who checks in in the break before it, the part has (see ownFrom): the game
@@ -1028,13 +1098,17 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 			b.tracks.get(pid),
 			b.ownFrom?.get(pid) ?? at,
 			at,
-			b.live === true,
+			b.live === true || b.enters !== undefined,
 		);
 		tracks.set(pid, j.tr);
 		since = Math.min(since, j.since);
 	}
 	const checkIns = joinedCheckIns(a.checkIns ?? [], b.checkIns ?? [], at);
-	since = Math.min(since, checkIns.since, b.live ? at - LIVE_STEP : at);
+	since = Math.min(
+		since,
+		checkIns.since,
+		b.live ? at - LIVE_STEP : b.enters === undefined ? at : a.end,
+	);
 	const out: Staged = {
 		...a,
 		tracks,
@@ -1092,6 +1166,9 @@ export const mergeCourt = (a: Staged, b: Staged): Staged => {
 				...(b.liveJoins?.at ?? []),
 			],
 		};
+	}
+	if (b.enters !== undefined && a.end < b.enters) {
+		out.gaps = [...(a.gaps ?? []), [a.end, b.enters]];
 	}
 	if (b.interview) {
 		out.interview = b.interview;

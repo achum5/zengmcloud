@@ -228,6 +228,8 @@ export type JoinSpot = { x: number; y: number; vx: number; vy: number };
 export type Joins = { from?: Join; to?: Join };
 export const JOIN_LEAD = 2500;
 export const JOIN_ON = 1000;
+// Each man stepped from this long (ms) before the first move he has.
+export const STEPPED_FROM = 1000;
 const JOIN_EASE = 1500;
 // When something of his is going on - his acts, the picture's cuts - as
 // stretches of time.
@@ -3646,7 +3648,7 @@ export const stepTimeline = <T extends Stepped>(
 	const joins = [first, over].filter((x) => x !== undefined);
 	// When each man is stepped from, and till.
 	const beginOf = (tr: (typeof men)[number]): number => {
-		const from = Math.max(0, tr.moves[0]!.t0 - 1000);
+		const from = Math.max(0, tr.moves[0]!.t0 - STEPPED_FROM);
 		return first
 			? first.t
 			: over

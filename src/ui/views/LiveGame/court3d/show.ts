@@ -43,6 +43,23 @@ export type Show<R extends Replay = Replay> = {
 	// The wipe into a replay coming never starts further back than this
 	// (game ms) before it - not back over the play itself.
 	stingMost?: number;
+	// Stretches of the timeline with nothing in them - between the end of a
+	// period and the start of the next (see court3d/parts.ts's EACH PERIOD
+	// BEGINS AFRESH) - ascending: gone straight past, no time in the show.
+	gaps?: readonly (readonly [number, number])[];
+};
+// (On from `t`: past a gap it is in. And how much of the way from `a` to `b`
+// is gaps.)
+const pastGaps = (show: Pick<Show, "gaps">, t: number): number => {
+	const gap = show.gaps?.find(([a, b]) => t > a && t < b);
+	return gap ? gap[1] : t;
+};
+const gapsIn = (show: Pick<Show, "gaps">, a: number, b: number): number => {
+	let ms = 0;
+	for (const [from, to] of show.gaps ?? []) {
+		ms += Math.max(0, Math.min(b, to) - Math.max(a, from));
+	}
+	return ms;
 };
 
 // (What the wipe needs of it.)
@@ -263,7 +280,15 @@ const runOn = (
 	limit: number,
 ) => {
 	let left = ms;
-	for (let n = 0; n < 1000 && left > 1e-9 && s.t < limit; n++) {
+	let gap = show.gaps?.find(([, to]) => to > s.t);
+	const last = limit;
+	for (let n = 0; n < 1000 && left > 1e-9 && s.t < last; n++) {
+		if (gap && s.t >= gap[0]) {
+			s.t = Math.min(last, gap[1]);
+			gap = show.gaps!.find(([, to]) => to > s.t);
+			continue;
+		}
+		const limit = gap ? Math.min(last, gap[0]) : last;
 		const k = Math.floor(s.w / STEP_MS + 1e-9);
 		if (k !== s.paceAt) {
 			s.pace = base * show.fastAt(s.t);
@@ -382,7 +407,8 @@ export const onCursor = (
 			cursor < s.prevCursor ||
 			target < s.t - 1 ||
 			skipped ||
-			(linesBetween(tl, s.prevCursor, cursor) > 2 && target - s.t > 9000));
+			(linesBetween(tl, s.prevCursor, cursor) > 2 &&
+				target - s.t - gapsIn(show, s.t, target) > 9000));
 	if (snap) {
 		const at = snapForCursor(tl, cursor);
 		s.t = skipped ? Math.max(s.t, at) : at;
@@ -515,14 +541,20 @@ export const stepShow = <R extends Replay>(
 		// and stopping there. (Showing a play again, as it does too: its
 		// clock held for it, as this one's is.)
 		if (!p.paused && !s.replay) {
-			s.lead = advanceLead(
-				Math.max(s.lead, s.t),
+			s.lead = Math.min(
 				target,
-				dt,
-				base * show.fastAt(s.lead),
+				pastGaps(
+					show,
+					advanceLead(
+						Math.max(s.lead, s.t),
+						target,
+						dt,
+						base * show.fastAt(s.lead),
+					),
+				),
 			);
 		}
-		const k = followRate(s.lead - s.t);
+		const k = followRate(s.lead - s.t - gapsIn(show, s.t, s.lead));
 		rate *= k;
 		ms *= k;
 	}
