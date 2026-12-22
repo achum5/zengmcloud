@@ -88,8 +88,8 @@ const TOO_DEEP = 0.75;
 // that much further. More than that is a hand swung through him quicker
 // than the steps see it, or two men right up in each other: put out of him
 // a frame at a time, it was thrown a foot and a half and back.
-const LEFT_ALL = 0.3;
-const LEFT_NONE = 0.5;
+const LEFT_ALL = 0.5;
+const LEFT_NONE = 1;
 // (Looked at in this many goes along the way, then narrowed down.)
 const LOOKS = 14;
 const NARROW = 5;
