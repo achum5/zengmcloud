@@ -409,6 +409,25 @@ describe("the picture's clock", () => {
 		assert.isAbove(d.page.jumps, 10);
 	});
 
+	test("come in on at halftime: the first half in", () => {
+		const { from, cursor } = plan.rests[0]!;
+		const horn = g.events.findLastIndex(
+			(event, i) => i < cursor && event.type === "endOfPeriod",
+		);
+		assert.isAbove(horn, 0);
+		assert.isAbove(
+			g.events.findIndex((event, i) => i >= cursor && event.type === "period"),
+			0,
+		);
+		for (const on of [list, clockSegments(plan, undefined, 0)]) {
+			const d = device(0, on);
+			assert.deepStrictEqual(d.frame(5, from + 1000).seg?.rest, { period: 2 });
+			assert.strictEqual(d.page.cursor, cursor);
+			d.frame(21, from + 1016);
+			assert.strictEqual(d.page.jumps, 1);
+		}
+	});
+
 	test("nothing on: black, and ready where it comes up next", () => {
 		const parts = partsOf(g.events);
 		const some = staged(g.events, parts[4]!.from);

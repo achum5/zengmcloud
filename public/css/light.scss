@@ -2890,6 +2890,19 @@ tr.table-warning:hover > td {
 	gap: 4px;
 	margin: 0 auto;
 }
+// (With the big one: SideGames.tsx MultiViewBox. Its controls, full size,
+// clear of the big one's own.)
+.live-multi {
+	position: relative;
+}
+.live-multi-controls {
+	right: 50%;
+	transform: translateX(50%);
+	[aria-pressed="true"] {
+		color: #111;
+		background-color: #fff;
+	}
+}
 .live-side-on::after {
 	content: "";
 	position: absolute;
