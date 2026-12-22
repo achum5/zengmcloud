@@ -67,7 +67,9 @@ type Run = {
 	tex: WebGLTexture;
 	// On the picture already (see VERT uOn).
 	on: boolean;
-	// Added to what is under it.
+	// Its light added to what is under it - as light adds up on a picture:
+	// the brighter what is under it is already, the less it shows (a screen,
+	// not a sum: on bare maple a board is a tint, on a dark apron a mirror).
 	add: boolean;
 	// Standing in front of the men drawn after it (see Painter.solid), or
 	// of what is further off (the baskets: see itemsDraw).
@@ -510,7 +512,10 @@ export const floorDraw = (
 			gl.uniform1f(prog.u("uOn"), r.on ? 1 : 0);
 		}
 		if (r.add !== was?.add) {
-			gl.blendFunc(gl.ONE, r.add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+			gl.blendFunc(
+				gl.ONE,
+				r.add ? gl.ONE_MINUS_SRC_COLOR : gl.ONE_MINUS_SRC_ALPHA,
+			);
 		}
 		if (r.solid !== was?.solid) {
 			gl.depthMask(r.solid);
