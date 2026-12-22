@@ -1,9 +1,9 @@
 import { detailAt, onDetailChange } from "./detail.ts";
-import { fastStart } from "./fastStart.ts";
 import { onWorkersUp, workersUpAs } from "./held.ts";
 import { coarseHere } from "./here.ts";
 import { logLine } from "./runLog.ts";
 import { twoGames } from "./severalGames.ts";
+import { makeRoom } from "./trial.ts";
 
 // A PHONE BUILDS ENOUGH OF A GAME TO START ON BEFORE ITS 3D COMES UP. The
 // two heaviest things a 3D game does are its picture made ready on the page
@@ -12,16 +12,18 @@ import { twoGames } from "./severalGames.ts";
 // after its builder began (Ben's logs, 12-18). So on a phone one follows the
 // other: first the part the page is on, nothing of the 3D on the page (see
 // Court3D's useBuiltFirst, stageCourt.ts stageFirst); then the picture made
-// ready, no builder up. All of the game built first, no builder ever beside
-// its picture: the two at once are more than the phone's memory line has
-// room for (see fastStart.ts).
+// ready, no builder up; then the rest of the game, one builder beside the
+// picture, several parts laid out and then played out in turns (stageCourt.ts
+// inTurn), the men's heads with depth waiting till it is done (detail.ts
+// headsHeldNow).
 //
-// ON TRIAL, a phone that asks for it: the picture up after the first part,
-// then the rest of the game, one builder beside the picture, its men's heads
-// with depth waiting till it is done (detail.ts headsHeldNow). One whose page
-// went with both up (see THE PAGE GONE, below) builds each game whole first
-// again, from its very next game on, for a day. (Only the wait is different:
-// nothing it draws is - Alex, 2026-12-20.)
+// The two at once hold less than the two builders a game was built whole with
+// before its picture came up (2026-12-22, the phone's memory check on
+// GitHub's machine: see tools/court3d-memory/budget.ts PLAIN_LINES) - and
+// held on Alex's iPhone and on Ben's iPhone 15 before every phone had it. One
+// whose page went with both up all the same (see THE PAGE GONE, below) builds
+// each game whole first, from its very next game on, for a day. (Only the
+// wait is different: nothing it draws is - Alex, 2026-12-20.)
 //
 // A computer plays at once, as ever.
 
@@ -59,6 +61,7 @@ const upNoteOf = (kept: string): UpNote => {
 	}
 	return { what: kept };
 };
+const besideRoom = makeRoom("court3dNoRoomBeside");
 let looked = false;
 const lookForGone = () => {
 	if (looked) {
@@ -75,7 +78,7 @@ const lookForGone = () => {
 			if (several) {
 				twoGames.noRoom();
 			} else if (note.building) {
-				fastStart.noRoom();
+				besideRoom.none();
 			}
 			logLine(
 				`the page before went with ${several ? `${note.games} 3D pictures` : "a 3D picture"} up (${note.what}${note.step !== undefined ? `, detail step ${note.step + 1}` : ""}${several ? ": one at a time for a day" : note.building ? ", a builder beside it: games built whole first for a day" : ""})`,
@@ -96,12 +99,11 @@ export const buildFirstHere = (): string | undefined => {
 	return "every phone does";
 };
 
-// Whether this phone builds the rest of a game beside its picture: only one
-// on trial (see fastStart.ts), and not for a while after its page went doing
-// so.
+// Whether this phone builds the rest of a game beside its picture: not for a
+// while after its page went doing so.
 export const buildsBesideHere = (): boolean => {
 	lookForGone();
-	return fastStart.now();
+	return besideRoom.now();
 };
 
 // SEVERAL GAMES ON A PHONE'S PAGE (see severalGames.ts): each built whole

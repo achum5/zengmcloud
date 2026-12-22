@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1796,
+		date: "2026-12-22",
+		text: "3D games open much faster on phones. The picture comes up once the start of the game is built, about 6 seconds in instead of 30 on a recent iPhone, and the rest is built while you watch.",
+	},
+	{
 		n: 1795,
 		date: "2026-12-22",
 		text: "The game winner in the Nightly Recap plays out properly in 3D: the shot, the team celebrating at the horn, then the whole slow-motion replay, instead of freezing halfway into it. The score is also right from the clip's first frame.",
