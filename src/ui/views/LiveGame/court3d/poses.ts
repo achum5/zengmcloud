@@ -16649,11 +16649,12 @@ export type FootAt = {
 	// as w for a foot down - and how much lower his hips ride then than now,
 	// a typical man's feet.)
 	swing?: number;
-	land?: { f: number; s: number; w: number; drop?: number };
+	// (`roll`: coming down on its heel, its toes up so far, under 0.)
+	land?: { f: number; s: number; w: number; drop?: number; roll?: number };
 	lifted?: { f: number; s: number; w: number; drop?: number };
 	// (Down, just: where it came down, from under him as he was then, and
 	// how much his hips still give to that, 0 to 1 - see reachFeet.)
-	landed?: { f: number; s: number; w: number; drop?: number };
+	landed?: { f: number; s: number; w: number; drop?: number; roll?: number };
 	keep?: number;
 	// (How much his legs go to his feet at all, as w is before a stride's
 	// own picture takes a foot swinging through.)
@@ -16989,9 +16990,15 @@ const reachFeet = (
 		// (Up in the air with him too, rolled as it was: off the floor from
 		// up on its toes, its ankle up over them as it left - not dropped flat
 		// in a frame.)
+		// (Or, under 0, its toes up: over its heel, which stays where it is.)
 		const a = deg * rad;
-		const up = toe * Math.sin(a) + b.ankleH * (Math.cos(a) - 1);
-		const over = heelUp(b, "over", up);
+		const up =
+			(deg < 0 ? -HEEL_BACK * b.foot : toe) * Math.sin(a) +
+			b.ankleH * (Math.cos(a) - 1);
+		const over =
+			deg < 0
+				? HEEL_BACK * b.foot * (Math.cos(a) - 1) + b.ankleH * Math.sin(a)
+				: heelUp(b, "over", up);
 		const f = f0 + over * Math.cos(yaw);
 		const s = s0 + over * Math.sin(yaw);
 		// (Up in the air with him, as high over his own floor as it was going
@@ -17113,7 +17120,7 @@ const reachFeet = (
 					l.root,
 					w,
 					(deg) => place(l.end, w, f, s, 0, p.yaw, deg),
-					0,
+					(p.landed.roll ?? 0) * POINT,
 				);
 				const then = needOf(l, E0, p.landed.drop);
 				need += Math.max(0, then - need) * p.keep * walked;
@@ -17154,7 +17161,7 @@ const reachFeet = (
 				l.root,
 				w,
 				(deg) => place(o, w, f, s, 0, p.yaw, deg),
-				0,
+				(p.land.roll ?? 0) * POINT,
 			);
 			sink = Math.max(sink, k * needOf(l, E, p.land.drop));
 		}

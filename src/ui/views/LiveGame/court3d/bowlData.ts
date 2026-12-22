@@ -402,6 +402,28 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		},
 		board: "round",
 	},
+	// Chase Center (opened for 2019-20).
+	goldenstate: {
+		v: 1,
+		homes: [
+			{ abbrev: "GSW", region: "Golden State", from: 2020 },
+			{ abbrev: "GS", region: "Golden State", from: 2020 },
+			{ abbrev: "SF", region: "San Francisco", from: 2020 },
+		],
+		colors: {
+			plaster: "#504e52",
+			panel: "#b9ab97",
+			column: "#8b8078",
+			suiteWall: "#5d5048",
+			slab: "#8d8c8a",
+			riserL: "#7f7e7c",
+			concreteL: "#a3a19d",
+			wood: "#5e4138",
+			woodLight: "#8d7363",
+			woodDark: "#2a211d",
+		},
+		board: "bay",
+	},
 };
 export const DEFAULT_ARENA = "garden";
 

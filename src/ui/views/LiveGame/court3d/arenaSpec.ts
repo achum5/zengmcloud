@@ -106,6 +106,19 @@ const losAngeles = (
 	jumbotron: { style: "halo", board: "ring" },
 });
 
+// Golden State's: navy seats near black all through, black chairs on the
+// floor, the ways out to it blue (its board is the building's own).
+const GOLDEN_STATE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1b2030",
+		seatDark: "#17181b",
+		trim: "#1d3f8f",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "halo", board: "halo" },
+};
+
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there.
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
@@ -148,6 +161,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 	"LAC|Los Angeles": losAngeles("#a5152a"),
 	"LA|Los Angeles": losAngeles(),
 	"LAE|Los Angeles": losAngeles(),
+	"GSW|Golden State": GOLDEN_STATE,
+	"GS|Golden State": GOLDEN_STATE,
+	"SF|San Francisco": GOLDEN_STATE,
 };
 
 // A school in a college building's neutral copy (see bowlData.ts

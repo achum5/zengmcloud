@@ -1570,3 +1570,263 @@ LOS_ANGELES = {
     },
 }
 ARENAS["losangeles"] = LOS_ANGELES
+
+
+# CHASE CENTER, San Francisco (as it was in 2025-26), measured (2026-12-22) off
+# its seat views, whose places are known exactly: every row, aisle, way in and
+# board solved from two or more of them against the court's lines. Six real
+# game photos solved the same way agree with the views' plan to about 3 ft in
+# 100, and say its heights are drawn 1/6 too tall: each height here is the
+# photos' (_GSW_K times the views').
+#   101-106 are the scorer's table's side (the far one here), 107-112 the
+# right end, 119-129 the left one. One lower bowl: 5 rows on wheels round the
+# floor, 4 deep ones cut by the ways in behind a walk, 16 more; its four
+# corners open to the floor, blue inside, a lit board over each. A ribbon
+# board and the suites round three sides; over them along the sides the
+# theater boxes, a lit wall behind each, and round the right end's corners
+# seven rows in their place; the upper bowl, 17 rows, its ways in at the feet
+# of its aisles.
+#   The left end's own: its lower rows run on back under a low ceiling (125 to
+# 129), a board along its edge, and over it, in place of the upper bowl, a bar
+# on three steps, its fronts of copper wood; a smooth dark wall leans in from
+# each side of the opening.
+_GSW_K = 0.86
+_GSW_BANK = {"front": 118.0, "rd": 2.92, "z0": 71.0, "rise": 1.6}
+
+
+def _gsw_z(rows):
+    return _GSW_BANK["z0"] + rows * _GSW_BANK["rise"]
+
+
+def _gsw_st(x, y):
+    # A place on the plan (far left quarter) as a station and a distance out.
+    dx, dy = -1.0 - x, 9.0 - y
+    return (C(math.degrees(math.atan2(dy, dx))), math.hypot(dx, dy) - 9.0)
+
+
+def _gsw_wall(pts, mat, only=("fl", "nl")):
+    # An upright along [(x, y, foot, top), ...].
+    return [{"from": _gsw_st(xa, ya), "to": _gsw_st(xb, yb), "z": ((fa, ta), (fb, tb)), "mat": mat, "only": only} for (xa, ya, fa, ta), (xb, yb, fb, tb) in zip(pts, pts[1:])]
+
+
+_GSW_RING = ("from", "fl", C(46), "nl", C(46))
+_GSW_BOOTHS = (("from", "fl", S(54), "fl", S(19)), ("from", "fl", S(9), "fr", S(19)))
+_GSW_LEFT = ("end", C(20.5), "left")
+# (The theater boxes: 17 a side, 11.9 ft each; where their lamps are.)
+_GSW_SCONCES = [S(t) if t <= 48 else C(90 - math.degrees((t - 48) / 110.8)) for t in (max(0.0, j * 11.9 + e) for j in range(9) for e in (-2.1, 2.1)) if t]
+_GSW_VOMS = [C(87.5), C(73), C(54.5), C(35), C(17)]
+GOLDEN_STATE = {
+    "SIDE_BACK": 15.0,
+    "END_BACK": 25.0,
+    "RC": 24.0,
+    "WALL": "plain",
+    "SEAT": "#1b2030",
+    "PLASTER": "#504e52",
+    "PANEL": "#b9ab97",
+    "TRIM": "#1d3f8f",
+    "COLUMN": "#8b8078",
+    "SUITE_WALL": "#5d5048",
+    "SLAB": "#8d8c8a",
+    "RISER_L": "#7f7e7c",
+    "STEPS": "#a3a19d",
+    "WOOD": "#5e4138",
+    "WOOD_LIGHT": "#8d7363",
+    "WOOD_DARK": "#2a211d",
+    "TRUSS_GRID": True,
+    "TRUSS_GRID_Y": 30.0,
+    "TRUSS_PANEL": 15.0,
+    "ROOF_Z": 132.0,
+    "FLOOR_RING": True,
+    # (Banners: its retired numbers hang over the right end.)
+    "BANNERS_BACK": 112.0,
+    "BANNERS_END": 182.0,
+    "BANNERS_LONG": 80.0,
+    "DECKS": {
+        "at": {"ribbon": 95.0, "ribbons": [(39.2, 42.4), (52.2, 55.8)], "upper": (117.0, 71.0), "top": (167.6, 97.0)},
+        "aisleW": 4.0,
+        "decks": [
+            # The rows on wheels: along the sides, behind the baskets.
+            {
+                "span": ("side", C(51)), "front": 15.0, "rows": 5, "rd": 2.75, "z0": 1.3, "rise": (0.92, 0.0), "seatW": 1.8, "kind": "dark",
+                "mats": ("fascia", "fascia", "slab"), "wall": "fascia", "aisles": [S(0), S(42)], "ends": [(0, "fascia", 0.6)],
+            },
+            {
+                "span": ("end", C(28)), "front": 15.0, "rows": 5, "rd": 2.75, "z0": 1.3, "rise": (0.92, 0.0), "seatW": 1.8, "kind": "dark",
+                "mats": ("fascia", "fascia", "slab"), "wall": "fascia", "aisles": [E(0), C(16)], "ends": [(0, "trim", 0.6)],
+            },
+            # The four deep ones, the ways in between them.
+            {
+                "span": ("ring",), "front": 30.6, "rows": 4, "rd": 3.68, "z0": 6.7, "rise": (1.2, 0.0), "seatW": 1.95, "kind": "lower",
+                "foot": 0.0, "wall": "slab", "lip": 0.0, "mats": ("slab", "slab", "concreteL"), "accent": "slab", "handrails": False,
+                "gaps": [("corner", C(28), C(46))], "aisles": [S(0), C(50), E(0), C(16)],
+                "ways": [
+                    {"at": [S(25)], "w": 11.4, "rows": (0, 4), "door": 7.6, "h0": 2.8, "h1": 3.0, "sign": 0.3, "exit": False, "stairs": (-1, 1), "stairW": 3.6},
+                    {"at": [C(69.7)], "w": 5.7, "rows": (0, 4), "door": 7.6, "h0": 2.8, "h1": 3.0, "sign": 0.3, "exit": False, "stairs": (-1, 1), "stairW": 3.2},
+                ],
+            },
+            # The rest of the lower bowl (three rows more at the left end).
+            {
+                "span": ("ring",), "front": 45.3, "rows": 19, "rd": 2.9, "z0": 11.95, "rise": (0.81, 0.0), "seatW": 1.95, "kind": "lower",
+                "foot": 10.2, "wall": "plaster", "lip": 1.2, "cap": "slab", "mats": ("slab", "riserL", "concreteL"), "accent": "slab",
+                "short": [(("from", "fl", C(20), "nl", C(20)), 16)],
+                "aisles": [S(0), S(42.5), C(68.5), {"at": C(48), "rows": (4, 16)}, C(36), C(17), E(0)],
+                "ways": [{"at": [S(0), S(42.5), C(69)], "w": 6.0, "rows": (13, 16), "door": 7.6, "h0": 1.6, "h1": 1.6, "stairs": (-1, 1), "stairW": 2.8, "only": ("nl", "nr")}],
+                "pens": [{"from": S(38.5), "to": S(4), "rows": (13, 16), "only": ("nl", "nr"), "wall": "fascia", "lip": 1.0}],
+            },
+            # 125 to 129, on back under the ceiling, 127 back of the rest.
+            {
+                "span": ("end", C(18), "left"), "edge": [(103.0, C(31)), (118.0, C(26)), (133.0, C(21.5)), (166.0, C(17))],
+                "front": 103.0, "rows": 20, "rd": 3.05, "z0": 36.5, "rise": (0.74, 0.0), "seatW": 1.95, "kind": "upper",
+                "foot": 26.0, "wall": "plaster", "lip": 1.0, "cap": "slab", "mats": ("slab", "riserL", "concreteL"), "accent": "plaster", "ends": [(0, "plaster", 1.2)],
+                "aisles": [C(2), C(18)], "late": [(("end", C(1.2), "left"), 6)],
+            },
+            # Round the right end's corners and the ends of the left one's:
+            # seven rows over their own ribbon board.
+            *(
+                {
+                    "span": sp, "front": 99.5, "rows": 7, "rd": 2.42, "z0": 53.6, "rise": (2.05, 0.0), "seatW": 1.95, "kind": "upper",
+                    "foot": 51.0, "wall": "slab", "lip": 0.6, "mats": ("slab", "riserL", "concreteL"), "aisles": a, "short": [(("end", E(11.2), "right"), 5)],
+                }
+                for sp, a in (((("from", "fr", C(63), "nr", C(63))), [C(54.5), C(35.5), C(17), E(13.3)]), (("corner", C(62), C(37), "fl", "nl"), [C(56), C(45)]))
+            ),
+            # The rows along the sides, over the theater boxes.
+            {
+                "span": ("side", C(63)), "front": 111.2, "rows": 2, "rd": 3.4, "z0": 65.8, "rise": (1.7, 0.0), "seatW": 1.95, "kind": "upper",
+                "foot": 65.5, "wall": None, "mats": ("slab", "riserL", "concreteL"), "handrails": False, "aisles": [S(10), S(57), C(72)],
+            },
+            # The upper bowl.
+            {
+                "span": ("from", "fl", C(45.5), "nl", C(45.5)), "front": _GSW_BANK["front"], "rows": 17, "rd": _GSW_BANK["rd"], "z0": _GSW_BANK["z0"], "rise": (_GSW_BANK["rise"], 0.0), "seatW": 1.95, "kind": "upper",
+                "foot": 66.0, "wall": "slab", "lip": 1.4, "cap": "slab", "mats": ("slab", "riserL", "concreteL"), "accent": "slab",
+                "late": [(("end", E(16.5), "right"), 5)],
+                "aisles": [S(9.5), *_GSW_VOMS, {"at": E(19.5), "only": ("fr", "nr")}],
+                "ways": [
+                    {"at": [S(0)], "w": 9.0, "rows": (1, 5), "door": 7.6, "h0": 1.6, "h1": 1.8, "stairs": (-1, 1), "stairW": 3.0},
+                    {"at": [C(v) for v in (90, 75.5, 57, 37.5, 19.5)], "w": 9.0, "rows": (1, 5), "door": 7.6, "h0": 1.6, "h1": 1.8, "stairs": (-1, 1), "stairW": 3.0},
+                ],
+            },
+        ],
+        "rooms": [
+            # The suites.
+            {"span": _GSW_RING, "D": (96.4, 112.0), "z": (40.8, 50.6), "every": 24.0, "rows": 2, "step": 0.6, "mats": ("suiteWall", "suiteWall", "column"), "postW": 0.5, "ceil": "fascia", "lights": 4, "lit": 0.8},
+            *({"span": sp, "D": (93.4, 98.9), "z": (31.4, 37.2), "every": 17.0, "rows": 0, "mats": ("plaster", "panel", "slab"), "postW": 0.35, "ceil": "fascia", "counter": False, "lights": 2, "lit": 0.6} for sp in _GSW_BOOTHS),
+            # The theater boxes, lit walls behind them.
+            {"span": ("side", C(62.5)), "D": (101.8, 111.0), "ceilD": 108.4, "z": (53.0, 62.8), "every": 12.0, "rows": 2, "step": 0.6, "mats": ("fascia", "panel", "black"), "postW": 0.9, "ceil": "fascia", "counter": False, "lights": 3, "lit": 1.6},
+        ],
+        "strips": [
+            # The walk behind the rows on wheels, and the rail's glass.
+            *({"span": sp, "mat": m, "pts": p} for sp in (("side", C(46)), ("end", C(28))) for m, p in (("fascia", [(28.75, 4.98), (28.75, 6.7)]), ("slab", [(28.75, 6.7), (30.6, 6.7)]))),
+            # The boards over the corners' ways out and the ways in.
+            {"span": ("corner", C(29), C(45.4)), "mat": "ribbon", "pts": [(43.6, 10.3), (43.6, 12.5)]},
+            {"span": ("corner", C(28), C(46)), "mat": "slab", "pts": [(44.0, 10.0), (43.5, 10.0), (43.5, 10.3)]},
+            {"span": ("corner", C(28), C(46)), "mat": "slab", "pts": [(43.5, 12.5), (43.5, 12.9), (45.3, 12.9)]},
+            {"span": ("at", S(25), 4.6), "mat": "ribbon", "pts": [(45.1, 14.35), (45.1, 16.2)]},
+            {"span": ("at", C(69.7), 2.2), "mat": "ribbon", "pts": [(45.1, 14.35), (45.1, 16.2)]},
+            # The corners' ways out: the floor on in, a dark way under the rows.
+            {"span": ("corner", C(28), C(46)), "mat": "tunnelFloor", "pts": [(15.0, 0.02), (62.0, 0.02)], "n": 2},
+            {"span": ("corner", C(28), C(46)), "mat": "black", "pts": [(43.6, 10.2), (62.0, 10.2)], "n": 2},
+            {"span": ("corner", C(28), C(46)), "mat": "black", "pts": [(62.0, 0.0), (62.0, 10.2)]},
+            # Behind the lower bowl: a walk, dark clubs to the suites' floor.
+            {"span": _GSW_RING, "mat": "slab", "pts": [(91.7, 24.1), (99.0, 24.1)]},
+            {"span": ("from", "fl", C(20), "fl", C(46)), "mat": "slab", "pts": [(91.7, 24.1), (120.0, 24.1)]},
+            {"span": ("from", "nl", C(46), "nl", C(20)), "mat": "slab", "pts": [(91.7, 24.1), (120.0, 24.1)]},
+            {"span": ("side", C(60)), "mat": "plaster", "pts": [(99.0, 24.1), (99.0, 38.6)]},
+            *({"span": sp, "mat": "black", "pts": [(99.0, 24.1), (99.0, 38.6)]} for sp in (("from", "fr", C(60), "nr", C(60)), ("corner", C(60), C(46), "fl", "nl"))),
+            # The far side's broadcast booths: a wall up behind the last row,
+            # lit windows over it.
+            *({"span": sp, "mat": m, "pts": p} for sp in _GSW_BOOTHS for m, p in (("plaster", [(93.4, 24.1), (93.4, 31.4), (94.0, 31.4)]), ("plaster", [(93.4, 37.2), (93.4, 38.6), (95.0, 38.6)]))),
+            {"span": _GSW_RING, "mat": "fascia", "pts": [(99.0, 38.6), (95.0, 38.6), (95.0, 39.2)]},
+            # The first ribbon board.
+            {"span": _GSW_RING, "mat": "ribbon", "pts": [(95.0, 39.2), (95.0, 42.4)]},
+            {"span": _GSW_RING, "mat": "fascia", "pts": [(95.0, 42.4), (95.0, 42.7), (95.6, 42.7), (95.6, 39.6), (96.4, 39.6)]},
+            # The suites' half walls of pale wood.
+            {"span": _GSW_RING, "mat": "woodLight", "pts": [(102.3, 40.8), (102.3, 44.2), (102.7, 44.2)]},
+            # The second: along the sides, lower round the corners.
+            *(
+                {"span": sp, "mat": m, "pts": p}
+                for sp, D, z0, z1 in ((("side", C(63)), 100.6, 51.6, 55.2), (("from", "fr", C(61.5), "nr", C(61.5)), 98.6, 50.6, 53.4), (("corner", C(61), C(41), "fl", "nl"), 98.6, 50.6, 53.4))
+                for m, p in (("fascia", [(112.0, z0 - 0.4), (D, z0 - 0.4), (D, z0)]), ("ribbon", [(D, z0), (D, z1)]), ("fascia", [(D, z1), (D, z1 + 0.25), (D + 0.8, z1 + 0.25), (D + 0.8, z0)]))
+            ),
+            # Over the theater boxes: a dark front, the walk on top.
+            {"span": ("side", C(63)), "mat": "fascia", "pts": [(111.0, 62.8), (109.6, 62.8), (109.6, 65.4)]},
+            {"span": ("side", C(63)), "mat": "slab", "pts": [(109.6, 65.4), (109.6, 66.4), (110.1, 66.4), (110.1, 65.8), (111.2, 65.8)]},
+            # The walks in front of the upper bowl.
+            {"span": ("side", C(63)), "mat": "slab", "pts": [(118.0, 67.5), (118.0, 66.0)]},
+            {"span": ("from", "fr", C(63), "nr", C(63)), "mat": "slab", "pts": [(116.4, 65.9), (118.0, 65.9)]},
+            {"span": ("corner", C(63), C(45), "fl", "nl"), "mat": "slab", "pts": [(116.4, 65.9), (118.0, 65.9)]},
+            # The upper bowl's middle at the right end: a floor behind five rows, a
+            # dark wall, the rest of its rows over that.
+            {"span": ("end", E(11.2), "right"), "mat": "slab", "pts": [(111.6, 61.8), (111.6, 67.4), (112.0, 67.4), (112.0, 66.0), (116.4, 66.0)]},
+            {"span": ("end", E(16.5), "right"), "mat": "slab", "pts": [(116.4, 66.0), (118.6, 66.0)]},
+            {"span": ("end", E(16.5), "right"), "mat": "panel", "pts": [(118.6, 66.0), (118.6, 78.0), (132.6, 78.0)]},
+            {"span": ("end", E(16.5), "right"), "mat": "slab", "pts": [(132.6, 77.4), (132.2, 77.4), (132.2, 80.4), (132.6, 80.4), (132.6, 79.0)]},
+            # Behind the upper bowl: a walk, the wall.
+            {"span": ("from", "fl", C(45.5), "nl", C(45.5)), "mat": "slab", "pts": [(167.6, 96.7), (171.0, 96.7)]},
+            {"span": ("from", "fl", C(45.5), "nl", C(45.5)), "mat": "plaster", "pts": [(171.0, 96.7), (171.0, 114.0)], "n": 2},
+            {"span": ("ring",), "mat": "black", "pts": [(171.0, 114.0), (171.0, 132.0)]},
+            {"span": ("from", "nl", C(45.5), "fl", C(45.5)), "mat": "plaster", "pts": [(171.0, 60.0), (171.0, 114.0)], "n": 2},
+            # The floor behind 201 and 225.
+            *(
+                {"span": ("corner", C(a), C(45.5), "fl", "nl"), "mat": "slab", "pts": [(D0, 65.9), (D1, 65.9)]}
+                for a, D0, D1 in ((33, 116.4, 122.0), (28, 122.0, 134.0), (24.5, 134.0, 148.0), (21, 148.0, 171.0))
+            ),
+            # The left end: the back wall under the bar, the ceiling, its
+            # board, the dark over it.
+            {"span": ("end", C(24), "left"), "mat": "plaster", "pts": [(165.0, 50.0), (165.0, 66.0)]},
+            {"span": _GSW_LEFT, "mat": "plaster", "pts": [(165.0, 65.8), (143.6, 65.8)], "n": 2},
+            {"span": _GSW_LEFT, "mat": "ribbon", "pts": [(143.5, 66.0), (143.5, 69.8)]},
+            {"span": _GSW_LEFT, "mat": "fascia", "pts": [(143.6, 65.8), (143.5, 66.0)]},
+            {"span": _GSW_LEFT, "mat": "fascia", "pts": [(143.5, 69.8), (144.2, 69.8), (144.2, 73.8)]},
+            # 127's front, its board.
+            {"span": ("end", C(1.2), "left"), "mat": "plaster", "pts": [(103.0, 26.0), (103.0, 37.5), (103.5, 37.5), (103.5, 36.5)]},
+            {"span": ("end", C(1.2), "left"), "mat": "slab", "pts": [(103.5, 36.5), (120.8, 36.5)]},
+            {"span": ("end", C(1.2), "left"), "mat": "ribbon", "pts": [(120.6, 38.0), (120.6, 41.6)]},
+            # The corners beside it: a dark wall in the shade of the slope.
+            {"span": ("corner", C(29), C(46), "fl", "nl"), "mat": "fascia", "pts": [(120.0, 24.1), (120.0, 50.0)]},
+        ],
+        "walls": [
+            # Down the sides of the corners' ways out: the ends' blue.
+            *(
+                {"at": C(v), "mat": m, "pts": [(D0, 0.0), (62.0, 0.0), (62.0, 10.2), (45.3, 13.6), (30.6, 8.8), (28.75, 7.6), (D0, 3.0)]}
+                for v, D0, m in ((45.75, 28.75, "fascia"), (28.25, 15.0, "trim"))
+            ),
+            # Where the theater boxes end: a pale wall down past the rows.
+            {"at": C(63), "mat": "slab", "pts": [(98.6, 50.4), (111.5, 50.4), (118.0, 66.0), (118.0, 68.6), (109.6, 66.6), (100.0, 56.0)]},
+            # The upper bowl's ends, the suites'.
+            {"at": C(45.5), "only": ("fl", "nl"), "mat": "plaster", "pts": [(118.0, 65.9), (171.0, 65.9), (171.0, 99.0), (167.6, 98.4), (118.0, 72.6)]},
+            {"at": C(46), "only": ("fl", "nl"), "mat": "plaster", "pts": [(95.0, 38.6), (120.0, 38.6), (120.0, 51.0), (98.6, 51.0), (95.0, 42.7)]},
+            {"at": C(46), "only": ("fl", "nl"), "mat": "plaster", "pts": [(99.0, 24.1), (120.0, 24.1), (120.0, 38.6), (99.0, 38.6)]},
+        ],
+        "slants": [
+            # The smooth walls leaning in either side of the opening.
+            *_gsw_wall([(-78.4, -58.6, 50.2, 53.8), (-107.4, -54.7, 48.4, 68.2), (-127.0, -51.5, 48.4, 68.2), (-150.0, -46.9, 49.4, 66.0), (-172.0, -42.4, 55.0, 66.0)], "plaster"),
+        ],
+        "hung": [
+            # The bar: three steps of copper wood, a row of seats behind the
+            # first two, a round stand out over its front either side.
+            {"line": [(-143.8, 117.0), (-143.8, -67.0)], "side": -1, "sect": [("wood", [(0.0, 73.4), (0.0, 78.6), (0.6, 78.6)]), ("fascia", [(26.0, 73.4), (0.0, 73.4)]), ("fascia", [(0.6, 78.6), (0.6, 74.2), (9.6, 74.2)])], "rows": [(4.0, 74.2)], "kind": "dark"},
+            *({"line": [(-153.4, y1), (-153.4, y0)], "side": -1, "sect": [("wood", [(0.0, 74.2), (0.0, 82.4), (0.6, 82.4)]), ("fascia", [(0.6, 82.4), (0.6, 78.4), (8.4, 78.4)])], "rows": [(4.0, 78.4)], "kind": "dark"} for y0, y1 in ((-64.0, 21.0), (29.0, 114.0))),
+            {"line": [(-161.8, 112.0), (-161.8, -62.0)], "side": -1, "sect": [("wood", [(0.0, 78.4), (0.0, 86.0), (0.6, 86.0)]), ("fascia", [(0.6, 86.0), (0.6, 82.2), (14.0, 82.2)])]},
+            *({"line": [(-149.0 + 7.6 * math.cos(math.radians(t)), y - 7.6 * math.sin(math.radians(t))) for t in range(-90, 91, 30)], "side": -1, "sect": [("wood", [(0.0, 73.2), (0.0, 82.8), (0.6, 82.8), (0.6, 79.0)]), ("fascia", [(7.0, 73.2), (0.0, 73.2)])]} for y in (-14.0, 64.0)),
+        ],
+        "posts": [
+            # Its lamps in pairs along the wall; the dark legs under it.
+            {"at": [E(v) for v in (3.4, 5.2, 9.6, 11.4)], "D": 118.5, "z": (69.0, 70.8), "half": (0.7, 0.1), "mat": "black", "only": ("fr", "nr")},
+            {"at": [E(2), *(C(v) for v in (1.5, 3, 6.5, 8, 11.5, 13, 16.5, 18))], "D": 170.4, "z": (90.0, 91.6), "half": (0.45, 0.2), "mat": "glowWarm", "only": ("fl", "nl")},
+            # The columns behind the lower bowl.
+            {"at": [S(12), S(36), C(86), C(73.5), C(61)], "D": 97.0, "z": (24.1, 38.6), "half": (1.2, 0.6), "mat": "column", "only": ("nl", "nr")},
+            {"at": [C(86), C(73.5), C(61)], "D": 97.0, "z": (24.1, 38.6), "half": (1.2, 0.6), "mat": "column", "only": ("fl", "fr")},
+            {"at": [C(v) for v in (48, 36, 24, 12)], "D": 97.0, "z": (24.1, 38.6), "half": (1.2, 0.6), "mat": "column", "only": ("fr", "nr")},
+            # The theater boxes' lamps, two to a box.
+            {"at": _GSW_SCONCES, "D": 110.7, "z": (58.4, 59.7), "half": (0.32, 0.15), "mat": "glowWarm"},
+            {"at": [E(12), C(12)], "D": 158.0, "z": (48.0, 66.0), "half": (0.8, 0.8), "mat": "black", "only": ("fl", "nl")},
+        ],
+        "blocks": [
+            # Chairs on the floor: two rows along each side, one behind each
+            # basket.
+            {"at": (47.0, 58.6), "face": 270, "w": 104.0, "rows": 2, "pitch": 2.75, "z0": 0.3, "rise": 0.35, "aisles": (-20.0, 20.0), "aisleW": 3.6},
+            {"at": (47.0, -8.6), "face": 90, "w": 104.0, "rows": 2, "pitch": 2.75, "z0": 0.3, "rise": 0.35, "aisles": (-20.0, 20.0), "aisleW": 3.6},
+        ],
+    },
+}
+ARENAS["goldenstate"] = GOLDEN_STATE
