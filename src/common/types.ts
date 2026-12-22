@@ -2703,6 +2703,9 @@ export type LocalStateUI = {
 	// and then the ones on the league's clock (this device's own live game is
 	// not among them).
 	mpLiveGames: MpLiveGame[];
+	// One of them on this page in 3D by the league's clock, as its picture has
+	// it (see ui/util/liveShown.ts): what mpLiveGames has for it.
+	mpLiveShown: { gid: number; score: LiveScore } | undefined;
 	// By gid.
 	mpLiveGamesGoingIn: Record<number, LiveGameGoingIn>;
 	mpLiveOffer:

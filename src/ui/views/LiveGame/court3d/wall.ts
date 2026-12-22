@@ -170,6 +170,9 @@ export type CourtSays =
 	// the moment the clock is at - or nothing of that staged yet, the page's
 	// 2D court in its place.
 	| { k: "live"; on: boolean }
+	// (Such a game's period and clock as the picture has them, as each second
+	// of it goes by - see liveShown.ts.)
+	| { k: "time"; q: string; clock: string }
 	// A SCENE OF ITS OWN (see authored.ts): where its clock is, and its end
 	// got to - for the page's graphics over it.
 	| { k: "sceneAt"; t: number }

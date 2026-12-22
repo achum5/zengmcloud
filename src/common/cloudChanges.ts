@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1774,
+		n: 1775,
 		date: "2026-12-22",
 		text: "New page: Live Games, in the League menu and at the front of the live scores up top. One picture jumps by itself to the best game on right now (close finishes, comebacks, big nights), with every other live game listed beside it. Tap a game to stay on it. On a phone, a game starts on the 2D court and goes to 3D once it's built.",
+	},
+	{
+		n: 1774,
+		date: "2026-12-22",
+		text: "When you watch a live game in 3D on the league's clock, its score and time at the top of the screen now match the 3D game. On short league days the two could be most of a minute apart.",
 	},
 	{
 		n: 1773,

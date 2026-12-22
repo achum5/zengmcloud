@@ -1969,6 +1969,26 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			shotText = shot === undefined ? "" : String(Math.ceil(shot - 1e-6));
 			bugShot = shot === undefined ? "" : shotClockText(shot);
 		}
+		if (onClock) {
+			// (On the second, the bug's: none left between two periods, or at the
+			// end - and not before - and an Elam Ending without one.)
+			const elam = p.clocks?.elam;
+			const left = ended
+				? 0
+				: p.clocks && !(elam && s.t >= elam.t)
+					? gameClockAt(p.clocks, s.t)
+					: undefined;
+			const clock =
+				left === undefined || !Number.isFinite(left)
+					? ""
+					: formatGameClock(
+							ended ? 0 : left < 60 ? Math.max(0.1, Math.floor(left)) : left,
+						);
+			if (heard.timeSaid !== `${period} ${clock}`) {
+				heard.timeSaid = `${period} ${clock}`;
+				say({ k: "time", q: period, clock });
+			}
+		}
 		// (The way the ball faces worked out a little ahead, each frame -
 		// see warmFaces.)
 		const warmFrom = performance.now();

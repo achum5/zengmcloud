@@ -5,6 +5,7 @@ import { defaultGameAttributes } from "../../common/defaultGameAttributes.ts";
 import { safeLocalStorage } from "./safeLocalStorage.ts";
 import { gameAttributesSyncedToUi } from "../../common/gameAttributesSyncedToUi.ts";
 import { setRoomClockOffset } from "../../common/roomClock.ts";
+import { asShown } from "./liveShown.ts";
 
 // These are variables that are needed to display parts of the UI not driven explicitly by worker/views/*.js files. Like
 // the top navbar, the multi team menu, etc. They come from gameAttributes, the account system, and elsewhere.
@@ -53,6 +54,9 @@ const SHOW_LEAGUE_TOP_BAR = true;
 const GAMECAST_LAYOUT = true;
 const NEW_INTERFACE = false;
 const REFRESHED_LOOK = true;
+
+// The live games as the worker last had them (see liveShown.ts).
+let liveGamesHeard: LocalStateUI["mpLiveGames"] = [];
 
 const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 	(set, get) => ({
@@ -120,6 +124,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 		mpLiveWatchable: undefined,
 		mpLiveOffer: undefined,
 		mpLiveGames: [],
+		mpLiveShown: undefined,
 		mpLiveGamesGoingIn: {},
 		mpLiveChat: [],
 		mpLiveWatchers: [],
@@ -227,6 +232,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 			// Reset any values specific to a league. statusText and phaseText will be set later, no need to override here and cause UI flicker
 			resetLeague() {
 				setRoomClockOffset(0);
+				liveGamesHeard = [];
 				set({
 					alwaysShowCountry: false,
 					challengeNoRatings: false,
@@ -278,6 +284,7 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 					mpLiveWatchable: undefined,
 					mpLiveOffer: undefined,
 					mpLiveGames: [],
+					mpLiveShown: undefined,
 					mpLiveGamesGoingIn: {},
 					mpLiveChat: [],
 					mpLiveWatchers: [],
@@ -401,6 +408,19 @@ const useLocalRaw = createWithEqualityFn<LocalStateWithActions>(
 							});
 						}
 					});
+				}
+
+				if (obj.mpLiveGames || Object.hasOwn(obj, "mpLiveShown")) {
+					liveGamesHeard = obj.mpLiveGames ?? liveGamesHeard;
+					obj = {
+						...obj,
+						mpLiveGames: asShown(
+							liveGamesHeard,
+							Object.hasOwn(obj, "mpLiveShown")
+								? obj.mpLiveShown
+								: get().mpLiveShown,
+						),
+					};
 				}
 
 				set(obj);
