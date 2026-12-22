@@ -781,7 +781,8 @@ def case(c, yaw, lying=False, mat="bagTrim"):
 cart(44.0, 15.0, 0.15)
 cart(49.0, 9.5, -0.4)
 # A few bags on the floor by the elevators, a case or two.
-duffel((LX0 + 2.0, Y1 + 1.0, 0.0), 0.3, "bag", "bagTrim")
+# (Clear of the way in to it.)
+duffel((LX1 + 3.2, Y1 - 1.4, 0.0), 0.15, "bag", "bagTrim")
 duffel((LX1 - 1.6, Y1 + 12.6, 0.0), 1.4, "bag", "bagTrim", size=(1.9, 0.95, 0.9))
 case((LX0 + 1.0, Y1 + 13.0, 0.0), 0.2)
 
@@ -791,7 +792,7 @@ for x, y, s in LIFTS:
 # (Down its middle, clear of those at the elevators.)
 # (A few out in the lobby: at the desk, at a cart for a bag, by the hall's
 # mouth - off its middle, where it is seen into from.)
-for x, y, a in ((24.0, 19.5, 1.2), (27.8, 28.5, 0.3), (31.0, 24.5, 2.6), (42.5, 10.5, 0.9), (39.5, -13.2, -math.pi / 2), (20.0, 18.5, 0.4), (37.0, 19.0, 2.4)):
+for x, y, a in ((24.0, 19.5, 1.2), (27.8, 28.5, 0.3), (31.0, 24.5, 2.6), (42.5, 10.5, 0.9), (37.0, -13.2, -math.pi / 2), (20.4, 15.6, 0.4), (37.0, 19.0, 2.4)):
     SPOTS.append({"x": x, "y": y, "z": 0.0, "angle": a, "kind": "stand"})
 # The clerk behind the desk.
 SPOTS.append({"x": DX0 + 8.0, "y": DY - 2.6, "z": 0.0, "angle": math.pi / 2, "kind": "desk"})
