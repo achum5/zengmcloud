@@ -96,6 +96,7 @@ export type PeopleFile = {
 	necks: Float32Array[];
 };
 const NECK = 7;
+const SAT = FRAMES.indexOf("sat");
 
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
@@ -219,7 +220,18 @@ export function* peopleSteps(
 					levels.push({
 						first: tris,
 						n: x,
-						legs: k < N_BODIES ? legsLast(out, tris, x) : 0,
+						legs:
+							k < N_BODIES
+								? legsLast(
+										out,
+										tris,
+										x,
+										(v) =>
+											out.at[(start + SAT * n + v - first) * 4 + 2]! *
+												meta.unit <
+											UNDER,
+									)
+								: 0,
 						off: m.off[l]!,
 					});
 					tris += x;
@@ -277,19 +289,26 @@ export function* peopleSteps(
 	return out;
 }
 
-// The `n` indices from `first` on, the faces of his trousers and his shoes
-// put last of them: how many those are.
+// The `n` indices from `first` on, the faces of what is under him in his seat
+// put last of them - any of his trousers and shoes, and all else down there
+// sat (`low`: his ankles, the tail of his coat) - and how many those are.
+// None of it is left of him, then, without them.
 const LEGS = new Set([COLORS.indexOf("pants"), COLORS.indexOf("shoes")]);
+const UNDER = 1.25;
 const legsLast = (
 	{ index, aux }: Pick<PeopleFile, "index" | "aux">,
 	first: number,
 	n: number,
+	low: (point: number) => boolean,
 ) => {
 	const rest: number[] = [];
 	const legs: number[] = [];
 	for (let i = first; i < first + n; i += 3) {
 		const face = [index[i]!, index[i + 1]!, index[i + 2]!];
-		(face.every((v) => LEGS.has(aux[v * 4]! & 15)) ? legs : rest).push(...face);
+		(face.some((v) => LEGS.has(aux[v * 4]! & 15)) || face.every(low)
+			? legs
+			: rest
+		).push(...face);
 	}
 	index.set(rest, first);
 	index.set(legs, first + rest.length);
@@ -470,7 +489,7 @@ precision highp sampler3D;
 struct One {
 	// Where he is, how big (less than nothing: the other way round); the way
 	// he is turned; his two poses' points, how far from one to the other,
-	// which of them he is.
+	// which of them he is (and, over that, how much of the light is on him).
 	vec4 at;
 	vec4 turn;
 	uvec4 how;
@@ -511,7 +530,8 @@ void main() {
 	v += o.turn.w * t + cross(o.turn.xyz, t) + o.at.xyz;
 	gl_Position = uM * vec4(v, 1.0);
 	float light = p.w * p.w * ${(GAIN / (110 * 110)).toExponential(6)};
-	int who = int(o.how.w);
+	int who = int(o.how.w & 0xffffu);
+	light *= float(o.how.w >> 16) / 65535.0;
 	vec3 own = colorOf(part, who);
 	vec3 other = colorOf(OTHER[part], who);
 ${
@@ -884,6 +904,7 @@ const put = (
 	to: number,
 	part: number,
 	who: number,
+	light: number,
 ) => {
 	const i = at / 4;
 	asFloat[i] = x;
@@ -898,7 +919,7 @@ const put = (
 	asInt[i + 9] = to;
 	partNow[0] = part;
 	asInt[i + 10] = partBits[0]!;
-	asInt[i + 11] = who;
+	asInt[i + 11] = who + 65536 * Math.round(light * 65535);
 };
 
 // The people in the seats, those at the table and those in the front rows
@@ -946,10 +967,17 @@ export const peopleDraw = (
 	m: Float32Array,
 	what: PeopleNow,
 	// (`rows`: so many of the stands' front rows, whoever wants his seat there
-	// no less than `taken` in it - see nearRows.ts, bowlFans.ts takenAt.)
-	view: { h: number; blurred?: boolean; rows?: number; taken?: number },
+	// no less than `taken` in it, so much of the light on each row - see
+	// nearRows.ts, bowlFans.ts takenAt.)
+	view: {
+		h: number;
+		blurred?: boolean;
+		rows?: number;
+		taken?: number;
+		lit?: readonly number[];
+	},
 ) => {
-	const { rows = 0, taken: still = 0 } = view;
+	const { rows = 0, taken: still = 0, lit } = view;
 	eyeOf(m, eye);
 	const finest = pxOf(m, view.h) / (view.blurred ? OFF_PX_BLURRED : OFF_PX);
 	const low = eye[2]! < BY_LOW;
@@ -1054,7 +1082,8 @@ export const peopleDraw = (
 	}
 	for (let s = 0; s < n; s++) {
 		const i = seen[s]!;
-		const { at, face, who, cell } = people[i]!;
+		const { at, face, who, cell, row } = people[i]!;
+		const light = row === undefined ? 1 : (lit?.[row] ?? 1);
 		const size = who.mirror ? -who.size : who.size;
 		const from = d.from[i]!;
 		const breath = breathOf(d, i, cell);
@@ -1081,6 +1110,7 @@ export const peopleDraw = (
 			points + to * b.n,
 			part,
 			i,
+			light,
 		);
 		counts[bodyKey]! += 1;
 		// His head: where his neck has it, turned to what he looks at.
@@ -1156,6 +1186,7 @@ export const peopleDraw = (
 			h.start - h.first,
 			0,
 			i,
+			light,
 		);
 		counts[headKey]! += 1;
 	}
