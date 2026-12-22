@@ -161,14 +161,12 @@ const netNow = (): Net => {
 	const zm = take(OWN);
 	const zc = take(OWN * OWN);
 	const zq = take(OWN * OWN);
-	const layers = NET.layers.map(
-		([nin, nout]): Layer => ({
-			nin,
-			nout,
-			w: take(nin * nout),
-			b: take(nout),
-		}),
-	);
+	const layers = NET.layers.map(([nin, nout]): Layer => ({
+		nin,
+		nout,
+		w: take(nin * nout),
+		b: take(nout),
+	}));
 	net = {
 		fm,
 		fs,
@@ -214,10 +212,16 @@ export const bearingOwn = (unit: (k: number) => number): Float32Array => {
 	const { zm, zc } = netNow();
 	return spreadSo(zc, unit).map((v, i) => v + zm[i]!);
 };
-// And what he does of his own as he goes, that nothing he is told says - an
-// arm let hang, his chest down a moment: so much more, eased from one to the
-// next every WHILE ms.
-export const WHILE = 800;
+// And how he carries himself for a while, that nothing he is told says - his
+// arms let hang, his chest up: so much more, eased from one to the next every
+// WHILE ms. SLOW: men on film are still two thirds as they were .7 s ago, a
+// quarter 2 s ago. What a man does quicker than that is his steps' and his
+// pace's, never this: a new carriage every .8 s was a chest pumping and arms
+// flung about for no reason anybody could see.
+//
+// (How far these spread is fitted last, on what the net SAYS with them: as
+// far as men on film do at each pace, and no further - see zm, zc, zq.)
+export const WHILE = 2500;
 export const bearingAWhile = (unit: (k: number) => number): Float32Array =>
 	spreadSo(netNow().zq, unit);
 

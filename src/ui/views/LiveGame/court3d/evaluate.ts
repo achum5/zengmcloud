@@ -9867,7 +9867,9 @@ const lowAwhile = (pid: number, i: number): number =>
 	LOW_WHILE *
 	(styleUnit(pid + 0.37 * i, 130) + styleUnit(pid + 0.37 * i, 131) - 1);
 const ownBearing = (pid: number, t: number): OwnBearing => {
-	const i = Math.floor(t / WHILE);
+	// (Each man's whiles his own, not all ten men's changing at once.)
+	const at = t / WHILE + styleUnit(pid, 140);
+	const i = Math.floor(at);
 	let own = ownBearings.get(pid);
 	if (!own) {
 		own = {
@@ -9886,7 +9888,7 @@ const ownBearing = (pid: number, t: number): OwnBearing => {
 		own.low[1] = lowAwhile(pid, i + 1);
 		own.while = i;
 	}
-	const u = t / WHILE - i;
+	const u = at - i;
 	const e = u * u * (3 - 2 * u);
 	for (let k = 0; k < OWN; k++) {
 		own.now[k] = own.way[k]! + own.was[k]! + (own.next[k]! - own.was[k]!) * e;
