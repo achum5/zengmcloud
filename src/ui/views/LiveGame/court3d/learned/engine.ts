@@ -92,6 +92,20 @@ import { ROT_HELP, ROT_KEEP, ROT_OPEN, rotBy } from "./rotate.ts";
 import { XOUT_MU, xOutBy } from "./xOut.ts";
 import { SCREEN_SIDE, sideAt, underOdds } from "./screenRoute.ts";
 import { WALK_BAND, WALK_W, walkBy } from "./screenCome.ts";
+import {
+	COVER_CALL,
+	COVER_FROM,
+	COVER_KEEP,
+	COVER_LEAN,
+	COVER_NEAR,
+	COVER_OWN,
+	COVER_PACE,
+	COVER_TAB,
+	COVER_TO,
+	COVER_TRADE,
+	COVER_W,
+	coverPlace,
+} from "./coverage.ts";
 import { DRIVE_KICK_BAND, DRIVE_LATE_W, driveKick } from "./driveLate.ts";
 import { PACE_BAND, PACE_K, PACE_W, paceAt, paceCell } from "./catchPace.ts";
 import {
@@ -662,7 +676,22 @@ class Match {
 		this.o = off.flatMap((x, i) => (x ? [i] : []));
 		this.d = off.flatMap((x, i) => (x ? [] : [i]));
 	}
+	// (Two men trading men - a switch called: whoever has the most to gain
+	// otherwise, `a` has the man `i` and `b` the man `j` for so many steps.)
+	traded: { a: number; i: number; b: number; j: number } | undefined;
+	left = 0;
+	trade(a: number, i: number, b: number, j: number, steps: number): void {
+		this.traded = {
+			a: this.d.indexOf(a),
+			i: this.o.indexOf(i),
+			b: this.d.indexOf(b),
+			j: this.o.indexOf(j),
+		};
+		this.left = steps;
+	}
 	step(xy: Float32Array, bx: number, by: number): Int8Array {
+		const tr = this.left > 0 ? this.traded : undefined;
+		this.left = Math.max(0, this.left - 1);
 		// (How far each of theirs is off each of his spots, five a row.)
 		const C = matchC;
 		const { o: O, d: D } = this;
@@ -678,6 +707,9 @@ class Match {
 		let best = PERMS[0]!;
 		let bc = Infinity;
 		for (const p of PERMS) {
+			if (tr && (p[tr.a] !== tr.i || p[tr.b] !== tr.j)) {
+				continue;
+			}
 			let c = 0;
 			for (let k = 0; k < 5; k++) {
 				c += C[5 * k + p[k]!]!;
@@ -687,7 +719,10 @@ class Match {
 				best = p;
 			}
 		}
-		if (!this.cur) {
+		if (
+			!this.cur ||
+			(tr && (this.cur[tr.a] !== tr.i || this.cur[tr.b] !== tr.j))
+		) {
 			this.cur = best;
 		} else {
 			let cc = 0;
@@ -722,6 +757,9 @@ class Match {
 // about a real defender's read of it. The offense knows its own from when
 // it is planned.)
 const ACT_SEE = 10;
+// (A call for a screen nobody planned, off once the mate has not been
+// coming on the man on the ball for this long, tenths.)
+const COVER_SEEN = 5;
 // (An action planner option's kind, as a system tilts it - systems.ts: 1
 // drive, 2 post, 3 iso, then for each mate 4 a ball screen, 5 a handoff, 6
 // a cut, and 7 off-ball screens.)
@@ -3226,6 +3264,8 @@ export const playLearned = (
 		// share of the odds.)
 		under?: boolean;
 		routeU?: number;
+		// (How the defense guards it, on the ball: coverage.ts.)
+		cov?: number;
 		// (One off the ball: from when he is to be on his spot, and where it
 		// is, once that is known. See offScreen.ts.)
 		on?: number;
@@ -3382,6 +3422,160 @@ export const playLearned = (
 				gen[(t * 10 + m) * 2 + 1]! - RIM_Y,
 			);
 		return p < underOdds(tpOf(u), r(u), r(k) - r(g), tau);
+	};
+	// THE COVERAGE CALLED, PLAYED (coverage.ts): each screen on the ball, by
+	// who sets it - whom for, the call, the tenth it is from (the trigger's,
+	// once it is set; a handoff's catch; else when it is due), its two men
+	// (the one on the ball, the screener's), the side of the way to the rim
+	// the screener is on, and each man's own draws among NBA men.
+	type Cover = {
+		u: number;
+		cov: number;
+		at: number;
+		set: boolean;
+		seen: number;
+		hd: number;
+		sd: number;
+		side: number;
+		z: number[];
+	};
+	const covers: (Cover | undefined)[] = Array.from({ length: 10 });
+	const coverRng = rngOf((seed ^ 0x1f83d9ab) >>> 0);
+	const coverW = cfg.coverW ?? COVER_W;
+	const coverOn = coverW > 0 && N.actions !== undefined;
+	const coverXY = new Float64Array(2);
+	// (The last plan's options, for a screen nobody planned: how the defense
+	// would guard one by that mate.)
+	let covE: Float32Array[] | undefined;
+	let covMates: number[] = [];
+	// (A call's odds: the planner's and the team's system, such that what is
+	// played is the team's mix - COVER_CALL.)
+	const covLogits = (cov: Float32Array): Float64Array => {
+		const l = Float64Array.from(cov);
+		for (let c = 0; c < l.length; c++) {
+			l[c] =
+				l[c]! +
+				(coverOn ? COVER_CALL[c]! : 0) +
+				(sysD ? (coverOn ? COVER_LEAN : 1) * sysD[c]! : 0);
+		}
+		return l;
+	};
+	const covDrawn = (k: number): number => {
+		const m = covMates.indexOf(k);
+		return covE && m >= 0
+			? pickFrom(covLogits(actionsHeads(N, covE[3 + 3 * m]!).cov), coverRng)
+			: -1;
+	};
+	const coverNew = (
+		k: number,
+		u: number,
+		cov: number,
+		at: number,
+		set: boolean,
+		t: number,
+	) => {
+		covers[k] =
+			cov < 0
+				? undefined
+				: {
+						u,
+						cov,
+						at,
+						set,
+						seen: t,
+						hd: S.MU[t * 10 + u]!,
+						sd: S.MU[t * 10 + k]!,
+						side: 1,
+						z: [0, 0, 0, 0].map(() => coverRng.normal()),
+					};
+	};
+	// (A tenth on: the ones coming, the ones over.)
+	const coverNow = (t: number) => {
+		if (!coverOn || holder < 0) {
+			return;
+		}
+		for (let k = 0; k < 10; k++) {
+			const c = covers[k];
+			if (
+				c &&
+				(c.u !== holder ||
+					t > c.at + COVER_TO ||
+					(!c.set && t > c.seen + COVER_SEEN))
+			) {
+				covers[k] = undefined;
+			}
+		}
+		for (const sc of [scrNext, scrHeld]) {
+			if (
+				sc &&
+				sc.cov !== undefined &&
+				sc.u === holder &&
+				t >= sc.at - COVER_FROM &&
+				t < sc.end
+			) {
+				const c = covers[sc.s];
+				if (!c) {
+					coverNew(sc.s, holder, sc.cov, sc.at, false, t);
+				} else if (!c.set) {
+					c.at = sc.at;
+					c.seen = t;
+				}
+			}
+		}
+		// (A handoff: from the catch, by the man who handed it off.)
+		for (const p of plansA) {
+			const k = p.men[0]!;
+			if (
+				p.ty === 1 &&
+				p.men[1] === holder &&
+				caughtAt >= p.at &&
+				caughtAt < p.at + ACT_AFTER &&
+				t === caughtAt
+			) {
+				coverNew(k, holder, p.cov, t, true, t);
+			}
+		}
+		// (A mate coming up on the man on the ball, near the man with it.)
+		const hx = gen[(t * 10 + holder) * 2]!;
+		const hy = gen[(t * 10 + holder) * 2 + 1]!;
+		const g = S.MU[t * 10 + holder]!;
+		const out = Math.hypot(hx - RIM_X, hy - RIM_Y) >= SCR_ON.out;
+		for (let k = 0; out && k < 10; k++) {
+			if (!off[k] || k === holder) {
+				continue;
+			}
+			const kx = gen[(t * 10 + k) * 2]!;
+			const ky = gen[(t * 10 + k) * 2 + 1]!;
+			const d = Math.hypot(
+				kx - gen[(t * 10 + g) * 2]!,
+				ky - gen[(t * 10 + g) * 2 + 1]!,
+			);
+			if (d < SCREEN_SIDE.near && Math.hypot(kx - hx, ky - hy) < SCR_ON.near) {
+				const c = covers[k];
+				if (!c) {
+					coverNew(k, holder, covDrawn(k), t + Math.round(d), false, t);
+				} else if (!c.set) {
+					c.seen = t;
+					c.at = Math.min(c.at, t + Math.round(d));
+				}
+			}
+		}
+		for (let k = 0; k < 10; k++) {
+			const c = covers[k];
+			if (c && c.set && c.cov === 0 && t === c.at + COVER_TRADE) {
+				// (A switch: each has the other's man from here on.)
+				match.trade(c.sd, c.u, c.hd, k, COVER_TO - COVER_TRADE);
+			}
+			if (c && (!c.set || c.at === t)) {
+				const kx = gen[(t * 10 + k) * 2]! - hx;
+				const ky = gen[(t * 10 + k) * 2 + 1]! - hy;
+				c.side = (RIM_X - hx) * ky - (RIM_Y - hy) * kx >= 0 ? 1 : -1;
+				if (!c.set) {
+					c.hd = g;
+					c.sd = S.MU[t * 10 + k]!;
+				}
+			}
+		}
 	};
 	const offAt = new Int32Array(10).fill(-1);
 	const sets: { m: number; a: number; b: number; u: number }[] = [];
@@ -3601,6 +3795,8 @@ export const playLearned = (
 			}
 		}
 		const { logit, E } = actionsApply(N, ctx, per, pair);
+		covE = E;
+		covMates = mates;
 		// (The offense's system: how much more or less than the league it
 		// runs each kind of action - see systems.ts.)
 		if (sysO) {
@@ -3715,13 +3911,7 @@ export const playLearned = (
 			m1 = mates[k]!;
 		}
 		// (... and the defense's, how it guards ball screens and handoffs.)
-		const covL = Float64Array.from(hd.cov);
-		if (sysD) {
-			for (let c = 0; c < covL.length; c++) {
-				covL[c] = covL[c]! + sysD[c]!;
-			}
-		}
-		const cov = ty <= 2 ? pickFrom(covL, rng) : -1;
+		const cov = ty <= 2 ? pickFrom(covLogits(hd.cov), rng) : -1;
 		// (WHOSE MAN A SCREEN OFF THE BALL IS SET ON: his own, as the matchup
 		// has it - as the net was fitted, and as the labeller sees one. Set on
 		// whichever defender was nearest him, half the ones that came to
@@ -3807,7 +3997,7 @@ export const playLearned = (
 				at: fs,
 				end: fs + hold[Math.floor(rng.next() * hold.length)]!,
 				g: -1,
-				...(ty === 1 ? { routeU: routeRng.next() } : {}),
+				...(ty === 1 ? { routeU: routeRng.next(), cov } : {}),
 			};
 			// (On his way to it at the pace it asks: from where he is to the
 			// man he screens by then, straight, no faster than a man can run.)
@@ -4085,6 +4275,15 @@ export const playLearned = (
 			}
 			scrLast[k] = t;
 			scrFor[k] = holder;
+			if (coverOn) {
+				// (Set, whatever he does then: the call he came on, or one drawn now.)
+				if (covers[k]?.u !== holder) {
+					coverNew(k, holder, covDrawn(k), t, true, t);
+				} else if (!covers[k]!.set) {
+					covers[k]!.at = t;
+					covers[k]!.set = true;
+				}
+			}
 			const Hz = Math.min(SCR_H, rel - t);
 			// (Not a man the play has somewhere else to be: the shot, a catch
 			// too soon to set one first or a handoff he comes for, an action
@@ -5186,6 +5385,7 @@ export const playLearned = (
 		if (N.screenNet) {
 			screenSet(t);
 			screenGone(t);
+			coverNow(t);
 		}
 		screenNow(t);
 		offWhere(t);
@@ -5902,6 +6102,70 @@ export const playLearned = (
 					cY = wayAt(plan.j, t + cH, 1);
 				}
 			}
+			// THE COVERAGE CALLED, PLAYED (coverage.ts): the screener's man in
+			// his place in it - and, on a switch or a trap, the man who was on
+			// the ball in his.
+			let cvK = -1;
+			if (coverOn && cH === 0 && !off[i] && holder >= 0 && !flight) {
+				let at = -Infinity;
+				for (let k = 0; k < 10; k++) {
+					const c = covers[k];
+					if (
+						c &&
+						c.u === holder &&
+						(c.sd === i || (c.hd === i && c.cov + 5 < COVER_TAB.length)) &&
+						c.at > at &&
+						t >= c.at - COVER_FROM
+					) {
+						at = c.at;
+						cvK = k;
+					}
+				}
+			}
+			if (cvK >= 0) {
+				const c = covers[cvK]!;
+				const role = c.sd === i ? 0 : 1;
+				for (let q = 2 * role; q < 2 * role + 2; q++) {
+					c.z[q] =
+						COVER_KEEP * c.z[q]! +
+						Math.sqrt(1 - COVER_KEEP * COVER_KEEP) * coverRng.normal();
+				}
+				const f = t + AHEAD;
+				const pace = (m: number, a: 0 | 1) =>
+					(wayAt(m, f, a) - wayAt(m, f - 2, a)) / 0.2;
+				const own = cfg.coverOwn ?? COVER_OWN;
+				coverPlace(
+					coverXY,
+					c.cov + 5 * role,
+					c.set ? f - c.at : Math.min(AHEAD, f - c.at),
+					wayAt(holder, f, 0),
+					wayAt(holder, f, 1),
+					pace(holder, 0),
+					pace(holder, 1),
+					wayAt(cvK, f, 0),
+					wayAt(cvK, f, 1),
+					pace(cvK, 0),
+					pace(cvK, 1),
+					RIM_X,
+					RIM_Y,
+					c.side,
+					own * c.z[2 * role]!,
+					own * c.z[2 * role + 1]!,
+				);
+				// (No faster there than nearly all of them went.)
+				const dx = coverXY[0]! - x0;
+				const dy = coverXY[1]! - y0;
+				const go = Math.min(
+					1,
+					(COVER_PACE[role]! * AHEAD) / 10 / Math.max(1e-6, Math.hypot(dx, dy)),
+				);
+				cH = AHEAD;
+				cW = coverW;
+				cX = x0 + dx * go;
+				cY = y0 + dy * go;
+				cA = 0;
+				cB = COVER_NEAR;
+			}
 			// THE MAN ON THE BALL (onBall.ts): not closing out on a shot, the
 			// man on the one with it - or on the one it is flying to - as far
 			// from him 0.4 s on as NBA men in his place were.
@@ -6085,7 +6349,7 @@ export const playLearned = (
 			// set on - or is coming for, from SCREEN_SIDE.lead tenths before it
 			// is to be set - kept to his side of the screener while near him.
 			const sdW = cfg.screenSideW ?? SCREEN_SIDE.w;
-			if (!off[i] && holder >= 0 && sdW > 0) {
+			if (!off[i] && holder >= 0 && sdW > 0 && cvK < 0) {
 				let sk = -1;
 				let und = false;
 				let tau = 0;
@@ -6410,7 +6674,8 @@ export const playLearned = (
 			// no farther out of his place between his man, the ball and the rim
 			// 0.4 s on than his own share of NBA defenders were - not one with
 			// another man to go to (a shot, the open man of a rotation), nor
-			// one going back to his own for the pass to him.
+			// one going back to his own for the pass to him, nor one in a
+			// screen's coverage (his place is there).
 			const plW = cfg.placeW ?? PLACE_W;
 			let plOn = false;
 			let plX = 0;
@@ -6422,6 +6687,7 @@ export const playLearned = (
 				holder >= 0 &&
 				!shotOn &&
 				!rotating &&
+				cvK < 0 &&
 				i !== S.MU[t * 10 + holder]
 			) {
 				const own = S.MU[t * 10 + i]!;
@@ -6559,7 +6825,7 @@ export const playLearned = (
 			let lB = 0;
 			let lX = 0;
 			let lY = 0;
-			if (lnW > 0 && !off[i] && holder >= 0) {
+			if (lnW > 0 && !off[i] && holder >= 0 && cvK < 0) {
 				const hx = gen[(t * 10 + holder) * 2]!;
 				const hy = gen[(t * 10 + holder) * 2 + 1]!;
 				const r = Math.hypot(hx - RIM_X, hy - RIM_Y);
@@ -6795,6 +7061,10 @@ export const playLearned = (
 					ofR = offTo(f - run.at, Math.min(1, u + OFF_BAND));
 				}
 			}
+			// (A coverage new to him: not on with the move he was in.)
+			if (cvK >= 0) {
+				usKey = 40 + 2 * cvK + (covers[cvK]!.set ? 1 : 0);
+			}
 			// (His last tenth, in his frame, a tenth's worth: how far each
 			// move's first tenth is off going on as he was.)
 			const tx = gen[(t * 10 + i) * 2]! - gen[((t - 1) * 10 + i) * 2]!;
@@ -6945,7 +7215,11 @@ export const playLearned = (
 				wkA,
 				wkB,
 				wkW,
-				wpN: WPA[i]! <= t && t < WPD[i]! ? Math.min(AHEAD, WPD[i]! - t) : 0,
+				// (Not a man in a coverage: his place is there.)
+				wpN:
+					cvK < 0 && WPA[i]! <= t && t < WPD[i]!
+						? Math.min(AHEAD, WPD[i]! - t)
+						: 0,
 				wpLeft:
 					t < WPD[i]! ? (WPD[i]! - t - Math.min(AHEAD, WPD[i]! - t)) / 10 : 0,
 				wpPace: WPP[i]!,

@@ -174,11 +174,19 @@ const WITH_BALL = new Set<AnimName>([
 // commitLead).
 const COMMIT_AFTER = COMMIT_MOST;
 // (On the floor, this far in at the least (feet): working his spot
-// himself, a man doesn't go off it to get round anybody.)
+// himself, a man doesn't go off it to get round anybody. Off it already - he
+// has just thrown it in - he comes in from where he is, a step at a time: no
+// further out than he was, not put down inside the line.)
 const IN_BOUNDS = 0.5;
-const keepIn = (n: Mover): Mover => {
-	const x = Math.min(COURT_W - IN_BOUNDS, Math.max(IN_BOUNDS, n.x));
-	const y = Math.min(COURT_H - IN_BOUNDS, Math.max(IN_BOUNDS, n.y));
+const keepIn = (n: Mover, was: Pt): Mover => {
+	const x = Math.min(
+		Math.max(COURT_W - IN_BOUNDS, was.x),
+		Math.max(Math.min(IN_BOUNDS, was.x), n.x),
+	);
+	const y = Math.min(
+		Math.max(COURT_H - IN_BOUNDS, was.y),
+		Math.max(Math.min(IN_BOUNDS, was.y), n.y),
+	);
 	return x === n.x && y === n.y
 		? n
 		: {
@@ -1383,6 +1391,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 						(handTo?.commit === true &&
 							Math.hypot(handTo.at.x - m.x, handTo.at.y - m.y) < KEEP_NEAR),
 				),
+				m,
 			);
 			w.m = n;
 			w.mt = t;
@@ -1570,6 +1579,7 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 					handTo?.commit === true &&
 						Math.hypot(handTo.at.x - m.x, handTo.at.y - m.y) < KEEP_NEAR,
 				),
+				m,
 			);
 			w.m = n;
 			w.mt = t;

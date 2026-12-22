@@ -1,4 +1,10 @@
 import {
+	addDays,
+	daysBetween,
+	makeDate,
+	seasonStartYear,
+} from "./calendarDates.ts";
+import {
 	cityLocation,
 	findCity,
 	teamLocation,
@@ -155,11 +161,69 @@ const nearest = (place: TeamLocation | undefined) => {
 	return best?.file;
 };
 
+// THE NIGHT IT IS PLAYED: its own, on a calendar - in a league of numbered
+// days, as far through an NBA season (opening night to the last one in April)
+// as its teams are through theirs, a playoff game by its round.
+const OPENING = [10, 21] as const;
+const LAST = [4, 12] as const;
+const PLAYOFFS = [4, 18] as const;
+const ROUND_DAYS = 15;
+export type FilmGame = {
+	season: number;
+	date?: string;
+	tip?: number;
+	playoffs?: boolean;
+	teams?: readonly {
+		won?: number;
+		lost?: number;
+		tied?: number;
+		otl?: number;
+		playoffs?: { won: number; lost: number };
+	}[];
+};
+export const filmNight = (
+	game: FilmGame,
+	// Games a team plays, and which of the playoffs' rounds it is (from 0).
+	{ numGames = 82, round = 0 }: { numGames?: number; round?: number } = {},
+): string => {
+	const { season, date, teams = [] } = game;
+	if (date !== undefined) {
+		return date;
+	}
+	const most = (of: (t: (typeof teams)[number]) => number) =>
+		Math.max(0, ...teams.map(of));
+	if (game.playoffs) {
+		const played = most(
+			(t) => (t.playoffs?.won ?? 0) + (t.playoffs?.lost ?? 0),
+		);
+		return addDays(
+			makeDate(season, ...PLAYOFFS),
+			round * ROUND_DAYS + Math.max(0, played - 1) * 2,
+		);
+	}
+	const played = most(
+		(t) => (t.won ?? 0) + (t.lost ?? 0) + (t.tied ?? 0) + (t.otl ?? 0),
+	);
+	if (played === 0) {
+		// (From before its teams' records were kept.)
+		return makeDate(season, 1, 15);
+	}
+	const opening = makeDate(seasonStartYear(season), ...OPENING);
+	return addDays(
+		opening,
+		Math.round(
+			Math.min(1, (played - 1) / Math.max(1, numGames - 1)) *
+				daysBetween(opening, makeDate(season, ...LAST)),
+		),
+	);
+};
+
 export const cityFilmOf = (
 	team: { region?: string; homeCity?: HomeCity },
 	// The town the building is in, if it is known (Team Info's venue).
 	town: string | undefined,
-	game: { season: number; date?: string; tip?: number },
+	game: FilmGame,
+	season?: { numGames?: number; round?: number },
 ): CityFilmOf | undefined => {
 	// (Brooklyn has its own, though it is New York on the map.)
 	const own =
@@ -173,7 +237,7 @@ export const cityFilmOf = (
 	if (!file) {
 		return undefined;
 	}
-	const date = game.date ?? `${game.season}-01-15`;
+	const date = filmNight(game, season);
 	const midnight = Date.parse(`${date}T00:00:00Z`);
 	if (Number.isNaN(midnight)) {
 		return undefined;

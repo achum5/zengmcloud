@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { cityFilmOf } from "./cityFilm.ts";
+import { cityFilmOf, filmNight } from "./cityFilm.ts";
 import teamInfos from "./teamInfos.ts";
 
 // (Node's own, asked for so the page's types don't look for them.)
@@ -98,6 +98,41 @@ describe("the city a game's broadcast begins over", () => {
 		assert.strictEqual(
 			at(sf, undefined, { season: 2026, date: "2027-04-10", tip: 1320 }),
 			"2027-04-11T02:00:00.000Z",
+		);
+	});
+
+	test("in a league of numbered days, by how far its season is along", () => {
+		const teams = (won: number, lost: number) => [
+			{ won, lost },
+			{ won: 0, lost: 0 },
+		];
+		assert.strictEqual(
+			filmNight({ season: 2026, teams: teams(1, 0) }),
+			"2025-10-21",
+		);
+		assert.strictEqual(
+			filmNight({ season: 2026, teams: teams(41, 41) }),
+			"2026-04-12",
+		);
+		assert.strictEqual(
+			filmNight({ season: 2026, teams: teams(10, 5) }, { numGames: 29 }),
+			"2026-01-16",
+		);
+		const playoffs = { won: 3, lost: 1 };
+		assert.strictEqual(
+			filmNight(
+				{
+					season: 2026,
+					playoffs: true,
+					teams: [{ won: 50, lost: 32, playoffs }],
+				},
+				{ round: 3 },
+			),
+			"2026-06-08",
+		);
+		assert.strictEqual(
+			filmNight({ season: 2026, date: "2025-12-25", teams: teams(41, 41) }),
+			"2025-12-25",
 		);
 	});
 
