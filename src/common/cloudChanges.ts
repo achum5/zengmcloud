@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1696,
+		date: "2026-12-22",
+		text: "3D draft night: when a pick is called, his family really hold him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",
+	},
+	{
+		n: 1695,
+		date: "2026-12-22",
+		text: "3D games: jerseys and shorts move like real cloth. Shorts swing, ride up a bent leg and hang back down as a player runs, cuts and jumps, the jersey gives with his body, and legs and hands no longer poke through his shorts when he makes a move. Phones hold a little less in memory than before.",
+	},
+	{
 		n: 1694,
 		date: "2026-12-22",
-		text: "3D draft night: when a pick is called, his family and friends really hold him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",
+		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
 	},
 	{
 		n: 1693,

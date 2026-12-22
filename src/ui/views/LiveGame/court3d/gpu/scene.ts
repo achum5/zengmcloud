@@ -1099,6 +1099,7 @@ export const prepGpu = (
 				cam,
 				one,
 				cut === "held" ? Infinity : one.slow ? every : 1,
+				f.posed ? undefined : f.moment.t,
 				f.venue?.lamps,
 			);
 			// (On a stage, its floor under him - see scene.ts Venue.)
@@ -2411,6 +2412,8 @@ const readied = (
 	cam: Camera,
 	one: { st: PlayerState; body: Body; look: Look },
 	every: number,
+	// (The game's time: see readyMan.)
+	t: number | undefined,
 	lamps: Lamps | undefined,
 ): ManReady => {
 	const { st, body, look } = one;
@@ -2444,7 +2447,7 @@ const readied = (
 	if (!k || k.r.look !== look) {
 		sc.menCount.fresh += 1;
 	}
-	const r = readyMan(cam, st, body, look, k?.r, lamps);
+	const r = readyMan(cam, st, body, look, k?.r, t, lamps);
 	sc.menCount.made += 1;
 	r.shift = [0, 0];
 	const at = project(cam, handsAt(st, body));
