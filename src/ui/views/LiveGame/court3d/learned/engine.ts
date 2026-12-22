@@ -391,7 +391,7 @@ const FORM_OUT = {
 // just happen: 19 -> 12 per 100 plays, called instead. And a third of the ball
 // screens called are called off, the man with it gone in without them -
 // screenOff.ts - so more are called, and only out where they are set.)
-const ACT_ODDS = [0, 3.3, 0, 0.15, 0, 0, 0, -0.2];
+const ACT_ODDS = [0, 3.5, 0, 0.15, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -2442,7 +2442,6 @@ export const playLearned = (
 	// (And for which way he goes off it.)
 	const inRng = rngOf((seed ^ 0xa54ff53a) >>> 0);
 	const inU = Array.from({ length: 10 }, () => inRng.normal());
-	// (And a screener's among NBA men coming to one: screenCome.ts.)
 	// (And the man with it, how far in he goes as one comes: comeIn.ts.)
 	const comeRng = rngOf((seed ^ 0x6a5d39e7) >>> 0);
 	let comeInU = comeRng.normal();
@@ -2454,6 +2453,7 @@ export const playLearned = (
 	// (His draw for the touch, when it began, and the most likely one has been
 	// where he has been since one was planned.)
 	const stay = { u: 1, of: -1, rate: 0 };
+	// (And a screener's among NBA men coming to one: screenCome.ts.)
 	const walkRng = rngOf((seed ^ 0xbb67ae85) >>> 0);
 	const walkU = Array.from({ length: 10 }, () => walkRng.normal());
 	// (And, a ball screen on him, for how he goes his side of it:
@@ -5147,13 +5147,8 @@ export const playLearned = (
 		} else {
 			dropNext(t);
 		}
-		// (And what they run in its place asked again.)
-		if (t < scrUntil - 5) {
-			runNext(t);
-		} else {
-			planNone(t);
-			keysFrom(t);
-		}
+		planNone(t);
+		keysFrom(t);
 		return true;
 	};
 	const waitFor = (t: number) => {
