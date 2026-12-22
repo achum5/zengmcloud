@@ -451,6 +451,87 @@ describe("3D: the same game staged on every device", () => {
 		240_000,
 	);
 
+	// SHARED OUT BETWEEN TWO BUILDERS (see stager.ts's HALVES): one goes
+	// through a piece's lines, the other plays them out, the first does its
+	// bodies and the men's strides - each begun afresh, nothing of the
+	// other's but what is sent between them - and the piece is the very one
+	// a builder staging it alone makes. On a game the real sim played.
+	test("a piece shared out between two builders is the same piece", async () => {
+		const real = await realGame();
+		const events = structuredClone(real.events);
+		pickShotSpots(events, 4343);
+		const game = {
+			events: withShotsAt(events),
+			players: real.players,
+			gid: 4343,
+			step: true,
+			possession: true,
+			floor: false,
+			learned: true,
+			moves: false,
+		};
+		// (Its first, gone on from, and the next as if it were the last: with
+		// nothing after it.)
+		const asked = partsOf(game.events)
+			.slice(0, 2)
+			.map((part, k) => ({ ...game, part, last: k === 1, handOn: true }));
+		const own = ({ handOn: _handOn, goneOn: _goneOn, ...piece }: Staged) =>
+			piece;
+		const buf: Uint8Array = readFileSync("public/img/possessions/engine.bin");
+		const fresh = async (nets: boolean) => {
+			vi.resetModules();
+			const [D, S, ST, L, N] = await Promise.all([
+				import("./director.ts"),
+				import("./shotSpots.ts"),
+				import("./starts.ts"),
+				import("./learned/load.ts"),
+				import("./learned/nets.ts"),
+			]);
+			if (nets) {
+				L.setNets(
+					N.parseNets(
+						buf.buffer.slice(
+							buf.byteOffset,
+							buf.byteOffset + buf.byteLength,
+						) as ArrayBuffer,
+					),
+				);
+			}
+			return { ...D, ...S, ...ST };
+		};
+		stopGoing();
+		const alone = asked.map((input) => {
+			const tl = withSpots(compileStaged(input));
+			return { starts: startsOf(tl), piece: own(tl) };
+		});
+		const lead = await fresh(false);
+		const mate = await fresh(true);
+		for (const [k, input] of asked.entries()) {
+			const followed = structuredClone(
+				lead.compileLines(structuredClone(input)),
+			);
+			assert.isOk(followed);
+			const plays = mate.compilePlays(
+				{ ...structuredClone(input), followed },
+				(made) => structuredClone(made),
+			);
+			const tl = lead.withSpots(lead.compileBodies(plays));
+			const starts = lead.startsOf(tl);
+			assert.strictEqual(tl.handOn !== undefined, k === 0);
+			assert.strictEqual(
+				firstDiff(alone[k]!.piece, own(tl)),
+				undefined,
+				`piece ${k}`,
+			);
+			assert.strictEqual(
+				firstDiff(alone[k]!.starts, starts),
+				undefined,
+				`strides ${k}`,
+			);
+		}
+		stopGoing();
+	}, 240_000);
+
 	// The same, on a game the real sim played - a made-up game never shows
 	// what a real quarter's first seconds do to each man's turning and steps
 	// (a recap clip of them had men facing the wrong way till 933). Over the
