@@ -1065,6 +1065,7 @@ describe("on through the catch", () => {
 		for (const [waypoint, arrival, pickup, extra] of [
 			// The final bounce returns exactly at the route marker.
 			[1750, 1830, 1750], [1700, 1830, 1700], [1500, 1830, 1500],
+			[1490, 1750, 1750, true], [1499, 1750, 1750, true],
 			[1450, 1750, 1750], [1490, 1750, 1750], [1499, 1750, 1750],
 			[1500, 1750, 1750], [1550, 1750, 1750],
 			[1600, 1750, 1750], [1650, 1750, 1750],
@@ -1081,10 +1082,11 @@ describe("on through the catch", () => {
 			[1650, 1830, 1750, true], [1600, 1700, 1830, true],
 		] as const) {
 			const x = 22 + (arrival - waypoint) * 5.7 / 1000;
-			const start = 22 + (arrival - 1500) * 5.7 / 1000;
+			const marker = Math.min(1500, waypoint - 50);
+			const start = 22 + (arrival - marker) * 5.7 / 1000;
 			const approach: Move[] = extra ? [
-				{ ...run(0, 1500, 38, start), anim: "dribble", v1: 5.7 },
-				{ ...run(1500, waypoint, start, x), anim: "dribble", v0: 5.7, v1: 5.7 },
+				{ ...run(0, marker, 38, start), anim: "dribble", v1: 5.7 },
+				{ ...run(marker, waypoint, start, x), anim: "dribble", v0: 5.7, v1: 5.7 },
 			] : [{ ...run(0, waypoint, 38, x), anim: "dribble", v1: 5.7 }];
 			const shooter = track(
 				[

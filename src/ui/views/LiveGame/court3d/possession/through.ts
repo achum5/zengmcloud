@@ -2739,18 +2739,36 @@ export const throughJumpers = (
 		}
 		const run = reception ? undefined : moves[a - 1];
 		let merged: Move | undefined;
+		let mergeFrom = a - 1;
 		// A split just before braking can leave too little distance to
 		// fit the plant. Retry the continuous stride before dropping it.
 		if (!pullUp && !hop && drib && b < k - 1 && recentDrive && run &&
 			staged && !staged.v1 && staged.t0 >= off - DRIFT_BACK &&
 			staged.t0 < Math.min(f.t0 - 600, ball[b + 1]!.t0) &&
 			canRefitEntry(run, staged.t0)) {
-			const full = straightDribble(tr, run, staged);
+			let full = straightDribble(tr, run, staged);
 			if (full) {
+				// Several same-pace waypoints can crowd the start of braking.
+				// Budget the whole straight stride before scaling the samples.
+				let index = a - 1;
+				while (index > 0 && full.t0 >= off - DRIFT_BACK &&
+					moves[index]!.v0 === moves[index]!.v1) {
+					const prior = moves[index - 1]!;
+					if (!canRefitEntry(prior, staged.t0)) {
+						break;
+					}
+					const combined = straightDribble(tr, prior, full);
+					if (!combined) {
+						break;
+					}
+					full = combined;
+					index--;
+				}
 				for (const speed of driftSpeeds(vd)) {
 					pullUp = planPullUp(undefined, full, recentDrive, ball[b + 1]!.t0, f.t0, off, speed);
 					if (pullUp) {
 						merged = full;
+						mergeFrom = index;
 						approach = speed;
 						break;
 					}
@@ -2789,8 +2807,8 @@ export const throughJumpers = (
 			}
 		}
 		const A = merged ?? staged;
-		// A merged approach starts at the drive, one move before its gather.
-		const approachIndex = merged ? a - 1 : a;
+		// A merged approach starts at the drive, before any redundant waypoints.
+		const approachIndex = merged ? mergeFrom : a;
 		const came =
 			!hop &&
 			A !== undefined &&
@@ -3101,7 +3119,7 @@ export const throughJumpers = (
 		const before = kept.filter((o) => o.t0 < from);
 		const after = kept.filter((o) => o.t0 >= from);
 		if (merged && run) {
-			Object.assign(run, merged);
+			Object.assign(moves[approachIndex]!, merged);
 		}
 		const replaceFrom = approachIndex + 1;
 		moves.splice(
