@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1762,
+		n: 1763,
 		date: "2026-12-22",
 		text: "3D games: a player who comes off a screen away from the ball gets the pass about a third more often, closer to how often it happens in the NBA. Those screens are set for the player the ball is going to next, and teammates no longer wander into each other's space.",
+	},
+	{
+		n: 1762,
+		date: "2026-12-22",
+		text: "3D ball handlers run one way and whip straight back far less often, close to how often real ones do. They ease off after coming off a screen and curve toward their shot sooner. Defenders double back less too.",
 	},
 	{
 		n: 1761,

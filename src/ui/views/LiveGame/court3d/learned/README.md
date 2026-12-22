@@ -195,6 +195,10 @@ them harder than NBA men ever turn. Every man ends each 0.4 s no farther from
 where going on as he was would have had him than his own draw among NBA men at
 his pace (on the ball or off it, on offense or defense); due at a catch or a
 shot, his own or his man's, no farther than any of them.
+The man with the ball is told the most, and is held to it hardest
+(`GO_ON_BALL_W`): what a screen asks of him is asked as he can do it
+(`goOnGround`), and he is kept where he can still turn to his shot, any man to
+his catch (`SHOT_TURN`, `CATCH_TURN`).
 Quantile tables from 21 SportVU games. `settings.goOnW` 0 turns it off. Anything
 new a man is told goes on top of this: it need not know how he is moving.
 

@@ -115,11 +115,18 @@ import {
 	nextPlace,
 } from "./nextOff.ts";
 import {
+	CATCH_TURN,
+	CATCH_TURN_W,
+	GO_ON_BALL_DUE,
+	GO_ON_BALL_W,
 	GO_ON_DUE,
 	GO_ON_KEEP,
 	GO_ON_STOP,
 	GO_ON_W,
+	SHOT_TURN,
+	SHOT_TURN_W,
 	goOnFar,
+	goOnGround,
 	goOnWho,
 	offFloor,
 } from "./goOn.ts";
@@ -229,6 +236,7 @@ import {
 	USE_CLOSE,
 	USE_IN_BAND,
 	USE_IN_W,
+	USE_IN_KEEP,
 	USE_KEEP,
 	USE_KG_MAX,
 	USE_SHOT_LAST,
@@ -2119,7 +2127,33 @@ const scoreBrake = (m: Scoring): void => {
 				Math.sqrt(ex * ex + ey * ey) - Math.min(reach, brakeBy[d]!),
 			);
 		}
-		l[k] = l[k]! - (miss * miss) / gVar2;
+		l[k] = l[k]! - (SHOT_TURN_W * miss * miss) / gVar2;
+	}
+};
+// (Where he is due on the move, his shot at the rim or a catch: going on just
+// as the move leaves him, no farther from it by then than he can turn in the
+// time.)
+const scoreTurn = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, goal, dueD, left, far } = m;
+	if (!goal) {
+		return;
+	}
+	const by = ((far ? SHOT_TURN : CATCH_TURN) * left * left) / 2;
+	const w = far ? SHOT_TURN_W : CATCH_TURN_W;
+	const on = 10 * left;
+	for (let k = 0; k < K; k++) {
+		const gx = C4[k * 8 + 2 * (dueD - 1)]!;
+		const gy = C4[k * 8 + 2 * (dueD - 1) + 1]!;
+		const hx = dueD > 1 ? C4[k * 8 + 2 * (dueD - 2)]! : 0;
+		const hy = dueD > 1 ? C4[k * 8 + 2 * (dueD - 2) + 1]! : 0;
+		const mx = gx + (gx - hx) * on;
+		const my = gy + (gy - hy) * on;
+		const ex = x0 + mx * c - my * s - goal[0];
+		const ey = y0 + mx * s + my * c - goal[1];
+		const miss = Math.sqrt(ex * ex + ey * ey) - by;
+		if (miss > 0) {
+			l[k] = l[k]! - (w * miss * miss) / gVar2;
+		}
 	}
 };
 const scoreSettle = (m: Scoring): void => {
@@ -2269,6 +2303,8 @@ const scoreMoves = (m: Scoring): void => {
 	}
 	if (goal && m.brake) {
 		scoreBrake(m);
+	} else if (goal) {
+		scoreTurn(m);
 	}
 	if (goal && m.settle) {
 		scoreSettle(m);
@@ -6601,7 +6637,7 @@ export const playLearned = (
 			} else if (i === shooter && t < rel) {
 				goal = spot;
 				dueAt = rel;
-				brake = jumper && holder === i ? (cfg.brakeA ?? 0) : 0;
+				brake = jumper && holder === i && cfg.brakeA ? SHOT_TURN : 0;
 			}
 			const drive = (DQ?.length ?? 0) > 0 && goal === spot && holder === i;
 			const inside = (IN?.length ?? 0) > 0 && goal === spot && holder === i;
@@ -8287,8 +8323,8 @@ export const playLearned = (
 					const inW = cfg.useInW ?? USE_IN_W;
 					if (tau >= 0 && inW > 0) {
 						inU[i] =
-							USE_KEEP * inU[i]! +
-							Math.sqrt(1 - USE_KEEP * USE_KEEP) * inRng.normal();
+							USE_IN_KEEP * inU[i]! +
+							Math.sqrt(1 - USE_IN_KEEP * USE_IN_KEEP) * inRng.normal();
 						const v = normalCdf(inU[i]!);
 						const bi = cfg.useInBand ?? USE_IN_BAND;
 						uiA = wayAfter(tau, u, Math.max(0, v - bi));
@@ -8539,9 +8575,16 @@ export const playLearned = (
 			// due at a catch or his shot, going out at a man who is, or making
 			// the way for the pass to the shooter, no farther than any of them.
 			// (With no floor left to go on over, or a pass coming by him, he
-			// turns as hard as he can: scoreAccel.)
+			// turns as hard as he can: scoreAccel. The man with it is held
+			// harder, and near a line no farther than any of them.)
+			const has = i === holder;
+			const line = offFloor(x0, y0, tx, ty);
 			const goW =
-				ballBy || offFloor(x0, y0, tx, ty) ? 0 : (cfg.goOnW ?? GO_ON_W);
+				ballBy || (line && !has) || cfg.goOnW === 0
+					? 0
+					: has
+						? GO_ON_BALL_W
+						: (cfg.goOnW ?? GO_ON_W);
 			let goR = 0;
 			if (goW > 0) {
 				const on = off[i] ? i === ob : ob >= 0 && i === S.MU[t * 10 + ob];
@@ -8553,9 +8596,32 @@ export const playLearned = (
 					10 * Math.hypot(tx, ty),
 					normalCdf(goU[i]!),
 					off[i]
-						? olO >= 0 || (goal !== undefined && dueAt - t <= GO_ON_DUE)
+						? (has ? line : olO >= 0) ||
+								(goal !== undefined &&
+									dueAt - t <= (has ? GO_ON_BALL_DUE : GO_ON_DUE))
 						: shotOn || i === beatM || (on && holder < 0),
 				);
+				if (has && usOn) {
+					// (What his screen asks of him, as he can do it from here: no
+					// farther from its man than he can be, turned to him as he
+					// may; and no more ground, nor less, than that way has or
+					// any he can go.)
+					let [least, most] = goOnGround(4 * Math.hypot(tx, ty), goR);
+					if (ofOn && ofD === AHEAD) {
+						const ex = ofX - x0 - 4 * tx;
+						const ey = ofY - y0 - 4 * ty;
+						const d = Math.hypot(ex, ey);
+						ofR = Math.max(ofR, d - goR);
+						if (d > ofR) {
+							const by = (d - ofR) / d;
+							const to = Math.hypot(4 * tx + ex * by, 4 * ty + ey * by);
+							least = Math.max(least, to);
+							most = Math.min(most, to);
+						}
+					}
+					usA = Math.min(usA, most);
+					usB = Math.max(usB, least);
+				}
 			}
 			scoreMoves({
 				sums,
