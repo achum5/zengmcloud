@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1687,
+		date: "2026-12-22",
+		text: "3D ball handlers switch hands about as often as NBA players do, all the way up the floor and right up to the shot or the pass. Before, a man bringing the ball up kept it in one hand nearly the whole way.",
+	},
+	{
+		n: 1686,
+		date: "2026-12-22",
+		text: "3D games: at timeouts and between quarters the camera comes down to the huddle. The five sit on the team's real chairs, each in his own way: one has a drink, one wipes his face with a towel. The coach kneels in front of them drawing up a play on his board, with the rest of the team around them. Also, a game opened partway through no longer has empty benches.",
+	},
+	{
+		n: 1685,
+		date: "2026-12-22",
+		text: "3D scenes away from the court are lit like real TV. Press conferences have a main light to one side with the other cheek in shadow, the bus and plane are lit from their windows, locker rooms from their own lamps, and the draft stage by its spotlights, so faces have real light and shadow in each place.",
+	},
+	{
+		n: 1684,
+		date: "2026-12-22",
+		text: "3D games: a player who catches the ball on his way out to the arc, or passes while still moving, no longer backpedals with it. He stays turned to the side while his steps carry him, then squares up to the basket as he stops.",
+	},
+	{
+		n: 1683,
+		date: "2026-12-22",
+		text: "Passes over the top of the defense in 3D games go up as high as NBA ones, about 2 feet over a close defender's head instead of skimming it, and players throw them on short passes too. The passer gets the ball up over his head before he lets it go, and a man who throws it in from out of bounds walks onto the floor instead of popping onto it.",
+	},
+	{
 		n: 1682,
 		date: "2026-12-22",
 		text: "The city flyovers at the start of 3D games now match when the game is played. The sunset glows where the sun went down, trees turn red and gold in the fall and are bare in winter where it gets cold, snow stays on the ground for days and shows up at night, and offices empty out as it gets late. Leagues without the Real Calendar get the right time of year too.",
