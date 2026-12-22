@@ -79,9 +79,19 @@ import {
 	helpWho,
 } from "./helpRoom.ts";
 import {
+	NEXT_BAND,
+	NEXT_KEEP,
+	NEXT_PACE,
+	NEXT_TO,
+	NEXT_W,
+	nextAt,
+	nextBy,
+	nextKind,
+	nextPlace,
+} from "./nextOff.ts";
+import {
 	PLACE_BAND,
 	PLACE_KEEP,
-	PLACE_NEXT,
 	PLACE_W,
 	placeBack,
 	placeOut,
@@ -1296,6 +1306,12 @@ type Scoring = {
 	plY: number;
 	plR: number;
 	plW: number;
+	nxOn: boolean;
+	nxX: number;
+	nxY: number;
+	nxA: number;
+	nxB: number;
+	nxW: number;
 	gVar2: number;
 	x0: number;
 	y0: number;
@@ -1508,6 +1524,22 @@ const scorePlace = (m: Scoring): void => {
 			Math.hypot(x0 + mx * c - my * s - plX, y0 + mx * s + my * c - plY) - plR;
 		if (miss > 0) {
 			l[k] = l[k]! - (plW * miss * miss) / gVar2;
+		}
+	}
+};
+const scoreNext = (m: Scoring): void => {
+	const { K, l, C4, gVar2, x0, y0, c, s, AHEAD, nxX, nxY, nxA, nxB, nxW } = m;
+	for (let k = 0; k < K; k++) {
+		// (And as far off the man it goes to next as NBA men left theirs.)
+		const mx = C4[k * 8 + 2 * (AHEAD - 1)]!;
+		const my = C4[k * 8 + 2 * (AHEAD - 1) + 1]!;
+		const d = Math.hypot(
+			x0 + mx * c - my * s - nxX,
+			y0 + mx * s + my * c - nxY,
+		);
+		const miss = d < nxA ? nxA - d : d > nxB ? d - nxB : 0;
+		if (miss > 0) {
+			l[k] = l[k]! - (nxW * miss * miss) / gVar2;
 		}
 	}
 };
@@ -2111,6 +2143,9 @@ const scoreMoves = (m: Scoring): void => {
 	if (m.plOn) {
 		scorePlace(m);
 	}
+	if (m.nxOn) {
+		scoreNext(m);
+	}
 	if (m.lineOn) {
 		scoreLine(m);
 	}
@@ -2225,6 +2260,9 @@ export const playLearned = (
 	// place.ts.)
 	const outRng = rngOf((seed ^ 0x4cf5ad43) >>> 0);
 	const outU = Array.from({ length: 10 }, () => outRng.normal());
+	// (And each one's for leaving the man it goes to next: nextOff.ts.)
+	const nextRng = rngOf((seed ^ 0x71c9a2e5) >>> 0);
+	const nextU = Array.from({ length: 10 }, () => nextRng.normal());
 	// (How far one man is from another, and from the rim, then, ft.)
 	const manApart = (t: number, a: number, b: number) =>
 		Math.hypot(
@@ -6222,15 +6260,81 @@ export const playLearned = (
 						b * wayAt(holder, t + AHEAD, 1);
 					// (Farther out of it when his man is the one it goes to next:
 					// the ball went where the help had come from.)
-					const next = helpWho(throwTo(own, t)) === 0;
 					plR = Math.max(
-						(next ? PLACE_NEXT : 1) *
+						nextPlace(
+							own === shooter && !!plan && rel - plan.c <= 10,
+							throwTo(own, t),
+						) *
 							placeOut(
 								row,
 								normalCdf(outU[i]!) + (cfg.placeBand ?? PLACE_BAND),
 							),
 						placeBack(now),
 					);
+				}
+			}
+			// OFF THE MAN IT GOES TO NEXT (nextOff.ts): in the 3 s before the
+			// throw his man leaves him as NBA men did - till he goes back at
+			// him for it (recover.ts), above.
+			const nxW = cfg.nextW ?? NEXT_W;
+			let nxOn = false;
+			let nxX = 0;
+			let nxY = 0;
+			let nxA = 0;
+			let nxB = 0;
+			if (
+				nxW > 0 &&
+				!off[i] &&
+				!shotOn &&
+				!rotating &&
+				holder >= 0 &&
+				plan &&
+				plan.j !== holder &&
+				i === S.MU[t * 10 + plan.j]! &&
+				i !== S.MU[t * 10 + holder]
+			) {
+				const to = throwTo(plan.j, t);
+				if (to <= NEXT_TO.at(-1)!) {
+					nextU[i] =
+						NEXT_KEEP * nextU[i]! +
+						Math.sqrt(1 - NEXT_KEEP * NEXT_KEEP) * nextRng.normal();
+					const u = normalCdf(nextU[i]!);
+					const shoots = plan.j === shooter && rel - plan.c <= 10;
+					const cx = shoots ? S.spot[0]! : plan.lx;
+					const cy = shoots ? S.spot[1]! : plan.ly;
+					const kd = nextKind(
+						shoots,
+						Math.hypot(cx - RIM_X, cy - RIM_Y),
+						cornerThree(cx, cy, RIM_X, RIM_Y),
+					);
+					const d0 = manApart(t, i, plan.j);
+					nxOn = true;
+					nxX = wayAt(plan.j, t + AHEAD, 0);
+					nxY = wayAt(plan.j, t + AHEAD, 1);
+					nxA = Math.max(0, d0 + nextBy(kd, to, d0, u - NEXT_BAND));
+					nxB = Math.max(nxA, d0 + nextBy(kd, to, d0, u + NEXT_BAND));
+					// (And at his own place among them by then, however many steps
+					// it took: out to it from nearer, in from farther.)
+					const at = normalCdf(outU[i]!);
+					const pA = nextAt(kd, to, at - NEXT_BAND);
+					const pB = nextAt(kd, to, at + NEXT_BAND);
+					if (nxB < pA) {
+						nxA = nxB = Math.max(
+							nxB,
+							Math.min(pA, d0 + nextBy(kd, to, d0, NEXT_PACE)),
+						);
+					} else if (nxA > pB) {
+						nxA = nxB = Math.max(
+							0,
+							Math.min(
+								nxA,
+								Math.max(pB, d0 + nextBy(kd, to, d0, 1 - NEXT_PACE)),
+							),
+						);
+					} else {
+						nxA = Math.max(nxA, pA);
+						nxB = Math.min(nxB, pB);
+					}
 				}
 			}
 			// THE DRIVE AND THE KICK (driveLate.ts): the man with it who is
@@ -6628,6 +6732,12 @@ export const playLearned = (
 				plY,
 				plR,
 				plW,
+				nxOn,
+				nxX,
+				nxY,
+				nxA,
+				nxB,
+				nxW,
 				gVar2,
 				x0,
 				y0,
