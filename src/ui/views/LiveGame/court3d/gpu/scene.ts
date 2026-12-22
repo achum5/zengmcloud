@@ -1971,11 +1971,11 @@ export const prepGpu = (
 			);
 			floorDraw(gl, fl, m, tabled || seated);
 			if (f.lineColor) {
-				linesDraw(gl, fl, m, f.lineColor, f.collegeLines, true);
+				linesDraw(gl, fl, m, propsView, f.lineColor, f.collegeLines, true);
 			}
 		} else if (fl && roomed && f.venue?.court && f.lineColor) {
 			// (A room with the court in it - see Venue.court: its lines.)
-			linesDraw(gl, fl, m, f.lineColor, f.collegeLines);
+			linesDraw(gl, fl, m, propsView, f.lineColor, f.collegeLines);
 		}
 		lap("floor");
 		// The board over center court (see scoreboard.ts), solid: after the

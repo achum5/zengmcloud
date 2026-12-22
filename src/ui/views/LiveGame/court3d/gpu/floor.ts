@@ -575,6 +575,9 @@ export const linesDraw = (
 	gl: WebGL2RenderingContext,
 	fl: FloorGl,
 	m: Float32Array,
+	// (The picture's size: the card's canvas may be another game's, too, and
+	// bigger - see scene.ts gameSized.)
+	size: { w: number; h: number },
 	color: string,
 	college = false,
 	tested = false,
@@ -588,11 +591,7 @@ export const linesDraw = (
 	const a = 0.92;
 	gl.useProgram(prog.p);
 	gl.uniformMatrix4fv(prog.u("uM"), false, m);
-	gl.uniform2f(
-		prog.u("uHalf"),
-		gl.drawingBufferWidth / 2,
-		gl.drawingBufferHeight / 2,
-	);
+	gl.uniform2f(prog.u("uHalf"), size.w / 2, size.h / 2);
 	gl.bindVertexArray(lines.vao);
 	gl.uniform4f(prog.u("uTint"), r * a, g * a, b * a, a);
 	gl.enable(gl.BLEND);
