@@ -2,6 +2,7 @@ import {
 	allStarSideLook,
 	homeCourtForGame,
 	localBroadcastsOfGame,
+	resolveArenaAds,
 	resolveCourt,
 	resolveLeadInBars,
 	resolveScoreBug,
@@ -786,6 +787,16 @@ const loadLiveGame = async ({
 		try {
 			(out.initialBoxScore as any).national = await nationalTag(national);
 		} catch {}
+		// And what the boards round the floor show on its games.
+		if (national.arenaAds) {
+			try {
+				(out.initialBoxScore as any).boardAds = await resolveArenaAds(
+					national.arenaAds,
+				);
+			} catch (error) {
+				console.error(error);
+			}
+		}
 	}
 
 	// A rewatch of a saved game: flag it and build a small "2026 Playoffs" /

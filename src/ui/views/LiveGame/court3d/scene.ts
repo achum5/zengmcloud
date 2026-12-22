@@ -32,6 +32,7 @@ import {
 	TABLE_FRONT,
 	TABLE_TOP,
 	type BannerSheet,
+	type BoardPictures,
 	type BoardScreen,
 	type Courtside,
 	type HoopFx,
@@ -77,7 +78,15 @@ import { CROWD_BLOCKS, CROWD_LAG_MS, CROWD_LAG_N } from "./crowdLag.ts";
 import { callAt, darkAt, rowSpot } from "./intro.ts";
 import { drawLights } from "./lights.ts";
 import { ctxPainter, type Painter } from "./painter.ts";
-import { drawableNow, paintedAgain, paintedSize, withPixels } from "./letGo.ts";
+import {
+	drawableNow,
+	isMadeFrom,
+	paintedAgain,
+	paintedSize,
+	withPixels,
+} from "./letGo.ts";
+import { type AdPlan, adOn, type AdScreen } from "./arenaAds.ts";
+import { AD_SECONDS } from "./clock.ts";
 import { type Cut, cutsAfter } from "./afterHorn.ts";
 import { atTable } from "./crew.ts";
 import { detailNow, detailTop } from "./detail.ts";
@@ -462,6 +471,7 @@ export const shineOf = (
 			img: cv,
 		};
 		shines.set(img, out);
+		isMadeFrom(cv, img);
 	}
 	return out;
 };
@@ -799,13 +809,16 @@ export type ArenaPaint = {
 	courtside?: Courtside;
 	// The two rows behind the scorer's table (see scorersTable.ts).
 	table?: ScorersTable;
-	// The lit panel on the faces of the baskets' bases - and the same with
-	// each of the building's sponsors on it, shown as the boards show it.
+	// The lit panel on the faces of the baskets' bases - and what is printed
+	// on the baskets built in Blender (see arena.ts paintBasketPrint).
 	stanchion?: PicCanvas;
-	stanchionAds?: PicCanvas[];
+	basketPrint?: PicCanvas;
+	// Which of the building's sponsors its boards have, and when (see
+	// arenaAds.ts AdPlan) - none for a place of its own.
+	adPlan?: Pick<AdPlan, "turns" | "each">;
 	// Every screen the LED boards can show (see boardAt).
-	boards: Record<"wall" | "ribbon", Record<BoardScreen, PicCanvas>> &
-		Partial<Record<"end" | "table", Record<BoardScreen, PicCanvas>>>;
+	boards: Record<"wall" | "ribbon", BoardPictures> &
+		Partial<Record<"end" | "table" | "basket", BoardPictures>>;
 	// The board over center court (see jumbotron.ts).
 	jumbotron?: Jumbotron;
 	// (Painted when first drawn: only where the page draws the building
@@ -877,6 +890,8 @@ export type Frame = {
 	// score bug has it - and its clock (or HALF, FINAL) and period.
 	score?: [number, number];
 	clock?: string;
+	// The boards' turn by the game's clock (see clock.ts adTurnAt).
+	adTurn?: number;
 	period?: string;
 	arena: ArenaPaint;
 	// The crowd on its feet (0..1), and which way its arms are this instant -
@@ -3124,7 +3139,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 	if (f.venue || arena.bowl === undefined) {
 		return undefined;
 	}
-	const screen = boardAt(tl, t);
+	const screen = boardsNow(f).ribbon;
 	return {
 		crowd: arena.bowl.crowd,
 		seatColor: arena.bowl.seatColor,
@@ -3138,8 +3153,8 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 		stands: [f.crowd, endStand(f.crowd, 0), endStand(f.crowd, 1)],
 		lag: f.crowdLag ?? crowdLagOf(f.crowd, sceneLag),
 		now: f.now ?? t,
-		wall: arena.boards.wall[screen],
-		ribbon: arena.boards.ribbon[screen],
+		wall: arena.boards.wall(screen),
+		ribbon: arena.boards.ribbon(screen),
 		...(arena.jumbotron && f.score
 			? {
 					score: {
@@ -3159,7 +3174,7 @@ export const bowlLookOf = (f: Frame): BowlLook | undefined => {
 
 // The front of the scorer's table as a screen has it.
 const tableFrontOf = (arena: ArenaPaint, screen: BoardScreen) =>
-	arena.boards.table?.[screen] ?? arena.tableFront;
+	arena.boards.table?.(screen) ?? arena.tableFront;
 // The pictures from the boards that dressFloor lays on the floor for a
 // screen, each given to `send` (see gpu/scene.ts: sent to the card ahead of
 // the picture): the shine of the front of the scorer's table - and, the
@@ -3282,7 +3297,7 @@ export const tableLookOf = (
 		? {
 				pad: f.arena.table.felt,
 				print: f.arena.tableTop,
-				screen: f.arena.boards.table?.[screen] ?? f.arena.tableFront,
+				screen: f.arena.boards.table?.(screen) ?? f.arena.tableFront,
 				...(f.arena.chairCrest ? { crest: f.arena.chairCrest } : {}),
 				rings: [STILL_RING, STILL_RING],
 				out: false,
@@ -3336,12 +3351,10 @@ export const extrasLookOf = (f: Frame): PropsLook | undefined => {
 		: undefined;
 };
 
-// What the lit panels on the baskets show: the building's own, or the
-// sponsor the boards show (see boardAt).
+// What the lit boxes on the baskets show: the building's own, or a sponsor.
 const stanchionScreen = (f: Frame, screen: BoardScreen) =>
-	(screen.startsWith("ad")
-		? f.arena.stanchionAds?.[Number(screen.slice(2))]
-		: undefined) ?? f.arena.stanchion;
+	(screen.startsWith("ad") ? f.arena.boards.basket?.(screen) : undefined) ??
+	f.arena.stanchion;
 
 // THE BASKETS BUILT IN BLENDER, as the card draws them (see gpu/props.ts):
 // each ringing as its rim does, the lights round its glass on at the horn,
@@ -3360,7 +3373,7 @@ export const propsLookOf = (f: Frame, screen: BoardScreen): PropsLook => {
 		});
 	return {
 		pad: f.padColor,
-		print: f.arena.stanchion,
+		print: f.arena.basketPrint,
 		screen: stanchionScreen(f, screen),
 		rings: [ringAt(0), ringAt(1)],
 		out: isFinal(tl, t) || isBreak(tl, t),
@@ -3664,7 +3677,7 @@ export const overlays = (
 					cam,
 					jumbotron,
 					screen,
-					arena.boards.ribbon[screen],
+					arena.boards.ribbon(screen),
 					{ score: f.score, clock: f.clock ?? "", period: f.period ?? "" },
 					t,
 				),
@@ -3706,8 +3719,8 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 	const { cam, tl, arena } = f;
 	const { t } = f.moment;
 	const venueBoards = f.venue?.boards;
-	const ribbon = venueBoards?.ribbon ?? arena.boards.ribbon[screen];
-	const wall = venueBoards?.wall ?? arena.boards.wall[screen];
+	const ribbon = venueBoards?.ribbon ?? arena.boards.ribbon(screen);
+	const wall = venueBoards?.wall ?? arena.boards.wall(screen);
 	// The building: the stands (on their feet after a big play), the LED
 	// ribbon, the floor round the court, the court, the table, the benches.
 	// Fewer in their seats: the half-empty stands, the full ones over them
@@ -3818,7 +3831,7 @@ export const drawStands = (ctx: PicPen, f: Frame, screen: BoardScreen) => {
 				4,
 			);
 		}
-		const end = venueBoards ? venueBoards.end : arena.boards.end?.[screen];
+		const end = venueBoards ? venueBoards.end : arena.boards.end?.(screen);
 		if (end) {
 			drawTexturedPlane(ctx, cam, END_WALL[side], end, 12, 1);
 		}
@@ -3868,8 +3881,7 @@ export const drawFrame = (f: Frame) => {
 	}
 
 	// The boards round the building - showing what the moment calls for.
-	const screen = boardAt(tl, t);
-	const low = floorBoardAt(tl, t);
+	const { main, ribbon: screen, table: low, basket } = boardsNow(f);
 	// THE BOWL, if it is built (see bowlGl.ts) - in place of all of the
 	// stands' pictures below. (Not for somewhere else on the floor: draft
 	// night has its own building.)
@@ -4070,7 +4082,7 @@ export const drawFrame = (f: Frame) => {
 		}
 	}
 	// The baskets, and the ball where nobody has it (see hoopsAndBalls).
-	for (const it of hoopsAndBalls(f, low)) {
+	for (const it of hoopsAndBalls(f, basket)) {
 		items.push({ depth: it.depth, draw: () => it.draw(ctx) });
 	}
 	// Arms round someone nearer the camera than he is (see poses.ts HOLD):
@@ -4106,7 +4118,7 @@ export const drawFrame = (f: Frame) => {
 		it.draw();
 	}
 	// Over all of it (see overlays).
-	for (const o of overlays(f, screen)) {
+	for (const o of overlays(f, main)) {
 		o.draw(ctx);
 	}
 };
@@ -4711,17 +4723,25 @@ export const shooterLook = (
 // and the chants in turn - over a break, the team and the chants, and once
 // the game is over, the team alone.
 // (Its sponsors in turn with them, as a building's boards run.)
-const AMBIENT: BoardScreen[] = [
+const AMBIENT: (BoardScreen | "ad")[] = [
 	"name",
-	"ad0",
+	"ad",
 	"letsGo",
-	"ad1",
+	"ad",
 	"name",
-	"ad2",
+	"ad",
 	"noise",
-	"ad3",
+	"ad",
 ];
-export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
+// (`ad`: the sponsor whose turn it is - see arenaAds.ts AdPlan. `play`: with
+// the ball in play and nothing to shout, that sponsor alone, not the team
+// and the chants by turns with it.)
+export const boardAt = (
+	tl: CourtTimeline,
+	t: number,
+	ad: AdScreen = "name",
+	play = false,
+): BoardScreen => {
 	// The starting lineups (see intro.ts): the building told to make some
 	// noise in the dark, the visitors' names called over the home team's,
 	// and then "LET'S GO" for each of its own.
@@ -4762,15 +4782,18 @@ export const boardAt = (tl: CourtTimeline, t: number): BoardScreen => {
 	if (!stopped && tensionAt(tl, t) >= 0.5) {
 		return Math.floor(t / 2600) % 2 ? "letsGo" : "noise";
 	}
-	return AMBIENT[Math.floor(t / 8000) % AMBIENT.length]!;
+	const turn =
+		play && !stopped
+			? "ad"
+			: AMBIENT[Math.floor(Math.max(0, t) / 8000) % AMBIENT.length]!;
+	return turn === "ad" ? ad : turn;
 };
 
 // WHAT THE BOARDS DOWN AT THE FLOOR SHOW - the scorer's table, the lit
-// panels on the baskets. As on every broadcast, the building's sponsors and
-// the team in turn, the ball in play or not: the chants and DEFENSE are for
-// the boards up over the crowd. Only the home side's big play is on them
-// too, and a win.
-const FLOOR_TURNS: BoardScreen[] = ["ad0", "name", "ad1", "ad2", "name", "ad3"];
+// panels on the baskets. As on every broadcast, the building's sponsors one
+// after another by the game's clock, the ball in play or not (see
+// arenaAds.ts AdPlan): the chants and DEFENSE are for the boards up over the
+// crowd. Only the home side's big play is on them too, and a win.
 const EVERYWHERE = new Set<BoardScreen>([
 	"three",
 	"dunk",
@@ -4778,11 +4801,37 @@ const EVERYWHERE = new Set<BoardScreen>([
 	"block",
 	"win",
 ]);
-export const floorBoardAt = (tl: CourtTimeline, t: number): BoardScreen => {
+export const floorBoardAt = (
+	tl: CourtTimeline,
+	t: number,
+	ad: AdScreen,
+): BoardScreen => {
 	const screen = boardAt(tl, t);
-	return EVERYWHERE.has(screen)
-		? screen
-		: FLOOR_TURNS[Math.floor(Math.max(0, t) / 8000) % FLOOR_TURNS.length]!;
+	return EVERYWHERE.has(screen) ? screen : ad;
+};
+
+// WHAT EVERY BOARD SHOWS THIS MOMENT: each its sponsor's turn on the game's
+// clock (see clock.ts adTurnAt; none - no game being played -, the moment's
+// own time), and the building's cues over it.
+const NO_ADS: Pick<AdPlan, "turns" | "each"> = {
+	turns: { table: ["name"], basket: ["name"], ribbon: ["name"] },
+	each: { table: 1, basket: 1, ribbon: 1 },
+};
+export const boardsNow = (
+	f: Pick<Frame, "tl" | "moment" | "adTurn" | "arena">,
+) => {
+	const { tl } = f;
+	const { t } = f.moment;
+	const plan = f.arena.adPlan ?? NO_ADS;
+	const turn = f.adTurn ?? Math.max(0, t) / (AD_SECONDS * 1000);
+	const over = adOn(plan, "ribbon", turn);
+	return {
+		// The board over center court: the score between its sponsors.
+		main: boardAt(tl, t, over),
+		ribbon: boardAt(tl, t, over, true),
+		table: floorBoardAt(tl, t, adOn(plan, "table", turn)),
+		basket: floorBoardAt(tl, t, adOn(plan, "basket", turn)),
+	};
 };
 
 // THE LOOK ROUND THE BUILDING over a break (see ArenaShot): the whole arena

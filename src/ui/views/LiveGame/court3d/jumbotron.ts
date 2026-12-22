@@ -1,6 +1,6 @@
 import { type PicCanvas, type PicPen, makeCanvas, pen2d } from "./canvases.ts";
 import { cutPaint } from "./cut.ts";
-import { type ArenaAd, paintAd } from "./arenaAds.ts";
+import { adOf, type ArenaAd, paintAd } from "./arenaAds.ts";
 import {
 	type BoardFace,
 	digitsFace,
@@ -873,9 +873,8 @@ export const paintMainOn = (
 	const logo = teams.logos[1];
 	const name = (teams.home?.name || teams.home?.abbrev || "").toUpperCase();
 	const region = (teams.home?.region || "").toUpperCase();
-	const ad = /^ad(\d)$/.exec(screen);
-	if (ad) {
-		const a = teams.ads[Number(ad[1])];
+	if (screen.startsWith("ad")) {
+		const a = adOf(teams.ads, screen);
 		if (a) {
 			paintAd(ctx, 0, 0, w, h, a);
 			return;
@@ -1365,6 +1364,8 @@ export const boardPicture = (
 	screen: BoardScreen,
 	alt: boolean,
 	live: JumboLive | undefined,
+	// What the ribbon boards show, if not the same.
+	round: BoardScreen = screen,
 ): BoardPic => {
 	const home = colorsOf(j.teams.host ?? j.teams.home, "#8c1d40");
 	const logo = j.teams.host ? undefined : j.teams.logos[1];
@@ -1455,9 +1456,9 @@ export const boardPicture = (
 		case "lower":
 			// What the ribbon boards show, laid out to the ring's own length.
 			return {
-				key: `lower|${screen}|${!!logo}`,
+				key: `lower|${round}|${!!logo}`,
 				paint: (ctx, w, h) =>
-					paintStrip(ctx, w, h, screen, {
+					paintStrip(ctx, w, h, round, {
 						home: j.teams.host ?? j.teams.home,
 						logo,
 						ads: j.teams.ads,

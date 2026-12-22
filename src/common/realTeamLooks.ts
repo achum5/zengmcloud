@@ -119,6 +119,11 @@ export const realNationalSchema = z
 					(logo) => logo !== undefined && !isPicture(logo, IMAGE),
 				)
 					? `a logo ${PICTURE_PROBLEM}.`
+					: undefined) ??
+				(n.arenaAds?.some(
+					(ad) => ad.imageURL !== undefined && !isPicture(ad.imageURL, IMAGE),
+				)
+					? `an ad's picture ${PICTURE_PROBLEM}.`
 					: undefined);
 			if (problem !== undefined) {
 				ctx.addIssue({

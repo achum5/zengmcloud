@@ -66,6 +66,24 @@ describe("parseNationalBroadcasts", () => {
 		]);
 	});
 
+	test("what the boards show on its games", () => {
+		const espn: NationalBroadcast = {
+			...ESPN,
+			arenaAds: [{ text: "Acme", on: ["table", "ribbon"] }, { text: "Zip" }],
+		};
+		assert.deepStrictEqual(parseNationalBroadcasts([espn]), [espn]);
+		for (const arenaAds of [
+			"Acme",
+			[{ text: 5 }],
+			[{ text: "Acme", on: ["roof"] }],
+			[{ text: "Acme", on: [] }],
+			[{ text: "Acme", size: "big" }],
+			Array.from({ length: 41 }, () => ({ text: "Acme" })),
+		]) {
+			assert.isString(parseNationalBroadcasts([{ ...ESPN, arenaAds }]));
+		}
+	});
+
 	test("says what's wrong", () => {
 		for (const bad of [
 			{},

@@ -19,6 +19,7 @@ import {
 	drawableNow,
 	KEEP_MS,
 	letGoOf,
+	onCard,
 	sentToCard,
 	unusedFor,
 } from "../letGo.ts";
@@ -487,6 +488,12 @@ void main() {
 			vUv.x = 1.0 - vUv.x;
 		}
 	}
+	// (A basket's picture is two, one over the other: what is printed on
+	// its pads, and what is on its arm by the glass - see arena.ts
+	// paintBasketPrint.)
+	if (g > 0 && vMat == ${id("print")}) {
+		vUv.y = vUv.y * 0.5 + (aMat.z > 0.5 ? 0.5 : 0.0);
+	}
 	vSide = g - 1;
 	if (g > 0 && uRimPx > 0.0 && int(aMat.x + 0.5) == ${id("bracket")}) {
 		// (Its rim's bar, seen from far away: fattened round its own middle
@@ -841,6 +848,7 @@ const picSent = (gl: WebGL2RenderingContext, pic: PicCanvas): WebGLTexture => {
 		drawableNow(pic);
 		const made = gl.createTexture();
 		t = pics.put(gl, pic, made, () => gl.deleteTexture(made));
+		onCard(gl, pic, () => pics.drop(pic), pics);
 		gl.bindTexture(gl.TEXTURE_2D, t);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 		gl.texImage2D(

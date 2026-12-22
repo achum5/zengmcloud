@@ -11,7 +11,7 @@ import {
 } from "../../../../common/realBanners.ts";
 import type { SchoolArena } from "../../../../common/types.ts";
 import type { BannerFace } from "./bannerStyle.ts";
-import { type ArenaAd, paintAd } from "./arenaAds.ts";
+import { adOf, type ArenaAd, paintAd } from "./arenaAds.ts";
 import { makeCourtRng } from "../courtRng.ts";
 import type { CrowdFace } from "./crowdFaces.ts";
 import { NET_DRAG, NET_ROUND, netPull } from "./netShape.ts";
@@ -34,7 +34,8 @@ import {
 import { type BoardsOf, paintRibbon, paintStrip } from "./boardScreens.ts";
 import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
 import { FAN_SHOES, fanHair } from "./fanPictures.ts";
-import { paintedAgain } from "./letGo.ts";
+import { cutPaint } from "./cut.ts";
+import { doneWithPicture, paintedAgain } from "./letGo.ts";
 import { sliced } from "./slices.ts";
 import {
 	CROWD_LAG_N,
@@ -2369,25 +2370,22 @@ const COURTSIDE_DRESS = [
 	"#c9b79c",
 ];
 
-export const BOARD_SCREENS = [
-	"name",
-	"letsGo",
-	"noise",
-	"defense",
-	"defense2",
-	"three",
-	"dunk",
-	"andOne",
-	"block",
+export type BoardScreen =
+	| "name"
+	| "letsGo"
+	| "noise"
+	| "defense"
+	| "defense2"
+	| "three"
+	| "dunk"
+	| "andOne"
+	| "block"
 	// A home win.
-	"win",
-	// The building's sponsors (see arenaAds), ADS_SHOWN of them.
-	"ad0",
-	"ad1",
-	"ad2",
-	"ad3",
-] as const;
-export type BoardScreen = (typeof BOARD_SCREENS)[number];
+	| "win"
+	// One of the building's sponsors (see arenaAds.ts AdPlan).
+	| `ad${number}`;
+// A board's picture for each.
+export type BoardPictures = (screen: BoardScreen) => PicCanvas;
 
 // THE PHOTOGRAPHERS' BOXES on the floor behind each baseline, either side
 // of the basket: a line along the front of each, a line down each side
@@ -2446,34 +2444,40 @@ export const drawPhotoBoxes = (p: Painter, cam: Camera, floor: string) => {
 //
 // `onCard`: only the card's copy of it kept once it is there, not the
 // page's too (see letGo.ts paintedAgain).
-export type BoardSet = "wall" | "ribbon" | "end" | "table";
+//
+// The sponsors' own not all game: a building can have a couple of dozen,
+// each up for half a minute of the clock - the last SPONSORS_KEPT of them,
+// painted again when they next come round.
+export type BoardSet = "wall" | "ribbon" | "end" | "table" | "basket";
+const SPONSORS_KEPT = 2;
 const whenShown = (
 	paint: (screen: BoardScreen, into: PicCanvas) => void,
 	onCard = false,
-): Record<BoardScreen, PicCanvas> => {
-	const out = {} as Record<BoardScreen, PicCanvas>;
-	for (const screen of BOARD_SCREENS) {
-		let made: PicCanvas | undefined;
-		Object.defineProperty(out, screen, {
-			enumerable: true,
-			get: () => {
-				if (!made) {
-					const c = makeCanvas();
-					paint(screen, c);
-					if (onCard) {
-						paintedAgain(c, () => paint(screen, c));
-					}
-					made = c;
-				}
-				return made;
-			},
-		});
-	}
-	return out;
+): BoardPictures => {
+	const made = new Map<BoardScreen, PicCanvas>();
+	const sponsors: BoardScreen[] = [];
+	return (screen) => {
+		let c = made.get(screen);
+		if (!c) {
+			c = makeCanvas();
+			const into = c;
+			paint(screen, into);
+			if (onCard) {
+				paintedAgain(into, () => paint(screen, into));
+			}
+			made.set(screen, into);
+			if (screen.startsWith("ad") && sponsors.push(screen) > SPONSORS_KEPT) {
+				const old = sponsors.shift()!;
+				doneWithPicture(made.get(old)!);
+				made.delete(old);
+			}
+		}
+		return c;
+	};
 };
-export const paintBoards = (
-	of: BoardsOf,
-): Record<BoardSet, Record<BoardScreen, PicCanvas>> => {
+// (How long a plate at the end of the table is, of the board's height.)
+const PLATE_WIDE = 1.5;
+export const paintBoards = (of: BoardsOf): Record<BoardSet, BoardPictures> => {
 	const strip = (plane: Plane, screen: BoardScreen, into: PicCanvas) => {
 		into.width = plane.w;
 		into.height = plane.h;
@@ -2497,13 +2501,34 @@ export const paintBoards = (
 			const edge = Math.max(2, Math.round(h * 0.11));
 			ctx.save();
 			ctx.translate(0, edge);
-			paintStrip(ctx, w, h - 2 * edge, screen, of);
+			// (A sponsor's plate at its ends, there whatever is on the rest.)
+			const deep = h - 2 * edge;
+			const plate = Math.round(deep * PLATE_WIDE);
+			const [left, right] = of.plates ?? [];
+			for (const [ad, x] of [
+				[left, 0],
+				[right, w - plate],
+			] as const) {
+				if (ad) {
+					paintAd(ctx, x, 0, plate, deep, ad);
+				}
+			}
+			const x0 = left ? plate : 0;
+			const x1 = right ? w - plate : w;
+			cutPaint(ctx, { x: x0, y: 0, w: x1 - x0, h: deep }, (g) => {
+				g.translate(x0, 0);
+				paintStrip(g, x1 - x0, deep, screen, of);
+			});
 			ctx.restore();
 			ctx.fillStyle = "#0b0c10";
 			ctx.fillRect(0, 0, w, edge);
 			ctx.fillRect(0, h - edge, w, edge);
 			ctx.fillStyle = "#3a3c43";
 			ctx.fillRect(0, 0, w, Math.max(1, Math.round(edge * 0.25)));
+		}, true),
+		// The lit box on each basket: a sponsor's, or the team's own.
+		basket: whenShown((screen, into) => {
+			paintStanchionScreen(into, of, screen);
 		}, true),
 		wall: whenShown((screen, into) => {
 			strip(LED_WALL, screen, into);
@@ -3608,9 +3633,44 @@ export const paintChairCrest = (
 // (As dark as gpu/props.ts has what they are made of.)
 const CHAIR_VINYL = "#111216";
 
-// The same panel with one of the building's sponsors on it, as its boards
-// show that sponsor (see boardAt).
-export const paintStanchionAd = (ad: ArenaAd): PicCanvas => {
+// What a basket's lit box shows: one of the building's sponsors, or its
+// team's panel.
+const paintStanchionScreen = (
+	into: PicCanvas,
+	of: BoardsOf,
+	screen: BoardScreen,
+) => {
+	const ad = adOf(of.ads, screen);
+	const c = ad
+		? paintStanchionAd(ad)
+		: paintStanchionPanel(of.home, of.home?.colors?.[0] ?? "#8c1d40");
+	into.width = c.width;
+	into.height = c.height;
+	pen2d(into)!.drawImage(c, 0, 0);
+};
+
+// WHAT IS PRINTED ON A BASKET built in Blender (see gpu/props.ts), two
+// pictures in one: over, on its pads - its sponsor's, or the team's -, and
+// under, on the sleeve of its arm by the glass, its own sponsor's or what
+// the pads have.
+export const paintBasketPrint = (
+	panel: PicCanvas,
+	pad: ArenaAd | undefined,
+	arm: ArenaAd | undefined,
+): PicCanvas => {
+	const over = pad ? paintStanchionAd(pad) : panel;
+	const under = arm ? paintStanchionAd(arm) : over;
+	const canvas = makeCanvas();
+	canvas.width = over.width;
+	canvas.height = over.height * 2;
+	const ctx = pen2d(canvas)!;
+	ctx.drawImage(over, 0, 0);
+	ctx.drawImage(under, 0, over.height);
+	return canvas;
+};
+
+// The same panel with a sponsor on it.
+const paintStanchionAd = (ad: ArenaAd): PicCanvas => {
 	const canvas = makeCanvas();
 	canvas.width = 160;
 	canvas.height = 52;

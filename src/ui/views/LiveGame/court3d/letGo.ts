@@ -109,14 +109,16 @@ export const withPixels = (c: PicCanvas, read: () => void) => {
 // the next game).
 const onCards = new WeakMap<
 	WebGL2RenderingContext,
-	WeakMap<PicCanvas, () => void>
+	WeakMap<PicCanvas, Map<object, () => void>>
 >();
 let cards: WeakRef<WebGL2RenderingContext>[] = [];
-// (A card's copy of it, and how that card lets go of it.)
+// (A card's copy of it, and how that card lets go of it: one for each part
+// of the card's that keeps one - `by`.)
 export const onCard = (
 	gl: WebGL2RenderingContext,
 	c: PicCanvas,
 	drop: () => void,
+	by: object = gl,
 ) => {
 	let drops = onCards.get(gl);
 	if (!drops) {
@@ -125,18 +127,41 @@ export const onCard = (
 		cards = cards.filter((card) => card.deref());
 		cards.push(new WeakRef(gl));
 	}
-	drops.set(c, drop);
+	const its = drops.get(c);
+	if (its) {
+		its.set(by, drop);
+	} else {
+		drops.set(c, new Map([[by, drop]]));
+	}
 };
 export const letGoOfCards = (c: PicCanvas) => {
 	for (const card of cards) {
 		const gl = card.deref();
 		const drops = gl && onCards.get(gl);
-		const drop = drops?.get(c);
-		if (drop) {
+		const its = drops?.get(c);
+		if (its) {
 			drops!.delete(c);
-			drop();
+			for (const drop of its.values()) {
+				drop();
+			}
 		}
 	}
+};
+// A PICTURE DONE WITH, and whatever was made from it (its shine in the
+// floor): the page's pixels, how to paint it again, the cards' copies.
+const madeFrom = new WeakMap<PicCanvas, PicCanvas[]>();
+export const isMadeFrom = (c: PicCanvas, from: PicCanvas) => {
+	madeFrom.set(from, [...(madeFrom.get(from) ?? []), c]);
+};
+export const doneWithPicture = (c: PicCanvas) => {
+	for (const made of madeFrom.get(c) ?? []) {
+		doneWithPicture(made);
+	}
+	madeFrom.delete(c);
+	letGoOfCards(c);
+	painters.delete(c);
+	c.width = 0;
+	c.height = 0;
 };
 // Its size as it was painted, let go of or not.
 export const paintedSize = (c: PicCanvas) =>

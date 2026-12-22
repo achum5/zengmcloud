@@ -278,7 +278,7 @@ const picOf = (
 		const made = t;
 		fl.pics.put(gl, img, t, () => gl.deleteTexture(made));
 		// (Let go of here too once the page is done with it - see letGo.ts.)
-		onCard(gl, img, () => fl.pics.drop(img));
+		onCard(gl, img, () => fl.pics.drop(img), fl.pics);
 		sentToCard(img);
 	}
 	return t;

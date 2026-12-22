@@ -1,5 +1,4 @@
-import { BOARD_SCREENS, type BoardScreen } from "./arena.ts";
-import { makeCanvas, type PicCanvas } from "./canvases.ts";
+import { makeCanvas } from "./canvases.ts";
 import type { ArenaPaint, Venue } from "./scene.ts";
 
 // No building: a room of its own instead (see Venue.room), so none of the
@@ -9,9 +8,7 @@ let noArena: ArenaPaint | undefined;
 export const arenaNone = (): ArenaPaint => {
 	if (!noArena) {
 		const px = makeCanvas(1, 1);
-		const screens = Object.fromEntries(
-			BOARD_SCREENS.map((screen) => [screen, px]),
-		) as Record<BoardScreen, PicCanvas>;
+		const screens = () => px;
 		noArena = {
 			crowd: () => ({ stands: px, standsUp: px, standsWave: px }),
 			boards: { wall: screens, ribbon: screens },

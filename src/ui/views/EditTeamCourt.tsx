@@ -6,6 +6,8 @@ import { helpers } from "../util/helpers.ts";
 import { showNotification } from "../util/showNotification.ts";
 import type {
 	View,
+	ArenaAdSpot,
+	ArenaAdStyle,
 	CourtStyle,
 	CourtImageAdjust,
 	CourtImageSlot,
@@ -24,7 +26,11 @@ import {
 	pictureFromFile,
 } from "../components/CourtImageField.tsx";
 import { keepCourtPictures, parseCourt, PICTURE_KEYS } from "./courtFile.ts";
-import { withArenaAdPictures } from "../../common/arenaAdPictures.ts";
+import {
+	ARENA_AD_SPOTS,
+	ARENA_ADS_MOST,
+	withArenaAdPictures,
+} from "../../common/arenaAdPictures.ts";
 import {
 	FLOOR_TEMPLATE_H,
 	FLOOR_TEMPLATE_W,
@@ -67,6 +73,16 @@ const withPictures = (
 		out.arenaAds = withArenaAdPictures(out.arenaAds, pictures);
 	}
 	return out;
+};
+
+// Where in the building an ad goes, as the editor names it.
+const AD_SPOT_NAMES: Record<ArenaAdSpot, string> = {
+	table: "Scorer's table",
+	basket: "Baskets",
+	ribbon: "Ribbon boards",
+	plate: "End of the table",
+	arm: "Basket arm",
+	pad: "Basket pads",
 };
 
 // The court's versions, as the editor shows them (see CourtVersion).
@@ -457,23 +473,18 @@ const EditTeamCourt = ({
 	// the end of the list.
 	const setAd = (
 		i: number,
-		patch: Partial<NonNullable<CourtStyle["arenaAds"]>[number]>,
+		patch: { [K in keyof ArenaAdStyle]?: ArenaAdStyle[K] | undefined },
 	) => {
 		setStyle((s) => {
 			const ads = [...(s.arenaAds ?? [])];
 			while (ads.length <= i) {
 				ads.push({});
 			}
-			const next: Record<string, string | undefined> = {
-				...ads[i],
-				...patch,
-			};
-			for (const k of Object.keys(next)) {
-				if (next[k] === undefined || next[k] === "") {
-					delete next[k];
-				}
-			}
-			ads[i] = next;
+			ads[i] = Object.fromEntries(
+				Object.entries({ ...ads[i], ...patch }).filter(
+					([, v]) => v !== undefined && v !== "",
+				),
+			) as ArenaAdStyle;
 			while (ads.length > 0 && Object.keys(ads.at(-1)!).length === 0) {
 				ads.pop();
 			}
@@ -937,7 +948,12 @@ const EditTeamCourt = ({
 					<hr />
 					<h3 className="h6 text-body-secondary">Arena ads</h3>
 					{Array.from(
-						{ length: Math.min(4, (style.arenaAds?.length ?? 0) + 1) },
+						{
+							length: Math.min(
+								ARENA_ADS_MOST,
+								(style.arenaAds?.length ?? 0) + 1,
+							),
+						},
 						(_, i) => {
 							const ad = style.arenaAds?.[i] ?? {};
 							return (
@@ -956,6 +972,33 @@ const EditTeamCourt = ({
 										value={ad.sub ?? ""}
 										onChange={(v) => setAd(i, { sub: v })}
 									/>
+									<label className="mb-2">
+										Where
+										<select
+											className="form-select form-select-sm"
+											value={ad.on?.join(",") ?? ""}
+											onChange={(e) =>
+												setAd(i, {
+													on:
+														e.target.value === ""
+															? undefined
+															: (e.target.value.split(",") as ArenaAdSpot[]),
+												})
+											}
+										>
+											<option value="">Every board</option>
+											{ARENA_AD_SPOTS.map((spot) => (
+												<option key={spot} value={spot}>
+													{AD_SPOT_NAMES[spot]}
+												</option>
+											))}
+											{ad.on && ad.on.length > 1 ? (
+												<option value={ad.on.join(",")}>
+													{ad.on.map((spot) => AD_SPOT_NAMES[spot]).join(", ")}
+												</option>
+											) : null}
+										</select>
+									</label>
 									<ColorField
 										label="Background"
 										value={ad.bg ?? colors[0]}

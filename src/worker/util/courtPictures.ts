@@ -167,6 +167,13 @@ export const resolveCourt = async (
 	return out;
 };
 
+// A network's ads for its games' boards (see NationalBroadcast.arenaAds),
+// their pictures filled in.
+export const resolveArenaAds = async (
+	ads: NonNullable<CourtStyle["arenaAds"]>,
+): Promise<NonNullable<CourtStyle["arenaAds"]>> =>
+	withArenaAdPictures(ads, await courtPictures({ arenaAds: ads }));
+
 // THE COURT'S OWN PICTURES FOR A GAME - those of the version it is played
 // on (see CourtVersion), its pictures filled in - laid on as decals are.
 export const versionDecals = (
@@ -942,8 +949,16 @@ const keepNetworkPictures = async <T extends NationalBroadcast>(
 					: await mapLeadInURLs(n.leadIn, (url) =>
 							keep(url, url.startsWith("data:font/") ? FONT_TYPES : undefined),
 						);
+			const arenaAds =
+				n.arenaAds &&
+				(await Promise.all(
+					n.arenaAds.map(async (ad) =>
+						ad.imageURL ? { ...ad, imageURL: await keep(ad.imageURL) } : ad,
+					),
+				));
 			networks.push({
 				...n,
+				...(arenaAds ? { arenaAds } : {}),
 				...(logo !== undefined ? { logo } : {}),
 				...(logoDark !== undefined ? { logoDark } : {}),
 				scoreBug,

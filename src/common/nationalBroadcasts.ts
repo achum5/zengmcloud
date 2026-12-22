@@ -1,6 +1,11 @@
 import { parseScoreBug, scoreBugPictureIds } from "./scoreBug.ts";
 import { leadInPictureIds, parseLeadInBars } from "./leadInBar.ts";
-import type { NationalBroadcast, NationalSlate } from "./types.ts";
+import { arenaAdPictureIds, arenaAdsProblem } from "./arenaAdPictures.ts";
+import type {
+	ArenaAdStyle,
+	NationalBroadcast,
+	NationalSlate,
+} from "./types.ts";
 import { addDays, daysBetween, nthWeekday } from "./calendarDates.ts";
 
 // NATIONAL BROADCASTS (see NationalBroadcast): which game of a night a
@@ -46,6 +51,7 @@ export const parseNationalBroadcasts = (
 					"logoDark",
 					"scoreBug",
 					"leadIn",
+					"arenaAds",
 				].includes(key)
 			) {
 				return `${label}: unknown field "${key}".`;
@@ -97,6 +103,11 @@ export const parseNationalBroadcasts = (
 		if (typeof leadIn === "string") {
 			return `${label}: ${leadIn}`;
 		}
+		const adsProblem =
+			r.arenaAds === undefined ? undefined : arenaAdsProblem(r.arenaAds);
+		if (adsProblem !== undefined) {
+			return `${label}: ${adsProblem}`;
+		}
 		out.push({
 			network: r.network,
 			...(r.nights !== undefined ? { nights: r.nights as string[] } : {}),
@@ -110,6 +121,9 @@ export const parseNationalBroadcasts = (
 			...(r.logoDark !== undefined ? { logoDark: r.logoDark } : {}),
 			scoreBug: bug,
 			...(leadIn !== undefined ? { leadIn } : {}),
+			...(r.arenaAds !== undefined
+				? { arenaAds: r.arenaAds as ArenaAdStyle[] }
+				: {}),
 		});
 	}
 	return out;
@@ -128,6 +142,7 @@ export const networksIn = (networks: NationalBroadcast[], season: number) =>
 export const nationalPictureIds = (n: NationalBroadcast) => [
 	...scoreBugPictureIds(n.scoreBug),
 	...leadInPictureIds(n.leadIn),
+	...arenaAdPictureIds(n),
 	...[n.logo, n.logoDark].flatMap((logo) =>
 		logo?.startsWith("pic:") ? [logo.slice(4)] : [],
 	),

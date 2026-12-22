@@ -4609,6 +4609,29 @@ export type CourtImageSlot =
 	| "floor" // the whole floor, apron and all (floorImageURL)
 	| "cover"; // a floor picture's own center logo, painted out for the finals
 
+// WHERE IN THE BUILDING A SPONSOR GOES: the boards that change over as the
+// game goes - the scorer's table, the lit box on each basket, the ribbons
+// (and the board over center court) - and the places that are one
+// sponsor's all night: the ends of the table (the first of them the left
+// end, the next the right), the arm of each basket by the glass, the
+// baskets' pads.
+export type ArenaAdSpot =
+	| "table"
+	| "basket"
+	| "ribbon"
+	| "plate"
+	| "arm"
+	| "pad";
+export type ArenaAdStyle = {
+	text?: string;
+	sub?: string;
+	bg?: string;
+	fg?: string;
+	imageURL?: string;
+	// Without it, every board that changes over.
+	on?: ArenaAdSpot[];
+};
+
 export type CourtStyle = {
 	// A picture of the whole floor seen from above - the court and the apron
 	// round it, edge to edge (see the editor's template) - laid down as it is
@@ -4652,15 +4675,10 @@ export type CourtStyle = {
 	benchImageURL?: string; // banner along the bench (bottom) sideline only
 	// The building's sponsors on its LED boards - the scorer's table, along
 	// the stands, behind the baskets, the board over center court - in turn
-	// with the team's own screens: up to four, each its words (and a line
-	// under them), colors, or a picture. Left out, made-up sponsors.
-	arenaAds?: {
-		text?: string;
-		sub?: string;
-		bg?: string;
-		fg?: string;
-		imageURL?: string;
-	}[];
+	// with the team's own screens: each its words (and a line under them),
+	// colors, or a picture, and where in the building it goes. Left out,
+	// made-up sponsors.
+	arenaAds?: ArenaAdStyle[];
 	benchText?: string; // sponsor text along the bench sideline (e.g. "celtics.com")
 	benchTextColor?: string; // bench text color (hex); default rail text color
 	// An image on the raised strip behind each baseline - the place the team
@@ -4901,6 +4919,9 @@ export type ScoreBugStyle = {
 // Finals if it has those.
 export type NationalBroadcast = {
 	network: string;
+	// What the boards of the building show on its games, in place of the
+	// home team's own sponsors: the league's partners.
+	arenaAds?: ArenaAdStyle[];
 	// "Mon".."Sun". (With no calendar, opening night is a Tuesday.)
 	nights?: string[];
 	// One of the NBA calendar's special nights instead (see NationalSlate):

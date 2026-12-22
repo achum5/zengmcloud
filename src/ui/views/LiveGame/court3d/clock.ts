@@ -181,6 +181,8 @@ export type Clocks = {
 	// An Elam Ending: from when the game clock is off, played to a target
 	// score instead.
 	elam?: { t: number; target: number };
+	// How long a period of it is (s), overtimes aside.
+	length?: number;
 };
 
 export const buildClocks = (
@@ -437,8 +439,11 @@ export const buildClocks = (
 			typeof (e as { target?: unknown }).target === "number",
 	);
 	const at = ei < 0 ? undefined : tl.beats.find((b) => b.i >= ei);
+	const longest = marks[0]?.clock ?? 0;
 	return {
 		marks,
+		// (The first line of the game is a moment off its start at the most.)
+		length: Math.ceil(longest / 60) * 60,
 		resets,
 		...(ei >= 0
 			? {
@@ -640,6 +645,23 @@ export const gameClockAt = (c: Clocks, t: number): number | undefined =>
 // The period on at time t - or, between two, the one just ended.
 export const periodAt = (c: Clocks, t: number): number | undefined =>
 	c.marks[lastAt(c.marks, t)]?.period;
+
+// THE BOARDS' TURNS, by the game's clock (see arenaAds.ts AdPlan): how many
+// times by t they have changed over - at every :30 and :00 the clock comes
+// to, a new period on from where the last one left them. (An Elam Ending's
+// clock is off: by time.)
+export const AD_SECONDS = 30;
+export const adTurnAt = (c: Clocks, t: number): number => {
+	const at = c.elam ? Math.min(t, c.elam.t) : t;
+	const left = gameClockAt(c, at);
+	if (left === undefined || !Number.isFinite(left)) {
+		return 0;
+	}
+	const period = Math.max(1, periodAt(c, at) ?? 1);
+	const each = Math.ceil((c.length ?? 0) / AD_SECONDS);
+	const turn = Math.max(0, period * each - Math.ceil(left / AD_SECONDS));
+	return turn + Math.floor((t - at) / (AD_SECONDS * 1000));
+};
 
 // THE LAST TWO MINUTES: from two minutes left in the last period a team can
 // use only two more timeouts, and an overtime gives each team two of its own,

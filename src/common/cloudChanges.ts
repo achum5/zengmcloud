@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1815,
+		date: "2026-12-22",
+		text: "The ads in 3D arenas now run the way they do at real games: the boards round the floor show one sponsor at a time and change every 30 seconds of the game clock, and the arm by the glass, the padding under it and the ends of the scorer's table keep the same one all night. With Team Info, NBA arenas (all but Brooklyn and Detroit so far) have the sponsors their boards really show this season, and national TV games have the NBA's own partners. Leagues get them with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1814,
 		date: "2026-12-22",
 		text: "On a computer, the live 3D games on today's Daily Schedule can now be a quad box: up to four games, all the same size, instead of one big one with the others under it. The two small buttons under the picture switch between the two. In the quad box, tap a game to hear that one, and full size shows all of them.",

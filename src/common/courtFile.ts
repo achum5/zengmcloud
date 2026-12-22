@@ -1,3 +1,4 @@
+import { arenaAdsProblem } from "./arenaAdPictures.ts";
 import type { CourtStyle } from "./types.ts";
 import { COURT_VERSIONS, parseVersions } from "./courtVersions.ts";
 import { NOT_TEAM_LOOKS } from "./scoreBug.ts";
@@ -137,21 +138,9 @@ export const checkCourt = (raw: unknown): CourtStyle | string => {
 				return `"hideRailText" should be true or false.`;
 			}
 		} else if (key === "arenaAds") {
-			if (!Array.isArray(value) || value.length > 4) {
-				return `"arenaAds" should be a list of up to four ads.`;
-			}
-			for (const ad of value) {
-				if (typeof ad !== "object" || ad === null || Array.isArray(ad)) {
-					return `Each of "arenaAds" should be an object.`;
-				}
-				for (const [k, v] of Object.entries(ad)) {
-					if (!["text", "sub", "bg", "fg", "imageURL"].includes(k)) {
-						return `Unknown field "${k}" in "arenaAds".`;
-					}
-					if (typeof v !== "string") {
-						return `"arenaAds.${k}" should be text.`;
-					}
-				}
+			const problem = arenaAdsProblem(value);
+			if (problem !== undefined) {
+				return problem;
 			}
 		} else if (key === "confSlots") {
 			const problem = confSlotsProblem(value);

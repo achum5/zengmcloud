@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { ADS_SHOWN, adsFor } from "./arenaAds.ts";
+import { adOf, adOn, adPlanFor, ADS_SHOWN, adsFor } from "./arenaAds.ts";
 import {
 	arenaAdPictureIds,
 	withArenaAdPictures,
@@ -58,5 +58,69 @@ describe("the building's sponsors", () => {
 		// (Gone from the league: no picture, the words.)
 		assert.isUndefined(filled[2]!.imageURL);
 		assert.strictEqual(filled[2]!.text, "C");
+	});
+});
+
+describe("which board has which sponsor, and when", () => {
+	const names = (
+		plan: ReturnType<typeof adPlanFor>,
+		board: "table" | "basket",
+	) => plan.turns[board].map((i) => (i === "name" ? i : plan.ads[i]!.text));
+	const COLORS: [string, string, string] = ["#007a33", "#ffffff", "#000000"];
+
+	test("made up: every board the same, and the team's own screen once round", () => {
+		const plan = adPlanFor("BOS", COLORS, undefined);
+		assert.strictEqual(plan.ads.length, ADS_SHOWN);
+		assert.deepEqual(plan.turns.table, [0, 1, 2, 3, "name"]);
+		for (let turn = 0; turn < 20; turn++) {
+			assert.strictEqual(adOn(plan, "table", turn), adOn(plan, "basket", turn));
+		}
+		assert.isUndefined(plan.arm);
+		assert.isUndefined(plan.pad);
+	});
+
+	test("a real building's: all its sponsors, each where it goes", () => {
+		const many = Array.from({ length: 12 }, (_, i) => ({ text: `T${i}` }));
+		const plan = adPlanFor("CHA", COLORS, [
+			...many.map((a) => ({ ...a, on: ["table" as const] })),
+			...["B0", "B1", "B2", "B3"].map((text) => ({
+				text,
+				on: ["basket" as const],
+			})),
+			{ text: "Arm", on: ["arm"] },
+			{ text: "Pad", on: ["pad"] },
+			{ text: "Left", on: ["plate"] },
+			{ text: "Right", on: ["plate"] },
+		]);
+		assert.deepEqual(names(plan, "table"), [
+			...many.map((a) => a.text),
+			"name",
+		]);
+		assert.deepEqual(names(plan, "basket"), ["B0", "B1", "B2", "B3", "name"]);
+		assert.strictEqual(plan.arm!.text, "ARM");
+		assert.strictEqual(plan.pad!.text, "PAD");
+		assert.deepEqual(
+			plan.plates.map((ad) => ad.text),
+			["LEFT", "RIGHT"],
+		);
+		// (None of those that stay put takes turns on a board.)
+		assert.strictEqual(plan.ads.length, 16);
+		// (The baskets, on a list of their own, half as fast.)
+		assert.strictEqual(adOn(plan, "table", 1), "ad1");
+		assert.strictEqual(adOn(plan, "basket", 1), "ad12");
+		assert.strictEqual(adOn(plan, "basket", 2), "ad13");
+		assert.strictEqual(adOf(plan.ads, "ad13")!.text, "B1");
+	});
+
+	test("a board with too few of its own: the building's others after them", () => {
+		const plan = adPlanFor("PHO", COLORS, [
+			{ text: "a", on: ["table"] },
+			{ text: "b" },
+			{ text: "c", on: ["basket"] },
+		]);
+		assert.deepEqual(names(plan, "table").slice(0, 2), ["A", "B"]);
+		assert.include(names(plan, "table"), "C");
+		// (Fewer than ADS_SHOWN in the whole building: a made-up one too.)
+		assert.strictEqual(plan.ads.length, ADS_SHOWN);
 	});
 });
