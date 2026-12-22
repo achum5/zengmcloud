@@ -40,8 +40,9 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // One building's own (see bowlData.ts buildingBoard): Chaifetz Arena's four
 // boards over the bowl's corners (scoreboard.py's build_corners); Cleveland's
 // four big screens leaning in, in an open frame (its build_lean);
-// Charlotte's eight-sided ones, honeycombs between them (its build_comb).
-export const BUILDING_BOARDS = ["corners", "lean", "comb"] as const;
+// Charlotte's eight-sided ones, honeycombs between them (its build_comb);
+// Boston's cube, the building's name standing on it (its build_garden).
+export const BUILDING_BOARDS = ["corners", "lean", "comb", "garden"] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
 // Each file of them: a board, or the clocks on the backs of the
 // stanchions (built the same way - see scoreboard.py's build_clocks).
@@ -168,8 +169,9 @@ const FILES: Record<BoardFile, number> = {
 	ring: 1,
 	wide: 1,
 	corners: 1,
-	lean: 1,
+	lean: 2,
 	comb: 1,
+	garden: 1,
 	clocks: 1,
 };
 type Loaded = { data: BoardData; light: PicSource };

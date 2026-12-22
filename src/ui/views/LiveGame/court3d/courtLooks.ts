@@ -475,6 +475,8 @@ export const makeCourtLooks = ({
 	let arts: [KitArt?, KitArt?] = [];
 	let crests: [PicCanvas?, PicCanvas?] = [];
 	let adPictures = new Map<string, PicCanvas>();
+	// (The building's name as its own signs have it: see VenueName.)
+	let signPicture: PicCanvas | undefined;
 	let facesIn = "";
 	let fans: CrowdFace[] | undefined;
 	let bannerLogos = new Map<string, PicCanvas>();
@@ -630,6 +632,7 @@ export const makeCourtLooks = ({
 	const onArts = effectCell();
 	const onCrests = effectCell();
 	const onAds = effectCell();
+	const onSign = effectCell();
 	const onBoardFaces = effectCell();
 	const onFans = effectCell();
 	const onBannerLogos = effectCell();
@@ -644,6 +647,7 @@ export const makeCourtLooks = ({
 		onArts,
 		onCrests,
 		onAds,
+		onSign,
 		onBoardFaces,
 		onFans,
 		onBannerLogos,
@@ -1022,7 +1026,7 @@ export const makeCourtLooks = ({
 		// The board over center court, its screens painted as they come up -
 		// again once the logos are in. (Or, a building with its own boards,
 		// those - see bowlData.ts COLLEGE_BOWLS.)
-		const boardKey = [gid, crests, ads, facesIn, bowlKey, indoors];
+		const boardKey = [gid, crests, ads, facesIn, bowlKey, indoors, signPicture];
 		const jumbotron = jumbotronOf(boardKey, () => {
 			if (indoors) {
 				return undefined;
@@ -1034,6 +1038,7 @@ export const makeCourtLooks = ({
 				name: home?.name,
 				region: home?.region,
 				colors: home?.colors,
+				...(of.arena?.named ? { arena: of.arena.named.name } : {}),
 			};
 			const a = {
 				abbrev: away?.abbrev,
@@ -1056,6 +1061,7 @@ export const makeCourtLooks = ({
 					...(host ? { host } : {}),
 					logos: crests,
 					ads,
+					...(signPicture ? { sign: signPicture } : {}),
 				},
 				board,
 			);
@@ -1498,6 +1504,23 @@ export const makeCourtLooks = ({
 			void picturesOf(urls).then((got) => {
 				if (alive) {
 					adPictures = got;
+					touch();
+				}
+			});
+			return () => {
+				alive = false;
+			};
+		});
+		const sign = of.arena?.site ? undefined : of.arena?.named?.sign;
+		onSign.run([sign], () => {
+			if (!sign) {
+				signPicture = undefined;
+				return;
+			}
+			let alive = true;
+			void picturesOf([sign]).then((got) => {
+				if (alive) {
+					signPicture = got.get(sign);
 					touch();
 				}
 			});

@@ -94,10 +94,10 @@ SCREEN = MAT["screen"]
 RECESS = 0.12
 LIP = 0.28
 # Pixels a foot the game paints each kind of screen at.
-PX = {"main": 20, "bar": 30, "lower": 18, "belly": 10, "top": 18, "clock": 56, "panel": 60}
+PX = {"main": 20, "bar": 30, "lower": 18, "belly": 10, "top": 18, "clock": 56, "panel": 60, "name": 20}
 if STYLE == "lean":
     # (Its screens are far bigger: as many pixels in all as the others'.)
-    PX.update(main=15, bar=22, lower=15)
+    PX.update(main=15, bar=22, lower=15, name=15)
 if STYLE == "comb":
     PX.update(main=16, bar=21, lower=20, belly=12, name=20)
 
@@ -565,6 +565,41 @@ def build_cube():
     return main, z0
 
 
+# Boston's own (STYLE=garden): the cube, the building's name standing on it on
+# all four sides, over the ring of boards (game photos of 2025-26 from the
+# balcony and the floor): letters about as wide as five sixths of the picture
+# under them, in front of a black frame.
+def build_garden():
+    out = build_cube()
+    zn = 48.6 + 0.5
+    for (nw, nh), off, o in (
+        ((11.6, 3.6), 12.0, (0, 1)),
+        ((11.6, 3.6), 12.0, (0, -1)),
+        ((9.6, 2.98), 15.0, (1, 0)),
+        ((9.6, 2.98), 15.0, (-1, 0)),
+    ):
+        name_sign(nw, nh, zn, off, o)
+    region("name", 23.2, 3.6, "name")
+    return out
+
+
+def name_sign(nw, nh, zn, off, o):
+    """The building's name on a black frame: half as wide as nw, nh high from
+    zn up, `off` out from the middle toward o; a foot at either end."""
+    r = (o[1], -o[0])
+    out = (o[0], o[1], 0)
+    P = lambda u, f, z: (CX + r[0] * u + o[0] * f, CY + r[1] * u + o[1] * f, z)
+    a, b = P(-nw - 0.3, off - 0.35, zn - 0.2), P(nw + 0.3, off - 0.03, zn + nh + 0.2)
+    lo = tuple(min(p, q) for p, q in zip(a, b))
+    hi = tuple(max(p, q) for p, q in zip(a, b))
+    box(lo, hi, "housing")
+    # (Read from in front: its left end is on the reader's left.)
+    pts = [P(-nw, off, zn + nh), P(nw, off, zn + nh), P(nw, off, zn), P(-nw, off, zn)]
+    SIDES.append((face(pts, "screen", out, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "name"))
+    for s in (-1, 1):
+        rod(P(s * nw * 0.7, off - 0.2, 48.5), P(s * nw * 0.7, off - 0.2, zn - 0.2), 0.12, "steel", 4)
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -838,11 +873,11 @@ def build_lean():
             rx, ry = ny, -nx
             pts = [(c[0] - rx * w / 2, c[1] - ry * w / 2), (c[0] + rx * w / 2, c[1] + ry * w / 2)]
             foot = pts + [(px - nx * 1.2, py - ny * 1.2) for px, py in reversed(pts)]
-            level(foot, foot, z0, z1, ["lower", None, None, None], lip=0.2, other="steel")
+            level(foot, foot, z0, z1, ["name", None, None, None], lip=0.2, other="steel")
             for t in (-0.35, 0.35):
                 px, py = c[0] + rx * w * t - nx * 0.6, c[1] + ry * w * t - ny * 0.6
                 rod((px, py, z1), (px, py, z1 + 9), 0.09, "cable", 4)
-    region("lower", w - 2 * RECESS, z1 - z0 - 0.4, "lower")
+    region("name", w - 2 * RECESS, z1 - z0 - 0.4, "name")
     return None, sz0
 
 
@@ -1169,7 +1204,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "comb": build_comb, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "comb": build_comb, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})

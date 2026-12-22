@@ -8,6 +8,7 @@ import type {
 	ReplayLooks,
 	Team,
 	TeamSeason,
+	VenueName,
 } from "../../../common/types.ts";
 import { isSchoolTid, sidOfTid } from "../../../common/college.ts";
 import {
@@ -182,6 +183,12 @@ const honorsOf = async (
 	return out;
 };
 
+// (Of a team's or school's venue: what its signs say.)
+export const venueName = ({ name, sign }: VenueName): VenueName => ({
+	name,
+	...(sign ? { sign } : {}),
+});
+
 // The home team's building for a game in `season` (see ArenaLooks): its
 // capacity and the team's hype that season, the titles it won before it, and
 // the numbers it had retired by then. Cosmetic, like the rest: undefined when there's no real
@@ -196,7 +203,7 @@ export const takeArenaLooks = async (
 	{
 		bannerStyle,
 		venue,
-	}: { bannerStyle?: BannerSet | null; venue?: string | null } = {},
+	}: { bannerStyle?: BannerSet | null; venue?: VenueName | null } = {},
 ): Promise<ArenaLooks | undefined> => {
 	if (tid < 0) {
 		return undefined;
@@ -218,19 +225,19 @@ export const takeArenaLooks = async (
 		const t = await idb.cache.teams.get(tid);
 		// A school's own building, from School Info - and what a building is
 		// called.
-		let named = t?.venue?.name;
+		let named: VenueName | undefined = t?.venue;
 		if (isSchoolTid(tid)) {
 			const school = await idb.cache.schools.get(sidOfTid(tid));
 			if (school?.arena) {
 				looks.own = school.arena;
 			}
-			named = school?.venue?.name;
+			named = school?.venue;
 		}
 		if (venue !== undefined) {
 			named = venue ?? undefined;
 		}
 		if (named) {
-			looks.name = named;
+			looks.named = venueName(named);
 		}
 		// Each title's banner as the team was that season (see the team
 		// history page's).

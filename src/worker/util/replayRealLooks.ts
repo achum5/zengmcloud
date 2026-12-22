@@ -2,7 +2,7 @@ import fastDeepEqual from "fast-deep-equal";
 import { idb } from "../db/index.ts";
 import g from "./g.ts";
 import { COURT_PICTURE_KEYS, lookPictureIds } from "./courtPictures.ts";
-import { takeArenaLooks } from "../core/game/replayLooks.ts";
+import { takeArenaLooks, venueName } from "../core/game/replayLooks.ts";
 import {
 	allVersionPictures,
 	keepingVersions,
@@ -18,6 +18,7 @@ import type {
 	ReplayLooks,
 	ScoreBugStyle,
 	TeamSeason,
+	VenueName,
 } from "../../common/types.ts";
 
 // AN OLD REPLAY IN ITS SEASON'S REAL LOOK. A replay keeps how its teams
@@ -40,7 +41,7 @@ export type RealLookThen = {
 	scoreBug?: ScoreBugStyle | null;
 	banners?: BannerSet | null;
 	// What its building was called.
-	venue?: string;
+	venue?: VenueName;
 };
 
 const isLink = (url: unknown): url is string =>
@@ -140,14 +141,14 @@ export const realLookThen = async (
 	if (!t) {
 		return undefined;
 	}
-	const venue = (school ? await idb.cache.schools.get(sidOfTid(tid)) : t)?.venue
-		?.name;
+	const venue = (school ? await idb.cache.schools.get(sidOfTid(tid)) : t)
+		?.venue;
 	return {
 		...(linkedCourt(t.court) ? { court: t.court } : {}),
 		...(linkedSkins(t.jerseySkins) ? { jerseySkins: t.jerseySkins } : {}),
 		...(!school && linkedBug(t.scoreBug) ? { scoreBug: t.scoreBug } : {}),
 		...(!school && t.banners ? { banners: t.banners } : {}),
-		...(venue ? { venue } : {}),
+		...(venue ? { venue: venueName(venue) } : {}),
 	};
 };
 
@@ -159,7 +160,7 @@ export const withRealLooks = async (
 	const { season } = game;
 	const teams: ReplayLooks["teams"] = { ...looks.teams };
 	const banners = new Map<number, BannerSet | null | undefined>();
-	const venues = new Map<number, string>();
+	const venues = new Map<number, VenueName>();
 	for (const [key, kept] of Object.entries(looks.teams)) {
 		const tid = Number(key);
 		if (!(tid >= 0)) {
@@ -226,7 +227,7 @@ export const withRealLooks = async (
 	const homeTid = game.teams[0]?.tid;
 	const venue = homeTid === undefined ? undefined : venues.get(homeTid);
 	if (arena && !arena.site && venue !== undefined) {
-		arena = { ...arena, name: venue };
+		arena = { ...arena, named: venue };
 	}
 	const style = homeTid === undefined ? undefined : banners.get(homeTid);
 	if (

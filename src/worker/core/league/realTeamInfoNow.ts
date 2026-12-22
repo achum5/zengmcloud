@@ -10,6 +10,7 @@ import type {
 } from "../../../common/types.ts";
 import { DEFAULT_TEAM_COLORS } from "../../../common/constants.ts";
 import { idb } from "../../db/index.ts";
+import { venueName } from "../game/replayLooks.ts";
 import { getMetaAttribute } from "../../db/metaAttributes.ts";
 import {
 	applyRealNational,
@@ -163,7 +164,7 @@ const realLooksThen = async (
 	const named: Pick<Team, "venue"> = {};
 	applyRealTeamInfo(named, info, season, { srIDOverride: srID });
 	if (named.venue) {
-		out.venue = named.venue.name;
+		out.venue = venueName(named.venue);
 	}
 	out.teamInfo = true;
 	return out;
