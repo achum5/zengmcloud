@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1792,
+		n: 1793,
 		date: "2026-12-22",
 		text: "Live Games on a computer plays up to four games in 3D at the same time: the one you're watching big, and the next best three under it. Tap one of them to go to it.",
+	},
+	{
+		n: 1792,
+		date: "2026-12-22",
+		text: "Leaving a 3D game just after opening it no longer breaks the page with an error.",
 	},
 	{
 		n: 1791,
