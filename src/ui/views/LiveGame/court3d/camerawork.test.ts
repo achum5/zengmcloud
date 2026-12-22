@@ -51,6 +51,8 @@ const at = (x: number, y: number, z: number, width: number) => (): Cam => ({
 const LOOP = 60_000;
 const none = { unit: 1, pos: new Int16Array(), index: new Uint16Array() };
 
+const shotOfAt = (cameraAt: ReturnType<typeof filmed>) => cameraAt(1000, false);
+
 describe("the cameraman", () => {
 	test("puts the eyes of whoever he is on a third of the way down, on a phone and a wide screen", () => {
 		for (const s of SHAPES) {
@@ -161,6 +163,42 @@ describe("the cameraman", () => {
 				],
 			}),
 		);
+	});
+
+	test("of a few places it could be, one with him in the picture and his face not behind what stands between", () => {
+		// Two of them; a post before the first's face from straight on.
+		const men = [man(1, 0, 0), man(2, 7, 0)];
+		const on = at(0, 0, 6, 8);
+		const round = (): Cam => ({
+			at: { x: 9, y: 22, z: 6 },
+			look: { x: 0, y: 0, z: 6 },
+			width: 8,
+		});
+		const post = [
+			{ x: -0.5, y: 10, z: 0 },
+			{ x: 0.5, y: 11, z: 9 },
+		] as const;
+		const seenFrom = (boxes: Walls["boxes"]) =>
+			shotOfAt(
+				filmed(
+					[{ ms: LOOP, stay: true, on: 1, cam: [on, round] }],
+					LOOP,
+					() => men,
+					{ ...none, boxes },
+				),
+			);
+		assert.closeTo(seenFrom([]).at.x, 0, 1);
+		assert.isAbove(seenFrom([post]).at.x, 6);
+		// And its own man kept in it, not swung round to the other.
+		const { look } = shotOfAt(
+			filmed(
+				[{ ms: LOOP, stay: true, on: 1, cam: at(3, 0, 6, 7) }],
+				LOOP,
+				() => men,
+				none,
+			),
+		);
+		assert.isBelow(look.x, 3.4);
 	});
 
 	test("makes no room for a man kept past the walls till he comes on", () => {

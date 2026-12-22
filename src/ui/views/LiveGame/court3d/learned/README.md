@@ -116,12 +116,16 @@ or he is under it. `settings.screenSideW` 0 turns it off.
 **A screen off the ball run off** (`offScreen.ts`, `offWhere` in
 `engine.ts`). A pin-down, flare or back screen the plan has is set on the way
 of the man it is for, drawn where NBA ones were (1.5 s before it starts), and
-shifted as it comes into the way of the man it is on; the screener is stood
-there from a drawn while before it starts to a drawn while after. The man it
-is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
+stays there: the screener comes to it as NBA screeners came to theirs by how
+long was left and how far off it he is, and goes no more ground from then than
+they did, and the defender it is on is brought by it where theirs came. The
+man it is for covers as much ground each 0.4 s, from 1.5 s before to 1.5 s after, as
 his own draw among NBA men then, and comes by beside the screener as they did.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
-labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
+labeller's), 21 more held out. `settings.offScreen` 0 turns it off. And any
+man off the ball slows as a running mate's defender comes near him, as NBA men
+did (`meetGo`, 60 of those games): most of the screens nobody planned are that
+one. `settings.meetW` 0 turns it off.
 
 **In behind the help** (`behindHelp.ts`, `IN BEHIND THE HELP` in
 `engine.ts`). A mate off the ball whose man has gone to the man with it, or
