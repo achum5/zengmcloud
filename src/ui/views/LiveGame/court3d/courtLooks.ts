@@ -37,7 +37,7 @@ import {
 	arenaBowlKey,
 	type Bowl,
 	bowlLoaded,
-	collegeBuilding,
+	buildingBoard,
 	loadBowl,
 } from "./bowlData.ts";
 import { fanLooks, paintFanPool, seatCrowd } from "./bowlFans.ts";
@@ -1028,7 +1028,7 @@ export const makeCourtLooks = ({
 				colors: away?.colors,
 			};
 			const spec = arenaSpecFor(host ?? h).jumbotron;
-			const board = collegeBuilding(bowlKey)?.board ?? spec.board;
+			const board = buildingBoard(bowlKey) ?? spec.board;
 			// (Built in Blender, for the card: fetched now.)
 			if (gpuHere()) {
 				boardFetch(board);
@@ -1110,6 +1110,7 @@ export const makeCourtLooks = ({
 				),
 				seatColor: spec.stands.seat,
 				seatDark: spec.stands.seatDark,
+				seatShell: spec.stands.seatShell,
 				benchColor: spec.stands.bench,
 				trimColor: spec.stands.trim ?? h?.colors?.[0],
 			};

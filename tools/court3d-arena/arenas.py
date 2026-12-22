@@ -590,6 +590,229 @@ ARENAS["cameron"] = CAMERON
 ARENAS["school-DUR"] = {**CAMERON, "SEAT": "#203a80", "TRIM": "#1d47a8"}
 
 
+# ROCKET MORTGAGE FIELDHOUSE, Cleveland (as rebuilt in 2019), all of it
+# measured (2026-12-22): the plan and the heights off the arena's own seat
+# viewer, solved against the court's lines, the floor seats off its floor
+# plan. North (sections 101-104, 124-126) is the left end, the scorer's
+# table's side (105-110) the far one. Laid out in decks.py's parts; where
+# each number is from is a section's edge, a row's height or a wall's there.
+#   The sides: 14 rows from the floor (105-110, 118-123), the founders'
+# suites along their top under the first ribbon board. The ends: rows that
+# start 5.5 ft up over a dark wall (101-104, 111-117, 124-126), a tunnel to
+# the floor at each corner under 104, 111, 117 and 124. Over both, the C and
+# M sections, one deck all the way round; a ring of suites under the second
+# ribbon board (the left end's dark with red posts, the rest wood); the 200s.
+# The right end's own: a lounge of black seats and wood boxes in place of the
+# M sections' back rows, an open bar in place of the 200s, a pale wall behind
+# it (its sign left off).
+S, C, E = (lambda v: ("S", v)), (lambda v: ("C", v)), (lambda v: ("E", v))
+_CLE_UPPER = {"front": 101.3, "rd": 2.745, "z0": 55.7, "rise": 1.875}
+
+
+def _cle_z(rows):
+    return _CLE_UPPER["z0"] + (rows - 1) * _CLE_UPPER["rise"]
+
+
+# (The ways through to the concourse at the top of each of the sides' aisles.)
+_CLE_THROUGH = [("at", S(v), 2.6) for v in (0, 35, 70)]
+
+
+def _cle_floor_end(sg):
+    # Behind a basket (sg -1 the left): six rows of chairs, then four in
+    # boxes fronted in pale panels, up to a walk along the end sections'
+    # front; four small boxes at each corner.
+    x = lambda b: -b if sg < 0 else 94.0 + b
+    f = 0 if sg < 0 else 180
+    return [
+        {"at": (x(15.4), 24.8), "face": f, "w": 44.6, "rows": 6, "pitch": 2.75, "z0": 0.0, "rise": 0.38, "aisles": (0.0,), "aisleW": 5.1},
+        {"at": (x(31.9), 24.8), "face": f, "w": 44.6, "rows": 4, "pitch": 3.95, "z0": 2.3, "rise": 0.75, "aisles": (0.0,), "aisleW": 5.1, "panel": 2.8},
+        *({"at": (x(15.4), y), "face": f, "w": 4.6, "rows": 4, "pitch": 3.7, "z0": 0.0, "rise": 0.38, "panel": 2.8} for y in (-3.7, 53.3)),
+        # (The steps up to the walk, at each end of it.)
+        *({"at": (x(39.0), y), "face": f, "w": 4.4, "rows": 9, "pitch": 1.0, "z0": 0.59, "rise": 0.59, "kind": None} for y in (-0.4, 50.0)),
+    ]
+
+
+CLEVELAND = {
+    "SIDE_BACK": 17.6,
+    "END_BACK": 52.3,
+    "RC": 17.6,
+    "WALL": "plain",
+    "SEAT": "#5a1626",
+    "TRIM": "#861c2e",
+    "PLASTER": "#8d8169",
+    "CREAM": "#9a8f7a",
+    "BRICK": "#5a3b2e",
+    "PANEL": "#a9b4b2",
+    "TRUSS_GRID": True,
+    "WOOD": "#6e4728",
+    "WOOD_LIGHT": "#8a5c34",
+    "WOOD_DARK": "#2a211d",
+    "ROOF_GAP": 50.0,
+    "FLOOR_RING": True,
+    "DECKS": {
+        "at": {"ribbon": 55.2, "ribbons": [(19.1, 20.9), (54.9, 57.4)], "upper": (99.9, 55.7), "top": (143.0, 82.0)},
+        "decks": [
+            # The sides' lower rows (105-110, 118-123).
+            {
+                "span": ("side", C(57)), "edge": [(17.6, C(69)), (34.0, C(56)), (56.0, C(57))],
+                "front": 17.6, "rows": 14, "rd": 2.74, "z0": 0.1, "rise": (0.75, 0.0),
+                "aisles": [S(0), S(35), S(70), [(17.6, C(66)), (34.0, C(58.5)), (56.0, C(60))]],
+                "mats": ("slab", "riserL", "concreteL"), "wall": "trim", "ends": [(0, "trim", 0.9)],
+            },
+            # The ends' (101-104, 111-117, 124-126).
+            {
+                "span": ("end", C(57)), "edge": [(20.0, C(16)), (34.0, C(33)), (35.4, C(33)), (35.5, C(57)), (60.0, C(57))],
+                "front": 20.0, "rows": 14, "rd": 2.76, "z0": 5.5, "rise": (0.96, 0.0),
+                "aisles": [E(17), [(20.0, C(3)), (58.0, C(19))], [(36.0, C(43)), (58.0, C(45.5))]],
+                "mats": ("slab", "riserL", "concreteL"), "wall": "woodDark", "jut": ("trim", 3.0), "rail": 3.2,
+                "ends": [(0, "woodDark", 2.8), (35.4, "trim", 2.8)],
+            },
+            # The C and M sections.
+            {
+                "span": ("ring",), "front": 58.7, "rows": 16, "rd": 2.67, "z0": 19.5, "rise": (1.56, 0.0), "kind": "bal",
+                "foot": 18.4, "mats": ("slab", "riserL", "concreteL"),
+                "aisles": [S(0), S(35), S(70), C(70), C(46), C(21), E(19)],
+                "short": [(("end", C(47), "right"), 7)],
+                "ways": [
+                    {"at": [C(46)], "w": 8.4, "rows": (1, 8), "stairs": (-1, 1), "stairW": 3.6},
+                    {"at": [C(21)], "w": 9.6, "rows": (1, 8), "stairs": (-1,)},
+                    {"at": [E(19), C(69.5)], "w": 9.6, "rows": (1, 8), "stairs": (1,)},
+                ],
+                "pens": [
+                    {"from": C(16.6), "to": E(24.2), "rows": (1, 4), "wall": "trim"},
+                    {"from": C(74), "to": S(72.2), "rows": (1, 4), "wall": "trim"},
+                ],
+            },
+            # The right end's lounge, and the wood boxes either side of it.
+            {
+                "span": ("end", C(27), "right"), "front": 77.6, "rows": 6, "rd": 3.8, "z0": 34.0, "rise": (1.75, 0.0), "kind": "dark", "seatW": 2.25,
+                "foot": 28.0, "wall": "fascia", "mats": ("slab", "riserL", "concreteL"), "aisles": [E(0), C(3)], "edge": [(77.6, C(27))],
+            },
+            {
+                "span": ("corner", C(27), C(47), "fr", "nr"), "front": 77.6, "rows": 4, "rd": 5.8, "z0": 33.4, "rise": (2.9, 0.0), "kind": "dark",
+                "foot": 28.0, "wall": "wood", "jut": None, "mats": ("concrete", "wood", "concrete"), "aisles": [C(37)], "handrails": False,
+            },
+            # The 200s: 17 rows along the middle of the far side, 15 round
+            # the corners and the ends, 10 in front of the near side's press
+            # box.
+            {
+                "span": ("ring",), "front": 101.3, "rows": 17, "rd": 2.745, "z0": 55.7, "rise": (1.875, 0.0), "kind": "upper",
+                "foot": 55.7, "mats": ("slab", "riserL", "concreteL"),
+                "aisles": [S(0), S(35), S(70), C(79.5), C(62), C(45), C(28.5), C(12), E(17)],
+                "gaps": [("end", C(14.5), "right")],
+                "short": [(("end", S(50)), 15), (("side", S(41), "near"), 10), (("side", S(26), "near"), 9)],
+                "ways": [
+                    {"at": [S(0), C(79.5), C(28.5)], "w": 8.0, "rows": (1, 8), "stairs": (-1, 1), "stairW": 3.6},
+                    {"at": [S(35), C(62), C(12)], "w": 9.6, "rows": (1, 8), "stairs": (-1,)},
+                    {"at": [S(70), C(45), E(17)], "w": 9.6, "rows": (1, 8), "stairs": (1,)},
+                ],
+                "pens": [
+                    {"from": S(40.2), "to": S(64.8), "rows": (1, 4), "wall": "trim", "doors": 2},
+                    {"from": C(59.2), "to": C(47.8), "rows": (1, 4), "wall": "trim", "doors": 2},
+                    {"from": C(9.2), "to": E(22.2), "rows": (1, 4), "wall": "trim", "doors": 2},
+                ],
+            },
+            # (The bar's front row of seats.)
+            {"span": ("end", C(13), "right"), "edge": [(101.3, C(13))], "front": 101.3, "rows": 1, "rd": 2.8, "z0": 55.7, "rise": (0.0, 0.0), "foot": 55.7, "wall": None, "kind": "upper", "aisles": [E(0), E(20)], "handrails": False},
+        ],
+        "rooms": [
+            # The founders' suites, a way through to the concourse at the
+            # top of each aisle.
+            {"span": ("side", C(58)), "D": (56.0, 68.0), "z": (11.5, 18.9), "every": 11.6, "rows": 1, "gaps": _CLE_THROUGH, "ends": "gold", "lights": 2},
+            # The ring of suites over the C and M sections.
+            {"span": ("end", C(62), "left"), "D": (101.6, 114.0), "z": (47.6, 54.6), "every": 11.5, "rows": 2, "step": 0.7, "mats": ("fascia", "fascia", "trim"), "floor": "concrete", "ceil": "fascia", "counter": False, "lights": 2, "lit": 0.35},
+            {"span": ("from", "fl", C(62), "fr", C(47)), "D": (101.6, 114.0), "z": (47.6, 54.6), "every": 12.5, "rows": 2, "step": 0.7, "mats": ("suiteCeil", "suiteWall", None), "gaps": _CLE_THROUGH, "ends": "gold", "lights": 2},
+            {"span": ("from", "nr", C(47), "nl", C(62)), "D": (101.6, 114.0), "z": (47.6, 54.6), "every": 12.5, "rows": 2, "step": 0.7, "mats": ("suiteCeil", "suiteWall", None), "gaps": _CLE_THROUGH, "ends": "gold", "lights": 2},
+            {"span": ("end", C(47), "right"), "D": (101.6, 120.0), "z": (45.8, 54.6), "every": 14.0, "rows": 1, "mats": ("woodLight", "suiteAccent", None), "lights": 3},
+        ],
+        "strips": [
+            # The first ribbon board, on the slab over the founders' suites.
+            {"span": ("side", C(58)), "mat": "ribbon", "pts": [(55.2, 19.1), (55.2, 20.9)]},
+            {"span": ("side", C(58)), "mat": "fascia", "pts": [(58.0, 18.8), (55.2, 18.8), (55.2, 19.1)]},
+            {"span": ("side", C(58)), "mat": "fascia", "pts": [(55.2, 20.9), (55.2, 21.1), (55.7, 21.1), (55.7, 19.5)]},
+            {"span": ("side", C(58)), "mat": "concrete", "pts": [(55.7, 19.5), (58.7, 19.5)]},
+            {"span": ("side", C(58)), "mat": "trim", "pts": [(56.0, 9.8), (56.0, 12.8), (56.4, 12.8)], "gaps": _CLE_THROUGH},
+            *(
+                {"span": ("at", S(v), 2.6), "mat": m, "pts": p}
+                for v in (0, 35, 70)
+                for m, p in (
+                    ("concreteL", [(56.0, 9.8), (56.0, 10.7), (57.2, 10.7), (57.2, 11.5), (66.0, 11.5)]),
+                    ("concourse", [(66.0, 11.5), (66.0, 18.9)]),
+                    ("concreteL", [(101.4, 42.9), (101.4, 44.5), (102.6, 44.5), (102.6, 46.1), (110.0, 46.1)]),
+                    ("concourse", [(110.0, 46.1), (110.0, 54.6)]),
+                )
+            ),
+            # The red wall behind the C and M sections, up to the suites.
+            {"span": ("ring",), "mat": "trim", "pts": [(101.42, 42.9), (101.42, 47.6), (101.8, 47.6)], "gaps": [("end", C(47), "right"), *_CLE_THROUGH]},
+            {"span": ("end", C(47), "right"), "mat": "fascia", "pts": [(100.6, 42.0), (100.6, 46.6), (101.8, 46.6)]},
+            # The second, all the way round.
+            {"span": ("ring",), "mat": "ribbon", "pts": [(99.9, 54.9), (99.9, 57.4)]},
+            {"span": ("ring",), "mat": "fascia", "pts": [(102.0, 54.6), (99.9, 54.6), (99.9, 54.9)]},
+            {"span": ("ring",), "mat": "fascia", "pts": [(99.9, 57.4), (99.9, 57.6), (100.4, 57.6), (100.4, 55.7)]},
+            {"span": ("ring",), "mat": "concrete", "pts": [(100.4, 55.7), (101.3, 55.7)]},
+            # Behind the 200s: a tan wall, a soffit out over the last rows.
+            {"span": ("from", "nl", S(50), "fl", S(50)), "mat": "plaster", "pts": [(142.7, _cle_z(15)), (142.7, 99.3)], "n": 2},
+            {"span": ("from", "fr", S(50), "fr", C(14.5)), "mat": "plaster", "pts": [(142.7, _cle_z(15)), (142.7, 99.3)], "n": 2},
+            {"span": ("from", "nr", C(14.5), "nr", S(50)), "mat": "plaster", "pts": [(142.7, _cle_z(15)), (142.7, 99.3)], "n": 2},
+            {"span": ("side", S(50), "far"), "mat": "plaster", "pts": [(148.1, _cle_z(17)), (148.1, 99.8)], "n": 2, "ends": None},
+            {"span": ("from", "nr", S(50), "nr", S(41)), "mat": "plaster", "pts": [(148.1, _cle_z(17)), (148.1, 99.8)]},
+            {"span": ("from", "nl", S(41), "nl", S(50)), "mat": "plaster", "pts": [(148.1, _cle_z(17)), (148.1, 99.8)]},
+            {"span": ("ring",), "mat": "concrete", "pts": [(149.0, 99.8), (118.5, 97.6)], "n": 3},
+            {"span": ("ring",), "mat": "concrete", "pts": [(118.5, 97.6), (118.5, 100.4)]},
+            {"span": ("ring",), "mat": "black", "pts": [(118.5, 100.4), (176.0, 131.9)]},
+            # The near side's press box: a tan front, a dark slot of windows.
+            {"span": ("side", S(24), "near"), "mat": "plaster", "pts": [(125.6, _cle_z(9)), (125.6, 98.4)], "n": 2},
+            {"span": ("side", S(20), "near"), "mat": "black", "pts": [(125.5, 79.5), (125.5, 82.0)]},
+            {"span": ("side", S(20), "near"), "mat": "black", "pts": [(125.5, 85.5), (125.5, 91.0)]},
+            # The right end's bar: its floor, the dark front under the pale
+            # wall, the counter.
+            {"span": ("end", C(14.5), "right"), "mat": "concrete", "pts": [(101.3, 55.7), (127.0, 55.7)], "n": 3},
+            {"span": ("end", C(14.5), "right"), "mat": "fascia", "pts": [(127.0, 55.7), (127.0, 65.0)]},
+            {"span": ("end", C(14.5), "right"), "mat": "panel", "pts": [(126.0, 65.0), (126.0, 98.2)], "n": 3},
+            {"span": ("end", E(20), "right"), "mat": "woodLight", "pts": [(114.0, 55.7), (114.0, 59.2)]},
+            {"span": ("end", E(20), "right"), "mat": "counterTop", "pts": [(114.0, 59.2), (116.5, 59.2)]},
+            {"span": ("end", E(16), "right"), "mat": "stepLight", "pts": [(126.9, 60.0), (126.9, 62.4)]},
+            *({"span": ("end", E(16), "right"), "mat": "mullion", "pts": [(125.9, z), (125.9, z + 0.35)]} for z in (68.0, 73.0, 78.0, 83.0, 88.0)),
+            # The corners' tunnels: the floor on in, the dark way under 104,
+            # 111, 117 and 124.
+            {"span": ("corner", C(10), C(72)), "mat": "tunnelFloor", "pts": [(17.6, 0.0), (36.0, 0.0)], "n": 3},
+            {"span": ("corner", C(36), C(50)), "mat": "black", "pts": [(35.4, 0.0), (35.4, 8.6)]},
+        ],
+        "posts": [
+            {"at": [C(79.5), C(62), C(45), C(28.5), C(12), E(17)], "D": 142.2, "z": (_cle_z(15) - 1.0, 99.0), "half": (1.3, 0.8), "mat": "cream", "only": ("fl", "nl")},
+            {"at": [C(79.5), C(62), C(45), C(28.5)], "D": 142.2, "z": (_cle_z(15) - 1.0, 99.0), "half": (1.3, 0.8), "mat": "cream", "only": ("fr", "nr")},
+            {"at": [S(0), S(35)], "D": 147.6, "z": (_cle_z(17) - 1.0, 99.6), "half": (1.3, 0.8), "mat": "cream", "only": ("fl", "fr")},
+            {"at": [E(v) for v in (0, 4, 8, 12, 16)], "D": 125.8, "z": (68.0, 88.35), "half": (0.18, 0.1), "mat": "mullion", "only": ("fr", "nr")},
+        ],
+        "walls": [
+            {"at": C(14.5), "only": ("fr", "nr"), "mat": "brick", "pts": [(101.3, 55.7), (143.0, 55.7), (143.0, _cle_z(15)), (104.0, 55.7)]},
+            {"at": C(14.5), "only": ("fr", "nr"), "mat": "plaster", "pts": [(126.0, 72.0), (143.0, 82.0), (143.0, 99.0), (126.0, 98.2)]},
+            {"at": S(41), "only": ("nl", "nr"), "mat": "plaster", "pts": [(128.8, _cle_z(10)), (148.1, _cle_z(17)), (148.1, 99.8), (128.8, 98.4)]},
+            {"at": S(50), "mat": "plaster", "pts": [(142.7, _cle_z(15)), (148.1, _cle_z(17)), (148.1, 99.8), (142.7, 99.3)]},
+        ],
+        "slants": [
+            {"from": (S(24), 125.6), "to": (S(41), 128.8), "z": (_cle_z(9), 98.4), "mat": "plaster", "only": ("nl", "nr")},
+        ],
+        "blocks": [
+            *_cle_floor_end(-1),
+            *_cle_floor_end(1),
+            # The far side: two rows behind each bench, a row of boxes fronted
+            # in pale panels between them.
+            {"at": (-5.3, -12.6), "face": 90, "w": 29.5, "rows": 2, "pitch": 2.45, "z0": 0.4, "rise": 0.5},
+            {"at": (99.3, -12.6), "face": 90, "w": 29.5, "rows": 2, "pitch": 2.45, "z0": 0.4, "rise": 0.5},
+            *({"at": (x, -12.2), "face": 90, "w": 7.0, "rows": 2, "pitch": 2.6, "z0": 0.4, "rise": 0.4, "panel": 2.8, "panelRows": 1} for x in (17.8, 25.8, 33.8, 41.6, 52.4, 60.2, 68.2, 76.2)),
+            # The near side: two rows behind the courtside one.
+            {"at": (47.0, 61.9), "face": 270, "w": 110.0, "rows": 2, "pitch": 2.75, "aisles": (-33.5, -17.7, 0.7, 19.5, 34.5), "aisleW": 3.0},
+        ],
+        "boxes": [
+            {"x": (-54.8, -47.8), "y": (-4.0, 54.0), "z": (0.0, 5.3), "mat": "woodDark"},
+            {"x": (141.8, 148.8), "y": (-4.0, 54.0), "z": (0.0, 5.3), "mat": "woodDark"},
+        ],
+    },
+}
+ARENAS["cleveland"] = CLEVELAND
+
+
 def arena_spec(key):
     if not key:
         return {}

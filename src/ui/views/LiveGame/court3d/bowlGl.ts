@@ -12,6 +12,7 @@ import {
 } from "./canvases.ts";
 import type { Camera } from "./camera.ts";
 import {
+	ARENA_BOWLS,
 	type Bowl,
 	BOWL_MATERIALS,
 	type BowlAnchors,
@@ -133,6 +134,7 @@ const ALBEDO: Partial<Record<BowlMaterial, string>> = {
 	woodLight: "#c1915a",
 	plaster: "#a8946f",
 	cream: "#c4ab82",
+	gold: "#c08a1c",
 };
 const TRIM = BOWL_MATERIALS.indexOf("trim");
 const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
@@ -355,6 +357,7 @@ uniform float uBright;
 uniform vec3 uSeat;
 uniform vec3 uSeatDark;
 uniform vec3 uBench;
+uniform vec4 uShell;
 out vec3 vLight;
 out vec3 vColor;
 ${AIR_AT}
@@ -374,6 +377,12 @@ void main() {
 	airTo(gl_Position.w);
 	vLight = aSeatL.rgb * aSeatL.rgb * uBright * aShade * ${SEAT_LIGHT.toFixed(2)};
 	vColor = kind == 4 ? uBench : kind == 3 ? uSeatDark : uSeat;
+	// (Its shell its own color, where it has one: all of the seat but the
+	// front of its back - the first of its faces, four corners each, in
+	// bowl.py's seat_faces.)
+	if (uShell.a > 0.5 && kind < 3 && gl_VertexID > 3) {
+		vColor = uShell.rgb;
+	}
 	vColor = mix(vec3(dot(vColor, vec3(0.2126, 0.7152, 0.0722))), vColor, ${SEAT_COLOR.toFixed(2)});
 }`;
 const SEAT_FRAG = `#version 300 es
@@ -1365,7 +1374,9 @@ const onto = (
 	const emit = new Float32Array(M * 3);
 	const glass = new Float32Array(M);
 	BOWL_MATERIALS.forEach((name, i) => {
-		const a = ALBEDO[name];
+		const a =
+			(bowl.key ? ARENA_BOWLS[bowl.key]?.colors?.[name] : undefined) ??
+			ALBEDO[name];
 		if (a) {
 			albedo.set(linear(a), i * 3);
 		}
@@ -1774,6 +1785,8 @@ export type BowlLook = {
 	seatDark?: string;
 	// (And its benches', where it has its own: see ArenaSpec.stands.)
 	benchColor?: string;
+	// (And its seats' shells': see ArenaSpec.stands.)
+	seatShell?: string;
 	trimColor?: string;
 	// How full it is now (see seatsAt).
 	full: number;
@@ -2440,6 +2453,10 @@ const paint = (
 		linear(look.seatDark ?? look.seatColor),
 	);
 	gl.uniform3fv(c.seats.u("uBench"), linear(look.benchColor ?? look.seatColor));
+	gl.uniform4fv(c.seats.u("uShell"), [
+		...linear(look.seatShell ?? look.seatColor),
+		look.seatShell && bowl.seatModel ? 1 : 0,
+	]);
 	gl.bindVertexArray(c.seatVao);
 	for (const { at, n, corners } of seats) {
 		pointFrom(gl, c.seatInst, at);
