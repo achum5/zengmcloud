@@ -64,7 +64,7 @@ import {
 } from "../poses.ts";
 import {
 	dribbleBeat,
-	handsOnFloor,
+	beatsOnFloor,
 	hash01,
 	type Sample,
 	STEP_MS as CUT_STEP_MS,
@@ -93,7 +93,6 @@ import {
 	pushOf,
 } from "../possession/movement.ts";
 import { finishFrom, finishOdds, pickFinish } from "../finishes.ts";
-import { isLefty } from "../lefty.ts";
 import { stage } from "./coach.ts";
 import {
 	catchedBy,
@@ -5026,12 +5025,8 @@ export const withFloor = (
 					(pid, key) => levelOf(rated.get(pid), [key]),
 					first.cut ? undefined : finishAt(first),
 				);
-				handsOnFloor(
-					tl,
-					ta,
-					first.release,
-					(pid) => levelOf(rated.get(pid), ["drb"]),
-					isLefty,
+				beatsOnFloor(tl, ta, first.release, (pid) =>
+					levelOf(rated.get(pid), ["drb"]),
 				);
 				played.push([ta, first.release]);
 			}
