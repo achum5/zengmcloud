@@ -110,6 +110,7 @@ import {
 	mixArm,
 	armTo,
 	bodyOf,
+	CATCH_SHOWN,
 	bounceAt,
 	landKneeOf,
 	strideHips,
@@ -2399,9 +2400,7 @@ const actAnimOf = (tl: CourtTimeline, pid: number, act: Act): AnimName =>
 						: "shootLeanR"
 					: shotWith(pid, act.arms)
 			: act.anim === "catch" && act.catchAt
-				? act.catchAt === "high"
-					? "catchHigh"
-					: "catchLow"
+				? CATCH_SHOWN[act.catchAt]
 				: act.anim === "pass" && act.outlet
 					? "passOutlet"
 					: act.anim === "board" && act.oneHand
@@ -2627,6 +2626,10 @@ const PASSES = new Set<AnimName>([
 	"passOutlet",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"passBehind",
 	"passNoLook",
 ]);
@@ -7410,7 +7413,12 @@ const comesIn = (tl: CourtTimeline, pid: number, t: number): number => {
 // settle: not still down where his run had them, the ball meeting them
 // halfway up.)
 const CATCH_ARMS_MS = 80;
-const CATCHES = new Set<AnimName>(["catch", "catchHigh", "catchLow"]);
+const CATCHES = new Set<AnimName>([
+	"catch",
+	"catchHigh",
+	"catchLow",
+	"catchSide",
+]);
 // (Behind his back, the move starts with his hand out in front where the
 // ball comes up into it, and sweeps it back from there: no time to hold it
 // where it was.)
@@ -12884,6 +12892,7 @@ const PIVOTS = new Set<AnimName>([
 	"catch",
 	"catchHigh",
 	"catchLow",
+	"catchSide",
 	"pass",
 	"passSnap",
 	"passBounce",
@@ -12892,6 +12901,10 @@ const PIVOTS = new Set<AnimName>([
 	"passOutlet",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"shotFake",
 	"shotFakeBig",
 	"jab",
@@ -13080,6 +13093,7 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"catch",
 	"catchHigh",
 	"catchLow",
+	"catchSide",
 	"pass",
 	"passSnap",
 	"passBounce",
@@ -13088,6 +13102,10 @@ const STRIDE_ACTS = new Set<AnimName>([
 	"passOutlet",
 	"passPush",
 	"passBouncePush",
+	"passSide",
+	"passBounceSide",
+	"passWide",
+	"passBounceWide",
 	"passBehind",
 	"passNoLook",
 	"reach",
