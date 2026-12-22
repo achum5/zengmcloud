@@ -10885,28 +10885,18 @@ const STRIDE_LEAST = 0.6;
 const STRIDE_OFF = (35 * Math.PI) / 180;
 // HOW A FOOT SWINGS: up off the floor and its heel up over its toes as men's
 // on film are, by how fast he goes and which way off the way he faces (see
-// moves/swing.ts) - worked out here, over one swing, from where he is as the
-// foot comes up and as it comes down.
+// moves/swing.ts) - over one swing: how far he goes by it (dx, dy), how long
+// it takes (ms) and the way he faces as it comes down.
 const SWUNG = { pace: 0, across: 0 };
 const swungAs = (
-	s: FootStep,
-	n: FootStep,
-	tr: Track,
-	turn: ((t: number) => number) | undefined,
+	dx: number,
+	dy: number,
+	ms: number,
+	yaw: number,
 ): typeof SWUNG => {
-	const T = Math.max(1, n.t0 - s.t1);
-	whereAt(tr, s.t1);
-	const x = wX;
-	const y = wY;
-	whereAt(tr, n.t0);
-	const dx = wX - x;
-	const dy = wY - y;
 	const d = Math.hypot(dx, dy);
-	SWUNG.pace = (d * 1000) / T;
-	SWUNG.across =
-		d < 0.05
-			? 1
-			: acrossOf(wrapAngle(Math.atan2(dy, dx) - (turn ? turn(n.t0) : n.yaw)));
+	SWUNG.pace = (d * 1000) / ms;
+	SWUNG.across = d < 0.05 ? 1 : acrossOf(wrapAngle(Math.atan2(dy, dx) - yaw));
 	return SWUNG;
 };
 // (No higher off the floor than this for every second it is up: a foot only
@@ -11012,11 +11002,19 @@ const footOn = (
 		let roll = i < 0 || !Number.isFinite(s.t1) ? 0 : clamp01(1 - left / over);
 		if (roll > 0) {
 			const n = mine[i + 1];
-			const as = n && swungAs(s, n, tr, turn);
-			roll *= rolledBy(
-				s.t1 - s.t0,
-				as && heelOver(as.pace, as.across, 0) / POINT,
-			);
+			let heel = 1;
+			if (n) {
+				const { x, y } = hipsInto(tr, s.t1, hipC0);
+				const to = hipsInto(tr, n.t0, hipC1);
+				const { pace, across } = swungAs(
+					to.x - x,
+					to.y - y,
+					Math.max(1, n.t0 - s.t1),
+					turn ? turn(n.t0) : n.yaw,
+				);
+				heel = heelOver(pace, across, 0) / POINT;
+			}
+			roll *= rolledBy(s.t1 - s.t0, heel);
 		}
 		// (Just down: where it came down from under him as he was then - as a
 		// foot coming down has it, see `land` below - his hips still let
@@ -11096,11 +11094,13 @@ const footOn = (
 	// not left out behind him the way he was going, his knee knocked in
 	// across him swinging it through, nor turned in on the way.)
 	let yaw = s.yaw + wrapAngle(n.yaw - s.yaw) * p;
+	let faces = n.yaw;
 	const off0 = { x: s.x - c0.x, y: s.y - c0.y };
 	const off1 = { x: n.x - c1.x, y: n.y - c1.y };
 	if (turn) {
 		const b0 = turn(s.t1);
 		const b1 = turn(n.t0);
+		faces = b1;
 		const b = turn(t);
 		const rel0 = wrapAngle(s.yaw - b0);
 		yaw = b + rel0 + wrapAngle(wrapAngle(n.yaw - b1) - rel0) * p;
@@ -11123,7 +11123,7 @@ const footOn = (
 			(round ? (k === "x" ? round.nx : round.ny) * out : 0)
 		);
 	};
-	const { pace, across } = swungAs(s, n, tr, turn);
+	const { pace, across } = swungAs(c1.x - c0.x, c1.y - c0.y, T, faces);
 	const heel = heelOver(pace, across, u) / POINT;
 	const heel0 = heelOver(pace, across, 0) / POINT;
 	const short = heel0 - rolledBy(s.t1 - s.t0, heel0);

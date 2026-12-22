@@ -226,8 +226,9 @@ describe("3D dribble: the hand on the ball, the other arm, his base", () => {
 		};
 		const plain = apart(0);
 		const wide = apart(1);
-		assert.isBelow(plain, 1.3, "anybody stood");
-		assert.isAbove(wide, 1.35, "a handler working his man");
+		// (Anybody stood: a foot and a half on film, 227 men.)
+		assert.closeTo(plain, 1.55, 0.15, "anybody stood");
+		assert.isAbove(wide, 1.75, "a handler working his man");
 		assert.isAbove(wide - plain, 0.25);
 		assert.isBelow(wide, 2, "not the splits");
 		// The ball goes down out past the wider feet, stood by his hip.
