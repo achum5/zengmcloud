@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1670,
+		date: "2026-12-21",
+		text: "3D games: the name under the player with the ball is now lettered like a TV broadcast, in place of the old pixel letters.",
+	},
+	{
 		n: 1669,
 		date: "2026-12-22",
 		text: "3D games have a new camera: TV. It sits up at midcourt like a real broadcast's, turns and zooms with the play, and shows the players bigger. Pick it under the gear > Camera > Spot. The stands also take less work to draw with every camera.",

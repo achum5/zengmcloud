@@ -155,7 +155,7 @@ import {
 	type Pt3,
 	type Side,
 } from "./geometry.ts";
-import { drawPixelText, pixelTextWidth } from "./pixelFont.ts";
+import { type NameTag, nameTag } from "./nameTag.ts";
 import { namedAt } from "./tagged.ts";
 import { chairsFor, type Chairs } from "./benchChairs.ts";
 import { isBreak, isFinal } from "./scoreBug.ts";
@@ -861,7 +861,7 @@ export type Frame = {
 	// The wall clock (ms), for what idles on its own time - the bench - rather
 	// than the game's, which races through a fast-forward and jumps at a cut.
 	now?: number;
-	// How many picture pixels to a pixel of the lettering drawn into it, so a
+	// A thirteenth of a name tag's height, in picture pixels, so a
 	// name reads at the same size on every screen.
 	textScale: number;
 	// How many picture pixels to a CSS pixel of the screen (about as much to
@@ -3650,10 +3650,10 @@ export const overlays = (
 				rect: [
 					tag.x,
 					Math.min(tag.y - 3 * f.textScale, tag.y),
-					tag.x + tag.total,
-					tag.y + tag.h,
+					tag.x + tag.plate.w,
+					tag.y + tag.plate.h,
 				],
-				draw: (ctx) => paintTag(ctx, tag, look, f.textScale),
+				draw: (ctx) => paintTag(ctx, tag, f.textScale),
 			});
 		}
 	}
@@ -4083,11 +4083,7 @@ const TAG_OVER = 7.6;
 type Tag = {
 	x: number;
 	y: number;
-	h: number;
-	total: number;
-	nw: number;
-	w: number;
-	pad: number;
+	plate: NameTag;
 	feet: { x: number; y: number };
 };
 const tagAt = (
@@ -4097,22 +4093,16 @@ const tagAt = (
 	scale: number,
 	clear: { x0: number; x1: number; y0: number }[] = [],
 ): Tag | undefined => {
-	const w = pixelTextWidth(look.name, scale);
-	if (w === 0) {
+	const plate = nameTag(look, 13 * scale);
+	if (!plate) {
 		return undefined;
 	}
-	// A broadcast's tag: his number in his team's colors, his name on a
-	// dark plate with the team's trim along its foot, and a notch up at him.
-	const num = look.jerseyNumber;
-	const nw = num ? pixelTextWidth(num, scale) + 6 * scale : 0;
-	const pad = 3 * scale;
-	const h = 13 * scale;
-	const total = nw + w + 2 * pad;
+	const { w, h } = plate;
 	const feet = project(cam, { x: st.x, y: st.y, z: 0 });
 	// Kept in the picture: at its edge, along from under him; down on the
 	// near sideline, up over his feet.
 	const x = Math.round(
-		Math.max(scale, Math.min(cam.viewW - total - scale, feet.x - total / 2)),
+		Math.max(scale, Math.min(cam.viewW - w - scale, feet.x - w / 2)),
 	);
 	const under = Math.round(
 		Math.min(feet.y + Math.max(5 * scale, 0.6 * feet.k), cam.viewH - h - scale),
@@ -4121,7 +4111,7 @@ const tagAt = (
 	const behind = clear.some(
 		(b) =>
 			x < b.x1 * cam.viewW &&
-			x + total > b.x0 * cam.viewW &&
+			x + w > b.x0 * cam.viewW &&
 			under + h > b.y0 * cam.viewH,
 	);
 	const y = behind
@@ -4132,14 +4122,13 @@ const tagAt = (
 				),
 			)
 		: under;
-	return { x, y, h, total, nw, w, pad, feet };
+	return { x, y, plate, feet };
 };
-const paintTag = (ctx: PicPen, tag: Tag, look: Look, scale: number) => {
-	const { x, y, h, total, nw, w, pad, feet } = tag;
-	const num = look.jerseyNumber;
-	ctx.fillStyle = "rgba(10, 10, 14, 0.82)";
-	// The notch, if there is room below him for it.
+const paintTag = (ctx: PicPen, tag: Tag, scale: number) => {
+	const { x, y, plate, feet } = tag;
+	// A notch up at him, if there is room below him for it.
 	if (y - 3 * scale >= feet.y) {
+		ctx.fillStyle = "rgba(10, 10, 14, 0.82)";
 		ctx.beginPath();
 		ctx.moveTo(Math.round(feet.x) - 3 * scale, y);
 		ctx.lineTo(Math.round(feet.x), y - 3 * scale);
@@ -4147,22 +4136,7 @@ const paintTag = (ctx: PicPen, tag: Tag, look: Look, scale: number) => {
 		ctx.closePath();
 		ctx.fill();
 	}
-	ctx.fillRect(x + nw, y, w + 2 * pad, h);
-	if (num) {
-		ctx.fillStyle = look.kit.jersey;
-		ctx.fillRect(x, y, nw, h);
-		drawPixelText(
-			ctx,
-			num,
-			x + 3 * scale,
-			y + 3 * scale,
-			look.kit.number,
-			scale,
-		);
-	}
-	ctx.fillStyle = look.kit.trim;
-	ctx.fillRect(x, y + h - scale, total, scale);
-	drawPixelText(ctx, look.name, x + nw + pad, y + 3 * scale, "#ffffff", scale);
+	ctx.drawImage(plate.pic, x, y);
 };
 
 // WHERE THE CAMERA LOOKS: mostly at the ball, pulled toward the middle of
