@@ -201,6 +201,8 @@ export type Settings = {
 	// How much the length of the pass counts in where the man throwing it is
 	// laid (mateRoom.ts PASS_LEN); 0: none.
 	passLen?: number;
+	// (And how much by how far from the rim NBA men threw one: throwFrom.ts.)
+	throwFrom?: number;
 	// (A man not to shoot it caught as far out as NBA ones were, where the
 	// planner has him in closer - catchWhere.ts; on if unsaid, 0 off.)
 	catchWhere?: number;
@@ -370,6 +372,16 @@ export type Settings = {
 	// USE_IN_W if unsaid, 0 off - between his draw less and more useInBand.)
 	useInW?: number;
 	useInBand?: number;
+	// (How hard he is kept to how far in NBA men went as a screen came -
+	// COME_IN_W if unsaid, 0 off - between his draw less and more comeInBand.)
+	comeInW?: number;
+	comeInBand?: number;
+	// (How many times as often as passScreen.ts has it a ball screen comes with
+	// a pass, settled as it is thrown - 1 if unsaid, 0 none.)
+	passScreen?: number;
+	// (Whether a planned ball screen is called off as the man it is for goes in
+	// - screenOff.ts: 1 if unsaid, 0 no.)
+	screenOff?: number;
 	// (How hard a screener is kept to coming to the ball screen planned as
 	// NBA ones came - screenCome.ts WALK_W if unsaid, 0 off - between his
 	// draw less and more walkBand, WALK_BAND if unsaid.)
