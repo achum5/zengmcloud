@@ -38,7 +38,7 @@ import { PerGame, putOn } from "./turns.ts";
 // drawn at once.
 //
 // HOW FINE: the coarsest of each that is still less than OFF_PX of the
-// picture off the finest where he is - 340 faces or 120 from the
+// picture off the finest where he is - 340 faces or 140 from the
 // broadcast's camera, 950 nearer. Those three are all a phone short of room
 // ever has (`base`: 0.4 MB to fetch, 1.5 MB on its card - where the
 // pictures of them it had till 2026-12-22 were 23 MB). The finer two, and
