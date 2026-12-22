@@ -12441,8 +12441,9 @@ const wayOf = (tr: Track, yaw: number, t: number): [number, number] => {
 // so nearly straight ahead or back that which foot leads is no way to tell,
 // not at all.)
 // How far ahead a foot goes for a turn of his hip (feet a radian, a typical
-// man down in his stance - his hips turned the two ways at once).
-const SLANT_REACH = 2.15;
+// man down in his stance - his hips turned the two ways at once): so much of
+// how high his legs stand his hips.
+const SLANT_REACH = 0.735 * bodyOf().hipH;
 // (Of a step out that far: how much goes ahead or back, as the turn of his
 // hip it takes, and how much less goes across.)
 const slantOf = (way: [number, number], d: number) => {
