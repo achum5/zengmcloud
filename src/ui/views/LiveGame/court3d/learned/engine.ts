@@ -6445,7 +6445,8 @@ export const playLearned = (
 			// no farther out of his place between his man, the ball and the rim
 			// 0.4 s on than his own share of NBA defenders were - not one with
 			// another man to go to (a shot, the open man of a rotation), nor
-			// one going back to his own for the pass to him.
+			// one going back to his own for the pass to him, nor one in a
+			// screen's coverage (his place is there).
 			const plW = cfg.placeW ?? PLACE_W;
 			let plOn = false;
 			let plX = 0;
@@ -6457,6 +6458,7 @@ export const playLearned = (
 				holder >= 0 &&
 				!shotOn &&
 				!rotating &&
+				cvK < 0 &&
 				i !== S.MU[t * 10 + holder]
 			) {
 				const own = S.MU[t * 10 + i]!;
