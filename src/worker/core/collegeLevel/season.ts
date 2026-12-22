@@ -316,7 +316,10 @@ export const startCollegeSeason = async () => {
 // night's news is dated to its own night (a date the pros don't play, like
 // Thanksgiving, goes with their next day, proDays.ts). Plays every night
 // through `lastNight`; returns the games still to come.
-const playCollegeNights = async (lastNight: number, fenceDay?: number) => {
+export const playCollegeNights = async (
+	lastNight: number,
+	fenceDay?: number,
+) => {
 	const t0 = performance.now();
 	const season = g.get("season");
 	const dated = collegeNightsDated(season);
@@ -583,7 +586,7 @@ export const playCollegeOnlyDay = async (
 
 // The college-only steps of a night, after its games (and its pro day's):
 // the Top 25 when a week's poll is due, bracketology, recruiting.
-const collegeNightTicks = async (night: number) => {
+export const collegeNightTicks = async (night: number) => {
 	await pollTick(night);
 	await bracketologyTick(night);
 	await recruitingTick(night);

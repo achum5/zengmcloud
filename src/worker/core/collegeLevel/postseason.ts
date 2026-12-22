@@ -39,6 +39,7 @@ import {
 
 export { bracketOrder, REGION_NAMES, REGION_ORDER, REGIONS_DOWN };
 import {
+	collegeMvpAwardName,
 	collegeRegionNames,
 	confTourneyName,
 	type CollegeEventWhen,
@@ -1507,11 +1508,6 @@ const pickMvp = async (row: CollegePlayoffSeries, championTid: number) => {
 	return best;
 };
 
-const awardName = (info: CollegePlayoffInfo) =>
-	info.kind === "ncaa"
-		? `${info.name} Most Outstanding Player`
-		: `${info.name} MVP`;
-
 const finishTournament = async (row: CollegePlayoffSeries) => {
 	const info = row.college;
 	const season = info.season;
@@ -1533,10 +1529,10 @@ const finishTournament = async (row: CollegePlayoffSeries) => {
 	info.mvp = { pid: best.pid, name: best.name, tid: championTid };
 	const p = await idb.cache.players.get(best.pid);
 	if (p) {
-		p.awards.push({ season, type: awardName(info) });
+		p.awards.push({ season, type: collegeMvpAwardName(info) });
 		await idb.cache.players.put(p);
 		// (The news, as the pros' Finals MVP.)
-		await logAward(p, champion, awardName(info), {
+		await logAward(p, champion, collegeMvpAwardName(info), {
 			score: info.kind === "ncaa" ? 20 : info.kind === "event" ? 0 : 10,
 		});
 	}

@@ -141,10 +141,7 @@ export type View<Name extends ViewsKeys> = Exclude<
 >;
 
 export type AchievementWhen =
-	| "afterAwards"
-	| "afterFired"
-	| "afterPlayoffs"
-	| "afterRegularSeason";
+	"afterAwards" | "afterFired" | "afterPlayoffs" | "afterRegularSeason";
 
 export type Achievement = {
 	slug: string;
@@ -1985,8 +1982,7 @@ export type GameAttributesLeagueWithHistory = Omit<
 };
 
 export type GameAttributes =
-	| GameAttributesNonLeague
-	| GameAttributesLeagueWithHistory;
+	GameAttributesNonLeague | GameAttributesLeagueWithHistory;
 
 export type GameAttributeKey = keyof GameAttributesLeague;
 
@@ -2341,14 +2337,6 @@ export type SyncedAutoPlay = {
 // heartbeats the cursor; on a follower it seeks playback to `cursor` so it stays
 // in lockstep with the simmer. Undefined when no broadcast - including once a
 // follower has left one that is still running.
-export type MpLiveWatcher = {
-	tid: number;
-	abbrev: string;
-	name: string;
-	imgURL?: string;
-	imgURLSmall?: string;
-};
-
 export type MpLiveBroadcast = {
 	active: boolean;
 	gid: number;
@@ -2747,9 +2735,9 @@ export type LocalStateUI = {
 		| undefined;
 	// Live game chat for the broadcast currently being watched.
 	mpLiveChat: LiveGameChatMessage[];
-	// The teams whose devices are watching this device's live sim right now
-	// (see liveWatchers.ts). Empty when not broadcasting or nobody is.
-	mpLiveWatchers: MpLiveWatcher[];
+	// By gid, the teams whose devices have that live game on screen right now,
+	// this one's among them (see liveWatchers.ts).
+	mpLiveWatchers: Record<number, number[]>;
 	// Ready-up state (undefined outside a synced gated stage). Drives the header
 	// ready control; gated steps only advance once every user team is ready.
 	mpPhaseReady: MpPhaseReady | undefined;
@@ -3359,10 +3347,7 @@ export type PlayerSalaryRow = {
 
 // Rating keys from all sports, like RATINGS
 export type PlayerRatingKey =
-	| RatingKeyBaseball
-	| RatingKeyBasketball
-	| RatingKeyFootball
-	| RatingKeyHockey;
+	RatingKeyBaseball | RatingKeyBasketball | RatingKeyFootball | RatingKeyHockey;
 
 type PlayerRatingsPlus = Record<PlayerRatingKey, number> & {
 	abbrev: string;
@@ -3512,6 +3497,11 @@ export type LiveShown = {
 	>(
 		row: S,
 	) => S | undefined;
+	// A college season's awards without the MVP of a tournament whose final is
+	// one of them.
+	awards: (row: Awards) => Awards;
+	// The Top 25 polls that were out before them.
+	schoolPolls: (polls: SchoolPolls | undefined) => SchoolPolls | undefined;
 	// News stories that don't give one of these games away: the game's own
 	// stories, a series it ended, an injury picked up in it.
 	events: <
@@ -4622,12 +4612,7 @@ export type CourtImageSlot =
 // end, the next the right), the arm of each basket by the glass, the
 // baskets' pads.
 export type ArenaAdSpot =
-	| "table"
-	| "basket"
-	| "ribbon"
-	| "plate"
-	| "arm"
-	| "pad";
+	"table" | "basket" | "ribbon" | "plate" | "arm" | "pad";
 export type ArenaAdStyle = {
 	text?: string;
 	sub?: string;
@@ -4648,12 +4633,7 @@ export type CourtStyle = {
 	floorLines?: "picture";
 	floor?: string; // hardwood tone (hex)
 	floorPattern?:
-		| "hardwood"
-		| "parquet"
-		| "herringbone"
-		| "diagonal"
-		| "chevron"
-		| "solid";
+		"hardwood" | "parquet" | "herringbone" | "diagonal" | "chevron" | "solid";
 	lines?: string; // court line color (hex)
 	// Lines a color of their own (hex) - see courtInks.ts.
 	lineColors?: Partial<Record<CourtLineName, string>>;
@@ -4989,10 +4969,7 @@ export type NationalBroadcast = {
 // THE NBA CALENDAR'S SPECIAL NIGHTS for national TV: opening night, Christmas,
 // MLK Day and Rivals Week (the Tuesday to Saturday after MLK Day).
 export type NationalSlate =
-	| "openingNight"
-	| "christmas"
-	| "mlkDay"
-	| "rivalsWeek";
+	"openingNight" | "christmas" | "mlkDay" | "rivalsWeek";
 // A game's national network as its preview shows it: the name, and the
 // logos ready to show (if it has them).
 export type NationalTag = { network: string; logo?: string; logoDark?: string };
@@ -6071,8 +6048,7 @@ export type RealDraftRatings = (typeof REAL_DRAFT_RATINGS)[number];
 
 // Either one mode, or a weighted mixture of several
 export type RealDraftRatingsSetting =
-	| RealDraftRatings
-	| Record<RealDraftRatings, number>;
+	RealDraftRatings | Record<RealDraftRatings, number>;
 
 export type GetLeagueOptionsReal = {
 	type: "real";

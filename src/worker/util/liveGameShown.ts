@@ -34,7 +34,9 @@ import {
 	type RecordDelta,
 } from "./liveGameGate.ts";
 import { processPlayerStats } from "./processPlayerStats.ts";
-import { isCollegeGid, isSchoolTid } from "../../common/college.ts";
+import { isCollegeGid, isSchoolTid, sidOfTid } from "../../common/college.ts";
+import { collegeMvpAwardName } from "../../common/collegeTourneyNames.ts";
+import { NATIONAL_AWARDS } from "../core/collegeLevel/awardNames.ts";
 import { lastCollegeGameDay } from "../core/collegeLevel/read.ts";
 import { liveEventMark } from "./liveSpoilers.ts";
 import { shownAdvStats, withShownAdvStats } from "./liveAdvStats.ts";
@@ -44,11 +46,16 @@ import getWinner from "../../common/getWinner.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import type { CollegePlayoffSeries } from "../../common/collegePlayoffSeries.ts";
-import type { SchoolSeason } from "../../common/collegeTypes.ts";
+import {
+	pollWeekRanks,
+	type SchoolPolls,
+	type SchoolSeason,
+} from "../../common/collegeTypes.ts";
 import type {
 	Game,
 	HeadToHead,
 	LiveShown,
+	Player,
 	PlayerInjury,
 	PlayoffSeries,
 } from "../../common/types.ts";
@@ -159,8 +166,7 @@ const lastTenAndStreak = (
 // playing through one). Undefined for a line without one (old box scores).
 export const tipOffInjury = (box: Box): PlayerInjury | undefined => {
 	const injury = box.injury as
-		| (PlayerInjury & { newThisGame?: boolean })
-		| undefined;
+		(PlayerInjury & { newThisGame?: boolean }) | undefined;
 	if (!injury || typeof injury.gamesRemaining !== "number") {
 		return;
 	}
@@ -267,6 +273,7 @@ type SchoolRow = Partial<
 		| "confTourneyWon"
 		| "eventWon"
 		| "playoffRoundsWon"
+		| "rank"
 		| "secondRoundsWon"
 		| "secondSeed"
 		| "seed"
@@ -357,6 +364,7 @@ export const buildLiveShown = ({
 	lastCountedDay,
 	playoffSeries,
 	collegeTourneys = [],
+	schoolPolls,
 	phase,
 	eventCutoffs,
 }: {
@@ -377,6 +385,8 @@ export const buildLiveShown = ({
 	playoffSeries: Pick<PlayoffSeries, "series" | "playIns"> | undefined;
 	// The season's college tournaments, when one of the schools' is hidden.
 	collegeTourneys?: readonly CollegePlayoffSeries[];
+	// Its Top 25 polls.
+	schoolPolls?: SchoolPolls;
 	// The phase one of them tipped off in, when its tip-off moved the league's
 	// on (LiveGate's): the season's end is not to be seen yet.
 	phase?: LiveGate["phase"];
@@ -526,16 +536,74 @@ export const buildLiveShown = ({
 		return best;
 	};
 
+	const playoffSeriesShown: LiveShown["playoffSeries"] = (row) =>
+		unplayPlayoffSeries(row, {
+			games: new Map(games.map((game) => [game.gid, game])),
+			phase,
+		});
+
 	const schoolUndo = schoolRowGoingIn(
 		games.filter((game) => isCollegeGid(game.gid)),
 		collegeTourneys,
 	);
+
+	// The college tournaments whose champion a hidden game decided.
+	const undecided = collegeTourneys.filter((row) => {
+		const { champion } = row.college;
+		return (
+			champion !== undefined &&
+			playoffSeriesShown(row)?.college.champion === undefined
+		);
+	});
+	const awards: LiveShown["awards"] = (row) =>
+		row.season === season && undecided.length > 0
+			? {
+					...row,
+					awards: row.awards.filter(
+						(award) =>
+							!undecided.some(
+								({ college: { cid, kind } }) =>
+									(kind === "ncaa" &&
+										award.shortName === NATIONAL_AWARDS.mop.shortName) ||
+									(kind === "confTourney" &&
+										award.shortName === NATIONAL_AWARDS.ctmvp.shortName &&
+										award.group?.type === "conf" &&
+										award.group.cid === cid),
+							),
+					),
+				}
+			: row;
+
+	// (A poll goes by the results through its day.)
+	const firstCollegeDay = Math.min(
+		...games.flatMap((game) =>
+			isCollegeGid(game.gid) && game.day !== undefined ? [game.day] : [],
+		),
+	);
+	const schoolPollsShown: LiveShown["schoolPolls"] = (polls) =>
+		polls?.season === season &&
+		polls.weeks.some((w) => w.day >= firstCollegeDay)
+			? {
+					...polls,
+					weeks: polls.weeks.filter((w) => w.day < firstCollegeDay),
+				}
+			: polls;
+	const pollsGoingIn = schoolPollsShown(schoolPolls);
+	const ranksGoingIn =
+		pollsGoingIn !== schoolPolls && pollsGoingIn!.weeks.length > 0
+			? pollWeekRanks(pollsGoingIn!.weeks.at(-1)!)
+			: undefined;
 
 	const teamSeason: LiveShown["teamSeason"] = (ts) => {
 		if (ts.season !== season) {
 			return ts;
 		}
 		const undo = isSchoolTid(ts.tid) ? schoolUndo(ts.tid) : [];
+		if (ranksGoingIn && isSchoolTid(ts.tid)) {
+			undo.push((row) => {
+				row.rank = ranksGoingIn.get(sidOfTid(ts.tid));
+			});
+		}
 		const record = recordByTid.get(ts.tid);
 		const home = homeByTid.get(ts.tid);
 		// (In the playoffs or not isn't known till the season's last games are
@@ -679,8 +747,7 @@ export const buildLiveShown = ({
 			// Minutes he was available for count for everybody healthy at tip-off
 			// and still healthy at the end, played or not (writePlayerStats).
 			const injury = box.injury as
-				| (PlayerInjury & { newThisGame?: boolean })
-				| undefined;
+				(PlayerInjury & { newThisGame?: boolean }) | undefined;
 			const ownTeam = game.teams[0].tid === tid ? game.teams[0] : game.teams[1];
 			const minAvailable =
 				!injury?.newThisGame &&
@@ -754,8 +821,7 @@ export const buildLiveShown = ({
 		// what he had at tip-off).
 		for (const { box } of sides) {
 			const injury = box.injury as
-				| (PlayerInjury & { newThisGame?: boolean })
-				| undefined;
+				(PlayerInjury & { newThisGame?: boolean }) | undefined;
 			if (!injury?.newThisGame) {
 				continue;
 			}
@@ -774,8 +840,7 @@ export const buildLiveShown = ({
 					: { type: "Healthy", gamesRemaining: 0 };
 			}
 			const injuries = out.injuries as
-				| { season: number; type: string }[]
-				| undefined;
+				{ season: number; type: string }[] | undefined;
 			const lastInjury = injuries?.at(-1);
 			if (
 				injuries &&
@@ -876,8 +941,6 @@ export const buildLiveShown = ({
 		games: new Map(games.map((game) => [game.gid, game])),
 		phase,
 	};
-	const playoffSeriesShown: LiveShown["playoffSeries"] = (row) =>
-		unplayPlayoffSeries(row, gate);
 	const events: LiveShown["events"] = (list) => {
 		// The newest story of each injury picked up in one (its text names it;
 		// an older one of the same kind is from before).
@@ -912,7 +975,24 @@ export const buildLiveShown = ({
 	// the season with.
 	const seasonEnded = phase === PHASE.PLAYOFFS;
 	const player: LiveShown["player"] = (p) => {
-		const shown = playerFromGames(p);
+		let shown = playerFromGames(p);
+		// (A tournament's MVP, on the player himself: finishTournament.)
+		const mvpOf = undecided.filter((row) => row.college.mvp?.pid === p.pid);
+		const own = (shown as { awards?: Player["awards"] }).awards;
+		if (mvpOf.length > 0 && own) {
+			const types = new Set<string>(
+				mvpOf.map((row) => collegeMvpAwardName(row.college)),
+			);
+			shown = {
+				...shown,
+				awards: own.filter(
+					(award) =>
+						award.season !== season ||
+						award.type === undefined ||
+						!types.has(award.type),
+				),
+			};
+		}
 		if (!seasonEnded) {
 			return shown;
 		}
@@ -925,6 +1005,8 @@ export const buildLiveShown = ({
 		teamStats,
 		headToHead,
 		playoffSeries: playoffSeriesShown,
+		awards,
+		schoolPolls: schoolPollsShown,
 		events,
 		hides,
 		seasonEnd: seasonEnded,
@@ -1013,6 +1095,7 @@ const readLiveShown = async (
 				theirs.size > 0
 					? await idb.merged.playoffSeries.getCollege(season)
 					: undefined,
+			schoolPolls: theirs.size > 0 ? g.get("schoolPolls") : undefined,
 			phase: gate.phase,
 			eventCutoffs: await liveEventCutoffs(gate),
 		});

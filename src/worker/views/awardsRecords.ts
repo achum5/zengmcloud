@@ -11,6 +11,7 @@ import {
 } from "../../common/awards.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { player } from "../core/index.ts";
+import { getLiveShown } from "../util/liveGameShown.ts";
 import { g } from "../util/index.ts";
 import {
 	collegeAwardTypeName,
@@ -193,10 +194,14 @@ export default defineView({
 	keepPrevOutput,
 	load: async ({ inputs, updateEvents, prevInputs, prevOutput }) => {
 		const college = inputs.college;
+		// (The college title game still being played live: no champion yet.)
+		const liveShown = college ? await getLiveShown() : undefined;
 		let awardTypes: AwardType[];
 		if (!prevOutput.awardTypes || prevInputs?.college !== college) {
 			const awards = college
-				? await idb.merged.awards.getAllCollege()
+				? (await idb.merged.awards.getAllCollege()).map((row) =>
+						liveShown ? liveShown.awards(row) : row,
+					)
 				: await idb.merged.awards.getAll();
 			awards.reverse();
 			awardTypes = [];
@@ -257,10 +262,14 @@ export default defineView({
 			let abbrevs;
 			let collegeAwards: ((p: Player) => PlayerAward[]) | undefined;
 			if (college) {
-				const schoolSeasons = await getAllSchoolSeasons();
+				const schoolSeasons = (await getAllSchoolSeasons()).map((ss) =>
+					liveShown ? liveShown.teamSeason(ss) : ss,
+				);
 				abbrevs = player.abbrevsFromTeamSeasons(schoolSeasons);
 				const byPid = collegeAwardsByPid(
-					await idb.merged.awards.getAllCollege(),
+					(await idb.merged.awards.getAllCollege()).map((row) =>
+						liveShown ? liveShown.awards(row) : row,
+					),
 				);
 				const titles = new Set(
 					schoolSeasons

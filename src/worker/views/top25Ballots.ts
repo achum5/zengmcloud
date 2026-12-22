@@ -1,3 +1,4 @@
+import { schoolPollsShown } from "../core/collegeLevel/ranks.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { g } from "../util/index.ts";
@@ -36,7 +37,8 @@ const updateTop25Ballots = async ({
 		return;
 	}
 	const season = g.get("season");
-	const polls = g.get("schoolPolls");
+	const liveShown = await getLiveShown();
+	const polls = schoolPollsShown(liveShown);
 	const weeks = polls?.season === season ? polls.weeks : [];
 	const index = pollWeekIndex(weeks, inputs.week);
 	const week = weeks[index];
@@ -62,7 +64,7 @@ const updateTop25Ballots = async ({
 
 	// Every school on a ballot, best in the poll first: the dropdown's, and
 	// the grid's names and logos.
-	const schools = await getSchoolTeams(season, await getLiveShown());
+	const schools = await getSchoolTeams(season, liveShown);
 	const ranks = week ? pollWeekRanks(week) : new Map<number, number>();
 	const pointsBySid = new Map<number, number>([
 		...(week?.sids ?? []).map(

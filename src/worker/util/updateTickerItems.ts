@@ -97,7 +97,7 @@ const loadTeamMarks = async () => {
 		);
 		// (And the schools', with their Top 25 rank.)
 		if (collegeSideOn()) {
-			const ranks = schoolRanksNow();
+			const ranks = schoolRanksNow(await getLiveShown());
 			for (const s of await idb.cache.schools.getAll()) {
 				markByTid.set(schoolTid(s.sid), {
 					logo: s.imgURLSmall ?? schoolLogo(s),
@@ -163,7 +163,7 @@ const recentGames = async (
 		if (watch && games.length === 0 && watch.tids.size > 0) {
 			games = await nightOf(await lastWatchedNight(season, watch));
 		}
-		const ranks = schoolRanksNow();
+		const ranks = schoolRanksNow(await getLiveShown());
 		return orderCollegeGames(shownSchoolSid(), ranks)(games, (game) => [
 			sidOfTid(game.teams[0].tid),
 			sidOfTid(game.teams[1].tid),
@@ -527,7 +527,10 @@ const upcomingGames = async (
 		for (const game of schedule) {
 			nextDay = Math.min(nextDay, game.day);
 		}
-		return orderCollegeGames(shownSchoolSid(), schoolRanksNow())(
+		return orderCollegeGames(
+			shownSchoolSid(),
+			schoolRanksNow(await getLiveShown()),
+		)(
 			schedule.filter((game) => game.day === nextDay),
 			(game) => [sidOfTid(game.homeTid), sidOfTid(game.awayTid)],
 		);

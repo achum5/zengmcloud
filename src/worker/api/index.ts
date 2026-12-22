@@ -186,6 +186,7 @@ import {
 	publishAutoPlayState,
 	publishLotteryRevealState,
 	refreshSyncUIState,
+	setGamesOnScreen,
 	setPageAway,
 	syncNudge,
 	setAllLiveOpen,
@@ -295,6 +296,8 @@ import { latestHeadlines, newsPage } from "../views/news.ts";
 import { nationalBroadcastOf } from "../views/nationalBroadcast.ts";
 import { setTips } from "../core/season/setTips.ts";
 import { nightlyRecap } from "../util/nightlyRecap.ts";
+import { getLiveGate } from "../util/liveGameGate.ts";
+import { shownCollegeDay } from "../core/collegeLevel/proDays.ts";
 import {
 	collegeBroadcastOf,
 	collegeBugLine,
@@ -846,6 +849,11 @@ const cancelContractNegotiation = async (pid: number) => {
 // (core/sync/pageVisibility.ts).
 const setSyncPageAway = async (away: boolean, conditions: Conditions) => {
 	setPageAway(away, conditions.hostID);
+};
+
+// The live games a page has on screen (core/sync/liveWatchers.ts).
+const gamesOnScreen = async (gids: number[], conditions: Conditions) => {
+	setGamesOnScreen(gids, conditions.hostID);
 };
 
 const checkAccount2 = (param: unknown, conditions: Conditions) =>
@@ -8903,6 +8911,26 @@ const getLiveGameChat = async (gid: number) => {
 
 // Cheap existence check for a saved replay (used to decide whether to show the
 // "Watch replay" button) - avoids loading the whole play-by-play payload.
+// The night a game's story is told in (nightlyRecap.ts), if it still has one:
+// a night let go keeps only its plays of the year, no story.
+const gameStoryNight = async (
+	gid: number,
+): Promise<{ season: number; day: number; college: boolean } | undefined> => {
+	if (__SPORT !== "basketball") {
+		return undefined;
+	}
+	const row = await idb.cache.recapReels.get(gid);
+	if (!row || row.year || (await getLiveGate())?.hidden.has(gid)) {
+		return undefined;
+	}
+	const college = isCollegeGid(gid);
+	return {
+		season: row.season,
+		day: college ? shownCollegeDay(row.season, row.day) : row.day,
+		college,
+	};
+};
+
 const hasLiveGameReplay = async (gid: number) => {
 	if (typeof gid !== "number" || Number.isNaN(gid)) {
 		return false;
@@ -9281,6 +9309,7 @@ const api = {
 		getSeasonReview,
 		getTeamColorsUI,
 		getAllTeamColorsUI,
+		gameStoryNight,
 		hasLiveGameReplay,
 		getDraftClock,
 		getHeadlineScene,
@@ -9383,6 +9412,7 @@ const api = {
 		realtimeUpdate,
 		refreshSyncUIState,
 		setSyncPageAway,
+		gamesOnScreen,
 		syncNudge,
 		regenerateDraftClass,
 		regenerateSchedule,

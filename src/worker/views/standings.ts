@@ -1,5 +1,5 @@
+import { schoolRanks } from "./schedule.ts";
 import { confsByName } from "../../common/confs.ts";
-import { pollWeekRanks } from "../../common/collegeTypes.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
@@ -96,28 +96,6 @@ export const getMaxPlayoffSeed = async (
 		maxPlayoffSeed,
 		maxPlayoffSeedNoPlayIn,
 	};
-};
-
-// The Top 25 rank of each school (by tid): the latest poll this season, or
-// the final one kept on its season row.
-const schoolRanks = (
-	season: number,
-	schoolRows: { tid: number; rank?: number }[],
-) => {
-	const ranks = new Map<number, number>();
-	const polls = g.get("schoolPolls");
-	if (polls?.season === season && polls.weeks.length > 0) {
-		for (const [sid, rank] of pollWeekRanks(polls.weeks.at(-1)!)) {
-			ranks.set(schoolTid(sid), rank);
-		}
-	} else {
-		for (const ts of schoolRows) {
-			if (ts.rank !== undefined) {
-				ranks.set(ts.tid, ts.rank);
-			}
-		}
-	}
-	return ranks;
 };
 
 export default defineView({
@@ -282,7 +260,7 @@ export default defineView({
 			const liveShown =
 				inputs.season === g.get("season") ? await getLiveShown() : undefined;
 			const top25Ranks: Map<number, number> = college
-				? schoolRanks(inputs.season, schoolRows)
+				? schoolRanks(inputs.season, schoolRows, liveShown)
 				: new Map();
 			const teams = (
 				await team.getFormattedAll({

@@ -13,6 +13,7 @@ import { helpers } from "../util/helpers.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { BoxScore } from "./BoxScore.tsx";
+import { GameStoryButton } from "./GameStoryButton.tsx";
 import { GameCharts } from "./GameCharts.basketball.tsx";
 import { range } from "../../common/utils.ts";
 import { siteLine } from "../../common/collegeSites.ts";
@@ -1362,7 +1363,10 @@ export const BoxScoreWrapper = ({
 		!boxScore.exhibition &&
 		typeof boxScore.gid === "number" &&
 		boxScore.gid >= 0 ? (
-			<WatchReplayButton gid={boxScore.gid} />
+			<div className="d-inline-flex flex-wrap justify-content-center gap-2">
+				<WatchReplayButton gid={boxScore.gid} />
+				<GameStoryButton gid={boxScore.gid} />
+			</div>
 		) : null;
 
 	if (tablesOnly) {

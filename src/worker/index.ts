@@ -187,6 +187,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// The picture on today's page, up or stopped, and its game: this device's
 	// own note, and a read.
 	"setAllLiveOpen",
+	// Which live games are on screen, for who is watching each: a cloud-only
+	// note, like the chat.
+	"gamesOnScreen",
 	"followedLiveGame",
 	"hopLiveGame",
 	// The answer to "Watch PHO @ DAL live?" - this device's own record, like
@@ -234,6 +237,7 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"validatePointsFormula",
 	// The Nightly Recap's reads, fired as its page shows.
 	"getNightlyRecap",
+	"gameStoryNight",
 	"getRecapFeed",
 	"getBornLoc",
 	"getDiamondInfo",

@@ -16,6 +16,31 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1846,
+		date: "2026-12-22",
+		text: "3D games: players' shorts stay whole. Their legs no longer show through them or tear holes in them as they run, cut and slide.",
+	},
+	{
+		n: 1845,
+		date: "2026-12-22",
+		text: "A live college national title game no longer gives away its champion. The title, the Most Outstanding Player, the season's awards pages, the news about them and the final Top 25 come out when it ends.",
+	},
+	{
+		n: 1844,
+		date: "2026-12-22",
+		text: "The row of live games at the top no longer has the Sportsbook's money icons. They're still on the Daily Schedule's games.",
+	},
+	{
+		n: 1843,
+		date: "2026-12-22",
+		text: "See who's watching: every live game in a shared league has an eye with the logo of each team whose device has it on right now, yours included. It's in each box of Today's Games, on the live game cards, and in the corner of the picture while you watch, full size too.",
+	},
+	{
+		n: 1842,
+		date: "2026-12-22",
+		text: "A finished game's page has a Story button by its score, next to the replay's play button. It opens the Nightly Recap at that game, and it's there whenever the game has a story, replay or not.",
+	},
+	{
 		n: 1841,
 		date: "2026-12-22",
 		text: "Late possessions in 3D games look like the NBA's. With the last shot of a quarter to play for, one man keeps the ball out top while everybody else spreads out, and they go with a few seconds left. A man about to be fouled on purpose runs away from it instead of standing there waiting. And teams push the ball up the floor when they're in a hurry and walk it up when they have time.",

@@ -1,3 +1,4 @@
+import { schoolPollsShown } from "../core/collegeLevel/ranks.ts";
 import {
 	getCollegeGamesOnDay,
 	getSchoolGames,
@@ -689,7 +690,7 @@ export const newsFeed = async ({
 	const nightList: Night[] = [...gamesByDay.entries()].map(([day, list]) =>
 		college ? nightOf(day) : { day, date: list[0]!.date },
 	);
-	const polls = college ? g.get("schoolPolls") : undefined;
+	const polls = college ? schoolPollsShown(liveShown) : undefined;
 	if (polls?.season === season) {
 		for (const { day } of polls.weeks) {
 			nightList.push(nightOf(day));
