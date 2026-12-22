@@ -1,0 +1,49 @@
+# The phone 3D line (tools/court3d-memory/budget.ts gate), run on GitHub's own
+# machine a few times over for a branch, nothing deployed: what it holds
+# there kept as files. Never fails.
+name: Phone 3D memory
+
+on:
+  push:
+    branches: [claude/project-thread-gy4gzf]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-memory-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    env:
+      SPORT: basketball
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          cache: true
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24.x"
+      - run: pnpm install
+      - run: node --run build > /tmp/build.log 2>&1 || true
+      - run: |
+          pnpm exec playwright install --with-deps webkit
+          node tools/preview.ts > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
+          node tools/court3d-memory/budget.ts gate --out /tmp/gate/run.json > /tmp/gate.txt 2>&1 || true
+          mkdir -p /tmp/gate; cp /tmp/gate.txt /tmp/build.log /tmp/preview.log /tmp/gate/ || true
+          tail -20 /tmp/gate.txt
+          free -g; lscpu | head -20
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gate-${{ matrix.run }}
+          path: /tmp/gate
