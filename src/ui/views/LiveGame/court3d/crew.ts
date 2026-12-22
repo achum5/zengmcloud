@@ -132,7 +132,14 @@ export const faceFor = (
 			gender: female ? "female" : "male",
 			...(race ? { race } : {}),
 		});
-		return { ...face, accessories: { ...face.accessories, id: "none" } };
+		return {
+			...face,
+			accessories: { ...face.accessories, id: "none" },
+			// (A broken nose's mask is a player's.)
+			...(face.glasses.id === "facemask" && {
+				glasses: { ...face.glasses, id: "none" },
+			}),
+		};
 	} finally {
 		Math.random = real;
 	}

@@ -81,6 +81,7 @@ describe("3D crew", () => {
 		for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
 			for (const m of crewFor(seed, AWAY, HOME)) {
 				assert.strictEqual(m.face.accessories.id, "none", m.role);
+				assert.notStrictEqual(m.face.glasses.id, "facemask", m.role);
 			}
 		}
 		assert.isAbove(count(a, "photo"), 3);

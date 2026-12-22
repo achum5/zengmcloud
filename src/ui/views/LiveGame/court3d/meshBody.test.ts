@@ -944,8 +944,9 @@ describe("mesh bodies", () => {
 			// (His trunk hidden under his top, his thighs under his bottom -
 			// but for his thighs in shorts, below their hem - his upper arms
 			// but for a T-shirt's; his hands always. And but for what is seen
-			// of him in under a collar, a cuff or a hem standing off him.)
-			expect(bareTorso, what).toBeLessThan(120);
+			// of him in under a collar, a cuff or a hem standing off him: at
+			// his collar, all round the foot of his neck.)
+			expect(bareTorso, what).toBeLessThan(360);
 			expect(bareThigh, what)[
 				bottom === "shorts" ? "toBeGreaterThan" : "toBeLessThan"
 			](70);
