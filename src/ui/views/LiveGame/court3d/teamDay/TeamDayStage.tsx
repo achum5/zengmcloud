@@ -17,6 +17,7 @@ import { menAhead } from "../gpu/men.ts";
 import { logoPicture } from "../logoPicture.ts";
 import { loadMesh } from "../meshBody.ts";
 import { bareFace, bareLook } from "../offCourt.ts";
+import { dayMood, hurtMood } from "../mood.ts";
 import type { Venue } from "../scene.ts";
 import {
 	GYM_STYLE,
@@ -196,7 +197,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 			style: BUS_STYLE,
 			// (The day through big tinted windows: bright, a little cool.)
 			tint: [0.98, 1, 1.03],
-			look: ({ made }) => busLook(made.team.colors),
+			look: ({ room, made }) => busLook(room, made.team.colors),
 		},
 		stage: ({ room, made, seed }) =>
 			stageBus({
@@ -451,9 +452,10 @@ const SCENES: Record<SceneId, SceneParts> = {
 			look: ({ room, made, logo }) =>
 				podiumLook({ room, team: made.team, logo }),
 		},
-		stage: ({ room, made, seed }) =>
+		stage: ({ room, made, seed, day }) =>
 			stagePodium({
 				room: room!,
+				feels: dayMood(day),
 				players: made.players,
 				team: made.team,
 				season: made.season,
@@ -660,8 +662,13 @@ const TeamDayStage = ({
 		const crowd = new Set(
 			staged.cast?.filter((m) => m.extra).map((m) => m.pid),
 		);
+		// (How the team feels that day.)
+		const theirs = dayMood(day);
+		const hurts = hurtMood(theirs);
 		return {
 			...staged,
+			mood: (pid) =>
+				staged.strangers?.(pid) ? undefined : hurt.has(pid) ? hurts : theirs,
 			// (Nothing on their heads they play in, off the court - see
 			// offCourt.ts.)
 			dress: (pid: number, l: Look): Look => {

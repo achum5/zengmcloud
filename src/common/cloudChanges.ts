@@ -16,6 +16,76 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1711,
+		date: "2026-12-22",
+		text: "3D games: when a defender leaves his man to help on a drive, that man cuts in behind him to the rim, the way NBA players do, instead of standing or backing out. Teammates also crash the glass after shots at the rim, not only after jumpers.",
+	},
+	{
+		n: 1710,
+		date: "2026-12-22",
+		text: "Numbers on 3D jerseys are the size they are in game photos, front and back, on every NBA and college team. They no longer run down to the waistband or over the words around them, and the Knicks', Celtics' and Thunder's back numbers are no longer small.",
+	},
+	{
+		n: 1709,
+		date: "2026-12-22",
+		text: "The rooms in the 3D cutscenes look like the real places: the training room has its taping bench, padded tables and stocked fridge, the locker rooms have proper chairs, bags, shoes and clothes in the stalls, and the team bus and plane have real seats. On a computer, leather, wood and steel now shine like the real thing.",
+	},
+	{
+		n: 1708,
+		date: "2026-12-22",
+		text: "A 3D highlight comes up on a phone in about half the time from the tap, with every player's face in from its first picture.",
+	},
+	{
+		n: 1707,
+		date: "2026-12-22",
+		text: "Players and coaches in 3D scenes show how they feel, in their faces and how they carry themselves: glad or beaten after a game by how close it was and what was riding on it, worked up in a tight fourth quarter, quiet on the flight home after a loss, and nervous, stunned or in tears on draft night. No two take it quite alike.",
+	},
+	{
+		n: 1706,
+		date: "2026-12-22",
+		text: "3D dribbling holds up from close by: a player's hand pushes the ball down, the ball falls and bounces back up as a real one does, and his hand meets it low and rides it up with his fingers on it, on every dribble, crossover, between the legs and behind the back. The ball no longer goes through his shoes, legs or shorts.",
+	},
+	{
+		n: 1705,
+		date: "2026-12-22",
+		text: "3D games on phones: getting a game ready takes about 150 MB less memory at its fullest, so the page is less likely to reload before tip-off, and the game is ready a little sooner. Every game looks exactly the same.",
+	},
+	{
+		n: 1704,
+		date: "2026-12-22",
+		text: "3D games: passes go around, over or under a defender instead of straight past his chest. The passer reaches the ball out to the open side and throws it from there with one hand, the teammate takes it on the side away from his man, and when neither side is open the ball goes up over the top.",
+	},
+	{
+		n: 1703,
+		date: "2026-12-22",
+		text: "The LED boards in 3D arenas look lit up like on TV. The scorer's table, the ribbons and the scoreboard show their real colors instead of washed-out ones, and the table's board shines in the floor in front of it. Players' reflections are fainter on bare wood and still show in dark paint, as on a broadcast.",
+	},
+	{
+		n: 1702,
+		date: "2026-12-22",
+		text: "3D players' knees go round each other instead of through, and their hands no longer jump from one place to another: a shooter's off hand comes down as he lands, a dribbler's arm stays with the ball on the run, and arms go up for a rebound or a contest only as fast as an arm can.",
+	},
+	{
+		n: 1701,
+		date: "2026-12-22",
+		text: "3D comes up sooner again: every phone was working out the players' far-away bodies for itself before its first 3D picture, a second or two of waiting each time.",
+	},
+	{
+		n: 1700,
+		date: "2026-12-22",
+		text: "Some 3D games took about half as long again to get ready, all because of one player who sat down for the rest of the game. They now get ready about a third sooner, and play out just the same.",
+	},
+	{
+		n: 1699,
+		date: "2026-12-22",
+		text: "3D towels are towels again: one hung round a player's neck, on the bench or in the locker room, no longer bursts into huge white spikes.",
+	},
+	{
+		n: 1698,
+		date: "2026-12-22",
+		text: "3D press conferences start sooner: about 2 seconds less waiting before the picture comes up.",
+	},
+	{
 		n: 1697,
 		date: "2026-12-22",
 		text: "3D draft night: when a pick is called, his family really hug him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",

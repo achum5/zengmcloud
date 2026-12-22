@@ -5,7 +5,7 @@
 // the baskets switched, turned round onto that end - see geometry.ts.)
 
 import type { CourtTimeline } from "./director.ts";
-import { evalPlayer, forgetTurns } from "./evaluate.ts";
+import { forgetTurns, whereIs } from "./evaluate.ts";
 import { COURT_H, COURT_W, rimX, switchedAt, withBaskets } from "./geometry.ts";
 import type { ShotSpot } from "../gamecast/shots.ts";
 import type { Staged } from "./parts.ts";
@@ -54,7 +54,9 @@ export const shotSpots = (tl: CourtTimeline): ShotSpot[] => {
 			continue;
 		}
 		done = k;
-		const P = withBaskets(turned, () => evalPlayer(tl, pid, s.t0));
+		// (Only where he is on the floor: not all of him, his hands and his
+		// feet, worked out for a spot on a chart.)
+		const P = whereIs(tl, pid, s.t0);
 		out.push({
 			cursor: result.i + 1,
 			pid,

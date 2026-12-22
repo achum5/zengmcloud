@@ -31,6 +31,7 @@ import {
 	type Shot,
 	type Take,
 	type Staged,
+	vividOf,
 } from "./stageKit.ts";
 import { paintJersey } from "./stallJersey.ts";
 
@@ -99,6 +100,16 @@ export const LOCKER_STYLE: RoomStyle = {
 		panel: "#f1f1ee",
 		laminate: "#6d7177",
 		hanger: "#1b1c1f",
+		chrome: "#c9ccd0",
+		soleWhite: "#efeeea",
+		soleDark: "#121316",
+		shoeAccent: "#2c4f8c",
+		clothA: "#6f737a",
+		clothB: "#1c1e23",
+		clothC: "#1b2433",
+		bag: "#1c1e23",
+		strap: "#34373d",
+		zip: "#9a9da2",
 	},
 	emit: {
 		lightStrip: ["#fff3e2", 4],
@@ -123,6 +134,7 @@ export const VISITORS_STYLE: RoomStyle = {
 		carpet: "#4f5257",
 		wall: "#dddad2",
 		wood: "#b48a56",
+		laminate: "#3f4449",
 		chair: "#1c1d21",
 		chairFrame: "#101113",
 		plate: "#f3f2ee",
@@ -623,6 +635,11 @@ export const lockerLook = ({
 	// (The old room's pennant the group after its stalls': see locker.py.)
 	if (old && !home && nStalls < 31) {
 		look.hide += 2 ** nStalls;
+	}
+	if (!old) {
+		// (What they travel in, their shoes' trim.)
+		look.colors.clothC = hex(shade(muted(dark[0]!, 0.15), -0.1));
+		look.colors.shoeAccent = vividOf(team.colors);
 	}
 	const square = home ? logoSquare(logo) : undefined;
 	if (square) {

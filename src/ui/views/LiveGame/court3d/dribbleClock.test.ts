@@ -10,8 +10,8 @@ import {
 	lastT0,
 	type CrossSegment,
 } from "./dribbleClock.ts";
-import { BALL_R, GRAVITY, moveBallAt } from "./evaluate.ts";
-import { DOWN, MOVE_BALL } from "./poses.ts";
+import { DOWN, inHandOf } from "./bounce.ts";
+import { MOVE_BALL } from "./poses.ts";
 
 const timeline = (
 	ball: BallSeg[],
@@ -42,24 +42,15 @@ test("sound, floor contact and hand changes agree in both directions", () => {
 		const tl = timeline([seg], 500);
 		const times = impacts(tl);
 		assert.lengthOf(times, 2);
-		const { letGo, down } = MOVE_BALL[move];
+		const { inHand, down } = MOVE_BALL[move];
+		assert.isBelow(inHand[0], down);
+		assert.isAbove(inHand[1], down);
 		for (const k of [1, 0, 1]) {
 			const t = times[k]!;
 			const at = crossSample(tl, seg, t, stationary);
 			assert.closeTo(at.ph, down, 1e-12);
 			assert.equal(at.hand, k === 0 ? "R" : "L");
 			assert.equal(crossSample(tl, seg, t - 0.01, stationary).hand, at.from);
-			const p = moveBallAt(
-				at.ph,
-				letGo,
-				down,
-				{ f: 0, s: 0, u: BALL_R },
-				() => ({ f: 1, s: 1, u: 3 }),
-				at.from,
-				at.to,
-				250,
-			);
-			assert.closeTo(p.u, BALL_R, 1e-10);
 		}
 	}
 });
@@ -141,28 +132,18 @@ test("a replay slice can share its first segment without sharing later tempo", (
 	);
 });
 
-test("gravity affects flight height independently of sideways travel", () => {
-	const at = (ms: number) =>
-		moveBallAt(
-			0.25,
-			0.1,
-			0.4,
-			{ f: 0, s: 0, u: BALL_R },
-			() => ({ f: 2, s: -2, u: 3 }),
-			"R",
-			"L",
-			ms,
-		);
-	for (const ms of [250, 400, 500]) {
-		const p = at(ms);
-		assert.closeTo(p.f, 1, 1e-9);
-		assert.closeTo(p.s, -1, 1e-9);
-		assert.closeTo(
-			p.u,
-			(3 + BALL_R) / 2 + (GRAVITY * ((0.3 * ms) / 1000) ** 2) / 8,
-			1e-9,
-		);
-	}
+test("a bounce says when it is at the top, on the floor and in his hand", () => {
+	const tl = timeline([dribble, { ...dribble, t0: 500, rate: 1 }], 3000);
+	const quick = bounceOf(tl, 0, 100);
+	assert.closeTo(quick.top, 0, 1e-6);
+	assert.closeTo(quick.floor, 210, 1e-6);
+	assert.closeTo(quick.next, 500, 1e-6);
+	assert.deepEqual(quick.inHand, inHandOf(0.21, 0.29));
+	// (A slower one: in the air as long as it falls, in his hand the rest.)
+	const slow = bounceOf(tl, 1, 700);
+	assert.closeTo(slow.next - slow.top, 1000, 1e-6);
+	const held = ([off, on]: readonly [number, number]) => off + 1 - on;
+	assert.isAbove(held(slow.inHand), held(quick.inHand));
 });
 
 test("planning snapshots keep their beat until the director replans", () => {

@@ -351,6 +351,10 @@ def worn():
     ob.evaluated_get(dg).to_mesh_clear()
     bpy.data.objects.remove(ob)
     bpy.data.objects.remove(body)
+    # (The cloth can burst - another Blender's solver, a torso written out
+    # differently: never exported so.)
+    reach = max(e.calc_length() for e in t.edges)
+    assert reach < 0.5, f"the towel came apart: an edge of it {reach:.1f} ft"
     # (As thick as a folded towel.)
     bmesh.ops.recalc_face_normals(t, faces=t.faces)
     ret = bmesh.ops.solidify(t, geom=t.faces[:], thickness=WORN_THICK)

@@ -132,11 +132,11 @@ const HEAD_BONE = MESH_BONES.indexOf("head");
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
 const SHINE_FADE = [0.04, 0.74] as const;
-// And how much of the floor under it his reflection hides, of how strong it
-// is: what is in a floor's polish is light laid over the floor's own, not
-// paint - a white jersey bright in it, a black one hardly there at all (it
-// only keeps the building's light off the floor there).
-const SHINE_HIDES = 0.4;
+// (What is in a floor's polish is light laid over the floor's own, not
+// paint - a white jersey bright in it, a black one hardly there at all -
+// and light on a picture is a screen, not a sum: the floor under it keeps
+// as much of its own as his is dark. So he is plain in a dark apron or a
+// painted lane and next to nothing on bare maple, as on any broadcast.)
 // HIS SHADOW IS DARKEST AT HIS FEET, AND GONE BY SO FAR UP HIM (of his
 // height): the lights over a floor are rows of lamps, not one - what is
 // near the floor keeps all of them off it, what is further up only some of
@@ -900,7 +900,7 @@ ${
 	} else {
 		col = meshLit(normalize(vN) * uSee);
 	}
-	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, ${shine ? `uReal == 1 ? a * ${SHINE_HIDES.toFixed(2)} : a` : "a"});
+	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);${shine ? "\n	if (uReal == 1) {\n		oCol.a = dot(oCol.rgb, vec3(0.3333));\n	}" : ""}
 }`;
 const FRAG = menFrag(false);
 const SHINE_FRAG = menFrag(true);
@@ -1437,10 +1437,11 @@ function* coarserStepsOf(
 }
 // HIS COARSER BODIES MADE ONCE, not on every device: each outfit's as this
 // code makes them from the mesh as it is baked, kept in bodyLods.data.ts
-// (see bodyLods.test.ts, which makes them again and holds them to it). On
-// a phone they were two seconds and more of the page's thread at its first
-// game, while the game's first part was being made (Alex's iPhone,
-// 2026-12-15). Each is told by what it was made from (see lodKeySteps):
+// by tools/court3d-body/lods.ts - at every build, where the mesh is no
+// longer the one they were made from (see bodyLods.test.ts, which holds
+// them to it). On a phone they were two seconds and more of the page's
+// thread at its first game, while the game's first part was being made
+// (Alex's iPhone, 2026-12-15). Each is told by what it was made from (see lodKeySteps):
 // where that is not the mesh as it is here, made here as before - the
 // same bodies either way.
 function* coarserWith(

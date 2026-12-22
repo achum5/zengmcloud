@@ -49,6 +49,7 @@ import { crowdFaces, crowdFacesMade, type CrowdFace } from "./crowdFaces.ts";
 import {
 	headColors,
 	headSet,
+	headsWaitedOn,
 	holdLaterHeads,
 	loadFaceTex,
 	loadHead,
@@ -515,10 +516,12 @@ export const makeCourtLooks = ({
 	// (Put on at the game's next cut: every man on the floor changed at once
 	// in the middle of a play was seen. A scene's own there and then: it is
 	// shown once they are on.)
+	let headsIn: (() => void) | undefined;
 	const menSet: HeadSet = headSet(
 		"the players, officials and coaches",
 		() => {
 			touch();
+			headsIn?.();
 			scene.current?.onHeads?.();
 		},
 		false,
@@ -793,6 +796,11 @@ export const makeCourtLooks = ({
 			// START_HOLD_MOST_MS on (see faces.ts holdLaterHeads); a game's
 			// own scene only.
 			let most: ReturnType<typeof setTimeout> | undefined;
+			// (A scene's own that waits on its men's heads: see faces.ts
+			// HEAD_GAP_MS.)
+			if (scene.current?.onHeads) {
+				headsIn = headsWaitedOn();
+			}
 			if (!scene.current) {
 				const release = holdLaterHeads();
 				laterGo = release;
@@ -810,6 +818,7 @@ export const makeCourtLooks = ({
 				clearTimeout(most);
 				laterGo?.();
 				laterGo = undefined;
+				headsIn?.();
 				for (const e of effectCells) {
 					e.stop();
 				}

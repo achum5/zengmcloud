@@ -74,7 +74,7 @@ const PLANE_ALBEDO: Record<string, string> = {
 	club: "#45201e",
 	clubDark: "#1f1412",
 	row: "#22324c",
-	rowPanel: "#56657c",
+	rowPanel: "#4d5d78",
 	shell: "#2a2c31",
 	rowBack: "#1d2a40",
 	console: "#c9c5bd",
@@ -133,6 +133,8 @@ export const PLANE_STYLE: RoomStyle = {
 	logo: ["logo"],
 	fleck: ["carpet"],
 	strip: ["cove"],
+	// (The bins over the seats, not a rubber tub.)
+	surface: { bin: "paint" },
 };
 export const PLANE_DAY_STYLE: RoomStyle = {
 	...PLANE_STYLE,
@@ -694,18 +696,21 @@ export const stagePlane = ({
 			),
 		);
 	}
-	return assemble({
-		placed: [
-			...sat.map((m) => ({
-				pid: m.pid,
-				beats: m.beats,
-				anim: m.anim,
-				hips: HIPS_UP,
-			})),
-			...crewPlaced,
-		],
-		cast: [...cast, ...crew],
-		shots,
-		walls,
-	});
+	return {
+		...assemble({
+			placed: [
+				...sat.map((m) => ({
+					pid: m.pid,
+					beats: m.beats,
+					anim: m.anim,
+					hips: HIPS_UP,
+				})),
+				...crewPlaced,
+			],
+			cast: [...cast, ...crew],
+			shots,
+			walls,
+		}),
+		strangers: (pid) => pid <= CREW_PID && pid > CREW_PID - 2,
+	};
 };

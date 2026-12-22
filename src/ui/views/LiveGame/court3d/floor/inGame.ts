@@ -60,6 +60,7 @@ import {
 	bodyOf,
 	LAYUPS,
 	OVERHEAD_LET,
+	OVERHEAD_UP,
 	overheadHeights,
 } from "../poses.ts";
 import {
@@ -81,6 +82,7 @@ import {
 	type GlassSide,
 	glassDraws,
 	glassFrom,
+	glassRow,
 	glassWay,
 } from "../glass.ts";
 import { pairsOf, pairWay } from "../glassPair.ts";
@@ -119,6 +121,8 @@ import {
 	loftAirFor,
 	loftOver,
 	overAirFor,
+	offAt,
+	passSide,
 	passWay,
 } from "../learned/overTop.ts";
 import type { Start, TapeFrame } from "./floor.ts";
@@ -2797,22 +2801,28 @@ export const spliceFloor = (
 	};
 	// How near a defender of `team` comes to a pass's way, from man kf's
 	// hands at t0 to man kc's at t1 - straight across the floor, every
-	// OVER_STEP ms, not where it is still in either man's reach - ft; and
-	// how long it is.
+	// OVER_STEP ms, not where it is still in either man's reach, let go
+	// `side` ft off to his right of it (see offAt) - ft; and how long it is.
 	const wayNear = (
 		kf: number,
 		kc: number,
 		team: number,
 		t0: number,
 		t1: number,
+		side = 0,
 	): { near: number; len: number } => {
 		const P = floorOf(kf, t0);
 		const Q = floorOf(kc, t1);
+		const len = Math.hypot(Q.x - P.x, Q.y - P.y);
+		// (To his right, facing the way it goes.)
+		const rx = len > 0 ? -(Q.y - P.y) / len : 0;
+		const ry = len > 0 ? (Q.x - P.x) / len : 0;
 		let near = Infinity;
 		for (let t = t0; t <= t1; t += OVER_STEP) {
 			const u = (t - t0) / Math.max(1, t1 - t0);
-			const bx = P.x + (Q.x - P.x) * u;
-			const by = P.y + (Q.y - P.y) * u;
+			const off = side === 0 ? 0 : offAt(side, u * len, len);
+			const bx = P.x + (Q.x - P.x) * u + rx * off;
+			const by = P.y + (Q.y - P.y) * u + ry * off;
 			const A = floorOf(kf, t);
 			const C = floorOf(kc, t);
 			if (
@@ -2828,7 +2838,7 @@ export const spliceFloor = (
 				}
 			}
 		}
-		return { near, len: Math.hypot(Q.x - P.x, Q.y - P.y) };
+		return { near, len };
 	};
 	// How long (ms) a pass thrown over the top from man kf's hands at t0 to
 	// man kc's at t1 has to be in the air to go up over every defender of
@@ -2990,6 +3000,12 @@ export const spliceFloor = (
 				hash01(pids[kf]! * 89 + h, Math.round(out)),
 				way.len,
 				way.near,
+				// (Round a man in front of him, let go from out to his side:
+				// which hand, once he is where he ends up - see passHands.ts.)
+				passSide(
+					(side) =>
+						(side === 0 ? way : wayNear(kf, kc, team, out, t, side)).near,
+				).near,
 				wide,
 				t - Math.max(AIR_LEAST, (way.len / BOUNCE_TOP) * 1000) >=
 					had + AIR_AFTER,
@@ -3128,11 +3144,11 @@ export const spliceFloor = (
 			},
 		};
 	};
-	// (A jumper: the nine to the glass, see below - and where the table has
-	// each, the ball at the rim at A.)
-	const far =
-		shotA !== undefined &&
-		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) >= GLASS_FROM;
+	// (Up at the rim: the nine to the glass, see below - and where the table
+	// has each, the ball at the rim at A. A jumper: theirs on their men, see
+	// glassPair.ts; a shot from in close, each by his own place.)
+	const shotFar = Math.hypot(win.at.x - rim.x, win.at.y - rim.y);
+	const far = shotA !== undefined && shotFar >= GLASS_FROM;
 	const sideOf = (tr: Track, p: Pt): GlassSide =>
 		tr.team === win.team
 			? 0
@@ -3160,7 +3176,8 @@ export const spliceFloor = (
 			return pairWay(man, rim, p, v, R, A2, u, w, reb);
 		}
 		const from = glassFrom(p, v, rim);
-		return glassWay(side, p, v, rim, glassDraws(side, from, u, w, reb), R, A2);
+		const row = glassRow(side, shotFar);
+		return glassWay(row, p, v, rim, glassDraws(row, from, u, w, reb), R, A2);
 	};
 	// (The shooter's men first, so each of theirs has his to go on: his own
 	// man, as they were matched as it went up.)
@@ -3216,7 +3233,7 @@ export const spliceFloor = (
 				}
 				const man = manOf(pid);
 				const at =
-					far && pid !== win.shooter
+					pid !== win.shooter
 						? glassOf(
 								pid,
 								k,
@@ -3260,7 +3277,7 @@ export const spliceFloor = (
 				team: trR.team,
 				P: p,
 				go,
-				...(far && bb.r !== win.shooter ? { ways: waysR() } : {}),
+				...(bb.r !== win.shooter ? { ways: waysR() } : {}),
 				was: runSpotOf(trR, bb.top),
 				others,
 				seed: hash01(win.shooter * 61 + 17, Math.round(R)),
@@ -3379,7 +3396,7 @@ export const spliceFloor = (
 					r: bb.r,
 					pick,
 					go: Math.min(pick.go, bb.top - LEAVE_LEAST),
-					glass: far && bb.r !== win.shooter,
+					glass: bb.r !== win.shooter,
 					top: bb.top,
 					...(rival ? { rival } : {}),
 					goers,
@@ -3390,8 +3407,7 @@ export const spliceFloor = (
 	// (THE BOARD's man off after it by t: not still on the glass.)
 	const goneFor = (t: number) => !board?.glass || t > board.go;
 	const glassTill =
-		shotA === undefined ||
-		Math.hypot(win.at.x - rim.x, win.at.y - rim.y) < GLASS_FROM
+		shotA === undefined
 			? undefined
 			: win.made
 				? shotA + GLASS_LAST
@@ -3567,10 +3583,10 @@ export const spliceFloor = (
 			}
 		}
 		// THE BOARD's man: to the glass as the rest go, on his man, till he
-		// has to go for it (see board.ts pickBoard; a shot from in close, or
-		// his own, on as he was going), then up for it on the run (see board.ts
-		// upTo), held to that exactly (see the chase, below) - and once he is
-		// down with it, eased back onto where the director has him.
+		// has to go for it (see board.ts pickBoard; his own shot, on as he was
+		// going), then up for it on the run (see board.ts upTo), held to that
+		// exactly (see the chase, below) - and once he is down with it, eased
+		// back onto where the director has him.
 		let leave: Chaser["leave"];
 		if (board && pid === board.r) {
 			const { spot } = board.pick;
@@ -4716,6 +4732,19 @@ export const spliceFloor = (
 				thrown.anim = "passOverhead";
 				thrown.t0 = t0 - up;
 				thrown.t1 = t0 + (up * (1 - OVERHEAD_LET)) / OVERHEAD_LET;
+				// (Taken up high himself and thrown straight on: kept up there,
+				// not down to his chest with it and up again.)
+				if (
+					passer.acts.some(
+						(a) => a.catchAt === "high" && a.t0 < t0 && a.t1 > thrown.t0,
+					)
+				) {
+					thrown.clock = [
+						[0, OVERHEAD_UP],
+						[OVERHEAD_LET, OVERHEAD_LET],
+						[1, 1],
+					];
+				}
 			} else if (bounced) {
 				thrown.anim = "passBounce";
 			}

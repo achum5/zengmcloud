@@ -3381,6 +3381,16 @@ const assistantChair = (team: Side, j: number): number =>
 	team === 0 ? BENCH_SEATS - 1 - j : j;
 const assistantOf = (m: CrewMember): number =>
 	-101 - m.pid - m.team * ASSISTANTS;
+// Whose side one of them is on, heart and soul - a head coach, his
+// assistants, the trainer (nobody else working a game: none).
+export const sideWith = (pid: number): Side | undefined =>
+	pid === -11 || pid === -97 || (pid <= -101 && pid > -101 - ASSISTANTS)
+		? 0
+		: pid === -12 ||
+			  pid === -98 ||
+			  (pid <= -101 - ASSISTANTS && pid > -101 - 2 * ASSISTANTS)
+			? 1
+			: undefined;
 // Sat in his chair, his own way, as the men along the bench from him are
 // (see benchLife.ts) - talking to the next of them along.
 const assistantState = (

@@ -1,9 +1,16 @@
 import { makeCourtRng } from "../../courtRng.ts";
+import {
+	canvasHere,
+	makeCanvas,
+	pen2d,
+	type PicCanvas,
+	type PicPen,
+} from "../canvases.ts";
 import type { Cam } from "../draftStage.ts";
 import { lightness, shade, type Look } from "../figure.ts";
 import type { AnimName } from "../poses.ts";
 import { pressFitOf, pressLook } from "../pressDress.ts";
-import type { Room, RoomLook, RoomStyle } from "./room.ts";
+import type { PicSlot, Room, RoomLook, RoomStyle } from "./room.ts";
 import {
 	across,
 	assemble,
@@ -40,13 +47,15 @@ const HIPS_UP = 1.85;
 // racks, a reading light here and there.
 export const BUS_STYLE: RoomStyle = {
 	albedo: {
-		aisle: "#5d544b",
+		aisle: "#75685a",
+		aisleGap: "#2b2722",
 		floor: "#2a2c31",
 		lowerWall: "#3b4048",
 		wall: "#c6c6c3",
 		pillar: "#17191c",
 		window: "#dbe5ec",
-		rack: "#b4b6b8",
+		rack: "#4b4f54",
+		rackGrille: "#4b4f54",
 		rackLip: "#2a2d32",
 		led: "#ffffff",
 		ceiling: "#d9d8d4",
@@ -55,7 +64,9 @@ export const BUS_STYLE: RoomStyle = {
 		readingLight: "#ffffff",
 		shell: "#a2a7ac",
 		shellDark: "#5e6369",
-		fabric: "#263866",
+		fabric: "#2b2d36",
+		fabricBack: "#24262d",
+		gray: "#757b81",
 		seatFrame: "#26282c",
 		buckle: "#c3262c",
 		metal: "#a6a9ad",
@@ -71,13 +82,17 @@ export const BUS_STYLE: RoomStyle = {
 		paper: "#ece9e1",
 		takeout: "#f1efea",
 		bag: "#1d2a3a",
+		strap: "#3a4450",
+		zip: "#9a9da2",
 	},
 	emit: {
 		led: ["#3f7dff", 2.4],
 		readingLight: ["#fff4e0", 2.5],
 	},
-	fleck: ["fabric", "floor", "aisle"],
 	outside: { of: ["window"], what: "road" },
+	fleck: ["floor"],
+	pic: ["fabric", "rackGrille"],
+	surface: { aisle: "woodFloor" },
 };
 
 // A seat: where, the way it faces, the top of its pan, what is in it (see
@@ -106,14 +121,108 @@ export type BusTeam = {
 	colors?: [string, string, string];
 };
 
+// The cloth its seats are done in - charcoal, a scatter of small strokes and
+// triangles in greys and a dull blue - and the grille of its racks: rows of
+// six-sided holes.
+const CLOTH = { ground: "#2b2d36", inks: ["#6d7284", "#4a5168", "#9096a3"] };
+const paintCloth = (g: PicPen, s: PicSlot) => {
+	g.fillStyle = CLOTH.ground;
+	g.fillRect(s.x, s.y, s.w, s.h);
+	const rng = makeCourtRng("bus|cloth");
+	g.lineWidth = 1;
+	const step = 10;
+	for (let y = 0; y < s.h; y += step) {
+		for (let x = 0; x < s.w; x += step) {
+			// (Thick in some places, hardly any in others.)
+			const much =
+				0.5 + 0.5 * Math.sin(x / 17 + Math.sin(y / 23) * 2) * Math.cos(y / 19);
+			const ink = CLOTH.inks[Math.floor(rng() * CLOTH.inks.length)]!;
+			const px = s.x + x;
+			const py = s.y + y;
+			if (rng() > much * 0.9) {
+				continue;
+			}
+			g.globalAlpha = 0.35 + 0.5 * rng();
+			if (rng() < 0.45) {
+				g.fillStyle = ink;
+				g.beginPath();
+				const up = rng() < 0.5;
+				g.moveTo(px + 1, py + (up ? step - 1 : 1));
+				g.lineTo(px + step - 1, py + (up ? step - 1 : 1));
+				g.lineTo(px + step / 2, py + (up ? 2 : step - 2));
+				g.fill();
+			} else {
+				g.strokeStyle = ink;
+				g.beginPath();
+				for (let k = 0; k < 3; k++) {
+					g.moveTo(px + 1 + k * 3, py + 1);
+					g.lineTo(px + 1 + k * 3 + (rng() - 0.5) * 4, py + step - 1);
+				}
+				g.stroke();
+			}
+		}
+	}
+	g.globalAlpha = 1;
+};
+const paintGrille = (g: PicPen, s: PicSlot) => {
+	g.fillStyle = "#4b4f54";
+	g.fillRect(s.x, s.y, s.w, s.h);
+	g.fillStyle = "#0e1013";
+	const across = 26;
+	const step = s.w / across;
+	const rise = step * 0.87 * (s.h / s.w) * 4.2;
+	for (let j = 0; (j + 0.5) * rise < s.h; j++) {
+		for (let i = 0; i < across; i++) {
+			g.beginPath();
+			g.ellipse(
+				s.x + (i + (j % 2 ? 0.75 : 0.25)) * step,
+				s.y + (j + 0.5) * rise,
+				step * 0.37,
+				rise * 0.37,
+				0,
+				0,
+				Math.PI * 2,
+			);
+			g.fill();
+		}
+	}
+};
+let painted: { room: Room; pic: PicCanvas } | undefined;
+const picturesOf = (room: Room): PicCanvas | undefined => {
+	if (painted?.room === room) {
+		return painted.pic;
+	}
+	if (!canvasHere()) {
+		return undefined;
+	}
+	const pic = makeCanvas();
+	[pic.width, pic.height] = room.atlas;
+	const g = pen2d(pic);
+	if (!g) {
+		return undefined;
+	}
+	for (const s of room.slots) {
+		(s.index === 0 ? paintCloth : paintGrille)(g, s);
+	}
+	painted = { room, pic };
+	return pic;
+};
+
 // A charter coach is nobody's colors: its bags are the team's.
-export const busLook = (colors: [string, string, string] | undefined) => {
+export const busLook = (
+	room: Room,
+	colors: [string, string, string] | undefined,
+) => {
 	const look: RoomLook = {
 		colors: {
 			bag: hex(shade(byDark(colors)[0]!, -0.1)),
 		},
 		cove: "#000000",
 	};
+	const pic = picturesOf(room);
+	if (pic) {
+		look.pic = pic;
+	}
 	return look;
 };
 

@@ -7,6 +7,7 @@ import type { Pt3 } from "./geometry.ts";
 import type { HeadSet, HeadSprite } from "./faces.ts";
 import type { Look } from "./figure.ts";
 import type { IntroCardInfo } from "./IntroCard.tsx";
+import type { Mood } from "./mood.ts";
 import type { Warmup } from "./pregame.ts";
 import type { Body } from "./poses.ts";
 import type { Moment, Venue } from "./scene.ts";
@@ -27,6 +28,9 @@ export type Authored = {
 	clock?: (t: number) => number;
 	// Everyone in it at t.
 	moment: (t: number, bodyFor: (pid: number) => Body) => Moment;
+	// How somebody in it feels at t, as what really happened has it (see
+	// mood.ts; acting.ts for what shows of it) - nothing said, as any day.
+	mood?: (pid: number, t: number) => Mood | undefined;
 	// Where the camera looks at t, and from where - `close`: in close on a
 	// man, the building behind him out of focus.
 	aim: (

@@ -54,6 +54,7 @@ import { clipDipAt, type CourtTimeline } from "./director.ts";
 import { crewAt } from "./crew.ts";
 import { meshReady } from "./meshBody.ts";
 import { crowdFacesComing } from "./crowdFaces.ts";
+import { pictureHeldOnHeads } from "./faces.ts";
 import {
 	dropGpu,
 	fineLetGo,
@@ -165,6 +166,7 @@ import {
 	shotClockText,
 } from "./scoreBug.ts";
 import { easedAt, makeActors } from "./acting.ts";
+import { makeFloorMoods } from "./mood.ts";
 import { onCard } from "./authored.ts";
 import { callAt, TITLE_MS } from "./intro.ts";
 import { awayIn, logLine, noteCut } from "./runLog.ts";
@@ -504,6 +506,8 @@ export const makePlay = (paused: boolean, skips: number) => ({
 	authoredRun: undefined as number | undefined,
 	authoredOver: false,
 	actors: makeActors(),
+	// (How each on the floor feels: see mood.ts.)
+	floorMoods: makeFloorMoods(),
 	// No period on: the final horn gone, or between two (see isFinal,
 	// isBreak).
 	ended: false,
@@ -801,6 +805,8 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// (The lead-in's open still moving over them - see tick.)
 	const openMoving = () =>
 		game.showOn && game.leadInOpen && game.leadInAt < OPEN_STILL;
+	// (Their heads' pictures first meanwhile: see faces.ts.)
+	const headsLet = pictureHeldOnHeads(() => !!warming && !openMoving());
 	// (The men made ahead in the page's spare moments, just after each
 	// of its frames: a sliver of each while the open moves - no more than
 	// the time left before its next frame (see betweenFrames.ts) - more
@@ -1320,7 +1326,9 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					);
 				}
 			}
-			if (moving || (menDue && !menWaited)) {
+			// (A phone's clip not built yet: see stageCourt.ts A CLIP FIRST.)
+			const toCome = staging && p.clipToCome;
+			if (moving || toCome || (menDue && !menWaited)) {
 				const going = menAhead(menIdle, menUntil.signal);
 				if (!menAsked) {
 					menAsked = true;
@@ -1330,7 +1338,11 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				}
 				heldBack(
 					now,
-					moving ? "the lead-in's open still moving" : "men made ahead",
+					moving
+						? "the lead-in's open still moving"
+						: toCome
+							? "its play still being built"
+							: "men made ahead",
 				);
 				return;
 			}
@@ -1447,6 +1459,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				[...staged.players, ...works.states, ...sat.map((q) => q.st)],
 				staged.ball,
 				atEase,
+				s.floorMoods(tl, staged.t, game.stake),
 			);
 			moment = { ...staged, players: all.slice(0, n) };
 			working = { ...works, states: all.slice(n, m) };
@@ -2013,6 +2026,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 								: WARM_MOST_MS)
 				) {
 					warming = undefined;
+					headsLet();
 					logLine(
 						`made ready on the graphics card under black in ${((shownAt - (warm.from ?? shownAt)) / 1000).toFixed(1)} s${making ? ` (${making}${arena && arena !== making ? `, ${arena}` : ""} still being made)` : ""}`,
 					);
@@ -2385,6 +2399,7 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		clearTimeout(otherNext);
 		clearInterval(doingTimer);
 		menUntil.abort();
+		headsLet();
 		stop();
 		detailDone();
 		releaseSprites(sprites);

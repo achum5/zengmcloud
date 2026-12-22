@@ -119,8 +119,19 @@ const pieceOf =
 				}
 			});
 		});
-const writeTurn = pieceOf(betweenFrames());
-const inTurn = pieceOf(betweenFrames());
+// (First, while a picture is kept under black till they are in - `held`, as
+// its court says: the men of a clip staged already, say. Come up without
+// them, theirs were put on a play or two later, seen.)
+const picturesHeld = new Set<() => boolean>();
+export const pictureHeldOnHeads = (held: () => boolean): (() => void) => {
+	picturesHeld.add(held);
+	return () => {
+		picturesHeld.delete(held);
+	};
+};
+const pictureHeld = () => [...picturesHeld].some((held) => held());
+const writeTurn = pieceOf(betweenFrames(undefined, pictureHeld));
+const inTurn = pieceOf(betweenFrames(undefined, pictureHeld));
 const tileTurn = pieceOf(betweenFrames());
 
 // And as a picture: written in its turn, then painted in its own - from
@@ -419,7 +430,25 @@ const heldHere = () => {
 // from the device - see headStore.ts - none of that: nothing painted, no
 // worker, only its own bytes on the page till the card has it; the next
 // read a moment after.)
+//
+// NOT WHILE A PICTURE WAITS ON THEM: a press conference stays under its
+// team's colors till the last of its men's heads is in, and these gaps were
+// 3 s of the 6 it took (2026-12-22). Till it is told they are in, each head
+// it waits for (rank 0) is begun as the one before it is built - still one
+// at a time, still only with room on the page. Only there: a team's day,
+// waited on by nobody, went from 520 to 590 MB at its most without them.
 const HEAD_GAP_MS = 1500;
+let waitedOn = 0;
+export const headsWaitedOn = (): (() => void) => {
+	waitedOn += 1;
+	let over = false;
+	return () => {
+		if (!over) {
+			over = true;
+			waitedOn -= 1;
+		}
+	};
+};
 const READ_GAP_MS = 150;
 const HEAD_ROOM = 4 * HEAD_BYTES;
 let nextAt = -Infinity;
@@ -519,7 +548,8 @@ const deepNext = () => {
 		try {
 			const deep = await buildHeadDeep(tiles, tone);
 			deepMade += 1;
-			nextAt = performance.now() + HEAD_GAP_MS;
+			nextAt =
+				performance.now() + (waitedOn > 0 && job.rank === 0 ? 0 : HEAD_GAP_MS);
 			// (Kept as it was made, before anything here touches it.)
 			if (deep && place) {
 				storeHead(place, deep, sizeOf(deep));
