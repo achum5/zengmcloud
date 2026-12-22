@@ -105,7 +105,7 @@ const HALL_LAMPS: Lamps = {
 	lamps: [
 		{
 			at: [12, 26, 34],
-			color: [0.62, 0.593, 0.55],
+			color: [0.5, 0.465, 0.415],
 			reach: 46,
 			size: 2,
 			aim: STAGE_AT,
@@ -119,7 +119,7 @@ const HALL_LAMPS: Lamps = {
 		},
 		{
 			at: [47, -9.2, 38.5],
-			color: [0.62, 0.67, 0.75],
+			color: [0.47, 0.46, 0.45],
 			reach: 28,
 			size: 1,
 			aim: STAGE_AT,
@@ -135,15 +135,15 @@ const HALL_LAMPS: Lamps = {
 		{
 			at: [22, -9, 14],
 			to: [72, -9, 14],
-			color: [0.22, 0.24, 0.29],
+			color: [0.235, 0.235, 0.24],
 			reach: 16,
 			size: 10,
 		},
-		{ at: [-10, 24, 40], color: [0.17, 0.2, 0.26], reach: 60, size: 14 },
-		{ at: [104, 24, 40], color: [0.17, 0.2, 0.26], reach: 60, size: 14 },
+		{ at: [-10, 24, 40], color: [0.18, 0.175, 0.175], reach: 60, size: 14 },
+		{ at: [104, 24, 40], color: [0.18, 0.175, 0.175], reach: 60, size: 14 },
 	],
 	front: [0.21, 0.2, 0.19],
-	roof: [0.06, 0.065, 0.08],
+	roof: [0.07, 0.068, 0.068],
 	floor: [0.045, 0.045, 0.05],
 };
 
