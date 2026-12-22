@@ -3837,6 +3837,40 @@ const runningCatch = (tr: Track, prev: Move | undefined, drive: Move) => {
 		? speed : 0;
 };
 
+// During a size-up the handler is stationary. Each defender stride
+// traces a line, so clip its endpoints to the wait using playback pace
+// and check the entire segment, including crossings between frames.
+const driveWaitClear = (
+	tracks: ReadonlyMap<number, Track>,
+	handler: Track,
+	move: Move,
+	until: number,
+) => {
+	for (const defender of tracks.values()) {
+		if (defender.team === handler.team || defender.pid < 0) {
+			continue;
+		}
+		let at = spotAt(defender, move.t0);
+		if (Math.hypot(at.x - move.from.x, at.y - move.from.y) < CLOSE_NEAR) {
+			return false;
+		}
+		for (const step of defender.moves) {
+			if (step.t0 >= until) {
+				break;
+			}
+			if (step.t1 <= move.t0) {
+				continue;
+			}
+			const end = step.t1 <= until ? step.to : spotAt(defender, until);
+			if (nearest(at, end, move.from) < CLOSE_NEAR) {
+				return false;
+			}
+			at = end;
+		}
+	}
+	return true;
+};
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -4053,22 +4087,17 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					continue;
 				}
 			}
-			if (carry && prev) {
-				prev.v1 = carry;
-				m.v0 = carry;
-			}
+			const starts: number[] = [];
+			const ends: number[] = [];
+			let clear = true;
 			let shift = 0;
 			for (let q = j; q >= i; q--) {
 				const o = moves[q]!;
 				const saved = savings[q - i]!;
 				const entry = q === i ? 0 : speeds[q - i]!;
-				if (entry > 0) {
-					moves[q - 1]!.v1 = entry;
-					o.v0 = entry;
-				}
-				o.t1 += shift;
+				ends[q - i] = o.t1 + shift;
 				shift = !delayStart && entry === 0 ? 0 : shift + saved;
-				o.t0 += shift;
+				starts[q - i] = o.t0 + shift;
 				// A restart can wait at an authored plant. Don't push that
 				// wait back through the stop and change when he gets there.
 				if (delayStart && q > i && entry === 0) {
@@ -4076,9 +4105,30 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					if ((before.v1 === 0 || o.v0 === 0) &&
 						!before.v1 && !o.v0 &&
 						before.to.x === o.from.x && before.to.y === o.from.y) {
+						if (shift > 0 && !driveWaitClear(tracks, tr, o, o.t0 + shift)) {
+							clear = false;
+							break;
+						}
 						shift = 0;
 					}
 				}
+			}
+			if (!clear || (shift > 0 && !driveWaitClear(tracks, tr, m, m.t0 + shift))) {
+				i = j;
+				continue;
+			}
+			if (carry && prev) {
+				prev.v1 = carry;
+				m.v0 = carry;
+			}
+			for (let q = 0; q < legs.length; q++) {
+				const leg = legs[q]!;
+				if (q > 0 && speeds[q]! > 0) {
+					legs[q - 1]!.v1 = speeds[q];
+					leg.v0 = speeds[q];
+				}
+				leg.t0 = starts[q]!;
+				leg.t1 = ends[q]!;
 			}
 			n++;
 			i = j;

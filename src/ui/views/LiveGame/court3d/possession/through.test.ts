@@ -4034,3 +4034,39 @@ test("a drive from rest tracks the live defender gap even without waypoint speed
 		assert.closeTo(x - spotAt(defender, t).x, 5, 1e-6);
 	}
 });
+
+test("a delayed drive cannot leave the handler standing in a defender's path", () => {
+	for (const x of [38, 42]) {
+		const handler = track([{ ...run(0, 3600, 38, 22), anim: "dribble" }]);
+		const defender = track([{
+			...run(0, 2400, x, x),
+			from: { x, y: 14 }, to: { x, y: 26 }, anim: "shuffle",
+		}]);
+		defender.team = 1;
+		defender.pid = 2;
+		const tracks = new Map([[1, handler], [2, defender]]);
+		assert.isAbove(spotAt(defender, 1200).x - spotAt(handler, 1200).x, 1.5);
+		const changes = throughDrives(tracks);
+		assert.isAbove(spotAt(defender, 1200).x - spotAt(handler, 1200).x, 1.5);
+		assert.strictEqual(changes, x === 38 ? 0 : 1);
+		assert.strictEqual(handler.moves[0]!.t1, 3600);
+	}
+});
+
+test("a defender crossing a planted restart vetoes the entire drive retiming", () => {
+	const handler = track([
+		{ ...run(0, 1800, 38, 32), anim: "dribble", v1: 0 },
+		{ ...run(1800, 5400, 32, 22), anim: "dribble", v0: 0 },
+	]);
+	const defender = track([{
+		...run(1800, 4200, 32, 32),
+		from: { x: 32, y: 14 }, to: { x: 32, y: 26 }, anim: "shuffle",
+	}]);
+	defender.pid = 2;
+	defender.team = 1;
+	const before = structuredClone(handler.moves);
+	assert.strictEqual(throughDrives(new Map([[1, handler], [2, defender]])), 0);
+	assert.deepEqual(handler.moves, before);
+	assert.strictEqual(throughDrives(new Map([[1, handler]])), 1);
+	assert.isAbove(handler.moves[1]!.t0, 3000);
+});
