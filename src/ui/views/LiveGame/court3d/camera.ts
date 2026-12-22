@@ -103,7 +103,7 @@ export type Shot = {
 export type Framing = { narrow: number; wide: number };
 // (From this many times as wide as it is high, a wide one.)
 export const WIDE_FROM = 1.5;
-const COURT_FRAMING: Framing = { narrow: 0.47, wide: 0.56 };
+export const COURT_FRAMING: Framing = { narrow: 0.47, wide: 0.56 };
 
 // A camera stood at `pos`, looking at `shot` - any sport's, from anywhere.
 export const cameraAt = (
