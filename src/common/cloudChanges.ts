@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1689,
+		date: "2026-12-22",
+		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
+	},
+	{
 		n: 1688,
 		date: "2026-12-22",
 		text: "3D games: a man who catches the ball near the basket and isn't shooting it moves it on sooner instead of standing there with it. The man who ends up shooting can now have the ball earlier in the play, pass it on and get it back.",

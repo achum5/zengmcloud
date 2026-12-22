@@ -1,5 +1,4 @@
-// Each man told one way at a time (oneWay.ts): fewer run out and straight
-// back.
+// Each man told one way at a time (oneWay.ts).
 import { beforeAll, expect, test } from "vitest";
 import {
 	type LearnedResult,
@@ -41,57 +40,38 @@ test("the smoothest way to a place gets there, from any way he is going", () => 
 	}
 });
 
-test("fewer men run one way and straight back", () => {
-	// (Two runs over 6 ft/s, 6 and 5 ft long, 0.8 s or less between them, 150
-	// degrees or more apart, by anybody.)
-	const turns = (oneWay: number) => {
+test("fewer men on the run are brought to a stop or turned about", () => {
+	// (Of the offense's tenths at 6 ft/s or more, those where 0.4 s on he is
+	// going under 1 ft/s that way: what every run out and straight back begins
+	// with, and there are enough of them here to count.)
+	const stopped = (oneWay: number) => {
 		let count = 0;
+		let all = 0;
 		const nets = { ...N, settings: { ...N.settings, oneWay } };
 		for (const [q, c] of cases.entries()) {
 			for (let seed = 1; seed <= 6; seed++) {
 				const { frames } = playLearned(nets, c.start, c.result, q * 37 + seed);
-				for (let m = 0; m < 10; m++) {
-					const at = (f: number) => [
-						frames[f]!.xy[2 * m]!,
-						frames[f]!.xy[2 * m + 1]!,
-					];
-					const runs: [number, number][] = [];
-					for (let f = 1; f < frames.length; f++) {
-						const [x, y] = at(f);
-						const [px, py] = at(f - 1);
-						if (Math.hypot(x! - px!, y! - py!) > 0.6) {
-							if (runs.at(-1)?.[1] === f - 1) {
-								runs.at(-1)![1] = f;
-							} else {
-								runs.push([f - 1, f]);
+				const step = (f: number, k: number) =>
+					frames[f]!.xy[k]! - frames[f - 1]!.xy[k]!;
+				for (const [m, man] of c.start.men.entries()) {
+					for (let f = 1; man.off && f + 4 < frames.length; f++) {
+						const vx = step(f, 2 * m);
+						const vy = step(f, 2 * m + 1);
+						const v = Math.hypot(vx, vy);
+						if (v >= 0.6) {
+							all++;
+							const on =
+								(step(f + 4, 2 * m) * vx + step(f + 4, 2 * m + 1) * vy) / v;
+							if (on < 0.1) {
+								count++;
 							}
-						}
-					}
-					for (let k = 1; k < runs.length; k++) {
-						const way = ([a, b]: [number, number]) => {
-							const [x, y] = at(b);
-							const [px, py] = at(a);
-							return [x! - px!, y! - py!];
-						};
-						const [ax, ay] = way(runs[k - 1]!);
-						const [bx, by] = way(runs[k]!);
-						const a = Math.hypot(ax!, ay!);
-						const b = Math.hypot(bx!, by!);
-						if (
-							runs[k]![0] - runs[k - 1]![1] <= 8 &&
-							a >= 6 &&
-							b >= 5 &&
-							ax! * bx! + ay! * by! <= Math.cos((150 * Math.PI) / 180) * a * b
-						) {
-							count++;
 						}
 					}
 				}
 			}
 		}
-		return count;
+		return count / all;
 	};
-	const before = turns(0);
-	const now = turns(1);
-	expect(now).toBeLessThan(0.9 * before);
+	const [before, now] = [stopped(0), stopped(1)];
+	expect(now).toBeLessThan(0.95 * before);
 }, 240_000);

@@ -3943,7 +3943,7 @@ export const playLearned = (
 			? undefined
 			: plan && i === plan.j
 				? { x: plan.lx, y: plan.ly, at: plan.c }
-				: i === shooter && i === holder
+				: !plan && i === shooter && i === holder
 					? { x: spot[0], y: spot[1], at: rel }
 					: undefined;
 		if (!due) {
@@ -4992,7 +4992,7 @@ export const playLearned = (
 				!off[i] ||
 				WPA[i]! < 0 ||
 				by <= t ||
-				(i === holder && i === shooter)
+				(!plan && i === holder && i === shooter)
 			) {
 				continue;
 			}
