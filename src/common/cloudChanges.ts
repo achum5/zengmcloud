@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1798,
+		n: 1799,
 		date: "2026-12-22",
 		text: "3D games run smoother, on computers most of all. They no longer freeze for a moment when the teams huddle at a timeout, they don't slow down as more of the game loads in, and a late frame no longer makes the picture jump.",
+	},
+	{
+		n: 1798,
+		date: "2026-12-22",
+		text: "The Daily Schedule's current day now shows only that day's games: last night's scores and stories are off it and stay on last night's own page. Before the first final, the day opens with its games. Sim CPU games moved to the bottom of the page, where Sim here is on the other devices.",
 	},
 	{
 		n: 1797,

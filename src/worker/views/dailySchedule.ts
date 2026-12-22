@@ -99,11 +99,6 @@ import type { Game, NationalTag } from "../../common/types.ts";
 // A college night's games told in its recap: the most a night reads.
 const COLLEGE_RECAP_GAMES = 24;
 
-// A college box score as the hub reads a night's games (dailyScheduleHub.ts):
-// its stat lines, who won.
-// (Last night's, while tonight has no final: only its front page's.)
-const COLLEGE_LAST_NIGHT_GAMES = 10;
-
 // A college night's games as its stories are ranked: each one's recap, its
 // headline without the score, its schools' Top 25 places going in.
 const collegeGamesOf = (night: Game[], heads: Record<number, string>) =>
@@ -118,6 +113,8 @@ const collegeGamesOf = (night: Game[], heads: Record<number, string>) =>
 		]),
 	);
 
+// A college box score as the hub reads a night's games (dailyScheduleHub.ts):
+// its stat lines, who won.
 const hubGameOfBox = (game: Game): RecapGame =>
 	({
 		gid: game.gid,
@@ -1161,8 +1158,8 @@ export default defineView({
 				// A college night's: the coach's school's game, every game with a
 				// Top 25 school, the national tournament's (in the order the page
 				// puts them: the coach's, then by rank).
-				const collegeRecapGids = (night: Game[], max: number) =>
-					night
+				const collegeRecapGids = () =>
+					completed
 						.filter(
 							(game) =>
 								game.teams.some(
@@ -1172,12 +1169,12 @@ export default defineView({
 										userTids.has(t.tid),
 								) || (game as { kind?: string }).kind === "ncaa",
 						)
-						.slice(0, max)
+						.slice(0, COLLEGE_RECAP_GAMES)
 						.map((game) => game.gid);
 				if (completed.length > 0 && college) {
 					const recaps = await getAutoRecapsForCollegeDay({
 						season: inputs.season,
-						gids: collegeRecapGids(completed, COLLEGE_RECAP_GAMES),
+						gids: collegeRecapGids(),
 					});
 					autoDayRecap = recaps.dayRecap;
 					collegeHeads = { ...recaps.heads };
@@ -1316,86 +1313,6 @@ export default defineView({
 								? deadline.gamesDay
 								: schedule?.[0]?.day;
 
-				// Before tonight's first final, last night's news is the news.
-				let nightBefore:
-					| {
-							day: number;
-							games: RecapGame[];
-							notes?: Record<number, string>;
-							collegeGames?: ReturnType<typeof collegeGamesOf>;
-					  }
-					| undefined;
-				if (
-					__SPORT === "basketball" &&
-					isToday &&
-					recapGames.length === 0 &&
-					!watchScope
-				) {
-					let lastDay = -Infinity;
-					for (const nightDay of college
-						? (await collegeShownDays()).keys()
-						: games
-								.filter((game) => !gate?.hidden.has(game.gid))
-								.map((game) => game.day ?? -Infinity)) {
-						if (nightDay < day && nightDay > lastDay) {
-							lastDay = nightDay;
-						}
-					}
-					if (lastDay > -Infinity && college) {
-						const played = (
-							await Promise.all(
-								nightsOf(lastDay).map((night) =>
-									idb.merged.games.getAll({
-										collegeDay: night,
-										season: inputs.season,
-									}),
-								),
-							)
-						)
-							.flat()
-							.filter((game) => !cidFilter || cidFilter(game.teams))
-							.map(withSchools);
-						const best = (game: Game) =>
-							Math.min(
-								...game.teams.map(
-									(t) => (t as { rank?: number }).rank ?? Infinity,
-								),
-							);
-						const gids = collegeRecapGids(
-							orderBy(played, [best, "gid"]),
-							COLLEGE_LAST_NIGHT_GAMES,
-						);
-						const recaps = await getAutoRecapsForCollegeDay({
-							season: inputs.season,
-							gids,
-						});
-						nightBefore = {
-							day: lastDay,
-							games: played.map(hubGameOfBox),
-							collegeGames: collegeGamesOf(
-								played.map((game) => ({
-									...game,
-									note: game.note ?? recaps.notes[game.gid],
-								})),
-								recaps.heads,
-							),
-						};
-					} else if (lastDay > -Infinity) {
-						const recaps = await getAutoRecapsForDay({
-							season: inputs.season,
-							day: lastDay,
-						});
-						const notes = { ...recaps.notes };
-						for (const game of games) {
-							const note = game.completedGame?.note;
-							if (game.day === lastDay && note) {
-								notes[game.gid] = note;
-							}
-						}
-						nightBefore = { day: lastDay, games: recaps.games, notes };
-					}
-				}
-
 				return {
 					lastMeetings,
 					dayIsPlayoffs,
@@ -1434,7 +1351,6 @@ export default defineView({
 									),
 									isToday: day === todayDay || recapGames.length === 0,
 									injuries: hub.injuries,
-									...(nightBefore ? { lastNight: nightBefore } : {}),
 									...(dayIsPlayoffs
 										? {
 												playoffTids: new Set(
@@ -1584,14 +1500,7 @@ export default defineView({
 					...info.nights.flatMap((night) =>
 						night.mine ? [night.mine.opp] : [],
 					),
-					...[
-						...info.hub.performers,
-						...(info.front?.last?.performers ?? []),
-					].flatMap((p) => [p.tid, p.oppTid]),
-					...(info.front?.last?.stories ?? []).flatMap((x) => [
-						x.home.tid,
-						x.away.tid,
-					]),
+					...info.hub.performers.flatMap((p) => [p.tid, p.oppTid]),
 					...info.hub.injuries.map((injury) => injury.tid),
 					...(info.hub.standings?.confs ?? []).flatMap((conf) =>
 						conf.teams.map((t) => t.tid ?? -1),
