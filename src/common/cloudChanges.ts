@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1741,
+		date: "2026-12-22",
+		text: "3D games: both teams take off after a rebound or steal the way NBA teams do. The first players down the floor run wide to the corners or straight to the rim, big men trail the play, outlet passes come out sooner and are caught on the run, and defenders sprint back instead of jogging.",
+	},
+	{
 		n: 1740,
 		date: "2026-12-22",
 		text: "3D press conferences look closer to real ones. Whoever is talking leans in with his arms on the table, uses his hands and looks around the room at the reporters, who watch whoever is speaking. For the photo, everyone lines up close and smiles at the cameras. The microphones, water bottles and tables are new, and the wall behind them is softly out of focus.",

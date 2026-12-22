@@ -28,6 +28,32 @@
 //   quickest (the man with it's own place among NBA men) - and about that
 //   his own, wherever on the floor he starts (RUNNER_OWN, the 10th to 90th
 //   percentiles). Next to nothing of it is where he starts from.
+// - THE MEN GETTING BACK (BACK): each man's quickest second back up the floor
+//   is as quick as the farther he has to go - 9.2 ft/s at the median 45 ft
+//   from the rim he gets back to, 13.3 at 60, 15.9 at 85 - and as the trip
+//   is: they run as the ball does, 4.7 more from the slowest trips to the
+//   quickest (BACK_TRIP), and about that his own (BACK_OWN). How soon the
+//   shot comes adds next to nothing to that. (4,925 of them; 1,915 held out
+//   0.2 off at the median. Ours, before: at the pace of a trip walked up
+//   but for the few that were pushed - 8 ft behind NBA men 3 s on.)
+// - OFF UP THE FLOOR (OFF_AT): when each man without it is off for the other
+//   end (6 ft/s up the floor, kept 0.4 s), from as it is won, by how far from
+//   the rim he is off to he is then - the man out top reads it off the rim
+//   and is gone before it is had, the man under it a second after: the 10th
+//   to 90th percentiles, less the 0.2 s it takes to be going that quick. The
+//   same whether a shot comes early or late. (15 games, 4,450 men on the team
+//   that has it and 5,460 getting back; the 6 held out within 0.2 s of it at
+//   the median, band by band. Ours, before: 0.8 s after, wherever he was, and
+//   the men getting back off a steal 1.4.)
+// - WHERE THEY RUN TO (RUN_TO): where each of the four without it is 5.5 s
+//   on, by who is farthest up the floor as it is won, and whether he is a
+//   center: the first man up runs his own sideline all the way to the corner
+//   a third of the time, the last trails into the top - and a center runs to
+//   the rim and the lane. On his own side of the floor nine times in ten.
+//   (3,752 men; the 6 held out within a few in a hundred. Ours, before: the
+//   four into the half court's spots, whoever got there first - 3 in 100 of
+//   the first men up in the corner, and the man guarding him 10 ft less to
+//   run back.)
 
 // [back: 5, 4, 3 or fewer][shot: early, 8-12 s, later or none][percentile]
 const BRING = [
@@ -53,6 +79,11 @@ const RUNNER = 15.3;
 const RUNNER_SHOT = [0.4, 0, -0.5] as const;
 const RUNNER_TRIP = 2.6;
 const RUNNER_OWN = [-3.6, -2.3, -1.3, -0.6, 0.1, 0.8, 1.6, 2.5, 3.8] as const;
+
+const BACK_OUT = [45, 60, 75, 85] as const;
+const BACK = [9.2, 13.3, 15.4, 15.9] as const;
+const BACK_TRIP = 4.7;
+const BACK_OWN = [-3.3, -2.0, -1.1, -0.5, 0.1, 0.7, 1.3, 2.1, 3.4] as const;
 
 // (The sim's clock is to the shot let go; the tracking's to the ball at the
 // rim, about a second on.)
@@ -91,6 +122,115 @@ const OFF_WITH = {
 export const offWithIt = (how: keyof typeof OFF_WITH, u: number): number =>
 	1000 * readAt(OFF_WITH[how], (i) => (i + 1) / 10, u);
 
+// [how it was won][whose men][how far from the rim they are off to: OFF_FT]
+// [percentile] (s)
+const OFF_FT = [47, 58.5, 65.5, 72.5, 79, 87] as const;
+const OFF_AT = {
+	board: {
+		run: [
+			[-1.6, -1.6, -1.6, -1.6, -1.2, -1.0, -0.6, 0.0, 1.0],
+			[-1.6, -1.1, -0.9, -0.7, -0.5, -0.3, 0.0, 0.4, 1.3],
+			[-1.1, -0.7, -0.5, -0.3, -0.1, 0.1, 0.3, 0.8, 1.7],
+			[-0.8, -0.5, -0.3, -0.1, 0.1, 0.3, 0.6, 1.0, 1.7],
+			[-0.3, -0.1, 0.1, 0.2, 0.4, 0.6, 0.8, 1.1, 1.7],
+			[0.0, 0.2, 0.4, 0.5, 0.7, 0.8, 1.1, 1.5, 2.4],
+		],
+		back: [
+			[-1.6, -1.6, -1.4, -1.0, -0.7, -0.4, -0.1, 0.3, 1.0],
+			[-1.6, -1.5, -1.0, -0.7, -0.5, -0.3, 0.0, 0.2, 0.7],
+			[-1.6, -1.4, -1.2, -1.0, -0.8, -0.5, -0.3, 0.0, 0.4],
+			[-1.2, -1.0, -0.8, -0.7, -0.5, -0.3, -0.2, 0.0, 0.5],
+			[-0.6, -0.4, -0.3, -0.1, 0.1, 0.2, 0.4, 0.6, 1.1],
+			[-0.2, 0.0, 0.2, 0.3, 0.4, 0.6, 0.7, 1.0, 1.5],
+		],
+	},
+	steal: {
+		run: [
+			[-1.0, -0.7, -0.7, -0.5, -0.2, -0.1, 0.1, 0.5, 1.0],
+			[-1.0, -0.7, -0.7, -0.5, -0.2, -0.1, 0.1, 0.5, 1.0],
+			[-1.0, -0.6, -0.5, -0.3, -0.1, 0.0, 0.4, 0.6, 1.6],
+			[-0.7, -0.4, -0.3, -0.1, 0.1, 0.3, 0.6, 0.9, 2.2],
+			[-0.2, -0.1, 0.1, 0.3, 0.6, 0.9, 1.6, 2.6, 3.8],
+			[-0.1, 0.1, 0.3, 0.3, 0.6, 1.0, 2.3, 3.8, 3.8],
+		],
+		back: [
+			[-1.6, -0.9, -0.6, -0.3, -0.2, 0.1, 0.2, 0.8, 1.3],
+			[-0.7, -0.5, -0.3, -0.2, -0.1, 0.0, 0.2, 0.3, 0.7],
+			[-1.3, -1.0, -0.6, -0.4, 0.1, 0.3, 0.4, 0.8, 1.4],
+			[-0.9, -0.7, -0.5, -0.2, 0.1, 0.3, 0.7, 1.0, 1.6],
+			[-0.4, -0.3, -0.1, 0.1, 0.3, 0.5, 0.7, 0.9, 1.4],
+			[-0.1, 0.1, 0.3, 0.5, 0.6, 0.8, 1.0, 1.3, 2.0],
+		],
+	},
+} as const;
+
+// How long (ms) after it is won (before it: less than 0) a man `out` feet
+// from the rim he is off to sets off for it, `u` of the way from the first
+// of them to the last.
+export const offUpFloor = (
+	how: keyof typeof OFF_AT,
+	who: "run" | "back",
+	out: number,
+	u: number,
+): number =>
+	1000 *
+	readAt(
+		OFF_AT[how][who].map((row) => readAt(row, (i) => (i + 1) / 10, u)),
+		(i) => OFF_FT[i]!,
+		out,
+	);
+
+// [how many of them are farther up the floor][center][RUN_SPOTS]
+export type RunSpot = "corner" | "wing" | "top" | "rim" | "lane";
+const RUN_SPOTS = ["corner", "wing", "top", "rim", "lane"] as const;
+const RUN_TO = [
+	[
+		[0.32, 0.35, 0.07, 0.09, 0.17],
+		[0.0, 0.06, 0.11, 0.23, 0.6],
+	],
+	[
+		[0.19, 0.44, 0.12, 0.07, 0.18],
+		[0.01, 0.13, 0.25, 0.19, 0.42],
+	],
+	[
+		[0.08, 0.51, 0.2, 0.07, 0.14],
+		[0.0, 0.15, 0.35, 0.15, 0.35],
+	],
+	[
+		[0.04, 0.47, 0.33, 0.04, 0.12],
+		[0.0, 0.15, 0.54, 0.08, 0.23],
+	],
+] as const;
+// Where each is: from the baseline, and out from the middle of the floor (ft).
+export const RUN_SPOT_AT: Record<RunSpot, readonly [number, number]> = {
+	corner: [8.3, 22.4],
+	wing: [24.5, 18],
+	top: [30, 6.5],
+	rim: [7.4, 4],
+	lane: [14.9, 9.5],
+};
+
+// Where a man runs out to, `ahead` of the four without it farther up the
+// floor than him, `u` of the way through his odds - of the spots still free.
+export const runTo = (
+	ahead: number,
+	center: boolean,
+	u: number,
+	free: (s: RunSpot) => boolean,
+): RunSpot => {
+	const odds = RUN_TO[Math.min(3, ahead)]![center ? 1 : 0].map((p, i) =>
+		free(RUN_SPOTS[i]!) ? p + 0.001 : 0,
+	);
+	let left = u * odds.reduce((a, b) => a + b, 0);
+	for (const [i, p] of odds.entries()) {
+		left -= p;
+		if (p > 0 && left <= 0) {
+			return RUN_SPOTS[i]!;
+		}
+	}
+	return "wing";
+};
+
 // How fast up the floor (ft/s) the man with it is going, once under way, on
 // up to half court with `back` of them in front of him, the trip's shot `gap` s after it changed hands (none:
 // undefined), in a trip `u` of the way from the slowest to the quickest.
@@ -117,8 +257,16 @@ export const runnerPace = (
 	RUNNER_TRIP * (u - 0.5) +
 	readAt(RUNNER_OWN, (i) => (i + 1) / 10, own);
 
-// Both are up the floor: over it as well, on the way to a spot off to the
-// side, he covers more ground than that - this much more at the most.
+// How fast up the floor (ft/s) a man gets back, off a ball won live by the
+// others, `out` feet from the rim he gets back to, in a trip `u` of the way
+// from the slowest to the quickest - himself `own` of the way among NBA men.
+export const getBackPace = (out: number, u: number, own: number): number =>
+	readAt(BACK, (i) => BACK_OUT[i]!, out) +
+	BACK_TRIP * (u - 0.5) +
+	readAt(BACK_OWN, (i) => (i + 1) / 10, own);
+
+// All of these are up the floor: over it as well, on the way to a spot off
+// to the side, he covers more ground than that - this much more at the most.
 const ACROSS_MOST = 1.3;
 // Nobody quicker than this (ft/s), whoever he is.
 export const RUN_OUT_TOP = 21;

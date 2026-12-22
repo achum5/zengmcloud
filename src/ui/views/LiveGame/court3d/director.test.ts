@@ -450,7 +450,8 @@ describe("3D director", () => {
 				// A break is played at real speed from the push up the floor
 				// on: whatever is hurried through (the rebound, the outlet) is
 				// over well before the shot - not just the last few seconds of
-				// a set.
+				// a set. (Or none of it is hurried through: one that takes 4 s
+				// by the sim's clock is over in 4.)
 				const live =
 					b.actionStart -
 					Math.max(
@@ -461,7 +462,8 @@ describe("3D director", () => {
 					);
 				if ((p.type === "drb" || p.type === "stl") && gap < 6) {
 					quick += 1;
-					broke += live >= 4500 ? 1 : 0;
+					broke +=
+						live >= Math.min(4500, b.actionStart - prev.actionStart) ? 1 : 0;
 				}
 				if (p.type !== "drb" && !/^(fg|tp)/.test(p.type)) {
 					return;
