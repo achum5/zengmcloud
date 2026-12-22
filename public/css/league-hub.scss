@@ -2386,8 +2386,10 @@ td.fp-ladder-who {
 	padding: 0.2rem 0.55rem 0.25rem;
 	transform: translateX(-50%);
 	border-radius: 0 0 0.45rem 0.45rem;
-	background: var(--bs-body-bg);
-	color: var(--bs-body-color);
+	--tab-bg: var(--bs-body-bg);
+	--tab-color: var(--bs-body-color);
+	background: var(--tab-bg);
+	color: var(--tab-color);
 	font-size: 0.78rem;
 	font-weight: 700;
 	line-height: 1.2;
@@ -2410,10 +2412,9 @@ td.fp-ladder-who {
 }
 // (Over: the page's own colors turned round. Live is red, LiveCard and
 // LiveNow. To come is plain.)
-.hub-game-over,
-a.hub-game-over:hover {
-	background: var(--bs-body-color);
-	color: var(--bs-body-bg);
+.hub-game-over {
+	--tab-bg: var(--bs-body-color);
+	--tab-color: var(--bs-body-bg);
 	small,
 	.hub-game-line {
 		color: inherit;
@@ -2466,7 +2467,7 @@ a.hub-game-over:hover {
 	height: 1.15rem;
 }
 a.hub-game-mid:hover {
-	color: var(--bs-body-color);
+	color: var(--tab-color);
 	text-decoration: underline;
 }
 .hub-game-body {
