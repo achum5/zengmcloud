@@ -1,24 +1,32 @@
 import { COURT_H, COURT_W } from "../courtSpots.ts";
+import type { BowlAnchors } from "./bowlData.ts";
+import { type NearRow, rowFinder } from "./nearRows.ts";
 
 // THE BOWL IN PIECES, so a camera draws only what of it is in its sight (see
 // bowlGl.ts paint): its triangles and its seats put in order, piece by piece
 // - round the building in wedges from center court, and up it in bands (the
-// lower bowl, the suites, the upper deck, the roof) - each piece with the box
-// round all of it. The near side's still last of each (see Bowl near), in
-// pieces of its own. Nothing in it changed but its order.
+// lower bowl's rows, the suites, the upper deck, the roof) - each piece with
+// the box round all of it. The near side's still last of each (see Bowl
+// near), in pieces of its own. Nothing in it changed but its order.
 //
 // Within a piece, the front row first and back from there: nearest the floor
 // is nearest any camera looking out at the stands, so what a row covers of
 // the ones behind it is there already when they are drawn, and the card
 // never works out the color of what nobody sees.
 
-// Wedges round the building, bands up it (feet: the tops of the lower
-// bowl, the suites, the upper deck - the roof over that).
+// Wedges round the building, bands up it (feet: the lower bowl in three - a
+// camera on the play sees only its front rows - then the tops of the suites
+// and the upper deck, the roof over that).
 const WEDGES = 32;
-const BANDS = [38, 63, 100];
+const BANDS = [12, 24, 38, 63, 100];
 // How far a fan stood up in a seat reaches past it (feet), round and up.
 const FAN_REACH = 2;
 const FAN_UP = 8.5;
+// What is in one of the near side's front rows is no higher over the last of
+// them than this (feet); and a row's floor ends within this of where the
+// next one's begins.
+const ROW_REACH = 5;
+const ROW_EDGE = 0.4;
 
 export type BowlChunk = {
 	// Round all of it (feet): x0, y0, z0, x1, y1, z1.
@@ -28,6 +36,10 @@ export type BowlChunk = {
 	seat: readonly [number, number];
 	// The near side's (see Bowl near).
 	near: boolean;
+	// The near side's front rows first in it (see nearRows.ts): with the
+	// front so many of them, so many of its indices and of its seats, and what
+	// is round those (as `box`).
+	rows?: { tri: number[]; seat: number[]; box: Float32Array[] };
 	// The way its seats face (radians: 0 to the right along the floor, a
 	// quarter turn toward the near side), and how far off it any of them is.
 	faces: number;
@@ -54,6 +66,26 @@ type Chunkable = {
 	seat: Int16Array;
 	seatLight: Uint8Array;
 	near: { opaque: number; seats: number };
+	rows: readonly NearRow[];
+	anchors: BowlAnchors;
+};
+
+// (Of `n` things in order of their rows, from `from` on: how many are in the
+// front row, the front two...)
+const upTo = (
+	rows: Uint8Array,
+	order: readonly number[],
+	from: number,
+	n: number,
+	many: number,
+) => {
+	let i = from;
+	return Array.from({ length: many }, (_, row) => {
+		while (i < from + n && rows[order[i]!]! <= row) {
+			i += 1;
+		}
+		return i - from;
+	});
 };
 
 // Puts `bowl`'s opaque triangles and its seats in order, in place, and
@@ -98,25 +130,72 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 	};
 	const triAt = keysOf(tris, triKey);
 	const seatAt = keysOf(bowl.seats, seatKey);
+	// Which of the near side's front rows each of its own is in: a triangle
+	// that runs on back over others, the last of those it is in.
+	const many = bowl.rows.length;
+	const rowOf = rowFinder(bowl.rows, bowl.anchors);
+	const top = (bowl.rows.at(-1)?.z ?? 0) + ROW_REACH;
+	const triRows = new Uint8Array(tris);
+	for (let t = tris - nearTris; t < tris; t++) {
+		const at = [0, 1, 2].map((k) => bowl.index[t * 3 + k]! * 3);
+		// (Over them, most of it.)
+		if (at.some((p) => pos[p + 2]! * u > top)) {
+			triRows[t] = many;
+			continue;
+		}
+		// (Its back edge is where the next one's front is.)
+		triRows[t] = Math.max(
+			rowOf(
+				(at.reduce((a, p) => a + pos[p]!, 0) / 3) * u,
+				(at.reduce((a, p) => a + pos[p + 1]!, 0) / 3) * u,
+			),
+			...at.map((p) => rowOf(pos[p]! * u, pos[p + 1]! * u - ROW_EDGE)),
+		);
+	}
+	const seatRows = new Uint8Array(bowl.seats);
+	for (let s = bowl.seats - bowl.near.seats; s < bowl.seats; s++) {
+		const row = rowOf(bowl.seat[s * 4]! * u, bowl.seat[s * 4 + 1]! * u);
+		seatRows[s] =
+			row < many &&
+			Math.abs(bowl.seat[s * 4 + 2]! * u - bowl.rows[row]!.z) > ROW_REACH / 2
+				? many
+				: row;
+	}
 	const triKeys = triAt.keys;
 	const seatKeys = seatAt.keys;
 	// (Each side's in order of its pieces, front to back within each.)
-	const orderOf = (at: typeof triAt, from: number, to: number) => {
+	const orderOf = (
+		at: typeof triAt,
+		rows: Uint8Array,
+		from: number,
+		to: number,
+	) => {
 		const { keys, outs } = at;
 		const order = Array.from({ length: to - from }, (_, i) => from + i);
-		order.sort((a, b) => keys[a]! - keys[b]! || outs[a]! - outs[b]! || a - b);
+		order.sort(
+			(a, b) =>
+				keys[a]! - keys[b]! ||
+				rows[a]! - rows[b]! ||
+				outs[a]! - outs[b]! ||
+				a - b,
+		);
 		return order;
 	};
 	const sides = [
 		{
 			near: false,
-			tris: orderOf(triAt, 0, tris - nearTris),
-			seats: orderOf(seatAt, 0, bowl.seats - bowl.near.seats),
+			tris: orderOf(triAt, triRows, 0, tris - nearTris),
+			seats: orderOf(seatAt, seatRows, 0, bowl.seats - bowl.near.seats),
 		},
 		{
 			near: true,
-			tris: orderOf(triAt, tris - nearTris, tris),
-			seats: orderOf(seatAt, bowl.seats - bowl.near.seats, bowl.seats),
+			tris: orderOf(triAt, triRows, tris - nearTris, tris),
+			seats: orderOf(
+				seatAt,
+				seatRows,
+				bowl.seats - bowl.near.seats,
+				bowl.seats,
+			),
 		},
 	];
 	const index = bowl.index.slice(0, bowl.opaque);
@@ -154,27 +233,7 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 			if (nt === 0 && ns === 0) {
 				continue;
 			}
-			const box = new Float32Array([
-				Infinity,
-				Infinity,
-				Infinity,
-				-Infinity,
-				-Infinity,
-				-Infinity,
-			]);
-			const take = (x: number, y: number, z: number, r = 0, up = 0) => {
-				box[0] = Math.min(box[0]!, x - r);
-				box[1] = Math.min(box[1]!, y - r);
-				box[2] = Math.min(box[2]!, z - r);
-				box[3] = Math.max(box[3]!, x + r);
-				box[4] = Math.max(box[4]!, y + r);
-				box[5] = Math.max(box[5]!, z + up);
-			};
 			const tFrom = t0 + tAt[k]!;
-			for (let i = tFrom * 3; i < (tFrom + nt) * 3; i++) {
-				const p = bowl.index[i]! * 3;
-				take(pos[p]! * u, pos[p + 1]! * u, pos[p + 2]! * u);
-			}
 			const sFrom = s0 + sAt[k]!;
 			const angle = (s: number) => (bowl.seat[s * 4 + 3]! / 32767) * Math.PI;
 			let fx = 0;
@@ -192,20 +251,64 @@ export const chunkBowl = (bowl: Chunkable): BowlChunk[] => {
 					Math.abs(Math.atan2(Math.sin(d), Math.cos(d))),
 				);
 			}
-			for (let s = sFrom; s < sFrom + ns; s++) {
-				take(
-					bowl.seat[s * 4]! * u,
-					bowl.seat[s * 4 + 1]! * u,
-					bowl.seat[s * 4 + 2]! * u,
-					FAN_REACH,
-					FAN_UP,
-				);
+			// What is round it: added to it, those of its triangles and seats
+			// from so many of them on.
+			const box = new Float32Array([
+				Infinity,
+				Infinity,
+				Infinity,
+				-Infinity,
+				-Infinity,
+				-Infinity,
+			]);
+			const take = (x: number, y: number, z: number, r: number, up: number) => {
+				box[0] = Math.min(box[0]!, x - r);
+				box[1] = Math.min(box[1]!, y - r);
+				box[2] = Math.min(box[2]!, z - r);
+				box[3] = Math.max(box[3]!, x + r);
+				box[4] = Math.max(box[4]!, y + r);
+				box[5] = Math.max(box[5]!, z + up);
+			};
+			let tIn = 0;
+			let sIn = 0;
+			const takeTo = (tris: number, seats: number) => {
+				for (let i = (tFrom + tIn) * 3; i < (tFrom + tris) * 3; i++) {
+					const p = bowl.index[i]! * 3;
+					take(pos[p]! * u, pos[p + 1]! * u, pos[p + 2]! * u, 0, 0);
+				}
+				for (let s = sFrom + sIn; s < sFrom + seats; s++) {
+					take(
+						bowl.seat[s * 4]! * u,
+						bowl.seat[s * 4 + 1]! * u,
+						bowl.seat[s * 4 + 2]! * u,
+						FAN_REACH,
+						FAN_UP,
+					);
+				}
+				tIn = tris;
+				sIn = seats;
+			};
+			// (Of the near side's, row by row first.)
+			let rows: BowlChunk["rows"];
+			if (side.near && many > 0) {
+				const tri = upTo(triRows, side.tris, tAt[k]!, nt, many);
+				const seat = upTo(seatRows, side.seats, sAt[k]!, ns, many);
+				rows = {
+					tri: tri.map((n) => n * 3),
+					seat,
+					box: tri.map((n, r) => {
+						takeTo(n, seat[r]!);
+						return box.slice();
+					}),
+				};
 			}
+			takeTo(nt, ns);
 			chunks.push({
 				box,
 				tri: [tFrom * 3, nt * 3],
 				seat: [sFrom, ns],
 				near: side.near,
+				...(rows ? { rows } : {}),
 				faces,
 				spread,
 			});

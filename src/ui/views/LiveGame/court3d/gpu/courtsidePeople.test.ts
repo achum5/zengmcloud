@@ -1,5 +1,5 @@
 import { assert, beforeAll, describe, test } from "vitest";
-import { BODIES, FRAMES, HEADS } from "../courtsidePeople.ts";
+import { BODIES, COLORS, FRAMES, HEADS } from "../courtsidePeople.ts";
 import { type PeopleFile, peopleSteps } from "./courtsidePeople.ts";
 
 const read = async (name: string) => {
@@ -51,6 +51,29 @@ describe("the people courtside's files", () => {
 					for (let i = l.first; i < l.first + l.n; i++) {
 						assert.isAtLeast(f.index[i]!, m.first, `model ${k}`);
 						assert.isBelow(f.index[i]!, m.first + m.n, `model ${k}`);
+					}
+				}
+			}
+		}
+	});
+
+	test("the faces of their legs last of each level, none of a head's", () => {
+		const legs = [COLORS.indexOf("pants"), COLORS.indexOf("shoes")];
+		for (const f of [base, fine]) {
+			for (const [k, m] of f.models.entries()) {
+				for (const l of m.levels) {
+					const upper = l.first + l.n - l.legs;
+					if (k >= BODIES.length) {
+						assert.strictEqual(l.legs, 0);
+						continue;
+					}
+					assert.isAbove(l.legs, l.n / 5);
+					assert.isBelow(l.legs, l.n * 0.7);
+					for (let i = l.first; i < l.first + l.n; i += 3) {
+						const his = [0, 1, 2].every((j) =>
+							legs.includes(f.aux[f.index[i + j]! * 4]! & 15),
+						);
+						assert.strictEqual(his, i >= upper);
 					}
 				}
 			}

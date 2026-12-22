@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1797,
+		date: "2026-12-22",
+		text: "In 3D games there's no longer a black strip behind the fans courtside at the bottom of the picture. The front rows of the stands are there now, full of people, in every arena.",
+	},
+	{
 		n: 1796,
 		date: "2026-12-22",
 		text: "Players in 3D games now really lean on each other: bodies meet on screens and box-outs instead of leaving air between them, hands and forearms go on the man, and a big man posting up turns his back to the basket and backs into his defender. The ball and the hands on it also stay out of teammates standing close by.",
