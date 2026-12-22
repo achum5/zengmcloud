@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1753,
+		n: 1755,
 		date: "2026-12-22",
 		text: "3D passes across the court are shorter, closer to the NBA's: a man about to throw one moves toward his teammate first instead of heaving it from where he caught it, and a teammate far from the shooter is no longer handed the ball with a second left for him to get it there. Half-court passes of 28 to 40 feet went from about 34 a game to 28 (NBA teams throw 19).",
+	},
+	{
+		n: 1754,
+		date: "2026-12-22",
+		text: "Live games on the league's clock play in 3D. Tap one and you get its biggest plays, each right as the clock gets to it, with more of them when it's close at the end, warm-ups at halftime, and the real finish. Everybody watching sees the same plays at the same time, and you can jump to another live game from the scores at the top. The 2D court shows until the 3D is ready.",
+	},
+	{
+		n: 1753,
+		date: "2026-12-22",
+		text: "Drawn faces in a TV lead-in's starting lineups stand on their name plates now, instead of floating over them.",
 	},
 	{
 		n: 1752,
@@ -49,6 +59,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		n: 1747,
 		date: "2026-12-22",
 		text: "3D games on phones are ready much sooner. Skip shows up once the first part of the game is built, not the whole game, and the rest is built behind the lead-in or while you watch.",
+		quiet: true,
 	},
 	{
 		n: 1746,

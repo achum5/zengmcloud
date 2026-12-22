@@ -74,6 +74,30 @@ export const faceBox = (
 	};
 };
 
+// The drawn face as a broadcast's own graphic frames it: cut off at the
+// shoulders, where a headshot goes on down to the foot of its box - so stood
+// on the foot of it (of what its `clip` leaves of it) instead of hung over
+// it, up to a quarter bigger to stay as high in it as it can.
+const STOOD_MOST = 1.25;
+export const faceStood = (
+	w: number,
+	h: number,
+	span?: number,
+	chin?: number,
+	clip?: string,
+): { left: number; top: number; width: number; height: number } => {
+	const at = faceBox(w, h, span, chin);
+	const cut = /^inset\(\S+ \S+ ([\d.]+)px/.exec(clip ?? "");
+	const foot = h - Number(cut?.[1] ?? 0);
+	if (at.top + at.height >= foot) {
+		return at;
+	}
+	const by = Math.min(STOOD_MOST, w / at.width, (foot - at.top) / at.height);
+	const width = at.width * Math.max(1, by);
+	const height = at.height * Math.max(1, by);
+	return { left: (w - width) / 2, top: foot - height, width, height };
+};
+
 const ROW_Y = COURT_H / 2;
 const xOf = (k: number, n: number) => COURT_W / 2 + (k - (n - 1) / 2) * APART;
 // (Eye height, near enough, for all of them: the lens level with them.)

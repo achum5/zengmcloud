@@ -1,3 +1,5 @@
+import { pow } from "../sameMath.ts";
+
 // WHERE A PASS IS CAUGHT. The planner has who catches it next, when and
 // where, a spread of a few round patches for the last of them. Fitted so, it
 // runs together what NBA men keep apart: out at the arc, where they stand,
@@ -41,8 +43,8 @@ const REACH = 9.75;
 const REACH_ON = 1.55;
 const REACH_SOFT = 0.11;
 export const reachLog = (off: number, tenths: number): number => {
-	const u = off / (REACH * (Math.max(1, tenths) / 10) ** REACH_ON);
-	return -Math.log1p(Math.exp(Math.min(700, (u - 1) / REACH_SOFT)));
+	const u = off / (REACH * pow(Math.max(1, tenths) / 10, REACH_ON));
+	return -Math.log(1 + Math.exp(Math.min(700, (u - 1) / REACH_SOFT)));
 };
 
 // Caught over the planner's, over all the places it has for one man's catch:

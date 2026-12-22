@@ -89,7 +89,7 @@ import {
 	watchPageGone,
 } from "./buildFirst.ts";
 import { courtInputOf } from "./prestage.ts";
-import { partsOf, readyLineOf, readyPartOf, type Staged } from "./parts.ts";
+import { partsOf, type Staged } from "./parts.ts";
 import { type RecapPick } from "./recapPlays.ts";
 import { heardAs, type FollowReport, type Shown } from "./follow.ts";
 import { freshReload } from "../../../util/freshReload.ts";
@@ -1430,6 +1430,7 @@ const CourtHere = ({
 		until,
 		picks,
 		numPeriods: boxScore?.numPeriods,
+		gender,
 		foulsUntilBonus: boxScore?.foulsUntilBonus,
 		spread: typeof spread === "number" ? spread : undefined,
 		neutralSite,
@@ -1994,6 +1995,13 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
+// HELD BACK: the rest of a game built beside its picture. On the machine that
+// deploys it, the phone's memory test (tools/court3d-memory/budget.ts gate)
+// had the tab at 1,611 to 2,058 MB at most over nine runs of it - its line
+// 1,780 - and 1,437 to 1,570 with the game built whole first; clearing up as
+// they go (clearUp.ts) took 300 MB off here and nothing there. So whole
+// first, behind the lead-in, till it holds less there too. 2026-12-22.
+const BUILDS_BESIDE: boolean = false;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
 const useBuiltFirst = (
@@ -2026,20 +2034,9 @@ const useBuiltFirst = (
 			? join(roomNow(), undefined, joinTakes(joinUsual()))
 			: parts.findIndex((part) => p.cursor <= part.to);
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
-		// (The part its picture can start on: this one, or - Key Plays - the
-		// last of those its reel is picked from first. The last there is, on a
-		// phone with no room to build beside it.)
-		const through = buildsBesideHere()
-			? Math.max(
-					at,
-					readyPartOf(
-						parts,
-						readyLineOf(p.events, {
-							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
-						}),
-					) ?? 0,
-				)
-			: parts.length - 1;
+		// (Its picture can start on this one. The last there is, on a phone
+		// with no room to build beside it.)
+		const through = BUILDS_BESIDE && buildsBesideHere() ? at : parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
