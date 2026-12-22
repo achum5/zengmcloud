@@ -8,15 +8,15 @@ import { build, meshRig, MESH_KEEPS } from "./sculpt.ts";
 import { STREET_BOTTOMS, STREET_KIT_TOPS, STREET_TOPS } from "./streetWear.ts";
 
 // A PLAYER'S STREET CLOTHES SAT DOWN (see streetWear.ts, and
-// tools/court3d-body/streetwear.py GAP): in every way a man sits on the
+// tools/court3d-body/streetwear.py cloth_hold): in every way a man sits on the
 // bench, his bottom not come through his top. Each point of a bottom under
 // its top as he stands, looked at as he sits: still under it (out along
 // its way out, the top met), or out from under it (its hem gone up off it -
 // as it may), or through it (the top's nearest point of its body, not its
 // sleeves, just outside it - a ragged hem, the bottom showing through in
 // bits). As made, before the top was put out over them, some 800 through
-// of the first 9 outfits, as deep as 0.013 of his height; of all 27, 7 and
-// 0.002 after.
+// of the first 9 outfits, as deep as 0.013 of his height; of all 27, 8 and
+// 0.0044 now, the tops far closer to him than they were put then.
 
 const SITTING = [
 	"sit",
@@ -269,6 +269,30 @@ describe("street clothes sat down", () => {
 			return even > 4;
 		};
 		const standing = posed("easy", 0);
+		// (Nor any top stood off him: at his hips, no more across and front to
+		// back together than the roomiest bottom and a layer or two of cloth
+		// all round - not a fifth to a third more, every man in his street clothes
+		// far wider than he is: 0.439 of his height for a T-shirt, 0.470 a
+		// jean jacket, over trousers of 0.362, now 0.405:
+		// 2026-12-22.)
+		const roundHips = (g: (typeof s.garments)[number]) => {
+			const at = pointsOf(g).filter((p) => {
+				const b = s.bone[start[p - from]!]!;
+				const u = standing[p * 3 + 2]! / H - hip;
+				return (b < 9 || b > 16) && u > 0.02 && u < 0.06;
+			});
+			const across = [0, 1].map((j) => {
+				const x = at.map((p) => standing[p * 3 + j]!);
+				return Math.max(...x) - Math.min(...x);
+			});
+			return (across[0]! + across[1]!) / H;
+		};
+		const roomiest = Math.max(...STREET_BOTTOMS.map(roundHips));
+		for (const top of STREET_TOPS) {
+			if (!STREET_KIT_TOPS.includes(top)) {
+				expect(roundHips(top) - roomiest, top).toBeLessThan(0.065);
+			}
+		}
 		const sat = SITTING.flatMap((a) => [posed(a, 0), posed(a, 0.5)]);
 		let through = 0;
 		let deepest = 0;

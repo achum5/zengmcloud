@@ -64,6 +64,7 @@ import {
 	STREET_BOTTOM_GARB,
 	STREET_CODE,
 	STREET_GARB,
+	STREET_INNER,
 	STREET_JACKET_GARB,
 	STREET_PAINT,
 	STREET_STYLE,
@@ -830,8 +831,8 @@ vec3 streetUnder() {
 	return staffA > 0.0 ? hexRgb(staffA - 1.0) : vec3(236.0, 235.0, 230.0);
 }
 bool streetOver() {
-	return garbMark < -0.1
-		&& (garb == ${STREET_GARB.denim} || garb == ${STREET_GARB.vest});
+	return garbMark < ${f1(STREET_INNER.at)}
+		&& (${STREET_INNER.garbs.map((g) => `garb == ${g}`).join(" || ")});
 }
 float streetTeeEdge(float e) {
 	return e < ${f1(TEE_HEM.width)}
