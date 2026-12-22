@@ -5,6 +5,8 @@ import {
 	CAMERA_SPOTS,
 	CAMERA_ZOOM,
 	parseCamera,
+	pickedOf,
+	savedOf,
 } from "./cameraSetting.ts";
 import {
 	endFor,
@@ -66,7 +68,7 @@ describe("3D camera spots", () => {
 			follow: 12.5,
 		});
 		assert.strictEqual(odd.zoom, CAMERA_ZOOM.max);
-		assert.strictEqual(odd.spot, "broadcast");
+		assert.strictEqual(odd.spot, "tv");
 		assert.deepEqual(odd.tweaks, {
 			high: { height: 90, lens: 0.5, ends: true },
 		});
@@ -74,9 +76,32 @@ describe("3D camera spots", () => {
 		assert.strictEqual(parseCamera({ follow: 31 }).follow, 31);
 	});
 
-	test("the broadcast's camera, as it always was, unless moved", () => {
-		assert.isUndefined(standOf(CAMERA_DEFAULTS));
-		assert.strictEqual(lensOf({ ...CAMERA_DEFAULTS, zoom: 1.4 }), 1.4);
+	test("TV unless another was picked, and what was picked kept", () => {
+		const after = (saved: unknown) => parseCamera(pickedOf(saved)).spot;
+		assert.strictEqual(after(undefined), "tv");
+		// Saved when everything was: the default along with whatever else had
+		// been changed - unless that was the default camera itself.
+		const old = { zoom: 1, spot: "broadcast", tweaks: {} };
+		assert.strictEqual(after(old), "tv");
+		assert.strictEqual(after({ ...old, follow: 31 }), "tv");
+		assert.strictEqual(
+			parseCamera(pickedOf({ ...old, follow: 31 })).follow,
+			31,
+		);
+		assert.strictEqual(after({ ...old, zoom: 1.4 }), "broadcast");
+		assert.strictEqual(after({ ...old, spot: "corner" }), "corner");
+		// Saved since: only what was picked.
+		const again = (picked: Parameters<typeof savedOf>[0]) =>
+			after(savedOf(picked));
+		assert.strictEqual(again({ spot: "broadcast" }), "broadcast");
+		assert.strictEqual(again({ spot: "high" }), "high");
+		assert.strictEqual(again({ follow: undefined }), "tv");
+	});
+
+	test("the first camera, as it always was, unless moved", () => {
+		const first = { ...CAMERA_DEFAULTS, spot: "broadcast" } as const;
+		assert.isUndefined(standOf(first));
+		assert.strictEqual(lensOf({ ...first, zoom: 1.4 }), 1.4);
 		for (const spot of CAMERA_SPOTS) {
 			if (spot === "broadcast") {
 				continue;

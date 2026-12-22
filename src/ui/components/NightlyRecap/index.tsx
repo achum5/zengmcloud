@@ -54,6 +54,7 @@ import {
 	STINGER_MS,
 } from "./RecapCards.tsx";
 import RecapStory, { StoryCover } from "./RecapStory.tsx";
+import type { UpcomingCardGame } from "../LeagueHub/UpcomingCard.tsx";
 
 // THE NIGHTLY RECAP: a night's games, the biggest first, each its GAME RECAP
 // card, its plays on the 3D court under its own score bug, and its FINAL
@@ -459,6 +460,12 @@ const NightlyRecap = ({
 	college = false,
 	hold = false,
 	headline = false,
+	version,
+	open,
+	onOpened,
+	slim,
+	toCome,
+	onGames,
 	onBusy,
 	onEnd,
 	onNone,
@@ -467,6 +474,18 @@ const NightlyRecap = ({
 	day: number;
 	// The college level's night (a college Daily Schedule day).
 	college?: boolean;
+	// Bumped when the night has moved on (another game final): read again,
+	// what's up over the page left as it is.
+	version?: number;
+	// Asked for from elsewhere on the page: the story, on this game.
+	open?: { gid: number };
+	onOpened?: () => void;
+	// Its cover's head alone on a phone (StoryCover).
+	slim?: boolean;
+	// The night's games still to come, for its story's last word.
+	toCome?: UpcomingCardGame[];
+	// Told which games it has a story of.
+	onGames?: (gids: number[]) => void;
 	// Told whether the story or the video is up over the page (a page moving
 	// on by itself waits).
 	onBusy?: (busy: boolean) => void;
@@ -480,9 +499,14 @@ const NightlyRecap = ({
 	onNone?: () => void;
 }) => {
 	const [night, setNight] = useState<RecapNight | undefined>();
+	const nightKey = `${season}|${day}|${college}`;
+	const nightRef = useRef(nightKey);
 	useEffect(() => {
 		let live = true;
-		setNight(undefined);
+		if (nightRef.current !== nightKey) {
+			nightRef.current = nightKey;
+			setNight(undefined);
+		}
 		(async () => {
 			try {
 				const got = (await toWorker("main", "getNightlyRecap", {
@@ -500,7 +524,12 @@ const NightlyRecap = ({
 		return () => {
 			live = false;
 		};
-	}, [season, day, college]);
+	}, [season, day, college, nightKey, version]);
+	const onGamesRef = useRef(onGames);
+	onGamesRef.current = onGames;
+	useEffect(() => {
+		onGamesRef.current?.(night?.games.map((game) => game.gid) ?? []);
+	}, [night]);
 	// (A night's own.)
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const feeds = useMemo((): Feeds => new Map(), [season, day, college]);
@@ -664,12 +693,20 @@ const NightlyRecap = ({
 	// THE NIGHT AS A STORY (RecapStory.tsx), over the page - its way in what
 	// the page shows of the recap (StoryCover) - and from the story, the
 	// whole recap video, popped out over the page (Alex 12-21).
-	const [story, setStory] = useState(false);
-	const closeStory = useCallback(() => setStory(false), []);
+	const [story, setStory] = useState<{ gid?: number } | undefined>();
+	const closeStory = useCallback(() => setStory(undefined), []);
+	const onOpenedRef = useRef(onOpened);
+	onOpenedRef.current = onOpened;
+	useEffect(() => {
+		if (open) {
+			setStory(open);
+			onOpenedRef.current?.();
+		}
+	}, [open]);
 	const onBusyRef = useRef(onBusy);
 	onBusyRef.current = onBusy;
 	useEffect(() => {
-		onBusyRef.current?.(story || video);
+		onBusyRef.current?.(story !== undefined || video);
 	}, [story, video]);
 	const stopped = paused || (hold && !big && !video);
 	useHold(segment?.kind === "open", OPEN_MS, stopped, () => go(1));
@@ -761,8 +798,10 @@ const NightlyRecap = ({
 					season={season}
 					day={day}
 					college={college}
+					startGid={story.gid}
+					toCome={toCome}
 					onFull={() => {
-						setStory(false);
+						setStory(undefined);
 						setVideo(true);
 						go(0);
 					}}
@@ -848,7 +887,7 @@ const NightlyRecap = ({
 					/>
 				</VideoPop>
 			) : null}
-			<StoryCover night={night} onOpen={() => setStory(true)} />
+			<StoryCover night={night} slim={slim} onOpen={() => setStory({})} />
 		</>
 	);
 };

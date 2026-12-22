@@ -11,7 +11,9 @@ import {
 	type ClockDay,
 	type LeagueClock,
 } from "../../../common/leagueClock.ts";
+import type { PreviewDay } from "../../../common/autoPlayPreview.ts";
 import type { Conditions, ScheduleGame } from "../../../common/types.ts";
+import { orderBy } from "../../../common/utils.ts";
 import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import getSchedule from "../season/getSchedule.ts";
@@ -32,19 +34,41 @@ const waitingTids = async () => {
 	return tids;
 };
 
-// Today's games still to play that are simmed as they tip, with their tips.
-const tipsToSim = async (today: ScheduleGame[]) => {
+// Today's games still to play, with their tips, and whether each is simmed as
+// it tips.
+const gamesWithTips = async (today: ScheduleGame[]) => {
 	const waiting = await waitingTids();
 	const tips = await scheduleTips(today);
-	const games: { gid: number; tip: number }[] = [];
+	const games: {
+		gid: number;
+		homeTid: number;
+		awayTid: number;
+		tip: number;
+		atTip: boolean;
+	}[] = [];
 	for (const { gid, homeTid, awayTid } of today) {
 		const tip = tips.get(gid);
-		if (tip !== undefined && !waiting.has(homeTid) && !waiting.has(awayTid)) {
-			games.push({ gid, tip });
+		if (tip !== undefined) {
+			games.push({
+				gid,
+				homeTid,
+				awayTid,
+				tip,
+				atTip: !waiting.has(homeTid) && !waiting.has(awayTid),
+			});
 		}
 	}
 	return games;
 };
+
+const tipsToSim = async (today: ScheduleGame[]) =>
+	(await gamesWithTips(today)).filter(({ atTip }) => atTip);
+
+// The games of the day in front of the league still to tip, first to last.
+export const getGamesToTip = async (day: PreviewDay | undefined) =>
+	!day || day.held || day.collegeOnly || day.tradeDeadline
+		? []
+		: orderBy(await gamesWithTips(await getSchedule(true)), ["tip", "gid"]);
 
 // Undefined when the league isn't on days of games: out of season, or the
 // season's last day over.
@@ -96,14 +120,21 @@ export const getClockDay = async (): Promise<ClockDay | undefined> => {
 // Sims the day's games that have tipped by `through` on the clock, all as one
 // slice of the day, into the file and out to the room - nothing opens here.
 // The day's end is left for closeClockDay. leaveOut: a game on its way from
-// another device.
+// another device. speed3d: how fast the games' 3D plays.
 export const simTips = async (
 	{
 		key,
 		through,
 		clock,
+		speed3d,
 		leaveOut,
-	}: { key: string; through: number; clock: LeagueClock; leaveOut?: number },
+	}: {
+		key: string;
+		through: number;
+		clock: LeagueClock;
+		speed3d?: number;
+		leaveOut?: number;
+	},
 	conditions: Conditions,
 ) => {
 	const day = await getClockDay();
@@ -120,6 +151,7 @@ export const simTips = async (
 			gids,
 			holdDayClose: true,
 			clock,
+			speed3d,
 		});
 	}
 };

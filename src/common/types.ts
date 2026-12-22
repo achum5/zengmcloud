@@ -650,8 +650,9 @@ export type Game = {
 	tip?: number;
 	// Simmed by auto play's real clock as it tipped: the real time (ms) of its
 	// tip on the room's clock, and how long a minute of that clock took - the
-	// same on every device, whatever the schedule does later.
-	onClock?: { tipAt: number; msPerMinute: number };
+	// same on every device, whatever the schedule does later. And how fast its
+	// 3D plays (absent: 1x).
+	onClock?: { tipAt: number; msPerMinute: number; speed3d?: number };
 	finals?: boolean;
 	forceWin?: number; // If defined, it's the number of iterations that were used to force the win/tie
 	gid: number;
@@ -2431,6 +2432,7 @@ export type LiveBox = {
 export type LiveGameGoingIn = {
 	colors?: [string[] | undefined, string[] | undefined];
 	records?: [string, string];
+	quality?: MpLiveGame["quality"];
 	national?: NationalTag;
 };
 
@@ -2456,6 +2458,9 @@ export type MpLiveGame = {
 	// This device is in it right now.
 	watching: boolean;
 	facts?: LiveGameFacts;
+	// How good its two teams are, 0 to 1, 0.5 the middle: their records going
+	// in (see worker/util/gamesGoingIn.ts).
+	quality?: number;
 };
 
 // Where the 3D court of the device in charge of simming is, so a device

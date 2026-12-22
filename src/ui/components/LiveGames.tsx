@@ -3,12 +3,18 @@ import { memo, useState } from "react";
 import { teamInfoByTid } from "../../common/college.ts";
 import { statusLines } from "../../common/liveGameStatus.ts";
 import type { MpLiveGame } from "../../common/types.ts";
-import { useLiveGame } from "../hooks/useLiveGames.ts";
+import {
+	inLiveOrder,
+	LIVE_LIST,
+	useLiveGame,
+	useLiveOrder,
+} from "../hooks/useLiveGames.ts";
 import { useWheelScrollsSideways } from "../hooks/useWheelScrollsSideways.ts";
 import { helpers } from "../util/helpers.ts";
 import { local, useLocal } from "../util/local.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
 import { toWorker } from "../util/toWorker.ts";
+import { Excitement } from "./Excitement.tsx";
 import { TeamLogoInline } from "./TeamLogoInline.tsx";
 
 // Games being played live, as every page shows them: LIVE, the score and the
@@ -113,7 +119,7 @@ const LiveScoreTeam = memo(
 );
 
 // One game as a scoreboard has it: both teams with logo, record and score,
-// what period and how long left. `story`: a line under them of what there is
+// what period and how long left, how exciting it is. `story`: a line under them of what there is
 // to say of it.
 export const LiveScoreButton = ({
 	game,
@@ -189,6 +195,7 @@ export const LiveScoreButton = ({
 					<span key={line}>{line}</span>
 				))}
 			</span>
+			<Excitement gid={game.gid} />
 			{story === undefined ? null : (
 				<span className="live-score-story">{story}</span>
 			)}
@@ -205,6 +212,7 @@ export const LiveScoreButton = ({
 // more than one of them, the way to all of them (LiveGame/AllLive.tsx).
 export const LiveScoresStrip = ({ className }: { className?: string }) => {
 	const { mpLiveGames, ownLiveSim } = useLocal(["mpLiveGames", "ownLiveSim"]);
+	const order = useLiveOrder();
 	const [strip, setStrip] = useState<HTMLDivElement | null>(null);
 	useWheelScrollsSideways(strip);
 
@@ -213,7 +221,11 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 	}
 
 	return (
-		<div className={clsx("live-scores-strip", className)} ref={setStrip}>
+		<div
+			className={clsx("live-scores-strip", className)}
+			ref={setStrip}
+			{...LIVE_LIST}
+		>
 			{__SPORT === "basketball" && mpLiveGames.length > 1 && !ownLiveSim ? (
 				<a
 					className="live-score live-score-all"
@@ -223,7 +235,7 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 					<span>Games</span>
 				</a>
 			) : null}
-			{mpLiveGames.map((game) => (
+			{inLiveOrder(mpLiveGames, order).map((game) => (
 				<LiveScoreButton
 					key={game.gid}
 					game={game}

@@ -22,6 +22,7 @@ import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 import { EXPOSURE, pxOf, TONE_HI, TONE_LO, toneOn } from "./props.ts";
 import { eyeOf } from "./shine.ts";
+import { PerGame, putOn } from "./turns.ts";
 
 // THE PEOPLE COURTSIDE, ON THE CARD: those in the seats on the floor and at
 // the scorer's table (see ../courtsidePeople.ts for who they are and what
@@ -539,12 +540,25 @@ export type PeopleGl = {
 	headUnit: number;
 	necks: Float32Array[];
 	cast: WebGLBuffer;
+	// What each game on the card has of its own of them.
+	own: PerGame<Own>;
+};
+type Own = {
 	// The colors of those last drawn, and whose they are.
 	colors: WebGLTexture;
 	colorsOf?: readonly Person[];
 	// (How many steps coarser than the finest they were last drawn: see
 	// MOST_FACES.)
 	coarser: number;
+};
+const ownOf = (gl: WebGL2RenderingContext, p: PeopleGl): Own => {
+	const had = p.own.get(gl);
+	if (had) {
+		return had;
+	}
+	const colors = picture(gl, false);
+	putOn(gl, () => gl.deleteTexture(colors));
+	return p.own.set(gl, { colors, coarser: 0 });
 };
 type Card = {
 	progs: Partial<Record<Kind, () => Prog | null | undefined>>;
@@ -702,8 +716,7 @@ export const peopleReady = (
 			headUnit: f.meta.headUnit,
 			necks: f.necks,
 			cast,
-			colors: picture(gl, false),
-			coarser: 0,
+			own: new PerGame(),
 		};
 		letGoOfLoad("base");
 		return card.people;
@@ -799,7 +812,7 @@ const levelOf = (
 // Whoever's colors these are, on the card.
 const colorsFor = (
 	gl: WebGL2RenderingContext,
-	p: PeopleGl,
+	p: Own,
 	people: readonly Person[],
 ) => {
 	gl.activeTexture(gl.TEXTURE1);
@@ -861,15 +874,25 @@ const put = (
 // The people in the seats and those at the table, one list: the same one
 // for the same people, so what they are doing is kept from frame to frame.
 const NOBODY: readonly Person[] = [];
-let last: readonly (readonly Person[])[] = [NOBODY, NOBODY, NOBODY];
+const together = new WeakMap<
+	readonly Person[],
+	WeakMap<readonly Person[], readonly Person[]>
+>();
 export const everybody = (
 	seated: readonly Person[] = NOBODY,
 	table: readonly Person[] = NOBODY,
 ): readonly Person[] => {
-	if (last[0] !== seated || last[1] !== table) {
-		last = [seated, table, [...seated, ...table]];
+	let withThem = together.get(seated);
+	if (!withThem) {
+		withThem = new WeakMap();
+		together.set(seated, withThem);
 	}
-	return last[2]!;
+	let all = withThem.get(table);
+	if (!all) {
+		all = [...seated, ...table];
+		withThem.set(table, all);
+	}
+	return all;
 };
 
 export type PeopleNow = {
@@ -953,7 +976,8 @@ export const peopleDraw = (
 	};
 	// The finest that fits - looked for from where it was last frame, which
 	// it nearly always still is.
-	let step = Math.max(0, p.coarser - 1);
+	const own = ownOf(gl, p);
+	let step = Math.max(0, own.coarser - 1);
 	if (fits(step)) {
 		while (step > 0 && fits(step - 1)) {
 			step -= 1;
@@ -966,7 +990,7 @@ export const peopleDraw = (
 			step += 1;
 		} while (!fits(step));
 	}
-	p.coarser = step;
+	own.coarser = step;
 	// Each kind of body as fine together, the first of them here - the
 	// bodies in the one half of the buffer, the heads in the other.
 	let bodies = 0;
@@ -1095,7 +1119,7 @@ export const peopleDraw = (
 	gl.depthMask(true);
 	gl.disable(gl.BLEND);
 	gl.disable(gl.CULL_FACE);
-	colorsFor(gl, p, people);
+	colorsFor(gl, own, people);
 	gl.activeTexture(gl.TEXTURE2);
 	gl.bindTexture(gl.TEXTURE_3D, toneOn(gl)!);
 	const block = (heads: boolean) => {

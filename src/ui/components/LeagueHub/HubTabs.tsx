@@ -2,15 +2,18 @@ import clsx from "clsx";
 import { useRef, useState, type RefObject } from "react";
 import { headerHeight } from "../../hooks/useHeaderHeight.ts";
 
-// THE HUB ON A PHONE, IN TABS: the night's scores, its recap and the
+// THE HUB ON A PHONE, IN TABS: the night's scores, its recap (tonight: the
+// season's races, moves and injuries, its stories over its games) and the
 // standings, each about a screen, picked in a row pinned under the navbar.
 // (On a wider screen the hub is one page and there are no tabs.)
 
-export type HubTabId = "recap" | "scores" | "standings";
+export type HubTabId = "recap" | "scores" | "tonight" | "league" | "standings";
 
 const LABELS: Record<HubTabId, string> = {
 	recap: "Recap",
 	scores: "Scores",
+	tonight: "Games",
+	league: "League",
 	standings: "Standings",
 };
 

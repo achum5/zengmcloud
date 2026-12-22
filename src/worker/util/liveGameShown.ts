@@ -260,6 +260,7 @@ export const buildLiveShown = ({
 	confByTid,
 	seasonGames,
 	lastCollegeDay,
+	lastCountedDay,
 	playoffSeries,
 	phase,
 	eventCutoffs,
@@ -276,6 +277,8 @@ export const buildLiveShown = ({
 	seasonGames: () => readonly Game[];
 	// The last night the schools have played, when one of theirs is hidden.
 	lastCollegeDay?: number;
+	// The season's last pro day whose end has run (lastDailyCountdownDay).
+	lastCountedDay?: number;
 	playoffSeries: Pick<PlayoffSeries, "series" | "playIns"> | undefined;
 	// The phase one of them tipped off in, when its tip-off moved the league's
 	// on (LiveGate's): the season's end is not to be seen yet.
@@ -512,10 +515,14 @@ export const buildLiveShown = ({
 		return out as typeof ts;
 	};
 
-	// The season's last day with games, the pros' or the schools'.
+	// The season's last day to have ended, the pros' or the schools' (with no
+	// word of that, the last one with games).
 	const lastDays = new Map<boolean, number>();
 	const getLastDay = (college: boolean) =>
 		lastDays.getOrInsertComputed(college, () => {
+			if (!college && lastCountedDay !== undefined) {
+				return lastCountedDay;
+			}
 			let lastDay = (college ? lastCollegeDay : undefined) ?? -Infinity;
 			for (const game of getSeasonGames(college)) {
 				if (typeof game.day === "number" && game.day > lastDay) {
@@ -526,8 +533,10 @@ export const buildLiveShown = ({
 		});
 
 	// A player's injury going into his hidden game (see tipOffInjury), if no
-	// day has been played after it: otherwise his stored injury has later
-	// days' countdowns in it too, which aren't for this to take back out.
+	// day after it has ended: otherwise his stored injury has later days'
+	// countdowns in it too, which aren't for this to take back out. (On the
+	// league's clock a day's first games tip with the last of the night
+	// before's still on. Injuries count down at a day's end.)
 	const injuryAtTipOff = (sides: readonly { game: Game; box: Box }[]) => {
 		let first: { game: Game; box: Box } | undefined;
 		for (const side of sides) {
@@ -876,6 +885,7 @@ const readLiveShown = async (
 			}
 		}
 		seasonGames.push(...theirs.values());
+		const counted = g.get("lastDailyCountdownDay");
 		const base = buildLiveShown({
 			games: [...gate.games.values()],
 			season,
@@ -885,6 +895,7 @@ const readLiveShown = async (
 			seasonGames: () => seasonGames,
 			lastCollegeDay:
 				theirs.size > 0 ? await lastCollegeGameDay(season) : undefined,
+			lastCountedDay: counted?.season === season ? counted.day : undefined,
 			playoffSeries: [...gate.games.values()].some((game) => game.playoffs)
 				? await idb.cache.playoffSeries.get(season)
 				: undefined,

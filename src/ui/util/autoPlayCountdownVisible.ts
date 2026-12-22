@@ -30,7 +30,8 @@ export const autoPlayCountdownVisible = ({
 	!gated &&
 	now < nextRunAt + OVERDUE_GRACE_MS;
 
-const format = (ms: number): string => {
+// "12:34", "1:02:03"
+export const formatTimer = (ms: number): string => {
 	const total = Math.max(0, Math.round(ms / 1000));
 	const h = Math.floor(total / 3600);
 	const m = Math.floor((total % 3600) / 60);
@@ -52,7 +53,7 @@ export const autoPlayCountdownText = ({
 	now: number;
 }) =>
 	clock === undefined
-		? format(nextRunAt - now)
+		? formatTimer(nextRunAt - now)
 		: now < clock.opensAt
-			? format(clock.opensAt - now)
+			? formatTimer(clock.opensAt - now)
 			: formatClock(clock, now);

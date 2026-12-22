@@ -1,5 +1,6 @@
 import isEqual from "fast-deep-equal";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createLiveOrder } from "../../common/liveDirector.ts";
 import type { LiveBox, LiveGameFacts, MpLiveGame } from "../../common/types.ts";
 import { local } from "../util/local.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -79,6 +80,50 @@ export const useLiveGoingIn = (gid: number | undefined) =>
 	local((state) =>
 		gid === undefined ? undefined : state.mpLiveGamesGoingIn[gid],
 	);
+
+// THE ORDER THEY'RE LISTED IN, everywhere the same: the most exciting first
+// (common/liveDirector.ts). A list of them has LIVE_LIST on it: they don't
+// change places under a pointer or a finger that's at one.
+export const LIVE_LIST = { "data-live-list": "" };
+const BUSY_MS = 2500;
+let busyAt = -Infinity;
+for (const type of ["pointermove", "pointerdown", "touchmove"]) {
+	globalThis.document?.addEventListener(
+		type,
+		(event) => {
+			if (
+				event.target instanceof Element &&
+				event.target.closest("[data-live-list]")
+			) {
+				busyAt = Date.now();
+			}
+		},
+		{ passive: true },
+	);
+}
+const liveOrder = createLiveOrder();
+export const useLiveOrder = (): readonly number[] =>
+	local(
+		(state) =>
+			liveOrder(
+				state.mpLiveGames,
+				Date.now(),
+				() => Date.now() - busyAt < BUSY_MS,
+			),
+		isEqual,
+	);
+
+// These, each a game's row or card, in that order.
+export const inLiveOrder = <T extends { gid: number }>(
+	games: readonly T[],
+	order: readonly number[],
+): T[] => {
+	const place = ({ gid }: T) => {
+		const i = order.indexOf(gid);
+		return i < 0 ? order.length : i;
+	};
+	return games.toSorted((a, b) => place(a) - place(b));
+};
 
 export const useNumLiveGames = () => local((state) => state.mpLiveGames.length);
 

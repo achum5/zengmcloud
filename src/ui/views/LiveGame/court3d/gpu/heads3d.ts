@@ -83,6 +83,7 @@ import {
 	type OwnRows,
 } from "./ownBlock.ts";
 import { MAN_BONES_UNIT, MAN_SHADE_GLSL } from "./men.ts";
+import { type OnCard, putOn, takeOff, using } from "./turns.ts";
 import { HAIR3D } from "../hair3d.ts";
 import { LID_FACE } from "../faceReal.ts";
 import { holdSize, letGoHeld } from "../held.ts";
@@ -1005,6 +1006,8 @@ type Lod = {
 // His hair's cards (see hairCards.ts), a mesh of them on the card.
 type CardsOn = { vao: WebGLVertexArrayObject; n: number; bufs: WebGLBuffer[] };
 type Made = {
+	// (The games on the card that show him: see turns.ts.)
+	on: OnCard;
 	// His whole picture and the fine of it - not while he is small (see
 	// Far), if he has that.
 	full?: { tex: WebGLTexture; bump: WebGLTexture };
@@ -1197,10 +1200,18 @@ export const headsAhead = (
 			break;
 		}
 		// (Nor one made small: only his cast on the page.)
-		if (deep.close || deep.bare || h.made.has(deep) || onCardIn.has(deep)) {
+		if (deep.close || deep.bare) {
 			continue;
 		}
-		h.made.set(deep, make(gl, h, deep, 0));
+		const had = h.made.get(deep);
+		if (had) {
+			using(gl, had.on);
+			continue;
+		}
+		if (onCardIn.has(deep)) {
+			continue;
+		}
+		madeOn(gl, h, deep, 0);
 		letGoOfPage(h, deep);
 		n += 1;
 	}
@@ -1218,7 +1229,7 @@ export const deepDrawable = (
 		return !!h && castsReady(h.casts);
 	}
 	const on = onCardIn.get(deep);
-	return on === undefined || on === h;
+	return on === undefined || (on === h && on.made.has(deep));
 };
 // (The picture it is colored from, and the fine of it: their own places
 // among the card's.)
@@ -1646,7 +1657,7 @@ export const headsCloseReady = (
 		if (deep.close) {
 			const near = nearOf(h, deep);
 			if (near.deep && !h.made.has(near.deep)) {
-				h.made.set(near.deep, make(gl, h, near.deep, 0));
+				madeOn(gl, h, near.deep, 0);
 				letGoOfPage(h, near.deep);
 			}
 			ready &&= !!near.deep || near.none === true;
@@ -1743,11 +1754,9 @@ export const headsFineLetGo = (gl: WebGL2RenderingContext, h: HeadsGl) => {
 	return n;
 };
 export const headsDrop = (gl: WebGL2RenderingContext, h: HeadsGl) => {
-	for (const [deep, m] of h.made) {
-		drop(gl, m);
-		beardDrop(gl, h.beards, deep);
+	for (const m of h.made.values()) {
+		takeOff(m.on);
 	}
-	h.made.clear();
 	h.near.clear();
 	castsDrop(gl, h.casts);
 	if (h.noise) {
@@ -1765,7 +1774,7 @@ const make = (
 	deep: HeadDeep,
 	// (How big his head is on the picture, its radius in px.)
 	r: number,
-): Made => {
+): Omit<Made, "on"> => {
 	let full: Made["full"] = fullOf(gl, deep, deep.pic.data, deep.bump.data);
 	const bufs: WebGLBuffer[] = [];
 	const ear = deep.grown && (deep.mass?.ear ?? deep.cards?.ear);
@@ -1923,7 +1932,7 @@ const make = (
 			irisC.set(e.c.map((v) => v / 255));
 		}
 	});
-	const made: Made = {
+	const made: Omit<Made, "on"> = {
 		eye,
 		iris,
 		irisC,
@@ -1990,6 +1999,24 @@ const make = (
 	}
 	gl.bindVertexArray(null);
 	return made;
+};
+
+// (Made, and on the card for the games that show him - see turns.ts.)
+const madeOn = (
+	gl: WebGL2RenderingContext,
+	h: HeadsGl,
+	deep: HeadDeep,
+	r: number,
+): Made => {
+	const m: Made = Object.assign(make(gl, h, deep, r), {
+		on: putOn(gl, () => {
+			drop(gl, m);
+			beardDrop(gl, h.beards, deep);
+			h.made.delete(deep);
+		}),
+	});
+	h.made.set(deep, m);
+	return m;
 };
 
 // A head to draw: whose, where he stands and which way he faces, his
@@ -2074,9 +2101,7 @@ const nearLetGo = (
 		}
 		const m = near.deep && h.made.get(near.deep);
 		if (m) {
-			drop(gl, m);
-			h.made.delete(near.deep!);
-			beardDrop(gl, h.beards, near.deep!);
+			takeOff(m.on);
 		}
 		h.near.delete(deep);
 		n += 1;
@@ -2189,12 +2214,12 @@ export const headsDeepDraw = (
 			if (!deepDrawable(h, head.deep)) {
 				return;
 			}
-			m = make(gl, h, head.deep, head.r);
-			h.made.set(head.deep, m);
+			m = madeOn(gl, h, head.deep, head.r);
 			letGoOfPage(h, head.deep);
 			gl.useProgram(h.prog.p);
 		}
 		m.seen = h.frame;
+		using(gl, m.on);
 		const want = wants[i]!;
 		let li = want;
 		while (li < m.lods.length - 1 && !m.lods[li]!.vao) {
@@ -2411,9 +2436,7 @@ export const headsDeepDraw = (
 		}
 		for (const [deep, m] of h.made) {
 			if (h.frame - m.seen > KEPT && onCardIn.get(deep) !== h) {
-				drop(gl, m);
-				h.made.delete(deep);
-				beardDrop(gl, h.beards, deep);
+				takeOff(m.on);
 			}
 		}
 	}

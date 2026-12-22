@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { PHASE } from "../../common/constants.ts";
-import { formatGameDate } from "../../common/calendarDates.ts";
+import {
+	COURT3D_SPEEDS,
+	parseCourt3DSpeed,
+} from "../../common/court3dSpeeds.ts";
 import { roomNow } from "../../common/roomClock.ts";
 import { toWorker } from "../util/toWorker.ts";
 import { useLeagueRefresh } from "../util/leagueRefresh.ts";
@@ -18,6 +21,7 @@ import {
 import { useClockNow } from "../hooks/useClockNow.ts";
 import {
 	autoPlayScheduler,
+	clockSpeed,
 	isRealClock,
 	newRule,
 	simpleRule,
@@ -26,6 +30,11 @@ import {
 	type ScheduleRule,
 } from "../util/autoPlayScheduler.ts";
 import { SimHereButton } from "../components/SimHereButton.tsx";
+import {
+	formatWhen,
+	leagueDayName,
+	ScheduleTable,
+} from "../components/AutoPlayScheduleTable.tsx";
 
 const formatCountdown = (ms: number) => {
 	const s = Math.max(0, Math.round(ms / 1000));
@@ -40,33 +49,6 @@ const formatCountdown = (ms: number) => {
 		return `${h}h ${m}m`;
 	}
 	return `${m}:${sec.toString().padStart(2, "0")}`;
-};
-
-const startOfDay = (ts: number) => new Date(ts).setHours(0, 0, 0, 0);
-
-// "2:15 PM", or "Tue 9:00 AM" when it isn't today.
-const formatWhen = (ts: number) => {
-	const d = new Date(ts);
-	const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-	return d.toDateString() === new Date(roomNow()).toDateString()
-		? time
-		: `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
-};
-
-// The real day a sim falls on: "Today", "Tomorrow", "Wed", or "Wed 12/16"
-// beyond the coming week.
-const formatSimDay = (ts: number, now: number) => {
-	const days = Math.round((startOfDay(ts) - startOfDay(now)) / 86_400_000);
-	if (days <= 0) {
-		return "Today";
-	}
-	if (days === 1) {
-		return "Tomorrow";
-	}
-	const weekday = new Date(ts).toLocaleDateString([], { weekday: "short" });
-	return days < 7
-		? weekday
-		: `${weekday} ${new Date(ts).toLocaleDateString([], { month: "numeric", day: "numeric" })}`;
 };
 
 // Far enough for the rest of a regular season at one sim a night.
@@ -408,11 +390,6 @@ const AutoPlaySchedule = () => {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [preview, rulesKey, clock?.opensAt, minute]);
 
-	const dayName = (day: { day: number; date?: string }) =>
-		day.date !== undefined
-			? formatGameDate(day.date, "monthDay")
-			: `Day ${day.day}`;
-
 	const setRules = (next: ScheduleRule[]) =>
 		autoPlayScheduler.setRules(next.map(simpleRule));
 	const setRule = (id: string, patch: Partial<ScheduleRule>) =>
@@ -422,7 +399,10 @@ const AutoPlaySchedule = () => {
 	let status;
 	if (on && nextRunAt !== undefined && clock) {
 		status = (
-			<ClockStatus clock={clock} day={today ? dayName(today) : undefined} />
+			<ClockStatus
+				clock={clock}
+				day={today ? leagueDayName(today) : undefined}
+			/>
 		);
 	} else if (on && nextRunAt !== undefined) {
 		status = (
@@ -501,6 +481,33 @@ const AutoPlaySchedule = () => {
 				/>
 			) : null}
 
+			{realClock ? (
+				<div className="d-flex align-items-center gap-2 mb-3">
+					<label className="form-label mb-0" htmlFor="ap-3d-speed">
+						3D speed
+					</label>
+					<select
+						id="ap-3d-speed"
+						className="form-select"
+						style={{ width: "auto" }}
+						title="Faster shows more plays, from the next tip on"
+						disabled={following}
+						value={clockSpeed(rules)}
+						onChange={(event) =>
+							autoPlayScheduler.setClockSpeed(
+								parseCourt3DSpeed(event.target.value),
+							)
+						}
+					>
+						{COURT3D_SPEEDS.map((speed) => (
+							<option key={speed} value={speed}>
+								{speed}x
+							</option>
+						))}
+					</select>
+				</div>
+			) : null}
+
 			{rules.map((rule, i) => (
 				<div
 					key={rule.id}
@@ -537,7 +544,11 @@ const AutoPlaySchedule = () => {
 					onClick={() =>
 						setRules([
 							...rules,
-							{ ...newRule(), mode: realClock ? "clock" : "every" },
+							{
+								...newRule(),
+								mode: realClock ? "clock" : "every",
+								...(realClock ? { speed3d: clockSpeed(rules) } : {}),
+							},
 						])
 					}
 				>
@@ -552,55 +563,12 @@ const AutoPlaySchedule = () => {
 						className="table-responsive table-scrollbox"
 						style={{ maxHeight: 480 }}
 					>
-						<table className="table table-sm table-striped mb-0">
-							<thead>
-								<tr>
-									<th>{realClock ? "Starts" : "Sim"}</th>
-									<th>League day</th>
-									<th className="text-end">Games</th>
-								</tr>
-							</thead>
-							<tbody>
-								{schedule.map((row, i) => {
-									if (row.type === "stop") {
-										return (
-											<tr key={i}>
-												<td colSpan={3} className="text-body-secondary">
-													Stops before {dayName(row.day)} until everyone readies
-													up
-												</td>
-											</tr>
-										);
-									}
-									const { sim } = row;
-									// (A day on the real clock is on from its start.)
-									const at = sim.opensAt ?? sim.at;
-									const time = new Date(at).toLocaleTimeString([], {
-										hour: "numeric",
-										minute: "2-digit",
-									});
-									return (
-										<tr key={i}>
-											<td className="text-nowrap">
-												{formatSimDay(at, now)} {time}
-											</td>
-											<td>
-												{sim.fromDate !== undefined
-													? formatGameDate(sim.fromDate, "monthDay")
-													: `Day ${sim.fromDay}`}
-												{sim.events.length > 0 ? (
-													<span className="text-body-secondary">
-														{" "}
-														{sim.events.join(", ")}
-													</span>
-												) : null}
-											</td>
-											<td className="text-end">{sim.numGames}</td>
-										</tr>
-									);
-								})}
-							</tbody>
-						</table>
+						<ScheduleTable
+							className="table table-sm table-striped mb-0"
+							now={now}
+							realClock={realClock}
+							rows={schedule}
+						/>
 					</div>
 				</>
 			) : null}

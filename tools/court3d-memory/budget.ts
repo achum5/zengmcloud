@@ -42,7 +42,7 @@
 //     (at most --recap s). Fails (exit 1) over the budget.
 //   node tools/court3d-memory/budget.ts judge [run.json]
 //     a run kept, judged again.
-//   node tools/court3d-memory/budget.ts gate [--game 150] [--camera tv]
+//   node tools/court3d-memory/budget.ts gate [--game 150] [--camera broadcast]
 //     THE LINE every build is held to before it goes live (see PLAIN_LINES,
 //     .github/workflows/deploy.yml): the league set up if there is none, a
 //     game watched as every phone plays it, built first then its plain 3D.
@@ -538,7 +538,8 @@ const run = async (): Promise<string> => {
 			localStorage.removeItem("court3dLogNow");
 			localStorage.removeItem("court3dThread");
 			if (spot) {
-				localStorage.setItem("court3dCamera", JSON.stringify({ spot }));
+				// (As picked: see cameraSetting.ts savedOf.)
+				localStorage.setItem("court3dCamera", JSON.stringify({ v: 2, spot }));
 			} else {
 				localStorage.removeItem("court3dCamera");
 			}
@@ -559,11 +560,12 @@ const run = async (): Promise<string> => {
 	await goTo(page, `${URL0}/l/1/daily_schedule`);
 	await sleep(10_000);
 	await clearNotes(page);
+	// (The button that says just that: a night's stories say "to watch" too.)
 	await page
-		.locator("button")
-		.filter({ hasText: /watch/i })
+		.locator("button:visible")
+		.filter({ hasText: /^\s*watch(\s*game)?\s*$/i })
 		.first()
-		.click({ force: true });
+		.click();
 	const gameAt = Date.now();
 	say(`${stamp()} a game watched`);
 	let lastSay = 0;
@@ -1045,6 +1047,11 @@ const reportPlain = (file: string): boolean => {
 			? `\nOVER THE LINE: ${j.over.map((x) => `${x.holder} ${x.most}/${x.line}`).join(", ")}`
 			: "\nwithin the line",
 	);
+	// (Its 3D never up: nothing was held to the line.)
+	if (j.plainSecs <= 0) {
+		say("its 3D never came up");
+		return false;
+	}
 	return j.over.length === 0;
 };
 // The gate: a league set up if there is none yet, a game watched (--game,
@@ -1077,6 +1084,6 @@ if (what === "setup") {
 	process.exitCode = (await gate()) ? 0 : 1;
 } else {
 	say(
-		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json] | gate [--game 150] [--camera tv]",
+		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json] | gate [--game 150] [--camera broadcast]",
 	);
 }

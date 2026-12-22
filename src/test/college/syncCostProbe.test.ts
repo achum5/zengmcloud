@@ -67,7 +67,7 @@ const isSchoolRow = (change: SyncChange) => {
 // The versions and documents a changeset goes up as (engine.ts publish +
 // payloadParts.ts).
 const upload = async (changes: SyncChange[]) => {
-	const pieces = queuePieces(changes) ?? [changes];
+	const pieces = queuePieces(changes).map((piece) => piece.changes);
 	const payloads: string[] = [];
 	for (const piece of pieces) {
 		let rest = piece;

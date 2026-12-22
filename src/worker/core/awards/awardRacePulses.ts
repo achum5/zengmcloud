@@ -3,6 +3,7 @@ import { idb } from "../../db/index.ts";
 import { g } from "../../util/index.ts";
 import setGameAttributes from "../league/setGameAttributes.ts";
 import { getAwardCandidates } from "./getAwardCandidates.ts";
+import type { LiveShown } from "../../../common/types.ts";
 
 // THE AWARD RACES OVER A SEASON. Award Races ranks each race as it stands;
 // how it got there is kept here: each race's leaders in order each time a
@@ -18,8 +19,12 @@ const PULSE_DEPTH = 15;
 const PULSES_KEPT = 16;
 
 // Each race as it stands, its candidates in order (Award Races' own).
-export const awardRacesNow = async (season: number) => {
-	const { awardCandidates } = await getAwardCandidates(season);
+// (`liveShown`, pages only: as it stands on screen, games still being played
+// live left out.)
+export const awardRacesNow = async (season: number, liveShown?: LiveShown) => {
+	const { awardCandidates } = await getAwardCandidates(season, undefined, {
+		liveShown,
+	});
 	const out: { key: string; name: string; rows: any[] }[] = [];
 	for (const award of awardCandidates.flat()) {
 		const key = award.shortName.toLowerCase();

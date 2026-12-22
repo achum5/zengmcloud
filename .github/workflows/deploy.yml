@@ -203,6 +203,36 @@ jobs:
           vercel pull --yes --environment "$TARGET" --token "$VERCEL_TOKEN"
       # Runs `pnpm install` and `pnpm build` as Vercel would (VERCEL=1).
       - run: vercel build $PROD_FLAG --yes --token "$VERCEL_TOKEN"
+      # WebKit, and the Ubuntu packages it needs, kept from one deploy to the
+      # next: Ubuntu's mirror at GitHub is some days hundreds of times slower
+      # (2026-12-22: 60 KB/s, and a deploy ran out of time on 70 MB of them).
+      # Not done in 3 minutes, they come from Ubuntu's own server.
+      - name: WebKit's packages kept
+        id: webkit
+        if: matrix.site.sport == 'basketball'
+        run: echo "key=webkit-$ImageOS-$ImageVersion-$(pnpm exec playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.site.sport == 'basketball'
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/webkit-debs
+          key: ${{ steps.webkit.outputs.key }}
+          restore-keys: webkit-
+      - name: WebKit for the phone's memory line
+        if: matrix.site.sport == 'basketball'
+        timeout-minutes: 15
+        run: |
+          mkdir -p /tmp/webkit-debs/partial
+          echo 'Dir::Cache::archives "/tmp/webkit-debs"; APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99-webkit-debs
+          pnpm exec playwright install webkit
+          deps() { sudo env "PATH=$PATH" timeout -k 10 "$1" "$(command -v node)" node_modules/playwright/cli.js install-deps webkit; }
+          if ! deps 180; then
+            sudo sed -i 's|http://azure.archive.ubuntu.com|http://archive.ubuntu.com|' /etc/apt/sources.list /etc/apt/sources.list.d/* /etc/apt/apt-mirrors.txt || true
+            sudo dpkg --configure -a
+            deps 600
+          fi
+          sudo rm -rf /tmp/webkit-debs/partial /tmp/webkit-debs/lock
       # THE PHONE 3D LINE (basketball): the build just made, served here, a
       # game watched in WebKit at an iPhone's size as every phone plays it -
       # built whole first, then its 3D at the plain step - and what it holds
@@ -212,7 +242,6 @@ jobs:
         if: matrix.site.sport == 'basketball'
         timeout-minutes: 15
         run: |
-          pnpm exec playwright install --with-deps webkit
           node tools/preview.ts > /tmp/preview.log 2>&1 &
           for i in $(seq 1 30); do curl -sf -o /dev/null http://localhost:3000/ && break; sleep 1; done
           node tools/court3d-memory/budget.ts gate

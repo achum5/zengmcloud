@@ -11,6 +11,10 @@ import {
 	type AutoPlayAmount,
 	type ScheduleRule,
 } from "../../common/scheduleTime.ts";
+import {
+	parseCourt3DSpeed,
+	type Court3DSpeed,
+} from "../../common/court3dSpeeds.ts";
 import { roomNow } from "../../common/roomClock.ts";
 import {
 	hasPassedStop,
@@ -55,7 +59,8 @@ export type {
 // after the tab sleeps or the clock jumps (DST, etc.).
 //
 // On the REAL CLOCK (every rule's mode "clock") each fire's stretch of time is
-// one league day's, 5 PM to midnight ET (common/leagueClock.ts): the day's
+// one league day's, from half an hour before its first tip to midnight ET
+// (common/leagueClock.ts): the day's
 // games are simmed as the clock gets to their tips, and the fire is the day's
 // end. The league's day and the clock decide what is due (planClock), every
 // time it's looked at, so a tab that slept catches up on what it missed.
@@ -149,6 +154,10 @@ export const isRealClock = (rules: readonly ScheduleRule[]) =>
 
 const withRealClock = (rules: ScheduleRule[], on: boolean): ScheduleRule[] =>
 	rules.map((rule) => ({ ...rule, mode: on ? "clock" : "every" }));
+
+// How fast its games' 3D plays: the whole schedule's too.
+export const clockSpeed = (rules: readonly ScheduleRule[]) =>
+	parseCourt3DSpeed(rules.find((rule) => rule.mode === "clock")?.speed3d);
 
 const DEFAULT_SETTINGS = (): AutoPlaySettings => ({
 	enabled: false,
@@ -606,6 +615,11 @@ class AutoPlayScheduler {
 			this.setTurn(undefined);
 			void this.endHeldDay();
 		}
+	}
+
+	// (From the next tip on: a game under way keeps the one it tipped with.)
+	setClockSpeed(speed3d: Court3DSpeed) {
+		this.setRules(this.settings.rules.map((rule) => ({ ...rule, speed3d })));
 	}
 
 	// Off the real clock with a day's games all played: its end isn't coming
@@ -1211,6 +1225,7 @@ class AutoPlayScheduler {
 					key: onClock.key,
 					through: onClock.step.through,
 					clock: onClock.clock,
+					speed3d: clockSpeed(this.settings.rules),
 					leaveOut,
 				});
 			} else if (onClock) {

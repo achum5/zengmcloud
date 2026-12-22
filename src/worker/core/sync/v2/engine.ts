@@ -6,7 +6,7 @@ import {
 import { g, local, lock, logEvent, sim, toUI } from "../../../util/index.ts";
 import { idb } from "../../../db/index.ts";
 import { mergeOfferBoards } from "./offerBoardMerge.ts";
-import { outbox } from "../outbox.ts";
+import { changeIdOf, outbox, pieceId } from "../outbox.ts";
 import {
 	compressSerialized,
 	decompressSerialized,
@@ -16,9 +16,14 @@ import {
 } from "../serialize.ts";
 import {
 	firstPart,
+	packPiece,
 	PART_LIMIT,
-	PIECE_RAW,
+	PIECE_LIMITS,
 	queuePieces,
+	wireText,
+	type PayloadPart,
+	type PieceLimits,
+	type QueuePiece,
 } from "./payloadParts.ts";
 import {
 	AUTO_PUBLISH_CHECKPOINTS,
@@ -42,6 +47,7 @@ import {
 	refreshAfterApply,
 	summarizeChangesetForRefresh,
 	type Changeset,
+	type SyncChange,
 } from "../changeset.ts";
 import { createLateNotices } from "../lateNotices.ts";
 import type { MemberSchool, SyncNotification } from "../notifications.ts";
@@ -298,6 +304,27 @@ const makeId = (): string =>
 		? crypto.randomUUID()
 		: `${Date.now()}-${Math.floor(Math.random() * 1e9)}`;
 
+// A change's queue entries, one for each piece it is cut into, in the order
+// they go up. The last piece of its results keeps the change's own id: what
+// the change announces goes out when they are all in the room, whether or not
+// its replays are yet.
+const pieceEntries = (
+	entry: Omit<ChangesetEntry, "seq">,
+	pieces: QueuePiece[],
+): Omit<ChangesetEntry, "seq">[] => {
+	const lastResults = Math.max(
+		0,
+		pieces.filter((piece) => !piece.keepsakes).length - 1,
+	);
+	return pieces.map(({ changes }, i) => ({
+		...entry,
+		id: i === lastResults ? entry.id : pieceId(entry.id, i),
+		changeset: { changes },
+		cut: true,
+		...(entry.continues || i > 0 ? { continues: true } : {}),
+	}));
+};
+
 export class SyncEngineV2 {
 	readonly transport: SyncTransport;
 	localName = "You";
@@ -483,6 +510,23 @@ export class SyncEngineV2 {
 	private memoryQueue: Omit<ChangesetEntry, "seq">[] = [];
 	private memoryNotifications = new Map<string, SyncNotification[]>();
 
+	// How often each waiting entry has been rewritten where it waits (Infinity:
+	// off the queue), and how often it had been when a copy of it was read. A
+	// copy that is still current is not read again.
+	private rewrites = new Map<string, number>();
+	private readAt = new WeakMap<object, number>();
+	// Payloads made ahead of their turn, and the entry read ahead of its.
+	private packed = new Map<
+		string,
+		{ rewrites: number; payload: Promise<string | undefined> }
+	>();
+	private nextUp:
+		| {
+				id: string;
+				read: Promise<Omit<ChangesetEntry, "seq"> | undefined>;
+		  }
+		| undefined;
+
 	private onAuthorityChange: ((a: Authority | undefined) => void) | undefined;
 	private onReadyChange: ((ready: boolean) => void) | undefined;
 	private onRemoteApplied:
@@ -501,7 +545,7 @@ export class SyncEngineV2 {
 		| undefined;
 	private publishTimeoutMs: number;
 	private partLimit: number;
-	private pieceRaw: number;
+	private pieceLimits: PieceLimits;
 	private beforePublish:
 		| ((
 				entry: Omit<ChangesetEntry, "seq">,
@@ -543,7 +587,7 @@ export class SyncEngineV2 {
 			// Test hooks: shrink the most one version carries, and one queued
 			// piece (payloadParts.ts).
 			partLimit?: number;
-			pieceRaw?: number;
+			pieceLimits?: PieceLimits;
 		} = {},
 	) {
 		this.transport = transport;
@@ -559,7 +603,7 @@ export class SyncEngineV2 {
 		this.publishTimeoutMs =
 			options.publishTimeoutMs ?? PUBLISH_ATTEMPT_TIMEOUT_MS;
 		this.partLimit = options.partLimit ?? PART_LIMIT;
-		this.pieceRaw = options.pieceRaw ?? PIECE_RAW;
+		this.pieceLimits = options.pieceLimits ?? PIECE_LIMITS;
 	}
 
 	get clientId(): string {
@@ -2978,26 +3022,21 @@ export class SyncEngineV2 {
 			queuedBy: syncRunId(),
 			...(hold ? { heldFor: hold.id } : {}),
 		};
-		// A change too big to queue whole is queued as its pieces (see
-		// cutHugeEntries) from the start: one saved record has a size limit
-		// (the owner's 2026-11-30 capture - 5,842 replays refused every few
-		// seconds, never queued, gone on reload).
-		const pieces = queuePieces(changeset.changes, this.pieceRaw);
-		const entries = pieces
-			? pieces.map((changes, i) => ({
-					...entry,
-					id: i === pieces.length - 1 ? entry.id : `${entry.id}~${i}`,
-					changeset: { changes },
-					...(i > 0 ? { continues: true } : {}),
-				}))
-			: [entry];
-		if (pieces) {
+		// A big change is queued as its pieces, the results first (see
+		// payloadParts.ts queuePieces). (From the start: one saved record has a
+		// size limit too - the owner's 2026-11-30 capture, 5,842 replays refused
+		// every few seconds, never queued, gone on reload.)
+		const pieces = queuePieces(changeset.changes, this.pieceLimits);
+		const entries = pieceEntries(entry, pieces);
+		if (pieces.length > 1) {
 			syncDebugLog("v2:queue-cut", {
 				action,
 				records: changeset.changes.length,
-				pieces: entries.length,
+				pieces: pieces.map((piece) => piece.changes.length),
 			});
 		}
+		// The first of them is packed while the queue is being saved.
+		this.packAhead(entries[0]!, packPiece(pieces[0]!, this.partLimit));
 		if (this.code !== undefined) {
 			await outbox.addAll(this.code, entries);
 			if (notifications && notifications.length > 0) {
@@ -3028,6 +3067,36 @@ export class SyncEngineV2 {
 		return outbox.pending(this.code);
 	}
 
+	private async pendingIds(): Promise<string[]> {
+		if (this.code === undefined) {
+			return this.memoryQueue.map((entry) => entry.id);
+		}
+		return outbox.pendingIds(this.code);
+	}
+
+	// One waiting entry as it is now, or undefined if it is off the queue.
+	private async readPending(
+		id: string,
+	): Promise<Omit<ChangesetEntry, "seq"> | undefined> {
+		// (Before the read: one rewritten while it is being read is read again.)
+		const rewrites = this.rewrites.get(id) ?? 0;
+		const entry =
+			this.code === undefined
+				? this.memoryQueue.find((e) => e.id === id)
+				: await outbox.get(id);
+		if (entry) {
+			this.readAt.set(entry, rewrites);
+		}
+		return entry;
+	}
+
+	// Whether this copy of a waiting entry is still what waits: a version
+	// applied since it was read may have been laid under it (applyVersion's
+	// resolveWrites).
+	private isCurrent(entry: Omit<ChangesetEntry, "seq">): boolean {
+		return this.readAt.get(entry) === (this.rewrites.get(entry.id) ?? 0);
+	}
+
 	async pendingUploadCount(): Promise<number> {
 		if (this.code === undefined) {
 			return this.memoryQueue.length;
@@ -3045,6 +3114,7 @@ export class SyncEngineV2 {
 
 	// A waiting entry rewritten in place (a version laid under it).
 	private async updatePending(entry: Omit<ChangesetEntry, "seq">) {
+		this.rewrites.set(entry.id, (this.rewrites.get(entry.id) ?? 0) + 1);
 		if (this.code === undefined) {
 			this.memoryQueue = this.memoryQueue.map((e) =>
 				e.id === entry.id ? entry : e,
@@ -3054,56 +3124,178 @@ export class SyncEngineV2 {
 		}
 	}
 
-	// The entry as it now waits in the queue: a version applied since it was
-	// read may have been laid under it (applyVersion's resolveWrites).
-	// (Only it is read: a queue can hold far more than is worth reading back
-	// for every version it goes up as.)
-	private async refreshEntry(entry: Omit<ChangesetEntry, "seq">) {
-		const fresh =
-			this.code === undefined
-				? this.memoryQueue.find((e) => e.id === entry.id)
-				: await outbox.get(entry.id);
-		if (fresh) {
-			entry.changeset = fresh.changeset;
+	// The entry brought up to how it now waits in the queue. False: it is off
+	// the queue. (Read back only when it was rewritten: it is megabytes.)
+	private async refreshEntry(
+		entry: Omit<ChangesetEntry, "seq">,
+	): Promise<boolean> {
+		if (this.isCurrent(entry)) {
+			return true;
+		}
+		const fresh = await this.readPending(entry.id);
+		if (!fresh) {
+			return false;
+		}
+		entry.changeset = fresh.changeset;
+		this.readAt.set(entry, this.readAt.get(fresh)!);
+		return true;
+	}
+
+	// The try about to be made at an entry, on record in the queue before it
+	// goes: an answer lost on the way back can't make it go up twice
+	// (sentEntryLanded).
+	private async stampSent(
+		entry: Omit<ChangesetEntry, "seq">,
+		sent: NonNullable<ChangesetEntry["sent"]>,
+	) {
+		entry.sent = sent;
+		if (this.code === undefined) {
+			this.memoryQueue = this.memoryQueue.map((e) =>
+				e.id === entry.id ? { ...e, sent } : e,
+			);
+		} else {
+			await outbox.stampSent(this.code, entry.id, sent);
 		}
 	}
 
-	// Each queued change too big to queue whole cut into pieces in its place
-	// (payloadParts.ts queuePieces). The last piece keeps the change's id, so
-	// what it announces goes out when all of it is up. Whether any was cut.
-	private async cutHugeEntries(
-		pending: Omit<ChangesetEntry, "seq">[],
-	): Promise<boolean> {
-		let cut = false;
-		for (const entry of pending) {
-			const pieces = queuePieces(entry.changeset.changes, this.pieceRaw);
-			if (!pieces) {
-				continue;
-			}
-			const entries = pieces.map((changes, i) => ({
-				...entry,
-				id: i === pieces.length - 1 ? entry.id : `${entry.id}~${i}`,
-				changeset: { changes },
-				...(entry.continues || i > 0 ? { continues: true } : {}),
-			}));
-			if (this.code === undefined) {
-				this.memoryQueue = this.memoryQueue.flatMap((e) =>
-					e.id === entry.id ? entries : [e],
-				);
-			} else {
-				await outbox.replace(entry.id, entries);
-			}
-			syncDebugLog("v2:queue-cut", {
-				action: entry.action,
-				records: entry.changeset.changes.length,
-				pieces: entries.length,
-			});
-			cut = true;
+	// What is left of an entry whose first part is up, in its place.
+	private async shortenPending(
+		entry: Omit<ChangesetEntry, "seq">,
+		rest: SyncChange[],
+	) {
+		const rewrites = (this.rewrites.get(entry.id) ?? 0) + 1;
+		this.rewrites.set(entry.id, rewrites);
+		entry.changeset = { changes: rest };
+		entry.continues = true;
+		delete entry.sent;
+		this.readAt.set(entry, rewrites);
+		if (this.code === undefined) {
+			this.memoryQueue = this.memoryQueue.map((e) =>
+				e.id === entry.id ? { ...entry } : e,
+			);
+		} else {
+			await outbox.shorten(entry);
 		}
-		return cut;
+	}
+
+	// A waiting entry's payload, made before it is that entry's turn. Good only
+	// while the entry stays as it was when this was made from it.
+	private packAhead(
+		entry: Omit<ChangesetEntry, "seq">,
+		payload: Promise<string | undefined>,
+	) {
+		// (One that fails is made again, and fails, where it is needed.)
+		const safe = payload.catch(() => undefined);
+		this.packed.set(entry.id, {
+			rewrites: this.rewrites.get(entry.id) ?? 0,
+			payload: safe,
+		});
+		// (A queue that can't go up for now: only so many are kept.)
+		if (this.packed.size > 4) {
+			this.packed.delete(this.packed.keys().next().value!);
+		}
+	}
+
+	// The next entry read, and packed, while the one before it goes up.
+	private prepareNext(id: string | undefined) {
+		if (id === undefined || this.nextUp?.id === id) {
+			return;
+		}
+		const read = (async () => {
+			const entry = await this.readPending(id);
+			// (Its own copy of the changes is not touched before its turn.)
+			if (entry?.cut && !this.packed.has(id)) {
+				const { changes } = entry.changeset;
+				const texts = changes.map(wireText);
+				if (this.isCurrent(entry)) {
+					this.packAhead(entry, packPiece({ changes, texts }, this.partLimit));
+				}
+			}
+			return entry;
+		})();
+		// (Failing here, it is read again on its turn.)
+		read.catch(() => {});
+		this.nextUp = { id, read };
+	}
+
+	private async takeNext(
+		id: string,
+	): Promise<Omit<ChangesetEntry, "seq"> | undefined> {
+		const next = this.nextUp;
+		this.nextUp = undefined;
+		if (next?.id === id) {
+			const entry = await next.read.catch(() => undefined);
+			if (entry && this.isCurrent(entry)) {
+				return entry;
+			}
+		}
+		return this.readPending(id);
+	}
+
+	// What goes up next of an entry: all of it, nearly always (payloadParts.ts).
+	private async partOf(
+		entry: Omit<ChangesetEntry, "seq">,
+	): Promise<PayloadPart> {
+		const { changes } = entry.changeset;
+		const packed = this.packed.get(entry.id);
+		if (
+			packed &&
+			this.isCurrent(entry) &&
+			packed.rewrites === this.readAt.get(entry)
+		) {
+			const serialized = await packed.payload;
+			if (serialized !== undefined) {
+				return { serialized, changes, rest: [] };
+			}
+		}
+		return firstPart(changes, this.partLimit);
+	}
+
+	// A change an earlier build queued, cut as it would be now, in its place.
+	// The ids it waits under from here on, or undefined if it stays as it is.
+	private async cutPending(
+		entry: Omit<ChangesetEntry, "seq">,
+	): Promise<string[] | undefined> {
+		if (entry.cut) {
+			return undefined;
+		}
+		const pieces = queuePieces(entry.changeset.changes, this.pieceLimits);
+		if (pieces.length === 1) {
+			return undefined;
+		}
+		const entries = pieceEntries(entry, pieces);
+		this.rewrites.set(entry.id, (this.rewrites.get(entry.id) ?? 0) + 1);
+		if (this.code === undefined) {
+			this.memoryQueue = this.memoryQueue.flatMap((e) =>
+				e.id === entry.id ? entries : [e],
+			);
+		} else {
+			await outbox.replace(entry.id, entries);
+		}
+		syncDebugLog("v2:queue-cut", {
+			action: entry.action,
+			records: entry.changeset.changes.length,
+			pieces: pieces.map((piece) => piece.changes.length),
+		});
+		return entries.map((piece) => piece.id);
+	}
+
+	// An entry the room will never have, off the queue with whatever else of
+	// the same change still waits: a night's replays are nothing without the
+	// night.
+	private async dropChange(entry: Omit<ChangesetEntry, "seq">) {
+		const changeId = changeIdOf(entry.id);
+		for (const id of await this.pendingIds()) {
+			if (changeIdOf(id) === changeId) {
+				await this.removePending(id);
+				await this.takeNotifications(id);
+			}
+		}
 	}
 
 	private async removePending(id: string) {
+		this.rewrites.set(id, Infinity);
+		this.packed.delete(id);
 		if (this.code === undefined) {
 			this.memoryQueue = this.memoryQueue.filter((e) => e.id !== id);
 		} else {
@@ -3175,10 +3367,7 @@ export class SyncEngineV2 {
 					throw error;
 				}
 			}
-			let pending = await this.pendingEntries();
-			if (await this.cutHugeEntries(pending)) {
-				pending = await this.pendingEntries();
-			}
+			const pending = await this.pendingIds();
 			if (pending.length === 0) {
 				if (this.busyUntilUploaded && this.advances === 0) {
 					this.busyUntilUploaded = false;
@@ -3192,12 +3381,21 @@ export class SyncEngineV2 {
 			// silent header during a slow push reads as "nothing is happening".
 			let done = 0;
 			this.onUploadingChange?.({ done, total: pending.length });
-			for (const entry of pending) {
-				// Every device publishes the same way: as the next version. No
-				// change ever waits on another device being online.
-				const ok = await this.publishAsVersion(entry);
-				if (!ok) {
-					return false;
+			while (done < pending.length) {
+				const entry = await this.takeNext(pending[done]!);
+				// (Dropped since, with the rest of its change; or found in the room.)
+				if (entry) {
+					const cut = await this.cutPending(entry);
+					if (cut) {
+						pending.splice(done, 1, ...cut);
+						continue;
+					}
+					// Every device publishes the same way: as the next version. No
+					// change ever waits on another device being online.
+					const ok = await this.publishAsVersion(entry, pending[done + 1]);
+					if (!ok) {
+						return false;
+					}
 				}
 				done += 1;
 				this.onUploadingChange?.({ done, total: pending.length });
@@ -3221,6 +3419,7 @@ export class SyncEngineV2 {
 			return false;
 		} finally {
 			this.draining = false;
+			this.nextUp = undefined;
 			// Cleared on every exit - a drain that fails must not leave the header
 			// claiming an upload is still in flight.
 			this.onUploadingChange?.(undefined);
@@ -3243,10 +3442,11 @@ export class SyncEngineV2 {
 	//   that forked v1 leagues when it was merged late.
 	private async publishAsVersion(
 		entry: Omit<ChangesetEntry, "seq">,
+		// The entry after it in the queue.
+		nextId?: string,
 	): Promise<boolean> {
 		if (
-			!this.transport.publishV2Delta ||
-			!this.transport.commitV2Version ||
+			!this.transport.publishAndCommitV2Version ||
 			!this.transport.fetchRoomV2State
 		) {
 			return false;
@@ -3306,18 +3506,19 @@ export class SyncEngineV2 {
 		let partsUp = entry.continues ? 1 : 0;
 		for (let attempt = 0; attempt < 3; attempt++) {
 			// As it waits now: a version applied since it was read may have been
-			// laid under it.
-			await this.refreshEntry(entry);
+			// laid under it - or it was found in the room, and is off the queue.
+			if (!(await this.refreshEntry(entry))) {
+				return true;
+			}
 			// Never author on top of state we don't have: catch up first,
 			// publish second. The head is the local mirror (kept fresh by the
 			// listener, the head probe, and our own commits) - NOT a fresh
 			// server read, which can lag this device's own just-committed
 			// version by a beat and made a burst of edits fight itself with
 			// CAS conflicts on every entry. The mirror being stale-low is
-			// harmless: publishV2Delta's transaction refuses a taken slot and
-			// the commit CAS refuses a moved head, so the worst case is one
-			// retry - which DOES re-read the server, as does a device that has
-			// never seen the state doc at all.
+			// harmless: the publishing transaction refuses a moved head, so the
+			// worst case is one retry - which DOES re-read the server, as does a
+			// device that has never seen the state doc at all.
 			if (attempt > 0 || this.roomState === undefined) {
 				const state = await withTimeout(
 					this.transport.fetchRoomV2State(),
@@ -3373,12 +3574,16 @@ export class SyncEngineV2 {
 				if (!caught) {
 					return false;
 				}
-				// The versions just applied were laid under it.
-				await this.refreshEntry(entry);
+				// The versions just applied were laid under it, or one of them was
+				// this very entry, and it is off the queue.
+				if (!(await this.refreshEntry(entry))) {
+					return true;
+				}
 				// A team record this entry carries may now be older than the
 				// one just applied: merge human offers (offerBoardMerge.ts).
 				const merged = await mergeOfferBoards(entry.changeset, entry.action);
 				if (merged > 0) {
+					this.packed.delete(entry.id);
 					syncDebugLog("v2:offer-boards-merged", {
 						action: entry.action,
 						teams: merged,
@@ -3387,22 +3592,16 @@ export class SyncEngineV2 {
 			}
 
 			const target = Math.max(this.roomVersion, applied) + 1;
-			const part = await firstPart(entry.changeset.changes, this.partLimit);
+			const packStartedAt = Date.now();
+			const part = await this.partOf(entry);
 			const serialized = part.serialized;
-			// ONE stamp for the payload and the commit: the commit transaction
-			// verifies the chunks it points at carry this exact (authorId, at),
-			// so it can never bless a payload another racer overwrote.
+			// ONE stamp for the payload and the pointer, from this device: how
+			// this version is told to be this entry (sentEntryLanded).
 			const at = Date.now();
-			// Stamped on the queued entry before it goes: an answer lost on the
-			// way back can't make it go up twice (sentEntryLanded).
-			// (Only a try that carries all of it: the room having the first part
-			// of one cut in pieces isn't the room having the rest.)
+			// (Only a try that carries all of it is on record: the room having
+			// the first part of one cut in parts isn't the room having the rest.)
 			if (part.rest.length === 0) {
-				entry.sent = { version: target, at };
-				await this.updatePending(entry);
-			} else if (entry.sent !== undefined) {
-				delete entry.sent;
-				await this.updatePending(entry);
+				await this.stampSent(entry, { version: target, at });
 			}
 			const commit = {
 				version: target,
@@ -3416,68 +3615,30 @@ export class SyncEngineV2 {
 					serialized.length <= INLINE_DELTA_LIMIT ? serialized : undefined,
 			};
 
-			// The fast path, which is nearly every change a person makes: a
-			// payload small enough to ride the pointer is also small enough to be
-			// written in the same transaction as the pointer, so publishing costs
-			// ONE round trip instead of two. Nothing else about the protocol
-			// changes - same slot, same CAS, same meaning on failure.
-			let won: boolean;
-			if (
-				commit.inlineDelta !== undefined &&
-				this.transport.publishAndCommitV2Version
-			) {
-				won = await withTimeout(
-					this.transport.publishAndCommitV2Version(
-						commit,
-						serialized,
-						target - 1,
-					),
-					this.publishTimeoutMs,
-				);
-			} else {
-				try {
-					await withTimeout(
-						this.transport.publishV2Delta(
-							{
-								version: target,
-								authorId: this.transport.clientId,
-								action: entry.action,
-								at,
-							},
-							serialized,
-						),
-						this.publishTimeoutMs,
-					);
-				} catch (error) {
-					if ((error as Error)?.message === "v2-slot-taken") {
-						// Someone committed this version while we prepared - same
-						// meaning as losing the CAS, caught one step earlier.
-						syncDebugLog("v2:slot-taken", {
-							action: entry.action,
-							target,
-							attempt,
-						});
-						if (hold) {
-							await this.doomStepHold(hold, "slot-taken");
-							return false;
-						}
-						if (
-							isAdvance &&
-							partsUp === 0 &&
-							!(await this.rebaseStaleAdvance(entry, applied, target))
-						) {
-							return false;
-						}
-						continue;
-					}
-					throw error;
-				}
-
-				won = await withTimeout(
-					this.transport.commitV2Version(commit, target - 1),
-					this.publishTimeoutMs,
-				);
+			// Payload and pointer in ONE transaction, so publishing costs one
+			// trip whatever its size - and while it is on its way, the next entry
+			// is made ready to follow it.
+			const sendStartedAt = Date.now();
+			const sending = withTimeout(
+				this.transport.publishAndCommitV2Version(
+					commit,
+					serialized,
+					target - 1,
+				),
+				this.publishTimeoutMs,
+			);
+			if (part.rest.length === 0) {
+				this.prepareNext(nextId);
 			}
+			const won = await sending;
+			// (For the log: how much of an upload is the making and how much the
+			// sending of it.)
+			const took = {
+				kb: Math.round(serialized.length / 1000),
+				records: part.changes.length,
+				packMs: at - packStartedAt,
+				sendMs: Date.now() - sendStartedAt,
+			};
 
 			if (!won) {
 				// Someone committed target concurrently - a genuine same-second
@@ -3551,13 +3712,13 @@ export class SyncEngineV2 {
 				// What is left waits in the queue in this entry's place, so a
 				// drain cut off here picks up after the part that went up.
 				partsUp += 1;
-				entry.changeset = { changes: part.rest };
-				await this.updatePending(entry);
+				await this.shortenPending(entry, part.rest);
 				syncDebugLog("v2:published", {
 					version: target,
 					action: entry.action,
 					part: partsUp,
 					left: part.rest.length,
+					...took,
 				});
 				// The next part, with fresh tries.
 				attempt = -1;
@@ -3569,7 +3730,11 @@ export class SyncEngineV2 {
 			for (const notification of notifications ?? []) {
 				void this.publishNotification(notification).catch(() => {});
 			}
-			syncDebugLog("v2:published", { version: target, action: entry.action });
+			syncDebugLog("v2:published", {
+				version: target,
+				action: entry.action,
+				...took,
+			});
 			if (hold) {
 				void this.settleStepHold();
 			}
@@ -3698,8 +3863,7 @@ export class SyncEngineV2 {
 		} catch {
 			// UI notice only.
 		}
-		await this.removePending(entry.id);
-		await this.takeNotifications(entry.id);
+		await this.dropChange(entry);
 		this.mustRecoverFromCheckpoint = true;
 		void this.catchUp();
 		return false;
@@ -3756,8 +3920,7 @@ export class SyncEngineV2 {
 	// carry - a game the room played differently - are removed here too.
 	private async discardSupersededEntry(entry: Omit<ChangesetEntry, "seq">) {
 		syncDebugLog("v2:superseded-entry-dropped", { action: entry.action });
-		await this.removePending(entry.id);
-		await this.takeNotifications(entry.id);
+		await this.dropChange(entry);
 		this.mustRecoverFromCheckpoint = true;
 		void this.catchUp();
 	}

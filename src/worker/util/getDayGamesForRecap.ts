@@ -1593,11 +1593,15 @@ export const getDayGamesForRecap = async ({
 // (`college`: the games are a college season's - schools, a postseason that
 // counts in each school's record and season, read here as regular-season
 // games and told as tournament games from their `college` part.)
+// (`heldBack`: games still being played live on this screen - as if they
+// hadn't tipped yet, in every number a recap reads.)
 const createAutoRecapContext = async (
 	season: number,
 	games?: Game[],
 	college = false,
+	heldBack: readonly Game[] = [],
 ) => {
+	const held = new Set(heldBack.map((game) => game.gid));
 	const allGames = college
 		? (games ?? []).map((game) => {
 				if (!game.playoffs) {
@@ -1607,7 +1611,9 @@ const createAutoRecapContext = async (
 				delete copy.playoffs;
 				return copy;
 			})
-		: (games ?? (await idb.merged.games.getAll({ season })));
+		: (games ?? (await idb.merged.games.getAll({ season }))).filter(
+				(game) => !held.has(game.gid),
+			);
 	const collegeContext = college
 		? await makeCollegeRecapContext(season, allGames as any)
 		: undefined;
@@ -1871,7 +1877,7 @@ const createAutoRecapContext = async (
 	const standingsOn = (day: number) => {
 		let pending = standingsMemo.get(day);
 		if (!pending) {
-			pending = computeStandingsAsOf(season, day, allGames);
+			pending = computeStandingsAsOf(season, day, allGames, heldBack);
 			standingsMemo.set(day, pending);
 		}
 		return pending;
@@ -2486,9 +2492,15 @@ export const nightStandings = async (
 	season: number,
 	day: number,
 	allGames: Game[],
+	heldBack: readonly Game[] = [],
 ): Promise<RecapDayStandings> => {
-	const after = await computeStandingsAsOf(season, day, allGames);
-	const before = await computeStandingsAsOf(season, day - 1, allGames);
+	const after = await computeStandingsAsOf(season, day, allGames, heldBack);
+	const before = await computeStandingsAsOf(
+		season,
+		day - 1,
+		allGames,
+		heldBack,
+	);
 	const rankBefore = new Map<number, number>();
 	for (const conf of before.confs) {
 		for (const t of conf.teams) {
@@ -2521,11 +2533,14 @@ export const nightStandings = async (
 export const recapGamesForDay = async ({
 	season,
 	day,
+	heldBack,
 }: {
 	season: number;
 	day: number;
+	// Games still being played live on this screen (see liveGameGate.ts).
+	heldBack?: readonly Game[];
 }): Promise<RecapGame[]> => {
-	const ctx = await createAutoRecapContext(season);
+	const ctx = await createAutoRecapContext(season, undefined, false, heldBack);
 	const dayGames = ctx.allGames
 		.filter((game) => (game.day ?? 0) === day && game.won && game.lost)
 		.sort((a, b) => a.gid - b.gid);
@@ -2539,9 +2554,12 @@ export const recapGamesForDay = async ({
 export const getAutoRecapsForDay = async ({
 	season,
 	day,
+	heldBack,
 }: {
 	season: number;
 	day: number;
+	// Games still being played live on this screen (see liveGameGate.ts).
+	heldBack?: readonly Game[];
 }): Promise<{
 	notes: Record<number, string>;
 	dayRecap: string;
@@ -2558,7 +2576,7 @@ export const getAutoRecapsForDay = async ({
 	if (__SPORT !== "basketball") {
 		return { notes: {}, dayRecap: "", games: [] };
 	}
-	const ctx = await createAutoRecapContext(season);
+	const ctx = await createAutoRecapContext(season, undefined, false, heldBack);
 	const games: RecapGame[] = [];
 	for (const game of ctx.allGames
 		.filter((game) => (game.day ?? 0) === day && game.won && game.lost)
@@ -2585,7 +2603,7 @@ export const getAutoRecapsForDay = async ({
 	const playoffs = games.some((game) => game.playoffs);
 	const standings = playoffs
 		? undefined
-		: await nightStandings(season, day, ctx.allGames);
+		: await nightStandings(season, day, ctx.allGames, heldBack);
 	const phase = g.get("phase");
 	const next = nextSlateAfter(
 		day,

@@ -1,3 +1,4 @@
+import { parseCourt3DSpeed, type Court3DSpeed } from "./court3dSpeeds.ts";
 import { formatClock } from "./formatClock.ts";
 import { getPeriodName } from "./getPeriodName.ts";
 import type { Game, LiveScore } from "./types.ts";
@@ -27,6 +28,9 @@ export type ClockGame = {
 	endsAt: number;
 	// How long a minute of the league's clock takes.
 	msPerMinute: number;
+	// How fast its 3D picture plays: quicker, and there is time for more of its
+	// plays.
+	speed: Court3DSpeed;
 	numPeriods: number;
 	// Each period: when it starts and ends (ms), and in seconds of game played.
 	periods: { startsAt: number; endsAt: number; from: number; to: number }[];
@@ -40,7 +44,7 @@ export const clockGame = (row: ClockRow): ClockGame | undefined => {
 	if (!row.onClock) {
 		return undefined;
 	}
-	const { tipAt, msPerMinute } = row.onClock;
+	const { tipAt, msPerMinute, speed3d } = row.onClock;
 	const numPeriods = row.numPeriods ?? 4;
 	// (A game that kept no times takes as long as any other.)
 	const ends = row.periodEnds?.length ? row.periodEnds : REGULATION;
@@ -60,6 +64,7 @@ export const clockGame = (row: ClockRow): ClockGame | undefined => {
 		tipAt,
 		endsAt: Math.ceil(tipAt + at * msPerMinute),
 		msPerMinute,
+		speed: parseCourt3DSpeed(speed3d),
 		numPeriods,
 		periods,
 		scoring: row.scoring ?? [],
@@ -67,15 +72,22 @@ export const clockGame = (row: ClockRow): ClockGame | undefined => {
 };
 
 // THE PICTURE TO WATCH ONE IN (MpLiveBroadcast.view). The 3D court plays a
-// game out in about the time a real one takes to play. A league day squeezed
-// into an hour has no time for that: its biggest plays instead, each as the
-// clock gets to it (court3d/clockReel.ts).
-const COURT_3D_MS_PER_MINUTE = 15_000;
+// twelve-minute period out in ten or eleven, a line of it at a time. A league
+// day squeezed into an hour has no time for that: its biggest plays instead,
+// each as the clock gets to it (court3d/clockReel.ts). (Played faster, it
+// takes that much less.)
+//
+// The line between them is where the reel would begin to be slower than life:
+// a day of two and a quarter hours or so, at 1x. (On shorter ones than that
+// the whole game gets further and further behind the clock: by minutes, at an
+// hour and a half.)
+const COURT_3D_MS_PER_MINUTE = 25_000;
 export const CLOCK_REEL_VIEW = "reel";
 export const clockGameView = ({
 	msPerMinute,
-}: Pick<ClockGame, "msPerMinute">) =>
-	msPerMinute >= COURT_3D_MS_PER_MINUTE ? "3d" : CLOCK_REEL_VIEW;
+	speed,
+}: Pick<ClockGame, "msPerMinute" | "speed">) =>
+	msPerMinute * speed >= COURT_3D_MS_PER_MINUTE ? "3d" : CLOCK_REEL_VIEW;
 
 export const clockGameLive = (game: ClockGame, now: number) =>
 	now < game.endsAt;

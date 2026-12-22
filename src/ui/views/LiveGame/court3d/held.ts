@@ -329,14 +329,28 @@ export const buildingNow = (): boolean =>
 
 // THE CARD'S OWN COUNT (see gpu/glCount.ts), when the meter keeps one:
 // its pictures and points, bytes.
-type CardHeld = () => { pics: number; points: number };
-let cardHeld: CardHeld | undefined;
-// (`f` undefined: counted no longer - if it is still `was`'s, a court
-// gone while the next one came up.)
-export const countCardBy = (f: CardHeld | undefined, was?: CardHeld) => {
-	if (f || !was || cardHeld === was) {
-		cardHeld = f;
+type CardCount = { pics: number; points: number };
+// (By each court whose card is counted: several of them on one card, the same
+// count.)
+const cardCounts = new Map<object, CardCount>();
+// (What this gives back: counted no longer by that court.)
+export const countCard = (count: CardCount): (() => void) => {
+	const court = {};
+	cardCounts.set(court, count);
+	return () => {
+		cardCounts.delete(court);
+	};
+};
+const cardHeld = (): CardCount | undefined => {
+	if (cardCounts.size === 0) {
+		return undefined;
 	}
+	const sum = { pics: 0, points: 0 };
+	for (const { pics, points } of new Set(cardCounts.values())) {
+		sum.pics += pics;
+		sum.points += points;
+	}
+	return sum;
 };
 
 // THE PAGE AGAINST ITS WHOLE BUDGET (see phoneBudget.ts): its shares all
@@ -349,7 +363,7 @@ export const pageRoom = (): number => {
 	}
 	const h = heldNow();
 	const of = (k: HeldKind) => h[k]?.bytes ?? 0;
-	const card = cardHeld?.();
+	const card = cardHeld();
 	const counted =
 		(card ? card.pics + card.points : 0) +
 		of("buffers") +
@@ -377,7 +391,7 @@ export const heldText = (): { text: string; total: number } => {
 		total += bytes;
 		parts.push(`${name} ${mb(bytes)} MB${more}`);
 	};
-	const card = cardHeld?.();
+	const card = cardHeld();
 	if (card) {
 		add(
 			"card",

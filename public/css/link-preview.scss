@@ -177,6 +177,12 @@
 	font-weight: 700;
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
+	.excitement:not(:first-child) {
+		margin-left: 0.375rem;
+	}
+	&:empty {
+		display: none;
+	}
 }
 .lp-mid-fav {
 	display: none;
@@ -1199,4 +1205,36 @@
 	.lp-rail .row > * + * {
 		margin-top: 0.375rem;
 	}
+}
+
+// AUTO PLAY'S (AutoPlayCard): its timer on the band, the games still to tip
+// with how long each has, the first of its schedule, who's in charge.
+.lp-timer,
+.lp-auto-play {
+	font-variant-numeric: tabular-nums;
+}
+.lp-tips {
+	grid-template-columns: repeat(8, auto) 1fr;
+	justify-content: stretch;
+	border-bottom: var(--bs-border-width) solid var(--bs-border-color);
+	.lp-score-pts {
+		min-width: 0;
+	}
+	.lp-score-when {
+		padding-right: 0;
+		text-align: right;
+	}
+}
+.lp-auto-play {
+	padding: 0 0.625rem 0.375rem;
+	// (The rule over it is the band's or the games' own.)
+	.table.lp-table {
+		border-top: 0;
+	}
+}
+.lp-foot {
+	padding: 0.25rem 0.625rem 0.3125rem;
+	border-top: var(--bs-border-width) solid var(--bs-border-color);
+	color: var(--bs-secondary-color);
+	font-size: 0.6875rem;
 }

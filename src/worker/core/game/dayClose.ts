@@ -92,10 +92,12 @@ export const withoutPlayedToday = <T extends { pid: number }>(
 // What a sim does with its day's end (play.ts): holdDayClose keeps it for a
 // step of its own; closeOnly is that step, a held day's end run alone. gids:
 // only these of the day's games, as one slice of it - the ones that have
-// tipped, by the clock (clockDay.ts), kept on each game.
+// tipped, by the clock (clockDay.ts), kept on each game, and so is speed3d, how
+// fast its 3D plays.
 export type DayStep = {
 	holdDayClose?: boolean;
 	closeOnly?: boolean;
 	gids?: number[];
 	clock?: LeagueClock;
+	speed3d?: number;
 };

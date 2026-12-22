@@ -20,7 +20,8 @@ import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { local, localActions } from "../../util/local.ts";
 import { meterHere, setMeter } from "../LiveGame/court3d/gpu/setting.ts";
 import { copyLog, logParts } from "../LiveGame/court3d/runLog.ts";
-import { setFastStart, useFastStart } from "../LiveGame/court3d/fastStart.ts";
+import { fastStart } from "../LiveGame/court3d/fastStart.ts";
+import { twoGames } from "../LiveGame/court3d/severalGames.ts";
 import { coarseHere } from "../LiveGame/court3d/here.ts";
 import {
 	SOUND_SHOWN,
@@ -70,37 +71,47 @@ const Court3DLog = () => {
 	);
 };
 
-// The 3D game's faster start on this phone (see fastStart.ts): on trial, so
-// by the log it is judged by - and on or off as it is tapped.
-const Court3DFastStart = () => {
-	const on = useFastStart();
-	if (!coarseHere()) {
-		return null;
-	}
+// What of the 3D is on trial, on this phone: a game's faster start (see
+// fastStart.ts), two games at once (see severalGames.ts) - by the log they
+// are judged by, and on or off as they are tapped.
+const COURT_3D_TRIALS = [
+	{ id: "fastStart", label: "Faster 3D Start (Test)", trial: fastStart },
+	{ id: "twoGames", label: "Two 3D Games at Once (Test)", trial: twoGames },
+] as const;
+const Court3DTrial = ({
+	id,
+	label,
+	trial,
+}: (typeof COURT_3D_TRIALS)[number]) => {
+	const on = trial.use();
 	return (
 		<div className="col-sm-3 col-6 mb-3">
 			<label
 				className="form-label"
-				htmlFor="options-fastStart"
+				htmlFor={`options-${id}`}
 				title="On this device, from the next game opened"
 			>
-				Faster 3D Start (Test)
+				{label}
 			</label>
 			<div className="form-switch d-flex ps-0 fs-3">
 				<input
-					id="options-fastStart"
+					id={`options-${id}`}
 					type="checkbox"
 					role="switch"
 					className="form-check-input m-0"
 					checked={on}
 					onChange={(event) => {
-						setFastStart(event.target.checked);
+						trial.set(event.target.checked);
 					}}
 				/>
 			</div>
 		</div>
 	);
 };
+const Court3DTrials = () =>
+	coarseHere()
+		? COURT_3D_TRIALS.map((it) => <Court3DTrial key={it.id} {...it} />)
+		: null;
 
 const GlobalSettings = (props: View<"globalSettings">) => {
 	const [state, setState] = useState(() => {
@@ -374,7 +385,7 @@ const GlobalSettings = (props: View<"globalSettings">) => {
 						? showHide("frameRate", "3D Frame Rate", "On this device")
 						: null}
 					{__SPORT === "basketball" ? <Court3DLog /> : null}
-					{__SPORT === "basketball" ? <Court3DFastStart /> : null}
+					{__SPORT === "basketball" ? <Court3DTrials /> : null}
 					{__SPORT === "basketball" && SOUND_SHOWN
 						? showHide("gameSound", "Game Sound", "On this device", [
 								"On",

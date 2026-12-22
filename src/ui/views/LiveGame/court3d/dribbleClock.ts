@@ -432,17 +432,23 @@ export type ContactSink = (
 	time: number,
 	style: "dribble" | "cross",
 ) => void;
-// Walk the same clock in event order for audio. Each interval is half-open:
-// a pickup exactly at contact owns the ball and cancels that bounce.
+// Walk the same clock in event order for audio, from `from` up to `to`
+// (timeline ms). Each interval is half-open: a pickup exactly at contact
+// owns the ball and cancels that bounce.
 export const eachContact = (
 	tl: Timeline,
 	moving: Moving,
 	emit: ContactSink,
 	feet?: FeetOf,
+	from = -Infinity,
+	to = Infinity,
 ) => {
 	const ball = tl.ball;
-	for (let i = 0; i < ball.length; i++) {
+	for (let i = Math.max(0, lastT0(ball, from)); i < ball.length; i++) {
 		const seg = ball[i]!;
+		if (seg.t0 >= to) {
+			break;
+		}
 		if (seg.kind !== "hold" || seg.style === "hold") {
 			continue;
 		}
@@ -453,8 +459,14 @@ export const eachContact = (
 				i++;
 			}
 		}
-		const end = ball[i + 1]?.t0 ?? tl.end;
-		for (let k = 0; k < 4000; k++) {
+		const end = Math.min(to, ball[i + 1]?.t0 ?? tl.end);
+		const first = Math.max(from, seg.t0);
+		// (From the bounce he is on then, or the one before it.)
+		const begun = run
+			? nAt(run.pieces, first) - 1
+			: (first - seg.t0) / crossMs(seg);
+		const k0 = Math.max(0, Math.floor(begun));
+		for (let k = k0; k < 4000; k++) {
 			if (!run && seg.t0 + k * crossMs(seg) >= end) {
 				break;
 			}
@@ -464,7 +476,7 @@ export const eachContact = (
 			if (!(t < end)) {
 				break;
 			}
-			if (t >= seg.t0) {
+			if (t >= first) {
 				emit(seg.pid, t, style);
 			}
 		}

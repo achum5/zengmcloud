@@ -1,7 +1,6 @@
-import { useSyncExternalStore } from "react";
-import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 import { meterHere } from "./gpu/setting.ts";
 import { coarseHere } from "./here.ts";
+import { makeTrial } from "./trial.ts";
 
 // A TRIAL, ON A PHONE THAT ASKS FOR IT (the owner, 2026-12-22): a game's 3D
 // up once the first of it is built, the rest built beside its picture - in
@@ -15,35 +14,11 @@ import { coarseHere } from "./here.ts";
 // the trial is for: its log says (see runLog.ts), so it is offered by the log
 // in Global Settings - and in a game's gear with the frame rate shown, or once
 // it is on.
-const KEY = "court3dFastStart";
-// (When this phone's page last went with a builder up beside the picture:
-// see buildFirst.ts. Asked for again, it is tried again.)
-export const NO_ROOM_KEY = "court3dNoRoomBeside";
+export const fastStart = makeTrial("court3dFastStart", "court3dNoRoomBeside");
 
-export const fastStartHere = (): boolean =>
-	safeLocalStorage.getItem(KEY) === "1";
+export const fastStartHere = fastStart.here;
+export const setFastStart = fastStart.set;
+export const useFastStart = fastStart.use;
 
 export const fastStartOffered = (): boolean =>
 	coarseHere() && (meterHere() || fastStartHere());
-
-const told = new Set<() => void>();
-// (From the next game opened.)
-export const setFastStart = (on: boolean) => {
-	if (on) {
-		safeLocalStorage.setItem(KEY, "1");
-		safeLocalStorage.removeItem(NO_ROOM_KEY);
-	} else {
-		safeLocalStorage.removeItem(KEY);
-	}
-	for (const tell of told) {
-		tell();
-	}
-};
-const listen = (tell: () => void) => {
-	told.add(tell);
-	return () => {
-		told.delete(tell);
-	};
-};
-export const useFastStart = (): boolean =>
-	useSyncExternalStore(listen, fastStartHere);

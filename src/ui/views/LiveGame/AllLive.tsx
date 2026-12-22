@@ -15,7 +15,12 @@ import {
 } from "../../../common/liveDirector.ts";
 import type { MpLiveGame } from "../../../common/types.ts";
 import { LiveScoreButton } from "../../components/LiveGames.tsx";
-import { useLiveGame } from "../../hooks/useLiveGames.ts";
+import {
+	inLiveOrder,
+	LIVE_LIST,
+	useLiveGame,
+	useLiveOrder,
+} from "../../hooks/useLiveGames.ts";
 import { helpers } from "../../util/helpers.ts";
 import { local, useLocal } from "../../util/local.ts";
 import { toWorker } from "../../util/toWorker.ts";
@@ -81,8 +86,7 @@ export const useAllLive = (open: boolean): AllLive | undefined => {
 		toWorker("main", "setAllLiveOpen", true);
 		let built = "";
 		const look = () => {
-			const { mpLiveGames, mpLiveBroadcast, ownLiveSim, userTid } =
-				local.getState();
+			const { mpLiveGames, mpLiveBroadcast, ownLiveSim } = local.getState();
 			// (One of its own playing: leaving it would end it.)
 			if (
 				going.current ||
@@ -97,7 +101,7 @@ export const useAllLive = (open: boolean): AllLive | undefined => {
 			}
 			const games = mpLiveGames.map((game) => ({
 				gid: game.gid,
-				heat: heatOf(game, !!game.tids?.includes(userTid)),
+				heat: heatOf(game),
 				onBreak: onBreak(game),
 			}));
 			// The one on, then the likeliest to be gone to: built in 3D in that
@@ -170,6 +174,7 @@ const Game = ({
 // The night's games: tap one to stay on it.
 export const AllLiveGames = ({ all }: { all: AllLive }) => {
 	const { mpLiveGames } = useLocal(["mpLiveGames"]);
+	const order = useLiveOrder();
 	const id = useId();
 	if (mpLiveGames.length === 0) {
 		return null;
@@ -196,8 +201,8 @@ export const AllLiveGames = ({ all }: { all: AllLive }) => {
 					</label>
 				</div>
 			</div>
-			<div className="live-all-games">
-				{mpLiveGames.map((game) => (
+			<div className="live-all-games" {...LIVE_LIST}>
+				{inLiveOrder(mpLiveGames, order).map((game) => (
 					<Game
 						key={game.gid}
 						game={game}

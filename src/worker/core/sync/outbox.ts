@@ -31,6 +31,13 @@ const STORE = "entries";
 // same way the entries themselves do.
 const NOTIFICATIONS_STORE = "notifications";
 
+// A change queued in pieces (v2/payloadParts.ts) has one entry for each, all
+// named for the change. The last piece of its results has the change's own id:
+// what the change announces is bound to that.
+export const pieceId = (changeId: string, piece: string | number) =>
+	`${changeId}~${piece}`;
+export const changeIdOf = (entryId: string) => entryId.split("~")[0]!;
+
 type NotificationRow = {
 	key: string; // the last entry id of the changeset these announce
 	code: string;
@@ -60,6 +67,29 @@ const nextOrder = () => {
 };
 
 const rowOrder = (row: OutboxRow) => row.order ?? row.createdAt;
+
+// Each row's place in the queue, once known: it never changes, and a queue's
+// order can then be told from its keys alone - its rows are megabytes each.
+const orders = new Map<string, number>();
+
+// Which version an entry's last try went for (types.ts ChangesetEntry.sent),
+// in a row of its own: it is written just before every upload, and the entry
+// is megabytes. In the entries store under a code of its own, so the queue's
+// keys and counts are the entries' alone.
+type SentRow = {
+	key: string;
+	code: string;
+	sent: NonNullable<ChangesetEntry["sent"]>;
+	createdAt: number;
+};
+const sentKey = (id: string) => `${id}~sent`;
+const sentCode = (code: string) => `${code}~sent`;
+
+const entryOf = (
+	row: OutboxRow,
+	sentRow: SentRow | undefined,
+): Omit<ChangesetEntry, "seq"> =>
+	sentRow ? { ...row.entry, sent: sentRow.sent } : row.entry;
 
 let dbPromise: Promise<IDBPDatabase> | undefined;
 
@@ -94,14 +124,7 @@ export const outbox = {
 	// caller must treat the change as not-yet-safe (and keep it for retry another
 	// way), because durability here is the whole guarantee.
 	async add(code: string, entry: Omit<ChangesetEntry, "seq">) {
-		const db = await getDB();
-		await db.put(STORE, {
-			key: entry.id,
-			code,
-			entry,
-			createdAt: Date.now(),
-			order: nextOrder(),
-		} satisfies OutboxRow);
+		await this.addAll(code, [entry]);
 	},
 
 	// Record a whole batch of entries in ONE IndexedDB transaction, so a chunked
@@ -115,13 +138,15 @@ export const outbox = {
 		const db = await getDB();
 		const tx = db.transaction(STORE, "readwrite");
 		for (const entry of entries) {
+			const order = nextOrder();
 			void tx.store.put({
 				key: entry.id,
 				code,
 				entry,
 				createdAt: Date.now(),
-				order: nextOrder(),
+				order,
 			} satisfies OutboxRow);
+			orders.set(entry.id, order);
 		}
 		await tx.done;
 	},
@@ -142,8 +167,40 @@ export const outbox = {
 	// One queued entry, by id - without reading the rest of the queue.
 	async get(id: string): Promise<Omit<ChangesetEntry, "seq"> | undefined> {
 		const db = await getDB();
-		const row = (await db.get(STORE, id)) as OutboxRow | undefined;
-		return row?.entry;
+		const [row, sentRow] = (await Promise.all([
+			db.get(STORE, id),
+			db.get(STORE, sentKey(id)),
+		])) as [OutboxRow | undefined, SentRow | undefined];
+		return row && entryOf(row, sentRow);
+	},
+
+	// Written just before a try at publishing an entry. Not best-effort: a try
+	// that isn't on record could go up twice.
+	async stampSent(
+		code: string,
+		id: string,
+		sent: NonNullable<ChangesetEntry["sent"]>,
+	) {
+		const db = await getDB();
+		await db.put(STORE, {
+			key: sentKey(id),
+			code: sentCode(code),
+			sent,
+			createdAt: Date.now(),
+		} satisfies SentRow);
+	},
+
+	// What is left of an entry whose first part is up, in its place: a new
+	// thing to send, that no try has gone for yet.
+	async shorten(entry: Omit<ChangesetEntry, "seq">) {
+		const db = await getDB();
+		const tx = db.transaction(STORE, "readwrite");
+		const row = (await tx.store.get(entry.id)) as OutboxRow | undefined;
+		if (row) {
+			void tx.store.put({ ...row, entry });
+			void tx.store.delete(sentKey(entry.id));
+		}
+		await tx.done;
 	},
 
 	// A queued entry cut into pieces, in its place in the queue, in ONE
@@ -157,13 +214,15 @@ export const outbox = {
 			const order = rowOrder(row);
 			await tx.store.delete(id);
 			for (const [i, entry] of pieces.entries()) {
+				const pieceOrder = order + i / pieces.length;
 				void tx.store.put({
 					key: entry.id,
 					code: row.code,
 					entry,
 					createdAt: row.createdAt,
-					order: order + i / pieces.length,
+					order: pieceOrder,
 				} satisfies OutboxRow);
+				orders.set(entry.id, pieceOrder);
 			}
 		}
 		await tx.done;
@@ -173,7 +232,11 @@ export const outbox = {
 	async remove(id: string) {
 		await bestEffort(async () => {
 			const db = await getDB();
-			await db.delete(STORE, id);
+			const tx = db.transaction(STORE, "readwrite");
+			void tx.store.delete(id);
+			void tx.store.delete(sentKey(id));
+			await tx.done;
+			orders.delete(id);
 		});
 	},
 
@@ -181,9 +244,27 @@ export const outbox = {
 	// they MUST publish in).
 	async pending(code: string): Promise<Omit<ChangesetEntry, "seq">[]> {
 		const db = await getDB();
-		const rows = (await db.getAllFromIndex(STORE, "code", code)) as OutboxRow[];
+		const [rows, sentRows] = (await Promise.all([
+			db.getAllFromIndex(STORE, "code", code),
+			db.getAllFromIndex(STORE, "code", sentCode(code)),
+		])) as [OutboxRow[], SentRow[]];
 		rows.sort((a, b) => rowOrder(a) - rowOrder(b));
-		return rows.map((r) => r.entry);
+		const sentRowsByKey = new Map(sentRows.map((row) => [row.key, row]));
+		return rows.map((row) => {
+			orders.set(row.key, rowOrder(row));
+			return entryOf(row, sentRowsByKey.get(sentKey(row.key)));
+		});
+	},
+
+	// The same entries' ids, in the same order, without reading the entries.
+	async pendingIds(code: string): Promise<string[]> {
+		const db = await getDB();
+		const ids = (await db.getAllKeysFromIndex(STORE, "code", code)) as string[];
+		if (ids.some((id) => !orders.has(id))) {
+			// Queued by an earlier start of the game: read once, then known.
+			return (await this.pending(code)).map((entry) => entry.id);
+		}
+		return ids.sort((a, b) => orders.get(a)! - orders.get(b)!);
 	},
 
 	// How many entries are still pending for a room (drives the header's

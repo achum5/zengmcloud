@@ -4,6 +4,7 @@ import {
 	clockGameWhen,
 	type ClockGame,
 } from "../../../../common/clockGame.ts";
+import { COURT3D_SPEEDS } from "../../../../common/court3dSpeeds.ts";
 import {
 	haveOf,
 	joinTakes,
@@ -78,9 +79,10 @@ const gameOf = (run = 2, periods = 4) => {
 const clockOf = (
 	g: ReturnType<typeof gameOf>,
 	msPerMinute: number,
+	speed3d?: number,
 ): ClockGame =>
 	clockGame({
-		onClock: { tipAt: TIP, msPerMinute },
+		onClock: { tipAt: TIP, msPerMinute, speed3d },
 		periodEnds: g.periodEnds,
 		scoring: g.scoring,
 		numPeriods: 4,
@@ -136,7 +138,7 @@ const PER_MINUTE = 2857;
 describe("the plays picked", () => {
 	const g = gameOf();
 	const game = clockOf(g, PER_MINUTE);
-	const { plays, rests } = planClockReel(game, g.events);
+	const { plays, rests, speed } = planClockReel(game, g.events);
 
 	test("each as the clock gets to it, no two at once, tip and end among them", () => {
 		assert.isAbove(plays.length, 30);
@@ -166,6 +168,7 @@ describe("the plays picked", () => {
 		assert.deepStrictEqual(planClockReel(game, gameOf().events), {
 			plays,
 			rests,
+			speed,
 		});
 	});
 
@@ -273,6 +276,62 @@ describe("on the timeline", () => {
 			none.map((x) => x.rest),
 			[{ period: 2 }],
 		);
+	});
+});
+
+describe("at a speed of its own", () => {
+	const g = gameOf();
+	const tl = staged(g.events);
+	const at = (speed: number) => {
+		const plan = planClockReel(clockOf(g, PER_MINUTE, speed), g.events);
+		return { plan, list: clockSegments(plan, tl, g.events.length) };
+	};
+	const speeds = COURT3D_SPEEDS.map(at);
+
+	test("the quicker, the more plays - none a blink", () => {
+		for (const [n, { plan }] of speeds.entries()) {
+			if (n > 0) {
+				assert.isAtLeast(plan.plays.length, speeds[n - 1]!.plan.plays.length);
+			}
+			for (const play of plan.plays) {
+				assert.isAtLeast(play.lead + play.tail, 2300 - 1e-6);
+			}
+		}
+		assert.isAbove(
+			speeds.at(-1)!.plan.plays.length,
+			1.2 * speeds[0]!.plan.plays.length,
+		);
+		assert.deepStrictEqual(
+			planClockReel(clockOf(g, PER_MINUTE), g.events),
+			speeds[0]!.plan,
+		);
+	});
+
+	test("each shot still goes down as the clock gets to it", () => {
+		for (const { plan, list } of speeds) {
+			for (const play of plan.plays) {
+				const beat = tl.beats.find((b) => b.i === play.k)!;
+				assert.closeTo(
+					clockReelAt(list, play.at)!.t,
+					beat.actionStart,
+					60 * plan.speed,
+				);
+			}
+		}
+	});
+
+	test("led into at that speed, the teams warming up at life's", () => {
+		for (const { plan, list } of speeds) {
+			for (const seg of list) {
+				const [a, b] = seg.marks;
+				const pace = (b!.t - a!.t) / (b!.at - a!.at);
+				if (seg.rest) {
+					assert.closeTo(pace, 1, 1e-6);
+				} else if (seg.t0 > 0 && a!.t < b!.t) {
+					assert.isAtLeast(pace, plan.speed - 1e-6);
+				}
+			}
+		}
 	});
 });
 

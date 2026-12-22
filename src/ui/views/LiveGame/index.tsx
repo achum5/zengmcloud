@@ -87,6 +87,7 @@ import LiveCourt, {
 } from "./LiveCourt.tsx";
 import LiveField, { type FieldScene } from "./LiveField.tsx";
 import { getLiveGameView, parseLiveGameView } from "./court3d/setting.ts";
+import { parseCourt3DSpeed } from "../../../common/court3dSpeeds.ts";
 import { clockGame, CLOCK_REEL_VIEW } from "../../../common/clockGame.ts";
 import { useCourt3DSpeed } from "./court3d/speedSetting.ts";
 import { getKeyPlays, parseKeyPlays } from "./court3d/keyPlays.ts";
@@ -1709,6 +1710,12 @@ export const LiveGame = (
 		[onClock, court3dLost, flatTillBuilt, props.initialBoxScore],
 	);
 	const [clockUp, setClockUp] = useState(false);
+	// (And one with the time for all of it: at the speed it is to go at, not
+	// this device's own.)
+	const clockRate =
+		isFollower && props.initialBoxScore?.onClock
+			? parseCourt3DSpeed(props.initialBoxScore.onClock.speed3d)
+			: undefined;
 	// (The 3D picture there, and what is shown.)
 	const has3d =
 		!!clock ||
@@ -3436,7 +3443,7 @@ export const LiveGame = (
 										gamecast ? undefined : playByPlayEntries.current[0]?.t
 									}
 									paused={false}
-									rate={1}
+									rate={clock.speed}
 									follower={false}
 									clock={clock}
 									onLive={onClockUp}
@@ -3470,7 +3477,11 @@ export const LiveGame = (
 									gamecast ? undefined : playByPlayEntries.current[0]?.t
 								}
 								paused={paused}
-								rate={sync3d && sync3d.rate > 0 ? sync3d.rate : rate3d}
+								rate={
+									sync3d && sync3d.rate > 0
+										? sync3d.rate
+										: (clockRate ?? rate3d)
+								}
 								follower={isFollower && !along}
 								along={along}
 								report={court3dReport}

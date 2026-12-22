@@ -259,7 +259,8 @@
 	.lh-tabbed .lh-pane:not(.lh-pane-shown) {
 		display: none;
 	}
-	.lh-tabbed .lh-scores > .lh-section-title {
+	// (One group of games: the tab over it has its name.)
+	.lh-tabbed .lh-lone {
 		display: none;
 	}
 	.lh-wide-only {
@@ -670,6 +671,30 @@
 		.markdown > :last-child {
 			margin-bottom: 0 !important;
 		}
+	}
+}
+// (A night with games to come: two across, or as many as fit.)
+.lh-two {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+	gap: 0.75rem;
+	max-width: none;
+}
+.lh-group + .lh-group {
+	margin-top: 1.25rem;
+}
+.lh-group-head {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	margin-bottom: 0.6rem;
+	&:not(:has(> :not(.lh-lone))) {
+		@include media-breakpoint-down(lg) {
+			margin-bottom: 0;
+		}
+	}
+	.lh-section-title {
+		flex: 1 1 auto;
+		margin-bottom: 0;
 	}
 }
 .lh-gc {
@@ -1349,6 +1374,15 @@
 	content-visibility: auto;
 	contain-intrinsic-size: auto 13rem;
 }
+// (The live spread, and how exciting it is.)
+.lh-gc-line-live {
+	display: flex;
+	justify-content: center;
+	gap: 0.4rem;
+	&:empty {
+		display: none;
+	}
+}
 .lh-gc-clock {
 	display: flex;
 	flex-direction: column;
@@ -1369,7 +1403,8 @@
 		justify-content: center;
 		gap: 0.25rem;
 	}
-	.lh-gc-mid-national .lh-gc-line {
+	.lh-gc-mid-national .lh-gc-line:not(.lh-gc-line-live),
+	.lh-gc-mid-national .lh-gc-line-live > :not(.excitement) {
 		display: none;
 	}
 	// (Clear of the tab under it.)
@@ -1391,7 +1426,9 @@
 	-webkit-user-select: none;
 	user-select: none;
 }
-.lh-gc-live .lh-gc-card > .lh-gc-acts {
+// (Over the way into the game, which is the whole card.)
+.lh-gc-live .lh-gc-card > .lh-gc-acts,
+.lh-gc-played > .lh-gc-acts {
 	z-index: 3;
 }
 .lh-gc-foot {
@@ -1538,6 +1575,14 @@
 	}
 	.lh-gc-has-series .lh-gc-mid:has(.lh-gc-net) {
 		margin-top: 1.05rem;
+	}
+	// (A final with its story hung from its foot: the network takes the room of
+	// the pregame line.)
+	.lh-gc-played.lh-gc-has-acts .lh-gc-mid:has(.lh-gc-net) {
+		margin-bottom: 1.3rem;
+		.lh-gc-line {
+			display: none;
+		}
 	}
 	:is(.lh-gc-upcoming, .lh-gc-live) .lh-gc-has-series > .lh-gc-mid {
 		margin-top: 1.15rem;
@@ -1761,6 +1806,25 @@
 .fp-story-text {
 	min-width: 0;
 }
+// Tonight's: a phone has the first few, its games right under them.
+@include media-breakpoint-down(md) {
+	.fp-tonight > :nth-child(n + 4) {
+		display: none;
+	}
+}
+// (A game to come's goes to its card: a button that reads as the others'
+// link does.)
+button.fp-story-head {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	text-align: left;
+}
+.fp-story-tip {
+	font-weight: 700;
+	color: var(--bs-body-color);
+}
 // Its game: each team's logo, abbreviation and points, away then home, the
 // winner's bright.
 .fp-story-score {
@@ -1772,6 +1836,13 @@
 	color: var(--bs-secondary-color);
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
+	// (Its network's logo, as high as the teams'.)
+	.national-tag {
+		max-width: 3rem;
+		img {
+			height: 1rem;
+		}
+	}
 }
 .fp-score-side {
 	display: inline-flex;
@@ -1801,6 +1872,12 @@
 	&:hover {
 		color: inherit;
 	}
+}
+// (What else there is to a game to come.)
+.fp-story-more {
+	margin-top: 0.15rem;
+	font-size: 0.8rem;
+	line-height: 1.35;
 }
 .fp-story-sub {
 	display: flex;
