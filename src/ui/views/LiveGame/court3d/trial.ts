@@ -1,12 +1,29 @@
 import { useSyncExternalStore } from "react";
 import { safeLocalStorage } from "../../../util/safeLocalStorage.ts";
 
-// A TRIAL, ON A PHONE THAT ASKS FOR IT: something of the 3D's off on every
-// device but the ones it is turned on on (`key`, kept there). And one whose
+// ROOM FOR SOMETHING OF THE 3D'S ON THIS PHONE, as far as is known: one whose
 // page went with it on (see buildFirst.ts THE PAGE GONE) goes without for a
-// day (`noRoomKey`: when it last did) - till it is asked for again.
+// day (`key`: when it last did).
 const NO_ROOM_MS = 24 * 60 * 60 * 1000;
+export const makeRoom = (key: string) => ({
+	none: () => {
+		safeLocalStorage.setItem(key, String(Date.now()));
+	},
+	again: () => {
+		safeLocalStorage.removeItem(key);
+	},
+	now: (): boolean => {
+		const at = Number(safeLocalStorage.getItem(key) ?? Number.NaN);
+		const since = Date.now() - at;
+		return !(since >= 0 && since < NO_ROOM_MS);
+	},
+});
+
+// A TRIAL, ON A PHONE THAT ASKS FOR IT: something of the 3D's off on every
+// device but the ones it is turned on on (`key`, kept there), and there only
+// with room for it (`noRoomKey`) - till it is asked for again.
 export const makeTrial = (key: string, noRoomKey: string) => {
+	const room = makeRoom(noRoomKey);
 	const told = new Set<() => void>();
 	const here = (): boolean => safeLocalStorage.getItem(key) === "1";
 	const listen = (tell: () => void) => {
@@ -21,7 +38,7 @@ export const makeTrial = (key: string, noRoomKey: string) => {
 		set: (on: boolean) => {
 			if (on) {
 				safeLocalStorage.setItem(key, "1");
-				safeLocalStorage.removeItem(noRoomKey);
+				room.again();
 			} else {
 				safeLocalStorage.removeItem(key);
 			}
@@ -30,17 +47,8 @@ export const makeTrial = (key: string, noRoomKey: string) => {
 			}
 		},
 		use: (): boolean => useSyncExternalStore(listen, here),
-		noRoom: () => {
-			safeLocalStorage.setItem(noRoomKey, String(Date.now()));
-		},
+		noRoom: room.none,
 		// (On, and room for it as far as is known.)
-		now: (): boolean => {
-			if (!here()) {
-				return false;
-			}
-			const at = Number(safeLocalStorage.getItem(noRoomKey) ?? Number.NaN);
-			const since = Date.now() - at;
-			return !(since >= 0 && since < NO_ROOM_MS);
-		},
+		now: (): boolean => here() && room.now(),
 	};
 };

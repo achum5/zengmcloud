@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1800,
+		n: 1801,
 		date: "2026-12-22",
 		text: "On a computer, today's Daily Schedule plays up to four live games in 3D at the same time: the one you're watching big, and the next best three under it. Tap one of them to go to it.",
+	},
+	{
+		n: 1800,
+		date: "2026-12-22",
+		text: "3D games open much faster on phones. The picture comes up once the start of the game is built, about 6 seconds in instead of 30 on a recent iPhone, and the rest is built while you watch.",
 	},
 	{
 		n: 1799,
