@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1724,
+		n: 1726,
 		date: "2026-12-22",
 		text: "The bus, hotel, training room, war room, shootaround and gym scenes have more life in them. Players walk into the hotel, pick up a key and wait for the elevator, a hurt player gets his ankle taped, teammates talk across the bus aisle, and the general manager walks over to the board. The cameras in every scene now look for faces nobody and nothing is in front of.",
+	},
+	{
+		n: 1725,
+		date: "2026-12-22",
+		text: "3D games on phones: getting a game ready takes less memory again, done in a way that can't leave it standing still.",
+	},
+	{
+		n: 1724,
+		date: "2026-12-22",
+		text: "3D games on phones come up much sooner. A phone used to build the whole game before showing any of it. Now the picture comes up once the first part is built, and the rest is built while you watch.",
 	},
 	{
 		n: 1723,
