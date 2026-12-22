@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1748,
+		date: "2026-12-22",
+		text: "Fast breaks are really fast now: after a steal or a defensive rebound, teams sometimes shoot within a few seconds, about as often as NBA teams do, mostly at the rim or from three. Scoring, pace and everybody's stats stay where they were. In the box score, lineups no longer lose some of their minutes and points after a substitution in the middle of a possession.",
+	},
+	{
 		n: 1747,
 		date: "2026-12-22",
 		text: "3D games on phones are ready much sooner. Skip shows up once the first part of the game is built, not the whole game, and the rest is built behind the lead-in or while you watch.",
