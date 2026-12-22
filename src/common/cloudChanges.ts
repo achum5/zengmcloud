@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1823,
+		date: "2026-12-22",
+		text: "Players in 3D games move like real ones when they run, cut, slide, stop and backpedal. How they lean, bend their knees, turn their shoulders and carry their arms was learned from film of real NBA games instead of made by hand, and each player goes about it a little in his own way.",
+	},
+	{
 		n: 1822,
 		date: "2026-12-22",
 		text: "3D games are spaced like today's NBA: men without the ball spread out around the three-point line instead of drifting into the lane, big men who can shoot stand outside, and everybody stands a step deeper behind the arc. Where a man shoots from now depends on who he is: some live in the corners, guards who make their own threes pull up above the break and deeper. Shot charts show it too. Results and stats are unchanged.",
