@@ -2874,10 +2874,7 @@ tr.table-warning:hover > td {
 	.watchers {
 		grid-area: 1 / 2;
 	}
-	// (The coin right by the time, whatever the header does with it.)
-	.live-score-status:has(> .live-score-bet) {
-		display: flex;
-	}
+	// (The coin right by the time.)
 	.live-score-status-day > :first-child {
 		display: flex;
 		align-items: center;

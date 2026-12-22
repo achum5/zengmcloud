@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1844,
+		n: 1845,
 		date: "2026-12-22",
 		text: "A live college national title game no longer gives away its champion. The title, the Most Outstanding Player, the season's awards pages, the news about them and the final Top 25 come out when it ends.",
+	},
+	{
+		n: 1844,
+		date: "2026-12-22",
+		text: "The row of live games at the top no longer has the Sportsbook's money icons. They're still on the Daily Schedule's games.",
 	},
 	{
 		n: 1843,
