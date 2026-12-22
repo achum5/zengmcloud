@@ -111,7 +111,7 @@ export const LOCKER_STYLE: RoomStyle = {
 	strip: ["cove"],
 	pic: ["jersey", "plate", "board"],
 	screen: ["screen"],
-	exposure: -0.8,
+	exposure: 0.35,
 };
 
 // THE VISITORS' ROOM, in somebody else's building (locker.py ROOM=visitors):
@@ -135,7 +135,7 @@ export const VISITORS_STYLE: RoomStyle = {
 	fleck: ["carpet"],
 	pic: ["jersey", "plate", "board"],
 	screen: ["screen"],
-	exposure: -0.8,
+	exposure: -0.35,
 };
 
 // THE OLD ROOM, home or away (locker.py ROOM=old, from the 1960s and 70s

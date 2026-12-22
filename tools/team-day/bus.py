@@ -257,7 +257,7 @@ def seat(x, y, kind="row", recline=14.0, aisle_side=1):
     box(B(-0.38, 0, 1.0), (0.05, SEAT_W - 0.3, 0.9), "shellDark", rot=tilt, bevel=0.02, segments=1)
     box(B(-0.4, 0, 0.1), (0.04, SEAT_W - 0.5, 0.25), "black", rot=tilt)
     # The grab handle on its aisle corner, and the buckle at the pan's back.
-    box(B(-0.15, aisle_side * (SEAT_W / 2 - 0.12), 2.98), (0.14, 0.22, 0.1), "seatFrame", rot=tilt, bevel=0.03, segments=1)
+    box(B(-0.15, aisle_side * (SEAT_W / 2 - 0.12), 2.85), (0.13, 0.21, 0.08), "seatFrame", rot=tilt, bevel=0.03, segments=1)
     box(P(-0.48, -aisle_side * 0.25, 1.66), (0.12, 0.09, 0.04), "buckle", rot=R, bevel=0.01, segments=1)
     box(P(-0.48, aisle_side * 0.3, 1.66), (0.1, 0.07, 0.035), "metal", rot=R, bevel=0.008, segments=1)
     SEATS.append({"x": x, "y": y, "z": 1.63, "kind": kind})

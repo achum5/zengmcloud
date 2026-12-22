@@ -365,6 +365,14 @@ const WARM_MOST_MS = 1500;
 // the floor to paint, the chairs, the bowl's light: each, in the game,
 // most of a second's freeze on a phone as it does.)
 const WARM_ARENA_MS = 3000;
+// (Longer still, if it is the heads of a scene that waits for them - see
+// authored.ts headsFirst: a phone makes one or two a second the first time
+// they are wanted, and has them by it from then on.)
+const WARM_HEADS_MS = 12_000;
+// (And only so often drawn till they are, nobody seeing any of it: the
+// page's and the card's time is the heads'. Every frame of it drawn was 12
+// seconds of the bus and all its men, whole, for nothing.)
+const WARM_WAIT_MS = 250;
 // THE PAGE'S START OVER (told the page, "settled": see stageCourt.ts START
 // ORDER) - not with its picture up out of black, but once its frames come
 // on time after that, this many in a row (no further apart than
@@ -1327,6 +1335,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 			heldBack(now, `no room on the page (${w}x${h})`);
 			return;
 		}
+		if (
+			gpu &&
+			warming?.first !== undefined &&
+			warming.at !== undefined &&
+			lk.headsWait &&
+			now - warming.at < WARM_WAIT_MS
+		) {
+			heldBack(now, "heads with depth");
+			return;
+		}
 		frameAt = now;
 		game.framesBegun += 1;
 		// On the graphics card - the game itself, a scene of its own with
@@ -1926,10 +1944,16 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 					!lk.faced && detailNow().crowd && crowdFacesComing()
 						? "crowd's faces"
 						: gpu?.coming;
-				const making = makingNow() ?? arena;
+				const making =
+					makingNow() ?? (lk.headsWait ? "heads with depth" : arena);
 				if (
 					(warm.onTime >= WARM_ON_TIME && !making) ||
-					shownAt - warm.first >= (arena ? WARM_ARENA_MS : WARM_MOST_MS)
+					shownAt - warm.first >=
+						(lk.headsWait
+							? WARM_HEADS_MS
+							: arena
+								? WARM_ARENA_MS
+								: WARM_MOST_MS)
 				) {
 					warming = undefined;
 					logLine(

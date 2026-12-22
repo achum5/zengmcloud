@@ -98,7 +98,7 @@ export const TRAINING_STYLE: RoomStyle = {
 	},
 	lamps: ["lightStrip"],
 	screen: ["tv"],
-	exposure: -0.5,
+	exposure: 0.1,
 };
 
 // Its spots (see training.py SPOT_KINDS).

@@ -6,7 +6,9 @@ import {
 	makeCanvas,
 	pen2d,
 } from "../canvases.ts";
+import { coarseHere } from "../here.ts";
 import { bowlMatrix } from "../bowlData.ts";
+import { paintStreet, STREET_ROWS, type Strip, STRIPS } from "./street.ts";
 import { TONE_N, toneTexture } from "../toneTable.ts";
 import type { Camera } from "../camera.ts";
 import { type CardPic, sendPicture } from "../gpu/cardSize.ts";
@@ -193,7 +195,7 @@ export const parseRoom = (buf: ArrayBuffer): Room => {
 // A room and its light, fetched once a visit (bump the v when a room's
 // script's export is run again: the browser keeps the old one otherwise).
 export type RoomData = { room: Room; light: PicSource };
-const ROOM_V = 7;
+const ROOM_V = 8;
 const gunzipped = async (r: Response): Promise<ArrayBuffer> => {
 	if (!r.ok) {
 		throw new Error(`room: ${r.status}`);
@@ -251,6 +253,9 @@ export type RoomStyle = {
 	// Laid in small square tiles (a wall, a floor): how big each is (feet),
 	// the color of the grout between them.
 	tile?: Readonly<Record<string, readonly [size: number, grout: string]>>;
+	// What is out of its windows, by the materials that are glass: seen past
+	// them, further off than they are, and going by (see OUTSIDE).
+	outside?: { of: readonly string[]; what: Outside };
 	// (In stops, the whole room.)
 	exposure?: number;
 	// Its polished floor, the home court laid on it (a practice gym's).
@@ -326,6 +331,7 @@ const ROLE_PIC = 4;
 const ROLE_SCREEN = 5;
 const ROLE_FLOOR = 6;
 const ROLE_TILE = 7;
+const ROLE_OUTSIDE = 8;
 
 // HOW IT LOOKS FOR A TEAM: each material's color ("#rrggbb") where it isn't
 // the room's own, the glow of its cove, its logo (transparent round it), its
@@ -350,6 +356,8 @@ export type RoomLook = {
 	patchLater?: true;
 };
 
+// The least light anything in a room gives back of what falls on it.
+const LEAST_ALBEDO = 0.02;
 // A carpet's fleck: this many to a foot, and its pile's coarser grain.
 const FLECK_FINE = 14;
 const FLECK_MID = 3.7;
@@ -529,12 +537,119 @@ vec4 floorShows(vec3 P) {
 }
 `;
 
+// WHAT IS OUTSIDE A ROOM THAT MOVES, through its glass: worked out along the
+// way on from the eye through each point of it, so that it slides behind the
+// window's frame as the camera or the room goes, near things faster than
+// far. A road by day (the bus going along -x): the street and its lanes, the
+// trees along the pavement, the street's buildings, downtown past them.
+// Flying by day: the blue going pale down to the haze, a deck of cloud
+// under it. Flying by night: the last of the light along the edge of the
+// world, towns' lights going by far below.
+export type Outside = "road" | "day" | "night";
+// (How fast, feet a second.)
+const ROAD_SPEED = 44;
+const c3 = (hex: string, k = 1) =>
+	`vec3(${linear(hex)
+		.map((v) => (v * k).toFixed(4))
+		.join(", ")})`;
+// (The road under the bus's floor, and the buildings each side of the middle
+// of it, feet; how the street is lost in the
+// distance.)
+const ROAD_UNDER = 5;
+const ROAD_WIDE = 33;
+const ROAD_HAZE = c3("#dfe7ee", 1.25);
+const outsideOf = (what: Outside) => {
+	const start = `
+vec3 outside(vec3 P) {
+	vec3 V = normalize(P - uEye);
+	float e = V.z / max(length(V.xy), 1e-3);`;
+	if (what === "road") {
+		const strip = (name: Strip, k: string, side: string, near: string) => {
+			const { long, tall, at, high } = STRIPS[name];
+			return `c = passing(c, P + V * (${k}), vec4(${[
+				long,
+				tall,
+				at / STREET_ROWS,
+				high / STREET_ROWS,
+			]
+				.map((v) => v.toFixed(5))
+				.join(", ")}), ${side}, ${near});`;
+		};
+		return `
+uniform sampler2D uStreet;
+// (A strip of it - see street.ts STRIPS - over what is past it: \`at\`, where
+// the way on from the eye comes to it.)
+vec3 passing(vec3 c, vec3 at, vec4 s, float side, float near) {
+	float up = (at.z + ${ROAD_UNDER.toFixed(1)}) / s.y;
+	vec4 l = texture(uStreet, vec2((at.x - uTime * ${ROAD_SPEED.toFixed(1)}) / s.x + side, s.z + s.w * (1.0 - clamp(up, 0.0, 1.0))));
+	return mix(c, mix(${ROAD_HAZE}, lin(l.rgb / max(l.a, 0.01)), near), l.a * step(0.0, up) * step(up, 1.0));
+}
+${start.trimStart()}
+	vec3 haze = ${ROAD_HAZE};
+	float side = V.y > 0.0 ? 0.0 : 0.43;
+	float ay = max(abs(V.y), 0.03);
+	float py = P.y * sign(V.y);
+	vec3 c = mix(haze, ${c3("#7fb0e6", 1.3)}, smoothstep(0.02, 0.8, e));
+	${strip("towers", "(520.0 - py) / ay", "side", "0.45")}
+	${strip("houses", `(${ROAD_WIDE.toFixed(1)} - py) / ay`, "side", "clamp(1.02 - 0.012 / ay, 0.0, 1.0)")}
+	// The ground: the road and its lanes, the pavement.
+	if (V.z < -0.002) {
+		float d = (-${ROAD_UNDER.toFixed(1)} - P.z) / V.z;
+		vec2 g = P.xy + V.xy * d;
+		float w = clamp(d * 0.004, 0.02, 1.0);
+		float dash = smoothstep(0.5, 0.8, fract((g.x - uTime * ${ROAD_SPEED.toFixed(1)}) / 40.0));
+		float lane = (1.0 - smoothstep(0.3, 0.3 + w, abs(abs(g.y) - 6.5))) * dash
+			+ 1.0 - smoothstep(0.3, 0.3 + w, abs(abs(g.y) - 17.0));
+		vec3 land = mix(${c3("#6f7276")}, ${c3("#f0eee6")}, min(lane, 1.0) * 0.8);
+		land = mix(land, ${c3("#99958c")}, smoothstep(24.5, 24.5 + w, abs(g.y)));
+		c = mix(c, mix(land * 0.95, haze, clamp(d / 2200.0, 0.0, 1.0)), step(abs(g.y), ${ROAD_WIDE.toFixed(1)}));
+	}
+	${strip("curb", "(24.0 - py) / ay", "side * 0.7", "clamp(1.02 - 0.01 / ay, 0.0, 1.0)")}
+	return c;
+}`;
+	}
+	if (what === "day") {
+		return `${start}
+	vec3 haze = ${c3("#eaf1f7", 1.15)};
+	vec3 c = mix(haze, ${c3("#3f7fc8", 1.1)}, smoothstep(0.0, 0.55, e));
+	if (e < 0.0) {
+		vec2 g = V.xy / max(-V.z, 0.02) * 3.0 + vec2(-uTime * 0.05, 0.0);
+		float n = noise(g) * 0.55 + noise(g * 2.3 + 4.0) * 0.3 + noise(g * 5.1) * 0.15;
+		vec3 deck = mix(${c3("#8fa9c6")}, ${c3("#ffffff", 1.25)}, smoothstep(0.25, 0.7, n));
+		c = mix(haze, deck, smoothstep(0.0, 0.3, -e));
+	}
+	return c;
+}`;
+	}
+	return `${start}
+	vec3 c = mix(${c3("#16213a", 0.9)}, ${c3("#04060c")}, smoothstep(0.02, 0.5, e));
+	c += ${c3("#e0752c", 0.75)} * exp(-abs(e - 0.015) * 22.0) + ${c3("#7a3a4a", 0.3)} * exp(-abs(e - 0.06) * 9.0);
+	if (e < 0.0) {
+		vec2 g = V.xy / max(-V.z, 0.03) * 7.0 + vec2(-uTime * 0.12, 0.0);
+		float town = smoothstep(0.52, 0.8, noise(g * 0.13 + 2.0));
+		// (Each light round however far off it is, a little apart from its
+		// neighbors; past where they can be told apart, their glow.)
+		vec2 id = floor(g);
+		vec2 o = fract(g) - 0.5 - (vec2(hash(id), hash(id + 7.0)) * 0.6 - 0.3);
+		vec2 way = normalize(V.xy);
+		o = vec2(dot(o, way) * -V.z, dot(o, vec2(-way.y, way.x)));
+		float px = max(fwidth(g.x), fwidth(g.y));
+		float light = (1.0 - smoothstep(0.025, 0.075, length(o))) * step(0.55 - 0.3 * town, hash(id + 3.0));
+		vec3 warm = mix(${c3("#ffb765")}, ${c3("#fff2dc")}, step(0.7, hash(id + 5.0)));
+		vec3 land = ${c3("#080b14")} + warm * light * (0.12 + 0.9 * town) * clamp(1.2 - px * 1.6, 0.0, 1.0) + ${c3("#ff9a4a", 0.06)} * town;
+		c = mix(c, land, smoothstep(0.0, 0.08, -e));
+	}
+	return c;
+}`;
+};
+
 const fragOf = (
 	n: number,
 	exposure: number,
 	floor: boolean,
 	tile: boolean,
 	cut: boolean,
+	outside: Outside | undefined,
 ) => `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -585,6 +700,13 @@ float noise(vec2 p) {
 	);
 }
 ${floor ? FLOOR_FRAG : ""}
+${
+	outside
+		? `${floor ? "" : "uniform vec3 uEye;"}
+uniform float uTime;
+${outsideOf(outside)}`
+		: ""
+}
 void main() {
 	${
 		cut
@@ -660,6 +782,10 @@ void main() {
 			: ""
 	}
 	${floor ? `else if (role == ${ROLE_FLOOR}) { alb = floorColor(vW.xy); }` : ""}
+	// (Nothing real is blacker than this, nor dyed so deep that it gives
+	// back none of a color: a black chair, a black backdrop, a navy carpet
+	// each still has a shape in the room's light.)
+	alb = max(alb, vec3(${LEAST_ALBEDO.toFixed(3)}));
 	vec3 c = alb * light + glow;
 	${
 		floor
@@ -669,6 +795,7 @@ void main() {
 	}`
 			: ""
 	}
+	${outside ? `if (role == ${ROLE_OUTSIDE}) { c = outside(vW); }` : ""}
 	if (role == ${ROLE_STRIP}) {
 		c = uStrip * ${COVE_GLOW.toFixed(2)};
 	}
@@ -694,6 +821,8 @@ type Card = {
 	courtOf?: PicCanvas;
 	around: WebGLTexture;
 	aroundOf?: PicCanvas;
+	// What goes by outside, painted (see street.ts).
+	street?: WebGLTexture;
 	hall?: Hall;
 	cut?: Cut;
 	lost: boolean;
@@ -738,7 +867,49 @@ const roleOf = (style: RoomStyle, name: string) =>
 							? ROLE_SCREEN
 							: style.tile?.[name]
 								? ROLE_TILE
-								: 0;
+								: style.outside?.of.includes(name)
+									? ROLE_OUTSIDE
+									: 0;
+
+// The street outside a bus (see street.ts) on the card: carrying on round,
+// its colors by how much of each point it covers, so that nothing dark is
+// read from past its edges.
+const STREET_ACROSS = 2048;
+const STREET_ACROSS_PHONE = 1024;
+const streetOn = (gl: WebGL2RenderingContext) => {
+	const t = tex2d(gl);
+	const pic = paintStreet(coarseHere() ? STREET_ACROSS_PHONE : STREET_ACROSS);
+	if (pic) {
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+		gl.generateMipmap(gl.TEXTURE_2D);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+		gl.texParameteri(
+			gl.TEXTURE_2D,
+			gl.TEXTURE_MIN_FILTER,
+			gl.LINEAR_MIPMAP_LINEAR,
+		);
+		// (Seen mostly along the street, its fronts squeezed sideways: each
+		// read as sharp as it is up and down.)
+		const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+		if (aniso) {
+			gl.texParameterf(
+				gl.TEXTURE_2D,
+				aniso.TEXTURE_MAX_ANISOTROPY_EXT,
+				Math.min(
+					8,
+					gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number,
+				),
+			);
+		}
+		// (Read: its canvas let go of now, not when the page is next
+		// cleared.)
+		pic.width = 0;
+		pic.height = 0;
+	}
+	return t;
+};
 
 // (Its program made while the card goes on drawing - nothing of the room
 // drawn till it is: see paintRoomOn.)
@@ -756,6 +927,7 @@ const progSoon = (
 			!!style.floor,
 			Object.keys(style.tile ?? {}).length > 0,
 			!!style.cut,
+			style.outside?.what,
 		),
 	);
 const making = new WeakMap<
@@ -821,6 +993,7 @@ const start = (
 		pic: tex2d(gl),
 		court: tex2d(gl),
 		around: tex2d(gl),
+		...(style.outside?.what === "road" ? { street: streetOn(gl) } : {}),
 		...(style.floor ? { hall: style.floor.hall(room.anchors) } : {}),
 		...(style.cut ? { cut: style.cut(room.anchors) } : {}),
 		lost: false,
@@ -842,6 +1015,9 @@ const stop = (gl: WebGL2RenderingContext, c: Card) => {
 	}
 	for (const t of [c.light, c.logo, c.pic, c.court, c.around]) {
 		gl.deleteTexture(t);
+	}
+	if (c.street) {
+		gl.deleteTexture(c.street);
 	}
 };
 
@@ -955,6 +1131,8 @@ export const paintRoomOn = (
 	W: number,
 	H: number,
 	part?: { floor: VenueFloor } | "rest",
+	// (The scene's time, ms: what goes by outside.)
+	t = 0,
 ): boolean => {
 	let c = cards.get(gl);
 	if (c === undefined || (c && (c.room !== data.room || c.style !== style))) {
@@ -1025,6 +1203,15 @@ export const paintRoomOn = (
 		gl.uniform3f(c.prog.u("uCutLo"), x0, y0, z0);
 		gl.uniform3f(c.prog.u("uCutHi"), x1, y1, z1);
 		gl.uniform3f(c.prog.u("uCutEye"), x, y, z);
+	}
+	if (style.outside) {
+		gl.uniform1f(c.prog.u("uTime"), t / 1000);
+		gl.uniform3f(c.prog.u("uEye"), cam.pos.x, cam.pos.y, cam.pos.z);
+		if (c.street) {
+			gl.activeTexture(gl.TEXTURE6);
+			gl.bindTexture(gl.TEXTURE_2D, c.street);
+			gl.uniform1i(c.prog.u("uStreet"), 6);
+		}
 	}
 	const n = room.materials.length;
 	const mat = new Float32Array(Math.max(1, n) * 4);

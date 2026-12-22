@@ -27,6 +27,7 @@ import {
 	type HairCards,
 	loadCards,
 } from "../hairCards.ts";
+import { coarseHere } from "../here.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { SKIN_REGION_GLSL } from "../skin.ts";
 import {
@@ -200,7 +201,15 @@ export const headPose = (
 // frame halved without the heads). A phone's card spends as long on a face
 // over a pixel or two as on one over a dozen (see men.ts LOD_TALL): drawn
 // at that size with his coarsest, no more of him than can be seen.
-const FINER = [40, 14, 9] as const;
+//
+// (And his finest - his head and his hair 45,000 faces between them - on a
+// phone only for a head more than that many across: its picture's pixels
+// are three to a point of its screen, the finest there for one the size of
+// a thumbnail, more faces than it had pixels. The team's bus, five of them
+// close by in a picture 140 points across: 250,000 faces a frame.)
+const FINEST = 40;
+const FINEST_PHONE = 90;
+const FINER = [coarseHere() ? FINEST_PHONE : FINEST, 14, 9] as const;
 export const headLod = (r: number, meshes: number) => {
 	let i = 0;
 	while (i < FINER.length && r < FINER[i]!) {

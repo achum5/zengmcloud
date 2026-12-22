@@ -27,6 +27,8 @@ import {
 	MESH_KINDS,
 	MESH_REST,
 	meshData,
+	STREET_LOD_WEARS,
+	streetLodsIn,
 	meshLocals,
 	meshMadeOf,
 	meshRaised,
@@ -99,6 +101,7 @@ import { attrib, buffer, compileSoon, readFrom, type Prog } from "./gl.ts";
 import { headPose } from "./heads3d.ts";
 import type { FaceKept } from "../faceLife.ts";
 import { type Coarser, coarserSteps } from "./lod.ts";
+import { coarseHere } from "../here.ts";
 import { detailNow } from "../detail.ts";
 
 // THE MEN AS ONE MESH EACH, BENT AND PAINTED ON THE GRAPHICS CARD: the body
@@ -1090,7 +1093,11 @@ const tex = (
 // that small sheet, twice the men's own (a game in the cloud, 2026-12-02).
 const COARSER = [6000, 3000, 1500, 750, 300];
 // (No man himself drawn with the last.)
-const LOD_TALL = [300, 210, 130, 95];
+// (And his finest, on a phone, only for a man who all but fills the picture:
+// its picture's pixels are three to a point of its screen - see heads3d.ts
+// FINEST_PHONE. The backs of a press conference's reporters, twenty of them
+// close by in a picture 140 points across, were 300,000 faces a frame.)
+const LOD_TALL = [coarseHere() ? 800 : 300, 210, 130, 95];
 // (Held till he is a tenth past a step, so as not to flick between two.)
 const LOD_HOLD = 1.1;
 const levelAt = (tall: number) => {
@@ -1265,7 +1272,16 @@ function* coarserWith(
 	const kind = Uint8Array.from(kept);
 	const T = kind.length;
 	const targets = COARSER.map((f) => Math.min(T, f));
-	const key = yield* lodKeySteps(m, tris, kind, targets);
+	// (A player's street clothes', put on in the middle of a frame: by how
+	// many points and faces he has alone - what they were made from held to
+	// all of it by the test.)
+	const quick =
+		baked && inStreetWear(wear)
+			? m.lods.find(
+					(l) => l.wear === wear && l.key.startsWith(`${m.n}-${kind.length}-`),
+				)?.key
+			: undefined;
+	const key = quick ?? (yield* lodKeySteps(m, tris, kind, targets));
 	const was = baked ? bakedLods(m, key) : undefined;
 	if (was) {
 		return { key, made: was };
@@ -1427,10 +1443,14 @@ const KEPT_WEARS = [
 // bodyLods.test.ts) - or as a game has them, those kept if they were made
 // from the same: each outfit's that has its own, and what they were made
 // from.
-export const coarserMadeHere = (m: Mesh, baked = false) => {
+export const coarserMadeHere = (
+	m: Mesh,
+	baked = false,
+	wears: readonly number[] = KEPT_WEARS,
+) => {
 	const rest = restOf(m);
 	const out: { wear: number; key: string; made: Coarser[] }[] = [];
-	for (const wear of KEPT_WEARS) {
+	for (const wear of wears) {
 		if (!ownLods(m, wear)) {
 			continue;
 		}
@@ -2227,12 +2247,18 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 	}
 	const t0 = performance.now();
 	while (s.soon.length > 0 && performance.now() - t0 < STREET_SOON_MS) {
-		const job = s.soon[0]!;
+		// (Those made once for every device before any made here: none of
+		// them while they are being fetched.)
+		const job =
+			s.soon.find((j) => STREET_LOD_WEARS.includes(j.wear)) ?? s.soon[0]!;
+		if (streetLodsIn(job.wear)) {
+			return;
+		}
 		const r = job.steps.next();
 		if (!r.done) {
 			continue;
 		}
-		s.soon.shift();
+		s.soon.splice(s.soon.indexOf(job), 1);
 		const pts = streetPoints(s);
 		const added = r.value.map((c) => listedOn(pts, m, g.nrm, c, false));
 		streetSent(gl, g, s, pts, added);

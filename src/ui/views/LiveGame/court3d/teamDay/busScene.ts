@@ -73,12 +73,11 @@ export const BUS_STYLE: RoomStyle = {
 		bag: "#1d2a3a",
 	},
 	emit: {
-		// (The day outside, bright and a little cool through the tint.)
-		window: ["#e6edf2", 1.25],
 		led: ["#3f7dff", 2.4],
 		readingLight: ["#fff4e0", 2.5],
 	},
 	fleck: ["fabric", "floor", "aisle"],
+	outside: { of: ["window"], what: "road" },
 };
 
 // A seat: where, the way it faces, the top of its pan, what is in it (see

@@ -1005,6 +1005,7 @@ export const prepGpu = (
 	// Who shows in the floor (his shadows, his reflection) - not a man sat
 	// down, nor the four at the table - and who has a pool of shadow round
 	// his feet (not those four).
+	const matte = !!f.venue?.room && !f.venue.court;
 	const shines = new Set<ManReady>();
 	const pooled = new Set<ManReady>();
 	// (One of a scene's crowd of its own - see CrewMember.extra - whose head
@@ -1116,12 +1117,14 @@ export const prepGpu = (
 				extras.add(r);
 			}
 			// (In a room of its own - see Venue.room - nothing of him in its
-			// floor: carpet. Unless the court is laid in it - Venue.court.)
-			if (!one.table && (!f.venue?.room || f.venue.court)) {
+			// floor but the shade he stands or sits in: carpet. Unless the
+			// court is laid in it - Venue.court.)
+			if (!one.table) {
 				pooled.add(r);
 				// (Nor one in close, where he stands under the foot of the
 				// picture: his reflection and his shadows further down yet.)
 				if (
+					!matte &&
 					!SAT_ANIMS.has(one.st.anim) &&
 					projectTo(f.cam, one.st.x, one.st.y, r.ground, AT0).y < f.cam.viewH
 				) {
@@ -1580,8 +1583,12 @@ export const prepGpu = (
 			// the shadows: soft in the floor's polish, not a mirror's.)
 			// (Not in a shot in focus on a man - see focus.ts: the floor is in
 			// the soft picture laid down under him.)
+			// (Nor in a room with no court in it, nothing cast on its floor or
+			// shown in it: no sheet, and none laid over the picture.)
 			const soft =
-				cut === "casts" || f.venue?.focus ? undefined : softOf(sc, W, H);
+				cut === "casts" || f.venue?.focus || matte
+					? undefined
+					: softOf(sc, W, H);
 			// (The sheet, made anew, was on the card's first texture unit.)
 			menUnknown(g, false);
 			const glossy = soft !== undefined && LOOK.light;
@@ -1878,9 +1885,11 @@ export const prepGpu = (
 				// (Sharp, on the picture itself - or the shadows soft on the
 				// sheet still, the reflections not: the picture put away for it.)
 				const once = onceOf();
-				gl.clearStencil(0);
-				gl.clear(gl.STENCIL_BUFFER_BIT);
-				shineOn(g, false, once);
+				if (!matte) {
+					gl.clearStencil(0);
+					gl.clear(gl.STENCIL_BUFFER_BIT);
+					shineOn(g, false, once);
+				}
 				lap("under", "shine");
 				pool();
 				gl.enable(gl.BLEND);

@@ -439,13 +439,13 @@ export const stageGym = ({
 	const hurt =
 		day === "practice" ? players.filter((p) => p.hurt).slice(0, SAT) : [];
 
-	// The head coach as he is at practice; his assistants in T-shirts, working
+	// The head coach as he is at practice; his assistants in T-shirts and
+	// shorts, working
 	// - one under each rim to a side of the floor, one by the water, one at
 	// the board.
 	const staff = coachesOf(team, 6, {
 		sleeves: "short",
 		plain: true,
-		trousers: true,
 	}).slice(1);
 	const head = coachesOf(team, 0)[0]!;
 	const ends: (typeof fit)[] =
@@ -855,10 +855,13 @@ export const gymDress = (
 		lightness(dark) < 0.05 || lightness(dark) > 0.4
 			? "#24262c"
 			: hex(shade(muted(dark, 0.2), -0.1));
+	const { chest: _, ...kit } = worn.kit;
 	const next: Look = {
 		...worn,
+		jerseyNumber: "",
+		wordmark: "",
 		kit: {
-			...worn.kit,
+			...kit,
 			jersey: sweats,
 			trim: sweats,
 			number: sweats,
@@ -866,12 +869,7 @@ export const gymDress = (
 			shorts: sweats,
 			stripe: sweats,
 		},
-		outfit: {
-			sleeves: "long",
-			plain: true,
-			sleeveColor: sweats,
-			trousers: true,
-		},
+		outfit: { sleeves: "long", plain: true, trousers: true },
 	};
 	if (next.gear) {
 		next.gear = {
