@@ -1193,14 +1193,14 @@ const SIDE_CAM: Pt3 = { x: STAGE.x1 + 3.5, y: 7, z: 4.6 };
 // arms round them. Pushed in as they hold it (`held`, 0 to 1), and back
 // out as he lets go (`out`).
 const HUG_CAM = {
-	back: 5.2,
-	push: 0.9,
-	right: 1.4,
+	back: 5.6,
+	push: 1,
+	right: 1.5,
 	up: 0.1,
 	down: 1.15,
-	width: 8.2,
-	tight: 1.2,
-	loose: 3.5,
+	width: 8.8,
+	tight: 1.3,
+	loose: 3.7,
 };
 // (Cut to it just before they come together.)
 const HUG_CUT_MS = 250;

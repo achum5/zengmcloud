@@ -98,7 +98,10 @@ describe("3D end of game", () => {
 				const h = bodyPoint(S, sk.armR.end);
 				const g = bodyPoint(O, ok.armR.end);
 				// (One of them eased a step off a man going by, a little more.)
-				assert.isBelow(Math.hypot(h.x - g.x, h.y - g.y, h.z - g.z), 0.4);
+				assert.isBelow(
+					Math.hypot(h.x - g.x, h.y - g.y, h.z - g.z),
+					0.062 * body.H,
+				);
 				if (a.anim === "dapHug") {
 					hugs.n++;
 					const H = bodyPoint(S, sk.head);

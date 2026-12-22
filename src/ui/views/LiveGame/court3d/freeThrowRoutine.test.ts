@@ -224,7 +224,7 @@ describe("3D free throws", () => {
 						// down a handshake line.)
 						const A = evalPlayer(tl, pid, t);
 						const B = evalPlayer(tl, q, t);
-						if (Math.hypot(A.x - B.x, A.y - B.y) > 4) {
+						if (Math.hypot(A.x - B.x, A.y - B.y) > 4.4) {
 							continue;
 						}
 						fives += 1;

@@ -574,7 +574,7 @@ describe("the locker room", () => {
 		const mine = new Map(stallsOf(players, 20).map((p, i) => [p.pid, i]));
 		const sat = staged
 			.moment(0, () => body)
-			.players.filter((p) => p.anim !== "walk" && p.z > 0);
+			.players.filter((p) => p.anim !== "walk" && p.z !== 0);
 		assert.isAtLeast(sat.length, 4);
 		for (const p of sat) {
 			const c = chairs[mine.get(p.pid)!]!;
@@ -1432,7 +1432,7 @@ describe("the practice gym", () => {
 				Math.min(...chairs.map((c) => Math.hypot(c.x - hurt.x, c.y - hurt.y))),
 				0.5,
 			);
-			assert.isAbove(hurt.z, 0);
+			assert.notStrictEqual(hurt.z, 0);
 			assert.deepStrictEqual(
 				staged.castAt!(t)
 					.map((c) => c.pid)

@@ -754,7 +754,8 @@ describe("3D crew", () => {
 				const before = was.get(r.pid);
 				if (before) {
 					frames += isRef(r.pid) ? 1 : 0;
-					// (Sixty feet a second, for a hand or a foot, is a blur.)
+					// (Nine times his height a second, for a hand or a foot, is a
+					// blur.)
 					if (
 						ends.some(
 							(e, k) =>
@@ -763,7 +764,7 @@ describe("3D crew", () => {
 									e.y - before[k]!.y,
 									e.z - before[k]!.z,
 								) >
-								60 * 0.016,
+								9.2 * body.H * 0.016,
 						)
 					) {
 						if (photo) {
