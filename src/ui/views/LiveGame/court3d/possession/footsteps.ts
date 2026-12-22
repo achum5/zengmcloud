@@ -78,6 +78,9 @@ export type StepIn = {
 	// How much he stands with a hoop at his back or his side, guarding it
 	// (0 to 1: see GUARD_SPREAD).
 	guards?: (t: number) => number;
+	// How much of a stroll he is on, the ball dead (0 to 1): his feet near one
+	// line under him, not set apart ready for anything.
+	stroll?: (t: number) => number;
 	// His steps a second, going v (feet a second) that way.
 	cadence: (mode: Exclude<StepMode, "stand">, v: number) => number;
 	// How tall he is (feet).
@@ -137,6 +140,10 @@ const SPREAD: Record<StepMode, number> = {
 // .75 out from him at 1.5 to 4 feet a second on film. As close as a walk's
 // from this pace.)
 const WALK_CLOSE = 6;
+// (Strolling, the ball dead, his feet land as people's do: four inches or so
+// from one to the other across his line, each turned out 7 degrees.)
+const STROLL_SPREAD = 0.17;
+const STROLL_TOE_OUT = (7 * Math.PI) / 180;
 // (In his stance, wider - a defender's stance up on the man with the ball,
 // held through a possession: about as wide as his shoulders and a little
 // more, not a drill's.)
@@ -777,12 +784,18 @@ export const footPlanner = (x: StepIn): FootPlanner => {
 		} else if (mode === "walk") {
 			const slow = clamp01((WALK_CLOSE - paceAt(t)) / (WALK_CLOSE - STOOD));
 			spread += (stood() * wideAt(t) - spread) * slow;
+			spread += (STROLL_SPREAD - spread) * (x.stroll?.(t) ?? 0);
 		}
 		return based(t, mode, spread) * scale;
 	};
 	const toeAt = (t: number, mode: StepMode, foot: 0 | 1) => {
 		const dir = wayAt(t, mode);
-		const out = stanceAt(t) || mode === "slide" ? TOE_OUT_STANCE : TOE_OUT;
+		const out =
+			stanceAt(t) || mode === "slide"
+				? TOE_OUT_STANCE
+				: mode === "walk"
+					? TOE_OUT + (STROLL_TOE_OUT - TOE_OUT) * (x.stroll?.(t) ?? 0)
+					: TOE_OUT;
 		// (Turned out: the right foot round to his right - a yaw turned on,
 		// as the floor's y runs toward the camera.)
 		return wrap(dir + (foot === 0 ? out : -out));

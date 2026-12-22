@@ -32,8 +32,8 @@
 #       another's, four leaning screens - see build_lean; comb: another's, eight-
 #       sided ones and honeycombs - see build_comb; drum: another's, square
 #       under a round ring - see build_drum; round: another's, one screen
-#       right round - see build_round; or clocks:
-#       the clocks on the backs of the stanchions - see build_clocks)
+#       right round - see build_round; bay: another's, four bowed ones under a
+#       ring, more out over the stands - see build_bay; or clocks: the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
 #       board-cube-light.png beside it (LM, BAKE_SAMPLES)
@@ -105,6 +105,11 @@ if STYLE == "comb":
 
 if STYLE == "round":
     PX.update(main=18, bar=22, name=20, belly=10)
+
+if STYLE == "bay":
+    # (Its screens the biggest of all, and so many: no more pixels in all.)
+    PX.update(main=10.8, bar=14, name=14)
+
 
 
 def hexrgb(h, a=1.0):
@@ -470,8 +475,9 @@ def rod(a, b, r, mat, n=6):
         face([tuple(a + o0 * r), tuple(a + o1 * r), tuple(b + o1 * r), tuple(b + o0 * r)], mat, tuple(om))
 
 
-def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1):
-    """A line array at (x, y) hung from `top`, facing out from the board."""
+def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1, up=CZ + 2):
+    """A line array at (x, y) hung from `top`, facing out from the board, its
+    cables going `up`."""
     fx, fy = norm2(x - CX, y - CY)
     ax = (fx, fy, 0.0)
     ay = (-fy, fx, 0.0)
@@ -480,7 +486,7 @@ def speaker(x, y, top, boxes=6, w=3.4, h=1.15, d=2.1):
     oriented_box((x, y, zb + 0.15), ax, ay, (0, 0, 1), d * 0.55, w * 0.55, 0.15, ("steel", "steel"))
     for s in (-1, 1):
         px, py = x + ay[0] * s * w * 0.4, y + ay[1] * s * w * 0.4
-        rod((px, py, zb + 0.3), (px, py, CZ + 2), 0.05, "cable", 4)
+        rod((px, py, zb + 0.3), (px, py, up), 0.05, "cable", 4)
     # The boxes: each hinged at its back top on the one over it.
     tilt = 0.0
     hinge = Vector((x - fx * d * 0.5, y - fy * d * 0.5, zb))
@@ -521,7 +527,7 @@ def deck(foot, z, rail=3.4):
                 rod((x + o, y, z + 1.6), (x + o * 3, y, CZ + 2), 0.07, "cable", 5)
 
 
-def truss(foot, z, h=2.2):
+def truss(foot, z, h=2.2, mat="steel"):
     """A box truss along the deck's edge: two chords, the lacing between."""
     n = len(foot)
     ring = inset(foot, 1.6)
@@ -530,15 +536,15 @@ def truss(foot, z, h=2.2):
         ln = math.hypot(b[0] - a[0], b[1] - a[1])
         if ln < 2:
             continue
-        rod((a[0], a[1], z), (b[0], b[1], z), 0.09, "steel", 5)
-        rod((a[0], a[1], z + h), (b[0], b[1], z + h), 0.09, "steel", 5)
+        rod((a[0], a[1], z), (b[0], b[1], z), 0.09, mat, 5)
+        rod((a[0], a[1], z + h), (b[0], b[1], z + h), 0.09, mat, 5)
         steps = max(1, round(ln / h))
         for s in range(steps):
             t0, t1 = s / steps, (s + 1) / steps
             p0 = (a[0] + (b[0] - a[0]) * t0, a[1] + (b[1] - a[1]) * t0)
             p1 = (a[0] + (b[0] - a[0]) * t1, a[1] + (b[1] - a[1]) * t1)
-            rod((p0[0], p0[1], z), (p1[0], p1[1], z + h), 0.05, "steel", 4)
-            rod((p0[0], p0[1], z), (p0[0], p0[1], z + h), 0.05, "steel", 4)
+            rod((p0[0], p0[1], z), (p1[0], p1[1], z + h), 0.05, mat, 4)
+            rod((p0[0], p0[1], z), (p0[0], p0[1], z + h), 0.05, mat, 4)
 
 
 # ---- THE STYLES ----
@@ -588,9 +594,10 @@ def build_garden():
     return out
 
 
-def name_sign(nw, nh, zn, off, o):
+def name_sign(nw, nh, zn, off, o, foot=48.5):
     """The building's name on a black frame: half as wide as nw, nh high from
-    zn up, `off` out from the middle toward o; a foot at either end."""
+    zn up, `off` out from the middle toward o; a leg at either end, down to
+    `foot`."""
     r = (o[1], -o[0])
     out = (o[0], o[1], 0)
     P = lambda u, f, z: (CX + r[0] * u + o[0] * f, CY + r[1] * u + o[1] * f, z)
@@ -602,7 +609,7 @@ def name_sign(nw, nh, zn, off, o):
     pts = [P(-nw, off, zn + nh), P(nw, off, zn + nh), P(nw, off, zn), P(-nw, off, zn)]
     SIDES.append((face(pts, "screen", out, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)]), "name"))
     for s in (-1, 1):
-        rod(P(s * nw * 0.7, off - 0.2, 48.5), P(s * nw * 0.7, off - 0.2, zn - 0.2), 0.12, "steel", 4)
+        rod(P(s * nw * 0.7, off - 0.2, foot), P(s * nw * 0.7, off - 0.2, zn - 0.2), 0.12, "steel", 4)
 
 
 # Madison Square Garden's own (STYLE=drum), square with its corners taken off,
@@ -773,6 +780,195 @@ def build_round():
             rod((x, y, e["z"] + rise), (x, y, e["z"] + rise + 9.5), 0.12, "cable", 4)
     region("mainEnd", e["w"] - 2 * RECESS, e["h"] - 1.0, "main", px=12)
     return f, z
+
+
+# Chase Center's own (STYLE=bay): four big screens leaning in toward their
+# foot (57 x 35 ft along the court, 28 x 35 over its ends), each bowed out and
+# its foot sagging a little at the middle, a narrow one down each corner
+# between them; a ring of a board over them, 83 x 53 (the maker's figure), the
+# building's name standing on it on every side; inside, behind the big ones,
+# screens tipped down to the floor seats. Then the boards out over the stands:
+# one 81 ft long over each side, on the back of a dark truss box, facing the
+# upper deck behind it, and one off each end of each box, seen from both
+# sides. Fitted to five photos whose cameras are solved, 2026-12-22.
+BAY = {
+    # (Half how long and how far out at its top, the same at its foot; its bow
+    # out, its foot's sag at the middle.)
+    "long": ((28.6, 20.1), (28.6, 14.9), 1.6, 1.8),
+    "end": ((13.9, 35.3), (13.5, 30.4), 0.9, 0.9),
+    "z": (42.7, 77.2),
+    # (Its size, its corners' radius, foot and top.)
+    "ring": (83.0, 53.0, 11.0, 77.5, 86.0),
+    # (Half how wide, its foot, how high; how far out over a side, an end.)
+    "name": (16.0, 86.6, 3.0, 25.6, 40.6),
+    # The ones inside: (which way they hang: along the court or over an end;
+    # along, how far out, z of the middle; size; what they show).
+    "in": (
+        ("long", 0.0, 10.0, 47.8, 21.5, 12.0, "mainLong"),
+        ("long", -15.6, 10.0, 47.2, 9.0, 6.0, "belly"),
+        ("long", 15.6, 10.0, 47.2, 9.0, 6.0, "belly"),
+        ("end", 0.0, 26.0, 47.6, 20.0, 11.5, "mainLong"),
+    ),
+    "tip": 28.0,
+    # The boxes over the sides: half how long, from and to how far out, foot,
+    # how high. The boards on their backs; off their ends (how far along, out,
+    # half how long).
+    "box": (42.0, 51.0, 76.0, 82.0, 7.4),
+    "side": (40.4, 77.2, 83.3, 90.7),
+    "far": (60.0, 65.0, 16.0, 84.0, 92.3),
+    # What it all hangs from.
+    "hang": 116.0,
+}
+
+
+def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing"):
+    """A screen in its frame through two lines of points, its foot and its
+    top (left to right from in front), as bowed, sagging or leaning as they
+    are; facing `out` (x, y); back: what it shows behind (a region), if it is
+    seen from both sides."""
+    lo, hi = [Vector(p) for p in lo], [Vector(p) for p in hi]
+    n = len(lo) - 1
+    o = Vector((*out, 0.0))
+    o.normalize()
+    at = lambda p: tuple(p)
+    run = [0.0]
+    for i in range(n):
+        run.append(run[-1] + ((lo[i + 1] + hi[i + 1]) / 2 - (lo[i] + hi[i]) / 2).length)
+    # (Its picture's edges: lip in from the foot, the top and either side.)
+    s = lip / (run[-1] / n)
+    mix = lambda line, i: line[0].lerp(line[1], s) if i == 0 else line[n].lerp(line[n - 1], s) if i == n else line[i]
+    a, b = [], []
+    for i in range(n + 1):
+        p, q = mix(lo, i), mix(hi, i)
+        t = lip / (q - p).length
+        a.append(p.lerp(q, t))
+        b.append(p.lerp(q, 1 - t))
+    region(reg, run[-1] - 2 * lip, (hi[n // 2] - lo[n // 2]).length - 2 * lip, "main")
+    d = o * -thick
+
+    def front(shift, w, reg):
+        u = lambda i: (run[i] / run[-1]) if w > 0 else 1 - run[i] / run[-1]
+        for i in range(n):
+            j = i + 1
+            q = lambda *ps: [at(p + shift) for p in ps]
+            face(q(lo[i], lo[j], a[j], a[i]), mat, o * w)
+            face(q(b[i], b[j], hi[j], hi[i]), mat, o * w)
+            SIDES.append((face(q(a[i], a[j], b[j], b[i]), "screen", o * w, uvs=[(u(i), 1.0), (u(j), 1.0), (u(j), 0.0), (u(i), 0.0)]), reg))
+        for i in (0, n):
+            face([at(p + shift) for p in (lo[i], a[i], b[i], hi[i])], mat, o * w)
+
+    front(Vector((0, 0, 0)), 1, reg)
+    if back:
+        front(d, -1, back)
+    for i in range(n):
+        j = i + 1
+        if not back:
+            face([at(p + d) for p in (lo[i], lo[j], hi[j], hi[i])], "back" if mat == "back" else "deck", -o)
+        face([at(lo[i]), at(lo[j]), at(lo[j] + d), at(lo[i] + d)], mat, (0, 0, -1))
+        face([at(hi[i]), at(hi[j]), at(hi[j] + d), at(hi[i] + d)], mat, (0, 0, 1))
+    for i, k in ((0, n), (n, 0)):
+        face([at(lo[i]), at(hi[i]), at(hi[i] + d), at(lo[i] + d)], mat, lo[i] - lo[k])
+
+
+def build_bay():
+    z0, z1 = BAY["z"]
+    zh = BAY["hang"]
+    # (A big one's left and right edges, at its foot and its top: where the
+    # corner ones go between.)
+    edge = {}
+    N = 8
+    for way, (ox, oy) in enumerate(((0, 1), (1, 0), (0, -1), (-1, 0))):
+        k = "end" if ox else "long"
+        (wt, dt), (wf, df), bow, sag = BAY[k]
+        rx, ry = oy, -ox
+        line = lambda w, d, z, g: [(CX + ox * (d + bow * (1 - t * t)) + rx * w * t, CY + oy * (d + bow * (1 - t * t)) + ry * w * t, z - g * (1 - t * t)) for t in (-1 + 2 * i / N for i in range(N + 1))]
+        lo, hi = line(wf, df, z0, sag), line(wt, dt, z1, 0.0)
+        panel(lo, hi, "mainEnd" if ox else "mainLong", (ox, oy))
+        edge[way] = (lo[0], lo[-1], hi[0], hi[-1])
+        # Its frame behind it, up to the ring.
+        for t in (-0.62, 0.62):
+            p = lambda d, z: (CX + ox * d + rx * wt * t, CY + oy * d + ry * wt * t, z)
+            rod(p(df - 1.6, z0 + 2), p(dt - 1.6, z1), 0.22, "steel", 4)
+            rod(p(df - 1.6, z0 + 2), p(dt - 9.0, z1), 0.16, "steel", 4)
+        # The ones inside, facing in and down.
+        c, s = math.cos(math.radians(BAY["tip"])), math.sin(math.radians(BAY["tip"]))
+        for kind, u, d, z, w, h, reg in BAY["in"]:
+            if kind != k:
+                continue
+            q = lambda e, f: (CX + ox * (d - f * s * h / 2) - rx * (u + e * w / 2), CY + oy * (d - f * s * h / 2) - ry * (u + e * w / 2), z + f * c * h / 2)
+            panel([q(-1, -1), q(1, -1)], [q(-1, 1), q(1, 1)], reg, (-ox, -oy), lip=0.25, thick=0.6)
+            for e in (-0.6, 0.6):
+                x, y, zt = q(e, 1)
+                rod((x, y, zt), (x, y, z1), 0.08, "cable", 4)
+    for way in range(4):
+        # (From one's right edge to the next one's left, a dark seam at each.)
+        _, a, _, b = edge[way]
+        c, _, d, _ = edge[(way + 1) % 4]
+        G = lambda p, q, t: tuple(p[i] + (q[i] - p[i]) * t for i in range(3))
+        ox, oy = (a[0] + c[0]) / 2 - CX, (a[1] + c[1]) / 2 - CY
+        gap = lambda p, q: 0.45 / math.hypot(q[0] - p[0], q[1] - p[1])
+        lo = [G(a, c, gap(a, c)), G(a, c, 1 - gap(a, c))]
+        hi = [G(b, d, gap(b, d)), G(b, d, 1 - gap(b, d))]
+        nx, ny = outward(lo[0], lo[1])
+        panel(lo, hi, "cornerMain", (nx, ny), lip=0.12)
+    # The ring.
+    w, h, r, za, zb = BAY["ring"]
+    steps = 6
+    f = round_foot(w, h, r, steps)
+    # (round_foot: the near side's flat first, then its corner, and so on.)
+    skins = []
+    for reg in ("barLong", "barEnd", "barLong", "barEnd"):
+        skins += [reg] + ["cornerBar"] * steps
+    screens_of(f, skins, zb - za - 2 * 0.3, "bar")
+    level(f, f, za, zb, skins, lip=0.3, cap_top=False, cap_bottom=False)
+    inner = [(CX + (x - CX) * 0.94, CY + (y - CY) * 0.91) for x, y in f]
+    n = len(f)
+    for i in range(n):
+        j = (i + 1) % n
+        o = ((f[i][0] + f[j][0]) / 2 - CX, (f[i][1] + f[j][1]) / 2 - CY)
+        face([(*f[i], za), (*f[j], za), (*inner[j], za), (*inner[i], za)], "housing", (0, 0, -1))
+        face([(*f[i], zb), (*f[j], zb), (*inner[j], zb), (*inner[i], zb)], "deck", (0, 0, 1))
+        face([(*inner[i], za), (*inner[j], za), (*inner[j], zb), (*inner[i], zb)], "deck", (-o[0], -o[1], 0))
+    nw, zn, nh, dl, de = BAY["name"]
+    for off, o in ((dl, (0, 1)), (dl, (0, -1)), (de, (1, 0)), (de, (-1, 0))):
+        name_sign(nw, nh, zn, off, o, foot=zb)
+    region("name", 2 * nw, nh, "name")
+    # What holds it: a truss round inside the ring, two across, its cables.
+    truss(box_foot(70, 40), za + 3.0, 4.0)
+    for x in (-22.0, 0.0, 22.0):
+        for z in (za + 3.0, za + 7.0):
+            rod((CX + x, CY - 18.4, z), (CX + x, CY + 18.4, z), 0.14, "steel", 4)
+        for sy in (-1, 1):
+            box((CX + x - 0.8, CY + sy * 18.4 - 0.6, za + 7.0), (CX + x + 0.8, CY + sy * 18.4 + 0.6, za + 8.4), "cabinet")
+            rod((CX + x, CY + sy * 18.4, za + 8.4), (CX + x, CY + sy * 18.4, zh), 0.09, "cable", 4)
+    # The speakers, off its corners.
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * 30.0, CY + sy * 38.0, 88.0, boxes=9, up=zh)
+    # Out over the stands.
+    hw, d0, d1, zf, bh = BAY["box"]
+    sw, sd, sa, sb = BAY["side"]
+    fx, fy, fw, fa, fb = BAY["far"]
+    for sy in (-1, 1):
+        cy = CY + sy * (d0 + d1) / 2
+        truss(box_foot(2 * hw, d1 - d0, cy=cy), zf, bh, "trim")
+        for x in (-28.0, -14.0, 0.0, 14.0, 28.0):
+            for z in (zf, zf + bh):
+                rod((CX + x, cy - 10.9, z), (CX + x, cy + 10.9, z), 0.12, "trim", 4)
+        for x in (-38.0, 0.0, 38.0):
+            for y in (-10.9, 10.9):
+                rod((CX + x, cy + y, zf + bh), (CX + x, cy + y, zh), 0.12, "cable", 4)
+        # (Read from behind it: from the near side x runs to the right.)
+        y = CY + sy * sd
+        L = [(CX - sy * sw, y), (CX, y), (CX + sy * sw, y)]
+        panel([(*p, sa) for p in L], [(*p, sb) for p in L], "barRound", (0, sy), lip=0.25, thick=0.8)
+        for sx in (-1, 1):
+            x, y = CX + sx * fx, CY + sy * fy
+            L = [(x, y + sx * fw), (x, y - sx * fw)]
+            panel([(*p, fa) for p in L], [(*p, fb) for p in L], "barEnd", (sx, 0), lip=0.25, thick=1.4, back="barEnd")
+            for e in (-0.6, 0.6):
+                rod((x - sx * 0.7, y + e * fw, fb), (x - sx * 0.7, y + e * fw, zh), 0.1, "cable", 4)
+    return None, z0
 
 
 def build_tower():
@@ -1379,7 +1575,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "clocks": build_clocks}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "clocks": build_clocks}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -1537,6 +1733,10 @@ CAMS = {
     "wide": ((120, 85, 55), (47, 25, 34), 40),
     # The leaning one's: from a seat up high, and from down by the floor.
     "leanHigh": ((66, 158, 84), (47, 25, 65), 40),
+    # The bay's: from an end's upper deck, out wide, and from the floor seats.
+    "bayEnd": ((255, 40, 104), (47, 25, 62), 40),
+    "bayWide": ((190, 190, 110), (47, 25, 66), 52),
+    "bayLow": ((47, 60, 5), (47, 20, 48), 62),
     "leanLow": ((68, 60, 6), (47, 25, 60), 75),
     # The left stanchion's clock, from the near side, low.
     "clock": ((-1, 38, 11), (-8.7, 25, 13), 30),
