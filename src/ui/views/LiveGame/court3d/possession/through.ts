@@ -3595,6 +3595,8 @@ const DRIVE_LEAST = 6;
 const DRIVE_NEAR = 30;
 const DRIVE_AT = 0.5;
 const DRIVE_PACE = 18;
+// Lower edge of the tracked fast-drive bin above, not a target average.
+const FAST_DRIVE = 11;
 const DRIVE_SLACK = 150;
 
 // A speed specified on either side belongs to the same continuous cut.
@@ -4168,7 +4170,23 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 					}
 				}
 			}
-			if (!clear || (shift > 0 && !driveWaitClear(tracks, tr, m, m.t0 + shift))) {
+			// A late trap can close the size-up before the fastest launch.
+			// On a straight drive try leaving earlier within the same tracked
+			// speed band. Keep the pickup fixed and check the whole stride below.
+			if (clear && shift > 0 && !driveWaitClear(tracks, tr, m, m.t0 + shift)) {
+				clear = false;
+				if (delayStart && legs.length === 1 && !m.v1) {
+					const duration = runMs(len(m), FAST_DRIVE);
+					const earlier = m.t1 - duration;
+					if (earlier > m.t0 + DRIVE_SLACK && earlier < starts[0]! &&
+						runShape(len(m), duration / 1000).vc >= FAST_DRIVE - 1e-6 &&
+						driveWaitClear(tracks, tr, m, earlier)) {
+						starts[0] = earlier;
+						clear = true;
+					}
+				}
+			}
+			if (!clear) {
 				i = j;
 				continue;
 			}

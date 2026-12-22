@@ -4117,3 +4117,25 @@ test("a running catch cannot carry the handler into a retreating defender", () =
 		assert.strictEqual(changes, gap === 4 ? 1 : 0);
 	}
 });
+
+test("leave before a late trap when a hard drive still fits the pickup clock", () => {
+	const handler = track([{ ...run(0, 4600, 48, 22), anim: "dribble" }]);
+	const defender = track([{
+		...run(1700, 2900, 48, 48),
+		from: { x: 48, y: 14 }, to: { x: 48, y: 26 }, anim: "shuffle",
+	}]);
+	defender.pid = 2;
+	defender.team = 1;
+	const tracks = new Map([[1, handler], [2, defender]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const drive = handler.moves[0]!;
+	assert.isAbove(drive.t0, 0);
+	assert.strictEqual(drive.t1, 4600);
+	assert.isAtLeast(runShape(26, (4600 - drive.t0) / 1000).vc, 11);
+	for (let t = 1700; t <= 2900; t += 5) {
+		const a = spotAt(handler, t);
+		const b = spotAt(defender, t);
+		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
+});
