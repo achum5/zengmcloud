@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1849,
+		date: "2026-12-22",
+		text: "3D games on computers are sharp again at full size. Slow frames while a game was still being built could leave the picture blurry for days.",
+	},
+	{
 		n: 1848,
 		date: "2026-12-22",
 		text: "On computers, players in 3D games get their real 3D heads within seconds instead of staying flat while the game builds. They're lighter from the normal camera, with the full detailed head when the camera is close, and heads your device has already made are kept from one update to the next.",

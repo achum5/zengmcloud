@@ -104,7 +104,7 @@ import {
 } from "./gpu/meter.ts";
 import { gpuHere, meterHere } from "./gpu/setting.ts";
 import { glCounted } from "./gpu/glCount.ts";
-import { countCard } from "./held.ts";
+import { buildingNow, countCard } from "./held.ts";
 import { stillMaking } from "./gpu/gl.ts";
 import {
 	menAhead,
@@ -979,10 +979,14 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 	// How fine the picture is: as fine as this device can draw it - on the
 	// card, as fine as the screen where it can (see sizeCard).
 	const res = makeResolution(performance.now() + 1500);
-	const cardRes = makeCardRes(performance.now() + 1500, placeRef.current);
+	const touch = coarseHere();
+	const cardRes = makeCardRes(
+		performance.now() + 1500,
+		placeRef.current,
+		touch,
+	);
 	// (A game begun: from the bottom step of detail - see detail.ts.)
 	const detailDone = detailFromBottom();
-	const touch = coarseHere();
 	// (When the card's last frame was shown, and when it was last timed
 	// over a whole frame - see adjustCard.)
 	let cardShownAt: number | undefined;
@@ -2444,7 +2448,10 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 				// drawn from then on not decided on a few seconds of that.)
 				!closeView &&
 				!shooter &&
-				!benchStep()
+				!benchStep() &&
+				// (Nor on a computer with a game being built beside the page:
+				// see resolution.ts CEIL_KEY_COMPUTER.)
+				(touch || !buildingNow())
 			) {
 				// (The page's: its work on the frame, worked out ahead or
 				// not, and the browser's own on the page after the frame

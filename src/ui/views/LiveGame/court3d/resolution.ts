@@ -408,6 +408,17 @@ const BEATS_S = 40;
 // drawn at 0.21 million - not 0.61 - for days, with time to spare.)
 const CEIL_KEY = "court3dCardBeat";
 const CEIL_KEEP_MS = 3 * 24 * 3600 * 1000;
+// ON A COMPUTER, ONLY WHAT THE CARD'S OWN TIME HAS SHOWN: no size coarser on
+// frames late alone, the card not looked at yet - and none judged at all
+// while a game is being built beside the page (see courtFrames.ts): four
+// builders at work, and it is they that keep frames apart. (Alex's Mac,
+// 2026-12-22: a game on the league's clock opened on its page, a frame in
+// four 25 ms after the last with the builders five seconds up - "never again
+// 0.31 million pixels", the card never asked. And the same game full size,
+// 1.6 million of the screen's pixels, was drawn at 0.29 million from then on,
+// that game and every one after it for three days, a smear.) What was kept
+// before that is let go of: its own name here.
+const CEIL_KEY_COMPUTER = "court3dCardProven";
 // (Kept before, for every place at once and then each place's own, a step
 // made as the page went out of sight kept with the rest - and then any step
 // coarser, whether the card was any faster for it or not, and then on too
@@ -430,14 +441,15 @@ const CEIL_KEYS_WAS = [
 	"court3dCardBetter",
 	"court3dCardAwake",
 ];
-export const ceilKept = (place: string): number => {
+const ceilKey = (touch: boolean) => (touch ? CEIL_KEY : CEIL_KEY_COMPUTER);
+export const ceilKept = (place: string, touch = true): number => {
 	try {
-		for (const was of CEIL_KEYS_WAS) {
+		for (const was of touch ? CEIL_KEYS_WAS : [...CEIL_KEYS_WAS, CEIL_KEY]) {
 			localStorage.removeItem(was);
 			localStorage.removeItem(`${was}:${place}`);
 		}
 		const kept = JSON.parse(
-			localStorage.getItem(`${CEIL_KEY}:${place}`) ?? "null",
+			localStorage.getItem(`${ceilKey(touch)}:${place}`) ?? "null",
 		) as {
 			px?: unknown;
 			at?: unknown;
@@ -456,10 +468,10 @@ export const ceilKept = (place: string): number => {
 	}
 	return Infinity;
 };
-const ceilKeep = (place: string, px: number) => {
+const ceilKeep = (place: string, px: number, touch: boolean) => {
 	try {
 		localStorage.setItem(
-			`${CEIL_KEY}:${place}`,
+			`${ceilKey(touch)}:${place}`,
 			JSON.stringify({ px, at: Date.now() }),
 		);
 	} catch {
@@ -481,6 +493,8 @@ export type CardRes = {
 	// ceilKept).
 	ceil: number;
 	keep: string | false;
+	// A phone's or a tablet's - or a computer's: see CEIL_KEY_COMPUTER.
+	touch: boolean;
 	// This window so far, frame by frame: the time since the last frame,
 	// and the page's own work on it (ms).
 	window: { from: number; frame: number[]; work: number[] };
@@ -533,12 +547,14 @@ export type CardRes = {
 export const makeCardRes = (
 	now: number,
 	place: string | false = "game",
+	touch = true,
 ): CardRes => ({
 	level: -1,
 	top: 0,
 	px: 0,
-	ceil: place === false ? Infinity : ceilKept(place),
+	ceil: place === false ? Infinity : ceilKept(place, touch),
 	keep: place,
+	touch,
 	window: { from: now, frame: [], work: [] },
 	said: [],
 	readings: [],
@@ -698,7 +714,7 @@ export const adjustCard = (
 			return true;
 		} else {
 			if (res.keep !== false && res.ceil < st.ceil) {
-				ceilKeep(res.keep, res.ceil);
+				ceilKeep(res.keep, res.ceil, res.touch);
 			}
 			res.step = undefined;
 		}
@@ -768,7 +784,7 @@ export const adjustCard = (
 		// it - see TRIAL_WINDOWS.)
 		const fresh = readAt(res, slow, res.slowFrom);
 		if (
-			res.seen
+			res.seen || !res.touch
 				? run < TRIAL_WINDOWS ||
 					fresh.length < TRIAL_BEFORE ||
 					mean(fresh) < CARD_BUSY_MS * slower
