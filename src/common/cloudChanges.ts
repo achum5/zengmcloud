@@ -18,7 +18,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1759,
 		date: "2026-12-22",
-		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Players show up with their real 3D faces from the start, and the scenes are lighter on phones than before.",
+		text: "The 3D Team Day scenes on the roster page look much better: everybody wears real, loose clothes that hang properly when they sit or hold a phone, the rooms are lit more naturally, and a street or a night sky goes by outside the bus and plane windows. Their real 3D faces are in sooner, and most of the scenes are lighter on phones than before.",
 	},
 	{
 		n: 1758,
