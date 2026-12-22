@@ -595,7 +595,7 @@ export type Track = {
 	faces: [number, 1 | -1][];
 	// From each moment until his next move, what he stands looking at (the
 	// middle of a huddle, the rim from the free throw line).
-	looks: [number, Pt][];
+	looks: [number, Pt | undefined][];
 	shown: [number, boolean][];
 	// Eased aside off a man he would otherwise be standing on (see
 	// keepApart), in order of when each starts.
@@ -16749,6 +16749,10 @@ class Director {
 		// Who comes after him (his own man, unless somebody else fouls him
 		// on it).
 		chaser = this.defenderOf(shooter),
+		// When the period is out on it, if it is (see clockOut) - and up this
+		// long (ms) after his line has him up, or before it.
+		out?: (caught: number) => number,
+		off = 0,
 	): number {
 		const t0 = t;
 		const rim = rimPt(team);
@@ -16764,10 +16768,9 @@ class Director {
 			? undefined
 			: inboundCaught(this.ball, prior?.actionStart ?? t0, Infinity);
 		// When it has to be up (its line is the gather - see stageShot).
+		const from = live ? prior.actionStart : (inbound ?? t);
 		const due =
-			(live ? prior.actionStart : (inbound ?? t)) +
-			(gap ?? 2) * 1000 -
-			HEAVE_GATHER;
+			(out?.(inbound ?? t) ?? from + (gap ?? 2) * 1000) + off - HEAVE_GATHER;
 		const h = this.holder;
 		if (h === undefined) {
 			t = this.pickUp(shooter, t, SPRINT) + 150;
@@ -16805,7 +16808,11 @@ class Director {
 		const S = this.posOf(shooter);
 		const ms = due - t + (shoot ? -HEAVE_PICK_UP : HEAVE_GATHER);
 		const room = dist(S, rim) - HEAVE_NEAREST;
-		const run = Math.max(0, Math.min(room, reachIn(ms, HEAVE_RUN)));
+		// (As far as he gets at his own best - a slow man less far - straight
+		// there, whatever pace the trip is at: there by then, not still on his
+		// way as the horn goes.)
+		const slow = Math.min(1, this.quick(shooter));
+		const run = Math.max(0, Math.min(room, reachIn(ms, HEAVE_RUN * slow)));
 		const u = unitVec(S, rim);
 		const P =
 			ms > 300 && run > 2
@@ -16814,14 +16821,19 @@ class Director {
 		const start = t;
 		if (P !== S) {
 			this.hold(shooter, t, "dribble");
+			const pace = Math.max(HEAVE_EASY, paceFor(run, ms, 0, HEAVE_RUN * slow));
+			const k = this.paceK;
+			this.paceK = 1;
 			t = this.go(
 				shooter,
 				P,
 				t,
-				Math.max(HEAVE_EASY, paceFor(run, ms, 0, HEAVE_RUN)),
+				pace >= QUICK_FROM ? pace / slow : pace,
 				"dribble",
 				dir,
+				{ lane: 0 },
 			);
+			this.paceK = k;
 		} else if (shoot && ms > 0) {
 			// (In as far as he goes already: on his dribble where he is till
 			// the clock is all but out - not up with it while time is left.)
@@ -28591,6 +28603,19 @@ class Director {
 		this.phase = "dead";
 	}
 
+	// WHEN THE PERIOD IS OUT: as the clock on screen gets to nothing - run on
+	// from the last line, the ball live off it, from what it reads there (see
+	// shownClock); or, the ball dead, from `caught`, it caught coming in. The
+	// horn goes then and at no other time: worked out from how long what is
+	// staged for it takes, it went half a second and more after the clock was
+	// at 0.0.
+	private clockOut(e: RawEvent, gap: number, caught: number): number {
+		const c = this.shownClock;
+		return c?.live === undefined
+			? caught + gap * 1000
+			: c.live + (c.last - c.lead - (e.clock ?? 0)) * 1000;
+	}
+
 	// The seconds left on the clock when a period runs out with no shot: the
 	// side with the ball gets it up the floor - fast - and dribbles out what
 	// is left of it (or, looking for a shot, never finds one). Returns when
@@ -28631,17 +28656,58 @@ class Director {
 			return this.shortClock(team, gap, late);
 		}
 		if (e.reason === "noShot" && gap <= NO_SHOT_RACE && back) {
+			const out =
+				(told: (horn: number) => void) =>
+				(caught: number): number => {
+					const horn = this.clockOut(e, gap, caught);
+					told(horn);
+					return horn;
+				};
 			const pid = mine ? this.holder! : this.handlerOf(team);
 			if (late && hash01(pid * 5 + 1, Math.round(t)) < LATE_HEAVE) {
 				// (Up with it as a heave goes - see stageShot - and the horn a
 				// beat before it is out of his hands.)
-				const gather = this.raceToHeave(team, pid, t, gap) + HEAVE_GATHER;
 				const form = this.lateForm(pid, true);
-				const at = gather + form.dur * form.letGo - this.lateBy(pid, t);
-				return { at, still: this.lateShot(team, pid, gather, at, form) };
+				const lift = form.dur * form.letGo;
+				const by = this.lateBy(pid, t);
+				let horn = t;
+				const up = this.raceToHeave(
+					team,
+					pid,
+					t,
+					gap,
+					true,
+					undefined,
+					out((x) => {
+						horn = x;
+					}),
+					by - lift,
+				);
+				const gather = Math.max(up + HEAVE_GATHER, horn + by - lift);
+				// (Got to him too late for that: the horn has gone, and he
+				// keeps it.)
+				if (gather + lift - horn > LATE_BY[1]) {
+					const at = Math.max(horn, t);
+					return { at, still: Math.max(at, up) };
+				}
+				return {
+					at: horn,
+					still: this.lateShot(team, pid, gather, horn, form),
+				};
 			}
-			const at = this.raceToHeave(team, pid, t, gap, false) + HEAVE_GATHER;
-			return { at, still: at };
+			let horn = t;
+			const at = this.raceToHeave(
+				team,
+				pid,
+				t,
+				gap,
+				false,
+				undefined,
+				out((x) => {
+					horn = x;
+				}),
+			);
+			return { at: horn, still: Math.max(horn, at) };
 		}
 		const from = t;
 		t = this.develop(team, t, gap, undefined, undefined, true).t;
@@ -28650,8 +28716,9 @@ class Director {
 			// (What the clock has left once he is up the floor - and all of
 			// it run through fast but for the last of it.)
 			const out = e.reason === "noShot" ? FINAL_LOOK : FINAL_DRIBBLE;
-			t += Math.max(out, gap * 1000 - (t - from));
-			this.hurryLive(from, t - out);
+			const live = this.shownClock?.live !== undefined;
+			t = Math.max(t + (live ? 0 : out), this.clockOut(e, gap, from));
+			this.hurryLive(from, Math.max(from, t - out));
 			if (e.reason === "runOutClock") {
 				this.concede(team, t - out, t);
 			}
