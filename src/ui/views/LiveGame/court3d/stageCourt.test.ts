@@ -606,6 +606,34 @@ describe("3D: a game staged a period at a time", () => {
 		assert.strictEqual(new Set(StagingWorker.by).size, 2);
 	}, 60_000);
 
+	test("side by side: jumped on to a part begun already, that part gone on with, not staged again", async () => {
+		StagingWorker.fresh = true;
+		StagingWorker.finishMs = 600;
+		const parts = partsOf(events);
+		const gid = 134;
+		const want = { at: 0 };
+		const seen: Staged[] = [];
+		await stageCourt({ ...input, gid, handOn: true } as typeof input, {
+			more: (tl) => seen.push(tl),
+			wants: () => want,
+		});
+		await until(() => askedFor(gid).includes(parts[3]!.from));
+		// (The one before it still on its way.)
+		assert.strictEqual(seen.length, 1);
+		want.at = 3;
+		stagingWantsMore();
+		await until(
+			() =>
+				seen.length > 0 && seen.at(-1)!.beats.at(-1)!.i >= parts.at(-1)!.from,
+		);
+		assert.deepEqual(
+			askedFor(gid),
+			parts.map((part) => part.from),
+		);
+		// (A picture of the game of its own, from that part.)
+		assert.isDefined(seen[1]!.from);
+	}, 60_000);
+
 	// (A phone: nothing staged till its page's own start is over - see
 	// stageCourt.ts START ORDER.)
 	test("held till the page's own start is over", async () => {
