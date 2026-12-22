@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1859,
+		date: "2026-12-22",
+		text: "3D games: players move on their feet like real NBA players, with and without the ball. No more tapping their toes: steps are longer and slower, the foot folds up behind them as they run, and going sideways they push off, glide and close instead of pattering. Every step's length, speed and foot lift is matched to real game film.",
+	},
+	{
 		n: 1858,
 		date: "2026-12-22",
 		text: "Daily Schedule: on a computer, the best live game now plays in 3D by itself when you open today's page. Stop watching turns that off for the day. On phones, one slim row with the score and Start 3D takes the place of the big picture. The header and the ticker keep going while you watch there.",

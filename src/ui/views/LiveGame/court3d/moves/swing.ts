@@ -85,21 +85,21 @@ const read = (
 	while (i < table.length - 1 && pace > table[i]!.at) {
 		i++;
 	}
-	const a = table[i - 1]!;
-	const b = table[i]!;
-	const w = Math.min(1, Math.max(0, (pace - a.at) / (b.at - a.at)));
+	const from = table[i - 1]!;
+	const to = table[i]!;
+	const w = Math.min(1, Math.max(0, (pace - from.at) / (to.at - from.at)));
+	const a = from[k];
+	const b = to[k];
 	const x = Math.min(1, Math.max(0, u)) * 10;
 	const j = Math.min(9, Math.floor(x));
+	const h = j > 0 ? j - 1 : 0;
+	const l = j < 9 ? j + 2 : 10;
 	// (Round through the tenths, not cornered at each: Catmull-Rom.)
 	const f = x - j;
-	const at = (n: number) => {
-		const m = Math.min(10, Math.max(0, n));
-		return a[k][m]! + (b[k][m]! - a[k][m]!) * w;
-	};
-	const p0 = at(j - 1);
-	const p1 = at(j);
-	const p2 = at(j + 1);
-	const p3 = at(j + 2);
+	const p0 = a[h]! + (b[h]! - a[h]!) * w;
+	const p1 = a[j]! + (b[j]! - a[j]!) * w;
+	const p2 = a[j + 1]! + (b[j + 1]! - a[j + 1]!) * w;
+	const p3 = a[l]! + (b[l]! - a[l]!) * w;
 	return Math.max(
 		0,
 		p1 +
@@ -110,6 +110,17 @@ const read = (
 					f * (2 * p0 - 5 * p1 + 4 * p2 - p3 + f * (3 * (p1 - p2) + p3 - p0))),
 	);
 };
+const either = (
+	k: "toe" | "heel",
+	pace: number,
+	across: number,
+	u: number,
+): number =>
+	across <= 0
+		? read(ON, k, pace, u)
+		: across >= 1
+			? read(OFF, k, pace, u)
+			: (1 - across) * read(ON, k, pace, u) + across * read(OFF, k, pace, u);
 
 // How far his going, `off` radians round from the way he faces, is across
 // or back rather than on: 0 to 1.
@@ -122,8 +133,7 @@ export const acrossOf = (off: number): number => {
 };
 // His toes off the floor (feet) `u` of the way through a step.
 export const toesUp = (pace: number, across: number, u: number): number =>
-	(1 - across) * read(ON, "toe", pace, u) + across * read(OFF, "toe", pace, u);
+	either("toe", pace, across, u);
 // And his heel up over them (degrees): as it leaves the floor, at none.
 export const heelOver = (pace: number, across: number, u: number): number =>
-	(1 - across) * read(ON, "heel", pace, u) +
-	across * read(OFF, "heel", pace, u);
+	either("heel", pace, across, u);
