@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1700,
+		date: "2026-12-22",
+		text: "Some 3D games took about half as long again to get ready, all because of one player who sat down for the rest of the game. They now get ready about a third sooner, and play out just the same.",
+	},
+	{
 		n: 1699,
 		date: "2026-12-22",
 		text: "3D towels are towels again: one hung round a player's neck, on the bench or in the locker room, no longer bursts into huge white spikes.",
