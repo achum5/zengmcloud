@@ -2632,10 +2632,8 @@ a.hub-game-mid:hover {
 		margin-bottom: 0.75rem;
 	}
 }
-.hub-live {
-	container-type: inline-size;
-}
 .hub-live-poster {
+	container-type: inline-size;
 	position: relative;
 	display: grid;
 	grid-template: minmax(0, 1fr) auto / repeat(2, minmax(0, 1fr));

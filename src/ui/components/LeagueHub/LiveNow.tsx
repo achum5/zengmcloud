@@ -13,7 +13,7 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { watchHereUrl } from "../../util/watchedHere.ts";
 import type { AllLive } from "../../views/LiveGame/AllLive.tsx";
 import { LivePicture } from "../../views/LiveGame/index.tsx";
-import { SideGames } from "../../views/LiveGame/SideGames.tsx";
+import { LayoutButtons, SideGames } from "../../views/LiveGame/SideGames.tsx";
 import { Excitement } from "../Excitement.tsx";
 import {
 	lastName,
@@ -160,11 +160,12 @@ export const LiveNow = ({
 	season: number;
 	watching: boolean;
 }) => {
-	const { game, gid } = all;
+	const { game, gid, sides } = all;
+	const { quad } = sides;
 	const ref = useRef<HTMLElement>(null);
 	const numLive = useNumLiveGames();
 
-	// (Tapped further down the page: up to it.)
+	// (Tapped further down the page: up to it. In the quad box: right there.)
 	const watched = useRef(gid);
 	useEffect(() => {
 		if (!all.auto && watched.current !== gid) {
@@ -173,12 +174,12 @@ export const LiveNow = ({
 		watched.current = gid;
 	}, [all.auto, gid]);
 
-	if (gid === undefined || (numLive === 0 && !game)) {
+	if (gid === undefined || (numLive === 0 && !game && !quad)) {
 		return null;
 	}
 	return (
 		<section className="hub-live" ref={ref}>
-			{watching && game ? (
+			{quad ? null : watching && game ? (
 				<LivePicture all={all} game={game} />
 			) : (
 				<Poster
@@ -191,7 +192,21 @@ export const LiveNow = ({
 					season={season}
 				/>
 			)}
-			{watching ? <SideGames side={all.sides} onPick={all.pick} /> : null}
+			{watching ? (
+				<SideGames
+					big={all.big}
+					chosen={gid}
+					side={sides}
+					onPick={
+						quad
+							? (to) => {
+									watched.current = to;
+									all.pick(to);
+								}
+							: all.pick
+					}
+				/>
+			) : null}
 			<div className="hub-live-under">
 				<button
 					type="button"
@@ -201,6 +216,7 @@ export const LiveNow = ({
 				>
 					Full game
 				</button>
+				{watching ? <LayoutButtons side={sides} /> : null}
 				{watching ? (
 					<a
 						className="btn btn-secondary btn-sm"

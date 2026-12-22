@@ -1,5 +1,5 @@
 import { assert, describe, test } from "vitest";
-import { whichSides } from "./whichSides.ts";
+import { whichInQuad, whichSides } from "./whichSides.ts";
 
 const games = [
 	{ gid: 1, heat: 0.5 },
@@ -71,5 +71,62 @@ describe("ui/views/LiveGame/whichSides", () => {
 			whichSides({ was: [3, 4], on: 1, games, many: 2, swap: true }),
 			[3, 4],
 		);
+	});
+});
+
+describe("ui/views/LiveGame/whichInQuad", () => {
+	test("the one chosen and the most exciting of the rest", () => {
+		assert.deepEqual(
+			whichInQuad({ was: [], on: 5, games, many: 4 }),
+			[5, 1, 2, 3],
+		);
+		assert.deepEqual(
+			whichInQuad({ was: [], on: undefined, games, many: 4 }),
+			[1, 2, 3, 4],
+		);
+		// (Fewer on than it holds.)
+		assert.deepEqual(
+			whichInQuad({ was: [], on: 1, games: games.slice(0, 2), many: 4 }),
+			[1, 2],
+		);
+	});
+
+	test("choosing one that's in it moves nothing", () => {
+		assert.deepEqual(
+			whichInQuad({ was: [4, 3, 2, 1], on: 2, games, many: 4 }),
+			[4, 3, 2, 1],
+		);
+	});
+
+	test("one that isn't takes the least exciting one's place", () => {
+		assert.deepEqual(
+			whichInQuad({ was: [1, 4, 2, 3], on: 5, games, many: 4 }),
+			[1, 5, 2, 3],
+		);
+		// (Or an empty one.)
+		assert.deepEqual(
+			whichInQuad({ was: [1, 9, 2, 3], on: 5, games, many: 4 }),
+			[1, 5, 2, 3],
+		);
+	});
+
+	test("one over gives its place up", () => {
+		assert.deepEqual(
+			whichInQuad({ was: [1, 9, 2, 3], on: 1, games, many: 4 }),
+			[1, 4, 2, 3],
+		);
+	});
+
+	test("one with far more in it has another's place, never the chosen one's", () => {
+		const was = [5, 4, 3, 2];
+		assert.deepEqual(
+			whichInQuad({ was, on: 2, games, many: 4, swap: true }),
+			[1, 4, 3, 2],
+		);
+		assert.deepEqual(
+			whichInQuad({ was, on: 5, games, many: 4, swap: true }),
+			[5, 1, 3, 2],
+		);
+		assert.deepEqual(whichInQuad({ was, on: 5, games, many: 4 }), was);
 	});
 });
