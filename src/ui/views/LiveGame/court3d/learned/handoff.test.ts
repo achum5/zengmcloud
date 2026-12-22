@@ -59,7 +59,7 @@ test("a handoff called is handed over, and no other pass is", () => {
 			settings: { ...N.settings, handoffs, actOdds },
 		};
 		for (const [q, c] of cases.entries()) {
-			for (let seed = 1; seed <= 6; seed++) {
+			for (let seed = 1; seed <= 24; seed++) {
 				const g = playLearned(nets, c.start, c.result, q * 37 + seed);
 				let from = -1;
 				let left = 0;

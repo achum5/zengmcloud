@@ -499,6 +499,32 @@ def collider(name, V, T, thick=0.003, friction=5.0):
 	return ob
 
 
+# HIS LEGS AS HE HAS THEM, in all he wears on them: hung on tubes as round
+# as a leg is made (cut.py), whatever he wears there went into the front of
+# his thighs, which are thicker - out through his shorts as he sat, the
+# shorts in rags round them (2026-12-22).
+LEGS = {"torso", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"}
+# (Never nearer them than this as made - heights - and how round it goes
+# from there to where it hangs clear of them.)
+LEG_CLEAR = (0.005, 0.006)
+
+
+def over_legs(B, F, X, hem_u, band_u):
+	"""A solid for his legs (F, at X) let out wherever he is thicker, from
+	its hem up to right under its waistband."""
+	near = np.nonzero((np.abs(F) < 0.03) & (X[:, 2] < band_u - 0.03) & (X[:, 2] > hem_u))[0]
+	him = np.full(len(X), 1.0)
+	him[near] = signed(tree_of(B, kinds_mask(B, LEGS)), X[near]) - LEG_CLEAR[0]
+	return smin(F, him, LEG_CLEAR[1])
+
+
+def body_colliders(B, band_u):
+	"""Him, for cloth to hang on: his own skin, but what of his trunk a
+	waistband goes over."""
+	low = (B.P[B.tris][:, :, 2].max(axis=1) < band_u - 0.01) & kinds_mask(B, {"torso"})
+	collider("body", B.P, B.tris[np.isin(B.wear, BODY_WEAR) & ~low])
+
+
 def shell_of(ob, name, inset=0.005, below=None):
 	"""A collider of a garment as hung (for what goes over it), a little in
 	from it - all of it, or only what is above `below` (heights)."""
@@ -645,6 +671,74 @@ def settled(V, made, T, n=10):
 	made = edge
 	fell = taubin(V - made, [r if r else w for w, r in zip(nb, rim)], n)
 	return made + fell, made
+
+
+def of_a_piece(T, kind, trunk):
+	"""What each face is (kind_of), his trunk's all of a piece: any of it cut
+	off from the rest by a sleeve - the end of a cuff, flared out past where
+	a sleeve is looked for - is what is next to it, not his trunk."""
+	on = kind == trunk
+	at = {}
+
+	def root(v):
+		while at.setdefault(v, v) != v:
+			at[v] = at[at[v]]
+			v = at[v]
+		return v
+
+	for t in T[on]:
+		a = root(int(t[0]))
+		for v in t[1:]:
+			at[root(int(v))] = a
+	of = np.array([root(int(t[0])) if o else -1 for t, o in zip(T, on)])
+	ids, n = np.unique(of[on], return_counts=True)
+	kind = kind.copy()
+	left = set(np.nonzero(on & (of != ids[n.argmax()]))[0].tolist())
+	while left:
+		near = {}
+		for f, t in enumerate(T):
+			if f not in left and kind[f] != trunk:
+				for v in t:
+					near[int(v)] = kind[f]
+		got = {f: near[int(v)] for f in left for v in T[f] if int(v) in near}
+		if not got:
+			break
+		for f, k in got.items():
+			kind[f] = k
+		left -= got.keys()
+	return kind
+
+
+# WHAT EACH PART OF A GARMENT GOES ROUND: a sleeve his arm in it, a leg of
+# his trousers that leg, the rest his trunk (or either leg) - never the
+# nearest of him whatever it is. Hung at rest, the inside of a sleeve is as
+# near his ribs as his arm and a shirt's side as near his arm as his ribs:
+# held by those, a sleeve's hem was pulled out into teeth as he reached and a
+# shirt's side went off with his arm (2026-12-22).
+ROUND = {
+	**{f"{a}{s}": {f"upper{s}", f"fore{s}"} for a in ("upper", "fore") for s in "RL"},
+	**{f"{l}{s}": {"torso", f"shorts{s}", f"thigh{s}", f"shin{s}"} for l in ("thigh", "shin") for s in "RL"},
+	"torso": {"torso", "neck", "head", "shortsR", "shortsL", "thighR", "thighL", "shinR", "shinL"},
+}
+
+
+def bound_round(B, V, T, kind, names, kinds):
+	"""As bound, each point by what its own part of the garment goes round
+	(kind: which of `kinds` each face is) - one between two parts, by the
+	nearest of either."""
+	parts = [set() for _ in V]
+	for t, k in zip(T, kind):
+		for v in t:
+			parts[int(v)].add(kinds[k])
+	groups = {}
+	for v, ks in enumerate(parts):
+		by = frozenset().union(*(ROUND[k] for k in ks)) if ks else frozenset(names)
+		groups.setdefault(by & frozenset(names), []).append(v)
+	bf = np.zeros(len(V), np.int64)
+	bc = np.zeros((len(V), 3))
+	for by, vs in groups.items():
+		bf[vs], bc[vs] = bound(B, V[vs], kinds_mask(B, by))
+	return bf, bc
 
 
 def bound(B, V, mask):

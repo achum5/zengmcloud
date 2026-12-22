@@ -994,6 +994,7 @@ export const prepGpu = (
 	// Who shows in the floor (his shadows, his reflection) - not a man sat
 	// down, nor the four at the table - and who has a pool of shadow round
 	// his feet (not those four).
+	const matte = !!f.venue?.room && !f.venue.court;
 	const shines = new Set<ManReady>();
 	const pooled = new Set<ManReady>();
 	// (One of a scene's crowd of its own - see CrewMember.extra - whose head
@@ -1088,6 +1089,9 @@ export const prepGpu = (
 				f.posed ? undefined : f.moment.t,
 				f.venue?.lamps,
 			);
+			if (carpet && !posedInSight(cam, r)) {
+				continue;
+			}
 			// (On a stage, its floor under him - see scene.ts Venue.)
 			r.ground = f.venue?.ground?.(one.st.x, one.st.y) ?? 0;
 			// (A player worked up by his game so far: see skin.ts.)
@@ -1116,12 +1120,14 @@ export const prepGpu = (
 				extras.add(r);
 			}
 			// (In a room of its own - see Venue.room - nothing of him in its
-			// floor: carpet. Unless the court is laid in it - Venue.court.)
-			if (!one.table && (!f.venue?.room || f.venue.court)) {
+			// floor but the shade he stands or sits in: carpet. Unless the
+			// court is laid in it - Venue.court.)
+			if (!one.table) {
 				pooled.add(r);
 				// (Nor one in close, where he stands under the foot of the
 				// picture: his reflection and his shadows further down yet.)
 				if (
+					!matte &&
 					!SAT_ANIMS.has(one.st.anim) &&
 					projectTo(f.cam, one.st.x, one.st.y, r.ground, AT0).y < f.cam.viewH
 				) {
@@ -1577,8 +1583,12 @@ export const prepGpu = (
 			// the shadows: soft in the floor's polish, not a mirror's.)
 			// (Not in a shot in focus on a man - see focus.ts: the floor is in
 			// the soft picture laid down under him.)
+			// (Nor in a room with no court in it, nothing cast on its floor or
+			// shown in it: no sheet, and none laid over the picture.)
 			const soft =
-				cut === "casts" || f.venue?.focus ? undefined : softOf(sc, W, H);
+				cut === "casts" || f.venue?.focus || matte
+					? undefined
+					: softOf(sc, W, H);
 			// (The sheet, made anew, was on the card's first texture unit.)
 			menUnknown(g, false);
 			const glossy = soft !== undefined && LOOK.light;
@@ -1887,7 +1897,7 @@ export const prepGpu = (
 				const once = onceOf();
 				gl.clearStencil(0);
 				gl.clear(gl.STENCIL_BUFFER_BIT);
-				if (!plain) {
+				if (!matte && !plain) {
 					shineOn(g, false, once);
 				}
 				lap("under", "shine");
@@ -2469,6 +2479,55 @@ const shiftOf = (
 ): [number, number] => {
 	const p = projectTo(cam, st.x, st.y, Math.max(0, st.z) + body.H * 0.45, AT0);
 	return [p.x - at.x, p.y - at.y];
+};
+
+// WHETHER ANY OF HIM IS, once he is posed: where his head, his hands and
+// feet and every joint between them are, and so much of him round each -
+// for a room nothing of him shows in the floor of. (By how far he could
+// reach alone - see inSight - a coach with his arms folded, three feet out
+// of a phone's close-up of a player, was drawn whole behind the edge of it,
+// his head its finest: as much as the player.)
+// (Feet: his head with his hair and a cap, his trunk with his clothes, his
+// limbs in their sleeves - and a hand with something in it.)
+const ROUND = { head: 0.75, trunk: 0.8, limb: 0.45, held: 1.6 } as const;
+const posedInSight = (cam: Camera, man: ManReady): boolean => {
+	const { st } = man;
+	const { sk } = man.b;
+	let x0 = Infinity;
+	let x1 = -Infinity;
+	let y0 = Infinity;
+	let y1 = -Infinity;
+	const see = (p: V3 | undefined, round: number) => {
+		if (!p) {
+			return;
+		}
+		const w = bodyPoint(st, p);
+		const at = projectTo(cam, w.x, w.y, w.z, AT0);
+		const r = round * at.k;
+		x0 = Math.min(x0, at.x - r);
+		x1 = Math.max(x1, at.x + r);
+		y0 = Math.min(y0, at.y - r);
+		y1 = Math.max(y1, at.y + r);
+	};
+	see(sk.head, ROUND.head);
+	see(sk.chest, ROUND.trunk);
+	see(sk.pelvis, ROUND.trunk);
+	const holds =
+		HOLDING.has(st.anim) ||
+		HELD.has(man.look) ||
+		!!(st.board || st.cap || st.towel || man.ball);
+	for (const arm of [sk.armR, sk.armL]) {
+		see(arm.root, ROUND.limb);
+		see(arm.mid, ROUND.limb);
+		see(arm.end, holds ? ROUND.held : ROUND.limb);
+		see(arm.tip, ROUND.limb);
+	}
+	for (const leg of [sk.legR, sk.legL]) {
+		see(leg.mid, ROUND.limb);
+		see(leg.end, ROUND.limb);
+		see(leg.tip, ROUND.limb);
+	}
+	return x1 > 0 && x0 < cam.viewW && y1 > 0 && y0 < cam.viewH;
 };
 
 // Whether any of a man can be in the picture - all of him, arms out,

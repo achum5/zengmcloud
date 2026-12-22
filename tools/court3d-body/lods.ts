@@ -21,38 +21,58 @@ const OUT = path.join(COURT, "bodyLods.data.ts");
 const load = (name: string) =>
 	import(pathToFileURL(path.join(COURT, name)).href);
 
+// (A row of them, as the files have it.)
+const rowOf = (row: Record<string, unknown>, tabs: string) =>
+	`{\n${Object.entries(row)
+		.map(
+			([k, v]) =>
+				`${tabs}\t${k}: ${Array.isArray(v) ? `[${v.join(", ")}]` : JSON.stringify(v)},\n`,
+		)
+		.join("")}${tabs}}`;
+const rewrite = async (file: string, mark: string, rows: string) => {
+	const was = await fs.readFile(file, "utf8");
+	const at = was.indexOf(mark);
+	if (at < 0) {
+		throw new Error(`${file} is not as this tool writes it`);
+	}
+	await fs.writeFile(file, `${was.slice(0, at)}${mark}${rows};\n`);
+};
+
 // Whether they had to be made again.
 export const keepBodyLods = async (): Promise<boolean> => {
-	const { loadMesh, meshData } = await load("meshBody.ts");
-	const { lodsKept, lodsToKeep } = await load("gpu/keptLods.ts");
+	const { loadMesh, meshData, STREET_LOD_WEARS } = await load("meshBody.ts");
+	const { lodsKept, lodsToKeep, streetLodsKept, streetPairOf } =
+		await load("gpu/keptLods.ts");
 	await loadMesh();
 	const mesh = meshData();
-	if (lodsKept(mesh)) {
-		return false;
+	let again = false;
+	if (!lodsKept(mesh)) {
+		const rows = (lodsToKeep(mesh) as Record<string, unknown>[]).map(
+			(row) => `\t${rowOf(row, "\t")},\n`,
+		);
+		await rewrite(OUT, "}[] = ", `[\n${rows.join("")}]`);
+		again = true;
 	}
-	const MARK = "}[] = ";
-	const was = await fs.readFile(OUT, "utf8");
-	const at = was.indexOf(MARK);
-	if (at < 0) {
-		throw new Error(`${OUT} is not as this tool writes it`);
+	// (And in the street clothes most are in, a file each.)
+	for (const [i, kept] of (await streetLodsKept(mesh)).entries()) {
+		if (!kept) {
+			const wear = STREET_LOD_WEARS[i];
+			const [row] = lodsToKeep(mesh, [wear]);
+			await rewrite(
+				path.join(COURT, `streetLods/${streetPairOf(wear)}.data.ts`),
+				"export const LODS = ",
+				rowOf(row, ""),
+			);
+			again = true;
+		}
 	}
-	const rows = (lodsToKeep(mesh) as Record<string, unknown>[]).map(
-		(row) =>
-			`\t{\n${Object.entries(row)
-				.map(
-					([k, v]) =>
-						`\t\t${k}: ${Array.isArray(v) ? `[${v.join(", ")}]` : JSON.stringify(v)},\n`,
-				)
-				.join("")}\t},\n`,
-	);
-	await fs.writeFile(OUT, `${was.slice(0, at)}${MARK}[\n${rows.join("")}];\n`);
-	return true;
+	return again;
 };
 
 if (import.meta.main ?? process.argv[1] === import.meta.filename) {
 	console.log(
 		(await keepBodyLods())
-			? "bodyLods.data.ts: made again"
-			: "bodyLods.data.ts: as the mesh is",
+			? "coarser bodies: made again"
+			: "coarser bodies: as the mesh is",
 	);
 }
