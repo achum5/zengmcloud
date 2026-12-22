@@ -13,8 +13,9 @@ export const IN_HANDS_WRIST: V3 = { f: -0.3, s: 0.19, u: -0.1 };
 // The way his left hand's fingers go from his wrist (his right's in from
 // the other side): up behind it and in toward its middle.
 export const IN_HANDS_FINGERS: V3 = { f: 0.8, s: -0.45, u: 0 };
-// How far each elbow swings out (degrees).
-export const IN_HANDS_FLARE = 12;
+// How far each elbow swings out (degrees): out past the side of a loose
+// shirt (at 12 his forearms were in it from his elbows to his wrists).
+export const IN_HANDS_FLARE = 34;
 // How much his palms face its back (up to his eyes, under it), and how much
 // each other's (in round its sides).
 export const IN_HANDS_PALM = { face: 0.8, in: 0.6 } as const;

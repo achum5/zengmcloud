@@ -13411,8 +13411,8 @@ export const ANIMS = {
 			}),
 	},
 	// On his phone: sat forward of the back, his head down over it, held in
-	// both hands in front of his belly (see inHands.ts), bobbing a little as
-	// his thumbs go.
+	// both hands out over his knees (see inHands.ts), his forearms clear of
+	// a loose shirt, bobbing a little as his thumbs go.
 	planePhone: {
 		kind: "loop",
 		n: 4,
@@ -13423,11 +13423,11 @@ export const ANIMS = {
 				kneeN: 70,
 				hipF: 78,
 				kneeF: 64,
-				lean: -4,
-				nod: 30,
+				lean: 5,
+				nod: 28,
 				inHands: 1,
-				claspOut: 1.02,
-				claspUp: [-1.05, -1.03, -1.06, -1.02][i]!,
+				claspOut: 1.34,
+				claspUp: [-0.92, -0.9, -0.93, -0.89][i]!,
 				wide: 0.45,
 			}),
 	},
@@ -13462,8 +13462,8 @@ export const ANIMS = {
 			stood({
 				nod: 26,
 				inHands: 1,
-				claspOut: 1.0,
-				claspUp: [-0.85, -0.83, -0.86, -0.82][i]!,
+				claspOut: 1.24,
+				claspUp: [-0.78, -0.76, -0.79, -0.75][i]!,
 			}),
 	},
 
@@ -17876,9 +17876,12 @@ const gestured = (
 		// side of its foot, the fingers up behind it.
 		const low = Math.min(1, Math.max(0, (-q.claspUp - 0.4) / 0.5));
 		const r = b.headR;
+		// (As far out in front of him as he is deep: a big man's hands, as far
+		// off his chest as another's, were in his shirt.)
+		const deep = Math.max(0, b.depth - typicalBody().depth);
 		const fr = inHandsAt(
 			v3(
-				chest.f + q.claspOut,
+				chest.f + q.claspOut + deep,
 				0,
 				chest.u - b.shoulderDrop + q.claspUp + lap * low,
 			),
