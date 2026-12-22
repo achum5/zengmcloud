@@ -1200,6 +1200,70 @@ const reactAfter = (pid: number, R: number): number => {
 };
 const SETTLE_FT = 250;
 const SETTLE_MOST = 3000;
+// When the director has a man off for the other end, from the shot (at `from`)
+// on: his first move that has him this far (feet) nearer it this long (ms)
+// after he starts it.
+const OFF_FT = 12;
+const OFF_BY = 1800;
+const OFF_LATEST = 10_000;
+const offForOtherEnd = (
+	tr: Track,
+	from: number,
+	rim: Pt,
+	at: (t: number) => Pt,
+): number => {
+	const away = rim.x > COURT_W / 2 ? -1 : 1;
+	for (const m of tr.moves) {
+		if (m.t0 > from + OFF_LATEST) {
+			break;
+		}
+		if (m.t1 <= from || (m.to.x - m.from.x) * away <= 0) {
+			continue;
+		}
+		const t = Math.max(m.t0, from);
+		const x = at(t).x;
+		if ((at(t + OFF_BY).x - x) * away >= OFF_FT) {
+			return t;
+		}
+	}
+	return Infinity;
+};
+// A MAN AHEAD OF WHERE THE DIRECTOR HAS HIM as he sets off up the floor (the
+// floor had him farther up it as it was won) runs from there: his run as the
+// director has it, from as far on in it as he is (up to LEAD_MOST ms) - not
+// slowed till it has caught him up. What he is ahead by is given back once
+// he is there, stood (slower than LEAD_STOOD, ft/s), or on the way to the
+// next thing he has to do, no quicker than LEAD_GIVE of the time to it.
+const LEAD_MOST = 2500;
+const LEAD_STOOD = 4;
+const LEAD_GIVE = 0.3;
+const LEAD_LAST = 7000;
+const LEAD_FROM = 1500;
+// How far ahead (ms), a step at a time from `from` on (see above), of a man
+// at `P` then - none at all: undefined.
+const leadsOf = (
+	from: number,
+	P: Pt,
+	away: number,
+	next: number,
+	at: (t: number) => Pt,
+): number[] | undefined => {
+	let lead = 0;
+	while (lead < LEAD_MOST && (at(from + lead).x - P.x) * away < 0) {
+		lead += STEP;
+	}
+	const leads: number[] = [];
+	for (let t = from; lead > 0 && t < from + LEAD_LAST; t += STEP) {
+		lead = Math.min(lead, Math.max(0, next - t) * LEAD_GIVE);
+		leads.push(lead);
+		const a = at(t + lead);
+		const b = at(t + lead + STEP);
+		if (Math.hypot(b.x - a.x, b.y - a.y) < (LEAD_STOOD * STEP) / 1000) {
+			lead -= STEP;
+		}
+	}
+	return leads.length > 0 ? leads : undefined;
+};
 // (In on a turnover: moved over at the least this long (ms), and eased back
 // over this long.)
 const HELD_LEAST = 600;
@@ -3746,6 +3810,7 @@ export const spliceFloor = (
 		// the box-out and fighting it (see below).
 		let spotAt = dirAt;
 		let glassEnd = -Infinity;
+		let holdTill = glassTill;
 		const side = sideOf(tr, p);
 		const man = manOf(pid);
 		const glassWayOf =
@@ -3771,7 +3836,12 @@ export const spliceFloor = (
 			// (On as the table has him after it is had too, as he is eased
 			// back onto where the director has him: not pulled up to it.)
 			const there = glassWayOf!;
-			const G = there(glassTill);
+			// (Off for the other end, on his own run, from as he sets off for
+			// it: not kept on the glass till somebody has it, nor eased across
+			// after that to where he is to have got to.)
+			const off = Math.max(R, offForOtherEnd(tr, shotA, rim, dirAt));
+			const till = Math.min(glassTill, off);
+			const G = there(till);
 			// (The next thing the director has him doing - the ball his, or
 			// something about it: on the glass if there is time after it to be
 			// there for that, back there no slower than he has to be.)
@@ -3789,15 +3859,17 @@ export const spliceFloor = (
 					next = Math.min(next, a.t0);
 				}
 			}
-			dirTo(glassTill);
+			dirTo(till);
 			let ms = Math.min(
 				SETTLE_MOST,
 				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
 			);
 			let busy = false;
-			if (next - glassTill < ms) {
-				ms = next - glassTill;
-				dirTo(Math.max(next, glassTill));
+			if (off <= till + SETTLE_MOST && next > till) {
+				ms = Math.min(Math.max(1, off - till), ms);
+			} else if (next - till < ms) {
+				ms = next - till;
+				dirTo(Math.max(next, till));
 				busy =
 					ms <
 					Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_RUN);
@@ -3805,15 +3877,30 @@ export const spliceFloor = (
 			if (busy) {
 				// (Busy with it: as the director has him.)
 			} else {
-				glassEnd = glassTill + ms;
-				glassed.set(pid, { till: glassEnd, side });
+				const settled = till + ms;
+				glassEnd = settled;
+				holdTill = till;
+				glassed.set(pid, { till: settled, side });
+				const leads =
+					off <= till + SETTLE_MOST
+						? leadsOf(
+								till,
+								G,
+								rim.x > COURT_W / 2 ? -1 : 1,
+								Math.min(next, cutNext),
+								dirAt,
+							)
+						: undefined;
+				if (leads) {
+					glassEnd = Math.max(glassEnd, till + leads.length * STEP);
+				}
 				spotAt = (t: number): Pt => {
 					const q = there(t);
-					if (t <= glassTill) {
+					if (t <= till) {
 						return q;
 					}
-					dirTo(t);
-					const w = ease(Math.min(1, (t - glassTill) / ms));
+					dirTo(t + (leads?.[Math.floor((t - till) / STEP)] ?? 0));
+					const w = ease(Math.min(1, (t - till) / ms));
 					return { x: q.x + (dirX - q.x) * w, y: q.y + (dirY - q.y) * w };
 				};
 				// (The director's box-outs his no longer: his own, where he is -
@@ -3822,7 +3909,7 @@ export const spliceFloor = (
 					(a) =>
 						!(
 							a.t0 > R &&
-							a.t0 <= glassEnd &&
+							a.t0 <= settled &&
 							a.t0 < cutNext &&
 							(a.anim === "boxOut" || a.anim === "fight")
 						),
@@ -3876,8 +3963,13 @@ export const spliceFloor = (
 			);
 			dirTo(down);
 			const G = leg(down);
+			// (Off up the floor with it himself, on his own run from as he sets
+			// off, the same as the rest.)
+			const off =
+				shotA === undefined ? Infinity : offForOtherEnd(tr, shotA, rim, dirAt);
 			const ms = Math.min(
 				SETTLE_MOST,
+				Math.max(1, off - down),
 				Math.max(SETTLE, Math.hypot(G.x - dirX, G.y - dirY) * SETTLE_FT),
 			);
 			spotAt = (t: number): Pt => {
@@ -3925,6 +4017,31 @@ export const spliceFloor = (
 			};
 			glassEnd = Math.max(glassEnd, t3);
 		}
+		// (Off for the other end from wherever he was, no glass to go to: on
+		// from where he is in that run too, see leadsOf.)
+		let offGoing = Infinity;
+		let leadTill = glassEnd;
+		if (glassEnd === -Infinity && heldTill === undefined) {
+			offGoing = Math.max(R, offForOtherEnd(tr, shotA ?? R, rim, dirAt));
+			const leads =
+				offGoing < R + LEAD_FROM
+					? leadsOf(
+							offGoing,
+							p,
+							rim.x > COURT_W / 2 ? -1 : 1,
+							Math.min(touches[0] ?? Infinity, cutNext),
+							dirAt,
+						)
+					: undefined;
+			if (leads) {
+				const from = offGoing;
+				leadTill = from + leads.length * STEP;
+				spotAt = (t: number): Pt => {
+					dirTo(t < from ? t : t + (leads[Math.floor((t - from) / STEP)] ?? 0));
+					return { x: dirX, y: dirY };
+				};
+			}
+		}
 		// (None on past the picture's next cut, nor looking ahead past it.)
 		const end = Math.min(
 			cutNext - 1,
@@ -3932,7 +4049,7 @@ export const spliceFloor = (
 				heldTill === undefined
 					? R + CHASE_MOST
 					: Math.max(R + CHASE_MOST, heldTill + HELD_EASE + 500),
-				glassEnd + 500,
+				leadTill + 500,
 			),
 		);
 		const path: Pt[] = [];
@@ -4011,7 +4128,8 @@ export const spliceFloor = (
 					by = Math.min(by, lateBy(a.t0, spotAt(a.t0)));
 				}
 			}
-			react = Math.max(air, by);
+			// (Nor any later than he is off for the other end.)
+			react = Math.max(air, Math.min(by, offGoing));
 		}
 		// (To the glass: off as NBA men went, from the shot - the table has
 		// how they went on as they were in it, see glassDraws.)
@@ -4024,13 +4142,13 @@ export const spliceFloor = (
 			body: bodyAt(levels?.(pid, "spd"), levels?.(pid, "hgt")),
 			push: { ...a0 },
 			hold:
-				glassEnd > -Infinity && glassTill !== undefined
+				glassEnd > -Infinity && holdTill !== undefined
 					? Math.round(
-							((board?.glass && pid === board.r ? board.go : glassTill) - R) /
+							((board?.glass && pid === board.r ? board.go : holdTill) - R) /
 								STEP,
 						)
 					: -1,
-			glass: glassEnd,
+			glass: leadTill,
 			leave,
 			left: false,
 			v,
@@ -4435,13 +4553,7 @@ export const spliceFloor = (
 			R + Math.max(0, Math.ceil((shotA - BOX_FROM - R) / STEP)) * STEP,
 			R +
 				Math.floor(
-					(Math.min(
-						...theirs.map(([, g]) => g.till),
-						win.made ? shotA : glassTill,
-						cutNext - 1,
-					) -
-						R) /
-						STEP,
+					(Math.min(win.made ? shotA : glassTill, cutNext - 1) - R) / STEP,
 				) *
 					STEP,
 			STEP,
@@ -4456,7 +4568,7 @@ export const spliceFloor = (
 			if (!mine && !glassed.has(pid)) {
 				return;
 			}
-			const till = mine ? Math.min(t1, board!.go) : t1;
+			const till = Math.min(t1, mine ? board!.go : glassed.get(pid)!.till);
 			if (till - t0 >= (mine ? BOX_LEAST : 0)) {
 				const { tr } = chasers.get(pid)!;
 				tr.acts.push({ t0, t1: till, anim, look: { ...rim } });

@@ -18,10 +18,13 @@ import type { AnimName } from "../poses.ts";
 import { type CourtRatings, levelOf } from "../ratings.ts";
 import { type Body, quicknessOf } from "./body.ts";
 import { type Goal, type Mover, STEP_S, step } from "./movement.ts";
+import { getBackPace } from "../runOut.ts";
 import { runBackPace, transitionAim, transitionQ } from "../transitionD.ts";
 
 // Who a defender is guarding, from when to when (ms), as the planner has it.
-export type Guard = { t0: number; t1: number; man: number };
+// (On a trip off a ball won live, how quick a trip up the floor it is, 0 to
+// 1: see getBackPace.)
+export type Guard = { t0: number; t1: number; man: number; quick?: number };
 
 // What a defender is like at it, from his ratings.
 export type Defender = {
@@ -483,6 +486,8 @@ export type Guarding = {
 	// floor at it, as he sees them (see BACK_PUSH): how hard he gets back.
 	ahead?: number;
 	pushed?: boolean;
+	// (Off a ball won live, how quick a trip up the floor it is - see Guard.)
+	quick?: number;
 	// How long since the ball changed hands (s), as he sees it: up the floor,
 	// he waits on his man where NBA men were that long after (see
 	// transitionAim). Not given: long since.
@@ -704,7 +709,9 @@ export const decide = (
 			: transShare(Math.hypot(g.man.x - g.rim.x, g.man.y - g.rim.y));
 	const pace =
 		w > 0 && out > Math.hypot(to.x - g.rim.x, to.y - g.rim.y)
-			? runBackPace(1 - (d.back ?? MID), g.pushed === true, out, g.ahead!)
+			? g.quick === undefined
+				? runBackPace(1 - (d.back ?? MID), g.pushed === true, out, g.ahead!)
+				: getBackPace(out, g.quick, 1 - (d.back ?? MID))
 			: undefined;
 	const goal: Goal = g.planted
 		? { to, toV, effort: 1, face, most: PLANTED }
