@@ -1063,6 +1063,8 @@ describe("on through the catch", () => {
 
 	test("a continuous drive brakes across waypoints on either side of pickup", () => {
 		for (const [waypoint, arrival, pickup, extra] of [
+			// The final bounce returns exactly at the route marker.
+			[1750, 1830, 1750], [1700, 1830, 1700], [1500, 1830, 1500],
 			[1450, 1750, 1750], [1490, 1750, 1750], [1499, 1750, 1750],
 			[1500, 1750, 1750], [1550, 1750, 1750],
 			[1600, 1750, 1750], [1650, 1750, 1750],
@@ -1132,6 +1134,7 @@ describe("on through the catch", () => {
 			const drive = shooter.moves[0]!;
 			const brake = shooter.moves.find((m) => m.t0 === 1500)!;
 			const plant = shooter.moves.find((m) => m.t0 === 1700)!;
+			assert.isTrue(plant !== undefined);
 			const shape = runShape(
 				drive.from.x - drive.to.x,
 				drive.t1 / 1000,

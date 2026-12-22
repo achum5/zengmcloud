@@ -2418,8 +2418,8 @@ const planPullUp = (
 		gather.t0 < sample &&
 		(gather.t1 > sample || recentDrive);
 	// A continuous dribble may cross the braking window in two moves.
-	// A route waypoint can follow pickup while the same stride continues.
-	// Keep an explicit pickup join on its own path. The continuity and
+	// A route waypoint can coincide with pickup or follow it.
+	// Keep a steady pickup gather on its own path. The continuity and
 	// straight-line checks below still reject a plant or change of lane.
 	// With an early pickup the coast into the first sample is part of
 	// the same stride. Include it when looking back across route splits.
@@ -2427,7 +2427,7 @@ const planPullUp = (
 	const waypoint = recentDrive && gather.anim === "dribble" &&
 		previous?.anim === "dribble" && previous.t0 < start &&
 		gather.t0 >= start && gather.t1 <= off &&
-		(gather.t0 < pickup || (gather.t0 > pickup && !previous.steady)) &&
+		(gather.t0 < pickup || !previous.steady) &&
 		!gather.steady && gather.face === undefined && previous.face === undefined;
 	// Pickup at takeoff still leaves the entire live braking stride on
 	// the floor. Only a later pickup would require gathering in flight.
