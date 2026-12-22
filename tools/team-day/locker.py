@@ -743,24 +743,10 @@ elif not OLD:
             area(f"troffer{tx}{ty}", (cx, cy, CEIL - 0.06), (1.8, 3.8), 46.0, (0.95, 0.98, 1.0), (0, 0, 0))
 
     def stack_chair(run, s, u, idx):
-        """A folding chair out in front of the stall, as in the films: a
-        black frame of two hoops crossed, its seat and its back black
-        vinyl, stuffed."""
+        """A folding chair out in front of the stall, as in the films."""
         c = Vector(run.at(u, 0.0, 0.0, s))
         yaw = run.angle + rng.uniform(-0.3, 0.3)
-        R = Matrix.Rotation(yaw, 3, "Z")
-        P = lambda x, y, z: tuple(c + R @ Vector((x, y, z)))
-        # (The back's hoop, down to the front feet; the seat's, down to the
-        # back ones; a bar across each at the floor.)
-        for y in (-0.7, 0.7):
-            tube([P(0.82, y, 0.03), P(-0.52, y, 1.62), P(-0.72, y, 2.3), P(-0.86, y, 2.86), P(-0.89, y * 0.84, 3.05)], 0.045, "chairFrame", n=6)
-            tube([P(-0.88, y * 0.88, 0.03), P(0.5, y * 0.88, 1.42)], 0.045, "chairFrame", n=6)
-        tube([P(-0.89, -0.59, 3.05), P(-0.89, 0.59, 3.05)], 0.045, "chairFrame", n=6)
-        tube([P(0.72, -0.7, 0.15), P(0.72, 0.7, 0.15)], 0.03, "chairFrame", n=5)
-        tube([P(-0.76, -0.62, 0.15), P(-0.76, 0.62, 0.15)], 0.03, "chairFrame", n=5)
-        pad(P(0.02, 0, 1.49), (1.42, 1.3, 0.17), "chair", rot=R, r=0.2, puff=0.04, corner=4)
-        up = R @ Vector((-0.24, 0, 1))
-        pad(P(-0.72, 0, 2.55), (1.36, 0.92, 0.15), "chair", rot=facing(R @ Vector((1, 0, 0.24)), up), r=0.16, puff=0.05, corner=4, back=True)
+        folding_chair(c, yaw)
         SPOTS.append({"x": c.x, "y": c.y, "z": 1.6, "angle": yaw, "kind": "chair"})
 
     def away_stall(run, s, idx):
