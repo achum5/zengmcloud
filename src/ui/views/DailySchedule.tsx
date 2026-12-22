@@ -340,8 +340,8 @@ const DailySchedule = ({
 	// in it (none of userTids - in multi team mode, and in a cloud room every
 	// league mate's team), so the user games are what's left to play. Shown
 	// whenever today has one (a night of CPU games only too: then it plays
-	// them all), and only on the device in charge of simming - in the spot
-	// where every other device has Sim here (see SimHereButton).
+	// them all), and only on the device in charge of simming
+	// (every other device has Sim here: see SimHereButton).
 	const [simmingCpu, setSimmingCpu] = useState(false);
 	const simsHere = !mpSyncActive || !!mpSyncIsHost;
 	const isUserGame = (game: (typeof upcoming)[number]) =>
@@ -635,8 +635,9 @@ const DailySchedule = ({
 		"lh-two": upcoming.length > 0 || planned.length > 0 || isToday,
 	});
 	// The night's games by where they stand, each group under its name once
-	// there's more than one - tonight's first with the button to sim them (or,
-	// on a device not in charge of simming, to be: one or the other).
+	// there's more than one - tonight's first with the button to sim the CPU
+	// games. (Sim here is at the bottom of the page, out of the way of a stray
+	// tap.)
 	const groups = [
 		liveNow.length > 0 ? "Live" : undefined,
 		playable.length > 0 ? "Coming up" : undefined,
@@ -653,12 +654,7 @@ const DailySchedule = ({
 			{name === "Live" && liveNow.length > 1 ? (
 				<a href={helpers.leagueUrl(["live_game", "all"])}>Live Games</a>
 			) : null}
-			{tonight && name === groups[0] ? (
-				<>
-					{simCpuButton}
-					<SimHereButton className="btn btn-primary btn-sm" />
-				</>
-			) : null}
+			{tonight && name === groups[0] ? simCpuButton : null}
 		</div>
 	);
 
@@ -1072,13 +1068,9 @@ const DailySchedule = ({
 			    sim authority - an empty wrapper would leave a gap. */}
 			{/* (One or the other: Sim CPU games on the device in charge of
 			    simming, Sim here on the rest.) */}
-			{/* (Tonight's hub has them over its games.) */}
-			{tonight ? null : (
-				<>
-					{simCpuButton}
-					<SimHereButton className="btn btn-primary btn-sm mt-3" />
-				</>
-			)}
+			{/* (Tonight's hub has Sim CPU games over its games.) */}
+			{tonight ? null : simCpuButton}
+			<SimHereButton className="btn btn-primary btn-sm mt-3" />
 		</HubTeamsContext.Provider>
 	);
 };

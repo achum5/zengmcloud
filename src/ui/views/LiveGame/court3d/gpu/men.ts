@@ -82,7 +82,12 @@ import { LOOK } from "./look.ts";
 import type { Body } from "../poses.ts";
 import type { ShoeArt } from "../shoeArt.ts";
 import { STAFF_GARB, staffOpt } from "../staffWear.ts";
-import { STREET_BOTTOM_GARB, STREET_GARB, streetOpt } from "../streetWear.ts";
+import {
+	STREET_BOTTOM_GARB,
+	STREET_GARB,
+	STREET_INNER,
+	streetOpt,
+} from "../streetWear.ts";
 import {
 	build,
 	type Built,
@@ -1430,6 +1435,12 @@ const lodOf = (g: MenGl, wear: number, lod: number) => {
 // fingers' bones his hand's, here: a man that small, his fingers as one -
 // and his toes his foot's, his forearm's turned end his forearm's.)
 const UNLIKE = 2e-4;
+// (Nor a point of a jacket onto one of the shirt it is made as one cloth
+// with, or the other way, at any cost: the shirt between its two open sides
+// let go, the jacket closed over it in blocks. And off along their edge
+// before away from it, by how far in from it each is.)
+const INNER_ACROSS = 1;
+const INNER_EDGE = 0.002;
 const LIKE_BONE = MESH_BONES.map((name, b) =>
 	/^(thumb|index|middle|ring|little)\d[LR]$/.test(name)
 		? MESH_BONES.indexOf(`hand${name.slice(-1)}`)
@@ -1544,6 +1555,15 @@ function* coarserWith(
 		}
 	}
 	yield;
+	const layers = (i: number, j: number) => {
+		const garb = m.face[i * 4]! >> 3;
+		if (garb !== m.face[j * 4]! >> 3 || !STREET_INNER.garbs.includes(garb)) {
+			return 0;
+		}
+		const a = m.face[i * 4 + 3]! / 1e5 - STREET_INNER.at;
+		const b = m.face[j * 4 + 3]! / 1e5 - STREET_INNER.at;
+		return a < 0 === b < 0 ? INNER_EDGE * Math.abs(a - b) : INNER_ACROSS;
+	};
 	const unlike = (i: number, j: number) => {
 		let d = 0;
 		for (let b = 0; b < B; b++) {
@@ -1554,7 +1574,7 @@ function* coarserWith(
 			m.pitSide[i] === m.pitSide[j]
 				? m.pit[i]! - m.pit[j]!
 				: m.pit[i]! + m.pit[j]!;
-		return UNLIKE * (d * d + arm * arm + pit * pit);
+		return UNLIKE * (d * d + arm * arm + pit * pit) + layers(i, j);
 	};
 	const hands = smallerHands(m, rest);
 	yield;
@@ -2041,7 +2061,7 @@ const baseOf = (m: Mesh) => {
 };
 // Each point at rest (a man 1 foot tall), for its normal (once a mesh).
 const rests = new WeakMap<Mesh, Float32Array>();
-const restOf = (m: Mesh) => {
+export const restOf = (m: Mesh) => {
 	const had = rests.get(m);
 	if (had) {
 		return had;

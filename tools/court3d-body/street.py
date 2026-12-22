@@ -170,7 +170,7 @@ def solid(name, F, lo, shape, cut_f, faces, smooth=2, longest=None):
 CROTCH = 0.034
 BOTTOM = {
 	# ease, band, leg (along, round), hem (along), faces
-	"joggers": (0.0055, 0.004, ([0.0, 0.25, 0.51, 0.8, 0.93, 1.0], [0.062, 0.056, 0.047, 0.04, 0.035, 0.034]), 0.935, 2000),
+	"joggers": (0.0055, 0.004, ([0.0, 0.25, 0.51, 0.8, 0.93, 1.0], [0.06, 0.054, 0.044, 0.037, 0.0335, 0.033]), 0.935, 2000),
 	"jeans": (0.0042, 0.0035, ([0.0, 0.25, 0.51, 0.9, 1.1], [0.056, 0.05, 0.045, 0.043, 0.043]), 0.915, 1900),
 	"shorts": (0.006, 0.004, ([0.0, 0.2, 0.4, 0.5], [0.066, 0.064, 0.062, 0.062]), 0.37, 1300),
 }
@@ -227,11 +227,8 @@ def cuffed(p):
 
 # ---- tops: his trunk ---------------------------------------------------------------
 # (His trunk let out this much; hanging straight down off his chest - see
-# clothkit.chest_round - and from his waist on down over his hips and the waistband of
-# what he wears under it, to its hem.)
+# clothkit.chest_round - to lie on what he wears under it, down to its hem.)
 HANG_TOP = ck.HANG_TOP
-OVER_BAND = 0.007
-T_EASE = 0.0045
 
 
 _FAR = {}
@@ -267,52 +264,75 @@ def kit_shorts():
 	return B.tris[(B.wear == 2) & (garb[B.tris[:, 0]] == KIT_SHORTS)]
 
 
-# A TOP WORN OVER HIS UNIFORM LIES ON IT, one knit over another: as far
-# off his uniform's cloth as a layer of it - not stood off it as a street
-# top over a pair of joggers is (over their band and his seat, and the
-# gap for him sat down in them - see streetwear.py GAP), nor hung down to
-# it from his chest. Wherever it goes over his uniform's shorts it rests
-# on them, hanging straight down from the widest of them above (their
-# waistband over his hips): so far off them, KIT_LAYER (heights; about
-# 1/4 in on a 6-4 man), and fallen in to his own shape above their
-# waistband - from so far above it, KIT_EASE_UP. Every garment worn over
-# the uniform is made, hung and baked to this (see streetwear.py
-# KIT_LAYER, kit_hold).
-KIT_LAYER = 0.003
-KIT_EASE_UP = 0.025
-KIT_RINGS = np.arange(0.3, 0.62, 0.004)
+# A TOP LIES ON WHAT IT IS WORN OVER, one cloth over another: as far off it
+# as a layer of the top is thick (`lies`, heights: a shooting shirt's 0.003,
+# about 1/4 in on a 6-4 man), and moves with it (see streetwear.py
+# cloth_hold), so it needs no more room than that. Wherever it goes over the
+# shorts or the trousers under it, it rests on them, hanging straight down
+# from the widest of them above (their waistband over his hips), and is
+# fallen in to his own shape above their waistband - from so far above it,
+# EASE_UP. A top over his uniform lies on its shorts; street clothes on the
+# roomiest of the bottoms they are worn with, as those hang. (Stood off the
+# bottoms instead, 1 1/4 - 2 1/4 in of air all the way round so that his legs
+# never came through as he sat, every man in his street clothes was a third
+# wider at his hips than he is: 2026-12-22.)
+EASE_UP = 0.025
+RINGS = np.arange(0.3, 0.62, 0.004)
 
 
-def kit_rings():
-	"""How far out his uniform's shorts are each way (THS) at each height of
-	KIT_RINGS - and so far as what hangs straight down from the widest of
-	them above does (none where there are none of them that high)."""
-	if "R" not in _KIT:
-		P = B.P[np.unique(kit_shorts())]
-		R = np.zeros((len(KIT_RINGS), len(THS)))
-		for k, u in enumerate(KIT_RINGS):
-			keep = np.abs(P[:, 2] - u) <= 0.004
-			if keep.sum() >= 3:
-				R[k] = hull_round(hull2(P[keep][:, :2]), THS)
-		# (Hanging straight down: never in from what is above.)
-		for k in range(len(KIT_RINGS) - 2, -1, -1):
-			R[k] = np.maximum(R[k], R[k + 1])
-		top = int(np.nonzero(R.max(axis=1) > 0)[0].max())
-		_KIT.update(R=R, top=float(KIT_RINGS[top]))
-	return _KIT["R"], _KIT["top"]
+def rings_of(cloths):
+	"""How far out these cloths (points, faces) are each way (THS) at each
+	height of RINGS - and so far as what hangs straight down from the widest
+	of them above does (none where there are none of them that high) - and
+	the top of them."""
+	R = np.zeros((len(RINGS), len(THS)))
+	for k, u in enumerate(RINGS):
+		at = [ck.crossing(P, T, P[:, 2] - u)[:, :2] for P, T in cloths]
+		at = np.concatenate(at)
+		if len(at) >= 3:
+			R[k] = hull_round(hull2(at), THS)
+	# (Hanging straight down: never in from what is above.)
+	for k in range(len(RINGS) - 2, -1, -1):
+		R[k] = np.maximum(R[k], R[k + 1])
+	return R, float(RINGS[int(np.nonzero(R.max(axis=1) > 0)[0].max())])
 
 
-_KIT = {}
+_UNDER = {}
 
 
-def kit_under(X):
-	"""How far out his uniform's shorts are under each of X (round his
-	spine, at its height - hanging straight down from their widest above),
-	and the top of them."""
-	R, top = kit_rings()
-	u = np.clip(X[:, 2], KIT_RINGS[0], top)
-	k = np.clip(np.searchsorted(KIT_RINGS, u) - 1, 0, len(KIT_RINGS) - 2)
-	t = (u - KIT_RINGS[k]) / (KIT_RINGS[k + 1] - KIT_RINGS[k])
+def under_rings(over):
+	"""The rings of what a top is worn over: his uniform's shorts ("kit"),
+	or his street clothes' bottoms as they hang."""
+	if over not in _UNDER:
+		_UNDER[over] = rings_of([(B.P, kit_shorts())] if over == "kit" else [ck.mesh_of(built[b]) for b in BOTTOMS])
+	return _UNDER[over]
+
+
+def round_mesh(over, lo_u):
+	"""What a top is worn over as one round of it, from lo_u up: its points
+	and faces."""
+	R, top = under_rings(over)
+	ks = [k for k, u in enumerate(RINGS) if lo_u <= u <= top]
+	n = 72
+	way = np.linspace(-np.pi, np.pi, n, endpoint=False)
+	r = np.stack([np.interp(way, THS, R[k]) for k in ks])
+	V = np.stack([r * np.cos(way), r * np.sin(way), np.repeat(RINGS[ks][:, None], n, axis=1)], axis=-1).reshape(-1, 3)
+	T = []
+	for i in range(len(ks) - 1):
+		for j in range(n):
+			a, b = i * n + j, i * n + (j + 1) % n
+			T += [(a, b, b + n), (a, b + n, a + n)]
+	return V, np.array(T)
+
+
+def round_under(X, over):
+	"""How far out what a top is worn over is under each of X (round his
+	spine, at its height - hanging straight down from its widest above), and
+	the top of it."""
+	R, top = under_rings(over)
+	u = np.clip(X[:, 2], RINGS[0], top)
+	k = np.clip(np.searchsorted(RINGS, u) - 1, 0, len(RINGS) - 2)
+	t = (u - RINGS[k]) / (RINGS[k + 1] - RINGS[k])
 	a = (np.arctan2(X[:, 1], X[:, 0]) - THS[0]) / (THS[1] - THS[0])
 	j = np.clip(a.astype(int), 0, len(THS) - 2)
 	w = a - j
@@ -320,26 +340,28 @@ def kit_under(X):
 	return ring_at(k) * (1 - t) + ring_at(k + 1) * t, top
 
 
-def trunk_solid(X, ease, to, seat, taper=0.0, over=None):
+def trunk_solid(X, ease, to, lies, taper=0.0, over=None):
 	body = body_far(X) - ease
 	r = np.hypot(X[:, 0], X[:, 1])
 	u = X[:, 2]
 	Rc = ck.chest_round(B, u, np.arctan2(X[:, 1], X[:, 0])) + ease
 	down = np.clip((HANG_TOP - u) / (HANG_TOP - to), 0, 1)
 	R = Rc * (1 - taper * down)
-	if over == "kit":
-		# (Over his uniform: on its shorts - see KIT_LAYER.)
-		Rk, top = kit_under(X)
-		R = R + np.maximum(0, Rk + KIT_LAYER - R) * smooth01(top + KIT_EASE_UP, top, u)
-	else:
-		# (Out over his hips and seat, and over the waistband of what he
-		# wears under it - the roomiest's: see BOTTOM - let out to them all
-		# the way down from his chest: no ledge at his waist.)
-		Rh = round_at(ring(HIP_U - 0.01, HIP_U + 0.03), X) + seat
-		Rb = round_at(ring(BAND_U - 0.008, BAND_U + 0.008), X) + max(b[0] + b[1] for b in BOTTOM.values()) + OVER_BAND
-		R = R + np.maximum(0, np.maximum(Rh, Rb) - R) * smooth01(HANG_TOP, BAND_U - 0.01, u)
+	# (On what it is worn over: see EASE_UP.)
+	Ru, top = round_under(X, over)
+	R = R + np.maximum(0, Ru + lies - R) * smooth01(top + EASE_UP, top, u)
 	hang = ck.hung(r, R, u)
-	return smin(body, hang, 0.006)
+	# (Under the top of what it is worn over, only that: none of his skin,
+	# or its shape showed at the front of a T-shirt's hem, through whatever
+	# he had on.)
+	return smin(np.maximum(body, top - u), hang, 0.006)
+
+
+def resting(X, lies, over=None):
+	"""The solid of what a top is worn over, so much of the top round it:
+	none of the top - its hem gathered in - goes in under this."""
+	Ru, top = round_under(X, over)
+	return np.maximum(np.hypot(X[:, 0], X[:, 1]) - (Ru + lies), X[:, 2] - top)
 
 
 # (A sleeve begins this far down his arm: above it, his trunk let out is the
@@ -383,38 +405,62 @@ def crew_cut(V, at, tilt, reach):
 	return np.maximum(at - tilt * V[:, 0] - V[:, 2], rr - reach)
 
 
-# Each top: how far off him, its hem (heights up him), how far out over his
-# seat, its sleeves (round along his arm: 0 his shoulder, 1 his elbow, 2 his
-# wrist; and how far down), its hem and cuffs banded in (how tall, how much
-# in), its collar (crew_cut), faces.
+# A SLEEVE IS SO MUCH ROOMIER THAN HIS ARM: how far round a knit close to it
+# is all the way down (his upper arm, his elbow bending in it, his forearm, to
+# his wrist - along his arm: 0 his shoulder, 1 his elbow, 2 his wrist), and
+# each garment's so much more than that (`more`) - gathered, if it is, into
+# a cuff so far round. (Each cut on its own before, a T-shirt's was 24 in
+# round an arm of 14, a jean jacket's 27: twice a real one's, 2026-12-22.)
+CLOSE = (
+	[0.0, 0.15, 0.35, 0.6, 0.85, 1.0, 1.25, 1.5, 1.75, 1.9, 2.0],
+	[0.039, 0.0395, 0.0365, 0.0355, 0.031, 0.0305, 0.0318, 0.028, 0.0245, 0.0228, 0.022],
+)
+
+
+def long_sleeve(more=0.0, cuff=None):
+	at, r = CLOSE
+	r = [x + more for x in r]
+	if cuff:
+		# (As full to right over the cuff, and in at it.)
+		at, r = at[:-2] + [1.82, 1.9, 2.0], r[:-2] + [r[-3], cuff + 0.0015, cuff]
+	return (at, r)
+
+
+# Each top: how far off him, its hem (heights up him), how far off what it is
+# worn over (see EASE_UP), its sleeves (see CLOSE; and how far down), its hem
+# and cuffs banded in (how tall, how much in), drawn in so much of its round
+# from his chest down (taper), its collar (crew_cut), faces.
 TOP = {
 	"tee": dict(
-		ease=0.0072,
+		ease=0.0068,
 		hem=HIP_U - 0.024,
-		seat=0.0135,
-		sleeve=([0.0, 0.15, 0.3, 0.5, 0.7], [0.041, 0.044, 0.047, 0.048, 0.048]),
+		lies=0.004,
+		sleeve=([0.0, 0.15, 0.3, 0.5, 0.7], [0.0395, 0.0405, 0.0395, 0.039, 0.039]),
 		to=0.52,
 		band=None,
+		taper=0.05,
 		collar=(0.7275, 0.32, 0.062),
 		faces=1800,
 	),
 	"crew": dict(
-		ease=0.0095,
+		ease=0.0085,
 		hem=HIP_U + 0.004,
-		seat=0.0145,
-		sleeve=([0.0, 0.15, 0.4, 1.0, 1.5, 1.82, 1.9, 2.0], [0.043, 0.045, 0.045, 0.041, 0.036, 0.033, 0.027, 0.025]),
+		lies=0.005,
+		sleeve=long_sleeve(0.003, 0.0245),
 		to=1.95,
 		band=(0.017, 0.0034),
+		taper=0.04,
 		collar=(0.7315, 0.3, 0.06),
 		faces=2200,
 	),
 	"hoodie": dict(
-		ease=0.0125,
+		ease=0.0105,
 		hem=HIP_U - 0.006,
-		seat=0.0175,
-		sleeve=([0.0, 0.15, 0.4, 1.0, 1.5, 1.82, 1.9, 2.0], [0.046, 0.048, 0.048, 0.044, 0.039, 0.036, 0.028, 0.026]),
+		lies=0.006,
+		sleeve=long_sleeve(0.0045, 0.0255),
 		to=1.95,
 		band=(0.019, 0.004),
+		taper=0.04,
 		collar=None,
 		faces=2600,
 	),
@@ -429,64 +475,57 @@ def stand(back, front, r):
 
 
 CREW = (0.7275, 0.32)
-# Long sleeves: a jacket's, gathered into a cuff at his wrist (round as the
-# crew's, all of it so much roomier).
-LONG = [0.0, 0.15, 0.4, 1.0, 1.5, 1.82, 1.9, 2.0]
-
-
-def long_sleeve(more, cuff=(0.027, 0.025)):
-	return (LONG, [0.043 + more, 0.045 + more, 0.045 + more, 0.041 + more, 0.036 + more, 0.033 + more, cuff[0], cuff[1]])
-
-
 # Jackets (see the top of this): as the tops, and - quilt: rows so far apart
 # (heights), pinched in so deep between them; open: its front open (so wide
 # either side of his middle at his chest, and at its hem); sleeveless: its
 # armholes (so far out onto his arm from where it meets his trunk); inner:
-# what it is worn over, made with it (as a top); fuller: as it hangs (see
+# what it is worn over, made with it (as a top), the jacket never nearer
+# him than so far out over that (thick); fuller: as it hangs (see
 # below); cloth: how stiff (see clothkit.py hang); hung: "below" - only
 # what it is worn over below its hem hung as cloth, the jacket held as made
 # (stiff, and over what it is worn over: hung, its fronts and its hem
 # crumple against what is made under them).
 TOP.update(
 	track=dict(
-		ease=0.0085,
+		ease=0.0075,
 		hem=HIP_U + 0.002,
-		seat=0.0145,
-		sleeve=long_sleeve(0.0),
+		lies=0.0045,
+		sleeve=long_sleeve(0.003, 0.0245),
 		to=1.95,
 		band=(0.014, 0.003),
+		taper=0.05,
 		collar=stand(0.032, 0.024, 0.047),
 		faces=2300,
 	),
 	bomber=dict(
-		ease=0.016,
+		ease=0.0125,
 		hem=HIP_U + 0.016,
-		seat=0.017,
-		sleeve=long_sleeve(0.007, (0.029, 0.026)),
+		lies=0.006,
+		sleeve=long_sleeve(0.0065, 0.0255),
 		to=1.95,
 		band=(0.026, 0.009),
 		collar=stand(0.022, 0.018, 0.05),
 		faces=2600,
-		fuller=0.45,
+		fuller=0.35,
 	),
 	puffer=dict(
-		ease=0.024,
+		ease=0.018,
 		hem=HIP_U - 0.004,
-		seat=0.022,
-		sleeve=long_sleeve(0.015, (0.034, 0.03)),
+		lies=0.0105,
+		sleeve=long_sleeve(0.0115, 0.029),
 		to=1.95,
 		band=(0.012, 0.004),
 		collar=stand(0.04, 0.034, 0.056),
 		quilt=(0.05, 0.0055),
 		faces=3700,
-		fuller=0.12,
+		fuller=0.06,
 		cloth=dict(bend=8.0, mass=0.16),
 	),
 	varsity=dict(
-		ease=0.0135,
+		ease=0.011,
 		hem=HIP_U + 0.01,
-		seat=0.016,
-		sleeve=long_sleeve(0.005, (0.028, 0.026)),
+		lies=0.006,
+		sleeve=long_sleeve(0.0045, 0.0255),
 		to=1.95,
 		band=(0.024, 0.007),
 		collar=stand(0.02, 0.016, 0.048),
@@ -495,34 +534,37 @@ TOP.update(
 		cloth=dict(bend=4.0),
 	),
 	denim=dict(
-		ease=0.011,
+		ease=0.0095,
 		hem=HIP_U + 0.034,
-		seat=0.014,
-		sleeve=([0.0, 0.15, 0.4, 1.0, 1.5, 1.85, 2.0], [0.051, 0.054, 0.054, 0.048, 0.041, 0.032, 0.029]),
+		lies=0.007,
+		sleeve=long_sleeve(0.0045, 0.026),
 		to=1.93,
 		band=(0.016, 0.0015),
+		taper=0.05,
+		thick=0.003,
 		collar=stand(0.026, 0.0, 0.05),
 		open=dict(top=TOP_U - 0.04, hem=HIP_U + 0.034, w=(0.024, 0.05)),
-		inner=dict(TOP["tee"]),
+		inner=TOP["tee"],
 		faces=2900,
 		hung="below",
 		fuller=0.2,
 	),
 	vest=dict(
-		ease=0.022,
+		ease=0.0165,
 		hem=HIP_U + 0.0,
-		seat=0.021,
+		lies=0.0115,
 		sleeve=None,
 		to=0.0,
 		band=(0.012, 0.004),
+		thick=0.005,
 		collar=stand(0.04, 0.034, 0.054),
 		quilt=(0.05, 0.0055),
 		sleeveless=0.004,
 		inner=dict(
-			ease=0.0068,
+			ease=0.006,
 			hem=HIP_U - 0.02,
-			seat=0.013,
-			sleeve=long_sleeve(-0.003, (0.026, 0.024)),
+			lies=0.004,
+			sleeve=long_sleeve(0.001),
 			to=1.95,
 			band=None,
 			collar=CREW + (0.062,),
@@ -531,7 +573,7 @@ TOP.update(
 		# hem.)
 		longest=None,
 		faces=3300,
-		fuller=0.15,
+		fuller=0.08,
 		cloth=dict(bend=6.0, mass=0.14),
 	),
 )
@@ -545,11 +587,8 @@ TOP.update(
 TOP["shooter"] = dict(
 	ease=0.0046,
 	hem=HIP_U - 0.036,
-	seat=0.0115,
-	sleeve=(
-		[0.0, 0.15, 0.35, 0.6, 0.85, 1.0, 1.25, 1.5, 1.75, 1.9, 2.0],
-		[0.039, 0.0395, 0.0365, 0.0355, 0.031, 0.0305, 0.0318, 0.028, 0.0245, 0.0228, 0.022],
-	),
+	lies=0.003,
+	sleeve=long_sleeve(),
 	to=1.95,
 	band=None,
 	collar=(0.7335, 0.32, 0.058),
@@ -673,24 +712,52 @@ def slot_in(X, O):
 	return np.where(X[:, 0] > 0.0, g, -1.0)
 
 
-def armholes(X, F, out):
+# (Where his arm meets his trunk, as a sleeveless jacket is cut there: a
+# smooth line round it, not the edges of the faces of him that happen to
+# meet there - its armholes were torn along those. Found on a grid of its
+# own, this far apart, and evened out over so many of them.)
+ARMHOLE = dict(step=0.006, even=3, lo=(-0.14, -0.21, 0.5), hi=(0.14, 0.21, 0.76))
+_ARMHOLE = {}
+
+
+def armholes(X, out):
 	"""How far onto his arms from his trunk each of X is (heights; > 0 on
-	them) - found only near where F comes to nothing (elsewhere -1)."""
-	g = np.full(len(X), -1.0)
-	near = np.abs(F) < 0.03
-	arms = ck.tree_of(B, kinds("upperR", "upperL", "foreR", "foreL"))
-	trunk = ck.tree_of(B, kinds("torso", "neck"))
-	# (Unsigned: neither is closed - the sign of the far side of an open
-	# piece is whatever the nearest face's way out says.)
-	g[near] = np.abs(ck.signed(trunk, X[near])) - np.abs(ck.signed(arms, X[near])) - out
-	return g
+	them), past `out`."""
+	A = ARMHOLE
+	if not _ARMHOLE:
+		at = [np.arange(l, h, A["step"]) for l, h in zip(A["lo"], A["hi"])]
+		P = np.stack(np.meshgrid(*at, indexing="ij"), axis=-1).reshape(-1, 3)
+		arms = ck.tree_of(B, kinds("upperR", "upperL", "foreR", "foreL"))
+		trunk = ck.tree_of(B, kinds("torso", "neck"))
+		# (Unsigned: neither is closed - the sign of the far side of an open
+		# piece is whatever the nearest face's way out says.)
+		g = (np.abs(ck.signed(trunk, P)) - np.abs(ck.signed(arms, P))).reshape([len(x) for x in at])
+		for _ in range(A["even"]):
+			for k in range(3):
+				g = np.moveaxis(g, k, 0)
+				up = np.concatenate([g[:1], g, g[-1:]])
+				g = np.moveaxis((up[:-2] + 2 * up[1:-1] + up[2:]) / 4, 0, k)
+		_ARMHOLE.update(at=at, g=g)
+	at, g = _ARMHOLE["at"], _ARMHOLE["g"]
+	i0, t = [], []
+	for k in range(3):
+		x = np.clip((X[:, k] - at[k][0]) / A["step"], 0, len(at[k]) - 1.001)
+		i0.append(x.astype(int))
+		t.append(x - i0[-1])
+	got = np.zeros(len(X))
+	for c in range(8):
+		d = [(c >> k) & 1 for k in range(3)]
+		w = np.prod([t[k] if d[k] else 1 - t[k] for k in range(3)], axis=0)
+		got += w * g[i0[0] + d[0], i0[1] + d[1], i0[2] + d[2]]
+	return got - out
 
 
 def layer(X, S, name):
 	"""One layer of a top: the solid round him (less than none in it)."""
-	F = trunk_solid(X, S["ease"], S["hem"], S["seat"], S.get("taper", 0.0), S.get("over"))
+	F = trunk_solid(X, S["ease"], S["hem"], S["lies"], S.get("taper", 0.0), S.get("over"))
 	if S["band"]:
 		F = F + S["band"][1] * smooth01(S["hem"] + S["band"][0], S["hem"], X[:, 2])
+		F = smin(F, resting(X, S["lies"], S.get("over")), 0.004)
 	if S["sleeve"]:
 		lp, lr = S["sleeve"]
 		for side in "RL":
@@ -703,17 +770,31 @@ def layer(X, S, name):
 		F = F - hood_in(X)[1]
 	if S.get("quilt"):
 		F = F + quilt(X, *S["quilt"])
-	if S.get("sleeveless") is not None:
-		F = np.maximum(F, armholes(X, F, S["sleeveless"]))
 	return F
 
 
-def outer_of(X, S, name):
-	"""A jacket worn over another top made with it: the jacket alone,
-	ending at its hem, its front open."""
-	F = np.maximum(layer(X, S, name), S["hem"] - X[:, 2])
+def off_outer(X, S):
+	"""How far past the edges of a jacket worn over another top each of X is
+	(heights; less than none, that far in on the jacket): under its hem, in
+	its open front, out on his arm where it has no sleeves."""
+	g = S["hem"] - X[:, 2]
+	if S.get("open"):
+		g = np.maximum(g, slot_in(X, S["open"]))
+	if S.get("sleeveless") is not None:
+		g = np.maximum(g, armholes(X, S["sleeveless"]))
+	return g
+
+
+def outer_of(X, S, name, inner):
+	"""A jacket worn over another top made with it (`inner`): the jacket
+	alone, out over that all the way - the top under it nowhere through it -
+	and ending at its hem, its front open."""
+	F = np.minimum(layer(X, S, name), inner - S["thick"])
+	F = np.maximum(F, S["hem"] - X[:, 2])
 	if S.get("open"):
 		F = np.maximum(F, slot_in(X, S["open"]))
+	if S.get("sleeveless") is not None:
+		F = np.maximum(F, armholes(X, S["sleeveless"]))
 	return F
 
 
@@ -726,7 +807,8 @@ def top(name):
 	lo, shape, X = ck.grid((-0.2, -0.34, lo_u), (0.18, 0.34, hi_u), G)
 	print(name, "grid", shape, len(X), flush=True)
 	if I:
-		F = np.minimum(outer_of(X, S, name), layer(X, I, name + "Inner"))
+		inner = layer(X, I, name + "Inner")
+		F = np.minimum(outer_of(X, S, name, inner), inner)
 	else:
 		F = layer(X, S, name)
 	# (Its cuffs: its own sleeves', or what it is worn over's.)
@@ -761,14 +843,20 @@ def top(name):
 	return solid(name, F, lo, shape, cut_f, S["faces"], longest=S.get("longest", LONGEST))
 
 
+# (How far to either side of a jacket's edges `inner_mark` says how far from
+# them a point is.)
+MARK_TO = 0.05
+
+
 def inner_mark(name, V):
-	"""Of a jacket made with what it is worn over: each of V on that - nearer
-	its skin than the jacket's - or on the jacket: below -0.1 on it, over
-	-0.1 on the jacket, by how much nearer (so where -0.1 falls across a
-	face is where the one meets the other, not along its edges)."""
-	S = TOP[name]
-	nearer = np.abs(outer_of(V, S, name)) - np.abs(layer(V, S["inner"], name + "Inner"))
-	return -0.1 - 0.05 * np.clip(nearer * 400, -1, 1)
+	"""Of a jacket made with what it is worn over: each of V (as made) on
+	that - out past the jacket's edges, below -0.1 - or on the jacket, over
+	-0.1: by how far from the edge it is (heights). So where -0.1 falls
+	across a face is the jacket's own edge, straight, however big the face -
+	as a man further off is drawn with. (Told by which of the two each point
+	was nearer, the edge went round whichever points those were: torn along
+	it, and all over his front in a coarser body - Alex, 2026-12-22.)"""
+	return -0.1 - np.clip(off_outer(V, TOP[name]), -MARK_TO, MARK_TO)
 
 
 # ---- hung -------------------------------------------------------------------------
@@ -800,6 +888,12 @@ def hood_held(p):
 	return max(cowl, float(smooth01(-0.004, 0.01, g[0])))
 
 
+def garment_lies(S):
+	"""How far off what is under it a top lies (see EASE_UP): its inmost
+	layer."""
+	return min(L["lies"] for L in (S, S.get("inner") or S))
+
+
 made = {}
 built = {}
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -811,7 +905,7 @@ def want(name):
 
 
 for name in BOTTOMS:
-	if not want(name) and not (name == "joggers" and any(want(t) for t in TOPS)):
+	if not want(name) and not any(want(t) for t in TOPS):
 		continue
 	ob = bottom(name)
 	made[name] = ck.mesh_of(ob)[0]
@@ -823,7 +917,7 @@ for name in BOTTOMS:
 		# (Joggers fuller down his shin, stacked over their cuff; jeans a
 		# little over his shoes.)
 		fuller = {
-			"joggers": lambda p: 0.75 * smooth01(0.26, 0.12, p[2]),
+			"joggers": lambda p: 0.5 * smooth01(0.26, 0.12, p[2]),
 			"jeans": lambda p: 0.55 * smooth01(0.16, 0.08, p[2]),
 			"shorts": lambda p: 0.0,
 		}[name]
@@ -834,9 +928,11 @@ for name in BOTTOMS:
 	built[name] = ob
 
 if any(want(t) for t in TOPS):
-	# (What hangs over them rests on them as they hang - the roomiest's
-	# waistband, the joggers': on it, no further in.)
-	bottom_shell = ck.shell_of(built["joggers"], "bottomShell", 0.0, below=HIP_U - 0.05)
+	# (What hangs over them rests on them as they hang, a layer of it off
+	# them: one round of all of them, each the roomiest somewhere - on the
+	# joggers alone, a T-shirt was let out half an inch all round again to
+	# clear the shorts. Down to where the legs part.)
+	bottom_shell = ck.collider("bottomShell", *round_mesh(None, HIP_U - 0.05))
 
 for name in TOPS:
 	if not want(name):
@@ -845,12 +941,14 @@ for name in TOPS:
 	made[name] = ck.mesh_of(ob)[0]
 	if SIM:
 		S = TOP[name]
+		lies = garment_lies(S)
+		bottom_shell.collision.thickness_outer = max(0.0005, lies * ck.M - ck.CLOTH_GAP)
 		# (One worn over his uniform rests on its shorts as baked, not on
-		# the joggers - only while it hangs.)
+		# these - only while it hangs.)
 		kit_shell = None
 		if S.get("over") == "kit":
 			T = kit_shorts()
-			kit_shell = ck.collider("kitShell", B.P, T[B.P[T][:, :, 2].max(axis=1) >= HIP_U - 0.05], thick=KIT_LAYER * ck.M - ck.CLOTH_GAP)
+			kit_shell = ck.collider("kitShell", B.P, T[B.P[T][:, :, 2].max(axis=1) >= HIP_U - 0.05], thick=S["lies"] * ck.M - ck.CLOTH_GAP)
 			bottom_shell.collision.use = False
 		long_ = (S if S["sleeve"] else S["inner"])["to"] > 1
 		full = S.get("fuller", 0.22 if name == "tee" else 0.4)
@@ -926,6 +1024,11 @@ for name, ob in built.items():
 	garments[name] = dict(V=V, T=T, kind=kind, part=np.full(len(V), PART[name]), dist=dist, bface=bf, bary=bc, made=made[name])
 	if name == "hoodie":
 		garments[name]["hood"] = hood_mark(made[name])
+	if name in TOPS:
+		# (How far off what it is worn over - see streetwear.py.)
+		garments[name]["lies"] = np.array(garment_lies(TOP[name]))
+		# (And how round that is, each way at each height: see rings_of.)
+		garments[name]["under"] = under_rings(TOP[name].get("over"))[0]
 	if name in TOPS and TOP[name].get("over"):
 		# (Worn over his uniform: what of it to rest over - see streetwear.py.)
 		garments[name]["over"] = np.array(TOP[name]["over"])
@@ -937,6 +1040,7 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "street.blend"))
 np.savez(
 	os.path.join(OUT, "street.npz"),
 	names=np.array(list(garments)),
+	ringsAt=RINGS,
 	**{f"{g}_{k}": v for g, d in garments.items() for k, v in d.items()},
 )
 print("saved", OUT)

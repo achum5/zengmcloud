@@ -90,6 +90,7 @@ const KINDS: Partial<
 					exact: true,
 				}
 			: undefined,
+	autoPlaySchedule: () => ({ kind: "autoPlay" }),
 	draftHistory: ({ season }) =>
 		season !== undefined && /^\d+$/.test(season)
 			? { kind: "draft", season }

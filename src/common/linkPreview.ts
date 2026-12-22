@@ -1,3 +1,4 @@
+import type { AutoPlayPreviewData } from "./autoPlayPreview.ts";
 import type { LiveBox, NationalTag, Phase, View } from "./types.ts";
 
 // QUICK LOOKS AT WHAT A LINK OPENS (see ui/util/linkPreview.ts): what a link
@@ -27,7 +28,9 @@ export type LinkPreviewTarget =
 	// Two teams all time (rivalry/:team/:opp).
 	| { kind: "rivalry"; team: string; opp: string }
 	// A season's standings (standings/:season/:type).
-	| { kind: "standings"; season?: string; type?: string; conf?: string };
+	| { kind: "standings"; season?: string; type?: string; conf?: string }
+	// The header's auto play timer (auto_play_schedule).
+	| { kind: "autoPlay" };
 
 // How many of each side's men a game's card has.
 export const GAME_BOX_ROWS = 5;
@@ -371,6 +374,16 @@ export type LinkPreviewStandingsCard = {
 	>;
 };
 
+// AUTO PLAY AT A GLANCE: the days its schedule has to play, as its page has
+// them, and the games of the first still to tip (minutes after midnight ET),
+// atTip: simmed as they do. When it all happens is the timer's own to say
+// (ui/util/autoPlayTimer.ts).
+export type LinkPreviewAutoPlayCard = {
+	kind: "autoPlay";
+	preview: AutoPlayPreviewData;
+	games: (LinkPreviewScore & { tip: number; atTip: boolean })[];
+};
+
 export type LinkPreview =
 	| LinkPreviewGame
 	| LinkPreviewTeamCard
@@ -382,4 +395,5 @@ export type LinkPreview =
 	| LinkPreviewDayCard
 	| LinkPreviewSeriesCard
 	| LinkPreviewRivalryCard
-	| LinkPreviewStandingsCard;
+	| LinkPreviewStandingsCard
+	| LinkPreviewAutoPlayCard;
