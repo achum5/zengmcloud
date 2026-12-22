@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1797,
+		n: 1799,
 		date: "2026-12-22",
 		text: "3D games open much faster on phones. The picture comes up once the start of the game is built, about 6 seconds in instead of 30 on a recent iPhone, and the rest is built while you watch.",
+	},
+	{
+		n: 1798,
+		date: "2026-12-22",
+		text: "The Daily Schedule's current day now shows only that day's games: last night's scores and stories are off it and stay on last night's own page. Before the first final, the day opens with its games. Sim CPU games moved to the bottom of the page, where Sim here is on the other devices.",
+	},
+	{
+		n: 1797,
+		date: "2026-12-22",
+		text: "In 3D games there's no longer a black strip behind the fans courtside at the bottom of the picture. The front rows of the stands are there now, full of people, in every arena.",
 	},
 	{
 		n: 1796,
