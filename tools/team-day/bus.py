@@ -33,13 +33,15 @@ rng = random.Random(31)
 
 MATS = [
     # name, albedo, roughness, emission (color, strength) for the pictures
-    ("aisle", "#5d544b", 0.55, None),
+    ("aisle", "#75685a", 0.45, None),
+    ("aisleGap", "#2b2722", 0.8, None),
     ("floor", "#2a2c31", 0.95, None),
     ("lowerWall", "#3b4048", 0.95, None),
     ("wall", "#c6c6c3", 0.6, None),
     ("pillar", "#17191c", 0.5, None),
     ("window", "#dbe5ec", 0.1, ("#e8eef2", 3.0)),
-    ("rack", "#b4b6b8", 0.5, None),
+    ("rack", "#4b4f54", 0.5, None),
+    ("rackGrille", "#4b4f54", 0.5, None),
     ("rackLip", "#2a2d32", 0.45, None),
     ("led", "#ffffff", 0.4, ("#3f7dff", 5.0)),
     ("ceiling", "#d9d8d4", 0.75, None),
@@ -48,7 +50,9 @@ MATS = [
     ("readingLight", "#ffffff", 0.5, ("#fff4e0", 8.0)),
     ("shell", "#a2a7ac", 0.35, None),
     ("shellDark", "#5e6369", 0.4, None),
-    ("fabric", "#283c78", 0.95, None),
+    ("fabric", "#2b2d36", 0.95, None),
+    ("fabricBack", "#24262d", 0.95, None),
+    ("gray", "#9da3a9", 0.4, None),
     ("seatFrame", "#26282c", 0.5, None),
     ("buckle", "#c3262c", 0.4, None),
     ("metal", "#a6a9ad", 0.3, None),
@@ -64,8 +68,14 @@ MATS = [
     ("paper", "#ece9e1", 0.8, None),
     ("takeout", "#f1efea", 0.7, None),
     ("bag", "#1d2a3a", 0.7, None),
+    ("strap", "#3a4450", 0.7, None),
+    ("zip", "#9a9da2", 0.4, None),
 ]
 set_materials(MATS)
+ATLAS[:] = [256, 256]
+# (The seats' cloth, its pattern; a rack's grille.)
+CLOTH = slot("sheet", 0, 160, 240)
+GRILLE = slot("sheet", 1, 90, 120)
 
 
 # THE COACH'S SECTION: its right half, from the middle of the aisle up and
@@ -75,7 +85,7 @@ WALL_Y = 3.95
 WIN_Z0, WIN_Z1 = 2.05, 5.05
 RACK_Y = 2.55
 SECTION = [
-    ("aisle", [(0.0, 0.0), (0.72, 0.0)]),
+    ("aisleGap", [(0.0, 0.0), (0.72, 0.0)]),
     ("floor", [(0.72, 0.0), (WALL_Y - 0.15, 0.0)]),
     ("lowerWall", [(WALL_Y - 0.15, 0.0), (WALL_Y - 0.05, 0.9), (WALL_Y, 1.6), (WALL_Y, WIN_Z0)]),
     # (The windows' band, bay by bay - see bay().)
@@ -85,8 +95,8 @@ SECTION = [
     # ...the lip, its strip of light under it...
     ("rackLip", [(RACK_Y + 0.08, 5.58), (RACK_Y, 5.62), (RACK_Y - 0.02, 6.02)]),
     # ...and up over it to the ceiling.
-    ("rack", [(RACK_Y - 0.02, 6.02), (RACK_Y - 0.2, 6.12)]),
-    ("ceiling", [(RACK_Y - 0.2, 6.12), (1.9, 6.48), (1.0, 6.72), (0.35, 6.8)]),
+    ("rack", [(RACK_Y - 0.02, 6.02), (1.9, 6.48)]),
+    ("ceiling", [(1.9, 6.48), (1.0, 6.72), (0.35, 6.8)]),
     ("vent", [(0.35, 6.8), (0.0, 6.82)]),
 ]
 FRONT = 0.0
@@ -175,11 +185,11 @@ def racks(x0, x1):
         face([(x0, side * (RACK_Y + 0.03), 5.6), (x1, side * (RACK_Y + 0.03), 5.6), (x1, side * (RACK_Y + 0.11), 5.57), (x0, side * (RACK_Y + 0.11), 5.57)], "led", normal=(0, 0, -1))
         for r in range(ROWS):
             x = SEATS_FROM + PITCH * r
-            box((x - 0.2, side * 3.2, 5.5), (1.1, 1.0, 0.08), "psu", bevel=0.02, segments=1)
-            for k, v in enumerate((2.75, 3.6)):
-                ring((x - 0.35, side * v, 5.45), 0.0, 0.07, "readingLight", normal=(0, 0, -1))
-                ring((x + 0.05, side * v, 5.45), 0.05, 0.085, "vent", normal=(0, 0, -1))
-                ring((x + 0.05, side * v, 5.445), 0.0, 0.05, "black", normal=(0, 0, -1))
+            pad((x - 0.2, side * 3.2, 5.52), (1.25, 1.15, 0.08), "psu", r=0.12, puff=0.0)
+            for k, v in enumerate((2.85, 3.55)):
+                lathe((x - 0.42, side * v, 5.48), [(0.06, -0.032), (0.1, -0.03), (0.125, 0.0)], "seatFrame", n=10, caps=(False, False))
+                ring((x - 0.42, side * v, 5.443), 0.0, 0.06, "readingLight", normal=(0, 0, -1))
+                lathe((x + 0.02, side * v, 5.48), [(0.05, -0.05), (0.1, -0.035), (0.13, 0.0)], "black", n=10, caps=(True, False))
                 if (r * 2 + k + (side > 0)) % 5 == 1:
                     READING.append((x - 0.35, side * v, 5.4))
         # A seam between the racks' doors... (they have none: one long
@@ -187,6 +197,26 @@ def racks(x0, x1):
         for r in range(0, ROWS + 1, 2):
             x = SEATS_FROM + PITCH * r - 1.2
             box((x, side * (RACK_Y + 0.6), 5.8), (0.05, 1.2, 0.36), "rackLip")
+        # Along its slope, a grille to each row, a seam between; a rail along
+        # its lip to hold on by.
+        a, b = Vector((0, side * (RACK_Y - 0.03), 6.035)), Vector((0, side * 1.93, 6.455))
+        slope = b - a
+        nrm = Vector((0, -slope.z * side, 0)) + Vector((0, 0, -abs(slope.y)))
+        nrm.normalize()
+        for r in range(ROWS):
+            x = SEATS_FROM + PITCH * r
+            c = (a + b) / 2 + Vector((x, 0, 0)) + nrm * 0.02
+            panel(tuple(c), tuple(nrm), tuple(slope.normalized()), PITCH - 0.5, slope.length * 0.62, "rackGrille", GRILLE)
+            for e in (-1, 1):
+                box(tuple(c + Vector((e * (PITCH / 2 - 0.22), 0, 0))), (0.05, 0.03, slope.length * 0.7), "rackLip", rot=facing(nrm, tuple(slope)) @ Matrix.Rotation(math.pi / 2, 3, "X"))
+        tube([(x0 + 0.2, side * (RACK_Y - 0.09), 5.86), (x1 - 0.2, side * (RACK_Y - 0.09), 5.86)], 0.035, "metal", n=6)
+        # The small screens that fold down from it, every third row.
+        for r in (1, 4, 7):
+            x = SEATS_FROM + PITCH * r - 1.35
+            R = Matrix.Rotation(math.radians(12), 3, "Y")
+            box((x, side * 3.15, 5.1), (0.09, 1.05, 0.72), "black", rot=R, bevel=0.02, segments=1)
+            box((x + 0.052, side * 3.15, 5.1), (0.01, 0.92, 0.56), "screen", rot=R)
+            box((x, side * 3.15, 5.47), (0.12, 0.5, 0.12), "seatFrame")
 
 
 def ceiling_details(x0, x1):
@@ -221,14 +251,24 @@ def wall_across(x, mat, door=None, facing=1, thick=0.15):
         bmesh.ops.triangulate(bm, faces=[f], quad_method="BEAUTY", ngon_method="EAR_CLIP")
 
 
-# THE SEATS. A coach seat: a high back of grey vinyl round a panel of blue
-# patterned cloth, its headrest grey, its cushion the cloth with grey sides;
-# a red buckle at the back of the pan; an armrest on the aisle side; a grab
-# handle on its aisle corner; the back of it hard grey, a pocket and a fold
-# down footrest - in its own frame (u the way it faces, v across, z up, from
-# the middle of its pan on the floor).
+# THE SEATS, as the project's films from inside a team's coach have them
+# (team-day/refs/road-trip/bus-inside-*): a tall back drawn in at the
+# middle, its sides and its head thick grey leather, down its middle and
+# over its cushion a charcoal cloth with a pattern in it, sewn across in
+# rolls; its back the same cloth, a handle let into it; an armrest on the
+# aisle, a red buckle - in its own frame (u the way it faces, v across, z
+# up, from the middle of its pan on the floor).
 SEATS = []
 SEAT_W = 1.45
+
+
+def clothed(made, at):
+    """The cloth's picture on those of the faces that are cloth."""
+    for f in made:
+        if f.material_index == MAT_ID["fabric"]:
+            picture(f, CLOTH, lambda co: tuple(min(0.995, max(0.005, c)) for c in at(co)))
+
+
 
 
 def seat(x, y, kind="row", recline=14.0, aisle_side=1):
@@ -241,33 +281,48 @@ def seat(x, y, kind="row", recline=14.0, aisle_side=1):
     # The frame under it, on its rail.
     box(P(0.0, 0, 0.75), (1.1, 1.05, 1.2), "seatFrame", rot=R, bevel=0.04, segments=1)
     box(P(0.0, 0, 0.04), (1.3, 0.25, 0.08), "metal", rot=R)
-    # The cushion: cloth on top, grey vinyl round its sides.
-    box(P(0.08, 0, 1.45), (1.55, SEAT_W - 0.08, 0.36), "shell", rot=R, bevel=0.1, segments=3, mats={"top": "fabric"})
+    # The cushion: thick grey sides, the cloth between, its front rolled
+    # under.
+    W = SEAT_W / 2 - 0.03
+    across = [(-1.0, -0.14), (-0.97, -0.04), (-0.82, 0.03), (-0.66, 0.0), (-0.3, -0.015), (0.3, -0.015), (0.66, 0.0), (0.82, 0.03), (0.97, -0.04), (1.0, -0.14)]
+    along = [(-0.66, 1.63, -0.32), (-0.3, 1.63, -0.34), (0.0, 1.645, -0.355), (0.35, 1.65, -0.36), (0.62, 1.64, -0.33), (0.78, 1.59, -0.24), (0.85, 1.49, -0.09)]
+    made = seat_pan(P, W, along, across, "gray", mat_of=lambda k, i: "fabric" if 3 <= i <= 5 else "gray")
+    clothed(made, lambda co: ((R.inverted() @ (co - Vector((x, y, 0)))).y / SEAT_W + 0.5, 0.5 + (R.inverted() @ (co - Vector((x, y, 0)))).x / 3.2))
     tilt = R @ Matrix.Rotation(-math.radians(recline), 3, "Y")
+    base = Vector((x, y, 0)) + R @ Vector((-0.62, 0, 1.55))
 
     def B(u, v, z):
-        base = Vector((x, y, 0)) + R @ Vector((-0.62, 0, 1.55))
         return tuple(base + tilt @ Vector((u, v, z)))
 
-    # The back: its grey shell, the cloth panel on its face, the headrest.
-    box(B(-0.18, 0, 1.35), (0.36, SEAT_W, 2.9), "shell", rot=tilt, bevel=0.12, segments=3)
-    box(B(0.02, 0, 1.2), (0.06, SEAT_W - 0.36, 2.0), "fabric", rot=tilt, bevel=0.04, segments=2)
-    box(B(0.0, 0, 2.45), (0.14, SEAT_W - 0.3, 0.55), "shell", rot=tilt, bevel=0.06, segments=2)
-    # Its back: a darker grey, a net pocket, the footrest folded up.
-    box(B(-0.38, 0, 1.0), (0.05, SEAT_W - 0.3, 0.9), "shellDark", rot=tilt, bevel=0.02, segments=1)
-    box(B(-0.4, 0, 0.1), (0.04, SEAT_W - 0.5, 0.25), "black", rot=tilt)
-    # The grab handle on its aisle corner, and the buckle at the pan's back.
-    box(B(-0.15, aisle_side * (SEAT_W / 2 - 0.12), 2.98), (0.14, 0.22, 0.1), "seatFrame", rot=tilt, bevel=0.03, segments=1)
+    # The back: out at its sides, its rolls, its head's roll over the top.
+    face_ = [(-1.0, -0.12), (-0.97, 0.03), (-0.84, 0.1), (-0.66, 0.05), (-0.3, 0.0), (0.3, 0.0), (0.66, 0.05), (0.84, 0.1), (0.97, 0.03), (1.0, -0.12)]
+    rows = [(-0.02, -0.02, 0.97, 0.3, 1), (0.28, 0.035, 1.0, 0.32, 1), (0.56, 0.0, 1.0, 0.33, 1), (0.84, 0.04, 1.0, 0.33, 1), (1.12, 0.0, 1.0, 0.33, 1), (1.4, 0.025, 1.0, 0.32, 1), (1.68, -0.02, 0.99, 0.3, 1), (1.98, -0.02, 0.97, 0.27, 0.9), (2.1, 0.05, 0.96, 0.3, 0.45), (2.4, 0.1, 0.94, 0.34, 0.25), (2.66, 0.07, 0.9, 0.34, 0.2), (2.84, -0.03, 0.83, 0.26, 0.15), (2.92, -0.13, 0.72, 0.13, 0.1)]
+    def of(k, i):
+        if 3 <= i <= 5 and k < 7:
+            return "fabric"
+        return "fabricBack" if 9 <= i <= 12 and 0 < k < 9 and i in (10, 11) else "gray"
+
+    made = seat_back(B, W, rows, face_, "gray", mat_of=of)
+    T = tilt.inverted()
+    clothed(made, lambda co: ((T @ (co - base)).y / SEAT_W + 0.5, 1 - (T @ (co - base)).z / 2.1))
+    # (Its own back's handle, let into the cloth; the pocket's lip.)
+    box(B(-0.35, 0, 1.92), (0.04, 0.62, 0.17), "black", rot=tilt, bevel=0.015, segments=1)
+    tube([B(-0.35, -0.26, 1.96), B(-0.405, -0.2, 1.95), B(-0.405, 0.2, 1.95), B(-0.35, 0.26, 1.96)], 0.03, "seatFrame", n=5)
+    box(B(-0.385, 0, 0.72), (0.05, SEAT_W - 0.34, 0.07), "seatFrame", rot=tilt)
+    box(B(-0.37, 0, 0.36), (0.05, SEAT_W - 0.36, 0.7), "black", rot=tilt)
+    # The buckle at the pan's back.
     box(P(-0.48, -aisle_side * 0.25, 1.66), (0.12, 0.09, 0.04), "buckle", rot=R, bevel=0.01, segments=1)
     box(P(-0.48, aisle_side * 0.3, 1.66), (0.1, 0.07, 0.035), "metal", rot=R, bevel=0.008, segments=1)
     SEATS.append({"x": x, "y": y, "z": 1.63, "kind": kind})
 
 
 def armrest(x, y):
-    """An armrest between two seats or on the aisle: grey vinyl on a dark
-    arm (at the seat's back: its back is aft, +x)."""
-    box((x + 0.05, y, 1.95), (1.25, 0.2, 0.12), "shell", bevel=0.05, segments=2)
-    box((x + 0.4, y, 1.7), (0.18, 0.12, 0.4), "seatFrame")
+    """An armrest between two seats or on the aisle: grey leather round a
+    dark arm (at the seat's back: its back is aft, +x)."""
+    w, h = 0.1, 0.07
+    sec = [(-w, -h * 0.4), (-w, h * 0.5), (-w * 0.6, h), (w * 0.6, h), (w, h * 0.5), (w, -h * 0.4), (w * 0.6, -h), (-w * 0.6, -h)]
+    loft([[(x + u, y + a * k, 1.95 + drop + b * k) for a, b in sec] for u, drop, k in ((0.66, 0.0, 0.8), (0.55, 0.0, 1.0), (-0.45, 0.0, 1.0), (-0.58, -0.02, 0.9), (-0.64, -0.05, 0.5))], "gray")
+    box((x + 0.42, y, 1.66), (0.3, 0.09, 0.5), "seatFrame", bevel=0.02, segments=1)
 
 
 # THE FRONT: the driver's seat and his dash behind the windshield, the door's
@@ -326,7 +381,7 @@ def back(x):
 def left_on(x, y, what):
     # (The seat faces the front, -x: its back is at x + 0.62.)
     if what == "bag":
-        box((x + 0.15, y, 2.0), (0.55, 0.95, 0.75), "bag", bevel=0.16, segments=3)
+        duffel((x + 0.1, y, 1.62), math.pi / 2 + 0.1, "bag", "strap", size=(1.15, 0.72, 0.72))
     elif what == "takeout":
         box((x - 0.15, y, 1.76), (0.7, 0.7, 0.22), "takeout", bevel=0.04, segments=2)
     else:
@@ -335,6 +390,17 @@ def left_on(x, y, what):
 
 # THE COACH.
 shell(FRONT, BACK)
+# (Its aisle: boards, or a floor made to look like them.)
+for k in range(4):
+    x = FRONT + 5.0 - rng.uniform(0, 3.0)
+    while x < BACK - 0.02:
+        x2 = min(x + rng.uniform(2.6, 4.0), BACK - 0.02)
+        y0 = -0.72 + 0.36 * k
+        if x2 > 4.9:
+            face([(max(x, 0.2) + 0.006, y0 + 0.006, 0.012), (x2 - 0.006, y0 + 0.006, 0.012), (x2 - 0.006, y0 + 0.354, 0.012), (max(x, 0.2) + 0.006, y0 + 0.354, 0.012)], "aisle", normal=(0, 0, 1))
+        x = x2
+for s in (-1, 1):
+    box(((5.0 + BACK) / 2, s * 0.745, 0.02), (BACK - 5.0, 0.05, 0.05), "metal")
 def wall_strip(xa, xb, side):
     y = side * WALL_Y
     face([(xa, y, WIN_Z0), (xb, y, WIN_Z0), (xb, y, WIN_Z1), (xa, y, WIN_Z1)], "wall", toward=((xa + xb) / 2, 0.0, 3.4))

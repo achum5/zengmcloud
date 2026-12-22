@@ -166,7 +166,7 @@ export const gymDayOf = (kind: TeamDay["kind"]): GymDay =>
 
 // ---- its pictures -----------------------------------------------------------
 
-const FONT = `"Arial Narrow", "Roboto Condensed", sans-serif`;
+export const FONT = `"Arial Narrow", "Roboto Condensed", sans-serif`;
 // The scoreboard on the wall: nothing on it but a clock stopped and no
 // score, lit - or a game's (a scrimmage in it: see gymGame.ts).
 export type ScoreShown = {
@@ -205,17 +205,20 @@ export const paintScore = (
 	g.fillText(shown.period, s.x + s.w * 0.5, s.y + s.h * 0.82);
 };
 
-// Its name along the pads: its logo, and the name in letters spaced wide.
-const paintName = (
+// Its name along the pads: its logo, and the name in letters spaced wide
+// (with no ground, straight on the wall).
+export const paintName = (
 	g: PicPen,
 	s: { x: number; y: number; w: number; h: number },
 	team: ShootTeam,
 	logo: PicCanvas | undefined,
-	ground: string,
+	ground: string | undefined,
 	ink: string,
 ) => {
-	g.fillStyle = ground;
-	g.fillRect(s.x, s.y, s.w, s.h);
+	if (ground) {
+		g.fillStyle = ground;
+		g.fillRect(s.x, s.y, s.w, s.h);
+	}
 	const name = `${team.region ?? ""} ${team.name ?? ""}`.trim().toUpperCase();
 	if (!name) {
 		return;

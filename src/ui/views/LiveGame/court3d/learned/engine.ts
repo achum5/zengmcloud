@@ -86,6 +86,20 @@ import {
 	helpWho,
 } from "./helpRoom.ts";
 import {
+	IN_ARC,
+	IN_BAND,
+	IN_CAP,
+	IN_HELP,
+	IN_KEEP,
+	IN_W,
+	IN_X,
+	IN_Y,
+	inBy,
+	inHelp,
+	inRoom,
+	inRow,
+} from "./behindHelp.ts";
+import {
 	NEXT_BAND,
 	NEXT_KEEP,
 	NEXT_PACE,
@@ -2256,6 +2270,11 @@ export const playLearned = (
 	// (And each one's for taking the man the help left: rotate.ts.)
 	const rotRng = rngOf((seed ^ 0x2f6b1d93) >>> 0);
 	const rotU = Array.from({ length: 10 }, () => rotRng.normal());
+	// (And each mate's for how he goes in behind the help: behindHelp.ts.)
+	const behindRng = rngOf((seed ^ 0x1b873593) >>> 0);
+	const behindU = Array.from({ length: 10 }, () => behindRng.normal());
+	// (The row of its table his place was in as he last looked.)
+	const inWas = new Int32Array(10).fill(-1);
 	// (And each one's for how far out of his place off the ball he is:
 	// place.ts.)
 	const outRng = rngOf((seed ^ 0x4cf5ad43) >>> 0);
@@ -5676,6 +5695,19 @@ export const playLearned = (
 	// (The farthest out each keeps a man, ft.)
 	const spotKeepMax = Math.max(0, ...(cfg.spotKeep?.[kind] ?? []));
 	const catchKeepMax = Math.max(0, ...(cfg.catchKeep ?? []));
+	// (The row of behindHelp.ts's table a mate is in at tenth t: -1 none.)
+	const inNow = new Int32Array(10).fill(-1);
+	const inRowOf = (t: number, i: number): number => {
+		if (holder < 0 || i === holder) {
+			return -1;
+		}
+		const r = rimFrom(t, holder);
+		return inRow(
+			manApart(t, S.MU[t * 10 + i]!, holder),
+			r,
+			(rimFrom(t - 2, holder) - r) / 0.2,
+		);
+	};
 	for (let t = t0; t < T; t++) {
 		// The ball.
 		if (flight && t >= flight.c) {
@@ -5941,8 +5973,13 @@ export const playLearned = (
 			t >= scrNext.at - 10;
 		// Who decides now: the offense every 0.4 s, the defense every 0.2 s,
 		// each on his own beat (all ten at the start, none left standing).
+		// (And a mate off the ball at once when his defender goes to the man
+		// with it, or the ball starts in - behindHelp.ts - not up to 0.3 s
+		// after. Within IN_ARC of the rim: a look costs as much as any, and one
+		// farther out is a while from it anyway.)
 		const due: number[] = [];
 		for (let i = 0; i < 10; i++) {
+			inNow[i] = off[i] ? inRowOf(t, i) : -1;
 			const per =
 				(i === holder || toSet(i, t)) && cfg.hper
 					? cfg.hper
@@ -5952,7 +5989,19 @@ export const playLearned = (
 			if (t === t0 || (t - t0 + i) % per === 0) {
 				due.push(i);
 				halfway[i] = per === CONT_HALF && upto[i]! - t === CONT_HALF ? 1 : 0;
+			} else if (
+				inNow[i]! >= 0 &&
+				(inWas[i]! < 0 || inHelp(inNow[i]!) < inHelp(inWas[i]!)) &&
+				upto[i]! - t >= 2 &&
+				rimFrom(t, i) < IN_ARC &&
+				(cfg.behindW ?? IN_W) > 0
+			) {
+				due.push(i);
+				halfway[i] = 0;
+			} else {
+				continue;
 			}
+			inWas[i] = inNow[i]!;
 		}
 		// (Halfway through the move he chose, CONT_HALF tenths of it to go:
 		// the man looking every 0.2 s - see CONT_SIG.)
@@ -6888,16 +6937,74 @@ export const playLearned = (
 					}
 				}
 			}
+			const scr =
+				(scrNext && scrNext.s === i) ||
+				(scrHeld && scrHeld.s === i) ||
+				(setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!);
+			let hfOn = false;
+			let hfX = 0;
+			let hfY = 0;
+			let hfR = 0;
+			// IN BEHIND THE HELP (behindHelp.ts): his own defender gone to the
+			// man with it, or the ball driven in, he is as much nearer the spot
+			// beside the rim 0.4 s on as NBA mates in his place were.
+			const inW = cfg.behindW ?? IN_W;
+			// (Where the action plan has him goes by the board once his man
+			// has left him for the ball: he goes in, as they did.)
+			const helped = inNow[i]! >= 0 && inHelp(inNow[i]!) < IN_HELP.length;
+			const planned = WPA[i]! <= t && t < WPD[i]!;
+			let wayOff = false;
+			if (
+				cH === 0 &&
+				inW > 0 &&
+				inNow[i]! >= 0 &&
+				!goal &&
+				sdi === 0 &&
+				!(offOf[i] && offRuns) &&
+				(!planned || helped) &&
+				!scr
+			) {
+				wayOff = planned;
+				const row = inNow[i]!;
+				behindU[i] =
+					IN_KEEP * behindU[i]! +
+					Math.sqrt(1 - IN_KEEP * IN_KEEP) * behindRng.normal();
+				const u = normalCdf(behindU[i]!);
+				// (To the spot beside the rim, on the side he is on.)
+				cX = RIM_X + IN_X;
+				cY = RIM_Y + (y0 >= RIM_Y ? IN_Y : -IN_Y);
+				const r = Math.hypot(x0 - cX, y0 - cY);
+				cH = AHEAD;
+				cW = inW;
+				// (How fast he is going in at it already.)
+				const was = Math.max(0, t - 2) * 10 + i;
+				const v =
+					(Math.hypot(gen[was * 2]! - cX, gen[was * 2 + 1]! - cY) - r) / 0.2;
+				cA = r + inBy(row, r, v, u - IN_BAND);
+				cB = r + inBy(row, r, v, u + IN_BAND);
+				// (And he keeps the room off the man with it that NBA mates cutting
+				// in did, letting him come: inRoom.)
+				const d = Math.hypot(
+					x0 - gen[(t * 10 + holder) * 2]!,
+					y0 - gen[(t * 10 + holder) * 2 + 1]!,
+				);
+				const keepU = cfg.closeKeep ?? CLOSE_KEEP;
+				mateU[i] =
+					keepU * mateU[i]! + Math.sqrt(1 - keepU * keepU) * mateRng.normal();
+				hfOn = true;
+				hfX = wayAt(holder, t + AHEAD, 0);
+				hfY = wayAt(holder, t + AHEAD, 1);
+				hfR = Math.min(
+					IN_CAP,
+					Math.max(0, d + inRoom(row, rimFrom(t, i), d, normalCdf(mateU[i]!))),
+				);
+			}
 			// ROOM FOR THE MAN WITH IT (mateRoom.ts): a mate off the ball no
 			// nearer him - or the man a pass is flying to - 0.4 s on than his
 			// own share of NBA mates who stood as far from him were. Not one in
 			// a screen; one with a catch or his shot to get to still gets there.
 			const mtW = cfg.mateW ?? MATE_W;
 			const mx = holder >= 0 ? holder : flight ? flight.to : -1;
-			const scr =
-				(scrNext && scrNext.s === i) ||
-				(scrHeld && scrHeld.s === i) ||
-				(setFrom[i]! >= 0 && setFrom[i]! <= t && t < setTo[i]!);
 			if (cH === 0 && mtW > 0 && off[i] && mx >= 0 && i !== mx && !scr) {
 				const hx = gen[(t * 10 + mx) * 2]!;
 				const hy = gen[(t * 10 + mx) * 2 + 1]!;
@@ -7044,10 +7151,6 @@ export const playLearned = (
 			// is still, on the move or coming in - till he goes up in close.
 			// (One rotating too: at the man left open, that far off the ball.)
 			const hpW = cfg.helpW ?? HELP_W;
-			let hfOn = false;
-			let hfX = 0;
-			let hfY = 0;
-			let hfR = 0;
 			if (
 				(cH === 0 || rotating) &&
 				hpW > 0 &&
@@ -7661,9 +7764,11 @@ export const playLearned = (
 				}
 			}
 			// (A MATE'S MAN RUN INTO HIM, offScreen.ts: off the ball and no
-			// screen's yet, he slows for it as NBA men did.)
+			// screen's yet, he slows for it as NBA men did - but his own man
+			// gone to help, he goes in behind him: behindHelp.ts.)
 			if (
 				off[i] &&
+				!helped &&
 				!usOn &&
 				sdi === 0 &&
 				holder >= 0 &&
@@ -7779,7 +7884,7 @@ export const playLearned = (
 				hfX,
 				hfY,
 				hfR,
-				hpW,
+				hpW: off[i] ? inW : hpW,
 				plOn,
 				plX,
 				plY,
@@ -7875,7 +7980,7 @@ export const playLearned = (
 				wkW,
 				// (Not a man in a coverage: his place is there.)
 				wpN:
-					cvK < 0 && WPA[i]! <= t && t < WPD[i]!
+					cvK < 0 && !wayOff && WPA[i]! <= t && t < WPD[i]!
 						? Math.min(AHEAD, WPD[i]! - t)
 						: 0,
 				wpLeft:
