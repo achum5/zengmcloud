@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1763,
+		date: "2026-12-22",
+		text: "Games live on the league's clock are now built in 3D while you're on any other page, your own team's first. Tap one that's ready and there's nothing left to build, so it opens far sooner, most of all on phones. And no live game sits waiting anymore once its 3D is ready.",
+	},
+	{
 		n: 1762,
 		date: "2026-12-22",
 		text: "3D ball handlers run one way and whip straight back far less often, close to how often real ones do. They ease off after coming off a screen and curve toward their shot sooner. Defenders double back less too.",

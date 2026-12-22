@@ -2033,15 +2033,32 @@ const useBuiltFirst = (
 	);
 	useEffect(() => {
 		const why = wanted();
-		if (!why || !p.events) {
+		const ac = new AbortController();
+		const input = p.events
+			? courtInputOf(p.events, p.boxScore, gender)
+			: undefined;
+		// (On the league's clock, and some of it built already - see ahead.ts:
+		// in on it that much sooner.)
+		const found = async () => {
+			const left =
+				join && input
+					? await leftToBuild(input, join.on(roomNow())).catch(() => 1)
+					: 1;
+			if (!ac.signal.aborted) {
+				join?.found(left);
+			}
+			return left;
+		};
+		if (!why || !input) {
 			setSt({ gid });
-			return;
+			void found().then(stagingWantsMore);
+			return () => {
+				ac.abort();
+			};
 		}
 		setSt({ gid, at: 0 });
-		const ac = new AbortController();
 		const up = courtUp(gid);
-		const parts = partsOf(p.events);
-		const input = courtInputOf(p.events, p.boxScore, gender);
+		const parts = partsOf(input.events);
 		let unwatch = () => {};
 		const begin = (left: number) => {
 			if (ac.signal.aborted) {
@@ -2107,15 +2124,8 @@ const useBuiltFirst = (
 			});
 		};
 		fresh.current = true;
-		// (On the league's clock, and some of it built already - see ahead.ts:
-		// in on it that much sooner.)
 		if (join) {
-			void leftToBuild(input, join.on(roomNow()))
-				.catch(() => 1)
-				.then((left) => {
-					join.left = left;
-					begin(left);
-				});
+			void found().then(begin);
 		} else {
 			begin(1);
 		}

@@ -62,6 +62,8 @@ export type ClockJoin = {
 	// takes. (Built before its page came up, or before its picture does - see
 	// ahead.ts, buildFirst.ts: in on it where the clock is.)
 	left: number;
+	// As it was found to be, before any of it was asked for here: aimed anew.
+	found: (left: number) => void;
 };
 export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 	const lines = clockGameLines(game, events);
@@ -91,6 +93,13 @@ export const makeClockJoin = (game: ClockGame, events: any[]): ClockJoin => {
 		}
 		return aim;
 	};
-	const whole: ClockJoin = Object.assign(join, { on, left: 1 });
+	const whole: ClockJoin = Object.assign(join, {
+		on,
+		left: 1,
+		found: (left: number) => {
+			whole.left = left;
+			aim = undefined;
+		},
+	});
 	return whole;
 };
