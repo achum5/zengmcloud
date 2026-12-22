@@ -239,6 +239,17 @@ const forEach = async <MyStore extends Store>(
 		? await query.cacheByKey()
 		: await store.getAllByKey();
 
+	// The cache's rows that leave it once they're saved (heldTillSaved in Cache.ts), as it has them now: by the time the database has been read, one it didn't have yet may be gone from the cache too.
+	const heldNow = new Map<Key, Row<MyStore>>();
+	const { heldTillSaved } = storeInfos[storeName];
+	if (heldTillSaved) {
+		for (const row of Object.values<any>(cacheByKey)) {
+			if (heldTillSaved(row[pk])) {
+				heldNow.set(row[pk], row);
+			}
+		}
+	}
+
 	const addFromDb = (row: any) => {
 		const key: Key = row[pk];
 		if (seen.has(key)) {
@@ -250,7 +261,7 @@ const forEach = async <MyStore extends Store>(
 			return;
 		}
 
-		add(cacheByKey[key] ?? row);
+		add(cacheByKey[key] ?? heldNow.get(key) ?? row);
 	};
 
 	if (fromDb) {
@@ -271,6 +282,11 @@ const forEach = async <MyStore extends Store>(
 		const key: Key = row[pk];
 		if (!seen.has(key)) {
 			seen.add(key);
+			add(row);
+		}
+	}
+	for (const [key, row] of heldNow) {
+		if (!seen.has(key) && !store.hasPendingDelete(key)) {
 			add(row);
 		}
 	}

@@ -11,7 +11,8 @@ import { logLine } from "./runLog.ts";
 // other: first the part the page is on, nothing of the 3D on the page (see
 // Court3D's useBuiltFirst, stageCourt.ts stageFirst); then the picture made
 // ready, no builder up; then the rest of the game, one builder beside the
-// picture, its men's heads with depth waiting till it is done (faces.ts).
+// picture, its men's heads with depth waiting till it is done (detail.ts
+// headsHeldNow).
 //
 // (The whole game was built first from 2026-12-20 to 12-22, the builder
 // then 300-400 MB of the tab: half a minute and more from the tap to the

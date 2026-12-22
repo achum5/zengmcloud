@@ -813,7 +813,9 @@ export const offLine = (
 		return Infinity;
 	}
 	const k = Math.min(1, tt);
-	return Math.hypot(x - ax - ux * k, y - ay - uy * k);
+	const dx = x - ax - ux * k;
+	const dy = y - ay - uy * k;
+	return Math.sqrt(dx * dx + dy * dy);
 };
 
 // LINE_TAB[r][g][v][q]: rim class r, the nearest man g ft off the line (g
