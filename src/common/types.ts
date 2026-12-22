@@ -27,6 +27,8 @@ import type {
 } from "./college.ts";
 import type { GameFlow } from "./gameFlow.ts";
 import type { HomeCity } from "./teamLocation.ts";
+import type { CourtLineName } from "./courtInks.ts";
+import type { CourtArt, CourtLettering } from "./courtArt.ts";
 import * as z from "zod";
 import {
 	realCourtSchema,
@@ -4645,9 +4647,25 @@ export type CourtStyle = {
 	// The floor picture has its own lines: the game draws none over it.
 	floorLines?: "picture";
 	floor?: string; // hardwood tone (hex)
-	floorPattern?: "hardwood" | "parquet" | "diagonal" | "chevron" | "solid";
+	floorPattern?:
+		| "hardwood"
+		| "parquet"
+		| "herringbone"
+		| "diagonal"
+		| "chevron"
+		| "solid";
 	lines?: string; // court line color (hex)
+	// Lines a color of their own (hex) - see courtInks.ts.
+	lineColors?: Partial<Record<CourtLineName, string>>;
+	// The sides of the old 12 ft lane painted inside the 16 ft one.
+	innerLane?: boolean;
 	paint?: string; // painted key fill (hex); "" / undefined = no paint fill
+	// The lane either side of the old 12 ft one (hex): a key in two tones.
+	paintOuter?: string;
+	// The free throw circle filled in (hex): its half inside the lane, and
+	// the half out past the line.
+	paintCircle?: string;
+	paintTop?: string;
 	// A band of color just inside the lane lines (hex), on the paint or the
 	// wood.
 	paintTrim?: string;
@@ -4658,17 +4676,32 @@ export type CourtStyle = {
 	centerCircle?: string;
 	apron?: string; // sideline/baseline rail color (hex); default team color 0
 	apronText?: string; // rail team-name text color (hex); default team color 1
+	// The apron left as wood, this stain (hex), not painted.
+	apronFloor?: string;
+	// A stripe round the court, between it and the apron (hex).
+	border?: string;
 	// What the rails say - both of them, or the first, and the other the
 	// second (the city at one end, say, the name at the other). Default the
 	// team name.
 	railText?: string;
 	railText2?: string;
 	// The floor's lettering - the rails, the center-court and bench text:
-	// bold block capitals (the default), a serif, or a slanted italic.
-	lettering?: "block" | "serif" | "italic";
+	// bold block capitals (the default), or another (see COURT_LETTERING).
+	lettering?: CourtLettering;
+	// The rails' lettering as big as an NBA floor's: each rail's words on the
+	// near half of its baseline, clear of the basket ("near"), or both rails'
+	// words on each, one either side of the basket ("large").
+	railSize?: "near" | "large";
+	// Words along the near sideline's apron.
+	sideText?: string;
+	// What is stained into the wood and painted on the lane and the apron
+	// (see courtArt.ts), the first of it at the bottom.
+	art?: CourtArt[];
 	logoURL?: string; // center-court logo; default the team's imgURL
 	trophyURL?: string; // finals center-court trophy; default the league default
 	secondaryLogoURL?: string; // secondary logo shown in each half-court
+	// Turned round center court, not mirrored across it (see CourtPair).
+	secondaryPair?: "diagonal";
 	sidelineImageURL?: string; // image stretched lengthwise along each sideline
 	// Deep-customization slots, so a court can match a real arena floor (quarter-
 	// court logos, baseline branding, bench sponsor text, center-court script):

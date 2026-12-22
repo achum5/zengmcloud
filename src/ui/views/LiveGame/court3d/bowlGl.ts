@@ -166,6 +166,8 @@ const EMIT: Partial<Record<BowlMaterial, [number, number, number, number]>> = {
 	portal: [1, 0.82, 0.62, 0.8],
 	tv: [0.35, 0.45, 0.6, 0.45],
 	exitSign: [1, 0.05, 0.03, 2.2],
+	glowWarm: [1, 0.24, 0.04, 1.6],
+	glowCool: [0.06, 0.2, 1, 1.6],
 };
 // The glass: mostly see-through, a little of the room's light on it.
 const GLASS: Partial<Record<BowlMaterial, number>> = { glass: 0.12, rail: 0.2 };
@@ -2203,12 +2205,13 @@ const bannersOn = (c: Works): BannersOn | null | undefined => {
 // (see hangBanners) - each facing the floor.
 const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 	const z = a.catwalk + 10;
+	const back = a.bannersBack || a.balcony + 18;
 	const midY = (a.y0 + a.y1) / 2;
 	const along = Math.max(30, (a.y1 - a.y0) * 0.7);
 	return [
 		{
 			x: COURT_W / 2,
-			y: a.y0 - a.balcony - 18,
+			y: a.y0 - back,
 			z,
 			dx: 1,
 			dy: 0,
@@ -2216,7 +2219,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 			yaw: 0,
 		},
 		{
-			x: a.x0 - a.balcony - 18,
+			x: a.x0 - back,
 			y: midY,
 			z,
 			dx: 0,
@@ -2225,7 +2228,7 @@ const bannerRuns = (a: BowlAnchors): BannerRun[] => {
 			yaw: -Math.PI / 2,
 		},
 		{
-			x: a.x1 + a.balcony + 18,
+			x: a.x1 + back,
 			y: midY,
 			z,
 			dx: 0,
@@ -2499,6 +2502,7 @@ const rowsLit = (
 	rows: Pick<RowsLight, "from" | "to"> | undefined,
 ) => {
 	gl.uniform4fv(prog.u("uDim"), rowDim(bowl.anchors));
+	gl.uniform1f(prog.u("uDimSide"), bowl.anchors.sideRound);
 	gl.uniform2f(prog.u("uDimOver"), rows?.from ?? 1e5, rows?.to ?? 2e5);
 };
 

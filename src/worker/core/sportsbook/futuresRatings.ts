@@ -6,7 +6,7 @@ import {
 	getActualPlayThroughInjuries,
 	getPlayThroughLimits,
 } from "../game/loadTeams.ts";
-import type { PlayThroughPlan } from "../../../common/types.ts";
+import type { LiveShown, PlayThroughPlan } from "../../../common/types.ts";
 import { rosterAtTipoff } from "../team/rosterAtTipoff.ts";
 import {
 	BASKETBALL_PLAYOFF_OVR_SLOPE,
@@ -56,6 +56,7 @@ export const getLinesModelRatings = async ({
 	spreadBiases,
 	playoffEdges,
 	lengthFactor,
+	liveShown,
 }: {
 	teams: {
 		tid: number;
@@ -63,6 +64,8 @@ export const getLinesModelRatings = async ({
 		playThroughPlan?: PlayThroughPlan;
 	}[];
 	season: number;
+	// Games still being played live left out: nobody hurt in one yet.
+	liveShown?: LiveShown;
 	daysLeft: number;
 	inPlayoffs: boolean;
 	spreadBiases: Map<number, SpreadBiasEntry>;
@@ -83,9 +86,10 @@ export const getLinesModelRatings = async ({
 	const regular = new Map<number, Strength>();
 	const playoff = new Map<number, Strength>();
 	for (const t of teams) {
+		const roster = await idb.cache.players.indexGetAll("playersByTid", t.tid);
 		const raw = await rosterAtTipoff(
 			t.tid,
-			await idb.cache.players.indexGetAll("playersByTid", t.tid),
+			liveShown ? roster.map((p) => liveShown.player(p)) : roster,
 		);
 		const formatted = (await player.formatAll(raw, {
 			// (pid: the smart CPU's play-through calls are by player.)

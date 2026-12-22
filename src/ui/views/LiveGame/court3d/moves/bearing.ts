@@ -1,0 +1,253 @@
+// HOW A MAN CARRIES HIMSELF AS HE GOES, LEARNED OFF GAME FILM. One small net,
+// every number in it fitted to NBA men running, cutting, sliding, stopping
+// and giving ground in broadcast film (100 of them, nine minutes; only the
+// fitted numbers are here, bearingNet.ts - never film). Told how he goes -
+// his path a quarter second either side of now, which way he turns, where
+// each foot is, was and will be and how far through its step, how low he is -
+// it says how the rest of him is: how his hips and shoulders turn, how he
+// leans, how high his hips ride, what his arms do, how a leg swings through.
+// The same net for every pace and way he goes, so there is no picture of a
+// walk to change into one of a run: a cut is what men's bodies did cutting.
+//
+// His feet are his own steps' (see possession/footsteps.ts): it is told
+// them, and his legs still reach for them (see poses.ts reachFeet).
+//
+// What it is told and says are the film's, term for term, in a typical man's
+// sizes: change what a number here means and the net has to be fitted again.
+
+import { NET } from "./bearingNet.ts";
+
+// What it says, in this order: a pose's angles (see poses.ts), then how high
+// his hip joints ride (feet, a man with legs LEG long).
+export const SAYS = [
+	"legs",
+	"lean",
+	"twist",
+	"tilt",
+	"hipN",
+	"kneeN",
+	"hipF",
+	"kneeF",
+	"wideN",
+	"wideF",
+	"spinN",
+	"spinF",
+	"toeN",
+	"toeF",
+	"shN",
+	"elN",
+	"abN",
+	"wrN",
+	"shF",
+	"elF",
+	"abF",
+	"wrF",
+	"elbowN",
+	"elbowF",
+	"hips",
+] as const;
+// (Hip to ankle, feet.)
+export const LEG = 3.05;
+
+// What it is told: his path at these (ms) either side of now - and each
+// foot's clock runs this long after it comes down and before it goes up (s).
+export const PATH_AT = [-267, -133, 0, 133, 267] as const;
+const RAMP = 0.26;
+const PACE = 12;
+const REACH = 1.5;
+const FOOT = 9;
+const FEET_FROM = PATH_AT.length * 2 + PATH_AT.length - 1;
+export const TOLD = FEET_FROM + FOOT * 2 + 1;
+// His own way of it: this many numbers a man (see ownBearing).
+export const OWN = 6;
+
+// Where a foot is in its step: just come down (0), stood on, just leaving
+// the floor (1), swinging through (on to 2) - `since` it came down and
+// `until` it goes up in seconds.
+export const stoodAt = (since: number, until: number): number => {
+	const r = Math.min(RAMP, (Math.min(since, 9) + Math.min(until, 9)) / 2);
+	return r <= 0 ? 0.5 : (Math.min(since, r) + r - Math.min(until, r)) / (2 * r);
+};
+
+// One foot, for `told`: where it is in its step (stoodAt), where it is now,
+// was at the first of PATH_AT's moments (`came`) and will be at the last of
+// them (`goes`) - each from where his hips are, were or will be then, forward
+// and to his left, as he faced then (feet): nothing that jumps as it comes
+// down or leaves the floor - and which way it points from the way he faces
+// (radians, to his left).
+export const tellFoot = (
+	told: Float64Array,
+	foot: 0 | 1,
+	at: number,
+	now: readonly [number, number],
+	came: readonly [number, number],
+	goes: readonly [number, number],
+	yaw: number,
+	size: number,
+) => {
+	const o = FEET_FROM + foot * FOOT;
+	told[o] = Math.cos(Math.PI * at);
+	told[o + 1] = Math.sin(Math.PI * at);
+	const k = 1 / (size * REACH);
+	told[o + 2] = now[0] * k;
+	told[o + 3] = now[1] * k;
+	told[o + 4] = came[0] * k;
+	told[o + 5] = came[1] * k;
+	told[o + 6] = goes[0] * k;
+	told[o + 7] = goes[1] * k;
+	told[o + 8] = yaw;
+};
+// The way he goes at PATH_AT[i] (forward and to his left of the way he faces
+// now, feet a second), and how far round he has turned by then (radians, to
+// his left).
+export const tellPath = (
+	told: Float64Array,
+	i: number,
+	f: number,
+	s: number,
+	turned: number,
+	size: number,
+) => {
+	const k = 1 / (PACE * Math.sqrt(size));
+	told[i * 2] = f * k;
+	told[i * 2 + 1] = s * k;
+	if (i !== 2) {
+		told[PATH_AT.length * 2 + (i < 2 ? i : i - 1)] = turned;
+	}
+};
+// How low he is for the pace he goes at (0 as men mostly are, less the
+// further down in his legs).
+export const tellLow = (told: Float64Array, low: number) => {
+	told[TOLD - 1] = low;
+};
+
+// The net: two layers of ELUs, its weights 16-bit in one string.
+type Layer = { nin: number; nout: number; w: Float32Array; b: Float32Array };
+type Net = {
+	fm: Float32Array;
+	fs: Float32Array;
+	mu: Float32Array;
+	sd: Float32Array;
+	zm: Float32Array;
+	zc: Float32Array;
+	zq: Float32Array;
+	layers: Layer[];
+	x: Float32Array[];
+};
+let net: Net | undefined;
+const netNow = (): Net => {
+	if (net) {
+		return net;
+	}
+	const bytes = Uint8Array.from(atob(NET.data), (c) => c.charCodeAt(0));
+	const ints = new Int16Array(bytes.buffer);
+	let o = 0;
+	let taken = 0;
+	const take = (n: number): Float32Array => {
+		const out = new Float32Array(n);
+		const k = NET.scales[taken]!;
+		for (let i = 0; i < n; i++) {
+			out[i] = ints[o + i]! * k;
+		}
+		o += n;
+		taken++;
+		return out;
+	};
+	const n = SAYS.length;
+	const fm = take(TOLD);
+	const fs = take(TOLD);
+	const mu = take(n);
+	const sd = take(n);
+	const zm = take(OWN);
+	const zc = take(OWN * OWN);
+	const zq = take(OWN * OWN);
+	const layers = NET.layers.map(
+		([nin, nout]): Layer => ({
+			nin,
+			nout,
+			w: take(nin * nout),
+			b: take(nout),
+		}),
+	);
+	net = {
+		fm,
+		fs,
+		mu,
+		sd,
+		zm,
+		zc,
+		zq,
+		layers,
+		x: [
+			new Float32Array(TOLD + OWN),
+			...layers.map((l) => new Float32Array(l.nout)),
+		],
+	};
+	return net;
+};
+
+// Numbers spread as those on film were (`spread`, a triangle of them), off
+// `unit` (a number from 0 to 1 for each k): the middle the likeliest, none
+// further out than FURTHEST.
+const FURTHEST = 2;
+const spreadSo = (
+	spread: Float32Array,
+	unit: (k: number) => number,
+): Float32Array => {
+	const least = Math.exp((-FURTHEST * FURTHEST) / 2);
+	const n = new Float32Array(OWN);
+	for (let k = 0; k < OWN; k++) {
+		n[k] =
+			Math.sqrt(-2 * Math.log(Math.max(least, unit(k * 2)))) *
+			Math.cos(2 * Math.PI * unit(k * 2 + 1));
+	}
+	return n.map((_, i) => {
+		let sum = 0;
+		for (let k = 0; k <= i; k++) {
+			sum += spread[i * OWN + k]! * n[k]!;
+		}
+		return sum;
+	});
+};
+// His own way of it.
+export const bearingOwn = (unit: (k: number) => number): Float32Array => {
+	const { zm, zc } = netNow();
+	return spreadSo(zc, unit).map((v, i) => v + zm[i]!);
+};
+// And what he does of his own as he goes, that nothing he is told says - an
+// arm let hang, his chest down a moment: so much more, eased from one to the
+// next every WHILE ms.
+export const WHILE = 800;
+export const bearingAWhile = (unit: (k: number) => number): Float32Array =>
+	spreadSo(netNow().zq, unit);
+
+// How he is, told so: SAYS' numbers into `out`.
+export const bearing = (
+	told: Float64Array,
+	own: Float32Array,
+	out: Float32Array,
+) => {
+	const { fm, fs, mu, sd, layers, x } = netNow();
+	const x0 = x[0]!;
+	for (let i = 0; i < TOLD; i++) {
+		x0[i] = (told[i]! - fm[i]!) * fs[i]!;
+	}
+	x0.set(own, TOLD);
+	for (let k = 0; k < layers.length; k++) {
+		const { nin, nout, w, b } = layers[k]!;
+		const from = x[k]!;
+		const to = x[k + 1]!;
+		const last = k === layers.length - 1;
+		for (let j = 0, o = 0; j < nout; j++, o += nin) {
+			let v = b[j]!;
+			for (let i = 0; i < nin; i++) {
+				v += w[o + i]! * from[i]!;
+			}
+			to[j] = last || v > 0 ? v : v / (1 - v);
+		}
+	}
+	const y = x[layers.length]!;
+	for (let i = 0; i < SAYS.length; i++) {
+		out[i] = mu[i]! + y[i]! * sd[i]!;
+	}
+};

@@ -2,7 +2,12 @@ import { assert, test } from "vitest";
 import type { SportsbookBet, SportsbookMarket } from "../../../common/types.ts";
 import { combinedDecimalOdds } from "../../../common/sportsbook.ts";
 import { PHASE } from "../../../common/constants.ts";
-import { offBoardWhileLive, walletBeforeLiveGames } from "./liveHold.ts";
+import {
+	futuresOffWhileLive,
+	offBoardWhileLive,
+	scheduleGoingIn,
+	walletBeforeLiveGames,
+} from "./liveHold.ts";
 
 const ml = (gid: number, pickTid = 1): SportsbookMarket => ({
 	type: "gameMoneyline",
@@ -186,4 +191,33 @@ test("game lines off the board while a game is live", () => {
 			{ day: 41, homeTid: 1, awayTid: 2 },
 		),
 	);
+});
+
+test("futures come off the board only from the regular season's last week", () => {
+	const live = [{ day: 100 }];
+	assert.isFalse(futuresOffWhileLive([], [], true));
+	assert.isFalse(futuresOffWhileLive(live, [{ day: 107 }], false));
+	assert.isTrue(futuresOffWhileLive(live, [{ day: 106 }], false));
+	assert.isTrue(futuresOffWhileLive(live, [], false));
+	assert.isTrue(futuresOffWhileLive(live, [{ day: 107 }], true));
+	assert.isTrue(
+		futuresOffWhileLive([{ day: 100, playoffs: true }], [{ day: 107 }], false),
+	);
+	// By the date, where there is one.
+	const dated = [{ day: 100, date: "2027-04-04" }];
+	assert.isFalse(
+		futuresOffWhileLive(dated, [{ day: 105, date: "2027-04-11" }], false),
+	);
+	assert.isTrue(
+		futuresOffWhileLive(dated, [{ day: 105, date: "2027-04-10" }], false),
+	);
+});
+
+test("live games are still to play in the schedule going in", () => {
+	const schedule = [{ gid: 3 }, { gid: 4 }];
+	assert.deepStrictEqual(
+		scheduleGoingIn(schedule, [{ gid: 2 }, { gid: 1 }, { gid: 3 }]),
+		[{ gid: 1 }, { gid: 2 }, { gid: 3 }, { gid: 4 }],
+	);
+	assert.strictEqual(scheduleGoingIn(schedule, []), schedule);
 });

@@ -13,7 +13,13 @@ import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { watchHereUrl } from "../../util/watchedHere.ts";
 import type { AllLive } from "../../views/LiveGame/AllLive.tsx";
 import { LivePicture } from "../../views/LiveGame/index.tsx";
-import { LayoutButtons, SideGames } from "../../views/LiveGame/SideGames.tsx";
+import {
+	LayoutButtons,
+	MultiViewBox,
+	MultiViewButton,
+	SideGames,
+	useMultiView,
+} from "../../views/LiveGame/SideGames.tsx";
 import { Excitement } from "../Excitement.tsx";
 import {
 	lastName,
@@ -162,6 +168,7 @@ export const LiveNow = ({
 }) => {
 	const { game, gid, sides } = all;
 	const { quad } = sides;
+	const view = useMultiView(sides, all.big);
 	const ref = useRef<HTMLElement>(null);
 	const numLive = useNumLiveGames();
 
@@ -179,34 +186,39 @@ export const LiveNow = ({
 	}
 	return (
 		<section className="hub-live" ref={ref}>
-			{quad ? null : watching && game ? (
-				<LivePicture all={all} game={game} />
-			) : (
-				<Poster
-					gid={gid}
-					loading={watching}
-					onWatch={() => {
-						void realtimeUpdate([], watchHereUrl(true, college));
-					}}
-					playersOf={playersOf}
-					season={season}
-				/>
-			)}
-			{watching ? (
-				<SideGames
-					big={all.big}
-					chosen={gid}
-					side={sides}
-					onPick={
-						quad
-							? (to) => {
-									watched.current = to;
-									all.pick(to);
-								}
-							: all.pick
-					}
-				/>
-			) : null}
+			<MultiViewBox
+				view={view}
+				picture={
+					quad ? null : watching && game ? (
+						<LivePicture all={all} game={game} />
+					) : (
+						<Poster
+							gid={gid}
+							loading={watching}
+							onWatch={() => {
+								void realtimeUpdate([], watchHereUrl(true, college));
+							}}
+							playersOf={playersOf}
+							season={season}
+						/>
+					)
+				}
+			>
+				{watching ? (
+					<SideGames
+						chosen={gid}
+						view={view}
+						onPick={
+							quad
+								? (to) => {
+										watched.current = to;
+										all.pick(to);
+									}
+								: all.pick
+						}
+					/>
+				) : null}
+			</MultiViewBox>
 			<div className="hub-live-under">
 				<button
 					type="button"
@@ -216,7 +228,12 @@ export const LiveNow = ({
 				>
 					Full game
 				</button>
-				{watching ? <LayoutButtons side={sides} /> : null}
+				{watching ? (
+					<div className="d-flex gap-2">
+						<LayoutButtons side={sides} />
+						<MultiViewButton view={view} />
+					</div>
+				) : null}
 				{watching ? (
 					<a
 						className="btn btn-secondary btn-sm"

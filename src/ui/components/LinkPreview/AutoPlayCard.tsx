@@ -30,7 +30,7 @@ const ROWS = 4;
 
 // AUTO PLAY AT A GLANCE (the header timer's quick look, see LinkPreview): on
 // the band how long till the next sim and when that is - on the real clock,
-// the league's time, and how long till the next tip or the day's end - then
+// the league's time, how long till the day ends, and till the next tip - then
 // the day's games still to tip, and the first of the page's Schedule. It goes
 // by the timer it's opened from, and counts along with it.
 const Body = ({
@@ -99,7 +99,12 @@ const Body = ({
 				<div className="lp-band-words">
 					<div className="lp-kicker">
 						{dayOn
-							? today && leagueDayName(today)
+							? [
+									today && leagueDayName(today),
+									waiting ? undefined : `Ends ${formatWhen(clock.closesAt)}`,
+								]
+									.filter(Boolean)
+									.join(" · ")
 							: clock
 								? "Next day starts in"
 								: "Next sim in"}
@@ -111,20 +116,24 @@ const Body = ({
 								? formatClock(clock, now)
 								: formatTimer((clock?.opensAt ?? nextRunAt) - now)}
 					</div>
-					{waiting ? null : (
+					{waiting ? null : dayOn ? (
+						nextTip === undefined ? null : (
+							<div className="lp-band-sub lp-timer">
+								Next tip in {formatTimer(nextTip - now)}
+							</div>
+						)
+					) : (
 						<div className="lp-band-sub">
-							{dayOn
-								? `Day ends ${formatWhen(clock.closesAt)}`
-								: formatWhen(clock?.opensAt ?? nextRunAt)}
+							{formatWhen(clock?.opensAt ?? nextRunAt)}
 						</div>
 					)}
 				</div>
+				{/* (Always the day's own end: a number that was the next tip's
+				till the last one read as the day being about to end.) */}
 				{dayOn && !waiting ? (
 					<div className="lp-big lp-big-stat">
-						{formatTimer((nextTip ?? clock.closesAt) - now)}
-						<div className="lp-big-label">
-							{nextTip === undefined ? "Till day ends" : "Till next tip"}
-						</div>
+						{formatTimer(clock.closesAt - now)}
+						<div className="lp-big-label">Till day ends</div>
 					</div>
 				) : null}
 			</div>

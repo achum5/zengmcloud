@@ -103,6 +103,9 @@ export const BOWL_MATERIALS = [
 	"cream",
 	// (Cleveland's: the gold walls of its ways in.)
 	"gold",
+	// (Madison Square Garden's: the bars of colored light between its suites.)
+	"glowWarm",
+	"glowCool",
 ] as const;
 export type BowlMaterial = (typeof BOWL_MATERIALS)[number];
 export const SEAT_DECKS = ["lower", "balcony", "upper"] as const;
@@ -133,6 +136,12 @@ const ANCHORS = [
 	// How many feet round a ribbon its u goes from 0 to 1 over (0: a bowl
 	// from before it was by the feet, its u already the picture's).
 	"ribbonRound",
+	// How round each side's front is, its radius - an oval's, its ends' the
+	// corners' (0: a bowl of straight sides).
+	"sideRound",
+	// How far behind the front its banners hang (0: over the upper deck's
+	// front rows).
+	"bannersBack",
 ] as const;
 export type BowlAnchors = Record<(typeof ANCHORS)[number], number>;
 
@@ -342,6 +351,27 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 			suiteWall: "#d6c19c",
 		},
 		board: "comb",
+	},
+	// Madison Square Garden, as rebuilt for 2013-14.
+	newyork: {
+		v: 1,
+		homes: [
+			{ abbrev: "NYK", region: "New York", from: 2014 },
+			{ abbrev: "NYC", region: "New York", from: 2014 },
+		],
+		colors: {
+			panel: "#a5836f",
+			slab: "#5f5851",
+			riserL: "#4b4640",
+			concreteL: "#8f785a",
+			suiteWall: "#8f5a34",
+			woodLight: "#bd9279",
+			woodDark: "#2a211d",
+			ceiling: "#82665a",
+			brick: "#86725f",
+			cream: "#cbbfa8",
+		},
+		board: "drum",
 	},
 };
 export const DEFAULT_ARENA = "garden";

@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 	type CSSProperties,
+	type ReactNode,
 } from "react";
 import { clockGame } from "../../../common/clockGame.ts";
 import { heatOf } from "../../../common/liveDirector.ts";
@@ -15,22 +16,26 @@ import { LiveScoreButton } from "../../components/LiveGames.tsx";
 import {
 	FULL_SIZE,
 	FullSizeButton,
+	InFullSize,
 	useControlsUp,
 	useFullSize,
 } from "../../components/pictureControls.tsx";
 import { useLiveGame } from "../../hooks/useLiveGames.ts";
 import { helpers } from "../../util/helpers.ts";
-import { local } from "../../util/local.ts";
+import { liveGameOver } from "../../util/liveGameOver.ts";
+import { local, useLocal } from "../../util/local.ts";
 import processLiveGameEvents from "../../util/processLiveGameEvents.basketball.tsx";
 import { safeLocalStorage } from "../../util/safeLocalStorage.ts";
 import { showLive } from "../../util/showLive.ts";
 import { toWorker } from "../../util/toWorker.ts";
+import { broadcastOf } from "./broadcastPicks.ts";
+import { OwnPicture } from "./court3d/bugScale.ts";
 import { isBuiltAhead } from "./court3d/aheadAsk.ts";
 import { buildFirstHere } from "./court3d/buildFirst.ts";
 import { gamesAtOnce } from "./court3d/severalGames.ts";
 import { SOUND_SHOWN } from "./court3d/sound/setting.ts";
 import SoundButton from "./court3d/sound/SoundButton.tsx";
-import { QUAD_GAP, quadCell } from "./quadCell.ts";
+import { focusCells, QUAD_GAP, quadCell, type FocusCells } from "./quadCell.ts";
 import {
 	whichInQuad,
 	whichSides,
@@ -46,6 +51,7 @@ const Court3D = lazy(() => import("./court3d/Court3D.tsx"));
 //
 // OR A QUAD BOX of them (the owner, 2026-12-22), on a computer that asks for
 // it: up to four, all of a size, none of them in front. Tap one for its sound.
+// OR THE ONE alone, as ever.
 //
 // ON A PHONE no game is built beside another's picture (court3d/buildFirst.ts).
 // So the one being watched waits, on the 2D court, till the one to go beside
@@ -58,9 +64,10 @@ export type SideGames = {
 	quad: boolean;
 	// The same, asked for this moment (it's drawn so a moment later).
 	quadNow: () => boolean;
-	// Whether there is that choice, and what was chosen.
-	quadCan: boolean;
-	setQuad: (quad: boolean) => void;
+	// How they are laid out, and could be: none, nothing to choose.
+	layout: Layout;
+	layouts: readonly Layout[];
+	setLayout: (layout: Layout) => void;
 	// The picture they are beside: up in 3D, or about to be.
 	setUp: (up: boolean) => void;
 	up: boolean;
@@ -79,9 +86,17 @@ const LAST_MS = 8000;
 const QUAD = 4;
 
 // (Kept on this device.)
-const QUAD_KEY = "liveGamesQuad";
+type Layout = "one" | "several" | "quad";
+const LAYOUT_KEY = "liveGamesLayout";
+const layoutHere = (): Layout => {
+	const kept = safeLocalStorage.getItem(LAYOUT_KEY);
+	return kept === "one" || kept === "quad" ? kept : "several";
+};
 
 const NONE: readonly number[] = [];
+const NO_LAYOUTS: readonly Layout[] = [];
+const LAYOUTS_ONE: readonly Layout[] = ["one", "several"];
+const LAYOUTS_ALL: readonly Layout[] = ["one", "several", "quad"];
 
 export const useSideGames = ({
 	open,
@@ -96,10 +111,8 @@ export const useSideGames = ({
 }): SideGames => {
 	const [gids, setGids] = useState(NONE);
 	const [quad, setQuad] = useState(false);
-	const [quadCan, setQuadCan] = useState(false);
-	const [wanted, setWanted] = useState(
-		() => safeLocalStorage.getItem(QUAD_KEY) === "1",
-	);
+	const [layouts, setLayouts] = useState(NO_LAYOUTS);
+	const [layout, setLayout] = useState(layoutHere);
 	const [up, setUp] = useState(false);
 	const [held, setHeld] = useState(false);
 	const now = useRef({
@@ -155,8 +168,8 @@ export const useSideGames = ({
 		[chosen, open],
 	);
 	const quadNow = useCallback(
-		() => wanted && canNow(readGames()),
-		[canNow, readGames, wanted],
+		() => layout === "quad" && canNow(readGames()),
+		[canNow, layout, readGames],
 	);
 
 	const look = useCallback(() => {
@@ -164,7 +177,7 @@ export const useSideGames = ({
 		const phone = buildFirstHere() !== undefined;
 		const games = readGames();
 		const can = canNow(games);
-		const isQuad = can && wanted;
+		const isQuad = can && layout === "quad";
 		// (From one to the other, each stays up.)
 		let was = s.gids;
 		if (isQuad && !s.quad && on !== undefined) {
@@ -174,12 +187,18 @@ export const useSideGames = ({
 		}
 		s.quad = isQuad;
 		setQuad(isQuad);
-		setQuadCan(can);
+		setLayouts(
+			can
+				? LAYOUTS_ALL
+				: open && gamesAtOnce() > 1 && games.some((game) => game.gid !== on)
+					? LAYOUTS_ONE
+					: NO_LAYOUTS,
+		);
 		const swap = Date.now() - s.changedAt >= SWAP_MS;
 		let next = NONE;
 		if (isQuad) {
 			next = whichInQuad({ was, on: chosen, games, many: QUAD, swap });
-		} else if (open && on !== undefined) {
+		} else if (open && on !== undefined && layout !== "one") {
 			next = whichSides({
 				was,
 				on,
@@ -196,7 +215,7 @@ export const useSideGames = ({
 			s.changedAt = Date.now();
 			setGids(next);
 		}
-	}, [canNow, chosen, on, open, readGames, up, wanted]);
+	}, [canNow, chosen, layout, on, open, readGames, up]);
 	useEffect(() => {
 		look();
 		if (open) {
@@ -213,28 +232,31 @@ export const useSideGames = ({
 		},
 		[look],
 	);
-	const choose = useCallback((to: boolean) => {
-		safeLocalStorage.setItem(QUAD_KEY, to ? "1" : "0");
-		setWanted(to);
+	const choose = useCallback((to: Layout) => {
+		safeLocalStorage.setItem(LAYOUT_KEY, to);
+		setLayout(to);
 	}, []);
 	return useMemo(
 		() => ({
 			gids,
 			quad,
 			quadNow,
-			quadCan,
-			setQuad: choose,
+			// (No quad box to be had just now: the one it falls back to.)
+			layout: quad ? "quad" : layout === "quad" ? "several" : layout,
+			layouts,
+			setLayout: choose,
 			up: quad || up,
 			setUp,
 			held: held && !quad,
 			setHeld,
 			setGone,
 		}),
-		[choose, gids, held, quad, quadCan, quadNow, setGone, up],
+		[choose, gids, held, layout, layouts, quad, quadNow, setGone, up],
 	);
 };
 
-type Feed = { events: any[]; initialBoxScore: any };
+// (Just what the big picture gets: see the worker's loadLiveGame.)
+type Feed = { events: any[]; initialBoxScore: any; otl: boolean };
 
 // (Its plays not here yet: asked for again.)
 const LATER_MS = 5000;
@@ -249,7 +271,7 @@ const useFeed = (gid: number, onNone: () => void) => {
 		const ask = async () => {
 			let got: any;
 			try {
-				got = await toWorker("main", "getCourtFeed", gid);
+				got = await toWorker("main", "getLiveGame", gid);
 			} catch (error) {
 				console.error("Live Games: a game beside", error);
 			}
@@ -280,22 +302,33 @@ const useFeed = (gid: number, onNone: () => void) => {
 // ITS BOX SCORE AS FAR AS ITS PICTURE IS, a line of its play-by-play at a time
 // (the way index.tsx runs the one being watched): what its score bug says.
 // How many of its events are in.
-const makeRun = ({ events, initialBoxScore }: Feed) => {
+const makeRun = ({ events, initialBoxScore, otl }: Feed) => {
 	const left = events.slice();
 	const boxScore = helpers.deepCopy(initialBoxScore);
 	let overtimes = 0;
 	let quarters: string[] = [];
 	const cursor = () => events.length - left.length;
+	const said: { text?: ReactNode; t?: 0 | 1 } = {};
 	const line = () => {
-		({ overtimes, quarters } = processLiveGameEvents({
+		const out = processLiveGameEvents({
 			events: left,
 			boxScore,
 			overtimes,
 			quarters,
-		}));
+		});
+		({ overtimes, quarters } = out);
+		if (out.text !== undefined) {
+			said.text = out.text;
+			said.t = out.t;
+		}
+		if (left.length === 0 && !boxScore.gameOver) {
+			liveGameOver(boxScore, otl);
+		}
 	};
 	return {
 		boxScore,
+		// The last play, in words.
+		said,
 		next: () => {
 			line();
 			return cursor();
@@ -329,7 +362,13 @@ const Picture = ({
 	const { gid } = initialBoxScore;
 	const clock = useMemo(() => clockGame(initialBoxScore), [initialBoxScore]);
 	const [run] = useState(() => makeRun(feed));
-	const { boxScore } = run;
+	const { boxScore, said } = run;
+	// (Its words over the picture where the big one has them.)
+	const { gamecastLayout, refreshedLook } = useLocal([
+		"gamecastLayout",
+		"refreshedLook",
+	]);
+	const captioned = !gamecastLayout && !refreshedLook;
 	const [cursor, setCursor] = useState(0);
 	const liveRef = useRef(live);
 	liveRef.current = live;
@@ -359,7 +398,9 @@ const Picture = ({
 			events={events}
 			cursor={cursor}
 			boxScore={boxScore}
-			caption={undefined}
+			scoreBug={broadcastOf(boxScore)?.scoreBug}
+			caption={captioned ? said.text : undefined}
+			captionT={captioned ? said.t : undefined}
 			paused={false}
 			rate={clock!.speed}
 			follower={false}
@@ -430,20 +471,40 @@ const SideGame = ({
 	}, [built, feed, gone, up]);
 	const [live, setLive] = useState(false);
 	const shows = !!feed && up && built;
+	const ref = useRef<HTMLDivElement | null>(null);
+	const [width, setWidth] = useState<number | undefined>();
+	useLayoutEffect(() => {
+		const el = ref.current!;
+		const measure = () => {
+			setWidth(el.clientWidth);
+		};
+		measure();
+		const sized = new ResizeObserver(measure);
+		sized.observe(el);
+		return () => {
+			sized.disconnect();
+		};
+	}, []);
 	const game = useLiveGame(gid);
 	const title = quad ? game?.label : `Watch ${game?.label || "this game"} live`;
 	return (
-		<div className={on ? "live-side live-side-on" : "live-side"} style={style}>
+		<div
+			ref={ref}
+			className={on ? "live-side live-side-on" : "live-side"}
+			style={style}
+		>
 			{shows ? (
 				<Suspense fallback={null}>
-					<Picture
-						feed={feed}
-						held={held}
-						live={live}
-						onFail={gone}
-						onLive={setLive}
-						quiet={!on}
-					/>
+					<OwnPicture.Provider value={width}>
+						<Picture
+							feed={feed}
+							held={held}
+							live={live}
+							onFail={gone}
+							onLive={setLive}
+							quiet={!on}
+						/>
+					</OwnPicture.Provider>
 				</Suspense>
 			) : null}
 			{shows && live ? (
@@ -473,179 +534,261 @@ const SideGame = ({
 	);
 };
 
-// Each one's size in the quad box: in the room `box` has, or the window's.
-const useQuadCell = (
-	box: HTMLElement | null,
-	n: number,
-	quad: boolean,
-	big: boolean,
-) => {
+// (In their places from the first, the scores in them till they are up. From
+// one layout to the other, those in both stay up.)
+export const SideGames = ({
+	chosen,
+	view,
+	onPick,
+}: {
+	chosen: number | undefined;
+	view: MultiView;
+	onPick: (gid: number) => void;
+}) => {
+	const { cells, side } = view;
+	const { gids, quad } = side;
+	if (gids.length === 0) {
+		return null;
+	}
+	const cell = cells?.side;
+	return (
+		<div
+			className={quad ? "live-quad" : cells ? undefined : "live-sides"}
+			style={
+				cells === undefined
+					? undefined
+					: quad
+						? { width: 2 * cells.side.width + QUAD_GAP }
+						: {
+								display: "flex",
+								flexDirection: cells.way === "row" ? "row" : "column",
+								gap: QUAD_GAP,
+							}
+			}
+		>
+			{gids.map((gid) => (
+				<SideGame
+					key={gid}
+					gid={gid}
+					on={quad && gid === chosen}
+					side={side}
+					style={
+						cell ? { width: cell.width, aspectRatio: cell.ratio } : undefined
+					}
+					onPick={onPick}
+				/>
+			))}
+		</div>
+	);
+};
+
+// ALL OF THEM TOGETHER - the big one and those with it, or the quad box - and
+// the whole of it full size (the owner, 2026-12-22).
+export type MultiView = {
+	side: SideGames;
+	full: boolean;
+	setFull: (full: boolean) => void;
+	// How big each is: undefined, as the page has room.
+	cells: (Partial<FocusCells> & Pick<FocusCells, "side">) | undefined;
+	setOuter: (outer: HTMLElement | null) => void;
+	rootRef: { current: HTMLDivElement | null };
+	height: number | undefined;
+};
+
+export const useMultiView = (
+	side: SideGames,
+	// The big one is full size by itself (see AllLive.tsx).
+	bigRef: { current: boolean },
+): MultiView => {
+	const { quad } = side;
+	const n = side.gids.length;
+	const [outer, setOuter] = useState<HTMLElement | null>(null);
+	const rootRef = useRef<HTMLDivElement | null>(null);
+	const { big: full, open, close } = useFullSize(rootRef);
+	// (Full size, the page under it keeps its place.)
+	const [height, setHeight] = useState<number | undefined>();
+	const setFull = (to: boolean) => {
+		setHeight(outer?.offsetHeight);
+		(to ? open : close)();
+	};
+	const setFullRef = useRef(setFull);
+	setFullRef.current = setFull;
+	useEffect(() => {
+		if (!outer) {
+			setFullRef.current(false);
+		} else if (quad && bigRef.current) {
+			bigRef.current = false;
+			setFullRef.current(true);
+		}
+	}, [bigRef, outer, quad]);
+
+	const sized = full || quad;
 	const [room, setRoom] = useState<{ width: number; height?: number }>();
 	useLayoutEffect(() => {
-		if (!box || !quad) {
+		if (!outer || !sized) {
 			setRoom(undefined);
 			return;
 		}
 		const measure = () => {
 			setRoom(
-				big
+				full
 					? { width: window.innerWidth, height: window.innerHeight }
-					: { width: box.clientWidth },
+					: { width: outer.clientWidth },
 			);
 		};
 		measure();
-		const sized = new ResizeObserver(measure);
-		sized.observe(box);
+		const observer = new ResizeObserver(measure);
+		observer.observe(outer);
 		window.addEventListener("resize", measure);
 		return () => {
-			sized.disconnect();
+			observer.disconnect();
 			window.removeEventListener("resize", measure);
 		};
-	}, [big, box, quad]);
-	return room && quad ? quadCell({ n, ...room }) : undefined;
+	}, [full, outer, sized]);
+	const cells = useMemo(() => {
+		if (room && quad) {
+			return { side: quadCell({ n, ...room }) };
+		}
+		if (room?.height !== undefined) {
+			return focusCells({ n, width: room.width, height: room.height });
+		}
+	}, [n, quad, room]);
+	return { side, full, setFull, cells, setOuter, rootRef, height };
 };
 
-// (In their places from the first, the scores in them till they are up. From
-// one layout to the other, those in both stay up.)
-export const SideGames = ({
-	big: bigRef,
-	chosen,
-	side,
-	onPick,
+export const MultiViewBox = ({
+	view,
+	picture,
+	children,
 }: {
-	// The picture full size: kept so, whichever it is.
-	big: { current: boolean };
-	chosen: number | undefined;
-	side: SideGames;
-	onPick: (gid: number) => void;
+	view: MultiView;
+	// The big one: none in the quad box.
+	picture: ReactNode;
+	children: ReactNode;
 }) => {
-	const { gids, quad } = side;
-	const [outer, setOuter] = useState<HTMLDivElement | null>(null);
-	const rootRef = useRef<HTMLDivElement | null>(null);
-	const { big, open, close } = useFullSize(rootRef);
-	const cell = useQuadCell(outer, gids.length, quad, big);
+	const { side, full, setFull, cells, setOuter, rootRef, height } = view;
+	const { quad } = side;
 	const controls = useControlsUp(false);
-	// (Full size, the page under it keeps its place.)
-	const [height, setHeight] = useState<number | undefined>();
-	const toBig = (to: boolean) => {
-		bigRef.current = to;
-		setHeight(outer?.offsetHeight);
-		(to ? open : close)();
-	};
-	const toBigRef = useRef(toBig);
-	toBigRef.current = toBig;
-	useEffect(() => {
-		if (quad) {
-			if (bigRef.current) {
-				toBigRef.current(true);
-			}
-			return () => {
-				close();
-			};
-		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [quad]);
-	const wasBig = useRef(big);
-	useEffect(() => {
-		// (Out of it by the keyboard.)
-		if (quad && wasBig.current && !big) {
-			bigRef.current = false;
-		}
-		wasBig.current = big;
-	}, [big, bigRef, quad]);
-	if (gids.length === 0) {
-		return null;
-	}
+	// (On the page the big one has its own, and the rest none.)
+	const controlled = full || (quad && side.gids.length > 0);
 	return (
-		<div ref={setOuter} style={big ? { height } : undefined}>
-			<div ref={rootRef} style={big ? FULL_SIZE : undefined}>
+		<div ref={setOuter} style={full ? { height } : undefined}>
+			<div
+				ref={rootRef}
+				className="live-multi"
+				style={full ? FULL_SIZE : undefined}
+				onPointerMove={controlled ? controls.wake : undefined}
+				onPointerDown={controlled ? controls.wake : undefined}
+			>
 				<div
-					className={quad ? "live-quad" : "live-sides"}
-					style={cell ? { width: 2 * cell.width + QUAD_GAP } : undefined}
-					onPointerMove={quad ? controls.wake : undefined}
-					onPointerDown={quad ? controls.wake : undefined}
+					style={
+						full
+							? {
+									display: "flex",
+									flexDirection: cells?.way === "beside" ? "row" : "column",
+									alignItems: "center",
+									gap: QUAD_GAP,
+								}
+							: undefined
+					}
 				>
-					{gids.map((gid) => (
-						<SideGame
-							key={gid}
-							gid={gid}
-							on={quad && gid === chosen}
-							side={side}
-							style={
-								cell
-									? { width: cell.width, aspectRatio: cell.ratio }
-									: undefined
-							}
-							onPick={onPick}
-						/>
-					))}
-					{quad ? (
-						<div
-							{...controls.controls}
-							className="gamecast-controls d-flex align-items-center gap-1"
-							style={controls.hidden}
-						>
-							{SOUND_SHOWN ? (
-								<SoundButton className="btn btn-sm btn-light-bordered" />
-							) : null}
-							<FullSizeButton
-								big={big}
-								open={() => {
-									toBig(true);
-								}}
-								close={() => {
-									toBig(false);
-								}}
-							/>
+					{picture ? (
+						<div style={{ width: cells?.big?.width }}>
+							<InFullSize.Provider value={full}>{picture}</InFullSize.Provider>
 						</div>
 					) : null}
+					{children}
 				</div>
+				{controlled ? (
+					<div
+						{...controls.controls}
+						className={
+							full
+								? "gamecast-controls live-multi-controls d-flex align-items-center gap-1"
+								: "gamecast-controls d-flex align-items-center gap-1"
+						}
+						style={controls.hidden}
+					>
+						{full ? <LayoutButtons side={side} /> : null}
+						{quad && SOUND_SHOWN ? (
+							<SoundButton className="btn btn-sm btn-light-bordered" />
+						) : null}
+						<FullSizeButton
+							big={full}
+							open={() => {
+								setFull(true);
+							}}
+							close={() => {
+								setFull(false);
+							}}
+						/>
+					</div>
+				) : null}
 			</div>
 		</div>
 	);
 };
 
-const LAYOUTS = [
-	{
-		quad: false,
-		title: "One big game",
+// The way in, under them: up all the while.
+export const MultiViewButton = ({ view }: { view: MultiView }) =>
+	view.side.layouts.length > 0 ? (
+		<FullSizeButton
+			big={view.full}
+			label="Full screen"
+			open={() => {
+				view.setFull(true);
+			}}
+			close={() => {
+				view.setFull(false);
+			}}
+		/>
+	) : null;
+
+const LAYOUTS: Record<Layout, { title: string; path: string }> = {
+	one: {
+		title: "One game",
+		path: "M1 2h14v12H1z",
+	},
+	several: {
+		title: "One big game and others",
 		path: "M1 1h14v8H1zM1 11h4v4H1zM6 11h4v4H6zM11 11h4v4h-4z",
 	},
-	{
-		quad: true,
+	quad: {
 		title: "Quad box",
 		path: "M1 1h6.5v6.5H1zM8.5 1H15v6.5H8.5zM1 8.5h6.5V15H1zM8.5 8.5H15V15H8.5z",
 	},
-];
+};
 
 export const LayoutButtons = ({ side }: { side: SideGames }) =>
-	side.quadCan ? (
+	side.layouts.length > 0 ? (
 		<div className="btn-group btn-group-sm" role="group">
-			{LAYOUTS.map(({ quad, title, path }) => (
-				<button
-					key={title}
-					type="button"
-					className={
-						quad === side.quad ? "btn btn-secondary" : "btn btn-light-bordered"
-					}
-					title={title}
-					aria-label={title}
-					aria-pressed={quad === side.quad}
-					onClick={() => {
-						side.setQuad(quad);
-					}}
-				>
-					<svg
-						aria-hidden
-						viewBox="0 0 16 16"
-						width="16"
-						height="16"
-						fill="currentColor"
-						style={{ display: "block" }}
+			{side.layouts.map((layout) => {
+				const { title, path } = LAYOUTS[layout];
+				const on = layout === side.layout;
+				return (
+					<button
+						key={layout}
+						type="button"
+						className={on ? "btn btn-secondary" : "btn btn-light-bordered"}
+						title={title}
+						aria-label={title}
+						aria-pressed={on}
+						onClick={() => {
+							side.setLayout(layout);
+						}}
 					>
-						<path d={path} />
-					</svg>
-				</button>
-			))}
+						<svg
+							aria-hidden
+							viewBox="0 0 16 16"
+							width="16"
+							height="16"
+							fill="currentColor"
+							style={{ display: "block" }}
+						>
+							<path d={path} />
+						</svg>
+					</button>
+				);
+			})}
 		</div>
 	) : null;

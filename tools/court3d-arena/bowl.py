@@ -96,7 +96,20 @@ CHAMFER = SPEC.get("CHAMFER", 0.0)
 # at one corner, in feet from the middle of the floor, from the side's end to
 # the end's. RC is only how far along the path a bend's share of it runs.)
 FACETS = SPEC.get("FACETS")
-SEGS = []  # (kind, length, data)
+# (OVAL - Madison Square Garden's: no straight anywhere - each side a slow
+# arc, each end with its two corners one quicker one, every row behind the
+# same distance out from the one in front. How round the front row is: "side"
+# and "end", the two radii in feet; the rest of it is where they meet. RC is
+# the end's, the game's own floor's corners.)
+OVAL = SPEC.get("OVAL")
+if OVAL:
+    RC = OVAL["end"]
+    # (From the middle of the floor: each end's middle along it, each side's
+    # back across it; the way out from the floor where they meet.)
+    OVAL_X, OVAL_Y = X1 - RC - CX, OVAL["side"] - (CY - Y0)
+    OVAL_T = math.atan2(OVAL_X, OVAL_Y)
+    assert abs(math.hypot(OVAL_X, OVAL_Y) - (OVAL["side"] - RC)) < 0.05, "OVAL: its arcs don't meet"
+SEGS = []  # (kind, length, data; an OVAL's arc: its own radius)
 # Each side's straight: its u at its start, its start (x, y).
 SIDE_U, SIDE_AT = {}, {}
 # Each corner's run of u: far right, near right, near left, far left.
@@ -135,7 +148,14 @@ def _path(verts, r):
 
 
 
-if CHAMFER or FACETS:
+if OVAL:
+    _s, _q = OVAL["side"], math.pi / 2
+    SEGS.append(("arc", 2 * OVAL_T * _s, ((CX, CY + OVAL_Y), -_q - OVAL_T), _s))
+    SEGS.append(("arc", (math.pi - 2 * OVAL_T) * RC, ((CX + OVAL_X, CY), -_q + OVAL_T), RC))
+    SEGS.append(("arc", 2 * OVAL_T * _s, ((CX, CY - OVAL_Y), _q - OVAL_T), _s))
+    SEGS.append(("arc", (math.pi - 2 * OVAL_T) * RC, ((CX - OVAL_X, CY), _q + OVAL_T), RC))
+    _EDGE, _SIDES = [], {}
+elif CHAMFER or FACETS:
     if FACETS:
         _q = FACETS
         _V = [(CX - _q[0][0], CY - _q[0][1])]
@@ -172,11 +192,16 @@ for i, s in enumerate(SEGS):
         SIDE_U[_SIDES[_EDGE[i]]] = SEG_U[i]
         SIDE_AT[_SIDES[_EDGE[i]]] = s[2][0]
 # (The corners: from the end of one side's straight to the start of the next.)
-for a, b in (("far", "right"), ("right", "near"), ("near", "left"), ("left", "far")):
+for a, b in () if OVAL else (("far", "right"), ("right", "near"), ("near", "left"), ("left", "far")):
     i = SEG_U.index(SIDE_U[a])
     u0 = SIDE_U[a] + SEGS[i][1]
     u1 = SIDE_U[b] if b != "far" else L
     CORNERS.append((u0, u1 - u0))
+if OVAL:
+    # (A corner: from where a side's arc ends to the middle of the end.)
+    for i in (1, 3):
+        h = SEGS[i][1] / 2
+        CORNERS += [(SEG_U[i], h), (SEG_U[i] + h, h)]
 
 
 def base(u):
@@ -193,9 +218,10 @@ def base(u):
             if FACETS:
                 return facet_at(i, t, 0.0)
             (cx, cy), a0 = s[2]
-            a = a0 + t / RC
+            r = s[3] if OVAL else RC
+            a = a0 + t / r
             n = (math.cos(a), math.sin(a))
-            return (cx + RC * n[0], cy + RC * n[1]), n, True
+            return (cx + r * n[0], cy + r * n[1]), n, True
 
 
 # A bend between two flats (FACETS), so far out (d): on the nearer of the two,
@@ -263,6 +289,12 @@ def P(u, d, z):
 def corner_us():
     out = []
     for i, s in enumerate(SEGS):
+        if OVAL:
+            # (As round as a row far back looks round: each piece of the end
+            # 7.5 degrees, of a side 5.5.)
+            n = 8 if i % 2 == 0 else 18
+            out += [SEG_U[i] + s[1] * k / n for k in range(1, n)]
+            continue
         if s[0] == "arc":
             if OCTAGON:
                 # (Its bends, and the cut across in pieces.)
@@ -274,19 +306,34 @@ def corner_us():
     return out
 
 
+def oval_u(i, v, d=0.0):
+    # The u on arc i so many feet along the floor (a side's x, an end's y)
+    # from its middle, as far out as d - the way the path goes.
+    r = SEGS[i][3]
+    return SEG_U[i] + SEGS[i][1] / 2 + math.asin(min(1.0, max(-1.0, v / (r + d)))) * r
+
+
 def u_of_x_far(x):
+    if OVAL:
+        return oval_u(0, x - CX)
     return SIDE_U["far"] + (x - SIDE_AT["far"][0])
 
 
 def u_of_x_near(x):
+    if OVAL:
+        return oval_u(2, CX - x)
     return SIDE_U["near"] + (SIDE_AT["near"][0] - x)
 
 
 def u_of_y_left(y):
+    if OVAL:
+        return oval_u(3, CY - y)
     return SIDE_U["left"] + (SIDE_AT["left"][1] - y)
 
 
 def u_of_y_right(y):
+    if OVAL:
+        return oval_u(1, y - CY)
     return SIDE_U["right"] + (y - SIDE_AT["right"][1])
 
 
@@ -532,6 +579,21 @@ if RIBDOME:
     ZS_ = UZ[-1] + RIBDOME["wall"]
     ZROOF = max(ZS_ + RIBDOME["rise"], SPEC.get("ROOF_MIN", 0.0))
 ROOF_ANCHOR = None
+# (FAN - Madison Square Garden's: no steel to see - a round ceiling hung over
+# all of the building, its middle center court: panels of wood like a fan's
+# blades, `n` of them, a dark gap between each two and round it at `joints`
+# (feet out), every other one a floodlight's box between the two `lit`; from
+# their edge on out a plain ceiling, `lights` in rings in it. `wood` and
+# `plain`: [(feet out, how high), ...]. The court's light comes from the
+# boxes; a black drum in its middle, down to `hub`; the banners hang from it, `banners` how high, `bannersBack` behind the stands' front.)
+FAN = SPEC.get("FAN")
+
+
+def fan_z(x, y):
+    _p = FAN["wood"] + FAN["plain"][1:]
+    return float(np.interp(math.hypot(x - CX, y - CY), [q[0] for q in _p], [q[1] for q in _p]))
+
+
 # (TOP "shell" - the Maravich Center's: no roof deck, trusses or catwalk; a
 # dome over it all, its crown the roof - see SHELL below.)
 SHELL = SPEC.get("SHELL") if SPEC.get("TOP") == "shell" else None
@@ -721,13 +783,16 @@ MATS = {
     "slab": mat_diffuse("slab", hexrgb(SPEC.get("SLAB", "#6e6d69"))),
     # (And its steps light concrete - see LIGHT_STEPS.)
     "treadL": mat_diffuse("treadL", hexrgb("#8e8b85")),
-    "riserL": mat_diffuse("riserL", hexrgb("#77746e")),
-    "concreteL": mat_diffuse("concreteL", hexrgb("#85827c")),
+    "riserL": mat_diffuse("riserL", hexrgb(SPEC.get("RISER_L", "#77746e"))),
+    "concreteL": mat_diffuse("concreteL", hexrgb(SPEC.get("STEPS", "#85827c"))),
     # (For the pictures only - the game colors the seats itself: a
     # building's black sections, see DARK_X.)
     "seatDark": mat_diffuse("seatDark", hexrgb("#141518"), 0.7),
     # (Cleveland's: the gold walls of its ways in.)
     "gold": mat_diffuse("gold", hexrgb(SPEC.get("GOLD", "#c08a1c"))),
+    # (Madison Square Garden's: the bars of colored light between its suites.)
+    "glowWarm": mat_emit("glowWarm", (1.0, 0.27, 0.05, 1), 3.0),
+    "glowCool": mat_emit("glowCool", (0.05, 0.2, 1.0, 1), 3.0),
     # (Cameron Indoor's: its oak - the parapets, the wall under them, the
     # student bleachers and the floor round the court - its plastered walls
     # and the cream of its roof's steel.)
@@ -2896,6 +2961,67 @@ elif RIBDOME:
     for x in np.arange(COURT_W / 2 - 72, COURT_W / 2 + 76, 24.0):
         pipe("steel", (x, BAN_Y, BATTEN_Z), (x, BAN_Y, rib_z(x, BAN_Y)), 0.05, 4)
     pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
+elif FAN:
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    _at = lambda rr, a, up=0.0: (CX + rr * math.cos(a), CY + rr * math.sin(a), fan_z(CX + rr, CY) + up)
+    _n, (_l0, _l1) = FAN["n"], FAN["lit"]
+    _gap = FAN.get("gap", 0.9) / 2
+    for k in range(_n):
+        a0, a1 = 2 * math.pi * k / _n, 2 * math.pi * (k + 1) / _n
+        am = (a0 + a1) / 2
+        for (r0, _), (r1, _) in zip(FAN["wood"], FAN["wood"][1:]):
+            if k % 2 or not (_l0 - 0.1 < r0 and r1 < _l1 + 0.1):
+                face("woodLight", [_at(r0, a0), _at(r0, a1), _at(r1, a1), _at(r1, a0)], (0, 0, -1))
+            # (The gap on its one side.)
+            w0, w1 = _gap / r0, _gap / r1
+            face("black", [_at(r0, a0 - w0, -0.12), _at(r0, a0 + w0, -0.12), _at(r1, a0 + w1, -0.12), _at(r1, a0 - w1, -0.12)], (0, 0, -1))
+        for r0 in FAN["joints"]:
+            face("black", [_at(r0 - 0.4, a0, -0.15), _at(r0 - 0.4, a1, -0.15), _at(r0 + 0.4, a1, -0.15), _at(r0 + 0.4, a0, -0.15)], (0, 0, -1))
+        if k % 2 == 0:
+            # A box: up in from the panels either side, its back lit, the
+            # floodlights along its front.
+            up = 2.5
+            q = [_at(_l0, a0), _at(_l0, a1), _at(_l1, a1), _at(_l1, a0)]
+            t = [(x, y, z + up) for x, y, z in q]
+            face("tunnelLight", t, (0, 0, -1))
+            for i in range(4):
+                face("cream", [q[i], q[(i + 1) % 4], t[(i + 1) % 4], t[i]], (CX - q[0][0], CY - q[0][1], 0))
+            for sd in (-1, 0, 1):
+                a = am + sd * (a1 - a0) * 0.27
+                x, y, z = _at(_l0 + 3.0, a)
+                nx, ny = math.cos(a), math.sin(a)
+                c = (x, y, z + 0.6)
+                aim = Vector((-nx, -ny, -1.0)).normalized()
+                ax = Vector((-ny, nx, 0.0))
+                uy = aim.cross(ax)
+                face("fixture", [tuple(Vector(c) + ax * (0.9 * i) + uy * (0.7 * j)) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], aim)
+                if sd:
+                    LIGHTS.append((x, y, z - 0.6))
+            # (And a row of dark lamps hung over each of its joints.)
+            for rr in FAN["joints"][1:]:
+                box("black", _at(rr, am, -1.3), ((math.cos(am), math.sin(am), 0), (-math.sin(am), math.cos(am), 0), (0, 0, 1)), (0.6, 2.2, 0.6))
+    # (Its middle, over the board: a black drum it hangs from.)
+    _hz = FAN["hub"]
+    _hub = [_at(FAN["wood"][0][0], 2 * math.pi * k / 24) for k in range(24)]
+    face("black", [(x, y, _hz) for x, y, _ in _hub], (0, 0, -1))
+    for (x0, y0, z), (x1, y1, _) in zip(_hub, _hub[1:] + _hub[:1]):
+        face("black", [(x0, y0, _hz), (x1, y1, _hz), (x1, y1, z), (x0, y0, z)], (x0 + x1 - 2 * CX, y0 + y1 - 2 * CY, 0))
+    # The plain ceiling round it.
+    for k in range(48):
+        a0, a1 = 2 * math.pi * k / 48, 2 * math.pi * (k + 1) / 48
+        for (r0, _), (r1, _) in zip(FAN["plain"], FAN["plain"][1:]):
+            face("ceiling", [_at(r0, a0), _at(r0, a1), _at(r1, a1), _at(r1, a0)], (0, 0, -1))
+    for rr in FAN.get("lights", ()):
+        n = int(2 * math.pi * rr / 10.0)
+        for k in range(n):
+            a = 2 * math.pi * (k + 0.5) / n
+            x, y, z = _at(rr, a, -0.05)
+            face("stepLight", [(x + 0.45 * i, y + 0.45 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+    # The banners' pipe.
+    BAN_Y = Y0 - FAN["bannersBack"]
+    BATTEN_Z = FAN["banners"]
+    ROOF_ANCHOR = BATTEN_Z + 15.8
+    pipe("steel", (COURT_W / 2 - 76, BAN_Y, BATTEN_Z), (COURT_W / 2 + 76, BAN_Y, BATTEN_Z), 0.2, 8, step=12)
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -3637,7 +3763,8 @@ for i, (x, y, z) in enumerate(LIGHTS):
     # Each at the court, a little past the middle of it from where it hangs.
     ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
     ay = min(44, max(6, y)) * 0.6 + 25 * 0.4
-    add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER, 62, 0.55)
+    # (FAN: from further off, each narrower, and so many more of them.)
+    add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER * (FAN.get("power", 1.0) if FAN else 1.0), 34 if FAN else 62, 0.55)
 HOUSE = float(os.environ.get("HOUSE_POWER", str(SPEC.get("HOUSE", 0.3))))
 # House lights over the seats, turned down for the game: brighter over the
 # lower bowl, dim up top.
@@ -3659,7 +3786,7 @@ for (cx, cy, sx, sy) in [
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
-    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+    add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else ZROOF - 8), (sx, sy), 160000 * HOUSE)
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):
@@ -3733,6 +3860,15 @@ for i, ((xa, ya), (xb, yb)) in enumerate([] if SHELL else CW_LEGS):
     ox, oy = -(yb - ya) / ln, (xb - xa) / ln
     add_area(f"roofWash{i}", (mx, my, CZ + 4.0), (ln, 3.0) if abs(xb - xa) > 1 else (3.0, ln), ROOF_WASH, color=(0.9, 0.94, 1.0), aim=(mx, my, ZROOF))
 
+if FAN:
+    # (The panels washed from under them, warm, in two rings.)
+    for rr, n in ((45.0, 6), (84.0, 12)):
+        for k in range(n):
+            a = 2 * math.pi * (k + 0.5) / n
+            x, y = CX + rr * math.cos(a), CY + rr * math.sin(a)
+            z = fan_z(x, y)
+            add_area(f"fanWash{rr}{k}", (x, y, z - 26.0), (32.0, 32.0), ROOF_WASH * FAN.get("wash", 0.16), color=(1.0, 0.88, 0.72), aim=(x, y, z))
+
 world = bpy.data.worlds.new("world")
 world.use_nodes = True
 world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.004, 0.004, 0.005, 1)
@@ -3763,7 +3899,7 @@ GAME_MATS = [
     "exitSign", "ceiling", "boxFront", "column", "green", "pilaster",
     "slats", "tanEdge", "leather", "brick", "panel", "trim", "alum",
     "slab", "treadL", "riserL", "concreteL",
-    "wood", "woodDark", "woodLight", "plaster", "cream", "gold",
+    "wood", "woodDark", "woodLight", "plaster", "cream", "gold", "glowWarm", "glowCool",
 ]
 SEE_THROUGH = {"glass", "rail"}
 KINDS = {"lower": 0, "bal": 1, "upper": 2, "dark": 3, "bench": 4, "plank": 5}
@@ -4226,7 +4362,7 @@ def export_bowl(path):
         # ANCHORS - in the same order).
         # (OCTAGON: the game's floor round at its corners inside the cut
         # across them - a circle that just touches it.)
-        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND]
+        anchors = [X0, X1, Y0, Y1, RC * 1.71 if OCTAGON else RC, DB, *RIBBONS[0], *RIBBONS[1], ZU, UZ[-1], DTOP, ROOF_ANCHOR or ZROOF, BANNER_TOP - 10 if SHELL else CZ, RIBBON_ROUND, OVAL["side"] if OVAL else 0.0, FAN["bannersBack"] if FAN else 0.0]
         f.write(struct.pack("<I", len(anchors)) + struct.pack(f"<{len(anchors)}f", *anchors))
         # The near side's share, written last of each: of the opaque
         # indices, the see-through, the seats.

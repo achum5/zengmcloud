@@ -16,6 +16,61 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1833,
+		date: "2026-12-22",
+		text: "All 104 built-in teams have new home courts, redone to look like NBA floors: real-looking maple, parquet and herringbone, solid and two-tone keys, colored borders and lines, the name on the baselines and the city on the sideline. Each has something of its own, like the city's skyline or palm trees stained into the wood. Customize Court has it all too.",
+	},
+	{
+		n: 1832,
+		date: "2026-12-22",
+		text: "On the Real clock, the card on the league clock at the top now always counts down to the end of the day, with the time till the next tip on its own line. Before, the big number was the time till the next tip, so it looked like the day was about to end.",
+	},
+	{
+		n: 1831,
+		date: "2026-12-22",
+		text: "The News Feed is all new: a day at a time, each story told once, the biggest first. The best games, stars hurt or back from a long absence, trades and signings, streaks, award races, clinches, awards and the draft, with your own team's news counting for more. One row of buttons picks a kind of news. The Dashboard's League Headlines are the same stories, and college has all of it too.",
+	},
+	{
+		n: 1830,
+		date: "2026-12-22",
+		text: "The Knicks have their own 3D arena: Madison Square Garden's round bowl, with the bridges hanging over the upper seats, the ring of suites, the wood ceiling fanning out from the middle and its own scoreboard. It shows for New York home games from 2014 on. Its real name is up on the scoreboard once your league has the real Team Info.",
+	},
+	{
+		n: 1829,
+		date: "2026-12-22",
+		text: "The smaller live 3D games on today's Daily Schedule now look just like they do when you watch them alone: the home team's own score bug, arena, ads and broadcast. A new Full screen button under them fills the window with all of the games, and the buttons next to it can now show just one.",
+	},
+	{
+		n: 1828,
+		date: "2026-12-22",
+		text: "In Today's Games beside a live game, what's going on in each one (\"MIA back from 20 down\") is shown in full, and every box is laid out the same way.",
+	},
+	{
+		n: 1827,
+		date: "2026-12-22",
+		text: "Hair and beards on 3D heads no longer glitch. Beards wrap the jaw in one piece with no slits or jagged chunks, short hair is smooth instead of speckled and patchy, and long hair doesn't turn gray from the side. That goes for close-ups, players far off, and the lighter heads phones use.",
+	},
+	{
+		n: 1826,
+		date: "2026-12-22",
+		text: "All 104 of the game's own teams have a brand new home floor: real city skylines, mountains, palms, sheet music, snowflakes and more stained into the wood, patterns in the lane, and the city and name on each baseline in the team's own lettering. Customize Court has it all under Floor art, so you can build your own. Teams with a real floor or one you made keep it.",
+	},
+	{
+		n: 1825,
+		date: "2026-12-22",
+		text: "In 3D games, the name tag under the man with the ball is bigger and easy to read. It grows with the picture, so it's as readable full size as it is on a phone or in one of the small games.",
+	},
+	{
+		n: 1824,
+		date: "2026-12-22",
+		text: "Players in 3D games move like real ones when they run, cut, slide, stop and backpedal. How they lean, bend their knees, turn their shoulders and carry their arms was learned from film of real NBA games instead of made by hand, and each player goes about it a little in his own way.",
+	},
+	{
+		n: 1823,
+		date: "2026-12-22",
+		text: "Sportsbook: Futures and Awards stay open while games are live, at the prices from before those games tipped off. They only close during live games in the last week of the regular season and the playoffs.",
+	},
+	{
 		n: 1822,
 		date: "2026-12-22",
 		text: "3D games are spaced like today's NBA: men without the ball spread out around the three-point line instead of drifting into the lane, big men who can shoot stand outside, and everybody stands a step deeper behind the arc. Where a man shoots from now depends on who he is: some live in the corners, guards who make their own threes pull up above the break and deeper. Shot charts show it too. Results and stats are unchanged.",

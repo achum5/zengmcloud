@@ -24,6 +24,7 @@ import { keepSoundAwake, wakeSound } from "./sound/context.ts";
 import { onSoundVolume, soundVolume, useSound } from "./sound/setting.ts";
 import { type Cover } from "./camera.ts";
 import { courtTexture } from "./courtTexture.ts";
+import { useCourtArt } from "../courtArt/useCourtArt.ts";
 import { useWideFloor } from "../useWideFloor.ts";
 import { glReady } from "./sprite.ts";
 import { neutralHost, siteOf } from "./neutralSite.ts";
@@ -1174,12 +1175,15 @@ const CourtHere = ({
 	const floorRef = useRef<HTMLDivElement | null>(null);
 	// (A floor picture is laid out once its shape is known: see useWideFloor.)
 	const floorWide = useWideFloor(floorHome?.court?.floorImageURL || undefined);
+	const courtArt = useCourtArt(
+		floorHome?.court?.floorImageURL ? undefined : floorHome?.court,
+	);
 	// (None in a room of its own with no court laid in it - see arenaNone.ts.)
 	const noFloor = noArenaIn(authoredProp?.venue);
 	useEffect(() => {
 		wall.page.say({ k: "floor", floor: undefined });
 		const svg = floorRef.current?.querySelector("svg");
-		if (!svg || floorWide === undefined) {
+		if (!svg || floorWide === undefined || courtArt === undefined) {
 			return;
 		}
 		let alive = true;
@@ -1233,6 +1237,7 @@ const CourtHere = ({
 		floorHome?.imgURL,
 		boxScore?.finals,
 		floorWide,
+		courtArt,
 		noFloor,
 	]);
 	const dipRef = useRef<HTMLDivElement | null>(null);

@@ -24,6 +24,7 @@ import {
 	type CardsLod,
 	cardsLod,
 	cardsThin,
+	scalpUnder,
 	forgetCards,
 	type HairCards,
 	loadCards,
@@ -505,8 +506,11 @@ uniform int uReal;
 uniform float uHeat;
 // His hair grown out of his head (see hairGrown.ts): its color, and 1 -
 // under it his scalp, the roots of it, his skin showing through it where
-// it thins out; 0, his hair as painted.
+// it thins out; 2, under his cards; 3, cards thinner and shorter down a
+// fade; 0, his hair as painted.
 uniform vec4 uGrown;
+// (His scalp under it, so much of its color: see hairCards.ts scalpUnder.)
+uniform float uUnder;
 // (Under his cards his skin, so much - between his cornrows; a part
 // shaved in along the side of his head - out so far to his side (its
 // sign, which side), so high, half as wide, back to: see hairCards.ts
@@ -656,8 +660,7 @@ void main() {
 		grown = grownAt(uPic, ruv, vBack, vFace, rq, 0.0, uGrown.rgb);
 		if (t.a > ${pic((PIC_HAIR + PIC_CLOTH) / 2)}) {
 			float fair = smoothstep(0.25, 0.7, dot(uGrown.rgb, vec3(0.3, 0.59, 0.11)));
-			// (Under its cards, deep in the shade of them - see hairCards.ts.)
-			vec3 under = uGrown.rgb * mix(0.5, 0.6, fair) * (uGrown.w > 1.5 ? mix(0.85, 1.3, fair) : 1.0);
+			vec3 under = uGrown.rgb * uUnder;
 			float cover = smoothstep(0.03, 0.6, grown);
 			if (uGrown.w > 2.5) {
 				// (A short cut's - see hairCards.ts THIN. Where no card lies on him - down a fade, past his hairline -
@@ -981,6 +984,7 @@ const HEAD_OWN = [
 	"uSkin",
 	"uHeat",
 	"uGrown",
+	"uUnder",
 	"uBare",
 	"uPart",
 	"uFar",
@@ -2267,6 +2271,16 @@ export const headsDeepDraw = (
 				grown.color[2] / 255,
 				lodCards ? (cardsThin(grown.id) ? 3 : 2) : 1,
 			]);
+			ownOne(
+				own,
+				k,
+				"uUnder",
+				scalpUnder(lodCards ? grown.id : undefined, [
+					grown.color[0] / 255,
+					grown.color[1] / 255,
+					grown.color[2] / 255,
+				]),
+			);
 			const kept = lodCards ? CARD_FILES[grown.id] : undefined;
 			ownOne(own, k, "uBare", kept?.bare ?? 0);
 			const pt = kept?.part;

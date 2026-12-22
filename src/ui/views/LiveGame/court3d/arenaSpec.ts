@@ -79,6 +79,17 @@ export type ArenaSpec = {
 
 const DEFAULT_MAIN = "#8c1d40";
 
+const NEW_YORK: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1b2230",
+		seatDark: "#15181f",
+		trim: "#1d428a",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // The real buildings' own (see bowlData.ts ARENA_BOWLS): what their seats
 // and boards are, by the team that plays there.
 const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
@@ -114,6 +125,9 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "cube", board: "wide" },
 	},
+	// New York's: seats of the darkest blue all through.
+	"NYK|New York": NEW_YORK,
+	"NYC|New York": NEW_YORK,
 };
 
 // A school in a college building's neutral copy (see bowlData.ts

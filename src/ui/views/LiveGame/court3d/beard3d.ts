@@ -212,10 +212,10 @@ export const beardOf = (id: string | undefined) =>
 // HIS BEARD AS MADE (in the worker - see headWorker.ts, handed to the page
 // with his head):
 // - `chart`: where it grows and how much of a long one's hang there is, a
-//   byte each (density, hang) a pixel, `step` faces.js units each from
-//   `x0`, `y0` (his face's middle 0 0, as his meshes' points are). His face
-//   as drawn, from in front; round the sides and under his jaw, beyond his
-//   outline as drawn, as far out as round his head from it (see chartAt).
+//   byte each (density, hang) a pixel, `step` apart from `x0`, `y0`: his
+//   head laid flat, each point of it where the way out to it from inside
+//   his jaw is (see chartAt) - his face, round the sides of it and under his
+//   jaw all in one piece. (His brows': his face from in front, as drawn.)
 // - each of his head's meshes' triangles it is on, its points: where (3),
 //   which way they face (3), where on `chart` (2).
 // - its color (0 - 255), and the style it is.
@@ -247,6 +247,8 @@ export const BEARD_POINT = 8;
 // their tips - see tools/heads/beard/braid.py.)
 const BRAID_APART = 30;
 const BRAID_LEN = 78;
+// (His chin no lower than so far down from the middle of his face.)
+const CHIN_LEAST = 345;
 
 // What of his head it is built from (see headGeo.ts field): his drawing's
 // beard by itself, where it is drawn (0 - 255; a picture at `scale` pixels
@@ -282,10 +284,35 @@ export type BeardShape = {
 	jawZ?: Float32Array;
 };
 
-// THE CHART'S EXTENT: across his face and beyond it, from a little over
-// his cheekbones down to well under his chin (faces.js units from the
-// middle of his face).
-const CHART = { x0: -235, x1: 235, y0: -30, y1: 345, step: 2.5 };
+// HIS HEAD LAID FLAT (his beard's chart: see HeadBeard): each point of him
+// where the way out to it is from a place inside his jaw - so far round from
+// straight ahead and down of him, which way round - the back of his crown
+// alone, where no beard is, pulled apart. So his skin is on it in one piece:
+// two points of him beside each other are beside each other on it, on his
+// face, over his jaw and under it. (It was his face as drawn from in front,
+// and past his outline as far out as round his head from it, along his
+// outline's own way out there: a ripple in the outline a degree or two
+// across swung what was 80 units round from it 10 or 20 to the side, and
+// the beard there tore - faces left out of it, slits of skin, ragged
+// blocks - 2026-12-22.)
+// (The place, faces.js units from the middle of his face: down him, and
+// forward of the middle of his head; ahead of him so far down, radians; so
+// many of its units a radian - about his skin's own, so far out as it is;
+// a pixel so many of them; so far round at the most.)
+const FLAT = { y: 70, z: 45, down: 0.45, unit: 105, step: 2.5, most: 2.5 };
+const FLAT_DOWN = [Math.cos(FLAT.down), Math.sin(FLAT.down)] as const;
+export const chartAt = (x: number, y: number, z: number): [number, number] => {
+	const dy = y - FLAT.y;
+	const dz = z - FLAT.z;
+	const ahead = dz * FLAT_DOWN[0] + dy * FLAT_DOWN[1];
+	const v = dy * FLAT_DOWN[0] - dz * FLAT_DOWN[1];
+	const out = Math.hypot(x, v);
+	if (out < 1e-6) {
+		return [0, 0];
+	}
+	const k = (Math.atan2(out, ahead) * FLAT.unit) / out;
+	return [x * k, v * k];
+};
 // (Round the side of his head from his outline, as standard: sideburns, a
 // beard along his jaw - to in front of his ears.)
 const SIDE = 14;
@@ -293,10 +320,12 @@ const SIDE = 14;
 // back edge of it, where a line of one stays a line; in front of his ear
 // not up to it, down to under its lobe.)
 const JAW_FULL = 40;
-const EAR_ROOM = { by: 12, y0: 75, y1: 100 };
+const EAR_ROOM = { by: 18, y0: 75, y1: 105 };
+// (Below it a little way round that edge.)
+const JAW_ROUND = 8;
 // (A beard's outline softened over so much: hair thins out at its edge.)
 const EDGE_SOFT = 3.2;
-// (See chartAt.)
+// (See chartOf: near his outline.)
 const EDGE_WIDE = 3;
 const EDGE_NEAR = 45;
 // (A drawn line of a wispy one - see `thin` - spread over so much: the hair
@@ -306,6 +335,16 @@ const THIN_SPREAD = 4.5;
 // round past it: drawn a little out from a narrow head, a little in from a
 // wide one.)
 const AT_EDGE = 10;
+// (No beard further up him than so far over the middle of his face.)
+const EDGE_FROM = -40;
+// (Past his outline, his outline round about told over so far of it, and so
+// much more of it the further round from it - see chartOf.)
+const PAST_WIDE = 5;
+const PAST_MORE = 0.12;
+// (None of it where there is less than so much, 0 - 255; so many pixels of
+// its chart round it.)
+const HAIR_LEAST = 6;
+const CHART_PAD = 4;
 
 const sampler = (
 	w: number,
@@ -387,17 +426,69 @@ export const hangAcross = (style: BeardStyle, x: number) => {
 			: Math.sqrt(1 - t * t);
 };
 
-// HIS BEARD'S CHART (see HeadBeard): from in front, as drawn; past his
-// outline - round the sides of his head and under his jaw - as far out from
-// it as that point is round his head from it, so much of what is drawn at
-// his outline there as reaches so far round (see BeardStyle `side`,
-// `under`).
-const chartOf = (src: BeardSource, shape: BeardShape, style: BeardStyle) => {
-	const { x0, y0, step } = CHART;
-	const w = Math.round((CHART.x1 - x0) / step);
-	const h = Math.round((CHART.y1 - y0) / step);
+// (A face of him over the back of his crown, where the chart is pulled
+// apart: its points round either side of it. `step`: what the points told
+// are in, faces.js units; `TORN`: further apart than so many radians of it -
+// his coarsest faces, close to there, are most of that across.)
+const TORN = 2.2;
+const tornAt = (
+	cx: Float32Array,
+	cy: Float32Array,
+	a: number,
+	b: number,
+	c: number,
+	step: number,
+) =>
+	Math.max(
+		Math.hypot(cx[a]! - cx[b]!, cy[a]! - cy[b]!),
+		Math.hypot(cx[b]! - cx[c]!, cy[b]! - cy[c]!),
+		Math.hypot(cx[c]! - cx[a]!, cy[c]! - cy[a]!),
+	) *
+		step >
+	FLAT.unit * TORN;
+
+// HIS BEARD AS DRAWN, ALONE (not the beads on it: see braids), 0 - 1: its
+// edge softened over (wispy: the hair between its drawn lines).
+const drawnAlone = (src: BeardSource, style: BeardStyle) => {
 	const M = src.mask;
-	const atM = sampler(M.w, M.h, M.x0 - HEAD_MID.x, M.y0 - HEAD_MID.y, M.scale);
+	const c = src.color;
+	let D = new Float32Array(M.w * M.h);
+	for (let i = 0; i < D.length; i++) {
+		if (M.a[i] === 0) {
+			continue;
+		}
+		let much = M.a[i]! / 255;
+		if (M.rgba) {
+			const far = Math.hypot(
+				M.rgba[i * 4]! - c[0],
+				M.rgba[i * 4 + 1]! - c[1],
+				M.rgba[i * 4 + 2]! - c[2],
+			);
+			much *= 1 - smooth((far - 50) / 40);
+		}
+		D[i] = much;
+	}
+	if (style.thin) {
+		D = blur(D, M.w, M.h, THIN_SPREAD * M.scale);
+		for (let i = 0; i < D.length; i++) {
+			D[i] = Math.min(1, D[i]! * 2.4);
+		}
+	}
+	return blur(D, M.w, M.h, EDGE_SOFT * M.scale);
+};
+
+// HIS BEARD'S CHART (see HeadBeard), off his head's finest mesh: each pixel
+// of it the point of him there - in front as his beard is drawn; past his
+// outline, round the sides of his head and under his jaw, so much of what is
+// drawn at his outline as reaches so far round from it (see BeardStyle
+// `side`, `under`).
+const chartOf = (
+	src: BeardSource,
+	shape: BeardShape,
+	style: BeardStyle,
+	mesh: HeadMesh,
+): HeadBeard["chart"] | undefined => {
+	const M = src.mask;
 	const atS = sampler(
 		shape.w,
 		shape.h,
@@ -405,193 +496,253 @@ const chartOf = (src: BeardSource, shape: BeardShape, style: BeardStyle) => {
 		shape.y0 - HEAD_MID.y,
 		shape.scale,
 	);
-	// His beard as drawn, alone (not the beads on it: see braids): 0 - 1.
-	let hairA: Uint8Array | Float32Array = M.a;
-	if (M.rgba) {
-		const c = src.color;
-		const f = new Float32Array(M.w * M.h);
-		for (let i = 0; i < f.length; i++) {
-			const r = M.rgba[i * 4]!;
-			const g = M.rgba[i * 4 + 1]!;
-			const b = M.rgba[i * 4 + 2]!;
-			const far = Math.hypot(r - c[0], g - c[1], b - c[2]);
-			f[i] = (M.a[i]! / 255) * (1 - smooth((far - 50) / 40));
+	const D = drawnAlone(src, style);
+	const atM = sampler(M.w, M.h, M.x0 - HEAD_MID.x, M.y0 - HEAD_MID.y, M.scale);
+	// (The way in from his outline at a point of him.)
+	const inward = (x: number, y: number) => {
+		const gx = atS(shape.gx, x, y);
+		const gy = atS(shape.gy, x, y);
+		const l = Math.hypot(gx, gy) || 1;
+		return [gx / l, gy / l] as const;
+	};
+	// (How much is drawn so far in from his outline at o, the way in g: near
+	// it, the most of what is there or a little further in - what is drawn up
+	// to his outline, or all but, goes on round past it with no gap of his
+	// skin along it.)
+	const drawnAt = (
+		ox: number,
+		oy: number,
+		[gx, gy]: readonly [number, number],
+		d: number,
+	) => {
+		let most = atM(D, ox + gx * d, oy + gy * d);
+		for (let t = d + FLAT.step; t < AT_EDGE; t += FLAT.step) {
+			most = Math.max(most, atM(D, ox + gx * t, oy + gy * t));
 		}
-		hairA = f;
-	}
-	const k = M.rgba ? 1 : 1 / 255;
-	const drawn = new Float32Array(w * h);
-	const inside = new Uint8Array(w * h);
-	for (let j = 0; j < h; j++) {
-		for (let i = 0; i < w; i++) {
-			const X = x0 + (i + 0.5) * step;
-			const Y = y0 + (j + 0.5) * step;
-			drawn[j * w + i] = Math.min(1, atM(hairA, X, Y) * k);
-			inside[j * w + i] = atS(shape.sdf, X, Y) > 0 ? 1 : 0;
-		}
-	}
-	// (Wispy: the hair between its drawn lines.)
-	let D = style.thin
-		? blur(drawn, w, h, THIN_SPREAD / step).map((v) => Math.min(1, v * 2.4))
-		: drawn;
-	D = blur(D, w, h, EDGE_SOFT / step);
-	// Drawn at his outline (or near it, either side): how much, each pixel
-	// of it.
-	const near = Math.ceil(AT_EDGE / step);
+		return Math.min(1, most);
+	};
+
+	// HIS OUTLINE, each of its points round him: where, how far forward, how
+	// much is drawn at it, and how much of it is under him, not at his side.
+	const P = mesh.points;
+	const n = P.length / HEAD_POINT;
 	const edge: number[] = [];
-	for (let j = 1; j < h - 1; j++) {
-		for (let i = 1; i < w - 1; i++) {
-			const o = j * w + i;
-			if (
-				inside[o] &&
-				(!inside[o - 1] || !inside[o + 1] || !inside[o - w] || !inside[o + w])
-			) {
-				let most = 0;
-				for (let dj = -near; dj <= near; dj++) {
-					for (let di = -near; di <= near; di++) {
-						if (di * di + dj * dj > near * near) {
-							continue;
-						}
-						const jj = j + dj;
-						const ii = i + di;
-						if (jj >= 0 && ii >= 0 && jj < h && ii < w) {
-							most = Math.max(most, D[jj * w + ii]!);
-						}
-					}
-				}
-				if (most > 0.02) {
-					edge.push(i, j, most);
-				}
-			}
-		}
-	}
-	const data = new Uint8Array(w * h * 2);
-	const side = style.side ?? SIDE;
-	// (As far round again as his outline is forward of the back edge of his
-	// jaw - see BeardShape jawZ.)
-	const behind = new Float32Array(edge.length / 3);
-	const { jawZ } = shape;
-	if (jawZ && style.under >= JAW_FULL) {
-		for (let e = 0; e < edge.length; e += 3) {
-			const X = x0 + (edge[e]! + 0.5) * step;
-			const Y = y0 + (edge[e + 1]! + 0.5) * step;
-			const row = Math.floor((Y + HEAD_MID.y - shape.y0) * shape.scale);
-			const z = jawZ[Math.max(0, Math.min(jawZ.length - 1, row))]!;
-			const room =
-				EAR_ROOM.by *
-				(1 - smooth((Y - EAR_ROOM.y0) / (EAR_ROOM.y1 - EAR_ROOM.y0)));
-			behind[e / 3] = Math.max(-room, atS(shape.zm, X, Y) - z - room);
-		}
-	}
-	const reachMost =
-		Math.max(side + behind.reduce((a, b) => Math.max(a, b), 0), style.under) +
-		8;
 	// (The bottom of his chin, at his middle: where a long one hangs from.)
 	let chinY = -Infinity;
-	for (let j = h - 1; j >= 0 && chinY === -Infinity; j--) {
-		const i = Math.floor(w / 2);
-		if (inside[j * w + i] || inside[j * w + i - 1]) {
-			chinY = y0 + (j + 1) * step;
+	for (let i = 0; i < n; i++) {
+		const o = i * HEAD_POINT;
+		const x = P[o]!;
+		const y = P[o + 1]!;
+		if (Math.abs(x) < mesh.cell) {
+			chinY = Math.max(chinY, y);
 		}
+		if (
+			P[o + 10]! >= 0.5 ||
+			y < EDGE_FROM ||
+			Math.abs(atS(shape.sdf, x, y)) > 1
+		) {
+			continue;
+		}
+		const g = inward(x, y);
+		edge.push(
+			x,
+			y,
+			P[o + 2]!,
+			drawnAt(x, y, g, 0),
+			smooth((-g[1] - 0.25) / 0.5),
+		);
 	}
-	for (let j = 0; j < h; j++) {
-		for (let i = 0; i < w; i++) {
-			const o = j * w + i;
-			const X = x0 + (i + 0.5) * step;
-			const Y = y0 + (j + 0.5) * step;
-			let d = 0;
-			let hang = 0;
-			if (inside[o]) {
-				d = D[o]!;
+	// PAST HIS OUTLINE, each point of the back of him: how much is drawn at his
+	// outline round about where it is nearest, and how much of that is under
+	// him - the nearer the more, so that it goes over from one of its points to
+	// the next smoothly - and how far round from it he is there.
+	const EDGE = 5;
+	const PAST = 3;
+	const past = new Float32Array(n * PAST);
+	const gap = (e: number, o: number) =>
+		(edge[e]! - P[o]!) ** 2 +
+		(edge[e + 1]! - P[o + 1]!) ** 2 +
+		(edge[e + 2]! - P[o + 2]!) ** 2;
+	for (let i = 0; i < n; i++) {
+		const o = i * HEAD_POINT;
+		if (P[o + 10]! < 0.5) {
+			continue;
+		}
+		let near = Infinity;
+		for (let e = 0; e < edge.length; e += EDGE) {
+			near = Math.min(near, gap(e, o));
+		}
+		if (near === Infinity) {
+			continue;
+		}
+		const far = Math.sqrt(near);
+		const wide = 2 * (PAST_WIDE + far * PAST_MORE) ** 2;
+		let sum = 0;
+		let much = 0;
+		let under = 0;
+		for (let e = 0; e < edge.length; e += EDGE) {
+			const w = Math.exp((near - gap(e, o)) / wide);
+			sum += w;
+			much += w * edge[e + 3]!;
+			under += w * edge[e + 4]!;
+		}
+		past[i * PAST] = much / sum;
+		past[i * PAST + 1] = under / sum;
+		past[i * PAST + 2] = far;
+	}
+	// (How much of it reaches there: under him, so far round from his outline
+	// as his style goes; at his side a little way round - or a full one, back
+	// to the back edge of his jaw, and in front of his ear.)
+	const { jawZ } = shape;
+	const side = style.side ?? SIDE;
+	const reaches = (y: number, z: number, under: number, far: number) => {
+		const upTo = (most: number) => 1 - smooth((far - (most - 7)) / 7);
+		let at = upTo(side);
+		if (jawZ && style.under >= JAW_FULL) {
+			const row = Math.floor((y + HEAD_MID.y - shape.y0) * shape.scale);
+			const jaw = jawZ[Math.max(0, Math.min(jawZ.length - 1, row))]!;
+			const ear = 1 - smooth((y - EAR_ROOM.y0) / (EAR_ROOM.y1 - EAR_ROOM.y0));
+			at = smooth((z - jaw - EAR_ROOM.by * ear + JAW_ROUND * (1 - ear)) / 7);
+		}
+		return at + (upTo(Math.max(style.under, side)) - at) * under;
+	};
+
+	// HOW MUCH GROWS on the front of him there.
+	const front = (x: number, y: number, z: number) => {
+		const inBy = Math.max(0, atS(shape.sdf, x, y));
+		if (inBy >= EDGE_NEAR) {
+			return Math.min(1, atM(D, x, y));
+		}
+		const g = inward(x, y);
+		const ox = x - g[0] * inBy;
+		const oy = y - g[1] * inBy;
+		// (Near his outline the front of him turns away fast, so what is drawn
+		// a little in from it is a lot of him round the side: a band drawn
+		// there - a sideburn, a beard up his cheek - goes round him only
+		// EDGE_WIDE times as far as it is drawn wide, as a real one does, not
+		// over the whole side of his face.)
+		const round = Math.hypot(inBy, atS(shape.zm, ox, oy) - z);
+		const by = Math.max(inBy, round / EDGE_WIDE);
+		return drawnAt(ox, oy, g, by + (inBy - by) * smooth(inBy / EDGE_NEAR));
+	};
+
+	// THE CHART: each of his faces laid on it, the point of him at each of its
+	// pixels (the furthest out, where there are two).
+	const half = Math.ceil((FLAT.most * FLAT.unit) / FLAT.step);
+	const wide = half * 2;
+	const all = new Float32Array(wide * wide * 2);
+	const out = new Float32Array(wide * wide);
+	const cx = new Float32Array(n);
+	const cy = new Float32Array(n);
+	for (let i = 0; i < n; i++) {
+		const o = i * HEAD_POINT;
+		const [a, b] = chartAt(P[o]!, P[o + 1]!, P[o + 2]!);
+		cx[i] = a / FLAT.step + half;
+		cy[i] = b / FLAT.step + half;
+	}
+	let i0 = wide;
+	let i1 = -1;
+	let j0 = wide;
+	let j1 = -1;
+	const I = mesh.idx;
+	const inWide = (v: number) => Math.max(0, Math.min(wide - 1, v));
+	for (let t = 0; t < I.length; t += 3) {
+		const a = I[t]!;
+		const b = I[t + 1]!;
+		const c = I[t + 2]!;
+		if (
+			Math.max(
+				P[a * HEAD_POINT + 1]!,
+				P[b * HEAD_POINT + 1]!,
+				P[c * HEAD_POINT + 1]!,
+			) < EDGE_FROM ||
+			tornAt(cx, cy, a, b, c, FLAT.step)
+		) {
+			continue;
+		}
+		const ax = cx[a]!;
+		const ay = cy[a]!;
+		const bx = cx[b]! - ax;
+		const by = cy[b]! - ay;
+		const ex = cx[c]! - ax;
+		const ey = cy[c]! - ay;
+		const det = bx * ey - by * ex;
+		if (Math.abs(det) < 1e-9) {
+			continue;
+		}
+		const back = [a, b, c].every((v) => P[v * HEAD_POINT + 10]! >= 0.5);
+		const u0 = inWide(Math.floor(ax + Math.min(0, bx, ex) - 0.5));
+		const u1 = inWide(Math.ceil(ax + Math.max(0, bx, ex) - 0.5));
+		const v0 = inWide(Math.floor(ay + Math.min(0, by, ey) - 0.5));
+		const v1 = inWide(Math.ceil(ay + Math.max(0, by, ey) - 0.5));
+		for (let j = v0; j <= v1; j++) {
+			for (let i = u0; i <= u1; i++) {
+				const px = i + 0.5 - ax;
+				const py = j + 0.5 - ay;
+				const wb = (px * ey - py * ex) / det;
+				const wc = (bx * py - by * px) / det;
+				const wa = 1 - wb - wc;
+				if (wa < -1e-4 || wb < -1e-4 || wc < -1e-4) {
+					continue;
+				}
+				const at = (f: Float32Array, per: number, k: number) =>
+					f[a * per + k]! * wa + f[b * per + k]! * wb + f[c * per + k]! * wc;
+				const x = at(P, HEAD_POINT, 0);
+				const y = at(P, HEAD_POINT, 1);
+				const z = at(P, HEAD_POINT, 2);
+				const r = Math.hypot(x, y - FLAT.y, z - FLAT.z);
+				const o = j * wide + i;
+				if (r <= out[o]!) {
+					continue;
+				}
+				out[o] = r;
+				let d = 0;
+				let hang = smooth((y - (chinY - 75)) / 65);
+				if (back) {
+					const under = at(past, PAST, 1);
+					const far = at(past, PAST, 2);
+					d = at(past, PAST, 0) * reaches(y, z, under, far);
+					hang = under * (1 - smooth((far - 18) / 30));
+				} else if (y > EDGE_FROM) {
+					d = front(x, y, z);
+				}
+				all[o * 2] = d;
 				// (Hanging from the bottom of his face - most at his chin's
 				// foot.)
-				hang = smooth((Y - (chinY - 75)) / 65);
-			} else {
-				// The nearest of his outline drawn on: how far round from it
-				// this is, and which way.
-				let best = Infinity;
-				let bi = -1;
-				for (let e = 0; e < edge.length; e += 3) {
-					const dx = edge[e]! - i;
-					const dy = edge[e + 1]! - j;
-					const q = dx * dx + dy * dy;
-					if (q < best) {
-						best = q;
-						bi = e;
-					}
-				}
-				if (bi >= 0) {
-					const far = Math.sqrt(best) * step;
-					if (far < reachMost) {
-						const ux = (i - edge[bi]!) * step;
-						const uy = (j - edge[bi + 1]!) * step;
-						const l = Math.hypot(ux, uy) || 1;
-						const down = uy / l;
-						const back = side + behind[bi / 3]!;
-						const reach =
-							back +
-							(Math.max(style.under, back) - back) *
-								smooth((down - 0.25) / 0.5);
-						d = edge[bi + 2]! * (1 - smooth((far - (reach - 7)) / 7));
-						hang = down > 0.3 ? 1 - smooth((far - 18) / 30) : 0;
-					}
+				all[o * 2 + 1] = hang * hangAcross(style, x);
+				if (d * 255 >= HAIR_LEAST) {
+					i0 = Math.min(i0, i);
+					i1 = Math.max(i1, i);
+					j0 = Math.min(j0, j);
+					j1 = Math.max(j1, j);
 				}
 			}
-			data[o * 2] = Math.round(Math.max(0, Math.min(1, d)) * 255);
-			data[o * 2 + 1] = Math.round(
-				Math.max(0, Math.min(1, hang * hangAcross(style, X))) * 255,
-			);
 		}
 	}
-	return { w, h, x0, y0, step, data };
-};
-
-// WHERE ON THE CHART each point of his head is: the front of him where
-// drawn; the back of him (round the sides of his head, under his jaw) out
-// past his outline from the point of it nearest, as far as it is round his
-// head from there.
-const chartAt = (shape: BeardShape) => {
-	const at = sampler(
-		shape.w,
-		shape.h,
-		shape.x0 - HEAD_MID.x,
-		shape.y0 - HEAD_MID.y,
-		shape.scale,
-	);
-	return (x: number, y: number, z: number, back: boolean): [number, number] => {
-		let gx = at(shape.gx, x, y);
-		let gy = at(shape.gy, x, y);
-		const gl = Math.hypot(gx, gy) || 1;
-		gx /= gl;
-		gy /= gl;
-		const d = Math.max(0, at(shape.sdf, x, y));
-		const ox = x - gx * d;
-		const oy = y - gy * d;
-		const round = Math.hypot(d, at(shape.zm, ox, oy) - z);
-		if (!back) {
-			if (d >= EDGE_NEAR) {
-				return [x, y];
-			}
-			// (Near his outline the front of him turns away fast, so what is
-			// drawn a little in from it is a lot of him round the side: a band
-			// drawn there - a sideburn, a beard up his cheek - goes round him
-			// only EDGE_WIDE times as far as it is drawn wide, as a real one
-			// does, not over the whole side of his face.)
-			const inBy = Math.max(d, round / EDGE_WIDE);
-			const c = inBy + (d - inBy) * smooth(d / EDGE_NEAR);
-			return [ox + gx * c, oy + gy * c];
+	if (i1 < 0) {
+		return;
+	}
+	// (Only as much of it as his beard is on, and a little round it.)
+	i0 = inWide(i0 - CHART_PAD);
+	j0 = inWide(j0 - CHART_PAD);
+	const w = inWide(i1 + CHART_PAD) + 1 - i0;
+	const h = inWide(j1 + CHART_PAD) + 1 - j0;
+	const data = new Uint8Array(w * h * 2);
+	for (let j = 0; j < h; j++) {
+		for (let i = 0; i < w * 2; i++) {
+			const v = all[((j + j0) * wide + i0) * 2 + i]!;
+			data[j * w * 2 + i] = Math.round(Math.max(0, Math.min(1, v)) * 255);
 		}
-		return [ox - gx * round, oy - gy * round];
+	}
+	return {
+		w,
+		h,
+		x0: (i0 - half) * FLAT.step,
+		y0: (j0 - half) * FLAT.step,
+		step: FLAT.step,
+		data,
 	};
 };
-
-// (How far apart two of a mesh's points are.)
-const apart = (P: Float32Array, a: number, b: number) =>
-	Math.hypot(
-		P[a * HEAD_POINT]! - P[b * HEAD_POINT]!,
-		P[a * HEAD_POINT + 1]! - P[b * HEAD_POINT + 1]!,
-		P[a * HEAD_POINT + 2]! - P[b * HEAD_POINT + 2]!,
-	);
 
 // HIS BEARD: its chart, and on each of his head's meshes the triangles it
 // grows on (and a little round them: its soft edge, a long one's hang).
@@ -604,18 +755,20 @@ export const beardBuild = (
 	if (!style) {
 		return;
 	}
-	const chart = chartOf(src, shape, style);
+	const finest = meshes[0];
+	const chart = finest && chartOf(src, shape, style, finest);
+	if (!chart) {
+		return;
+	}
 	const { w, h, x0, y0, step, data } = chart;
 	// (Grown a cell or so out: a triangle with any of it on it.)
 	const grow = 3;
 	const any = new Uint8Array(w * h);
-	let some = false;
 	for (let j = 0; j < h; j++) {
 		for (let i = 0; i < w; i++) {
-			if (data[(j * w + i) * 2]! < 6) {
+			if (data[(j * w + i) * 2]! < HAIR_LEAST) {
 				continue;
 			}
-			some = true;
 			for (let dj = -grow; dj <= grow; dj++) {
 				for (let di = -grow; di <= grow; di++) {
 					const jj = j + dj;
@@ -627,15 +780,11 @@ export const beardBuild = (
 			}
 		}
 	}
-	if (!some) {
-		return;
-	}
 	const on = (cx: number, cy: number) => {
 		const i = Math.floor((cx - x0) / step);
 		const j = Math.floor((cy - y0) / step);
 		return i >= 0 && j >= 0 && i < w && j < h && any[j * w + i] === 1;
 	};
-	const where = chartAt(shape);
 	const lods = meshes.map((m) => {
 		const P = m.points;
 		const count = P.length / HEAD_POINT;
@@ -643,7 +792,7 @@ export const beardBuild = (
 		const cy = new Float32Array(count);
 		for (let i = 0; i < count; i++) {
 			const o = i * HEAD_POINT;
-			const [a, b] = where(P[o]!, P[o + 1]!, P[o + 2]!, P[o + 10]! >= 0.5);
+			const [a, b] = chartAt(P[o]!, P[o + 1]!, P[o + 2]!);
 			cx[i] = a;
 			cy[i] = b;
 		}
@@ -655,18 +804,8 @@ export const beardBuild = (
 			const a = I[t]!;
 			const b = I[t + 1]!;
 			const c = I[t + 2]!;
-			// (A triangle across his outline both front and back - its
-			// chart points far apart, farther than it is long - is not one.)
-			const spread = Math.max(
-				Math.hypot(cx[a]! - cx[b]!, cy[a]! - cy[b]!),
-				Math.hypot(cx[b]! - cx[c]!, cy[b]! - cy[c]!),
-				Math.hypot(cx[c]! - cx[a]!, cy[c]! - cy[a]!),
-			);
-			if (spread > m.cell * 4) {
-				const long = Math.max(apart(P, a, b), apart(P, b, c), apart(P, c, a));
-				if (spread > long * 1.5) {
-					continue;
-				}
+			if (tornAt(cx, cy, a, b, c, 1)) {
+				continue;
 			}
 			if (
 				!on(cx[a]!, cy[a]!) &&
@@ -696,7 +835,7 @@ export const beardBuild = (
 		}
 		return { points: new Float32Array(pts), idx: new Uint16Array(idx) };
 	});
-	const braids = style.braids ? braidsOf(src, shape, style, chart) : undefined;
+	const braids = style.braids ? braidsOf(src, shape, style) : undefined;
 	return {
 		chart,
 		lods,
@@ -714,7 +853,6 @@ const braidsOf = (
 	src: BeardSource,
 	shape: BeardShape,
 	style: BeardStyle,
-	chart: HeadBeard["chart"],
 ): HeadBeard["braids"] => {
 	const at = sampler(
 		shape.w,
@@ -728,7 +866,7 @@ const braidsOf = (
 	const tops = xs.map((x) => {
 		// (The foot of his chin there: the lowest of him.)
 		let y = 0;
-		for (let Y = chart.y0 + chart.h * chart.step; Y > 0; Y -= 1) {
+		for (let Y = CHIN_LEAST; Y > 0; Y -= 1) {
 			if (at(shape.sdf, x, Y) > 0) {
 				y = Y;
 				break;

@@ -67,7 +67,7 @@ export const ToComeScore = ({
 			onClick={onClick}
 		>
 			<Teams game={game} />
-			<span className="live-score-status live-score-status-quiet">
+			<span className="live-score-status live-score-status-quiet live-score-status-day">
 				{game.tip === undefined ? null : <span>{formatTip(game.tip)}</span>}
 				{line ? <span>{line}</span> : null}
 			</span>
@@ -90,7 +90,7 @@ export const FinalScore = ({ game }: { game: GameCardGame }) => {
 			)}
 		>
 			<Teams game={game} pts={[home.pts, away.pts]} />
-			<span className="live-score-status live-score-status-quiet">
+			<span className="live-score-status live-score-status-quiet live-score-status-day">
 				<span className="live-score-final">Final</span>
 				{ot ? <span>{ot}</span> : null}
 			</span>
