@@ -297,6 +297,8 @@ import { type TripWord, type UpMan, upPick } from "./upWith.ts";
 import {
 	OVER_CLEAR,
 	OVER_ENDS,
+	loftAirFor,
+	loftOver,
 	overAirFor,
 	passWay,
 } from "./learned/overTop.ts";
@@ -9881,6 +9883,21 @@ class Director {
 		if (over && d > 0) {
 			const let0 = overheadHeights(this.builtOf(from)).let;
 			const caught = overheadHeights(this.builtOf(to)).caught;
+			// (And lofted over them as high as NBA ones went: see loftOver.)
+			if (kind === "overhead") {
+				flight = Math.max(
+					flight,
+					Math.min(
+						OVER_AIR_MOST,
+						loftAirFor(
+							overheadHeights().crown +
+								loftOver(hash01(from * 97 + to, Math.round(t)), d, near),
+							let0,
+							caught,
+						),
+					),
+				);
+			}
 			for (const pid of this.lineup[(1 - this.teamOf(from)) as Side]) {
 				const P = this.posOf(pid);
 				const u = ((P.x - a.x) * (b.x - a.x) + (P.y - a.y) * (b.y - a.y)) / d;

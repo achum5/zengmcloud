@@ -113,6 +113,8 @@ import {
 	BOUNCE_TOP,
 	OVER_CLEAR,
 	OVER_ENDS,
+	loftAirFor,
+	loftOver,
 	overAirFor,
 	passWay,
 } from "../learned/overTop.ts";
@@ -2839,7 +2841,9 @@ export const spliceFloor = (
 	// (Over the top: when it leaves his hands - up over his head with it
 	// first, OVER_UP from when it came to him at the soonest, and in the air
 	// long enough to go over every man under its way (see overAir). Not to
-	// be had - no time for both before it gets there: not over the top.)
+	// be had - no time for both before it gets there: not over the top. And
+	// lofted as high over them as NBA ones went (see loftOver) - `loft` ms in
+	// the air - as near as there is time for.)
 	const overRel = new Map<number, number>();
 	const overRelease = (
 		kf: number,
@@ -2848,6 +2852,7 @@ export const spliceFloor = (
 		out: number,
 		t1: number,
 		soonest: number,
+		loft: number,
 	): number | undefined => {
 		const P = floorOf(kf, out);
 		const Q = floorOf(kc, t1);
@@ -2859,7 +2864,7 @@ export const spliceFloor = (
 		let from = out;
 		for (let k = 0; k < 2; k++) {
 			need = Math.max(need, overAir(kf, kc, team, from, t1));
-			from = Math.max(soonest, Math.min(out, t1 - need));
+			from = Math.max(soonest, Math.min(out, t1 - Math.max(need, loft)));
 		}
 		return t1 - from >= need - 1 ? from : undefined;
 	};
@@ -2917,7 +2922,17 @@ export const spliceFloor = (
 				continue;
 			}
 			const way = wayNear(kf, kc, team, out, t);
-			const rel = overRelease(kf, kc, team, out, t, inHands + OVER_UP);
+			const loft = loftAirFor(
+				overheadHeights().crown +
+					loftOver(
+						hash01(pids[kf]! * 97 + h, Math.round(out)),
+						way.len,
+						way.near,
+					),
+				overheadHeights(builtOf(pids[kf]!)).let,
+				overheadHeights(builtOf(pids[kc]!)).caught,
+			);
+			const rel = overRelease(kf, kc, team, out, t, inHands + OVER_UP, loft);
 			const goes = passWay(
 				hash01(pids[kf]! * 89 + h, Math.round(out)),
 				way.len,
