@@ -28,7 +28,9 @@ import {
 	CHECK_IN_Y,
 	pathAt as alongPath,
 	REPORTER_SEAT,
+	atLastOfficial,
 	BREAK_OFFICIALS,
+	lastOfficials,
 	COURT_H,
 	COURT_W,
 	FT_LINE_DEPTH,
@@ -1357,6 +1359,17 @@ const tossBallSent = (tl: CourtTimeline, t0: number): number | undefined => {
 };
 // (From the horn, ms.)
 const REFS_OFF = 1200;
+// Which end of the floor the ball is given to the officials at, the horn
+// gone at `from`.
+const ballInRight = (tl: CourtTimeline, from: number): boolean => {
+	for (let i = tl.ball.length - 1; i >= 0 && tl.ball[i]!.t0 >= from; i--) {
+		const seg = tl.ball[i]!;
+		if (seg.kind === "fly" && !("pid" in seg.to) && atLastOfficial(seg.to)) {
+			return seg.to.x > COURT_W / 2;
+		}
+	}
+	return true;
+};
 const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 	const beat = beatAt(tl, t);
 	const shot = arenaShotAt(tl, t);
@@ -1382,12 +1395,9 @@ const refTargets = (tl: CourtTimeline, t: number): [Pt, Pt, Pt] => {
 	if (beat?.type === "gameOver" && t >= beat.actionStart + REFS_OFF) {
 		// The game over, the three of them off the floor together, straight
 		// away - over by the near corner, out of the way of the handshakes
-		// (as far off it as an official goes: see refStates).
-		return [
-			{ x: COURT_W + 2.4, y: COURT_H + 1.5 },
-			{ x: COURT_W + 0.5, y: COURT_H + 1.7 },
-			{ x: COURT_W - 1.4, y: COURT_H + 1.5 },
-		];
+		// (as far off it as an official goes: see refStates), at the end the
+		// ball is given to them.
+		return lastOfficials(ballInRight(tl, beat.actionStart));
 	}
 	if (beat?.type === "ft" || beat?.type === "missFt") {
 		// Free throws: the lead, under the basket, bounces the shooter the
@@ -2391,9 +2401,20 @@ const refStates = (
 	const toss =
 		beat?.type === "jumpBall" ? nextFx(tl, beat.preStart, "toss") : undefined;
 	const handed = handingIn(tl, t);
-	const breakBall = breakBallAt(tl, t);
+	// (By the table over a break - or, the game over, off by the corner.)
+	const tableBall = breakBallAt(tl, t);
+	const breakBall = tableBall ?? officialBallAt(tl, t, atLastOfficial);
+	const breakPlace =
+		tableBall || !breakBall
+			? BREAK_OFFICIALS[2]
+			: lastOfficials(breakBall.at.x > COURT_W / 2)[2];
 	const breakHand = breakBall
-		? handing(tl, t, (q) => !("pid" in q) && atBreakOfficial(q))
+		? handing(
+				tl,
+				t,
+				(q) =>
+					!("pid" in q) && (tableBall ? atBreakOfficial : atLastOfficial)(q),
+			)
 		: undefined;
 	const ftTeam =
 		beat?.type === "ft" || beat?.type === "missFt"
@@ -2497,8 +2518,9 @@ const refStates = (
 			}
 		}
 		if (breakBall && i === 2) {
-			// By the table with the ball, facing the way it goes back in.
-			const o = BREAK_OFFICIALS[2];
+			// Stood there with the ball, facing the way it goes back in (or,
+			// the game over, the floor).
+			const o = breakPlace;
 			const d = dist(p, o);
 			const B = breakBall.at;
 			yaw = turnToward(

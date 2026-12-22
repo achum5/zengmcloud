@@ -62,6 +62,7 @@ import {
 	laneFacing,
 	ftOfficialBall,
 	BREAK_OFFICIALS,
+	lastOfficialBall,
 	breakOfficialBall,
 	ftOffenseSpot,
 	guardSpot,
@@ -25196,15 +25197,25 @@ class Director {
 						}
 					}
 				});
+				// The game ball in to the officials (not by the man they are all
+				// over, nor the one wanted for the interview).
+				const lay = this.ballIn(T, done, [core, this.topScorer(W0, i)]);
 				// Then the two teams together, every man of them, bench and all (see
 				// mingle.ts), each off the floor in his own time. A college game:
 				// the handshake line instead (see handshake.ts).
 				const { t1, talked } = this.floorLines.college
 					? this.handshakeLine(winner, done + 300, i, title)
-					: this.mingle(winner, T, done, i, {
-							big: core !== undefined || (!!stakes && margin <= 14),
-							title,
-						});
+					: this.mingle(
+							winner,
+							T,
+							done,
+							i,
+							{
+								big: core !== undefined || (!!stakes && margin <= 14),
+								title,
+							},
+							lay,
+						);
 				// (One worth jumping up and down for, or not: a win like any
 				// other, the bench gets up for it and that is all.)
 				this.effect("cheer", T, {
@@ -29147,6 +29158,41 @@ class Director {
 		return there;
 	}
 
+	// THE BALL IN, the game over (the horn at T): the celebrating done (`done`),
+	// whoever of the ten can soonest be at it where it lies - but `not` these -
+	// picks it up and tosses it to the officials, on their way off at the end
+	// it is at (see lastOfficials). Returns where it lay, and until when.
+	private ballIn(
+		T: number,
+		done: number,
+		not: (number | undefined)[],
+	): { at: Pt; till: number } {
+		const at = this.ballPoint();
+		if (this.holder === undefined && !this.official) {
+			const last = this.ball.at(-1);
+			const still = last?.kind === "rest" ? last.t0 : done;
+			const when = (pid: number) => Math.max(done, this.free.get(pid) ?? 0);
+			const there = (pid: number) =>
+				Math.max(still, when(pid) + (dist(this.posOf(pid), at) / JOG) * 1000);
+			const men = [...this.slots(0), ...this.slots(1)].filter(
+				(pid) => !not.includes(pid),
+			);
+			if (men.length === 0) {
+				return { at, till: Infinity };
+			}
+			const pid = men.reduce((a, b) => (there(b) < there(a) ? b : a));
+			const got = this.pickUp(pid, when(pid), JOG);
+			this.free.set(pid, Math.max(this.free.get(pid) ?? 0, got + 350));
+		}
+		const till = this.ball.at(-1)?.t0 ?? done;
+		this.tossTo(
+			lastOfficialBall(at.x > COURT_W / 2),
+			done,
+			T + OFFICIALS_SETTLE,
+		);
+		return { at, till };
+	}
+
 	// THE TWO TEAMS TOGETHER AFTER THE GAME (see mingle.ts), the horn at T and
 	// the celebrating done at `done`: every man of both, those on the bench up
 	// off it and out in their own time, meets a few of the other team out on
@@ -29160,6 +29206,8 @@ class Director {
 		done: number,
 		i: number,
 		{ big, title }: { big: boolean; title: boolean },
+		// (Where the ball lay, and until when: see ballIn.)
+		lay: { at: Pt; till: number },
 	): { t1: number; talked?: { t0: number; t1: number } } {
 		const { up, spread, walk } = PACES[big ? "big" : "easy"];
 		const seed = this.score[0] * 131 + this.score[1] + (this.gid ?? 0);
@@ -29244,7 +29292,7 @@ class Director {
 			const { style, word } = greetingOf(a, b, seed);
 			const hug = style === "dapHug";
 			// Where they meet: the spot free by then nearest where they would come
-			// across each other (not where the ball has come to rest) - free by the time the first of
+			// across each other (not where the ball lies, till it is picked up) - free by the time the first of
 			// them sets off for it, or, none of them is, the first one to be,
 			// and neither sets off till it is.
 			const half = comeAcross(a, b, walk);
@@ -29252,7 +29300,7 @@ class Director {
 			let k = -1;
 			let late = -1;
 			MEET_SPOTS.forEach((S, q) => {
-				if (dist(S, this.ballAt) <= 4) {
+				if (first < lay.till && dist(S, lay.at) <= 4) {
 					return;
 				}
 				if ((busy[q] ?? 0) <= first) {
@@ -29399,12 +29447,8 @@ class Director {
 			const floor = this.slots(team);
 			const all: Omit<LineMan, "k">[] = [];
 			floor.forEach((pid, j) => {
-				all.push({
-					pid,
-					team,
-					from: this.posAt(pid, t0),
-					set: Math.max(t0 + j * 120, this.free.get(pid) ?? 0),
-				});
+				const set = Math.max(t0 + j * 120, this.free.get(pid) ?? 0);
+				all.push({ pid, team, from: this.posAt(pid, set), set });
 			});
 			let b = 0;
 			for (const [pid, side] of this.team) {
@@ -29504,12 +29548,6 @@ class Director {
 			y: COURT_H + INTERVIEW_CAM_OFF,
 			z: INTERVIEW_CAM_Z,
 		};
-		// (The ball, wherever it came to rest, picked up as the picture cuts
-		// in close on them: by the sideline beside the camera, out of the
-		// shot - not lying on the floor behind the two of them.)
-		if (this.holder === undefined) {
-			this.rest(t0, { x: cam.x + 4, y: COURT_H + 1, z: 0.4 });
-		}
 		this.closeUps.push({
 			t0,
 			t1,
