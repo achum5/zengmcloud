@@ -2312,6 +2312,10 @@ export type SyncedAutoPlay = {
 	// On the real clock: the clock of the day on now, or of the next one, before
 	// it starts (nextRunAt is when it ends). See common/leagueClock.ts.
 	clock?: LeagueClock;
+	// A playoff night on the real clock: the teams whose users still have their
+	// own game tonight to play (or to finish). It goes on past nextRunAt till
+	// they have.
+	waitsFor?: number[];
 };
 
 // A live-sim broadcast this device is part of, mirrored into UI local state so
@@ -3484,10 +3488,12 @@ export type LiveShown = {
 		ts: T,
 	) => T;
 	headToHead: (row: HeadToHead) => HeadToHead;
-	// A playoff bracket's series as they stood going in.
-	series: <S extends PlayoffSeries["series"][number][number]>(
-		series: S[][],
-	) => S[][];
+	// A season's bracket as it stood going in (undefined: not drawn up yet).
+	playoffSeries: <
+		S extends Pick<PlayoffSeries, "currentRound" | "playIns" | "series">,
+	>(
+		row: S,
+	) => S | undefined;
 	// News stories that don't give one of these games away: the game's own
 	// stories, a series it ended, an injury picked up in it.
 	events: <

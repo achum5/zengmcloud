@@ -13,6 +13,7 @@ import { idb } from "../db/index.ts";
 import { whoPlaysThrough } from "../core/game/whoSits.ts";
 import { playingThroughInjury } from "../../common/playThroughInjuriesFactor.ts";
 import { actualPhase } from "../util/actualPhase.ts";
+import { getLiveGate } from "../util/liveGameGate.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import {
 	coarseRowFacts,
@@ -142,7 +143,7 @@ export default defineView({
 			} else if (inputs.season === "current") {
 				const playsThrough = await whoPlaysThrough(
 					await idb.cache.teams.getAll(),
-					actualPhase() === PHASE.PLAYOFFS,
+					((await getLiveGate()).phase ?? actualPhase()) === PHASE.PLAYOFFS,
 				);
 				for (const injury of injuries) {
 					if (

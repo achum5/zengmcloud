@@ -6,7 +6,11 @@ import {
 	autoPlayCountdownText,
 	autoPlayCountdownVisible,
 } from "../../util/autoPlayCountdownVisible.ts";
-import { clockTickMs, type LeagueClock } from "../../../common/leagueClock.ts";
+import {
+	clockTickMs,
+	nightWaitsFor,
+	type LeagueClock,
+} from "../../../common/leagueClock.ts";
 import { roomNow } from "../../../common/roomClock.ts";
 import type { ScheduleRule } from "../../../common/scheduleTime.ts";
 import { useAutoPlayTimerStore } from "../../util/autoPlayTimer.ts";
@@ -20,7 +24,8 @@ const NO_RULES: ScheduleRule[] = [];
 // broadcasts (mpAutoPlay). Ticks off the room's time (common/roomClock.ts).
 //
 // On the real clock it's the league's own time instead ("8:42 PM ET"), or the
-// time till its next day starts (common/leagueClock.ts).
+// time till its next day starts (common/leagueClock.ts) - or who a playoff
+// night is waiting for.
 //
 // It stays up during a live game - knowing how long you have before the next
 // auto-sim is exactly what you want while watching one - but on the SNAPSHOT it
@@ -38,6 +43,7 @@ const AutoPlayCountdown = () => {
 		mpClockOffset,
 		mpPhaseReady,
 		liveGameInProgress,
+		teamInfoCache,
 	} = useLocal([
 		"lid",
 		"mpSyncActive",
@@ -46,6 +52,7 @@ const AutoPlayCountdown = () => {
 		"mpClockOffset",
 		"mpPhaseReady",
 		"liveGameInProgress",
+		"teamInfoCache",
 	]);
 	const [now, setNow] = useState(() => roomNow());
 	// (This device's clock put right by the room's, once it's known how far out
@@ -64,6 +71,9 @@ const AutoPlayCountdown = () => {
 	const [localClock, setLocalClock] = useState<LeagueClock | undefined>(
 		undefined,
 	);
+	const [localWaitsFor, setLocalWaitsFor] = useState<number[] | undefined>(
+		undefined,
+	);
 	const [localRules, setLocalRules] = useState<ScheduleRule[]>([]);
 	const [localEnabled, setLocalEnabled] = useState(false);
 	useEffect(() => {
@@ -73,11 +83,13 @@ const AutoPlayCountdown = () => {
 		setLocalEnabled(autoPlayScheduler.settings.enabled);
 		setLocalNextRunAt(autoPlayScheduler.state.nextRunAt);
 		setLocalClock(autoPlayScheduler.state.clock);
+		setLocalWaitsFor(autoPlayScheduler.state.waitsFor);
 		setLocalRules(autoPlayScheduler.settings.rules);
 		return autoPlayScheduler.subscribe((s, st) => {
 			setLocalEnabled(s.enabled);
 			setLocalNextRunAt(st.nextRunAt);
 			setLocalClock(st.clock);
+			setLocalWaitsFor(st.waitsFor);
 			setLocalRules(s.rules);
 		});
 	}, [lid]);
@@ -87,6 +99,7 @@ const AutoPlayCountdown = () => {
 	const liveEnabled = isSimmer ? localEnabled : !!mpAutoPlay?.enabled;
 	const liveNextRunAt = isSimmer ? localNextRunAt : mpAutoPlay?.nextRunAt;
 	const liveClock = isSimmer ? localClock : mpAutoPlay?.clock;
+	const liveWaitsFor = isSimmer ? localWaitsFor : mpAutoPlay?.waitsFor;
 	const liveRules = isSimmer ? localRules : mpAutoPlay?.scheduleRules;
 
 	// WHILE THE ROOM IS BEING ASKED TO READY UP, THE CLOCK IS A LIE.
@@ -122,6 +135,7 @@ const AutoPlayCountdown = () => {
 		enabled: liveEnabled,
 		nextRunAt: liveNextRunAt,
 		clock: liveClock,
+		waitsFor: liveWaitsFor,
 		rules: liveRules,
 		gated,
 	});
@@ -129,6 +143,7 @@ const AutoPlayCountdown = () => {
 		enabled,
 		nextRunAt,
 		clock,
+		waitsFor,
 		rules,
 		gated: gatedNow,
 	} = useMemo(() => {
@@ -139,6 +154,7 @@ const AutoPlayCountdown = () => {
 			enabled: liveEnabled,
 			nextRunAt: liveNextRunAt,
 			clock: liveClock,
+			waitsFor: liveWaitsFor,
 			rules: liveRules,
 			gated,
 		};
@@ -147,6 +163,7 @@ const AutoPlayCountdown = () => {
 		liveEnabled,
 		liveNextRunAt,
 		liveClock,
+		liveWaitsFor,
 		liveRules,
 		gated,
 		liveGameInProgress,
@@ -155,6 +172,7 @@ const AutoPlayCountdown = () => {
 	const active = autoPlayCountdownVisible({
 		enabled,
 		nextRunAt,
+		waitsFor,
 		gated: gatedNow,
 		now,
 	});
@@ -174,10 +192,16 @@ const AutoPlayCountdown = () => {
 		useAutoPlayTimerStore.setState({
 			timer:
 				active && nextRunAt !== undefined
-					? { now, nextRunAt, clock, rules: rules ?? NO_RULES }
+					? {
+							now,
+							nextRunAt,
+							clock,
+							rules: rules ?? NO_RULES,
+							waiting: nightWaitsFor({ nextRunAt, waitsFor }, now),
+						}
 					: undefined,
 		});
-	}, [active, now, nextRunAt, clock, rules]);
+	}, [active, now, nextRunAt, clock, rules, waitsFor]);
 	useEffect(
 		() => () => {
 			useAutoPlayTimerStore.setState({ timer: undefined });
@@ -191,10 +215,20 @@ const AutoPlayCountdown = () => {
 	if (!active || nextRunAt === undefined) {
 		return null;
 	}
-	const text = autoPlayCountdownText({ nextRunAt, clock, now });
+	const text = autoPlayCountdownText({
+		nextRunAt,
+		clock,
+		waitsFor,
+		teamInfoCache,
+		now,
+	});
+	const waiting = nightWaitsFor({ nextRunAt, waitsFor }, now) !== undefined;
 	return (
 		<>
-			{" · "}
+			{/* (With the phase it stands after: see NavBar.) */}
+			<span className={waiting ? "d-none d-sm-inline" : undefined}>
+				{" · "}
+			</span>
 			<a
 				className="text-warning text-decoration-none"
 				href={helpers.leagueUrl(["auto_play_schedule"])}

@@ -5,7 +5,6 @@ import {
 } from "../util/augmentSeries.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { nationalTabNames } from "../../common/collegeTourneyNames.ts";
-import { PHASE } from "../../common/constants.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { confByCid, type ConfIdentity } from "../../common/confs.ts";
 import { season, team } from "../core/index.ts";
@@ -36,11 +35,7 @@ import {
 import { bracketologyPage } from "../core/collegeLevel/bracketology.ts";
 import { getSchoolSeasons } from "../core/collegeLevel/read.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import {
-	getLiveGate,
-	unplayPlayIns,
-	unplaySeries,
-} from "../util/liveGameGate.ts";
+import { getPlayoffSeriesShown } from "../util/liveGameGate.ts";
 
 // THE COLLEGE LEVEL (/playoffs/<season>/college): its tournaments are rows
 // of this store too (common/collegePlayoffSeries.ts), each a bracket as the
@@ -237,28 +232,14 @@ export default defineView({
 			let series: PlayoffSeries["series"];
 			let playIns: PlayoffSeries["playIns"];
 
-			const gate =
-				inputs.season === g.get("season") ? await getLiveGate() : undefined;
 			// (Not drawn up yet while the regular season's last game, whose
-			// tip-off drew it up, is still being played live.)
-			const playoffSeries =
-				gate?.phase !== undefined && gate.phase < PHASE.PLAYOFFS
-					? undefined
-					: await idb.merged.playoffSeries.get(inputs.season);
+			// tip-off drew it up, is still being played live; and a game still
+			// being played live hasn't happened yet here - see liveGameGate.ts.)
+			const playoffSeries = await getPlayoffSeriesShown(inputs.season);
 
 			if (playoffSeries) {
 				series = playoffSeries.series;
 				playIns = playoffSeries.playIns;
-				// (A game still being played live hasn't happened yet here -
-				// see liveGameGate.ts.)
-				if (gate && gate.games.size > 0) {
-					series = unplaySeries(series, gate.games.values());
-					const before = unplayPlayIns(series[0], playIns, gate.games.values());
-					if (before.firstRound && before.firstRound !== series[0]) {
-						series = [before.firstRound, ...series.slice(1)];
-					}
-					playIns = before.playIns as typeof playIns;
-				}
 				finalMatchups = true;
 			} else {
 				let result;

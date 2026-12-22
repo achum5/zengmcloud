@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import { decideOwnGameSim } from "../../../common/ownGameSim.ts";
+import {
+	autoSimsOwnGamesAt,
+	decideOwnGameSim,
+} from "../../../common/ownGameSim.ts";
 import { roomNow } from "../../../common/roomClock.ts";
 import { useWhosLive } from "../../hooks/useLiveGames.ts";
 import { useLocal } from "../../util/local.ts";
@@ -51,7 +54,7 @@ export const useGameActions = (ownGameSimCutoffSeconds: number) => {
 	// the buttons in whatever state the last render happened to catch). Read
 	// again when it gets there, not every second of the way: the whole page is
 	// drawn each time - or when this device's clock is put right by the room's.
-	const autoPlayNextRunAt = mpAutoPlay?.nextRunAt;
+	const autoPlayNextRunAt = autoSimsOwnGamesAt(mpAutoPlay);
 	const [now, setNow] = useState(() => roomNow());
 	useEffect(() => {
 		if (typeof autoPlayNextRunAt !== "number") {

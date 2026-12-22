@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1793,
+		date: "2026-12-22",
+		text: "The Real clock now runs the playoffs too: every playoff game tips off at its own time and plays out live for everybody, all the way to the title. A playoff night waits for anyone who hasn't played their own game yet, however long it takes. The top of the page says who the league is waiting for, and they get a notification. With Sim my games at tip on, your game is simmed at its tip and nobody waits for you. Whoever is in charge of simming can still press One Day to move on. The Finals MVP race and a few other pages also no longer give away a playoff game that's still being played live.",
+	},
+	{
 		n: 1792,
 		date: "2026-12-22",
 		text: "Leaving a 3D game just after opening it no longer breaks the page with an error.",

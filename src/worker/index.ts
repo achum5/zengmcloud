@@ -125,6 +125,8 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// captured call it was turned away while reconnecting or catching up.)
 	"getAutoPlayPreview",
 	"getClockDay",
+	// (A push, and no league write.)
+	"notifyNightWaits",
 	// The popover's fetch was the one read of its kind NOT listed further down,
 	// so during any catch-up the guard answered undefined, the caller
 	// dereferenced it, and the popover opened blank and never recovered.

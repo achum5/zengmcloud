@@ -475,6 +475,7 @@ import {
 } from "../core/collegeLevel/history.ts";
 import { getAutoPlayPreview } from "../core/sync/autoPlayDays.ts";
 import { getClockDay } from "../core/game/clockDay.ts";
+import { notifyNightWaits } from "../core/sync/nightWaitsNotify.ts";
 import {
 	collegeStarsNeedFix,
 	fixCollegeStars as fixCollegeStarsNow,
@@ -9220,6 +9221,7 @@ const api = {
 		generateFace: generateFace2,
 		getAutoPlayPreview,
 		getClockDay,
+		notifyNightWaits,
 		generateJerseyFace,
 		getAutoPos,
 		getAutoSimSafety: getSimSafety,

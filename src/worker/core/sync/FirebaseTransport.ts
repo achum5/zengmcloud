@@ -481,8 +481,10 @@ export class FirebaseTransport implements SyncTransport {
 								opensAt: state.clock.opensAt,
 								closesAt: state.clock.closesAt,
 								fromEt: state.clock.fromEt,
+								toEt: state.clock.toEt ?? null,
 							}
 						: null,
+					waitsFor: state.waitsFor ?? null,
 				},
 			},
 			{ merge: true },
@@ -536,8 +538,14 @@ export class FirebaseTransport implements SyncTransport {
 													opensAt: raw.clock.opensAt,
 													closesAt: raw.clock.closesAt,
 													fromEt: raw.clock.fromEt,
+													...(typeof raw.clock.toEt === "number"
+														? { toEt: raw.clock.toEt }
+														: {}),
 												},
 											}
+										: {}),
+									...(Array.isArray(raw.waitsFor)
+										? { waitsFor: raw.waitsFor }
 										: {}),
 								}
 							: undefined,

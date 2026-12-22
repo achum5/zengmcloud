@@ -60,6 +60,7 @@ import {
 	getRoomAutoPlay,
 	setRoomAutoPlay,
 } from "./roomAutoPlayClock.ts";
+import { setLiveHoldHook, type LiveHold } from "./liveBroadcastHook.ts";
 import {
 	setLiveResultNotice,
 	setLiveWatchGate,
@@ -2000,33 +2001,51 @@ export const liveBoxAt = ({
 // live anywhere in the room: the next day's games are what give a series away
 // (and in the regular season, a day simmed past a live game just shows its
 // final to whoever isn't watching it). Undefined: nothing in the way.
-export const liveGameHoldingDay = (): string | undefined => {
+const liveDayHold = (): (LiveHold & { label: string }) | undefined => {
 	// (Only ever a hold on what is shown: on any trouble here the league goes
 	// on rather than wait on nothing.)
 	try {
 		const now = Date.now();
 		const wokeAt = wakeClock.wokeAt();
-		return liveGameHold({
-			inPlayoffs: g.get("phase") === PHASE.PLAYOFFS,
+		const inPlayoffs = g.get("phase") === PHASE.PLAYOFFS;
+		const inRoom = [...roomLiveGames.values()].filter((game) =>
+			roomGameLive(game, now, wokeAt),
+		);
+		const label = liveGameHold({
+			inPlayoffs,
 			own: activeBroadcast,
 			liveSimGid: local.liveSimGid,
 			now,
-			games: [
-				...[...roomLiveGames.values()].filter((game) =>
-					roomGameLive(game, now, wokeAt),
-				),
-				...liveClockGames().map((game) => ({
-					label: clockGameLabel(game),
-					playoffs: game.playoffs,
-				})),
-			],
+			games: inRoom,
 			isLive: () => true,
 		});
+		if (label !== undefined) {
+			return {
+				label,
+				byHand: [
+					...inRoom.map(({ gid }) => gid),
+					...(local.liveSimGid !== undefined ? [local.liveSimGid] : []),
+				],
+			};
+		}
+		const onClock = liveClockGames().filter(
+			(game) => inPlayoffs || game.playoffs,
+		);
+		if (onClock.length === 0) {
+			return undefined;
+		}
+		const name = clockGameLabel(onClock[0]!);
+		return {
+			label: name ? `${name} (live)` : "A live game",
+			till: Math.max(...onClock.map(({ endsAt }) => endsAt)),
+		};
 	} catch (error) {
 		console.error("Live game hold check failed", error);
 		return undefined;
 	}
 };
+export const liveGameHoldingDay = () => liveDayHold()?.label;
+setLiveHoldHook(liveDayHold);
 
 // The follower's live game page is gone - the Leave button, or any other way
 // off the page. Remembered against THIS broadcast so the next cursor heartbeat
