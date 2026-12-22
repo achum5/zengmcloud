@@ -205,6 +205,8 @@ export type Settings = {
 	offW?: number;
 	offToW?: number;
 	offWpW?: number;
+	// (Each man told one way at a time - oneWay.ts; on if unsaid, 0 off.)
+	oneWay?: number;
 	// (Asked again while he still has it, the planner's timing is the clock
 	// from his catch, run on - engine.ts clockAt; on if unsaid, 0 off.)
 	holdClock?: number;

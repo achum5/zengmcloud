@@ -97,6 +97,15 @@ his own draw among NBA men then, and comes by beside the screener as they did.
 Quantile tables fitted on the 28,938 in 190 SportVU games (the action
 labeller's), 21 more held out. `settings.offScreen` 0 turns it off.
 
+**One way at a time** (`oneWay.ts`; `keysFrom`, `placesNow` in `engine.ts`). A
+man in an action has a place to be 1.5 s after it starts and a key by the next
+catch, and drawn apart they sent him one way and then straight back. His key is
+laid from his place, for him alone; his place is drawn as the action starts,
+from where he is and how he is going then, and goes with his catch or shot if
+he has one; he is due there by the smoothest way from how he is going. A
+screener off the ball sets it only where he can be by then, and stays the less
+the farther he goes after. `settings.oneWay` 0 turns it off.
+
 **The mover follows the plan** (`m.e1.wa`, `m.t1.wa` in `engine.bin`,
 `settings.act`, `State.act` in `engine.ts`). Beside what each man sees: the
 action he is in - or, in none, the team's - his place in it (the offense's
