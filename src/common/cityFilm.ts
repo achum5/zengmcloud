@@ -15,7 +15,7 @@ import {
 import { offsetFromEt } from "./tipTimes.ts";
 
 // THE LOOK OVER THE CITY a 3D game's broadcast begins with (see
-// court3d/city/CityFilm.tsx): which city's file it is (public/img/cities,
+// court3d/city/cityPlay.ts): which city's file it is (public/img/cities,
 // made by tools/court3d-city), and the moment it is shot at - the game's own
 // tip, so the sun is where it is over that city then.
 

@@ -253,11 +253,9 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 			due += odds;
 			// Drawn, it is thrown. (Not where it is too near to call off the
 			// floor's tenths, or the engine has the passer moving off with
-			// nothing but his two steps to go.)
+			// nothing but his two steps to go - in his hands there, whatever
+			// dribble noCarry.ts gave him after.)
 			const draw = lobDraw(pid, by, R);
-			const held = !ball
-				.slice(h, leg)
-				.some((s) => s.kind === "hold" && s.style !== "hold");
 			const G = spot(from, first.t0);
 			// (Nor on the break - won live and shot within BREAK_MS: played as
 			// the director stages it, no half court for the engine's floor to
@@ -270,7 +268,7 @@ test("alley-oops: lobs caught up in the jump, at NBA odds (Alex 2026-12-06)", as
 				!lob &&
 				!onBreak &&
 				draw < odds - 0.03 &&
-				!(held && Math.hypot(P.x - G.x, P.y - G.y) > 4)
+				Math.hypot(P.x - G.x, P.y - G.y) <= 4
 			) {
 				bad.push(
 					`${at}: no lob, ${odds.toFixed(2)} the odds, ${draw.toFixed(2)} drawn`,

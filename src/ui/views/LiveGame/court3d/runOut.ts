@@ -94,7 +94,7 @@ const shotClass = (gap: number | undefined): 0 | 1 | 2 =>
 
 // The value `u` (0-1) of the way through a table read at `at` - the ends of
 // it past them.
-const readAt = (
+export const readAt = (
 	table: readonly number[],
 	at: (i: number) => number,
 	u: number,

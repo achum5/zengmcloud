@@ -125,8 +125,9 @@ import { IntroCard, IntroTitle } from "./IntroCard.tsx";
 import { noArenaIn } from "./arenaNone.ts";
 import { type Authored } from "./authored.ts";
 import { LeadIn, type LeadInInfo } from "./LeadIn.tsx";
-import { BuildShow } from "./BuildShow.tsx";
-import { CityFilm } from "./city/CityFilm.tsx";
+import { type FrontTold, LeadInFront } from "./LeadInFront.tsx";
+import type { FrontCover } from "./leadInFront.ts";
+import { LeadInSkip } from "./LeadInSkip.tsx";
 import { leadersOf, leadInBarsOf, leadInInfoOf } from "./leadInInfo.ts";
 import { leadInCalls, startersClear } from "./leadIn.ts";
 import { copyLog, logLine, logParts, logRun } from "./runLog.ts";
@@ -460,7 +461,7 @@ const sameControls = (a: Controls | undefined, b: Controls): boolean =>
 	a.narrow === b.narrow &&
 	a.held === b.held &&
 	a.noCardWait === b.noCardWait &&
-	a.covered === b.covered &&
+	a.cover === b.cover &&
 	a.keyPlays === b.keyPlays &&
 	a.condensed === b.condensed &&
 	a.whole === b.whole &&
@@ -591,6 +592,9 @@ const LOG_BUTTON = {
 	whiteSpace: "nowrap",
 } as const;
 
+// (ms) The lead-in up to the arena longer than this: slow to build.
+const LONG_COMING_MS = 32_000;
+
 const CourtHere = ({
 	events,
 	cursor,
@@ -627,19 +631,22 @@ const CourtHere = ({
 	onLive,
 	join,
 	onThreadBroke,
-	leadInSeen = false,
 	cover,
+	skipped = false,
+	told,
+	onReadyToGo,
 }: Props & {
 	// (The court on a thread of its own gone wrong: made again, here.)
 	onThreadBroke?: () => void;
 	// On the league's clock: the part of it to have next (see clockJoin.ts).
 	join?: ClockJoin;
-	// Its broadcast's lead-in up already, while it was built (see
-	// BuildShow.tsx).
-	leadInSeen?: boolean;
-	// What is on over it before its show begins: the city it is in (see
-	// city/CityFilm.tsx).
-	cover?: ReactNode;
+	// The lead-in still on over it, and what it is to do behind that (see
+	// leadInFront.ts coverOf); skipped or not; what of it has been up.
+	cover?: FrontCover;
+	skipped?: boolean;
+	told?: FrontTold;
+	// The game staged far enough to go to its tip.
+	onReadyToGo?: () => void;
 }) => {
 	const onThreadBrokeRef = useRef(onThreadBroke);
 	onThreadBrokeRef.current = onThreadBroke;
@@ -662,6 +669,11 @@ const CourtHere = ({
 	const wall = useState(makeWall)[0];
 	// A scene of its own (see authored.ts): read by the court, which outlives
 	// any one render.
+	// Come on with its lead-in skipped already: straight to its tip. And one
+	// that was a long time coming, a brief one from here (see leadIn.ts
+	// LeadInPace). (Both as it comes on: its show is planned once.)
+	const [straight] = useState(skipped);
+	const [brief] = useState(!!told && told.ms > LONG_COMING_MS);
 	const sceneRef = useRef(authoredProp);
 	sceneRef.current = authoredProp;
 	const onShotsRef = useRef(onShots);
@@ -800,9 +812,9 @@ const CourtHere = ({
 			pageStarted.current = false;
 			return;
 		}
-		// (Come on with the city over it - a computer: the game staged under
-		// that, not left till a picture nobody sees yet is up.)
-		if (cover) {
+		// (Come on with the lead-in still moving over it - a computer: the game
+		// staged under that, not left till a picture nobody sees yet is up.)
+		if (cover === "moving") {
 			pageStarted.current = true;
 			stagingWantsMore();
 			return;
@@ -899,6 +911,13 @@ const CourtHere = ({
 	// see Overlays), and staged far enough to show: as the court says.
 	const [staging, setStaging] = useState(() => !!events && events.length > 0);
 	const [showable, setShowable] = useState(false);
+	const onReadyToGoRef = useRef(onReadyToGo);
+	onReadyToGoRef.current = onReadyToGo;
+	useEffect(() => {
+		if (showable) {
+			onReadyToGoRef.current?.();
+		}
+	}, [showable]);
 	// The box score's periods, and who was expected to win, by how much, on
 	// a neutral floor or not (for the key plays - see courtGame.ts).
 	const spread: unknown = boxScore?.spread;
@@ -1387,7 +1406,7 @@ const CourtHere = ({
 		narrow,
 		held,
 		noCardWait,
-		covered: !!cover,
+		cover,
 		keyPlays,
 		condensed,
 		whole,
@@ -1417,9 +1436,10 @@ const CourtHere = ({
 		starters: [startersOf(away), startersOf(home)],
 		keys: [leaders?.[0]?.pid, leaders?.[1]?.pid],
 		stake: stakesFelt(stakes),
-		seen: leadInSeen,
+		straight,
 		clipFirst: clip && startFirstHere(),
 		calls: leadInCalls(leadInBarsOf(boxScore, scoreBug)),
+		brief,
 		clear: startersClear(leadInBarsOf(boxScore, scoreBug)),
 		build: buildHere(),
 		clock,
@@ -1622,6 +1642,12 @@ const CourtHere = ({
 	const skipIntro = useCallback(() => {
 		wall.page.say({ k: "skipIntro" });
 	}, [wall]);
+	// The lead-in skipped before the arena (see LeadInFront.tsx).
+	useEffect(() => {
+		if (skipped && !straight) {
+			wall.page.say({ k: "skipShow" });
+		}
+	}, [wall, skipped, straight]);
 
 	const awayPts: number = boxScore?.teams?.[1]?.pts ?? 0;
 	const homePts: number = boxScore?.teams?.[0]?.pts ?? 0;
@@ -1872,32 +1898,15 @@ const CourtHere = ({
 				<IntroTitle playoffs={intro.big} />
 			) : null}
 			{show.on && show.leadIn && leadInInfo ? (
-				<LeadIn info={leadInInfo} tickRef={leadInTick} opens={!leadInSeen} />
+				<LeadIn
+					info={leadInInfo}
+					tickRef={leadInTick}
+					brief={brief}
+					{...(told ? { upYet: told } : {})}
+				/>
 			) : null}
-			{cover}
 			{showScene && showable && !cover && !follower && !along ? (
-				<button
-					type="button"
-					onClick={() => wall.page.say({ k: "skipShow" })}
-					style={{
-						position: "absolute",
-						right: "2cqw",
-						bottom: "2cqw",
-						zIndex: 2,
-						padding: "0.4em 0.9em",
-						fontFamily:
-							"system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
-						fontWeight: 700,
-						fontSize: "clamp(11px, 1.6cqw, 14px)",
-						color: "#fff",
-						background: "rgba(10, 10, 14, 0.7)",
-						border: "1px solid rgba(255, 255, 255, 0.35)",
-						borderRadius: 999,
-						cursor: "pointer",
-					}}
-				>
-					Skip ›
-				</button>
+				<LeadInSkip onSkip={() => wall.page.say({ k: "skipShow" })} />
 			) : null}
 			{newerThere ? (
 				<button
@@ -1923,27 +1932,7 @@ const CourtHere = ({
 				</button>
 			) : null}
 			{intro.on && !follower && !along && !authoredProp && !showScene ? (
-				<button
-					type="button"
-					onClick={skipIntro}
-					style={{
-						position: "absolute",
-						right: "2cqw",
-						bottom: "2cqw",
-						padding: "0.4em 0.9em",
-						fontFamily:
-							"system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
-						fontWeight: 700,
-						fontSize: "clamp(10px, 1.6cqw, 14px)",
-						color: "#fff",
-						background: "rgba(10, 10, 14, 0.7)",
-						border: "1px solid rgba(255, 255, 255, 0.35)",
-						borderRadius: 999,
-						cursor: "pointer",
-					}}
-				>
-					Skip intro ›
-				</button>
+				<LeadInSkip onSkip={skipIntro} label="Skip intro" />
 			) : null}
 			<GameBug
 				bugRef={bugRef}
@@ -2005,16 +1994,18 @@ const firstWanted = (p: Props) =>
 	!p.preview &&
 	!p.authored;
 const HAND_OVER_MS = 20_000;
-// HELD BACK: the rest of a game built beside its picture. The phone's memory
-// test (tools/court3d-memory/budget.ts gate) had the tab at 1,611 to 1,833 MB
-// at most over seven runs of it, whether one part or five were in first - its
-// line 1,780 - and 1,437 to 1,570 with the game built whole first. So whole
-// first, till a builder and the page beside it hold less. 2026-12-22.
-const BUILDS_BESIDE: boolean = false;
+// (And `handOver`: told once the court is on the page - `goOn`, that it isn't
+// yet, though there is enough of the game for it.)
 const useBuiltFirst = (
 	p: Props,
 	join: ClockJoin | undefined,
-): number | undefined => {
+): {
+	building: number | undefined;
+	handOver: () => void;
+	goOn: () => void;
+} => {
+	const theCourtsNow = useRef<(() => void) | undefined>(undefined);
+	const goesOn = useRef<(() => void) | undefined>(undefined);
 	const { gender } = useLocal(["gender"]);
 	const gid: number | undefined = p.boxScore?.gid;
 	const wanted = () => (firstWanted(p) ? buildFirstHere() : undefined);
@@ -2037,20 +2028,18 @@ const useBuiltFirst = (
 		const at = k < 0 ? Math.max(0, parts.length - 1) : k;
 		// (The part its picture can start on: this one, or - Key Plays - the
 		// last of those its reel is picked from first. The last there is, on a
-		// phone with no room to build beside it: every one, for now - see
-		// BUILDS_BESIDE.)
-		const through =
-			BUILDS_BESIDE && buildsBesideHere()
-				? Math.max(
-						at,
-						readyPartOf(
-							parts,
-							readyLineOf(p.events, {
-								keyReel: !p.condensed && !!p.keyPlays?.settings.on,
-							}),
-						) ?? 0,
-					)
-				: parts.length - 1;
+		// phone with no room to build beside it.)
+		const through = buildsBesideHere()
+			? Math.max(
+					at,
+					readyPartOf(
+						parts,
+						readyLineOf(p.events, {
+							keyReel: !p.condensed && !!p.keyPlays?.settings.on,
+						}),
+					) ?? 0,
+				)
+			: parts.length - 1;
 		const t0 = performance.now();
 		logLine(
 			`game ${gid}: part${through > at ? `s ${at + 1}-${through + 1}` : ` ${at + 1}`} of ${parts.length} built before its 3D comes up, nothing of the 3D on the page meanwhile (${why})`,
@@ -2059,6 +2048,7 @@ const useBuiltFirst = (
 		// builders as many as it has room for - see stageCourt.ts SIDE BY
 		// SIDE.)
 		const unwatch = watchMemory();
+		let far = through;
 		void stageFirst(
 			courtInputOf(p.events, p.boxScore, gender),
 			at,
@@ -2068,7 +2058,7 @@ const useBuiltFirst = (
 				}
 			},
 			ac.signal,
-			through,
+			() => far,
 		).then((how) => {
 			if (ac.signal.aborted) {
 				return;
@@ -2080,40 +2070,93 @@ const useBuiltFirst = (
 						? `game ${gid}: enough of it built in ${((performance.now() - t0) / 1000).toFixed(1)} s, its 3D comes up${through < parts.length - 1 ? ", the rest built beside it" : ""}`
 						: `game ${gid} not built first: staged beside the picture after all`,
 			);
+			// (Kept for the court till it is on the page: its lead-in may have a
+			// way to go, and the game goes on being built under it, nothing of the
+			// 3D there yet. Then no more of it begun till the court asks for it,
+			// its own start first: see stageCourt.ts START ORDER.)
+			goesOn.current = () => {
+				far = Infinity;
+				stagingWantsMore();
+			};
+			theCourtsNow.current = () => {
+				far = through;
+				up();
+				unwatch();
+				setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
+			};
 			setSt({ gid });
-			up();
-			unwatch();
-			// (Nothing more of it begun till the court asks for it, its own
-			// start first: see stageCourt.ts START ORDER.)
-			setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
 		});
 		return () => {
+			theCourtsNow.current = undefined;
+			goesOn.current = undefined;
 			ac.abort();
 			up();
 			unwatch();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [gid]);
-	return st.gid === gid ? st.at : wanted() ? 0 : undefined;
+	const handOver = useCallback(() => {
+		theCourtsNow.current?.();
+		theCourtsNow.current = undefined;
+		goesOn.current = undefined;
+	}, []);
+	const goOn = useCallback(() => {
+		goesOn.current?.();
+	}, []);
+	return {
+		building: st.gid === gid ? st.at : wanted() ? 0 : undefined,
+		handOver,
+		goOn,
+	};
 };
-// Whether its broadcast begins with the city it is in: a game watched from
-// its start, as its show is (see courtGame.ts showWanted).
-const cityWanted = (p: Props) =>
-	firstWanted(p) &&
-	!p.along &&
-	!p.clock &&
-	p.cursor === 0 &&
-	p.boxScore?.cityFilm !== undefined;
 
-// (How long the lead-in shown while it was built takes to give way, ms.)
-const SHOW_GOES_MS = 300;
+// THE LEAD-IN UP TO THE ARENA (see leadInFront.ts): over a game watched from
+// its start, as its show is (see courtGame.ts showWanted) - and, on a device
+// that builds before there is a court on the page, its doors alone over one
+// come to partway through. None on the league's clock, which won't wait.
+type FrontOn = {
+	gid: number | undefined;
+	kind: "whole" | "plain" | undefined;
+	// Whether the court waits for its doors to shut: nothing of the 3D beside
+	// the city, nor beside the build (see buildFirst.ts).
+	alone: boolean;
+	gone: boolean;
+	skipped: boolean;
+	cover: FrontCover | undefined;
+	told: FrontTold | undefined;
+	// The court's word: the game staged far enough to go to, its picture up.
+	ready: boolean;
+	there: boolean;
+};
+const frontFor = (p: Props): FrontOn => {
+	const alone = firstWanted(p) && !!buildFirstHere();
+	const kind =
+		!firstWanted(p) || p.clock
+			? undefined
+			: !p.along && p.cursor === 0 && !practiceGymOf(p.boxScore)
+				? "whole"
+				: alone
+					? "plain"
+					: undefined;
+	return {
+		gid: p.boxScore?.gid,
+		kind,
+		alone,
+		gone: kind === undefined,
+		skipped: false,
+		cover: kind === "whole" ? "moving" : kind === "plain" ? "still" : undefined,
+		told: undefined,
+		ready: false,
+		there: false,
+	};
+};
 
 // THE 3D COURT, made again from the start on the page's own thread if the
 // one of its own it was drawing on gave up (see courtHost.ts) - the game
 // staged again, as on a page loaded again, with nothing else to be done.
-// Meanwhile, its broadcast's lead-in on the page alone (see BuildShow.tsx) -
-// and once its graphics have been up, the 3D's own goes on from its first
-// look at the building.
+// Its lead-in over it from the first: a computer's court made ready under it
+// all the way, a phone's on the page only once the game is built and the
+// lead-in's doors are shut - and either opened on once its picture is up.
 const Court3D = (props: Props) => {
 	const [made, setMade] = useState(0);
 	const { clock, events } = props;
@@ -2121,7 +2164,7 @@ const Court3D = (props: Props) => {
 		() => (clock && events ? makeClockJoin(clock, events) : undefined),
 		[clock, events],
 	);
-	const building = useBuiltFirst(props, join);
+	const { building, handOver, goOn } = useBuiltFirst(props, join);
 	const gid: number | undefined = props.boxScore?.gid;
 	// (On the league's clock: how long it took to come up - its first part in
 	// and its picture up. See clockJoin.ts.)
@@ -2144,88 +2187,94 @@ const Court3D = (props: Props) => {
 			);
 		}
 	};
-	const [seenFor, setSeenFor] = useState<number | undefined>(undefined);
-	// THE CITY IT IS IN, first of all (see city/CityFilm.tsx): on a computer
-	// over the court as it gets ready; on a phone with nothing of the 3D on
-	// the page beside it - the game built meanwhile, or, built already, the
-	// court up once it is over.
-	const [cityOver, setCityOver] = useState<number | undefined>(undefined);
-	const city =
-		cityWanted(props) && cityOver !== gid ? (
-			<CityFilm
-				key={gid}
-				boxScore={props.boxScore}
-				scoreBug={props.scoreBug}
-				onOver={() => {
-					setCityOver(gid);
-				}}
-			/>
-		) : undefined;
-	const waiting = building !== undefined || (!!city && buildFirstHere());
-	// ITS LEAD-IN ON OVER THE COURT TILL ITS PICTURE IS UP: the court's own,
-	// going on from a look at the building, has nothing to go over before that
-	// - seconds of black on a phone between the game built and its first
-	// picture - so the one on the page goes on, and gives way to it.
-	const [upFor, setUpFor] = useState<number | undefined>(undefined);
-	const [goneFor, setGoneFor] = useState<number | undefined>(undefined);
-	const seen = gid !== undefined && seenFor === gid;
-	const over = !waiting && seen && goneFor !== gid;
-	const going = over && upFor === gid;
+	const [frontWas, setFront] = useState(() => frontFor(props));
+	// (Another game: its own.)
+	const front = frontWas.gid === gid ? frontWas : frontFor(props);
+	if (front !== frontWas) {
+		setFront(front);
+	}
+	const change = (what: Partial<FrontOn>) => {
+		setFront((was) => (was.gid === gid ? { ...was, ...what } : was));
+	};
+	const courtOn =
+		building === undefined &&
+		(front.gone || !front.alone || front.cover !== "moving");
 	useEffect(() => {
-		if (!going) {
-			return;
+		if (courtOn) {
+			handOver();
+		} else if (building === undefined) {
+			goOn();
 		}
-		const t = setTimeout(() => {
-			setGoneFor(gid);
-		}, SHOW_GOES_MS);
-		return () => {
-			clearTimeout(t);
-		};
-	}, [going, gid]);
+	}, [courtOn, building, handOver, goOn, gid]);
+	const whole = front.kind === "whole";
+	const ready = front.alone ? building === undefined : front.ready;
+	const skip = () => {
+		change({ skipped: true });
+	};
+	// (Gone on without it - the device this one follows into the game, the
+	// page's own controls on past its tip: the lead-in over.)
+	const movedOn = whole && !front.gone && props.cursor > 0;
+	useEffect(() => {
+		if (movedOn) {
+			skip();
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [movedOn]);
 	return (
 		<>
-			{(waiting || over) && !clock ? (
+			{front.gone ? null : (
 				<div
 					// (Over the court: no room of its own, its picture on the
 					// court's, which comes next on the page.)
 					style={
-						over
+						courtOn
 							? {
 									position: "relative",
 									zIndex: 1,
 									height: 0,
-									opacity: going ? 0 : 1,
-									transition: `opacity ${SHOW_GOES_MS}ms linear`,
 									pointerEvents: "none",
 								}
 							: undefined
 					}
 				>
-					<BuildShow
+					<LeadInFront
+						key={gid}
 						boxScore={props.boxScore}
-						at={building}
-						cover={city}
-						flush={props.flush}
 						scoreBug={props.scoreBug}
-						onSeen={() => {
-							setSeenFor(gid);
+						flush={props.flush}
+						plain={!whole}
+						over={courtOn}
+						done={building}
+						ready={ready}
+						// (On to the game itself, not the show: that in, too.)
+						there={front.there && (front.ready || (whole && !front.skipped))}
+						paused={props.paused}
+						skipped={front.skipped}
+						{...(whole && ready && !props.follower && !props.along
+							? { onSkip: skip }
+							: {})}
+						onCover={(cover, told) => {
+							change({ cover, told });
+						}}
+						onGone={() => {
+							change({ gone: true, cover: undefined });
 						}}
 					/>
 				</div>
-			) : null}
-			{waiting ? (
-				clock ? (
-					<PictureSpace flush={props.flush} />
-				) : null
-			) : (
+			)}
+			{courtOn ? (
 				<CourtHere
 					key={made}
 					{...props}
 					join={join}
-					leadInSeen={seen}
-					cover={city}
+					cover={front.gone ? undefined : front.cover}
+					skipped={front.skipped}
+					told={front.told}
+					onReadyToGo={() => {
+						change({ ready: true });
+					}}
 					onShown={() => {
-						setUpFor(gid);
+						change({ there: true });
 						cameUp("up");
 						props.onShown?.();
 					}}
@@ -2234,10 +2283,13 @@ const Court3D = (props: Props) => {
 						props.onStaged?.(k);
 					}}
 					onThreadBroke={() => {
+						change({ ready: false, there: false });
 						setMade((n) => n + 1);
 					}}
 				/>
-			)}
+			) : front.gone ? (
+				<PictureSpace flush={props.flush} />
+			) : null}
 		</>
 	);
 };

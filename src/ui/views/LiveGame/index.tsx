@@ -1836,6 +1836,12 @@ export const LiveGame = (props: View<"liveGame">) => {
 	const playAlong = !!along || (!!clock && clockUp);
 	const playAlongRef = useRef(playAlong);
 	playAlongRef.current = playAlong;
+	// (At once, not with the next render: its first ask of the page comes
+	// right behind it.)
+	const onClockUp = useCallback((up: boolean) => {
+		playAlongRef.current = up;
+		setClockUp(up);
+	}, []);
 	const alongKeys = sync3d?.keys ?? "";
 	const alongMine = sync3d?.mine;
 	// (Or the condensed game: see court3d/condensed.ts.)
@@ -3376,7 +3382,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 									rate={1}
 									follower={false}
 									clock={clock}
-									onLive={setClockUp}
+									onLive={onClockUp}
 									onReady={onCourt3DReady}
 									onJump={onCourt3DJump}
 									onFail={onCourt3DFail}

@@ -75,7 +75,7 @@ const NO_CONTROLS: Controls = {
 	narrow: false,
 	held: false,
 	noCardWait: false,
-	covered: false,
+	cover: undefined,
 	keyPlays: undefined,
 	condensed: false,
 	whole: false,

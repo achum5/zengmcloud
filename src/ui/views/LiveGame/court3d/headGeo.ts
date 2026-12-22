@@ -40,7 +40,14 @@ import {
 	type ShutMouth,
 } from "./faceReal.ts";
 import { type FaceRig, LID_SAMPLES, RIG } from "./faceRig.ts";
-import { type Man, MAN_MM, type ManBones, manOn } from "./manHead.ts";
+import {
+	type Laid,
+	laidOn,
+	type Man,
+	MAN_MM,
+	type ManBones,
+	manOn,
+} from "./manHead.ts";
 
 // HIS HEAD WITH DEPTH, MADE FROM HIS OWN FACE'S DRAWING (a trial - see
 // gpu/look.ts `head3d`): faces.js's drawing of him kept as the front of his
@@ -92,6 +99,9 @@ export type HeadLayers = {
 	// locks and under its edge there.
 	hairLine?: Uint8Array;
 	hairBgLine?: Uint8Array;
+	// Laid out as a man is (see manHead.ts laidOn): where on his drawing as
+	// faces.js has it each point of it is from.
+	laid?: Laid;
 };
 // THE PARTS OF HIS MOUTH AS DRAWN (see HeadLayers `mouth`).
 export const MOUTH_PART = { lips: 1, teeth: 2, inside: 3, line: 4 } as const;
@@ -1409,13 +1419,115 @@ const SOME = [
 	"hairLine",
 	"hairBgLine",
 ] as const;
+// (The same, laid out as a man is: each pixel of it from where that is on
+// the drawing - between its pixels, but for which part of his mouth it is.)
+const cutLaid = (
+	L: HeadLayers,
+	C: HeadLayers,
+	laid: Laid,
+	bx0: number,
+	by0: number,
+	len: number,
+	tall: number,
+) => {
+	const { w, h, scale } = L;
+	const cw = C.w;
+	const from = new Int32Array(len);
+	const part = new Float32Array(len);
+	const pairs: [
+		Uint8Array | Uint8ClampedArray,
+		Uint8Array | Uint8ClampedArray,
+		number,
+	][] = [[L.pic, C.pic, 4]];
+	if (L.beard && C.beard) {
+		pairs.push([L.beard, C.beard, 4]);
+	}
+	for (const k of [...MASKS, ...SOME]) {
+		const m = L[k];
+		if (m) {
+			pairs.push([
+				m,
+				(C[k] ??= new Uint8Array(cw * C.h)),
+				k === "mouth" ? 0 : 1,
+			]);
+		}
+	}
+	for (let y = 0; y < tall; y++) {
+		const Y = L.y0 + (by0 + y + 0.5) / scale;
+		const fy = Math.min(h - 1, Math.max(0, (laid.y(Y) - L.y0) * scale - 0.5));
+		// (The run of it either side of his middle that is where it was.)
+		let same0 = len;
+		let same1 = -1;
+		for (let x = 0; x < len; x++) {
+			const X = L.x0 + (bx0 + x + 0.5) / scale;
+			const dx = X - HEAD_MID.x;
+			const sx = laid.x(dx, Y);
+			if (sx === dx) {
+				same0 = Math.min(same0, x);
+				same1 = x;
+				from[x] = bx0 + x;
+				part[x] = 0;
+				continue;
+			}
+			const fx = Math.min(w - 1.001, Math.max(0, bx0 + x + (sx - dx) * scale));
+			from[x] = Math.floor(fx);
+			part[x] = fx - from[x]!;
+		}
+		let y0 = Math.floor(fy + 1e-3);
+		let ty = fy - y0;
+		if (ty < 2e-3) {
+			ty = 0;
+		}
+		y0 = Math.min(h - 1, y0);
+		const y1 = Math.min(h - 1, y0 + 1);
+		const to = (y + PAD) * cw + PAD;
+		for (const [a, b, step] of pairs) {
+			if (step === 0) {
+				const r = Math.round(fy) * w;
+				for (let x = 0; x < len; x++) {
+					b[to + x] = a[r + from[x]! + (part[x]! >= 0.5 ? 1 : 0)]!;
+				}
+				continue;
+			}
+			const r0 = y0 * w;
+			const r1 = y1 * w;
+			// (Rounded: a byte array only cuts off.)
+			const half = b instanceof Uint8Array ? 0.5 : 0;
+			for (let x = 0; x < len; x++) {
+				if (ty === 0 && x === same0) {
+					b.set(
+						a.subarray(
+							(r0 + bx0 + same0) * step,
+							(r0 + bx0 + same1 + 1) * step,
+						),
+						(to + same0) * step,
+					);
+					x = same1;
+					continue;
+				}
+				const i = from[x]!;
+				const tx = part[x]!;
+				for (let e = 0; e < step; e++) {
+					const p = (r0 + i) * step + e;
+					const q = (r1 + i) * step + e;
+					b[(to + x) * step + e] =
+						(a[p]! * (1 - tx) + a[p + step]! * tx) * (1 - ty) +
+						(a[q]! * (1 - tx) + a[q + step]! * tx) * ty +
+						half;
+				}
+			}
+		}
+	}
+};
 // The layers cut down to him (an even number of pixels each way).
-const cut = (L: HeadLayers): HeadLayers | undefined => {
+const cut = (L: HeadLayers, laid?: Laid): HeadLayers | undefined => {
 	const { w, h } = L;
 	let bx0 = w;
 	let by0 = h;
 	let bx1 = -1;
 	let by1 = -1;
+	const row0 = new Int32Array(h).fill(w);
+	const row1 = new Int32Array(h).fill(-1);
 	for (let y = 0; y < h; y++) {
 		for (let x = 0; x < w; x++) {
 			const i = y * w + x;
@@ -1427,6 +1539,8 @@ const cut = (L: HeadLayers): HeadLayers | undefined => {
 				L.hair[i]! >= SOLID ||
 				L.hairBg[i]! >= SOLID
 			) {
+				row0[y] = Math.min(row0[y]!, x);
+				row1[y] = x;
 				bx0 = Math.min(bx0, x);
 				bx1 = Math.max(bx1, x);
 				by0 = Math.min(by0, y);
@@ -1436,6 +1550,22 @@ const cut = (L: HeadLayers): HeadLayers | undefined => {
 	}
 	if (bx1 < bx0) {
 		return;
+	}
+	if (laid) {
+		// (As wide as he is laid out, a row at a time.)
+		bx0 = w - 1;
+		bx1 = 0;
+		for (let y = by0; y <= by1; y++) {
+			const Y = L.y0 + (y + 0.5) / L.scale;
+			const from = Math.round((laid.y(Y) - L.y0) * L.scale - 0.5);
+			const out = laid.out(Y) * L.scale;
+			if (row1[from]! >= 0) {
+				bx0 = Math.min(bx0, Math.floor(row0[from]! - out) - 1);
+				bx1 = Math.max(bx1, Math.ceil(row1[from]! + out) + 1);
+			}
+		}
+		bx0 = Math.max(0, bx0);
+		bx1 = Math.min(w - 1, bx1);
 	}
 	const len = bx1 - bx0 + 1;
 	const cw = (len + PAD * 2 + 1) & ~1;
@@ -1454,7 +1584,12 @@ const cut = (L: HeadLayers): HeadLayers | undefined => {
 		band: new Uint8Array(cw * ch),
 		...(L.browColor && { browColor: L.browColor }),
 		...(L.beard && { beard: new Uint8ClampedArray(cw * ch * 4) }),
+		...(laid && { laid }),
 	};
+	if (laid) {
+		cutLaid(L, C, laid, bx0, by0, len, by1 - by0 + 1);
+		return C;
+	}
 	for (let y = by0; y <= by1; y++) {
 		const from = y * w + bx0;
 		const to = (y - by0 + PAD) * cw + PAD;
@@ -2780,7 +2915,9 @@ const rigOf = (
 // the sculpted man's is on him (`root`, see manHead.ts), however big it is
 // drawn: a small nose small across and out of his face, not one that starts
 // half way down it.
-const NOSE_ON = { man: 388, least: 377, most: 402, lip: 26, size: 0.55 };
+// (As big for a big one and as small for a small one as men's are: not half
+// as wide.)
+const NOSE_ON = { man: 388, least: 380, most: 402, lip: 26, size: 0.22 };
 const noseFootOf = (placed: readonly PlacedPart[], low: HeadLow): number => {
 	const p = placed.find((p) => p.pins);
 	const foot = p ? p.m[3] * p.pins![2] + p.m[5] : NOSE_ON.man;
@@ -2822,9 +2959,10 @@ const bonesOf = (parts: FaceParts | undefined): ManBones => {
 	};
 	return {
 		cheeks: 0.3 + 0.7 * clamp01(parts?.fatness ?? 0.5),
-		brow: own(),
+		// (No brow a shelf, no chin back under his lips.)
+		brow: 0.75 * own() - 0.25,
 		cheekbones: own(),
-		chin: own(),
+		chin: 0.3 + 0.7 * own(),
 		jaw: own(),
 		lips: own(),
 	};
@@ -2937,6 +3075,54 @@ const paintLip = (
 		data[o + j] = (data[o + j]! + (to - data[o + j]!) * a) * (1 - c);
 	}
 };
+// (How his drawing is laid out as a man is: his outline off its own soft
+// edge, each row as wide as the rows by it - see laidOn.)
+const laidOf = (
+	L: HeadLayers,
+	placed: readonly PlacedPart[],
+	man: Man,
+): Laid | undefined => {
+	const { w, h, scale } = L;
+	const across = new Float32Array(h);
+	let top = -1;
+	for (let y = 0; y < h; y++) {
+		let sum = 0;
+		for (let x = 0; x < w; x++) {
+			sum += L.head[y * w + x]!;
+		}
+		across[y] = sum / 255 / scale / 2;
+		if (sum > 0 && top < 0) {
+			top = y;
+		}
+	}
+	if (top < 0) {
+		return;
+	}
+	const low = headLowOf(L);
+	const ease = Math.max(1, Math.round(LAID_EASE * scale));
+	const half = (Y: number) => {
+		const v = (Y - L.y0) * scale - 0.5;
+		let a = 0;
+		let wt = 0;
+		for (let j = -ease; j <= ease; j++) {
+			const f = across[Math.round(v + j)] ?? 0;
+			if (f > 0) {
+				const k = 1 - Math.abs(j) / (ease + 1);
+				a += f * k;
+				wt += k;
+			}
+		}
+		return wt > 0 ? a / wt : 0;
+	};
+	return laidOn(man, {
+		crown: L.y0 + top / scale,
+		chin: low.chin,
+		nose: noseFootOf(placed, low),
+		mouth: low.mouth,
+		half,
+	});
+};
+const LAID_EASE = 6;
 const field = (
 	whole: HeadLayers,
 	tone: HeadTone,
@@ -2947,7 +3133,10 @@ const field = (
 	const cartoon = !!tone.drawn;
 	const drawnParts = cartoon ? placeParts(tone.parts, kits) : [];
 	const skip = new Set(drawnParts.flatMap((p) => p.replaces));
-	const cutL = cut(whole);
+	const cutL = cut(
+		whole,
+		cartoon && man ? laidOf(whole, drawnParts, man) : undefined,
+	);
 	if (!cutL) {
 		return;
 	}
@@ -3247,8 +3436,9 @@ const field = (
 							inside +
 						bangs[i]! * 7;
 				}
-				zb[i] =
-					(Math.min(sh.back, side - 2) - side) * roundAcross(u, sh.roundBack);
+				zb[i] = face
+					? Math.min(-2, face.behind(X - rowMid[y]!, Y) - side)
+					: (Math.min(sh.back, side - 2) - side) * roundAcross(u, sh.roundBack);
 				// (His hair over it, standing off it.)
 				if (hairOn[i]) {
 					zf[i] = Math.max(
@@ -4135,6 +4325,18 @@ const field = (
 	};
 };
 
+// (His mesh's rows closer together over the top of him - see mesh: so far
+// down him, faces.js units, so much closer at his very top.)
+const CROWN_ROWS = { over: 100, k: 0.65 };
+const anyIn = (a: Uint8Array, from: number, n: number) => {
+	for (let i = from; i < from + n; i++) {
+		if (a[i]) {
+			return true;
+		}
+	}
+	return false;
+};
+
 // A MESH OF HIM: a point each corner of a grid of cells laid over the
 // drawing, a face each cell that is his - once for the front of him, once
 // for the back, meeting round his edge (the corners there moved onto it:
@@ -4165,6 +4367,22 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 			(f[y1 * w + x0]! * (1 - tx) + f[y1 * w + x1]! * tx) * ty
 		);
 	};
+	// (Its rows closer together over the top of him, where he is all but flat -
+	// every row the same tall, his crown came to a point - and further apart
+	// a little way down: as many of them all told.)
+	let topRow = 0;
+	while (topRow < h && !anyIn(all, topRow * w, w)) {
+		topRow++;
+	}
+	const top = (topRow * px) / cell;
+	const over = CROWN_ROWS.over / cell;
+	const rowY = (v: number) => {
+		const t = v - top;
+		const u = t / over;
+		return (
+			F.y0 + cell * (u <= 0 || u >= 1 ? v : v - CROWN_ROWS.k * t * (1 - u) ** 2)
+		);
+	};
 	const inside = new Uint8Array(cols * rows);
 	for (let cy = 0; cy < rows; cy++) {
 		for (let cx = 0; cx < cols; cx++) {
@@ -4172,7 +4390,7 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 			for (let j = 0; j < 4; j++) {
 				for (let i = 0; i < 4; i++) {
 					const x = Math.floor((cx + (i + 0.5) / 4) * cell * scale);
-					const y = Math.floor((cy + (j + 0.5) / 4) * cell * scale);
+					const y = Math.floor((rowY(cy + (j + 0.5) / 4) - F.y0) * scale);
 					if (x < w && y < h && all[y * w + x]) {
 						k++;
 					}
@@ -4204,7 +4422,7 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 			if (k > 0) {
 				index[ny * nw + nx] = nodes.length;
 				const x = F.x0 + nx * cell;
-				const y = F.y0 + ny * cell;
+				const y = rowY(ny);
 				nodes.push({ x, y, edge: k < 4 || at(sdf, x, y) <= 0 });
 			}
 		}
@@ -4290,14 +4508,21 @@ const mesh = (F: Field, cell: number, lod = 0): HeadMesh => {
 				nodes[b0]!.edge &&
 				nodes[c0]!.edge &&
 				nodes[d0]!.edge;
+			// (Split from its one point in from his edge, where it has but one:
+			// the other way left three points of his edge a flat piece on its
+			// own, front and back of it the same, the outer of them facing any
+			// way - bright spots down the side of his jaw. Else across its
+			// shorter way.)
+			const inner = [a0, b0, c0, d0].filter((i) => !nodes[i]!.edge);
+			const ac =
+				inner.length === 1 ? inner[0] === a0 || inner[0] === c0 : undefined;
 			for (let side = 0; side < (sheet ? 1 : 2); side++) {
 				const a = a0 + side * n;
 				const b = b0 + side * n;
 				const c = c0 + side * n;
 				const d = d0 + side * n;
-				// (Split across its shorter way; the back of him the other way
-				// round, facing back.)
-				if (far2(a, c) <= far2(b, d)) {
+				// (The back of him the other way round, facing back.)
+				if (ac ?? far2(a, c) <= far2(b, d)) {
 					if (side === 0) {
 						tri(a, b, c);
 						tri(a, c, d);
@@ -4478,6 +4703,9 @@ const placeParts = (
 	}
 	return out;
 };
+// (A line laid out as a man's face is - see laidOf - looked for so far round
+// where it is drawn, faces.js units.)
+const LAID_ABOUT = 40;
 // THE LINES ON HIS FACE, his skin's own relief (see faceParts.ts
 // PartRelief): each where faces.js draws it (turned, sized, mirrored as
 // it is), so much higher (and deeper) as it is drawn bigger; added up a pixel of his
@@ -4486,7 +4714,7 @@ const placeParts = (
 const lineRelief = (
 	parts: FaceParts | undefined,
 	kits: PartKits | undefined,
-	L: { w: number; h: number; x0: number; y0: number; scale: number },
+	L: Pick<HeadLayers, "w" | "h" | "x0" | "y0" | "scale" | "laid">,
 ): { z: Float32Array; d: Float32Array } | undefined => {
 	if (!parts || !kits) {
 		return;
@@ -4524,22 +4752,34 @@ const lineRelief = (
 				xs.push(a * u + c * v + e);
 				ys.push(b * u + dd * v + ff);
 			}
-			const px0 = Math.max(0, Math.floor((Math.min(...xs) - L.x0) * L.scale));
+			// (Laid out as a man is, a little off where it is drawn: looked for
+			// so far round it.)
+			const { laid } = L;
+			const about = laid ? LAID_ABOUT : 0;
+			const px0 = Math.max(
+				0,
+				Math.floor((Math.min(...xs) - about - L.x0) * L.scale),
+			);
 			const px1 = Math.min(
 				L.w - 1,
-				Math.ceil((Math.max(...xs) - L.x0) * L.scale),
+				Math.ceil((Math.max(...xs) + about - L.x0) * L.scale),
 			);
-			const py0 = Math.max(0, Math.floor((Math.min(...ys) - L.y0) * L.scale));
+			const py0 = Math.max(
+				0,
+				Math.floor((Math.min(...ys) - about - L.y0) * L.scale),
+			);
 			const py1 = Math.min(
 				L.h - 1,
-				Math.ceil((Math.max(...ys) - L.y0) * L.scale),
+				Math.ceil((Math.max(...ys) + about - L.y0) * L.scale),
 			);
 			const lo = r.lo * k;
 			const step = ((r.top - r.lo) * k) / 255;
 			for (let y = py0; y <= py1; y++) {
-				const Y = L.y0 + (y + 0.5) * fpx - ff;
+				const Yh = L.y0 + (y + 0.5) * fpx;
+				const Y = (laid ? laid.y(Yh) : Yh) - ff;
 				for (let x = px0; x <= px1; x++) {
-					const X = L.x0 + (x + 0.5) * fpx - e;
+					const Xh = L.x0 + (x + 0.5) * fpx;
+					const X = (laid ? HEAD_MID.x + laid.x(Xh - HEAD_MID.x, Yh) : Xh) - e;
 					// (Back into the drawing's own coordinates.)
 					const u = ((dd * X - c * Y) / det - r.x0) / r.res;
 					const v = ((-b * X + a * Y) / det - r.y0) / r.res;

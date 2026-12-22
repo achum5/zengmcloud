@@ -25,6 +25,7 @@ import { lightness } from "./figure.ts";
 import type { LeadInStarter, LeadInTeam } from "./LeadIn.tsx";
 import { faceBox, headBox } from "./leadInHeads.ts";
 import { stateOrProvinceName } from "../../../../common/college.ts";
+import { placeWord } from "../../../../common/leadInBar.ts";
 import { type InkAs, useInkedPicture } from "../../../util/logoInk.ts";
 
 // A team's logo, kept in sight on what it sits on (see logoOnColor.ts).
@@ -157,6 +158,7 @@ const fill = (
 		)
 		.replaceAll("{state}", ctx.site?.state ?? "")
 		.replaceAll("{first}", first)
+		.replaceAll("{initial}", first ? `${[...first][0]}.` : "")
 		.replaceAll("{last}", last)
 		.replaceAll("{number}", man?.jerseyNumber ?? "")
 		// (In capitals but for an ordinal's letters: "5th YEAR", as ESPN
@@ -168,6 +170,7 @@ const fill = (
 			}),
 		)
 		.replaceAll("{class}", cls)
+		.replaceAll("{position}", placeWord(man?.pos))
 		.replaceAll("{height}", heightOf(man?.hgt));
 	return out;
 };

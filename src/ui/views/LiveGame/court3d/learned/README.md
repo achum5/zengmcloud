@@ -179,6 +179,16 @@ nothing else to do is kept to the smoothest way to his key (`KEY_W`,
 is going (`FORM_WAY`), and laid again as he sets off in behind the help
 (`keyIn` in `engine.ts`).
 
+**Where a pass is caught** (`catchWhere.ts`, `placeOdds` in `engine.ts`). The
+planner has men who won't shoot it catch the next pass in by the rim twice as
+often as NBA ones, and its places spread past where a man can be by then. Each
+place counts for as often as NBA men caught theirs that far out, and that far
+off their way that long on; who, when and where are picked by it together. The
+way there being open picks among places about as far out, not how far out. An
+action still to start is let go, all in it with it, when the ball is to go to a
+man in it, or before it (`dropNext`, `ballMoved`). `settings.catchWhere`,
+`catchReach`, `dropPlans`: 0 off.
+
 **He goes on the way he is going** (`goOn.ts`). What the men are told says where
 to be 0.4 s on, most of it whichever way they are running now, and that turned
 them harder than NBA men ever turn. Every man ends each 0.4 s no farther from
@@ -238,6 +248,14 @@ room for. The five are laid at the next catch or shot with NBA room round him
 as well (`FORM_ROOM`), and as mates no longer drift into his man, the ball
 screens are called for (`ACT_ODDS` in `engine.ts`). Fitted on 98 SportVU
 games, 19 held out. `settings.mateW` 0 turns the rule off.
+
+**Who a man is, and who screens.** The nets were fitted with the NBA's listed
+positions, so each man's is read as the NBA's for a man as tall among his five
+(`asListed` in `inGame.ts`): by the game's own positions 59 in 100 fives had a
+big man, NBA ones 85. The planner's ball screens are weighed by how many of
+his mates are taller than the man setting it (`SCR_WHO`), and off it he is
+kept to getting to the place drawn for him on time (`SCR_OFF_W`): before, a
+third of the rolls drawn for him stopped short.
 
 **The shooter's own touch** (`ownTouch.ts`). A shot the box score credits no
 pass with - a basket a man made himself, or a miss - the shooter has the ball
