@@ -2001,7 +2001,7 @@ const HAND_OVER_MS = 20_000;
 // 1,780 - and 1,437 to 1,570 with the game built whole first; clearing up as
 // they go (clearUp.ts) took 300 MB off here and nothing there. So whole
 // first, behind the lead-in, till it holds less there too. 2026-12-22.
-const BUILDS_BESIDE: boolean = false;
+const BUILDS_BESIDE: boolean = true;
 // (And `handOver`: told once the court is on the page - `goOn`, that it isn't
 // yet, though there is enough of the game for it.)
 const useBuiltFirst = (
