@@ -1767,7 +1767,7 @@ const beforeDBStream = async ({
 				teamInfos.some((t) => t.usePlayers) ||
 				isRandomDebuts(randomization),
 			// (Or a random players league's real teams - see NewLeague's
-			// realDefault - which get Team Info too.)
+			// Fake/Real switch - which get Team Info too.)
 			fileHasTeams: !!filteredFromFile.teams || teamInfos.some((t) => t.srID),
 		},
 		conditions,

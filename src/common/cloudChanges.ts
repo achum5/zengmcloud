@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1840,
+		date: "2026-12-22",
+		text: "New random players leagues now start with the game's made-up teams. If you have Team Info in Global Settings, a Teams switch on the New League page picks Fake or Real.",
+	},
+	{
 		n: 1839,
 		date: "2026-12-22",
 		text: "Free throw shooters in 3D games no longer do crossovers and other dribble moves at the line. Each player has a simple routine of his own: he stands up straight, bounces the ball one to four times with his shooting hand, looks at the rim and shoots.",
