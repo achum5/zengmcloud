@@ -153,6 +153,7 @@ import {
 	pidsPlayedOn,
 	type DayStep,
 } from "./dayClose.ts";
+import { getDayDue } from "./dayDue.ts";
 import { orphanedScheduleGids } from "./orphanedSchedule.ts";
 import {
 	runClockGamesSimmed,
@@ -939,10 +940,11 @@ const playDays = async (
 
 		await advStats();
 
-		// (A held day's next playoff night is set when it ends.)
+		// (With the day's end a step of its own, the next playoff night is set
+		// there - and what's left of tonight stays as it is till then.)
 		const playoffsOver =
 			g.get("phase") === PHASE.PLAYOFFS &&
-			!closeHeld &&
+			dayStep.holdDayClose !== true &&
 			(await season.newSchedulePlayoffsDay());
 
 		// Persist a rewatchable replay for every game that generated play-by-play
@@ -1788,13 +1790,13 @@ const playDays = async (
 		| { outcome: "none" | "refused" }
 		| { outcome: "closed"; playoffsOver: boolean }
 	> => {
-		const due = g.get("dayCloseDue");
-		if (due === undefined) {
-			return { outcome: "none" };
-		}
-		if (due.season !== g.get("season")) {
-			syncDebugLog("sim:day-close-dropped", { season: due.season });
+		const kept = g.get("dayCloseDue");
+		if (kept !== undefined && kept.season !== g.get("season")) {
+			syncDebugLog("sim:day-close-dropped", { season: kept.season });
 			await setGameAttributes({ dayCloseDue: undefined });
+		}
+		const due = await getDayDue();
+		if (due === undefined) {
 			return { outcome: "none" };
 		}
 		if (!advancesHere()) {
@@ -1859,7 +1861,13 @@ const playDays = async (
 			// The day before's end first, if it was held (dayClose.ts). A
 			// single game never runs it - its publish is no advance - and
 			// waits for it.
-			if (dueThisSeason(g.get("dayCloseDue"), g.get("season"))) {
+			// (One no device ended, worked out from the league (dayDue.ts), is
+			// for a day's sim to end: a league mate's own game goes ahead.)
+			if (
+				slice === undefined
+					? (await getDayDue()) !== undefined
+					: dueThisSeason(g.get("dayCloseDue"), g.get("season"))
+			) {
 				if (slice !== undefined) {
 					syncDebugLog("sim:game-waits-day-close", { gid: gidOneGame });
 					sayDayNotClosed();
@@ -1962,8 +1970,8 @@ const play = async (
 	// before (dayClose.ts): that first, as its own step, where it can run.
 	if (
 		slice !== undefined &&
-		dueThisSeason(g.get("dayCloseDue"), g.get("season")) &&
 		advancesHere() &&
+		(await getDayDue()) !== undefined &&
 		!lock.get("newPhase") &&
 		!sim.isActive()
 	) {
@@ -1973,12 +1981,16 @@ const play = async (
 };
 
 // THE END OF A HELD DAY, as a step of its own (dayClose.ts): nothing when no
-// day is waiting to end.
+// day is waiting to end. (A playoff night never drawn up is drawn up.)
 export const closeDay = async (conditions: Conditions) => {
-	if (g.get("dayCloseDue") === undefined) {
-		return;
+	if (g.get("dayCloseDue") !== undefined || (await getDayDue()) !== undefined) {
+		await runPlay(1, conditions, undefined, undefined, { closeOnly: true });
+	} else if (
+		g.get("phase") === PHASE.PLAYOFFS &&
+		(await season.getSchedule()).length === 0
+	) {
+		await runPlay(0, conditions, undefined, undefined, {});
 	}
-	await runPlay(1, conditions, undefined, undefined, { closeOnly: true });
 };
 
 const runPlay = async (

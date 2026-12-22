@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1793,
+		n: 1794,
 		date: "2026-12-22",
 		text: "The Daily Schedule is now a real league hub: a lead story, headlines and league news up top, and one card per game with its headline, both players and the line. The Live Games page is part of it: tap a live game at the top and it plays there in 3D, with all of today's games beside it and a Full game button for the box score and plays.",
+	},
+	{
+		n: 1793,
+		date: "2026-12-22",
+		text: "The Real clock now runs the playoffs too: every playoff game tips off at its own time and plays out live for everybody, all the way to the title. A playoff night waits for anyone who hasn't played their own game yet, however long it takes. The top of the page says who the league is waiting for, and they get a notification. With Sim my games at tip on, your game is simmed at its tip and nobody waits for you. Whoever is in charge of simming can still press One Day to move on. The Finals MVP race and a few other pages also no longer give away a playoff game that's still being played live.",
 	},
 	{
 		n: 1792,

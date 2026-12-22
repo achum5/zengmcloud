@@ -98,10 +98,18 @@ const sortByPos = (p: {
 
 // For the depth chart: where each player's ratings that season put him,
 // point guard to center.
-const addPosValues = (players: any[], playersAll: Player[], season: number) => {
+const addPosValues = (
+	players: any[],
+	playersAll: Player[],
+	season: number,
+	liveShown: LiveShown | undefined,
+) => {
 	const byPid = new Map(playersAll.map((p) => [p.pid, p]));
 	for (const p of players) {
-		const ratings = byPid.get(p.pid)?.ratings;
+		// (Without what an injury in a game still being played live took.)
+		const stored = byPid.get(p.pid);
+		const ratings = (stored && liveShown ? liveShown.player(stored) : stored)
+			?.ratings;
 		const row =
 			ratings?.findLast((r) => r.season === season) ?? ratings?.at(-1);
 		p.posValue = row ? posValue(row as any) : 2;
@@ -422,7 +430,7 @@ export default defineView({
 
 				if (__SPORT === "basketball") {
 					players.sort((a, b) => a.rosterOrder - b.rosterOrder);
-					addPosValues(players, playersAll, inputs.season);
+					addPosValues(players, playersAll, inputs.season, liveShown);
 				} else {
 					players.sort((a, b) => sortByPos(b) - sortByPos(a));
 				}
@@ -467,7 +475,7 @@ export default defineView({
 					players.sort(
 						(a, b) => b.stats.gp * b.stats.min - a.stats.gp * a.stats.min,
 					);
-					addPosValues(players, playersAll, inputs.season);
+					addPosValues(players, playersAll, inputs.season, liveShown);
 				} else {
 					players.sort((a, b) => sortByPos(b) - sortByPos(a));
 				}
