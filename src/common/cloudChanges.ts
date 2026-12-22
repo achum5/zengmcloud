@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1673,
+		date: "2026-12-22",
+		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",
+	},
+	{
 		n: 1672,
 		date: "2026-12-22",
 		text: "3D teams run the floor after a rebound or a steal: everybody takes off as the ball is won, each at his own speed, the outlet pass hits the guard on the move, and a rebounder who brings it up himself goes as soon as he lands.",
