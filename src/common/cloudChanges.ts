@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1792,
+		date: "2026-12-22",
+		text: "Leaving a 3D game just after opening it no longer breaks the page with an error.",
+	},
+	{
 		n: 1791,
 		date: "2026-12-22",
 		text: "Players in street clothes on the 3D bench look like themselves again: hoodies, shirts and jackets sit close to the body instead of puffing out at the waist, and a jean jacket no longer has the shirt under it showing through in torn patches.",
