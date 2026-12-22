@@ -13,7 +13,8 @@ import type { FaceConfig } from "facesjs";
 // THE PARTS THERE ARE (public/img/heads/parts/<part>.bin): `v` bumped with
 // each build of one.
 export const PART_FILES: Record<string, { v: number }> = {
-	nose: { v: 3 },
+	nose: { v: 12 },
+	ear: { v: 9 },
 	eyeLine: { v: 2 },
 	smileLine: { v: 2 },
 	miscLine: { v: 2 },
@@ -56,20 +57,23 @@ export type PartKit = {
 	// ("drawn" - lips, a brow).
 	paint: "skin" | "drawn";
 	// Standing out of his face's own shape there ("face"), or where it is
-	// in his head ("free" - z from the middle of his face).
-	rest: "face" | "free";
+	// in his head ("free" - z from the middle of his face); or his ear, laid
+	// on the side of his head by itself (see headGeo.ts earMeshes).
+	rest: "face" | "free" | "ear";
 	// What of his face's own relief it takes the place of (see headGeo.ts
 	// reliefAt: "nose", "brow", "nasion", "eyes", "cheeks", "lips", "fold",
 	// "chin").
 	replaces: string[];
 	// Each drawing: its box as faces.js's getBBox has it (x, y, w, h - what
-	// faces.js places, turns and sizes it round), its levels of detail.
+	// faces.js places, turns and sizes it round), its levels of detail; a
+	// nose's middle across, its root and its foot (see headGeo.ts noseOn).
 	ids: Record<
 		string,
 		{
 			bbox: [number, number, number, number];
 			lods: PartLod[];
 			relief?: PartRelief;
+			pins?: [number, number, number];
 		}
 	>;
 };
@@ -87,6 +91,7 @@ type Meta = Omit<PartKit, "ids"> & {
 				shade: number;
 				idx: number;
 			}[];
+			pins?: [number, number, number];
 			relief?: Omit<PartRelief, "z" | "d" | "lo"> & {
 				at: number;
 				lo?: number;
@@ -116,6 +121,7 @@ export const parsePart = (buf: ArrayBuffer): PartKit => {
 	for (const [id, m] of Object.entries(meta.ids)) {
 		ids[id] = {
 			bbox: m.bbox,
+			...(m.pins && { pins: m.pins }),
 			lods: m.lods.map((l) => ({
 				pos: new Int16Array(take(l.pos, l.nv * 6)),
 				nor: new Int8Array(take(l.nor, l.nv * 3)),
@@ -206,7 +212,12 @@ export type PartFeature = {
 	angle?: number;
 	flip?: boolean;
 };
-export type FaceParts = { fatness: number; features: PartFeature[] };
+// (`woman`: drawn as one - faces.js's own eyes, brows or hair for one.)
+export type FaceParts = {
+	fatness: number;
+	features: PartFeature[];
+	woman?: true;
+};
 export const facePartsOf = (face: FaceConfig): FaceParts | undefined => {
 	const features: PartFeature[] = [];
 	for (const part of Object.keys(PART_FILES)) {
@@ -225,10 +236,14 @@ export const facePartsOf = (face: FaceConfig): FaceParts | undefined => {
 			...(f.flip === true && { flip: true }),
 		});
 	}
+	const woman = [face.eye, face.eyebrow, face.hair].some((f) =>
+		f?.id?.startsWith("female"),
+	);
 	return features.length > 0
 		? {
 				fatness: typeof face.fatness === "number" ? face.fatness : 0.5,
 				features,
+				...(woman && { woman }),
 			}
 		: undefined;
 };

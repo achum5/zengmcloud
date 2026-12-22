@@ -13,7 +13,8 @@ import kit  # noqa: E402
 
 part = sys.argv[1]
 M = importlib.import_module(part)
-tr = kit.trace(M.PART)
+# (Its drawings traced, if it is bent to them - his ears are not.)
+tr = kit.trace(M.PART) if getattr(M, "TRACED", True) else {}
 only = sys.argv[2].split(",") if len(sys.argv) > 2 else None
 out = os.path.join(kit.REPO, "public/img/heads/parts", f"{M.PART}.bin")
 items = {}
@@ -24,6 +25,12 @@ if only and os.path.exists(out):
 
     items = unpack.read(out)
 for id in only or M.IDS:
+    # (Cut from the sculpted man - see cut.py - or sculpted as a field.)
+    if hasattr(M, "build"):
+        lods, more = M.build(id, tr.get(id))
+        items[id] = {"bbox": tr[id]["bbox"] if id in tr else [0, 0, 0, 0], "lods": lods, "more": more}
+        print(id, [len(l[3]) for l in lods], flush=True)
+        continue
     field, shade, box = M.sculpt(id, tr[id])
     v, f = kit.mesh(field, box, on_face=M.HEAD.get("rest", "face") == "face")
     off = np.array([*tr[id]["offset"], 0.0])
