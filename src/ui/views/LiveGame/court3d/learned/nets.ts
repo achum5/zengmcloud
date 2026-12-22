@@ -251,6 +251,12 @@ export type Settings = {
 	// help is kept to taking him as NBA defenders did - rotate.ts; HELP_W if
 	// unsaid, 0 off.)
 	rotateW?: number;
+	// (How hard a defender on a man without the ball is kept to his place
+	// between that man, the ball and the rim, as NBA defenders were -
+	// place.ts; PLACE_W if unsaid, 0 off - and how much farther out of it than
+	// his draw he may be, PLACE_BAND if unsaid.)
+	placeW?: number;
+	placeBand?: number;
 	// (How hard the man on the one a pass goes to next is kept to going back
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)
