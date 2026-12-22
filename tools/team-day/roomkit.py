@@ -859,6 +859,8 @@ def export_room(obj, path, spots=(), spot_kinds=(), anchors=(), ghost_from=0, fi
     # thousands - so the light has as many texels as it can.)
     bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=2.5 / LM, shape_method="CONCAVE")
     bpy.ops.object.mode_set(mode="OBJECT")
+    # (Asked for again: the edit just now made the mesh's layers afresh.)
+    lm = me.uv_layers["lm"]
     print("unwrapped", round(time.time() - t0, 1), "s")
 
     imgs = {k: bpy.data.images.new(k, LM, LM, alpha=False, float_buffer=True) for k in ("base", "cove")}

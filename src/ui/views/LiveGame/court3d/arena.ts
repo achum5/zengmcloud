@@ -24,24 +24,9 @@ import { STANCHION } from "./stanchionModel.ts";
 import type { BoardPic } from "./jumbotron.ts";
 import { BALL_R } from "./evaluate.ts";
 import { shade } from "./figure.ts";
-import { COURTSIDE_SHEET } from "./courtsideFanSheet.ts";
-import {
-	FAN_SHOES,
-	fanHair,
-	fanModelOf,
-	fanPicture,
-	paintedFansAsked,
-	paintedFansForced,
-	sheetAsked,
-	sheetIn,
-	sheetPixelSteps,
-} from "./fanPictures.ts";
-import {
-	cardOnlyOnceSent,
-	drawable,
-	letGoOfCards,
-	paintedAgain,
-} from "./letGo.ts";
+import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
+import { FAN_SHOES, fanHair } from "./fanPictures.ts";
+import { paintedAgain } from "./letGo.ts";
 import { sliced } from "./slices.ts";
 import {
 	CROWD_LAG_N,
@@ -59,7 +44,6 @@ import {
 	houseFill,
 	riseShare,
 } from "./houseNight.ts";
-import type { FAN_PARTS } from "./bowlFanModels.ts";
 import {
 	ballTurn,
 	CHANNEL,
@@ -1501,10 +1485,11 @@ export const paintStands = (
 // the photographers - the back row up a step - either side of the
 // scorer's table, between it and each bench, and all along the near
 // sideline; the best seats in the building, every one taken
-// (see ArenaSpec.courtside). Each of the people in them drawn once, sat in
-// his chair, into one picture (see courtsideFor), and stood up in the world
-// where he sits each frame, the size the camera has him there (see
-// drawCourtside) - seen from anywhere, a person in a chair.
+// (see ArenaSpec.courtside). The people in them are solid, made in Blender
+// (see courtsidePeople.ts, gpu/courtsidePeople.ts). Or, where there is no
+// card to draw them: each drawn once, sat in his chair, into one picture
+// (see courtsideFor), and stood up in the world where he sits each frame,
+// the size the camera has him there (see drawCourtside).
 const CS_FRONT = 8;
 // The stanchion's base behind each basket (see stanchion.py): how far back
 // from the baseline it runs, and half its width - no seats in it.
@@ -1564,46 +1549,13 @@ type CourtsideAtlases = {
 	atlasStill: PicCanvas;
 	// Sat, his hands together at his chest - clapping.
 	atlasClap: PicCanvas;
-	// Each picture's cells this wide (feet), if not CS_CELL_W: the people
-	// rendered in Blender, their arms out as wide as they wave them.
-	cellW?: Record<CourtsideAtlas, number>;
 };
-type CourtsideAtlas = Exclude<keyof CourtsideAtlases, "cellW">;
-const CS_KEYS = [
-	"atlas",
-	"atlasUp",
-	"atlasWave",
-	"atlasStill",
-	"atlasClap",
-] as const satisfies readonly CourtsideAtlas[];
-// The people in them rendered in Blender (see courtsideFanSheet.ts): which
-// of their cells is in each picture (from in front; "...Back" from behind),
-// and this bright.
-const CS_CELLS = {
-	atlas: ["sat", "satPhone"],
-	atlasClap: ["clap"],
-	atlasUp: ["up", "wave", "upTowel", "waveTowel"],
-	atlasWave: ["up", "wave", "upTowel", "waveTowel"],
-	atlasStill: ["still"],
-} as const satisfies Record<CourtsideAtlas, readonly string[]>;
-const CS_LIGHT = 1.35;
 export type Courtside = {
 	cols: number;
-	// Where each sits - his feet (or, with the chairs built, the middle of
-	// his chair's seat) - the way he faces, and which picture is his;
-	// whether he is for the home team; the end he is at (if behind a
-	// basket); and how soon he is up when the building is (0 to 1, the first
-	// up first).
-	fans: {
-		at: Pt3;
-		face: Pt;
-		cell: number;
-		// (Along the near sideline: his picture from behind.)
-		back?: number;
-		home: boolean;
-		end?: Side;
-		rise: number;
-	}[];
+	// Who they are, where each sits - the floor under the middle of his
+	// chair's seat - and which picture is his.
+	// (Along the near sideline: his picture from behind.)
+	fans: (Person & { back?: number })[];
 	// The steps the back rows are up on: each a box along the floor.
 	steps: CourtsideStep[];
 	// Each bench's drinks coolers, and the towels by the table.
@@ -1614,35 +1566,10 @@ export type Courtside = {
 	// home team's).
 	chair: string;
 	staffChairs: [string, string];
-	// The people in their chairs; and with no chairs in their pictures
-	// (`bare`), for when the chairs are built in Blender (see gpu/props.ts):
-	// each painted a little at a time between frames once it is wanted (on
-	// a phone, all at once, most of a second - see slices.ts) and shown once
-	// it is all painted. Whether there is one to show (asking for it -
-	// `now`, there and then: under black, unseen, or the page's drawing - see
-	// drawCourtside); what there is to show, if anything yet (the people
-	// rendered in Blender, once their pictures are in - painted, till then);
-	// and whether their pictures are still coming in.
-	ready: (bare: boolean, now?: boolean) => boolean;
-	pics: (bare: boolean) => CourtsideAtlases | undefined;
-	coming: () => boolean;
-	// Their pictures painted again, where what was painted was let go of
-	// once the card had it (see letGo.ts) and is wanted where no card has
-	// it - the page's own drawing, after the card is lost.
-	again: (bare: boolean) => void;
-	// The pictures drawn from (`bare`), painted again for the card at a
-	// finer step of detail (see detail.ts).
-	finer: (bare: boolean) => void;
-	// The pictures drawn from, these (`bare`): those that will not be drawn
-	// from any more let go of (see Courtside's using).
-	using: (bare: boolean) => void;
-	// Of those drawn from (`bare`), one not on the card yet, if any (see
-	// gpu/scene.ts: sent ahead of the picture, and so let go of here).
-	unsent: (bare: boolean) => PicCanvas | undefined;
-	// All of its pictures let go of, the cards' copies too: the same people
-	// painted again in the next one made, and its own in (see
-	// lastCourtside).
-	letGo: () => void;
+	// The pictures of them painted, for where there is no card: a little at a
+	// time between frames once they are asked for (all at once, most of a
+	// second on a phone - see slices.ts), or there and then (`now`).
+	pics: (now: boolean) => CourtsideAtlases | undefined;
 };
 type CourtsideStep = {
 	x0: number;
@@ -1781,30 +1708,6 @@ export const courtsideSeats = (cs: {
 	}
 	return { seats, steps };
 };
-// With the chairs built: how far in front of the middle of its seat each
-// one's feet are; how high its seat is (feet - props.py's SEAT_Z); and the
-// box round it (across, out its front and back from the middle, its top),
-// none of which is in front of him.
-const BUILT_FEET = 0.85;
-// (From behind: his back this far behind the middle of its seat - in front
-// of its own back.)
-const BUILT_BACK = 0.3;
-const BUILT_SEAT = 1.45;
-const BUILT_BOX = { half: 0.76, front: 0.75, back: -1.05, top: 3.4 };
-// The last seats on the floor made - whose, and what of them is painted:
-// the building painted again (the crowd's faces in - see Court3D.tsx), the
-// same people in the same seats, shown as they were painted till they are
-// painted again. (Not kept for it once the game is gone.)
-// (And, once the new ones' own are in, the old ones' let go of, the card's
-// copies with them: drawn from no more - see letGo.ts letGoOfCards. Kept
-// on the card all game till 2026-12-07, never drawn: 33 MB.)
-let lastCourtside:
-	| {
-			key: string;
-			pics: WeakRef<(bare: boolean) => CourtsideAtlases | undefined>;
-			letGo: WeakRef<() => void>;
-	  }
-	| undefined;
 export const courtsideFor = (
 	home: ArenaTeam | undefined,
 	away: ArenaTeam | undefined,
@@ -1817,8 +1720,7 @@ export const courtsideFor = (
 	// The assistants, the trainers, the video staff - in the team's polo or
 	// black, a tablet in hand now and then.
 	const staffOf = seats.map((s) => s.staff);
-	// Each one's picture: his chair, his legs down to his shoes, him (or,
-	// bare, no chair: it is built).
+	// Each one's picture: his chair, his legs down to his shoes, him.
 	const cols = 16;
 	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
@@ -1829,14 +1731,11 @@ export const courtsideFor = (
 		const c = makeCanvas();
 		c.width = cols * (cw + CS_GAP);
 		c.height = Math.ceil((at.length + nearN) / cols) * (ch + CS_GAP);
-		cardOnlyOnceSent(c);
 		return c;
 	};
-	const cells: ((bare: boolean, a: CourtsideAtlases) => void)[] = [];
+	const cells: ((a: CourtsideAtlases) => void)[] = [];
 	// (A little at a time: see slices.ts.)
-	const paintSteps = function* (
-		bare: boolean,
-	): Generator<unknown, CourtsideAtlases, void> {
+	const paintSteps = function* (): Generator<unknown, CourtsideAtlases, void> {
 		const a: CourtsideAtlases = {
 			atlas: sheet(),
 			atlasUp: sheet(),
@@ -1845,43 +1744,21 @@ export const courtsideFor = (
 			atlasClap: sheet(),
 		};
 		for (const cell of cells) {
-			cell(bare, a);
+			cell(a);
 			yield;
 		}
 		return a;
 	};
 	const homes: boolean[] = [];
+	const whos: Who[] = [];
 	const rng = makeCourtRng(
 		`courtside|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
-	// (Who each is among the people rendered in Blender, decided apart from
-	// all the rest.)
+	// (Who each is among the people made in Blender, decided apart from all
+	// the rest.)
 	const realRng = makeCourtRng(
 		`courtside real|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
-	const reals: {
-		cell: number;
-		back: number;
-		chair: string;
-		model: number;
-		colors: Record<(typeof FAN_PARTS)[number], string>;
-		phone: boolean;
-		arms: 1 | 2;
-		towel: boolean;
-	}[] = [];
-	// (Let go of once this has read them: see fanPictures.ts. And asked for
-	// only once they are to be drawn - not at a step of detail that paints
-	// the crowd: three pictures of 2048 x 1125, 26 MB of a phone's page
-	// through its plain start, never read there. See askSheet.)
-	const reader = {};
-	let sheetWanted = false;
-	const askSheet = () => {
-		if (!sheetWanted && !paintedFansAsked()) {
-			sheetWanted = true;
-			sheetAsked("courtside", COURTSIDE_SHEET, reader);
-		}
-	};
-	askSheet();
 	const rngNear = makeCourtRng(
 		`courtside near|${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}`,
 	);
@@ -1936,20 +1813,14 @@ export const courtsideFor = (
 		// shirt - and the chair's back in front of him.
 		const hair = near ? (face ? hairOf(face) : pk(HAIRS)) : undefined;
 		const backCell = near ? at.length + backs++ : -1;
-		const paintCell = (
-			bare: boolean,
-			a: CourtsideAtlases,
-			cell: number,
-			behind: boolean,
-		) => {
+		const paintCell = (a: CourtsideAtlases, cell: number, behind: boolean) => {
 			const ox = (cell % cols) * (cw + CS_GAP);
 			const oy = Math.floor(cell / cols) * (ch + CS_GAP);
 			const x = ox + cw / 2;
 			const floor = oy + ch;
 			const draw = (g: PicPen, f: Fan) =>
 				behind ? drawFanBack(g, f, px, hair) : drawFan(g, f, px);
-			// (Bare, sat as high as the built chair's seat.)
-			const yb = floor - (bare ? BUILT_SEAT : CS_SEAT - 0.5) * px;
+			const yb = floor - (CS_SEAT - 0.5) * px;
 			// (From behind, up to his shoulders, sat in it.)
 			const back = (g: PicPen, low = false) => {
 				g.fillStyle = chair;
@@ -1967,22 +1838,14 @@ export const courtsideFor = (
 			const seated = (g: PicPen, f: Fan) => {
 				if (behind) {
 					draw(g, f);
-					if (!bare) {
-						back(g, true);
-					}
+					back(g, true);
 					return;
 				}
-				if (!bare) {
-					back(g);
-					g.fillStyle = shade(cs.chair, -0.4);
+				back(g);
+				g.fillStyle = shade(cs.chair, -0.4);
+				for (const leg of [-0.75, 0.63]) {
 					g.fillRect(
-						x - 0.75 * px,
-						yb - 0.4 * px,
-						0.12 * px,
-						floor - yb + 0.4 * px,
-					);
-					g.fillRect(
-						x + 0.63 * px,
+						x + leg * px,
 						yb - 0.4 * px,
 						0.12 * px,
 						floor - yb + 0.4 * px,
@@ -2030,7 +1893,7 @@ export const courtsideFor = (
 				[a.atlasStill, 0],
 			] as const) {
 				const g = pen2d(pic)!;
-				if (!bare && !behind) {
+				if (!behind) {
 					back(g);
 				}
 				const hips = floor - 3.05 * px;
@@ -2069,302 +1932,54 @@ export const courtsideFor = (
 								},
 							}),
 				});
-				if (!bare && behind) {
+				if (behind) {
 					back(g);
 				}
 			}
 		};
-		cells.push((bare, a) => {
-			paintCell(bare, a, i, false);
+		cells.push((a) => {
+			paintCell(a, i, false);
 			if (near) {
-				paintCell(bare, a, backCell, true);
+				paintCell(a, backCell, true);
 			}
 		});
-		// As one of the people rendered in Blender: the staff in a polo, a
-		// fan in his jersey, or out for the night - a shirt, a jacket, a
-		// suit.
+		// As one of the people made in Blender: the staff in a polo, a fan in
+		// his jersey, or out for the night - a shirt, a jacket, a suit.
 		const female = face?.female ?? realRng() < 0.35;
 		const dress = realRng();
-		const outfit =
-			staff !== undefined
-				? "tee"
-				: jersey
-					? "jersey"
-					: dress < 0.45
-						? "tee"
-						: dress < 0.75
-							? "zip"
-							: "suit";
-		const cap = staff === undefined && realRng() < 0.06;
-		reals.push({
-			cell: i,
-			back: backCell,
-			chair,
-			model: fanModelOf({ kid: false, female, outfit, cap }, realRng()),
-			colors: {
-				skin,
-				top: color,
-				top2:
-					outfit === "jersey"
-						? color === homeC[0]
-							? homeC[1]!
-							: homeC[0]!
-						: outfit === "zip"
-							? "#e8e6e0"
-							: "#ededed",
-				pants,
-				hair: fanHair(realRng(), female, false),
-				shoes: FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!,
-				cap: team ? homeC[0]! : "#1c1f26",
-				extra: towel ? "#f4f4f2" : "#141518",
-			},
-			phone: holding === "phone",
-			arms: arms as 1 | 2,
-			towel,
-		});
+		whos.push(
+			whoOf(
+				{
+					female,
+					skin,
+					outfit:
+						staff !== undefined
+							? "polo"
+							: jersey
+								? "jersey"
+								: dress < 0.4
+									? "shirt"
+									: dress < 0.62
+										? "jacket"
+										: dress < 0.75
+											? "sweater"
+											: "suit",
+					color,
+					team:
+						staff === undefined
+							? [homeC[0]!, homeC[1]!]
+							: [teamColor(crew, 0, "#2d3a55"), teamColor(crew, 1, "#f2f2f0")],
+					hair: fanHair(realRng(), female, false),
+					shoes: FAN_SHOES[Math.floor(realRng() * FAN_SHOES.length)]!,
+					cap: staff === undefined && realRng() < 0.09,
+					phone: holding === "phone",
+					towel,
+				},
+				realRng,
+			),
+		);
 	});
-	// Them all as the people rendered in Blender, once their pictures are
-	// in (each in his chair - or, bare, in front of the chair built for him -
-	// from in front, and along the near sideline from behind too).
-	// (A little at a time too - painted as before if their pictures can't
-	// be read.)
-	const paint3dSteps = function* (
-		bare: boolean,
-	): Generator<unknown, CourtsideAtlases, void> {
-		const px3 = yield* sheetPixelSteps("courtside", COURTSIDE_SHEET, reader);
-		if (!px3) {
-			return yield* paintSteps(bare);
-		}
-		const sheetCell = (name: string) =>
-			COURTSIDE_SHEET.cells.find((c) => c.cell === name);
-		const scale = CS_PX / COURTSIDE_SHEET.px;
-		const keys = Object.keys(CS_CELLS) as CourtsideAtlas[];
-		const cellW = Object.fromEntries(
-			keys.map((key) => [
-				key,
-				Math.max(
-					CS_CELL_W,
-					...CS_CELLS[key].flatMap((n) =>
-						[n, `${n}Back`].map((m) => sheetCell(m)?.w ?? 0),
-					),
-				),
-			]),
-		) as Record<CourtsideAtlas, number>;
-		const rows = Math.ceil((at.length + nearN) / cols);
-		const canvases = Object.fromEntries(
-			keys.map((key) => {
-				const c = makeCanvas();
-				c.width = cols * (Math.round(cellW[key] * CS_PX) + CS_GAP);
-				c.height = rows * (ch + CS_GAP);
-				cardOnlyOnceSent(c);
-				return [key, c];
-			}),
-		) as Record<CourtsideAtlas, PicCanvas>;
-		const scratch = makeCanvas();
-		const sg = pen2d(scratch)!;
-		const one = (
-			key: CourtsideAtlas,
-			cell: number,
-			name: string,
-			r: (typeof reals)[number],
-			behind: boolean,
-		) => {
-			const pic = fanPicture(
-				px3,
-				COURTSIDE_SHEET,
-				behind ? `${name}Back` : name,
-				r.model,
-				r.colors,
-				CS_LIGHT,
-			);
-			if (!pic) {
-				return;
-			}
-			const cw3 = Math.round(cellW[key] * CS_PX);
-			const g = pen2d(canvases[key])!;
-			const ox = (cell % cols) * (cw3 + CS_GAP);
-			const oy = Math.floor(cell / cols) * (ch + CS_GAP);
-			const x = ox + cw3 / 2;
-			const floor = oy + ch;
-			// (His chair's back, painted, where it isn't built: behind him
-			// seen from in front, in front of him from behind.)
-			const sat = key === "atlas" || key === "atlasClap";
-			const chairBack = () => {
-				const seat = floor - BUILT_SEAT * px;
-				g.fillStyle = r.chair;
-				g.beginPath();
-				g.roundRect(
-					x - 0.85 * px,
-					seat - (behind && sat ? 1.7 : 2.25) * px,
-					1.7 * px,
-					(behind && sat ? 1.35 : 1.9) * px,
-					0.3 * px,
-				);
-				g.fill();
-			};
-			if (!bare && !behind) {
-				chairBack();
-			}
-			scratch.width = pic.width;
-			scratch.height = pic.height;
-			sg.putImageData(pic, 0, 0);
-			const w = pic.width * scale;
-			const h = pic.height * scale;
-			g.drawImage(scratch, x - w / 2, floor - h, w, h);
-			if (!bare && behind) {
-				chairBack();
-			}
-		};
-		for (const r of reals) {
-			const up = r.towel ? ["upTowel", "waveTowel"] : ["up", "wave"];
-			const named: Record<CourtsideAtlas, string> = {
-				atlas: r.phone ? "satPhone" : "sat",
-				atlasClap: "clap",
-				atlasUp: up[r.arms - 1]!,
-				atlasWave: up[2 - r.arms]!,
-				atlasStill: "still",
-			};
-			for (const key of keys) {
-				one(key, r.cell, named[key], r, false);
-				yield;
-				if (r.back >= 0) {
-					one(key, r.back, named[key], r, true);
-					yield;
-				}
-			}
-		}
-		return { ...canvases, cellW };
-	};
-	// (Painted; rendered in Blender - each in their chairs, and bare.)
-	const painted = [false, true].map((bare) => sliced(() => paintSteps(bare)));
-	const rendered = [false, true].map((bare) =>
-		sliced(() => paint3dSteps(bare)),
-	);
-	const again = (bare: boolean) => {
-		const i = bare ? 1 : 0;
-		const gone = (a: CourtsideAtlases | undefined) =>
-			!!a && !CS_KEYS.every((key) => drawable(a[key]));
-		if (gone(painted[i]!.made())) {
-			painted[i] = sliced(() => paintSteps(bare));
-		}
-		if (gone(rendered[i]!.made())) {
-			rendered[i] = sliced(() => paint3dSteps(bare));
-		}
-	};
-	// THOSE NOT DRAWN FROM ANY MORE, LET GO OF: with the chairs built (`bare`
-	// in use for good - see drawCourtside), the people in their chairs; and
-	// once the people rendered in Blender are in, those painted till then.
-	// Each a set of five pictures, 23 MB on a phone - only let go of once
-	// sent to the card (see letGo.ts), and never sent: kept all game, as a
-	// game began, while a phone is shortest of memory. (Wanted again after
-	// all - the card lost, say - painted again: see `ready`.)
-	const letGoSet = (a: CourtsideAtlases | undefined) => {
-		for (const key of a ? CS_KEYS : []) {
-			letGoOfCards(a![key]);
-			a![key].width = 0;
-			a![key].height = 0;
-		}
-	};
-	// A FINER STEP OF DETAIL (see detail.ts): the set drawn from (`bare`) -
-	// sent the card coarser, and let go of by the page since (see
-	// letGo.ts) - painted again, to be sent at the step it is on now; the
-	// card's copy of the one before drawn from till then, and let go of
-	// once it is.
-	const finer = (bare: boolean) => {
-		const i = bare ? 1 : 0;
-		const shown = wanted(bare);
-		const was = shown.made();
-		if (!was || CS_KEYS.every((key) => drawable(was[key]))) {
-			return;
-		}
-		const all = shown === painted[i] ? painted : rendered;
-		const steps = all === painted ? paintSteps : paint3dSteps;
-		const next = sliced(() => steps(bare));
-		let gone = false;
-		const done = (made: CourtsideAtlases | undefined) => {
-			if (!made) {
-				return was;
-			}
-			if (!gone) {
-				gone = true;
-				letGoSet(was);
-			}
-			return made;
-		};
-		all[i] = {
-			ask: (now) => done(next.ask(now)),
-			made: () => done(next.made()),
-		};
-	};
-	const using = (bare: boolean) => {
-		const i = bare ? 1 : 0;
-		const inUse = wanted(bare).made();
-		if (!inUse) {
-			return;
-		}
-		if (bare) {
-			for (const [all, steps] of [
-				[painted, paintSteps],
-				[rendered, paint3dSteps],
-			] as const) {
-				const other = all[0]!.made();
-				if (other && other !== inUse) {
-					letGoSet(other);
-					all[0] = sliced(() => steps(false));
-				}
-			}
-		}
-		const fill = painted[i]!.made();
-		if (fill && fill !== inUse && inUse === rendered[i]!.made()) {
-			letGoSet(fill);
-			painted[i] = sliced(() => paintSteps(bare));
-		}
-	};
-	const coming = () => {
-		if (paintedFansAsked()) {
-			return false;
-		}
-		askSheet();
-		return !sheetIn("courtside", COURTSIDE_SHEET);
-	};
-	// (Rendered, once they are - their pictures let go of after: see
-	// fanPictures.ts. Rendered already: drawn at any step, the painted not
-	// made in their place - see fanPictures.ts paintedFansForced.)
-	const wanted = (bare: boolean) => {
-		const i = bare ? 1 : 0;
-		if (rendered[i]!.made() !== undefined && !paintedFansForced()) {
-			return rendered[i]!;
-		}
-		return paintedFansAsked() || coming() ? painted[i]! : rendered[i]!;
-	};
-	const key = `${home?.abbrev ?? home?.name ?? ""}|${away?.abbrev ?? away?.name ?? ""}|${at.length}|${nearN}`;
-	let before =
-		lastCourtside?.key === key ? lastCourtside.pics.deref() : undefined;
-	let beforeGo =
-		lastCourtside?.key === key ? lastCourtside.letGo.deref() : undefined;
-	const pics = (bare: boolean) => {
-		const own =
-			wanted(bare).made() ??
-			rendered[bare ? 1 : 0]!.made() ??
-			painted[bare ? 1 : 0]!.made();
-		if (own) {
-			before = undefined;
-			beforeGo?.();
-			beforeGo = undefined;
-		}
-		return own ?? before?.(bare);
-	};
-	// (All of these let go of: painted again, with the people in.)
-	const letGoAll = () => {
-		for (const set of [...painted, ...rendered]) {
-			letGoSet(set.made());
-		}
-	};
-	lastCourtside = {
-		key,
-		pics: new WeakRef(pics),
-		letGo: new WeakRef(letGoAll),
-	};
+	const painted = sliced(paintSteps);
 	// Each bench's two coolers, side by side in its second row; the towels,
 	// a stack on the floor at each end of the table.
 	const props: Courtside["props"] = [];
@@ -2391,6 +2006,7 @@ export const courtsideFor = (
 		fans: seats.map((seat, cell) => ({
 			at: seat.at,
 			face: seat.face,
+			who: whos[cell]!,
 			cell,
 			...(seat.near ? { back: back++ } : {}),
 			home: homes[cell]!,
@@ -2405,21 +2021,7 @@ export const courtsideFor = (
 		staffChairs: [away, home].map((t) =>
 			shade(teamColor(t, 0, "#2d3a55"), -0.3),
 		) as [string, string],
-		// (Not there and then while their pictures are still coming in:
-		// painted only to be painted again.)
-		ready: (bare, now = false) =>
-			wanted(bare).ask(now && !coming()) !== undefined || !!pics(bare),
-		pics,
-		coming,
-		again,
-		finer,
-		using,
-		letGo: letGoAll,
-		unsent: (bare) => {
-			const a = wanted(bare).made();
-			const key = a ? CS_KEYS.find((k) => drawable(a[k])) : undefined;
-			return key ? a![key] : undefined;
-		},
+		pics: (now) => painted.ask(now),
 	};
 };
 // A cooler on its stand (feet): a drum this wide and tall, its white lid,
@@ -2530,27 +2132,6 @@ const propPicture = (
 	}
 	return cv;
 };
-// The nearest any of a built chair is to the camera (its corners'): the
-// person in it drawn nearer still, so none of it is in front of him.
-const chairDepth = (cam: Camera, f: Courtside["fans"][number]): number => {
-	const { half, front, back, top } = BUILT_BOX;
-	let d = Number.POSITIVE_INFINITY;
-	for (const a of [-half, half]) {
-		for (const b of [front, back]) {
-			for (const z of [0, top]) {
-				d = Math.min(
-					d,
-					depthOf(cam, {
-						x: f.at.x + f.face.y * a + f.face.x * b,
-						y: f.at.y - f.face.x * a + f.face.y * b,
-						z: f.at.z + z,
-					}),
-				);
-			}
-		}
-	}
-	return d;
-};
 // The way a courtside fan is, at his own pace (as bowlGl.ts FAN_POSE has the
 // bowl's): his end's crowd as it was however quick he is, up if he is keen
 // enough, waving and clapping on his own clock (`hand`: his team just
@@ -2576,6 +2157,11 @@ const courtsideFanWay = (
 		clapped: hand && beat - Math.floor(beat) < 0.5,
 	};
 };
+// The people's pictures painted there and then, if they are not yet (under
+// black, unseen, or as the page's drawing always has); or nobody till they
+// are; or nobody at all, and nothing painted (those made in Blender on their
+// way to the card).
+export type CourtsidePaint = "now" | "soon" | "never";
 // Each frame: the steps, then the people - the furthest first.
 // (`up`: how far up the building is - this end of it, or the side - 0 to
 // 1: the home fans up first, most of them by the time it is all the way;
@@ -2592,24 +2178,14 @@ export const drawCourtside = (
 	clapping: (home: boolean) => boolean = () => false,
 	// Up and still, arms down (see the crowd's `still`).
 	still: (end: Side | undefined) => boolean = () => false,
-	// The chairs, the steps, the coolers and the towels built in Blender and
-	// drawn already (see gpu/props.ts): the people alone, each in front of
-	// his chair.
-	built = false,
-	// (The people painted there and then if they are not yet: under black,
-	// unseen, or as the page's drawing always has - or nobody till they are:
-	// see Courtside.ready.)
-	paintNow = true,
+	paint: CourtsidePaint = "now",
 	// The crowd a moment ago, and before that (see scene.ts crowdLagAt):
 	// each of them up, waving and clapping at his own pace, as the bowl's
 	// fans are.
 	lag?: Float32Array,
 ) => {
-	c.ready(built, paintNow);
-	const pics = c.pics(built);
-	if (pics) {
-		c.using(built);
-	}
+	const pics = paint === "never" ? undefined : c.pics(paint === "now");
+	const cw = Math.round(CS_CELL_W * CS_PX);
 	const ch = Math.round(CS_CELL_H * CS_PX);
 	// (The people and the things at the benches, the furthest first.)
 	const placed: {
@@ -2634,23 +2210,10 @@ export const drawCourtside = (
 		) {
 			continue;
 		}
-		// Seen from behind, he sits back in his chair, its back in front of
-		// him; from in front, his feet out in front of it, him in front of
-		// all of it.
 		const behind =
 			f.back !== undefined &&
 			(cam.pos.x - f.at.x) * f.face.x + (cam.pos.y - f.at.y) * f.face.y < 0;
-		const out = behind ? -BUILT_BACK : BUILT_FEET;
-		const p = project(
-			cam,
-			built
-				? {
-						x: f.at.x + f.face.x * out,
-						y: f.at.y + f.face.y * out,
-						z: f.at.z,
-					}
-				: f.at,
-		);
+		const p = project(cam, f.at);
 		const w = CS_CELL_W * p.k;
 		const h = CS_CELL_H * p.k;
 		if (p.x + w < 0 || p.x - w > cam.viewW || p.y < 0 || p.y - h > cam.viewH) {
@@ -2668,10 +2231,7 @@ export const drawCourtside = (
 						Math.floor(now / CLAP_MS + f.rise * 5) % 2 === 1,
 				};
 		placed.push({
-			d:
-				built && !behind
-					? Math.min(p.depth, chairDepth(cam, f) - 0.05)
-					: p.depth,
+			d: p.depth,
 			x: p.x,
 			y: p.y,
 			k: p.k,
@@ -2679,7 +2239,7 @@ export const drawCourtside = (
 			...way,
 		});
 	}
-	for (const p of built ? [] : c.props) {
+	for (const p of c.props) {
 		if (depthOf(cam, p.at) < NEAREST) {
 			continue;
 		}
@@ -2688,7 +2248,7 @@ export const drawCourtside = (
 	}
 	placed.sort((a, b) => b.d - a.d);
 	// (Each step a box: its top and its sides, dark.)
-	for (const s of built ? [] : c.steps) {
+	for (const s of c.steps) {
 		if (
 			[s.x0, s.x1].some((x) =>
 				[s.y0, s.y1].some((y) => depthOf(cam, { x, y, z: 0 }) < NEAREST),
@@ -2750,7 +2310,7 @@ export const drawCourtside = (
 		if (!pics) {
 			continue;
 		}
-		const key: CourtsideAtlas = q.stood
+		const key: keyof CourtsideAtlases = q.stood
 			? q.waving
 				? "atlasWave"
 				: q.still
@@ -2759,19 +2319,13 @@ export const drawCourtside = (
 			: q.clapped
 				? "atlasClap"
 				: "atlas";
-		if (!pr.has(pics[key])) {
-			c.again(built);
-			continue;
-		}
-		const wide = pics.cellW?.[key] ?? CS_CELL_W;
-		const cwHere = Math.round(wide * CS_PX);
-		const w = wide * q.k;
+		const w = CS_CELL_W * q.k;
 		const h = CS_CELL_H * q.k;
 		pr.sprite(
 			pics[key],
-			(q.cell % c.cols) * (cwHere + CS_GAP),
+			(q.cell % c.cols) * (cw + CS_GAP),
 			Math.floor(q.cell / c.cols) * (ch + CS_GAP),
-			cwHere,
+			cw,
 			ch,
 			q.x - w / 2,
 			q.y - h,

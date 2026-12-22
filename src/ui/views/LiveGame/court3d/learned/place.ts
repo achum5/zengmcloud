@@ -25,10 +25,7 @@
 export const PLACE_W = 8;
 // (His draw, and this much more, is the farthest out of it he is.)
 export const PLACE_BAND = 0.25;
-// (His own man the one the ball goes to next, within a second - helpWho 0:
-// this many times as far out of it, as NBA ones were, at the 50th, 70th,
-// 90th and 97th percentiles alike.)
-export const PLACE_NEXT = 1.25;
+// (His own man the one the ball goes to next: farther, nextOff.ts.)
 // (How much of his draw he keeps from one decision to the next, 0.2 s on:
 // NBA ones' places among each other went together 0.92 at 0.2 s, 0.81 at
 // 0.4 s, 0.47 at 1 s, 0.20 at 2 s.)

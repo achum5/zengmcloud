@@ -153,21 +153,17 @@ export type Pose = {
 	onKneeF: number;
 	flexN: number;
 	flexF: number;
-	// Each arm wrapped round someone held close in front of him, the elbow
-	// out round their side (0 to 1); and where his wrists go on them: so far
-	// out in front of his feet, so far over to his left (the middle of
-	// them), so high off the floor, and so far apart (feet) - his left a
-	// little under his right.
+	// Each arm round someone held close in front of him (0 to 1), how far he
+	// is pressed in against them (0 at arm's length, his hands on their
+	// shoulders, to 1), and a pat on their back: his right hand up off it (0
+	// to 1). Where his arms go for it, and how far he bends to them, is
+	// worked out from the two of them as they are (see embrace.ts), as is
+	// his right hand in another man's (`shake`, 0 to 1).
 	hugN: number;
 	hugF: number;
-	hugFwd: number;
-	hugSide: number;
-	hugUp: number;
-	hugWide: number;
-	// Holding them, how high off the floor his head comes down to (feet; 0
-	// for wherever his lean has it): bent over to it, as far as he must -
-	// a tall man further than a short one - never straightened up for it.
-	hugHead: number;
+	hugIn: number;
+	hugPat: number;
+	shake: number;
 	// His head bowed on his neck (degrees; back, looking up, under 0).
 	nod: number;
 	// Each hand up at his face (0 to 1): over his mouth (`faceHi` 0) or up
@@ -267,11 +263,9 @@ const BASE: Pose = {
 	flexF: 0,
 	hugN: 0,
 	hugF: 0,
-	hugFwd: 0,
-	hugSide: 0,
-	hugUp: 0,
-	hugWide: 0,
-	hugHead: 0,
+	hugIn: 0,
+	hugPat: 0,
+	shake: 0,
 	nod: 0,
 	faceN: 0,
 	faceF: 0,
@@ -336,7 +330,6 @@ export const mirror = (q: Pose): Pose => {
 		spinF: -q.spinN,
 		footN: -q.footF,
 		footF: -q.footN,
-		hugSide: -q.hugSide,
 	};
 	for (const [n, f] of SIDES) {
 		out[n] = q[f];
@@ -3595,113 +3588,95 @@ const HUG_PAT = { ...HUG, shF: 85, elF: 80, abF: -40 };
 // And held in a long hug (see below), this far apart, feet to feet: someone
 // a good deal shorter, and two men much of a height - those over to his
 // left this far, each head past the other's.
-export const EMBRACE = { apart: 1.38, manApart: 1.3, manSide: 0.35 };
+export const EMBRACE = { apart: 1.24, manApart: 1.28, manSide: 0.3 };
 
 // HELD IN A LONG HUG - his family, his name just read (see draftStage.ts).
 // Pressed in close, both arms right round them, held and rocked a little
 // side to side; and at the last pulled back a little, his hands still on
-// them, before he lets go. Who is the taller has it differently:
-//
-// Him round someone a good deal shorter (see embrace): bent right over
-// them, his knees bent and his shoulders tipped to his right so his head
-// comes down past theirs, cheek to their hair - his arms over their
-// shoulders, his wrists on their shoulder blades. And them up round him
-// (see embraceUp): arms round his ribs, the side of their face against his
-// chest.
-//
-// Two men much of a height (see embraceMan): chest to chest, each head
-// past the other's to its own right, his right arm over the other's
-// shoulder, his left under it - and a couple of pats on the back.
-//
-// Where the wrists go (see Pose.hugFwd) is set for them standing as
-// EMBRACE has them, in feet off his own feet: the other's back, the height
-// of it.
+// them, before he lets go. The two of them have it as their sizes do (see
+// embrace.ts): how far each bends to the other, whose arms are over whose
+// shoulders, and where his hands lie on their back. Here, how each of them
+// holds himself in it: him down in his knees to them, his shoulders tipped
+// so his head is past theirs; them up into him; and two men much of a
+// height, with a couple of pats on the back.
 const HOLD = pose({
-	lean: 16,
+	lean: 10,
 	kneeN: 18,
 	kneeF: 20,
-	tilt: -12,
+	tilt: -9,
 	hugN: 1,
 	hugF: 1,
-	hugFwd: 1.62,
-	hugUp: 3.6,
-	hugWide: 0.7,
-	hugHead: 5.05,
+	hugIn: 1,
 });
-const HOLD_ROCK = { ...HOLD, lean: 18, tilt: -8, twist: 6, hugUp: 3.55 };
+const HOLD_ROCK = { ...HOLD, tilt: -5, twist: 6 };
 // (Reaching for them as they come in; and pulled back to look at them,
 // his hands on their shoulders.)
 const HOLD_REACH = {
 	...HOLD,
-	lean: 10,
+	lean: 6,
 	kneeN: 14,
 	kneeF: 16,
 	tilt: -3,
 	hugN: 0.55,
 	hugF: 0.55,
+	hugIn: 0.5,
 };
 const HOLD_BACK = {
 	...HOLD,
-	lean: 12,
+	lean: 7,
 	kneeN: 16,
 	kneeF: 18,
 	tilt: 0,
-	hugFwd: 1.2,
-	hugUp: 3.55,
-	hugWide: 1.3,
-	hugHead: 5.7,
+	hugIn: 0,
 };
 const HELD = pose({
-	lean: 8,
-	kneeN: 12,
-	kneeF: 14,
+	lean: 4,
+	kneeN: 8,
+	kneeF: 10,
 	tilt: -7,
 	hugN: 1,
 	hugF: 1,
-	hugFwd: 1.2,
-	hugUp: 3.25,
-	hugWide: 1.25,
+	hugIn: 1,
 });
-const HELD_ROCK = { ...HELD, lean: 10, tilt: -4, twist: 6 };
-const HELD_REACH = { ...HELD, lean: 4, tilt: -2, hugN: 0.5, hugF: 0.5 };
-const HELD_BACK = {
+const HELD_ROCK = { ...HELD, tilt: -4, twist: 6 };
+const HELD_REACH = {
 	...HELD,
 	lean: 3,
-	tilt: 0,
-	hugFwd: 1.0,
-	hugUp: 3.1,
-	hugWide: 1.4,
+	tilt: -2,
+	hugN: 0.5,
+	hugF: 0.5,
+	hugIn: 0.5,
 };
+const HELD_BACK = { ...HELD, lean: 0, tilt: 0, hugIn: 0 };
 const MAN_HOLD = pose({
-	lean: 16,
-	kneeN: 18,
-	kneeF: 20,
+	lean: 9,
+	kneeN: 14,
+	kneeF: 16,
 	tilt: -8,
 	hugN: 1,
 	hugF: 1,
-	hugFwd: 1.55,
-	hugSide: EMBRACE.manSide,
-	hugUp: 4.15,
-	hugWide: 0.7,
-	hugHead: 5.75,
+	hugIn: 1,
 });
-const MAN_PAT = { ...MAN_HOLD, hugN: 0.82, hugUp: 4.4 };
+const MAN_PAT = { ...MAN_HOLD, hugPat: 1 };
 const MAN_ROCK = { ...MAN_HOLD, tilt: -5, twist: 5 };
-const MAN_HELD = pose({
-	lean: 12,
-	kneeN: 16,
-	kneeF: 18,
-	tilt: -8,
-	hugN: 1,
-	hugF: 1,
-	hugFwd: 1.5,
-	hugSide: EMBRACE.manSide,
-	hugUp: 3.9,
-	hugWide: 1.1,
-	hugHead: 5.6,
-});
-const MAN_HELD_PAT = { ...MAN_HELD, hugN: 0.82, hugUp: 4.15 };
-const MAN_HELD_ROCK = { ...MAN_HELD, tilt: -5, twist: 5 };
+const MAN_REACH = {
+	...MAN_HOLD,
+	lean: 6,
+	tilt: -3,
+	hugN: 0.55,
+	hugF: 0.55,
+	hugIn: 0.5,
+};
+const MAN_BACK = { ...MAN_HOLD, lean: 4, tilt: 0, hugIn: 0 };
+// A handshake, held out, gripped, pumped.
+const SHAKE_OUT = pose({ shake: 0.6, lean: 4, kneeN: 8, kneeF: 9, grin: 0.8 });
+const SHAKE_ON = pose({ shake: 1, lean: 5, kneeN: 8, kneeF: 9, grin: 1 });
+const SHAKE: [number, Pose][] = [
+	[0, { ...P.easy, grin: 0.6 }],
+	[0.18, SHAKE_OUT],
+	[0.3, SHAKE_ON],
+	[1, SHAKE_ON],
+];
 // The keys of a long hug, given its pose held, rocked, reached in and
 // pulled back - and patted, if it is.
 const embraceKeys = (
@@ -3711,7 +3686,7 @@ const embraceKeys = (
 	back: Pose,
 	pat?: Pose,
 ): [number, Pose][] => [
-	[0, { ...P.ready, ...where(hold) }],
+	[0, P.ready],
 	[0.1, reach],
 	[0.2, hold],
 	[0.34, rock],
@@ -3727,20 +3702,11 @@ const embraceKeys = (
 				[0.48, hold],
 				[0.62, rock],
 			] as [number, Pose][])),
-	[0.74, hold],
-	[0.84, back],
-	[0.92, back],
-	[1, { ...P.ready, ...where(back) }],
+	[0.72, hold],
+	[0.8, back],
+	[0.86, back],
+	[1, P.ready],
 ];
-// (Where the wrists are going, before the arms are up - so they come up
-// to it, not from somewhere else.)
-const where = (q: Pose): Partial<Pose> => ({
-	hugFwd: q.hugFwd,
-	hugSide: q.hugSide,
-	hugUp: q.hugUp,
-	hugWide: q.hugWide,
-	hugHead: q.hugHead,
-});
 // Two men in that hug stand this far apart (feet, middle to middle, the way
 // they face) and this far over to each one's right of the other - right
 // shoulder to right shoulder, the gripped hands between their chests, heads
@@ -4186,6 +4152,20 @@ const towelWave = (): [number, Pose][] => {
 	return keys;
 };
 
+// Down on a knee, a board on the other, his left hand on its edge.
+const atBoard = (o: Partial<Pose>): Pose =>
+	pose({
+		hipN: -4,
+		kneeN: 96,
+		hipF: 84,
+		kneeF: 86,
+		twist: 8,
+		shF: 16,
+		elF: 35,
+		abF: 5,
+		wide: 0.2,
+		...o,
+	});
 // Down on one knee (his right), the other up in front of him.
 const kneeling = (i: number): Partial<Pose> => ({
 	hipN: -4,
@@ -12259,24 +12239,57 @@ export const ANIMS = {
 	embraceMan: {
 		kind: "act",
 		n: 12,
-		keys: embraceKeys(
-			MAN_HOLD,
-			MAN_ROCK,
-			{ ...MAN_HOLD, lean: 8, tilt: -3, hugN: 0.55, hugF: 0.55 },
-			{ ...MAN_HOLD, lean: 6, tilt: 0, hugFwd: 1.2, hugUp: 4.2, hugWide: 1.6 },
-			MAN_PAT,
-		),
+		keys: embraceKeys(MAN_HOLD, MAN_ROCK, MAN_REACH, MAN_BACK, MAN_PAT),
 	},
 	embraceManUp: {
 		kind: "act",
 		n: 12,
-		keys: embraceKeys(
-			MAN_HELD,
-			MAN_HELD_ROCK,
-			{ ...MAN_HELD, lean: 6, tilt: -3, hugN: 0.55, hugF: 0.55 },
-			{ ...MAN_HELD, lean: 5, tilt: 0, hugFwd: 1.15, hugUp: 4.0, hugWide: 1.6 },
-			MAN_HELD_PAT,
-		),
+		keys: embraceKeys(MAN_HOLD, MAN_ROCK, MAN_REACH, MAN_BACK, MAN_PAT),
+	},
+	// A handshake: his right hand out to the other man's, gripped and pumped
+	// a couple of times (see embrace.ts), and let go; and one held, the two
+	// of them turned to the cameras with it.
+	shake: { kind: "act", n: 12, keys: SHAKE },
+	shakeOff: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[0, { ...P.easy, shake: 1, grin: 1 }],
+			[1, { ...P.easy, grin: 1 }],
+		],
+	},
+	shakeHeld: {
+		kind: "loop",
+		n: 4,
+		fps: 0.5,
+		pose: (i) => ({ ...EASY_SWAY[i]!, shake: 1, grin: 1 }),
+	},
+	// Something held at his middle in both hands (a cap: see benchHeld.ts
+	// capBy), waiting to be handed over; and handed over: his right hand out
+	// with it to the other man's, or for it, and back (see embrace.ts).
+	holdLow: {
+		kind: "loop",
+		n: 4,
+		fps: 0.5,
+		pose: (i) => ({
+			...EASY_SWAY[i]!,
+			clasp: 1,
+			claspOut: 0.72,
+			claspUp: -0.72,
+			claspApart: 0.62,
+			claspGrip: 0.5,
+			grin: 0.6,
+		}),
+	},
+	handOver: {
+		kind: "act",
+		n: 12,
+		keys: [
+			[0, { ...P.easy, grin: 0.6 }],
+			[0.42, pose({ shake: 1, lean: 5, kneeN: 8, kneeF: 9, grin: 1 })],
+			[0.6, pose({ shake: 1, lean: 5, kneeN: 8, kneeF: 9, grin: 1 })],
+			[1, { ...P.easy, grin: 1 }],
+		],
 	},
 	// Handed his cap: up onto his head with both hands, pulled down onto it,
 	// the brim set with the one.
@@ -12334,20 +12347,7 @@ export const ANIMS = {
 		kind: "act",
 		n: 12,
 		keys: grinning(
-			embraceKeys(
-				MAN_HOLD,
-				MAN_ROCK,
-				{ ...MAN_HOLD, lean: 8, tilt: -3, hugN: 0.55, hugF: 0.55 },
-				{
-					...MAN_HOLD,
-					lean: 6,
-					tilt: 0,
-					hugFwd: 1.2,
-					hugUp: 4.2,
-					hugWide: 1.6,
-				},
-				MAN_PAT,
-			),
+			embraceKeys(MAN_HOLD, MAN_ROCK, MAN_REACH, MAN_BACK, MAN_PAT),
 		),
 	},
 	// IN HIS CHAIR, AS HIS NAME IS READ. A smile, sat up, nodding.
@@ -13505,29 +13505,36 @@ export const ANIMS = {
 	},
 
 	// The same with his board on his knee (see benchHeld.ts): drawing the
-	// play up on it, his left hand on its edge, his eyes down on it - then up
-	// at them, the pen out at the man he means.
+	// play up on it, his left hand on its edge, his eyes down on it.
 	coachBoard: {
 		kind: "loop",
-		n: 6,
+		n: 4,
 		fps: 2.4,
 		pose: (i) =>
-			pose({
-				hipN: -4,
-				kneeN: 96,
-				hipF: 84,
-				kneeF: 86,
-				lean: [20, 20, 20, 20, 16, 14][i]!,
-				twist: 8,
-				nod: [14, 16, 14, 16, 0, -4][i]!,
-				shN: [2, -4, -2, 8, 40, 48][i]!,
-				elN: [88, 88, 80, 78, 66, 52][i]!,
-				abN: [-25, -25, -30, -22, -10, -6][i]!,
-				wrN: [-20, -25, -25, -25, 0, 10][i]!,
-				shF: 16,
-				elF: 35,
-				abF: 5,
-				wide: 0.2,
+			atBoard({
+				lean: 20,
+				nod: [14, 16, 14, 16][i]!,
+				shN: [2, -4, -2, 8][i]!,
+				elN: [88, 88, 80, 78][i]!,
+				abN: [-25, -25, -30, -22][i]!,
+				wrN: [-20, -25, -25, -25][i]!,
+			}),
+	},
+	// And up from it to one of them, telling him: his pen hand making the
+	// point, the board still on his knee (which of the two when: see
+	// acting.ts).
+	coachTell: {
+		kind: "loop",
+		n: 4,
+		fps: 1.7,
+		pose: (i) =>
+			atBoard({
+				lean: [15, 13, 16, 14][i]!,
+				nod: [0, -4, 2, -2][i]!,
+				shN: [40, 48, 26, 44][i]!,
+				elN: [66, 52, 84, 60][i]!,
+				abN: [-10, -6, -16, 2][i]!,
+				wrN: [0, 10, -8, 4][i]!,
 			}),
 	},
 
@@ -15829,41 +15836,6 @@ export const footDown = (q: Pose, w: number, b: Body = typicalBody()): Pose => {
 		: { ...q, hipF: hip, kneeF: knee, toeF: q.toeF * (1 - w) };
 };
 
-// Bent over someone in his arms (see Pose.hugHead): as far as it takes to
-// bring his head down to theirs - at the knees as much as at the waist, so
-// it comes down beside theirs, not out over their back - as much of it as
-// his arms are round them.
-const BENT = { most: 26, knee: 1.6, lean: 0.9 };
-const bentTo = (b: Body, q: Pose): Pose => {
-	const by = (x: number): Pose => ({
-		...q,
-		lean: q.lean + BENT.lean * x,
-		kneeN: q.kneeN + BENT.knee * x,
-		kneeF: q.kneeF + BENT.knee * x,
-		hugHead: 0,
-	});
-	const at = (x: number) => skeleton(b, by(x)).head.u - q.hugHead;
-	let x0 = 0;
-	let h0 = at(x0);
-	if (h0 <= 0) {
-		return q;
-	}
-	let x1 = 10;
-	let h1 = at(x1);
-	for (let i = 0; i < 3 && Math.abs(h1) > 0.02 && h1 !== h0; i++) {
-		const x2 = Math.min(
-			BENT.most,
-			Math.max(0, x1 - (h1 * (x1 - x0)) / (h1 - h0)),
-		);
-		x0 = x1;
-		h0 = h1;
-		x1 = x2;
-		h1 = at(x1);
-	}
-	const w = Math.min(1, Math.max(q.hugN, q.hugF));
-	return { ...by(x1 * w), hugHead: q.hugHead };
-};
-
 // The pose's angles live in the plane he faces along; arms swing out from
 // his sides a little (more in a stance), feet spread with the knees.
 //
@@ -15929,6 +15901,8 @@ export type FootAt = {
 // strideHips - and how much of that is so, rather than where his move's own
 // legs put them, 0 to 1.)
 export type Posed = Pose & {
+	// His arms on another man (see HandOn).
+	holdOn?: HoldOn;
 	feetAt?: readonly [FootAt, FootAt];
 	hips?: readonly [number, number];
 	// (How far his knee is bent landing on a foot out in front, degrees - see
@@ -16766,11 +16740,10 @@ const trunkOf = (
 // HIS HEAD ALONE, as skeleton has it with no feet of his own set down
 // (feetAt none) - skeleton(b, { ...q0, feetAt: undefined }).head - without
 // the rest of him made and thrown away.
-export const headOf = (b: Body, q0: Posed): V3 => {
-	if (q0.moved) {
-		return skeleton(b, { ...q0, feetAt: undefined }).head;
+export const headOf = (b: Body, q: Posed): V3 => {
+	if (q.moved) {
+		return skeleton(b, { ...q, feetAt: undefined }).head;
 	}
-	const q = q0.hugHead > 0 && (q0.hugN > 0 || q0.hugF > 0) ? bentTo(b, q0) : q0;
 	const flex = flexOf(q, b);
 	const flex0 = b.H === TYPICAL.H ? flex : flexOf(q, TYPICAL);
 	const downR = skeletonLeg(b, q, q.hipN + flex, q.kneeN, -1, q.hipN + flex0);
@@ -16797,15 +16770,15 @@ export const skeleton = (b: Body, q0: Posed): Skeleton => {
 	if (was && was.b === b) {
 		return was.sk;
 	}
-	const sk = skeletonOf(b, q0);
+	const sk0 = skeletonOf(b, q0);
+	const sk = q0.holdOn ? holding(b, sk0, q0.holdOn) : sk0;
 	skeletons.set(q0, { b, sk });
 	return sk;
 };
-const skeletonOf = (b: Body, q0: Posed): Skeleton => {
-	if (q0.moved) {
-		return movedSkeleton(b, q0, q0.moved);
+const skeletonOf = (b: Body, q: Posed): Skeleton => {
+	if (q.moved) {
+		return movedSkeleton(b, q, q.moved);
 	}
-	const q = q0.hugHead > 0 && (q0.hugN > 0 || q0.hugF > 0) ? bentTo(b, q0) : q0;
 	const rad = Math.PI / 180;
 	const flex = flexOf(q, b);
 	const flex0 = b.H === TYPICAL.H ? flex : flexOf(q, TYPICAL);
@@ -16815,7 +16788,7 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 	// on his own feet, his hips ride as his stride has them, as much as it
 	// does: see strideHips.)
 	const lower = b.ankleH - Math.min(downR.end.u, downL.end.u);
-	const ride = q0.feetAt ? q0.hips : undefined;
+	const ride = q.feetAt ? q.hips : undefined;
 	const off = ride
 		? lower +
 			((ride[0] * b.hipH) / TYPICAL.hipH - b.hipH - lower) *
@@ -16917,14 +16890,14 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 			tip.s = l.end.s + df * sn + ds * c;
 		}
 	}
-	const sink = Array.isArray(q0.feetAt)
+	const sink = Array.isArray(q.feetAt)
 		? reachFeet(
 				b,
-				q0.feetAt,
+				q.feetAt,
 				[legR as Limb, legL as Limb],
 				q.legs,
 				[q.pitch, q.roll],
-				q0.kneeLand,
+				q.kneeLand,
 			)
 		: 0;
 	const { pelvis, chest, head } = trunkOf(b, q, b.hipH + off - sink);
@@ -16952,8 +16925,6 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 		q.flexN,
 		q.teeN,
 		q.onHeadN,
-		q.hugN,
-		q,
 		lap,
 	);
 	let armL = shapedArm(
@@ -16973,8 +16944,6 @@ const skeletonOf = (b: Body, q0: Posed): Skeleton => {
 		q.flexF,
 		q.teeF,
 		q.onHeadF,
-		q.hugF,
-		q,
 		lap,
 	);
 	if (
@@ -17678,8 +17647,6 @@ const shapedArm = (
 	flex: number,
 	tee = 0,
 	head = 0,
-	hug = 0,
-	wrap?: Pick<Pose, "hugFwd" | "hugSide" | "hugUp" | "hugWide">,
 	lap = 0,
 ): Limb => {
 	let out = arm;
@@ -17737,16 +17704,6 @@ const shapedArm = (
 			top,
 		);
 		out = mixArm(out, flared(armTo(b, chest, at, 60, side), 105, side), head);
-	}
-	if (hug > 0 && wrap) {
-		// Round them: the wrist on their back past its middle, the hand flat
-		// on it, the elbow out round their side.
-		const to = v3(
-			wrap.hugFwd,
-			wrap.hugSide + (side * wrap.hugWide) / 2,
-			wrap.hugUp - (side > 0 ? HUG_WRAP.under : 0),
-		);
-		out = mixArm(out, wrapped(b, chest, to, side), hug);
 	}
 	return out;
 };
@@ -17992,60 +17949,67 @@ export const mouthOf = (b: Body, head: V3): V3 =>
 // it is tipped (degrees over level), and over to his side (feet) - its
 // spout in his mouth from where his hand has it (see benchHeld.ts).
 export const DRINK = { out: 0.46, up: 32, s: 0.05 };
-// (A wrapped arm's wrist: the left so far under the right - feet; its
-// elbow out to his side and down, so much down for out; and its fingers
-// turned down their back, so much down for across.)
-const HUG_WRAP = { under: 0.25, down: 0.35, fingers: 0.6 };
-// An arm round someone: the wrist on their back, the elbow as far out to
-// his side as the arm's two bones let it go (and a little down - not
-// hitched up past his shoulder), so the arm goes round them, not through
-// them; the hand laid along their back.
-const wrapped = (b: Body, chest: V3, to: V3, side: 1 | -1): Limb => {
-	const arm = armTo(b, chest, to, 0, side);
-	const { root, end } = arm;
-	const sub = (p: V3, o: V3) => v3(p.f - o.f, p.s - o.s, p.u - o.u);
-	const len = (v: V3) => Math.hypot(v.f, v.s, v.u);
-	const L1 = len(sub(arm.mid, root));
-	const L2 = len(sub(end, arm.mid));
-	const toEnd = sub(end, root);
-	const d = len(toEnd) || 1e-6;
-	const k = v3(toEnd.f / d, toEnd.s / d, toEnd.u / d);
+// AN ARM ON ANOTHER MAN (see embrace.ts): round his back, in his hand. The
+// wrist where it lies on him - as near it as the arm goes -, the elbow the
+// way the arm goes round him, and the hand laid along him.
+export type HandOn = {
+	at: V3;
+	// Which way (unit) his fingers go, his palm faces, and his elbow points.
+	fingers: V3;
+	palm: V3;
+	elbow: V3;
+	// How much of the arm it is (0 to 1).
+	w: number;
+};
+export type HoldOn = {
+	// And how much further he leans, bends his knees and bows his head to
+	// them (degrees).
+	lean: number;
+	knee: number;
+	nod: number;
+	R?: HandOn;
+	L?: HandOn;
+};
+const ON_REACH = 0.985;
+const armOn = (b: Body, arm: Limb, on: HandOn): Limb => {
+	const { root } = arm;
+	const L1 = b.upper;
+	const L2 = b.fore;
+	const to = v3(on.at.f - root.f, on.at.s - root.s, on.at.u - root.u);
+	const d0 = Math.hypot(to.f, to.s, to.u) || 1e-6;
+	const d = Math.min(
+		(L1 + L2) * ON_REACH,
+		Math.max(d0, Math.abs(L1 - L2) + 0.05),
+	);
+	const k = v3(to.f / d0, to.s / d0, to.u / d0);
 	const x = (d * d + L1 * L1 - L2 * L2) / (2 * d);
 	const h = Math.sqrt(Math.max(0, L1 * L1 - x * x));
-	const want = v3(0, side, -HUG_WRAP.down);
-	const along = want.f * k.f + want.s * k.s + want.u * k.u;
-	const pole = v3(
-		want.f - k.f * along,
-		want.s - k.s * along,
-		want.u - k.u * along,
-	);
-	const pl = len(pole) || 1;
-	const mid = v3(
-		root.f + k.f * x + (pole.f / pl) * h,
-		root.s + k.s * x + (pole.s / pl) * h,
-		root.u + k.u * x + (pole.u / pl) * h,
-	);
-	// (Its fingers spread across their back, and down it.)
-	const fore = sub(end, mid);
-	const fl = len(fore) || 1;
-	const hand = v3(
-		(fore.f / fl) * 0.25,
-		fore.s / fl,
-		fore.u / fl - HUG_WRAP.fingers,
-	);
-	const hl = len(hand) || 1;
-	const reach = b.handR * 2.2;
+	const e = on.elbow;
+	const along = e.f * k.f + e.s * k.s + e.u * k.u;
+	const p = v3(e.f - k.f * along, e.s - k.s * along, e.u - k.u * along);
+	const pl = Math.hypot(p.f, p.s, p.u) || 1;
+	const end = v3(root.f + k.f * d, root.s + k.s * d, root.u + k.u * d);
+	const hand = b.handR * 2.2;
 	return {
 		root,
-		mid,
+		mid: v3(
+			root.f + k.f * x + (p.f / pl) * h,
+			root.s + k.s * x + (p.s / pl) * h,
+			root.u + k.u * x + (p.u / pl) * h,
+		),
 		end,
 		tip: v3(
-			end.f + (hand.f / hl) * reach,
-			end.s + (hand.s / hl) * reach,
-			end.u + (hand.u / hl) * reach,
+			end.f + on.fingers.f * hand,
+			end.s + on.fingers.s * hand,
+			end.u + on.fingers.u * hand,
 		),
 	};
 };
+const holding = (b: Body, sk: Skeleton, on: HoldOn): Skeleton => ({
+	...sk,
+	...(on.R ? { armR: mixArm(sk.armR, armOn(b, sk.armR, on.R), on.R.w) } : {}),
+	...(on.L ? { armL: mixArm(sk.armL, armOn(b, sk.armL, on.L), on.L.w) } : {}),
+});
 // (The wrist of a hand on his head: so far over the back of his head and
 // out to its side, and up - head radii, from his chest's middle and the top
 // of his neck.)

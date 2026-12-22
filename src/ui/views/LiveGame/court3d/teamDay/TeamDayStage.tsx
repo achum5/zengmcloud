@@ -183,6 +183,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 				team: made.team,
 				seed,
 				mood: moodOf(day.last),
+				walls: room,
 			}),
 		dress: ({ pid, seed, made, hurt, look }) =>
 			planeDress(pid, seed, made.team.colors, hurt, look),
@@ -198,6 +199,7 @@ const SCENES: Record<SceneId, SceneParts> = {
 		stage: ({ room, made, seed }) =>
 			stageBus({
 				seats: busSeatsOf(room!),
+				walls: room,
 				players: made.players,
 				team: made.team,
 				seed,

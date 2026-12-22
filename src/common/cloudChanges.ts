@@ -16,6 +16,71 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1700,
+		date: "2026-12-22",
+		text: "Some 3D games took about half as long again to get ready, all because of one player who sat down for the rest of the game. They now get ready about a third sooner, and play out just the same.",
+	},
+	{
+		n: 1699,
+		date: "2026-12-22",
+		text: "3D towels are towels again: one hung round a player's neck, on the bench or in the locker room, no longer bursts into huge white spikes.",
+	},
+	{
+		n: 1698,
+		date: "2026-12-22",
+		text: "3D press conferences start sooner: about 2 seconds less waiting before the picture comes up.",
+	},
+	{
+		n: 1697,
+		date: "2026-12-22",
+		text: "3D draft night: when a pick is called, his family really hug him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",
+	},
+	{
+		n: 1696,
+		date: "2026-12-22",
+		text: "3D games: the people in the courtside seats and at the scorer's table are real 3D people now, not flat pictures. They wear suits, hoodies, jerseys and team shirts, fold their arms, clap, get up for big plays and turn their heads to follow the ball. In close shots you can see their faces. Phones draw a simpler version of them.",
+	},
+	{
+		n: 1695,
+		date: "2026-12-22",
+		text: "3D games: jerseys and shorts move like real cloth. Shorts swing, ride up a bent leg and hang back down as a player runs, cuts and jumps, the jersey gives with his body, and legs and hands no longer poke through his shorts when he makes a move. Phones hold a little less in memory than before.",
+	},
+	{
+		n: 1694,
+		date: "2026-12-22",
+		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
+	},
+	{
+		n: 1693,
+		date: "2026-12-22",
+		text: "3D scenes away from the games are filmed like real TV: draft night, press conferences and Team Day (locker room, plane, bus, hotel, practice, shootaround and the rest). Faces sit where a cameraman would put them and heads aren't cut off by the edge, long shots cut to a close-up of somebody in the room, and the camera moves and settles like one held by a person. On draft night you now see the player's face as he meets the commissioner.",
+	},
+	{
+		n: 1692,
+		date: "2026-12-22",
+		text: "3D games: called ball screens now happen. The ball handler waits for the teammate coming to screen for him instead of dribbling off, so you see more of them. The defender on the ball ducks under the screen against poor three-point shooters and fights over it against good ones, much as NBA defenders do.",
+	},
+	{
+		n: 1691,
+		date: "2026-12-22",
+		text: "3D games: timeout huddles look alive. The coach draws on his board, looks up at one of his players and talks to him with his hands going, then goes back to the play. The five and the men stood round them look at him, at the board and at each other, nod along, and turn their heads the way people do. Close looks at a group are also lighter on phones.",
+	},
+	{
+		n: 1690,
+		date: "2026-12-22",
+		text: "3D games: the crowd in the stands looks like a real one. Most fans come in their own clothes and jackets with some in team gear, they sit unevenly instead of in perfect rows, the light on them matches a real broadcast, and they are no longer cut in two at the lap by their own seat.",
+	},
+	{
+		n: 1689,
+		date: "2026-12-22",
+		text: "3D games: before a pass, defenders get drawn off the man who is about to catch and shoot, the way it happens in the NBA, and stay closer to a man who will only move the ball on. A man in the corner is left alone with the ball less than half as often as before.",
+	},
+	{
+		n: 1688,
+		date: "2026-12-22",
+		text: "3D games: a man who catches the ball near the basket and isn't shooting it moves it on sooner instead of standing there with it. The man who ends up shooting can now have the ball earlier in the play, pass it on and get it back.",
+	},
+	{
 		n: 1687,
 		date: "2026-12-22",
 		text: "3D ball handlers switch hands about as often as NBA players do, all the way up the floor and right up to the shot or the pass. Before, a man bringing the ball up kept it in one hand nearly the whole way.",
