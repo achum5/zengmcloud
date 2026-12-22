@@ -1385,6 +1385,12 @@
 	border: 0;
 	background: none;
 }
+// (Held for its box score: no text picked out under the finger.)
+.lh-gc-live .lh-gc-card {
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
 .lh-gc-live .lh-gc-card > .lh-gc-acts {
 	z-index: 3;
 }

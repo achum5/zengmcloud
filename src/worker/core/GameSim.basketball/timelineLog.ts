@@ -24,18 +24,29 @@ export type GameTimelineRaw = {
 		pid?: number;
 		fg?: boolean;
 	}[];
-	// Each rebound, assist, steal, block and three, and whose: a box score at
+	// Each thing a box score counts besides points, and whose: a box score at
 	// any moment of a game shown live (see common/liveFacts.ts).
 	box: { t: number; pid: number; stat: BoxLogStat }[];
 };
 
-const BOX_STATS: Partial<Record<string, BoxLogStat>> = {
-	orb: "trb",
-	drb: "trb",
-	ast: "ast",
-	stl: "stl",
-	blk: "blk",
-	tp: "tp",
+const BOX_STATS: Partial<Record<string, readonly BoxLogStat[]>> = {
+	orb: ["trb", "orb"],
+	drb: ["trb"],
+	ast: ["ast"],
+	stl: ["stl"],
+	blk: ["blk"],
+	tov: ["tov"],
+	pf: ["pf"],
+	// A shot is one entry, as it came out: a miss when it's counted as taken,
+	// and what it turned out to be in the counts right after it.
+	fga: ["miss2"],
+	fta: ["missFt"],
+};
+const SHOT_WAS: Partial<Record<string, Partial<Record<string, BoxLogStat>>>> = {
+	fg: { miss2: "fg2" },
+	tpa: { miss2: "miss3" },
+	tp: { fg2: "tp" },
+	ft: { missFt: "ft" },
 };
 
 export class TimelineLog {
@@ -100,8 +111,16 @@ export class TimelineLog {
 	}
 
 	addStat(pid: number, s: string, t: number) {
-		const stat = BOX_STATS[s];
-		if (stat) {
+		const shotWas = SHOT_WAS[s];
+		if (shotWas) {
+			const shot = this.box.at(-1);
+			const stat = shot?.pid === pid ? shotWas[shot.stat] : undefined;
+			if (shot && stat) {
+				shot.stat = stat;
+			}
+			return;
+		}
+		for (const stat of BOX_STATS[s] ?? []) {
 			this.box.push({ t, pid, stat });
 		}
 	}

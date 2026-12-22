@@ -11,12 +11,24 @@ const ease = (x: number) => {
 	return u * u * (3 - 2 * u);
 };
 
-export const leanFromSamples = (
+// HOW HARD HE IS PUSHING OFF THE FLOOR, along the floor, and how fast he
+// goes - the one load every lean of his is worked out from (tipOf: all of
+// him over his feet; chestOn: his chest on his hips). [ax, ay] in gravities,
+// [vx, vy] in feet a second, and how much of it is so, 0 to 1: eased out to
+// none as a cut comes within the shortest window.
+export type Load = [
+	ax: number,
+	ay: number,
+	vx: number,
+	vy: number,
+	share: number,
+];
+export const loadFromSamples = (
 	xs: Float64Array,
 	ys: Float64Array,
 	near: number,
 	gravity: number,
-): [number, number] | undefined => {
+): Load | undefined => {
 	const n = TIP_HS.length;
 	const first = TIP_HS[0];
 	if (near <= first) {
@@ -42,25 +54,66 @@ export const leanFromSamples = (
 		ay += (ys[a]! + ys[b]! - 2 * ys[n]!) * scale;
 		total += weight;
 	}
-	ax /= total;
-	ay /= total;
-	const pace =
-		Math.hypot(xs[n + 1]! - xs[n - 1]!, ys[n + 1]! - ys[n - 1]!) /
-		((2 * first) / 1000);
+	const seconds = (2 * first) / 1000;
+	return [
+		ax / total / gravity,
+		ay / total / gravity,
+		(xs[n + 1]! - xs[n - 1]!) / seconds,
+		(ys[n + 1]! - ys[n - 1]!) / seconds,
+		ease((near - first) / (TIP_HS[n - 1]! - first)),
+	];
+};
+
+// ALL OF HIM OVER HIS FEET: degrees, the way he is pushing.
+export const tipOf = (load: Load): [number, number] | undefined => {
+	const [ax, ay, vx, vy, share] = load;
+	const pace = Math.hypot(vx, vy);
 	const effort = TIP_STEP + (1 - TIP_STEP) * clamp((pace - 4) / 6);
-	const fade = ease((near - first) / (TIP_HS[n - 1]! - first));
-	const acceleration = Math.hypot(ax, ay);
+	const push = Math.hypot(ax, ay);
 	const angle =
 		effort *
-		fade *
-		Math.min(
-			TIP_MOST,
-			(TIP_SHARE * Math.atan(acceleration / gravity) * 180) / Math.PI,
-		);
+		share *
+		Math.min(TIP_MOST, (TIP_SHARE * Math.atan(push) * 180) / Math.PI);
 	if (angle <= 0.3) {
 		return undefined;
 	}
 	// Ease away from the noise floor without changing full-strength lean.
-	const scale = (angle * ease((angle - 0.3) / 0.3)) / acceleration;
+	const scale = (angle * ease((angle - 0.3) / 0.3)) / push;
 	return [ax * scale, ay * scale];
 };
+
+// HIS CHEST, GOING AND STOPPING. A man on the run throws his chest on out
+// over his feet to get going and brings it up over them to stop, a good deal
+// further than the rest of him tips: up to CHEST_GO degrees on, CHEST_STOP
+// back, most of it by a fifth of a gravity (CHEST_PUSH). At a step it goes
+// only as all of him does. (Off broadcast film, the camera solved off the
+// painted lines, at 11 feet a second and up: bent 9 to 16 degrees running
+// on, 27 to 34 getting going, 3 to 13 pulling up; at 3 to 7, 3 whatever he
+// does, give or take 5. These have the men of three games, measured the
+// same way as the film's, there.)
+const CHEST_GO = 32;
+const CHEST_STOP = 17;
+const CHEST_PUSH = 0.2;
+const CHEST_FROM = 4;
+const CHEST_BY = 10;
+// How hard, of all it can be, the way he pushes: 0 to 1.
+export const pushOf = (load: Load): [number, number] => {
+	const [ax, ay] = load;
+	const push = Math.hypot(ax, ay);
+	const k = push > 0 ? Math.tanh(push / CHEST_PUSH) / push : 0;
+	return [ax * k, ay * k];
+};
+// (`push`, `pace` and `tip` the way he faces: going back or sideways, his
+// chest goes only as all of him does.)
+export const chestOn = (push: number, pace: number, tip: number): number => {
+	const w = clamp((pace - CHEST_FROM) / (CHEST_BY - CHEST_FROM));
+	return tip + ((push > 0 ? CHEST_GO : CHEST_STOP) * push - tip) * w;
+};
+// AND ONCE HE IS GOING, HE COMES UP. The run's pictures lean as far as men
+// do getting going (see GAITS.run); running on at a steady pace, film has
+// them CHEST_UP degrees nearer upright by CHEST_UP_BY feet a second.
+const CHEST_UP = 12;
+const CHEST_UP_FROM = 8;
+const CHEST_UP_BY = 13;
+export const chestUp = (pace: number): number =>
+	CHEST_UP * ease((pace - CHEST_UP_FROM) / (CHEST_UP_BY - CHEST_UP_FROM));

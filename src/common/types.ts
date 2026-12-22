@@ -695,9 +695,11 @@ export type Game = {
 	// droughts: pid * 2, plus 1 for a basket (vs free throws only), -1 for
 	// nobody known. Absent on games from before it was kept.
 	scorers?: number[];
-	// Each rebound, assist, steal, block and three, for the leaders of a game
-	// while it's live: `t, pid and which` - see common/liveFacts.ts. Only on
-	// games simmed to be shown live.
+	// Each shot, free throw, rebound, assist, steal, block, turnover and foul,
+	// for the box score of a game while it's live: `t, pid and which` - see
+	// common/liveFacts.ts. Only on games simmed to be shown live (and on ones
+	// from before it was all kept, no misses, twos, free throws, turnovers or
+	// fouls).
 	boxLog?: number[];
 	periodEnds?: number[];
 	shiftSecs?: number[];
@@ -2386,6 +2388,39 @@ export type LiveGameFacts = {
 	run?: { side: 0 | 1; pts: [number, number] };
 	biggestLead?: { side: 0 | 1; by: number };
 	leadChanges: number;
+};
+
+// A live game's box score, as of the score on screen (see common/liveFacts.ts):
+// home's men then away's, those who have been on the floor.
+export type LiveBoxLine = {
+	pid: number;
+	name: string;
+	pos: string;
+	min: number;
+} & Record<
+	| "pts"
+	| "fg"
+	| "fga"
+	| "tp"
+	| "tpa"
+	| "ft"
+	| "fta"
+	| "orb"
+	| "drb"
+	| "ast"
+	| "stl"
+	| "blk"
+	| "tov"
+	| "pf",
+	number
+>;
+export type LiveBox = {
+	byPeriod: [number[], number[]];
+	// What the game kept the times of: all of it, some of it (no misses, free
+	// throws, turnovers or fouls: a game from before those were), or only the
+	// points.
+	kept: "all" | "some" | "pts";
+	teams: [LiveBoxLine[], LiveBoxLine[]];
 };
 
 // What a live game went in with, for the header's live scores: each team's

@@ -50,13 +50,39 @@ before them left as it was (a planner without them runs as before). On top,
 each team runs one of the 30 NBA teams' systems of 2015-16: how much more or
 less than the league it runs each kind of action, and plays each ball-screen
 coverage, fitted so that over everybody's states pooled the planner runs that
-team's own mix. A system tilts what is chosen, not how it is played: screens
-nobody planned, the formation and the mover know no team, so on the floor
-teams differ less than NBA teams do. The same 8 games with everybody on the
-Nuggets' system and on the Warriors': 62 and 44 ball screens a hundred trips
-(the real teams 92 and 48), 74 and 82 screens off the ball (77 and 116), 67
-and 74 cuts (58 and 67). Tools and fits:
-`/mnt/project-files/threads/team-systems`.
+team's own mix. Tools and fits: `/mnt/project-files/threads/team-systems`.
+
+**A team's own way in the rest of it** (rows `.wt`, `sets.f`, `sets.p`,
+`sets.m`; `systems.ts`). The formation, the ball plan and the mover see a few
+numbers of the offense's beside the rest, every other weight as it was: where
+its five stand, who the ball goes to next, when and where, and how they move.
+The formation's and the ball plan's are fitted as the tilts were, so that over
+everybody's states pooled a team's five are laid, and its ball goes, as its own
+did (`team_tot.py`; against the half of the games left out, corr 0.8 to 0.9).
+Fitted to each state as it is they carry a tenth of that: an NBA team's men are
+on their way to its spots already as they cross half court, and ours start
+where any team's do. `SYS_LEAN` is how strongly each of it pulls, such that
+what is played differs from team to team as much as the NBA's. The same 221
+half-court plays with each of the 30 systems, how much they differ of how much
+the 30 teams do (without all this): ball screens 84% (49), screens off the ball
+106 (53), handoffs 86 (5), post-ups 86 (24), passes 95 (4); from the same
+starting spots, how far out the five stand 91 (3), how wide 61 (3), men on the
+wings 113 (8), in the corners 53 (9). What is left: as the half court begins
+ours all stand alike (the director's way up the floor knows no team), so the
+first 2 s differ less; drives 48 (21), as who drives is the game's. Tools and
+fits: `/mnt/project-files/threads/team-offense`.
+
+**A handoff called is the next pass** (`handoff.ts`; `byHand`, `notHands`,
+`handWhere` in `engine.ts`). The action planner said when the man with it hands
+it to the man the ball plan has it go to next, but where that man caught it was
+drawn before, knowing nothing of it: 41 in 100 called were ever hand to hand,
+and as many came about uncalled. Now, one called, the catch and where the
+passer is then are where an NBA handoff had them (631 games, by how far apart
+the two were and how long before), and the man coming for it goes to where the
+passer will be; none called, he catches it past an arm's length. (The shooter's
+never so far off his spot that he can't get to it in the time left.) Called
+ones handed over 42 -> 66 in 100, uncalled ones 19 -> 12 per 100 plays.
+`handoffs` 0 is without.
 
 **The coverage called, played** (`coverage.ts`, `covers` in `engine.ts`).
 Every ball screen and handoff on the man with the ball has a call: the plan's,

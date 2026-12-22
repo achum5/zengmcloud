@@ -93,7 +93,7 @@ import {
 } from "./clockLive.ts";
 import { createRoomClockCheck } from "./roomClock.ts";
 import { createLiveRows } from "./liveRows.ts";
-import { liveFacts } from "../../../common/liveFacts.ts";
+import { liveBox, liveFacts } from "../../../common/liveFacts.ts";
 import { gamesGoingIn } from "../../util/gamesGoingIn.ts";
 import {
 	readLocalLeagueId,
@@ -154,6 +154,7 @@ import {} from "../../../common/syncRetention.ts";
 import type { LiveBroadcastMeta } from "./types.ts";
 import type {
 	LiveGameGoingIn,
+	LiveBox,
 	LiveScore,
 	LiveSync3D,
 	MpLiveGame,
@@ -1920,6 +1921,8 @@ const liveRows = createLiveRows({
 	},
 });
 let liveRowsLid: number | undefined;
+// The games up there now, as last worked out.
+let liveGamesUp: readonly MpLiveGame[] = [];
 const withFacts = (game: MpLiveGame): MpLiveGame => {
 	const book = liveRows.book(game.gid);
 	return book && game.score
@@ -1966,6 +1969,7 @@ const pushLiveGames = () => {
 	if (local.leagueLoaded) {
 		liveRows.want(games.map(({ gid }) => gid));
 	}
+	liveGamesUp = games;
 	const mpLiveGames = games.map(withFacts);
 	const key = JSON.stringify(mpLiveGames);
 	if (key === lastLiveGamesPushed) {
@@ -1979,6 +1983,23 @@ const pushLiveGames = () => {
 	void toUI("updateLocal", [
 		goingInNew ? { mpLiveGames, mpLiveGamesGoingIn } : { mpLiveGames },
 	]);
+};
+
+// Whether the header has this game as being played live.
+export const isLiveGameUp = (gid: number) =>
+	liveGamesUp.some((game) => game.gid === gid);
+
+// The box score of one of them at this score, the one on the screen asking
+// (else the latest). Undefined: it isn't one, or kept no times.
+export const liveBoxAt = ({
+	gid,
+	score = liveGamesUp.find((game) => game.gid === gid)?.score,
+}: {
+	gid: number;
+	score?: LiveScore;
+}): LiveBox | undefined => {
+	const book = liveRows.book(gid);
+	return book && score ? liveBox(book, score) : undefined;
 };
 
 // The playoffs do not move on to the next day while a game is being played
