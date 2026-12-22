@@ -63,6 +63,16 @@
 	.lh-gc-card {
 		box-shadow: none;
 	}
+	// (Beside a page's games it's narrow: 100 and up clear of the tab.)
+	.rs-card-row {
+		grid-template-columns: 2.4rem minmax(0, 1fr) 2.2rem minmax(0, 1fr) 2.4rem;
+	}
+	.lh-gc-team {
+		padding: 0 0.45rem;
+	}
+	.lh-gc-score {
+		font-size: 1.35rem;
+	}
 }
 .rs-cover-more {
 	margin-top: 0.4rem;
@@ -70,6 +80,16 @@
 	font-size: 0.8rem;
 	font-weight: 700;
 	text-align: center;
+}
+
+// (Tonight's, its finals on the page right under it.)
+@include media-breakpoint-down(lg) {
+	.rs-cover-slim {
+		.rs-cover-finals,
+		.rs-cover-more {
+			display: none;
+		}
+	}
 }
 
 // The story's own buttons by its cross (the whole recap video, popped out).
@@ -276,6 +296,16 @@
 }
 .lh-gc-team.lost .rs-row-abbrev {
 	opacity: 0.62;
+}
+// (A game still to come: its records where the scores would be.)
+.rs-row-record {
+	font-size: 1rem;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.rs-card-row:has(.rs-row-record) {
+	grid-template-columns: 2.6rem minmax(0, 1fr) 5rem minmax(0, 1fr) 2.6rem;
 }
 .rs-finals-many {
 	gap: 0.25rem;

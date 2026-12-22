@@ -84,7 +84,7 @@ export type UpcomingCardActions = {
 	onSim: () => void;
 };
 
-const recordOf = (t: UpcomingCardTeam) =>
+export const recordOf = (t: UpcomingCardTeam) =>
 	t.playoffs
 		? `No. ${t.playoffs.seed}`
 		: t.won !== undefined && t.lost !== undefined

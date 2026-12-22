@@ -15,6 +15,7 @@ import {
 	recapGamesForDay,
 } from "./getDayGamesForRecap.ts";
 import { isCollegeGid } from "../../common/college.ts";
+import { isNoGameDay } from "../../common/specialGames.ts";
 import { siteLine } from "../../common/collegeSites.ts";
 import { tourneyGameLine } from "../../common/collegeTourneyNames.ts";
 import { collegeDaysShownAs } from "../core/collegeLevel/proDays.ts";
@@ -27,7 +28,8 @@ import { nationalTagsPlayed } from "../views/nationalBroadcast.ts";
 // A NIGHT'S RECAP, as its graphics need it: the night's games that have recap
 // plays (see core/game/saveRecapReels.ts), the night's biggest first - the
 // same order the day's written recap leads with (notability) - each with what
-// its GAME RECAP and FINAL cards show. A night still being played has none.
+// its GAME RECAP and FINAL cards show. A night still being played has its
+// games so far, and how many are left.
 
 export type RecapLeader = {
 	pid: number;
@@ -200,18 +202,17 @@ export type RecapNight = {
 	// The night, as its title says it: its date on a calendar schedule.
 	when: string;
 	games: RecapNightGame[];
+	// Its games still to be played, or still going.
+	left?: number;
 };
 
-// The days of this season still to be played, in all or in part: a night
-// with one or a few of its games simmed has no recap till it is over. (The
-// college level's nights are its own: collegeLevel/recapReels.ts.)
-const daysLeft = async (college = false): Promise<Set<number>> =>
-	new Set(
-		(college
-			? await idb.cache.collegeSchedule()
-			: await idb.cache.schedule.getAll()
-		).map((game) => game.day),
-	);
+// This season's games still to be played. (The college level's are its own:
+// collegeLevel/recapReels.ts.)
+const gamesLeft = async (college = false) =>
+	(college
+		? await idb.cache.collegeSchedule()
+		: await idb.cache.schedule.getAll()
+	).filter((game) => !isNoGameDay(game.homeTid, game.awayTid));
 
 // A college game's place on a night: its Top 25 sides ahead of a game of
 // the same size otherwise (No. 1 most), and a ranked school beaten by one
@@ -256,15 +257,20 @@ export const nightlyRecap = async ({
 	if (__SPORT !== "basketball") {
 		return { when, games: [] };
 	}
-	if (season === g.get("season")) {
-		const left = await daysLeft(college);
-		if (nights.some((night) => left.has(night))) {
-			return { when, games: [] };
-		}
-	}
 	// (Not a game still being played live: no highlights till its final.)
-	const hidden =
-		season === g.get("season") ? (await getLiveGate()).hidden : undefined;
+	const gate = season === g.get("season") ? await getLiveGate() : undefined;
+	const hidden = gate?.hidden;
+	const heldBack = [...(gate?.games.values() ?? [])];
+	let left = 0;
+	if (gate) {
+		const onNight = (day: number | undefined) =>
+			day !== undefined && nights.includes(day);
+		left =
+			(await gamesLeft(college)).filter((game) => onNight(game.day)).length +
+			heldBack.filter(
+				(game) => isCollegeGid(game.gid) === college && onNight(game.day),
+			).length;
+	}
 	const reels = new Map(
 		(await idb.cache.recapReels.getAll())
 			.filter(
@@ -299,7 +305,7 @@ export const nightlyRecap = async ({
 				headlines.set(Number(gid), head);
 			}
 		} else {
-			recapGames = await recapGamesForDay({ season, day });
+			recapGames = await recapGamesForDay({ season, day, heldBack });
 			for (const game of recapGames) {
 				if (!game.allStar) {
 					headlines.set(
@@ -417,14 +423,17 @@ export const nightlyRecap = async ({
 	return {
 		when: date === undefined ? when : formatGameDate(date, "long"),
 		games: out,
+		...(left > 0 ? { left } : {}),
 	};
 };
 
-// The nights that have a recap, newest first.
+// The nights that have a recap and are over, newest first.
 export const recapNights = async (): Promise<
 	{ season: number; day: number }[]
 > => {
-	const left = await daysLeft();
+	const left = new Set(
+		(await idb.cache.schedule.getAll()).map((game) => game.day),
+	);
 	const seen = new Map<string, { season: number; day: number }>();
 	for (const row of await idb.cache.recapReels.getAll()) {
 		// (The pros' nights: a college one isn't the pro dashboard's.)

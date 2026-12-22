@@ -23,6 +23,10 @@ import { PictureSpace } from "../pictureControls.tsx";
 import { bannerColors } from "../TeamBanner.tsx";
 import { colorwayVars, RankTag, Side } from "../LeagueHub/GameCard.tsx";
 import { spreadLine } from "../LeagueHub/spreadLine.ts";
+import { recordOf, type UpcomingCardGame } from "../LeagueHub/UpcomingCard.tsx";
+import { useHubTeam } from "../LeagueHub/hubTeams.ts";
+import { useColorsOf } from "../LeagueHub/FrontPage.tsx";
+import { formatTip } from "../../../common/tipTimes.ts";
 import { NationalTag } from "../NationalTag.tsx";
 import { StoryFace, StoryPlayer, type StorySlide } from "../StoryPlayer.tsx";
 import type {
@@ -622,6 +626,12 @@ const GameSlide = ({
 	);
 };
 
+// "9 games" - "4 of 9 games" while it's still being played.
+const gamesText = ({ games, left = 0 }: RecapNight) => {
+	const n = games.length + left;
+	return `${left > 0 ? `${games.length} of ` : ""}${n} ${n === 1 ? "game" : "games"}`;
+};
+
 // The night and every final of it. (The court's code fetched and readied
 // while the cover is up, and the first game's play staged.)
 const Cover = ({ night, feeds }: { night: RecapNight; feeds: Feeds }) => {
@@ -637,9 +647,7 @@ const Cover = ({ night, feeds }: { night: RecapNight; feeds: Feeds }) => {
 	return (
 		<>
 			<Head kicker="Nightly Recap" title={night.when} />
-			<div className="rs-sub">
-				{n} {n === 1 ? "game" : "games"}
-			</div>
+			<div className="rs-sub">{gamesText(night)}</div>
 			<div className={clsx("rs-finals", { "rs-finals-many": n > 7 })}>
 				{night.games.map((game) => (
 					<FinalCard key={game.gid} game={game} row />
@@ -650,10 +658,66 @@ const Cover = ({ night, feeds }: { night: RecapNight; feeds: Feeds }) => {
 	);
 };
 
+// A game still to come, on the same slim row: each side's record where its
+// score would be, when it tips over the seam.
+const ToComeRow = ({ game }: { game: UpcomingCardGame }) => {
+	const teamOf = useHubTeam();
+	const colorsOf = useColorsOf();
+	const [home, away] = game.teams;
+	const words = (t: typeof home, side: "away" | "home") => (
+		<div
+			className={clsx(
+				"lh-gc-team",
+				side === "home" ? "lh-gc-team-home" : "lh-gc-team-away",
+			)}
+		>
+			<div className="lh-gc-scoreline rs-row-line">
+				<div className="rs-row-abbrev">
+					<RankTag rank={t.rank} seed={t.seed} />
+					{teamOf(t.tid)?.abbrev}
+				</div>
+				<div className="rs-row-record">{recordOf(t)}</div>
+			</div>
+		</div>
+	);
+	const line = spreadLine(
+		game.spread,
+		teamOf(home.tid)?.abbrev ?? "",
+		teamOf(away.tid)?.abbrev ?? "",
+	);
+	return (
+		<div
+			className="lh-gc-card rs-card-row"
+			style={colorwayVars(colorsOf(away.tid), colorsOf(home.tid))}
+		>
+			<Side
+				t={away}
+				side="away"
+				colors={colorsOf(away.tid)}
+				logo={teamOf(away.tid)?.imgURL}
+			/>
+			{words(away, "away")}
+			<div className="lh-gc-mid">
+				<div className="lh-gc-final">
+					{game.tip !== undefined ? formatTip(game.tip) : (line ?? "at")}
+				</div>
+			</div>
+			{words(home, "home")}
+			<Side
+				t={home}
+				side="home"
+				colors={colorsOf(home.tid)}
+				logo={teamOf(home.tid)?.imgURL}
+			/>
+		</div>
+	);
+};
+
 const buildSlides = (
 	night: RecapNight,
 	feeds: Feeds,
 	season: number,
+	toCome: UpcomingCardGame[],
 	onClose: () => void,
 ): StorySlide[] => {
 	const slides: StorySlide[] = [
@@ -704,6 +768,26 @@ const buildSlides = (
 		});
 	}
 
+	if (toCome.length > 0) {
+		slides.push({
+			key: "toCome",
+			body: (
+				<>
+					<Head kicker={night.when} title="Still to come" />
+					<div
+						className={clsx("rs-finals", {
+							"rs-finals-many": toCome.length > 7,
+						})}
+					>
+						{toCome.map((game) => (
+							<ToComeRow key={game.gid} game={game} />
+						))}
+					</div>
+				</>
+			),
+		});
+	}
+
 	slides.push({
 		key: "end",
 		body: (
@@ -730,16 +814,19 @@ const buildSlides = (
 const COVER_GAMES = 4;
 export const StoryCover = ({
 	night,
+	slim = false,
 	onOpen,
 }: {
 	night: RecapNight;
+	// Its head alone on a phone, its finals on the page right under it.
+	slim?: boolean;
 	onOpen: () => void;
 }) => {
 	const n = night.games.length;
 	const panels = night.games.slice(0, 3).map(winnerOf);
 	const more = n - COVER_GAMES;
 	return (
-		<div className="rs-cover">
+		<div className={clsx("rs-cover", { "rs-cover-slim": slim })}>
 			<button
 				type="button"
 				className="rs-cover-open"
@@ -774,7 +861,7 @@ export const StoryCover = ({
 					<div className="rs-cover-when">{night.when}</div>
 				</div>
 				<div className="rs-cover-go">
-					{n} {n === 1 ? "game" : "games"}
+					{gamesText(night)}
 					<svg viewBox="0 0 16 16" aria-hidden>
 						<path
 							d="M6 3l5 5-5 5"
@@ -823,12 +910,18 @@ const RecapStory = ({
 	season,
 	day,
 	college = false,
+	startGid,
+	toCome,
 	onFull,
 	onClose,
 }: {
 	season: number;
 	day: number;
 	college?: boolean;
+	// Opened on this game's slide.
+	startGid?: number;
+	// The night's games still to come.
+	toCome?: UpcomingCardGame[];
 	// To the whole recap video, the story closed.
 	onFull?: () => void;
 	onClose: () => void;
@@ -861,12 +954,14 @@ const RecapStory = ({
 	// eslint-disable-next-line react-hooks/exhaustive-deps
 	const feeds = useMemo((): Feeds => new Map(), [season, day, college]);
 
+	// (As they stood when it opened: its slides don't move under a reader.)
+	const [stillToCome] = useState(toCome ?? []);
 	const slides = useMemo(
 		() =>
 			night && night.games.length > 0
-				? buildSlides(night, feeds, season, onClose)
+				? buildSlides(night, feeds, season, stillToCome, onClose)
 				: [],
-		[night, feeds, season, onClose],
+		[night, feeds, season, stillToCome, onClose],
 	);
 
 	return (
@@ -874,6 +969,7 @@ const RecapStory = ({
 			title={night?.when ? `Nightly Recap · ${night.when}` : "Nightly Recap"}
 			slides={slides}
 			loading={night === null}
+			startAt={startGid === undefined ? undefined : `game${startGid}`}
 			empty="No games to recap."
 			className="rs-story"
 			dark

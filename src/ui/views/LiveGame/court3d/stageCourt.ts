@@ -156,6 +156,11 @@ const staged = makeStagerPool<StageInput, Staged>(
 				);
 			},
 		},
+		turned: (n, ms) => {
+			logLine(
+				`staging: ${n} part${n === 1 ? "" : "s"} laid out in ${(ms / 1000).toFixed(1)} s, played out by a fresh builder now`,
+			);
+		},
 		// (Not between two parts of a game staged side by side: see
 		// partsToCome. Short of memory, whatever is coming.)
 		coming: () => !memoryShort() && (gamesComing.size > 0 || partsToCome()),
@@ -188,7 +193,9 @@ const staged = makeStagerPool<StageInput, Staged>(
 					? "staging: put off till the page's own start is over"
 					: why === "playing"
 						? "staging: a game staged for later put off while the picture plays"
-						: "staging: two builders put down, memory short - its part by one on its own",
+						: why === "now"
+							? "staging: a game no longer watched put off for what is wanted now"
+							: "staging: two builders put down, memory short - its part by one on its own",
 			);
 		},
 		held: (n) => {
@@ -855,6 +862,12 @@ const run = async (
 	logLine(
 		`staging game ${full.gid ?? "?"}: ${parts.length} part${parts.length === 1 ? "" : "s"}${only ? ` of ${all.length}` : ""}, ${full.events.length} lines${onPage ? ", on the page" : ""}${pairedHere() ? ", each part shared by two builders" : ""}${step ? "" : ", not stepped"}${full.possession ? "" : ", old sim"}`,
 	);
+	// BESIDE A PICTURE, on a phone, there is room for one builder, and it does
+	// a kind of the work at a time: a good many parts laid out, then a fresh
+	// one plays them out (see stager.ts's TURN_FIRST) - so each is asked for as
+	// soon as the director is told, however many are.
+	const inTurn = () =>
+		paced && coarseHere() && buildingFirst === 0 && st.watching.size > 0;
 	// A part staged (`n`: which, for the log) - and its strides, once they
 	// are in.
 	// (`k`, a game's part: put down if the page jumps past it - see nextPart.)
@@ -956,6 +969,7 @@ const run = async (
 								sideBySide();
 							}
 						},
+				inTurn(),
 			);
 		};
 		let tl: Staged | undefined;
@@ -1114,8 +1128,9 @@ const run = async (
 			!part ||
 			early.has(k) ||
 			(st.goOn?.next !== part.from && !startsPeriod(full.events, part.from)) ||
-			staged.busy() >= staged.most() ||
-			(staged.most() <= 2 && !sideBySideNow()) ||
+			(!inTurn() &&
+				(staged.busy() >= staged.most() ||
+					(staged.most() <= 2 && !sideBySideNow()))) ||
 			passedBy(st, k) ||
 			k > wantsOf(st).through
 		) {

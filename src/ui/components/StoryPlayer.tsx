@@ -78,6 +78,7 @@ export const StoryPlayer = ({
 	slides,
 	loading = false,
 	empty,
+	startAt,
 	className,
 	dark = false,
 	actions,
@@ -96,10 +97,19 @@ export const StoryPlayer = ({
 	loading?: boolean;
 	// Said when there turned out to be none.
 	empty: string;
+	// The slide (by key) it opens on: its first unless said.
+	startAt?: string;
 	onClose: () => void;
 }) => {
-	const [index, setIndex] = useState(0);
 	const count = slides.length;
+	// (Unturned yet, on the slide it opens on - known once its slides are in.)
+	const [turned, setIndex] = useState<number | undefined>();
+	const index =
+		turned ??
+		Math.max(
+			0,
+			slides.findIndex((s) => s.key === startAt),
+		);
 
 	const go = useCallback(
 		(step: number) => {

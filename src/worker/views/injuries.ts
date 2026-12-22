@@ -10,19 +10,8 @@ import {
 import { DEFAULT_PLAY_THROUGH_INJURIES } from "../../common/constants.ts";
 import addFirstNameShort from "../util/addFirstNameShort.ts";
 import { idb } from "../db/index.ts";
-import {
-	getActualPlayThroughInjuries,
-	getPlayThroughLimits,
-} from "../core/game/loadTeams.ts";
-import {
-	getInjuryClock,
-	playThroughDays,
-	playThroughRate,
-} from "../core/game/classicDays.ts";
-import {
-	playingThroughInjury,
-	type PlayThroughDays,
-} from "../../common/playThroughInjuriesFactor.ts";
+import { whoPlaysThrough } from "../core/game/whoSits.ts";
+import { playingThroughInjury } from "../../common/playThroughInjuriesFactor.ts";
 import { actualPhase } from "../util/actualPhase.ts";
 import { bySport } from "../../common/sportFunctions.ts";
 import {
@@ -151,44 +140,16 @@ export default defineView({
 					).playingThrough;
 				}
 			} else if (inputs.season === "current") {
-				const teams = await idb.cache.teams.getAll();
-				const playoffs = actualPhase() === PHASE.PLAYOFFS;
-				const index = playoffs ? 1 : 0;
-				const injuryClock = await getInjuryClock();
-				const rate = injuryClock
-					? playThroughRate(playoffs, injuryClock.clock)
-					: undefined;
-				const settings = new Map<
-					number,
-					{
-						cutoff: number;
-						byDays: PlayThroughDays | undefined;
-						limits: ReadonlyMap<number, number> | undefined;
-					}
-				>();
-				for (const t of teams) {
-					if (t.disabled) {
-						continue;
-					}
-
-					settings.set(t.tid, {
-						cutoff: getActualPlayThroughInjuries(t)[index],
-						// On the NBA calendar, the user's setting in days.
-						byDays: playThroughDays(t, playoffs, rate),
-						// A CPU team's own call for each hurt player (smart CPU).
-						limits: getPlayThroughLimits(t, playoffs),
-					});
-				}
-
+				const playsThrough = await whoPlaysThrough(
+					await idb.cache.teams.getAll(),
+					actualPhase() === PHASE.PLAYOFFS,
+				);
 				for (const injury of injuries) {
-					const setting = settings.get(injury.tid);
 					if (
-						setting &&
-						playingThroughInjury(
-							{ gamesRemaining: injury.games, daysRemaining: injury.days },
-							setting.limits?.get(injury.pid) ?? setting.cutoff,
-							setting.byDays,
-						).playingThrough
+						playsThrough(injury.tid, injury.pid, {
+							gamesRemaining: injury.games,
+							daysRemaining: injury.days,
+						})
 					) {
 						injury.playingThrough = true;
 					}

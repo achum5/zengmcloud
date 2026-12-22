@@ -3,11 +3,13 @@ import type {
 	RecapGame,
 	RecapPlayer,
 } from "../util/getDayGamesForRecap.ts";
-import type { GamesOut } from "../../common/types.ts";
+import type { GamesOut, LiveShown } from "../../common/types.ts";
 import { gameHeadline, namedIn } from "../util/recapDay.ts";
 import { careerHighOf } from "../util/recapPeople.ts";
 import { rngFromSeed } from "../util/recapText.ts";
 import { idb } from "../db/index.ts";
+import { getLiveShown } from "../util/liveGameShown.ts";
+import { whoPlaysThrough } from "../core/game/whoSits.ts";
 import { g } from "../util/index.ts";
 import { awardRacesNow } from "../core/awards/awardRacePulses.ts";
 import { formatEventText } from "../util/formatEventText.ts";
@@ -87,7 +89,7 @@ const bestOf = (game: RecapGame, pids: Set<number>) => {
 	}
 	return best;
 };
-const NUM_INJURIES = 6;
+export const NUM_INJURIES = 6;
 
 export const buildHub = ({
 	games,
@@ -159,8 +161,47 @@ export const buildHub = ({
 	};
 };
 
+// Who sits out these teams' games tonight, the best players first: hurt, and
+// not playing through it - as it stands on screen (liveGameShown.ts).
+export const outGoingIn = async (
+	tids: number[],
+	playoffs: boolean,
+): Promise<HubInjury[]> => {
+	const teams = new Set(tids);
+	const playsThrough = await whoPlaysThrough(
+		(await idb.cache.teams.getAll()).filter((t) => teams.has(t.tid)),
+		playoffs,
+	);
+	const liveShown = await getLiveShown();
+	const out: (HubInjury & { value: number })[] = [];
+	for (const tid of teams) {
+		const roster = await idb.cache.players.indexGetAll("playersByTid", tid);
+		for (const p of roster) {
+			const { injury } = liveShown ? liveShown.player(p) : p;
+			if (injury.gamesRemaining > 0 && !playsThrough(tid, p.pid, injury)) {
+				out.push({
+					pid: p.pid,
+					name: `${p.firstName} ${p.lastName}`,
+					tid,
+					type: injury.type,
+					gamesRemaining: injury.gamesRemaining,
+					...(injury.daysRemaining !== undefined
+						? { daysRemaining: injury.daysRemaining }
+						: {}),
+					...(injury.gamesOut ? { gamesOut: injury.gamesOut } : {}),
+					value: p.valueFuzz,
+				});
+			}
+		}
+	}
+	return out
+		.sort((a, b) => b.value - a.value)
+		.slice(0, NUM_INJURIES)
+		.map(({ value, ...injury }) => injury);
+};
+
 // ---------------------------------------------------------------- FRONT PAGE
-// The night as a front page: its top stories, each with its game's score and
+// The night as a front page (tonight's too, as far as it has gone): its top stories, each with its game's score and
 // its man, the season's races with how they moved, and what happened off
 // the floor. The stories are the night recap's own (recapDay's
 // Story, ranked by its weight), so the page and the prose agree.
@@ -383,6 +424,7 @@ const raceOf = async (
 	season: number,
 	day: number,
 	standings: RecapDayStandings | undefined,
+	hidden: ReadonlySet<number> | undefined,
 ): Promise<HubRace | undefined> => {
 	if (!standings) {
 		return undefined;
@@ -394,6 +436,7 @@ const raceOf = async (
 				x.season === season &&
 				x.day !== undefined &&
 				x.day <= day &&
+				!hidden?.has(x.gid) &&
 				x.teams.every((t: any) => t.tid >= 0 && t.tid < numTeams),
 		)
 		.sort((a, b) => a.day - b.day);
@@ -487,8 +530,18 @@ export const buildFront = async ({
 	collegeGames,
 	standings,
 	watchPids,
+	through = day,
+	hidden,
+	liveShown,
 }: {
 	games: RecapGame[];
+	// The last night the season's races take in: the night before, tonight's
+	// games all still to come.
+	through?: number;
+	// Games still being played live on this screen, and everything without
+	// them (see liveGameGate.ts, liveGameShown.ts).
+	hidden?: ReadonlySet<number>;
+	liveShown?: LiveShown;
 	// Watch List only: each story's man is the game's best flagged player.
 	watchPids?: Set<number>;
 	season: number;
@@ -589,13 +642,13 @@ export const buildFront = async ({
 	if (!college) {
 		// (Through tonight: see core/awards/awardRacePulses.ts.)
 		const kept = (g.get("awardRacePulses") ?? [])
-			.filter((p) => p.season === season && p.day <= day)
+			.filter((p) => p.season === season && p.day <= through)
 			.sort((a, b) => a.day - b.day);
 		// (A week before, or the oldest kept before tonight.)
 		const weekAgo =
-			kept.filter((p) => p.day <= day - 7).at(-1) ??
-			kept.find((p) => p.day < day);
-		for (const l of await awardRacesNow(season)) {
+			kept.filter((p) => p.day <= through - 7).at(-1) ??
+			kept.find((p) => p.day < through);
+		for (const l of await awardRacesNow(season, liveShown)) {
 			const before = weekAgo?.races[l.key];
 			const shown = l.rows
 				.slice(0, LADDER_ROWS)
@@ -667,7 +720,9 @@ export const buildFront = async ({
 		}
 	}
 
-	const race = college ? undefined : await raceOf(season, day, standings);
+	const race = college
+		? undefined
+		: await raceOf(season, through, standings, hidden);
 
 	return {
 		stories: top,

@@ -490,14 +490,28 @@ export const SeriesTag = ({
 		<div className="lh-gc-series">{text}</div>
 	);
 
+export const StoryIcon = () => (
+	<svg viewBox="0 0 12 10" aria-hidden="true">
+		<path
+			d="M1 2v6M3 1.2v7.6M5 0.6h5.4a.6.6 0 0 1 .6.6v7.6a.6.6 0 0 1-.6.6H5z"
+			fill="currentColor"
+			stroke="currentColor"
+			strokeWidth="0.9"
+		/>
+	</svg>
+);
+
 export const GameCard = ({
 	game,
 	children,
+	onStory,
 	seriesLink = true,
 }: {
 	game: GameCardGame;
 	// The recap line, under the card.
 	children?: ReactNode;
+	// To its story, in its night's recap, where it has one.
+	onStory?: () => void;
 	// (Not on the series' own page.)
 	seriesLink?: boolean;
 }) => {
@@ -537,6 +551,7 @@ export const GameCard = ({
 						className={clsx(
 							"lh-gc-card",
 							"lh-gc-played",
+							onStory && "lh-gc-has-acts",
 							series && "lh-gc-has-series",
 							game.tourney && "lh-gc-has-tourney",
 						)}
@@ -595,6 +610,15 @@ export const GameCard = ({
 							colors={homeColors}
 							logo={homeBrand.logo}
 						/>
+						{/* Its story, on a tab hung from the foot over the seam. */}
+						{onStory ? (
+							<div className="lh-gc-acts">
+								<button type="button" onClick={onStory}>
+									<StoryIcon />
+									Story
+								</button>
+							</div>
+						) : null}
 					</div>
 					<PhonePlayers
 						away={topGameScore(away.players)}
