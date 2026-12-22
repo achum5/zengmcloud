@@ -31,7 +31,7 @@ import {
 	lettersWide,
 	luminance,
 } from "./boardArt.ts";
-import { type BoardsOf, paintStrip } from "./boardScreens.ts";
+import { type BoardsOf, paintRibbon, paintStrip } from "./boardScreens.ts";
 import { type Person, type Who, whoOf } from "./courtsidePeople.ts";
 import { FAN_SHOES, fanHair } from "./fanPictures.ts";
 import { paintedAgain } from "./letGo.ts";
@@ -2498,7 +2498,11 @@ export const paintBoards = (
 			strip(LED_WALL, screen, into);
 		}, true),
 		ribbon: whenShown((screen, into) => {
-			strip(RIBBON, screen, into);
+			const { w, h } = RIBBON;
+			into.width = w;
+			into.height = h;
+			const score = (w * RIBBON_SCORE_FT) / (X1 - X0);
+			paintRibbon(pen2d(into)!, w, h, screen, of, score);
 		}, true),
 	};
 };

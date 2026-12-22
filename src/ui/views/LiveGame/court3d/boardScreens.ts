@@ -155,3 +155,29 @@ export const paintStrip = (
 		}
 	}
 };
+
+// THE RIBBON: laid out either side of the score along the middle of it, and
+// under it - `score` of its length - so the score never covers half a word.
+export const paintRibbon = (
+	ctx: PicPen,
+	w: number,
+	h: number,
+	screen: BoardScreen,
+	of: BoardsOf,
+	score: number,
+) => {
+	const side = (w - score) / 2;
+	for (const [x, wide] of [
+		[0, side],
+		[side, score],
+		[side + score, side],
+	] as const) {
+		ctx.save();
+		ctx.beginPath();
+		ctx.rect(x, 0, wide, h);
+		ctx.clip();
+		ctx.translate(x, 0);
+		paintStrip(ctx, wide, h, screen, of);
+		ctx.restore();
+	}
+};

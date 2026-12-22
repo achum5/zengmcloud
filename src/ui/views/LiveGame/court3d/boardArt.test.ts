@@ -8,7 +8,7 @@ import {
 	onBlack,
 	type Piece,
 } from "./boardArt.ts";
-import { paintStrip } from "./boardScreens.ts";
+import { paintRibbon, paintStrip } from "./boardScreens.ts";
 import type { PicCanvas } from "./canvases.ts";
 
 type Put = { what: string; x: number; w: number };
@@ -34,20 +34,30 @@ const recorder = () => {
 		text.length *
 		Number(/([\d.]+)px/.exec(String(state.font))?.[1] ?? 10) *
 		0.6;
+	// (Where it has been moved to.)
+	let at = 0;
+	const kept: number[] = [];
 	const own: Record<string, unknown> = {
 		measureText: (text: string) => ({ width: wide(text) }),
 		fillText: (text: string, x: number) => {
 			const w = wide(text);
 			put.push({
 				what: text,
-				x: state.textAlign === "center" ? x - w / 2 : x,
+				x: at + (state.textAlign === "center" ? x - w / 2 : x),
 				w,
 			});
 		},
 		drawImage: (_: unknown, x: number, _y: number, w: number) => {
-			put.push({ what: "logo", x, w });
+			put.push({ what: "logo", x: at + x, w });
 		},
 		createLinearGradient: () => ({ addColorStop: () => {} }),
+	};
+	own.save = () => kept.push(at);
+	own.restore = () => {
+		at = kept.pop() ?? 0;
+	};
+	own.translate = (x: number) => {
+		at += x;
 	};
 	const ctx = new Proxy(state, {
 		get: (target, key: string) => own[key] ?? target[key] ?? (() => {}),
@@ -136,6 +146,21 @@ describe("what the boards show", () => {
 			}
 		});
 	}
+
+	test("the ribbon's score over none of its words by halves", () => {
+		for (const screen of screens) {
+			const { ctx, put } = recorder();
+			paintRibbon(ctx, 1392, 22, screen, { home, logo, ads }, 352);
+			for (const p of put) {
+				for (const edge of [520, 872]) {
+					assert.isFalse(
+						p.x < edge - 0.01 && p.x + p.w > edge + 0.01,
+						`${screen}: ${p.what}`,
+					);
+				}
+			}
+		}
+	});
 
 	test("a neutral floor's boards show the event, whatever the cue", () => {
 		const said = (screen: BoardScreen) => {
