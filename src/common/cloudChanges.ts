@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1734,
+		date: "2026-12-22",
+		text: "The 3D hotel lobby and practice gym look like the real places. The lobby has wood walls, a polished striped floor, brass elevators, a front desk and loaded bell carts. The gym has a weight room and offices behind glass, baskets along the walls, and real folding chairs and coolers.",
+	},
+	{
 		n: 1733,
 		date: "2026-12-22",
 		text: "Press and hold a live score at the top of the page (or hover over it on a computer) for that game's box score so far: the score by quarter, shooting, turnovers and rebounding, and each team's best players, updating as the game goes on. A tap still opens the game.",
