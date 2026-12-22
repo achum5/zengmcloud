@@ -3933,6 +3933,12 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 			const m = moves[i]!;
 			const prev = moves[i - 1];
 			const carry = runningCatch(tr, prev, m);
+			// Matching the catch speed can change either side of the catch
+			// even when the clock stays fixed. Check only changed strides.
+			if (carry && prev && prev.v1 !== carry &&
+				!driveStrideClear(tracks, tr, { ...prev, v1: carry })) {
+				continue;
+			}
 			if (
 				m.anim !== "dribble" ||
 				// Staged ramps already integrate their endpoint speeds over time.
@@ -4125,7 +4131,8 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 						const original = moveShape(m, distance);
 						const stride = runShape(distance, (m.t1 - m.t0) / 1000, carry, m.v1);
 						if (stride.v0 === carry && stride.v1 === (m.v1 ?? 0) &&
-							stride.vc <= original.vc) {
+							stride.vc <= original.vc &&
+							(m.v0 === carry || driveStrideClear(tracks, tr, { ...m, v0: carry }))) {
 							prev.v1 = carry;
 							m.v0 = carry;
 							n++;
@@ -4165,13 +4172,16 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				i = j;
 				continue;
 			}
-			if (delayStart && legs.some((leg, q) => !driveStrideClear(tracks, tr, {
-				...leg,
-				t0: starts[q]!,
-				t1: ends[q]!,
-				v0: q > 0 && speeds[q]! > 0 ? speeds[q] : leg.v0,
-				v1: q + 1 < legs.length && speeds[q + 1]! > 0 ? speeds[q + 1] : leg.v1,
-			}))) {
+			if (legs.some((leg, q) => {
+				const t0 = starts[q]!;
+				const t1 = ends[q]!;
+				const v0 = speeds[q] || leg.v0;
+				const v1 = q + 1 < legs.length && speeds[q + 1] ? speeds[q + 1] : leg.v1;
+				if (t0 === leg.t0 && t1 === leg.t1 && v0 === leg.v0 && v1 === leg.v1) {
+					return false;
+				}
+				return !driveStrideClear(tracks, tr, { ...leg, t0, t1, v0, v1 });
+			})) {
 				i = j;
 				continue;
 			}

@@ -4094,3 +4094,26 @@ test("drive bursts respect when a defender crosses the lane after launch", () =>
 		assert.strictEqual(changes, start === 0 ? 1 : 0);
 	}
 });
+
+test("a running catch cannot carry the handler into a retreating defender", () => {
+	for (const gap of [1.6, 4]) {
+		const attack: Move = { ...run(1000, 3400, 32, 22), anim: "dribble", v1: 5.7 };
+		const handler = track([
+			{ ...run(0, 1000, 36, 32), v1: 5.7 }, attack,
+		], [act(800, 1000, "catch")]);
+		const defender = track([{
+			...run(1000, 3400, 32 - gap, 22 - gap), anim: "shuffle", v1: 5.7,
+		}]);
+		defender.team = 1;
+		defender.pid = 2;
+		const before = structuredClone(handler.moves);
+		const distance = () => spotAt(handler, 1400).x - spotAt(defender, 1400).x;
+		assert.closeTo(distance(), gap, 1e-6);
+		const changes = throughDrives(new Map([[1, handler], [2, defender]]));
+		assert.isAbove(distance(), 1.5);
+		if (gap === 1.6) {
+			assert.deepEqual(handler.moves, before);
+		}
+		assert.strictEqual(changes, gap === 4 ? 1 : 0);
+	}
+});
