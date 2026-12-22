@@ -474,6 +474,9 @@ float meshPaint(int k, vec3 P, vec3 T, float arm, vec4 face) {
 	staffA = uOpt.z;
 	staffB = uOpt.w;
 	kitCloth = staff == 0 && uOpt.w > 0.5;
+	kitIn = garb < 0 && (
+		k == ${TORSO_K} || k == ${NECK_K} || k == ${UPPER_R_K} || k == ${UPPER_L_K}
+	) ? face.z * 0.01 : 9.0;
 #ifdef AS_CUT
 	asCut = garb == ${GARB.jersey} || garb == ${GARB.shorts};
 #endif

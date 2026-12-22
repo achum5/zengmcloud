@@ -2060,6 +2060,15 @@ const LOWER_BUILD = 0.65;
 // (Nor his hips and thighs quite: his weight is in his chest and shoulders
 // first.)
 const HIP_BUILD = 0.8;
+// HIS MUSCLES AS THEY PULL. One that shortens gets as much thicker: his upper
+// arm folded is 5 to 10% bigger round than hanging straight, his calf's
+// muscles 5 to 7 mm thicker as they have his heel up (Maganaris et al. 1998).
+// How thick each is, of how he was made: loose, his elbow straight, his foot
+// square to his shin; and all of it pulled in, his elbow folded, his toes
+// pointed.
+const SWELLS = { arm: [0.97, 1.05], calf: [0.99, 1.03] } as const;
+const swell = ([loose, pulled]: readonly [number, number], x: number) =>
+	loose + (pulled - loose) * smoothStep([0, 1], x);
 // HIS NECK, UNDER HIS HEAD AND WITH IT: the pieces that hold the skin of it,
 // from his shoulders up to the round of his skull, as his neck's own bones
 // have them (see neck.ts) - the rest of him as he was (see gpu/men.ts
@@ -2203,7 +2212,9 @@ export const poseBones = (
 		const f2 = swungFrom(p2.fr, r1, on, r2, l.mid, l.end);
 		p1.ax = apart(l.mid, l.root) / (BONE_REST[n1 + s]! * H);
 		p2.ax = apart(l.end, l.mid) / (BONE_REST[n2 + s]! * H);
-		p1.rad = rads[0];
+		const upperRad =
+			rads[0] * (n3 ? 1 : swell(SWELLS.arm, (1 - dot(f1.a, f2.a)) / 1.4));
+		p1.rad = upperRad;
 		p2.rad = rads[1];
 		if (n3) {
 			const r3 = REST[n3 + s]!;
@@ -2213,6 +2224,7 @@ export const poseBones = (
 			const foot = swungFrom(p3.fr, r2, f2, r3, l.end, l.tip ?? l.end);
 			p3.ax = 1;
 			p3.rad = rads[2];
+			p2.rad *= swell(SWELLS.calf, dot(f2.a, foot.a) / 0.8);
 			const toesUp = l.toes ?? 0;
 			if (toesUp) {
 				// (The skeleton's to the end of his toes: his foot goes under it.)
@@ -2276,7 +2288,7 @@ export const poseBones = (
 			copyV(pu.fr.h, f1.h);
 			turnedInto(pu.fr, on, turn);
 			pu.ax = p1.ax;
-			pu.rad = rads[0];
+			pu.rad = upperRad;
 			swungFrom(f2, r1, pu.fr, r2, l.mid, l.end);
 			if (!hands) {
 				const tip = l.tip ?? kept.to;
@@ -2311,7 +2323,7 @@ export const poseBones = (
 				),
 			);
 			sh.ax = (1 + p1.ax) / 2;
-			sh.rad = (chestG + rads[0]) / 2;
+			sh.rad = (chestG + upperRad) / 2;
 		}
 	};
 	// Accentuate the taper above knees and elbows for stronger builds.

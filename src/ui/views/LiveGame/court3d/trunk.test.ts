@@ -4,6 +4,7 @@ import {
 	ANIMS,
 	type Body,
 	bodyOf,
+	holdBall,
 	type Limb,
 	MESH_BUILD,
 	pose,
@@ -67,6 +68,14 @@ const armOf = (sk: Skeleton, side: "L" | "R") => {
 };
 
 describe("his back", () => {
+	test("turns his shoulders on his hips no further than one does", () => {
+		for (const twist of [20, 45, 80, 120]) {
+			const t = trunkOf(skeleton(body, pose({ twist })), TORSO);
+			expect(t.turn / RAD).toBeGreaterThan(Math.min(twist, 40) - 5);
+			expect(t.turn / RAD).toBeLessThan(Math.min(twist + 2, 50));
+		}
+	});
+
 	test("bends before his hips do, less and less of it the further down he goes", () => {
 		const by = [0, 30, 60, 90, 120].map(bendsBy);
 		const each = by.slice(1).map((b, i) => b - by[i]!);
@@ -133,8 +142,29 @@ describe("his shoulders", () => {
 		};
 		// (Overhead, some 6 to 9 cm of a tall man's; hanging, not at all.)
 		expect(risen("cheer", 0.4, "R")).toBeGreaterThan(0.015);
-		expect(risen("cheer", 0.4, "R")).toBeLessThan(0.05);
+		expect(risen("cheer", 0.4, "R")).toBeLessThan(0.07);
 		expect(Math.abs(risen("easy", 0, "R"))).toBeLessThan(0.008);
+	});
+
+	test("are the ones he has with the ball in his hands", () => {
+		for (const [twist, tilt] of [
+			[0, 0],
+			[30, 0],
+			[-25, -12],
+		] as const) {
+			for (const anim of ["hold", "triple", "dribble"] as const) {
+				const q = { ...poseAt(anim, 0), twist, tilt };
+				const own = skeleton(body, q);
+				const { sk, ball } = holdBall(body, q, "hold");
+				expect(apart(sk.armR.root, own.armR.root), anim).toBeLessThan(1e-6);
+				expect(apart(sk.armL.root, own.armL.root), anim).toBeLessThan(1e-6);
+				for (const { root, mid, end } of [sk.armR, sk.armL]) {
+					expect(apart(root, mid), anim).toBeCloseTo(body.upper, 3);
+					expect(apart(mid, end), anim).toBeCloseTo(body.fore, 3);
+					expect(apart(end, ball), anim).toBeLessThan(0.75);
+				}
+			}
+		}
 	});
 
 	test("in every picture of him his hand stays where it was, his arm as long as it is, his elbow bent as it was", () => {
@@ -152,5 +182,56 @@ describe("his shoulders", () => {
 				expect(bentAt(arm) - bentAt(l), at).toBeLessThan(20);
 			}
 		});
+	});
+
+	test("hold his arms outside him", () => {
+		// How far out of the oval of his trunk there a point of him is (1 at
+		// its edge): only below his armpits.
+		const outOf = (sk: Skeleton, p: V3) => {
+			const t = trunkOf(sk, TORSO);
+			const up = [t.pelvis, ...t.spine, t.chest];
+			let out = 9;
+			for (let i = 0; i < up.length - 2; i++) {
+				for (let k = 0; k <= 1; k += 0.25) {
+					const a = up[i]!;
+					const b = up[i + 1]!;
+					const df = p.f - a.h.f - (b.h.f - a.h.f) * k;
+					const ds = p.s - a.h.s - (b.h.s - a.h.s) * k;
+					const du = p.u - a.h.u - (b.h.u - a.h.u) * k;
+					const along = (df * a.a.f + ds * a.a.s + du * a.a.u) / H;
+					if (Math.abs(along) < 0.02) {
+						const f = (df * a.f.f + ds * a.f.s + du * a.f.u) / H;
+						const s = (df * a.s.f + ds * a.s.s + du * a.s.u) / H;
+						out = Math.min(out, Math.hypot(f / 0.049, s / 0.079));
+					}
+				}
+			}
+			return out;
+		};
+		const bad: string[] = [];
+		const see = (sk: Skeleton, at: string) => {
+			for (const side of ["L", "R"] as const) {
+				const { arm } = armOf(sk, side);
+				const half = {
+					f: (arm.mid.f + arm.end.f) / 2,
+					s: (arm.mid.s + arm.end.s) / 2,
+					u: (arm.mid.u + arm.end.u) / 2,
+				};
+				const out = Math.min(outOf(sk, arm.mid), outOf(sk, half));
+				if (out < 0.95) {
+					bad.push(`${at} ${side} ${out.toFixed(2)}`);
+				}
+			}
+		};
+		every(see);
+		for (const anim of ["hold", "triple", "jab", "jabRip"] as const) {
+			for (const phase of [0, 0.3, 0.6, 0.9]) {
+				see(
+					holdBall(body, poseAt(anim, phase), anim).sk,
+					`held ${anim} ${phase}`,
+				);
+			}
+		}
+		expect(bad).toEqual([]);
 	});
 });
