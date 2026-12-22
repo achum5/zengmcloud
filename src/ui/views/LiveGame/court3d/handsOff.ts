@@ -69,7 +69,7 @@ const OUT = 1.06;
 // that much further. More than that is a hand swung through him quicker
 // than the steps see it, or two men right up in each other: put out of him
 // a frame at a time, it was thrown a foot and a half and back.
-const LEFT_ALL = 0.5;
+const LEFT_ALL = 0.8;
 const LEFT_NONE = 1;
 // A hand on the ball is let be: on it (its middle no further than this
 // from the ball's, feet), not moved at all; from there out over this much
@@ -157,7 +157,7 @@ const keptShare = (
 // his palm and his fingertips), and how far off the man it is kept (see
 // OUT): his upper arm may be up against him, sunk in as flesh is.
 const ALONG: readonly (readonly [number, number])[] = [
-	[0.65, 1],
+	[0.65, 0.85],
 	[1, 1.08],
 	[1.3, 1.1],
 	[1.65, 1.1],
@@ -165,7 +165,7 @@ const ALONG: readonly (readonly [number, number])[] = [
 	[2.5, OUT],
 	[3, OUT],
 ];
-const GOES = 6;
+const GOES = 10;
 // (How much more the way out goes by where his shoulder is than by where
 // that place of his arm is off the man's spine: over 1, and it never turns
 // round as his arm swings through him.)
@@ -231,11 +231,25 @@ const levelOut = (
 	return most;
 };
 
-// Each place along his arm as his pose has it (see ALONG): the way out of
-// his own body there - in front of him or behind, as it is off his spine,
-// more than to his side - and how far out from him it is to stay: on his
-// surface, or as far in as his pose had it.
-const OWN_ACROSS = 0.3;
+// Off his spine at a point's height (see bodyShape.ts), level: across him,
+// to his left, and in front of him - each a share of how far out he is
+// that way.
+const offSpine = (T: Torso, x: number, y: number, z: number) => {
+	const u = Math.max(0, Math.min(1, (z - T.a.z) / (T.b.z - T.a.z || 1e-9)));
+	const ox = x - T.a.x - (T.b.x - T.a.x) * u;
+	const oy = y - T.a.y - (T.b.y - T.a.y) * u;
+	const [sx, sy] = T.sb;
+	return [(ox * sx + oy * sy) / T.wb, (ox * sy - oy * sx) / T.d] as const;
+};
+// HIS OWN BODY AS WELL. Pushed in from a man right beside him there is no
+// room for his arm at his side: it goes across in front of him - or behind
+// him, swung back there - all of it the one way: the way its elbow, its
+// forearm and his hand are off his spine as his pose has them (and in
+// front of him with nothing in it: FRONT_MORE), out to his side where they
+// are neither. As far out as his surface, or as his pose had it there.
+const FRONT_MORE = 0.4;
+// (His elbow and forearm lie on him, sunk in a little.)
+const ON_HIM = 1.12;
 const offOwn = (
 	own: Torso,
 	S: Pt3,
@@ -244,26 +258,31 @@ const offOwn = (
 	tx: number,
 	ty: number,
 	tz: number,
-) =>
-	ALONG.map(([k]): readonly [number, number, number] => {
-		if (k <= 1) {
-			return [0, 0, 0];
+) => {
+	let front = FRONT_MORE;
+	const was = ALONG.map(([k]) => {
+		if (k < 1) {
+			return 0;
 		}
 		const we = Math.min(1, k - 1);
 		const wt = Math.max(0, k - 2);
 		const x = M.x + (E.x - M.x) * we + tx * wt;
 		const y = M.y + (E.y - M.y) * we + ty * wt;
 		const z = M.z + (E.z - M.z) * we + tz * wt;
-		const ox = x - (own.a.x + own.b.x) / 2;
-		const oy = y - (own.a.y + own.b.y) / 2;
-		const [sx, sy] = own.sb;
-		const side = ((ox * sx + oy * sy) / own.wb) * OWN_ACROSS;
-		const front = (ox * sy - oy * sx) / own.d;
-		const dx = sx * side + sy * front;
-		const dy = sy * side - sx * front;
-		const n = Math.hypot(dx, dy) || 1e-6;
-		return [dx / n, dy / n, Math.min(1, outFrom(own, x, y, z))];
+		if (k <= 2) {
+			front += Math.max(-1, Math.min(1, offSpine(own, x, y, z)[1])) / 3;
+		}
+		return Math.min(k < 2 ? ON_HIM : 1, outFrom(own, x, y, z));
 	});
+	front = Math.max(-1, Math.min(1, front * 2));
+	const side =
+		(offSpine(own, S.x, S.y, S.z)[0] < 0 ? -1 : 1) * (1 - Math.abs(front));
+	const [sx, sy] = own.sb;
+	const dx = sx * side + sy * front;
+	const dy = sy * side - sx * front;
+	const n = Math.hypot(dx, dy) || 1e-6;
+	return { was, dx: dx / n, dy: dy / n };
+};
 
 // How far this arm's elbow and hand go for none of it to be inside any of
 // them (feet, his own frame: elbow, then hand) - nowhere, if none of it is.
@@ -340,10 +359,12 @@ export const armOff = (
 				ey += dy * w * we * free;
 			};
 			// (Not into himself, either, further than it was.)
-			if (mine && k > 1) {
+			if (mine && k >= 1) {
 				at(k, wm, we);
-				const [dx, dy, was] = mine[i]!;
-				if (outFrom(own, x, y, z) < was) {
+				const was = mine.was[i]!;
+				if (outFrom(own, x, y, z) < was - 0.01) {
+					any = true;
+					const { dx, dy } = mine;
 					push(dx, dy, levelOut(own, x, y, z, dx, dy, was));
 				}
 			}
