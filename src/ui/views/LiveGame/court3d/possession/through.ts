@@ -4186,13 +4186,13 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				clear = false;
 				// A trap or rotating help can cut off the fastest launch.
 				// Try the earlier end of the fast band on the same pickup clock.
-				if (delayStart && legs.length === 1) {
-					// Budget braking to the authored gather speed, including a
-					// moving pickup. Never lower the exit to fit the earlier run.
-					const exit = m.v1 ?? 0;
+				if (delayStart && shift > 0) {
+					// Spend only the initial wait. Hold the fitted turn clock and
+					// its shared speed so later cuts, plants and pickup stay intact.
+					const exit = speeds[1] || (m.v1 ?? 0);
 					const duration = runMs(len(m), Math.max(FAST_DRIVE, exit), 0, 1, exit);
 					const fit = runShape(len(m), duration / 1000, 0, exit);
-					const earlier = m.t1 - duration;
+					const earlier = ends[0]! - duration;
 					if (earlier > m.t0 + DRIVE_SLACK && earlier < starts[0]! &&
 						fit.v1 === exit && fit.vc >= FAST_DRIVE - 1e-6) {
 						starts[0] = earlier;

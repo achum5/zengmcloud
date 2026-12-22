@@ -4184,3 +4184,40 @@ for (const exit of [0, 4.8, 5.7]) {
 		assert.strictEqual(throughDrives(tracks), 0);
 	});
 }
+
+test("beat rotating help before a cut without retiming the turn or gather", () => {
+	const create = () => track([
+		{ ...run(0, 4600, 54, 28), anim: "dribble" },
+		{ ...run(4600, 5800, 28, 22), to: { x: 22, y: 24 }, anim: "dribble", v0: 5.7, v1: 4.8 },
+	]);
+	const free = create();
+	assert.strictEqual(throughDrives(new Map([[1, free]])), 1);
+	const turn = free.moves[1]!;
+	const crossing = free.moves[0]!.t0 + 600;
+	const x = spotAt(free, crossing).x;
+	assert.isAbove(54 - x, 1.5);
+	const defender = track([{
+		...run(crossing - 600, crossing + 600, x, x),
+		from: { x, y: 14 }, to: { x, y: 26 }, anim: "shuffle",
+	}]);
+	defender.pid = 2;
+	defender.team = 1;
+	const handler = create();
+	const tracks = new Map([[1, handler], [2, defender]]);
+	assert.strictEqual(throughDrives(tracks), 1);
+	const first = handler.moves[0]!;
+	assert.isBelow(first.t0, free.moves[0]!.t0);
+	assert.strictEqual(first.t1, turn.t0);
+	assert.strictEqual(first.v1, turn.v0);
+	assert.strictEqual(turn.v0, 5.7);
+	assert.strictEqual(turn.v1, 4.8);
+	assert.strictEqual(turn.t1, 5800);
+	assert.closeTo(runShape(26, (first.t1 - first.t0) / 1000, 0, first.v1).vc, 11, 1e-6);
+	assert.deepEqual(handler.moves[1], turn);
+	for (let t = crossing - 600; t <= crossing + 600; t += 5) {
+		const a = spotAt(handler, t);
+		const b = spotAt(defender, t);
+		assert.isAtLeast(Math.hypot(a.x - b.x, a.y - b.y), 1.5);
+	}
+	assert.strictEqual(throughDrives(tracks), 0);
+});
