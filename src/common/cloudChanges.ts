@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1689,
+		n: 1692,
 		date: "2026-12-22",
 		text: "3D players run one way and turn straight back less often: a man in a screen, cut or drive now has his next spot picked from where the play takes him, and defenders following him double back less too.",
+	},
+	{
+		n: 1691,
+		date: "2026-12-22",
+		text: "3D games: timeout huddles look alive. The coach draws on his board, looks up at one of his players and talks to him with his hands going, then goes back to the play. The five and the men stood round them look at him, at the board and at each other, nod along, and turn their heads the way people do. Close looks at a group are also lighter on phones.",
+	},
+	{
+		n: 1690,
+		date: "2026-12-22",
+		text: "3D games: the crowd in the stands looks like a real one. Most fans come in their own clothes and jackets with some in team gear, they sit unevenly instead of in perfect rows, the light on them matches a real broadcast, and they are no longer cut in two at the lap by their own seat.",
+	},
+	{
+		n: 1689,
+		date: "2026-12-22",
+		text: "3D games: before a pass, defenders get drawn off the man who is about to catch and shoot, the way it happens in the NBA, and stay closer to a man who will only move the ball on. A man in the corner is left alone with the ball less than half as often as before.",
 	},
 	{
 		n: 1688,

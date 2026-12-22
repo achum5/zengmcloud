@@ -188,6 +188,23 @@ describe("what the bench picks up, built in Blender", () => {
 		assert.isBelow(Math.abs(tip.f - out[4]!), 0.62);
 		assert.isBelow(Math.abs(tip.s - out[5]!), 0.42);
 		assert.isAbove(tip.u, out[6]!);
+		// (Up from it telling them: on his knee still, and as he goes from one
+		// to the other.)
+		const tells = skeleton(body, poseAt("coachTell", 0));
+		for (const w of [0, 0.5]) {
+			const st = {
+				...base,
+				anim: "coachTell",
+				phase: 0,
+				...(w > 0 && { from: { anim: "coachBoard", phase: 0, w } }),
+			} as unknown as Parameters<typeof heldBy>[0];
+			assert.strictEqual(heldBy(st, tells, body, RED, out), "board");
+			assert.isAbove(out[14]!, 0.95);
+			assert.isBelow(
+				Math.hypot(out[4]! - tells.legL.mid.f, out[5]! - tells.legL.mid.s),
+				0.3,
+			);
+		}
 		const up = { ...base, anim: "walk", phase: 0 } as const;
 		const stood = skeleton(body, poseAt("walk", 0));
 		assert.strictEqual(heldBy(up, stood, body, RED, out), "board");
