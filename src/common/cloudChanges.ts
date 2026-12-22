@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1813,
+		date: "2026-12-22",
+		text: "The Daily Schedule tells you at a glance what's live, what's over and what's still to come: games are grouped under Live, Final and Coming up, and live games are marked in red.",
+	},
+	{
 		n: 1812,
 		date: "2026-12-22",
 		text: "The seats in 3D arenas are in the team's color again: for about half the teams they had come out solid white, most of all behind the fans at the bottom of the picture. Those last rows now fall into the dark, the way they do on a real broadcast.",

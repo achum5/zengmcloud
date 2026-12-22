@@ -27,7 +27,7 @@ import {
 	getDailyScheduleScroll,
 	setDailyScheduleScroll,
 } from "../util/dailyScheduleUiState.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import clsx from "clsx";
 import { isAllStarGame, isTradeDeadline } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
@@ -483,7 +483,7 @@ const DailySchedule = ({
 			</div>
 		) : null;
 
-	let noGamesMessage;
+	let noGamesMessage: ReactNode;
 	if (days.length === 0) {
 		noGamesMessage = (
 			<NoGamesMessage warnAboutDelete={season < currentSeason} />
@@ -806,20 +806,27 @@ const DailySchedule = ({
 		);
 	};
 
-	// EVERY GAME A CARD THE SAME SIZE IN ONE GRID, as many across as fit
-	// (Alex): the live ones, your own still to come, the finals as they come in,
-	// then the rest to come.
-	const gameCards = hubOn
+	// EVERY GAME A CARD THE SAME SIZE, as many across as fit (Alex), under what
+	// it is: live, over or still to come (your own of those first).
+	const toCome = [
+		...[
+			...playable.filter(isOwnGame),
+			...playable.filter((game) => !isOwnGame(game)),
+		].map(upcomingGame),
+		...planned.map(plannedGame),
+	];
+	const groups = hubOn
 		? [
-				...cardsLive.map(upcomingGame),
-				...playable.filter(isOwnGame).map(upcomingGame),
-				...completed.map(finalGame),
-				...playable.filter((game) => !isOwnGame(game)).map(upcomingGame),
-				...planned.map(plannedGame),
-			]
+				{ title: "Live", live: true, cards: cardsLive.map(upcomingGame) },
+				{ title: "Final", cards: completed.map(finalGame) },
+				{ title: "Coming up", cards: toCome },
+			].filter(({ cards }) => cards.length > 0)
 		: [];
+	// (A day all of one kind needs no telling apart.)
+	const grouped =
+		groups.length > 1 || (groups.length === 1 && liveNow.length > 0);
 
-	const scores = (
+	const scores = (recapCover?: ReactNode) => (
 		<>
 			{noGamesMessage ? (
 				noGamesMessage
@@ -836,10 +843,24 @@ const DailySchedule = ({
 						</p>
 					) : null}
 
-					{gameCards.length > 0 ? (
-						<div className="lh-games lh-finals lh-two" {...LIVE_LIST}>
-							{gameCards}
-						</div>
+					{groups.length > 0 ? (
+						groups.map(({ title, live, cards }, i) => (
+							<section className="hub-group" key={title}>
+								{grouped ? (
+									<div className="lh-group-head">
+										<h2 className="lh-section-title">
+											{live ? <span className="hub-live-dot" /> : null}
+											{title} <small>{cards.length}</small>
+										</h2>
+										{i === 0 ? simToDay : null}
+										{title === "Final" ? recapCover : null}
+									</div>
+								) : null}
+								<div className="lh-games lh-finals lh-two" {...LIVE_LIST}>
+									{cards}
+								</div>
+							</section>
+						))
 					) : !hubOn && upcoming.length > 0 ? (
 						<>
 							{upcomingAndCompleted ? <h2>Upcoming Games</h2> : null}
@@ -1071,17 +1092,19 @@ const DailySchedule = ({
 							<div className={pane("games", 1, "lh-video")}>{recap}</div>
 						) : null}
 						<div className={pane("games", 4, "lh-scores")}>
-							<div className="lh-group-head">
-								<h2 className="lh-section-title lh-lone">
-									{upcoming.length === 0 && completed.length > 0
-										? "Scores"
-										: "Games"}
-								</h2>
-								{simToDay}
-								{wide ? recap : null}
-							</div>
+							{grouped ? null : (
+								<div className="lh-group-head">
+									<h2 className="lh-section-title lh-lone">
+										{upcoming.length === 0 && completed.length > 0
+											? "Scores"
+											: "Games"}
+									</h2>
+									{simToDay}
+									{wide ? recap : null}
+								</div>
+							)}
 							{long ? wholeNight : null}
-							{scores}
+							{scores(wide ? recap : null)}
 							{long ? null : wholeNight}
 						</div>
 						{/* The league around them: the tables, the races and the night's
@@ -1161,7 +1184,7 @@ const DailySchedule = ({
 							sentenceGames={sentenceGames}
 						/>
 					) : null}
-					{scores}
+					{scores()}
 				</>
 			)}
 

@@ -2780,6 +2780,13 @@ tr.table-warning:hover > td {
 .live-score-status-quiet {
 	color: var(--bs-secondary-color);
 }
+// (Among live ones and ones to come: League Hub's DayScores.)
+.live-score-final {
+	padding: 0.125rem 0.3125rem;
+	border-radius: 0.1875rem;
+	background: var(--bs-body-color);
+	color: var(--bs-body-bg);
+}
 .live-score-label {
 	font-weight: 600;
 }

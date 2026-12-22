@@ -462,7 +462,7 @@ export const HubFinalGame = ({
 			mid={
 				<>
 					<a
-						className="hub-game-mid"
+						className="hub-game-mid hub-game-over"
 						href={boxUrl(homeAbbrev, home.tid, season, game.gid)}
 						title="Box score"
 					>
