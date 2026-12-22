@@ -1836,6 +1836,13 @@ button.fp-story-head {
 	color: var(--bs-secondary-color);
 	white-space: nowrap;
 	font-variant-numeric: tabular-nums;
+	// (Its network's logo, as high as the teams'.)
+	.national-tag {
+		max-width: 3rem;
+		img {
+			height: 1rem;
+		}
+	}
 }
 .fp-score-side {
 	display: inline-flex;

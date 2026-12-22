@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1783,
+		date: "2026-12-22",
+		text: "TV network logos no longer blow up to a huge size next to a game on the Daily Schedule. They're now the same height as the team logos beside them.",
+	},
+	{
 		n: 1782,
 		date: "2026-12-22",
 		text: "Live games are listed from most to least exciting, in the scores at the top, on Live Games and on the Daily Schedule. Two good teams in a close game now score a little higher than two bad ones. Auto switch on Live Games goes by the same number you see: it stays on the most exciting game, and only leaves when another is clearly ahead or its game is on a break or over.",
