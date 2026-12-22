@@ -44,6 +44,7 @@ import {
 	jumbotronShown,
 	ribbonScore,
 } from "./jumbotron.ts";
+import type { Lamps } from "./lamps.ts";
 import type { CourtPicture } from "./courtTexture.ts";
 import {
 	type FloorAround,
@@ -998,6 +999,9 @@ export type Venue = {
 	// so much of it - on the graphics card): a cabin at night's, dim and
 	// warm.
 	tint?: readonly [number, number, number];
+	// The lamps it has, the people in it lit by them, where they are (see
+	// lamps.ts) - none: as under the building's.
+	lamps?: Lamps;
 	// How much more of everybody shows in its floor than in the arena's (a
 	// gym's, polished and looked along from low down).
 	shine?: number;

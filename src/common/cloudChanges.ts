@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1685,
+		n: 1686,
 		date: "2026-12-22",
 		text: "3D games: at timeouts and between quarters the camera comes down to the huddle. The five sit on the team's real chairs, each in his own way: one has a drink, one wipes his face with a towel. The coach kneels in front of them drawing up a play on his board, with the rest of the team around them. Also, a game opened partway through no longer has empty benches.",
+	},
+	{
+		n: 1685,
+		date: "2026-12-22",
+		text: "3D scenes away from the court are lit like real TV. Press conferences have a main light to one side with the other cheek in shadow, the bus and plane are lit from their windows, locker rooms from their own lamps, and the draft stage by its spotlights, so faces have real light and shadow in each place.",
 	},
 	{
 		n: 1684,

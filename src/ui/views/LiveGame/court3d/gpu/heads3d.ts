@@ -27,6 +27,7 @@ import {
 	type HairCards,
 	loadCards,
 } from "../hairCards.ts";
+import { LIT_GLSL } from "../lamps.ts";
 import { REAL_CLOTH, REAL_HAIR, REAL_LIT, REAL_SKIN } from "../meshGl.ts";
 import { SKIN_REGION_GLSL } from "../skin.ts";
 import {
@@ -52,7 +53,7 @@ import {
 	cardsOnto,
 	cardsVao,
 } from "./hairCards.ts";
-import { HEAD_OF, KEY_LEFT, KEY_TOWARD } from "../meshOcclude.ts";
+import { HEAD_OF } from "../meshOcclude.ts";
 import { FACE_LIFT } from "../sculpt.ts";
 import {
 	attrib,
@@ -241,6 +242,7 @@ uniform int uShade;
 // camera's right and the way to it in his frame (see FRAG).
 uniform int uCap;
 uniform mat3 uSee;
+${LIT_GLSL}
 // His eyeballs, and their irises (see FRAG): his lids ride on them, over
 // the clear fronts of them (see faceReal.ts ballAt).
 uniform vec4 uEye[2];
@@ -329,10 +331,7 @@ void main() {
 	if (uCap == 1) {
 		// (The way to the lights over him, in his head's frame.)
 		vec3 up = vec3(0.0, 0.0, 1.0);
-		vec3 hv = uSee[2] - up * uSee[2].z;
-		vec3 sd = uSee[0] - up * uSee[0].z;
-		vec3 key = up + (length(hv) > 1e-4 ? normalize(hv) * ${KEY_TOWARD.toFixed(3)} : vec3(0.0)) -
-			(length(sd) > 1e-4 ? normalize(sd) * ${KEY_LEFT.toFixed(3)} : vec3(0.0));
+		vec3 key = lampWay(uLamps[0].xyz, uSee[2], uSee[0], up);
 		vShade *= peakShade(aPos, normalize(transpose(uTurn) * key));
 	}
 	vUv = aUv;
@@ -469,7 +468,14 @@ vec3 picSkin() {
 		? texelFetch(uInset, ivec2(${EAR_SWATCH - 1}, 0), 0).rgb
 		: texelFetch(uPic, ivec2(textureSize(uPic, 0).x - 1, 0), 0).rgb;
 }
-${REAL_LIT}${grownGlsl(false, "texture", "picSkin()")}${RIG_GLSL}${RIG_MOUTH_GLSL}
+${REAL_LIT}// (Where the glint in his eyes is from: over him, in a game; in a room of
+// its own, his key light - see lamps.ts.)
+vec3 glintWay() {
+	return uLamps[1].w > 0.5
+		? lampWay(uLamps[0].xyz, uSee[2], uSee[0], vec3(0.0, 0.0, 1.0))
+		: vec3(0.0, 0.0, 1.0);
+}
+${grownGlsl(false, "texture", "picSkin()")}${RIG_GLSL}${RIG_MOUTH_GLSL}
 const vec3 IRIS_C = vec3(${IRIS.c.map(pic).join(", ")});
 const vec3 IRIS_RING = vec3(${IRIS.ring.map(pic).join(", ")});
 const vec3 IRIS_PUPIL = vec3(${IRIS.pupilC.map(pic).join(", ")});
@@ -681,7 +687,7 @@ void main() {
 		// head. Lit round as a ball, not as deep as it is: its white
 		// not grey.)
 		vec3 shine = normalize(en * squash);
-		vec3 key = normalize(normalize(transpose(uTurn) * vec3(0.0, 0.0, 1.0)) + view * 0.8);
+		vec3 key = normalize(normalize(transpose(uTurn) * glintWay()) + view * 0.8);
 		glint = em * lid * (1.0 - smoothstep(1.0, 1.2, d)) *
 			pow(max(dot(reflect(-view, shine), key), 0.0), ${IRIS.glint.sharp.toFixed(1)});
 	}
@@ -743,7 +749,7 @@ void main() {
 	// glint of the light over him off it; lit not quite as round as it is,
 	// its white not grey round its sides.)
 	if (vBack < -1.5) {
-		vec3 key = normalize(vec3(0.0, 0.0, 1.0) + uSee[2] * 0.8);
+		vec3 key = normalize(glintWay() + uSee[2] * 0.8);
 		glint = pow(max(dot(reflect(-uSee[2], n), key), 0.0), ${IRIS.glint.sharp.toFixed(1)});
 		n = normalize(mix(n, normalize(uTurn * vec3(0.0, 0.0, 1.0)), ${EYE_FLAT.toFixed(2)}));
 		mat = ${REAL_CLOTH};
@@ -898,6 +904,7 @@ const HEAD_OWN = [
 	"uMRow",
 	"uCap",
 	"uSee",
+	"uLamps",
 	"uEye",
 	"uIris",
 	"uIrisC",
@@ -1882,6 +1889,8 @@ export type HeadDrawn = {
 	at: readonly [number, number, number, number];
 	pose: Float32Array;
 	see: Float32Array;
+	// What he is lit by (see lamps.ts litBy).
+	lit: Float32Array;
 	skin: readonly number[];
 	r: number;
 	// How worked up he is (see skin.ts heatAt).
@@ -2056,6 +2065,7 @@ export const headsDeepDraw = (
 		ownPut(own, k, "uMid", pose.subarray(0, 3), 3);
 		ownPut(own, k, "uTurn", pose.subarray(3, 12), 3);
 		ownPut(own, k, "uSee", see, 3);
+		ownPut(own, k, "uLamps", head.lit);
 		ownPut(own, k, "uSkin", skin, 3);
 		ownOne(own, k, "uHeat", head.heat);
 		ownPut(own, k, "uRig", head.face ?? rigAtRest(head.deep.rig));
@@ -2126,6 +2136,7 @@ export const headsDeepDraw = (
 				gl.uniform3f(v("uMid"), pose[0]!, pose[1]!, pose[2]!);
 				gl.uniformMatrix3fv(v("uTurn"), false, pose.subarray(3, 12));
 				gl.uniformMatrix3fv(v("uSee"), false, see);
+				gl.uniform4fv(v("uLamps"), head.lit);
 				gl.uniform1i(v("uMRow"), head.row);
 				const rgb = (k: readonly number[]) =>
 					[k[0]! / 255, k[1]! / 255, k[2]! / 255] as const;
