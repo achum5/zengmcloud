@@ -365,6 +365,18 @@ export const totalAsOf = (
 	);
 };
 
+// The same, for a game's row and its season's games.
+export const pregameTotal = async (game: Game, played: readonly Played[]) => {
+	// Its record as it went in: the game's own is written after it, this one
+	// counted - in the regular season.
+	const gpAtTip = game.teams.map((t) =>
+		t.won === undefined || t.lost === undefined
+			? -1
+			: t.won + t.lost + (t.tied ?? 0) + (t.otl ?? 0) - (game.playoffs ? 0 : 1),
+	) as [number, number];
+	return totalAsOf(game, played, gpAtTip, await getTotalsPrior(game.season));
+};
+
 // A team's last few games, latest first: up to and including this one on
 // its box score, before it at the tip.
 export const recentOf = (
@@ -780,19 +792,7 @@ export const gamecastInfo = async (
 	}
 
 	// The over/under, for a live game's header and a finished game's banner.
-	// Its record as it went in: the game's own is written after it, this one
-	// counted - in the regular season.
-	const gpAtTip = game.teams.map((t) =>
-		t.won === undefined || t.lost === undefined
-			? -1
-			: t.won + t.lost + (t.tied ?? 0) + (t.otl ?? 0) - (game.playoffs ? 0 : 1),
-	) as [number, number];
-	const total = totalAsOf(
-		game,
-		played,
-		gpAtTip,
-		await getTotalsPrior(game.season),
-	);
+	const total = await pregameTotal(game, played);
 	const leaders = final ? undefined : leadersOf(game, played);
 	const tape = final ? undefined : tapeOf(game, played);
 	let stories: LeadInStoryData | undefined;

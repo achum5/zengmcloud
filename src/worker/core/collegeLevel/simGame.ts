@@ -72,6 +72,9 @@ export type PlayedCollegeGame = {
 	// video (recapReels.ts): every play, as the live game page and the 3D
 	// court read a pro game's.
 	playByPlay?: unknown[];
+	// Played live on somebody's screen: its row keeps when everything in its
+	// box score happened (game/writeGameStats.ts).
+	shownLive?: boolean;
 };
 
 // College players' three-point composites sit about 0.24-0.28 below pros' all

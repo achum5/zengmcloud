@@ -2721,6 +2721,9 @@ export type LocalStateUI = {
 	// Those of them on this page in 3D by the league's clock, as their pictures
 	// have them (see ui/util/liveShown.ts): what mpLiveGames has for them.
 	mpLiveShown: { gid: number; score: LiveScore }[];
+	// The last each such picture showed, by gid, gone or not: it has been seen
+	// (the Sportsbook's live lines go by it).
+	mpLiveSeen: Record<number, LiveScore>;
 	// By gid.
 	mpLiveGamesGoingIn: Record<number, LiveGameGoingIn>;
 	mpLiveOffer:

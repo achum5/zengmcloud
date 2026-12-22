@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1847,
+		date: "2026-12-22",
+		text: "Bet on games while they're being played, pro and college. The spread, moneyline, total and every player and team prop move with the score, the clock and what each player has so far, and each player's count is right beside his line. Tap the money icon on a live game in the Daily Schedule to get to them. The spread and total close with two minutes left, and bets pay out once the game is over on your screen.",
+	},
+	{
 		n: 1846,
 		date: "2026-12-22",
 		text: "3D games: players' shorts stay whole. Their legs no longer show through them or tear holes in them as they run, cut and slide.",

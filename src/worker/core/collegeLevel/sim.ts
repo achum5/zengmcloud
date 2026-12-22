@@ -478,6 +478,7 @@ export const simCollegeGames = async (
 	// The watched game: what a pro game's does before its result is written
 	// (game/beforeLiveResult.ts).
 	if (liveResult) {
+		liveResult.shownLive = true;
 		await beforeLiveResult(liveResult.gid, [liveResult]);
 	}
 

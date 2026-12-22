@@ -710,6 +710,9 @@ a.sb-bar:hover {
 		font-size: 0.8rem;
 		color: var(--bs-secondary-color);
 	}
+	.sb-pick-was {
+		color: mix($warning, $body-color, 45%);
+	}
 }
 .sb-pick-odds {
 	font-weight: 700;

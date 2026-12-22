@@ -7,6 +7,7 @@ import { g, helpers } from "../../util/index.ts";
 import { mulberry32 } from "../../../common/sportsbookOdds.ts";
 import { COLLEGE_RULES, withCollegeRules } from "../collegeLevel/sim.ts";
 import { COLLEGE_SIM_OPTIONS } from "../collegeLevel/simGame.ts";
+import type { GameSoFar } from "../../../common/liveFacts.ts";
 
 // Prop pricing by simulating the actual game, over and over.
 //
@@ -274,6 +275,154 @@ const loadSide = async (
 	);
 };
 
+// A batch of runs of one game: played as many at a time as asked for, the
+// results read off as they stand. `soFar`: from there on, a game being played.
+const simBatch = ({
+	gid,
+	sides,
+	neutralSite,
+	college,
+	seed,
+	soFar,
+}: {
+	gid: number;
+	// [home, away], as the engine takes them (processTeam).
+	sides: [any, any];
+	neutralSite: boolean;
+	college: boolean;
+	seed: number;
+	soFar?: GameSoFar;
+}) => {
+	const teams: [SimmedTeam, SimmedTeam] = [
+		{ tid: sides[0].id, samples: emptyTeamSamples(), players: [] },
+		{ tid: sides[1].id, samples: emptyTeamSamples(), players: [] },
+	];
+	const playersByTeam: Map<number, SimmedPlayer>[] = [new Map(), new Map()];
+	let overtimes = 0;
+	let numSims = 0;
+	const rng = mulberry32(seed);
+
+	const playOne = () => {
+		const result = new GameSim({
+			gid,
+			day: -1,
+			teams: helpers.deepCopy(sides),
+			doPlayByPlay: false,
+			homeCourtFactor: 1,
+			neutralSite,
+			allStarGame: false,
+			baseInjuryRate: g.get("injuryRate"),
+			...(college ? COLLEGE_SIM_OPTIONS : {}),
+			...(soFar ? { soFar } : {}),
+		} as any).run() as any;
+		numSims += 1;
+
+		if (result.overtimes > 0) {
+			overtimes += 1;
+		}
+
+		for (const t of [0, 1] as const) {
+			const simTeam = result.team[t];
+			const teamStat = simTeam.stat;
+			teams[t].samples.pts.push(teamStat.pts ?? 0);
+			teams[t].samples.trb.push((teamStat.orb ?? 0) + (teamStat.drb ?? 0));
+			teams[t].samples.ast.push(teamStat.ast ?? 0);
+			teams[t].samples.tp.push(teamStat.tp ?? 0);
+
+			for (const p of simTeam.player) {
+				let entry = playersByTeam[t]!.get(p.id);
+				if (!entry) {
+					entry = {
+						pid: p.id,
+						name: p.name,
+						tid: simTeam.id,
+						samples: emptyPlayerSamples(),
+						dd: 0,
+						td: 0,
+					};
+					playersByTeam[t]!.set(p.id, entry);
+				}
+
+				const line: Record<string, number> = {
+					min: p.stat.min ?? 0,
+					pts: p.stat.pts ?? 0,
+					trb: (p.stat.orb ?? 0) + (p.stat.drb ?? 0),
+					ast: p.stat.ast ?? 0,
+					stl: p.stat.stl ?? 0,
+					blk: p.stat.blk ?? 0,
+					tp: p.stat.tp ?? 0,
+					tov: p.stat.tov ?? 0,
+				};
+				for (const stat of SIM_PLAYER_STATS) {
+					entry.samples[stat].push(line[stat]!);
+				}
+
+				const numDoubles = countDoubles(line);
+				if (numDoubles >= 2) {
+					entry.dd += 1;
+					if (numDoubles >= 3) {
+						entry.td += 1;
+					}
+				}
+			}
+		}
+	};
+
+	return {
+		done: () => numSims,
+		// The engine draws from Math.random. Swapping it for a seeded generator
+		// is what makes the board reproducible; what's played here is entirely
+		// synchronous, so nothing else in the worker can run - and see the
+		// swapped generator - while it's in place. Restored unconditionally.
+		play: (more: () => boolean) => {
+			const run = () => {
+				while (more()) {
+					playOne();
+				}
+			};
+			const realRandom = Math.random;
+			try {
+				Math.random = rng;
+				if (college) {
+					withCollegeRules(run);
+				} else {
+					run();
+				}
+			} finally {
+				Math.random = realRandom;
+			}
+		},
+		result: (): SimmedGame => {
+			for (const t of [0, 1] as const) {
+				teams[t].players = [...playersByTeam[t]!.values()];
+			}
+			return { numSims, teams, overtimes };
+		},
+	};
+};
+
+// THE REST OF A GAME BEING PLAYED LIVE, played out over and over from where it
+// stands on the screen. A slice at a time, the worker free in between: it is
+// done over and over while its page is open, beside everything else.
+const SLICE_MS = 8;
+export const simRestOfGame = async ({
+	numSims,
+	...game
+}: Parameters<typeof simBatch>[0] & {
+	soFar: GameSoFar;
+	numSims: number;
+}): Promise<SimmedGame> => {
+	const batch = simBatch(game);
+	while (batch.done() < numSims) {
+		const until = performance.now() + SLICE_MS;
+		batch.play(() => batch.done() < numSims && performance.now() < until);
+		await new Promise((resolve) => {
+			setTimeout(resolve, 0);
+		});
+	}
+	return batch.result();
+};
+
 export const simGameOutcomes = async ({
 	gid,
 	homeTid,
@@ -333,101 +482,15 @@ export const simGameOutcomes = async ({
 		),
 	);
 
-	const teams: [SimmedTeam, SimmedTeam] = [
-		{ tid: home.id, samples: emptyTeamSamples(), players: [] },
-		{ tid: away.id, samples: emptyTeamSamples(), players: [] },
-	];
-	const playersByTeam: Map<number, SimmedPlayer>[] = [new Map(), new Map()];
-	let overtimes = 0;
-
-	// The engine draws from Math.random. Swapping it for a seeded generator is
-	// what makes the board reproducible; the batch below is entirely synchronous,
-	// so nothing else in the worker can run - and see the swapped generator -
-	// while it's in place. Restored unconditionally.
-	const realRandom = Math.random;
-	const rng = mulberry32(hashString(key));
-	const runAll = () => {
-		for (let i = 0; i < numSims; i++) {
-			const copy = helpers.deepCopy(base);
-			const result = new GameSim({
-				gid,
-				day: -1,
-				teams: copy,
-				doPlayByPlay: false,
-				homeCourtFactor: 1,
-				neutralSite,
-				allStarGame: false,
-				baseInjuryRate: g.get("injuryRate"),
-				...(college ? COLLEGE_SIM_OPTIONS : {}),
-			} as any).run() as any;
-
-			if (result.overtimes > 0) {
-				overtimes += 1;
-			}
-
-			for (const t of [0, 1] as const) {
-				const simTeam = result.team[t];
-				const teamStat = simTeam.stat;
-				teams[t].samples.pts.push(teamStat.pts ?? 0);
-				teams[t].samples.trb.push((teamStat.orb ?? 0) + (teamStat.drb ?? 0));
-				teams[t].samples.ast.push(teamStat.ast ?? 0);
-				teams[t].samples.tp.push(teamStat.tp ?? 0);
-
-				for (const p of simTeam.player) {
-					let entry = playersByTeam[t]!.get(p.id);
-					if (!entry) {
-						entry = {
-							pid: p.id,
-							name: p.name,
-							tid: simTeam.id,
-							samples: emptyPlayerSamples(),
-							dd: 0,
-							td: 0,
-						};
-						playersByTeam[t]!.set(p.id, entry);
-					}
-
-					const line: Record<string, number> = {
-						min: p.stat.min ?? 0,
-						pts: p.stat.pts ?? 0,
-						trb: (p.stat.orb ?? 0) + (p.stat.drb ?? 0),
-						ast: p.stat.ast ?? 0,
-						stl: p.stat.stl ?? 0,
-						blk: p.stat.blk ?? 0,
-						tp: p.stat.tp ?? 0,
-						tov: p.stat.tov ?? 0,
-					};
-					for (const stat of SIM_PLAYER_STATS) {
-						entry.samples[stat].push(line[stat]!);
-					}
-
-					const numDoubles = countDoubles(line);
-					if (numDoubles >= 2) {
-						entry.dd += 1;
-						if (numDoubles >= 3) {
-							entry.td += 1;
-						}
-					}
-				}
-			}
-		}
-	};
-	try {
-		Math.random = rng;
-		if (college) {
-			withCollegeRules(runAll);
-		} else {
-			runAll();
-		}
-	} finally {
-		Math.random = realRandom;
-	}
-
-	for (const t of [0, 1] as const) {
-		teams[t].players = [...playersByTeam[t]!.values()];
-	}
-
-	const value: SimmedGame = { numSims, teams, overtimes };
+	const batch = simBatch({
+		gid,
+		sides: base,
+		neutralSite,
+		college,
+		seed: hashString(key),
+	});
+	batch.play(() => batch.done() < numSims);
+	const value = batch.result();
 	cacheSet(key, value);
 	return value;
 };
