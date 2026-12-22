@@ -297,6 +297,17 @@ far from the shooter is given it less, the less time there is to the shooter's
 own touch (`ownWay` in `ownTouch.ts`, `settings.ownWay`). Fitted on 2,102 trips
 of 21 SportVU games, checked by playing the same trips on from the same starts.
 
+**Ball screens are set out top.** One in four was set inside 18 ft of the rim
+(NBA 4 in 100), where nobody rolls. A man to hold the ball a while is laid out
+where NBA men threw it from (`throwFrom.ts`, `settings.throwFrom`); with a
+screen on its way he goes in no faster than they did (`comeIn.ts`,
+`settings.comeInW`); and as he goes in without it, it stays
+on only as often as one is set for a man that far in; else it is called off
+(`screenOff.ts`, `settings.screenOff`). Whether one comes in the first second
+after a catch, whose and when, is settled as the pass is thrown, so its
+screener is on his way by then (`passScreen.ts`, `settings.passScreen`). Fitted
+on 48 SportVU games, checked against 21 others (`throwFrom.ts` on the 21).
+
 **A pass is let go as NBA ones were.** Due to throw it, a man waits for the way
 to open by how open NBA ways were from there: by the rim they are tight, and
 men threw through them (`LANE_WAIT.from`, `WAY_FROM`). Still shut, he looks for

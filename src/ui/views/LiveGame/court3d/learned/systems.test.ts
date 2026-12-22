@@ -9,7 +9,7 @@ import {
 import fx from "./engine.fixture.json" with { type: "json" };
 import nx from "./nets.fixture.json" with { type: "json" };
 import { formLogits, type Nets, parseNets } from "./nets.ts";
-import { SYS_LEAN, systemIndexOf, systemsOf } from "./systems.ts";
+import { SYS_LEAN, systemIndexOf, systemsOf, tiltAtLevel } from "./systems.ts";
 
 const importNode = (name: string) => import(/* @vite-ignore */ name);
 let N: Nets;
@@ -96,6 +96,24 @@ test("a team's own way is in where its men go and who has it next, too", () => {
 		return sum / nx.formation.length;
 	};
 	expect(corners(11)).toBeGreaterThan(1.1 * corners(15));
+});
+
+test("a tilt is worth as many times the league's at any level", () => {
+	const p = (w: number) => w / (w + 1);
+	// (The net's own odds of it, the tilt, and how far all teams' are raised.)
+	for (const own of [0.05, 0.3]) {
+		for (const tilt of [-1.3, 0.3]) {
+			for (const level of [0, 1, 2]) {
+				const now = own * Math.exp(tilt + level);
+				const add = tiltAtLevel(now, 1, tilt, level);
+				expect(p(now * Math.exp(add)) / p(own * Math.exp(level))).toBeCloseTo(
+					p(own * Math.exp(tilt)) / p(own),
+					6,
+				);
+			}
+		}
+	}
+	expect(tiltAtLevel(3, 1, 0, 3)).toBe(0);
 });
 
 test("a team whose system is ball screens sets more of them", () => {
