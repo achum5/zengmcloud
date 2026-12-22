@@ -312,7 +312,11 @@ export const NavBar = ({ updating }: { updating: boolean }) => {
 	// (Games being played live in the room: a row of their scores under the
 	// bar, still part of the sticky header.)
 	const numLiveGames = useNumLiveGames();
-	const liveScores = inLeague && numLiveGames > 0;
+	// (Not over the Live Games page, which has them all.)
+	const liveScores =
+		inLeague &&
+		numLiveGames > 0 &&
+		!(viewInfo.idLoaded === "liveGame" && viewInfo.data.all);
 	// (On a wide screen the bar itself has the room for one, and on a wider one
 	// for two.)
 	const liveScoresInline = liveScores

@@ -2,12 +2,12 @@ import { clockGame, clockGameLive } from "../../../../common/clockGame.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import { local } from "../../../util/local.ts";
 import { toWorker } from "../../../util/toWorker.ts";
-import { courtsUp, onCourts } from "./aheadAsk.ts";
+import { builtAhead, courtsUp, onCourts } from "./aheadAsk.ts";
 import { makeClockJoin } from "./clockJoin.ts";
 import { courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
 import { GAMES_KEPT } from "./savedParts.ts";
-import { dropStagedCourt, stageAhead } from "./stageCourt.ts";
+import { dropStagedCourt, leftToBuild, stageAhead } from "./stageCourt.ts";
 
 // GAMES STAGED AHEAD OF BEING WATCHED. Staging a game and watching it, at
 // once, came to more than a phone lets a page have: the worker staging the
@@ -96,6 +96,7 @@ const stageOne = async (
 				? `game ${gid} staged ahead in ${((performance.now() - from) / 1000).toFixed(1)} s, saved on this device`
 				: `game ${gid} saved on this device already`,
 		);
+		builtAhead(gid);
 		return "done";
 	} catch (error) {
 		if (aside) {
@@ -107,6 +108,21 @@ const stageOne = async (
 	} finally {
 		stop();
 	}
+};
+
+// Whether a game is all built and saved here, from where the league's clock is
+// in it (or its start) - its page's to read back, nothing to build.
+export const builtHere = async (
+	events: any[],
+	boxScore: any,
+): Promise<boolean> => {
+	const clock = clockGame(boxScore);
+	const at =
+		clock && clockGameLive(clock, roomNow())
+			? makeClockJoin(clock, events).on(roomNow())
+			: 0;
+	const input = courtInputOf(events, boxScore, local.getState().gender);
+	return (await leftToBuild(input, at)) === 0;
 };
 
 const goOn = async () => {

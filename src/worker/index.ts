@@ -182,6 +182,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	"updateLiveBroadcast",
 	"endLiveBroadcast",
 	"watchLiveBroadcast",
+	// The Live Games page, up or left: this device's own note.
+	"setAllLiveOpen",
+	"hopLiveGame",
 	// The answer to "Watch PHO @ DAL live?" - this device's own record, like
 	// leaving one.
 	"answerLiveOffer",

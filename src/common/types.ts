@@ -2384,6 +2384,9 @@ export type LiveGameFacts = {
 	leaders: [LiveGameLeader[], LiveGameLeader[]];
 	// The live spread: how many points home is expected to win by from here.
 	spread?: number;
+	// How far the next three points move who wins it, 0 to 1: home's chances
+	// three points better off, less three points worse (see liveDirector.ts).
+	swing?: number;
 	// A team's run, its points and the other's.
 	run?: { side: 0 | 1; pts: [number, number] };
 	biggestLead?: { side: 0 | 1; by: number };

@@ -2776,6 +2776,65 @@ tr.table-warning:hover > td {
 .live-score-label {
 	font-weight: 600;
 }
+// (The way to all of them, before the first: LiveGame/AllLive.tsx.)
+.live-score-all {
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	gap: 0.25rem;
+	font-size: 0.6875rem;
+	font-weight: 700;
+	text-decoration: none;
+}
+// THE LIVE GAMES PAGE: the same cells, as many to a row as fit, each with a
+// line of what there is to say of its game.
+.live-all {
+	margin-bottom: 1rem;
+	.live-score {
+		flex-wrap: wrap;
+		justify-content: space-between;
+		row-gap: 0.25rem;
+		min-width: 0;
+		padding: 0.375rem 0.5rem;
+		border-bottom: 1px solid var(--bs-border-color);
+	}
+}
+.live-all-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 0.5rem 0;
+	h2 {
+		margin: 0;
+		font-size: 1.125rem;
+	}
+}
+.live-all-games {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	border-top: 1px solid var(--bs-border-color);
+	border-left: 1px solid var(--bs-border-color);
+}
+.live-score-story {
+	flex-basis: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-height: 1.2em;
+	line-height: 1.2;
+	color: var(--bs-secondary-color);
+	font-size: 0.75rem;
+}
+// (Over the 2D court full size, which carries no score of its own.)
+.live-all-score {
+	position: absolute;
+	z-index: 5;
+	top: 0;
+	left: 0;
+	background-color: var(--bs-body-bg);
+	.live-score-story {
+		display: none;
+	}
+}
 
 // The top header only (.navbar-border is shared with the title bar). It is
 // position:sticky, NOT position:fixed. In iOS standalone PWAs, WebKit's

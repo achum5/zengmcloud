@@ -112,27 +112,99 @@ const LiveScoreTeam = memo(
 	),
 );
 
+// One game as a scoreboard has it: both teams with logo, record and score,
+// what period and how long left. `story`: a line under them of what there is
+// to say of it.
+export const LiveScoreButton = ({
+	game,
+	onClick,
+	story,
+}: {
+	game: MpLiveGame;
+	onClick: (() => void) | undefined;
+	story?: string;
+}) => {
+	const { mpLiveGamesGoingIn, ownLiveSim, schoolInfoCache, teamInfoCache } =
+		useLocal([
+			"mpLiveGamesGoingIn",
+			"ownLiveSim",
+			"schoolInfoCache",
+			"teamInfoCache",
+		]);
+	const { tids } = game;
+	const records = mpLiveGamesGoingIn[game.gid]?.records;
+	const pts = game.score?.pts ?? [0, 0];
+	// (Not while playing your own live: leaving it would end it.)
+	const title = ownLiveSim
+		? "Finish your game first"
+		: game.byName === undefined
+			? `Watch ${game.label || "this game"} live`
+			: `${game.byName} is simming ${
+					game.label || "this game"
+				} live${game.stalled ? " (not heard from)" : game.paused ? " (paused)" : ""}`;
+	return (
+		<button
+			type="button"
+			className={clsx("live-score", game.watching && "live-score-watching")}
+			title={title}
+			data-preview-game={game.gid}
+			aria-disabled={ownLiveSim}
+			onClick={() => {
+				if (!ownLiveSim) {
+					onClick?.();
+				}
+			}}
+		>
+			{tids ? (
+				<span className="live-score-teams">
+					{([1, 0] as const).map((i) => {
+						const t = teamInfoByTid(tids[i], {
+							schoolInfoCache,
+							teamInfoCache,
+						});
+						return (
+							<LiveScoreTeam
+								key={i}
+								abbrev={t?.abbrev ?? ""}
+								imgURL={t?.imgURL}
+								imgURLSmall={t?.imgURLSmall}
+								pts={pts[i]}
+								record={records?.[i]}
+								trailing={pts[i] < pts[i === 1 ? 0 : 1]}
+							/>
+						);
+					})}
+				</span>
+			) : (
+				<span className="live-score-label">{game.label || "Live game"}</span>
+			)}
+			<span
+				className={clsx(
+					"live-score-status",
+					(game.paused || game.stalled || game.gameOver) &&
+						"live-score-status-quiet",
+				)}
+			>
+				{statusLines(game).map((line) => (
+					<span key={line}>{line}</span>
+				))}
+			</span>
+			{story === undefined ? null : (
+				<span className="live-score-story">{story}</span>
+			)}
+		</button>
+	);
+};
+
 // In the header: every game being played live, as a scoreboard row like the
-// networks' (each game a small cell: both teams with logo, record and score,
-// what period and how long left), tap one to watch, hold it (or hover) for its
-// box score so far (see util/linkPreview.ts). A college game's the
-// same, its schools by their own logos and abbrevs. There only while
-// something is live: in the top bar on a wide screen if they're few, and
-// otherwise in a row of its own under it (see NavBar).
+// networks' (each game a small cell: see LiveScoreButton), tap one to watch,
+// hold it (or hover) for its box score so far (see util/linkPreview.ts). A
+// college game's the same, its schools by their own logos and abbrevs. There
+// only while something is live: in the top bar on a wide screen if they're
+// few, and otherwise in a row of its own under it (see NavBar). First, with
+// more than one of them, the way to all of them (LiveGame/AllLive.tsx).
 export const LiveScoresStrip = ({ className }: { className?: string }) => {
-	const {
-		mpLiveGames,
-		mpLiveGamesGoingIn,
-		ownLiveSim,
-		schoolInfoCache,
-		teamInfoCache,
-	} = useLocal([
-		"mpLiveGames",
-		"mpLiveGamesGoingIn",
-		"ownLiveSim",
-		"schoolInfoCache",
-		"teamInfoCache",
-	]);
+	const { mpLiveGames, ownLiveSim } = useLocal(["mpLiveGames", "ownLiveSim"]);
 	const [strip, setStrip] = useState<HTMLDivElement | null>(null);
 	useWheelScrollsSideways(strip);
 
@@ -142,74 +214,24 @@ export const LiveScoresStrip = ({ className }: { className?: string }) => {
 
 	return (
 		<div className={clsx("live-scores-strip", className)} ref={setStrip}>
-			{mpLiveGames.map((game) => {
-				const { tids } = game;
-				const records = mpLiveGamesGoingIn[game.gid]?.records;
-				const pts = game.score?.pts ?? [0, 0];
-				// (Not while playing your own live: leaving it would end it.)
-				const title = ownLiveSim
-					? "Finish your game first"
-					: game.byName === undefined
-						? `Watch ${game.label || "this game"} live`
-						: `${game.byName} is simming ${
-								game.label || "this game"
-							} live${game.stalled ? " (not heard from)" : game.paused ? " (paused)" : ""}`;
-				return (
-					<button
-						key={game.gid}
-						type="button"
-						className={clsx(
-							"live-score",
-							game.watching && "live-score-watching",
-						)}
-						title={title}
-						data-preview-game={game.gid}
-						aria-disabled={ownLiveSim}
-						onClick={() => {
-							if (!ownLiveSim) {
-								watchLiveGame(game.gid);
-							}
-						}}
-					>
-						{tids ? (
-							<span className="live-score-teams">
-								{([1, 0] as const).map((i) => {
-									const t = teamInfoByTid(tids[i], {
-										schoolInfoCache,
-										teamInfoCache,
-									});
-									return (
-										<LiveScoreTeam
-											key={i}
-											abbrev={t?.abbrev ?? ""}
-											imgURL={t?.imgURL}
-											imgURLSmall={t?.imgURLSmall}
-											pts={pts[i]}
-											record={records?.[i]}
-											trailing={pts[i] < pts[i === 1 ? 0 : 1]}
-										/>
-									);
-								})}
-							</span>
-						) : (
-							<span className="live-score-label">
-								{game.label || "Live game"}
-							</span>
-						)}
-						<span
-							className={clsx(
-								"live-score-status",
-								(game.paused || game.stalled || game.gameOver) &&
-									"live-score-status-quiet",
-							)}
-						>
-							{statusLines(game).map((line) => (
-								<span key={line}>{line}</span>
-							))}
-						</span>
-					</button>
-				);
-			})}
+			{__SPORT === "basketball" && mpLiveGames.length > 1 && !ownLiveSim ? (
+				<a
+					className="live-score live-score-all"
+					href={helpers.leagueUrl(["live_game", "all"])}
+				>
+					<span>Live</span>
+					<span>Games</span>
+				</a>
+			) : null}
+			{mpLiveGames.map((game) => (
+				<LiveScoreButton
+					key={game.gid}
+					game={game}
+					onClick={() => {
+						watchLiveGame(game.gid);
+					}}
+				/>
+			))}
 		</div>
 	);
 };

@@ -186,6 +186,7 @@ import {
 	refreshSyncUIState,
 	setPageAway,
 	syncNudge,
+	setAllLiveOpen,
 	watchLiveBroadcast,
 	pushUnsyncedDays,
 	reportUnsyncedDays,
@@ -9405,6 +9406,9 @@ const api = {
 		liveFollowPreview,
 		updateLiveBroadcast,
 		endLiveBroadcast,
+		setAllLiveOpen,
+		// (The Live Games page's, going to a game by itself.)
+		hopLiveGame: (gid: number) => watchLiveBroadcast(gid, true),
 		watchLiveBroadcast,
 		answerLiveOffer,
 		leaveLiveBroadcast,

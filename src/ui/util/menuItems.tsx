@@ -229,6 +229,19 @@ export const menuItems: (MenuItemLink | MenuItemHeader)[] = [
 				collegePath: ["daily_schedule", "today", 0, "all", "college"],
 				text: DAILY_SCHEDULE,
 			},
+			...(__SPORT === "basketball"
+				? ([
+						{
+							type: "link",
+							active: (pageID, pathname) =>
+								pageID === "liveGame" && !!pathname?.includes("/live_game/all"),
+							league: true,
+							commandPalette: true,
+							path: ["live_game", "all"],
+							text: "Live Games",
+						},
+					] satisfies MenuItemLink[])
+				: []),
 			{
 				type: "link",
 				active: (pageID) => pageID === "leagueFinances",

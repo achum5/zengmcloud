@@ -34,6 +34,7 @@ import { league, phase, season } from "../index.ts";
 import {
 	getFollowedBroadcastPayload,
 	leaveLiveBroadcast,
+	setAllLiveOpen,
 	watchLiveBroadcast,
 } from "./connect.ts";
 import { clockGamesShown } from "./clockLive.ts";
@@ -259,6 +260,19 @@ test("every device has the same games live, second by second, and nothing gives 
 	// (Out of it, the game is as live as it was.)
 	assert.isTrue((await getLiveGate()).hidden.has(last.gid));
 	assert.isDefined(liveClockGame(last.gid));
+	// (The Live Games page, left with its next game still on its way: not
+	// opened after all. Up, it is.)
+	const other = liveClockGames().find(({ gid }) => gid !== last.gid)!;
+	setAllLiveOpen(true);
+	const going = watchLiveBroadcast(other.gid, true);
+	setAllLiveOpen(false);
+	assert.isFalse(await going);
+	assert.notStrictEqual(getFollowedBroadcastPayload()?.gid, other.gid);
+	setAllLiveOpen(true);
+	assert.isTrue(await watchLiveBroadcast(other.gid, true));
+	assert.strictEqual(getFollowedBroadcastPayload()?.gid, other.gid);
+	setAllLiveOpen(false);
+	leaveLiveBroadcast(other.gid);
 
 	const over = ends.at(-1)! + 2000;
 	await watch(closeAt, over);

@@ -1,5 +1,6 @@
 import { stepBeat } from "../util/stepBeat.ts";
 import { realtimeUpdate } from "../util/realtimeUpdate.ts";
+import { router } from "../router/index.ts";
 import type { GlancePictureAsk } from "../../common/glancePictures.ts";
 import { loadLogWorkerLine } from "../util/loadLog.ts";
 import { noteLeagueRefresh } from "../util/leagueRefresh.ts";
@@ -65,6 +66,21 @@ async function realtimeUpdate2(
 	noteLeagueRefresh(updateEvents);
 	await realtimeUpdate(updateEvents, url, raw);
 }
+
+// The game this device is watching, opened on its page. False: it was for the
+// Live Games page, and that has been left (or another page asked for) since -
+// going there now would take whoever left it back.
+const openWatchedGame = async (
+	url: string,
+	raw: Record<string, unknown>,
+	allLive: boolean,
+) => {
+	if (allLive && router.location.pathname !== url) {
+		return false;
+	}
+	await realtimeUpdate2(["gameSim"], url, raw);
+	return true;
+};
 
 const resetLeague = () => {
 	localActions.resetLeague();
@@ -234,6 +250,7 @@ const api = {
 	initGold,
 	mergeGames,
 	newLid,
+	openWatchedGame,
 	realtimeUpdate: realtimeUpdate2,
 	requestPersistentStorage,
 	resetLeague,

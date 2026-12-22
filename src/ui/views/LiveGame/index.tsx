@@ -111,6 +111,14 @@ import {
 	teamsInDisplayOrder,
 } from "../../util/boxScoreDisplayOrder.ts";
 import { broadcastRole } from "./broadcastRole.ts";
+import {
+	AllLiveGames,
+	AllLiveScore,
+	NoneLive,
+	useAllLive,
+	type AllLive,
+} from "./AllLive.tsx";
+import { useBuiltAhead } from "./useBuiltAhead.ts";
 
 // The court, the field and everything that stages them work in DISPLAY order:
 // 0 is the away team (left rim, attacks left), 1 is home. Box score teams are
@@ -423,7 +431,11 @@ const getNavigateWarning = (
 		: "If you navigate away from this page, you won't be able to see these play-by-play results again. The results of this game are already final, though.";
 };
 
-export const LiveGame = (props: View<"liveGame">) => {
+export const LiveGame = (
+	// (`allLive`: on the Live Games page - see AllLive.tsx.)
+	props: View<"liveGame"> & { allLive?: AllLive },
+) => {
+	const { allLive } = props;
 	// (Its render timed for the 3D court's frame rate meter - see
 	// court3d/renderTime.ts.)
 	const timed = useRef(false);
@@ -1675,12 +1687,19 @@ export const LiveGame = (props: View<"liveGame">) => {
 		__SPORT === "basketball" &&
 		(isFollower || followEnded) &&
 		onClockRef.current;
+	// (Going from game to game, a phone never builds one it may be gone from
+	// before it's up: on the 2D court till it's there to be read back.)
+	const flatTillBuilt = !useBuiltAhead(
+		!!allLive,
+		props.events,
+		props.initialBoxScore,
+	);
 	const clock = useMemo(
 		() =>
-			onClock && !court3dLost && props.initialBoxScore
+			onClock && !court3dLost && !flatTillBuilt && props.initialBoxScore
 				? clockGame(props.initialBoxScore)
 				: undefined,
-		[onClock, court3dLost, props.initialBoxScore],
+		[onClock, court3dLost, flatTillBuilt, props.initialBoxScore],
 	);
 	const [clockUp, setClockUp] = useState(false);
 	// (The 3D picture there, and what is shown.)
@@ -1688,6 +1707,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 		!!clock ||
 		((__SPORT === "basketball" || __SPORT === "football") &&
 			!court3dLost &&
+			!flatTillBuilt &&
 			(isFollower
 				? parseLiveGameView(mpLiveBroadcast?.view) === "3d"
 				: followEnded && followView3dRef.current !== undefined
@@ -2346,13 +2366,13 @@ export const LiveGame = (props: View<"liveGame">) => {
 		const interval = setInterval(() => {
 			void realtimeUpdate(
 				["mpLiveBroadcast"],
-				helpers.leagueUrl(["live_game"]),
+				helpers.leagueUrl(allLive ? ["live_game", "all"] : ["live_game"]),
 			);
 		}, 1500);
 		return () => {
 			clearInterval(interval);
 		};
-	}, [broadcastGid, propsGid]);
+	}, [allLive, broadcastGid, propsGid]);
 
 	// Follower lockstep: whenever the simmer's cursor advances, step our own
 	// playback forward to the same position (fast-forwarding through any gap, e.g.
@@ -3572,7 +3592,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 				</div>
 			) : null}
 
-			{isFollower || isBroadcaster ? null : showWarning && navigateWarning ? ( // Broadcasting/watching needs no banner - the live game itself shows it. (Nor a replay: nothing to lose.)
+			{watchingMate || isBroadcaster ? null : showWarning && navigateWarning ? ( // Broadcasting/watching needs no banner - the live game itself shows it. (Nor a replay: nothing to lose.)
 				<p className="text-danger">
 					{navigateWarning}
 					<>
@@ -3596,7 +3616,21 @@ export const LiveGame = (props: View<"liveGame">) => {
 						entries={playByPlayEntries.current}
 						court={courtNode}
 						paused={paused}
-						fullSize={has3d}
+						fullSize={has3d || !!allLive}
+						games={allLive ? <AllLiveGames all={allLive} /> : undefined}
+						frame={
+							allLive
+								? {
+										startBig: allLive.big.current,
+										onBig: (big) => {
+											allLive.big.current = big;
+										},
+										over: court3d ? null : (
+											<AllLiveScore gid={props.initialBoxScore?.gid} />
+										),
+									}
+								: undefined
+						}
 						shots={shots}
 						cursor={initialEventCount.current - (events.current?.length ?? 0)}
 						clipGame={
@@ -3856,10 +3890,15 @@ const hasMatchupLine = (boxScore: any) =>
 	boxScore.teams.length === 2;
 
 const LiveGameWrapper = (props: View<"liveGame">) => {
+	const allLive = useAllLive(!!props.all);
 	const matchup = hasMatchupLine(props.initialBoxScore);
 	const [home, away] = matchup ? props.initialBoxScore.teams : [];
 	useTitleBar({
-		title: matchup ? `${away.abbrev} @ ${home.abbrev}` : "Live Game Simulation",
+		title: matchup
+			? `${away.abbrev} @ ${home.abbrev}`
+			: allLive
+				? "Live Games"
+				: "Live Game Simulation",
 		hideNewWindow: true,
 	});
 	useHideTitleBar(matchup);
@@ -3911,10 +3950,19 @@ const LiveGameWrapper = (props: View<"liveGame">) => {
 		remountKey.current += 1;
 	}
 
+	if (allLive && propsGid === undefined) {
+		return (
+			<>
+				<NoneLive />
+				<AllLiveGames all={allLive} />
+			</>
+		);
+	}
+
 	// (Its faces in the jerseys of the game's season - see PortraitSeason.)
 	return (
 		<PortraitSeason.Provider value={props.initialBoxScore?.season}>
-			<LiveGame key={remountKey.current} {...props} />
+			<LiveGame key={remountKey.current} {...props} allLive={allLive} />
 		</PortraitSeason.Provider>
 	);
 };

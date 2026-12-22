@@ -27,6 +27,8 @@ export const CourtFrame = ({
 	fullSize,
 	openOnTap,
 	onBig,
+	startBig,
+	over,
 }: {
 	court: ReactNode;
 	controls: ReactNode;
@@ -38,6 +40,10 @@ export const CourtFrame = ({
 	openOnTap?: boolean;
 	// Told when it goes full size and back.
 	onBig?: (big: boolean) => void;
+	// Full size from the first (gone on to from a picture that was).
+	startBig?: boolean;
+	// Laid over it full size.
+	over?: ReactNode;
 }) => {
 	const outerRef = useRef<HTMLDivElement | null>(null);
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -46,7 +52,7 @@ export const CourtFrame = ({
 		rootRef.current = el;
 		setRoot(el);
 	}, []);
-	const { big, open, close } = useFullSize(rootRef);
+	const { big, open, close } = useFullSize(rootRef, startBig);
 	const width = useFullSizeWidth(big);
 	const shown = useControlsUp(!!paused);
 	const onBigRef = useRef(onBig);
@@ -80,6 +86,7 @@ export const CourtFrame = ({
 				>
 					<ModalContainer.Provider value={big ? root : null}>
 						{court}
+						{big ? over : null}
 						{fullSize && openOnTap && !big ? (
 							<button
 								type="button"
