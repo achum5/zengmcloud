@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1854,
+		date: "2026-12-22",
+		text: "3D games: jerseys sit down on players' shoulders again, with no gap under the straps, and shorts stay closer to the leg as they run.",
+	},
+	{
 		n: 1853,
 		date: "2026-12-22",
 		text: "Los Angeles has its own arena in 3D: Crypto.com Arena, built from photos of the real one, with its round scoreboard, the two big screens over one end, three rings of lights along the suites and the gold-framed lounge. The Lakers play in it, and the Clippers through 2024. With the real Team Info file the scoreboard has the arena's real sign.",
