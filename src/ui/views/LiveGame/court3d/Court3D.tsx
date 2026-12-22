@@ -1968,6 +1968,7 @@ const firstWanted = (p: Props) =>
 	p.until === undefined &&
 	!p.preview &&
 	!p.authored;
+const HAND_OVER_MS = 20_000;
 const useBuiltFirst = (p: Props): number | undefined => {
 	const { gender } = useLocal(["gender"]);
 	const gid: number | undefined = p.boxScore?.gid;
@@ -2033,7 +2034,9 @@ const useBuiltFirst = (p: Props): number | undefined => {
 			setSt({ gid });
 			up();
 			unwatch();
-			ac.abort();
+			// (Nothing more of it begun till the court asks for it, its own
+			// start first: see stageCourt.ts START ORDER.)
+			setTimeout(() => ac.abort(), how === "staged" ? HAND_OVER_MS : 0);
 		});
 		return () => {
 			ac.abort();

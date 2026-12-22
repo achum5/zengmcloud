@@ -16,9 +16,29 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1732,
+		n: 1736,
 		date: "2026-12-22",
 		text: "3D teams' offenses now differ from each other nearly as much as real NBA teams' do. Each team has its own share of ball screens, screens off the ball, handoffs and passes, and its own spacing. When a handoff is called, the ball is really handed over far more often, instead of turning into a pass.",
+	},
+	{
+		n: 1735,
+		date: "2026-12-22",
+		text: "The 3D hotel lobby and practice gym look like the real places. The lobby has wood walls, a polished striped floor, brass elevators, a front desk and loaded bell carts. The gym has a weight room and offices behind glass, baskets along the walls, and real folding chairs and coolers.",
+	},
+	{
+		n: 1734,
+		date: "2026-12-22",
+		text: "3D pregame looks closer to TV. Players warming up stand at ease between shots, look around and watch the ball instead of standing stiff. The star in a close-up keeps his face to the camera to the end, and players aren't cut off by the injury report. The stands are still filling up, and the loose thread on sleeves and the torn-looking shirt hems are gone.",
+	},
+	{
+		n: 1733,
+		date: "2026-12-22",
+		text: "Press and hold a live score at the top of the page (or hover over it on a computer) for that game's box score so far: the score by quarter, shooting, turnovers and rebounding, and each team's best players, updating as the game goes on. A tap still opens the game.",
+	},
+	{
+		n: 1732,
+		date: "2026-12-22",
+		text: "3D players carry their weight more like real ones: they lean into their first steps, come up as they get going, and sit back upright to stop instead of staying bent over. Walking or running, their weight goes over the foot they're standing on.",
 	},
 	{
 		n: 1731,

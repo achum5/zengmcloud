@@ -9,10 +9,10 @@ import { processTeam } from "../game/loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { TimelineLog } from "./timelineLog.ts";
+import { decodeStints } from "../../../common/stints.ts";
 import { encodeShifts } from "../../util/gameShifts.ts";
 import {
 	decodeScoring,
-	decodeStints,
 	encodeShiftSecs,
 	encodeTimeline,
 	getBoxScoreFlow,

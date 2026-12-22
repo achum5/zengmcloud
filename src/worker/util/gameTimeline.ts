@@ -7,8 +7,9 @@
 //   stints:     per player, `pid, n,` then n pairs of `on, off`
 //   scoring:    per score, `t, side, pts`
 //   periodEnds: the moment each period ended
-//   boxLog:     per rebound, assist, steal, block or three, `t, who and what`
-//               (see common/liveFacts.ts) - of a game shown live
+//   boxLog:     per shot, free throw, rebound, assist, steal, block, turnover
+//               or foul, `t, who and what` (see common/liveFacts.ts) - of a
+//               game shown live
 //   shiftSecs:  per row of `shifts`, the seconds that ten played together
 //
 // Unpacked, it is what the box score draws: the score over the game, who was
@@ -16,6 +17,7 @@
 // into fives, with time.
 
 import { boxLogCode } from "../../common/liveFacts.ts";
+import { decodeStints, type Stint } from "../../common/stints.ts";
 import type { Game } from "../../common/types.ts";
 import type { GameShift } from "../core/GameSim.basketball/shiftLog.ts";
 import type { GameTimelineRaw } from "../core/GameSim.basketball/timelineLog.ts";
@@ -82,30 +84,6 @@ export const encodeShiftSecs = (
 				shift.lineups[1].length === numPlayersOnCourt,
 		)
 		.map((shift) => Math.round(shift.sec ?? 0));
-
-export type Stint = { pid: number; spans: [number, number][] };
-
-export const decodeStints = (flat: readonly number[] | undefined): Stint[] => {
-	const out: Stint[] = [];
-	if (!flat) {
-		return out;
-	}
-	let i = 0;
-	while (i + 1 < flat.length) {
-		const pid = flat[i]!;
-		const n = flat[i + 1]!;
-		if (i + 2 + 2 * n > flat.length) {
-			break;
-		}
-		const spans: [number, number][] = [];
-		for (let k = 0; k < n; k++) {
-			spans.push([flat[i + 2 + 2 * k]!, flat[i + 3 + 2 * k]!]);
-		}
-		out.push({ pid, spans });
-		i += 2 + 2 * n;
-	}
-	return out;
-};
 
 export type Score = { t: number; side: 0 | 1; pts: number };
 

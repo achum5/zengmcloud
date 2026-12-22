@@ -20,6 +20,12 @@ import { makeStager, makeStagerPool } from "./stager.ts";
 import { startsOf } from "./starts.ts";
 import { setStagedEarly } from "./stagingTick.ts";
 
+// (A stand-in's word that it is up, on its way as a test ends: heard on that
+// test's clock, not the next one's.)
+afterEach(async () => {
+	await new Promise((resolve) => setTimeout(resolve, 0));
+});
+
 describe("3D: a staged game kept", () => {
 	const { events, players } = fakeGame("kept-a", 40);
 	// (No learned plays' weights to fetch here: the director's own plays.)
@@ -476,9 +482,8 @@ describe("3D: a game staged a period at a time", () => {
 		assert.strictEqual(StagingWorker.asked.length, asked);
 	}, 60_000);
 	// ENOUGH OF IT FIRST: answered once the part its picture can start on is
-	// in - the game then staged on to its end with nobody asking, the page
-	// asking for it given what there is and the rest as it comes, no part
-	// staged twice.
+	// in, nothing past it begun - and the page asking for the game then given
+	// what there is and the rest as it comes, no part staged twice.
 	test("the first part built first: the rest goes on after it, none of it twice", async () => {
 		const gid = 33;
 		const parts = partsOf(events);
@@ -492,6 +497,8 @@ describe("3D: a game staged a period at a time", () => {
 		);
 		assert.strictEqual(how, "staged");
 		assert.strictEqual(told.at(-1), 1);
+		await settle();
+		assert.deepEqual(askedFor(gid), [0]);
 		const seen: Staged[] = [];
 		const tl = await stageCourt(
 			{ ...input, gid },
@@ -994,6 +1001,31 @@ describe("3D: a staging worker gone quiet", () => {
 		assert.isFalse(made[0]!.terminated);
 		await vi.advanceTimersByTimeAsync(50_000);
 		assert.include(failed, "worker died");
+	});
+
+	test("never up: another in its place soon, once one has been, asked for all of it", async () => {
+		const { made, stage } = stagerOf();
+		const a = stage(1);
+		await vi.advanceTimersByTimeAsync(1);
+		made[0]!.answer();
+		assert.strictEqual(await a, 10);
+		// (Put down, nothing left to do: the next to a fresh one, which never
+		// says a word.)
+		await vi.advanceTimersByTimeAsync(60_000);
+		assert.isTrue(made[0]!.terminated);
+		const b = stage(2);
+		const c = stage(3);
+		assert.strictEqual(made.length, 2);
+		made[1]!.onmessage = undefined;
+		await vi.advanceTimersByTimeAsync(9000);
+		assert.isFalse(made[1]!.terminated);
+		await vi.advanceTimersByTimeAsync(2000);
+		assert.isTrue(made[1]!.terminated);
+		assert.strictEqual(made.length, 3);
+		assert.strictEqual(made[2]!.sent.length, 2);
+		made[2]!.answer();
+		made[2]!.answer();
+		assert.deepEqual(await Promise.all([b, c]), [20, 30]);
 	});
 
 	test("quiet while the page was away: given its time again, not put down", async () => {
