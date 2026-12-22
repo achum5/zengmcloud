@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1688,
+		date: "2026-12-22",
+		text: "3D games: a man who catches the ball near the basket and isn't shooting it moves it on sooner instead of standing there with it. The man who ends up shooting can now have the ball earlier in the play, pass it on and get it back.",
+	},
+	{
 		n: 1687,
 		date: "2026-12-22",
 		text: "3D ball handlers switch hands about as often as NBA players do, all the way up the floor and right up to the shot or the pass. Before, a man bringing the ball up kept it in one hand nearly the whole way.",
