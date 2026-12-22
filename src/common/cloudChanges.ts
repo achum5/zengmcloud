@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1692,
+		date: "2026-12-22",
+		text: "3D games: called ball screens now happen. The ball handler waits for the teammate coming to screen for him instead of dribbling off, so you see more of them. The defender on the ball ducks under the screen against poor three-point shooters and fights over it against good ones, much as NBA defenders do.",
+	},
+	{
 		n: 1691,
 		date: "2026-12-22",
 		text: "3D games: timeout huddles look alive. The coach draws on his board, looks up at one of his players and talks to him with his hands going, then goes back to the play. The five and the men stood round them look at him, at the board and at each other, nod along, and turn their heads the way people do. Close looks at a group are also lighter on phones.",
