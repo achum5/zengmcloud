@@ -2665,8 +2665,18 @@ const PASS_SQUARE_FROM = 6;
 // goes to the other as it crosses behind him.
 const OPEN_BEHIND = Math.PI * 0.85;
 // (Set whenever the way he is turned already decides it - see
-// targetOnBeat.)
+// targetOnBeat. And, where all it decides is which side of a way he goes he
+// comes round, that way and the side he comes round not asked how he is
+// turned: turned that side of it already, and not behind it, he faces the
+// very same.)
 let turnedDecides = false;
+let turnedOff = Number.NaN;
+let turnedSide = 0;
+const sideDecides = (heading: number, side: number): void => {
+	turnedDecides = true;
+	turnedOff = heading;
+	turnedSide = side;
+};
 const openTo = (
 	heading: number,
 	d: number,
@@ -2675,7 +2685,7 @@ const openTo = (
 ): number => {
 	const behind = Math.abs(d) > OPEN_BEHIND;
 	if (behind) {
-		turnedDecides = true;
+		sideDecides(heading, Math.sign(d));
 	}
 	const side =
 		behind && yaw !== undefined
@@ -2882,6 +2892,7 @@ const takenBack = (
 		return heading + side * most;
 	}
 	turnedDecides = true;
+	turnedOff = Number.NaN;
 	if (either) {
 		const now = wrapAngle((yawNow ?? yaw) - heading);
 		side =
@@ -3440,7 +3451,7 @@ const watching = (
 	// (Near enough either line, the way he is turned decides it: only there
 	// is it asked - see targetOnBeat.)
 	if (a > back - WATCH_BACK_KEEP[0] * DEG && v < under + WATCH_BACK_KEEP[1]) {
-		turnedDecides = true;
+		sideDecides(heading, Math.sign(d));
 		if (
 			yawNow !== undefined &&
 			Math.abs(wrapAngle(yawNow - heading)) > Math.PI / 2
@@ -3456,7 +3467,7 @@ const watching = (
 	// turned to already, not whichever a hair's difference points.)
 	const behind = a > Math.PI * 0.85;
 	if (behind) {
-		turnedDecides = true;
+		sideDecides(heading, Math.sign(d));
 	}
 	const side =
 		yawNow !== undefined && behind
@@ -4110,9 +4121,20 @@ const HOLD_KEEP = 2;
 // out again for the way he is turned. (Kept as his turning is: see
 // beatGrid.ts. Each beat: what he would face, and - a byte - 1 if the way
 // he is turned decides it; the two kept and let go of together.)
+// (And the last few it does decide, which way and side - see turnedOff: each
+// asked again as he is turned from one moment and the next, a second or two
+// apart, mostly turned to that side already.)
+const SIDES_KEPT = 128;
 const beatTargets = new WeakMap<
 	Track,
-	{ yaw: BeatGrid; decides: BeatGrid; held: BeatGrid }
+	{
+		yaw: BeatGrid;
+		decides: BeatGrid;
+		held: BeatGrid;
+		// (Three to a beat, in the slot its number falls in: which beat, the
+		// way, the side.)
+		sides: Float64Array;
+	}
 >();
 const targetOnBeat = (
 	tl: CourtTimeline,
@@ -4144,6 +4166,8 @@ const targetWorked = (
 	yawNow?: number,
 ): number => {
 	const was = turnedDecides;
+	const wasOff = turnedOff;
+	const wasSide = turnedSide;
 	try {
 		if (k % TURN_STEP !== 0) {
 			return yawTarget(tl, tr, k, yawNow);
@@ -4154,10 +4178,12 @@ const targetWorked = (
 				yaw: new BeatGrid(1, HOLD_KEEP),
 				decides: new BeatGrid(1, HOLD_KEEP, true),
 				held: new BeatGrid(1, HOLD_KEEP),
+				sides: new Float64Array(3 * SIDES_KEPT).fill(Number.NaN),
 			};
 			beatTargets.set(tr, kept);
 		}
 		const b = k / TURN_STEP;
+		const slot = 3 * (b & (SIDES_KEPT - 1));
 		let y = kept.yaw.get(b);
 		let decides = kept.decides.get(b) === 1;
 		if (Number.isNaN(y)) {
@@ -4166,10 +4192,28 @@ const targetWorked = (
 			decides = turnedDecides;
 			kept.yaw.set(b, 0, y);
 			kept.decides.set(b, 0, decides ? 1 : 0);
+			if (decides) {
+				kept.sides[slot] = b;
+				kept.sides[slot + 1] = turnedOff;
+				kept.sides[slot + 2] = turnedSide;
+			}
 		}
-		return yawNow === undefined || !decides ? y : yawTarget(tl, tr, k, yawNow);
+		if (yawNow === undefined || !decides) {
+			return y;
+		}
+		if (kept.sides[slot] === b) {
+			// (None: not a number, and nothing is so of it.)
+			const off =
+				wrapAngle(yawNow - kept.sides[slot + 1]!) * kept.sides[slot + 2]!;
+			if (off > 0 && off <= Math.PI / 2) {
+				return y;
+			}
+		}
+		return yawTarget(tl, tr, k, yawNow);
 	} finally {
 		turnedDecides = was;
+		turnedOff = wasOff;
+		turnedSide = wasSide;
 	}
 };
 // (What he turns to on the beat, kept: the same whichever moment he is
@@ -4214,12 +4258,14 @@ const heldTarget = (
 	// the way he goes a dribble back out lets him, not: he turns out of there
 	// as he goes - see takenBack.)
 	const was = turnedDecides;
+	const wasOff = turnedOff;
 	turnedDecides = false;
 	const held = takenBack(tl, tr, k, heldOver(tl, tr, k, want), yawNow);
 	if (keep && !turnedDecides) {
 		kept.held.set(b, 0, held);
 	}
 	turnedDecides = was;
+	turnedOff = wasOff;
 	return held;
 };
 const heldOver = (

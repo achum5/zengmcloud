@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1701,
+		n: 1702,
 		date: "2026-12-22",
 		text: "3D players' knees go round each other instead of through, and their hands no longer jump from one place to another: a shooter's off hand comes down as he lands, a dribbler's arm stays with the ball on the run, and arms go up for a rebound or a contest only as fast as an arm can.",
+	},
+	{
+		n: 1701,
+		date: "2026-12-22",
+		text: "3D comes up sooner again: every phone was working out the players' far-away bodies for itself before its first 3D picture, a second or two of waiting each time.",
 	},
 	{
 		n: 1700,
