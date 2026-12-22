@@ -936,7 +936,8 @@ vec2 manShade(vec3 p, vec3 n, int of) {
 `;
 
 // A list of his faces in `index`: where it starts (bytes) and how long it
-// is - his uniform's own faces last in it, so many, from there.
+// is - his uniform's own faces last in it, so many, from there (out of
+// uniform, those seen from inside: see bothSides).
 // (`shineAt`: the same faces again in the order they were made, for his
 // reflection - see faceOrder.ts.)
 type Faces = {
@@ -1524,6 +1525,36 @@ const vertexOn = (
 	}
 	return v;
 };
+// THE INSIDE OF HIS CLOTHES is seen in at a collar or up a cuff or a hem,
+// and no further: a face of his street clothes, or of a coach's, with none
+// of its points so near an open edge of them (heights) is drawn from outside
+// alone, as his skin is. (All of a shirt drawn from both sides was half again what
+// everybody's bodies cost in a room of men in shirts.)
+const INSIDE_SEEN = 0.045;
+// (`coarse`: a body for further off, from INSIDE_LOD on, where the inside of
+// a collar is a pixel or two: none of them.)
+const INSIDE_LOD = 2;
+const bothSides = (
+	m: Mesh,
+	tris: ArrayLike<number>,
+	t: number,
+	coarse: boolean,
+) => {
+	if (tris[t * 3]! < m.staffFrom) {
+		return tris[t * 3]! >= m.nBare;
+	}
+	if (coarse) {
+		return false;
+	}
+	for (let c = 0; c < 3; c++) {
+		// (How far each point is from one: see tools/court3d-body
+		// streetwear.py and staffwear.py, faces4.)
+		if (m.face[tris[t * 3 + c]! * 4 + 2]! < INSIDE_SEEN * 1e5) {
+			return true;
+		}
+	}
+	return false;
+};
 // (A list of faces onto the end of them all: his body's, then what he
 // wears made as cloth.)
 const listedOn = (
@@ -1536,8 +1567,9 @@ const listedOn = (
 	ordered = true,
 	// (And the faces as they were, for his reflection: not his finest.)
 	shine = false,
+	coarse = false,
 ): Faces => {
-	const steps = listedSteps(pts, m, nrm, f, ordered, shine);
+	const steps = listedSteps(pts, m, nrm, f, ordered, shine, coarse);
 	for (;;) {
 		const r = steps.next();
 		if (r.done) {
@@ -1554,13 +1586,14 @@ function* listedSteps(
 	f: { tris: ArrayLike<number>; kind: ArrayLike<number> },
 	ordered: boolean,
 	shine: boolean,
+	coarse: boolean,
 ): Generator<undefined, Faces, undefined> {
 	// (Each face's points as the kind of face it is - see vertexOn - put in
 	// an order the card works each out once, near enough: see faceOrder.ts.
 	// Its points numbered in that order, those not had before.)
 	const keyed: [number[], number[]] = [[], []];
 	for (let t = 0; t < f.kind.length; t++) {
-		const list = keyed[f.tris[t * 3]! >= m.nBare ? 1 : 0];
+		const list = keyed[bothSides(m, f.tris, t, coarse) ? 1 : 0];
 		for (let c = 0; c < 3; c++) {
 			list.push(f.tris[t * 3 + c]! * K_ALL + f.kind[t]!);
 		}
@@ -1665,7 +1698,7 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 	const pts = noPoints();
 	const wears: Faces[][] = [];
 	const listed = (f: { tris: ArrayLike<number>; kind: ArrayLike<number> }) =>
-		listedSteps(pts, m, nrm, f, true, false);
+		listedSteps(pts, m, nrm, f, true, false, false);
 	// (And each outfit of an official's or a coach's made as cloth: see
 	// meshBody.ts wearOf.)
 	// (And his uniform with a T-shirt under it, after those - see
@@ -1680,7 +1713,8 @@ function* baseSteps(m: Mesh): Generator<undefined, MenBase, undefined> {
 		const lods = [yield* listed(facesIn(m, w))];
 		yield;
 		for (const c of yield* coarserStepsOf(m, rest, w)) {
-			lods.push(yield* listedSteps(pts, m, nrm, c, true, true));
+			const coarse = lods.length >= INSIDE_LOD;
+			lods.push(yield* listedSteps(pts, m, nrm, c, true, true, coarse));
 			yield;
 		}
 		wears.push(lods);
@@ -2265,7 +2299,10 @@ const streetSoon = (gl: WebGL2RenderingContext, g: MenGl) => {
 		}
 		s.soon.splice(s.soon.indexOf(job), 1);
 		const pts = streetPoints(s);
-		const added = r.value.map((c) => listedOn(pts, m, g.nrm, c, false));
+		// (Its finest there already.)
+		const added = r.value.map((c, i) =>
+			listedOn(pts, m, g.nrm, c, false, false, i + 1 >= INSIDE_LOD),
+		);
 		streetSent(gl, g, s, pts, added);
 		g.wears[job.wear] = [...g.wears[job.wear]!, ...added];
 	}
