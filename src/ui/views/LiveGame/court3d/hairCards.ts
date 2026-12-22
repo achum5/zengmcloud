@@ -37,7 +37,15 @@ const HANGING = 1.15;
 // skull * 64, across the picture and down it / 32767, how far out of his
 // hair / 16384). ("HCD3": how far off his skull * 32 - long hair hanging
 // far down him.)
-export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
+// (`hangs`: a cut with hair hanging down off his head. Any other's ends are
+// a little past where it is cut, some more than others, its groom has them -
+// marked past HANGING too, they were shaded as long hair's insides: dark
+// flakes all over a short cut, 2026-12-22 - so no further out of his hair
+// than its top.)
+export const parseCards = (
+	buf: ArrayBuffer,
+	hangs = true,
+): CardsKit | undefined => {
 	const v = new DataView(buf);
 	const magic = buf.byteLength < 8 ? 0 : v.getUint32(0, true);
 	if (magic !== 0x32444348 && magic !== 0x33444348) {
@@ -63,7 +71,8 @@ export const parseCards = (buf: ArrayBuffer): CardsKit | undefined => {
 			pts[i * PER + 3] = v.getInt16(q + 6, true) / off;
 			pts[i * PER + 4] = v.getInt16(q + 8, true) / 32767;
 			pts[i * PER + 5] = v.getInt16(q + 10, true) / 32767;
-			pts[i * PER + 6] = v.getInt16(q + 12, true) / 16384;
+			const top = v.getInt16(q + 12, true) / 16384;
+			pts[i * PER + 6] = hangs ? top : Math.min(1, top);
 		}
 		o += nv * 14;
 		lods.push({ cards, rows, across, pts });
@@ -507,6 +516,37 @@ export const cardsAtlas = (id: string) => {
 // (Thinner and shorter down a fade - see THIN.)
 export const cardsThin = (id: string) =>
 	cardsAtlas(id).both || !!CARD_FILES[id]?.fade;
+// (Hair that covers him all over: short, spiky, combed, a big cut's mass of
+// it - a gap between two of its cards is no hole in it to look down. Curls,
+// locs and braids are: his scalp in their shade between them.)
+export const cardsSolid = (id: string) =>
+	cardsAtlas(id).both || !!CARD_FILES[id]?.mass || cardsCombed(id);
+// HIS SCALP UNDER HIS HAIR: so much of its color, dark to fair - his cut's
+// cards (none: his hair as painted), his hair's color, 0-1 each. Dark with
+// its roots, deep in the shade of it; under hair that covers him all over as
+// lit as its cards (combed: as they are down between two locks).
+export const scalpUnder = (
+	id: string | undefined,
+	[r, g, b]: readonly [number, number, number],
+) => {
+	const k = Math.min(
+		1,
+		Math.max(0, (r * 0.3 + g * 0.59 + b * 0.11 - 0.25) / 0.45),
+	);
+	const fair = k * k * (3 - 2 * k);
+	const roots = 0.5 + 0.1 * fair;
+	if (id === undefined) {
+		return roots;
+	}
+	if (!cardsSolid(id)) {
+		return roots * (0.85 + 0.45 * fair);
+	}
+	return cardsCombed(id) ? 0.7 : 0.94;
+};
+// WHERE SHORT HAIR GROWS OUT FROM: the way to his crown out of the middle of
+// his skull (as tools/hair/groom.py's `whorl` has it), and how much of the
+// way its strands run is out from there (see gpu/hairCards.ts uCrown).
+export const CROWN = [0, -0.82, -0.572, 0.85] as const;
 // (Combed: laid with the picture of combed locks - see
 // tools/hair/lock_tiles.py; its ends fade out past his hairline.)
 export const cardsCombed = (id: string) => CARD_FILES[id]?.atlas === "lock";
@@ -537,7 +577,9 @@ export const loadCards = (
 		const mine = (async () => {
 			try {
 				const r = await fetch(cardsUrl(id, "bin"));
-				return r.ok ? parseCards(await r.arrayBuffer()) : undefined;
+				return r.ok
+					? parseCards(await r.arrayBuffer(), !!CARD_FILES[id]?.hang)
+					: undefined;
 			} catch {
 				return undefined;
 			}

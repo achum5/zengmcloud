@@ -9,6 +9,7 @@ import {
 	cardsCombed,
 	parseCards,
 	scalpAt,
+	scalpUnder,
 } from "./hairCards.ts";
 import { FACES, type Scalp } from "./hairMass.ts";
 
@@ -387,4 +388,38 @@ describe("hair cards", () => {
 			expect(p.dens).toBeLessThanOrEqual(1 + 1e-3);
 		}
 	});
+});
+
+test("only hair that hangs is lit as hanging: a short cut's cards end on him", async () => {
+	// (The ends of short hair, groomed a little past the end of it, were in
+	// the shade long hair's inside is in: dark flakes all over - 2026-12-22.)
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	for (const id of ["short-fade", "crop", "crop-fade"]) {
+		const buf: Uint8Array = fs.readFileSync(`public/img/hair/cards/${id}.bin`);
+		const most = (hangs: boolean) => {
+			let out = 0;
+			for (const l of parseCards(new Uint8Array(buf).buffer, hangs)!.lods) {
+				for (let i = 6; i < l.pts.length; i += 7) {
+					out = Math.max(out, l.pts[i]!);
+				}
+			}
+			return out;
+		};
+		expect(most(true), id).toBeGreaterThan(1);
+		expect(most(false), id).toBeLessThanOrEqual(1);
+	}
+});
+
+test("his scalp as light as his hair where his hair covers him all over; dark between curls", () => {
+	for (const color of [
+		[0.1, 0.08, 0.06],
+		[0.8, 0.65, 0.35],
+	] as const) {
+		for (const id of ["short-fade", "crop", "spike2", "afro"]) {
+			expect(scalpUnder(id, color), id).toBeGreaterThan(0.9);
+		}
+		for (const id of ["curlyFade2", "cornrows"]) {
+			expect(scalpUnder(id, color), id).toBeLessThan(0.8);
+		}
+	}
 });

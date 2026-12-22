@@ -6,6 +6,7 @@ import {
 	cardsCombed,
 	cardsThin,
 	scalpAt,
+	scalpUnder,
 	type HairCards,
 } from "./hairCards.ts";
 import {
@@ -333,8 +334,8 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 	const t = new Float32Array(4);
 	const t2 = new Float32Array(4);
 	const hair = deep.grown?.color;
-	const fair = hair
-		? sm(0.25, 0.7, (hair[0] * 0.3 + hair[1] * 0.59 + hair[2] * 0.11) / 255)
+	const roots = hair
+		? scalpUnder(deep.cards?.id, [hair[0] / 255, hair[1] / 255, hair[2] / 255])
 		: 0;
 	const bare = deep.cards ? (CARD_FILES[deep.cards.id]?.bare ?? 0) : 0;
 	const scalp = deep.cards?.src?.scalp;
@@ -446,9 +447,8 @@ const headPaint = (deep: HeadDeep, P: Float32Array): Paint => {
 					at(2) - scalp.C[2]!,
 				)[1],
 			);
-			const k0 = (0.5 + 0.1 * fair) * (0.85 + 0.45 * fair);
 			for (let k = 0; k < 3; k++) {
-				const under = hair[k]! * k0;
+				const under = hair[k]! * roots;
 				t[k] =
 					t[k]! + (under + (skin[k]! * 0.88 - under) * bare - t[k]!) * grows;
 			}
@@ -634,6 +634,80 @@ export const wayIn = (x: number, y: number, z: number) => {
 	return ((b(u) << 8) | b(v)) - 32768;
 };
 
+// THE LAST OF HIM FAR OUT PAST HIS SKIN - long hair hanging down past his jaw:
+// between a point out on it and one on his jaw his one skin runs from the one
+// to the other, and is his hair's inside, not his jaw's skin drawn out over
+// it in stripes. So where his one skin runs out so steeply (so far, from one
+// of its points to the next), and what was seen is his skin, any further in
+// than that is there, it is as the nearest of what is out there.
+const STEEP = 50;
+const OVER = 6;
+const hairOver = (seen: Seen, outs: Float32Array) => {
+	const wide = CAST.across + 1;
+	const left: number[] = [];
+	const over = new Uint8Array(S.w * S.h);
+	for (let j = 0; j < S.h; j++) {
+		const y = ((j + 0.5) / S.h) * CAST.down;
+		const j0 = Math.floor(y);
+		for (let i = 0; i < S.w; i++) {
+			const o = j * S.w + i;
+			if (seen.ink[o * INK + 3]! < 0.5) {
+				continue;
+			}
+			const x = ((i + 0.5) / S.w) * CAST.across;
+			const i0 = Math.floor(x);
+			const at = j0 * wide + i0;
+			const a = outs[at]!;
+			const b = outs[at + 1]!;
+			const c = outs[at + wide]!;
+			const d = outs[at + wide + 1]!;
+			if (Math.max(a, b, c, d) - Math.min(a, b, c, d) < STEEP) {
+				continue;
+			}
+			const top = a + (b - a) * (x - i0);
+			const low = c + (d - c) * (x - i0);
+			if (top + (low - top) * (y - j0) - seen.r[o]! > OVER) {
+				over[o] = 1;
+				left.push(o);
+			}
+		}
+	}
+	// (From its edge in: each next to one that is not his skin, or is done.)
+	let todo = left;
+	while (todo.length > 0) {
+		const done: [number, number][] = [];
+		const rest: number[] = [];
+		for (const o of todo) {
+			const i = o % S.w;
+			const near = [
+				o - i + ((i + 1) % S.w),
+				o - i + ((i + S.w - 1) % S.w),
+				o - S.w,
+				o + S.w,
+			].find(
+				(q) =>
+					q >= 0 &&
+					q < over.length &&
+					over[q] !== 1 &&
+					seen.ink[q * INK + 3]! < 0.5,
+			);
+			if (near === undefined) {
+				rest.push(o);
+			} else {
+				done.push([o, near]);
+			}
+		}
+		if (done.length === 0) {
+			break;
+		}
+		for (const [o, near] of done) {
+			over[o] = 0;
+			seen.ink.copyWithin(o * INK, near * INK, near * INK + INK);
+		}
+		todo = rest;
+	}
+};
+
 export const castHead = (
 	deep: HeadDeep,
 	all: Map<string, Locks>,
@@ -702,26 +776,9 @@ export const castHead = (
 			break;
 		}
 	}
-	const { w, h } = CAST.pic;
-	const pic = new Uint8Array(w * h * 4);
-	for (let j = 0; j < h; j++) {
-		for (let i = 0; i < w; i++) {
-			const o = (j * w + i) * 4;
-			for (let k = 0; k < 4; k++) {
-				let s = 0;
-				for (let y = 0; y < FINE; y++) {
-					for (let x = 0; x < FINE; x++) {
-						s += seen.ink[((j * FINE + y) * S.w + i * FINE + x) * INK + k]!;
-					}
-				}
-				pic[o + k] = Math.round(
-					Math.min(255, (s / FINE ** 2) * (k === 3 ? 255 : 1)),
-				);
-			}
-		}
-	}
 	// (His skin's points: each as far out as he is round about it.)
 	const points = new Int16Array(CAST_POINTS * 4);
+	const outs = new Float32Array(CAST_POINTS);
 	const cw = S.w / CAST.across;
 	const ch = S.h / CAST.down;
 	let reach = 0;
@@ -749,6 +806,7 @@ export const castHead = (
 				}
 			}
 			r = (r / ws) ** (1 / OUT_POWER);
+			outs[j * (CAST.across + 1) + i] = r;
 			const f = (Math.PI * j) / CAST.down;
 			const a = roundAt(i / CAST.across);
 			const x = C[0] + Math.sin(f) * Math.sin(a) * r;
@@ -762,6 +820,25 @@ export const castHead = (
 			points[o + 1] = put(y);
 			points[o + 2] = put(z);
 			points[o + 3] = wayIn(nx, ny, nz);
+		}
+	}
+	hairOver(seen, outs);
+	const { w, h } = CAST.pic;
+	const pic = new Uint8Array(w * h * 4);
+	for (let j = 0; j < h; j++) {
+		for (let i = 0; i < w; i++) {
+			const o = (j * w + i) * 4;
+			for (let k = 0; k < 4; k++) {
+				let s = 0;
+				for (let y = 0; y < FINE; y++) {
+					for (let x = 0; x < FINE; x++) {
+						s += seen.ink[((j * FINE + y) * S.w + i * FINE + x) * INK + k]!;
+					}
+				}
+				pic[o + k] = Math.round(
+					Math.min(255, (s / FINE ** 2) * (k === 3 ? 255 : 1)),
+				);
+			}
 		}
 	}
 	return { points, pic, reach };
