@@ -12,7 +12,7 @@ import { snapForCursor } from "./timeline.ts";
 import { possessionSimHere } from "./possession/setting.ts";
 import { stepHere } from "./switches.ts";
 import { logLine } from "./runLog.ts";
-import { memoryShort, whenMemoryEases } from "./memory.ts";
+import { memoryShort, watchMemory, whenMemoryEases } from "./memory.ts";
 import { withSpots } from "./shotSpots.ts";
 import { loadLibrary } from "./moves/load.ts";
 import { loadFinishes } from "./moves/finish.ts";
@@ -57,7 +57,9 @@ const stagersHere = (): number => {
 		return Math.max(
 			1,
 			Math.floor(
-				(buildingFirst > 0 && sideBySideNow() && !memoryShort()
+				((buildingFirst > 0 || gamesComing.size > 0) &&
+				sideBySideNow() &&
+				!memoryShort()
 					? PHONE_TAB_MB.buildingFirst
 					: PHONE_TAB_MB.builders) / BUILDER_MOST_MB,
 			),
@@ -96,7 +98,12 @@ const staged = makeStagerPool<StageInput, Staged>(
 					: undefined,
 		// (Not between two parts of a game staged side by side: see
 		// partsToCome. Short of memory, whatever is coming.)
-		coming: () => !memoryShort() && partsToCome(),
+		coming: () => !memoryShort() && (gamesComing.size > 0 || partsToCome()),
+		rehearsed: (pieces, ms) => {
+			logLine(
+				`staging: a worker started before its game came, rehearsed ${pieces} piece${pieces === 1 ? "" : "s"} in ${(ms / 1000).toFixed(1)} s`,
+			);
+		},
 	},
 	stagersHere,
 	(n) => {
@@ -217,6 +224,47 @@ export const pagePlaying = (): (() => void) => {
 		if (playingNow.delete(k)) {
 			staged.again();
 		}
+	};
+};
+// A GAME ON ITS WAY (see LiveGame): its page is up as it is asked for, and
+// empty till it is simmed and read. The builders it will be staged by - two
+// at most: a game's parts side by side - started now rather than then, and
+// rehearsed meanwhile (see rehearsal.ts), so that they are well into their
+// stride as it comes. The call that comes back, once it has come, or will
+// not - the builders kept a moment longer (COME_MS), till it is asked for
+// (see `coming`): the court's own code may be on its way too.
+const COMING_BUILDERS = 2;
+const COME_MS = 3000;
+// (Given up on after this long: started for it as for any other then.)
+const COMING_MOST_MS = 60_000;
+const gamesComing = new Set<object>();
+export const gameComing = (): (() => void) => {
+	const k = {};
+	gamesComing.add(k);
+	// (How near the page is to the end of its memory meanwhile, on a phone:
+	// see stagersHere.)
+	const unwatch = coarseHere() ? watchMemory() : undefined;
+	let over = false;
+	const gone = () => {
+		if (!over) {
+			over = true;
+			clearTimeout(most);
+			gamesComing.delete(k);
+			unwatch?.();
+		}
+	};
+	const most = setTimeout(gone, COMING_MOST_MS);
+	const { step, possession, floor, learned, moves } = fullOf({
+		events: [],
+		players: [],
+		gid: undefined,
+	});
+	// (What is saved on this device opened now too: read before anything is
+	// staged.)
+	void openSaved();
+	staged.getReady({ step, possession, floor, learned, moves }, COMING_BUILDERS);
+	return () => {
+		setTimeout(gone, COME_MS);
 	};
 };
 // THE PAGE'S OWN START FIRST (START ORDER). The page comes up for a game -
@@ -1422,6 +1470,8 @@ export const stageFirst = async (
 	const key = keyOf(full);
 	const parts = partsOf(full.events);
 	if (await allSaved(savedGameOf(key, full.gid), parts.slice(at))) {
+		// (Any started for it before it came not wanted - its picture is next.)
+		staged.putDown();
 		return "saved";
 	}
 	const from = parts[at]?.from ?? 0;
