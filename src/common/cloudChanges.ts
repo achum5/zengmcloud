@@ -16,6 +16,16 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1733,
+		date: "2026-12-22",
+		text: "Press and hold a live score at the top of the page (or hover over it on a computer) for that game's box score so far: the score by quarter, shooting, turnovers and rebounding, and each team's best players, updating as the game goes on. A tap still opens the game.",
+	},
+	{
+		n: 1732,
+		date: "2026-12-22",
+		text: "3D players carry their weight more like real ones: they lean into their first steps, come up as they get going, and sit back upright to stop instead of staying bent over. Walking or running, their weight goes over the foot they're standing on.",
+	},
+	{
 		n: 1731,
 		date: "2026-12-22",
 		text: "3D games: players no longer keep running one way and turning straight back. Defenders do it about a third less than before, close to how often NBA defenders do, and teammates away from the ball half as often.",

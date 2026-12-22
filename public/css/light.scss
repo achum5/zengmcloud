@@ -2701,7 +2701,16 @@ tr.table-warning:hover > td {
 	line-height: 1;
 	text-align: left;
 	white-space: nowrap;
-	&:hover:not(:disabled) {
+	// (Held for its box score: no text picked out under the finger. And the
+	// button itself is what's touched, not a part of it that a tick of the
+	// clock can take away mid-touch.)
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+	> * {
+		pointer-events: none;
+	}
+	&:hover:not([aria-disabled="true"]) {
 		background-color: var(--bs-tertiary-bg);
 	}
 	&:focus-visible {
@@ -2710,7 +2719,7 @@ tr.table-warning:hover > td {
 	}
 	// (Disabled while playing your own game live: still a scoreboard, just
 	// not a way out of it.)
-	&:disabled {
+	&[aria-disabled="true"] {
 		cursor: default;
 	}
 }
