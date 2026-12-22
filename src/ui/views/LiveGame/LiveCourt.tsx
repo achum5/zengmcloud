@@ -24,6 +24,7 @@ import {
 import { useLocal } from "../../util/local.ts";
 import { WIDE_END, WIDE_SIDE } from "../courtTemplate.ts";
 import { useWideFloor } from "./useWideFloor.ts";
+import { useCourtArt } from "./courtArt/useCourtArt.ts";
 import type {
 	CourtImageAdjust,
 	CourtImageSlot,
@@ -35,6 +36,7 @@ import {
 	courtMarksFor,
 	schoolCourtColors,
 } from "../../../common/courtMarks.ts";
+import type { CourtArt } from "../../../common/courtArt.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { nextSpinDeg, rimReaction } from "./courtAnimation.ts";
 import { bodyRenderOrder } from "./bodyOrder.ts";
@@ -88,6 +90,23 @@ const FINALS_LOGO_FT = 12;
 // feet, across and up - for a finals game: see coverCenter in
 // courtTexture. The court's "cover" sliders size and move it.)
 const FINALS_COVER = { rx: 15, ry: 13.5 };
+
+// BIG BASELINE LETTERING (see CourtStyle.railSize), feet: how high, how far
+// behind the baseline its middle is - in front of the photographers and the
+// basket's base - and each word's place, from the basket out.
+const BIG_HIGH = 3.6;
+const BIG_DEEP = 2.6;
+const BIG_GAP = 3;
+const BIG_WORD = 20;
+// A capital's height, of its font's size.
+const CAPITAL = 0.72;
+// (The rest is stained into the wood, the paint over it.)
+const isOverPaint = (a: CourtArt) =>
+	a.motif === "logo" ||
+	a.area === "lane" ||
+	a.area === "top" ||
+	a.area === "circle" ||
+	a.area === "apron";
 
 // THE FLOOR'S LETTERING (see CourtStyle.lettering), named outright - the 3D
 // court draws the floor as a picture, where nothing is inherited from the
@@ -1801,7 +1820,14 @@ const LiveCourt = ({
 	const paintTrim = court?.paintTrim || undefined;
 	const insideFloor = court?.insideFloor || undefined;
 	const centerCircle = court?.centerCircle || undefined;
-	const letters = LETTERING[court?.lettering ?? "block"] ?? LETTERING.block;
+	const lettering = court?.lettering ?? "block";
+	const letters =
+		LETTERING[lettering as keyof typeof LETTERING] ?? LETTERING.block;
+	// (Drawn without, till it is in.)
+	const artKit = useCourtArt(floorImageURL ? undefined : court) || undefined;
+	const art = floorImageURL ? undefined : court?.art;
+	const artKey = art ? JSON.stringify(art) : "";
+	const bigRails = court?.railSize === "large" && !floorImageURL;
 	// (The game has no trophy of its own: the court's, or the league's from
 	// Real Team Info, filled in for the finals - see homeCourtForGame.)
 	const trophyURL = court?.trophyURL || undefined;
@@ -2072,17 +2098,16 @@ const LiveCourt = ({
 	const laneW = marks.laneHalf * 2;
 
 	// The painted key (NBA-style colored lane), drawn under the lines.
-	const paintFor = (mirror: boolean) => {
-		if (!paintColor && !paintTrim) {
+	const paintFor = (mirror: boolean, part: "fill" | "trim") => {
+		if (part === "fill" ? !paintColor : !paintTrim) {
 			return null;
 		}
 		const tx = mirror ? `translate(${COURT_W} 0) scale(-1 1)` : undefined;
 		return (
 			<g transform={tx}>
-				{paintColor ? (
+				{part === "fill" ? (
 					<rect x={0} y={laneTop} width={19} height={laneW} fill={paintColor} />
-				) : null}
-				{paintTrim ? (
+				) : (
 					<rect
 						x={0.5}
 						y={laneTop + 0.5}
@@ -2092,8 +2117,25 @@ const LiveCourt = ({
 						stroke={paintTrim}
 						strokeWidth={1}
 					/>
-				) : null}
+				)}
 			</g>
+		);
+	};
+	// What is stained into the wood, under the paint, or painted over it.
+	const artOn = (over: boolean) => {
+		const on = art?.filter((a) => isOverPaint(a) === over);
+		if (!artKit || !on?.length) {
+			return null;
+		}
+		return (
+			<artKit.FloorArt
+				art={on}
+				marks={marks}
+				uid={`${clipId}-${over ? "o" : "u"}`}
+				logo={court?.logoURL || home?.imgURL}
+				trimmed={!!paintTrim}
+				circled={!!centerCircle}
+			/>
 		);
 	};
 
@@ -2172,28 +2214,81 @@ const LiveCourt = ({
 		);
 	};
 
+	// Lettering on the floor, its middle at 0, 0: `high` a capital's height,
+	// no longer than `widest`.
+	const written = (
+		text: string,
+		high: number,
+		widest: number,
+		fill: string,
+	): ReactNode => {
+		const size = high / CAPITAL;
+		const plain = (
+			<text
+				x={0}
+				y={0}
+				textAnchor="middle"
+				dominantBaseline="central"
+				fontSize={size}
+				letterSpacing={size * 0.15}
+				{...letters}
+				{...squeezed(text, size, size * 0.15, widest)}
+				fill={fill}
+			>
+				{text}
+			</text>
+		);
+		return artKit ? (
+			<artKit.FloorLetters
+				lettering={lettering}
+				text={text}
+				high={high}
+				widest={widest}
+				fill={fill}
+				fallback={plain}
+			/>
+		) : (
+			plain
+		);
+	};
+
 	const railText = (left: boolean) => {
 		const label = railLabels[left ? 0 : 1];
 		// An image on the rail takes it over; the name would print on top of it.
 		if (!label || railImageURL || floorImageURL || court?.hideRailText) {
 			return null;
 		}
-		const x = left ? -RAIL_W / 2 : COURT_W + RAIL_W / 2;
+		const turn = left ? -90 : 90;
+		if (bigRails) {
+			// Both rails' words on each, one either side of the basket, not one of
+			// them a good deal bigger than the other.
+			const fits = railLabels.map((text) =>
+				artKit
+					? artKit.letterHeight(lettering, text, BIG_HIGH, BIG_WORD)
+					: Math.min(BIG_HIGH, (BIG_WORD / text.length / 0.8) * CAPITAL),
+			);
+			const most = Math.min(...fits) * 1.3;
+			return (
+				<g
+					transform={`translate(${left ? -BIG_DEEP : COURT_W + BIG_DEEP} 25) rotate(${turn})`}
+				>
+					{railLabels.map((text, i) => (
+						<g
+							key={i}
+							transform={`translate(${(i === 0 ? -1 : 1) * (BIG_GAP + BIG_WORD / 2)} 0)`}
+						>
+							{written(text, Math.min(fits[i]!, most), BIG_WORD, homeText)}
+						</g>
+					))}
+				</g>
+			);
+		}
 		return (
-			<text
-				x={0}
-				y={0}
-				transform={`translate(${x} 25) rotate(${left ? -90 : 90})`}
-				textAnchor="middle"
-				dominantBaseline="central"
-				fontSize={3.2}
-				letterSpacing={0.5}
-				{...letters}
-				{...squeezed(label, 3.2, 0.5, COURT_H - 6)}
-				fill={homeText}
+			<g
+				transform={`translate(${left ? -RAIL_W / 2 : COURT_W + RAIL_W / 2} 25) rotate(${turn})`}
 			>
-				{label}
-			</text>
+				{written(label, 3.2 * CAPITAL, COURT_H - 6, homeText)}
+			</g>
 		);
 	};
 
@@ -2419,6 +2514,7 @@ const LiveCourt = ({
 								{floorDetail(insideFloor)}
 							</g>
 						) : null}
+						{artOn(false)}
 						{/* Overhead light sheen on the wood (under the court lines, so
 						    they stay crisp). */}
 						<rect
@@ -2536,11 +2632,14 @@ const LiveCourt = ({
 					: null}
 
 				{/* Painted key (drawn under the lines) */}
-				{paintFor(false)}
-				{paintFor(true)}
+				{paintFor(false, "fill")}
+				{paintFor(true, "fill")}
 				{centerCircle ? (
 					<circle cx={COURT_W / 2} cy={25} r={6} fill={centerCircle} />
 				) : null}
+				{artOn(true)}
+				{paintFor(false, "trim")}
+				{paintFor(true, "trim")}
 
 				{railImage(true)}
 				{railImage(false)}
@@ -2657,40 +2756,27 @@ const LiveCourt = ({
 				{/* Center-court script text (e.g. "The Finals"), above the center
 				    logo near the top sideline so it stays clear of the logo. */}
 				{centerText ? (
-					<text
-						x={COURT_W / 2}
-						y={6}
-						textAnchor="middle"
-						dominantBaseline="central"
-						fontSize={3.4}
-						letterSpacing={0.4}
-						{...letters}
-						fontStyle="italic"
-						{...squeezed(centerText.slice(0, 24), 3.4, 0.4, 40)}
-						fill={centerTextColor}
-						opacity={0.95}
-					>
-						{centerText.slice(0, 24)}
-					</text>
+					<g transform={`translate(${COURT_W / 2} 6)`} opacity={0.95}>
+						<g transform={artKit ? undefined : "skewX(-10)"}>
+							{written(
+								centerText.slice(0, 24),
+								3.4 * CAPITAL,
+								40,
+								centerTextColor,
+							)}
+						</g>
+					</g>
 				) : null}
 
 				{/* Bench-side sponsor text (e.g. "celtics.com"), running along the
 				    bottom sideline just inside the court. */}
 				{benchText ? (
-					<text
-						x={COURT_W / 2}
-						y={COURT_H - 1.9}
-						textAnchor="middle"
-						dominantBaseline="central"
-						fontSize={2.4}
-						letterSpacing={0.8}
-						{...letters}
-						{...squeezed(benchText.slice(0, 30), 2.4, 0.8, 60)}
-						fill={benchTextColor}
+					<g
+						transform={`translate(${COURT_W / 2} ${COURT_H - 1.9})`}
 						opacity={0.95}
 					>
-						{benchText.slice(0, 30)}
-					</text>
+						{written(benchText.slice(0, 30), 2.4 * CAPITAL, 60, benchTextColor)}
+					</g>
 				) : null}
 
 				{/* Secondary logo, shown in each half-court (backcourt branding) */}
@@ -2771,7 +2857,11 @@ const LiveCourt = ({
 			paintTrim,
 			insideFloor,
 			centerCircle,
-			letters,
+			lettering,
+			artKit,
+			artKey,
+			bigRails,
+			home?.imgURL,
 			centerText,
 			centerTextColor,
 			benchText,

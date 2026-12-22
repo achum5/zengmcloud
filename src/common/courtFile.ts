@@ -1,3 +1,4 @@
+import { COURT_LETTERING, courtArtProblem } from "./courtArt.ts";
 import { arenaAdsProblem } from "./arenaAdPictures.ts";
 import type { CourtStyle } from "./types.ts";
 import { COURT_VERSIONS, parseVersions } from "./courtVersions.ts";
@@ -42,7 +43,7 @@ const PATTERNS = new Set([
 	"chevron",
 	"solid",
 ]);
-const LETTERING = new Set(["block", "serif", "italic"]);
+const LETTERING = new Set(Object.keys(COURT_LETTERING));
 const SLOTS = new Set<string>([
 	"floor",
 	"logo",
@@ -128,6 +129,15 @@ export const checkCourt = (raw: unknown): CourtStyle | string => {
 		} else if (key === "lettering") {
 			if (typeof value !== "string" || !LETTERING.has(value)) {
 				return `"lettering" should be one of ${[...LETTERING].join(", ")}.`;
+			}
+		} else if (key === "railSize") {
+			if (value !== "large") {
+				return `"railSize" should be "large".`;
+			}
+		} else if (key === "art") {
+			const problem = courtArtProblem(value);
+			if (problem !== undefined) {
+				return problem;
 			}
 		} else if (key === "floorLines") {
 			if (value !== "picture") {

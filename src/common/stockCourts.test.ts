@@ -1,4 +1,6 @@
 import { assert, describe, test } from "vitest";
+import { courtArtProblem } from "./courtArt.ts";
+import { checkCourt } from "./courtFile.ts";
 import teamInfos from "./teamInfos.ts";
 import {
 	apart,
@@ -98,14 +100,33 @@ describe("stock courts", () => {
 					`${abbrev} paint`,
 				);
 			}
-			if (c.centerText) {
-				assert.isAtLeast(
-					contrast(c.centerTextColor!, c.floor!),
-					3,
-					`${abbrev} center text`,
-				);
-			}
 		}
+	});
+
+	test("each has art of its own, no two alike, in a file as good as any court", () => {
+		const seen = new Map<string, string>();
+		for (const abbrev of STOCK_COURT_TEAMS) {
+			const c = stockCourt(team(abbrev))!;
+			assert.isAtLeast(c.art!.length, 1, abbrev);
+			assert.isUndefined(courtArtProblem(c.art), abbrev);
+			assert.isObject(checkCourt(structuredClone(c)), abbrev);
+			const looks = JSON.stringify([
+				c.floor,
+				c.floorPattern,
+				c.lettering,
+				c.art,
+			]);
+			assert.isUndefined(seen.get(looks), `${abbrev} is ${seen.get(looks)}`);
+			seen.set(looks, abbrev);
+		}
+	});
+
+	test("a team that moves has its new city's skyline", () => {
+		const moved = stockCourt({ ...team("NYC"), region: "Chicago" })!;
+		assert.strictEqual(
+			moved.art!.find((a) => a.motif === "skyline")!.city,
+			"Chicago",
+		);
 	});
 
 	test("nothing on it overlaps anything else, the lines, or where a league's pictures go", () => {
@@ -131,17 +152,6 @@ describe("stock courts", () => {
 						"wing",
 					),
 				);
-			}
-			if (c.centerText) {
-				const n = c.centerText.length;
-				const wide = Math.min(40, n * 3.4 * 0.66 + (n - 1) * 0.4);
-				boxes.push({
-					x0: W / 2 - wide / 2,
-					x1: W / 2 + wide / 2,
-					y0: 6 - 1.7,
-					y1: 6 + 1.7,
-					what: "center text",
-				});
 			}
 			for (const [i, a] of boxes.entries()) {
 				for (const b of [...boxes.slice(i + 1), ...LEAGUE]) {
