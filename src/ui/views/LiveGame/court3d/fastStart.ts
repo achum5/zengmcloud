@@ -12,17 +12,19 @@ import { coarseHere } from "./here.ts";
 // with the game built whole first. (Safari made to clear up as they go took
 // 300 MB off here and nothing there: a builder holds some 220 MB of its own
 // cleared up in full.) What a real iPhone makes of the two at once is what
-// the trial is for: its log says (see runLog.ts), so it is offered only where
-// the log is had.
+// the trial is for: its log says (see runLog.ts), so it is offered by the log
+// in Global Settings - and in a game's gear with the frame rate shown, or once
+// it is on.
 const KEY = "court3dFastStart";
 // (When this phone's page last went with a builder up beside the picture:
 // see buildFirst.ts. Asked for again, it is tried again.)
 export const NO_ROOM_KEY = "court3dNoRoomBeside";
 
-export const fastStartOffered = (): boolean => coarseHere() && meterHere();
-
 export const fastStartHere = (): boolean =>
 	safeLocalStorage.getItem(KEY) === "1";
+
+export const fastStartOffered = (): boolean =>
+	coarseHere() && (meterHere() || fastStartHere());
 
 const told = new Set<() => void>();
 // (From the next game opened.)

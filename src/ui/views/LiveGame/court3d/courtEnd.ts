@@ -56,6 +56,7 @@ export type Heard = {
 	// that, never by the page's cursor.
 	clocked: boolean;
 	liveSaid: boolean;
+	timeSaid: string;
 };
 
 const NO_CONTROLS: Controls = {
@@ -110,6 +111,7 @@ export const makeHeard = (court: End<CourtSays, PageSays>): Heard => ({
 	seen: { onScreen: true, hidden: false },
 	clocked: false,
 	liveSaid: false,
+	timeSaid: "",
 });
 
 // (On to a line: said to the page - see Heard.input.)

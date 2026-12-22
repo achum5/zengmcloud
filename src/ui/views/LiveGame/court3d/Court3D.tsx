@@ -202,6 +202,7 @@ type PageCalls = {
 	onJump: ((cursor: number) => void) | undefined;
 	onLost: (() => void) | undefined;
 	onLive: ((on: boolean) => void) | undefined;
+	onTime: ((q: string, clock: string) => void) | undefined;
 	onCut: ((k: number) => void) | undefined;
 	onShown: (() => void) | undefined;
 	onSettled: () => void;
@@ -407,6 +408,9 @@ const pageHears = ({
 			case "live":
 				c.onLive?.(m.on);
 				return;
+			case "time":
+				c.onTime?.(m.q, m.clock);
+				return;
 			case "heads":
 				headsHere.current = m.n;
 				return;
@@ -567,6 +571,8 @@ type Props = {
 	// what a game is come up on (its city, its show, how far it is built).
 	clock?: ClockGame;
 	onLive?: (on: boolean) => void;
+	// Its period and clock as the picture has them, as each second goes by.
+	onTime?: (q: string, clock: string) => void;
 };
 
 // Where the picture is, for how fine it is found it can be drawn there (see
@@ -634,6 +640,7 @@ const CourtHere = ({
 	flush = false,
 	clock,
 	onLive,
+	onTime,
 	join,
 	onThreadBroke,
 	cover,
@@ -1330,6 +1337,7 @@ const CourtHere = ({
 	// pregame show (see pageHears), each with what the page has now.
 	const pageCalls = (): PageCalls => ({
 		onLive,
+		onTime,
 		onReady,
 		onJump,
 		onLost,

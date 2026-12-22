@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1774,
+		date: "2026-12-22",
+		text: "When you watch a live game in 3D on the league's clock, its score and time at the top of the screen now match the 3D game. On short league days the two could be most of a minute apart.",
+	},
+	{
 		n: 1773,
 		date: "2026-12-22",
 		text: "3D games on phones have 3D heads again, the same players' heads a computer shows. Phones use a much lighter copy of each head, so a game takes about the same memory as with the flat drawn faces. A game still opens on the flat faces until all the heads are ready.",

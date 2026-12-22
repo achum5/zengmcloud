@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import isEqual from "fast-deep-equal";
 import { clearCourtRng, courtRandom, seedCourtRng } from "./courtRng.ts";
 import { renderBegins, renderEnds, renderLong } from "./court3d/renderTime.ts";
 import { logLine } from "./court3d/runLog.ts";
@@ -39,7 +40,7 @@ import { helpers } from "../../util/helpers.ts";
 import { realtimeUpdate } from "../../util/realtimeUpdate.ts";
 import { holdReloads } from "../../util/freshReload.ts";
 import { toWorker } from "../../util/toWorker.ts";
-import { local, useLocal } from "../../util/local.ts";
+import { local, localActions, useLocal } from "../../util/local.ts";
 import { PortraitSeason } from "../../util/portraitJerseys.ts";
 import { finishOf } from "../../util/liveGameWording.basketball.ts";
 import { LiveGamecast, Switch } from "./gamecast/Gamecast.tsx";
@@ -185,6 +186,12 @@ class PlayerRow extends Component<PlayerRowProps> {
 		return <BoxScoreRow className={classes} p={p} {...props} />;
 	}
 }
+
+// (Home then away.)
+const livePts = (teams: any[]): [number, number] => [
+	Number(teams[0]?.pts) || 0,
+	Number(teams[1]?.pts) || 0,
+];
 
 const onLiveSimOver = (gid: number | undefined, final: boolean) => {
 	// Send to worker, rather than doing `localActions.update({ liveGameInProgress: false });`, so it works in all tabs.
@@ -1840,6 +1847,40 @@ export const LiveGame = (props: View<"liveGame">) => {
 		playAlongRef.current = up;
 		setClockUp(up);
 	}, []);
+	// WATCHED BY THE LEAGUE'S CLOCK, the game stands on this screen where its
+	// picture has it: in the header's live scores too (see liveShown.ts).
+	const clockTime = useRef<{ q: string; clock: string } | undefined>(undefined);
+	const clockShown = !!clock && clockUp;
+	const tellLiveShown = useCallback(() => {
+		const { teams } = boxScore.current;
+		const shown =
+			clockShown && clockTime.current && teams && shownGid !== undefined
+				? {
+						gid: shownGid,
+						score: { pts: livePts(teams), ...clockTime.current },
+					}
+				: undefined;
+		if (!isEqual(shown, local.getState().mpLiveShown)) {
+			localActions.update({ mpLiveShown: shown });
+		}
+	}, [clockShown, shownGid]);
+	// (Each line of the play-by-play is a render: the score with it.)
+	useEffect(() => {
+		tellLiveShown();
+	}, [tellLiveShown, playIndex]);
+	useEffect(
+		() => () => {
+			localActions.update({ mpLiveShown: undefined });
+		},
+		[],
+	);
+	const onClockTime = useCallback(
+		(q: string, time: string) => {
+			clockTime.current = { q, clock: time };
+			tellLiveShown();
+		},
+		[tellLiveShown],
+	);
 	const alongKeys = sync3d?.keys ?? "";
 	const alongMine = sync3d?.mine;
 	// (Or the condensed game: see court3d/condensed.ts.)
@@ -2502,10 +2543,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 			const teams = boxScore.current.teams;
 			const score = teams
 				? {
-						pts: [Number(teams[0]?.pts) || 0, Number(teams[1]?.pts) || 0] as [
-							number,
-							number,
-						],
+						pts: livePts(teams),
 						q: String(boxScore.current.quarterShort ?? ""),
 						clock: String(boxScore.current.time ?? ""),
 					}
@@ -3382,6 +3420,7 @@ export const LiveGame = (props: View<"liveGame">) => {
 									follower={false}
 									clock={clock}
 									onLive={onClockUp}
+									onTime={onClockTime}
 									onReady={onCourt3DReady}
 									onJump={onCourt3DJump}
 									onFail={onCourt3DFail}
