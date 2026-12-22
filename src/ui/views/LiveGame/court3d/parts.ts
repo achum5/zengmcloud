@@ -35,7 +35,7 @@ import {
 //
 // One director goes through the play-by-play from the tip, a piece at a
 // time, and goes on from where the last piece left him (the director's
-// SAVE POINTS, see compileHere) - never back to the start for the next one.
+// SAVE POINTS, see playsHere) - never back to the start for the next one.
 // At each piece's start what he put down before it is cut away (trimBefore)
 // - all but where each man is, the ball, who has it - and only the piece's
 // own is finished (staged a step at a time, kept apart, and the rest - the

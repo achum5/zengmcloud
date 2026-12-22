@@ -60,6 +60,7 @@ import {
 	bodyOf,
 	LAYUPS,
 	OVERHEAD_LET,
+	OVERHEAD_UP,
 	overheadHeights,
 } from "../poses.ts";
 import {
@@ -119,6 +120,8 @@ import {
 	loftAirFor,
 	loftOver,
 	overAirFor,
+	offAt,
+	passSide,
 	passWay,
 } from "../learned/overTop.ts";
 import type { Start, TapeFrame } from "./floor.ts";
@@ -2797,22 +2800,28 @@ export const spliceFloor = (
 	};
 	// How near a defender of `team` comes to a pass's way, from man kf's
 	// hands at t0 to man kc's at t1 - straight across the floor, every
-	// OVER_STEP ms, not where it is still in either man's reach - ft; and
-	// how long it is.
+	// OVER_STEP ms, not where it is still in either man's reach, let go
+	// `side` ft off to his right of it (see offAt) - ft; and how long it is.
 	const wayNear = (
 		kf: number,
 		kc: number,
 		team: number,
 		t0: number,
 		t1: number,
+		side = 0,
 	): { near: number; len: number } => {
 		const P = floorOf(kf, t0);
 		const Q = floorOf(kc, t1);
+		const len = Math.hypot(Q.x - P.x, Q.y - P.y);
+		// (To his right, facing the way it goes.)
+		const rx = len > 0 ? -(Q.y - P.y) / len : 0;
+		const ry = len > 0 ? (Q.x - P.x) / len : 0;
 		let near = Infinity;
 		for (let t = t0; t <= t1; t += OVER_STEP) {
 			const u = (t - t0) / Math.max(1, t1 - t0);
-			const bx = P.x + (Q.x - P.x) * u;
-			const by = P.y + (Q.y - P.y) * u;
+			const off = side === 0 ? 0 : offAt(side, u * len, len);
+			const bx = P.x + (Q.x - P.x) * u + rx * off;
+			const by = P.y + (Q.y - P.y) * u + ry * off;
 			const A = floorOf(kf, t);
 			const C = floorOf(kc, t);
 			if (
@@ -2828,7 +2837,7 @@ export const spliceFloor = (
 				}
 			}
 		}
-		return { near, len: Math.hypot(Q.x - P.x, Q.y - P.y) };
+		return { near, len };
 	};
 	// How long (ms) a pass thrown over the top from man kf's hands at t0 to
 	// man kc's at t1 has to be in the air to go up over every defender of
@@ -2990,6 +2999,12 @@ export const spliceFloor = (
 				hash01(pids[kf]! * 89 + h, Math.round(out)),
 				way.len,
 				way.near,
+				// (Round a man in front of him, let go from out to his side:
+				// which hand, once he is where he ends up - see passHands.ts.)
+				passSide(
+					(side) =>
+						(side === 0 ? way : wayNear(kf, kc, team, out, t, side)).near,
+				).near,
 				wide,
 				t - Math.max(AIR_LEAST, (way.len / BOUNCE_TOP) * 1000) >=
 					had + AIR_AFTER,
@@ -4716,6 +4731,19 @@ export const spliceFloor = (
 				thrown.anim = "passOverhead";
 				thrown.t0 = t0 - up;
 				thrown.t1 = t0 + (up * (1 - OVERHEAD_LET)) / OVERHEAD_LET;
+				// (Taken up high himself and thrown straight on: kept up there,
+				// not down to his chest with it and up again.)
+				if (
+					passer.acts.some(
+						(a) => a.catchAt === "high" && a.t0 < t0 && a.t1 > thrown.t0,
+					)
+				) {
+					thrown.clock = [
+						[0, OVERHEAD_UP],
+						[OVERHEAD_LET, OVERHEAD_LET],
+						[1, 1],
+					];
+				}
 			} else if (bounced) {
 				thrown.anim = "passBounce";
 			}
