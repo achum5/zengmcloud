@@ -142,7 +142,7 @@ describe("writeBug, for a league's own bug", () => {
 
 	test("fouls moved over for the bonus mark, and back", () => {
 		const fouls: [ReturnType<typeof el>, ReturnType<typeof el>] = [
-			el({ fmt: "FOULS: {n}", bonusShift: "-11cqw" }),
+			el({ fmt: "FOULS: {n}", bonusShift: "-11cqw 0cqw" }),
 			el({ fmt: "FOULS: {n}" }),
 		];
 		const bonus: [ReturnType<typeof el>, ReturnType<typeof el>] = [el(), el()];
@@ -151,10 +151,10 @@ describe("writeBug, for a league's own bug", () => {
 		const write = (b: [boolean, boolean]) =>
 			writeBug(refs, shown, now({ fouls: ["", ""], counts: [2, 2], bonus: b }));
 		write([true, true]);
-		assert.strictEqual(fouls[0].style.transform, "translateX(-11cqw)");
-		assert.strictEqual(fouls[1].style.transform, undefined);
+		assert.strictEqual(fouls[0].style.translate, "-11cqw 0cqw");
+		assert.strictEqual(fouls[1].style.translate, undefined);
 		write([false, true]);
-		assert.strictEqual(fouls[0].style.transform, "");
+		assert.strictEqual(fouls[0].style.translate, "");
 	});
 
 	test("the default bug's fouls as they come", () => {
@@ -181,6 +181,7 @@ describe("writeBug, for a league's own bug", () => {
 			homeBonus: piece("homeBonus"),
 			bothBonus: piece("bothBonus"),
 			notBothBonus: piece("notBothBonus"),
+			noShotClock: piece("noShotClock"),
 		};
 		const bug = {
 			querySelectorAll: () => Object.values(pieces),
@@ -203,6 +204,10 @@ describe("writeBug, for a league's own bug", () => {
 			"bothBonus",
 		]);
 		// A new period: back to before.
+		writeBug(refs, shown, now({}));
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus"]);
+		writeBug(refs, shown, now({ shot: "" }));
+		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus", "noShotClock"]);
 		writeBug(refs, shown, now({}));
 		assert.deepStrictEqual(seen(), ["noBonus", "notBothBonus"]);
 	});
