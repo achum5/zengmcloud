@@ -14,11 +14,10 @@ import {
 	getCollegeLines,
 } from "../core/sportsbook/collegeLines.ts";
 import { isSchoolTid, sidOfTid } from "../../common/college.ts";
-import { walletBeforeLiveGames } from "../core/sportsbook/liveHold.ts";
+import { walletShown } from "../core/sportsbook/liveHold.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
 import {
 	marketGid,
-	SPORTSBOOK_PRESEASON_GRANT,
 	SPORTSBOOK_TABS,
 	type SportsbookTab,
 } from "../../common/sportsbook.ts";
@@ -129,23 +128,10 @@ const updateSportsbook = async ({
 		// Bets graded on a game still being played out live are shown open, and
 		// their payouts not in the balances yet.
 		// (And the futures a live game's tip-off settled by ending the season.)
-		const { hidden, phase: heldPhase } = await getLiveGate();
-		const held =
-			heldPhase === undefined
-				? undefined
-				: { phase: heldPhase, season: g.get("season") };
-		const sbOf = (t: (typeof teams)[number] | undefined) => {
-			const sb = t?.sportsbook;
-			return walletBeforeLiveGames(
-				{
-					balance: sb?.balance ?? SPORTSBOOK_PRESEASON_GRANT,
-					bets: sb?.bets ?? [],
-					history: sb?.history ?? [],
-				},
-				hidden,
-				held,
-			);
-		};
+		const gate = await getLiveGate();
+		const { hidden, phase: heldPhase } = gate;
+		const sbOf = (t: (typeof teams)[number] | undefined) =>
+			walletShown(t?.sportsbook, gate, g.get("season"));
 
 		// The device's own team is the one that bets. A team with no wallet yet
 		// (e.g. a league imported mid-season, before its first preseason grant) is

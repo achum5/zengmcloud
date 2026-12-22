@@ -135,6 +135,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// again every second while one is up: pure reads too.
 	"linkPreview",
 	"liveBoxAt",
+	// (And the Sportsbook's live lines, every few seconds.)
+	"sportsbookLive",
+	"sportsbookLiveGame",
 	// Live game chat: a cloud write and a UI push, no league mutation. It must
 	// also stay available WHILE catching up - chat during a live sim is exactly
 	// when a device is busiest applying the sim it is watching.
@@ -187,6 +190,9 @@ const SKIP_CHANGESET_CAPTURE = new Set([
 	// The picture on today's page, up or stopped, and its game: this device's
 	// own note, and a read.
 	"setAllLiveOpen",
+	// Which live games are on screen, for who is watching each: a cloud-only
+	// note, like the chat.
+	"gamesOnScreen",
 	"followedLiveGame",
 	"hopLiveGame",
 	// The answer to "Watch PHO @ DAL live?" - this device's own record, like

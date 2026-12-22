@@ -66,7 +66,7 @@ const PickRow = ({ pick, slip }: { pick: SlipPick; slip: BetSlip }) => {
 					{closed ? (
 						<span className="text-danger">Off the board</span>
 					) : was ? (
-						<span className="text-warning-emphasis">Was {offerText(was)}</span>
+						<span className="sb-pick-was">Was {offerText(was)}</span>
 					) : null}
 				</div>
 				<span className="sb-pick-odds">{formatAmerican(offer.odds)}</span>
@@ -154,6 +154,11 @@ const Slip = ({ balance, slip }: { balance: number; slip: BetSlip }) => {
 						value={slip.parlayStake}
 						onChange={slip.setParlayStake}
 					/>
+				) : null}
+				{slip.problem ? (
+					<div className="text-danger small" role="alert">
+						{slip.problem}
+					</div>
 				) : null}
 				<button
 					type="button"

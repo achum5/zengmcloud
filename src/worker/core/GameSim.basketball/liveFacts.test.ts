@@ -4,7 +4,14 @@ import {
 	clockGameAt,
 	clockGameScore,
 } from "../../../common/clockGame.ts";
-import { liveBook, liveBox, liveFacts } from "../../../common/liveFacts.ts";
+import {
+	gameSoFar,
+	laterScore,
+	liveBook,
+	liveBox,
+	liveFacts,
+	liveStanding,
+} from "../../../common/liveFacts.ts";
 import { decodeStints } from "../../../common/stints.ts";
 import { encodeBoxLog, encodeTimeline } from "../../util/gameTimeline.ts";
 import { simRealGame } from "./realGameForTests.ts";
@@ -32,7 +39,13 @@ const rowOf = (result: any) => ({
 type Row = ReturnType<typeof rowOf>;
 
 // The row as it would be had the game stopped there.
-const stoppedAt = (row: Row, period: number, played: number): Row => {
+const stoppedAt = (
+	row: Row,
+	period: number,
+	played: number,
+	// Whoever is on the floor, on it for this much longer.
+	more = 0,
+): Row => {
 	const scores = row.scoring.filter(
 		(_, i) => i % 3 === 0 && row.scoring[i]! <= played,
 	).length;
@@ -47,7 +60,7 @@ const stoppedAt = (row: Row, period: number, played: number): Row => {
 				? [
 						pid,
 						on.length,
-						...on.flatMap(([from, to]) => [from, Math.min(to, played)]),
+						...on.flatMap(([from, to]) => [from, Math.min(to, played + more)]),
 					]
 				: [];
 		}),
@@ -238,6 +251,52 @@ describe("what a live game's card says", () => {
 				}
 			}
 		}
+	});
+
+	// (What the Sportsbook's live lines are made from.)
+	test("nor does where the game stands, for playing the rest of it out", () => {
+		let compared = 0;
+		for (const { row } of games) {
+			const game = clockGame(row)!;
+			const book = liveBook(row)!;
+			for (let now = TIP; now < game.endsAt; now += MS_PER_MINUTE / 6) {
+				const score = clockGameScore(game, now);
+				const { period, played } = clockGameAt(game, now);
+				const stopped = liveBook(stoppedAt(row, period, played, 1));
+				const soFar = gameSoFar(book, score)!;
+				assert.isAtMost(soFar.played, played + 1);
+				// (Before the first foul or turnover, nothing says all of it is
+				// kept.)
+				const there = stopped && gameSoFar(stopped, score);
+				if (stopped && there) {
+					compared += 1;
+					assert.deepStrictEqual(soFar, there);
+					assert.deepStrictEqual(
+						liveStanding(book, score),
+						liveStanding(stopped, score),
+					);
+				}
+				for (const side of [0, 1] as const) {
+					assert.strictEqual(
+						soFar.teams[side].reduce((sum, man) => sum + man.pts, 0),
+						score.pts[side],
+					);
+					assert.isAtMost(soFar.teams[side].filter(({ on }) => on).length, 5);
+				}
+			}
+		}
+		assert.isAbove(compared, 1500);
+	});
+
+	test("the later of two moments, whichever way round", () => {
+		const { row } = games[0]!;
+		const game = clockGame(row)!;
+		const book = liveBook(row)!;
+		const [a, b] = [0.4, 0.6].map((part) =>
+			clockGameScore(game, TIP + part * (game.endsAt - TIP)),
+		) as [any, any];
+		assert.strictEqual(laterScore(book, a, b), b);
+		assert.strictEqual(laterScore(book, b, a), b);
 	});
 
 	test("goes by the score of a league mate's screen, where its clock is a step ahead", () => {

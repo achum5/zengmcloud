@@ -1,5 +1,11 @@
 import { assert, beforeAll, describe, test } from "vitest";
-import { simGameOutcomes } from "./simGameOutcomes.ts";
+import { simGameOutcomes, simRestOfGame } from "./simGameOutcomes.ts";
+import GameSim from "../GameSim.basketball/index.ts";
+import { processTeam } from "../game/loadTeams.ts";
+import { idb } from "../../db/index.ts";
+import { encodeBoxLog, encodeTimeline } from "../../util/gameTimeline.ts";
+import { gameSoFar, liveBook } from "../../../common/liveFacts.ts";
+import { clockGame, clockGameScore } from "../../../common/clockGame.ts";
 import { player, team } from "../index.ts";
 import { g, helpers } from "../../util/index.ts";
 import { resetCache, resetG } from "../../../test/helpers.ts";
@@ -105,7 +111,6 @@ describe("simGameOutcomes", () => {
 			samples.reduce((sum, x) => sum + x, 0) / samples.length;
 
 		const before = (await sim())!;
-		const { idb } = await import("../../db/index.ts");
 		const starter = before.teams[0].players.reduce((a, b) =>
 			mean(a.samples.min) > mean(b.samples.min) ? a : b,
 		);
@@ -138,5 +143,120 @@ describe("simGameOutcomes", () => {
 			best.injury = injuryBefore;
 			await idb.cache.players.put(best);
 		}
+	});
+});
+
+// A game being played live, the rest of it played out from where it stands.
+describe("simRestOfGame", () => {
+	let sides: [any, any];
+	let result: any;
+	// Where it stood after this much of it.
+	let at: (part: number) => { pts: [number, number]; soFar: any };
+	beforeAll(async () => {
+		await setUpLeague();
+		const loaded = [];
+		for (const tid of [0, 1]) {
+			const t = (await idb.cache.teams.get(tid))!;
+			const teamSeason = (await idb.cache.teamSeasons.indexGet(
+				"teamSeasonsByTidSeason",
+				[tid, g.get("season")],
+			))!;
+			loaded.push(
+				await processTeam(
+					t,
+					teamSeason,
+					await idb.cache.players.indexGetAll("playersByTid", tid),
+				),
+			);
+		}
+		sides = loaded as [any, any];
+		result = new GameSim({
+			gid: 1,
+			day: -1,
+			teams: helpers.deepCopy(sides),
+			doPlayByPlay: false,
+			homeCourtFactor: 1,
+			neutralSite: false,
+			allStarGame: false,
+			baseInjuryRate: g.get("injuryRate"),
+		} as any).run();
+		const row: any = {
+			...encodeTimeline(result.timeline),
+			boxLog: encodeBoxLog(result.timeline),
+			numPeriods: 4,
+			onClock: { tipAt: 0, msPerMinute: 60_000 },
+			teams: [0, 1].map((t) => ({
+				players: result.team[t].player.map((p: any) => ({
+					pid: p.id,
+					name: `${p.id}`,
+					pos: "G",
+				})),
+			})),
+		};
+		const game = clockGame(row)!;
+		at = (part) => {
+			const score = clockGameScore(game, part * game.endsAt);
+			return { pts: score.pts, soFar: gameSoFar(liveBook(row)!, score) };
+		};
+	});
+	const rest = (soFar: any, numSims = 30) =>
+		simRestOfGame({
+			gid: 1,
+			sides,
+			neutralSite: false,
+			college: false,
+			soFar,
+			numSims,
+			seed: 7,
+		});
+
+	test("nobody ends with less than he has, and most add to it", async () => {
+		const { pts, soFar } = at(0.5);
+		const { teams } = await rest(soFar);
+		for (const i of [0, 1] as const) {
+			const samples = teams[i].samples.pts;
+			assert.isAtLeast(Math.min(...samples), pts[i]);
+			assert.isAbove(Math.max(...samples) - Math.min(...samples), 5);
+			for (const man of soFar.teams[i]) {
+				const p = teams[i].players.find(({ pid }) => pid === man.pid)!;
+				for (const stat of ["pts", "trb", "ast", "stl", "blk", "tp"] as const) {
+					assert.isAtLeast(Math.min(...p.samples[stat]), man[stat], stat);
+				}
+			}
+		}
+	});
+
+	test("picked up at its end, it's the final box score", async () => {
+		const { soFar } = at(1);
+		const { teams } = await rest(soFar, 3);
+		for (const i of [0, 1] as const) {
+			const { player: men, stat } = result.team[i];
+			assert.deepStrictEqual(teams[i].samples.pts, [
+				stat.pts,
+				stat.pts,
+				stat.pts,
+			]);
+			for (const p of teams[i].players) {
+				const { stat: line } = men.find((man: any) => man.id === p.pid);
+				assert.strictEqual(p.samples.pts[0], line.pts);
+				assert.strictEqual(p.samples.trb[0], line.orb + line.drb);
+				assert.closeTo(p.samples.min[0]!, line.min, 0.35);
+			}
+		}
+	});
+
+	test("a man hurt in it plays no more of it", async () => {
+		const { soFar } = at(0.5);
+		const man = soFar.teams[0].find(({ on }: any) => on);
+		man.out = true;
+		man.on = false;
+		const { teams } = await rest(soFar);
+		const p = teams[0].players.find(({ pid }) => pid === man.pid)!;
+		assert.deepStrictEqual([...new Set(p.samples.pts)], [man.pts]);
+	});
+
+	test("the same moment always gives the same board", async () => {
+		const { soFar } = at(0.3);
+		assert.deepStrictEqual(await rest(soFar), await rest(soFar));
 	});
 });

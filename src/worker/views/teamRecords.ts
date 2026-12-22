@@ -327,8 +327,11 @@ export default defineView({
 		) {
 			// The college level: its awards are the college rows of the awards
 			// store, and it has no All-Star Game.
+			const liveShown = await getLiveShown();
 			const awards = college
-				? await idb.merged.awards.getAllCollege()
+				? (await idb.merged.awards.getAllCollege()).map((row) =>
+						liveShown ? liveShown.awards(row) : row,
+					)
 				: await idb.merged.awards.getAll();
 			const allStars = college ? [] : await idb.merged.allStars.getAll();
 
@@ -358,7 +361,7 @@ export default defineView({
 
 			const teamsAll = orderBy(
 				await team.getFormattedAll({
-					liveShown: await getLiveShown(),
+					liveShown,
 					attrs: [
 						"tid",
 						"abbrev",

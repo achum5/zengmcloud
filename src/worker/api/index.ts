@@ -186,6 +186,7 @@ import {
 	publishAutoPlayState,
 	publishLotteryRevealState,
 	refreshSyncUIState,
+	setGamesOnScreen,
 	setPageAway,
 	syncNudge,
 	setAllLiveOpen,
@@ -319,6 +320,12 @@ import {
 	placeBetSlip as sportsbookPlaceBetSlipCore,
 	settleBetsIfAuthority as sportsbookSettleCore,
 } from "../core/sportsbook/bets.ts";
+import {
+	liveLines,
+	noteLiveSeen,
+	type LiveSeen,
+} from "../core/sportsbook/liveGames.ts";
+import { liveBoard } from "../core/sportsbook/liveProps.ts";
 import {
 	buildCustomGrid,
 	generateTriviaGrid,
@@ -848,6 +855,11 @@ const cancelContractNegotiation = async (pid: number) => {
 // (core/sync/pageVisibility.ts).
 const setSyncPageAway = async (away: boolean, conditions: Conditions) => {
 	setPageAway(away, conditions.hostID);
+};
+
+// The live games a page has on screen (core/sync/liveWatchers.ts).
+const gamesOnScreen = async (gids: number[], conditions: Conditions) => {
+	setGamesOnScreen(gids, conditions.hostID);
 };
 
 const checkAccount2 = (param: unknown, conditions: Conditions) =>
@@ -3519,6 +3531,30 @@ const triviaRemoteScores = async ({ game }: { game: string }) => {
 // authority's device settles instead.
 const sportsbookSettle = async () => {
 	return sportsbookSettleCore();
+};
+
+// The lines on the games being played live, as they stand on this device's
+// screen (`seen`: as far as it has shown them): every one's main lines, or
+// all there is to bet on in one.
+const sportsbookLive = ({
+	college,
+	seen,
+}: {
+	college: boolean;
+	seen?: LiveSeen;
+}) => {
+	noteLiveSeen(seen);
+	return liveLines(college);
+};
+const sportsbookLiveGame = ({
+	gid,
+	seen,
+}: {
+	gid: number;
+	seen?: LiveSeen;
+}) => {
+	noteLiveSeen(seen);
+	return liveBoard(gid);
 };
 
 const getPlayerTeamStats = async ({
@@ -9321,6 +9357,8 @@ const api = {
 		getPlayerBioInfoDefaults,
 		getPlayerSelectedStats,
 		getPlayerTeamStats,
+		sportsbookLive,
+		sportsbookLiveGame,
 		sportsbookPlaceBet,
 		sportsbookPlaceBetSlip,
 		sportsbookSettle,
@@ -9406,6 +9444,7 @@ const api = {
 		realtimeUpdate,
 		refreshSyncUIState,
 		setSyncPageAway,
+		gamesOnScreen,
 		syncNudge,
 		regenerateDraftClass,
 		regenerateSchedule,

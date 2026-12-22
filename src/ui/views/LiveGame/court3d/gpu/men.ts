@@ -475,9 +475,22 @@ vec3 laid(vec3 p, vec3 q, int b, float w, float clear) {
 				* (1.0 - smoothstep(${HAND_REST.wide[0]}, ${HAND_REST.wide[1]}, aside)));
 		}
 	}
-	float skin = length(d - a * down) - (clear - ${THIGH_KEEPS.gap}) * H
+	vec3 hung = d - a * down;
+	float ol = length(hung);
+	float skin = ol - (clear - ${THIGH_KEEPS.gap}) * H
 		+ ${THIGH_KEEPS.taper} * (down - now);
-	return r * (max(to, skin) - rl)
+	// (Out the way it was hung on him, not the way it is off him now: gone in
+	// past the middle of his thigh, that was out of the far side of it, and
+	// the cloth between it and the next of it was in him - holes in his
+	// shorts, his legs in them, as he ran.)
+	vec3 on = r * to;
+	if (ol > 1e-6) {
+		hung /= ol;
+		float out0 = dot(on, hung);
+		float free = max(0.0, skin * abs(skin) - dot(on, on) + out0 * out0);
+		on += hung * max(0.0, sqrt(free) - out0);
+	}
+	return (on - r * rl)
 		* smoothstep(0.0, ${THIGH_KEEPS.from}, now / H) * min(1.0, w * ${THIGH_KEEPS.held.toFixed(1)});
 }
 // (Three numbers of 10 bits, each with its sign.)

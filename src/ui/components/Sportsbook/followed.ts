@@ -46,3 +46,10 @@ export const followed = (
 	});
 	return moved ? next : picks;
 };
+
+// What's still on the slip once these have been bet. (By what they are: the
+// board may have moved one while it was going in.)
+export const without = (picks: SlipPick[], placed: SlipPick[]) => {
+	const gone = new Set(placed.map(({ offer }) => offer.key));
+	return picks.filter(({ offer }) => !gone.has(offer.key));
+};

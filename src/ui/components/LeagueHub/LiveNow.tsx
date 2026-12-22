@@ -21,6 +21,7 @@ import {
 	useMultiView,
 } from "../../views/LiveGame/SideGames.tsx";
 import { Excitement } from "../Excitement.tsx";
+import { Watchers } from "../Watchers.tsx";
 import {
 	lastName,
 	PicLogo,
@@ -139,6 +140,7 @@ const Poster = ({
 				))}
 				<Excitement gid={gid} />
 			</span>
+			<Watchers className="watchers-over" gid={gid} size={18} />
 			<span className="hub-live-foot">
 				<span>{story}</span>
 				<span className="hub-live-watch">

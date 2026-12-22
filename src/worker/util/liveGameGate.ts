@@ -987,6 +987,10 @@ export const eventAfterLiveTipOff = (
 		if (event.type === "playoffs" || event.type === "madePlayoffs") {
 			return true;
 		}
+		// (A college tournament's MVP, named as its final is played.)
+		if (event.type === "award" && game?.playoffs && isCollegeGid(gid)) {
+			return true;
+		}
 		if (
 			game &&
 			GAME_STORY_TYPES.has(event.type) &&

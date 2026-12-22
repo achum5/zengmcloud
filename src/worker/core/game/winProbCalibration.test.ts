@@ -48,13 +48,10 @@ import { processTeam } from "./loadTeams.ts";
 import { createRandomPlayers } from "../league/create/createRandomPlayers.ts";
 import { DEFAULT_LEVEL } from "../../../common/budgetLevels.ts";
 import { getGameSpread } from "../../../common/getGameSpread.ts";
+import { liveSpread } from "../../../common/liveOdds.ts";
 import { pregameLineupSynergy } from "../GameSim.basketball/synergy.ts";
 import { decodeScoring, encodeTimeline } from "../../util/gameTimeline.ts";
-import {
-	flowChance,
-	liveSpread,
-	momentsOf,
-} from "../../../ui/views/LiveGame/winProb.ts";
+import { flowChance, momentsOf } from "../../../ui/views/LiveGame/winProb.ts";
 
 const nodeEnv: Record<string, string | undefined> =
 	(globalThis as any).process?.env ?? {};

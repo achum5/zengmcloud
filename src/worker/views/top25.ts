@@ -1,3 +1,4 @@
+import { schoolPollsShown } from "../core/collegeLevel/ranks.ts";
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { shownSchoolSid } from "../core/collegeLevel/shownSchool.ts";
 import { collegeWatchScope } from "../core/collegeLevel/watchScope.ts";
@@ -31,14 +32,15 @@ export const pollWeekIndex = (
 
 const schoolTop25 = async (weekIn: number | "latest") => {
 	const season = g.get("season");
-	const polls = g.get("schoolPolls");
+	const liveShown = await getLiveShown();
+	const polls = schoolPollsShown(liveShown);
 	const weeks = polls?.season === season ? polls.weeks : [];
 	const index = pollWeekIndex(weeks, weekIn);
 	const current = weeks[index];
 	const previous = index > 0 ? weeks[index - 1] : undefined;
 	const prevRanks = previous ? pollWeekRanks(previous) : undefined;
 	const confs = g.get("collegeConfs") ?? [];
-	const teams = await getSchoolTeams(season, await getLiveShown());
+	const teams = await getSchoolTeams(season, liveShown);
 	const latest = index === weeks.length - 1;
 	// Watch List only (collegeLevel/watchScope.ts): the flagged players at
 	// each school, by its row.
@@ -162,8 +164,7 @@ const updateTop25 = async ({
 			won: ts?.won ?? 0,
 			lost: ts?.lost ?? 0,
 			stats: undefined as
-				| { gp: number; pts: number; oppPts: number }
-				| undefined,
+				{ gp: number; pts: number; oppPts: number } | undefined,
 			prevRank: previous ? (prevIndex >= 0 ? prevIndex + 1 : null) : undefined,
 			tied: false,
 			points: undefined as number | undefined,

@@ -710,6 +710,9 @@ a.sb-bar:hover {
 		font-size: 0.8rem;
 		color: var(--bs-secondary-color);
 	}
+	.sb-pick-was {
+		color: mix($warning, $body-color, 45%);
+	}
 }
 .sb-pick-odds {
 	font-weight: 700;
@@ -867,8 +870,7 @@ a.hub-game-line {
 		inset: -0.4rem -0.4rem;
 	}
 }
-// In a scoreboard cell, by its clock: in the corner over it in the header,
-// where a cell has nothing else.
+// In a cell of the night's list, by its clock.
 .live-score .live-score-bet {
 	position: relative;
 	display: inline-flex;
@@ -881,21 +883,5 @@ a.hub-game-line {
 	}
 	&:hover .bet-coin {
 		color: #23854a;
-	}
-}
-.live-score-status:has(> .live-score-bet:nth-child(3)) {
-	display: grid;
-	grid-template-columns: auto auto;
-	align-items: center;
-	justify-items: end;
-	> :nth-child(1) {
-		grid-area: 1 / 1;
-	}
-	> :nth-child(2) {
-		grid-area: 2 / 1 / auto / span 2;
-	}
-	> :nth-child(3) {
-		grid-area: 1 / 2;
-		margin: -0.125rem 0;
 	}
 }

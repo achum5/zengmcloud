@@ -370,7 +370,7 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 			await tB.publishLiveChatMessage(message("m2"));
 			await tB.clearLiveChat();
 			unsubChat();
-			await tA.publishLiveWatch({ gid: 1, startedAt: 1, tid: 0, at: 1 });
+			await tA.publishLiveWatch({ gids: [1], tid: 0, at: 1 });
 			await tB.publishLiveWatch(null);
 			await tA.publishFaBoard({ season: 2026, tid: 0, pids: [1], at: 1 });
 			await tB.publishFaBoard(null);

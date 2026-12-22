@@ -1,8 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { toWorker } from "../util/toWorker.ts";
 import { StoryIcon } from "./LeagueHub/GameCard.tsx";
-
-const NightlyRecap = lazy(() => import("./NightlyRecap/index.tsx"));
+import NightlyRecap from "./NightlyRecap/index.tsx";
 
 type Night = { season: number; day: number; college: boolean };
 
@@ -54,21 +53,19 @@ export const GameStoryButton = ({
 				{className ? <StoryIcon /> : "Story"}
 			</button>
 			{open ? (
-				<Suspense fallback={null}>
-					<NightlyRecap
-						season={night.season}
-						day={night.day}
-						college={night.college}
-						open={open}
-						cover={false}
-						onBusy={(busy) => {
-							if (!busy) {
-								setOpen(undefined);
-							}
-						}}
-						onNone={() => setOpen(undefined)}
-					/>
-				</Suspense>
+				<NightlyRecap
+					season={night.season}
+					day={night.day}
+					college={night.college}
+					open={open}
+					cover={false}
+					onBusy={(busy) => {
+						if (!busy) {
+							setOpen(undefined);
+						}
+					}}
+					onNone={() => setOpen(undefined)}
+				/>
 			) : null}
 		</>
 	);
