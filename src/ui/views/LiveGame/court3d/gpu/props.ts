@@ -419,9 +419,9 @@ const GLOW = [0.42, 0.55, 0.75];
 const GLASS_A = 0.14;
 const GLASS_COLOR = [0.6, 0.7, 0.75];
 const GLASS_SHEEN = 0.5;
-const EXPOSURE = 2 ** -0.3;
-const TONE_LO = -12.47393;
-const TONE_HI = 4.026069;
+export const EXPOSURE = 2 ** -0.3;
+export const TONE_LO = -12.47393;
+export const TONE_HI = 4.026069;
 
 const N = PROP_MATERIALS.length;
 const id = (m: PropMaterial) => PROP_MATERIALS.indexOf(m);
@@ -799,15 +799,10 @@ const ONE_A_FRAME_MS = 40;
 
 // The table of colors (AgX, as the bowl's - see bowl.py export_tone), from
 // its picture once it is in.
-const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) => {
-	if (p.tone) {
-		return p.tone;
-	}
-	const s = sharedOf(gl);
-	s.tone ??= toneTexture(gl);
-	p.tone = s.tone;
-	return p.tone;
-};
+const toneOf = (gl: WebGL2RenderingContext, p: PropsGl) =>
+	(p.tone ??= toneOn(gl));
+export const toneOn = (gl: WebGL2RenderingContext) =>
+	(sharedOf(gl).tone ??= toneTexture(gl));
 
 // A picture laid on them, sent over the first time it is (as the bowl's
 // boards are: its colors read back as light - see bowlGl.ts - and
@@ -1046,7 +1041,7 @@ const levelOf = (
 	return l;
 };
 // (A foot across, this many px of the picture where it is a foot away.)
-const pxOf = (m: Float32Array, viewH: number) =>
+export const pxOf = (m: Float32Array, viewH: number) =>
 	(Math.hypot(m[1]!, m[5]!, m[9]!) * viewH) / 2;
 const runs: number[] = [];
 export const piecesInSight = (

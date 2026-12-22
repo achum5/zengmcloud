@@ -1,19 +1,14 @@
 import type { Authored } from "./authored.ts";
+import { held, lookFor, seenOf, settling, steady } from "./camerawork.ts";
 import type { Rig } from "./camera.ts";
 import { dress, faceFor, inCloth, type CrewMember } from "./crew.ts";
 import type { CourtTimeline, Move, Track } from "./director.ts";
 import { kinFace, realFace, type Kid, type RealKin } from "./draftKin.ts";
+import type { Cap } from "./cap.ts";
 import { evalPlayer, withBody, type PlayerState } from "./evaluate.ts";
 import { dist, type Pt, type Pt3 } from "./geometry.ts";
 import { breathOf, loopPhase } from "./loopTime.ts";
-import {
-	ANIMS,
-	EMBRACE,
-	HUG_APART,
-	HUG_MS,
-	HUG_SIDE,
-	type AnimName,
-} from "./poses.ts";
+import { ANIMS, bodyOf, EMBRACE, type AnimName } from "./poses.ts";
 
 // DRAFT NIGHT ON THE FLOOR (see draftHall.ts for the room itself, and
 // DraftBroadcast.tsx for the graphics over it): the building dressed for the
@@ -380,9 +375,8 @@ const OTHER_VIA_OVER_AT: Pt[] = [
 const KIN_ASIDE_OVER_AT: Pt = { x: 43.2, y: 18.1 };
 const OTHER_IN = 1;
 const KIN_ASIDE = 1.6;
-// The camera across his table from the stage side, and where it looks.
+// The camera across his table from the stage side.
 const TABLE_CAM_AT: Pt = { x: 40.4, y: 26.5 };
-const TABLE_LOOK_AT: Pt = { x: 42, y: 17.4 };
 // The photographers crowded in behind him, in the aisle a row back (across
 // it from the aisle's middle, and back from his table's) - far enough back
 // for a camera between them and him as he turns to hug the next of them.
@@ -396,10 +390,6 @@ const PRESS_AT: Pt[] = [
 	{ x: 3.8, y: 13.3 },
 ];
 
-const hugPartner = (at: Pt, yaw: number): Pt => ({
-	x: at.x + HUG_APART * Math.cos(yaw) - HUG_SIDE * Math.sin(yaw),
-	y: at.y + HUG_APART * Math.sin(yaw) + HUG_SIDE * Math.cos(yaw),
-});
 // Held in a long hug (see poses.ts HOLD): his mother a good deal shorter
 // than him, him bent over her - his father or his brother much of a height,
 // chest to chest; and where they stand for it, facing him - so far out in
@@ -490,7 +480,6 @@ export const placesOf = (
 			y: table.y + p.y,
 		})),
 		tableCam: at(TABLE_CAM_AT),
-		tableLook: at(TABLE_LOOK_AT),
 		side: take.side,
 		kinFirst,
 	};
@@ -532,11 +521,20 @@ const staffAt = (take: Pick<DraftTake, "footCam">): Pt => ({
 // between him and the back of the stage, him facing it - and where he
 // stands beside him for the pictures.
 const PODIUM_SPOT: Pt = { x: PODIUM.x, y: PODIUM.y - PODIUM.d / 2 - 1.1 };
-const MEET_YAW = (-130 * Math.PI) / 180;
-const COMM_MEET = hugPartner(MARK, MEET_YAW);
-const COMM_PHOTO: Pt = { x: MARK.x - 2.1, y: MARK.y - 0.1 };
-// (Round behind him to there.)
-const COMM_VIA: Pt = { x: MARK.x - 1.6, y: MARK.y - 1.9 };
+// (They shake hands there, a little over to each one's left of the other,
+// right hand in right hand, and turn to the cameras with it held: not all
+// the way round, each still open to the other.)
+const MEET_YAW = (-155 * Math.PI) / 180;
+const SHAKE_APART = 2.35;
+const SHAKE_OVER = 0.35;
+const PHOTO_OPEN = (24 * Math.PI) / 180;
+const PHOTO_TURN_MS = 700;
+const COMM_MEET: Pt = {
+	x:
+		MARK.x + SHAKE_APART * Math.cos(MEET_YAW) - SHAKE_OVER * Math.sin(MEET_YAW),
+	y:
+		MARK.y + SHAKE_APART * Math.sin(MEET_YAW) + SHAKE_OVER * Math.cos(MEET_YAW),
+};
 // The pictures done, him off at the back of the stage - round behind the
 // podium's backdrop - and the commissioner back to the podium past the
 // front of it, for the next.
@@ -571,16 +569,23 @@ const CHAIR_UP_MS = 900;
 // (His name read, a moment before it hits him.)
 const SIT_AFTER_MS = 200;
 const POSE_MS = 1700;
+// Shaking hands with the commissioner, turned to the cameras with it, and
+// letting go.
+const SHAKE_MS = 1250;
+const PHOTO_MS = 1800;
+const PART_MS = 500;
 // (And off, at a walk.)
 const OFF_PACE = 3.4;
 // The hugs at the table: held, the first longer; and the turn between them.
-const EMBRACE_MS = 3800;
-const EMBRACE2_MS = 3200;
+const EMBRACE_MS = 3500;
+const EMBRACE2_MS = 2900;
 const TURN_MS = 450;
 // (The one who hugged him first, a step or two back out of his way.)
 const ASIDE_MS = 900;
 // The cap: handed him, and on.
-const HAND_MS = 700;
+const HAND_MS = 1000;
+// (His once it is so far through that: see poses.ts handOver.)
+const HIS_BY = 0.51;
 const CAP_MS = 1200;
 
 // The two moments every pick shares - the broadcast's graphics go by them
@@ -644,8 +649,9 @@ export const nightOf = (take: DraftTake, g: DraftPlaces) => {
 	const onStage = atSteps + legs(capAt(take), STEPS_TOP, STAIR_PACE);
 	const arrive = onStage + legs(STEPS_TOP, MARK, STAGE_PACE);
 	const meet = arrive + 320;
-	const photo = meet + HUG_MS;
-	const pose = photo + 600;
+	const photo = meet + SHAKE_MS;
+	const parted = photo + PHOTO_MS;
+	const pose = parted + PART_MS;
 	// Off the back of the stage, the commissioner back to the podium - cut
 	// away from as he gets to the back of it.
 	const off = pose + POSE_MS + 300;
@@ -686,6 +692,7 @@ export const nightOf = (take: DraftTake, g: DraftPlaces) => {
 		arrive,
 		meet,
 		photo,
+		parted,
 		pose,
 		off,
 		offVia,
@@ -909,9 +916,12 @@ export type Beat = {
 	// His head turned from the way he faces (degrees, the way his yaw turns:
 	// see PlayerState.look): listening to the man beside him, say.
 	look?: number;
+	// How long he takes to turn to it (ms; TURN_IN_MS if not said).
+	turn?: number;
 };
 // (How long his head takes to turn: ms.)
 const LOOK_MS = 420;
+const TURN_IN_MS = 350;
 export const castState = (
 	pid: number,
 	beats: Beat[],
@@ -933,7 +943,7 @@ export const castState = (
 			? turn(
 					prev.to ? yawTo(prev.at, prev.to) : prev.yaw,
 					b.yaw,
-					(t - b.t0) / 350,
+					(t - b.t0) / (b.turn ?? TURN_IN_MS),
 				)
 			: b.yaw;
 	const anim = b.anim;
@@ -1070,11 +1080,18 @@ export const boardCam = (side: -1 | 0 | 1, u: number, k: number): Cam => {
 // The commissioner at the podium, square on from out in the room on a long
 // lens: chest up, the podium's top along the bottom of the picture, the
 // team's colors either side of him.
-export const podiumCam = (side: 1 | -1, u: number, k: number): Cam => ({
-	at: { x: PODIUM.x + 0.8 * side, y: 26, z: 8.6 },
-	look: { x: PODIUM.x, y: PODIUM_SPOT.y, z: 7.75 },
-	width: (8 - 0.6 * u) * k,
-});
+export const podiumCam = (side: 1 | -1, u: number, k: number): Cam => {
+	const width = (8 - 0.6 * u) * k;
+	return {
+		at: { x: PODIUM.x + 0.8 * side, y: 26, z: 8.6 },
+		look: {
+			x: PODIUM.x,
+			y: PODIUM_SPOT.y,
+			z: lookFor(COMM_EYES, width, k < 1, EYES_AT),
+		},
+		width,
+	};
+};
 // The camera in front of the stage, looking up at it: the photographers in
 // front of it in the bottom of the picture.
 const stageCamOf = (take: DraftTake): Pt3 => ({
@@ -1091,9 +1108,16 @@ const footCamOf = (take: DraftTake): Pt3 => ({
 	z: 10.2,
 });
 // At the back of the stage, looking out at the room: him up the steps and
-// across to the commissioner, and the two of them hugging - him over the
-// commissioner's shoulder.
+// across to the commissioner.
 const BACK_CAM: Pt3 = { x: MARK.x + 7, y: STAGE.y0 + 3.5, z: 9.8 };
+// And past the commissioner's back, over their shoulder: his face as they
+// meet, the room behind him. (Cut to it so long before he is there, ms.)
+const MEET_CAM: Pt3 = {
+	x: MARK.x + 8.4 * Math.cos(MEET_YAW - 0.32),
+	y: MARK.y + 8.4 * Math.sin(MEET_YAW - 0.32),
+	z: STAGE.z + 6.1,
+};
+const MEET_CUT_MS = 450;
 // Low on the floor past the far end of the stage, looking back along it: the
 // two of them before the logo, the podium beyond - and him off the back of
 // it.
@@ -1116,9 +1140,9 @@ const HUG_CAM = {
 };
 // (Cut to it just before they come together.)
 const HUG_CUT_MS = 250;
-// Close on him sat at his table: how high it looks, and how wide (feet).
-// (Out from it as he gets up, from just before - so long, ms.)
-const SAT_CAM = { z: 3.5, width: 7, lead: 250, out: 750 };
+// Close on him sat at his table: how wide (feet). (Out from it as he gets up, from just before - so long, ms.)
+// (From how high; and pushed in so much as it hits him.)
+const SAT_CAM = { at: 5.2, width: 6.1, push: 0.6, lead: 250, out: 750 };
 export const hugCamOf = (
 	at: Pt,
 	yaw: number,
@@ -1150,49 +1174,64 @@ export const hugCamOf = (
 	};
 };
 
+// How much of him is in the picture as he walks up the aisle, and as he is
+// handed his cap: its width, at most and at least (feet).
+const AISLE_WIDE = { most: 19, least: 9, of: 0.66 };
+// (His eyes a little higher up it than close: less of the stands over him,
+// a phone's heaviest picture of the night.)
+const AISLE_EYES = 0.29;
+// Where his eyes go down the picture (see camerawork.ts lookFor): over the
+// bar along the bottom of it.
+const EYES_AT = 0.35;
+// (The commissioner's, stood at the podium.)
+const COMM_EYES = STAGE.z + 5.45;
+// The picture of the two of them: wide first, then in on them (ms into it).
+const IN_ON_THEM_MS = 1500;
+
 export const draftCameraAt = (
 	t: number,
 	narrow: boolean,
-	him: PlayerState | undefined,
+	// Where his head is at a time.
+	headAt: (t: number) => Pt3,
 	take: DraftTake,
 	g: DraftPlaces,
 	N: DraftNight,
 ): Cam => {
 	const k = narrow ? 0.82 : 1;
+	// (So wide, his eyes so far down it.)
+	const on = (h: Pt3, width: number, down = EYES_AT) => ({
+		look: { x: h.x, y: h.y, z: lookFor(h.z, width * k, narrow, down) },
+		width: width * k,
+	});
 	if (t < N.podium) {
-		return boardCam(take.open, smooth(t / N.podium), k);
+		return boardCam(take.open, settling(t / N.podium), k);
 	}
 	if (t < N.call) {
 		return podiumCam(
 			take.podiumCam,
-			smooth((t - N.podium) / (N.call - N.podium)),
+			settling((t - N.podium) / (N.call - N.podium)),
 			k,
 		);
 	}
-	const st = him ?? { x: g.seat.x, y: g.seat.y, z: 0 };
 	const hugFrom = N.hug - HUG_CUT_MS;
 	if (t < hugFrom) {
-		// In on him at his table, from the stage side of it: close on him in
-		// his chair as it hits him; out as he gets up out of it, and out to
-		// them - the photographers crowded in behind him.
-		const u = smooth((t - N.stand) / (hugFrom - N.stand));
+		// In on him at his table, from the stage side of it: close on his face
+		// as it hits him; up with him as he gets up out of it, and out to him
+		// and his - the photographers crowded in behind him.
+		const h = steady(headAt, t);
 		const up = smooth((t - N.stand + SAT_CAM.lead) / SAT_CAM.out);
-		const wide = {
-			look: mix3(
-				{ x: g.tableLook.x, y: g.tableLook.y, z: 3.3 },
-				{ x: g.hugged.x - 0.4 * g.side, y: g.hugged.y, z: 5 },
-				u,
-			),
-			width: 10.5 + 2 * u,
-		};
+		const u = smooth((t - N.stand) / (hugFrom - N.stand));
+		const inTo = settling((t - N.call) / Math.max(1, N.stand - N.call));
+		const width =
+			(SAT_CAM.width - SAT_CAM.push * inTo) * (1 - up) + (10 + 1.5 * u) * up;
 		return {
-			at: { x: g.tableCam.x, y: g.tableCam.y, z: 5.8 },
-			look: mix3(
-				{ x: g.tableLook.x, y: g.tableLook.y, z: SAT_CAM.z },
-				wide.look,
-				up,
+			at: { x: g.tableCam.x, y: g.tableCam.y, z: SAT_CAM.at + 0.5 * up },
+			// (Over to the side away from his family while it is close: whoever
+			// is by him out of it, not half a face of theirs in its corner.)
+			...on(
+				{ ...h, x: h.x - Math.sign(g.table.x - h.x) * 0.55 * (1 - up) },
+				width,
 			),
-			width: (SAT_CAM.width + (wide.width - SAT_CAM.width) * up) * k,
 		};
 	}
 	if (t < N.leave + 500) {
@@ -1203,7 +1242,9 @@ export const draftCameraAt = (
 		const second = two && t >= N.hugEnd;
 		const from = second ? N.hugEnd : hugFrom;
 		const last = second || !two;
-		const held = smooth((t - from) / ((second ? N.hug2End : N.hugEnd) - from));
+		const held = settling(
+			(t - from) / ((second ? N.hug2End : N.hugEnd) - from),
+		);
 		const out = last
 			? smooth((t - (second ? N.hug2End : N.hugEnd) + 700) / 1400)
 			: 0;
@@ -1220,50 +1261,74 @@ export const draftCameraAt = (
 		// From the stage, down the aisle at him coming up it - and at the cap
 		// handed him at the foot of the steps.
 		const at = footCamOf(take);
-		const d = Math.hypot(st.x - at.x, st.y - at.y);
+		const h = steady(headAt, t);
+		const d = Math.hypot(h.x - at.x, h.y - at.y);
 		return {
 			at,
-			look: { x: st.x, y: st.y, z: st.z + 4.4 },
-			width: Math.min(19, Math.max(9.5, d * 0.68)) * k,
+			...on(
+				h,
+				Math.min(
+					AISLE_WIDE.most,
+					Math.max(AISLE_WIDE.least, d * AISLE_WIDE.of),
+				),
+				AISLE_EYES,
+			),
+		};
+	}
+	const meetFrom = N.arrive - MEET_CUT_MS;
+	if (t < meetFrom) {
+		// From the back of the stage: him up onto it toward the camera, the
+		// room behind him.
+		const h = steady(headAt, t);
+		const d = Math.hypot(h.x - BACK_CAM.x, h.y - BACK_CAM.y);
+		return {
+			at: BACK_CAM,
+			...on(h, Math.min(13, Math.max(8.5, d))),
 		};
 	}
 	if (t < N.photo) {
-		// From the back of the stage: him up onto it toward the camera, the
-		// room behind him, and over the commissioner's shoulder as they hug.
-		const d = Math.hypot(st.x - BACK_CAM.x, st.y - BACK_CAM.y);
-		const settled = smooth((t - N.arrive) / 600);
+		// Over the commissioner's shoulder: him in to them, his face to it.
+		const u = settling((t - meetFrom) / (N.photo - meetFrom));
 		return {
-			at: BACK_CAM,
-			look: mix3(
-				{ x: st.x, y: st.y, z: st.z + 4.6 },
-				{ x: MARK.x, y: MARK.y, z: STAGE.z + 5.4 },
-				settled,
-			),
-			width: Math.min(15, Math.max(10, d * 1.1)) * k,
+			at: MEET_CAM,
+			...on(steady(headAt, t), 8.6 - 1 * u),
 		};
 	}
 	const sideFrom = N.off - 300;
 	if (t >= sideFrom) {
 		// From the end of the stage, low: him off at the back of it past the
 		// podium, the commissioner back to it, the logo over them.
+		const h = steady(headAt, t);
 		const u = smooth((t - sideFrom) / (N.ms - sideFrom));
 		return {
 			at: SIDE_CAM,
 			look: mix3(
 				{ x: MARK.x - 1, y: MARK.y - 0.2, z: STAGE.z + 4.8 },
-				{ x: st.x - 2, y: st.y, z: STAGE.z + 5 },
+				{ x: h.x - 2, y: h.y, z: STAGE.z + 5 },
 				u,
 			),
 			width: (22 + 3 * u) * k,
 		};
 	}
 	// In front of the stage, looking up at it: the two of them for the
-	// pictures, the photographers' backs in front.
-	const u = smooth((t - N.photo) / (sideFrom - N.photo));
+	// pictures, the photographers' backs in front - and then in on them, over
+	// the photographers.
+	const inFrom = N.photo + IN_ON_THEM_MS;
+	if (t < inFrom) {
+		return {
+			at: stageCamOf(take),
+			look: { x: MARK.x - 0.9, y: MARK.y - 0.4, z: 7.4 },
+			width: (17 - 1.5 * settling((t - N.photo) / IN_ON_THEM_MS)) * k,
+		};
+	}
+	const h = steady(headAt, t);
 	return {
-		at: stageCamOf(take),
-		look: { x: MARK.x - 0.9, y: MARK.y - 0.4, z: 7.4 },
-		width: (18 - 2.5 * u) * k,
+		at: { ...stageCamOf(take), z: 9.4 },
+		...on(
+			{ x: h.x - 1, y: h.y, z: h.z },
+			8.6 - 0.8 * settling((t - inFrom) / (sideFrom - inFrom)),
+			0.3,
+		),
 	};
 };
 
@@ -1298,8 +1363,8 @@ export const flashesOf =
 		return out;
 	};
 
-// Nowhere the cameras look.
-export const NO_BALL = { x: 5000, y: 20, z: 0.39 };
+// Nowhere the cameras look: miles off, and as far down under it all.
+export const NO_BALL = { x: 5000, y: 20, z: -5000 };
 
 export const stageDraftNight = (
 	pid: number,
@@ -1308,6 +1373,9 @@ export const stageDraftNight = (
 	// (As it would go with a family nobody knows: who is at his table is
 	// from who of his is in the game - see kinAt.)
 	take0: DraftTake = takeOf(pid),
+	// His team's cap, as it is handed him (none seen till it is on, if not
+	// said).
+	cap?: Pick<Cap, "crown" | "panel">,
 ): Pick<
 	Authored,
 	| "show"
@@ -1347,6 +1415,10 @@ export const stageDraftNight = (
 	});
 	const stageCam = stageCamOf(take);
 	const STAGE_LOOK: Pt = { x: stageCam.x, y: stageCam.y };
+	// (Turned to them, his right side - the commissioner's - a little open.)
+	const photoYaw = yawTo(MARK, STAGE_LOOK);
+	const PHOTO_LOOK = ahead(MARK, photoYaw + PHOTO_OPEN);
+	const commPhotoYaw = yawTo(COMM_MEET, STAGE_LOOK) - PHOTO_OPEN;
 	const TABLE_CAM: Pt = g.tableCam;
 	const STAFF = staffAt(take);
 	const CAP = capAt(take);
@@ -1411,11 +1483,12 @@ export const stageDraftNight = (
 				: []),
 			// The cap: turned to her, handed it, and on.
 			{ t0: N.atFoot, t1: N.handFrom, anim: "easy", look: STAFF },
-			{ t0: N.handFrom, t1: N.handed, anim: "dap", look: STAFF },
+			{ t0: N.handFrom, t1: N.handed, anim: "handOver", look: STAFF },
 			{ t0: N.handed, t1: N.atSteps, anim: "capOn", look: STEPS_TOP },
 			{ t0: N.arrive, t1: N.meet, anim: "easy", look: ahead(MARK, MEET_YAW) },
-			{ t0: N.meet, t1: N.photo, anim: "dapHug", look: ahead(MARK, MEET_YAW) },
-			{ t0: N.photo, t1: N.pose, anim: "easyGrin", look: STAGE_LOOK },
+			{ t0: N.meet, t1: N.photo, anim: "shake", look: ahead(MARK, MEET_YAW) },
+			{ t0: N.photo, t1: N.parted, anim: "shakeHeld", look: PHOTO_LOOK },
+			{ t0: N.parted, t1: N.pose, anim: "shakeOff", look: PHOTO_LOOK },
 			{ t0: N.pose, t1: N.pose + POSE_MS, anim: take.pose, look: STAGE_LOOK },
 			{ t0: N.pose + POSE_MS, t1: N.off, anim: "easyGrin", look: STAGE_LOOK },
 		],
@@ -1429,7 +1502,8 @@ export const stageDraftNight = (
 			[N.atFoot, STAFF],
 			[N.handed, STEPS_TOP],
 			[N.arrive, ahead(MARK, MEET_YAW)],
-			[N.photo, STAGE_LOOK],
+			[N.photo, PHOTO_LOOK],
+			[N.parted, STAGE_LOOK],
 			[N.off, EXIT],
 		],
 		shown: [[0, true]],
@@ -1615,8 +1689,7 @@ export const stageDraftNight = (
 			anim: cheer,
 		},
 	];
-	const commAround = path([COMM_MEET, COMM_VIA, COMM_PHOTO], 3);
-	const commBackAt = N.commBack + legs(COMM_PHOTO, COMM_BACK, 3);
+	const commBackAt = N.commBack + legs(COMM_MEET, COMM_BACK, 3);
 	const commHome = commBackAt + legs(COMM_BACK, PODIUM_SPOT, 3);
 	const commBeats: Beat[] = [
 		{
@@ -1653,43 +1726,44 @@ export const stageDraftNight = (
 			t1: N.meet,
 			at: COMM_MEET,
 			yaw: MEET_YAW + Math.PI,
-			anim: "ready",
+			anim: "easyGrin",
 		},
 		{
 			t0: N.meet,
 			t1: N.photo,
 			at: COMM_MEET,
 			yaw: MEET_YAW + Math.PI,
-			anim: "dapHug",
+			anim: "shake",
 		},
 		{
 			t0: N.photo,
-			t1: N.photo + legs(COMM_MEET, COMM_VIA, 3),
+			t1: N.parted,
 			at: COMM_MEET,
-			to: COMM_VIA,
-			yaw: 0,
-			anim: "walk",
+			yaw: commPhotoYaw,
+			anim: "shakeHeld",
+			turn: PHOTO_TURN_MS,
+			look: 24,
 		},
 		{
-			t0: N.photo + legs(COMM_MEET, COMM_VIA, 3),
-			t1: N.photo + commAround,
-			at: COMM_VIA,
-			to: COMM_PHOTO,
-			yaw: 0,
-			anim: "walk",
+			t0: N.parted,
+			t1: N.pose,
+			at: COMM_MEET,
+			yaw: commPhotoYaw,
+			anim: "shakeOff",
+			look: 24,
 		},
 		{
-			t0: N.photo + commAround,
+			t0: N.pose,
 			t1: N.commBack,
-			at: COMM_PHOTO,
-			yaw: yawTo(COMM_PHOTO, STAGE_LOOK),
-			anim: "easy",
+			at: COMM_MEET,
+			yaw: commPhotoYaw,
+			anim: "clap",
 		},
 		// And back to the podium.
 		{
 			t0: N.commBack,
 			t1: commBackAt,
-			at: COMM_PHOTO,
+			at: COMM_MEET,
 			to: COMM_BACK,
 			yaw: 0,
 			anim: "walk",
@@ -1717,14 +1791,14 @@ export const stageDraftNight = (
 			t1: N.handFrom,
 			at: STAFF,
 			yaw: yawTo(STAFF, { x: AISLE_X, y: STEPS.y1 + 8 }),
-			anim: "easy",
+			anim: "holdLow",
 		},
 		{
 			t0: N.handFrom,
 			t1: N.handed,
 			at: STAFF,
 			yaw: yawTo(STAFF, CAP),
-			anim: "dap",
+			anim: "handOver",
 		},
 		{
 			t0: N.handed,
@@ -1746,6 +1820,36 @@ export const stageDraftNight = (
 			anim: "shootStand",
 		},
 	];
+	// THE CAP: at her middle in both hands till he is there, out to him in
+	// her right; his from halfway through it, and up onto his head in both
+	// of his (as poses.ts capOn has them) - his own from then on.
+	const hisFrom = N.handFrom + HIS_BY * HAND_MS;
+	const capIn = (
+		whose: "his" | "staff",
+		t: number,
+	): Pick<PlayerState, "cap"> => {
+		if (!cap || t >= N.capOn || t >= hisFrom !== (whose === "his")) {
+			return {};
+		}
+		const { crown, panel } = cap;
+		const on = (t - N.handed) / (N.capOn - N.handed);
+		return {
+			cap:
+				whose === "his"
+					? {
+							crown,
+							panel,
+							both: smooth(on / 0.45),
+							head: smooth((on - 0.35) / 0.4),
+						}
+					: {
+							crown,
+							panel,
+							both: 1 - smooth((t - N.handFrom) / (0.3 * HAND_MS)),
+							head: 0,
+						},
+		};
+	};
 	const press = g.press.map((at, i) => ({
 		pid: PRESS_PID - i,
 		beats: pressBeats(at, g.hugged, N.call + 300 + i * 170),
@@ -1755,24 +1859,41 @@ export const stageDraftNight = (
 		beats: pressBeats(at, MARK, N.atSteps + i * 150),
 	}));
 
+	// (His own body, once the picture has asked for him with it.)
+	let body = bodyOf();
+	// (Open to the commissioner for the picture, his head round to it.)
+	const toPhoto = (t: number) =>
+		smooth((t - N.photo) / PHOTO_TURN_MS) *
+		(1 - smooth((t - N.parted) / TURN_IN_MS));
+	const himAt = (t: number) => {
+		const st = evalPlayer(tl, pid, t);
+		const look = (toPhoto(t) * -PHOTO_OPEN * 180) / Math.PI;
+		return withBody(
+			{
+				...st,
+				z: st.z + groundAt(st.x, st.y),
+				aloft: 0,
+				...(look === 0 ? {} : { look: (st.look ?? 0) + look }),
+				...capIn("his", t),
+			},
+			body,
+		);
+	};
+	const headAt = (t: number) => seenOf(himAt(t), body).head;
+
 	return {
 		show: { tl, parts: [tl] },
 		ms: N.ms,
 		moment: (t, bodyFor) => {
-			const st = evalPlayer(tl, pid, t);
+			body = bodyFor(pid);
 			return {
 				t,
-				players: [
-					withBody(
-						{ ...st, z: st.z + groundAt(st.x, st.y), aloft: 0 },
-						bodyFor(pid),
-					),
-				],
+				players: [himAt(t)],
 				ball: NO_BALL,
 			};
 		},
-		aim: (t, narrow, m) =>
-			shotOf(draftCameraAt(t, narrow, m.players[0], take, g, N)),
+		aim: (t, narrow) =>
+			shotOf(held(draftCameraAt(t, narrow, headAt, take, g, N), t)),
 		// Nobody working a game: no officials, coaches or photographers of
 		// theirs - only its own people.
 		crew: () => false,
@@ -1798,7 +1919,10 @@ export const stageDraftNight = (
 			...(otherPid === undefined
 				? []
 				: [castState(otherPid, otherBeats, t, groundAt)]),
-			castState(STAFFER, staffBeats, t, groundAt),
+			{
+				...castState(STAFFER, staffBeats, t, groundAt),
+				...capIn("staff", t),
+			},
 			...press.map((p) => castState(p.pid, p.beats, t, groundAt)),
 			...pit.map((p) => castState(p.pid, p.beats, t, groundAt)),
 		],

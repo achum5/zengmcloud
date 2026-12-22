@@ -630,7 +630,11 @@ export const stageTraining = ({
 			...(man ? { man } : {}),
 		};
 	});
-	return { ...assemble({ placed, cast: staff, shots }), bare, water };
+	return {
+		...assemble({ placed, cast: staff, shots, walls: room }),
+		bare,
+		water,
+	};
 };
 
 // A man in a cold tub: his shirt off, whatever he came in wearing on his

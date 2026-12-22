@@ -35190,6 +35190,9 @@ class Director {
 		// asked every few samples.
 		const EDGE = 6;
 		const EVERY = 4;
+		// (More than anybody is ever started over ahead of being in anybody,
+		// samples - a whole number of EVERY: see firstMeeting.)
+		const LEAD = 256;
 		// (The new sim's: two out of each other no longer than this, samples,
 		// come back together on the same sides of each other as before.)
 		const SIDE_GAP = 2 * (AHEAD + 3 * SOFT);
@@ -35751,12 +35754,66 @@ class Director {
 				}
 			}
 		});
+		// Two men (roughly) near enough each other to have to look.
+		const nearby = (P: Pt, Q: Pt) =>
+			Math.abs(P.x - Q.x) <= APART + LOOSE &&
+			Math.abs(P.y - Q.y) <= APART + LOOSE &&
+			dist(P, Q) <= APART + LOOSE;
+		// The first of the samples asked (of `n`, from the tip on) at which
+		// anybody is anywhere near anybody, or a loose ball: `n`, if none is.
+		const firstMeeting = (n: number): number => {
+			const near: (Pt | undefined)[] = [];
+			for (let s = 0; s < n; s += EVERY) {
+				for (let i = 0; i < N; i++) {
+					near[i] = roughly(tracks[i]!, s * DT);
+				}
+				if (!near.some(Boolean)) {
+					continue;
+				}
+				for (let k = s; k < Math.min(n, s + EVERY); k++) {
+					const B = looseAt(k * DT);
+					if (
+						B &&
+						near.some(
+							(P) => P && Math.hypot(P.x - B.x, P.y - B.y) < B.apart + LOOSE,
+						)
+					) {
+						return s;
+					}
+				}
+				for (let i = 0; i < N; i++) {
+					const P = near[i];
+					for (let j = i + 1; P && j < N; j++) {
+						const Q = near[j];
+						if (Q && nearby(P, Q)) {
+							return s;
+						}
+					}
+				}
+			}
+			return n;
+		};
 		const out = new Map<Track, Sep[]>();
-		for (const [l0, l1] of live) {
-			const n = Math.floor((l1 - l0) / DT) + 1;
-			if (n < 2 * EDGE) {
+		for (const [start, l1] of live) {
+			const whole = Math.floor((l1 - start) / DT) + 1;
+			if (whole < 2 * EDGE) {
 				continue;
 			}
+			// (A piece further on in the game has nobody out there before it to
+			// speak of, and the first stretch runs from the tip: gone through,
+			// and everything below held, only from a while before the first two
+			// of them come near each other. Whole samples on from the tip, so
+			// each is the very same moment it would have been.)
+			let skipped = 0;
+			if (start === 0) {
+				const first = firstMeeting(whole);
+				if (first >= whole) {
+					continue;
+				}
+				skipped = Math.max(0, first - LEAD);
+			}
+			const l0 = start + skipped * DT;
+			const n = whole - skipped;
 			// The ball loose and low - bouncing, rolling, lying there, down
 			// through the net - and who gets to it next.
 			const lx = new Float64Array(n);
@@ -35778,8 +35835,6 @@ class Director {
 			}
 			// Who could be anywhere near anybody, and when: where the schedule
 			// has them (near enough), every few samples.
-			const xs = tracks.map(() => new Float64Array(n));
-			const ys = tracks.map(() => new Float64Array(n));
 			const on = tracks.map(() => new Uint8Array(n));
 			const need = tracks.map(() => new Uint8Array(n));
 			{
@@ -35811,12 +35866,7 @@ class Director {
 						}
 						for (let j = i + 1; j < N; j++) {
 							const Q = near[j];
-							if (
-								!Q ||
-								Math.abs(P.x - Q.x) > APART + LOOSE ||
-								Math.abs(P.y - Q.y) > APART + LOOSE ||
-								dist(P, Q) > APART + LOOSE
-							) {
+							if (!Q || !nearby(P, Q)) {
 								continue;
 							}
 							const a = Math.max(0, s - 2 * EVERY);
@@ -35827,6 +35877,14 @@ class Director {
 					}
 				}
 			}
+			// (A man never near anybody, on the bench or off on his own, has no
+			// lists of his own: one of nothing but zeros does for all of them,
+			// only ever read.)
+			const none = new Float64Array(n);
+			const listOf = (nd: Uint8Array) =>
+				nd.includes(1) ? new Float64Array(n) : none;
+			const xs = need.map(listOf);
+			const ys = need.map(listOf);
 			// Where those are, exactly: every few samples asked, the ones
 			// between run through those (Catmull-Rom) - where he is on the
 			// floor all through; asked, at each where he goes on or off it.
@@ -35956,8 +36014,8 @@ class Director {
 					va > most && vb > most && (ax * bx + ay * by) / (va * vb) > SIDE_SAME
 				);
 			};
-			const ox = tracks.map(() => new Float64Array(n));
-			const oy = tracks.map(() => new Float64Array(n));
+			const ox = need.map(listOf);
+			const oy = need.map(listOf);
 			const moved = new Set<number>();
 			const held = tracks.map((tr) => {
 				const list = pins.get(tr.pid);
@@ -36337,7 +36395,7 @@ class Director {
 				const ex = ox[i]!;
 				const ey = oy[i]!;
 				for (let s = 0; s < n; s++) {
-					const a = l0 > 0 ? (s * DT) / OUT_OF_FAST : 1;
+					const a = start > 0 ? (s * DT) / OUT_OF_FAST : 1;
 					const b = l1 < this.T ? ((n - 1 - s) * DT) / INTO_FAST : 1;
 					const u = Math.min(1, a, b);
 					if (u < 1) {

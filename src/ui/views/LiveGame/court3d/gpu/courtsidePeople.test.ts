@@ -1,0 +1,110 @@
+import { assert, beforeAll, describe, test } from "vitest";
+import { BODIES, FRAMES, HEADS } from "../courtsidePeople.ts";
+import { type PeopleFile, peopleSteps } from "./courtsidePeople.ts";
+
+const read = async (name: string) => {
+	const fs = await import(/* @vite-ignore */ "node:fs" as string);
+	const zlib = await import(/* @vite-ignore */ "node:zlib" as string);
+	const b: Uint8Array = zlib.gunzipSync(
+		fs.readFileSync(`public/img/arena/${name}`),
+	);
+	return b.buffer.slice(
+		b.byteOffset,
+		b.byteOffset + b.byteLength,
+	) as ArrayBuffer;
+};
+const made = (steps: ReturnType<typeof peopleSteps>): PeopleFile => {
+	for (;;) {
+		const r = steps.next();
+		if (r.done) {
+			return r.value;
+		}
+	}
+};
+
+describe("the people courtside's files", () => {
+	let base: PeopleFile;
+	let fine: PeopleFile;
+	beforeAll(async () => {
+		const b = await read("courtside-people.bin");
+		base = made(peopleSteps(b));
+		fine = made(peopleSteps(b, await read("courtside-people-fine.bin")));
+	});
+	const heightsOf = (f: PeopleFile, body: number, pose: string) => {
+		const m = f.models[body]!;
+		const p = FRAMES.indexOf(pose as (typeof FRAMES)[number]);
+		return Array.from(
+			{ length: m.n },
+			(_, j) => f.at[(m.start + p * m.n + j) * 4 + 2]! * f.meta.unit,
+		);
+	};
+
+	test("everybody there, each level coarser than the one before, no face of points there are none of", () => {
+		for (const f of [base, fine]) {
+			assert.strictEqual(f.models.length, BODIES.length + HEADS.length);
+			for (const [k, m] of f.models.entries()) {
+				let was = Infinity;
+				for (const l of m.levels) {
+					assert.isAbove(l.n, 0);
+					assert.isBelow(l.n, was);
+					was = l.n;
+					for (let i = l.first; i < l.first + l.n; i++) {
+						assert.isAtLeast(f.index[i]!, m.first, `model ${k}`);
+						assert.isBelow(f.index[i]!, m.first + m.n, `model ${k}`);
+					}
+				}
+			}
+		}
+	});
+
+	test("a phone short of room: few faces, little of its card", () => {
+		assert.isAtMost(base.at.byteLength, 1.7e6);
+		for (const [k, m] of base.models.entries()) {
+			const body = k < BODIES.length;
+			assert.isAtMost(m.levels[1]!.n / 3, body ? 345 : 165);
+			assert.isAtMost(m.levels[2]!.n / 3, body ? 125 : 65);
+		}
+	});
+
+	test("on the floor, on his feet and in his seat; his head on his neck", () => {
+		for (let k = 0; k < BODIES.length; k++) {
+			const up = heightsOf(fine, k, "up");
+			const sat = heightsOf(fine, k, "sat");
+			for (const z of [up, sat]) {
+				assert.closeTo(Math.min(...z), 0, 0.12, BODIES[k]);
+			}
+			// (To his shoulders and his neck: his head is apart.)
+			assert.isAbove(Math.max(...up), 3.9);
+			assert.isBelow(Math.max(...sat), Math.max(...up) - 0.8);
+			const neck = base.necks[k]!;
+			const z = neck[FRAMES.indexOf("up") * 7 + 2]!;
+			assert.isAbove(z, Math.max(...up) - 0.3);
+			assert.isBelow(z, base.models[k]!.tall + 0.1);
+			for (let p = 0; p < FRAMES.length; p++) {
+				const q = neck.subarray(p * 7 + 3, p * 7 + 7);
+				assert.closeTo(Math.hypot(...q), 1, 1e-4);
+				// (The right way up, near enough, looking ahead.)
+				assert.isAbove(1 - 2 * (q[0]! ** 2 + q[1]! ** 2), 0.4);
+				assert.isAbove(1 - 2 * (q[1]! ** 2 + q[2]! ** 2), 0.3);
+			}
+		}
+	});
+
+	test("the finer ones the same people: the first points where they were", () => {
+		for (const [k, m] of base.models.entries()) {
+			const f = fine.models[k]!;
+			assert.isAbove(f.n, m.n);
+			const poses = k < BODIES.length ? FRAMES.length : 1;
+			for (let p = 0; p < poses; p += 5) {
+				for (let j = 0; j < m.n; j += 7) {
+					for (let c = 0; c < 3; c++) {
+						assert.strictEqual(
+							fine.at[(f.start + p * f.n + j) * 4 + c],
+							base.at[(m.start + p * m.n + j) * 4 + c],
+						);
+					}
+				}
+			}
+		}
+	});
+});

@@ -1799,6 +1799,9 @@ const CLASP = new Map<string, readonly [number, number, "R" | "RL"]>([
 	["dap", [0.28, 0.78, "R"]],
 	["dapPat", [0.28, 0.78, "R"]],
 	["dapHug", [0.14, 0.86, "R"]],
+	["shake", [0.24, 1, "R"]],
+	["shakeHeld", [-1, 2, "R"]],
+	["shakeOff", [-1, 0.3, "R"]],
 	["helpUp", [0.2, 0.82, "RL"]],
 	["pulledUp", [0.18, 0.8, "RL"]],
 ]);
@@ -3545,6 +3548,14 @@ export const build = (
 		if (q.hung > 0) {
 			palmN = unit(
 				square(lerpV(palmN, HUNG_PALM, Math.min(1, q.hung)), h),
+				palmN,
+			);
+		}
+		// On another man - his back, his hand (see embrace.ts): palm to him.
+		const onHim = st.hold?.[which];
+		if (onHim) {
+			palmN = unit(
+				square(lerpV(palmN, onHim.palm, Math.min(1, onHim.w)), h),
 				palmN,
 			);
 		}
