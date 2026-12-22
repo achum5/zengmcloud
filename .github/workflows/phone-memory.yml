@@ -4,8 +4,7 @@
 name: Phone 3D memory
 
 on:
-  push:
-    branches: [claude/project-thread-gy4gzf]
+  workflow_dispatch:
 
 permissions:
   contents: read
