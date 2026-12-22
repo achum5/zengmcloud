@@ -4070,3 +4070,27 @@ test("a defender crossing a planted restart vetoes the entire drive retiming", (
 	assert.strictEqual(throughDrives(new Map([[1, handler]])), 1);
 	assert.isAbove(handler.moves[1]!.t0, 3000);
 });
+
+test("drive bursts respect when a defender crosses the lane after launch", () => {
+	const create = () => track([{ ...run(0, 3600, 38, 22), anim: "dribble" }]);
+	const free = create();
+	assert.strictEqual(throughDrives(new Map([[1, free]])), 1);
+	const x = spotAt(free, 2600).x;
+	for (const start of [0, 2000]) {
+		const handler = create();
+		const defender = track([{
+			...run(start, start + 1200, x, x),
+			from: { x, y: 14 }, to: { x, y: 26 }, anim: "shuffle",
+		}]);
+		defender.pid = 2;
+		defender.team = 1;
+		const before = structuredClone(handler.moves);
+		assert.isAbove(x - spotAt(handler, 2600).x, 1.5);
+		const changes = throughDrives(new Map([[1, handler], [2, defender]]));
+		if (start === 2000) {
+			assert.isAbove(x - spotAt(handler, 2600).x, 1.5);
+			assert.deepEqual(handler.moves, before);
+		}
+		assert.strictEqual(changes, start === 0 ? 1 : 0);
+	}
+});

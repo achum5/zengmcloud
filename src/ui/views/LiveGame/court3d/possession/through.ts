@@ -3871,6 +3871,54 @@ const driveWaitClear = (
 	return true;
 };
 
+// Between turns each player stays inside the box spanned by his endpoints.
+// Narrow overlapping boxes in time using playback pace, including steady
+// strides. Decline unresolved contact within a millisecond.
+const driveStrideClear = (
+	tracks: ReadonlyMap<number, Track>,
+	handler: Track,
+	move: Move,
+) => {
+	const trial = { ...handler, start: move.from, moves: [move] };
+	for (const defender of tracks.values()) {
+		if (defender.team === handler.team || defender.pid < 0) {
+			continue;
+		}
+		const clear = (start: number, end: number): boolean => {
+			const a = spotAt(trial, start);
+			const b = spotAt(trial, end);
+			const c = spotAt(defender, start);
+			const d = spotAt(defender, end);
+			const gap = (k: "x" | "y") => Math.max(
+				0,
+				Math.min(a[k], b[k]) - Math.max(c[k], d[k]),
+				Math.min(c[k], d[k]) - Math.max(a[k], b[k]),
+			);
+			if (Math.hypot(gap("x"), gap("y")) >= CLOSE_NEAR) {
+				return true;
+			}
+			if (end - start <= 1 || Math.hypot(a.x - c.x, a.y - c.y) < CLOSE_NEAR) {
+				return false;
+			}
+			const mid = (start + end) / 2;
+			return clear(start, mid) && clear(mid, end);
+		};
+		let start = move.t0;
+		for (const step of defender.moves) {
+			if (step.t1 > start && step.t1 < move.t1) {
+				if (!clear(start, step.t1)) {
+					return false;
+				}
+				start = step.t1;
+			}
+		}
+		if (!clear(start, move.t1)) {
+			return false;
+		}
+	}
+	return true;
+};
+
 // Carry speed through connected drive legs. Delay the start only when
 // the drive has time to spare. Return the number of drives changed.
 export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
@@ -4114,6 +4162,16 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				}
 			}
 			if (!clear || (shift > 0 && !driveWaitClear(tracks, tr, m, m.t0 + shift))) {
+				i = j;
+				continue;
+			}
+			if (delayStart && legs.some((leg, q) => !driveStrideClear(tracks, tr, {
+				...leg,
+				t0: starts[q]!,
+				t1: ends[q]!,
+				v0: q > 0 && speeds[q]! > 0 ? speeds[q] : leg.v0,
+				v1: q + 1 < legs.length && speeds[q + 1]! > 0 ? speeds[q + 1] : leg.v1,
+			}))) {
 				i = j;
 				continue;
 			}
