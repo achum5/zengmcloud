@@ -115,9 +115,11 @@ const earlier = [
 const shown = (
 	games: Game[] = [liveGame],
 	seasonGames = [...earlier, liveGame],
+	lastCountedDay?: number,
 ) =>
 	buildLiveShown({
 		games,
+		lastCountedDay,
 		season: SEASON,
 		otlSetting: false,
 		divByTid: new Map([
@@ -381,6 +383,27 @@ describe("player", () => {
 		};
 		const out = shown([live], [live, later]).player(kp(stored) as any) as any;
 		assert.deepStrictEqual(out.injury, stored);
+	});
+
+	test("the next day under way, but not over: what he had at tip-off", () => {
+		const live = heldOut();
+		const later = game(301, 96, team(2, 90, []), team(3, 95, []), {
+			playoffs: true,
+		});
+		const stored = {
+			type: "Sore Foot",
+			gamesRemaining: 6,
+			daysRemaining: 13,
+		};
+		const injury = (lastCountedDay: number) =>
+			(
+				shown([live], [live, later], lastCountedDay).player(
+					kp(stored) as any,
+				) as any
+			).injury;
+		assert.strictEqual(injury(95).daysRemaining, 16);
+		// Over: counted down twice since.
+		assert.deepStrictEqual(injury(96), stored);
 	});
 
 	test("hurt again playing through: the days he had going in", () => {
