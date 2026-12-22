@@ -1669,6 +1669,32 @@ export const LiveGame = (props: View<"liveGame">) => {
 				? followView3dRef.current
 				: ownView === "3d");
 	court3dRef.current = court3d;
+	// Its page up, its game still to come (being simmed, or on its way here):
+	// what the 3D court will be staged by made ready for it meanwhile (see
+	// stageCourt.ts gameComing).
+	const coming =
+		__SPORT === "basketball" && court3d && props.events === undefined;
+	useEffect(() => {
+		if (!coming) {
+			return;
+		}
+		let over: (() => void) | undefined;
+		let gone = false;
+		import("./court3d/stageCourt.ts").then(
+			({ gameComing }) => {
+				if (!gone) {
+					over = gameComing();
+				}
+			},
+			() => undefined,
+		);
+		// (The court itself, to be there as the game is.)
+		import("./court3d/Court3D.tsx").catch(() => undefined);
+		return () => {
+			gone = true;
+			over?.();
+		};
+	}, [coming]);
 	// Which of the two teams in the box score is this device's, if either.
 	const mineIndex: number = Array.isArray(boxScore.current?.teams)
 		? boxScore.current.teams.findIndex((t: any) => t?.tid === userTid)
