@@ -259,6 +259,11 @@ export type Settings = {
 	// at him as NBA men did just before the throw - recover.ts; closeW if
 	// unsaid, 0 off.)
 	recoverW?: number;
+	// (How hard the men in a ball screen's coverage are kept to their places
+	// in it - coverage.ts COVER_W if unsaid, 0 off - and their own share of
+	// how NBA men differed, COVER_OWN if unsaid.)
+	coverW?: number;
+	coverOwn?: number;
 	onBallBand?: number;
 	// (The man on the man with it kept to his own place among NBA men, his
 	// draw less and more this - onBall.ts ON_BALL_PLACE_BAND if unsaid, 0
