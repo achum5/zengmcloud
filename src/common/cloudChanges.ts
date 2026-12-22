@@ -21,6 +21,16 @@ export const CLOUD_CHANGES: CloudChange[] = [
 		text: "In 3D games, a player who grabs a rebound keeps moving: he comes down going the way he was going and drifts away from the men around him, instead of landing and standing there. If he dribbles it out himself he gets up the floor sooner. Defenders who go on to get the rebound also start closer to the rim, as NBA ones do.",
 	},
 	{
+		n: 1805,
+		date: "2026-12-22",
+		text: "After a 3D game, everybody on both benches comes out onto the court to greet the other team, then heads off. After an ordinary game it's relaxed: a stroll, a quick hand, a hug here and there. After a game winner, the whole bench runs out and mobs the man who hit it first.",
+	},
+	{
+		n: 1804,
+		date: "2026-12-22",
+		text: "Every game on the Daily Schedule is now a card the same size, in one grid: the big story at the top is gone, and finals sit with the games still to come. The Nightly Recap is a small button over the games.",
+	},
+	{
 		n: 1803,
 		date: "2026-12-22",
 		text: "Charlotte's home games in 3D are now in its own arena, built from the real building, with its big four-sided scoreboard. In every arena, the fans in the stands now have legs and feet, so the rows no longer look empty from the side or from above.",
