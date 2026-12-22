@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1698,
+		date: "2026-12-22",
+		text: "3D press conferences start sooner: about 2 seconds less waiting before the picture comes up.",
+	},
+	{
 		n: 1697,
 		date: "2026-12-22",
 		text: "3D draft night: when a pick is called, his family really hug him, with arms round backs and eyes shut, a staff member hands him his new team's cap and he puts it on, and the commissioner shakes his hand and turns with him for the photo. Suits hang cleanly at the cuffs and the tables have soft cloths.",
