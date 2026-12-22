@@ -79,6 +79,7 @@ test("every college page reads as before a game while it is live", async () => {
 		roster: { id: "roster", params: { team } },
 		rotation: { id: "rotation", params: { team } },
 		schedule: { id: "schedule", params: { team } },
+		sportsbook: { id: "sportsbook", params: { level: "college" } },
 		standings: { id: "standings", params: { type: "college" } },
 		teamGraphs: {
 			id: "teamGraphs",
@@ -102,13 +103,18 @@ test("every college page reads as before a game while it is live", async () => {
 
 	// (Watched live: its user's own game, before the rest of the night.)
 	const before = await readPages(pages);
+	assert.isNotEmpty((before.sportsbook as any).board.championship);
 	assert.isDefined(await playOwnCollegeGame(gid, true, async () => true));
 	assert.isDefined((await idb.cache.collegeGamesByKey())[gid]);
 	// (Its players' advanced stats are worked out again against tonight's
 	// league, a hair from what they were after their last game.)
 	assert.deepEqual(
 		pageLeaks(before, await readPages(pages), {
-			allowed: [/^schedule\.canLiveSimFirstGame$/, /\.live$/],
+			allowed: [
+				/^schedule\.canLiveSimFirstGame$/,
+				/\.live$/,
+				/^sportsbook\.board\.games/,
+			],
 			tolerance: 0.1,
 		}).slice(0, 40),
 		[],

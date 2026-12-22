@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1823,
+		n: 1824,
 		date: "2026-12-22",
 		text: "Players in 3D games move like real ones when they run, cut, slide, stop and backpedal. How they lean, bend their knees, turn their shoulders and carry their arms was learned from film of real NBA games instead of made by hand, and each player goes about it a little in his own way.",
+	},
+	{
+		n: 1823,
+		date: "2026-12-22",
+		text: "Sportsbook: Futures and Awards stay open while games are live, at the prices from before those games tipped off. They only close during live games in the last week of the regular season and the playoffs.",
 	},
 	{
 		n: 1822,

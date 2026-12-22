@@ -77,7 +77,13 @@ import {
 	PLAYOFF_FORMULA_ERROR,
 	playoffEngineEdges,
 } from "./playoffStrength.ts";
-import { offBoardWhileLive } from "./liveHold.ts";
+import {
+	futuresOffWhileLive,
+	offBoardWhileLive,
+	scheduleGoingIn,
+} from "./liveHold.ts";
+import { getLiveShown } from "../../util/liveGameShown.ts";
+import { isCollegeGid } from "../../../common/college.ts";
 import { getLiveGate } from "../../util/liveGameGate.ts";
 
 const TEAM_AWARD_TIER_TITLES = ["First Team", "Second Team", "Third Team"];
@@ -610,6 +616,15 @@ export const getLines = async () => {
 	const confs = g.get("confs");
 	const divs = g.get("divs");
 
+	// A game still being played out live: what it decided is in the league
+	// already. The lines it moves are off the board till it is over on screen,
+	// and the futures are priced as they stood going into it (see liveHold.ts).
+	const gate = await getLiveGate();
+	const liveGames = [...gate.games.values()].filter(
+		(game) => !isCollegeGid(game.gid),
+	);
+	const liveShown = liveGames.length > 0 ? await getLiveShown() : undefined;
+
 	const teams = await team.getFormattedAll({
 		attrs: [
 			"tid",
@@ -630,6 +645,7 @@ export const getLines = async () => {
 		// league with no games played yet (e.g. started in the playoffs) that's
 		// EVERY team, which blanked the whole board.
 		showNoStats: true,
+		liveShown,
 	});
 	const activeTeams = teams.filter((t) => !t.disabled);
 	const teamByTid = new Map(activeTeams.map((t) => [t.tid, t]));
@@ -638,8 +654,15 @@ export const getLines = async () => {
 	// shown next to each team's W-L, and the per-team form correction the lines
 	// are priced with (getTeamSpreadBias.ts).
 	const seasonGames = await idb.merged.games.getAll({ season });
-	const atsRecords = await getTeamAtsRecords(season, seasonGames);
+	const shownGames = liveShown
+		? seasonGames.filter((game) => !liveShown.hides(game.gid))
+		: seasonGames;
+	const atsRecords = await getTeamAtsRecords(season, shownGames);
 	const spreadBiases = await getTeamSpreadBias(season, seasonGames);
+	// (The game lines keep the one the schedule and the sim quote.)
+	const futuresBiases = liveShown
+		? await getTeamSpreadBias(season, shownGames)
+		: spreadBiases;
 
 	const phase = g.get("phase");
 	// Read once up here: the injury-availability horizon below needs to know how
@@ -670,10 +693,6 @@ export const getLines = async () => {
 	};
 	// --- Game lines -------------------------------------------------------
 	const schedule = await getSchedule();
-	// A game still being played out live: what it decided is in the league
-	// already, so the markets it moves are off the board till it is over on
-	// screen (see liveHold.ts).
-	const gate = await getLiveGate();
 
 	// Shared with the per-game prop board, so a spread/moneyline/total quoted on
 	// a game's page is the same number this board carries - see gameLines.ts.
@@ -767,15 +786,23 @@ export const getLines = async () => {
 	// the playoff days still ahead, about six a round.
 	// (On a calendar, injuries count down by the team's games instead: about
 	// as many as each team has left.)
-	const teamGameRows = schedule.filter(
+	const futuresSchedule = scheduleGoingIn(
+		schedule,
+		liveGames.flatMap(({ gid, day, date, teams: [home, away], playoffs }) =>
+			playoffs || day === undefined || home.tid < 0 || away.tid < 0
+				? []
+				: [{ gid, day, date, homeTid: home.tid, awayTid: away.tid }],
+		),
+	);
+	const teamGameRows = futuresSchedule.filter(
 		(game) => game.homeTid >= 0 && game.awayTid >= 0,
 	);
 	const scheduleDays =
-		schedule.length === 0
+		futuresSchedule.length === 0
 			? 0
 			: teamGameRows.some((game) => game.date !== undefined)
 				? Math.ceil((2 * teamGameRows.length) / Math.max(1, activeTeams.length))
-				: schedule.at(-1)!.day - schedule[0]!.day + 1;
+				: futuresSchedule.at(-1)!.day - futuresSchedule[0]!.day + 1;
 	const roundsLeft = Math.max(
 		1,
 		g.get("numGamesPlayoffSeries").length -
@@ -867,9 +894,10 @@ export const getLines = async () => {
 			season,
 			daysLeft: futuresDaysLeft,
 			inPlayoffs,
-			spreadBiases,
+			spreadBiases: futuresBiases,
 			playoffEdges,
 			lengthFactor,
+			liveShown,
 		});
 		ratingOf = (tid) => lm.get(tid)?.season ?? 0;
 		playoffRatingOf = (tid) => lm.get(tid)?.playoffs ?? 0;
@@ -951,7 +979,7 @@ export const getLines = async () => {
 						// Each team's own slate - who it still plays, and where - not
 						// a league-average one: a team in a strong division has the
 						// harder road, and the win totals know it.
-						schedule: schedule.filter((m) => m.homeTid >= 0 && m.awayTid >= 0),
+						schedule: teamGameRows,
 						hcaPoints:
 							homeCourtAdvantagePoints(g.get("homeCourtAdvantage")) *
 							lengthFactor,
@@ -1321,6 +1349,7 @@ export const getLines = async () => {
 				// Ranked, not shown. Coarsened to the tens digit a whole decade of
 				// players ties and the preseason award boards become arbitrary.
 				coarsenRatings: false,
+				liveShown,
 			});
 		}
 		return projectionPool;
@@ -1375,7 +1404,7 @@ export const getLines = async () => {
 		// the winner on it - every bet on it a loser).
 		const decided = new Set<string>();
 		try {
-			const raceOdds = await getAwardRaceOdds(season);
+			const raceOdds = await getAwardRaceOdds(season, liveShown);
 			awards = raceOdds
 				.map((race) => {
 					const key = legacyAwardKey(race);
@@ -1577,6 +1606,7 @@ export const getLines = async () => {
 						transformPlayers: projectPlayers({
 							numGames: g.get("numGames"),
 						}),
+						liveShown,
 					})
 				).awardCandidates
 					.flat()
@@ -1651,7 +1681,7 @@ export const getLines = async () => {
 			const pool = await getProjectionPool();
 			allStar = allStarBoard({
 				pool,
-				schedule,
+				schedule: futuresSchedule,
 				numGames,
 				allStarNum: g.get("allStarNum"),
 				byConf:
@@ -1665,8 +1695,10 @@ export const getLines = async () => {
 		}
 	}
 
-	// Every futures and award price moves with a game's result.
-	const liveHold = gate.hidden.size > 0;
+	// (And off the board if what the live games did couldn't be taken out.)
+	const liveHold =
+		(liveGames.length > 0 && !liveShown) ||
+		futuresOffWhileLive(liveGames, teamGameRows, regularSeasonOver);
 	return {
 		games,
 		championship: liveHold ? [] : championship,
