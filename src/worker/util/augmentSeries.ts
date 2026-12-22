@@ -34,7 +34,7 @@ export const getAugmentTeam = async (
 		)
 	).map((ts) => (liveShown ? liveShown.teamSeason(ts) : ts));
 	const postseason = college
-		? await schoolPostseasonRecords(season)
+		? await schoolPostseasonRecords(season, liveShown)
 		: undefined;
 
 	const ties = hasTies(season);

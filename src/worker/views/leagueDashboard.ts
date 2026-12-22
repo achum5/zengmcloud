@@ -20,13 +20,14 @@ import { idb } from "../db/index.ts";
 import { feedAbout } from "../util/socialFeed.ts";
 import { g, helpers } from "../util/index.ts";
 import type {
+	LiveShown,
 	Player,
 	PlayoffSeries,
 	PlayoffSeriesTeamAugmented,
 } from "../../common/types.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
-import { processEvents, schoolTeams } from "./news.ts";
+import { latestHeadlines, processEvents, schoolTeams } from "./news.ts";
 import type { School } from "../../common/collegeTypes.ts";
 import { nilBudgetOf } from "../core/collegeLevel/stay.ts";
 import {
@@ -564,12 +565,14 @@ const withConfRecords = async <
 	},
 >(
 	series: S,
+	liveShown: LiveShown | undefined,
 ): Promise<S> => {
 	const withRecord = async (team: PlayoffSeriesTeamAugmented) => {
-		const ts = await idb.cache.teamSeasons.indexGet("teamSeasonsBySeasonTid", [
-			g.get("season"),
-			team.tid,
-		]);
+		const stored = await idb.cache.teamSeasons.indexGet(
+			"teamSeasonsBySeasonTid",
+			[g.get("season"), team.tid],
+		);
+		const ts = stored && liveShown ? liveShown.teamSeason(stored) : stored;
 		return ts
 			? { ...team, confRecord: { won: ts.wonConf, lost: ts.lostConf } }
 			: team;
@@ -666,7 +669,10 @@ const updatePlayoffs = async (
 									seriesPage = collegeTourneyPageOfRow(row);
 									numGamesToWinSeries = 1;
 									if (row.college.kind === "confTourney") {
-										foundSeries = await withConfRecords(roundSeries[i]!);
+										foundSeries = await withConfRecords(
+											roundSeries[i]!,
+											liveShown,
+										);
 									}
 								} else {
 									seriesTitle = helpers.upperCaseFirstLetter(
@@ -892,6 +898,7 @@ const updateNewsFeed = async (
 						"jersey",
 						"imgURL",
 						"imgURLSmall",
+						"name",
 						"region",
 					],
 					season: g.get("season"),
@@ -914,8 +921,25 @@ const updateNewsFeed = async (
 					)
 				: undefined;
 
+		const gate = await getLiveGate();
+		const games = (await idb.cache.games.getAll()).filter(
+			(game) => !gate.hidden.has(game.gid),
+		);
+
 		return {
 			events,
+			// (After that the page asks for them itself, every couple of
+			// seconds at most: a long sim waits on this view each day.)
+			...(updateEvents.has("firstRun")
+				? { headlines: await latestHeadlines({ college, userTid: tid }) }
+				: {}),
+			// (Something of the league's, new each day and at every move.)
+			newsAt: [
+				g.get("season"),
+				g.get("phase"),
+				games.length,
+				...events.map((event) => event.eid),
+			].join("|"),
 			teams,
 			recapNight,
 		};

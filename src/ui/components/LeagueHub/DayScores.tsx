@@ -2,6 +2,7 @@ import { formatTip } from "../../../common/tipTimes.ts";
 import { helpers } from "../../util/helpers.ts";
 import { useLocal } from "../../util/local.ts";
 import { LiveScoreTeam } from "../LiveGames.tsx";
+import { BetCoin } from "../Sportsbook/BetLink.tsx";
 import { boxUrl } from "./FrontPage.tsx";
 import { type GameCardGame, useBrand } from "./GameCard.tsx";
 import { spreadLine } from "./spreadLine.ts";
@@ -68,7 +69,10 @@ export const ToComeScore = ({
 		>
 			<Teams game={game} />
 			<span className="live-score-status live-score-status-quiet live-score-status-day">
-				{game.tip === undefined ? null : <span>{formatTip(game.tip)}</span>}
+				<span>
+					{game.tip === undefined ? null : formatTip(game.tip)}
+					{game.planned ? null : <BetCoin gid={game.gid} />}
+				</span>
 				{line ? <span>{line}</span> : null}
 			</span>
 		</button>

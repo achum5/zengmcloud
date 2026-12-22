@@ -27,6 +27,7 @@ import {
 	CROSS_RATE,
 	crossMs,
 	dribbleStart,
+	liveDribble,
 	otherHand,
 	rateOf,
 } from "./dribbleClock.ts";
@@ -1517,7 +1518,7 @@ const crossOnCuts = (
 		return lo - 1;
 	};
 	const plain = (s: BallSeg | undefined) =>
-		s?.kind === "hold" && s.pid === pid && s.style === "dribble";
+		liveDribble(s) && s.pid === pid && s.style === "dribble";
 	const first = indexAt(a);
 	if (first < 0) {
 		return;
@@ -1795,7 +1796,7 @@ const ballAway = (tl: Stepped) => {
 	const stretches: { pid: number; a: number; b: number; free: boolean }[] = [];
 	for (let k = 0; k < ball.length;) {
 		const s = ball[k]!;
-		if (s.kind !== "hold" || s.style !== "dribble" || s.still) {
+		if (!liveDribble(s) || s.style !== "dribble" || s.still) {
 			k += 1;
 			continue;
 		}
@@ -2201,7 +2202,7 @@ export const handsThroughout = (
 	};
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
-		if (s.t0 < from || s.kind !== "hold" || s.style !== "dribble" || s.still) {
+		if (s.t0 < from || !liveDribble(s) || s.style !== "dribble" || s.still) {
 			continue;
 		}
 		const { pid } = s;
@@ -2389,7 +2390,7 @@ export const beatsOnFloor = (
 	const stretches: { pid: number; a: number; b: number }[] = [];
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
-		if (s.t0 < A || s.t0 >= R || s.kind !== "hold" || s.style !== "dribble") {
+		if (s.t0 < A || s.t0 >= R || !liveDribble(s) || s.style !== "dribble") {
 			continue;
 		}
 		let j = k + 1;
@@ -2476,7 +2477,7 @@ export const sizesHimUp = (
 	const till = tl.joins?.to?.t ?? Infinity;
 	for (let k = 0; k < ball.length; k++) {
 		const s = ball[k]!;
-		if (s.kind !== "hold" || s.style === "hold") {
+		if (!liveDribble(s)) {
 			continue;
 		}
 		const { pid } = s;
@@ -2723,7 +2724,7 @@ const probesOf = (
 	// When he has it on his dribble - not stood through a move.
 	const dribbling: [number, number][] = [];
 	tl.ball.forEach((s, k) => {
-		if (s.kind === "hold" && s.pid === pid && s.style !== "hold" && !s.still) {
+		if (liveDribble(s) && s.pid === pid && !s.still) {
 			dribbling.push([s.t0, tl.ball[k + 1]?.t0 ?? s.t0]);
 		}
 	});
@@ -2972,7 +2973,7 @@ const switchesOf = (
 	const rim = { x: rimX(team), y: 25 };
 	const dribbling: [number, number][] = [];
 	tl.ball.forEach((s, k) => {
-		if (s.kind === "hold" && s.pid === pid && s.style === "dribble") {
+		if (liveDribble(s) && s.pid === pid && s.style === "dribble") {
 			dribbling.push([s.t0, tl.ball[k + 1]?.t0 ?? s.t0]);
 		}
 	});

@@ -160,7 +160,7 @@ const getStandingsInfo = async (
 	const confOrAllTeams = await orderTeams(
 		teams.filter((t) => !playoffsByConf || t.seasonAttrs.cid === cid),
 		teams,
-		college ? { college, season: info.season } : { liveShown },
+		college ? { college, season: info.season, liveShown } : { liveShown },
 	);
 
 	const pointsFormula = college ? "" : g.get("pointsFormula", info.season);
@@ -503,7 +503,7 @@ export default defineView({
 
 			const { gb, playoffsByConf, rank, usePts } = await getStandingsInfo(
 				inputs,
-				school ? undefined : liveShown,
+				liveShown,
 				school,
 			);
 
@@ -523,9 +523,13 @@ export default defineView({
 				? { display: { type: "hidden" as const }, ovrs: new Map() }
 				: await getTeamOvrOverride(inputs.season);
 
-			const schoolSeason = school
+			const schoolSeasonStored = school
 				? await getSchoolSeason(sidOfTid(inputs.tid), inputs.season)
 				: undefined;
+			const schoolSeason =
+				schoolSeasonStored && liveShown
+					? liveShown.teamSeason(schoolSeasonStored)
+					: schoolSeasonStored;
 
 			const t2 = {
 				...t,

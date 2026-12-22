@@ -286,3 +286,9 @@ export const tourneyGameLine = (game: CollegeTourneyGame) =>
 	[game.name, game.region, game.round]
 		.filter((x) => x !== undefined && x !== "")
 		.join(" · ");
+
+// What a tournament's MVP is given, as his own award list has it.
+export const collegeMvpAwardName = (info: { kind: string; name: string }) =>
+	info.kind === "ncaa"
+		? `${info.name} Most Outstanding Player`
+		: `${info.name} MVP`;

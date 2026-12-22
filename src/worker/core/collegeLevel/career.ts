@@ -1,6 +1,7 @@
 import { collegeStatsRows, isCollegeTid } from "../../../common/college.ts";
 import type { Player, PlayerAward } from "../../../common/types.ts";
 import { idb } from "../../db/index.ts";
+import { getLiveShown } from "../../util/liveGameShown.ts";
 import { SCHOOL_TOURNEY_ROUNDS } from "../../util/schoolRoundsWon.ts";
 import { collegeAwardsByPid } from "./awards.ts";
 import { getAllSchoolSeasons } from "./read.ts";
@@ -12,7 +13,11 @@ import { getAllSchoolSeasons } from "./read.ts";
 // a national title, the College Hall of Fame (p.collegeHof) as his hof, and his last
 // college season as the year he retired (none while he's still in school).
 export const collegeCareers = async () => {
-	const schoolSeasons = await getAllSchoolSeasons();
+	// (Pages only: without a game still being played live.)
+	const liveShown = await getLiveShown();
+	const schoolSeasons = (await getAllSchoolSeasons()).map((ss) =>
+		liveShown ? liveShown.teamSeason(ss) : ss,
+	);
 	const key = (season: number, tid: number) => `${season}:${tid}`;
 	const titles = new Set<string>();
 	// Seasons a school made the national tournament.
@@ -26,7 +31,9 @@ export const collegeCareers = async () => {
 		}
 	}
 	const awardsByPid = collegeAwardsByPid(
-		await idb.merged.awards.getAllCollege(),
+		(await idb.merged.awards.getAllCollege()).map((row) =>
+			liveShown ? liveShown.awards(row) : row,
+		),
 	);
 
 	const careerOf = (p: Player): Player => {

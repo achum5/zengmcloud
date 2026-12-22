@@ -1,0 +1,56 @@
+// HOW FAST THE BALL COMES UP THE FLOOR: as fast as the trip has time for. A
+// team that is up with it and shooting in 6 s runs it up, one with the shot
+// clock to use - or the last shot of a quarter to hold for - walks it.
+//
+// 81 SportVU games of 2015-16, 6,800 trips started 55 ft and more from the rim
+// (off a basket, a dead ball, a board or a steal alike: within half a foot a
+// second of each other): how fast, all told, from the man who gets it there
+// to the ball over half court, by how long after he got it the shot went up. 17
+// games held out come out within 0.3 of the 64 the numbers are from, and how
+// many of the defense are back adds nothing once that is known (0.93 to 1.05
+// times the pace with all five back). A trip that ends in a turnover or a
+// whistle goes as one that ends in a shot then (2,200 of them), and so do the
+// last three minutes of a game and the ends of the other quarters: what is on
+// shows in how long they take over it, and that in this. Ours, before, went by
+// the number back: off a board over half court 3.4 to 3.9 s on for a shot
+// anywhere from 2 to 24 (NBA 2.6 to 5.1), and at the end of a quarter 3.3
+// whether they had 6 or 24 to use (3.4 and 5.4).
+// Tools: /mnt/project-files/threads/smart-late-game/court3d/ (up.py, upto.py).
+
+// The 10th, 25th, 50th, 75th and 90th percentiles [ft/s] by how long he has
+// from getting it to the shot [s].
+const SHARE = [0.1, 0.25, 0.5, 0.75, 0.9];
+const LEFT = [4, 6, 8, 10, 12, 14, 16, 18, 21];
+const PACE = [
+	[10.3, 12.1, 13.7, 15.7, 17.5],
+	[9.4, 10.5, 12.2, 13.7, 15.3],
+	[7.5, 8.9, 10.6, 12.1, 13.8],
+	[6.5, 7.8, 9.7, 11.5, 13.2],
+	[5.8, 7.0, 8.9, 10.6, 12.8],
+	[5.6, 6.8, 8.3, 10.0, 12.1],
+	[5.3, 6.4, 7.8, 9.7, 11.9],
+	[5.2, 6.3, 7.7, 9.6, 11.6],
+	[5.0, 6.0, 7.4, 9.1, 11.2],
+];
+// (Under way and not all told: he starts from a stop, or near it.)
+const UNDER_WAY = 1.04;
+
+// Where `v` is among `at`, the ends beyond which are the ends: which one it is
+// past, and how far on to the next.
+const among = (at: readonly number[], v: number): [number, number] => {
+	let i = 0;
+	while (i < at.length - 2 && v > at[i + 1]!) {
+		i++;
+	}
+	const s = (v - at[i]!) / (at[i + 1]! - at[i]!);
+	return [i, Math.max(0, Math.min(1, s))];
+};
+
+// The pace [ft/s] a man brings it up at with `left` s to the end of the trip,
+// `u` of the way from the slowest to the quickest of such trips.
+export const upFloorPace = (left: number, u: number): number => {
+	const [i, s] = among(LEFT, left);
+	const [j, r] = among(SHARE, u);
+	const at = (row: readonly number[]) => row[j]! + (row[j + 1]! - row[j]!) * r;
+	return UNDER_WAY * (at(PACE[i]!) * (1 - s) + at(PACE[i + 1]!) * s);
+};

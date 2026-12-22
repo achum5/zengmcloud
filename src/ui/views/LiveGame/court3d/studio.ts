@@ -69,7 +69,7 @@ export const studioFrame = (
 			tl: stillTimeline(),
 			roster: [],
 			padColor: "#000000",
-			lineColor: "",
+			lineInk: { all: "" },
 			warmups: ["#000000", "#000000"],
 			shotClock: "",
 			arena: arenaNone(),

@@ -1,6 +1,10 @@
 import { idb } from "../db/index.ts";
 import { g, helpers } from "./index.ts";
-import { getLiveGate } from "./liveGameGate.ts";
+import {
+	collegeScheduleGoingIn,
+	countsInRecord,
+	getLiveGate,
+} from "./liveGameGate.ts";
 import { getLiveShown } from "./liveGameShown.ts";
 import { isCollegeGid } from "../../common/college.ts";
 import { PHASE } from "../../common/constants.ts";
@@ -51,7 +55,7 @@ export const getStrengthOfSchedule = async (
 	}
 
 	const [scheduleLeft, teamSeasons, gate, liveShown] = await Promise.all([
-		college ? idb.cache.collegeSchedule() : idb.cache.schedule.getAll(),
+		college ? collegeScheduleGoingIn() : idb.cache.schedule.getAll(),
 		idb.merged.teamSeasons.getAll(
 			college ? { collegeSeason: season } : { season },
 		),
@@ -66,7 +70,7 @@ export const getStrengthOfSchedule = async (
 	const schedule: { homeTid: number; awayTid: number }[] =
 		!college && g.get("phase") >= PHASE.PLAYOFFS ? [] : [...scheduleLeft];
 	for (const game of gate.games.values()) {
-		if (!game.playoffs && isCollegeGid(game.gid) === !!college) {
+		if (countsInRecord(game) && isCollegeGid(game.gid) === !!college) {
 			schedule.push({
 				homeTid: game.teams[0].tid,
 				awayTid: game.teams[1].tid,

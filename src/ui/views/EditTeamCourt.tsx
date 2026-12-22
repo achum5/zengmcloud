@@ -36,6 +36,11 @@ import {
 	type CourtMotif,
 	SKYLINE_CITIES,
 } from "../../common/courtArt.ts";
+import {
+	COURT_LINES,
+	type CourtLineName,
+	DEFAULT_LINES,
+} from "../../common/courtInks.ts";
 import { keepCourtPictures, parseCourt, PICTURE_KEYS } from "./courtFile.ts";
 import {
 	ARENA_AD_SPOTS,
@@ -52,7 +57,6 @@ import {
 const CourtPreview = lazy(() => import("./LiveGame/court3d/CourtPreview.tsx"));
 
 const DEFAULT_FLOOR = "#c9a165";
-const DEFAULT_LINES = "#f8f5f0";
 
 // A whole-floor picture: as big as the template, a JPEG to fit.
 const FLOOR_UPLOAD = {
@@ -195,6 +199,39 @@ const OptionalColor = ({
 				onChange={(e) => onChange(e.target.value)}
 			/>
 		) : null}
+	</div>
+);
+
+// Lines a color of their own, not the line color.
+const LineColors = ({
+	colors,
+	fallback,
+	onChange,
+}: {
+	colors: Partial<Record<CourtLineName, string>>;
+	fallback: string;
+	onChange: (colors: Partial<Record<CourtLineName, string>>) => void;
+}) => (
+	<div className="row">
+		{(Object.keys(COURT_LINES) as CourtLineName[]).map((line) => (
+			<div key={line} className="col-6">
+				<OptionalColor
+					id={`line-${line}`}
+					label={COURT_LINES[line]}
+					value={colors[line]}
+					fallback={fallback}
+					onChange={(v) => {
+						const next = { ...colors };
+						if (v === undefined) {
+							delete next[line];
+						} else {
+							next[line] = v;
+						}
+						onChange(next);
+					}}
+				/>
+			</div>
+		))}
 	</div>
 );
 
@@ -854,6 +891,7 @@ const EditTeamCourt = ({
 								>
 									<option value="hardwood">Hardwood planks</option>
 									<option value="parquet">Parquet (basketweave)</option>
+									<option value="herringbone">Herringbone</option>
 									<option value="diagonal">Diagonal planks</option>
 									<option value="chevron">Chevron</option>
 									<option value="solid">Solid</option>
@@ -887,6 +925,15 @@ const EditTeamCourt = ({
 							onClear={() => set("lines", undefined)}
 						/>
 					)}
+					{style.floorLines === "picture" ? null : (
+						<LineColors
+							colors={style.lineColors ?? {}}
+							fallback={style.lines ?? DEFAULT_LINES}
+							onChange={(own) =>
+								set("lineColors", Object.keys(own).length > 0 ? own : undefined)
+							}
+						/>
+					)}
 
 					<div className="mb-3">
 						<div className="form-check mb-1">
@@ -913,6 +960,53 @@ const EditTeamCourt = ({
 						) : null}
 					</div>
 
+					{style.floorImageURL ? null : (
+						<>
+							<OptionalColor
+								id="paint-outer"
+								label="Lane sides"
+								value={style.paintOuter}
+								fallback={colors[1]}
+								onChange={(v) => set("paintOuter", v)}
+							/>
+
+							<div className="form-check mb-3">
+								<input
+									className="form-check-input"
+									type="checkbox"
+									id="inner-lane"
+									checked={style.innerLane ?? false}
+									onChange={(e) =>
+										set("innerLane", e.target.checked ? true : undefined)
+									}
+								/>
+								<label
+									className="form-check-label"
+									htmlFor="inner-lane"
+									title="The sides of the old 12 ft lane, inside the lane"
+								>
+									Old lane lines
+								</label>
+							</div>
+
+							<OptionalColor
+								id="paint-circle"
+								label="Free throw circle, inside the lane"
+								value={style.paintCircle}
+								fallback={colors[1]}
+								onChange={(v) => set("paintCircle", v)}
+							/>
+
+							<OptionalColor
+								id="paint-top"
+								label="Free throw circle, past the line"
+								value={style.paintTop}
+								fallback={colors[1]}
+								onChange={(v) => set("paintTop", v)}
+							/>
+						</>
+					)}
+
 					<OptionalColor
 						id="paint-trim"
 						label="Lane trim"
@@ -937,6 +1031,26 @@ const EditTeamCourt = ({
 						onChange={(v) => set("apron", v)}
 						onClear={() => set("apron", undefined)}
 					/>
+
+					{style.floorImageURL ? null : (
+						<>
+							<OptionalColor
+								id="apron-floor"
+								label="Wood rails and sidelines"
+								value={style.apronFloor}
+								fallback="#cda66a"
+								onChange={(v) => set("apronFloor", v)}
+							/>
+
+							<OptionalColor
+								id="border"
+								label="Stripe round the court"
+								value={style.border}
+								fallback={colors[1]}
+								onChange={(v) => set("border", v)}
+							/>
+						</>
+					)}
 
 					<ColorField
 						label="Rail text color"
@@ -968,6 +1082,25 @@ const EditTeamCourt = ({
 						onAdjust={setAdjust}
 						{...picture}
 					/>
+					{style.secondaryLogoURL ? (
+						<div className="form-check mb-3">
+							<input
+								className="form-check-input"
+								type="checkbox"
+								id="secondary-pair"
+								checked={style.secondaryPair === "diagonal"}
+								onChange={(e) =>
+									set(
+										"secondaryPair",
+										e.target.checked ? "diagonal" : undefined,
+									)
+								}
+							/>
+							<label className="form-check-label" htmlFor="secondary-pair">
+								Secondary logos in opposite corners
+							</label>
+						</div>
+					) : null}
 
 					<ImageField
 						label="Sideline banner"
@@ -1033,24 +1166,26 @@ const EditTeamCourt = ({
 						</select>
 					</div>
 
-					<div className="form-check mb-3">
-						<input
-							className="form-check-input"
-							type="checkbox"
+					<div className="mb-3">
+						<label className="form-label mb-1" htmlFor="rail-size">
+							Rail text size
+						</label>
+						<select
 							id="rail-size"
-							checked={style.railSize === "large"}
+							className="form-select"
+							value={style.railSize ?? ""}
 							onChange={(e) =>
-								set("railSize", e.target.checked ? "large" : undefined)
+								set(
+									"railSize",
+									(e.target.value || undefined) as CourtStyle["railSize"],
+								)
 							}
 							disabled={!!style.railImageURL}
-						/>
-						<label
-							className="form-check-label"
-							htmlFor="rail-size"
-							title="Both rails' text on each baseline, either side of the basket"
 						>
-							Large rail text
-						</label>
+							<option value="">Normal</option>
+							<option value="near">Large, near side</option>
+							<option value="large">Large, both sides of the basket</option>
+						</select>
 					</div>
 
 					<div className="form-check mb-3">
@@ -1068,6 +1203,15 @@ const EditTeamCourt = ({
 							Hide team name on the rails
 						</label>
 					</div>
+
+					{style.floorImageURL ? null : (
+						<TextField
+							label="Near sideline text"
+							value={style.sideText ?? ""}
+							placeholder={region.toUpperCase()}
+							onChange={(v) => set("sideText", v)}
+						/>
+					)}
 
 					<ImageField
 						label="Baseline floor logo"

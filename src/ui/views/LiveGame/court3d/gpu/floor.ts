@@ -8,7 +8,15 @@ import {
 import { cutPaint } from "../cut.ts";
 import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import { depthOf, project, topDepth, type Camera } from "../camera.ts";
-import { courtLineOutlines, LINE_W } from "../courtLines.ts";
+import { courtLineOutlines } from "../courtLines.ts";
+import { LINE_W, type Strip } from "../../courtStrips.ts";
+import {
+	COURT_LINES,
+	type CourtInk,
+	courtInk,
+	type CourtLineName,
+	type CourtLinePart,
+} from "../../../../../common/courtInks.ts";
 import type { Pt3 } from "../geometry.ts";
 import {
 	drawable,
@@ -71,15 +79,24 @@ const f = (x: number) => x.toFixed(6);
 // (Pixels past the paint's edge, and never more feet than this.)
 const LINE_ROOM = 1.5;
 const LINE_ROOM_FT = 2;
+// (Each line its own color: see courtInks.ts.)
+const PARTS: readonly CourtLinePart[] = [
+	...(Object.keys(COURT_LINES) as CourtLineName[]),
+	"inner",
+];
 const LINE_VERT = `#version 300 es
 // (Its middle there, from it to the edge of the paint, which edge.)
 in vec2 aMid;
 in vec2 aOut;
 in float aSide;
+// (Which of the court's lines it is: see PARTS.)
+in float aPart;
 uniform mat4 uM;
 // (Half the picture, pixels.)
 uniform vec2 uHalf;
+uniform vec4 uTints[${PARTS.length}];
 out float vOff;
+flat out vec4 vTint;
 vec2 across(vec4 at, vec2 d) {
 	vec4 q = uM * vec4(d, 0.0, 0.0);
 	return (q.xy * at.w - at.xy * q.w) / (at.w * at.w) * uHalf;
@@ -94,17 +111,18 @@ void main() {
 		float px = abs(a.x * t.y - a.y * t.x) / max(length(t), 1e-6);
 		room = min(${f(LINE_ROOM)} / max(px, 1e-6), ${f(LINE_ROOM_FT)});
 	}
+	vTint = uTints[int(aPart + 0.5)];
 	vOff = aSide * (${f(LINE_W / 2)} + room);
 	gl_Position = uM * vec4(aMid + aOut * (1.0 + room * ${f(2 / LINE_W)}), 0.0, 1.0);
 }`;
 const LINE_FRAG = `#version 300 es
 precision highp float;
 in float vOff;
-uniform vec4 uTint;
+flat in vec4 vTint;
 out vec4 o;
 void main() {
 	float px = max(length(vec2(dFdx(vOff), dFdy(vOff))), 1e-6);
-	o = uTint * clamp((max(${f(LINE_W / 2)}, 0.5 * px) - abs(vOff)) / px + 0.5, 0.0, 1.0);
+	o = vTint * clamp((max(${f(LINE_W / 2)}, 0.5 * px) - abs(vOff)) / px + 0.5, 0.0, 1.0);
 }`;
 
 // Each point: where (3), its color (4, as strong as it is), where on its
@@ -144,8 +162,15 @@ export type FloorGl = {
 	lineProg: Prog;
 	lines: FloorLines;
 	collegeLines?: FloorLines;
+	// And this floor's, stopping at the logo laid over them (see CourtPicture
+	// mid).
+	ownLines?: FloorLines & { mid: readonly Strip[]; college: boolean };
 };
-type FloorLines = { vao: WebGLVertexArrayObject; n: number };
+type FloorLines = {
+	vao: WebGLVertexArrayObject;
+	buf: WebGLBuffer;
+	n: number;
+};
 
 export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 	const prog = compile(gl, VERT, FRAG);
@@ -195,19 +220,21 @@ export const floorOnto = (gl: WebGL2RenderingContext): FloorGl | undefined => {
 
 // The lines (see courtLines.ts): each strip of paint in pieces, a piece from
 // each point to the next.
-const LINE_STRIDE = 5;
+const LINE_STRIDE = 6;
 const linesOnto = (
 	gl: WebGL2RenderingContext,
 	prog: Prog,
 	college = false,
+	mid?: readonly Strip[],
 ): FloorLines => {
 	const pts: number[] = [];
-	for (const { strip, left, right } of courtLineOutlines(college)) {
+	for (const { strip, left, right } of courtLineOutlines(college, mid)) {
 		const n = left.length;
+		const part = PARTS.indexOf(strip.part);
 		const at = (i: number, side: 1 | -1) => {
 			const mid = strip.pts[i]!;
 			const edge = (side === 1 ? left : right)[i]!;
-			pts.push(mid.x, mid.y, edge.x - mid.x, edge.y - mid.y, side);
+			pts.push(mid.x, mid.y, edge.x - mid.x, edge.y - mid.y, side, part);
 		};
 		for (let i = 0; i < (strip.closed ? n : n - 1); i++) {
 			const j = (i + 1) % n;
@@ -226,8 +253,9 @@ const linesOnto = (
 	attrib(gl, prog, "aMid", buf, 2, LINE_STRIDE * 4, 0);
 	attrib(gl, prog, "aOut", buf, 2, LINE_STRIDE * 4, 8);
 	attrib(gl, prog, "aSide", buf, 1, LINE_STRIDE * 4, 16);
+	attrib(gl, prog, "aPart", buf, 1, LINE_STRIDE * 4, 20);
 	gl.bindVertexArray(null);
-	return { vao, n: pts.length / LINE_STRIDE };
+	return { vao, buf, n: pts.length / LINE_STRIDE };
 };
 
 // A picture on the card - once, the first time it is wanted (fine down to
@@ -568,7 +596,7 @@ export const floorDraw = (
 	fl.runs = [];
 };
 
-// The court's lines (see courtLines.ts drawCourtLines), in their color
+// The court's lines (see courtLines.ts drawCourtLines), in their colors
 // - `tested`: behind what stands on the floor nearer the camera, already
 // drawn (the people courtside, the chairs), not over it.
 export const linesDraw = (
@@ -578,22 +606,41 @@ export const linesDraw = (
 	// (The picture's size: the card's canvas may be another game's, too, and
 	// bigger - see scene.ts gameSized.)
 	size: { w: number; h: number },
-	color: string,
+	ink: CourtInk,
 	college = false,
 	tested = false,
+	mid?: readonly Strip[],
 ) => {
 	const prog = fl.lineProg;
-	const lines = college
+	let lines = college
 		? (fl.collegeLines ??= linesOnto(gl, prog, true))
 		: fl.lines;
-	const [r, g, b] = css(color);
+	if (mid) {
+		const had = fl.ownLines;
+		if (had?.mid !== mid || had.college !== college) {
+			if (had) {
+				gl.deleteVertexArray(had.vao);
+				gl.deleteBuffer(had.buf);
+			}
+			fl.ownLines = { ...linesOnto(gl, prog, college, mid), mid, college };
+		}
+		lines = fl.ownLines!;
+	}
 	// (As the page has them: not quite solid.)
 	const a = 0.92;
 	gl.useProgram(prog.p);
 	gl.uniformMatrix4fv(prog.u("uM"), false, m);
 	gl.uniform2f(prog.u("uHalf"), size.w / 2, size.h / 2);
 	gl.bindVertexArray(lines.vao);
-	gl.uniform4f(prog.u("uTint"), r * a, g * a, b * a, a);
+	const tints: number[] = [];
+	for (const part of PARTS) {
+		// (One that isn't on this floor: none of it.)
+		const color = courtInk(ink, part);
+		const [r, g, b] = css(color ?? "#000000");
+		const k = color ? a : 0;
+		tints.push(r * k, g * k, b * k, k);
+	}
+	gl.uniform4fv(prog.u("uTints"), tints);
 	gl.enable(gl.BLEND);
 	gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 	gl.depthFunc(tested ? gl.LEQUAL : gl.ALWAYS);

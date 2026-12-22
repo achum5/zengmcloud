@@ -11,7 +11,7 @@ import { season, team } from "../core/index.ts";
 import { InvalidPlayoffSettingsError } from "../core/season/genPlayoffSeries.ts";
 import { idb } from "../db/index.ts";
 import { g, helpers } from "../util/index.ts";
-import type { PlayoffSeries } from "../../common/types.ts";
+import type { LiveShown, PlayoffSeries } from "../../common/types.ts";
 import { defineView } from "../util/defineView.ts";
 import {
 	ORDER_TEAMS_SEASON_ATTRS,
@@ -43,13 +43,13 @@ import { getPlayoffSeriesShown } from "../util/liveGameGate.ts";
 // (getAugmentTeam over the schools' rows). On top: a conference
 // tournament's teams show their conference record, and a projected
 // bracket's their record as of that edition.
-const collegeTourneyData = async (season: number) => {
+const collegeTourneyData = async (season: number, liveShown?: LiveShown) => {
 	const augmentTeam = await getAugmentTeam(season, true);
 	const confRecords = new Map(
-		(await getSchoolSeasons(season)).map((ss) => [
-			ss.tid,
-			{ won: ss.wonConf, lost: ss.lostConf },
-		]),
+		(await getSchoolSeasons(season)).map((stored) => {
+			const ss = liveShown ? liveShown.teamSeason(stored) : stored;
+			return [ss.tid, { won: ss.wonConf, lost: ss.lostConf }];
+		}),
 	);
 	const schoolInfo = g.get("schoolInfoCache");
 
@@ -113,19 +113,20 @@ const collegeTourneyData = async (season: number) => {
 };
 
 export const collegePlayoffs = async (season: number, pageIn: string) => {
-	const rows = await idb.merged.playoffSeries.getCollege(season);
-	const tournament = await collegeTourneyData(season);
-	const page = parseCollegeTourneyPage(pageIn);
 	const current = season === g.get("season");
+	// (Everything here as it stood before a game still being played live.)
+	const liveShown = current ? await getLiveShown() : undefined;
+	const stored = await idb.merged.playoffSeries.getCollege(season);
+	const rows = liveShown
+		? stored.flatMap((row) => liveShown.playoffSeries(row) ?? [])
+		: stored;
+	const tournament = await collegeTourneyData(season, liveShown);
+	const page = parseCollegeTourneyPage(pageIn);
 	// Before the field is picked: the projected bracket's latest edition (or
 	// the one asked for), else as it would be if the season ended now.
 	const bracketology =
 		current && page.kind === "national"
-			? await bracketologyPage(
-					season,
-					page.edition ?? "latest",
-					await getLiveShown(),
-				)
+			? await bracketologyPage(season, page.edition ?? "latest", liveShown)
 			: undefined;
 	let projection;
 	if (bracketology) {
@@ -133,10 +134,14 @@ export const collegePlayoffs = async (season: number, pageIn: string) => {
 		projection = { ...rest, bracket: await tournament(row, { recordOf }) };
 	}
 	const projected =
-		current && !bracketology ? await projectedNational(season) : undefined;
+		current && !bracketology
+			? await projectedNational(season, liveShown)
+			: undefined;
 	// Every conference's tournament at all times: one not made yet as it
 	// would be if its regular season ended now.
-	const projectedConfs = current ? await projectedConfTourneys(season) : [];
+	const projectedConfs = current
+		? await projectedConfTourneys(season, liveShown)
+		: [];
 	const userSid = shownSchoolSid();
 	return {
 		college: true as const,

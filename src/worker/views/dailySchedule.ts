@@ -77,7 +77,11 @@ import {
 } from "../../common/specialGames.ts";
 import { formatGameDate } from "../../common/calendarDates.ts";
 import { getCalendarIfDated } from "./calendar.ts";
-import { getLiveGate, liveScheduleRow } from "../util/liveGameGate.ts";
+import {
+	collegeScheduleGoingIn,
+	getLiveGate,
+	liveScheduleRow,
+} from "../util/liveGameGate.ts";
 import { getDayDue } from "../core/game/dayDue.ts";
 import {
 	getPlannedPlayoffGames,
@@ -353,7 +357,7 @@ export default defineView({
 						liveShown ? liveShown.teamSeason(ss) : ss,
 					)
 				: [];
-			const ranks = schoolRanks(inputs.season, schoolSeasons);
+			const ranks = schoolRanks(inputs.season, schoolSeasons, liveShown);
 			// Each conference's schools in standings order (orderTeams).
 			const confOrders = college
 				? await orderSchoolsByConf(inputs.season, { liveShown })
@@ -510,7 +514,7 @@ export default defineView({
 				let deadline: { day: number; gamesDay: number } | undefined;
 				if (inputs.season === currentSeason) {
 					schedule = college
-						? (await idb.cache.collegeSchedule())
+						? (await collegeScheduleGoingIn())
 								.sort((a, b) => a.day - b.day || a.gid - b.gid)
 								.map((game) => ({ ...game, day: shown(game.day) }))
 						: await season.getSchedule();
@@ -693,8 +697,7 @@ export default defineView({
 				}
 
 				let cidFilter:
-					| ((teams: [{ tid: number }, { tid: number }]) => boolean)
-					| undefined;
+					((teams: [{ tid: number }, { tid: number }]) => boolean) | undefined;
 				if (cid !== undefined) {
 					const tids = new Set(
 						college

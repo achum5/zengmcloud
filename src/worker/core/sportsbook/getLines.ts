@@ -729,6 +729,7 @@ export const getLines = async () => {
 			gid: matchup.gid,
 			day: matchup.day,
 			date: matchup.date,
+			tip: matchup.tip,
 			home: {
 				tid: home.tid,
 				abbrev: home.abbrev,
@@ -1746,6 +1747,7 @@ export type SportsbookTeamInfo = Record<
 		region: string;
 		name: string;
 		imgURL?: string;
+		colors?: string[];
 		cid?: number;
 	}
 >;

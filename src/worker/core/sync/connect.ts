@@ -50,7 +50,8 @@ import {
 	teardownGlance,
 } from "./glance.ts";
 import {
-	noteLiveWatching,
+	noteLiveGames,
+	refreshLiveWatchers,
 	setupLiveWatchers,
 	teardownLiveWatchers,
 } from "./liveWatchers.ts";
@@ -545,6 +546,7 @@ export const refreshSyncUIState = () => {
 	lastLiveGamesPushed = "";
 	lastGoingInPushed = undefined;
 	pushLiveGames();
+	refreshLiveWatchers();
 	if (followedBroadcast?.clock) {
 		followedBroadcast.clock.cursor = undefined;
 		clockTicker.changed();
@@ -962,19 +964,19 @@ setLiveWatchGate(
 		liveResultWait.pending(),
 );
 
-// Tell the room which broadcast this device is watching, and watch who is
-// watching ours (see liveWatchers.ts). Re-stated on every health tick.
-const syncLiveWatching = () => {
-	const f = followedBroadcast;
-	noteLiveWatching({
-		watching:
-			f && !f.clock && !f.offered && !f.over && !f.left && !f.ended
-				? { gid: f.gid, startedAt: f.startedAt }
-				: undefined,
-		simming: activeBroadcast
-			? { gid: activeBroadcast.gid, startedAt: activeBroadcast.startedAt }
-			: undefined,
-	});
+// The live games there are, this device's own with them, for who is watching
+// each (see liveWatchers.ts). Re-stated on every health tick.
+let lastLiveGids = "";
+const syncLiveWatching = (force = true) => {
+	const gids = liveGamesUp.map(({ gid }) => gid);
+	if (activeBroadcast) {
+		gids.push(activeBroadcast.gid);
+	}
+	const key = gids.join();
+	if (force || key !== lastLiveGids) {
+		lastLiveGids = key;
+		noteLiveGames(gids);
+	}
 };
 
 // The follower's live game page declared the playback over (final play reached,
@@ -997,7 +999,6 @@ export const markFollowedBroadcastOver = (gid?: number) => {
 	settleAwaitedLiveResult(gid);
 	syncDebugLog("live:watch-over", { gid });
 	recheckLiveSpoilers();
-	syncLiveWatching();
 };
 
 // The page of a watch whose broadcast ended mid-game is playing the rest on by
@@ -1969,6 +1970,7 @@ const pushLiveGames = () => {
 		liveRows.want(games.map(({ gid }) => gid));
 	}
 	liveGamesUp = games;
+	syncLiveWatching(false);
 	const mpLiveGames = games.map(withFacts);
 	const key = JSON.stringify(mpLiveGames);
 	if (key === lastLiveGamesPushed) {
@@ -2070,7 +2072,6 @@ export const leaveLiveBroadcast = (gid?: number) => {
 	followedBroadcast.over = true;
 	settleAwaitedLiveResult(gid);
 	releaseFollowerHold("left");
-	syncLiveWatching();
 	if (
 		roomBroadcastMeta &&
 		roomBroadcastMeta.active &&
@@ -2097,7 +2098,6 @@ const stepOutForOwnSim = () => {
 	followedBroadcast.left = true;
 	followedBroadcast.over = true;
 	releaseFollowerHold("own-live-sim");
-	syncLiveWatching();
 	// (Whether or not the hold was still this follow's to release, its game
 	// must not stay on as the broadcast this page follows.)
 	void toUI("updateLocal", [{ mpLiveBroadcast: undefined }]);
@@ -3945,7 +3945,7 @@ const doConnectSharedLeague = async ({
 		recheckLiveSpoilers();
 		// And a live game somebody's dropped connection left behind is over.
 		void sweepLiveGames();
-		// Who is watching whose live sim.
+		// Who is watching which live game.
 		syncLiveWatching();
 		// V2's whole health story: ask the server where the head is (the live
 		// listener is the fast path, but this probe is what bounds staleness

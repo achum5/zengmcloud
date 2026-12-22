@@ -1,34 +1,35 @@
-import { idb } from "../../db/index.ts";
+import { roomNow } from "../../../common/roomClock.ts";
 import { g, toUI } from "../../util/index.ts";
 import { syncDebugLog } from "./debugLog.ts";
-import type { MpLiveWatcher } from "../../../common/types.ts";
 import type { LiveWatchEntry, SyncTransport } from "./types.ts";
 
-// WHO IS WATCHING YOUR LIVE SIM. Every device following a league mate's live
-// sim beats its team onto one room doc (control/liveWatchers, keyed by device),
-// and clears it when it stops; the device simming watches that doc while it
-// broadcasts and shows the watching teams' logos on the live game.
+// WHO IS WATCHING WHICH LIVE GAME. Each page says which live games it has on
+// screen (ui/util/gamesOnScreen.ts) - one, or several side by side, a league
+// mate's, one on the league's clock or its own - and the device puts them with
+// its team on one room doc (control/liveWatchers, keyed by device). Every
+// device reads that doc while a game is live, and shows each game's watching
+// teams on it (ui/components/Watchers.tsx), its own among them.
 //
-// Liveness is judged on the SIMMER's clock: an entry counts from the moment
-// its beat is seen to change, never by comparing the watcher's own clock with
-// this one's (phones' clocks are minutes apart). A watcher that vanished
-// without clearing its entry - a tab closed, a dead connection - drops off
-// once its beats stop.
+// An entry is good for as long as its beats go on: one counts from the moment
+// it is seen to change here. (The first time it's seen, a beat already old by
+// the room's time was left behind by a device that's gone.) A device that stops
+// watching clears its entry; one that vanished drops off once its beats stop.
 
-// How often a watching device re-stamps its entry, and how long the simmer
-// counts one without a fresh beat (two beats missed, and some).
-export const WATCH_BEAT_MS = 20_000;
-export const WATCH_STALE_MS = 50_000;
-
-type Watch = { gid: number; startedAt: number };
+// How often a watching device re-stamps its entry - every device in the room
+// reads each one - and how long one counts without a fresh beat.
+export const WATCH_BEAT_MS = 45_000;
+export const WATCH_STALE_MS = 100_000;
+// A page re-states its games (see gamesOnScreen.ts); one not heard from for
+// this long was closed.
+const PAGE_STALE_MS = 60_000;
 
 type Heard = { at: number; heardAt: number; entry: LiveWatchEntry };
 
 const validEntry = (e: unknown): e is LiveWatchEntry =>
 	!!e &&
 	typeof e === "object" &&
-	typeof (e as any).gid === "number" &&
-	typeof (e as any).startedAt === "number" &&
+	Array.isArray((e as any).gids) &&
+	(e as any).gids.every((gid: unknown) => typeof gid === "number") &&
 	typeof (e as any).tid === "number" &&
 	typeof (e as any).at === "number";
 
@@ -39,6 +40,7 @@ export const foldWatchSnapshot = (
 	heard: ReadonlyMap<string, Heard>,
 	entries: Record<string, unknown>,
 	now: number,
+	roomTime: number,
 ): Map<string, Heard> => {
 	const next = new Map<string, Heard>();
 	for (const [id, entry] of Object.entries(entries)) {
@@ -46,85 +48,145 @@ export const foldWatchSnapshot = (
 			continue;
 		}
 		const was = heard.get(id);
-		next.set(
-			id,
-			was && was.at === entry.at
-				? { ...was, entry }
-				: { at: entry.at, heardAt: now, entry },
-		);
+		const heardAt =
+			was?.at === entry.at
+				? was.heardAt
+				: was || roomTime - entry.at < WATCH_STALE_MS
+					? now
+					: -Infinity;
+		next.set(id, { at: entry.at, heardAt, entry });
 	}
 	return next;
 };
 
-// The teams watching `watch` right now: fresh entries for this broadcast,
-// not this device's own, each team once, in the order first heard.
-export const watchingTids = (
-	heard: ReadonlyMap<string, Heard>,
-	watch: Watch,
-	selfId: string,
-	now: number,
-): number[] => {
-	const rows = [...heard.entries()]
-		.filter(
-			([id, h]) =>
-				id !== selfId &&
-				h.entry.gid === watch.gid &&
-				h.entry.startedAt === watch.startedAt &&
-				now - h.heardAt < WATCH_STALE_MS,
-		)
-		.sort((a, b) => a[1].heardAt - b[1].heardAt);
-	const tids: number[] = [];
-	for (const [, h] of rows) {
-		if (!tids.includes(h.entry.tid)) {
-			tids.push(h.entry.tid);
+// The teams watching each of the live games: this device's own and every fresh
+// entry's, each team once, in the same order on every device.
+export const watchersByGame = ({
+	heard,
+	live,
+	now,
+	own,
+	selfId,
+}: {
+	heard: ReadonlyMap<string, Heard>;
+	live: readonly number[];
+	now: number;
+	own: Pick<LiveWatchEntry, "gids" | "tid"> | undefined;
+	selfId: string;
+}): Record<number, number[]> => {
+	const watching = own ? [own] : [];
+	for (const [id, h] of heard) {
+		if (id !== selfId && now - h.heardAt < WATCH_STALE_MS) {
+			watching.push(h.entry);
 		}
 	}
-	return tids;
+	const by: Record<number, number[]> = {};
+	for (const gid of live) {
+		const tids = new Set(
+			watching.filter(({ gids }) => gids.includes(gid)).map(({ tid }) => tid),
+		);
+		if (tids.size > 0) {
+			by[gid] = [...tids].sort((a, b) => a - b);
+		}
+	}
+	return by;
 };
 
 let transport: SyncTransport | undefined;
 let selfId = "";
 
-// Watching side: what this device last told the room.
-let published: (Watch & { tid: number }) | undefined;
-let lastBeatAt = 0;
+// The games being played live, as last told.
+let live: readonly number[] = [];
+// Those on each page of this device.
+const pages = new Map<number | undefined, { gids: number[]; at: number }>();
 
-// Simming side.
-let hosting: Watch | undefined;
+// What this device last told the room.
+let published: Pick<LiveWatchEntry, "gids" | "tid"> | undefined;
+let lastBeatAt = 0;
+// Whether this connection has seen what the room has of it.
+let readOwn = false;
+
 let unsubscribe: (() => void) | undefined;
 let heard = new Map<string, Heard>();
-let pushedKey = "[]";
+const NOBODY = "{}";
+let pushedKey = NOBODY;
 
-const pushWatchers = async (tids: number[]) => {
-	const key = JSON.stringify(tids);
-	if (key === pushedKey) {
-		return;
+const push = (by: Record<number, number[]>) => {
+	const key = JSON.stringify(by);
+	if (key !== pushedKey) {
+		pushedKey = key;
+		void toUI("updateLocal", [{ mpLiveWatchers: by }]);
 	}
-	pushedKey = key;
-	const watchers: MpLiveWatcher[] = [];
-	for (const tid of tids) {
-		try {
-			const t = await idb.cache.teams.get(tid);
-			if (t) {
-				watchers.push({
-					tid,
-					abbrev: t.abbrev,
-					name: `${t.region} ${t.name}`,
-					imgURL: t.imgURL,
-					imgURLSmall: t.imgURLSmall,
-				});
-			}
-		} catch {
-			// (A team that can't be read is left out, nothing more.)
-		}
-	}
-	void toUI("updateLocal", [{ mpLiveWatchers: watchers }]);
 };
 
-const recompute = () => {
-	void pushWatchers(
-		hosting ? watchingTids(heard, hosting, selfId, Date.now()) : [],
-	);
+const ownWatch = (now: number): typeof published => {
+	const gids = new Set<number>();
+	for (const [hostID, page] of pages) {
+		if (now - page.at >= PAGE_STALE_MS) {
+			pages.delete(hostID);
+			continue;
+		}
+		for (const gid of page.gids) {
+			if (live.includes(gid)) {
+				gids.add(gid);
+			}
+		}
+	}
+	if (gids.size === 0) {
+		return undefined;
+	}
+	try {
+		return { gids: [...gids].sort((a, b) => a - b), tid: g.get("userTid") };
+	} catch {
+		// (g mid-reload: next tick.)
+		return undefined;
+	}
+};
+
+const sameWatch = (a: typeof published, b: typeof published) =>
+	a?.tid === b?.tid && a?.gids.join() === b?.gids.join();
+
+const update = () => {
+	const t = transport;
+	if (!t) {
+		return;
+	}
+	const now = Date.now();
+
+	const own = ownWatch(now);
+	if (
+		t.publishLiveWatch &&
+		(!sameWatch(own, published) || (own && now - lastBeatAt >= WATCH_BEAT_MS))
+	) {
+		published = own;
+		lastBeatAt = now;
+		t.publishLiveWatch(own ? { ...own, at: roomNow() } : null).catch(
+			(error) => {
+				syncDebugLog("liveWatch:publish-failed", { error: String(error) });
+			},
+		);
+	}
+
+	// (Nothing to read with no game on.)
+	if (live.length > 0 && !unsubscribe) {
+		unsubscribe = t.subscribeLiveWatchers?.((entries) => {
+			// (Left up by this device before its page was loaded again: said
+			// there, so taken down like any other it's no longer on.)
+			const left = entries[selfId];
+			if (!readOwn && !published && validEntry(left)) {
+				published = { gids: left.gids, tid: left.tid };
+			}
+			readOwn = true;
+			heard = foldWatchSnapshot(heard, entries, Date.now(), roomNow());
+			update();
+		});
+	} else if (live.length === 0 && unsubscribe) {
+		unsubscribe();
+		unsubscribe = undefined;
+		heard = new Map();
+	}
+
+	push(watchersByGame({ heard, live, now, own, selfId }));
 };
 
 export const setupLiveWatchers = (t: SyncTransport, clientId: string) => {
@@ -140,78 +202,34 @@ export const teardownLiveWatchers = () => {
 	}
 	unsubscribe?.();
 	unsubscribe = undefined;
-	hosting = undefined;
 	heard = new Map();
 	published = undefined;
 	lastBeatAt = 0;
+	readOwn = false;
+	live = [];
 	transport = undefined;
-	void pushWatchers([]);
+	push({});
 };
 
-// This device's part, re-stated on every health tick and whenever it changes:
-// the broadcast it is watching (undefined: none), and the one it is simming.
-export const noteLiveWatching = ({
-	watching,
-	simming,
-}: {
-	watching: Watch | undefined;
-	simming: Watch | undefined;
-}) => {
-	const t = transport;
-	if (!t) {
-		return;
-	}
+// The live games there are now: told as they come and go, and on every health
+// tick, which keeps the beats going and drops those that stopped.
+export const noteLiveGames = (gids: readonly number[]) => {
+	live = gids;
+	update();
+};
 
-	// Watching: beat now and then, clear once when it stops.
-	if (t.publishLiveWatch) {
-		const now = Date.now();
-		if (watching) {
-			let tid: number | undefined;
-			try {
-				tid = g.get("userTid");
-			} catch {
-				// (g mid-reload: next tick.)
-			}
-			if (tid !== undefined) {
-				const same =
-					published !== undefined &&
-					published.gid === watching.gid &&
-					published.startedAt === watching.startedAt &&
-					published.tid === tid;
-				if (!same || now - lastBeatAt >= WATCH_BEAT_MS) {
-					published = { ...watching, tid };
-					lastBeatAt = now;
-					t.publishLiveWatch({ ...watching, tid, at: now }).catch((error) => {
-						syncDebugLog("liveWatch:publish-failed", {
-							error: String(error),
-						});
-					});
-				}
-			}
-		} else if (published) {
-			published = undefined;
-			lastBeatAt = 0;
-			t.publishLiveWatch(null).catch(() => {});
-		}
+// The live games a page has on screen, whenever they change and every so often.
+export const setGamesOnScreen = (gids: number[], hostID?: number) => {
+	if (gids.length > 0) {
+		pages.set(hostID, { gids, at: Date.now() });
+	} else {
+		pages.delete(hostID);
 	}
+	update();
+};
 
-	// Simming: watch the doc only while broadcasting.
-	const changed =
-		simming?.gid !== hosting?.gid || simming?.startedAt !== hosting?.startedAt;
-	hosting = simming
-		? { gid: simming.gid, startedAt: simming.startedAt }
-		: undefined;
-	if (hosting && !unsubscribe && t.subscribeLiveWatchers) {
-		unsubscribe = t.subscribeLiveWatchers((entries) => {
-			heard = foldWatchSnapshot(heard, entries, Date.now());
-			recompute();
-		});
-	} else if (!hosting && unsubscribe) {
-		unsubscribe();
-		unsubscribe = undefined;
-		heard = new Map();
-	}
-	if (changed || hosting) {
-		recompute();
-	}
+// (For a page just opened.)
+export const refreshLiveWatchers = () => {
+	pushedKey = "";
+	update();
 };

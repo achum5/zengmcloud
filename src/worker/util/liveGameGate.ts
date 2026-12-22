@@ -24,7 +24,7 @@
 // is the one it tipped off in (`phase` below; getPhaseShown).
 
 import { PHASE } from "../../common/constants.ts";
-import { isCollegeGid } from "../../common/college.ts";
+import { isCollegeGid, sidOfTid } from "../../common/college.ts";
 import { idb } from "../db/index.ts";
 import { liveClockGame } from "./clockGames.ts";
 import g from "./g.ts";
@@ -366,6 +366,11 @@ const emptyDelta = (): RecordDelta => ({
 	oppPts: 0,
 });
 
+// Whether a game goes in its teams' won-lost records: the regular season's,
+// and a school's postseason too (writeTeamStats' playoffsInRecord).
+export const countsInRecord = (game: Pick<Game, "gid" | "playoffs">) =>
+	!game.playoffs || isCollegeGid(game.gid);
+
 export const recordDeltas = (
 	games: Iterable<Game>,
 	{
@@ -380,7 +385,7 @@ export const recordDeltas = (
 ): Map<number, RecordDelta> => {
 	const deltas = new Map<number, RecordDelta>();
 	for (const game of games) {
-		if (game.playoffs) {
+		if (!countsInRecord(game)) {
 			continue;
 		}
 		const winner = getWinner(game.teams);
@@ -400,14 +405,19 @@ export const recordDeltas = (
 						: otlSetting && game.overtimes > 0
 							? "otl"
 							: "lost";
-			const where = i === 0 && !game.neutralSite ? "Home" : "Away";
 			d[result] += 1;
-			d[`${result}${where}`] += 1;
-			if (divByTid.get(t.tid) === divByTid.get(other.tid)) {
-				d[`${result}Div`] += 1;
+			// (A game on a neutral floor is neither side's home or road game, and
+			// a postseason one isn't a conference game - as in writeTeamStats.)
+			if (!game.neutralSite) {
+				d[`${result}${i === 0 ? "Home" : "Away"}`] += 1;
 			}
-			if (confByTid.get(t.tid) === confByTid.get(other.tid)) {
-				d[`${result}Conf`] += 1;
+			if (!game.playoffs) {
+				if (divByTid.get(t.tid) === divByTid.get(other.tid)) {
+					d[`${result}Div`] += 1;
+				}
+				if (confByTid.get(t.tid) === confByTid.get(other.tid)) {
+					d[`${result}Conf`] += 1;
+				}
 			}
 			d.gp += 1;
 			d.pts += t.pts;
@@ -484,7 +494,7 @@ export const teamResultsNewestFirst = (
 	games
 		.filter(
 			(game) =>
-				!game.playoffs &&
+				countsInRecord(game) &&
 				!hidden.has(game.gid) &&
 				(game.teams[0].tid === tid || game.teams[1].tid === tid),
 		)
@@ -694,6 +704,103 @@ export const unplayPlayIns = <
 	return { firstRound: outRound, playIns: outPlayIns };
 };
 
+// Whether a college tournament was drawn up after one of these games, from
+// what it left: a conference's once its regular season is over (postseason.ts
+// makeConfTourney), the national and second ones once every conference has its
+// champion. (An event is drawn up before the season.)
+export const drawnUpAfter = (
+	{ cid, kind, nights }: CollegePlayoffSeries["college"],
+	games: Iterable<Pick<Game, "gid" | "day" | "teams">>,
+) => {
+	const firstNight = nights?.[0]?.[0];
+	if (kind === "event" || firstNight === undefined) {
+		return false;
+	}
+	for (const game of games) {
+		if (
+			isCollegeGid(game.gid) &&
+			game.day !== undefined &&
+			game.day < firstNight &&
+			(kind !== "confTourney" ||
+				game.teams.some(
+					({ tid }) => g.get("schoolInfoCache")[sidOfTid(tid)]?.cid === cid,
+				))
+		) {
+			return true;
+		}
+	}
+	return false;
+};
+
+// A college tournament (a row of its own, common/collegePlayoffSeries.ts) as
+// it stood before the hidden games: its series, an event's placing games, the
+// place in the round of 64 an opening game's winner took, and its champion and
+// MVP while its final isn't over. A copy when anything changes. Pure, for the
+// tests.
+export const unplayCollegeTournament = <
+	S extends Pick<CollegePlayoffSeries, "series" | "college">,
+>(
+	row: S,
+	games: ReadonlyMap<number, Pick<Game, "gid" | "teams">>,
+): S => {
+	const roundOf = (rounds: PlayoffSeries["series"] | undefined) =>
+		rounds?.findIndex((round) =>
+			round.some((m) => m.gids?.some((gid) => games.has(gid))),
+		) ?? -1;
+	const { placing } = row.college;
+	const played = [roundOf(row.series), roundOf(placing)].filter((r) => r >= 0);
+	if (played.length === 0) {
+		return row;
+	}
+	const first = Math.min(...played);
+	// (Both halves of an event's next round come from the whole round before.)
+	const upTo = <T>(rounds: T[][]) =>
+		rounds.map((round, r) => (r > first ? [] : round));
+
+	let series = upTo(unplaySeries(row.series, games.values()));
+	if (row.college.kind === "ncaa" && first === 0) {
+		// The round of 64 is there from the start, waiting on the opening games.
+		const waiting = new Set(
+			row.series[0]!.flatMap((m) =>
+				m.away && m.gids?.some((gid) => games.has(gid))
+					? [m.home.tid, m.away.tid]
+					: [],
+			),
+		);
+		series = series.with(
+			1,
+			(row.series[1] ?? []).map((m) => {
+				if (!m.away || !waiting.has(m.away.tid)) {
+					return m;
+				}
+				const { gids, ...rest } = m;
+				return {
+					...rest,
+					home: { ...m.home, won: 0, pts: undefined },
+					away: {
+						tid: -1,
+						cid: -1,
+						seed: m.away.seed,
+						won: 0,
+						pendingPlayIn: true,
+					},
+				};
+			}),
+		);
+	}
+
+	const college = { ...row.college };
+	if (placing) {
+		college.placing = upTo(unplaySeries(placing, games.values()));
+	}
+	const final = series.at(-1)?.[0];
+	if (!final || (final.home.won === 0 && !final.away?.won)) {
+		delete college.champion;
+		delete college.mvp;
+	}
+	return { ...row, series, college };
+};
+
 // THE BRACKET AS THE SCREEN HAS IT, with the games still being played live not
 // played yet: each series as it stood going in (unplaySeries), the play-in and
 // the spots it fills (unplayPlayIns), and the round the league is in - and no
@@ -706,15 +813,33 @@ export const unplayPlayoffSeries = <
 >(
 	row: S,
 	gate: Pick<LiveGate, "phase"> & {
-		games: ReadonlyMap<number, Pick<Game, "gid" | "teams">>;
+		games: ReadonlyMap<number, Pick<Game, "gid" | "day" | "teams">>;
 	},
 ): S | undefined => {
-	const college = (row as Partial<CollegePlayoffSeries>).college !== undefined;
+	const { college } = row as Partial<CollegePlayoffSeries>;
 	if (!college && gate.phase !== undefined && gate.phase < PHASE.PLAYOFFS) {
 		return;
 	}
 	if (gate.games.size === 0) {
 		return row;
+	}
+	if (college) {
+		if (drawnUpAfter(college, gate.games.values())) {
+			return;
+		}
+		const shown = unplayCollegeTournament(
+			row as S & CollegePlayoffSeries,
+			gate.games,
+		);
+		return shown === row
+			? row
+			: {
+					...shown,
+					currentRound: Math.max(
+						0,
+						shown.series.findLastIndex((round) => round.length > 0),
+					),
+				};
 	}
 
 	let series = unplaySeries(row.series, gate.games.values());
@@ -742,6 +867,33 @@ export const unplayPlayoffSeries = <
 	}
 
 	return { ...row, series, playIns, currentRound };
+};
+
+// The college games still to come, without the ones a game still being played
+// live has already put on the schedule (its winner's next game, a tournament
+// drawn up from it). Pages only.
+export const collegeScheduleGoingIn = async () => {
+	const schedule = await idb.cache.collegeSchedule();
+	const gate = await getLiveGate();
+	if (![...gate.games.keys()].some(isCollegeGid)) {
+		return schedule;
+	}
+	const gidsOf = (row: CollegePlayoffSeries | undefined) =>
+		[...(row?.series ?? []), ...(row?.college.placing ?? [])].flatMap((round) =>
+			round.flatMap((m) => m.gids ?? []),
+		);
+	const notYet = new Set<number>();
+	for (const row of await idb.merged.playoffSeries.getCollege(
+		g.get("season"),
+	)) {
+		const shown = new Set(gidsOf(unplayPlayoffSeries(row, gate)));
+		for (const gid of gidsOf(row)) {
+			if (!shown.has(gid)) {
+				notYet.add(gid);
+			}
+		}
+	}
+	return schedule.filter((game) => !notYet.has(game.gid));
 };
 
 export const getPlayoffSeriesShown = async (season: number) => {
@@ -833,6 +985,10 @@ export const eventAfterLiveTipOff = (
 			return true;
 		}
 		if (event.type === "playoffs" || event.type === "madePlayoffs") {
+			return true;
+		}
+		// (A college tournament's MVP, named as its final is played.)
+		if (event.type === "award" && game?.playoffs && isCollegeGid(gid)) {
 			return true;
 		}
 		if (

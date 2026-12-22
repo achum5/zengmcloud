@@ -244,6 +244,17 @@ const phases = [
 	},
 ];
 
+// Whose teams a random players league has: the game's made-up ones, or the
+// real ones Global Settings' Team Info lists.
+type TeamSource = "fake" | "real";
+type LeagueTeams = Pick<State, "confs" | "divs" | "teams">;
+
+const FAKE_TEAMS: LeagueTeams = {
+	confs: DEFAULT_CONFS,
+	divs: DEFAULT_DIVS,
+	teams: teamsDefault,
+};
+
 type State = {
 	creating: boolean;
 	season: number;
@@ -272,6 +283,11 @@ type State = {
 	confs: NonEmptyArray<Conf>;
 	divs: NonEmptyArray<Div>;
 	tid: number;
+
+	// Only for random players leagues. The source not picked keeps its teams here, as they were customized.
+	teamSource: TeamSource;
+	otherTeams: LeagueTeams | undefined;
+
 	pendingInitialLeagueInfo: boolean;
 	allKeys: string[];
 	keptKeys: string[];
@@ -336,6 +352,12 @@ type Action =
 			teams: NewLeagueTeam[];
 			confs: NonEmptyArray<Conf>;
 			divs: NonEmptyArray<Div>;
+	  }
+	| {
+			type: "setTeamSource";
+			teamSource: TeamSource;
+			// The source's own teams, for the first time it is picked
+			leagueTeams: LeagueTeams;
 	  }
 	| {
 			type: "setTeamsCrossEra";
@@ -483,8 +505,10 @@ const reducer = (state: State, action: Action): State => {
 					// This is to reset the randomization setting, which is changed for legends and cross-era leagues
 					...action.defaultSettings,
 				},
-				teams: teamsDefault,
+				...FAKE_TEAMS,
 				tid: getNewTid(getTeamRegionName(state.teams, state.tid), teamsDefault),
+				teamSource: "fake",
+				otherTeams: undefined,
 			};
 
 		case "setCustomize": {
@@ -577,6 +601,26 @@ const reducer = (state: State, action: Action): State => {
 				divs: action.divs,
 				teams: action.teams,
 				tid: getNewTid(prevTeamRegionName, action.teams),
+			};
+		}
+
+		case "setTeamSource": {
+			if (
+				state.customize !== "default" ||
+				state.teamSource === action.teamSource
+			) {
+				return state;
+			}
+
+			const { confs, divs, teams } = state;
+			const leagueTeams = state.otherTeams ?? action.leagueTeams;
+
+			return {
+				...state,
+				...leagueTeams,
+				tid: getNewTid(getTeamRegionName(teams, state.tid), leagueTeams.teams),
+				teamSource: action.teamSource,
+				otherTeams: { confs, divs, teams },
 			};
 		}
 
@@ -929,10 +973,10 @@ const NewLeague = (props: View<"newLeague">) => {
 				file: undefined,
 				url: undefined,
 				loadingLeagueFile: false,
-				teams: teamsDefault,
-				confs: DEFAULT_CONFS,
-				divs: DEFAULT_DIVS,
+				...FAKE_TEAMS,
 				tid: getNewTid(prevTeamRegionName, teams),
+				teamSource: "fake",
+				otherTeams: undefined,
 				pendingInitialLeagueInfo: true,
 				allKeys,
 				keptKeys,
@@ -1324,66 +1368,62 @@ const NewLeague = (props: View<"newLeague">) => {
 	}, []);
 
 	// With Team Info listing the real teams, a random players league (and the
-	// college page's pro side) starts with today's real teams in their real
-	// looks, as the schools start as the real ones School Info lists - not
-	// the made-up default teams.
-	const [realDefault, setRealDefault] = useState<
-		Pick<State, "confs" | "divs" | "teams"> | undefined
-	>();
-	const wantsRealDefault =
+	// college page's pro side) can have today's real teams in their real
+	// looks, in place of the made-up ones.
+	const teamSourceChoice =
 		!!REAL_PLAYERS_INFO &&
 		!importing &&
 		state.customize === "default" &&
 		!!props.realTeamInfo &&
 		Object.keys(props.realTeamInfo).length > 0;
-	useEffect(() => {
-		if (!wantsRealDefault || realDefault || !REAL_PLAYERS_INFO) {
-			return;
+	const [realTeams, setRealTeams] = useState<LeagueTeams | undefined>();
+	const [loadingRealTeams, setLoadingRealTeams] = useState(false);
+
+	const loadRealTeams = async () => {
+		if (!REAL_PLAYERS_INFO) {
+			throw new Error("No real teams");
 		}
-		let cancelled = false;
-		(async () => {
-			const leagueInfo = await toWorker("main", "getLeagueInfo", {
-				type: "real",
-				season: REAL_PLAYERS_INFO.MAX_SEASON,
-				phase: PHASE.PRESEASON,
-				randomDebuts: false,
-				randomDebutsKeepCurrent: false,
-				realDraftRatings: "rookie",
-				includePlayers: false,
-				realStats: "none",
-			});
-			const teams = applyRealTeamInfos(
+		const leagueInfo = await toWorker("main", "getLeagueInfo", {
+			type: "real",
+			season: REAL_PLAYERS_INFO.MAX_SEASON,
+			phase: PHASE.PRESEASON,
+			randomDebuts: false,
+			randomDebutsKeepCurrent: false,
+			realDraftRatings: "rookie",
+			includePlayers: false,
+			realStats: "none",
+		});
+		return {
+			confs: unwrapGameAttribute(leagueInfo.gameAttributes, "confs"),
+			divs: unwrapGameAttribute(leagueInfo.gameAttributes, "divs"),
+			teams: applyRealTeamInfos(
 				helpers.addPopRank(helpers.deepCopy(leagueInfo.teams)),
 				props.realTeamInfo,
 				leagueInfo.startingSeason,
-			);
-			if (
-				cancelled ||
-				!teams.some((t) => t.srID && props.realTeamInfo?.[t.srID])
-			) {
-				return;
-			}
-			setRealDefault({
-				confs: unwrapGameAttribute(leagueInfo.gameAttributes, "confs"),
-				divs: unwrapGameAttribute(leagueInfo.gameAttributes, "divs"),
-				teams,
-			});
-		})();
-		return () => {
-			cancelled = true;
+			),
 		};
-	}, [wantsRealDefault, realDefault, props.realTeamInfo]);
-	useEffect(() => {
-		// (Only in place of the untouched default teams: customized teams, or
-		// a league file's, stay.)
-		if (
-			realDefault &&
-			state.customize === "default" &&
-			state.teams === teamsDefault
-		) {
-			dispatch({ type: "setTeams", ...realDefault });
+	};
+
+	const pickTeamSource = async (teamSource: TeamSource) => {
+		let leagueTeams = teamSource === "real" ? realTeams : FAKE_TEAMS;
+		if (!leagueTeams) {
+			setLoadingRealTeams(true);
+			try {
+				leagueTeams = await loadRealTeams();
+				setRealTeams(leagueTeams);
+			} catch (error) {
+				showNotification({
+					type: "error",
+					text: error.message,
+					persistent: true,
+				});
+				return;
+			} finally {
+				setLoadingRealTeams(false);
+			}
 		}
-	}, [realDefault, state.customize, state.teams]);
+		dispatch({ type: "setTeamSource", teamSource, leagueTeams });
+	};
 
 	// Start loading historical stats before the league is actually created, since it's a large file
 	const prefetchRealPlayerStats =
@@ -1435,11 +1475,9 @@ const NewLeague = (props: View<"newLeague">) => {
 					initialDivs={state.divs}
 					initialTeams={state.teams}
 					getDefaultConfsDivsTeams={() => {
-						return {
-							confs: DEFAULT_CONFS,
-							divs: DEFAULT_DIVS,
-							teams: teamsDefault,
-						};
+						return state.teamSource === "real" && realTeams
+							? realTeams
+							: FAKE_TEAMS;
 					}}
 					godModeLimits={props.godModeLimits}
 					realTeamInfo={props.realTeamInfo}
@@ -1491,10 +1529,12 @@ const NewLeague = (props: View<"newLeague">) => {
 		((state.customize === "real" || state.customize === "legends") &&
 			state.pendingInitialLeagueInfo) ||
 		(state.customize === "crossEra" &&
-			(state.loadingLeagueFile || state.pendingInitialLeagueInfo));
+			(state.loadingLeagueFile || state.pendingInitialLeagueInfo)) ||
+		(teamSourceChoice && loadingRealTeams);
 	const showLoadingIndicator =
 		disableWhileLoadingLeagueFile &&
 		(state.loadingLeagueFile ||
+			loadingRealTeams ||
 			((state.customize === "real" ||
 				state.customize === "legends" ||
 				state.customize === "crossEra") &&
@@ -1814,6 +1854,43 @@ const NewLeague = (props: View<"newLeague">) => {
 									schools={schools}
 									sid={sid}
 								/>
+							) : null}
+
+							{teamSourceChoice ? (
+								<div className="mb-3">
+									<label className="form-label" id="new-league-team-source">
+										{college ? "Pro teams" : "Teams"}
+									</label>
+									<div
+										className="btn-group d-flex"
+										role="group"
+										aria-labelledby="new-league-team-source"
+									>
+										{(
+											[
+												["fake", "Fake"],
+												["real", "Real"],
+											] as const
+										).map(([value, label]) => {
+											const picked =
+												value ===
+												(loadingRealTeams ? "real" : state.teamSource);
+											return (
+												<button
+													key={value}
+													type="button"
+													className={`btn ${picked ? "btn-primary" : "btn-light"}`}
+													style={{ flexBasis: 0 }}
+													aria-pressed={picked}
+													disabled={loadingRealTeams}
+													onClick={() => pickTeamSource(value)}
+												>
+													{label}
+												</button>
+											);
+										})}
+									</div>
+								</div>
 							) : null}
 
 							<div className="mb-3">

@@ -7,6 +7,7 @@ import {
 	crossSample,
 	eachContact,
 	type FeetApart,
+	liveDribble,
 	lastT0,
 	otherHand,
 	rateOf,
@@ -6535,9 +6536,8 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 	const i = ballIndexAt(tl, t);
 	const seg = tl.ball[i];
 	if (
-		seg?.kind !== "hold" ||
+		!liveDribble(seg) ||
 		seg.pid !== tr.pid ||
-		(seg.style !== "dribble" && seg.style !== "cross") ||
 		actAt(tr, t) ||
 		squaringUp(tr, t)
 	) {
@@ -7346,11 +7346,14 @@ const doingNow = (
 	// hands as high, his stance the same - not dropped a foot for it and
 	// thrown back up into the next bounce in a frame.)
 	const bouncing = has?.style === "dribble" || has?.style === "cross";
-	const front = bouncing ? frontAt(tl, tr, t, here) : NO_FRONT;
+	// (Bounced to himself, the ball dead: nobody in front of him, whoever is
+	// near - stood up easy, all the way, over it.)
+	const live = bouncing && liveDribble(has);
+	const front = live ? frontAt(tl, tr, t, here) : NO_FRONT;
 	const tight = front.tight;
 	// (The new sim's men only: today's 3D as it was.)
 	const ready = tl.gaits?.has(pid) ? front.ready : 0;
-	const low = bouncing ? tl.dribbleLow?.get(tr.pid) : undefined;
+	const low = live ? tl.dribbleLow?.get(tr.pid) : undefined;
 	// Where it hits the floor, by how quick he goes and how near his man is
 	// (see bounceSpot) - his own way about it. (Backing his man down, out in
 	// front of him as it was: his back is to the man.)
@@ -7375,7 +7378,7 @@ const doingNow = (
 	// As high as the length of this bounce and the next has it (see dribbleClock).
 	const lift = bounce?.lift ?? 0;
 	// (Not easy about it, working his man.)
-	const easy = bouncing ? calmAt(tl, tr, t, here) * (1 - ready) : 0;
+	const easy = live ? calmAt(tl, tr, t, here) * (1 - ready) : bouncing ? 1 : 0;
 	// Since it came into his hands - or went out of them.
 	let grip: number | undefined;
 	let gripArms: GripArms | undefined;

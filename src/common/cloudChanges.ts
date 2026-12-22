@@ -16,6 +16,81 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1845,
+		date: "2026-12-22",
+		text: "A live college national title game no longer gives away its champion. The title, the Most Outstanding Player, the season's awards pages, the news about them and the final Top 25 come out when it ends.",
+	},
+	{
+		n: 1844,
+		date: "2026-12-22",
+		text: "The row of live games at the top no longer has the Sportsbook's money icons. They're still on the Daily Schedule's games.",
+	},
+	{
+		n: 1843,
+		date: "2026-12-22",
+		text: "See who's watching: every live game in a shared league has an eye with the logo of each team whose device has it on right now, yours included. It's in each box of Today's Games, on the live game cards, and in the corner of the picture while you watch, full size too.",
+	},
+	{
+		n: 1842,
+		date: "2026-12-22",
+		text: "A finished game's page has a Story button by its score, next to the replay's play button. It opens the Nightly Recap at that game, and it's there whenever the game has a story, replay or not.",
+	},
+	{
+		n: 1841,
+		date: "2026-12-22",
+		text: "Late possessions in 3D games look like the NBA's. With the last shot of a quarter to play for, one man keeps the ball out top while everybody else spreads out, and they go with a few seconds left. A man about to be fouled on purpose runs away from it instead of standing there waiting. And teams push the ball up the floor when they're in a hurry and walk it up when they have time.",
+	},
+	{
+		n: 1840,
+		date: "2026-12-22",
+		text: "New random players leagues now start with the game's made-up teams. If you have Team Info in Global Settings, a Teams switch on the New League page picks Fake or Real.",
+	},
+	{
+		n: 1839,
+		date: "2026-12-22",
+		text: "Free throw shooters in 3D games no longer do crossovers and other dribble moves at the line. Each player has a simple routine of his own: he stands up straight, bounces the ball one to four times with his shooting hand, looks at the rim and shoots.",
+	},
+	{
+		n: 1838,
+		date: "2026-12-22",
+		text: "The Sportsbook has a whole new look, pro and college: every game, player and team in its own colors with the prices beside it, a page for each game with both teams' props side by side, and one bet slip that keeps your picks as you go from game to game. A small money icon by every game to come takes you straight to its page in the Sportsbook.",
+	},
+	{
+		n: 1837,
+		date: "2026-12-22",
+		text: "After the final horn in a 3D game, a player picks the ball up and tosses it to an official. Before, it lay on the floor and then vanished to the sideline when the postgame interview came on.",
+	},
+	{
+		n: 1836,
+		date: "2026-12-22",
+		text: "The Daily Schedule looks right in a very narrow window: nothing runs together or off the edge. On phones, a live game's quarter and clock are on one line, clear of the scores.",
+	},
+	{
+		n: 1835,
+		date: "2026-12-22",
+		text: "College pages no longer give away a game that is still being played live. Injuries, conference ranks, records, projected brackets and tournament brackets all read as they did before tip-off until it ends.",
+	},
+	{
+		n: 1834,
+		date: "2026-12-22",
+		text: "Fewer city skylines on the built-in teams' courts: only New York, Chicago, St. Louis, Toronto and Taipei keep theirs. Dallas and the other eleven have something of their own team's instead.",
+	},
+	{
+		n: 1833,
+		date: "2026-12-22",
+		text: "All 104 built-in teams have new home courts, redone to look like NBA floors: real-looking maple, parquet and herringbone, solid and two-tone keys, colored borders and lines, the name on the baselines and the city on the sideline. Each has something of its own, like the city's skyline or palm trees stained into the wood. Customize Court has it all too.",
+	},
+	{
+		n: 1832,
+		date: "2026-12-22",
+		text: "On the Real clock, the card on the league clock at the top now always counts down to the end of the day, with the time till the next tip on its own line. Before, the big number was the time till the next tip, so it looked like the day was about to end.",
+	},
+	{
+		n: 1831,
+		date: "2026-12-22",
+		text: "The News Feed is all new: a day at a time, each story told once, the biggest first. The best games, stars hurt or back from a long absence, trades and signings, streaks, award races, clinches, awards and the draft, with your own team's news counting for more. One row of buttons picks a kind of news. The Dashboard's League Headlines are the same stories, and college has all of it too.",
+	},
+	{
 		n: 1830,
 		date: "2026-12-22",
 		text: "The Knicks have their own 3D arena: Madison Square Garden's round bowl, with the bridges hanging over the upper seats, the ring of suites, the wood ceiling fanning out from the middle and its own scoreboard. It shows for New York home games from 2014 on. Its real name is up on the scoreboard once your league has the real Team Info.",

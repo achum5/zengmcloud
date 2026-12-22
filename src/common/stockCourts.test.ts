@@ -1,4 +1,5 @@
 import { assert, describe, test } from "vitest";
+import { courtInk, courtInkOf } from "./courtInks.ts";
 import { courtArtProblem } from "./courtArt.ts";
 import { checkCourt } from "./courtFile.ts";
 import teamInfos from "./teamInfos.ts";
@@ -15,7 +16,7 @@ import {
 // 5.25 ft in, the three-point arc 23.75 ft round them; the center logo's box
 // 30 ft square at center court, the secondary logo's 13 ft square at 27% and
 // 73% of the way along (the one in the far half moved the other way), the
-// center-court text 3.4 ft tall, 6 ft in from the far sideline. And where a
+// second one turned round center court, not mirrored. And where a
 // league's own pictures go when added (see EditTeamCourt's NEW_PICTURE): 11
 // ft square, 38 ft from center court and 15 across, one each way round.
 const W = 94;
@@ -32,9 +33,6 @@ const square = (cx: number, cy: number, side: number, what: string): Box => ({
 });
 const overlap = (a: Box, b: Box) =>
 	a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-// The nearest a box comes to a point.
-const nearest = (b: Box, x: number, y: number) =>
-	Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1));
 const LEAGUE = [
 	square(W / 2 - 38, H / 2 + 15, 11, "league picture"),
 	square(W / 2 + 38, H / 2 - 15, 11, "league picture"),
@@ -77,7 +75,8 @@ describe("stock courts", () => {
 			region: "Santa Fe",
 		})!;
 		assert.strictEqual(recolored.paint, "#0000ff");
-		assert.strictEqual(recolored.railText, "SANTA FE");
+		assert.strictEqual(recolored.sideText, "SANTA FE");
+		assert.strictEqual(recolored.railText, "THUNDERBIRDS");
 		// (No secondary logo, no wing logos.)
 		const bare = stockCourt({ ...t, imgURLSmall: undefined })!;
 		assert.isUndefined(bare.secondaryLogoURL);
@@ -88,11 +87,21 @@ describe("stock courts", () => {
 		for (const abbrev of STOCK_COURT_TEAMS) {
 			const c = stockCourt(team(abbrev))!;
 			assert.isAtLeast(
-				contrast(c.apronText!, c.apron!),
+				contrast(c.apronText!, c.apronFloor ?? c.apron!),
 				3,
 				`${abbrev} rail text`,
 			);
 			assert.isAtLeast(contrast(c.lines!, c.floor!), 1.5, `${abbrev} lines`);
+			// (The marks on the lane, against its paint and its circle.)
+			const key = courtInk(courtInkOf(c), "key")!;
+			for (const under of [
+				c.paint ?? c.insideFloor ?? c.floor!,
+				c.paintCircle,
+			]) {
+				if (under) {
+					assert.isAtLeast(contrast(key, under), 1.3, `${abbrev} key`);
+				}
+			}
 			if (c.paint) {
 				assert.isAtLeast(
 					apart(c.paint, c.insideFloor ?? c.floor!),
@@ -147,7 +156,7 @@ describe("stock courts", () => {
 					),
 					square(
 						W * 0.73 - (wing.dx ?? 0),
-						H / 2 + (wing.dy ?? 0),
+						H / 2 - (wing.dy ?? 0),
 						side,
 						"wing",
 					),
@@ -159,30 +168,24 @@ describe("stock courts", () => {
 				}
 			}
 			for (const b of boxes.filter((b) => b.what === "wing")) {
-				// Clear of the three-point arcs, the sidelines, the half-court line
-				// and the center circle.
-				for (const rim of [RIM, W - RIM]) {
-					assert.isAbove(
-						nearest(b, rim, H / 2),
-						ARC + 1,
-						`${abbrev}: wing on the arc`,
-					);
+				// Inside the three-point line, clear of it, the lane and the
+				// marks along it.
+				const rim = b.x0 < W / 2 ? RIM : W - RIM;
+				for (const x of [b.x0, b.x1]) {
+					for (const y of [b.y0, b.y1]) {
+						assert.isBelow(
+							Math.hypot(x - rim, y - H / 2),
+							ARC,
+							`${abbrev}: wing on the arc`,
+						);
+					}
 				}
-				assert.isAbove(b.y0, 1.5, `${abbrev}: wing on the sideline`);
-				assert.isAbove(b.y0 > H / 2 ? H - b.y1 : b.y0, 1.5);
-				assert.isFalse(
-					b.x0 < W / 2 && b.x1 > W / 2,
-					`${abbrev}: wing on half court`,
-				);
+				assert.isAbove(b.y0 > H / 2 ? H - b.y1 : b.y0, 3, abbrev);
 				assert.isAbove(
-					nearest(b, W / 2, H / 2),
-					6 + 1,
-					`${abbrev}: wing on the circle`,
+					Math.min(Math.abs(b.y0 - H / 2), Math.abs(b.y1 - H / 2)),
+					8.6,
+					`${abbrev}: wing on the lane`,
 				);
-			}
-			// The center logo inside the circle it fills, where it has one.
-			if (c.centerCircle) {
-				assert.isAtMost(30 * (c.adjust?.logo?.scale ?? 1), 12, abbrev);
 			}
 		}
 	});

@@ -31,12 +31,18 @@ import type {
 } from "../../../common/types.ts";
 import { pairedAdjust } from "../../../common/courtVersions.ts";
 import {
-	COACHING_BOX,
 	cornerLength,
 	courtMarksFor,
 	schoolCourtColors,
 } from "../../../common/courtMarks.ts";
 import type { CourtArt } from "../../../common/courtArt.ts";
+import {
+	courtInk,
+	courtInkOf,
+	type CourtLinePart,
+} from "../../../common/courtInks.ts";
+import { courtStrips } from "./courtStrips.ts";
+import { type BoardLaying, boardColor, boardsOf } from "./floorBoards.ts";
 import { isSchoolTid } from "../../../common/college.ts";
 import { nextSpinDeg, rimReaction } from "./courtAnimation.ts";
 import { bodyRenderOrder } from "./bodyOrder.ts";
@@ -98,6 +104,22 @@ const BIG_HIGH = 3.6;
 const BIG_DEEP = 2.6;
 const BIG_GAP = 3;
 const BIG_WORD = 20;
+// (The words along the near sideline: how high.)
+const SIDE_HIGH = 1.4;
+// The stripe between the court and the apron, how wide.
+const BORDER = 0.6;
+
+// A court's lines as a drawing's path, one for each of its lines.
+const linePaths = (college: boolean) => {
+	const out: Partial<Record<CourtLinePart, string>> = {};
+	const at = (x: number) => Number(x.toFixed(2));
+	for (const { part, pts, closed } of courtStrips(college)) {
+		out[part] = `${out[part] ?? ""}M${pts
+			.map((p) => `${at(p.x)} ${at(p.y)}`)
+			.join("L")}${closed ? "Z" : ""}`;
+	}
+	return Object.entries(out) as [CourtLinePart, string][];
+};
 // A capital's height, of its font's size.
 const CAPITAL = 0.72;
 // (The rest is stained into the wood, the paint over it.)
@@ -198,20 +220,6 @@ export type CourtScene = {
 	// is shorter than a play - and the glides it triggers have to be capped to
 	// what it actually gets, or bodies are still moving when the next beat fires.
 	ms?: number;
-};
-
-// Lighten (amount > 0) or darken (< 0) a hex color, for plank seam lines.
-const shade = (hex: string, amount: number): string => {
-	const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-	if (!m) {
-		return hex;
-	}
-	const n = Number.parseInt(m[1]!, 16);
-	const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-	const r = clamp(((n >> 16) & 0xff) * (1 + amount));
-	const g = clamp(((n >> 8) & 0xff) * (1 + amount));
-	const b = clamp((n & 0xff) * (1 + amount));
-	return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
 };
 
 // A fictional-but-plausible spot for a shot in a zone, oriented toward team
@@ -1811,10 +1819,9 @@ const LiveCourt = ({
 	const floorWide = useWideFloor(floorImageURL);
 	const floorEnd = floorWide ? WIDE_END : RAIL_W;
 	const floorSide = floorWide ? WIDE_SIDE : APRON;
-	const linesFromPicture = !!floorImageURL && court?.floorLines === "picture";
-	const lineColor = court?.lines || "#f8f5f0";
+	const ink = courtInkOf(court);
+	const inkKey = JSON.stringify(ink);
 	const woodFill = court?.floor || "#c9a165";
-	const woodLine = shade(woodFill, -0.14);
 	const floorPattern = court?.floorPattern ?? "hardwood";
 	const paintColor = court?.paint || undefined; // undefined = no painted key
 	const paintTrim = court?.paintTrim || undefined;
@@ -1827,7 +1834,7 @@ const LiveCourt = ({
 	const artKit = useCourtArt(floorImageURL ? undefined : court) || undefined;
 	const art = floorImageURL ? undefined : court?.art;
 	const artKey = art ? JSON.stringify(art) : "";
-	const bigRails = court?.railSize === "large" && !floorImageURL;
+	const railSize = floorImageURL ? undefined : court?.railSize;
 	// (The game has no trophy of its own: the court's, or the league's from
 	// Real Team Info, filled in for the finals - see homeCourtForGame.)
 	const trophyURL = court?.trophyURL || undefined;
@@ -1926,130 +1933,47 @@ const LiveCourt = ({
 	const sheenId = `${floorUid}-sheen`;
 	const vignetteId = `${floorUid}-vignette`;
 
-	// An oversized field of long maple planks running along the court length,
-	// with procedural grain. Drawn directly for "hardwood" and, rotated + clipped
-	// to the court, for "diagonal" / "chevron".
-	const plankField = (tag: string, fill = woodFill): ReactNode => {
-		const seam = shade(fill, -0.14);
-		const PH = 2.3; // plank height (across the court)
+	// The floor's boards (see floorBoards.ts), over more than the court, with
+	// their grain: as they are laid, or turned and cut to it.
+	const boardField = (laying: BoardLaying, fill = woodFill): ReactNode => {
 		const x0 = -60;
-		const x1 = COURT_W + 60;
-		const w = x1 - x0;
 		const y0 = -60;
-		const y1 = COURT_H + 60;
-		const bands: ReactNode[] = [];
-		let idx = 0;
-		for (let y = y0; y < y1; y += PH, idx++) {
-			bands.push(
-				<rect
-					key={`${tag}p${idx}`}
-					x={x0}
-					y={y}
-					width={w}
-					height={PH}
-					fill={shade(fill, idx % 2 === 0 ? 0.045 : -0.045)}
-				/>,
-			);
-			bands.push(
-				<line
-					key={`${tag}s${idx}`}
-					x1={x0}
-					y1={y}
-					x2={x1}
-					y2={y}
-					stroke={seam}
-					strokeWidth={0.09}
-					opacity={0.55}
-				/>,
-			);
-		}
+		const w = COURT_W + 120;
+		const h = COURT_H + 120;
+		const id = `${floorUid}-${laying}${fill.replace(/\W/g, "")}`;
+		const boards = boardsOf(laying);
 		return (
-			<>
-				<rect x={x0} y={y0} width={w} height={y1 - y0} fill={fill} />
-				<g data-boards={tag === "hw" ? "along" : undefined}>{bands}</g>
+			<g data-boards={laying}>
+				<pattern
+					id={id}
+					patternUnits="userSpaceOnUse"
+					// (Even about center court.)
+					x={COURT_W / 2}
+					y={COURT_H / 2}
+					width={boards.w}
+					height={boards.h}
+				>
+					<rect width={boards.w} height={boards.h} fill={fill} />
+					{boards.shades.map(({ by, d }) =>
+						by === 0 ? null : (
+							<path key={by} d={d} fill={boardColor(fill, by)} />
+						),
+					)}
+					{boards.seams ? (
+						<path d={boards.seams} fill="#3a1f08" opacity={0.45} />
+					) : null}
+				</pattern>
+				<rect x={x0} y={y0} width={w} height={h} fill={`url(#${id})`} />
 				<rect
 					x={x0}
 					y={y0}
 					width={w}
-					height={y1 - y0}
-					fill="#000"
+					height={h}
 					filter={`url(#${grainId})`}
-					opacity={0.11}
+					opacity={0.3}
 				/>
-			</>
+			</g>
 		);
-	};
-
-	// A basketweave parquet: a checkerboard of blocks whose wood grain alternates
-	// direction block to block, like the classic Boston Garden floor.
-	const parquetField = (fill = woodFill): ReactNode => {
-		const seam = shade(fill, -0.14);
-		const B = 5.6; // block size
-		const strips = 5;
-		const sw = B / strips;
-		const nx = Math.ceil(COURT_W / B) + 1;
-		const ny = Math.ceil(COURT_H / B) + 1;
-		const out: ReactNode[] = [];
-		let bi = 0;
-		for (let ix = 0; ix < nx; ix++) {
-			for (let iy = 0; iy < ny; iy++) {
-				const x = ix * B;
-				const y = iy * B;
-				const horiz = (ix + iy) % 2 === 0;
-				out.push(
-					<rect
-						key={`pb${bi}`}
-						x={x}
-						y={y}
-						width={B}
-						height={B}
-						fill={shade(fill, horiz ? 0.028 : -0.028)}
-					/>,
-				);
-				for (let s = 1; s < strips; s++) {
-					out.push(
-						horiz ? (
-							<line
-								key={`pl${bi}-${s}`}
-								x1={x}
-								y1={y + s * sw}
-								x2={x + B}
-								y2={y + s * sw}
-								stroke={seam}
-								strokeWidth={0.06}
-								opacity={0.5}
-							/>
-						) : (
-							<line
-								key={`pl${bi}-${s}`}
-								x1={x + s * sw}
-								y1={y}
-								x2={x + s * sw}
-								y2={y + B}
-								stroke={seam}
-								strokeWidth={0.06}
-								opacity={0.5}
-							/>
-						),
-					);
-				}
-				out.push(
-					<rect
-						key={`pbd${bi}`}
-						x={x}
-						y={y}
-						width={B}
-						height={B}
-						fill="none"
-						stroke={seam}
-						strokeWidth={0.1}
-						opacity={0.6}
-					/>,
-				);
-				bi++;
-			}
-		}
-		return <>{out}</>;
 	};
 
 	// The floor detail (grain/planks) for the chosen pattern, always clipped to
@@ -2060,12 +1984,17 @@ const LiveCourt = ({
 			return null;
 		}
 		if (floorPattern === "parquet") {
-			return <g clipPath={`url(#${clipId})`}>{parquetField(fill)}</g>;
+			return <g clipPath={`url(#${clipId})`}>{boardField("parquet", fill)}</g>;
+		}
+		if (floorPattern === "herringbone") {
+			return (
+				<g clipPath={`url(#${clipId})`}>{boardField("herringbone", fill)}</g>
+			);
 		}
 		if (floorPattern === "diagonal") {
 			return (
 				<g clipPath={`url(#${clipId})`}>
-					<g transform={`rotate(38 ${cx} 25)`}>{plankField("dg", fill)}</g>
+					<g transform={`rotate(38 ${cx} 25)`}>{boardField("planks", fill)}</g>
 				</g>
 			);
 		}
@@ -2074,15 +2003,19 @@ const LiveCourt = ({
 			return (
 				<>
 					<g clipPath={`url(#${clipId}-l)`}>
-						<g transform={`rotate(34 ${cx} 25)`}>{plankField("cl", fill)}</g>
+						<g transform={`rotate(34 ${cx} 25)`}>
+							{boardField("planks", fill)}
+						</g>
 					</g>
 					<g clipPath={`url(#${clipId}-r)`}>
-						<g transform={`rotate(-34 ${cx} 25)`}>{plankField("cr", fill)}</g>
+						<g transform={`rotate(-34 ${cx} 25)`}>
+							{boardField("planks", fill)}
+						</g>
 					</g>
 				</>
 			);
 		}
-		return <g clipPath={`url(#${clipId})`}>{plankField("hw", fill)}</g>;
+		return <g clipPath={`url(#${clipId})`}>{boardField("planks", fill)}</g>;
 	};
 	// Inside a three-point line, one end or the other.
 	const cornerLen = cornerLength(marks, RIM_INSET);
@@ -2099,14 +2032,46 @@ const LiveCourt = ({
 
 	// The painted key (NBA-style colored lane), drawn under the lines.
 	const paintFor = (mirror: boolean, part: "fill" | "trim") => {
-		if (part === "fill" ? !paintColor : !paintTrim) {
+		if (part === "trim" && !paintTrim) {
 			return null;
 		}
 		const tx = mirror ? `translate(${COURT_W} 0) scale(-1 1)` : undefined;
 		return (
 			<g transform={tx}>
 				{part === "fill" ? (
-					<rect x={0} y={laneTop} width={19} height={laneW} fill={paintColor} />
+					<>
+						{paintColor ? (
+							<rect
+								x={0}
+								y={laneTop}
+								width={19}
+								height={laneW}
+								fill={paintColor}
+							/>
+						) : null}
+						{court?.paintOuter && marks.laneHalf > 6
+							? [laneTop, 31].map((y) => (
+									<rect
+										key={y}
+										x={0}
+										y={y}
+										width={19}
+										height={marks.laneHalf - 6}
+										fill={court.paintOuter}
+									/>
+								))
+							: null}
+						{/* (Out to the far edge of its line.) */}
+						{court?.paintCircle ? (
+							<path
+								d="M19 18.87A6.13 6.13 0 0 0 19 31.13Z"
+								fill={court.paintCircle}
+							/>
+						) : null}
+						{court?.paintTop ? (
+							<path d="M19 19A6 6 0 0 1 19 31Z" fill={court.paintTop} />
+						) : null}
+					</>
 				) : (
 					<rect
 						x={0.5}
@@ -2139,39 +2104,16 @@ const LiveCourt = ({
 		);
 	};
 
-	// Half-court markings for one side, mirrored for the other.
-	const halfMarkings = (mirror: boolean) => {
-		const tx = mirror ? `translate(${COURT_W} 0) scale(-1 1)` : undefined;
-		return (
-			<g
-				transform={tx}
-				fill="none"
-				stroke={lineColor}
-				strokeWidth={0.25}
-				opacity={0.9}
-			>
-				{/* Paint + free-throw circle */}
-				<rect x={0} y={laneTop} width={19} height={laneW} />
-				<circle cx={19} cy={25} r={6} />
-				{/* Backboard + rim */}
-				<line x1={4} y1={22} x2={4} y2={28} strokeWidth={0.4} />
-				<circle cx={RIM_INSET} cy={25} r={0.95} />
-				{/* Restricted area */}
-				<path d={`M ${RIM_INSET} 21 A 4 4 0 0 1 ${RIM_INSET} 29`} />
-				{/* Three-point line: corners + arc */}
-				<line x1={0} y1={cornerTop} x2={cornerLen} y2={cornerTop} />
-				<line x1={0} y1={cornerBottom} x2={cornerLen} y2={cornerBottom} />
-				<path
-					d={`M ${cornerLen} ${cornerTop} A ${marks.arc} ${marks.arc} 0 0 1 ${cornerLen} ${cornerBottom}`}
-				/>
-				{/* A college floor's coaching box line, out past the sideline
-				    on the benches' side */}
-				{marks.college ? (
-					<line x1={COACHING_BOX} y1={0} x2={COACHING_BOX} y2={-2} />
-				) : null}
-			</g>
-		);
-	};
+	// One end's backboard and rim (the 3D court has the real ones).
+	const basket = (mirror: boolean) => (
+		<g
+			transform={mirror ? `translate(${COURT_W} 0) scale(-1 1)` : undefined}
+			stroke={courtInk(ink, "key")}
+		>
+			<line x1={4} y1={22} x2={4} y2={28} strokeWidth={0.4} />
+			<circle cx={RIM_INSET} cy={25} r={0.95} />
+		</g>
+	);
 
 	// The court belongs to the HOME team - both baselines and rails carry the
 	// home branding, just like a real arena. Rail color/text come from the
@@ -2259,25 +2201,40 @@ const LiveCourt = ({
 			return null;
 		}
 		const turn = left ? -90 : 90;
-		if (bigRails) {
-			// Both rails' words on each, one either side of the basket, not one of
-			// them a good deal bigger than the other.
+		if (railSize) {
+			// Not one of the two words a good deal bigger than the other.
+			const high = court?.border ? BIG_HIGH - 0.4 : BIG_HIGH;
 			const fits = railLabels.map((text) =>
 				artKit
-					? artKit.letterHeight(lettering, text, BIG_HIGH, BIG_WORD)
-					: Math.min(BIG_HIGH, (BIG_WORD / text.length / 0.8) * CAPITAL),
+					? artKit.letterHeight(lettering, text, high, BIG_WORD)
+					: Math.min(high, (BIG_WORD / text.length / 0.8) * CAPITAL),
 			);
 			const most = Math.min(...fits) * 1.3;
+			// (Clear of a stripe round the court.)
+			const deep = BIG_DEEP + (court?.border ? BORDER / 2 : 0);
+			// (Which of them, and which way along the baseline from the basket.)
+			const words =
+				railSize === "near"
+					? [left ? ([0, -1] as const) : ([1, 1] as const)]
+					: ([
+							[0, -1],
+							[1, 1],
+						] as const);
 			return (
 				<g
-					transform={`translate(${left ? -BIG_DEEP : COURT_W + BIG_DEEP} 25) rotate(${turn})`}
+					transform={`translate(${left ? -deep : COURT_W + deep} 25) rotate(${turn})`}
 				>
-					{railLabels.map((text, i) => (
+					{words.map(([i, way]) => (
 						<g
 							key={i}
-							transform={`translate(${(i === 0 ? -1 : 1) * (BIG_GAP + BIG_WORD / 2)} 0)`}
+							transform={`translate(${way * (BIG_GAP + BIG_WORD / 2)} 0)`}
 						>
-							{written(text, Math.min(fits[i]!, most), BIG_WORD, homeText)}
+							{written(
+								railLabels[i],
+								Math.min(fits[i]!, most),
+								BIG_WORD,
+								homeText,
+							)}
 						</g>
 					))}
 				</g>
@@ -2398,7 +2355,7 @@ const LiveCourt = ({
 
 	// The court BACKGROUND - floor grain, painted key, lines, rails, and center
 	// branding - depends only on the home team's court style, not on the current
-	// play. The plank/parquet/chevron floors are hundreds (parquet: ~1000+) of
+	// play. It is a good many
 	// SVG nodes; rebuilding and reconciling them on EVERY play is what made the
 	// live court lag, worst on mobile and on the fancy patterns. Memoizing it so
 	// it's built once (and only rebuilt when the court style actually changes)
@@ -2411,8 +2368,8 @@ const LiveCourt = ({
 					<filter id={grainId} x="-5%" y="-5%" width="110%" height="110%">
 						<feTurbulence
 							type="fractalNoise"
-							baseFrequency="0.02 0.75"
-							numOctaves={4}
+							baseFrequency="0.07 2.4"
+							numOctaves={3}
 							seed={11}
 							stitchTiles="stitch"
 							result="n"
@@ -2420,11 +2377,20 @@ const LiveCourt = ({
 						<feColorMatrix
 							in="n"
 							type="matrix"
-							values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.7 0 0 0 -0.28"
+							values="0 0 0 0 0.36  0 0 0 0 0.2  0 0 0 0 0.06  1.6 0 0 0 -0.7"
 						/>
 					</filter>
 					<clipPath id={clipId}>
 						<rect x={0} y={0} width={COURT_W} height={COURT_H} />
+					</clipPath>
+					<clipPath id={`${clipId}-apron`}>
+						<rect
+							x={-RAIL_W}
+							y={-APRON}
+							width={COURT_W + 2 * RAIL_W}
+							height={COURT_H + 2 * APRON}
+							rx={1}
+						/>
 					</clipPath>
 					<clipPath id={`${clipId}-l`}>
 						<rect x={0} y={0} width={cx} height={COURT_H} />
@@ -2448,7 +2414,7 @@ const LiveCourt = ({
 					<radialGradient id={vignetteId} cx="50%" cy="50%" r="72%">
 						<stop offset="0%" stopColor="#000000" stopOpacity="0" />
 						<stop offset="72%" stopColor="#000000" stopOpacity="0" />
-						<stop offset="100%" stopColor="#000000" stopOpacity="0.22" />
+						<stop offset="100%" stopColor="#000000" stopOpacity="0.1" />
 					</radialGradient>
 				</defs>
 				{floorImageURL ? (
@@ -2489,8 +2455,22 @@ const LiveCourt = ({
 							width={COURT_W + 2 * RAIL_W}
 							height={COURT_H + 2 * APRON}
 							rx={1}
-							fill={homeRail}
+							fill={court?.apronFloor || homeRail}
 						/>
+						{court?.apronFloor ? (
+							<g clipPath={`url(#${clipId}-apron)`}>
+								{boardField("planks", court.apronFloor)}
+							</g>
+						) : null}
+						{court?.border ? (
+							<rect
+								x={-BORDER}
+								y={-BORDER}
+								width={COURT_W + 2 * BORDER}
+								height={COURT_H + 2 * BORDER}
+								fill={court.border}
+							/>
+						) : null}
 						<rect
 							x={0}
 							y={0}
@@ -2645,19 +2625,31 @@ const LiveCourt = ({
 				{railImage(false)}
 				{railText(true)}
 				{railText(false)}
+				{court?.sideText && !floorImageURL ? (
+					<g
+						transform={`translate(${COURT_W / 2} ${COURT_H + (APRON + (court.border ? BORDER : 0)) / 2})`}
+					>
+						{written(
+							court.sideText.slice(0, 40),
+							court.border ? SIDE_HIGH - 0.2 : SIDE_HIGH,
+							50,
+							homeText,
+						)}
+					</g>
+				) : null}
 
-				{/* Court lines */}
-				{linesFromPicture ? null : (
-					<>
-						<g fill="none" stroke={lineColor} strokeWidth={0.25} opacity={0.9}>
-							<rect x={0} y={0} width={COURT_W} height={COURT_H} />
-							<line x1={COURT_W / 2} y1={0} x2={COURT_W / 2} y2={COURT_H} />
-							<circle cx={COURT_W / 2} cy={25} r={6} />
-						</g>
-						{halfMarkings(false)}
-						{halfMarkings(true)}
-					</>
-				)}
+				{/* Court lines (all in one group, which the 3D court leaves out of
+				    its floor - see courtTexture - having lines of its own) */}
+				{ink.all ? (
+					<g fill="none" strokeWidth={0.25} opacity={0.9}>
+						{linePaths(college).map(([part, d]) => {
+							const color = courtInk(ink, part);
+							return color ? <path key={part} d={d} stroke={color} /> : null;
+						})}
+						{basket(false)}
+						{basket(true)}
+					</g>
+				) : null}
 
 				{/* Center-court branding OVER the lines. During a finals game a big
 				    championship trophy dominates center court with the home logo in
@@ -2803,7 +2795,7 @@ const LiveCourt = ({
 									height: 13,
 									opacity: 0.82,
 								},
-								{ x: true },
+								{ x: true, y: court?.secondaryPair === "diagonal" },
 							)}
 						/>
 					</>
@@ -2837,9 +2829,15 @@ const LiveCourt = ({
 			cx,
 			homeRail,
 			woodFill,
-			woodLine,
-			lineColor,
+			inkKey,
 			paintColor,
+			court?.paintOuter,
+			court?.paintCircle,
+			court?.paintTop,
+			court?.apronFloor,
+			court?.border,
+			court?.sideText,
+			court?.secondaryPair,
 			marksKey,
 			floorPattern,
 			sidelineImageURL,
@@ -2850,7 +2848,6 @@ const LiveCourt = ({
 			railImageURL,
 			floorImageURL,
 			floorWide,
-			linesFromPicture,
 			adjustKey,
 			decals,
 			court?.hideRailText,
@@ -2860,7 +2857,7 @@ const LiveCourt = ({
 			lettering,
 			artKit,
 			artKey,
-			bigRails,
+			railSize,
 			home?.imgURL,
 			centerText,
 			centerTextColor,

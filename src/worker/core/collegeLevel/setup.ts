@@ -60,6 +60,10 @@ import { BUILT_IN_ABBREVS } from "../../../common/collegeLogo.ts";
 import { collegeKeyOf } from "./bbgmColleges.ts";
 import { hideRealProspects, recruitedLater } from "./realRecruits.ts";
 import { catchUpFace, faceBackToAge } from "../../util/face.ts";
+import {
+	applyRealLeagueLogos,
+	applyRealLeagueNames,
+} from "../../util/courtPictures.ts";
 import { historyClosedClass } from "../../util/collegeHistoryMode.ts";
 
 // Setting up a pro league's college level: the schools in their conferences
@@ -575,6 +579,16 @@ export const enableCollegeLevel = async () => {
 			console.error(error);
 		}
 	}
+	// And the college league's own logo and name, whatever the pro teams are
+	// (the pro league's go on with its real teams - createStream).
+	const logos = await getMetaAttribute("realLeagueLogos");
+	await applyRealLeagueLogos({ college: logos?.college }, (x) =>
+		league.setGameAttributes(x),
+	);
+	const names = await getMetaAttribute("realLeagueNames");
+	await applyRealLeagueNames({ college: names?.college }, (x) =>
+		league.setGameAttributes(x),
+	);
 	const { taken, madeUpFromReal } = await convertMadeUpClasses(schools);
 	// Real prospects still in high school: recruited when their class comes.
 	await hideRealProspects();

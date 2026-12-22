@@ -264,7 +264,9 @@ export const bracketologyPage = async (
 	if (
 		bracketology?.season !== season ||
 		(await getCollegeSeasonTournaments(season)).some(
-			(row) => row.college.kind === "ncaa",
+			(row) =>
+				row.college.kind === "ncaa" &&
+				(!liveShown || liveShown.playoffSeries(row)),
 		)
 	) {
 		return undefined;

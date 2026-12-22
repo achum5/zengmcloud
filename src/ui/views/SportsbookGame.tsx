@@ -1,583 +1,369 @@
-import { useState } from "react";
-import useTitleBar from "../hooks/useTitleBar.tsx";
-import { helpers } from "../util/helpers.ts";
+import clsx from "clsx";
+import { useState, type ReactNode } from "react";
+import { formatGameDate } from "../../common/calendarDates.ts";
+import { formatSportsbookMoneyFull } from "../../common/sportsbook.ts";
+import { formatTip } from "../../common/tipTimes.ts";
 import type { View } from "../../common/types.ts";
-import { useLocal } from "../util/local.ts";
-import { TeamLogoInline } from "../components/TeamLogoInline.tsx";
+import { Excitement } from "../components/Excitement.tsx";
+import { PicLogo, Picture } from "../components/LeagueHub/FrontPage.tsx";
+import { useBetSlip, type BetSlip } from "../components/Sportsbook/betSlip.ts";
+import { BookPage, BookTabs } from "../components/Sportsbook/BookPage.tsx";
 import {
-	BetSlipCard,
-	OddsCell,
-	type Pick,
-	useBetSlip,
-} from "../components/SportsbookBetSlip.tsx";
+	BookTeams,
+	bookUrl,
+	TeamBar,
+	TeamLogo,
+	useBarStyle,
+	useBookTeams,
+} from "../components/Sportsbook/bookTeams.tsx";
 import {
-	formatSportsbookMoney,
-	formatSportsbookMoneyFull,
-} from "../../common/sportsbook.ts";
+	gameOffers,
+	gamePropOffers,
+	offersOf,
+	PLAYER_PROPS,
+	type PropOffers,
+} from "../components/Sportsbook/offers.ts";
+import { PriceCell } from "../components/Sportsbook/PriceCell.tsx";
+import useTitleBar from "../hooks/useTitleBar.tsx";
+import {
+	useLiveGame,
+	useLiveGoingIn,
+	useLivePts,
+} from "../hooks/useLiveGames.ts";
+import { statusLines } from "../../common/liveGameStatus.ts";
+import { helpers } from "../util/helpers.ts";
 
-// A single game's full betting board: main lines up top, then tabbed prop
-// markets (one tab per stat, every player from both teams in one table) so
-// nothing requires endless scrolling.
+// ONE GAME IN THE BOOK: its two teams in their colors, each one's side of the
+// main lines under it, then every prop on it, a kind at a time.
 
-const TABLE_CLASS =
-	"table table-striped table-borderless table-sm align-middle mb-0";
+type Props = View<"sportsbookGame">;
+type Board = NonNullable<Props["board"]>;
+type Going = NonNullable<Props["going"]>;
+type Side = "away" | "home";
+const SIDES = ["away", "home"] as const;
 
-type GameBoard = NonNullable<View<"sportsbookGame">["board"]>;
-type PlayerRow = GameBoard["home"]["players"][number];
-
-// One tab per player-prop market.
-const STAT_TABS: { key: string; label: string; long: string }[] = [
-	{ key: "pts", label: "PTS", long: "Points" },
-	{ key: "trb", label: "REB", long: "Rebounds" },
-	{ key: "ast", label: "AST", long: "Assists" },
-	{ key: "stl", label: "STL", long: "Steals" },
-	{ key: "blk", label: "BLK", long: "Blocks" },
-	{ key: "tp", label: "3PM", long: "3-Pointers Made" },
-	{ key: "tov", label: "TO", long: "Turnovers" },
-	{ key: "pra", label: "P+R+A", long: "Points + Rebounds + Assists" },
-	{ key: "pr", label: "P+R", long: "Points + Rebounds" },
-	{ key: "pa", label: "P+A", long: "Points + Assists" },
-	{ key: "milestones", label: "DD/TD", long: "Double-Double / Triple-Double" },
-];
-
-const TEAM_PROP_LABELS: Record<string, string> = {
-	pts: "Points",
-	trb: "Rebounds",
-	ast: "Assists",
-	tp: "3-Pointers Made",
-};
-
-const signed = (n: number) => (n === 0 ? "PK" : n > 0 ? `+${n}` : `${n}`);
-
-// A team's logo by tid - module level, so it isn't re-created (and its image
-// reset) on every render.
-// (A school's logo comes with the board: schools aren't in teamInfoCache.)
-const Logo = ({
-	tid,
-	size = 24,
-	imgURL,
+const Half = ({
+	college,
+	gid,
+	record,
+	season,
+	side,
+	t,
 }: {
-	tid: number;
-	size?: number;
-	imgURL?: string;
+	college: boolean;
+	gid: number;
+	record: string | undefined;
+	season: number;
+	side: Side;
+	t: Board[Side];
 }) => {
-	const { teamInfoCache } = useLocal(["teamInfoCache"]);
-	const t = teamInfoCache[tid];
+	const barStyle = useBarStyle();
+	const { teamOf } = useBookTeams();
+	const i = side === "home" ? 0 : 1;
+	const pts = useLivePts(gid);
+	const goingIn = useLiveGoingIn(gid);
+	// Its best man, by what the book has him down for.
+	const [man] = t.players;
 	return (
-		<TeamLogoInline
-			imgURL={imgURL ?? t?.imgURL}
-			imgURLSmall={t?.imgURLSmall}
-			size={size}
-			includePlaceholderIfNoLogo
-		/>
+		<div
+			className={clsx("hub-game-half", side === "home" && "hub-game-home")}
+			style={barStyle(t.tid)}
+		>
+			<PicLogo url={teamOf(t.tid)?.imgURL} />
+			{man ? (
+				<a
+					className="hub-pic-man"
+					href={helpers.leagueUrl(
+						college ? ["player", man.pid, "college"] : ["player", man.pid],
+					)}
+					title={man.name}
+				>
+					<Picture pid={man.pid} season={season} tid={t.tid} />
+				</a>
+			) : (
+				<span className="hub-game-logo">
+					<TeamLogo size={56} tid={t.tid} />
+				</span>
+			)}
+			<a
+				className="hub-game-words"
+				href={helpers.leagueUrl(["roster", `${t.abbrev}_${t.tid}`])}
+			>
+				<span className="hub-game-region">{t.region}</span>
+				<span
+					className={clsx("hub-game-name", {
+						"hub-game-name-long": t.name.length >= 8,
+						"hub-game-name-xlong": t.name.length >= 11,
+					})}
+				>
+					{t.name}
+				</span>
+				{pts ? <span className="hub-game-pts">{pts[i]}</span> : null}
+				<span className="hub-game-record">
+					<b>{goingIn?.records?.[i] ?? record}</b>
+				</span>
+			</a>
+		</div>
 	);
 };
 
-const SportsbookGame = ({
-	gid,
-	board,
-	wallet,
-	season,
+const When = ({ gid, going }: { gid: number; going: Going }) => {
+	const live = useLiveGame(gid);
+	const { date, tip } = going;
+	if (live) {
+		return (
+			<span className="hub-game-mid sb-game-live">
+				{statusLines(live).join(" ")}
+				<Excitement gid={gid} />
+			</span>
+		);
+	}
+	return tip === undefined && date === undefined ? null : (
+		<span className="hub-game-mid hub-game-tip">
+			{tip === undefined ? null : <span>{formatTip(tip)} ET</span>}
+			{date === undefined ? null : <small>{formatGameDate(date)}</small>}
+		</span>
+	);
+};
+
+// (A side's price under its half, what it is between the two.)
+const MainLines = ({
+	offers,
+	slip,
+}: {
+	offers: ReturnType<typeof gameOffers>;
+	slip: BetSlip;
+}) => (
+	<div className="sb-lines">
+		{(
+			[
+				["spread", "Spread"],
+				["moneyline", "Moneyline"],
+				["total", "Total"],
+			] as const
+		).map(([key, label]) => (
+			<div key={key}>
+				<PriceCell offer={offers.away[key]} slip={slip} />
+				<span>{label}</span>
+				<PriceCell offer={offers.home[key]} slip={slip} />
+			</div>
+		))}
+	</div>
+);
+
+const Prop = ({
+	children,
+	prop,
+	slip,
+}: {
+	children: ReactNode;
+	prop: PropOffers;
+	slip: BetSlip;
+}) => (
+	<div className="sb-row">
+		{children}
+		{prop.offers.map((offer, i) => (
+			<PriceCell key={i} offer={offer} slip={slip} />
+		))}
+	</div>
+);
+
+const Now = ({ now }: { now: number | undefined }) =>
+	now === undefined ? null : (
+		<span className="sb-bar-now" title="So far">
+			{now}
+		</span>
+	);
+
+const PropColumn = ({
 	college,
-}: View<"sportsbookGame">) => {
-	useTitleBar({ title: "Game Props" });
+	heads,
+	players,
+	rows,
+	season,
+	slip,
+	t,
+}: {
+	college: boolean;
+	heads: readonly [string, string];
+	players: boolean;
+	rows: PropOffers[];
+	season: number;
+	slip: BetSlip;
+	t: Board[Side];
+}) => {
+	const barStyle = useBarStyle();
+	if (rows.length === 0) {
+		return null;
+	}
+	return (
+		<section className="sb-props">
+			<div className="sb-props-head">
+				<TeamLogo size={20} tid={t.tid} />
+				<b>{college ? t.region : t.name}</b>
+				<span>{heads[0]}</span>
+				<span>{heads[1]}</span>
+			</div>
+			{rows.map((prop) => (
+				<Prop key={prop.key} prop={prop} slip={slip}>
+					{players && prop.pid !== undefined ? (
+						<TeamBar
+							className="sb-bar-player"
+							href={helpers.leagueUrl(
+								college
+									? ["player", prop.pid, "college"]
+									: ["player", prop.pid],
+							)}
+							name={prop.name}
+							pid={prop.pid}
+							season={season}
+							tid={t.tid}
+						>
+							<Now now={prop.now} />
+						</TeamBar>
+					) : (
+						<div className="sb-bar" style={barStyle(t.tid)}>
+							<span className="sb-bar-words">
+								<span className="sb-bar-name">{prop.name}</span>
+							</span>
+							<Now now={prop.now} />
+						</div>
+					)}
+				</Prop>
+			))}
+		</section>
+	);
+};
 
-	const slip = useBetSlip(wallet.tid);
-	const bookPath = college
-		? (["sportsbook", "college"] as const)
-		: (["sportsbook"] as const);
-	const playerHref = (pid: number) =>
-		helpers.leagueUrl(college ? ["player", pid, "college"] : ["player", pid]);
-	const [tab, setTab] = useState<string>("game");
-	const [slipOpenMobile, setSlipOpenMobile] = useState(false);
+const Game = ({
+	board,
+	college,
+	gid,
+	going,
+	season,
+	wallet,
+}: Props & { board: Board; going: Going }) => {
+	const lines = gameOffers({
+		...board.main,
+		away: board.away,
+		gid,
+		home: board.home,
+		suspended: (board as { suspended?: boolean }).suspended,
+	});
+	const props = gamePropOffers(board);
+	const slip = useBetSlip({
+		canBet: wallet.canBet,
+		offers: offersOf([
+			Object.values(lines.away),
+			Object.values(lines.home),
+			[props.overtime],
+			...SIDES.flatMap((side) =>
+				[
+					...Object.values(props[side].stats).flat(),
+					...props[side].milestones,
+					...props[side].team,
+				].map(({ offers }) => offers),
+			),
+		]),
+		page: `game-${gid}`,
+		tid: wallet.tid,
+	});
 
-	if (!board) {
+	const tabs = [
+		...PLAYER_PROPS.filter(({ key }) =>
+			SIDES.some((side) => props[side].stats[key]!.length > 0),
+		).map(({ key, label, long }) => ({ key, text: label, title: long })),
+		{
+			key: "milestones",
+			text: "Doubles",
+			title: "Double-Doubles and Triple-Doubles",
+		},
+		{ key: "team", text: "Team", title: "Team totals and overtime" },
+	];
+	const [picked, setPicked] = useState("pts");
+	const tab = tabs.some(({ key }) => key === picked) ? picked : tabs[0]!.key;
+	const column = (side: Side) => {
+		const { milestones, stats, team } = props[side];
+		return (
+			<PropColumn
+				key={side}
+				college={college}
+				heads={tab === "milestones" ? ["Double", "Triple"] : ["Over", "Under"]}
+				players={tab !== "team"}
+				rows={
+					tab === "team"
+						? team
+						: tab === "milestones"
+							? milestones
+							: stats[tab]!
+				}
+				season={season}
+				slip={slip}
+				t={board[side]}
+			/>
+		);
+	};
+
+	return (
+		<BookPage slip={slip} wallet={wallet}>
+			<div className="sb-crumbs">
+				<a href={bookUrl(college)}>All games</a>
+				{wallet.canBet ? (
+					<b title="Your balance">
+						{formatSportsbookMoneyFull(wallet.balance)}
+					</b>
+				) : null}
+			</div>
+			<div className="sb-matchup">
+				<div className="hub-game-band">
+					{SIDES.map((side) => (
+						<Half
+							key={side}
+							college={college}
+							gid={gid}
+							record={going.records[side === "home" ? 0 : 1]}
+							season={season}
+							side={side}
+							t={board[side]}
+						/>
+					))}
+					<When gid={gid} going={going} />
+				</div>
+				{board.main ? <MainLines offers={lines} slip={slip} /> : null}
+			</div>
+			<BookTabs tab={tab} tabs={tabs} onPick={({ key }) => setPicked(key)} />
+			<div className="sb-prop-columns">{SIDES.map(column)}</div>
+			{tab === "team" && board.overtime !== undefined ? (
+				<div className="sb-row sb-overtime">
+					<b>Goes to overtime</b>
+					<PriceCell offer={props.overtime} slip={slip} />
+				</div>
+			) : null}
+		</BookPage>
+	);
+};
+
+const SportsbookGame = (props: Props) => {
+	const { board, college, going } = props;
+	useTitleBar({
+		title: board
+			? college
+				? `${board.away.region} at ${board.home.region}`
+				: `${board.away.name} at ${board.home.name}`
+			: "Sportsbook",
+	});
+	if (!board || !going) {
 		return (
 			<>
-				<p className="text-body-secondary">
-					No lines for this game — it may have already been played.
-				</p>
-				<a href={helpers.leagueUrl(bookPath)}>Back to Sportsbook</a>
+				<p>No lines on this game.</p>
+				<a href={bookUrl(college)}>Sportsbook</a>
 			</>
 		);
 	}
-
-	const selectedKeys = slip.selectedKeys;
-	const sub = `${board.away.abbrev} @ ${board.home.abbrev}`;
-	const allPlayers: PlayerRow[] = [
-		...board.away.players,
-		...board.home.players,
-	];
-
-	const togglePick: typeof slip.togglePick = (pick) => {
-		// (Only someone coaching a school bets on the college book.)
-		if (!wallet.canBet) {
-			return;
-		}
-		slip.togglePick(pick);
-		setSlipOpenMobile(true);
-	};
-	// Every pick this board offers right now, by key, filled in as it's drawn
-	// - so the slip can tell a pick made before the board moved from one still
-	// on it as picked (see BetSlipCard).
-	const live = new Map<string, Pick>();
-	const pickProps = (pick: Pick) => {
-		live.set(pick.key, pick);
-		return {
-			selected: selectedKeys.has(pick.key),
-			onClick: () => togglePick(pick),
-		};
-	};
-
-	// ---- Main lines card (always visible) ---------------------------------
-	const mainLines = board.main ? (
-		<div className="card mb-3">
-			<div className="card-body p-2">
-				<div className="table-responsive">
-					<table className={TABLE_CLASS} style={{ maxWidth: 560 }}>
-						<thead>
-							<tr className="text-body-secondary small">
-								<th />
-								<th className="text-center" style={{ width: 90 }}>
-									Spread
-								</th>
-								<th className="text-center" style={{ width: 90 }}>
-									Total
-								</th>
-								<th className="text-center" style={{ width: 90 }}>
-									Moneyline
-								</th>
-							</tr>
-						</thead>
-						<tbody>
-							{[
-								{
-									side: board.away,
-									spreadLine: -board.main.spread.line,
-									spreadOdds: board.main.spread.away,
-									totKind: "over" as const,
-									totOdds: board.main.total.over,
-									ml: board.main.moneyline.away,
-								},
-								{
-									side: board.home,
-									spreadLine: board.main.spread.line,
-									spreadOdds: board.main.spread.home,
-									totKind: "under" as const,
-									totOdds: board.main.total.under,
-									ml: board.main.moneyline.home,
-								},
-							].map((r) => (
-								<tr key={r.side.tid}>
-									<td>
-										<div className="d-flex align-items-center gap-2">
-											<Logo tid={r.side.tid} size={20} imgURL={r.side.imgURL} />
-											<span className="fw-medium">
-												{r.side.region} {r.side.name}
-											</span>
-										</div>
-									</td>
-									<td>
-										<OddsCell
-											line={signed(r.spreadLine)}
-											odds={r.spreadOdds}
-											{...pickProps({
-												key: `sp-${gid}-${r.side.tid}`,
-												market: {
-													type: "gameSpread",
-													gid,
-													pickTid: r.side.tid,
-													line: r.spreadLine,
-												},
-												odds: r.spreadOdds,
-												title: `${r.side.abbrev} ${signed(r.spreadLine)}`,
-												sub,
-											})}
-										/>
-									</td>
-									<td>
-										<OddsCell
-											line={`${r.totKind === "over" ? "O" : "U"} ${board.main!.total.line}`}
-											odds={r.totOdds}
-											{...pickProps({
-												key: `tot-${gid}-${r.totKind}`,
-												market: {
-													type: "gameTotal",
-													gid,
-													side: r.totKind,
-													line: board.main!.total.line,
-												},
-												odds: r.totOdds,
-												title: `${r.totKind === "over" ? "Over" : "Under"} ${board.main!.total.line}`,
-												sub,
-											})}
-										/>
-									</td>
-									<td>
-										<OddsCell
-											odds={r.ml}
-											{...pickProps({
-												key: `ml-${gid}-${r.side.tid}`,
-												market: {
-													type: "gameMoneyline",
-													gid,
-													pickTid: r.side.tid,
-												},
-												odds: r.ml,
-												title: `${r.side.abbrev} ML`,
-												sub,
-											})}
-										/>
-									</td>
-								</tr>
-							))}
-						</tbody>
-					</table>
-				</div>
-			</div>
-		</div>
-	) : null;
-
-	// ---- Game tab: team props + OT ----------------------------------------
-	const teamPropsCard = (team: GameBoard["home"]) => (
-		<div className="card mb-3">
-			<div className="card-header py-2 d-flex align-items-center gap-2">
-				<Logo tid={team.tid} size={20} imgURL={team.imgURL} />
-				<span className="fw-bold">{team.abbrev} Team Props</span>
-			</div>
-			<div className="card-body p-2">
-				<table className={TABLE_CLASS} style={{ maxWidth: 420 }}>
-					<thead>
-						<tr className="text-body-secondary small">
-							<th>Market</th>
-							<th className="text-center" style={{ width: 90 }}>
-								Over
-							</th>
-							<th className="text-center" style={{ width: 90 }}>
-								Under
-							</th>
-						</tr>
-					</thead>
-					<tbody>
-						{team.teamProps.map((row) => {
-							const overKey = `tp-${gid}-${team.tid}-${row.stat}-over`;
-							const underKey = `tp-${gid}-${team.tid}-${row.stat}-under`;
-							const label = TEAM_PROP_LABELS[row.stat] ?? row.stat;
-							return (
-								<tr key={row.stat}>
-									<td>
-										{label}{" "}
-										<span className="text-body-secondary">{row.line}</span>
-									</td>
-									{(["over", "under"] as const).map((side) => (
-										<td key={side}>
-											<OddsCell
-												odds={side === "over" ? row.over : row.under}
-												{...pickProps({
-													key: side === "over" ? overKey : underKey,
-													market: {
-														type: "teamGameProp",
-														gid,
-														tid: team.tid,
-														stat: row.stat as any,
-														side,
-														line: row.line,
-													},
-													odds: side === "over" ? row.over : row.under,
-													title: `${team.abbrev} ${side === "over" ? "Over" : "Under"} ${row.line} Team ${label}`,
-													sub,
-												})}
-											/>
-										</td>
-									))}
-								</tr>
-							);
-						})}
-					</tbody>
-				</table>
-			</div>
-		</div>
-	);
-
-	const gameTab = (
-		<>
-			<div className="row">
-				<div className="col-md-6">{teamPropsCard(board.away)}</div>
-				<div className="col-md-6">{teamPropsCard(board.home)}</div>
-			</div>
-			{board.overtime !== undefined ? (
-				<div className="card" style={{ maxWidth: 260 }}>
-					<div className="card-body p-2 d-flex align-items-center justify-content-between">
-						<span className="fw-medium">Goes to overtime</span>
-						<div style={{ width: 90 }}>
-							<OddsCell
-								odds={board.overtime}
-								{...pickProps({
-									key: `gp-${gid}-overtime`,
-									market: { type: "gameProp", gid, prop: "overtime" },
-									odds: board.overtime!,
-									title: "Overtime",
-									sub,
-								})}
-							/>
-						</div>
-					</div>
-				</div>
-			) : null}
-		</>
-	);
-
-	// ---- Player prop tabs ---------------------------------------------------
-	const statTab = (statKey: string) => {
-		const rows = allPlayers
-			.map((p) => ({
-				p,
-				prop: p.props.find((r) => r.stat === statKey),
-			}))
-			.filter((x) => x.prop !== undefined)
-			.sort((a, b) => b.prop!.line - a.prop!.line);
-
-		if (rows.length === 0) {
-			return (
-				<p className="text-body-secondary">
-					No lines here yet — players need a track record first.
-				</p>
-			);
-		}
-
-		return (
-			<div className="card">
-				<div className="card-body p-2">
-					<div className="table-responsive">
-						<table className={TABLE_CLASS} style={{ maxWidth: 560 }}>
-							<thead>
-								<tr className="text-body-secondary small">
-									<th>Player</th>
-									<th className="text-end" style={{ width: 60 }}>
-										Line
-									</th>
-									<th className="text-center" style={{ width: 90 }}>
-										Over
-									</th>
-									<th className="text-center" style={{ width: 90 }}>
-										Under
-									</th>
-								</tr>
-							</thead>
-							<tbody>
-								{rows.map(({ p, prop }) => {
-									const overKey = `pp-${gid}-${p.pid}-${statKey}-over`;
-									const underKey = `pp-${gid}-${p.pid}-${statKey}-under`;
-									const long =
-										STAT_TABS.find((t) => t.key === statKey)?.long ?? statKey;
-									return (
-										<tr key={p.pid}>
-											<td>
-												<a href={playerHref(p.pid)}>{p.name}</a>{" "}
-												<span className="text-body-secondary small">
-													{p.abbrev}
-												</span>
-											</td>
-											<td className="text-end fw-medium">{prop!.line}</td>
-											{(["over", "under"] as const).map((side) => (
-												<td key={side}>
-													<OddsCell
-														odds={side === "over" ? prop!.over : prop!.under}
-														{...pickProps({
-															key: side === "over" ? overKey : underKey,
-															market: {
-																type: "playerProp",
-																gid,
-																pid: p.pid,
-																stat: statKey as any,
-																side,
-																line: prop!.line,
-															},
-															odds: side === "over" ? prop!.over : prop!.under,
-															title: `${p.name} ${side === "over" ? "Over" : "Under"} ${prop!.line} ${long}`,
-															sub,
-														})}
-													/>
-												</td>
-											))}
-										</tr>
-									);
-								})}
-							</tbody>
-						</table>
-					</div>
-				</div>
-			</div>
-		);
-	};
-
-	const milestonesTab = (
-		<div className="card">
-			<div className="card-body p-2">
-				<div className="table-responsive">
-					<table className={TABLE_CLASS} style={{ maxWidth: 480 }}>
-						<thead>
-							<tr className="text-body-secondary small">
-								<th>Player</th>
-								<th className="text-center" style={{ width: 100 }}>
-									Double-Double
-								</th>
-								<th className="text-center" style={{ width: 100 }}>
-									Triple-Double
-								</th>
-							</tr>
-						</thead>
-						<tbody>
-							{allPlayers.map((p) => {
-								const ddKey = `pm-${gid}-${p.pid}-dd`;
-								const tdKey = `pm-${gid}-${p.pid}-td`;
-								return (
-									<tr key={p.pid}>
-										<td>
-											<a href={playerHref(p.pid)}>{p.name}</a>{" "}
-											<span className="text-body-secondary small">
-												{p.abbrev}
-											</span>
-										</td>
-										{(["dd", "td"] as const).map((milestone) => (
-											<td key={milestone}>
-												<OddsCell
-													odds={
-														milestone === "dd" ? p.doubleDouble : p.tripleDouble
-													}
-													{...pickProps({
-														key: milestone === "dd" ? ddKey : tdKey,
-														market: {
-															type: "playerMilestone",
-															gid,
-															pid: p.pid,
-															milestone,
-														},
-														odds:
-															milestone === "dd"
-																? p.doubleDouble
-																: p.tripleDouble,
-														title: `${p.name} ${milestone === "dd" ? "Double-Double" : "Triple-Double"}`,
-														sub,
-													})}
-												/>
-											</td>
-										))}
-									</tr>
-								);
-							})}
-						</tbody>
-					</table>
-				</div>
-			</div>
-		</div>
-	);
-
-	// (Drawn last, once the board above has filled in `live`.)
-	const betslip = () =>
-		wallet.canBet ? (
-			<BetSlipCard slip={slip} balance={wallet.balance} live={live} />
-		) : (
-			<div className="sb-panel p-3 text-body-secondary small">
-				Coach a school to bet.
-			</div>
-		);
-
 	return (
-		<>
-			<div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-				<Logo tid={board.away.tid} size={32} imgURL={board.away.imgURL} />
-				<span className="h5 mb-0 fw-bold">
-					{board.away.region} {board.away.name}
-				</span>
-				<span className="text-body-secondary">@</span>
-				<Logo tid={board.home.tid} size={32} imgURL={board.home.imgURL} />
-				<span className="h5 mb-0 fw-bold">
-					{board.home.region} {board.home.name}
-				</span>
-				{wallet.canBet ? (
-					<span
-						className="badge text-bg-secondary ms-auto"
-						title="Your balance"
-					>
-						{formatSportsbookMoneyFull(wallet.balance)}
-					</span>
-				) : null}
-			</div>
-			<p className="mb-3">
-				<a href={helpers.leagueUrl(bookPath)}>← All games</a>
-			</p>
-
-			<div className="row">
-				<div className="col-lg-8 col-xl-9">
-					{mainLines}
-
-					<ul className="nav nav-tabs mb-3 flex-nowrap overflow-auto text-nowrap">
-						<li className="nav-item">
-							<button
-								className={`nav-link ${tab === "game" ? "active" : ""}`}
-								onClick={() => setTab("game")}
-							>
-								Team
-							</button>
-						</li>
-						{STAT_TABS.map((t) => (
-							<li className="nav-item" key={t.key}>
-								<button
-									className={`nav-link ${tab === t.key ? "active" : ""}`}
-									title={t.long}
-									onClick={() => setTab(t.key)}
-								>
-									{t.label}
-								</button>
-							</li>
-						))}
-					</ul>
-
-					{tab === "game"
-						? gameTab
-						: tab === "milestones"
-							? milestonesTab
-							: statTab(tab)}
-				</div>
-				<div className="col-lg-4 col-xl-3 d-none d-lg-block">
-					<div className="position-sticky" style={{ top: "1rem" }}>
-						{betslip()}
-					</div>
-				</div>
-			</div>
-
-			{slip.picks.length > 0 ? (
-				<div
-					className="d-lg-none position-fixed start-0 end-0 bottom-0 p-2"
-					style={{ zIndex: 1030 }}
-				>
-					{slipOpenMobile ? (
-						<div className="mx-auto" style={{ maxWidth: 520 }}>
-							{betslip()}
-							<button
-								className="btn btn-sm btn-secondary w-100 mt-1"
-								onClick={() => setSlipOpenMobile(false)}
-							>
-								Hide slip
-							</button>
-						</div>
-					) : (
-						<button
-							className="btn btn-primary w-100 shadow"
-							onClick={() => setSlipOpenMobile(true)}
-						>
-							Bet Slip ({slip.picks.length}) ·{" "}
-							{slip.totalStake > 0
-								? `${formatSportsbookMoney(slip.totalStake)} to win ${formatSportsbookMoney(slip.totalPayout - slip.totalStake)}`
-								: "add stake"}
-						</button>
-					)}
-				</div>
-			) : null}
-
-			<p className="text-body-secondary small mt-3">Season {season}</p>
-		</>
+		<BookTeams.Provider value={going.schools}>
+			<Game {...props} board={board} going={going} />
+		</BookTeams.Provider>
 	);
 };
 

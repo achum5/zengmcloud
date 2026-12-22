@@ -10,10 +10,29 @@ import { poss } from "./recapText.ts";
 
 export type NewsMan = { pid: number; name: string; tid: number };
 
+// (The Daily Schedule's list has the first six; the News Feed all of them,
+// newsFeed.ts.)
+export type NewsKind =
+	| "trade"
+	| "signing"
+	| "injury"
+	| "race"
+	| "standings"
+	| "streak"
+	| "game"
+	| "return"
+	| "playoffs"
+	| "award"
+	| "draft"
+	| "retired"
+	| "rumor"
+	| "league"
+	| "team";
+
 export type HubNews = {
 	// Its own through a night's updates.
 	key: string;
-	kind: "trade" | "signing" | "injury" | "race" | "standings" | "streak";
+	kind: NewsKind;
 	headline: string;
 	// The rest of it, in a line under the headline when it runs as a story.
 	detail?: string;
@@ -27,7 +46,14 @@ export type HubNews = {
 		| { type: "player"; pid: number }
 		| { type: "awardRaces" }
 		| { type: "standings" }
-		| { type: "team"; tid: number };
+		| { type: "team"; tid: number }
+		| { type: "game"; gid: number; tid: number }
+		| { type: "playoffs" }
+		| { type: "draft" }
+		| { type: "history" }
+		| { type: "top25" }
+		| { type: "hallOfFame" }
+		| { type: "leagueFinances" };
 	// The day it happened, on a calendar.
 	date?: string;
 };
@@ -98,7 +124,8 @@ export type NewsConf = {
 // adds: a star's deal leads a slow night, a bench man's fills the list.
 const NAME_VALUE = 45;
 const NAME_WEIGHT = 1.6;
-const fame = (value: number) => Math.max(0, value - NAME_VALUE) * NAME_WEIGHT;
+export const fame = (value: number) =>
+	Math.max(0, value - NAME_VALUE) * NAME_WEIGHT;
 
 // News a day old is worth less than tonight's.
 const FADE = 0.75;
@@ -117,13 +144,19 @@ export const timeOut = (days: number) => {
 	return n === 1 ? `a ${unit}` : `${n} ${unit}s`;
 };
 
+// "the East" where a league has one, "the Atlantic 10" as it is.
+export const confInProse = (name: string) =>
+	name
+		.replace(/ Conference$/, "")
+		.replace(/^(North|South|East|West)ern$/, "$1");
+
 const ENOUGH_GAMES = 8;
 const NEWS_GAMES_OUT = 3;
 // Of any one kind, the biggest few: a list of headlines, not a report.
 const MOST_OF_A_KIND = 3;
 const LONG_STREAK = 6;
 
-const dealNews = (deal: NewsDeal): HubNews | undefined => {
+export const dealNews = (deal: NewsDeal): HubNews | undefined => {
 	// The best man in it, and the side that got him.
 	const best = ([0, 1] as const)
 		.flatMap((i) => deal.sides[i].players.map((p) => ({ i, p })))
@@ -167,7 +200,7 @@ const dealNews = (deal: NewsDeal): HubNews | undefined => {
 	};
 };
 
-const signingNews = (s: NewsSigning): HubNews => ({
+export const signingNews = (s: NewsSigning): HubNews => ({
 	key: `signing${s.eid}`,
 	kind: "signing",
 	headline: s.extension
@@ -181,7 +214,7 @@ const signingNews = (s: NewsSigning): HubNews => ({
 	...(s.date ? { date: s.date } : {}),
 });
 
-const injuryNews = (x: NewsInjury): HubNews | undefined =>
+export const injuryNews = (x: NewsInjury): HubNews | undefined =>
 	// (A game or two off is a line in the injury report.)
 	x.games < NEWS_GAMES_OUT
 		? undefined
@@ -201,7 +234,7 @@ const injuryNews = (x: NewsInjury): HubNews | undefined =>
 				link: { type: "player", pid: x.pid },
 			};
 
-const raceNews = (r: NewsRace): HubNews => ({
+export const raceNews = (r: NewsRace): HubNews => ({
 	key: `race${r.name}`,
 	kind: "race",
 	headline: r.from
@@ -223,7 +256,7 @@ const confNews = (conf: NewsConf): HubNews[] => {
 			out.push({
 				key: `first${t.tid}`,
 				kind: "standings",
-				headline: `${t.team} move into first in the ${conf.name}`,
+				headline: `${t.team} move into first in the ${confInProse(conf.name)}`,
 				weight: 24,
 				tids: [t.tid],
 				link: { type: "standings" },

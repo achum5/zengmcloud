@@ -371,6 +371,35 @@ export const atBreakOfficial = (p: Pt | Pt3): boolean =>
 	"z" in p &&
 	Math.abs(p.z - OFFICIAL_BALL_Z) < 0.2 &&
 	Math.hypot(p.x - BREAK_OFFICIALS[2].x, p.y - BREAK_OFFICIALS[2].y) < 1.2;
+// The game over, the three of them go off together, over by the near corner
+// at one end of the floor or the other (`right`), out of everybody's way -
+// the last of them given the ball (see the director's ballIn).
+export const lastOfficials = (right: boolean): [Pt, Pt, Pt] => {
+	const X = (x: number) => (right ? COURT_W + x : -x);
+	return [
+		{ x: X(2.4), y: COURT_H + 1.5 },
+		{ x: X(0.5), y: COURT_H + 1.7 },
+		{ x: X(-1.4), y: COURT_H + 1.5 },
+	];
+};
+export const lastOfficialBall = (right: boolean): Pt3 => {
+	const o = lastOfficials(right)[2];
+	const toward = { x: COURT_W / 2, y: COURT_H / 2 };
+	const d = Math.hypot(toward.x - o.x, toward.y - o.y);
+	return {
+		x: o.x + ((toward.x - o.x) / d) * 0.85,
+		y: o.y + ((toward.y - o.y) / d) * 0.85,
+		z: OFFICIAL_BALL_Z,
+	};
+};
+export const atLastOfficial = (p: Pt | Pt3): boolean => {
+	const o = lastOfficials(p.x > COURT_W / 2)[2];
+	return (
+		"z" in p &&
+		Math.abs(p.z - OFFICIAL_BALL_Z) < 0.2 &&
+		Math.hypot(p.x - o.x, p.y - o.y) < 1.2
+	);
+};
 export const FT_BACK: [number, number][] = [
 	[27, 12],
 	[27, 38],

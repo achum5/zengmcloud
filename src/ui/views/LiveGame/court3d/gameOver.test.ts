@@ -1,12 +1,20 @@
 import { assert, describe, test } from "vitest";
+import { COLLEGE_GID_MIN } from "../../../../common/college.ts";
 import {
 	compileCourt,
 	type CourtPlayer,
 	type RawEvent,
 	type Stakes,
 } from "./director.ts";
-import { bodyPoint, evalPlayer, poseOf } from "./evaluate.ts";
-import { attackDir, benchX, COURT_H, COURT_W, HUDDLE_Y } from "./geometry.ts";
+import { bodyPoint, evalBall, evalPlayer, poseOf } from "./evaluate.ts";
+import {
+	atLastOfficial,
+	attackDir,
+	benchX,
+	COURT_H,
+	COURT_W,
+	HUDDLE_Y,
+} from "./geometry.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { makeCamera, project } from "./camera.ts";
 import { crewAt, crewFor } from "./crew.ts";
@@ -41,6 +49,7 @@ const ending = (
 	horn: RawEvent = { type: "endOfPeriod", t: 0, reason: "noShot", clock: 0 },
 	// (Played by the possession sim, every man with ratings, as a real game.)
 	possession = false,
+	gid = 3,
 ) => {
 	const players: CourtPlayer[] = [];
 	const POS = ["PG", "SG", "SF", "PF", "C"];
@@ -69,7 +78,7 @@ const ending = (
 		horn,
 		{ type: "gameOver" },
 	);
-	return compileCourt({ events, players, gid: 3, stakes, possession });
+	return compileCourt({ events, players, gid, stakes, possession });
 };
 
 describe("3D end of game", () => {
@@ -149,6 +158,63 @@ describe("3D end of game", () => {
 			assert.isBelow(P.y, 0, `${pid}`);
 		}
 	});
+
+	// The ball at the horn is picked up and tossed to an official, who is
+	// there with his hands on it - never one place one moment and another the
+	// next (it was put out of the interview's picture by the sideline).
+	test("somebody gets the ball in to the officials", () => {
+		const body = bodyOf();
+		const winner: RawEvent[] = [
+			{ type: "fgaTp", t: 0, pid: 2, clock: 1.4, desperation: false },
+			{ type: "tp", t: 0, pid: 2, clock: 0.6 },
+			{ type: "stat", t: 0, pid: 2, s: "pts", amt: 30 },
+		];
+		for (const [name, tl] of [
+			["ordinary", ending([], undefined, undefined, true)],
+			["winner", ending(winner, undefined, undefined, true)],
+			["college", ending(winner, undefined, undefined, false, COLLEGE_GID_MIN)],
+			[
+				"held",
+				ending([], undefined, {
+					type: "endOfPeriod",
+					t: 0,
+					reason: "runOutClock",
+					clock: 0,
+				}),
+			],
+		] as const) {
+			const over = tl.beats.at(-1)!;
+			let was = evalBall(tl, over.actionStart, () => body);
+			for (let t = over.actionStart + 20; t <= over.end; t += 20) {
+				const b = evalBall(tl, t, () => body);
+				assert.isBelow(
+					Math.hypot(b.x - was.x, b.y - was.y, b.z - was.z),
+					2,
+					`${name} ${t - over.actionStart}`,
+				);
+				was = b;
+			}
+			assert.isTrue(atLastOfficial(was), `${name} ${JSON.stringify(was)}`);
+			const toss = tl.ball.at(-1)!;
+			assert.strictEqual(toss.kind, "fly");
+			// (In before the two of them are talking.)
+			const caught = toss.kind === "fly" ? toss.t1 : Infinity;
+			for (const c of tl.closeUps ?? []) {
+				assert.isBelow(caught, c.t0, name);
+			}
+			const crew = crewFor(3, undefined, undefined);
+			for (const t of [caught, over.end]) {
+				const near = Math.min(
+					...crewAt(
+						tl,
+						t,
+						crew.filter((m) => m.role === "ref"),
+					).states.map((s) => Math.hypot(s.x - was.x, s.y - was.y)),
+				);
+				assert.isBelow(near, 2, `${name} official ${t - caught}`);
+			}
+		}
+	}, 60_000);
 
 	// The game over, there is no ball to keep in front of them: walking to a
 	// hand to shake, or off to the bench, a man goes the way he faces - not

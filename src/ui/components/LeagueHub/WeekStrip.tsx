@@ -52,9 +52,15 @@ const useDayUrl = () => useHubContext()?.dayUrl ?? proDayUrl;
 // Under the date: how many games.
 const Games = ({ night }: { night: Night | undefined }) => (
 	<span className="lh-week-games">
-		{night && night.numGames > 0
-			? `${night.numGames}${night.maybe ? "*" : ""} ${night.numGames === 1 ? "game" : "games"}`
-			: null}
+		{night && night.numGames > 0 ? (
+			<>
+				{night.numGames}
+				{night.maybe ? "*" : ""}
+				<span className="lh-week-games-word">
+					{night.numGames === 1 ? " game" : " games"}
+				</span>
+			</>
+		) : null}
 	</span>
 );
 
@@ -126,6 +132,26 @@ const usePager = (count: number, page: number, day: number) => {
 		}
 		setShown(page);
 	}, [page, count, day]);
+	// (Made wider or narrower: the same page still.)
+	const shownRef = useRef(shown);
+	shownRef.current = shown;
+	useEffect(() => {
+		const track = ref.current;
+		if (!track) {
+			return;
+		}
+		let width = track.clientWidth;
+		const observer = new ResizeObserver(() => {
+			if (track.clientWidth !== width) {
+				width = track.clientWidth;
+				track.scrollLeft = shownRef.current * width;
+			}
+		});
+		observer.observe(track);
+		return () => {
+			observer.disconnect();
+		};
+	}, []);
 	const onScroll = () => {
 		const track = ref.current;
 		if (track && track.clientWidth > 0) {

@@ -184,6 +184,11 @@ export type ShotWindow = {
 	over?: number;
 	// The sim's shot clock as the shot goes up, where its lines carry one.
 	scShot?: number;
+	// The game's clock then (s), whether it is the last period (or overtime),
+	// and how far ahead they are.
+	left?: number;
+	last?: boolean;
+	lead?: number;
 	// The line that says how it went (its index in the events).
 	res?: number;
 	// Cut off as it goes up (see shotWindows' `cut`): blocked, or fouled
@@ -406,6 +411,27 @@ const afterLine = (
 	return down < prev.end ? { lo: down, chinned: true } : { lo: prev.end };
 };
 
+// Where the game stands at a line of it, asked in their order: how far ahead
+// a side is, and whether it is the last period.
+const gameSoFar = (tl: CourtTimeline, events: readonly RawEvent[]) => {
+	const pts = [0, 0];
+	let k = 0;
+	// (No other period of regulation still to come.)
+	const lastPeriod = events.findLastIndex((e) => e.type === "period");
+	return (i: number, team: Side) => {
+		for (; k < i; k++) {
+			const e = events[k]!;
+			if (e.type === "stat" && e.s === "pts" && typeof e.pid === "number") {
+				const side = tl.tracks.get(e.pid)?.team;
+				if (side !== undefined) {
+					pts[side]! += e.amt as number;
+				}
+			}
+		}
+		return { last: i > lastPeriod, lead: pts[team]! - pts[1 - team]! };
+	};
+};
+
 // The shots the floor could play up to, each from the earliest moment it
 // can have it.
 export const shotWindows = (
@@ -419,6 +445,7 @@ export const shotWindows = (
 ): ShotWindow[] => {
 	const out: ShotWindow[] = [];
 	const beats = tl.beats;
+	const game = gameSoFar(tl, events);
 	for (let bi = 0; bi < beats.length; bi++) {
 		const b = beats[bi]!;
 		const kind = KIND[b.type];
@@ -516,6 +543,9 @@ export const shotWindows = (
 			made: /^(fg|tp)/.test(res.type),
 			...(typeof res.pidAst === "number" ? { ast: res.pidAst } : {}),
 			...(typeof e.shotClock === "number" ? { scShot: e.shotClock } : {}),
+			...(typeof e.clock === "number"
+				? { left: e.clock, ...game(b.i, team) }
+				: {}),
 			res: resAt,
 			...(on !== undefined ? { cut: { on } } : {}),
 			...(chinned ? { chinned } : {}),

@@ -1,3 +1,4 @@
+import { COURT_LINES } from "./courtInks.ts";
 import { COURT_LETTERING, courtArtProblem } from "./courtArt.ts";
 import { arenaAdsProblem } from "./arenaAdPictures.ts";
 import type { CourtStyle } from "./types.ts";
@@ -26,6 +27,12 @@ const STYLE_STRINGS = new Set<string>([
 	"apron",
 	"apronText",
 	"paintTrim",
+	"paintOuter",
+	"paintCircle",
+	"paintTop",
+	"apronFloor",
+	"border",
+	"sideText",
 	"insideFloor",
 	"centerCircle",
 	"railText",
@@ -39,6 +46,7 @@ const STYLE_STRINGS = new Set<string>([
 const PATTERNS = new Set([
 	"hardwood",
 	"parquet",
+	"herringbone",
 	"diagonal",
 	"chevron",
 	"solid",
@@ -131,8 +139,24 @@ export const checkCourt = (raw: unknown): CourtStyle | string => {
 				return `"lettering" should be one of ${[...LETTERING].join(", ")}.`;
 			}
 		} else if (key === "railSize") {
-			if (value !== "large") {
-				return `"railSize" should be "large".`;
+			if (value !== "near" && value !== "large") {
+				return `"railSize" should be "near" or "large".`;
+			}
+		} else if (key === "secondaryPair") {
+			if (value !== "diagonal") {
+				return `"secondaryPair" should be "diagonal".`;
+			}
+		} else if (key === "lineColors") {
+			if (typeof value !== "object" || value === null || Array.isArray(value)) {
+				return `"lineColors" should be an object.`;
+			}
+			for (const [line, color] of Object.entries(value)) {
+				if (!Object.hasOwn(COURT_LINES, line)) {
+					return `Unknown line "${line}" in "lineColors".`;
+				}
+				if (typeof color !== "string") {
+					return `"lineColors.${line}" should be text.`;
+				}
 			}
 		} else if (key === "art") {
 			const problem = courtArtProblem(value);
@@ -143,9 +167,9 @@ export const checkCourt = (raw: unknown): CourtStyle | string => {
 			if (value !== "picture") {
 				return `"floorLines" should be "picture".`;
 			}
-		} else if (key === "hideRailText") {
+		} else if (key === "hideRailText" || key === "innerLane") {
 			if (typeof value !== "boolean") {
-				return `"hideRailText" should be true or false.`;
+				return `"${key}" should be true or false.`;
 			}
 		} else if (key === "arenaAds") {
 			const problem = arenaAdsProblem(value);

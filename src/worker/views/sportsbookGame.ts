@@ -1,13 +1,55 @@
-import { g } from "../util/index.ts";
+import { g, helpers } from "../util/index.ts";
 import { idb } from "../db/index.ts";
 import { defineView, type ViewArgs } from "../util/defineView.ts";
 import type { RouteParams } from "../../ui/router/types.ts";
 import { getGameProps } from "../core/sportsbook/getGameProps.ts";
 import { SPORTSBOOK_PRESEASON_GRANT } from "../../common/sportsbook.ts";
 import { walletBeforeLiveGames } from "../core/sportsbook/liveHold.ts";
+import type { SportsbookTeamInfo } from "../core/sportsbook/getLines.ts";
 import { getLiveGate } from "../util/liveGameGate.ts";
-import { isCollegeGid } from "../../common/college.ts";
+import { isCollegeGid, sidOfTid } from "../../common/college.ts";
+import { schoolLogo } from "../../common/collegeLogo.ts";
 import { collegeBettorTid } from "../core/sportsbook/collegeLines.ts";
+
+// When it is and how its teams stand, for the top of its page - and in college
+// who they are (schools aren't in the UI's teamInfoCache).
+const goingIn = async (gid: number, tids: [number, number]) => {
+	const college = isCollegeGid(gid);
+	const game = college
+		? (await idb.cache.collegeSchedule()).find((row) => row.gid === gid)
+		: await idb.cache.schedule.get(gid);
+	const records = await Promise.all(
+		tids.map(async (tid) => {
+			const ts = await idb.cache.teamSeasons.indexGet(
+				"teamSeasonsByTidSeason",
+				[tid, g.get("season")],
+			);
+			return ts && helpers.formatRecord(ts);
+		}),
+	);
+	let schools: SportsbookTeamInfo | undefined;
+	if (college) {
+		schools = {};
+		for (const tid of tids) {
+			const school = await idb.cache.schools.get(sidOfTid(tid));
+			if (school) {
+				schools[tid] = {
+					abbrev: school.abbrev,
+					region: school.region,
+					name: school.name,
+					imgURL: schoolLogo(school),
+					colors: school.colors,
+				};
+			}
+		}
+	}
+	return {
+		date: game?.date,
+		tip: game?.tip,
+		records,
+		schools,
+	};
+};
 
 // The "click into a game" prop board - one specific game's full player/team/
 // game props, computed on demand (see getGameProps.ts for why this is kept
@@ -66,6 +108,9 @@ const updateSportsbookGame = async ({
 		return {
 			gid: inputs.gid,
 			board,
+			going: board
+				? await goingIn(inputs.gid, [board.home.tid, board.away.tid])
+				: undefined,
 			wallet,
 			season: g.get("season"),
 			college,
