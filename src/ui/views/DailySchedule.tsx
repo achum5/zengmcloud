@@ -57,6 +57,7 @@ import {
 	TopPerformers,
 } from "../components/LeagueHub/HubRail.tsx";
 import { LiveGameStatus, watchLiveGame } from "../components/LiveGames.tsx";
+import { LiveCard } from "../components/LeagueHub/LiveCard.tsx";
 import {
 	HubTeamsContext,
 	type HubTeams,
@@ -208,7 +209,7 @@ const DailySchedule = ({
 		isOwnGame,
 		liveAction,
 		liveBroadcastGid,
-		liveGameByGid,
+		whosLive,
 		ownGameSim,
 		simAuthorityLocked,
 		simAuthorityReason,
@@ -461,7 +462,6 @@ const DailySchedule = ({
 							>
 								{upcoming.map((game) => {
 									const live = isLive(game);
-									const liveGame = liveGameByGid.get(game.gid);
 									const collegeActions = collegeNight
 										? collegeCardActions(game)
 										: undefined;
@@ -565,6 +565,10 @@ const DailySchedule = ({
 										ties,
 									});
 
+									// (On the hub's cards, but for the All-Star Game.)
+									const card =
+										hubOn && game.teams[0].tid >= 0 && game.teams[1].tid >= 0;
+
 									let playersUpcoming: [any, any] | undefined;
 									if (topPlayers.type === "byGid") {
 										playersUpcoming = topPlayers.playersByGid[game.gid];
@@ -591,10 +595,14 @@ const DailySchedule = ({
 														}
 											}
 										>
-											{hubOn &&
-											!live &&
-											game.teams[0].tid >= 0 &&
-											game.teams[1].tid >= 0 ? (
+											{card && live ? (
+												<LiveCard
+													game={game}
+													players={playersUpcoming}
+													action={liveAction(game.gid)}
+													own={isOwnGame(game)}
+												/>
+											) : card ? (
 												<UpcomingCard
 													game={game}
 													players={playersUpcoming}
@@ -619,14 +627,16 @@ const DailySchedule = ({
 														spread: game.spread,
 														teams: game.teams,
 													}}
-													livePts={live ? liveGame?.score?.pts : undefined}
+													live={live}
 													playersUpcoming={playersUpcoming}
 													actions={actions}
 													nationalRoom={nationalRoom}
 												/>
 											)}
 											{live ? (
-												<LiveGameStatus className="mt-1" gid={game.gid} />
+												card ? null : (
+													<LiveGameStatus className="mt-1" gid={game.gid} />
+												)
 											) : college ? null : (
 												<ForceWin allowTie={allowTie} game={game} />
 											)}
@@ -677,8 +687,7 @@ const DailySchedule = ({
 							>
 								{completed.map((game) => {
 									const liveHere =
-										game.gid === liveBroadcastGid ||
-										liveGameByGid.has(game.gid);
+										game.gid === liveBroadcastGid || whosLive.has(game.gid);
 									// In the hub, a played game as NBA.com's scoreboard
 									// shows one.
 									const card =

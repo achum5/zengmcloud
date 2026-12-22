@@ -1,7 +1,14 @@
 import { assert, describe, test } from "vitest";
 import { makeCamera, project } from "./camera.ts";
 import { evalPlayer } from "./evaluate.ts";
-import { CORE_MS, LOOP_MS, segAt, type LeadInSeg } from "./leadIn.ts";
+import {
+	calledAt,
+	CORE_MS,
+	coreMs,
+	LOOP_MS,
+	segAt,
+	type LeadInSeg,
+} from "./leadIn.ts";
 import { bodyOf } from "./poses.ts";
 import { WARMUP_MS, warmupMoment } from "./pregame.ts";
 import { planShow, showAhead, showAim, showWarmAt } from "./pregameShow.ts";
@@ -9,7 +16,7 @@ import { fakeGame, gidOf } from "./testGame.ts";
 
 const SEEDS = ["take-a", "take-b", "take-c", "take-d", "take-e", "take-f"];
 const body = bodyOf();
-const planOf = (seed: string) => {
+const planOf = (seed: string, calls = false, clear?: [number, number]) => {
 	const { players } = fakeGame(seed, 30);
 	const starters = ([0, 1] as const).map((side) =>
 		players
@@ -17,7 +24,11 @@ const planOf = (seed: string) => {
 			.slice(0, 5)
 			.map((p) => p.pid),
 	) as [number[], number[]];
-	return planShow(players, gidOf(seed), { starters });
+	return planShow(players, gidOf(seed), {
+		starters,
+		...(calls ? { calls } : {}),
+		...(clear ? { clear } : {}),
+	});
 };
 type Plan = ReturnType<typeof planOf>;
 const segsOf = (kind: LeadInSeg["kind"], until: number) => {
@@ -80,7 +91,70 @@ describe("the lead-in's takes", () => {
 		// (A big feeding his shooters has his head going from one to the
 		// other: turned less than a shooter's, still never away.)
 		assert.isAbove(Math.min(...turned), 0.5);
-	});
+	}, 30_000);
+
+	test("the starters called out one by one: each in close as his name is up, his face to the lens, beside the graphic", () => {
+		const turned: number[] = [];
+		for (const seed of SEEDS.slice(0, 3)) {
+			const plan = planOf(seed, true, [0.65, 0.5]);
+			const { starters } = plan.leadIn!;
+			const last = segAt(coreMs(true) - 1, true);
+			const turn = last.t1 - last.t0;
+			for (const side of [0, 1] as const) {
+				const t0 = last.t0 - (side === 0 ? turn : 0);
+				const seen: number[] = [];
+				for (let t = t0; t < t0 + turn; t += 300) {
+					const called = calledAt(t, { calls: true })!;
+					assert.strictEqual(called.side, side);
+					const pid = starters![side][called.slot]!;
+					const { at, m, aim, cam } = pictureAt(plan, t);
+					assert.strictEqual(aim.focus, pid, `${seed} ${t}`);
+					if (seen.at(-1) !== pid) {
+						seen.push(pid);
+						turned.push(turnedTo(plan, pid, at, cam.pos));
+					}
+					const st = m.players.find((p) => p.pid === pid)!;
+					const face = project(cam, { x: st.x, y: st.y, z: st.z + 5.6 });
+					const mid = side === 0 ? 0.65 : 0.5;
+					assert.isBelow(Math.abs(face.x / 1280 - mid), 0.2);
+					assert.isTrue(face.y > 50 && face.y < 430, `${face.y}`);
+				}
+				assert.deepEqual(seen, [...starters![side]]);
+			}
+		}
+		// (All but a few, square on or nearly.)
+		turned.sort((a, b) => a - b);
+		assert.isAbove(turned[Math.floor(turned.length * 0.1)]!, 0.4);
+		assert.isAbove(turned[Math.floor(turned.length / 2)]!, 0.8);
+	}, 30_000);
+
+	test("a side's starters: a few of their faces in the picture, close enough to know them", () => {
+		for (const seed of SEEDS) {
+			const plan = planOf(seed);
+			for (const kind of ["starters0", "starters1"] as const) {
+				const [seg] = segsOf(kind, CORE_MS);
+				const men = plan.leadIn!.starters![kind === "starters0" ? 0 : 1];
+				let faces = 0;
+				for (let k = 0; k <= 10; k++) {
+					const t = seg!.t0 + ((seg!.t1 - seg!.t0 - 1) * k) / 10;
+					const { at, m, cam } = pictureAt(plan, t);
+					for (const st of m.players) {
+						const p = project(cam, { x: st.x, y: st.y, z: st.z + 5.6 });
+						if (p.x > 0 && p.x < 1280 && p.depth > 0.6) {
+							assert.isAbove(p.depth, 7, `${seed} ${kind}: ${st.pid}`);
+							if (
+								men.includes(st.pid) &&
+								turnedTo(plan, st.pid, at, cam.pos) > 0.3
+							) {
+								faces += 1 / 11;
+							}
+						}
+					}
+				}
+				assert.isAbove(faces, 1.2, `${seed} ${kind}`);
+			}
+		}
+	}, 30_000);
 
 	test("nobody up against the lens of the floor and corner shots", () => {
 		for (const seed of SEEDS) {

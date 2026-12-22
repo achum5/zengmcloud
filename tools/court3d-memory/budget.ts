@@ -42,11 +42,12 @@
 //     (at most --recap s). Fails (exit 1) over the budget.
 //   node tools/court3d-memory/budget.ts judge [run.json]
 //     a run kept, judged again.
-//   node tools/court3d-memory/budget.ts gate [--game 150]
+//   node tools/court3d-memory/budget.ts gate [--game 150] [--camera tv]
 //     THE LINE every build is held to before it goes live (see PLAIN_LINES,
 //     .github/workflows/deploy.yml): the league set up if there is none, a
 //     game watched as every phone plays it, built first then its plain 3D.
-//     Fails (exit 1) over the line.
+//     Fails (exit 1) over the line. (--camera, a run too: watched from that
+//     gear > Camera spot, not the one a new device has.)
 
 /* global document, window, Worker, SharedWorker, WorkerOptions */
 import {
@@ -530,12 +531,20 @@ const run = async (): Promise<string> => {
 	await goTo(page, `${URL0}/`);
 	// (The base's own build loaded again for a newer one, if it is.)
 	await sleep(5000);
-	await page.evaluate(() => {
-		localStorage.setItem("court3dMeter", "1");
-		localStorage.removeItem("court3dLog");
-		localStorage.removeItem("court3dLogNow");
-		localStorage.removeItem("court3dThread");
-	});
+	await page.evaluate(
+		(spot) => {
+			localStorage.setItem("court3dMeter", "1");
+			localStorage.removeItem("court3dLog");
+			localStorage.removeItem("court3dLogNow");
+			localStorage.removeItem("court3dThread");
+			if (spot) {
+				localStorage.setItem("court3dCamera", JSON.stringify({ spot }));
+			} else {
+				localStorage.removeItem("court3dCamera");
+			}
+		},
+		opt("camera", ""),
+	);
 	const samples: Sample[] = [];
 	let sampling = true;
 	const sampler = (async () => {
@@ -1068,6 +1077,6 @@ if (what === "setup") {
 	process.exitCode = (await gate()) ? 0 : 1;
 } else {
 	say(
-		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json] | gate [--game 150]",
+		"budget.ts setup | run [--game 240] [--clips 6] [--length medium] | judge [run.json] | gate [--game 150] [--camera tv]",
 	);
 }

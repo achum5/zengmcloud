@@ -1,0 +1,248 @@
+import { broadcastFocus, type Cover, type Shot, WIDE_FROM } from "./camera.ts";
+import { OWN_FRAMING, type Stand, standFrame } from "./cameraView.ts";
+import type { CourtTimeline } from "./director.ts";
+import { offenseAt } from "./evaluate.ts";
+import { COURT_H, COURT_W, rimX } from "./geometry.ts";
+import { LINE_Y } from "./handshake.ts";
+import { ballWatchedAt, deadBallAt, type Moment, playAhead } from "./scene.ts";
+
+// THE MAN ON A BROADCAST'S GAME CAMERA. His camera never moves: it is stood
+// at midcourt, up in the stands, and he turns it, tips it and zooms it to
+// frame the play. So his shot is worked out the way he has it - in angles
+// from where he stands: which way to turn for everybody to be in the
+// picture, how far in he can be with all of them in it, how far to tip it.
+//
+// Where the camera stands and how far in it is come off two real NBA
+// broadcasts, their cameras solved from the painted lines of the floor
+// (Warriors, December: 0.8 ft off midcourt, 90 ft back from the near
+// sideline, 34 ft up; Lakers: 105 back, 38 up): with the offense set, a
+// slice 39 to 47 ft wide where he looks (43 in the middle of it), 26 ft
+// from midcourt - the baseline just inside the picture's edge, the near
+// sideline just off its foot; 64 to 71 with the men strung out up the floor.
+//
+// How wide a slice of the floor (feet, across the middle of it from where
+// he stands): as far in as he goes on a set, coming up the floor, at the
+// line, on the tip - and as far out as he ever goes for all of them.
+const RUN_WIDTH = 52;
+const LINE_WIDTH = 32;
+const TIP_WIDTH = 36;
+const MOST_WIDTH = 66;
+// Room left at the picture's edges (a share of it): beside the men, and
+// beside the ball, which never leaves it; over the board or the men's
+// heads; under their feet, if it can't be kept over the score bug.
+const SIDE_ROOM = 0.05;
+const BALL_ROOM = 0.1;
+const HEAD_ROOM = 0.045;
+const FOOT_ROOM = 0.03;
+// The near sideline this far over the bug's top edge (or this far down the
+// picture with no bug), where there is room over the men for it.
+const LINE_OVER_BUG = 0.005;
+const LINE_DOWN = 0.9;
+// The basket, as it has to be in the picture: out to the baseline's far
+// side of the board, and up to the board's top.
+const END_X = COURT_W + 1;
+const BOARD = { x: COURT_W - 4, y: COURT_H / 2, z: 13.3 };
+const MAN_TALL = 7.2;
+// Past half court (feet) the ball starts to bring the shot round to the
+// basket, and how much further on it is all the way there.
+const SET_OVER = 16;
+// How far in toward the middle of the men he looks from the play itself.
+const PLAY_SHARE = 0.65;
+
+export type TvPlay = {
+	// Everybody on the floor (and nobody off it), and the ball.
+	men: readonly { x: number; y: number }[];
+	ball: { x: number; y: number };
+	// Who the shot is on along the floor (see broadcastFocus), and where the
+	// ball is going (see playAhead).
+	focus: { x: number };
+	ahead: number;
+	// The rim the offense attacks (along the floor); none for no offense
+	// (the game over).
+	attack?: number;
+	// A free throw, or the tip.
+	at?: "line" | "tip";
+};
+
+const ease = (u: number) => {
+	const v = Math.min(1, Math.max(0, u));
+	return v * v * (3 - 2 * v);
+};
+const between = (x: number, a: number, b: number) =>
+	Math.min(Math.max(a, b), Math.max(Math.min(a, b), x));
+
+// Where he looks and how wide, as the operator's shot (see camera.ts
+// operate): the point he looks at always on the line along the middle of the
+// floor from where he stands (the picture tipped up and down by how high
+// over it), so easing from one shot to the next turns, tips and zooms the
+// camera and nothing else.
+export const tvShot = (
+	play: TvPlay,
+	st: Stand,
+	end: number,
+	lens: number,
+	aspect: number,
+	bug?: Cover,
+): Shot => {
+	const { men, ball, attack, at } = play;
+	const frame = standFrame(st, end);
+	const { pos, mid } = frame;
+	// The way to a point: how far off straight ahead, and how far down, each
+	// for every foot out (tangents: as the picture itself is laid out).
+	const turn = (x: number, y: number) =>
+		Math.atan2(frame.along(x, y), Math.max(1, frame.out(x, y)));
+	const down = (x: number, y: number, z: number) =>
+		Math.atan2(
+			pos.z - z,
+			Math.hypot(frame.along(x, y), Math.max(1, frame.out(x, y))),
+		);
+	const halfOf = (width: number) => Math.atan(width / lens / 2 / mid);
+
+	const dir = attack !== undefined && attack > COURT_W / 2 ? 1 : -1;
+	const endward = (x: number) => (dir > 0 ? x : COURT_W - x);
+	const set =
+		attack === undefined
+			? 0
+			: at === "line"
+				? 1
+				: ease((endward(ball.x) - COURT_W / 2) / SET_OVER);
+
+	// Everybody who has to be in it (at the line, only those round the lane).
+	let lo = Infinity;
+	let hi = -Infinity;
+	let sum = 0;
+	let n = 0;
+	let low = -Infinity;
+	const take = (x: number, y: number) => {
+		const a = turn(x, y);
+		lo = Math.min(lo, a);
+		hi = Math.max(hi, a);
+	};
+	for (const m of men) {
+		if (at === "line" && endward(m.x) < COURT_W - 24) {
+			continue;
+		}
+		take(m.x, m.y);
+		low = Math.max(low, down(m.x, m.y, 0));
+		sum += turn(m.x, m.y);
+		n += 1;
+	}
+	const ballTurn = turn(ball.x, ball.y);
+	if (attack !== undefined || n === 0) {
+		take(ball.x, ball.y);
+	}
+	const middle = n > 0 ? sum / n : ballTurn;
+	// On a set, the basket and the baseline behind it too - more and more as
+	// the ball comes up to it.
+	if (set > 0) {
+		const end = turn(dir > 0 ? END_X : COURT_W - END_X, COURT_H / 2);
+		lo -= Math.max(0, lo - end) * set;
+		hi += Math.max(0, end - hi) * set;
+	}
+
+	// How far in: as far as a real one goes, out for all of them to be in it -
+	// and for the men's feet and the top of the board both to be.
+	const least =
+		at === "line"
+			? LINE_WIDTH
+			: at === "tip"
+				? TIP_WIDTH
+				: RUN_WIDTH + (st.width - RUN_WIDTH) * set;
+	const head = down(COURT_W / 2, 0, MAN_TALL);
+	const board = down(
+		dir > 0 ? BOARD.x : COURT_W - BOARD.x,
+		COURT_H / 2,
+		BOARD.z,
+	);
+	const top = head + (board - head) * set;
+	const tall = Math.max(0, low - top);
+	const half = between(
+		Math.max(
+			(hi - lo) / 2 / (1 - 2 * SIDE_ROOM),
+			Math.atan((Math.tan(tall / 2) * aspect) / (1 - HEAD_ROOM - FOOT_ROOM)),
+		),
+		halfOf(least),
+		halfOf(MOST_WIDTH),
+	);
+
+	// Which way: on the play and on ahead of it, no further round than leaves
+	// all of them in it - or, too strung out for that, somewhere among them -
+	// and never the ball out of it.
+	const play0 = turn(play.focus.x, ball.y);
+	const lead = turn(play.ahead, COURT_H / 2) - turn(ball.x, COURT_H / 2);
+	const want =
+		attack === undefined
+			? middle
+			: play0 * PLAY_SHARE + middle * (1 - PLAY_SHARE) + lead * (1 - set);
+	const room = half * (1 - 2 * SIDE_ROOM);
+	let look = between(want, hi - room, lo + room);
+	if (attack !== undefined) {
+		const keep = half * (1 - 2 * BALL_ROOM);
+		look = between(look, ballTurn - keep, ballTurn + keep);
+	}
+
+	// How far tipped: the near sideline just over the score bug, so the bug
+	// lies over the seats and not the men; tipped down no further than leaves
+	// the top of the board in the picture, nor up so far the lowest man's
+	// feet are out of it.
+	const f = 1 / (2 * Math.tan(half)); // (picture widths)
+	const cy = aspect < WIDE_FROM ? OWN_FRAMING.narrow : OWN_FRAMING.wide;
+	// How far down the camera itself points for something `d` down to be this
+	// share of the way down the picture.
+	const tipFor = (d: number, share: number) =>
+		d - Math.atan((share - cy) / (f * aspect));
+	const line = Math.atan2(pos.z, frame.edge / Math.cos(look));
+	const tip = Math.max(
+		Math.min(
+			tipFor(line, bug ? bug.y0 - LINE_OVER_BUG : LINE_DOWN),
+			tipFor(top, HEAD_ROOM),
+		),
+		attack === undefined
+			? -Infinity
+			: tipFor(down(ball.x, ball.y, 0), 1 - FOOT_ROOM),
+	);
+
+	const along = Math.tan(look) * mid;
+	const flat = Math.hypot(along, mid);
+	const z = pos.z - Math.tan(tip) * flat;
+	return {
+		...frame.at(along, mid),
+		z,
+		width: 2 * Math.hypot(flat, pos.z - z) * Math.tan(half),
+		loose: true,
+	};
+};
+
+// What he has to frame, at a moment of the game. (`span`: the handshake
+// line after a college game, once it forms up - the two ends of it.)
+export const tvPlayAt = (
+	moment: Moment,
+	tl: CourtTimeline,
+	span: { lo: number; hi: number } | undefined,
+): TvPlay => {
+	const { ball } = moment;
+	const play = {
+		ball,
+		focus: broadcastFocus(moment),
+		ahead: playAhead(tl, moment.t),
+	};
+	if (span) {
+		return {
+			...play,
+			men: [
+				{ x: span.lo, y: LINE_Y },
+				{ x: span.hi, y: LINE_Y },
+			],
+		};
+	}
+	return {
+		...play,
+		men: moment.players.filter((p) => p.y > -1.5 && p.y < COURT_H + 1.5),
+		// (The game over, the men alone.)
+		attack:
+			ballWatchedAt(tl, moment.t) > 0.5
+				? rimX(offenseAt(tl, moment.t))
+				: undefined,
+		at: deadBallAt(tl, moment.t),
+	};
+};

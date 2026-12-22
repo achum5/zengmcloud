@@ -16,6 +16,76 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1677,
+		date: "2026-12-22",
+		text: "Live games are in team colors, with more on them. The live scores at the top show each team's record and top scorer, who's likely to win, and the TV network. On the schedules, a live game's card has the score by quarter, each team's leaders so far, the chance to win, runs, the biggest lead and lead changes.",
+	},
+	{
+		n: 1676,
+		date: "2026-12-22",
+		text: "People in the 3D scenes away from the game (press conferences, draft night, the locker room, the plane, the hotel and the rest) act like people. They look at whoever is talking and at each other, take turns speaking, nod, blink, breathe and shift their weight in their own time, and men asleep on the plane have their eyes shut.",
+	},
+	{
+		n: 1675,
+		date: "2026-12-22",
+		text: "3D games: defenders away from the ball keep to their own man, standing between him, the ball and the basket the way NBA defenders do, instead of drifting off to the ball. They also run out harder at a man who catches it in the corner.",
+	},
+	{
+		n: 1674,
+		date: "2026-12-22",
+		text: "3D players have longer legs and arms, closer to real pros, at the same height and with the same big heads. Their elbows no longer snap from one spot to another as they go from move to move, and photographers' shirts no longer end in a torn edge at the waist.",
+	},
+	{
+		n: 1673,
+		date: "2026-12-22",
+		text: "Teammates in 3D games give the man with the ball room, as NBA players do: they clear out as a pass is on its way to him, and far fewer drift in to stand beside him while he holds it.",
+	},
+	{
+		n: 1672,
+		date: "2026-12-22",
+		text: "3D teams run the floor after a rebound or a steal: everybody takes off as the ball is won, each at his own speed, the outlet pass hits the guard on the move, and a rebounder who brings it up himself goes as soon as he lands.",
+	},
+	{
+		n: 1671,
+		date: "2026-12-22",
+		text: "3D games open the way TV does: before the tip the camera walks in through the men around the circle to the two jumpers, nose to nose, with the official holding the ball between them. In the starting lineups the camera goes in close on each player as his name is called, or sits low by the basket when all five are shown at once.",
+	},
+	{
+		n: 1670,
+		date: "2026-12-21",
+		text: "3D games: the name under the player with the ball is now lettered like a TV broadcast, in place of the old pixel letters.",
+	},
+	{
+		n: 1669,
+		date: "2026-12-22",
+		text: "3D games have a new camera: TV. It sits up at midcourt like a real broadcast's, turns and zooms with the play, and shows the players bigger. Pick it under the gear > Camera > Spot. The stands also take less work to draw with every camera.",
+	},
+	{
+		n: 1668,
+		date: "2026-12-21",
+		text: "3D ball handlers use real dribble moves. They keep the ball in the hand away from their defender and switch hands more often, now between the legs and behind the back on the move, not only in front. With a defender on them they size him up with jabs, in-and-outs and hesitations, and better ball handlers do more of it.",
+	},
+	{
+		n: 1667,
+		date: "2026-12-22",
+		text: "3D games: the man who gets a rebound boxes out first. He holds his man off until the miss gets to the rim, then goes up for the ball on the run instead of standing under it waiting.",
+	},
+	{
+		n: 1666,
+		date: "2026-12-22",
+		text: "Real clock auto play: every game plays live from its tip time, at the same moment on everyone's device, and its result stays hidden everywhere until it ends. The night's live scores are at the top of the page: tap one to watch. A late game still going at midnight ET keeps playing after the day ends.",
+	},
+	{
+		n: 1665,
+		date: "2026-12-22",
+		text: "3D games take less of a phone's memory, while they are being built and the longer they go on.",
+	},
+	{
+		n: 1664,
+		date: "2026-12-22",
+		text: "3D games: the media sitting in the back row at the scorer's table have their heads again in close shots. Seated people courtside now stand up straight in the picture, not leaning back into the wall behind them.",
+	},
+	{
 		n: 1663,
 		date: "2026-12-21",
 		text: "33 more cities have their own flyover at the start of 3D games, so every city in the US and Canada now does: the Gateway Arch, the Space Needle with Mount Rainier behind it, the Las Vegas Strip, Pittsburgh's three rivers, Diamond Head, the Château Frontenac and so on. The NBA cities' own are better too, with more of their real domes, towers and antennas.",

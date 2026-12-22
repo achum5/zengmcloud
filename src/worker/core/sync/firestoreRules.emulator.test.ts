@@ -424,6 +424,39 @@ describe.skipIf(!FIRESTORE_HOST || !AUTH_HOST)(
 			unsubGames();
 			assert.isTrue(seen.some((gids) => gids.includes(8)));
 
+			// Games live by the league's clock (clockLive.ts): the server's time,
+			// each game's play-by-play for whoever watches, taken down once it's
+			// over by whichever device is there.
+			for (const t of [tA, tB]) {
+				const time = await t.serverTime();
+				assert.isDefined(time);
+				assert.isAtLeast(time!.heardAt, time!.sentAt);
+				assert.isBelow(Math.abs(time!.serverAt - Date.now()), 60_000);
+			}
+			const soon = Date.now() + 60_000;
+			await tA.publishClockGame(21, BIG, soon);
+			await tA.publishClockGame(22, "plays-22", soon + 60_000);
+			assert.strictEqual(await tB.fetchClockGame(21), BIG);
+			assert.strictEqual(await tB.fetchClockGame(22), "plays-22");
+			assert.isUndefined(await tB.fetchClockGame(23));
+			await tB.clearOldClockGames(soon + 1);
+			assert.isUndefined(await tA.fetchClockGame(21));
+			assert.strictEqual(await tA.fetchClockGame(22), "plays-22");
+			await tA.clearOldClockGames(soon + 60_001);
+			assert.isUndefined(await tB.fetchClockGame(22));
+
+			// Phone messages waiting for a game to be over (lateNotices.ts): put
+			// up by one device, sent and dropped by another.
+			const notice = (id: string) => ({ id, notBefore: soon }) as any;
+			await tA.parkNotice(notice("n1"));
+			await tB.parkNotice(notice("n2"));
+			assert.sameDeepMembers(await tB.fetchNotices(), [
+				notice("n1"),
+				notice("n2"),
+			]);
+			await tB.dropNotices(["n1"]);
+			assert.deepStrictEqual(await tA.fetchNotices(), [notice("n2")]);
+
 			// ---- Members (push registrations) ----
 			await tA.registerMember(a.uid, { fcmToken: "ta", name: "A", tid: 0 });
 			await tB.registerMember(b.uid, { fcmToken: "tb", name: "B", tid: 1 });

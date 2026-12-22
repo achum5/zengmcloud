@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { PHASE } from "../../common/constants.ts";
 import { SeasonStrip } from "../components/SeasonStrip.tsx";
 import { MoreLinks } from "../components/MoreLinks.tsx";
+import { useWhosLive } from "../hooks/useLiveGames.ts";
 import useTitleBar from "../hooks/useTitleBar.tsx";
 import type { View } from "../../common/types.ts";
 import { toWorker } from "../util/toWorker.ts";
@@ -17,6 +18,7 @@ import { GameDate } from "../components/GameDate.tsx";
 import { NoGamesMessage } from "./GameLog.tsx";
 import { MonthCalendar } from "../components/MonthCalendar.tsx";
 import { LiveGameStatus, watchLiveAction } from "../components/LiveGames.tsx";
+import { LiveCard } from "../components/LeagueHub/LiveCard.tsx";
 
 const Schedule = ({
 	calendar,
@@ -44,26 +46,18 @@ const Schedule = ({
 	const {
 		gameSimInProgress,
 		godMode,
-		mpLiveGames,
 		phase,
 		season: currentSeason,
 		userTid,
-	} = useLocal([
-		"gameSimInProgress",
-		"godMode",
-		"mpLiveGames",
-		"phase",
-		"season",
-		"userTid",
-	]);
+	} = useLocal(["gameSimInProgress", "godMode", "phase", "season", "userTid"]);
 	// A past season has only its finished games.
 	const past = season !== currentSeason;
 
 	// Games being played live: LIVE, the score as it stands, Watch live. The
 	// first game that can be watched or simmed is the first one that isn't.
-	const liveGameByGid = new Map(mpLiveGames.map((game) => [game.gid, game]));
+	const whosLive = useWhosLive();
 	const isLive = (game: (typeof upcoming)[number]) =>
-		!!game.live || liveGameByGid.has(game.gid);
+		!!game.live || whosLive.has(game.gid);
 	const firstPlayable = upcoming.findIndex((game) => !isLive(game));
 	// (Room for a network's logo in every box, so they line up, if any's on one.)
 	const nationalRoom = upcoming.some((game) => game.national);
@@ -156,13 +150,19 @@ const Schedule = ({
 									game.teams[0].playoffs ||
 									(canLiveSimFirstGame && i === firstPlayable);
 								const live = isLive(game);
-								const liveGame = liveGameByGid.get(game.gid);
+								// (On the game cards in its teams' colors, as on the
+								// Daily Schedule.)
+								const liveCard =
+									live &&
+									__SPORT === "basketball" &&
+									game.teams[0].tid >= 0 &&
+									game.teams[1].tid >= 0;
 
 								// (An event game whose opponent isn't decided yet has no
 								// gid of its own.)
 								const tbd = game.gid < 0;
 								const actions = live
-									? [watchLiveAction(game.gid, liveGame?.byName)]
+									? [watchLiveAction(game.gid, whosLive.get(game.gid))]
 									: (canWatch && tradeDeadline) || tbd
 										? undefined
 										: [
@@ -225,27 +225,45 @@ const Schedule = ({
 											tip={game.tip}
 											tourney={(game as { tourney?: string }).tourney}
 										/>
-										<ScoreBox
-											game={{
-												// Leave out forceTie, since ScoreBox wants the value for finished games
-												finals: game.finals,
-												gid: game.gid,
-												national: game.national,
-												season: game.season,
-												spread: game.spread,
-												teams: game.teams,
-											}}
-											playersUpcoming={
-												topPlayers.type === "byTid"
-													? topPlayers.playersByTid[otherTid]
-													: topPlayers.playersByGid[game.gid]
-											}
-											playersUpcomingAbbrev={topPlayers.type === "byTid"}
-											livePts={live ? liveGame?.score?.pts : undefined}
-											actions={actions}
-											nationalRoom={nationalRoom}
-										/>
-										{live ? (
+										{liveCard ? (
+											<div className="mb-3">
+												<LiveCard
+													game={game}
+													players={
+														topPlayers.type === "byGid"
+															? topPlayers.playersByGid[game.gid]
+															: undefined
+													}
+													action={watchLiveAction(
+														game.gid,
+														whosLive.get(game.gid),
+													)}
+													own={game.teams.some((t) => t.tid === userTid)}
+												/>
+											</div>
+										) : (
+											<ScoreBox
+												game={{
+													// Leave out forceTie, since ScoreBox wants the value for finished games
+													finals: game.finals,
+													gid: game.gid,
+													national: game.national,
+													season: game.season,
+													spread: game.spread,
+													teams: game.teams,
+												}}
+												playersUpcoming={
+													topPlayers.type === "byTid"
+														? topPlayers.playersByTid[otherTid]
+														: topPlayers.playersByGid[game.gid]
+												}
+												playersUpcomingAbbrev={topPlayers.type === "byTid"}
+												live={live}
+												actions={actions}
+												nationalRoom={nationalRoom}
+											/>
+										)}
+										{liveCard ? null : live ? (
 											<LiveGameStatus className="mt-1 mb-3" gid={game.gid} />
 										) : tbd ? (
 											<div className="mb-3" />

@@ -7,6 +7,7 @@ import type {
 	LiveSync3D,
 	SyncedAutoPlay,
 } from "../../../common/types.ts";
+import type { LateNotice } from "./lateNotices.ts";
 import type { SyncNotification } from "./notifications.ts";
 import type { LeaguePosition } from "./leaguePosition.ts";
 import type { LiveGameChatMessage } from "../../../common/liveGameChat.ts";
@@ -349,6 +350,12 @@ export interface SyncTransport {
 	// this fails or times out, the caller should assume publishes are not safe.
 	ping?(): Promise<void>;
 
+	// What time the server has (ms), read some moment between sentAt and heardAt
+	// on this device's clock (see roomClock.ts). Undefined: it didn't say.
+	serverTime?(): Promise<
+		{ sentAt: number; heardAt: number; serverAt: number } | undefined
+	>;
+
 	// Publish a locally-produced entry. The transport assigns `seq`, so callers
 	// pass everything except that.
 	publish(entry: Omit<ChangesetEntry, "seq">): Promise<void>;
@@ -562,6 +569,10 @@ export interface SyncTransport {
 	publishNotification?(
 		notification: SyncNotification & { authorId: string; authorName: string },
 	): Promise<boolean>;
+	// The ones waiting for a game to be over (see lateNotices.ts).
+	parkNotice?(notice: LateNotice): Promise<void>;
+	fetchNotices?(): Promise<LateNotice[]>;
+	dropNotices?(ids: string[]): Promise<void>;
 
 	// "Sim authority" (advance-authority) support. Optional so the in-memory test
 	// transport can skip it. claimAuthority makes this device the sole holder;
@@ -747,6 +758,19 @@ export interface SyncTransport {
 		meta: LiveBroadcastMeta | undefined;
 		updatedAt: number | undefined;
 	}>;
+
+	// The games live by the league's clock (clockLive.ts), for whoever wants to
+	// watch one: its play-by-play and box score as one string, put up once by
+	// the device that simmed it and there till the game is over (`until`, by the
+	// room's clock). clearOldClockGames takes down any whose game is over by
+	// `now`, whoever put it up.
+	publishClockGame?(
+		gid: number,
+		serialized: string,
+		until: number,
+	): Promise<void>;
+	fetchClockGame?(gid: number): Promise<string | undefined>;
+	clearOldClockGames?(now: number): Promise<void>;
 
 	// Live lottery-reveal broadcast (see LotteryRevealMeta). Optional so the
 	// in-memory test transport can skip it.
