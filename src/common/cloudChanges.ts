@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1765,
+		date: "2026-12-22",
+		text: "Full 3D games on phones are built about a fifth faster before they come up. The players' footwork is now worked out while you watch instead of all of it up front.",
+	},
+	{
 		n: 1764,
 		date: "2026-12-22",
 		text: "Games live on the league's clock are now built in 3D while you're on any other page, your own team's first. Tap one that's ready and there's nothing left to build, so it opens far sooner, most of all on phones. And no live game sits waiting anymore once its 3D is ready.",
