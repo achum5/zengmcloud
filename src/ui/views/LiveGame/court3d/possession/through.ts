@@ -196,9 +196,26 @@ const quantileAt = (q: readonly number[], u: number): number => {
 	return q.at(-1)!;
 };
 
-const pinsFeet = (a: Act, c: Act) =>
-	a !== c && !a.flash && !a.quiet &&
-	!GATHER_INTO.has(a.anim) && !ON_THE_GO.has(a.anim);
+// Quiet and flash actions release the feet at touchdown. Only their
+// grounded recovery may be borrowed for another step.
+const actionFreeAt = (act: Act) => {
+	if (!act.flash && !act.quiet) {
+		return act.t1;
+	}
+	return act.jump ? jumpLanding(act) : -Infinity;
+};
+
+const pinEnd = (a: Act, c: Act) => {
+	if (a === c || GATHER_INTO.has(a.anim) || ON_THE_GO.has(a.anim)) {
+		return -Infinity;
+	}
+	// A new contest needs grounded feet. Other passes can reshape an
+	// existing run beneath a quiet overlay without launching a new step.
+	if (CONTESTS.has(c.anim)) {
+		return actionFreeAt(a);
+	}
+	return a.flash || a.quiet ? -Infinity : a.t1;
+};
 
 // Whether something of his other than `c` has him stood (or up in the air)
 // somewhere from `t0` till `t1`.
@@ -207,7 +224,7 @@ const pinned = (
 	c: Act,
 	t0: number,
 	t1: number,
-): boolean => acts.some((a) => a.t0 < t1 && a.t1 > t0 && pinsFeet(a, c));
+): boolean => acts.some((a) => a.t0 < t1 && pinEnd(a, c) > t0);
 
 // Off with the ball a long way on the run `moves[i]`: its first stretch a
 // steady build from the pace he has as it starts to the pace he goes on
@@ -1177,8 +1194,8 @@ const upThrough = (
 		: m.t0;
 	if (earliest < m.t0) {
 		for (const action of tr.acts) {
-			if (action.t0 < m.t0 && action.t1 > earliest && pinsFeet(action, c)) {
-				earliest = action.t1;
+			if (action.t0 < m.t0) {
+				earliest = Math.max(earliest, pinEnd(action, c));
 			}
 		}
 	}
@@ -3547,15 +3564,6 @@ const driveTurn = (a: Move, b: Move) => {
 const driveTurnLimit = (dot: number) =>
 	dot >= 1 ? Infinity : TURN_MOST / Math.sqrt(2 - 2 * dot);
 
-// Quiet and flash actions release the feet at touchdown. Only their
-// grounded recovery may be borrowed to accelerate into a pull-up.
-const driveFreeAt = (act: Act) => {
-	if (!act.flash && !act.quiet) {
-		return act.t1;
-	}
-	return act.jump ? jumpLanding(act) : -Infinity;
-};
-
 // A drive starting from rest may use idle time on the same spot, but
 // never time belonging to a prior move, another possession or an action.
 const driveStart = (tr: Track, index: number, move: Move, start: number) => {
@@ -3567,7 +3575,7 @@ const driveStart = (tr: Track, index: number, move: Move, start: number) => {
 	let earliest = Math.max(start, prev?.t1 ?? 0);
 	for (const act of tr.acts) {
 		if (act.t0 < move.t0) {
-			earliest = Math.max(earliest, driveFreeAt(act));
+			earliest = Math.max(earliest, actionFreeAt(act));
 		}
 	}
 	return Math.min(earliest, move.t0);
@@ -3585,7 +3593,7 @@ const driveLead = (tr: Track, index: number, approach: Move, start: number) => {
 			turn === undefined || move.anim !== "dribble" || move.steady ||
 			move.face !== undefined || move.v1 !== next.v0 ||
 			next.v0 > driveTurnLimit(turn) || move.t0 < start ||
-			tr.acts.some((act) => act.t0 < move.t1 && driveFreeAt(act) > move.t0)
+			tr.acts.some((act) => act.t0 < move.t1 && actionFreeAt(act) > move.t0)
 		) {
 			break;
 		}
@@ -3839,7 +3847,7 @@ export const throughDrives = (tracks: ReadonlyMap<number, Track>): number => {
 				Math.hypot(e.to.x - rim.x, e.to.y - rim.y) > DRIVE_NEAR ||
 				cos < DRIVE_AT ||
 				// (Nothing of his on meanwhile that the run is laid round.)
-				tr.acts.some((a) => a.t0 < t1 && driveFreeAt(a) > m.t0)
+				tr.acts.some((a) => a.t0 < t1 && actionFreeAt(a) > m.t0)
 			) {
 				i = j;
 				continue;

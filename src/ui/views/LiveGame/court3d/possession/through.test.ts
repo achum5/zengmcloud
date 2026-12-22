@@ -2720,6 +2720,22 @@ describe("closing out through the shot", () => {
 		assert.closeTo(spotAt(d, 2000).y, 25, 1e-6);
 	});
 
+	test("a repeat closeout can use recovery only after touchdown", () => {
+		for (const flag of ["quiet", "flash"]) {
+			const prior = act(200, 1200, "contest", {
+				[flag]: true, jump: [0.1, 0.6, 1.4],
+			});
+			const d = defender(
+				[{ ...closeout(), t0: 1100, t1: 2000 }],
+				[prior, contest],
+			);
+			const tracks = new Map([[1, shooterAt(60, 20.3)], [2, d]]);
+			assert.strictEqual(throughContests(tracks, shot), 1);
+			assert.strictEqual(d.moves[0]!.t0, 800);
+			assert.closeTo(spotAt(d, 2000).y, 25, 1e-6);
+		}
+	});
+
 	test("closeouts use the free interval after the last planted action", () => {
 		for (const end of [700, 800, 850, 900]) {
 			const pins = [act(400, 650, "boxOut"), act(650, end, "boxOut")];
