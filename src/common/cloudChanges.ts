@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1720,
+		n: 1723,
 		date: "2026-12-22",
 		text: "The boards in 3D arenas look like a real arena's. The scorer's table, the ribbons, the scoreboard and the panels on the baskets show whole logos and names in bold display lettering, with nothing cut off at the ends. Each sponsor has its own lettering, and the table stays on sponsors and the home team during play instead of flashing DEFENSE.",
+	},
+	{
+		n: 1722,
+		date: "2026-12-22",
+		text: "3D players travel far less: a man catching it on the move gathers it in two steps, keeps his pivot foot down, puts his dribble down before the second step, and steps or hops into his shot the way NBA players do. In three whole games, moments that looked like a travel went from about 11% of the times a man had the ball to about 2%.",
+	},
+	{
+		n: 1721,
+		date: "2026-12-22",
+		text: "In 3D games, the flat heads you see while the 3D heads load no longer have a black line round them, and they're lit by the arena like the players' bodies.",
+	},
+	{
+		n: 1720,
+		date: "2026-12-22",
+		text: "The live scores at the top are small again: just both teams with their records, the score and the time left. Tap a game to watch it.",
 	},
 	{
 		n: 1719,
