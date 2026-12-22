@@ -16,9 +16,19 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1705,
+		n: 1707,
 		date: "2026-12-22",
 		text: "Players and coaches in 3D scenes show how they feel, in their faces and how they carry themselves: glad or beaten after a game by how close it was and what was riding on it, worked up in a tight fourth quarter, quiet on the flight home after a loss, and nervous, stunned or in tears on draft night. No two take it quite alike.",
+	},
+	{
+		n: 1706,
+		date: "2026-12-22",
+		text: "3D dribbling holds up from close by: a player's hand pushes the ball down, the ball falls and bounces back up as a real one does, and his hand meets it low and rides it up with his fingers on it, on every dribble, crossover, between the legs and behind the back. The ball no longer goes through his shoes, legs or shorts.",
+	},
+	{
+		n: 1705,
+		date: "2026-12-22",
+		text: "3D games on phones: getting a game ready takes about 150 MB less memory at its fullest, so the page is less likely to reload before tip-off, and the game is ready a little sooner. Every game looks exactly the same.",
 	},
 	{
 		n: 1704,

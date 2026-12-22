@@ -1,11 +1,10 @@
 import { assert, describe, test } from "vitest";
+import { DOWN, IN_HAND } from "./bounce.ts";
 import { footsteps, type StepIn } from "./possession/footsteps.ts";
 import { stepsPerSecond } from "./possession/gait.ts";
 import {
 	bodyOf,
 	bounceSpot,
-	DOWN,
-	dribbleDepth,
 	posed,
 	skeleton,
 	underPalm,
@@ -53,50 +52,44 @@ const slope = (a: { f: number; u: number }, b: { f: number; u: number }) =>
 const forearm = (arm: Limb) => slope(arm.mid, arm.end);
 
 describe("3D dribble: the hand on the ball, the other arm, his base", () => {
-	test("his hand stays on the ball as it pushes it down, and comes back up with it", () => {
+	test("his hand goes down with the ball, stays low for it, and rides it back up", () => {
+		const [off, on] = IN_HAND;
 		for (const anim of ["dribbleIdle", "dribbleWalk", "dribble"] as const) {
 			for (const way of WAYS) {
-				const top = underPalm(at(anim, 0.2, 0, way).armR);
-				// (The ball under his palm at the top, down to the floor.)
-				const fall = top.u - BALL;
-				// Going down, his palm is on it: where the ball is, the first of
-				// the way - not gone on down ahead of it, nor left up above it.
-				for (const ph of [0.03, 0.06, 0.09, 0.12]) {
-					const palm = underPalm(at(anim, 0.2, ph, way).armR);
-					const ball = fall * dribbleDepth(ph);
-					assert.closeTo(
-						top.u - palm.u,
-						ball,
-						0.06,
-						`${anim} ${JSON.stringify(way)} ${ph}: palm ${(top.u - palm.u).toFixed(2)} ft down, ball ${ball.toFixed(2)}`,
+				const tag = `${anim} ${JSON.stringify(way)}`;
+				const palm = (ph: number) => underPalm(at(anim, 0.2, ph, way).armR);
+				const top = palm(0);
+				// Pushed down, quicker all the way, till he lets it go: a push,
+				// not a pat - and never to the floor.
+				let last = top.u;
+				let was = 0;
+				for (let k = 1; k <= 5; k++) {
+					const u = palm((off * k) / 5).u;
+					assert.isAtLeast(last - u, was - 0.02, `${tag}: slowed at ${k}`);
+					was = last - u;
+					last = u;
+				}
+				assert.isAtLeast(top.u - last, 0.45, `${tag}: a push`);
+				assert.isAbove(last, BALL + 0.5, `${tag}: let go at the floor`);
+				// Let go, his hand stays down there for it till he has it again -
+				// not back up at the top waiting for it.
+				for (const ph of [off + 0.05, DOWN, on - 0.05, on]) {
+					assert.isAtLeast(
+						top.u - palm(ph).u,
+						0.75 * (top.u - last),
+						`${tag}: his hand back up at ${ph}`,
 					);
 				}
-				// Never under it: his palm no lower than the ball, all the way
-				// round.
-				let most = 0;
-				for (let ph = 0; ph < 1; ph += 0.02) {
-					const palm = underPalm(at(anim, 0.2, ph, way).armR);
-					const down = top.u - palm.u;
-					most = Math.max(most, down);
-					assert.isAtMost(
-						down,
-						fall * dribbleDepth(ph) + 0.06,
-						`${anim} ${JSON.stringify(way)} ${ph}: palm below the ball`,
-					);
+				// And up with it, slowing to the top.
+				last = palm(on).u;
+				was = Infinity;
+				for (let k = 1; k <= 5; k++) {
+					const u = palm(on + ((1 - on) * k) / 5).u;
+					assert.isAtMost(u - last, was + 0.02, `${tag}: quicker at ${k}`);
+					was = u - last;
+					last = u;
 				}
-				assert.isAtLeast(most, 0.45, `${anim}: a push, not a pat`);
-				// Let go, his hand stays down after it until it is on its way
-				// back up - not back up at the top waiting while it is still at
-				// the floor.
-				const low = underPalm(at(anim, 0.2, DOWN + 0.03, way).armR);
-				assert.isAtLeast(
-					top.u - low.u,
-					0.7 * most,
-					`${anim} ${JSON.stringify(way)}: his hand back up with the ball at the floor`,
-				);
-				// And it is there to take it at the top.
-				const late = underPalm(at(anim, 0.2, 0.97, way).armR);
-				assert.isAtMost(top.u - late.u, 0.08, `${anim}: late to it`);
+				assert.closeTo(last, top.u, 1e-6, `${tag}: short of the top`);
 			}
 		}
 	});
