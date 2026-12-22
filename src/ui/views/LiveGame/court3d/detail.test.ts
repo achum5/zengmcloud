@@ -1,4 +1,4 @@
-import { afterEach, assert, beforeEach, describe, test } from "vitest";
+import { afterEach, assert, beforeEach, describe, test, vi } from "vitest";
 import {
 	CALM_MS,
 	clipLean,
@@ -374,6 +374,42 @@ describe("3D: step of detail", () => {
 			assert.strictEqual(detailAt().at, 3);
 			done2();
 		});
+	});
+
+	test("short of memory at the lean step itself, the game alone: no step up this game - not for its start's shortage", () => {
+		vi.useFakeTimers({ toFake: ["performance"] });
+		try {
+			const short = () => {
+				for (let at = 0; at < 1000; at += 150) {
+					memoryTest.full(at);
+				}
+				memoryTest.reset();
+			};
+			detailTest.phone(true);
+			const done = detailFromBottom();
+			// (As it starts: what the start takes, not the step.)
+			vi.advanceTimersByTime(3000);
+			short();
+			vi.advanceTimersByTime(CALM_MS);
+			assert.isTrue(detailFrame(performance.now(), true));
+			assert.strictEqual(detailAt().at, 1);
+			done();
+			// (Ben's iPhone 15, 2026-12-22: short 14 s after the last of its
+			// building, up a step 21 s on, short again in two.)
+			const done2 = detailFromBottom();
+			vi.advanceTimersByTime(14_000);
+			short();
+			climb(performance.now() + CALM_MS, 3);
+			assert.strictEqual(detailAt().at, 0);
+			done2();
+			// The next game proves it again.
+			const done3 = detailFromBottom();
+			climb(performance.now(), 3);
+			assert.strictEqual(detailAt().at, 3);
+			done3();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	test("a game's court gone: back at the step a game begins on, before the next game's is made", () => {

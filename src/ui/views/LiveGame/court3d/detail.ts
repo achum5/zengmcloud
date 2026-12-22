@@ -65,7 +65,8 @@ import { logLine } from "./runLog.ts";
 // game begins at the lean step on every phone; a step up only on room read
 // then (above, and the page's budget - see held.ts pageRoom); short of
 // memory at a step with nothing built beside it, back to the lean step and
-// no higher than the step below it for the rest of that game. The next
+// no higher than the step below it for the rest of that game (short at the
+// lean step itself, no step up at all - see ALONE_MS). The next
 // game begins lean again with all of it to prove again. (Short with a game
 // being built beside the page: the builder's, not the step's.) And the
 // card's top the same: found in a game, for that game.
@@ -248,18 +249,26 @@ const forgetKept = () => {
 		// (No storage: nothing kept.)
 	}
 };
-// A STEP FOUND TOO MUCH FOR THE MEMORY IN THIS GAME (`at`): no higher for
-// the rest of it. A phone's only, and never the lean step (nothing under
-// it).
+// A STEP FOUND TOO MUCH FOR THE MEMORY IN THIS GAME (`at`): no higher than
+// the one below it for the rest of it - or than the lean step, if it was
+// that one (nothing under it). A phone's only.
 const memTooMuch = (l: Ladder, at: number, why: string) => {
-	if (at <= 0 || !l.needs || l.memTop < at) {
+	const top = Math.max(0, at - 1);
+	if (!l.needs || l.memTop <= top) {
 		return;
 	}
-	l.memTop = at - 1;
+	l.memTop = top;
 	logLine(
-		`detail step ${at + 1} of ${l.steps.length} too much for the memory this game (${why}): no higher than step ${at} till it ends`,
+		`detail step ${at + 1} of ${l.steps.length} too much for the memory this game (${why}): no higher than step ${top + 1} till it ends`,
 	);
 };
+// SHORT AT THE LEAN STEP ITSELF, nothing built beside the game and its start
+// long over: the game alone, as plain as it gets, is all the phone has room
+// for. A step up from there 21 s later, calm by then, was a second's freeze
+// making its pictures, the browser short again within two seconds, and all
+// of them thrown away (Ben's iPhone 15, 2026-12-22). (The game's own start,
+// or a builder only just gone: those were what it was short for.)
+const ALONE_MS = 10_000;
 
 let ladder: Ladder | undefined;
 let listening = false;
@@ -422,7 +431,12 @@ const stepDown = (why = "the browser short of memory", bottom = true) => {
 	l.shortAt = now;
 	// (The browser short at a step with no game being built beside it, a
 	// game up: the step too much for this game - see above.)
-	if (bottom && gamesUp > 0 && !buildingNow()) {
+	if (
+		bottom &&
+		gamesUp > 0 &&
+		!buildingNow() &&
+		(l.at > 0 || now - Math.max(l.stagedAt, l.changedAt) >= ALONE_MS)
+	) {
 		memTooMuch(l, l.at, "the browser short of memory there");
 	}
 	// (A computer's lean step a clip's alone.)

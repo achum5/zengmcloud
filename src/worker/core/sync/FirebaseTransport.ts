@@ -2274,75 +2274,6 @@ export class FirebaseTransport implements SyncTransport {
 		);
 	}
 
-	// Write version N's payload chunks. Chunk 0 carries the chunkCount, so the
-	// payload is self-describing - a reader needs nothing but the version.
-	//
-	// Runs as ONE transaction that also READS the version pointer: if the slot
-	// is already committed (pointer >= N), the write aborts with "v2-slot-taken"
-	// instead of overwriting a version's payload after the room accepted it.
-	// Without this, a device publishing from a stale pointer read could replace
-	// an already-committed version's content with a DIFFERENT changeset - the
-	// committed chain would then replay the wrong records onto every device.
-	// Reading the pointer in the transaction also makes the write serializable
-	// against commits: a commit landing mid-write forces a re-run, which then
-	// sees the taken slot and aborts.
-	async publishV2Delta(
-		meta: { version: number; authorId: string; action: string; at: number },
-		serialized: string,
-	): Promise<number> {
-		const chunks: string[] = [];
-		for (let i = 0; i < serialized.length; i += LIVE_BROADCAST_CHUNK_BYTES) {
-			chunks.push(serialized.slice(i, i + LIVE_BROADCAST_CHUNK_BYTES));
-		}
-		if (chunks.length === 0) {
-			chunks.push("");
-		}
-		await runTransaction(this.db, async (tx) => {
-			const stateSnap = await tx.get(
-				doc(this.db, "leagues", this.code, "control", V2_STATE_DOC_ID),
-			);
-			const currentVersion = stateSnap.data()?.version;
-			if (
-				typeof currentVersion === "number" &&
-				currentVersion >= meta.version
-			) {
-				throw new Error("v2-slot-taken");
-			}
-			for (let i = 0; i < chunks.length; i++) {
-				tx.set(
-					doc(
-						this.db,
-						"leagues",
-						this.code,
-						"control",
-						v2DeltaDocId(meta.version, i),
-					),
-					{
-						holderId: this.clientId,
-						version: meta.version,
-						index: i,
-						chunkCount: chunks.length,
-						data: chunks[i],
-						authorId: meta.authorId,
-						action: meta.action,
-						at: meta.at,
-						updatedAt: serverTimestamp(),
-						// Age out like v1's changes do. These used to be pruned when a
-						// checkpoint superseded them; nothing builds checkpoints any
-						// more, so without a TTL they would accumulate forever. Safe to
-						// stamp on delta chunks alone: a Firestore TTL policy only
-						// touches documents that HAVE the field, so the state pointer,
-						// the live broadcast and the chat sitting in this same
-						// collection are untouched.
-						ttlAt: Timestamp.fromMillis(ttlAtMsFor(Date.now())),
-					},
-				);
-			}
-		});
-		this.markContact();
-		return chunks.length;
-	}
-
 	// THE compare-and-set. True: the pointer moved expectedVersion -> next.
 	// False: someone else moved it first; the caller catches up and never
 	// overwrites. Checkpoint fields are preserved untouched.
@@ -2434,21 +2365,16 @@ export class FirebaseTransport implements SyncTransport {
 		}
 	}
 
-	// Write the payload AND move the pointer in ONE transaction. Every ordinary
-	// edit - a note, a roster move, a trade - is small enough to take this path,
-	// and it halves the round trips: publishing used to be two transactions back
-	// to back, which on a phone is most of a second per change. Filing a whole
-	// season of team recaps was thirty of those in a row.
+	// Write version N's payload AND move the pointer to it, in ONE transaction.
+	// Chunk 0 carries the chunkCount, so the payload is self-describing - a
+	// reader needs nothing but the version.
 	//
-	// Only for a payload that fits in a single chunk. A bigger one has to write
-	// its chunks first (publishV2Delta) so the pointer never points at a payload
-	// that isn't fully there.
-	//
-	// It also retires the ownership check the split needed. That check existed
-	// because two devices racing for the same slot could both write chunks, and
-	// the loser's could land on top of the winner's between its write and its
-	// commit. There is no "between" here: a transaction either writes both docs
-	// or neither, so the winner's payload and pointer are inseparable.
+	// All of it is in the room or none is, whatever its size: the pointer never
+	// points at a payload that isn't fully there, a slot the room has already
+	// filled is never overwritten (the pointer is read in the transaction), and
+	// two devices racing for one can't mix their chunks. A payload of several
+	// chunks used to go up on its own and the pointer after it, two round trips
+	// more for every part of a sim day.
 	async publishAndCommitV2Version(
 		next: {
 			version: number;
@@ -2461,8 +2387,12 @@ export class FirebaseTransport implements SyncTransport {
 		serialized: string,
 		expectedVersion: number,
 	): Promise<boolean> {
-		if (serialized.length > LIVE_BROADCAST_CHUNK_BYTES) {
-			throw new Error("v2-payload-not-single-chunk");
+		const chunks: string[] = [];
+		for (let i = 0; i < serialized.length; i += LIVE_BROADCAST_CHUNK_BYTES) {
+			chunks.push(serialized.slice(i, i + LIVE_BROADCAST_CHUNK_BYTES));
+		}
+		if (chunks.length === 0) {
+			chunks.push("");
 		}
 		const ref = doc(this.db, "leagues", this.code, "control", V2_STATE_DOC_ID);
 		try {
@@ -2474,27 +2404,36 @@ export class FirebaseTransport implements SyncTransport {
 				if (currentVersion !== expectedVersion) {
 					throw new Error("cas-conflict");
 				}
-				tx.set(
-					doc(
-						this.db,
-						"leagues",
-						this.code,
-						"control",
-						v2DeltaDocId(next.version, 0),
-					),
-					{
-						holderId: this.clientId,
-						version: next.version,
-						index: 0,
-						chunkCount: 1,
-						data: serialized,
-						authorId: next.authorId,
-						action: next.action,
-						at: next.at,
-						updatedAt: serverTimestamp(),
-						ttlAt: Timestamp.fromMillis(ttlAtMsFor(Date.now())),
-					},
-				);
+				for (const [i, data] of chunks.entries()) {
+					tx.set(
+						doc(
+							this.db,
+							"leagues",
+							this.code,
+							"control",
+							v2DeltaDocId(next.version, i),
+						),
+						{
+							holderId: this.clientId,
+							version: next.version,
+							index: i,
+							chunkCount: chunks.length,
+							data,
+							authorId: next.authorId,
+							action: next.action,
+							at: next.at,
+							updatedAt: serverTimestamp(),
+							// Age out like v1's changes do. These used to be pruned when a
+							// checkpoint superseded them; nothing builds checkpoints any
+							// more, so without a TTL they would accumulate forever. Safe to
+							// stamp on delta chunks alone: a Firestore TTL policy only
+							// touches documents that HAVE the field, so the state pointer,
+							// the live broadcast and the chat sitting in this same
+							// collection are untouched.
+							ttlAt: Timestamp.fromMillis(ttlAtMsFor(Date.now())),
+						},
+					);
+				}
 				tx.set(ref, {
 					holderId: this.clientId,
 					version: next.version,

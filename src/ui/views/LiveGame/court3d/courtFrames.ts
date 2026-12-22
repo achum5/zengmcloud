@@ -156,6 +156,7 @@ import {
 } from "./cameraView.ts";
 import {
 	carryFaces,
+	fromCut,
 	nextStepAhead,
 	offenseAt,
 	shownAt,
@@ -1464,18 +1465,22 @@ export const runCourtFrames = (f: CourtFeed): (() => void) => {
 		}
 		// (For the frame rate meter: the game stepped on.)
 		const stepMs = performance.now() - began;
-		if (heard.scorer) {
-			say({
-				k: "sound",
-				score: heard.scorer.frame(
+		const { scorer } = heard;
+		if (scorer) {
+			const heardNow = () =>
+				scorer.frame(
 					tl,
 					// (A scene of its own keeps its own clock.)
 					(staging && p.authored?.clock?.(s.t)) || s.t,
 					rate,
 					!pc.paused && !s.replay && (!reel || live),
 					soundCam,
-				),
-			});
+				);
+			// (Just cut to: his feet as his dribble comes down asked for as
+			// the frame about to be worked out has them - see fromCut.)
+			const cutNow =
+				s.cutLeft > 0 || s.t < s.evalAt || s.t > s.evalAt + CUT_JUMP;
+			say({ k: "sound", score: cutNow ? fromCut(heardNow) : heardNow() });
 		}
 		if (!staging && tl.clips && pc.cuts) {
 			const k = tl.clips.findLastIndex((c) => c <= s.t);

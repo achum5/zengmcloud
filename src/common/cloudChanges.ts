@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1788,
+		date: "2026-12-22",
+		text: "3D games now open in the TV camera, framed like a real game broadcast. The old view is still there: gear, Camera, Spot, Broadcast. A camera you picked yourself stays as you had it.",
+	},
+	{
+		n: 1787,
+		date: "2026-12-22",
+		text: "3D games no longer freeze for 2 to 3 seconds at the opening tip on phones with sound on. The same freeze could come back later in a game that was still being built, and that's gone too. A phone that runs low on memory during a game also stays on simpler graphics for the rest of it, instead of trying finer ones again and stuttering.",
+	},
+	{
+		n: 1786,
+		date: "2026-12-22",
+		text: "A simmed day reaches everybody much sooner. The scores, stats and standings now go up to the cloud first, all together, and the saved replays follow right behind them.",
+	},
+	{
 		n: 1785,
 		date: "2026-12-22",
 		text: "The floor in 3D games is crisp now. The court's lines, logos and lettering used to come out blurry and broken up when the camera looked across the floor. They now stay sharp and solid from every camera, on phones and computers. From the TV camera, the near sideline no longer runs across the fans and chairs in front of it.",
