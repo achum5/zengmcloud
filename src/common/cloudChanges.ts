@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1680,
+		n: 1681,
 		date: "2026-12-22",
 		text: "The city flyovers at the start of 3D games now match when the game is played. The sunset glows where the sun went down, trees turn red and gold in the fall and are bare in winter where it gets cold, snow stays on the ground for days and shows up at night, and offices empty out as it gets late. Leagues without the Real Calendar get the right time of year too.",
+	},
+	{
+		n: 1680,
+		date: "2026-12-22",
+		text: "Defenses in 3D games now guard ball screens their own team's way, taken from tracking of the 30 NBA teams of 2015-16. Some nearly always drop the big man back to protect the rim, others switch, trap the ball or step out on the handler, and both defenders in the play stick to the same plan.",
 	},
 	{
 		n: 1679,
@@ -93,7 +98,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1665,
 		date: "2026-12-22",
-		text: "3D games take less of a phone's memory, while they are being built and the longer they go on.",
+		text: "3D games take less of a phone's memory while you watch, and the longer they go on.",
 	},
 	{
 		n: 1664,
@@ -148,7 +153,7 @@ export const CLOUD_CHANGES: CloudChange[] = [
 	{
 		n: 1654,
 		date: "2026-12-21",
-		text: "The game takes a good deal less memory on iPhones and iPads, on every page and most of all while a 3D game is being built.",
+		text: "The game takes less memory on iPhones and iPads, on every page.",
 	},
 	{
 		n: 1653,
