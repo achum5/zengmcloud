@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1857,
+		date: "2026-12-22",
+		text: "College tournaments are played on their real floors in 3D. Early-season events like the Maui Invitational, Players Era, Battle 4 Atlantis and Paradise Jam have the event's own court, 22 more conferences have the one from their 2026 tournament, and the NCAA Tournament has a floor for every site from 2027 on. It's in the real Team Info file: new leagues have it, and existing ones get it with Apply Team Info in League Settings.",
+	},
+	{
 		n: 1856,
 		date: "2026-12-22",
 		text: "3D bodies move like real ones: backs bend and round instead of staying stiff as a board, shoulders rise and reach with the arms, and chests and waists are as deep as a real athlete's.",
