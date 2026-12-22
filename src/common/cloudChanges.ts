@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1776,
+		date: "2026-12-22",
+		text: "Today's Daily Schedule is laid out like past days. Top stories cover the games already played and the big ones still to come, then the games are grouped as live, coming up and final, two across on a computer. Every finished game has a Story button that opens the Nightly Recap at that game, so you no longer wait for the whole night to end. It works for college too.",
+	},
+	{
 		n: 1775,
 		date: "2026-12-22",
 		text: "New page: Live Games, in the League menu and at the front of the live scores up top. One picture jumps by itself to the best game on right now (close finishes, comebacks, big nights), with every other live game listed beside it. Tap a game to stay on it. On a phone, a game starts on the 2D court and goes to 3D once it's built.",

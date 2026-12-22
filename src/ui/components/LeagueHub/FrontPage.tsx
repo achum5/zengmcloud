@@ -29,7 +29,10 @@ import { PlayerPicture } from "../PlayerPicture.tsx";
 import { SafeHtml } from "../SafeHtml.tsx";
 import { bannerColors, useAllTeamColors } from "../TeamBanner.tsx";
 import { RailCard } from "./HubRail.tsx";
-import { Logo } from "./GameCard.tsx";
+import { Logo, RankTag } from "./GameCard.tsx";
+import { NationalTag } from "../NationalTag.tsx";
+import { formatTip } from "../../../common/tipTimes.ts";
+import type { HubPreview } from "../../../worker/util/gamePreviews.ts";
 import { useHubTeam } from "./hubTeams.ts";
 
 // THE NIGHT AS A FRONT PAGE, the whole league's (Alex): under the night's
@@ -352,6 +355,80 @@ const StoryTile = ({ season, story }: { season: number; story: HubStory }) => {
 	);
 };
 
+// A game still to come, told the same way: each side's record and when it
+// tips, what there is to it, and the man it's about with his averages. A tap
+// goes to its card among the night's games.
+const PreviewTile = ({
+	preview,
+	season,
+}: {
+	preview: HubPreview;
+	season: number;
+}) => {
+	const teamOf = useHubTeam();
+	const colorsOf = useColorsOf();
+	const { home, away, man: p, tip, national } = preview;
+	const picTid = p?.tid ?? home.tid;
+	const picTeam = teamOf(picTid);
+	const side = (t: HubPreview["home"]) => {
+		const team = teamOf(t.tid);
+		return (
+			<span className="fp-score-side">
+				<Logo url={team?.imgURLSmall ?? team?.imgURL} size={16} />
+				<span>
+					<RankTag rank={t.rank} />
+					{team?.abbrev}
+				</span>
+				<span>{t.record}</span>
+			</span>
+		);
+	};
+	return (
+		<div className="fp-story">
+			<div className="fp-story-pic" style={teamVars(colorsOf(picTid))}>
+				{p ? (
+					<>
+						<PicLogo url={picTeam?.imgURL} />
+						<Picture pid={p.pid} season={season} tid={p.tid} />
+					</>
+				) : (
+					<Logo url={picTeam?.imgURL} size={40} />
+				)}
+			</div>
+			<div className="fp-story-text">
+				<div className="fp-story-score">
+					{side(away)}
+					{side(home)}
+					{tip !== undefined ? (
+						<span className="fp-story-tip">{formatTip(tip)}</span>
+					) : null}
+					{national ? <NationalTag tag={national} /> : null}
+				</div>
+				<button
+					type="button"
+					className="fp-story-head fp-stretch"
+					onClick={() => {
+						document
+							.getElementById(gameCardId(preview.gid))
+							?.scrollIntoView({ behavior: "smooth", block: "center" });
+					}}
+				>
+					{preview.headline}
+				</button>
+				{p && p.pts > 0 ? (
+					<div className="fp-story-sub">
+						{lastName(p.name)} {p.pts.toFixed(1)} PTS, {p.reb.toFixed(1)} REB,{" "}
+						{p.ast.toFixed(1)} AST
+					</div>
+				) : null}
+			</div>
+		</div>
+	);
+};
+
+// (Its card on the page: see PreviewTile.)
+export const gameCardId = (gid: number) => `hub-game-${gid}`;
+
 export const StoryTiles = ({
 	season,
 	stories,
@@ -366,6 +443,44 @@ export const StoryTiles = ({
 			))}
 		</section>
 	) : null;
+
+// TONIGHT'S STORIES: the user's own game first if it's still to come, then
+// the top stories of what's been played, then the best of what's left.
+const TONIGHT_TILES = 6;
+export const TonightTiles = ({
+	previews,
+	season,
+	stories,
+}: {
+	previews: HubPreview[];
+	season: number;
+	stories: HubStory[];
+}) => {
+	const own = previews.filter((p) => p.own);
+	const rest = previews.filter((p) => !p.own);
+	// (Half for each, or what the other leaves.)
+	const room = TONIGHT_TILES - own.length;
+	const told = stories.slice(
+		0,
+		Math.max(Math.ceil(room / 2), room - rest.length),
+	);
+	const left = rest.slice(0, room - told.length);
+	if (own.length + told.length + left.length === 0) {
+		return null;
+	}
+	const tile = (p: HubPreview) => (
+		<PreviewTile key={p.gid} preview={p} season={season} />
+	);
+	return (
+		<section className="fp-stories fp-tonight">
+			{own.map(tile)}
+			{told.map((s) => (
+				<StoryTile key={s.gid} season={season} story={s} />
+			))}
+			{left.map(tile)}
+		</section>
+	);
+};
 
 // The night's whole recap, the article, a tap away.
 export const WholeNight = ({ children }: { children: ReactNode }) => {
