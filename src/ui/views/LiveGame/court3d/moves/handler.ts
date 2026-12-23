@@ -23,6 +23,7 @@
 //
 // (The ball in his right hand, all of it. In his left, the other way round.)
 
+import { sameEverywhere } from "../sameMath.ts";
 import { HANDLERS } from "./handlerFilm.ts";
 
 // What they say of him, in this order: his trunk, his hips' line and height
@@ -74,7 +75,7 @@ const FEET_FROM = 3;
 const FEET_ALL = 7;
 // (A beat a third quicker or slower than his own counts as much as each of
 // those.)
-const BEAT_ALIKE = Math.log(4 / 3);
+const BEAT_ALIKE = sameEverywhere(() => Math.log(4 / 3));
 // (Which of those near enough is his pick, not always the nearest: see
 // pieces.ts.)
 const PICK = 0.1;

@@ -653,6 +653,18 @@ WHEEL = SPEC.get("ROOF_WHEEL")
 # height, how thick, [(x, y), ...]) a round one all the way round, up between
 # the trusses' chords.)
 TIMBER = SPEC.get("TIMBER")
+# (GRID, ROOF "grid" - the Reilly Center's: a flat steel roof, trusses both ways
+# across it in squares. `x`, `y`: how far either way from center court those
+# across the court and those along it are, `out` how far out they and the deck
+# go; `foot`, `top`: how high their lower and upper chords' middles are,
+# `chord`, `web` how wide and deep; between each two that cross them a post in
+# the middle, a diagonal up to it from either side (dark: `webMat`); the deck at
+# ROOF_Z on purlins along the court, `purlins` (how far apart, how wide, how
+# deep). `lamps` (at `lampZ`) and `cases` as TIMBER's; `ducts`: square ones,
+# [((x, y), (x, y), z, w, h), ...] from the middle of the floor, both sides of
+# it alike; `lit`: areas of light under its edges, over the rows under a lower
+# ceiling there, [(x, y, z, w, d), ...], both sides alike.)
+GRID = SPEC.get("GRID")
 
 
 def wheel_z(x, y, part="deck"):
@@ -818,7 +830,7 @@ MATS = {
     "stepLight": mat_emit("stepLight", (1.0, 0.78, 0.5, 1), float(os.environ.get("STEP", "1.0"))),
     "tunnelLight": mat_emit("tunnelLight", (1.0, 0.8, 0.6, 1), float(os.environ.get("TUNNEL", "0.6"))),
     "concourse": mat_emit("concourse", (1.0, 0.8, 0.58, 1), float(os.environ.get("CONCOURSE", "0.35"))),
-    "tunnelWall": mat_diffuse("tunnelWall", hexrgb(os.environ.get("TWALL", "#24221f"))),
+    "tunnelWall": mat_diffuse("tunnelWall", hexrgb(os.environ.get("TWALL", SPEC.get("TUNNEL_WALL", "#24221f")))),
     "roof": mat_diffuse("roof", hexrgb("#141519")),
     "steel": mat_diffuse("steel", hexrgb(SPEC.get("STEEL", "#3e4148"))),
     "fixture": mat_emit("fixture", (1.0, 0.97, 0.92, 1), 60.0),
@@ -3006,6 +3018,21 @@ def hang_lamps(top, mat):
             LIGHTS.append((x, y, z))
 
 
+def hang_cases(cases, mat, top):
+    # Speakers in their cases, hung from `top` there, alike all round.
+    for x, y, z, way_, w, hh, d in cases:
+        t = math.radians(way_)
+        ax = (math.cos(t), math.sin(t), 0)
+        for sx in {1, -1} if x else {1}:
+            for sy in {1, -1} if y else {1}:
+                f = (ax[0] * sx, ax[1] * sy, 0)
+                c = (CX + sx * x, CY + sy * y, z)
+                box(mat, c, (f, (-f[1], f[0], 0), (0, 0, 1)), (d / 2, w / 2, hh / 2))
+                m = (c[0] + f[0] * (d / 2 + 0.02), c[1] + f[1] * (d / 2 + 0.02))
+                face("black", [(m[0] - f[1] * u, m[1] + f[0] * u, z + v) for u, v in ((-w * 0.42, -hh * 0.42), (w * 0.42, -hh * 0.42), (w * 0.42, hh * 0.42), (-w * 0.42, hh * 0.42))], f)
+                pipe("steel", (c[0], c[1], z + hh / 2), (c[0], c[1], top(c[0], c[1])), 0.06, 4)
+
+
 def timber_out(x, y):
     # How far out from the square, along the trusses either side, (x, y) is
     # (TIMBER).
@@ -3128,18 +3155,7 @@ def build_timber():
                 k = 0.42 * r / math.dist(a, b)
                 (ax, ay), (bx, by) = ((p[0] + (p[0] - q[0]) * k, p[1] + (p[1] - q[1]) * k) for p, q in ((a, b), (b, a)))
                 pipe("pilaster", (CX + ax, CY + ay, z), (CX + bx, CY + by, z), r, 8, step=pan)
-    # The speakers in their cases.
-    for x, y, z, way_, w, hh, d in T.get("cases", ()):
-        t = math.radians(way_)
-        ax = (math.cos(t), math.sin(t), 0)
-        for sx in {1, -1} if x else {1}:
-            for sy in {1, -1} if y else {1}:
-                f = (ax[0] * sx, ax[1] * sy, 0)
-                c = (CX + sx * x, CY + sy * y, z)
-                box("pilaster", c, (f, (-f[1], f[0], 0), (0, 0, 1)), (d / 2, w / 2, hh / 2))
-                m = (c[0] + f[0] * (d / 2 + 0.02), c[1] + f[1] * (d / 2 + 0.02))
-                face("black", [(m[0] - f[1] * u, m[1] + f[0] * u, z + v) for u, v in ((-w * 0.42, -hh * 0.42), (w * 0.42, -hh * 0.42), (w * 0.42, hh * 0.42), (-w * 0.42, hh * 0.42))], f)
-                pipe("steel", (c[0], c[1], z + hh / 2), (c[0], c[1], timber_z(c[0], c[1])), 0.06, 4)
+    hang_cases(T.get("cases", ()), "pilaster", timber_z)
     # The lamps.
     for x, y in T["lamps"]:
         for sx in {1, -1} if x else {1}:
@@ -3147,6 +3163,70 @@ def build_timber():
                 PENDANTS.append((CX + sx * x, CY + sy * y, T["lampZ"]))
     hang_lamps(timber_z, "steel")
     print("timber: trusses", len(arms), "lamps", len(PENDANTS))
+
+
+def build_grid():
+    T, W = GRID, GRID.get("webMat", "black")
+    (hx, hy), foot, top = T["out"], T["foot"], T["top"]
+    (cw, ch), (ww, wh) = T["chord"], T["web"]
+    both = lambda vs: sorted({s_ * v for v in vs for s_ in (-1, 1)})
+    xs, ys = both(T["x"]), both(T["y"])
+    # The deck, in squares; the purlins under it.
+    gx = CX + np.linspace(-hx, hx, int(math.ceil(2 * hx / 16.0)) + 1)
+    gy = CY + np.linspace(-hy, hy, int(math.ceil(2 * hy / 16.0)) + 1)
+    for x0, x1 in zip(gx, gx[1:]):
+        for y0, y1 in zip(gy, gy[1:]):
+            face(SPEC.get("ROOF_MAT", "ceiling"), [(x0, y0, ZROOF), (x1, y0, ZROOF), (x1, y1, ZROOF), (x0, y1, ZROOF)], (0, 0, -1))
+    every, pw, ph = T["purlins"]
+    n = int(2 * hy / every)
+    for i in range(1, n):
+        y = CY - hy + 2 * hy * i / n
+        beam("steel", (CX - hx, y, ZROOF - ph / 2), (CX + hx, y, ZROOF - ph / 2), pw, ph, step=31.0)
+    # The trusses. (A web is cut off level at the chords' faces: with its ends
+    # inside them, where it is dark, all of it was.)
+    def web(a, b, w=ww, h=wh):
+        if a[2] > b[2]:
+            a, b = b, a
+        a, b = Vector(a), Vector(b)
+        ax = (b - a).normalized()
+        s = ax.cross(Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))).normalized() * (w / 2)
+        t = s.cross(ax).normalized() * (h / 2)
+        z0, z1 = a.z + ch / 2 + 0.02, b.z - ch / 2 - 0.02
+        c = [-s - t, s - t, s + t, t - s]
+        lo = [a + o + ax * ((z0 - a.z - o.z) / ax.z) for o in c]
+        hi = [b + o + ax * ((z1 - b.z - o.z) / ax.z) for o in c]
+        for i in range(4):
+            k = (i + 1) % 4
+            face(W, [lo[i], lo[k], hi[k], hi[i]], c[i] + c[k])
+
+    for rows_, crossing, end, at_ in ((ys, xs, hx, lambda v, s, z: (CX + s, CY + v, z)), (xs, ys, hy, lambda v, s, z: (CX + v, CY + s, z))):
+        for v in rows_:
+            # (Along the court over the ones across it, a hair, or the two
+            # chords' undersides are one plane.)
+            up = 0.06 if rows_ is ys else 0.0
+            for z in (foot + up, top + up):
+                beam("steel", at_(v, -end, z), at_(v, end, z), cw, ch, step=31.0)
+            stops = [-end, *crossing, end]
+            for a, b in zip(stops, stops[1:]):
+                m = (a + b) / 2
+                if b - a > 20.0:
+                    web(at_(v, m, foot), at_(v, m, top))
+                    web(at_(v, a, foot), at_(v, m, top))
+                    web(at_(v, b, foot), at_(v, m, top))
+                else:
+                    web(*((at_(v, a, top), at_(v, b, foot)) if a == -end else (at_(v, a, foot), at_(v, b, top))))
+            if rows_ is xs:
+                for s in crossing:
+                    web(at_(v, s, foot), at_(v, s, top), ww * 1.4, wh * 1.2)
+    for (xa, ya), (xb, yb), z, w, h in T.get("ducts", ()):
+        for s in (-1, 1):
+            beam("column", (CX + xa, CY + s * ya, z), (CX + xb, CY + s * yb, z), w, h, step=16.0)
+    flat = lambda x, y: ZROOF
+    hang_cases(T.get("cases", ()), "black", flat)
+    for x, y in T["lamps"]:
+        PENDANTS.extend((CX + sx * x, CY + sy * y, T["lampZ"]) for sx in (1, -1) for sy in (1, -1))
+    hang_lamps(flat, "steel")
+    print("grid: lamps", len(PENDANTS))
 
 
 if DOME:
@@ -3307,6 +3387,10 @@ elif ROOF == "timber":
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     build_timber()
     hang_banners(lambda x, y: TIMBER["foot"])
+elif ROOF == "grid":
+    TRUSS_X, CW_LEGS, LIGHTS = [], [], []
+    build_grid()
+    hang_banners(lambda x, y: GRID["foot"])
 elif ROOF == "frames":
     # The deck: the ceiling's boards (ROOF_MAT), in squares.
     RG = 20.0
@@ -3373,6 +3457,11 @@ elif ROOF == "closed":
     # one [(x, y), ...], alike in every quarter; "lamps": round floodlights
     # just under it that light the court, as wells. Two heights at the same
     # distance across: a step, an upright face of "step" between them.
+    #   And a hall's whose ceiling is its bare concrete (the Smith Center's):
+    # "stems": the ribs across the building under it, {"every", "w", "deep"};
+    # "ducts": round ones [(radius, z, [(x, y), ...]), ...] from the middle of
+    # the floor; "pendants": lamps hung from it, (z, [(x, y), ...]), alike in
+    # every quarter.
     TRUSS_X, CW_LEGS, LIGHTS = [], [], []
     CL = SPEC["CLOSED"]
     closed_z = lambda y: float(np.interp(abs(y), *zip(*CL["across"])))
@@ -3429,6 +3518,27 @@ elif ROOF == "closed":
             for sy in (-1, 1):
                 z = closed_z(y) - 0.04
                 face("suiteLight", [(CX + sx * x + 0.6 * i, CY + sy * y + 0.6 * j, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))], (0, 0, -1))
+    if CL.get("stems"):
+        st = CL["stems"]
+        n = int(_tx / st["every"])
+        for k in range(-n, n + 1):
+            x = CX + k * st["every"]
+            for ya, yb in zip(_ys, _ys[1:]):
+                for sd in (-1, 1):
+                    a, b = ((CY + sd * y, closed_z(y)) for y in (ya, yb))
+                    for o in (-st["w"] / 2, st["w"] / 2):
+                        face("ceiling", [(x + o, a[0], a[1]), (x + o, b[0], b[1]), (x + o, b[0], b[1] - st["deep"]), (x + o, a[0], a[1] - st["deep"])], (o, 0, 0))
+                    face("ceiling", [(x + i * st["w"] / 2, p[0], p[1] - st["deep"]) for p, i in ((a, -1), (a, 1), (b, 1), (b, -1))], (0, 0, -1))
+    for r, z, pts in CL.get("ducts", ()):
+        for a, b in zip(pts, pts[1:]):
+            # (On a little past each bend, or it gapes there.)
+            t = 0.42 * r / math.dist(a, b)
+            ends_ = ((p[0] + (p[0] - q[0]) * (t if p not in (pts[0], pts[-1]) else 0.0), p[1] + (p[1] - q[1]) * (t if p not in (pts[0], pts[-1]) else 0.0)) for p, q in ((a, b), (b, a)))
+            pipe("pilaster", *((CX + x, CY + y, z) for x, y in ends_), r, 10, step=24.0)
+    if CL.get("pendants"):
+        z, at = CL["pendants"]
+        PENDANTS += sorted({(CX + sx * x, CY + sy * y, z) for x, y in at for sx in (-1, 1) for sy in (-1, 1)})
+        hang_lamps(lambda x, y: closed_z(y - CY), "steel")
     # The banners' pipe, under the ceiling (or before its end walls).
     if BANNERS_END:
         hang_banners(lambda x, y: closed_z(y - CY))
@@ -4385,11 +4495,14 @@ if SPEC.get("LIGHT_STEPS"):
 
 # ---- Build it ----
 def split_near(a):
-    """The faces past the near sideline's stands' front, and the rest."""
+    """The faces past the near sideline's stands' front, and the rest. (A
+    grid's flat end walls are in no camera's way: seen from over the near side
+    too.)"""
     far, near = Acc(), Acc()
     for f in a.f:
-        cy = sum(a.v[i][1] for i in f) / len(f)
-        (near if cy > Y1 + 0.5 else far).poly([a.v[i] for i in f], [a.uv[i] for i in f])
+        cx, cy = (sum(a.v[i][k] for i in f) / len(f) for k in range(2))
+        end = GRID and abs(cx - CX) > GRID["out"][0] - 0.5
+        (near if cy > Y1 + 0.5 and not end else far).poly([a.v[i] for i in f], [a.uv[i] for i in f])
     return far, near
 
 
@@ -4535,12 +4648,17 @@ for (cx, cy, sx, sy) in [
         cx, cy = CX + (cx - CX) * 0.68, CY + (cy - CY) * 0.68
         add_area("houseUp", (cx, cy, closed_z(cy - CY) - 1.0), (sx * 0.7, sy * 0.7), 160000 * HOUSE * CL.get("houseUp", 0.2))
         continue
+    if GRID:
+        break  # (Its own: GRID "lit".)
     if DOME:
         # (Under the fabric, over the upper deck.)
         cx, cy = DOME_C[0] + (cx - DOME_C[0]) * 0.72, DOME_C[1] + (cy - DOME_C[1]) * 0.72
         add_area("houseUp", (cx, cy, dome_z(cx, cy) - 5), (sx * 0.8, sy * 0.8), 160000 * HOUSE)
         continue
     add_area("houseUp", (cx, cy, (shell_z(cx, cy) - 8) if SHELL else (rib_z(cx, cy) - 8) if RIBDOME else (fan_z(cx, cy) - 5) if FAN else (wheel_z(cx, cy, "foot") - 4) if WHEEL else (timber_z(cx, cy) - 5) if TIMBER else ZROOF - 8), (sx, sy), 160000 * HOUSE)
+for x, y, z, w, d in GRID.get("lit", ()) if GRID else ():
+    for s_ in (-1, 1):
+        add_area("houseUp", (CX + x, CY + s_ * y, z), (w, d), 160000 * HOUSE)
 # (Under a dome, the light trusses' lamps out over the stands.)
 TRUSS_LAMP = float(os.environ.get("TRUSS_LAMP", "9000"))
 for i, (x, y, z, aim) in enumerate(RIB_LAMPS):
@@ -4694,6 +4812,10 @@ if DECKS:
     _fall = SPEC.get("ROOF_ARCH", (0.0, 0.0))[0] * (92.0 / 190.0) ** 2 if SPEC.get("VAULT") else 0.0
     SEEN_FROM += [(47, -45, _r), (47, 95, _r), (-45, 25, _r - _fall), (139, 25, _r - _fall)]
 
+
+# (Flat walls at its ends: none from behind them.)
+if GRID:
+    SEEN_FROM = [p for p in SEEN_FROM if abs(p[0] - CX) < GRID["out"][0] - 1.0]
 
 # How many of the seats a face is looked at from.
 SEAT_EYES = 60
@@ -4920,10 +5042,40 @@ def lm_sparks(layer, nrm, cov, R=2, most=3.0):
     return out
 
 
+def lm_even(layer, guides, texel, steps=(2, 4), near=0.12):
+    """What grain that leaves, blotches a foot or two across on a white wall,
+    out as well: the mean of texels farther round (each step twice as far
+    apart as the last), counting only those on the same flat of the bowl and
+    lit about as this one is (`near`: of its light) - so a shadow's edge, the
+    dark under a seat and a lamp's pool stay as they are."""
+    pos, nrm, cov = guides
+    out = np.where(cov[..., None], layer, 0).astype(np.float32)
+    kern = (1 / 16, 1 / 4, 3 / 8, 1 / 4, 1 / 16)
+    for step in steps:
+        R = 2 * step
+        pad = lambda a: np.pad(a, [(R, R), (R, R)] + [(0, 0)] * (a.ndim - 2))
+        lum = out.mean(axis=2)
+        P_, Nn, C, L_, l_ = pad(pos), pad(nrm), pad(cov), pad(out), pad(lum)
+        acc = np.zeros_like(out)
+        wsum = np.zeros((LM, LM), dtype=np.float32)
+        for dy in range(-2, 3):
+            for dx in range(-2, 3):
+                sl = (slice(R + dy * step, R + dy * step + LM), slice(R + dx * step, R + dx * step + LM))
+                # (Beside it on the picture and yet far off: another patch.)
+                by = 1.5 * texel * step * math.hypot(dx, dy) + 1e-3
+                ok = C[sl] & cov & ((Nn[sl] * nrm).sum(axis=2) > 0.99) & (((P_[sl] - pos) ** 2).sum(axis=2) < by * by)
+                d = (l_[sl] - lum) / np.maximum(np.maximum(lum, l_[sl]), 1e-4)
+                w = kern[dy + 2] * kern[dx + 2] * ok * np.exp(-d * d / (2 * near * near))
+                wsum += w
+                acc += w[..., None] * L_[sl]
+        out = np.where(cov[..., None], acc / np.maximum(wsum, 1e-9)[..., None], 0).astype(np.float32)
+    return out
+
+
 def lm_denoise(meshes, guides, layer, R=3):
     """The bake's grain smoothed out: its sparks (lm_sparks), then each texel
     the mean of those round it on the lightmap near it on the bowl and facing
-    the same way; then the patches grown out over the gaps between them (so
+    the same way, then what blotches are left (lm_even); then the patches grown out over the gaps between them (so
     the card's filtering at a patch's edge takes no black from beyond it)."""
     pos, nrm, cov = guides
     layer = lm_sparks(layer, nrm, cov)
@@ -4945,6 +5097,7 @@ def lm_denoise(meshes, guides, layer, R=3):
             wsum += w
             acc += w[..., None] * L_[sl]
     o = np.where(cov[..., None], acc / np.maximum(wsum, 1e-6)[..., None], 0)
+    o = lm_even(o, guides, texel)
     have = cov.copy()
     for _ in range(4):
         s_ = np.zeros_like(o)
@@ -4959,33 +5112,39 @@ def lm_denoise(meshes, guides, layer, R=3):
     return o.astype(np.float32)
 
 
-def lm_corners(light, guides, uv, mid, P, N, own, R=2):
+def lm_corners(light, guides, uv, mid, P, Pmid, N, own, R=2, IN=(0.0, 0.2, 0.4)):
     """What the lightmap has at corners of the bowl's faces: the mean of its
-    texels round each, a little way in toward the middle of its face, on the
-    same face - so what is far off, drawn by its corners' light, is lit as it
-    is up close (one point's own few hundred samples put a red glow on a roof
-    panel wherever one of them found a colored lamp). uv, mid: the corners'
-    and their faces' middles', in texels; P, N: where they are, which way they
-    face; own: their light where the lightmap has too little of it."""
+    texels round each, a little way in toward the middle of its face, and
+    round places farther in (IN: how far of the way), on the same face - so
+    what is far off, drawn by its corners' light, is lit as it is up close
+    (one point's own few hundred samples put a red glow on a roof panel
+    wherever one of them found a colored lamp; and a big wall whose corners
+    alone lay in the dark, under the rows and up behind a beam, went black
+    from across the building). uv, mid: the corners' and their faces'
+    middles', in texels; P, Pmid: where those are; N: which way they face;
+    own: their light where the lightmap has too little of it."""
     pos, nrm, cov = guides
     v = mid - uv
     ln = np.linalg.norm(v, axis=1, keepdims=True)
-    at = np.round(uv + v * np.minimum(1.0, (R + 0.5) / np.maximum(ln, 1e-6))).astype(int)
     texel = np.linalg.norm(np.diff(pos, axis=1), axis=2)[cov[:, 1:] & cov[:, :-1]]
-    reach = np.median(texel) * (2 * R + 2)
+    reach = np.median(texel) * (R + 2) * 1.5
     acc, n = np.zeros((len(uv), 3)), np.zeros(len(uv))
-    for dy in range(-R, R + 1):
-        for dx in range(-R, R + 1):
-            y, x = np.clip(at[:, 1] + dy, 0, LM - 1), np.clip(at[:, 0] + dx, 0, LM - 1)
-            ok = cov[y, x] & ((nrm[y, x] * N).sum(axis=1) > 0.99) & (np.linalg.norm(pos[y, x] - P, axis=1) < reach)
-            acc += light[y, x] * ok[:, None]
-            n += ok
+    for way in IN:
+        t = np.minimum(1.0, np.maximum(way, (R + 0.5) / np.maximum(ln, 1e-6)))
+        at, here = np.round(uv + v * t).astype(int), P + (Pmid - P) * t
+        for dy in range(-R, R + 1):
+            for dx in range(-R, R + 1):
+                y, x = np.clip(at[:, 1] + dy, 0, LM - 1), np.clip(at[:, 0] + dx, 0, LM - 1)
+                ok = cov[y, x] & ((nrm[y, x] * N).sum(axis=1) > 0.99) & (np.linalg.norm(pos[y, x] - here, axis=1) < reach)
+                acc += light[y, x] * ok[:, None]
+                n += ok
     return np.where(n[:, None] >= 3, acc / np.maximum(n, 1)[:, None], own)
 
 
-def bake_lightmap(lm_objs):
+def bake_lightmap(lm_objs, share=1.0):
     """The lightmap's patches laid out and its light baked (Cycles, the
-    same lights as the corners'), the bake's grain smoothed out."""
+    same lights as the corners'; `share` of LM_SAMPLES), the bake's grain
+    smoothed out."""
     import time
 
     t0 = time.time()
@@ -5072,7 +5231,7 @@ def bake_lightmap(lm_objs):
         n = m.node_tree.nodes.new("ShaderNodeTexImage")
         n.image = img
         m.node_tree.nodes.active = n
-    scene.cycles.samples = int(os.environ.get("LM_SAMPLES", "128"))
+    scene.cycles.samples = max(4, round(int(os.environ.get("LM_SAMPLES", "128")) * share))
     # (No margin of Blender's: each object's is laid down over what those
     # before it have there, the texels of thin patches a gap away too - the tops
     # of walls went black by it. The smoothing grows the patches itself. And
@@ -5171,9 +5330,15 @@ def export_bowl(path):
     with bpy.context.temp_override(selected_objects=objs, selected_editable_objects=objs, active_object=objs[0], object=objs[0]):
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
     print("baked", round(time.time() - t0, 1), "s")
-    # (The near side, seen from the floor only, keeps its corners' light.)
-    lm_objs = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS and not o.name.endswith(".near")] if LM else []
+    # (The near side, seen from the floor only, keeps its corners' light - off
+    # a lightmap of its own that goes no farther than this: a corner by itself
+    # lies in under a row or up behind a beam as often as not, and its walls
+    # went black by that.)
+    lm_all = [o for o in objs if o is not probe and o.name.split(".")[0] in LM_MATS] if LM else []
+    lm_objs = [o for o in lm_all if not o.name.endswith(".near")]
+    lm_near = [o for o in lm_all if o.name.endswith(".near")]
     lm_light, guides = bake_lightmap(lm_objs) if lm_objs else (None, None)
+    near_light, near_guides = bake_lightmap(lm_near, 0.25) if lm_near else (None, None)
 
     def light_of(o):
         me = o.data
@@ -5199,17 +5364,18 @@ def export_bowl(path):
                 out[li] = lt[same].mean(axis=0)
         return out
 
-    def off_lightmap(me, lt):
+    def off_lightmap(me, lt, light, guides):
         # (Its corners' light where the lightmap has their faces.)
         lay = me.uv_layers["lm"].data
         uv = np.array([(lay[i].uv[0], 1 - lay[i].uv[1]) for i in range(len(lt))]) * LM - 0.5
-        mid, P_, N_ = np.zeros_like(uv), np.zeros((len(lt), 3)), np.zeros((len(lt), 3))
+        mid, P_, Pm_, N_ = np.zeros_like(uv), *(np.zeros((len(lt), 3)) for _ in range(3))
         for poly in me.polygons:
             lis = list(poly.loop_indices)
             mid[lis] = uv[lis].mean(axis=0)
             N_[lis] = tuple(poly.normal)
             P_[lis] = [tuple(me.vertices[v].co) for v in poly.vertices]
-        return lm_corners(lm_light, guides, uv, mid, P_, N_, lt)
+            Pm_[lis] = P_[lis].mean(axis=0)
+        return lm_corners(light, guides, uv, mid, P_, Pm_, N_, lt)
 
     # Each seat's light: its probe's four corners.
     pl = light_of(probe).reshape(-1, 4, 3).mean(axis=1)
@@ -5233,7 +5399,11 @@ def export_bowl(path):
         mid = GAME_MATS.index(name)
         me = o.data
         lt = light_of(o)
-        lt = smooth(me, off_lightmap(me, lt) if o in lm_objs else lt)
+        if o in lm_objs:
+            lt = off_lightmap(me, lt, lm_light, guides)
+        elif o in lm_near:
+            lt = off_lightmap(me, lt, near_light, near_guides)
+        lt = smooth(me, lt)
         uvl = me.uv_layers["uv"].data if "uv" in me.uv_layers else None
         lml = me.uv_layers["lm"].data if o in lm_objs else None
         out = clear if name in SEE_THROUGH else opaque
