@@ -303,6 +303,9 @@ export const pose = (o: Partial<Pose>): Pose => ({ ...BASE, ...o });
 // spliceFloor in floor/inGame.ts, and the alley-oop's LOB_WIND and
 // LOB_FOLLOW).
 export const OVERHEAD_LET = 0.59;
+// A flat pass is loaded this far through - and starts there, where there is
+// no time to draw the ball back first (see passHands.ts).
+export const PASS_LOADED = 0.2;
 // (Up there with it from this far through it.)
 export const OVERHEAD_UP = 0.38;
 
@@ -959,17 +962,23 @@ const P = {
 		lean: 17,
 		wide: 0.16,
 	}),
-	// Winding up a pass: the ball pulled into his chest, a step coming.
+	// Loading a pass: the ball drawn down and back beside his hip in both
+	// hands, his shoulders turned with it and his knees bent, the step out to
+	// the man coming - then whipped up and out from there. (Broadcast film, 60
+	// frames a second: held there a fifth of a second and more, the ball gone
+	// a tenth after it starts up.)
 	passWind: pose({
-		hipN: -8,
-		kneeN: 34,
-		hipF: 12,
-		kneeF: 34,
-		shN: 26,
-		elN: 124,
-		shF: 22,
-		elF: 128,
-		lean: 8,
+		hipN: -10,
+		kneeN: 40,
+		hipF: 14,
+		kneeF: 40,
+		shN: 2,
+		elN: 92,
+		shF: 20,
+		elF: 84,
+		lean: 13,
+		twist: -20,
+		wide: 0.26,
 	}),
 	// A bounce pass let go: arms driven out and down at the floor two thirds
 	// of the way to him, over a bent front knee (film side on: let go with
@@ -9667,6 +9676,7 @@ export const ANIMS = {
 		n: 6,
 		keys: [
 			[0, P.hold],
+			[PASS_LOADED, P.passWind],
 			[0.42, P.passOut],
 			[0.7, P.passThrough],
 			[1, P.ready],
@@ -9677,6 +9687,7 @@ export const ANIMS = {
 		n: 6,
 		keys: [
 			[0, P.hold],
+			[PASS_LOADED, P.passWind],
 			[0.42, P.passBounceOut],
 			[0.72, P.passBounceOn],
 			[1, P.ready],
@@ -9691,6 +9702,7 @@ export const ANIMS = {
 		n: 8,
 		keys: [
 			[0, P.hold],
+			[PASS_LOADED, P.passWind],
 			[0.42, pose({ ...P.passOut, wrN: -28, wrF: -28 })],
 			[0.7, pose({ ...P.passThrough, wrN: -38, wrF: -38 })],
 			[
@@ -9713,6 +9725,7 @@ export const ANIMS = {
 		n: 8,
 		keys: [
 			[0, P.hold],
+			[PASS_LOADED, P.passWind],
 			[0.42, pose({ ...P.passBounceOut, wrN: -30, wrF: -30 })],
 			[0.72, pose({ ...P.passBounceOn, wrN: -40, wrF: -40 })],
 			[1, P.ready],

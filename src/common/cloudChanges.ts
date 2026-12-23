@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1868,
+		n: 1869,
 		date: "2026-12-22",
 		text: "3D games: players carry themselves like real athletes. They used to take a new random posture almost every second, with chests bobbing up and down and arms flying out for no reason. Now they hold themselves the way real players do on film, and it's their steps and speed that move them.",
+	},
+	{
+		n: 1868,
+		date: "2026-12-22",
+		text: "3D games: passes are thrown like NBA passes now, hard and on a line instead of floated. How fast each one goes comes from more than 4,000 real NBA passes, by distance, and better passers put more on it. Players also load the ball at the hip before they let it go.",
 	},
 	{
 		n: 1867,

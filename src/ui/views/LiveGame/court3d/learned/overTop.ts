@@ -103,6 +103,11 @@ export const OVER_ENDS = 2.5;
 // this much (ft) - not into his hair (see overAir in ../floor/inGame.ts) -
 // or it goes by him, not over him (see ../solid.ts).
 export const OVER_CLEAR = 0.25;
+// And thrown to go over him with this much room (ft), not skimmed over his
+// hair: the lowest tenth of NBA passes over a man right under them (183, 10
+// SportVU games) had the ball's middle 1 ft over the top of his head - half
+// of them 2 ft.
+export const OVER_ROOM = 0.65;
 // How long (ms) a ball has to be in the air to be `lift` ft up over the
 // straight line from the hands it leaves to the ones it comes into, `u` of
 // the way across (0 to 1): under gravity it rises GRAVITY T^2 u (1 - u) / 2
@@ -112,46 +117,6 @@ export const overAirFor = (lift: number, u: number): number =>
 	lift > 0 && u > 0 && u < 1
 		? Math.sqrt((2 * lift) / (GRAVITY * u * (1 - u))) * 1000
 		: 0;
-// HOW HIGH OVER THE TOP: not a line drawn just over his hair, where a hand
-// up has it, but lofted - the ball's top on its way, over the top of a man's
-// head (ft), as high as NBA passes over the top went: the same 21 games,
-// 2,054 of them, over a typical man's head (6.6 ft up). The middle one, by
-// how far it went (rows, as LEN) and how near a defender came to its way
-// (columns: within 1 ft, 1-2, 2-4, farther): a man right under it, a couple
-// of feet higher than one with nobody near it, and the longest the highest.
-const LOFT_NEAR = [1, 2, 4] as const;
-const LOFT = [
-	[3.18, 2.35, 1.82, 1.42],
-	[3.44, 1.94, 1.74, 1.43],
-	[3.76, 2.33, 1.81, 1.55],
-	[4.18, 3.06, 2.22, 1.54],
-	[5.35, 4.86, 3.94, 2.02],
-] as const;
-// (And the rest of them, of the middle one: at 5%, 15% ... 95%, by how near.)
-const LOFT_Q = [
-	[0.31, 0.53, 0.7, 0.85, 0.96, 1.03, 1.16, 1.3, 1.49, 2.01],
-	[0.36, 0.54, 0.67, 0.81, 0.93, 1.1, 1.24, 1.43, 1.75, 2.28],
-	[0.41, 0.59, 0.71, 0.83, 0.92, 1.06, 1.22, 1.47, 1.91, 2.7],
-	[0.63, 0.7, 0.76, 0.85, 0.96, 1.06, 1.19, 1.36, 1.61, 2.23],
-] as const;
-// The ball's top over a man's head on a pass over the top `len` ft long,
-// its way `near` ft from the nearest defender (`u` a roll, 0-1).
-export const loftOver = (u: number, len: number, near: number): number => {
-	const j = LOFT_NEAR.findIndex((n) => near < n);
-	const q = LOFT_Q[j < 0 ? LOFT_NEAR.length : j]!;
-	const f = Math.min(q.length - 1, Math.max(0, u * q.length - 0.5));
-	const k = Math.min(q.length - 2, Math.floor(f));
-	return (
-		(q[k]! + (q[k + 1]! - q[k]!) * (f - k)) *
-		cell(LOFT, LEN, LOFT_NEAR, len, near)
-	);
-};
-// How long (ms) it is in the air to go up to `top` (ft up) from the hands
-// it leaves, `from` up, and come down from there into the ones at `to`.
-export const loftAirFor = (top: number, from: number, to: number): number =>
-	(Math.sqrt((2 * Math.max(0, top - from)) / GRAVITY) +
-		Math.sqrt((2 * Math.max(0, top - to)) / GRAVITY)) *
-	1000;
 // Off the floor this far along its way (NBA's middle, 0.58-0.64 by length),
 // and this far through its time in the air: down to it quicker than it
 // comes up off it.

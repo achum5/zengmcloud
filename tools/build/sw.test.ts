@@ -42,8 +42,9 @@ beforeAll(async () => {
 
 let live: Build;
 let online: boolean;
+let windows: number;
 let stored: Map<string, Response>;
-let beforeFetch: ((path: string) => void) | undefined;
+let beforeFetch: ((path: string) => unknown) | undefined;
 
 const urlOf = (request: Input) =>
 	new URL(request instanceof Request ? request.url : request, ORIGIN).href;
@@ -105,7 +106,10 @@ const start = (build: Build, registration: Registration) => {
 		caches: { open: async () => cache, match: cache.match },
 		location: new URL(`${ORIGIN}/sw.js`),
 		registration,
-		clients: { claim: async () => {} },
+		clients: {
+			claim: async () => {},
+			matchAll: async () => Array.from({ length: windows }),
+		},
 		skipWaiting: async () => {
 			skipped = true;
 		},
@@ -181,6 +185,7 @@ describe("the offline copy (public/sw.js)", () => {
 	beforeEach(() => {
 		live = makeBuild("A");
 		online = true;
+		windows = 1;
 		stored = new Map();
 		beforeFetch = undefined;
 		registration = {
@@ -279,17 +284,36 @@ describe("the offline copy (public/sw.js)", () => {
 		await expect(sw.install()).rejects.toThrow();
 	});
 
-	test("a new version takes over at once only from a copy without its page", async () => {
+	test("a new version waits its turn while the copy in use can open the game", async () => {
 		await installed("A");
 		live = makeBuild("B");
 		const b = start(live, registration);
 		await b.install();
 		expect(b.skipped()).toBe(false);
-
-		drop("/index.html");
-		live = makeBuild("C");
-		const c = start(live, registration);
-		await c.install();
-		expect(c.skipped()).toBe(true);
+		expect(paths()).toContain("/gen/ui-B.js");
 	});
+
+	test.each([
+		["its page is gone", () => drop("/index.html")],
+		["nobody is in the game", () => (windows = 0)],
+	])(
+		"a new version takes over at once, its files saved later, when %s",
+		async (_name, broken) => {
+			await installed("A");
+			broken();
+			live = makeBuild("B");
+			const b = start(live, registration);
+			const asked: string[] = [];
+			beforeFetch = (path) => asked.push(path);
+			await b.install();
+			expect(b.skipped()).toBe(true);
+			expect(asked).toEqual([]);
+
+			await b.activate();
+			expect(await (await b.open("/")).text()).toBe(page("B"));
+			expect(paths().sort()).toEqual(Object.keys(live).sort());
+			online = false;
+			expect(await (await b.open("/")).text()).toBe(page("B"));
+		},
+	);
 });

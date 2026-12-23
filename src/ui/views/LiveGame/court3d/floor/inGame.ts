@@ -126,15 +126,14 @@ import {
 	BOUNCE_AT,
 	BOUNCE_TIME,
 	BOUNCE_TOP,
-	OVER_CLEAR,
+	OVER_ROOM,
 	OVER_ENDS,
-	loftAirFor,
-	loftOver,
 	overAirFor,
 	offAt,
 	passSide,
 	passWay,
 } from "../learned/overTop.ts";
+import { PASS_AIR_LEAST, passAirMs, passRoll } from "../learned/passAir.ts";
 import type { Start, TapeFrame } from "./floor.ts";
 import type { Kind, Result } from "./world.ts";
 
@@ -1364,16 +1363,18 @@ const WIND = 120;
 // SportVU, 57,434 passes) and goes no faster than 48 ft a second (p95 47.5,
 // p99 53.6); the engine flicks short ones across in a tenth. Never let go
 // sooner than this after the ball last came to him or went down (ms).
-const AIR_LEAST = 200;
+const AIR_LEAST = PASS_AIR_LEAST;
 const PASS_TOP = 48;
 // (A pass's way looked along this often, ms: see wayNear.)
 const OVER_STEP = 20;
 // OVER THE TOP, OVER HIM. A ball thrown up over a man goes over the top of
-// his head - not into his face - clear of his hair by OVER_CLEAR (see
+// his head - not into his face - clear of his hair by OVER_ROOM (see
 // learned/overTop.ts): let go from up over the passer's head (see
 // overheadHeights), it is in the air long enough to rise that high by the
 // time it gets to him, as the ball does, under gravity (see overAir).
-const AIR_AFTER = 60;
+// (AIR_AFTER is the least from when it last came to him to when it goes: the
+// quickest touch pass is still caught first.)
+const AIR_AFTER = 150;
 // Up over his head with it - from his hands where he caught it, or picked
 // it up off his dribble - before he lets it go over the top: as long as
 // taking it up for a lob (ms). Let go sooner, it goes from his chest,
@@ -3258,7 +3259,7 @@ export const spliceFloor = (
 					const lift =
 						overheadHeights(builtOf(pids[j]!)).crown +
 						BALL_R +
-						OVER_CLEAR -
+						OVER_ROOM -
 						line;
 					if (Math.hypot(D.x - bx, D.y - by) < under) {
 						need = Math.max(need, overAirFor(lift, u));
@@ -3278,30 +3279,28 @@ export const spliceFloor = (
 	// (Over the top: when it leaves his hands - up over his head with it
 	// first, OVER_UP from when it came to him at the soonest, and in the air
 	// long enough to go over every man under its way (see overAir). Not to
-	// be had - no time for both before it gets there: not over the top. And
-	// lofted as high over them as NBA ones went (see loftOver) - `loft` ms in
-	// the air - as near as there is time for.)
+	// be had - no time for both before it gets there: not over the top. In the
+	// air `air` ms where that takes it over them all.)
 	const overRel = new Map<number, number>();
+	// (And how long each is in the air, thrown as hard as NBA passes that far
+	// were: see learned/passAir.ts. It gets there when the floor has it
+	// there; he lets it go that long before, not when the floor's tenths -
+	// the ball counted his till it is out of his reach - have it gone.)
+	const airOf = new Map<number, number>();
+	const letAt = new Map<number, number>();
 	const overRelease = (
 		kf: number,
 		kc: number,
 		team: number,
-		out: number,
 		t1: number,
 		soonest: number,
-		loft: number,
+		air: number,
 	): number | undefined => {
-		const P = floorOf(kf, out);
-		const Q = floorOf(kc, t1);
-		const least = Math.max(
-			AIR_LEAST,
-			(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
-		);
-		let need = least;
-		let from = out;
+		let need = AIR_LEAST;
+		let from = t1 - air;
 		for (let k = 0; k < 2; k++) {
 			need = Math.max(need, overAir(kf, kc, team, from, t1));
-			from = Math.max(soonest, Math.min(out, t1 - Math.max(need, loft)));
+			from = Math.max(soonest, t1 - Math.max(need, air));
 		}
 		return t1 - from >= need - 1 ? from : undefined;
 	};
@@ -3359,18 +3358,27 @@ export const spliceFloor = (
 				) {
 					continue;
 				}
-				const way = wayNear(kf, kc, team, out, t);
-				const loft = loftAirFor(
-					overheadHeights().crown +
-						loftOver(
-							hash01(pids[kf]! * 97 + h, Math.round(out)),
-							way.len,
-							way.near,
-						),
-					overheadHeights(builtOf(pids[kf]!)).let,
-					overheadHeights(builtOf(pids[kc]!)).caught,
+				const roll = passRoll(
+					hash01(pids[kf]! * 97 + h, Math.round(out)),
+					levels?.(pids[kf]!, "pss"),
 				);
-				const rel = overRelease(kf, kc, team, out, t, inHands + OVER_UP, loft);
+				// (Who is near its way: as he throws it straight to him, over the
+				// time it is really on its way.)
+				const P = floorOf(kf, out);
+				const Q = floorOf(kc, t);
+				const go = Math.max(
+					had,
+					t - passAirMs("straight", Math.hypot(Q.x - P.x, Q.y - P.y), roll),
+				);
+				const way = wayNear(kf, kc, team, go, t);
+				const rel = overRelease(
+					kf,
+					kc,
+					team,
+					t,
+					inHands + OVER_UP,
+					passAirMs("over", way.len, roll),
+				);
 				const goes = passWay(
 					hash01(pids[kf]! * 89 + h, Math.round(out)),
 					way.len,
@@ -3379,7 +3387,7 @@ export const spliceFloor = (
 					// which hand, once he is where he ends up - see passHands.ts.)
 					passSide(
 						(side) =>
-							(side === 0 ? way : wayNear(kf, kc, team, out, t, side)).near,
+							(side === 0 ? way : wayNear(kf, kc, team, go, t, side)).near,
 					).near,
 					wide,
 					t - Math.max(AIR_LEAST, (way.len / BOUNCE_TOP) * 1000) >=
@@ -3392,6 +3400,14 @@ export const spliceFloor = (
 				} else if (goes === "bounce") {
 					bounceAt.add(out);
 				}
+				const air = passAirMs(goes, way.len, roll, way.near);
+				airOf.set(out, air);
+				letAt.set(
+					out,
+					goes === "over"
+						? rel!
+						: Math.max(Math.min(out, had + AIR_AFTER), t - air),
+				);
 			}
 		}
 	});
@@ -3418,24 +3434,25 @@ export const spliceFloor = (
 					continue;
 				}
 				if (h < 0 && holder >= 0) {
+					const go = letAt.get(t) ?? t;
 					if (
 						style === "dribble" &&
-						(t - WIND > since + WIND || overAt.has(t))
+						(go - WIND > since + WIND || overAt.has(t))
 					) {
 						// (Over the top, up over his head with it: picked up that
 						// long before at the least - a beat into his dribble at the
 						// soonest, however short it is.)
-						const lead = pickedUp(holder, t, since);
+						const lead = pickedUp(holder, go, since);
 						pickups.push({
 							pid: holder,
 							t0: overAt.has(t)
 								? Math.max(
 										since + WIND,
-										Math.min(t - lead, overRel.get(t)! - OVER_UP),
+										Math.min(go - lead, overRel.get(t)! - OVER_UP),
 									)
-								: t - lead,
-							t1: t,
-							plain: t - lead,
+								: go - lead,
+							t1: go,
+							plain: go - lead,
 						});
 					}
 					holder = -1;
@@ -5177,14 +5194,16 @@ export const spliceFloor = (
 		| undefined;
 	let holder = inWin[0]!.b[3];
 	let style: "hold" | "dribble" | undefined;
-	let flyFrom: { pid: number; t: number; plain?: number } | undefined;
+	let flyFrom:
+		| { pid: number; t: number; go: number; plain?: number }
+		| undefined;
 	// (Let go as the window begins - its first pass thrown on its first
 	// tick: from the man the director has it with then. Not left in his
 	// hands the length of the window, and then up from the shooter's.)
 	if (holder < 0) {
 		const h0 = holderAt(tl, A);
 		if (h0 !== undefined) {
-			flyFrom = { pid: h0, t: A };
+			flyFrom = { pid: h0, t: A, go: A };
 		}
 	}
 	apart(() => {
@@ -5212,20 +5231,26 @@ export const spliceFloor = (
 				// wherever its bounce had got to. See beatOnFloor in stepper.ts:
 				// it comes up into them then.)
 				const last = segs.at(-1);
+				const go = letAt.get(t) ?? t;
 				if (
 					style === "dribble" &&
 					last?.kind === "hold" &&
 					last.pid === holder &&
-					(t - WIND > last.t0 + WIND || overAt.has(t))
+					(go - WIND > last.t0 + WIND || overAt.has(t))
 				) {
 					segs.push({
 						kind: "hold",
-						t0: heldUp(holder, t - 1)?.t0 ?? t - WIND,
+						t0: heldUp(holder, go - 1)?.t0 ?? go - WIND,
 						pid: holder,
 						style: "hold",
 					});
 				}
-				flyFrom = { pid: holder, t, plain: heldUp(holder, t - WIND)?.plain };
+				flyFrom = {
+					pid: holder,
+					t,
+					go,
+					plain: heldUp(holder, go - WIND)?.plain,
+				};
 				holder = -1;
 				continue;
 			}
@@ -5239,10 +5264,16 @@ export const spliceFloor = (
 				if (kf >= 0 && kc >= 0) {
 					const P = floorOf(kf, t0);
 					const Q = floorOf(kc, t1);
-					let need = Math.max(
-						AIR_LEAST,
-						(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
-					);
+					// (As hard as one that far is thrown - see airOf: the floor's own
+					// tenths only for one picked off on its way.)
+					const air = airOf.get(flyFrom.t);
+					const need =
+						air === undefined
+							? Math.max(
+									AIR_LEAST,
+									(Math.hypot(Q.x - P.x, Q.y - P.y) / PASS_TOP) * 1000,
+								)
+							: AIR_LEAST;
 					const lo =
 						segs.length > 0
 							? Math.max(segs.at(-1)!.t0, flyFrom.plain ?? -Infinity) +
@@ -5252,13 +5283,6 @@ export const spliceFloor = (
 					// as long as that takes it, where it can be. Looked at again
 					// from there: the men have moved.)
 					const team = tl.tracks.get(flyFrom.pid)?.team;
-					// (Off the floor: as long as an NBA bounce pass that far.)
-					if (bounceAt.has(flyFrom.t)) {
-						need = Math.max(
-							need,
-							(Math.hypot(Q.x - P.x, Q.y - P.y) / BOUNCE_TOP) * 1000,
-						);
-					}
 					const rel = overRel.get(flyFrom.t);
 					if (rel !== undefined && team !== undefined) {
 						// (Up over his head with it first, from when it is in his
@@ -5274,7 +5298,10 @@ export const spliceFloor = (
 							),
 						);
 					} else {
-						t0 = Math.max(Math.min(t0, lo), Math.min(t0, t1 - need));
+						t0 = Math.max(
+							Math.min(t0, lo),
+							air === undefined ? Math.min(t0, t1 - need) : t1 - air,
+						);
 					}
 				}
 				// (In his hands, not on his dribble, since then.)
@@ -5395,7 +5422,7 @@ export const spliceFloor = (
 						act: into,
 						passer,
 						thrown,
-						go: flyFrom.t,
+						go: flyFrom.go,
 					};
 				} else if (catcher) {
 					const caught: Act = {
@@ -5424,7 +5451,7 @@ export const spliceFloor = (
 							act,
 							passer,
 							thrown,
-							go: flyFrom.t,
+							go: flyFrom.go,
 							caught,
 						};
 					}
