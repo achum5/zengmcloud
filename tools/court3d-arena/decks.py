@@ -67,6 +67,8 @@
 #     between two lines drawn over the rows, from point to point round it;
 #     mix {kind: [(kind, share), ...]} seats of that kind each one of these by
 #     chance: the Smoothie King Center's, of many colors),
+#     aisleKind: the chair beside an aisle's, at each end of a row, where it
+#     is another kind;
 #     seatW (ft); stepMats [(from row, step, riser), ...] its aisles'
 #     steps, where they change on the way up; stepFace: their uprights, if
 #     not the same; gaps [(span)] no rows there;
@@ -619,9 +621,10 @@ def build(k, spec):
     # ---- Rows of seats ----
     SW = k["SEAT_W"]
 
-    def seat_run(ua, ub, d, z, holes, kind, width=SW):
+    def seat_run(ua, ub, d, z, holes, kind, width=SW, last=None):
         # Seats along [ua, ub] as far out as d, but for the holes: each run
-        # between them filled evenly from its own two ends.
+        # between them filled evenly from its own two ends. last: (the kind of
+        # the one at an end by an aisle, the aisles' holes).
         for run in runs(ua, ub, holes, 2.0):
             pts = [P(u, d, 0) for u in run]
             s = [0.0]
@@ -637,7 +640,12 @@ def build(k, spec):
                 u = run[j] + (run[j + 1] - run[j]) * f
                 nx, ny = outward(u, d)
                 x, y, _ = P(u, d, 0)
-                seats.append((x, y, z + 1.45, -nx, -ny, kind(u) if callable(kind) else kind))
+                own = kind(u) if callable(kind) else kind
+                if last and i in (0, n - 1):
+                    e = run[-1] if i else run[0]
+                    if any(abs(near(e, c) - hw) < 1e-3 for c, hw in last[1]):
+                        own = last[0]
+                seats.append((x, y, z + 1.45, -nx, -ny, own))
 
     def deck(dk):
         front, rows, rd = dk["front"], dk["rows"], dk["rd"]
@@ -960,7 +968,7 @@ def build(k, spec):
                 for k0, k1, kd in styles(dk, r, region, a + pad, b - pad):
                     if kd == "none":
                         continue
-                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW))
+                    seat_run(k0, k1, d_(D[r + 1] - 1.1), z, hs, painted(paint, r, kind) if paint and not kd else mixed(mix, r, kd or kind) if mix and (kd or kind) in mix else kd or kind, dk.get("seatW", SW), (dk["aisleKind"], ah) if "aisleKind" in dk else None)
             # The aisles' handrails, up the middle.
             if dk.get("handrails", True):
                 for a in aisles:
