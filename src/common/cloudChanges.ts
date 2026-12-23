@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1868,
+		date: "2026-12-22",
+		text: "3D games: the man with the ball changes pace like an NBA player. He slows right down to look his man over, then bursts and keeps going, instead of jogging along at one middling speed.",
+	},
+	{
 		n: 1867,
 		date: "2026-12-22",
 		text: "3D games: Miami plays in its real arena now. Red seats with gold flames running through them, the steep upper decks, two rings of screens over the court with a burning ball in the middle, and big screens in the corners. With the real Team Info file the building has its real name and flame, and that part gets there with Apply Team Info in League Settings.",

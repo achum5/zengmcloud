@@ -213,6 +213,15 @@ his catch (`SHOT_TURN`, `CATCH_TURN`).
 Quantile tables from 21 SportVU games. `settings.goOnW` 0 turns it off. Anything
 new a man is told goes on top of this: it need not know how he is moving.
 
+**A change of pace, carried through** (`changePace.ts`, `changeOn` in
+`engine.ts`). NBA men with the ball stand nearly still or burst; ours went
+along in between, since nothing they were told knew which way their pace was
+changing. How much ground the man with it covers in his next 0.4 s is his own
+draw among NBA men at his pace, quickening or slowing as he is, where he is,
+with his man and his screens as they are (`likeliestPace`), and what a screen
+or going on asks of his pace gives way to it. Fitted on 58 SportVU games, 21
+more held out. `settings.changeW` 0 turns it off.
+
 **The look to him** (`offLook.ts`, `lookOff` in `engine.ts`). Who has it next
 is planned at the holder's catch. As a mate comes off a screen away from the
 ball it is asked again, once a touch for each: the odds he is the next to have
