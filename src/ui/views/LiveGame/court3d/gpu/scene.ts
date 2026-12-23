@@ -3165,18 +3165,16 @@ const venueOn = (
 				},
 			},
 		],
-		among: venue.items(ctx, cam, t).map(
-			(it): FrameItem => ({
-				depth: it.depth,
-				pen: true,
-				rect: all,
-				draw: (c) => {
-					if (c === ctx) {
-						it.draw();
-					}
-				},
-			}),
-		),
+		among: venue.items(ctx, cam, t).map((it): FrameItem => ({
+			depth: it.depth,
+			pen: true,
+			rect: all,
+			draw: (c) => {
+				if (c === ctx) {
+					it.draw();
+				}
+			},
+		})),
 	};
 };
 
