@@ -52,8 +52,11 @@ export type BoardStyle = (typeof BOARD_STYLES)[number];
 // them (its build_bow); Chicago's four big ones round a drum of screen
 // between two rings, the name at each end of the stands (its build_loop);
 // Dallas's four bowed ones over a strip of them, more inside, one over each
-// end (its build_skirt); San Antonio's four leaning ones, a band over them,
-// more under it facing in, one out over each corner (its build_tilt).
+// end (its build_skirt); Denver's two long ones between two end slabs, a band
+// round the top (its build_wedge); Phoenix's four bowed ones edge to edge, more
+// along the sides and over the ends (its build_quad); San Antonio's four
+// leaning ones, a band over them, more under it facing in, one out over each
+// corner (its build_tilt).
 export const BUILDING_BOARDS = [
 	"corners",
 	"lean",
@@ -66,6 +69,8 @@ export const BUILDING_BOARDS = [
 	"bow",
 	"loop",
 	"skirt",
+	"wedge",
+	"quad",
 	"tilt",
 ] as const;
 export type BuildingBoard = (typeof BUILDING_BOARDS)[number];
@@ -207,6 +212,8 @@ const FILES: Record<BoardFile, number> = {
 	bow: 1,
 	loop: 1,
 	skirt: 1,
+	wedge: 1,
+	quad: 1,
 	tilt: 1,
 	clocks: 1,
 };

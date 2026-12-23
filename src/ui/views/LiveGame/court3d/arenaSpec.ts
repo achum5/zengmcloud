@@ -119,6 +119,18 @@ const CHARLOTTE: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 	jumbotron: { style: "cube", board: "wide" },
 };
 
+// Phoenix's: black seats all through, purple in its steel.
+const PHOENIX: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#17181b",
+		seatDark: "#17181b",
+		trim: "#251a4a",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "cube" },
+};
+
 // Los Angeles's: purple seats in the second deck's sides and up top, black
 // ones in all the rest, its walls in the color of whoever is home.
 const losAngeles = (
@@ -154,6 +166,19 @@ const PHILADELPHIA: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
 		seat: "#1c1d20",
 		seatDark: "#17181b",
 		trim: "#1d4fa0",
+		signShare: 0.03,
+		tunnelEvery: 2,
+	},
+	jumbotron: { style: "cube", board: "wide" },
+};
+
+// Denver's: black seats all through, floor chairs too (its board is the
+// building's own).
+const DENVER: Partial<Pick<ArenaSpec, "stands" | "jumbotron">> = {
+	stands: {
+		seat: "#1a1b1e",
+		seatDark: "#141518",
+		trim: "#1d3a6b",
 		signShare: 0.03,
 		tunnelEvery: 2,
 	},
@@ -210,6 +235,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "cube", board: "ring" },
 	},
+	"PHX|Phoenix": PHOENIX,
+	"PHO|Phoenix": PHOENIX,
 	"SAS|San Antonio": SAN_ANTONIO,
 	"SA|San Antonio": SAN_ANTONIO,
 	// New York's: seats of the darkest blue all through.
@@ -236,6 +263,8 @@ const REAL: Record<string, Partial<Pick<ArenaSpec, "stands" | "jumbotron">>> = {
 		},
 		jumbotron: { style: "halo", board: "ring" },
 	},
+	"DEN|Denver": DENVER,
+	"DNN|Denver": DENVER,
 };
 
 // A school in a college building's neutral copy (see bowlData.ts

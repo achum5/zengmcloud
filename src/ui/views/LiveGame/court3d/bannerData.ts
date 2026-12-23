@@ -171,6 +171,8 @@ export type BannerRun = {
 	yaw: number;
 	// Only the titles' hang on it, none of the retired numbers'.
 	titles?: boolean;
+	// It curves, this far round (its radius): in toward what they face.
+	round?: number;
 };
 // (The least a banner is shrunk to on a run before the rest go on to the
 // next.)
@@ -211,12 +213,16 @@ export const hangBanners = (
 			const mid = along + (b.w * scale) / 2;
 			const h = Math.sin((k + 1) * 12.9898) * 43758.5453;
 			const f = h - Math.floor(h);
+			// (On a curve: so far round it, and that much back in.)
+			const turn = run.round ? mid / run.round : 0;
+			const sideways = run.round ? run.round * Math.sin(turn) : mid;
+			const inward = run.round ? run.round * (1 - Math.cos(turn)) : 0;
 			out[k] = {
-				x: run.x + run.dx * mid,
-				y: run.y + run.dy * mid,
+				x: run.x + run.dx * sideways - Math.sin(run.yaw) * inward,
+				y: run.y + run.dy * sideways + Math.cos(run.yaw) * inward,
 				z: run.z,
 				scale,
-				yaw: run.yaw + (f - 0.5) * 0.06,
+				yaw: run.yaw + turn + (f - 0.5) * 0.06,
 				variant: (k * 2 + Math.floor(f * 3)) % b.variants,
 			};
 			along += b.w * scale + gap;
