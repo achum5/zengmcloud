@@ -3,6 +3,7 @@ import { SKIN_TONES } from "../../../../worker/util/faceCatalog.ts";
 import type { CourtTimeline, Track } from "./director.ts";
 import {
 	heatAt,
+	heatNow,
 	photoOf,
 	SKIN_BASE,
 	SKIN_REGIONS,
@@ -126,5 +127,20 @@ describe("how worked up he is", () => {
 			[20 * MIN, true],
 		]);
 		expect(heatAt(late, 1, 20 * MIN)).toBe(0);
+	});
+
+	test("is each man's own for the picture, a second old at most", () => {
+		const two = {
+			...tl([[-Infinity, true]]),
+			tracks: new Map([
+				[1, { shown: [[-Infinity, true]] } as unknown as Track],
+				[2, { shown: [[5 * MIN, true]] } as unknown as Track],
+			]),
+		} as CourtTimeline;
+		for (const t of [6 * MIN, 6 * MIN + 400, 2 * MIN, 9 * MIN + 999]) {
+			for (const pid of [1, 2]) {
+				expect(heatNow(two, pid, t)).toBeCloseTo(heatAt(two, pid, t), 2);
+			}
+		}
 	});
 });

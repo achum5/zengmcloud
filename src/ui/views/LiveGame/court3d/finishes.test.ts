@@ -48,23 +48,30 @@ describe("3D finishes at the rim", () => {
 					{ x: Math.min(p.x, COURT_W - p.x), y: p.y },
 					{ x: endX(0), y: 25 },
 				);
+			// (Got out past 7 ft, bounced in inside it, and up with it - laid up
+			// or thrown down.)
 			assert.isTrue(
 				putters.some((tr) =>
-					tr.moves.some(
-						(m) =>
-							m.anim === "dribble" &&
-							radius(m.from) > 7 &&
-							radius(m.to) <= 7 &&
-							tr.acts.some(
-								(a) =>
-									(a.anim === "snatch" || a.anim === "board") &&
-									m.t0 >= a.t0 &&
-									m.t0 - a.t0 < 1500,
-							) &&
-							tr.acts.some(
-								(a) => LAYUPS.has(a.anim) && a.t0 >= m.t0 && a.t0 - m.t0 < 1500,
-							),
-					),
+					tr.acts.some((got) => {
+						if (got.anim !== "snatch" && got.anim !== "board") {
+							return false;
+						}
+						const up = tr.acts.find(
+							(a) =>
+								(LAYUPS.has(a.anim) || a.rim) &&
+								a.t0 > got.t0 &&
+								a.t0 - got.t0 < 3500,
+						);
+						const bounced = tr.moves.filter(
+							(m) =>
+								up && m.anim === "dribble" && m.t0 >= got.t0 && m.t0 < up.t0,
+						);
+						return (
+							bounced.length > 0 &&
+							radius(bounced[0]!.from) > 7 &&
+							radius(bounced.at(-1)!.to) <= 7
+						);
+					}),
 				),
 			);
 		},

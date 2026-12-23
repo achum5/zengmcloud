@@ -1,11 +1,13 @@
 // The engine as the game runs it, on real held-out starts (where the ten were
 // as the half-court part began, and what the possession came to).
 import { beforeAll, describe, expect, test } from "vitest";
+import { ON_BALL_SHOT, onBallAir } from "./onBall.ts";
 import {
 	type LearnedResult,
 	type LearnedStart,
 	playLearned,
 } from "./engine.ts";
+import { onFloor, runAt, shotFrame } from "./closeRuns.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
 
@@ -215,5 +217,53 @@ describe("learned engine", () => {
 		expect(Array.from(a.frames.at(-1)!.xy)).toEqual(
 			Array.from(b.frames.at(-1)!.xy),
 		);
+	});
+
+	test("the man out at a jump shooter gets there as the NBA man whose run it was did", () => {
+		const slow: number[] = [];
+		let jumpers = 0;
+		for (const [q, c] of cases.entries()) {
+			const S = c.result.spot;
+			if (!S || Math.hypot(S[0] - 5.25, S[1] - 25) < 14) {
+				continue;
+			}
+			for (let seed = 0; seed < 12; seed++) {
+				const g = playLearned(N, c.start, c.result, q * 37 + seed);
+				if (g.endHolder !== c.result.shooter) {
+					continue;
+				}
+				jumpers += 1;
+				if (!g.out) {
+					continue;
+				}
+				const { m, run } = g.out;
+				const F = shotFrame(
+					{ x: S[0], y: S[1] },
+					{ x: 5.25, y: 25 },
+					{ x: 47, y: 25 },
+				);
+				const his = (t: number) => onFloor(F, runAt(run, t, { x: 0, y: 0 }));
+				const at = (n: number) => {
+					const { xy } = g.frames.at(-1 - n)!;
+					return Math.hypot(xy[2 * m]! - S[0], xy[2 * m + 1]! - S[1]);
+				};
+				const far = (t: number) => Math.hypot(his(t).x - S[0], his(t).y - S[1]);
+				// (How much slower he closes over the last .4 s, ft/s.)
+				slow.push((far(-400) - far(0) - (at(4) - at(0))) / 0.4);
+			}
+		}
+		expect(jumpers).toBeGreaterThan(30);
+		expect(slow.length / jumpers).toBeGreaterThan(0.6);
+		expect(slow.reduce((a, b) => a + b, 0) / slow.length).toBeLessThan(0.6);
+	}, 60_000);
+
+	test("a pass still on its way to a man who shoots a three off it, the man off helping has not started back at him", () => {
+		for (const d of [14, 18]) {
+			const shot = onBallAir(ON_BALL_SHOT, 5, d, 0.5);
+			expect(shot).toBeGreaterThan(-1);
+			for (const spot of [2, 3, 4]) {
+				expect(shot).toBeGreaterThan(onBallAir(spot, 5, d, 0.5) + 0.5);
+			}
+		}
 	});
 });

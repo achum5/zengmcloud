@@ -182,19 +182,30 @@ describe("hair cards", () => {
 			for (const L of kit.lods) {
 				const n = L.cards * L.rows * L.across;
 				expect(L.pts.length).toBe(n * 7);
+				// (Counted: millions of points in all, too many to expect each of.)
+				const off = { way: 0, inHim: 0, tall: 0, share: 0 };
 				for (let i = 0; i < n; i++) {
 					const o = i * 7;
 					const d = Math.hypot(L.pts[o]!, L.pts[o + 1]!, L.pts[o + 2]!);
-					expect(d).toBeCloseTo(1, 2);
+					if (!(Math.abs(d - 1) < 0.005)) {
+						off.way += 1;
+					}
 					// (Off his skull, never in it; the cut no taller than a
 					// high top - but long hair hanging down to his back.)
-					expect(L.pts[o + 3]!).toBeGreaterThanOrEqual(0);
-					expect(L.pts[o + 3]!).toBeLessThan(L.pts[o + 6]! > 1.15 ? 1000 : 120);
-					expect(L.pts[o + 4]!).toBeGreaterThanOrEqual(0);
-					expect(L.pts[o + 4]!).toBeLessThanOrEqual(1);
-					expect(L.pts[o + 5]!).toBeGreaterThanOrEqual(0);
-					expect(L.pts[o + 5]!).toBeLessThanOrEqual(1);
+					const up = L.pts[o + 3]!;
+					if (!(up >= 0)) {
+						off.inHim += 1;
+					}
+					if (!(up < (L.pts[o + 6]! > 1.15 ? 1000 : 120))) {
+						off.tall += 1;
+					}
+					for (const u of [L.pts[o + 4]!, L.pts[o + 5]!]) {
+						if (!(u >= 0 && u <= 1)) {
+							off.share += 1;
+						}
+					}
 				}
+				expect(off, id).toEqual({ way: 0, inHim: 0, tall: 0, share: 0 });
 			}
 		}
 	}, 60000);

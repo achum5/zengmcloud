@@ -2,6 +2,7 @@ import { assert, describe, test } from "vitest";
 import { compileCourt, type CourtPlayer, type RawEvent } from "./director.ts";
 import { BALL_R, evalBall, evalPlayer } from "./evaluate.ts";
 import { rimX, type Side } from "./geometry.ts";
+import { wallHitAt } from "./floorRoll.ts";
 import { bodyFor } from "./directorTesting.ts";
 
 // A quarter's last few seconds, the sim's way: whatever came before, then a
@@ -104,6 +105,11 @@ describe("3D heaves at the buzzer", () => {
 					(s) => s.kind === "bounce" && s.free && s.t0 > shot.actionStart,
 				);
 				if (!drop || drop.kind !== "bounce") {
+					continue;
+				}
+				// (Into the padding past the baseline, it drops there: no more of
+				// its hops.)
+				if (drop.free && wallHitAt(drop.free)) {
 					continue;
 				}
 				seen += 1;
