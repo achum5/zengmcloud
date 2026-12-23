@@ -1203,7 +1203,7 @@
 		}
 	}
 }
-// Each end and each team's words a link to its page: they rise together.
+// Each end and each team's words a link to its page: they come out together.
 .lh-gc-upcoming {
 	a.lh-gc-team,
 	a.lh-gc-side {
@@ -1217,16 +1217,16 @@
 		color: var(--gc-h-fg);
 	}
 	a.lh-gc-team,
-	a.lh-gc-side {
-		@include hover-rise;
+	a.lh-gc-side img {
+		@include hover-out;
 	}
-	// (Whichever end is hovered, both rise.)
+	// (Whichever end is hovered, both come out.)
 	@media (hover: hover) {
 		.lh-gc-card:has(a.lh-gc-side-away:hover, a.lh-gc-team-away:hover)
-			:is(.lh-gc-side-away, .lh-gc-team-away),
+			:is(.lh-gc-side-away img, .lh-gc-team-away),
 		.lh-gc-card:has(a.lh-gc-side-home:hover, a.lh-gc-team-home:hover)
-			:is(.lh-gc-side-home, .lh-gc-team-home) {
-			@include hover-rise-now;
+			:is(.lh-gc-side-home img, .lh-gc-team-home) {
+			@include hover-out-now;
 		}
 	}
 }
@@ -2279,7 +2279,7 @@ td.fp-ladder-who {
 .hub .lh-game:has(.hub-game) {
 	padding: 0;
 	@include hover-lift-time;
-	// (Anything on its band to open: the card rises with it.)
+	// (Anything on its band to open: the card comes out with it.)
 	@media (hover: hover) {
 		&:has(.hub-game-band :is(a, button):hover) {
 			border-color: var(--bs-secondary-color);
@@ -2322,7 +2322,7 @@ td.fp-ladder-who {
 		@include hover-tint(var(--fp-bg), var(--fp-fg));
 	}
 	a.hub-pic-man {
-		@include hover-grow;
+		@include hover-out;
 	}
 	.fp-pic-logo {
 		inset: -12% -4%;
@@ -2358,7 +2358,11 @@ td.fp-ladder-who {
 	color: inherit;
 	line-height: 1.15;
 	text-decoration: none;
-	@include hover-rise;
+	--out-from: 0 50%;
+	@include hover-out;
+	.hub-game-home & {
+		--out-from: 100% 50%;
+	}
 	&:hover {
 		color: inherit;
 	}

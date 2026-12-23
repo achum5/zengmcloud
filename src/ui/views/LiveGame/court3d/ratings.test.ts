@@ -717,9 +717,9 @@ describe("3D: players play like their ratings", () => {
 		assert.isBelow(fine, poor - 0.2, `${poor} ${fine}`);
 	});
 	test("a poor passer stares down where it is going; a fine one sees it late", () => {
-		// How far round to the man he is passing to his head already is,
-		// a good while before it goes (degrees, on average).
-		const staring = (v: number) => {
+		// How far off the man he is passing to his head still is, a good
+		// while before it goes (degrees, on average).
+		const off = (v: number) => {
 			let sum = 0;
 			let n = 0;
 			for (const seed of ["r1", "r2"]) {
@@ -737,15 +737,21 @@ describe("3D: players play like their ratings", () => {
 					) {
 						return;
 					}
+					const me = evalPlayer(tl, s.from.pid, s.t0 - 600);
+					const to = evalPlayer(tl, s.to.pid, s.t0 - 600);
+					const d =
+						((Math.atan2(to.y - me.y, to.x - me.x) - me.yaw) * 180) / Math.PI -
+						(me.look ?? 0);
 					n += 1;
-					sum += Math.abs(evalPlayer(tl, s.from.pid, s.t0 - 600).look ?? 0);
+					sum += Math.abs(d - Math.round(d / 360) * 360);
 				});
 			}
 			return sum / n;
 		};
-		const poor = staring(30);
-		const fine = staring(85);
-		assert.isAbove(poor, fine + 10, `${poor} ${fine}`);
+		// (Over four games: 41 to 54 a game, and 75 to 82.)
+		const poor = off(30);
+		const fine = off(85);
+		assert.isAbove(fine, poor + 15, `${poor} ${fine}`);
 	});
 	test("now and then a shooter leans away from a hand right up at it - and it still leaves his hand", () => {
 		const body = bodyOf();
