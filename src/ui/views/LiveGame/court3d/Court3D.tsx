@@ -1311,6 +1311,7 @@ const CourtHere = ({
 			const pack = await readPack();
 			const bank = await loadBank(ctx, era, pack);
 			if (!gone) {
+				const held = bankBytes(bank);
 				g.setBank(bank);
 				// (Each frame's sound worked out by the court from now on, and
 				// said to the page to play - see sound/score.ts.)
@@ -1319,7 +1320,7 @@ const CourtHere = ({
 					on: { night: g.night, era, organ: g.organ },
 				});
 				logLine(
-					`game sound in: ${(bankBytes(bank) / 1e6).toFixed(1)} MB held${pack ? `, sound pack ${pack.takes.size} sounds` : ""} (${Math.round(performance.now() - began)} ms)`,
+					`game sound in: ${(held / 1e6).toFixed(1)} MB held${pack ? `, sound pack ${pack.takes.size} sounds` : ""} (${Math.round(performance.now() - began)} ms)`,
 				);
 			}
 		})();
