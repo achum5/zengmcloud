@@ -544,7 +544,7 @@ export const cutAhead = (
 		}),
 		// (How far each man's hands are drawn back off the men near him, the
 		// steps either side - see handsOff.ts.)
-		...[-3, -2, -1, 0, 1, 2, 3, 4].flatMap((k) =>
+		...[-4, -3, -2, -1, 0, 1, 2, 3, 4, 5].flatMap((k) =>
 			handsOffAhead(tl, stepOf(t) + k * ROOM_STEP, bodyFor).map(
 				(piece) => () => {
 					fromCut(piece);
