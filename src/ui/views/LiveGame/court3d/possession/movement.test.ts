@@ -35,9 +35,9 @@ const far = (deg: number) => ({
 });
 
 describe("3D possession sim: how a man gets about the floor", () => {
-	// Real NBA tracking: at their quickest, guards are at 12 ft/s in 0.8-0.9
-	// s from a standstill, bigs in 1.3-1.5 (tools/court3d-tape/nba).
-	test("a quick guard gets going in under a second; a slow big takes half as long again", () => {
+	// Real NBA tracking (81 games), from a standstill to 12 ft/s: 1 start in
+	// 20 in 0.8 s for guards and 0.95 for bigs, 1 in 4 in 1.25 and 1.45.
+	test("a quick guard gets going in under a second; a slow big takes longer", () => {
 		const t12 = (b: Body) =>
 			run(stood({ x: 0, y: 0 }), () => ({ to: far(0), effort: 1 }), b, 3).find(
 				(q) => pace(q) >= 12,
@@ -46,21 +46,25 @@ describe("3D possession sim: how a man gets about the floor", () => {
 		const b = t12(BIG);
 		assert.isAtLeast(g, 0.75);
 		assert.isAtMost(g, 1.0);
-		assert.isAtLeast(b, 1.25);
-		assert.isAtMost(b, 1.6);
+		assert.isAtLeast(b, 1.1);
+		assert.isAtMost(b, 1.45);
+		assert.isAbove(b, g * 1.2);
 	});
 
 	test("ratings set where he is in an NBA player's range, never outside it", () => {
 		for (const r of [{}, { spd: 0, hgt: 100 }, { spd: 100, hgt: 0 }]) {
 			const b = bodyOf(r);
-			assert.isAtLeast(b.top, 17.5);
-			assert.isAtMost(b.top, 21.7);
-			assert.isAtLeast(b.go, 13.9);
-			assert.isAtMost(b.go, 21.1);
+			// (The quickest 81 NBA games have him go: 19.7 / 22.6 / 25.8 ft/s,
+			// p5 / p50 / p95 of the men.)
+			assert.isAtLeast(b.run, 19);
+			assert.isAtMost(b.run, 26);
+			assert.isAbove(b.top, b.run);
+			assert.isAtLeast(b.go, 12);
+			assert.isAtMost(b.go, 18);
 		}
 		// (Worn down: a little less of each.)
-		assert.isBelow(bodyOf({ spd: 60 }, 1).top, bodyOf({ spd: 60 }).top);
-		assert.isAbove(bodyOf({ spd: 60 }, 1).top, bodyOf({ spd: 60 }).top * 0.9);
+		assert.isBelow(bodyOf({ spd: 60 }, 1).run, bodyOf({ spd: 60 }).run);
+		assert.isAbove(bodyOf({ spd: 60 }, 1).run, bodyOf({ spd: 60 }).run * 0.9);
 	});
 
 	test("no man goes faster, pushes harder or jolts quicker than his body lets him", () => {

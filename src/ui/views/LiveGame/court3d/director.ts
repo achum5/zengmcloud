@@ -102,6 +102,7 @@ import {
 	stoodTo,
 	wantsOf,
 } from "./mingle.ts";
+import { HELP_UP_FRONT, HELP_UP_MS } from "./balance.ts";
 import { losesHisFeet } from "./beaten.ts";
 import type { Beat } from "./timeline.ts";
 import type { Fell } from "./moves/falls.ts";
@@ -357,6 +358,7 @@ import { runsHimDown } from "./chaseDown.ts";
 import { handsOnTheWayOut } from "./closeHands.ts";
 import { type Signal, talkThroughout } from "./signals.ts";
 import { noFarContests } from "./farContests.ts";
+import { goesAfterIt } from "./hustle.ts";
 import { dunkedOn } from "./poster.ts";
 import { upAtTheShot } from "./rimWall.ts";
 import { isLefty, withHands } from "./lefty.ts";
@@ -370,6 +372,7 @@ import {
 	RUN_OUT_TOP,
 	RUN_SPOT_AT,
 	runnerPace,
+	setRunnerPace,
 	type RunSpot,
 	runTo,
 	upPace,
@@ -1308,6 +1311,15 @@ const UP_PACE = [18.4, 18.4, 17.2, 16.7, 15.4, 10.2] as const;
 // times his own pace, with this far [ft] to half court or more.)
 const UP_MAKE_UP = 1.4;
 const UP_LEAST = 8;
+// Men without it, the ball taken out and brought up: up the floor a beat
+// ahead of it, there as if it came this many times the pace it does. (Timed
+// to it dribbled up at 19 ft/s, not the 9 or 10 it comes at, they were off at
+// 14 ft/s two seconds after a basket, NBA men at 10 - stood up there waiting
+// on it three seconds later.) None slower up it than this (ft/s), and each no
+// quicker than his own pace, but with this long (s) or less to the shot.
+const UP_AHEAD = 1.4;
+const UP_LEAST_PACE = 10;
+const UP_HURRIED = 6;
 // (Stood with it longer than this, ms, waiting on the rest: he brings it up.)
 const BRING_IDLE = 400;
 const JOG = 13;
@@ -1406,17 +1418,10 @@ const HELP_UP_BY = 2200;
 // help him up.
 const CHARGE_BACK = 3.2;
 const CHARGE_ASIDE = 3;
-// The teammate helping him up stands at his feet, this far out in front of
-// him (feet), and gives him both hands: leaning in to him, hands gripped,
-// and pulling him up (ms, the grip HELP_UP_GRIP of the way in) - the two of
-// them made for each other there, hand in hand all the way (see helpUp and
-// pulledUp in poses.ts). Coming from behind him, he goes round his side,
-// this far out (feet).
-const HELP_UP_FRONT = 3.6;
-const HELP_UP_MS = 1300;
 // How long a man come to help another up takes to turn right round to him
 // before he reaches down (ms).
 const HELP_UP_TURN = 450;
+// (Coming from behind him, he goes round his side, this far out: feet.)
 const HELP_UP_WIDE = 3;
 // From behind him on the other side of him from where he comes round, he
 // crosses over behind him first - this far back of him (feet) - not over
@@ -5362,6 +5367,7 @@ class Director {
 		// (Off a board or a steal, each at his own pace from as it is won, not
 		// one with the others: see runOut.ts. Returns when the last is there.)
 		const out = this.outOn(team, t0);
+		const left = this.tripLeft(t0);
 		let last = t0;
 		const ownWay = (pid: number, way: Pt[]) => {
 			const up = runnerPace(
@@ -5460,11 +5466,29 @@ class Director {
 				ownWay(m.pid, [W, m.to]);
 				continue;
 			}
-			const d1 = dist(from, W);
-			const d2 = dist(W, m.to);
-			const mid = start + (at - start) * (d1 / Math.max(1, d1 + d2));
-			this.goBy(m.pid, W, start, mid, "run");
-			this.goBy(m.pid, m.to, mid, at, "run");
+			// (All of it the one run, through his lane in stride - not up to
+			// it, slowing, and off again - and no quicker than his own pace up
+			// the floor (see setRunnerPace), unless the shot is only seconds on.)
+			const most =
+				left === undefined || left > UP_HURRIED
+					? setRunnerPace(left, hash01(m.pid * 19 + 11, Math.round(t0)))
+					: SPRINT;
+			const pace = Math.max(
+				UP_LEAST_PACE,
+				paceFor(
+					dist(from, W) + dist(W, m.to),
+					Math.max(250, at - start),
+					this.carried(m.pid, W, start, most),
+					most,
+				),
+			);
+			const k = this.paceK;
+			this.paceK = 1;
+			const through = this.go(m.pid, W, start, pace, "run", undefined, {
+				onto: pace,
+			});
+			this.go(m.pid, m.to, through, pace, "run");
+			this.paceK = k;
 		}
 		return out ? last : by;
 	}
@@ -9860,10 +9884,15 @@ class Director {
 		this.fitSpots(team);
 		const spots = this.setSpots(team, 0);
 		this.matchUp(team, spots);
+		// (The ball up at the pace the trip has time for - see upFloor.ts.)
+		const left = this.tripLeft(there + 600);
 		const upBy =
 			there +
 			600 +
-			runMs(dist({ x: out.x + dir * 13, y: out.y }, spots[0]!), DRIBBLE);
+			runMs(
+				dist({ x: out.x + dir * 13, y: out.y }, spots[0]!),
+				left === undefined ? DRIBBLE : UP_AHEAD * upFloorPace(left, 0.5),
+			);
 		const up = off.filter((pid) => pid !== pg && pid !== inb);
 		for (const pid of up) {
 			this.free.set(
@@ -41826,6 +41855,8 @@ const playedOut = (
 		upAtTheShot(tl, level, from);
 		// (And whoever went up into a dunk, and gets it.)
 		dunkedOn(tl, level, from, laid.goesOn ? tl.end : undefined);
+		// (And whoever leaves his feet for a ball he can't get to on them.)
+		goesAfterIt(tl, level, from);
 		handsOnTheWayOut(tl, level, from);
 		// (And what they all say to each other through it: see signals.ts.)
 		talkThroughout(tl, level, from);
@@ -41955,6 +41986,7 @@ export const stagedTakingBack = (
 				noFarContests(tl);
 				upAtTheShot(tl, level);
 				dunkedOn(tl, level);
+				goesAfterIt(tl, level);
 				handsOnTheWayOut(tl, level);
 				talkThroughout(tl, level);
 				ballMeetsHands(tl);

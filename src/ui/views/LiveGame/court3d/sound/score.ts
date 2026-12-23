@@ -4,7 +4,14 @@ import { deadSpansOf, onFeetAt } from "../evaluate.ts";
 import { stunnedAt, timeoutRoarAt } from "../scene.ts";
 import { COURT3D_SPEEDS } from "../setting.ts";
 import type { Slot, SoundEra } from "./bank.ts";
-import { ballIn, cuesOf, firstCueAt, squeaksIn, type Cue } from "./cues.ts";
+import {
+	ballIn,
+	cuesOf,
+	firstCueAt,
+	squeaksIn,
+	stepsIn,
+	type Cue,
+} from "./cues.ts";
 import { crowdOf, levelAt, type CrowdNight, type Reaction } from "./crowd.ts";
 import {
 	CROWD_BUS,
@@ -22,7 +29,7 @@ import {
 	type SoundFilm,
 	type SoundScore,
 } from "./mix.ts";
-import { musicAt, riffsOf } from "./music.ts";
+import { musicAt, noMusic, riffsOf } from "./music.ts";
 
 // THE GAME'S SOUND, WORKED OUT: each frame, as the picture is drawn, the
 // court reads off the timeline the next tenth of a second of sounds on the
@@ -88,11 +95,10 @@ export const voiceOf = (pid: number): number =>
 	2 ** ((hash01(pid, 19) - 0.5) * VOICE_OCTAVES);
 const VOICES = new Set<Cue["kind"]>(["shout", "call", "yell"]);
 
-// The road fans: a few of them, off in a corner - about a tenth of the
-// building, so some 10 dB under the home fans' whole swell for one of
-// theirs (see crowd.ts LIFT).
-const ROAD_GAIN = 0.6;
-const ROAD_PAN = 0.55;
+// A FEW FANS TOGETHER, near one microphone or another, never the middle of
+// the building: the road team's (always the same corner of a game's), and
+// the home crowd's.
+const FANS_PAN = 0.6;
 
 // THE BUILDING AS THE PICTURE HAS IT TOO (see scene.ts): roaring into a
 // timeout called against a run, up on its feet for the last possessions of
@@ -128,7 +134,7 @@ export const crowdLevelAt = (
 // out to each other, both benches and both coaches on at them, their feet
 // going; between plays, and at the line, only some of it - and coming and
 // going over so long (ms) - and in a break, sat round the coach, hardly any.
-const LIFE_DEAD = 0.4;
+const LIFE_DEAD = 0.28;
 const LIFE_BREAK = 0.12;
 const LIFE_EASE = 500;
 export const lifeAt = (tl: CourtTimeline, t: number): number => {
@@ -241,7 +247,7 @@ export class SoundScorer {
 			at: 0,
 			level: 0,
 			life: 0,
-			tune: { musicBreak: 0, musicDead: 0, musicOffense: 0, musicDefense: 0 },
+			tune: noMusic(),
 			held: true,
 			on: false,
 			n: 0,
@@ -359,7 +365,7 @@ export class SoundScorer {
 		// (The ball and the sneakers, only at a pace they are heard at -
 		// worked out only then.)
 		if (rate <= FINE_MOST) {
-			for (const heard of [ballIn, squeaksIn]) {
+			for (const heard of [ballIn, squeaksIn, stepsIn]) {
 				for (const c of heard(tl, from, to, this.fine)) {
 					this.cueOut(c);
 				}
@@ -377,13 +383,20 @@ export class SoundScorer {
 				continue;
 			}
 			place.gain = 1;
-			place.pan = r.home ? 0 : hash01(r.t, 4) < 0.5 ? -ROAD_PAN : ROAD_PAN;
+			place.pan =
+				r.kind !== "fans"
+					? 0
+					: r.home
+						? (hash01(r.t, 4) - 0.5) * 2 * FANS_PAN
+						: hash01(reactions[0]!.t, 4) < 0.5
+							? -FANS_PAN
+							: FANS_PAN;
 			place.echo = ECHO_CROWD;
 			place.tone = 0;
 			this.put(
 				r.kind,
 				r.t,
-				(MIX[r.kind] ?? 0.5) * r.size * (r.home ? 1 : ROAD_GAIN),
+				(MIX[r.kind] ?? 0.5) * r.size,
 				place,
 				r.t + 0.5,
 				CROWD_BUS,

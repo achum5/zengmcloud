@@ -160,6 +160,7 @@ import {
 	benchLaneY,
 	benchX,
 	pathAt,
+	COURT_H,
 	COURT_W,
 	huddleCoach,
 	huddleRing,
@@ -3260,6 +3261,9 @@ const handAt = (tl: CourtTimeline, t: number, home: boolean) => {
 	const c = recentFx(tl, t, ["cheer"], 2200);
 	return c?.team !== undefined && (c.team === 1) === home;
 };
+// (Flat out on the floor this near the line, or over it, he is in among
+// them: feet.)
+const AT_LINE = 1;
 // WHAT THE PEOPLE COURTSIDE GO BY, those on the card (see
 // gpu/courtsidePeople.ts PeopleNow).
 export const courtsideNow = (f: Frame) => ({
@@ -3270,6 +3274,14 @@ export const courtsideNow = (f: Frame) => ({
 		handAt(f.tl, f.moment.t, true),
 	] as const,
 	look: f.moment.ball ?? undefined,
+	down: f.moment.players.find(
+		(q) =>
+			q.anim === "offFeet" &&
+			(q.y > COURT_H - AT_LINE ||
+				q.y < AT_LINE ||
+				q.x < AT_LINE ||
+				q.x > COURT_W - AT_LINE),
+	),
 });
 
 // WHAT IS ON THE FLOOR ROUND THE COURT, before anyone stands on it (see

@@ -1,8 +1,13 @@
 import type { BallSeg, Beat, CourtTimeline, Fx } from "../director.ts";
-import { BALL_R, dribbleContacts, floorSpotOf } from "../evaluate.ts";
+import {
+	BALL_R,
+	dribbleContacts,
+	floorSpotOf,
+	footsDown,
+} from "../evaluate.ts";
 import { lastT0 } from "../dribbleClock.ts";
 import { floorTouches } from "../floorRoll.ts";
-import { COURT_H, RIM_Z, endX } from "../geometry.ts";
+import { COURT_H, COURT_W, RIM_Z, endX } from "../geometry.ts";
 import { spotAt } from "../possession/through.ts";
 import { hash01 } from "./mix.ts";
 import { voiceCues } from "./voices.ts";
@@ -20,6 +25,9 @@ export type CueKind =
 	| "floor"
 	// Sneakers on it: a man planting hard.
 	| "squeak"
+	// A foot put down on the run; both of them, out of the air.
+	| "step"
+	| "land"
 	// The ball into a man's hands.
 	| "catch"
 	// Down through the net; off the iron, or the glass; slammed through.
@@ -608,6 +616,92 @@ export const squeaksIn = (
 	return out;
 };
 
+// FEET ON THE FLOOR: every one the picture puts down on a run or a jog, as
+// it puts it down - as a broadcast hears them, off the microphones along
+// the baselines and at the table: the nearer a man goes by one and the
+// faster, the likelier it stands out of the rest, and the louder. (Ten men
+// put down some thirty a second; about one in three is told apart.)
+const STEP_LEAST = 8;
+const STEP_MOST = 22;
+const MIC_NEAR = 26;
+const MICS: readonly (readonly [number, number])[] = [
+	[-3, 25],
+	[COURT_W + 3, 25],
+	[COURT_W / 2, COURT_H + 3],
+];
+const nearMic = (x: number, y: number) => {
+	let least = Infinity;
+	for (const [mx, my] of MICS) {
+		least = Math.min(least, Math.hypot(x - mx, y - my));
+	}
+	return 1 / (1 + (least / MIC_NEAR) ** 2);
+};
+export const stepsIn = (
+	tl: CourtTimeline,
+	from: number,
+	to: number,
+	out: Cue[] = [],
+): Cue[] => {
+	out.length = 0;
+	footsDown(tl, from, to, STEP_LEAST, (pid, t, at, pace) => {
+		const fast = Math.min(1, (pace - STEP_LEAST) / (STEP_MOST - STEP_LEAST));
+		const near = nearMic(at.x, at.y);
+		const stands = near * (0.35 + 0.65 * fast);
+		if (hash01(t + pid, 61) < stands) {
+			out.push({
+				t,
+				kind: "step",
+				hard: Math.min(1, stands * (0.8 + 0.6 * hash01(t + pid, 62))),
+				x: at.x,
+				y: at.y,
+				z: 0,
+				fine: true,
+				pid,
+			});
+		}
+	});
+	return out.sort((a, b) => a.t - b.t);
+};
+
+// OUT OF THE AIR: a man down from a jump, both feet and all of him - as hard
+// as he was high (feet).
+const LAND_LEAST = 0.8;
+const LAND_MOST = 3.2;
+const landings = (tl: CourtTimeline, out: Cue[]) => {
+	for (const [pid, tr] of tl.tracks) {
+		for (const a of tr.acts) {
+			let down = a.jump?.[1];
+			let high = a.jump?.[2] ?? 0;
+			if (a.zKeys) {
+				high = 0;
+				for (const [k, [u, z]] of a.zKeys.entries()) {
+					high = Math.max(high, z);
+					if (z <= 0.05 && k > 0 && a.zKeys[k - 1]![1] > 0.05) {
+						down = u;
+					}
+				}
+			}
+			if (down === undefined || high < LAND_LEAST) {
+				continue;
+			}
+			const t = a.t0 + (a.t1 - a.t0) * down;
+			const at = t < tl.end ? floorSpotOf(tr, t) : undefined;
+			if (at) {
+				out.push({
+					t,
+					kind: "land",
+					hard: Math.min(1, 0.15 + (0.85 * high) / LAND_MOST),
+					x: at.x,
+					y: at.y,
+					z: 0,
+					fine: true,
+					pid,
+				});
+			}
+		}
+	}
+};
+
 // The ball's own from `from` up to `to` (timeline ms), in order - into
 // `out` (see squeaksIn).
 export const ballIn = (
@@ -631,6 +725,7 @@ export const cuesOf = (tl: CourtTimeline): Cue[] => {
 	if (!cues) {
 		cues = [];
 		fxCues(tl, cues);
+		landings(tl, cues);
 		cues.push(...voiceCues(tl));
 		cues.sort((a, b) => a.t - b.t);
 		made.set(tl, cues);

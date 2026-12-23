@@ -6,7 +6,7 @@ import {
 } from "./engine.ts";
 import fx from "./engine.fixture.json" with { type: "json" };
 import { type Nets, parseNets } from "./nets.ts";
-import { dueIn, walkBy } from "./screenCome.ts";
+import { comeIn, comeZ, dueIn, walkBy } from "./screenCome.ts";
 import {
 	type AtScreen,
 	inLeft,
@@ -62,7 +62,7 @@ describe("a man with it coming to a screen", () => {
 		for (const hk of [6, 9, 14]) {
 			const at = (till: number) => screenGround(coming(till, hk), 0);
 			expect(at(6)).toBeGreaterThan(at(10) + 0.5);
-			expect(at(10)).toBeGreaterThan(at(16) + 0.5);
+			expect(at(8)).toBeGreaterThan(at(16) + 0.5);
 		}
 		// (11 ft/s or so by the screener as it is set, slower with a way to go
 		// yet, or once he has left him.)
@@ -205,19 +205,23 @@ describe("off a screen", () => {
 });
 
 describe("a screener coming to a screen", () => {
-	test("makes up the ground he has left by when it is due", () => {
+	test("goes most of the way to the spot, the man on the ball run into him for the rest", () => {
 		for (const far of [6, 10, 15]) {
 			// (At his median draw, looked up again each 0.2 s from 2.5 s out.)
 			let d = far;
 			for (let ts = 25; ts > 0; ts -= 2) {
 				d = Math.max(0, d - (walkBy(ts, d, 0.5) * 2) / Math.min(4, ts));
 			}
-			expect(d).toBeLessThan(2.5);
+			expect(d).toBeLessThan(0.6 * far);
 		}
 	});
-	test("there early he waits, and one far off with little left runs", () => {
+	test("there early he waits; near the end he is no runner, whatever is left", () => {
 		expect(Math.abs(walkBy(8, 1, 0.5))).toBeLessThan(1.5);
-		expect(walkBy(4, 12, 0.5)).toBeGreaterThan(4);
+		for (const d of [2, 4, 6]) {
+			// (Ft in 0.4 s: under 5 ft/s, and one in ten no more than 8.)
+			expect(walkBy(4, d, 0.5)).toBeLessThan(2);
+			expect(walkBy(4, d, 0.9)).toBeLessThan(3.2);
+		}
 	});
 });
 
@@ -229,5 +233,29 @@ describe("a screen planned", () => {
 			expect(ft / (dueIn(ft) / 10)).toBeLessThan(22);
 		}
 		expect(dueIn(1)).toBeLessThanOrEqual(1);
+	});
+	const onWay = (spot: number, man: number) => ({
+		spot,
+		man,
+		nearSpot: 0.8,
+		nearMan: 1.2,
+	});
+	test("is due sooner the nearer the two are to it", () => {
+		// (NBA ones, a median: 16 tenths with 11 and 15 ft to go, 4 with 4 and 8.)
+		expect(comeIn(onWay(11, 15), 0)).toBeGreaterThan(11);
+		expect(comeIn(onWay(11, 15), 0)).toBeLessThan(18);
+		expect(comeIn(onWay(4, 8), 0)).toBeLessThan(6);
+		for (let ft = 2; ft < 20; ft++) {
+			expect(comeIn(onWay(ft + 1, ft + 4), 0)).toBeGreaterThan(
+				comeIn(onWay(ft, ft + 3), 0),
+			);
+		}
+	});
+	test("comes as late as planned, within what NBA ones did", () => {
+		const c = onWay(8, 12);
+		const most = comeIn(c, 0);
+		expect(comeIn(c, comeZ(c, most * 1.2))).toBeCloseTo(most * 1.2, 5);
+		expect(comeIn(c, comeZ(c, 60))).toBeLessThan(2.5 * most);
+		expect(comeIn(c, comeZ(c, 1))).toBeGreaterThan(most / 2.5);
 	});
 });

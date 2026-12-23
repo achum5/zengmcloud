@@ -15,13 +15,27 @@ import {
 import { leanNow } from "../detail.ts";
 import { seenPx } from "../resolution.ts";
 import { coarseHere } from "../here.ts";
-import type { Pt3 } from "../geometry.ts";
+import type { Pt, Pt3 } from "../geometry.ts";
 import { KEEP_MS, letGoOf, unusedFor } from "../letGo.ts";
 import { sliced, type Sliced } from "../slices.ts";
 import { TONE_N } from "../toneTable.ts";
 import { fetchedAgain, sendPicture } from "./cardSize.ts";
 import { buffer, compileSoon, css, type Prog } from "./gl.ts";
 import { ManyDraws } from "./manyDraws.ts";
+import {
+	farthestOut,
+	MIDDLE,
+	MODE_HEAD,
+	MODE_OWN,
+	MODE_SHOES,
+	N_OUT,
+	pictureOf,
+	type Pictures,
+	pictures,
+	picturesFor,
+	picturesTaken,
+	wayOf,
+} from "./peoplePictures.ts";
 import { EXPOSURE, pxOf, TONE_HI, TONE_LO, toneOn } from "./props.ts";
 import { eyeOf } from "./shine.ts";
 import { PerGame, putOn } from "./turns.ts";
@@ -41,13 +55,13 @@ import { PerGame, putOn } from "./turns.ts";
 //
 // HOW FINE: the coarsest of each that is still less than OFF_PX of the
 // picture off the finest where he is - 340 faces or 140 from the
-// broadcast's camera, 950 nearer. Those three are all a phone short of room
+// broadcast's camera, 1,050 nearer. Those three are all a phone short of room
 // ever has (`base`: 0.4 MB to fetch, 1.5 MB on its card - where the
 // pictures of them it had till 2026-12-22 were 23 MB). The finer two, and
 // the picture of what is drawn on their clothes and faces, are fetched only
 // above the lean step (see detail.ts), and let go of at it.
 
-const VERSION = 2;
+const VERSION = 3;
 const BASE = `/img/arena/courtside-people.bin?v=${VERSION}`;
 const FINE = `/img/arena/courtside-people-fine.bin?v=${VERSION}`;
 const PICTURE = `/img/arena/courtside-people.webp?v=${VERSION}`;
@@ -96,6 +110,9 @@ export type PeopleFile = {
 		// How far up a body comes in each pose, its hands over its head and
 		// all - or a head from the middle of it, any way it is turned (feet).
 		up: Float32Array;
+		// How far out he comes in each pose, with his legs and without (the
+		// first set's alone: see peoplePictures.ts farthestOut).
+		out: Int16Array;
 	}[];
 	// Where each body's head is in each pose (feet), and the turn of it.
 	necks: Float32Array[];
@@ -268,6 +285,7 @@ export function* peopleSteps(
 				k < N_BODIES ? undefined : meta.headUnit,
 				meta.unit,
 			),
+			out: more ? NOT_ASKED : sizesOf(out, first, n, start, P, levels[0]!),
 		});
 		first += n;
 		start += n * P;
@@ -301,6 +319,29 @@ export function* peopleSteps(
 	}
 	return out;
 }
+
+// How far out a model's points are (see PeopleFile out).
+const NOT_ASKED = new Int16Array(0);
+const sizesOf = (
+	{ at, index }: Pick<PeopleFile, "at" | "index">,
+	first: number,
+	n: number,
+	start: number,
+	poses: number,
+	level: PeopleFile["models"][number]["levels"][number],
+) => {
+	const all = Array.from({ length: n }, (_, j) => j);
+	const upper = [
+		...new Set(index.subarray(level.first, level.first + level.n - level.legs)),
+	].map((v) => v - first);
+	const out = new Int16Array(poses * 2 * N_OUT);
+	for (let p = 0; p < poses; p++) {
+		for (const [i, which] of [all, upper].entries()) {
+			farthestOut(at, start + p * n, which, out, (p * 2 + i) * N_OUT);
+		}
+	}
+	return out;
+};
 
 // How far up a model's points come (see PeopleFile up).
 const upOf = (
@@ -507,6 +548,15 @@ const GAIN = 1.05;
 // (Their colors a little less so than they are told, as the bowl's crowd's:
 // see bowlGl.ts FAN3D_COLOR.)
 const VIVID = 0.82;
+// (And nothing worn, nor any hair, as dark as it is told: black cloth gives
+// back some 3 in 100 of the light on it. Told #16171b it was 0.8, and those
+// in the rows under the camera, their backs to it, were holes in the picture.)
+const DARKEST = 0.022;
+const WORN = `
+vec3 worn(vec3 c) {
+	c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${VIVID.toFixed(2)});
+	return c + ${DARKEST.toFixed(4)} * (1.0 - c);
+}`;
 // What is drawn on him there (his own color this much lighter or darker, its
 // partner's share, white or red), and the light as the building's is seen.
 const TONED = `
@@ -547,13 +597,14 @@ ${
 		: "out vec3 vC;"
 }
 const int OTHER[10] = int[10](4, 2, 7, 3, 4, 9, 7, 7, 8, 9);
+${WORN}
 vec4 pointOf(uint from) {
 	int i = int(from) + gl_VertexID;
 	return vec4(texelFetch(uPoints, ivec2(i & ${WIDE - 1}, i >> ${WIDE_BITS}), 0));
 }
 vec3 colorOf(int part, int who) {
 	vec3 c = part < 8 ? texelFetch(uColors, ivec2(part, who), 0).rgb : part == 8 ? vec3(0.012) : vec3(0.72);
-	return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, ${VIVID.toFixed(2)});
+	return worn(c);
 }
 ${TONED}
 void main() {
@@ -622,6 +673,8 @@ export type PeopleGl = {
 	headUnit: number;
 	necks: Float32Array[];
 	cast: WebGLBuffer;
+	// (A phone's: see peoplePictures.ts.)
+	pictures?: Pictures;
 	// What each game on the card has of its own of them.
 	own: PerGame<Own>;
 };
@@ -632,6 +685,8 @@ type Own = {
 	// (How many steps coarser than the finest they were last drawn: see
 	// MOST_FACES.)
 	coarser: number;
+	// (Which of them were drawn as pictures.)
+	pictured?: Uint8Array;
 };
 const ownOf = (gl: WebGL2RenderingContext, p: PeopleGl): Own => {
 	const had = p.own.get(gl);
@@ -759,6 +814,17 @@ const progFor = (gl: WebGL2RenderingContext, card: Card, kind: Kind) =>
 		kind === "fine" ? FRAG_FINE : FRAG,
 	))();
 
+// (Whose shirts and sleeves have a color of their own drawn on them.)
+const OWN = new Set<(typeof BODIES)[number]>(["suit", "jersey", "jerseyW"]);
+
+// THE PICTURES OF THEM ASKED FOR LAST FRAME TAKEN (see peoplePictures.ts),
+// before anything of this one is drawn. True if the card was drawing into
+// something of theirs.
+export const peopleTaken = (gl: WebGL2RenderingContext, all: boolean) => {
+	const p = cards.get(gl)?.people?.pictures;
+	return !!p && picturesTaken(gl, p, all);
+};
+
 // THEM READY TO BE DRAWN ON THIS CARD, or not yet (fetched the first time it
 // is asked) - or null, where they can't be had: nobody there then. `now`:
 // what is in, read there and then - under black. Above the lean step the
@@ -792,8 +858,26 @@ export const peopleReady = (
 		const cast = gl.createBuffer();
 		gl.bindBuffer(gl.UNIFORM_BUFFER, cast);
 		gl.bufferData(gl.UNIFORM_BUFFER, HALF * 2, gl.DYNAMIC_DRAW);
+		const base = setOf(gl, prog, f, undefined);
 		card.people = {
-			base: setOf(gl, prog, f, undefined),
+			base,
+			...(coarseHere()
+				? {
+						pictures: picturesFor(
+							gl,
+							{
+								...base,
+								unit: f.meta.unit,
+								headUnit: f.meta.headUnit,
+								bodies: N_BODIES,
+								own: BODIES.map((b) => OWN.has(b)),
+							},
+							WIDE_BITS,
+							WORN,
+							GAIN * (255 / 110) ** 2,
+						),
+					}
+				: {}),
 			unit: f.meta.unit,
 			headUnit: f.meta.headUnit,
 			necks: f.necks,
@@ -917,6 +1001,7 @@ const colorsFor = (
 		return;
 	}
 	p.colorsOf = people;
+	p.pictured = new Uint8Array(people.length);
 	const n = COLORS.length;
 	const c = new Uint8Array(Math.max(1, people.length) * n * 4);
 	for (const [i, { who }] of people.entries()) {
@@ -942,9 +1027,9 @@ const colorsFor = (
 // (One of them's numbers, into the buffer: see One in the shader.)
 const put = (
 	at: number,
-	x: number,
-	y: number,
-	z: number,
+	// (Where he is and how he is turned: where in `placed`.)
+	here: number,
+	turn: number,
 	size: number,
 	from: number,
 	to: number,
@@ -953,19 +1038,217 @@ const put = (
 	light: number,
 ) => {
 	const i = at / 4;
-	asFloat[i] = x;
-	asFloat[i + 1] = y;
-	asFloat[i + 2] = z;
+	asFloat[i] = placed[here]!;
+	asFloat[i + 1] = placed[here + 1]!;
+	asFloat[i + 2] = placed[here + 2]!;
 	asFloat[i + 3] = size;
-	asFloat[i + 4] = q[0]!;
-	asFloat[i + 5] = q[1]!;
-	asFloat[i + 6] = q[2]!;
-	asFloat[i + 7] = q[3]!;
+	asFloat[i + 4] = placed[turn]!;
+	asFloat[i + 5] = placed[turn + 1]!;
+	asFloat[i + 6] = placed[turn + 2]!;
+	asFloat[i + 7] = placed[turn + 3]!;
 	asInt[i + 8] = from;
 	asInt[i + 9] = to;
 	partNow[0] = part;
 	asInt[i + 10] = partBits[0]!;
 	asInt[i + 11] = who + 65536 * Math.round(light * 65535);
+};
+
+// WHERE EACH OF THOSE IN SIGHT IS NOW: the floor under him, how he is turned
+// (a quaternion), the middle of his head, how that is; his two poses and how
+// far from one to the other.
+const TURNED = 3;
+const HEAD_AT = 7;
+const HEAD_TURNED = 10;
+const FROM = 14;
+const TO = 15;
+const PART = 16;
+const PLACED = 17;
+const placed = new Float64Array(MOST * PLACED);
+const placeOne = (
+	p: PeopleGl,
+	{ at, face, who, cell }: Person,
+	d: Doing,
+	i: number,
+	o: number,
+) => {
+	const from = d.from[i]!;
+	const breath = breathOf(d, i, cell);
+	const to = breath > 0 ? breathTo(from) : d.to[i]!;
+	const part = breath > 0 ? breath : d.part[i]!;
+	// The way he faces, and his leaning a little.
+	const half = Math.atan2(face.y, face.x) / 2;
+	const a = d.lean[i]! / 2;
+	const b = d.over[i]! / 2;
+	after(q, 0, 0, 0, Math.sin(half), Math.cos(half), b, a, 0, 1);
+	const x = at.x + face.x * AHEAD;
+	const y = at.y + face.y * AHEAD;
+	placed[o] = x;
+	placed[o + 1] = y;
+	placed[o + 2] = at.z;
+	placed.set(q, o + TURNED);
+	placed[o + FROM] = from;
+	placed[o + TO] = to;
+	placed[o + PART] = part;
+	// His head: where his neck has it, turned to what he looks at.
+	const necks = p.necks[who.body]!;
+	const A = from * NECK;
+	const B = to * NECK;
+	const flip = who.mirror ? -1 : 1;
+	// (The one turn the short way round to the other.)
+	const near =
+		necks[A + 3]! * necks[B + 3]! +
+			necks[A + 4]! * necks[B + 4]! +
+			necks[A + 5]! * necks[B + 5]! +
+			necks[A + 6]! * necks[B + 6]! <
+		0
+			? -1
+			: 1;
+	const by1 = 1 - part;
+	const by2 = part * near;
+	let hx = (necks[A + 3]! * by1 + necks[B + 3]! * by2) * flip;
+	let hy = necks[A + 4]! * by1 + necks[B + 4]! * by2;
+	let hz = (necks[A + 5]! * by1 + necks[B + 5]! * by2) * flip;
+	let hw = necks[A + 6]! * by1 + necks[B + 6]! * by2;
+	const hl = 1 / Math.hypot(hx, hy, hz, hw);
+	hx *= hl;
+	hy *= hl;
+	hz *= hl;
+	hw *= hl;
+	const abs = who.size;
+	// (Where it turns: down his neck, by how it is held.)
+	const down = PIVOT * abs;
+	const ux = 2 * (hx * hz + hw * hy);
+	const uy = 2 * (hy * hz - hw * hx);
+	const uz = 1 - 2 * (hx * hx + hy * hy);
+	const nx = (necks[A + 0]! * by1 + necks[B + 0]! * part) * abs - ux * down;
+	const ny =
+		(necks[A + 1]! * by1 + necks[B + 1]! * part) * flip * abs - uy * down;
+	const nz = (necks[A + 2]! * by1 + necks[B + 2]! * part) * abs - uz * down;
+	const bx = q[0]!;
+	const by = q[1]!;
+	const bz = q[2]!;
+	const bw = q[3]!;
+	// (Round to his left - less than nothing across, as the court has it -
+	// then up.)
+	const t = -d.turn[i]! / 2;
+	const e = -d.nod[i]! / 2;
+	const st = Math.sin(t);
+	const ct = Math.cos(t);
+	const se = Math.sin(e);
+	const ce = Math.cos(e);
+	after(q, 0, -st * se, ct * se, st * ce, ct * ce, hx, hy, hz, hw);
+	const lx = q[0]!;
+	const ly = q[1]!;
+	const lz = q[2]!;
+	const lw = q[3]!;
+	const vx = nx + 2 * (lx * lz + lw * ly) * down;
+	const vy = ny + 2 * (ly * lz - lw * lx) * down;
+	const vz = nz + (1 - 2 * (lx * lx + ly * ly)) * down;
+	after(q, 0, bx, by, bz, bw, lx, ly, lz, lw);
+	// (That much of him, turned as he is.)
+	const cx = 2 * (by * vz - bz * vy);
+	const cy = 2 * (bz * vx - bx * vz);
+	const cz = 2 * (bx * vy - by * vx);
+	placed[o + HEAD_AT] = x + vx + bw * cx + by * cz - bz * cy;
+	placed[o + HEAD_AT + 1] = y + vy + bw * cy + bz * cx - bx * cz;
+	placed[o + HEAD_AT + 2] = at.z + vz + bw * cz + bx * cy - by * cx;
+	placed.set(q, o + HEAD_TURNED);
+};
+
+// ---- as a picture (see peoplePictures.ts) ----------------------------------
+
+// A foot of him this many px of the picture or fewer: as good as he is, near
+// enough. (Once drawn so, till he is that much nearer than it takes.)
+const PICTURED_PX = 60;
+const PICTURED_STAYS = 0.88;
+// Those nearer than that no more than so many steps coarser than the finest
+// (see fits), before the farthest of them are pictures too.
+const COARSEST_NEAR = 4;
+const SAT_POSES = FRAMES.indexOf("rise1");
+const keptBody = new Int16Array(MOST);
+const keptHead = new Int16Array(MOST);
+const notHisBody = (s: number) => keptBody[s]! >= 0 || headOnly[s] === 1;
+
+// The way up he is, and the way to the eye from the middle of him (`up` feet
+// up him): in the building's terms. Left in these.
+const upNow = new Float64Array(3);
+const outNow = new Float64Array(3);
+const middleNow = new Float64Array(3);
+const upAndOut = (at: number, turn: number, up: number) => {
+	const x = placed[turn]!;
+	const y = placed[turn + 1]!;
+	const z = placed[turn + 2]!;
+	const w = placed[turn + 3]!;
+	upNow[0] = 2 * (x * z + w * y);
+	upNow[1] = 2 * (y * z - w * x);
+	upNow[2] = 1 - 2 * (x * x + y * y);
+	let l = 0;
+	for (let c = 0; c < 3; c++) {
+		middleNow[c] = placed[at + c]! + upNow[c]! * up;
+		outNow[c] = eye[c]! - middleNow[c]!;
+		l += outNow[c]! ** 2;
+	}
+	l = 1 / (Math.sqrt(l) || 1);
+	for (let c = 0; c < 3; c++) {
+		outNow[c]! *= l;
+	}
+};
+// Which way round he is seen (see wayOf): the way to the eye, in his own
+// terms - those of him as he was made, if he is the other way round.
+const seenFrom = (at: number, turn: number, up: number, mirror: boolean) => {
+	upAndOut(at, turn, up);
+	const x = -placed[turn]!;
+	const y = -placed[turn + 1]!;
+	const z = -placed[turn + 2]!;
+	const w = placed[turn + 3]!;
+	const [ox, oy, oz] = outNow as unknown as [number, number, number];
+	const tx = 2 * (y * oz - z * oy);
+	const ty = 2 * (z * ox - x * oz);
+	const tz = 2 * (x * oy - y * ox);
+	const side = oy + w * ty + z * tx - x * tz;
+	return wayOf(
+		ox + w * tx + y * tz - z * ty,
+		mirror ? -side : side,
+		oz + w * tz + x * ty - y * tx,
+	);
+};
+const standIn = (
+	p: Pictures,
+	slot: number,
+	m: Float32Array,
+	// (Where he is in `placed`; where of him this is, how it is turned.)
+	here: number,
+	at: number,
+	turn: number,
+	up: number,
+	size: number,
+	nearer: number,
+	mode: number,
+	who: number,
+	light: number,
+) => {
+	upAndOut(at, turn, up);
+	pictures.add(
+		p,
+		slot,
+		m,
+		middleNow[0]!,
+		middleNow[1]!,
+		middleNow[2]!,
+		upNow[0]!,
+		upNow[1]!,
+		upNow[2]!,
+		outNow[0]!,
+		outNow[1]!,
+		outNow[2]!,
+		size,
+		placed[here]!,
+		placed[here + 1]!,
+		nearer,
+		mode,
+		who,
+		light,
+	);
 };
 
 // The people in the seats, those at the table and those in the front rows
@@ -1002,6 +1285,8 @@ export type PeopleNow = {
 	lag: ArrayLike<number>;
 	hands: readonly [boolean, boolean];
 	look: Pt3 | undefined;
+	// (Where a man flat out over the line is.)
+	down?: Pt;
 };
 
 // THEM ALL, as they are now: solid, each as near as he is (see props.ts
@@ -1062,6 +1347,7 @@ export const peopleDraw = (
 		what.look,
 		asked,
 		seen,
+		what.down,
 	);
 	// Who is, as far up as he comes in what he is doing: those sat along the
 	// foot of the picture are mostly under it, up to their necks or over their
@@ -1094,8 +1380,58 @@ export const peopleDraw = (
 	if (n === 0) {
 		return;
 	}
-	// Then how fine each and his head are.
+	// Where each is, how he is turned, and his head.
+	for (let s = 0; s < n; s++) {
+		placeOne(p, people[seen[s]!]!, d, seen[s]!, s * PLACED);
+	}
+	const own = ownOf(gl, p);
+	colorsFor(gl, own, people);
+	// Those too small to look any different: a picture of each.
 	const most = coarseHere() ? MOST_FACES_PHONE : MOST_FACES;
+	const shot = p.pictures;
+	const shown = shot?.progs.draw();
+	pictures.begin();
+	keptBody.fill(-1, 0, n);
+	keptHead.fill(-1, 0, n);
+	const foot = pxOf(m, view.h);
+	const pictured = (feet: number) => {
+		if (!shot || !shown || people.length > 4096) {
+			return;
+		}
+		for (let s = 0; s < n; s++) {
+			const i = seen[s]!;
+			const as = away[s]! > feet * (own.pictured![i] ? PICTURED_STAYS : 1);
+			own.pictured![i] = as ? 1 : 0;
+			if (!as) {
+				keptBody[s] = -1;
+				keptHead[s] = -1;
+				continue;
+			}
+			const { who, row } = people[i]!;
+			const o = s * PLACED;
+			if (keptBody[s]! < 0 && !headOnly[s]) {
+				keptBody[s] = pictureOf(
+					shot,
+					who.body,
+					placed[o + PART]! < 0.5 ? placed[o + FROM]! : placed[o + TO]!,
+					seenFrom(o, o + TURNED, MIDDLE * who.size, who.mirror),
+					row === undefined,
+					foot / away[s]!,
+				);
+			}
+			if (keptHead[s]! < 0) {
+				keptHead[s] = pictureOf(
+					shot,
+					N_BODIES + who.head,
+					0,
+					seenFrom(o + HEAD_AT, o + HEAD_TURNED, 0, who.mirror),
+					true,
+					foot / away[s]!,
+				);
+			}
+		}
+	};
+	// Then how fine each and his head are.
 	// (Each and his head as fine as so many steps coarser than the finest
 	// has them: whether that is few enough faces, or the fewest there are.)
 	// (Those in the stands without their legs: all that is ever seen of them
@@ -1107,7 +1443,7 @@ export const peopleDraw = (
 		let faces = 0;
 		let least = true;
 		for (let k = 0; k < n * 2; k++) {
-			if (!(k & 1) && headOnly[k >> 1]) {
+			if (k & 1 ? keptHead[k >> 1]! >= 0 : notHisBody(k >> 1)) {
 				continue;
 			}
 			const { who, row } = people[seen[k >> 1]!]!;
@@ -1132,8 +1468,10 @@ export const peopleDraw = (
 		return faces <= most || least;
 	};
 	// The finest that fits - looked for from where it was last frame, which
-	// it nearly always still is.
-	const own = ownOf(gl, p);
+	// it nearly always still is. (Pictures of more of them, sooner than those
+	// up close much coarser.)
+	let feet = foot / PICTURED_PX;
+	pictured(feet);
 	let step = Math.max(0, own.coarser - 1);
 	if (fits(step)) {
 		while (step > 0 && fits(step - 1)) {
@@ -1145,6 +1483,10 @@ export const peopleDraw = (
 	} else {
 		do {
 			step += 1;
+			if (shot && step >= COARSEST_NEAR && feet > NEAREST) {
+				feet /= 1.2;
+				pictured(feet);
+			}
 		} while (!fits(step));
 	}
 	own.coarser = step;
@@ -1164,108 +1506,82 @@ export const peopleDraw = (
 	}
 	for (let s = 0; s < n; s++) {
 		const i = seen[s]!;
-		const { at, face, who, cell, row } = people[i]!;
+		const { who, row, at, face } = people[i]!;
 		const light = row === undefined ? 1 : (lit?.[row] ?? 1);
 		const size = who.mirror ? -who.size : who.size;
-		const from = d.from[i]!;
-		const breath = breathOf(d, i, cell);
-		const to = breath > 0 ? breathTo(from) : d.to[i]!;
-		const part = breath > 0 ? breath : d.part[i]!;
-		// The way he faces, and his leaning a little.
-		const half = Math.atan2(face.y, face.x) / 2;
-		const a = d.lean[i]! / 2;
-		const o = d.over[i]! / 2;
-		after(q, 0, 0, 0, Math.sin(half), Math.cos(half), o, a, 0, 1);
-		const x = at.x + face.x * AHEAD;
-		const y = at.y + face.y * AHEAD;
-		if (!headOnly[s]) {
+		const o = s * PLACED;
+		const from = placed[o + FROM]!;
+		// (Nearer the camera than his middle: his knees and his feet out in
+		// front of him, over the seat he is in; from behind, all but in it.)
+		let nearer = 0;
+		if (keptBody[s]! >= 0 || keptHead[s]! >= 0) {
+			const x = eye[0]! - at.x;
+			const y = eye[1]! - at.y;
+			const ahead = (x * face.x + y * face.y) / (Math.hypot(x, y) || 1);
+			nearer =
+				0.15 +
+				(from < SAT_POSES ? 1.2 : 0.3) * Math.max(ahead, 0) +
+				0.4 * Math.sqrt(Math.max(1 - ahead * ahead, 0));
+		}
+		if (keptBody[s]! >= 0) {
+			standIn(
+				shot!,
+				keptBody[s]!,
+				m,
+				o,
+				o,
+				o + TURNED,
+				MIDDLE * who.size,
+				size,
+				nearer,
+				OWN.has(BODIES[who.body]!) ? MODE_OWN : MODE_SHOES,
+				i,
+				light,
+			);
+		} else if (!headOnly[s]) {
 			const bodyKey = keys[s * 2]!;
 			const set = bodyKey < FINER * N_MODELS ? p.fine! : p.base;
 			const b = set.models[who.body]!;
 			const points = b.start - b.first;
 			put(
 				counts[bodyKey]! * EACH,
-				x,
-				y,
-				at.z,
+				o,
+				o + TURNED,
 				size,
 				points + from * b.n,
-				points + to * b.n,
-				part,
+				points + placed[o + TO]! * b.n,
+				placed[o + PART]!,
 				i,
 				light,
 			);
 			counts[bodyKey]! += 1;
 		}
-		// His head: where his neck has it, turned to what he looks at.
-		const necks = p.necks[who.body]!;
-		const A = from * NECK;
-		const B = to * NECK;
-		const flip = who.mirror ? -1 : 1;
-		// (The one turn the short way round to the other.)
-		const near =
-			necks[A + 3]! * necks[B + 3]! +
-				necks[A + 4]! * necks[B + 4]! +
-				necks[A + 5]! * necks[B + 5]! +
-				necks[A + 6]! * necks[B + 6]! <
-			0
-				? -1
-				: 1;
-		const by1 = 1 - part;
-		const by2 = part * near;
-		let hx = (necks[A + 3]! * by1 + necks[B + 3]! * by2) * flip;
-		let hy = necks[A + 4]! * by1 + necks[B + 4]! * by2;
-		let hz = (necks[A + 5]! * by1 + necks[B + 5]! * by2) * flip;
-		let hw = necks[A + 6]! * by1 + necks[B + 6]! * by2;
-		const hl = 1 / Math.hypot(hx, hy, hz, hw);
-		hx *= hl;
-		hy *= hl;
-		hz *= hl;
-		hw *= hl;
-		const abs = who.size;
-		// (Where it turns: down his neck, by how it is held.)
-		const down = PIVOT * abs;
-		const ux = 2 * (hx * hz + hw * hy);
-		const uy = 2 * (hy * hz - hw * hx);
-		const uz = 1 - 2 * (hx * hx + hy * hy);
-		const nx = (necks[A + 0]! * by1 + necks[B + 0]! * part) * abs - ux * down;
-		const ny =
-			(necks[A + 1]! * by1 + necks[B + 1]! * part) * flip * abs - uy * down;
-		const nz = (necks[A + 2]! * by1 + necks[B + 2]! * part) * abs - uz * down;
-		const bx = q[0]!;
-		const by = q[1]!;
-		const bz = q[2]!;
-		const bw = q[3]!;
-		// (Round to his left - less than nothing across, as the court has it -
-		// then up.)
-		const t = -d.turn[i]! / 2;
-		const e = -d.nod[i]! / 2;
-		const st = Math.sin(t);
-		const ct = Math.cos(t);
-		const se = Math.sin(e);
-		const ce = Math.cos(e);
-		after(q, 0, -st * se, ct * se, st * ce, ct * ce, hx, hy, hz, hw);
-		const lx = q[0]!;
-		const ly = q[1]!;
-		const lz = q[2]!;
-		const lw = q[3]!;
-		const vx = nx + 2 * (lx * lz + lw * ly) * down;
-		const vy = ny + 2 * (ly * lz - lw * lx) * down;
-		const vz = nz + (1 - 2 * (lx * lx + ly * ly)) * down;
-		after(q, 0, bx, by, bz, bw, lx, ly, lz, lw);
-		// (That much of him, turned as he is.)
-		const cx = 2 * (by * vz - bz * vy);
-		const cy = 2 * (bz * vx - bx * vz);
-		const cz = 2 * (bx * vy - by * vx);
+		const { tall } = p.base.models[who.body]!;
+		if (keptHead[s]! >= 0) {
+			standIn(
+				shot!,
+				keptHead[s]!,
+				m,
+				o,
+				o + HEAD_AT,
+				o + HEAD_TURNED,
+				0,
+				size * tall,
+				nearer + 0.1,
+				MODE_HEAD,
+				i,
+				light,
+			);
+			continue;
+		}
 		const headKey = keys[s * 2 + 1]!;
 		const hs = headKey < FINER * N_MODELS ? p.fine! : p.base;
 		const h = hs.models[N_BODIES + who.head]!;
 		put(
 			HALF + counts[headKey]! * EACH,
-			x + vx + bw * cx + by * cz - bz * cy,
-			y + vy + bw * cy + bz * cx - bx * cz,
-			at.z + vz + bw * cz + bx * cy - by * cx,
-			size * p.base.models[who.body]!.tall,
+			o + HEAD_AT,
+			o + HEAD_TURNED,
+			size * tall,
 			h.start - h.first,
 			h.start - h.first,
 			0,
@@ -1281,7 +1597,8 @@ export const peopleDraw = (
 	gl.depthMask(true);
 	gl.disable(gl.BLEND);
 	gl.disable(gl.CULL_FACE);
-	colorsFor(gl, own, people);
+	gl.activeTexture(gl.TEXTURE1);
+	gl.bindTexture(gl.TEXTURE_2D, own.colors);
 	gl.activeTexture(gl.TEXTURE2);
 	gl.bindTexture(gl.TEXTURE_3D, toneOn(gl)!);
 	const block = (heads: boolean) => {
@@ -1352,6 +1669,9 @@ export const peopleDraw = (
 			}
 			draws.draw(gl, set.wide ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT);
 		}
+	}
+	if (shot && shown) {
+		pictures.draw(gl, shot, shown, m);
 	}
 	gl.bindVertexArray(null);
 	gl.activeTexture(gl.TEXTURE0);

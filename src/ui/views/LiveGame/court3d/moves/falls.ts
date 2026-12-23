@@ -3,7 +3,10 @@
 // fallBake.ts, falls.data.ts): rocked back on his heels, his arms thrown up,
 // his hands going down behind him, onto his seat; sat there on one hand;
 // over that hand onto his feet, low, and away. And a man pitched forward
-// onto his hands, up out of it into his stance. Each frame the pose, how far
+// onto his hands, up out of it into his stance. And, from recorded movement
+// (Carnegie Mellon University's motion capture library, mocap.cs.cmu.edu), a
+// man flat out through the air, sliding on his chest, and up off it, or over
+// onto his back and sat up. Each frame the pose, how far
 // round he is turned, how far he has gone over the floor and how far up off
 // his feet he is - his hands, his seat and his feet on the floor where the
 // filmed man's were, and staying there.
@@ -20,15 +23,17 @@ import { FIT, poseFrom, TYPICAL } from "./fit.ts";
 // A filmed man's: its frames a second, which frames there is a pose for,
 // and what is in each - the pose's angles (fit.ts FIT), then how far round
 // he is (radians, round to his right), how far out in front of where he
-// began he is and how far to his left of it, and how far up off his feet
-// (feet, a typical man's).
+// began he is and how far to his left of it, how far up off his feet (feet,
+// a typical man's), and how he is turned over onto the floor (poses.ts
+// Pose.layF, layS, layU).
 export type Fall = {
 	name: string;
 	fps: number;
 	at: number[];
 	rows: Float32Array;
 };
-export const FALL_PER = FIT.length + 4;
+const LAY = ["layF", "layS", "layU"] as const;
+export const FALL_PER = FIT.length + 4 + LAY.length;
 const FINE = new Set<string>(["wideN", "wideF", "toeN", "toeF"]);
 const SCALES = [
 	...FIT.map((k) => (FINE.has(k) ? 1000 : 10)),
@@ -36,7 +41,16 @@ const SCALES = [
 	1000,
 	1000,
 	1000,
+	...LAY.map(() => 10),
 ];
+// (A row's pose.)
+export const poseOfRow = (row: Float32Array): Pose => {
+	const q = poseFrom(Array.from(row.subarray(0, FIT.length)));
+	LAY.forEach((k, i) => {
+		q[k] = row[FIT.length + 4 + i]!;
+	});
+	return q;
+};
 // (Kept in the game's code: each pose's numbers as whole ones - angles to a
 // tenth of a degree, the rest to a thousandth - two bytes each.)
 export const packFall = (f: Fall) => {
@@ -123,6 +137,30 @@ export const TAKES = {
 		],
 		free: 0,
 	},
+	// Off his feet on purpose, for a ball on the floor he can't get to on
+	// them: low off a stride and out flat, his hands out for it, down onto
+	// his chest and along the floor; his hands under him, a knee, and up.
+	dive: {
+		film: "dive",
+		clock: [
+			[0, 0],
+			[2240, 67],
+		],
+		rest: 900,
+		free: 1700,
+	},
+	// And out over the line after one: down onto his chest, over his
+	// shoulder as he slides, and sat there on the floor, facing back the way
+	// he came; up off his seat.
+	over: {
+		film: "over",
+		clock: [
+			[0, 0],
+			[4003, 120],
+		],
+		rest: 2300,
+		free: 3000,
+	},
 } as const satisfies Record<
 	string,
 	{
@@ -136,17 +174,19 @@ export type TakeName = keyof typeof TAKES;
 // One man's going: which, the way he faced as it began (radians), how much
 // further round than the filmed man he is thrown as he goes (radians, to
 // his right), and how long he stays as he is on the floor, over how long
-// the filmed man did. (`ms`: all of it taken over this long instead.)
+// the filmed man did. (`ms`: all of it taken over this long instead. `till`:
+// only this much of it (ms), whatever is laid next having him from there.)
 export type Fell = {
 	take: TakeName;
 	yaw: number;
 	round?: number;
 	rest?: number;
 	ms?: number;
+	till?: number;
 };
 
-export const fellMs = ({ take, rest = 0, ms }: Fell): number =>
-	ms ?? TAKES[take].clock.at(-1)![0] + rest;
+export const fellMs = ({ take, rest = 0, ms, till }: Fell): number =>
+	till ?? ms ?? TAKES[take].clock.at(-1)![0] + rest;
 export const freeMs = ({ take, rest = 0 }: Fell): number =>
 	TAKES[take].free + rest;
 // (The film's frame `ms` into it.)
@@ -231,10 +271,7 @@ export const spreadAt = (
 ): { f: number; r: number }[] => {
 	const film = fallNamed(TAKES[fell.take].film);
 	const row = rowAt(film, frameAt(fell, ms));
-	const sk = skeleton(
-		TYPICAL,
-		poseFrom(Array.from(row.subarray(0, FIT.length))),
-	);
+	const sk = skeleton(TYPICAL, poseOfRow(row));
 	return [sk.armR.end, sk.armL.end, sk.legR.end, sk.legL.end, sk.head].map(
 		(p) => ({ f: p.f, r: left ? p.s : -p.s }),
 	);
@@ -248,10 +285,6 @@ export const fellKeys = (fell: Fell): [number, Pose][] => {
 	const n = Math.ceil(ms / KEY_MS);
 	return Array.from({ length: n + 1 }, (_, k) => [
 		k / n,
-		poseFrom(
-			Array.from(
-				rowAt(film, frameAt(fell, (k / n) * ms)).subarray(0, FIT.length),
-			),
-		),
+		poseOfRow(rowAt(film, frameAt(fell, (k / n) * ms))),
 	]);
 };

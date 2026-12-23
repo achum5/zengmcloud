@@ -17,7 +17,13 @@ import { weekdayName } from "../../../../common/calendarDates.ts";
 import LiveCourt from "../LiveCourt.tsx";
 import { PictureSpace } from "../../../components/pictureControls.tsx";
 import { GameSound } from "./sound/engine.ts";
-import { bankBytes, forgetBank, loadBank, soundEraOf } from "./sound/bank.ts";
+import {
+	bankBytes,
+	buildingOf,
+	forgetBank,
+	loadBank,
+	soundEraOf,
+} from "./sound/bank.ts";
 import { readPack } from "./sound/pack.ts";
 import { setBallSeason } from "./gameBall.ts";
 import { keepSoundAwake, wakeSound } from "./sound/context.ts";
@@ -1311,7 +1317,13 @@ const CourtHere = ({
 		void (async () => {
 			// (This device's own sound pack, if it has one: see pack.ts.)
 			const pack = await readPack();
-			const bank = await loadBank(ctx, era, pack);
+			const bank = await loadBank(
+				ctx,
+				era,
+				pack,
+				Math.random(),
+				gym ? "gym" : buildingOf(capacityNight, era),
+			);
 			if (!gone) {
 				const held = bankBytes(bank);
 				g.setBank(bank);

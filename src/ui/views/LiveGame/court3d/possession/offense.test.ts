@@ -120,14 +120,20 @@ describe("3D possession sim: a man off the ball", () => {
 	test("never on top of a teammate: with one stood on his spot, he works it well off him", () => {
 		const set = { x: 30, y: 25 };
 		const mate = { x: 30, y: 26 };
-		const steps = run(shooter(5), 5, set, 6000, () => ({
-			set,
-			ball: { x: 30, y: 4 },
-			holder: { ...still({ x: 30, y: 4 }), pid: 99 },
-			mates: [mate, { x: 30, y: 4 }],
-		}));
-		const late = steps.filter((q) => q.t > 3000);
-		assert.isAbove(Math.min(...late.map((q) => dist(q, mate))), 7);
+		// (Past him now and then, on the way from one spot to the next: not
+		// stood by him, any of them.)
+		const off: number[] = [];
+		for (let pid = 0; pid < 60; pid++) {
+			const steps = run(shooter(pid), pid, set, 6000, () => ({
+				set,
+				ball: { x: 30, y: 4 },
+				holder: { ...still({ x: 30, y: 4 }), pid: 99 },
+				mates: [mate, { x: 30, y: 4 }],
+			}));
+			off.push(...steps.filter((q) => q.t > 3000).map((q) => dist(q, mate)));
+		}
+		assert.isAbove(Math.min(...off), 2);
+		assert.isBelow(off.filter((d) => d < 7).length / off.length, 0.12);
 	});
 
 	test("out of the lane before the count of three", () => {

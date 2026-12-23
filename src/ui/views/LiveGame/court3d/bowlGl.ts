@@ -235,22 +235,48 @@ const CLAP_45 = 7;
 const TURN_45 = 0.42;
 const TURN_90 = 1.13;
 const BAKE_W = 2048;
+// (Left clear between them - and that much of it made smaller, for those far
+// off: a phone's own small pictures of them hardly ever are, so few px are
+// enough.)
 const BAKE_GAP = 4;
+const BAKE_GAP_SMALL = 2;
+const BAKE_LEVELS_SMALL = 3;
 const BAKE_RANGE = 2;
+// (As wide as leaves the least of it empty at the ends of its rows, up to
+// BAKE_W: that, and the gaps, 7.2 MB of a phone's card and now 5.3 -
+// 2026-12-23.)
 export const bakeLayout = (n: number, sheet: FanSheet = FAN_SHEET) => {
-	let y = 0;
-	const blocks = BAKE_WAYS.map((way) => {
+	const small = sheet === FAN_SHEET_SMALL;
+	const gap = small ? BAKE_GAP_SMALL : BAKE_GAP;
+	const ways = BAKE_WAYS.map((way) => {
 		const names = [way.cell, way.towel, way.phone];
 		const cells = sheet.cells.filter((c) => names.includes(c.cell));
 		const scale = way.size ?? 1;
 		const bw = Math.ceil(Math.max(...cells.map((c) => c.wPx)) * scale);
 		const bh = Math.ceil(Math.max(...cells.map((c) => c.hPx)) * scale);
-		const cols = Math.floor((BAKE_W + BAKE_GAP) / (bw + BAKE_GAP));
-		const block = { x: 0, y, bw, bh, cols, scale, cells };
-		y += Math.ceil(n / cols) * (bh + BAKE_GAP);
-		return block;
+		return { bw, bh, scale, cells };
 	});
-	return { w: BAKE_W, h: y, blocks };
+	const at = (w: number) => {
+		let y = 0;
+		const blocks = ways.map((way) => {
+			const cols = Math.floor((w + gap) / (way.bw + gap));
+			const block = { x: 0, y, cols, ...way };
+			y += Math.ceil(n / cols) * (way.bh + gap);
+			return block;
+		});
+		return { w, h: y, blocks };
+	};
+	let best = at(BAKE_W);
+	for (let w = BAKE_W / 4; w < BAKE_W; w += 4) {
+		const one = at(w);
+		if (one.h <= BAKE_W && one.w * one.h < best.w * best.h) {
+			best = one;
+		}
+	}
+	const levels = small
+		? BAKE_LEVELS_SMALL
+		: Math.floor(Math.log2(Math.max(best.w, best.h))) + 1;
+	return { ...best, gap, levels };
 };
 // The banners in the rafters (see bannerData.ts): this much light on
 // them, most from in front and under them (the floor's, the catwalk's) -
@@ -623,12 +649,13 @@ int cellOf(int way, int holds) {
 // cell of it, across its middle and down at its foot.
 vec2 bakedAt(int fan, int way, vec4 px, vec2 corner) {
 	vec4 b = uBlock[way];
-	float cols = uBlockCols[way];
+	float cols = uBlockCols[way].x;
+	float gap = uBlockCols[way].y;
 	float f = float(fan);
 	float pw = px.z * WAY_SCALE[way];
 	float ph = px.w * WAY_SCALE[way];
-	float x = b.x + mod(f, cols) * (b.z + ${BAKE_GAP.toFixed(1)}) + floor((b.z - pw) * 0.5);
-	float y = b.y + floor(f / cols) * (b.w + ${BAKE_GAP.toFixed(1)}) + b.w - ph;
+	float x = b.x + mod(f, cols) * (b.z + gap) + floor((b.z - pw) * 0.5);
+	float y = b.y + floor(f / cols) * (b.w + gap) + b.w - ph;
 	return vec2(x + corner.x * pw, y + (1.0 - corner.y) * ph);
 }`;
 const FANBAKE_VERT = `#version 300 es
@@ -643,7 +670,7 @@ uniform int uN;
 uniform vec4 uCellPx[${FAN3D_CELLS}];
 uniform float uCellCols[${FAN3D_CELLS}];
 uniform vec4 uBlock[${FAN3D_WAYS}];
-uniform float uBlockCols[${FAN3D_WAYS}];
+uniform vec2 uBlockCols[${FAN3D_WAYS}];
 uniform float uGap;
 uniform vec2 uSheet;
 uniform vec2 uBaked;
@@ -727,7 +754,7 @@ uniform vec4 uCellFt[${FAN3D_CELLS}];
 // nobody, and costs the card as much a pixel as he does.
 uniform vec3 uCellEdge[${3 * FAN3D_CELLS}];
 uniform vec4 uBlock[${FAN3D_WAYS}];
-uniform float uBlockCols[${FAN3D_WAYS}];
+uniform vec2 uBlockCols[${FAN3D_WAYS}];
 uniform vec2 uBaked;
 out vec2 vUv;
 out vec3 vLight;
@@ -1804,13 +1831,7 @@ const bakedOf = (
 		}
 		const t = gl.createTexture();
 		gl.bindTexture(gl.TEXTURE_2D, t);
-		gl.texStorage2D(
-			gl.TEXTURE_2D,
-			Math.floor(Math.log2(Math.max(lay.w, lay.h))) + 1,
-			gl.SRGB8_ALPHA8,
-			lay.w,
-			lay.h,
-		);
+		gl.texStorage2D(gl.TEXTURE_2D, lay.levels, gl.SRGB8_ALPHA8, lay.w, lay.h);
 		gl.texParameteri(
 			gl.TEXTURE_2D,
 			gl.TEXTURE_MIN_FILTER,
@@ -1829,7 +1850,7 @@ const bakedOf = (
 	gl.bindTexture(gl.TEXTURE_2D, null);
 	gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheets);
 	const blocks = lay.blocks.flatMap((b) => [b.x, b.y, b.bw, b.bh]);
-	const blockCols = lay.blocks.map((b) => b.cols);
+	const blockCols = lay.blocks.flatMap((b) => [b.cols, lay.gap]);
 	// (Drawn into it, whatever the card was drawing into put back after.)
 	const was = {
 		draw: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer,
@@ -1868,7 +1889,7 @@ const bakedOf = (
 		gl.uniform1f(fanBake.u("uGap"), sheet.gap);
 		gl.uniform2f(fanBake.u("uSheet"), sheet.size[0], sheet.size[1]);
 		gl.uniform4fv(fanBake.u("uBlock"), blocks);
-		gl.uniform1fv(fanBake.u("uBlockCols"), blockCols);
+		gl.uniform2fv(fanBake.u("uBlockCols"), blockCols);
 		gl.uniform2f(fanBake.u("uBaked"), lay.w, lay.h);
 		gl.bindVertexArray(bakeVao);
 		gl.drawElementsInstanced(
@@ -2736,7 +2757,7 @@ const fansOn = (
 				cells.flatMap((c) => [c.under, c.left, c.w, c.h]),
 			);
 			gl.uniform4fv(fp.u("uBlock"), lay.blocks);
-			gl.uniform1fv(fp.u("uBlockCols"), lay.cols);
+			gl.uniform2fv(fp.u("uBlockCols"), lay.cols);
 			gl.uniform2f(fp.u("uBaked"), lay.w, lay.h);
 		}
 		// (Their painted picture, sent over till they were put together,

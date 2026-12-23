@@ -2822,7 +2822,8 @@ const fallYaw = (tl: CourtTimeline, tr: Track, act: Act, t: number): number => {
 		fell.yaw +
 		(fell.round ?? 0) * smooth01(ms / FALL_THROWN_MS) +
 		goneNow(act, Math.min(t, act.t1)).turn;
-	const free = freeMs(fell);
+	// (Never free, if it isn't his own hands that get him up.)
+	const free = Math.min(freeMs(fell), act.t1 - act.t0);
 	const w =
 		smooth01(ms / FALL_TAKES_MS) *
 		(1 - smooth01((ms - free) / (act.t1 - act.t0 + FALL_TURNS_MS - free)));
@@ -15933,6 +15934,60 @@ const footfallsOf = (
 	memo.by.set(anim, out);
 	return out;
 };
+// EACH FOOT PUT DOWN from `from` up to `to` (timeline ms) by every man
+// going at least `least` (feet a second): when, whose, where and how fast he
+// was going - for the sound of it (see sound/cues.ts), so it is the very
+// foot the picture puts down. Not one up in a jump.
+export const footsDown = (
+	tl: CourtTimeline,
+	from: number,
+	to: number,
+	least: number,
+	emit: (pid: number, t: number, at: Pt, pace: number) => void,
+) => {
+	for (const [pid, tr] of tl.tracks) {
+		const n = runCount(tr);
+		for (let k = Math.max(0, runBefore(tr, from)); k < n; k++) {
+			if (runT0(tr, k) >= to) {
+				break;
+			}
+			if (runT1(tr, k) <= from) {
+				continue;
+			}
+			const run = runOf(tr, k);
+			if (
+				Math.max(
+					paceOn(run, run.s0),
+					paceOn(run, (run.s0 + run.s1) / 2),
+					paceOn(run, run.s1),
+				) < least
+			) {
+				continue;
+			}
+			const falls = footfallsOf(tl, tr, k, run, endStepsOf(tl, tr, k, run));
+			if (!falls) {
+				continue;
+			}
+			for (const { on } of falls) {
+				for (const t of on) {
+					// (One down from the run before was that one's.)
+					if (t <= run.s0 || t < from || t >= to) {
+						continue;
+					}
+					const pace = paceOn(run, t);
+					if (pace < least) {
+						continue;
+					}
+					const act = actAt(tr, t);
+					const at = act?.jump || act?.zKeys ? undefined : floorSpotOf(tr, t);
+					if (at) {
+						emit(pid, t, at, pace);
+					}
+				}
+			}
+		}
+	}
+};
 // How far a leg is through its stride from its foot coming down (0) - down
 // till the gait's duty, then up - forward or backpedalling.
 const footThrough = (
@@ -20101,6 +20156,14 @@ const underHand = (st0: PlayerState, body: Body, hand: Hand): Pt3 => {
 	);
 };
 
+export const ballSpotAt = (
+	tl: CourtTimeline,
+	t: number,
+	bodyFor: (pid: number) => Body,
+): Pt3 =>
+	tl.ball.length === 0
+		? { x: 47, y: 25, z: 0 }
+		: ballOn(tl, ballIndexAt(tl, t), t, bodyFor, 0);
 export const evalBall = (
 	tl: CourtTimeline,
 	t: number,

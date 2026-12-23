@@ -1,6 +1,7 @@
 import { assert, beforeAll, describe, test } from "vitest";
 import { BODIES, COLORS, FRAMES, HEADS } from "../courtsidePeople.ts";
 import { type PeopleFile, peopleSteps } from "./courtsidePeople.ts";
+import { AXES, N_OUT, outOf, WAYS } from "./peoplePictures.ts";
 
 const read = async (name: string) => {
 	const fs = await import(/* @vite-ignore */ "node:fs" as string);
@@ -48,10 +49,14 @@ describe("the people courtside's files", () => {
 					assert.isAbove(l.n, 0);
 					assert.isBelow(l.n, was);
 					was = l.n;
+					let least = Infinity;
+					let most = 0;
 					for (let i = l.first; i < l.first + l.n; i++) {
-						assert.isAtLeast(f.index[i]!, m.first, `model ${k}`);
-						assert.isBelow(f.index[i]!, m.first + m.n, `model ${k}`);
+						least = Math.min(least, f.index[i]!);
+						most = Math.max(most, f.index[i]!);
 					}
+					assert.isAtLeast(least, m.first, `model ${k}`);
+					assert.isBelow(most, m.first + m.n, `model ${k}`);
 				}
 			}
 		}
@@ -147,6 +152,39 @@ describe("the people courtside's files", () => {
 							base.at[(m.start + p * m.n + j) * 4 + c],
 						);
 					}
+				}
+			}
+		}
+	});
+
+	test("all of each of them in the picture taken of him, from every way (see peoplePictures.ts)", () => {
+		for (const [k, m] of base.models.entries()) {
+			for (
+				let pose = 0;
+				pose < (k < BODIES.length ? FRAMES.length : 1);
+				pose++
+			) {
+				const from = (m.start + pose * m.n) * 4;
+				for (let w = 0; w < WAYS; w++) {
+					const [left, right, down, up] = outOf(m.out, pose * 2 * N_OUT, w);
+					const [ax, ay, az, bx, by, bz] = AXES.subarray(w * 9, w * 9 + 6);
+					let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+					for (let i = from; i < from + m.n * 4; i += 4) {
+						const x = base.at[i]!;
+						const y = -base.at[i + 1]!;
+						const z = base.at[i + 2]!;
+						const a = x * ax! + y * ay! + z * az!;
+						const b = x * bx! + y * by! + z * bz!;
+						x0 = Math.min(x0, a);
+						x1 = Math.max(x1, a);
+						y0 = Math.min(y0, b);
+						y1 = Math.max(y1, b);
+					}
+					// (Up to one of the file's own numbers.)
+					assert.closeTo(left, x0, 1.01);
+					assert.closeTo(right, x1, 1.01);
+					assert.closeTo(down, y0, 1.01);
+					assert.closeTo(up, y1, 1.01);
 				}
 			}
 		}

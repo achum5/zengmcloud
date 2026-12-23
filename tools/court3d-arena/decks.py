@@ -774,7 +774,9 @@ def build(k, spec):
                             if r >= r0:
                                 sh.append(wider(um, hsw, Dm, 0.3))
                             if r + 1 <= r1:
-                                stairs(um, sw + 0.5, D[r], D[r + 1], z, Z[r + 1], *steps(r))
+                                # (From within the way's wall, not through it.)
+                                c_, h_ = about(u + sd * hu, d_(Dm), 0.275)
+                                stairs(um + c_ + sd * h_ - u - sd * hu, sw + 0.25, D[r], D[r + 1], z, Z[r + 1], *steps(r))
                         if r == r0 - 1:
                             # (The way on along the front of it.)
                             sh.append(wider(u, hu, Dm, 0.8))

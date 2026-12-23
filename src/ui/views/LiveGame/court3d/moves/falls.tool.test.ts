@@ -2,7 +2,9 @@
 // into the game's language ahead (fallBake.ts) and written to falls.data.ts.
 // The filmed men themselves - 19 joints a frame, where they were on the
 // floor (feet, y up) - are kept in tools/court3d-falls/film.json.gz (joint
-// numbers only, never film). Skipped unless asked for:
+// numbers only, never film). Those who go down flat ("dive", "over") are put
+// together from Carnegie Mellon University's motion capture library
+// (mocap.cs.cmu.edu, funded by NSF EIA-0196217). Skipped unless asked for:
 //
 //   BAKE_FALLS=1 npx vitest run --project basketball \
 //     src/ui/views/LiveGame/court3d/moves/falls.tool.test.ts
@@ -19,6 +21,9 @@ const env =
 		}
 	).process?.env ?? {};
 
+// (Those who go down flat.)
+const LAID = new Set(["dive", "over"]);
+
 test.skipIf(!env.BAKE_FALLS)(
 	"put the filmed falls into the game's language",
 	{ timeout: 300_000 },
@@ -31,7 +36,7 @@ test.skipIf(!env.BAKE_FALLS)(
 		const packed = Object.entries(film).map(([name, frames]) => {
 			const { leg } = measured(frames);
 			const m = moveOf(name, "fall", 29.97, frames, leg, 0.28);
-			const { fall, off, slip } = fallOf(m, leg);
+			const { fall, off, slip } = fallOf(m, leg, LAID.has(name));
 			console.log(name, "off by", off.toFixed(2), "slips", slip.toFixed(3));
 			expect(off).toBeLessThan(0.8);
 			expect(slip).toBeLessThan(0.05);

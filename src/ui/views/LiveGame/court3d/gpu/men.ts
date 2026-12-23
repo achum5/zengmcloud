@@ -95,6 +95,7 @@ import {
 	hemOf,
 	MESH_KEEPS,
 	MESH_LAYERED,
+	MESH_SHELLS,
 	meshRig,
 	type RigKept,
 	rigKept,
@@ -107,6 +108,7 @@ import { BOWL_FAR, BOWL_NEAR } from "../bowlData.ts";
 import {
 	MASS_TABLE,
 	massTable,
+	COLOR_AT,
 	PAINT_COMMON,
 	PAINT_HEAD,
 	artTexImage,
@@ -149,11 +151,14 @@ const HEAD_BONE = MESH_BONES.indexOf("head");
 // floor to this far up him (of his height), none from this far - about as
 // much of him in all as the steps of sprite.ts SHINE_BANDS show.
 const SHINE_FADE = [0.04, 0.74] as const;
-// (What is in a floor's polish is light laid over the floor's own, not
-// paint - a white jersey bright in it, a black one hardly there at all -
-// and light on a picture is a screen, not a sum: the floor under it keeps
-// as much of its own as his is dark. So he is plain in a dark apron or a
-// painted lane and next to nothing on bare maple, as on any broadcast.)
+// (Drawn plainly - see drawCasts - how light he is, of his colors: what
+// the lights leave of them on all of him, about.)
+const FLAT_LIT = 0.8;
+// (What is in a floor's polish is there in the place of the lit stands that
+// would be: a white jersey is a pale streak down the maple, a dark one a
+// dark streak, as on any broadcast - so much of him laid over the floor's own.
+// Till 2026-12-23 he was only light added to it: plain in a dark apron or a
+// painted lane, and nothing at all on bare maple, where the game is.)
 // HIS SHADOW IS DARKEST AT HIS FEET, AND GONE BY SO FAR UP HIM (of his
 // height): the lights over a floor are rows of lamps, not one - what is
 // near the floor keeps all of them off it, what is further up only some of
@@ -221,6 +226,7 @@ const HAND_BONES = [
 	MESH_BONES.indexOf("handL"),
 ] as const;
 const TORSO_K = MESH_KINDS.indexOf("torso");
+const SHOE_KINDS = MESH_SHELLS.flatMap((s, k) => (s === "shoe" ? [k] : []));
 // A piece's numbers, in texels: its turn and move (a dual quaternion, two),
 // where it starts and how far it is stretched along, which way along it,
 // forward, his left (and how far it is stretched round).
@@ -240,7 +246,11 @@ const CAPS_AT = B * BONE + OWN;
 // he is in - see clothMoves.ts - four a texel.)
 const CLOTH_AT = CAPS_AT + CAPSULES * 2;
 const CLOTH_N = 32;
-const ROW_W = CLOTH_AT + CLOTH_N / 4;
+// (And last what he is, a color each, for his reflection drawn plainly: see
+// drawCasts - his skin, his top, his bottoms, his shoes.)
+const FLAT_AT = CLOTH_AT + CLOTH_N / 4;
+const FLAT_OF = [COLOR_AT.skin, COLOR_AT.top, COLOR_AT.bottoms, COLOR_AT.shoe];
+const ROW_W = FLAT_AT + FLAT_OF.length;
 // A POINT OF HIM ON THE CARD, each of its numbers in no more room than it
 // needs (2026-12-22: 212 bytes a point till then, every number a float -
 // 100 now, some 40,000 points of him, and again for each length of shorts
@@ -426,6 +436,13 @@ flat out vec3 vMan;
 // its normal: under 0, toward it).
 out float vAway;
 `,
+	)}${out(
+		plain,
+		`// His reflection drawn plainly, with his shadows (see drawCasts): its color
+// there, and how strong (0: none).
+uniform float uShine;
+out vec4 vFlat;
+`,
 	)}int row;
 float H;
 vec4 bt(int b, int j) {
@@ -551,9 +568,17 @@ void main() {
 ${
 	modes
 		? `	bool both = uMode == 2 && uCast < 0;
-	int which = both ? gl_InstanceID % 2 : max(uCast, 0);
-	row = uFirst + (both ? gl_InstanceID / 2 : gl_InstanceID);
-`
+	int each = ${plain ? "uShine > 0.0 ? 3 : 2" : "2"};
+	int which = both ? gl_InstanceID % each : max(uCast, 0);
+	row = uFirst + (both ? gl_InstanceID / each : gl_InstanceID);
+${out(
+	plain,
+	`	// (His reflection the first of them: his shadows over it.)
+	bool shone = both && each == 3 && which == 0;
+	which -= both && each == 3 ? 1 : 0;
+	vFlat = vec4(0.0);
+`,
+)}`
 		: `	row = int(uWho[0].x + 0.5);
 `
 }	vec4 at = own(0);
@@ -563,7 +588,7 @@ ${
 	int side = int(aMisc.w + 0.5);
 ${
 	modes
-		? `	vMan = vec3(H, mi.w, float(row * 2 + which + 1) / 256.0);
+		? `	vMan = vec3(H, ${plain ? "shone ? -1.0 : " : ""}mi.w, float(row * ${plain ? "4 + (shone ? 2 : which)" : "2 + which"} + 1) / ${plain ? 512 : 256}.0);
 	vAway = 0.0;
 	if (uMode == 2 && mi.w <= 0.0) {
 		// (No shadow of him: off the picture.)
@@ -659,7 +684,7 @@ ${
 	// soft, an inch of cloth is nowhere in it.)
 	vec3 moved = vec3(0.0);
 ${out(painted, "\tvec3 turned = aN;\n")}	int cloth = int(aShade.w + 0.5) - 1;
-	if (cloth >= 0 && asCloth > 0.0${out(modes, " && uMode != 2")}) {
+	if (cloth >= 0 && asCloth > 0.0${out(modes, plain ? " && uMode < 2" : " && uMode != 2")}) {
 		clothMoved(cloth, moved${out(painted, ", turned")});
 		moved *= H;
 		vec3 tm = 2.0 * cross(qv, moved);
@@ -764,7 +789,23 @@ ${
 	modes
 		? `	// (The floor under him: on a stage, its own.)
 	float ground = own(3).x;
-	if (uMode == 2) {
+	${out(
+		plain,
+		`if (shone) {
+		float up = (w.z - ground) / (H * 1.05);
+		int kind = int(aMisc.x + 0.5);
+		bool worn = face.y < 0.5 && face.x > ${GARB.jersey - 0.5};
+		bool legs = abs(face.x - ${GARB.shorts}.0) < 0.5
+			|| abs(face.x - ${STAFF_GARB.trousers}.0) < 0.5
+			|| face.x > ${STREET_BOTTOM_GARB[0] - 0.5};
+		int of = ${SHOE_KINDS.map((k) => `kind == ${k}`).join(" || ")} ? 3
+			: !worn || abs(face.x - ${GARB.thigh}.0) < 0.5 ? 0 : legs ? 2 : 1;
+		vFlat = vec4(
+			texelFetch(uBones, ivec2(${FLAT_AT} + of, row), 0).rgb,
+			uShine * (1.0 - smoothstep(${SHINE_FADE[0]}, ${SHINE_FADE[1]}, up)));
+		w.z = 2.0 * ground - w.z;
+	} else `,
+	)}if (uMode == 2) {
 		// (So far across the floor and toward the camera for each foot up.)
 		vec4 cs = own(2);
 		vAway = max(0.0, w.z - ground) / H;
@@ -869,7 +910,8 @@ ${out(modes, "	}\n")}	if (under > 0.0) {
 // see scene.ts softOf - has a depth his and that shadow's alone, so each
 // of his shadows darkens a pixel once however many of its faces cover it,
 // and those of a batch drawn at once each still darken it: see drawCasts.)
-const PLAIN_FRAG = `#version 300 es
+// (`old`: for menVert's old way, which draws no reflection with them.)
+const plainFrag = (old = false) => `#version 300 es
 precision highp float;
 precision highp int;
 uniform int uMode;
@@ -878,7 +920,7 @@ uniform vec4 uInk;
 uniform int uOnce;
 flat in vec3 vMan;
 in float vAway;
-out vec4 oCol;
+${old ? "" : "in vec4 vFlat;\n"}out vec4 oCol;
 void main() {
 	gl_FragDepth = uOnce == 1 ? vMan.z : gl_FragCoord.z;
 	if (uMode == 1) {
@@ -889,10 +931,19 @@ void main() {
 		oCol = vec4(uInk.rgb, 1.0);
 		return;
 	}
-	// (His shadow: see CAST_NEAR.)
+${
+	old
+		? ""
+		: `	if (vMan.y < 0.0) {
+		oCol = vec4(vFlat.rgb, 1.0) * vFlat.a;
+		return;
+	}
+`
+}	// (His shadow: see CAST_NEAR.)
 	float near = max(0.0, 1.0 - vAway * ${(1 / CAST_TOP).toFixed(4)});
 	oCol = vec4(0.0, 0.0, 0.0, vMan.y * ${CAST_NEAR.toFixed(2)} * near * near);
 }`;
+const PLAIN_FRAG = plainFrag();
 // Him (`shine` false), and his reflection (true): two programs, so the one
 // that draws him has no pixel it may leave out - a phone's card (Apple's)
 // works out which of the men's pixels are hidden behind which before it
@@ -1016,7 +1067,7 @@ ${
 	} else {
 		col = meshLit(normalize(vN) * uSee);
 	}
-	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);${shine ? "\n	if (uReal == 1) {\n		oCol.a = dot(oCol.rgb, vec3(0.3333));\n	}" : ""}
+	oCol = vec4(clamp(col / 255.0, 0.0, 1.0) * uTint * a, a);
 }`;
 const FRAG = menFrag(false);
 const SHINE_FRAG = menFrag(true);
@@ -1026,7 +1077,7 @@ export const menPrograms = (): { vert: string; frag: string }[] => [
 	{ vert: menVert("plain"), frag: PLAIN_FRAG },
 	{ vert: menVert("shine"), frag: owned(SHINE_FRAG) },
 	{ vert: menVert("old"), frag: owned(menFrag(false, true)) },
-	{ vert: menVert("old"), frag: PLAIN_FRAG },
+	{ vert: menVert("old"), frag: plainFrag(true) },
 	{ vert: menVert("old"), frag: owned(menFrag(true, true)) },
 ];
 
@@ -3385,6 +3436,8 @@ export const numbersBetween = (
 	};
 };
 
+const batchTurn = (men: readonly ManReady[], local: Float32Array) =>
+	men.findIndex((m) => m.local === local);
 // All the men's numbers onto the card, each man a row (and a block of what
 // is his alone of his paint, and a layer of his masses' table): the men in
 // batches by the length of their shorts (each its own vertex array) and
@@ -3433,6 +3486,14 @@ export const menRows = (
 			batches.push({ local, lod, wear, first: 0, n: 0, casts: 0 });
 		}
 	}
+	// (Those of the same points one after the other, the coarsest last: many
+	// of them the same body once they are only shadows - see drawCasts.)
+	batches.sort(
+		(a, b) =>
+			a.wear - b.wear ||
+			batchTurn(men, a.local) - batchTurn(men, b.local) ||
+			a.lod - b.lod,
+	);
 	// (In each, those casting shadows first - see drawCasts: the rest's not
 	// drawn at all, not each point of them worked out to be put nowhere.
 	// Those sat down, at the table, in a room: more than a third of them.)
@@ -3487,6 +3548,12 @@ export const menRows = (
 		}
 		if (man.cloth) {
 			g.rows.set(man.cloth.on, o + CLOTH_AT * 4);
+		}
+		for (const [j, at] of FLAT_OF.entries()) {
+			for (let c = 0; c < 3; c++) {
+				g.rows[o + (FLAT_AT + j) * 4 + c] =
+					(man.params[at + c]! / 255) * FLAT_LIT * g.tint[c]!;
+			}
 		}
 		ownPut(g, k, man);
 		ownRowPut(g, k, own, man.shade > 0);
@@ -3708,7 +3775,7 @@ export const menWork = (
 		g.old = {
 			soon: [
 				compileSoon(gl, vert, owned(menFrag(false, true)), LOCS),
-				compileSoon(gl, vert, PLAIN_FRAG, LOCS),
+				compileSoon(gl, vert, plainFrag(true), LOCS),
 				compileSoon(gl, vert, owned(menFrag(true, true)), LOCS),
 			],
 		};
@@ -4063,10 +4130,19 @@ export const drawEdges = (
 // The shadows the men cast (see VERT uMode 2), both of each man's, so dark
 // (see menRows): a batch at once - `once`, each over each pixel once (see
 // PLAIN_FRAG), the depth cleared first and tested not equal.
+//
+// AND THEIR REFLECTIONS IN THE FLOOR, `shine` strong, DRAWN PLAINLY, where
+// they are not drawn in full (0: none): what a phone has room for (2026-12-23
+// - from 12-22 it had none, and they stood on its floor as on paper). On the
+// small soft sheet over the floor, faded out up him, a man in it is no more
+// than the colors of what he has on: so he is those, each point of him one,
+// none of what he is painted with read or lit - and drawn as a third shadow
+// of his, half what those two cost, not a message more to the card.
 export const drawCasts = (
 	gl: WebGL2RenderingContext,
 	g: MenGl,
 	batches: readonly MenBatch[],
+	shine = 0,
 ) => {
 	const { u } = g.plain;
 	gl.useProgram(g.plain.p);
@@ -4075,14 +4151,33 @@ export const drawCasts = (
 	gl.uniform1i(u("uMode"), 2);
 	gl.uniform1i(u("uCast"), -1);
 	gl.uniform1i(u("uOnce"), 1);
-	for (const b of batches) {
+	gl.uniform1f(u("uShine"), shine);
+	// (Not the old way, under a test: see menWork.)
+	const each = shine > 0 && u("uShine") ? 3 : 2;
+	for (let i = 0; i < batches.length; i++) {
+		const b = batches[i]!;
 		if (b.casts === 0) {
 			continue;
 		}
 		const l = fainter(g, b.wear, b.lod);
+		// (The next with it, if no one is between them who casts none.)
+		let { casts } = b;
+		for (let last = b; last.casts === last.n; i++) {
+			const next = batches[i + 1];
+			if (
+				!next ||
+				next.local !== b.local ||
+				next.wear !== b.wear ||
+				fainter(g, next.wear, next.lod) !== l
+			) {
+				break;
+			}
+			casts += next.casts;
+			last = next;
+		}
 		const type = vaoFor(gl, g, b.local, b.wear, l.at);
 		gl.uniform1i(u("uFirst"), b.first);
-		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, b.casts * 2);
+		gl.drawElementsInstanced(gl.TRIANGLES, l.count, type, l.at, casts * each);
 	}
 };
 // One shadow of one man (the `cast`th), where they can't be drawn a batch

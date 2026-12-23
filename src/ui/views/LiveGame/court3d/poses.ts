@@ -142,6 +142,13 @@ export type Pose = {
 	// he has down - see overFeet.
 	pitch: number;
 	roll: number;
+	// And all of him turned over, his legs with the rest: laid out on the
+	// floor on his chest, his side or his back. A turn about the one line
+	// (degrees, along each of forward, his left and up), from stood up to how
+	// he lies; he rests on whatever of him is lowest - see laidOver.
+	layF: number;
+	layS: number;
+	layU: number;
 	// Each hand on his hip, his elbow out to the side (0 to 1); each forearm
 	// folded across his chest, the hand at the other arm (0 to 1) - arms
 	// crossed; each hand on his knee, bent over (0 to 1); and each fist up
@@ -259,6 +266,9 @@ const BASE: Pose = {
 	tilt: 0,
 	pitch: 0,
 	roll: 0,
+	layF: 0,
+	layS: 0,
+	layU: 0,
 	onHipN: 0,
 	onHipF: 0,
 	foldN: 0,
@@ -340,6 +350,8 @@ export const mirror = (q: Pose): Pose => {
 		twist: -q.twist,
 		tilt: -q.tilt,
 		roll: -q.roll,
+		layF: -q.layF,
+		layU: -q.layU,
 		legs: -q.legs,
 		spinN: -q.spinF,
 		spinF: -q.spinN,
@@ -18511,7 +18523,7 @@ const trunkOf = (
 // (feetAt none) - skeleton(b, { ...q0, feetAt: undefined }).head - without
 // the rest of him made and thrown away.
 export const headOf = (b: Body, q: Posed): V3 => {
-	if (q.moved) {
+	if (q.moved || isLaid(q)) {
 		return skeleton(b, { ...q, feetAt: undefined }).head;
 	}
 	const flex = flexOf(q, b);
@@ -18614,6 +18626,9 @@ const SOLE_LEAVES = 0.08;
 // (Upside down - down on his knees, the top of his foot on the floor - none
 // of it.)
 const FOOT_OVER = 0.35;
+// (Nor over on its side, lying down: its toes don't bend that way. From this
+// far over, further than any foot he stands on.)
+const FOOT_SIDE = 0.5;
 const footLies = (
 	b: Body,
 	e: V3,
@@ -18645,7 +18660,14 @@ const footLies = (
 	const nS = wS - dS * wd;
 	const nU = wU - dU * wd;
 	const n = Math.hypot(nF, nS, nU);
-	const right = n < 1e-6 ? 0 : smoothIn((nU / n + FOOT_OVER) / FOOT_OVER);
+	const flat = Math.hypot(dF, dS);
+	const side =
+		n < 1e-6 || flat < 1e-6 ? 0 : Math.abs(nS * dF - nF * dS) / (n * flat);
+	const right =
+		n < 1e-6
+			? 0
+			: smoothIn((nU / n + FOOT_OVER) / FOOT_OVER) *
+				(1 - smoothIn((side - FOOT_SIDE) / FOOT_SIDE));
 	if (right <= 0) {
 		return;
 	}
@@ -19399,7 +19421,8 @@ const limbUpperTurned = (pelvis: V3, turns: boolean, l: Limb): Limb => {
 // back and forth under him stride by stride, all of him hopping with it.
 // His feet stay just where they were, his legs bent or straightened to
 // reach them (see reachDown).
-const overFeet = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
+const overFeet = (b: Body, q: Pose, sk0: Skeleton): Skeleton => {
+	const sk = isLaid(q) ? laidOver(b, q, sk0) : sk0;
 	const t = overFeetTip(b, q);
 	if (!t) {
 		return sk;
@@ -19423,6 +19446,100 @@ const overFeet = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
 		armR: limbTippedOver(t, sk.armR),
 		armL: limbTippedOver(t, sk.armL),
 	};
+};
+// ALL OF HIM OVER ONTO THE FLOOR. A man lying down is the man stood up,
+// turned over: his back, his arms and his legs go on bending as they do on
+// his feet, whichever way up the rest of him is. The whole of him turned
+// about his hips (Pose.layF, layS, layU), and down till what is lowest of
+// him rests on the floor: his chest, a knee, a hip, his seat.
+export const isLaid = (q: Pose) => q.layF !== 0 || q.layS !== 0 || q.layU !== 0;
+// (A point of his turned over with him, about `o`: in place.)
+export const laidInto = (q: Pose, o: V3, p: V3): V3 => {
+	const by = Math.hypot(q.layF, q.layS, q.layU);
+	const c = Math.cos(by * RAD);
+	const sn = Math.sin(by * RAD);
+	const kf = q.layF / by;
+	const ks = q.layS / by;
+	const ku = q.layU / by;
+	const f = p.f - o.f;
+	const s = p.s - o.s;
+	const u = p.u - o.u;
+	const along = (kf * f + ks * s + ku * u) * (1 - c);
+	p.f = o.f + f * c + (ks * u - ku * s) * sn + kf * along;
+	p.s = o.s + s * c + (ku * f - kf * u) * sn + ks * along;
+	p.u = o.u + u * c + (kf * s - ks * f) * sn + ku * along;
+	return p;
+};
+// (How far each part's middle is off the floor with him resting on it: feet,
+// a man of the typical height's.)
+const RESTS_ON = {
+	hips: 0.42,
+	hip: 0.36,
+	chest: 0.42,
+	shoulder: 0.3,
+	head: 0.36,
+	knee: 0.21,
+	ankle: 0.2,
+	toes: 0.1,
+};
+// (Barely over yet, he is still on his feet: resting so by this many
+// degrees.)
+const LAID_FROM = 20;
+const laidOver = (b: Body, q: Pose, sk: Skeleton): Skeleton => {
+	const o = sk.pelvis;
+	const over = (p: V3) => laidInto(q, o, v3(p.f, p.s, p.u));
+	const limb = (m: Limb): Limb => {
+		const out: Limb = {
+			root: over(m.root),
+			mid: over(m.mid),
+			end: over(m.end),
+		};
+		if (m.tip) {
+			out.tip = over(m.tip);
+		}
+		return out;
+	};
+	const out: Skeleton = {
+		...sk,
+		pelvis: over(sk.pelvis),
+		chest: over(sk.chest),
+		head: over(sk.head),
+		legR: limb(sk.legR),
+		legL: limb(sk.legL),
+		armR: limb(sk.armR),
+		armL: limb(sk.armL),
+	};
+	const k = b.H / TYPICAL.H;
+	let low = Infinity;
+	const rests = (p: V3 | undefined, h: number) => {
+		if (p) {
+			low = Math.min(low, p.u - h * k);
+		}
+	};
+	rests(out.pelvis, RESTS_ON.hips);
+	rests(out.chest, RESTS_ON.chest);
+	rests(out.head, RESTS_ON.head);
+	for (const l of [out.legR, out.legL]) {
+		rests(l.root, RESTS_ON.hip);
+		rests(l.mid, RESTS_ON.knee);
+		rests(l.end, RESTS_ON.ankle);
+		rests(l.tip, RESTS_ON.toes);
+	}
+	for (const l of [out.armR, out.armL]) {
+		rests(l.root, RESTS_ON.shoulder);
+	}
+	low *= smoothIn(Math.hypot(q.layF, q.layS, q.layU) / LAID_FROM);
+	for (const p of [out.pelvis, out.chest, out.head]) {
+		p.u -= low;
+	}
+	for (const l of [out.legR, out.legL, out.armR, out.armL]) {
+		for (const p of [l.root, l.mid, l.end, l.tip]) {
+			if (p) {
+				p.u -= low;
+			}
+		}
+	}
+	return out;
 };
 // (overFeet's tip: round the floor under his hips, at the height of his
 // ankle `t[0]`, by his pitch's cosine and sine `t[1]`, `t[2]` and his
