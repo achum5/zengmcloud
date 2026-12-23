@@ -2,10 +2,12 @@ import { PHASE } from "../../../common/constants.ts";
 import { schoolTid, sidOfTid } from "../../../common/college.ts";
 import type { AdGrade, School } from "../../../common/collegeTypes.ts";
 import type { CollegeCarousel, OwnerMood } from "../../../common/types.ts";
+import { realGauss } from "../../../common/random.ts";
 import { idb } from "../../db/index.ts";
 import { g, helpers, local } from "../../util/index.ts";
 import { league } from "../index.ts";
 import { ownerEvaluation } from "../phase/genMessage.ts";
+import { seasonReview } from "./athleticDirector.ts";
 import { getUserSidHistory } from "./userSidHistory.ts";
 import {
 	getSchoolSeasons,
@@ -26,11 +28,16 @@ import {
 // blood is. Money counts with the league's Budget on, as in BBGM.
 //
 // The letter comes once the national title game is played (the pro
-// playoffs start), with the offers: schools with an opening this offseason
-// that want him (a step up the better he's done), standing until the pro
-// draft. A coach who takes one handles his new school's Stay or Leave,
-// portal and signing day. A fired coach picks from the openings that would
-// still take him before anything else is played, like BBGM's game over.
+// playoffs start), with every job that's opened up and how interested each
+// school is in him (Alex 2026-12-23, after EA's College Football 27): a few
+// would hire him today, and he can apply to others, long shots included.
+// Those decide once the pro playoffs are over, each hiring him with the
+// chance its interest says, and by then the sure offers are gone: that's the
+// risk. A coach who takes a job handles his new school's Stay or Leave,
+// portal and signing day, and his old players and recruits know him
+// (coachMove.ts). A fired coach takes an offer or applies somewhere before
+// anything else is played, like BBGM's game over; if nobody he applied to
+// wants him, he's left with the smallest programs.
 //
 // Only with one person coaching (Alex's 12-06 card): with two or more
 // there's no letter, as BBGM has no owner in multi-team mode.
@@ -57,6 +64,10 @@ export const MOOD_SCALES = {
 const OPENING_RATE = 0.15;
 // BBGM offers 5 teams.
 const NUM_OFFERS = 5;
+// Schools certain to want him that call him first.
+const OFFER_RATE = 0.6;
+// Jobs he can apply for in an offseason.
+export const MAX_APPLICATIONS = 3;
 
 const noMood = (): OwnerMood => ({ money: 0, playoffs: 0, wins: 0 });
 
@@ -151,18 +162,38 @@ export const coachStanding = (
 	seasonTotal: number,
 ) => prestige + 30 * helpers.bound(moodTotal / 2 + seasonTotal, -1, 1);
 
-// The schools offering him their job: openings near his standing, none much
-// below where he is.
-export const jobOffers = (
-	all: School[],
-	prestige: number,
-	standing: number,
-) => {
-	const fits = all.filter(
-		(s) => s.prestige >= prestige - 5 && s.prestige <= standing + 5,
+// Schools hire up: one JOB_STEP (prestige) under his standing is even money
+// to want him, and it falls off either side by INTEREST_SPREAD. How much
+// schools the same size differ, too. (Set so a coach who does what's expected
+// gets a step up about 1 offseason in 5 if he applies for 3, one with a great
+// season better than even money: probe, 2026-12-23.)
+const JOB_STEP = 6;
+const INTEREST_SPREAD = 5;
+const INTEREST_NOISE = 3;
+
+// How interested a school is in a coach of this standing, 0 to 1: the odds
+// it hires him if he applies.
+export const jobInterest = (prestige: number, standing: number) =>
+	helpers.bound(
+		1 / (1 + Math.exp((prestige - standing + JOB_STEP) / INTEREST_SPREAD)),
+		0.01,
+		0.99,
 	);
-	return pick(fits, NUM_OFFERS).map((s) => s.sid);
-};
+
+// The schools offering him their job without his asking: the likelier the
+// more they want him, none much below where he is.
+export const jobOffers = (
+	list: { s: School; interest: number }[],
+	prestige: number,
+) =>
+	pick(
+		list.filter(
+			({ s, interest }) =>
+				s.prestige >= prestige - 5 &&
+				Math.random() < OFFER_RATE * (2 * interest - 1),
+		),
+		NUM_OFFERS,
+	).map(({ s }) => s.sid);
 
 // A fired coach's options (BBGM: "only able to secure offers from some of
 // the worst teams"): openings a step down, then the smallest programs.
@@ -231,37 +262,36 @@ export const evaluateCoach = async (season: number) => {
 		godMode: g.get("godMode"),
 		college: true,
 	});
-	let text = evaluation.text;
+	const review = await seasonReview(sid, season);
+	let text = `${review ? `<p>${review}</p>` : ""}${evaluation.text}`;
 
-	const open = await openings(season);
-	let carousel: CollegeCarousel;
+	const total = currentMood.wins + currentMood.playoffs + currentMood.money;
+	const seasonTotal = deltas.wins + deltas.playoffs + deltas.money;
+	const standing = coachStanding(s.prestige, total, seasonTotal);
+	const open = (await openings(season)).map((s) => ({
+		s,
+		interest: jobInterest(s.prestige, standing + realGauss(0, INTEREST_NOISE)),
+	}));
+	const carousel: CollegeCarousel = {
+		season,
+		sid,
+		offers: evaluation.fired
+			? await firedOffers(
+					open.map((row) => row.s),
+					s.prestige,
+				)
+			: jobOffers(open, s.prestige),
+		openings: open.map((row) => ({
+			sid: row.s.sid,
+			interest: Math.round(row.interest * 100) / 100,
+		})),
+	};
+	const jobsUrl = helpers.leagueUrl(["new_team", "college"]);
 	if (evaluation.fired) {
-		text += `<p>I hear a few other schools are looking for a new coach. <a href="${helpers.leagueUrl(
-			["new_team", "college"],
-		)}">Take a look.</a> Please, go run one of those programs into the ground.</p>`;
-		carousel = {
-			season,
-			sid,
-			offers: await firedOffers(open, s.prestige),
-			fired: true,
-		};
-	} else {
-		const total = currentMood.wins + currentMood.playoffs + currentMood.money;
-		const seasonTotal = deltas.wins + deltas.playoffs + deltas.money;
-		const wanted =
-			!g.get("godMode") &&
-			Math.random() < helpers.bound(evaluation.wantedProb + seasonTotal, 0, 1);
-		carousel = {
-			season,
-			sid,
-			offers: wanted
-				? jobOffers(
-						open,
-						s.prestige,
-						coachStanding(s.prestige, total, seasonTotal),
-					)
-				: [],
-		};
+		carousel.fired = true;
+		text += `<p>I hear a few other schools are looking for a new coach. <a href="${jobsUrl}">Take a look.</a> Please, go run one of those programs into the ground.</p>`;
+	} else if (carousel.offers.length > 0) {
+		text += `<p>I hear other schools want to hire you. <a href="${jobsUrl}">See who.</a></p>`;
 	}
 
 	await idb.cache.messages.add({
@@ -276,12 +306,112 @@ export const evaluateCoach = async (season: number) => {
 	await league.setGameAttributes({ collegeCarousel: carousel });
 };
 
-// The pro draft: offers not taken are gone (BBGM's run out then too).
+// He applies for an opening, or takes his application back.
+export const applyForJob = async (sid: number) => {
+	const carousel = g.get("collegeCarousel");
+	if (
+		!carousel?.openings?.some((row) => row.sid === sid) ||
+		carousel.sid !== g.get("userSid") ||
+		g.get("phase") !== PHASE.PLAYOFFS
+	) {
+		return { error: "That job isn't open." };
+	}
+	const applied = carousel.applied ?? [];
+	if (!applied.includes(sid) && applied.length >= MAX_APPLICATIONS) {
+		return { error: `You can apply for ${MAX_APPLICATIONS} jobs.` };
+	}
+	await league.setGameAttributes({
+		collegeCarousel: {
+			...carousel,
+			applied: applied.includes(sid)
+				? applied.filter((x) => x !== sid)
+				: [...applied, sid],
+		},
+	});
+	return {};
+};
+
+// The pro playoffs are over: the openings are filled. The schools he applied
+// to decide, each hiring him with the chance its interest gave him, and the
+// offers he didn't take have gone to someone else. What they say comes in a
+// message; the jobs he's won are his to take until the pro draft. (An offer
+// and not a move made for him: the device that got here may not be his.)
+export const fillOpenings = async () => {
+	const carousel = g.get("collegeCarousel");
+	if (!carousel?.openings) {
+		return;
+	}
+	const applied = carousel.openings.filter((row) =>
+		carousel.applied?.includes(row.sid),
+	);
+	const hired = applied.filter((row) => Math.random() < row.interest);
+	const s = await idb.cache.schools.get(carousel.sid);
+	const next: CollegeCarousel = {
+		season: carousel.season,
+		sid: carousel.sid,
+		offers: hired.map((row) => row.sid),
+	};
+	if (carousel.fired) {
+		next.fired = true;
+		if (hired.length === 0 && applied.length > 0) {
+			next.offers = await firedOffers([], s?.prestige ?? 0);
+		} else if (applied.length === 0) {
+			// (Still to answer for himself: BBGM's game over waits.)
+			next.offers = carousel.offers;
+		}
+	}
+	await league.setGameAttributes({ collegeCarousel: next });
+
+	if (applied.length > 0) {
+		const names = new Map(
+			(await idb.cache.schools.getAll()).map((s) => [s.sid, s.region]),
+		);
+		const list = (rows: { sid: number }[], word: string) => {
+			const all = rows.map((row) => names.get(row.sid)!);
+			return all.length > 1
+				? `${all.slice(0, -1).join(", ")} ${word} ${all.at(-1)}`
+				: all[0];
+		};
+		const url = helpers.leagueUrl(["new_team", "college"]);
+		const lost = applied.filter((row) => !hired.includes(row));
+		await idb.cache.messages.add({
+			read: false,
+			from: "Your agent",
+			year: carousel.season,
+			subject: hired.length > 0 ? "You got the job" : "You didn't get the job",
+			text: [
+				hired.length > 1
+					? `<p>${list(hired, "and")} want you as their next head coach. <a href="${url}">Pick one</a> before the draft.</p>`
+					: hired.length === 1
+						? `<p>${list(hired, "and")} wants you as its next head coach. <a href="${url}">Accept the job</a> before the draft.</p>`
+						: "",
+				lost.length > 0
+					? `<p>${list(lost, "and")} hired someone else.</p>`
+					: "",
+				next.fired && hired.length === 0
+					? `<p>I could still get you a job at <a href="${url}">one of the smallest programs in the country</a>.</p>`
+					: "",
+			].join(""),
+			tid: schoolTid(carousel.sid),
+		});
+	}
+};
+
+// The pro draft: the jobs he won and didn't take are gone (BBGM's run out
+// then too).
 export const expireJobOffers = async () => {
 	const carousel = g.get("collegeCarousel");
-	if (carousel && !carousel.fired && carousel.offers.length > 0) {
+	if (
+		carousel &&
+		!carousel.fired &&
+		(carousel.offers.length > 0 || carousel.openings)
+	) {
 		await league.setGameAttributes({
-			collegeCarousel: { ...carousel, offers: [] },
+			collegeCarousel: {
+				season: carousel.season,
+				sid: carousel.sid,
+				offers: [],
+			},
 		});
 	}
 };
@@ -360,7 +490,10 @@ export const coachMoveError = async (
 	const carousel = g.get("collegeCarousel");
 	const own = userSid ?? lastCoachedSid();
 	const ownCarousel =
-		g.get("collegeLevel") && carousel && own !== undefined && carousel.sid === own
+		g.get("collegeLevel") &&
+		carousel &&
+		own !== undefined &&
+		carousel.sid === own
 			? carousel
 			: undefined;
 	const offers = ownCarousel?.offers ?? [];
@@ -372,7 +505,10 @@ export const coachMoveError = async (
 	if (sid === own || g.get("godMode") || offers.includes(sid) || firstPick()) {
 		return;
 	}
-	if (userSid === undefined && (bottom ?? (await bottomSchools())).includes(sid)) {
+	if (
+		userSid === undefined &&
+		(bottom ?? (await bottomSchools())).includes(sid)
+	) {
 		return;
 	}
 	return userSid === undefined
@@ -415,9 +551,13 @@ export const afterCoachMove = async (
 		}
 	}
 	const carousel = g.get("collegeCarousel");
-	if (carousel && (carousel.fired || carousel.offers.length > 0)) {
+	if (carousel) {
 		await league.setGameAttributes({
-			collegeCarousel: { ...carousel, offers: [], fired: false },
+			collegeCarousel: {
+				season: carousel.season,
+				sid: carousel.sid,
+				offers: [],
+			},
 		});
 	}
 };

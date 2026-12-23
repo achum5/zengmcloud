@@ -234,6 +234,7 @@ const EXPRESS: Partial<Record<AnimName, Express>> = {
 	benchTalk: words(0.35),
 	podiumTalk: words(0.35),
 	interview: words(0.35),
+	mic: words(0.4),
 	callPlay: words(0.55, ["focus", 0.4]),
 	coachKneel: words(0.55, ["argue", 0.3]),
 	coachBoard: words(0.4, ["focus", 0.5]),

@@ -145,7 +145,7 @@ const NegotiationList = (props: View<"negotiationList">) => {
 		stats,
 		sumContracts,
 	} = props;
-	const college = "college" in props ? props : undefined;
+	const college = props.college ? props : undefined;
 	const { challengeNoRatings, minContract, salaryCapType, spectator, season } =
 		useLocal([
 			"challengeNoRatings",

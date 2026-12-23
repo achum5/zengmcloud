@@ -526,6 +526,10 @@ export default defineView({
 			}
 
 			return {
+				// (Said, not left out: what a view returns is laid over what the
+				// page had, so coming from Recruiting it would still be there.)
+				college: false as const,
+				recruiting: undefined,
 				capSpace,
 				challengeNoFreeAgents: g.get("challengeNoFreeAgents"),
 				faBoard,

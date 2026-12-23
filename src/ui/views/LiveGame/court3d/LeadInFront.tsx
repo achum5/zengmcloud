@@ -176,8 +176,8 @@ export const LeadInFront = ({
 			roster: courtRosterOf(away, home),
 			faceOf: () => undefined,
 			headshots: {},
+			portraits: {},
 			closeOn: [undefined, undefined],
-			leaders: undefined,
 			college:
 				typeof boxScore?.teams?.[0]?.tid === "number" &&
 				isSchoolTid(boxScore.teams[0].tid),

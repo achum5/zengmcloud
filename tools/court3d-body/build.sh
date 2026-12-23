@@ -11,7 +11,7 @@
 # coarser bodies for far off (see human.py, weights.py, bake.py, shoe.py,
 # shoes.py, clothes.py, garments.py, drape.py, shade.py, collar.py,
 # staff.py, staffwear.py, hand.py, street.py, streetwear.py, seen.py,
-# neck.py, nape.py, lods.ts):
+# neck.py, nape.py, ankle.py, lods.ts):
 #
 #   sh tools/court3d-body/build.sh [work_dir]
 #
@@ -43,5 +43,6 @@ blender -b --factory-startup --python "$HERE/street.py" -- src/ui/views/LiveGame
 blender -b --factory-startup --python "$HERE/streetwear.py" -- "$WORK/out/street.npz" src/ui/views/LiveGame/court3d/bodyMesh.data.ts src/ui/views/LiveGame/court3d/streetMesh.data.ts
 python3 "$HERE/neck.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 python3 "$HERE/nape.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
+python3 "$HERE/ankle.py" src/ui/views/LiveGame/court3d/bodyMesh.data.ts
 node tools/court3d-body/lods.ts
 npx oxfmt src/ui/views/LiveGame/court3d/bodyMesh.data.ts src/ui/views/LiveGame/court3d/bodyMesh.meta.ts src/ui/views/LiveGame/court3d/staffMesh.data.ts src/ui/views/LiveGame/court3d/streetMesh.data.ts src/ui/views/LiveGame/court3d/bodyLods.data.ts

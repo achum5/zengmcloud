@@ -25,9 +25,12 @@ import {
 	fitFor,
 	interestIn,
 	keepRecruitment,
+	KNOWS_COACH,
 	loadSchoolCtxs,
 	MAX_TARGETS,
+	MIDDLING_RATE,
 	onRosterNextSeason,
+	playedForCoach,
 	ROSTER_MAX,
 	rosterCounts,
 	getRecruits,
@@ -36,6 +39,7 @@ import {
 	signRecruit,
 	type BoardRules,
 	type SchoolCtx,
+	workBoards,
 } from "./recruiting.ts";
 import { nilBudgetOf, nilCommitted } from "./stay.ts";
 import { collegeLevelPlayers } from "./players.ts";
@@ -158,7 +162,8 @@ const enterPortal = async (
 			sid: s.sid,
 			fit:
 				Math.round((fitFor(wants, state, ovr, s) + realGauss(0, 6)) * 10) / 10,
-			rate: Math.round(Math.max(0.4, realGauss(1, 0.3)) * 100) / 100,
+			rate: MIDDLING_RATE,
+			...(playedForCoach(s, p.school!.sid) ? { knows: KNOWS_COACH } : {}),
 		})),
 		transfer: { fromSid: p.school!.sid },
 	};
@@ -263,6 +268,12 @@ export const openPortal = async (
 			picked.push(s);
 			rest = rest.filter((s2) => s2 !== s);
 		}
+		// His old coach, at his new school.
+		for (const s of rest) {
+			if (playedForCoach(s, fromSid)) {
+				picked.push(s);
+			}
+		}
 		await enterPortal(p, {
 			season,
 			rank,
@@ -271,6 +282,11 @@ export const openPortal = async (
 			suitors: picked,
 			why: why.get(p.pid),
 		});
+	}
+
+	workBoards(ranked, ctxs);
+	for (const p of ranked) {
+		await idb.cache.players.put(p);
 	}
 
 	// Coached schools: who left them, and a starting list of the transfers
