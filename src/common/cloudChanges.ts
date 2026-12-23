@@ -16,9 +16,14 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 1863,
+		n: 1864,
 		date: "2026-12-22",
 		text: "3D players' bodies move more like real ones: arms stay outside the body and hang off the shoulders, waists only turn as far as a real one does, muscles swell as they work, and chests no longer snap forward when a shot is contested. White patches on bare shoulders and throats are gone too.",
+	},
+	{
+		n: 1863,
+		date: "2026-12-22",
+		text: "3D games: teams with their own arena now play in it in older seasons too, instead of Boston's building. The Warriors, for example, are at home in their own arena in any season, not just from 2020 on.",
 	},
 	{
 		n: 1862,
