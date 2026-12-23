@@ -13,8 +13,10 @@ import type { Signature } from "./signature.ts";
 // Toward flat out, as runners on a track do (Dorn, Schache &
 // Pandy 2012, J Exp Biol 215, table 2, legs 0.93 m long: 2.62 a second at
 // 11.5 ft/s, 2.94 at 17, 3.50 at 22.8, 4.36 at 29.5). Each step longer as
-// he goes faster, and quicker too. Walking (from the usual measures of men
-// walking): 1.25 steps a second at 1.6 ft/s, 1.9 at 4.6, 2.2 at 6.6.
+// he goes faster, and quicker too. Walking with the ball in play, the same
+// NBA men: short quick steps however slow, 2 a second at 2 to 3 ft/s, 2.3 at
+// 6.5. Strolling, the ball dead (from the usual measures of men walking): 1.25
+// at 1.6 ft/s, 1.9 at 4.6, 2.2 at 6.6.
 // A bigger man's go round more slowly at the same pace, each step longer:
 // men of different sizes move alike at the same pace for their legs (as
 // v / sqrt(leg) - their Froude number), and then their steps go round as
@@ -34,6 +36,15 @@ const RUN: readonly [number, number][] = [
 	[29.49, 4.36],
 ];
 const WALK: readonly [number, number][] = [
+	[0, 1.7],
+	[2.1, 1.95],
+	[3.1, 2.03],
+	[4.3, 2.12],
+	[5.4, 2.18],
+	[6.5, 2.26],
+	[7.5, 2.35],
+];
+const STROLL: readonly [number, number][] = [
 	[0, 1.1],
 	[1.64, 1.25],
 	[2.62, 1.55],
@@ -71,7 +82,13 @@ const along = (keys: readonly [number, number][], v: number): number => {
 	return y1 + ((y1 - y0) * (v - x1)) / (x1 - x0);
 };
 
-export type StepKind = "walk" | "run" | "backpedal" | "stance";
+export type StepKind = "walk" | "stroll" | "run" | "backpedal" | "stance";
+// (Which of them he keeps the beat of, stepping so - see footsteps.ts: across,
+// a runner's.)
+export const stepKindOf = (
+	mode: "walk" | "stroll" | "run" | "back" | "slide",
+): StepKind =>
+	mode === "back" ? "backpedal" : mode === "slide" ? "run" : mode;
 
 // What the picture needs of a man's own way of getting about: his
 // signature, and how tall he is (inches) - carried on the timeline the new
@@ -93,10 +110,14 @@ export const stepsPerSecond = (
 	sig?: Signature,
 ): number => {
 	const k = Math.sqrt(REF_INCHES / inches);
-	const own = packageOf(sig?.[how] ?? "")?.timing.cadence ?? 1;
+	const own =
+		packageOf(sig?.[how === "stroll" ? "walk" : how] ?? "")?.timing.cadence ??
+		1;
 	const base =
 		how === "walk"
 			? along(WALK, v * k)
-			: along(how === "backpedal" ? BACKPEDAL : RUN, v * k);
+			: how === "stroll"
+				? along(STROLL, v * k)
+				: along(how === "backpedal" ? BACKPEDAL : RUN, v * k);
 	return base * k * own;
 };
