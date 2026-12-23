@@ -103,6 +103,8 @@ export type CrowdNight = {
 	// Nobody in the building (a scrimmage in the team's own gym - see
 	// teamDay/gymGame.ts): no crowd, no music - the floor alone.
 	empty?: boolean;
+	// Which building it is, for its own sound (see arena.ts).
+	arena?: string;
 };
 
 // A shot up in the air: from when he lets it go to when it is decided at
@@ -621,6 +623,9 @@ const stirAt = (tl: CourtTimeline, t: number): number => {
 // - see mics.ts - and it is at its loudest about a whistle just after it.)
 const LULL = 0.3;
 const LULL_MS = 8000;
+// (A timeout called, they sit down for it over so long - a basket just before
+// it still has them up.)
+const SIT_MS = 4000;
 
 export const levelAt = (
 	tl: CourtTimeline,
@@ -633,7 +638,8 @@ export const levelAt = (
 	// Sat back over a break.
 	for (const [a, b] of c.breaks) {
 		if (t >= a && t <= b) {
-			base = Math.min(base, 0.16 + 0.1 * late);
+			const sat = Math.min(base, 0.16 + 0.1 * late);
+			base += (sat - base) * Math.min(1, (t - a) / SIT_MS);
 			break;
 		}
 	}
