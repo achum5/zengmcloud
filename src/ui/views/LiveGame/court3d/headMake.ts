@@ -1,7 +1,7 @@
 import { layersFrom, SMALL_TILE, TILE } from "./faceLayers.ts";
 import { loadParts } from "./faceParts.ts";
 import { loadCards } from "./hairCards.ts";
-import { castHead, loadLocks } from "./headCast.ts";
+import { castHead, castOf, loadLocks } from "./headCast.ts";
 import {
 	HEAD_SMALL,
 	headField,
@@ -51,7 +51,13 @@ export const makeHead = async (tiles: Tiles, tone: HeadTone) => {
 	if (!tone.small) {
 		return headMeshes(field, undefined, cards);
 	}
-	const deep = headMeshes(field, HEAD_SMALL.cells, cards, HEAD_SMALL.first);
+	const deep = headMeshes(
+		field,
+		HEAD_SMALL.cells,
+		cards,
+		HEAD_SMALL.first,
+		tone.castOnly,
+	);
 	deep.cast = castHead(deep, await loadLocks());
-	return deep;
+	return tone.castOnly && deep.cast ? castOf(deep) : deep;
 };

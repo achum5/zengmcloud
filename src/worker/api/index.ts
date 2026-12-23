@@ -9041,6 +9041,41 @@ const courtGamesAhead = async (
 	return out;
 };
 
+// The day's games still to be played, this team's first: who is in each, for
+// their 3D heads to be made before it is watched (see court3d/headsAhead.ts).
+const courtGamesNext = async () => {
+	if (__SPORT !== "basketball" || g.get("lid") === undefined) {
+		return [];
+	}
+	const mine = new Set([g.get("userTid"), ...g.get("userTids")]);
+	const games = (await season.getSchedule(true)).filter(
+		(game) => game.homeTid >= 0 && game.awayTid >= 0,
+	);
+	const rank = (game: { homeTid: number; awayTid: number }) =>
+		mine.has(game.homeTid) || mine.has(game.awayTid) ? 0 : 1;
+	const teamOf = async (tid: number) => {
+		const t = await idb.cache.teams.get(tid);
+		const players = await idb.cache.players.indexGetAll("playersByTid", tid);
+		return {
+			tid,
+			region: t?.region,
+			name: t?.name,
+			abbrev: t?.abbrev,
+			colors: t?.colors,
+			players: players.map(({ pid }) => ({ pid })),
+		};
+	};
+	return Promise.all(
+		games
+			.sort((a, b) => rank(a) - rank(b))
+			.map(async ({ gid, homeTid, awayTid }) => ({
+				gid,
+				season: g.get("season"),
+				teams: [await teamOf(homeTid), await teamOf(awayTid)],
+			})),
+	);
+};
+
 // Toggle worker-side sync debug logging (see debugLog.ts). Driven by the UI at
 // startup from the localStorage key "syncDebugLog".
 const setSyncDebugLoggingApi = async (enabled: boolean) => {
@@ -9356,6 +9391,7 @@ const api = {
 		getCourtFeed,
 		getLiveGame,
 		courtGamesAhead,
+		courtGamesNext,
 		getRecapFeed,
 		getEarlierNews,
 		getLatestHeadlines: latestHeadlines,

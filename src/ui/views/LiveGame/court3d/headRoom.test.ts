@@ -18,6 +18,7 @@ vi.mock("./headStore.ts", () => ({
 		},
 	}),
 	headKept: async () => true,
+	castKept: async () => true,
 	storedHead: async ({ ask }: { ask: { small?: boolean } }) => {
 		read.push(ask);
 		return { meshes: [] };

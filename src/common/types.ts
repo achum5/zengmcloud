@@ -886,16 +886,17 @@ export type SchoolArena = {
 	trim?: string;
 };
 
-// What a building is called - and a picture of its name as its own signs have
+// What a building is called, the town it is in - and a picture of its name as its own signs have
 // it (light, on nothing: it goes on their black), if the file has one. And
 // the board over its court, where the real one has a shape of its own: its
 // files as scoreboard.py exports them (see gpu/scoreboard.ts OwnBoard).
 export type VenueName = {
 	name: string;
+	city?: string;
+	state?: string;
 	sign?: string;
 	board?: { bin: string; light: string };
 };
-export type TeamVenue = VenueName & { city?: string; state?: string };
 
 // A NEUTRAL FLOOR: where a game neither team is at home for is played (the
 // college level's tournaments and events - collegeLevel/sites.ts). Its city;
@@ -4382,7 +4383,7 @@ export type Team = {
 	// Its home building as broadcasts name it, and the town they put it in
 	// ("TD Garden", "Boston", "MA"), from Team Info: a broadcast's lead-in
 	// writes it (court3d/LeadIn.tsx). Optional.
-	venue?: TeamVenue;
+	venue?: VenueName;
 
 	// The style of the banners in its arena's rafters, from Team Info (see
 	// common/realBanners.ts): the game's own banners if not.

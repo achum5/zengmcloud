@@ -3,6 +3,7 @@ import {
 	CALM_MS,
 	clipLean,
 	COMPUTER_STEPS,
+	headsAheadHeldNow,
 	headsHeldNow,
 	detailAt,
 	detailCardReading,
@@ -143,8 +144,10 @@ describe("3D: step of detail", () => {
 			assert.isTrue(detailNow().lean);
 			assert.isFalse(detailNow().crowd);
 			assert.strictEqual(detailNow().lettering, 0);
-			// (Heads with depth made for it on a computer, not on a phone.)
-			assert.strictEqual(headsHeldNow(), phone);
+			// (Its heads made for it as any game's; a later game's wait on a
+			// phone.)
+			assert.isFalse(headsHeldNow());
+			assert.isFalse(headsAheadHeldNow());
 			// (Its frames begun: still there - and never a step up while it
 			// is on, however quiet and calm.)
 			detailFromBottom();

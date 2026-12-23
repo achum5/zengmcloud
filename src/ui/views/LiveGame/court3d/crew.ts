@@ -419,7 +419,10 @@ export const crewFor = (
 		}
 	});
 	// A row of them along each baseline either side of the basket, shoulder
-	// to shoulder - a gap here and there - just off the floor.
+	// to shoulder - a gap here and there - just off the floor. (The same
+	// faces every night, as everyone's who works in a building: their heads
+	// kept on the device from the last game there - see headStore.ts. The
+	// night's own: which places are taken, who sits where in them.)
 	const pr = makeCourtRng(`photo|${teamKey(home)}|${gid}`);
 	let n = 0;
 	for (const end of [0, 1] as const) {
@@ -427,7 +430,7 @@ export const crewFor = (
 			if (pr() > PHOTO_FILL || n >= PHOTO_MOST) {
 				continue;
 			}
-			const seed = `photo|${teamKey(home)}|${gid}|${n}`;
+			const seed = `photo|${teamKey(home)}|${n}`;
 			const r = makeCourtRng(seed);
 			out.push({
 				pid: -21 - n,
@@ -474,7 +477,7 @@ export const crewFor = (
 	// their camera.
 	const mr = makeCourtRng(`media|${teamKey(home)}|${gid}`);
 	MEDIA.forEach((m, n) => {
-		const seed = `media|${teamKey(home)}|${gid}|${n}`;
+		const seed = `media|${teamKey(home)}|${n}`;
 		const r = makeCourtRng(seed);
 		const suit = SUITS[Math.floor(mr() * SUITS.length)]!;
 		out.push({
@@ -521,7 +524,7 @@ export const crewFor = (
 	// to a man of his down hurt (see trainerState).
 	for (const t of [0, 1] as const) {
 		const tm = t === 0 ? away : home;
-		const seed = `trainer|${teamKey(tm)}|${gid}`;
+		const seed = `trainer|${teamKey(tm)}`;
 		const r = makeCourtRng(seed);
 		out.push({
 			pid: -97 - t,
@@ -837,12 +840,12 @@ const dancesOf = (tl: CourtTimeline, share: number): Dance[] => {
 	}
 	const out: Dance[] = [];
 	for (const b of tl.beats) {
-		// (When the picture is on the whole floor for it, not the crowd.)
+		// (When the picture is on the building for it, not in on a huddle.)
 		if (
 			b.type === "timeout" &&
 			b.end - b.actionStart >= DANCE_LONGEST &&
 			tl.shots.some(
-				(x) => x.kind === "wide" && x.t0 < b.end && x.t1 > b.actionStart,
+				(x) => x.kind === "crowd" && x.t0 < b.end && x.t1 > b.actionStart,
 			) &&
 			unit(Math.round(b.preStart), 4242) < share
 		) {

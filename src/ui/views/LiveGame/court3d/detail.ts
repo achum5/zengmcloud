@@ -306,8 +306,7 @@ const ladderHere = (): Ladder => {
 // the lean step from its first frame to its last, on every device. A clip is
 // a few seconds of a game, tapped to be seen now, and most of what a game's
 // start makes is what it is never on long enough to need: his lettering
-// whole, the pictures round the court at their finest - on a phone, every
-// man's head with depth too (see headsHeldNow). All of it made and sent the
+// whole, the pictures round the court at their finest. All of it made and sent the
 // card before its first frame, or meanwhile, in the clip's own frames. So a
 // clip is drawn plainly, as a phone that needs the room draws a game (Alex,
 // 2026-12-17: highlights and game recaps "the extremely coarsened versions
@@ -367,22 +366,25 @@ export const leanNow = (): boolean => {
 	);
 };
 
-// WHETHER HEADS WITH DEPTH WAIT NOW (see faces.ts deepNext), on a phone: a
-// clip up (see CLIPS), or a game being built beside the page (a builder up
-// or about to be: a few hundred MB of the tab while it works). Not on a
-// computer: a clip there is on the screen no sooner without them - they are
-// asked for with its court, under its card, never waited on, and put on at
-// one of its cuts once all of them are in (see faces.ts HeadSet) - and kept
-// on the device (see headStore.ts), so the next clip of those men has them
-// from the start. Not the lean step itself: a phone begins every game at
-// it, and a game's heads waited for there were never made on a phone that
-// stayed at it - every head drawn flat all game, or (climbed) drawn flat
-// till each came in, half the game one way and half the other (Alex,
-// 2026-12-21).
+// WHETHER HEADS WITH DEPTH STILL TO BE MADE WAIT NOW (see faces.ts deepNext),
+// on a phone: a game being built beside the page (a builder up or about to be:
+// a few hundred MB of the tab while it works). Those kept on the device already
+// wait for nothing (see faces.ts castFor). Not the lean step itself: a phone
+// begins every game at it, and a game's heads waited for there were never made
+// on a phone that stayed at it - every head drawn flat all game (Alex,
+// 2026-12-21). Nor a clip: they waited there while a head was a few MB of the
+// page and two seconds of a phone's making, and so no clip or recap on a phone
+// ever had one (Alex, 2026-12-23: "3d heads on all 3d gameplay") - a small
+// one is a few pieces between the clip's frames (see headGeo.ts HEAD_SMALL).
 export const headsHeldNow = (): boolean => {
 	const l = ladderHere();
-	return l.needs && l.steps[0]!.lean && (clipNow(l) || buildingNow());
+	return l.needs && l.steps[0]!.lean && buildingNow();
 };
+// AND THOSE MADE AHEAD FOR ANOTHER GAME (see faces.ts headAhead), on a phone:
+// while a game is on, its frames before them. (Not a clip: the next one's men
+// are a few seconds off.)
+export const headsAheadHeldNow = (): boolean =>
+	ladderHere().needs && gamesUp > 0 && clips === 0;
 
 // (Which step, of how many: for the log and the meter.)
 export const detailAt = (): { at: number; of: number } => {

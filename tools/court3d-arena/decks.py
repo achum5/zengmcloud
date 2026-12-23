@@ -66,7 +66,8 @@
 #     it; lit: its sign a lit board, of this material; h0, h1: how far its walls
 #     stand over the rows beside it, at its mouth and at its back; foot: its
 #     floor, where that is lower than the deck's first row; exit: False, no
-#     lit exit sign over it (its own board is there).
+#     lit exit sign over it (its own board is there; signMat, endMat: its sign's
+#     material, that of the wall at its far end.
 #   pens: a row for wheelchairs between two ways: from, to (st), rows, wall;
 #     z: up on a platform instead, its floor so high, its chairs along the
 #     rail at its front.
@@ -74,7 +75,8 @@
 #     ribbon board.
 #   rooms: a run of open boxes: span, D (front, back), z (floor, ceiling),
 #     every (ft), rows (of seats in front), mats, glow (the materials, in
-#     turn, of a bar of light down each wall's front).
+#     turn, of a bar of light down each wall's front), lit (how bright its
+#     lamp), lamps (how many along it: a long one's).
 #   posts: upright pieces at stations: at, D, z, half (along, out), mat.
 #   blocks: seats on the floor: at (x, y) the middle of the front row's
 #     front, face (degrees: 0 toward +x, 90 toward +y), w, rows, pitch, z0,
@@ -808,7 +810,7 @@ def build(k, spec):
         band("tunnelFloor", us, d0, zf, d1, zf)
         band("tunnelFloor", us, d1, zf, d2, zf)
         band("suiteCeil", us, d1, zc, d2, zc)
-        band(dk.get("endMat", "concourse"), us, d2, zf, d2, zc)
+        band(w.get("endMat", dk.get("endMat", "concourse")), us, d2, zf, d2, zc)
         s = w.get("side", 0) * sense(q)
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + w.get("h1", 2.8)
         for sd, e in ((-1, us[0]), (1, us[-1])):
@@ -824,7 +826,7 @@ def build(k, spec):
             side_poly("tunnelWall", e, [(d1, zf), (d2, zf), (d2, zc), (d1, zc)])
         sign = w.get("sign", 2.2)
         band(accent, us, d1, zc, d1, ztop - sign)
-        band("fascia", us, d1, ztop - sign, d1, ztop)
+        band(w.get("signMat", "fascia"), us, d1, ztop - sign, d1, ztop)
         if w.get("lit"):
             band(w["lit"], us, d1 - 0.1, ztop - sign + 0.2, d1 - 0.1, ztop - 0.2)
         band("black", us, d1, ztop, d1 + 0.4, ztop)
@@ -856,7 +858,7 @@ def build(k, spec):
         s = w.get("side", 0) * sense(q)
         fc("tunnelFloor", (-hw, D0, zf), (hw, D0, zf), (hw, D2, zf), (-hw, D2, zf))
         fc("suiteCeil", (-hw, D1, zc), (hw, D1, zc), (hw, D2, zc), (-hw, D2, zc))
-        fc(dk.get("endMat", "concourse"), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
+        fc(w.get("endMat", dk.get("endMat", "concourse")), (-hw, D2, zf), (hw, D2, zf), (hw, D2, zc), (-hw, D2, zc))
         h0, h1 = Z[r0] + w.get("h0", 2.6), Z[r1] + 2.8
         for sd in (-1, 1):
             e, t = sd * hw, sd * (hw + 0.5)
@@ -938,7 +940,8 @@ def build(k, spec):
                 # in front in the open.)
                 Dc = rm.get("ceilD", D0)
                 k["bands"](rm.get("ceil", "suiteCeil"), run, d_(Dc), zc, d_(D1), zc, 3)
-                band(back, run, d_(D1), z0, d_(D1), zc)
+                # (In two, for the same reason as the walls between: below.)
+                k["bands"](back, run, d_(D1), z0, d_(D1), zc, 2)
                 # The walls between, a post at each one's front, the
                 # counter along the back, its lights.
                 pts = [P(u, d_(D0), 0) for u in run]
@@ -978,8 +981,9 @@ def build(k, spec):
                         c = u0 + (u1 - u0) * (i + 0.5) / nl
                         h = feet_to_u(c, d_(Dr + 1.5), 0.3)
                         band("suiteLight", [c - h, c + h], d_(Dr + 1.2), zc - 0.05, d_(Dr + 1.8), zc - 0.05)
-                    x, y, _ = P(m, d_((Dr + D1) / 2), 0)
-                    lamps.append((x, y, zc - 0.3, rm.get("lit", 0.8), None))
+                    for i in range(nb := rm.get("lamps", 1)):
+                        x, y, _ = P(u0 + (u1 - u0) * (i + 0.5) / nb, d_((Dr + D1) / 2), 0)
+                        lamps.append((x, y, zc - 0.3, rm.get("lit", 0.8), None))
                 hs = [(e, feet_to_u(e, d_(D0), 1.0)) for e in walls]
                 for r in range(rows):
                     zr = z0 - (rows - r) * rm.get("step", 0.0)

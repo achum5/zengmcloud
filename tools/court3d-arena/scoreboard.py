@@ -48,7 +48,9 @@
 #       another's, four leaning screens with narrow ones between, a band over
 #       them, more under it facing in, four out over the corners - see
 #       build_tilt; flare: another's, four alike leaning
-#       out, narrow ones between - see build_flare; or clocks:
+#       out, narrow ones between - see build_flare; wrap: another's, four edge
+#       to edge, a band out over their tops, four more in under them facing
+#       in, one over each end - see build_wrap; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -140,6 +142,9 @@ if STYLE == "bow":
     PX.update(main=14.4, name=13)
 if STYLE == "tilt":
     PX.update(main=14.4, bar=16, name=19)
+
+if STYLE == "wrap":
+    PX.update(main=14.4, bar=18, name=22)
 
 if STYLE == "wedge":
     PX.update(main=16, bar=18, name=18, belly=8)
@@ -1907,6 +1912,89 @@ def build_belt():
     return bowed_foot(*BELT["bar"][0]), z0
 
 
+# Paycom Center's own (STYLE=wrap): one screen right round (125 ft of it, 24.5
+# high: the maker's figures), flat on its four sides; a band hung out over its
+# top (144 ft, 8 high), its corners round; the building's name on a dark box on
+# that, small again on the dark edge under the long sides; in under it four
+# more screens facing in. One more over the 300s' first rows at each end. Where
+# it all hangs in a game, lower than its seat views have it: from five photos
+# whose cameras are solved from the court's lines, 2026-12-23.
+WRAP = {
+    # (Half as wide, half as deep, z.)
+    "main": (16.75, 16.25, 36.6, 61.4),
+    "bar": (19.2, 18.7, 3.6, 61.0, 69.6),  # (..., its corners' radius, z)
+    "name": (18.2, 17.7, 69.6, 74.6, 13.0, 4.2),  # (..., z, the sign: half as wide, how tall)
+    "edge": (34.2, 5.2),  # (its foot, half as wide its sign)
+    "in": (13.4, 12.9, 35.0, 44.4),
+    # (Over each end: how far out from the middle, half as wide, z.)
+    "ends": (200.0, 12.5, 84.8, 97.4),
+    "arrays": (30.0, 27.0, 88.0),
+    "hang": 132.0,
+}
+
+
+def build_wrap():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    up = WRAP["hang"]
+
+    def line(o, w, d, z, half=None):
+        # (Across a side, left to right from in front of it.)
+        out, h = (w, d) if o[0] else (d, w)
+        h = half or h
+        return [(CX + o[0] * out + o[1] * h * t, CY + o[1] * out - o[0] * h * t, z) for t in (-1, 1)]
+
+    w, d, z0, z1 = WRAP["main"]
+    ze, small = WRAP["edge"]
+    iw, id_, i0, i1 = WRAP["in"]
+    for o in ways:
+        # (A hair short of the corners: its edge isn't in the next one's plane.)
+        half = (d if o[0] else w) - 0.12
+        panel(line(o, w, d, z0, half), line(o, w, d, z1, half), "mainEnd" if o[0] else "mainLong", o, lip=0.05, thick=1.4)
+        # The dark edge under it, sloped in a little, the name on it.
+        lo, hi = line(o, w - 0.7, d - 0.7, ze), line(o, w, d, z0)
+        face([lo[0], lo[1], hi[1], hi[0]], "bezel", (*o, -0.3))
+        if o[1]:
+            half = small / WRAP["name"][4] * WRAP["name"][5] / 2
+            at = lambda t: line(o, w, d - 0.7 + 0.7 * t + 0.06, ze + (z0 - ze) * t, small)
+            f = half / (z0 - ze)
+            q = [*at(0.5 - f), *at(0.5 + f)[::-1]]
+            SIDES.append((face(q, "screen", (*o, -0.3), uvs=[(0, 1), (1, 1), (1, 0), (0, 0)]), "name"))
+        # In under it: the way in to the ones facing in, those.
+        a, b = line(o, w - 0.7, d - 0.7, ze), line(o, iw, id_, i0)
+        face([a[0], a[1], b[1], b[0]], "housing", (0, 0, -1))
+        panel(line(o, iw, id_, i0)[::-1], line(o, iw - 0.8, id_ - 0.8, i1)[::-1], "topSide", (-o[0], -o[1]), lip=0.2, thick=0.6)
+    face([(*p, i1 - 0.2) for p in box_foot(2 * iw, 2 * id_)], "grille", (0, 0, -1))
+    # The band out over its top.
+    w, d, rad, b0, b1 = WRAP["bar"]
+    foot = round_foot(2 * w, 2 * d, rad, 4)
+    bs = skins_for(foot, "barLong", "barEnd", "cornerBar")
+    screens_of(foot, bs, b1 - b0 - 2 * LIP, "bar")
+    level(foot, foot, b0, b1, bs)
+    # The box on it, the building's name on every side.
+    w, d, n0, n1, half, tall = WRAP["name"]
+    crown = box_foot(2 * w, 2 * d, 1.2)
+    level(crown, crown, n0, n1, [None] * 8, top="deck", cap_bottom=False)
+    m = (n0 + n1) / 2
+    for o in ways:
+        panel(line(o, w + 0.25, d + 0.25, m - tall / 2, half), line(o, w + 0.25, d + 0.25, m + tall / 2, half), "name", o, lip=0.1, thick=0.25)
+    deck(inset(crown, 5.0), n1)
+    truss(inset(crown, 1.0), n1 + 0.02)
+    # The speakers round it.
+    x, y, t = WRAP["arrays"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * x, CY + sy * y, t, boxes=9, w=4.0, h=1.4, d=2.4, up=up, curl=(0.4, 0.9))
+    # One over each end's first upper rows.
+    x, half, a, b = WRAP["ends"]
+    for s in (-1, 1):
+        o = (-s, 0)
+        at = lambda z: [(CX + s * x, CY + s * half * t, z) for t in (-1, 1)]
+        panel(at(a), at(b), "wrap", o, lip=0.2, thick=1.0)
+        for t in (-0.7, 0.7):
+            rod((CX + s * (x + 0.5), CY + half * t, b), (CX + s * (x + 0.5), CY + half * t, up), 0.09, "cable", 4)
+    return None, ze
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -2511,7 +2599,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -2685,6 +2773,9 @@ CAMS = {
     "beltLow": ((58, 62, 6), (47, 25, 58), 60),
     "bowLow": ((100, 62, 8), (47, 25, 62), 62),
     "leanLow": ((68, 60, 6), (47, 25, 60), 75),
+    # The wrap's: where a photo of it was taken.
+    "wrap": ((186.0, 147.0, 68.0), (47, 25, 55), 40),
+    "wrapLow": ((70, 60, 6), (47, 25, 50), 55),
     # The two rings': where three real photos of it were taken.
     "loopK": ((-81.9, -44.6, 23.8), (47, 25, 58), 32),
     "loopF": ((191.9, -39.5, 35.1), (47, 25, 58), 32),

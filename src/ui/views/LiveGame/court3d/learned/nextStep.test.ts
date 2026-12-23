@@ -74,7 +74,8 @@ test("played, he cuts hard one way and back the other", () => {
 		let n = 0;
 		let tenths = 0;
 		for (const { start, result } of cases) {
-			for (let seed = 1; seed <= 6; seed++) {
+			// (Enough of them: over 6 the count swings by a quarter.)
+			for (let seed = 1; seed <= 18; seed++) {
 				const { frames } = playLearned(nets, start, result, seed);
 				let last = -9;
 				for (let f = 5; f < frames.length - 3; f++) {

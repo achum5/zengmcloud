@@ -183,6 +183,37 @@ describe("3D faces", () => {
 		assert.strictEqual(b.img.width, 9);
 	});
 
+	// His cast on the device already: nothing of him drawn flat, not even while
+	// the rest of them come in - and shown as they are in, no cut waited for.
+	test("a set all kept: no picture of a flat head painted", async () => {
+		let painted = 0;
+		let waited = 0;
+		const set = headSet("test", undefined, false, () => {
+			waited += 1;
+		});
+		const sprite = (): HeadSprite => ({
+			img: { width: 0, height: 0 } as never,
+			cx: 0,
+			cy: 0,
+			h: 1,
+			again: () => {
+				painted += 1;
+			},
+		});
+		const [a, b] = [sprite(), sprite()];
+		const deep = () => ({ meshes: [] }) as unknown as HeadDeep;
+		set.hold(a, Promise.resolve(deep()));
+		set.hold(b, Promise.resolve(deep()));
+		await new Promise((r) => setTimeout(r, 0));
+		set.asked();
+		await new Promise((r) => setTimeout(r, 0));
+		assert.isTrue(set.shown);
+		assert.isDefined(a.deep);
+		assert.isDefined(b.deep);
+		assert.strictEqual(painted, 0);
+		assert.strictEqual(waited, 0);
+	});
+
 	// All in: put on when it is told to be (a game's next cut), those come in
 	// meanwhile with them.
 	test("a set all in is put on at its own time", async () => {

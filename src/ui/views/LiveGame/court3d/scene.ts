@@ -98,6 +98,7 @@ import { cameraFor, type Lens } from "./lens.ts";
 import { coarseHere } from "./here.ts";
 import { lineManOf, lineSpan, lineState } from "./handshake.ts";
 import { huddleTake } from "./huddleTakes.ts";
+import { arenaTake } from "./arenaTakes.ts";
 import { bonesFor, handsOffAhead, handsOffBodies } from "./handsOff.ts";
 import {
 	drawTableBack,
@@ -1629,8 +1630,8 @@ const crowdLagOf = (c: Crowd, out: Float32Array): Float32Array => {
 };
 const sceneLag = newCrowdLag();
 
-// The look up at the crowd from low in the seats over a break: the people
-// it is on are up and waving at it, the way a building's crowd goes when
+// A look round the building over a break, some of them ("crowd"): the people
+// in it are up and waving at it, the way a building's crowd goes when
 // it sees itself on the board - not sat still, waiting on the game.
 const CROWD_SHOT_UP_MS = 350;
 const crowdShotAt = (tl: CourtTimeline, t: number): number => {
@@ -4889,14 +4890,11 @@ export const boardsNow = (
 	};
 };
 
-// THE LOOK ROUND THE BUILDING over a break (see ArenaShot): the whole arena
-// from up high, panning slowly; or across the floor at the crowd, up over
-// the two huddles. Over a timeout, in place of the whole arena: in close on
-// the huddle of the side with the ball, drawing up what it will run (see
-// huddleTakes.ts) - and on one side's or the other's at the end of a period,
-// but for now and then.
-const ARENA_RIG: Rig = { back: 60, high: 22, slide: 0.5, upright: false };
-const WIDE_PAN_LEAST = 3500;
+// THE LOOK ROUND THE BUILDING before the opening tip, over a break and once
+// the game is over (see ArenaShot, arenaTakes.ts). Over most timeouts, in
+// place of it: in close on the huddle of the side with the ball, drawing up
+// what it will run (see huddleTakes.ts).
+const GYM_PAN_LEAST = 3500;
 // In a gym (a scrimmage in the team's own - see teamDay/gymGame.ts): no
 // stands to look round, and nothing past its walls - the looks from in it.
 // The whole of it from high in its corner, by its near wall and its doors,
@@ -4910,22 +4908,57 @@ const GYM_CORNER: Rig = {
 	at: { x: -15, y: 70, z: 19 },
 };
 const GYM_WALL_RIG: Rig = { back: 21, high: 16, slide: 0.5, upright: false };
+// THE GAME'S OPENING SHOT: the building, this long (ms) - the men walking out
+// to the circle down on its floor - then a cut to them, their tip's own (see
+// tipOff.ts).
+const OPENS_MS = 1900;
+export const opensOn = (
+	tl: CourtTimeline,
+	t: number,
+	gym = false,
+): "building" | "tip" | undefined => {
+	const s = arenaShotAt(tl, t);
+	return s?.kind !== "tip"
+		? undefined
+		: !gym && t < s.t0 + OPENS_MS
+			? "building"
+			: "tip";
+};
+// Its name up over it (see ArenaName.tsx): in once the picture is, and on over
+// the first of the tip's own shot, long enough to read (ms).
+const NAMED_MS = [150, 2900] as const;
+export const arenaNamedAt = (
+	tl: CourtTimeline,
+	t: number,
+	gym = false,
+): boolean => {
+	const s = arenaShotAt(tl, t);
+	return (
+		s?.kind === "tip" &&
+		!gym &&
+		t >= s.t0 + NAMED_MS[0] &&
+		t < s.t0 + NAMED_MS[1]
+	);
+};
 export const arenaAim = (
 	tl: CourtTimeline,
 	t: number,
 	narrow: boolean,
 	gym = false,
+	// The building it is played in, if it is one built in Blender.
+	bowl?: Bowl,
 ): { shot: Shot; rig: Rig } | undefined => {
 	const s = arenaShotAt(tl, t);
 	if (!s) {
 		return undefined;
 	}
-	// (The last, once the game is over, runs on past the end: panned across
-	// by then, and held there.)
-	const t1 = Math.min(s.t1, tl.end);
+	const opens = opensOn(tl, t, gym) === "building";
+	// (The last, once the game is over, runs on past the end: all the way
+	// through it by then, and held there.)
+	const t1 = opens ? s.t0 + OPENS_MS : Math.min(s.t1, tl.end);
 	const u = Math.min(1, Math.max(0, (t - s.t0) / Math.max(1, t1 - s.t0)));
 	// The game's opening tip: down on the floor with them (see tipOff.ts).
-	if (s.kind === "tip") {
+	if (s.kind === "tip" && !opens) {
 		const { at, shot } = tipView(tl, s, t, narrow);
 		return { shot, rig: { ...REPLAY_RIG, at } };
 	}
@@ -4938,11 +4971,10 @@ export const arenaAim = (
 			narrow || !richHere(s),
 		);
 	}
-	if (s.kind === "wide") {
-		// (Across at no quicker than over WIDE_PAN_LEAST - a short one, as
-		// before the game's opening tip, pans less.)
-		const v = Math.min(1, (t - s.t0) / Math.max(WIDE_PAN_LEAST, t1 - s.t0));
-		if (gym) {
+	if (gym) {
+		if (s.kind === "wide") {
+			// (Across at no quicker than over GYM_PAN_LEAST.)
+			const v = Math.min(1, (t - s.t0) / Math.max(GYM_PAN_LEAST, t1 - s.t0));
 			return {
 				shot: {
 					x: 50 + 16 * Math.max(0, v),
@@ -4954,42 +4986,34 @@ export const arenaAim = (
 			};
 		}
 		return {
-			shot: {
-				x: 40 + 14 * Math.max(0, v),
-				width: narrow ? 142 : 158,
-				y: narrow ? -38 : -27,
-			},
-			rig: MAIN_RIG,
-		};
-	}
-	if (gym) {
-		return {
 			shot: { x: 28 + 38 * u, width: narrow ? 56 : 70, y: -11, z: 8 },
 			rig: GYM_WALL_RIG,
 		};
 	}
-	return {
-		// (The lower stands across the way, the benches and the huddles along
-		// the foot of them - over the score bug - panning slowly.)
-		shot: { x: 38 + 18 * u, width: narrow ? 52 : 66, y: -8, z: 9 },
-		rig: ARENA_RIG,
-	};
+	return arenaTake(
+		bowl,
+		unitHash(Math.round(s.t0), 47),
+		u,
+		narrow ? "narrow" : richHere(s) ? "rich" : "plain",
+		opens || s.t1 >= tl.end,
+	);
 };
 
 // What the look round the building at t is, for the log (see runLog.ts):
-// in close on a huddle, the whole building from up high, or up at the crowd.
+// in close on a huddle, the building, or the men at the opening tip.
 export const arenaKindAt = (
 	tl: CourtTimeline,
 	t: number,
-): "huddle" | "building" | "crowd" | "tip" | undefined => {
+	gym = false,
+): "huddle" | "building" | "tip" | undefined => {
 	const s = arenaShotAt(tl, t);
-	if (!s) {
-		return undefined;
-	}
-	if (s.kind !== "wide") {
-		return s.kind;
-	}
-	return huddleOf(tl, s.t0) === undefined ? "building" : "huddle";
+	return (
+		s &&
+		(opensOn(tl, t, gym) ??
+			(s.kind === "wide" && huddleOf(tl, s.t0) !== undefined
+				? "huddle"
+				: "building"))
+	);
 };
 
 // Whether this look has the richer cameras (see huddleTakes.ts): as it is
@@ -5007,22 +5031,10 @@ const richHere = (s: ArenaShot): boolean => {
 
 // The huddle to go in close on for a look at t0, if it is one over a
 // timeout: the side the ball goes back to (see the whistle that stopped
-// play) - as often as not the one that called it. Between periods, either
-// side's as it falls - or none (the building: BREAK_BUILDING of them).
-const BREAK_BUILDING = 0.3;
+// play) - as often as not the one that called it. Between periods, the
+// building.
 const huddleOf = (tl: CourtTimeline, t0: number): Side | undefined => {
 	const type = beatAt(tl, t0)?.type;
-	if (
-		type === "endOfPeriod" &&
-		(tl.huddles ?? []).some((h) => h.t0 <= t0 && h.t1 > t0)
-	) {
-		const r = unitHash(Math.round(t0), 43);
-		return r < BREAK_BUILDING
-			? undefined
-			: r < (1 + BREAK_BUILDING) / 2
-				? 0
-				: 1;
-	}
 	if (type !== "timeout") {
 		return undefined;
 	}
