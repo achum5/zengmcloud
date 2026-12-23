@@ -1289,7 +1289,8 @@ describe("on through the catch", () => {
 				if (pickup === 1650 || v0) {
 					assert.strictEqual(direct[0]!.t0, 500);
 				}
-				for (const waypoint of [1500, 1550]) {
+				// Include markers just before the 400 ms approach lookback.
+				for (const waypoint of [1350, 1400, 1429, 1430, 1500, 1550]) {
 					const x = 22 + (pickup - waypoint) * 5.7 / 1000;
 					assert.deepEqual(fit([
 						{ ...run(500, waypoint, 38, x), anim: "dribble", v0, v1: 5.7 },

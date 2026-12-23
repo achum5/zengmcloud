@@ -2789,6 +2789,9 @@ export const throughJumpers = (
 			!pinned(tr.acts, c, move.t0, until);
 		let entryIndex = a - 1;
 		let entry: Move | undefined = moves[entryIndex];
+		// An over-speed approach can end before the lookback window.
+		// Refit it with the final dribble before borrowing time upstream.
+		let rushed: Move | undefined;
 		if (!hop && drib && b < k - 1 && staged && !staged.v1) {
 			const pickup = ball[b + 1]!.t0;
 			// Walk back across redundant straight dribble segments to the
@@ -2814,13 +2817,21 @@ export const throughJumpers = (
 			if (reception || (entry && !canRefitEntry(entry, staged.t0))) {
 				entry = undefined;
 			}
-			// A drive average includes the launch from rest. Let the fitted
-			// stride decide which measured exit fits, with or without a gather.
-			for (const speed of driftSpeeds(vd)) {
-				pullUp = planPullUp(entry, staged, recentDrive, pickup, f.t0, off, speed);
-				if (pullUp) {
-					approach = speed;
-					break;
+			const prior = moves[entryIndex - 1];
+			if (recentDrive && entry && entry.t0 < start && staged.t0 < start &&
+				(!prior || prior.t1 < entry.t0 || !(entry.v0 ?? prior.v1)) &&
+				moveShape(entry, len(entry)).vc > TOP_RUN) {
+				rushed = straightDribble(tr, entry, staged);
+			}
+			if (!rushed) {
+				// A drive average includes the launch from rest. Let the fitted
+				// stride decide which measured exit fits, with or without a gather.
+				for (const speed of driftSpeeds(vd)) {
+					pullUp = planPullUp(entry, staged, recentDrive, pickup, f.t0, off, speed);
+					if (pullUp) {
+						approach = speed;
+						break;
+					}
 				}
 			}
 		}
@@ -2844,6 +2855,8 @@ export const throughJumpers = (
 			let full: Move | undefined;
 			if (direct) {
 				full = staged;
+			} else if (rushed) {
+				full = rushed;
 			} else if (staged.t0 >= off - DRIFT_BACK && entry && entry.t0 < start &&
 				(staged.t0 < f.t0 - 600 || staged.t1 <= off)) {
 				full = straightDribble(tr, entry, staged);
