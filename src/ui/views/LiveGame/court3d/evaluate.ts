@@ -3035,7 +3035,15 @@ const OPEN_BEHIND = Math.PI * 0.85;
 let turnedDecides = false;
 let turnedOff = Number.NaN;
 let turnedSide = 0;
+// (Decided more than once on the way to it - which way he faces on the run,
+// then how far round he still is as he pulls up out of it - no one side says he
+// faces the same: asked afresh each time. Kept by the last of them only, he was
+// turned one way watched straight through and another jumped in on.)
 const sideDecides = (heading: number, side: number): void => {
+	if (turnedDecides && !(turnedOff === heading && turnedSide === side)) {
+		turnedOff = Number.NaN;
+		return;
+	}
 	turnedDecides = true;
 	turnedOff = heading;
 	turnedSide = side;
