@@ -207,8 +207,9 @@ describe("3D crew", () => {
 			for (let t = 0; t <= tl.end; t += 50) {
 				const refs = crewAt(tl, t, crew).states.filter((s) => isRef(s.pid));
 				assert.strictEqual(refs.length, 3);
-				// (Up at the table while something is looked at again.)
-				const back = reviewAt(tl, t - 3000) || reviewAt(tl, t) ? -3.5 : -1;
+				// (Up at the table while something is looked at again, his weight
+				// going from foot to foot.)
+				const back = reviewAt(tl, t - 3000) || reviewAt(tl, t) ? -3.6 : -1;
 				for (const r of refs) {
 					assert.isTrue(
 						r.x >= -3.5 &&

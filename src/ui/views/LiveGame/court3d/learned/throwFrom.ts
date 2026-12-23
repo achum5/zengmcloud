@@ -78,3 +78,31 @@ export const throwGoneRow = (dt: number, toShoot: boolean): number[] =>
 	rowAt(THROW_GONE[toShoot ? 1 : 0]!, dt);
 export const throwGoneOf = (row: number[], ft: number): number =>
 	at(GONE_FT, row, ft);
+
+// AND OFF A SCREEN. The five are laid as he gets the ball, and the screen for
+// him planned after: so he was to let it go 5 ft from where he stood with one
+// on its way to him, NBA men 15. With nowhere to go he stood and held it, came
+// at it late and was off it at a walk. So once one is planned he is laid again,
+// alone, knowing of it: SCREEN_GONE[a][d], added to his odds of each place by
+// how far off that is (SCREEN_FT, ft) and how long he has it after the screen
+// is set (SCREEN_ON, s) - NBA men's share of each with one to come over all of
+// theirs with it as long (the men of 60 games with a screen on its way, 35,000
+// tenths).
+const SCREEN_ON = [0.3, 0.7, 1.1, 1.55, 2.2, 3.3];
+const SCREEN_FT = [1, 3, 5, 7, 9, 11.5, 14.5, 18, 22.5, 30];
+// prettier-ignore
+const SCREEN_GONE: number[][] = [
+	[-1.08, -0.37, 0.04, 0.34, 0.5, 0.6, 0.2, -0.38, -0.71, -1.32],
+	[-1.42, -0.79, -0.37, -0.01, 0.48, 0.53, 0.43, 0.24, -0.06, -0.59],
+	[-2.05, -1.74, -1.04, -0.51, -0.07, 0.31, 0.55, 0.7, 0.45, -0.02],
+	[-2.12, -1.84, -1.25, -1.01, -0.82, -0.38, 0.25, 0.6, 0.69, 0.89],
+	[-2.64, -1.64, -0.97, -1.07, -1.1, -0.7, -0.12, 0.23, 0.7, 1.0],
+	[-1.56, -1.34, -0.56, -0.58, -0.48, -0.35, -0.33, 0.33, 0.22, 0.55],
+];
+export const screenGoneRow = (after: number): number[] => {
+	const [i, a] = between(SCREEN_ON, after);
+	const row = SCREEN_GONE[i]!;
+	return a > 0 ? row.map((v, k) => v + (SCREEN_GONE[i + 1]![k]! - v) * a) : row;
+};
+export const screenGoneOf = (row: number[], ft: number): number =>
+	at(SCREEN_FT, row, ft);

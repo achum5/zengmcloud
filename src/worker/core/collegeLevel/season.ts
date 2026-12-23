@@ -67,7 +67,7 @@ import { agePlayerFace } from "../player/agePlayerFace.ts";
 import { updatePrestige } from "./prestige.ts";
 import { realignConferences } from "./realign.ts";
 import { gradeSeasons, nilBudgetOf } from "./athleticDirector.ts";
-import { carriedMood, evaluateCoach } from "./carousel.ts";
+import { carriedMood, evaluateCoach, fillOpenings } from "./carousel.ts";
 import {
 	lastThreeRowsAll,
 	refreshSchoolBudgets,
@@ -816,6 +816,7 @@ export const collegeSeasonEnd = async () => {
 	// (Given when the regular season ended, unless the college level arrived
 	// since - awards.ts.)
 	await doCollegeAwards(season);
+	await fillOpenings();
 	await openStayOrLeave();
 	await placeCollegePlayers();
 	await refreshSchoolBar();

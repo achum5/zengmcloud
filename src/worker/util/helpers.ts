@@ -329,7 +329,7 @@ export const collegeRoundInProse = (fromLast: number): string | undefined =>
 
 // The national tournament as the pages say it: the file's name ("NCAA
 // Tournament"), else the game's own, a plain "national tournament".
-const collegeTourneyInProse = () => {
+export const collegeTourneyInProse = () => {
 	const name = Object.hasOwn(g, "collegeTourneyName")
 		? g.get("collegeTourneyName")
 		: undefined;

@@ -263,11 +263,11 @@ const oneTo = (
 
 // SEALED FOR IT: caught with his man on him already, he had him on his back
 // before it came - down wide, an arm on him, his other hand out where he wants
-// the ball - as long as he has been about there (slower than this, feet a
+// the ball - as long as he has been set there (slower than this, feet a
 // second; his man no further off than this, feet), and he turned to his work
 // soon after the catch (ms).
 const SEAL_BY = 700;
-const SEALS = { pace: 5, near: 4, most: 1500, least: 380, till: 130 };
+const SEALS = { pace: 2, near: 4, most: 1500, least: 380, till: 130 };
 const seals = (
 	tl: CourtTimeline,
 	q: Touch,

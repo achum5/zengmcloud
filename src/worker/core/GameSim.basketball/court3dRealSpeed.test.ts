@@ -123,7 +123,10 @@ describe("3D court, a real game", () => {
 						b.t0 >= down.t1 - 100 &&
 						b.t0 < a.t0,
 				);
-				if (walkedIn || !moved) {
+				// (Or off his work with his back to him: a shoulder shown, a drop
+				// step, a spin - see postGame.ts.)
+				const worked = tr.backs?.some((b) => b.t1 > a.t0 - 1000 && b.t0 < a.t0);
+				if (!worked && (walkedIn || !moved)) {
 					bad.push(`${tr.pid} at ${Math.round(a.t0)} (${a.anim})`);
 				}
 			}

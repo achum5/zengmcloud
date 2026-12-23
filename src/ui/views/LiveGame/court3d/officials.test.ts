@@ -5,7 +5,7 @@ import type { CourtTimeline } from "./director.ts";
 import { cameraCuts, fastAt, offenseAt, shownAt, whereIs } from "./evaluate.ts";
 import { atBreakOfficial, atThrowIn, COURT_H, COURT_W } from "./geometry.ts";
 import { officialsAt, officialsPlanAt } from "./officials.ts";
-import { depthOf, strongOf } from "./officialsPlan.ts";
+import { depthOf, givenAt, shooterSpot, strongOf } from "./officialsPlan.ts";
 import { compile, gidOf } from "./testGame.ts";
 
 const CREW = [0, 1, 2] as const;
@@ -226,6 +226,50 @@ describe("3D officials", () => {
 		assert.isAbove(fists, 6);
 		assert.isAbove(hands, 6);
 		assert.isAtLeast(tried, threes * 0.7);
+	}, 120_000);
+
+	// The shooter with the ball at the line: the two behind him are where they
+	// belong and stand there, and nobody has walked across close by him.
+	test("the other two are set before the shooter has the ball at the line", () => {
+		let trips = 0;
+		let set = 0;
+		for (const seed of ["a", "b"]) {
+			const tl = game(seed);
+			const isFt = (i: number) => /^(ft|missFt)$/.test(tl.beats[i]?.type ?? "");
+			tl.beats.forEach((b, i) => {
+				if (!isFt(i)) {
+					return;
+				}
+				const team = offenseAt(tl, b.actionStart);
+				const gives = givenAt(tl, b.preStart, team);
+				if (gives === undefined || gives > b.actionStart) {
+					return;
+				}
+				trips += 1;
+				const { lead } = officialsPlanAt(tl, gives);
+				const line = shooterSpot(team);
+				const two = CREW.filter((r) => r !== lead);
+				let most = 0;
+				for (let t = gives - 3000; t < b.actionStart; t += 100) {
+					const at = officialsAt(tl, t);
+					const then = officialsAt(tl, t - 100);
+					for (const r of two) {
+						const p = at[r]!;
+						const pace = Math.hypot(p.x - then[r]!.x, p.y - then[r]!.y) * 10;
+						if (t > gives + 500) {
+							most = Math.max(most, pace);
+						}
+						assert.isFalse(
+							pace > 1.5 && Math.hypot(p.x - line.x, p.y - line.y) < 12,
+							`${seed} ${t}`,
+						);
+					}
+				}
+				set += most < 1.5 ? 1 : 0;
+			});
+		}
+		assert.isAbove(trips, 30);
+		assert.isAtLeast(set, trips * 0.93);
 	}, 120_000);
 
 	test("at the tip the other two are out by a sideline each, whoever is to win it", () => {

@@ -16,6 +16,21 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2047,
+		date: "2026-12-23",
+		text: "3D games: pick and rolls move more like the NBA's. Ball handlers come into a screen quicker, a player coming for a handoff runs to it at full speed instead of drifting over, and a shooter hurrying to his spot no longer slides there faster than anyone can run.",
+	},
+	{
+		n: 2046,
+		date: "2026-12-23",
+		text: "Coaching a college is a full career now. The coaching carousel shows every open job with how interested it is in you: take the sure offer, or apply for up to three bigger ones and hope. Some of your players and recruits can follow you to the new school. Your dashboard shows what the athletic director wants this season and how safe your job is. Recruiting and the transfer portal keep your whole list in one table with where you stand, your odds, your offer and your priority, beside next season's roster. Coach History lists your recruiting classes and who you sent to the draft.",
+	},
+	{
+		n: 2045,
+		date: "2026-12-23",
+		text: "Free throws in 3D games: the referees are in their places before the shooter gets the ball, and stand still while he shoots. They no longer walk across the floor right behind him.",
+	},
+	{
 		n: 2044,
 		date: "2026-12-23",
 		text: "3D games run steadier: far fewer short stops of the picture in the middle of a play. It looks the same as before.",
