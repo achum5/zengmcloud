@@ -32,6 +32,7 @@ describe("hands kept off other men", () => {
 		let hugged = 0;
 		// (His elbow and along his forearm as well.)
 		const armIn = [0, 0];
+		let armHugged = 0;
 		for (let t = 0; t < tl.end; t += 100) {
 			if (fast(t)) {
 				continue;
@@ -97,6 +98,7 @@ describe("hands kept off other men", () => {
 							}
 							if (fore(arm).some(isIn)) {
 								armIn[k]! += 1;
+								armHugged += kept && HUGS.has(p.anim) ? 1 : 0;
 							}
 						});
 					}
@@ -111,7 +113,10 @@ describe("hands kept off other men", () => {
 		// say, are near enough to count but have hands nowhere near him.)
 		assert.isBelow((into[1]! - hugged) / seen, 0.0015);
 		// (Nor his elbow or his forearm, his hand out of him.)
+		// (As a share of every man's arms too, the hugs left out: of the arms that
+		// would have been in somebody it says less and less, an arm with a hand
+		// on a man - see feel.ts - being laid along him in the first place.)
 		assert.isAbove(armIn[0]!, 200);
-		assert.isBelow(armIn[1]!, armIn[0]! * 0.15);
+		assert.isBelow((armIn[1]! - armHugged) / seen, 0.0008);
 	}, 300_000);
 });
