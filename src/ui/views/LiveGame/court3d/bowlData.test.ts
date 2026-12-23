@@ -16,6 +16,7 @@ import {
 	bowlMatrix,
 	bowlProject,
 	floorCorner,
+	ownArena,
 	parseBowl,
 } from "./bowlData.ts";
 import { BATTEN_DROP, nearShown, outOfSight, scoreCorners } from "./bowlGl.ts";
@@ -356,11 +357,11 @@ const onTheFloor = (bowl: Bowl, i: number) => {
 };
 
 describe("the real buildings", () => {
-	test("the team that plays in one gets it, from the season it opened; everyone else the first one built", () => {
+	test("the team that plays in one gets it, and in its older seasons; everyone else the first one built", () => {
 		const bos = { abbrev: "BOS", region: "Boston" };
 		assert.strictEqual(arenaBowlKey(bos, 2026), "garden");
 		assert.strictEqual(arenaBowlKey(bos, 1996), "garden");
-		assert.strictEqual(arenaBowlKey(bos, 1990), DEFAULT_ARENA);
+		assert.strictEqual(arenaBowlKey(bos, 1990), "garden");
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "BOS", region: "Elsewhere" }, 2026),
 			DEFAULT_ARENA,
@@ -371,11 +372,12 @@ describe("the real buildings", () => {
 		);
 		assert.strictEqual(
 			arenaBowlKey({ abbrev: "NYK", region: "New York" }, 2013),
-			DEFAULT_ARENA,
+			"newyork",
 		);
 		for (const [abbrev, season, key] of [
 			["LAL", 2026, "losangeles"],
-			["LAL", 1999, DEFAULT_ARENA],
+			["LAL", 1970, "losangeles"],
+			["LAC", 1985, "losangeles"],
 			["LAC", 2024, "losangeles"],
 			// (In a building of their own since.)
 			["LAC", 2025, DEFAULT_ARENA],
@@ -387,7 +389,13 @@ describe("the real buildings", () => {
 		}
 		for (const [abbrev, region, season, key] of [
 			["GSW", "Golden State", 2020, "goldenstate"],
-			["GSW", "Golden State", 2019, DEFAULT_ARENA],
+			["GSW", "Golden State", 2019, "goldenstate"],
+			["GS", "Golden State", 1963, "goldenstate"],
+			["CLE", "Cleveland", 1990, "cleveland"],
+			["CHQ", "Charlotte", 1995, "charlotte"],
+			// (The same team in another town: not the new town's.)
+			["PHV", "Philadelphia", 1950, DEFAULT_ARENA],
+			["SDC", "San Diego", 1980, DEFAULT_ARENA],
 			["SF", "San Francisco", 2026, "goldenstate"],
 		] as const) {
 			assert.strictEqual(arenaBowlKey({ abbrev, region }, season), key);
@@ -398,6 +406,26 @@ describe("the real buildings", () => {
 		);
 		assert.strictEqual(arenaBowlKey(undefined, 2026), DEFAULT_ARENA);
 		assert.isDefined(ARENA_BOWLS[DEFAULT_ARENA]);
+	});
+
+	test("an older building of a team's own, once built, is its for its seasons", () => {
+		const home = (from: number, to?: number) => ({
+			homes: [{ abbrev: "AA", region: "Town", from, to }],
+		});
+		const arenas = { now: home(2020), old: home(1972, 2010) };
+		const at = (season?: number, region = "Town") =>
+			ownArena(arenas, { abbrev: "AA", region }, season);
+		assert.strictEqual(at(1960), "old");
+		assert.strictEqual(at(1972), "old");
+		assert.strictEqual(at(2010), "old");
+		assert.strictEqual(at(2011), "now");
+		assert.strictEqual(at(2030), "now");
+		assert.strictEqual(at(), "now");
+		assert.isUndefined(at(1980, "Elsewhere"));
+		// (Moved out, its next not built: none.)
+		assert.isUndefined(
+			ownArena({ old: arenas.old }, { abbrev: "AA", region: "Town" }, 2015),
+		);
 	});
 
 	test("each built, its light baked, its seats in it", async () => {
