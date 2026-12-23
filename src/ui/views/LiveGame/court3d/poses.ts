@@ -4761,6 +4761,21 @@ const JOY_DOWN: Partial<Pose> = {
 	yell: 0.5,
 	grin: 1,
 };
+// ARM IN ARM with the men either side of him: a hand over the shoulders of each
+// (see embrace.ts, which has them there: hugN his right, hugF his left) - with
+// nobody that side of him, that arm up for joy.
+const LINKED: Partial<Pose> = {
+	hugN: 1,
+	hugF: 1,
+	shN: 142,
+	elN: 46,
+	abN: 24,
+	shF: 138,
+	elF: 52,
+	abF: 26,
+	wide: 0.3,
+	grin: 1,
+};
 // THE TROPHY IN HIS HANDS: one each side of its base (feet apart), so far
 // out in front of him and up from his chest - held there, up over his head,
 // held out to somebody, down on its stand. And handed over: both of them
@@ -11506,6 +11521,56 @@ export const ANIMS = {
 			[1, pose({ ...JOY_DOWN })],
 		],
 	},
+	// The same arm in arm, all of them together: not so high off the floor, their
+	// heads in.
+	linkLeap: {
+		kind: "act",
+		n: 8,
+		keys: [
+			[
+				0,
+				pose({ ...LINKED, kneeN: 22, kneeF: 24, lean: 9, nod: 6, yell: 0.6 }),
+			],
+			[
+				0.16,
+				pose({ ...LINKED, kneeN: 38, kneeF: 40, lean: 13, nod: 10, yell: 0.7 }),
+			],
+			[
+				0.42,
+				pose({ ...LINKED, kneeN: 8, kneeF: 12, lean: 4, toe: 0.9, yell: 1 }),
+			],
+			[
+				0.6,
+				pose({ ...LINKED, kneeN: 20, kneeF: 28, lean: 5, toe: 1, yell: 1 }),
+			],
+			[
+				1,
+				pose({ ...LINKED, kneeN: 22, kneeF: 24, lean: 9, nod: 6, yell: 0.6 }),
+			],
+		],
+	},
+	// Stood arm in arm for it, swaying from one foot to the other.
+	linkStand: {
+		kind: "loop",
+		n: 6,
+		fps: 1.1,
+		pose: (i) =>
+			pose({
+				...LINKED,
+				shN: 8,
+				elN: 18,
+				abN: 8,
+				shF: 8,
+				elF: 18,
+				abF: 8,
+				kneeN: [3, 8, 14, 10, 4, 2][i]!,
+				kneeF: [12, 7, 2, 4, 9, 14][i]!,
+				tilt: [3, 1.5, -2, -3.5, -1, 2][i]!,
+				twist: [2, 3, 0, -3, -2, 0][i]!,
+				lean: [1, 2, 1, 0, 1, 2][i]!,
+				nod: [-3, 2, -1, 4, -2, 1][i]!,
+			}),
+	},
 	// Down in his haunches with it, his face in his hands: it is all too much.
 	overcome: {
 		kind: "loop",
@@ -11529,23 +11594,23 @@ export const ANIMS = {
 	// it, or a finger up beside it - and up and down on his toes.
 	reachIn: {
 		kind: "loop",
-		n: 4,
-		fps: 3.4,
+		n: 8,
+		fps: 3,
 		pose: (i) =>
 			pose({
-				shN: [146, 158, 150, 162][i]!,
-				elN: [26, 12, 22, 9][i]!,
+				shN: [146, 156, 150, 160, 152, 144, 158, 150][i]!,
+				elN: [26, 14, 22, 9, 16, 28, 12, 20][i]!,
 				abN: 8,
-				shF: 34,
-				elF: 64,
+				shF: [34, 60, 96, 60, 30, 28, 40, 30][i]!,
+				elF: [64, 84, 96, 88, 60, 56, 70, 60][i]!,
 				abF: 20,
-				kneeN: [24, 8, 20, 6][i]!,
-				kneeF: [26, 10, 22, 8][i]!,
-				toe: [0, 0.7, 0, 0.7][i]!,
-				lean: 4,
-				nod: -10,
+				kneeN: [20, 8, 22, 6, 12, 18, 8, 14][i]!,
+				kneeF: [22, 10, 24, 8, 14, 20, 10, 16][i]!,
+				toe: [0, 0.6, 0, 0.8, 0.3, 0, 0.7, 0.2][i]!,
+				lean: 5,
+				nod: -12,
 				grin: 1,
-				yell: [0.7, 0.9, 0.6, 0.9][i]!,
+				yell: [0.7, 0.9, 0.6, 1, 0.8, 0.4, 0.9, 0.5][i]!,
 			}),
 	},
 	// THE TROPHY in both his hands (see trophyHold.ts): stood with it in
@@ -11590,19 +11655,27 @@ export const ANIMS = {
 			[1, pose({ ...TROPHY_AT.high })],
 		],
 	},
+	// (Not up and down like clockwork: two pumps of it, held, over to one side
+	// to them and to the other, and up again.)
 	trophyHigh: {
 		kind: "loop",
-		n: 4,
-		fps: 2.2,
+		n: 12,
+		fps: 2.6,
 		pose: (i) =>
 			pose({
 				...TROPHY_AT.high,
-				claspUp: [2.5, 2.2, 2.5, 2.05][i]!,
-				kneeN: [8, 20, 8, 24][i]!,
-				kneeF: [10, 22, 10, 26][i]!,
-				toe: [0.4, 0, 0.4, 0][i]!,
-				tilt: [2, 0, -2, 0][i]!,
-				yell: [1, 0.8, 1, 0.7][i]!,
+				claspUp: [
+					2.35, 1.95, 2.4, 1.85, 2.35, 2.05, 1.85, 1.8, 1.9, 1.8, 1.85, 1.9,
+				][i]!,
+				claspOut: [
+					0.5, 0.7, 0.45, 0.75, 0.45, 0.5, 0.6, 0.6, 0.5, 0.6, 0.6, 0.65,
+				][i]!,
+				kneeN: [6, 22, 6, 26, 5, 6, 10, 14, 8, 12, 9, 18][i]!,
+				kneeF: [8, 24, 8, 28, 7, 10, 16, 10, 9, 8, 12, 20][i]!,
+				toe: [0.5, 0, 0.6, 0, 0.7, 0.3, 0, 0, 0.2, 0, 0, 0][i]!,
+				tilt: [0, 1, 0, -1, 0, 4, 10, 11, 2, -8, -11, -4][i]!,
+				twist: [0, 0, 0, 0, 0, 6, 12, 10, 0, -10, -12, -5][i]!,
+				yell: [1, 0.7, 1, 0.7, 1, 0.9, 0.6, 0.4, 0.8, 0.6, 0.5, 0.8][i]!,
 			}),
 	},
 	trophyDown: {
