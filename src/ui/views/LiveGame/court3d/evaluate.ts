@@ -694,10 +694,13 @@ export type ArmPose = {
 		point?: true;
 		grip?: "target";
 	};
-	// Both arms the same way - and both hands up on his head (see Pose's
-	// onHeadN), not where these angles put them.
+	// Both arms the same way.
 	both?: boolean;
-	head?: boolean;
+	// As an act has his arms (see poses.ts), so far through it, whatever the
+	// rest of him is doing - and as much of how it has him lean and turn
+	// (see actedOver): not where these angles put them. (The left arm's for
+	// the right's and the right's for the left's, `mirror`.)
+	as?: { anim: AnimName; phase: number; mirror: boolean };
 	// (Or both on his hips, walking: see walkHips.)
 	hips?: boolean;
 };
@@ -9014,6 +9017,23 @@ const armAt = (
 	if (w <= 0.02) {
 		return undefined;
 	}
+	if (g.kind === "as") {
+		// (His own hand of the two, where it is one - or the one he has free.)
+		const hand: Hand =
+			free === "both" || g.both ? (g.mirror ? "L" : "R") : free;
+		return g.anim === undefined || (g.both && free !== "both")
+			? undefined
+			: {
+					hand,
+					sh: 0,
+					el: 0,
+					ab: 0,
+					wr: 0,
+					w,
+					...(g.both ? { both: true } : {}),
+					as: { anim: g.anim, phase: u, mirror: hand === "L" },
+				};
+	}
 	const bearing = bearingOf(tl, g.at, t, here, yaw);
 	// The arm on that side as he started, if it is free - the same arm all
 	// the way through.
@@ -9103,12 +9123,6 @@ const armAt = (
 			grip: "fist",
 			yell: 1,
 		};
-	}
-	if (g.kind === "head") {
-		// (Both hands: whether one is free or not, none on the ball.)
-		return free === "both"
-			? { hand, sh: 150, el: 120, ab: 20, wr: 0, w, both: true, head: true }
-			: undefined;
 	}
 	if (g.kind === "pound") {
 		// (Twice, on the far side of his chest from the arm.)
@@ -9637,6 +9651,15 @@ const armOnGrid = (
 	kept.set(k, a ?? null);
 	return a;
 };
+// Two of those the same arms doing the same: their angles run from one to the
+// other.
+const sameArms = (a: ArmPose, b: ArmPose): boolean =>
+	a === b ||
+	(a.hand === b.hand &&
+		a.both === b.both &&
+		a.hips === b.hips &&
+		a.as?.anim === b.as?.anim &&
+		a.as?.mirror === b.as?.mirror);
 const armTap = (j: number, f: number): number =>
 	(j === 0 ? 1 - f : j === ARM_TAPS ? f : 1) / ARM_TAPS;
 const easedArm = (
@@ -9651,38 +9674,54 @@ const easedArm = (
 	// goes, next to nothing made on the way - and nothing of it shared, as
 	// working one out asks after other men, and them after theirs.)
 	let taps: (ArmPose | undefined)[] | undefined;
-	let r = 0;
-	let l = 0;
+	let total = 0;
 	for (let j = 0; j <= ARM_TAPS; j++) {
 		const c = armTap(j, f);
 		const a = c > 0 ? armOnGrid(tl, tr, k - ARM_TAPS + 1 + j) : undefined;
 		if (a && a.w > 0) {
 			taps ??= [];
 			taps[j] = a;
-			if (a.hand === "R") {
-				r += c * a.w;
-			} else {
-				l += c * a.w;
-			}
+			total += c * a.w;
 		}
 	}
 	if (!taps) {
 		return undefined;
 	}
-	// The hand most of it is in, and its angles as they run. (Going over from
-	// one arm to the other, the one comes down before the other goes up.)
-	const hand: Hand = r >= l ? "R" : "L";
-	const w = Math.abs(r - l);
-	if (w <= 0.02) {
+	// What most of it is - the one arm, the other, both on his hips, an act's
+	// arms - and its angles as they run.
+	let all = 0;
+	let most: ArmPose | undefined;
+	for (let i = 0; i <= ARM_TAPS && all <= total / 2; i++) {
+		const x = taps[i];
+		if (!x) {
+			continue;
+		}
+		let of = 0;
+		for (let j = 0; j <= ARM_TAPS; j++) {
+			const a = taps[j];
+			if (a && sameArms(x, a)) {
+				of += armTap(j, f) * a.w;
+			}
+		}
+		if (of > all) {
+			all = of;
+			most = x;
+		}
+	}
+	// (Going over from one of those to another, the one comes down before the
+	// other goes up: never from the one to the other in a frame.)
+	const w = 2 * all - total;
+	if (!most || w <= 0.02) {
 		return undefined;
 	}
-	const all = hand === "R" ? r : l;
+	const { hand } = most;
 	let sh = 0;
 	let el = 0;
 	let ab = 0;
 	let wr = 0;
 	let tuck = 0;
 	let yell = 0;
+	let phase = 0;
 	let tucked = false;
 	let say = false;
 	let last: ArmPose | undefined;
@@ -9694,7 +9733,7 @@ const easedArm = (
 	let also = 0;
 	for (let j = 0; j <= ARM_TAPS; j++) {
 		const a = taps[j];
-		if (a?.hand !== hand) {
+		if (!a || !sameArms(most, a)) {
 			continue;
 		}
 		const c = armTap(j, f) * a.w;
@@ -9704,6 +9743,7 @@ const easedArm = (
 		wr += a.wr * c;
 		tuck += (a.tuck ?? 0) * c;
 		yell += (a.yell ?? 0) * c;
+		phase += (a.as?.phase ?? 0) * c;
 		tucked ||= a.tuck !== undefined;
 		say ||= a.say === true;
 		last = a;
@@ -9754,8 +9794,8 @@ const easedArm = (
 	if (last!.both) {
 		out.both = true;
 	}
-	if (last!.head) {
-		out.head = true;
+	if (last!.as) {
+		out.as = { ...last!.as, phase: phase / all };
 	}
 	if (last!.hips) {
 		out.hips = true;
@@ -13611,7 +13651,7 @@ const playerAt = (
 		out.slip = slip;
 	}
 	if (look !== 0) {
-		out.look = look;
+		out.look = arm?.as ? look * (1 - faceInHand(arm)) : look;
 	}
 	if (way !== undefined) {
 		out.way = way;
@@ -14290,12 +14330,13 @@ const tuckNow = (
 	};
 	// (Nor an arm saying something - pointing, calling for it, waving him
 	// through: he says it, and away from the man.)
-	const saying = st.arm?.say && st.arm.w > SAYING ? st.arm.hand : undefined;
+	const said = st.arm?.say && st.arm.w > SAYING ? st.arm : undefined;
+	const saying = (hand: Hand) => !!said && (said.both || said.hand === hand);
 	return [
-		st.dribbleHand === "R" || saying === "R" || (saying && st.arm!.other)
+		st.dribbleHand === "R" || saying("R") || said?.other
 			? 0
 			: way(sk0.armR, sk1.armR),
-		st.dribbleHand === "L" || saying === "L" || (saying && st.arm!.other)
+		st.dribbleHand === "L" || saying("L") || said?.other
 			? 0
 			: way(sk0.armL, sk1.armL),
 	];
@@ -17615,7 +17656,13 @@ const poseOfState = (st: PlayerState): Posed => {
 			yaw: st.yaw,
 			arms: st.dribble !== undefined,
 			...(st.arm && st.arm.w > 0
-				? { arm: { hand: st.arm.hand, w: st.arm.w } }
+				? {
+						arm: {
+							hand: st.arm.hand,
+							w: st.arm.w,
+							...(st.arm.both ? { both: true } : {}),
+						},
+					}
 				: {}),
 		},
 	};
@@ -18134,17 +18181,8 @@ const poseFor = (st: PlayerState): Pose => {
 	}
 	const mix = (v: number, to: number) => v + (to - v) * a.w;
 	const tuck = a.tuck === undefined ? p.tuck : mix(p.tuck, a.tuck);
-	if (a.both && a.head) {
-		// Both hands up on his head.
-		return {
-			...p,
-			onHeadN: mix(p.onHeadN, 1),
-			onHeadF: mix(p.onHeadF, 1),
-			onHipN: mix(p.onHipN, 0),
-			onHipF: mix(p.onHipF, 0),
-			foldN: mix(p.foldN, 0),
-			foldF: mix(p.foldF, 0),
-		};
+	if (a.as) {
+		return actedOver(p, a.as, a.w, a.hand, a.both === true);
 	}
 	if (a.both && a.hips) {
 		// Both hands on his hips.
@@ -18208,6 +18246,72 @@ const armed = <P extends Pose>(
 				onKneeF: mix(p.onKneeF, 0),
 				flexF: mix(p.flexF, 0),
 			};
+};
+
+// WITH AN ACT'S ARMS, whatever the rest of him does (see ArmPose `as`): `w` of
+// them, the one arm (`hand`) or both - where they hang, where a hand of his
+// is put (on his head, over his heart, his face), and most of how the act
+// has him lean, turn and hold his head for it.
+const ACT_ARM = [
+	["shN", "shF"],
+	["elN", "elF"],
+	["abN", "abF"],
+	["wrN", "wrF"],
+	["elbowN", "elbowF"],
+	["onHipN", "onHipF"],
+	["foldN", "foldF"],
+	["teeN", "teeF"],
+	["onHeadN", "onHeadF"],
+	["onKneeN", "onKneeF"],
+	["flexN", "flexF"],
+	["faceN", "faceF"],
+	["heartN", "heartF"],
+] as const satisfies [keyof Pose, keyof Pose][];
+const ACT_TRUNK = 0.7;
+// (How a man stands with nothing on: what an act's lean is from.)
+const ACT_LEAN = 6;
+const actedOver = <P extends Pose>(
+	p: P,
+	as: NonNullable<ArmPose["as"]>,
+	w: number,
+	hand: Hand,
+	both: boolean,
+): P => {
+	const q = poseNow(as.anim, as.phase);
+	const out: Pose = { ...p };
+	for (const pair of ACT_ARM) {
+		for (const k of [0, 1] as const) {
+			if (both || (hand === "R") === (k === 0)) {
+				const v = q[pair[as.mirror ? 1 - k : k]!];
+				out[pair[k]] += (v - out[pair[k]]) * w;
+			}
+		}
+	}
+	const t = w * ACT_TRUNK * (both ? 1 : 0.6);
+	const side = as.mirror ? -1 : 1;
+	out.lean += t * (q.lean - ACT_LEAN);
+	out.twist += side * t * q.twist;
+	out.tilt += side * t * q.tilt;
+	out.nod += t * q.nod;
+	out.faceHi += w * (q.faceHi - out.faceHi);
+	out.tuck += w * (q.tuck - out.tuck);
+	if (both) {
+		out.clasp += w * (q.clasp - out.clasp);
+		out.claspOut += w * (q.claspOut - out.claspOut);
+		out.claspUp += w * (q.claspUp - out.claspUp);
+		out.claspApart += w * (q.claspApart - out.claspApart);
+	}
+	return out as P;
+};
+
+// How far his face is in his hand as an act's arm has it (0 to 1): there, he
+// looks at nothing round him - his head stays where the hand is.
+const faceInHand = ({ as, w }: ArmPose): number => {
+	if (!as) {
+		return 0;
+	}
+	const q = poseNow(as.anim, as.phase);
+	return w * Math.min(1, Math.max(q.faceN, q.faceF));
 };
 
 // A value through an act, from its keys (0 before the first, the last after

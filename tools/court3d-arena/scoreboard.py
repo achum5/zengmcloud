@@ -52,7 +52,9 @@
 #       to edge, a band out over their tops, four more in under them facing
 #       in, one over each end - see build_wrap; sweep: another's, one
 #       screen right round a box with round corners, another round its inside
-#       - see build_sweep; or clocks:
+#       - see build_sweep; hoop: another's, four in
+#       open towers of steel under a round band, a bigger ring of truss over
+#       all of it with the name on - see build_hoop; or clocks:
 #       the clocks on the backs of the stanchions - see build_clocks)
 #     PREVIEW=main,under,wide: Cycles pictures of it
 #     EXPORT=public/img/arena/board-cube.bin: the game's, and
@@ -108,6 +110,11 @@ MATS = [
     ("gold", "#bcb39a", 0.4),
     ("plate", "#a7a69f", 0.5),
     ("back", "#5c6066", 0.6),
+    # (Minneapolis: the big ring's bright bare truss.)
+    ("truss", "#e4e3dd", 0.45),
+    # (A sign of letters standing on their own: a screen, seen through
+    # wherever its picture is dark.)
+    ("letters", "#000000", 0.25),
 ]
 MAT = {m[0]: i for i, m in enumerate(MATS)}
 SCREEN = MAT["screen"]
@@ -148,6 +155,9 @@ if STYLE == "tilt":
 if STYLE == "wrap":
     PX.update(main=14.4, bar=18, name=22)
 
+if STYLE == "hoop":
+    PX.update(main=18, bar=20, lower=18, name=18, belly=9)
+
 if STYLE == "wedge":
     PX.update(main=16, bar=18, name=18, belly=8)
 
@@ -182,7 +192,7 @@ def B(p):
 def face(pts, mat, out, uvs=None):
     """A face through the game's points pts, turned to face `out` (the game's
     frame: which way is outward), into the screens' mesh or the housing's."""
-    target = screens if mat == "screen" else housing
+    target = screens if mat in ("screen", "letters") else housing
     vs = [target.verts.new(B(p)) for p in pts]
     f = target.faces.new(vs)
     f.material_index = MAT[mat]
@@ -869,6 +879,16 @@ BAY = {
     # What it all hangs from.
     "hang": 116.0,
 }
+
+
+def letters(lo, hi, reg, out):
+    """A sign of letters on their own through two lines of points (as panel's):
+    its picture and nothing round it."""
+    n = len(lo) - 1
+    region(reg, sum(math.dist(lo[i], lo[i + 1]) for i in range(n)), math.dist(lo[n // 2], hi[n // 2]), "main")
+    for i in range(n):
+        u0, u1 = i / n, (i + 1) / n
+        SIDES.append((face([lo[i], lo[i + 1], hi[i + 1], hi[i]], "letters", (*out, 0), uvs=[(u0, 1), (u1, 1), (u1, 0), (u0, 0)]), reg))
 
 
 def panel(lo, hi, reg, out, lip=0.35, thick=1.0, back=None, mat="housing", behind=None):
@@ -2134,6 +2154,150 @@ def build_sweep():
     return None, z0
 
 
+# Target Center's own (STYLE=hoop), of 2016: four alike screens leaning out as
+# they go up (33 x 18 ft, the maker's figure), the score on a strip over each,
+# open towers of steel lattice between them; a round band over them; over that,
+# wider, a ring of white truss with the building's name standing on it on each
+# side; a ring of truss round its foot, screens in under it facing in. Every
+# size of it fitted at once to four photos whose cameras are solved from the
+# court's lines, 2026-12-23. Its four boards over the stands' corners and the
+# speakers from there and its seat views.
+HOOP = {
+    # (How far out, z: the picture's foot and top, the strip's.)
+    "main": ((20.5, 39.4), (22.9, 57.4)),
+    "bar": ((23.4, 57.8), (24.3, 64.0)),
+    "half": 16.5,
+    "bow": 0.9,
+    "band": (29.6, 66.1, 70.9),
+    "ring": (39.4, 35.6, 75.4, 79.8),  # its outside, inside, foot, top
+    "foot": (21.6, 19.4, 37.9, 39.2),
+    "in": (8.4, 15.8, 40.2, 44.6),  # the ones inside: half how wide, out, z
+    "name": (15.4, 5.0),
+    # (Each corner's: how far out along, across; half how wide, how high, its
+    # middle; how far its foot is back of its top; the way it faces, degrees
+    # round from the ends toward the sides.)
+    "corner": (142.0, 82.0, 10.8, 12.0, 93.0, 2.2, 31.0),
+    "arrays": (40.4, 40.5, 102.0),
+    "roof": 113.0,
+}
+
+
+def hoop_ring(R, r, z0, z1, m, thick, lace, mat="truss"):
+    """A ring of box truss: four hoops, the lacing between each two."""
+    at = lambda q, z, i: (CX + q * math.cos(2 * math.pi * i / m), CY + q * math.sin(2 * math.pi * i / m), z)
+    for i in range(m):
+        for q in (R, r):
+            for z in (z0, z1):
+                rod(at(q, z, i), at(q, z, i + 1), thick, mat, 3)
+            if q == R or z1 - z0 > 3:
+                # (Its two sides: zigzag up and down.)
+                rod(at(q, z0, i), at(q, z1, i + 0.5), lace, mat, 3)
+                rod(at(q, z1, i + 0.5), at(q, z0, i + 1), lace, mat, 3)
+        rod(at(R, z0, i), at(r, z0, i + 1), lace, mat, 3)
+
+
+def build_hoop():
+    ways = ((0, 1), (1, 0), (0, -1), (-1, 0))
+    half, bow = HOOP["half"], HOOP["bow"]
+    N = 6
+
+    def line(o, d, z, h=half, b=bow, turn=1):
+        # Across a side, left to right from in front of it.
+        r = (o[1] * turn, -o[0] * turn)
+        return [(CX + o[0] * (d + b * (1 - k * k)) + r[0] * h * k, CY + o[1] * (d + b * (1 - k * k)) + r[1] * h * k, z) for k in (-1 + 2 * i / N for i in range(N + 1))]
+
+    for o in ways:
+        for key, reg in (("main", "mainLong"), ("bar", "barLong")):
+            (d0, z0), (d1, z1) = HOOP[key]
+            panel(line(o, d0, z0), line(o, d1, z1), reg, o, lip=0.08, thick=0.9, behind="housing")
+        # In under it, one facing in, tipped down a little.
+        h, d, z0, z1 = HOOP["in"]
+        flat = lambda d, z: line(o, d, z, h, 0.0, -1)[:: N]
+        panel(flat(d, z0), flat(d - 1.0, z1), "belly", (-o[0], -o[1]), lip=0.12, thick=0.5)
+    # The towers between them: each two posts up the screens' edges and one in
+    # behind, the lacing round it.
+    za, zb = HOOP["foot"][2], HOOP["band"][1] + 0.6
+    lean = (HOOP["main"][1][0] - HOOP["main"][0][0]) / (HOOP["main"][1][1] - HOOP["main"][0][1])
+    out = lambda z: HOOP["main"][0][0] + (z - HOOP["main"][0][1]) * lean
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            legs = [
+                lambda z: (CX + sx * (half + 0.7), CY + sy * (out(z) - 0.3), z),
+                lambda z: (CX + sx * (out(z) - 0.3), CY + sy * (half + 0.7), z),
+                lambda z: (CX + sx * (half + 0.3), CY + sy * (half + 0.3), z),
+            ]
+            for g in legs:
+                rod(g(za), g(zb), 0.19, "steel", 3)
+            n = 5
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                for i in range(n):
+                    z0, z1 = za + (zb - za) * i / n, za + (zb - za) * (i + 1) / n
+                    p, q = (legs[a], legs[b]) if i % 2 else (legs[b], legs[a])
+                    rod(p(z0), q(z1), 0.09, "steel", 3)
+                    rod(p(z1), q(z1), 0.09, "steel", 3)
+    # The frame over the screens, dark in the middle of it.
+    zt = HOOP["bar"][1][1]
+    foot = box_foot(44.0, 44.0, 4.0)
+    face([(*p, zt) for p in foot], "grille", (0, 0, -1))
+    face([(*p, zt + 0.3) for p in foot], "deck", (0, 0, 1))
+    # The band round over them.
+    R, z0, z1 = HOOP["band"]
+    m = 32
+    ring = lambda q: [(CX + q * math.cos(t), CY + q * math.sin(t)) for t in (math.pi / 2 - 2 * math.pi * (i - 0.5) / m for i in range(m))]
+    band_ = ring(R)
+    screens_of(band_, ["lower"] * m, z1 - z0 - 0.2, "lower", 4, -4)
+    level(band_, band_, z0, z1, ["lower"] * m, lip=0.1, repeat=4, offset=-4, cap_top=False, cap_bottom=False)
+    inn = ring(R - 1.2)
+    for i in range(m):
+        j = (i + 1) % m
+        w = outward(band_[i], band_[j])
+        for z, up in ((z0, -1), (z1, 1)):
+            face([(*band_[i], z), (*band_[j], z), (*inn[j], z), (*inn[i], z)], "housing", (0, 0, up))
+        face([(*inn[i], z0), (*inn[j], z0), (*inn[j], z1), (*inn[i], z1)], "housing", (-w[0], -w[1], 0))
+    for i in range(8):
+        # (Its arms in to the frame.)
+        a = 2 * math.pi * (i + 0.5) / 8
+        c, k = math.cos(a), math.sin(a)
+        q = 21.5 / max(abs(c), abs(k))
+        rod((CX + c * (R - 1.2), CY + k * (R - 1.2), z0 + 0.8), (CX + c * q, CY + k * q, zt + 0.2), 0.14, "steel", 4)
+    # The ring round its foot; the big one over it all.
+    r0, r1, z0, z1 = HOOP["foot"]
+    hoop_ring(r0, r1, z0, z1, 16, 0.13, 0.07, "steel")
+    R, r, z0, z1 = HOOP["ring"]
+    hoop_ring(R, r, z0, z1, 32, 0.22, 0.11)
+    for i in range(12):
+        a = 2 * math.pi * (i + 0.5) / 12
+        c, k = math.cos(a), math.sin(a)
+        rod((CX + c * r, CY + k * r, z1), (CX + c * r, CY + k * r, HOOP["roof"]), 0.07, "cable", 3)
+        rod((CX + c * (HOOP["band"][0] - 0.6), CY + k * (HOOP["band"][0] - 0.6), HOOP["band"][2]), (CX + c * (HOOP["band"][0] - 0.6), CY + k * (HOOP["band"][0] - 0.6), HOOP["roof"]), 0.06, "cable", 3)
+        if i % 3 != 1:
+            # (Lamps hung from it.)
+            x, y = CX + c * (R + r) / 2, CY + k * (R + r) / 2
+            box((x - 0.7, y - 0.7, z0 - 1.9), (x + 0.7, y + 0.7, z0 - 0.2), "cabinet")
+    # The name, standing on it on each side, bent as it is.
+    hw, nh = HOOP["name"]
+    bend = lambda o, z: [(CX + o[0] * math.cos(t) * (R + 0.2) + o[1] * math.sin(t) * (R + 0.2), CY + o[1] * math.cos(t) * (R + 0.2) - o[0] * math.sin(t) * (R + 0.2), z) for t in (hw / R * k / 5 for k in range(-5, 6))]
+    for o in ways:
+        letters(bend(o, z1 + 0.1), bend(o, z1 + 0.1 + nh), "name", o)
+    # The speakers at its four corners.
+    x, y, t = HOOP["arrays"]
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            speaker(CX + sx * x, CY + sy * y, t, boxes=9, w=4.0, h=1.4, d=2.4, up=HOOP["roof"], curl=(0.4, 0.9))
+    # One over each of the stands' corners, tipped down.
+    mx, my, hw, h, zm, tip, turn = HOOP["corner"]
+    region("wrap", 2 * hw - 0.3, h - 0.3, "main", px=14)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            nx, ny = -sx * math.cos(math.radians(turn)), -sy * math.sin(math.radians(turn))
+            at = lambda k, back, z: (CX + sx * mx + ny * hw * k - nx * back, CY + sy * my - nx * hw * k - ny * back, z)
+            foot, top = (tip / 2, zm - h / 2), (-tip / 2, zm + h / 2)
+            panel([at(-1, *foot), at(1, *foot)], [at(-1, *top), at(1, *top)], "wrap", (nx, ny), lip=0.15, thick=0.8)
+            for k in (-0.75, 0.75):
+                rod(at(k, 0.0, zm + h / 2), at(k, 0.0, HOOP["roof"]), 0.09, "cable", 3)
+    return None, HOOP["main"][0][1]
+
+
 def build_tower():
     top = box_foot(22, 22, 0.6)
     ring = box_foot(25, 25, 2.2)
@@ -2738,7 +2902,7 @@ def build_clocks():
     return None, None
 
 
-BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
+BUILD = {"cube": build_cube, "garden": build_garden, "tower": build_tower, "halo": build_halo, "ring": build_ring, "wide": build_wide, "corners": build_corners, "lean": build_lean, "drum": build_drum, "comb": build_comb, "round": build_round, "bay": build_bay, "rings": build_rings, "bow": build_bow, "loop": build_loop, "skirt": build_skirt, "quad": build_quad, "belt": build_belt, "tilt": build_tilt, "wrap": build_wrap, "sweep": build_sweep, "hoop": build_hoop, "clocks": build_clocks, "wedge": build_wedge, "flare": build_flare}
 BUILD[STYLE]()
 ATLAS_W, ATLAS_H = pack(256 if STYLE == "clocks" else 2048)
 print("atlas", ATLAS_W, "x", ATLAS_H, {k: (r["w"], r["h"]) for k, r in REGIONS.items()})
@@ -2776,7 +2940,7 @@ for name, alb, rough in MATS:
     b.inputs["Roughness"].default_value = rough
     if name in ("steel", "trim"):
         b.inputs["Metallic"].default_value = 0.6
-    if name == "screen":
+    if name in ("screen", "letters"):
         # (Lit by itself: what the building's screens give off on the
         # housing round them, the average of a night's pictures.)
         b.inputs["Emission Color"].default_value = hexrgb(os.environ.get("SCREEN_GLOW", "#b8c4dc"))
@@ -2864,6 +3028,13 @@ for i, (x, y, z) in enumerate(LIGHTS):
     ax = min(COURT_W - 6, max(6, x)) * 0.6 + COURT_W / 2 * 0.4
     ay = min(44, max(6, y)) * 0.6 + 25 * 0.4
     add_spot(f"court{i}", (x, y, z), (ax, ay, 0), COURT_POWER, 62, 0.55)
+if STYLE == "hoop":
+    # (Its bright truss stands clear of the court's lights: what the rows out
+    # over the stands give it.)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for k in (34, 84):
+                add_spot("rows", (COURT_W / 2 + sx * k, 25 + sy * 72, 104), (COURT_W / 2, 25, 74), 60000, 70, 0.8)
 HOUSE = float(os.environ.get("HOUSE_POWER", "0.3"))
 for cx, cy, sx, sy in (
     ((X0 + X1) / 2, Y0 - 32, X1 - X0 + 40, 40),
@@ -2915,6 +3086,9 @@ CAMS = {
     # The wrap's: where a photo of it was taken.
     "wrap": ((186.0, 147.0, 68.0), (47, 25, 55), 40),
     "wrapLow": ((70, 60, 6), (47, 25, 50), 55),
+    # The hoop's: where a photo of it was taken, and from the floor seats.
+    "hoop": ((-113.2, -10.5, 36.1), (47, 25, 60), 34),
+    "hoopLow": ((72, 62, 6), (47, 25, 52), 72),
     # The two rings': where three real photos of it were taken.
     "loopK": ((-81.9, -44.6, 23.8), (47, 25, 58), 32),
     "loopF": ((191.9, -39.5, 35.1), (47, 25, 58), 32),
