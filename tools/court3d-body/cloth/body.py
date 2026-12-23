@@ -1,5 +1,7 @@
-# A TOOL, not part of the game: his body as baked (bodyMesh.data.ts), posed
-# as the game poses it (gpu/men.ts), for his jersey and his shorts to be
+# A TOOL, not part of the game: his body as the game has it - its faces as
+# baked (bodyMesh.data.ts), its points held as they are once it is loaded
+# (bones.test.ts: his trunk as deep as a man's, his collarbones) - posed as
+# the game poses it (gpu/men.ts), for his jersey and his shorts to be
 # hung on as cloth (hang.py) and learned from (see build.sh).
 import json, os, sys
 import numpy as np
@@ -11,33 +13,44 @@ sys.path.insert(0, ROOT + "/tools/court3d-body")
 import rest
 DATA = os.environ.get("DATA", ROOT + "/src/ui/views/LiveGame/court3d/bodyMesh.data.ts")
 
+PJ = LAB + "/pit.json"
 class Man:
 	def __init__(s, data=DATA):
 		B = s.B = rest.Body(data)
 		s.N = B.N
-		s.start = B.start.astype(np.int64)
-		s.bone = B.bone.astype(np.int64)
-		w = B.weight.astype(float)
-		tot = np.add.reduceat(w, s.start[:-1])
-		s.w = w / np.repeat(np.maximum(tot, 1e-9), B.counts)
-		s.local = B.local * B.STEP
-		s.P = B.P
 		s.tris = B.tris
 		s.kn = np.array(B.kind_name)
 		s.garb = np.where((B.face[:, 1] == 0) & (B.face[:, 0] >= 128), B.face[:, 0] // 8, -1)
 		s.wear = B.wear
 		s.cover = B.face[:, 2] / 1e5
-		s.RF = np.zeros((len(B.BONES), 12))
-		for i, n in enumerate(B.BONES):
-			h, a, f, ss = B.FR[n]
-			s.RF[i] = np.concatenate([h, a, f, ss])
-		s.BI = {n: i for i, n in enumerate(B.BONES)}
+		G = json.load(open(PJ))
+		s.BONES = G["bones"]
+		s.BI = {n: i for i, n in enumerate(s.BONES)}
+		s.RF = np.array(G["rest"], float)
+		# (Its points among the game's, which has his hands in finer: his
+		# uniform's after all of his body's - see pits.)
+		b0 = int(np.where(s.garb >= 0)[0][0])
+		at = np.arange(s.N)
+		at[b0:] += G["first"] - b0
+		n = np.array(G["counts"])
+		from_ = np.concatenate([[0], np.cumsum(n)])
+		s.start = np.concatenate([[0], np.cumsum(n[at])]).astype(np.int64)
+		j = np.concatenate([np.arange(from_[i], from_[i + 1]) for i in at])
+		s.bone = np.array(G["bone"], np.int64)[j]
+		w = np.array(G["weight"], float)[j]
+		s.w = w / np.repeat(np.add.reduceat(w, s.start[:-1]), n[at])
+		s.local = np.array(G["local"], float).reshape(-1, 3)[j]
+		R = s.RF[s.bone]
+		each = R[:, :3] + R[:, 3:6] * s.local[:, :1] + R[:, 6:9] * s.local[:, 1:2] + R[:, 9:] * s.local[:, 2:]
+		s.P = np.add.reduceat(each * s.w[:, None], s.start[:-1])
+		# (Where each was baked: two that were one there are one.)
+		s.baked = B.P
 
 def tape(path):
 	j = json.load(open(path + ".json"))
 	D = np.fromfile(path + ".f32", np.float32).reshape(j["n"], j["W"]).astype(np.float64)
 	head = D[:, :8]  # t pid anim phase x y z yaw
-	bones = D[:, 8:].reshape(j["n"], j["NB"], 14)[:, :23]
+	bones = D[:, 8:].reshape(j["n"], j["NB"], 14)
 	return j, head, bones
 
 @njit(cache=True)
@@ -95,7 +108,6 @@ def skin(PB, RF, H, start, bone, weight, local, out, Q):
 		Q[i] = R
 	return out
 
-PJ = LAB + "/pit.json"
 def pits(m):
 	"""How much each point stays with his trunk under a raised arm, and whose."""
 	j = json.load(open(PJ)); f = j["first"]
@@ -120,7 +132,7 @@ def raised(PB, RF, BI):
 def trunk_local(m):
 	"""Each hold's place in the frame that carries it with his trunk alone."""
 	TR = ("pelvis", "spine1", "spine2", "spine3", "spine4", "chest")
-	own = np.array([n in TR for n in m.B.BONES])
+	own = np.array([n in TR for n in m.BONES])
 	C = m.BI["chest"]; C0 = m.RF[C]
 	bone = np.where(own[m.bone], m.bone, C)
 	loc = m.local.copy()
