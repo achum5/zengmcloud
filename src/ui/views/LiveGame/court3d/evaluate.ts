@@ -88,7 +88,7 @@ import {
 	benchX,
 	rimPt,
 	endX,
-	rimX,
+	rimXAt,
 	type Pt,
 	type Pt3,
 	type Side,
@@ -3317,7 +3317,7 @@ const takenBack = (
 	// way, as he goes.)
 	const toRim = angleTo(
 		spotAt(tr, t, false),
-		{ x: rimX(tr.team), y: COURT_H / 2 },
+		{ x: rimXAt(tl, tr.team, t), y: COURT_H / 2 },
 		yaw,
 	);
 	const rim = wrapAngle(toRim - heading);
@@ -3488,7 +3488,7 @@ const squareUpAt = (
 	}
 	const here = spotAt(tr, t, false);
 	return {
-		yaw: angleTo(here, { x: rimX(tr.team), y: COURT_H / 2 }, 0),
+		yaw: angleTo(here, { x: rimXAt(tl, tr.team, t), y: COURT_H / 2 }, 0),
 		w,
 	};
 };
@@ -3520,7 +3520,7 @@ const plannedYawOf = (
 		if (set) {
 			const base = angleTo(here, set.from, fallback);
 			const to = wrapAngle(
-				angleTo(here, { x: rimX(tr.team), y: 25 }, fallback) - base,
+				angleTo(here, { x: rimXAt(tl, tr.team, t), y: 25 }, fallback) - base,
 			);
 			return base + Math.max(-SET_TURN, Math.min(SET_TURN, to)) * set.w;
 		}
@@ -3657,7 +3657,9 @@ const plannedYawOf = (
 	}
 	// Backing his man down in the post: his back to the rim.
 	if (mv && here.moving && gait === "post") {
-		return angleTo(here, { x: rimX(tr.team), y: 25 }, fallback) + Math.PI;
+		return (
+			angleTo(here, { x: rimXAt(tl, tr.team, t), y: 25 }, fallback) + Math.PI
+		);
 	}
 	if (mv && here.moving) {
 		const dx = mv.to.x - mv.from.x;
@@ -3672,7 +3674,11 @@ const plannedYawOf = (
 		) {
 			const own = ballSegAt(tl, t);
 			if (own?.kind === "hold" && own.pid === tr.pid && own.style !== "hold") {
-				const toRim = angleTo(here, { x: rimX(tr.team), y: 25 }, fallback);
+				const toRim = angleTo(
+					here,
+					{ x: rimXAt(tl, tr.team, t), y: 25 },
+					fallback,
+				);
 				// (Going at a drive's pace, he goes the way he is going, his
 				// shoulders turned toward the rim no further than DRIVE_OPEN -
 				// not side on to his drive for the length of a short run: a
@@ -3707,7 +3713,8 @@ const plannedYawOf = (
 						? Math.atan2(here.hy, here.hx)
 						: Math.atan2(dy, dx);
 				const to = wrapAngle(
-					angleTo(here, { x: rimX(tr.team), y: 25 }, fallback) - heading,
+					angleTo(here, { x: rimXAt(tl, tr.team, t), y: 25 }, fallback) -
+						heading,
 				);
 				const u = Math.min(1, Math.max(0, 1 - (next!.t0 - t) / PULLUP_OPEN_MS));
 				const e = u * u * (3 - 2 * u);
@@ -3744,7 +3751,7 @@ const plannedYawOf = (
 				const own = ballSegAt(tl, t);
 				if (own?.kind === "hold" && own.pid === tr.pid) {
 					return -mv.face * dx > BACK_OUT * d
-						? angleTo(here, { x: rimX(tr.team), y: 25 }, fallback)
+						? angleTo(here, { x: rimXAt(tl, tr.team, t), y: 25 }, fallback)
 						: heading;
 				}
 				return (
@@ -3803,7 +3810,7 @@ const watchYaw = (
 	}
 	const ball = ballWatched(tl, t);
 	const seg = ballSegAt(tl, t);
-	const rx = rimX(tr.team);
+	const rx = rimXAt(tl, tr.team, t);
 	if (seg?.kind === "hold" && seg.pid === tr.pid) {
 		return angleTo(here, { x: rx, y: 25 }, fallback);
 	}
@@ -5841,7 +5848,7 @@ const facesUp = (
 	t: number,
 	here: Pt,
 ): boolean => {
-	const rx = rimX(tr.team);
+	const rx = rimXAt(tl, tr.team, t);
 	const d = Math.hypot(rx - here.x, COURT_H / 2 - here.y);
 	if (
 		d > FACE_UP_FAR ||
@@ -5968,7 +5975,7 @@ const wayAt = (tl: CourtTimeline, tr: Track, t: number): BallAt | undefined => {
 		hash01(tr.pid + WAY_KEY, since / 1000),
 		t - since,
 		till - since,
-		Math.hypot(rimX(tr.team) - p.x, COURT_H / 2 - p.y) < WAY_NEAR,
+		Math.hypot(rimXAt(tl, tr.team, since) - p.x, COURT_H / 2 - p.y) < WAY_NEAR,
 	);
 	return [u, s, w];
 };
@@ -6001,7 +6008,10 @@ const heldLife = (
 	if (near >= HELD_MAN) {
 		return undefined;
 	}
-	if (Math.hypot(rimX(tr.team) - here.x, COURT_H / 2 - here.y) < HELD_CLOSE) {
+	if (
+		Math.hypot(rimXAt(tl, tr.team, t) - here.x, COURT_H / 2 - here.y) <
+		HELD_CLOSE
+	) {
 		return undefined;
 	}
 	const anim = "jab";
@@ -7319,7 +7329,7 @@ const upOnBall = (tl: CourtTimeline, tr: Track, run: Run): boolean => {
 			const B = floorSpotOf(them, t);
 			const D = floorSpotOf(tr, t);
 			if (B && D && Math.hypot(B.x - D.x, B.y - D.y) <= ON_BALL_FT) {
-				const rim = rimX(them.team);
+				const rim = rimXAt(tl, them.team, t);
 				on =
 					Math.hypot(D.x - rim, D.y - COURT_H / 2) <
 					Math.hypot(B.x - rim, B.y - COURT_H / 2);
@@ -7762,7 +7772,7 @@ const frontAt = (
 	// In front of him: the way he is going, or standing, toward the rim.
 	// (Working him, either: his man between him and the rim, going across
 	// him, is as much in his way.)
-	const rx0 = rimX(tr.team) - here.x;
+	const rx0 = rimXAt(tl, tr.team, t) - here.x;
 	const ry0 = COURT_H / 2 - here.y;
 	const rn = Math.hypot(rx0, ry0) || 1;
 	const rx = rx0 / rn;
@@ -7892,7 +7902,7 @@ const sideStood = (tl: CourtTimeline, tr: Track, t: number): number => {
 	// His man: in front of him, the way he goes or toward the rim (as
 	// frontAt has it).
 	const here = spotAt(tr, t);
-	const rx0 = rimX(tr.team) - here.x;
+	const rx0 = rimXAt(tl, tr.team, t) - here.x;
 	const ry0 = COURT_H / 2 - here.y;
 	const rn = Math.hypot(rx0, ry0) || 1;
 	const rx = rx0 / rn;
@@ -7962,7 +7972,7 @@ const postedNow = (tl: CourtTimeline, tr: Track, t: number): number => {
 	whereAt(tr, t);
 	const x = wX;
 	const y = wY;
-	const rx = rimX(tr.team) - x;
+	const rx = rimXAt(tl, tr.team, t) - x;
 	const ry = COURT_H / 2 - y;
 	const far = Math.hypot(rx, ry);
 	if (far <= POST_IN[0] || far >= POST_OUT[1]) {
@@ -8020,7 +8030,10 @@ const postedAt = (tl: CourtTimeline, tr: Track, t: number): number => {
 		return 0;
 	}
 	whereAt(tr, t);
-	if (Math.hypot(rimX(tr.team) - wX, COURT_H / 2 - wY) >= POST_OUT[1] + 1) {
+	if (
+		Math.hypot(rimXAt(tl, tr.team, t) - wX, COURT_H / 2 - wY) >=
+		POST_OUT[1] + 1
+	) {
 		return 0;
 	}
 	let kept = postKept.get(tr);
@@ -8223,7 +8236,8 @@ const calmAt = (
 		return 0;
 	}
 	const out = clamp01(
-		(Math.hypot(rimX(tr.team) - here.x, COURT_H / 2 - here.y) - CALM_RIM[0]) /
+		(Math.hypot(rimXAt(tl, tr.team, t) - here.x, COURT_H / 2 - here.y) -
+			CALM_RIM[0]) /
 			(CALM_RIM[1] - CALM_RIM[0]),
 	);
 	const slow = clamp01(

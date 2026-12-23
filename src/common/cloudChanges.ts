@@ -16,9 +16,24 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
-		n: 2029,
+		n: 2032,
 		date: "2026-12-23",
 		text: "3D games: when a player goes from one way of moving into another, a slide into a backpedal or a contest into a run, his feet step over at a real pace. A foot used to flick across in a blink about twenty times a game.",
+	},
+	{
+		n: 2031,
+		date: "2026-12-23",
+		text: "Headlines on the Dashboard and in the News Feed take up less room: each one is only as tall as its words, so an injury is half the height it was, and nothing is cut off with dots any more.",
+	},
+	{
+		n: 2030,
+		date: "2026-12-23",
+		text: "In the second half of 3D games, players with the ball no longer turn their back to the play and stand there dribbling at the wrong basket.",
+	},
+	{
+		n: 2029,
+		date: "2026-12-23",
+		text: "A team's logo and its name are now one button that lifts together when you point at it, instead of a line under the name, and so are a player's face and name. That goes for the top of every game's page, standings, schedules, playoffs, rosters and everywhere else on the site.",
 	},
 	{
 		n: 2028,

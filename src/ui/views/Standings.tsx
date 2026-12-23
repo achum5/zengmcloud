@@ -93,31 +93,32 @@ export const TeamColumn = ({
 				>
 					{rank !== null ? rank : null}
 				</div>
-				<TeamLogoInline
-					imgURL={t.seasonAttrs.imgURL}
-					imgURLSmall={t.seasonAttrs.imgURLSmall}
-					className="mx-1 flex-shrink-0"
-				/>
-				<div className="text-truncate">
-					<RankTag rank={top25} />
-					<MaybeLink
-						href={helpers.leagueUrl([
-							"roster",
-							`${t.seasonAttrs.abbrev}_${t.tid}`,
-							season,
-						])}
-						linked={!noLinks}
-					>
+				<MaybeLink
+					className="lift-link d-flex align-items-center overflow-visible"
+					href={helpers.leagueUrl([
+						"roster",
+						`${t.seasonAttrs.abbrev}_${t.tid}`,
+						season,
+					])}
+					linked={!noLinks}
+				>
+					<TeamLogoInline
+						imgURL={t.seasonAttrs.imgURL}
+						imgURLSmall={t.seasonAttrs.imgURLSmall}
+						className="mx-1 flex-shrink-0"
+					/>
+					<div className="text-truncate">
+						<RankTag rank={top25} />
 						<span className="d-none d-sm-inline">
 							{t.seasonAttrs.region}
 							{includeName ? ` ${t.seasonAttrs.name}` : null}
 						</span>
 						<span className="d-sm-none">{t.seasonAttrs.abbrev}</span>
-					</MaybeLink>
-					{t.seasonAttrs.clinchedPlayoffs
-						? ` ${t.seasonAttrs.clinchedPlayoffs}`
-						: null}
-				</div>
+					</div>
+				</MaybeLink>
+				{t.seasonAttrs.clinchedPlayoffs ? (
+					<span className="ms-1">{t.seasonAttrs.clinchedPlayoffs}</span>
+				) : null}
 			</div>
 		</td>
 	);

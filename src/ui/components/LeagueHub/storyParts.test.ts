@@ -70,5 +70,7 @@ test("its short version: whole sentences from its closing parts", () => {
 		shortStory("# A big night\n\nBOSTON — What a [game](/l/1/game). Yes."),
 		"What a game. Yes.",
 	);
+	// (Room for less: its first sentence, whole.)
+	assert.strictEqual(shortStory(note, 65), "Boston leads the East by 3 games.");
 	assert.strictEqual(shortStory("A big night"), "");
 });

@@ -195,7 +195,7 @@ export const TopBarDay = memo(
 						style={livePts ? brandVars(liveColors?.[i]) : undefined}
 					>
 						<a
-							className="tbd-team"
+							className="tbd-team lift-link"
 							href={helpers.leagueUrl([
 								"roster",
 								`${abbrevOf(t.tid)}_${t.tid}`,

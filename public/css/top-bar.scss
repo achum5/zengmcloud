@@ -99,19 +99,6 @@ $tbd-lost: #b4252f;
 	}
 }
 
-// A team's name is a text link (to its roster): it underlines on hover and
-// on a click or tap, the day around it doesn't.
-@media (hover: hover) {
-	.tbd-team:hover .tbd-abbrev {
-		@include link-line;
-	}
-}
-
-.tbd-team:active .tbd-abbrev,
-.tbd-team:focus-visible .tbd-abbrev {
-	@include link-line;
-}
-
 // Hover or tap: the day stays as it is, no underline, only a little lighter
 // (on a phone a tap would leave hover lit, so there it's the press only).
 @media (hover: hover) {
