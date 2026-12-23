@@ -1636,6 +1636,17 @@ def build(k, spec):
     for lp in spec.get("lamps", ()):
         bowed(lp, lamp)
     for pn in spec.get("panels", ()):
+        if pn["mat"] == "ribbon":
+            # (A ribbon board off the rings: the picture along it by the feet
+            # as on theirs, its middle in the middle, the right way round for
+            # whoever it faces. Its foot's two corners first, then its top's.)
+            q = list(pn["pts"])
+            if (q[1][0] - q[0][0]) * pn["out"][1] - (q[1][1] - q[0][1]) * pn["out"][0] < 0:
+                q = [q[1], q[0], q[3], q[2]]
+            h = math.dist(q[0], q[1]) / 2 / k["RIBBON_ROUND"]
+            m = k["RIBBON_MID"] / k["RIBBON_ROUND"]
+            acc("ribbon").poly(q[::-1], [(m - h, 1), (m + h, 1), (m + h, 0), (m - h, 0)])
+            continue
         face(pn["mat"], pn["pts"], pn.get("out", (0, 0, -1)))
     for cb in spec.get("cables", ()):
         for a, b in zip(cb["line"], cb["line"][1:]):

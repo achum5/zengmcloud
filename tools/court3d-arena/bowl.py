@@ -779,7 +779,7 @@ def mat_glass(name, color=(0.6, 0.7, 0.75, 1), strength=0.12):
 APRON = INFO["apron"]
 MATS = {
     "concrete": mat_diffuse("concrete", hexrgb("#3a3b40")),
-    "tread": mat_diffuse("tread", hexrgb("#2b2c31")),
+    "tread": mat_diffuse("tread", hexrgb(SPEC.get("TREAD", "#2b2c31"))),
     "riser": mat_diffuse("riser", hexrgb("#1c1d21")),
     "black": mat_diffuse("black", hexrgb("#0d0e11")),
     "fascia": mat_diffuse("fascia", hexrgb("#15161a")),
