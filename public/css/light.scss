@@ -100,7 +100,10 @@ $flag-icon-css-path: "/img/flags";
 @import "node_modules/bootstrap/scss/mixins";
 @import "node_modules/bootstrap/scss/utilities";
 @import "node_modules/bootstrap/scss/root";
+// (Its a:hover underline outranks any class: ours is in hover.scss.)
+$link-hover-decoration: null;
 @import "node_modules/bootstrap/scss/reboot";
+$link-hover-decoration: underline;
 @import "node_modules/bootstrap/scss/type";
 @import "node_modules/bootstrap/scss/containers";
 @import "node_modules/bootstrap/scss/grid";
@@ -126,6 +129,7 @@ $flag-icon-css-path: "/img/flags";
 @import "node_modules/bootstrap/scss/helpers";
 @import "node_modules/bootstrap/scss/utilities/api";
 
+@import "hover";
 @import "datatable";
 @import "bbgm-notifications";
 @import "glyphicons";
@@ -2211,7 +2215,7 @@ tr.table-warning:hover > td {
 	margin-top: 0.25rem;
 	text-decoration: none;
 	&:hover {
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 .recap-nav {
@@ -3600,15 +3604,18 @@ $score-box-player-width: 200px;
 	margin-top: 0.75em;
 }
 
-// A recap sentence that resolved to one game: hover underlines the whole
-// sentence (links inside included, which set their own text-decoration and
-// would otherwise opt out) and the click goes to that game's box score.
+// A recap sentence that resolved to one game: hovered, all of it lies on a
+// faint ground, and the click goes to that game's box score. (A link in it is
+// underlined as any other, and keeps its own click.)
 .recap-sentence {
 	cursor: pointer;
-
-	&:hover,
-	&:hover a {
-		text-decoration: underline;
+	border-radius: 0.2rem;
+	box-decoration-break: clone;
+	transition: background-color $hover-time ease;
+	@media (hover: hover) {
+		&:hover {
+			background-color: rgba(var(--bs-emphasis-color-rgb), 0.08);
+		}
 	}
 }
 
@@ -5689,8 +5696,7 @@ $league-ticker-toggle-width: 26px;
 
 		&:hover {
 			color: var(--ticker-hover-fg);
-			text-decoration: underline;
-			text-underline-offset: 2px;
+			@include link-line;
 		}
 	}
 }
@@ -6315,7 +6321,7 @@ body.has-league-ticker-collapsed {
 		text-decoration: none;
 	}
 	a:hover {
-		text-decoration: underline;
+		@include link-line;
 	}
 }
 .tb,
@@ -6477,7 +6483,7 @@ body.has-league-ticker-collapsed {
 		color: inherit;
 		text-decoration: none;
 		&:hover {
-			text-decoration: underline;
+			@include link-line;
 		}
 	}
 }

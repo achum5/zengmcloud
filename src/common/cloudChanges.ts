@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2010,
+		date: "2026-12-23",
+		text: "Hovering looks better everywhere: game cards, news stories and team names rise or light up under your mouse, instead of underlining every line. Plain links like player names still underline, with a thinner line that fades in.",
+	},
+	{
 		n: 2007,
 		date: "2026-12-23",
 		text: "3D games: a player's whole body carries on from one move into the next. His hips no longer pop up or drop for a split second as he goes from a pass into a run, a run into a contest, or up off the floor for a jump.",
