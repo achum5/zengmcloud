@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2061,
+		date: "2026-12-23",
+		text: "3D games: defenders get back on fast breaks. They keep running in with the ball instead of pulling up at the three point line, so there is somebody at the rim about as often as in the NBA, and the five of them are less bunched up.",
+	},
+	{
 		n: 2060,
 		date: "2026-12-23",
 		text: "The gear editor in Customize Player has a Random button. Each press puts together gear the player could really be wearing: what players wear that season, about as often as they really wear it, in his team's colors, with shoes from his own brand if he has one. Shoes and gear are also down to name brands now, like Nike, Jordan and adidas. To clear out the little-known ones, press Apply Real Gear in League Settings again.",
