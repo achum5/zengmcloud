@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 2057,
+		date: "2026-12-23",
+		text: "3D arenas: black patches are gone from eight buildings: San Antonio, Toronto, Milwaukee, Oklahoma City, Houston, Minnesota, Indiana and Atlanta. Striped suite floors, black corners and dark ways in are lit the way they should be, and none of them is any heavier to draw on a phone.",
+	},
+	{
 		n: 2056,
 		date: "2026-12-23",
 		text: "The rest of the NBA's 3D uniforms, all the way back to 1946-47, have been cleaned up too, home and away. Team names, numbers and logos are their real shape instead of stretched and running under the arms, letters that were cut off are whole, stripes, pinstripes and belts run unbroken, half logos on the shorts are whole, and names and numbers are easier to read.",
