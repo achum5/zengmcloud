@@ -1,5 +1,6 @@
 import { getLiveShown } from "../util/liveGameShown.ts";
 import { coarseRatingsAt, collegeSchoolLink } from "../util/proCollege.ts";
+import { proStatsRows } from "../../common/college.ts";
 import { PHASE, PLAYER } from "../../common/constants.ts";
 import { idb } from "../db/index.ts";
 import { g } from "../util/index.ts";
@@ -278,7 +279,7 @@ export default defineView({
 						continue;
 					}
 					const ws = new Map<number, number>();
-					for (const row of raw.stats) {
+					for (const row of proStatsRows(raw.stats)) {
 						if (!row.playoffs) {
 							ws.set(
 								row.season,

@@ -126,7 +126,7 @@ const leagueLook = async (
 			IDBKeyRange.bound([tid], [tid, []]),
 		);
 		const row = rows.find((ts) => ts.season === season);
-		const { court, jerseySkins } = teamLookThen({
+		const { court, jerseySkins, gear } = teamLookThen({
 			team,
 			row,
 			rows,
@@ -155,7 +155,7 @@ const leagueLook = async (
 		return {
 			court: await resolveCourt(court, read),
 			jerseySkins: skins,
-			...(season === currentSeason && team?.gear ? { gear: team.gear } : {}),
+			...(gear ? { gear } : {}),
 			...(scoreBug
 				? { scoreBug: (await resolveScoreBug(scoreBug, read)) ?? undefined }
 				: {}),
