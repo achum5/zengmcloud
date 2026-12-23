@@ -2130,6 +2130,30 @@ const placedGrip = (q: Pose, near: boolean): Grip | undefined => {
 	}
 	return undefined;
 };
+// The acts with his palms turned up to the roof - asking, or lifting - and
+// how far `which` of his hands is turned in one of them at the moment (0 to 1:
+// over as his arms come up for it, back as they go down).
+const PALMS_UP: ReadonlySet<AnimName> = new Set<AnimName>([
+	"protest",
+	"protestShrug",
+	"armsSpread",
+	"crowdUp",
+]);
+const palmsUp = (st: PlayerState, which: "R" | "L"): number => {
+	const as = st.arm?.as;
+	const on =
+		as && (st.arm!.both || st.arm!.hand === which)
+			? PALMS_UP.has(as.anim)
+				? as.phase
+				: undefined
+			: PALMS_UP.has(st.anim)
+				? st.phase
+				: undefined;
+	return on === undefined
+		? 0
+		: Math.min(1, Math.max(0, Math.min(on, 1 - on) / 0.18)) *
+				(as ? st.arm!.w : 1);
+};
 const ACT_GRIP: Partial<Record<AnimName, Grip>> = {
 	flex: "fist",
 	fistLow: "fist",
@@ -3636,6 +3660,11 @@ export const build = (
 				),
 				palmN,
 			);
+		}
+		// What was that? - or up, all of you: his palms to the roof.
+		const up = palmsUp(st, which);
+		if (up > 0) {
+			palmN = unit(square(lerpV(palmN, addV(upV, fwd, 0.25), up), h), palmN);
 		}
 		// A hand of his at his own face, or over his heart (see poses.ts
 		// gestured): its palm onto him - not edge on to him, the way it hangs.

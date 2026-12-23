@@ -2,7 +2,7 @@ import { assert, describe, test } from "vitest";
 import type { RawEvent } from "./director.ts";
 import { evalPlayer, poseOf } from "./evaluate.ts";
 import { makeFeelings } from "./feltNow.ts";
-import { makeHearts, showing, type What, WAYS } from "./outburst.ts";
+import { makeHearts, showing, type Way, WAYS, type What } from "./outburst.ts";
 import { bodyOf, skeleton } from "./poses.ts";
 import { compile } from "./testGame.ts";
 
@@ -108,8 +108,8 @@ describe("3D: what a man shows of what has just happened to him", () => {
 		const { tl } = compile("moods", 140);
 		const B = bodyOf();
 		const ways = new Set(
-			Object.values(WAYS).flatMap((w: { arm?: { anim?: string } }) =>
-				w.arm?.anim ? [w.arm.anim] : [],
+			Object.values(WAYS as Record<string, Way>).flatMap((w) =>
+				w.arm?.anim ? [w.arm.anim as string] : [],
 			),
 		);
 		let arms = 0;
