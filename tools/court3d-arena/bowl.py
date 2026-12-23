@@ -4347,6 +4347,121 @@ if DECKS:
 
 # How many of the seats a face is looked at from.
 SEAT_EYES = 60
+# From how big (square feet) a face is always looked at all over: its middle
+# alone, seen by a few, doesn't speak for it.
+ALL_OVER = 8.0
+# A sheet seen from both sides (a wall between a way in and the stands) has a
+# light on each of them: where its back too is open to this many of the looks
+# at it, it gets a back of its own, this far behind it (feet: two of the file's
+# steps) - if that is worth its triangles, each of them this many square feet
+# times the share of the looks that are at the back.
+BACK_LOOKS = 12
+BACK_WORTH = 7.0
+BACK_OFF = 0.125
+
+
+def cut_up(me):
+    """Each polygon of a mesh in triangles, by its corners' places in it: a fan
+    from its first, and where that would lie outside of it (a wall cut to the
+    stands' steps, hollow on one side) cut along inside it, as many either way."""
+    inside = {}
+    me.calc_loop_triangles()
+    for t in me.loop_triangles:
+        inside.setdefault(t.polygon_index, []).append(t)
+    out = []
+    for poly in me.polygons:
+        q = [me.vertices[i].co for i in poly.vertices]
+        fan = [(0, k, k + 1) for k in range(1, len(q) - 1)]
+        if any((q[b] - q[a]).cross(q[c] - q[a]).dot(poly.normal) < -0.01 for a, b, c in fan):
+            fan = [tuple(li - poly.loop_start for li in t.loops) for t in inside[poly.index]]
+        out.append(fan)
+    return out
+
+
+# Two sheets in one plane, one over the other (a deck's top and the floor laid
+# on it), are each other's shade in the bake - black - and flicker through each
+# other in the game; so do two nearer each other than one step of the file they
+# are written in. The one in front stays; the other goes this far behind it
+# (feet: more than a step), or out, if there is none of it to see beside the
+# first.
+APART = 0.07
+UPWARD = {"suiteFloor", "tread", "treadL", "floor", "tunnelFloor", "counterTop"}
+DOWNWARD = {"suiteCeil", "ceiling"}
+
+
+def pull_apart(faces):
+    """`faces`: [mesh name, center, normal, corners, area, seen from behind too],
+    turned the way they are seen. What becomes of those too near behind another,
+    by place in the list: "out", "back" (it is what is seen from behind: turned
+    round, a sheet's back) or how far they go; and those given a back so."""
+    from mathutils.bvhtree import BVHTree
+
+    verts, polys = [], []
+    for f in faces:
+        k = len(verts)
+        verts += f[3]
+        polys.append([k + i for i in range(len(f[3]))])
+    tree = BVHTree.FromPolygons(verts, polys)
+
+    def order(i):
+        name, _, n, _, area, _ = faces[i]
+        name = name.split(".")[0]
+        role = (1 if name in UPWARD else -1 if name in DOWNWARD else 0) * (1 if n.z > 0.7 else -1 if n.z < -0.7 else 0)
+        # (Of two of a kind the smaller is the one laid on the other.)
+        return (-role, round(area, 2), i)
+
+    # Who is in front of whom, and by how much, at each point looked at.
+    # (Of a big one none may be where the small one lies on it: the small one's
+    # own points tell - `under`.)
+    over, under = {}, {}
+    for i, (name, c, n, co, area, _) in enumerate(faces):
+        if area < 0.5:
+            continue
+        at = []
+        for p in (c, *(c.lerp(v, 0.9) for v in co)):
+            here = {}
+            for q, m, j, _ in tree.find_nearest_range(p, 0.3):
+                to = q - p
+                gap = to.dot(n)
+                if j == i or faces[j][2].dot(n) < 0.999 or (to - n * gap).length > 0.01:
+                    continue
+                if gap > 0.004 or (gap > -0.004 and order(j) < order(i)):
+                    here[j] = max(gap, 0.0)
+                else:
+                    under.setdefault(j, {})[i] = max(-gap, 0.0)
+            at.append(here)
+        if any(at):
+            over[i] = at
+
+    done, backed = {}, set()
+
+    def settle(i):
+        if i in done:
+            return done[i]
+        done[i] = 0.0
+        at = over.get(i, [{}])
+        for h in (*at, under.get(i, {})):
+            for j in h:
+                settle(j)
+        near = [{j: g for j, g in h.items() if done[j] not in ("out", "back")} for h in (*at, under.get(i, {}))]
+        by = max((done[j] + APART - g for h in near for j, g in h.items()), default=0.0)
+        if by < 0.004:
+            return 0.0
+        close = [{j for j, g in h.items() if g < APART} for h in near[:-1]]
+        if all(close):
+            front = set().union(*close)
+            if faces[i][5] and front - backed:
+                backed.update(front)
+                done[i] = "back"
+            else:
+                done[i] = "out"
+        else:
+            done[i] = by
+        return done[i]
+
+    for i in {**over, **under}:
+        settle(i)
+    return {i: v for i, v in done.items() if v}, backed
 
 
 def face_the_floor(objs, seats=()):
@@ -4366,30 +4481,43 @@ def face_the_floor(objs, seats=()):
     eyes += [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[:: max(1, len(seats) // SEAT_EYES)]]
     # (Many more of them, asked only about what none of these sees.)
     more = [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[3 :: max(1, len(seats) // (SEAT_EYES * 6))]]
-    flipped = total = unseen = 0
+    flipped = total = unseen = backs = hidden = 0
+    meshes, sheets = [], []
     for o in objs:
         if o.name.split(".")[0] in SEE_THROUGH:
             continue
         bm = bmesh.new()
         bm.from_mesh(o.data)
         bm.faces.ensure_lookup_table()
-        turn = []
+        turn, both, inside = [], [], []
         for f in bm.faces:
+            big = f.calc_area() >= ALL_OVER
             c = f.calc_center_median()
             n = f.normal
             front = back = 0
+            buried = True
+            covers = [0, 0]
+            slits = []
             # (Its middle first - and, where that alone doesn't settle it (a long
-            # tread's lies under an aisle's steps), out toward its corners.)
+            # tread's lies under an aisle's steps) or it is a big one, out toward
+            # its corners.)
             pts = [c, *(c.lerp(v.co, 0.85) for v in f.verts)]
             sides = [0.0, 0.0]
+            looks = (0, 0)
             for p in pts:
                 was = (front, back)
+                # (What is covered close up is looked at from that side only
+                # through the slit: that is no look at it.)
+                shut = [tree.ray_cast(p + m * 0.005, m, 0.15)[0] is not None for m in (n, -n)]
+                slits.append(shut)
+                covers = [covers[0] + shut[0], covers[1] + shut[1]]
+                buried = buried and (all(shut) if p is c else any(shut))
                 for e in eyes:
                     d = e - p
                     dist = d.length
                     d.normalize()
                     side = n.dot(d)
-                    if abs(side) < 1e-3:
+                    if abs(side) < 1e-3 or shut[side < 0]:
                         continue
                     start = p + d * 0.02
                     hit = tree.ray_cast(start, d, dist - 0.05)
@@ -4398,7 +4526,7 @@ def face_the_floor(objs, seats=()):
                             front += 1
                         else:
                             back += 1
-                if p is c and abs(front - back) >= 4 and min(front, back) * 4 <= max(front, back):
+                if p is c and not big and abs(front - back) >= 4 and min(front, back) * 4 <= max(front, back):
                     break
                 # (Each of these counts as much of it as another, however many
                 # see it: a way in's wall is seen by few, its top edge from
@@ -4407,19 +4535,25 @@ def face_the_floor(objs, seats=()):
                 for i, k in enumerate((a, b)):
                     sides[i] += k / max(a + b, 4)
             else:
+                looks = (front, back)
                 if front and back:
                     front, back = sides
             total += 1
             if not front and not back:
-                for p in pts:
+                for p, shut in zip(pts, slits):
                     for e in more:
                         d = e - p
                         dist = d.length
                         d.normalize()
                         side = n.dot(d)
-                        if abs(side) > 0.02 and tree.ray_cast(p + d * 0.02, d, dist - 0.05)[0] is None:
+                        if abs(side) > 0.02 and not shut[side < 0] and tree.ray_cast(p + d * 0.02, d, dist - 0.05)[0] is None:
                             front += side > 0
                             back += side < 0
+            if not front and not back and buried:
+                # (Between two others right on it: a slab's skin under a floor laid
+                # on it, or half under. Nobody can see it; it only shows through.)
+                inside.append(f)
+                continue
             if not front and not back:
                 # (None of them sees it: to the side there is more room on -
                 # out of the building, where nothing is met, is no room.)
@@ -4435,20 +4569,120 @@ def face_the_floor(objs, seats=()):
                         hit = tree.ray_cast(c + m * 0.02, (m + u * a + v * b).normalized(), 400.0)
                         room[i] += min(hit[3] or 0.0, 40.0)
                 front, back = room[0] * 1.2, room[1]
-            if front and back:
-                # (Seen from both sides, one of them only through the crack
-                # under it: what lies all over on something looks away from it.)
-                lies = [all(tree.ray_cast(p + m * 0.005, m, 0.3)[0] is not None for p in pts) for m in (n, -n)]
-                if lies[0] != lies[1]:
-                    front, back = (0, 1) if lies[0] else (1, 0)
+                # (Something lies right on it: it goes the same way as that, and
+                # so behind it - pull_apart.)
+                if covers[0] != covers[1] and max(covers) * 2 > len(pts):
+                    front, back = covers
+            elif big and min(looks) >= BACK_LOOKS and f.calc_area() * min(looks) / sum(looks) >= BACK_WORTH * (len(f.verts) - 2):
+                both.append(f)
             if back > front:
                 turn.append(f)
         if turn:
             bmesh.ops.reverse_faces(bm, faces=turn)
             flipped += len(turn)
+        if inside:
+            bmesh.ops.delete(bm, geom=inside, context="FACES")
+            bm.faces.index_update()
+            hidden += len(inside)
+        bm.normal_update()
+        again = {f.index for f in both}
+        sheets += [[o.name, f.calc_center_median(), f.normal.copy(), [v.co.copy() for v in f.verts], f.calc_area(), f.index in again] for f in bm.faces]
+        meshes.append((o, bm))
+    moved, backed = pull_apart(sheets)
+    at = 0
+    for o, bm in meshes:
+        # (Each piece that goes behind, and each back, on corners of its own - a
+        # wall's next piece may look the other way - and those of one flat run
+        # made one again.)
+        bm.faces.ensure_lookup_table()
+        new, gone = [], []
+
+        def lay(f, by, turned):
+            off = f.normal * -by
+            order = list(reversed(f.verts)) if turned else list(f.verts)
+            loops = list(reversed(f.loops)) if turned else list(f.loops)
+            g = bm.faces.new([bm.verts.new(v.co + off) for v in order], f)
+            for l, m in zip(g.loops, loops):
+                l.copy_from(m)
+            new.append(g)
+
+        for f in list(bm.faces):
+            what, i = moved.get(at), at
+            at += 1
+            if isinstance(what, float):
+                lay(f, what, False)
+                if sheets[i][5] and i not in backed:
+                    lay(f, BACK_OFF + what, True)
+                    backs += 1
+            elif what == "back":
+                lay(f, BACK_OFF, True)
+            elif what is None and sheets[i][5] and i not in backed:
+                lay(f, BACK_OFF, True)
+                backs += 1
+            if what:
+                gone.append(f)
+        if gone:
+            bmesh.ops.delete(bm, geom=gone, context="FACES")
+        if new:
+            bmesh.ops.remove_doubles(bm, verts=list({v for g in new for v in g.verts}), dist=0.002)
         bm.to_mesh(o.data)
         bm.free()
-    print("faced the floor:", flipped, "of", total, "faces turned,", unseen, "seen by none")
+    print("one plane:", {k: sum((v if isinstance(v, str) else "behind") == k for v in moved.values()) for k in ("out", "behind", "back")})
+    print("faced the floor:", flipped, "of", total, "faces turned,", unseen, "seen by none,", hidden, "between two others left out,", backs, "given a back of their own")
+
+
+def out_of_sight(objs, seats):
+    """The faces (the tops of the roof's beams, mostly) that nobody can see: not
+    over the floor, not from the seats, not from the air anywhere in the building
+    up to under the roof's frame. Baked with the rest - they throw their
+    shade - and left out of the file. By mesh, their places in it."""
+    from mathutils.bvhtree import BVHTree
+
+    verts, polys = [], []
+    for o in objs:
+        if o.name.split(".")[0] in SEE_THROUGH:
+            continue
+        k = len(verts)
+        verts += [v.co.copy() for v in o.data.vertices]
+        polys += [[k + i for i in p.vertices] for p in o.data.polygons]
+    tree = BVHTree.FromPolygons(verts, polys)
+    eyes = [Vector((x, -y, z)) for x, y, z in SEEN_FROM]
+    eyes += [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[:: max(1, len(seats) // SEAT_EYES)]]
+    # (The air: over something, under something, and in sight of the floor.)
+    mid = Vector((CX, -CY, 8.0))
+    for z in (12.0, 25.0, 40.0, 55.0, 70.0, 85.0, ZROOF - 22.0):
+        for x in range(-150, 250, 24) if z <= ZROOF - 20.0 else ():
+            for y in range(-120, 180, 24):
+                e = Vector((x, -y, z))
+                down, up = tree.ray_cast(e, Vector((0, 0, -1))), tree.ray_cast(e, Vector((0, 0, 1)))
+                to = mid - e
+                if down[0] is not None and down[3] > 4.0 and up[0] is not None and tree.ray_cast(e, to.normalized(), to.length - 1.0)[0] is None:
+                    eyes.append(e)
+
+    # (What isn't the roof's frame is asked of many more seats too: a hole in a
+    # wall would show.)
+    more = eyes + [Vector((st[0], -st[1], st[2] + 2.2)) for st in list(seats)[3 :: max(1, len(seats) // (SEAT_EYES * 6))]]
+
+    def seen(p, eyes):
+        for e in eyes:
+            d = e - p
+            dist = d.length
+            d.normalize()
+            if tree.ray_cast(p + d * 0.02, d, dist - 0.05)[0] is None:
+                return True
+        return False
+
+    out = {}
+    for o in objs:
+        steel = o.name.split(".")[0] == "steel"
+        if o.name.split(".")[0] in SEE_THROUGH:
+            continue
+        for f in o.data.polygons:
+            c = f.center
+            if not any(seen(p, eyes if steel else more) for p in (c, *(c.lerp(o.data.vertices[i].co, 0.9) for i in f.vertices))):
+                out.setdefault(o.name, set()).add(f.index)
+    print("out of sight:", sum(len(v) for v in out.values()), "faces, from", len(eyes), "places")
+    return out
 
 
 # LM=2048: the light of the stands and the suites baked into a picture as
@@ -4792,6 +5026,7 @@ def export_bowl(path):
     print("seat shade", np.round(seat_shade, 2).tolist())
 
     pos, uvs, lms, lights, mats, opaque, clear = [], [], [], [], [], [], []
+    hidden = out_of_sight([o for o in objs if o is not probe and o.name != "seatm"], seats) if FACE_FIX else {}
     near_opaque = near_clear = 0
     for o in sorted(objs, key=lambda o: o.name.endswith(".near")):
         if o is probe or o.name.split(".")[0] not in GAME_MATS:
@@ -4804,7 +5039,10 @@ def export_bowl(path):
         lml = me.uv_layers["lm"].data if o in lm_objs else None
         out = clear if name in SEE_THROUGH else opaque
         index = {}
-        for poly in me.polygons:
+        gone = hidden.get(o.name, ())
+        for poly, cut in zip(me.polygons, cut_up(me)):
+            if poly.index in gone:
+                continue
             ids = []
             for li in poly.loop_indices:
                 vi = me.loops[li].vertex_index
@@ -4824,14 +5062,16 @@ def export_bowl(path):
                     mats.append(mid)
                 ids.append(index[k])
             # Wound as the game sees it (y turned back round).
-            ids = list(reversed(ids))
-            for k in range(1, len(ids) - 1):
-                out += [ids[0], ids[k], ids[k + 1]]
+            # (None that comes out flat in the file's steps.)
+            at = [(me.vertices[v].co * 16).to_tuple(0) for v in poly.vertices]
+            shown = [t for t in cut if (Vector(at[t[1]]) - Vector(at[t[0]])).cross(Vector(at[t[2]]) - Vector(at[t[0]])).length > 0.5]
+            for a, b, c in shown:
+                out += [ids[a], ids[c], ids[b]]
             if o.name.endswith(".near"):
                 if out is clear:
-                    near_clear += 3 * (len(ids) - 2)
+                    near_clear += 3 * len(shown)
                 else:
-                    near_opaque += 3 * (len(ids) - 2)
+                    near_opaque += 3 * len(shown)
     L_ALL = np.array(lights + [tuple(c) for c in pl], dtype=np.float64)
     lmax = float(os.environ.get("LMAX") or np.percentile(L_ALL.max(axis=1), 99.5) * 1.1) or 1.0
     enc = lambda c: [int(round(255 * math.sqrt(min(1.0, max(0.0, v / lmax))))) for v in c]

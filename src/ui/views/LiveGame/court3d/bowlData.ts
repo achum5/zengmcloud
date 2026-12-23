@@ -560,7 +560,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "quad",
 	},
 	sanantonio: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "SAS", region: "San Antonio", from: 2003 },
 			// (The random players teams' own.)
@@ -584,7 +584,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	// Scotiabank Arena (opened in February 1999 as the Air Canada Centre; its
 	// center board is 2015's).
 	toronto: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "TOR", region: "Toronto", from: 1999 }],
 		colors: {
 			plaster: "#2b2c31",
@@ -602,7 +602,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Fiserv Forum (opened for 2018-19).
 	milwaukee: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "MIL", region: "Milwaukee", from: 2019 }],
 		colors: {
 			plaster: "#6f6b66",
@@ -617,7 +617,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "flare",
 	},
 	oklahomacity: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "OKC", region: "Oklahoma City", from: 2003 },
 			// (New Orleans's two seasons here.)
@@ -643,7 +643,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Toyota Center (opened in October 2003; its center board is 2024's).
 	houston: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "HOU", region: "Houston", from: 2004 }],
 		colors: {
 			plaster: "#3a3c41",
@@ -661,7 +661,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "sweep",
 	},
 	minnesota: {
-		v: 1,
+		v: 2,
 		homes: [
 			{ abbrev: "MIN", region: "Minnesota", from: 1991 },
 			// (The random players teams'.)
@@ -710,7 +710,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 	},
 	// Gainbridge Fieldhouse (Conseco, then Bankers Life; opened for 1999-2000).
 	indiana: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "IND", region: "Indiana", from: 2000 }],
 		colors: {
 			plaster: "#7d7972",
@@ -732,7 +732,7 @@ export const ARENA_BOWLS: Record<string, ArenaBowl> = {
 		board: "vault",
 	},
 	atlanta: {
-		v: 1,
+		v: 2,
 		homes: [{ abbrev: "ATL", region: "Atlanta", from: 2000 }],
 		colors: {
 			plaster: "#77746f",
