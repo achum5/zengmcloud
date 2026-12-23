@@ -48,8 +48,8 @@ const FRONT = 0.55;
 // (Looked at so many times as finely as the picture is, each way.)
 const FINE = 2;
 // (Where a cast's point is is of the furthest out round it more than the
-// rest - a mean of them to this power: his hair's outline its locks', not
-// the gaps' between them.)
+// rest - a mean of them to their twelfth power: his hair's outline its
+// locks', not the gaps' between them.)
 const OUT_POWER = 12;
 
 export type HeadCast = {
@@ -281,7 +281,9 @@ const look = (
 				}
 				if (paint(a, b, c, 1 - bb - bc, bb, bc, ink, o)) {
 					seen.r[o] = r;
-					seen.ink.set(ink, o * INK);
+					for (let k = 0; k < INK; k++) {
+						seen.ink[o * INK + k] = ink[k]!;
+					}
 				}
 			}
 		}
@@ -732,6 +734,15 @@ export const castHead = (
 	const n = S.w * S.h;
 	const seen: Seen = { r: new Float32Array(n), ink: new Float32Array(n * INK) };
 	const { ears } = m;
+	// (The furthest out of him first: what is under it is never painted.)
+	if (deep.cards && deep.grown) {
+		cardsLook(seen, C, deep.cards, deep.grown, all);
+	}
+	for (const b of [deep.beard, deep.brows]) {
+		if (b) {
+			beardLook(seen, C, b);
+		}
+	}
 	look(seen, C, xyzOf(P, HEAD_POINT), m.idx, headPaint(deep, P));
 	look(
 		seen,
@@ -740,14 +751,6 @@ export const castHead = (
 		ears.idx,
 		headPaint(deep, ears.points),
 	);
-	for (const b of [deep.brows, deep.beard]) {
-		if (b) {
-			beardLook(seen, C, b);
-		}
-	}
-	if (deep.cards && deep.grown) {
-		cardsLook(seen, C, deep.cards, deep.grown, all);
-	}
 	// (Nothing seen there - under him, where his neck is: as beside it.)
 	for (let pass = 0; pass < S.h; pass++) {
 		let left = 0;
@@ -777,6 +780,10 @@ export const castHead = (
 		}
 	}
 	// (His skin's points: each as far out as he is round about it.)
+	const powered = new Float64Array(n);
+	for (let o = 0; o < n; o++) {
+		powered[o] = seen.r[o]! ** OUT_POWER;
+	}
 	const points = new Int16Array(CAST_POINTS * 4);
 	const outs = new Float32Array(CAST_POINTS);
 	const cw = S.w / CAST.across;
@@ -798,7 +805,7 @@ export const castHead = (
 			for (let y = j0; y < j1; y++) {
 				for (let x = i0; x < i1; x++) {
 					const o = y * S.w + ((x + S.w) % S.w);
-					r += seen.r[o]! ** OUT_POWER;
+					r += powered[o]!;
 					ws += 1;
 					nx += seen.ink[o * INK + 4]!;
 					ny += seen.ink[o * INK + 5]!;

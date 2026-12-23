@@ -16685,6 +16685,10 @@ export type Posed = Pose & {
 	// none, how much higher it is than his feet would be, sat down in a chair
 	// lower than his legs are long.)
 	up?: number;
+	// A pass taken where it came to him, out to a side of him or not (0 to 1):
+	// not pulled in to the middle of him as he holds one of his own (see
+	// moves/catch.ts).
+	taken?: number;
 };
 // (Sunk at the hips no further than this, feet, to reach a foot planned
 // further out than his legs go - and less again, back to none, as it goes
@@ -20483,7 +20487,8 @@ export const holdBall = (
 			(r.end.f + l.end.f) / 2 + (shot ? SHOT_IN : 0.3),
 			sk.chest.f + R + 0.22,
 		),
-		((r.end.s + l.end.s) / 2) * (shot ? 0.8 : 0.5),
+		((r.end.s + l.end.s) / 2) *
+			(shot ? 0.8 : 0.5 + 0.5 * ((q as Posed).taken ?? 0)),
 		(r.end.u + l.end.u) / 2,
 	);
 	// Up for a board with the one hand: the ball just where both hands would

@@ -1,12 +1,12 @@
 import { generate } from "facesjs";
 import { describe, expect, test } from "vitest";
-import { TILE } from "./faceLayers.ts";
+import { SMALL_TILE, TILE } from "./faceLayers.ts";
+import { makeHead } from "./headMake.ts";
 import { buildHeadDeep, planHead } from "./headWorker.ts";
 
 // A head drawn as an oval of skin, as faces.js would have it: the picture
 // of all of him, and of his head by itself.
-const oval = () => {
-	const { w, h } = TILE;
+const oval = ({ w, h } = TILE) => {
 	const scale = w / 400;
 	const all = new Uint8ClampedArray(w * h * 4);
 	const head = new Uint8ClampedArray(w * h * 4);
@@ -35,6 +35,19 @@ describe("a head made off the page", () => {
 		expect(deep?.meshes.length).toBeGreaterThan(0);
 		expect(deep!.meshes[0]!.points.length).toBeGreaterThan(0);
 		expect(deep?.pic.w).toBeGreaterThan(0);
+	});
+	test("one made only to be cast: the cast it has made small, nothing else of it", async () => {
+		const small = await makeHead(oval(SMALL_TILE), { ...TONE, small: true });
+		const light = await makeHead(oval(SMALL_TILE), {
+			...TONE,
+			small: true,
+			castOnly: true,
+		});
+		expect(small!.meshes.length).toBeGreaterThan(0);
+		expect(small!.cast).toBeDefined();
+		expect(light!.cast).toEqual(small!.cast);
+		expect(light!.meshes).toEqual([]);
+		expect(light!.pic.data.length).toBe(0);
 	});
 	test("his face's drawings written without the page, one a layer", async () => {
 		const face = generate();

@@ -7,7 +7,7 @@
 // his spins, his steps back over. Ours did it 1.7 times, and so his man hardly
 // ever had to shift - when he did, he was shifted as far as theirs. What kept
 // him from it: goOn.ts lets him no farther from the way he is going than a
-// draw of his, and changePace.ts knew he was slowing but not that he was
+// draw of his, and what set his pace knew he was slowing but not that he was
 // slowing to come back the other way. A man who had braked was held to a
 // stop, or sent on the way he had been going.
 //

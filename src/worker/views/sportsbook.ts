@@ -98,6 +98,9 @@ const updateSportsbook = async ({
 			});
 			board = {
 				games: [],
+				series: [],
+				seriesRound: "",
+				seriesHeld: false,
 				championship: [],
 				conferences: [],
 				divisions: [],

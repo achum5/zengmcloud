@@ -3,6 +3,7 @@
 // route validator and the tab bar can never disagree about what exists.
 export const SPORTSBOOK_TABS = [
 	"games",
+	"series",
 	"futures",
 	"awards",
 	"mybets",
@@ -13,6 +14,7 @@ export type SportsbookTab = (typeof SPORTSBOOK_TABS)[number];
 
 import type { SportsbookMarket } from "./types.ts";
 import { picksConflict } from "./sameGameParlay.ts";
+import { sameSeries } from "./seriesBets.ts";
 
 // Shared play-money sportsbook helpers, used by the worker odds engine and the
 // UI. This is a purely-for-fun side feature with its own virtual "$" currency,
@@ -154,7 +156,8 @@ export const formatAmerican = (american: number): string => {
 };
 
 // The game a market is about, or undefined for a futures/award market (which
-// has no single game and so no box score to link to).
+// has no single game and so no box score to link to). A series has one once
+// it's graded: the game that decided it.
 export const marketGid = (market: SportsbookMarket): number | undefined => {
 	switch (market.type) {
 		case "gameMoneyline":
@@ -165,6 +168,8 @@ export const marketGid = (market: SportsbookMarket): number | undefined => {
 		case "teamGameProp":
 		case "gameProp":
 			return market.gid;
+		case "series":
+			return market.decidedGid;
 		default:
 			return undefined;
 	}
@@ -322,6 +327,29 @@ export const parlayConflict = (
 	for (const { n, cap } of teamCounts.values()) {
 		if (n > cap) {
 			return `A parlay can't have more than ${cap} players making the same team — only ${cap} spots exist.`;
+		}
+	}
+
+	// A series: how it ends, who wins it and its next game are one story.
+	const series = markets.filter((m) => m.type === "series");
+	for (const [i, one] of series.entries()) {
+		if (series.slice(0, i).some(({ tids }) => sameSeries(tids, one.tids))) {
+			return "A parlay can only have one pick per series.";
+		}
+		if (
+			one.nextGid !== undefined &&
+			markets.some((m) => "gid" in m && m.gid === one.nextGid)
+		) {
+			return "A parlay can't have a series and a game in it.";
+		}
+		if (
+			markets.some(
+				(m) =>
+					(m.type === "champion" || m.type === "conf") &&
+					one.tids.includes(m.pickTid),
+			)
+		) {
+			return "A parlay can't have a team's series and its title odds.";
 		}
 	}
 

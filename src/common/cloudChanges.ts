@@ -16,6 +16,61 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1909,
+		date: "2026-12-23",
+		text: "3D games show off the arenas. A game opens on the building with its name, then cuts to the tip. You also see it between quarters, at some timeouts and after the final, as a slow moving shot from up in the seats or down on the floor. Phones get their own lighter version.",
+	},
+	{
+		n: 1908,
+		date: "2026-12-23",
+		text: "3D games: players look alive above the waist now. Their arms, shoulders and chest move the way NBA players' do, taken from real game film: hands come up and drop, arms swing and shake out, shoulders turn, each player in his own way. Before, their arms mostly hung in one place while their legs did the work.",
+	},
+	{
+		n: 1907,
+		date: "2026-12-23",
+		text: "3D games: the player with the ball uses a screen more like an NBA player. He slows down and waits while it's coming, then bursts off the screener's shoulder and keeps going at the rim, instead of drifting over at one speed.",
+	},
+	{
+		n: 1906,
+		date: "2026-12-23",
+		text: "3D games: players stop and start like they weigh something. Pulling up from a sprint, a player drops his hips and bends his knees into every braking step, keeps his chest down over his knees and finishes on a wide base, and taking off he stays low and drives out of his first steps, as real NBA players do on film. Before, he glided to a stop standing tall.",
+	},
+	{
+		n: 1905,
+		date: "2026-12-23",
+		text: "3D heads in every 3D game and clip on phones. Recap clips used to play with flat drawn faces from start to finish, and a new game could take a minute or more to get its heads. Now each man's head is made once and kept on your phone, tonight's players get theirs before you open a game, and from then on he has it from the first second of any game or clip. The first night takes a few minutes to make them all. They're also lighter than before.",
+	},
+	{
+		n: 1904,
+		date: "2026-12-23",
+		text: "3D games: catches no longer all look the same. A player reaches for a pass where it gets to him, high, low or off to a side, and takes longer to bring down one he caught over his head. After a jump shot he leaves his hand up and watches the ball until he has a reason to move, some players with both hands up, and passers follow through on long passes. Results don't change.",
+	},
+	{
+		n: 1903,
+		date: "2026-12-23",
+		text: "3D games: Oklahoma City plays in its own arena now, the real building level by level: the blue walls and white panels, the open terraces and suites, the upper deck all the way round, and the scoreboard that is one big screen wrapped round four sides. With the real Team Info file the building has its real name sign, and that part gets there with Apply Team Info in League Settings.",
+	},
+	{
+		n: 1902,
+		date: "2026-12-23",
+		text: "3D games: the ball moves on as soon as it does in the NBA. Players were waiting an extra beat before passing, most of all the man who brings it up, for a lane or a screen they had already waited for. Now it leaves his hands on time, and there are fewer possessions where one player holds it for more than six seconds. Results don't change.",
+	},
+	{
+		n: 1901,
+		date: "2026-12-23",
+		text: "The Sportsbook takes bets on playoff series. A new Series tab in the playoffs has who wins each series, by how many games, whether it goes over or under a number of games, and the exact result, like Boston in 6. The odds move after every game, and each bet pays as soon as the series decides it.",
+	},
+	{
+		n: 1900,
+		date: "2026-12-23",
+		text: "3D games on phones should stutter less. The phone could be building the next live game in the background the whole time you watched one, and now it never does that while a 3D game is playing. A game that was already built when you open it also gets ready on its own opening picture, so it starts sooner and without the freeze in its first second.",
+	},
+	{
+		n: 1899,
+		date: "2026-12-23",
+		text: "3D games: defenders away from the ball stay a lot closer to their men, much nearer to how NBA defenders guard. They used to drift back into a crowd in front of the rim, most of all with the ball out past the arc. Now they stand up at their men, and still drop to the rim when somebody drives.",
+	},
+	{
 		n: 1898,
 		date: "2026-12-23",
 		text: "3D games: a player who catches the ball on the run and goes straight up with it no longer shoots across the floor faster than a person can run, or jumps a couple of feet on the way.",

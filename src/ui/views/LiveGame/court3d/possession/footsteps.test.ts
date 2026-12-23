@@ -155,6 +155,22 @@ describe("3D possession sim: where his feet come down", () => {
 		assert.equal(lastL.t1, Infinity);
 		assert.isBelow(Math.max(lastR.t0, lastL.t0), stopAt + 700);
 		assert.closeTo((lastR.x + lastL.x) / 2, end.x, 0.6);
+		// (On a wide base, wider than he stands waiting.)
+		assert.isAbove(Math.abs(lastR.y - lastL.y), 1.8);
+	});
+
+	test("getting going hard: over his feet, not strung out ahead of them", () => {
+		// Off at 14 ft/s2 from a walk.
+		const v = (t: number) => Math.min(16, 3 + Math.max(0, t - 500) * 0.014);
+		const at = pathOf({ x: 0, y: 25 }, 2500, (t) => [v(t), 0]);
+		const steps = run(at, 2500, () => 0).filter(
+			(s) => s.t0 > 550 && s.t0 < 1350,
+		);
+		assert.isAtLeast(steps.length, 2);
+		for (const s of steps) {
+			// (Down a little out in front of him, as at an even pace.)
+			assert.isAbove(s.x - at(s.t0).x, 0.4);
+		}
 	});
 
 	test("a short burst and stop: a foot left behind steps up, not mirrored out in front", () => {

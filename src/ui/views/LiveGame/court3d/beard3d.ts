@@ -956,6 +956,8 @@ export const browsBuild = (
 	face: (X: number, Y: number) => number,
 	// (None of its meshes finer than the so-manyth.)
 	first = 0,
+	// (Only that one of them.)
+	one = false,
 ): HeadBeard | undefined => {
 	const M = src.mask;
 	const px = 1 / M.scale;
@@ -1039,53 +1041,55 @@ export const browsBuild = (
 		const j = Math.floor((Y - cy0) / step);
 		return i >= 0 && j >= 0 && i < w && j < h && data[(j * w + i) * 2]! >= 4;
 	};
-	const lods = BROW.cells.slice(first).map((cell) => {
-		const cols = Math.ceil((w * step) / cell) + 1;
-		const rows = Math.ceil((h * step) / cell) + 1;
-		const map = new Int32Array((cols + 1) * (rows + 1)).fill(-1);
-		const pts: number[] = [];
-		const idx: number[] = [];
-		const node = (c: number, r: number) => {
-			const k = r * (cols + 1) + c;
-			if (map[k]! < 0) {
-				map[k] = pts.length / BEARD_POINT;
-				const X = cx0 + c * cell;
-				const Y = cy0 + r * cell;
-				const z = face(X + HEAD_MID.x, Y + HEAD_MID.y);
-				const fx =
-					(face(X + HEAD_MID.x + 1, Y + HEAD_MID.y) -
-						face(X + HEAD_MID.x - 1, Y + HEAD_MID.y)) /
-					2;
-				const fy =
-					(face(X + HEAD_MID.x, Y + HEAD_MID.y + 1) -
-						face(X + HEAD_MID.x, Y + HEAD_MID.y - 1)) /
-					2;
-				const l = Math.hypot(fx, fy, 1);
-				pts.push(X, Y, z, -fx / l, -fy / l, 1 / l, X, Y);
-			}
-			return map[k]!;
-		};
-		for (let r = 0; r < rows; r++) {
-			for (let c = 0; c < cols; c++) {
-				const X = cx0 + c * cell;
-				const Y = cy0 + r * cell;
-				let any = false;
-				for (let v = 0; v <= 2 && !any; v++) {
-					for (let u = 0; u <= 2 && !any; u++) {
-						any = on(X + (u * cell) / 2, Y + (v * cell) / 2);
+	const lods = BROW.cells
+		.slice(first, one ? first + 1 : undefined)
+		.map((cell) => {
+			const cols = Math.ceil((w * step) / cell) + 1;
+			const rows = Math.ceil((h * step) / cell) + 1;
+			const map = new Int32Array((cols + 1) * (rows + 1)).fill(-1);
+			const pts: number[] = [];
+			const idx: number[] = [];
+			const node = (c: number, r: number) => {
+				const k = r * (cols + 1) + c;
+				if (map[k]! < 0) {
+					map[k] = pts.length / BEARD_POINT;
+					const X = cx0 + c * cell;
+					const Y = cy0 + r * cell;
+					const z = face(X + HEAD_MID.x, Y + HEAD_MID.y);
+					const fx =
+						(face(X + HEAD_MID.x + 1, Y + HEAD_MID.y) -
+							face(X + HEAD_MID.x - 1, Y + HEAD_MID.y)) /
+						2;
+					const fy =
+						(face(X + HEAD_MID.x, Y + HEAD_MID.y + 1) -
+							face(X + HEAD_MID.x, Y + HEAD_MID.y - 1)) /
+						2;
+					const l = Math.hypot(fx, fy, 1);
+					pts.push(X, Y, z, -fx / l, -fy / l, 1 / l, X, Y);
+				}
+				return map[k]!;
+			};
+			for (let r = 0; r < rows; r++) {
+				for (let c = 0; c < cols; c++) {
+					const X = cx0 + c * cell;
+					const Y = cy0 + r * cell;
+					let any = false;
+					for (let v = 0; v <= 2 && !any; v++) {
+						for (let u = 0; u <= 2 && !any; u++) {
+							any = on(X + (u * cell) / 2, Y + (v * cell) / 2);
+						}
 					}
+					if (!any) {
+						continue;
+					}
+					const a = node(c, r);
+					const b = node(c + 1, r);
+					const cc = node(c + 1, r + 1);
+					const d = node(c, r + 1);
+					idx.push(a, cc, b, a, d, cc);
 				}
-				if (!any) {
-					continue;
-				}
-				const a = node(c, r);
-				const b = node(c + 1, r);
-				const cc = node(c + 1, r + 1);
-				const d = node(c, r + 1);
-				idx.push(a, cc, b, a, d, cc);
 			}
-		}
-		return { points: new Float32Array(pts), idx: new Uint16Array(idx) };
-	});
+			return { points: new Float32Array(pts), idx: new Uint16Array(idx) };
+		});
 	return { chart, lods, color: src.color, id: BROWS_ID, coil: false };
 };

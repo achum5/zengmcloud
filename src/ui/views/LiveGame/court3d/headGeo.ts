@@ -148,6 +148,8 @@ export type HeadTone = {
 	grow?: HeadGrown;
 	// Made small (see HEAD_SMALL).
 	small?: boolean;
+	// Made only to be cast (see headCast.ts): its cast all there is of it.
+	castOnly?: boolean;
 };
 // HIS NOSE, A REAL ONE IN PLACE OF ITS DRAWING (faces.js units; each of
 // faces.js's noses its own - see faces.ts noseOf): how far down the drawing
@@ -5340,7 +5342,9 @@ const earMeshes = (F: Field, lod: number): HeadMesh["ears"] => {
 // A HEAD MADE SMALL (see HeadTone `small`), for a phone's game: his skin's
 // meshes from a whole head's third on, his hair's and his brows' from their
 // second (see `first`). It is there to be cast from (see headCast.ts) and to
-// be drawn itself in the few pictures close on him.
+// be drawn itself in the few pictures close on him - or only cast (see
+// HeadTone `castOnly`): then of each no more than the finest, all a cast is
+// of.
 export const HEAD_SMALL = { first: 2, cells: HEAD_CELLS.slice(2) };
 export type HeadField = Field;
 export const headField = field;
@@ -5352,15 +5356,19 @@ export const headMeshes = (
 	// (Which of a whole head's meshes the first of these is - see
 	// HEAD_SMALL.)
 	first = 0,
+	// (No more than the first of each: see HEAD_SMALL.)
+	one = false,
 ): HeadDeep => {
-	const meshes = cells.map((cell, i) => mesh(F, cell, first + i));
-	const kit =
-		whole && first > 0
-			? {
-					...whole,
-					lods: whole.lods.slice(Math.min(first - 1, whole.lods.length - 1)),
-				}
-			: whole;
+	const meshes = (one ? cells.slice(0, 1) : cells).map((cell, i) =>
+		mesh(F, cell, first + i),
+	);
+	const cardsFrom = whole
+		? Math.min(Math.max(0, first - 1), whole.lods.length - 1)
+		: 0;
+	const kit = whole && {
+		...whole,
+		lods: whole.lods.slice(cardsFrom, one ? cardsFrom + 1 : undefined),
+	};
 	let reach = 0;
 	for (const points of [meshes[0]!.points, meshes[0]!.ears.points]) {
 		for (let i = 0; i < points.length; i += HEAD_POINT) {
@@ -5378,6 +5386,7 @@ export const headMeshes = (
 			F.brows,
 			(X, Y) => fieldAt(F, face, X, Y),
 			Math.max(0, first - 1),
+			one,
 		);
 	// (His hair in cards over his skull - see hairCards.ts; or its mass
 	// round it - see hairMass.ts.)

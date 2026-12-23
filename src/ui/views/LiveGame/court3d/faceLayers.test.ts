@@ -7,6 +7,7 @@ import {
 	sheetTiles,
 	SMALL_TILE,
 	tileSheet,
+	teamColored,
 } from "./faceLayers.ts";
 
 describe("his face drawn flat", () => {
@@ -60,4 +61,14 @@ describe("a small head's drawings on one sheet", () => {
 			[3],
 		]);
 	});
+});
+
+test("his team's colors on his head: a headband has them, a bare head has none", () => {
+	const face = generate();
+	face.accessories = { id: "headband" };
+	assert.isTrue(teamColored(face));
+	face.accessories = { id: "none" };
+	face.glasses = { id: "none" };
+	face.facialHair = { id: "none" };
+	assert.isFalse(teamColored(face));
 });

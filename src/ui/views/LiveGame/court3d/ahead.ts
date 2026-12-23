@@ -2,8 +2,15 @@ import { clockGame, clockGameLive } from "../../../../common/clockGame.ts";
 import { roomNow } from "../../../../common/roomClock.ts";
 import { local } from "../../../util/local.ts";
 import { toWorker } from "../../../util/toWorker.ts";
-import { builtAhead, courtsUp, onCourts } from "./aheadAsk.ts";
+import {
+	builtAhead,
+	courtsUp,
+	freeNow,
+	onCourts,
+	whenFree,
+} from "./aheadAsk.ts";
 import { makeClockJoin } from "./clockJoin.ts";
+import { headsAhead } from "./headsAhead.ts";
 import { courtInputOf } from "./prestage.ts";
 import { logLine } from "./runLog.ts";
 import { GAMES_KEPT } from "./savedParts.ts";
@@ -35,24 +42,6 @@ let going = false;
 // and again.)
 const tried = new Set<number>();
 
-const freeNow = () =>
-	courtsUp().length === 0 &&
-	!local.getState().gameSimInProgress &&
-	local.getState().lid !== undefined &&
-	(typeof document === "undefined" || document.visibilityState === "visible");
-const CHECK_MS = 2000;
-const whenFree = () =>
-	new Promise<void>((resolve) => {
-		const check = () => {
-			if (freeNow()) {
-				resolve();
-			} else {
-				setTimeout(check, CHECK_MS);
-			}
-		};
-		check();
-	});
-
 // (Its plays not here yet: asked for again after this long, then twice as
 // long each time.)
 const LATER_MS = 5000;
@@ -67,6 +56,12 @@ const stageOne = async (
 	}
 	if (!feed?.events || !feed.initialBoxScore) {
 		return "done";
+	}
+	// (Its plays took a while to come, and something else is on by now: a
+	// game opened meanwhile. Alex's iPhone, 2026-12-23: the game after his
+	// own built all through his own's picture.)
+	if (!freeNow()) {
+		return "put aside";
 	}
 	const input = courtInputOf(
 		feed.events,
@@ -90,13 +85,15 @@ const stageOne = async (
 		logLine(
 			`staging game ${gid} ahead, nothing else on${at > 0 ? `, from part ${at + 1}: where the league's clock is` : ""}`,
 		);
-		const staged = await stageAhead(input, at);
+		const staged = await stageAhead(input, at, () => !aside);
 		logLine(
 			staged
 				? `game ${gid} staged ahead in ${((performance.now() - from) / 1000).toFixed(1)} s, saved on this device`
 				: `game ${gid} saved on this device already`,
 		);
 		builtAhead(gid);
+		// (And its men's heads: made once nothing is being built.)
+		headsAhead(feed.initialBoxScore).catch(() => {});
 		return "done";
 	} catch (error) {
 		if (aside) {
