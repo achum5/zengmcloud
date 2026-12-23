@@ -16,6 +16,11 @@ export type CloudChange = {
 
 export const CLOUD_CHANGES: CloudChange[] = [
 	{
+		n: 1937,
+		date: "2026-12-23",
+		text: "3D games: teammates set their screens at the right moment and stand their ground, instead of running along with the defender, so the player with the ball waits for the screen and comes off it faster, more like NBA players do. A shooter who jumps right back up for his own miss no longer loses his shooting motion.",
+	},
+	{
 		n: 1936,
 		date: "2026-12-23",
 		text: '3D game sound, more like an NBA broadcast again. Every sound echoes the way it would in a real arena, an old hall or a small gym. There is about twice as much arena music, with an air horn, the band or the organ after a big home play. The crowd chants "M-V-P" for a home star at the line on a big night, "air ball", and "de-fense" on its own late in a close one. You hear players\' feet as they run by and land, a corner of road fans going up for their team\'s baskets, and the building getting quieter between plays. The home crowd also claps for made free throws now, and cheers when the road team misses one.',

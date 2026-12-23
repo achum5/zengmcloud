@@ -211,7 +211,16 @@ import {
 	patienceOf,
 	shotRate,
 } from "./patience.ts";
-import { dueIn, WALK_BAND, WALK_W, walkBy } from "./screenCome.ts";
+import {
+	COME_KEEP,
+	comeIn,
+	comeZ,
+	type Coming,
+	dueIn,
+	WALK_BAND,
+	WALK_W,
+	walkBy,
+} from "./screenCome.ts";
 import {
 	COVER_CALL,
 	COVER_FROM,
@@ -459,8 +468,9 @@ const FORM_OUT = {
 // screens called are called off, the man with it gone in without them -
 // screenOff.ts - so more are called, and only out where they are set: at 3.5,
 // 71 per 100 of the NBA's own trips played on; now that he stays out with it
-// till he goes (nextStep.ts STEP_LEFT), 66 at this, NBA men 64.)
-const ACT_ODDS = [0, 2.2, 0, 0.15, 0, 0, 0, -0.2];
+// till he goes (nextStep.ts STEP_LEFT), 66 at 2.2; now that screeners set
+// theirs on time (screenCome.ts), 62 at 2.2 and 64 at this, NBA men 64.)
+const ACT_ODDS = [0, 2.7, 0, 0.15, 0, 0, 0, -0.2];
 // WHO SETS A BALL SCREEN: added to the planner's odds of one by how many of
 // his mates on the floor are taller than the man setting it. NBA screeners
 // were the tallest of the five or the next 9 times in 10 (21 SportVU games of
@@ -4033,6 +4043,8 @@ export const playLearned = (
 		spot?: [number, number];
 		// (It came with the pass to him: passScreen.ts.)
 		withPass?: boolean;
+		// (How late among NBA ones it comes: screenCome.ts comeZ.)
+		z?: number;
 	};
 	const screens: { t: number; s: number; u: number }[] = [];
 	let nScrP = 0;
@@ -4395,11 +4407,12 @@ export const playLearned = (
 		wx: number[];
 		wy: number[];
 	}[] = [];
-	const actFill = (t: number) => {
+	// (From t on, or to tenth `to`, past which nothing has changed.)
+	const actFill = (t: number, to = n - 1) => {
 		if (!S.act) {
 			return;
 		}
-		for (let f = t; f < n; f++) {
+		for (let f = t; f <= Math.min(to, n - 1); f++) {
 			let pend: (typeof plansA)[number] | undefined;
 			for (const p of plansA) {
 				if (p.made <= f) {
@@ -5384,11 +5397,7 @@ export const playLearned = (
 		}
 		actFill(t);
 	};
-	// THE SCREEN WAITS FOR ITS SCREENER. A ball screen planned for the man
-	// with it, its screener farther off its spot than NBA ones were with as
-	// little left, starts when he could be there (screenCome.ts dueIn): the
-	// plan and all in it put back with it, for as long as the ball stays.
-	// (Or, the man with it going in without it, is called off: by how far out
+	// (A ball screen planned, the man with it going in without it, is called off: by how far out
 	// he would be as it is set, going as he is - screenOff.ts.)
 	const calledOff = (t: number): boolean => {
 		const sc = scrNext ?? scrHeld;
@@ -5432,6 +5441,38 @@ export const playLearned = (
 		keysFrom(t);
 		return true;
 	};
+	// (Where the screener s is on his way to the one he is to set on g for u:
+	// ft off its spot and off u, and how much nearer each than 0.2 s ago.)
+	const comingTo = (
+		s: number,
+		u: number,
+		g: number,
+		t: number,
+		withPass = false,
+	): Coming => {
+		const offSpot = (f: number): number => {
+			hipOf(g, u, f, withPass);
+			return Math.hypot(
+				hipX - gen[(f * 10 + s) * 2]!,
+				hipY - gen[(f * 10 + s) * 2 + 1]!,
+			);
+		};
+		const f = Math.max(0, t - 2);
+		const was = offSpot(f);
+		const spot = offSpot(t);
+		const man = manApart(t, s, u);
+		return {
+			spot,
+			man,
+			nearSpot: was - spot,
+			nearMan: manApart(f, s, u) - man,
+		};
+	};
+	// THE SCREEN'S TIME IS THE TWO MEN'S. A ball screen planned for the man with
+	// it starts when NBA ones did with its screener and the man it is for so far
+	// off and coming so (screenCome.ts comeIn), looked up again every tenth: the
+	// plan and all in it put back, or brought on, with it, for as long as the
+	// ball stays.
 	const waitFor = (t: number) => {
 		if (calledOff(t)) {
 			return;
@@ -5448,16 +5489,10 @@ export const playLearned = (
 		) {
 			return;
 		}
-		hipOf(sc.g, sc.u, t);
 		const was = sc.at;
-		const free =
-			t +
-			dueIn(
-				Math.hypot(
-					hipX - gen[(t * 10 + sc.s) * 2]!,
-					hipY - gen[(t * 10 + sc.s) * 2 + 1]!,
-				),
-			);
+		const coming = comingTo(sc.s, sc.u, sc.g, t, sc.withPass);
+		sc.z = (sc.z ?? comeZ(coming, was - t)) * COME_KEEP;
+		const due = t + Math.max(1, Math.round(comeIn(coming, sc.z)));
 		// (Not the next pass with it: the planner timed that by NBA men with
 		// screens coming as late as theirs came, and put back with each late
 		// one it was thrown a second and more after they threw it, one touch
@@ -5469,15 +5504,15 @@ export const playLearned = (
 			dropOn &&
 			plan?.j === sc.s &&
 			t < plan.c &&
-			Math.max(was, free) > t + throwTo(sc.s, t) - SCR_ON.run
+			due > t + throwTo(sc.s, t) - SCR_ON.run
 		) {
 			dropNext(t);
 			planNone(t);
 			keysFrom(t);
 			return;
 		}
-		const at = Math.min(scrUntil - 1, free);
-		if (at <= was) {
+		const at = Math.min(scrUntil - 1, due);
+		if (at === was || at < t) {
 			return;
 		}
 		for (const p of plansA) {
@@ -5505,11 +5540,13 @@ export const playLearned = (
 		}
 		sc.at = at;
 		sc.end += at - was;
-		for (let f = Math.max(t, at - SCR_AHEAD); f <= at && f < n; f++) {
-			S.SDT[f * 10 + sc.s] = at - f;
-			S.UDT[f * 10 + sc.u] = at - f;
+		for (let f = Math.max(t, at - SCR_AHEAD); f <= Math.max(at, was); f++) {
+			if (f < n) {
+				S.SDT[f * 10 + sc.s] = f <= at ? at - f : -1;
+				S.UDT[f * 10 + sc.u] = f <= at ? at - f : -1;
+			}
 		}
-		actFill(t);
+		actFill(t, Math.max(at, was) + ACT_AFTER);
 	};
 	// (Is one set, by this tenth: for each mate off the ball, the action
 	// labeller's test - see SCR_ON. The man with it as the count runs.)
@@ -7354,6 +7391,8 @@ export const playLearned = (
 								// is still coming.)
 								hipOf(sc.g, sc.u, t, sc.withPass);
 								const d = Math.hypot(hipX - x0, hipY - y0);
+								sgx = hipX;
+								sgy = hipY;
 								walkU[i] =
 									USE_KEEP * walkU[i]! +
 									Math.sqrt(1 - USE_KEEP * USE_KEEP) * walkRng.normal();
@@ -9115,8 +9154,7 @@ export const playLearned = (
 						}
 					}
 					let kg = Infinity;
-					// (And how long till the one planned for him - late, as long till
-					// it as its man is off it.)
+					// (And how long till the one planned for him.)
 					let ts = 0;
 					const next =
 						tau < 0
@@ -9132,17 +9170,7 @@ export const playLearned = (
 					if (next) {
 						kg = manApart(t, next.s, next.g);
 						usK = next.s;
-						hipOf(next.g, i, t);
-						ts = Math.max(
-							1,
-							next.at - t,
-							dueIn(
-								Math.hypot(
-									hipX - gen[(t * 10 + next.s) * 2]!,
-									hipY - gen[(t * 10 + next.s) * 2 + 1]!,
-								),
-							),
-						);
+						ts = Math.max(1, next.at - t);
 					}
 					// (None planned for him: the mate nearest the defender nearest
 					// him, if closing on that defender.)

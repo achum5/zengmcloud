@@ -2965,6 +2965,60 @@ const upTill = (t: number, peak: number, till: number, off?: number) => {
 		] as [number, number][],
 	};
 };
+// UP AGAIN: a man off the floor already as his arms are to go up for `act` -
+// his own shot, a hand up at it - comes down from that first. It is over by
+// half way from his landing to when he leaves the floor again, at the latest,
+// and he gathers for the next only then, up off the floor on the tick he was
+// to be. (All else he was at then, a box-out, he is out of: not how he got up
+// there, or his shot went up with his hands at his sides.) His acts with it.
+export const upAgain = (acts: Act[], act: Act): Act[] => {
+	const rest = acts.filter((a) => a.t1 <= act.t0 || a.t0 >= act.t1);
+	const was = acts.find(
+		(a) => a.t0 < act.t0 && a.t1 > act.t0 && airOf(a) !== undefined,
+	);
+	if (!was) {
+		return [...rest, act];
+	}
+	const down = airOf(was)![1];
+	const up = airOf(act)?.[0] ?? down;
+	const cut = was.jump && !was.zKeys && !was.rim && !was.tap && !was.clock;
+	const over = cut ? Math.min(was.t1, (down + up) / 2) : was.t1;
+	if (!act.jump || act.clock || over >= up) {
+		// (No time to: he stays with what he is at.)
+		return [...rest, was];
+	}
+	const long = act.t1 - over;
+	const k = (act.t1 - act.t0) / long;
+	const off = (up - over) / long;
+	const next: Act = {
+		...act,
+		t0: over,
+		jump: [off, 1 - (1 - act.jump[1]) * k, act.jump[2]],
+		clock: [
+			[0, 0],
+			[off, act.jump[0]],
+			[1, 1],
+		],
+	};
+	if (over >= was.t1) {
+		return [...rest, was, next];
+	}
+	// (The move as it was, as far as he gets in it.)
+	const got = (over - was.t0) / (was.t1 - was.t0);
+	return [
+		...rest,
+		{
+			...was,
+			t1: over,
+			jump: [was.jump![0] / got, was.jump![1] / got, was.jump![2]],
+			clock: [
+				[0, 0],
+				[1, got],
+			],
+		},
+		next,
+	];
+};
 // A man at it with THE BOARD's man: where to and by when (ms), from when if
 // not the usual, and what he does there.
 type BoardGoer = {
@@ -5087,9 +5141,7 @@ export const spliceFloor = (
 	for (const { pid, act } of board?.goers ?? []) {
 		const tr = act && tl.tracks.get(pid);
 		if (tr) {
-			tr.acts = tr.acts.filter((a) => a.t1 <= act.t0 || a.t0 >= act.t1);
-			tr.acts.push(act);
-			tr.acts.sort((a, b) => a.t0 - b.t0);
+			tr.acts = upAgain(tr.acts, act).sort((a, b) => a.t0 - b.t0);
 		}
 	}
 	const touched: Track[] = [];
