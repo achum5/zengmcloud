@@ -6274,13 +6274,15 @@ const hisStoppageAt = (
 	}
 	let his = men.get(pid);
 	if (!his) {
-		his = all.map(([t0, t1, lead]): Stoppage => [
-			t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
-			t1,
-			lead === FOR_GOOD
-				? FOR_GOOD
-				: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
-		]);
+		his = all.map(
+			([t0, t1, lead]): Stoppage => [
+				t0 + ownTime(pid, t0, ...STANDS_UP) - DEAD_LAG,
+				t1,
+				lead === FOR_GOOD
+					? FOR_GOOD
+					: ownTime(pid, t1, lead * 0.5, lead * 2 + 250),
+			],
+		);
 		men.set(pid, his);
 	}
 	return inStoppage(his, t);
@@ -11052,11 +11054,30 @@ const hipsCarried = (
 	carrying.set(st, on);
 	return on;
 };
+// NEAR ENOUGH, for where he has the ball as a part is staged and who is in its
+// way from there (see solid.ts ballRuns): him as he is laid, not on the steps he
+// takes, nor eased off the men round him. Those are all his run planned, and
+// all of theirs he steps beside - and planned again once nobody's runs change
+// any more: a seventh of what staging a part took (2026-12-23). The ball within
+// a quarter of a foot of where it is drawn, nine times in ten. (Not kept.)
+let roughly = false;
+export const nearEnough = <T>(f: () => T): T => {
+	const was = roughly;
+	roughly = true;
+	try {
+		return whileStill(f);
+	} finally {
+		roughly = was;
+	}
+};
 export const evalPlayer = (
 	tl: CourtTimeline,
 	pid: number,
 	t: number,
 ): PlayerState => {
+	if (roughly) {
+		return plainNow(tl, pid, t, true);
+	}
 	const st = hipsCarried(tl, pid, t, evalPlain(tl, pid, t));
 	if (!st.shown || !onHim(st)) {
 		return st;
@@ -14648,7 +14669,7 @@ export const keptStepsOf = (
 	a: Float64Array,
 ): { a: Float64Array; at: Map<string, number> } => {
 	const at = new Map<string, number>();
-	for (let i = 0; i < a.length;) {
+	for (let i = 0; i < a.length; ) {
 		at.set(`${a[i]}|${a[i + 1]}`, i);
 		i +=
 			KEPT_SPAN + KEPT_STEP * (a[i + 2]! + a[i + 3]!) + KEPT_ROUND * a[i + 4]!;
@@ -15144,7 +15165,7 @@ const feetAt = (
 			up?: boolean;
 	  }
 	| undefined => {
-	const plan = footPlanOf(tl, tr);
+	const plan = roughly ? undefined : footPlanOf(tl, tr);
 	if (!plan || plan.spans.length === 0) {
 		return undefined;
 	}
