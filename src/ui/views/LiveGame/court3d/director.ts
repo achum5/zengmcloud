@@ -412,7 +412,7 @@ import {
 } from "./runOut.ts";
 import { waitsToThrow } from "./waitsToThrow.ts";
 import { overBy, upFloorPace } from "./upFloor.ts";
-import { COUNT, OVER_HALF, toLeaveLane } from "./rules.ts";
+import { COUNT, goneIn, OVER_HALF, toLeaveLane } from "./rules.ts";
 import { laneAtHalf, sideInCatch, throwInCatch } from "./bringLane.ts";
 import { takeOutTimes, takesOutAt } from "./takeOut.ts";
 import { OUTLET_CATCH_PACE, outletMeet, outletRelease } from "./outletCatch.ts";
@@ -12738,14 +12738,15 @@ class Director {
 	}
 
 	// Till when a man with the ball may stay where he is: in the lane, three
-	// seconds from when he got it (see rules.ts).
+	// seconds from when he got it, and out of there in them (see rules.ts).
 	private laneCount(pid: number): number {
 		const P = this.posOf(pid);
 		const base = rimX(this.teamOf(pid)) < COURT_W / 2 ? 0 : COURT_W;
 		const has = this.ball.findLast((s) => s.kind !== "hold" || s.pid !== pid);
-		return toLeaveLane(Math.abs(P.x - base), P.y) === 0 || !has
+		const to = toLeaveLane(Math.abs(P.x - base), P.y);
+		return to === 0 || !has
 			? Infinity
-			: ("t1" in has ? has.t1 : has.t0) + COUNT * 100;
+			: ("t1" in has ? has.t1 : has.t0) + (COUNT - goneIn(to)) * 100;
 	}
 
 	// Swing it: the ball goes to the next handler and the offense moves into the
@@ -34191,11 +34192,29 @@ class Director {
 				const forIt = inWay.every(
 					(a) => FOR_IT.has(a.anim) && t1 <= a.t0 + (a.t1 - a.t0) * 0.5,
 				);
+				// (Out over the line with it to throw it in: all the way out
+				// there, before he is back in for anything - Rule 8 III.)
+				const throwsIn =
+					(m.to.x < 0 || m.to.x > COURT_W || m.to.y < 0 || m.to.y > COURT_H) &&
+					this.ball.some(
+						(b) =>
+							b.kind === "fly" &&
+							"pid" in b.from &&
+							b.from.pid === tr.pid &&
+							b.t0 >= m.t0 &&
+							b.t0 <= (next?.t0 ?? Infinity) + 300,
+					);
 				// (Off to pick it up, what he does next waits on him - as long
 				// as there is still time for it.)
 				const late =
-					fetch && next !== undefined && t1 > next.t0 && t1 < next.t1 - 300;
-				if ((t1 <= (next?.t0 ?? Infinity) || late) && (fetch || forIt)) {
+					(fetch || throwsIn) &&
+					next !== undefined &&
+					t1 > next.t0 &&
+					t1 < next.t1 - 300;
+				if (
+					(t1 <= (next?.t0 ?? Infinity) || late) &&
+					(fetch || throwsIn || forIt)
+				) {
 					m.t1 = t1;
 					if (late) {
 						next.t0 = t1;

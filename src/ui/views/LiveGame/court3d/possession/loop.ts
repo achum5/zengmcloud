@@ -398,6 +398,45 @@ const mergedFrom = (
 	};
 };
 
+// ... and the man who has the ball to throw in goes on out to where he throws
+// it from first, from however far off the basket left him: the play's way back
+// in, and what comes after it, waits till he has been there (Rule 8 III) - a
+// moment out there, ms - and is made up on his way up the floor, so much
+// quicker than the play has him go. Unless something else of his is due by then.
+const OUT_THERE = 150;
+const MADE_UP = 1.35;
+// (He throws it in from as far out as the play has him this soon after, ms.)
+const OUT_SOON = 900;
+type Waits = { leaves: number; late: number; rate: number; till: number };
+type Throw = { at: number; from: Pt; leaves: number };
+const waitsOut = (
+	{ from, leaves }: Throw,
+	q: Sample,
+	top: number,
+	next: (t: number) => number,
+): Waits | undefined => {
+	const late =
+		q.t +
+		(1500 * Math.hypot(from.x - q.x, from.y - q.y)) / (MERGE_HARD * top) +
+		OUT_THERE -
+		leaves;
+	const room = next(leaves + OUT_SOON) - leaves;
+	if (late <= 0 || room < 2 * late) {
+		return undefined;
+	}
+	const rate = Math.max(MADE_UP, room / (room - late));
+	return { leaves, late, rate, till: leaves + (late * rate) / (rate - 1) };
+};
+const waited =
+	(want: Wanted["want"], { leaves, late, rate, till }: Waits): Wanted["want"] =>
+	(t, out) =>
+		want(
+			t <= leaves || t >= till
+				? t
+				: leaves + Math.max(0, t - leaves - late) * rate,
+			out,
+		);
+
 const lastAtOrBefore = <X>(
 	xs: readonly X[],
 	t: number,
@@ -581,6 +620,33 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		}
 		return backList;
 	};
+	// When each man throws it in, in the play, and where from: out over a line,
+	// till he leaves it.
+	const throwsIn = new Map<number, Throw[]>();
+	for (const s of x.ball) {
+		if (s.kind !== "fly" || !("pid" in s.from)) {
+			continue;
+		}
+		const { pid } = s.from;
+		let out = 0;
+		let from: Pt | undefined;
+		let leaves = s.t0;
+		for (let t = s.t0; t <= s.t0 + OUT_SOON; t += STEP_MS) {
+			const P = x.laid.get(pid)?.at(t);
+			const by = P ? Math.max(-P.x, P.x - COURT_W, -P.y, P.y - COURT_H) : 0;
+			if (P && by > out - 0.05) {
+				out = Math.max(out, by);
+				from = { x: P.x, y: P.y };
+				leaves = t;
+			}
+		}
+		if (from) {
+			const his = throwsIn.get(pid) ?? [];
+			his.push({ at: s.t0, from, leaves });
+			throwsIn.set(pid, his);
+		}
+	}
+	const waits = new Map<number, Waits>();
 	// (The play's way for him from `from` on, merged into from where he
 	// guarded his man himself, if he just did.)
 	const mergeIfHis = (
@@ -590,11 +656,24 @@ export const defendTogether = <M extends Man>(x: Together<M>) => {
 		held: Spans,
 	): Wanted["want"] => {
 		const q = samples.get(pid)!.last;
-		const mine = own.get(pid)!.t.at(-1);
-		if (!q || mine === undefined || mine !== q.t || from - q.t > STEP_MS + 1) {
+		if (!q || from - q.t > STEP_MS + 1) {
 			return want;
 		}
-		return mergedFrom(want, q, bodyOf(pid).run, held.next(q.t + 1));
+		const top = bodyOf(pid).run;
+		const due = throwsIn.get(pid)?.find((s) => s.leaves > q.t);
+		if (due && due.at - q.t < MERGE_LONGEST) {
+			const w = waitsOut(due, q, top, held.next);
+			if (w) {
+				waits.set(pid, w);
+			} else {
+				waits.delete(pid);
+			}
+		}
+		const his = waits.get(pid);
+		const goes = his && from < his.till ? waited(want, his) : want;
+		return own.get(pid)!.t.at(-1) === q.t
+			? mergedFrom(goes, q, top, held.next(q.t + 1))
+			: goes;
 	};
 	// A pass in the air, from one of them to another (bounced to him: from
 	// the throw till it is in his hands).

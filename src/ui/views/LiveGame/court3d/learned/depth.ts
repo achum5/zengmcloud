@@ -27,7 +27,8 @@
 // as deep, and as many of them within 8 ft of the rim, as those of 81 SportVU
 // games of 2015-16 with the men and the ball where they were. (Past the arc
 // a seventh less since they come up the floor nearer their men - SAG_BALL in
-// ../possession/defense.ts - and set from there.)
+// ../possession/defense.ts - and three tenths less again since they keep to
+// the count in the lane - ../rules.ts - which has them up out of it by itself.)
 
 // (The ball this far from the rim, ft: from the first to the second, the
 // third, the fourth, farther. Nearer in, help at the rim is help.)
@@ -41,8 +42,8 @@ export const DEPTH_BALL = [8, 15, 22, 26];
 // rim - and all five stopped where they were as he came at it, 0.3 to 0.5 ft
 // every half second to where NBA defenders in their places got to.)
 export const DEPTH_TILT = [
-	[0.9, 1, 1.1, 1.4],
-	[-1.5, -1.5, -0.4, 1.5],
+	[0.9, 1, 0.8, 1],
+	[-1.5, -1.5, -0.4, 1.05],
 	[-1.5, -1.5, -1.5, -0.5],
 ];
 export const DEPTH_IN = 4;
